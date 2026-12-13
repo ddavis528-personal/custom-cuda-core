@@ -543,6 +543,14 @@ inline constexpr FieldDesc kF_ccv_dcu_cru_err[] = {
   {"ue", 1, 1, false},
   {"ce_alert", 0, 1, false},
 };
+inline constexpr FieldDesc kF_ccv_cru_dcu_cfg[] = {
+  {"cfg_op", 38, 1, false},
+  {"cfg_addr", 32, 6, false},
+  {"cfg_wdata", 0, 32, false},
+};
+inline constexpr FieldDesc kF_ccv_dcu_cru_cfg_rsp[] = {
+  {"cfg_rdata", 0, 32, false},
+};
 inline constexpr FieldDesc kF_ccv_pca_cru_err[] = {
   {"ue", 6, 1, false},
   {"ce_alert", 5, 1, false},
@@ -658,26 +666,28 @@ inline constexpr ChanDesc kChans[] = {
   {49, "ccv_rau_syu_alloc", Blk::RAU, Blk::SYU, 1, 58, 7, kF_ccv_rau_syu_alloc, 1, false, 0, Order::kNone, -1, false, 1, -1, false, false, 4, 8192},
   {50, "ccv_ooe_cru_fault", Blk::OOE, Blk::CRU, 1, 172, 6, kF_ccv_ooe_cru_fault, 1, false, 0, Order::kNone, -1, false, 2, -1, false, false, 4, 8192},
   {51, "ccv_dcu_cru_err", Blk::DCU, Blk::CRU, 1, 2, 2, kF_ccv_dcu_cru_err, 1, false, 0, Order::kNone, -1, false, 1, -1, false, false, 4, 8192},
-  {52, "ccv_pca_cru_err", Blk::PCA, Blk::CRU, 1, 7, 3, kF_ccv_pca_cru_err, 1, false, 0, Order::kNone, -1, false, 1, -1, false, false, 4, 8192},
-  {53, "ccv_cru_rau_cfg", Blk::CRU, Blk::RAU, 1, 42, 6, kF_ccv_cru_rau_cfg, 1, false, 0, Order::kNone, -1, false, 1, -1, false, false, 4, 8192},
-  {54, "ccv_cru_rau_grid", Blk::CRU, Blk::RAU, 1, 69, 3, kF_ccv_cru_rau_grid, 1, false, 0, Order::kNone, -1, false, 1, -1, false, false, 4, 8192},
-  {55, "ccv_rau_cru_grid_evt", Blk::RAU, Blk::CRU, 1, 13, 3, kF_ccv_rau_cru_grid_evt, 1, false, 0, Order::kNone, -1, false, 1, -1, false, false, 4, 8192},
-  {56, "ccv_rau_spm_zero", Blk::RAU, Blk::SPM, 1, 34, 2, kF_ccv_rau_spm_zero, 1, false, 0, Order::kNone, -1, false, 1, -1, false, false, 4, 8192},
-  {57, "ccv_spm_rau_zero_done", Blk::SPM, Blk::RAU, 1, 17, 1, kF_ccv_spm_rau_zero_done, 1, false, 0, Order::kNone, -1, false, 1, -1, false, false, 4, 8192},
-  {58, "ccv_miu_rau_drain", Blk::MIU, Blk::RAU, 1, 8, 1, kF_ccv_miu_rau_drain, 1, false, 0, Order::kNone, -1, false, 1, -1, false, false, 4, 8192},
-  {59, "ccv_cru_fet_inval", Blk::CRU, Blk::FET, 1, 1, 1, kF_ccv_cru_fet_inval, 1, false, 0, Order::kNone, -1, false, 1, -1, false, false, 4, 8192},
-  {60, "ccv_fet_cru_inval_done", Blk::FET, Blk::CRU, 1, 1, 1, kF_ccv_fet_cru_inval_done, 1, false, 0, Order::kNone, -1, false, 1, -1, false, false, 4, 8192},
-  {61, "ccv_cru_miu_inval", Blk::CRU, Blk::MIU, 1, 1, 1, kF_ccv_cru_miu_inval, 1, false, 0, Order::kNone, -1, false, 1, -1, false, false, 4, 8192},
-  {62, "ccv_miu_cru_inval_done", Blk::MIU, Blk::CRU, 1, 1, 1, kF_ccv_miu_cru_inval_done, 1, false, 0, Order::kNone, -1, false, 1, -1, false, false, 4, 8192},
-  {63, "ccv_ext_exb_in", Blk::EXTERNAL, Blk::EXB, 1, 1180, 1, kF_ccv_ext_exb_in, 1, false, 0, Order::kNone, -1, false, 5, -1, false, false, 4, 8192},
-  {64, "ccv_dcu_miu_fill_ntc", Blk::DCU, Blk::MIU, 4, 8, 1, kF_ccv_dcu_miu_fill_ntc, 1, false, 0, Order::kNone, -1, false, 4, -1, true, false, 4, 8192},
-  {65, "ccv_dcu_miu_cred", Blk::DCU, Blk::MIU, 1, 16, 2, kF_ccv_dcu_miu_cred, 1, false, 0, Order::kNone, -1, false, 1, -1, true, false, 4, 8192},
-  {66, "ccv_miu_ooe_cmpl_hint", Blk::MIU, Blk::OOE, 4, 16, 4, kF_ccv_miu_ooe_cmpl_hint, 1, false, 0, Order::kNone, -1, false, 2, -1, true, false, 4, 8192, false, 0, 0, 0u, 1, {0, 0, 0, 0}, {1, 0, 0, 0}},
+  {52, "ccv_cru_dcu_cfg", Blk::CRU, Blk::DCU, 1, 39, 3, kF_ccv_cru_dcu_cfg, 1, false, 0, Order::kNone, -1, false, 1, -1, false, false, 4, 8192},
+  {53, "ccv_dcu_cru_cfg_rsp", Blk::DCU, Blk::CRU, 1, 32, 1, kF_ccv_dcu_cru_cfg_rsp, 1, false, 0, Order::kNone, -1, false, 1, -1, false, false, 4, 8192},
+  {54, "ccv_pca_cru_err", Blk::PCA, Blk::CRU, 1, 7, 3, kF_ccv_pca_cru_err, 1, false, 0, Order::kNone, -1, false, 1, -1, false, false, 4, 8192},
+  {55, "ccv_cru_rau_cfg", Blk::CRU, Blk::RAU, 1, 42, 6, kF_ccv_cru_rau_cfg, 1, false, 0, Order::kNone, -1, false, 1, -1, false, false, 4, 8192},
+  {56, "ccv_cru_rau_grid", Blk::CRU, Blk::RAU, 1, 69, 3, kF_ccv_cru_rau_grid, 1, false, 0, Order::kNone, -1, false, 1, -1, false, false, 4, 8192},
+  {57, "ccv_rau_cru_grid_evt", Blk::RAU, Blk::CRU, 1, 13, 3, kF_ccv_rau_cru_grid_evt, 1, false, 0, Order::kNone, -1, false, 1, -1, false, false, 4, 8192},
+  {58, "ccv_rau_spm_zero", Blk::RAU, Blk::SPM, 1, 34, 2, kF_ccv_rau_spm_zero, 1, false, 0, Order::kNone, -1, false, 1, -1, false, false, 4, 8192},
+  {59, "ccv_spm_rau_zero_done", Blk::SPM, Blk::RAU, 1, 17, 1, kF_ccv_spm_rau_zero_done, 1, false, 0, Order::kNone, -1, false, 1, -1, false, false, 4, 8192},
+  {60, "ccv_miu_rau_drain", Blk::MIU, Blk::RAU, 1, 8, 1, kF_ccv_miu_rau_drain, 1, false, 0, Order::kNone, -1, false, 1, -1, false, false, 4, 8192},
+  {61, "ccv_cru_fet_inval", Blk::CRU, Blk::FET, 1, 1, 1, kF_ccv_cru_fet_inval, 1, false, 0, Order::kNone, -1, false, 1, -1, false, false, 4, 8192},
+  {62, "ccv_fet_cru_inval_done", Blk::FET, Blk::CRU, 1, 1, 1, kF_ccv_fet_cru_inval_done, 1, false, 0, Order::kNone, -1, false, 1, -1, false, false, 4, 8192},
+  {63, "ccv_cru_miu_inval", Blk::CRU, Blk::MIU, 1, 1, 1, kF_ccv_cru_miu_inval, 1, false, 0, Order::kNone, -1, false, 1, -1, false, false, 4, 8192},
+  {64, "ccv_miu_cru_inval_done", Blk::MIU, Blk::CRU, 1, 1, 1, kF_ccv_miu_cru_inval_done, 1, false, 0, Order::kNone, -1, false, 1, -1, false, false, 4, 8192},
+  {65, "ccv_ext_exb_in", Blk::EXTERNAL, Blk::EXB, 1, 1180, 1, kF_ccv_ext_exb_in, 1, false, 0, Order::kNone, -1, false, 5, -1, false, false, 4, 8192},
+  {66, "ccv_dcu_miu_fill_ntc", Blk::DCU, Blk::MIU, 4, 8, 1, kF_ccv_dcu_miu_fill_ntc, 1, false, 0, Order::kNone, -1, false, 4, -1, true, false, 4, 8192},
+  {67, "ccv_dcu_miu_cred", Blk::DCU, Blk::MIU, 1, 16, 2, kF_ccv_dcu_miu_cred, 1, false, 0, Order::kNone, -1, false, 1, -1, true, false, 4, 8192},
+  {68, "ccv_miu_ooe_cmpl_hint", Blk::MIU, Blk::OOE, 4, 16, 4, kF_ccv_miu_ooe_cmpl_hint, 1, false, 0, Order::kNone, -1, false, 2, -1, true, false, 4, 8192, false, 0, 0, 0u, 1, {0, 0, 0, 0}, {1, 0, 0, 0}},
 };
-constexpr unsigned kNumChans = 67;
+constexpr unsigned kNumChans = 69;
 /// Per channel: its sending end is the COMB form (params/links.json
 /// credit_form; RI-104), a credit spendable the cycle it arrives.
-inline constexpr bool kChanCombSend[] = {false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, true, true, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false};
+inline constexpr bool kChanCombSend[] = {false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, true, true, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false};
 
 /// Block INSTANCES: 45 of them. A multi-instance type's copies
 /// are contiguous.
@@ -877,25 +887,27 @@ inline constexpr ChanInst kChanInsts[] = {
   {49, 0, 40, 41, 167, 69989, 0, 0, 0, 0, 0},
   {50, 0, 2, 43, 168, 70047, 0, 0, 0, 0, 0},
   {51, 0, 38, 43, 169, 70219, 0, 0, 0, 0, 0},
-  {52, 0, 42, 43, 170, 70221, 0, 0, 0, 0, 0},
-  {53, 0, 43, 40, 171, 70228, 0, 0, 0, 0, 0},
-  {54, 0, 43, 40, 172, 70270, 0, 0, 0, 0, 0},
-  {55, 0, 40, 43, 173, 70339, 0, 0, 0, 0, 0},
-  {56, 0, 40, 37, 174, 70352, 0, 0, 0, 0, 0},
-  {57, 0, 37, 40, 175, 70386, 0, 0, 0, 0, 0},
-  {58, 0, 36, 40, 176, 70403, 0, 0, 0, 0, 0},
-  {59, 0, 43, 0, 177, 70411, 0, 0, 0, 0, 0},
-  {60, 0, 0, 43, 178, 70412, 0, 0, 0, 0, 0},
-  {61, 0, 43, 36, 179, 70413, 0, 0, 0, 0, 0},
-  {62, 0, 36, 43, 180, 70414, 0, 0, 0, 0, 0},
-  {63, 0, -1, 44, 181, 70415, 0, 0, 0, 0, 0},
-  {64, 0, 38, 36, 182, 71595, 0, 0, 0, 0, 0},
-  {65, 0, 38, 36, 186, 71627, 0, 0, 0, 0, 0},
-  {66, 0, 36, 2, 187, 71643, 0, 0, 0, 0, 0},
+  {52, 0, 43, 38, 170, 70221, 0, 0, 0, 0, 0},
+  {53, 0, 38, 43, 171, 70260, 0, 0, 0, 0, 0},
+  {54, 0, 42, 43, 172, 70292, 0, 0, 0, 0, 0},
+  {55, 0, 43, 40, 173, 70299, 0, 0, 0, 0, 0},
+  {56, 0, 43, 40, 174, 70341, 0, 0, 0, 0, 0},
+  {57, 0, 40, 43, 175, 70410, 0, 0, 0, 0, 0},
+  {58, 0, 40, 37, 176, 70423, 0, 0, 0, 0, 0},
+  {59, 0, 37, 40, 177, 70457, 0, 0, 0, 0, 0},
+  {60, 0, 36, 40, 178, 70474, 0, 0, 0, 0, 0},
+  {61, 0, 43, 0, 179, 70482, 0, 0, 0, 0, 0},
+  {62, 0, 0, 43, 180, 70483, 0, 0, 0, 0, 0},
+  {63, 0, 43, 36, 181, 70484, 0, 0, 0, 0, 0},
+  {64, 0, 36, 43, 182, 70485, 0, 0, 0, 0, 0},
+  {65, 0, -1, 44, 183, 70486, 0, 0, 0, 0, 0},
+  {66, 0, 38, 36, 184, 71666, 0, 0, 0, 0, 0},
+  {67, 0, 38, 36, 188, 71698, 0, 0, 0, 0, 0},
+  {68, 0, 36, 2, 189, 71714, 0, 0, 0, 0, 0},
 };
-constexpr unsigned kNumChanInsts = 129;
-constexpr unsigned kNumSlots = 191;
-constexpr uint64_t kPayloadBits = 71707;
+constexpr unsigned kNumChanInsts = 131;
+constexpr unsigned kNumSlots = 193;
+constexpr uint64_t kPayloadBits = 71778;
 
 /// Fabrics between blocks, outside the credit scheme (schema
 /// common_ports): a broadcast is driven by `end` and read by every

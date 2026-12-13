@@ -398,52 +398,58 @@ module tb_layout_probe (
   input  logic [1:0] c51,
   output logic c51_f0,
   output logic c51_f1,
-  input  logic [6:0] c52,
+  input  logic [38:0] c52,
   output logic c52_f0,
-  output logic c52_f1,
-  output logic [4:0] c52_f2,
-  input  logic [41:0] c53,
-  output logic [15:0] c53_f0,
-  output logic [7:0] c53_f1,
-  output logic c53_f2,
-  output logic c53_f3,
-  output logic [7:0] c53_f4,
-  output logic [7:0] c53_f5,
-  input  logic [68:0] c54,
-  output logic [3:0] c54_f0,
+  output logic [5:0] c52_f1,
+  output logic [31:0] c52_f2,
+  input  logic [31:0] c53,
+  output logic [31:0] c53_f0,
+  input  logic [6:0] c54,
+  output logic c54_f0,
   output logic c54_f1,
-  output logic [63:0] c54_f2,
-  input  logic [12:0] c55,
-  output logic [1:0] c55_f0,
+  output logic [4:0] c54_f2,
+  input  logic [41:0] c55,
+  output logic [15:0] c55_f0,
   output logic [7:0] c55_f1,
-  output logic [2:0] c55_f2,
-  input  logic [33:0] c56,
-  output logic [16:0] c56_f0,
-  output logic [16:0] c56_f1,
-  input  logic [16:0] c57,
-  output logic [16:0] c57_f0,
-  input  logic [7:0] c58,
-  output logic [7:0] c58_f0,
-  input  logic [0:0] c59,
-  output logic c59_f0,
-  input  logic [0:0] c60,
-  output logic c60_f0,
+  output logic c55_f2,
+  output logic c55_f3,
+  output logic [7:0] c55_f4,
+  output logic [7:0] c55_f5,
+  input  logic [68:0] c56,
+  output logic [3:0] c56_f0,
+  output logic c56_f1,
+  output logic [63:0] c56_f2,
+  input  logic [12:0] c57,
+  output logic [1:0] c57_f0,
+  output logic [7:0] c57_f1,
+  output logic [2:0] c57_f2,
+  input  logic [33:0] c58,
+  output logic [16:0] c58_f0,
+  output logic [16:0] c58_f1,
+  input  logic [16:0] c59,
+  output logic [16:0] c59_f0,
+  input  logic [7:0] c60,
+  output logic [7:0] c60_f0,
   input  logic [0:0] c61,
   output logic c61_f0,
   input  logic [0:0] c62,
   output logic c62_f0,
-  input  logic [1179:0] c63,
-  output logic [1179:0] c63_f0,
-  input  logic [7:0] c64,
-  output logic [7:0] c64_f0,
-  input  logic [15:0] c65,
-  output logic [7:0] c65_f0,
-  output logic [7:0] c65_f1,
-  input  logic [15:0] c66,
-  output logic [5:0] c66_f0,
-  output logic [7:0] c66_f1,
-  output logic c66_f2,
-  output logic c66_f3
+  input  logic [0:0] c63,
+  output logic c63_f0,
+  input  logic [0:0] c64,
+  output logic c64_f0,
+  input  logic [1179:0] c65,
+  output logic [1179:0] c65_f0,
+  input  logic [7:0] c66,
+  output logic [7:0] c66_f0,
+  input  logic [15:0] c67,
+  output logic [7:0] c67_f0,
+  output logic [7:0] c67_f1,
+  input  logic [15:0] c68,
+  output logic [5:0] c68_f0,
+  output logic [7:0] c68_f1,
+  output logic c68_f2,
+  output logic c68_f3
 );
   ccv_fet_dec_instr_t s0;
   assign s0 = c0;
@@ -887,65 +893,73 @@ module tb_layout_probe (
   assign s51 = c51;
   assign c51_f0 = s51.ue;
   assign c51_f1 = s51.ce_alert;
-  ccv_pca_cru_err_t s52;
+  ccv_cru_dcu_cfg_t s52;
   assign s52 = c52;
-  assign c52_f0 = s52.ue;
-  assign c52_f1 = s52.ce_alert;
-  assign c52_f2 = s52.warp_id;
-  ccv_cru_rau_cfg_t s53;
+  assign c52_f0 = s52.cfg_op;
+  assign c52_f1 = s52.cfg_addr;
+  assign c52_f2 = s52.cfg_wdata;
+  ccv_dcu_cru_cfg_rsp_t s53;
   assign s53 = c53;
-  assign c53_f0 = s53.demotion_threshold;
-  assign c53_f1 = s53.progress_threshold;
-  assign c53_f2 = s53.launch_enable;
-  assign c53_f3 = s53.kill_req;
-  assign c53_f4 = s53.kill_grid;
-  assign c53_f5 = s53.asid;
-  ccv_cru_rau_grid_t s54;
+  assign c53_f0 = s53.cfg_rdata;
+  ccv_pca_cru_err_t s54;
   assign s54 = c54;
-  assign c54_f0 = s54.grid_beat_idx;
-  assign c54_f1 = s54.grid_beat_last;
-  assign c54_f2 = s54.grid_beat_data;
-  ccv_rau_cru_grid_evt_t s55;
+  assign c54_f0 = s54.ue;
+  assign c54_f1 = s54.ce_alert;
+  assign c54_f2 = s54.warp_id;
+  ccv_cru_rau_cfg_t s55;
   assign s55 = c55;
-  assign c55_f0 = s55.grid_evt;
-  assign c55_f1 = s55.grid_tag;
-  assign c55_f2 = s55.grid_cause;
-  ccv_rau_spm_zero_t s56;
+  assign c55_f0 = s55.demotion_threshold;
+  assign c55_f1 = s55.progress_threshold;
+  assign c55_f2 = s55.launch_enable;
+  assign c55_f3 = s55.kill_req;
+  assign c55_f4 = s55.kill_grid;
+  assign c55_f5 = s55.asid;
+  ccv_cru_rau_grid_t s56;
   assign s56 = c56;
-  assign c56_f0 = s56.spm_base;
-  assign c56_f1 = s56.spm_limit;
-  ccv_spm_rau_zero_done_t s57;
+  assign c56_f0 = s56.grid_beat_idx;
+  assign c56_f1 = s56.grid_beat_last;
+  assign c56_f2 = s56.grid_beat_data;
+  ccv_rau_cru_grid_evt_t s57;
   assign s57 = c57;
-  assign c57_f0 = s57.spm_base;
-  ccv_miu_rau_drain_t s58;
+  assign c57_f0 = s57.grid_evt;
+  assign c57_f1 = s57.grid_tag;
+  assign c57_f2 = s57.grid_cause;
+  ccv_rau_spm_zero_t s58;
   assign s58 = c58;
-  assign c58_f0 = s58.drained_slots;
-  ccv_cru_fet_inval_t s59;
+  assign c58_f0 = s58.spm_base;
+  assign c58_f1 = s58.spm_limit;
+  ccv_spm_rau_zero_done_t s59;
   assign s59 = c59;
-  assign c59_f0 = s59.inval_req;
-  ccv_fet_cru_inval_done_t s60;
+  assign c59_f0 = s59.spm_base;
+  ccv_miu_rau_drain_t s60;
   assign s60 = c60;
-  assign c60_f0 = s60.inval_done;
-  ccv_cru_miu_inval_t s61;
+  assign c60_f0 = s60.drained_slots;
+  ccv_cru_fet_inval_t s61;
   assign s61 = c61;
   assign c61_f0 = s61.inval_req;
-  ccv_miu_cru_inval_done_t s62;
+  ccv_fet_cru_inval_done_t s62;
   assign s62 = c62;
   assign c62_f0 = s62.inval_done;
-  ccv_ext_exb_in_t s63;
+  ccv_cru_miu_inval_t s63;
   assign s63 = c63;
-  assign c63_f0 = s63.tl_in;
-  ccv_dcu_miu_fill_ntc_t s64;
+  assign c63_f0 = s63.inval_req;
+  ccv_miu_cru_inval_done_t s64;
   assign s64 = c64;
-  assign c64_f0 = s64.req_id;
-  ccv_dcu_miu_cred_t s65;
+  assign c64_f0 = s64.inval_done;
+  ccv_ext_exb_in_t s65;
   assign s65 = c65;
-  assign c65_f0 = s65.ent_ret;
-  assign c65_f1 = s65.std_ret;
-  ccv_miu_ooe_cmpl_hint_t s66;
+  assign c65_f0 = s65.tl_in;
+  ccv_dcu_miu_fill_ntc_t s66;
   assign s66 = c66;
-  assign c66_f0 = s66.rs_idx;
-  assign c66_f1 = s66.rob_tag;
-  assign c66_f2 = s66.no_hit;
-  assign c66_f3 = s66.safe;
+  assign c66_f0 = s66.req_id;
+  ccv_dcu_miu_cred_t s67;
+  assign s67 = c67;
+  assign c67_f0 = s67.ent_ret;
+  assign c67_f1 = s67.std_ret;
+  ccv_miu_ooe_cmpl_hint_t s68;
+  assign s68 = c68;
+  assign c68_f0 = s68.rs_idx;
+  assign c68_f1 = s68.rob_tag;
+  assign c68_f2 = s68.no_hit;
+  assign c68_f3 = s68.safe;
 endmodule

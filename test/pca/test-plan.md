@@ -59,6 +59,7 @@ Kinds:
 | A12 | A bank accessed in c is not accessed in c+1 (the macro's sram_ce_every_other) | readRow, writeRow | demote_against_restore | (e), free (TI-711 (5)) |
 | A13 | No row read before it was written: a ghost bit per row (M1 (a)) | (truth compare) | every restore | (a) |
 | A14 | A dead warp's direction-1 command is dropped at its landing; the dead bit clears only at a direction-0 command (WA rev 80) | takeCmd | dead_restore_cmd_dropped, dead_restore_cmd_at_mask, dead_cleared_by_demotion | (f) |
+| A15 | A restore's first valid on ccv_pca_rcu_mig to its last credit in PCA's count within CCV_PCA_RESTORE_BOUND, 80 at RCU's K = 4 (WA re:TI-703, PCA tab rev 93; Config::restore_bound, set by the block, 0 off) | credits | restore_bound_k4, control_restore_bound (79 fails the K = 4 worst of 80) | (f) |
 
 ## Coverage bins (bin)
 
@@ -93,7 +94,7 @@ reach nine bins (restore_queue_2, restore_back_to_back, kill_mid_demote,
 kill_mid_restore, kill_queued_restore, demote_restore_overlap,
 div_before_rows, bank_stall, dead_row; row_before_cmd is outside RAU's
 order, E14, and only its directed test reaches it) and the kill ack
-stays within 28. pca-early-done and pca-kill-early-ack must each fail a
+stays within 28, every restore within CCV_PCA_RESTORE_BOUND (80). pca-early-done and pca-kill-early-ack must each fail a
 seed. `pca-test --seed N` runs one seed traced.
 
 ## Statistics (L7)

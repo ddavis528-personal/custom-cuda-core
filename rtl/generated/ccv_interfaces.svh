@@ -34,7 +34,7 @@
 //   csr_credit       out  star      Credit return for the CSR channel.
 //   clk_gated        out  observe   CCV_CHECK only: the block's clock gate is closed this cycle.
 
-localparam int CCV_NUM_CHANNELS = 67;
+localparam int CCV_NUM_CHANNELS = 69;
 
 // fet -> dec, 8/cycle
 localparam int CCV_CH_FET_DEC_INSTR = 0;
@@ -140,36 +140,40 @@ localparam int CCV_CH_RAU_SYU_ALLOC = 49;
 localparam int CCV_CH_OOE_CRU_FAULT = 50;
 // dcu -> cru, 1/cycle
 localparam int CCV_CH_DCU_CRU_ERR = 51;
+// cru -> dcu, 1/cycle
+localparam int CCV_CH_CRU_DCU_CFG = 52;
+// dcu -> cru, 1/cycle
+localparam int CCV_CH_DCU_CRU_CFG_RSP = 53;
 // pca -> cru, 1/cycle
-localparam int CCV_CH_PCA_CRU_ERR = 52;
+localparam int CCV_CH_PCA_CRU_ERR = 54;
 // cru -> rau, 1/cycle
-localparam int CCV_CH_CRU_RAU_CFG = 53;
+localparam int CCV_CH_CRU_RAU_CFG = 55;
 // cru -> rau, 1/cycle
-localparam int CCV_CH_CRU_RAU_GRID = 54;
+localparam int CCV_CH_CRU_RAU_GRID = 56;
 // rau -> cru, 1/cycle
-localparam int CCV_CH_RAU_CRU_GRID_EVT = 55;
+localparam int CCV_CH_RAU_CRU_GRID_EVT = 57;
 // rau -> spm, 1/cycle
-localparam int CCV_CH_RAU_SPM_ZERO = 56;
+localparam int CCV_CH_RAU_SPM_ZERO = 58;
 // spm -> rau, 1/cycle
-localparam int CCV_CH_SPM_RAU_ZERO_DONE = 57;
+localparam int CCV_CH_SPM_RAU_ZERO_DONE = 59;
 // miu -> rau, 1/cycle
-localparam int CCV_CH_MIU_RAU_DRAIN = 58;
+localparam int CCV_CH_MIU_RAU_DRAIN = 60;
 // cru -> fet, 1/cycle
-localparam int CCV_CH_CRU_FET_INVAL = 59;
+localparam int CCV_CH_CRU_FET_INVAL = 61;
 // fet -> cru, 1/cycle
-localparam int CCV_CH_FET_CRU_INVAL_DONE = 60;
+localparam int CCV_CH_FET_CRU_INVAL_DONE = 62;
 // cru -> miu, 1/cycle
-localparam int CCV_CH_CRU_MIU_INVAL = 61;
+localparam int CCV_CH_CRU_MIU_INVAL = 63;
 // miu -> cru, 1/cycle
-localparam int CCV_CH_MIU_CRU_INVAL_DONE = 62;
+localparam int CCV_CH_MIU_CRU_INVAL_DONE = 64;
 // EXTERNAL -> exb, 1/cycle
-localparam int CCV_CH_EXT_EXB_IN = 63;
+localparam int CCV_CH_EXT_EXB_IN = 65;
 // dcu -> miu, 4/cycle
-localparam int CCV_CH_DCU_MIU_FILL_NTC = 64;
+localparam int CCV_CH_DCU_MIU_FILL_NTC = 66;
 // dcu -> miu, 1/cycle
-localparam int CCV_CH_DCU_MIU_CRED = 65;
+localparam int CCV_CH_DCU_MIU_CRED = 67;
 // miu -> ooe, 4/cycle
-localparam int CCV_CH_MIU_OOE_CMPL_HINT = 66;
+localparam int CCV_CH_MIU_OOE_CMPL_HINT = 68;
 
 // Payload structs, for channels whose every field has a
 // decided width. A channel missing one generates no struct --
@@ -692,6 +696,16 @@ typedef struct packed {
 } ccv_dcu_cru_err_t;
 
 typedef struct packed {
+  logic                                          cfg_op;
+  logic [6-1:0]                                  cfg_addr;
+  logic [32-1:0]                                 cfg_wdata;
+} ccv_cru_dcu_cfg_t;
+
+typedef struct packed {
+  logic [32-1:0]                                 cfg_rdata;
+} ccv_dcu_cru_cfg_rsp_t;
+
+typedef struct packed {
   logic                                          ue;
   logic                                          ce_alert;
   logic [ccv_params_pkg::CCV_W_WARP_ID-1:0]      warp_id;
@@ -768,8 +782,8 @@ typedef struct packed {
 } ccv_miu_ooe_cmpl_hint_t;
 
 // Ports per block, derived from the channel list.
-localparam int CCV_PORTS_CRU = 10;  // 6 in, 4 out
-localparam int CCV_PORTS_DCU = 9;  // 3 in, 6 out
+localparam int CCV_PORTS_CRU = 12;  // 7 in, 5 out
+localparam int CCV_PORTS_DCU = 11;  // 4 in, 7 out
 localparam int CCV_PORTS_DEC = 2;  // 1 in, 1 out
 localparam int CCV_PORTS_EXB = 4;  // 2 in, 2 out
 localparam int CCV_PORTS_FET = 15;  // 10 in, 5 out

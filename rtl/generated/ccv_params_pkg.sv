@@ -118,6 +118,14 @@ package ccv_params_pkg;
   // decided at the block-level grill-me (MA-29, AR 404)
   localparam int CCV_DCU_ECC_CHECK_W = 72;
 
+  // DCU prefetcher's stream table entries (hardware). The STREAMS_USED register (ccv_cru_dcu_cfg) limits the streams in use, up to this.
+  // decided at the block-level grill-me (PF-62 adopted, DA rev 144; MA-72 (MA rev 523), AR 511)
+  localparam int CCV_DCU_PF_STREAMS = 32;
+
+  // DCU prefetcher's candidate queue per bank (hardware). The QUEUE_USED register (ccv_cru_dcu_cfg) limits the entries in use, up to this.  Requires: CCV_DCU_PF_QUEUE >= 1.
+  // decided at the block-level grill-me (PF-62 adopted, DA rev 144; MA-72 (MA rev 523), AR 511)
+  localparam int CCV_DCU_PF_QUEUE = 4;
+
   // lambda, the slot-guarantee level's path: DCU's flop, the link's repeater stages, MIU's boundary flop (MIU flops it before any enable, CG-5). The level runs beside ccv_dcu_miu_rsp, so it takes that link's stages; abutted today, so 2. Read from links.json so a stage added there moves every bound below rather than passing them silently (AR 499 (2a)); the level's wiring (TI, next) is staged with that link. MA-67 counted 3, a stage of slack.  Derived: = 2 + link_n('dcu_miu_rsp').
   // decided at the block-level grill-me (MA-67 (1), AR 499 (2a), MA rev 419 (2a))
   localparam int CCV_LAT_SLOT_GUAR = 2;
@@ -449,6 +457,26 @@ package ccv_params_pkg;
   // A restore's ccv_rau_pca_mig crossing, PCA's turn (its PCs leave a cycle after the command), and ccv_pca_fet_mig's crossing, less ccv_rau_fet_mig's: required non-negative, so FET has the slot named before PCA's PCs land (WA-27 (4)).  Derived: = CCV_LAT_HOP + link_n('rau_pca_mig') + bnd_rx('rau_pca_mig') + 1 + CCV_LAT_HOP + link_n('pca_fet_mig') + bnd_rx('pca_fet_mig') - CCV_LAT_HOP - link_n('rau_fet_mig') - bnd_rx('rau_fet_mig').  Requires: CCV_LAT_FET_MIG_SLACK >= 0.
   // decided at the block-level grill-me (WA-27 (4), WA-21 (15), AR 480)
   localparam int CCV_LAT_FET_MIG_SLACK = 3;
+
+  // The most cycles RAU sends ccv_rau_pca_mig after ccv_rau_fet_mig and ccv_rau_rcu_mig for the same migration (E14).
+  // decided at the block-level grill-me (WA re:PI-14 (2) / E14; PI-19 (PCA rev 40), WA re:PI-19 (WA rev 158))
+  localparam int CCV_RAU_MIG_SKEW = 2;
+
+  // E14 on FET's path: ccv_rau_fet_mig's and ccv_fet_pca_mig's crossings, less ccv_rau_pca_mig's and CCV_RAU_MIG_SKEW, required non-negative. FET's turnaround is taken as 0, since it only adds. A demotion's state then lands at PCA no earlier than PCA takes the command, which pca_div's one landing register needs. A separate param from the RCU path's, since gen-params has max() but no min().  Derived: = 2 * CCV_LAT_HOP + link_n('rau_fet_mig') + bnd_rx('rau_fet_mig') + link_n('fet_pca_mig') + bnd_rx('fet_pca_mig') - CCV_LAT_HOP - link_n('rau_pca_mig') - bnd_rx('rau_pca_mig') - CCV_RAU_MIG_SKEW.  Requires: CCV_LAT_PCA_DIV_ORDER_SLACK >= 0.
+  // decided at the block-level grill-me (PI-19 (PCA rev 40); WA re:PI-19 (WA rev 158))
+  localparam int CCV_LAT_PCA_DIV_ORDER_SLACK = 0;
+
+  // E14 on RCU's path: ccv_rau_rcu_mig's and ccv_rcu_pca_mig's crossings, less ccv_rau_pca_mig's and CCV_RAU_MIG_SKEW, required non-negative. RCU's turnaround is taken as 0, since it only adds. A demotion's first row then lands at PCA no earlier than PCA takes the command, which pca_div's one landing register needs.  Derived: = 2 * CCV_LAT_HOP + link_n('rau_rcu_mig') + bnd_rx('rau_rcu_mig') + link_n('rcu_pca_mig') + bnd_rx('rcu_pca_mig') - CCV_LAT_HOP - link_n('rau_pca_mig') - bnd_rx('rau_pca_mig') - CCV_RAU_MIG_SKEW.  Requires: CCV_LAT_PCA_ROW_ORDER_SLACK >= 0.
+  // decided at the block-level grill-me (PI-19 (PCA rev 40); WA re:PI-19 (WA rev 158))
+  localparam int CCV_LAT_PCA_ROW_ORDER_SLACK = 0;
+
+  // RAU's outstanding migrations, demotions and the restore counted alike. The stub RAU's limit; its CCV_RAU_MIG_MAX environment variable overrides it for a run.  Derived: = CCV_TIER1_WARPS.
+  // decided at the block-level grill-me (PI-19 (PCA rev 40); WA re:PI-19 (WA rev 158))
+  localparam int CCV_RAU_MIG_MAX = 4;
+
+  // PCA's queued commands (pca_eng's structures). With the command in its landing register, at least CCV_RAU_MIG_MAX, so pca_eng takes every command in its landing cycle under RAU's bound (WA re:PI-19, WA rev 158).  Requires: CCV_PCA_RESTORE_QUEUE + 1 >= CCV_RAU_MIG_MAX.
+  // decided at the block-level grill-me (PI-19 (PCA rev 40); WA re:PI-19 (WA rev 158))
+  localparam int CCV_PCA_RESTORE_QUEUE = 3;
 
   // Repeater stages on PCA's two row channels, required none: both PCA ends are no-flop, so RCU's credit depth on them stays CCV_CREDIT_DEPTH (WA-27 (5)).  Derived: = link_n('rcu_pca_mig') + link_n('pca_rcu_mig').  Requires: CCV_LAT_PCA_ROW_STAGES == 0.
   // decided at the block-level grill-me (WA-27 (5), WA-23 (5), RA 185)

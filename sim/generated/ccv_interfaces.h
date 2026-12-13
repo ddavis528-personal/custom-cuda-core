@@ -118,37 +118,41 @@ enum Channel : uint16_t {
   CH_OOE_CRU_FAULT = 50,
   /// dcu -> cru, 1/cycle
   CH_DCU_CRU_ERR = 51,
+  /// cru -> dcu, 1/cycle
+  CH_CRU_DCU_CFG = 52,
+  /// dcu -> cru, 1/cycle
+  CH_DCU_CRU_CFG_RSP = 53,
   /// pca -> cru, 1/cycle
-  CH_PCA_CRU_ERR = 52,
+  CH_PCA_CRU_ERR = 54,
   /// cru -> rau, 1/cycle
-  CH_CRU_RAU_CFG = 53,
+  CH_CRU_RAU_CFG = 55,
   /// cru -> rau, 1/cycle
-  CH_CRU_RAU_GRID = 54,
+  CH_CRU_RAU_GRID = 56,
   /// rau -> cru, 1/cycle
-  CH_RAU_CRU_GRID_EVT = 55,
+  CH_RAU_CRU_GRID_EVT = 57,
   /// rau -> spm, 1/cycle
-  CH_RAU_SPM_ZERO = 56,
+  CH_RAU_SPM_ZERO = 58,
   /// spm -> rau, 1/cycle
-  CH_SPM_RAU_ZERO_DONE = 57,
+  CH_SPM_RAU_ZERO_DONE = 59,
   /// miu -> rau, 1/cycle
-  CH_MIU_RAU_DRAIN = 58,
+  CH_MIU_RAU_DRAIN = 60,
   /// cru -> fet, 1/cycle
-  CH_CRU_FET_INVAL = 59,
+  CH_CRU_FET_INVAL = 61,
   /// fet -> cru, 1/cycle
-  CH_FET_CRU_INVAL_DONE = 60,
+  CH_FET_CRU_INVAL_DONE = 62,
   /// cru -> miu, 1/cycle
-  CH_CRU_MIU_INVAL = 61,
+  CH_CRU_MIU_INVAL = 63,
   /// miu -> cru, 1/cycle
-  CH_MIU_CRU_INVAL_DONE = 62,
+  CH_MIU_CRU_INVAL_DONE = 64,
   /// EXTERNAL -> exb, 1/cycle
-  CH_EXT_EXB_IN = 63,
+  CH_EXT_EXB_IN = 65,
   /// dcu -> miu, 4/cycle
-  CH_DCU_MIU_FILL_NTC = 64,
+  CH_DCU_MIU_FILL_NTC = 66,
   /// dcu -> miu, 1/cycle
-  CH_DCU_MIU_CRED = 65,
+  CH_DCU_MIU_CRED = 67,
   /// miu -> ooe, 4/cycle
-  CH_MIU_OOE_CMPL_HINT = 66,
-  kChannelCount = 67,
+  CH_MIU_OOE_CMPL_HINT = 68,
+  kChannelCount = 69,
 };
 
 struct ChannelInfo {
@@ -212,6 +216,8 @@ inline const ChannelInfo &channelInfo(Channel c) {
       {"ccv_rau_syu_alloc", "rau", "syu", 1},
       {"ccv_ooe_cru_fault", "ooe", "cru", 1},
       {"ccv_dcu_cru_err", "dcu", "cru", 1},
+      {"ccv_cru_dcu_cfg", "cru", "dcu", 1},
+      {"ccv_dcu_cru_cfg_rsp", "dcu", "cru", 1},
       {"ccv_pca_cru_err", "pca", "cru", 1},
       {"ccv_cru_rau_cfg", "cru", "rau", 1},
       {"ccv_cru_rau_grid", "cru", "rau", 1},
@@ -231,8 +237,8 @@ inline const ChannelInfo &channelInfo(Channel c) {
   return kInfo[static_cast<unsigned>(c)];
 }
 
-static constexpr unsigned kPortsCru = 10;  // 6 in, 4 out
-static constexpr unsigned kPortsDcu = 9;  // 3 in, 6 out
+static constexpr unsigned kPortsCru = 12;  // 7 in, 5 out
+static constexpr unsigned kPortsDcu = 11;  // 4 in, 7 out
 static constexpr unsigned kPortsDec = 2;  // 1 in, 1 out
 static constexpr unsigned kPortsExb = 4;  // 2 in, 2 out
 static constexpr unsigned kPortsFet = 15;  // 10 in, 5 out

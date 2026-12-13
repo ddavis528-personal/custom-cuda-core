@@ -1,0 +1,61 @@
+# Register skill: the route (SW, the last step of its sweep)
+
+Daniel, 2026-12-12: a daily register read in every agent woke a dozen
+sessions a day, each at its full context, mostly to find nothing. Now one
+agent, SW, reads the register once, after its sweep gate, and rings only
+the agents a row still needs. Every other agent has no daily timer: it
+wakes for a notice (a peer's or the route's), or when Daniel starts it.
+
+## What the route rings
+
+Each writer still rings for its own rows (section 2). The route adds:
+
+- **At once:** a row naming an agent in Needs whose writer cannot ring:
+  Daniel's DA rows, CP's (no `send_message`), and any prefix with no
+  session.
+- **One route later:** any other row still unanswered at the route after
+  the one that first saw it. Its writer's notice was lost, or the
+  receiver's turn dropped it.
+- **Never:** the writer itself, DA, SW and IN (both read the register
+  daily on their own timers), a prefix with no session, or the same row
+  twice for the same agent. A row still unanswered three routes on is
+  reported to Daniel in SW's report (`stuck:`), not rung again.
+
+A row is answered for an agent when that agent's tab has a response whose
+Re is the row; it leaves the route when it closes. `Needs: ALL` means
+every agent with a session.
+
+## How SW runs it
+
+1. After the SWEEP-n row, hand `register-reader` SW's route bookmarks with
+   "route read" (`.claude/agents/register-reader.md`). It returns one JSON
+   object a line, for every row since the bookmarks that names a prefix in
+   Needs, answers a row (`re`) or closes one:
+   `{"id": "TI-800", "needs": ["OI", "IN"]}`,
+   `{"id": "OI-90", "re": "OA-17"}`,
+   `{"id": "WA-5", "needs": ["OI"], "open": false}`.
+   Save those lines to a file.
+2. `python3 .claude/skills/register/notice.py route --digest <file>`: a
+   dry run, printing one notice per agent to ring (`from=SW tab=*`: each
+   row's tab is its prefix's) and the stuck rows.
+3. Send each notice with `send_message` to the session it names,
+   `priority: "later"`. Then run the same command with `--write`, which
+   keeps the state (`/home/user/sw-route.json`: the route count, the rows
+   waiting, and who was rung for which).
+4. Report: who was rung for which rows, and the stuck rows.
+
+The route is SW's whether or not the sweep released: a red gate or a
+dropped branch does not skip it. **The fallback is IN** (as for the sweep,
+`docs/sweep-integrator.md`): when no route has run for two days while IN
+was active, IN runs it from its daily task with its own state file
+(`--state /home/user/in-route.json`) and says so in its tab.
+
+## What a woken agent does
+
+A route notice is a notice (section 3): `register-reader` reads the named
+rows, each in its prefix's tab, and the agent answers in its own tab and
+rings for what it wrote (section 2). Before it pushes, it merges the
+newest SWEEP-n source if its branch lacks it (`release_check` refuses a
+push that carries neither of the last two). It also runs the session-home
+check (`tools/setup-session-home.py --check`) after a merge that touches
+`.claude/`.

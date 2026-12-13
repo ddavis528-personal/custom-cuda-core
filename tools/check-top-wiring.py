@@ -43,6 +43,7 @@ import subprocess
 import sys
 import tempfile
 from ccv_schema import field_width
+import ccv_slang
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SIGS = ("valid", "payload", "credit", "stall")
@@ -72,16 +73,19 @@ def elaborate(top_path, out_json):
     d = os.path.join(ROOT, "rtl", "top")
     stubs = sorted(os.path.join(d, "stubs", f) for f in os.listdir(os.path.join(d, "stubs")) if f.endswith(".sv"))
     wraps = sorted(os.path.join(d, "wrap", f) for f in os.listdir(os.path.join(d, "wrap")) if f.endswith(".sv"))
-    inc = " ".join("-I" + os.path.join(ROOT, p) for p in
-                   ("rtl/include", "rtl/generated", "rtl/top/ports"))
-    rv = "read_verilog -sv -formal %s" % inc
-    script = ("%s %s; %s -lib %s; %s %s %s %s; hierarchy -check -top ccv_top; "
+    # read_slang (tools/ccv_slang.py, IN-24 (3)): the stubs as shells (empty
+    # black boxes with their ports, as read_verilog -lib read them); the
+    # wrappers, repeaters and top elaborated and flattened by read_slang.
+    rel = lambda p: os.path.relpath(p, ROOT)
+    files = [rel(p) for p in [os.path.join(ROOT, "rtl", "ccv_assert_pkg.sv"),
+                              os.path.join(ROOT, "rtl", "phys", "ccv_common_rpt.sv")] + wraps + [top_path]]
+    stub_rel = [rel(p) for p in stubs]
+    script = ("%s; hierarchy -check -top ccv_top; "
               "proc; flatten; chformal -remove; techmap; opt -fast; opt_clean; "
               "write_json %s"
-              % (rv, os.path.join(ROOT, "rtl", "ccv_assert_pkg.sv"), rv, " ".join(stubs),
-                 rv, os.path.join(ROOT, "rtl", "phys", "ccv_common_rpt.sv"),
-                 " ".join(wraps), top_path, out_json))
-    r = subprocess.run(["yosys", "-q", "-p", script], capture_output=True, text=True)
+              % (ccv_slang.read_cmd(files, "ccv_top", shells=ccv_slang.shells(files, stub_rel)),
+                 out_json))
+    r = subprocess.run(["yosys", "-q", "-p", script], cwd=ROOT, capture_output=True, text=True)
     if r.returncode:
         sys.exit("yosys failed: %s" % (r.stderr or r.stdout)[:400])
     log = r.stderr + r.stdout
