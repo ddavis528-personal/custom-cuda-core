@@ -1170,10 +1170,16 @@ struct World {
     if (o.dm) {
       const unsigned w = o.dm_w;
       q[0][slot_at(busy[1], c + 4 + (slow ? 30 + pick(60) : pick(12)))] = {w, p(12)};
+#ifdef CCV_MUT_TB_DRAINED_TWICE   // control for in_drained_owed (C1): a second drained, unasked
+      q[0][slot_at(busy[1], c + 20 + pick(12))] = {w, p(12)};
+#endif
       q[2][slot_at(busy[3], c + 2 + pick(14))] = {w, false};
       q[3][slot_at(busy[4], c + 2 + pick(24))] = {w, false};
     }
     if (o.mg) q[1][slot_at(busy[2], c + 4 + pick(12))] = {o.mg_w, o.mg_d};
+#ifdef CCV_MUT_TB_MIGDONE_TWICE   // control for in_migdone_owed (C3): a second done per command
+    if (o.mg) q[1][slot_at(busy[2], c + 20 + pick(12))] = {o.mg_w, o.mg_d};
+#endif
   }
   // the takes OOE, PCA, SYU and MIU send: decided at the lead, from M(lead)
   struct Tk { unsigned w; bool b; };
@@ -1199,10 +1205,14 @@ struct World {
       const Ctx &x = m.c[t.w];
       bool ok = !gone(t.w);
       if (k == 0) {
+#ifndef CCV_MUT_TB_DRAINED_TWICE
         ok = ok && (x.st == D || x.st == DX);
+#endif
         if (x.st == DX || (in.st && in.ex && in.stw == t.w)) t.b = true;   // OOE refuses after an exit
       }
+#ifndef CCV_MUT_TB_MIGDONE_TWICE
       if (k == 1) ok = ok && (t.b ? x.st == R && !x.ap : x.st == PK && !x.bp && !x.d0);
+#endif
       if (!ok) { q[k].erase(it); continue; }
       if (k == 0) in.drv = true;
       if (k == 1) in.mdv = true;
@@ -1217,9 +1227,17 @@ struct World {
     kill_from = k;
     if (kind == 1) { sched(k - 2, [](In &i) { i.kpf = true; }); sched(k - 1, [](In &i) { i.kpf = true; }); }
     sched(k, [kind, kph](In &i) { i.kv = true; i.kkind = kind; i.kph = kph; });
-    const uint64_t n = 3 + pick(19);   // kend at kv + 3 or later: rau_kill's kend_min_gap (WA rev 144)
+    uint64_t n = 3 + pick(19);   // kend at kv + 3 or later: rau_kill's kend_min_gap (WA rev 144)
+#ifdef CCV_MUT_TB_KEND_EARLY   // control for in_kend_gap (C5): kend at kv + 2
+    if (p(50)) n = 2;
+#endif
     const unsigned rk = kind == 0 ? 0 : kind == 1 ? 1 : 2;
-    for (uint64_t j = 1; j < n; ++j) sched(k + j, [rk](In &i) { i.kwait = true; i.krk = rk; });
+    for (uint64_t j = 1; j < n; ++j) {
+#ifdef CCV_MUT_TB_KWAIT_GAP   // control for in_kill_wait (C5): the wait drops a cycle
+      if (j == 1 && n > 3 && p(50)) continue;
+#endif
+      sched(k + j, [rk](In &i) { i.kwait = true; i.krk = rk; });
+    }
     sched(k + n, [this, kind, rk](In &i) {
       i.kend = true; i.krk = rk;
       if (kind >= 4) dead = true, mc_done = true;
@@ -1245,6 +1263,15 @@ struct World {
     if (in.kwait || in.kend) in.kmask = kmask;
     if (c > kill_to && killing) killing = false;
     in.dead = dead && c > kill_to;
+#ifdef CCV_MUT_TB_DEAD_BLIP   // control for in_dead_sticky (C5): dead for one cycle
+    if (!killing && !dead && p(1)) in.dead = true;
+#endif
+#ifdef CCV_MUT_TB_KMASK_DRIFT   // control for in_kmask_held (C5): the mask moves under a wait
+    if (in.kwait && !in.kv && p(20)) in.kmask ^= 1u << pick(kNW);
+#endif
+#ifdef CCV_MUT_TB_KEND_IDLE   // control for in_kill_end (C5): a kend with no wait
+    if (!killing && !in.kv && !in.kwait && p(1)) in.kend = true;
+#endif
     takes(m, c, in);
     if (p(1)) in.cclr = true, in.cclri = pick(16);
     // CSR 0x24: restore off for long stretches (the parked pile up and the
@@ -1282,10 +1309,15 @@ struct World {
     // rau_kill: a host kill or a machine check, starting at c + 2
     // a kill aimed to hold the fallback's count just short of its threshold (control fbkill)
     const bool fb_aim = !cgm && m.fbw >= 0 && !m.fbf && hold.dt != 0 && m.fbc + 3 == hold.dt;
-    if (!killing && c > kill_to + 3 && kills && c >= last_av + 2 && !at.count(c + 1) && p(cgm ? 0 : fb_aim ? 40 : 1)) {
+    // a kill aimed at a pending bind, its grid in the kill (bin bind_low_in_kill on every seed)
+    int bd_aim = -1;
+    for (unsigned w = 0; w < kNW && bd_aim < 0; ++w) if (m.c[w].bp) bd_aim = int(w);
+    if (!killing && c > kill_to + 3 && kills && c >= last_av + 2 && !at.count(c + 1) &&
+        p(cgm ? 0 : fb_aim ? 40 : bd_aim >= 0 ? 4 : 1)) {
       unsigned kph = 0;
       for (unsigned i = 0; i < kNS; ++i)
         if (m.s[i].used && p(50)) kph |= 1u << m.s[i].gr;
+      if (bd_aim >= 0 && !fb_aim) kph |= 1u << m.s[m.c[bd_aim].cta].gr;
       const bool mc = allow_mc && kills == 1;
       --kills;
       kill(c + 2, mc ? 4 + pick(4) : 0, kph);
@@ -1310,6 +1342,13 @@ struct World {
         for (unsigned w = 0; w < kNW; ++w) if ((fr >> w) & 1u) f.push_back(w);
         std::shuffle(f.begin(), f.end(), rng);
         for (unsigned k = 0; k < nw; ++k) mask |= 1u << f[k];
+#ifdef CCV_MUT_TB_ADMIT_BUSY   // control for in_admit_free (C4): a context in use admitted
+        if (p(20) && fr != ~0u) {
+          unsigned u = pick(kNW);
+          while ((fr >> u) & 1u) u = (u + 1) % kNW;
+          mask = (mask & ~(1u << f[0])) | (1u << u);
+        }
+#endif
         exited &= ~mask;
         last_av = c + 1;
         const unsigned sb = pick(1024), sl = p(15) ? sb : sb + 1 + pick(1024 - sb);
@@ -1327,6 +1366,12 @@ struct World {
           i.act = ct; i.syg = syg; i.sct[s] = ct;
           i.av = true;
         });
+#ifdef CCV_MUT_TB_ADMIT_NOHOLD   // control for in_admit_held (C4b): the mask changes after adm_v
+        if (p(30)) {
+          const uint32_t flip = 1u << pick(kNW);
+          sched(c + 2, [flip](In &i) { i.am ^= flip; });
+        }
+#endif
         if (!cgm && p(10)) quiet_to = c + 50 + pick(300);
       }
     }

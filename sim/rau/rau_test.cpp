@@ -1778,6 +1778,22 @@ void testEdgeBins() {
     CHECK(e != ~0ull && tb.out.grid_evt->evt == kEvtError && tb.out.grid_evt->cause == kErrTag);
     CHECK(tb.hit("launch_error_tag") && tb.fails.empty());
   }
+  {   // the all-ones tag (WA re:TI-791): refused with cause 3, no entry, the run goes on
+    Tb tb;
+    boot(tb);
+    GridDesc r;
+    r.tag = kTagNone;
+    sendGrid(tb, r);
+    const uint64_t e = tb.until([](const Out &o) { return o.grid_evt.has_value(); }, 5);
+    CHECK(e != ~0ull && tb.out.grid_evt->evt == kEvtError && tb.out.grid_evt->cause == kErrTag);
+    CHECK(tb.until([](const Out &o) { return o.fet_launch.has_value() || o.miu_cta.has_value(); }, 40) == ~0ull);
+    CHECK(tb.stat("launch_error_tag_reserved") == 1 && tb.hit("launch_error_tag"));
+    sendGrid(tb, GridDesc{});   // the next grid is taken as usual
+    tb.until([](const Out &o) { return o.grid_evt.has_value(); }, 5);
+    CHECK(tb.out.grid_evt && tb.out.grid_evt->evt == kEvtAccepted);
+    CHECK(tb.until([](const Out &o) { return o.fet_launch.has_value(); }) != ~0ull);
+    CHECK(tb.fails.empty());
+  }
   {   // launch_credit_wait: no fet_launch credit, so the launch waits
     Tb tb;
     boot(tb);
