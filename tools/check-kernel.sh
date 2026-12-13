@@ -3186,6 +3186,21 @@ for ctl in "wrong|100 grid 4 asid=5 error 1|where error cause 1 was due" \
     bad "CCV_CRU_SCRIPT control: $sc" "not caught: $(grep '^KERNEL' "$log")"
   fi
 done
+# WA-25 (8), TI-691 (9): a launch's barriers (launch.txt's, the oracle's
+# barriers file) ride the grid descriptor, and RAU gives the CTA that
+# barrier_count, which OOE faults a barrier id at or past. lnorm1 and
+# transp4 run with 1 (their KERNELS lines), rope and ropediv with 0.
+# Control: bar-count-zero gives every CTA none, so OOE faults the barrier
+# ccv-sim ran.
+log="$B/kernel_bar-count-zero.log"
+"$SKEL" --kernel build/oracle/lnorm1/oracle.jsonl --break bar-count-zero >"$log" 2>&1
+if [ "$(cat build/oracle/lnorm1/barriers 2>/dev/null)" != 1 ]; then
+  bad "lnorm1's barriers file" "not 1: $(cat build/oracle/lnorm1/barriers 2>/dev/null)"
+elif grep -q '^CHECK cru: warp [0-9]* faults .*but ccv-sim ran it to its end' "$log"; then
+  say "--break bar-count-zero: the launch's barrier count reaches OOE" "PASS (lnorm1 faults its barrier)"
+else
+  bad "--break bar-count-zero" "not caught: $(grep '^KERNEL' "$log")"
+fi
 log="$B/kernel_cru-script-le-off.log"
 CCV_CRU_SCRIPT="300 launch_enable 0" "$SKEL" --kernel build/oracle/stream/oracle.jsonl >"$log" 2>&1
 if grep -q 'stopped at the cycle cap before it finished' "$log" && [ "$(field "$log" finished)" = 0 ]; then
