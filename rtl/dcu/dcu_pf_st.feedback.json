@@ -1,0 +1,168 @@
+{
+  "_comment": "DRAFT for MA's review (DI row): CCV-L23's declared feedback for dcu_pf_st, the PF-62 stream table: read in A (cc08) and B (cc09), written in C (cc10).",
+  "reads": {
+    "pm_cc08h": {
+      "from": {
+        "v_q_cc10h": 2
+      },
+      "loop": [
+        "pm_q_cc09h",
+        "w1_q_cc10h",
+        "v_q_cc10h"
+      ],
+      "by": "MA",
+      "date": "2026-12-12",
+      "why": "A's page match over the table C writes: the stream table's own read-modify-write loop, A to C, its two later events forwarded in B (PF-62 stream table)"
+    },
+    "fw2_cc08h": {
+      "from": {
+        "evc_q_cc10h": 2
+      },
+      "loop": [
+        "fw2_q_cc09h",
+        "evc_q_cc10h"
+      ],
+      "by": "MA",
+      "date": "2026-12-12",
+      "why": "A's compare with the event in C, which writes the table this cycle: the forward that keeps A's read current"
+    },
+    "pme_cc09h": {
+      "from": {
+        "w1_q_cc10h": 1,
+        "w2_q_cc10h": 1
+      },
+      "by": "MA",
+      "date": "2026-12-12",
+      "why": "B's pick reads the table and the pick in C, the register its own pick loads: a one-cycle select loop as ooe_sched's"
+    },
+    "dse_cc09h": {
+      "from": {
+        "w1_q_cc10h": 1,
+        "w2_q_cc10h": 1
+      },
+      "by": "MA",
+      "date": "2026-12-12",
+      "why": "B's pick reads the table and the pick in C, the register its own pick loads: a one-cycle select loop as ooe_sched's"
+    },
+    "hit_cc09h": {
+      "from": {
+        "st_q_cc10h": 1
+      },
+      "by": "MA",
+      "date": "2026-12-12",
+      "why": "B's pick reads the table and the pick in C, the register its own pick loads: a one-cycle select loop as ooe_sched's"
+    },
+    "avl_cc09h": {
+      "from": {
+        "w1_q_cc10h": 1
+      },
+      "by": "MA",
+      "date": "2026-12-12",
+      "why": "B's pick reads the table and the pick in C, the register its own pick loads: a one-cycle select loop as ooe_sched's"
+    },
+    "inv_cc09h": {
+      "from": {
+        "v_q_cc10h": 1
+      },
+      "by": "MA",
+      "date": "2026-12-12",
+      "why": "B's pick reads the table and the pick in C, the register its own pick loads: a one-cycle select loop as ooe_sched's"
+    },
+    "hw1_cc09h": {
+      "from": {
+        "w1_q_cc10h": 1
+      },
+      "by": "MA",
+      "date": "2026-12-12",
+      "why": "B's pick reads the table and the pick in C, the register its own pick loads: a one-cycle select loop as ooe_sched's"
+    },
+    "mru_cc09h": {
+      "from": {
+        "ag_q_cc10h": 1,
+        "w1_q_cc10h": 1
+      },
+      "by": "MA",
+      "date": "2026-12-12",
+      "why": "B's pick reads the table and the pick in C, the register its own pick loads: a one-cycle select loop as ooe_sched's"
+    },
+    "lru_cc09h": {
+      "from": {
+        "ag_q_cc10h": 1
+      },
+      "by": "MA",
+      "date": "2026-12-12",
+      "why": "B's pick reads the table and the pick in C, the register its own pick loads: a one-cycle select loop as ooe_sched's"
+    }
+  },
+  "bypass": {
+    "pm_cc08h": {
+      "from": {
+        "pg_q_cc10h": 2
+      },
+      "by": "MA",
+      "date": "2026-12-12",
+      "why": "an entry's page, written in C from C's own copy of the line A holds now"
+    },
+    "fw2_cc08h": {
+      "from": {
+        "lac_q_cc10h": 2
+      },
+      "by": "MA",
+      "date": "2026-12-12",
+      "why": "the event in C's line, A's own line two stages on: the forward around the table C writes this cycle"
+    },
+    "dsf2_cc08h": {
+      "from": {
+        "lac_q_cc10h": 2
+      },
+      "by": "MA",
+      "date": "2026-12-12",
+      "why": "the same forward's distance"
+    },
+    "ds_cc08h": {
+      "from": {
+        "last_q_cc10h": 2
+      },
+      "by": "MA",
+      "date": "2026-12-12",
+      "why": "an entry's last line, written in C from C's own copy of the line A holds now"
+    },
+    "h13_cc11h": {
+      "from": {
+        "v12_q_cc12h": 1,
+        "te12_q_cc12h": 1
+      },
+      "by": "MA",
+      "date": "2026-12-12",
+      "why": "the forward of an entry's next', computed in 12 and written back in 13, taken over the table's copy while it is still in that pipeline (rev 543 (A)); signed in MA's row answering DI-214 (rev 545)"
+    },
+    "h14_cc11h": {
+      "from": {
+        "v13_q_cc13h": 2,
+        "te13_q_cc13h": 2
+      },
+      "by": "MA",
+      "date": "2026-12-12",
+      "why": "the forward of an entry's next', computed in 12 and written back in 13, taken over the table's copy while it is still in that pipeline (rev 543 (A)); signed in MA's row answering DI-214 (rev 545)"
+    },
+    "h15_cc11h": {
+      "from": {
+        "v14_q_cc14h": 3,
+        "te14_q_cc14h": 3
+      },
+      "by": "MA",
+      "date": "2026-12-12",
+      "why": "the forward of an entry's next', computed in 12 and written back in 13, taken over the table's copy while it is still in that pipeline (rev 543 (A)); signed in MA's row answering DI-214 (rev 545)"
+    },
+    "x_cc12h": {
+      "from": {
+        "n13_q_cc13h": 1,
+        "n14_q_cc14h": 2,
+        "n15_q_cc15h": 3
+      },
+      "by": "MA",
+      "date": "2026-12-12",
+      "why": "the forward of an entry's next', computed in 12 and written back in 13, taken over the table's copy while it is still in that pipeline (rev 543 (A)); signed in MA's row answering DI-214 (rev 545)"
+    }
+  }
+}
