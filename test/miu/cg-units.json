@@ -300,6 +300,7 @@
   },
   {
    "name": "miu_rec_80",
+   "replay_cxx": "clang++",
    "module": "miu_rec",
    "files": [
     "rtl/generated/ccv_params_pkg.sv",
