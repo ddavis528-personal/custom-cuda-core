@@ -1,0 +1,22 @@
+{
+ "_comment": "Clock-gating and logic-depth units for PI's PCA RTL (tools/check-cg.py, tools/check-ngd.py; docs/rtl-coding-style.md, 'Local clock gating' and 'Logic depth'), one per module of docs/pca-rtl-partition.md. Each bench is the module's value-model bench (test/pca/*_tb.cpp) in its --cg mode, built by test/pca/cg-build.sh at the unit's parameters: idle is reset and then no work, medium demotions, restores and states at about a third of high's rate, high a command and a state most cycles with a kill every hundred. pca_div is the divergence landing (C): the 1,056-flop capture, the RF write or drop at L+1, the fet_pca_mig credit, div_in at L+2 and the open-set and dead-mask copy (Q8), at its one size.",
+ "units": [
+  {
+   "name": "pca_div",
+   "module": "pca_div",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/common/ccv_common_cr_dst.sv",
+    "rtl/pca/pca_div.sv"
+   ],
+   "params": {},
+   "clock": "pca_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/pca/cg-build.sh pca_div {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "pca_div"
+   }
+  }
+ ]
+}

@@ -97,12 +97,24 @@ endmodule
 // pipeline (block z), not from its own stage's register; wofs_cy02h's is
 // declared two stages ahead where the tags give one; and cnd_cy02h, which
 // declares nothing, is assigned under an if that reads a stage-03 register.
+// offt_cy02h declares a bypass of otab_cy04h, a table its stage writes from
+// z4_cz04h: counted in stages (DI-208) the walk still stays in the reader's
+// pipeline, and z's line is not y's.
 module reference_bypass (
   input  logic reference_core_clk,
   input  logic req_in_cy01h,
   input  logic oth_in_cz01h,
-  output logic out_cy02h
+  output logic out_cy02h,
+  output logic offt_out_cy02h
 );
+  logic z2_cz02h, z3_cz03h, z4_cz04h, offt_cy02h;
+  logic otab_cy04h [2];
+  always_ff @(posedge reference_core_clk) begin
+    z2_cz02h      <= oth_in_cz01h;
+    z3_cz03h      <= z2_cz02h;
+    z4_cz04h      <= z3_cz03h;
+    otab_cy04h[0] <= z4_cz04h;
+  end
   logic o1_cz02h, o2_cy03h, w1_cy02h, w2_cy03h, offp_cy02h, wofs_cy02h, cnd_cy02h;
   always_ff @(posedge reference_core_clk) begin
     o1_cz02h <= oth_in_cz01h;
@@ -117,4 +129,6 @@ module reference_bypass (
     if (w2_cy03h) cnd_cy02h = w1_cy02h;
   end
   assign out_cy02h = offp_cy02h & wofs_cy02h & cnd_cy02h;
+  assign offt_cy02h = w1_cy02h | otab_cy04h[0];
+  assign offt_out_cy02h = offt_cy02h;
 endmodule

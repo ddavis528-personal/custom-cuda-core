@@ -7,7 +7,8 @@ description: How a CCV agent gates and pushes its working branch - tools/gate-pu
 
 One command pushes: `tools/gate-push.sh`. A bare `tools/verify.sh` is not the
 way to push (Daniel, 2026-12-11; CLAUDE.md, The gate). This page is the
-recipe; CLAUDE.md and `docs/sweep-integrator.md` hold the reasons.
+recipe; `ref/mechanics.md` beside it and `docs/sweep-integrator.md` hold the
+reasons.
 
 ## 1. Before the gate: stand on a recent release
 
@@ -39,8 +40,11 @@ In one command it:
   `CCV_SYNTH_CACHE_MAX_GB` (6). So a unit your change does not touch is a
   cache hit, not a fresh synthesis, even in a new container;
 - runs the scoped gate (`verify.sh --changed` against the newest commit your
-  target branch already holds): the sections `tools/gate-scope.py` maps your
-  change to, with those they wait on;
+  target branch already holds and the newest release source you carry): the
+  sections `tools/gate-scope.py` maps both changes to, with those they wait
+  on. A section whose inputs match either base's passed that base's gate, so
+  merging a SWEEP source alone runs only the always-run sections (Daniel,
+  2026-12-12);
 - checks ancestry and the release (section 1), pushes, and clears `build/`
   but the synthesis cache.
 
