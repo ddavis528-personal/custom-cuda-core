@@ -17,7 +17,7 @@ module ngd_fx_crlead_bypass (
   // Each channel's want and lead from this module's own flops.
   logic       aw_q, bw_q, x_q;
   logic [3:0] al_q, bl_q;
-  wire  [3:0] a_lo, b_lo;
+  logic  [3:0] a_lo, b_lo;
   always_ff @(posedge clk) begin
     aw_q <= ~aw_q ^ x_q;
     bw_q <= aw_q;

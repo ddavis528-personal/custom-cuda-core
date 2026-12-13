@@ -18,9 +18,12 @@ module cg_fx_src (
 );
   logic        rst_q, v_q;
   logic [15:0] a_q, a2_q, b_q, c_q, d_q;
-  wire         a_en = in_v;
-  wire         b_en = v_q;
-  wire         d_en = v_q | rst;
+  logic         a_en;
+  assign a_en = in_v;
+  logic         b_en;
+  assign b_en = v_q;
+  logic         d_en;
+  assign d_en = v_q | rst;
 
   always_ff @(posedge clk) begin
     rst_q <= rst;

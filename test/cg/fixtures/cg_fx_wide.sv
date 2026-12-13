@@ -12,7 +12,8 @@ module cg_fx_wide (
 );
   logic        v_q;
   logic [15:0] s_q [16];
-  wire         sh_en = v_q;
+  logic         sh_en;
+  assign sh_en = v_q;
 
   always_ff @(posedge clk) begin
     v_q <= in_v;

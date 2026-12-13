@@ -11,7 +11,8 @@ module cg_fx_form (
   output logic [15:0] out_d
 );
   logic [15:0] d_q, e_q, n_q;
-  wire         go = in_v;
+  logic         go;
+  assign go = in_v;
 
   always_ff @(posedge clk) begin
     if (rst) d_q <= '0;
