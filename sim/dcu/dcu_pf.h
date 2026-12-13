@@ -52,6 +52,8 @@ struct PfConfig {
   bool insert_lru = true;    ///< CCV_DCU_PF_INSERT=lru|mru: a prefetch fill's PLRU position
   bool throttle = true;      ///< CCV_DCU_PF_THROTTLE
   unsigned trig_delay = 0;   ///< CCV_DCU_PF_TRIG_DELAY: with expand > 0, a trigger's candidates may move into the bank queues only this many cycles after its train (the RTL's table and sequencer stages, DI-209/210)
+  unsigned seq_trigs = 0;    ///< CCV_DCU_PF_SEQ_TRIGS: with expand > 0, the triggers the sequencer holds (the expanding one and those waiting, in order); 0 unbounded. A trigger past it is refused and its stream's next does not move, so it leaves no hole (MA rev 544, 547)
+  unsigned first_mul = 0;    ///< CCV_DCU_PF_FIRST_MUL: a trigger with no run-ahead left (a new stream, or the demand caught up) issues up to first_mul x the running degree; 0 or 1 off (DI-209 (6c), MA rev 549)
   unsigned expand = 0;       ///< CCV_DCU_PF_EXPAND: 0 queues a trigger's candidates at once; n > 0 moves n a cycle into the bank queues (the RTL sequencer, DI-204 (3))
   unsigned epoch = 4096;     ///< CCV_DCU_PF_EPOCH, cycles
   unsigned acc_lo = 25, acc_hi = 75;   ///< CCV_DCU_PF_ACC_LO / _HI, percent
@@ -136,9 +138,16 @@ private:
   std::vector<std::deque<uint64_t>> q_;
   unsigned cur_degree_;
   std::vector<Stream> st_;
-  struct Cand { uint64_t pa; unsigned bank; uint64_t ready; };
+  struct Cand { uint64_t pa; unsigned bank; uint64_t ready, trig; };
   std::deque<Cand> seq_;   ///< expand > 0: candidates not yet queued, each with the cycle it may move
   uint64_t tnow_ = 0;      ///< the cycle of the train in progress
+  uint64_t trg_ = 0;       ///< the trigger in progress (its candidates' group in seq_)
+  /// Triggers in seq_: each one's candidates sit together, oldest first.
+  unsigned triggers() const {
+    unsigned g = seq_.empty() ? 0 : 1;
+    for (size_t i = 1; i < seq_.size(); ++i) g += seq_[i].trig != seq_[i - 1].trig;
+    return g;
+  }
   Counters n_;
   uint64_t ep_useful_ = 0, ep_issued_ = 0, tick_ = 0;
 
@@ -146,7 +155,7 @@ private:
 
   template <class BankOf> void push(uint64_t li, BankOf bank_of) {
     const uint64_t pa = li * lb_;
-    if (c_.expand) seq_.push_back(Cand{pa, bank_of(pa), tnow_ + c_.trig_delay});
+    if (c_.expand) seq_.push_back(Cand{pa, bank_of(pa), tnow_ + c_.trig_delay, trg_});
     else pushBank(pa, bank_of(pa));
   }
   void pushBank(uint64_t pa, unsigned b) {
@@ -218,9 +227,15 @@ private:
     const int64_t st = s.stride;
     const int64_t lim = int64_t(from) + st * int64_t(c_.distance);
     auto ahead = [&](int64_t a, int64_t b) { return st > 0 ? a > b : a < b; };
+    if (c_.expand && c_.seq_trigs && triggers() >= c_.seq_trigs) return;   // refused: next stays
     int64_t n = int64_t(s.next);
-    if (!ahead(n, int64_t(from))) n = int64_t(from) + st;
-    for (unsigned k = 0; k != cur_degree_ && !ahead(n, lim); ++k, n += st) {
+    unsigned deg = cur_degree_;
+    if (!ahead(n, int64_t(from))) {
+      n = int64_t(from) + st;
+      if (c_.first_mul > 1) deg *= c_.first_mul;
+    }
+    ++trg_;
+    for (unsigned k = 0; k != deg && !ahead(n, lim); ++k, n += st) {
       if (n < 0 || pageOf(uint64_t(n)) != s.page) break;
       push(uint64_t(n), bank_of);
     }

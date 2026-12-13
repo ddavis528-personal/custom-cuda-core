@@ -182,7 +182,14 @@ private:
     // trigger leaves dcu_pf_st in 13, its first line leaves dcu_pf_seq in
     // 17 and is a bank queue's head two cycles later.
     c.pf.trig_delay = envU("CCV_DCU_PF_TRIG_DELAY", 13);
-    c.pf_offer_gap = std::max(1u, envU("CCV_DCU_PF_OFFER_GAP", 1));
+    // MA rev 547-549: dcu_pf_seq holds 4 triggers (SEQ_TRIGS, a refused
+    // trigger keeps its stream's next), and dcu_pf_st runs a trigger with no
+    // run-ahead left to twice the degree (FIRST_MUL).
+    c.pf.seq_trigs = envU("CCV_DCU_PF_SEQ_TRIGS", 4);
+    c.pf.first_mul = envU("CCV_DCU_PF_FIRST_MUL", 2);
+    // MA rev 550: OFFER_GAP 3 adopted, the RTL's form (dcu_pf_bq's head
+    // hidden while its pop is applied); 1 is every idle cycle.
+    c.pf_offer_gap = std::max(1u, envU("CCV_DCU_PF_OFFER_GAP", 3));
     c.pf_train_rate = envU("CCV_DCU_PF_TRAIN_RATE", 1);
     c.pf_train_fifo = envU("CCV_DCU_PF_TRAIN_FIFO", 0);
     c.pf_train_lat = envU("CCV_DCU_PF_TRAIN_LAT", 0);
