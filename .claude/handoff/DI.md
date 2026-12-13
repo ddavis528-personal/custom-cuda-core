@@ -62,8 +62,8 @@ A000. dcu_pf_st option (A) BUILT on di-pfst ed573f76c (worktree scratchpad/pst, 
    MA rev 546: refuse rule accepted. MA rev 547: backlog 2 refused; SEQ_TRIGS param (>=4) BUILT
    (pst c0f4c8968, nx 6829a1116; DI-218). Default 4 vs 8 and FIRST wait on MA's grid: set
    MA rev 549: SEQ_TRIGS 4 final; FIRST_MUL 2 BUILT in pf_st (pst dc2fd3998, fm1 control; DI-219).
-   TODO when MA's 2a245cef1 lands on claude/miu-dcu-microarch-spec-664pgr: merge, add
-   CCV_DCU_PF_SEQ_TRIGS (4) + CCV_DCU_PF_FIRST_MUL (2) in dcu_block.cpp beside TRIG_DELAY, S1 re-run, DI row.
+   MA 2a245cef1 merged; dcu_block defaults SEQ_TRIGS 4, FIRST_MUL 2, OFFER_GAP 3 (MA rev 550);
+   S1 +0.001% vs all off (DI-220). pf_st (pst) still waits on 7beb248fb reaching release.
    Write "by":"MA" only where MA's row says to.
    NEXT: btag/mshr pf bits; bctl offer at G.
 A00. MA rev 539 (on DI-204/205/206) RULED: expand 1 a cycle, offer at G, accuracy useful(incl late)/issued,
