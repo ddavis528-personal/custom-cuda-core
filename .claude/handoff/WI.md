@@ -98,6 +98,12 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
   dmd -> act), c1pbq 29.1, wanted_D 28.1, kill counters, stage-2 pick.
   No ngd.json until 25; budgets from WA. Then rau_admit dead_ca01h
   re-pipeline (27.3, cap 27.65), CG fixes (96 ungated ifm_q copies), parent rau.
+- 12-13 sweep bookmarks: Conv 24, AR 513, OA 663, IS 217, TI 784, OI 576,
+  CP 169, RA 214, RI 143, MA 550, MI 221, DI 272, WA 167, DA 144, WI 117,
+  PI 50, SW 26, IN 37. Newest SWEEP-7 (in branch); SWEEP-8 next (carries
+  IN's 76fbb8098, the CCV-L31 ratchet: then task #26). Nothing for WI;
+  TI-792 FYI (stub barriers; kernel line after our cause-3 model, done).
+  Sunday: no pings.
 - 12-12 sweep bookmarks: Conv 24, AR 513, OA 648, IS 217, TI 775, OI 559,
   CP 169, RA 213, RI 138, MA 529, MI 215, DI 245, WA 161, DA 144, WI 112,
   PI 40, SW 25, IN 25. Newest SWEEP-7 (exception, source 4d27eadc, in
