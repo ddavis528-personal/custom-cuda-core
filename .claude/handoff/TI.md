@@ -129,9 +129,11 @@ background `while pgrep` wait.
       CCV_CRU_SCRIPT 'grid <tag> [T= smem= bars= asid=] error <cause>' and
       'launch_enable 0|1', lines under both RAUs + 3 controls. widebar3 stays
       in test/kernels-rau (DEMOTE=off pins can't finish it).
-      Waiting: WA/WI on the all-ones tag (schema/stub refuse, model asserts);
-      if refused, add '100 grid 255 error 3' to the model line.
-      Left: stub kBarriers from out/barriers; zero-CTA grid and two accepted
+      All-ones tag: WA ruled refused, cause 3 (re:TI-791, RAU tab rev 181);
+      WI answered 'asserted' at once, WA to settle with WI. When WI's model
+      refuses it, add '100 grid 255 error 3' to the model CRU-script line.
+      DONE 957a857e: launch barriers on the descriptor (bar-count-zero).
+      Left: zero-CTA grid and two accepted
       grids (need the multi-grid harness, WI-40); spinwarp DEMOTE=off hits
       the cap (spinwarp not in test/kernels yet).
 2. Tasks 68, 73, 123 (RI-85 (16)): re-check against the models first.
