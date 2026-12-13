@@ -1217,7 +1217,7 @@ module ooe_rs #(
   // Each class's frees past the prompt count (OA-645 L1): the frees that
   // are not confirmations (lf), and the confirmations past F, which rename
   // did not count, as pcnt(free) - min(pcnt(conf), F) is. Counted in two
-  // registered stages, each group of 8 entries' two counts, then their
+  // registered stages, each group of GS entries' two counts, then their
   // sum, so rename takes a late free two edges after it. An lf entry is
   // held from allocation through the cycle between (tk_nx, lhv); a
   // confirmation past F is released on time, which only under-counts
@@ -1230,20 +1230,22 @@ module ooe_rs #(
     pcnt = n;
   endfunction
   localparam int unsigned F = 4;          // TI-19's cap (rename's F)
-  localparam int GR = (NR + 7) / 8;       // RCU groups of 8, [0, NR)
-  localparam int GM = (N - NR + 7) / 8;   // MIU groups of 8, [NR, N)
-  logic [GR*4-1:0] plr_nx_cq02h, pcr_nx_cq02h, plr_cq02h, pcr_cq02h;
-  logic [GM*4-1:0] plm_nx_cq02h, pcm_nx_cq02h, plm_cq02h, pcm_cq02h;
+  localparam int GS = 4;                  // entries per stage-1 group: a 4-entry count keeps sqf's path within its stage
+  localparam int CW = $clog2(GS + 1);     // a group's count
+  localparam int GR = (NR + GS - 1) / GS; // RCU groups, [0, NR)
+  localparam int GM = (N - NR + GS - 1) / GS;   // MIU groups, [NR, N)
+  logic [GR*CW-1:0] plr_nx_cq02h, pcr_nx_cq02h, plr_cq02h, pcr_cq02h;
+  logic [GM*CW-1:0] plm_nx_cq02h, pcm_nx_cq02h, plm_cq02h, pcm_cq02h;
   logic            psv_cq02h, ps_en_cq02h, lt_en_cq02h;
   assign lf_cq02h = free_cq02h & ~conf_cq02h;
   always_comb begin
     for (int g = 0; g < GR; g++) begin
-      plr_nx_cq02h[g * 4 +: 4] = 4'(pcnt(lf_cq02h, g * 8, (g * 8 + 8 < NR) ? g * 8 + 8 : NR));
-      pcr_nx_cq02h[g * 4 +: 4] = 4'(pcnt(conf_cq02h, g * 8, (g * 8 + 8 < NR) ? g * 8 + 8 : NR));
+      plr_nx_cq02h[g * CW +: CW] = CW'(pcnt(lf_cq02h, g * GS, (g * GS + GS < NR) ? g * GS + GS : NR));
+      pcr_nx_cq02h[g * CW +: CW] = CW'(pcnt(conf_cq02h, g * GS, (g * GS + GS < NR) ? g * GS + GS : NR));
     end
     for (int g = 0; g < GM; g++) begin
-      plm_nx_cq02h[g * 4 +: 4] = 4'(pcnt(lf_cq02h, NR + g * 8, (NR + g * 8 + 8 < N) ? NR + g * 8 + 8 : N));
-      pcm_nx_cq02h[g * 4 +: 4] = 4'(pcnt(conf_cq02h, NR + g * 8, (NR + g * 8 + 8 < N) ? NR + g * 8 + 8 : N));
+      plm_nx_cq02h[g * CW +: CW] = CW'(pcnt(lf_cq02h, NR + g * GS, (NR + g * GS + GS < N) ? NR + g * GS + GS : N));
+      pcm_nx_cq02h[g * CW +: CW] = CW'(pcnt(conf_cq02h, NR + g * GS, (NR + g * GS + GS < N) ? NR + g * GS + GS : N));
     end
   end
   assign ps_en_cq02h = (|ce_oc_cq02h) | sq_en_cq01h | sqdr_en_cq02h | psv_cq02h;
@@ -1266,12 +1268,12 @@ module ooe_rs #(
     int unsigned ar, cr, am, cm;
     ar = 0; cr = 0; am = 0; cm = 0;
     for (int g = 0; g < GR; g++) begin
-      ar = ar + 32'(plr_cq02h[g * 4 +: 4]);
-      cr = cr + 32'(pcr_cq02h[g * 4 +: 4]);
+      ar = ar + 32'(plr_cq02h[g * CW +: CW]);
+      cr = cr + 32'(pcr_cq02h[g * CW +: CW]);
     end
     for (int g = 0; g < GM; g++) begin
-      am = am + 32'(plm_cq02h[g * 4 +: 4]);
-      cm = cm + 32'(pcm_cq02h[g * 4 +: 4]);
+      am = am + 32'(plm_cq02h[g * CW +: CW]);
+      cm = cm + 32'(pcm_cq02h[g * CW +: CW]);
     end
     flr_nx_cq02h = LRF'(ar + ((cr > F) ? cr - F : 0));
     flm_nx_cq02h = LMF'(am + ((cm > F) ? cm - F : 0));
