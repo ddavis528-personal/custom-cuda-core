@@ -750,6 +750,14 @@ if grep -q 'CCV free2 failed' <<<"$f1_out"; then
 else
   say "  control free1 (rs, free2 assertion)" "MISSED"; fail=1
 fi
+# rank (OA 657): the allocate cycle reads every class's last grant count
+# as 0; the split pick's pick_split assertion must fire, by name.
+rk_out=$(RS_CONTROL=rank "$dir/rs_tb" 3 +verilator+error+limit+20 2>&1)
+if grep -q 'CCV pick_split failed' <<<"$rk_out"; then
+  say "  control rank (rs, pick_split assertion)" "caught"
+else
+  say "  control rank (rs, pick_split assertion)" "MISSED"; fail=1
+fi
 
 # ooe_rat, driven from the model's RAT log after every cycle, through the
 # directed tests (demotion, kill, restore-allocate) and the random ones. A

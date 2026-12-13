@@ -595,6 +595,8 @@ int main(int argc, char **argv) {
 #ifdef RS_CHECK   // the CCV_CHECK_RS build (run-rtl.sh) has the control port; check-cg's has not
   // free1 (OA 650): allocation at free+1; ooe_rs's free2 must fire.
   dut->ctl_free1 = control == "free1";
+  // rank (OA 657): every class's last grant count read as 0; pick_split must fire.
+  dut->ctl_rank = control == "rank";
 #endif
   if (cg.on()) cg.open(*dut, vcd);
   // The directed tests in the ordinary run; a scenario is the random tests'.
