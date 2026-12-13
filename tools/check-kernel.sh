@@ -2840,21 +2840,22 @@ else
   say "OA 463: a migration waits on its credits" "PASS (lnorm1 parked=$(cover "$mi11" parked); lag 512 waits=$(cover "$mcl" mig_credit_wait); mig-before-credits: $n CHECKs)"
 fi
 # DCU's prefetcher's count of prefetches in flight (MA-70, DI-192 (d),
-# DI-195): gather under both models with the prefetcher on ends clean, and
+# DI-195): stream under both models with the prefetcher on ends clean, and
 # DCU holds each bank's count to the prefetches it has live. The control
 # dcu-pf-late-keeps-count keeps a late prefetch counted, and DCU's own
-# check refuses the count (clean prints none).
-pfl="$B/kernel_gather_pf.log"; pflb="$B/kernel_gather_dcu-pf-late-keeps-count.log"
-CCV_DCU_IMPL=model CCV_MIU_IMPL=model CCV_DCU_PF=1 "$SKEL" --kernel build/oracle/gather/oracle.jsonl >"$pfl" 2>&1
-CCV_DCU_IMPL=model CCV_MIU_IMPL=model CCV_DCU_PF=1 "$SKEL" --kernel build/oracle/gather/oracle.jsonl --break dcu-pf-late-keeps-count >"$pflb" 2>&1
+# check refuses the count (clean prints none). stream, not gather (DI-221):
+# at the RTL's trigger delay, 13 (MA rev 544), gather has no late prefetch.
+pfl="$B/kernel_stream_pf.log"; pflb="$B/kernel_stream_dcu-pf-late-keeps-count.log"
+CCV_DCU_IMPL=model CCV_MIU_IMPL=model CCV_DCU_PF=1 "$SKEL" --kernel build/oracle/stream/oracle.jsonl >"$pfl" 2>&1
+CCV_DCU_IMPL=model CCV_MIU_IMPL=model CCV_DCU_PF=1 "$SKEL" --kernel build/oracle/stream/oracle.jsonl --break dcu-pf-late-keeps-count >"$pflb" 2>&1
 pfre='^CHECK dcu: bank [0-9]* counts [0-9]* prefetches in flight, [0-9]* live (MA-70)'
 w=$(ok "$pfl"); n0=$(grep -c "$pfre" "$pfl"); n=$(grep -c "$pfre" "$pflb")
 if [ -n "$w" ] || [ "$n0" != 0 ]; then
-  bad "gather, prefetcher on (MA-70)" "${w# }; $n0 count CHECKs"
+  bad "stream, prefetcher on (MA-70)" "${w# }; $n0 count CHECKs"
 elif [ "$n" -eq 0 ]; then
   bad "--break dcu-pf-late-keeps-count" "a late prefetch kept counted went unnoticed: $(grep '^KERNEL' "$pflb")"
 else
-  say "gather, prefetcher on: its in-flight count" "PASS (dcu-pf-late-keeps-count: $n CHECKs)"
+  say "stream, prefetcher on: its in-flight count" "PASS (dcu-pf-late-keeps-count: $n CHECKs)"
 fi
 # CRU writes DCU's prefetcher settings as the host would (AR 512, TI-783):
 # each register a CCV_DCU_PF* setting names is read, its fields set,
