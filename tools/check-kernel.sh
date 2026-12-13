@@ -3768,16 +3768,20 @@ else
   bad "--break ignore-refused" "a refused demote was migrated"
 fi
 
-# A restore's controls: PCA's rows renumbered, so RCU writes each into
-# another register (the final compare refuses it); and PCA's ack and PCs
-# before its rows, so the restored warp reads a register before its row is
-# written (RCU refuses the read: done means written, TI-13).
-CCV_RAU_DEMOTE=mlc "$SKEL" --kernel build/oracle/swap/oracle.jsonl --break pca-row-order \
-  >"$B/kernel_swap_pca-row-order.log" 2>&1
-if [ "$(field "$B/kernel_swap_pca-row-order.log" gpr_mismatch)" -gt 0 ]; then
-  say "--break pca-row-order: the restored warp ends wrong" "PASS ($(field "$B/kernel_swap_pca-row-order.log" gpr_mismatch) lanes)"
+# A restore's controls: PCA's rows renumbered, so RCU refuses the first
+# row out of order (RA-28 (b)), before its round-trip check and the final
+# compare see the wrong registers (RI-85 (16): each control matched to its
+# own message); and PCA's ack and PCs before its rows, so the restored warp
+# reads a register before its row is written (RCU refuses the read: done
+# means written, TI-13).
+pro="$B/kernel_swap_pca-row-order.log"
+CCV_RAU_DEMOTE=mlc "$SKEL" --kernel build/oracle/swap/oracle.jsonl --break pca-row-order >"$pro" 2>&1
+first=$(grep -m1 '^CHECK' "$pro")
+if [[ $first =~ ^CHECK\ rcu:\ restore\ of\ warp\ [0-9]+:\ row\ [0-9]+\ where\ row\ [0-9]+\ is\ next\ \(RA-28\ \(b\)\) ]] &&
+   [ "$(field "$pro" gpr_mismatch)" -gt 0 ]; then
+  say "--break pca-row-order: RCU refuses the row out of order" "PASS ($(grep -c 'RA-28 (b)' "$pro") rows; gpr_mismatch=$(field "$pro" gpr_mismatch))"
 else
-  bad "--break pca-row-order" "rows written to the wrong registers went unnoticed"
+  bad "--break pca-row-order" "first failure not RCU's RA-28 (b): ${first:-none}"
 fi
 CCV_RAU_DEMOTE=mlc "$SKEL" --kernel build/oracle/swap/oracle.jsonl --break early-restore-done \
   >"$B/kernel_swap_early-restore-done.log" 2>&1
