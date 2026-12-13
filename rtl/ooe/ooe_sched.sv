@@ -433,17 +433,20 @@ module ooe_sched #(
     end
   end
   // Select's register copies 1 to SC-1: each the same D, enable and reset as
-  // its original.
+  // its original, but the ready copy, which synthesis merged with
+  // ready_cq03h at the same D: it holds the inverse (rdkn, reset '1).
+  logic [SC-1:0] rdk_ok_cq03h;
+  assign rdk_ok_cq03h[0] = 1'b1;
   for (genvar c = 1; c < SC; c++) begin : g_rqc
     (* keep *) logic [N-1:0] rqk_cq03h;
-    (* keep *) logic [N-1:0] rdk_cq03h;
+    (* keep *) logic [N-1:0] rdkn_cq03h;
     (* keep *) logic [N-1:0] gnk_cq04h;
     always_ff @(posedge ooe_core_clk) begin
       if (rst_r01h) begin
-        rqk_cq03h <= '0;
-        rdk_cq03h <= '0;
+        rqk_cq03h  <= '0;
+        rdkn_cq03h <= '1;
       end else begin
-        if (ready_en_cq02h) rdk_cq03h <= ready_cq02h & valid_cq02h;
+        if (ready_en_cq02h) rdkn_cq03h <= ~(ready_cq02h & valid_cq02h);
         if (rq_en_cq02h)    rqk_cq03h <= rq_cq02h;
       end
     end
@@ -452,7 +455,10 @@ module ooe_sched #(
       else if (gnt_en_cq03h) gnk_cq04h <= grant_cq03h;
     end
     assign rqc_cq03h[c * N +: N] = rqk_cq03h;
-    assign rdc_cq03h[c * N +: N] = rdk_cq03h;
+    assign rdc_cq03h[c * N +: N] = ~rdkn_cq03h;
+    // Before the first reset a simulator's flops all read 0, the inverted
+    // copy too; after it, rdkn is ~ready, never 0 beside a 0 ready.
+    assign rdk_ok_cq03h[c] = ~rdkn_cq03h == ready_cq03h || (rdkn_cq03h == '0 && ready_cq03h == '0);
 `ifdef CCV_CHECK_SCHED
     assign gmc_cq04h[c * N +: N] = ctl_regrant ? '0 : gnk_cq04h;
 `else
@@ -460,7 +466,7 @@ module ooe_sched #(
 `endif
   end
   // Every copy holds its original (OA-655): equal by construction, checked.
-  `CCV_ASSERT(select_copies, rqc_cq03h == {SC{rq_cq03h}} && rdc_cq03h == {SC{ready_cq03h}} &&
+  `CCV_ASSERT(select_copies, rqc_cq03h == {SC{rq_cq03h}} && rdk_ok_cq03h[SC-1:1] == '1 &&
                              gmc_cq04h == {SC{gmask_cq04h}})
 
   // The idle-R registers (RA-17), on the grant register's enable: the R
