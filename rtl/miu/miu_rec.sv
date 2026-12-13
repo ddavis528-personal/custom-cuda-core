@@ -141,7 +141,8 @@ module miu_rec #(
   always_ff @(posedge miu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- The records' control (a few flops each, outside the gates) ---------
   (* keep *) logic [NR-1:0] al_q_cm02h;   // allocated
@@ -272,7 +273,8 @@ module miu_rec #(
     for (int k = 0; k < NS; k++)
       if (av_cm01h[k]) an_cm01h |= tg_cm01h[k*NR +: NR];
   end
-  wire [NR-1:0] al_d_cm01h = (al_q_cm02h & ~fr_q_cm02h) | an_cm01h;
+  logic [NR-1:0] al_d_cm01h;
+  assign al_d_cm01h = (al_q_cm02h & ~fr_q_cm02h) | an_cm01h;
   // Next cycle's targets (MA rev 338, MIU tab rev 288): the records in NS
   // quarters of NR/NS, each quarter's next free record preselected in a
   // flop (ps, valid pv), as miu_ids preselects its req_ids. The k-th
@@ -638,7 +640,8 @@ module miu_rec #(
     // the record's gate (no per-lane enable from the mark's lanes).
     logic ld_en_cm02h;
     assign ld_en_cm02h = fr_q_cm02h[r] || mq_cm02h[r] || rst_r01h;
-    wire  lc_cm02h = fr_q_cm02h[r] || rst_r01h;   // back to each lane its own
+    logic  lc_cm02h;   // back to each lane its own
+    assign lc_cm02h = fr_q_cm02h[r] || rst_r01h;
     always_ff @(posedge miu_core_clk) begin
       if (ld_en_cm02h)
         for (int l = 0; l < NL; l++)
