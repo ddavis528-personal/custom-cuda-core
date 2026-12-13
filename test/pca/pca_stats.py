@@ -295,6 +295,14 @@ def compute(samples, events, lay, comb=False, r5=False, rx=False):
             if (take, w, r) not in row_drops:
                 sys.exit("pca_stats: demotion row %d of warp %d taken in cycle %d with no PCA_WRITE or "
                          "PCA_KILL_DROP for it" % (r, w, take))
+            # It may have waited on its bank before the kill dropped it, and
+            # the model counts those cycles (DI-223). Only under its own
+            # command: one already taken, of no demotion of the warp that
+            # has since ended in a done (a row ahead of its command waits
+            # for it, not for a bank).
+            cmd = max((tc for tc in dem_cmd.get(w, []) if tc <= take), default=None)
+            if cmd is not None and not any(dw == w and dd == 0 and cmd <= td <= take for td, dw, dd, _ in dones):
+                stall += max(0, take - max(head, cmd + rx))
             continue
         matched += 1
         cmd = max((tc for tc in dem_cmd.get(w, []) if tc <= take), default=None)
