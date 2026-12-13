@@ -315,8 +315,16 @@ module ooe_rs #(
                                               : (bf[e * 2 * A + r + j - 1] && !bf[e * 2 * A + r + j])));
           end
           gsm[((((e < NR) ? 0 : A) + r) * (A + 1) + m) * N + e] = av && feq;
-          psm[m * N + e] = psm[m * N + e] || (av && feq);
         end
+        // the class's slots: F - min(m, G) < A, from the thermometers
+        // directly rather than the A equalities
+        feq = 1'b0;
+        for (int j = 0; j < m + 1; j++) begin
+          if (j < m) gm = (j == 0) ? !bg[e * A] : (bg[e * A + j - 1] && !bg[e * A + j]);
+          else       gm = (m == 0) ? 1'b1 : bg[e * A + m - 1];
+          feq = feq || (gm && !bf[e * 2 * A + A + j - 1]);
+        end
+        psm[m * N + e] = av && feq;
       end
     pick_nx = {psm, gsm};
   endfunction
@@ -528,8 +536,10 @@ module ooe_rs #(
                                     valid_cq02h & ~lga_cq02h);
     for (int p = 0; p < P; p++) begin
       gv_cq02h[p]           = |g_cq02h[p * N +: N];
+      // g is one-hot, so each index bit is an OR over the entries with that
+      // bit set: a tree, not a priority chain over N (OA 657).
       gi_cq02h[p * W +: W] = '0;
-      for (int e = 0; e < N; e++) if (g_cq02h[p * N + e]) gi_cq02h[p * W +: W] = W'(e);
+      for (int e = 0; e < N; e++) gi_cq02h[p * W +: W] = gi_cq02h[p * W +: W] | ({W{g_cq02h[p * N + e]}} & W'(e));
     end
   end
 
@@ -582,21 +592,21 @@ module ooe_rs #(
   // r below it: F - min(m, G) = r, F the free count below e. F saturates
   // at 2A, G at A. Clocked when their terms move: an edge after either
   // class's enable, or two (vp follows valid by one), pk_en, one flop.
-  logic vl_ch_cq02h, pk_en_cq02h;
+  logic vl_en_cq02h, pk_en_cq02h;
   logic [P*(A+1)*N-1:0]  gsm_nx_cq02h;
   logic [(A+1)*N-1:0]    psm_nx_cq02h;
   assign {psm_nx_cq02h, gsm_nx_cq02h} = pick_nx(valid_cq02h, vp_cq02h);
   always_ff @(posedge ooe_core_clk) begin
     if (rst_r01h) begin
-      vl_ch_cq02h <= 1'b1;
+      vl_en_cq02h <= 1'b1;
       pk_en_cq02h <= 1'b1;
       gsm_cq02h   <= '0;
       psm_cq02h   <= '0;
       vp_cq02h    <= '0;
     end else begin
-      vl_ch_cq02h <= rcu_en_cq01h || miu_en_cq01h;
-      pk_en_cq02h <= rcu_en_cq01h || miu_en_cq01h || vl_ch_cq02h;
-      if (vl_ch_cq02h) vp_cq02h <= valid_cq02h;
+      vl_en_cq02h <= rcu_en_cq01h || miu_en_cq01h;
+      pk_en_cq02h <= rcu_en_cq01h || miu_en_cq01h || vl_en_cq02h;
+      if (vl_en_cq02h) vp_cq02h <= valid_cq02h;
       if (pk_en_cq02h) begin
         gsm_cq02h <= gsm_nx_cq02h;
         psm_cq02h <= psm_nx_cq02h;
