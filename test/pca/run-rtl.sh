@@ -15,6 +15,15 @@
 #     - mutants CCV_MUT_DIV_NO_CLEAR (a write leaves its warp open) and
 #       CCV_MUT_DIV_DROP_KEEPS_CREDIT (a drop returns no credit): the bench
 #       must report a mismatch before any assertion.
+#   pca_eng: test/pca/eng_tb.cpp, built a step at a time (the partition's
+#     section 6). Step 1, the demotion's write side: the model's own runs
+#     under Config::rx (pca-test --row-trace, demotions alone), every SRAM
+#     write (bank, address, the encoded word) and every rcu_pca_mig credit
+#     in its cycle.
+#     - mutants CCV_MUT_ENG_NO_BUSY (a bank written the cycle after an
+#       access), CCV_MUT_ENG_Q2_LATE (a row placed by Q2 written a cycle
+#       late) and CCV_MUT_ENG_CREDIT_AT_LAND (the credit as the row lands):
+#       the bench must report a mismatch first, on some trace.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 B=build/pca-rtl; mkdir -p "$B"
@@ -71,5 +80,43 @@ for m in CCV_MUT_DIV_NO_CLEAR CCV_MUT_DIV_DROP_KEEPS_CREDIT; do
   else
     say "$u mutant $m" "NOT CAUGHT ($l)"; fail=1
   fi
+done
+# ---- pca_eng ----------------------------------------------------------------
+R=$B/row-traces; rm -rf "$R"; mkdir -p "$R"
+if "$B/pca-test" --row-trace "$R" 10 demote >"$B/pca-test.rtrace.log" 2>&1; then
+  say "pca-test --row-trace" "$(ls "$R"/*.trace | wc -l) traces"
+else
+  say "pca-test --row-trace" "FAIL ($B/pca-test.rtrace.log)"; fail=1
+fi
+u=pca_eng
+if ! test/pca/cg-build.sh $u "$B/$u" >"$B/$u.build.log" 2>&1; then
+  say "$u" "FAIL (build; $B/$u.build.log)"; exit 1
+fi
+n=0 bad=0 checks=0
+for f in "$R"/*.trace; do
+  [ -e "$f" ] || continue
+  n=$((n + 1)); l="$B/$u.$(basename "$f" .trace).log"
+  if "$B/$u/tb" --trace "$f" >"$l" 2>&1 && ok "$l"; then
+    checks=$((checks + $(grep -o '[0-9]* checks' "$l" | head -1 | cut -d' ' -f1)))
+  else
+    bad=$((bad + 1)); say "$u trace $(basename "$f")" "FAIL ($l)"; fail=1
+  fi
+done
+if [ "$n" -ge 20 ] && [ "$bad" = 0 ]; then
+  say "$u traces" "PASS ($n traces, $checks checks)"
+else
+  say "$u traces" "FAIL ($bad of $n failed; at least 20 wanted)"; fail=1
+fi
+for m in CCV_MUT_ENG_NO_BUSY CCV_MUT_ENG_Q2_LATE CCV_MUT_ENG_CREDIT_AT_LAND; do
+  caught=""
+  if test/pca/cg-build.sh $u "$B/$u.$m" "$m" >"$B/$u.$m.build.log" 2>&1; then
+    for f in "$R"/*.trace; do
+      l="$B/$u.$m.$(basename "$f" .trace).log"
+      if ! "$B/$u.$m/tb" --trace "$f" >"$l" 2>&1 && head -1 "$l" | grep -qE "^$u: cycle [0-9]+ \(t [0-9]+\): "; then
+        caught=$(basename "$f" .trace); break
+      fi
+    done
+  fi
+  if [ -n "$caught" ]; then say "$u mutant $m" "caught ($caught)"; else say "$u mutant $m" "NOT CAUGHT"; fail=1; fi
 done
 exit $fail

@@ -20,5 +20,8 @@ vl() {   # top, RTL files..., bench
 case "$unit" in
   pca_div)
     vl pca_div "$PWD/rtl/common/ccv_common_cr_dst.sv" "$PWD/rtl/pca/pca_div.sv" "$PWD/test/pca/div_tb.cpp" ;;
+  pca_eng)
+    vl pca_eng "$PWD/rtl/common/ccv_common_cr_dst.sv" "$PWD/rtl/common/ccv_common_secded_enc.sv" \
+      "$PWD/rtl/pca/pca_eng.sv" "$PWD/test/pca/eng_tb.cpp" -CFLAGS "-I$PWD/sim/skel" ;;
   *) echo "cg-build: no unit $unit" >&2; exit 2 ;;
 esac

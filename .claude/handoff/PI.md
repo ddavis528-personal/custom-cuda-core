@@ -160,23 +160,20 @@ s+3, and the event list is round 2's.
   dir-0 command; pca_fet_mig credit at fixed turnaround.
 
 ## Open work, most urgent first
-0. PUSH BLOCKED on PI-21 (PI rev 42, Needs RI; notice sent): rcu_ls's
-   idle-R control (RI's test/rcu/run-lockstep.sh, f3381499) is NOT CAUGHT
-   under PCA's current model at K=4 (R holds RW max 3; stub 4); K=3 at
-   demote 100 trips both. Gate on a23c8386 (log
-   ~/ccv-logs/verify-a23c8386-20261212-1021.log) failed only there; every
-   other section passed (cg 3897 s, ngd 1410 s). Once RI's retune is in
-   a SWEEP (or RI's branch is named in one), merge it and re-run
-   gate-push. Never edit RI's script. RI answered (RI rev 139, re:PI-17):
-   45001c18 retunes the control (swap demoted at 40, K=3; caught under
-   stub, model and model+R5), 6d56ba07 fixes RCU's kill landing for our
-   958e5a34 (atomkill_kill), dbbe4c35 kill-k-stop rides both kill runs; on
-   ccr-888218a3-20cauz. RI-105 (RI rev 140): landed, dbbe4c35 SCOPED PASS
-   33/33. Merge it via the SWEEP that carries it (never RI's branch
-   directly), re-gate, close PI-21, then turn R5 on. FYI from RI:
-   coremark128's dcu-park-ce-unmerged-kept went uncaught on RI+958e5a34
-   (DI's control; our own gate's kernel section passed). Unpushed: 300764bf, 67b7c4e8,
-   c920f09d, ae470884, a23c8386 (+ the SWEEP-7 merge f33d18c4).
+0. Nothing blocked. Pushed 7f47a995 (SCOPED PASS): R5 on by default
+   (a82b55db; CCV_PCA_R5=0 off), IN-36's free formal reset (5108f7ae:
+   rst_n low cycles 0-1, chformal -skip 2, leads from 4), RI's cb845cc4
+   (PI-22) and dbbe4c35 (PI-21), merged directly at Daniel's word ("if RI
+   has a critical fix for you, merge it directly"). PI-20, PI-21, PI-22
+   closed or answered (PI rev 45); IN adds pca_rtl and the mapping once it
+   merges 2d9ae016 (IN-36). Next: pca_eng (item 4 below).
+0b. IN-43 (IN rev 36, Daniel's CCV-L31: no wire/reg, declare then assign;
+   benches and packages may keep initial values): on IN's 76fbb8098 only
+   (origin/ccr-3b6f25a5-rzr9cy), not in a SWEEP yet. Once a SWEEP carries
+   it: tools/split-decl-init.py on rtl/pca + test/pca (41 entries: 31 + 10),
+   drop PI's rtl/v95-ratchet.json entries, fix CCV-L23 tags it flags,
+   rerun run-rtl, run-formal, cg/ngd units, gate-push, answer IN-43. Write
+   pca_eng in L31 style from the start. TI 783 closed PI-1/4/8/12 (PI rev 46).
 1. pca_div (WA's (C), rev 157; WA-36 withdrawn): rtl/pca/pca_div.sv with
    test/pca/{div_tb.cpp, cg-build.sh, cg-units.json, run-rtl.sh, fv_div.sv,
    run-formal.sh}; docs/pca-rtl-partition.md "As built". run-rtl: random
