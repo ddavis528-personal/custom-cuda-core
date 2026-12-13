@@ -108,6 +108,8 @@ state and TI's handover list: search it, don't read it whole).
 
 ## State
 
+- Daily read 2026-12-13: nothing new for IN; IN-43 answered by RI, TI (both after the next SWEEP), MI (done), DI (gating 839341ac4); WI, PI silent. 40a6a59da (gate-scope maps lint-rtl.py ALL explicit, check-1d.sh and split-decl-init.py s1d) rides with the CCV-L30 flag push. session-home --check differs (autoCompactWindow, env): reinstall needs Daniel.
+
 - The Yosys 0.71 / read_slang switch is on release (SWEEP-7, d9f2993be
   from source 4d27eadc). CI's first full gate under 0.71 passed (run
   48943929079, Verify 2 h 52 min) and published synth-cache-d9f2993be.
