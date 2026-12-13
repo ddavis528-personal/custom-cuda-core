@@ -113,4 +113,4 @@ state and TI's handover list: search it, don't read it whole).
   48943929079, Verify 2 h 52 min) and published synth-cache-d9f2993be.
 - check-detach's bg-run claim fixes (aec209c90, bf12ca8c2) are pushed
   (888a1f8ed) and reach release at the next sweep.
-- IN tab: IN-41 (Re MI-195: replay_cxx clang++ for miu_rec_80, MI rung) is the newest row (rev 34). Promised: ring MI when 1c10ed677 (miu_rec_80 heavy) is on IN's branch; read its peak at its first gate (IN-40).
+- IN tab: IN-41 (Re MI-195: replay_cxx clang++ for miu_rec_80, MI rung) is the newest row (rev 34). Promised: ring MI when 1c10ed677 (miu_rec_80 heavy) is on IN's branch; read its peak at its first gate (IN-40). MI-196 (MI rev 220): with clang++ miu_rec_80 passes alone, 48661 flops, 1413 s, children's peak 7892 MiB; MI pushes on IN's ring. 7.9 GB is near the 8 GB line IN-40 set: weigh the lower-memory write_blif route after the CCV-L31 push.
