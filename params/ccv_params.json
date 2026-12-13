@@ -321,6 +321,21 @@
       "doc": "Requests a DCU miss buffer's merge list holds, so the stores a fill merges ahead of its write (MA-12; the model's Config::merge, dcu_mshr's LD); it bounds the fill's ready (F + k + 3) and so ccv_mlc_dcu_rsp's credit (DI-107, DI-108). The require is that channel's bound from MIU's send to the credit back, in cycles (DI-108): send to landing 3; ready at VICTIM_AT 1, 3; the merged stores (this + 2); CCV_DCU_FILL_AGE; one booked store write, 6 (gap 5 + 1); the bank's other held fills' read and write, 2 (CCV_CREDIT_DEPTH - 1); read to write 2; the write 1; the credit back 1. 32 today, exactly CCV_P_TIMEOUT_N. DI's model checks a fill merges at most the list (peak bin dcu_fill_merge_max, control dcu-fill-merge-uncapped), and dcu_mshr asserts its list count within LD."
     },
     {
+      "name": "CCV_DCU_PF_STREAMS",
+      "value": 32,
+      "status": "arch",
+      "source": "PF-62 adopted, DA rev 144; MA-72 (MA rev 523), AR 511",
+      "doc": "DCU prefetcher's stream table entries (hardware). The STREAMS_USED register (ccv_cru_dcu_cfg) limits the streams in use, up to this."
+    },
+    {
+      "name": "CCV_DCU_PF_QUEUE",
+      "value": 4,
+      "status": "arch",
+      "source": "PF-62 adopted, DA rev 144; MA-72 (MA rev 523), AR 511",
+      "require": "CCV_DCU_PF_QUEUE >= 1",
+      "doc": "DCU prefetcher's candidate queue per bank (hardware). The QUEUE_USED register (ccv_cru_dcu_cfg) limits the entries in use, up to this."
+    },
+    {
       "name": "CCV_DCU_PARK_W",
       "value": 8,
       "status": "tunable",
@@ -1917,6 +1932,47 @@
       "derive": "CCV_LAT_HOP + link_n('rau_pca_mig') + bnd_rx('rau_pca_mig') + 1 + CCV_LAT_HOP + link_n('pca_fet_mig') + bnd_rx('pca_fet_mig') - CCV_LAT_HOP - link_n('rau_fet_mig') - bnd_rx('rau_fet_mig')",
       "require": "CCV_LAT_FET_MIG_SLACK >= 0",
       "doc": "A restore's ccv_rau_pca_mig crossing, PCA's turn (its PCs leave a cycle after the command), and ccv_pca_fet_mig's crossing, less ccv_rau_fet_mig's: required non-negative, so FET has the slot named before PCA's PCs land (WA-27 (4))."
+    },
+    {
+      "name": "CCV_RAU_MIG_SKEW",
+      "value": 2,
+      "status": "arch",
+      "source": "WA re:PI-14 (2) / E14; PI-19 (PCA rev 40), WA re:PI-19 (WA rev 158)",
+      "doc": "The most cycles RAU sends ccv_rau_pca_mig after ccv_rau_fet_mig and ccv_rau_rcu_mig for the same migration (E14)."
+    },
+    {
+      "name": "CCV_LAT_PCA_DIV_ORDER_SLACK",
+      "value": 0,
+      "status": "arch",
+      "source": "PI-19 (PCA rev 40); WA re:PI-19 (WA rev 158)",
+      "derive": "2 * CCV_LAT_HOP + link_n('rau_fet_mig') + bnd_rx('rau_fet_mig') + link_n('fet_pca_mig') + bnd_rx('fet_pca_mig') - CCV_LAT_HOP - link_n('rau_pca_mig') - bnd_rx('rau_pca_mig') - CCV_RAU_MIG_SKEW",
+      "require": "CCV_LAT_PCA_DIV_ORDER_SLACK >= 0",
+      "doc": "E14 on FET's path: ccv_rau_fet_mig's and ccv_fet_pca_mig's crossings, less ccv_rau_pca_mig's and CCV_RAU_MIG_SKEW, required non-negative. FET's turnaround is taken as 0, since it only adds. A demotion's state then lands at PCA no earlier than PCA takes the command, which pca_div's one landing register needs. A separate param from the RCU path's, since gen-params has max() but no min()."
+    },
+    {
+      "name": "CCV_LAT_PCA_ROW_ORDER_SLACK",
+      "value": 0,
+      "status": "arch",
+      "source": "PI-19 (PCA rev 40); WA re:PI-19 (WA rev 158)",
+      "derive": "2 * CCV_LAT_HOP + link_n('rau_rcu_mig') + bnd_rx('rau_rcu_mig') + link_n('rcu_pca_mig') + bnd_rx('rcu_pca_mig') - CCV_LAT_HOP - link_n('rau_pca_mig') - bnd_rx('rau_pca_mig') - CCV_RAU_MIG_SKEW",
+      "require": "CCV_LAT_PCA_ROW_ORDER_SLACK >= 0",
+      "doc": "E14 on RCU's path: ccv_rau_rcu_mig's and ccv_rcu_pca_mig's crossings, less ccv_rau_pca_mig's and CCV_RAU_MIG_SKEW, required non-negative. RCU's turnaround is taken as 0, since it only adds. A demotion's first row then lands at PCA no earlier than PCA takes the command, which pca_div's one landing register needs."
+    },
+    {
+      "name": "CCV_RAU_MIG_MAX",
+      "value": 4,
+      "status": "arch",
+      "source": "PI-19 (PCA rev 40); WA re:PI-19 (WA rev 158)",
+      "derive": "CCV_TIER1_WARPS",
+      "doc": "RAU's outstanding migrations, demotions and the restore counted alike. The stub RAU's limit; its CCV_RAU_MIG_MAX environment variable overrides it for a run."
+    },
+    {
+      "name": "CCV_PCA_RESTORE_QUEUE",
+      "value": 3,
+      "status": "arch",
+      "source": "PI-19 (PCA rev 40); WA re:PI-19 (WA rev 158)",
+      "require": "CCV_PCA_RESTORE_QUEUE + 1 >= CCV_RAU_MIG_MAX",
+      "doc": "PCA's queued commands (pca_eng's structures). With the command in its landing register, at least CCV_RAU_MIG_MAX, so pca_eng takes every command in its landing cycle under RAU's bound (WA re:PI-19, WA rev 158)."
     },
     {
       "name": "CCV_LAT_PCA_ROW_STAGES",

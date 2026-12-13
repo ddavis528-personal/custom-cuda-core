@@ -12,7 +12,7 @@ module ngd_fx_crdst_other (
   // Each channel's release decision: its boundary valid through the block's
   // own logic, qualified by its own flops.
   logic aq_q, bq_q, x_q;
-  wire  a_cr, b_cr;
+  logic  a_cr, b_cr;
   always_ff @(posedge clk) begin
     aq_q <= ~aq_q ^ x_q;
     bq_q <= aq_q;

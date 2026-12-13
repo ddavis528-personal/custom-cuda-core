@@ -2,6 +2,8 @@
 """Which of the gate's sections a change needs (OI-95; DA, 2026-10-31).
 
     tools/gate-scope.py <base>       the sections for HEAD and the tree since <base>
+    tools/gate-scope.py <b1>,<b2>..  the sections every base's change needs:
+                                     their meet (below)
     tools/gate-scope.py --paths p..  the sections for these paths
     tools/gate-scope.py --selftest   the map's negative controls
 
@@ -24,8 +26,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ALL = "ALL"
 ALWAYS = ["s1a", "s1d", "iface", "vlint"]
 # Every section that reads RTL, its benches or its synthesis flow.
-RTL = ["s1b", "xprop", "ctech", "cg", "ngd", "clockgate", "ooe_rtl", "rcu_rtl", "miu_rtl", "dcu_rtl", "rau_rtl", "rcu_ls",
-       "top", "formal", "phys", "svh", "links"]
+RTL = ["s1b", "xprop", "ctech", "cg", "ngd", "clockgate", "ooe_rtl", "rcu_rtl", "miu_rtl", "dcu_rtl", "rau_rtl", "pca_rtl",
+       "rcu_ls", "top", "formal", "phys", "svh", "links"]
 # The sections that read RI's RCU RTL and its benches (RI-10; rcu_rtl, RI's
 # re:TI-371: test/rcu/run-rtl.sh), and, since RI's assembled ccv_rcu (RI-33)
 # makes rcu an RTL top (tools/ccv_links.py rtl_tops()), those that read its
@@ -44,6 +46,17 @@ RCU_READERS = {
     # runs check-sv-hosted whole on its split tree.
     "tools/check-sv-hosted.sh": ["svh", "links"],
 }
+# PI's PCA RTL (PI-20): check-cg and check-ngd (their rtl/** globs and
+# test/pca/cg-units.json), PI's benches (pca_rtl) and proofs (pca_formal).
+# Nothing else reads rtl/pca/ while PCA is not an RTL top; the selftest
+# fails when anything else does (PCA_READERS, as RCU_READERS).
+PCA_RTL = ["cg", "ngd", "pca_rtl", "pca_formal"]
+PCA_READERS = {
+    "tools/check-pca-formal.sh": ["pca_formal"],
+    "tools/check-pca-rtl.sh": ["pca_rtl"],
+    # Its pca_formal and pca_rtl jobs' comments; a verify.sh change runs ALL.
+    "tools/verify.sh": ["pca_rtl", "pca_formal"],
+}
 # Readers that name rtl/rcu/ but run in every gate, scoped or not, each with
 # the ALWAYS sections that run it: lint-rtl.py's signer table (DA-135; also
 # run by check-docs before any section) and check-1d's signer fixtures.
@@ -53,6 +66,8 @@ ALWAYS_READERS = {
     # The CCV-L30 ratchet's frozen list (declare-before-use, the 0.71 switch),
     # which lint-rtl.py alone reads.
     "tools/declare-ratchet-baseline.json": ["s1d"],
+    # CCV-L31's frozen list (Daniel, 2026-12-12), which lint-rtl.py alone reads.
+    "tools/v95-ratchet-baseline.json": ["s1d"],
 }
 # TI's generators (IN item 9). Each runs in the gate's generator phase,
 # which a scoped gate runs too, with its --check (the staleness check), so a
@@ -159,6 +174,20 @@ MAP = [
     ("tools/check-ctech.sh", ["ctech"]),
     ("tools/check-clockgate.sh", ["clockgate"]),
     ("tools/check-rau-rtl.sh", ["rau_rtl"]),
+    ("tools/check-pca-rtl.sh", ["pca_rtl"]),
+    # Map gaps the scope report found (2026-12-12), each on the catch-all:
+    ("tools/check-pca-unit.sh", ["pca_unit"]),
+    # TI's top wiring check: check-top.sh runs it, and check-links runs
+    # check-top on its split tree. gen-top.py only names it in a comment.
+    ("tools/check-top-wiring.py", ["top", "links"]),
+    # Run where every gate runs them: cache-fetch's selftest in the toolchain
+    # prelude, check-detach in s1a (ALWAYS).
+    ("tools/cache-fetch.py", []),
+    ("tools/check-detach.sh", []),
+    # The compiler pin and its oracle runner: every kernel's oracle, the ISA
+    # parameters and the walkthrough's fingerprint. Everything, by name.
+    ("tools/compiler.lock", ALL),
+    ("tools/gen-oracle.sh", ALL),
     # The RCU block lock-step's corrupt-output control (TI's; the lock-step
     # itself is RI's, test/rcu/, in RCU_RTL).
     ("tools/rcu-ls-corrupt.py", ["rcu_ls"]),
@@ -194,12 +223,16 @@ MAP = [
     # WI's RAU model (WI-1, task 118), the same way: selected by CCV_RAU_IMPL.
     ("sim/rau/", ["skel", "kernel", "rau_unit", "svh", "links", "top", "pca_stats"]),
     # PI's PCA model (PI-1, TI-749), the same way: selected by CCV_PCA_IMPL.
-    ("sim/pca/", ["skel", "kernel", "pca_unit", "svh", "links", "top", "pca_stats"]),
+    # pca_rtl too: test/pca/run-rtl.sh builds pca-test from it (--div-trace).
+    ("sim/pca/", ["skel", "kernel", "pca_unit", "svh", "links", "top", "pca_stats", "pca_rtl"]),
     # The skeleton writes rcu_ls's port dumps (sim/skel/portdump.cpp).
     # The skeleton and every model run PCA's L7 statistics runs (pca_stats,
     # PI re:IN-21): the kernels, the RAU, DCU and MIU models, a kill sweep.
     ("sim/skel/", ["skel", "kernel", "rcu_ls", "svh", "top", "pca_stats"]),
     ("sim/", ALL),
+    # The lint's own ratchets (CCV-L30, CCV-L31), read by lint-rtl.py alone.
+    ("rtl/declare-ratchet.json", ["s1d"]),
+    ("rtl/v95-ratchet.json", ["s1d"]),
     ("rtl/lint/", ["s1d"] + RTL),
     # RI's RCU RTL (RI-10, RA-37): check-cg and check-ngd (their rtl/**
     # globs and test/rcu/cg-units.json), RI's benches, and the sections that
@@ -224,8 +257,8 @@ MAP = [
     # The scan flops every macro wrapper holds (Daniel, 2026-11-28): every
     # RTL section, and check-skel's lockstep of the macros (vl_sram_tb.cpp).
     ("rtl/common/ccv_common_array_scan", RTL + ["skel"]),
-    # PI's PCA RTL (Phase 2): its proofs, with every RTL section.
-    ("rtl/pca/", RTL + ["pca_formal"]),
+    # PI's PCA RTL (Phase 2; PI-20): PCA_RTL, the sections that read it.
+    ("rtl/pca/", PCA_RTL),
     ("rtl/", RTL),
     ("test/kernels/", ["kernel", "rcu_ls", "svh", "pca_stats"]),
     # Kernels only the RAU model admits (TI-769): check-kernel alone reads
@@ -241,7 +274,7 @@ MAP = [
     # harness if it keeps fixtures there.
     ("test/rau/", ["rau_rtl", "rau_unit", "cg", "ngd"]),
     # PI's PCA proofs and plan, and its units once its RTL comes.
-    ("test/pca/", ["pca_unit", "pca_formal", "pca_stats", "cg", "ngd"]),
+    ("test/pca/", ["pca_unit", "pca_formal", "pca_stats", "pca_rtl", "cg", "ngd"]),
     ("test/cg/", ["cg"]),
     # The common modules' units and benches (check-cg, check-ngd), and
     # ccv_common_csa's arithmetic bench (test/ooe/run-rtl.sh).
@@ -300,6 +333,27 @@ def scope(paths):
     return [j for j in order if j in out], detail
 
 
+def meet(scopes):
+    """The sections each of several bases' scopes needs (Daniel, 2026-12-12).
+
+    A push is gated against its own last push and against the newest release
+    source it carries: both passed a gate, its scoped one and the
+    integrator's full clean one. A section whose inputs, by the map, match
+    either base's is proven by that base's gate; it runs only if every
+    base's change reaches it. So the meet is the intersection of the
+    sections, ALL acting as the whole set; never of the paths, since a
+    section that reads one path changed since the first base and another
+    changed since the second sees a combination neither gate ran."""
+    sets = [s for s in scopes if s != ALL]
+    if not sets:
+        return ALL
+    out = set(sets[0])
+    for s in sets[1:]:
+        out &= set(s)
+    out |= set(ALWAYS)
+    return [j for j in jobs() if j in out]
+
+
 def changed(base):
     git = ["git", "-C", ROOT]
     r = subprocess.run(git + ["diff", "--name-only", "--no-renames", base + "...HEAD"],
@@ -314,29 +368,29 @@ def changed(base):
     return sorted(paths)
 
 
-def rcu_rtl_readers(root=ROOT):
-    """What reads rtl/rcu/ beyond check-cg and check-ngd: an RTL file
-    elsewhere under rtl/ that instantiates one of its modules, or a tool,
-    test script or CI file that names the directory."""
+def rcu_rtl_readers(root=ROOT, blk="rcu"):
+    """What reads rtl/<blk>/ (rcu, or pca since PI-20) beyond check-cg and
+    check-ngd: an RTL file elsewhere under rtl/ that instantiates one of its
+    modules, or a tool, test script or CI file that names the directory."""
     import glob
     mods = set()
-    for f in glob.glob(os.path.join(root, "rtl", "rcu", "**", "*.sv"), recursive=True):
+    for f in glob.glob(os.path.join(root, "rtl", blk, "**", "*.sv"), recursive=True):
         mods |= set(re.findall(r"^\s*module\s+(\w+)", open(f).read(), re.M))
     out = []
     if mods:
         inst = re.compile(r"^\s*(%s)\b\s*(#\s*\(|\w+\s*\()" % "|".join(sorted(mods)), re.M)
         for f in glob.glob(os.path.join(root, "rtl", "**", "*.sv"), recursive=True):
             rel = os.path.relpath(f, root)
-            if not rel.startswith("rtl/rcu/") and inst.search(open(f).read()):
+            if not rel.startswith("rtl/%s/" % blk) and inst.search(open(f).read()):
                 out.append(rel)
     allowed = {"tools/gate-scope.py", "tools/check-cg.py", "tools/check-ngd.py"}
     for pat in ("tools/*", "test/**/*.sh", "test/**/*.py", ".github/workflows/*"):
         for f in glob.glob(os.path.join(root, pat), recursive=True):
             rel = os.path.relpath(f, root)
-            if rel.startswith("test/rcu/") or rel in allowed or not os.path.isfile(f):
+            if rel.startswith("test/%s/" % blk) or rel in allowed or not os.path.isfile(f):
                 continue
             try:
-                if "rtl/rcu" in open(f, errors="replace").read():
+                if "rtl/" + blk in open(f, errors="replace").read():
                     out.append(rel)
             except OSError:
                 pass
@@ -438,6 +492,29 @@ def selftest():
     for x in rcu_rtl_readers():
         if x not in RCU_READERS and x not in ALWAYS_READERS:
             bad.append("rtl/rcu/ is read by %s, outside RCU_RTL's sections: map it there" % x)
+    # The map gaps the scope report found (2026-12-12): each reaches its
+    # section, and the compiler pin stays everything.
+    s, _ = scope(["tools/check-pca-unit.sh"])
+    expect(s != ALL and "pca_unit" in s, "check-pca-unit.sh skips pca_unit: %s" % s)
+    s, _ = scope(["tools/check-top-wiring.py"])
+    expect(s != ALL and {"top", "links"} <= set(s), "check-top-wiring.py skips top or links: %s" % s)
+    for p in ("tools/compiler.lock", "tools/gen-oracle.sh"):
+        expect(scope([p])[0] == ALL, "the compiler pin was scoped: %s" % p)
+    # The same for rtl/pca/ (PI-20): PCA_RTL holds while nothing else reads it.
+    for x, js in PCA_READERS.items():
+        expect(set(js) <= set(PCA_RTL),
+               "PCA_READERS maps %s to sections outside PCA_RTL: %s" % (x, js))
+    for x in rcu_rtl_readers(blk="pca"):
+        if x not in PCA_READERS and x not in ALWAYS_READERS:
+            bad.append("rtl/pca/ is read by %s, outside PCA_RTL's sections: map it there" % x)
+    s, _ = scope(["rtl/pca/pca_div.sv"])
+    expect(s != ALL and {"cg", "ngd", "pca_rtl", "pca_formal"} <= set(s)
+           and "ooe_rtl" not in s and "top" not in s,
+           "PCA RTL is not scoped to check-cg, check-ngd, its benches and proofs: %s" % s)
+    for p in ("test/pca/run-rtl.sh", "test/pca/div_tb.cpp", "sim/pca/pca_test.cpp",
+              "tools/check-pca-rtl.sh", "rtl/common/ccv_common_x.sv"):
+        s, _ = scope([p])
+        expect(s == ALL or "pca_rtl" in s, "%s skips the PCA RTL benches: %s" % (p, s))
     # Its control: a tree where the top instantiates an RCU module and a
     # script names the directory must show both.
     import tempfile
@@ -451,6 +528,17 @@ def selftest():
         got = sorted(rcu_rtl_readers(t))
         expect(got == ["rtl/top/top.sv", "tools/check-x.sh"],
                "a reader of rtl/rcu/ outside check-cg and check-ngd went unseen: %s" % got)
+    # And for rtl/pca/: the scan is per block.
+    with tempfile.TemporaryDirectory() as t:
+        for rel, text in (("rtl/pca/pca_x.sv", "module pca_x (input logic a);\nendmodule\n"),
+                          ("rtl/top/top.sv", "module top;\n  pca_x u_x (.a(1'b0));\nendmodule\n"),
+                          ("tools/check-x.sh", "verilator rtl/pca/pca_x.sv\n"),
+                          ("test/pca/run-x.sh", "verilator rtl/pca/pca_x.sv\n")):
+            os.makedirs(os.path.dirname(os.path.join(t, rel)), exist_ok=True)
+            open(os.path.join(t, rel), "w").write(text)
+        got = sorted(rcu_rtl_readers(t, blk="pca"))
+        expect(got == ["rtl/top/top.sv", "tools/check-x.sh"],
+               "a reader of rtl/pca/ outside its own tests went unseen: %s" % got)
     # Generators: every reader the code holds is listed, nothing stale, and
     # a generator's scope reaches its importers' readers.
     found = gen_readers()
@@ -487,12 +575,42 @@ def selftest():
     expect(s == [j for j in order if j in ALWAYS], "a prose change ran more than ALWAYS: %s" % s)
     s, _ = scope(["docs/roadmap.md", "params/links.json"])
     expect(s == ALL, "ALL lost to a scoped path beside it")
+    # The meet of two bases (Daniel, 2026-12-12): the own last push and the
+    # release source. Each a control.
+    own_tip = scope(["rtl/ooe/ooe_rob_w.sv", "sim/pca/pca_core.cpp"])[0]  # own + merged
+    rel_src = scope(["rtl/ooe/ooe_rob_w.sv"])[0]                         # own only
+    s = meet([own_tip, rel_src])
+    expect(s != ALL and "ooe_rtl" in s and "cg" in s,
+           "the meet dropped a section the agent's own change needs: %s" % s)
+    expect(s != ALL and "pca_unit" not in s,
+           "the meet kept a section only the merged release's change reaches: %s" % s)
+    # The other way round: the agent's own last push changed the PCA model,
+    # gated then, and the release source it merged lacks it; that merge
+    # brought an OOE RTL change the release gated. Neither base alone.
+    s = meet([scope(["rtl/ooe/ooe_rob_w.sv"])[0], scope(["sim/pca/pca_core.cpp"])[0]])
+    expect(s != ALL and "pca_unit" not in s and "cg" not in s,
+           "the meet kept a section only one base's change reaches: %s" % s)
+    s = meet([scope(["tools/verify.sh", "rtl/ooe/ooe_rob_w.sv"])[0], rel_src])
+    expect(s != ALL and "ooe_rtl" in s,
+           "a gate change the release carried still ran every section: %s" % s)
+    s = meet([scope(["sim/ooe/ooe_core.cpp"])[0], scope([])[0]])
+    expect(s == [j for j in order if j in ALWAYS],
+           "a branch at the release source ran more than ALWAYS: %s" % s)
+    s = meet([ALL, scope(["schema/interfaces.json"])[0]])
+    expect(s == ALL, "an own schema change lost ALL in the meet: %s" % s)
+    # Mixed: a section reading a path changed since one base and another
+    # changed since the other sees a combination neither gate ran. A meet of
+    # paths, not sections, would drop it.
+    s = meet([scope(["rtl/ooe/ooe_rob_w.sv"])[0], scope(["sim/ooe/ooe_core.cpp"])[0]])
+    expect(s != ALL and "ooe_rtl" in s,
+           "a section reading paths changed since different bases was dropped: %s" % s)
     for x in bad:
         sys.stderr.write("gate-scope selftest: %s\n" % x)
     if not bad:
         print("  gate scope: every section named exists; schema, params, the gate, "
               "unmapped paths run all; RTL and model changes reach their sections; "
-              "each generator its readers'")
+              "each generator its readers'; the meet of two bases keeps a section "
+              "either base's change alone needs, and drops one only the other's reaches")
     return 1 if bad else 0
 
 
@@ -503,7 +621,17 @@ def main():
     if a[:1] == ["--paths"]:
         paths = a[1:]
     elif len(a) == 1:
-        paths = changed(a[0])
+        bases = [b for b in a[0].split(",") if b]
+        if len(bases) > 1:
+            each = [(b,) + scope(changed(b)) for b in bases]
+            s = meet([x[1] for x in each])
+            print(ALL if s == ALL else " ".join(s))
+            for b, sb, detail in each:
+                print("# since %s: %s" % (b, sb if sb == ALL else " ".join(sb)))
+                for p, js in detail:
+                    print("#   %s: %s" % (p, js if js == ALL else " ".join(js) or "(none)"))
+            return 0
+        paths = changed(bases[0])
     else:
         sys.exit(__doc__)
     s, detail = scope(paths)

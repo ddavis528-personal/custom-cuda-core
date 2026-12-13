@@ -13,7 +13,8 @@ module cg_fx_rst2d (
 );
   logic       rst_q, rst_q2, v_q;
   logic [7:0] p_q;
-  wire        ld_en = v_q;
+  logic        ld_en;
+  assign ld_en = v_q;
 
   always_ff @(posedge clk) begin
     rst_q  <= rst;

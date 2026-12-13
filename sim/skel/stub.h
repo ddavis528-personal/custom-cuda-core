@@ -73,7 +73,8 @@ struct Ch {
            // The replay drain (TI-21): a demoted warp's orphans are home.
            miu_ready = chanId("ccv_miu_rau_ready"),
            // The machine check (AR 370): DCU's error levels, CRU's kill request.
-           dcu_cru_err = chanId("ccv_dcu_cru_err"), cru_rau_cfg = chanId("ccv_cru_rau_cfg"),
+           dcu_cru_err = chanId("ccv_dcu_cru_err"), cru_dcu_cfg = chanId("ccv_cru_dcu_cfg"),
+           dcu_cru_cfg_rsp = chanId("ccv_dcu_cru_cfg_rsp"), cru_rau_cfg = chanId("ccv_cru_rau_cfg"),
            // Barriers (TI-40): SYU's inputs and its three answers.
            rau_syu = chanId("ccv_rau_syu_alloc"), ooe_syu = chanId("ccv_ooe_syu_bar"),
            syu_ooe = chanId("ccv_syu_ooe_rel"), syu_fet = chanId("ccv_syu_fet_rel"),
