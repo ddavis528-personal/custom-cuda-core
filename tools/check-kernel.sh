@@ -2840,21 +2840,22 @@ else
   say "OA 463: a migration waits on its credits" "PASS (lnorm1 parked=$(cover "$mi11" parked); lag 512 waits=$(cover "$mcl" mig_credit_wait); mig-before-credits: $n CHECKs)"
 fi
 # DCU's prefetcher's count of prefetches in flight (MA-70, DI-192 (d),
-# DI-195): gather under both models with the prefetcher on ends clean, and
+# DI-195): stream under both models with the prefetcher on ends clean, and
 # DCU holds each bank's count to the prefetches it has live. The control
 # dcu-pf-late-keeps-count keeps a late prefetch counted, and DCU's own
-# check refuses the count (clean prints none).
-pfl="$B/kernel_gather_pf.log"; pflb="$B/kernel_gather_dcu-pf-late-keeps-count.log"
-CCV_DCU_IMPL=model CCV_MIU_IMPL=model CCV_DCU_PF=1 "$SKEL" --kernel build/oracle/gather/oracle.jsonl >"$pfl" 2>&1
-CCV_DCU_IMPL=model CCV_MIU_IMPL=model CCV_DCU_PF=1 "$SKEL" --kernel build/oracle/gather/oracle.jsonl --break dcu-pf-late-keeps-count >"$pflb" 2>&1
+# check refuses the count (clean prints none). stream, not gather (DI-221):
+# at the RTL's trigger delay, 13 (MA rev 544), gather has no late prefetch.
+pfl="$B/kernel_stream_pf.log"; pflb="$B/kernel_stream_dcu-pf-late-keeps-count.log"
+CCV_DCU_IMPL=model CCV_MIU_IMPL=model CCV_DCU_PF=1 "$SKEL" --kernel build/oracle/stream/oracle.jsonl >"$pfl" 2>&1
+CCV_DCU_IMPL=model CCV_MIU_IMPL=model CCV_DCU_PF=1 "$SKEL" --kernel build/oracle/stream/oracle.jsonl --break dcu-pf-late-keeps-count >"$pflb" 2>&1
 pfre='^CHECK dcu: bank [0-9]* counts [0-9]* prefetches in flight, [0-9]* live (MA-70)'
 w=$(ok "$pfl"); n0=$(grep -c "$pfre" "$pfl"); n=$(grep -c "$pfre" "$pflb")
 if [ -n "$w" ] || [ "$n0" != 0 ]; then
-  bad "gather, prefetcher on (MA-70)" "${w# }; $n0 count CHECKs"
+  bad "stream, prefetcher on (MA-70)" "${w# }; $n0 count CHECKs"
 elif [ "$n" -eq 0 ]; then
   bad "--break dcu-pf-late-keeps-count" "a late prefetch kept counted went unnoticed: $(grep '^KERNEL' "$pflb")"
 else
-  say "gather, prefetcher on: its in-flight count" "PASS (dcu-pf-late-keeps-count: $n CHECKs)"
+  say "stream, prefetcher on: its in-flight count" "PASS (dcu-pf-late-keeps-count: $n CHECKs)"
 fi
 # CRU writes DCU's prefetcher settings as the host would (AR 512, TI-783):
 # each register a CCV_DCU_PF* setting names is read, its fields set,
@@ -3148,14 +3149,62 @@ if grep -q 'CCV_CRU_SCRIPT kills host tag 3 at cycle 1940, which holds no entry'
 else
   bad "CCV_CRU_SCRIPT kill of tag 3" "was not refused: $(grep '^KERNEL' "$log")"
 fi
+# WA-26 (6), TI-691 (6): CCV_CRU_SCRIPT's descriptors and launch_enable.
+# Behind stream's own grid CRU sends five, each refused at intake with its
+# cause (0 T, 1 SPM, 2 barriers, 3 the live tag, 4 a stale asid), and drops
+# launch_enable from cycle 300 to 2000; the grid then finishes clean, under
+# either RAU. The all-ones tag is the stub's alone: the schema refuses it at
+# intake, the model asserts it as CRU's contract (TI-791).
+# Controls: a refusal with another cause than the script's; a descriptor
+# RAU accepts; launch_enable dropped and never raised hangs the grid.
+cs="100 grid 1 T=0 error 0; 100 grid 2 smem=2047 error 1; 100 grid 3 bars=31 error 2; 100 grid 0 error 3"
+cs="$cs; 100 grid 4 asid=5 error 4; 300 launch_enable 0; 2000 launch_enable 1"
+for impl in stub model; do
+  log="$B/kernel_cru-script-grids_$impl.log"
+  CCV_RAU_IMPL=$impl CCV_CRU_SCRIPT="$cs" "$SKEL" --kernel build/oracle/stream/oracle.jsonl >"$log" 2>&1
+  w=$(ok "$log" cru_script_refused=5 launch_error_T=1 launch_error_spm=1 launch_error_bar=1 \
+    launch_error_tag=1 launch_error_asid=1 cru_script_launch_off=1 cru_script_launch_on=1)
+  if [ -n "$w" ]; then
+    bad "CCV_CRU_SCRIPT: launch errors 0 to 4, launch_enable ($impl RAU)" "$w"
+  else
+    say "CCV_CRU_SCRIPT: launch errors 0 to 4, launch_enable ($impl RAU)" "PASS (stream, $(field "$log" cycles) cycles)"
+  fi
+done
+log="$B/kernel_cru-script-tagff.log"
+CCV_CRU_SCRIPT="100 grid 255 error 3" "$SKEL" --kernel build/oracle/stream/oracle.jsonl >"$log" 2>&1
+w=$(ok "$log" cru_script_refused=1 launch_error_tag=1)
+if [ -n "$w" ]; then bad "CCV_CRU_SCRIPT: the all-ones tag refused (stub RAU)" "$w"
+else say "CCV_CRU_SCRIPT: the all-ones tag refused (stub RAU)" "PASS (cause 3)"; fi
+for ctl in "wrong|100 grid 4 asid=5 error 1|where error cause 1 was due" \
+           "fits|100 grid 5 error 0|script grid 5 answered grid_evt 0"; do
+  IFS='|' read -r tag sc pat <<<"$ctl"
+  log="$B/kernel_cru-script-$tag.log"
+  CCV_CRU_SCRIPT="$sc" "$SKEL" --kernel build/oracle/stream/oracle.jsonl >"$log" 2>&1
+  if grep -q "$pat" "$log"; then
+    say "CCV_CRU_SCRIPT control: $sc" "PASS (caught)"
+  else
+    bad "CCV_CRU_SCRIPT control: $sc" "not caught: $(grep '^KERNEL' "$log")"
+  fi
+done
+log="$B/kernel_cru-script-le-off.log"
+CCV_CRU_SCRIPT="300 launch_enable 0" "$SKEL" --kernel build/oracle/stream/oracle.jsonl >"$log" 2>&1
+if grep -q 'stopped at the cycle cap before it finished' "$log" && [ "$(field "$log" finished)" = 0 ]; then
+  say "CCV_CRU_SCRIPT control: launch_enable 0 never raised" "PASS (stream hits the cycle cap)"
+else
+  bad "CCV_CRU_SCRIPT control: launch_enable 0 never raised" "did not hang: $(grep '^KERNEL' "$log")"
+fi
 # WI-40 (WA-2, WI-39 (b)): a grid of several multi-warp CTAs, widebar3's 3
 # CTAs of 12 warps (gen-oracle's CTAS x WARPS form). RAU deals contexts by
 # whole CTA: two CTAs take 24 of the 32, the third waits (admit_wait_ctx)
 # and takes contexts the first two free, bound by (ctaid, warp_in_cta). It
-# runs only under the RAU model with demotion on (the stub RAU admits no CTA wider than its
-# contexts), so its records come from test/kernels-rau/, never build/oracle.
+# runs only with demotion on (12 warps at a barrier over 4 slots), so its
+# records come from test/kernels-rau/, never build/oracle.
 # Control: --break admit-per-warp deals contexts a warp at a time across the
 # CTAs (11, 11, 10) and no CTA ever launches, in either migration rule.
+# The stub RAU admits the same way (task 118, WA-26 (4)): a CTA whole, its
+# CTA slot and contexts reused as CTAs exit. Its control, admit-per-warp,
+# launches a CTA's first warp before the rest are admitted, so SYU's
+# allocation names part of the CTA and its barrier never fills.
 wo="$B/oracle-rau"
 if ! CCV_ORACLE_DIR="$wo" tools/gen-oracle.sh test/kernels-rau/widebar3 >"$B/oracle-rau.log" 2>&1; then
   bad "widebar3's records (CTAS x WARPS)" "$(tail -1 "$B/oracle-rau.log")"
@@ -3178,6 +3227,48 @@ else
       bad "--break admit-per-warp ($rule)" "did not hang: $(grep '^KERNEL' "$clog")"
     fi
   done
+  log="$B/kernel_widebar3_stub.log"
+  CCV_RAU_DEMOTE=mlc CCV_RAU_CONCURRENT=1 "$SKEL" --cycles 80000 --kernel "$wo/widebar3/oracle.jsonl" >"$log" 2>&1
+  w=$(ok "$log" grid_done=1); n=$(cover "$log" admit_wait_ctx)
+  if [ -n "$w" ] || [ "${n:-0}" = 0 ]; then
+    bad "widebar3, 3 CTAs of 12 warps (stub RAU)" "${w:-admit_wait_ctx=0}"
+  else
+    say "widebar3, 3 CTAs of 12 warps (stub RAU)" "PASS (admit_wait_ctx=$n, $(field "$log" cycles) cycles)"
+  fi
+  clog="$B/kernel_admit-per-warp_stub.log"
+  CCV_RAU_DEMOTE=mlc CCV_RAU_CONCURRENT=1 "$SKEL" --cycles 80000 --kernel "$wo/widebar3/oracle.jsonl" \
+    --break admit-per-warp >"$clog" 2>&1
+  if grep -q '^CHECK syu: warp [0-9]* reports a barrier, and RAU allocated it no CTA' "$clog" &&
+     [ "$(field "$clog" finished)" = 0 ]; then
+    say "--break admit-per-warp (stub RAU): the CTA's barrier never fills" "PASS (caught $(grep -c '^CHECK syu' "$clog")x)"
+  else
+    bad "--break admit-per-warp (stub RAU)" "not caught: $(grep '^KERNEL' "$clog")"
+  fi
+  # WA-26 (4), TI-691 (4): the host keys each allocation that binds a
+  # context by RAU's admission, EV_RAU_ADMIT on the trace sideband (CTA slot
+  # -> grid tag, ctaid; Stub::bindOnAlloc), under either RAU. widebar3
+  # reuses contexts and slots, so every key is checked across a reuse.
+  # Control: admit-evt-wrong-slot (stub RAU) names the next CTA slot in the
+  # event, so contend's launches find their slot unadmitted or another
+  # CTA's.
+  for impl in stub model; do
+    log="$B/kernel_widebar3_$impl.log"; [ $impl = model ] && log="$B/kernel_widebar3.log"
+    n=$(cover "$log" admit_keyed)
+    if [ "${n:-0}" = 0 ] || [ "$(field "$log" check_failures)" != 0 ]; then
+      bad "widebar3: allocations keyed by EV_RAU_ADMIT ($impl RAU)" "admit_keyed=${n:-0}"
+    else
+      say "widebar3: allocations keyed by EV_RAU_ADMIT ($impl RAU)" "PASS (admit_keyed=$n)"
+    fi
+  done
+  clog="$B/kernel_admit-evt-wrong-slot.log"
+  CCV_RAU_DEMOTE=mlc CCV_RAU_CONCURRENT=1 "$SKEL" --kernel build/oracle/contend/oracle.jsonl \
+    --break admit-evt-wrong-slot >"$clog" 2>&1
+  n=$(grep -c '^CHECK host: context [0-9]* allocated .*EV_RAU_ADMIT' "$clog")
+  if [ "${n:-0}" -gt 0 ]; then
+    say "--break admit-evt-wrong-slot: allocation off its admission" "PASS (caught ${n}x)"
+  else
+    bad "--break admit-evt-wrong-slot" "not caught: $(grep '^KERNEL' "$clog")"
+  fi
 fi
 # Task 118 (WA-3, WA-5 (b), PF-56): CCV_RAU_SLOT_ORDER on a grid of real
 # CTAs. contend is 2 CTAs of 8 warps at CCV_TB_LATENCY=1000: MLC demotion
@@ -3259,6 +3350,24 @@ elif [ "$n" -gt 0 ]; then
   say "widebar: a held drain resumes at its wait (OI-321)" "PASS (inject_held_resume_past: $n parked)"
 else
   bad "inject_held_resume_past (widebar)" "no parked check failed: $(grep '^KERNEL' "$clog")"
+fi
+# Task 118 (WA-22, TI-40): the stub RAU demotes on OOE's barrier trigger (a
+# stalled report with no MLC miss), exempt from occmo3 and P, as RAU's
+# model's kind 1. widebar's one CTA of 8 warps, wider than the 4 tier-1
+# slots, then runs on the stub: its waiting warps park, the rest launch and
+# arrive. barrier-no-demote keeps the old rule, and the warps at the
+# barrier hold every slot until the cycle cap.
+log="$B/kernel_widebar_stub.log"; clog="$B/kernel_widebar_barrier-no-demote.log"
+CCV_RAU_DEMOTE=mlc CCV_RAU_CONCURRENT=1 "$SKEL" --kernel "$B/rau-kernels/widebar/oracle.jsonl" --cycles 60000 >"$log" 2>&1
+CCV_RAU_DEMOTE=mlc CCV_RAU_CONCURRENT=1 "$SKEL" --kernel "$B/rau-kernels/widebar/oracle.jsonl" --cycles 60000 --break barrier-no-demote >"$clog" 2>&1
+w=$(ok "$log")
+for b in barrier_trigger parked; do [ "$(cover "$log" $b)" -gt 0 ] 2>/dev/null || w="$w $b=$(cover "$log" $b)"; done
+if [ -n "$w" ]; then
+  bad "widebar on the stub RAU: barrier demotion" "${w# }"
+elif [ "$(field "$clog" finished)" != 0 ]; then
+  bad "--break barrier-no-demote (widebar)" "finished without barrier demotion: $(grep '^KERNEL' "$clog")"
+else
+  say "widebar on the stub RAU: barrier demotion" "PASS (barrier_trigger=$(cover "$log" barrier_trigger) parked=$(cover "$log" parked), $(field "$log" cycles) cycles; barrier-no-demote hits the cap)"
 fi
 log="$B/kernel_mce-no-exempt.log"
 CCV_MIU_IMPL=model CCV_DCU_UE_INJECT=1 "$SKEL" --kernel build/oracle/predlane/oracle.jsonl --break mce-no-exempt >"$log" 2>&1
