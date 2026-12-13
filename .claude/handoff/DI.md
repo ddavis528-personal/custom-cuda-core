@@ -64,8 +64,8 @@ A000. dcu_pf_st option (A) BUILT on di-pfst ed573f76c (worktree scratchpad/pst, 
    MA rev 549: SEQ_TRIGS 4 final; FIRST_MUL 2 BUILT in pf_st (pst dc2fd3998, fm1 control; DI-219).
    MA 2a245cef1 merged; dcu_block defaults SEQ_TRIGS 4, FIRST_MUL 2, OFFER_GAP 3 (MA rev 550);
    S1 +0.001% vs all off (DI-220). pf_st (pst) still waits on 7beb248fb reaching release.
-   BUNDLE GATE RED (7eb461007): only check-kernel's dcu-pf-late-keeps-count control on gather
-   (silent at TRIG_DELAY 13). DI-221 asks TI to move it to stream. On TI's fix: merge, gate-push nx.
+   Bundle PUSHED (229f1071c, SCOPED PASS): pf_bq, pf_seq SEQ_TRIGS 4, model defaults TD13/SEQ4/FM2/OG3,
+   TI's eebff6659 (DI-221 done). Next gate: pf_st (pst dc2fd3998) once 7beb248fb is on release.
    Write "by":"MA" only where MA's row says to.
    NEXT: btag/mshr pf bits; bctl offer at G.
 A00. MA rev 539 (on DI-204/205/206) RULED: expand 1 a cycle, offer at G, accuracy useful(incl late)/issued,
