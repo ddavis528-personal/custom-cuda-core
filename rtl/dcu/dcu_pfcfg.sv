@@ -84,7 +84,8 @@ module dcu_pfcfg #(
   always_ff @(posedge dcu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- The access: its valid every cycle, the payload under it -----------
   logic cv_q_cc02h;
@@ -100,7 +101,8 @@ module dcu_pfcfg #(
     if (rst_r01h) av_q_cc03h <= 1'b0;
     else          av_q_cc03h <= cv_q_cc02h;
   end
-  wire acc_en_cc02h = cv_q_cc02h;
+  logic acc_en_cc02h;
+  assign acc_en_cc02h = cv_q_cc02h;
   always_ff @(posedge dcu_core_clk) begin
     if (acc_en_cc02h) begin
       aop_q_cc03h <= cop_cc02h;
@@ -113,10 +115,13 @@ module dcu_pfcfg #(
   function automatic logic [7:0] clampf(logic [7:0] v, logic [7:0] lo, logic [7:0] hi);
     return v < lo ? lo : v > hi ? hi : v;
   endfunction
-  wire        wr_cc03h  = av_q_cc03h && aop_q_cc03h;
-  wire [3:0]  wsel_cc03h = {aad_q_cc03h == 6'h03, aad_q_cc03h == 6'h02,
+  logic        wr_cc03h;
+  assign wr_cc03h = av_q_cc03h && aop_q_cc03h;
+  logic [3:0]  wsel_cc03h;
+  assign wsel_cc03h = {aad_q_cc03h == 6'h03, aad_q_cc03h == 6'h02,
                             aad_q_cc03h == 6'h01, aad_q_cc03h == 6'h00} & {4{wr_cc03h}};
-  wire [31:0] w_cc03h = awd_q_cc03h;
+  logic [31:0] w_cc03h;
+  assign w_cc03h = awd_q_cc03h;
 
   logic       en_q_cc04h, nl_q_cc04h, ilru_q_cc04h, thr_q_cc04h, prom_q_cc04h, tst_q_cc04h, frz_q_cc04h;
   logic       clrb_q_cc04h;   // the last PF_CTRL write's CLEAR, read beside clr
@@ -126,7 +131,8 @@ module dcu_pfcfg #(
   logic [4:0] infl_q_cc04h, rsv_q_cc04h;
   logic [3:0] epoch_q_cc04h;
   logic [6:0] alo_q_cc04h, ahi_q_cc04h;
-  wire  ctrl_en_cc03h = wsel_cc03h[0];
+  logic  ctrl_en_cc03h;
+  assign ctrl_en_cc03h = wsel_cc03h[0];
   always_ff @(posedge dcu_core_clk) begin
     if (rst_r01h) begin
       en_q_cc04h   <= 1'b1;   // MA-72 (3): EN at reset (DA 144, AR 511)
@@ -148,7 +154,8 @@ module dcu_pfcfg #(
       clrb_q_cc04h <= w_cc03h[8];
     end
   end
-  wire shape_en_cc03h = wsel_cc03h[1];
+  logic shape_en_cc03h;
+  assign shape_en_cc03h = wsel_cc03h[1];
   always_ff @(posedge dcu_core_clk) begin
     if (rst_r01h) begin
       deg_q_cc04h  <= 3'd4;
@@ -164,7 +171,8 @@ module dcu_pfcfg #(
       nst_q_cc04h  <= 6'(clampf(8'(w_cc03h[29:24]), 8'd1, 8'(NST)));
     end
   end
-  wire lim_en_cc03h = wsel_cc03h[2];
+  logic lim_en_cc03h;
+  assign lim_en_cc03h = wsel_cc03h[2];
   always_ff @(posedge dcu_core_clk) begin
     if (rst_r01h) begin
       infl_q_cc04h <= 5'(NMS);
@@ -176,7 +184,8 @@ module dcu_pfcfg #(
       nq_q_cc04h   <= 3'(clampf(8'(w_cc03h[18:16]), 8'd1, 8'(NQ)));
     end
   end
-  wire thrr_en_cc03h = wsel_cc03h[3];
+  logic thrr_en_cc03h;
+  assign thrr_en_cc03h = wsel_cc03h[3];
   always_ff @(posedge dcu_core_clk) begin
     if (rst_r01h) begin
       epoch_q_cc04h <= 4'd12;
@@ -228,16 +237,20 @@ module dcu_pfcfg #(
       kv2_q_cc04h <= kv_q_cc03h;
     end
   end
-  wire kn_en_cc03h = kv_q_cc03h;
+  logic kn_en_cc03h;
+  assign kn_en_cc03h = kv_q_cc03h;
   logic [NK*WK-1:0] kn_q_cc04h;
   always_ff @(posedge dcu_core_clk) begin
     if (kn_en_cc03h) kn_q_cc04h <= kn_cc03h;
   end
-  wire kclr_cc04h = clr_q_cc04h && clrb_q_cc04h && aad_q_cc03h == 6'h00;
+  logic kclr_cc04h;
+  assign kclr_cc04h = clr_q_cc04h && clrb_q_cc04h && aad_q_cc03h == 6'h00;
   logic [31:0] cnt_q_cc04h [NK];
-  wire cnt_en_cc04h = (kv2_q_cc04h && !frz_q_cc04h) || kclr_cc04h;
+  logic cnt_en_cc04h;
+  assign cnt_en_cc04h = (kv2_q_cc04h && !frz_q_cc04h) || kclr_cc04h;
   for (genvar k = 0; k < NK; k++) begin : g_cnt
-    wire [32:0] sum_cc04h = {1'b0, cnt_q_cc04h[k]} + 33'(kn_q_cc04h[k*WK +: WK]);
+    logic [32:0] sum_cc04h;
+    assign sum_cc04h = {1'b0, cnt_q_cc04h[k]} + 33'(kn_q_cc04h[k*WK +: WK]);
     always_ff @(posedge dcu_core_clk) begin
       if (rst_r01h) cnt_q_cc04h[k] <= '0;
       else if (cnt_en_cc04h)
@@ -256,27 +269,34 @@ module dcu_pfcfg #(
   assign rv_cc04h = rv_q_cc04h;
   // An AND-OR select on the held address: a write and an unmapped address
   // select nothing and read 0.
-  wire        rdo_cc03h = !aop_q_cc03h;
-  wire [3:0]  rsel_cc03h = {aad_q_cc03h == 6'h03, aad_q_cc03h == 6'h02,
+  logic        rdo_cc03h;
+  assign rdo_cc03h = !aop_q_cc03h;
+  logic [3:0]  rsel_cc03h;
+  assign rsel_cc03h = {aad_q_cc03h == 6'h03, aad_q_cc03h == 6'h02,
                             aad_q_cc03h == 6'h01, aad_q_cc03h == 6'h00} & {4{rdo_cc03h}};
   logic [NK-1:0] ksel_cc03h;
   for (genvar k = 0; k < NK; k++) begin : g_ksel
     assign ksel_cc03h[k] = rdo_cc03h && aad_q_cc03h == 6'(16 + k);
   end
-  wire [31:0] rctl_cc04h = 32'(en_q_cc04h) | (32'(nl_q_cc04h) << 1) | (32'(ilru_q_cc04h) << 2) |
+  logic [31:0] rctl_cc04h;
+  assign rctl_cc04h = 32'(en_q_cc04h) | (32'(nl_q_cc04h) << 1) | (32'(ilru_q_cc04h) << 2) |
                            (32'(thr_q_cc04h) << 3) | (32'(prom_q_cc04h) << 4) |
                            (32'(tst_q_cc04h) << 5) | (32'(frz_q_cc04h) << 9);
-  wire [31:0] rshp_cc04h = 32'(deg_q_cc04h) | (32'(dist_q_cc04h) << 8) | (32'(smax_q_cc04h) << 16) |
+  logic [31:0] rshp_cc04h;
+  assign rshp_cc04h = 32'(deg_q_cc04h) | (32'(dist_q_cc04h) << 8) | (32'(smax_q_cc04h) << 16) |
                            (32'(trn_q_cc04h) << 20) | (32'(nst_q_cc04h) << 24);
-  wire [31:0] rlim_cc04h = 32'(infl_q_cc04h) | (32'(rsv_q_cc04h) << 8) | (32'(nq_q_cc04h) << 16);
-  wire [31:0] rthr_cc04h = 32'(epoch_q_cc04h) | (32'(alo_q_cc04h) << 8) | (32'(ahi_q_cc04h) << 16);
+  logic [31:0] rlim_cc04h;
+  assign rlim_cc04h = 32'(infl_q_cc04h) | (32'(rsv_q_cc04h) << 8) | (32'(nq_q_cc04h) << 16);
+  logic [31:0] rthr_cc04h;
+  assign rthr_cc04h = 32'(epoch_q_cc04h) | (32'(alo_q_cc04h) << 8) | (32'(ahi_q_cc04h) << 16);
   logic [31:0] rd_cc04h;
   always_comb begin
     rd_cc04h = ({32{rsel_cc03h[0]}} & rctl_cc04h) | ({32{rsel_cc03h[1]}} & rshp_cc04h) |
                ({32{rsel_cc03h[2]}} & rlim_cc04h) | ({32{rsel_cc03h[3]}} & rthr_cc04h);
     for (int k = 0; k < NK; k++) rd_cc04h = rd_cc04h | ({32{ksel_cc03h[k]}} & cnt_q_cc04h[k]);
   end
-  wire rd_en_cc04h = rv_q_cc04h;
+  logic rd_en_cc04h;
+  assign rd_en_cc04h = rv_q_cc04h;
   logic [31:0] rdata_q_cc05h;
   always_ff @(posedge dcu_core_clk) begin
     if (rd_en_cc04h) rdata_q_cc05h <= rd_cc04h;

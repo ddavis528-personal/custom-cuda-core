@@ -124,7 +124,8 @@ module dcu_bord #(
   always_ff @(posedge dcu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- The store read's lead, piped (G + 1, G + 2) ----------------------------
   logic sg_q_cc05h;
@@ -141,7 +142,8 @@ module dcu_bord #(
   // then, so it enters at GAP - 2 for the next cycle.
   localparam int NW = GAP - 1;
   logic [NW-1:0] wt_q_cc06h;
-  wire wt_en_cc06h = rst_r01h || sg_q_cc05h || |wt_q_cc06h;
+  logic wt_en_cc06h;
+  assign wt_en_cc06h = rst_r01h || sg_q_cc05h || |wt_q_cc06h;
   always_ff @(posedge dcu_core_clk) begin
     if (wt_en_cc06h) wt_q_cc06h <= {NW{!rst_r01h}} & ((wt_q_cc06h >> 1) | (NW'(sg_q_cc05h) << (GAP - 2)));
   end
@@ -156,21 +158,25 @@ module dcu_bord #(
     wl_cc06h = 3'd0;
     for (int k = 3; k < NW; k++) wl_cc06h = wl_cc06h + 3'(wt_q_cc06h[k]);
   end
-  wire [2:0] sl_cc05h = 3'(sg_q_cc05h) + 3'(sg_cc04h);
+  logic [2:0] sl_cc05h;
+  assign sl_cc05h = 3'(sg_q_cc05h) + 3'(sg_cc04h);
   // Under wt's gate: with no booking and none seen it holds 1, as computed,
   // so the reset sets it to 1.
   logic bk_q_cc06h;
 `ifdef CCV_CTL_BORD_THREE
-  wire bk_d_cc06h = 1'b1;
+  logic bk_d_cc06h;
+  assign bk_d_cc06h = 1'b1;
 `else
-  wire bk_d_cc06h = rst_r01h || wl_cc06h + sl_cc05h < 3'd2;
+  logic bk_d_cc06h;
+  assign bk_d_cc06h = rst_r01h || wl_cc06h + sl_cc05h < 3'd2;
 `endif
   always_ff @(posedge dcu_core_clk) begin
     if (wt_en_cc06h) bk_q_cc06h <= bk_d_cc06h;
   end
   // bk_q stays for bord_book; dcu_bctl takes the same value from bk0 and
   // bk1, the grant term (sg) its own.
-  wire [2:0] sq_cc06h = wl_cc06h + 3'(sg_q_cc05h);
+  logic [2:0] sq_cc06h;
+  assign sq_cc06h = wl_cc06h + 3'(sg_q_cc05h);
 `ifdef CCV_CTL_BORD_THREE
   assign bk0_cc06h = 1'b1;
   assign bk1_cc06h = 1'b1;
@@ -192,7 +198,8 @@ module dcu_bord #(
   logic [WA-1:0]  ea_q_cc06h [2];
   logic [WST-1:0] ei_q_cc06h [2];
   for (genvar e = 0; e < 2; e++) begin : g_ent
-    wire e_en_cc06h = sg_q_cc05h && tp_q_cc06h == 1'(e);
+    logic e_en_cc06h;
+    assign e_en_cc06h = sg_q_cc05h && tp_q_cc06h == 1'(e);
     always_ff @(posedge dcu_core_clk) begin
       if (e_en_cc06h) begin
         ea_q_cc06h[e] <= sa_cc05h;
@@ -220,9 +227,12 @@ module dcu_bord #(
   // writes then: the oldest, or the one behind it if the oldest writes now.
   // The store's {set, way} for the dirty bits is kept predecoded: the set's
   // upper and lower 3 bits and the way, one-hot each.
-  wire hd_cc06h = hp_q_cc06h ^ wt_q_cc06h[0];
-  wire bwa_en_cc06h = wt_q_cc06h[2];
-  wire [WA-1:0] hda_cc06h = ea_q_cc06h[hd_cc06h];
+  logic hd_cc06h;
+  assign hd_cc06h = hp_q_cc06h ^ wt_q_cc06h[0];
+  logic bwa_en_cc06h;
+  assign bwa_en_cc06h = wt_q_cc06h[2];
+  logic [WA-1:0] hda_cc06h;
+  assign hda_cc06h = ea_q_cc06h[hd_cc06h];
   (* keep *) logic [WA-1:0]  bwa_q_cc06h;   // the output's
   (* keep *) logic [WST-1:0] fi_q_cc06h;
   logic [7:0] sh_q_cc06h, sl_q_cc06h;           // the store's set, one-hot halves
@@ -261,7 +271,8 @@ module dcu_bord #(
     fw_q_cc05h  <= !rst_r01h && fw_cc04h;
     flv_q_cc06h <= !rst_r01h && fw_q_cc05h;
   end
-  wire fl_en_cc05h = fw_q_cc05h;
+  logic fl_en_cc05h;
+  assign fl_en_cc05h = fw_q_cc05h;
   logic [7:0]      fh_q_cc06h, fo_q_cc06h;      // its set, one-hot halves
   logic [WAYS-1:0] fy_q_cc06h;                  // its way, one-hot
   logic            fld_q_cc06h;
@@ -281,18 +292,25 @@ module dcu_bord #(
   // fill's is seen two cycles after its W).
   logic [WAYS-1:0] dt_q_cc06h [NSET];
   for (genvar k = 0; k < NSET; k++) begin : g_dt
-    wire ms_cc06h = swv_q_cc06h && sh_q_cc06h[k / 8] && sl_q_cc06h[k % 8];   // the store's row
-    wire mf_cc06h = flv_q_cc06h && fh_q_cc06h[k / 8] && fo_q_cc06h[k % 8];   // the fill's
+    logic ms_cc06h;   // the store's row
+    assign ms_cc06h = swv_q_cc06h && sh_q_cc06h[k / 8] && sl_q_cc06h[k % 8];
+    logic mf_cc06h;   // the fill's
+    assign mf_cc06h = flv_q_cc06h && fh_q_cc06h[k / 8] && fo_q_cc06h[k % 8];
 `ifdef CCV_CTL_BORD_NODIRTY
-    wire ss_cc06h = 1'b0;
+    logic ss_cc06h;
+    assign ss_cc06h = 1'b0;
 `else
-    wire ss_cc06h = ms_cc06h;
+    logic ss_cc06h;
+    assign ss_cc06h = ms_cc06h;
 `endif
     // The store's set applies whenever it writes this row (a fill clearing
     // the same bit in the cycle needs it); only its enable is change-only.
-    wire cs_cc06h = ss_cc06h && |(sw_q_cc06h & ~dt_q_cc06h[k]);
-    wire cf_cc06h = mf_cc06h && |(fy_q_cc06h & (dt_q_cc06h[k] ^ {WAYS{fld_q_cc06h}}));
-    wire dt_en_cc06h = rst_r01h || cs_cc06h || cf_cc06h;
+    logic cs_cc06h;
+    assign cs_cc06h = ss_cc06h && |(sw_q_cc06h & ~dt_q_cc06h[k]);
+    logic cf_cc06h;
+    assign cf_cc06h = mf_cc06h && |(fy_q_cc06h & (dt_q_cc06h[k] ^ {WAYS{fld_q_cc06h}}));
+    logic dt_en_cc06h;
+    assign dt_en_cc06h = rst_r01h || cs_cc06h || cf_cc06h;
     logic [WAYS-1:0] fclr_cc06h, fset_cc06h, sset_cc06h;
     assign fclr_cc06h = fy_q_cc06h & {WAYS{mf_cc06h}};
     assign fset_cc06h = fclr_cc06h & {WAYS{fld_q_cc06h}};
@@ -310,7 +328,8 @@ module dcu_bord #(
     rv_q_cc05h   <= !rst_r01h && rv_cc04h;
     rd_v_q_cc06h <= !rst_r01h && rv_q_cc05h;
   end
-  wire rs_en_cc05h = rv_q_cc05h;
+  logic rs_en_cc05h;
+  assign rs_en_cc05h = rv_q_cc05h;
   logic [7:0] rsl_q_cc06h, rsh_q_cc06h;
   always_ff @(posedge dcu_core_clk) begin
     if (rs_en_cc05h) begin
@@ -328,7 +347,8 @@ module dcu_bord #(
       rd_cc06h |= rg_cc06h[g] & {WAYS{rsh_q_cc06h[g]}};
     end
   end
-  wire dr_en_cc06h = rd_v_q_cc06h;
+  logic dr_en_cc06h;
+  assign dr_en_cc06h = rd_v_q_cc06h;
   logic [WAYS-1:0] dr_q_cc06h;
   always_ff @(posedge dcu_core_clk) begin
     if (dr_en_cc06h) dr_q_cc06h <= rd_cc06h;

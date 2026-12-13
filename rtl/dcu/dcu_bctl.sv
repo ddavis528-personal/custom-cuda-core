@@ -360,7 +360,8 @@ module dcu_bctl #(
   always_ff @(posedge dcu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // A set in the bank, predecoded: one-hot halves, {upper, lower} (DI-43's
   // snapshot selects its row by them: an AND of two 8-wide selects, not a
@@ -1113,9 +1114,10 @@ module dcu_bctl #(
   // increment, not a hold mux, which synthesis split into a gate of its own)
   assign qt_nx_cc04h  = qt_q_cc04h + WQ'(pq_q_cc04h && !(tq_cc04h && !qne_cc04h));
   assign qn_nx_cc04h  = tq_cc04h ? (qne_cc04h ? qnb_cc04h - 1'b1 : '0) : qnb_cc04h;
-  wire qp_en_cc04h = rst_r01h || pq_q_cc04h || (x4_q_cc04h && !xh_q_cc04h) ||
+  logic qp_en_cc04h;   // (a lead held by its order lets a waiter go)
+  assign qp_en_cc04h = rst_r01h || pq_q_cc04h || (x4_q_cc04h && !xh_q_cc04h) ||
                      (qne_cc04h && bf_cc04h && !hs_q_cc04h && !hnw_q_cc04h &&
-                      (aged_q_cc04h || !fp_q_cc04h));   // (a lead held by its order lets a waiter go)
+                      (aged_q_cc04h || !fp_q_cc04h));
   always_ff @(posedge dcu_core_clk) begin
     if (qp_en_cc04h) begin
       if (rst_r01h) begin
@@ -1635,7 +1637,8 @@ module dcu_bctl #(
   assign ow_nx_cc04h = e1l_cc04h ? owb_cc04h : owb_cc04h - (WQ+2)'(owb_cc04h != '0);
   assign er_nx_cc04h = e1l_cc04h || owb_cc04h != '0;
   assign av_nx_cc04h = oq_q_cc04h || (wn_q_cc04h && hit_cc04h && !mpr_cc04h && !dst_cc04h);
-  wire ow_en_cc04h = rst_r01h || |ow_q_cc04h || er_q_cc04h || gq_q_cc04h ||
+  logic ow_en_cc04h;
+  assign ow_en_cc04h = rst_r01h || |ow_q_cc04h || er_q_cc04h || gq_q_cc04h ||
                      wn_q_cc04h || d3p_q_cc04h || rg2_q_cc04h ||
                      oq_q_cc04h || av_q_cc04h || v_cc03h || sal_q_cc04h || sav_q_cc04h || hl_q_cc04h;
   always_ff @(posedge dcu_core_clk) begin
@@ -2033,7 +2036,8 @@ module dcu_bctl #(
   // cycle) or a victim is found (vn), one gate on those flops (CG-5).
   logic [NFW-1:0] hw0_q_cc04h, hw0_nx_cc04h;
   assign hw0_nx_cc04h = ~((fpw_q_cc04h | sn_cc04h) & ~vn_cc04h) & ~(fsel_q_cc04h & {NFW{fl_q_cc04h}});
-  wire hw0_en_cc04h = rst_r01h || fl_q_cc04h || (vt_q_cc04h && hv_cc04h);
+  logic hw0_en_cc04h;
+  assign hw0_en_cc04h = rst_r01h || fl_q_cc04h || (vt_q_cc04h && hv_cc04h);
   always_ff @(posedge dcu_core_clk)
     if (hw0_en_cc04h) hw0_q_cc04h <= rst_r01h ? '1 : hw0_nx_cc04h;
   `CCV_ASSERT(bctl_hw0_copy, rst_r01h || hw0_q_cc04h == (~fpw_q_cc04h & ~sn_cc04h))
@@ -2377,7 +2381,8 @@ module dcu_bctl #(
   // (rdx: the read, from copies of ce's flops: rd's, and exm's; NGD-7)
   logic rdx_cc04h;
   assign rdx_cc04h = ((gncx_q_cc04h && !dropx_q_cc03h && amx_q_cc04h) || cex_q_cc04h) && !wex_q_cc04h;
-  wire exr_en_cc04h = rdx_cc04h;
+  logic exr_en_cc04h;
+  assign exr_en_cc04h = rdx_cc04h;
   always_ff @(posedge dcu_core_clk) begin
     if (exr_en_cc04h) exr_q_cc04h <= sa_cc04h;
   end
@@ -2903,7 +2908,8 @@ module dcu_bctl #(
   // 408), unbounded here: pnv marks it, from its no-victim snapshot to the
   // victim it finds (or its slot's next payload); the candidate order
   // reads it too (above).
-  wire pnv_en_cc04h = rst_r01h || vt_q_cc04h || fl2_q_cc04h;
+  logic pnv_en_cc04h;
+  assign pnv_en_cc04h = rst_r01h || vt_q_cc04h || fl2_q_cc04h;
   always_ff @(posedge dcu_core_clk) begin
     if (pnv_en_cc04h)
       pnv_q_cc04h <= rst_r01h ? '0 : (pnv_q_cc04h & ~sn_cc04h & ~vn_cc04h) | (tsl_q_cc04h & {NFW{vt_q_cc04h && !hv_cc04h}});
@@ -2959,7 +2965,8 @@ module dcu_bctl #(
   // The read's lead and its row, a cycle on.
   // (rd from rdx's copies: ce's flops drive ce alone, within its 4; NGD-7)
   assign rd_cc04h = rdx_cc04h;
-  wire rr_en_cc04h = rd_cc04h;
+  logic rr_en_cc04h;
+  assign rr_en_cc04h = rd_cc04h;
   (* keep *) logic [WR+WWY-1:0] rr_q_cc05h;
   always_ff @(posedge dcu_core_clk) begin
     if (rr_en_cc04h) rr_q_cc05h <= sa_cc04h;
@@ -2968,7 +2975,8 @@ module dcu_bctl #(
   // The answer's row for dcu_park's descriptor (D4): the read's, taken at
   // D2 under the answer's lead and held through D4 (the next answer's lead
   // is at D4 at the earliest, one access every other cycle).
-  wire aw_en_cc04h = avl_q_cc04h;
+  logic aw_en_cc04h;
+  assign aw_en_cc04h = avl_q_cc04h;
   always_ff @(posedge dcu_core_clk) begin
     if (aw_en_cc04h) arow_q_cc06h <= rr_q_cc05h;
   end
@@ -2981,7 +2989,8 @@ module dcu_bctl #(
     if (rst_r01h) acp_q_cc05h <= 1'b0;
     else          acp_q_cc05h <= ce_cc04h;
   end
-  wire  dcg_en_cc05h = ce_cc04h || acp_q_cc05h;
+  logic  dcg_en_cc05h;
+  assign dcg_en_cc05h = ce_cc04h || acp_q_cc05h;
   logic dat_clk;
   ccv_common_array_cg u_dcg (.clk(dcu_core_clk), .en(dcg_en_cc05h), .test_en(1'b0), .gclk(dat_clk));
   for (genvar i = 0; i < NI; i++) begin : g_dat

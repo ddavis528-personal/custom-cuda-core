@@ -91,7 +91,8 @@ module dcu_bstm #(
   always_ff @(posedge dcu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- The merge read's grant, piped to G + 4 ---------------------------------
   logic mg_q_cc05h, mg_q_cc06h, mg_q_cc07h, mg_q_cc08h;
@@ -122,11 +123,12 @@ module dcu_bstm #(
   logic [WD-1:0] mqn_cc08h;
   logic [NI-1:0] ded_cc08h, sec_cc08h;
   for (genvar i = 0; i < NI; i++) begin : g_mrg
-    wire [CW-1:0] w_cc08h = dq_cc07h[i*CW +: CW];
+    logic [CW-1:0] w_cc07h;
+    assign w_cc07h = dq_cc07h[i*CW +: CW];
     logic [K-1:0] q_cc08h;
     ccv_common_secded_fix #(.K(K)) u_fix (
-      .data (w_cc08h[K-1:0]),
-      .syn  (rc_cc08h[i*R +: R] ^ w_cc08h[K +: R]),
+      .data (w_cc07h[K-1:0]),
+      .syn  (rc_cc08h[i*R +: R] ^ w_cc07h[K +: R]),
       .q    (q_cc08h),
       .sec  (sec_cc08h[i]),
       .ded  (ded_cc08h[i]));
@@ -141,13 +143,13 @@ module dcu_bstm #(
 `endif
     end
 `ifdef CCV_CTL_BSTM_NOFIX
-    wire [K-1:0] c_cc08h = w_cc08h[K-1:0];
+    assign mqn_cc08h[i*K +: K] = (rd_cc08h[i*K +: K] & m_cc08h) | (w_cc07h[K-1:0] & ~m_cc08h);
 `else
-    wire [K-1:0] c_cc08h = q_cc08h;
+    assign mqn_cc08h[i*K +: K] = (rd_cc08h[i*K +: K] & m_cc08h) | (q_cc08h & ~m_cc08h);
 `endif
-    assign mqn_cc08h[i*K +: K] = (rd_cc08h[i*K +: K] & m_cc08h) | (c_cc08h & ~m_cc08h);
   end
-  wire mq_en_cc08h = mg_q_cc08h || cr_q_cc08h;
+  logic mq_en_cc08h;
+  assign mq_en_cc08h = mg_q_cc08h || cr_q_cc08h;
   logic [WD-1:0] mq_q_cc09h;
   always_ff @(posedge dcu_core_clk) begin
     if (mq_en_cc08h) mq_q_cc09h <= mqn_cc08h;
@@ -174,7 +176,8 @@ module dcu_bstm #(
       .chk  (chk_cc09h));
     assign wqn_cc09h[i*CW +: CW] = {chk_cc09h, mq_q_cc09h[i*K +: K]};
   end
-  wire wq_en_cc09h = mv_q_cc09h;
+  logic wq_en_cc09h;
+  assign wq_en_cc09h = mv_q_cc09h;
   logic [NI*CW-1:0] wq_q_cc10h;
   always_ff @(posedge dcu_core_clk) begin
     if (wq_en_cc09h) wq_q_cc10h <= wqn_cc09h;

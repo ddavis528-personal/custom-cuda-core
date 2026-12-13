@@ -212,7 +212,8 @@ module dcu_rarb #(
   always_ff @(posedge dcu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // A saturating sum of two counts held as thermometers (t[k]: more than k).
   function automatic logic [NS-1:0] thadd(input logic [NS-1:0] a, input logic [NS-1:0] b);
@@ -332,8 +333,10 @@ module dcu_rarb #(
   // its free slots are those with a spare credit, ahead of the ranking.
   // A slot's credit in use goes up with a launch and down with a credit back
   // (the credits in use, below).
-  wire [NS-1:0] crup_cc06h = svk_q_cc06h & ~crf_q_cc06h;
-  wire [NS-1:0] crdn_cc06h = crf_q_cc06h & ~svk_q_cc06h;
+  logic [NS-1:0] crup_cc06h;
+  assign crup_cc06h = svk_q_cc06h & ~crf_q_cc06h;
+  logic [NS-1:0] crdn_cc06h;
+  assign crdn_cc06h = crf_q_cc06h & ~svk_q_cc06h;
   logic [NS-1:0] spq_q_cc06h [3];
   logic [NS-1:0] spn_cc06h [3];
   always_comb begin
@@ -658,7 +661,8 @@ module dcu_rarb #(
     atkz_cc06h = 1'b1;
     for (int b = 0; b < NFB; b++) atkz_cc06h = atkz_cc06h && atkk_q_cc06h[b] == '0;
   end
-  wire d3_en_cc06h = rst_r01h || |sl_q_cc06h || |fowr_cc06h || |svk_q_cc06h || |lost_q_cc06h ||
+  logic d3_en_cc06h;
+  assign d3_en_cc06h = rst_r01h || |sl_q_cc06h || |fowr_cc06h || |svk_q_cc06h || |lost_q_cc06h ||
                      !atkz_cc06h;
   always_ff @(posedge dcu_core_clk) begin
     if (d3_en_cc06h) begin
@@ -730,7 +734,8 @@ module dcu_rarb #(
     for (int k = 0; k < WT; k++) add[k] = |bnl_cc05h && (WLC+1)'(fc_cc05h) > (WLC+1)'(k);
     fst_nx_cc05h = thaddw(fte_cc06h, add);
   end
-  wire f_en_cc06h = rst_r01h || fq_q_cc06h || |fowr_cc06h;
+  logic f_en_cc06h;
+  assign f_en_cc06h = rst_r01h || fq_q_cc06h || |fowr_cc06h;
   always_ff @(posedge dcu_core_clk) begin
     if (f_en_cc06h) begin
       for (int b = 0; b < NFB; b++) begin
@@ -747,7 +752,8 @@ module dcu_rarb #(
   // ---- The credits in use ------------------------------------------------------
   // Up a launch, down a credit back; the gate is on when some slot has one
   // and not the other, so it changes every cycle it is on.
-  wire cr_en_cc06h = rst_r01h || |(svk_q_cc06h ^ crf_q_cc06h);
+  logic cr_en_cc06h;
+  assign cr_en_cc06h = rst_r01h || |(svk_q_cc06h ^ crf_q_cc06h);
   // (crup and crdn, a slot's credit up and down, are declared above, before
   // the free slots read them: CCV-L30.)
   always_ff @(posedge dcu_core_clk) begin
@@ -856,8 +862,10 @@ module dcu_rarb #(
       end
     end
   end
-  wire g_en_cc06h  = rst_r01h || gq_q_cc06h || |go_q_cc06h;
-  wire pp_en_cc06h = rst_r01h || |pp_q_cc06h[0] || |pp_q_cc06h[1] || |pp_q_cc06h[2] || |pp_q_cc06h[3];
+  logic g_en_cc06h;
+  assign g_en_cc06h = rst_r01h || gq_q_cc06h || |go_q_cc06h;
+  logic pp_en_cc06h;
+  assign pp_en_cc06h = rst_r01h || |pp_q_cc06h[0] || |pp_q_cc06h[1] || |pp_q_cc06h[2] || |pp_q_cc06h[3];
   always_ff @(posedge dcu_core_clk) begin
     if (g_en_cc06h) begin
       go_q_cc06h    <= {NBK{!rst_r01h}} & go_nx_cc05h;
@@ -874,7 +882,8 @@ module dcu_rarb #(
   // spn reads the credit count (moved only under cr_en) and pp[0..2]; a
   // change in pp[0..2] leaves some pp nonzero the cycle after (pp_en), so
   // the go's enable adds nothing here.
-  wire sp_en_cc06h = rst_r01h || cr_en_cc06h || pp_en_cc06h;
+  logic sp_en_cc06h;
+  assign sp_en_cc06h = rst_r01h || cr_en_cc06h || pp_en_cc06h;
   always_ff @(posedge dcu_core_clk) begin
     if (sp_en_cc06h)
       for (int j = 0; j < 3; j++) spq_q_cc06h[j] <= rst_r01h ? {NS{j < NCR}} : spn_cc06h[j];

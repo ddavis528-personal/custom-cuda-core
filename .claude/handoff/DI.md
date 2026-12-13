@@ -65,7 +65,9 @@ A000. dcu_pf_st option (A) BUILT on di-pfst ed573f76c (worktree scratchpad/pst, 
    MA 2a245cef1 merged; dcu_block defaults SEQ_TRIGS 4, FIRST_MUL 2, OFFER_GAP 3 (MA rev 550);
    S1 +0.001% vs all off (DI-220). pf_st (pst) still waits on 7beb248fb reaching release.
    Bundle PUSHED (229f1071c, SCOPED PASS): pf_bq, pf_seq SEQ_TRIGS 4, model defaults TD13/SEQ4/FM2/OG3,
-   TI's eebff6659 (DI-221 done). Next gate: pf_st (pst dc2fd3998) once 7beb248fb is on release.
+   TI's eebff6659 (DI-221 done). Next bundle: IN's branch (lint 7beb248fb, CCV-L31) merged, pf_st
+   (FIRST_MUL), rtl/dcu converted to CCV-L31 (IN-43; 70 ratchet entries dropped). Write new RTL as
+   `logic x; assign x = e;` (no wire/reg, no declaration values).
    Write "by":"MA" only where MA's row says to.
    NEXT: btag/mshr pf bits; bctl offer at G.
 A00. MA rev 539 (on DI-204/205/206) RULED: expand 1 a cycle, offer at G, accuracy useful(incl late)/issued,

@@ -112,7 +112,8 @@ module dcu_rslot #(
   always_ff @(posedge dcu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- D3: the lead, captured -----------------------------------------------
   logic pl_q_cc06h;

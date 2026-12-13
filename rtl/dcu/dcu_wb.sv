@@ -120,7 +120,8 @@ module dcu_wb #(
   always_ff @(posedge dcu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- The offer: round robin over the banks with a victim read waiting ------
   logic [NBK-1:0] ewt_q_cc04h;
@@ -141,8 +142,8 @@ module dcu_wb #(
   // the lowest waiting bank). Read only by the state's flops (the loop's
   // N - 1 side).
   logic [NBK-1:0] pk_cc04h;
-  logic           go_cc04h;
-  logic [WNW-1:0] fb_cc04h;
+  logic           go_cc05h;
+  logic [WNW-1:0] fb_cc05h;
   // Lowest waiting bank after the last offered, else the lowest waiting:
   // two fixed-priority picks over prefix ORs, no rotation.
   function automatic logic [NBK-1:0] lowest(input logic [NBK-1:0] x);
@@ -162,15 +163,17 @@ module dcu_wb #(
 `else
     pk_cc04h = |(ewt_q_cc04h & hi_q_cc05h) ? lowest(ewt_q_cc04h & hi_q_cc05h) : lowest(ewt_q_cc04h);
 `endif
-    fb_cc04h = '0;
+    fb_cc05h = '0;
     for (int k = NWB - 1; k >= 0; k--)
-      if (!rs_q_cc05h[k] && !fl_q_cc05h[k]) fb_cc04h = WNW'(k);
-    go_cc04h = !(&(rs_q_cc05h | fl_q_cc05h)) && !(|of_q_cc05h) && |ewt_q_cc04h;   // a pick iff a bank waits
+      if (!rs_q_cc05h[k] && !fl_q_cc05h[k]) fb_cc05h = WNW'(k);
+    go_cc05h = !(&(rs_q_cc05h | fl_q_cc05h)) && !(|of_q_cc05h) && |ewt_q_cc04h;   // a pick iff a bank waits
   end
 
   // The read (G): the offered bank's access, and the buffer it fills.
-  wire            rg_cc04h = |(vr_cc04h & of_q_cc05h);
-  wire [WNW-1:0]  rb_cc04h = ob_q_cc05h;
+  logic            rg_cc04h;
+  assign rg_cc04h = |(vr_cc04h & of_q_cc05h);
+  logic [WNW-1:0]  rb_cc04h;
+  assign rb_cc04h = ob_q_cc05h;
 
   // The victim read's pipe to G + 4: its buffer.
   logic           g_q_cc05h, g_q_cc06h, g_q_cc07h, g_q_cc08h;
@@ -194,9 +197,12 @@ module dcu_wb #(
   // whole line (NGD-7), as dcu_fix's.
   logic [NBK-1:0] rb_cc05h;
   logic [NBK-1:0] bs_q_cc06h, bs_q_cc07h;
-  wire bs6_en_cc05h = g_q_cc05h;
-  wire bs7_en_cc06h = g_q_cc06h;
-  wire bs8_en_cc07h = g_q_cc07h;
+  logic bs6_en_cc05h;
+  assign bs6_en_cc05h = g_q_cc05h;
+  logic bs7_en_cc06h;
+  assign bs7_en_cc06h = g_q_cc06h;
+  logic bs8_en_cc07h;
+  assign bs8_en_cc07h = g_q_cc07h;
   always_ff @(posedge dcu_core_clk) begin
     if (bs6_en_cc05h) bs_q_cc06h <= rb_cc05h;
   end
@@ -254,7 +260,8 @@ module dcu_wb #(
         ded_cc09h = ded_q_cc09h[k];
       end
   end
-  wire ue_cc09h = g_q_cc09h && |ded_cc09h;
+  logic ue_cc09h;
+  assign ue_cc09h = g_q_cc09h && |ded_cc09h;
   logic wce_q_cc10h, wue_q_cc10h;
   always_ff @(posedge dcu_core_clk) begin
     wue_q_cc10h <= !rst_r01h && ue_cc09h;
@@ -283,14 +290,16 @@ module dcu_wb #(
   logic [WE-1:0] en_q_cc06h [NWB];
   logic [WD-1:0] bd_q_cc09h [NWB];
   for (genvar k = 0; k < NWB; k++) begin : g_buf
-    wire m_en_cc05h = g_q_cc05h && b_q_cc05h == WNW'(k);
+    logic m_en_cc05h;
+    assign m_en_cc05h = g_q_cc05h && b_q_cc05h == WNW'(k);
     always_ff @(posedge dcu_core_clk) begin
       if (m_en_cc05h) begin
         pa_q_cc06h[k] <= pan_cc05h;
         en_q_cc06h[k] <= enn_cc05h;
       end
     end
-    wire d_en_cc08h = g_q_cc08h && b_q_cc08h == WNW'(k);
+    logic d_en_cc08h;
+    assign d_en_cc08h = g_q_cc08h && b_q_cc08h == WNW'(k);
     always_ff @(posedge dcu_core_clk) begin
       if (d_en_cc08h) begin
         bd_q_cc09h[k]  <= bdn_cc08h;
@@ -321,12 +330,15 @@ module dcu_wb #(
   // own stage, 05: CCV-L23. A reservation's enable is a superset, any bank
   // waiting, the offer's own condition.)
   for (genvar k = 0; k < NWB; k++) begin : g_st
-    wire rs_en_cc05h = rst_r01h || |ewt_q_cc04h || ph_q_cc05h[k] == 3'd5;
-    wire ph_en_cc05h = rst_r01h || rs_q_cc05h[k] || ph_q_cc05h[k] != 3'd0;
-    wire fl_en_cc05h = rst_r01h || ph_q_cc05h[k] == 3'd5 || fl_q_cc05h[k];
+    logic rs_en_cc05h;
+    assign rs_en_cc05h = rst_r01h || |ewt_q_cc04h || ph_q_cc05h[k] == 3'd5;
+    logic ph_en_cc05h;
+    assign ph_en_cc05h = rst_r01h || rs_q_cc05h[k] || ph_q_cc05h[k] != 3'd0;
+    logic fl_en_cc05h;
+    assign fl_en_cc05h = rst_r01h || ph_q_cc05h[k] == 3'd5 || fl_q_cc05h[k];
     always_ff @(posedge dcu_core_clk) begin
       if (rs_en_cc05h)
-        rs_q_cc05h[k] <= !rst_r01h && ((go_cc04h && fb_cc04h == WNW'(k)) ||
+        rs_q_cc05h[k] <= !rst_r01h && ((go_cc05h && fb_cc05h == WNW'(k)) ||
                                        (rs_q_cc05h[k] && ph_q_cc05h[k] != 3'd5));
     end
     always_ff @(posedge dcu_core_clk) begin
@@ -360,20 +372,22 @@ module dcu_wb #(
   end
   // The offer clears at its read: data, not a hold (no enable from vr, CG-5).
   always_ff @(posedge dcu_core_clk) begin
-    of_q_cc05h <= {NBK{!rst_r01h}} & (go_cc04h ? pk_cc04h : of_q_cc05h & ~{NBK{rg_cc04h}});
+    of_q_cc05h <= {NBK{!rst_r01h}} & (go_cc05h ? pk_cc04h : of_q_cc05h & ~{NBK{rg_cc04h}});
   end
   // The offered buffer and the round robin's mask, at the offer.
-  wire ofr_en_cc04h = rst_r01h || go_cc04h;
+  logic ofr_en_cc04h;
+  assign ofr_en_cc04h = rst_r01h || go_cc05h;
   always_ff @(posedge dcu_core_clk) begin
     if (ofr_en_cc04h) begin
-      ob_q_cc05h <= rst_r01h ? '0 : fb_cc04h;
+      ob_q_cc05h <= rst_r01h ? '0 : fb_cc05h;
       for (int j = 0; j < NBK; j++)   // reset: as if bank 0 was last offered
         hi_q_cc05h[j] <= rst_r01h ? (j != 0) : |(pk_cc04h & ((NBK'(1) << j) - NBK'(1)));
     end
   end
   // The buffer's bank, kept from its offer until it frees.
   for (genvar k = 0; k < NWB; k++) begin : g_bk
-    wire k_en_cc04h = go_cc04h && fb_cc04h == WNW'(k);
+    logic k_en_cc04h;
+    assign k_en_cc04h = go_cc05h && fb_cc05h == WNW'(k);
     always_ff @(posedge dcu_core_clk) begin
       if (k_en_cc04h) bk_q_cc05h[k] <= pk_cc04h;
     end

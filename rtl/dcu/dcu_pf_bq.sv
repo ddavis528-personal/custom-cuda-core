@@ -68,7 +68,8 @@ module dcu_pf_bq #(
   always_ff @(posedge dcu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- Front end: the lead every cycle, the candidate under it ----------
   logic cl_q_cc13h;

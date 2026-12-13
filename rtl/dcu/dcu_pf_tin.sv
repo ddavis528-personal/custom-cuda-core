@@ -55,7 +55,8 @@ module dcu_pf_tin #(
   always_ff @(posedge dcu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- The valids, captured every cycle (CG-5; lead flops) ---------------
   logic [NBK-1:0] tv_q_cc06h;
@@ -70,9 +71,11 @@ module dcu_pf_tin #(
   logic [WLA-1:0]     sla_q_cc06h [NBK];
   logic [NBK-1:0]     pick_cc06h;   // one-hot, from the slots' flops
   // A slot takes its bank's event while free; the payload under that.
-  wire  [NBK-1:0]     cap_cc06h = tv_q_cc06h & ~sv_q_cc06h;
+  logic  [NBK-1:0]     cap_cc06h;
+  assign cap_cc06h = tv_q_cc06h & ~sv_q_cc06h;
   for (genvar b = 0; b < NBK; b++) begin : g_slot
-    wire cap_en_cc06h = cap_cc06h[b];
+    logic cap_en_cc06h;
+    assign cap_en_cc06h = cap_cc06h[b];
     always_ff @(posedge dcu_core_clk) begin
       if (cap_en_cc06h) begin
         suse_q_cc06h[b]  <= tuse_cc06h[b];
@@ -82,7 +85,8 @@ module dcu_pf_tin #(
     end
   end
   // The slots' valids change only with an event or a held slot.
-  wire sv_en_cc06h = (|tv_q_cc06h) || (|sv_q_cc06h);
+  logic sv_en_cc06h;
+  assign sv_en_cc06h = (|tv_q_cc06h) || (|sv_q_cc06h);
   // ol_q is |sv_q, its own flop for the lead output (a register driving an
   // output drives nothing else, NGD-7).
   logic ol_q_cc06h;
@@ -128,7 +132,8 @@ module dcu_pf_tin #(
     end
   end
   // A slot emptied by clr in the same cycle is picked but not sent.
-  wire pick_en_cc06h = pv_cc06h;
+  logic pick_en_cc06h;
+  assign pick_en_cc06h = pv_cc06h;
   logic          ov_q_cc07h;
   logic          ouse_q_cc07h, olate_q_cc07h;
   logic [WLA-1:0] ola_q_cc07h;
@@ -156,7 +161,8 @@ module dcu_pf_tin #(
 `ifndef SYNTHESIS
   // An event whose bank's slot is held is dropped (the model's
   // dcu_pf_train_drop_* bins).
-  wire [NBK-1:0] drop_cc06h = tv_q_cc06h & sv_q_cc06h;
+  logic [NBK-1:0] drop_cc06h;
+  assign drop_cc06h = tv_q_cc06h & sv_q_cc06h;
   `CCV_COVER(pf_tin_drop, |drop_cc06h)
   `CCV_ASSERT(pf_tin_pick_onehot, $onehot0(pick_cc06h))
   `CCV_ASSERT(pf_tin_pick_held, (pick_cc06h & ~sv_q_cc06h) == '0)
