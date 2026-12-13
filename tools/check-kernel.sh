@@ -3148,6 +3148,50 @@ if grep -q 'CCV_CRU_SCRIPT kills host tag 3 at cycle 1940, which holds no entry'
 else
   bad "CCV_CRU_SCRIPT kill of tag 3" "was not refused: $(grep '^KERNEL' "$log")"
 fi
+# WA-26 (6), TI-691 (6): CCV_CRU_SCRIPT's descriptors and launch_enable.
+# Behind stream's own grid CRU sends five, each refused at intake with its
+# cause (0 T, 1 SPM, 2 barriers, 3 the live tag, 4 a stale asid), and drops
+# launch_enable from cycle 300 to 2000; the grid then finishes clean, under
+# either RAU. The all-ones tag is the stub's alone: the schema refuses it at
+# intake, the model asserts it as CRU's contract (TI-791).
+# Controls: a refusal with another cause than the script's; a descriptor
+# RAU accepts; launch_enable dropped and never raised hangs the grid.
+cs="100 grid 1 T=0 error 0; 100 grid 2 smem=2047 error 1; 100 grid 3 bars=31 error 2; 100 grid 0 error 3"
+cs="$cs; 100 grid 4 asid=5 error 4; 300 launch_enable 0; 2000 launch_enable 1"
+for impl in stub model; do
+  log="$B/kernel_cru-script-grids_$impl.log"
+  CCV_RAU_IMPL=$impl CCV_CRU_SCRIPT="$cs" "$SKEL" --kernel build/oracle/stream/oracle.jsonl >"$log" 2>&1
+  w=$(ok "$log" cru_script_refused=5 launch_error_T=1 launch_error_spm=1 launch_error_bar=1 \
+    launch_error_tag=1 launch_error_asid=1 cru_script_launch_off=1 cru_script_launch_on=1)
+  if [ -n "$w" ]; then
+    bad "CCV_CRU_SCRIPT: launch errors 0 to 4, launch_enable ($impl RAU)" "$w"
+  else
+    say "CCV_CRU_SCRIPT: launch errors 0 to 4, launch_enable ($impl RAU)" "PASS (stream, $(field "$log" cycles) cycles)"
+  fi
+done
+log="$B/kernel_cru-script-tagff.log"
+CCV_CRU_SCRIPT="100 grid 255 error 3" "$SKEL" --kernel build/oracle/stream/oracle.jsonl >"$log" 2>&1
+w=$(ok "$log" cru_script_refused=1 launch_error_tag=1)
+if [ -n "$w" ]; then bad "CCV_CRU_SCRIPT: the all-ones tag refused (stub RAU)" "$w"
+else say "CCV_CRU_SCRIPT: the all-ones tag refused (stub RAU)" "PASS (cause 3)"; fi
+for ctl in "wrong|100 grid 4 asid=5 error 1|where error cause 1 was due" \
+           "fits|100 grid 5 error 0|script grid 5 answered grid_evt 0"; do
+  IFS='|' read -r tag sc pat <<<"$ctl"
+  log="$B/kernel_cru-script-$tag.log"
+  CCV_CRU_SCRIPT="$sc" "$SKEL" --kernel build/oracle/stream/oracle.jsonl >"$log" 2>&1
+  if grep -q "$pat" "$log"; then
+    say "CCV_CRU_SCRIPT control: $sc" "PASS (caught)"
+  else
+    bad "CCV_CRU_SCRIPT control: $sc" "not caught: $(grep '^KERNEL' "$log")"
+  fi
+done
+log="$B/kernel_cru-script-le-off.log"
+CCV_CRU_SCRIPT="300 launch_enable 0" "$SKEL" --kernel build/oracle/stream/oracle.jsonl >"$log" 2>&1
+if grep -q 'stopped at the cycle cap before it finished' "$log" && [ "$(field "$log" finished)" = 0 ]; then
+  say "CCV_CRU_SCRIPT control: launch_enable 0 never raised" "PASS (stream hits the cycle cap)"
+else
+  bad "CCV_CRU_SCRIPT control: launch_enable 0 never raised" "did not hang: $(grep '^KERNEL' "$log")"
+fi
 # WI-40 (WA-2, WI-39 (b)): a grid of several multi-warp CTAs, widebar3's 3
 # CTAs of 12 warps (gen-oracle's CTAS x WARPS form). RAU deals contexts by
 # whole CTA: two CTAs take 24 of the 32, the third waits (admit_wait_ctx)

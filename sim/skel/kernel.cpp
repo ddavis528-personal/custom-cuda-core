@@ -7614,22 +7614,41 @@ private:
     put(r, c.cru_rau_cfg, "demotion_threshold",
         fallback ? knob("CCV_RAU_DEMOTION_THRESHOLD", ccv::prov::kDemotionThreshold) : 0);
     put(r, c.cru_rau_cfg, "progress_threshold", knob("CCV_RAU_P", ccv::prov::kProgressThreshold));
-    put(r, c.cru_rau_cfg, "launch_enable", 1);
+    put(r, c.cru_rau_cfg, "launch_enable", le_ ? 1 : 0);
     put(r, c.cru_rau_cfg, "asid", 0);
     put(r, c.cru_rau_cfg, "kill_req", kill ? 1 : 0);
     put(r, c.cru_rau_cfg, "kill_grid", kill ? grid : 0);
     return r;
   }
-  /// The host's timed commands, CCV_CRU_SCRIPT (WI-32): lines "<cycle> kill
-  /// <tag>", by newline or ';', in cycle order. At its cycle CRU sends the
-  /// cfg with kill_req and kill_grid = tag, ahead of that cycle's grid beat
-  /// (AR 479 (3)); one naming a tag that holds no entry and is not staged is
-  /// refused, a failure of the run. The launch half (a second grid) waits on
-  /// the multi-grid harness (WI-40).
-  struct Cmd { uint64_t at; unsigned tag; };
+  /// The host's timed commands, CCV_CRU_SCRIPT (WI-32; WA-26 (6), TI-691
+  /// (6)): lines by newline or ';', in cycle order, each one of
+  ///   <cycle> kill <tag>             the cfg with kill_req and kill_grid =
+  ///                                  tag, ahead of that cycle's grid beat
+  ///                                  (AR 479 (3)); a tag that holds no entry
+  ///                                  and is not staged is refused, a failure
+  ///   <cycle> launch_enable <0|1>    the cfg with launch_enable so
+  ///   <cycle> grid <tag> [T=n] [smem=granules] [bars=n] [asid=n] error <cause>
+  ///                                  a descriptor, the kernel's with those
+  ///                                  fields set, queued behind any other,
+  ///                                  which RAU must refuse with grid_evt
+  ///                                  error and that cause (0 T, 1 SPM, 2
+  ///                                  barriers, 3 a live or reserved tag, 4 a
+  ///                                  stale asid); anything else fails, and a
+  ///                                  refusal that never comes hangs the run
+  /// A second grid RAU accepts, the zero-CTA grid's included, waits on the
+  /// multi-grid harness (WI-40).
+  enum class Verb { kKill, kLaunchEnable, kGrid };
+  struct Cmd {
+    uint64_t at = 0;
+    Verb verb = Verb::kKill;
+    unsigned tag = 0;
+    int64_t T = -1, smem = -1, bars = -1, asid = -1;
+    int expect = -1;
+  };
   std::vector<Cmd> script_ = parseScript();
   size_t sc_ = 0;                     ///< the next command
   std::set<unsigned> host_killed_;    ///< tags a script kill named
+  bool le_ = true;                    ///< the cfg's launch_enable
   std::vector<Cmd> parseScript() const {
     std::vector<Cmd> r;
     const char *e = std::getenv("CCV_CRU_SCRIPT");
@@ -7643,8 +7662,36 @@ private:
       std::string verb;
       Cmd c{};
       if (!(ls >> c.at)) continue;   // a blank line
-      if (!(ls >> verb >> c.tag) || verb != "kill") {
-        k_.fail("cru: CCV_CRU_SCRIPT line '%s' is not '<cycle> kill <tag>'", line.c_str());
+      bool good = bool(ls >> verb >> c.tag);
+      if (good && verb == "kill") {
+        c.verb = Verb::kKill;
+      } else if (good && verb == "launch_enable" && c.tag <= 1) {
+        c.verb = Verb::kLaunchEnable;
+      } else if (good && verb == "grid") {
+        c.verb = Verb::kGrid;
+        std::string w;
+        while (ls >> w) {
+          const size_t eq = w.find('=');
+          if (w == "error") {
+            good = bool(ls >> c.expect) && c.expect >= 0 && c.expect <= 4;
+            continue;
+          }
+          if (eq == std::string::npos) { good = false; break; }
+          const std::string key = w.substr(0, eq);
+          const int64_t v = std::strtoll(w.c_str() + eq + 1, nullptr, 0);
+          if (key == "T") c.T = v;
+          else if (key == "smem") c.smem = v;
+          else if (key == "bars") c.bars = v;
+          else if (key == "asid") c.asid = v;
+          else good = false;
+        }
+        good = good && c.expect >= 0;
+      } else {
+        good = false;
+      }
+      if (!good) {
+        k_.fail("cru: CCV_CRU_SCRIPT line '%s' is not '<cycle> kill <tag>', '<cycle> launch_enable "
+                "<0|1>' or '<cycle> grid <tag> [field=n...] error <cause>'", line.c_str());
         continue;
       }
       if (!r.empty() && c.at < r.back().at)
@@ -7657,8 +7704,32 @@ private:
   /// true when it went (nothing else goes on the cfg this cycle).
   bool hostCommand() {
     const Ch &c = ch();
-    if (sc_ == script_.size() || script_[sc_].at > now_ || !can(c.cru_rau_cfg, 0)) return false;
+    if (sc_ == script_.size() || script_[sc_].at > now_) return false;
+    if (script_[sc_].verb == Verb::kGrid) {   // queued behind the descriptors ahead of it
+      const Cmd &g = script_[sc_++];
+      Desc d{beats_, g.tag, g.expect};
+      auto setf = [&](unsigned lsb, unsigned w, int64_t v) {
+        if (v < 0) return;
+        const uint64_t m = ((uint64_t(1) << w) - 1) << lsb;
+        d.beats[0] = (d.beats[0] & ~m) | (uint64_t(v) << lsb & m);
+      };
+      setf(0, 8, g.tag);
+      setf(8, 8, g.asid);
+      setf(16, 11, g.T);
+      setf(27, 5, g.bars);
+      setf(32, 11, g.smem);
+      descq_.push_back(d);
+      k_.hit("cru_script_grid");
+      return false;
+    }
+    if (!can(c.cru_rau_cfg, 0)) return false;
     const Cmd cmd = script_[sc_++];
+    if (cmd.verb == Verb::kLaunchEnable) {
+      le_ = cmd.tag != 0;
+      send(c.cru_rau_cfg, 0, cfgMsg(false), makeUid(IdClass::kNone, 0));
+      k_.hit(le_ ? "cru_script_launch_on" : "cru_script_launch_off");
+      return true;
+    }
     if (!live_.count(cmd.tag)) {
       k_.fail("cru: CCV_CRU_SCRIPT kills host tag %u at cycle %llu, which holds no entry and is "
               "not staged", cmd.tag, (unsigned long long)cmd.at);
@@ -7789,10 +7860,14 @@ private:
   bool cfg_sent_ = false;
   /// The grid's nine beats (schema ccv_cru_rau_grid), built once.
   std::vector<uint64_t> beats_;
-  unsigned beat_ = 0;                 ///< the next beat to send
+  /// The descriptors to send, in order: the kernel's, then the script's.
+  struct Desc { std::vector<uint64_t> beats; unsigned tag; int expect; };
+  std::deque<Desc> descq_;
+  unsigned beat_ = 0;                 ///< the head descriptor's next beat
   bool staged_ = false;               ///< sent whole, no accepted or error yet
   unsigned free_ = ccv::prov::kGridEntries;   ///< CRU's free-entry count (AR 468)
-  std::set<unsigned> live_;           ///< host tags holding an entry or staged
+  std::multiset<unsigned> live_;      ///< host tags holding an entry or staged, once each
+  std::multimap<unsigned, int> expect_;   ///< script grids sent, the cause each must be refused with
   static constexpr unsigned kTag = 0; ///< the kernel's grid's host tag
   void buildGrid() {
     const Ch &c = ch();
@@ -7826,6 +7901,7 @@ private:
     for (const auto &w : o.init_mem)
       if (w.first == o.launch_block + 24) lb = w.second;
     beats_[8] = lb & ((uint64_t(1) << 48) - 1);
+    descq_.push_back({beats_, kTag, -1});
   }
   void launch() {
     const Ch &c = ch();
@@ -7840,15 +7916,23 @@ private:
     hostCommand();
     // One descriptor at a time: none while one is staged, none without a
     // free entry (AR 468); all nine beats of one it has started (WA-27 (3)).
-    if (beat_ < beats_.size() && (beat_ > 0 || (!staged_ && free_ > 0)) &&
-        can(c.cru_rau_grid, 0)) {
+    if (!descq_.empty() && (beat_ > 0 || (!staged_ && free_ > 0)) && can(c.cru_rau_grid, 0)) {
+      const Desc &d = descq_.front();
       Bits m = msgOf(c.cru_rau_grid);
       put(m, c.cru_rau_grid, "grid_beat_idx", beat_);
-      put(m, c.cru_rau_grid, "grid_beat_last", beat_ + 1 == beats_.size());
-      put(m, c.cru_rau_grid, "grid_beat_data", beats_[beat_]);
+      put(m, c.cru_rau_grid, "grid_beat_last", beat_ + 1 == d.beats.size());
+      put(m, c.cru_rau_grid, "grid_beat_data", d.beats[beat_]);
       send(c.cru_rau_grid, 0, m, none);
-      if (beat_ == 0) { --free_; live_.insert(kTag); }
-      if (++beat_ == beats_.size()) staged_ = true;
+      if (beat_ == 0) {
+        --free_;
+        live_.insert(d.tag);
+        if (d.expect >= 0) expect_.insert({d.tag, d.expect});
+      }
+      if (++beat_ == d.beats.size()) {
+        staged_ = true;
+        beat_ = 0;
+        descq_.pop_front();
+      }
     }
     while (has(c.rau_cru_evt, 0)) {
       const Bits m = take(c.rau_cru_evt, 0).payload;
@@ -7858,6 +7942,23 @@ private:
       if (!live_.count(tag)) {
         k_.fail("cru: grid event %u (cause %u) for host tag %u, which holds no entry and is not staged",
                 evt, cause, tag);
+        continue;
+      }
+      // A script's grid (WA-26 (6)): refused with its cause, nothing else.
+      auto x = expect_.find(tag);
+      // Only a staged grid's answer, accepted or error: the kernel's own grid
+      // may hold the same tag (a live-tag refusal) and end meanwhile.
+      if (x != expect_.end() && staged_ && (evt == 0 || evt == 2)) {
+        const int want = x->second;
+        expect_.erase(x);
+        if (evt != 2 || int(cause) != want)
+          k_.fail("cru: script grid %u answered grid_evt %u cause %u, where error cause %d was due", tag,
+                  evt, cause, want);
+        else
+          k_.hit("cru_script_refused");
+        staged_ = false;
+        live_.erase(live_.find(tag));
+        ++free_;
         continue;
       }
       if (evt == 0) {          // accepted: moves nothing (WA-27 (3))
@@ -7878,7 +7979,7 @@ private:
         if (evt == 3 && cause == 0 && !host_killed_.count(tag))
           k_.fail("cru: grid %u killed with cause 0, a host kill, which CRU never sent", tag);
         staged_ = false;
-        live_.erase(tag);
+        live_.erase(live_.find(tag));
         if (++free_ > ccv::prov::kGridEntries)
           k_.fail("cru: %u free grid entries, past CCV_P_GRID_ENTRIES", free_);
       }
@@ -7950,7 +8051,8 @@ private:
               (unsigned long long)o.addr);
   }
   bool busy() const override {
-    return !cfg_sent_ || beat_ < beats_.size() || sc_ < script_.size() || cfg_wait_ || !cfg_q_.empty();
+    return !cfg_sent_ || !descq_.empty() || !expect_.empty() || sc_ < script_.size() || cfg_wait_ ||
+           !cfg_q_.empty();
   }
 };
 
