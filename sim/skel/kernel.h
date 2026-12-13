@@ -435,6 +435,10 @@ struct Kernel {
       "slot_guar_held",
       // A killed warp's uop landing after its slot's release (RI-57, OA 462).
       "decq_killed_late",
+      // The go's rotation stepped back one where a restore dropped a split
+      // that held an allowance (OA 652, OA-653; OI-372).
+      "restore_stepback", "admit_keyed", "cru_script_grid", "cru_script_refused",
+      "cru_script_launch_off", "cru_script_launch_on",
       // RAU's own paths, the RAU model's (WI-19, RAU spec rev 122; WA rev 62
       // (f)): declared, never required, as the MIU model's are. The model
       // hits them by name; the stub reaches few of them. Which a kernel must
@@ -443,9 +447,9 @@ struct Kernel {
       "launch_error_T", "launch_error_spm", "launch_error_bar", "launch_error_tag", "launch_error_asid",
       "grid_zero_cta", "grid_done", "drain_wait", "zero_queued_2", "syu_alloc_delayed",
       "decline_occmo3", "decline_P", "decline_cmd_credit", "decline_kill", "trigger_stale",
-      "barrier_exempt_P", "fallback_fire", "fallback_waiter_slot", "fet_mig_wait_64",
+      "barrier_exempt_P", "barrier_trigger", "fallback_fire", "fallback_waiter_slot", "fet_mig_wait_64",
       "ready_dropped", "ready_stale", "ready_on_parking",
-      "kill_host_partial", "kill_host_stale", "cru_script_kill", "kill_mid_migration", "kill_machine_check",
+      "kill_host_partial", "kill_host_stale", "cru_script_kill", "cru_cfg_write", "cru_cfg_readback", "kill_mid_migration", "kill_machine_check",
       "kill_watchdog", "kill_stale_ack", "kill_pca_ue", "mc_skips_drain", "mc_after_drain",
       "cta_wider_than_tier1"};
   std::map<std::string, uint64_t> cover;

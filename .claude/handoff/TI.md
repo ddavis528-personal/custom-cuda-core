@@ -1,6 +1,6 @@
 # TI handoff (top-level implementation)
 
-Updated 2026-12-11. Keep this current at every task's end; it is what
+Updated 2026-12-12. Keep this current at every task's end; it is what
 survives a compaction. CLAUDE.md holds the repo's rules; this holds TI's.
 
 ## Working rules
@@ -92,62 +92,56 @@ background `while pgrep` wait.
   COMB + creditLanding, MI-185/186 pins, IN-24 (4), DI's and RI's merges),
   6659ebfd (TI-782, rev 772: MA-72 / PF-62 params and ccv_cru_dcu_cfg /
   ccv_dcu_cru_cfg_rsp pair; DCU stub answers from a 64-entry array; CRU
-  sends nothing until AR's side; DI asked to take it in DcuModel/dcu_p1).
+  sends nothing until AR's side; DI asked to take it in DcuModel/dcu_p1),
+  00efec2a (TI-784, rev 774: SWEEP-7 4d27eadc, PI-19 params as amended by
+  WA re:PI-19 (MIG_MAX derive TIER1_WARPS, RESTORE_QUEUE+1 >= MIG_MAX; stub
+  RAU defaults to kRauMigMax), IN-24 (3) read_slang in check-top view,
+  check-top-wiring, check-skel ports, check-if smokes; check-top-pure stays
+  read_verilog: IN-32 agreed, closed). Yosys 0.71 now.
+- LANDED 98709252 (TI-785, rev 775): pca-interleave kernel control (stream,
+  RAU model defaults, TB_LATENCY=1000; clean run's V-64 is OI's).
 - IMPL_PINS: later lines win, so miu=model lines go before the
   dcu=model,miu=model pair lines. Scans need check-kernel's RAU exports
   (CCV_RAU_DEMOTE=off RULE=evict CONCURRENT=0 MIG_MAX=64).
+- LANDED 76bf7689/20782582 (TI-786: OA 463 credit wait, MI-11, pc_kept launch
+  lines), b3bf478f (TI-787: compiler pin release 5979d07, gen-oracle
+  -barriers; oracles unchanged), d7ad4d91 (TI-788: DI's 47dcc519c merged,
+  DI-195 dcu-pf-late-keeps-count on gather, CRU writes DCU PF settings +
+  CCV_CRU_CFG_PROBE / cru-cfg-no-write).
 - Pending, in order:
-  1. DI-195: once DI's 4d6254188 (MA-70 hook) is on ccr-5e4d6c70-n6402z,
-     merge; --break dcu-pf-late-keeps-count in sim/skel/main.cpp; control
-     gather CCV_DCU_IMPL=model CCV_MIU_IMPL=model CCV_DCU_PF=1, caught on
-     '^CHECK dcu: bank [0-9]* counts [0-9]* prefetches in flight, [0-9]*
-     live \(MA-70\)' (DI: gather 3096; clean prints none).
-  1b. AR-512 / TI-783: once DI's DcuModel and dcu_p1 take
-     ccv_cru_dcu_cfg, the CRU stub writes the CCV_DCU_PF_* env settings
-     (PF_CTRL, SHAPE, LIMITS, THROTTLE; MA's map in the DCU tab) one at a
-     time after reset, nothing when none set; add a write-then-read control.
-     DI-196: DI's e82e04d9e (with 4d6254188, next DI gate) takes it in
-     DcuModel: 0x00 PF_CTRL, 0x01 PF_SHAPE, 0x02 PF_LIMITS, 0x03 PF_THROTTLE
-     (read back as held), 0x10-0x15 counters; dcu_p1 is MA's and must also
-     take it before CRU sends.
-  2. IN-24 (3): check-top/-wiring/-pure, check-if, check-skel read RTL via
-     ccv_slang once IN's read_slang switch (ccr-3b6f25a5 0157adbd1) sweeps.
-  3. pca-interleave control (stream TB_LATENCY=1000 RAU model, grep
-     'CHECK rcu: restore of warp .*before its predicate row') once PI's
-     push carries it; WI's PCA_LAG control once b5a971992 lands (atomkill
-     RAU model TB_LATENCY=1000 DEMOTE=mlc: LAG=3 fails 'the bound is 2',
-     LAG=2 clean); answer PI-1, 4, 8, 10, 12 (PI-5 done).
+  1. DI e70523520 (DI-203): CCV_DCU_PF default on. When it reaches TI
+     (sweep), rerun check-kernel; dcu=model IMPL_PINS may move. Asked DI/MA
+     (TI-788) whether DCU stops reading CCV_DCU_PF* now CRU writes them.
+  2. WI's PCA_LAG control once b5a971992 lands (atomkill RAU model
+     TB_LATENCY=1000 DEMOTE=mlc: LAG=3 fails 'the bound is 2', LAG=2 clean).
+  3. AR 513 heads-up: PI's fet_pca_mig 1-credit schema row (with IN).
+  4. TI-786 (1),(2) to OI: due-epoch-lost, pc_kept_restore recipes.
+  5. Answer PI-1, 4, 8, 10, 12.
 
-## In flight / next (in this order)
-1. Task 118: stub RAU multi-warp CTA admission
-   (WA-2) with a contesting kernel (CCV_RAU_SLOT_ORDER line); WA-26 (4)
-   multi-CTA check keys; WI-32's launch half and WA-26 (6) runs. Likely the pin bump to
-   27d18c6 (CP-90), ccv-grid.py/grids.json, gen-oracle -barriers/-shared-bytes.
-2. Task 66 (at:11 lines, rau-pc-from-drained, pc-kept-lost); 139 (DI's
-   store-answer-before-merge line); 123 (RI-85 (16)); 68; 73.
-   CP-90 (pin 27d18c6) and CP-91 (grid tag, 125a7d5; CP-92 a12cf22 has
-   O-95) ask TI for the pin bump: do it with task 118's barrier counts.
-3. Small: 142, 48, 46, 72. Blocked: 152, 153, 43, 55,
-   101, 111, 112, 114, 120, 124. 13 low; 19 deferred.
-
-## Open work (priority order)
-0. MI-12 order (Daniel via MI): all done (TI-506, 508, 509).
-1. Task 55: OI-193/195's fix and decq_credit_lag knob (oi-sw 0fc3dc5a)
-   land with OI's sweep merge. Then: lag 512 --cycles 200000 pass
-   (mig_credit_wait>0) and mig-before-credits CHECK; due-epoch-lost; and check-kernel line for MI-11 (lnorm1 CCV_MIU_IMPL=model
-   CCV_RAU_DEMOTE=mlc clean, parks>0, FET wait on). OA 462: binding dropped;
-   once OI shows the released-slot CHECK catches it, --break
-   mig-before-credits becomes the full-credit wait's control line.
-2. Task 66 rest: once OI sets pc_kept in the OOE model, check-kernel
-   at:11 lines for transp4 and narrowadd (pc_kept_launch>0),
-   rau-pc-from-drained and OI's pc-kept-lost caught, a pc_kept_restore kernel.
-   Task 69 rest: once DI sends the UE first answer and MI's 012519d8 is in,
-   ue_second_answer>0 on ldpar CCV_DCU_UE_INJECT=1 for both MIUs and
-   ue-close-first caught. Task 68: DI-33 (c) MLC stub probe injection per
-   AR 409 (read it in full first). Then dcu-drop-credit / dcu-drop-answers
-   controls once MI's drop sender lands.
-3. Task 51 rest: MI-7 page-boundary kernel; MI-5 bins/slow regions.
-4. AR 370 ccv_common_err RTL; task 28 RAS wrapper (BIST override, spare
-   row/column, broadcast groups); AR 371 SPM banks; AR 392 PT base CSR
-   with Q-50; AR 393; OI-187.
-5. Low: RA re:RI-46 (3) SFU kill variant; RA 148 (post-sign-off).
+## In flight / next (in this order)  (pruned 2026-12-12 against the code)
+1. Task 118, two gated pushes (brief: scratchpad task118-brief.md, or
+   re-run an Explore over sim/skel/kernel.cpp class Rau and sim/rau):
+   a. DONE b3bf478f (pin 5979d07). Left: stub kBarriers from out/barriers.
+   b. DONE 13a6c0a0 (TI-790, to WA/WI): stub whole-CTA admission, context
+      and CTA-slot reuse, loader cap is now per-CTA warps; widebar3 stub line
+      + admit-per-warp stub control in check-kernel. Left: move widebar3 to
+      test/kernels (WI asked); WA-26 (4) keys (grid tag, ctaid, wic) and
+      EV_RAU_ADMIT on the trace; WA-26 (6) CCV_CRU_SCRIPT runs (host kill,
+      stale asid, live tag, never-fit causes, zero-CTA grid, two grids,
+      launch_enable drop; knobs KILL_LIMIT_OVR, DEMOTION_THRESHOLD,
+      FALLBACK); spinwarp DEMOTE=off hits the cap.
+2. Tasks 68, 73, 123 (RI-85 (16)): re-check against the models first.
+3. Owed to owners (no kernel reaches them; ask, don't build):
+   - due-epoch-lost (OA 460): caught on none of 73 kernels under MLC
+     demotion; OI's recipe needed, or it stays in OOE's unit bench.
+   - pc_kept_restore (OA 469): no kernel reaches it; pc-kept-lost is
+     unit-bench only (ooe_test.cpp:2775).
+   - store-answer-before-merge: closed, dcu_test is its home (DI-202).
+4. RTL, verify before starting: AR 371 SPM banks; AR 392 PT base CSR
+   (Q-50); AR 393; OI-187. Low: RA re:RI-46 (3) SFU kill variant; RA 148.
+Dropped as done: task 55 (76bf7689), task 66 launch half (76bf7689),
+task 69 (ue_second_answer, ue-close-first in check-kernel), dcu-drop-*
+controls, MI-11 line, AR 370 ccv_common_err, task 28 RAS wrapper (macros
+carry spare/BIST, array_scan), MI-12 order. Bare task numbers 142, 48,
+46, 72, 152-154, 43, 101, 111-124, 13, 19 had no description anywhere
+(an earlier session's task list): dropped.

@@ -6,6 +6,30 @@
 #            of last cycle's terms and every valid woken CCV_WAKE_LAT ahead,
 #            and its control nowb (the writeback buffer's term dropped, MA
 #            rev 498 (2)), which must fail
+#   dcu_pf_tin: test/dcu/pf_tin_tb.cpp, the prefetcher's train intake (a
+#            slot a bank, round robin; DI-204, DI-205), and its control
+#            fixed (a fixed-priority pick), which must fail
+#   dcu_pf_bq: test/dcu/pf_bq_tb.cpp, the prefetcher's bank queues (four
+#            lines a bank in order, duplicate and full drops; DI-210), and
+#            its control nodup (no duplicate check), which must fail
+#   dcu_pf_st: test/dcu/pf_st_tb.cpp, the prefetcher's stream table (A's
+#            match, B's pick, C's update, with the forwards from B and C;
+#            DI-204 (2), MA rev 539; next' and the trigger, MA rev 543 (A)),
+#            and its controls nofwd (the pick without the forwards) and
+#            nolfwd (next' without its forwards), and its control build rfwd
+#            (a refused trigger's end forwarded, MA rev 545) and fm1 (the
+#            first trigger at one degree, not FIRST_MUL's two, MA rev 549),
+#            which must fail
+#   dcu_pf_seq: test/dcu/pf_seq_tb.cpp, the prefetcher's sequencer (one
+#            trigger expanding, SEQ_TRIGS-1 waiting in FIFO order, at 4 and
+#            at 8, sfull refusing a trigger in dcu_pf_st; the page bound; MA
+#            revs 543, 544, 547), and its control
+#            build noif (sfull without the triggers on their way), which must
+#            trip pf_seq_no_overrun
+#   dcu_pfcfg: test/dcu/pfcfg_tb.cpp, the prefetcher's registers on
+#            ccv_cru_dcu_cfg (MA rev 520, 528; MA-72 (3)) against a model of
+#            the DCU model's cfgAccess, and its control noclamp (the fields
+#            unclamped), which must fail
 #   dcu_cap: test/dcu/cap_tb.cpp, one request slot's capture, and its control
 #            early (the payload taken with its valid), which must fail
 #   dcu_btag: test/dcu/btag_tb.cpp, one bank's tag RFs and compare, and its
@@ -44,7 +68,10 @@
 #            buffer first, the other late answers; a slot's credit checked
 #            after the choice; the go's slot and its promise), and its
 #            controls rbf (CCV_CTL_RARB_REREAD_BEFORE_FILL) and leaduncounted
-#            (CCV_CTL_RARB_LEAD_UNCOUNTED, DI-169 (a)), which must fail
+#            (CCV_CTL_RARB_LEAD_UNCOUNTED, DI-169 (a)) and ackcollide
+#            (CCV_CTL_RARB_ACK_COLLIDE, DI-189 (6): the store's ack lane, a
+#            second request a bank, dropped beside its bank's answer), which
+#            must fail
 #   dcu_park: test/dcu/park_tb.cpp, one bank's parked answers (DCU tab rev
 #            219, "Where the park, pin and level sit"; DI-153's write stages:
 #            the entries, the merge, the re-read request and its go, the cap,
@@ -139,6 +166,32 @@ asserts() {   # name, unit, assertion, bench options...
   fi
 }
 bench dcu_cap test/dcu/cg-build.sh dcu_cap "$B/dcu_cap" -- "$B/dcu_cap/tb"
+for seed in 1 2; do
+  bench "dcu_pf_tin seed $seed" test/dcu/cg-build.sh dcu_pf_tin "$B/dcu_pf_tin" -- "$B/dcu_pf_tin/tb" --seed $seed
+done
+control dcu_pf_tin fixed
+for seed in 1 2; do
+  bench "dcu_pf_bq seed $seed" test/dcu/cg-build.sh dcu_pf_bq "$B/dcu_pf_bq" -- "$B/dcu_pf_bq/tb" --seed $seed
+done
+control dcu_pf_bq nodup
+for seed in 1 2; do
+  bench "dcu_pf_st seed $seed" test/dcu/cg-build.sh dcu_pf_st "$B/dcu_pf_st" -- "$B/dcu_pf_st/tb" --seed $seed
+done
+control dcu_pf_st nofwd
+control dcu_pf_st nolfwd
+test/dcu/cg-build.sh dcu_pf_st_rfwd "$B/dcu_pf_st_rfwd" >"$B/dcu_pf_st_rfwd.build.log" 2>&1
+control dcu_pf_st_rfwd rfwd --seed 1
+test/dcu/cg-build.sh dcu_pf_st_fm1 "$B/dcu_pf_st_fm1" >"$B/dcu_pf_st_fm1.build.log" 2>&1
+control dcu_pf_st_fm1 fm1 --seed 1
+for seed in 1 2; do
+  bench "dcu_pf_seq seed $seed" test/dcu/cg-build.sh dcu_pf_seq "$B/dcu_pf_seq" -- "$B/dcu_pf_seq/tb" --seed $seed
+done
+bench "dcu_pf_seq SEQ_TRIGS 8" test/dcu/cg-build.sh dcu_pf_seq8 "$B/dcu_pf_seq8" -- "$B/dcu_pf_seq8/tb" --seed 1
+asserts noif dcu_pf_seq_noif pf_seq_no_overrun --seed 1
+for seed in 1 2; do
+  bench "dcu_pfcfg seed $seed" test/dcu/cg-build.sh dcu_pfcfg "$B/dcu_pfcfg" -- "$B/dcu_pfcfg/tb" --seed $seed
+done
+control dcu_pfcfg noclamp
 for seed in 1 2; do
   bench "dcu_wake seed $seed" test/dcu/cg-build.sh dcu_wake "$B/dcu_wake" -- "$B/dcu_wake/tb" --seed $seed
 done
@@ -286,6 +339,10 @@ control dcu_rarb_lu leaduncounted
 # MA on DI-170: a fill holds every go at most CCV_DCU_FILL_HOLD cycles; held
 # one more, rarb_fill_hold fails.
 asserts hold_one_more dcu_rarb_h1 rarb_fill_hold --seed 1
+# The store's ack lane (DI-189 (6), MA's ruling): the second lane dropped,
+# an ack beside its bank's answer is lost; the slots must differ.
+test/dcu/cg-build.sh dcu_rarb_ac "$B/dcu_rarb_ac" >"$B/dcu_rarb_ac.build.log" 2>&1
+control dcu_rarb_ac ackcollide
 for seed in 1 2 3; do
   bench "dcu_park seed $seed" test/dcu/cg-build.sh dcu_park "$B/dcu_park" -- "$B/dcu_park/tb" --seed $seed
 done

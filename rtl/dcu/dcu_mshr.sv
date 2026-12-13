@@ -157,7 +157,8 @@ module dcu_mshr #(
   always_ff @(posedge dcu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   localparam logic [1:0] ST_UNSENT = 2'd0, ST_SENT = 2'd1, ST_FILLED = 2'd2;
   localparam logic [WB-1:0] BKW = WB'(BK);

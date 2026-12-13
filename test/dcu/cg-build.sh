@@ -16,6 +16,24 @@ vl() {   # top, -G params, -D defines, RTL files..., bench
 # dcu_bctl's data SRAMs and their array gate (DI-87 (1)(a)): the macro views.
 DAT="$PWD/rtl/common/ccv_common_array_scan.sv $PWD/rtl/macro/ccv_common_sram_1rw.sv $PWD/rtl/ctech/sim/ccv_common_ctech_icg.sv $PWD/rtl/clk/ccv_common_array_cg.sv"
 case "$unit" in
+  dcu_pfcfg)
+    vl dcu_pfcfg "" "" "$PWD/rtl/dcu/dcu_pfcfg.sv" "$PWD/test/dcu/pfcfg_tb.cpp" ;;
+  dcu_pf_bq)
+    vl dcu_pf_bq "" "" "$PWD/rtl/dcu/dcu_pf_bq.sv" "$PWD/test/dcu/pf_bq_tb.cpp" ;;
+  dcu_pf_st)
+    vl dcu_pf_st "" "" "$PWD/rtl/dcu/dcu_pf_st.sv" "$PWD/test/dcu/pf_st_tb.cpp" ;;
+  dcu_pf_st_fm1)   # the control build: the first trigger at one degree, not two (MA rev 549)
+    vl dcu_pf_st "-GFIRST_MUL=1" "" "$PWD/rtl/dcu/dcu_pf_st.sv" "$PWD/test/dcu/pf_st_tb.cpp" ;;
+  dcu_pf_st_rfwd)   # the control build: a refused trigger's end forwarded (MA rev 545)
+    vl dcu_pf_st "+define+CCV_CTL_ST_REFUSED_FWD" "" "$PWD/rtl/dcu/dcu_pf_st.sv" "$PWD/test/dcu/pf_st_tb.cpp" ;;
+  dcu_pf_seq)
+    vl dcu_pf_seq "" "" "$PWD/rtl/dcu/dcu_pf_seq.sv" "$PWD/test/dcu/pf_seq_tb.cpp" ;;
+  dcu_pf_seq8)   # the backlog at 8 (MA rev 547: 4 or 8 follows MA's grid)
+    vl dcu_pf_seq "-GSEQ_TRIGS=8" "-DPF_SEQ_TRIGS=8" "$PWD/rtl/dcu/dcu_pf_seq.sv" "$PWD/test/dcu/pf_seq_tb.cpp" ;;
+  dcu_pf_seq_noif)   # the control build: sfull without the triggers on their way (MA rev 544)
+    vl dcu_pf_seq "+define+CCV_CTL_SEQ_NO_INFLIGHT" "" "$PWD/rtl/dcu/dcu_pf_seq.sv" "$PWD/test/dcu/pf_seq_tb.cpp" ;;
+  dcu_pf_tin)
+    vl dcu_pf_tin "" "" "$PWD/rtl/dcu/dcu_pf_tin.sv" "$PWD/test/dcu/pf_tin_tb.cpp" ;;
   dcu_wake)
     vl dcu_wake "" "" "$PWD/rtl/dcu/dcu_wake.sv" "$PWD/test/dcu/wake_tb.cpp" ;;
   dcu_wake_nwb)   # the control build: the writeback buffer's term dropped (MA rev 498 (2))
@@ -41,6 +59,8 @@ case "$unit" in
     vl dcu_rarb "+define+CCV_CTL_RARB_HOLD_ONE_MORE" "" "$PWD/rtl/dcu/dcu_rarb.sv" "$PWD/test/dcu/rarb_tb.cpp" ;;
   dcu_rarb_lu)   # the control build: the lead's fill answers left out of the go's count (DI-169 (a))
     vl dcu_rarb "+define+CCV_CTL_RARB_LEAD_UNCOUNTED" "" "$PWD/rtl/dcu/dcu_rarb.sv" "$PWD/test/dcu/rarb_tb.cpp" ;;
+  dcu_rarb_ac)   # the control build: an ack dropped beside its bank's answer (ack-lane-collide, DI-189 (6))
+    vl dcu_rarb "+define+CCV_CTL_RARB_ACK_COLLIDE" "" "$PWD/rtl/dcu/dcu_rarb.sv" "$PWD/test/dcu/rarb_tb.cpp" ;;
   dcu_park)
     vl dcu_park "${PARK_G:-}" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
   dcu_park_pb)   # the control build: the write-in rows not compared (park-pin-bypass)

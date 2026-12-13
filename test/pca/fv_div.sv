@@ -39,6 +39,7 @@ module fv_div #(
 ) (
   input logic clk,
   // ---- Free inputs: top-level ports, free in every cycle -------------------
+  input logic          rst_n,
   input logic          fv, cv, kv,
   input logic [WD-1:0] fp,
   input logic [WC-1:0] cp,
@@ -47,14 +48,19 @@ module fv_div #(
   localparam int RFW = 212;
   localparam int NRF = (WD + RFW - 1) / RFW;
 
-  // ---- Reset: rst_n high from the start; pca_div's two stages hold it in
-  // reset for cycles 0 and 1, so no lead before cycle 2 ---------------------
-  logic [1:0] boot = '0;
+  // ---- Reset: rst_n free, assumed low for cycles 0 and 1 and high from
+  // cycle 2 (IN-36). Every DUT flop starts anywhere (-ff2anyinit), its two
+  // reset stages too, so the flopped reset is unknown in cycles 0 and 1
+  // (run-formal.sh skips them: chformal -skip 2), low in 2 and 3, and high
+  // from 4 (RST-2), every flop with a reset cleared. The reset input path is
+  // exercised. No lead before cycle 4 ----------------------------------------
+  logic [2:0] boot = '0;
   always_ff @(posedge clk) begin
-    if (boot != 2'd3) boot <= boot + 2'd1;
+    if (boot != 3'd5) boot <= boot + 3'd1;
   end
-  wire up = boot == 2'd3;       // every shadow flop has seen a clean cycle
-  always @(posedge clk) if (boot < 2'd2) assume (!fv && !cv && !kv);
+  wire up = boot == 3'd5;       // every shadow flop has seen a clean cycle
+  always @(posedge clk) assume (rst_n == (boot >= 3'd2));
+  always @(posedge clk) if (boot < 3'd4) assume (!fv && !cv && !kv);
 
   logic                 fcr;
   logic [NRF-1:0]       rwe;
@@ -65,7 +71,7 @@ module fv_div #(
   logic                 dlead, dcap;
   pca_div dut (
     .pca_core_clk (clk),
-    .rst_n        (1'b1),
+    .rst_n        (rst_n),
     .fv_cp00h     (fv),
     .fp_cp01h     (fp),
     .cv_cp00h     (cv),
