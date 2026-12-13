@@ -132,8 +132,9 @@ background `while pgrep` wait.
       'launch_enable 0|1', lines under both RAUs + 3 controls. widebar3 stays
       in test/kernels-rau (DEMOTE=off pins can't finish it).
       All-ones tag: WA ruled refused, cause 3 (re:TI-791, RAU tab rev 181);
-      WI answered 'asserted' at once, WA to settle with WI. When WI's model
-      refuses it, add '100 grid 255 error 3' to the model CRU-script line.
+      WI's model and RTL refuse it since b775471ce (WI rev 117). When that
+      arrives with the sweep, add '100 grid 255 error 3' to the model CRU-script
+      line (merge the stub-only tagff line into it).
       DONE 957a857e: launch barriers on the descriptor (bar-count-zero).
       Left: zero-CTA grid and two accepted
       grids (need the multi-grid harness, WI-40); spinwarp DEMOTE=off hits
