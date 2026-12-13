@@ -142,6 +142,9 @@ private:
     /// owed a new request (the forward-progress check, kYieldRepickMax).
     bool yielded = false;
     uint64_t yield_at = 0;
+    /// MA-71 (MA rev 524): the cycles the RA-28 (a) and MI-85 bounds count,
+    /// those in which the line's bank has a request credit.
+    uint64_t yield_n = 0, reask_n = 0;
     uint64_t a1_hold_from = 0;       ///< MI-168 pricing: first cycle the A1 gate held it
     /// MI-85: dropped after DCU answered (a yield or no miu_rcu credit) and
     /// not yet asked again: what a re-ask queue by req_id would hold.
@@ -3503,15 +3506,26 @@ private:
   void passes() {
     const Ch &c = ch();
     // Forward progress (MI-80, MA rev 308): a pass that yielded to a hit is
-    // requested again within kYieldRepickMax cycles.
+    // requested again within kYieldRepickMax cycles. MA-71 (MA rev 524): this
+    // bound and MI-85's count only the cycles in which the line's bank has a
+    // request credit (DCU's credit wait is DI's bound); the pass gate's
+    // cycles still count. Control credit-blind-count counts every cycle
+    // again (the bound before MA-71), and must fail where DCU holds credit.
     for (Job &j : jobs_)
       for (LineReq &lr : j.lines)
-        if (lr.yielded && now_ - lr.yield_at > kYieldRepickMax) {
+        if ((lr.yielded || lr.reask) &&
+            (ctl("credit-blind-count") || bankCan(bankOf(lr.line), j.store && j.rmw != 1))) {
+          lr.yield_n += lr.yielded;
+          lr.reask_n += lr.reask;
+        }
+    for (Job &j : jobs_)
+      for (LineReq &lr : j.lines)
+        if (lr.yielded && lr.yield_n > kYieldRepickMax) {
           k_.fail("miu: rob tag %u: the pass of line %llx, yielded and waiting since cycle %llu, was not "
-                  "requested again within %llu cycles (RA-28 (a) forward progress)",
+                  "requested again within %llu cycles with a bank credit (RA-28 (a) forward progress)",
                   robOf(j.tag), (unsigned long long)lr.line, (unsigned long long)lr.yield_at,
                   (unsigned long long)kYieldRepickMax);
-          lr.yield_at = now_;   // once a bound, not every cycle
+          lr.yield_n = 0;   // once a bound, not every cycle
         }
     // MI-85 (MA rev 314): no re-ask is lost. A pass dropped after DCU
     // answered (a yield or no ccv_miu_rcu_data credit) keeps its req_id and
@@ -3519,12 +3533,12 @@ private:
     // Control reask-lose: the dropped lane keeps sent, so it is never asked.
     for (Job &j : jobs_)
       for (LineReq &lr : j.lines)
-        if (lr.reask && now_ - lr.reask_at > kYieldRepickMax) {
+        if (lr.reask && lr.reask_n > kYieldRepickMax) {
           k_.fail("miu: rob tag %u: the pass of line %llx, dropped after DCU answered at cycle %llu, was "
-                  "not asked again within %llu cycles (MI-85: a re-ask lost or starved)",
+                  "not asked again within %llu cycles with a bank credit (MI-85: a re-ask lost or starved)",
                   robOf(j.tag), (unsigned long long)lr.line, (unsigned long long)lr.reask_at,
                   (unsigned long long)kYieldRepickMax);
-          lr.reask_at = now_;
+          lr.reask_n = 0;
         }
     std::vector<std::pair<Job *, unsigned>> cand;
     for (Job &j : jobs_)
@@ -3573,6 +3587,7 @@ private:
         if (!lr.reask) {   // MI-85: the re-ask queue's occupancy, scanned (drops are rare)
           lr.reask = true;
           lr.reask_at = now_;
+          lr.reask_n = 0;
           uint64_t q = 0;
           for (const Job &o : jobs_)
             for (const LineReq &x : o.lines) q += x.reask;
@@ -3581,6 +3596,7 @@ private:
         if (std::strcmp(lost, "pass_ra28_yield") == 0 && !lr.yielded) {   // pass_ra28_yield: owed a new request
           lr.yielded = true;
           lr.yield_at = now_;
+          lr.yield_n = 0;
         }
         lr.answered = false;
         // Control yield-norepick (MI-80): the yielded lane keeps sent, so it
@@ -3985,8 +4001,23 @@ private:
       if (j.rec && rec_hash_ && j.any_req) {
         const unsigned h = lineHash(j.lines[j.last_idx].line);
         bool other = false, same = false;
+        // MA-71 (MA rev 524, amending rev 272): a line of another hash counts
+        // only if it can be asked this cycle (its bank free of a first pass,
+        // with a credit and the pass gate open); deferring behind lines DCU
+        // holds back starves this one. Two asks of one hash stay spaced.
+        // Control defer-blind restores the old defer (every unsent line).
         for (const LineReq &lr : j.lines)
-          if (!lr.sent) (lineHash(lr.line) == h ? same : other) = true;
+          if (!lr.sent) {
+            if (lineHash(lr.line) == h) {
+              same = true;
+              continue;
+            }
+            const unsigned b = bankOf(lr.line);
+            if (!ctl("defer-blind") &&
+                (banks.count(b) || !bankCan(b, j.store && j.rmw != 1) || !passGate(b)))
+              continue;
+            other = true;
+          }
         if (same && other) {
           hdef = int(h);
         } else if (same && j.last_req + 1 == now_) {

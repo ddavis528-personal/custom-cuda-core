@@ -40,7 +40,7 @@
 
 namespace {
 
-constexpr unsigned kNS = 4, kNQ = 4, kNE = 40, kEW = 6, kSB = 2, kTW = 8;
+constexpr unsigned kNS = 4, kNQ = 4, kNE = 40, kEW = 6, kSB = 2, kTW = 8, kNR = 1u << (kTW - 5);
 constexpr unsigned kLine = 7;   // H+1's launch to R1 (H+7): the expected cycle is H+7
 
 struct Ev {               // one A1 event, at cycle H
@@ -255,11 +255,15 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     for (unsigned k = 0; k < kNS; ++k)
       if (w.hv >> k & 1u) {
         ok = ok && ((b.dut->he_cm12h >> (k * kEW)) & ((1u << kEW) - 1)) == w.he[k];
-        for (unsigned e = 0; e < kNE; ++e)   // hd: the same entry, one-hot
-          ok = ok && ((b.dut->hd_cm12h[(k * kNE + e) / 32] >> ((k * kNE + e) % 32)) & 1u) == (e == w.he[k]);
+        for (unsigned e = 0; e < kNE; ++e)   // hd: a first pass's entry, one-hot; none for a pass (MI-187)
+          ok = ok && ((b.dut->hd_cm12h[(k * kNE + e) / 32] >> ((k * kNE + e) % 32)) & 1u) ==
+                         unsigned(!(w.hp >> k & 1u) && e == w.he[k]);
         ok = ok && ((b.dut->hs_cm12h >> (k * kSB)) & ((1u << kSB) - 1)) == w.hs[k];
         ok = ok && (b.dut->hp_cm12h >> k & 1u) == (w.hp >> k & 1u);
         ok = ok && ((b.dut->ht_cm12h >> (k * kTW)) & ((1u << kTW) - 1)) == w.ht[k];
+        for (unsigned r = 0; r < kNR; ++r)   // hr: a pass's record, one-hot (MI-187); none for a first pass
+          ok = ok && ((uint64_t(b.dut->hr_cm12h) >> (k * kNR + r)) & 1u) ==
+                         unsigned((w.hp >> k & 1u) && (w.ht[k] >> 5) == r);
       }
     {
       unsigned qv = 0;

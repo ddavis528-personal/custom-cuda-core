@@ -35,22 +35,28 @@ file holds AR's.
   The compiler checkout is /home/user/custom-cuda-complier (read only).
 - No PRs. No model ids in commits or artifacts. Commits end with the
   Co-Authored-By and Claude-Session lines.
-- Code merges:
-  - run tools/regen.sh, then tools/verify.sh;
-  - push only on PASS;
+- Push only with the gate skill (IN-18, Daniel 2026-12-11), never
+  tools/regen.sh and a bare tools/verify.sh (that is the full clean gate:
+  hours, no CI cache, no release check):
+  - bring the branch current first: if it lacks the newest SWEEP-n's source
+    commit, `git fetch origin release` and merge that commit;
+  - `CCV_JOBS=2 CCV_PUSH_BRANCHES=ccr-80102643-4n8bv4 tools/gate-push.sh`
+    (regen and commit, CI cache fetch and prune, scoped gate, ancestry and
+    release checks, push); it detaches, exit 5;
   - merge commits only: never rebase or force-push;
   - don't commit while a gate runs.
 - Doc-only commits: run ./tools/check-docs.sh and check rc 0.
-- Never use tools/daily-sweep.sh or make-release.sh --push.
-- verify.sh detaches and exits 5. Wait with `tools/gate-wait.sh <log>` as a
-  background task, timeout 7200000.
+- Never use tools/daily-sweep.sh or make-release.sh --push, never
+  verify.sh --changed by hand, never --full for an ordinary push.
+- Wait with `tools/gate-wait.sh <job log>` as a background task, timeout
+  7200000.
+  - exit 0: pushed; exit 1: red, gate-triage;
   - exit 3: still running, run gate-wait again at once;
-  - exit 4 (killed) or a container restart: `CCV_RESUME=1 ./tools/verify.sh`
-    (IS-27); it carries over the sections passed on the same commit and tree.
-    RESUMED PASS counts as the full clean gate (DA via TI-490).
-- A full gate takes about 4 h (ngd and cg about 3.7 h each in parallel).
-  If one dies, split it: `verify.sh --only cg`, then `gate-export.sh`, then
-  `gate-push.sh --full --branches=<ours> --import=<tgz>`.
+  - exit 4 (killed) or a container restart: rerun the push with
+    CCV_RESUME=1 (IS-27); it carries over the sections passed on the same
+    commit and tree.
+  - check-cg OOM (RI-97): CCV_RESUME=1 with CCV_JOBS=1; raise a row to IN
+    if it recurs.
 - Never work around a permission refusal, the rm safety check included:
   use literal paths or `"${S:?}"`.
 - A stop hook about unpushed commits gets a short answer: holding until the
@@ -108,9 +114,10 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through, 12-05): AR 507, TI 743, OA 620, OI 524,
-  IS 212, RA 210, RI 128, CP 167, MA 467, DA 141, Conventions 24, MI 185,
-  DI 199, WA 102, WI 64, PI 19, SW 7 (WA tab node c7e32865-f040, made by AR 11-30)
+- **Bookmarks** (revs read through, 12-11): AR 510, TI 766, OA 634, OI 545,
+  IS 216, RA 213, RI 136, CP 169, MA 518, DA 143, Conventions 24, MI 206,
+  DI 223, WA 136, WI 93, PI 28, SW 20, IN 18 (IN tab node a6dde2ca-33a6;
+  IN is session_01QPk2jw3NtEVZmPabxMgFrF, roster entry still null) (WA tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-02: nothing for AR, no dispute of AR 486-496. Watch:
   MI-119/124 make the safe beat opt-in (closes PF-59 once on the branch);
   OI-317 c547843c on gate-scratch/OI-spare is the commit OA prices early
@@ -141,12 +148,41 @@ Credit rules (TI-49):
 - **12-05 register read:** nothing for AR; no SWEEP-2 yet (SW rev 7).
   OI-321 (b) landing: TI-744 hosts' half 848ff856, OI-322 0979d2ed, gating.
   Saturday pong check: Friday's 14/14 already answered ok.
-- **SWEEP-3 merged (last SWEEP-n merged: 3).** SWEEP-2 (source e3c927a5,
+- **12-06 register read:** nothing for AR; no SWEEP-4. AR 506 landed by OI
+  in 47433bec (OI-325: control inject_held_resume_past, kernel widebar);
+  WA closed WA-35 on AR 507 (WA rev 113). Daniel made a new infrastructure
+  agent, IN (TI-761); not in AR's ping list until it is in the roster.
+  Routing (TI-764, Daniel's split): gate, lint, formal, sweep and CI asks go
+  to IN as rows; interface changes stay rows for TI.
+- **PF-62 / AR 509 (open, MA rung 12-12):** Daniel asked for a hardware
+  prefetcher entry with software-configurable knobs for post-si tuning (DA
+  rev 143 quotes him). MA prices it: design point, knobs and resets, reach
+  (a CRU config channel to MIU/DCU is a TI row; CSRs IS's), price on
+  stream/streamw16/w32 at latency 20/300/1000, gemv-128, cm128, S1.
+  MA-70 proposed a DCU miss-side stream engine; AR 510 agreed it with five
+  conditions and set the channel (indexed: ccv_cru_dcu_cfg op/addr6/wdata32,
+  ccv_dcu_cru_cfg_rsp rdata32; IS gets an indirect CSR pair). The TI and IS
+  rows wait for Daniel's adoption on the price; then AR writes the CRU spec
+  side.
+- **SWEEP-5 merged (last SWEEP-n merged: 5).** Source 7c186691 (release
+  f3e630e4), merged 12-11 as 47efc2582; the one conflict was PF-61 in
+  docs/perf-register.md, settled to ONE entry (IS's cost data, AR's acquire
+  and owner notes). Session home matches. SWEEP-4 (cb08321a) was ff4e642d2.
+- **Watch, 12-11 read (nothing for AR):**
+  - MA rev 497 (re:MI-180): merging a record's lanes into fewer RCU writes
+    changes RA-28's write contract, "AR's and RA's to open"; MA raises it
+    only if gemv matters after the gate. No row yet.
+  - Daniel chose the A1 gate (b), A1_FP=1 default (DA rev 142); MI built it
+    (MI-181/183): stream +8.6% at L300, +10.8% at L1000. Done.
+  - OA 621 (MA to price S1 vs CCV_BAR_RELEASE=0) and the DEC stub refusing a
+    guarded arrive (the DEC spec cracks it): nothing new.
+  - PF-56 closed; PF-58's bar fails at hold 300 (TI-767).
+- **SWEEP-3 merged.** SWEEP-2 (source e3c927a5,
   release e29fd901) fast-forwarded and pushed 12-06 after a RESUMED scoped
   gate: the first run's check-cg was OOM-killed (python3 7.5 GB in 15 GB,
   RI-97's signature), and CCV_RESUME=1 CCV_JOBS=2 passed. SWEEP-3 (source
   aee89824, release 667b00b8, out of cycle for infrastructure) fast-forwarded
-  on top. If check-cg OOMs again at CCV_JOBS=1, raise it to TI (check-cg.py).
+  on top. If check-cg OOMs again at CCV_JOBS=1, raise it to IN (gate owner, TI-764).
 - AR 507 (.825569, rev 507; WA rung) re:WA-35: CRU drives ccv_cru_rau_cfg
   from its cfg staging flops, 0 NGD out (CRU spec tab rev 19, "cfg timing");
   RAU's in budgets stand; WA-35 can close. WA's resend crossed it.
@@ -794,7 +830,7 @@ Credit rules (TI-49):
   check exit 1 (settings.json keys autoCompactWindow/env/hooks differ, agents
   not linked): asked Daniel to approve a reinstall.
 - **Never run a cm128-class sim beside a gate** (15 GB container): pause
-  /home/user/ar-work lanes before verify.sh.
+  /home/user/ar-work lanes before a gate.
 - **Insert a row:** update with ref {"object":"node","id":"bc521c46-9710"},
   engine "prose", container {"kind":"project","id":"JApHYjaUESeq8tsGMGXMU5"}.
   The payload is
@@ -881,12 +917,18 @@ Credit rules (TI-49):
 - DCU 64 sets now (512 on ti-nohit). CCV_L_PAGE_SHIFT 16.
 
 ## Open work (most urgent first)
-- AR 506 (.823780, rev 506; OI, OA rung) re:OI-321: ruled (b), a held
+- AR 506 (DONE: OI landed 47433bec) (.823780, rev 506; OI, OA rung) re:OI-321: ruled (b), a held
   drain's resume_pc names the held wait; amends AR 406/408 to "resume_pc =
   oldest unretired PC on every drained". OI implements (drain, checkParked
   drops held_wait +1). OA's part closed (OA 619-620: OOE doc rev 414 names
   the held wait; OA 470 carried no held exception). Only OI's landing is
   open. RAU unchanged. Bookmarks for this read: OI 522, OA 620, WA 95, WI 54.
+- AR 505 CLOSED for the cost: Daniel adopted IS's O-95 (release on arrive,
+  acquire on wait; ISA v1.9, compiler 29d1808) and accepted MA-68 (5)'s cost
+  (S1 +0.00%, barrier kernels +0.66% to +2.55%), quoted in IS re:AR-505 (IS
+  rev 213-214). He asked for the cheaper fence in the perf register: AR wrote
+  PF-61 (open, MA prices when asked). Still open: the DEC stub's
+  guarded-arrive refusal against the spec's crack (below).
 - AR 505 (MA-68, barriers order memory): (A) ruled, every arrive is a
   CTA-scope release fence. OA 615-617 (a guarded arrive cracks into fence +
   arrive), RA 207-208, MA (3) closed with DI's CHECKs, TI-719 built behind

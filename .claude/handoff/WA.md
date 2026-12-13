@@ -74,13 +74,38 @@ this is only what is live.
   A conflict SW names in a WA branch is WA's to settle. No release for 36 h: only TI may run the
   integrator sweep, never right after a usage-limit outage; WA never sweeps (TI-715). Process: docs/sweep-integrator.md. Until SWEEP-1, as now.
 
-## Bookmarks (tab revs read, 2026-12-10)
-DA 141, AR 507, OA 627, IS 215, TI 762, OI 536, CP 168, RA 210, RI 130, MA 491, MI 197,
-DI 219, Conventions 24, WA 128, WI 88, PI 22, SW 18 (tab 8e904ad0-1626). RAU tab 178.
-IN has a tab but no roster entry yet: find its node from the outline at the next sweep.
+## Bookmarks (tab revs read, 2026-12-11)
+DA 142, AR 508, OA 634, IS 216, TI 766, OI 545, CP 169, RA 213, RI 136, MA 500, MI 206,
+DI 223, Conventions 24, WA 144, WI 101, PI 30, SW 20 (tab 8e904ad0-1626), IN 18 (tab node
+a6dde2ca-33a6, no roster entry). RAU tab 180, PCA tab 95. TI 767. SWEEP-5 (7c186691) merged 12-11.
+Friday pings 12-11: pongs sent to IS, DI, AR, OA, TI, OI, CP, RA, RI, MA (DI pinged twice,
+answered once). WA's own pings sent 12-11 (see the sweep's report).
 Sweep reader lesson: search rows' text for WA too, not only Needs (OI-320 (5) was missed).
 
 ## Open work, most urgent first
+0000. Rulings this period (12-11):
+   - WI-65 rau_ctx: option D ruled (WA revs 137-144). Rows write-through, eligibility
+     and candidates as flops, kinds read flops + in-flight masks (n = 1 between kinds,
+     n = 2 apply->eligibility pre-approved), sends leave from event registers +1 cycle,
+     credit counted at the decision. Cross-kind exclusion = one-level static grant:
+     G_X = W_X & ~OR(W_Y, Y ranked above X sharing a channel or count); rank K, FN, DT,
+     FB, then rau-spec 359/361 orders, FN dir-1 > MG (rev 143). Cap taken only at DT/FB
+     and PK restore-allocate; places reserved at demotion (rev 139). contend +4.1% mean
+     accepted as D's price (rev 144). kend >= kv + 3 contract in rau_kill (kend_min_gap,
+     mutant). Budgets (WA sets while RAU top unmeasured): rau_kill kill outs 3 / rau_ctx
+     in 22; adm_wk 3 / 12; ao/sy pay_d 23 iff cr_src in <= 2 (WI to confirm); bu 23.9 asked.
+     Fallback order: n = 2, then two-stage decisions, then module split. Status: model
+     65ba77da4 (CCV_RAU_GRANT_STATIC), RTL prototype f2f 31.5 at n = 2, 3,829 flops at
+     conc0. NEXT: when WI's D RTL bench is at 0 mismatches and check-ngd passes, write
+     the RAU tab (timing rule, static grant + rank, send stage, kend gap, budgets, flop
+     table itemized, contend price per migration). V-64 is OOE's (TI-769).
+   - PI-14 closed (R as order, 2-cycle). PI-13: TI-777 landed CCV_OOE_IDLE_R_K = 4 and
+     CCV_PCA_RESTORE_BOUND = 80 (7e7f3da5): TI-703 done.
+   - PI-15 (WA rev 141; PCA tab 95): pca_rcu_mig@pca declared COMB now; TI asked for the
+     links.json entry and a Sender creditLanding getter; PI reruns M0 at COMB after.
+   - RI-102 (fyi): PCA credit waits add <= 13 cyc to a demotion, 3 to a restore: check
+     against the demotion-done bound at the PCA tab fold.
+   - TI-776 / RI-104: PCA model default waits on the skeleton Sender honouring COMB.
 000. RAU Phase 2, WA's top task. Partition is in the RAU tab ('RTL partition
    (Phase 2)', revs 158-168): rau_intake, rau_admit, rau_ctx, rau_kill.
    WI builds module by module and asks per module; WA grills, rules in WA's

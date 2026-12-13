@@ -114,7 +114,8 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-58 | Retire to the next admission, zeroing excluded | RAU, SPM | open: at most 64 cycles; back-to-back 128 KB CTAs logged here (WA-21 (12)); WA-20 (14), AR 479 |
 | PF-59 | w8 to w32 stream bandwidth since k4 | MIU model, OOE | cause found (OI-310): MIU's safe beat, on by default since 95bba6209 though early retirement is undecided; CCV_MIU_SAFE=0 gives 12.18 / 12.29 built and 14.49 / 14.93 light at w16/w32, about 54% above the default; opt-in until Daniel picks early retirement, agreed by MA rev 384 and OA 606 (MI-118's OOE cancel is fixed; MI-120 and MA rev 387 put the whole cost on OA 528's sparing of safe loads through a demotion's discard, each holding RAU's spill one DRAM latency; AR 495 endorses MA's (P), sparing only loads OOE retired, for OA to design and price); closes when MI's default flips; DA 139 stands (its inputs ran beat off) |
 | PF-60 | DCU late answers: a bounded park in place of holding the bank | DCU, MIU | decided (MA-67, AR 499-501, DI-125): park 32, fill age 4; coremark128 +0.10% against park 0 (16,565 vs 16,548); S1 0.00% (MI-137: 15,596 cycles in every arm; DI-126: the 71 kernels at W_f 4 park nothing, 0 CHECKs) |
-| PF-61 | A barrier arrival's release: a fence that waits only for the CTA's own stores at their bank | MIU, OOE | open: the full-drain fence costs barrier kernels +0.66% to +2.55%, S1 0.00% (MA-68 (5)); accepted by Daniel, cheaper fence to be priced (O-95) |
+| PF-61 | A barrier arrival's release: a fence that waits only for the CTA's own stores, at their bank | MIU, DCU, OOE | open, not priced: the full-drain fence costs barrier kernels +0.66% to +2.55%, S1 +0.00% (MA-68 (5)); Daniel accepted it and asked for this entry (IS re:AR-505, O-95); MA prices the cheaper fence when asked |
+| PF-62 | A hardware prefetcher for MIU/DCU, with software-configurable knobs for post-silicon tuning | MIU, DCU, MLC, CRU | open, design point agreed (MA-70, AR 510: DCU miss-side stream engine, next-line a mode), not priced: Daniel asked for it (DA, 2026-12-12); MA prices it (AR 509) |
 
 ## Entries
 
@@ -2348,7 +2349,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 - **Recorded, not open:** a later DCU change that moves S1 past 0.2%
   reopens this for Daniel.
 
-### PF-61 A barrier arrival's release: a fence that waits only for the CTA's own stores
+### PF-61 A barrier arrival's release: a fence that waits only for the CTA's own stores, at their bank
 
 - **Now (O-95, AR 505 (A), MA-68):** every arrival is a CTA-scope release.
   OOE sends `bar.arrive` to MIU as a fence memop (mem_op 0xE, CTA scope,
@@ -2372,3 +2373,73 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 - **Signal:** the barrier kernels' cycles at `CCV_BAR_RELEASE` 1 against 0.
   MA prices the cheaper fence on request; a barrier-heavy kernel that
   matters, or a gap past the accepted 2.55%, makes it worth building.
+- **Acquire side:** `bar.wait` costs nothing today: the wait releases at
+  fetch.
+- **Owners:** a schema change for a bank's "this warp's stores have landed"
+  report goes to TI as a row. One entry, settled by AR at SWEEP-5 from AR's
+  (eada030ef) and IS's (55df51f08) drafts.
+
+### PF-62 A hardware prefetcher for MIU/DCU, with software-configurable knobs for post-silicon tuning
+
+- **Origin.** Asked whether the MIU spec has any prefetch, AR found none:
+  the ISA has no prefetch instruction (IS-11, 2026-10-19, which also
+  withdrew the prefetch `mem_op` code), and no MIU, DCU or MLC tab has a
+  hardware prefetcher. Latency is hidden only by warp multithreading and
+  OOE's out-of-order issue. Daniel: "open the PF entry and ask MA to price
+  it. We would want to include software configurable knobs for post-si
+  tuning" (DA, 2026-12-12; AR 509).
+- **Now:** no prefetch. A stream pays the full latency per line, bounded by
+  the in-flight memops PF-55 sized. The full A1 gate (DA rev 142) costs
+  TI's stream kernel +8.6% at `CCV_TB_LATENCY` 300 and +10.8% at 1000
+  (MI-181/183): the access pattern a stream or stride prefetcher covers.
+- **Alternative:** a hardware prefetcher (next-line, per-warp stride, or a
+  stream detector; MA picks where it sits, MIU's AGU side or DCU's miss
+  side) whose behaviour is set by knobs software writes after silicon. The
+  knobs are a requirement, not an option: at least enable per prefetcher,
+  degree and distance, the training and confidence thresholds, and a
+  throttle on MLC bandwidth or on measured accuracy. Their reset values are
+  the defaults the pricing picks.
+- **What it costs:** the detector and its table, prefetch requests sharing
+  MIU's and DCU's queues and MLC's bandwidth with demand misses (pollution
+  and queue pressure on S1 and coremark), the knob registers and their
+  reach. Today only CRU drives a config channel (`ccv_cru_rau_cfg`), so a
+  knob set written by software needs a CRU config channel to MIU and/or
+  DCU (a schema row for TI), a CSR range (IS's, if software names it), and
+  counters to tune with (issued, useful, late, dropped). Each knob's
+  register sits on flops, its fanout inside the 25 NGD rules.
+- **Signal:** the stream kernels (stream, streamw16/w32) at
+  `CCV_TB_LATENCY` 20, 300 and 1000, gemv-128, coremark128 and S1, each
+  with the prefetcher off (must match today exactly), at its default, and
+  at the knob settings that bracket it. S1 at the default against Daniel's
+  bar (DA 114/115: up to 0.2% stays with the architect).
+- **Design point (MA-70, agreed in AR 510):** one stream engine in DCU on
+  the miss side, beside dcu_mshr, with next-line as a mode (stride 1,
+  training 1). It has a 16-entry stream table (page and line, direction,
+  stride 1 to 4 lines, 2-bit confidence, LRU) trained on cacheable demand
+  misses and on first hits to prefetched lines, and never crosses a 64 KiB
+  page. A prefetch waits in a 4-entry queue per bank and takes only an idle
+  bank cycle for its tag check. It is dropped if the line is present or
+  already in an MSHR, takes an MSHR only above a per-bank reserve, and is
+  last in dcu_mlc_req's pick. Fills go in at LRU with a pf bit per line.
+  There is no MIU change and no new MLC channel. About 2.5k flops plus a
+  tag bit a line, none of it on a demand path. AR 510's conditions:
+  - cacheable regions only;
+  - coherence and warm reset treat a pf line like any other;
+  - a write to MODE, STREAM_EN or STRIDE_MAX clears the table and queue;
+  - CLEAR and FREEZE controls;
+  - a sixth counter for table replacements.
+- **Knobs (resets set by the price):** STREAM_EN, MODE, DEGREE (0-7),
+  DISTANCE (1-31 lines), TRAIN, STRIDE_MAX, MSHR_RESERVE, PF_INFLIGHT,
+  INSERT (LRU or MRU), THROTTLE_EN, and an accuracy throttle: over a
+  4096-cycle epoch, below 25% DEGREE steps down and above 75% it steps up.
+  Counters, 32-bit and saturating: issued, useful, late, dropped, evicted
+  unused, table replacements.
+- **Software reach (AR 510):** an indexed register file over two channels,
+  `ccv_cru_dcu_cfg` (op, addr 6, wdata 32) and `ccv_dcu_cru_cfg_rsp`
+  (rdata 32). One access is outstanding at a time, so no credits; both
+  payloads come from flops. Software reaches it through an indirect pair of
+  privileged CSRs (select, data), proposed for IS.
+- **Status:** open, not priced. MA models it first, with knobs as
+  `CCV_DCU_PF_*` parameters and off matching today exactly, then prices the
+  grid above. The TI row (channels) and the IS row (CSR pair) wait until
+  Daniel adopts it on the price; AR then writes the CRU side of the spec.
