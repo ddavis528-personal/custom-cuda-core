@@ -575,7 +575,17 @@ void Core::writeRow(uint64_t t, const In &in, Out &out, bool used[2]) {
   // lands (after this cycle's kill and command), so a row landing before its
   // command, after the ack, is still the killed lifetime's (control
   // relaunch_rows_early). The row is in its slot from the next cycle.
-  if (cfg_.rx && in.row_land) rx_dead_.push_back(bit(dead_, in.row_land->warp));
+  if (cfg_.rx && in.row_land) {
+    const unsigned lw = in.row_land->warp;
+    rx_dead_.push_back(bit(dead_, lw));
+    // A kill landing in the row's own landing cycle (its receive stage): the
+    // slot keeps the dead bit, and the row is dropped at its turn (WA re:PI-23
+    // (1)).
+    if (in.kill && bit(in.kill->mask, lw)) h_.hit("kill_in_rx");
+    // A row landing in its command's cycle: written the cycle after, from the
+    // flopped place, as one that landed before (Q2, WA re:PI-23 (2)).
+    if (lw < kWarps && map_[lw].valid && map_[lw].dir == 0 && map_[lw].t_cmd == t) h_.hit("row_with_cmd");
+  }
   if (!in.row) { head_waiting_ = false; return; }
   if (cfg_.rx && in.row_new) { head_waiting_ = false; return; }
   const RowMsg &m = *in.row;

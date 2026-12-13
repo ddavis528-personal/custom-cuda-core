@@ -79,6 +79,7 @@ struct Bench : Hooks {
   unsigned loop_d = 8;     ///< send to credit landing: COMB's loop is this, REG_LATE's one more
   unsigned spacing = 1;    ///< RCU writes at most one row in this many cycles (idle-R worst: 4)
   uint64_t last_land = 0;
+  std::array<uint64_t, kWarps> last_row_at{};   ///< each warp's demotion's last row's landing (payload) cycle
   // The kill: kill_valid's cycles, with each one's mask and epoch.
   std::map<uint64_t, Kill> kills;
   bool ack = false;
@@ -271,6 +272,7 @@ struct Bench : Hooks {
       Dm &d = dms.front();
       dm_last = int64_t(t);
       rx_row.push_back({t + 2, RowMsg{d.w, d.next, truth[d.w][d.next]}});
+      if (d.next == kLastRow) last_row_at[d.w] = t + 2;
       --dm_cred;
       if (++d.next == (d.stop_at ? d.stop : kRows)) dms.pop_front();
     }
@@ -954,6 +956,36 @@ TEST(rx_receive_stage) {
   return "";
 }
 
+TEST(rx_with_cmd_and_kill_in_p) {
+  // WA re:PI-23 (2): under the receive stage a row that lands in its
+  // command's own cycle is written the cycle after, from the flopped place,
+  // as one that landed before (bin row_with_cmd).
+  Config c;
+  c.rx = true;
+  {
+    Bench b(c);
+    b.demote(4, 1, 60, 58, 61);   // row 0 lands at 60, with the command
+    b.run(150);
+    if (!b.clean()) return firstFail(b);
+    EXPECT(b.bins.count("row_with_cmd"), "bin row_with_cmd");
+    EXPECT(b.evTimes(Ev::Write, 4).front() == 61u, "a row with its command not written the cycle after");
+  }
+  // WA re:PI-23 (1): a kill whose mask lands in a row's landing cycle, its
+  // receive stage. The slot keeps the dead bit, and the row is dropped the
+  // cycle after it lands, its credit returned (bin kill_in_rx).
+  Bench b(c);
+  b.demote(9, 6, 0, 0, 3);
+  b.kill(6, 1u << 9, 1);   // kill_valid at 6, the mask at 7, as row 5 lands
+  b.run(60);
+  if (!b.clean()) return firstFail(b);
+  EXPECT(b.bins.count("kill_in_rx"), "bin kill_in_rx");
+  bool dropped = false;
+  for (const Event &e : b.evs) dropped = dropped || (e.ev == Ev::KillDrop && e.a == 9 && e.b == kDropRow && e.c == 5 && e.t == 8);
+  EXPECT(dropped, "the row landing with the kill's mask not dropped the cycle after");
+  EXPECT(b.doneAt(9, 0) < 0, "a killed demotion sent its done");
+  return "";
+}
+
 TEST(refuse_demotion_before_ack) {
   // RAU sends no direction-0 command for a warp of a kill PCA has not acked
   // (WI rev 30 (e)).
@@ -1434,6 +1466,9 @@ struct RandResult {
   std::set<std::string> bins;
   unsigned migrations = 0, max_ack = 0;
   uint64_t fet_wait = 0, div_wait = 0, max_close = 0;   ///< R10's figures (WA re:PI-18 (a))
+  uint64_t max_last_done = 0;                           ///< a demotion's last row landing to its done
+  unsigned max_c2d = 0, max_v2c = 0;                    ///< a restore's command to done, first valid to last credit
+  unsigned max_ww = 0;                                  ///< the longest demotion write wait
   std::vector<std::pair<uint64_t, unsigned>> dones;     ///< (cycle, warp << 1 | dir)
 };
 
@@ -1443,7 +1478,7 @@ struct RandResult {
 FILE *g_trace = nullptr;   ///< --div-trace: pca_div's lockstep trace of each run
 
 /// randomRun's opts: no restores, no kill, R1's receive stage on.
-enum : unsigned { kRandDemoteOnly = 1, kRandNoKill = 2, kRandRx = 4 };
+enum : unsigned { kRandDemoteOnly = 1, kRandNoKill = 2, kRandRx = 4, kRandNoRx = 8 };
 FILE *g_rtrace = nullptr;   ///< --row-trace: pca_eng's lockstep trace of each run
 
 RandResult randomRun(uint32_t seed, uint64_t cycles, const char *brk = "", unsigned fet_credits = kDepth,
@@ -1455,6 +1490,7 @@ RandResult randomRun(uint32_t seed, uint64_t cycles, const char *brk = "", unsig
   c.brk = brk;
   c.restore_bound = kRestoreBound;  // RCU's write rate is K <= 4 here (spacing 1-4)
   if (opts & kRandRx) c.rx = true;
+  if (opts & kRandNoRx) c.rx = false;   // Config::rx is on by default (WA re:PI-23 (1))
   Bench b(c);
   b.fet_cred = fet_credits;
   b.trace = g_trace;
@@ -1487,6 +1523,7 @@ RandResult randomRun(uint32_t seed, uint64_t cycles, const char *brk = "", unsig
       if (d.dir == 0 && st[d.warp] == Demoting) {
         st[d.warp] = Parked;
         res.max_close = std::max(res.max_close, b.dones_out[dones_seen].first - dem_at[d.warp]);
+        res.max_last_done = std::max(res.max_last_done, b.dones_out[dones_seen].first - b.last_row_at[d.warp]);
       } else if (d.dir == 1 && st[d.warp] == Restoring) {
         st[d.warp] = Free;
         place_free[place[d.warp]] = true;
@@ -1573,6 +1610,9 @@ RandResult randomRun(uint32_t seed, uint64_t cycles, const char *brk = "", unsig
   res.bins = b.bins;
   res.fet_wait = b.fet_wait_max;
   res.div_wait = b.core.stats().max_div_wait;
+  res.max_ww = b.core.stats().max_write_wait;
+  for (unsigned v : b.core.stats().cmd_to_done) res.max_c2d = std::max(res.max_c2d, v);
+  for (unsigned v : b.core.stats().valid_to_credit) res.max_v2c = std::max(res.max_v2c, v);
   if (!b.clean()) { res.fail = firstFail(b); return res; }
   for (unsigned w = 0; w != kWarps; ++w)
     if (st[w] == Demoting || st[w] == Restoring) {
@@ -1591,6 +1631,13 @@ TEST(random_bench) {
     if (!r.fail.empty()) return "seed " + std::to_string(seed) + ": " + r.fail;
     bins.insert(r.bins.begin(), r.bins.end());
     migrations += r.migrations;
+    max_ack = std::max(max_ack, r.max_ack);
+  }
+  // The same seeds with R1's receive stage off (CCV_PCA_RX=0), which stays
+  // a supported mode.
+  for (uint32_t seed = 1; seed <= 200; ++seed) {
+    const RandResult r = randomRun(seed, 3000, "", kDepth, false, kRandNoRx);
+    if (!r.fail.empty()) return "rx off seed " + std::to_string(seed) + ": " + r.fail;
     max_ack = std::max(max_ack, r.max_ack);
   }
   if (verbose) std::printf("    random bench: 200 seeds, %u migrations, kill ack worst %u\n", migrations, max_ack);
@@ -1746,7 +1793,8 @@ int main(int argc, char **argv) {
       for (unsigned lead : {0u, 1u, 5u, 14u}) {
         // A demotion whose rows land lead cycles ahead of its command, then
         // a second right behind it.
-        open("before_cmd_" + std::to_string(lead));
+        // Lead 0 is the row landing with its command (WA re:PI-23 (2)).
+        open(lead ? "before_cmd_" + std::to_string(lead) : std::string("with_cmd"));
         Config c;
         c.rx = true;
         Bench b(c);
@@ -1755,7 +1803,7 @@ int main(int argc, char **argv) {
         b.demote(9, 7, 22, 40, 23);
         b.run(150);
         std::fclose(g_rtrace);
-        if (!b.clean()) { std::printf("before_cmd_%u: %s\n", lead, firstFail(b).c_str()); return 1; }
+        if (!b.clean()) { std::printf("lead %u: %s\n", lead, firstFail(b).c_str()); return 1; }
       }
       g_rtrace = nullptr;
       std::printf("row-trace: %u files in %s\n", files, dir.c_str());
@@ -1792,6 +1840,40 @@ int main(int argc, char **argv) {
                     "FET credit wait max %llu; state waits in slot max %llu; demotion close max %llu at 4, %llu at 1\n",
                     close ? "close" : "normal", n, (unsigned long long)migs, fails, moved_seeds, (long long)shift,
                     (unsigned long long)fw, (unsigned long long)dw, (unsigned long long)cl4, (unsigned long long)cl1);
+      }
+      return 0;
+    }
+    else if (!std::strcmp(argv[i], "--rx-worst") && i + 1 < argc) {
+      // WA re:PI-23 (1): the random bench's worst cases with R1's receive
+      // stage off and on, every seed both loops' pick as randomRun draws it.
+      const unsigned n = unsigned(std::atoi(argv[++i]));
+      for (const unsigned opts : {unsigned(kRandNoRx), unsigned(kRandRx)}) {
+        unsigned fails = 0, ack = 0, c2d = 0, v2c = 0, ww = 0;
+        uint64_t close = 0, last = 0, migs = 0;
+        std::map<std::string, unsigned> seeds_with;
+        for (uint32_t seed = 1; seed <= n; ++seed) {
+          const RandResult r = randomRun(seed, 3000, "", kDepth, false, opts);
+          if (!r.fail.empty()) {
+            ++fails;
+            std::printf("seed %u: %s\n", seed, r.fail.c_str());
+          }
+          migs += r.migrations;
+          ack = std::max(ack, r.max_ack);
+          c2d = std::max(c2d, r.max_c2d);
+          v2c = std::max(v2c, r.max_v2c);
+          ww = std::max(ww, r.max_ww);
+          close = std::max(close, r.max_close);
+          last = std::max(last, r.max_last_done);
+          for (const char *bin : {"kill_in_rx", "row_with_cmd", "dead_row", "kill_mid_demote", "bank_stall", "write_guard"})
+            if (r.bins.count(bin)) ++seeds_with[bin];
+        }
+        std::printf("rx %u: %u seeds, %llu migrations, fails %u; restore cmd-to-done max %u, first valid to last credit max %u "
+                    "(bound %u); demotion command to done max %llu, last row landing to done max %llu; write wait max %u; "
+                    "kill ack max %u (bound %u); seeds reaching:",
+                    opts ? 1u : 0u, n, (unsigned long long)migs, fails, c2d, v2c, kRestoreBound, (unsigned long long)close,
+                    (unsigned long long)last, ww, ack, kKillAckBound);
+        for (const auto &[bin, k] : seeds_with) std::printf(" %s %u", bin.c_str(), k);
+        std::printf("\n");
       }
       return 0;
     }

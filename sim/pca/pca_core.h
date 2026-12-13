@@ -154,8 +154,9 @@ struct Config {
   /// receive slot at the landing edge, so its earliest SRAM write is the
   /// cycle after the payload's, and its credit goes a cycle later than the
   /// spec's payload + 1. On, a row is writable (or dropped, or waits) from
-  /// the cycle after it lands. CCV_PCA_RX=1 turns it on.
-  bool rx = false;
+  /// the cycle after it lands. On by default since WA re:PI-23 (1);
+  /// CCV_PCA_RX=0 turns it off.
+  bool rx = true;
   /// CCV_PCA_ECC_INJECT=<nth park>:<row>:<bit>[:<bit2>] (pca-impl.md; TI-704):
   /// park counts the demotion commands PCA takes, from 0; the flips land in
   /// the stored row at its write.

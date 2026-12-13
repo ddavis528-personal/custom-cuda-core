@@ -109,7 +109,7 @@ private:
     if (const char *s = std::getenv("CCV_PCA_CE_THRESHOLD")) c.ce_threshold = unsigned(std::atoi(s));
     // R5 (WA re:PI-16 (3)), on by default; CCV_PCA_R5=0 turns it off.
     if (const char *s = std::getenv("CCV_PCA_R5")) c.r5 = std::atoi(s) != 0;
-    // R1's receive stage (PI's proposal to WA), off by default; CCV_PCA_RX=1.
+    // R1's receive stage (WA re:PI-23 (1)), on by default; CCV_PCA_RX=0 turns it off.
     if (const char *s = std::getenv("CCV_PCA_RX")) c.rx = std::atoi(s) != 0;
     // CCV_PCA_RESTORE_BOUND (WA re:TI-703; TI-777's param, 80 at K = 4); the
     // environment overrides it (0 off).

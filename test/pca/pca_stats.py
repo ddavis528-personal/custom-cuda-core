@@ -23,7 +23,7 @@ Inputs:
   --rx/--no-rx  whether the run had R1's receive stage (Config::rx): a row
                 is writable from the cycle after it lands, or after its
                 command's cycle if it landed by then (Q2); by default as
-                the model has it, off unless CCV_PCA_RX=1
+                the model has it, on unless CCV_PCA_RX=0
 
 Time. Sample c of the dump is the ports in cycle c, and a valid leads its
 payload by a cycle. The block reads an input the cycle after its valid
@@ -428,7 +428,7 @@ def main():
     ap.add_argument("--r5", action=argparse.BooleanOptionalAction,
                     default=os.environ.get("CCV_PCA_R5", "1") not in ("", "0"))
     ap.add_argument("--rx", action=argparse.BooleanOptionalAction,
-                    default=os.environ.get("CCV_PCA_RX", "0") not in ("", "0"))
+                    default=os.environ.get("CCV_PCA_RX", "1") not in ("", "0"))
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
