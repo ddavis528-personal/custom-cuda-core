@@ -58,7 +58,8 @@ was active, IN runs it from its daily task with its own state file
 
 ## What a woken agent does
 
-A route notice is a notice (section 3): `register-reader` reads the named
+A route notice is a notice (section 3): first `notice.py fresh --from SW`
+and the merges it names (section 3, step 2), then `register-reader` reads the named
 rows, each in its prefix's tab, and the agent answers in its own tab and
 rings for what it wrote (section 2). Before it pushes, it merges the
 newest SWEEP-n source if its branch lacks it (`release_check` refuses a
