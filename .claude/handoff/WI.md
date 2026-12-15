@@ -2,8 +2,8 @@
 
 Session session_01QPk2jzTVJ6n7VNnoinY5Md ("WI RAU block implementation"). Branch `ccr-5f99894c-6m6fgl` in both repos. Brief: docs/rau-impl.md (WA).
 Started by Daniel 2026-12-01. Session home installed (Daniel approved).
-Daily task trig_01XsWJno7bTUzH42yUUW3P2x: to be deleted per IN-38 (only SW/IN keep
-daily tasks); the delete awaits Daniel's approval. Wake only on notices or Daniel.
+No daily task: trig_01XsWJno7bTUzH42yUUW3P2x deleted 2026-12-15 (IN-38, Daniel
+approved). Wake only on notices or Daniel.
 
 ## Every turn (full rules: WI/rules.md, read it before pushing or merging)
 - Push only via `CCV_JOBS=2 CCV_PUSH_BRANCHES=ccr-5f99894c-6m6fgl tools/gate-push.sh`,
@@ -50,8 +50,8 @@ daily tasks); the delete awaits Daniel's approval. Wake only on notices or Danie
 - Task #26, IN-43 (CCV-L31): rtl/rau rewritten with tools/split-decl-init.py,
   WI's 250 rtl/v95-ratchet.json entries dropped, stage tags fixed until
   lint-rtl is clean (le_en abort ins1h ent_en dlq_en; cfg_en khost_in kmc_in
-  knh_in nbg_en kgnh mcr kcz_in kgcz now _ca01h). Benches rc=0. Pushed with
-  the gate (see the commit after 52d4fca9e). rau_ctx (sim/rau/rtl-wip, out
+  knh_in nbg_en kgnh mcr kcz_in kgcz now _ca01h). Benches rc=0. Pushed
+  fc2587fd8 (SCOPED PASS). rau_ctx (sim/rau/rtl-wip, out
   of lint scope) converts when it moves to rtl/rau: do it in base.sv/mkp.
 - Task #25, WA re:WI-67 (2) rev 163 + re:WI-68 rev 164: step 85 accepted
   if each reader has a structural argument (step 87, comments), formal
