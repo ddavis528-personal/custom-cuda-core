@@ -418,6 +418,11 @@ module miu_rec #(
   // Each port's record, one-hot, decoded before its flop so the lanes'
   // gather opens on it (MA rev 529: 28.4 NGD at 80 records decoded after).
   logic [NR*NF-1:0] fm_q_cm02h;
+  // Past 64 records the lanes' gather reads its own copies, one per FC
+  // lane groups (MI on MA rev 548: fm_q's 208 loads put the gather at 25.1
+  // NGD at 80 records); fm_q feeds the entries' gather alone.
+  localparam int FC = (NR > 64) ? 4 : 1;
+  logic [FC*NR*NF-1:0] fml_cm02h;
   // The failure tags' L, each with its complement: one copy a port, read
   // only by the lanes of the record its tag names (below).
   (* keep *) logic [NF*LW-1:0] ftl_q_cm02h, ftn_q_cm02h;
@@ -448,6 +453,20 @@ module miu_rec #(
       end
       fv_q_cm02h <= rst_r01h ? '0 : fv_q_cm01h;
     end
+  end
+  if (NR > 64) begin : g_fml
+    (* keep *) logic [FC*NR*NF-1:0] fml_q_cm02h;
+    always_ff @(posedge miu_core_clk) begin
+      if (ft_en_cm02h) begin
+        for (int c = 0; c < FC; c++)
+          for (int j = 0; j < NF; j++)
+            for (int r = 0; r < NR; r++)
+              fml_q_cm02h[(c*NR + r)*NF + j] <= !rst_r01h && fv_q_cm01h[j] && ft_cm01h[j*TW + LW +: RW] == RW'(r);
+      end
+    end
+    assign fml_cm02h = fml_q_cm02h;
+  end else begin : g_fmn
+    assign fml_cm02h = fm_q_cm02h;
   end
   always_ff @(posedge miu_core_clk) begin
     if (bt_en_cm02h) begin
@@ -550,8 +569,12 @@ module miu_rec #(
       d = '0; k = '0;
       fpe_cm02h[j*NE +: NE] = '0;
       for (int r = 0; r < NR; r++) begin
-        d |= {NL*LW{fm_cm02h[r*NF + j]}} & ld_q_cm02h[r*NL*LW +: NL*LW];
-        k |= {NL{fm_cm02h[r*NF + j]}} & bk_q_cm02h[r*NL +: NL];
+        for (int l = 0; l < NL; l++) begin
+          logic m;
+          m = fml_cm02h[((l / (NL / FC))*NR + r)*NF + j];
+          d[l*LW +: LW] |= {LW{m}} & ld_q_cm02h[(r*NL + l)*LW +: LW];
+          k[l] |= m && bk_q_cm02h[r*NL + l];
+        end
         for (int e = 0; e < NE; e++)
           fpe_cm02h[j*NE + e] |= fm_cm02h[r*NF + j] && eh_q_cm02h[r*NE + e] && al_q_cm02h[r];
       end
