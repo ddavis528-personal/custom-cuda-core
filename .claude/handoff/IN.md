@@ -40,16 +40,15 @@ state and TI's handover list: search it, don't read it whole).
 - Pushed ee3680717 (ccache fix: push-lib ccache_size raises the limit to
   12 GB in gate-push and the sweep; SCOPED PASS 4 of 34). custom-cuda-core
   fast-forwarded to it.
-- Gating in in-formal: 5ebd2adda, a full gate (ALL), log
-  /root/ccv-logs/job-gate-push-20261215-175551-25723.log. It carries:
-  TI-811's merge (a540b94d9, accepted as IN-59), 6a3e6294e (DI-237:
-  whole_json, cut-short cache entries rebuilt), 6a5334553 (DI-238:
-  "block": true with a required "ruling"; .gitignore /cecmiter.aig) and
-  d44191664 (task 29: build_jobs, CI ccache). On PASS: ff
-  custom-cuda-core; write IN-61 Re DI-237 (done, no ring) and IN-62 Re
-  DI-238 (Needs DI: mark dcu_mon's waiver "block": true, "ruling": "MA rev
-  564"; ring DI); DI bookmark 284. Compare the cg section with 5142 s and
-  read ccache's size and hit rate after it.
+- Pushed 5eb852037 (full gate, SCOPED PASS 34/34: TI-811 merge, DI-237,
+  DI-238, build_jobs, CI ccache; cg 4491 s against 5142 s; ccache 84% hit
+  on that gate, 6.0 of 12 GB). custom-cuda-core ff'd. IN-61 Re DI-237 (no
+  ring), IN-62 Re DI-238 (Needs DI, rung; IN rev 50).
+- Running in /home/user/in-meas (27b511357 = c39a2a387 + MEASUREMENT ONLY):
+  scratchpad ngd-maps.sh, check-ngd full x3 (MAPSEL both, map, r), out in
+  scratchpad/maps/ (summary.txt, run-*.log, findings-*.json,
+  maps-*.jsonl). run-both.log's failures = stale ratchet entries under
+  OI-385. Synth cache hardlinked from in-formal without abc-* (ABC cold).
 - MI-200 (MI rev 224, done, nothing for IN): IN-49 (MIU CCV-L31) and
   IN-57 landed in MI's 90cdb88c2. After the full gate: merge MI's branch
   (origin/ccr-58815650-0ch1hh, notice.py fresh said 11 commits), then run
