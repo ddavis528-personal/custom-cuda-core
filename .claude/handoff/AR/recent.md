@@ -86,3 +86,4 @@
   - OA 621 (MA to price S1 vs CCV_BAR_RELEASE=0) and the DEC stub refusing a
     guarded arrive (the DEC spec cracks it): nothing new.
   - PF-56 closed; PF-58's bar fails at hold 300 (TI-767).
+- 12-15: SWEEP-8 follow-through closed: daily trigger deleted (Daniel approved), AR 514 answers IN-38.
