@@ -507,8 +507,9 @@ module ooe_rs #(
   logic [N-1:0] rmask_cq02h;
   logic [N-1:0] hcq_cq02h, hc_cq02h, hh_cq02h;   // C9's hit-confirm hold (below)
   logic [N-1:0] clr_cq02h;                       // the columns cleared at this edge: the frees and the held
-  logic         hhv_cq02h;                       // some entry held (hh): the class enables' term, one flop
-  logic         lhv_cq02h;                       // some entry late-held (L1, lf): the same, one flop
+  logic [1:0]   hhv_cq02h;                       // some entry held (hh) that a class's state reads: its enable's term, a flop each
+  logic [1:0]   lhv_cq02h;                       // some entry late-held (L1, lf): the same
+  localparam logic [N-1:0] RCLS = {{(N - NR){1'b0}}, {NR{1'b1}}};   // the RCU class's entries
   logic [N-1:0] lf_cq02h;                        // this cycle's frees that are not confirmations (L1)
   assign rmask_cq02h = valid_cq02h & ~(conf_cq02h & ~hc_cq02h | sqf_cq01h | sqd_cq02h) & ~lga_cq02h;
   always_comb begin
@@ -592,20 +593,24 @@ module ooe_rs #(
   // r below it: F - min(m, G) = r, F the free count below e. F saturates
   // at 2A, G at A. Clocked when their terms move: an edge after either
   // class's enable, or two (vp follows valid by one), pk_en, one flop.
-  logic vl_en_cq02h, pk_en_cq02h;
+  logic vl_en_cq02h, pk_en_cq02h, vlq_cq02h;
+  // vp follows valid by one edge, clocked only when they differ (vl_en);
+  // the pick's terms (valid, vp) moved at the last edge exactly when vp
+  // differs from valid now or did at the last edge (vlq): pk_en (CG-3:
+  // led by the class enables, they changed on 0% and 50% in idle).
+  assign vl_en_cq02h = valid_cq02h != vp_cq02h;
+  assign pk_en_cq02h = vl_en_cq02h || vlq_cq02h;
   logic [P*(A+1)*N-1:0]  gsm_nx_cq02h;
   logic [(A+1)*N-1:0]    psm_nx_cq02h;
   assign {psm_nx_cq02h, gsm_nx_cq02h} = pick_nx(valid_cq02h, vp_cq02h);
   always_ff @(posedge ooe_core_clk) begin
     if (rst_r01h) begin
-      vl_en_cq02h <= 1'b1;
-      pk_en_cq02h <= 1'b1;
+      vlq_cq02h   <= 1'b1;
       gsm_cq02h   <= '0;
       psm_cq02h   <= '0;
       vp_cq02h    <= '0;
     end else begin
-      vl_en_cq02h <= rcu_en_cq01h || miu_en_cq01h;
-      pk_en_cq02h <= rcu_en_cq01h || miu_en_cq01h || vl_en_cq02h;
+      vlq_cq02h   <= vl_en_cq02h;
       if (vl_en_cq02h) vp_cq02h <= valid_cq02h;
       if (pk_en_cq02h) begin
         gsm_cq02h <= gsm_nx_cq02h;
@@ -846,11 +851,17 @@ module ooe_rs #(
     if (rst_r01h) begin
       hcq_cq02h <= '0;
       hh_cq02h <= '0;
-      hhv_cq02h <= 1'b0;
+      hhv_cq02h <= '0;
     end else begin
       hcq_cq02h <= cmn_cq01h;
       hh_cq02h <= conf_cq02h & hc_cq02h;
-      hhv_cq02h <= (conf_cq02h & hc_cq02h) != '0;
+      // By class (CG-3): its own entries, the columns its flags name, or
+      // any, when the class allocates at this edge (a row written at the
+      // free's edge may name the held column, and its flag is not set yet).
+      hhv_cq02h[0] <= (conf_cq02h & hc_cq02h & (RCLS | hr_cq02h)) != '0
+                      || (|req_en_cq01h[A-1:0] && (conf_cq02h & hc_cq02h) != '0);
+      hhv_cq02h[1] <= (conf_cq02h & hc_cq02h & (~RCLS | hm_cq02h)) != '0
+                      || (|req_en_cq01h[P-1:A] && (conf_cq02h & hc_cq02h) != '0);
     end
   end
 
@@ -1093,8 +1104,8 @@ module ooe_rs #(
   assign fl_cq01h = cf_en_cq03h | {N{sq_en_cq01h}};
   // The squash's decode frees in sqd_en's own cycle, both classes, and
   // any column a row names.
-  assign rcu_en_cq01h = |req_en_cq01h[A-1:0] || |fl_cq01h[NR-1:0] || |(fl_cq01h & hr_cq02h) || hhv_cq02h || lhv_cq02h || sqdr_en_cq02h;
-  assign miu_en_cq01h = |req_en_cq01h[P-1:A] || |fl_cq01h[N-1:NR] || |(fl_cq01h & hm_cq02h) || hhv_cq02h || lhv_cq02h || sqdr_en_cq02h;
+  assign rcu_en_cq01h = |req_en_cq01h[A-1:0] || |fl_cq01h[NR-1:0] || |(fl_cq01h & hr_cq02h) || hhv_cq02h[0] || lhv_cq02h[0] || sqdr_en_cq02h;
+  assign miu_en_cq01h = |req_en_cq01h[P-1:A] || |fl_cq01h[N-1:NR] || |(fl_cq01h & hm_cq02h) || hhv_cq02h[1] || lhv_cq02h[1] || sqdr_en_cq02h;
 
   always_ff @(posedge ooe_core_clk) begin
     // The reset state: every entry free, no column with a dependant. The
@@ -1258,12 +1269,13 @@ module ooe_rs #(
     if (rst_r01h) begin
       plr_cq02h <= '0; pcr_cq02h <= '0; plm_cq02h <= '0; pcm_cq02h <= '0;
       psv_cq02h <= 1'b0;
-      lhv_cq02h <= 1'b0;
+      lhv_cq02h <= '0;
     end else if (ps_en_cq02h) begin
       plr_cq02h <= plr_nx_cq02h; pcr_cq02h <= pcr_nx_cq02h;
       plm_cq02h <= plm_nx_cq02h; pcm_cq02h <= pcm_nx_cq02h;
       psv_cq02h <= (lf_cq02h | conf_cq02h) != '0;
-      lhv_cq02h <= lf_cq02h != '0;
+      lhv_cq02h[0] <= (lf_cq02h & (RCLS | hr_cq02h)) != '0 || (|req_en_cq01h[A-1:0] && lf_cq02h != '0);
+      lhv_cq02h[1] <= (lf_cq02h & (~RCLS | hm_cq02h)) != '0 || (|req_en_cq01h[P-1:A] && lf_cq02h != '0);
     end
   end
   logic [LRF-1:0] flr_nx_cq02h;

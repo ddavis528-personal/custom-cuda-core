@@ -478,9 +478,12 @@ module ooe_ren2 #(
       nm = nm + LP'(rq_m_cq02h[l]);
     end
   end
-  logic [R*EW-1:0] e_m_cq03h;
+  // e_m and mem hold fl_palloc's and fl_mem's bits too: (* keep *) on both
+  // copies, or synthesis merges the outputs' registers into these (NGD-7).
+  (* keep *) logic [R*EW-1:0] e_m_cq03h;
   logic [R*4-1:0]  fc_cq03h;
-  logic [R-1:0]    mem_cq03h, grd_cq03h, rq_r_cq03h, rq_m_cq03h, lk_cq03h;
+  (* keep *) logic [R-1:0] mem_cq03h;
+  logic [R-1:0]    grd_cq03h, rq_r_cq03h, rq_m_cq03h, lk_cq03h;
   logic [R*2-1:0]  ln_cq03h;
   (* keep *) logic s3_cq03h;                     // stage 3 holds a request's payload
   always_ff @(posedge ooe_core_clk)

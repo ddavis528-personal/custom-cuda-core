@@ -168,6 +168,24 @@
       "by": "OI",
       "date": "2026-12-07",
       "why": "OA 625 (ii) (OA tab): decq's fill, read from the store in the cycle after the take, its budgets OI's to set; decq measures the fill 12.1 NGD after its flops and the store's other paths 15.6, so the fill is required at 16 and each reader takes it at 16 (P = 220)"
+    },
+    "gname_cq02h": {
+      "arrival": 10.65,
+      "by": "OI",
+      "date": "2026-12-15",
+      "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): rename's ren1n (the r_ copy, an inner helper timed as rename's logic) drives it; ren2 reaches a flop 14.3 after it (the footprint), so it arrives by 10.65 and rename's unit holds its side to that"
+    },
+    "gold_cq02h": {
+      "arrival": 10.55,
+      "by": "OI",
+      "date": "2026-12-15",
+      "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): rename's ren1n (the r_ copy, an inner helper timed as rename's logic) drives it; ren2 reaches a flop 14.4 after it (the footprint), so it arrives by 10.55 and rename's unit holds its side to that"
+    },
+    "src_cq02h": {
+      "arrival": 10.35,
+      "by": "OI",
+      "date": "2026-12-15",
+      "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): rename's ren1n (the r_ copy, an inner helper timed as rename's logic) drives it; ren2 reaches a flop 14.6 after it (the footprint), so it arrives by 10.35 and rename's unit holds its side to that"
     }
   }
 }
