@@ -61,8 +61,13 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
    - New words: 0xB0 MACHINE_CHECK, 0xB4 FAULT_STATUS (fault-record clear),
      0xB8/BC FAULT_SEL/DATA, 0xC0/C4 DEMOTION/PROGRESS_THRESHOLD (50/64).
    - Write class and reset class now separate in the text.
-   Waiting on WA to place kill_limit in RAU's window (AR proposes 0x10,
-   RW_IDLE), and on TI's answer.
+   TI-807 took rev 38 into csr_map.json (RAU window at RAU tab rev 186).
+   AR 524 (.846042), CRU tab rev 39:
+   - CG_BCAST is live.
+   - Fault's two halves: CRU FAULT_SEL/DATA (OOE's report) and RAU
+     FAULT_ID/CTAID (grid tag, ctaid), joined by the host on warp_id.
+   - MACHINE_CHECK is [0] only; the origin lives in RAU KILL_STATUS[9:8].
+   Asked WA to fix 'CRU's fault record reads it' in the RAU tab.
 2. **PF-62 (DCU prefetcher, decided DA rev 144).** Signed off on the model
    (MA-71, S1 -2.18%); move to adopted when DI's dcu_pf_st RTL (DI-227:
    3f824e796) reaches a SWEEP (SW takes it for SWEEP-9). State: AR/recent.md.
