@@ -64,7 +64,7 @@ because those are the ones where a skeleton that reads the field
 
 | Parameter | Value | Churn | Basis |
 |---|---|---|---|
-| `CCV_L_W_CSR_ADDR` | 16 | med | CSR address. A first guess, made only so the common CSR port can be declared: the schema gave csr_req as 'address, write data, write enable' with no widths, and there is no CSR map yet. |
+| `CCV_L_W_CSR_ADDR` | 16 | med | CSR address, the host's: [15:8] the instance, [7:2] the word, [1:0] zero (params/csr_map.json; Q-59, AR 519-521, TI-801). The slot side will narrow to the 6-bit word (TI-801 (2)). |
 
 ### DEC block session -- is class derivable from opcode?
 

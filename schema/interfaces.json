@@ -224,7 +224,7 @@
       "name": "csr_req",
       "dir": "in",
       "width": "CCV_L_W_CSR_ADDR+CCV_W_CSR+1",
-      "doc": "Address, write data, write enable, from CRU, which owns the CSR fabric. CRU's own csr ports are the host side. Width: address + data + write enable (preliminary address).",
+      "doc": "Address, write data, write enable, from CRU, which owns the CSR fabric. CRU's own csr ports are the host side. Width: address + data + write enable. The address is params/csr_map.json's: [15:8] the instance, [7:2] the word (Q-59; AR 519-521). The slot side narrows to the 6-bit word when CRU's host port gets a width of its own (TI-801 (2)); until then every csr_req carries the host's 16 bits.",
       "fabric": {
         "kind": "star",
         "owner": "cru",
@@ -235,7 +235,7 @@
       "name": "csr_rsp",
       "dir": "out",
       "width": "CCV_W_CSR+1",
-      "doc": "Read data, done. Width: read data + done.",
+      "doc": "Read data, done. Width: read data + done. The CSR map (params/csr_map.json; TI-801 (a), AR 521) adds err, a third part, once every block that drives csr_rsp takes the wider port (TI-806): every request completes and nothing holds it, and err marks a dropped write (a cold window's word before CRU's CFG_MODE.quiesced, an RO or reserved word) or an access past a window's last mapped word.",
       "fabric": {
         "kind": "star",
         "owner": "cru",
