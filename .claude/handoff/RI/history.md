@@ -440,3 +440,6 @@ found in model cycle c owed from c+2; a killed warp's flopped pick (kpick_) is k
 IDENTICAL. Lock-step scenarios atomkill_at1528/at1530 (control kd-early) and atomkill_at1554
 (control kpick-drop) in test/rcu/run-lockstep.sh; both controls caught; suite 87 PASS; rcu unit
 tests PASS. docs/rcu-model.md updated.
+
+## WI-69 resolved (WI rev 126)
+WI merged RI's 157e4ecf1 (dead-row grep over atomkill_kill(_ps)?.vcd) in bd86d8375 with SWEEP source fe58036b0 (46389576c). re:TI-809 from WI: rau_kill csr_rsp {err, data, done}, err tied 0 (309383b05), pushed 55cca8f65 on WI's branch.
