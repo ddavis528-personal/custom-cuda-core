@@ -33,17 +33,16 @@ Branch `ccr-564baaef-1wyjsz` in both repos. AR's seed is in git history
 
 ## Bookmarks (tab revs read)
 See the last lines of WA/history.md or the newest sweep line below.
-DA 145, AR 515, OA 663, IS 217, TI 784, OI 576, CP 169, RA 214, RI 143, MA 550, MI 221,
-DI 275, Conv 24, WA 168, WI 117, PI 53, SW 31, IN 37 (12-15). RAU tab 181, PCA tab 98.
+DA 145, AR 516, OA 663, IS 217, TI 786, OI 576, CP 169, RA 214, RI 143, MA 552, MI 221,
+DI 275, Conv 24, WA 170, WI 117, PI 53, SW 31, IN 37 (12-15). RAU tab 182, PCA tab 98.
 Last WA responses row m8yvbw8rqgz.442262 (rev 167). SWEEP-8 source 86671343e merged
 (27211b579). Friday pings: next 12-18 (notice.py ping, then check pongs).
 
 ## Open work, most urgent first
-0. AR 515 / DA rev 145 (PF-63 timed wait, PF-64 MWAIT): WA rev 168 proposal to AR
-   (wait-trigger kind, demote only while ready order non-empty, P applies, fallback
-   unchanged; wake = event ready, wait state in the wake unit per context; spurious
-   wake legal; CCV_DEMOTION_THRESHOLD_WAIT, CCV_RAU_WAKE_LEAD). Only AR rung. On
-   AR's ruling: write the RAU tab section. PF-68 (traps) later.
+0. AR 515/516 waits (PF-63/64): ruled AR 516; RAU tab rev 182 'Waiting warps' written
+   (WA revs 168-170). Wake sources per owner (CRU deadline TI, DCU monitor MA, SYU), ORed in RAU.
+   No disarm (TI-795 (c)). Params proposed: THRESHOLD_WAIT 128, WAKE_LEAD 40. WI model after
+   TI channels + OA status kind. PF-68 (traps) later.
 1. WI-67/68 (RAU, WA/rau.md): step 85's pruned readers need the structural
    argument, compositional proof (A lemmas + B cut PDR) with input contracts
    as bench assertions; WI lists contracts -> WA raises sender-side rows
