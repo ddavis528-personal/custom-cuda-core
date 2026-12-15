@@ -40,3 +40,10 @@
   tiers) and aec209c90 (SW-9). Row at SW rev 30; SW-9, SW-10, SW-11 closed
   at rev 31; notices to all 16 agents. Its route read failed on the weekly
   usage limit (12-13) and ran on 12-15 with SWEEP-9's recovery.
+- **SWEEP-9 (12-14's sweep, run 12-15 after the usage-limit outage).**
+  Release 888801274 from bd1167210, PASS first try; tag local only (remote
+  refuses tags, as before). Merged TI (7; infra branch same tip), WA 2,
+  MI 15, AR 1, MA 1, IN 118; OI in whole through them. Moved after fetch:
+  WI, RH, RA, IS, DI, OA. Pre-check: lint 0, pca_stats 48/3. Row at SW
+  rev 32, no notices. Route 1 (SWEEP-8's, run 12-15 before the sweep) rang
+  DI, MI, OI, PI, RA, RI, TI, WA, WI; none stuck. Relayed DI-229 to RI.

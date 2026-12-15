@@ -313,7 +313,10 @@ STUCK = 3
 
 
 def owner_of(row_id):
-    m = re.match(r"^(?:re:)?([A-Z]{2,5})-\d+$", row_id)
+    # PREFIX-n, or "<TAB> rev N", the name register-reader gives a row with
+    # no ID (a response in MA, WA, WI, PI, RI, RA or TI; SW-12 (2)).
+    m = (re.match(r"^(?:re:)?([A-Z]{2,5})-\d+$", row_id)
+         or re.match(r"^([A-Z]{2,5}) rev \d+$", row_id))
     if not m:
         return None
     return "SW" if m.group(1) == "SWEEP" else m.group(1)
@@ -336,14 +339,21 @@ def route(r, state, digest):
                 ring.setdefault(q, []).append(rid)
                 routed.setdefault(rid, []).append(q)
 
+    # Every answer in this read, applied to the rows already pending and to
+    # the rows this read adds: a row answered in the same read window never
+    # rings (SW-12 (1)).
+    answered = {}
     for d in digest:
         if "re" in d:
-            by = d.get("by") or owner_of(d["id"])
-            e = pend.get(d["re"])
-            if e and by in e["needs"]:
-                e["needs"].remove(by)
-                if not e["needs"]:
-                    del pend[d["re"]]
+            answered.setdefault(d["re"], set()).add(d.get("by") or owner_of(d["id"]))
+    # An answer clears the row it cites, and the rows of the thread that row
+    # opened: WA answered PI rev 49 by citing re:PI-23 (WA-37).
+    for rid, e in list(pend.items()):
+        bys = answered.get(rid, set()) | answered.get(e.get("re"), set())
+        if bys:
+            e["needs"] = [q for q in e["needs"] if q not in bys]
+            if not e["needs"]:
+                del pend[rid]
     for d in digest:
         if not d.get("needs"):
             continue
@@ -351,14 +361,22 @@ def route(r, state, digest):
         if d.get("open", True) is False:
             pend.pop(rid, None)
             continue
+        # "WA (FYI)" or "FYI" anywhere asks nothing of anyone, and a missed
+        # FYI is cheaper than a ring (WA-37). Anything but a prefix with a
+        # session ("OI (done)") falls out below, at the reachable filter.
         needs = set(d["needs"])
+        if any("FYI" in q.upper() for q in d["needs"]):
+            needs = set()
         if needs & {"ALL", "all", "*"}:
             needs = set(r["agents"])
-        needs = sorted(needs - {by, "DA", "—", "-"})
+        needs = sorted(needs - {by, "DA", "—", "-"} - answered.get(rid, set())
+                       - answered.get(d.get("re"), set()))
         if by in IMMEDIATE or not r["agents"].get(by, {}).get("session"):
             add(rid, needs)
             needs = [q for q in needs if q in reachable]
         e = pend.setdefault(rid, {"by": by, "seen": n})
+        if d.get("re"):
+            e["re"] = d["re"]
         e["needs"] = [q for q in needs if q in reachable]
         if not e["needs"]:
             del pend[rid]
@@ -393,8 +411,20 @@ def route_selftest():
             {"id": "TI-801", "needs": ["ALL"]}]
     day2 = [{"id": "OI-90", "re": "OA-17"},                          # OI answered OA-17
             {"id": "WA-5", "needs": ["OI"], "open": False},          # WA closed it
-            {"id": "OA-19", "needs": ["TI"]}]                        # new today: wait
-    day3, day4 = [], []
+            {"id": "OA-19", "needs": ["TI"]},                        # new today: wait
+            {"id": "OA-20", "needs": ["TI", "OI"]},                  # answered in the same
+            {"id": "TI rev 9", "re": "OA-20"},                       # read: TI by its tab,
+            {"id": "OI-91", "re": "OA-20"},                          # OI by its ID (SW-12)
+            {"id": "RH-4", "needs": ["OI"]},                         # no session, but OI
+            {"id": "OI-92", "re": "RH-4"},                           # answered it already
+            {"id": "TI-802", "needs": ["OI (FYI)", "WA"]},           # FYI: rings no one
+            {"id": "TI-803", "needs": ["WA", "FYI"]},
+            {"id": "TI-804", "needs": ["OI (done)", "WA"]},          # WA only
+            {"id": "OA-21", "needs": ["WA"]},                        # a thread WA answers
+            {"id": "OA rev 5", "re": "OA-21", "needs": ["WA"]},      # at its root, not this
+            {"id": "WA-6", "re": "OA-21"},                           # row (WA-37)
+            {"id": "OA rev 6", "re": "OA-30", "needs": ["WA"]}]      # WA answers OA-30
+    day3, day4 = [{"id": "WA-7", "re": "OA-30"}], []             # a route later
 
     def run(fn):
         errs = []
@@ -408,8 +438,8 @@ def route_selftest():
         if ring2 != want2:
             errs.append(f"route 2 rang {ring2}, want {want2}")
         st, ring3, _ = fn(r, st, day3)
-        if ring3 != {"TI": ["OA-19"]}:
-            errs.append(f"route 3 rang {ring3}, want TI for OA-19 only")
+        if ring3 != {"TI": ["OA-19"], "WA": ["TI-804"]}:
+            errs.append(f"route 3 rang {ring3}, want TI for OA-19 and WA for TI-804 only")
         st, ring4, stuck = fn(r, st, day4)
         if ring4:
             errs.append(f"route 4 rang {ring4} again")
@@ -418,6 +448,9 @@ def route_selftest():
         return errs
 
     errs = run(route)
+    for rid, want in (("TI rev 9", "TI"), ("OA-20", "OA"), ("SWEEP-8", "SW"), ("TI rev", None)):
+        if owner_of(rid) != want:
+            errs.append(f"owner_of({rid!r}) is {owner_of(rid)}, want {want}")
     if errs:
         sys.exit("notice.py route selftest: " + "; ".join(errs))
     f = parse(route_notice(r, "OI", ["DA-9", "TI-800"], 3))
@@ -429,7 +462,12 @@ def route_selftest():
         "no-session writers wait": ('by in IMMEDIATE or not r["agents"].get(by, {}).get("session")', 'by in IMMEDIATE'),
         "today's rows rung": ('if e["seen"] < n:', 'if e["seen"] <= n:'),
         "rung again": ('q not in routed.get(rid, [])', 'True'),
-        "answers ignored": ('if e and by in e["needs"]:', 'if False:'),
+        "answers ignored": ('if bys:\n', 'if False:\n'),
+        "same-read answers ignored": (' - answered.get(rid, set())\n', '\n'),
+        "FYI rings": ('needs = set()\n', 'pass\n'),
+        "thread answers ignored": ('| answered.get(e.get("re"), set())', ''),
+        "thread answers ignored today": ('\n                       - answered.get(d.get("re"), set()))', ')'),
+        "tab-rev rows ownerless": ('.add(d.get("by") or owner_of(d["id"]))', '.add(d.get("by"))'),
         "closing ignored": ('if d.get("open", True) is False:', 'if False:'),
         "ALL not expanded": ('if needs & {"ALL", "all", "*"}:', 'if False:'),
         "daily readers rung": ('} - OWN_TIMER', '}'),

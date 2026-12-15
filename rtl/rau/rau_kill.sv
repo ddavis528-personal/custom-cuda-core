@@ -182,9 +182,12 @@ module rau_kill #(
     rstm_cr02h_n <= rst_cr01h_n;
     rstc_cr02h_n <= rst_cr01h_n;
   end
-  wire rst_r02h  = !rstk_cr02h_n;
-  wire m_rst_r02h = !rstm_cr02h_n;
-  wire c_rst_r02h = !rstc_cr02h_n;
+  logic rst_r02h;
+  assign rst_r02h = !rstk_cr02h_n;
+  logic m_rst_r02h;
+  assign m_rst_r02h = !rstm_cr02h_n;
+  logic c_rst_r02h;
+  assign c_rst_r02h = !rstc_cr02h_n;
 
   // ---- Lead captures (1 flop each, ungated, D from the input; WA-33) ----
   logic cfgc_ca01h, stc_ca01h, mdc_ca01h, sendc_ca01h;
@@ -237,7 +240,8 @@ module rau_kill #(
   logic [15:0]   wd_q_ca02h;
   // Pending host kills.
   (* keep *) logic [NG:0]   ph_q_ca02h;
-  wire           phg_ca02h = |ph_q_ca02h[NG-1:0];
+  logic           phg_ca02h;
+  assign phg_ca02h = |ph_q_ca02h[NG-1:0];
   // The mask, this module's copy.
   logic [NW-1:0] mski_q_ca02h;
   // CSRs.
@@ -254,26 +258,44 @@ module rau_kill #(
   logic          rq2_q_ca02h;
 
   // ---- The request's fields (stage 02: the flopped request) --------------
-  wire [7:0]     roff_ca02h = rq_q_ca02h[WCD + 1 +: 8];
-  wire [WCD-1:0] rdat_ca02h = rq_q_ca02h[1 +: WCD];
-  wire           rwe_ca02h  = rq_q_ca02h[0];
-  wire           wr_ca02h   = rq2_q_ca02h & rwe_ca02h;
-  wire w00_ca02h = wr_ca02h & (roff_ca02h == 8'h00);
-  wire w04_ca02h = wr_ca02h & (roff_ca02h == 8'h04);
-  wire w08_ca02h = wr_ca02h & (roff_ca02h == 8'h08);
-  wire w10_ca02h = wr_ca02h & (roff_ca02h == 8'h10);
-  wire w24_ca02h = wr_ca02h & (roff_ca02h == 8'h24);
-  wire w28_ca02h = wr_ca02h & (roff_ca02h == 8'h28);
-  wire w80_ca02h = wr_ca02h & (roff_ca02h == 8'h80);
-  wire w84_ca02h = wr_ca02h & (roff_ca02h == 8'h84);
-  wire w88_ca02h = wr_ca02h & (roff_ca02h == 8'h88);
-  wire wcnt_ca02h = wr_ca02h & (roff_ca02h[7:6] == 2'b01) & (roff_ca02h[1:0] == 2'b00);   // 0x40-0x7C
+  logic [7:0]     roff_ca02h;
+  assign roff_ca02h = rq_q_ca02h[WCD + 1 +: 8];
+  logic [WCD-1:0] rdat_ca02h;
+  assign rdat_ca02h = rq_q_ca02h[1 +: WCD];
+  logic           rwe_ca02h;
+  assign rwe_ca02h = rq_q_ca02h[0];
+  logic           wr_ca02h;
+  assign wr_ca02h = rq2_q_ca02h & rwe_ca02h;
+  logic w00_ca02h;
+  assign w00_ca02h = wr_ca02h & (roff_ca02h == 8'h00);
+  logic w04_ca02h;
+  assign w04_ca02h = wr_ca02h & (roff_ca02h == 8'h04);
+  logic w08_ca02h;
+  assign w08_ca02h = wr_ca02h & (roff_ca02h == 8'h08);
+  logic w10_ca02h;
+  assign w10_ca02h = wr_ca02h & (roff_ca02h == 8'h10);
+  logic w24_ca02h;
+  assign w24_ca02h = wr_ca02h & (roff_ca02h == 8'h24);
+  logic w28_ca02h;
+  assign w28_ca02h = wr_ca02h & (roff_ca02h == 8'h28);
+  logic w80_ca02h;
+  assign w80_ca02h = wr_ca02h & (roff_ca02h == 8'h80);
+  logic w84_ca02h;
+  assign w84_ca02h = wr_ca02h & (roff_ca02h == 8'h84);
+  logic w88_ca02h;
+  assign w88_ca02h = wr_ca02h & (roff_ca02h == 8'h88);
+  logic wcnt_ca02h;   // 0x40-0x7C
+  assign wcnt_ca02h = wr_ca02h & (roff_ca02h[7:6] == 2'b01) & (roff_ca02h[1:0] == 2'b00);
 
   // ---- The kill decision, every cycle ------------------------------------
-  wire kmc_q_ca02h  = kind_q_ca02h[2];
-  wire rkmc_ca02h   = rk_q_ca02h[1];
-  wire kill_ca02h   = kv_q_ca02h | wt_q_ca02h;   // the model's killing()
-  wire [NK-1:0] need_ca02h = rkmc_ca02h ? NEED_MC : NEED_ALL;
+  logic kmc_q_ca02h;
+  assign kmc_q_ca02h = kind_q_ca02h[2];
+  logic rkmc_ca02h;
+  assign rkmc_ca02h = rk_q_ca02h[1];
+  logic kill_ca02h;   // the model's killing()
+  assign kill_ca02h = kv_q_ca02h | wt_q_ca02h;
+  logic [NK-1:0] need_ca02h;
+  assign need_ca02h = rkmc_ca02h ? NEED_MC : NEED_ALL;
 
   // The acks: a level counts only with the current epoch, and only while
   // the kill waits (in kv's cycle the epoch is about to move, and no ack of
@@ -292,50 +314,66 @@ module rau_kill #(
   // CCV_MUT_KEND_EARLY (never defined by a unit, an ngd run or the SV-hosted
   // build) ends on the unlatched ack, which lets kend go at kv + 2.
 `ifdef CCV_MUT_KEND_EARLY
-  wire [NK-1:0] acks_ca02h = ack_q_ca02h | ({NK{wt_q_ca02h}} & cur_ca02h);
+  logic [NK-1:0] acks_ca02h;
+  assign acks_ca02h = ack_q_ca02h | ({NK{wt_q_ca02h}} & cur_ca02h);
 `else
-  wire [NK-1:0] acks_ca02h = ack_q_ca02h;
+  logic [NK-1:0] acks_ca02h;
+  assign acks_ca02h = ack_q_ca02h;
 `endif
-  wire allin_ca02h = wt_q_ca02h & !kv_q_ca02h & ((acks_ca02h & need_ca02h) == need_ca02h);
+  logic allin_ca02h;
+  assign allin_ca02h = wt_q_ca02h & !kv_q_ca02h & ((acks_ca02h & need_ca02h) == need_ca02h);
 
   // The watchdog fires at kill_valid's cycle with kill_limit 0, or once the
   // count reaches kill_limit, an ack still out; never for a machine check.
-  wire fire_en_ca02h = (kv_q_ca02h & lim0_q_ca02h & !kmc_q_ca02h) |
+  logic fire_en_ca02h;
+  assign fire_en_ca02h = (kv_q_ca02h & lim0_q_ca02h & !kmc_q_ca02h) |
                        (wt_q_ca02h & !kv_q_ca02h & !rkmc_ca02h & wdge_q_ca02h);
-  wire fire_ca02h    = fire_en_ca02h & !allin_ca02h;
+  logic fire_ca02h;
+  assign fire_ca02h = fire_en_ca02h & !allin_ca02h;
 
   // Machine-check requests, by origin: CRU's all-ones kill (1), the
   // watchdog (2), PCA's ue (3); the first in the model's order wins, and one
   // while dead, or while a machine check runs, is ignored.
-  wire mcc_ca01h = cfgc_ca01h & kreq_ca01h & (kgrid_ca01h == {WT{1'b1}});
-  wire mcu_ca01h = mdc_ca01h & ue_ca01h;
-  wire mcrun_ca02h = (kv_q_ca02h & kmc_q_ca02h) | (wt_q_ca02h & rkmc_ca02h);
-  wire mcr_ca02h = (mcc_ca01h | mcu_ca01h | fire_ca02h) & !dead_q_ca02h & !mcrun_ca02h;
-  wire [1:0] mco_ca01h = mcc_ca01h ? 2'b01 : mcu_ca01h ? 2'b11 : 2'b10;
+  logic mcc_ca01h;
+  assign mcc_ca01h = cfgc_ca01h & kreq_ca01h & (kgrid_ca01h == {WT{1'b1}});
+  logic mcu_ca01h;
+  assign mcu_ca01h = mdc_ca01h & ue_ca01h;
+  logic mcrun_ca02h;
+  assign mcrun_ca02h = (kv_q_ca02h & kmc_q_ca02h) | (wt_q_ca02h & rkmc_ca02h);
+  logic mcr_ca02h;
+  assign mcr_ca02h = (mcc_ca01h | mcu_ca01h | fire_ca02h) & !dead_q_ca02h & !mcrun_ca02h;
+  logic [1:0] mco_ca01h;
+  assign mco_ca01h = mcc_ca01h ? 2'b01 : mcu_ca01h ? 2'b11 : 2'b10;
 
   // Host kills: the grid entries a request names now (live, not yet taken
   // by a kill, and not among the grids a kill takes this cycle), and the
   // staged grid.
-  wire hreq_ca02h = cfgc_ca01h & kreq_ca01h & (kgrid_ca01h != {WT{1'b1}}) & !dead_q_ca02h;
-  wire taken_all_ca02h = kv_q_ca02h & (kind_q_ca02h != 3'b000);   // a fault or machine check took every grid
+  logic hreq_ca02h;
+  assign hreq_ca02h = cfgc_ca01h & kreq_ca01h & (kgrid_ca01h != {WT{1'b1}}) & !dead_q_ca02h;
+  logic taken_all_ca02h;   // a fault or machine check took every grid
+  assign taken_all_ca02h = kv_q_ca02h & (kind_q_ca02h != 3'b000);
   logic [NG-1:0] hm_ca02h;
   always_comb
     for (int e = 0; e < NG; e++)
       hm_ca02h[e] = hreq_ca02h & glive_ca01h[e] & !gkset_ca01h[e] & !taken_all_ca02h &
                     !((kv_q_ca02h | hk0_q_ca02h) & ph_q_ca02h[e]) &
                     (gtag_ca01h[e * WT +: WT] == kgrid_ca01h);
-  wire hs_ca02h = hreq_ca02h & sgv_ca01h & (sgtag_ca01h == kgrid_ca01h);
+  logic hs_ca02h;
+  assign hs_ca02h = hreq_ca02h & sgv_ca01h & (sgtag_ca01h == kgrid_ca01h);
   // The grid set a host kill starting now takes: the pending bits not taken
   // by the kill of the cycle before, and the match.
-  wire cons_ca02h = kv_q_ca02h | hk0_q_ca02h;
+  logic cons_ca02h;
+  assign cons_ca02h = kv_q_ca02h | hk0_q_ca02h;
   // A pending bit counts only while its entry is live: a done or killed that
   // frees the entry drops it (WA, Q-a of re:WI-48). Here at once; in the
   // register a cycle after kc's group captures the free (fpv_q), well before
   // the entry's next grid's last beat makes it live again (9 beats on). A
   // bit pending past a kill's end is live there (the start in that cycle
   // takes every bit) or already captured, since kc's group runs to kend.
-  wire [NG-1:0] pkm_ca02h = glive_ca01h & {NG{!cons_ca02h}};
-  wire [NG-1:0] phe_ca02h = (ph_q_ca02h[NG-1:0] & pkm_ca02h) | hm_ca02h;
+  logic [NG-1:0] pkm_ca02h;
+  assign pkm_ca02h = glive_ca01h & {NG{!cons_ca02h}};
+  logic [NG-1:0] phe_ca02h;
+  assign phe_ca02h = (ph_q_ca02h[NG-1:0] & pkm_ca02h) | hm_ca02h;
   // Its first cycle (t to t + 1): the 8-bit slot mask, each LIVE slot's
   // bit, registered; no LIVE slot, no broadcast. The broadcast's test reads
   // each entry's LIVE-slot bit, off the grid set's path.
@@ -350,9 +388,11 @@ module rau_kill #(
         egl_ca01h[e] |= slive_ca01h[s] & (sgrid_ca01h[s * WGE +: WGE] == WGE'(e));
     end
   end
-  wire bc_ca02h = |(phe_ca02h & egl_ca01h);
+  logic bc_ca02h;
+  assign bc_ca02h = |(phe_ca02h & egl_ca01h);
   logic [NS-1:0] slm_q_ca02h;
-  wire slm_en_ca02h = cfgc_ca01h | phg_ca02h;   // a host kill can start only then
+  logic slm_en_ca02h;   // a host kill can start only then
+  assign slm_en_ca02h = cfgc_ca01h | phg_ca02h;
   always_ff @(posedge rau_core_clk) begin
     if (slm_en_ca02h) slm_q_ca02h <= hsl_ca02h;
   end
@@ -366,7 +406,8 @@ module rau_kill #(
                       ((kind_q_ca02h == 3'b001) | slm_q_ca02h[cslot_ca01h[w * WSL +: WSL]]));
   // In a kill's mask this cycle: kv's cycle reads the mask being formed,
   // the wait the internal mask copy (indexed first, so no mux shares D).
-  wire inm_ca02h = (kv_q_ca02h & mskd_ca02h[stw_ca01h]) |
+  logic inm_ca02h;
+  assign inm_ca02h = (kv_q_ca02h & mskd_ca02h[stw_ca01h]) |
                    (!kv_q_ca02h & wt_q_ca02h & mski_q_ca02h[stw_ca01h]);
 
   // A fault: dropped while dead, for a context in the running kill's mask,
@@ -374,25 +415,35 @@ module rau_kill #(
   // The mask test only decides whether the fault is kept: a fault starts
   // only with no kill running, when no context is in a mask, so the start
   // reads the fault without it.
-  wire fb_ca02h    = stc_ca01h & ft_ca01h & !dead_q_ca02h & !mcr_ca02h;
-  wire fault_ca02h = fb_ca02h & !inm_ca02h;
+  logic fb_ca02h;
+  assign fb_ca02h = stc_ca01h & ft_ca01h & !dead_q_ca02h & !mcr_ca02h;
+  logic fault_ca02h;
+  assign fault_ca02h = fb_ca02h & !inm_ca02h;
 
   // Start: a machine check preempts; anything else waits for no kill.
-  wire can_ca02h   = !dead_q_ca02h & !kill_ca02h;
-  wire fst_ca02h   = !mcr_ca02h & can_ca02h & (pf_q_ca02h | fb_ca02h);
-  wire hst_ca02h   = !mcr_ca02h & can_ca02h & !(pf_q_ca02h | fb_ca02h) & (|phe_ca02h);
-  wire kvd_ca02h   = mcr_ca02h | fst_ca02h | (hst_ca02h & bc_ca02h);
-  wire hk0d_ca02h  = hst_ca02h & !bc_ca02h;
-  wire [2:0] kndd_ca02h = mcr_ca02h ? {1'b1, mco_ca01h} : 3'(fst_ca02h);
+  logic can_ca02h;
+  assign can_ca02h = !dead_q_ca02h & !kill_ca02h;
+  logic fst_ca02h;
+  assign fst_ca02h = !mcr_ca02h & can_ca02h & (pf_q_ca02h | fb_ca02h);
+  logic hst_ca02h;
+  assign hst_ca02h = !mcr_ca02h & can_ca02h & !(pf_q_ca02h | fb_ca02h) & (|phe_ca02h);
+  logic kvd_ca02h;
+  assign kvd_ca02h = mcr_ca02h | fst_ca02h | (hst_ca02h & bc_ca02h);
+  logic hk0d_ca02h;
+  assign hk0d_ca02h = hst_ca02h & !bc_ca02h;
+  logic [2:0] kndd_ca02h;
+  assign kndd_ca02h = mcr_ca02h ? {1'b1, mco_ca01h} : 3'(fst_ca02h);
 
   // The start's flops change only when a start is possible (a request's
   // capture, a pending kill or fault, a running kill's watchdog) or to fall
   // back; each output's flop is a kept copy of the one the decisions read
   // (NGD-7).
-  wire st_en_ca02h = cfgc_ca01h | stc_ca01h | mdc_ca01h | pf_q_ca02h | phg_ca02h |
+  logic st_en_ca02h;
+  assign st_en_ca02h = cfgc_ca01h | stc_ca01h | mdc_ca01h | pf_q_ca02h | phg_ca02h |
                      kv_q_ca02h | hk0_q_ca02h | wt_q_ca02h | fl_q_ca02h;
   (* keep *) logic       kvo_q_ca02h, hk0o_q_ca02h, pfo_q_ca02h;
-  wire pfd_ca02h = (pf_q_ca02h | fault_ca02h) & !fst_ca02h & !mcr_ca02h;
+  logic pfd_ca02h;
+  assign pfd_ca02h = (pf_q_ca02h | fault_ca02h) & !fst_ca02h & !mcr_ca02h;
   (* keep *) logic [2:0] kindo_q_ca02h;
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) begin
@@ -423,10 +474,13 @@ module rau_kill #(
   // bits; a machine check the staged one too), and the staged grid's bit
   // cleared at its last beat.
   // fpv_q (a free captured while a kill runs) also enables it.
-  wire ph_en_ca02h = cfgc_ca01h | (cons_ca02h & phg_ca02h) | (|fpv_q_ca02h) |
+  logic ph_en_ca02h;
+  assign ph_en_ca02h = cfgc_ca01h | (cons_ca02h & phg_ca02h) | (|fpv_q_ca02h) |
                      (ph_q_ca02h[NG] & (sendc_ca01h | (kv_q_ca02h & kmc_q_ca02h)));
-  wire stclr_ca02h = sendc_ca01h | (kv_q_ca02h & kmc_q_ca02h);
-  wire [NG:0] phd_ca02h = {(ph_q_ca02h[NG] & !stclr_ca02h) | hs_ca02h,
+  logic stclr_ca02h;
+  assign stclr_ca02h = sendc_ca01h | (kv_q_ca02h & kmc_q_ca02h);
+  logic [NG:0] phd_ca02h;
+  assign phd_ca02h = {(ph_q_ca02h[NG] & !stclr_ca02h) | hs_ca02h,
                            (ph_q_ca02h[NG-1:0] & ~fpv_q_ca02h & {NG{!cons_ca02h}}) | hm_ca02h};
   (* keep *) logic [NG:0] pho_q_ca02h;
   always_ff @(posedge rau_core_clk) begin
@@ -442,15 +496,22 @@ module rau_kill #(
   // ---- The waiting kill --------------------------------------------------
   // The watchdog's compare reads kill_limit - 1, kept beside kill_limit, so
   // the next count's compare is the present count's: count + 1 >= limit.
-  wire kc_en_ca02h = kv_q_ca02h | wt_q_ca02h | kend_q_ca02h;
-  wire [15:0] wdn_ca02h = kv_q_ca02h ? 16'h0001 : wd_q_ca02h + 16'(wd_q_ca02h != 16'hFFFF);
-  wire wdged_ca02h = (kv_q_ca02h & lim1_q_ca02h) |
+  logic kc_en_ca02h;
+  assign kc_en_ca02h = kv_q_ca02h | wt_q_ca02h | kend_q_ca02h;
+  logic [15:0] wdn_ca02h;
+  assign wdn_ca02h = kv_q_ca02h ? 16'h0001 : wd_q_ca02h + 16'(wd_q_ca02h != 16'hFFFF);
+  logic wdged_ca02h;
+  assign wdged_ca02h = (kv_q_ca02h & lim1_q_ca02h) |
                      (!kv_q_ca02h & (lim0_q_ca02h | (wd_q_ca02h >= lm1_q_ca02h)));
-  wire wtd_ca02h   = kv_q_ca02h | (wt_q_ca02h & !allin_ca02h);
-  wire deadd_ca02h = dead_q_ca02h | (allin_ca02h & rkmc_ca02h);
-  wire [1:0] rkd_ca02h = ({2{kv_q_ca02h}} & {kmc_q_ca02h, !kmc_q_ca02h & kind_q_ca02h[0]}) |
+  logic wtd_ca02h;
+  assign wtd_ca02h = kv_q_ca02h | (wt_q_ca02h & !allin_ca02h);
+  logic deadd_ca02h;
+  assign deadd_ca02h = dead_q_ca02h | (allin_ca02h & rkmc_ca02h);
+  logic [1:0] rkd_ca02h;
+  assign rkd_ca02h = ({2{kv_q_ca02h}} & {kmc_q_ca02h, !kmc_q_ca02h & kind_q_ca02h[0]}) |
                          ({2{!kv_q_ca02h}} & rk_q_ca02h);
-  wire [WE-1:0] epd_ca02h = ep_q_ca02h + WE'(kv_q_ca02h);
+  logic [WE-1:0] epd_ca02h;
+  assign epd_ca02h = ep_q_ca02h + WE'(kv_q_ca02h);
   (* keep *) logic          wto_q_ca02h, deado_q_ca02h;
   (* keep *) logic [1:0]    rko_q_ca02h;
   (* keep *) logic [WE-1:0] epo_q_ca02h;
@@ -489,7 +550,8 @@ module rau_kill #(
   // ---- The mask and its copies (from t + 2, held to the next kill) -------
   // NMC copies for the outputs and one, the last, for this module's own test.
   (* keep *) logic [NW-1:0] msk_q_ca02h [NMC + 1];
-  wire msk_en_ca02h = kv_q_ca02h;
+  logic msk_en_ca02h;
+  assign msk_en_ca02h = kv_q_ca02h;
   assign mski_q_ca02h = msk_q_ca02h[NMC];
   for (genvar c = 0; c <= NMC; c++) begin : g_msk
     always_ff @(posedge rau_core_clk) begin
@@ -505,9 +567,12 @@ module rau_kill #(
   // The watchdog writes the acks still out and its origin; a machine check
   // from CRU or PCA writes its origin and clears the acks (it names none);
   // a write of ones clears.
-  wire mco_kv_ca02h = kv_q_ca02h & kmc_q_ca02h & (kind_q_ca02h[1:0] != 2'b10);
-  wire stk_en_ca02h = fire_en_ca02h | mco_kv_ca02h | (w04_ca02h & (|stk_q_ca02h));
-  wire [NK-1:0] out_ca02h = kv_q_ca02h ? NEED_ALL : (need_ca02h & ~ack_q_ca02h);
+  logic mco_kv_ca02h;
+  assign mco_kv_ca02h = kv_q_ca02h & kmc_q_ca02h & (kind_q_ca02h[1:0] != 2'b10);
+  logic stk_en_ca02h;
+  assign stk_en_ca02h = fire_en_ca02h | mco_kv_ca02h | (w04_ca02h & (|stk_q_ca02h));
+  logic [NK-1:0] out_ca02h;
+  assign out_ca02h = kv_q_ca02h ? NEED_ALL : (need_ca02h & ~ack_q_ca02h);
   always_ff @(posedge rau_core_clk) begin
     if (c_rst_r02h) stk_q_ca02h <= '0;
     else if (stk_en_ca02h)
@@ -518,7 +583,8 @@ module rau_kill #(
   end
 
   // ---- The request, flopped; RW CSRs -------------------------------------
-  wire rq_en_ca01h = csrc_ca01h;
+  logic rq_en_ca01h;
+  assign rq_en_ca01h = csrc_ca01h;
   always_ff @(posedge rau_core_clk) begin
     if (rq_en_ca01h) rq_q_ca02h <= csrq_ca01h;
   end
@@ -526,7 +592,8 @@ module rau_kill #(
     if (c_rst_r02h) rq2_q_ca02h <= 1'b0;
     else rq2_q_ca02h <= csrc_ca01h;
   end
-  wire rw_en_ca02h = w00_ca02h | w10_ca02h | w24_ca02h | w28_ca02h;
+  logic rw_en_ca02h;
+  assign rw_en_ca02h = w00_ca02h | w10_ca02h | w24_ca02h | w28_ca02h;
   always_ff @(posedge rau_core_clk) begin
     if (c_rst_r02h) begin
       lim_q_ca02h  <= 16'(KILL_LIMIT);
@@ -567,15 +634,23 @@ module rau_kill #(
   logic [4:0]      fwic_q_ca02h;
   logic [WW-1:0]   fwp_q_ca02h;
   logic [WSL-1:0]  fsl_q_ca02h;
-  wire flat_ca02h = fl_q_ca02h & !fv_q_ca02h;
-  wire fid_en_ca02h = flat_ca02h | (w08_ca02h & fv_q_ca02h) | f2_q_ca02h;
-  wire fvis_ca02h = fv_q_ca02h & !f2_q_ca02h;
+  logic flat_ca02h;
+  assign flat_ca02h = fl_q_ca02h & !fv_q_ca02h;
+  logic fid_en_ca02h;
+  assign fid_en_ca02h = flat_ca02h | (w08_ca02h & fv_q_ca02h) | f2_q_ca02h;
+  logic fvis_ca02h;
+  assign fvis_ca02h = fv_q_ca02h & !f2_q_ca02h;
   // Indexed selects (a balanced mux, not a priority chain).
-  wire [WSL-1:0] fsl_ca01h = cslot_ca01h[fw_ca01h * WSL +: WSL];
-  wire [4:0]     fwc_ca01h = cwic_ca01h[fw_ca01h * 5 +: 5];
-  wire [WGE-1:0] fge_ca02h = sgrid_ca01h[fsl_q_ca02h * WGE +: WGE];
-  wire [WCT-1:0] fct_ca02h = sctaid_ca01h[fsl_q_ca02h * WCT +: WCT];
-  wire [WT-1:0]  ftg_ca02h = gtag_ca01h[fge_ca02h * WT +: WT];
+  logic [WSL-1:0] fsl_ca01h;
+  assign fsl_ca01h = cslot_ca01h[fw_ca01h * WSL +: WSL];
+  logic [4:0]     fwc_ca01h;
+  assign fwc_ca01h = cwic_ca01h[fw_ca01h * 5 +: 5];
+  logic [WGE-1:0] fge_ca02h;
+  assign fge_ca02h = sgrid_ca01h[fsl_q_ca02h * WGE +: WGE];
+  logic [WCT-1:0] fct_ca02h;
+  assign fct_ca02h = sctaid_ca01h[fsl_q_ca02h * WCT +: WCT];
+  logic [WT-1:0]  ftg_ca02h;
+  assign ftg_ca02h = gtag_ca01h[fge_ca02h * WT +: WT];
   always_ff @(posedge rau_core_clk) begin
     if (c_rst_r02h) begin
       fv_q_ca02h <= 1'b0;
@@ -605,7 +680,8 @@ module rau_kill #(
                        (kv_q_ca02h | hk0_q_ca02h) & (kind_q_ca02h == 3'b000)};
   assign cclr_ca02h = {w88_ca02h, w84_ca02h, w80_ca02h};
   for (genvar i = 0; i < 3; i++) begin : g_cnt
-    wire cnt_en_ca02h = cinc_ca02h[i] | (cclr_ca02h[i] & (|cnt_q_ca02h[i]));
+    logic cnt_en_ca02h;
+    assign cnt_en_ca02h = cinc_ca02h[i] | (cclr_ca02h[i] & (|cnt_q_ca02h[i]));
     always_ff @(posedge rau_core_clk) begin
       if (c_rst_r02h) cnt_q_ca02h[i] <= '0;
       else if (cnt_en_ca02h)
@@ -618,7 +694,8 @@ module rau_kill #(
   // An outside counter is read where the request lands, by its offset
   // decoded from the payload (an AND-OR, so the counters go almost straight
   // into a flop), and answered with the rest a cycle later.
-  wire [7:0] qoff_ca01h = csrq_ca01h[WCD + 1 +: 8];
+  logic [7:0] qoff_ca01h;
+  assign qoff_ca01h = csrq_ca01h[WCD + 1 +: 8];
   logic [31:0] ocs_ca01h;
   always_comb begin
     ocs_ca01h = '0;
@@ -649,7 +726,8 @@ module rau_kill #(
   logic [WCD:0] rsp_q_ca02h;
   logic         ccv_q_ca02h;
   logic [3:0]   cci_q_ca02h;
-  wire rsp_en_ca02h = rq2_q_ca02h | rsp_q_ca02h[0];
+  logic rsp_en_ca02h;
+  assign rsp_en_ca02h = rq2_q_ca02h | rsp_q_ca02h[0];
   always_ff @(posedge rau_core_clk) begin
     if (c_rst_r02h) begin
       rsp_q_ca02h <= '0;
