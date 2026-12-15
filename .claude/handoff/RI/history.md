@@ -423,3 +423,5 @@
 5. At bank assembly: row 135's gate (RA rev 80), rcu_r pr_orow output, block CG totals
    (lead/credit waiver flops charged; sum of parts), block NGD for lane_rcu_res, write_row_named vs ZROW.
 6. Remove worktrees ri-wt2, ri-wt3 when done.
+
+- CCV-L31 (IN-43, SW-10) done: SWEEP-8 source 86671343e merged; split-decl-init.py on RI's 11 files; 198 entries dropped from rtl/v95-ratchet.json; 55a629192 pushed, SCOPED PASS 14/34 (verify-55a629192-20261215-0231.log). RI-106 (rev 145) told IN; notice sent.

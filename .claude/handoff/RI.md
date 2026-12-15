@@ -10,9 +10,9 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
 - Branch ccr-888218a3-20cauz in /home/user/custom-cuda-core. Scratch worktree /home/user/ri-r5
   (16049adc + PI's 958e5a34) is disposable. Compiler repo read only.
 - session-home installed (Daniel OK'd 2026-11-04, re-run 2026-11-06 after the merge: 350k window; re-installed 12-05 after the container change, hook verified);
-  --check matches.
-- Daily task trig_01YVAyULgv3K9NymwVJXZybD (02:31 America/Los_Angeles): the register skill (section 5,
-  Daniel 2026-12-12) says delete it once the SW tab shows the route running; RI then wakes only on a notice.
+  --check differs since the SWEEP-8 merge (autoCompactWindow, env): re-run needs Daniel's OK.
+- No daily task: trig_01YVAyULgv3K9NymwVJXZybD deleted 12-15 with Daniel's grant (register skill section 5,
+  Daniel 2026-12-12); RI wakes only on a notice or SW's route ring.
 - Toolchain: ./tools/setup-toolchain.sh (log ~/ccv-logs/setup-toolchain.log); Yosys 0.71 installed.
 
 ## Rules applied every turn (full text: RI/rules.md)
@@ -26,12 +26,11 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
 - (update when a gate is running: job log and background wait id)
 
 ## Open work, most urgent first
-- CCV-L31 (IN-43, SW-10): SWEEP-8 source 86671343e merged 12-15; tools/split-decl-init.py run on RI's 11 files, its 198 entries dropped from rtl/v95-ratchet.json, lint 0 findings. Push with the gate, then tell IN (re:IN-43 acked rev 142).
 - RI-85 (20): RA-214 agrees option (c) (RCU's gate on real wakes is the lock-step bench's) but keeps it open: close it with a gated SV-hosted run (RCU gate live) once PCA's RTL is in the SV top (option (b) then). re:TI-793 rev 143.
-- Delete the daily task once the SW tab shows the route running (see Who and setup).
+- Cleanup when convenient: remove scratch worktree /home/user/ri-r5.
 
 ## Register
-Bookmarks (12-13): Conventions 24, AR 513, OA 663, IS 217, TI 784, OI 576, CP 169, DA 144, RA 214, RI 143, MA 550, MI 221, DI 271, WA 167, WI 117 (a6f35a42-72ad), PI 50 (a7a89d54-1290), SW 26 (8e904ad0-1626), IN 37 (a6dde2ca-33a6; session_01QPk2jw3NtEVZmPabxMgFrF). Newest merged: SWEEP-8 (source 86671343e on ccr-b38c7f66-le34d0).
+Bookmarks (12-13): Conventions 24, AR 513, OA 663, IS 217, TI 784, OI 576, CP 169, DA 144, RA 214, RI 145, MA 550, MI 221, DI 271, WA 167, WI 117 (a6f35a42-72ad), PI 50 (a7a89d54-1290), SW 26 (8e904ad0-1626), IN 37 (a6dde2ca-33a6; session_01QPk2jw3NtEVZmPabxMgFrF). Newest merged: SWEEP-8 (source 86671343e on ccr-b38c7f66-le34d0).
 
 ## Index
 - RI/rules.md: working rules beyond CLAUDE.md, rulings, DA's zero-cycle bar, dates, who to ask. Read before a split gate, a waiver, or a zero-cycle end.
