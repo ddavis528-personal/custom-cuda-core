@@ -1,5 +1,5 @@
 {
- "_comment": "Clock-gating and logic-depth units for PI's PCA RTL (tools/check-cg.py, tools/check-ngd.py; docs/rtl-coding-style.md, 'Local clock gating' and 'Logic depth'), one per module of docs/pca-rtl-partition.md. Each bench is the module's value-model bench (test/pca/*_tb.cpp) in its --cg mode, built by test/pca/cg-build.sh at the unit's parameters: idle is reset and then no work, medium demotions, restores and states at about a third of high's rate, high a command and a state most cycles with a kill every hundred. pca_div is the divergence landing (C): the 1,056-flop capture, the RF write or drop at L+1, the fet_pca_mig credit, div_in at L+2 and the open-set and dead-mask copy (Q8), at its one size. pca_eng is the engine (docs/pca-rtl-partition.md, pca_eng), built a step at a time: step 1 is the demotion's write side (the receive slots, encoded at landing (R1), the direction-0 places, Q2's placement, the write decision and the rcu_pca_mig credit); its medium and high are demotions alone until the reads land.",
+ "_comment": "Clock-gating and logic-depth units for PI's PCA RTL (tools/check-cg.py, tools/check-ngd.py; docs/rtl-coding-style.md, 'Local clock gating' and 'Logic depth'), one per module of docs/pca-rtl-partition.md. Each bench is the module's value-model bench (test/pca/*_tb.cpp) in its --cg mode, built by test/pca/cg-build.sh at the unit's parameters: idle is reset and then no work, medium demotions, restores and states at about a third of high's rate, high a command and a state most cycles with a kill every hundred. pca_div is the divergence landing (C): the 1,056-flop capture, the RF write or drop at L+1, the fet_pca_mig credit, div_in at L+2 and the open-set and dead-mask copy (Q8), at its one size. pca_eng is the engine (docs/pca-rtl-partition.md, pca_eng), built a step at a time: step 1 is the demotion's write side (the receive slots, encoded at landing (R1), the direction-0 places, Q2's placement, the write decision and the rcu_pca_mig credit), step 2 the restore's read side (the restore queue, the read decision with B1, B3 and R9, the pipe to s+4 with the decode, the skid, and the pca_rcu_mig and pca_fet_mig senders); its medium and high are demotions and restores, with no kill until step 3.",
  "units": [
   {
    "name": "pca_div",
@@ -24,7 +24,11 @@
    "files": [
     "rtl/generated/ccv_params_pkg.sv",
     "rtl/common/ccv_common_cr_dst.sv",
+    "rtl/common/ccv_common_cr_go.sv",
+    "rtl/common/ccv_common_cr_nxt.sv",
     "rtl/common/ccv_common_secded_enc.sv",
+    "rtl/common/ccv_common_secded_syn.sv",
+    "rtl/common/ccv_common_secded_fix.sv",
     "rtl/pca/pca_eng.sv"
    ],
    "params": {},

@@ -81,10 +81,12 @@ module sram_fx #(
 
   logic        rst_q, v_q, c_q, rv1_q, rv_q, rv2_q, o_v_q;
   logic [AW-1:0] ptr_q;
-  wire         c1 = c_q & ptr_q[0];   // the 1rw's command: every other at most
+  logic         c1;   // the 1rw's command: every other at most
+  assign c1 = c_q & ptr_q[0];
   logic [15:0] op_q;
   logic [15:0] acc_q, acc2_q, out_q;
-  wire         ld_en = v_q;
+  logic         ld_en;
+  assign ld_en = v_q;
 
   always_ff @(posedge clk) begin
     rst_q <= rst;
@@ -110,18 +112,25 @@ module sram_fx #(
   logic [31:0]    prod;
   assign prod = {op_q, ptr_q[AW-1:0], op_q[AW-1:0], 2'b01} * {op_q[7:0], op_q[15:8], ~op_q};
   assign addr = DEEP_IDX != 0 ? prod[16 +: AW] : op_q[AW-1:0] + ptr_q;
-  wire            ce = EN_IN[0] ? in_v : RST_CE != 0 ? c1 & ~rst_q : c1;
-  wire            we = EN_IN[2] ? in_v : op_q[15];
+  logic            ce;
+  assign ce = EN_IN[0] ? in_v : RST_CE != 0 ? c1 & ~rst_q : c1;
+  logic            we;
+  assign we = EN_IN[2] ? in_v : op_q[15];
   logic [W-1:0]   wdata;
   logic [W-1:0]   rdata;
 
   // -- the register file ------------------------------------------------------------
-  wire            re2 = EN_IN[1] ? in_v : c_q;
-  wire            we2 = c_q & op_q[14];
-  wire [AW2-1:0]  raddr2 = op_q[AW2-1:0];
-  wire [AW2-1:0]  waddr2 = op_q[AW2-1:0] ^ ptr_q[AW2-1:0];
+  logic            re2;
+  assign re2 = EN_IN[1] ? in_v : c_q;
+  logic            we2;
+  assign we2 = c_q & op_q[14];
+  logic [AW2-1:0]  raddr2;
+  assign raddr2 = op_q[AW2-1:0];
+  logic [AW2-1:0]  waddr2;
+  assign waddr2 = op_q[AW2-1:0] ^ ptr_q[AW2-1:0];
   logic [W2-1:0]  wdata2;
-  wire [W2/8-1:0] wmask2 = {(W2 / 8){1'b1}} ^ {{(W2 / 8 - 1){1'b0}}, op_q[13]};
+  logic [W2/8-1:0] wmask2;
+  assign wmask2 = {(W2 / 8){1'b1}} ^ {{(W2 / 8 - 1){1'b0}}, op_q[13]};
   logic [W2-1:0]  rdata2;
 
   // Write data: every bit its own parity of the command and the pointer,
@@ -136,7 +145,8 @@ module sram_fx #(
     h = h ^ (h >> 13);
     mix = h[22:0] | 23'h1;
   endfunction
-  wire [22:0] din = 23'({ptr_q, op_q});
+  logic [22:0] din;
+  assign din = 23'({ptr_q, op_q});
   for (genvar i = 0; i < W; i++) begin : g_wd
     assign wdata[i] = ^(din & mix(i));
   end
@@ -148,7 +158,8 @@ module sram_fx #(
   // macros need, every one from this module's flops (CG-5).
   logic mclk;
   if (ACG != 0) begin : g_acg
-    wire acg_en = ACG == 2 ? 1'b1 : c_q | rv1_q;
+    logic acg_en;
+    assign acg_en = ACG == 2 ? 1'b1 : c_q | rv1_q;
     ccv_common_array_cg u_acg (.clk, .en(acg_en), .test_en(1'b0), .gclk(mclk));
   end else begin : g_raw
     assign mclk = clk;
@@ -168,8 +179,13 @@ module sram_fx #(
     logic          rd_pend_q;
     logic [W2-1:0] mem2_q [D2];
     logic [W2-1:0] rdata2_q;
-    wire           wr_en = ce & we, rd_en = ce & ~we, rd_done_en = rd_pend_q;
-    wire           wr2_en = we2, rd2_en = re2;
+    logic           wr_en, rd_en, rd_done_en;
+    assign wr_en = ce & we;
+    assign rd_en = ce & ~we;
+    assign rd_done_en = rd_pend_q;
+    logic           wr2_en, rd2_en;
+    assign wr2_en = we2;
+    assign rd2_en = re2;
     always_ff @(posedge clk) begin
       if (wr_en) mem_q[addr] <= wdata;
     end
@@ -213,9 +229,13 @@ module sram_fx #(
     assign rd2[j] = ^col2;
   end
   assign rmul = rd * rdata[W-1 -: 16];
-  wire  [15:0] rd_use = DEEP_RD != 0 ? rmul :
+  logic  [15:0] rd_use;
+  assign rd_use = DEEP_RD != 0 ? rmul :
                         FOLD_RD != 0 || MACRO == 0 ? rd : rdata[15:0];
-  wire         acc_en = rv_q, acc2_en = rv2_q, out_en = o_v_q;
+  logic         acc_en, acc2_en, out_en;
+  assign acc_en = rv_q;
+  assign acc2_en = rv2_q;
+  assign out_en = o_v_q;
 
   always_ff @(posedge clk) begin
     if (acc_en) acc_q <= {acc_q[14:0], ~acc_q[15]} ^ rd_use;

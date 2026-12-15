@@ -1,0 +1,49 @@
+# SW history (append only; settled state moved from SW.md word for word, 2026-12-15)
+
+- **SWEEP-8 not released (12-13), waiting on Daniel (SW-11).** Two design
+  reds: (1) 86dc09db, all but OI: pca_stats PI+DI (SW-10) and CCV-L31 lint on
+  DI's 6 dcu files (also on MI, TI both, OI); (2) redo 5de528c9 skipping DI,
+  MI, TI x2, OI: CCV-L31 in PI's new test/pca/fv_eng.sv (a7f755852, pushed
+  after SW's pre-check). Branch reset to 85d59d0ef. Daniel to choose: a third
+  run skipping PI too, or wait for SWEEP-9. DI's bundle (839341ac4, CCV-L31
+  converted; DI-225) and PI's fix 7c753387 go to SWEEP-9. Lesson: pre-check
+  lint right before launching, on the fetched tips the sweep will use.
+- **Pending on release (IN-37, IN-35; Daniel 2026-12-12):** once a released
+  SWEEP carries 74d1b2335 (IN's branch; expected in SWEEP-8): after every
+  sweep gate, released or not, run the register route as the last step
+  (docs/sweep-integrator.md step 4, register skill ref/route.md:
+  register-reader route read, `notice.py route`, send what it prints, then
+  `--write`); fold the step into this file and say "the route runs" in that
+  SWEEP-n row (IN-38's agents wait for it). Same sweep: tier this handoff
+  per .claude/handoff/README.md (f60e924bb). SW has no Friday pings to drop.
+- **Last: SWEEP-7** (exception, IN-28; notices sent to all 16): IN's
+  branch alone (d86b1142, Yosys 0.71 / read_slang, with TI's 0691569a5 and
+  IN's e93106e7), every other branch in --skip. Release d9f2993b from
+  4d27eadc, RESUMED PASS 32/33: the first run was red only in s1a
+  (check-detach bg-run claim, load race; SW-9, IN fixed it in aec209c90, not
+  yet released). cg 1.4 h, ngd 0.9 h. It stands as 12-12's sweep: the 01:13
+  trigger on 12-12 starts no second sweep; the next regular one is 12-13's.
+  This container has Yosys 0.71 (built with IN's setup-toolchain.sh before
+  the sweep: a toolchain switch must be installed before the gate starts).
+- SWEEP-6: release cee12a7c from 13c2c8b7; PASS first try, ngd 3.1 h,
+  cg 1.1 h. Left out TI, DI (check-kernel.sh), AR (perf-register.md).
+- SWEEP-5: release f3e630e4 from 7c186691; RESUMED PASS (restart), ngd
+  1.9 h, cg 1.0 h.
+- SWEEP-4: release 10645daf from cb08321a; fully serial, about 9 h
+  (ngd 5.2 h, cg 1.6 h).
+- SWEEP-3: release 667b00b8 from aee89824 (out of cycle, TI-756).
+- **SWEEP-8 (12-13, exception, Daniel: critical infrastructure).** Third
+  run, after two design reds (SW-10, SW-11). Release 9958d298c from
+  86671343e, clean PASS (cg 3448 s, ngd 3489 s). Merged RA, IS, IN, WA, DI,
+  WI, AR, RI, OA, RH, PI, MA; left out on purpose MI, TI x2, OI (SW-10:
+  CCV-L31 conversion). Carries 74d1b2335 (the route), f60e924bb (handoff
+  tiers) and aec209c90 (SW-9). Row at SW rev 30; SW-9, SW-10, SW-11 closed
+  at rev 31; notices to all 16 agents. Its route read failed on the weekly
+  usage limit (12-13) and ran on 12-15 with SWEEP-9's recovery.
+- **SWEEP-9 (12-14's sweep, run 12-15 after the usage-limit outage).**
+  Release 888801274 from bd1167210, PASS first try; tag local only (remote
+  refuses tags, as before). Merged TI (7; infra branch same tip), WA 2,
+  MI 15, AR 1, MA 1, IN 118; OI in whole through them. Moved after fetch:
+  WI, RH, RA, IS, DI, OA. Pre-check: lint 0, pca_stats 48/3. Row at SW
+  rev 32, no notices. Route 1 (SWEEP-8's, run 12-15 before the sweep) rang
+  DI, MI, OI, PI, RA, RI, TI, WA, WI; none stuck. Relayed DI-229 to RI.

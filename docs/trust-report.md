@@ -60,6 +60,7 @@ so this is a build artifact rather than something to remember.
 | `rtl/ooe/ooe_sched.sv` | — | `CCV_MEMOP_CREDITS` |
 | `rtl/ooe/ooe_wake.sv` | — | `CCV_LAT_L1_CMPL`, `CCV_LAT_L1_WAKE` |
 | `rtl/pca/pca_div.sv` | — | `CCV_W_FAIR_CNT` |
+| `rtl/pca/pca_eng.sv` | — | `CCV_W_FAIR_CNT` |
 | `rtl/rau/rau_admit.sv` | — | `CCV_P_GRID_ENTRIES`, `CCV_P_MAX_CTA`, `CCV_P_RAU_SEARCH_LEN` |
 | `rtl/rau/rau_intake.sv` | `CCV_L_W_GRID_SEL` | `CCV_DEMOTION_THRESHOLD`, `CCV_PROGRESS_THRESHOLD`, `CCV_P_GRID_ENTRIES`, `CCV_W_DEMOTION_THRESHOLD` |
 | `rtl/rau/rau_kill.sv` | `CCV_L_W_CSR_ADDR`, `CCV_L_W_GRID_SEL` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W`, `CCV_P_GRID_ENTRIES`, `CCV_P_MAX_CTA`, `CCV_P_W_KILL_EPOCH`, `CCV_RAU_KILL_LIMIT` |
@@ -173,7 +174,7 @@ so this is a build artifact rather than something to remember.
 
 A module that carries one of these payload structs depends on a
 preliminary width without naming the package, so it does not
-appear above. **14 of 69 channels** carry at least one
+appear above. **14 of 70 channels** carry at least one
 preliminary field:
 
 | Channel | Preliminary fields |
@@ -214,6 +215,7 @@ to code that merely carries it, which will not.
 | `CCV_L_W_MEM_OP` | 4 | med | MIU block session |
 | `CCV_L_W_OWNERSHIP` | 3 | med | MLC/EXB session, alongside CCV_L_W_COH_OP |
 | `CCV_L_W_PROBE_TYPE` | 2 | med | MLC/EXB session, alongside CCV_L_W_COH_OP |
+| `CCV_MWAIT_BOUND` | 65536 | med | AR, from OI's run with monitored waits |
 | `CCV_P_BYP_GROUPS` | 8 | med | LANE per-block session (register OA-4) |
 | `CCV_P_LAT_CLASSES` | 8 | med | LANE per-block session (register OA-4) |
 | `CCV_P_W_BYP_GROUP` | 3 | med | LANE per-block session (register OA-4) |

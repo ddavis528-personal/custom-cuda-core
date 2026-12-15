@@ -10,9 +10,9 @@
 // three is a file-list change; tools/check-sv-hosted.sh builds the top
 // from these alone and requires the run the C++ skeleton produces.
 //
-// At each edge of its clock: sample every channel signal (1184 bits,
+// At each edge of its clock: sample every channel signal (1294 bits,
 // first port at the LSB), let the C++ block run its cycle, register
-// what it drove (491 bits). Common-port outputs sit inactive, as in
+// what it drove (499 bits). Common-port outputs sit inactive, as in
 // the stub. Simulation only, and only with the trace sideband: the
 // C++ blocks carry trace identity on every message.
 `include "ccv_interfaces.svh"
@@ -53,12 +53,12 @@ module ccv_cru (
   import "DPI-C" function bit ccv_dpi_skew(input int h);
   import "DPI-C" context function void ccv_dpi_cycle_cru(
     input int h, input longint cyc, input bit rst,
-    input bit [1183:0] sample, output bit [490:0] drive);
+    input bit [1293:0] sample, output bit [498:0] drive);
 
   int h;
   bit skew;              // negative control: one extra register
   longint cyc;
-  bit [490:0] drv, q, q2;
+  bit [498:0] drv, q, q2;
   initial begin
     cyc = 0;
     h = ccv_dpi_register($sformatf("%m"));
@@ -88,7 +88,10 @@ module ccv_cru (
       cru_dcu_cfg_payload, cru_dcu_cfg_valid, dcu_cru_err_tid,
       dcu_cru_err_stall, dcu_cru_err_credit, dcu_cru_err_payload,
       dcu_cru_err_valid, ooe_cru_fault_tid, ooe_cru_fault_stall,
-      ooe_cru_fault_credit, ooe_cru_fault_payload, ooe_cru_fault_valid
+      ooe_cru_fault_credit, ooe_cru_fault_payload, ooe_cru_fault_valid,
+      syu_cru_wait_tid, syu_cru_wait_stall, syu_cru_wait_credit,
+      syu_cru_wait_payload, syu_cru_wait_valid, cru_twake_id,
+      cru_twake_valid
     }, drv);
     q <= drv;
     q2 <= q;
@@ -104,7 +107,8 @@ module ccv_cru (
     pca_cru_err_stall, pca_cru_err_credit, dcu_cru_cfg_rsp_stall,
     dcu_cru_cfg_rsp_credit, cru_dcu_cfg_tid, cru_dcu_cfg_payload,
     cru_dcu_cfg_valid, dcu_cru_err_stall, dcu_cru_err_credit,
-    ooe_cru_fault_stall, ooe_cru_fault_credit
+    ooe_cru_fault_stall, ooe_cru_fault_credit, syu_cru_wait_stall,
+    syu_cru_wait_credit, cru_twake_id, cru_twake_valid
   } = skew ? q2 : q;
 `endif
   assign csr_reqs = '0;

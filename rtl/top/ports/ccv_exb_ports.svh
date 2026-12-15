@@ -21,7 +21,7 @@
   input  logic core_clk,
   input  logic rst_n,
   input  logic [48:0] csr_req,
-  output logic [32:0] csr_rsp,
+  output logic [33:0] csr_rsp,
   output logic csr_credit,
   // mlc -> exb
   input  logic mlc_exb_req_valid,

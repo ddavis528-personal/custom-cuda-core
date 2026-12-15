@@ -25,8 +25,12 @@
   input  logic [1:0] kill_epoch,
   output logic kill_ack,
   output logic [1:0] kill_ack_epoch,
+  input  logic dcu_mwake_valid,
+  input  logic [4:0] dcu_mwake_id,
+  input  logic cru_twake_valid,
+  input  logic [4:0] cru_twake_id,
   input  logic [48:0] csr_req,
-  output logic [32:0] csr_rsp,
+  output logic [33:0] csr_rsp,
   output logic csr_credit,
   // ooe -> syu
   input  logic ooe_syu_bar_valid,
@@ -52,6 +56,12 @@
   input  logic syu_rau_ready_credit,
   input  logic syu_rau_ready_stall,
   output logic syu_rau_ready_wake,
+  // syu -> cru
+  output logic syu_cru_wait_valid,
+  output ccv_syu_cru_wait_t syu_cru_wait_payload,
+  input  logic syu_cru_wait_credit,
+  input  logic syu_cru_wait_stall,
+  output logic syu_cru_wait_wake,
   // rau -> syu
   input  logic rau_syu_alloc_valid,
   input  ccv_rau_syu_alloc_t rau_syu_alloc_payload,
@@ -66,5 +76,6 @@
   , output logic [63:0] syu_ooe_rel_tid
   , output logic [63:0] syu_fet_rel_tid
   , output logic [63:0] syu_rau_ready_tid
+  , output logic [63:0] syu_cru_wait_tid
   , input  logic [63:0] rau_syu_alloc_tid
 `endif

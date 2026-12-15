@@ -12,7 +12,7 @@
 module tb;
   logic core_clk = 1'b0, rst_n = 1'b0;
   // The CSR owner's host side, idle.
-  logic [32:0] csr_rsp;
+  logic [33:0] csr_rsp;
   logic csr_credit;
   logic exb_ext_out_valid;
   logic [1228:0] exb_ext_out_payload;

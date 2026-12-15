@@ -40,7 +40,8 @@ module ccv_common_chk_hold #(
     if (!rst_n) level_ago <= '0;
     else        level_ago <= OFFSET'({level_ago, level});
   end
-  wire held = level_ago[OFFSET-1];
+  logic held;
+  assign held = level_ago[OFFSET-1];
 
   `CCV_CONTRACT_M(MODE, level_hold, !(held && (valid != '0)))
 
