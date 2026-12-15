@@ -12,7 +12,7 @@ S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
    TI, RI): ops.json rows 147/149 -> serial 6/7, exec_rcu, nsrc 1 (rs); RCU aux = lowest executing lane's rs.
    Push oi-ti808 (it carries task 34's oi-ti786) once OI-385 settles; then answer TI-808 in the OI tab.
    TI-815 (re:OI-386) and RI 151 accepted: TI's side bd9398132 on gate-scratch/TI-wait, gated with RI's. OI-387 (rev 583,
-   notified RI, TI): guarded wait's done must carry branch_mask = issue&guard (TI-815 said none).
+   notified RI, TI; TI-agreed, 9b4cf500f): guarded wait done carries branch_mask = issue&guard; test covers it.
 -6. oa655 MERGE FIXES (task 34), wt-ti786 branch oi-ti786 (unpushed), tip 115213339. Batch logs
    /root/ccv-logs/mrg{q,r,s}*.log ($S/mrg?.sh). mrgs measuring 115213339 (ren2/rename/rs builds kept).
    Done: rs sqc class split registered with sqd (CG-2 8.3 cleared); ren2 kept gmo (NGD-7 gone); ren2 imm
