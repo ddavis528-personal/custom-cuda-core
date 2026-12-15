@@ -247,7 +247,8 @@ enum : unsigned { kSizeLine = 7 };                      // size: 2^7 bytes
 // nowhere.
 // kTimedWait, kMonWait: nanowait rs and mwait rs (O-97; OI-386, TI-815),
 // serial 6 and 7. RCU executes them, writing nothing, and returns the
-// lowest executing lane's rs in aux, as a ret's; OOE reports them at retire
+// lowest executing lane's rs in aux, as a ret's, and issue mask AND guard in
+// branch_mask, as a barrier's (OI-387); OOE reports them at retire
 // as ccv_ooe_syu_bar kind 4 (wait_count) and 5 (mwait_bound).
 enum UopClass : uint8_t { kAlu, kLoad, kStore, kBranch, kExit, kPredLogic, kImm,
                           kFence, kBarArrive, kBarWait, kAtomic, kNop,
