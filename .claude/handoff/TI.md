@@ -25,7 +25,7 @@ pruned to 296). Closed by TI-811 (rev 802; notices IN, AR, WA, CP).
 
 ## Next, in order
 1. TI-806/809 csr_rsp widening (+err bit, width CCV_W_CSR+2): worktree
-   /home/user/ti-pf, branch ti-pf, c0cbe0967 (gate-scratch/TI). Waits on WI's
+   /home/user/ti-pf, branch ti-pf, c0cbe0967 (gate-scratch/TI; main-checkout backups go to gate-scratch/TI-main). Waits on WI's
    rau_kill csr_rsp_ca02h [WCD+1:0] commit atop c0cbe0967. Then merge into
    ti-sw4: ti-pf, RI 234e3cda2 (gate-scratch/RI-csr; wins over RI 8f72c2a1b),
    WI's commit; regen; gate-push. Bench recipe + controls (NOSAT OVERWRITE
