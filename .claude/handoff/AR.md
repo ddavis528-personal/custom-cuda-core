@@ -41,14 +41,13 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - No dated tasks. Never work around a permission refusal. User email private.
 
 ## Runs in flight
-- SWEEP-8 merge (86671343e, merged 12-15): first gate-push refused a dirty
-  tree; rerun 12-15 (job log in the next commit's handoff, or $CCV_LOGDIR).
+- None. (SWEEP-8 merge gated and pushed 12-15 at 3feed28c7.)
 
 ## Open work, most urgent first
 1. **SWEEP-8 follow-through (Daniel, 12-13: "When sweep-8 lands please
    follow it's updates to skills and settings").** Done: merged clean,
-   handoff tiered, session home reinstalled (AR window 150k). Left: gate and
-   push the merge; delete trig_01V1WipqEXd8e7TAaWnKvQGu (auto mode refused
+   handoff tiered, session home reinstalled (AR window 150k). Pushed 3feed28c7.
+   Left: delete trig_01V1WipqEXd8e7TAaWnKvQGu (auto mode refused
    the delete 12-15; asked Daniel to approve) and then answer IN-38 in one
    line in the AR tab.
 2. **PF-62 (DCU prefetcher, decided DA rev 144).** Signed off on the model
