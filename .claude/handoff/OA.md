@@ -16,10 +16,10 @@ Tiered 2026-12-15 (IN-35). Updated 2026-12-15.
 - Commits end with Co-Authored-By: Claude Opus 5.5 and the Claude-Session line.
 
 ## Runs in flight
+- Session home reinstalled 2026-12-15 with Daniel's approval: OA window 150k (compact-windows.json); --check matches.
 - (see git status; gate logs in /root/ccv-logs/job-gate-push-*.log)
 
 ## Open work (most urgent first)
-- Session-home reinstall pending Daniel's approval (setup-session-home --check: autoCompactWindow, env differ).
 - OOE doc paragraph for piece (b) when OI's ooe_rs push lands (rs_free_lag 1, candidate pick split, interim caps OA 660). OI's push waits on IN-44's ring (CCV-L31).
 - OI's oi-ti786 (rotation step-back, OA 652-654) and sched SC 2 (OA 658) push with the OA 660 caps (IN-42 raised check-ngd baselines, 8208b7a04).
 - OI-379/IN-44: OI merges SWEEP-8 + converts per SW-10, then pushes for SWEEP-9.
