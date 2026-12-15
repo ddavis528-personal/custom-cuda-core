@@ -214,6 +214,7 @@ Core::Way *Core::install(uint64_t pa, const Line &l, bool owned, bool dirty) {
   w->data = l;
   w->owned = owned;
   w->dirty = dirty;
+  monTouch(*w);
   touch(*w);
   if (dirty) h_.dirty(pa, l);
   return w;
@@ -970,6 +971,7 @@ void Core::serveLook(const Req &r, uint64_t born) {
       w->flip = -1;   // the RMW's read corrects, its write is good (MA-28 (c))
       w->ecc_wr = false;
       merge(w->data, r);
+      monTouch(*w, true);
       w->dirty = true;
       touch(*w);
       h_.dirty(r.pa, w->data);
@@ -983,6 +985,7 @@ void Core::serveLook(const Req &r, uint64_t born) {
     return;
   }
   const bool hit = w && (r.op == Op::Read || w->owned || (r.op == Op::AtomRead && c_.brk == "excl-answer-shared"));
+  if (r.arm) monArm(r, hit ? w : nullptr);
   // Pipe C's fold compare (slice 1, MA-30): a lookup whose fold matches no
   // valid way of its set is a miss that reads nothing (dcu_bctl clears the
   // SRAM ce at D1, so the bank's next cycle is free); a fold match on a
@@ -1336,6 +1339,7 @@ void Core::serve(const Acc &a, uint64_t born) {
     w->ecc_wr = false;
     // dcu-ue-merge-write, the control, writes the store over the lost bytes.
     if (!mue || c_.brk == "dcu-ue-merge-write") merge(w->data, a.req);
+    monTouch(*w, true);
     if (c_.brk != "dcu-st-dirty") {   // the control's write leaves the bit clear
       w->dirty = true;
       h_.dirty(a.line, w->data);
@@ -2145,7 +2149,10 @@ bool Core::startMiss(const Req &r, uint64_t d2, unsigned, const char **why) {   
     if (fullLine(r, c_.brk)) {
       miss_[id] = newMiss(MK::WriteAck, r.pa, {r}, r.wdata);
       Way *w = find(r.pa);
-      if (w) w->data = r.wdata;
+      if (w) {
+        w->data = r.wdata;
+        monTouch(*w, true);
+      }
       mlcReq(MlcOp::Write, r.pa, &r.wdata, id, r.tid, d2);
       stdLeave(bankOf(r.pa));   // the whole line's write leaves for MLC
       h_.hit("full_line");
@@ -2519,6 +2526,7 @@ void Core::fillWrite(unsigned id) {
   w.ecc_wr = false;
   w.line = m.line;
   w.data = m.fl;
+  monTouch(w);
   w.owned = m.fown;
   w.dirty = m.fdirty;
   w.rsv = -1;
@@ -2698,6 +2706,7 @@ int Core::ueOnHit(Way &w) {
     if (c_.brk != "ue-no-track") ue_loc_.push_back(loc);
     w.valid = false;
     w.fvalid = false;
+    monTouch(w);
     h_.hit("ue_recover");
     return 1;
   }
@@ -2799,6 +2808,7 @@ void Core::probeServe(unsigned id) {
     bin = dirty ? "dcu_prb_inval_dirty" : w->owned ? "dcu_prb_inval_owned" : "dcu_prb_inval_shared";
     w->valid = w->owned = w->dirty = false;
     if (c_.brk != "dcu-prb-stale") w->fvalid = false;
+    monTouch(*w);   // a recall or invalidate; a downgrade changes no data
   } else {
     bin = dirty ? "dcu_prb_down_dirty" : w->owned ? "dcu_prb_down_owned" : "dcu_prb_down_shared";
     w->owned = w->dirty = false;
@@ -2829,6 +2839,13 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
   ports_ = &p;
   notices_.clear();
   Out o;
+  // rau_dcu_clr (PF-64): the freed contexts' entries, valid and trig.
+  if (p.mon_clr) {
+    for (unsigned i = 0; i != kMon; ++i)
+      if (p.mon_clr >> i & 1) mon_[i] = Mon{};
+    mon_pend_ &= ~p.mon_clr;
+    h_.hit("dcu_mon_clr");
+  }
   // Hits' PLRU touches due now (D + 3), before this cycle's victim picks.
   for (auto it = touch_at_.begin(); it != touch_at_.end() && it->first <= now_; it = touch_at_.erase(it))
     plruTouchWay(it->second);
@@ -3256,6 +3273,7 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
     h_.hit("dcu_idle_cycles");
   }
   o.fill_release = fill_release_;
+  o.mwake = monCycle();
   nfNext();
   return o;
 }
@@ -3412,7 +3430,90 @@ uint32_t Core::cfgAccess(bool write, unsigned addr, uint32_t w) {
   }
 }
 
+// ---- dcu_mon (PF-64, TI-808; MA rev 555) ------------------------------------
+
+/// A write of a way's line (data, a fill or install over it, an
+/// invalidate): every entry armed on that way triggers, landing next cycle.
+/// dcu-mon-store-notrig, the control, lets a store's write pass unseen; the
+/// CHECK in monCycle must catch it.
+void Core::monTouch(const Way &w, bool store) {
+  if (store && c_.brk == "dcu-mon-store-notrig") return;
+  const int64_t loc = int64_t(&w - l1_.data());
+  for (unsigned i = 0; i != kMon; ++i)
+    if (mon_[i].valid && mon_[i].loc == loc) {
+      mon_pend_ |= 1u << i;
+      h_.hit(store ? "dcu_mon_trig_store" : "dcu_mon_trig_line");
+    }
+}
+
+void Core::monSnap(Mon &m) {
+  m.sv = m.loc >= 0;
+  if (!m.sv) return;
+  const Way &w = l1_[size_t(m.loc)];
+  m.sline = w.valid ? w.line : ~0ull;
+  m.sdata = w.data;
+}
+
+/// A monitor's arm at its lookup (TI-808): a hit records the way and clears
+/// trig (a re-arm overwrites); a miss wakes at once and records no way (the
+/// fill that answers it would trigger it, so the way adds nothing). A write
+/// in the arm's own cycle still lands its trig next cycle: a spurious wake
+/// at worst. The arm is seen at every look of its read (a mispredict's
+/// re-read, a relook), each before the read that answers it.
+void Core::monArm(const Req &r, const Way *hit) {
+  if (r.op != Op::Read || r.arm_warp >= kMon) {
+    h_.fail(fmt("dcu: an arm on a lookup of op %llu, warp %llu (TI-808: a read's, one of %llu contexts)",
+                unsigned(r.op), r.arm_warp, kMon));
+    return;
+  }
+  Mon &m = mon_[r.arm_warp];
+  if (m.valid) h_.hit("dcu_mon_rearm");
+  m = Mon{};
+  m.valid = true;
+  if (hit) {
+    m.loc = int64_t(hit - l1_.data());
+    monSnap(m);
+    h_.hit("dcu_mon_arm_hit");
+  } else {
+    mon_pend_ |= 1u << r.arm_warp;
+    h_.hit("dcu_mon_arm_miss");
+  }
+}
+
+/// The cycle's end: a find-first over trig wakes one context and clears its
+/// entry, trig and valid (DCU spec, Monitor for MWAIT: the warp re-arms if
+/// it waits again), then this cycle's writes land theirs. A clear this cycle
+/// was applied at its start, so it wins over a trig. CHECK: an armed way,
+/// not triggered, holds what it held at its arm (a write that set no trig
+/// is a lost wake).
+int Core::monCycle() {
+  int wake = -1;
+  for (unsigned i = 0; i != kMon && wake < 0; ++i)
+    if (mon_[i].valid && mon_[i].trig) {
+      wake = int(i);
+      mon_[i] = Mon{};
+      mon_pend_ &= ~(1u << i);
+      h_.hit("dcu_mwake");
+    }
+  unsigned ntrig = 0;
+  for (unsigned i = 0; i != kMon; ++i) {
+    Mon &m = mon_[i];
+    if (m.valid && (mon_pend_ >> i & 1)) m.trig = true;
+    ntrig += m.trig;
+    if (!m.valid || m.trig || !m.sv) continue;
+    const Way &w = l1_[size_t(m.loc)];
+    if ((w.valid ? w.line : ~0ull) != m.sline || w.data != m.sdata)
+      h_.fail(fmt("dcu: warp %llu's monitored way changed with no wake (TI-808)", i));
+  }
+  if (ntrig > 1) h_.hit("dcu_mwake_queued");
+  mon_pend_ = 0;
+  return wake;
+}
+
 bool Core::busy() const {
+  if (mon_pend_) return true;
+  for (const Mon &m : mon_)
+    if (m.trig) return true;
   if (!vpend_.empty() || !wbsend_.empty() || !ontime_.empty() || !miss_.empty() || !to_mlc_.empty() ||
       !timed_.empty() || !late_.empty() || !promised_.empty() ||
       !ent_due_.empty() || !wb_ack_due_.empty() || (ue_raised_ && !ue_sent_) || !pf_mlc_.empty())
