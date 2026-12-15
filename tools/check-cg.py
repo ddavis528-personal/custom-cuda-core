@@ -3295,7 +3295,7 @@ def block_budget(findings, parts, units):
                 wvd += n if f.status == "waived" else 0
                 items.append((n, f))
         extra = ["%d of them repeater control" % ctl] if ctl else []
-        extra += ["%d of them waived as lead or credit flops" % wvd] if wvd else []
+        extra += ["%d of them waived as lead, credit or block flops" % wvd] if wvd else []
         lines.append("block budget: %-8s %6d flops in %d unit(s) at their instances' "
                      "parameters (structural read %.1f s), %.1f allowed, %d auto-waived in its "
                      "modules%s" % (name, el["total"], len(inst), st.seconds, budget, used,
@@ -3306,20 +3306,24 @@ def block_budget(findings, parts, units):
                               for n, f in sorted(items, key=lambda x: -x[0])[:3])
             fails.append("block %s: %d flops auto-waived in its modules%s, over its %g%% of %d "
                          "flops (%.1f); largest: %s"
-                         % (name, used, " (%d by lead or credit waivers)" % wvd if wvd else "",
+                         % (name, used, " (%d by lead, credit or block waivers)" % wvd if wvd else "",
                             BUDGET_PCT, el["total"], budget, worst))
     return lines, fails
 
 
-BLOCK_CHARGED_MARKS = ("lead", "credit")
+# "block": true, flops an architect's ruling charges to the block's 2%
+# that are neither a lead nor a credit capture; it must cite that ruling
+# ("ruling"; DI-238, MA rev 564: dcu_mon's valid and trigger flops).
+BLOCK_CHARGED_MARKS = ("lead", "credit", "block")
 
 
 def block_charged(f):
     """A finding a block-charged waiver took: "lead": true, flops holding
     an interface lead signal (Daniel's ruling on RI-15, RA rev 87), or
     "credit": true, flops capturing a credit-return pulse (on RI-14, RA rev
-    88). Waived in their module, their flops still count against the
-    block's 2%."""
+    88), or "block": true, flops an architect's ruling, cited in the
+    waiver's "ruling", charges to the block (DI-238, MA rev 564). Waived
+    in their module, their flops still count against the block's 2%."""
     w = getattr(f, "waiver", None)
     return (f.status == "waived" and w is not None
             and any(w.get(k) is True for k in BLOCK_CHARGED_MARKS))
@@ -3522,6 +3526,10 @@ def policy(findings, modules, units, waivers, ratchet, baseline=RATCHET_BASELINE
             if k in w and not isinstance(w[k], bool):
                 fails.append("waiver %s %s %s: %s is %r, not true or false"
                              % (w.get("module"), w.get("rule"), w.get("target"), k, w[k]))
+        if w.get("block") is True and not str(w.get("ruling") or "").strip():
+            fails.append("waiver %s %s %s: \"block\": true charges the block's %g%% only on "
+                         "an architect's ruling; name it in \"ruling\""
+                         % (w.get("module"), w.get("rule"), w.get("target"), BUDGET_PCT))
         if w.get("rule") not in WAIVER_RULES:
             fails.append("waiver %s: rule %r is not one a waiver may name (%s)"
                          % (w, w.get("rule"), ", ".join(WAIVER_RULES)))
@@ -3917,7 +3925,7 @@ def charged_budget_selftest(expect):
             globals()["block_parts"] = lambda *a, t=total: (
                 t, [("cg_fx_cr", 1, {}, "fx_cr")], [], type("st", (), {"seconds": 0.0}))
             _, bf = block_budget(fs, [("fx_cr", "cg_fx_cr", [], [])], [_U()])
-            expect(bool(bf) == over and (not over or any("8 by lead or credit waivers" in x
+            expect(bool(bf) == over and (not over or any("8 by lead, credit or block waivers" in x
                                                          and "11 flops" in x for x in bf)),
                    "a block of %d flops with 3 auto-waived and 8 credit-waived flops: %s"
                    % (total, bf))
@@ -4452,11 +4460,24 @@ def selftest():
                 "by": "TI", "date": "2026-11-06"}, **d_most)
     fails, fs = run_policy(("cg_fx_form", "cg_fx_wide"), [dict(w_d, lead=True)], parts=[p_wv])
     expect(any(f.status == "waived" for f in has("CG-1", "cg_fx_form", "d_q", fs))
-           and any("block fx_wv" in x and "by lead or credit waivers" in x for x in fails),
+           and any("block fx_wv" in x and "by lead, credit or block waivers" in x for x in fails),
            "a block over its 2%% with a lead waiver's flops passed: %s" % fails)
     fails, _ = run_policy(("cg_fx_form", "cg_fx_wide"), [dict(w_d, credit=True)], parts=[p_wv])
-    expect(any("block fx_wv" in x and "by lead or credit waivers" in x for x in fails),
+    expect(any("block fx_wv" in x and "by lead, credit or block waivers" in x for x in fails),
            "a block over its 2%% with a credit waiver's flops passed: %s" % fails)
+    #     A block waiver ("block": true, DI-238, MA rev 564) is charged the
+    #     same way, and only with the ruling it rests on.
+    fails, fs = run_policy(("cg_fx_form", "cg_fx_wide"),
+                           [dict(w_d, block=True, ruling="MA rev 564")], parts=[p_wv])
+    expect(any(f.status == "waived" for f in has("CG-1", "cg_fx_form", "d_q", fs))
+           and any("block fx_wv" in x and "by lead, credit or block waivers" in x for x in fails)
+           and not any("ruling" in x for x in fails),
+           "a block over its 2%% with a block waiver's flops passed: %s" % fails)
+    fails, _ = run_policy(("cg_fx_form",), [dict(w_d, block=True)])
+    expect(any('"block": true charges' in x for x in fails),
+           "a block waiver without its ruling passed")
+    fails, _ = run_policy(("cg_fx_form",), [dict(w_d, block="yes", ruling="MA rev 564")])
+    expect(any("block is 'yes'" in x for x in fails), "a block mark that is not a boolean passed")
     fails, _ = run_policy(("cg_fx_form", "cg_fx_wide"), [w_d], parts=[p_wv])
     expect(not any("block fx_wv" in x for x in fails),
            "a block was charged a waiver not marked as a lead: %s" % fails)
