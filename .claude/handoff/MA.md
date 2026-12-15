@@ -28,7 +28,7 @@ file's git log and `MA/history.md`.
 ## Bookmarks (register revs)
 
 Conventions 24, OA 668, IS 217, CP 169, OI 576, RA 214, RI 143, MA 564,
-DA 145, MI 221, WA 180, DI 283, TI 799, AR 524, SW 31, IN 37. MA 556
+DA 145, MI 224, WA 180, DI 284, TI 799, AR 524, SW 31, IN 37. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -64,7 +64,8 @@ None beyond the push of this commit.
    (wv/wset/wway keep copies, clr bnd_rx) signed; CG ruled (b), a
    waiver of the 64 valid/trig flops to the DCU block's 2% (DI shows
    the room), (a) write lead only if none; W+2 unchanged. Waits: DI's
-   waiver row; TI's part B row (compiler pin, wait kernel).
+   waiver row (DI-238 took (b); check-cg
+   needs IN's block-charge mark); TI's part B row (compiler pin, wait kernel).
 1. PF-62 prefetcher: RTL form ruled and priced (MA 543-550; DI-220 S1
    +0.001% with SEQ_TRIGS 4, FIRST_MUL 2, OFFER_GAP 3; DI-227 pushed
    dcu_pf_st). DI-231 (pf bit) ruled (c) in MA 557: 64x8 rf_1r1w per
@@ -84,7 +85,9 @@ None beyond the push of this commit.
    passes under CCV_DCU_IMPL=p1 (vadd: 4/4). kernel.cpp's "(MA's dcu_p1
    has no config port)" is now stale (TI's file). p1 shows 5
    check_failures on vadd with or without config (pre-existing). State: `MA/pf62.md`.
-2. Waits: OI on MA-74. (MI-196 CG accepted in MA 556; miu_rec_80 closed.)
+2. Waits: OI on MA-74. MI-200 (FYI): miu_rec_80 pushed at 24.2 NGD,
+   bench clean; ld_q_cm02h CG-3 waiver floor lowered to 65 (sample
+   size at 80 records) - MA accepts, no row. (MI-196 CG accepted in MA 556; miu_rec_80 closed.)
 3. Older: DI-158 CE-miss bound; DI-148 credit-short price.
 6. Standing: Daniel's bar is 0.2% on S1 (0.5% elsewhere), never 1%.
 
