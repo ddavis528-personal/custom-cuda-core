@@ -49,6 +49,13 @@ state and TI's handover list: search it, don't read it whole).
   source fe58036b0 merged; compact-windows conflict kept both AR 250k and
   IN 300k) and b9a511ffe (SW-13: route never rings a prefix with no roster
   tab; answered as IN-54, IN tab rev 46, no ring).
+- Committed, unpushed (in-handoff): b814efd86 (IN-56: route reads every
+  citation form, --check ring check; then write IN-56, Needs SW: add step 3
+  to SW/procedure.md, which is SW's; ring SW) and 189e1619c (IN-57, MI-199:
+  heavy-units.json off_heavy [miu_rtl], gate-apart.py hold/check, check-cg
+  heavy-spans; verify.sh maps to ALL, so the push is the full gate; check the
+  miu_rtl hold line and 'off heavy units' PASS; then write IN-57 Re MI-199,
+  Needs MI, ring MI).
 - Waiting: OI on IN-53 (OI.md cut from 166.7 kB to 6.5 kB with no OI/
   detail files, page stale at OI rev 564; OI rung); PI deletes its daily
   task (IN-52, Daniel approved, PI rung).
