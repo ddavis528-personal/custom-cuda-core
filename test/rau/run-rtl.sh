@@ -91,10 +91,10 @@ mutant() {   # unit, CCV_MUT_ name: the bench built with the mutation must fail,
     say "$u mutant $m" "NOT CAUGHT ($B/$u.$m.log)"; fail=1
   fi
 }
-mutant_assert() {   # unit, CCV_MUT_ name, assertion: the mutated bench must fail by that assertion
-  local u=$1 m=$2 n=$3
+mutant_assert() {   # unit, CCV_MUT_ name, assertion[, bench args]: the mutated bench must fail by that assertion
+  local u=$1 m=$2 n=$3; shift 3
   if test/rau/cg-build.sh "$u" "$B/$u.$m" "$m" >"$B/$u.$m.build.log" 2>&1 &&
-     ! "$B/$u.$m/tb" >"$B/$u.$m.log" 2>&1 && grep -q "CCV $n failed" "$B/$u.$m.log"; then
+     ! "$B/$u.$m/tb" "$@" >"$B/$u.$m.log" 2>&1 && grep -q "CCV $n failed" "$B/$u.$m.log"; then
     say "$u mutant $m" "caught by $n"
   else
     say "$u mutant $m" "NOT CAUGHT by $n ($B/$u.$m.log)"; fail=1
@@ -132,6 +132,7 @@ mutant rau_admit CCV_MUT_COPY1
 bench rau_ctx test/rau/cg-build.sh rau_ctx "$B/rau_ctx" -- "$B/rau_ctx/tb"
 for c in kendlate kvopen norank fbkill ageorder nobu; do control rau_ctx $c; done
 mutant rau_ctx CCV_MUT_CWIC_INDEX
+mutant rau_ctx CCV_MUT_WAKE_NOLEAD   # re:PI-24: a restore-allocate before the trio's wake is CCV_WAKE_LAT - 1 old
 mutant_assert rau_ctx CCV_MUT_PCA_LATE pca_mig_order   # re:PI-14 (2): pca_mig 3 cycles after rcu_mig
 mutant_assert rau_ctx CCV_MUT_NO_RESERVE rsv_rows      # re:WI-65 (4): a demotion reserves its place
 mutant_assert rau_ctx CCV_MUT_FB_EXIT_FOREVER fb_live   # re:WI-65 (14) (2): a fallback never waits on its victim for good
@@ -151,5 +152,7 @@ mutant_first rau_ctx CCV_MUT_JOIN_YOUNGEST "fallback head"   # re:WI-65 (16): th
 mutant_first rau_ctx CCV_MUT_FB_VIEW77 "fallback head"   # re:WI-65 (19): 77b, the head's order less those in flight; step 77's order lags it
 mutant_first rau_ctx CCV_MUT_BIND_IN_KILL "rcu_mig valid"   # re:WI-65 (19): no bind when the lowest binder is in the kill (step 76)
 bench rau_ctx_conc0 test/rau/cg-build.sh rau_ctx_conc0 "$B/rau_ctx_conc0" -- "$B/rau_ctx_conc0/tb"
-mutant_assert rau_ctx_conc0 CCV_MUT_CAP_NO_DEMOTE mig_cap   # re:WI-65 (4): the demote counts first
+# re:WI-65 (4): the demote counts first. Since the wake lead (re:PI-24) the mutant's
+# double send trips cr_bound first on some seeds (1, 4, 5, 7, 8) and mig_cap on others (2, 3, 6).
+mutant_assert rau_ctx_conc0 CCV_MUT_CAP_NO_DEMOTE mig_cap --seed 2
 exit $fail

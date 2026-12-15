@@ -43,6 +43,7 @@
 #include "Vrau_ctx___024root.h"
 #include "verilated.h"
 #include "verilated_vcd_c.h"
+#include "ccv_params.h"
 
 #include <algorithm>
 #include <array>
@@ -180,6 +181,8 @@ struct Model {
   int fbw = -1;
   unsigned fbrw = 0, fbrt = 0;
   bool fnv = false, d1v = false, apq = false;
+  bool wk = false, wsent = false;   // the trio's wake level last cycle, and a dir-1 send since it rose (re:PI-24)
+  unsigned wage = 0;                // its age then
   bool admc = false, mcq = false;   // X2: adm_v captured; miu_cta went with it
   unsigned fnw = 0, fnt = 0, d1w = 0, d1t = 0, d1p = 0;
   std::array<unsigned, 6> dcq{};
@@ -486,8 +489,19 @@ struct Model {
     // possible one (a trigger or the fallback armed), as the RTL's infl
     const bool dpot = tgv || (kFallback && kDemote != 2 && fbw >= 0 && !fbf0);
     const unsigned minfl = mgn + (dpot ? 1 : 0);
-    const bool rok = kRestore && !(bu & 2u) && !dir0 && !cap(minfl) &&
+    // re:PI-24 (WA rev 174): the trio's wake, one level from the view: a
+    // PARKED context with both readies, or the direction-1 send's cycle; a
+    // restore-allocate waits until it is CCV_WAKE_LAT - 1 cycles old.
+    bool wpnd = d1v;
+    if (kRestore && !(bu & 2u))
+      for (unsigned w = 0; w < kNW; ++w) wpnd = wpnd || (V.c[w].st == PD && V.c[w].rm && V.c[w].rs);
+    const unsigned wage_n = wpnd && wk ? std::min(wage + 1, 3u) : 0u;
+    const bool wlead = wpnd && wage_n >= ccv::kWakeLat - 1;
+    if (wk && !wpnd && !wsent) hit("wake_lapsed");
+    const bool rok0 = kRestore && !(bu & 2u) && !dir0 && !cap(minfl) &&
                      (d1v ? cr2(kCrRm) && cr2(kCrFm) && cr2(kCrPm) : cr1(kCrRm) && cr1(kCrFm) && cr1(kCrPm));
+    const bool rok = rok0 && wlead;
+    if (rok0 && !wlead && cand.p >= 0) hit("wake_lead_wait");
     const bool lcr = fnv ? cr2(kCrFl) : cr1(kCrFl);
     // each kind's state now: V, less the last cycle's events
     auto sq = [&](unsigned w) { return V.c[w].st == Q && V.s[V.c[w].cta].cs && !ifl(w); };
@@ -827,6 +841,9 @@ struct Model {
     tgv = tgv_n;
     if (tgv_n) tgw = in.stw, tgl = in.mlc, tgr = in.ret, tgm = in.mo;
     fnv = fnv_n; d1v = d1v_n;
+    if (wpnd && !wk) wsent = false;
+    if (d1v_n) wsent = true;
+    wk = wpnd; wage = wage_n;
     if (d0w >= 0) ifm_n |= 1u << unsigned(d0w);
     lifm = ifm_n;
     ldmd = dmd;
@@ -1416,7 +1433,7 @@ int run(const std::string &scenario, const char *vcd) {
                         "dx_refused", "exit_demoting", "ready_stale", "kill_host", "kill_fault", "kill_mc",
                         "kill_end_D", "kill_end_PK", "kill_end_PD", "kill_end_R", "kill_retire",
                         "fb_reservation_taken", "bind_low_in_kill", "pick_both_classes", "bu_demote_off",
-                        "bu_restore_off", "cwic_after_exit"};
+                        "bu_restore_off", "cwic_after_exit", "wake_lead_wait", "wake_lapsed"};
   // the CONC = 0 build holds the cap and the core flow; the rest is the default's
   const char *need0[] = {"decline_cap", "decline_place", "launch", "demote_trigger", "demote_fallback", "restore_alloc",
                          "activate", "free_pk", "free_exit", "kill_host", "kill_fault"};

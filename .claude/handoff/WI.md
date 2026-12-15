@@ -35,6 +35,17 @@ approved). Wake only on notices or Daniel.
   Current bookmarks: Conv 24, AR 513, OA 663, IS 217, TI 784, OI 576,
   CP 169, RA 214, RI 143, MA 550, MI 221, DI 275, WA 167, DA 144, WI 117,
   PI 53, SW 31, IN 37.
+- re:PI-24 (WA rev 174; RAU tab rev 184; task #27): the trio's wake as one
+  level, a restore-allocate only once it is CCV_WAKE_LAT - 1 = 3 cycles old.
+  Model 154db0fda (wakeStep/wakeCheck, knob CCV_RAU_WAKE_LEAD may only lower,
+  control wake-no-lead, bins wake_lapsed + wake_lead_wait). rau_ctx step 97
+  in mkp.py (wpnd from rdl & qspd undelayed + d1v; wk_q/wag_q; mutant
+  CCV_MUT_WAKE_NOLEAD caught); bench value model matches (0 mismatches).
+  conc0's CAP_NO_DEMOTE now pinned to --seed 2 (other seeds trip cr_bound
+  first). Measured base 9de868223 vs new: S1 (10 kernels) and cm32 equal
+  (no demotions); cm128 2,329,820 -> 2,329,005 (-0.035%, 2 demotions, 2
+  restores). Not yet: the row answering WA, and the block-level wake port
+  (task #5). PROV=1 RTL path not covered by the wake (model includes it).
 - Pushed f8bd06bfa (SCOPED PASS): step 95 (fvl_pk global, as fva_pk), step
   96 (C5 in_kmask_held + kmq_q, tb mutant CCV_MUT_TB_KMASK_DRIFT, run-rtl
   line; rtl22 rc=0). Scripts $S/f2/add89..96.py (rebuild: git checkout

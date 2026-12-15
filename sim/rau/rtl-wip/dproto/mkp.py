@@ -2060,4 +2060,35 @@ for _a, _b in (
     assert s.count(_a) == 1, _a
     s = s.replace(_a, _b)
 
+
+# ---- step 97: the trio's wake level and its lead (re:PI-24)
+for _a, _b in (
+    ("  wire          rok_ca02h  = RESTORE & !bu_q_ca02h[1] & !dir0_ca02h & rcr_ca02h &\n                             !icap_ca02h;\n",
+     "  // re:PI-24 (WA rev 174; RAU tab rev 184): the trio's wake, one level from\n"
+     "  // the view: a PARKED context with both readies latched, or the cycle of\n"
+     "  // the direction-1 send it leads. It may lapse (a kill or P takes the\n"
+     "  // warp). A restore-allocate waits until it is CCV_WAKE_LAT - 1 cycles old,\n"
+     "  // so the trio's valid a cycle later trails the rise by CCV_WAKE_LAT.\n"
+     "  logic       wk_q_ca02h;    // the trio's wake level, last cycle\n"
+     "  logic [1:0] wag_q_ca02h;   // its age then, saturating at CCV_WAKE_LAT - 1\n"
+     "  wire          wpnd_ca02h  = d1v_ca02h | (RESTORE & !bu_q_ca02h[1] & (|(rdl_ca02h & qspd_ca02h)));   // D:now: the latched readies, the state at the cycle's start\n"
+     "  wire    [1:0] wage_ca02h  = (wpnd_ca02h & wk_q_ca02h) ? ((wag_q_ca02h == 2'd3) ? 2'd3 : wag_q_ca02h + 2'd1) : 2'd0;\n"
+     "`ifdef CCV_MUT_WAKE_NOLEAD   // run-rtl.sh's mutant: the restore-allocate does not wait for the wake's lead\n"
+     "  wire          wlead_ca02h = 1'b1;\n"
+     "`else\n"
+     "  wire          wlead_ca02h = wpnd_ca02h & (wage_ca02h >= 2'(ccv_params_pkg::CCV_WAKE_LAT - 1));\n"
+     "`endif\n"
+     "  wire          wk_en_ca02h = wpnd_ca02h | wk_q_ca02h;\n"
+     "  always_ff @(posedge rau_core_clk) begin\n"
+     "    if (rst_r02h) begin\n"
+     "      wk_q_ca02h <= 1'b0; wag_q_ca02h <= 2'd0;\n"
+     "    end else if (wk_en_ca02h) begin\n"
+     "      wk_q_ca02h <= wpnd_ca02h; wag_q_ca02h <= wage_ca02h;\n"
+     "    end\n"
+     "  end\n"
+     "  wire          rok_ca02h  = RESTORE & !bu_q_ca02h[1] & !dir0_ca02h & rcr_ca02h &\n                             !icap_ca02h & wlead_ca02h;\n"),
+    ):
+    assert s.count(_a) == 1, _a
+    s = s.replace(_a, _b)
+
 open(out, "w").write(s)

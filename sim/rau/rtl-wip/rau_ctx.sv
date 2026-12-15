@@ -865,6 +865,7 @@ module rau_ctx #(
   logic [NW-1:0] cap_v_D_ca02h ;
   logic [NW-1:0] cbp_v_D_ca02h ;
   logic [NW-1:0] cd0_v_D_ca02h ;
+  logic [NW-1:0] rdl_D_ca02h ;
   logic [NW-1:0] rdy_v_D_ca02h ;
   logic [NT-1:0] t1v_v_D_ca02h ;
   logic [NS-1:0] srt_v_D_ca02h ;
@@ -899,6 +900,7 @@ module rau_ctx #(
     cap_v_D_ca02h <= cap_v_ca02h;
     cbp_v_D_ca02h <= cbp_v_ca02h;
     cd0_v_D_ca02h <= cd0_v_ca02h;
+    rdl_D_ca02h <= rdl_ca02h;
     rdy_v_D_ca02h <= rdy_v_ca02h;
     t1v_v_D_ca02h <= t1v_v_ca02h;
     srt_v_D_ca02h <= srt_v_ca02h;
@@ -1123,8 +1125,30 @@ module rau_ctx #(
   wire          icap1_ca02h = CONC ? (infl1_ca02h >= 3'(MIG_MAX)) : (infl1_ca02h != 3'd0);
   wire          icap_ca02h  = migx_D_ca02h ? icap1_ca02h : icap0_ca02h;
   wire          rcr_ca02h  = d1v_ca02h ? (rmcr_q_ca02h[1] & fmcr_q_ca02h[1] & pmcr_q_ca02h[1]) : (rmcr_q_ca02h[0] & fmcr_q_ca02h[0] & pmcr_q_ca02h[0]);
+  // re:PI-24 (WA rev 174; RAU tab rev 184): the trio's wake, one level from
+  // the view: a PARKED context with both readies latched, or the cycle of
+  // the direction-1 send it leads. It may lapse (a kill or P takes the
+  // warp). A restore-allocate waits until it is CCV_WAKE_LAT - 1 cycles old,
+  // so the trio's valid a cycle later trails the rise by CCV_WAKE_LAT.
+  logic       wk_q_ca02h;    // the trio's wake level, last cycle
+  logic [1:0] wag_q_ca02h;   // its age then, saturating at CCV_WAKE_LAT - 1
+  wire          wpnd_ca02h  = d1v_ca02h | (RESTORE & !bu_q_ca02h[1] & (|(rdl_ca02h & qspd_ca02h)));   // D:now: the latched readies, the state at the cycle's start
+  wire    [1:0] wage_ca02h  = (wpnd_ca02h & wk_q_ca02h) ? ((wag_q_ca02h == 2'd3) ? 2'd3 : wag_q_ca02h + 2'd1) : 2'd0;
+`ifdef CCV_MUT_WAKE_NOLEAD   // run-rtl.sh's mutant: the restore-allocate does not wait for the wake's lead
+  wire          wlead_ca02h = 1'b1;
+`else
+  wire          wlead_ca02h = wpnd_ca02h & (wage_ca02h >= 2'(ccv_params_pkg::CCV_WAKE_LAT - 1));
+`endif
+  wire          wk_en_ca02h = wpnd_ca02h | wk_q_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) begin
+      wk_q_ca02h <= 1'b0; wag_q_ca02h <= 2'd0;
+    end else if (wk_en_ca02h) begin
+      wk_q_ca02h <= wpnd_ca02h; wag_q_ca02h <= wage_ca02h;
+    end
+  end
   wire          rok_ca02h  = RESTORE & !bu_q_ca02h[1] & !dir0_D_ca02h & rcr_ca02h &
-                             !icap_ca02h;
+                             !icap_ca02h & wlead_ca02h;
   wire          lcr_ca02h  = (fnv_ca02h & fnv2_q_ca02h) ? flthr_ca02h[2] : (fnv_ca02h | fnv2_q_ca02h) ? flthr_ca02h[1] : flthr_ca02h[0];
   // the two-cycle pick (WA rev 145, rev 147). Stage 1 registers each kind's
   // oldest candidate on the free-slot order (ordm_q), the fallback's waiter and
