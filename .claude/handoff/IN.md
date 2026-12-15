@@ -57,6 +57,21 @@ state and TI's handover list: search it, don't read it whole).
   twice, MI-199) and read its harness tree's peak under build_jobs before
   pushing: per-job cost is assumed at light_rss_max_mib (2 GiB); if a
   file's cc1plus runs larger, cap by the unit's own last peak instead.
+- OI-385 (NGD-1 = min(map, map -r), Daniel agreed): committed
+  8ac3c9bbc in in-handoff, selftest and both mutants checked. Before the
+  push: a full check-ngd to drop ratchet/FLOW_BASELINE/fanout entries that
+  stop being findings (likely ooe_rs NGD-1 27.55); then an IN row Re OI-385,
+  ring OI.
+- Daniel's question (2026-12-15): does any unit pass some paths only on
+  map and others only on map -r? If none, one map per unit (map default, a
+  per-unit override to map -r) would halve ABC. Measuring in
+  /home/user/in-meas (detached 674d00907 = 8ac3c9bbc + a MEASUREMENT ONLY
+  commit, never push): CCV_NGD_MEASDIR=<dir> and CCV_NGD_MAPSEL=both|map|r
+  write maps-<sel>.jsonl (per-unit ABC+timing secs, rr, ir, ro per map)
+  and findings-<sel>.json (raw findings before the ratchet). Run after the
+  in-formal gate: both (cold), then map, then r; compare per unit and
+  report the ABC share of check-ngd's time. An alternative to the per-unit
+  config: map first, map -r only for a unit with a finding.
 - A stray file in a gate tree widens gate-scope to ALL (untracked counts):
   ABC's dprove in PI's test/pca/run-formal.sh leaves cecmiter.aig in the
   repo root; now ignored. Check `git status -uall` before a push.
