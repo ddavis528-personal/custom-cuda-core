@@ -16,6 +16,14 @@
       "by": "OA",
       "date": "2026-10-23",
       "why": "wrong-offset control"
+    },
+    "offt_cy02h": {
+      "from": {
+        "otab_cy04h": 2
+      },
+      "by": "OA",
+      "date": "2026-10-23",
+      "why": "off-path control, counted in stages (DI-208)"
     }
   }
 }

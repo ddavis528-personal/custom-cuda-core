@@ -69,7 +69,8 @@ module dcu_cap #(
   always_ff @(posedge dcu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- The valid and its lead, captured every cycle (CG-5) ---------------
   // Two copies of the valid, each (* keep *): one is the payload's enable
@@ -96,7 +97,8 @@ module dcu_cap #(
 
   // ---- The payload, under the valid a cycle on ---------------------------
   // A guarded payload: read only through the lookup that owns it.
-  wire pay_en_cc02h = v_q_cc02h;
+  logic pay_en_cc02h;
+  assign pay_en_cc02h = v_q_cc02h;
   logic [WI-1:0]  rid_q_cc03h;
   logic [WA-1:WO] pa_q_cc03h;
   logic [WF-1:0]  fold_q_cc03h;

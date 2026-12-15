@@ -96,7 +96,8 @@ module dcu_bstd #(
   always_ff @(posedge dcu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- H+1: the lowest slot whose lead names this bank --------------------
   logic [SLOTS-1:0] nm_cc01h, pk_cc01h;
@@ -178,15 +179,21 @@ module dcu_bstd #(
       end
   end
 `ifdef CCV_CTL_BSTD_HIGHEST
-  wire fs_cc04h = fe_cc04h && (!snv_cc04h || fi_cc04h > sn_cc04h);    // the free before sn
-  wire fn_cc04h = fe_cc04h && (!nfv_q_cc04h || fi_cc04h > nf_q_cc04h);
+  logic fs_cc04h;    // the free before sn
+  assign fs_cc04h = fe_cc04h && (!snv_cc04h || fi_cc04h > sn_cc04h);
+  logic fn_cc04h;
+  assign fn_cc04h = fe_cc04h && (!nfv_q_cc04h || fi_cc04h > nf_q_cc04h);
 `else
-  wire fs_cc04h = fe_cc04h && (!snv_cc04h || fi_cc04h < sn_cc04h);
-  wire fn_cc04h = fe_cc04h && (!nfv_q_cc04h || fi_cc04h < nf_q_cc04h);
+  logic fs_cc04h;
+  assign fs_cc04h = fe_cc04h && (!snv_cc04h || fi_cc04h < sn_cc04h);
+  logic fn_cc04h;
+  assign fn_cc04h = fe_cc04h && (!nfv_q_cc04h || fi_cc04h < nf_q_cc04h);
 `endif
-  wire [WE-1:0] nfn_cc04h  = st_cc03h ? (fs_cc04h ? fi_cc04h : sn_cc04h)
+  logic [WE-1:0] nfn_cc04h;
+  assign nfn_cc04h = st_cc03h ? (fs_cc04h ? fi_cc04h : sn_cc04h)
                                       : (fn_cc04h ? fi_cc04h : nf_q_cc04h);
-  wire          nfvn_cc04h = fe_cc04h || (st_cc03h ? snv_cc04h : nfv_q_cc04h);
+  logic          nfvn_cc04h;
+  assign nfvn_cc04h = fe_cc04h || (st_cc03h ? snv_cc04h : nfv_q_cc04h);
   always_ff @(posedge dcu_core_clk) begin
     if (rst_r01h) begin
       fv_q_cc04h  <= {NE{1'b1}};
@@ -214,10 +221,11 @@ module dcu_bstd #(
   // module's flop). A full bank's pick (a load's, every entry held) writes
   // row NE, one of the RF's spare rows (NE entries in D rows), never an
   // entry's.
-  wire we_cc03h = |pk_q_cc03h;
+  logic we_cc03h;
+  assign we_cc03h = |pk_q_cc03h;
   // The RFs run on one array clock gate (MACRO-4), open on a pick (the
   // payload's cycle) or a read.
-  wire  acg_en_cc05h;
+  logic  acg_en_cc05h;
   assign acg_en_cc05h = we_cc03h || re_q_cc05h;
   logic rf_clk;
   ccv_common_array_cg u_acg (
@@ -242,7 +250,8 @@ module dcu_bstd #(
   logic [WM-1:0] ms_q_cc04h;
   logic          st_q_cc04h;
   logic [WE-1:0] nw_q_cc04h;
-  wire ms_en_cc03h = |pk_q_cc03h;
+  logic ms_en_cc03h;
+  assign ms_en_cc03h = |pk_q_cc03h;
   always_ff @(posedge dcu_core_clk) begin
     if (ms_en_cc03h) begin
       ms_q_cc04h <= bm_s_cc03h;
@@ -254,7 +263,8 @@ module dcu_bstd #(
   end
   logic [WM-1:0] mk_q_cc05h [NE];
   for (genvar e = 0; e < NE; e++) begin : g_mk
-    wire mk_en_cc04h = st_q_cc04h && nw_q_cc04h == WE'(e);
+    logic mk_en_cc04h;
+    assign mk_en_cc04h = st_q_cc04h && nw_q_cc04h == WE'(e);
     always_ff @(posedge dcu_core_clk) begin
       if (mk_en_cc04h) mk_q_cc05h[e] <= ms_q_cc04h;
     end
@@ -281,7 +291,7 @@ module dcu_bstd #(
   logic [WM-1:0] rm_q_cc06h;
   logic [WE-1:0] rx_q_cc05h;
   logic          rh_q_cc05h;
-  wire           rm_en_cc05h;
+  logic           rm_en_cc05h;
   assign rm_en_cc05h = re_q_cc05h && !(rh_q_cc05h && rx_q_cc05h == ra_q_cc05h);
   always_ff @(posedge dcu_core_clk) begin
     if (rm_en_cc05h) begin
@@ -291,7 +301,7 @@ module dcu_bstd #(
   end
   // rh changes only on a read, at reset, or while set (a write to the
   // held entry clears it), so that is its enable.
-  wire rh_en_cc05h;
+  logic rh_en_cc05h;
   assign rh_en_cc05h = rst_r01h || rm_en_cc05h || rh_q_cc05h;
   always_ff @(posedge dcu_core_clk) begin
     if (rh_en_cc05h)

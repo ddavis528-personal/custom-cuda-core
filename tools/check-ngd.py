@@ -227,16 +227,21 @@ MACRO_BASELINE = {
 # to 25. rtl/ngd-ratchet.json's "interim" holds the caps, which may only
 # fall, and an entry that meets the rule must go. One takes precedence over
 # a fanout cap on the same key. Never add to this without a DA ruling.
+# OA-660 (Daniel, 2026-12-13, approving OA-656 and OA-659): ooe_go's
+# in-place coding and ooe_sched's SC 2 raise block, busy and wake and add
+# ooe_go's unmet_p, as interim caps at the depths OA-660 names, each only
+# falling from here; ooe_go's take and unmet_g are in FLOW_BASELINE.
 INTERIM_BASELINE = {
+    "ooe_go": {"NGD-3 unmet_p_cq01h": 25.9},
     "ooe_mempl": {"NGD-3 gnt_cq01h": 25.65, "NGD-3 hq_cq02h": 25.65},
     "ooe_rendep": {"NGD-3 gsn_cq01h": 28.65},
     "ooe_rob_w": {"NGD-1": 31.75, "NGD-3 cm_tag_cq02h": 27.85, "NGD-3 fl_m_cq02h": 29.35,
                   "NGD-7 rsv_cq02h": 20.55},
     "ooe_rs": {"NGD-1": 27.55, "NGD-3 grp_dep_cq01h": 25.55, "NGD-7 dep2_cq02h": 13.15},
-    "ooe_sched": {"NGD-3 block_cq03h": 27.05, "NGD-3 busy_cq03h": 25.75,
+    "ooe_sched": {"NGD-3 block_cq03h": 27.4, "NGD-3 busy_cq03h": 25.8,
                   "NGD-3 cidx_cq03h": 26.75, "NGD-3 older_m_cq03h": 25.45,
                   "NGD-3 sdep_cq03h": 25.85, "NGD-3 siss_cq03h": 27.05,
-                  "NGD-3 sslot_cq03h": 28.25, "NGD-3 wake_cq02h": 25.15},
+                  "NGD-3 sslot_cq03h": 28.25, "NGD-3 wake_cq02h": 26.5},
 }
 
 
@@ -2383,12 +2388,12 @@ FLOW_BASELINE = {
     "miu_pair": {"NGD-3 mqa_cm02h": 25.75},
     "ooe_decq": {"NGD-3 deq_t_cq01h": 25.65},
     "ooe_freelist": {"NGD-1": 25.35, "NGD-3 free_sec_cq01h": 25.85},
-    "ooe_go": {"NGD-2 take_cq02h": 20.35, "NGD-2 wb_cq02h": 25.65, "NGD-3 pl_cq02h": 27.75, "NGD-3 ret_cq01h": 25.25, "NGD-3 run_cq01h": 25.25, "NGD-3 unmet_g_cq01h": 25.15},
+    "ooe_go": {"NGD-2 take_cq02h": 21.3, "NGD-2 wb_cq02h": 25.65, "NGD-3 pl_cq02h": 27.75, "NGD-3 ret_cq01h": 25.25, "NGD-3 run_cq01h": 25.25, "NGD-3 unmet_g_cq01h": 25.6},  # take, unmet_g: OA-660
     "ooe_rendep": {"NGD-3 psn_cq01h": 29.15},
     "ooe_rob_w": {"NGD-3 al_n_cq02h": 26.65, "NGD-7 br_cq02h": 22.15, "NGD-7 cmp_q_cq02h": 22.15, "NGD-7 rsv_cq02h": 22.85},
     "ooe_rs": {"NGD-3 grp_dep_cq01h": 25.85, "NGD-7 dep2_cq02h": 13.55},
     "ooe_sched": {"NGD-1": 27.15, "NGD-3 cidx_cq03h": 27.75, "NGD-3 res_cq03h": 30.65, "NGD-3 siss_cq03h": 27.85, "NGD-3 vel_cq03h": 28.75},
-    "rau_admit": {"NGD-3 dead_ca01h": 27.65, "NGD-3 kph_ca01h": 25.75, "NGD-3 kv_ca01h": 26.25},
+    "rau_admit": {"NGD-3 dead_ca01h": 27.65},
     "rcu_r": {"NGD-1": 25.45},
 }
 

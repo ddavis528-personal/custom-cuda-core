@@ -1,0 +1,501 @@
+# PCA RTL partition: PI's proposal (Phase 2)
+
+This is PI's answer to WA's re:PI-15 (2) (WA rev 146): "PI proposes the PCA RTL
+partition first, as WI did for RAU". WA reviews it and then writes the PCA
+tab's RTL partition section. The RTL starts from that section, not from this
+note. The format follows the RAU tab's section (rev 180).
+
+Spec: the PCA tab, rev 96. Model: sim/pca/ at COMB, with the restore bound at
+80. Depths are given as logic / with fanout, in NGD. They are PI's estimates
+from the macro and helper figures in rtl/macro and rtl/common. check-ngd
+measures each module's unit, and its numbers win.
+
+## 0. What sets the split
+
+Three rules decide the shape before anything else.
+
+1. **CG-5 on the arrays.** An SRAM's `ce` and `we` must come from the parent's
+   own flops (rtl/macro/ccv_common_sram_1rw.sv, line 42), and so must an RF's
+   `we` and `re`. Every PCA SRAM is 1RW, and in one cycle the restore's read
+   and the demotion's write compete for it. The read goes first.
+   - So the read decision, the write decision and the bank-busy state must
+     all sit in one module, and that module must hold every flop they read.
+   - Every alternative crosses a module boundary inside a `ce` or `we` cone.
+     That is either an input in an enable cone (CG-5), or a decision reading
+     another module's decision in the same cycle (WI-65).
+   - Registering the crossing costs a cycle on every write, or on every read.
+2. **The 8-cycle loop.** In the landing credit's own cycle, the skid's oldest
+   row sends (COMB).
+   - The read-ahead rule `c + 2 > p + q` reads three things: the credits held
+     (c), the read pipe (p) and the skid (q).
+   - A read reserves a credit, so it consumes state.
+   - So the credit count, the reservations, the read pipe, the skid and the
+     `ccv_pca_rcu_mig` sender all sit where the read is decided. That is the
+     module of rule 1.
+3. **Data and its control together.** A data register's enable is its own
+   module's flop. A wide register therefore lives with the valid bit that
+   enables it.
+   - The receive buffer's slots are written by the write decision, so they
+     live in rule 1's module.
+   - The skid and the two senders' payload registers are written by the read
+     pipe, so they live there too.
+
+So nearly all of PCA's flops sit in one engine module. The divergence
+state's write side is the one flow that separates cleanly: the RF has its own
+write port, and the flow touches no SRAM and no credit loop. RAU's four-way
+split has no counterpart here, because RAU's flows do not share a 1RW array.
+MIU's miu_rec (15.9k flops, one unit, listed heavy) is the precedent for a
+large single unit.
+
+## 1. Modules
+
+| # | Module | Holds | Owns (output channels) | Receives (returns the credit) | Flops, approx. |
+| --- | --- | --- | --- | --- | --- |
+| 1 | pca_eng | receive buffer (4 slots, encoded at landing), the write decision, bank busy, context map, restore queue, next-restore register, restore tail, read decision, credit count and reservations, read pipe s+1..s+4, the SECDED decode (rdata flops at s+2, syndromes at s+3, the fix at s+4), skid, ue stop, kill state, dead mask, ack, done pends, the `ccv_pca_cru_err` sender, ECC event flops, clock enable, wakes | pca_rcu_mig, pca_fet_mig, pca_rau_mig_done, pca_cru_err, kill_ack; every SRAM's ce, we, addr and wdata; every RF's re and raddr | rcu_pca_mig, rau_pca_mig, kill (valid, mask, epoch); div_in, dlead and dcap from pca_div | ~11,500 |
+| 2 | pca_div | divergence staging, a direction-0 place table (its own copy), a dead mask (its own copy), the RF write | every RF's we, waddr and wdata; div_in to pca_eng | fet_pca_mig; rau_pca_mig and kill by wire beside pca_eng | 1,350 |
+| 3 | ccv_common_err (TI's, N = 16) | CE and UE counts, ERR_CTRL, the CSR star | csr_rsp, ce_alert to pca_eng | csr_req; the 16 instances' ce and ue events from pca_eng's flops | TI's unit |
+
+The parent, ccv_pca, only wires these three children with the 16 SRAMs and
+the 5 RFs. An input that two modules read (`rau_pca_mig`, the kill) fans out
+as a wire, and nothing sits between the children. PCA totals about 11.0k
+flops.
+
+## 2. Rules between the modules
+
+- **One owner per channel.**
+  - pca_eng owns every output but the RF's write port.
+  - A ue done and its `ccv_pca_cru_err` ue must leave in the same cycle.
+    Both senders are therefore pca_eng's.
+  - `rau_pca_mig`'s credit is pca_eng's. pca_div captures the same command
+    by wire, with its own lead flop, and returns nothing.
+- **Duplicated state, checked.** pca_div keeps its own direction-0 place per
+  warp, and its own dead mask, from the same inputs pca_eng reads. This keeps
+  the RF's `we` off any input.
+  - The checker (item 7) asserts that the two copies agree every cycle.
+  - The copies are 160 + 32 + 32 flops.
+- **One crossing, a release a cycle late.** pca_div raises `div_in` (a flop:
+  valid and warp) the cycle after its RF write. pca_eng sets the map entry's
+  `div` from it. That is the model's one alignment from the split (R7 below).
+- **Kill.** pca_eng and pca_div each capture `kill_valid` (1 flop, ungated)
+  and the mask and epoch a cycle later, under their own captured valid. No
+  decision reads another module's kill flop.
+- **Reset.** `rst_n` reaches each child as a wire. Each child flops it in
+  exactly one stage, as RCU's rcu_mig does (`rst_cr01h_n`), so that PCA's
+  credit counters and RCU's ends come out of reset in the same cycle (RA 185
+  (9); RST-2 across the two blocks). The stage is copied with (* keep *) per
+  flop group where its fanout needs it.
+
+## 3. Per module: the seven items
+
+### pca_eng
+
+Revised for option A and WA's rulings on PI-16 (WA revs 148-151), PI-18
+and PI-19 (revs 153, 155, 158). Section 5 keeps the proposals as asked;
+what WA ruled is at its head.
+
+**(1) Job and the spec items it owns.**
+- Rows: write, read, order (contract 5), and credits.
+- Places and banks: bank = L mod 2 with L = place × 17 + row, as the tab
+  has it; the address in the bank is PI's layout, asked of WA in PI-23:
+  {place, row[3:1]} for rows 0 to 15, 248 + place / 2 for row 16. It is
+  wiring, where L / 2 is an add on the landing's path (section 5).
+- SECDED: the encode at landing (R1), and the decode over three stages
+  (option A): rdata into a flop per instance at s+2, the syndrome flopped
+  at s+3, the fix at s+4.
+- The skid and the restore read-ahead (Flows, Restore), the read rule on
+  the credits held (R3), and the write guard (R9).
+- The kill: mask, dead mask, drops, union, ack and epoch. No read in
+  kill_valid's next cycle, from an own flop of kill_valid (R4b).
+- The dead logic for rows and commands.
+- Commands, the context map and the queue. No row-0 read in a command's
+  landing cycle (R5).
+- The restore's divergence state to FET: the RF read at s+1 and the send
+  at s+2 (FET (a)). pca_div writes the RFs; pca_eng only reads them.
+- The dones and their order (Output arbitration).
+- The `ccv_pca_cru_err` messages.
+- The clock enable and the outbound wakes.
+
+**(2) State** (about 11.5k flops; WA's estimate 11.4k).
+
+| Structure | Flops | Notes |
+| --- | --- | --- |
+| Receive buffer | 4 × 1,120 = 4,480 | each slot holds 8 × 137 encoded, warp 5, row 5, its address 9 and bank 1, and valid, known, Q2's mark and Q2's bank. Encoded at landing (R1). A row before its command, or with it, holds its credit unplaced and is written from the command's capture the cycle after it lands (Q2) |
+| rdata flops | 16 × 137 = 2,192 | one per SRAM instance, loaded at s+2 (rdata launches at 23.7). A bank's 8 instances share one enable: DCGE 75.0% high (204 of 272), 100% on random data (Q15) |
+| Syndromes | 8 × 9 = 72 | at s+3, per slice, from the read bank's rdata flops |
+| ECC events | 32 | per instance ce and ue (16 × 2) at s+4, into ccv_common_err and the ue OR |
+| Skid | 2 × 1,034 = 2,068 | corrected rows, warp and row |
+| pca_rcu_mig cr_src | 1,034 + ~10 | FLOPPED 0, AVAIL COMB, as rcu_mig's u_dm_src. pay_d is the s+4 fix or the skid's oldest |
+| pca_fet_mig cr_src | 1,056 + ~10 | pay_d is the RFs' rdata at s+1; go at s+1, valid at s+2 (FET (a)) |
+| Read pipe | 4 × ~14 | per stage s+1 to s+4: valid, warp, row, bank, reserved, last |
+| Context map | 32 × 9 = 288 | valid, dir, place, div, cmd. No per-warp `rows` (R6) |
+| Restore queue and next-restore register | 3 × 5 + ptrs, 1 × (5 + 5 + 1) | the next register holds the head's warp and place |
+| Read address counters | 2 × 9 | the restore's next address, per bank |
+| Tail, credits, reservations, bank busy, write wait | 8 + 3 + 3 + 2 + 3 | bank busy carries the ECC hold with a cycle's margin (Q12); the write wait counts the head's cycles to kWriteGuard 5 (R9) |
+| Kill | epoch 2, mask 32, union 32, dead 32, last acked 2, state 2, send/home counts 2 × 6, kill_valid's flop 1 | |
+| Done pends, ue stop, cru_err pend | 32 + 1 + 2 | |
+| Captures, the reset stage, the enable, wakes | ~20 | ungated lead captures |
+
+Q10's delta against the s+3 plan (9.6k): +2,192 rdata flops, +72
+syndromes, −~500 partials, +14 for the fourth pipe stage; the rest is
+unchanged. The ungated flops (the syndromes and ECC events, 104, which WA
+puts in the 2%; the pipe valids, counters, bank busy and captures, about
+40) total about 144 of the 2% allowance, about 230 at 11.5k.
+
+There are no SRAM or RF bits in pca_eng. Each SRAM is
+`ccv_common_sram_1rw` 264 × 137, with read data 2 cycles after `ce`.
+Each RF is `ccv_common_rf_1r1w` 31 × 212, with a 1-cycle read; pca_div
+is its only writer (RF 4's top 4 bits tied 0).
+
+**(3) Ports** (12 / 12 default; budget pairs only where noted).
+
+| Port | Dir | Width | Credit / lead | Out / in |
+| --- | --- | --- | --- | --- |
+| rcu_pca_mig valid | in | 1 | lead (ungated capture) | 0 / 1 |
+| rcu_pca_mig payload | in | 1,034 | the slot enable is the lead flop | **6 / 19** (R1, WA rev 149: 0 at RCU's flop) |
+| rcu_pca_mig credit | out | 1 | credit, cr_dst PULSE 1 from a flop | 0 / 12 |
+| pca_rcu_mig valid, payload | out | 1, 1,034 | flops | 0 / 12 |
+| pca_rcu_mig credit | in | 1 | COMB: into cr_src's go, then the valid flop, and nowhere else (R3) | 0 / 7, cr_src's want-arrival |
+| pca_rcu_mig wake | out | 1 | its derived lead ahead of the send it announces | 0 / 12 |
+| pca_fet_mig valid, payload | out | 1, 1,056 | flops | 0 / 12 |
+| pca_fet_mig credit | in | 1 | into a flop | 0 / 12 |
+| rau_pca_mig valid, payload, credit | in, in, out | 1, cmd, 1 | lead capture; the map is behind it. Shared with pca_div, which takes direction 0 | 0 / 12 |
+| pca_rau_mig_done, pca_cru_err | out | | flops | 0 / 12 |
+| kill_valid; mask, epoch | in | 1; 32, 2 | kill_valid captured ungated; mask and epoch behind it. Shared with pca_div | 0 / 12 |
+| kill_ack, kill_ack_epoch | out | 1, 2 | flops | 0 / 12 |
+| SRAM ce, we (×16) | out | 1 | own flops through the read and write decisions (CG-5) | ~22.9: held at 12 a side, check-ngd catches a miss (Q9) |
+| SRAM addr (×16) | out | 9 | per-bank counter flop or slot L, 2:1 by the read decision | ~23.9, the same (Q9) |
+| SRAM wdata (×16) | out | 137 | AND-OR of the 4 slots by a registered one-hot per bank, (* keep *) per 64 bits | ~4 + SRAM_DATA_SETUP 8 |
+| SRAM rdata (×16) | in | 137 | launches at 23.7 | straight into the instance's flop |
+| RF re, raddr (×5) | out | 1, 5 | an own flop of the row-0 read decision, at s+1 | RF margin 4 |
+| RF rdata (×5) | in | 212 | | into pca_fet_mig's payload flop |
+| div_in from pca_div | in | 1 + 5 | a flop, at L+2 (R7) | 0 / 12 |
+| dlead, dcap from pca_div | in | 1, 1 | pca_div's busy: a state landing or held; the kill ack waits on it (WA rev 158). **PI's proposal, not yet ruled** | 0 / 12 |
+| ce_alert from ccv_common_err | in | 1 | a level, into the cru_err go | 0 / 12 |
+| ECC events to ccv_common_err | out | 32 | flops | 0 / 12 |
+
+WA asked for the measured SRAM addr, ce and wdata figures with pca_eng
+(Q9).
+
+**(4) Clock gating.**
+- **Slots.** Each receive slot's 1,106 data, warp and row flops sit behind
+  `sd_en` = the lead capture AND the write pointer (own flops); its address
+  and bank behind the same OR Q2's mark.
+- **rdata flops.** A bank's 8 instance flops sit behind that bank's s+2
+  pipe valid (Q15: 75.0% high, the margin is nil; if a later gate measures
+  under 75%, the remedy is WA's zero-row skip, a zero flag per place and
+  row written at demotion, not a waiver and not per-instance gates).
+- **Skid.** Each entry is enabled by the s+4 stage's valid AND the entry's
+  pointer.
+- **Senders.** The two senders' payloads are enabled by their valid flops,
+  inside cr_src.
+- **Map.** Behind the command's lead capture OR the registered row-16 and
+  `div_in` events.
+- **Kill.** Behind the kill_valid capture.
+- **Pipe tags.** Behind the restore-active flop, not the read decision
+  (about 10 deep, over the 8 an enable cone may have).
+- **Ungated.** The syndromes and ECC events (104), the pipe valids, the
+  credit and reservation counters, bank busy, the write-wait counter and
+  the lead captures: about 144, within the 2%.
+
+Every big group is written once per row or per migration. The block
+enable (AR 473) is one flop, `pca_en_q`; its D ORs the busy terms with
+the inbound wakes and pca_div's busy flop. An input reaches its D only,
+which CG-5 allows.
+
+**(5) Reset.**
+- **Not reset.** The parked rows, the RF, the receive slots' data, the
+  rdata flops, the syndromes, the skid data, the pipe tags, the queue
+  entries, the map's dir, place and div, and both payload registers. Each
+  is guarded per the tab's reset line.
+- **Reset.** Every valid, the queue pointers and count, the tail's count,
+  the credits, the reservations, bank busy, the write wait, the kill state,
+  the ue stop, the pends and the enable.
+- **Stage.** One stage, as in item 2's Reset rule, so the credit counters
+  are at RCU's stage.
+
+**(6) Deepest paths.**
+
+| Stage | Depth (est.) | Condition |
+| --- | --- | --- |
+| s+2: rdata into the instance flop | 23.7 launch | no logic between: why option A takes the stage |
+| s+3: rdata flop to syndrome flop | ~3 + 15.4 | the bank's 8 flops selected by the pipe's bank tag, then each check bit's full tree |
+| s+4: syndrome and data flops to the corrected row, into cr_src's payload or the skid | ~3 + 10.7 + ~3 | the fix, then the 2:1 of fix or skid |
+| s+4: syndrome flop to ue and ce (per slice) | ~10 | into the ECC event flops and the ue OR, read at s+5 as `ue_now` |
+| s: read decision to SRAM addr | ~23.9 (Q9) | per-bank next-address counters, base L precomputed when the next-restore register loads |
+| s: read decision to ce | ~22.9 (Q9) | c, p and q 3-bit flops; R3's "less one if a send from held credits is decided" from flops |
+| landing: payload to slot (encode, L) | 19 in-side | R1 |
+| credit in to cr_src go to valid flop | 7 + ~4 | COMB, as u_dm_src |
+
+These follow WI-65's rule: decisions read flops, effects are seen at t+1,
+and no decision reads another decision of the same cycle. The cross-cycle
+cases are:
+- The read reserves a credit. The reservation is a flop, and the next read
+  sees it.
+- The write yields to the read inside one decision block (one cone, never
+  two); the read yields to the head once it has waited 5 (R9).
+- A done reads the tail's count flop, not the credit landing.
+
+**(7) Checker, formal and bench.**
+- **pca_chk** is a checker module, never synthesized. It is bound to
+  ccv_pca in the bench and in the formal harness, never in a cg, ngd or
+  SV-hosted build. It holds:
+  - the model's refusals;
+  - A1 to A15 as SVA;
+  - the per-warp `rows` count that the RTL drops (R6), with the repeat and
+    skip refusals;
+  - the ghost bit per row (A13, M1 (a));
+  - the bank history (A12);
+  - Q8's two-way agreement with pca_div, every cycle: pca_eng's (entry
+    valid, direction 0, div not set, no div_in in flight) equals pca_div's
+    open bit, at the same place, and the dead masks are equal;
+  - Q12: an instance's rdata-flop load enable is never high two cycles
+    running, and no instance loads while one of its words waits for its
+    fix, except in the fix's own cycle (the catcher of CCV_MUT_ECC_FIX_LATE).
+- **Elaboration.** `CCV_PCA_RESTORE_QUEUE + 1 >= CCV_RAU_MIG_MAX` as an
+  elaboration assertion, with the model's static_assert the same (WA rev
+  158), once TI's parameters land.
+- **Formal (test/pca/; IN's flow).**
+  - The harness is pca_eng with pca_div, with the macros as their behavioral
+    models at reduced sizes: places 3 and rows 17. It assumes RAU's order
+    (E6, re:PI-14 (2)), outstanding ≤ CCV_RAU_MIG_MAX, and RA's credit
+    liveness; the reset as in pca_div's harness (IN-36).
+  - Proved: (a) the ghost bits, plus the read-valid property per reset-line
+    row; (b) A2 and A5; (c) A3; (d) A4; (e) A12; (f) write wait ≤ 6,
+    tail ≤ 1 and kill ack ≤ 28 as safety under the liveness assume; (h)
+    A11; and Q8's agreement.
+  - M7 (IN's) proves SECDED at (137,128). PCA's own decode is the same
+    function split over three flopped stages; its miter is bounded at 24
+    cycles (Q3), with the reachability argument beside the depth: every
+    word but the held ones is a function of the last 5 cycles' inputs, and
+    a held word is set by one read.
+- **Bench.** test/pca/ grows pca_eng's RTL unit harness. It reuses
+  check-pca-unit's stimulus (the random runs, the controls and the injected
+  ce and ue) on the Verilator RTL, in lock-step with the C++ model at its
+  ports, as pca_div's does. RTL mutations are bench controls
+  (`CCV_MUT_<name>`). It also checks what the SV-hosted top cannot (RI re
+  TI-793): PCA raises its pca_rcu_mig wake its derived lead ahead of each
+  send, with a late-wake mutant that must fail.
+- **Style.** Written to CCV-L31 (IN-43): `logic` only, declare then assign.
+
+### pca_div
+
+**(1)** The divergence state's write side:
+- staging;
+- the RF write by place;
+- the drop of a dead warp's state;
+- `fet_pca_mig`'s credit;
+- `div_in`.
+
+**(2)**
+- Staging: 1,056 flops.
+- Place table: 32 × 6 = 192.
+- Dead mask: 32.
+- Kill capture: about 36.
+- Captures: about 10.
+- `div_in`: 6.
+
+**(3)**
+- fet_pca_mig: valid (lead) and payload in, at 0 / 12; credit out, from a
+  flop.
+- rau_pca_mig and kill by wire: 0 / 12.
+- RF we, waddr and wdata (×5): wdata comes straight from the staging flops,
+  plus the RF data setup of 6.
+- div_in out: a flop.
+
+**(4)** Staging sits behind the lead capture. The table and the dead mask
+sit behind their channels' captures. All of it gates well. The ungated
+captures are about 4 flops.
+
+**(5)** The staging data is not reset; its valid, the table's valids and the
+dead mask are. One stage.
+
+**(6)** Shallow, under 12 everywhere. The RF write is from flops: `we` is
+staging valid AND placed.
+
+**(7)** The copy asserts (pca_chk); the RF read-before-write, as the macro
+holds it. The formal harness includes it.
+
+**As built** (rtl/pca/pca_div.sv; WA's (C), rev 157):
+- 1,336 flops: the capture 1,088 (state, warp, one-hot), the place table and
+  open bits 4 × 48 (a group of 8 warps a gate, its places AND-OR on D), the
+  dead mask 32, the kill mask 32, the command 10; 14 ungated (leads, the
+  reset's two stages, the credit, div_in). check-cg: 7 gates, enables at
+  most 6.5 NGD, DCGE 99% or more in medium and high.
+- check-ngd: flop to flop 13.6, in 9.0, out 11.4: the default 12 / 12, no
+  budget file.
+- The unit bench (test/pca/div_tb.cpp, test/pca/run-rtl.sh): random
+  stimulus against a value model, with its coverage bins, and the PCA
+  model's own runs replayed cycle by cycle (pca-test --div-trace). Controls:
+  ahead (div_e14), and the mutants CCV_MUT_DIV_NO_CLEAR and
+  CCV_MUT_DIV_DROP_KEEPS_CREDIT, which the bench catches before any
+  assertion.
+- Formal (test/pca/fv_div.sv, test/pca/run-formal.sh): 9 properties by
+  PDR at full parameters, with 3 controls and 5 reach witnesses. The credit
+  end, ccv_common_cr_dst at PULSE 1, has no assertion of its own (owed_bound
+  and land_one are its PULSE 0 branch's); a target that names no assertion
+  now fails the run rather than proving nothing. A write
+  that leaves its warp open (NO_CLEAR) cannot be seen at pca_div's ports,
+  since E14 sends no second state, so its own div_cmd_on_open is the check.
+  Q8's two-way agreement waits for pca_eng's harness.
+- Not in the gate yet: run-rtl.sh needs a section (a row to IN).
+
+## 4. The loop's terms, and where they cross
+
+No term of the 8-cycle loop crosses a module boundary inside PCA.
+- **Inside pca_eng.** The credit's landing, cr_src's go, the valid flop
+  (T − 1 at RCU), the credit counter, the reservation, the read decision,
+  `ce`, the read pipe, SECDED, the skid and the payload register are all in
+  pca_eng.
+- **Outside PCA.** The loop's other terms (T + 1 to T + 5) are RCU's.
+- **pca_div.** It is off the loop. Its one crossing, `div_in`, is a
+  demotion's.
+
+## 5. Rulings asked of WA
+
+**Ruled** (WA revs 148-151 on PI-16; 153, 155, 158 on PI-18 and PI-19).
+The items below stay as PI asked them.
+- R1 accepted: 6 / 19 on rcu_pca_mig's payload, 0 at RCU's flop (Q1); a
+  row before its command holds its credit, placed 0 (Q2).
+- R2: option A, final. rdata into a flop per instance at s+2, the syndrome
+  flopped at s+3, the fix at s+4; the row's valid at s+4 with skid 2. First
+  valid to last credit +2 at the median (37 to 39); D2's 6 and the kill
+  ack hold. Shape (b) and option B refused. Q12, Q13, Q14 accepted.
+- R3 accepted: c is the credits held at the cycle's start, less one if a
+  send from them is decided this cycle; the landing credit enters only
+  cr_src's go.
+- R4 settled as R4b: a read in kill_valid's cycle goes, none in the next,
+  from an own flop of kill_valid; controls pca-read-after-kv and
+  pca-kill-pipe-sends. The kill ack reaches 14 at most against 28.
+- R5 accepted; landed in the model once RI's idle-R control caught it
+  (RI-105, PI-21, PI-22; a82b55db).
+- R6, R7 accepted. R8: IN's, once the first reading is in.
+- R9 accepted: the head's bank yields after 5 cycles; D2 asserted at 6
+  everywhere, control pca-write-guard-7. Worst first valid to last credit
+  80 on 1000 seeds, against CCV_PCA_RESTORE_BOUND.
+- R10 accepted (rev 153): the fet_pca_mig credit at the RF write or drop.
+- FET (a): the RF read at s+1, the send at s+2; control pca-fet-early.
+- Q3, Q8 (as revised, rev 155; >= per rev 158), Q9, Q15 closed. Q10 (the
+  delta per structure) is in pca_eng's item (2). Open: the busy port
+  (dlead, dcap) between pca_div and pca_eng.
+
+- **R1. Encode at landing.**
+  - The SECDED encode moves to the receive slot's D, so the write path is a
+    4:1 one-hot mux into wdata.
+  - Otherwise wdata misses the SRAM's data setup: mux plus encode plus
+    setup is about 26.5. The alternative is a per-bank write register,
+    2 × 1,096 flops and a cycle on every write.
+  - The slot's L comes from pca_eng's own place table, by the payload's
+    warp and row: a 32:1 mux and a three-input 10-bit add.
+  - Asked: the budget pair 6 / 19 on rcu_pca_mig's payload. RCU's side
+    drives it from cr_src's pay_o flop, so 0 is expected there. This is a
+    block boundary port, so the pair is WA's.
+- **R2. The split syndrome.**
+  - rdata at 16.3 plus a 15.4 syndrome does not fit s+2.
+  - PI splits each check bit's XOR tree: 3 levels at s+2 into about 500
+    partial flops, and the rest plus the fix at s+3. rdata is held by the
+    macro through s+3.
+  - The valid stays at s+3, so neither the model nor the frame moves.
+  - If check-ngd on a one-slice unit puts s+2 over 25 at 8-input partials,
+    PI tries 4-input partials (about 1,000 flops) before asking for a stage.
+  - The fallback, a stage, moves the model and the tab's frame (s+4), and
+    is WA's to take.
+- **R3. The read decision reads only flops.**
+  - The landing credit enters cr_src's go only.
+  - The model's readRow today counts avail = held + landing (COMB). The
+    RTL's c is the credits held at the cycle's start.
+  - The RTL can compute what the read decision needs from flops: the
+    credits held, less a send made from them in this cycle (the skid's or
+    the s+3 row's, both decided from flops). That equals the model's avail
+    whenever the landing credit is spent in its own cycle. It is one less
+    only when the landing credit lands unspent, and then the read waits a
+    cycle. In the model this is `readRow(min(avail, in.rcu_cred))`.
+  - Measured (scratch, at COMB): 45/45 unit tests, and run-stats' 101 runs
+    match with its 3 controls caught. Over 237 restores, first valid to
+    last credit is median 37 and worst 39, and command to done is median 41
+    and worst 115: identical to the model today. Write wait is at most 6,
+    and the kill ack at most 7. An earlier trial that passed only the held
+    credits, without the cycle's own send taken off, failed 17 of 45. That
+    was the trial's error, not the rule's.
+  - Asked: the tab's read rule reads "c the credits held at the cycle's
+    start, less a send from them in that cycle", and the landing credit
+    enters only the send.
+- **R4. kill_valid stays out of `ce`.**
+  - The model starts no read in kill_valid's cycle. The RTL's read decision
+    cannot see kill_valid (an input), nor the mask the cycle after.
+  - Proposal: reads in kill_valid's cycle and the next go ahead. A killed
+    row is dropped from the read pipe or skid when the mask is known, and
+    its reservation returns to the pool.
+  - The FET send (a go, a D cone) and the done decision still read
+    kill_valid. They are not enables.
+  - PI tried this in the model: dropping only the kill_valid read gate
+    failed 1 of 45 tests (kill_valid_cycle_starts_nothing, which tests the
+    rule itself). The test changes to "no killed row sends" and keeps a
+    control.
+  - The ack bound of 28 keeps its 4 for PCA's mask, decision and flop, since
+    a dropped pipe row has no credit out.
+- **R5. Restore start, from the command.**
+  - The model can read row 0 in the cycle the command is taken (takeCmd,
+    then readRow).
+  - In the RTL the command's warp, dir and place are payload, so they cannot
+    reach `ce` in their own cycle. Row 0 reads at the command's payload + 1
+    at the earliest.
+  - The bound (first valid to last credit) does not move. Command to done
+    moves by 1, which no bound covers (the tab's note). The model aligns.
+- **R6. No per-warp `rows`.**
+  - The map drops its 5-bit `rows` (160 flops). A demotion closes on row 16
+    written, and the restore's count is the read counter.
+  - The repeat/skip refusal moves to pca_chk, which keeps the count as a
+    checker's state.
+- **R7. `div_in` a cycle late.**
+  - A demotion whose divergence state is its last piece closes a cycle
+    later than the model has it today: the RF write is from staging, and
+    `div_in` is a flop.
+  - In the kernels, the state comes before the rows (the `div_before_rows`
+    bin), so this is rare. The model aligns.
+- **R8. pca_eng is a heavy unit.**
+  - About 9.6k flops, most of them 1,034-bit-wide registers.
+  - PI asks IN to list it in tools/heavy-units.json once its first cg/ngd
+    reading is in, as MI did for miu_rec.
+
+**Asked of WA in PI-23** (step 1's reading, below).
+- **R1's receive stage.** Under R1 the RTL's earliest write of a row is the
+  cycle after its payload lands (the encode and the place lookup fill the
+  landing cycle), so its credit is at payload + 2, where the model had + 1.
+  The model has it as Config::rx, on by default since WA accepted it
+  (re:PI-23 (1); CCV_PCA_RX=0 turns it off); check-skel, check-kernel,
+  run-rtl and the stats pass with it, and the 1,000 seeds' worst cases
+  (pca-test --rx-worst) move no bound.
+- **Q2, a row with its command.** A row that lands in its command's own
+  cycle is taken as one before it: written the cycle after. WA accepted
+  it (re:PI-23 (2)): run-rtl's with_cmd trace, the bins row_with_cmd
+  (model) and with_cmd (eng_tb), and the mutant CCV_MUT_ENG_Q2_EARLY.
+- **The address layout** above, accepted (re:PI-23 (3)). The bank is the
+  tab's, so no timing moves. Nothing decodes the word as a place and row:
+  ccv_common_err logs the physical word and array index (ERR_ROW); a host
+  would read place and row from it as word >> 3 and {word[2:0], bank ^
+  place[0]} below 248, row 16 and 2 x (word - 248) + bank from it.
+  With L, pca_eng's first build read in-flop 24.5 (30.5 with rp's arrival
+  of 6) and sad 14.7; with the layout and step 1's other changes, 18.1
+  (24.1) and 9.9.
+
+**Step 1 as built** (rtl/pca/pca_eng.sv; test/pca/eng_tb.cpp in lock-step
+with the model's row traces, 24 of them, with 4 mutants each caught). Under
+Config::rx. check-ngd: flop-flop 14.8, in-flop 18.1, flop-out 10.4; sce
+and swe 10.4, sad 9.9, swd 6.0 (Q9's 12). check-cg: 4,681 flops, 4,650 in
+14 gates, worst enable 7.6. The place table holds NONE (place 31, past the
+last) for no demotion, so it has no valid bits.
+
+## 6. The order PI builds it in
+
+1. Model alignments: done (option A, R3, R4b, R5, R7, R9, R10, FET (a);
+   R5 on by default since a82b55db).
+2. pca_div: done (rtl/pca/pca_div.sv, its bench and 9 proofs).
+3. pca_eng, a step at a time, each into its unit bench in lock-step with
+   the model: rx/write (the encode at landing, R1; step 1, done); then the SECDED decode
+   over its three stages as a unit of its own (check-ngd, Q3's miter); then
+   read/pipe/skid/send (R3, R4b, R9, FET (a), the wake lead); then map,
+   queue, tail and dones (R5); then kill; then cru_err, enable and wakes.
+   Its first cg reading goes to IN for tools/heavy-units.json (R8), and its
+   measured SRAM ports and flops to WA (Q9, Q10).
+4. pca_chk and the two-module formal harness (IN's flow), as the modules
+   land, with Q8's agreement and Q12's assertions.
