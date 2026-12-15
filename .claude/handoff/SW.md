@@ -33,6 +33,10 @@ Tiered per `.claude/handoff/README.md` (IN-35).
   `/home/user/sw-register-bookmarks.json`; route state in `/home/user/sw-route.json`.
 - **Last: SWEEP-10** (regular, 12-15): release f8b483e25 from fe58036b0.
   Left out: TI x2 and RI (rtl/v95-ratchet.json); they merge origin/release.
+- **Next sweep: hold WI** (ccr-5f99894c-6m6fgl, tip d341b06f6) with
+  `--skip` unless RI's fix for WI-69 is on RI's tip and RI merges in the
+  same sweep: 154db0fda fails rcu_ls (atomkill_kill: no dead row). Name
+  the skip in SWEEP-n. Answered re:WI-69 at SW rev 35, WI notified.
 - Compaction window 150k (Daniel, 12-15; installed, --check passes).
 
 ## Index
