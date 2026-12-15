@@ -445,5 +445,43 @@ private:
   std::map<unsigned, uint64_t> owed_;
 };
 
+/// MA-71 (MA rev 524): the forward-progress bounds of a waiting pass (RA-28
+/// (a), its yield to a hit; MI-85, its drop after DCU answered) count only
+/// the cycles in which its line's bank has a request credit: DCU's credit
+/// wait is DI's bound, not MIU's. Blind (control credit-blind-count) counts
+/// every cycle, the bound before MA-71. The unit tests hold both (MA rev 535).
+struct CreditedWait {
+  bool yielded = false, reask = false;
+  uint64_t yield_n = 0, reask_n = 0;
+  /// One cycle; credited: the line's bank has a request credit.
+  void tick(bool credited, bool blind) {
+    if ((yielded || reask) && (blind || credited)) {
+      yield_n += yielded;
+      reask_n += reask;
+    }
+  }
+  bool yieldOver(uint64_t max) const { return yielded && yield_n > max; }
+  bool reaskOver(uint64_t max) const { return reask && reask_n > max; }
+};
+
+/// The hash defer (MA rev 272, amended by MA-71, MA rev 524): a record that
+/// asked a line of hash h last cycle holds h back this cycle while it has an
+/// unsent line of another hash that can be asked now (its bank free of a
+/// first pass, with a credit and the pass gate open); a line DCU holds back
+/// does not count, or the defer starves h behind it. Blind (control
+/// defer-blind) counts every unsent line of another hash, the old defer.
+struct HashDefer {
+  bool same = false;    ///< an unsent line of h
+  bool other = false;   ///< an unsent line of another hash that counts
+  bool held() const { return same && other; }
+  /// One unsent line: its hash, and whether it can be asked now.
+  void line(unsigned hash, unsigned h, bool askable, bool blind) {
+    if (hash == h)
+      same = true;
+    else if (blind || askable)
+      other = true;
+  }
+};
+
 } // namespace miu
 } // namespace ccv

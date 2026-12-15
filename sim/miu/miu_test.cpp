@@ -9,6 +9,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 using namespace ccv::miu;
 
@@ -314,6 +315,59 @@ static void lateAddr() {
   CHECK(la.land(8, 300, true) == LateAddr::kFresh && la.owed(7));    // another tag
 }
 
+// MA-71 (MA rev 524; the cases MA rev 535 asks): the bounds count only a
+// line's credited cycles, and the hash defer counts only a line that can be
+// asked. Each case has its control (CCV_MIU_BREAK, as the model reads it),
+// which run-tests.sh runs and must fail.
+static bool brk(const char *n) {
+  const char *v = std::getenv("CCV_MIU_BREAK");
+  return v && std::strstr(v, n);
+}
+static void creditedWait() {
+  const bool blind = brk("credit-blind-count");
+  const uint64_t kMax = 256;
+  // A yielded pass whose bank DCU starves of credit past the bound: no CHECK.
+  CreditedWait y;
+  y.yielded = true;
+  for (unsigned c = 0; c != 1000; ++c) y.tick(false, blind);
+  CHECK(!y.yieldOver(kMax));
+  // The same pass, credited past the bound: the CHECK still fires.
+  for (unsigned c = 0; c != 257; ++c) y.tick(true, blind);
+  CHECK(y.yieldOver(kMax));
+  // A dropped pass (MI-85) likewise: starved, then credited.
+  CreditedWait r;
+  r.reask = true;
+  for (unsigned c = 0; c != 1000; ++c) r.tick(false, blind);
+  CHECK(!r.reaskOver(kMax));
+  for (unsigned c = 0; c != 256; ++c) r.tick(true, blind);
+  CHECK(!r.reaskOver(kMax));            // at the bound, not past it
+  r.tick(true, blind);
+  CHECK(r.reaskOver(kMax));
+  // Interleaved: 300 credited cycles among starved ones still CHECK.
+  CreditedWait m;
+  m.yielded = true;
+  for (unsigned c = 0; c != 600; ++c) m.tick(c % 2 == 0, blind);
+  CHECK(m.yieldOver(kMax));
+}
+static void hashDefer() {
+  const bool blind = brk("defer-blind");
+  // Asked hash 3 last cycle; another hash's unsent line has no credit:
+  // it does not count, so hash 3 is released.
+  HashDefer a;
+  a.line(3, 3, true, blind);
+  a.line(5, 3, false, blind);
+  CHECK(a.same && !a.held());
+  // The same with the other line credited (askable): hash 3 is held.
+  HashDefer b;
+  b.line(3, 3, true, blind);
+  b.line(5, 3, true, blind);
+  CHECK(b.held());
+  // Only hash 3 unsent: nothing to give way to.
+  HashDefer c;
+  c.line(3, 3, false, blind);
+  CHECK(!c.held());
+}
+
 int main() {
   memopCredits();
   bankCredits();
@@ -325,6 +379,8 @@ int main() {
   lateAddr();
   readyGap();
   readyOwed();
+  creditedWait();
+  hashDefer();
   std::printf("miu unit: %d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;
 }

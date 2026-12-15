@@ -154,6 +154,7 @@ module miu_ids #(
   output logic [NS*IW-1:0] xi_cm06h,
   output logic [NS*AW-1:0] xl_cm06h,
   output logic [NS*TW-1:0] xt_cm06h,
+  output logic [NS*EW-1:0] xe_cm06h,      //   and its MQ entry (miu_pass: the memop's footprint, MA rev 497)
   input  logic [NS-1:0]    xg_cm06h,      // miu_pass picked it: in flight
   input  logic [NS-1:0]    xc_cm06h,      // it launched past A2 (miu_a2): no longer pending
   input  logic [NS-1:0]    xd_cm06h,      // A2 dropped it (miu_a2): offered again
@@ -401,7 +402,7 @@ module miu_ids #(
   logic [NS*9-1:0]  xa_q_cm06h;
   logic [NR-1:0]    rkq_q_cm06h;
   logic [NR*IW-1:0] rki_q_cm06h;
-  localparam int XW = AW + TW;
+  localparam int XW = AW + TW + EW;         // an offer's row: {line, tag, entry}
   logic [NS*XW-1:0] xr_q_cm06h;
   always_ff @(posedge miu_core_clk) rkq_q_cm06h <= rst_r01h ? '0 : rk_cm06h;
   logic rki_en_cm06h;
@@ -466,7 +467,8 @@ module miu_ids #(
       xnr_cm06h = '0;
       for (int i = 0; i < QN; i++)
         if (ro_q_cm06h[k*QN + i]) xnr_cm06h = xnr_cm06h | {tb_q_cm06h[(i*NS + k)*RW + EW + 1 + TW + ML +: AW],
-                                                             tb_q_cm06h[(i*NS + k)*RW + EW + 1 +: TW]};
+                                                             tb_q_cm06h[(i*NS + k)*RW + EW + 1 +: TW],
+                                                             tb_q_cm06h[(i*NS + k)*RW +: EW]};
     end
     // The launch (an input) and the grants only select data in the control
     // flops; every gate below opens on this module's flops alone (CG-5).
@@ -541,8 +543,9 @@ module miu_ids #(
     for (int k = 0; k < NS; k++) begin
       xv_cm06h[k]          = xvo_q_cm06h[k];
       xi_cm06h[k*IW +: IW] = (IW'(xio_q_cm06h[k*QW +: QW]) << NSW) | IW'(k);
-      xl_cm06h[k*AW +: AW] = xr_q_cm06h[k*XW + TW +: AW];
-      xt_cm06h[k*TW +: TW] = xr_q_cm06h[k*XW +: TW];
+      xl_cm06h[k*AW +: AW] = xr_q_cm06h[k*XW + EW + TW +: AW];
+      xt_cm06h[k*TW +: TW] = xr_q_cm06h[k*XW + EW +: TW];
+      xe_cm06h[k*EW +: EW] = xr_q_cm06h[k*XW +: EW];
     end
 
   // Each pending id's wait, from its set (a cycle after the keep) to its

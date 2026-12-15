@@ -51,6 +51,11 @@
 // row-early (an arrival of a warp in its allocation's drive, a cycle before
 // its row is written: keep_row_settled, by name; OA 509 (3c)).
 //
+// rel-meet (OA 623), every run: each drive's released slots, on its free
+// ports, see an arrival of their warp at the slot's live epoch, which only
+// u_keep's release bypass drops (an idle port must stay idle). Built with
+// RB=0 (run-rtl.sh's no-rel-bypass), keep_no_stale must name it.
+//
 // The straggler walk (AR 395, #71): a demotion's notice opens the slot's
 // walk (wo, from the model's log), and every resident slot's walk bit and,
 // while open, its epoch are compared after each edge.
@@ -100,7 +105,7 @@ uint64_t held_flush = 0, right_path = 0, walk_held = 0;
 unsigned last_warp[E] = {}, last_ep[E] = {};
 unsigned long long cycles = 0, arrivals = 0, kept = 0, dropped = 0, advs = 0, doubles = 0, reloc = 0, rels = 0, allocs = 0, flushes = 0,
                    same_drive = 0, cores = 0, mismatches = 0, order_fails = 0,
-                   walks_open = 0;
+                   walks_open = 0, rel_meet = 0, rel_meet_injected = 0;
 
 template <typename T> void setField(T &w, unsigned lsb, unsigned n, uint64_t v) {
   for (unsigned b = 0; b != n; ++b) {
@@ -241,13 +246,31 @@ void drive(const Edge &e, const Edge *nx, uint32_t lead) {
     dut->arv_v_cq01h |= 1u << k;
     setField(dut->arv_warp_cq01h, k * LW, LW, control == "late-lead" ? last_warp[k] : a.warp);
     setField(dut->arv_ep_cq01h, k * EP, EP, control == "late-lead" ? last_ep[k] : ep);
-    if ((al_warps | rel_warps) >> a.warp & 1u) { ++same_drive; fail("an arrival led in its warp's allocation or release", a.warp, 0, 0); }
+    // OA 623: an arrival may meet its warp's release (u_keep bypasses it;
+    // a machine-check kill releases before DEC's flight has passed), never
+    // its allocation.
+    if (al_warps >> a.warp & 1u) { ++same_drive; fail("an arrival led in its warp's allocation", a.warp, 0, 0); }
+    if (rel_warps >> a.warp & 1u) ++rel_meet;
   }
+  // rel-meet (OA 623): on a free port, an arrival of a warp released in
+  // this drive, with its slot's live epoch, so only the release bypass
+  // drops it; the idle-port check after the edge holds it dropped, and
+  // keep_no_stale names it when the bypass is built out (RB=0).
+  unsigned port = unsigned(arr.size());
+  for (unsigned s = 0; s != S && port < E; ++s)
+    if ((rel >> s & 1u) && (dut->sv_cq02h >> s & 1u) && !((drv_adv | drv_adn) >> s & 1u) &&
+        !(al_warps >> getField(dut->sw_cq02h, s * LW, LW) & 1u)) {  // never its reallocation
+      dut->arv_v_cq01h |= 1u << port;
+      setField(dut->arv_warp_cq01h, port * LW, LW, getField(dut->sw_cq02h, s * LW, LW));
+      setField(dut->arv_ep_cq01h, port * EP, EP, getField(dut->se_cq02h, s * EP, EP));
+      ++rel_meet_injected;
+      ++port;
+    }
   // row-early (OA 509 (3c)): an arrival of a warp allocated in this drive,
   // on a free port, so u_keep reads its slot's row a cycle before the
   // allocation writes it; ooe_decrx's keep_row_settled must name it.
-  if (control == "row-early" && !e.log.alloc.empty() && arr.size() < E) {
-    const unsigned k = unsigned(arr.size());
+  if (control == "row-early" && !e.log.alloc.empty() && port < E) {
+    const unsigned k = port;
     dut->arv_v_cq01h |= 1u << k;
     setField(dut->arv_warp_cq01h, k * LW, LW, e.log.alloc.front().second);
     setField(dut->arv_ep_cq01h, k * EP, EP, 0);
@@ -394,14 +417,17 @@ int main(int argc, char **argv) {
   dut->final();
   std::printf("decrx_tb control=%s seeds=%u cores=%llu cycles=%llu arrivals=%llu kept=%llu dropped=%llu "
               "(no entry, no credit) advances=%llu (doubles=%llu) releases=%llu allocations=%llu (of a warp released beside it=%llu) flushes=%llu same-drive=%llu "
-              "walk-slot-cycles=%llu walk-held=%llu order-fails=%llu flush-dropped=%llu right-path-dropped=%llu mismatches=%llu model_failures=%d\n",
+              "walk-slot-cycles=%llu walk-held=%llu order-fails=%llu flush-dropped=%llu right-path-dropped=%llu rel-meet=%llu (injected=%llu) mismatches=%llu model_failures=%d\n",
               control.empty() ? "none" : control.c_str(), seeds, cores, cycles, arrivals, kept, dropped, advs, doubles, rels,
-              allocs, reloc, flushes, same_drive, walks_open, (unsigned long long)walk_held, order_fails, (unsigned long long)held_flush, (unsigned long long)right_path, mismatches, model_fails);
+              allocs, reloc, flushes, same_drive, walks_open, (unsigned long long)walk_held, order_fails, (unsigned long long)held_flush, (unsigned long long)right_path, rel_meet, rel_meet_injected, mismatches, model_fails);
   // DI-81: without a redirect beside a notice, the no-double controls test nothing. The
   // functional run only: a CG scenario measures activity, not coverage.
   const bool no_double = !doubles && !cg.on();
   if (no_double) std::fprintf(stderr, "decrx_tb: no redirect met an epoch notice on its slot (doubles=0)\n");
-  const int rc = mismatches || model_fails || no_double ? 1 : 0;
+  // OA 623: without a release beside a free port, rel-meet tests nothing.
+  const bool no_rel_meet = !rel_meet_injected && !cg.on();
+  if (no_rel_meet) std::fprintf(stderr, "decrx_tb: no arrival met its warp's release (rel-meet injected=0)\n");
+  const int rc = mismatches || model_fails || no_double || no_rel_meet ? 1 : 0;
   dut.reset();
   ctx.reset();
   return rc;

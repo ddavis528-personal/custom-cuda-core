@@ -334,6 +334,344 @@
    "offset": 6,
    "lag": 2,
    "date": "2026-11-28"
+  },
+  "u_rat.rgl_cq00h": {
+   "from": [
+    "u_rob3.rgl_cq02h",
+    "u_rob2.rgl_cq02h",
+    "u_rob1.rgl_cq02h",
+    "u_rob0.rgl_cq02h"
+   ],
+   "ahead": 6,
+   "loop": [
+    "u_rat",
+    "u_rename",
+    "u_rob0"
+   ],
+   "assert": [
+    "rat_restore_after_retire"
+   ],
+   "control": [
+    "ret-late"
+   ],
+   "by": "OA",
+   "why": "retirement into the RAT from the four ROBs, writers most significant first (OA 629, OA 630): a squash's restore landing on an in-flight retirement fails rat_restore_after_retire (ooe_rat), ret-late its control; the model never meets it (OI-344)",
+   "offset": 2,
+   "lag": 4
+  },
+  "u_rat.rpl_cq00h": {
+   "from": [
+    "u_rob3.rpl_cq02h",
+    "u_rob2.rpl_cq02h",
+    "u_rob1.rpl_cq02h",
+    "u_rob0.rpl_cq02h"
+   ],
+   "ahead": 6,
+   "loop": [
+    "u_rat",
+    "u_rename",
+    "u_rob0"
+   ],
+   "assert": [
+    "rat_restore_after_retire"
+   ],
+   "control": [
+    "ret-late"
+   ],
+   "by": "OA",
+   "why": "retirement into the RAT from the four ROBs, writers most significant first (OA 629, OA 630): a squash's restore landing on an in-flight retirement fails rat_restore_after_retire (ooe_rat), ret-late its control; the model never meets it (OI-344)",
+   "offset": 2,
+   "lag": 4
+  },
+  "u_rat.ret_gwe_cq01h": {
+   "from": [
+    "u_rob3.ret_gwe_cq03h",
+    "u_rob2.ret_gwe_cq03h",
+    "u_rob1.ret_gwe_cq03h",
+    "u_rob0.ret_gwe_cq03h"
+   ],
+   "ahead": 6,
+   "loop": [
+    "u_rat",
+    "u_rename",
+    "u_rob0"
+   ],
+   "assert": [
+    "rat_restore_after_retire"
+   ],
+   "control": [
+    "ret-late"
+   ],
+   "by": "OA",
+   "why": "retirement into the RAT from the four ROBs, writers most significant first (OA 629, OA 630): a squash's restore landing on an in-flight retirement fails rat_restore_after_retire (ooe_rat), ret-late its control; the model never meets it (OI-344)",
+   "offset": 2,
+   "lag": 4
+  },
+  "u_rat.ret_dst_cq01h": {
+   "from": [
+    "u_rob3.ret_dst_cq03h",
+    "u_rob2.ret_dst_cq03h",
+    "u_rob1.ret_dst_cq03h",
+    "u_rob0.ret_dst_cq03h"
+   ],
+   "ahead": 6,
+   "loop": [
+    "u_rat",
+    "u_rename",
+    "u_rob0"
+   ],
+   "assert": [
+    "rat_restore_after_retire"
+   ],
+   "control": [
+    "ret-late"
+   ],
+   "by": "OA",
+   "why": "retirement into the RAT from the four ROBs, writers most significant first (OA 629, OA 630): a squash's restore landing on an in-flight retirement fails rat_restore_after_retire (ooe_rat), ret-late its control; the model never meets it (OI-344)",
+   "offset": 2,
+   "lag": 4
+  },
+  "u_rat.ret_gname_cq01h": {
+   "from": [
+    "u_rob3.ret_gname_cq03h",
+    "u_rob2.ret_gname_cq03h",
+    "u_rob1.ret_gname_cq03h",
+    "u_rob0.ret_gname_cq03h"
+   ],
+   "ahead": 6,
+   "loop": [
+    "u_rat",
+    "u_rename",
+    "u_rob0"
+   ],
+   "assert": [
+    "rat_restore_after_retire"
+   ],
+   "control": [
+    "ret-late"
+   ],
+   "by": "OA",
+   "why": "retirement into the RAT from the four ROBs, writers most significant first (OA 629, OA 630): a squash's restore landing on an in-flight retirement fails rat_restore_after_retire (ooe_rat), ret-late its control; the model never meets it (OI-344)",
+   "offset": 2,
+   "lag": 4
+  },
+  "u_rat.ret_pwe_cq01h": {
+   "from": [
+    "u_rob3.ret_pwe_cq03h",
+    "u_rob2.ret_pwe_cq03h",
+    "u_rob1.ret_pwe_cq03h",
+    "u_rob0.ret_pwe_cq03h"
+   ],
+   "ahead": 6,
+   "loop": [
+    "u_rat",
+    "u_rename",
+    "u_rob0"
+   ],
+   "assert": [
+    "rat_restore_after_retire"
+   ],
+   "control": [
+    "ret-late"
+   ],
+   "by": "OA",
+   "why": "retirement into the RAT from the four ROBs, writers most significant first (OA 629, OA 630): a squash's restore landing on an in-flight retirement fails rat_restore_after_retire (ooe_rat), ret-late its control; the model never meets it (OI-344)",
+   "offset": 2,
+   "lag": 4
+  },
+  "u_rat.ret_pdst_cq01h": {
+   "from": [
+    "u_rob3.ret_pdst_cq03h",
+    "u_rob2.ret_pdst_cq03h",
+    "u_rob1.ret_pdst_cq03h",
+    "u_rob0.ret_pdst_cq03h"
+   ],
+   "ahead": 6,
+   "loop": [
+    "u_rat",
+    "u_rename",
+    "u_rob0"
+   ],
+   "assert": [
+    "rat_restore_after_retire"
+   ],
+   "control": [
+    "ret-late"
+   ],
+   "by": "OA",
+   "why": "retirement into the RAT from the four ROBs, writers most significant first (OA 629, OA 630): a squash's restore landing on an in-flight retirement fails rat_restore_after_retire (ooe_rat), ret-late its control; the model never meets it (OI-344)",
+   "offset": 2,
+   "lag": 4
+  },
+  "u_rat.ret_pname_cq01h": {
+   "from": [
+    "u_rob3.ret_pname_cq03h",
+    "u_rob2.ret_pname_cq03h",
+    "u_rob1.ret_pname_cq03h",
+    "u_rob0.ret_pname_cq03h"
+   ],
+   "ahead": 6,
+   "loop": [
+    "u_rat",
+    "u_rename",
+    "u_rob0"
+   ],
+   "assert": [
+    "rat_restore_after_retire"
+   ],
+   "control": [
+    "ret-late"
+   ],
+   "by": "OA",
+   "why": "retirement into the RAT from the four ROBs, writers most significant first (OA 629, OA 630): a squash's restore landing on an in-flight retirement fails rat_restore_after_retire (ooe_rat), ret-late its control; the model never meets it (OI-344)",
+   "offset": 2,
+   "lag": 4
+  },
+  "u_decq.flush_cq01h": {
+   "from": [
+    "u_rob3.sq_o_cq02h",
+    "u_rob2.sq_o_cq02h",
+    "u_rob1.sq_o_cq02h",
+    "u_rob0.sq_o_cq02h"
+   ],
+   "ahead": 5,
+   "loop": [
+    "u_decq",
+    "u_rob0"
+   ],
+   "assert": [
+    "no_deq_while_flushing"
+   ],
+   "control": [
+    "drop-flush"
+   ],
+   "by": "OA",
+   "why": "a mispredict's squash flushes its slot's decode queue, from the four ROBs, writers most significant first (top piece (g); OA 632): decq_tb's drop-flush is its control",
+   "offset": 0,
+   "lag": 5
+  },
+  "u_rat.restore_cq00h": {
+   "from": [
+    "u_rob3.sqr_o_cq03h",
+    "u_rob2.sqr_o_cq03h",
+    "u_rob1.sqr_o_cq03h",
+    "u_rob0.sqr_o_cq03h"
+   ],
+   "ahead": 7,
+   "loop": [
+    "u_rat",
+    "u_rename",
+    "u_rob0"
+   ],
+   "assert": [
+    "restore_alloc_led"
+   ],
+   "control": [
+    "drop-restore"
+   ],
+   "by": "OA",
+   "why": "a mispredict's checkpoint restore, from the four ROBs, writers most significant first (top piece (g); OA 632; lag 5 by OA 633 (B)): rename_tb's drop-restore is its control",
+   "offset": 2,
+   "lag": 5
+  },
+  "u_rat.restore_ckpt_cq00h": {
+   "from": [
+    "u_rob3.sqk_o_cq03h",
+    "u_rob2.sqk_o_cq03h",
+    "u_rob1.sqk_o_cq03h",
+    "u_rob0.sqk_o_cq03h"
+   ],
+   "ahead": 7,
+   "loop": [
+    "u_rat",
+    "u_rename",
+    "u_rob0"
+   ],
+   "assert": [
+    "restore_alloc_led"
+   ],
+   "control": [
+    "drop-restore"
+   ],
+   "by": "OA",
+   "why": "a mispredict's checkpoint restore, from the four ROBs, writers most significant first (top piece (g); OA 632; lag 5 by OA 633 (B)): rename_tb's drop-restore is its control",
+   "offset": 2,
+   "lag": 5
+  },
+  "u_slot.held_rob_cq01h": {
+   "from": [
+    "u_rob3.hr_cq03h",
+    "u_rob2.hr_cq03h",
+    "u_rob1.hr_cq03h",
+    "u_rob0.hr_cq03h"
+   ],
+   "ahead": 6,
+   "loop": [
+    "u_slot",
+    "u_decrx",
+    "u_decq",
+    "u_rob0"
+   ],
+   "assert": [
+    "ret_held_one_edge"
+   ],
+   "control": [
+    "ret-late"
+   ],
+   "by": "OA",
+   "why": "slot s holds a valid ROB entry (OI-354 (2)), from the four ROBs, writers most significant first; ret, held_rob and xr at lag 6, one edge, so held never clears before ret (OA 639, re OI-354): slot_tb's ret-late is its control",
+   "offset": 0,
+   "lag": 6
+  },
+  "u_slot.ret_cq01h": {
+   "from": [
+    "u_rob3.rt_cq03h",
+    "u_rob2.rt_cq03h",
+    "u_rob1.rt_cq03h",
+    "u_rob0.rt_cq03h"
+   ],
+   "ahead": 6,
+   "loop": [
+    "u_slot",
+    "u_decrx",
+    "u_decq",
+    "u_rob0"
+   ],
+   "assert": [
+    "ret_held_one_edge"
+   ],
+   "control": [
+    "ret-late"
+   ],
+   "by": "OA",
+   "why": "slot s retired an instruction (pc_kept, OA 470), from the four ROBs, writers most significant first; ret, held_rob and xr at lag 6, one edge, so held never clears before ret (OA 639, re OI-354): slot_tb's ret-late is its control",
+   "offset": 0,
+   "lag": 6
+  },
+  "u_slot.xr_cq01h": {
+   "from": [
+    "u_rob3.xr_cq03h",
+    "u_rob2.xr_cq03h",
+    "u_rob1.xr_cq03h",
+    "u_rob0.xr_cq03h"
+   ],
+   "ahead": 6,
+   "loop": [
+    "u_slot",
+    "u_decrx",
+    "u_decq",
+    "u_rob0"
+   ],
+   "assert": [
+    "xr_rises_with_ret"
+   ],
+   "control": [
+    "xr-late"
+   ],
+   "by": "OA",
+   "why": "slot s's exit has retired: a demote is refused (demote_xr_race at lag 6), from the four ROBs, writers most significant first; ret, held_rob and xr at lag 6, one edge, so held never clears before ret (OA 639, re OI-354): slot_tb's xr-late is its control",
+   "offset": 0,
+   "lag": 6
   }
  }
 }
