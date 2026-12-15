@@ -23,8 +23,9 @@ Each writer still rings for its own rows (section 2). The route adds:
   SW-13), or the same row twice for the same agent. A row still unanswered three routes on is
   reported to Daniel in SW's report (`stuck:`), not rung again.
 
-A row is answered for an agent when that agent's tab has a response whose
-Re is the row; it leaves the route when it closes. `Needs: ALL` means
+A row is answered for an agent when that agent's tab has a row that cites
+it, in any form, in its Re column or its text, or when the ring check finds
+the agent acted on it or was asked nothing; it leaves the route when it closes. `Needs: ALL` means
 every agent with a session.
 
 ## How SW runs it
@@ -43,14 +44,31 @@ every agent with a session.
    whose Needs carries an FYI mark rings no one, and an answer that cites
    a thread's root (`re`) clears that thread's later rows for its writer
    (WA-37).
+   `"re"` lists every row a line cites, in its Re column or its text, as
+   written: the route reads every form of a citation ("AR 516", "WA rev
+   169", "OA 664 (3)", "TI-795/796", "OA 664-666") as the one row it
+   names, and an answer to a row that its own writer amended or replaced
+   (TI-795 for TI-794) answers the earlier row too (IN-56).
 2. `python3 .claude/skills/register/notice.py route --digest <file>`: a
    dry run, printing one notice per agent to ring (`from=SW tab=*`: each
    row's tab is its prefix's) and the stuck rows.
-3. Send each notice with `send_message` to the session it names,
-   `priority: "later"`. Then run the same command with `--write`, which
-   keeps the state (`/home/user/sw-route.json`: the route count, the rows
-   waiting, and who was rung for which).
-4. Report: who was rung for which rows, and the stuck rows.
+3. **The ring check** (Daniel, 2026-12-15; IN-56): hand the dry run's
+   output to `register-reader` with "ring check". For each (agent, row)
+   pair it reads the row and the agent's tab, and returns a line saying
+   whether the agent already answered or acted on it, in any form, or
+   whether the row asks nothing of it. Save the lines to a second file and
+   run the dry run again with `--check <that file>`: a pair is dropped
+   only on clear evidence, with its reason printed (`checked:`); a pair the
+   check cannot settle still rings. One cheap read per route costs less
+   than waking agents at their full context for nothing (route 3 rang 7
+   agents for 49 rows, every one already answered).
+4. Send each notice with `send_message` to the session it names,
+   `priority: "later"`. Then run the same command, `--check` included,
+   with `--write`, which keeps the state (`/home/user/sw-route.json`: the
+   route count, the rows waiting, who was rung for which, and which rows
+   replace which).
+5. Report: who was rung for which rows, the pairs the check dropped, and
+   the stuck rows.
 
 The route is SW's whether or not the sweep released: a red gate or a
 dropped branch does not skip it. **The fallback is IN** (as for the sweep,

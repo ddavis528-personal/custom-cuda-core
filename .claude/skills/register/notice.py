@@ -16,10 +16,12 @@ send each other after writing a register row (see SKILL.md).
                                        exit 1, naming each problem, unless the
                                        pong came from the roster's session for
                                        the prefix pinged, and all agree
-  notice.py route --digest FILE [--state FILE] [--write]
+  notice.py route --digest FILE [--check FILE] [--state FILE] [--write]
                                        SW's route after the sweep gate: which
                                        agents to ring, for which unanswered
-                                       rows, and the notices (ref/route.md)
+                                       rows, and the notices; --check drops
+                                       the pairs the ring check shows answered
+                                       or asked nothing (ref/route.md)
   notice.py fresh [--from PREFIX]      before answering a notice: exit 1, naming
                                        each merge, when HEAD lacks the newest
                                        SWEEP source or the sender's pushed work
@@ -415,6 +417,38 @@ def owner_of(row_id):
     return "SW" if m.group(1) == "SWEEP" else m.group(1)
 
 
+# A citation, as agents write them in a Re cell or their text: "OA-664",
+# "re:AR 516", "WA rev 169", "OA 664 (3)", "MA rev 552b", and lists and
+# ranges ("TI-795/796", "OA 664-666", "AR-515, AR-516"). Every form of one
+# row maps to one key, PREFIX-n: in AR and OA an ID is the tab's rev, and a
+# row with no ID is "<TAB> rev N"; a stray match in TI (TI-799 against TI rev
+# 799) can only clear a ring, never add one (route 3: 49 rings, every one
+# already answered in a form the exact match missed; IN-56).
+CITE = re.compile(r"(?<![A-Za-z])([A-Z]{2,5})(?:-|\s+rev\s+|\s+)(\d+)[a-z]?"
+                  r"((?:\s*(?:/|,|-|\u2013|\.\.)\s*\d+[a-z]?(?![\d-]))*)")
+
+
+def cites(v):
+    """The keys of every row a Re cell (a string or a list of them) cites."""
+    out = set()
+    for x in ([v] if isinstance(v, str) else (v or [])):
+        for m in CITE.finditer(str(x)):
+            p, n = ("SW" if m.group(1) == "SWEEP" else m.group(1)), int(m.group(2))
+            out.add(f"{p}-{n}")
+            for sep, k in re.findall(r"\s*(/|,|-|\u2013|\.\.)\s*(\d+)", m.group(3)):
+                k = int(k)
+                if sep in "-\u2013.." and n < k <= n + 20:
+                    out.update(f"{p}-{i}" for i in range(n + 1, k + 1))
+                elif sep not in "-\u2013..":
+                    out.add(f"{p}-{k}")
+    return out
+
+
+def key(rid):
+    c = cites(rid)
+    return next(iter(c)) if len(c) == 1 else rid
+
+
 def route(r, state, digest):
     """state: {"route": n, "pending": {id: {"by", "needs", "seen"}},
     "routed": {id: [prefix]}}; digest: the register-reader's route lines.
@@ -438,14 +472,38 @@ def route(r, state, digest):
     # Every answer in this read, applied to the rows already pending and to
     # the rows this read adds: a row answered in the same read window never
     # rings (SW-12 (1)).
+    # A row that cites its own writer's earlier row amends or replaces it
+    # (TI-795 for TI-794): an answer to the later row answers the earlier
+    # one too, for the agent that wrote it (IN-56).
+    sup = st.setdefault("supersedes", {})
+    for d in digest:
+        by = d.get("by") or owner_of(d["id"])
+        own = sorted(c for c in cites(d.get("re")) if c.split("-")[0] == by and c != key(d["id"]))
+        if own and d.get("id") != "check":
+            sup[key(d["id"])] = sorted(set(sup.get(key(d["id"]), [])) | set(own))
     answered = {}
     for d in digest:
         if "re" in d:
-            answered.setdefault(d["re"], set()).add(d.get("by") or owner_of(d["id"]))
+            for c in cites(d["re"]):
+                answered.setdefault(c, set()).add(d.get("by") or owner_of(d["id"]))
+    todo = list(answered)
+    while todo:
+        k = todo.pop()
+        for older in sup.get(k, []):
+            if not answered[k] <= answered.get(older, set()):
+                answered.setdefault(older, set()).update(answered[k])
+                todo.append(older)
+
+    def ans(rid, re_=None):
+        out = set(answered.get(key(rid), set()))
+        for c in cites(re_):
+            out |= answered.get(c, set())
+        return out
+
     # An answer clears the row it cites, and the rows of the thread that row
     # opened: WA answered PI rev 49 by citing re:PI-23 (WA-37).
     for rid, e in list(pend.items()):
-        bys = answered.get(rid, set()) | answered.get(e.get("re"), set())
+        bys = ans(rid, e.get("re"))
         if bys:
             e["needs"] = [q for q in e["needs"] if q not in bys]
             if not e["needs"]:
@@ -465,8 +523,7 @@ def route(r, state, digest):
             needs = set()
         if needs & {"ALL", "all", "*"}:
             needs = set(r["agents"])
-        needs = sorted(needs - {by, "DA", "—", "-"} - answered.get(rid, set())
-                       - answered.get(d.get("re"), set()))
+        needs = sorted(needs - {by, "DA", "—", "-"} - ans(rid, d.get("re")))
         if by in IMMEDIATE or not r["agents"].get(by, {}).get("session"):
             add(rid, needs)
             needs = [q for q in needs if q in reachable]
@@ -484,6 +541,27 @@ def route(r, state, digest):
     return st, {q: sorted(v) for q, v in sorted(ring.items())}, stuck
 
 
+def check_lines(text):
+    """The ring check (ref/route.md): one line per (agent, row) pair the dry
+    run would ring, {"agent", "id", "answered_by", "asks", "why"}. A pair is
+    dropped only on clear evidence: the row that answered it, or asks false,
+    and a reason either way. Anything else rings: a check that cannot tell
+    must not silence a ring (IN-56)."""
+    out = []
+    for n, l in enumerate(text.splitlines(), 1):
+        if not l.strip().startswith("{"):
+            continue
+        c = json.loads(l)
+        if not (isinstance(c.get("agent"), str) and isinstance(c.get("id"), str)):
+            sys.exit(f"notice.py route: check line {n} names no agent and row: {l.strip()}")
+        drop = bool(c.get("answered_by")) or c.get("asks") is False
+        if drop and not str(c.get("why") or "").strip():
+            sys.exit(f"notice.py route: check line {n} drops {c['id']} for {c['agent']} with no reason")
+        if drop:
+            out.append(c)
+    return out
+
+
 def route_notice(r, to, rows, n):
     return (f"{HEAD} from=SW to={to} tab=* rows={','.join(rows)} rev={n}\n"
             f"The register route: {len(rows)} row(s) that still need you. Each row's tab is "
@@ -494,7 +572,7 @@ def route_notice(r, to, rows, n):
 
 def route_selftest():
     r = {"register": "x", "agents": {p: {"session": f"s_{p}", "tab": p} for p in
-                                     ("TI", "OI", "OA", "CP", "SW", "IN", "WA")}}
+                                     ("TI", "OI", "OA", "CP", "SW", "IN", "WA", "AR")}}
     r["agents"]["DA"] = {"session": None, "tab": "da"}
     r["agents"]["RH"] = {"session": None, "tab": None}
     r["agents"]["XH"] = {"session": "s_XH", "tab": None}               # message-only (SW-13)
@@ -505,8 +583,20 @@ def route_selftest():
             {"id": "TI-800", "needs": ["OI", "OA", "IN", "RH", "XH"]},  # IN reads daily; RH no session; XH no tab
             {"id": "WA-5", "needs": ["OI"]},
             {"id": "OA-18", "needs": ["TI"]},
-            {"id": "TI-801", "needs": ["ALL"]}]
-    day2 = [{"id": "OI-90", "re": "OA-17"},                          # OI answered OA-17
+            {"id": "TI-801", "needs": ["ALL"]},
+            {"id": "AR-515", "needs": ["OA", "TI", "WA"]},           # each answers in its own
+            {"id": "TI-794", "needs": ["OA"]},                       # form (route 3, IN-56)
+            {"id": "WA rev 168", "needs": ["OA", "TI"]},
+            {"id": "OA-41", "needs": ["WA"]}]
+    day2 = [{"id": "OA rev 664", "re": "re:AR 515 (3)"},             # "AR 515 (3)" is AR-515
+            {"id": "TI-796", "re": "AR-514/515"},                    # a list
+            {"id": "WA rev 170", "re": "AR 513-515"},                # a range
+            {"id": "TI-795", "re": "TI-794", "needs": ["OA"]},       # TI amends TI-794: OA's
+            {"id": "OA-668", "re": ["TI-795"]},                      # answer covers both
+            {"id": "OA-669", "re": "WA 168"},                        # OA only: TI still owes
+            {"id": "TI-797", "re": "OA-41", "needs": ["WA"]},        # another writer's row:
+            {"id": "WA-8", "re": "TI-797"},                          # WA still owes OA-41
+{"id": "OI-90", "re": "OA-17"},                          # OI answered OA-17
             {"id": "WA-5", "needs": ["OI"], "open": False},          # WA closed it
             {"id": "OA-19", "needs": ["TI"]},                        # new today: wait
             {"id": "OA-20", "needs": ["TI", "OI"]},                  # answered in the same
@@ -523,15 +613,21 @@ def route_selftest():
             {"id": "OA rev 6", "re": "OA-30", "needs": ["WA"]}]      # WA answers OA-30
     day3, day4 = [{"id": "WA-7", "re": "OA-30"}], []             # a route later
 
-    def run(fn):
+    def run(fn, cf=cites):
         errs = []
+        for x, want in (("OA 664-666", {"OA-664", "OA-665", "OA-666"}), ("TI-795/796", {"TI-795", "TI-796"}),
+                        ("MA rev 552b", {"MA-552"}), ("re:IN-43", {"IN-43"}), ("SWEEP-8", {"SW-8"}),
+                        ("AR-515, AR-516", {"AR-515", "AR-516"}), ("CCV-L31 of 2026-12-15", set()),
+                        (["WA rev 169", "OA 664 (3)"], {"WA-169", "OA-664"})):
+            if cf(x) != want:
+                errs.append(f"cites({x!r}) is {cf(x)}, want {want}")
         st, ring1, _ = fn(r, {}, day1)
         want1 = {"OI": ["DA-9", "RH-3"], "TI": ["CP-4", "DA-9"]}
         if ring1 != want1:
             errs.append(f"route 1 rang {ring1}, want {want1}")
         st, ring2, _ = fn(r, st, day2)
-        want2 = {"OA": ["TI-800", "TI-801"], "CP": ["TI-801"], "OI": ["TI-800", "TI-801"],
-                 "TI": ["OA-18"], "WA": ["TI-801"]}
+        want2 = {"AR": ["TI-801"], "OA": ["TI-800", "TI-801"], "CP": ["TI-801"], "OI": ["TI-800", "TI-801"],
+                 "TI": ["OA-18", "WA rev 168"], "WA": ["OA-41", "TI-801"]}
         if ring2 != want2:
             errs.append(f"route 2 rang {ring2}, want {want2}")
         st, ring3, _ = fn(r, st, day3)
@@ -542,9 +638,25 @@ def route_selftest():
             errs.append(f"route 4 rang {ring4} again")
         if not any(x.startswith("TI-800") for x in stuck) or any(x.startswith("OA-19") for x in stuck):
             errs.append(f"stuck after route 4: {stuck}")
+        # The ring check's line is an answer: the pair it clears is not rung.
+        st, _, _ = fn(r, {}, [{"id": "OA-50", "needs": ["TI", "WA"]}])
+        _, ring, _ = fn(r, st, [{"id": "check", "by": "TI", "re": "OA-50"}])
+        if ring != {"WA": ["OA-50"]}:
+            errs.append(f"after the ring check cleared TI, the route rang {ring}, want WA for OA-50")
         return errs
 
     errs = run(route)
+    for text, want in (('{"agent": "TI", "id": "OA-50", "answered_by": "TI-810", "why": "cites it"}', 1),
+                       ('{"agent": "TI", "id": "OA-50", "asks": false, "why": "an FYI"}', 1),
+                       ('{"agent": "TI", "id": "OA-50", "asks": true}', 0),
+                       ('{"agent": "TI", "id": "OA-50", "answered_by": null, "asks": null, "why": "unsure"}', 0)):
+        if len(check_lines(text)) != want:
+            errs.append(f"check_lines kept {check_lines(text)} of {text}")
+    try:
+        check_lines('{"agent": "TI", "id": "OA-50", "asks": false}')
+        errs.append("a check line that drops a ring with no reason was accepted")
+    except SystemExit:
+        pass
     for rid, want in (("TI rev 9", "TI"), ("OA-20", "OA"), ("SWEEP-8", "SW"), ("TI rev", None)):
         if owner_of(rid) != want:
             errs.append(f"owner_of({rid!r}) is {owner_of(rid)}, want {want}")
@@ -553,17 +665,23 @@ def route_selftest():
     f = parse(route_notice(r, "OI", ["DA-9", "TI-800"], 3))
     if not f or f["rows"] != ["DA-9", "TI-800"] or f["tab"] != "*" or f["from"] != "SW":
         sys.exit(f"notice.py route selftest: the route's notice parses as {f}")
-    src = __import__("inspect").getsource(route)
+    src = "".join(__import__("inspect").getsource(f) for f in (cites, key, route))
     mutants = {
         "Daniel's rows wait": ('if by in IMMEDIATE or not', 'if False and by in IMMEDIATE or not'),
         "no-session writers wait": ('by in IMMEDIATE or not r["agents"].get(by, {}).get("session")', 'by in IMMEDIATE'),
         "today's rows rung": ('if e["seen"] < n:', 'if e["seen"] <= n:'),
         "rung again": ('q not in routed.get(rid, [])', 'True'),
         "answers ignored": ('if bys:\n', 'if False:\n'),
-        "same-read answers ignored": (' - answered.get(rid, set())\n', '\n'),
+        "same-read answers ignored": ('- ans(rid, d.get("re")))', '- ans("x", d.get("re")))'),
+        "cite forms not normalised": ('for c in cites(d["re"]):', 'for c in [d["re"]]:'),
+        "row ids not normalised": ('answered.get(key(rid), set())', 'answered.get(rid, set())'),
+        "ranges not expanded": ('out.update(f"{p}-{i}" for i in range(n + 1, k + 1))', 'pass'),
+        "lists cut short": ('out.add(f"{p}-{k}")', 'pass'),
+        "superseded rows rung": ('for older in sup.get(k, []):', 'for older in []:'),
+        "another writer's row superseded": ('if c.split("-")[0] == by and c', 'if c'),
         "FYI rings": ('needs = set()\n', 'pass\n'),
-        "thread answers ignored": ('| answered.get(e.get("re"), set())', ''),
-        "thread answers ignored today": ('\n                       - answered.get(d.get("re"), set()))', ')'),
+        "thread answers ignored": ('bys = ans(rid, e.get("re"))', 'bys = ans(rid)'),
+        "thread answers ignored today": ('- ans(rid, d.get("re")))', '- ans(rid))'),
         "tab-rev rows ownerless": ('.add(d.get("by") or owner_of(d["id"]))', '.add(d.get("by"))'),
         "closing ignored": ('if d.get("open", True) is False:', 'if False:'),
         "ALL not expanded": ('if needs & {"ALL", "all", "*"}:', 'if False:'),
@@ -578,7 +696,7 @@ def route_selftest():
         ns = dict(globals())
         exec(src.replace(old, new), ns)
         try:
-            if not run(ns["route"]):
+            if not run(ns["route"], ns["cites"]):
                 survived.append(label)
         except Exception:
             pass
@@ -728,6 +846,8 @@ def main():
                    help="the register-reader's route read: one JSON object a line (ref/route.md)")
     g.add_argument("--state", default=str(ROUTE_STATE), help=f"default {ROUTE_STATE}")
     g.add_argument("--write", action="store_true", help="keep the new state (after the notices are sent)")
+    g.add_argument("--check", help="the register-reader's ring check of the dry run's rings: one JSON object "
+                   "a line; a pair it shows answered, or asked nothing, is not rung (ref/route.md)")
     g = sub.add_parser("fresh")
     g.add_argument("--from", dest="src", help="the notice's sender (its from=): its working branch is checked too")
     g.add_argument("--git", default=".", help="the checkout to judge (default: here)")
@@ -771,7 +891,16 @@ def main():
         sp = Path(a.state)
         state = json.loads(sp.read_text()) if sp.exists() else {}
         digest = [json.loads(l) for l in Path(a.digest).read_text().splitlines() if l.strip().startswith("{")]
+        cleared = []
+        if a.check:
+            for c in check_lines(Path(a.check).read_text()):
+                digest.append({"id": "check", "by": c["agent"], "re": c["id"]})
+                cleared.append(c)
         st, ring, stuck = route(r, state, digest)
+        for c in cleared:
+            print(f"checked: {c['id']} not rung for {c['agent']}: "
+                  + (f"answered in {c['answered_by']}" if c.get("answered_by") else "asks nothing of it")
+                  + f" ({c['why']})")
         for q, rows in ring.items():
             print(f"== ring {q} ({r['agents'][q]['session']})")
             print(route_notice(r, q, rows, st["route"]))
