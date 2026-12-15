@@ -65,7 +65,8 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
    counter) with two rules: mwait rs=0 sends CCV_MWAIT_BOUND (65,536,
    placeholder), nanowait rs=0 sends nothing. Spec text written: SYU tab
    (.14791 and list .14954), CRU tab (.20910). TI-802 part A now, part B after
-   CP's ccv-sim ops. Watch TI's answer on the bound.
+   CP's ccv-sim ops. TI-804 took AR 522 (CCV_MWAIT_BOUND 65,536 prelim,
+   W_WAIT_COUNT 32, bar_kind 3 bits: 4 nanowait, 5 mwait). Nothing owed.
 4. **Watch:** OA 621 (S1 price for CCV_BAR_RELEASE=0); the DEC stub refusing
    a guarded arrive against the spec's crack (AR 505); IN's roster entry
    (null). AR's window is 250k (DA rev 147), installed in session home 12-15
