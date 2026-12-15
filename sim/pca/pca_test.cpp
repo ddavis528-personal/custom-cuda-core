@@ -281,7 +281,12 @@ struct Bench : Hooks {
   void run(uint64_t n) { for (uint64_t i = 0; i != n; ++i) step(); }
   // R <land> <warp> <row> <32 words, lane 0 first>; C <land> <warp> <dir>
   // <place> at the command's take; K <kill_valid> <mask>; W <t> <warp> <row>
-  // <place> at a write's ce; B <t> <bank> at a read's ce.
+  // <place> at a write's ce, then X <t> <bit>... for the flips injected into
+  // it; B <t> <warp> <row> <place> at a read's ce; L <t> a ccv_pca_rcu_mig
+  // credit landing (the model's t: COMB counts it in t); S <t> <warp> <row>
+  // <32 words> a row sent; F <t> <warp> a divergence state sent; E <t> <warp>
+  // <row> <slice << 1 | ue> a slice's ECC event at s+4; D <t> <warp> <place>
+  // <17 words> a divergence state written to the RF.
   void rowTraceCycle(const In &in, const Out &out) {
     const auto T = (unsigned long long)t;
     if (in.kill_valid) std::fprintf(rtrace, "K %llu %08x\n", T, kills[t].mask);
@@ -294,11 +299,33 @@ struct Bench : Hooks {
     if (out.take_cmd && in.cmd)
       std::fprintf(rtrace, "C %llu %u %u %u\n", (unsigned long long)cmds.front().first, in.cmd->warp, in.cmd->dir,
                    in.cmd->place);
+    if (in.rcu_cred_landing) std::fprintf(rtrace, "L %llu\n", T);
     for (; rtr_ev < evs.size(); ++rtr_ev) {
       const Event &e = evs[rtr_ev];
-      if (e.ev == Ev::Write) std::fprintf(rtrace, "W %llu %u %u %u\n", (unsigned long long)e.t, e.a, e.b, e.c);
-      if (e.ev == Ev::Read) std::fprintf(rtrace, "B %llu %u\n", (unsigned long long)e.t, bankOf(e.c, e.b));
+      const auto E = (unsigned long long)e.t;
+      if (e.ev == Ev::Write) {
+        std::fprintf(rtrace, "W %llu %u %u %u\n", E, e.a, e.b, e.c);
+        const auto &fl = core.placeFlips(e.c, e.b);
+        if (!fl.empty()) {
+          std::fprintf(rtrace, "X %llu", E);
+          for (unsigned x : fl) std::fprintf(rtrace, " %u", x);
+          std::fprintf(rtrace, "\n");
+        }
+      }
+      if (e.ev == Ev::Read) std::fprintf(rtrace, "B %llu %u %u %u\n", E, e.a, e.b, e.c);
+      if (e.ev == Ev::Ecc) std::fprintf(rtrace, "E %llu %u %u %u\n", E, e.a, e.b, e.c);
+      if (e.ev == Ev::Div && in.div && in.div->warp == e.a) {
+        std::fprintf(rtrace, "D %llu %u %u", E, e.a, core.mapPlace(e.a));
+        for (uint64_t x : in.div->bits) std::fprintf(rtrace, " %016llx", (unsigned long long)x);
+        std::fprintf(rtrace, "\n");
+      }
     }
+    if (out.row) {
+      std::fprintf(rtrace, "S %llu %u %u", T, out.row->warp, out.row->row);
+      for (uint32_t x : out.row->data) std::fprintf(rtrace, " %08x", x);
+      std::fprintf(rtrace, "\n");
+    }
+    if (out.div) std::fprintf(rtrace, "F %llu %u\n", T, out.div->warp);
   }
 
   void traceCycle(const In &in, const Out &out) {
@@ -1477,8 +1504,9 @@ struct RandResult {
 /// at its tightest, E14), so the states come one a cycle.
 FILE *g_trace = nullptr;   ///< --div-trace: pca_div's lockstep trace of each run
 
-/// randomRun's opts: no restores, no kill, R1's receive stage on.
-enum : unsigned { kRandDemoteOnly = 1, kRandNoKill = 2, kRandRx = 4, kRandNoRx = 8 };
+/// randomRun's opts: no restores, no kill, R1's receive stage on, off, COMB's
+/// credit loop (the RTL's sender mode) after the pick.
+enum : unsigned { kRandDemoteOnly = 1, kRandNoKill = 2, kRandRx = 4, kRandNoRx = 8, kRandComb = 16 };
 FILE *g_rtrace = nullptr;   ///< --row-trace: pca_eng's lockstep trace of each run
 
 RandResult randomRun(uint32_t seed, uint64_t cycles, const char *brk = "", unsigned fet_credits = kDepth,
@@ -1487,6 +1515,7 @@ RandResult randomRun(uint32_t seed, uint64_t cycles, const char *brk = "", unsig
   auto pick = [&](unsigned n) { return unsigned(rng() % n); };
   Config c;
   c.comb = pick(2);
+  if (opts & kRandComb) c.comb = true;   // after the pick: the rest of the seed's draws unchanged
   c.brk = brk;
   c.restore_bound = kRestoreBound;  // RCU's write rate is K <= 4 here (spacing 1-4)
   if (opts & kRandRx) c.rx = true;
@@ -1775,8 +1804,11 @@ int main(int argc, char **argv) {
       const std::string dir = argv[++i];
       const unsigned n = unsigned(std::atoi(argv[++i]));
       const std::string scope = argv[++i];
-      if (scope != "demote") { std::printf("row-trace: unknown scope %s\n", scope.c_str()); return 2; }
-      const unsigned opts = kRandDemoteOnly | kRandNoKill | kRandRx;
+      // "restore" adds the restores, at COMB's credit loop (the RTL's
+      // sender), with ECC flips and restores back to back directed.
+      if (scope != "demote" && scope != "restore") { std::printf("row-trace: unknown scope %s\n", scope.c_str()); return 2; }
+      const bool rst = scope == "restore";
+      const unsigned opts = rst ? kRandNoKill | kRandRx | kRandComb : kRandDemoteOnly | kRandNoKill | kRandRx;
       unsigned files = 0;
       auto open = [&](const std::string &name) {
         g_rtrace = std::fopen((dir + "/" + name + ".trace").c_str(), "w");
@@ -1804,6 +1836,56 @@ int main(int argc, char **argv) {
         b.run(150);
         std::fclose(g_rtrace);
         if (!b.clean()) { std::printf("lead %u: %s\n", lead, firstFail(b).c_str()); return 1; }
+      }
+      // Restores: one with each kind of flip (one slice corrected, two
+      // slices, a ue at rows 0, 6 and 16), at K = 1 and at idle-R's K = 4;
+      // then four back to back (a queue of 3 behind the reader) from places
+      // of both banks' parities.
+      struct Inj { const char *name; unsigned row, bit, bit2; bool two; unsigned spacing; };
+      const Inj injs[] = {{"rr_plain", 0, 0, 0, false, 1},  {"rr_ce", 5, 300, 0, false, 1},
+                          {"rr_ce_k4", 5, 300, 0, false, 4}, {"rr_ce2", 16, 3, 900, true, 1},
+                          {"rr_ue0", 0, 130, 131, true, 1},  {"rr_ue6", 6, 130, 131, true, 1},
+                          {"rr_ue16", 16, 1000, 1023, true, 1}};
+      for (const Inj &j : injs) {
+        if (!rst) break;
+        open(j.name);
+        Config c;
+        c.comb = true;
+        if (std::strcmp(j.name, "rr_plain")) {
+          c.inject_park = 0;
+          c.inject_row = j.row;
+          c.inject_bit = j.bit;
+          c.inject_bit2 = j.bit2;
+          c.inject_two = j.two;
+        }
+        Bench b(c);
+        b.rtrace = g_rtrace;
+        b.spacing = j.spacing;
+        b.demote(4, 8, 0, 0, 3);
+        b.restore(4, 8, 40);
+        b.run(260);
+        std::fclose(g_rtrace);
+        if (!b.fails.empty()) { std::printf("%s: %s\n", j.name, firstFail(b).c_str()); return 1; }
+      }
+      if (rst) {
+        open("rr_queue");
+        Config c;
+        c.comb = true;
+        Bench b(c);
+        b.rtrace = g_rtrace;
+        // One command a cycle at most, as on the wire.
+        b.demote(1, 3, 0, 0, 3);
+        b.demote(2, 4, 30, 30, 33);
+        b.demote(5, 7, 60, 60, 63);
+        b.demote(6, 10, 90, 90, 93);
+        b.restore(1, 3, 150);
+        b.restore(2, 4, 151);
+        b.restore(5, 7, 152);
+        b.restore(6, 10, 153);
+        b.run(450);
+        std::fclose(g_rtrace);
+        if (!b.clean()) { std::printf("rr_queue: %s\n", firstFail(b).c_str()); return 1; }
+        if (!b.bins.count("restore_back_to_back")) { std::printf("rr_queue: no back-to-back restore\n"); return 1; }
       }
       g_rtrace = nullptr;
       std::printf("row-trace: %u files in %s\n", files, dir.c_str());
