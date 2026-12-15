@@ -5,6 +5,23 @@ Trimmed 12-12 (Sat). The old 168 kB file is in git history (last commit touching
 S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
 
 ## Now (most urgent first)
+-6. oa655 MERGE FIXES (task 34), wt-ti786 branch oi-ti786 (unpushed), tip 115213339. Batch logs
+   /root/ccv-logs/mrg{q,r,s}*.log ($S/mrg?.sh). mrgs measuring 115213339 (ren2/rename/rs builds kept).
+   Done: rs sqc class split registered with sqd (CG-2 8.3 cleared); ren2 kept gmo (NGD-7 gone); ren2 imm
+   lane part (kinds 1-5: q, swic, sctaid, CID/swarp, PRV) moved to stage 3 from registered lik/lq/lwi/lct/lwa,
+   fill part (DEC imm, link pc, sel bits) picked per candidate (fil); fill budget 14.5 all four json (decq
+   measures 14.3, not 12.1); ren2 gname/gold/src arrivals 9.5 (rename passed at 9.5 in mrgr).
+   f2041a96f: ren2 imm wholly at stage 3; mrgt: ren2 fill 11.6 (needs 10.5) only via mrg -> ppold
+   (fix: ppold raw in e_m, masked by merge_en at stage 3 and in e_r). rs NGD-1 is map area-recovery
+   spread (26.6-30.6, no-fanout 22.6 always; pick alone 16.7; map -r 24.0): OI-385 to IN (notified),
+   NGD-1 from map -r when take_map_r holds; else DA cap rise ~31. rob_w within caps.
+   DA APPROVED (in chat): CG-3 waiver for rename ur_en_cq04h[1] (target ur_g_cq05h, enable ur_en_cq04h[1],
+   floors medium 95 high 72, measured 97/74.9). d9b1fbd53 ren2 ppold fix + link_pc_held on rq_r; mrgu rtl PASS; d8edfdb90 fl_pold keep + waiver, mrgv: ren2 ngd clean. Only rs NGD-1 (OI-385) blocks the push.
+   Old: rs NGD-1 29.0 > cap 27.05 in mrgr (trace build/ngd/u_ooe_rs, $S/trace_in.py / trace_end.py);
+   rename CG: ur_en[1] 74.9% high with allowance full (CG-1s 35 + fq 9 = 44 of 46.6; pxn waived): tried
+   "frees only under nonzero unmet" -> rename_scarce FAIL (unmet differs), REVERTED. Ideas: share one gate
+   for two slots' ur (hold mux), or cut CG-1 flops (ur_fg/ur_fp split back to ur_f saves 4).
+   Then run-rtl, cg; rcu_ls stream_at300 (RI-87) still unexamined; then gate-push scoped (IN-18).
 -5. Split push retry: first gate on cd2ed3a3d red only on ooe_go NGD-3 run_cq01h now meeting the rule;
    entry removed (2491b2f74). gate-push job-gate-push-20261215-104649-13236. On green: send $S/oi383.json
    (already updated: sched caps settled by OA 667/IN 18eb991e5, TI-808 answered as item (8)).
@@ -87,7 +104,7 @@ S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
 5. Then pieces (f), (i), (h), (j), (l), (m), (k), (e); then the ratchet.
 6. OI-354 remaining; OA 640/641 BLOCKED on atomics in OOE RTL as a whole.
    Bookmarks: OA 668, IN 45, TI 799, AR 513, MA 551, DA 144, RA 214, MI 221, DI 271, WA 167, OI 579, WI 117, RI 143, SW 31, PI 50.
-   Next OI id OI-385 (OI-383 drafted in $S/oi383.json, send after the split push). OI tab rev 579.
+   Next OI id OI-386 (OI-383 drafted in $S/oi383.json, send after the split push). OI tab rev 581.
 8. OA 652 = OI-371 option (b), BUILT in $S/wt-ti786 (oi-ti786): 0ff3c04c2 + b894516dd + b24b4c9b9.
    Model: restore branch steps rr_rename_ back when share_reg_ nonzero (inject_no_rr_stepback control,
    settable by CCV_OOE_CONFIG); case testRestoreRotation (+control caught), also in go_tb's directed list.
