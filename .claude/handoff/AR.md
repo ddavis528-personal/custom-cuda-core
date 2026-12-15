@@ -49,10 +49,10 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
    spec tab rev 27 takes TI-800/801: DESC_0..17 at 0x30-0x74, CRU words to
    0xA8 (43/64, 0x84 gap), 6-bit slot / 16-bit host, err bit with no holds,
    reads any time, PF-62 over ccv_cru_dcu_cfg, ccv_common_csr_hdr, reset per
-   word (0 except GRID_FREE 8, IRQ_MASK ones, CG_CTRL). Asked TI for a WO
-   pulse type (or fold into w1c). TI now builds params/csr_map.json and
-   tools/gen-csr.py; once it lands it is authoritative and the tab its copy.
-   Watch TI's answer.
+   word (0 except GRID_FREE 8, IRQ_MASK ones, CG_CTRL). TI-804 took it all,
+   adding access type wo (one-cycle pulse, reads 0); TI is building
+   params/csr_map.json and tools/gen-csr.py, authoritative once landed (the
+   tab is then its copy). Nothing owed by AR.
 2. **PF-62 (DCU prefetcher, decided DA rev 144).** Signed off on the model
    (MA-71, S1 -2.18%); move to adopted when DI's dcu_pf_st RTL (DI-227:
    3f824e796) reaches a SWEEP (SW takes it for SWEEP-9). State: AR/recent.md.
