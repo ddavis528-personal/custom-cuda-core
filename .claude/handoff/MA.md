@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 667, IS 217, CP 169, OI 576, RA 214, RI 143, MA 559,
-DA 145, MI 221, WA 169, DI 280, TI 799, AR 516, SW 31, IN 37. MA 556
+Conventions 24, OA 667, IS 217, CP 169, OI 576, RA 214, RI 143, MA 560,
+DA 145, MI 221, WA 169, DI 281, TI 799, AR 516, SW 31, IN 37. MA 556
 answered SW's route (11 rows) with one single-Re row each, so the route
 counts them: write every answer with one exact row id in Re, never
 "DI-209, DI-210" (notice.py route() reads one `re` per row).
@@ -55,7 +55,9 @@ None beyond the push of this commit.
    TI-808 in MA 558. DI built dcu_mon (gate-scratch/DI-mon a2dd90af7);
    DI-233's four choices confirmed in MA 559, and the spec's Arming
    paragraph now states the software re-check contract (DCU tab rev 280).
-   Waits: DI's bundled gate; TI's part B row (compiler pin, wait kernel).
+   DI-234: dcu_mon RTL done (gate-scratch/DI-mon 8ca98eb6c), wake at t+2;
+   MA 560 asked that the model wake at t+2 too. Waits: DI's answer and
+   NGD/CG row; TI's part B row (compiler pin, wait kernel).
 1. PF-62 prefetcher: RTL form ruled and priced (MA 543-550; DI-220 S1
    +0.001% with SEQ_TRIGS 4, FIRST_MUL 2, OFFER_GAP 3; DI-227 pushed
    dcu_pf_st). DI-231 (pf bit) ruled (c) in MA 557: 64x8 rf_1r1w per
@@ -66,7 +68,9 @@ None beyond the push of this commit.
    DI-232 (bctl pf check) answered in MA 559: 1,2,4,5 confirmed,
    NGD budgets signed; (3) a clear dropped at kb is accepted only if the
    model drops exactly the RTL's, with a drop bin; S1 >0.2% against
-   never-drop restores MA 557's hold. Owed by MA once TI's 6659ebfdd (MA-72) reaches this branch
+   never-drop restores MA 557's hold.
+   DI-234 (MA 560 accepted): model matches, S1 0.0000%, 0 lost today;
+   re-measure when btag's write port gets a writer (DI-188). Owed by MA once TI's 6659ebfdd (MA-72) reaches this branch
    via a sweep: dcu_pf.h takes STREAMS/QUEUE from the generated params;
    dcu_p1.cpp gets a ccv_cru_dcu_cfg receiver answering cfg_rsp. State:
    `MA/pf62.md`.
