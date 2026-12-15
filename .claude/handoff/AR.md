@@ -68,6 +68,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
      FAULT_ID/CTAID (grid tag, ctaid), joined by the host on warp_id.
    - MACHINE_CHECK is [0] only; the origin lives in RAU KILL_STATUS[9:8].
    Asked WA to fix 'CRU's fault record reads it' in the RAU tab.
+   TI-811: params/csr_map.json and tools/gen-csr.py landed at 3f927ab8c
+   (SCOPED PASS); its CRU window checked against rev 39, matches. The map
+   is now the source and the CRU tab its copy. Nothing owed.
 2. **PF-62 (DCU prefetcher, decided DA rev 144).** Signed off on the model
    (MA-71, S1 -2.18%); move to adopted when DI's dcu_pf_st RTL (DI-227:
    3f824e796) reaches a SWEEP (SW takes it for SWEEP-9). State: AR/recent.md.
