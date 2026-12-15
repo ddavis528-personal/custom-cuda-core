@@ -157,7 +157,8 @@ fi
 # inj_go compared. Controls, each built into the RTL (-DCCV_CTL_ERR_*) and
 # each of which must differ: NOSAT (the counters wrap), OVERWRITE (a second
 # error overwrites the log), HIGH_FIRST (the highest reporting array is
-# logged, not the lowest).
+# logged, not the lowest), NOERR (err never set: an unmapped word or a
+# write to ERR_ROW answers clean; TI-806).
 errb() {  # errb <dir> [<control>]
   rm -rf "$1"
   verilator --cc --exe --build -j 0 -O2 --assert -Wno-fatal -Wno-lint -Wno-style \
@@ -172,14 +173,14 @@ elif ! out=$("$B/vl-err/vl_err" 50000 2>&1); then
   bad "ccv_common_err == its model" "$(echo "$out" | tail -2 | tr '\n' ' ')"
 else
   missed=""
-  for c in NOSAT OVERWRITE HIGH_FIRST; do
+  for c in NOSAT OVERWRITE HIGH_FIRST NOERR; do
     if ! errb "$B/vl-err-$c" "$c"; then missed="$missed $c(build)"; continue; fi
     "$B/vl-err-$c/vl_err" 50000 >/dev/null 2>&1 && missed="$missed $c"
   done
   if [ -n "$missed" ]; then
     bad "ccv_common_err == its model" "control(s) not caught:$missed"
   else
-    say "ccv_common_err == its model" "PASS ($(echo "$out" | tail -1 | sed 's/^agree //'); NOSAT, OVERWRITE, HIGH_FIRST caught)"
+    say "ccv_common_err == its model" "PASS ($(echo "$out" | tail -1 | sed 's/^agree //'); NOSAT, OVERWRITE, HIGH_FIRST, NOERR caught)"
   fi
 fi
 
