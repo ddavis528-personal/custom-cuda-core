@@ -2735,7 +2735,8 @@ else
   say "read class: stream at latency 1000, measured" "PASS (reported above; control with MLC warm: ${rcc#READ-CLASS })"
 fi
 # RA-164, AR 431/432: RAU reserves a PCA place at demote, not at drained,
-# and PCA has a spare (CCV_PCA_PLACES = CCV_PARKED_WARPS + 1). A demotion
+# and PCA has spares (CCV_PCA_PLACES = CCV_PARKED_WARPS + 3 since DA rev
+# 139; one when this was written, PI-1 (6)). A demotion
 # took its place only at drained, and only a restore frees one, so at full
 # occupancy (gtw32: 4 slots, 28 places, 32 warps) a swap's demotion waited
 # on the very restore its slot was to make room for. The swap class run
@@ -3004,6 +3005,23 @@ elif [ "$n" -gt 0 ]; then
 else
   bad "atom-rec-release-a1 (atomkill, MIU model)" "no A3 refused: $(grep '^KERNEL' "$clog")"
 fi
+# re:PI-14 (2) (WA rev 133, WI rev 93): each demotion's pca_mig leaves no
+# later than 2 cycles after its rcu_mig and fet_mig. atomkill under the RAU
+# model at MLC demotion and a 1000-cycle TB latency demotes; CCV_RAU_PCA_LAG=2
+# must finish clean, and the control, LAG=3, must be refused by the bound.
+log="$B/kernel_atomkill_pcalag2.log"
+CCV_RAU_IMPL=model CCV_TB_LATENCY=1000 CCV_RAU_DEMOTE=mlc CCV_RAU_PCA_LAG=2 "$SKEL" --kernel build/oracle/atomkill/oracle.jsonl >"$log" 2>&1
+clog="$B/kernel_atomkill_pcalag3.log"
+CCV_RAU_IMPL=model CCV_TB_LATENCY=1000 CCV_RAU_DEMOTE=mlc CCV_RAU_PCA_LAG=3 "$SKEL" --kernel build/oracle/atomkill/oracle.jsonl >"$clog" 2>&1
+n=$(grep -c '^CHECK rau: pca_mig [0-9]* cycles after its rcu_mig and fet_mig; the bound is 2' "$clog")
+w=$(ok "$log"); d=$(cover "$log" demote | head -1)
+if [ -n "$w" ] || grep -q '^CHECK' "$log" || [ "${d:-0}" -lt 1 ]; then
+  bad "atomkill, RAU model, pca_mig 2 cycles late" "${w:-$(grep -m1 '^CHECK' "$log")} demote=${d:-none}"
+elif [ "$n" -gt 0 ]; then
+  say "atomkill, RAU model: pca_mig within 2 cycles" "PASS (PCA_LAG=2 clean; PCA_LAG=3 refused $n)"
+else
+  bad "CCV_RAU_PCA_LAG=3 (atomkill, RAU model)" "not refused: $(grep '^KERNEL' "$clog" | cut -c1-160)"
+fi
 # MI-149/150: the MIU model's bounds, each with its control (read from
 # CCV_MIU_BREAK by the model): replay-late holds a discard's replay past
 # CCV_MIU_DISCARD_BOUND (swap under MLC demotion, whose discard it
@@ -3153,28 +3171,23 @@ fi
 # Behind stream's own grid CRU sends five, each refused at intake with its
 # cause (0 T, 1 SPM, 2 barriers, 3 the live tag, 4 a stale asid), and drops
 # launch_enable from cycle 300 to 2000; the grid then finishes clean, under
-# either RAU. The all-ones tag is the stub's alone: the schema refuses it at
-# intake, the model asserts it as CRU's contract (TI-791).
+# either RAU. A sixth, the all-ones tag, is refused with cause 3 under both
+# (WA's ruling re:TI-791; WI's b775471ce).
 # Controls: a refusal with another cause than the script's; a descriptor
 # RAU accepts; launch_enable dropped and never raised hangs the grid.
-cs="100 grid 1 T=0 error 0; 100 grid 2 smem=2047 error 1; 100 grid 3 bars=31 error 2; 100 grid 0 error 3"
+cs="100 grid 1 T=0 error 0; 100 grid 2 smem=2047 error 1; 100 grid 3 bars=31 error 2; 100 grid 0 error 3; 100 grid 255 error 3"
 cs="$cs; 100 grid 4 asid=5 error 4; 300 launch_enable 0; 2000 launch_enable 1"
 for impl in stub model; do
   log="$B/kernel_cru-script-grids_$impl.log"
   CCV_RAU_IMPL=$impl CCV_CRU_SCRIPT="$cs" "$SKEL" --kernel build/oracle/stream/oracle.jsonl >"$log" 2>&1
-  w=$(ok "$log" cru_script_refused=5 launch_error_T=1 launch_error_spm=1 launch_error_bar=1 \
-    launch_error_tag=1 launch_error_asid=1 cru_script_launch_off=1 cru_script_launch_on=1)
+  w=$(ok "$log" cru_script_refused=6 launch_error_T=1 launch_error_spm=1 launch_error_bar=1 \
+    launch_error_tag=2 launch_error_asid=1 cru_script_launch_off=1 cru_script_launch_on=1)
   if [ -n "$w" ]; then
-    bad "CCV_CRU_SCRIPT: launch errors 0 to 4, launch_enable ($impl RAU)" "$w"
+    bad "CCV_CRU_SCRIPT: launch errors 0 to 4, the all-ones tag, launch_enable ($impl RAU)" "$w"
   else
-    say "CCV_CRU_SCRIPT: launch errors 0 to 4, launch_enable ($impl RAU)" "PASS (stream, $(field "$log" cycles) cycles)"
+    say "CCV_CRU_SCRIPT: launch errors 0 to 4, the all-ones tag, launch_enable ($impl RAU)" "PASS (stream, $(field "$log" cycles) cycles)"
   fi
 done
-log="$B/kernel_cru-script-tagff.log"
-CCV_CRU_SCRIPT="100 grid 255 error 3" "$SKEL" --kernel build/oracle/stream/oracle.jsonl >"$log" 2>&1
-w=$(ok "$log" cru_script_refused=1 launch_error_tag=1)
-if [ -n "$w" ]; then bad "CCV_CRU_SCRIPT: the all-ones tag refused (stub RAU)" "$w"
-else say "CCV_CRU_SCRIPT: the all-ones tag refused (stub RAU)" "PASS (cause 3)"; fi
 for ctl in "wrong|100 grid 4 asid=5 error 1|where error cause 1 was due" \
            "fits|100 grid 5 error 0|script grid 5 answered grid_evt 0"; do
   IFS='|' read -r tag sc pat <<<"$ctl"
@@ -3186,6 +3199,21 @@ for ctl in "wrong|100 grid 4 asid=5 error 1|where error cause 1 was due" \
     bad "CCV_CRU_SCRIPT control: $sc" "not caught: $(grep '^KERNEL' "$log")"
   fi
 done
+# WA-25 (8), TI-691 (9): a launch's barriers (launch.txt's, the oracle's
+# barriers file) ride the grid descriptor, and RAU gives the CTA that
+# barrier_count, which OOE faults a barrier id at or past. lnorm1 and
+# transp4 run with 1 (their KERNELS lines), rope and ropediv with 0.
+# Control: bar-count-zero gives every CTA none, so OOE faults the barrier
+# ccv-sim ran.
+log="$B/kernel_bar-count-zero.log"
+"$SKEL" --kernel build/oracle/lnorm1/oracle.jsonl --break bar-count-zero >"$log" 2>&1
+if [ "$(cat build/oracle/lnorm1/barriers 2>/dev/null)" != 1 ]; then
+  bad "lnorm1's barriers file" "not 1: $(cat build/oracle/lnorm1/barriers 2>/dev/null)"
+elif grep -q '^CHECK cru: warp [0-9]* faults .*but ccv-sim ran it to its end' "$log"; then
+  say "--break bar-count-zero: the launch's barrier count reaches OOE" "PASS (lnorm1 faults its barrier)"
+else
+  bad "--break bar-count-zero" "not caught: $(grep '^KERNEL' "$log")"
+fi
 log="$B/kernel_cru-script-le-off.log"
 CCV_CRU_SCRIPT="300 launch_enable 0" "$SKEL" --kernel build/oracle/stream/oracle.jsonl >"$log" 2>&1
 if grep -q 'stopped at the cycle cap before it finished' "$log" && [ "$(field "$log" finished)" = 0 ]; then
@@ -3752,16 +3780,20 @@ else
   bad "--break ignore-refused" "a refused demote was migrated"
 fi
 
-# A restore's controls: PCA's rows renumbered, so RCU writes each into
-# another register (the final compare refuses it); and PCA's ack and PCs
-# before its rows, so the restored warp reads a register before its row is
-# written (RCU refuses the read: done means written, TI-13).
-CCV_RAU_DEMOTE=mlc "$SKEL" --kernel build/oracle/swap/oracle.jsonl --break pca-row-order \
-  >"$B/kernel_swap_pca-row-order.log" 2>&1
-if [ "$(field "$B/kernel_swap_pca-row-order.log" gpr_mismatch)" -gt 0 ]; then
-  say "--break pca-row-order: the restored warp ends wrong" "PASS ($(field "$B/kernel_swap_pca-row-order.log" gpr_mismatch) lanes)"
+# A restore's controls: PCA's rows renumbered, so RCU refuses the first
+# row out of order (RA-28 (b)), before its round-trip check and the final
+# compare see the wrong registers (RI-85 (16): each control matched to its
+# own message); and PCA's ack and PCs before its rows, so the restored warp
+# reads a register before its row is written (RCU refuses the read: done
+# means written, TI-13).
+pro="$B/kernel_swap_pca-row-order.log"
+CCV_RAU_DEMOTE=mlc "$SKEL" --kernel build/oracle/swap/oracle.jsonl --break pca-row-order >"$pro" 2>&1
+first=$(grep -m1 '^CHECK' "$pro")
+if [[ $first =~ ^CHECK\ rcu:\ restore\ of\ warp\ [0-9]+:\ row\ [0-9]+\ where\ row\ [0-9]+\ is\ next\ \(RA-28\ \(b\)\) ]] &&
+   [ "$(field "$pro" gpr_mismatch)" -gt 0 ]; then
+  say "--break pca-row-order: RCU refuses the row out of order" "PASS ($(grep -c 'RA-28 (b)' "$pro") rows; gpr_mismatch=$(field "$pro" gpr_mismatch))"
 else
-  bad "--break pca-row-order" "rows written to the wrong registers went unnoticed"
+  bad "--break pca-row-order" "first failure not RCU's RA-28 (b): ${first:-none}"
 fi
 CCV_RAU_DEMOTE=mlc "$SKEL" --kernel build/oracle/swap/oracle.jsonl --break early-restore-done \
   >"$B/kernel_swap_early-restore-done.log" 2>&1
