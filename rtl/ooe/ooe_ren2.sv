@@ -224,31 +224,18 @@ module ooe_ren2 #(
       for (int c = 0; c < NC; c++)
         f_cq02h[l * FW +: FW] = f_cq02h[l * FW +: FW] | ({FW{lc1_cq02h[l * NC + c]}} & fill_cq02h[c * FW +: FW]);
     end
-  // The imm kind, one-hot, and the imm's part the fill alone gives (DEC's,
-  // a link's pc, the selector bits of predicate logic's), each formed from
-  // its candidate before the lane pick and picked with it. The part a
-  // slot or a renamed source gives is added at stage 3 from registered
-  // copies: formed after the pick, the kind's selects reached every imm
-  // bit from the pick's depth (NGD-3, the fill's 13.4).
-  logic [R*8-1:0]  ikl_cq02h;
-  logic [R*32-1:0] fil_cq02h;
+  // The imm kind, one-hot, decoded from each candidate before the lane
+  // pick and picked with it. The imm itself is chosen at stage 3, from the
+  // registered fill imm, the call's pc (the targets' register) and the
+  // lane's registered terms: chosen here, the kind's selects reached every
+  // imm bit from the pick's depth (NGD-3, the fill's 13.4).
+  logic [R*8-1:0] ikl_cq02h;
   always_comb
     for (int l = 0; l < R; l++) begin
       ikl_cq02h[l * 8 +: 8] = '0;
-      fil_cq02h[l * 32 +: 32] = '0;
-      for (int c = 0; c < NC; c++) begin
-        logic [7:0]    k;
-        logic [FW-1:0] fc;
-        logic [31:0]   i0;
-        fc = fill_cq02h[c * FW +: FW];
-        k  = 8'd1 << fc[127 +: 3];
-        i0 = fc[79 +: 32];
-        ikl_cq02h[l * 8 +: 8] = ikl_cq02h[l * 8 +: 8] | ({8{lc1_cq02h[l * NC + c]}} & k);
-        fil_cq02h[l * 32 +: 32] = fil_cq02h[l * 32 +: 32] | ({32{lc1_cq02h[l * NC + c]}} & (
-              ({32{k[0] | k[7]}} & i0)
-            | ({32{k[1]}} & 32'({i0[5], {PW{1'b0}}, i0[2], {PW{1'b0}}}))
-            | ({32{k[6]}} & {fc[16 +: 31], 1'b0})));
-      end
+      for (int c = 0; c < NC; c++)
+        ikl_cq02h[l * 8 +: 8] = ikl_cq02h[l * 8 +: 8]
+                              | ({8{lc1_cq02h[l * NC + c]}} & (8'd1 << fill_cq02h[c * FW + 127 +: 3]));
     end
   // A name's sections (the model's sectionsOf): none for the zero register
   // (its row all ones), every one for a whole row, else its width's at its
@@ -363,7 +350,7 @@ module ooe_ren2 #(
   logic [R*2-1:0]  ln_cq02h;                     // the link's ilen
   // The imm's lane part's terms, for stage 3 (lt): its kinds 1 to 5 (none
   // for a memop), the renamed selector sources, the slot's ids.
-  logic [R*5-1:0]  lik_cq02h;
+  logic [R*7-1:0]  lik_cq02h;               // kinds 1 to 5 (lane), 0 or 7 (DEC's), 1 (its selector bits)
   logic [R*2*PW-1:0] lq_cq02h;
   logic [R*WI-1:0] lwi_cq02h;
   logic [R*WC-1:0] lct_cq02h;
@@ -424,11 +411,9 @@ module ooe_ren2 #(
       // imm: the identity selectors (A-25, O-64, O-83), a call's link
       // (RA-18), predicate logic's renamed sources with their negates
       // (TI-1), else DEC's; none for a memop.
-      // Here the fill's part (fil): DEC's, the link's pc (+ 2 * (ilen + 1)
-      // at stage 3, NGD-3: the fill's depth), predicate logic's selector
-      // bits; its renamed sources and the slot's kinds at stage 3 (lt).
-      iv = fil_cq02h[l * 32 +: 32];
-      lik_cq02h[l * 5 +: 5] = mem ? 5'd0 : ik[5:1];
+      // Here the fill's imm as it stands; stage 3 chooses (above).
+      iv = fv[79 +: 32];
+      lik_cq02h[l * 7 +: 7] = {ik[1], ik[0] | ik[7], mem ? 5'd0 : ik[5:1]};
       lq_cq02h[l * 2 * PW +: 2 * PW] = {q1, q0};
       lwi_cq02h[l * WI +: WI] = swic_cq02h[sl * WI +: WI];
       lct_cq02h[l * WC +: WC] = sctaid_cq02h[sl * WC +: WC];
@@ -519,7 +504,7 @@ module ooe_ren2 #(
   (* keep *) logic [R-1:0] mem_cq03h;
   logic [R-1:0]    grd_cq03h, rq_r_cq03h, rq_m_cq03h, lk_cq03h;
   logic [R*2-1:0]  ln_cq03h;
-  logic [R*5-1:0]  lik_cq03h;
+  logic [R*7-1:0]  lik_cq03h;
   logic [R*2*PW-1:0] lq_cq03h;
   logic [R*WI-1:0] lwi_cq03h;
   logic [R*WC-1:0] lct_cq03h;
@@ -552,23 +537,32 @@ module ooe_ren2 #(
   // A call's link (imm kind 6) is pc + 2 * (ilen + 1), added here from the
   // registered pc: from the fill in stage 2 it overran the stage (NGD-3).
   // A link is never a memop's, so the memops' entries (e_m) go as they are.
-  // The imm's lane part (lt) is ORed in here too, from its registered
-  // terms: its kinds and a link's are exclusive, so lt is 0 under an add.
+  // The imm is chosen here (NGD-3: the fill's depth at stage 2): DEC's
+  // (kinds 0, 7), predicate logic's selector bits of it (1), a call's link
+  // from the targets' pc (6: a call is a branch, so they hold it), and the
+  // lane part (lt) from its registered terms. e_m holds DEC's imm as the
+  // fill gave it (none for a memop), the copy check's too.
+  // The targets' pc and enable (stage 3, below), read here for a call's link.
+  logic [R*47-1:0] t_pc_cq03h;                   // pc[47:1]
+  logic t_en_cq02h, tq_en_cq02h;
   logic [R*EW-1:0] e_x_cq03h;                     // the main entry, its link and lane part added
   always_comb
     for (int l = 0; l < R; l++) begin
       ooe_ent_t e;
       logic [4:0]  k;
-      logic [31:0] lt;
-      k  = lik_cq03h[l * 5 +: 5];
+      logic [31:0] lt, r;
+      k  = lik_cq03h[l * 7 +: 5];
       lt = ({32{k[0]}} & 32'({1'b0, lq_cq03h[(2 * l + 1) * PW +: PW], 1'b0, lq_cq03h[2 * l * PW +: PW]}))
          | ({32{k[1]}} & (32'(lwi_cq03h[l * WI +: WI]) << 5))
          | ({32{k[2]}} & 32'(lct_cq03h[l * WC +: WC]))
          | ({32{k[3]}} & ((32'(CID) << (WW + 5)) | (32'(lwa_cq03h[l * WW +: WW]) << 5)))
          | ({32{k[4]}} & 32'(PRV));
       e = e_m_cq03h[l * EW +: EW];
-      if (lk_cq03h[l]) e.imm = e.imm + {28'd0, 3'({1'b0, ln_cq03h[l * 2 +: 2]} + 3'd1), 1'b0};
-      else             e.imm = e.imm | OOE_PL_WIM'(lt);
+      r = 32'(e.imm);
+      if (lk_cq03h[l]) e.imm = OOE_PL_WIM'({t_pc_cq03h[l * 47 +: 31], 1'b0} + {28'd0, 3'({1'b0, ln_cq03h[l * 2 +: 2]} + 3'd1), 1'b0});
+      else             e.imm = OOE_PL_WIM'(({32{lik_cq03h[l * 7 + 5]}} & r)
+                                         | ({32{lik_cq03h[l * 7 + 6]}} & 32'({r[5], {PW{1'b0}}, r[2], {PW{1'b0}}}))
+                                         | lt);
       e_x_cq03h[l * EW +: EW] = e;
     end
 
@@ -628,6 +622,8 @@ module ooe_ren2 #(
   assign s3_en_cq03h = s3_cq03h;
   always_ff @(posedge ooe_core_clk)
     if (s3_en_cq03h) pay_cq04h <= payc_cq03h;
+  // A call is a branch: the targets' register holds its pc at stage 3.
+  `CCV_ASSERT(link_pc_held, lk_cq02h == '0 || t_en_cq02h)
   // OOE's RTL builds no atomic yet (OA 642): none reaches the RS payload.
   `CCV_ASSERT(no_atomic_pay, atom_cq02h == '0)
 
@@ -635,10 +631,8 @@ module ooe_ren2 #(
   // pc, imm and ilen registered from the fill, then the fall-through and
   // the taken target in one add each after the small sum (OA 622 (4)).
   (* keep *) logic bra2_cq03h;                   // stage 3 holds a branch's
-  logic [R*47-1:0] t_pc_cq03h;                   // pc[47:1]
   logic [R*32-1:0] t_imm_cq03h;
   logic [R*2-1:0]  t_ilen_cq03h;
-  logic t_en_cq02h, tq_en_cq02h;
   assign t_en_cq02h  = bra1_cq02h;
   assign tq_en_cq02h = bra1_cq02h || bra2_cq03h;
   always_ff @(posedge ooe_core_clk) begin
