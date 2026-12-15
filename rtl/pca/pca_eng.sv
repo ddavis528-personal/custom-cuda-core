@@ -90,7 +90,8 @@
 // behind s+3; the skid's rows behind a push or a shift; the send's data
 // behind its valid. The lead captures, the slot valids, marks and
 // pointers, the banks' last access, the pipe's and the senders' valids,
-// R9's count, the skid's count, the ue stop and the reset are ungated,
+// R9's count, the skid's count, the ue stop, the wakes and RAU's wake
+// held (ar) and the reset are ungated,
 // within the 2%.
 //
 // Mutation controls (never defined by a unit or an ngd run): CCV_MUT_ENG
@@ -101,7 +102,8 @@
 // credit as the row lands; CCV_MUT_ENG_SYN_BANK takes the syndrome from the
 // word a stage on (the other bank's when two reads overlap);
 // CCV_MUT_ENG_ECC_FIX_LATE fixes from the syndrome being formed, not the
-// flopped one.
+// flopped one; CCV_MUT_ENG_WAKE_LATE drops RAU's wake from the restore's
+// wakes; CCV_MUT_ENG_WAKE_NO_SKID drops the skid's term.
 //
 // Reset: rst_n is flopped twice (RST-1). Not reset: the slots' data, warp,
 // row and place, the table's places, the command capture's fields, the
@@ -149,6 +151,7 @@ module pca_eng #(
   // ccv_rau_pca_mig by wire (its credit is step 4's).
   input  logic                 cv_cp00h,
   input  logic [WC-1:0]        cp_cp01h,
+  input  logic                 cw_cp00h,      // its wake
   // Every SRAM instance's port, bank b's slice i at b x NSL + i, sampled at
   // the decision's edge.
   output logic [NI-1:0]        sce_cp02h,
@@ -170,6 +173,9 @@ module pca_eng #(
   output logic                 fov_cp03h,
   output logic [WD-1:0]        fop_cp03h,
   input  logic                 focr_cp01h,
+  // The two channels' wakes, each its own flop (pca-spec, Wakes)
+  output logic                 mowk_cp03h,
+  output logic                 fowk_cp03h,
   // The ECC events, per slice: corrected, uncorrectable
   output logic [NSL-1:0]       ece_cp03h,
   output logic [NSL-1:0]       eue_cp03h
@@ -986,6 +992,42 @@ module pca_eng #(
     if (fop_en_cp02h) fop_q_cp03h <= rfd_cp01h[WD-1:0];
   end
   assign fop_cp03h = fop_q_cp03h;
+
+  // ---- The restore's wakes: ccv_pca_rcu_mig's and ccv_pca_fet_mig's -------
+  // Each a flop, written every cycle (pca-spec, Wakes; re:PI-2 (H2)), of
+  // RAU's inbound wake OR a restore landing, queued, read, in the skid or
+  // sending, or its divergence state waiting or going. A row's terms run
+  // unbroken from its command's landing to its send, so a send at T has
+  // the wake from T - 4 at the latest. Before the landing, RAU's wake is a
+  // level held from its lead (at least CCV_WAKE_LAT) through its command's
+  // valid, so it covers row 0's state, which can go at the command's
+  // valid + 4. The level may lapse with no command; PCA takes it as a
+  // level and keeps no armed bit (re:PI-24, WA rev 174; RAU tab, Wake).
+  // The map and tail terms are step 4's.
+  logic wkn_cp02h;
+  assign wkn_cp02h = cw_cp00h | cv_cp00h | cl_cp01h | (|qv_cp02h) |
+                     v1_cp02h | v2_cp02h | v3_cp02h | v4_cp02h | (scq_cp02h != 2'd0) |
+                     mvq_cp02h | fp_cp02h | fvq_cp02h;
+  (* keep *) logic mowk_q_cp03h, fowk_q_cp03h;   // each drives a block output (NGD-7)
+  always_ff @(posedge pca_core_clk) begin
+    if (rst_r02h) begin
+      mowk_q_cp03h <= 1'b0;
+      fowk_q_cp03h <= 1'b0;
+    end else begin
+`ifdef CCV_MUT_ENG_WAKE_LATE
+      mowk_q_cp03h <= wkn_cp02h & !cw_cp00h;
+      fowk_q_cp03h <= wkn_cp02h & !cw_cp00h;
+`elsif CCV_MUT_ENG_WAKE_NO_SKID
+      mowk_q_cp03h <= wkn_cp02h & !(scq_cp02h != 2'd0);
+      fowk_q_cp03h <= wkn_cp02h & !(scq_cp02h != 2'd0);
+`else
+      mowk_q_cp03h <= wkn_cp02h;
+      fowk_q_cp03h <= wkn_cp02h;
+`endif
+    end
+  end
+  assign mowk_cp03h = mowk_q_cp03h;
+  assign fowk_cp03h = fowk_q_cp03h;
 
   // ---- ccv_rcu_pca_mig's credit: released at the write ---------------------
   logic rcr_n_cp03h;

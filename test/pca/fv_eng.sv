@@ -62,7 +62,8 @@ module fv_eng #(
   input logic [NW*WP-1:0] pl_in,   // the places, taken once at cycle 0
   input logic [2*8*137-1:0] srd,   // the read side's inputs, free
   input logic [5*212-1:0] rfd,
-  input logic             mocr, focr
+  input logic             mocr, focr,
+  input logic             rwk         // RAU's wake: no proved property reads the wakes
 );
   localparam int NSL = 8, SW = 137, NB = 2, NI = NB * NSL, AW = 9, K = 128, R = SW - K;
   localparam int WN  = $clog2(NS + 1);
@@ -106,6 +107,9 @@ module fv_eng #(
     .fov_cp03h    (),
     .fop_cp03h    (),
     .focr_cp01h   (focr),
+    .cw_cp00h     (rwk),
+    .mowk_cp03h   (),
+    .fowk_cp03h   (),
     .ece_cp03h    (ece),
     .eue_cp03h    (eue)
   );

@@ -51,6 +51,7 @@
 #include <vector>
 
 #include "Vpca_eng.h"
+#include "ccv_params.h"
 #include "secded.h"
 #include "verilated.h"
 #include "verilated_vcd_c.h"
@@ -153,6 +154,59 @@ struct Bench {
   // Checks a cycle late: a send's payload, the ECC event flops.
   std::map<uint64_t, RowMsg> snd_pay;
   std::map<uint64_t, Bits> fsnd_pay;
+  // The wakes (pca-spec, Wakes). RAU's wake to PCA (rau_pca_mig's), by RTL
+  // cycle; and each of pca_rcu_mig's and pca_fet_mig's receivers as
+  // ccv_common_clk keeps it when it is always quiesced: gated in cycle T
+  // when its channel's wake came in none of T - 6 to T - 1 (a wake in T
+  // opens T + 1 through T + kWakeLat + 2), with ccv_common_chk_wake's
+  // obligation on top, kept here bit for bit. A valid while the
+  // obligation is owed is a mismatch. From the cycle after reset, as if
+  // the reset had woken both receivers.
+  static constexpr unsigned kLat = ccv::kWakeLat, kOpen = ccv::kWakeLat + 2;
+  std::set<uint64_t> cw;
+  struct Rx {
+    uint64_t last = 0;   // the latest wake's cycle
+    bool gated_q = false, owed_q = false, woken_q = false;
+    unsigned age_q = 0, run_q = kLat;
+  };
+  std::array<Rx, 2> rx{};
+  bool rx_on = false;
+  unsigned nwk = 0;   // valids checked against their channel's wake
+  unsigned nlapse = 0;   // RAU wake cycles that lapsed with no command
+  void wakeChk(Rx &r, bool wake, bool valid, const char *what) {
+    const bool gated = cyc >= r.last + kOpen + 1;
+    const bool sleep_start = gated && !r.gated_q;
+    const bool answered = (r.woken_q && r.age_q >= kLat) || r.run_q >= kLat;
+    const bool owed = sleep_start || (r.owed_q && !answered);
+    const bool woken_d = sleep_start ? wake : owed && (r.woken_q || wake);
+    const bool first = wake && (sleep_start || (owed && !r.woken_q));
+    const unsigned age_d = first ? 1 : (r.woken_q && r.age_q != kLat) ? r.age_q + 1 : r.age_q;
+    if (valid) {
+      chk(what, owed, 0);
+      ++nwk;
+    }
+    r.gated_q = gated;
+    r.owed_q = owed;
+    r.woken_q = woken_d;
+    r.age_q = woken_d ? age_d : 0;
+    r.run_q = gated ? 0 : std::min(r.run_q + 1, kLat);
+    if (wake) r.last = cyc;
+  }
+  // RAU's wake for a command whose lead is in RTL cycle c, the previous
+  // command's in p: a level from 4 to 10 cycles ahead held through c (the
+  // trio's wake, RAU tab, Wake; re:PI-24, WA rev 174). Between p and that
+  // level, one time in four, a level that lapses with no command (a kill
+  // or P took the warp), 1 to 6 cycles long.
+  void wakeFor(uint64_t c, uint64_t p, std::mt19937 &g) {
+    const uint64_t lead = 4 + g() % 7;
+    const uint64_t s = std::max(c >= lead ? c - lead : 0, cyc);
+    for (uint64_t x = s; x <= c; ++x) cw.insert(x);
+    const uint64_t lo = std::max(p + 1, cyc), len = 1 + g() % 6;
+    if (g() % 4 == 0 && lo + len + 1 < s) {
+      const uint64_t at = lo + g() % (s - lo - len - 1);
+      for (uint64_t x = at; x < at + len; ++x) { cw.insert(x); ++nlapse; }
+    }
+  }
 
   explicit Bench(const char *vcd_path) {
     ctx = std::make_unique<VerilatedContext>();
@@ -187,6 +241,8 @@ struct Bench {
     dut->rst_n = !rst;
     dut->rv_cp00h = lead.row;
     dut->cv_cp00h = lead.cmd;
+    dut->cw_cp00h = !rst && cw.count(cyc);
+    cw.erase(cyc);
     if (land.row) {
       for (unsigned l = 0; l < kLanes; ++l) dut->rp_cp01h[l] = land.r.d[l];
       setBits(dut->rp_cp01h, 1024, 5, land.r.row);
@@ -203,6 +259,14 @@ struct Bench {
     dut->pca_core_clk = 0;
     eval();
     macrosOut(mt);
+    if (!rst && !rx_on) {
+      rx_on = true;
+      for (auto &r : rx) r.last = cyc - 1;
+    }
+    if (rx_on) {
+      wakeChk(rx[0], dut->mowk_cp03h, dut->mov_cp03h, "pca_rcu_mig wake lead");
+      wakeChk(rx[1], dut->fowk_cp03h, dut->fov_cp03h, "pca_fet_mig wake lead");
+    }
     if (t0 >= 0 && int64_t(cyc) >= t0) check(uint64_t(int64_t(cyc) - t0));
     dut->pca_core_clk = 1;
     eval();
@@ -362,8 +426,8 @@ int finish(Bench &b, const char *what) {
     std::fprintf(stderr, "pca_eng: never checked: %zu writes, %zu credits, %zu reads, %zu sends, %zu states, %zu events\n",
                  b.wr.size(), b.cr.size(), b.rd.size(), b.snd.size() + b.snd_pay.size(), b.fsnd.size() + b.fsnd_pay.size(),
                  b.ev.size());
-  std::printf("pca_eng: %s, %llu cycles, sends %u, states %u, ce %u, ue %u, %u checks, %u mismatches: %s\n", what,
-              (unsigned long long)b.cyc, b.nsnd, b.nfs, b.nce, b.nue, b.checked, b.fails, ok ? "PASS" : "FAIL");
+  std::printf("pca_eng: %s, %llu cycles, sends %u, states %u, ce %u, ue %u, wakes %u, lapses %u, %u checks, %u mismatches: %s\n",
+              what, (unsigned long long)b.cyc, b.nsnd, b.nfs, b.nce, b.nue, b.nwk, b.nlapse, b.checked, b.fails, ok ? "PASS" : "FAIL");
   return ok ? 0 : 1;
 }
 
@@ -467,6 +531,17 @@ int runTrace(const char *path) {
   for (const auto &[t, l] : at)
     if (l.row && l.cmd && l.c.dir == 0 && l.c.w == l.r.w) ++with_cmd;
   reset(b);
+  // RAU's wakes: model cycle m's lead is in RTL cycle t0 + m - 1.
+  {
+    std::mt19937 g(0x77u + unsigned(at.size()));
+    uint64_t p = 0;
+    for (const auto &[t, l] : at)
+      if (l.cmd) {
+        const uint64_t c = uint64_t(b.t0) + t - 1;
+        b.wakeFor(c, p, g);
+        p = c;
+      }
+  }
   const uint64_t end = last + 40;
   auto get = [&](uint64_t t) { auto it = at.find(t); return it == at.end() ? Land{} : it->second; };
   b.step(get(0), Land{}, false);
@@ -502,6 +577,7 @@ int runCg(const char *scen, const char *vcd) {
   // Demoted warps, ready to restore from the cycle given; restores issued.
   std::deque<std::pair<uint64_t, Dm>> held;
   unsigned rs_issued = 0;
+  uint64_t rs_wk = 0, rs_lead = 0;   // RAU's wake for the next restore: its first cycle, the lead
   std::deque<Land> pipe(2);   // [0] lands next cycle (its lead now), [1] after
   Land cur;
   for (uint64_t t = 0; t != cycles; ++t) {
@@ -532,23 +608,32 @@ int runCg(const char *scen, const char *vcd) {
       }
     }
     // A restore: one command a cycle, the queue's room counted by the rows
-    // 16 sent (RAU's bound, eng_q_room).
-    if (s != "idle" && !nxt.cmd && t >= next_rs && !held.empty() && held.front().first <= t &&
-        rs_issued - b.cg_rows16 < 3) {
+    // 16 sent (RAU's bound, eng_q_room). RAU's wake (rau_pca_mig's) leads
+    // it as a level: in high, held throughout; else from when the restore
+    // could go, held through its command 4 to 10 cycles on (re:PI-24).
+    const bool rs_ok = s != "idle" && t >= next_rs && !held.empty() && held.front().first <= t &&
+                       rs_issued - b.cg_rows16 < 3;
+    if (!hi && rs_ok && !rs_wk) {
+      rs_wk = b.cyc;
+      rs_lead = 4 + rng() % 7;
+    }
+    if (hi || rs_wk) b.cw.insert(b.cyc);
+    if (rs_ok && !nxt.cmd && (hi || (rs_wk && b.cyc >= rs_wk + rs_lead))) {
       const Dm d = held.front().second;
       held.pop_front();
       nxt.cmd = true;
       nxt.c = Cmd{d.w, 1, d.p};
       ++rs_issued;
+      rs_wk = 0;
       next_rs = t + (hi ? 1 : 60 + rng() % 120);
     }
     if (!hi && b.cg_lat) b.cg_lat = 4 + rng() % 6;
     b.step(nxt, cur, false);
     cur = nxt;
   }
-  std::printf("pca_eng: cg %s, %llu cycles, %u credits, %u restores, %u rows 16 sent: PASS\n", scen,
-              (unsigned long long)b.cyc, b.credits_seen, rs_issued, b.cg_rows16);
-  return 0;
+  std::printf("pca_eng: cg %s, %llu cycles, %u credits, %u restores, %u rows 16 sent, %u wake checks: %s\n", scen,
+              (unsigned long long)b.cyc, b.credits_seen, rs_issued, b.cg_rows16, b.nwk, b.fails ? "FAIL" : "PASS");
+  return b.fails ? 1 : 0;
 }
 
 }  // namespace

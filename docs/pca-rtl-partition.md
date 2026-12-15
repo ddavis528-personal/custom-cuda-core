@@ -155,7 +155,8 @@ is its only writer (RF 4's top 4 bits tied 0).
 | rcu_pca_mig credit | out | 1 | credit, cr_dst PULSE 1 from a flop | 0 / 12 |
 | pca_rcu_mig valid, payload | out | 1, 1,034 | flops | 0 / 12 |
 | pca_rcu_mig credit | in | 1 | COMB: into cr_src's go, then the valid flop, and nowhere else (R3) | 0 / 7, cr_src's want-arrival |
-| pca_rcu_mig wake | out | 1 | its derived lead ahead of the send it announces | 0 / 12 |
+| pca_rcu_mig wake, pca_fet_mig wake | out | 1, 1 | each its own flop (NGD-7), one OR of RAU's wake and the busy terms from the landing to the send (below) | 0 / 12 |
+| rau_pca_mig wake | in | 1 | into the OR, as a level: RAU holds it from its lead through its command's valid and may let it lapse with no command (re:PI-24, WA rev 174); no armed bit | 0 / 12 |
 | pca_fet_mig valid, payload | out | 1, 1,056 | flops | 0 / 12 |
 | pca_fet_mig credit | in | 1 | into a flop | 0 / 12 |
 | rau_pca_mig valid, payload, credit | in, in, out | 1, cmd, 1 | lead capture; the map is behind it. Shared with pca_div, which takes direction 0 | 0 / 12 |
@@ -281,8 +282,18 @@ cases are:
   ce and ue) on the Verilator RTL, in lock-step with the C++ model at its
   ports, as pca_div's does. RTL mutations are bench controls
   (`CCV_MUT_<name>`). It also checks what the SV-hosted top cannot (RI re
-  TI-793): PCA raises its pca_rcu_mig wake its derived lead ahead of each
-  send, with a late-wake mutant that must fail.
+  TI-793): PCA raises its pca_rcu_mig and pca_fet_mig wakes at least
+  CCV_WAKE_LAT ahead of each send. The bench drives RAU's wake as a level
+  from 4 to 10 cycles ahead of each command through its valid, with lapses
+  that bring no command, keeps each outbound channel's receiver always
+  quiesced as ccv_common_clk would (gated with no wake in the 6 cycles
+  before), and runs ccv_common_chk_wake's obligation on it bit for bit: a
+  valid while it is owed fails. Mutants WAKE_LATE (RAU's wake dropped) and
+  WAKE_NO_SKID (the skid's term dropped) must fail. The earliest
+  pca_fet_mig valid is V+4 after the command's lead V, so PCA's own term
+  from the lead (a wake at V+1) is too late: RAU's level, held from V-4
+  at the latest through V, opens it (re:PI-24, WA rev 174: the trio's wake
+  is one level, which may lapse; a receiver keeps no armed bit).
 - **Style.** Written to CCV-L31 (IN-43): `logic` only, declare then assign.
 
 ### pca_div
@@ -501,8 +512,9 @@ last) for no demotion, so it has no valid bits.
 3. pca_eng, a step at a time, each into its unit bench in lock-step with
    the model: rx/write (the encode at landing, R1; step 1, done); then
    read/pipe/decode/skid/send (R3, R4b, R9, FET (a), the SECDED decode
-   over its three stages, Q3's miter, the wake lead); then map, queue,
-   tail and dones (R5); then kill; then cru_err, enable and wakes.
+   over its three stages, Q3's miter, the two senders' wakes); then map,
+   queue, tail and dones (R5); then kill; then cru_err, enable and the
+   other wakes (pca_rau_mig_done, pca_cru_err).
    The decode is not a module or a step of its own: its 104 ungated flops
    (72 syndromes, 32 ECC events) are in pca_eng's 2% by WA's ruling on
    Q15 (about 230 at 11.5k flops), and a module of about 2,300 flops
