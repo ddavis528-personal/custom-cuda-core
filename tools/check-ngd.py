@@ -2398,14 +2398,13 @@ FLOW_BASELINE = {
     "miu_out": {"NGD-3 rd_cm13h": 25.95},
     "miu_pair": {"NGD-3 mqa_cm02h": 25.75},
     "ooe_decq": {"NGD-3 deq_t_cq01h": 25.65},
-    "ooe_freelist": {"NGD-1": 25.35, "NGD-3 free_sec_cq01h": 25.85},
+    "ooe_freelist": {"NGD-3 free_sec_cq01h": 25.85},
     "ooe_go": {"NGD-2 take_cq02h": 21.3, "NGD-2 wb_cq02h": 25.65, "NGD-3 pl_cq02h": 27.75, "NGD-3 ret_cq01h": 25.25, "NGD-3 run_cq01h": 25.25, "NGD-3 unmet_g_cq01h": 25.6},  # take, unmet_g: OA-660
     "ooe_rendep": {"NGD-3 psn_cq01h": 29.15},
     "ooe_rob_w": {"NGD-3 al_n_cq02h": 26.65, "NGD-7 br_cq02h": 22.15, "NGD-7 cmp_q_cq02h": 22.15, "NGD-7 rsv_cq02h": 22.85},
     "ooe_rs": {"NGD-3 grp_dep_cq01h": 25.85, "NGD-7 dep2_cq02h": 13.55},
     "ooe_sched": {"NGD-1": 27.15, "NGD-3 cidx_cq03h": 27.75, "NGD-3 res_cq03h": 30.65, "NGD-3 siss_cq03h": 27.85, "NGD-3 vel_cq03h": 28.75},
     "rau_admit": {"NGD-3 dead_ca01h": 27.65},
-    "rcu_r": {"NGD-1": 25.45},
 }
 
 def ooe_module(mod):
