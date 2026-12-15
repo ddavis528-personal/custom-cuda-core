@@ -593,24 +593,23 @@ module ooe_rs #(
   // r below it: F - min(m, G) = r, F the free count below e. F saturates
   // at 2A, G at A. Clocked when their terms move: an edge after either
   // class's enable, or two (vp follows valid by one), pk_en, one flop.
-  logic vl_en_cq02h, pk_en_cq02h, vlq_cq02h;
-  // vp follows valid by one edge, clocked only when they differ (vl_en);
-  // the pick's terms (valid, vp) moved at the last edge exactly when vp
-  // differs from valid now or did at the last edge (vlq): pk_en (CG-3:
-  // led by the class enables, they changed on 0% and 50% in idle).
-  assign vl_en_cq02h = valid_cq02h != vp_cq02h;
-  assign pk_en_cq02h = vl_en_cq02h || vlq_cq02h;
+  logic vl_en_cq02h, pk_en_cq02h;
+  // Led by the class enables, flops. vl_en resets clear: vp and valid both
+  // reset to none, so the first edge after reset has nothing to copy (CG-3:
+  // set, it clocked vp and the pick once more in idle, on 0% and 50%).
   logic [P*(A+1)*N-1:0]  gsm_nx_cq02h;
   logic [(A+1)*N-1:0]    psm_nx_cq02h;
   assign {psm_nx_cq02h, gsm_nx_cq02h} = pick_nx(valid_cq02h, vp_cq02h);
   always_ff @(posedge ooe_core_clk) begin
     if (rst_r01h) begin
-      vlq_cq02h   <= 1'b1;
+      vl_en_cq02h <= 1'b0;
+      pk_en_cq02h <= 1'b1;
       gsm_cq02h   <= '0;
       psm_cq02h   <= '0;
       vp_cq02h    <= '0;
     end else begin
-      vlq_cq02h   <= vl_en_cq02h;
+      vl_en_cq02h <= rcu_en_cq01h || miu_en_cq01h;
+      pk_en_cq02h <= rcu_en_cq01h || miu_en_cq01h || vl_en_cq02h;
       if (vl_en_cq02h) vp_cq02h <= valid_cq02h;
       if (pk_en_cq02h) begin
         gsm_cq02h <= gsm_nx_cq02h;
@@ -1104,8 +1103,14 @@ module ooe_rs #(
   assign fl_cq01h = cf_en_cq03h | {N{sq_en_cq01h}};
   // The squash's decode frees in sqd_en's own cycle, both classes, and
   // any column a row names.
-  assign rcu_en_cq01h = |req_en_cq01h[A-1:0] || |fl_cq01h[NR-1:0] || |(fl_cq01h & hr_cq02h) || hhv_cq02h[0] || lhv_cq02h[0] || sqdr_en_cq02h;
-  assign miu_en_cq01h = |req_en_cq01h[P-1:A] || |fl_cq01h[N-1:NR] || |(fl_cq01h & hm_cq02h) || hhv_cq02h[1] || lhv_cq02h[1] || sqdr_en_cq02h;
+  // The squash register's frees reach a class through its own entries or
+  // the columns its flags name (CG-3: both classes on every one, MIU's state
+  // changed on 74% of its enabled cycles); its allocations enable it anyway.
+  logic [1:0] sqc_cq02h;
+  assign sqc_cq02h[0] = sqdr_en_cq02h && (sqd_cq02h & (RCLS | hr_cq02h)) != '0;
+  assign sqc_cq02h[1] = sqdr_en_cq02h && (sqd_cq02h & (~RCLS | hm_cq02h)) != '0;
+  assign rcu_en_cq01h = |req_en_cq01h[A-1:0] || |fl_cq01h[NR-1:0] || |(fl_cq01h & hr_cq02h) || hhv_cq02h[0] || lhv_cq02h[0] || sqc_cq02h[0];
+  assign miu_en_cq01h = |req_en_cq01h[P-1:A] || |fl_cq01h[N-1:NR] || |(fl_cq01h & hm_cq02h) || hhv_cq02h[1] || lhv_cq02h[1] || sqc_cq02h[1];
 
   always_ff @(posedge ooe_core_clk) begin
     // The reset state: every entry free, no column with a dependant. The

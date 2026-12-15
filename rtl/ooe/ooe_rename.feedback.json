@@ -183,7 +183,8 @@
           "u_pfree.fsp_cq03h",
           "nv_cq04h",
           "ur_o_cq02h",
-          "ur_f_cq04h"
+          "ur_fg_cq04h",
+          "ur_fp_cq04h"
         ],
         "ahead": {
           "u_go.sel_cq02h": 1,
@@ -197,7 +198,8 @@
           "u_pfree.fsp_cq03h": 2,
           "nv_cq04h": 3,
           "ur_o_cq02h": 1,
-          "ur_f_cq04h": 3
+          "ur_fg_cq04h": 3,
+          "ur_fp_cq04h": 3
         }
       },
       "loop": [

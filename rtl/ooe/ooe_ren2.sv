@@ -268,19 +268,21 @@ module ooe_ren2 #(
           fl_m_cq03h[s * R + l] <= v1_cq02h[l] && slot1_cq02h[l * LS +: LS] == LS'(s);
     end
   end
-  // fl_mem and fl_palloc leave from registers of their own (* keep *): the
-  // payload's (e_m, e_r) hold the same bits, and synthesis would merge them
+  // fl_mem, fl_palloc and fl_gmask leave from registers of their own
+  // (* keep *): the payload's (e_m, e_r) hold the same bits, and synthesis would merge them
   // into registers that start deeper paths than the outputs' budgets (NGD-7).
   (* keep *) logic [R-1:0] mo_cq03h, pao_cq03h;
   assign fl_mem_cq03h    = mo_cq03h;
   assign fl_palloc_cq03h = pao_cq03h;
+  (* keep *) logic [R*32-1:0] gmo_cq03h;
+  assign fl_gmask_cq03h  = gmo_cq03h;
   always_ff @(posedge ooe_core_clk)
     if (s2_en_cq02h) begin
       for (int l = 0; l < R; l++) begin
         mo_cq03h[l]                   <= x1_cq02h[l * XL + 1];
         fl_ptaken_cq03h[l]            <= f_cq02h[l * FW + 113];
         fl_ret_cq03h[l]               <= f_cq02h[l * FW + 114];
-        fl_gmask_cq03h[l * 32 +: 32]  <= f_cq02h[l * FW + 47 +: 32];
+        gmo_cq03h[l * 32 +: 32]       <= f_cq02h[l * FW + 47 +: 32];
         fl_pchi_cq03h[l * 16 +: 16]   <= f_cq02h[l * FW +: 16];
       end
       fl_rs_cq03h     <= rs_cq02h;

@@ -1170,16 +1170,20 @@ module ooe_rename #(
   logic [S*LU-1:0] ur_g_cq05h, ur_p_cq05h;
   logic [S-1:0]    ur_oc_cq05h;     // the occupancy the register took with (1, not known, from reset)
   logic [S-1:0]    ur_o_cq02h;      // each slot's occupancy changed at the last edge
-  logic [S-1:0]    ur_f_cq04h;      // frees reached each slot's remainders
+  logic [S-1:0]    ur_fg_cq04h;     // GPR frees reached each slot's remainder
+  logic [S-1:0]    ur_fp_cq04h;     // predicate frees reached each slot's remainder
   logic [S-1:0]    ur_en_cq04h;
   always_ff @(posedge ooe_core_clk) begin
     if (rst_r01h) begin
       ur_o_cq02h <= '1;
-      ur_f_cq04h <= '0;
+      ur_fg_cq04h <= '0;
+      ur_fp_cq04h <= '0;
     end else begin
       ur_o_cq02h <= occ_l_cq00h ^ occ_cq01h;
-      for (int s = 0; s < S; s++)
-        ur_f_cq04h[s] <= g_pair(gfsp_cq03h, s) != '0 || p_pair(pfsp_cq03h, s) != '0;
+      for (int s = 0; s < S; s++) begin
+        ur_fg_cq04h[s] <= g_pair(gfsp_cq03h, s) != '0;
+        ur_fp_cq04h[s] <= p_pair(pfsp_cq03h, s) != '0;
+      end
     end
   end
   // A class stands at the top when its register holds the ceiling of LU
@@ -1193,7 +1197,8 @@ module ooe_rename #(
       hg_cq05h[s] = top_of(ur_g_cq05h[s * LU +: LU], ufg_cq04h[s * HW +: HW]);
       hp_cq05h[s] = top_of(ur_p_cq05h[s * LU +: LU], ufp_cq04h[s * HW +: HW]);
       ur_en_cq04h[s] = (ur_o_cq02h[s] && !rst_r01h)
-                    || (ur_oc_cq05h[s] && ur_f_cq04h[s] && !(hg_cq05h[s] && hp_cq05h[s]))
+                    || (ur_oc_cq05h[s] && ur_fg_cq04h[s] && !hg_cq05h[s])
+                    || (ur_oc_cq05h[s] && ur_fp_cq04h[s] && !hp_cq05h[s])
                     || (ur_oc_cq05h[s] && !tq_gs_cq03h[s * (R + 1)] && ur_g_cq05h[s * LU +: LU] != '0 && !hg_cq05h[s])
                     || (ur_oc_cq05h[s] && !tq_ps_cq03h[s * (R + 1)] && ur_p_cq05h[s * LU +: LU] != '0 && !hp_cq05h[s]);
     end
@@ -1242,9 +1247,9 @@ module ooe_rename #(
   // pool-en-short: no lead, so a take, a free or the unmet's register moves
   // the go's inputs unled. (Its sel term alone is never caught in 25 seeds:
   // there the sel term covers every change the bench makes.)
-  assign pool_en_cq04h = !ctl_pels && (sel_cq02h != '0 || (cnt_en_cq03h || nv_cq04h || occ_l_cq00h != occ_cq01h || ur_o_cq02h != '0 || ur_f_cq04h != '0));
+  assign pool_en_cq04h = !ctl_pels && (sel_cq02h != '0 || (cnt_en_cq03h || nv_cq04h || occ_l_cq00h != occ_cq01h || ur_o_cq02h != '0 || (ur_fg_cq04h | ur_fp_cq04h) != '0));
 `else
-  assign pool_en_cq04h = sel_cq02h != '0 || cnt_en_cq03h || nv_cq04h || occ_l_cq00h != occ_cq01h || ur_o_cq02h != '0 || ur_f_cq04h != '0;
+  assign pool_en_cq04h = sel_cq02h != '0 || cnt_en_cq03h || nv_cq04h || occ_l_cq00h != occ_cq01h || ur_o_cq02h != '0 || (ur_fg_cq04h | ur_fp_cq04h) != '0;
 `endif
 `ifdef CCV_CHECK_RENAME
   // Free names on time: the pool less every slot's held, on time.
