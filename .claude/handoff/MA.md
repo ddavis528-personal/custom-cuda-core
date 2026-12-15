@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 667, IS 217, CP 169, OI 576, RA 214, RI 143, MA 556,
-DA 145, MI 221, WA 169, DI 277, TI 789, AR 516, SW 31, IN 37. MA 556
+Conventions 24, OA 667, IS 217, CP 169, OI 576, RA 214, RI 143, MA 557,
+DA 145, MI 221, WA 169, DI 279, TI 789, AR 516, SW 31, IN 37. MA 556
 answered SW's route (11 rows) with one single-Re row each, so the route
 counts them: write every answer with one exact row id in Re, never
 "DI-209, DI-210" (notice.py route() reads one `re` per row).
@@ -53,7 +53,12 @@ None beyond the push of this commit.
    opcode.
 1. PF-62 prefetcher: RTL form ruled and priced (MA 543-550; DI-220 S1
    +0.001% with SEQ_TRIGS 4, FIRST_MUL 2, OFFER_GAP 3; DI-227 pushed
-   dcu_pf_st). Owed by MA once TI's 6659ebfdd (MA-72) reaches this branch
+   dcu_pf_st). DI-231 (pf bit) ruled (c) in MA 557: 64x8 rf_1r1w per
+   bank beside the tag RFs, read on every tag read (fill RMW included),
+   whole-row writes bypassing the last write and pending clear, one
+   pending (set, way) clear per bank (fill drops it, D0 read sees 0, a
+   second clear holds the hit, never dropped); DI gives the RF area.
+   Owed by MA once TI's 6659ebfdd (MA-72) reaches this branch
    via a sweep: dcu_pf.h takes STREAMS/QUEUE from the generated params;
    dcu_p1.cpp gets a ccv_cru_dcu_cfg receiver answering cfg_rsp. State:
    `MA/pf62.md`.
