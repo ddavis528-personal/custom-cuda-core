@@ -248,9 +248,13 @@ cases are:
   - Q8's two-way agreement with pca_div, every cycle: pca_eng's (entry
     valid, direction 0, div not set, no div_in in flight) equals pca_div's
     open bit, at the same place, and the dead masks are equal;
-  - Q12: an instance's rdata-flop load enable is never high two cycles
-    running, and no instance loads while one of its words waits for its
-    fix, except in the fix's own cycle (the catcher of CCV_MUT_ECC_FIX_LATE).
+  - Q12, in the word pipeline's form (task 18: the read's bank word is
+    flopped once, w3 at s+2, and moves with its read to w4 at s+3, so no
+    per-instance rdata flop waits for its fix): the word at s+4 is the one
+    the macro returned for that read at s+2, its syndrome the one formed
+    from it at s+3. fv_eng proves it (h_word_dec, h_syn_dec under
+    FV_READ); it catches CCV_MUT_ENG_ECC_FIX_LATE and
+    CCV_MUT_ENG_SYN_BANK.
 - **Elaboration.** `CCV_PCA_RESTORE_QUEUE + 1 >= CCV_RAU_MIG_MAX` as an
   elaboration assertion, with the model's static_assert the same (WA rev
   158), once TI's parameters land.
@@ -264,10 +268,14 @@ cases are:
     tail ≤ 1 and kill ack ≤ 28 as safety under the liveness assume; (h)
     A11; and Q8's agreement.
   - M7 (IN's) proves SECDED at (137,128). PCA's own decode is the same
-    function split over three flopped stages; its miter is bounded at 24
-    cycles (Q3), with the reachability argument beside the depth: every
-    word but the held ones is a function of the last 5 cycles' inputs, and
-    a held word is set by one read.
+    function split over three flopped stages; its miter (Q3) is fv_eng's
+    FV_READ run: against a shadow of each read seen at the SRAM ports, the
+    fix, sec, ded, the ue stop and the ECC events at s+4 equal a one-stage
+    decode of the word returned at s+2, for all time (k-induction, with
+    restores and credits free), not bounded at 24 cycles. The stop's early
+    term (a nonzero syndrome with the word's parity even, a stage ahead of
+    the fix) implying the fix's ded is a fact of the code alone, proved
+    for every word of a slice by test/pca/fv_ded.sv, combinationally.
 - **Bench.** test/pca/ grows pca_eng's RTL unit harness. It reuses
   check-pca-unit's stimulus (the random runs, the controls and the injected
   ce and ue) on the Verilator RTL, in lock-step with the C++ model at its
@@ -491,10 +499,16 @@ last) for no demotion, so it has no valid bits.
    R5 on by default since a82b55db).
 2. pca_div: done (rtl/pca/pca_div.sv, its bench and 9 proofs).
 3. pca_eng, a step at a time, each into its unit bench in lock-step with
-   the model: rx/write (the encode at landing, R1; step 1, done); then the SECDED decode
-   over its three stages as a unit of its own (check-ngd, Q3's miter); then
-   read/pipe/skid/send (R3, R4b, R9, FET (a), the wake lead); then map,
-   queue, tail and dones (R5); then kill; then cru_err, enable and wakes.
+   the model: rx/write (the encode at landing, R1; step 1, done); then
+   read/pipe/decode/skid/send (R3, R4b, R9, FET (a), the SECDED decode
+   over its three stages, Q3's miter, the wake lead); then map, queue,
+   tail and dones (R5); then kill; then cru_err, enable and wakes.
+   The decode is not a module or a step of its own: its 104 ungated flops
+   (72 syndromes, 32 ECC events) are in pca_eng's 2% by WA's ruling on
+   Q15 (about 230 at 11.5k flops), and a module of about 2,300 flops
+   would have 46; and in pca_eng it has no driver before the read
+   decision. Its miter (Q3) and Q12's word assertions are in fv_eng (FV_READ),
+   the stop's code check in fv_ded.
    Its first cg reading goes to IN for tools/heavy-units.json (R8), and its
    measured SRAM ports and flops to WA (Q9, Q10).
 4. pca_chk and the two-module formal harness (IN's flow), as the modules
