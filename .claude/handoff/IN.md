@@ -50,6 +50,13 @@ state and TI's handover list: search it, don't read it whole).
   DI-238 (Needs DI: mark dcu_mon's waiver "block": true, "ruling": "MA rev
   564"; ring DI); DI bookmark 284. Compare the cg section with 5142 s and
   read ccache's size and hit rate after it.
+- MI-200 (MI rev 224, done, nothing for IN): IN-49 (MIU CCV-L31) and
+  IN-57 landed in MI's 90cdb88c2. After the full gate: merge MI's branch
+  (origin/ccr-58815650-0ch1hh, notice.py fresh said 11 commits), then run
+  `check-cg --unit miu_rec_80` (50,581 flops; its harness was OOM-killed
+  twice, MI-199) and read its harness tree's peak under build_jobs before
+  pushing: per-job cost is assumed at light_rss_max_mib (2 GiB); if a
+  file's cc1plus runs larger, cap by the unit's own last peak instead.
 - A stray file in a gate tree widens gate-scope to ALL (untracked counts):
   ABC's dprove in PI's test/pca/run-formal.sh leaves cecmiter.aig in the
   repo root; now ignored. Check `git status -uall` before a push.
