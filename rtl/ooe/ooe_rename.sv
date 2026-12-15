@@ -1012,12 +1012,14 @@ module ooe_rename #(
   logic         rsf_en_cq01h;
   logic [F-1:0] fqr_cq02h, fqm_cq02h;
   logic         fqv_cq02h;
+  logic         fq_en_cq01h;
+  assign fq_en_cq01h = rsf_en_cq01h || fqv_cq02h;
   always_ff @(posedge ooe_core_clk) begin
     if (rst_r01h) begin
       fqr_cq02h <= '0;
       fqm_cq02h <= '0;
       fqv_cq02h <= 1'b0;
-    end else if (rsf_en_cq01h || fqv_cq02h) begin
+    end else if (fq_en_cq01h) begin
       fqr_cq02h <= fpr_cq01h;
       fqm_cq02h <= fpm_cq01h;
       fqv_cq02h <= fpr_cq01h[0] || fpm_cq01h[0];

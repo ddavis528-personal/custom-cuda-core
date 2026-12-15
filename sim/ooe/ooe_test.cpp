@@ -8198,7 +8198,6 @@ int ooeTestDirectedHooked(void (*hook)(const Core &)) {
   testMaskedLoad();
   testSquash();
   testSquashSaturated();
-  testRestoreRotation();   // OA 652: a restore drops a split that held an allowance (the go's step-back)
   testFinalBeforeProducer();
   testFloorCeiling();
   testCeilingGo();
@@ -8232,6 +8231,18 @@ int ooeTestAtomicHookedWith(unsigned seeds, void (*hook)(const Core &), void (*c
   testPairCut();
   testPairHeads();
   testAtomicRandom(seeds, randomConfig);
+  g_config_hook = nullptr;
+  g_cycle_hook = nullptr;
+  return g_fail;
+}
+/// OA 652's restore-rotation case (testRestoreRotation), hooked and
+/// configured by cfg: ooe_go's step-back in test/ooe/go_tb.cpp. Not in
+/// ooeTestDirectedHooked, since it runs a 4-entry RCU RS that the other
+/// benches' RTL is not built for.
+int ooeTestRestoreRotHookedWith(void (*hook)(const Core &), void (*cfg)(Config &)) {
+  g_cycle_hook = hook;
+  g_config_hook = cfg;
+  testRestoreRotation();
   g_config_hook = nullptr;
   g_cycle_hook = nullptr;
   return g_fail;

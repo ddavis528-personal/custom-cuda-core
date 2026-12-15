@@ -67,18 +67,6 @@
    "date": "2026-10-23",
    "why": "Each slot occupied: the slot state's register (RAU's resident warps), a flop output"
   },
-  "fpr_cq01h": {
-   "arrival": 2.0,
-   "by": "OI",
-   "date": "2026-10-23",
-   "why": "ooe_rs's prompt RS frees per class, its free thermometer register (TI-19, OI-65), a flop output"
-  },
-  "fpm_cq01h": {
-   "arrival": 2.0,
-   "by": "OI",
-   "date": "2026-10-23",
-   "why": "ooe_rs's prompt RS frees per class, its free thermometer register (TI-19, OI-65), a flop output"
-  },
   "flr_cq01h": {
    "arrival": 2.0,
    "by": "OI",
@@ -480,6 +468,24 @@
    "by": "OA (OA-661, on OI-378)",
    "date": "2026-12-13",
    "why": "Required 8.0, pairing with ooe_rs's grp_dep_cq01h arrival 8.0 (OA-661 (a)): straight from ooe_rendep's stage register, by a wire from u_dep."
+  },
+  "cn_cq01h": {
+   "arrival": 10.0,
+   "by": "OI",
+   "date": "2026-12-15",
+   "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): ooe_rs's cn_o_cq02h, required 10 there; its path here 14.1, 24.1 in all"
+  },
+  "cy_cq01h": {
+   "arrival": 10.0,
+   "by": "OI",
+   "date": "2026-12-15",
+   "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): ooe_rs's cy_o_cq02h, required 10 there; its path here 14.1, 24.1 in all"
+  },
+  "fin_cq01h": {
+   "arrival": 0.0,
+   "by": "OI",
+   "date": "2026-12-15",
+   "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): ooe_wake's fin_cq02h, its fio register (required 0 there); its path here 14.1"
   }
  }
 }

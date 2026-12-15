@@ -2,10 +2,10 @@
  "module": "ooe_decq",
  "ports": {
   "enq_v_cq01h": {
-   "arrival": 5.0,
-   "by": "OA",
-   "date": "2026-10-18",
-   "why": "OA's port budgets, OOE microarchitecture doc rev 197, 'Stage boundaries and module ports' (OA tab, response to TI-16/TI-17), in NGD from the launching flop"
+   "arrival": 1.0,
+   "by": "OI",
+   "date": "2026-12-15",
+   "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): was OA's 5.0 (OA rev 197, a stage-boundary default); ooe_decrx's enq_v_cq02h, a register, required 1 there; decq's path from it 20.0, 21.0 in all"
   },
   "enq_slot_cq01h": {
    "arrival": 5.0,

@@ -114,6 +114,18 @@
       "by": "OI",
       "date": "2026-12-11",
       "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): from ooe_rename's stage register (0.0, its required); the rank's rotation of the slot's base follows it (top piece (g), OA 633 (A))"
+    },
+    "cn_o_cq02h": {
+      "required": 10.0,
+      "by": "OI",
+      "date": "2026-12-15",
+      "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): ce_oc's register ANDed with prod_oc's (OA-644 (A)); ccv_ooe wires it to ooe_rename's cn_cq01h, which takes it at 10 (its path from it 14.1, 24.1 in all); ce_oc's other path, ps_en's, is held to 10 by NGD-7"
+    },
+    "cy_o_cq02h": {
+      "required": 10.0,
+      "by": "OI",
+      "date": "2026-12-15",
+      "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): as cn_o_cq02h: ce_oc's register ANDed with prod_oc's; ooe_rename's cy_cq01h takes it at 10"
     }
   }
 }

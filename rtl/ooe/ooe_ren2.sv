@@ -268,10 +268,16 @@ module ooe_ren2 #(
           fl_m_cq03h[s * R + l] <= v1_cq02h[l] && slot1_cq02h[l * LS +: LS] == LS'(s);
     end
   end
+  // fl_mem and fl_palloc leave from registers of their own (* keep *): the
+  // payload's (e_m, e_r) hold the same bits, and synthesis would merge them
+  // into registers that start deeper paths than the outputs' budgets (NGD-7).
+  (* keep *) logic [R-1:0] mo_cq03h, pao_cq03h;
+  assign fl_mem_cq03h    = mo_cq03h;
+  assign fl_palloc_cq03h = pao_cq03h;
   always_ff @(posedge ooe_core_clk)
     if (s2_en_cq02h) begin
       for (int l = 0; l < R; l++) begin
-        fl_mem_cq03h[l]               <= x1_cq02h[l * XL + 1];
+        mo_cq03h[l]                   <= x1_cq02h[l * XL + 1];
         fl_ptaken_cq03h[l]            <= f_cq02h[l * FW + 113];
         fl_ret_cq03h[l]               <= f_cq02h[l * FW + 114];
         fl_gmask_cq03h[l * 32 +: 32]  <= f_cq02h[l * FW + 47 +: 32];
@@ -291,7 +297,7 @@ module ooe_ren2 #(
       fl_br_cq03h     <= br1_cq02h;
       fl_ckpt_cq03h   <= ckpt1_cq02h;
       fl_gnsec_cq03h  <= gnsec_cq02h;
-      fl_palloc_cq03h <= pwe1_cq02h;
+      pao_cq03h       <= pwe1_cq02h;
       fl_store_cq03h  <= store_cq02h;
     end
 
@@ -325,6 +331,8 @@ module ooe_ren2 #(
   logic [R-1:0]    rq_r_cq02h, rq_m_cq02h, atom_cq02h;
   logic [R*4-1:0]  fc_cq02h;                     // each lane's copy footprint
   logic [R-1:0]    mem_cq02h, grd_cq02h;         // a memop; guarded
+  logic [R-1:0]    lk_cq02h;                     // imm is a call's link: pc, its add at stage 3
+  logic [R*2-1:0]  ln_cq02h;                     // the link's ilen
   always_comb
     for (int l = 0; l < R; l++) begin
       logic [XL-1:0] xl;
@@ -388,7 +396,7 @@ module ooe_ren2 #(
         3'd3:    iv = 32'(sctaid_cq02h[sl * WC +: WC]);
         3'd4:    iv = (32'(CID) << (WW + 5)) | (32'(swarp_cq02h[sl * WW +: WW]) << 5);
         3'd5:    iv = 32'(PRV);
-        3'd6:    iv = pc32 + {28'd0, 3'({1'b0, fv[111 +: 2]} + 3'd1), 1'b0};
+        3'd6:    iv = pc32;   // the link: pc here, + 2 * (ilen + 1) at stage 3 (NGD-3: the fill's depth)
         default: iv = imm0;
       endcase
       // The footprint (the model's resOf): a memop's data register's
@@ -439,6 +447,8 @@ module ooe_ren2 #(
       if (!mem) e_r_cq02h[l * EW +: EW] = e_m_cq02h[l * EW +: EW];
       fc_cq02h[l * 4 +: 4] = fpc;
       mem_cq02h[l] = mem;
+      lk_cq02h[l] = ik == 3'd6 && !mem;
+      ln_cq02h[l * 2 +: 2] = fv[111 +: 2];
       grd_cq02h[l] = guard;
       h_m_cq02h[l * K +: K] = hm;
       h_r_cq02h[l * K +: K] = mem ? hc : hm;
@@ -470,16 +480,20 @@ module ooe_ren2 #(
   end
   logic [R*EW-1:0] e_m_cq03h;
   logic [R*4-1:0]  fc_cq03h;
-  logic [R-1:0]    mem_cq03h, grd_cq03h, rq_r_cq03h, rq_m_cq03h;
+  logic [R-1:0]    mem_cq03h, grd_cq03h, rq_r_cq03h, rq_m_cq03h, lk_cq03h;
+  logic [R*2-1:0]  ln_cq03h;
   (* keep *) logic s3_cq03h;                     // stage 3 holds a request's payload
-  always_ff @(posedge ooe_core_clk) begin
+  always_ff @(posedge ooe_core_clk)
     if (rst_r01h) s3_cq03h <= 1'b0;
     else          s3_cq03h <= s2_en_cq02h;
+  always_ff @(posedge ooe_core_clk) begin
     if (s2_en_cq02h) begin
       home_cq03h <= home_cq02h;
       e_m_cq03h  <= e_m_cq02h;
       fc_cq03h   <= fc_cq02h;
       mem_cq03h  <= mem_cq02h;
+      lk_cq03h   <= lk_cq02h;
+      ln_cq03h   <= ln_cq02h;
       grd_cq03h  <= grd_cq02h;
       rq_r_cq03h <= rq_r_cq02h;
       rq_m_cq03h <= rq_m_cq02h;
@@ -488,7 +502,19 @@ module ooe_ren2 #(
   // The copy-only op (issueCopy), from its memop's main entry: row 1,
   // CCV_OP_PRF_COPY, its own footprint, imm sent and zero, and unguarded,
   // the zero predicate negated. Not a memop: the main entry.
+  // A call's link (imm kind 6) is pc + 2 * (ilen + 1), added here from the
+  // registered pc: from the fill in stage 2 it overran the stage (NGD-3).
+  // A link is never a memop's, so the memops' entries (e_m) go as they are.
+  logic [R*EW-1:0] e_x_cq03h;                     // the main entry, its link added
+  always_comb
+    for (int l = 0; l < R; l++) begin
+      ooe_ent_t e;
+      e = e_m_cq03h[l * EW +: EW];
+      if (lk_cq03h[l]) e.imm = e.imm + {28'd0, 3'({1'b0, ln_cq03h[l * 2 +: 2]} + 3'd1), 1'b0};
+      e_x_cq03h[l * EW +: EW] = e;
+    end
   logic [R*EW-1:0] e_r_cq03h;
+  logic [R*EW-1:0] e_q_cq03h;                     // the copy as stage 2 formed it, link unadded
   always_comb
     for (int l = 0; l < R; l++) begin
       ooe_ent_t e;
@@ -504,7 +530,8 @@ module ooe_ren2 #(
           e.pred_neg   = 1'b1;
         end
       end
-      e_r_cq03h[l * EW +: EW] = e;
+      e_q_cq03h[l * EW +: EW] = e;
+      e_r_cq03h[l * EW +: EW] = mem_cq03h[l] ? e : e_x_cq03h[l * EW +: EW];
     end
   logic [P*EW-1:0] pay_cq03h;
   always_comb begin
@@ -534,7 +561,7 @@ module ooe_ren2 #(
   // The copy rebuilt equals the one stage 2 formed.
   logic [R*EW-1:0] e_rk_cq03h;
   always_ff @(posedge ooe_core_clk) if (s2_en_cq02h) e_rk_cq03h <= e_r_cq02h;
-  `CCV_ASSERT(copy_rebuilt, !s3_cq03h || e_r_cq03h == e_rk_cq03h)
+  `CCV_ASSERT(copy_rebuilt, !s3_cq03h || e_q_cq03h == e_rk_cq03h)
 `else
   assign payc_cq03h = pay_cq03h;
 `endif

@@ -53,6 +53,7 @@ using ccv::ooe::Core;
 
 int ooeTestDirectedHookedWith(void (*hook)(const Core &), void (*cfg)(Config &));
 int ooeTestAtomicHookedWith(unsigned seeds, void (*hook)(const Core &), void (*cfg)(Config &));
+int ooeTestRestoreRotHookedWith(void (*hook)(const Core &), void (*cfg)(Config &));
 // GO_NAMES=rows,ceiling: the model with scarce names, as rename_tb's scarce
 // build (the go's pool binds).
 void goConfig(Config &c) {
@@ -354,7 +355,8 @@ int main(int argc, char **argv) {
   // (d), OI-84 (a)): four warps of pairs at their heads, and the random
   // atomics at one warp and at four.
   const int model_fails = (cg.on() ? 0 : ooeTestDirectedHookedWith(hook, goConfig) +
-                                         ooeTestAtomicHookedWith(seeds ? 4 : 0, hook, goConfig)) +
+                                         ooeTestAtomicHookedWith(seeds ? 4 : 0, hook, goConfig) +
+                                         ooeTestRestoreRotHookedWith(hook, goConfig)) +
                           cg.run(seeds, nullptr, hook, goConfig);
   cg.close();
   dut->final();
