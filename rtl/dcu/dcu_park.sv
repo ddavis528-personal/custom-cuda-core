@@ -180,7 +180,8 @@ module dcu_park #(
   always_ff @(posedge dcu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // The descriptor's fields, packed.
   function automatic logic [WR-1:0] d_set(input logic [WD-1:0] d);

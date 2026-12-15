@@ -373,6 +373,7 @@ module rau_intake #(
   (* keep *) logic [WT-1:0] sgt_q_ca02h;   // its tag
   logic [WAS-1:0]  sas_q_ca02h;   // its asid
   logic [2:0]      e0_q_ca02h;    // beat 0's checks: T, SPM, barriers
+  logic            str_q_ca02h;   // beat 0's tag is the reserved all ones (WA re:TI-791)
   (* keep *) logic           sgvo_q_ca02h;
   (* keep *) logic [WT-1:0]  sgto_q_ca02h;
   logic                      ald_q_ca03h;     // acc_ld's flop
@@ -455,6 +456,11 @@ module rau_intake #(
         sgto_q_ca02h  <= gdata_ca01h[WT-1:0];
         sas_q_ca02h   <= gdata_ca01h[8 +: WAS];
         e0_q_ca02h    <= stg_e0_ca01h[2:0];
+`ifdef CCV_MUT_TAG_ACCEPT   // control: the reserved tag accepted, not refused
+        str_q_ca02h   <= 1'b0;
+`else
+        str_q_ca02h   <= &gdata_ca01h[WT-1:0];
+`endif
       end else begin
         skill_q_ca02h <= skill_e_ca02h;
         skc_q_ca02h   <= skc_e_ca02h;
@@ -567,7 +573,8 @@ module rau_intake #(
   logic [NG-1:0] dup_ca02h;
   always_comb
     for (int e = 0; e < NG; e++) dup_ca02h[e] = eff_live_ca02h[e] & (tag_q_ca02h[e] == sgt_q_ca02h);
-  wire [3:0] erre_ca02h = {|dup_ca02h, e0_q_ca02h[2], e0_q_ca02h[1], e0_q_ca02h[0]};
+  // cause 3, a tag RAU cannot take: a live one, or the machine check's all ones
+  wire [3:0] erre_ca02h = {(|dup_ca02h) | str_q_ca02h, e0_q_ca02h[2], e0_q_ca02h[1], e0_q_ca02h[0]};
   wire amm_ca02h = cfgc_ca01h ? (sas_q_ca02h != asid_ca01h) : (sas_q_ca02h != asid_q_ca02h);
   // {kind, cause, waits for the machine check's end}, for ph and the asid check.
   function automatic logic [5:0] dec(input logic ph, input logic amm, input logic skill,
@@ -849,7 +856,6 @@ module rau_intake #(
   `CCV_ASSERT(intake_beat_order, !(take_ca02h && (gidx_ca01h != xidx_ca02h ||
                                                   glast_ca01h != bsel_ca02h[NB-1])))
   `CCV_ASSERT(intake_free_entry, !(b0_ca02h && pick_ca02h == '0))
-  `CCV_ASSERT(intake_tag_reserved, !(b0_ca02h && gdata_ca01h[WT-1:0] == {WT{1'b1}}))
   `CCV_ASSERT(intake_stride_zero, !(b0_ca02h && gdata_ca01h[46:43] != '0))
   `CCV_ASSERT(intake_ld_before_v, !(bl_ca02h && !ald_q_ca03h))
   `CCV_ASSERT(intake_one_event, !(bl_ca02h && (evval_ca02h || wmc_q_ca02h)))

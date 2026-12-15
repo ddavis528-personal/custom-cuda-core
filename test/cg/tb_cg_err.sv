@@ -21,9 +21,9 @@ module tb_cg_err;
   logic [N*SYN_W-1:0] ev_syn = '0;
   logic               csr_v = 1'b0;
   logic [48:0]        csr_req = '0;
-  wire  [32:0]        csr_rsp;
-  wire                csr_credit, ce_alert, inj_two;
-  wire  [N-1:0]       inj_go;
+  logic  [32:0]        csr_rsp;
+  logic                csr_credit, ce_alert, inj_two;
+  logic  [N-1:0]       inj_go;
 
   ccv_common_err #(.N(N), .ROW_W(ROW_W), .SYN_W(SYN_W)) dut (.*);
 

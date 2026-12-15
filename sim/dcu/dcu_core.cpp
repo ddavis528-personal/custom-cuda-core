@@ -280,6 +280,10 @@ void Core::arrive(const Req &r0, uint64_t t) {
   ++ent_used_[b];
   if (r.op == Op::Store) ++std_used_[b];
   ++st_.lookups;
+  // DI-201 (MA rev 536): dcu_rarb reserves a store lookup's slot from its
+  // ack lane's lead, a flop, hit or not; the late and fill answers skip it
+  // at the ack's launch (the ack itself, on its own slot, takes it).
+  if (r.op == Op::Store && c_.ack_resv) kres_[t + dOff() + launchOff()][r.slot] = true;
   // A line with a miss in flight takes the request into its buffer's merge
   // list (MA-12), so it is answered from the fill, in order.
   for (auto &m : miss_)
@@ -1141,7 +1145,7 @@ void Core::serveLook(const Req &r, uint64_t born) {
   if (w->pf) {   // MA-70: a demand's first use of a prefetched line
     w->pf = false;
     h_.hit("dcu_pf_useful");
-    pf_->onUse(now_, r.pa, false, [this](uint64_t a) { return bankOf(a); });
+    pfTrain(r.pa, true, false);
   }
   if (!miss_.empty()) h_.hit("hit_under_miss");
   Rsp s = rspFor(r);
@@ -2075,7 +2079,7 @@ bool Core::startMiss(const Req &r, uint64_t d2, unsigned, const char **why) {   
         if (c_.brk != "dcu-pf-late-keeps-count")   // the control (DI-192 (d))
           --pf_out_[bankOf(r.pa)];   // a demand miss now: no longer the bank's prefetch
         h_.hit("dcu_pf_late");
-        pf_->onUse(now_, r.pa, true, [this](uint64_t a) { return bankOf(a); });
+        pfTrain(r.pa, true, true);
         if (c_.pf.promote)   // MA-70: a demand's merge lifts a queued prefetch to the miss queue
           for (auto q = pf_mlc_.begin(); q != pf_mlc_.end(); ++q)
             if (q->second.id == m.first) {
@@ -2126,7 +2130,7 @@ bool Core::startMiss(const Req &r, uint64_t d2, unsigned, const char **why) {   
   ++st_.misses;
   h_.peak("dcu_mshr_max", miss_.size() + 1);
   if (r.op != Op::Store || c_.pf.train_st)
-    pfCall([&](Pf &p) { p.onMiss(now_, r.pa, [this](uint64_t a) { return bankOf(a); }); });
+    pfTrain(r.pa, false, false);
   if (r.op == Op::Read) {
     miss_[id] = newMiss(MK::Fill, r.pa, {r}, {});
     mlcReq(MlcOp::Read, r.pa, nullptr, id, r.tid, d2);
@@ -2882,6 +2886,7 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
   for (const Req &r : in) arrive(r, t);
   schedule();
   if (c_.victim_at >= 2) pickVictims();
+  pfTrainDrain();
   if (pf_ && c_.pf.en) pfTick();   // MA-70 (EN, PF_CTRL[0], may clear while pf_ is held)
   // ccv_dcu_mlc_req, one a cycle (slice 2, part 2): writebacks first,
   // oldest first, each on its fill's entry (it frees a writeback buffer, so
@@ -3044,6 +3049,15 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
   // order. A slot so chosen is spent either way.
   bool fill_short = false;  // a free slot handed out lacked a credit
   std::array<bool, kSlots> spent{};
+  std::array<bool, kSlots> kres{};
+  {
+    kres_.erase(kres_.begin(), kres_.lower_bound(t));
+    auto ki = kres_.find(t);
+    if (ki != kres_.end()) {
+      kres = ki->second;
+      kres_.erase(ki);
+    }
+  }
   for (auto it = late_.begin(); it != late_.end();) {
     if (it->parked) {   // a descriptor: it leaves by its re-read (above)
       ++it;
@@ -3056,7 +3070,7 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
     } else {
       int k = -1;
       for (unsigned j = 0; j != kSlots && k < 0; ++j)
-        if (!used[j] && !spent[j] && p.rsp_can[j]) k = int(j);
+        if (!used[j] && !spent[j] && !kres[j] && p.rsp_can[j]) k = int(j);
       if (k >= 0) {
         spent[unsigned(k)] = true;
         const bool ok = cr[unsigned(k)] > resv_[unsigned(k)];
@@ -3084,7 +3098,7 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
         bool any_free = false, any_can = false;
         for (unsigned k = 0; k != kSlots; ++k) {
           if ((it->bank < 0 && it->fid < 0) && k != it->slot) continue;
-          if (used[k]) continue;
+          if (used[k] || ((it->bank >= 0 || it->fid >= 0) && kres[k])) continue;
           any_free = true;
           any_can |= p.rsp_can[k];
         }
@@ -3256,7 +3270,65 @@ Pf::Counters Core::pfCounts() const {
   return n;
 }
 
+void Core::pfTrain(uint64_t pa, bool use, bool late) {
+  if (!pf_) return;
+  // CCV_DCU_PF_TRACE (model-only): each train event and each train taken, to stderr.
+  static const bool tr = getenv("CCV_DCU_PF_TRACE") != nullptr;
+  if (tr) fprintf(stderr, "PFT %llu ev %llx %s%s deg %u iss %llu\n", (unsigned long long)now_, (unsigned long long)pa,
+                  use ? "use" : "miss", late ? " late" : "", pf_->degree(), (unsigned long long)pf_->counters().issued);
+  auto bk = [this](uint64_t a) { return bankOf(a); };
+  if (!c_.pf_train_rate) {
+    if (use) pf_->onUse(now_, pa, late, bk);
+    else pf_->onMiss(now_, pa, bk);
+    return;
+  }
+  // A use counts toward the accuracy when it happens, dropped or not; only
+  // its train goes through the intake (MA 7ab4de587, DI-207 (d)).
+  if (use) pf_->onUseCount(late);
+  // FIFO 0: the RTL's intake, pf_train_slots slots per bank, a new event
+  // dropped while its bank's slots are all held; the drain picks round
+  // robin from the bank after the last one trained, a bank's oldest first.
+  const bool full = c_.pf_train_fifo
+      ? pf_tq_.size() >= c_.pf_train_fifo
+      : size_t(std::count_if(pf_tq_.begin(), pf_tq_.end(), [&](const PfTrain &x) { return bankOf(x.pa) == bankOf(pa); }))
+            >= std::max(1u, c_.pf_train_slots);
+  if (full) {
+    h_.hit(use ? "dcu_pf_train_drop_use" : "dcu_pf_train_drop_miss");
+    return;
+  }
+  pf_tq_.push_back({now_, pa, use, late});
+}
+
+void Core::pfTrainDrain() {
+  if (!pf_) { pf_tq_.clear(); return; }
+  auto bk = [this](uint64_t a) { return bankOf(a); };
+  if (!c_.pf_train_rate) return;
+  h_.peak("dcu_pf_train_q_max", pf_tq_.size());
+  for (unsigned k = 0; k != c_.pf_train_rate && !pf_tq_.empty(); ++k) {
+    auto it = pf_tq_.begin();
+    if (!c_.pf_train_fifo) {   // round robin over the banks' slots
+      unsigned best = ~0u;
+      for (auto i = pf_tq_.begin(); i != pf_tq_.end(); ++i) {
+        if (i->t + c_.pf_train_lat > now_) continue;
+        const unsigned d = (bankOf(i->pa) + c_.banks - pf_trr_ - 1) % c_.banks;
+        if (d < best) best = d, it = i;
+      }
+      if (best == ~0u) break;
+      pf_trr_ = bankOf(it->pa);
+    } else if (it->t + c_.pf_train_lat > now_) {
+      break;
+    }
+    const PfTrain x = *it;
+    pf_tq_.erase(it);
+    static const bool tr = getenv("CCV_DCU_PF_TRACE") != nullptr;
+    if (tr) fprintf(stderr, "PFT %llu tr %llx %s\n", (unsigned long long)now_, (unsigned long long)x.pa, x.use ? "use" : "miss");
+    if (x.use) pf_->onUseTrain(now_, x.pa, bk);
+    else pf_->onMiss(now_, x.pa, bk);
+  }
+}
+
 void Core::pfRestart() {
+  pf_tq_.clear();
   pf_base_ = pfCounts();
   if (!c_.pf.en && !pf_) return;   // never on: nothing held
   pf_ = std::make_unique<Pf>(c_.pf, c_.banks, unsigned(kLineBytes), unsigned(ccv::kLPageShift));
@@ -3272,7 +3344,20 @@ uint32_t Core::cfgAccess(bool write, unsigned addr, uint32_t w) {
     case 0x00:
       p.en = fld(w, 0, 1); p.next_line = fld(w, 1, 1); p.insert_lru = fld(w, 2, 1);
       p.throttle = fld(w, 3, 1); p.promote = fld(w, 4, 1); p.train_st = fld(w, 5, 1);
+      // FREEZE holds the counters (MA rev 520): nothing counts while it is
+      // set, as dcu_pfcfg holds them. Leaving it, the base drops what the
+      // prefetcher counted meanwhile, so the counts resume from the held
+      // values (modular: a config write's restart moves counts into it).
       if (fld(w, 9, 1) && !pf_freeze_) pf_frz_ = pfCounts();
+      if (!fld(w, 9, 1) && pf_freeze_) {
+        const Pf::Counters n = pfCounts();
+        pf_base_.issued += pf_frz_.issued - n.issued;
+        pf_base_.useful += pf_frz_.useful - n.useful;
+        pf_base_.late += pf_frz_.late - n.late;
+        pf_base_.dropped += pf_frz_.dropped - n.dropped;
+        pf_base_.evicted_unused += pf_frz_.evicted_unused - n.evicted_unused;
+        pf_base_.replaced += pf_frz_.replaced - n.replaced;
+      }
       pf_freeze_ = fld(w, 9, 1);
       if (fld(w, 8, 1)) {   // CLEAR: the table, the queues and the counters
         pfRestart();   // a held prefetcher stays held: prefetches in flight still reach it
@@ -3362,6 +3447,8 @@ void Core::pfTick() {
   for (unsigned b = 0; b != c_.banks; ++b) {
     uint64_t pa;
     if (!p.head(b, pa)) continue;
+    if (c_.pf_offer_gap > 1 && pf_chk_.size() == c_.banks && pf_chk_[b] && now_ + 1 < pf_chk_[b] + c_.pf_offer_gap)
+      continue;
     if (bfree_[b] > now_ || go_[b].count(now_ + 1) || hold_[b].count(now_) || hold_[b].count(now_ + 1) ||
         book_[b].count(now_) || book_[b].count(now_ + 1) || nm_.count({b, now_}))
       continue;
@@ -3374,6 +3461,8 @@ void Core::pfTick() {
     if (next) continue;
     p.pop(b);
     claim(b);
+    if (pf_chk_.size() != c_.banks) pf_chk_.assign(c_.banks, 0);
+    pf_chk_[b] = now_ + 1;
     h_.hit("dcu_pf_check");
     bool inflight = wb_lines_.count(pa) != 0 || held(pa);
     for (const auto &m : miss_) inflight |= m.second.line == pa;

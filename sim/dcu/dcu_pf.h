@@ -51,6 +51,10 @@ struct PfConfig {
   bool train_st = false;     ///< CCV_DCU_PF_TRAIN_ST: a store miss trains a stream
   bool insert_lru = true;    ///< CCV_DCU_PF_INSERT=lru|mru: a prefetch fill's PLRU position
   bool throttle = true;      ///< CCV_DCU_PF_THROTTLE
+  unsigned trig_delay = 0;   ///< CCV_DCU_PF_TRIG_DELAY: with expand > 0, a trigger's candidates may move into the bank queues only this many cycles after its train (the RTL's table and sequencer stages, DI-209/210)
+  unsigned seq_trigs = 0;    ///< CCV_DCU_PF_SEQ_TRIGS: with expand > 0, the triggers the sequencer holds (the expanding one and those waiting, in order); 0 unbounded. A trigger past it is refused and its stream's next does not move, so it leaves no hole (MA rev 544, 547)
+  unsigned first_mul = 0;    ///< CCV_DCU_PF_FIRST_MUL: a trigger with no run-ahead left (a new stream, or the demand caught up) issues up to first_mul x the running degree; 0 or 1 off (DI-209 (6c), MA rev 549)
+  unsigned expand = 0;       ///< CCV_DCU_PF_EXPAND: 0 queues a trigger's candidates at once; n > 0 moves n a cycle into the bank queues (the RTL sequencer, DI-204 (3))
   unsigned epoch = 4096;     ///< CCV_DCU_PF_EPOCH, cycles
   unsigned acc_lo = 25, acc_hi = 75;   ///< CCV_DCU_PF_ACC_LO / _HI, percent
 };
@@ -70,12 +74,21 @@ public:
   template <class BankOf> void onMiss(uint64_t now, uint64_t pa, BankOf bank_of) { train(now, pa, bank_of, false); }
   /// A demand used a prefetched line: a hit on its pf bit, or (late) a
   /// merge into its miss buffer. The stream runs on from it.
+  /// Both halves at once: the model's original form (DI-207 (d)).
   template <class BankOf> void onUse(uint64_t now, uint64_t pa, bool late, BankOf bank_of) {
+    onUseCount(late);
+    onUseTrain(now, pa, bank_of);
+  }
+  /// The count half, called when the use happens: USEFUL (late included),
+  /// LATE, and the throttle epoch's useful count. A train intake that drops
+  /// the use event still counts it (MA rev 539 (5)).
+  void onUseCount(bool late) {
     ++n_.useful;
     ++ep_useful_;
     if (late) ++n_.late;
-    train(now, pa, bank_of, true);
   }
+  /// The train half, called through the train intake.
+  template <class BankOf> void onUseTrain(uint64_t now, uint64_t pa, BankOf bank_of) { train(now, pa, bank_of, true); }
   void onEvictUnused() { ++n_.evicted_unused; }
   void onIssue() {
     ++n_.issued;
@@ -90,12 +103,19 @@ public:
   }
   void pop(unsigned b) { q_[b].pop_front(); }
   bool queued() const {
+    if (!seq_.empty()) return true;
     for (const auto &q : q_)
       if (!q.empty()) return true;
     return false;
   }
   /// Once a cycle: the throttle's epoch.
   void tick(uint64_t now) {
+    // The sequencer (expand > 0): candidates enter their bank queues
+    // `expand` a cycle, oldest trigger first.
+    for (unsigned k = 0; k != c_.expand && !seq_.empty() && seq_.front().ready <= now; ++k) {
+      pushBank(seq_.front().pa, seq_.front().bank);
+      seq_.pop_front();
+    }
     if (!c_.throttle || !c_.epoch || now % c_.epoch) return;
     if (ep_issued_) {
       const uint64_t acc = 100 * ep_useful_ / ep_issued_;
@@ -118,6 +138,16 @@ private:
   std::vector<std::deque<uint64_t>> q_;
   unsigned cur_degree_;
   std::vector<Stream> st_;
+  struct Cand { uint64_t pa; unsigned bank; uint64_t ready, trig; };
+  std::deque<Cand> seq_;   ///< expand > 0: candidates not yet queued, each with the cycle it may move
+  uint64_t tnow_ = 0;      ///< the cycle of the train in progress
+  uint64_t trg_ = 0;       ///< the trigger in progress (its candidates' group in seq_)
+  /// Triggers in seq_: each one's candidates sit together, oldest first.
+  unsigned triggers() const {
+    unsigned g = seq_.empty() ? 0 : 1;
+    for (size_t i = 1; i < seq_.size(); ++i) g += seq_[i].trig != seq_[i - 1].trig;
+    return g;
+  }
   Counters n_;
   uint64_t ep_useful_ = 0, ep_issued_ = 0, tick_ = 0;
 
@@ -125,7 +155,11 @@ private:
 
   template <class BankOf> void push(uint64_t li, BankOf bank_of) {
     const uint64_t pa = li * lb_;
-    auto &q = q_[bank_of(pa)];
+    if (c_.expand) seq_.push_back(Cand{pa, bank_of(pa), tnow_ + c_.trig_delay, trg_});
+    else pushBank(pa, bank_of(pa));
+  }
+  void pushBank(uint64_t pa, unsigned b) {
+    auto &q = q_[b];
     if (std::find(q.begin(), q.end(), pa) != q.end()) return;
     if (q.size() >= c_.queue) {
       ++n_.dropped;
@@ -135,7 +169,7 @@ private:
   }
 
   template <class BankOf> void train(uint64_t now, uint64_t pa, BankOf bank_of, bool use) {
-    (void)now;
+    tnow_ = now;
     const uint64_t li = pa / lb_, pg = pageOf(li);
     const int smax = int(c_.next_line ? 1 : c_.stride_max);
     Stream *s = nullptr;
@@ -193,9 +227,15 @@ private:
     const int64_t st = s.stride;
     const int64_t lim = int64_t(from) + st * int64_t(c_.distance);
     auto ahead = [&](int64_t a, int64_t b) { return st > 0 ? a > b : a < b; };
+    if (c_.expand && c_.seq_trigs && triggers() >= c_.seq_trigs) return;   // refused: next stays
     int64_t n = int64_t(s.next);
-    if (!ahead(n, int64_t(from))) n = int64_t(from) + st;
-    for (unsigned k = 0; k != cur_degree_ && !ahead(n, lim); ++k, n += st) {
+    unsigned deg = cur_degree_;
+    if (!ahead(n, int64_t(from))) {
+      n = int64_t(from) + st;
+      if (c_.first_mul > 1) deg *= c_.first_mul;
+    }
+    ++trg_;
+    for (unsigned k = 0; k != deg && !ahead(n, lim); ++k, n += st) {
       if (n < 0 || pageOf(uint64_t(n)) != s.page) break;
       push(uint64_t(n), bank_of);
     }

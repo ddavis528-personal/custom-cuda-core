@@ -19,7 +19,8 @@ module cg_fx_small (
 `else
   logic [3:0] c_q;
 `endif
-  wire        cnt_en = v_q;
+  logic        cnt_en;
+  assign cnt_en = v_q;
 
   always_ff @(posedge clk) begin
     rst_q <= rst;

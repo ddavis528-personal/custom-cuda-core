@@ -161,7 +161,8 @@ module dcu_prb #(
   always_ff @(posedge dcu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
 `ifdef CCV_CTL_PRB_NOFW
   localparam bit NOFW = 1'b1;           // the control: a write in the look's own cycle lost
@@ -260,12 +261,14 @@ module dcu_prb #(
   // Whether it picks, from the states alone: the round robin picks one
   // whenever any is LOOK, so the pick's rotation stays off the enables
   // (CG-2's 8 NGD: st_en's and lpa_en's cones).
-  wire lpk_cc05h = !lvi_q_cc05h && |lk_cc05h;
+  logic lpk_cc05h;
+  assign lpk_cc05h = !lvi_q_cc05h && |lk_cc05h;
 
   // The offer's pick, while no offer is out.
   logic [NP-1:0] qp_cc05h;
   assign qp_cc05h = |qoi_q_cc05h ? '0 : rr(qu_cc05h, qpt_cc05h);
-  wire qpk_cc05h = !(|qoi_q_cc05h) && |qu_cc05h;   // (as lpk: any QUE picks one)
+  logic qpk_cc05h;   // (as lpk: any QUE picks one)
+  assign qpk_cc05h = !(|qoi_q_cc05h) && |qu_cc05h;
   // The offer's bank: PA[9:7] of the picked buffer's line.
   logic [WNB-1:0] qbk_cc05h;
   always_comb begin
@@ -288,15 +291,20 @@ module dcu_prb #(
 `endif
     ap_cc05h = cr_q_cc05h != '0 ? ap_cc05h : '0;
   end
-  wire apk_cc05h = |ap_cc05h;
+  logic apk_cc05h;
+  assign apk_cc05h = |ap_cc05h;
   // For the enable alone, a superset of apk off the age matrix's compare:
   // a DONE not finishing now while a credit is left (the oldest such is
   // picked, but under CCV_CTL_PRB_FIXED a lower finishing one may block it).
-  wire ape_cc05h = cr_q_cc05h != '0 && |(dn_cc05h & ~jf_q_cc05h);
+  logic ape_cc05h;
+  assign ape_cc05h = cr_q_cc05h != '0 && |(dn_cc05h & ~jf_q_cc05h);
 
   // The look's answer, at L + 1: the banks' answers ORed (only the line's
   // bank's is not zero).
-  wire lmm_cc05h = |mm_cc04h, lmev_cc05h = |mev_cc04h, lmwt_cc05h = |mwt_cc04h;
+  logic lmm_cc04h, lmev_cc04h, lmwt_cc04h;
+  assign lmm_cc04h = |mm_cc04h;
+  assign lmev_cc04h = |mev_cc04h;
+  assign lmwt_cc04h = |mwt_cc04h;
   // The bank's done: the buffer it names.
   logic [NP-1:0] qd_cc05h;
   always_comb begin
@@ -309,7 +317,8 @@ module dcu_prb #(
   // itself, so the state's flops share the one enable below), and the
   // buffers entering DONE now: a look's answer (a writeback, or an entry
   // that is neither a writeback nor waited for) or a bank's done.
-  wire ldn_cc05h = lr_q_cc05h && (lmev_cc05h || (lmm_cc05h && !lmwt_cc05h));
+  logic ldn_cc05h;
+  assign ldn_cc05h = lr_q_cc05h && (lmev_cc04h || (lmm_cc04h && !lmwt_cc04h));
   logic [2:0]    stn_cc05h [NP];
   logic [NP-1:0] fin_cc05h;
   always_comb begin
@@ -318,9 +327,9 @@ module dcu_prb #(
         S_FREE: stn_cc05h[i] = cap_cc05h[i] ? S_LOOK : S_FREE;
         S_LOOK: stn_cc05h[i] = lp_cc05h[i] ? S_LKG : S_LOOK;
         S_LKG:  stn_cc05h[i] = !lr_q_cc05h ? S_LKG :
-                               lmev_cc05h ? S_DONE :
-                               lmwt_cc05h ? (fw_q_cc05h && !NOFW ? S_LOOK : S_WAIT) :
-                               lmm_cc05h  ? S_DONE : S_QUE;
+                               lmev_cc04h ? S_DONE :
+                               lmwt_cc04h ? (fw_q_cc05h && !NOFW ? S_LOOK : S_WAIT) :
+                               lmm_cc04h  ? S_DONE : S_QUE;
         S_WAIT: stn_cc05h[i] = fw_q_cc05h ? S_LOOK : S_WAIT;
         S_QUE:  stn_cc05h[i] = qp_cc05h[i] ? S_INB : S_QUE;
         S_INB:  stn_cc05h[i] = qd_cc05h[i] ? S_DONE : S_INB;
@@ -443,9 +452,11 @@ module dcu_prb #(
       ad_cc05h = ad_cc05h | (wd_cc05h[k*WD +: WD] & {WD{aw_cc05h[k]}});
   end
 `ifdef CCV_CTL_PRB_NODIRTY
-  wire aak_cc05h = 1'b0;                // the control: the line's data dropped
+  logic aak_cc05h;                // the control: the line's data dropped
+  assign aak_cc05h = 1'b0;
 `else
-  wire aak_cc05h = |aw_cc05h;
+  logic aak_cc05h;
+  assign aak_cc05h = |aw_cc05h;
 `endif
   logic [WP-1:0] arid_q_cc06h, apb_q_cc06h;
   logic          aack_q_cc06h;

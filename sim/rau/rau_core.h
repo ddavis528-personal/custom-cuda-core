@@ -195,7 +195,7 @@ struct Knobs {
   /// until MI counts demotions only (WA, re WI rev 19; MA 380).
   bool miu_strays = true;
   unsigned P = ccv::prov::kProgressThreshold;   ///< CCV_RAU_P: progress_threshold's reset
-  unsigned mig_max = kTier1;       ///< CCV_RAU_MIG_MAX
+  unsigned mig_max = ccv::kRauMigMax;   ///< CCV_RAU_MIG_MAX (params, TI-784; = CCV_TIER1_WARPS); the env knob may only lower it
   bool concurrent = true;          ///< CCV_RAU_CONCURRENT
   std::string slot_order = "age";      ///< CCV_RAU_SLOT_ORDER: age (the RTL's, WA-3; default re:TI-771), launch, restore
   unsigned places = kPlaces;       ///< CCV_RAU_PLACES
@@ -212,6 +212,25 @@ struct Knobs {
   /// reservation at t + 2 (X2). The free map takes them at the success.
   unsigned admit_join = 1;         ///< CCV_RAU_ADMIT_JOIN: a join's extra cycles (1: rau_admit's mask copy through t+2, re:WI-62)
   bool self_zero = false;          ///< CCV_RAU_SELF_ZERO: answer its own zeros
+  /// WI-65 G4 (a measurement, not a policy): the cycles a decision's view
+  /// lags its registered state. A change that enables a decision (a ready
+  /// join, a pending free, activate or bind, a tier-1 slot's release, the
+  /// fallback's reservation, a trigger) is seen this many cycles late; one
+  /// that disables it (a slot taken, a context picked, a kill) at once, as
+  /// the RTL's in-flight masks would. 0 is the model as ruled.
+  unsigned decision_lat = 0;       ///< CCV_RAU_DECISION_LAT
+  /// WA rev 143 (WI-65 (8) (ii)): each alloc kind's grant is its want and
+  /// no higher kind's want on a shared channel, one level (not the chain of
+  /// taken flags with a second credit). Off: the model as ruled before D.
+  bool grant_static = false;       ///< CCV_RAU_GRANT_STATIC
+  /// WA rev 145 (re:WI-65 (10) (2)): the slot pick over two cycles. Stage 1
+  /// registers each kind's candidate (queue, park, provisional, the fallback's
+  /// waiter) and a free tier-1 slot from state alone, never last cycle's
+  /// candidates (the in-flight mask covers the extra cycle); stage 2, the next
+  /// cycle, applies the credits, caps and order to them, and loses the cycle
+  /// when its winner went stale. 1 is the pick in one cycle.
+  unsigned pick_stages = 1;        ///< CCV_RAU_PICK_STAGES
+  unsigned fb_view = 1;            ///< CCV_RAU_FB_VIEW: the fallback's order, 1 = 77b (the view less those in flight), 2 = step 77 (the view alone; a pricing comparison)
   unsigned self_zero_row = 128;    ///< bytes a row, at a row a cycle (J5)
   std::string brk;                 ///< CCV_BREAK, the negative controls
 };
@@ -331,10 +350,13 @@ private:
   bool decideAt(const In &in, Out &o);
   void decideAlloc(const In &in, Out &o);
   void decideSlot(const In &in, Out &o);
+  void pickStage1();
+  bool pickStateOk(unsigned w, int kind) const;
   void decideMig(const In &in, Out &o);
   void decideFallback(const In &in, Out &o);
   int firstWaiter() const;
   void fallbackCount();
+  void grantCheck(const Out &o, bool ao, bool sy, const In &in, const char *what);
   void sendFree(unsigned w);
   void sendActivate(unsigned w);
   void sendAdmission(unsigned s, Out &o);
@@ -472,6 +494,13 @@ private:
   std::vector<AdmJoin> adm_joins_;   ///< Knobs::admit_join's pending joins
   // the last status, registered; a trigger valid for the cycle after (E8)
   std::optional<Status> trig_;
+  // CCV_RAU_DECISION_LAT: when each enabling change is seen (WI-65 G4)
+  std::array<uint64_t, kCtx> vis_{};
+  std::array<uint64_t, kTier1> t1vis_{};
+  uint64_t fbvis_ = 0;
+  std::deque<std::pair<uint64_t, Status>> trigq_;
+  uint64_t lat() const { return now_ + 1 + k_.decision_lat; }
+  bool seen(uint64_t at) const { return now_ >= at; }
   // cfg's latched image
   Cfg cfg_{};
   bool cfg_seen_ = false;
@@ -484,8 +513,13 @@ private:
   unsigned fb_count_ = 0;
   bool fb_fired_ = false;
   int fb_waiter_ = -1;                  ///< the first waiter the count runs for
+  uint32_t fb_rdy_v_ = 0, fb_isq_v_ = 0;   ///< the order as the view shows it: the ready and queued masks at the last cycle's count (option D)
+  uint32_t fb_batch_ = 0;               ///< the fallback's batch (WA re:WI-65 (16)): the waiters present when it began, less those served or gone
   bool fb_resv_ = false;                ///< the victim's slot, reserved (K4)
   unsigned fb_resv_t1_ = 0, fb_resv_waiter_ = 0;
+  /// Knobs::pick_stages == 2: stage 1's registered candidates (-1: none).
+  struct PickCand { int q = -1, p = -1, o = -1, r = -1, slot = -1, rslot = -1; };
+  PickCand cand_;
   // admission
   unsigned search_ = 0;                 ///< 0 idle, else the search cycle 1..9
   bool res_free_ = false;               ///< a resource-free event since the search began (C8)

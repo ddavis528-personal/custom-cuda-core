@@ -361,7 +361,7 @@ Sweep 11-20 (Friday): nothing for RA; TI-499 answered RA 157 (roster union on ti
 TI work). Merged 183cc441 (68), 3868632d (98), 58815650 (2), c22116ce (9), miu-dcu-spec (6), 5e4d6c70 (7, resolve).
 NOT merged: 80102643 (7 bases, ort timed out at 15 min). Pings: all 11 ponged ok (AR OA IS TI OI CP RI MA RH MI DI).
 Merge script: scratchpad sweep-merge.sh (fewest bases first; ort at 1 base, resolve at 2-6, skip over 6).
-Bookmarks: OA 627, RA 210, RI 131 (rev), TI 762 (rev), AR 507, DA 141 (rev), OI rev 536, Conventions 24 (rev), WA 128 (rev), CP 168, IS 215 (rev), MA 491 (rev), MI 197 (rev), DI 219 (rev), WI 88 (rev), PI 22 (rev), SW 18 (rev), IN 14 (rev; tab ddfdb72b-bbc3, node a6dde2ca-33a6).
+Bookmarks: OA 663 (rev), RA 214, RI 143 (rev), TI 784 (rev; last row TI-793), AR 513, DA 144 (rev), OI rev 576, Conventions 24 (rev), WA 167 (rev), CP 169 (rev), IS 217 (rev), MA 550 (rev), MI 221 (rev), DI 271 (rev), WI 117 (rev), PI 50 (rev), SW 26 (rev), IN 37 (rev; last row IN-44; tab ddfdb72b-bbc3, node a6dde2ca-33a6). 12-13 sweep: nothing for RA; newest still SWEEP-7 (4d27eadc, merged). RA 214 answered TI-793 (5) (option c); RI agreed (RI rev 143). PENDING ON A FUTURE SWEEP-n: IN-35 (Daniel) tier this handoff per .claude/handoff/README.md at the first daily sweep after a SWEEP-n carries f60e924bb; IN-38 (Daniel) delete the daily task trig_01JZMJCYRH5T7SqDydL9Smps and answer one line in IN's tab at the first daily sweep after a SWEEP-n row says the register route runs (IN-37).
 RA 158 (11-23): OA 469 / AR 406 (3) misrouted RAU's pc_kept to RA; RAU is TI's stub. OA 472, AR 407-408, TI-526 agree;
 closed. Sweep 11-23: nothing for RA. Watch AR 410 / TI-531: CCV_P_TIMEOUT_MEMOP derived, slow memory regions end at
 1 MiB, perf-register cycles move above 0xC0000 (AR re-baselines). Merged 183cc441 (173, carried OI's 57eff422),
@@ -475,6 +475,7 @@ Kill: KILL_DRAIN = 2 + link(issue) + LAT_SFU + 1 + link(done) = 15; ack level + 
 Round 3 rows RA-18..RA-27 (rev 41) and RA-28 (AR), RA-29 (AR, TI, OA) at rev 42; notices sent.
 
 ## Open work, most urgent first
+- Refresh all ten docs/design-snapshots/rcu-arch-*.md at the next sweep: Migration is at rev 27 (RA 213, S = 1: RW-free wording in the Restore credit bound).
 - NO DATES (Daniel to RA 2026-11-17, TI 461, RA rev 155): no task, row or promise carries a due date;
   work in priority order; meet a dependency by reordering. Dates below are history, not deadlines.
 - GATES: 518cb3c3 is merged (2026-11-15): launch gate-push, then tools/gate-wait.sh <job log> (exit 3 = rerun, 4 = killed).

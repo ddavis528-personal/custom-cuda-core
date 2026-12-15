@@ -205,7 +205,8 @@ module dcu_fill #(
   always_ff @(posedge dcu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- F-1: the valid, and the buffer it takes ----------------------------
   logic             fv_q_cc04h;

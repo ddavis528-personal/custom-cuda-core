@@ -301,6 +301,17 @@
   },
   {
    "module": "dcu_rarb",
+   "rule": "CG-1",
+   "target": "kres_q_cc06h",
+   "max_flops": 4,
+   "measured_flops": 4,
+   "lead": true,
+   "by": "DI (DI-189 (6), MA's ruling on the store's ack lane; Daniel's ruling on RI-15, RA rev 87, DA rev 109)",
+   "date": "2026-12-12",
+   "why": "The store's ack lane's slot reservations, one flop a slot (4): per slot, a store lookup at D2 (dcu_bctl's ack lead, sal, its slot on aoslot) whose ack may take the slot at D3, so the D3 ranking keeps the slot from the late and fill answers by a flop (the ack's exact valid OR'd in put av, alate and NGD-1 over the stage). It is set from the inputs of the cycle before, so no flop of this module names it earlier and it is written every cycle. With rst_cr01h_n, fq_q, gq_q and lvl_q it would be 8 flops against the module's 7.3. Lead flops, charged to the DCU block's per-instance 2% (Daniel's ruling on RI-15)."
+  },
+  {
+   "module": "dcu_rarb",
    "rule": "CG-3",
    "target": "go_q_cc06h",
    "floor_pct": {"high": 42},
@@ -404,6 +415,17 @@
    "why": "The no-park window's yielded flags, one a fill slot (NFW = 4 flops; DI-158, MA rev 465 (b)): set when a held fill yields the fold table's port, cleared by the slot's next fill. Its own gate (yd_en: a held fill at the bank or a fill's lead) is 4 flops, under CG-4's 8; joined with pnv's gate it changed on 0% of 729 medium and 1734 high enabled cycles (CG-3) and its enable took inputs (CG-5), so it stays alone. dcu_bctl's module allowance is full.",
    "by": "DI (MA's Phase 2b partition, DCU tab rev 219: dcu_bctl's park hookup; dcu_bctl's allowance is full, 96-100 of 101 flops auto-waived)",
    "date": "2026-12-05"
+  },
+  {
+   "module": "dcu_pf_tin",
+   "rule": "CG-1",
+   "target": "tv_q_cc06h",
+   "max_flops": 8,
+   "measured_flops": 8,
+   "lead": true,
+   "by": "DI (DI-204/DI-205: the prefetcher's train intake, MA-70 (5); Daniel's ruling on RI-15, RA rev 87)",
+   "date": "2026-12-12",
+   "why": "Each bank's prefetcher train event valid, a lead flopped every cycle a cycle ahead of its payload (8 bits, one a bank; one instance). Nothing earlier names a train event, so its only enable would be the valid on the wire, an input (CG-5); each slot's 43-bit payload is captured under it. rst_cr01h_n and ov_q_cc08h (2) sit within the module's own allowance. Allowed by Daniel's ruling on RI-15: module-level CG waivers for interface lead signals, each flop charged to the DCU block's per-instance 2% (a lead: true waiver against the block's 2%)."
   },
   {
    "module": "ooe_rob_w",

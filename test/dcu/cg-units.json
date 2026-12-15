@@ -291,6 +291,86 @@
     "run": "{dir}/tb --cg {scenario} {vcd}",
     "scope": "dcu_wb"
    }
+  },
+  {
+   "name": "dcu_pf_tin",
+   "module": "dcu_pf_tin",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/dcu/dcu_pf_tin.sv"
+   ],
+   "params": {},
+   "clock": "dcu_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/dcu/cg-build.sh dcu_pf_tin {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "dcu_pf_tin"
+   }
+  },
+  {
+   "name": "dcu_pf_bq",
+   "module": "dcu_pf_bq",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/dcu/dcu_pf_bq.sv"
+   ],
+   "params": {},
+   "clock": "dcu_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/dcu/cg-build.sh dcu_pf_bq {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "dcu_pf_bq"
+   }
+  },
+  {
+   "name": "dcu_pf_seq",
+   "module": "dcu_pf_seq",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/dcu/dcu_pf_seq.sv"
+   ],
+   "params": {},
+   "clock": "dcu_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/dcu/cg-build.sh dcu_pf_seq {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "dcu_pf_seq"
+   }
+  },
+  {
+   "name": "dcu_pfcfg",
+   "module": "dcu_pfcfg",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/dcu/dcu_pfcfg.sv"
+   ],
+   "params": {},
+   "clock": "dcu_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/dcu/cg-build.sh dcu_pfcfg {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "dcu_pfcfg"
+   }
+  },
+  {
+   "name": "dcu_pf_st",
+   "module": "dcu_pf_st",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/dcu/dcu_pf_st.sv"
+   ],
+   "params": {},
+   "clock": "dcu_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/dcu/cg-build.sh dcu_pf_st {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "dcu_pf_st"
+   }
   }
  ]
 }

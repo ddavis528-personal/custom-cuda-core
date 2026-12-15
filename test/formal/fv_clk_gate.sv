@@ -67,11 +67,15 @@ module fv_clk_gate #(
   // at any time (FV_FREE_HYST), and the episode model for any values held
   // through a run.
 `ifdef FV_FREE_HYST
-  wire [HW-1:0] hyst_q = hyst_q_in;
-  wire [HW-1:0] hyst_s = hyst_s_in;
+  logic [HW-1:0] hyst_q;
+  assign hyst_q = hyst_q_in;
+  logic [HW-1:0] hyst_s;
+  assign hyst_s = hyst_s_in;
 `else
-  wire [HW-1:0] hyst_q = HW'(HQ);
-  wire [HW-1:0] hyst_s = HW'(HS);
+  logic [HW-1:0] hyst_q;
+  assign hyst_q = HW'(HQ);
+  logic [HW-1:0] hyst_s;
+  assign hyst_s = HW'(HS);
 `endif
   logic gclk, gated;
   ccv_common_clk #(.WAKE_HOLD(HOLD)) dut (
@@ -97,8 +101,10 @@ module fv_clk_gate #(
   fv_gclk_q u_prev [9:0] (
     .d({clk,   gclk,   gated,   rst_n,   quiesced, stalled, wake, cg_override, te,   valid}),
     .q({clk_p, gclk_p, gated_p, rst_n_p, q_p,      s_p,     w_p,  o_p,         te_p, v_p}));
-  wire rose = started && clk && !clk_p;
-  wire fell = started && !clk && clk_p;
+  logic rose;
+  assign rose = started && clk && !clk_p;
+  logic fell;
+  assign fell = started && !clk && clk_p;
   // Each phase lasts one step or two, freely: with a clock that toggled on
   // every step, nothing could ever change MID-phase, and the glitch an AND
   // gate makes would be unrepresentable rather than absent.
@@ -119,8 +125,10 @@ module fv_clk_gate #(
 `endif
 
   // -- the gated clock is clean, whatever the enable does -------------------
-  wire g_rise = started && gclk && !gclk_p;
-  wire g_fall = started && !gclk && gclk_p;
+  logic g_rise;
+  assign g_rise = started && gclk && !gclk_p;
+  logic g_fall;
+  assign g_fall = started && !gclk && gclk_p;
   always @* begin
     glitch_high_only: assert (!gclk || clk);
     glitch_rise:      assert (!g_rise || rose);
@@ -153,7 +161,8 @@ module fv_clk_gate #(
     wh <= !rd ? '0 : (HOLD+1)'({wh, wake});
   end
   // No `wake` term: this cycle's wake reaches the gate a cycle later.
-  wire exp_gated = rd && !te && !od && !(|wh) &&
+  logic exp_gated;
+  assign exp_gated = rd && !te && !od && !(|wh) &&
                    ((&qh) || (&sh));
 
   // Flops power up anything (formalff -ff2anyinit), the gate's counters as
@@ -204,9 +213,12 @@ module fv_clk_gate #(
     qthr <= hyst_q;
     sthr <= hyst_s;
   end
-  wire ep_q = qrun != '0 && qrun >= RW'(qthr);
-  wire ep_s = srun != '0 && srun >= RW'(sthr);
-  wire exp_gated_ep = rd && !te && !od && !(|wh) && (ep_q || ep_s);
+  logic ep_q;
+  assign ep_q = qrun != '0 && qrun >= RW'(qthr);
+  logic ep_s;
+  assign ep_s = srun != '0 && srun >= RW'(sthr);
+  logic exp_gated_ep;
+  assign exp_gated_ep = rd && !te && !od && !(|wh) && (ep_q || ep_s);
   always @(posedge clk) if (started && reset_seen && qok && sok)
     episode: assert (gated == exp_gated_ep);
 `endif
