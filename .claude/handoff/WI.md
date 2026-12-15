@@ -50,7 +50,14 @@ approved). Wake only on notices or Daniel.
   control only), conc0 cr_bound line on seeds 1 4 5 7 8 (mutant_seeds).
   ccv_common_chk_wake cannot fire yet: every host ties *_wake to 0 and the
   trio's shims never gate; add the lowered-lead chk_wake control with task #5.
-  RTL wake level must cover PROV=1 before model-vs-RTL PROV runs. PROV=1 RTL path not covered by the wake (model includes it).
+  RTL wake level must cover PROV=1 before model-vs-RTL PROV runs.
+- WA re:TI-808 (WA rev 179; RAU tab rev 182-183; task #28): merged TI's
+  2d8d7acc1 (wait ports; ratchet conflict = intersection). Model f6fa8c442:
+  twake/mwake -> ready_syu (wake_dropped, wake_with_trigger), WAIT trigger
+  kind 4 (wait_no_competitor, wait_p_declined, wait_demoted), rau_dcu_clr
+  (dcu_clr_sent), controls wait-no-competitor-demotes / P-on-wait-off /
+  wake-or-drop caught. Kernel controls wait on TI's wait kernel (part B)
+  and OI driving waiting. RTL side not started. PROV=1 RTL path not covered by the wake (model includes it).
 - Pushed f8bd06bfa (SCOPED PASS): step 95 (fvl_pk global, as fva_pk), step
   96 (C5 in_kmask_held + kmq_q, tb mutant CCV_MUT_TB_KMASK_DRIFT, run-rtl
   line; rtl22 rc=0). Scripts $S/f2/add89..96.py (rebuild: git checkout
