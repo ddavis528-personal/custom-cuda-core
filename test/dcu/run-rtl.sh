@@ -87,7 +87,8 @@
 #            and its D2 port, the MLC send, its credits and payload), and its
 #            controls retry (the lowest offering bank granted), age (the
 #            lowest bank's head sent), pass (last cycle's bank not passed
-#            over) and credit (last cycle's send not counted), which must fail
+#            over), credit (last cycle's send not counted) and pfirst (a
+#            prefetch's head ordered with the demands', MA-70), which must fail
 #   dcu_fill: test/dcu/fill_tb.cpp, the fill buffers (capture, encode, the
 #            write request, answers owed, the free's credit and entry), and its
 #            controls nowait (freed with answers owed) and highest (the
@@ -322,6 +323,7 @@ control dcu_fill_mpick retry
 control dcu_fill_mpick age
 control dcu_fill_mpick pass
 control dcu_fill_mpick credit
+control dcu_fill_mpick pfirst
 for seed in 1 2 3; do
   bench "dcu_fill seed $seed" test/dcu/cg-build.sh dcu_fill "$B/dcu_fill" -- "$B/dcu_fill/tb" --seed $seed
 done
