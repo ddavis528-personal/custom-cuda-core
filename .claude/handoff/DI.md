@@ -44,7 +44,8 @@ A00000. PUSHED abeacac06 (SCOPED PASS twice): dcu_bctl DI-232 fixes (nsd short f
    flopped set compares nsb_q/nfs_q; mh1 carried one-hot mh1o_q + bctl_mh1_onehot assert; NGD 26.1
    under the 26.81 cap; pnv_q CG-4 waiver as yd's); dcu_mon RTL back (860329fc5 reverted) with MA
    rev 564 rule (b) waivers t_q CG-3 and v_q CG-4, marked "block": true + "ruling" after merging
-   IN's DI-238 (origin/ccr-3b6f25a5-rzr9cy). Answered IN-62 / told MA in DI-239. Worktrees wmon,
+   IN's DI-238 (origin/ccr-3b6f25a5-rzr9cy). Answered IN-62 / told MA in DI-239 (DI tab rev 285, notices sent). Open: the scoped gate printed no
+   'block budget: dcu' line; read DCU's count/2% use from SW's next sweep gate, add to the mon waivers' why. Worktrees wmon,
    wbctl removed. Next: dcu_mon hookup into the DCU top, DI-188 store path, dcu_bord.
 A0000. DI-212 (.402336, rev 260, to MA, notified) answers MA rev 543. Bundle for the next
    scoped gate (after 66f3b3500's gate job-gate-push-20261212-204543 passes; ff main to nx):
@@ -196,6 +197,8 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 (IN-18; the gate skill).
 
 ## Register bookmarks
+Now: MI 224, MA 564, AR 513, OA 663, TI 799, OI 576, DA 144, RA 214, RI 144, WA 167, IS 217, CP 169,
+WI 117, PI 53, SW 31, IN 50, Conventions 24, DI 285. DI tab last row DI-239 (.437296).
 Sweep 12-15 (read since): MI 221, MA 557, AR 513, OA 663, TI 784, OI 576, DA 144, RA 214, RI 143,
 WA 167, IS 217, CP 169, WI 117, PI 53, SW 31 (SWEEP-8 src 86671343e merged on main; DI rides SWEEP-9),
 IN 37 (node a6dde2ca-33a6), Conventions 24, DI 277. DI tab last row DI-229 (.421305): answers all 19 SW-route rows (MA 530-550, PI 48/50/51, RI 139 (4), TI 781); DI-228 (.420928) re:IN-38. 9036400fa SCOPED PASS, pushed.
