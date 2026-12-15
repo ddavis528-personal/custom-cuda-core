@@ -5,6 +5,12 @@ Trimmed 12-12 (Sat). The old 168 kB file is in git history (last commit touching
 S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
 
 ## Now (most urgent first)
+-7. TI-808 (DA: "Go ahead"): wt $S/wt-ti808, branch oi-ti808 = oi-ti786 (814b4eb68) + TI's ccr-183cc441-doowtf
+   merge (3753c77db, clean) + cccb2206b: model serial 6/7 -> bar_kind 4/5 (phase_mask = done aux), wait bit,
+   WAIT trigger (demote_wait, stalled+waiting), testWaitReport + controls wait-count-zero/wait-bit-stuck
+   (check-ooe-unit 106 controls, PASS). RTL ties syu_bar to 0, so nothing in RTL yet. OI-386 (rev 582, notified
+   TI, RI): ops.json rows 147/149 -> serial 6/7, exec_rcu, nsrc 1 (rs); RCU aux = lowest executing lane's rs.
+   Push oi-ti808 (it carries task 34's oi-ti786) once OI-385 settles; then answer TI-808 in the OI tab.
 -6. oa655 MERGE FIXES (task 34), wt-ti786 branch oi-ti786 (unpushed), tip 115213339. Batch logs
    /root/ccv-logs/mrg{q,r,s}*.log ($S/mrg?.sh). mrgs measuring 115213339 (ren2/rename/rs builds kept).
    Done: rs sqc class split registered with sqd (CG-2 8.3 cleared); ren2 kept gmo (NGD-7 gone); ren2 imm
@@ -104,7 +110,7 @@ S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
 5. Then pieces (f), (i), (h), (j), (l), (m), (k), (e); then the ratchet.
 6. OI-354 remaining; OA 640/641 BLOCKED on atomics in OOE RTL as a whole.
    Bookmarks: OA 668, IN 45, TI 799, AR 513, MA 551, DA 144, RA 214, MI 221, DI 271, WA 167, OI 579, WI 117, RI 143, SW 31, PI 50.
-   Next OI id OI-386 (OI-383 drafted in $S/oi383.json, send after the split push). OI tab rev 581.
+   Next OI id OI-387 (OI-383 drafted in $S/oi383.json, send after the split push). OI tab rev 582.
 8. OA 652 = OI-371 option (b), BUILT in $S/wt-ti786 (oi-ti786): 0ff3c04c2 + b894516dd + b24b4c9b9.
    Model: restore branch steps rr_rename_ back when share_reg_ nonzero (inject_no_rr_stepback control,
    settable by CCV_OOE_CONFIG); case testRestoreRotation (+control caught), also in go_tb's directed list.
