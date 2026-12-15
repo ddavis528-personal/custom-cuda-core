@@ -252,6 +252,78 @@
       "by": "MA (DCU tab rev 104, slice 2 part 1, port NGD budgets)",
       "date": "2026-11-23",
       "why": "From a neighbour's flops or a channel (the tab's rule: every input from a flop or a channel arrives at 0 unless listed)."
+    },
+    "kl_cc03h": {
+      "arrival": 0.0,
+      "by": "DI, pending MA's confirmation in DI-232",
+      "date": "2026-12-15",
+      "why": "The prefetch check's lead from dcu_bctl's flops (MA rev 557's check, a cycle before its D2), arrival 0 by the DCU tab's rev 104 rule."
+    },
+    "kpa_cc04h": {
+      "arrival": 0.0,
+      "by": "DI, pending MA's confirmation in DI-232",
+      "date": "2026-12-15",
+      "why": "The prefetch check's line at its D2 from dcu_bctl's flops (the queued candidate), arrival 0 by the DCU tab's rev 104 rule; it meets the one-hot compare select and the line compare (21.4 to flops measured)."
+    },
+    "khd_cc04h": {
+      "arrival": 0.0,
+      "by": "DI, pending MA's confirmation in DI-232",
+      "date": "2026-12-15",
+      "why": "The check's line held in dcu_bctl (writeback or held), from its flops: arrival 0 (the DCU tab's rev 104 rule)."
+    },
+    "rsv_cc04h": {
+      "arrival": 0.0,
+      "by": "DI, pending MA's confirmation in DI-232",
+      "date": "2026-12-15",
+      "why": "PF_RESERVE from the cfg block's flops (dcu_bctl's copy), static between writes: arrival 0."
+    },
+    "ifl_cc04h": {
+      "arrival": 0.0,
+      "by": "DI, pending MA's confirmation in DI-232",
+      "date": "2026-12-15",
+      "why": "PF_INFLIGHT from the cfg block's flops (dcu_bctl's copy), static between writes: arrival 0."
+    },
+    "prom_cc04h": {
+      "arrival": 0.0,
+      "by": "DI, pending MA's confirmation in DI-232",
+      "date": "2026-12-15",
+      "why": "PF_PROMOTE from the cfg block's flops (dcu_bctl's copy), static between writes: arrival 0."
+    },
+    "kv_cc05h": {
+      "required": 0.0,
+      "by": "DI, pending MA's confirmation in DI-232",
+      "date": "2026-12-15",
+      "why": "Straight from a flop (the DCU tab's rev 104 rule: every output launches from a flop, budget 0)."
+    },
+    "kis_cc05h": {
+      "required": 0.0,
+      "by": "DI, pending MA's confirmation in DI-232",
+      "date": "2026-12-15",
+      "why": "Straight from a flop (the DCU tab's rev 104 rule: every output launches from a flop, budget 0)."
+    },
+    "kdp_cc05h": {
+      "required": 0.0,
+      "by": "DI, pending MA's confirmation in DI-232",
+      "date": "2026-12-15",
+      "why": "Straight from a flop (the DCU tab's rev 104 rule: every output launches from a flop, budget 0)."
+    },
+    "hpf_cc05h": {
+      "required": 0.0,
+      "by": "DI, pending MA's confirmation in DI-232",
+      "date": "2026-12-15",
+      "why": "Straight from a flop (the DCU tab's rev 104 rule: every output launches from a flop, budget 0)."
+    },
+    "klt_cc06h": {
+      "required": 0.0,
+      "by": "DI, pending MA's confirmation in DI-232",
+      "date": "2026-12-15",
+      "why": "Straight from a flop (the DCU tab's rev 104 rule: every output launches from a flop, budget 0)."
+    },
+    "fwpf_cc06h": {
+      "required": 0.0,
+      "by": "DI, pending MA's confirmation in DI-232",
+      "date": "2026-12-15",
+      "why": "Straight from a flop (the DCU tab's rev 104 rule: every output launches from a flop, budget 0)."
     }
   }
 }

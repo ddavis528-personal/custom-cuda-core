@@ -54,8 +54,11 @@
 #            entry read, other banks' fills and frees), built at banks 0 and
 #            5 (MA-34), and its controls nomerge (dcu-mshr-nomerge), order
 #            (dcu-miss-reorder) and early (a miss offered at its own D2, not
-#            a cycle on: DI-66), which must fail, and twolook (two live lookups to
-#            the bank, MIU's pass-wins-bank), which must fail mshr_one_lookup
+#            a cycle on: DI-66), pfnores (a check that ignores RESERVE),
+#            pfkeep (a merge leaving an entry a prefetch's) and pfnodemand (a
+#            prefetch head before a demand one; DI-232), which must fail, and
+#            twolook (two live lookups to the bank, MIU's pass-wins-bank),
+#            which must fail mshr_one_lookup
 #   dcu_rslot: test/dcu/rslot_tb.cpp, one rsp slot's 20:1 route (DCU tab
 #            rev 216: the banks' flops behind the macro, the fill buffers
 #            and, MA rev 498 (3)(v), the banks' dcu_bstm into the payload,
@@ -308,6 +311,9 @@ done
 control dcu_mshr nomerge
 control dcu_mshr order
 control dcu_mshr early
+control dcu_mshr pfnores
+control dcu_mshr pfkeep
+control dcu_mshr pfnodemand
 asserts twolook dcu_mshr mshr_one_lookup --control twolook
 for seed in 1 2 3; do
   bench "dcu_fill_mpick seed $seed" test/dcu/cg-build.sh dcu_fill_mpick "$B/dcu_fill_mpick" -- "$B/dcu_fill_mpick/tb" --seed $seed

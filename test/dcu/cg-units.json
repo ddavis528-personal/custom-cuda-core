@@ -80,6 +80,7 @@
    "module": "dcu_mshr",
    "files": [
     "rtl/generated/ccv_params_pkg.sv",
+    "rtl/common/ccv_common_wayfold.sv",
     "rtl/dcu/dcu_mshr.sv"
    ],
    "params": {},

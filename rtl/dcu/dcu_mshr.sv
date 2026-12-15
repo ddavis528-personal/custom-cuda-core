@@ -51,6 +51,17 @@
 //        entry turns filled. A merge in that cycle waits (filled).
 //   free dcu_fill names an entry whose line is written and whose answers
 //        have all left; it is free a cycle on.
+//   K    the prefetch check (DI-232, MA rev 557): dcu_bctl's lead (kl) a
+//        cycle ahead, its line and held bit at D2 (kpa, khd; the tag hit
+//        is hit's). A retry wins the bank. At D3: kv, and kdp (present: in
+//        the tags, held or an entry) or kis (allocated: more entries free
+//        than RESERVE with the offer, fewer live prefetch entries than
+//        INFLIGHT, and no wait in the bank), or neither (dropped). A
+//        prefetch's entry is queued behind every demand entry (the head is
+//        a demand's first, hpf says which), a demand merged into it clears
+//        its prefetch bit (klt a cycle on when it was live) and, under
+//        PROMOTE, a queued one turns demand, the youngest. A fill's read
+//        carries the bit (fwpf) for the tag write.
 //
 // Not here yet: part 2's writeback (an entry's turn into a writeback at W,
 // writebacks first in dcu_mpick's request order), part 3's AcquirePerm for a
@@ -88,7 +99,9 @@ module dcu_mshr #(
   localparam int WB    = NBK > 1 ? $clog2(NBK) : 1,                  // 3
   localparam int WEB   = WE - WB,                                    // entry, 4
   localparam int WLC   = $clog2(LD + 1),                             // list count, 3
-  localparam int WLE   = WI + 2 + 1 + WST                            // list item, 15
+  localparam int WLE   = WI + 2 + 1 + WST,                           // list item, 15
+  localparam int WN    = $clog2(NE + 1),                             // a count of entries, 5
+  localparam int WTG   = WA - 16                                     // the fold's tag, PA[47:16]
 ) (
   input  logic                   dcu_core_clk,
   input  logic                   rst_n,
@@ -118,14 +131,32 @@ module dcu_mshr #(
   input  logic                   rexcl_cc04h,
   input  logic [WF-1:0]          rfold_cc04h,
   input  logic [WST-1:0]         rsti_cc04h,
+  // The prefetch check (DI-232, MA rev 557): dcu_bctl's lead a cycle before
+  // its D2, from its flops, and at D2 the candidate's line and whether it
+  // is in a writeback or held (dcu_bctl's flops); hit_cc04h is its tag
+  // check. dcu_pfcfg's RESERVE, INFLIGHT and PROMOTE, from its flops.
+  input  logic                   kl_cc03h,
+  input  logic [WL-1:0]          kpa_cc04h,
+  input  logic                   khd_cc04h,
+  input  logic [WN-1:0]          rsv_cc04h,
+  input  logic [WN-1:0]          ifl_cc04h,
+  input  logic                   prom_cc04h,
   // D3: the outcome: placed (merged or allocated) or waiting, why.
   output logic                   ov_cc05h,
   output logic                   owait_cc05h,
   output logic [1:0]             owhy_cc05h,     // 0 no entry, 1 list full, 2 filled, 3 bank order
+  // D3 of a check: done, issued (a prefetch entry allocated), else dropped
+  // as present (tags, writeback, held or a miss entry) or for want of an
+  // entry; and a cycle on, a demand merged into a prefetch entry (late).
+  output logic                   kv_cc05h,
+  output logic                   kis_cc05h,
+  output logic                   kdp_cc05h,
+  output logic                   klt_cc06h,
   // The MLC request, with dcu_mpick: the offers (T), whether this bank was
   // sent from (T+1) and the payload of what it offered at T (T+1).
   output logic                   hv_cc05h,
   output logic [WTS-1:0]         hstp_cc05h,
+  output logic                   hpf_cc05h,     // the head is a prefetch's (demand first)
   input  logic                   snv_cc05h,     // dcu_mpick sent last cycle's offer of
   input  logic [WB-1:0]          sbk_cc05h,     // this bank (sbk == BK)
   output logic [WEB-1:0]         pid_cc05h,
@@ -147,6 +178,7 @@ module dcu_mshr #(
   output logic [NBK-1:0]         fbk_cc05h,
   output logic [WL-1:0]          fwpa_cc06h,
   output logic [WF-1:0]          fwfold_cc06h,
+  output logic                   fwpf_cc06h,    // the line is a prefetch's (btag, insert_lru)
   // dcu_fill: an entry's line is written and its answers have left.
   input  logic                   xv_cc04h,
   input  logic [WE-1:0]          xid_cc04h
@@ -233,13 +265,28 @@ module dcu_mshr #(
   end
 
   // The retry's lead: dcu_mpick's grant of this bank, a cycle before its D2.
+  logic rlc_cc03h;
+  assign rlc_cc03h = rgv_cc03h && rgb_cc03h == BKW;
   logic rl_q_cc04h;
   always_ff @(posedge dcu_core_clk) begin
-    rl_q_cc04h <= !rst_r01h && rgv_cc03h && rgb_cc03h == BKW;
+    rl_q_cc04h <= !rst_r01h && rlc_cc03h;
+  end
+  // The prefetch check's lead (DI-232), the same way.
+  // The compare's line takes its own one-hot selects (fanout): the
+  // retry's, the check's (a retry wins the bank) and the demand's.
+  logic kl_q_cc04h;
+  (* keep *) logic rpp_q_cc04h;
+  (* keep *) logic kpp_q_cc04h;
+  (* keep *) logic spp_q_cc04h;
+  always_ff @(posedge dcu_core_clk) begin
+    kl_q_cc04h  <= !rst_r01h && kl_cc03h;
+    rpp_q_cc04h <= !rst_r01h && rlc_cc03h;
+    kpp_q_cc04h <= !rst_r01h && kl_cc03h && !rlc_cc03h;
+    spp_q_cc04h <= !rst_r01h && !kl_cc03h && !rlc_cc03h;
   end
   // A request may be present at D2: this module's own flops (CG-5).
   logic pres_cc04h;
-  assign pres_cc04h = sl_q_cc04h || rl_q_cc04h;
+  assign pres_cc04h = sl_q_cc04h || rl_q_cc04h || kl_q_cc04h;
 
   // ---- D2's request (stage 04) -------------------------------------------
   logic           mv_cc04h;                   // the bank's new miss
@@ -248,12 +295,22 @@ module dcu_mshr #(
   logic [WF-1:0]  qfold_cc04h;
   logic [1:0]     qop_cc04h;
   logic [WLE-1:0] qit_cc04h;                  // {req_id, op, exclusive, store-data index}
+  logic           kq_cc04h;                   // the prefetch check (a retry wins the bank)
+  logic           kab_cc04h;                  // its line is absent: tags, writeback, held
+  logic [WF-1:0]  kfold_cc04h;                // its fold, as MIU folds a request's (MA-30)
+  ccv_common_wayfold #(.K(WF), .W(WTG)) u_kfold (
+    .tag  (kpa_cc04h[WL-1 -: WTG]),
+    .fold (kfold_cc04h)
+  );
   always_comb begin
     mv_cc04h    = dv_cc04h && !hit_cc04h;
     pq_cc04h    = rl_q_cc04h || mv_cc04h;
-    qpa_cc04h   = rl_q_cc04h ? rpa_cc04h : sp_pa_q_cc04h;
-    qfold_cc04h = rl_q_cc04h ? rfold_cc04h : sp_fold_q_cc04h;
-    qop_cc04h   = rl_q_cc04h ? rop_cc04h : sp_op_q_cc04h;
+    kq_cc04h    = kl_q_cc04h && !rl_q_cc04h;
+    kab_cc04h   = !hit_cc04h && !khd_cc04h;
+    qpa_cc04h   = ({WL{rpp_q_cc04h}} & rpa_cc04h) | ({WL{kpp_q_cc04h}} & kpa_cc04h)
+                | ({WL{spp_q_cc04h}} & sp_pa_q_cc04h);
+    qfold_cc04h = rl_q_cc04h ? rfold_cc04h : kl_q_cc04h ? kfold_cc04h : sp_fold_q_cc04h;
+    qop_cc04h   = rl_q_cc04h ? rop_cc04h : kl_q_cc04h ? 2'd0 : sp_op_q_cc04h;
     qit_cc04h   = rl_q_cc04h ? {rrid_cc04h, rop_cc04h, rexcl_cc04h, rsti_cc04h}
                              : {sp_rid_q_cc04h, sp_op_q_cc04h, sp_excl_q_cc04h, WST'(0)};
   end
@@ -267,6 +324,14 @@ module dcu_mshr #(
   logic [WC-1:0]  ecoh_q_cc05h [NE];
   logic [WTS-1:0] estp_q_cc05h [NE];          // its D2's stamp
   logic [WLE-1:0] elist_q_cc05h[NE][LD];
+  // A prefetch's (DI-232): epf counts against INFLIGHT until a demand merges
+  // or the fill is read; eql queues it behind the demand entries until a
+  // demand merges under PROMOTE (MA-70; as the model's pf_mlc_ and to_mlc_).
+  logic [NE-1:0]  epf_q_cc05h;
+  logic [NE-1:0]  eql_q_cc05h;
+  // The valid entries and the live prefetch entries, counted.
+  logic [WN-1:0]  nv_q_cc05h;
+  logic [WN-1:0]  npf_q_cc05h;
 
   // The offered id (one-hot, zero when none), the pick that refills it, a
   // cycle ahead (one-hot), and the offer the request took last cycle.
@@ -280,6 +345,7 @@ module dcu_mshr #(
   // whether it allocated, whether it merged; its id, the entry its line hit
   // (one-hot), its payload and its stamp.
   logic           rcal_q_cc05h, rcmg_q_cc05h;
+  (* keep *) logic rcpf_q_cc05h;              // the allocation is a prefetch's
   (* keep *) logic rcalh_q_cc05h;             // rcal's copy for D2's compare alone (fanout)
   logic [NE-1:0]  rcio_q_cc05h;               // its id, one-hot
   logic [NE-1:0]  rcmt_q_cc05h;
@@ -305,6 +371,8 @@ module dcu_mshr #(
   logic [NE-1:0]  hoh_q_cc05h;
   logic           hrc_q_cc05h;
   logic [WTS-1:0] hstp_q_cc05h;
+  (* keep *) logic hpf_q_cc05h;               // the head is a prefetch's: the output's
+  (* keep *) logic hpfi_q_cc05h;              // and the rest's
   logic           ofv_q_cc05h;
   logic [NE-1:0]  ofh_q_cc05h;
   logic [WEB-1:0] pid_q_cc05h;
@@ -318,6 +386,8 @@ module dcu_mshr #(
   logic [1:0]       oy_q_cc05h;
   (* keep *) logic  owi_q_cc05h;
   logic             oany_q_cc05h;
+  logic             kv_q_cc05h, kdp_q_cc05h;
+  (* keep *) logic  kis_q_cc05h;               // the output's; rcpf the rest's
 
   // Captured every cycle: the fill's lead and this bank's free (CG-5; a
   // lead and a 1-flop event under the module's allowance). The free's id is
@@ -350,13 +420,16 @@ module dcu_mshr #(
   // pd: allocated last cycle (its line, valid and state are written now);
   // pdm: merged into last cycle (its count and next list word now). The
   // entry sent now (snt), turned sent now.
-  logic [NE-1:0] pd_cc05h, pdm_cc05h, xhit_cc05h, fhit_cc04h, shit_cc05h;
+  // pr: a demand merged into a queued prefetch's entry under PROMOTE: it
+  // joins the demand entries, the youngest (the model's to_mlc_ push_back).
+  logic [NE-1:0] pd_cc05h, pdm_cc05h, xhit_cc05h, fhit_cc04h, shit_cc05h, pr_cc05h;
   logic          snt_cc05h;
   assign snt_cc05h = snv_cc05h && sbk_cc05h == BKW;
   always_comb begin
     for (int e = 0; e < NE; e++) begin
       pd_cc05h[e]   = rcal_q_cc05h && rcio_q_cc05h[e];
       pdm_cc05h[e]  = rcmg_q_cc05h && rcmt_q_cc05h[e];
+      pr_cc05h[e]   = pdm_cc05h[e] && eql_q_cc05h[e] && prom_cc04h;
       xhit_cc05h[e] = xv_q_cc05h && xid_q_cc05h[WEB-1:0] == WEB'(e);
       fhit_cc04h[e] = fv_q_cc04h && fmine_cc04h && fe_cc04h == WEB'(e);
       shit_cc05h[e] = snt_cc05h && ofh_q_cc05h[e];
@@ -406,37 +479,68 @@ module dcu_mshr #(
     why_cc05h = ord_cc05h ? 2'd3 : fld_cc05h ? 2'd2 : ful_cc05h ? 2'd1 : 2'd0;
   end
 
+  // The prefetch check (DI-232, MA rev 557; the model's pfTick): dropped as
+  // present when its line is in the tags, a writeback, held or an entry;
+  // else it allocates the offered id when more entries than RESERVE are free
+  // (the offer counts; last cycle's allocation does not) and fewer than
+  // INFLIGHT prefetch entries live; else it is dropped. A new miss behind
+  // the bank's wait (bank order) and a retry take the bank from it.
+  logic          pok_cc05h, kisn_cc05h, kdpn_cc05h;
+  logic [WN:0]   nuse_cc05h;
+  logic [WN-1:0] npfn_cc05h;
+  always_comb begin
+    nuse_cc05h = (WN+1)'(nv_q_cc05h) + (WN+1)'(rcal_q_cc05h) + (WN+1)'(rsv_cc04h);
+    npfn_cc05h = npf_q_cc05h + WN'(rcal_q_cc05h && rcpf_q_cc05h);
+    pok_cc05h  = nuse_cc05h < (WN+1)'(NE) && npfn_cc05h < ifl_cc04h;
+    kdpn_cc05h = kq_cc04h && (!kab_cc04h || any_cc05h);
+    kisn_cc05h = kq_cc04h && kab_cc04h && !any_cc05h && !ord_cc05h && nfv_q_cc05h && pok_cc05h;
+  end
+
   // ---- The MLC offer -----------------------------------------------------
   // Unsent: a written entry, less the one sent now (it turns sent only
   // now), and the record (last cycle's allocation) unless sent now.
-  // The head for next cycle: the oldest written one (the age matrix), else
-  // the record, else this D2's allocation (each younger than the last).
+  // The head for next cycle, demand first (DI-232; the model sends a
+  // prefetch only when no demand request goes): the oldest written demand
+  // entry (the age matrix), else the record's demand allocation, else this
+  // D2's allocation (each younger than the last), else the oldest written
+  // prefetch entry, else the record's. A prefetch's check allocates no head
+  // at its D2: its record is one a cycle on.
   logic [NE-1:0]  un_cc05h, uo_cc05h, usv_cc05h;
-  logic           fne_cc05h, rcq_cc05h;
+  logic           fne_cc05h, fnd_cc05h, rcq_cc05h, rcd_cc05h;
   always_comb begin
     for (int e = 0; e < NE; e++) usv_cc05h[e] = est_q_cc05h[e] == ST_UNSENT;
     for (int e = 0; e < NE; e++)
       un_cc05h[e] = ev_q_cc05h[e] && usv_cc05h[e] && !shit_cc05h[e];
+    // f goes before e: a demand entry before a prefetch's, else the older.
     for (int e = 0; e < NE; e++) begin
       uo_cc05h[e] = un_cc05h[e];
       for (int f = 0; f < NE; f++)
-        if (f < e && un_cc05h[f] && old_q_cc05h[f][e]) uo_cc05h[e] = 1'b0;
-        else if (f > e && un_cc05h[f] && !old_q_cc05h[e][f]) uo_cc05h[e] = 1'b0;
+        if (f < e && un_cc05h[f] && ((!eql_q_cc05h[f] && eql_q_cc05h[e]) ||
+            (eql_q_cc05h[f] == eql_q_cc05h[e] && old_q_cc05h[f][e]))) uo_cc05h[e] = 1'b0;
+        else if (f > e && un_cc05h[f] && ((!eql_q_cc05h[f] && eql_q_cc05h[e]) ||
+            (eql_q_cc05h[f] == eql_q_cc05h[e] && !old_q_cc05h[e][f]))) uo_cc05h[e] = 1'b0;
     end
     fne_cc05h = |un_cc05h;
+    fnd_cc05h = |(un_cc05h & ~eql_q_cc05h);
     rcq_cc05h = rcal_q_cc05h && !(|(shit_cc05h & rcio_q_cc05h));
+    rcd_cc05h = rcq_cc05h && !rcpf_q_cc05h;
   end
-  logic           hvn_cc05h, hrcn_cc05h;
+  logic           hvn_cc05h, hrcn_cc05h, hpfn_cc05h, hun_cc05h, hal_cc05h;
   logic [NE-1:0]  hohn_cc05h;
   logic [WTS-1:0] hstn_cc05h, ustp_cc05h;
   always_comb begin
     ustp_cc05h = '0;
     for (int e = 0; e < NE; e++)
       if (uo_cc05h[e]) ustp_cc05h = ustp_cc05h | estp_q_cc05h[e];
+    // Written for depth: D2's allocation (al, the compare's) is the last
+    // select; the rest picks from flops and the send.
     hvn_cc05h  = fne_cc05h || rcq_cc05h || al_cc05h;
-    hrcn_cc05h = !fne_cc05h && !rcq_cc05h;
-    hohn_cc05h = fne_cc05h ? uo_cc05h : rcq_cc05h ? rcio_q_cc05h : nfoh_q_cc05h;
-    hstn_cc05h = fne_cc05h ? ustp_cc05h : rcq_cc05h ? rcst_q_cc05h : tnow_q_cc05h;
+    hun_cc05h  = fnd_cc05h || (!rcd_cc05h && fne_cc05h);
+    hal_cc05h  = !fnd_cc05h && !rcd_cc05h;
+    hrcn_cc05h = hal_cc05h && al_cc05h;
+    hpfn_cc05h = hal_cc05h && !al_cc05h;
+    hohn_cc05h = hrcn_cc05h ? nfoh_q_cc05h : hun_cc05h ? uo_cc05h : rcio_q_cc05h;
+    hstn_cc05h = hrcn_cc05h ? tnow_q_cc05h : hun_cc05h ? ustp_cc05h : rcst_q_cc05h;
   end
   // The head's flops: the valid every cycle; the rest while one is or may
   // be offered (a request at D2, or an entry or record unsent).
@@ -456,10 +560,13 @@ module dcu_mshr #(
       hoh_q_cc05h  <= hohn_cc05h;
       hrc_q_cc05h  <= hrcn_cc05h;
       hstp_q_cc05h <= hstn_cc05h;
+      hpf_q_cc05h  <= hpfn_cc05h;
+      hpfi_q_cc05h <= hpfn_cc05h;
     end
   end
   assign hv_cc05h   = hv_q_cc05h;
   assign hstp_cc05h = hstp_q_cc05h;
+  assign hpf_cc05h  = hpf_q_cc05h;
 
   // What this bank offered (the head), for the cycle on: its id, and its
   // payload from the entry (written by now) or the record (the head is
@@ -484,14 +591,23 @@ module dcu_mshr #(
     ppan_cc05h = hrc_q_cc05h ? rcpa_q_cc05h : hpa_cc05h;
     pcon_cc05h = hrc_q_cc05h ? coh_of(rcop_q_cc05h) : hco_cc05h;
   end
-  // The head changes only when it is sent or a head appears (an allocation
-  // is younger than every unsent entry; a record turned entry keeps its id
-  // and payload): the flops take a new head the cycle after either (hnw_q,
-  // from snt, a flop's enable never an input's, CG-5).
-  logic hnw_q_cc05h;
+  // The head changes only when it is sent, a head appears, a demand head
+  // displaces a prefetch's (a demand allocation is younger than every unsent
+  // demand entry; a record turned entry keeps its id and payload) or a
+  // promotion of last cycle (prq_q) reorders the demand entries (the
+  // promoted one is younger than every entry but this D2's allocation, a
+  // demand record it may pass): the flops take a new head the cycle after
+  // (hnw_q, from snt, a flop's enable never an input's, CG-5).
+  logic hnw_q_cc05h, prq_q_cc05h;
   always_ff @(posedge dcu_core_clk) begin
-    if (rst_r01h) hnw_q_cc05h <= 1'b0;
-    else          hnw_q_cc05h <= hvn_cc05h && (!hvi_q_cc05h || snt_cc05h);
+    if (rst_r01h) begin
+      hnw_q_cc05h <= 1'b0;
+      prq_q_cc05h <= 1'b0;
+    end else begin
+      hnw_q_cc05h <= hvn_cc05h && (!hvi_q_cc05h || snt_cc05h || prq_q_cc05h ||
+                                   (hpfi_q_cc05h && !hpfn_cc05h));
+      prq_q_cc05h <= |pr_cc05h;
+    end
   end
   assign of_en_cc05h = rst_r01h || hnw_q_cc05h;
   always_ff @(posedge dcu_core_clk) begin
@@ -529,25 +645,38 @@ module dcu_mshr #(
                       : pd_cc05h[e] ? ST_UNSENT : ST_FILLED;
     assign mc_cc05h   = {WLC{rst_r01h || pd_cc05h[e] || pdm_cc05h[e] || xhit_cc05h[e]}};
     assign dc_cc05h   = (rst_r01h || xhit_cc05h[e]) ? WLC'(0)
-                      : pd_cc05h[e] ? WLC'(1) : ecnt_q_cc05h[e] + WLC'(1);
+                      : pd_cc05h[e] ? WLC'(!rcpf_q_cc05h) : ecnt_q_cc05h[e] + WLC'(1);
+    // A prefetch's bits: both set by its allocation, epf cleared by a merge
+    // (a demand's now) and eql by a promotion.
+    logic mp_cc05h, mq_cc05h, dp_cc05h;
+    assign mp_cc05h   = rst_r01h || pd_cc05h[e] || pdm_cc05h[e];
+    assign mq_cc05h   = rst_r01h || pd_cc05h[e] || pr_cc05h[e];
+    assign dp_cc05h   = !rst_r01h && pd_cc05h[e] && rcpf_q_cc05h;
     always_ff @(posedge dcu_core_clk) begin
       if (ctl_en_cc05h) begin
         ev_q_cc05h[e]   <= (ev_q_cc05h[e] && !mvm_cc05h) || (dv_cc05h && mvm_cc05h);
         est_q_cc05h[e]  <= (est_q_cc05h[e] & ~ms_cc05h) | (ds_cc05h & ms_cc05h);
         ecnt_q_cc05h[e] <= (ecnt_q_cc05h[e] & ~mc_cc05h) | (dc_cc05h & mc_cc05h);
+        epf_q_cc05h[e]  <= (epf_q_cc05h[e] && !mp_cc05h) || (dp_cc05h && mp_cc05h);
+        eql_q_cc05h[e]  <= (eql_q_cc05h[e] && !mq_cc05h) || (dp_cc05h && mq_cc05h);
       end
     end
 
-    // A merge's list word: position k is the count before it.
-    for (genvar k = 1; k < LD; k++) begin : g_k
+    // A list word: position k is the count before the merge; word 0 is the
+    // allocation's, or a merge's into a prefetch's entry (count 0).
+    for (genvar k = 0; k < LD; k++) begin : g_k
       logic li_en_cc05h;
-      assign li_en_cc05h = pdm_cc05h[e] && ecnt_q_cc05h[e] == WLC'(k);
+      if (k == 0) begin : g_0
+        assign li_en_cc05h = pd_cc05h[e] || (pdm_cc05h[e] && ecnt_q_cc05h[e] == WLC'(0));
+      end else begin : g_n
+        assign li_en_cc05h = pdm_cc05h[e] && ecnt_q_cc05h[e] == WLC'(k);
+      end
       always_ff @(posedge dcu_core_clk) begin
         if (li_en_cc05h) elist_q_cc05h[e][k] <= rcit_q_cc05h;
       end
     end
 
-    // An allocation's line, fold, coh_op, stamp and first list word.
+    // An allocation's line, fold and coh_op.
     logic wd_en_cc05h;
     assign wd_en_cc05h = pd_cc05h[e];
     always_ff @(posedge dcu_core_clk) begin
@@ -555,9 +684,36 @@ module dcu_mshr #(
         epa_q_cc05h[e]      <= rcpa_q_cc05h;
         efold_q_cc05h[e]    <= rcfold_q_cc05h;
         ecoh_q_cc05h[e]     <= coh_of(rcop_q_cc05h);
-        estp_q_cc05h[e]     <= rcst_q_cc05h;
-        elist_q_cc05h[e][0] <= rcit_q_cc05h;
       end
+    end
+    // Its stamp: its D2's, or a promotion's now.
+    logic ts_en_cc05h;
+    assign ts_en_cc05h = pd_cc05h[e] || pr_cc05h[e];
+    always_ff @(posedge dcu_core_clk) begin
+      if (ts_en_cc05h) estp_q_cc05h[e] <= pd_cc05h[e] ? rcst_q_cc05h : tnow_q_cc05h;
+    end
+  end
+
+  // ---- The counts (DI-232) -------------------------------------------------
+  // The valid entries: an allocation written, a free. The live prefetch
+  // entries: a prefetch's allocation written; a demand's merge into one, and
+  // its fill read (the model counts it out at the fill's write).
+  // At most two leave a cycle (one merge, one fill read: each one-hot),
+  // one if both are the same entry; written for depth, not a popcount.
+  logic          npm_cc05h, npf1_cc05h, npb_cc05h;
+  logic [WN-1:0] npfd_cc05h;
+  always_comb begin
+    npm_cc05h  = |(epf_q_cc05h & pdm_cc05h);
+    npf1_cc05h = |(epf_q_cc05h & fhit_cc04h);
+    npb_cc05h  = |(epf_q_cc05h & pdm_cc05h & fhit_cc04h);
+    npfd_cc05h = WN'(npm_cc05h) + WN'(npf1_cc05h && !npb_cc05h);
+  end
+  logic cn_en_cc05h;
+  assign cn_en_cc05h = rst_r01h || rcal_q_cc05h || rcmg_q_cc05h || xv_q_cc05h || fv_q_cc04h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (cn_en_cc05h) begin
+      nv_q_cc05h  <= rst_r01h ? '0 : nv_q_cc05h + WN'(rcal_q_cc05h) - WN'(xv_q_cc05h);
+      npf_q_cc05h <= rst_r01h ? '0 : npf_q_cc05h + WN'(rcal_q_cc05h && rcpf_q_cc05h) - npfd_cc05h;
     end
   end
 
@@ -593,7 +749,7 @@ module dcu_mshr #(
     qf_cc05h   = pres_cc04h || !nfv_q_cc05h;
     nfoh_cc05h = qf_cc05h ? pk_q_cc05h : nfoh_q_cc05h;
     nfvn_cc05h = qf_cc05h ? |pk_q_cc05h : nfv_q_cc05h;
-    uan_cc05h  = nfoh_q_cc05h & {NE{pq_cc04h}};
+    uan_cc05h  = nfoh_q_cc05h & {NE{pq_cc04h || kq_cc04h}};
     // At reset every entry is free: the lowest is offered, the next picked.
     if (rst_r01h) begin
       uan_cc05h  = '0;
@@ -637,14 +793,17 @@ module dcu_mshr #(
   // ---- The send order ----------------------------------------------------
   // At D3 an allocated entry is younger than every other: a bit is written
   // when either of its entries is allocated (one gate, masks).
+  // A promoted entry is made the youngest the same way.
   logic od_en_cc05h;
-  assign od_en_cc05h = rcal_q_cc05h;
+  logic [NE-1:0] yn_cc05h;
+  assign yn_cc05h    = pd_cc05h | pr_cc05h;
+  assign od_en_cc05h = rcal_q_cc05h || rcmg_q_cc05h;
   for (genvar i = 0; i < NE; i++) begin : g_od
     logic [NE-1:0] om_cc05h, odn_cc05h;
     always_comb
       for (int j = 0; j < NE; j++) begin
-        om_cc05h[j]  = j > i && (pd_cc05h[i] || pd_cc05h[j]);
-        odn_cc05h[j] = !pd_cc05h[i];
+        om_cc05h[j]  = j > i && (yn_cc05h[i] || yn_cc05h[j]);
+        odn_cc05h[j] = !yn_cc05h[i];
       end
     always_ff @(posedge dcu_core_clk) begin
       if (od_en_cc05h) old_q_cc05h[i] <= (old_q_cc05h[i] & ~om_cc05h) | (odn_cc05h & om_cc05h);
@@ -660,15 +819,30 @@ module dcu_mshr #(
       ow_q_cc05h    <= !rst_r01h && wt_cc05h;
       owi_q_cc05h   <= !rst_r01h && wt_cc05h;
       oy_q_cc05h    <= why_cc05h;
-      oany_q_cc05h  <= !rst_r01h && pq_cc04h;
-      rcal_q_cc05h  <= !rst_r01h && al_cc05h;
-      rcalh_q_cc05h <= !rst_r01h && al_cc05h;
+      oany_q_cc05h  <= !rst_r01h && (pq_cc04h || kl_q_cc04h);
+      rcal_q_cc05h  <= !rst_r01h && (al_cc05h || kisn_cc05h);
+      rcalh_q_cc05h <= !rst_r01h && (al_cc05h || kisn_cc05h);
+      rcpf_q_cc05h  <= !rst_r01h && kisn_cc05h;
       rcmg_q_cc05h  <= !rst_r01h && mg_cc05h;
+      kv_q_cc05h    <= !rst_r01h && kl_q_cc04h;
+      kis_q_cc05h   <= !rst_r01h && kisn_cc05h;
+      kdp_q_cc05h   <= !rst_r01h && kdpn_cc05h;
     end
   end
   assign ov_cc05h    = ov_q_cc05h;
   assign owait_cc05h = ow_q_cc05h;
   assign owhy_cc05h  = oy_q_cc05h;
+  assign kv_cc05h    = kv_q_cc05h;
+  assign kis_cc05h   = kis_q_cc05h;
+  assign kdp_cc05h   = kdp_q_cc05h;
+  // Late: a demand merged into a live prefetch's entry (written now).
+  logic klt_q_cc06h;
+  logic kt_en_cc05h;
+  assign kt_en_cc05h = rst_r01h || rcmg_q_cc05h || klt_q_cc06h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (kt_en_cc05h) klt_q_cc06h <= !rst_r01h && |(pdm_cc05h & epf_q_cc05h);
+  end
+  assign klt_cc06h = klt_q_cc06h;
 
   // ---- The free's id ------------------------------------------------------
   // An input cannot enable its own capture (CG-5), so it is captured whenever
@@ -690,6 +864,7 @@ module dcu_mshr #(
   logic [WC-1:0]     fcoh_q_cc05h;
   logic [WLC-1:0]    fcnt_q_cc05h;
   logic [LD*WLE-1:0] flist_q_cc05h;
+  logic              fpf_q_cc05h;
   logic              fr_en_cc04h;
   logic [WLE-1:0]    mitx_cc04h;
   assign fr_en_cc04h = fv_q_cc04h;
@@ -700,6 +875,7 @@ module dcu_mshr #(
       ffold_q_cc05h <= fmine_cc04h ? efold_q_cc05h[fe_cc04h] : '0;
       fcoh_q_cc05h  <= fmine_cc04h ? ecoh_q_cc05h[fe_cc04h] : '0;
       fcnt_q_cc05h  <= fmine_cc04h ? ecnt_q_cc05h[fe_cc04h] + WLC'(pdm_cc05h[fe_cc04h]) : '0;
+      fpf_q_cc05h   <= fmine_cc04h && epf_q_cc05h[fe_cc04h] && !pdm_cc05h[fe_cc04h];
       for (int k = 0; k < LD; k++)
         flist_q_cc05h[k*WLE +: WLE] <= !fmine_cc04h ? '0 :
             (pdm_cc05h[fe_cc04h] && ecnt_q_cc05h[fe_cc04h] == WLC'(k))
@@ -711,6 +887,7 @@ module dcu_mshr #(
   logic [NBK-1:0]    fbk_q_cc05h;
   logic [WL-1:0]     fwpa_q_cc06h;
   logic [WF-1:0]     fwfold_q_cc06h;
+  logic              fwpf_q_cc06h;
   always_ff @(posedge dcu_core_clk) begin
     flv_q_cc05h <= !rst_r01h && fv_q_cc04h && fmine_cc04h;
   end
@@ -723,12 +900,14 @@ module dcu_mshr #(
     if (fw_en_cc05h) begin
       fwpa_q_cc06h   <= fpa_q_cc05h;
       fwfold_q_cc06h <= ffold_q_cc05h;
+      fwpf_q_cc06h   <= fpf_q_cc05h;
     end
   end
   assign flv_cc05h    = flv_q_cc05h;
   assign fbk_cc05h    = fbk_q_cc05h;
   assign fwpa_cc06h   = fwpa_q_cc06h;
   assign fwfold_cc06h = fwfold_q_cc06h;
+  assign fwpf_cc06h   = fwpf_q_cc06h;
   assign fpa_cc05h    = fpa_q_cc05h;
   assign ffold_cc05h  = ffold_q_cc05h;
   assign fcoh_cc05h   = fcoh_q_cc05h;
@@ -762,6 +941,25 @@ module dcu_mshr #(
   `CCV_ASSERT(mshr_free_filled, !xv_q_cc05h ||
               (ev_q_cc05h[xid_q_cc05h] && est_q_cc05h[xid_q_cc05h] == ST_FILLED))
   `CCV_ASSERT(mshr_pending_free, !(|(pd_cc05h & ev_q_cc05h)))
+  // DI-232: one lead a cycle (a check never beside a new miss); the counts
+  // are the entries' own; a queued prefetch is a prefetch with no requests.
+  logic [WN-1:0] pcv_cc05h, pcp_cc05h;
+  always_comb begin
+    pcv_cc05h = '0;
+    pcp_cc05h = '0;
+    for (int e = 0; e < NE; e++) begin
+      pcv_cc05h = pcv_cc05h + WN'(ev_q_cc05h[e] && !pd_cc05h[e]);
+      pcp_cc05h = pcp_cc05h + WN'(ev_q_cc05h[e] && !pd_cc05h[e] && epf_q_cc05h[e] &&
+                                  est_q_cc05h[e] != ST_FILLED);
+    end
+  end
+  `CCV_ASSERT(mshr_one_lead, !(kl_q_cc04h && sl_q_cc04h))
+  `CCV_ASSERT(mshr_count_valid, rst_r01h || nv_q_cc05h == pcv_cc05h)
+  `CCV_ASSERT(mshr_count_pf, rst_r01h || npf_q_cc05h == pcp_cc05h)
+  for (genvar e = 0; e < NE; e++) begin : g_pfa
+    `CCV_ASSERT(mshr_pf_empty, !(ev_q_cc05h[e] && epf_q_cc05h[e]) || ecnt_q_cc05h[e] == '0)
+    `CCV_ASSERT(mshr_pf_queued, !(ev_q_cc05h[e] && eql_q_cc05h[e]) || epf_q_cc05h[e] || ecnt_q_cc05h[e] != '0)
+  end
   `CCV_ASSERT(mshr_sent_offered, !snt_cc05h || ofv_q_cc05h)
   `CCV_ASSERT(mshr_sent_unsent, !snt_cc05h || |(ofh_q_cc05h & (pd_cc05h |
               (ev_q_cc05h & usv_cc05h))))
