@@ -28,18 +28,13 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   register-reader. Next new open PI-26.
 
 ## Runs in flight
-- gate-push of 71a943205 (step 3b) on SWEEP-10's source (fe58036, merged
-  as a5f23230a); gate-wait in the background. On red: gate-summary.
+- None. Step 3b pushed: 71a943205 + 52f839b7e (lint stage tags, mopw,
+  as_en, w16h under the write go), SCOPED PASS, origin at 52f839b7e.
 
 ## Open work, most urgent first (full state: PI/open-work.md)
-1. Land step 3b (71a943205): the map, queue, tail, pick, non-ue dones
-   under R5 and R11, the deferred-spend done and M credits (dgs, mgs) and
-   the read port's kept copies (rdxo). Checked: run-rtl, check-pca-unit
-   (57), check-cg (worst enable 8.0: the write go, at its limit; over it,
-   the module budget or a flopped read term), check-ngd (pca_div required
-   2.0, pca_eng arrival 6.0, WA rev 180), formal (dec needs the read
-   port's copies in h_copies_dec). Then post re:PI-25 (draft:
-   scratchpad re25.txt) and close PI-25; no ring.
+1. (Done: step 3b landed, re:PI-25 posted, PI-25 closed, PI tab rev 62.)
+   Lesson: run `python3 tools/lint-rtl.py rtl/pca/*.sv` and grep check-cg
+   --unit for new CG-1 before every push; the unit run's rc is 0 either way.
 2. Step 3b-2, the rest: the ue done, cru_err's ue pulse, ce_alert, the
    kill (WA's (a): a kill before the done drops it; the ack does not wait),
    and the done/cru_err wakes. pca-rd is a fine base once rebased by copy.
@@ -49,9 +44,8 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
 ## Register
 - Bookmarks (12-15): Conventions 24, AR 513, OA 663, IS 217, TI 789,
   OI 576, CP 169, MA 550, MI 221, DI 278, DA 147, WA 180, RA 214, RI 146,
-  WI 122, PI 60, SW 31, IN 47; RAU spec tab 184, PCA spec tab 98.
-- PI-25 open (Needs WA, rev 58), answered by WA rev 180 (R11 and the
-  budgets signed; (a)-(c) asked). PI-24 closed (rev 59); WI's re:PI-24
+  WI 122, PI 62, SW 31, IN 47; RAU spec tab 184, PCA spec tab 98.
+- PI-25 closed (rev 62), answered (re:PI-25, rev 61). PI-24 closed (rev 59); WI's re:PI-24
   needs nothing.
 - Pending Daniel: approve deleting PI's daily sweep task
   trig_01MmZit7vdodk53aSzPFTW9G (IN-38); auto mode refused it. IN-52
