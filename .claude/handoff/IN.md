@@ -37,9 +37,14 @@ state and TI's handover list: search it, don't read it whole).
 
 - `/home/user/in-formal`: gates run here; `/home/user/in-handoff`: edits
   are made here while a gate runs. Both on ccr-3b6f25a5-rzr9cy.
-- Pushed: 74d1b2335 (route, reach), 4cebc89ee (gate-summary reads a job
-  log), 7beb248fb (DI-208: a declared bypass counts stages). Committed,
-  not yet gated: 2e7bb0618 (CCV-L31), backed up on gate-scratch/IN-v95.
+- Pushed: 7ecbd2bd7 (IN-51: notice.py fresh, no scheduled merge; SWEEP-9
+  source merged). Gating in in-formal: 6c96c38e7 (check-top-pure on
+  read_slang) with 702d41208 (IN's window 300k), log
+  /root/ccv-logs/job-gate-push-20261215-103357-25585.log. On PASS: ff
+  /home/user/custom-cuda-core, run `python3 tools/setup-session-home.py`
+  there (Daniel asked for 300k, 2026-12-15), then an IN row naming TI for
+  the port (its file: three slang reads, $buf folded, mutants declare
+  first, exit 3 for a failed read or a mutation that no longer applies).
 
 ## Open work, most urgent first
 
@@ -76,27 +81,20 @@ state and TI's handover list: search it, don't read it whole).
    --state /home/user/in-route.json). First reach (2026-12-12): IS's
    compiler branch names no session for IN; OI's pushed branch (12-06)
    predates IN's line.
-2. Sweep efficiency (Daniel, 2026-12-12): the two-base scope (2a8a9a712,
-   gate-push vs own tip and newest release source; gate-scope meet) in its
-   gate; then push bb0409f9e (69e51eedd toolchain check before regen;
-   PI-20's pca_rtl section and rtl/pca/ scope, IN-36 answered), run
-   ./tools/setup-toolchain.sh here (this container still has Debian's
-   Yosys 0.33 first on PATH), fast-forward /home/user/custom-cuda-core.
-   Daily: .claude/hooks/scope-report.py (old vs new scope per moved
-   branch, map gaps, stale/no release; state /home/user/in-scope-report.json).
-   Map gaps it found 2026-12-12, IN's to map in gate-scope.py:
-   tools/check-top-wiring.py (TI's), tools/check-pca-unit.sh,
-   tools/compiler.lock, tools/gen-oracle.sh, tools/cache-fetch.py.
-   Next on Daniel's yes: (3) one reachability check for the weekly ping;
-   then rows for (2) no daily merge without work to push, and (4) the sweep
-   as a CI job (needs his ruling; 6 h job limit: split cg/ngd).
+2. Sweep efficiency (Daniel, 2026-12-12): two-base scope pushed. Daily:
+   .claude/hooks/scope-report.py (state /home/user/in-scope-report.json).
+   IN-51 (Daniel, 2026-12-15): no merge on a schedule without work to
+   push; a notice's receiver runs `notice.py fresh --from <sender>` and
+   merges before answering. Next on Daniel's yes: (3) one reachability
+   check for the weekly ping; (4) the sweep as a CI job (needs his ruling;
+   6 h job limit: split cg/ngd).
 3. MI-192 and DI-197 answered (IN-34). When MI's 80-record miu_rec unit
    lands: heavy-units listing and a lower-memory write_blif route.
 4. CCV-L30: 25 entries left (23 OI ooe, 2 DI dcu_rarb, DI's ab1df9c41 not
    yet pushed). Remove `--allow-use-before-declare` from ccv_slang.py when
    the list is empty (Daniel).
-5. check-top-pure stays on read_verilog, the one exception (IN-32). Port
-   it through pyslang only if Daniel wants none left.
+5. check-top-pure on read_slang (Daniel, 2026-12-15; 6c96c38e7, gating):
+   no read_verilog left in the gate. IN's compaction window is 300k.
 6. Conditional, not yet asked: PF-66 (AR 519, IN-48): when TI's CRU interrupt RTL lands, read CRU's check-cg at its first gate; over the allowance, add a cg-waiver citing DA rev 146. AR's window goes to 250000 in compact-windows.json (DA rev 147); AR commits it, IN checks it at merge. pca_eng into heavy-units after its first
    reading (WA, PI R8); AR 512's DCU cfg-ignore control after TI's CRU
    stub; MA 510's ~NBK'(1) lint candidate (low, moot under slang).
