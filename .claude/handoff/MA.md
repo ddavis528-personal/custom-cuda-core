@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 663, IS 217, CP 169, OI 576, RA 214, RI 143, MA 550,
-DA 144, MI 221, WA 167, DI 275, TI 784, AR 513, SW 31, IN 37 (2026-12-15:
+Conventions 24, OA 663, IS 217, CP 169, OI 576, RA 214, RI 143, MA 552,
+DA 145, MI 221, WA 167, DI 275, TI 784, AR 515, SW 31, IN 37 (2026-12-15:
 nothing for MA; SWEEP-8 source 86671343e merged).
 
 ## Runs in flight
@@ -37,6 +37,11 @@ None beyond the push of this commit.
 
 ## Open work, most urgent first
 
+0. PF-64 MWAIT monitor (AR-515, DA rev 145): MA 551-552 placed it in DCU
+   (dcu_mon, 32 x (set, way, trig), compared at each bank write and the
+   probe port, ~9 NGD own cycle, +0 store latency; disarm on id loss).
+   Owed: DCU spec-tab text once IS names the opcode; wait on TI's
+   interface rows and AR's perf-register entry.
 1. PF-62 prefetcher: RTL form ruled and priced (MA 543-550; DI-220 S1
    +0.001% with SEQ_TRIGS 4, FIRST_MUL 2, OFFER_GAP 3; DI-227 pushed
    dcu_pf_st). Owed by MA once TI's 6659ebfdd (MA-72) reaches this branch
