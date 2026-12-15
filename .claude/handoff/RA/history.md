@@ -395,3 +395,4 @@ Sweep 11-21: nothing for RA. MI-18/MA: new CCV_LAT_MIU_PAIR_LAG (3) derives from
 ooe_rcu_issue/rcu_miu_addr stages, so moving either moves it (require >= 1). Merged 183cc441, 58815650, 5e4d6c70,
 80102643; skipped ccr-57eff422 (OI's, real conflicts in OI files, AR 402: OI resolves).
 RI closed RI-4..6 (RI rev 3); RI-3 closes when TI marks the migration channels backpressured.
+- 2026-12-15: RA 215 closes RA 214 for RA: RI-85 (20) split agreed (RCU gate on real wakes = RCU lock-step bench; PCA wake lead = PI bench); no gated svh run asked of TI.
