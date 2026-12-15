@@ -1,7 +1,7 @@
 # TI history (append only; moved word for word from TI.md, 2026-12-15)
 
 Dropped 2026-12-15 (IN-38: SW's register route runs since SWEEP-8; the
-daily task trig_01A8r3ENUjnLyTaNUcc23ZbF is deleted):
+daily task trig_01A8r3ENUjnLyTaNUcc23ZbF is disabled):
 
 ## Daily task (scheduled task trig_01A8r3ENUjnLyTaNUcc23ZbF, 02:11 PT)
 Register section 4 from the bookmarks. NO repository sweep once SW is live

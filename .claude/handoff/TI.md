@@ -18,7 +18,7 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   SWEEP-n source before pushing.
 
 ## Runs in flight
-(none; update when a gate runs)
+gate-push of 2df1243a6+ (SWEEP-8 merge, CCV-L31, tag-255 line; check-kernel 497 PASS)
 
 ## Open work
 - IMPL_PINS: later lines win, so miu=model lines go before the
@@ -59,7 +59,7 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
       grids (need the multi-grid harness, WI-40); spinwarp DEMOTE=off hits
       the cap (spinwarp not in test/kernels yet).
 1b. SWEEP-8 merged (dc1a54c4f); CCV-L31 converted (IN-43, SW-10); handoff
-   in tiers (IN-35); daily task deleted (IN-38). Answer in a TI row after
+   in tiers (IN-35); daily task disabled, not deleted (IN-38; trig_01A8r3ENUjnLyTaNUcc23ZbF, enabled=false). Answer in a TI row after
    the gated push. OA 654 / OI-372: restore_stepback is 0 on provswap,
    atomkill, stream, swap in TI's tree (needs OI c9343941e; streamw32 not
    in test/kernels yet).
