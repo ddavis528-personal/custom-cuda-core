@@ -38,6 +38,13 @@
 // and drop-killed-fill (the fill of an entry squashed before it landed
 // never comes: its names are never freed), run mispredicting.
 //
+// The fill read (OA 625, OA 626): pc[31:1] and the group mask come a cycle
+// after the take (decq's fill read), the fall-through and taken targets at
+// the take + 3, a cycle after the other fill fields. Controls: al-take (pc
+// and mask in the take's cycle) and al-late (two cycles after it), which
+// the fault record's pc and mask catch, and pcn-late (the targets at the
+// take + 4, run mispredicting), which the redirect's target catches.
+//
 // Slice 3 (OI rev 304, OA rev 362): ccv_ooe_miu_retire's port WID is the
 // slot's own (commit_per_slot 1), so the window takes one store a cycle and
 // the commit leaves from the retire-stage register: last cycle's commits
@@ -205,10 +212,18 @@ struct Cyc {
   unsigned long long n = 0;                    // the bench's cycle index
   std::vector<unsigned> run, ret;
   std::vector<uint8_t> reach;
+  uint32_t hrob = 0, xr = 0;                   // OI-354: the model's slot view at control (SlotLog)
+  std::vector<unsigned> nrob;                  // its valid entries, this cycle's allocations included
 };
 // The allocations of the last cycles, newest last: Rename 2 fills each two
 // cycles on (fill-late: three).
 std::deque<std::vector<Core::RobLog::Alloc>> hist;
+// The fills as driven, lane by lane, newest last: the late fields (OA 626)
+// are the previous cycle's lanes'.
+std::deque<std::vector<Core::RobLog::Alloc>> fl_hist;
+// The allocations as driven, newest last: pc[31:1] and the group mask come
+// from decq's fill read a cycle after the take (OA 625).
+std::deque<std::vector<Core::RobLog::Alloc>> al_hist;
 size_t fillLag() { return 2; }
 
 // The bench's per-entry tables are indexed by rob_tag (slot in the high
@@ -271,6 +286,8 @@ struct Frees { std::vector<uint8_t> g, p; };
 std::map<unsigned long long, Frees> sq_frees;
 std::vector<unsigned long long> alloc_cyc(NT, 0);
 std::map<unsigned, Core::RobLog::Alloc> held;   // squashed, held for an op in flight
+std::vector<uint8_t> live_t(NT, 0);              // allocated, not yet freed (checkSq)
+unsigned long long sq_masks = 0, alb_checks = 0, sqk_checks = 0;
 std::vector<uint8_t> killed(NT, 0);           // squashed before its fill landed
 bool kill_dropped = false;
 std::vector<Core::RobLog::Alloc> late_fl;   // late-fill: the cycle's fills it holds back
@@ -338,6 +355,7 @@ void clearInputs() {
   clearAll(dut->al_pc_cq02h, S * A * 31);
   clearAll(dut->al_pchi_cq02h, S * A * 16);
   clearAll(dut->al_gm_cq02h, S * A * 32);
+  clearAll(dut->al_fx_cq02h, S * A);
   dut->fl_l_cq01h = 0;
   dut->fl_brl_cq01h = 0;
   for (auto *p : {&dut->fl_v_cq02h, &dut->fl_nop_cq02h, &dut->fl_mem_cq02h, &dut->fl_gwe_cq02h, &dut->fl_pwe_cq02h,
@@ -388,11 +406,14 @@ void resetRtl() {
   redirReset();
   dut->lead_off = control == "rd-unled" ? 1 : control == "ckf-unled" ? 2 : 0;
   hist.clear();
+  fl_hist.clear();
+  al_hist.clear();
   br_of.assign(NT, Core::RobLog::Alloc());
   alloc_cyc.assign(NT, 0);
   killed.assign(NT, 0);
   sq_frees.clear();
   held.clear();
+  live_t.assign(NT, 0);
   act1 = act2 = false;
   tl_dbg.assign(S, 0);
   owed_dbg.assign(NT, 0);
@@ -459,11 +480,44 @@ void driveFills(const std::vector<Core::RobLog::Alloc> &alloc) {
       setBit(dut->fl_ptaken_cq02h, l, a.ptaken);
       setBit(dut->fl_ret_cq02h, l, a.ret);
       setField64(dut->fl_gmask_cq02h, l * 32, 32, a.gmask);
-      setField64(dut->fl_pcn_cq02h, l * PCW, PCW, a.pcn & PCM);
-      setField64(dut->fl_tgt_cq02h, l * PCW, PCW, a.tgt & PCM);
       setField(dut->fl_pchi_cq02h, l * 16, 16, a.pchi);
       ++l;
     }
+    fl_hist.push_back(fl);
+  } else {
+    fl_hist.push_back({});
+  }
+  if (fl_hist.size() > 3) fl_hist.pop_front();
+  // The late fields (OA 626): the fall-through and taken targets a cycle
+  // after the other fields, at the take + 3; pcn-late: at the take + 4.
+  const size_t back = control == "pcn-late" ? 3 : 2;
+  if (fl_hist.size() >= back) {
+    unsigned l = 0;
+    for (const auto &a : fl_hist[fl_hist.size() - back]) {
+      if (l == A) break;
+      setField64(dut->fl_pcn_cq02h, l * PCW, PCW, a.pcn & PCM);
+      setField64(dut->fl_tgt_cq02h, l * PCW, PCW, a.tgt & PCM);
+      ++l;
+    }
+  }
+}
+
+// pc[31:1], the group mask (OA 625) and the final exit (OI-354 (2)): the allocations a cycle before,
+// lane j its slot's j-th; al-take drives them in the take's cycle, al-late
+// two cycles after it (both must fail).
+void driveAlLate(const std::vector<Core::RobLog::Alloc> &alloc) {
+  al_hist.push_back(alloc);
+  if (al_hist.size() > 3) al_hist.pop_front();
+  const size_t back = control == "al-take" ? 1 : control == "al-late" ? 3 : 2;
+  if (al_hist.size() < back) return;
+  std::vector<unsigned> n(S, 0);
+  for (const auto &a : al_hist[al_hist.size() - back]) {
+    if (a.slot >= S || n[a.slot] == A) continue;
+    const unsigned al = a.slot * A + n[a.slot];
+    setField(dut->al_pc_cq02h, al * 31, 31, a.pclo);
+    setField(dut->al_gm_cq02h, al * 32, 32, a.egmask);
+    setBit(dut->al_fx_cq02h, al, a.fx && control != "no-fx");
+    ++n[a.slot];
   }
 }
 
@@ -500,9 +554,7 @@ void drive(const Cyc &c, const Cyc &nx) {
     const unsigned al = a.slot * A + n[a.slot];
     setBit(dut->al_flt_cq02h, al, a.fault && control != "no-fault");
     setField(dut->al_cause_cq02h, al * CW, CW, a.cause ^ (control == "fault-cause" ? 1u : 0u));
-    setField(dut->al_pc_cq02h, al * 31, 31, a.pclo);
     setField(dut->al_pchi_cq02h, al * 16, 16, a.epchi);
-    setField(dut->al_gm_cq02h, al * 32, 32, a.egmask);
     br_of[tagOf(a.slot, a.idx)] = a;
     alloc_cyc[tagOf(a.slot, a.idx)] = c.n;
     ++n[a.slot];
@@ -510,6 +562,7 @@ void drive(const Cyc &c, const Cyc &nx) {
     nops += a.nop;
   }
   for (unsigned s = 0; s != S; ++s) setField(dut->al_n_cq02h, s * LA, LA, n[s]);
+  driveAlLate(r.alloc);
   driveFills(r.alloc);
   // The RS's events, per entry.
   unsigned s, i;
@@ -642,8 +695,127 @@ void checkRes(const Cyc *p1, const Cyc *p2) {
     }
 }
 
+// The squash for its readers (piece (g), OA 631/632): per slot, the squash
+// acting this cycle (the model's due squash, a cycle after its redirect)
+// and every entry it takes; the RAT's restore and checkpoint follow a cycle
+// later. The mask is compared on every live entry the squash does
+// not take, held ones aside (an earlier squash's, released this cycle
+// too; their RS entries are gone): a position no entry holds names no RS
+// entry. sqm-off and sqk-off
+// compare against a wrong expectation, so the checks must catch them.
+void checkSq(const Cyc &c, const Cyc *p1, const Cyc *p2) {
+  // The allocation base: the first entry of each slot's allocation whose
+  // fills arrive now (two cycles on); alb-off expects the next entry.
+  if (p2) {
+    std::vector<int> first(S, -1);
+    for (const auto &a : p2->r.alloc) if (a.slot < S && first[a.slot] < 0) first[a.slot] = int(a.idx);
+    for (unsigned s = 0; s != S; ++s)
+      if (first[s] >= 0) {
+        ++alb_checks;
+        const unsigned want = (unsigned(first[s]) + (control == "alb-off" ? 1 : 0)) % D;
+        for (unsigned i = 0; i != D; ++i)   // one-hot (OA 633 (A))
+          if (getBit(dut->alo_cq02h, s * D + i) != (i == want)) { fail("allocation base differs", tagOf(s, i), getBit(dut->alo_cq02h, s * D + i), i == want); break; }
+      }
+  }
+  std::vector<uint8_t> sq(S, 0), in(NT, 0);
+  for (const auto &q : c.r.squash) if (q.slot < S) sq[q.slot] = 1;
+  for (const auto &e : c.r.sq_ent) if (e.first < NT) in[e.first] = 1;
+  std::vector<uint8_t> hr(NT, 0);   // held until this cycle's release (account() has dropped them)
+  for (unsigned t : c.r.hrel) if (t < NT) hr[t] = 1;
+  for (unsigned s = 0; s != S; ++s) {
+    if (getBit(dut->sq_o_cq02h, s) != bool(sq[s])) fail("squash act differs", s, getBit(dut->sq_o_cq02h, s), sq[s]);
+    if (!sq[s]) {
+      for (unsigned i = 0; i != D; ++i)
+        if (getBit(dut->sqm_o_cq02h, s * D + i)) { fail("squash mask without a squash", tagOf(s, i), 1, 0); break; }
+      continue;
+    }
+    ++sq_masks;
+    for (unsigned i = 0; i != D; ++i) {
+      const unsigned t = tagOf(s, i), j = control == "sqm-off" ? tagOf(s, (i + 1) % D) : t;
+      const bool got = getBit(dut->sqm_o_cq02h, s * D + i);
+      if (in[j]) { if (!got) fail("squash mask misses an entry", t, 0, 1); }
+      else if (live_t[j] && !held.count(j) && !hr[j] && got) fail("squash mask takes a live entry", t, 1, 0);
+    }
+  }
+  // The RAT's copies a cycle later (OA 633 (B)): sqr_o is the last cycle's
+  // squash, sqk_o its checkpoint (the redirect's, a cycle before it);
+  // sqr-early expects this cycle's squash.
+  if (!p1) return;
+  std::vector<uint8_t> sq1(S, 0);
+  std::vector<unsigned> ck1(S, 0);
+  for (const auto &q : (control == "sqr-early" ? c : *p1).r.squash) if (q.slot < S) sq1[q.slot] = 1;
+  if (p2) for (const auto &q : p2->r.redirect) if (q.slot < S) ck1[q.slot] = q.ckpt;
+  for (unsigned s = 0; s != S; ++s) {
+    if (getBit(dut->sqr_o_cq03h, s) != bool(sq1[s])) fail("restore act differs", s, getBit(dut->sqr_o_cq03h, s), sq1[s]);
+    if (!sq1[s] || !p2) continue;
+    ++sqk_checks;
+    const unsigned k = (ck1[s] + (control == "sqk-off" ? 1 : 0)) % NK;
+    if (getField(dut->sqk_o_cq03h, s * LK, LK) != k) fail("squash checkpoint differs", s, getField(dut->sqk_o_cq03h, s * LK, LK), k);
+  }
+}
+// The entries live after the cycle: allocated, less those retired, freed by
+// a squash, or released held.
+void liveAfter(const Cyc &c) {
+  for (const auto &a : c.r.alloc) if (a.slot < S) live_t[tagOf(a.slot, a.idx)] = 1;
+  for (const auto &q : c.r.ret) if (q.slot < S) live_t[tagOf(q.slot, q.idx)] = 0;
+  for (const auto &e : c.r.sq_ent) if (e.first < NT && !e.second) live_t[e.first] = 0;
+  for (unsigned t : c.r.hrel) if (t < NT) live_t[t] = 0;
+}
+
 // This cycle's retirements, from the decision; last cycle's, from the
 // retire-stage register.
+// OI-354: ooe_slot's view of the ROB, registered: rt (a retirement last
+// cycle), hr (a valid entry past last cycle) and xr (the final exit retired,
+// till the release), each against the model's slot log; rob_en (the go's
+// run, reach and retirements may move this cycle) a superset of their moves.
+// The -late controls (and hr-early) compare a cycle off and must be caught.
+unsigned rob_en_prev = 0;
+void checkSlotView(const Cyc &c, const Cyc *prev) {
+  const Cyc *rt_c = control == "rt-late" ? nullptr : prev;
+  std::vector<unsigned> pr(S, 0);
+  if (rt_c) for (const auto &q : rt_c->r.ret) if (q.slot < S) ++pr[q.slot];
+  // hr: a valid entry past last cycle. The model's count at control takes
+  // last cycle's allocations, which rob_w writes a cycle on (its al_q):
+  // those come off. hr-early keeps them (caught).
+  std::vector<unsigned> nal(S, 0);
+  if (prev) for (const auto &a : prev->r.alloc) if (a.slot < S) ++nal[a.slot];
+  // And the entries it drops this cycle before control, a squash's (not
+  // held) and a held entry's release, rob_w drops a cycle on: they go back.
+  std::vector<unsigned> ndr(S, 0);
+  for (const auto &e : c.r.sq_ent) if (!e.second && (e.first >> LD) < S) ++ndr[e.first >> LD];
+  for (unsigned x : c.r.hrel) if ((x >> LD) < S) ++ndr[x >> LD];
+  uint32_t hrob = 0;
+  for (unsigned s = 0; s != S && s < c.nrob.size(); ++s)
+    if (c.nrob[s] + ndr[s] > (control == "hr-early" ? 0u : nal[s])) hrob |= 1u << s;
+  const uint32_t xr = control == "xr-late" && prev ? prev->xr : c.xr;
+  if (std::getenv("ROB_SVDBG") && cycles < 400)
+    std::fprintf(stderr, "SV %llu hr %u%u%u%u m %x p %x | xr %u m %x p %x | rt %u\n", cycles, getBit(dut->hr_cq03h, 0), getBit(dut->hr_cq03h, 1),
+                 getBit(dut->hr_cq03h, 2), getBit(dut->hr_cq03h, 3), c.hrob, prev ? prev->hrob : 0, getBit(dut->xr_cq03h, 0), c.xr,
+                 prev ? prev->xr : 0, getBit(dut->rt_cq03h, 0));
+  for (unsigned s = 0; s != S; ++s) {
+    if (prev && getBit(dut->rt_cq03h, s) != (pr[s] != 0)) fail("slot view: retired differs", s, getBit(dut->rt_cq03h, s), pr[s]);
+    if (getBit(dut->hr_cq03h, s) != bool(hrob >> s & 1)) {
+      if (std::getenv("ROB_SVDBG") && mismatches < 40) {
+        unsigned rc = 0, rp = 0;
+        for (const auto &q : c.r.ret) rc += q.slot == s;
+        if (prev) for (const auto &q : prev->r.ret) rp += q.slot == s;
+        std::fprintf(stderr, "SVX %llu s%u nrob %u nal %u ret %u prev nrob %u ret %u squash %zu/%zu hrel %zu/%zu kill %zu\n", cycles, s,
+                     s < c.nrob.size() ? c.nrob[s] : 99, nal[s], rc, prev && s < prev->nrob.size() ? prev->nrob[s] : 99, rp,
+                     c.r.squash.size(), prev ? prev->r.squash.size() : 0, c.r.hrel.size(), prev ? prev->r.hrel.size() : 0, c.r.sq_ent.size());
+      }
+      fail("slot view: ROB held differs", s, getBit(dut->hr_cq03h, s), hrob >> s & 1);
+    }
+    if (getBit(dut->xr_cq03h, s) != bool(xr >> s & 1)) fail("slot view: exit retired differs", s, getBit(dut->xr_cq03h, s), xr >> s & 1);
+    if (prev && s < c.run.size() && s < prev->run.size()) {
+      const bool moved = c.run[s] != prev->run[s] || c.reach[s] != prev->reach[s] || c.ret[s] != prev->ret[s];
+      const bool en = control == "rob-en-late" ? (rob_en_prev >> s & 1) : getBit(dut->rob_en_cq02h, s);
+      if (moved && !en) fail("rob_en missed a move of the go's view", s, 0, 1);
+    }
+  }
+  rob_en_prev = 0;
+  for (unsigned s = 0; s != S; ++s) rob_en_prev |= unsigned(getBit(dut->rob_en_cq02h, s)) << s;
+}
+
 void check(const Cyc &c, const Cyc *prev) {
   const Core::RobLog &r = c.r;
   std::vector<unsigned> port(S, 0);
@@ -672,6 +844,7 @@ void check(const Cyc &c, const Cyc *prev) {
       if (n != c.ret[s]) fail("the go's retirements differ", s, n, c.ret[s]);
     }
   }
+  checkSlotView(c, prev);
   // A squash's frees keyed by this cycle need the lead too; a squash
   // acting, or an entry held now or last cycle, may raise it with none (the
   // RTL's squash and held leads are supersets, OI-94).
@@ -883,6 +1056,9 @@ void hook(const Core &c) {
   now.r = c.robLog();
   now.sends = c.out.redirects;
   now.fmask = c.out.free_mask;
+  now.hrob = c.slotLog().hrob;
+  for (unsigned s = 0; s != S && s != 8; ++s) now.nrob.push_back(c.slotLog().nrob[s]);
+  now.xr = c.slotLog().xr;
   if (g.valid && g.run.size() == S) {
     now.run = g.run;
     now.ret = g.ret;
@@ -897,11 +1073,13 @@ void hook(const Core &c) {
       // registered from the last compared cycle (a squash's redirect lead,
       // the squash itself slice 2's next part) and its payload.
       clearInputs();
+      driveAlLate({});
       driveFills({});
       dut->eval();
       checkRes(have_prev ? &prev : nullptr, have_prev2 ? &prev2 : nullptr);
       tick();
       clearInputs();
+      driveAlLate({});
       driveFills({});
       dut->eval();
       checkRes(nullptr, have_prev ? &prev : nullptr);
@@ -919,7 +1097,8 @@ void hook(const Core &c) {
       const unsigned long long lo = std::strtoull(w, nullptr, 10);
       if (cycles + 12 >= lo && cycles <= lo + 4) {
         std::string t = "TRACE " + std::to_string(cycles) + " t" + std::to_string(cg.t) + ":";
-        for (const auto &a : pend.r.alloc) t += " A" + std::to_string(tagOf(a.slot, a.idx));
+        for (const auto &a : pend.r.alloc) t += " A" + std::to_string(tagOf(a.slot, a.idx)) + (a.fx ? "x" : "");
+        t += " xr " + std::to_string(pend.xr) + "/" + std::to_string(getField(dut->xr_cq03h, 0, S));
         for (const auto &q : pend.r.squash) t += " SQ" + std::to_string(q.slot) + "/" + std::to_string(q.keep);
         for (const auto &e : pend.r.sq_ent) t += std::string(e.second ? " h" : " s") + std::to_string(e.first);
         for (unsigned x : pend.r.hrel) t += " R" + std::to_string(x);
@@ -936,6 +1115,8 @@ void hook(const Core &c) {
     }
     check(pend, have_prev ? &prev : nullptr);
     checkRes(have_prev ? &prev : nullptr, have_prev2 ? &prev2 : nullptr);
+    checkSq(pend, have_prev ? &prev : nullptr, have_prev2 ? &prev2 : nullptr);
+    liveAfter(pend);
     checkRedir(pend.n);
     tick();
     act2 = act1;
@@ -966,7 +1147,10 @@ int main(int argc, char **argv) {
   // drawn (right-always needs mispredicts to miss).
   // The squash's controls need squashes.
   const bool sq_control = control == "no-miu" || control == "no-store" || control == "drop-killed-fill" ||
-                          control.rfind("redir-", 0) == 0 || control == "rd-unled";   // ooe_redir's need redirects
+                          control.rfind("redir-", 0) == 0 || control == "rd-unled" ||   // ooe_redir's need redirects
+                          control == "pcn-late" ||                                       // and the late targets'
+                          control == "sqm-off" || control == "sqk-off" || control == "alb-off" ||
+                          control == "sqr-early";                  // and the squash outputs'
   ooeTestPredictAll(std::getenv("ROB_MISPREDICT") == nullptr && control != "right-always" && !sq_control);
   const int model_fails = (cg.on() ? 0 : ooeTestDirectedHookedWith(hook, robConfig)) +
                           cg.run(seeds, nullptr, hook, robConfig);
@@ -978,6 +1162,7 @@ int main(int argc, char **argv) {
               control.empty() ? "none" : control.c_str(), seeds, cores, cycles, allocs, nops, events, retires, gfrees,
               pfrees, resolves, redirects, ckfrees, stops, skipped, squashes, sq_ents, sq_held, sq_kills, hrels, discards,
               commits, faults, mismatches, model_fails);
+  std::printf("  squash outputs: masks compared=%llu restores=%llu allocation bases=%llu\n", sq_masks, sqk_checks, alb_checks);
   std::printf("  ooe_redir: redirects=%llu (early behind a notice=%llu) ckpt-frees=%llu notice-drops=%llu\n", rdr_sent, rdr_early, ckf_sent, ntm_drops);
   if (br_two) std::printf("  cycles with two branch dones (RCU's one a cycle): %llu\n", br_two);
   for (const auto &kv : stop_why) std::printf("  stopped at %s: %llu\n", kv.first.c_str(), kv.second);
