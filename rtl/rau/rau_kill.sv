@@ -73,9 +73,18 @@
 // words (DEBUG_DATA_0-3, 0x24-0x30) read 0 until the snapshot's table read is built.
 //
 // The header: BLK_ID reads csr_blk_id(RAU), CG_CTRL holds Q-47's override
-// and hystereses (reset override 1, as before the map; the map says 0, WA
-// to rule), STATUS reads 0 until RAU's idle is defined. A write to an RO
-// word, or to 0x00 (the old KILL_LIMIT), changes nothing.
+// and hystereses, reset to the map's CG_CTRL reset (override 0; WA re:WI-128,
+// RAU tab rev 189), and STATUS.idle reads qsc, the registered quiesced term
+// of RAU's clock gate (no grid entry, every context FREE, no kill pending,
+// no command, credit or event outstanding), which the block's parent
+// supplies from its flop.
+//
+// err (TI-809; WA re:WI-128, RAU tab rev 189): set with done when a write
+// names no writable word (an RO or reserved word, an offset that names no
+// word, anything past 0x88), and on any access past 0x88; such a write
+// changes nothing. A write to an rw_idle word outside configuration mode
+// never reaches RAU: CRU refuses it (CFG_MODE, ERR_STATUS), so RAU does not
+// check it. The mutation control CCV_MUT_CSR_NO_ERR ties err to 0.
 //
 // Counter offsets: the order of the CSR map's list, 0x40 launches,
 // admissions, admission waits by contexts, CTA slot, SPM, barriers, dirty,
@@ -149,6 +158,7 @@ module rau_kill #(
   input  logic [WT-1:0]        sgtag_ca01h,    // rau_intake: the staging grid's tag
   input  logic                 stend_ca00h,    // rau_intake: the staged grid's last beat (internal port, pulse)
   input  logic [NOC*32-1:0]    ocnt_ca01h,     // the other 16 counters, for the snapshot
+  input  logic                 qsc_ca02h,      // the block's registered clock-gate quiesced term (STATUS.idle)
   // The kill broadcast.
   output logic                 kv_ca02h,       // kill_valid
   output logic [NW-1:0]        kmask_ca02h,    // kill_warp_mask
@@ -293,6 +303,9 @@ module rau_kill #(
   localparam int CGO_L = ccv_csr_pkg::CSR_HDR_CG_CTRL_CG_OVERRIDE_LSB;
   localparam int CGQ_L = ccv_csr_pkg::CSR_HDR_CG_CTRL_HYST_QUIESCE_LSB;
   localparam int CGS_L = ccv_csr_pkg::CSR_HDR_CG_CTRL_HYST_STALL_LSB;
+  localparam logic [31:0] CG_RST = ccv_csr_pkg::CSR_HDR_CG_CTRL_RESET;
+  localparam int IDL_L = ccv_csr_pkg::CSR_HDR_STATUS_IDLE_LSB;
+  localparam logic [7:0] O_END = O_KM;   // the window's last word (0x88)
   // The mutation control CCV_MUT_CSR_OLD_LIMIT (never defined by a unit, an
   // ngd run or the SV-hosted build) still takes the old map's 0x00 as
   // KILL_LIMIT; the bench's value model, where 0x00 is BLK_ID, must catch it.
@@ -637,9 +650,9 @@ module rau_kill #(
       lm1_q_ca02h  <= 16'(KILL_LIMIT - 1);
       dbg_q_ca02h  <= '0;
       bu_q_ca02h   <= '0;
-      cgo_q_ca02h  <= 1'b1;
-      cghq_q_ca02h <= HW'(ccv_prov_pkg::CCV_CG_HYST_QUIESCE);
-      cghs_q_ca02h <= HW'(ccv_prov_pkg::CCV_CG_HYST_STALL);
+      cgo_q_ca02h  <= CG_RST[CGO_L];
+      cghq_q_ca02h <= CG_RST[CGQ_L +: HW];
+      cghs_q_ca02h <= CG_RST[CGS_L +: HW];
     end else if (rw_en_ca02h) begin
       lim_q_ca02h  <= ({16{wlim_ca02h}} & rdat_ca02h[15:0]) | ({16{!wlim_ca02h}} & lim_q_ca02h);
       lim0_q_ca02h <= (wlim_ca02h & (rdat_ca02h[15:0] == '0)) | (!wlim_ca02h & lim0_q_ca02h);
@@ -748,7 +761,7 @@ module rau_kill #(
       O_BLK:  rd_ca02h = WCD'(BLK_ID);
       O_CG:   rd_ca02h = WCD'((32'(cgo_q_ca02h) << CGO_L) | (32'(cghq_q_ca02h) << CGQ_L)
                               | (32'(cghs_q_ca02h) << CGS_L));
-      O_STAT: rd_ca02h = '0;   // idle: not yet defined for RAU, reads its reset
+      O_STAT: rd_ca02h = WCD'(32'(qsc_ca02h) << IDL_L);
       O_LIM:  rd_ca02h = WCD'(lim_q_ca02h);
       O_KST:  rd_ca02h = WCD'(stk_q_ca02h);
       O_FID:  rd_ca02h = fvis_ca02h ? WCD'({1'b1, fwp_q_ca02h, fwic_q_ca02h, ftag_q_ca02h}) : '0;
@@ -761,7 +774,14 @@ module rau_kill #(
       default: rd_ca02h = oc_q_ca02h;   // 0 unless an outside counter's offset
     endcase
   end
+  // err: a write to no writable word, or any access past the window's end.
+  logic wok_ca02h;   // the write names a writable word
+  assign wok_ca02h = wlim_ca02h | wkst_ca02h | wdsl_ca02h | wbu_ca02h | wcg_ca02h | wcnt_ca02h
+                   | wkh_ca02h | wkf_ca02h | wkm_ca02h;
+  logic erc_ca02h;
+  assign erc_ca02h = (wr_ca02h & !wok_ca02h) | (roff_ca02h > O_END);
   logic [WCD:0] rsp_q_ca02h;
+  logic         err_q_ca02h;
   logic         ccv_q_ca02h;
   logic [3:0]   cci_q_ca02h;
   logic rsp_en_ca02h;
@@ -769,17 +789,21 @@ module rau_kill #(
   always_ff @(posedge rau_core_clk) begin
     if (c_rst_r02h) begin
       rsp_q_ca02h <= '0;
+      err_q_ca02h <= 1'b0;
       ccv_q_ca02h <= 1'b0;
       cci_q_ca02h <= '0;
     end else if (rsp_en_ca02h) begin
       rsp_q_ca02h <= {({WCD{rq2_q_ca02h}} & rd_ca02h) | ({WCD{!rq2_q_ca02h}} & rsp_q_ca02h[WCD:1]), rq2_q_ca02h};
+      err_q_ca02h <= rq2_q_ca02h & erc_ca02h;
       ccv_q_ca02h <= rq2_q_ca02h & wcnt_ca02h;
       cci_q_ca02h <= ({4{rq2_q_ca02h}} & 4'((roff_ca02h - O_OC0) >> 2)) | ({4{!rq2_q_ca02h}} & cci_q_ca02h);
     end
   end
-  // err: no RAU-local CSR error is defined (WI re:TI-806); bits 0..WCD
-  // are unchanged.
+`ifdef CCV_MUT_CSR_NO_ERR
   assign csr_rsp_ca02h = {1'b0, rsp_q_ca02h};
+`else
+  assign csr_rsp_ca02h = {err_q_ca02h, rsp_q_ca02h};
+`endif
   assign cclr_v_ca02h  = ccv_q_ca02h;
   assign cclr_i_ca02h  = cci_q_ca02h;
 
