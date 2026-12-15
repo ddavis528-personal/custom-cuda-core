@@ -164,7 +164,7 @@ module rau_kill #(
   output logic [HW-1:0]        cghs_ca02h,     // 0x28: hyst_stall
   output logic                 cclr_v_ca02h,   // a counter at 0x40-0x7C cleared
   output logic [3:0]           cclr_i_ca02h,   // which: (offset - 0x40) / 4
-  output logic [WCD:0]         csr_rsp_ca02h,  // {read data, done}
+  output logic [WCD+1:0]       csr_rsp_ca02h,  // {err, read data, done} (TI-809)
   output logic                 csr_cr_ca01h    // csr_credit
 );
 
@@ -739,7 +739,9 @@ module rau_kill #(
       cci_q_ca02h <= ({4{rq2_q_ca02h}} & roff_ca02h[5:2]) | ({4{!rq2_q_ca02h}} & cci_q_ca02h);
     end
   end
-  assign csr_rsp_ca02h = rsp_q_ca02h;
+  // err: no RAU-local CSR error is defined (WI re:TI-806); bits 0..WCD
+  // are unchanged.
+  assign csr_rsp_ca02h = {1'b0, rsp_q_ca02h};
   assign cclr_v_ca02h  = ccv_q_ca02h;
   assign cclr_i_ca02h  = cci_q_ca02h;
 
