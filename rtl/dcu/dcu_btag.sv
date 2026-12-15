@@ -68,11 +68,12 @@
 // bits as of then: the D0 read misses the writes of its own and the next
 // cycle, and the fill's read its W's, so both bypass the last writes (two
 // held rows) and the pending clear. At a lookup's D2 the hit way's bit is
-// pf; dcu_bctl's take of that hit (pu) clears it. One clear pends a bank:
-// it writes in the next cycle neither a fill nor the write port writes,
-// a fill to its set merges it (the fill's row carries it; one to its way
-// drops it), and while it pends a second clear is held (kb) and that hit
-// waits a cycle (asserted: btag_clear_held). A fill's victim that was
+// pf; a demand's lookup there (pu, dcu_bctl's flop) clears it if it hit.
+// One clear pends a bank: it writes in the next cycle neither a fill nor
+// the write port writes, a fill to its set merges it (the fill's row
+// carries it; one to its way drops it), and while it pends (kb) a second
+// clear is lost: that line keeps its bit though a demand used it (DI-232,
+// for MA: the model clears every one). A fill's victim that was
 // valid, a prefetch's and another line is eu, a cycle after the write
 // (the victim's tag against the fill's, XORed and flopped at W).
 //
@@ -134,11 +135,11 @@ module dcu_btag #(
   output logic [WAYS-1:0]        way_cc04h,      // one-hot, 0 on a miss
   output logic [1:0]             st_cc04h,       // the hit way's state
   output logic                   dty_cc04h,      // the hit way's dirty
-  // The prefetch bits (DI-231, MA rev 557): the hit way's bit at D2; dcu_bctl's
-  // use of that hit at D2 (a demand hit taken: it clears the bit); the hold
-  // (a clear pends and cannot write this cycle: a hit whose bit is set is
-  // held a cycle, never taken); a fill evicting a prefetched line no demand
-  // used, a cycle after the fill's tag write.
+  // The prefetch bits (DI-231, MA rev 557): the hit way's bit at D2; whether
+  // the lookup at D2 is a demand's (dcu_bctl's flop: its hit clears the
+  // bit); the hold (a clear pends and cannot write this cycle: a second
+  // clear is lost); a fill evicting a prefetched line no demand used, a
+  // cycle after the fill's tag write.
   output logic                   pf_cc04h,
   input  logic                   pu_cc04h,
   output logic                   kb_cc04h,
@@ -609,8 +610,7 @@ module dcu_btag #(
   `CCV_ASSERT(btag_rmw_one_writer, !(mwe_q_cc03h && |we_q_cc03h))
   // dcu_bctl takes a hit (pu) only on a lookup's hit, and never one whose
   // bit is set while a clear is held (MA rev 557: that hit waits a cycle).
-  `CCV_ASSERT(btag_use_hit, !(pu_cc04h && !(v_q_cc04h && hit_cc04h)))
-  `CCV_ASSERT(btag_clear_held, !(pu_cc04h && pf_cc04h && kb_cc04h))
+  `CCV_ASSERT(btag_use_lookup, !(pu_cc04h && !v_q_cc04h))
 
 endmodule
 `undef CCV_CLK

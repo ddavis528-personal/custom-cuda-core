@@ -211,10 +211,10 @@ control dcu_btag xbusy
 # the assertions off the value model must.
 control dcu_btag rmwrbw +ccv_assert_off=1
 # The prefetch bits (DI-231): the model without the bypass (the bit the D0
-# read saw) must differ; a held clear taken (btag_clear_held names it first,
-# so with the assertions off the value model must).
+# read saw) must differ; a lost clear made anyway (the model clears a
+# held clear's bit) must too.
 control dcu_btag pfnobyp
-control dcu_btag pfheld +ccv_assert_off=1
+control dcu_btag pfheld
 for seed in 1 2 3; do
   bench "dcu_bctl seed $seed" test/dcu/cg-build.sh dcu_bctl "$B/dcu_bctl" -- "$B/dcu_bctl/tb" --seed $seed
 done
@@ -238,6 +238,13 @@ control dcu_bctl_nst nostale +ccv_assert_off=1
 # check must catch it (assertions on: no assertion stops the run first).
 test/dcu/cg-build.sh dcu_bctl_nrw "$B/dcu_bctl_nrw" >"$B/dcu_bctl_nrw.build.log" 2>&1
 control dcu_bctl_nrw narrow
+# A loser whose set is in the no-park window at its own D2 queued fresh, in
+# the RTL and the model (DI-232): granted at D2 + 1 it reads at the pick, past
+# the reads the pick keeps out, and the model's victim check must catch the
+# read the window should have stopped (seed 3: insert-LRU on, where a demand
+# hits a fresh prefetch line, the PLRU victim, often).
+test/dcu/cg-build.sh dcu_bctl_nsd "$B/dcu_bctl_nsd" >"$B/dcu_bctl_nsd.build.log" 2>&1
+control dcu_bctl_nsd no_nsd --seed 3
 # Stale marks on the offer, not the confirmed grant (DI-73, MA rev 240): a
 # spare read marks its set, and the extra relooks must show against the model
 # (under flood, where spare reads are many; the assertions off, as
@@ -286,7 +293,6 @@ asserts port_nowait dcu_bctl_pnw bctl_ft_one_writer --seed 1
 asserts always_yield dcu_bctl_ayl bctl_fill_held_wait --seed 3 --flood
 asserts credit_plus dcu_bctl bctl_port_overflow --seed 1 --flood --control credit_plus
 asserts rmw_rbw dcu_btag btag_rmw_rbw --control rmwrbw
-asserts clear_held dcu_btag btag_clear_held --control pfheld
 # A fill's write takes the next buffer's line (DI-88): the arrays' model
 # must catch the word read back.
 test/dcu/cg-build.sh dcu_bctl_wds "$B/dcu_bctl_wds" >"$B/dcu_bctl_wds.build.log" 2>&1
