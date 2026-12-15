@@ -6,6 +6,10 @@
 #            of last cycle's terms and every valid woken CCV_WAKE_LAT ahead,
 #            and its control nowb (the writeback buffer's term dropped, MA
 #            rev 498 (2)), which must fail
+#   dcu_mon: test/dcu/mon_tb.cpp, the MWAIT monitor (PF-64: arm, the
+#            write ports' compare, find-first wake, clear; DI-233) against
+#            its value model, and its control build noprb (the probe port's
+#            compare dropped), which must fail
 #   dcu_pf_tin: test/dcu/pf_tin_tb.cpp, the prefetcher's train intake (a
 #            slot a bank, round robin; DI-204, DI-205), and its control
 #            fixed (a fixed-priority pick), which must fail
@@ -201,6 +205,11 @@ for seed in 1 2; do
 done
 test/dcu/cg-build.sh dcu_wake_nwb "$B/dcu_wake_nwb" >"$B/dcu_wake_nwb.build.log" 2>&1
 control dcu_wake_nwb nowb
+for seed in 1 2; do
+  bench "dcu_mon seed $seed" test/dcu/cg-build.sh dcu_mon "$B/dcu_mon" -- "$B/dcu_mon/tb" --seed $seed
+done
+test/dcu/cg-build.sh dcu_mon_nprb "$B/dcu_mon_nprb" >"$B/dcu_mon_nprb.build.log" 2>&1
+control dcu_mon_nprb noprb
 control dcu_cap early
 bench dcu_btag test/dcu/cg-build.sh dcu_btag "$B/dcu_btag" -- "$B/dcu_btag/tb"
 control dcu_btag highest

@@ -38,6 +38,10 @@ case "$unit" in
     vl dcu_wake "" "" "$PWD/rtl/dcu/dcu_wake.sv" "$PWD/test/dcu/wake_tb.cpp" ;;
   dcu_wake_nwb)   # the control build: the writeback buffer's term dropped (MA rev 498 (2))
     vl dcu_wake "+define+CCV_CTL_WAKE_NO_WB" "" "$PWD/rtl/dcu/dcu_wake.sv" "$PWD/test/dcu/wake_tb.cpp" ;;
+  dcu_mon)
+    vl dcu_mon "" "" "$PWD/rtl/dcu/dcu_mon.sv" "$PWD/test/dcu/mon_tb.cpp" ;;
+  dcu_mon_nprb)   # the control build: the probe port's compare dropped
+    vl dcu_mon "+define+CCV_CTL_MON_NO_PRB" "" "$PWD/rtl/dcu/dcu_mon.sv" "$PWD/test/dcu/mon_tb.cpp" ;;
   dcu_cap)
     vl dcu_cap "" "" "$PWD/rtl/dcu/dcu_cap.sv" "$PWD/test/dcu/cap_tb.cpp" ;;
   dcu_btag)
