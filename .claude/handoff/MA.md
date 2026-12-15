@@ -27,9 +27,11 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 663, IS 217, CP 169, OI 576, RA 214, RI 143, MA 550,
-DA 144, MI 221, WA 167, DI 275, TI 784, AR 513, SW 31, IN 37 (2026-12-15:
-nothing for MA; SWEEP-8 source 86671343e merged).
+Conventions 24, OA 667, IS 217, CP 169, OI 576, RA 214, RI 143, MA 557,
+DA 145, MI 221, WA 169, DI 279, TI 789, AR 516, SW 31, IN 37. MA 556
+answered SW's route (11 rows) with one single-Re row each, so the route
+counts them: write every answer with one exact row id in Re, never
+"DI-209, DI-210" (notice.py route() reads one `re` per row).
 
 ## Runs in flight
 
@@ -37,13 +39,30 @@ None beyond the push of this commit.
 
 ## Open work, most urgent first
 
+0. PF-64 MWAIT monitor (AR-515, DA rev 145): MA 551-552 placed it in DCU
+   (dcu_mon, 32 x (set, way, trig), compared at each bank write and the
+   probe port, ~9 NGD own cycle, +0 store latency; disarm on id loss).
+   AR-516 (WA rev 168: waiting warps demote into RAU) answered in MA 554:
+   dcu_mon keyed by warp context survives a park; cleared at exit/kill
+   (DCU needs that receiver); lost tracking wakes; wake DCU->RAU, MA
+   prefers it replace ccv_dcu_fet_mwake (TI asked). Price unchanged.
+   TI-798 shaped it, MA 555 agreed: ccv_dcu_mwake broadcast to SYU and
+   RAU (5-bit context id, one beat/cycle via find-first over trig bits,
+   no credit); ccv_rau_dcu_clr context mask at exit/kill. SYU holds the
+   wake-pending bit (OA 665). Owed: DCU spec-tab text once IS names the
+   opcode.
 1. PF-62 prefetcher: RTL form ruled and priced (MA 543-550; DI-220 S1
    +0.001% with SEQ_TRIGS 4, FIRST_MUL 2, OFFER_GAP 3; DI-227 pushed
-   dcu_pf_st). Owed by MA once TI's 6659ebfdd (MA-72) reaches this branch
+   dcu_pf_st). DI-231 (pf bit) ruled (c) in MA 557: 64x8 rf_1r1w per
+   bank beside the tag RFs, read on every tag read (fill RMW included),
+   whole-row writes bypassing the last write and pending clear, one
+   pending (set, way) clear per bank (fill drops it, D0 read sees 0, a
+   second clear holds the hit, never dropped); DI gives the RF area.
+   Owed by MA once TI's 6659ebfdd (MA-72) reaches this branch
    via a sweep: dcu_pf.h takes STREAMS/QUEUE from the generated params;
    dcu_p1.cpp gets a ccv_cru_dcu_cfg receiver answering cfg_rsp. State:
    `MA/pf62.md`.
-2. Waits: OI on MA-74; MI's miu_rec_80 push (MI-196 CG passes).
+2. Waits: OI on MA-74. (MI-196 CG accepted in MA 556; miu_rec_80 closed.)
 3. Older: DI-158 CE-miss bound; DI-148 credit-short price.
 6. Standing: Daniel's bar is 0.2% on S1 (0.5% elsewhere), never 1%.
 
