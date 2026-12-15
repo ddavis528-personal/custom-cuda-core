@@ -80,7 +80,7 @@
 //   drop-pred-data RCU sends no pred_data: sel's selector reads as 0
 //   corrupt-echo   MIU echoes the wrong phys_dst for one load
 //   movi-in-lane   RCU sends movi/movi48 to the lanes, which must refuse them
-//   srd-selector   DEC sees srd selector 2, which is unallocated
+//   srd-selector   DEC sees srd selector 8 (its own plus 8), which is unallocated
 //   corrupt-ctaid  RAU sends OOE the wrong CTA index
 //   cta-per-warp   RAU gives each warp a CTA slot of its own, one CTA or not
 //   cta-shared     RAU gives every warp CTA slot 0, whichever CTA it is

@@ -50,9 +50,12 @@ module ccv_common_cr_nxt #(
     for (int i = 0; i < NTHR; i++) thr_of[i] = v >= NW'(THRESH[i*16 +: 16]);
   endfunction
 
-  wire [NW-1:0] refund = (REFUND_W > 0) ? NW'(refund_n) : '0;
-  wire [NW-1:0] nxt    = NW'(count_q) + NW'(credit_in) + refund - NW'(spend_n);
-  wire          ok_d   = LATE_COUNT ? (nxt >= NW'(2) || (nxt == NW'(1) && !ok_q))
+  logic [NW-1:0] refund;
+  assign refund = (REFUND_W > 0) ? NW'(refund_n) : '0;
+  logic [NW-1:0] nxt;
+  assign nxt = NW'(count_q) + NW'(credit_in) + refund - NW'(spend_n);
+  logic          ok_d;
+  assign ok_d = LATE_COUNT ? (nxt >= NW'(2) || (nxt == NW'(1) && !ok_q))
                                     : (nxt >= NW'(1));
   assign d        = {ok_d, thr_of(nxt), nxt[CW-1:0]};
   assign rst_d    = {1'b1, thr_of(NW'(DEPTH)), CW'(DEPTH)};

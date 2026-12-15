@@ -81,6 +81,7 @@ ALWAYS_READERS = {
 GEN_READERS = {
     "tools/gen-event-schema.py": {"tools/check-1c.sh": ["s1c"]},
     "tools/gen-interfaces.py": {},
+    "tools/gen-csr.py": {},
     "tools/gen-ops.py": {},
     "tools/gen-params.py": {"tools/check-1d.sh": ["s1d"], "tools/check-links.sh": ["links"]},
     "tools/gen-payload-spec.py": {},

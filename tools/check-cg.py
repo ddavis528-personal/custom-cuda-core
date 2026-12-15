@@ -588,6 +588,22 @@ def synth_key(cmds, root, version, shim=None):
     return h.hexdigest()
 
 
+def whole_json(path):
+    """Whether `path` holds a whole JSON object: not empty, and starting
+    with { and ending with } (DI-237: a zero-byte entry was served as a hit,
+    and stamp_params died on it). Reads only its two ends."""
+    try:
+        with open(path, "rb") as fh:
+            head = fh.read(64).lstrip()
+            fh.seek(0, os.SEEK_END)
+            n = fh.tell()
+            fh.seek(max(0, n - 64))
+            tail = fh.read().rstrip()
+    except OSError:
+        return False
+    return head[:1] == b"{" and tail[-1:] == b"}"
+
+
 def yosys_json(cmds, out):
     """Yosys `cmds`, then write_json `out`; from the cache if this script on
     these files has run before. One run per key at a time, so a second
@@ -600,10 +616,21 @@ def yosys_json(cmds, out):
                                               shutil.which("yosys")) + ".json")
     with open(hit + ".lock", "w") as lk:
         fcntl.flock(lk, fcntl.LOCK_EX)
+        # An entry that is not a whole netlist is a miss, and goes (DI-237).
+        if os.path.exists(hit) and not whole_json(hit):
+            sys.stderr.write("check-cg: synthesis cache: %s is empty or cut short; "
+                             "synthesising again\n" % os.path.basename(hit))
+            os.remove(hit)
         if not os.path.exists(hit):
             r = run(["yosys", "-q", "-p", "; ".join(list(cmds) + ["write_json %s" % out])])
             if r.returncode:
                 return r
+            # Yosys's write_json does not check its writes: on a full disk it
+            # exits 0 with an empty or cut-short file. Never cache one.
+            if not whole_json(out):
+                return subprocess.CompletedProcess(
+                    r.args, 1, r.stdout, r.stderr + "\nyosys exited 0, but its netlist %s "
+                    "is empty or cut short (a full disk?); not cached\n" % out)
             shutil.copyfile(out, hit + ".tmp")
             os.replace(hit + ".tmp", hit)
             return r
@@ -3268,7 +3295,7 @@ def block_budget(findings, parts, units):
                 wvd += n if f.status == "waived" else 0
                 items.append((n, f))
         extra = ["%d of them repeater control" % ctl] if ctl else []
-        extra += ["%d of them waived as lead or credit flops" % wvd] if wvd else []
+        extra += ["%d of them waived as lead, credit or block flops" % wvd] if wvd else []
         lines.append("block budget: %-8s %6d flops in %d unit(s) at their instances' "
                      "parameters (structural read %.1f s), %.1f allowed, %d auto-waived in its "
                      "modules%s" % (name, el["total"], len(inst), st.seconds, budget, used,
@@ -3279,20 +3306,24 @@ def block_budget(findings, parts, units):
                               for n, f in sorted(items, key=lambda x: -x[0])[:3])
             fails.append("block %s: %d flops auto-waived in its modules%s, over its %g%% of %d "
                          "flops (%.1f); largest: %s"
-                         % (name, used, " (%d by lead or credit waivers)" % wvd if wvd else "",
+                         % (name, used, " (%d by lead, credit or block waivers)" % wvd if wvd else "",
                             BUDGET_PCT, el["total"], budget, worst))
     return lines, fails
 
 
-BLOCK_CHARGED_MARKS = ("lead", "credit")
+# "block": true, flops an architect's ruling charges to the block's 2%
+# that are neither a lead nor a credit capture; it must cite that ruling
+# ("ruling"; DI-238, MA rev 564: dcu_mon's valid and trigger flops).
+BLOCK_CHARGED_MARKS = ("lead", "credit", "block")
 
 
 def block_charged(f):
     """A finding a block-charged waiver took: "lead": true, flops holding
     an interface lead signal (Daniel's ruling on RI-15, RA rev 87), or
     "credit": true, flops capturing a credit-return pulse (on RI-14, RA rev
-    88). Waived in their module, their flops still count against the
-    block's 2%."""
+    88), or "block": true, flops an architect's ruling, cited in the
+    waiver's "ruling", charges to the block (DI-238, MA rev 564). Waived
+    in their module, their flops still count against the block's 2%."""
     w = getattr(f, "waiver", None)
     return (f.status == "waived" and w is not None
             and any(w.get(k) is True for k in BLOCK_CHARGED_MARKS))
@@ -3495,6 +3526,10 @@ def policy(findings, modules, units, waivers, ratchet, baseline=RATCHET_BASELINE
             if k in w and not isinstance(w[k], bool):
                 fails.append("waiver %s %s %s: %s is %r, not true or false"
                              % (w.get("module"), w.get("rule"), w.get("target"), k, w[k]))
+        if w.get("block") is True and not str(w.get("ruling") or "").strip():
+            fails.append("waiver %s %s %s: \"block\": true charges the block's %g%% only on "
+                         "an architect's ruling; name it in \"ruling\""
+                         % (w.get("module"), w.get("rule"), w.get("target"), BUDGET_PCT))
         if w.get("rule") not in WAIVER_RULES:
             fails.append("waiver %s: rule %r is not one a waiver may name (%s)"
                          % (w, w.get("rule"), ", ".join(WAIVER_RULES)))
@@ -3890,7 +3925,7 @@ def charged_budget_selftest(expect):
             globals()["block_parts"] = lambda *a, t=total: (
                 t, [("cg_fx_cr", 1, {}, "fx_cr")], [], type("st", (), {"seconds": 0.0}))
             _, bf = block_budget(fs, [("fx_cr", "cg_fx_cr", [], [])], [_U()])
-            expect(bool(bf) == over and (not over or any("8 by lead or credit waivers" in x
+            expect(bool(bf) == over and (not over or any("8 by lead, credit or block waivers" in x
                                                          and "11 flops" in x for x in bf)),
                    "a block of %d flops with 3 auto-waived and 8 credit-waived flops: %s"
                    % (total, bf))
@@ -4425,11 +4460,24 @@ def selftest():
                 "by": "TI", "date": "2026-11-06"}, **d_most)
     fails, fs = run_policy(("cg_fx_form", "cg_fx_wide"), [dict(w_d, lead=True)], parts=[p_wv])
     expect(any(f.status == "waived" for f in has("CG-1", "cg_fx_form", "d_q", fs))
-           and any("block fx_wv" in x and "by lead or credit waivers" in x for x in fails),
+           and any("block fx_wv" in x and "by lead, credit or block waivers" in x for x in fails),
            "a block over its 2%% with a lead waiver's flops passed: %s" % fails)
     fails, _ = run_policy(("cg_fx_form", "cg_fx_wide"), [dict(w_d, credit=True)], parts=[p_wv])
-    expect(any("block fx_wv" in x and "by lead or credit waivers" in x for x in fails),
+    expect(any("block fx_wv" in x and "by lead, credit or block waivers" in x for x in fails),
            "a block over its 2%% with a credit waiver's flops passed: %s" % fails)
+    #     A block waiver ("block": true, DI-238, MA rev 564) is charged the
+    #     same way, and only with the ruling it rests on.
+    fails, fs = run_policy(("cg_fx_form", "cg_fx_wide"),
+                           [dict(w_d, block=True, ruling="MA rev 564")], parts=[p_wv])
+    expect(any(f.status == "waived" for f in has("CG-1", "cg_fx_form", "d_q", fs))
+           and any("block fx_wv" in x and "by lead, credit or block waivers" in x for x in fails)
+           and not any("ruling" in x for x in fails),
+           "a block over its 2%% with a block waiver's flops passed: %s" % fails)
+    fails, _ = run_policy(("cg_fx_form",), [dict(w_d, block=True)])
+    expect(any('"block": true charges' in x for x in fails),
+           "a block waiver without its ruling passed")
+    fails, _ = run_policy(("cg_fx_form",), [dict(w_d, block="yes", ruling="MA rev 564")])
+    expect(any("block is 'yes'" in x for x in fails), "a block mark that is not a boolean passed")
     fails, _ = run_policy(("cg_fx_form", "cg_fx_wide"), [w_d], parts=[p_wv])
     expect(not any("block fx_wv" in x for x in fails),
            "a block was charged a waiver not marked as a lead: %s" % fails)
@@ -4897,6 +4945,40 @@ def selftest():
                           if "DFF" in c["type"].upper()) if not r.returncode else -1)
     expect(widths == [3, 5], "the synthesis cache handed back a netlist after an -I header "
            "changed: %s flops, want [3, 5]" % widths)
+    # 20a. An entry that is not a whole netlist is a miss, synthesised again
+    # and cached whole (DI-237), and Yosys exiting 0 with an empty netlist
+    # fails, with nothing cached.
+    cmd20 = ["read_verilog -sv -I%s %s" % (os.path.relpath(inc, ROOT), os.path.relpath(top, ROOT)),
+             "synth -flatten -top cache_top"]
+    ent = os.path.join(SYNTH_CACHE, synth_key(cmd20, ROOT, _YOSYS_VERSION[0],
+                                              shutil.which("yosys")) + ".json")
+    for cut in (b"", b'{\n  "creator": "Yosys'):
+        with open(ent, "wb") as fh:
+            fh.write(cut)
+        nj = os.path.join(BUILD, "fixture", "cache_cut.json")
+        r = yosys_json(cmd20, nj)
+        got = (sum(1 for c in json.load(open(nj))["modules"]["cache_top"]["cells"].values()
+                   if "DFF" in c["type"].upper()) if not r.returncode else -1)
+        expect(got == 5 and whole_json(ent),
+               "the synthesis cache served a %s entry, or did not cache it whole again: %s flops"
+               % ("zero-byte" if not cut else "cut-short", got))
+    real_run = globals()["run"]
+
+    def empty_run(cmd, cwd=ROOT, **kw):
+        o = [c for c in cmd[-1].split("; ") if c.startswith("write_json ")][0].split(" ", 1)[1]
+        open(o, "w").close()
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+    globals()["run"] = empty_run
+    try:
+        cmd20e = cmd20 + ["# 20a empty"]
+        ente = os.path.join(SYNTH_CACHE, synth_key(cmd20e, ROOT, _YOSYS_VERSION[0],
+                                                   shutil.which("yosys")) + ".json")
+        r = yosys_json(cmd20e, os.path.join(BUILD, "fixture", "cache_empty.json"))
+    finally:
+        globals()["run"] = real_run
+    expect(r.returncode != 0 and not os.path.exists(ente),
+           "Yosys exiting 0 with an empty netlist passed, or was cached: rc %d, cached %s"
+           % (r.returncode, os.path.exists(ente)))
     # 20b. The key is the tree's, not its checkout's: the same files in two
     # roots key the same (a cache made in CI or another worktree hits here),
     # and one changed byte misses.
