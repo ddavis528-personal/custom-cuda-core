@@ -428,3 +428,15 @@
 - re:DI-224 (rev 146): SW route ring; DI-224 (4) closed the coremark128 park-ce FYI (RI-139 (4)) by TI-779 + SWEEP-8, which RI has. No notice (Needs none).
 - TI-806 (1): csr_rsp order fixed to {rdata, done} in 8f72c2a1b, SCOPED PASS 14/34; re:TI-806 rev 147, notice to TI. err bit waits on TI's widening.
 - TI-809: widened csr_rsp side committed 234e3cda2 on gate-scratch/RI-csr atop TI c0cbe0967 (ungated, TI gates all three); re:TI-809 rev 148, notice to TI.
+
+## dm1530: a kill's pairing credits (pushed fc4642d9e, SCOPED PASS)
+Finding: atomkill under RAU's model + CCV_DCU_UE_INJECT=1 + CCV_RAU_DEMOTE=at:N diverged on
+ooe_rcu_map_credit (rtl 0, model 1) at N = 1528/1556/1558 (map queued at the kill: model 2 cycles
+early), 1530 (late map: 1 early), 1560 (map landed in K: 1 early). The RTL matches the spec
+(rcu-arch-migration.md 170-171: drops at K+1 or a cycle after landing, counted in mkc, released a
+cycle later). Fix in the model (sim/rcu/rcu_core.cpp): kd_maps_/kd_cmds_ two-stage pipe, a drop
+found in model cycle c owed from c+2; a killed warp's flopped pick (kpick_) is kept for K's launch
+(dlp at K, as at:1554) and dropped after it only if it did not launch. Sweep 1510..1580 step 2 all
+IDENTICAL. Lock-step scenarios atomkill_at1528/at1530 (control kd-early) and atomkill_at1554
+(control kpick-drop) in test/rcu/run-lockstep.sh; both controls caught; suite 87 PASS; rcu unit
+tests PASS. docs/rcu-model.md updated.
