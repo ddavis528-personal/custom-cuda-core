@@ -21,6 +21,9 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
 none. Last push: fb9d56b1c (SCOPED PASS 34/34): csr_rsp {err, rdata, done}
 (TI-806/809; RI 234e3cda2, WI 309383b05 cherry-picked as 9548566b5), closed
 by TI-812 (rev 803). Before it: 3f927ab8c, part B + CSR map (TI-811).
+Then d92f8544c: ccv_csr_pkg include guard (TI-814, re WI-70). TI-813 confirmed
+WA's err split (CRU drops cold writes; blocks err on RO/reserved/past-window);
+reword csr_map.json's doc line to say so with the next map change.
 Main-checkout backups go to gate-scratch/TI-main.
 
 ## Next, in order
