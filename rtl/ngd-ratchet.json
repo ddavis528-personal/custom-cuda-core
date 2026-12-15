@@ -41,11 +41,12 @@
       "NGD-1": 27.05
     },
     "ooe_sched": {
-      "NGD-3 block_cq03h": 27.05,
+      "NGD-3 block_cq03h": 27.4,
+      "NGD-3 busy_cq03h": 25.8,
       "NGD-3 older_m_cq03h": 25.45,
       "NGD-3 sdep_cq03h": 25.85,
       "NGD-3 sslot_cq03h": 28.25,
-      "NGD-3 wake_cq02h": 25.15
+      "NGD-3 wake_cq02h": 26.5
     }
   },
   "flow": {
