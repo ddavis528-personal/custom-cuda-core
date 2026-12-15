@@ -164,6 +164,11 @@ run "derived params refuse drift" python3 tools/gen-params.py --selftest
 run "generate opcode table" python3 tools/gen-ops.py
 run "opcode table stable"   python3 tools/gen-ops.py --check
 run "opcode table refuses a moved row" python3 tools/gen-ops.py --selftest
+# The CSR map (Q-59; AR 519-521, TI-800..805): ccv_csr_pkg and ccv_csr.h
+# from params/csr_map.json, each window's words, fields, access and reset.
+run "generate csr map"      python3 tools/gen-csr.py
+run "csr map stable"        python3 tools/gen-csr.py --check
+run "csr map refuses a bad word" python3 tools/gen-csr.py --selftest
 run "ISA-sourced params match the pinned ISA" python3 tools/check-isa-params.py
 run "ISA params that should fail do" python3 tools/check-isa-params.py --selftest
 run "interfaces stable"     python3 tools/gen-interfaces.py --check
