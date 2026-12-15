@@ -206,6 +206,11 @@ control dcu_btag xbusy
 # MA rev 234): the first's tag is lost. btag_rmw_rbw catches it first; with
 # the assertions off the value model must.
 control dcu_btag rmwrbw +ccv_assert_off=1
+# The prefetch bits (DI-231): the model without the bypass (the bit the D0
+# read saw) must differ; a held clear taken (btag_clear_held names it first,
+# so with the assertions off the value model must).
+control dcu_btag pfnobyp
+control dcu_btag pfheld +ccv_assert_off=1
 for seed in 1 2 3; do
   bench "dcu_bctl seed $seed" test/dcu/cg-build.sh dcu_bctl "$B/dcu_bctl" -- "$B/dcu_bctl/tb" --seed $seed
 done
@@ -277,6 +282,7 @@ asserts port_nowait dcu_bctl_pnw bctl_ft_one_writer --seed 1
 asserts always_yield dcu_bctl_ayl bctl_fill_held_wait --seed 3 --flood
 asserts credit_plus dcu_bctl bctl_port_overflow --seed 1 --flood --control credit_plus
 asserts rmw_rbw dcu_btag btag_rmw_rbw --control rmwrbw
+asserts clear_held dcu_btag btag_clear_held --control pfheld
 # A fill's write takes the next buffer's line (DI-88): the arrays' model
 # must catch the word read back.
 test/dcu/cg-build.sh dcu_bctl_wds "$B/dcu_bctl_wds" >"$B/dcu_bctl_wds.build.log" 2>&1

@@ -36,6 +36,18 @@
 // RMW asks again, same set, the cycle after its take: its read meets the
 // first's write, which it loses; run with +ccv_assert_off=1, as
 // btag_rmw_rbw names it first) must fail.
+// The prefetch bits (DI-231, MA rev 557): each fill carries its line's bit
+// (mpf); at a lookup's D2 the hit way's bit (pf) must be the set's bit as
+// of then: fills, the write port's zero words and earlier clears included,
+// whatever the D0 read missed. A demand hit dcu_bctl takes (pu, drawn at
+// random on fresh hits) clears its bit unless a clear is held (kb: one
+// pends and cannot write this cycle, a fill writing another set or the
+// write port writing), when the hit is never taken; a fill to the pending
+// clear's set merges it, and one to its way drops it. eu, a cycle after a
+// fill's write, is its victim valid, its bit set, and another line.
+// --control pfnobyp (the model takes the bit the D0 read saw) and --control
+// pfheld (the model takes a held hit and clears it; run with
+// +ccv_assert_off=1, as btag_clear_held names it first) must fail.
 //===----------------------------------------------------------------------===//
 #include "Vdcu_btag.h"
 #include "verilated.h"
@@ -89,6 +101,7 @@ struct Wires {
   uint32_t ms = 0;                  // at D0 (the cycle after its grant): its set,
   unsigned mwy = 0;                 // its way,
   uint64_t me = 0;                  // and its entry, on the wire a cycle on
+  bool mpf = false;                 // with its line's prefetch bit
 };
 
 template <class W> void setBits(W &w, unsigned lo, unsigned n, uint64_t v) {
@@ -112,8 +125,19 @@ struct Bench {
   unsigned cov_multi = 0, cov_miss_inv = 0, cov_same_edge = 0, cov_b2b = 0, cov_hold = 0;
   unsigned cov_xtaken = 0, cov_xbusy = 0, cov_xhit = 0;
   unsigned cov_mgrant = 0, cov_mspare = 0, cov_mlead = 0, cov_mrelook = 0, cov_mb2b = 0, cov_mlook = 0;
+  unsigned cov_pfhit = 0, cov_pfbyp = 0, cov_pfclr = 0, cov_pfheld = 0, cov_pfmerge = 0, cov_pfpend = 0,
+           cov_eu = 0, pfchecked = 0;
   std::array<unsigned, kWays> cov_way{};
-  bool highest = false, wbr = false, xbusy = false, rmwrbw = false;
+  bool highest = false, wbr = false, xbusy = false, rmwrbw = false, pfnobyp = false, pfheld = false;
+  // The prefetch bits: each set's, a bit a way, as of now; the word the last
+  // read saw; the pending clear's set (-1 none); the lookup at D2 now.
+  std::vector<unsigned> pfm = std::vector<unsigned>(kSets);
+  unsigned pfrd = 0;
+  int pend = -1;
+  bool mpfw = false;                     // the granted RMW's bit
+  bool d2 = false;                       // a lookup's result is fresh this cycle
+  uint32_t d2set = 0, rset = 0;          // its set; the last read's set
+  unsigned d2pfr = 0;                    // the word its D0 read saw
 
   // The value model.
   std::vector<Set> mem = std::vector<Set>(kSets);
@@ -129,8 +153,8 @@ struct Bench {
   bool have = false;
   Res want{};
 
-  Bench(const char *vcd_path, bool hi, bool wb, bool xb, bool rr)
-      : highest(hi), wbr(wb), xbusy(xb), rmwrbw(rr) {
+  Bench(const char *vcd_path, bool hi, bool wb, bool xb, bool rr, bool nb, bool ph)
+      : highest(hi), wbr(wb), xbusy(xb), rmwrbw(rr), pfnobyp(nb), pfheld(ph) {
     ctx = std::make_unique<VerilatedContext>();
     ctx->commandArgs(g_argc, g_argv);
     if (vcd_path) ctx->traceEverOn(true);
@@ -164,6 +188,7 @@ struct Bench {
     dut->mc_cc01h = 0;
     dut->mw_cc02h = 0;
     dut->twe_cc02h = 0;
+    dut->pu_cc04h = 0;
     for (unsigned i = 0; i < 4; ++i) edge();
     dut->rst_n = 1;
     edge();   // the flopped reset releases a cycle on (RST-1)
@@ -214,6 +239,7 @@ struct Bench {
     dut->ms_cc02h = mtk ? w.ms : uint32_t(noise >> 13) & (kSets - 1);
     dut->mwy_cc02h = mtk ? w.mwy : unsigned(noise >> 21) & (kWays - 1);
     dut->me_cc03h = mw1 ? prev.me : (noise * 5) & ((uint64_t(1) << kWE) - 1);
+    dut->mpf_cc03h = mw1 ? prev.mpf : (noise >> 29) & 1;
     dut->twe_cc02h = w.twe;
     // The write's set and words follow its lead by a cycle; noise otherwise.
     const bool wr = prev.twe != 0;
@@ -222,11 +248,67 @@ struct Bench {
       for (unsigned k = 0; k < kWPR; ++k)
         setBits(dut->twd_cc03h, r * kWW + k * kWE, kWE,
                 wr ? wordBits(prev.words[0], r, k) : (noise * (r * 4 + k + 1)) & ((uint64_t(1) << kWE) - 1));
+
+    // The prefetch bits at a lookup's D2 (this cycle, before its edge): the
+    // hit way's bit as of now, the hold, and dcu_bctl's take (pu).
+    const bool fw = mset >= 0;                       // a fill writes this cycle
+    const bool kbm = pend >= 0 && (fw ? unsigned(mset) != unsigned(pend) : wr);
+    bool pu = false;
+    unsigned pclr = 0;                               // the way a take clears (one-hot)
+    if (d2 && want.hit) {
+      const unsigned cur = pfnobyp ? d2pfr : pfm[d2set];
+      const bool pfw = cur & want.way;
+      ++pfchecked;
+      cov_pfhit += pfw;
+      cov_pfbyp += ((d2pfr ^ pfm[d2set]) & want.way) != 0;
+      cov_pfpend += pend == int(d2set);
+      if (bool(dut->pf_cc04h) != pfw) {
+        char m[120];
+        std::snprintf(m, sizeof m, "pf differs: set %u way %02x got %d want %d", d2set, want.way,
+                      int(dut->pf_cc04h), int(pfw));
+        fail(m);
+      }
+      if (pfw && kbm) ++cov_pfheld;
+      pu = ((noise >> 33) % 4 != 0 || !noise) && dut->hit_cc04h;
+      if (pu && pfw && kbm && !pfheld) pu = false;   // a held clear: the hit waits
+      // dcu_bctl honours the DUT's own hold, also where a control has the
+      // model diverge (else btag_clear_held stops the run before its count).
+      if (pu && !pfheld && dut->pf_cc04h && dut->kb_cc04h) pu = false;
+      // A fill writing the hit's way this cycle makes the lookup tag-stale:
+      // dcu_bctl takes no such hit.
+      if (fw && unsigned(mset) == d2set && (want.way >> mway & 1)) pu = false;
+      if (pu && pfw) pclr = want.way;
+    }
+    if (bool(dut->kb_cc04h) != kbm) fail("kb differs");
+    dut->pu_cc04h = pu;
+    // eu, a cycle after the fill's write: its victim valid, its bit set, and
+    // another line (as of now, before this edge).
+    const bool euw = fw && mem[mset][mway].st && (pfm[mset] >> mway & 1) && mem[mset][mway].tag != ment.tag;
     edge();
+    if (bool(dut->eu_cc04h) != euw) fail("eu differs");
+    cov_eu += euw;
+    const std::vector<unsigned> pfnow = pfm;
+    // The bits at this edge: the fill's way, the write port's zero word, the
+    // clear (held when pending can't write: --control pfheld clears anyway).
+    if (pend >= 0) {
+      const bool merged = fw && unsigned(mset) == unsigned(pend);
+      cov_pfmerge += merged;
+      if (merged || (!fw && !wr) || (wr && prev.twa == unsigned(pend))) pend = -1;
+    }
+    if (pclr) {
+      ++cov_pfclr;
+      pfm[d2set] &= ~pclr;
+      if (pend < 0 || pfheld) pend = int(d2set);
+    }
+    if (fw) pfm[mset] = (pfm[mset] & ~(1u << mway)) | unsigned(mpfw) << mway;
+    if (wr) pfm[prev.twa] = 0;
 
     // The model's edge: the read (pick of last cycle's leads, at the set its
     // dcu_cap held) before the write (lead last cycle, data this cycle).
     const int pk = pickOf(prev);
+    // The bits this edge's read sees: the word before this edge's writes.
+    const uint32_t nrset = pk >= 0 ? prev.lsi[pk] >> kNB : pk == -2 ? prev.xs : 0;
+    const unsigned npfrd = pfnow[nrset];
     auto doRead = [&] {
       if (pk >= 0) rd = mem[prev.lsi[pk] >> kNB];
       if (pk == -2) rd = mem[prev.xs];
@@ -242,6 +324,7 @@ struct Bench {
         ment.tag = uint32_t(w.me);
         ment.st = unsigned(w.me >> kWT) & 3;
         ment.dirty = (w.me >> (kWT + 2)) & 1;
+        mpfw = w.mpf;
       }
     };
     cov_mspare += mtk && !w.mw;
@@ -281,9 +364,15 @@ struct Bench {
       cov_xhit += pick1 == -2 && r.hit;
       want = r;
       have = true;
-    } else if (have) {
-      ++cov_hold;
+      d2 = true;
+      d2set = rset;
+      d2pfr = pfrd;
+    } else {
+      cov_hold += have;
+      d2 = false;
     }
+    rset = nrset;
+    pfrd = npfrd;
     if (pk >= 0 && wr && prev.twa == prev.lsi[pk] >> kNB) ++cov_same_edge;
     if (pk == -2 && wr && prev.twa == prev.xs) ++cov_same_edge;
     if (wbr) { doWrite(); doRead(); }
@@ -339,8 +428,8 @@ struct Gen {
   }
 };
 
-int run(const std::string &scenario, const char *vcd, bool hi, bool wb, bool xb, bool rr) {
-  Bench b(vcd, hi, wb, xb, rr);
+int run(const std::string &scenario, const char *vcd, bool hi, bool wb, bool xb, bool rr, bool nb, bool ph) {
+  Bench b(vcd, hi, wb, xb, rr, nb, ph);
   Gen g(0xb7a9);
   b.reset();
   const bool rnd = scenario.empty();
@@ -361,12 +450,18 @@ int run(const std::string &scenario, const char *vcd, bool hi, bool wb, bool xb,
   uint32_t mreq = 0;                  // the ask's set
   for (unsigned i = 0; i < n; ++i) {
     Wires w{};
+    // Hot stretches (random mode, every other 2048 cycles): lookups, fills
+    // and writes in four sets, lookups hitting mostly and fills mostly
+    // prefetches', so a clear pends beside a fill or a write, is held, merges
+    // and is looked up again (DI-231).
+    const bool hot = rnd && (i / 2048) % 2;
+    auto hset = [&] { return hot ? (g.below(4) * 13 + 5) & (kSets - 1) : g.below(kSets); };
     unsigned rate = scenario == "idle" ? 0 : scenario == "medium" ? (i % 3 == 0 ? 9 : 0)
                     : scenario == "high" ? 9 : ((i / 64) % 2 ? 9 : 3);
     for (unsigned s = 0; s < kSlots; ++s) {
       const bool v = g.below(10) < rate && (rnd || s == 0 || g.below(4) == 0);
       // A lookup names this bank half the time in random mode.
-      const uint32_t set = g.below(kSets);
+      const uint32_t set = hset();
       const uint32_t bank = rnd ? (g.below(2) ? kBank : g.below(8)) : kBank;
       if (v) {
         w.rv |= 1u << s;
@@ -382,10 +477,14 @@ int run(const std::string &scenario, const char *vcd, bool hi, bool wb, bool xb,
         // draws from the tag pool (hits, misses and invalid-way matches).
         uint32_t tag = g.tag();
         const Set &x = b.mem[last.lsi[s] >> kNB];
-        if (!rnd && g.below(10) < 9) {
-          const unsigned w0 = g.below(kWays);
+        if ((!rnd || hot) && g.below(10) < 9) {
+          // Hot: a prefetched line (its bit set) mostly.
+          const unsigned w0 = g.below(kWays), pfs = hot && g.below(3) ? b.pfm[last.lsi[s] >> kNB] : 0;
           for (unsigned k = 0; k < kWays; ++k)
-            if (x[(w0 + k) % kWays].st) { tag = x[(w0 + k) % kWays].tag; break; }
+            if (x[(w0 + k) % kWays].st && (!pfs || (pfs >> (w0 + k) % kWays & 1))) {
+              tag = x[(w0 + k) % kWays].tag;
+              break;
+            }
         }
         w.pa[s] = uint64_t(tag) << kWS | last.lsi[s];
       }
@@ -426,12 +525,13 @@ int run(const std::string &scenario, const char *vcd, bool hi, bool wb, bool xb,
         for (unsigned k = 0; k < kWays; ++k)
           if (k != w.mwy && x[k].st && x[k].tag == e.tag) e.st = 0;
         w.me = uint64_t(e.tag) | uint64_t(e.st) << kWT | uint64_t(e.dirty) << (kWT + 2);
+        w.mpf = hot ? g.below(4) != 0 : g.below(2);
         w.mw = b.rmwrbw || g.below(4) != 0;
         if (b.rmwrbw || !w.mw) mask = true;
-      } else if (!mask && g.below(rnd ? 6 : 24) == 0) {
+      } else if (!mask && g.below(hot ? 2 : rnd ? 6 : 24) == 0) {
         mask = true;
         mreq = g.below(2) && b.prev.rv ? (b.prev.lsi[__builtin_ctz(b.prev.rv)] >> kNB) & (kSets - 1)
-                                       : g.below(kSets);
+                                       : hset();
       }
       w.mc = mask;
       if (mask && b.pickOf(w) != -3)     // the port is a lead's or a relook's: it waits
@@ -447,7 +547,7 @@ int run(const std::string &scenario, const char *vcd, bool hi, bool wb, bool xb,
     // and a read meet at one edge.
     if (rnd && g.below(6) == 0) {
       w.twe = 1 + g.below(3);
-      w.twa = g.below(2) && b.prev.rv ? (b.prev.lsi[__builtin_ctz(b.prev.rv)] >> kNB) : g.below(kSets);
+      w.twa = g.below(2) && b.prev.rv ? (b.prev.lsi[__builtin_ctz(b.prev.rv)] >> kNB) : hset();
       // Keep a line in one way: the RF a write leaves alone keeps its ways.
       Set x = g.set();
       const Set &cur = b.mem[w.twa];
@@ -474,18 +574,21 @@ int run(const std::string &scenario, const char *vcd, bool hi, bool wb, bool xb,
   for (unsigned c : b.cov_way) cov_ways &= c > 0;
   if (rnd && (!b.cov_multi || !b.cov_miss_inv || !b.cov_same_edge || !b.cov_b2b || !b.cov_hold || !cov_ways ||
               !b.cov_xtaken || !b.cov_xbusy || !b.cov_xhit || !b.cov_mgrant || !b.cov_mspare ||
-              !b.cov_mlead || !b.cov_mrelook || !b.cov_mb2b || !b.cov_mlook)) {
+              !b.cov_mlead || !b.cov_mrelook || !b.cov_mb2b || !b.cov_mlook || !b.cov_pfhit || !b.cov_pfbyp ||
+              !b.cov_pfclr || !b.cov_pfheld || !b.cov_pfmerge || !b.cov_pfpend || !b.cov_eu)) {
     std::fprintf(stderr, "btag: coverage: several slots %u, invalid-way tag matches %u, same-edge writes %u, back to back %u, holds %u, every way hit %d, relooks taken %u, held off by a lead %u, hit %u\n",
                  b.cov_multi, b.cov_miss_inv, b.cov_same_edge, b.cov_b2b, b.cov_hold, cov_ways,
                  b.cov_xtaken, b.cov_xbusy, b.cov_xhit);
     std::fprintf(stderr, "btag: coverage: RMWs %u, spare reads %u, waiting on a lead %u, on a relook %u, same set back to back %u, beside a lookup of the set %u\n",
                  b.cov_mgrant, b.cov_mspare, b.cov_mlead, b.cov_mrelook, b.cov_mb2b, b.cov_mlook);
+    std::fprintf(stderr, "btag: coverage: prefetch hits %u, bits a bypass changed %u, clears %u, held %u, merged %u, lookups of the pending set %u, evicted unused %u\n",
+                 b.cov_pfhit, b.cov_pfbyp, b.cov_pfclr, b.cov_pfheld, b.cov_pfmerge, b.cov_pfpend, b.cov_eu);
     ++b.fails;
   }
   const char *ctl = hi ? " control highest:" : wb ? " control wbr:" : xb ? " control xbusy:"
-                  : rr ? " control rmwrbw:" : ":";
-  std::printf("btag%s %s: %llu cycles, %u values checked, %u mismatches: %s\n", ctl,
-              rnd ? "random" : scenario.c_str(), (unsigned long long)b.cyc, b.checked, b.fails,
+                  : rr ? " control rmwrbw:" : nb ? " control pfnobyp:" : ph ? " control pfheld:" : ":";
+  std::printf("btag%s %s: %llu cycles, %u values checked (%u prefetch bits), %u mismatches: %s\n", ctl,
+              rnd ? "random" : scenario.c_str(), (unsigned long long)b.cyc, b.checked, b.pfchecked, b.fails,
               b.fails ? "FAIL" : "PASS");
   return b.fails ? 1 : 0;
 }
@@ -497,13 +600,15 @@ int main(int argc, char **argv) {
   g_argv = argv;
   std::string scenario;
   const char *vcd = nullptr;
-  bool hi = false, wb = false, xb = false, rr = false;
+  bool hi = false, wb = false, xb = false, rr = false, nb = false, ph = false;
   for (int i = 1; i + 1 < argc; ++i)
     if (!std::strcmp(argv[i], "--control")) {
       if (!std::strcmp(argv[i + 1], "highest")) hi = true;
       else if (!std::strcmp(argv[i + 1], "wbr")) wb = true;
       else if (!std::strcmp(argv[i + 1], "xbusy")) xb = true;
       else if (!std::strcmp(argv[i + 1], "rmwrbw")) rr = true;
+      else if (!std::strcmp(argv[i + 1], "pfnobyp")) nb = true;
+      else if (!std::strcmp(argv[i + 1], "pfheld")) ph = true;
       else {
         std::fprintf(stderr, "btag: unknown control %s\n", argv[i + 1]);
         return 2;
@@ -518,5 +623,5 @@ int main(int argc, char **argv) {
         return 2;
       }
     }
-  return run(scenario, vcd, hi, wb, xb, rr);
+  return run(scenario, vcd, hi, wb, xb, rr, nb, ph);
 }

@@ -61,6 +61,21 @@
 // tag: a fill's W takes the bank, so no grant comes in the cycle after one,
 // and no read in the cycle an RMW writes (asserted: btag_rmw_rbw).
 //
+// The prefetch bits (DI-231; MA rev 557, option (c)): a 64x8 RF beside
+// the tag RFs, a bit a way, set when a prefetch's fill writes the way (mpf
+// with me) and read in lockstep with every tag read, the fill's RMW
+// included. Rows are written whole, so each write path carries the set's
+// bits as of then: the D0 read misses the writes of its own and the next
+// cycle, and the fill's read its W's, so both bypass the last writes (two
+// held rows) and the pending clear. At a lookup's D2 the hit way's bit is
+// pf; dcu_bctl's take of that hit (pu) clears it. One clear pends a bank:
+// it writes in the next cycle neither a fill nor the write port writes,
+// a fill to its set merges it (the fill's row carries it; one to its way
+// drops it), and while it pends a second clear is held (kb) and that hit
+// waits a cycle (asserted: btag_clear_held). A fill's victim that was
+// valid, a prefetch's and another line is eu, a cycle after the write
+// (the victim's tag against the fill's, XORed and flopped at W).
+//
 // The RFs run on one array clock gate (ccv_common_array_cg, MACRO-4), open
 // only on an edge that reads or writes them.
 //
@@ -109,6 +124,7 @@ module dcu_btag #(
   input  logic [WR-1:0]          ms_cc02h,
   input  logic [WWY-1:0]         mwy_cc02h,
   input  logic [WE-1:0]          me_cc03h,
+  input  logic                   mpf_cc03h,      // the fill's line is a prefetch's (DI-231)
   // The write port: twe a cycle ahead of the set and the words (slice 2).
   input  logic [NRF-1:0]         twe_cc02h,
   input  logic [WR-1:0]          twa_cc03h,
@@ -117,7 +133,16 @@ module dcu_btag #(
   output logic                   hit_cc04h,
   output logic [WAYS-1:0]        way_cc04h,      // one-hot, 0 on a miss
   output logic [1:0]             st_cc04h,       // the hit way's state
-  output logic                   dty_cc04h       // the hit way's dirty
+  output logic                   dty_cc04h,      // the hit way's dirty
+  // The prefetch bits (DI-231, MA rev 557): the hit way's bit at D2; dcu_bctl's
+  // use of that hit at D2 (a demand hit taken: it clears the bit); the hold
+  // (a clear pends and cannot write this cycle: a hit whose bit is set is
+  // held a cycle, never taken); a fill evicting a prefetched line no demand
+  // used, a cycle after the fill's tag write.
+  output logic                   pf_cc04h,
+  input  logic                   pu_cc04h,
+  output logic                   kb_cc04h,
+  output logic                   eu_cc04h
 );
 
   // rst_n flopped before any use (RST-1), inverted after the flop.
@@ -224,16 +249,18 @@ module dcu_btag #(
 
   // The RFs' clock (MACRO-4; TI-614/615): one array gate for both, open on
   // exactly the edges an RF uses, a read (re, D0) or a write (rwe, W+1 or a
-  // twe write), all from this module's flops (CG-5). Its DCGE is 100%
+  // twe write; the prefetch bits' a cycle later, lw1), all from this
+  // module's flops (CG-5). Its DCGE is 100%
   // against the two-macro floor, 71.4%. Its test_en (scan) is tied off here
   // until DCU's RTL has a top module to port it to (params/bist.json), as
   // the RFs' scan_en is left at its default.
-  logic  acg_en_cc03h;
-  assign acg_en_cc03h = re_cc02h || |rwe_cc03h;
+  logic  l1v_q_cc04h;              // the prefetch bits' write (below)
+  logic  acg_en_cc04h;
+  assign acg_en_cc04h = re_cc02h || |rwe_cc03h || l1v_q_cc04h;
   logic rf_clk;
   ccv_common_array_cg u_acg (
     .clk    (dcu_core_clk),
-    .en     (acg_en_cc03h),
+    .en     (acg_en_cc04h),
     .test_en(1'b0),
     .gclk   (rf_clk)
   );
@@ -277,13 +304,15 @@ module dcu_btag #(
   end
 
   // The result, under the read's flop a cycle on: one clock gate. The way
-  // twice (* keep *): way_q only for the output, ws_q for the select, so
-  // way_q's paths are the output's 0 (NGD-7).
+  // three times (* keep *): way_q only for the output, ws_q for the state
+  // and dirty select, wp_q for the prefetch bit's, so way_q's paths are the
+  // output's 0 and each select's its own (NGD-7).
   logic res_en_cc03h;
   assign res_en_cc03h = v_cc03h;
   logic [1:0]      hh_q_cc04h;     // the hit, by half of the ways
   (* keep *) logic [WAYS-1:0] way_q_cc04h;
   (* keep *) logic [WAYS-1:0] ws_q_cc04h;
+  (* keep *) logic [WAYS-1:0] wp_q_cc04h;   // the prefetch bit's select (below)
   logic [WAYS-1:0]   dv_q_cc04h;     // each way's dirty, valid ways only
   logic [2*WAYS-1:0] sts_q_cc04h;     // each way's state
   always_ff @(posedge dcu_core_clk) begin
@@ -291,6 +320,7 @@ module dcu_btag #(
       hh_q_cc04h  <= {|wh_cc03h[WAYS-1:WAYS/2], |wh_cc03h[WAYS/2-1:0]};
       way_q_cc04h <= wh_cc03h;
       ws_q_cc04h   <= wh_cc03h;
+      wp_q_cc04h   <= wh_cc03h;
       dv_q_cc04h   <= dv_cc03h;
       for (int w = 0; w < WAYS; w++) sts_q_cc04h[2*w +: 2] <= rd_cc03h[w*WE + WT +: 2];
     end
@@ -302,6 +332,267 @@ module dcu_btag #(
   assign hit_cc04h = |hh_q_cc04h;
   assign way_cc04h = way_q_cc04h;
   assign dty_cc04h = |(ws_q_cc04h & dv_q_cc04h);
+
+  // ---- The prefetch bits (DI-231; MA rev 557, option (c)) --------------------
+  // A 64 x 8 RF beside the tag RFs, a set's word one bit a way, read at the
+  // tag RFs' read address on their read enable and clock (the fill's RMW
+  // read too), written a whole word at a time a cycle after the write is
+  // decided, from the last write's flops (lw1), so the write data is flops
+  // alone and the read word reaches only flops (NGD-8). A D0 read misses
+  // the writes decided in the cycle before, its own and the next (the
+  // macro returns the old word on a same-edge write): the older two, kept
+  // in lw1 and lw2 at D1, correct the read word into one flop there, and
+  // the newest, the write at D1, is lw1 at D2; a fill's read (at W) misses
+  // those of W-1 and W (lw2 and lw1 at W+1). One clear a bank pends (pc):
+  // written in the first cycle neither a fill nor the write port writes,
+  // merged into a fill to its set (whose way's bit the fill sets, so a fill
+  // to its way drops it), and read by every bypass as the newest word of
+  // its set. The write port (the bench's preload) writes a zero word.
+  logic [WAYS-1:0] prd_cc03h;       // the read word, a cycle after D0
+  logic            pwe_cc04h;
+  logic [WR-1:0]   pwa_cc04h;
+  logic [WAYS-1:0] pwd_cc04h;
+
+  // The pending clear: its valid (declared above), set and the set's whole
+  // new word.
+  logic [WR-1:0]   pcs_q_cc04h;
+  (* keep *) logic [WAYS-1:0] pcr_q_cc04h;
+  // The D2 word's registers drive pf and reach the clear's flops past the
+  // output's 12 NGD, so each is copied (* keep *), the copy (o) for pf
+  // alone (NGD-7).
+  (* keep *) logic [WAYS-1:0] pcro_q_cc04h, l1ro_q_cc04h;
+  // The last two writes (lw1 the newer): valid, set, word.
+  logic            pcv_q_cc04h;     // a clear pends
+  logic            l2v_q_cc04h;
+  logic            v_q_cc04h;       // a lookup at D2
+  logic [WR-1:0]   rs_q_cc04h;      // its set
+  logic [WR-1:0]   l1s_q_cc04h, l2s_q_cc04h;
+  (* keep *) logic [WAYS-1:0] l1r_q_cc04h;
+  logic [WAYS-1:0] l2r_q_cc04h;
+
+  // At W+1: the fill's word, the read word made current (the pending
+  // clear's word, else the newer of the two writes the read missed, by
+  // set) with the fill's way set to the fill's bit (mpf), into lw1.
+  logic fpc_cc04h, fl1_cc04h, fl2_cc04h, frd_cc04h;
+  assign fpc_cc04h = pcv_q_cc04h && pcs_q_cc04h == mwa_q_cc03h;
+  assign fl1_cc04h = !fpc_cc04h && l1v_q_cc04h && l1s_q_cc04h == mwa_q_cc03h;
+  assign fl2_cc04h = !fpc_cc04h && !fl1_cc04h && l2v_q_cc04h && l2s_q_cc04h == mwa_q_cc03h;
+  assign frd_cc04h = !fpc_cc04h && !fl1_cc04h && !fl2_cc04h;
+  // The write: the fill's, else the write port's (a zero word), else the
+  // pending clear's.
+  logic tw_cc03h, pw_cc04h;
+  assign tw_cc03h  = |we_q_cc03h;
+  assign pw_cc04h  = pcv_q_cc04h && !mwe_q_cc03h && !tw_cc03h;
+  assign pwe_cc04h = mwe_q_cc03h || tw_cc03h || pcv_q_cc04h;
+  // The write port's set (late, an input) passes one mux, as into the tag
+  // RFs' waddr (NGD-8); the fill and the write port never write together
+  // (asserted: btag_rmw_one_writer).
+  assign pwa_cc04h = tw_cc03h ? twa_cc03h
+                              : (mwa_q_cc03h & {WR{mwe_q_cc03h}}) | (pcs_q_cc04h & {WR{pw_cc04h}});
+  // The write's word (into lw1, whose flops write the RF next cycle).
+  always_comb begin
+    for (int w = 0; w < WAYS; w++)
+      pwd_cc04h[w] = (mwe_q_cc03h && !mwd_q_cc03h[w]
+                      && ((prd_cc03h[w] && frd_cc04h) || (l1r_q_cc04h[w] && fl1_cc04h)
+                          || (l2r_q_cc04h[w] && fl2_cc04h) || (pcr_q_cc04h[w] && fpc_cc04h)))
+                  || (mpf_cc03h && mwe_q_cc03h && mwd_q_cc03h[w])
+                  || (pcr_q_cc04h[w] && pw_cc04h);
+  end
+
+  ccv_common_rf_1r1w #(.W(WAYS), .D(1 << WR)) u_prf (
+    .clk   (rf_clk),
+    .re    (re_cc02h),
+    .raddr (ra_cc02h),
+    .rdata (prd_cc03h),
+    .we    (l1v_q_cc04h),
+    .waddr (l1s_q_cc04h),
+    .wdata (l1r_q_cc04h)
+  );
+
+  // Evicted unused (the model's onEvictUnused): at W the victim's tag (the
+  // fill's way's, from the RMW read) XORed with the fill's, ORed by fours,
+  // and the victim's valid and bit, flopped; at W+1 eu is a difference
+  // under that valid and bit. One gate, open on a fill and the cycle after
+  // (so eu is a pulse).
+  localparam int NXG = (WT + 3) / 4;
+  logic [WT-1:0]  vt_cc03h;
+  logic [NXG-1:0] exg_cc03h;
+  always_comb begin
+    vt_cc03h  = '0;
+    exg_cc03h = '0;
+    for (int w = 0; w < WAYS; w++)
+      vt_cc03h = vt_cc03h | (rd_cc03h[w*WE +: WT] & {WT{mwd_q_cc03h[w]}});
+    for (int t = 0; t < WT; t++)
+      exg_cc03h[t/4] = exg_cc03h[t/4] | (vt_cc03h[t] ^ me_cc03h[t]);
+  end
+  logic evp_cc04h;
+  // The victim's bit, from the fill set's current word (the pending clear's,
+  // else the newer missed write's, else the read word), each source reduced
+  // at the victim way before the select.
+  logic evr_cc03h, evl_cc04h, ev2_cc04h, evc_cc04h;
+  assign evr_cc03h = |(mwd_q_cc03h & vl_cc03h & prd_cc03h);
+  assign evl_cc04h = |(mwd_q_cc03h & vl_cc03h & l1r_q_cc04h);
+  assign ev2_cc04h = |(mwd_q_cc03h & vl_cc03h & l2r_q_cc04h);
+  assign evc_cc04h = |(mwd_q_cc03h & vl_cc03h & pcr_q_cc04h);
+  assign evp_cc04h = mwe_q_cc03h && ((evr_cc03h && frd_cc04h) || (evl_cc04h && fl1_cc04h)
+                                     || (ev2_cc04h && fl2_cc04h) || (evc_cc04h && fpc_cc04h));
+  logic           evp_q_cc04h;
+  logic [NXG-1:0] exg_q_cc04h;
+  // (Flopped under the write history's gate, below: a fill opens it, and
+  // the cycle after, which drops evp.)
+  assign eu_cc04h = evp_q_cc04h && |exg_q_cc04h;
+
+  // The pending clear's next valid and set (below), and the hold's next
+  // value: a clear pends next cycle and does not leave then (the fill
+  // granted now writes another set, or the write port writes).
+  logic            pfi_cc04h;       // pf, for this module's own logic (below)
+  logic            cap_cc04h, pfree_cc04h, pd_en_cc04h;
+  logic            pcvn_cc04h;
+  logic            kbn_cc04h, kb_q_cc04h;
+  assign pcvn_cc04h = cap_cc04h || (pcv_q_cc04h && !pfree_cc04h);
+  // (Compared against each source, so the set's flops keep their enable.)
+  assign kbn_cc04h  = pcvn_cc04h && ((mg_q_cc02h && mw_cc02h)
+                                     ? (pd_en_cc04h ? ms_cc02h != rs_q_cc04h : ms_cc02h != pcs_q_cc04h)
+                                     : |twe_cc02h);
+
+  // The write history, the pending clear's valid, the hold and the evicted
+  // unused flops: one gate, open on a write, the cycle after and a
+  // lookup's D2 whose hit bit is set (a clear's capture needs it). A clear
+  // pending writes (pwe), so the hold, 0 with no clear, is never stale.
+  logic hs_en_cc04h;
+  assign hs_en_cc04h = pwe_cc04h || l1v_q_cc04h || (v_q_cc04h && pfi_cc04h);
+  always_ff @(posedge dcu_core_clk) begin
+    if (rst_r01h) begin
+      l1v_q_cc04h <= 1'b0;
+      pcv_q_cc04h <= 1'b0;
+      kb_q_cc04h  <= 1'b0;
+      evp_q_cc04h <= 1'b0;
+    end else if (hs_en_cc04h) begin
+      evp_q_cc04h <= evp_cc04h;
+      l1v_q_cc04h <= pwe_cc04h;
+      pcv_q_cc04h <= pcvn_cc04h;
+      kb_q_cc04h  <= kbn_cc04h;
+    end
+  end
+  always_ff @(posedge dcu_core_clk) begin
+    if (hs_en_cc04h) begin
+      exg_q_cc04h <= exg_cc03h;
+      l1s_q_cc04h <= pwa_cc04h;
+      l1r_q_cc04h <= pwd_cc04h;
+      l1ro_q_cc04h <= pwd_cc04h;
+    end
+  end
+  logic l2_en_cc04h;
+  assign l2_en_cc04h = l1v_q_cc04h || l2v_q_cc04h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (rst_r01h)         l2v_q_cc04h <= 1'b0;
+    else if (l2_en_cc04h) l2v_q_cc04h <= l1v_q_cc04h;
+  end
+  always_ff @(posedge dcu_core_clk) begin
+    if (l2_en_cc04h) begin
+      l2s_q_cc04h <= l1s_q_cc04h;
+      l2r_q_cc04h <= l1r_q_cc04h;
+    end
+  end
+
+  // D1: the lookup's set (the RF address), from the line PA's select, the
+  // read word made current by the last two writes, and which word is its
+  // set's newest at D2 (the pending clear's, the write now's, else that
+  // one), so D2's select is flops alone; flopped for D2 under one gate
+  // with the lookup's valid.
+  logic [WR-1:0] rs_cc03h;
+  always_comb begin
+    rs_cc03h = xl_cc03h[NB +: WR] & {WR{xg_q_cc03h}};
+    for (int s = 0; s < SLOTS; s++)
+      if (pk_q_cc03h[s]) rs_cc03h = rs_cc03h | pa_cc03h[s*WL + NB +: WR];
+  end
+  // The newest word of the set at D2: a clear captured now on it (mcp), the
+  // write now (ml1, by each writer's set, so the write port's late set skips
+  // pwa's mux), the held clear's (mpq: held, so its word stays; a write now
+  // to its set frees it and is newer), else the older word, chosen here
+  // (lw1's, lw2's, else the read word) into one flop.
+  logic mcp_cc03h, mpq_cc03h, ml1_cc03h;
+  assign mcp_cc03h = cap_cc04h && rs_q_cc04h == rs_cc03h;
+  assign mpq_cc03h = kb_q_cc04h && pcs_q_cc04h == rs_cc03h;
+  assign ml1_cc03h = (tw_cc03h && twa_cc03h == rs_cc03h) || (mwe_q_cc03h && mwa_q_cc03h == rs_cc03h)
+                  || (pw_cc04h && pcs_q_cc04h == rs_cc03h);
+  // (lw1's and lw2's set compares inline: read only by ow_q)
+  logic [WAYS-1:0] ow_cc03h;
+  assign ow_cc03h = (l1v_q_cc04h && l1s_q_cc04h == rs_cc03h) ? l1r_q_cc04h
+                  : (l2v_q_cc04h && l2s_q_cc04h == rs_cc03h) ? l2r_q_cc04h : prd_cc03h;
+  logic dg_en_cc03h;
+  assign dg_en_cc03h = v_cc03h || v_q_cc04h;
+  (* keep *) logic [WAYS-1:0] ow_q_cc04h, owo_q_cc04h;
+  (* keep *) logic            spc_q_cc04h, sl1_q_cc04h, sow_q_cc04h;
+  (* keep *) logic            spco_q_cc04h, sl1o_q_cc04h, sowo_q_cc04h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (rst_r01h)         v_q_cc04h <= 1'b0;
+    else if (dg_en_cc03h) v_q_cc04h <= v_cc03h;
+  end
+  always_ff @(posedge dcu_core_clk) begin
+    if (dg_en_cc03h) begin
+      rs_q_cc04h  <= rs_cc03h;
+      ow_q_cc04h  <= ow_cc03h;
+      owo_q_cc04h <= ow_cc03h;
+      spc_q_cc04h <= mcp_cc03h || (mpq_cc03h && !ml1_cc03h);
+      sl1_q_cc04h <= !mcp_cc03h && ml1_cc03h;
+      sow_q_cc04h <= !mcp_cc03h && !ml1_cc03h && !mpq_cc03h;
+      spco_q_cc04h <= mcp_cc03h || (mpq_cc03h && !ml1_cc03h);
+      sl1o_q_cc04h <= !mcp_cc03h && ml1_cc03h;
+      sowo_q_cc04h <= !mcp_cc03h && !ml1_cc03h && !mpq_cc03h;
+    end
+  end
+
+  // D2: the lookup set's word made current, by D1's one-hot select. The hit
+  // way's bit is pf (by the hit's third kept copy, wp_q). A fill writing
+  // the lookup's way this cycle makes the lookup tag-stale (dcu_bctl
+  // relooks it), so its bit is left out of pf (the fill's inputs would run
+  // straight to the output); the word the pending clear keeps takes it.
+  logic [WAYS-1:0] db_cc04h;
+  assign db_cc04h = (pcr_q_cc04h & {WAYS{spc_q_cc04h}})
+                  | (l1r_q_cc04h & {WAYS{sl1_q_cc04h}})
+                  | (ow_q_cc04h  & {WAYS{sow_q_cc04h}});
+  // pf, from the copies; pfi, the same bit from the originals, for the
+  // clear's logic.
+  logic [WAYS-1:0] dbo_cc04h;
+  assign dbo_cc04h = (pcro_q_cc04h & {WAYS{spco_q_cc04h}})
+                   | (l1ro_q_cc04h & {WAYS{sl1o_q_cc04h}})
+                   | (owo_q_cc04h  & {WAYS{sowo_q_cc04h}});
+  assign pf_cc04h = |(dbo_cc04h & wp_q_cc04h);
+  assign pfi_cc04h = |(db_cc04h & wp_q_cc04h);
+
+  // The hold, from its flop.
+  assign kb_cc04h = kb_q_cc04h;
+
+  // The pending clear. Captured on a demand hit dcu_bctl takes (pu) whose
+  // bit is set, unless a fill writes that way this cycle (the fill wins);
+  // its word is the set's current one (with this cycle's fill or write-port
+  // word in it) less the hit way's bit. Freed when written, when a fill to
+  // its set merges it, or when the write port zeroes its set.
+  logic dfm_cc04h, dtw_cc04h;
+  assign dfm_cc04h   = mwe_q_cc03h && mwa_q_cc03h == rs_q_cc04h;
+  assign dtw_cc04h   = tw_cc03h && twa_cc03h == rs_q_cc04h;
+  assign cap_cc04h   = v_q_cc04h && pu_cc04h && pfi_cc04h && !kb_q_cc04h
+                    && !(dfm_cc04h && |(mwd_q_cc03h & wp_q_cc04h));
+  assign pfree_cc04h = pw_cc04h || (mwe_q_cc03h && mwa_q_cc03h == pcs_q_cc04h)
+                    || (tw_cc03h && twa_cc03h == pcs_q_cc04h);
+  logic [WAYS-1:0] dcr_cc04h;       // the set's word now, less the hit way
+  always_comb begin
+    for (int w = 0; w < WAYS; w++)
+      dcr_cc04h[w] = !wp_q_cc04h[w] && !dtw_cc04h
+                  && (dfm_cc04h && mwd_q_cc03h[w] ? mpf_cc03h : db_cc04h[w]);
+  end
+  // The clear's set and word, written on a lookup's D2 whose hit bit is set
+  // when no clear is held (every capture; a clear held keeps them, one not
+  // held leaves this cycle, so a write without a capture is never read).
+  assign pd_en_cc04h = v_q_cc04h && pfi_cc04h && !kb_q_cc04h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (pd_en_cc04h) begin
+      pcs_q_cc04h <= rs_q_cc04h;
+      pcr_q_cc04h <= dcr_cc04h;
+      pcro_q_cc04h <= dcr_cc04h;
+    end
+  end
 
   // A line is in one way of its set (the model's find(); slice 2's fills
   // keep it so).
@@ -316,6 +607,10 @@ module dcu_btag #(
   // write, MA rev 234), and the write port idle then.
   `CCV_ASSERT(btag_rmw_rbw, !(mwe_q_cc03h && mg_q_cc02h))
   `CCV_ASSERT(btag_rmw_one_writer, !(mwe_q_cc03h && |we_q_cc03h))
+  // dcu_bctl takes a hit (pu) only on a lookup's hit, and never one whose
+  // bit is set while a clear is held (MA rev 557: that hit waits a cycle).
+  `CCV_ASSERT(btag_use_hit, !(pu_cc04h && !(v_q_cc04h && hit_cc04h)))
+  `CCV_ASSERT(btag_clear_held, !(pu_cc04h && pf_cc04h && kb_cc04h))
 
 endmodule
 `undef CCV_CLK
