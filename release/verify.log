@@ -56,8 +56,8 @@
   timeouts refuse a tighter watchdog with no stated hold (3 kinds; ccv_mlc_dcu_probe)
   level holds refuse a malformed declaration or a staged level (14 kinds; ccv_miu_dcu_req)
   payload spec up to date (26 settled, 29 prov, 14 prelim)
-  generated docs/trust-report.md (149 files reference an undecided width)
-  trust report up to date (149 files, 14/69 channels tainted)
+  generated docs/trust-report.md (150 files reference an undecided width)
+  trust report up to date (150 files, 14/69 channels tainted)
   generated skeleton wiring (45 block instances, 131 channel instances, 193 slots, 71778 payload bits)
   skeleton wiring up to date (45 block instances, 131 channel instances, 193 slots, 71778 payload bits)
   opcode table: C++ (stub.h's schedAttrOf, immKindOf) and SV (ccv_op_attr) agree on 146 opcodes, 14 fields each; the other 366 codes are zero
@@ -82,7 +82,7 @@
   killed: no exit status, exit 4                 PASS
   bg-run: job outlives its killed tree           PASS
   summary: a job log reads as its gate and push  PASS (control: unfollowed, no result)
-  [s1a: 15s]
+  [s1a: 16s]
 
 == Stage 1b -- assertion primitive library ==
   icarus: compiles, fires, silences, quiet       PASS
@@ -94,7 +94,7 @@
   icarus: t_resp fires on a violation            PASS
   verilator: t_resp fires on a violation         PASS
   sby: library elaborates and property bites     PASS (label not in report)
-  [s1b: 6s]
+  [s1b: 13s]
 
 == Stage 1c -- event schema mechanism ==
   schema headers current and versioned           PASS
@@ -103,7 +103,7 @@
   stub stream round-trips into Perfetto JSON     PASS
   emitted cycles match the paper reference       PASS
   trace identity view: nesting, replay, none     PASS
-  [s1c: 8s]
+  [s1c: 15s]
 
 == Stage 1d -- coding style and lint ==
   style guide present                            PASS
@@ -193,7 +193,7 @@
   lint clean across rtl/, test/, spike/          PASS
   generated parameter files current              PASS
   C++ and RTL parameter values agree with source PASS
-  [s1d: 80s]
+  [s1d: 146s]
 
 == Interface checker convention ==
   payload structs generated                      69 of 69 channels, 0 field(s) open
@@ -275,16 +275,16 @@ sweep-merge selftest: PASS
   control: a fetched tip the release lacks still stops it    PASS (bad(1) unmerged)
   release_check passes a commit carrying the release's source PASS (origin/good)
   control: release_check refuses one that carries none       PASS (refused)
-  release_source names the release source a commit carries   PASS (d84139f)
+  release_source names the release source a commit carries   PASS (30faea9)
   control: release_source names none for one that carries none PASS (none)
   control: a toolchain off its pins stops the push before regen PASS (setup-toolchain named)
   the pinned toolchain goes on to regen                      PASS (regen ran)
 gate-resume selftest: ok (8 cases, 7 controls)
   gate-apart selftest: PASS (side by side caught)
 notice.py selftest: 4 IDs compose and parse, 6 refused; control caught (compose refused: notice.py: rows must be IDs like OA-17, SWEEP-1 or re:OI-50, got ['SWEEP-1'])
-notice.py route selftest: 4 routes ring as they should, 10 mutants caught
+notice.py route selftest: 4 routes ring as they should, 15 mutants caught
 notice.py reach selftest: 7 losses named, the clean account passes, 9 mutants caught, branches read from git
-  [iface: 21s]
+  [iface: 22s]
 
 == X-propagation ==
   optimistic if-chain: definite, arbitrary answer PASS (=1101, the last branch)
@@ -293,7 +293,7 @@ notice.py reach selftest: 7 losses named, the clean account passes, 9 mutants ca
   the three constructions disagree on X          PASS
   ternary narrows on a partially-unknown select  PASS (=110x)
   all three agree when the select is known       PASS
-  [xprop: 0s]
+  [xprop: 1s]
 
 == Clock gating -- the ctech layer and the block gate ==
   3 views, 1 cell(s), identical ports            PASS (asap7 sim sky130_fd_sc_hd )
@@ -308,7 +308,7 @@ notice.py reach selftest: 7 losses named, the clean account passes, 9 mutants ca
   verilator: sim view, enable in either phase    PASS (cycles=2000 edges=1039 mid_high_changes=2563 ref_samples=0)
     ...an ICG with no latch: caught              PASS (both simulators)
     ...a latch open on the high phase: caught    PASS (both simulators)
-  [ctech: 3s]
+  [ctech: 4s]
 
 == Local clock gating -- CG-1 to CG-5, RST-1 ==
   unit rpt            ccv_common_rpt    697 flops,  688 in  2 clock gates (0 groups under 8), worst enable  0.0 NGD
@@ -666,10 +666,10 @@ notice.py reach selftest: 7 losses named, the clean account passes, 9 mutants ca
     idle    1509 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3009 cycles, activity 0.042,  7 gates enabled, lowest DCGE 99%
     high    3009 cycles, activity 0.123,  7 gates enabled, lowest DCGE 99%
-  unit pca_eng        pca_eng          4681 flops, 4650 in 14 clock gates (1 groups under 8), worst enable  7.6 NGD
+  unit pca_eng        pca_eng          11203 flops, 11132 in 27 clock gates (3 groups under 8), worst enable  8.0 NGD
     idle    3000 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
-    medium  3000 cycles, activity 0.070, 14 gates enabled, lowest DCGE 96%
-    high    3000 cycles, activity 0.462, 14 gates enabled, lowest DCGE 99%
+    medium  3000 cycles, activity 0.035, 27 gates enabled, lowest DCGE 59%
+    high    3000 cycles, activity 0.123, 26 gates enabled, lowest DCGE 86%
   unit rau_kill       rau_kill          535 flops,  525 in 13 clock gates (0 groups under 8), worst enable  6.9 NGD
     idle    2997 cycles, activity 0.026,  0 gates enabled, lowest DCGE -
     medium  5997 cycles, activity 0.027, 11 gates enabled, lowest DCGE 1%
@@ -835,7 +835,7 @@ notice.py reach selftest: 7 losses named, the clean account passes, 9 mutants ca
   module budget: unit ooe_redir      185 flops,  7.0 allowed, 6 auto-waived in 3 finding(s)
   module budget: unit ooe_ratmap    2443 flops, 48.9 allowed, 40 auto-waived in 14 finding(s)
   module budget: unit pca_div       1336 flops, 26.7 allowed, 16 auto-waived in 12 finding(s)
-  module budget: unit pca_eng       4681 flops, 93.6 allowed, 31 auto-waived in 13 finding(s)
+  module budget: unit pca_eng      11203 flops, 224.1 allowed, 91 auto-waived in 43 finding(s)
   module budget: unit rau_kill       535 flops, 10.7 allowed, 10 auto-waived in 10 finding(s)
   module budget: unit rau_intake    4442 flops, 88.8 allowed, 85 auto-waived in 34 finding(s)
   module budget: unit rau_admit     2949 flops, 59.0 allowed, 52 auto-waived in 35 finding(s)
@@ -868,14 +868,14 @@ notice.py reach selftest: 7 losses named, the clean account passes, 9 mutants ca
     waiver: rcu_lanes CG-3 pcm_n_cr04h measures 72.3% in medium, over the 51% it records; its floor may tighten
     waiver: rcu_lanes CG-3 pcm_n_cr04h measures 61.0% in medium, over the 51% it records; its floor may tighten
     waiver: rcu_lanes CG-3 pcm_n_cr04h measures 71.8% in high, over the 67% it records; its floor may tighten
-  block budget: rcu      247601 flops in 15 unit(s) at their instances' parameters (structural read 9.7 s), 4952.0 allowed, 2710 auto-waived in its modules (218 of them repeater control; 826 of them waived as lead or credit flops)
+  block budget: rcu      247601 flops in 15 unit(s) at their instances' parameters (structural read 9.5 s), 4952.0 allowed, 2710 auto-waived in its modules (218 of them repeater control; 826 of them waived as lead or credit flops)
   arrays: dcu    14 array(s), 3 array gate(s), 4.7 per gate (max 8), 0 ungated; ungated clock load (gates + ungated) / arrays 0.21; activity A 0.114 (c 0.10, a placeholder)
-  heavy units one at a time (CCV_HEAVY_SERIAL): dcu_bctl 3017 MiB, miu_rec 3560 MiB, ooe_decq 3797 MiB, ooe_rob_w 1452 MiB, ooe_rob_w_1 1452 MiB, ooe_rob_w_2 1452 MiB, ooe_rob_w_3 1452 MiB, ooe_rs 1968 MiB, ooe_sched 1157 MiB, rcu_bank_slice 1396 MiB, rcu_bank_slice_k0 1394 MiB, rcu_bank_slice_k2 1397 MiB, rcu_bank_slice_k3 1398 MiB; every other unit's commands within 2048 MiB (largest miu_ids, 1960 MiB)
-  unit wall time (report-only): ooe_rob_w 718s, ooe_rename 688s, miu_ids 617s, ooe_rob_w_2 558s, ooe_rob_w_3 536s, ooe_rs 516s; 109 unit(s) in all, 11018s summed
-  heavy-lock wait (report-only): 13722s summed, most ooe_rob_w_3 1778s
-  81 module(s), 109 unit(s), 940 finding(s) auto-waived by a module budget, 197 waiver(s) in use, 0 on the ratchet
+  heavy units one at a time (CCV_HEAVY_SERIAL): dcu_bctl 3017 MiB, miu_rec 3560 MiB, ooe_decq 3797 MiB, ooe_rob_w 1452 MiB, ooe_rob_w_1 1452 MiB, ooe_rob_w_2 1452 MiB, ooe_rob_w_3 1452 MiB, ooe_rs 1968 MiB, ooe_sched 1156 MiB, rcu_bank_slice 1396 MiB, rcu_bank_slice_k0 1394 MiB, rcu_bank_slice_k2 1397 MiB, rcu_bank_slice_k3 1399 MiB; every other unit's commands within 2048 MiB (largest rcu_r, 1822 MiB)
+  unit wall time (report-only): ooe_rob_w 605s, ooe_rs 573s, ooe_decq 461s, ooe_rob_w_2 408s, ooe_rob_w_3 390s, ooe_rob_w_1 385s; 109 unit(s) in all, 8780s summed
+  heavy-lock wait (report-only): 12187s summed, most ooe_rob_w_2 1453s
+  81 module(s), 109 unit(s), 970 finding(s) auto-waived by a module budget, 197 waiver(s) in use, 0 on the ratchet
   form, names, enable depth, DCGE, small groups, replay, scenarios, waivers, ratchet, coverage, module and block budgets as a sum of parts, lead and credit waivers outside the module budget, enable sources and the reset, the reset's balance (RST-2), repeater instantiations, kept copies, the synthesis cache, heavy units one at a time, hard macros, compacted netlists (329 controls)
-  [cg: 6268s]
+  [cg: 5330s]
 
 == Logic depth -- NGD-1 to NGD-7 ==
   unit rpt              ccv_common_rpt flop-flop   2.4  in-flop   1.7  flop-out   0.0  in-out   0.0
@@ -1046,8 +1046,8 @@ notice.py reach selftest: 7 losses named, the clean account passes, 9 mutants ca
     without the fanout term flop-flop   9.3  in-flop   9.5  flop-out   0.0; widest net 1025 loads
   unit pca_div          pca_div        flop-flop  13.6  in-flop   9.0  flop-out  11.2  in-out   0.0
     without the fanout term flop-flop   9.5  in-flop   9.3  flop-out   8.8; widest net 224 loads
-  unit pca_eng          pca_eng        flop-flop  14.9  in-flop  18.4  flop-out  10.4  in-out   0.0
-    without the fanout term flop-flop  13.1  in-flop  13.1  flop-out   7.6; widest net 1097 loads
+  unit pca_eng          pca_eng        flop-flop  22.0  in-flop  18.7  flop-out  11.0  in-out   0.0
+    without the fanout term flop-flop  19.3  in-flop  19.3  flop-out   7.6; widest net 2192 loads
   unit rau_kill         rau_kill       flop-flop  22.2  in-flop  19.1  flop-out   0.0  in-out   0.0
     without the fanout term flop-flop  16.9  in-flop  17.1  flop-out   0.0; widest net 170 loads
   unit rau_intake       rau_intake     flop-flop  16.2  in-flop  12.8  flop-out   5.3  in-out   0.0
@@ -1130,7 +1130,7 @@ notice.py reach selftest: 7 losses named, the clean account passes, 9 mutants ca
   fanout ratchet: ooe_rendep      1 path(s) over the stage with the fanout term, capped: NGD-3 gsn_cq01h 28.5
   fanout ratchet: ooe_rob_w       2 path(s) over the stage with the fanout term, capped: NGD-1 28.5, NGD-3 fl_m_cq02h 28.8
   inner helpers: ccv_common_cr_go inside its parent, ccv_common_cr_nxt inside its parent, ccv_common_csa inside its parent, ccv_common_secded_enc inside its parent, ccv_common_secded_fix inside its parent, ccv_common_secded_syn inside its parent, ccv_common_wayfold alone, within 16 (no module instantiates it yet), miu_ecc inside its parent, miu_grp inside its parent, ooe_confirm inside its parent, ooe_decrx_keep inside its parent, ooe_headrd inside its parent, ooe_pick inside its parent, ooe_ready inside its parent, ooe_ren1 inside its parent, ooe_ren1n inside its parent, ooe_rencred alone, within 16 (no module instantiates it yet), ooe_rsread inside its parent, ooe_select inside its parent, rcu_xbar inside its parent
-  block rcu      sum of parts: 4 level(s) timed alone for convergence, 95 of 95 instance(s) on units at their parameters, the boundary held by its parts (structural read 12.8 s); arrays: none
+  block rcu      sum of parts: 4 level(s) timed alone for convergence, 95 of 95 instance(s) on units at their parameters, the boundary held by its parts (structural read 14.7 s); arrays: none
   pending: lead field lead_done_row of ooe_rcu_issue: ccv_ooe's sending side declares no budget for it, so its default (required 12) stands; DA tab rev 116 has both sides declared (not both tops RTL yet)
   lead budgets: ooe_rcu_issue.lead_done_row across the zero-cycle end, 0 sending and 10 receiving declaration(s), worst required + in 25 of 25
   pending: lead field lead_opcode of ooe_rcu_issue: ccv_ooe's sending side declares no budget for it, so its default (required 12) stands; DA tab rev 116 has both sides declared (not both tops RTL yet)
@@ -1139,12 +1139,12 @@ notice.py reach selftest: 7 losses named, the clean account passes, 9 mutants ca
   lead budgets: ooe_rcu_issue.lead_phys_dst across the zero-cycle end, 0 sending and 10 receiving declaration(s), worst required + in 25 of 25
   pending: lead field lead_pred_we of ooe_rcu_issue: ccv_ooe's sending side declares no budget for it, so its default (required 12) stands; DA tab rev 116 has both sides declared (not both tops RTL yet)
   lead budgets: ooe_rcu_issue.lead_pred_we across the zero-cycle end, 0 sending and 10 receiving declaration(s), worst required + in 25 of 25
-  heavy units one at a time (CCV_HEAVY_SERIAL): dcu_bctl 599 MiB, miu_rec 1159 MiB, ooe_decq 1766 MiB, ooe_rob_w 2024 MiB, ooe_rob_w_1 2014 MiB, ooe_rob_w_2 2012 MiB, ooe_rob_w_3 1998 MiB, ooe_rs 2426 MiB, ooe_sched 1164 MiB, rcu_bank_slice 1333 MiB, rcu_bank_slice_k0 1329 MiB, rcu_bank_slice_k2 1335 MiB, rcu_bank_slice_k3 1334 MiB; every other unit's commands within 2048 MiB (largest ooe_rendep, 1812 MiB)
-  unit wall time (report-only): ooe_rendep 563s, ooe_rob_w_1 492s, ooe_rob_w 411s, ooe_rob_w_2 402s, rcu_top 376s, ccv_rcu 364s; 133 unit(s) in all, 8104s summed
-  heavy-lock wait (report-only): 9045s summed, most ooe_rob_w_2 1439s
+  heavy units one at a time (CCV_HEAVY_SERIAL): dcu_bctl 599 MiB, miu_rec 1159 MiB, ooe_decq 1770 MiB, ooe_rob_w 2024 MiB, ooe_rob_w_1 2015 MiB, ooe_rob_w_2 2013 MiB, ooe_rob_w_3 1998 MiB, ooe_rs 2426 MiB, ooe_sched 1164 MiB, rcu_bank_slice 1333 MiB, rcu_bank_slice_k0 1332 MiB, rcu_bank_slice_k2 1332 MiB, rcu_bank_slice_k3 1333 MiB; every other unit's commands within 2048 MiB (largest ooe_rendep, 1814 MiB)
+  unit wall time (report-only): ccv_rcu 544s, rcu_top 535s, ooe_rob_w 476s, ooe_rob_w_2 426s, ooe_rob_w_1 424s, ooe_rendep 361s; 133 unit(s) in all, 8868s summed
+  heavy-lock wait (report-only): 10753s summed, most ooe_rob_w_3 1327s
   133 unit(s), 1038 port budget(s) in 80 module file(s), stage 25 NGD, ports 12 by default
   timing pass against ABC, outputs, inputs, the stage, paths straight through, inner helpers alone and inside a parent, registers shared by an output and the rest, observation ports, budget files, ratchet, coverage, glue, the assembled block as a sum of parts, ABC's cache, the fanout term, one-cell captures, second-kind no-flop ends, per-field lead budgets on both sides, wake taps, hard macros' pins (250 controls)
-  [ngd: 4652s]
+  [ngd: 5347s]
 
 == Clock gating (exploratory) ==
   enable inferred from the if-enable form        PASS
@@ -1185,7 +1185,7 @@ notice.py reach selftest: 7 losses named, the clean account passes, 9 mutants ca
   --break wrong-class: every channel's set enforced PASS (69 channels)
   trace -> Perfetto JSON, one track per channel  PASS (69)
   port dumps == rtl/top/ports, every block       PASS (14 types; controls refused)
-  [skel: 26s]
+  [skel: 34s]
 
 == Stage 3 -- skeleton (S1: vadd) ==
   oracle addrhigh from the pinned ccv-sim        PASS (9 records)
@@ -1687,7 +1687,7 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
   kernels issue out of order                     PASS (ahead=7114 depth=30 kernels=53 of 73)
   --break dcu-one-miss: the stall bound fails    PASS (warp 1 finished at 1634, within 300 of stalled warp 0's 1602)
   --in-order: the same traces in program order   PASS (fails the floor: nothing reordered)
-  [kernel: 1400s]
+  [kernel: 1854s]
 
 == Stage 4b -- OOE model unit tests (sim/ooe/) ==
   OOE unit tests                                       PASS
@@ -1792,33 +1792,33 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
   control ath-late                                     caught
   control dp-no-exempt                                 caught
   control sq-gap-1                                     caught
-  [ooe_unit: 203s]
+  [ooe_unit: 316s]
 
 == RCU model unit tests (sim/rcu/; RI-2) ==
   RCU unit tests                                       PASS
   RCU unit-test controls caught                        PASS (8)
-  [rcu_unit: 7s]
+  [rcu_unit: 16s]
 
 == MIU model unit tests (sim/miu/; MI-1) ==
   MIU unit tests                                       PASS
-  [miu_unit: 1s]
+  [miu_unit: 2s]
 
 == DCU model unit tests (sim/dcu/; DI-1) ==
   DCU unit tests                                       PASS
-  [dcu_unit: 23s]
+  [dcu_unit: 34s]
 
 == RAU model unit tests (sim/rau/; WI-1) ==
   RAU unit tests                                       PASS
-  [rau_unit: 18s]
+  [rau_unit: 25s]
 
 == PCA model unit tests (sim/pca/; PI-1) ==
   PCA unit tests                                       PASS (57 tests)
-  [pca_unit: 9s]
+  [pca_unit: 18s]
 
 == PCA statistics (test/pca/run-stats.sh; WA rev 81 L7, IN-22) ==
   PCA stats selftest                                   PASS (5 controls refused)
   PCA stats (L7, STEP 7)                               PASS (48 runs match, 3 controls caught)
-  [pca_stats: 52s]
+  [pca_stats: 79s]
 
 == Stage 4c -- OOE RTL (rtl/ooe/) ==
   pick rcu (30 entries, 5 resources) == model          PASS (200000 issued=288854 lost=144063 multi-issue=80523 fails=0)
@@ -2132,7 +2132,7 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
   ccv_ooe loops: ahead = lag + offset                  PASS
     control offset-edit (ccv_ooe loops)                caught
     controls writer-drop, writer-swap, writer-lag (several-writer loops) caught
-  [ooe_rtl: 3979s]
+  [ooe_rtl: 3893s]
 
 == RCU RTL benches (RI's test/rcu/run-rtl.sh) ==
   rcu_dec_pkg current with the model's decode          PASS
@@ -2201,7 +2201,7 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
   rcu_mem_c4                                           PASS (320700 values checked)
   rcu_mem control align                                caught
   rcu_mem control pstlane                              caught
-  [rcu_rtl: 189s]
+  [rcu_rtl: 181s]
 
 == MIU RTL benches (MI's test/miu/run-rtl.sh; MI-16) ==
   miu_cap                                              PASS (99996 values checked)
@@ -2321,7 +2321,7 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
   miu_a2_s64 control lofold                            caught
   miu_a2 control align                                 caught
   miu_a2 control passbank                              caught
-  [miu_rtl: 599s]
+  [miu_rtl: 499s]
 
 == DCU RTL benches (DI's test/dcu/run-rtl.sh; DI-24 (4), DI-27) ==
   dcu_cap                                              PASS (128865 values checked)
@@ -2470,7 +2470,7 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
   dcu_prb_fx control fixed                             caught
   dcu_prb_nf control nofw                              caught
   dcu_prb control untaken                              caught
-  [dcu_rtl: 537s]
+  [dcu_rtl: 623s]
 
 == RAU RTL benches (WI's test/rau/run-rtl.sh; WI-45) ==
   control: RAU RTL with no bench script fails          caught
@@ -2533,7 +2533,7 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
   rau_ctx mutant CCV_MUT_BIND_IN_KILL                  caught by rcu_mig valid
   rau_ctx_conc0                                        PASS (8550231 checks)
   rau_ctx_conc0 mutant CCV_MUT_CAP_NO_DEMOTE           caught by mig_cap
-  [rau_rtl: 915s]
+  [rau_rtl: 933s]
 
 == PCA RTL benches (PI's test/pca/run-rtl.sh; PI-20) ==
   control: PCA RTL with no bench script fails          caught
@@ -2543,13 +2543,15 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
   pca_div control ahead                                caught (div_e14)
   pca_div mutant CCV_MUT_DIV_NO_CLEAR                  caught
   pca_div mutant CCV_MUT_DIV_DROP_KEEPS_CREDIT         caught
-  pca-test --row-trace                                 24 traces
-  pca_eng traces                                       PASS (24 traces, 339525 checks, with_cmd 2)
+  pca-test --row-trace                                 32 traces
+  pca_eng traces                                       PASS (32 traces, 1453772 checks; with_cmd 2, sends 13625, states 803, ce 3, ue 3)
   pca_eng mutant CCV_MUT_ENG_NO_BUSY                   caught (rand10_c)
   pca_eng mutant CCV_MUT_ENG_Q2_LATE                   caught (before_cmd_1)
   pca_eng mutant CCV_MUT_ENG_Q2_EARLY                  caught (with_cmd)
   pca_eng mutant CCV_MUT_ENG_CREDIT_AT_LAND            caught (before_cmd_1)
-  [pca_rtl: 50s]
+  pca_eng mutant CCV_MUT_ENG_SYN_BANK                  caught (rr_ce)
+  pca_eng mutant CCV_MUT_ENG_ECC_FIX_LATE              caught (rr_ce)
+  [pca_rtl: 171s]
 
 == RCU block -- ccv_rcu in lock-step with the model (RI's test/rcu/run-lockstep.sh) ==
   lockstep addrhigh                                    PASS (218 outputs over 1266 cycles, 14 events)
@@ -2660,7 +2662,7 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
   round trip skips a ue row (RI-87), stream            PASS (1 ue row)
   lockstep control ue-noskip                           caught
 control corrupt-output (vadd.vcd, rcu_ooe_done_s5_valid at cycle 1085): caught
-  [rcu_ls: 1314s]
+  [rcu_ls: 1184s]
 
 == SV top -- rtl/top/ (generated, tracked) ==
   verilator -Wall: top (synthesis view)          PASS
@@ -2675,7 +2677,7 @@ control corrupt-output (vadd.vcd, rcu_ooe_done_s5_valid at cycle 1085): caught
     ...and refuses 14 impure copies: top, wrapper, reuse, gate, units, credit on receipt PASS
   SV top wiring == C++ skeleton wiring           PASS (72488 bits)
     ...and rejects a lane swapped in a copy      PASS
-  [top: 87s]
+  [top: 107s]
 
 == Formal proofs -- one credited link, and the block clock gate ==
   safety, N=0: every property, for all time      PASS (proved)
@@ -2772,12 +2774,12 @@ control corrupt-output (vadd.vcd, rcu_ooe_done_s5_valid at cycle 1085): caught
     ...weight-3 columns only, too few for K: single fails PASS (cex 0)
     ...ded on an odd syndrome only: double fails PASS (cex 0)
     ...three flips, past the code: not all ded   PASS (cex 0)
-  [formal: 491s]
+  [formal: 564s]
 
 == PCA formal (test/pca/run-formal.sh; TI-711 (4)) ==
 tail: cannot open 'build/pca-formal/run-formal.log' for reading: No such file or directory
   PCA formal                                           PASS ()
-  [pca_formal: 167s]
+  [pca_formal: 1229s]
 
 == Physical primitives -- sequential repeater ==
   repeater: verilator -Wall, ten shapes          PASS
@@ -2791,7 +2793,7 @@ tail: cannot open 'build/pca-formal/run-formal.log' for reading: No such file or
     ...lead-gated: invisible in sim, refused by netlist PASS
     ...bnd-gated: invisible in sim, refused by netlist PASS
     ...raw-reset: invisible in sim, refused by netlist PASS
-  [phys: 20s]
+  [phys: 19s]
 
 == SV-hosted C++ -- the skeleton's blocks inside the SV top ==
   verilator -Wall: shims, top, testbench         PASS
@@ -2958,7 +2960,7 @@ cycles=0)
     ...u_lane_05 one cycle late: caught          PASS (differing_cycles=53)
   RCU RTL in the SV top: == C++, == model        PASS (73 kernels, rcu=rtl divergences=0)
     ...controls: ev, gate, row, shadow late, flip PASS (each caught)
-  [svh: 960s]
+  [svh: 842s]
 
 == Hardening wrappers -- params/links.json ==
   links.json: malformed configurations refused   PASS (12 cases, each by name)
@@ -2976,15 +2978,15 @@ cycles=0)
   split: every S1 kernel == ccv-sim              PASS (vadd 1379 cycles)
   split: every kernel with OOE's bypass          PASS (CCV_LAT_LANE 11, still forwarded at 4; byp's 3)
   split: SV repeaters == C++ link model          PASS (73 kernels, 46 controls, skew caught)
-  [links: 1449s]
+  [links: 1358s]
 
 == Walkthrough -- docs/walkthrough.md ==
   walkthrough current
-  [walkthrough: 2s]
+  [walkthrough: 4s]
 
 == Verilator lint ==
   clean
-  [vlint: 5s]
+  [vlint: 4s]
 
 == heavy sections apart (SW-7) ==
   heavy sections apart (cg ngd): PASS (cg ngd ran, never side by side)

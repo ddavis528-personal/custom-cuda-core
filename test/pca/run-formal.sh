@@ -83,9 +83,15 @@ done
 # prove NAME TOP "DEFINES" TARGET FILES...
 #   TARGET "all" keeps every assertion, else only those ending in TARGET.
 #   Prints "proved <how>", "cex <frame>" or "error".
+#   IND_F, IND_T: k-induction's depth and timeout (8, 120 s). BMC_F,
+#   BMC_T: its base's depth and timeout (56, 900 s; 56 is M4's bound, kept
+#   for its own sake, as the base needs only IND_F frames). COMB=1: the
+#   design has no flops; no skipped cycles, and the combinational check
+#   (dprove) alone decides it.
 prove() {
   local name=$1 top=$2 defs=$3 target=$4; shift 4
   local d="$B/$name" keep="" rd="" x f
+  local skip="chformal -assert -skip 2"; [ -n "${COMB:-}" ] && skip=""
   mkdir -p "$d"
   # A target must name an assertion that exists: one in a generate branch
   # the parameters leave out would otherwise leave none, proved vacuously.
@@ -106,7 +112,7 @@ $rd
 prep -top $top
 hierarchy -smtcheck
 flatten
-chformal -assert -skip 2
+$skip
 $keep
 chformal -cover -remove
 async2sync
@@ -126,16 +132,29 @@ select -assert-min 1 t:\$_AND_ t:\$_NOT_
 write_aiger -I -B -zinit -no-startoffset $d/m.aig
 YS
   if ! yosys -q "$d/m.ys" >"$d/yosys.log" 2>&1; then echo error; return; fi
-  # k-induction first: the step on every assertion at once (ind, up to 8
-  # frames), its base by BMC to 56 cycles from the reset (M4). Sound only
+  if [ -n "${COMB:-}" ]; then
+    timeout 600 yosys-abc -c "read_aiger $d/m.aig; strash; dprove" >"$d/abc-comb.log" 2>&1
+    if grep -q "^UNSATISFIABLE" "$d/abc-comb.log"; then echo "proved combinational"
+    elif grep -q "^SATISFIABLE" "$d/abc-comb.log"; then echo "cex 0"
+    else echo error; fi
+    return
+  fi
+  # k-induction first: the step on every assertion at once (ind, up to
+  # IND_F frames), its base by BMC to 56 cycles from the reset (M4). Sound only
   # together; either alone proves nothing. A step it cannot close goes to
   # PDR, which also finds the counterexample of a control.
-  if timeout 120 yosys-abc -c "read_aiger $d/m.aig; fold; orpos; strash; ind -F 8" >"$d/ind.log" 2>&1 \
+  if timeout "${IND_T:-120}" yosys-abc -c "read_aiger $d/m.aig; fold; orpos; strash; ind -F ${IND_F:-8}" >"$d/ind.log" 2>&1 \
      && grep -q "Networks are equivalent" "$d/ind.log"; then
-    timeout 900 yosys-abc -c "read_aiger $d/m.aig; fold; strash; bmc3 -F 56" >"$d/bmc.log" 2>&1
-    if grep -q "No output asserted in 56 frames" "$d/bmc.log"; then echo "proved k-induction"; return
+    local bf=${BMC_F:-56}
+    timeout "${BMC_T:-900}" yosys-abc -c "read_aiger $d/m.aig; fold; strash; bmc3 -F $bf" >"$d/bmc.log" 2>&1
+    if grep -q "No output asserted in $bf frames" "$d/bmc.log"; then echo "proved k-induction"; return
     elif f=$(grep -oE "asserted in frame [0-9]+" "$d/bmc.log"); then echo "cex ${f##* }"; return; fi
   fi
+  # A control's counterexample is shallow: BMC finds it at once where PDR
+  # on the whole engine can take past its timeout.
+  if [ -n "${CTRL:-}" ] \
+     && timeout 300 yosys-abc -c "read_aiger $d/m.aig; fold; strash; bmc3 -F 30" >"$d/bmc.log" 2>&1 \
+     && f=$(grep -oE "asserted in frame [0-9]+" "$d/bmc.log"); then echo "cex ${f##* }"; return; fi
   timeout 900 yosys-abc -c "read_aiger $d/m.aig; fold; strash; pdr" >"$d/abc.log" 2>&1
   if grep -q "Property proved" "$d/abc.log"; then echo "proved PDR"
   elif f=$(grep -oE "asserted in frame [0-9]+" "$d/abc.log"); then echo "cex ${f##* }"
@@ -159,7 +178,7 @@ proof() {     # name, target: must prove
   if [ "${r%% *}" = proved ]; then say "pca_div $1" "$r"; else say "pca_div $1" "FAIL -- $r ($B/div_$1)"; fail=1; fi
 }
 control() {   # name, defines, target: must fail with a counterexample
-  local r; r=$(prove "div_$1" fv_div "$2" "$3" "${DIV[@]}")
+  local r; r=$(CTRL=1 prove "div_$1" fv_div "$2" "$3" "${DIV[@]}")
   case "$r" in
     cex*) say "pca_div control $1" "caught ($3, frame ${r#cex })" ;;
     *)    say "pca_div control $1" "NOT CAUGHT -- $r ($B/div_$1)"; fail=1 ;;
@@ -180,14 +199,15 @@ done
 # pca_eng, step 1 (the demotion's write side; test/pca/fv_eng.sv), the same
 # way: free reset, every flop anywhere; 4 warps (FV_WARPS, AR 494), every
 # other parameter full.
-ENG=("$R/test/pca/fv_eng.sv" "$R/rtl/common/ccv_common_cr_dst.sv" "$R/rtl/common/ccv_common_secded_enc.sv"
-     "$R/rtl/pca/pca_eng.sv")
+ENG=("$R/test/pca/fv_eng.sv" "$R/rtl/common/ccv_common_cr_dst.sv"
+     "$R/rtl/common/ccv_common_cr_go.sv" "$R/rtl/common/ccv_common_cr_nxt.sv" "$R/rtl/common/ccv_common_secded_enc.sv"
+     "$R/rtl/common/ccv_common_secded_syn.sv" "$R/rtl/common/ccv_common_secded_fix.sv" "$R/rtl/pca/pca_eng.sv")
 eproof() {    # name, target: must prove
   local r; r=$(prove "eng_$1" fv_eng "" "$2" "${ENG[@]}")
   if [ "${r%% *}" = proved ]; then say "pca_eng $1" "$r"; else say "pca_eng $1" "FAIL -- $r ($B/eng_$1)"; fail=1; fi
 }
 econtrol() {  # name, defines, target: must fail with a counterexample
-  local r; r=$(prove "eng_$1" fv_eng "$2" "$3" "${ENG[@]}")
+  local r; r=$(CTRL=1 prove "eng_$1" fv_eng "$2" "$3" "${ENG[@]}")
   case "$r" in
     cex*) say "pca_eng control $1" "caught ($3, frame ${r#cex })" ;;
     *)    say "pca_eng control $1" "NOT CAUGHT -- $r ($B/eng_$1)"; fail=1 ;;
@@ -203,10 +223,41 @@ econtrol credit_at_land CCV_MUT_ENG_CREDIT_AT_LAND credit_exact
 for t in reach_write reach_write_q2 reach_with_cmd reach_bank_wait reach_full reach_row16; do
   econtrol "$t" FV_REACH "$t"
 done
+# Step 2's decode miter (FV_READ; fv_eng.sv): restores and both credits
+# free, the *_dec assertions alone, together (Q3 and Q12 in the pipeline's
+# form: the staged decode at s+4 is a one-stage decode of the word the
+# macro returned at s+2, the stop and the ECC events with it). The boot
+# (fv_eng's reset, 6 cycles) needs induction 6 frames deep: IND_F 7, with
+# room for a loaded container (alone, about 75 s). Its base is 16 frames,
+# more than twice IND_F and five past the first decode (frame 11), not 56:
+# each frame from the first decode on costs BMC a minute or more (about
+# 8 min to frame 16 alone).
+dproof() {    # name, target: must prove
+  local r; r=$(IND_F=7 IND_T=900 BMC_F=16 BMC_T=1800 prove "eng_$1" fv_eng "FV_READ" "$2" "${ENG[@]}")
+  if [ "${r%% *}" = proved ]; then say "pca_eng $1" "$r"; else say "pca_eng $1" "FAIL -- $r ($B/eng_$1)"; fail=1; fi
+}
+dproof dec _dec
+econtrol syn_bank "FV_READ CCV_MUT_ENG_SYN_BANK" fix_dec
+econtrol ecc_fix_late "FV_READ CCV_MUT_ENG_ECC_FIX_LATE" fix_dec
+for t in reach_decode reach_ue; do
+  econtrol "$t" "FV_READ FV_REACH" "$t"
+done
+# The code's side of the stop (test/pca/fv_ded.sv): pca_eng's early
+# double-error term, from the word's parity, implies the fix's ded, for
+# every word of a slice. Combinational: dprove.
+DED=("$R/test/pca/fv_ded.sv" "$R/rtl/common/ccv_common_secded_syn.sv" "$R/rtl/common/ccv_common_secded_fix.sv")
+r=$(COMB=1 prove ded fv_ded "" ded_code "${DED[@]}")
+if [ "${r%% *}" = proved ]; then say "pca_eng ded_code" "$r"; else say "pca_eng ded_code" "FAIL -- $r ($B/ded)"; fail=1; fi
+r=$(COMB=1 prove ded_np fv_ded FV_DED_NO_PARITY ded_code "${DED[@]}")
+case "$r" in
+  cex*) say "pca_eng control ded_no_parity" "caught (ded_code)" ;;
+  *)    say "pca_eng control ded_no_parity" "NOT CAUGHT -- $r ($B/ded_np)"; fail=1 ;;
+esac
 
 if [ "$fail" = 0 ]; then
   echo "check-pca-formal: pca_div proved (9 properties, PDR or k-induction, full parameters); 3 controls and 5 witnesses fail as they must;" \
-       "pca_eng step 1 proved (4 properties with pca_eng's and its credit sender's assertions and 7 helpers, together, k-induction, 4 warps); 4 controls and 6 witnesses fail as they must"
+       "pca_eng step 1 proved (4 properties with pca_eng's own assertions, its credit registers' included, and 8 helpers, together, k-induction, 4 warps); 4 controls and 6 witnesses fail as they must;" \
+       "pca_eng's decode proved (4 properties and 5 helpers, together, restores and credits free, k-induction 7 frames), its double-error stop by the code check (every word of a slice); 3 controls and 2 witnesses fail as they must"
 else
   echo "check-pca-formal: FAIL"
 fi
