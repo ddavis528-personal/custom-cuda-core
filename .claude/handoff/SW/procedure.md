@@ -76,4 +76,6 @@
    (its tab's prefix), name id-less rows '<TAB> rev N' as before, and
    prepend the previous route's "re" lines to the digest (replay), so a row
    answered in the earlier read window clears. Digests are kept in the
-   scratchpad as routeN.jsonl (route2b.jsonl is route 2 as sent).
+   scratchpad as routeN.jsonl (route2b.jsonl is route 2 as sent). Drop
+   prefixes with no tab (RH, roster "tab": null) from needs: they answer
+   by message, not rows (RH, 12-15).
