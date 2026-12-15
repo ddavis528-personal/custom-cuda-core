@@ -62,7 +62,7 @@ constexpr unsigned kRows = ccv::kMigrationCycles;    ///< 16 GPR rows + the pred
 constexpr unsigned kLastRow = kRows - 1;
 constexpr unsigned kPlaces = ccv::kPcaPlaces;
 constexpr unsigned kDepth = ccv::kCreditDepth;       ///< credit depth of every PCA channel
-constexpr unsigned kQueue = 3;                       ///< restore queue (Structures)
+constexpr unsigned kQueue = ccv::kPcaRestoreQueue;   ///< restore queue (Structures; WA re:PI-19)
 constexpr unsigned kSkid = 2;                        ///< restore skid (Structures)
 /// From a row's read (ce) to its valid: rdata at s+2 into its flop, the
 /// syndrome at s+3, the fix at s+4 (option A; WA re:PI-16, revs 149-150).
@@ -71,10 +71,9 @@ constexpr unsigned kRowLat = 4;
 constexpr unsigned kFetLat = 2;
 constexpr unsigned kSlices = 8;                      ///< SECDED slices a row, 128 data bits each
 constexpr unsigned kSliceBits = kLanes * 32 / kSlices;
-/// CCV_RAU_MIG_MAX (RA-28): not a parameter yet; the bound RAU keeps, which
-/// PCA refuses past, counted from a command's landing to its done's send
-/// (WA re PI-2 B7).
-constexpr unsigned kMigMax = 4;
+/// CCV_RAU_MIG_MAX (RA-28, TI-784): the bound RAU keeps, which PCA refuses
+/// past, counted from a command's landing to its done's send (WA re PI-2 B7).
+constexpr unsigned kMigMax = ccv::kRauMigMax;
 /// The most cycles a writable demotion row waits for a bank (WA re PI-2 D2):
 /// written by its writable cycle + 6.
 constexpr unsigned kWriteWaitMax = 6;
@@ -91,7 +90,7 @@ constexpr unsigned kRestoreBound = ccv::prov::kPcaRestoreBound;   // provisional
 /// (alert_q) (WA re PI-2 F2, F5).
 constexpr unsigned kCeCountLag = 2, kAlertLag = 1;
 static_assert(kRows * kPlaces <= 2 * 264, "the places fit the two banks' 264 rows");
-static_assert(kQueue + 1 == kMigMax, "one restore sending and three queued fill RAU's bound");
+static_assert(kQueue + 1 >= kMigMax, "the queue and the landing register hold every command RAU may send");
 
 using Row = std::array<uint32_t, kLanes>;
 /// The divergence state: ccv_fet_pca_mig's payload as the block packs it,
