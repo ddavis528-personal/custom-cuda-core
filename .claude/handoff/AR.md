@@ -52,7 +52,17 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
    word (0 except GRID_FREE 8, IRQ_MASK ones, CG_CTRL). TI-804 took it all,
    adding access type wo (one-cycle pulse, reads 0); TI is building
    params/csr_map.json and tools/gen-csr.py, authoritative once landed (the
-   tab is then its copy). Nothing owed by AR.
+   tab is then its copy). TI-805's gaps answered by AR 523 (.844957), CRU
+   tab rev 38:
+   - 64-bit pairs aligned: GLOBALTIMER_BASE_LO/HI at 0x90/94, COUNTER_CLR
+     at 0x98, TICK_LOG2..DCU_PF_DATA at 0x9C-0xAC.
+   - ERR_STATUS bits given.
+   - RESET_PREP RW, with [1] the polled bit.
+   - New words: 0xB0 MACHINE_CHECK, 0xB4 FAULT_STATUS (fault-record clear),
+     0xB8/BC FAULT_SEL/DATA, 0xC0/C4 DEMOTION/PROGRESS_THRESHOLD (50/64).
+   - Write class and reset class now separate in the text.
+   Waiting on WA to place kill_limit in RAU's window (AR proposes 0x10,
+   RW_IDLE), and on TI's answer.
 2. **PF-62 (DCU prefetcher, decided DA rev 144).** Signed off on the model
    (MA-71, S1 -2.18%); move to adopted when DI's dcu_pf_st RTL (DI-227:
    3f824e796) reaches a SWEEP (SW takes it for SWEEP-9). State: AR/recent.md.
