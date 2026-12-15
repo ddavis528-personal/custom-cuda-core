@@ -72,8 +72,9 @@
 // One clear pends a bank: it writes in the next cycle neither a fill nor
 // the write port writes, a fill to its set merges it (the fill's row
 // carries it; one to its way drops it), and while it pends (kb) a second
-// clear is lost: that line keeps its bit though a demand used it (DI-232,
-// for MA: the model clears every one). A fill's victim that was
+// clear is lost: that line keeps its bit though a demand used it (DI-232
+// (3), MA rev 559: the DCU model drops the same clears, Core::pfClrEdge,
+// bin dcu_pf_clr_lost; CCV_DCU_PF_CLR_DROP=0 never drops). A fill's victim that was
 // valid, a prefetch's and another line is eu, a cycle after the write
 // (the victim's tag against the fill's, XORed and flopped at W).
 //

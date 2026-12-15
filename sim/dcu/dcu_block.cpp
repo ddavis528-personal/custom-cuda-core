@@ -139,6 +139,7 @@ private:
     // The RTL's forms, the defaults since MA rev 516 (DI-190 (iv)); each 0
     // form stays a comparison knob.
     c.order_set = envU("CCV_DCU_ORDER_SET", 1) != 0;   // MA rev 446 (2): the RTL's set compare
+    c.pf_clr_drop = envU("CCV_DCU_PF_CLR_DROP", 1) != 0;   // DI-232 (3): btag's lost clear, as the RTL
     // MA's prefetcher (PF-62, MA-70; sim/dcu/dcu_pf.h), on by default since
     // MA-71 closed (MA rev 536; DA rev 144, MA-72): the PF registers reset
     // to this configuration, so EN resets to 1 and CCV_DCU_PF=0 is the

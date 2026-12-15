@@ -273,6 +273,12 @@ struct Config {
   /// hidden while its pop is applied: 3); 1 is every idle cycle.
   unsigned pf_offer_gap = 1;
   bool order_set = false;
+  /// CCV_DCU_PF_CLR_DROP (DI-232 (3), MA rev 559): dcu_btag's prefetch-bit
+  /// clear, as the RTL makes it. One clear pends a bank; while it waits on
+  /// a fill's write to another set (kb) a demand hit's clear is lost and
+  /// the line keeps its bit (bin dcu_pf_clr_lost). Off: every clear lands,
+  /// the never-drop comparison.
+  bool pf_clr_drop = true;
   /// CCV_DCU_ORDER_STALE (MA, DI-186, rev 510): dcu_bord gives dcu_bctl's pick
   /// a same-line order mask from flops, a cycle old. It only over-blocks: an
   /// entry that left last cycle still blocks, an entry queued last cycle is
@@ -394,6 +400,11 @@ public:
   size_t ceOpenOf(uint64_t pa) const { return ce_open_.count(pa); }
   /// The line of the last dcu_park_ce_unmerged_drop (MA on DI-182).
   uint64_t lastCeDropLine() const { return ce_drop_pa_; }
+  /// For the unit tests (DI-232 (3)): dcu_btag's write port writing every
+  /// cycle (twe; no writer in the model or dcu_bctl yet), so a pending
+  /// prefetch-bit clear never writes and holds its bank (kb).
+  void testPfWritePort(bool on) { pf_twe_ = on; }
+  bool pf_twe_ = false;
   uint64_t ce_drop_pa_ = 0;
   bool ownedLine(uint64_t pa) const;
 
@@ -627,6 +638,14 @@ private:
   // ---- MA's prefetcher (MA-70): held only when Config::pf.en ------------
   std::unique_ptr<Pf> pf_;
   std::deque<std::pair<uint64_t, MlcReq>> pf_mlc_;   ///< prefetches' requests, last in the pick
+  /// dcu_btag's pending prefetch-bit clear (DI-232 (3)): a bank's one
+  /// pending clear (pcv, pcs) and its hold (kb_q), and the demand hits'
+  /// clears on their way to D2 (the hit way, its line, the D2 cycle).
+  struct PfClr { bool v = false, kb = false; size_t set = 0; };
+  struct PfCap { size_t way; uint64_t line, d2; };
+  std::vector<PfClr> pfc_;
+  std::vector<PfCap> pfcap_;
+  void pfClrEdge();                                  ///< the cycle's end: hold, drop, pend
   std::vector<unsigned> pf_out_;                     ///< a bank's prefetches in flight
   std::vector<uint64_t> pf_chk_;                     ///< pf_offer_gap: a bank's last candidate check, plus 1
   void pfTick();   ///< idle bank cycles: tag checks and miss buffers

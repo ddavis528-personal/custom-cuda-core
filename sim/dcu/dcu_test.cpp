@@ -1898,6 +1898,51 @@ int main(int argc, char **argv) {
       if (ctl) EXPECT(lone_all >= 1, "the control leaves a CE'd answer without its second");
     });
 
+  // DI-232 (3), MA rev 559: dcu_btag's prefetch-bit clear, which the model
+  // drops exactly as the RTL does (Core::pfClrEdge). Seeded streams with
+  // the prefetcher on: two slots walk one region eight lines apart (one
+  // bank, sets one apart) a cycle after each other, so demands hit
+  // prefetched lines while the prefetcher's fills write the bank. A fill's
+  // W while a clear pends holds the bank (dcu_pf_clr_held), but a bank
+  // access holds its bank two cycles, so no demand's D2 meets the hold and
+  // no clear is lost. With btag's write port writing (pf-clr-write-port; no
+  // writer yet in the model or dcu_bctl), every clear behind the bank's
+  // pending one is lost and its line keeps its bit. never-drop, the
+  // control, loses none and pends none. The core refuses nothing.
+  for (unsigned mode : {0u, 1u, 2u})
+    test(mode == 0 ? "pf-clr-held" : mode == 1 ? "pf-clr-write-port" : "pf-clr-never-drop-control", [&] {
+      uint64_t lost = 0, held = 0, clr = 0;
+      for (unsigned seed = 1; seed != 9; ++seed) {
+        Config c = cfg(9);
+        c.pf.en = true;
+        c.pf_clr_drop = mode != 2;
+        Bench b(c);
+        b.core.testPfWritePort(mode != 0);
+        unsigned id = 10;
+        uint64_t x = seed * 0x9e3779b97f4a7c15ull;
+        const uint64_t base = 0x40000;
+        for (uint64_t d = 0; d != 600; ++d) {
+          x = x * 6364136223846793005ull + 1442695040888963407ull;
+          const uint64_t k = d / 2 + (x >> 62);
+          b.reqs[d].push_back(rd(d % 4, id++ & 0xff, base + (k + (d & 1 ? 8 : 0)) * kLineBytes));
+        }
+        b.run(900);
+        lost += b.h.bins["dcu_pf_clr_lost"];
+        held += b.h.bins["dcu_pf_clr_held"];
+        clr += b.h.bins["dcu_pf_clr"];
+        EXPECT(b.h.fails.empty(), "seed %u: %s", seed, b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+      }
+      if (g_verbose)
+        std::fprintf(stderr, "  pf clears %llu, held %llu, lost %llu\n", (unsigned long long)clr,
+                     (unsigned long long)held, (unsigned long long)lost);
+      if (mode == 0) {
+        EXPECT(clr >= 1 && held >= 1, "clears (%llu) and holds (%llu)", (unsigned long long)clr, (unsigned long long)held);
+        EXPECT(lost == 0, "a clear lost (%llu) with no write port", (unsigned long long)lost);
+      }
+      if (mode == 1) EXPECT(lost >= 1 && clr >= 1, "clears lost (%llu of %llu)", (unsigned long long)lost, (unsigned long long)(lost + clr));
+      if (mode == 2) EXPECT(lost == 0 && clr == 0 && held == 0, "never-drop: %llu lost, %llu pended", (unsigned long long)lost, (unsigned long long)clr);
+    });
+
   // DI-164 (1)(a), MI-185 (5): late answers whose reads were CE'd, bank 0
   // contended (seeded streams, MIU's side driven here, no A1 gate). Some
   // CE entry is written before its read's late answer parks (so it does
