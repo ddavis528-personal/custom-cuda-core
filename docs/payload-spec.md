@@ -54,6 +54,12 @@ Grouped by who decides. Highest churn first within each group,
 because those are the ones where a skeleton that reads the field
 — rather than merely carrying it — will need rework.
 
+### AR 520, TI-801: a slot is sent [7:2] only
+
+| Parameter | Value | Churn | Basis |
+|---|---|---|---|
+| `CCV_L_W_CSR_WORD` | 6 | low | CSR address as a slot sees it: the word in its instance's 256-byte window, the host address's [7:2] (params/csr_map.json). csr_req carries it on every block; CRU's own host-side csr_req carries CCV_L_W_CSR_ADDR (the schema's fabric host_width). |
+
 ### AR, from OI's run with monitored waits
 
 | Parameter | Value | Churn | Basis |
@@ -64,7 +70,7 @@ because those are the ones where a skeleton that reads the field
 
 | Parameter | Value | Churn | Basis |
 |---|---|---|---|
-| `CCV_L_W_CSR_ADDR` | 16 | med | CSR address, the host's: [15:8] the instance, [7:2] the word, [1:0] zero (params/csr_map.json; Q-59, AR 519-521, TI-801). The slot side will narrow to the 6-bit word (TI-801 (2)). |
+| `CCV_L_W_CSR_ADDR` | 16 | med | CSR address, the host's: [15:8] the instance, [7:2] the word, [1:0] zero (params/csr_map.json; Q-59, AR 519-521, TI-801). Only CRU's host port carries it; CRU decodes [15:8] and a slot sees the word alone, CCV_L_W_CSR_WORD (TI-801 (2)). |
 
 ### DEC block session -- is class derivable from opcode?
 
