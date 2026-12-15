@@ -600,7 +600,7 @@ void testFallback() {
   for (auto &m : tb.fails) std::fprintf(stderr, "    %s\n", m.c_str());
 }
 
-/// CSR 0x24, bring-up (WA, re:WI-61 Q4): bit 0 holds every demotion start,
+/// CSR BRINGUP (0x34), bring-up (WA, re:WI-61 Q4): bit 0 holds every demotion start,
 /// the trigger's and the fallback's; bit 1 every restore. ignore-bringup
 /// must demote or restore here.
 void testBringup() {

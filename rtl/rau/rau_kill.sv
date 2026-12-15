@@ -58,7 +58,8 @@
 // change for a live context, so the values are the model's; the CSR shows
 // them from t + 3 (the RAU tab says t + 2; WI tab).
 //
-// CSRs (provisional map; Q-59 has no fabric yet, so ccv_rau ties the
+// CSRs (the CSR map, params/csr_map.json, TI-811: every offset and field
+// position comes from ccv_csr_pkg; Q-59 has no fabric yet, so ccv_rau ties the
 // request valid low, as ccv_rcu does). csr_req is {address, write data,
 // write enable}, MSB first; RAU decodes the window offset, address [7:0].
 // csrv is the request's lead valid, a cycle ahead of csr_req; the credit
@@ -69,7 +70,12 @@
 // that edge, and an event in the same cycle counts after it. The other 16
 // counters' clears leave as cclr_v and cclr_i (offset 0x40 + 4 x cclr_i),
 // a cycle after; each owner clears at its capture of them. The debug data
-// words (0x14-0x20) read 0 until the snapshot's table read is built.
+// words (DEBUG_DATA_0-3, 0x24-0x30) read 0 until the snapshot's table read is built.
+//
+// The header: BLK_ID reads csr_blk_id(RAU), CG_CTRL holds Q-47's override
+// and hystereses (reset override 1, as before the map; the map says 0, WA
+// to rule), STATUS reads 0 until RAU's idle is defined. A write to an RO
+// word, or to 0x00 (the old KILL_LIMIT), changes nothing.
 //
 // Counter offsets: the order of the CSR map's list, 0x40 launches,
 // admissions, admission waits by contexts, CTA slot, SPM, barriers, dirty,
@@ -89,6 +95,7 @@
 // module to a value model of it.
 //===----------------------------------------------------------------------===//
 `include "ccv_assert.svh"
+`include "ccv_csr_pkg.sv"
 `define CCV_CLK rau_core_clk
 `define CCV_RST rst_r02h
 module rau_kill #(
@@ -158,12 +165,12 @@ module rau_kill #(
   output logic                 dead_ca02h,     // after a machine check's acks, until rst_n
   output logic                 kpf_ca02h,      // a fault kill pends
   // CSRs out.
-  output logic [1:0]           bu_ca02h,       // 0x24: demote off, restore off
-  output logic                 cgo_ca02h,      // 0x28: cg_override
-  output logic [HW-1:0]        cghq_ca02h,     // 0x28: hyst_quiesce
-  output logic [HW-1:0]        cghs_ca02h,     // 0x28: hyst_stall
-  output logic                 cclr_v_ca02h,   // a counter at 0x40-0x7C cleared
-  output logic [3:0]           cclr_i_ca02h,   // which: (offset - 0x40) / 4
+  output logic [1:0]           bu_ca02h,       // BRINGUP: demote off, restore off
+  output logic                 cgo_ca02h,      // CG_CTRL: cg_override
+  output logic [HW-1:0]        cghq_ca02h,     // CG_CTRL: hyst_quiesce
+  output logic [HW-1:0]        cghs_ca02h,     // CG_CTRL: hyst_stall
+  output logic                 cclr_v_ca02h,   // an outside counter (0x40-0x7C) cleared
+  output logic [3:0]           cclr_i_ca02h,   // which: (offset - CNT_LAUNCHES) / 4
   output logic [WCD+1:0]       csr_rsp_ca02h,  // {err, read data, done} (TI-809)
   output logic                 csr_cr_ca01h    // csr_credit
 );
@@ -266,26 +273,54 @@ module rau_kill #(
   assign rwe_ca02h = rq_q_ca02h[0];
   logic           wr_ca02h;
   assign wr_ca02h = rq2_q_ca02h & rwe_ca02h;
-  logic w00_ca02h;
-  assign w00_ca02h = wr_ca02h & (roff_ca02h == 8'h00);
-  logic w04_ca02h;
-  assign w04_ca02h = wr_ca02h & (roff_ca02h == 8'h04);
-  logic w08_ca02h;
-  assign w08_ca02h = wr_ca02h & (roff_ca02h == 8'h08);
-  logic w10_ca02h;
-  assign w10_ca02h = wr_ca02h & (roff_ca02h == 8'h10);
-  logic w24_ca02h;
-  assign w24_ca02h = wr_ca02h & (roff_ca02h == 8'h24);
-  logic w28_ca02h;
-  assign w28_ca02h = wr_ca02h & (roff_ca02h == 8'h28);
-  logic w80_ca02h;
-  assign w80_ca02h = wr_ca02h & (roff_ca02h == 8'h80);
-  logic w84_ca02h;
-  assign w84_ca02h = wr_ca02h & (roff_ca02h == 8'h84);
-  logic w88_ca02h;
-  assign w88_ca02h = wr_ca02h & (roff_ca02h == 8'h88);
-  logic wcnt_ca02h;   // 0x40-0x7C
-  assign wcnt_ca02h = wr_ca02h & (roff_ca02h[7:6] == 2'b01) & (roff_ca02h[1:0] == 2'b00);
+  // Every offset is the CSR map's (TI-811, params/csr_map.json through
+  // ccv_csr_pkg): the common header at 0x00-0x08, RAU's words from 0x10.
+  localparam logic [7:0] O_BLK  = {ccv_csr_pkg::CSR_HDR_BLK_ID, 2'b00};
+  localparam logic [7:0] O_CG   = {ccv_csr_pkg::CSR_HDR_CG_CTRL, 2'b00};
+  localparam logic [7:0] O_STAT = {ccv_csr_pkg::CSR_HDR_STATUS, 2'b00};
+  localparam logic [7:0] O_LIM  = {ccv_csr_pkg::CSR_RAU_KILL_LIMIT, 2'b00};
+  localparam logic [7:0] O_KST  = {ccv_csr_pkg::CSR_RAU_KILL_STATUS, 2'b00};
+  localparam logic [7:0] O_FID  = {ccv_csr_pkg::CSR_RAU_FAULT_ID, 2'b00};
+  localparam logic [7:0] O_FCTA = {ccv_csr_pkg::CSR_RAU_FAULT_CTAID, 2'b00};
+  localparam logic [7:0] O_DSL  = {ccv_csr_pkg::CSR_RAU_DEBUG_SEL, 2'b00};
+  localparam logic [7:0] O_BU   = {ccv_csr_pkg::CSR_RAU_BRINGUP, 2'b00};
+  localparam logic [7:0] O_OC0  = {ccv_csr_pkg::CSR_RAU_CNT_LAUNCHES, 2'b00};       // ocnt 0
+  localparam logic [7:0] O_KH   = {ccv_csr_pkg::CSR_RAU_CNT_KILLS_HOST, 2'b00};
+  localparam logic [7:0] O_KF   = {ccv_csr_pkg::CSR_RAU_CNT_KILLS_FAULT, 2'b00};
+  localparam logic [7:0] O_KM   = {ccv_csr_pkg::CSR_RAU_CNT_KILLS_MACHINE_CHECK, 2'b00};
+  localparam logic [31:0] BLK_ID = ccv_csr_pkg::csr_blk_id(ccv_csr_pkg::CSR_TYPE_RAU, ccv_csr_pkg::CSR_INST_RAU);
+  // CG_CTRL's fields.
+  localparam int CGO_L = ccv_csr_pkg::CSR_HDR_CG_CTRL_CG_OVERRIDE_LSB;
+  localparam int CGQ_L = ccv_csr_pkg::CSR_HDR_CG_CTRL_HYST_QUIESCE_LSB;
+  localparam int CGS_L = ccv_csr_pkg::CSR_HDR_CG_CTRL_HYST_STALL_LSB;
+  // The mutation control CCV_MUT_CSR_OLD_LIMIT (never defined by a unit, an
+  // ngd run or the SV-hosted build) still takes the old map's 0x00 as
+  // KILL_LIMIT; the bench's value model, where 0x00 is BLK_ID, must catch it.
+  logic wlim_ca02h;
+`ifdef CCV_MUT_CSR_OLD_LIMIT
+  assign wlim_ca02h = wr_ca02h & ((roff_ca02h == O_LIM) | (roff_ca02h == 8'h00));
+`else
+  assign wlim_ca02h = wr_ca02h & (roff_ca02h == O_LIM);
+`endif
+  logic wkst_ca02h;
+  assign wkst_ca02h = wr_ca02h & (roff_ca02h == O_KST);
+  logic wfid_ca02h;
+  assign wfid_ca02h = wr_ca02h & (roff_ca02h == O_FID);
+  logic wdsl_ca02h;
+  assign wdsl_ca02h = wr_ca02h & (roff_ca02h == O_DSL);
+  logic wbu_ca02h;
+  assign wbu_ca02h = wr_ca02h & (roff_ca02h == O_BU);
+  logic wcg_ca02h;
+  assign wcg_ca02h = wr_ca02h & (roff_ca02h == O_CG);
+  logic wkh_ca02h;
+  assign wkh_ca02h = wr_ca02h & (roff_ca02h == O_KH);
+  logic wkf_ca02h;
+  assign wkf_ca02h = wr_ca02h & (roff_ca02h == O_KF);
+  logic wkm_ca02h;
+  assign wkm_ca02h = wr_ca02h & (roff_ca02h == O_KM);
+  logic wcnt_ca02h;   // the NOC outside counters, from O_OC0
+  assign wcnt_ca02h = wr_ca02h & (roff_ca02h >= O_OC0) & (roff_ca02h < 8'(O_OC0 + 4 * NOC))
+                    & (roff_ca02h[1:0] == 2'b00);
 
   // ---- The kill decision, every cycle ------------------------------------
   logic kmc_q_ca02h;
@@ -563,14 +598,14 @@ module rau_kill #(
   assign kmask_a_ca02h = msk_q_ca02h[NMC > 1 ? 1 : 0];
   assign kmask_c_ca02h = msk_q_ca02h[NMC > 2 ? 2 : 0];
 
-  // ---- Sticky kill status (0x04) -----------------------------------------
+  // ---- Sticky kill status (KILL_STATUS, 0x14) -----------------------------------------
   // The watchdog writes the acks still out and its origin; a machine check
   // from CRU or PCA writes its origin and clears the acks (it names none);
   // a write of ones clears.
   logic mco_kv_ca02h;
   assign mco_kv_ca02h = kv_q_ca02h & kmc_q_ca02h & (kind_q_ca02h[1:0] != 2'b10);
   logic stk_en_ca02h;
-  assign stk_en_ca02h = fire_en_ca02h | mco_kv_ca02h | (w04_ca02h & (|stk_q_ca02h));
+  assign stk_en_ca02h = fire_en_ca02h | mco_kv_ca02h | (wkst_ca02h & (|stk_q_ca02h));
   logic [NK-1:0] out_ca02h;
   assign out_ca02h = kv_q_ca02h ? NEED_ALL : (need_ca02h & ~ack_q_ca02h);
   always_ff @(posedge rau_core_clk) begin
@@ -579,7 +614,7 @@ module rau_kill #(
       stk_q_ca02h <= ({(NK+2){fire_ca02h}} & {2'b10, out_ca02h}) |
                      ({(NK+2){!fire_ca02h & mco_kv_ca02h}} & {kind_q_ca02h[1:0], NK'(0)}) |
                      ({(NK+2){!fire_ca02h & !mco_kv_ca02h}} & stk_q_ca02h &
-                      ~({(NK+2){w04_ca02h}} & rdat_ca02h[NK+1:0]));
+                      ~({(NK+2){wkst_ca02h}} & rdat_ca02h[NK+1:0]));
   end
 
   // ---- The request, flopped; RW CSRs -------------------------------------
@@ -593,7 +628,7 @@ module rau_kill #(
     else rq2_q_ca02h <= csrc_ca01h;
   end
   logic rw_en_ca02h;
-  assign rw_en_ca02h = w00_ca02h | w10_ca02h | w24_ca02h | w28_ca02h;
+  assign rw_en_ca02h = wlim_ca02h | wdsl_ca02h | wbu_ca02h | wcg_ca02h;
   always_ff @(posedge rau_core_clk) begin
     if (c_rst_r02h) begin
       lim_q_ca02h  <= 16'(KILL_LIMIT);
@@ -606,15 +641,15 @@ module rau_kill #(
       cghq_q_ca02h <= HW'(ccv_prov_pkg::CCV_CG_HYST_QUIESCE);
       cghs_q_ca02h <= HW'(ccv_prov_pkg::CCV_CG_HYST_STALL);
     end else if (rw_en_ca02h) begin
-      lim_q_ca02h  <= ({16{w00_ca02h}} & rdat_ca02h[15:0]) | ({16{!w00_ca02h}} & lim_q_ca02h);
-      lim0_q_ca02h <= (w00_ca02h & (rdat_ca02h[15:0] == '0)) | (!w00_ca02h & lim0_q_ca02h);
-      lim1_q_ca02h <= (w00_ca02h & (rdat_ca02h[15:1] == '0)) | (!w00_ca02h & lim1_q_ca02h);
-      lm1_q_ca02h  <= ({16{w00_ca02h}} & (rdat_ca02h[15:0] - 16'd1)) | ({16{!w00_ca02h}} & lm1_q_ca02h);
-      dbg_q_ca02h  <= ({7{w10_ca02h}} & rdat_ca02h[6:0]) | ({7{!w10_ca02h}} & dbg_q_ca02h);
-      bu_q_ca02h   <= ({2{w24_ca02h}} & rdat_ca02h[1:0]) | ({2{!w24_ca02h}} & bu_q_ca02h);
-      cgo_q_ca02h  <= (w28_ca02h & rdat_ca02h[0]) | (!w28_ca02h & cgo_q_ca02h);
-      cghq_q_ca02h <= ({HW{w28_ca02h}} & rdat_ca02h[1 +: HW]) | ({HW{!w28_ca02h}} & cghq_q_ca02h);
-      cghs_q_ca02h <= ({HW{w28_ca02h}} & rdat_ca02h[1 + HW +: HW]) | ({HW{!w28_ca02h}} & cghs_q_ca02h);
+      lim_q_ca02h  <= ({16{wlim_ca02h}} & rdat_ca02h[15:0]) | ({16{!wlim_ca02h}} & lim_q_ca02h);
+      lim0_q_ca02h <= (wlim_ca02h & (rdat_ca02h[15:0] == '0)) | (!wlim_ca02h & lim0_q_ca02h);
+      lim1_q_ca02h <= (wlim_ca02h & (rdat_ca02h[15:1] == '0)) | (!wlim_ca02h & lim1_q_ca02h);
+      lm1_q_ca02h  <= ({16{wlim_ca02h}} & (rdat_ca02h[15:0] - 16'd1)) | ({16{!wlim_ca02h}} & lm1_q_ca02h);
+      dbg_q_ca02h  <= ({7{wdsl_ca02h}} & rdat_ca02h[6:0]) | ({7{!wdsl_ca02h}} & dbg_q_ca02h);
+      bu_q_ca02h   <= ({2{wbu_ca02h}} & rdat_ca02h[1:0]) | ({2{!wbu_ca02h}} & bu_q_ca02h);
+      cgo_q_ca02h  <= (wcg_ca02h & rdat_ca02h[CGO_L]) | (!wcg_ca02h & cgo_q_ca02h);
+      cghq_q_ca02h <= ({HW{wcg_ca02h}} & rdat_ca02h[CGQ_L +: HW]) | ({HW{!wcg_ca02h}} & cghq_q_ca02h);
+      cghs_q_ca02h <= ({HW{wcg_ca02h}} & rdat_ca02h[CGS_L +: HW]) | ({HW{!wcg_ca02h}} & cghs_q_ca02h);
     end
   end
   assign bu_ca02h   = bu_q_ca02h;
@@ -622,12 +657,12 @@ module rau_kill #(
   assign cghq_ca02h = cghq_q_ca02h;
   assign cghs_ca02h = cghs_q_ca02h;
 
-  // ---- Fault identity (0x08, 0x0C) ---------------------------------------
+  // ---- Fault identity (FAULT_ID 0x18, FAULT_CTAID 0x1C) ---------------------------------------
   // Two stages. At fl (the fault registered the cycle before), while valid
   // is 0: valid, the warp, its warp_in_cta and its CTA slot, by the
   // registered status warp. A cycle on (f2): the slot's ctaid and its
   // grid's tag. The CSR shows valid once both are in (fvis), from t + 3.
-  // Any write to 0x08 clears valid, and a latch in the same cycle wins.
+  // Any write to FAULT_ID clears valid, and a latch in the same cycle wins.
   logic            fv_q_ca02h, f2_q_ca02h;
   logic [WT-1:0]   ftag_q_ca02h;
   logic [WCT-1:0]  fcta_q_ca02h;
@@ -637,7 +672,7 @@ module rau_kill #(
   logic flat_ca02h;
   assign flat_ca02h = fl_q_ca02h & !fv_q_ca02h;
   logic fid_en_ca02h;
-  assign fid_en_ca02h = flat_ca02h | (w08_ca02h & fv_q_ca02h) | f2_q_ca02h;
+  assign fid_en_ca02h = flat_ca02h | (wfid_ca02h & fv_q_ca02h) | f2_q_ca02h;
   logic fvis_ca02h;
   assign fvis_ca02h = fv_q_ca02h & !f2_q_ca02h;
   // Indexed selects (a balanced mux, not a priority chain).
@@ -656,7 +691,7 @@ module rau_kill #(
       fv_q_ca02h <= 1'b0;
       f2_q_ca02h <= 1'b0;
     end else if (fid_en_ca02h) begin
-      fv_q_ca02h <= flat_ca02h | (fv_q_ca02h & !w08_ca02h);
+      fv_q_ca02h <= flat_ca02h | (fv_q_ca02h & !wfid_ca02h);
       f2_q_ca02h <= flat_ca02h;
     end
   end
@@ -678,7 +713,7 @@ module rau_kill #(
   assign cinc_ca02h = {kv_q_ca02h & kmc_q_ca02h,
                        kv_q_ca02h & (kind_q_ca02h == 3'b001),
                        (kv_q_ca02h | hk0_q_ca02h) & (kind_q_ca02h == 3'b000)};
-  assign cclr_ca02h = {w88_ca02h, w84_ca02h, w80_ca02h};
+  assign cclr_ca02h = {wkm_ca02h, wkf_ca02h, wkh_ca02h};
   for (genvar i = 0; i < 3; i++) begin : g_cnt
     logic cnt_en_ca02h;
     assign cnt_en_ca02h = cinc_ca02h[i] | (cclr_ca02h[i] & (|cnt_q_ca02h[i]));
@@ -700,7 +735,7 @@ module rau_kill #(
   always_comb begin
     ocs_ca01h = '0;
     for (int i = 0; i < NOC; i++)
-      ocs_ca01h |= {32{qoff_ca01h == 8'(8'h40 + 4 * i)}} & ocnt_ca01h[i * 32 +: 32];
+      ocs_ca01h |= {32{qoff_ca01h == 8'(O_OC0 + 4 * i)}} & ocnt_ca01h[i * 32 +: 32];
   end
   logic [31:0] oc_q_ca02h;
   always_ff @(posedge rau_core_clk) begin
@@ -710,16 +745,19 @@ module rau_kill #(
   always_comb begin
     rd_ca02h = '0;
     unique case (roff_ca02h)
-      8'h00: rd_ca02h = WCD'(lim_q_ca02h);
-      8'h04: rd_ca02h = WCD'(stk_q_ca02h);
-      8'h08: rd_ca02h = fvis_ca02h ? WCD'({1'b1, fwp_q_ca02h, fwic_q_ca02h, ftag_q_ca02h}) : '0;
-      8'h0C: rd_ca02h = fvis_ca02h ? WCD'(fcta_q_ca02h) : '0;
-      8'h10: rd_ca02h = WCD'(dbg_q_ca02h);
-      8'h24: rd_ca02h = WCD'(bu_q_ca02h);
-      8'h28: rd_ca02h = WCD'({cghs_q_ca02h, cghq_q_ca02h, cgo_q_ca02h});
-      8'h80: rd_ca02h = cnt_q_ca02h[0];
-      8'h84: rd_ca02h = cnt_q_ca02h[1];
-      8'h88: rd_ca02h = cnt_q_ca02h[2];
+      O_BLK:  rd_ca02h = WCD'(BLK_ID);
+      O_CG:   rd_ca02h = WCD'((32'(cgo_q_ca02h) << CGO_L) | (32'(cghq_q_ca02h) << CGQ_L)
+                              | (32'(cghs_q_ca02h) << CGS_L));
+      O_STAT: rd_ca02h = '0;   // idle: not yet defined for RAU, reads its reset
+      O_LIM:  rd_ca02h = WCD'(lim_q_ca02h);
+      O_KST:  rd_ca02h = WCD'(stk_q_ca02h);
+      O_FID:  rd_ca02h = fvis_ca02h ? WCD'({1'b1, fwp_q_ca02h, fwic_q_ca02h, ftag_q_ca02h}) : '0;
+      O_FCTA: rd_ca02h = fvis_ca02h ? WCD'(fcta_q_ca02h) : '0;
+      O_DSL:  rd_ca02h = WCD'(dbg_q_ca02h);
+      O_BU:   rd_ca02h = WCD'(bu_q_ca02h);
+      O_KH:   rd_ca02h = cnt_q_ca02h[0];
+      O_KF:   rd_ca02h = cnt_q_ca02h[1];
+      O_KM:   rd_ca02h = cnt_q_ca02h[2];
       default: rd_ca02h = oc_q_ca02h;   // 0 unless an outside counter's offset
     endcase
   end
@@ -736,7 +774,7 @@ module rau_kill #(
     end else if (rsp_en_ca02h) begin
       rsp_q_ca02h <= {({WCD{rq2_q_ca02h}} & rd_ca02h) | ({WCD{!rq2_q_ca02h}} & rsp_q_ca02h[WCD:1]), rq2_q_ca02h};
       ccv_q_ca02h <= rq2_q_ca02h & wcnt_ca02h;
-      cci_q_ca02h <= ({4{rq2_q_ca02h}} & roff_ca02h[5:2]) | ({4{!rq2_q_ca02h}} & cci_q_ca02h);
+      cci_q_ca02h <= ({4{rq2_q_ca02h}} & 4'((roff_ca02h - O_OC0) >> 2)) | ({4{!rq2_q_ca02h}} & cci_q_ca02h);
     end
   end
   // err: no RAU-local CSR error is defined (WI re:TI-806); bits 0..WCD

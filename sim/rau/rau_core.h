@@ -210,7 +210,7 @@ struct Knobs {
   unsigned kill_limit = ccv::prov::kRauKillLimit;               ///< CCV_RAU_KILL_LIMIT_OVR
   unsigned demotion_threshold = ccv::prov::kDemotionThreshold;  ///< CCV_RAU_DEMOTION_THRESHOLD
   bool fallback = true;            ///< CCV_RAU_FALLBACK
-  /// CSR 0x24, bring-up (WA-20 (12), AR 479; rau_kill's register, reset 0):
+  /// CSR BRINGUP (0x34), bring-up (WA-20 (12), AR 479; rau_kill's register, reset 0):
   /// bit 0 demote off, bit 1 restore off. rau_ctx ANDs it into every
   /// demotion and restore start, the fallback's included (WA, re:WI-61 Q4).
   unsigned bringup = 0;            ///< CCV_RAU_BRINGUP
@@ -404,7 +404,7 @@ private:
   /// rau_ctx's view: kend's cycle, the one after the last ack's latch, still
   /// counts as a kill for every rau_ctx decision and input (WA, re:WI-61
   /// Q3(b)); its frees land at that cycle's end. kend-unmasked: not.
-  /// CSR 0x24 (Knobs::bringup); ignore-bringup: not read.
+  /// CSR BRINGUP (0x34) (Knobs::bringup); ignore-bringup: not read.
   bool demoteOn() const { return !(k_.bringup & 1u) || k_.brk == "ignore-bringup"; }
   bool restoreOn() const { return k_.restore && (!(k_.bringup & 2u) || k_.brk == "ignore-bringup"); }
   bool ctxKill() const { return killing() || (kend_now_ && k_.brk != "kend-unmasked"); }

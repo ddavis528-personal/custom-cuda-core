@@ -42,7 +42,7 @@
 #     controls kendlate (the kill's end a cycle late), kvopen (kv's cycle
 #     unmasked), norank (a release leaves the ranks), fbkill (the fallback
 #     counting through a kill), ageorder (the pick by context, not CTA
-#     age) and nobu (CSR 0x24 not read), each of which must fail; and a
+#     age) and nobu (CSR BRINGUP (0x34) not read), each of which must fail; and a
 #     mutant CCV_MUT_CWIC_POPCNT (cwic counting every live same-CTA
 #     context, exited ones too), which must fail; a mutant CCV_MUT_PCA_LATE
 #     (pca_mig 3 cycles after rcu_mig and fet_mig), which assertion
@@ -127,6 +127,7 @@ control rau_kill fidover
 control rau_kill merge
 control rau_kill keepph
 mutant_assert rau_kill CCV_MUT_KEND_EARLY kend_min_gap
+mutant rau_kill CCV_MUT_CSR_OLD_LIMIT   # TI-811: a write to the old map's KILL_LIMIT (0x00, BLK_ID now) must not land
 bench rau_intake test/rau/cg-build.sh rau_intake "$B/rau_intake" -- "$B/rau_intake/tb"
 control rau_intake prio
 control rau_intake conv

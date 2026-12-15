@@ -36,7 +36,7 @@
 //   norank    a tier-1 release leaves the ranks above it
 //   fbkill    the fallback count runs during a kill
 //   ageorder  the free-slot pick takes the lowest context, not the oldest CTA
-//   nobu      CSR 0x24 (demote off, restore off) not read (WA re:WI-61 Q4)
+//   nobu      CSR BRINGUP (0x34) (demote off, restore off) not read (WA re:WI-61 Q4)
 // Exit 0 only with no mismatch and every coverage point hit (outside --cg).
 //===----------------------------------------------------------------------===//
 #include "Vrau_ctx.h"
@@ -129,7 +129,7 @@ struct In {
   unsigned dt = 0, pt = 0, asid = 0;
   // rau_kill
   bool kv = false, kwait = false, kend = false, dead = false, kpf = false, cclr = false;
-  unsigned bu = 0;   // rau_kill's CSR 0x24: bit 0 demote off, bit 1 restore off
+  unsigned bu = 0;   // rau_kill's CSR BRINGUP (0x34): bit 0 demote off, bit 1 restore off
   unsigned kkind = 0, kph = 0, krk = 0, cclri = 0;
   uint32_t kmask = 0;
 };
@@ -1147,7 +1147,7 @@ struct World {
   unsigned load = 50, kills = 3;
   uint32_t kmask = 0;
   bool slow = false;     // OOE drains slowly: the migrations reach their cap
-  bool bu_seg = false;   // CSR 0x24 moves now and then (WA re:WI-61 Q4)
+  bool bu_seg = false;   // CSR BRINGUP (0x34) moves now and then (WA re:WI-61 Q4)
   uint32_t exited = 0;   // OOE sends nothing more for a warp after its exit
 
   void reset(std::array<Grid, kNG> &grids, bool cg) {
@@ -1291,7 +1291,7 @@ struct World {
 #endif
     takes(m, c, in);
     if (p(1)) in.cclr = true, in.cclri = pick(16);
-    // CSR 0x24: restore off for long stretches (the parked pile up and the
+    // CSR BRINGUP (0x34): restore off for long stretches (the parked pile up and the
     // places run short), then any value now and then
     if (bu_seg && pick(200) == 0) hold.bu = in.bu = p(50) ? 2u : pick(4);
     if (dead) return in;

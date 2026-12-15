@@ -166,7 +166,7 @@ module rau_ctx #(
   input  logic                 dead_ca01h,
   input  logic                 kpf_ca01h,
   input  logic [NW-1:0]        kmask_c_ca01h,
-  input  logic [1:0]           bu_ca01h,       // CSR 0x24: demote off, restore off (WA re:WI-61 Q4)
+  input  logic [1:0]           bu_ca01h,       // CSR BRINGUP (0x34): demote off, restore off (WA re:WI-61 Q4)
   input  logic                 cclr_v_ca01h,
   input  logic [3:0]           cclr_i_ca01h,
   // ccv_rau_ooe_alloc

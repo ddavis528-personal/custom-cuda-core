@@ -31,6 +31,7 @@
 // Exit 0 only with no mismatch and every coverage point hit (outside --cg).
 //===----------------------------------------------------------------------===//
 #include "Vrau_kill.h"
+#include "ccv_csr.h"
 #include "verilated.h"
 #include "verilated_vcd_c.h"
 
@@ -50,6 +51,34 @@ namespace {
 constexpr unsigned kNW = 32, kNS = 8, kNG = 8, kNK = 8, kMiu = 4, kNOC = 16;
 constexpr unsigned kLimit0 = 8250;          // CCV_RAU_KILL_LIMIT
 constexpr unsigned kHq0 = 8, kHs0 = 16;     // CCV_CG_HYST_QUIESCE, CCV_CG_HYST_STALL
+
+// The CSR map (TI-811): every offset and field position from ccv_csr.h,
+// never a literal. The old map's KILL_LIMIT offset, 0x00, is BLK_ID now.
+const ccv_csr::Word &csrWord(const char *n) {
+  for (const auto &w : ccv_csr::kHeader)
+    if (!std::strcmp(w.name, n)) return w;
+  for (const auto &w : ccv_csr::kWindow_rau)
+    if (!std::strcmp(w.name, n)) return w;
+  std::fprintf(stderr, "kill_tb: no CSR word %s\n", n);
+  std::abort();
+}
+unsigned csrLo(const char *n, const char *f) {
+  const ccv_csr::Word &w = csrWord(n);
+  for (unsigned i = 0; i < w.nfields; ++i)
+    if (!std::strcmp(w.fields[i].name, f)) return w.fields[i].lo;
+  std::fprintf(stderr, "kill_tb: no field %s.%s\n", n, f);
+  std::abort();
+}
+const unsigned oBlk = csrWord("BLK_ID").offset, oCg = csrWord("CG_CTRL").offset,
+               oStat = csrWord("STATUS").offset, oLim = csrWord("KILL_LIMIT").offset,
+               oKst = csrWord("KILL_STATUS").offset, oFid = csrWord("FAULT_ID").offset,
+               oFcta = csrWord("FAULT_CTAID").offset, oDsl = csrWord("DEBUG_SEL").offset,
+               oBu = csrWord("BRINGUP").offset, oOc0 = csrWord("CNT_LAUNCHES").offset,
+               oKh = csrWord("CNT_KILLS_HOST").offset;
+const unsigned cgoL = csrLo("CG_CTRL", "cg_override"), cgqL = csrLo("CG_CTRL", "hyst_quiesce"),
+               cgsL = csrLo("CG_CTRL", "hyst_stall");
+const uint32_t kBlkId = (ccv_csr::kMapRevision << 16) | (ccv_csr::kInst_rau << 8) | ccv_csr::kType_rau;
+constexpr unsigned kOldLim = 0x00;   // the old map's KILL_LIMIT
 std::string g_ctl;
 int g_argc;
 char **g_argv;
@@ -288,14 +317,15 @@ struct Model {
       ++cov[c.kv ? "watchdog_at_kv" : "watchdog"];
     } else if (mco) {
       n.sticky = (c.kind & 3u) << 8;
-    } else if (w(0x04)) {
+    } else if (w(oKst)) {
       n.sticky = c.sticky & ~(d & 0x3ffu);
       if (c.sticky & d & 0x3ffu) ++cov["sticky_clear"];
     }
-    if (w(0x00)) n.limit = d & 0xffffu;
-    if (w(0x10)) n.dbg = d & 0x7fu;
-    if (w(0x24)) n.bu = d & 3u;
-    if (w(0x28)) n.cgo = d & 1u, n.cghq = (d >> 1) & 0x3fu, n.cghs = (d >> 7) & 0x3fu;
+    if (w(oLim)) n.limit = d & 0xffffu;
+    if (w(kOldLim) && (d & 0xffffu) != c.limit) ++cov["old_limit_write"];   // lands on BLK_ID: nothing
+    if (w(oDsl)) n.dbg = d & 0x7fu;
+    if (w(oBu)) n.bu = d & 3u;
+    if (w(oCg)) n.cgo = (d >> cgoL) & 1u, n.cghq = (d >> cgqL) & 0x3fu, n.cghs = (d >> cgsL) & 0x3fu;
     // latchFault(): a cycle after the fault, by the registered status warp,
     // the warp's fields; a cycle on, its CTA's.
     const bool flat = c.fl && (!c.fv || g_ctl == "fidover");
@@ -310,7 +340,7 @@ struct Model {
       n.fwic = tb.wic[fw];
       n.fslot = tb.slot[fw];
       ++cov["fid_latch"];
-    } else if (w(0x08)) {
+    } else if (w(oFid)) {
       n.fv = false;
       if (c.fv) ++cov["fid_clear"];
     }
@@ -318,7 +348,7 @@ struct Model {
     // The kill counters, at kill_valid (a host kill also at hk0).
     const bool inc[3] = {(c.kv || c.hk0) && c.kind == kHost, c.kv && c.kind == kFault, c.kv && isMc(c.kind)};
     for (unsigned i = 0; i < 3; ++i) {
-      if (w(0x80 + 4 * i)) {
+      if (w(oKh + 4 * i)) {
         n.cnt[i] = inc[i] ? 1 : 0;
         ++cov["count_clear"];
       } else if (inc[i] && c.cnt[i] != ~0u) {
@@ -330,22 +360,21 @@ struct Model {
     n.cclr_v = false;
     if (c.rq_v) {
       uint32_t r = 0;
-      switch (off) {
-      case 0x00: r = c.limit; break;
-      case 0x04: r = c.sticky; break;
-      case 0x08: r = c.fv && !c.f2 ? (1u << 18) | (c.fwarp << 13) | (c.fwic << 8) | c.ftag : 0; break;
-      case 0x0c: r = c.fv && !c.f2 ? c.fcta : 0; break;
-      case 0x10: r = c.dbg; break;
-      case 0x24: r = c.bu; break;
-      case 0x28: r = c.cgo | (c.cghq << 1) | (c.cghs << 7); break;
-      case 0x80: case 0x84: case 0x88: r = c.cnt[(off - 0x80) / 4]; break;
-      default:
-        r = c.ocs;
-      }
-      if (off == 0x08 && c.fv && !c.f2) ++cov["fid_read"];
+      if (off == oBlk) r = kBlkId, ++cov["blk_id_read"];
+      else if (off == oCg) r = (c.cgo << cgoL) | (c.cghq << cgqL) | (c.cghs << cgsL);
+      else if (off == oStat) r = 0;
+      else if (off == oLim) r = c.limit;
+      else if (off == oKst) r = c.sticky;
+      else if (off == oFid) r = c.fv && !c.f2 ? (1u << 18) | (c.fwarp << 13) | (c.fwic << 8) | c.ftag : 0;
+      else if (off == oFcta) r = c.fv && !c.f2 ? c.fcta : 0;
+      else if (off == oDsl) r = c.dbg;
+      else if (off == oBu) r = c.bu;
+      else if (off >= oKh && off < oKh + 12 && !(off & 3)) r = c.cnt[(off - oKh) / 4];
+      else r = c.ocs;
+      if (off == oFid && c.fv && !c.f2) ++cov["fid_read"];
       n.rdata = r;
-      n.cclr_i = (off >> 2) & 0xfu;
-      n.cclr_v = wr && off >= 0x40 && off < 0x80 && !(off & 3);
+      n.cclr_i = ((off - oOc0) >> 2) & 0xfu;
+      n.cclr_v = wr && off >= oOc0 && off < oOc0 + 4 * kNOC && !(off & 3);
       if (n.cclr_v) ++cov["outside_clear"];
       ++cov[wr ? "csr_write" : "csr_read"];
     }
@@ -353,7 +382,7 @@ struct Model {
     if (rq.csr) {
       n.rq = rq.csrq;
       const unsigned o = unsigned(rq.csrq >> 33) & 0xffu;
-      n.ocs = o >= 0x40 && o < 0x80 && !(o & 3) ? ocnt[(o - 0x40) / 4] : 0;
+      n.ocs = o >= oOc0 && o < oOc0 + 4 * kNOC && !(o & 3) ? ocnt[(o - oOc0) / 4] : 0;
     }
     return n;
   }
@@ -626,13 +655,17 @@ struct Gen {
     return pick(255);
   }
   uint64_t csr(bool small_limit) {
-    static const unsigned offs[] = {0x00, 0x04, 0x08, 0x0c, 0x10, 0x14, 0x24, 0x28, 0x2c, 0x40, 0x44,
-                                    0x5c, 0x7c, 0x80, 0x84, 0x88, 0x08, 0x08, 0x04, 0x41, 0xf0};
+    // The map's words (the header, RAU's own, both ends of the counters),
+    // the old map's offsets (0x00 KILL_LIMIT, 0x0c, 0x28, 0x2c) and two
+    // that map nothing (0x41, 0xf0).
+    const unsigned offs[] = {oBlk, oCg, oStat, oLim, oKst, oFid, oFcta, oDsl, oBu, oBu + 4, oOc0,
+                             oOc0 + 4, oOc0 + 0x1c, oOc0 + 0x3c, oKh, oKh + 4, oKh + 8, oFid, oFid,
+                             oKst, oLim, oLim, kOldLim, 0x0c, 0x28, 0x2c, 0x41, 0xf0};
     const unsigned off = offs[pick(sizeof offs / sizeof offs[0])];
     const bool we = coin(0.35);
     uint32_t d = rng();
-    if (off == 0x00) d = small_limit ? (coin(0.5) ? pick(40) : pick(4)) : 150 + pick(400);
-    if (off == 0x04 && coin(0.7)) d = 0x3ff;
+    if (off == oLim || off == kOldLim) d = small_limit ? (coin(0.5) ? pick(40) : pick(4)) : 150 + pick(400);
+    if (off == oKst && coin(0.7)) d = 0x3ff;
     const uint64_t addr = 0x1200u | off;
     return (addr << 33) | (uint64_t(d) << 1) | uint64_t(we);
   }
@@ -691,7 +724,7 @@ int run(const std::string &scenario, const char *vcd) {
       g.tables(b.tb, b.taken, cg ? load : 1.0);
       if (g.coin(0.01)) b.ocnt[g.pick(kNOC)] = g.rng();
       Req r = g.cycle(b.tb, load, mc_p, csr_p, wd);
-      if (wd && i == 3) r = Req{}, r.csr = true, r.csrq = (uint64_t(0x1200) << 33) | (uint64_t(seg % 10 == 0 ? 0 : g.pick(30)) << 1) | 1u;
+      if (wd && i == 3) r = Req{}, r.csr = true, r.csrq = (uint64_t(0x1200u | oLim) << 33) | (uint64_t(seg % 10 == 0 ? 0 : g.pick(30)) << 1) | 1u;
       b.step(r, false, g.rng);
     }
   }
@@ -700,7 +733,7 @@ int run(const std::string &scenario, const char *vcd) {
       "host_multi_grid", "host_staged", "host_stale", "host_in_kill", "host_pending_freed", "fault_queued", "fault_in_mask",
       "fault_dead", "fault_takes_host", "ack_stale", "watchdog", "watchdog_at_kv", "mc_preempt",
       "kill_end", "kill_end_mc", "fid_latch", "fid_kept", "fid_clear", "fid_read", "sticky_clear",
-      "count_clear", "outside_clear", "csr_read", "csr_write", "kend_kv3"};
+      "count_clear", "outside_clear", "csr_read", "csr_write", "kend_kv3", "old_limit_write", "blk_id_read"};
   unsigned miss = 0;
   if (!cg)
     for (const char *k : need)
