@@ -109,7 +109,7 @@ module rcu_r #(
   localparam logic [4:0] K_BRA = 5'd1, K_CALL = 5'd2, K_RET = 5'd3, K_PAND = 5'd4,
     K_POR = 5'd5, K_PXOR = 5'd6, K_PMOVI = 5'd7, K_MOVI = 5'd8, K_SHI = 5'd9,
     K_SHR = 5'd10, K_SHU = 5'd11, K_SHD = 5'd12, K_SHB = 5'd13, K_VANY = 5'd14,
-    K_VALL = 5'd15, K_BAL = 5'd16, K_UNB = 5'd17, K_PMOV = 5'd18;
+    K_VALL = 5'd15, K_BAL = 5'd16, K_UNB = 5'd17, K_PMOV = 5'd18, K_WAIT = 5'd19;
 
   // The op class (RI-21 (4)), rcu_isd's flops: this module reads only its
   // own fields.
@@ -186,7 +186,8 @@ module rcu_r #(
   wire wg_cr02h     = k_call_cr02h | k_movi_cr02h | k_shf_cr02h | k_bal_cr02h;
   wire wp_cr02h     = k_plog_cr02h | k_vote_cr02h | k_unb_cr02h;
   wire coll_cr02h   = k_shf_cr02h | k_vote_cr02h | k_bal_cr02h | k_unb_cr02h;
-  wire ronly_cr02h  = k_br_cr02h | k_plog_cr02h | k_movi_cr02h;
+  wire k_wait_cr02h = kind_cr02h == K_WAIT;
+  wire ronly_cr02h  = k_br_cr02h | k_plog_cr02h | k_movi_cr02h | k_wait_cr02h;
 
   // The A+1 compute's selects, from the payload: each lane's source index
   // for the immediate forms; the result's masks by op, em applied.
@@ -392,8 +393,12 @@ module rcu_r #(
   end
 
   // The done payload. ret: aux is the lowest active lane's v(R0), the mask
-  // the active lanes equal to it; bra and call: the active lanes, aux 0.
+  // the active lanes equal to it; bra and call: the active lanes, aux 0;
+  // nanowait and mwait (OI-386, TI-815): aux as ret's, branch_mask the active
+  // lanes (OI-387), branch_taken 0.
   wire k_ret_cr03h = kind_cr03h == K_RET;
+  wire k_wait_cr03h = kind_cr03h == K_WAIT;
+  wire k_aux_cr03h = k_ret_cr03h | k_wait_cr03h;
   wire k_br_cr03h  = kind_cr03h >= K_BRA && kind_cr03h <= K_RET;
   logic [N-1:0] same_cr03h;
   logic [31:0]  aux_cr03h;
@@ -411,20 +416,20 @@ module rcu_r #(
       dn_row_cr04h <= drow_cr03h;
     end
   end
-  logic bnz_cr04h;   // the branch fields hold a branch's values
-  wire  db_en_cr03h = r_v_cr03h & (k_br_cr03h | (s5_cr03h & bnz_cr04h));
+  logic bnz_cr04h;   // the branch fields hold a branch's or a wait's values
+  wire  db_en_cr03h = r_v_cr03h & (k_br_cr03h | k_wait_cr03h | (s5_cr03h & bnz_cr04h));
   always_ff @(posedge rcu_core_clk) begin
     if (db_en_cr03h) begin
-      bnz_cr04h    <= k_br_cr03h;
+      bnz_cr04h    <= k_br_cr03h | k_wait_cr03h;
       dn_bt_cr04h  <= k_br_cr03h & |act_cr03h;
-      dn_bm_cr04h  <= !k_br_cr03h ? '0 : k_ret_cr03h ? same_cr03h : act_cr03h;
-      dn_aux_cr04h <= k_ret_cr03h ? aux_cr03h : '0;
+      dn_bm_cr04h  <= !(k_br_cr03h | k_wait_cr03h) ? '0 : k_ret_cr03h ? same_cr03h : act_cr03h;
+      dn_aux_cr04h <= k_aux_cr03h ? aux_cr03h : '0;
     end
   end
 
   // ---- Checks ----------------------------------------------------------------
   // Every op on R has an R kind; an op that writes a predicate has pred_we.
-  wire bad_kind_cr02h = kind_cr02h == 5'd0 || kind_cr02h > K_PMOV ||
+  wire bad_kind_cr02h = kind_cr02h == 5'd0 || kind_cr02h > K_WAIT ||
                         (unit_cr02h != rcu_dec_pkg::U_RONLY && unit_cr02h != rcu_dec_pkg::U_COLL);
   `CCV_ASSERT(r_kind_named, !(iv_cr02h && bad_kind_cr02h))
   `CCV_ASSERT(pred_write_has_we, !(iv_cr02h && wp_cr02h && !pwe_cr02h))
