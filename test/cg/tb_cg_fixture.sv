@@ -11,8 +11,8 @@
 module tb_cg_fixture;
   logic        clk = 1'b0, rst = 1'b1, in_v = 1'b0, v_prev = 1'b0;
   logic [15:0] in_d = 16'h1234;
-  wire         good_v, form_v, deep_v, dcge_v, small_v, wide_v, big_v, name_v, gen_v;
-  wire  [15:0] good_d, form_d, deep_d, dcge_d, small_d, wide_d, big_d, name_d, gen_d;
+  logic         good_v, form_v, deep_v, dcge_v, small_v, wide_v, big_v, name_v, gen_v;
+  logic  [15:0] good_d, form_d, deep_d, dcge_d, small_d, wide_d, big_d, name_d, gen_d;
 
   cg_fx_good u_good (.clk, .rst, .in_v, .in_d, .out_v(good_v), .out_d(good_d));
   cg_fx_form u_form (.clk, .rst, .in_v, .in_d, .out_v(form_v), .out_d(form_d));

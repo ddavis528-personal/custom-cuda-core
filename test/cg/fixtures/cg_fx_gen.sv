@@ -27,7 +27,8 @@ module cg_fx_gen (
 
   for (genvar g = 0; g < 2; g++) begin : g_way
     logic [1:0] c_q;
-    wire        cnt_en = way_en[g];
+    logic        cnt_en;
+    assign cnt_en = way_en[g];
     always_ff @(posedge clk) begin
       if (rst_q)       c_q <= '0;
       else if (cnt_en) c_q <= c_q + 1'b1;

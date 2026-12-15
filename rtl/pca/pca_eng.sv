@@ -56,7 +56,9 @@
 // Mutation controls (never defined by a unit or an ngd run): CCV_MUT_ENG
 // _NO_BUSY writes a bank accessed the cycle before; CCV_MUT_ENG_Q2_LATE
 // writes a row placed by Q2 a cycle late, once its slot holds the place;
-// CCV_MUT_ENG_CREDIT_AT_LAND returns the credit as the row lands.
+// CCV_MUT_ENG_Q2_EARLY writes a row landing with its command in its landing
+// cycle, from the command on the wire; CCV_MUT_ENG_CREDIT_AT_LAND returns the
+// credit as the row lands.
 //
 // Reset: rst_n is flopped twice (RST-1). Not reset: the slots' data, warp,
 // row and place, the table's places and the command capture's fields, read
@@ -243,7 +245,20 @@ module pca_eng #(
   (* keep *) logic [NS-1:0] hpb1_cp02h;
   (* keep *) logic [NS-1:0] hpa_cp02h;
   logic [NS-1:0] ld_cp02h;           // the slot a row lands in now
-  assign ld_cp02h = wp_cp02h & {NS{rl_cp01h}};
+  // Mutation control CCV_MUT_ENG_Q2_EARLY (WA re:PI-23 (2)): a row landing
+  // with its command into an empty buffer is written in its landing cycle,
+  // from the command on the wire, not the flopped place; it never takes a
+  // slot. Outside the mutant, ee is 0 and synthesis removes it.
+  logic [NB-1:0] bz_cp02h;           // the banks accessed last cycle
+  logic ee_cp02h, eb_cp01h;
+`ifdef CCV_MUT_ENG_Q2_EARLY
+  assign eb_cp01h = rbank(cpp_cp01h, rpr_cp01h);
+  assign ee_cp02h = rl_cp01h & c0_cp01h & (cpw_cp01h == rpw_cp01h) & !(|sv_cp02h) & !bz_cp02h[eb_cp01h];
+`else
+  assign eb_cp01h = 1'b0;
+  assign ee_cp02h = 1'b0;
+`endif
+  assign ld_cp02h = wp_cp02h & {NS{rl_cp01h & !ee_cp02h}};
 
   // ---- The write decision --------------------------------------------------
   // The head may be written once its place is known (sk, which Q2's mark
@@ -264,9 +279,9 @@ module pca_eng #(
   end
   assign hm_cp02h = |(hpa_cp02h & pm_cp02h);
   logic [AW-1:0] ha_cp02h;
-  assign ha_cp02h = hm_cp02h ? raddr(cmp_cp02h, hr_cp02h) : hsa_cp02h;
+  assign ha_cp02h = ee_cp02h ? raddr(cpp_cp01h, rpr_cp01h) :
+                    hm_cp02h ? raddr(cmp_cp02h, hr_cp02h) : hsa_cp02h;
   // A bank accessed last cycle is busy now (the macro's every-other-cycle).
-  logic [NB-1:0] bz_cp02h;
   logic go_cp02h;
 `ifdef CCV_MUT_ENG_NO_BUSY
   assign go_cp02h = hk_cp02h;
@@ -276,7 +291,8 @@ module pca_eng #(
   assign go_cp02h = hk_cp02h & !bz_cp02h[hb_cp02h];
 `endif
   logic [NB-1:0] gob_cp02h;
-  assign gob_cp02h = {go_cp02h & hb_cp02h, go_cp02h & !hb_cp02h};
+  assign gob_cp02h = {(go_cp02h & hb_cp02h) | (ee_cp02h & eb_cp01h),
+                       (go_cp02h & !hb_cp02h) | (ee_cp02h & !eb_cp01h)};
   always_ff @(posedge pca_core_clk) begin
     if (rst_r02h) bz_cp02h <= '0;
     else          bz_cp02h <= gob_cp02h;
@@ -297,7 +313,8 @@ module pca_eng #(
       assign sce_cp02h[b*NSL + i] = gob_cp02h[b];
       assign swe_cp02h[b*NSL + i] = gob_cp02h[b];
       assign sad_cp02h[(b*NSL + i)*AW +: AW] = ha_cp02h;
-      assign swd_cp02h[(b*NSL + i)*SW +: SW] = (b == 0) ? wd0_cp02h[i*SW +: SW] : wd1_cp02h[i*SW +: SW];
+      assign swd_cp02h[(b*NSL + i)*SW +: SW] = ee_cp02h ? enc_cp01h[i*SW +: SW] :
+                                               (b == 0) ? wd0_cp02h[i*SW +: SW] : wd1_cp02h[i*SW +: SW];
     end
   end
 
@@ -326,7 +343,7 @@ module pca_eng #(
                                         rbank(cpp_cp01h, sr_cp02h[j*WR +: WR]);
   end
   logic wp_en_cp01h, hp_en_cp02h;
-  assign wp_en_cp01h = rl_cp01h;
+  assign wp_en_cp01h = rl_cp01h & !ee_cp02h;
   assign hp_en_cp02h = go_cp02h;
   always_ff @(posedge pca_core_clk) begin
     if (rst_r02h) begin
@@ -401,7 +418,7 @@ module pca_eng #(
 `else
     .land_rel  (1'b0),
     .land_hold (rl_cp01h),
-    .rel_n     (go_cp02h),
+    .rel_n     (go_cp02h | ee_cp02h),
 `endif
     .credit_o  (rcr_cp03h),
     .credit_n  (rcr_n_cp03h)

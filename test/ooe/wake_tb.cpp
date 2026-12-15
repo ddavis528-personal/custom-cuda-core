@@ -53,7 +53,11 @@
 using ccv::ooe::Config;
 using ccv::ooe::Core;
 
-int ooeTestDirectedHooked(void (*hook)(const Core &));
+int ooeTestDirectedHookedWith(void (*hook)(const Core &), void (*cfg)(Config &));
+// The bench drives the timer from the model's frees and stops, its checks
+// placed on the squash's prompt RS free; OA 633 (A)'s free a cycle later
+// reaches wake as ooe_rs's sqf_o, which rs_tb checks (its wake-frees).
+void promptFree(Config &c) { c.sq_free_late = false; }
 
 namespace {
 constexpr unsigned N = WAKE_N, L = Core::kWakeLines;
@@ -324,7 +328,8 @@ int main(int argc, char **argv) {
   // The directed tests too: long misses across a squash, demotions, kills
   // and restores, which random traffic seldom keeps a timer saturated for.
   // (The ordinary run; a scenario is the random tests'.)
-  const int model_fails = (cg.on() ? 0 : ooeTestDirectedHooked(hook)) + cg.run(seeds, nullptr, hook);
+  const int model_fails = (cg.on() ? 0 : ooeTestDirectedHookedWith(hook, promptFree)) +
+                          cg.run(seeds, nullptr, hook, cg.on() ? nullptr : promptFree);
   cg.close();
   dut->final();
   std::printf("wake_tb control=%s seeds=%u cores=%llu cycles=%llu skipped=%llu grants=%llu cmpls=%llu "
