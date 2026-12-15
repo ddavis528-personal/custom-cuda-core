@@ -284,6 +284,7 @@ private:
     uint64_t s = 0;
     Row data{};
     bool ue = false;
+    bool dead = false;              ///< its warp killed: popped at its send turn, never sent
   };
 
   void takeKill(uint64_t t, const Kill &k);
@@ -369,6 +370,9 @@ private:
   uint64_t kill_target_ = 0, kill_valid_t_ = 0;
   bool kv_prev_ = false;
   bool kv_q_ = false;               ///< kill_valid last cycle: the read decision's own flop (R4b)
+  bool kv_q2_ = false, kv_q3_ = false;   ///< kill_valid two and three cycles ago (the kill's bubbles)
+  /// The kill's bubble: K+1 to K+n (kill_valid at K).
+  bool killBubble(unsigned n) const { return kv_q_ || (n >= 2 && kv_q2_) || (n >= 3 && kv_q3_); }
   std::optional<Restore> kv_late_;  ///< control pca-read-after-kv's late read
 
   // The row stream's check (RA 202 (2)): what PCA saw land and took, from

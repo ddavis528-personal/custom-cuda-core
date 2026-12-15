@@ -121,7 +121,11 @@ struct Bench : Hooks {
     if (verbose) std::printf("    [model] %s\n", m.c_str());
     fails.push_back(m);
   }
-  void event(const Event &e) override { evs.push_back(e); }
+  void event(const Event &e) override {
+    evs.push_back(e);
+    if (e.ev == Ev::Read && e.b == 0 && e.a < kWarps) row0_read[e.a] = e.t;
+  }
+  std::array<int64_t, kWarps> row0_read{};   ///< each warp's last row-0 read (FET (a)'s s)
   void hit(const char *b) override { bins.insert(b); }
   void benchFail(const std::string &m) {
     if (verbose) std::printf("    [bench] t=%llu %s\n", (unsigned long long)t, m.c_str());
@@ -140,6 +144,12 @@ struct Bench : Hooks {
   }
   void restore(unsigned w, unsigned place, uint64_t at) { cmd(at, w, 1, place); }
   void kill(uint64_t kv, uint32_t mask, unsigned epoch) { kills[kv] = Kill{mask, epoch}; }
+  /// t is K+1 to K+3 of some kill_valid at K (PI-26).
+  bool inKillBubble(uint64_t at) const {
+    for (uint64_t d = 1; d <= 3; ++d)
+      if (at >= d && kills.count(at - d)) return true;
+    return false;
+  }
 
   // ---- one cycle -------------------------------------------------------------------
   void step() {
@@ -238,12 +248,17 @@ struct Bench : Hooks {
     }
     if (out.div) {
       divs_out.push_back({t, *out.div});
-      // FET's rule (WA re PI-2 E1; FET (a)): nothing goes to FET in
-      // kill_valid's cycle, so nothing for a warp after its kill_valid.
-      if (in.kill_valid) benchFail("divergence state sent in kill_valid's cycle");
+      // FET's rule (WA re PI-2 E1; FET (a); PI-26): nothing goes to FET at
+      // K+1 to K+3 (kill_valid at K), so nothing for a warp past its mask.
+      if (inKillBubble(t)) benchFail("divergence state sent in the kill's bubble (K+1 to K+3)");
+      // FET (a): decided at s+1 with the RF's read, so out at s+2 at the earliest.
+      if (out.div->warp < kWarps && row0_read[out.div->warp] && int64_t(t) < row0_read[out.div->warp] + int64_t(kFetLat))
+        benchFail("divergence state sent before its row 0's read + " + std::to_string(kFetLat));
       if (out.div->bits != divPattern(out.div->warp)) benchFail("divergence state differs");
     }
     if (out.done) {
+      // E7 (PI-26): no done at K+1 to K+3.
+      if (inKillBubble(t)) benchFail("a done sent in the kill's bubble (K+1 to K+3)");
       if (out.done->dir == 1 && out.done->warp == rx_warp_) rx_next_ = 0;   // a ue restore stops short
       dones_out.push_back({t, *out.done});
       // RAU's view: a restore's done means every row is written.
@@ -1008,8 +1023,10 @@ TEST(rx_with_cmd_and_kill_in_p) {
     EXPECT(b.evTimes(Ev::Write, 4).front() == 61u, "a row with its command not written the cycle after");
   }
   // WA re:PI-23 (1): a kill whose mask lands in a row's landing cycle, its
-  // receive stage. The slot keeps the dead bit, and the row is dropped the
-  // cycle after it lands, its credit returned (bin kill_in_rx).
+  // receive stage. The slot keeps the dead bit, and the row is dropped at
+  // its turn past the kill's write bubble (PI-26): row 4, in the head slot
+  // from 7, drops at K+3 = 9, row 5 at 10, its credit returned (bin
+  // kill_in_rx).
   Bench b(c);
   b.demote(9, 6, 0, 0, 3);
   b.kill(6, 1u << 9, 1);   // kill_valid at 6, the mask at 7, as row 5 lands
@@ -1017,8 +1034,8 @@ TEST(rx_with_cmd_and_kill_in_p) {
   if (!b.clean()) return firstFail(b);
   EXPECT(b.bins.count("kill_in_rx"), "bin kill_in_rx");
   bool dropped = false;
-  for (const Event &e : b.evs) dropped = dropped || (e.ev == Ev::KillDrop && e.a == 9 && e.b == kDropRow && e.c == 5 && e.t == 8);
-  EXPECT(dropped, "the row landing with the kill's mask not dropped the cycle after");
+  for (const Event &e : b.evs) dropped = dropped || (e.ev == Ev::KillDrop && e.a == 9 && e.b == kDropRow && e.c == 5 && e.t == 10);
+  EXPECT(dropped, "the row landing with the kill's mask not dropped behind row 4 past the bubble");
   EXPECT(b.doneAt(9, 0) < 0, "a killed demotion sent its done");
   return "";
 }
@@ -1305,15 +1322,15 @@ TEST(control_pca_fet_early) {
     Bench b(c);
     b.demote(1, 3, 0, 0, 3);
     b.restore(1, 3, 40);
-    b.kill(42, 1u << 20, 1);   // another warp's kill at s + 1 (row 0 reads at s = 41, R5)
+    b.kill(41, 1u << 20, 1);   // another warp's kill at s (row 0 reads at s = 41, R5): its bubble 42 to 44
     b.run(150);
     if (!*brk) {
       if (!b.clean()) return firstFail(b);
-      EXPECT(b.divs_out.size() == 1 && b.divs_out[0].first == 43, "the state not at s + 2 past a kill_valid at s + 1");
+      EXPECT(b.divs_out.size() == 1 && b.divs_out[0].first == 45, "the state not at the bubble's end past a kill_valid at s");
     } else {
       bool seen = false;
-      for (const std::string &f : b.bench_fails) seen = seen || f.find("kill_valid's cycle") != std::string::npos;
-      EXPECT(seen, "pca-fet-early: the state sent in kill_valid's cycle went unnoticed");
+      for (const std::string &f : b.bench_fails) seen = seen || f.find("the kill's bubble") != std::string::npos;
+      EXPECT(seen, "pca-fet-early: the state sent in the kill's bubble went unnoticed");
     }
   }
   return "";
@@ -1703,8 +1720,8 @@ TEST(random_bench) {
     }
   // Its controls: the same seeds catch a done before its credits, an ack
   // before the killed warps' credits, R9's guard two cycles late (the write
-  // wait's assertion at 6, WA re:PI-16 (3)) and FET's state sent blind to
-  // kill_valid.
+  // wait's assertion at 6, WA re:PI-16 (3)) and FET's state sent at s+1,
+  // a cycle early and blind to the kill's bubble.
   for (const char *brk : {"pca-early-done", "pca-kill-early-ack", "pca-write-guard-7", "pca-fet-early"}) {
     bool caught = false;
     for (uint32_t seed = 1; seed <= 200 && !caught; ++seed) caught = !randomRun(seed, 3000, brk).fail.empty();
