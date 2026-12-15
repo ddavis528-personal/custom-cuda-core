@@ -2,7 +2,7 @@
 
 OA = OOE architect, session_01TbX2MyX6quhjarDR7J2bMR, branch ccr-9eb50716-lecnjf in
 /home/user/custom-cuda-core. Owns the OOE microarchitecture doc (Claude doc 7tpEyGaCvfdvYYWUQJvJSU,
-body node 401b2bac-8176, rev 417) and the OA register tab (node 4c6a3151-83eb, table m8yvbw8rqgz.6213).
+body node 401b2bac-8176, rev 418) and the OA register tab (node 4c6a3151-83eb, table m8yvbw8rqgz.6213).
 Tiered 2026-12-15 (IN-35). Updated 2026-12-15.
 
 ## Rules used every turn (full text: OA/rules.md)
@@ -20,14 +20,15 @@ Tiered 2026-12-15 (IN-35). Updated 2026-12-15.
 - (see git status; gate logs in /root/ccv-logs/job-gate-push-*.log)
 
 ## Open work (most urgent first)
-- OA 665 (re AR-516, TI-795/796/797, WA 168-171): TI-797 ruled SYU release (as OA 664). OOE: two retire-report kinds, per-warp WAIT kind on demotion status (threshold 128), resume PC = wait's own PC, nothing at issue. IS's absolute-deadline width pending. Fold into the OOE doc (wait paragraph) now.
+- OA 665 (re AR-516, TI-795/796/797, WA 168-171): TI-797 ruled SYU release (as OA 664). OOE: two retire-report kinds, per-warp WAIT kind on demotion status (threshold 128), resume PC = wait's own PC, nothing at issue. In the OOE doc at rev 418 (wait paragraph after the barrier-release one). IS's absolute-deadline width pending; amend the paragraph's last sentence when it lands.
+- OA 666 (re AR-517, crossed OA 665): trigger kind WAIT; S1 0 structural; the waiting-kernel price is OI's model run over snapshot wait kernels with SYU parking, after IS's opcodes and deadline form.
 - OOE doc paragraph for piece (b) when OI's ooe_rs push lands (rs_free_lag 1, candidate pick split, interim caps OA 660). OI's push waits on IN-44's ring (CCV-L31).
 - OI's oi-ti786 (rotation step-back, OA 652-654) and sched SC 2 (OA 658) push with the OA 660 caps (IN-42 raised check-ngd baselines, 8208b7a04).
 - OI-379/IN-44: OI merges SWEEP-8 + converts per SW-10, then pushes for SWEEP-9.
 - Latest rulings OA 630-662: OA/rulings-log.md (top).
 
 ## Register bookmarks (revs read through)
-Conventions 24, OA 666 (OA 435-666 are OA's own writes), MA 550 (tab 1f971016-3f72), DI 275 (tab 1ea5d5b3-6e9c), MI 221 (tab c1311541-4219), AR 516, OI 577, TI 788, IS 217, CP 169, DA 145, RA 214 (tab 9851686b-2b0a), RI 143 (tab 8e4547bc-c469), WA 171 (tab c7e32865-f040), WI 117 (tab a6f35a42-72ad), PI 53, SW 31 (tab 8e904ad0-1626), IN 37 (tab a6dde2ca-33a6). OOE doc rev 417 (rev 417: (g) squash para, OA 631-637; rev 416: barrier arrive = release para, O-95; rev 415: decq entry para, OA 622; rev 414: held drain resume_pc para, OA 620; rev 413: idle-R rule bullet after the sparing one, RA 202 (2) K form of OA 590; rev 412: OA 605/607-614 bullet 'Restores, kills and the safe beat's sparing' in the RAU contract list).
+Conventions 24, OA 667 (OA 435-667 are OA's own writes), MA 550 (tab 1f971016-3f72), DI 275 (tab 1ea5d5b3-6e9c), MI 221 (tab c1311541-4219), AR 517, OI 577, TI 788, IS 217, CP 169, DA 145, RA 214 (tab 9851686b-2b0a), RI 143 (tab 8e4547bc-c469), WA 171 (tab c7e32865-f040), WI 117 (tab a6f35a42-72ad), PI 53, SW 31 (tab 8e904ad0-1626), IN 37 (tab a6dde2ca-33a6). OOE doc rev 418 (rev 418: PF-63/64 wait para, OA 665; rev 417: (g) squash para, OA 631-637; rev 416: barrier arrive = release para, O-95; rev 415: decq entry para, OA 622; rev 414: held drain resume_pc para, OA 620; rev 413: idle-R rule bullet after the sparing one, RA 202 (2) K form of OA 590; rev 412: OA 605/607-614 bullet 'Restores, kills and the safe beat's sparing' in the RAU contract list).
 
 ## Index
 - OA/rules.md: the full working rules and ownership (read when unsure who rules).
