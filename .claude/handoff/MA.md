@@ -27,10 +27,9 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 663, IS 217, CP 169, OI 576, RA 214, RI 143, MA 554,
-DA 145, MI 221, WA 169, DI 275, TI 786, AR 516, SW 31, IN 37 (2026-12-15:
-MA 553 answered TI-794 (5), host interrupt at grid done, 0 flops; MA 554
-answered AR-516).
+Conventions 24, OA 667, IS 217, CP 169, OI 576, RA 214, RI 143, MA 555,
+DA 145, MI 221, WA 169, DI 275, TI 789, AR 516, SW 31, IN 37 (2026-12-15:
+MA 555 answered OA 664 (3) and agreed TI-798, both notified).
 
 ## Runs in flight
 
@@ -45,8 +44,11 @@ None beyond the push of this commit.
    dcu_mon keyed by warp context survives a park; cleared at exit/kill
    (DCU needs that receiver); lost tracking wakes; wake DCU->RAU, MA
    prefers it replace ccv_dcu_fet_mwake (TI asked). Price unchanged.
-   Owed: DCU spec-tab text once IS names the opcode and TI shapes the
-   wake and clear channels.
+   TI-798 shaped it, MA 555 agreed: ccv_dcu_mwake broadcast to SYU and
+   RAU (5-bit context id, one beat/cycle via find-first over trig bits,
+   no credit); ccv_rau_dcu_clr context mask at exit/kill. SYU holds the
+   wake-pending bit (OA 665). Owed: DCU spec-tab text once IS names the
+   opcode.
 1. PF-62 prefetcher: RTL form ruled and priced (MA 543-550; DI-220 S1
    +0.001% with SEQ_TRIGS 4, FIRST_MUL 2, OFFER_GAP 3; DI-227 pushed
    dcu_pf_st). Owed by MA once TI's 6659ebfdd (MA-72) reaches this branch
