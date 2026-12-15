@@ -41,10 +41,17 @@ unsigned Core::outstanding() const {
   return n;
 }
 
+uint32_t Core::divOpen() const {
+  uint32_t m = 0;
+  for (unsigned w = 0; w != kWarps; ++w)
+    if (map_[w].valid && map_[w].dir == 0 && !map_[w].div && !bit(div_in_, w)) m |= 1u << w;
+  return m;
+}
+
 bool Core::busy() const {
   if (outstanding() || !queue_.empty() || reader_ || !after_.empty() || !pipe_.empty() || !skid_.empty() ||
-      staged_ || fet_out_ || !out_.empty() || kill_pending_ || !ce_pipe_.empty() || alert_ != alert_sent_ ||
-      alert_cand_ != alert_)
+      fet_out_ || !out_.empty() || kill_pending_ || !ce_pipe_.empty() || alert_ != alert_sent_ ||
+      alert_cand_ != alert_ || div_in_)
     return true;
   for (const Pend &p : pend_)
     if (p.v) return true;
@@ -64,15 +71,17 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
   const bool inputs = in.kill_valid || in.kill || in.cmd || in.row || in.div;
   const bool idle_in = !busy() && !inputs;
 
-  // kill_valid: PCA starts no read, sends nothing to FET and decides no done
-  // in its own cycle (WA re PI-2 E1, E7); it ends a ue's stop (Flows, SECDED).
+  // kill_valid: PCA sends nothing to FET and decides no done in its own
+  // cycle (WA re PI-2 E1, E7), and starts no read in the next (R4b: the read
+  // decision sees kill_valid only through its own flop); it ends a ue's stop
+  // (Flows, SECDED).
   if (in.kill_valid && !kv_prev_) kill_valid_t_ = t;
   if (in.kill_valid) ue_stop_ = false;
   kv_prev_ = in.kill_valid;
   if (in.kill) takeKill(t, *in.kill);
   rowStream(t, in);
 
-  // A ue known at s+3: from the cycle after, nothing is read or sent, and the
+  // A ue known at s+4: from the cycle after, nothing is read or sent, and the
   // rows read ahead are dropped, the next restore's too (WA re PI-2 F4).
   if (ue_stop_ && t > ue_known_ && (!pipe_.empty() || !skid_.empty())) {
     for (const PipeRow &r : pipe_) ev(t, Ev::KillDrop, r.warp, kDropPipe, r.row);
@@ -88,18 +97,25 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
   takeCmd(t, in, out);
   sendRows(t, avail, out);
   bool used[2] = {false, false};
-  if (!in.kill_valid) readRow(t, in, avail, used);
+  // R3: the read decision sees only the credits held at the cycle's start
+  // (a credit landing this cycle counts from the next), less a send from them.
+  readRow(t, in, std::min(avail, unsigned(in.rcu_cred)), used);
   writeRow(t, in, out, used);
   takeDiv(t, in, out);
 
-  // The divergence payload flop: out at s+1, a cycle later past kill_valid.
-  if (fet_out_ && t >= fet_due_ && !in.kill_valid && in.fet_can) {
+  // The divergence state: decided at s+1 with the RF's read, out at s+2
+  // (kFetLat), a cycle later past kill_valid. Control pca-fet-early decides
+  // it with the row-0 read, as the RTL would without FET (a): out at s+1,
+  // blind to kill_valid.
+  const bool fet_go = brk("pca-fet-early") ? t >= fet_due_ : t >= fet_due_ && !in.kill_valid;
+  if (fet_out_ && fet_go && in.fet_can) {
     out.div = *fet_out_;
     fet_out_.reset();
   }
   dones(t, in, out);
   errs(t, in, out);
   if (out.take_row) row_takes_.push_back(t);
+  if (out.take_row && !rx_dead_.empty()) rx_dead_.pop_front();
 
   // The ack (RA-14, RA-23): every row sent for a killed warp has its credit
   // home, counted in landing order (RA 193; WA re PI-2 E5), and no row or
@@ -109,7 +125,7 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
     // A row, state or command taken this cycle has its credit return sent:
     // it no longer holds the ack (E5). A command held in the receive slot
     // counts against quiet until it is dropped (WA rev 80 (3)).
-    uint32_t held = in.row_warps | in.div_warps | in.cmd_warps | (staged_ ? 1u << staged_->warp : 0u) | kept_late_;
+    uint32_t held = in.row_warps | in.div_warps | in.cmd_warps | kept_late_;
     if (in.row && !out.take_row) held |= 1u << (in.row->warp & 31);
     if (in.div && !out.take_div) held |= 1u << (in.div->warp & 31);
     if (in.cmd && !out.take_cmd) held |= 1u << (in.cmd->warp & 31);
@@ -139,6 +155,7 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
   if (idle_in && (out.take_cmd || out.take_row || out.take_div || out.row || out.div || out.done || out.err ||
                   busy()))
     fail(t, "state changed in a cycle whose clock enable was off");
+  kv_q_ = in.kill_valid;
   if (en != en_) ev(t, Ev::Idle, en ? 0u : 1u);
   if (!en) ++st_.idle_cycles;
   en_ = en;
@@ -177,7 +194,11 @@ void Core::takeKill(uint64_t t, const Kill &k) {
       pend_[w] = Pend{};
     }
     seen_row_ &= ~(1u << w);
+    div_in_ &= ~(1u << w);
   }
+  div_late_.erase(std::remove_if(div_late_.begin(), div_late_.end(),
+                                 [&](const std::pair<unsigned, uint64_t> &d) { return bit(k.mask, d.first); }),
+                  div_late_.end());
   for (auto it = queue_.begin(); it != queue_.end();)
     if (bit(k.mask, *it)) {
       h_.hit("kill_queued_restore");
@@ -188,6 +209,9 @@ void Core::takeKill(uint64_t t, const Kill &k) {
     }
   if (reader_ && bit(k.mask, reader_->warp)) {
     h_.hit("kill_mid_restore");
+    // Control pca-read-after-kv: the read decided in the mask's cycle from
+    // the pre-mask flops still goes, after the mask's drop (R4b's mutant).
+    if (brk("pca-read-after-kv")) kv_late_ = *reader_;
     reader_.reset();
   }
   for (auto it = after_.begin(); it != after_.end();)
@@ -206,11 +230,11 @@ void Core::takeKill(uint64_t t, const Kill &k) {
         ++it;
       }
   };
-  dropRows(pipe_);
-  dropRows(skid_);
-  if (staged_ && bit(k.mask, staged_->warp)) {
-    ev(t, Ev::KillDrop, staged_->warp, kDropDiv);
-    staged_.reset();
+  // Control pca-kill-pipe-sends: the mask drops nothing read ahead (R4b's
+  // second mutant: a killed pipe row sends).
+  if (!brk("pca-kill-pipe-sends")) {
+    dropRows(pipe_);
+    dropRows(skid_);
   }
   if (fet_out_ && bit(k.mask, fet_out_->warp)) {
     ev(t, Ev::KillDrop, fet_out_->warp, kDropDiv);
@@ -237,6 +261,10 @@ void Core::credits(uint64_t t, const In &in) {
     if (r.credited || home_ < r.last_seq || (r.sent != kRows && !r.ue)) continue;
     r.credited = true;
     if (r.sent) st_.valid_to_credit.push_back(unsigned(t - r.t_first));
+    if (r.sent && cfg_.restore_bound && t - r.t_first > cfg_.restore_bound)
+      fail(t, "restore of warp " + std::to_string(r.warp) + " took " + std::to_string(t - r.t_first) +
+                  " cycles, first valid to last credit, over CCV_PCA_RESTORE_BOUND " +
+                  std::to_string(cfg_.restore_bound));
     if (!brk("pca-early-done") && !brk("early-restore-done")) pend_[r.warp] = Pend{true, 1, r.ue, t};
   }
   // Under early-restore-done the done went first, so nothing clears the tail.
@@ -288,7 +316,7 @@ void Core::takeCmd(uint64_t t, const In &in, Out &out) {
     p.complete = false;
     x = Ctx{true, 0, c.place, 0, false, t, parks_ == cfg_.inject_park};
     ++parks_;
-    if (staged_ && staged_->warp == w) h_.hit("div_before_rows");
+    if (in.div && in.div->warp == w) h_.hit("div_before_rows");
   } else {
     if (p.owner != int(w) || !p.complete) {
       fail(t, "a restore of warp " + std::to_string(w) + " from place " + std::to_string(c.place) +
@@ -370,7 +398,7 @@ void Core::sendRows(uint64_t t, unsigned &avail, Out &out) {
     return;
   }
   // Credits go to rows oldest first (WA re PI-2 B2): the skid's head, then a
-  // row at its s+3 (WA rev 81, L2). One row a cycle on the channel.
+  // row at its s+4 (option A). One row a cycle on the channel.
   if (!skid_.empty() && avail) {
     const PipeRow r = skid_.front();
     skid_.pop_front();
@@ -408,8 +436,8 @@ void Core::sendRows(uint64_t t, unsigned &avail, Out &out) {
 Row Core::check(uint64_t t, unsigned warp, unsigned place, unsigned row, bool &ue) {
   // SECDED per 128-bit slice, as a flip set (WA re PI-2 F1): one flip in a
   // slice is corrected and counted, two are a ue and the row goes as read.
-  // Every read is checked at its s+3, where the fix ends and flops, sent or
-  // not (F2; WA rev 81, L2).
+  // Every read is checked at its s+4, where the fix ends and flops, sent or
+  // not (F2; option A: the syndrome flopped at s+3).
   Row d = places_[place].rows[row];
   ue = false;
   if (brk("pca-ecc-off")) return d;
@@ -436,12 +464,26 @@ Row Core::check(uint64_t t, unsigned warp, unsigned place, unsigned row, bool &u
 }
 
 void Core::readRow(uint64_t t, const In &in, unsigned avail, bool used[2]) {
-  // A ue is known only at the end of its row's s+3: a read in that cycle
+  // A ue is known only at the end of its row's s+4: a read in that cycle
   // still goes, and is dropped from the pipe the next (F4).
   if (ue_stop_ && t > ue_known_) return;
+  // R4b: the cycle after kill_valid reads nothing. A read in kill_valid's own
+  // cycle went from the pre-mask flops; the mask drops it from the pipe.
+  if (kv_late_) {
+    const unsigned bank = bankOf(kv_late_->place, kv_late_->next);
+    used[bank] = true;
+    busy_[bank] = int64_t(t);
+    pipe_.push_back(PipeRow{kv_late_->warp, kv_late_->next, kv_late_->place, t, {}, false});
+    ev(t, Ev::Read, kv_late_->warp, kv_late_->next, kv_late_->place);
+    kv_late_.reset();
+    return;
+  }
+  if (kv_q_ && !brk("pca-read-after-kv")) return;
   if (!reader_) {
     // The queue's head starts once the restore before it has read its row 16.
     if (queue_.empty()) return;
+    // R5: not in the cycle its command lands.
+    if (cfg_.r5 && map_[queue_.front()].t_cmd == t) return;
     const unsigned w = queue_.front();
     queue_.pop_front();
     reader_ = Restore{w, map_[w].place, 0, 0, 0, map_[w].t_cmd, 0, false, false};
@@ -459,7 +501,7 @@ void Core::readRow(uint64_t t, const In &in, unsigned avail, bool used[2]) {
   Restore &r = *reader_;
   const unsigned k = r.next, bank = bankOf(r.place, k);
   // Row 0 and the divergence RF read only with a ccv_pca_fet_mig credit in
-  // hand, so the state's valid is at s+1 (B3).
+  // hand, so the state goes at s+2 (B3; FET (a)).
   if (k == 0 && !brk("early-restore-done") && (!in.fet_can || fet_out_)) return;
   // Read row k when c + 2 > p + q (B1; Config::read_ahead): c the credits not yet spent, p the
   // rows in the read pipe (its three stages, s to s+2), q those in the skid.
@@ -468,13 +510,21 @@ void Core::readRow(uint64_t t, const In &in, unsigned avail, bool used[2]) {
     ++st_.restore_bank_turn;   // a stat, not a bin (B8)
     return;
   }
+  // R9: the receive buffer's head has waited kWriteGuard cycles for this
+  // bank (head, bank and count are own flops, last cycle's). Control
+  // pca-write-guard-7 yields two cycles later, which D2's assertion catches.
+  const unsigned guard = brk("pca-write-guard-7") ? kWriteGuard + 2 : kWriteGuard;
+  if (head_waiting_ && head_bank_ == bank && t - head_writable_since_ >= guard) {
+    h_.hit("write_guard");
+    return;
+  }
   used[bank] = true;
   busy_[bank] = int64_t(t);
   pipe_.push_back(PipeRow{r.warp, k, r.place, t, {}, false});
   ev(t, Ev::Read, r.warp, k, r.place);
   if (k == 0 && !brk("early-restore-done")) {
     fet_out_ = DivMsg{r.warp, places_[r.place].div};
-    fet_due_ = t + 1;
+    fet_due_ = t + (brk("pca-fet-early") ? 1 : kFetLat);
   }
   if (++r.next == kRows) {
     after_.push_back(r);
@@ -521,7 +571,23 @@ void Core::rowStream(uint64_t t, const In &in) {
 }
 
 void Core::writeRow(uint64_t t, const In &in, Out &out, bool used[2]) {
+  // R1's receive stage: a row's slot captures whether its warp is dead as it
+  // lands (after this cycle's kill and command), so a row landing before its
+  // command, after the ack, is still the killed lifetime's (control
+  // relaunch_rows_early). The row is in its slot from the next cycle.
+  if (cfg_.rx && in.row_land) {
+    const unsigned lw = in.row_land->warp;
+    rx_dead_.push_back(bit(dead_, lw));
+    // A kill landing in the row's own landing cycle (its receive stage): the
+    // slot keeps the dead bit, and the row is dropped at its turn (WA re:PI-23
+    // (1)).
+    if (in.kill && bit(in.kill->mask, lw)) h_.hit("kill_in_rx");
+    // A row landing in its command's cycle: written the cycle after, from the
+    // flopped place, as one that landed before (Q2, WA re:PI-23 (2)).
+    if (lw < kWarps && map_[lw].valid && map_[lw].dir == 0 && map_[lw].t_cmd == t) h_.hit("row_with_cmd");
+  }
   if (!in.row) { head_waiting_ = false; return; }
+  if (cfg_.rx && in.row_new) { head_waiting_ = false; return; }
   const RowMsg &m = *in.row;
   const unsigned w = m.warp;
   if (w >= kWarps || m.row >= kRows) { fail(t, "a demotion row out of range"); out.take_row = true; return; }
@@ -532,13 +598,14 @@ void Core::writeRow(uint64_t t, const In &in, Out &out, bool used[2]) {
   // Control pca-kill-keeps-late (the stub's, kept for the model): the late
   // row is taken, its credit returned, and kept as the stub files it, so the
   // kill is never acked.
-  if (bit(dead_, w) && brk("pca-kill-keeps-late")) {
+  const bool dead = bit(dead_, w) || (cfg_.rx && !rx_dead_.empty() && rx_dead_.front());
+  if (dead && brk("pca-kill-keeps-late")) {
     out.take_row = true;
     head_waiting_ = false;
     kept_late_ |= 1u << w;
     return;
   }
-  if (bit(dead_, w)) {
+  if (dead) {
     out.take_row = true;
     out.drop_row = true;
     head_waiting_ = false;
@@ -550,6 +617,9 @@ void Core::writeRow(uint64_t t, const In &in, Out &out, bool used[2]) {
   }
   Ctx &x = map_[w];
   if (!x.valid) { head_waiting_ = false; return; }   // waits for its command, holding its credit
+  // Q2 (WA rev 149): a row that landed before its command, or with it, is
+  // placed from the flopped place, so written a cycle after the command lands.
+  if (cfg_.rx && x.t_cmd == t) { head_waiting_ = false; return; }
   if (x.dir == 1) {
     fail(t, "a demotion row for warp " + std::to_string(w) + ", whose migration is a restore");
     out.take_row = true;
@@ -565,10 +635,13 @@ void Core::writeRow(uint64_t t, const In &in, Out &out, bool used[2]) {
   // A bank accessed in c is busy in c+1; a restore's read took this cycle's
   // first (Demotion against restore).
   const unsigned bank = bankOf(x.place, m.row);
+  head_bank_ = bank;
   if (used[bank] || busy_[bank] + 1 == int64_t(t)) {
     ++st_.bank_stall;
     h_.hit("bank_stall");
-    if (t - head_writable_since_ == kWriteWaitMax + 1)
+    // A stall kWriteWaitMax cycles after it was writable: it cannot be
+    // written by writable + kWriteWaitMax.
+    if (t - head_writable_since_ == kWriteWaitMax)
       fail(t, "a demotion write waited past " + std::to_string(kWriteWaitMax) + " cycles for its bank");
     return;
   }
@@ -596,26 +669,34 @@ void Core::writeRow(uint64_t t, const In &in, Out &out, bool used[2]) {
 }
 
 void Core::takeDiv(uint64_t t, const In &in, Out &out) {
-  // The RF has one write port: the staging register's message goes first.
-  bool written = false;
-  if (staged_ && map_[staged_->warp].valid) {
-    const unsigned w = staged_->warp;
-    if (map_[w].dir == 1) {
-      fail(t, "divergence state for warp " + std::to_string(w) + ", whose migration is a restore");
-    } else {
-      places_[map_[w].place].div = staged_->bits;
+  // R7: pca_div writes the RF at P and sets its div_in flop for pca_eng,
+  // which sees it at P+2; the demotion closes on it from then.
+  while (!div_late_.empty() && div_late_.front().second <= t) {
+    const unsigned w = div_late_.front().first;
+    div_late_.pop_front();
+    if (!bit(div_in_, w)) continue;   // a kill dropped it
+    div_in_ &= ~(1u << w);
+    if (map_[w].valid && map_[w].dir == 0) {
       map_[w].div = true;
-      ev(t, Ev::Div, w, 1);
       closeDemotion(t, w);
     }
-    staged_.reset();
-    written = true;
   }
-  if (!in.div) return;
+  auto written_in = [&](unsigned w) {
+    div_in_ |= 1u << w;
+    div_late_.push_back({w, t + 2});
+  };
+  // R10 (WA re:PI-18): ccv_fet_pca_mig's receive slots hold the states in
+  // order, as many as the channel's credits; the head waits there
+  // for its command, and its credit returns only when it is written to the RF
+  // or dropped, never while it waits. Control pca-div-drop-keeps-credit keeps
+  // a dropped state's credit: the slot never frees, and the channel hangs.
+  if (!in.div) { div_head_wait_ = false; return; }
   const unsigned w = in.div->warp;
   if (w >= kWarps) { fail(t, "divergence state out of range"); out.take_div = true; return; }
-  if (bit(dead_, w)) {   // late state of a killed warp: dropped, credit back (E4)
+  if (bit(dead_, w)) {   // a killed warp's state, early or late: dropped, credit back (E4)
+    if (brk("pca-div-drop-keeps-credit")) return;
     out.take_div = true;
+    div_head_wait_ = false;
     ev(t, Ev::KillDrop, w, kDropDiv);
     return;
   }
@@ -626,17 +707,18 @@ void Core::takeDiv(uint64_t t, const In &in, Out &out) {
     out.take_div = true;
     return;
   }
-  if (x.valid && !written) {
-    if (x.div) fail(t, "a second divergence state for warp " + std::to_string(w));
-    places_[x.place].div = in.div->bits;
-    x.div = true;
-    out.take_div = true;
-    ev(t, Ev::Div, w, 0);
-    closeDemotion(t, w);
-  } else if (!x.valid && !staged_ && !written) {
-    staged_ = *in.div;   // waits for its command; the receive slot backs up behind it
-    out.take_div = true;
+  if (!x.valid) {   // waits in its slot for its command
+    if (!div_head_wait_) div_head_since_ = t;
+    div_head_wait_ = true;
+    st_.max_div_wait = std::max<uint64_t>(st_.max_div_wait, t - div_head_since_);
+    return;
   }
+  if (x.div || bit(div_in_, w)) fail(t, "a second divergence state for warp " + std::to_string(w));
+  places_[x.place].div = in.div->bits;
+  written_in(w);
+  out.take_div = true;
+  ev(t, Ev::Div, w, div_head_wait_ ? 1u : 0u);
+  div_head_wait_ = false;
 }
 
 void Core::closeDemotion(uint64_t t, unsigned w) {

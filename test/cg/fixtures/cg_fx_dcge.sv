@@ -12,7 +12,8 @@ module cg_fx_dcge (
 );
   logic       rst_q, v_q;
   logic [7:0] hit_q;
-  wire        hit_en = v_q;
+  logic        hit_en;
+  assign hit_en = v_q;
 
   always_ff @(posedge clk) begin
     rst_q <= rst;

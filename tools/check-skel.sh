@@ -300,16 +300,14 @@ fi
 # Instruction identity is trace-only: it must not exist without CCV_TRACE.
 # Asked of Yosys itself, both ways round, so the check can see the port when
 # it IS there.
-ports() {
-  yosys -p "read_verilog -sv -formal $1 -Irtl/include -Irtl/generated \
-              rtl/ccv_assert_pkg.sv; \
-            read_verilog -sv -formal $1 -Irtl/include -Irtl/generated \
-              rtl/if/ccv_common_chk_credit.sv; \
+ports() {   # $1 = a define (CCV_TRACE) or none
+  yosys -p "$(python3 tools/ccv_slang.py --top ccv_common_chk_credit ${1:+-D $1} \
+              rtl/ccv_assert_pkg.sv rtl/if/ccv_common_chk_credit.sv); \
             prep -top ccv_common_chk_credit; select -list i:*" 2>/dev/null \
     | grep -oE "ccv_common_chk_credit/[a-z_]+" | sed 's|.*/||' | sort | tr '\n' ' '
 }
 if command -v yosys >/dev/null 2>&1; then
-  plain=$(ports ""); traced=$(ports "-DCCV_TRACE")
+  plain=$(ports ""); traced=$(ports CCV_TRACE)
   if ! grep -qw ch_tid <<<"$plain" && grep -qw ch_tid <<<"$traced"; then
     say "trace id absent from synthesis, present in trace" "PASS"
   else

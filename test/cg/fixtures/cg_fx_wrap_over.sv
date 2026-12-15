@@ -12,8 +12,8 @@ module cg_fx_wrap_over (
   output logic        out_v,
   output logic [15:0] out_d
 );
-  wire        v0, rv, cr, st, wk;
-  wire [15:0] d0, rd;
+  logic        v0, rv, cr, st, wk;
+  logic [15:0] d0, rd;
   cg_fx_wide u_w0 (.clk, .rst, .in_v, .in_d, .out_v(v0), .out_d(d0));
   ccv_common_rpt #(.STAGES(2), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(16)) u_rpt (
     .clk, .rst_n(!rst),

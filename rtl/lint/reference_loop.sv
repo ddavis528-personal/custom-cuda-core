@@ -15,7 +15,8 @@ module reference_loop (
   input  logic req_in_cy01h,
   output logic gnt_out_cy03h,
   output logic lead_out_cy04h,
-  output logic byp_out_cy02h
+  output logic byp_out_cy02h,
+  output logic tbp_out_cy02h
 );
   logic req_cy02h, gnt_cy03h;
   always_ff @(posedge reference_core_clk) begin
@@ -68,4 +69,20 @@ module reference_loop (
   logic hit2_cy02h;
   assign hit2_cy02h = g2_cy03h & req_in_cy01h;
   assign byp_out_cy02h = hit_cy02h | hit2_cy02h;
+
+  // A bypass of a table tagged with its writer's stage (DI-208, IN
+  // 2026-12-12): tab_cy04h is written at stage 04 from h3_cy04h, stage 04's
+  // own line register, so it is h1_cy02h's line two stages on, three
+  // registers back. The declared offset counts stages, not registers.
+  logic h1_cy02h, h2_cy03h, h3_cy04h, tbp_cy02h;
+  logic tab_cy04h [2];
+  always_ff @(posedge reference_core_clk) begin
+    h1_cy02h     <= req_in_cy01h;
+    h2_cy03h     <= h1_cy02h;
+    h3_cy04h     <= h2_cy03h;
+    tab_cy04h[0] <= h3_cy04h;
+  end
+  assign tbp_cy02h = tab_cy04h[0] & h1_cy02h;
+  assign tbp_out_cy02h = tbp_cy02h;
+
 endmodule

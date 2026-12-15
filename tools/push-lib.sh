@@ -51,18 +51,38 @@ branches() {
 # release yet passes. CCV_RELEASE_CHECK=0 turns it off, for the integrator's
 # own sweep, which makes the release.
 release_check() {
-  local at=${PUSH_SHA:-HEAD} srcs s
+  local at=${PUSH_SHA:-HEAD} srcs
   [ "${CCV_RELEASE_CHECK:-1}" = 0 ] && return 0
+  srcs=$(release_sources) || return 0
+  [ -n "$(release_source)" ] && return 0
+  die "$at carries none of the last ${CCV_RELEASE_LAG:-2} releases' source trees ($(echo $srcs | cut -c1-7)...): git merge origin/release's source first (git merge $(echo $srcs | awk '{print $1}'))"
+}
+
+# The last CCV_RELEASE_LAG releases' source commits, newest first, fetched
+# where missing. Fails (no output) with no release branch or none named.
+release_sources() {
+  local srcs s
   with_retry git fetch -q origin release:refs/remotes/origin/release 2>/dev/null || true
-  git rev-parse -q --verify refs/remotes/origin/release >/dev/null || return 0
+  git rev-parse -q --verify refs/remotes/origin/release >/dev/null || return 1
   srcs=$(git log -"${CCV_RELEASE_LAG:-2}" --format=%B refs/remotes/origin/release |
          sed -n 's/.*the source tree at \([0-9a-f]\{40\}\).*/\1/p')
-  [ -n "$srcs" ] || return 0
+  [ -n "$srcs" ] || return 1
   for s in $srcs; do
-    git cat-file -e "$s^{commit}" 2>/dev/null || with_retry git fetch -q origin "$s" 2>/dev/null || continue
-    git merge-base --is-ancestor "$s" "$at" 2>/dev/null && return 0
+    git cat-file -e "$s^{commit}" 2>/dev/null || with_retry git fetch -q origin "$s" 2>/dev/null || true
   done
-  die "$at carries none of the last ${CCV_RELEASE_LAG:-2} releases' source trees ($(echo $srcs | cut -c1-7)...): git merge origin/release's source first (git merge $(echo $srcs | awk '{print $1}'))"
+  echo $srcs
+}
+
+# The newest of those that ${PUSH_SHA:-HEAD} carries, or nothing. The
+# scoped gate's second base (Daniel, 2026-12-12): the integrator's full
+# clean gate passed it, so a section whose inputs match it need not run
+# again (tools/gate-scope.py, meet).
+release_source() {
+  local at=${PUSH_SHA:-HEAD} s
+  for s in $(release_sources); do
+    git merge-base --is-ancestor "$s" "$at" 2>/dev/null && { echo "$s"; return 0; }
+  done
+  return 0
 }
 
 # The release's every-branch check (make-release.sh, step 0): sets
@@ -120,6 +140,10 @@ push_all() {
 
 # regen, then commit what it changed (DA, 2026-10-23).
 regen_commit() {
+  # The toolchain first (2026-12-12): with an older Yosys first on PATH, regen
+  # failed deep in check-skel's trace-id probe, naming neither. 0.3 s.
+  ./tools/check-toolchain.sh >"$LOGDIR/toolchain-$STAMP.log" 2>&1 ||
+    die "the toolchain is not the pinned one: run ./tools/setup-toolchain.sh (log: $LOGDIR/toolchain-$STAMP.log)"
   ./tools/regen.sh >"$LOGDIR/regen-$STAMP.log" 2>&1 ||
     die "tools/regen.sh failed (log: $LOGDIR/regen-$STAMP.log)"
   local gen="sim/generated rtl/generated rtl/top test/top docs/payload-spec.md docs/trust-report.md docs/walkthrough.md"
