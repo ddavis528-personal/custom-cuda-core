@@ -97,7 +97,7 @@ state and TI's handover list: search it, don't read it whole).
    the list is empty (Daniel).
 5. check-top-pure stays on read_verilog, the one exception (IN-32). Port
    it through pyslang only if Daniel wants none left.
-6. Conditional, not yet asked: pca_eng into heavy-units after its first
+6. Conditional, not yet asked: PF-66 (AR 519, IN-48): when TI's CRU interrupt RTL lands, read CRU's check-cg at its first gate; over the allowance, add a cg-waiver citing DA rev 146. AR's window goes to 250000 in compact-windows.json (DA rev 147); AR commits it, IN checks it at merge. pca_eng into heavy-units after its first
    reading (WA, PI R8); AR 512's DCU cfg-ignore control after TI's CRU
    stub; MA 510's ~NBK'(1) lint candidate (low, moot under slang).
 7. From TI's handover, still open: SW-3 / DI-82 check-cg main-process
