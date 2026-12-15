@@ -528,7 +528,7 @@ a script is one. Its sections:
 - Walkthrough -- docs/walkthrough.md
 - Verilator lint
 - scope -- the sections the change since $BASE needs
-- heavy sections apart (SW-7)
+- heavy sections apart (SW-7, MI-199)
 
 It includes 31 lint rules (`tools/lint-rtl.py`). Each has a
 counter-example that must fire, and a paragraph in
@@ -545,4 +545,4 @@ ID:
 Stage 4 replaces the stubs, block by block, with RTL written against the
 ports, the checkers and the clock gate already in place.
 
-<!-- walkthrough inputs: 7a98d371efc78126 (tools/gen-walkthrough.py --check-inputs; tools/regen.sh rewrites it) -->
+<!-- walkthrough inputs: 0b20bc942ec4bd09 (tools/gen-walkthrough.py --check-inputs; tools/regen.sh rewrites it) -->
