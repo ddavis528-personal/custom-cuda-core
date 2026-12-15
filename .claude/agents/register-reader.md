@@ -26,12 +26,17 @@ there). With `tab=*` (SW's route), each row is in its own prefix's tab
 **A route read** (SW only): read each tab since its bookmark, and instead of
 the report below, return one JSON object a line, and nothing else but the
 new bookmarks after them, for every row that changed:
-- a row with prefixes in its Needs: `{"id": "TI-800", "needs": ["OI", "IN"]}`,
+- a row with prefixes in its Needs: `{"id": "TI-800", "by": "TI", "needs": ["OI", "IN"]}`,
   adding `"open": false` when it is closed, done or withdrawn;
-- a response: `{"id": "OI-90", "re": "OA-17"}` (its Re column), with
+- a response: `{"id": "OI-90", "by": "OI", "re": "OA-17"}` (its Re column), with
   `"needs"` as well when it asks something of someone.
+Give every line `"by"`, the prefix of the tab the row is in, and a row with
+no ID the ID `"<TAB> rev N"` (its tab's prefix and the rev you read it at).
 Copy IDs and prefixes exactly; Needs holds prefixes (two to five capitals),
-`ALL`, `DA` or `—`.
+`ALL`, `DA` or `—`. Keep an FYI mark as written (`"WA (FYI)"`, `"FYI"`):
+the route rings no one for such a row. Give `"re"` on every row whose Re
+column cites one, a row with Needs included: an answer to a thread clears
+the thread's later rows too.
 
 Report, and nothing else:
 1. For each row that has the prefix in its Needs, or answers one of the
