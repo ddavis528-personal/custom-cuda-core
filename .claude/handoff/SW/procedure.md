@@ -72,11 +72,9 @@
    ./tools/regen.sh`, `./tools/check-skel.sh`, `./tools/gen-oracle.sh`,
    `./tools/check-pca-stats.sh`. Re-fetch and compare the tips just before
    the launch; `git worktree remove --force` after.
-9. Route workarounds until a release carries IN's SW-12 fix (81759a8ff,
-   IN rev 38; expected in SWEEP-10), then drop the replay and "by": give every digest line a "by"
-   (its tab's prefix), name id-less rows '<TAB> rev N' as before, and
-   prepend the previous route's "re" lines to the digest (replay), so a row
-   answered in the earlier read window clears. Digests are kept in the
-   scratchpad as routeN.jsonl (route2b.jsonl is route 2 as sent). Drop
-   prefixes with no tab (RH, roster "tab": null) from needs: they answer
-   by message, not rows (RH, 12-15).
+9. The route's digest is register-reader's lines as they come (SW-12
+   fixed in 81759a8ff, released in SWEEP-10: no replay, every line has
+   "by", id-less rows are '<TAB> rev N'; make a repeated id unique, e.g.
+   "MA rev 556b"). Until SW-13 lands, drop prefixes with no tab (RH,
+   roster "tab": null) from needs: they answer by message, not rows.
+   Digests are kept in the scratchpad as routeN.jsonl.
