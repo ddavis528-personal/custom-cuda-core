@@ -30,9 +30,11 @@
 //         comes; a clear wins over a same-cycle trig, an arm or a pick (no
 //         wake goes out), and a clear at A drops the arm in flight.
 //
-// Gating: an entry's set and way (12 flops) under its own arm; valid and
-// trig (64) under any-armed or an arm pending; the arm's flops under its
-// lead; the reset, the lead and the wake's 6 flops are outside (8).
+// Gating: an entry's set and way (12 flops) under its own arm to another
+// line; valid and trig (64) under any-armed or an arm pending (CG-3 short
+// in medium and high: DI-236 asks MA for the structure); the arm's flops
+// under its lead; the reset, the lead and the wake's 6 flops are outside
+// (8).
 //
 // Stage tags: the arm's lead at 01, its result and the write ports at 02,
 // the arm's flops and the table at 03, the wake at 04.
@@ -199,7 +201,10 @@ module dcu_mon #(
   // An entry's line, under its own arm.
   for (genvar i = 0; i < NE; i++) begin : g_ent
     logic se_en_cc03h;
-    assign se_en_cc03h = arm_cc03h[i];
+    // A re-arm on the line it holds writes nothing (CG-3); the compare is
+    // of this module's flops (CG-5).
+    assign se_en_cc03h = arm_cc03h[i] &&
+                         (aset_q_cc03h != eset_q_cc03h[i] || away_q_cc03h != eway_q_cc03h[i]);
     always_ff @(posedge dcu_core_clk) begin
       if (se_en_cc03h) begin
         eset_q_cc03h[i] <= aset_q_cc03h;

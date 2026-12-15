@@ -1,0 +1,29 @@
+{
+  "module": "dcu_mon",
+  "ports": {
+    "wv_cc02h": {
+      "arrival": 0.0,
+      "by": "DI, pending MA's confirmation in DI-236",
+      "date": "2026-12-15",
+      "why": "From flops: each write port is a bank's write (a store, a fill, an atomic) or dcu_prb's invalidation, each driven from its own write flops and wired to this module through a (* keep *) copy (DCU tab rev 104), so it arrives at 0. MA's price at rev 552: the compare beside the write from flops. The compare against 32 entries measures 16.9 to the trig flops, inside 25 from 0; from the default 13 it would need restaging (W+3), which the model alignment MA ruled at rev 560 does not allow."
+    },
+    "wset_cc02h": {
+      "arrival": 0.0,
+      "by": "DI, pending MA's confirmation in DI-236",
+      "date": "2026-12-15",
+      "why": "From flops: each write port is a bank's write (a store, a fill, an atomic) or dcu_prb's invalidation, each driven from its own write flops and wired to this module through a (* keep *) copy (DCU tab rev 104), so it arrives at 0. MA's price at rev 552: the compare beside the write from flops. The compare against 32 entries measures 16.9 to the trig flops, inside 25 from 0; from the default 13 it would need restaging (W+3), which the model alignment MA ruled at rev 560 does not allow."
+    },
+    "wway_cc02h": {
+      "arrival": 0.0,
+      "by": "DI, pending MA's confirmation in DI-236",
+      "date": "2026-12-15",
+      "why": "From flops: each write port is a bank's write (a store, a fill, an atomic) or dcu_prb's invalidation, each driven from its own write flops and wired to this module through a (* keep *) copy (DCU tab rev 104), so it arrives at 0. MA's price at rev 552: the compare beside the write from flops. The compare against 32 entries measures 16.9 to the trig flops, inside 25 from 0; from the default 13 it would need restaging (W+3), which the model alignment MA ruled at rev 560 does not allow."
+    },
+    "clr_cc02h": {
+      "arrival": 0.0,
+      "by": "DI, pending MA's confirmation in DI-236",
+      "date": "2026-12-15",
+      "why": "ccv_rau_dcu_clr's mask (TI-808), straight from the abutted link's wires (bnd_rx 0), like every DCU channel input; it measures 12.6 to the table's valid and trig flops."
+    }
+  }
+}

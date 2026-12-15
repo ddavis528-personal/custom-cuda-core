@@ -223,6 +223,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
   };
   const unsigned n = rnd ? 100000 : 4000;
   bool lead = false;
+  In px{};
   for (uint64_t c = 0; c < n; ++c) {
     In x;
     // The arm's result, if its lead came last cycle; junk otherwise.
@@ -230,11 +231,18 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
       x.ahit = g.below(100) < 85;
       line(g.below(kNB), x.aset, x.away);
       x.awarp = g.below(4) ? g.below(6) : g.below(kNE);
-    } else {
+    } else if (rnd) {
       x.ahit = g.below(2);
       x.aset = g.below(1u << kWS);
       x.away = g.below(8);
       x.awarp = g.below(kNE);
+    } else {
+      // A scenario holds the result where its flops left it (CG-3's input
+      // activity: idle < medium < high); the random run drives junk.
+      x.ahit = px.ahit;
+      x.aset = px.aset;
+      x.away = px.away;
+      x.awarp = px.awarp;
     }
     x.al = arm && g.below(1000) < arm;
     lead = x.al;
@@ -242,13 +250,17 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
       x.wv[k] = wr && g.below(1000) < wr;
       if (x.wv[k])
         line(k < kNB ? k : g.below(kNB), x.wset[k], x.wway[k]);
-      else {
+      else if (rnd) {
         x.wset[k] = g.below(1u << kWS);
         x.wway[k] = g.below(8);
+      } else {
+        x.wset[k] = px.wset[k];
+        x.wway[k] = px.wway[k];
       }
     }
     if (cl && g.below(10000) < cl) x.clr = 1u << (g.below(4) ? g.below(6) : g.below(kNE));
     b.drive(x);
+    px = x;
     b.edge();
     m.step(x);
     cov_wake += m.mwv;
