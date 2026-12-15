@@ -331,6 +331,10 @@ void testDemoteRestore() {
   tb.next.miu_ready = 0u;
   tb.next.syu_ready = 0u;
   tb.step();
+  // re:PI-24: the trio's wake rises with the latched ready, and the
+  // restore-allocate waits until it is CCV_WAKE_LAT - 1 cycles old.
+  for (unsigned i = 0; i != ccv::kWakeLat - 1; ++i) CHECK(!tb.step().alloc);
+  CHECK(tb.hit("wake_lead_wait"));
   const Out &ra = tb.step();
   CHECK(ra.alloc && ra.alloc->op == kOpRestoreAlloc && ra.alloc->warp == 0);
   const Out &m1 = tb.step();
@@ -2194,7 +2198,7 @@ int main(int argc, char **argv) {
                                 "fallback-to-order", "fault-id-overwrite", "grant-drop-not", "guard-at-restore",
                                 "ignore-drain", "ignore-epoch", "end-on-ack", "join-by-source", "victim-exited", "host-after-fault", "ignore-refused", "kill-free", "kill-drops-bind", "kend-unmasked", "ignore-bringup", "kill-mask-early", "kph-across-free",
                                 "latch-stale-ready", "mig-resend", "no-kill", "no-P", "no-watchdog", "P-on-barrier",
-                                "pca-place", "pf57-zero", "pick-no-hold", "pf58-count-zero", "place-at-drained", "rau-cap-no-demote", "rau-mig-over-cap", "reserve-short",
+                                "pca-place", "pf57-zero", "pick-no-hold", "pf58-count-zero", "place-at-drained", "rau-cap-no-demote", "rau-mig-over-cap", "reserve-short", "wake-no-lead",
                                 "spm-shared-region", "unlisted-bin", "whole-cta-mask"};
     std::FILE *null = std::fopen("/dev/null", "w");
     unsigned missed = 0, n = 0;

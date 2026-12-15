@@ -158,6 +158,11 @@ private:
     n.bringup = envu("CCV_RAU_BRINGUP", n.bringup);
     n.admit_join = envu("CCV_RAU_ADMIT_JOIN", n.admit_join);
     n.self_zero = envs("CCV_RAU_SELF_ZERO", "0") != "0";
+    if (const char *v = std::getenv("CCV_RAU_WAKE_LEAD")) {
+      const unsigned m = unsigned(std::strtoul(v, nullptr, 0));
+      if (m > n.wake_lead) k.fail("rau: CCV_RAU_WAKE_LEAD=%u is over CCV_WAKE_LAT - 1 = %u; it may only lower it", m, n.wake_lead);
+      else n.wake_lead = m;
+    }
     n.decision_lat = envu("CCV_RAU_DECISION_LAT", n.decision_lat);
     n.grant_static = envs("CCV_RAU_GRANT_STATIC", "0") != "0";
     n.pick_stages = envu("CCV_RAU_PICK_STAGES", n.pick_stages);

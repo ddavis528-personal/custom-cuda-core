@@ -212,6 +212,11 @@ struct Knobs {
   /// reservation at t + 2 (X2). The free map takes them at the success.
   unsigned admit_join = 1;         ///< CCV_RAU_ADMIT_JOIN: a join's extra cycles (1: rau_admit's mask copy through t+2, re:WI-62)
   bool self_zero = false;          ///< CCV_RAU_SELF_ZERO: answer its own zeros
+  /// re:PI-24 (WA rev 174, RAU tab rev 184): a restore-allocate waits until
+  /// the trio's wake level is this many cycles old (CCV_WAKE_LAT - 1), so its
+  /// direction-1 valid at t + 1 trails the rise by CCV_WAKE_LAT.
+  /// CCV_RAU_WAKE_LEAD may only lower it: 0 is the lead check's control.
+  unsigned wake_lead = ccv::kWakeLat - 1;
   /// WI-65 G4 (a measurement, not a policy): the cycles a decision's view
   /// lags its registered state. A change that enables a decision (a ready
   /// join, a pending free, activate or bind, a tier-1 slot's release, the
@@ -244,7 +249,7 @@ inline constexpr const char *kBins[] = {
     "decline_occmo3", "demote", "demote_no_place", "demote_spare", "dir0_slip", "drain_wait",
     "fallback_fire", "fallback_waiter_slot", "fault_under_mc", "grid_done", "grid_evt_credit_wait",
     "grid_zero_ctas", "kill", "kill_host_partial", "kill_host_stale", "kill_machine_check",
-    "kill_mid_migration", "kill_pca_ue", "kill_stale_ack", "kill_watchdog", "launch_credit_wait",
+    "kill_mid_migration", "kill_pca_ue", "kill_stale_ack", "kill_watchdog", "launch_credit_wait", "wake_lapsed", "wake_lead_wait",
     "launch_error_T", "launch_error_asid", "launch_error_bar", "launch_error_spm",
     "launch_error_tag", "mc_skips_drain", "occmo3_by_count", "occmo3_by_occupancy",
     "occmo3_declined", "parked", "pc_kept_launch", "pc_kept_restore", "pca_done_in_kill_race",
@@ -538,6 +543,14 @@ private:
   // launches and migrations in flight between their halves
   std::optional<FetLaunch> fet_next_;   ///< t + 1 after its ooe_alloc launch
   std::optional<Mig> dir1_next_;        ///< t + 1 after its restore-allocate
+  // The trio's wake (re:PI-24): one level, high while a PARKED context a
+  // restore-allocate could take is waiting, and through its direction-1 send.
+  bool wake_ = false;          ///< the level this cycle
+  unsigned wake_age_ = 0;      ///< cycles it has been high before this one
+  uint64_t wake_rise_ = 0;     ///< the cycle it rose
+  bool wake_sent_ = false;     ///< a direction-1 send since it rose
+  void wakeStep();
+  void wakeCheck(const Out &o);
   // zero
   struct ZeroQ { unsigned base; int slot; uint64_t ready; };   ///< slot -1: the reset zero
   std::deque<ZeroQ> zero_fifo_;

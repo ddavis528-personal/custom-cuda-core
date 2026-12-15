@@ -245,7 +245,9 @@ Out Core::cycle(const In &in) {
     trigq_.pop_front();
     ++stat_["lat_trig_delayed"];
   }
+  wakeStep();
   decide(in, o);
+  wakeCheck(o);
   checkPcaGuarantees(o);
   // kend's cycle counts as a kill for rau_ctx (WA, re:WI-61 Q3(b)): no send
   // names a context its frees take at this cycle's end. kend-unmasked must
@@ -398,6 +400,41 @@ void Core::decide(const In &in, Out &o) {
   decideMig(in, o);
   decideGridEvt(in, o);
   decideZero(in, o);
+}
+
+/// The trio's wake (re:PI-24; RAU tab rev 184): one level from registered
+/// state, high while a PARKED context holds what a restore-allocate needs
+/// (its latched ready, or under CCV_RAU_READY=0 a provisional restore's) and
+/// through the direction-1 send it leads. It may lapse: a kill or P takes
+/// the warp first, and the level drops the cycle after with no command.
+void Core::wakeStep() {
+  bool pend = dir1_next_.has_value();
+  if (restoreOn())
+    for (unsigned w = 0; w != kCtx && !pend; ++w) {
+      const Context &c = ctx_[w];
+      pend = c.st == W::Parked && (isReady(w) || (k_.provisional && c.ready_syu && ready_owed_[w] == 0));
+    }
+  if (pend && wake_) {
+    ++wake_age_;
+  } else if (pend) {
+    wake_age_ = 0;
+    wake_rise_ = now_;
+    wake_sent_ = false;
+  } else if (wake_) {
+    if (!wake_sent_) h_.hit("wake_lapsed");
+    wake_age_ = 0;
+  }
+  wake_ = pend;
+}
+
+/// Every direction-1 command trails its wake's rise by CCV_WAKE_LAT, the
+/// level still high (re:PI-24 (1)); CCV_RAU_WAKE_LEAD=0 must trip it.
+void Core::wakeCheck(const Out &o) {
+  if (!o.mig || o.mig->direction != 1) return;
+  if (!wake_ || now_ - wake_rise_ < ccv::kWakeLat)
+    fail("rau: warp %u's restore command %llu cycles after the trio's wake rose; CCV_WAKE_LAT is %u (re:PI-24)",
+         o.mig->warp, (unsigned long long)(wake_ ? now_ - wake_rise_ : 0), ccv::kWakeLat);
+  wake_sent_ = true;
 }
 
 // ---- the kill fabric's outputs ---------------------------------------------
@@ -943,6 +980,12 @@ void Core::decideSlot(const In &in, Out &o) {
         in.credits[kChPcaMig] < 1 + mig_used)
       return false;
     (void)w;
+    // re:PI-24: the trio's wake has led by CCV_WAKE_LAT - 1 cycles.
+    // wake-no-lead: the control of the lead check (wakeCheck).
+    if (wake_age_ < (k_.brk == "wake-no-lead" ? 0u : k_.wake_lead)) {
+      h_.hit("wake_lead_wait");
+      return false;
+    }
     return true;
   };
   const unsigned fet_used = o.fet_launch ? 1u : 0u;
