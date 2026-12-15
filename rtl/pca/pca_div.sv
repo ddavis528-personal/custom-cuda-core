@@ -93,6 +93,7 @@ module pca_div #(
   // div_in to pca_eng: the warp written at L+1, high in L+2.
   output logic                 dinv_cp03h,
   output logic [WW-1:0]        dinw_cp03h,
+  output logic [NW-1:0]        dinh_cp03h,   // dinw one-hot (pca_eng's same-cycle pick)
   // For pca_eng's kill ack: a state's lead captured, a state captured.
   output logic                 dlead_cp01h,
   output logic                 dcap_cp02h
@@ -144,13 +145,16 @@ module pca_div #(
   end
   logic cs_cp02h;
   (* keep *) logic cso_cp02h;   // cs's copy for dcap
+  (* keep *) logic csh_cp02h;   // cs's copy for dinh's enable (its own fanout tree)
   always_ff @(posedge pca_core_clk) begin
     if (rst_r02h) begin
       cs_cp02h  <= 1'b0;
       cso_cp02h <= 1'b0;
+      csh_cp02h <= 1'b0;
     end else begin
       cs_cp02h  <= fl_cp01h;
       cso_cp02h <= fl_cp01h;
+      csh_cp02h <= fl_cp01h;
     end
   end
   assign dcap_cp02h = cso_cp02h;
@@ -313,6 +317,14 @@ module pca_div #(
   end
   always_ff @(posedge pca_core_clk) begin
     dinw_cp03h <= cw_cp02h;
+  end
+  // One-hot beside it, loaded with each state captured (a write is one), so
+  // its enable is a flop (CG-5, within 8 NGD at 32 loads); valid only with
+  // dinv.
+  logic dinh_en_cp02h;
+  assign dinh_en_cp02h = csh_cp02h;
+  always_ff @(posedge pca_core_clk) begin
+    if (dinh_en_cp02h) dinh_cp03h <= coh_cp02h;
   end
 
   // ---- Assertions --------------------------------------------------------

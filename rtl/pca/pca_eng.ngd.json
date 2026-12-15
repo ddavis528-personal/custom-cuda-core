@@ -6,6 +6,24 @@
       "by": "WA (WA rev 149, R1 and Q1)",
       "date": "2026-12-12",
       "why": "R1, the encode at landing: ccv_rcu_pca_mig's payload is in 19 at PCA's end, RCU's out at most 6 (WA rev 148); rcu_pca_mig is abutted and RCU drives it from cr_src's pay_o flop at 0, inside the 6 (WA rev 149, Q1)."
+    },
+    "dinv_cp01h": {
+      "arrival": 6.0,
+      "by": "WA (WA rev 180, PI-25)",
+      "date": "2026-12-15",
+      "why": "PI-25 (2), WA rev 180: div_in from pca_div's dinv/dinw/dinh_cp03h, each a flop straight to its port (required 2 there), lands here at 6.0, 4 of slack; the pick's done path from it reads 13.1 in, under 25 - 6.0. The pair is checked in both units' .ngd.json."
+    },
+    "dinw_cp01h": {
+      "arrival": 6.0,
+      "by": "WA (WA rev 180, PI-25)",
+      "date": "2026-12-15",
+      "why": "PI-25 (2), WA rev 180: div_in from pca_div's dinv/dinw/dinh_cp03h, each a flop straight to its port (required 2 there), lands here at 6.0, 4 of slack; the pick's done path from it reads 13.1 in, under 25 - 6.0. The pair is checked in both units' .ngd.json."
+    },
+    "dinh_cp01h": {
+      "arrival": 6.0,
+      "by": "WA (WA rev 180, PI-25)",
+      "date": "2026-12-15",
+      "why": "PI-25 (2), WA rev 180: div_in from pca_div's dinv/dinw/dinh_cp03h, each a flop straight to its port (required 2 there), lands here at 6.0, 4 of slack; the pick's done path from it reads 13.1 in, under 25 - 6.0. The pair is checked in both units' .ngd.json."
     }
   }
 }

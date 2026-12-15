@@ -42,8 +42,9 @@
 //   - the skid, two rows: the s+4 row not sent waits, and credits go to its
 //     head first (B2);
 //   - ccv_pca_rcu_mig: COMB, decided a cycle ahead, the sending end this
-//     module's own (cr_nxt and cr_go, as cr_src's FLOPPED 0 is), its valid
-//     and data this module's registers;
+//     module's own (cr_nxt, spending last cycle's send, and a COMB
+//     decision, as cr_src's FLOPPED 0 is), its valid and data this
+//     module's registers;
 //   - ccv_pca_fet_mig: row 0's read enables the RFs a cycle later (rre, rra
 //     the reader's place), and the state goes from s+2 (REG_LATE, its
 //     sending end this module's own, as rcu_mig's), its word held by the
@@ -103,7 +104,9 @@
 // word a stage on (the other bank's when two reads overlap);
 // CCV_MUT_ENG_ECC_FIX_LATE fixes from the syndrome being formed, not the
 // flopped one; CCV_MUT_ENG_WAKE_LATE drops RAU's wake from the restore's
-// wakes; CCV_MUT_ENG_WAKE_NO_SKID drops the skid's term.
+// wakes; CCV_MUT_ENG_WAKE_NO_SKID drops the skid's term;
+// CCV_MUT_ENG_ERR_NO_UE sends a ue done's pca_cru_err with its ue bit clear;
+// CCV_MUT_ENG_ALERT_STALE sends ce_alert's level a cycle late.
 //
 // Reset: rst_n is flopped twice (RST-1). Not reset: the slots' data, warp,
 // row and place, the table's places, the command capture's fields, the
@@ -178,7 +181,26 @@ module pca_eng #(
   output logic                 fowk_cp03h,
   // The ECC events, per slice: corrected, uncorrectable
   output logic [NSL-1:0]       ece_cp03h,
-  output logic [NSL-1:0]       eue_cp03h
+  output logic [NSL-1:0]       eue_cp03h,
+  // div_in from pca_div (a flop there): a demotion's divergence state is in
+  // its RF, the cycle after the write (R7)
+  // its warp, and the warp one-hot (both from flops there; the one-hot is
+  // qualified by dinv here)
+  input  logic                 dinv_cp01h,
+  input  logic [WW-1:0]        dinw_cp01h,
+  input  logic [NW-1:0]        dinh_cp01h,
+  // ccv_pca_rau_mig_done: the valid, the payload {warp, direction, ue} a
+  // cycle after it, and the credit in
+  output logic                 dov_cp03h,
+  output logic [WW+1:0]        dop_cp03h,
+  input  logic                 docr_cp01h,
+  // ccv_pca_cru_err: the valid, the payload {ue, ce_alert, warp} a cycle
+  // after it, and the credit in; ce_alert's level from ccv_common_err's
+  // flop (alert_q), the level this cycle's sends carry
+  output logic                 eov_cp03h,
+  output logic [WW+1:0]        eop_cp03h,
+  input  logic                 eocr_cp01h,
+  input  logic                 cea_cp01h
 );
 
   // ---- Reset (RST-1: two stages) ----------------------------------------
@@ -238,17 +260,37 @@ module pca_eng #(
   if (ccv_params_pkg::CCV_PCA_PLACES >= 2**WP)
     $error("pca_eng: place %0d is a place, not NONE", 2**WP - 1);
   logic [NW*WP-1:0] tp_cp02h;
+  // The done decided last cycle (step 4's pick register, below): a
+  // demotion's done sets its entry back to NONE, seen from the cycle after
+  // its valid is on the wire, before RAU can send the warp's next command.
+  (* keep *) logic pkv_cp02h;        // a done decided last cycle
+  logic          pkd_cp02h;          // its direction
+  logic          pku_cp02h;          // its ue
+  logic          pks_cp02h;          // it was div_in's warp (then dqh holds it, one-hot)
+  logic [NW-1:0] pkh_cp02h;          // else its warp, one-hot
+  logic [NW-1:0] dqh_cp02h;          // div_in's capture, one-hot (0 if none)
+  logic [NW-1:0] pkx_cp02h;          // its warp, one-hot
+  logic [NW-1:0] pko_cp02h;          // the same, 0 if no done
+  logic [WW-1:0] pkw_cp02h;          // its warp, encoded (the payload's)
+  assign pkx_cp02h = pks_cp02h ? dqh_cp02h : pkh_cp02h;
+  assign pko_cp02h = {NW{pkv_cp02h}} & pkx_cp02h;
+  always_comb begin
+    pkw_cp02h = '0;
+    for (int w = 0; w < NW; w++) pkw_cp02h = pkw_cp02h | ({WW{pkx_cp02h[w]}} & WW'(w));
+  end
   for (genvar g = 0; g < NG; g++) begin : g_tbl
-    logic [GW-1:0] sg_cp02h;
+    logic [GW-1:0] sg_cp02h, cg_cp02h;
     assign sg_cp02h = (GW'(1) << cmw_cp02h[2:0]) &
                       {GW{cmv_cp02h && cmw_cp02h[WW-1:3] == (WW - 3)'(g)}};
+    assign cg_cp02h = pko_cp02h[g*GW +: GW] & {GW{!pkd_cp02h}};
     logic t_en_cp02h;
-    assign t_en_cp02h = |sg_cp02h;
+    assign t_en_cp02h = |(sg_cp02h | cg_cp02h);
     logic [GW*WP-1:0] tpn_cp02h;
     always_comb begin
       for (int i = 0; i < GW; i++)
         tpn_cp02h[i*WP +: WP] = ({WP{sg_cp02h[i]}} & cmp_cp02h) |
-                                ({WP{!sg_cp02h[i]}} & tp_cp02h[(g*GW + i)*WP +: WP]);
+                                ({WP{!sg_cp02h[i] & cg_cp02h[i]}} & NONE) |
+                                ({WP{!sg_cp02h[i] & !cg_cp02h[i]}} & tp_cp02h[(g*GW + i)*WP +: WP]);
     end
     always_ff @(posedge pca_core_clk) begin
       if (rst_r02h)        tp_cp02h[g*GW*WP +: GW*WP] <= '1;
@@ -378,7 +420,8 @@ module pca_eng #(
   logic [2:0]    wc_cp02h;           // cycles the receive head has waited, to 5
   logic          hbq_cp02h;          // its bank, last cycle
   (* keep *) logic hbqo_cp02h;       // its copy for the SRAM ports (NGD-7)
-  logic [2:0]    mcnt_cp02h;         // ccv_pca_rcu_mig's credits (its counter)
+  logic [2:0]    mcnt_cp02h;         // ccv_pca_rcu_mig's counter: its credits and last cycle's send
+  (* keep *) logic mgs_cp02h;        // last cycle's send, the counter's copy (mvq's twin)
   // The skid's pop and push this cycle: a skid row sent, the s+4 row kept.
   logic sko_cp02h, ski_cp02h;
   assign sko_cp02h = mvq_cp02h & !sel_cp02h;
@@ -386,13 +429,15 @@ module pca_eng #(
   // B1 (read ahead 2): c + 2 > p + q, c the credits left after this
   // cycle's send, p the reads at s+1 to s+3, q the skid after this cycle.
   // c = count - (a credit that landed last cycle and is in the count, but
-  // not yet the model's): the pop moves to the left.
+  // not yet the model's): the pop moves to the left. The counter spends a
+  // send the cycle after (mgs), so the credits are mcnt - mgs, and a skid
+  // row sent (sko) less mgs leaves a pipe row sent on the right.
   // The model's form, kept for eng_b1_ahead only: B1 itself is b1ok, its
   // value for this cycle decided the cycle before (below).
   logic [3:0] b1l_cp02h, b1r_cp02h;
-  assign b1l_cp02h = 4'(mcnt_cp02h) + 4'd2 + 4'(sko_cp02h);
+  assign b1l_cp02h = 4'(mcnt_cp02h) + 4'd2;
   assign b1r_cp02h = 4'(lns_cp02h) + 4'(v1_cp02h) + 4'(v2_cp02h) + 4'(v3_cp02h) +
-                     4'(scq_cp02h) + 4'(ski_cp02h);
+                     4'(scq_cp02h) + 4'(ski_cp02h) + 4'(mgs_cp02h & sel_cp02h);
   logic b1ok_cp02h;                  // B1 holds now (a flop, from last cycle)
   logic rbk_cp02h;                   // the reader's bank
   assign rbk_cp02h = rbank(q0p_cp02h, rn_cp02h);
@@ -403,6 +448,12 @@ module pca_eng #(
   logic wc5_cp02h;                   // R9: the head has waited 5 (a flop)
   logic rdx_cp02h;                   // the read may go, its bank aside
   assign rdx_cp02h = qv_cp02h[0] & !ue_stop_cp02h & rok_cp02h & b1ok_cp02h;
+  // The same from the flops' copies, for the SRAM ports (NGD-7): their
+  // select fans out to every instance, so its cone reads nothing else.
+  (* keep *) logic qvo_cp02h, ueso_cp02h, b1oko_cp02h, rzo_cp02h, fpo_cp02h, fvqo_cp02h, fnzo_cp02h;
+  logic rdxo_cp02h;
+  assign rdxo_cp02h = qvo_cp02h & !ueso_cp02h & b1oko_cp02h &
+                      (!rzo_cp02h | (!fpo_cp02h & !fvqo_cp02h & fnzo_cp02h));
   // Per bank: not accessed the cycle before, and R9's guard not holding it
   // for the write (g_dec, below, with the write's).
   logic [2*NB-1:0] drdb_cp02h, dgob_cp02h;   // g_dec's, below: [k*NB +: NB]
@@ -413,22 +464,27 @@ module pca_eng #(
   // ---- The write decision --------------------------------------------------
   // The head may be written once its place is known (sk, which Q2's mark
   // sets as the command lands); its bank is sb, or pb under the mark.
-  logic hk_cp02h, hb_cp02h, hm_cp02h;   // (g_dec)
+  logic hk_cp02h, hb_cp02h;   // (g_dec)
   // Its address: the slot's, or, the cycle Q2 marks it, the capture's place.
+  // Each slot's address is chosen before the head selects one (its row at
+  // the capture's place under the mark, else its own), so the selects are
+  // not in series (NGD-2 on sad).
   logic [WR-1:0] hr_cp02h;
+  logic [NS*AW-1:0] hsl_cp02h;        // per slot, [j*AW +: AW]
   logic [AW-1:0] hsa_cp02h;
+  for (genvar j = 0; j < NS; j++) begin : g_hsl
+    assign hsl_cp02h[j*AW +: AW] = pmo_cp02h[j] ? raddr(cmp_cp02h, sr_cp02h[j*WR +: WR]) : sa_cp02h[j*AW +: AW];
+  end
   always_comb begin
     hr_cp02h  = '0;
     hsa_cp02h = '0;
     for (int j = 0; j < NS; j++) begin
       hr_cp02h  = hr_cp02h  | ({WR{hpa_cp02h[j]}} & sr_cp02h[j*WR +: WR]);
-      hsa_cp02h = hsa_cp02h | ({AW{hpa_cp02h[j]}} & sa_cp02h[j*AW +: AW]);
+      hsa_cp02h = hsa_cp02h | ({AW{hpa_cp02h[j]}} & hsl_cp02h[j*AW +: AW]);
     end
   end
-  assign hm_cp02h = |(hpa_cp02h & pmo_cp02h);
   logic [AW-1:0] ha_cp02h;
-  assign ha_cp02h = ee_cp02h ? raddr(cpp_cp01h, rpr_cp01h) :
-                    hm_cp02h ? raddr(cmp_cp02h, hr_cp02h) : hsa_cp02h;
+  assign ha_cp02h = ee_cp02h ? raddr(cpp_cp01h, rpr_cp01h) : hsa_cp02h;
   // A bank accessed last cycle is busy now (the macro's every-other-cycle).
   logic go_cp02h;
 // A write yields to a read of its bank in the same cycle (the restore's
@@ -449,6 +505,7 @@ module pca_eng #(
   assign dqp_cp02h  = {q0o_cp02h, q0p_cp02h};
   assign dhbq_cp02h = {hbqo_cp02h, hbq_cp02h};
   logic [2*AW-1:0] drda_cp02h;
+  logic [NB-1:0] dqb_cp02h;            // k 1's drdb but rdxo, from flops
   for (genvar k = 0; k < 2; k++) begin : g_dec
     logic kbk_cp02h, khk_cp02h, khb_cp02h, kgo_cp02h;
     logic [NB-1:0] kdrdb_cp02h;      // this k's drdb
@@ -456,8 +513,16 @@ module pca_eng #(
     assign kbk_cp02h = rbank(dqp_cp02h[k*WP +: WP], drn_cp02h[k*WR +: WR]);
     assign drda_cp02h[k*AW +: AW] = raddr(dqp_cp02h[k*WP +: WP], drn_cp02h[k*WR +: WR]);
     for (genvar b = 0; b < NB; b++) begin : g_rdb
-      assign drdb_cp02h[k*NB + b] = rdx_cp02h & (kbk_cp02h == 1'(b)) & !bz_cp02h[b] &
-                                !(wc5_cp02h & (dhbq_cp02h[k] == 1'(b)));
+      // k 0's in one AND: its cone is go's, hp's enable (CG-2, 8 NGD). k 1's
+      // flop-only part (dqb) selects the port's address apart from rdxo.
+      if (k == 0) begin : g_own_rd
+        assign drdb_cp02h[b] = rdx_cp02h & (kbk_cp02h == 1'(b)) & !bz_cp02h[b] &
+                               !(wc5_cp02h & (dhbq_cp02h[0] == 1'(b)));
+      end else begin : g_port_rd
+        assign dqb_cp02h[b] = (kbk_cp02h == 1'(b)) & !bz_cp02h[b] &
+                              !(wc5_cp02h & (dhbq_cp02h[1] == 1'(b)));
+        assign drdb_cp02h[NB + b] = rdxo_cp02h & dqb_cp02h[b];
+      end
     end
     assign khk_cp02h = |(dhp_cp02h[k*NS +: NS] & (skr_cp02h | dpm_cp02h[k*NS +: NS]));
     assign khb_cp02h = |(dhp_cp02h[k*NS +: NS] & ((dpm_cp02h[k*NS +: NS] & dpb_cp02h[k*NS +: NS]) | (~dpm_cp02h[k*NS +: NS] & dsb_cp02h[k*NS +: NS])));
@@ -494,11 +559,17 @@ module pca_eng #(
       wd1_cp02h = wd1_cp02h | ({NSL*SW{hpb1_cp02h[j]}} & sd_cp02h[j*NSL*SW +: NSL*SW]);
     end
   end
+  // The address is drdb ? drda : ha, with drdb's flop-only part (dqb)
+  // taken first, so the select that fans out to every instance is rdxo.
+  logic [NB*AW-1:0] sqa_cp02h;       // per bank, [b*AW +: AW]
+  for (genvar b = 0; b < NB; b++) begin : g_sqa
+    assign sqa_cp02h[b*AW +: AW] = dqb_cp02h[b] ? drda_cp02h[AW +: AW] : ha_cp02h;
+  end
   for (genvar b = 0; b < NB; b++) begin : g_bank
     for (genvar i = 0; i < NSL; i++) begin : g_inst
       assign sce_cp02h[b*NSL + i] = dgob_cp02h[NB + b] | drdb_cp02h[NB + b];
       assign swe_cp02h[b*NSL + i] = dgob_cp02h[NB + b];
-      assign sad_cp02h[(b*NSL + i)*AW +: AW] = drdb_cp02h[NB + b] ? drda_cp02h[AW +: AW] : ha_cp02h;
+      assign sad_cp02h[(b*NSL + i)*AW +: AW] = rdxo_cp02h ? sqa_cp02h[b*AW +: AW] : ha_cp02h;
       assign swd_cp02h[(b*NSL + i)*SW +: SW] = ee_cp02h ? enc_cp01h[i*SW +: SW] :
                                                (b == 0) ? wd0_cp02h[i*SW +: SW] : wd1_cp02h[i*SW +: SW];
     end
@@ -630,8 +701,13 @@ module pca_eng #(
   // The RF read's place, entry 0's: copies, each driving its RF (NGD-7).
   (* keep *) logic [NRF*WP-1:0] rra_q_cp03h;
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h)        qv_cp02h <= '0;
-    else if (q_en_cp02h) qv_cp02h <= qvn_cp02h;
+    if (rst_r02h) begin
+      qv_cp02h  <= '0;
+      qvo_cp02h <= 1'b0;
+    end else if (q_en_cp02h) begin
+      qv_cp02h  <= qvn_cp02h;
+      qvo_cp02h <= qvn_cp02h[0];
+    end
   end
   always_ff @(posedge pca_core_clk) begin
     if (q_en_cp02h) begin
@@ -650,10 +726,12 @@ module pca_eng #(
       rn_cp02h  <= '0;
       rno_cp02h <= '0;
       rz_cp02h  <= 1'b1;
+      rzo_cp02h <= 1'b1;
     end else if (rn_en_cp02h) begin
       rn_cp02h  <= qpop_cp02h ? '0 : rn_cp02h + 1'b1;
       rno_cp02h <= qpop_cp02h ? '0 : rn_cp02h + 1'b1;
       rz_cp02h <= qpop_cp02h;        // rn + 1 is never 0: only the pop wraps it
+      rzo_cp02h <= qpop_cp02h;
     end
   end
   // The RF read (RF read at s+1, its word held from s+2): row 0's read
@@ -787,8 +865,13 @@ module pca_eng #(
   // matches) the fix calls ded too; it stops a cycle later, its row and
   // the next sent (no model case: the model flips at most two a slice).
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) ue_stop_cp02h <= 1'b0;
-    else          ue_stop_cp02h <= ue_stop_cp02h | ue_now_cp02h | (v4_cp02h & (|ded_cp02h));
+    if (rst_r02h) begin
+      ue_stop_cp02h <= 1'b0;
+      ueso_cp02h    <= 1'b0;
+    end else begin
+      ue_stop_cp02h <= ue_stop_cp02h | ue_now_cp02h | (v4_cp02h & (|ded_cp02h));
+      ueso_cp02h    <= ue_stop_cp02h | ue_now_cp02h | (v4_cp02h & (|ded_cp02h));
+    end
   end
   // The ECC events, per slice, a cycle after the fix.
   (* keep *) logic [NSL-1:0] ece_q_cp03h, eue_q_cp03h;
@@ -853,19 +936,24 @@ module pca_eng #(
   // s+3 read reaching s+4. The sending end is this module's own, as
   // ccv_common_cr_src's FLOPPED 0 is (cr_go.ngd.json): the count's register
   // {ok, thr, count} here, its next value ccv_common_cr_nxt's, the decision
-  // ccv_common_cr_go's; the valid and the payload, loaded with the valid,
+  // cr_go's COMB on a count one send late (below); the valid and the
+  // payload, loaded with the valid,
   // this module's flops. So B1 and B3 read the counters as this module's
   // own flops.
   localparam int MCW = $clog2(NS + 1);
   logic m_want_cp02h;
   assign m_want_cp02h = (scqn_cp02h != 2'd0) | v3_cp02h;
-  logic [MCW+1:0] mcr_cp02h, mcd_cp02h, mcr_rst_cp02h;   // {ok, thr, count}
+  // The counter spends last cycle's send (mgs), so the send (its late
+  // stall, and the credit) reaches no adder: the count is one send late,
+  // and a credit is there while the count less that send is not 0 (its
+  // thr, at 2, or its ok and no send), or one lands now (COMB).
+  logic [MCW+1:0] mcr_cp02h, mcd_cp02h, mcr_rst_cp02h;   // {ok, thr (two), count}
   logic           m_inr_cp02h;
   ccv_common_cr_nxt #(.DEPTH(NS), .SPEND_W(1), .CRED_W(1), .REFUND_W(0), .NTHR(1),
-                      .THRESH(16'd1), .LATE_COUNT(1'b0)) u_mnxt (
+                      .THRESH(16'd2), .LATE_COUNT(1'b0)) u_mnxt (
     .count_q   (mcr_cp02h[MCW-1:0]),
     .ok_q      (mcr_cp02h[MCW+1]),
-    .spend_n   (go_m_cp02h),
+    .spend_n   (mgs_cp02h),
     .credit_in (mocr_cp01h),
     .refund_n  (1'b0),
     .d         (mcd_cp02h),
@@ -877,14 +965,8 @@ module pca_eng #(
     else          mcr_cp02h <= mcd_cp02h;
   end
   assign mcnt_cp02h = 3'(mcr_cp02h[MCW-1:0]);
-  ccv_common_cr_go #(.AVAIL("COMB"), .CW(MCW), .CRED_W(1), .SPEND_W(1)) u_mgo (
-    .want      (m_want_cp02h),
-    .stall     (ue_stop_cp02h | ue_now_cp02h),
-    .count_q   (mcr_cp02h[MCW-1:0]),
-    .credit_in (mocr_cp01h),
-    .ok_q      (mcr_cp02h[MCW+1]),
-    .go        (go_m_cp02h)
-  );
+  assign go_m_cp02h = m_want_cp02h & !(ue_stop_cp02h | ue_now_cp02h) &
+                      (mcr_cp02h[MCW] | (mcr_cp02h[MCW+1] & !mgs_cp02h) | mocr_cp01h);
   // The send's valid, its own copy (mvq), and the credit that landed and
   // was not spent.
   (* keep *) logic mov_q_cp03h;
@@ -894,11 +976,13 @@ module pca_eng #(
       mov_q_cp03h <= 1'b0;
       mvq_cp02h   <= 1'b0;
       mpe_cp02h   <= 1'b0;
+      mgs_cp02h   <= 1'b0;
       lns_cp02h   <= 1'b0;
     end else begin
       mov_q_cp03h <= go_m_cp02h;
       mvq_cp02h   <= go_m_cp02h;
       mpe_cp02h   <= go_m_cp02h;
+      mgs_cp02h   <= go_m_cp02h;
       lns_cp02h   <= mocr_cp01h & !go_m_cp02h;
     end
   end
@@ -923,8 +1007,8 @@ module pca_eng #(
   logic [1:0] qn_cp02h;
   assign qn_cp02h = pos_cp02h + 2'(ski_cp02h);
   logic [3:0] p1l_cp02h, p1r_cp02h;
-  assign p1l_cp02h = 4'(mcnt_cp02h) + 4'd2;
-  assign p1r_cp02h = 4'(qn_cp02h) + 4'(v1_cp02h) + 4'(v2_cp02h) + 4'(v3_cp02h);
+  assign p1l_cp02h = 4'(mcnt_cp02h) + 4'd2;      // c is mcnt - mgs: mgs to the right
+  assign p1r_cp02h = 4'(qn_cp02h) + 4'(v1_cp02h) + 4'(v2_cp02h) + 4'(v3_cp02h) + 4'(mgs_cp02h);
   logic g0_cp02h, g1_cp02h, g2_cp02h, x_cp02h, b1n_cp02h;
   assign g0_cp02h = p1l_cp02h >= p1r_cp02h;
   assign g1_cp02h = p1l_cp02h >= p1r_cp02h + 4'd1;
@@ -933,8 +1017,13 @@ module pca_eng #(
   assign b1n_cp02h = rd_cp02h ? (g2_cp02h | (x_cp02h & g1_cp02h)) :
                                 (g1_cp02h | (x_cp02h & g0_cp02h));
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) b1ok_cp02h <= 1'b1;
-    else          b1ok_cp02h <= b1n_cp02h;
+    if (rst_r02h) begin
+      b1ok_cp02h  <= 1'b1;
+      b1oko_cp02h <= 1'b1;
+    end else begin
+      b1ok_cp02h  <= b1n_cp02h;
+      b1oko_cp02h <= b1n_cp02h;
+    end
   end
 
   // ---- ccv_pca_fet_mig: the divergence state (REG_LATE, a no-flop end) ----
@@ -959,9 +1048,11 @@ module pca_eng #(
     if (rst_r02h) begin
       fcr_cp02h <= fcr_rst_cp02h;
       fnz_cp02h <= 1'b1;
+      fnzo_cp02h <= 1'b1;
     end else begin
       fcr_cp02h <= fcd_cp02h;
       fnz_cp02h <= fcd_cp02h[MCW-1:0] != '0;
+      fnzo_cp02h <= fcd_cp02h[MCW-1:0] != '0;
     end
   end
   ccv_common_cr_go #(.AVAIL("REG_LATE"), .CW(MCW), .CRED_W(1), .SPEND_W(1)) u_fgo (
@@ -976,11 +1067,15 @@ module pca_eng #(
   always_ff @(posedge pca_core_clk) begin
     if (rst_r02h) begin
       fp_cp02h    <= 1'b0;
+      fpo_cp02h   <= 1'b0;
       fvq_cp02h   <= 1'b0;
+      fvqo_cp02h  <= 1'b0;
       fov_q_cp03h <= 1'b0;
     end else begin
       fp_cp02h    <= (fp_cp02h & !f_go_cp02h) | (rd_cp02h & rz_cp02h);
+      fpo_cp02h   <= (fp_cp02h & !f_go_cp02h) | (rd_cp02h & rz_cp02h);
       fvq_cp02h   <= f_go_cp02h;
+      fvqo_cp02h  <= f_go_cp02h;
       fov_q_cp03h <= f_go_cp02h;
     end
   end
@@ -992,6 +1087,413 @@ module pca_eng #(
     if (fop_en_cp02h) fop_q_cp03h <= rfd_cp01h[WD-1:0];
   end
   assign fop_cp03h = fop_q_cp03h;
+
+  // ---- Step 4: the map's other half, the tail and the dones -----------------
+  // A demotion closes when its row 16 is written and its divergence state
+  // is in pca_div's RF (div_in), whichever comes second; a restore when its
+  // last credit is home (B5), its rows all sent or stopped by a ue. Each
+  // close pends a done; the dones go a restore's first, the lowest warp
+  // first in each direction (the model's dones()).
+  //
+  // CG-5: no enable reads div_in. div_in is captured (dq, ungated, as a
+  // lead) and the map's bits take it a cycle later from the capture; in
+  // its own cycle it reaches only the pick's D, by the comparison of its
+  // warp with the flops' lowest demotion (at most one warp closes by it).
+  //
+  // R11 (PI's proposal to WA, Config::r11): a demotion closed by its row
+  // 16's write has its done decided the cycle after the write, from the
+  // write's flop (w16), not in the write's cycle.
+
+  // Lowest set bit, {any, index}: a tree of halves, WW levels.
+  function automatic logic [WW:0] ffs(input logic [NW-1:0] v);
+    logic [NW-1:0]    a;
+    logic [NW*WW-1:0] ix;
+    logic             al, ah;
+    logic [WW-1:0]    il, ih;
+    a  = v;
+    ix = '0;
+    for (int l = 0; l < WW; l++) begin
+      for (int k = 0; k < (NW >> (l + 1)); k++) begin
+        al = a[2*k];
+        ah = a[2*k + 1];
+        il = ix[2*k*WW +: WW];
+        ih = ix[(2*k + 1)*WW +: WW] | (WW'(1) << l);
+        a[k] = al | ah;
+        ix[k*WW +: WW] = al ? il : ih;
+      end
+    end
+    return {a[0], ix[0 +: WW]};
+  endfunction
+
+  // Row 16's write, flopped: the head slot's warp (row 16 is the only row
+  // with its top bit set).
+  logic [WW-1:0] hw_cp02h;
+  always_comb begin
+    hw_cp02h = '0;
+    for (int j = 0; j < NS; j++)
+      hw_cp02h = hw_cp02h | ({WW{hpa_cp02h[j]}} & sw_cp02h[j*WW +: WW]);
+  end
+  logic          w16v_cp02h;         // row 16 written last cycle
+  logic [NW-1:0] w16h_cp02h;         // its warp, one-hot (0 if none)
+  // div_in's capture (a lead capture: ungated, D from the wire), one-hot
+  logic          dqv_cp02h;
+  always_ff @(posedge pca_core_clk) begin
+    if (rst_r02h) begin
+      w16v_cp02h <= 1'b0;
+      dqv_cp02h  <= 1'b0;
+    end else begin
+      w16v_cp02h <= go_cp02h & hr_cp02h[WR-1];
+      dqv_cp02h  <= dinv_cp01h;
+    end
+  end
+  always_ff @(posedge pca_core_clk) begin
+    w16h_cp02h <= {NW{go_cp02h & hr_cp02h[WR-1]}} & (NW'(1) << hw_cp02h);
+    dqh_cp02h  <= {NW{dinv_cp01h}} & dinh_cp01h;
+  end
+
+  // The map's demotion half: row 16 written (r16) and the state in (dv),
+  // per warp, while the demotion is open.
+  logic [NW-1:0] r16_cp02h, dv_cp02h;
+  logic [NW-1:0] w16o_cp02h, dqo_cp02h;
+  assign w16o_cp02h = w16h_cp02h;
+  assign dqo_cp02h  = dqh_cp02h;
+  // div_in captured last cycle closed then if its row 16 was in by then
+  // (r16 holds last cycle's write from this cycle).
+  logic [NW-1:0] dqc_cp02h, dqs_cp02h;
+  assign dqc_cp02h = dqo_cp02h & r16_cp02h;
+  assign dqs_cp02h = dqo_cp02h & ~r16_cp02h;
+  // Closed now, from flops: row 16's write meets the state.
+  logic [NW-1:0] cno_cp02h;
+  assign cno_cp02h = w16o_cp02h & (dv_cp02h | dqs_cp02h);
+  logic m_en_cp02h;
+  assign m_en_cp02h = w16v_cp02h | dqv_cp02h;
+  always_ff @(posedge pca_core_clk) begin
+    if (rst_r02h) begin
+      r16_cp02h <= '0;
+      dv_cp02h  <= '0;
+    end else if (m_en_cp02h) begin
+      r16_cp02h <= (r16_cp02h | w16o_cp02h) & ~cno_cp02h & ~dqc_cp02h;
+      dv_cp02h  <= (dv_cp02h | dqs_cp02h) & ~cno_cp02h;
+    end
+  end
+  // Closed now by div_in itself: its row 16 written before, or last cycle.
+  // Per warp from flops (cv), so div_in's own cycle is one AND-OR (NGD-3).
+  logic [NW-1:0] cv_cp02h;
+  assign cv_cp02h = r16_cp02h | w16o_cp02h;
+  logic cdc_cp01h;
+`ifdef CCV_MUT_ENG_DIV_LATE
+  // Mutation control: div_in closes only from its capture, a cycle late.
+  assign cdc_cp01h = 1'b0 & dinv_cp01h & |(cv_cp02h & dinh_cp01h);
+`else
+  assign cdc_cp01h = dinv_cp01h & |(cv_cp02h & dinh_cp01h);
+`endif
+
+  // The tail: restores whose rows are all sent (row 16's send) or stopped
+  // by a ue, each waiting for its credits home. Its count is the rows still
+  // out at the load, less a credit a cycle; at 0 the restore's done pends
+  // and the entry frees. Two entries: a ue and a row 16 sent in the same
+  // cycle take both.
+  localparam int NT = 2;
+  logic [NT-1:0]    tv_cp02h, tu_cp02h, trd_cp02h, tfr_cp02h;
+  logic [NT*NW-1:0] twh_cp02h;        // each entry's warp, one-hot
+  logic [NT*NS-1:0] tc_cp02h;         // each entry's count, a thermometer (bit 0: not 0)
+  assign tfr_cp02h = ~tv_cp02h | trd_cp02h;
+  // The row sent now (the send's payload is loaded from it now).
+  logic [WW-1:0] snw_cp02h;
+  logic [WR-1:0] snr_cp02h;
+  assign snw_cp02h = selp_cp02h ? t4w_cp02h : e0w_cp02h;
+  assign snr_cp02h = selp_cp02h ? t4r_cp02h : e0r_cp02h;
+  // The rows still out after this cycle's credit.
+  // As a thermometer: from the count alone (a place more for last cycle's
+  // send, which the count still holds), then a place less for the credit.
+  logic [NS-1:0] ot1_cp02h, ot0_cp02h, out_cp02h;
+  for (genvar i = 0; i < NS; i++) begin : g_ot
+    assign ot1_cp02h[i] = 4'(mcnt_cp02h) + 4'(i) < 4'(NS);
+  end
+  assign ot0_cp02h = mgs_cp02h ? {ot1_cp02h[NS-2:0], 1'b1} : ot1_cp02h;
+  assign out_cp02h = mocr_cp01h ? (ot0_cp02h >> 1) : ot0_cp02h;
+  // A: row 16 sent; B: a ue at s+4, its count 0 if its restore sent no row
+  // (its rows are the latest sent, if any).
+  logic lda_cp02h, ldb_cp02h, bsn_cp02h;
+  assign lda_cp02h = mvq_cp02h & snr_cp02h[WR-1] & !(ue_now_cp02h & selp_cp02h);
+  assign ldb_cp02h = ue_now_cp02h;
+  assign bsn_cp02h = (mvq_cp02h & (snw_cp02h == t4w_cp02h)) | (mop_q_cp03h[WRP-1 -: WW] == t4w_cp02h);
+  logic [NT-1:0] sla_cp02h, slb_cp02h;
+  assign sla_cp02h = {NT{lda_cp02h}} & (tfr_cp02h[0] ? 2'b01 : 2'b10);
+  assign slb_cp02h = {NT{ldb_cp02h}} & (lda_cp02h ? (tfr_cp02h[0] ? 2'b10 : 2'b00) :
+                                                    (tfr_cp02h[0] ? 2'b01 : 2'b10));
+  logic t_en_cp02h;
+  assign t_en_cp02h = lda_cp02h | ldb_cp02h | (|tv_cp02h);
+  // Each entry's next state, and from it whether it is done next cycle
+  // (trd: valid with its count 0), flopped so the pick reads it from a flop.
+  logic [NT-1:0]    tvn_cp02h, tun_cp02h, trdn_cp02h;
+  logic [NT*NW-1:0] twhn_cp02h;
+  logic [NT*NS-1:0] tcn_cp02h;
+  always_comb begin
+    tvn_cp02h = sla_cp02h | slb_cp02h | (tv_cp02h & ~trd_cp02h);
+    for (int e = 0; e < NT; e++) begin
+      if (sla_cp02h[e]) begin
+        twhn_cp02h[e*NW +: NW] = NW'(1) << snw_cp02h;
+        tcn_cp02h[e*NS +: NS]  = out_cp02h;
+        tun_cp02h[e]           = 1'b0;
+      end else if (slb_cp02h[e]) begin
+        twhn_cp02h[e*NW +: NW] = NW'(1) << t4w_cp02h;
+        tcn_cp02h[e*NS +: NS]  = bsn_cp02h ? out_cp02h : '0;
+        tun_cp02h[e]           = 1'b1;
+      end else begin
+        twhn_cp02h[e*NW +: NW] = twh_cp02h[e*NW +: NW];
+        tcn_cp02h[e*NS +: NS]  = mocr_cp01h ? (tc_cp02h[e*NS +: NS] >> 1) : tc_cp02h[e*NS +: NS];
+        tun_cp02h[e]           = tu_cp02h[e];
+      end
+      trdn_cp02h[e] = tvn_cp02h[e] & !tcn_cp02h[e*NS];
+    end
+  end
+  always_ff @(posedge pca_core_clk) begin
+    if (rst_r02h) begin
+      tv_cp02h  <= '0;
+      trd_cp02h <= '0;
+    end else if (t_en_cp02h) begin
+      tv_cp02h  <= tvn_cp02h;
+      trd_cp02h <= trdn_cp02h;
+    end
+  end
+  always_ff @(posedge pca_core_clk) begin
+    if (t_en_cp02h) begin
+      twh_cp02h <= twhn_cp02h;
+      tc_cp02h  <= tcn_cp02h;
+      tu_cp02h  <= tun_cp02h;
+    end
+  end
+
+  // The dones the tail pends now, by warp.
+  logic [NW-1:0] trn_cp02h, tru_cp02h;
+  always_comb begin
+    trn_cp02h = '0;
+    tru_cp02h = '0;
+    for (int e = 0; e < NT; e++) begin
+      trn_cp02h = trn_cp02h | ({NW{trd_cp02h[e]}} & twh_cp02h[e*NW +: NW]);
+      tru_cp02h = tru_cp02h | ({NW{trd_cp02h[e] & tu_cp02h[e]}} & twh_cp02h[e*NW +: NW]);
+    end
+  end
+
+  // The pends: closed, not yet decided; pdu a restore's ue. The done
+  // decided last cycle (pko) leaves them now.
+  logic [NW-1:0] pd_cp02h, pdu_cp02h, pds_cp02h, pus_cp02h;
+  assign pds_cp02h = (pd_cp02h | dqc_cp02h | cno_cp02h | trn_cp02h) & ~pko_cp02h;
+  assign pus_cp02h = (pdu_cp02h | tru_cp02h) & ~pko_cp02h;
+  logic pd_en_cp02h;
+  assign pd_en_cp02h = m_en_cp02h | pkv_cp02h | (|trd_cp02h);
+  always_ff @(posedge pca_core_clk) begin
+    if (rst_r02h) begin
+      pd_cp02h  <= '0;
+      pdu_cp02h <= '0;
+    end else if (pd_en_cp02h) begin
+      pd_cp02h  <= pds_cp02h;
+      pdu_cp02h <= pus_cp02h;
+    end
+  end
+
+  // The pick: a restore's done first (the place table has no entry for
+  // its warp), else the lowest demotion, the flops' or div_in's.
+  logic [NW-1:0] pdm_cp02h;
+  assign pdm_cp02h = pds_cp02h & tk_cp02h;
+  // pbl[v]: a demotion pends below warp v (a prefix OR, log depth).
+  logic [NW-1:0] pbl_cp02h;
+  always_comb begin
+    pbl_cp02h = pdm_cp02h << 1;
+    for (int s = 1; s < NW; s = s * 2) pbl_cp02h = pbl_cp02h | (pbl_cp02h << s);
+  end
+  // rbl[v]: a restore's done pends below warp v. The lowest pend of each
+  // kind, one-hot, is the pends less those with one below.
+  // A ue restore's done waits for ccv_pca_cru_err's credit, its pulse
+  // leaving with it; a demotion's or another restore's may pass it (G1).
+  logic [NW-1:0] prs_cp02h, rbl_cp02h;
+  logic          eok_cp02h;          // ccv_pca_cru_err's credit free, from flops
+  assign prs_cp02h = pds_cp02h & ~tk_cp02h & ~(pus_cp02h & {NW{!eok_cp02h}});
+  always_comb begin
+    rbl_cp02h = prs_cp02h << 1;
+    for (int s = 1; s < NW; s = s * 2) rbl_cp02h = rbl_cp02h | (rbl_cp02h << s);
+  end
+  logic [NW-1:0] frh_cp02h, fdh_cp02h;
+  logic          fra_cp02h, fda_cp02h;   // any restore's, any demotion's
+  assign frh_cp02h = prs_cp02h & ~rbl_cp02h;
+  assign fdh_cp02h = pdm_cp02h & ~pbl_cp02h;
+  assign fra_cp02h = |prs_cp02h;
+  assign fda_cp02h = |pdm_cp02h;
+  logic rfi_cp01h;                   // a restore's done is picked
+`ifdef CCV_MUT_ENG_DONE_ORDER
+  // Mutation control: the lowest warp's done, whatever its direction.
+  logic [WW:0] fr_cp02h, fd_cp02h;
+  assign fr_cp02h = ffs(prs_cp02h);
+  assign fd_cp02h = ffs(pdm_cp02h);
+  assign rfi_cp01h = fr_cp02h[WW] & !(fd_cp02h[WW] & (fd_cp02h[WW-1:0] < fr_cp02h[WW-1:0])) &
+                     !(cdc_cp01h & (dinw_cp01h < fr_cp02h[WW-1:0]));
+`else
+  assign rfi_cp01h = fra_cp02h;
+`endif
+  logic rpu_cp02h;                   // the picked restore's ue
+  assign rpu_cp02h = |(pus_cp02h & frh_cp02h);
+  logic sdv_cp01h;                   // div_in's warp is the done
+`ifdef CCV_MUT_ENG_DONE_ORDER
+  assign sdv_cp01h = cdc_cp01h & !rfi_cp01h & (!fd_cp02h[WW] | (dinw_cp01h < fd_cp02h[WW-1:0]));
+`else
+  // Div_in's warp wins where it closes, no restore's done pends and no
+  // demotion's pends below it: per warp from flops (sok).
+  logic [NW-1:0] sok_cp02h;
+  assign sok_cp02h = cv_cp02h & ~pbl_cp02h & {NW{!fra_cp02h}};
+  `ifdef CCV_MUT_ENG_DIV_LATE
+  assign sdv_cp01h = 1'b0 & dinv_cp01h & |(sok_cp02h & dinh_cp01h);
+  `else
+  assign sdv_cp01h = dinv_cp01h & |(sok_cp02h & dinh_cp01h);
+  `endif
+`endif
+  logic d_want_cp01h, go_d_cp01h;
+  assign d_want_cp01h = fra_cp02h | fda_cp02h | cdc_cp01h;
+  localparam int DCW = $clog2(NS + 1);
+  // The credit spends last cycle's go (dgs, a copy of the valid), so the
+  // go (div_in's late OR) reaches no adder: the count is one send late,
+  // and the credit is there while the count less that send is not 0
+  // (its thr, at 2, or its ok and no send), or one comes back now (COMB).
+  logic [DCW+1:0] dcr_cp02h, dcd_cp02h, dcr_rst_cp02h;   // {ok, thr (two), count}
+  logic           d_inr_cp02h;
+  (* keep *) logic dgs_cp02h;        // last cycle's go, the count's copy
+  ccv_common_cr_nxt #(.DEPTH(NS), .SPEND_W(1), .CRED_W(1), .REFUND_W(0), .NTHR(1),
+                      .THRESH(16'd2), .LATE_COUNT(1'b0)) u_dnxt (
+    .count_q   (dcr_cp02h[DCW-1:0]),
+    .ok_q      (dcr_cp02h[DCW+1]),
+    .spend_n   (dgs_cp02h),
+    .credit_in (docr_cp01h),
+    .refund_n  (1'b0),
+    .d         (dcd_cp02h),
+    .rst_d     (dcr_rst_cp02h),
+    .in_range  (d_inr_cp02h)
+  );
+  always_ff @(posedge pca_core_clk) begin
+    if (rst_r02h) dcr_cp02h <= dcr_rst_cp02h;
+    else          dcr_cp02h <= dcd_cp02h;
+  end
+  logic d_av_cp01h;                  // a done credit free now
+  assign d_av_cp01h = dcr_cp02h[DCW] | (dcr_cp02h[DCW+1] & !dgs_cp02h) | docr_cp01h;
+  assign go_d_cp01h = d_want_cp01h & d_av_cp01h;
+  // The pick's register (ungated: its D reads div_in) and the valid's
+  // copies: the module's (pkv), the wire's and the payload's enable.
+  (* keep *) logic dov_q_cp03h;
+  (* keep *) logic dpe_cp02h;
+  always_ff @(posedge pca_core_clk) begin
+    if (rst_r02h) begin
+      pkv_cp02h   <= 1'b0;
+      dov_q_cp03h <= 1'b0;
+      dpe_cp02h   <= 1'b0;
+      dgs_cp02h   <= 1'b0;
+    end else begin
+      pkv_cp02h   <= go_d_cp01h;
+      dov_q_cp03h <= go_d_cp01h;
+      dpe_cp02h   <= go_d_cp01h;
+      dgs_cp02h   <= go_d_cp01h;
+    end
+  end
+  always_ff @(posedge pca_core_clk) begin
+    pkd_cp02h <= !sdv_cp01h & rfi_cp01h;
+    pku_cp02h <= !sdv_cp01h & rfi_cp01h & rpu_cp02h;
+    pks_cp02h <= sdv_cp01h;
+    pkh_cp02h <= rfi_cp01h ? frh_cp02h : fdh_cp02h;
+  end
+  assign dov_cp03h = dov_q_cp03h;
+  // The payload, {warp, direction, ue}, loaded the cycle the valid is out.
+  logic [WW+1:0] dop_q_cp03h;
+  logic dop_en_cp02h;
+  assign dop_en_cp02h = dpe_cp02h;
+  always_ff @(posedge pca_core_clk) begin
+    if (dop_en_cp02h) dop_q_cp03h <= {pkw_cp02h, pkd_cp02h, pku_cp02h};
+  end
+  assign dop_cp03h = dop_q_cp03h;
+
+  // ---- ccv_pca_cru_err: a ue done's pulse and ce_alert's changes ----------
+  // A ue done sends {1, ce_alert, warp} with its done, in the same cycle;
+  // a change of ce_alert's level from the last sent, with no ue send, sends
+  // {0, ce_alert, 0} (F5, G1). One send a cycle, on the credit's flop (REG).
+  logic ue_go_cp01h, chg_cp01h, e_go_cp01h;
+`ifdef CCV_MUT_ENG_DONE_ORDER
+  assign ue_go_cp01h = go_d_cp01h & !sdv_cp01h & rfi_cp01h & rpu_cp02h;
+`else
+  // A restore's done picked means the done's go is the credit alone, and
+  // no div_in done: so from flops and the done's credit, not div_in.
+  assign ue_go_cp01h = fra_cp02h & rpu_cp02h & d_av_cp01h;
+`endif
+  logic as_cp02h;                    // the level last sent
+  // A change goes where there is a credit; a ue done had its credit when
+  // its restore was picked (prs). Both at once send the ue's message, which
+  // carries the level too.
+  assign chg_cp01h  = (cea_cp01h != as_cp02h) & eok_cp02h;
+  assign e_go_cp01h = ue_go_cp01h | chg_cp01h;
+  localparam int ECW = $clog2(NS + 1);
+  // The credit spends last cycle's send (egs, a copy of the valid), so
+  // neither the ue's go, late from the pick's encoder (rpu), nor ce_alert
+  // runs through the adder; what is free now is the count less that send,
+  // from flops: two or more, or one with nothing sent last cycle.
+  logic [ECW+1:0] ecr_cp02h, ecd_cp02h, ecr_rst_cp02h;   // {ok, thr (two), count}
+  logic           e_inr_cp02h;
+  (* keep *) logic egs_cp02h;        // last cycle's send, the count's copy
+  ccv_common_cr_nxt #(.DEPTH(NS), .SPEND_W(1), .CRED_W(1), .REFUND_W(0), .NTHR(1),
+                      .THRESH(16'd2), .LATE_COUNT(1'b0)) u_enxt (
+    .count_q   (ecr_cp02h[ECW-1:0]),
+    .ok_q      (ecr_cp02h[ECW+1]),
+    .spend_n   (egs_cp02h),
+    .credit_in (eocr_cp01h),
+    .refund_n  (1'b0),
+    .d         (ecd_cp02h),
+    .rst_d     (ecr_rst_cp02h),
+    .in_range  (e_inr_cp02h)
+  );
+  always_ff @(posedge pca_core_clk) begin
+    if (rst_r02h) ecr_cp02h <= ecr_rst_cp02h;
+    else          ecr_cp02h <= ecd_cp02h;
+  end
+  assign eok_cp02h = ecr_cp02h[ECW] | (ecr_cp02h[ECW+1] & !egs_cp02h);
+  // The valid, its payload's enable copy, and what the payload loads a
+  // cycle on: the ue bit and the level sent (ungated: their D reads the
+  // inputs); the warp is the done's (pkw), the cycle after its go.
+  (* keep *) logic eov_q_cp03h;
+  (* keep *) logic epe_cp02h;
+  logic euq_cp02h, eaq_cp02h;
+  always_ff @(posedge pca_core_clk) begin
+    if (rst_r02h) begin
+      eov_q_cp03h <= 1'b0;
+      epe_cp02h   <= 1'b0;
+      egs_cp02h   <= 1'b0;
+      as_cp02h    <= 1'b0;
+    end else begin
+      eov_q_cp03h <= e_go_cp01h;
+      epe_cp02h   <= e_go_cp01h;
+      egs_cp02h   <= e_go_cp01h;
+      as_cp02h    <= e_go_cp01h ? cea_cp01h : as_cp02h;
+    end
+  end
+`ifdef CCV_MUT_ENG_ALERT_STALE
+  logic cea_d_cp01h;
+  always_ff @(posedge pca_core_clk) cea_d_cp01h <= cea_cp01h;
+  always_ff @(posedge pca_core_clk) begin
+    euq_cp02h <= ue_go_cp01h;
+    eaq_cp02h <= cea_d_cp01h;
+  end
+`else
+  always_ff @(posedge pca_core_clk) begin
+    euq_cp02h <= ue_go_cp01h;
+    eaq_cp02h <= cea_cp01h;
+  end
+`endif
+  assign eov_cp03h = eov_q_cp03h;
+  logic [WW+1:0] eop_q_cp03h;
+  logic eop_en_cp02h;
+  assign eop_en_cp02h = epe_cp02h;
+  always_ff @(posedge pca_core_clk) begin
+`ifdef CCV_MUT_ENG_ERR_NO_UE
+    if (eop_en_cp02h) eop_q_cp03h <= {1'b0, eaq_cp02h, pkw_cp02h & {WW{euq_cp02h}}};
+`else
+    if (eop_en_cp02h) eop_q_cp03h <= {euq_cp02h, eaq_cp02h, pkw_cp02h & {WW{euq_cp02h}}};
+`endif
+  end
+  assign eop_cp03h = eop_q_cp03h;
 
   // ---- The restore's wakes: ccv_pca_rcu_mig's and ccv_pca_fet_mig's -------
   // Each a flop, written every cycle (pca-spec, Wakes; re:PI-2 (H2)), of
@@ -1077,12 +1579,37 @@ module pca_eng #(
   // The ports' copies with a reset agree with their registers (the rest
   // load with theirs and are read only behind a valid that has a reset).
   `CCV_ASSERT(eng_copies, (hpo_cp02h == hp_cp02h) && (pmo_cp02h == pm_cp02h) && (rno_cp02h == rn_cp02h))
+  `CCV_ASSERT(eng_copies_rd, (qvo_cp02h == qv_cp02h[0]) && (ueso_cp02h == ue_stop_cp02h) &&
+                             (b1oko_cp02h == b1ok_cp02h) && (rzo_cp02h == rz_cp02h) && (fpo_cp02h == fp_cp02h) &&
+                             (fvqo_cp02h == fvq_cp02h) && (fnzo_cp02h == fnz_cp02h))
+  // The counters' copies of last cycle's send are its valids.
+  `CCV_ASSERT(eng_copies_gs, (mgs_cp02h == mvq_cp02h) && (dgs_cp02h == pkv_cp02h))
   `CCV_ASSERT(eng_rz, rz_cp02h == (rn_cp02h == '0))
   `CCV_ASSERT(eng_fnz, fnz_cp02h == (fcr_cp02h[MCW-1:0] != '0))
   // The skid never takes a third row (B1 bounds the reads in flight).
   `CCV_ASSERT(eng_skid_room, !(ski_cp02h && pos_cp02h == 2'd2))
   // A skid row is sent only from a held entry.
   `CCV_ASSERT(eng_skid_pop, !(sko_cp02h && scq_cp02h == 2'd0))
+  // Step 4. The done's count stays within 0 .. NS.
+  `CCV_ASSERT(eng_d_bound, d_inr_cp02h)
+  `CCV_ASSERT(eng_e_bound, e_inr_cp02h && !(e_go_cp01h && !eok_cp02h))
+  // The tail has room for every load.
+  // The flopped done is the entry's state: valid with its count 0.
+  `CCV_ASSERT(eng_t_done, trd_cp02h == (tv_cp02h & ~{tc_cp02h[NS], tc_cp02h[0]}))
+  `CCV_ASSERT(eng_t_room, !(lda_cp02h && !(|tfr_cp02h)) && !(ldb_cp02h && (lda_cp02h ? tfr_cp02h != 2'b11 : !(|tfr_cp02h))))
+  // A warp's demotion done clears its place before RAU's next command for it.
+  // A ue done's ccv_pca_cru_err pulse leaves with it, and only with one.
+  `CCV_ASSERT(eng_ue_err, euq_cp02h == (pkv_cp02h & pku_cp02h))
+  `CCV_ASSERT(eng_clear_cmd, !(pkv_cp02h && !pkd_cp02h && cmv_cp02h && cmw_cp02h == pkw_cp02h))
+  // A demotion closes once: div_in and row 16 each come once per demotion.
+  `CCV_ASSERT(eng_w16_once, !(|(w16o_cp02h & (r16_cp02h | pd_cp02h))))
+  // div_in's one-hot is its warp's (pca_div drives both from one capture).
+  // The done's warp is one-hot.
+  `CCV_ASSERT(eng_pk_hot, !pkv_cp02h || (pkx_cp02h == (NW'(1) << pkw_cp02h)))
+  `CCV_ASSERT(eng_din_hot, !(dinv_cp01h && dinh_cp01h != (NW'(1) << dinw_cp01h)))
+  `CCV_ASSERT(eng_div_once, !(dinv_cp01h && |((dv_cp02h | dqs_cp02h | pd_cp02h) & (NW'(1) << dinw_cp01h))))
+  // A demotion's done is an open demotion's.
+  `CCV_ASSERT(eng_dem_open, !(pkv_cp02h && pkd_cp02h == 1'b0 && !tk_cp02h[pkw_cp02h]))
 
 endmodule
 `undef CCV_CLK

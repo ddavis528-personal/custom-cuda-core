@@ -223,6 +223,7 @@ struct Bench {
     chk("div_in", dut->dinv_cp03h, di != m.din.end());
     if (di != m.din.end()) {
       chk("div_in warp", dut->dinw_cp03h, di->second);
+      chk("div_in one-hot", dut->dinh_cp03h, 1u << di->second);
       m.din.erase(di);
     }
     chk("dlead", dut->dlead_cp01h, land.st);

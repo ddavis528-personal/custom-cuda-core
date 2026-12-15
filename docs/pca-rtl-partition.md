@@ -523,5 +523,52 @@ last) for no demotion, so it has no valid bits.
    the stop's code check in fv_ded.
    Its first cg reading goes to IN for tools/heavy-units.json (R8), and its
    measured SRAM ports and flops to WA (Q9, Q10).
+   Step 3b-1, the map, queue, tail and the non-ue dones, as built:
+   - **R11** (the model's Config::r11, asked of WA in PI-25): a demotion
+     closed by its row-16 write in cycle W pends its done at W+1, so the
+     done reads the tail's done flop, never the write decision.
+   - **div_in, CG-5.** pca_div sends div_in's warp one-hot as well
+     (dinh_cp03h, loaded at each state capture, a write among them, on
+     csh, a flop copy of cs, so its enable is 6.3 NGD at 32 loads; on the
+     write enable it was 8.8). pca_eng captures it in an
+     ungated one-hot flop (dqh) and the map takes it a cycle later; in its
+     own cycle div_in reaches only the pick's D and the done credit's go.
+   - **Tail.** Per entry a warp one-hot (twh), a thermometer count (tc,
+     NS bits, shifted on each done credit) and its done bit, a flop (trd,
+     held equal to valid and count 0 by eng_t_done). The tail's done and
+     ue masks are an AND-OR over the entries.
+   - **Pick.** One-hot throughout: restores first, then demotions, lowest
+     warp first, each a prefix mask. The pick flop holds the warp one-hot
+     (pkh), or a mark (pks) that div_in's warp, already in dqh, is the
+     pick; the binary warp is an encode of that, for the payload only
+     (eng_pk_hot). The done credit spends last cycle's go (below,
+     step 3b-2).
+   - Ungated: dqh (32), the pick (35), the done valid's keep copies.
+   - Depth: about 22 NGD flop to flop. dinv 8.5 and docr 8.1 in; dinh
+     13.1 in, its same-cycle 32-way AND-OR with the pick's late terms,
+     which asks WA for an arrival budget on the din ports (PI-25), as
+     rp_cp01h has.
+   Step 3b-2, the ue done, pca_cru_err and ce_alert, as built:
+   - **pca_cru_err.** One sender (eov, eop, credit eocr), COMB on its
+     credit: a ue done sends Err{ue, alert, warp}, a change of the CE
+     level Err{0, alert, 0}; both at once send the ue's, which carries the
+     new level. The model's step runs alerts, then dones, then errs.
+   - **ue gating.** A restore's ue done goes only with an err credit as
+     well as a done credit (ue_go), from flops and the two credits, never
+     div_in (eng_ue_err).
+   - **Deferred spend.** All three COMB senders (pca_rcu_mig,
+     pca_rau_mig_done, pca_cru_err) count a send the cycle after, from a
+     (* keep *) copy of its valid (mgs, dgs, egs; eng_copies_gs): the
+     credit is there while the count less that send is not 0, read as the
+     counter's thr at 2, or its ok and no send, or a credit landing now.
+     So no go reaches an adder, and the late inputs (div_in, ue_now, the
+     credits) reach only the go. The rcu_mig count's readers (B1, the
+     tail's thermometer) take the send off on their own side.
+   - **The read's port copies (NGD-7).** The SRAM address and enable
+     read the read decision from (* keep *) copies of its flops (qvo,
+     ueso, b1oko, rzo, fpo, fvqo, fnzo; eng_copies_rd), and the head's
+     address is chosen per slot before the bank's mux.
+   - Depth: 23.5 NGD flop to flop, 11.8 flop to the SRAM ports, mocr
+     10.4 and docr 9.5 in; dinh as in 3b-1 (PI-25).
 4. pca_chk and the two-module formal harness (IN's flow), as the modules
    land, with Q8's agreement and Q12's assertions.

@@ -107,6 +107,9 @@ chformal -assert -remove t:\$assert t:\$check %u c:*$target %d"
 read_verilog -sv -formal $(for x in $defs; do printf -- '-D%s ' "$x"; done)-I$R/rtl/include -I$R/rtl/generated $f"
     done
   fi
+  # setundef -anyseq after opt -full: opt_muxtree marks a mux input it finds
+  # never selected as x, which write_aiger refuses (pca_eng's tail, step
+  # 3b). A free value there only widens the model, so a proof stays sound.
   cat >"$d/m.ys" <<YS
 $rd
 prep -top $top
@@ -120,6 +123,7 @@ formalff -assume
 setundef -undriven -anyseq
 setattr -unset keep
 opt -full
+setundef -anyseq
 techmap
 opt -fast
 memory_map -formal

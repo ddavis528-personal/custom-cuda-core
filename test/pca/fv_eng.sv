@@ -8,7 +8,8 @@
 //   credits      RCU lands a row only on a credit it holds: NS after reset,
 //                one spent at each valid, one back the cycle after each
 //                credit pulse.
-//   rows         a row's index is 0 to 16.
+//   rows         a row's index is 0 to 16, and a warp's row 16 lands
+//                once (one demotion a warp, never closed: no div_in).
 //   places       every direction-0 command of a warp names one place, a
 //                free constant per warp from cycle 1, below CCV_PCA_PLACES
 //                (in step 1 a warp is demoted once; step 4 brings the done
@@ -18,6 +19,18 @@
 //                idle under it (h_noread). The read side's rdata inputs
 //                (SRAM and RF) are free; its two senders send nothing, so
 //                neither credit comes back (no credit is owed).
+//   no div_in    pca_div's div_in is held low (assumed, never tied: a
+//                constant would let Yosys fold the flops it enables into
+//                their undefined init), so no demotion closes, and RAU
+//                returns no done credit, nor CRU an error credit
+//                (ce_alert is free: its changes spend the four and stop).
+//                Step 3b's dones (the map, the
+//                tail and the pick) are the value bench's (run-rtl.sh,
+//                pca_eng traces and their mutants); here they hold only
+//                pca_eng's own assertions (eng_t_done, eng_pk_hot,
+//                eng_d_bound, eng_t_room, eng_w16_once), with h_map: the
+//                map, tail and pick idle, and each landed row 16 in one
+//                place (a slot, the write, or r16).
 // Under them, for all time (k-induction on every assertion at once, with
 // the helpers below; none holds inductively alone):
 //   write_place  a write goes to its row's bank and address at the place
@@ -63,6 +76,11 @@ module fv_eng #(
   input logic [2*8*137-1:0] srd,   // the read side's inputs, free
   input logic [5*212-1:0] rfd,
   input logic             mocr, focr,
+  input logic             dinv, docr,  // pca_div's div_in and RAU's done credit, held low
+  input logic             eocr,        // CRU's pca_cru_err credit, held low
+  input logic             cea,         // ce_alert's level, free
+  input logic [WW-1:0]    dinw,
+  input logic [NW-1:0]    dinh,
   input logic             rwk         // RAU's wake: no proved property reads the wakes
 );
   localparam int NSL = 8, SW = 137, NB = 2, NI = NB * NSL, AW = 9, K = 128, R = SW - K;
@@ -111,7 +129,17 @@ module fv_eng #(
     .mowk_cp03h   (),
     .fowk_cp03h   (),
     .ece_cp03h    (ece),
-    .eue_cp03h    (eue)
+    .eue_cp03h    (eue),
+    .dinv_cp01h   (dinv),
+    .dinw_cp01h   (dinw),
+    .dinh_cp01h   (dinh),
+    .dov_cp03h    (),
+    .dop_cp03h    (),
+    .docr_cp01h   (docr),
+    .eov_cp03h    (),
+    .eop_cp03h    (),
+    .eocr_cp01h   (eocr),
+    .cea_cp01h    (cea)
   );
 
   // ---- The environment -------------------------------------------------------
@@ -145,8 +173,17 @@ module fv_eng #(
 `ifndef FV_READ
   always @(posedge clk) if (cq) assume (!cd);                     // no restore
   always @(posedge clk) assume (!mocr && !focr);                  // nothing sent, nothing owed
+  always @(posedge clk) assume (!dinv && !docr);                  // no div_in, no done credit
+  always @(posedge clk) assume (!eocr);                           // no pca_cru_err credit back
 `endif
   always @(posedge clk) if (rq) assume (rr <= WR'(16));            // rows
+  // A warp's row 16 lands once: step 1 demotes a warp once, and with div_in
+  // low its demotion never closes, so RCU never starts a second.
+  logic [NW-1:0] r16s = '0;
+  always_ff @(posedge clk)
+    if (boot < 3'd4)                  r16s <= '0;
+    else if (rq && rr == WR'(16))     r16s <= r16s | (NW'(1) << rw);
+  always @(posedge clk) if (rq && rr == WR'(16)) assume (!r16s[rw]); // row 16 once
   // AR 494's reduced harness: rows and commands of FV_WARPS warps (4), at
   // pca_eng's full parameters; the place table's other entries stay NONE.
   always @(posedge clk) if (rq) assume (rw < WW'(FV_WARPS));
@@ -333,6 +370,27 @@ module fv_eng #(
   `CCV_ASSERT(h_leads, dut.rl_cp01h == rq && dut.cl_cp01h == cq && dut.rst_cr01h_n && dut.rstd_cr02h_n)
   `CCV_ASSERT(h_noread, dut.qv_cp02h == '0 && !dut.v1_cp02h && !dut.v2_cp02h && !dut.v3_cp02h && !dut.v4_cp02h)
   `CCV_ASSERT(h_credits, cr + qn + WN'(rq) + WN'(rcr) == WN'(NS) && dut.u_rcr.g_owed.owed_q == '0)
+`ifndef FV_READ
+  // Step 3b's state with no div_in and no restore: nothing closes, nothing
+  // pends, the tail and the pick stay idle and the done credit full; and a
+  // warp's row 16, landed once (r16s), is in exactly one place: held in a
+  // slot, written last cycle (w16o) or written before (r16).
+  logic map_ok;
+  always @(*) begin
+    map_ok = (dut.r16_cp02h & dut.w16o_cp02h) == '0 && dut.w16v_cp02h == (|dut.w16o_cp02h);
+    for (int i = 0; i < NW; i++) begin
+      logic [WN-1:0] n16;
+      n16 = '0;
+      for (int j = 0; j < NS; j++)
+        n16 = n16 + WN'(qv[j] && qw[j*WW +: WW] == WW'(i) && qr[j*WR +: WR] == WR'(16));
+      map_ok = map_ok && n16 + WN'(dut.r16_cp02h[i]) + WN'(dut.w16o_cp02h[i]) == WN'(r16s[i]);
+    end
+  end
+  `CCV_ASSERT(h_map, map_ok && !dut.dqv_cp02h && dut.dqh_cp02h == '0 && dut.dv_cp02h == '0 &&
+                     dut.pd_cp02h == '0 && dut.pdu_cp02h == '0 && dut.tv_cp02h == '0 &&
+                     dut.trd_cp02h == '0 && !dut.pkv_cp02h && !dut.dov_q_cp03h && !dut.dpe_cp02h &&
+                     dut.dcr_cp02h == dut.dcr_rst_cp02h && !dut.dgs_cp02h)
+`endif
 
 `ifdef FV_READ
   // ---- Step 2's decode miter (FV_READ; the dec target alone) --------------
@@ -406,7 +464,12 @@ module fv_eng #(
   // Helpers, the induction's strengthening; each a claim of its own.
   `CCV_ASSERT(h_one_dec, !(&rpb))
   `CCV_ASSERT(h_copies_dec, dut.rno_cp02h == dut.rn_cp02h && dut.q0o_cp02h == dut.q0p_cp02h &&
-                            dut.hbqo_cp02h == dut.hbq_cp02h)
+                            dut.hbqo_cp02h == dut.hbq_cp02h &&
+                            // the read port's copies (3b-2: rdxo, its own enable term)
+                            dut.qvo_cp02h == dut.qv_cp02h[0] && dut.ueso_cp02h == dut.ue_stop_cp02h &&
+                            dut.b1oko_cp02h == dut.b1ok_cp02h && dut.rzo_cp02h == dut.rz_cp02h &&
+                            dut.fpo_cp02h == dut.fp_cp02h && dut.fvqo_cp02h == dut.fvq_cp02h &&
+                            dut.fnzo_cp02h == dut.fnz_cp02h)
   `CCV_ASSERT(h_bank_dec, (!rv1 || dut.t1b_cp02h == rb1) && (!rv2 || dut.t2b_cp02h == rb2))
   `CCV_ASSERT(h_word_dec, (!rv3 || dut.w3_cp02h == x3) && (!rv4 || dut.w4_cp02h == x4))
   `CCV_ASSERT(h_syn_dec, !rv4 || (dut.syn_cp02h == xsyn && dut.pde_cp02h == (|xpde)))

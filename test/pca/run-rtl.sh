@@ -31,9 +31,19 @@
 #       CCV_MUT_ENG_CREDIT_AT_LAND (the credit as the row lands),
 #       CCV_MUT_ENG_SYN_BANK (the syndrome from the word a stage on) and
 #       CCV_MUT_ENG_ECC_FIX_LATE (the fix from the syndrome being formed),
-#       CCV_MUT_ENG_WAKE_LATE (RAU's wake dropped from PCA's own) and
-#       CCV_MUT_ENG_WAKE_NO_SKID (the skid's rows dropped from it): the
-#       bench must report a mismatch first, on some trace.
+#       CCV_MUT_ENG_WAKE_LATE (RAU's wake dropped from PCA's own),
+#       CCV_MUT_ENG_WAKE_NO_SKID (the skid's rows dropped from it),
+#       CCV_MUT_ENG_DIV_LATE (pca_div's div_in taken a cycle late) and
+#       CCV_MUT_ENG_DONE_ORDER (demotions' dones ahead of restores'): the
+#       bench must report a mismatch first, on some trace; with
+#       CCV_MUT_ENG_ERR_NO_UE (a ue done's pca_cru_err without its ue bit)
+#       and CCV_MUT_ENG_ALERT_STALE (ce_alert's level sent a cycle late).
+#     Step 3b-1, the done channel (pca_rau_done): each restore's and each
+#     demotion's done, its warp, direction and cycle, against the model's
+#     'O' records (Config::r11: a demotion closed in its row-16 write
+#     cycle pends a cycle later), with pca_div's div_in driven as the
+#     model saw it and RAU's done credit returned the cycle after each
+#     valid. PASS needs a restore done and a demotion done.
 #     The wakes: RAU's wake a level held from its lead through each
 #     command, with lapses that bring no command (re:PI-24); each
 #     outbound channel's receiver kept always quiesced, with
@@ -106,7 +116,7 @@ u=pca_eng
 if ! test/pca/cg-build.sh $u "$B/$u" >"$B/$u.build.log" 2>&1; then
   say "$u" "FAIL (build; $B/$u.build.log)"; exit 1
 fi
-n=0 bad=0 checks=0 wc=0 ns=0 nf=0 nce=0 nue=0 nwk=0 nlp=0
+n=0 bad=0 checks=0 wc=0 ns=0 nf=0 nce=0 nue=0 nwk=0 nlp=0 ndn=0 ndr=0 ner=0 neu=0
 cnt() { grep -oE "(^| )$1 [0-9]+" "$2" | head -1 | awk '{print $NF}'; }
 for f in "$R"/*.trace; do
   [ -e "$f" ] || continue
@@ -115,20 +125,25 @@ for f in "$R"/*.trace; do
     checks=$((checks + $(grep -o '[0-9]* checks' "$l" | head -1 | cut -d' ' -f1)))
     wc=$((wc + $(cnt with_cmd "$l"))); ns=$((ns + $(cnt sends "$l"))); nf=$((nf + $(cnt states "$l")))
     nce=$((nce + $(cnt ce "$l"))); nue=$((nue + $(cnt ue "$l"))); nwk=$((nwk + $(cnt wakes "$l"))); nlp=$((nlp + $(cnt lapses "$l")))
+    ndn=$((ndn + $(cnt dones "$l"))); ndr=$((ndr + $(cnt restore_dones "$l")))
+    ner=$((ner + $(cnt errs "$l"))); neu=$((neu + $(cnt ue_errs "$l")))
   else
     bad=$((bad + 1)); say "$u trace $(basename "$f")" "FAIL ($l)"; fail=1
   fi
 done
 # The bins, each at least once over the traces.
-bins="with_cmd $wc, sends $ns, states $nf, ce $nce, ue $nue, wakes $nwk, lapses $nlp"
+nec=$((ner - neu))
+bins="with_cmd $wc, sends $ns, states $nf, ce $nce, ue $nue, wakes $nwk, lapses $nlp, dones $ndn, restore_dones $ndr, ue_errs $neu, alert_errs $nec"
 if [ "$n" -ge 30 ] && [ "$bad" = 0 ] && [ "$wc" -ge 1 ] && [ "$ns" -ge 1 ] && [ "$nf" -ge 1 ] &&
-   [ "$nce" -ge 1 ] && [ "$nue" -ge 1 ] && [ "$nwk" -ge 1 ] && [ "$nlp" -ge 1 ]; then
+   [ "$nce" -ge 1 ] && [ "$nue" -ge 1 ] && [ "$nwk" -ge 1 ] && [ "$nlp" -ge 1 ] &&
+   [ "$ndn" -ge 1 ] && [ "$ndr" -ge 1 ] && [ "$neu" -ge 1 ] && [ "$nec" -ge 1 ]; then
   say "$u traces" "PASS ($n traces, $checks checks; $bins)"
 else
   say "$u traces" "FAIL ($bad of $n failed; at least 30 wanted; $bins)"; fail=1
 fi
 for m in CCV_MUT_ENG_NO_BUSY CCV_MUT_ENG_Q2_LATE CCV_MUT_ENG_Q2_EARLY CCV_MUT_ENG_CREDIT_AT_LAND \
-         CCV_MUT_ENG_SYN_BANK CCV_MUT_ENG_ECC_FIX_LATE CCV_MUT_ENG_WAKE_LATE CCV_MUT_ENG_WAKE_NO_SKID; do
+         CCV_MUT_ENG_SYN_BANK CCV_MUT_ENG_ECC_FIX_LATE CCV_MUT_ENG_WAKE_LATE CCV_MUT_ENG_WAKE_NO_SKID \
+         CCV_MUT_ENG_DIV_LATE CCV_MUT_ENG_DONE_ORDER CCV_MUT_ENG_ERR_NO_UE CCV_MUT_ENG_ALERT_STALE; do
   caught=""
   if test/pca/cg-build.sh $u "$B/$u.$m" "$m" >"$B/$u.$m.build.log" 2>&1; then
     for f in "$R"/*.trace; do

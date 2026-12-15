@@ -30,6 +30,18 @@
 // ccv_pca_fet_mig's come back the cycle after each send, as the model's
 // FET never makes a send wait.
 //
+// Step 3b-1, the done channel: each done the model sends on pca_rau_done
+// (its O records, under Config::r11), the RTL's valid in t and its payload
+// (warp, dir, ue) in t+1, none elsewhere. pca_div's div_in (dinv, dinw,
+// dinh one-hot) is driven at D.t+2 (R7), noise when no valid; RAU's done
+// credit comes back the cycle after each valid.
+//
+// Step 3b-2, ccv_pca_cru_err: each send the model makes (its Q records), the
+// RTL's valid in t and its payload (ue, ce_alert, warp) in t+1, none
+// elsewhere; ce_alert's level (A records) on cea a cycle ahead of the model
+// cycle that reads it, as the done's decision is; CRU's credit back the
+// cycle after each valid.
+//
 // Runs:
 //   --trace F   F from sim/pca's pca-test --row-trace: the model's own runs,
 //               each landing at its cycle, its accesses and sends expected.
@@ -151,6 +163,27 @@ struct Bench {
   std::array<Bits, kPlaces> rf{};
   Bits rf_out{}, rf_next{};
   bool rf_rd = false, focr_next = false;
+  // Step 4: div_in from pca_div by model cycle (its RF write's + 2, R7),
+  // or by RTL cycle in cg; ccv_pca_rau_mig_done's dones expected, by the
+  // model cycle of the valid ({warp, dir, ue}), the payload the cycle
+  // after; RAU's credit back the cycle after each valid.
+  std::map<uint64_t, unsigned> din, cg_din;
+  std::map<uint64_t, std::array<unsigned, 3>> dn, dn_pay;
+  bool docr_next = false;
+  unsigned ndn = 0, ndr = 0, ndu = 0, cg_dones = 0;
+  // ccv_pca_cru_err: ce_alert's level by model cycle from its change (A
+  // records; on the wire the cycle before the model reads it, as the done's
+  // decision is), the sends expected ({ue, ce_alert, warp}, Q records), the
+  // payload the cycle after, CRU's credit back the cycle after each valid.
+  std::map<uint64_t, bool> alv;
+  std::map<uint64_t, std::array<unsigned, 3>> eq, eq_pay;
+  bool eocr_next = false;
+  unsigned neq = 0, neu = 0;
+  bool alertAt(int64_t m) const {
+    if (m < 0) return false;
+    auto it = alv.upper_bound(uint64_t(m));
+    return it == alv.begin() ? false : std::prev(it)->second;
+  }
   // Checks a cycle late: a send's payload, the ECC event flops.
   std::map<uint64_t, RowMsg> snd_pay;
   std::map<uint64_t, Bits> fsnd_pay;
@@ -256,6 +289,21 @@ struct Bench {
     const int64_t mt = t0 < 0 ? -1 : int64_t(cyc) - t0;   // this cycle's model cycle
     dut->mocr_cp01h = cg_lat ? cg_mcr.count(cyc) != 0 : mt >= -1 && mcr.count(uint64_t(mt + 1));
     dut->focr_cp01h = focr_next;
+    dut->docr_cp01h = docr_next;
+    dut->eocr_cp01h = eocr_next;
+    dut->cea_cp01h = cg ? false : alertAt(mt + 1);
+    {
+      auto di = cg ? cg_din.find(cyc) : mt >= 0 ? din.find(uint64_t(mt)) : din.end();
+      const bool v = di != (cg ? cg_din.end() : din.end());
+      dut->dinv_cp01h = v;
+      if (v) {
+        dut->dinw_cp01h = di->second;
+        dut->dinh_cp01h = 1u << di->second;
+      } else if (!quiet_inputs) {
+        dut->dinw_cp01h = noise() & 31u;
+        dut->dinh_cp01h = noise();   // pca_eng qualifies the one-hot with dinv
+      }
+    }
     dut->pca_core_clk = 0;
     eval();
     macrosOut(mt);
@@ -298,6 +346,9 @@ struct Bench {
   // model's flips for it; a read queues its word; an RF read latches.
   void macrosOut(int64_t mt) {
     focr_next = dut->fov_cp03h;
+    docr_next = dut->dov_cp03h;
+    eocr_next = dut->eov_cp03h;
+    cg_dones += dut->dov_cp03h;
     if (cg_lat) {
       cg_mcr.erase(cyc);
       if (cg_mov && getBits(dut->mop_cp03h, 1024, 5) == kRows - 1) ++cg_rows16;
@@ -404,6 +455,33 @@ struct Bench {
       fsnd.erase(fi);
       nfs++;
     }
+    // ccv_pca_rau_mig_done: the valid, then {warp, dir, ue} a cycle on.
+    if (auto pi = dn_pay.find(t); pi != dn_pay.end()) {
+      const unsigned got = dut->dop_cp03h, want = pi->second[0] << 2 | pi->second[1] << 1 | pi->second[2];
+      chk("pca_rau_mig_done payload", got, want);
+      dn_pay.erase(pi);
+    }
+    chk("pca_rau_mig_done valid", dut->dov_cp03h, dn.count(t));
+    if (auto di = dn.find(t); di != dn.end()) {
+      dn_pay[t + 1] = di->second;
+      ndn++;
+      ndr += di->second[1];
+      ndu += di->second[2];
+      dn.erase(di);
+    }
+    // ccv_pca_cru_err: the valid, then {ue, ce_alert, warp} a cycle on.
+    if (auto pi = eq_pay.find(t); pi != eq_pay.end()) {
+      const unsigned got = dut->eop_cp03h, want = pi->second[0] << 6 | pi->second[1] << 5 | pi->second[2];
+      chk("pca_cru_err payload", got, want);
+      eq_pay.erase(pi);
+    }
+    chk("pca_cru_err valid", dut->eov_cp03h, eq.count(t));
+    if (auto ei = eq.find(t); ei != eq.end()) {
+      eq_pay[t + 1] = ei->second;
+      neq++;
+      neu += ei->second[0];
+      eq.erase(ei);
+    }
     // The ECC event flops, the cycle after s+4.
     auto ei = t ? ev.find(t - 1) : ev.end();
     const unsigned ce = ei == ev.end() ? 0 : ei->second.first, ue = ei == ev.end() ? 0 : ei->second.second;
@@ -415,7 +493,8 @@ struct Bench {
   }
   bool pending() const {
     return !wr.empty() || !cr.empty() || !rd.empty() || !snd.empty() || !fsnd.empty() || !ev.empty() ||
-           !snd_pay.empty() || !fsnd_pay.empty();
+           !snd_pay.empty() || !fsnd_pay.empty() || !dn.empty() || !dn_pay.empty() || !eq.empty() ||
+           !eq_pay.empty();
   }
   bool check_all = true;
 };
@@ -423,11 +502,13 @@ struct Bench {
 int finish(Bench &b, const char *what) {
   const bool ok = b.fails == 0 && b.checked > 0 && !b.pending();
   if (b.pending())
-    std::fprintf(stderr, "pca_eng: never checked: %zu writes, %zu credits, %zu reads, %zu sends, %zu states, %zu events\n",
+    std::fprintf(stderr, "pca_eng: never checked: %zu writes, %zu credits, %zu reads, %zu sends, %zu states, %zu events, %zu dones\n",
                  b.wr.size(), b.cr.size(), b.rd.size(), b.snd.size() + b.snd_pay.size(), b.fsnd.size() + b.fsnd_pay.size(),
-                 b.ev.size());
-  std::printf("pca_eng: %s, %llu cycles, sends %u, states %u, ce %u, ue %u, wakes %u, lapses %u, %u checks, %u mismatches: %s\n",
-              what, (unsigned long long)b.cyc, b.nsnd, b.nfs, b.nce, b.nue, b.nwk, b.nlapse, b.checked, b.fails, ok ? "PASS" : "FAIL");
+                 b.ev.size(), b.dn.size() + b.dn_pay.size() + b.eq.size() + b.eq_pay.size());
+  std::printf("pca_eng: %s, %llu cycles, sends %u, states %u, ce %u, ue %u, wakes %u, lapses %u, dones %u, "
+              "restore_dones %u, ue_dones %u, errs %u, ue_errs %u, %u checks, %u mismatches: %s\n",
+              what, (unsigned long long)b.cyc, b.nsnd, b.nfs, b.nce, b.nue, b.nwk, b.nlapse, b.ndn, b.ndr, b.ndu, b.neq, b.neu, b.checked,
+              b.fails, ok ? "PASS" : "FAIL");
   return ok ? 0 : 1;
 }
 
@@ -493,7 +574,22 @@ int runTrace(const char *path) {
       std::array<uint64_t, kWords> d{};
       for (auto &x : d) { unsigned long long v; s >> std::hex >> v; x = v; }
       b.rfw[t] = {p, payload(w, d)};
+      b.din[t + 2] = w;
       dstates.emplace_back(t, w, b.rfw[t].second);
+    } else if (k == 'O') {
+      unsigned w, dir, ue;
+      s >> w >> dir >> ue;
+      if (b.dn.count(t)) { std::fprintf(stderr, "pca_eng: two dones at %llu\n", t); return 2; }
+      b.dn[t] = {w, dir, ue};
+    } else if (k == 'A') {
+      unsigned l;
+      s >> l;
+      b.alv[t] = l != 0;
+    } else if (k == 'Q') {
+      unsigned ue, al, w;
+      s >> ue >> al >> w;
+      if (b.eq.count(t)) { std::fprintf(stderr, "pca_eng: two cru_err sends at %llu\n", t); return 2; }
+      b.eq[t] = {ue, al, w};
     } else if (k == 'L') {
       b.mcr.insert(t);
     } else if (k == 'X') {
@@ -591,6 +687,11 @@ int runCg(const char *scen, const char *vcd) {
       dms.push_back(d);
       nxt.cmd = true;
       nxt.c = Cmd{d.w, 0, d.p};
+      // Its divergence state from pca_div 3 to 40 cycles after the
+      // command lands: before or after its row 16, one a cycle.
+      uint64_t dc = b.cyc + 4 + rng() % 38;
+      while (b.cg_din.count(dc)) ++dc;
+      b.cg_din[dc] = d.w;
       next_dm = t + (s == "high" ? 18 : 60 + rng() % 120);
     }
     const unsigned gap = s == "high" ? 1 : 1 + rng() % 4;
@@ -631,8 +732,9 @@ int runCg(const char *scen, const char *vcd) {
     b.step(nxt, cur, false);
     cur = nxt;
   }
-  std::printf("pca_eng: cg %s, %llu cycles, %u credits, %u restores, %u rows 16 sent, %u wake checks: %s\n", scen,
-              (unsigned long long)b.cyc, b.credits_seen, rs_issued, b.cg_rows16, b.nwk, b.fails ? "FAIL" : "PASS");
+  std::printf("pca_eng: cg %s, %llu cycles, %u credits, %u restores, %u rows 16 sent, %u dones, %u wake checks: %s\n",
+              scen, (unsigned long long)b.cyc, b.credits_seen, rs_issued, b.cg_rows16, b.cg_dones, b.nwk,
+              b.fails ? "FAIL" : "PASS");
   return b.fails ? 1 : 0;
 }
 

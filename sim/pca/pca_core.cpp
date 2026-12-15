@@ -119,6 +119,7 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
     out.div = *fet_out_;
     fet_out_.reset();
   }
+  alerts(t);
   dones(t, in, out);
   errs(t, in, out);
   if (out.take_row) row_takes_.push_back(t);
@@ -197,6 +198,9 @@ void Core::takeKill(uint64_t t, const Kill &k) {
         ev(t, Ev::KillDrop, w, kDropPlace, p);
       }
     if (pend_[w].v) {
+      // A done pending is dropped, never sent, and the ack never waits for
+      // it; inside R11's cycle (W+1, not yet eligible) as well (WA re:PI-25).
+      h_.hit(pend_[w].t >= t ? "kill_r11_window" : "kill_drops_done");
       ev(t, Ev::KillDrop, w, kDropDone, pend_[w].dir);
       pend_[w] = Pend{};
     }
@@ -669,6 +673,7 @@ void Core::writeRow(uint64_t t, const In &in, Out &out, bool used[2]) {
   if (reader_ || !after_.empty() || !queue_.empty()) h_.hit("demote_restore_overlap");
   if (m.row == kLastRow) {
     if (x.rows != kRows) fail(t, "a demotion of warp " + std::to_string(w) + " closed with fewer than 17 rows");
+    x.t_row16 = t;
     closeDemotion(t, w);
   }
 }
@@ -732,7 +737,8 @@ void Core::closeDemotion(uint64_t t, unsigned w) {
   Ctx &x = map_[w];
   if (!x.valid || x.dir != 0 || x.rows != kRows || !x.div) return;
   places_[x.place].complete = true;
-  pend_[w] = Pend{true, 0, false, t};
+  // R11: closed in its row 16's write cycle, its done's valid a cycle later.
+  pend_[w] = Pend{true, 0, false, cfg_.r11 && x.t_row16 == t ? t + 1 : t};
 }
 
 // ---- outputs to RAU and CRU ---------------------------------------------------------------
@@ -753,11 +759,21 @@ void Core::dones(uint64_t t, const In &in, Out &out) {
   if (pick < 0) return;
   const unsigned w = unsigned(pick);
   const Pend p = pend_[w];
+  // Bins for pca_eng's pick (eng_tb's order control): a restore's done
+  // taken over a lower warp's demotion ready with it; two demotions ready.
+  unsigned ndem = 0;
+  for (unsigned v = 0; v != kWarps; ++v)
+    if (pend_[v].v && pend_[v].t < t && pend_[v].dir == 0) {
+      ++ndem;
+      if (p.dir == 1 && v < w) h_.hit("done_restore_first");
+    }
+  if (ndem >= 2) h_.hit("done_two_demotions");
   pend_[w] = Pend{};
   out.done = Done{w, p.dir, p.ue};
   Ctx &x = map_[w];
   if (p.dir == 0) {
     sat(st_.saves);
+    if (x.t_row16 <= t) st_.max_r16_done = std::max(st_.max_r16_done, unsigned(t - x.t_row16));
     seen_row_ &= ~(1u << w);
   } else {
     for (auto it = after_.begin(); it != after_.end(); ++it)
@@ -780,15 +796,20 @@ void Core::dones(uint64_t t, const In &in, Out &out) {
   x = Ctx{};
 }
 
-void Core::errs(uint64_t t, const In &in, Out &out) {
+void Core::alerts(uint64_t t) {
   // ce_alert rises a cycle after CE_COUNT reaches the threshold (alert_q),
   // which counts a cycle's corrections kCeCountLag after them (F2, F5).
+  // ccv_common_err's flop: the cycle's level, before dones() and errs()
+  // read it, so a ue done's pulse carries the level a change would send.
   alert_ = alert_cand_;
   while (!ce_pipe_.empty() && ce_pipe_.front().first <= t) {
     ce_count_ += ce_pipe_.front().second;
     ce_pipe_.pop_front();
   }
   alert_cand_ = cfg_.ce_threshold && ce_count_ >= cfg_.ce_threshold;
+}
+
+void Core::errs(uint64_t, const In &in, Out &out) {
   // A change of the level is a message, ue 0 and warp_id 0 (F5).
   if (alert_ != alert_sent_ && !out.err && in.err_can) {
     out.err = Err{false, alert_, 0};

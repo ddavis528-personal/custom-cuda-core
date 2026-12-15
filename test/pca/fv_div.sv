@@ -69,6 +69,7 @@ module fv_div #(
   logic [NRF*RFW-1:0]   rwd;
   logic                 dinv;
   logic [WW-1:0]        dinw;
+  logic [NW-1:0]        dinh;
   logic                 dlead, dcap;
   pca_div dut (
     .pca_core_clk (clk),
@@ -85,6 +86,7 @@ module fv_div #(
     .rwd_cp02h    (rwd),
     .dinv_cp03h   (dinv),
     .dinw_cp03h   (dinw),
+    .dinh_cp03h   (dinh),
     .dlead_cp01h  (dlead),
     .dcap_cp02h   (dcap)
   );
@@ -165,6 +167,7 @@ module fv_div #(
   `CCV_ASSERT(write_exact, rwe == {NRF{f2 && hit}})
   `CCV_ASSERT(write_place, !(f2 && hit) || rwa == {NRF{pl}})
   `CCV_ASSERT(div_in_exact, dinv == din && (!din || dinw == w_q))
+  `CCV_ASSERT(div_in_hot, !dinv || dinh == (NW'(1) << dinw))
   `CCV_ASSERT(lead_exact, dlead == fl_q && dcap == f2)
 
 `ifdef FV_REACH

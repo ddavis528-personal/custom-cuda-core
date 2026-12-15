@@ -156,6 +156,13 @@ struct Config {
   /// the cycle after it lands. On by default since WA re:PI-23 (1);
   /// CCV_PCA_RX=0 turns it off.
   bool rx = true;
+  /// R11 (PI's proposal to WA, PI-25): the RTL's row-16 write decision is
+  /// made in its own cycle and drives the SRAM, so the done's valid, which
+  /// reads only flops (WI-65), sees it a cycle later: a demotion whose
+  /// row 16 is written at t has its done's valid at t + 2, not t + 1. One
+  /// closed by its divergence state (div_in, a flop) stays at + 1. Off by
+  /// default until WA rules; CCV_PCA_R11=1 turns it on.
+  bool r11 = false;
   /// CCV_PCA_ECC_INJECT=<nth park>:<row>:<bit>[:<bit2>] (pca-impl.md; TI-704):
   /// park counts the demotion commands PCA takes, from 0; the flips land in
   /// the stored row at its write.
@@ -231,6 +238,8 @@ public:
     uint64_t max_div_wait = 0;      ///< R10: longest a divergence state waited in its slot for its command
     /// The demotion row stream's longest gap: cycles with a credit at RCU and no row (kRowGapK).
     unsigned max_row_gap = 0;
+    /// A demotion's row-16 write to its done's cycle (WA re:PI-25 (c), R11).
+    unsigned max_r16_done = 0;
     /// Per restore: command landing to done send; first valid to last credit in count.
     std::vector<unsigned> cmd_to_done, valid_to_credit;
   };
@@ -240,6 +249,8 @@ public:
   /// (pca_div's valid), the dead mask, and a warp's place.
   uint32_t divOpen() const;
   uint32_t deadMask() const { return dead_; }
+  /// ce_alert's level this cycle: ccv_common_err's alert_q, an input of pca_eng.
+  bool ceAlert() const { return alert_; }
   unsigned mapPlace(unsigned w) const { return map_[w].place; }
   /// What a place holds now, for the tests: its owner (-1 none) and rows.
   int placeOwner(unsigned p) const { return places_[p].owner; }
@@ -260,6 +271,7 @@ private:
     bool div = false;
     uint64_t t_cmd = 0;
     bool inject = false;            ///< this park is CCV_PCA_ECC_INJECT's
+    uint64_t t_row16 = ~uint64_t(0); ///< row 16's write cycle (R11)
   };
   struct Restore {
     unsigned warp = 0, place = 0, next = 0;   ///< next row to read
@@ -283,6 +295,7 @@ private:
   void writeRow(uint64_t t, const In &in, Out &out, bool used[2]);
   void takeDiv(uint64_t t, const In &in, Out &out);
   void rowStream(uint64_t t, const In &in);
+  void alerts(uint64_t t);
   void dones(uint64_t t, const In &in, Out &out);
   void errs(uint64_t t, const In &in, Out &out);
   void closeDemotion(uint64_t t, unsigned w);

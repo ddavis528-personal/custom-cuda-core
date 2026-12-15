@@ -19,6 +19,7 @@
 #include <cstring>
 #include <functional>
 #include <map>
+#include <memory>
 #include <random>
 #include <set>
 #include <string>
@@ -113,6 +114,7 @@ struct Bench : Hooks {
   /// inputs, and the model's SRAM accesses.
   FILE *rtrace = nullptr;
   size_t rtr_ev = 0;
+  bool rtr_alert = false;
   explicit Bench(Config c = {}) : cfg(c), core(cfg, *this) {}
 
   void fail(const std::string &m) override {
@@ -286,7 +288,8 @@ struct Bench : Hooks {
   // credit landing (the model's t: COMB counts it in t); S <t> <warp> <row>
   // <32 words> a row sent; F <t> <warp> a divergence state sent; E <t> <warp>
   // <row> <slice << 1 | ue> a slice's ECC event at s+4; D <t> <warp> <place>
-  // <17 words> a divergence state written to the RF.
+  // <17 words> a divergence state written to the RF; O <t> <warp> <dir> <ue>
+  // a done sent (under R11, Config::r11, which the row traces run with).
   void rowTraceCycle(const In &in, const Out &out) {
     const auto T = (unsigned long long)t;
     if (in.kill_valid) std::fprintf(rtrace, "K %llu %08x\n", T, kills[t].mask);
@@ -326,6 +329,13 @@ struct Bench : Hooks {
       std::fprintf(rtrace, "\n");
     }
     if (out.div) std::fprintf(rtrace, "F %llu %u\n", T, out.div->warp);
+    if (out.done) std::fprintf(rtrace, "O %llu %u %u %u\n", T, out.done->warp, out.done->dir, unsigned(out.done->ue));
+    // ce_alert's level, from the cycle it changes; ccv_pca_cru_err's sends.
+    if (core.ceAlert() != rtr_alert) {
+      rtr_alert = core.ceAlert();
+      std::fprintf(rtrace, "A %llu %u\n", T, unsigned(rtr_alert));
+    }
+    if (out.err) std::fprintf(rtrace, "Q %llu %u %u %u\n", T, unsigned(out.err->ue), unsigned(out.err->ce_alert), out.err->warp);
   }
 
   void traceCycle(const In &in, const Out &out) {
@@ -1496,6 +1506,7 @@ struct RandResult {
   uint64_t max_last_done = 0;                           ///< a demotion's last row landing to its done
   unsigned max_c2d = 0, max_v2c = 0;                    ///< a restore's command to done, first valid to last credit
   unsigned max_ww = 0;                                  ///< the longest demotion write wait
+  unsigned max_r16 = 0;                                 ///< a demotion's row-16 write to its done
   std::vector<std::pair<uint64_t, unsigned>> dones;     ///< (cycle, warp << 1 | dir)
 };
 
@@ -1506,7 +1517,7 @@ FILE *g_trace = nullptr;   ///< --div-trace: pca_div's lockstep trace of each ru
 
 /// randomRun's opts: no restores, no kill, R1's receive stage on, off, COMB's
 /// credit loop (the RTL's sender mode) after the pick.
-enum : unsigned { kRandDemoteOnly = 1, kRandNoKill = 2, kRandRx = 4, kRandNoRx = 8, kRandComb = 16 };
+enum : unsigned { kRandDemoteOnly = 1, kRandNoKill = 2, kRandRx = 4, kRandNoRx = 8, kRandComb = 16, kRandR11 = 32 };
 FILE *g_rtrace = nullptr;   ///< --row-trace: pca_eng's lockstep trace of each run
 
 RandResult randomRun(uint32_t seed, uint64_t cycles, const char *brk = "", unsigned fet_credits = kDepth,
@@ -1520,6 +1531,7 @@ RandResult randomRun(uint32_t seed, uint64_t cycles, const char *brk = "", unsig
   c.restore_bound = kRestoreBound;  // RCU's write rate is K <= 4 here (spacing 1-4)
   if (opts & kRandRx) c.rx = true;
   if (opts & kRandNoRx) c.rx = false;   // Config::rx is on by default (WA re:PI-23 (1))
+  if (opts & kRandR11) c.r11 = true;
   Bench b(c);
   b.fet_cred = fet_credits;
   b.trace = g_trace;
@@ -1640,6 +1652,7 @@ RandResult randomRun(uint32_t seed, uint64_t cycles, const char *brk = "", unsig
   res.fet_wait = b.fet_wait_max;
   res.div_wait = b.core.stats().max_div_wait;
   res.max_ww = b.core.stats().max_write_wait;
+  res.max_r16 = b.core.stats().max_r16_done;
   for (unsigned v : b.core.stats().cmd_to_done) res.max_c2d = std::max(res.max_c2d, v);
   for (unsigned v : b.core.stats().valid_to_credit) res.max_v2c = std::max(res.max_v2c, v);
   if (!b.clean()) { res.fail = firstFail(b); return res; }
@@ -1808,7 +1821,8 @@ int main(int argc, char **argv) {
       // sender), with ECC flips and restores back to back directed.
       if (scope != "demote" && scope != "restore") { std::printf("row-trace: unknown scope %s\n", scope.c_str()); return 2; }
       const bool rst = scope == "restore";
-      const unsigned opts = rst ? kRandNoKill | kRandRx | kRandComb : kRandDemoteOnly | kRandNoKill | kRandRx;
+      // Every row trace runs under R11 (PI-25): pca_eng's done decides from flops.
+      const unsigned opts = kRandR11 | (rst ? kRandNoKill | kRandRx | kRandComb : kRandDemoteOnly | kRandNoKill | kRandRx);
       unsigned files = 0;
       auto open = [&](const std::string &name) {
         g_rtrace = std::fopen((dir + "/" + name + ".trace").c_str(), "w");
@@ -1829,6 +1843,7 @@ int main(int argc, char **argv) {
         open(lead ? "before_cmd_" + std::to_string(lead) : std::string("with_cmd"));
         Config c;
         c.rx = true;
+        c.r11 = true;
         Bench b(c);
         b.rtrace = g_rtrace;
         b.demote(4, 1, 20, 18 - lead, 21);   // row 0 lands at rows_at + 2
@@ -1851,12 +1866,17 @@ int main(int argc, char **argv) {
         open(j.name);
         Config c;
         c.comb = true;
+        c.r11 = true;
         if (std::strcmp(j.name, "rr_plain")) {
           c.inject_park = 0;
           c.inject_row = j.row;
           c.inject_bit = j.bit;
           c.inject_bit2 = j.bit2;
           c.inject_two = j.two;
+          // A threshold of one: a corrected flip raises ce_alert, so the
+          // trace carries pca_cru_err's change message, and the ue runs
+          // their pulse (step 3b-2).
+          c.ce_threshold = 1;
         }
         Bench b(c);
         b.rtrace = g_rtrace;
@@ -1871,6 +1891,7 @@ int main(int argc, char **argv) {
         open("rr_queue");
         Config c;
         c.comb = true;
+        c.r11 = true;
         Bench b(c);
         b.rtrace = g_rtrace;
         // One command a cycle at most, as on the wire.
@@ -1886,6 +1907,47 @@ int main(int argc, char **argv) {
         std::fclose(g_rtrace);
         if (!b.clean()) { std::printf("rr_queue: %s\n", firstFail(b).c_str()); return 1; }
         if (!b.bins.count("restore_back_to_back")) { std::printf("rr_queue: no back-to-back restore\n"); return 1; }
+        // pca_eng's done pick under contention: a restore's done taken
+        // over a lower warp's demotion ready with it (done_order), and two
+        // demotions ready at once (done_two). The offset is searched for.
+        const struct { const char *name, *bin; } picks[] = {{"done_order", "done_restore_first"},
+                                                            {"done_two", "done_two_demotions"},
+                                                            {"done_two_lo", "done_two_demotions"}};
+        for (const auto &pk : picks) {
+          // done_two_lo: the state's warp the lower, so pca_eng's pick
+          // takes div_in's own warp in its cycle.
+          const bool two = !std::strncmp(pk.name, "done_two", 8), lo = !std::strcmp(pk.name, "done_two_lo");
+          const unsigned wa = lo ? 2 : 9, wb = lo ? 9 : 2;
+          auto make = [&](unsigned at, FILE *rt) {
+            Config c;
+            c.comb = true;
+            c.r11 = true;
+            auto b = std::make_unique<Bench>(c);
+            b->rtrace = rt;
+            if (two) {
+              // Warp wa's rows first, its state late (at); wb's state
+              // early, so wb's row 16 closes it as wa's state comes.
+              b->demote(wa, 3, 0, 0, ~0ull);
+              b->demote(wb, 5, 1, 20, ~0ull);
+              b->fet_q.push_back({5, DivMsg{wb, divPattern(wb)}});
+              b->fet_q.push_back({at, DivMsg{wa, divPattern(wa)}});
+            } else {
+              b->demote(9, 3, 0, 0, 3);
+              b->restore(9, 3, 40);
+              b->demote(2, 5, 41, 41, at);
+            }
+            b->run(300);
+            return b;
+          };
+          unsigned found = ~0u;
+          for (unsigned at = 30; at < 200 && found == ~0u; ++at)
+            if (auto b = make(at, nullptr); b->clean() && b->bins.count(pk.bin)) found = at;
+          if (found == ~0u) { std::printf("%s: no offset gives %s\n", pk.name, pk.bin); return 1; }
+          open(pk.name);
+          auto b = make(found, g_rtrace);
+          std::fclose(g_rtrace);
+          if (!b->clean()) { std::printf("%s: %s\n", pk.name, firstFail(*b).c_str()); return 1; }
+        }
       }
       g_rtrace = nullptr;
       std::printf("row-trace: %u files in %s\n", files, dir.c_str());
@@ -1929,8 +1991,10 @@ int main(int argc, char **argv) {
       // WA re:PI-23 (1): the random bench's worst cases with R1's receive
       // stage off and on, every seed both loops' pick as randomRun draws it.
       const unsigned n = unsigned(std::atoi(argv[++i]));
-      for (const unsigned opts : {unsigned(kRandNoRx), unsigned(kRandRx)}) {
-        unsigned fails = 0, ack = 0, c2d = 0, v2c = 0, ww = 0;
+      // With R11 as well (WA re:PI-25 (c)): its row-16 write to done.
+      for (const unsigned opts : {unsigned(kRandNoRx), unsigned(kRandRx), unsigned(kRandRx | kRandR11),
+                                  unsigned(kRandRx | kRandR11 | kRandComb)}) {
+        unsigned fails = 0, ack = 0, c2d = 0, v2c = 0, ww = 0, r16 = 0;
         uint64_t close = 0, last = 0, migs = 0;
         std::map<std::string, unsigned> seeds_with;
         for (uint32_t seed = 1; seed <= n; ++seed) {
@@ -1944,16 +2008,19 @@ int main(int argc, char **argv) {
           c2d = std::max(c2d, r.max_c2d);
           v2c = std::max(v2c, r.max_v2c);
           ww = std::max(ww, r.max_ww);
+          r16 = std::max(r16, r.max_r16);
           close = std::max(close, r.max_close);
           last = std::max(last, r.max_last_done);
-          for (const char *bin : {"kill_in_rx", "row_with_cmd", "dead_row", "kill_mid_demote", "bank_stall", "write_guard"})
+          for (const char *bin : {"kill_in_rx", "row_with_cmd", "dead_row", "kill_mid_demote", "bank_stall", "write_guard",
+                                "kill_r11_window", "kill_drops_done"})
             if (r.bins.count(bin)) ++seeds_with[bin];
         }
-        std::printf("rx %u: %u seeds, %llu migrations, fails %u; restore cmd-to-done max %u, first valid to last credit max %u "
-                    "(bound %u); demotion command to done max %llu, last row landing to done max %llu; write wait max %u; "
+        std::printf("rx %u%s%s: %u seeds, %llu migrations, fails %u; restore cmd-to-done max %u, first valid to last credit max %u "
+                    "(bound %u); demotion command to done max %llu, last row landing to done max %llu, row-16 write to done max %u; "
+                    "write wait max %u; "
                     "kill ack max %u (bound %u); seeds reaching:",
-                    opts ? 1u : 0u, n, (unsigned long long)migs, fails, c2d, v2c, kRestoreBound, (unsigned long long)close,
-                    (unsigned long long)last, ww, ack, kKillAckBound);
+                    (opts & kRandRx) ? 1u : 0u, (opts & kRandR11) ? " R11" : "", (opts & kRandComb) ? " COMB" : "", n, (unsigned long long)migs, fails, c2d, v2c, kRestoreBound, (unsigned long long)close,
+                    (unsigned long long)last, r16, ww, ack, kKillAckBound);
         for (const auto &[bin, k] : seeds_with) std::printf(" %s %u", bin.c_str(), k);
         std::printf("\n");
       }
