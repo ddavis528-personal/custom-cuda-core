@@ -393,6 +393,7 @@ def as_unit(name, heavy=None, lock=None):
     per open file, so a nested hold on a second fd would wait on itself."""
     heavy = HEAVY if heavy is None else heavy
     prev, held = getattr(_TLS, "unit", None), getattr(_TLS, "held", False)
+    prev_alone = getattr(_TLS, "alone", False)
     timing = not getattr(_TLS, "timing", False)
     lk = None
     excl = False
@@ -410,12 +411,14 @@ def as_unit(name, heavy=None, lock=None):
                 excl = name in heavy
                 fcntl.flock(lk, fcntl.LOCK_EX if excl else fcntl.LOCK_SH)
             _TLS.held = True
+            _TLS.alone = excl
             t1 = time.monotonic()
             w0 = time.time()
         yield
     finally:
         if lk:
             _TLS.held = False
+            _TLS.alone = prev_alone
             # A heavy unit's exclusive hold, for gate-apart's check that no
             # off_heavy section ran beside it (MI-199): written before the
             # lock goes, so a hold never ends after its section's starts.
@@ -429,6 +432,25 @@ def as_unit(name, heavy=None, lock=None):
                 UNIT_TIME[name] += time.monotonic() - t1
                 LOCK_WAIT[name] += t1 - t0
         _TLS.unit = prev
+
+
+def build_jobs(avail=None):
+    """Parallel C++ jobs for a replay harness's build: jobs() while this
+    thread's unit holds the heavy lock exclusive, so nothing runs beside it,
+    else 1, as every other unit shares the cores with jobs() - 1 more. Capped
+    at one job per light_rss_max_mib of MemAvailable, the most one light
+    unit's command may take (IN, task 29: ooe_rs's harness, 74 files, took
+    227 s of g++ at -j1 and 73 s at -j4, its tree peaking at 3242 MiB; the
+    heavy units ran one core of four for most of check-cg's wall time)."""
+    if not getattr(_TLS, "alone", False):
+        return 1
+    if avail is None:
+        try:
+            avail = next(int(l.split()[1]) << 10 for l in open("/proc/meminfo")
+                         if l.startswith("MemAvailable:"))
+        except (OSError, StopIteration, ValueError):
+            return 1
+    return max(1, min(jobs(), avail // LIGHT_RSS_MAX))
 
 
 def time_lines(top=6):
@@ -1948,7 +1970,8 @@ endmodule
         open(tf, "w").write(tb)
         hd = os.path.join(self.dir, "harness")
         shutil.rmtree(hd, ignore_errors=True)
-        r = run(["verilator"] + self.replay_make() + [
+        bj = build_jobs()
+        r = run(["verilator"] + self.replay_make() + (["--build-jobs", str(bj)] if bj > 1 else []) + [
                  "--binary", "--timing", "-Wno-fatal", "-Wno-lint",
                  "-Wno-style", "-Irtl/include", "-Irtl/generated",
                  "-Irtl/top/ports", "--top-module", "cg_tb"]
@@ -4036,6 +4059,30 @@ def heavy_selftest(expect):
         t.start()
         t.join(10)
         expect(done == [1], "a nested hold of the heavy lock waited on itself")
+        # Only a unit running alone builds its harness on every core (task 29).
+        saved_jobs = os.environ.get("CCV_JOBS")
+        os.environ["CCV_JOBS"] = "3"
+        try:
+            got, big = {}, 64 * LIGHT_RSS_MAX
+            with as_unit("fx_h1", heavy, lock):
+                got["heavy"] = build_jobs(big)
+                got["short"] = build_jobs(2 * LIGHT_RSS_MAX + 1)
+            got["after"] = build_jobs(big)
+            with as_unit("fx_l1", heavy, lock):
+                got["light"] = build_jobs(big)
+            got["outside"] = build_jobs(big)
+            os.environ["CCV_HEAVY_SERIAL"] = "0"
+            with as_unit("fx_h1", heavy, lock):
+                got["unlocked"] = build_jobs(big)
+            os.environ["CCV_HEAVY_SERIAL"] = "1"
+        finally:
+            if saved_jobs is None:
+                os.environ.pop("CCV_JOBS", None)
+            else:
+                os.environ["CCV_JOBS"] = saved_jobs
+        expect(got == {"heavy": 3, "short": 2, "after": 1, "light": 1, "outside": 1, "unlocked": 1},
+               "harness build jobs %r: want every job for a heavy unit holding the lock "
+               "alone, as memory allows, and one otherwise" % got)
         saved_peak = dict(PEAK)
         with as_unit("fx_light", set(), lock):
             run([sys.executable, "-c", "b = bytearray(96 << 20); b[::4096] = b'x' * len(b[::4096])"])
