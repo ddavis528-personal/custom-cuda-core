@@ -26,7 +26,7 @@
   output logic kill_ack,
   output logic [1:0] kill_ack_epoch,
   input  logic [48:0] csr_req,
-  output logic [32:0] csr_rsp,
+  output logic [33:0] csr_rsp,
   output logic csr_credit,
   // rcu -> pca
   input  logic rcu_pca_mig_valid,

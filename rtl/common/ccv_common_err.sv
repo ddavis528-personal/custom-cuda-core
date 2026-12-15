@@ -48,10 +48,12 @@
 //
 // THE CSR STAR (Q-59; rcu_kill's responder): csr_v leads the request a
 // cycle, csr_req = {address, write data, write enable} (the address in
-// the high bits); the response, csr_rsp = {read data, done} (done in bit 0,
-// the schema's order; AR 437), and its credit come two cycles after the
+// the high bits); the response, csr_rsp = {err, read data, done} (done in
+// bit 0, the schema's order; AR 437, TI-806), and its credit come two cycles after the
 // request lands, as built, not a contract (a write's read data is not
-// defined). One request at a time (the star's one credit).
+// defined). err: the word is not one of BASE..BASE+4, or a write to
+// ERR_ROW (read-only); such a write changes nothing. One request at a time
+// (the star's one credit).
 //
 // PIPELINE. t: ev_lead lands, ev_any_q (an ungated flop: the leads' OR).
 // t+1: the payload, under ev_any_q: the CE and UE vectors, and each group
@@ -70,7 +72,7 @@
 // Controls (test/vl/vl_err_tb.cpp; check-skel.sh), each of which its bench
 // must catch: CCV_CTL_ERR_NOSAT (the counters wrap), CCV_CTL_ERR_OVERWRITE
 // (a second error overwrites the log), CCV_CTL_ERR_HIGH_FIRST (the highest
-// reporting array is logged).
+// reporting array is logged), CCV_CTL_ERR_NOERR (err never set).
 //===----------------------------------------------------------------------===//
 `include "ccv_assert.svh"
 `define CCV_CLK clk
@@ -100,7 +102,7 @@ module ccv_common_err #(
   // The CSR star.
   input  logic                 csr_v,
   input  logic [AW+DW:0]       csr_req,
-  output logic [DW:0]          csr_rsp,
+  output logic [DW+1:0]        csr_rsp,
   output logic                 csr_credit,
   // Status and injection.
   output logic                 ce_alert,
@@ -381,13 +383,27 @@ module ccv_common_err #(
       rd[20 +: IW] = iarr_q;
     end
   end
-  // A read's data; a write's response carries whatever was read last.
-  logic          done_q;
+  // err (TI-806): a word this unit does not map, or a write to ERR_ROW.
+  // The offset wraps below BASE, so one compare covers both ends.
+  logic [AW-1:0] coff;
+  assign coff = caddr - AW'(BASE);
+  logic cbad;
+`ifdef CCV_CTL_ERR_NOERR
+  assign cbad = 1'b0;
+`else
+  assign cbad = (coff > AW'(4)) | (cwe & (coff == AW'(3)));
+`endif
+  // The response's data and err, taken for every request (a write's data
+  // is not defined).
+  logic          done_q, rerr_q;
   logic [DW-1:0] rdata_q;
   logic rdata_en;
-  assign rdata_en = cgo_q & ~cwe;
+  assign rdata_en = cgo_q;
   always_ff @(posedge clk) begin
-    if (rdata_en) rdata_q <= rd;
+    if (rdata_en) begin
+      rdata_q <= rd;
+      rerr_q  <= cbad;
+    end
   end
   logic done_en;
   assign done_en = cgo_q | done_q;
@@ -395,7 +411,7 @@ module ccv_common_err #(
     if (rst_r) done_q <= 1'b0;
     else if (done_en) done_q <= cgo_q;
   end
-  assign csr_rsp    = {rdata_q, done_q};
+  assign csr_rsp    = {rerr_q, rdata_q, done_q};
   assign csr_credit = done_q;
 
   // ---- Contracts --------------------------------------------------------

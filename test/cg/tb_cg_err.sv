@@ -21,7 +21,7 @@ module tb_cg_err;
   logic [N*SYN_W-1:0] ev_syn = '0;
   logic               csr_v = 1'b0;
   logic [48:0]        csr_req = '0;
-  logic  [32:0]        csr_rsp;
+  logic  [33:0]        csr_rsp;
   logic                csr_credit, ce_alert, inj_two;
   logic  [N-1:0]       inj_go;
 

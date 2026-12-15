@@ -234,8 +234,8 @@
     {
       "name": "csr_rsp",
       "dir": "out",
-      "width": "CCV_W_CSR+1",
-      "doc": "Read data, done. Width: read data + done. The CSR map (params/csr_map.json; TI-801 (a), AR 521) adds err, a third part, once every block that drives csr_rsp takes the wider port (TI-806): every request completes and nothing holds it, and err marks a dropped write (a cold window's word before CRU's CFG_MODE.quiesced, an RO or reserved word) or an access past a window's last mapped word.",
+      "width": "CCV_W_CSR+2",
+      "doc": "{err, read data, done}: done in bit 0, the read data above it, err on top (TI-806; the CSR map, params/csr_map.json, TI-801 (a), AR 521). Width: read data + done + err. Every request completes and nothing holds it; err marks a dropped write (a cold window's word before CRU's CFG_MODE.quiesced, an RO or reserved word) or an access past a window's last mapped word.",
       "fabric": {
         "kind": "star",
         "owner": "cru",
