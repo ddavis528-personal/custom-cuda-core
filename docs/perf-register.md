@@ -119,7 +119,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-63 | A timed wait ("nanowait"): a warp parks at fetch until a deadline, a hint that may wake early | FET, SYU, OOE, CRU, RAU, DEC, ISA | decided (DA, 2026-12-15): build now; path settled (AR 517 on TI-797; OA 665-666: trigger WAIT, S1 0 structural); IS (opcode, deadline form) asked |
 | PF-64 | A monitored wait (MWAIT style): a warp arms a line, then parks until a store, probe or eviction touches it, or a deadline | DCU, MIU, SYU, FET, OOE, RAU, ISA | decided (DA, 2026-12-15): build now; MA placed and priced it (MA 553-554), AR 517 accepted; IS (opcodes) asked |
 | PF-65 | A cycle counter: a free-running 64-bit count in CRU, read as `%clock`/`%clock64`/`%globaltimer` | CRU, DEC, OOE, ISA | decided (DA, 2026-12-15): build now, PF-63 needs it; CSRs in Q-59 (TI-794); IS (names) asked |
-| PF-66 | A host completion interrupt: CRU raises a line on a grid event, with mask and pending CSRs | CRU, top | open: priced (TI-794: about 24 flops, CRU only), for Daniel to decide; the host polls today |
+| PF-66 | A host completion interrupt: CRU raises a line on a grid event, with mask and pending CSRs | CRU, top | decided (DA rev 146, 2026-12-15): build, CRU only, about 24 flops, ungated allowed (a cg-waiver if over the allowance); TI builds (TI-794); mask and pending CSRs in Q-59 |
 | PF-67 | Hardware spin-loop detection: fetch sees a tight backward loop whose loads see no new writes, and throttles or demotes the warp | FET, OOE, DCU, RAU | open, deferred (DA, 2026-12-15: on the register for general-purpose code) |
 | PF-68 | CPU-style interrupts and traps: timer preemption and faults that trap to a handler, in place of kill and latch | OOE, RAU, FET, CRU, MLC, ISA | open, deferred (DA, 2026-12-15: on the register for general-purpose code) |
 
@@ -2715,8 +2715,13 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 - **Priced (TI-794, 2026-12-15):** CRU alone, about 24 flops (under 100);
   0 in MIU and DCU. The line rises at RAU's grid done, after
   ccv_miu_rau_drain, so a done means the grid's stores have drained; a
-  machine-check cause promises nothing about stores. For Daniel to decide
-  (open).
+  machine-check cause promises nothing about stores.
+- **Decided (DA rev 146, 2026-12-15):** build. Daniel: "24 flops is OK for
+  the host completion interrupt, even if they must be ungated". The flops
+  may sit outside the clock-gating rule; if they exceed CRU's allowance
+  (the larger of 2% or fewer than 8 flops), IN takes a cg-waiver citing
+  this decision (AR 519). TI builds it in CRU per TI-794; its mask and
+  pending CSRs go into the CSR map (Q-59).
 
 ### PF-67 Hardware spin-loop detection
 

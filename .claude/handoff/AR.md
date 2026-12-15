@@ -45,29 +45,28 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - None. (SWEEP-8 merge gated and pushed 12-15 at 3feed28c7.)
 
 ## Open work, most urgent first
-1. **PF-62 (DCU prefetcher, decided DA rev 144).** Signed off on the model
-   (MA-71 closed, MA rev 534: S1 -2.18%); DI's model default on (DI-203);
-   CRU stub writes the knobs (TI-788; DI-224: DCU reads PF only from
-   ccv_cru_dcu_cfg). Move PF-62 to adopted when DI's RTL (dcu_pf_st,
-   DI-227: 3f824e796 on ccr-5e4d6c70-n6402z) reaches a SWEEP: SW takes it
-   for SWEEP-9 (SWEEP-8 had DI at 229f1071, without it). State: AR/recent.md, perf-register PF-62.
-2. **Waits that idle the core (PF-63..68, AR 515, DA rev 145).** Build
-   now: PF-63 timed wait, PF-64 MWAIT-style monitor, PF-65 CRU counter;
-   PF-66 priced (TI-794: ~24 flops, CRU only), for Daniel; PF-67/68
-   deferred. AR 517 (.838819) accepted TI-797 (SYU as FET's release unit,
-   wake-pending bit, ccv_syu_cru_wait), MA's dcu_mon (MA 553-554) and
-   TI-794's CSRs. OA 665-666 answered (trigger kind WAIT, S1 0
-   structural; waiting-kernel price from OI's run after IS). Waiting on IS
-   (opcodes, arming load, deadline form); then write the FET/SYU/CRU spec
-   text (SYU takes ccv_cru_syu_twake and ccv_dcu_syu_mwake every cycle). State:
-   AR/recent.md, perf-register PF-63..68.
-3. **CSR map (Q-59, AR with TI).** Four wait on it (with PF-65's): AR 392's page-table
-   base CSR (TI-793), PF-62's dcu_pf_sel/dcu_pf_data (ISA O-96), Q-47's
-   per-block or global clock-gate override. Asked Daniel 12-13 whether to
-   move it up; no answer yet.
+1. **CSR map (Q-59, AR with TI): first priority (DA rev 146).** AR 519
+   (.840557) asked TI which CSRs first, where the map lives (schema or a
+   params/csr_map.json), and the idle rule. Next: draft the map in the CRU
+   spec tab (5a50fd80-2423; stub at .9823, Q-59 .5662, Q-47 .5462): 256 B per
+   block at block index x 0x100; CRU's window (page-table base/ASID TI-793,
+   COUNTER_LO/HI, GLOBALTIMER_BASE, TICK_LOG2 TI-794, dcu_pf_sel/data PF-62,
+   PF-66 mask/pending); a per-block header (cg_override, hyst_quiesce,
+   hyst_stall, Q-47) plus a global override in CRU; the idle-rule proposal.
+2. **PF-62 (DCU prefetcher, decided DA rev 144).** Signed off on the model
+   (MA-71, S1 -2.18%); move to adopted when DI's dcu_pf_st RTL (DI-227:
+   3f824e796) reaches a SWEEP (SW takes it for SWEEP-9). State: AR/recent.md.
+3. **Waits that idle the core (PF-63..68, AR 515, DA rev 145).** Build:
+   PF-63 timed wait, PF-64 MWAIT-style monitor, PF-65 CRU counter; PF-66
+   decided (DA rev 146: CRU only, ~24 flops, ungated allowed, TI builds per
+   TI-794, IN cg-waiver if over CRU's allowance); PF-67/68 deferred. AR 517
+   accepted TI-797, MA's dcu_mon, TI-794's CSRs; OA 665-666 answered.
+   Waiting on IS (opcodes, arming load, deadline form); then write the
+   FET/SYU/CRU spec text. State: AR/recent.md, perf-register PF-63..68.
 4. **Watch:** OA 621 (S1 price for CCV_BAR_RELEASE=0); the DEC stub refusing
    a guarded arrive against the spec's crack (AR 505); IN's roster entry
-   (null). Older open items, full text: AR/open-work.md.
+   (null). AR's window is 250k (DA rev 147), live once setup-session-home
+   reruns. Older open items, full text: AR/open-work.md.
 
 ## Index
 - `AR/rules.md`: who and what, repos and push, the old daily sweep. Read

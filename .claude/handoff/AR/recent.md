@@ -1,5 +1,13 @@
 # AR recent state, 12-11 to 12-15 (moved word for word from AR.md, 2026-12-15)
 
+- **12-15, Daniel (DA rev 146, .150059): "If TI need the CSR map then make it the priority. 24 flops is OK for the host completion interrupt, even if they must be ungated".**
+  PF-66 decided (perf-register row and detail). AR 519 (.840557, Needs TI, IN):
+  CSR map is AR's first priority; AR drafts it in the CRU spec tab, TI owns the
+  source of truth and generator; asked TI the first CSRs, where the map lives,
+  the idle rule; IN a cg-waiver if PF-66 exceeds CRU's allowance. Notices sent.
+- **12-15, Daniel (DA rev 147, .150622): AR's window 150k -> 250k** (handoff
+  tiered). Set in .claude/compact-windows.json; takes effect when
+  setup-session-home.py reruns (needs Daniel's approval) or `/autocompact 250000`.
 - **12-13 sweep: nothing for AR; no SWEEP-8.** PI (rev 41) calls AR 513
   moot (pca_div final on (C)). PF-62: DI-203 flipped the model default on
   with reset EN 1 (e70523520); MA ruled the RTL-form defaults (TRIG_DELAY
