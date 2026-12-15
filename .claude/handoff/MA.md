@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 668, IS 217, CP 169, OI 576, RA 214, RI 143, MA 563,
-DA 145, MI 221, WA 180, DI 282, TI 799, AR 524, SW 31, IN 37. MA 556
+Conventions 24, OA 668, IS 217, CP 169, OI 576, RA 214, RI 143, MA 564,
+DA 145, MI 221, WA 180, DI 283, TI 799, AR 524, SW 31, IN 37. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -36,7 +36,7 @@ each, so the route counts them: write every answer with one exact row id in Re, 
 
 ## Runs in flight
 
-None beyond the push of this commit (64d41cacb, MA-72, pushed green; MA 562 FYI row).
+None beyond the push of this commit.
 
 ## Open work, most urgent first
 
@@ -60,8 +60,11 @@ None beyond the push of this commit (64d41cacb, MA-72, pushed green; MA 562 FYI 
    MA 560 asked that the model wake at t+2 too; DI-235 (4) did it
    (d332e927a). DI-235 (2): MA 563 signed dcu_btag budgets me_cc03h and
    twa_cc03h at arrival 0.0 (twa only if DI-188 drives it from a
-   keep-copied bctl flop). Waits: DI's dcu_mon NGD/CG re: row; TI's part
-   B row (compiler pin, wait kernel).
+   keep-copied bctl flop). DI-236 answered in MA 564: dcu_mon.ngd.json arrivals 0
+   (wv/wset/wway keep copies, clr bnd_rx) signed; CG ruled (b), a
+   waiver of the 64 valid/trig flops to the DCU block's 2% (DI shows
+   the room), (a) write lead only if none; W+2 unchanged. Waits: DI's
+   waiver row; TI's part B row (compiler pin, wait kernel).
 1. PF-62 prefetcher: RTL form ruled and priced (MA 543-550; DI-220 S1
    +0.001% with SEQ_TRIGS 4, FIRST_MUL 2, OFFER_GAP 3; DI-227 pushed
    dcu_pf_st). DI-231 (pf bit) ruled (c) in MA 557: 64x8 rf_1r1w per
