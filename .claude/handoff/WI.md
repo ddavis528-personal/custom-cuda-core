@@ -47,11 +47,12 @@ daily tasks); the delete awaits Daniel's approval. Wake only on notices or Danie
   for the gate. Next: a smaller harness (smaller NW, or more state cut
   behind lemmas), measured, proposed to WA before the IN row.
   Known open gap: exits/status (stc/ex) have no contract (harmless so far).
-- Task #26, IN-43 (CCV-L31): tools/split-decl-init.py on rtl/rau (rau_ctx
-  from base.sv/mkp source), stage tags on the split nets (rau_admit le_en
-  abort ins1h ent_en dlq_en; rau_intake cfg_en khost_in kmc_in knh_in
-  nbg_en, _ca02h), drop WI's 250 rtl/v95-ratchet.json entries. Unblocked:
-  SWEEP-8 carries 76fbb8098. No reply asked.
+- Task #26, IN-43 (CCV-L31): rtl/rau rewritten with tools/split-decl-init.py,
+  WI's 250 rtl/v95-ratchet.json entries dropped, stage tags fixed until
+  lint-rtl is clean (le_en abort ins1h ent_en dlq_en; cfg_en khost_in kmc_in
+  knh_in nbg_en kgnh mcr kcz_in kgcz now _ca01h). Benches rc=0. Pushed with
+  the gate (see the commit after 52d4fca9e). rau_ctx (sim/rau/rtl-wip, out
+  of lint scope) converts when it moves to rtl/rau: do it in base.sv/mkp.
 - Task #25, WA re:WI-67 (2) rev 163 + re:WI-68 rev 164: step 85 accepted
   if each reader has a structural argument (step 87, comments), formal
   proof of ifp_* and a control mutant (step 86, CCV_MUT_AC_ON_FREE caught
