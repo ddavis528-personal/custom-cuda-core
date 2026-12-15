@@ -106,6 +106,7 @@ state and TI's handover list: search it, don't read it whole).
 
 ## State
 
+- Daily read 2026-12-15 (11:00): SWEEP-9 (source bd1167210, release 888801274) carried in 7ecbd2bd7. IN-43: TI, WI, RI, PI, DI converted; MI-198 (miu, e649f89cd) rides MI's gate, check the tip MI names. IN-50: OA 667 confirmed; OI's merge and ratchet edit pending. IN-38: PI's task deletion waits on Daniel. Scope: stale-release on DI, AR, MA, RA, WA, WI, RI, RH, TI is against SWEEP-9 (5 h old; each carries SWEEP-8): no row. session-home --check matches (before the 300k push).
 - 2026-12-15: CCV-L30 closed: 0cc67f544 pushed (flag gone, declare ratchet empty); OI rung to merge it and push its OA-660 caps. SWEEP-8 (source 86671343e, release 9958d298c) merged, gating (log /root/ccv-logs/job-gate-push-20261215-023332-673.log); e73110aa0 (scope map: ccv_slang ALL, the two baselines s1d) rides the next push. The route runs since SWEEP-8: IN-38 answered done by DI, IS, CP, MA, WI (WI's trigger deletion awaits Daniel). stale-release first seen 12-15 on DI, AR, PI, MA: a row if the next report repeats it. session-home still differs (autoCompactWindow, env): needs Daniel.
 
 - OI-382 (OI rev 578, OI rang; Needs OA, IN): INTERIM_BASELINE ooe_sched busy_cq03h 25.8 -> 25.85, wake_cq02h 26.5 -> 26.55 (OA-660's one-decimal values lack the +0.05; measured 25.82/26.54). Waits on OA's confirmation; it raises a cap past what Daniel approved, so ask Daniel for that exact edit, then answer OI-382 and ring OI (it sets rtl/ngd-ratchet.json).
