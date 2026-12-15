@@ -45,14 +45,14 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - None. (SWEEP-8 merge gated and pushed 12-15 at 3feed28c7.)
 
 ## Open work, most urgent first
-1. **CSR map (Q-59, AR with TI): first priority (DA rev 146).** Draft
-   written 12-15 in the CRU spec tab (5a50fd80-2423, after .9823; rev 23,
-   suggestion sg_p697y0dunb on .9823's wording): instance-index windows
-   (rtl/top order, 0x0000-0x2CFF), common header (BLK_ID, CG_CTRL Q-47,
-   STATUS), CG_BCAST, cfg-mode idle rule (cold windows, CRU live), CRU's
-   window 41/64 words. AR 520 (.841554) asks TI: map source file, slot
-   address width, descriptor count, gaps. Next: settle the draft from TI's
-   answer (and AR 519's).
+1. **CSR map (Q-59, AR with TI): settled 12-15, AR 521 (.842680).** CRU
+   spec tab rev 27 takes TI-800/801: DESC_0..17 at 0x30-0x74, CRU words to
+   0xA8 (43/64, 0x84 gap), 6-bit slot / 16-bit host, err bit with no holds,
+   reads any time, PF-62 over ccv_cru_dcu_cfg, ccv_common_csr_hdr, reset per
+   word (0 except GRID_FREE 8, IRQ_MASK ones, CG_CTRL). Asked TI for a WO
+   pulse type (or fold into w1c). TI now builds params/csr_map.json and
+   tools/gen-csr.py; once it lands it is authoritative and the tab its copy.
+   Watch TI's answer.
 2. **PF-62 (DCU prefetcher, decided DA rev 144).** Signed off on the model
    (MA-71, S1 -2.18%); move to adopted when DI's dcu_pf_st RTL (DI-227:
    3f824e796) reaches a SWEEP (SW takes it for SWEEP-9). State: AR/recent.md.
@@ -65,8 +65,8 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
    FET/SYU/CRU spec text. State: AR/recent.md, perf-register PF-63..68.
 4. **Watch:** OA 621 (S1 price for CCV_BAR_RELEASE=0); the DEC stub refusing
    a guarded arrive against the spec's crack (AR 505); IN's roster entry
-   (null). AR's window is 250k (DA rev 147), live once setup-session-home
-   reruns. Older open items, full text: AR/open-work.md.
+   (null). AR's window is 250k (DA rev 147), installed in session home 12-15
+   (--check matches). Older open items, full text: AR/open-work.md.
 
 ## Index
 - `AR/rules.md`: who and what, repos and push, the old daily sweep. Read
