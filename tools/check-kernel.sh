@@ -3005,6 +3005,23 @@ elif [ "$n" -gt 0 ]; then
 else
   bad "atom-rec-release-a1 (atomkill, MIU model)" "no A3 refused: $(grep '^KERNEL' "$clog")"
 fi
+# re:PI-14 (2) (WA rev 133, WI rev 93): each demotion's pca_mig leaves no
+# later than 2 cycles after its rcu_mig and fet_mig. atomkill under the RAU
+# model at MLC demotion and a 1000-cycle TB latency demotes; CCV_RAU_PCA_LAG=2
+# must finish clean, and the control, LAG=3, must be refused by the bound.
+log="$B/kernel_atomkill_pcalag2.log"
+CCV_RAU_IMPL=model CCV_TB_LATENCY=1000 CCV_RAU_DEMOTE=mlc CCV_RAU_PCA_LAG=2 "$SKEL" --kernel build/oracle/atomkill/oracle.jsonl >"$log" 2>&1
+clog="$B/kernel_atomkill_pcalag3.log"
+CCV_RAU_IMPL=model CCV_TB_LATENCY=1000 CCV_RAU_DEMOTE=mlc CCV_RAU_PCA_LAG=3 "$SKEL" --kernel build/oracle/atomkill/oracle.jsonl >"$clog" 2>&1
+n=$(grep -c '^CHECK rau: pca_mig [0-9]* cycles after its rcu_mig and fet_mig; the bound is 2' "$clog")
+w=$(ok "$log"); d=$(cover "$log" demote | head -1)
+if [ -n "$w" ] || grep -q '^CHECK' "$log" || [ "${d:-0}" -lt 1 ]; then
+  bad "atomkill, RAU model, pca_mig 2 cycles late" "${w:-$(grep -m1 '^CHECK' "$log")} demote=${d:-none}"
+elif [ "$n" -gt 0 ]; then
+  say "atomkill, RAU model: pca_mig within 2 cycles" "PASS (PCA_LAG=2 clean; PCA_LAG=3 refused $n)"
+else
+  bad "CCV_RAU_PCA_LAG=3 (atomkill, RAU model)" "not refused: $(grep '^KERNEL' "$clog" | cut -c1-160)"
+fi
 # MI-149/150: the MIU model's bounds, each with its control (read from
 # CCV_MIU_BREAK by the model): replay-late holds a discard's replay past
 # CCV_MIU_DISCARD_BOUND (swap under MLC demotion, whose discard it
