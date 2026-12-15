@@ -18,6 +18,11 @@ copies in `docs/design-snapshots/`). Owner: RI.
 Choices the spec left open (RI-6, taken by RA rev 64):
 
 - A kill that drops several pairing entries returns one credit a channel a cycle, from a pending count.
+- A kill's drops are owed as rcu_mig's: an entry queued at the kill drops at K+1 (mq_kd/cq_kd), a map or command
+  of a killed warp landing after it drops a cycle after it lands (mq_ld/cq_ld), and each is counted (mkc/ckc) and
+  joins the release a cycle later, so a drop the model finds in cycle c is owed from c+2. A pair picked before the
+  kill still launches in K (dlp/rlp), its credits as a launch's; only if it does not launch does it drop with the rest.
+  Controls kd-early and kpick-drop (test/rcu/run-lockstep.sh) break each.
 - A landing takes the lowest free entry.
 - The FIFO pops one entry a cycle, and a restore write's pop goes first.
 - A PL write with merge_en = 0 takes 0 as the old value.
