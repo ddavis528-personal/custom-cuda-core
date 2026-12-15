@@ -45,6 +45,13 @@ state and TI's handover list: search it, don't read it whole).
   there (Daniel asked for 300k, 2026-12-15), then an IN row naming TI for
   the port (its file: three slang reads, $buf folded, mutants declare
   first, exit 3 for a failed read or a mutation that no longer applies).
+- Next push, after that gate: in-handoff carries 86f62f023 (SWEEP-10
+  source fe58036b0 merged; compact-windows conflict kept both AR 250k and
+  IN 300k) and b9a511ffe (SW-13: route never rings a prefix with no roster
+  tab; answered as IN-54, IN tab rev 46, no ring).
+- Waiting: OI on IN-53 (OI.md cut from 166.7 kB to 6.5 kB with no OI/
+  detail files, page stale at OI rev 564; OI rung); PI deletes its daily
+  task (IN-52, Daniel approved, PI rung).
 
 ## Open work, most urgent first
 
