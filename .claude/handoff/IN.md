@@ -69,16 +69,18 @@ state and TI's handover list: search it, don't read it whole).
   push: a full check-ngd to drop ratchet/FLOW_BASELINE/fanout entries that
   stop being findings (likely ooe_rs NGD-1 27.55); then an IN row Re OI-385,
   ring OI.
-- Daniel's question (2026-12-15): does any unit pass some paths only on
-  map and others only on map -r? If none, one map per unit (map default, a
-  per-unit override to map -r) would halve ABC. Measuring in
-  /home/user/in-meas (detached 674d00907 = 8ac3c9bbc + a MEASUREMENT ONLY
-  commit, never push): CCV_NGD_MEASDIR=<dir> and CCV_NGD_MAPSEL=both|map|r
-  write maps-<sel>.jsonl (per-unit ABC+timing secs, rr, ir, ro per map)
-  and findings-<sel>.json (raw findings before the ratchet). Run after the
-  in-formal gate: both (cold), then map, then r; compare per unit and
-  report the ABC share of check-ngd's time. An alternative to the per-unit
-  config: map first, map -r only for a unit with a finding.
+- Daniel's one-map question, answered 2026-12-15 (scratchpad/maps/):
+  findings both 65, map alone 207, map -r alone 98, best single map per
+  unit 81. 14 units are mixed (each single map has findings the other
+  clears, e.g. miu_mq: map NGD-3 pay, map -r NGD-1). 27 need map -r, 93
+  are equal on map. Mapping is ~80% of a cold check-ngd (5936 s against
+  1100-1250 s with ABC cached); map 3091 s, map -r 3118 s summed. Map first
+  and map -r only on a finding saves 19% of map -r (miu_rec_80 alone 955
+  s). ooe_rs flipped (this tree map 26.2, map -r 28.4; OI's 29.0/24.0).
+  Recommended keeping both; Daniel decides.
+- OI-385 ratchet: d57aac3c4 drops flow caps ooe_freelist NGD-1, rcu_r
+  NGD-1 (both met under the rule); ooe_rs NGD-1 reads 26.2 here, under its
+  27.05 interim cap. Push with the MI merge, then IN row Re OI-385, ring OI.
 - A stray file in a gate tree widens gate-scope to ALL (untracked counts):
   ABC's dprove in PI's test/pca/run-formal.sh leaves cecmiter.aig in the
   repo root; now ignored. Check `git status -uall` before a push.
