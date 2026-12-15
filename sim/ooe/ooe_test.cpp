@@ -152,6 +152,7 @@ struct Op {
   /// kWait (TI-802, OI-386): nanowait (serial 6) or, with mwait, mwait
   /// (serial 7), reading src[0]; lanes is its operand on its done's aux.
   bool mwait = false;
+  uint32_t wguard = 0;   ///< kWait, guarded: its guard lanes on its done's branch_mask (OI-387)
   /// kChw: a chwidth.multi sibling (AR-24 (c)): serial 0 and commit_width.
   bool sibling = false;
   bool chw_writes = false;   ///< kChw: writes its register (DEC's gdst), so it renames a destination
@@ -1037,6 +1038,7 @@ struct Env {
       if (o.k == kBarrier && o.guard) d.branch_mask = o.lanes;
       if (o.k == kBarrier && o.phase) d.aux = o.lanes;
       if (o.k == kWait) d.aux = o.lanes;   // the lowest executing lane's rs (OI-386)
+      if (o.k == kWait && o.guard) d.branch_mask = o.wguard;   // issue mask AND guard (OI-387)
       dones.insert({doneRoom(t + (rcu_fast ? 2 : bound)), d});
     }
   }
@@ -4343,7 +4345,8 @@ void testWaitReport() {
   for (const unsigned control : {1u, 2u}) caught[control] = false;
   for (const unsigned control : {0u, 1u, 2u}) {
     for (const bool mw : {false, true}) {
-      for (const bool moves : {false, true}) {
+      for (const unsigned mode : {0u, 1u, 2u}) {
+        const bool moves = mode == 1, guarded = mode == 2;
         g_test = control == 1 ? "wait report (wait-count-zero)" : control == 2 ? "wait report (wait-bit-stuck)" : "wait report";
         Config c = baseConfig();
         c.l1_spec = false;
@@ -4354,27 +4357,30 @@ void testWaitReport() {
         e.keep_log = true;
         std::vector<Op> p;
         Op a; a.k = kLane; a.dst = 1; a.nsrc = 1; p.push_back(a);
-        Op w; w.k = kWait; w.mwait = mw; w.src[0] = 1; w.nsrc = 1; w.lanes = 0x1234; p.push_back(w);
+        Op w; w.k = kWait; w.mwait = mw; w.src[0] = 1; w.nsrc = 1; w.lanes = 0x1234;
+        w.guard = guarded; w.wguard = 0x00ff00ff; p.push_back(w);
         e.launch(0, 0, p);
         unsigned waits = 0, held = 0, trig = 0, stalled_only = 0;
-        uint32_t opnd = ~0u;
+        uint32_t opnd = ~0u, gmask = 0;
         bool sent_late = false;
         for (unsigned k = 0; k != 200; ++k) {
           // The warp moves on: a younger uop reaches OOE well inside demote_wait.
           if (moves && !sent_late && waits) { Op b; b.k = kLane; b.dst = 2; b.nsrc = 1; e.append(0, b); sent_late = true; }
           e.step();
           for (const Bar &x : e.log.back().bars)
-            if (x.kind == (mw ? kBarMWait : kBarTWait)) { ++waits; held += x.held; opnd = x.phase_mask; }
+            if (x.kind == (mw ? kBarMWait : kBarTWait)) { ++waits; held += x.held; opnd = x.phase_mask; gmask = x.guard_mask; }
           for (const Status &st : e.log.back().status) {
             if (st.stalled && st.waiting) ++trig;
             else if (st.stalled) ++stalled_only;
           }
         }
         const unsigned want = moves ? 0u : 1u;
-        const bool ok = waits == 1 && !held && opnd == 0x1234 && trig == want && stalled_only == 0;
+        const uint32_t want_g = guarded ? 0x00ff00ffu : ~0u;
+        const bool ok = waits == 1 && !held && opnd == 0x1234 && gmask == want_g && trig == want && stalled_only == 0;
         if (control) { caught[control] = caught[control] || !ok; continue; }
         EXPECT(waits == 1 && !held, "%s: %u reports (%u held), want one unheld", mw ? "mwait" : "nanowait", waits, held);
         EXPECT(opnd == 0x1234, "%s: operand %08x, want 00001234", mw ? "mwait" : "nanowait", opnd);
+        EXPECT(gmask == want_g, "%s: guard_mask %08x, want %08x", mw ? "mwait" : "nanowait", gmask, want_g);
         EXPECT(trig == want, "%s, %s: %u WAIT triggers, want %u", mw ? "mwait" : "nanowait",
                moves ? "moved on" : "idle", trig, want);
         EXPECT(stalled_only == 0, "%u stalled reports without waiting", stalled_only);
