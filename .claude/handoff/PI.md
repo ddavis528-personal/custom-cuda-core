@@ -20,39 +20,40 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   handoff. Rows to TI (schema/params/stubs/skel), IN (gate/lint/formal
   flow), WA (architecture, budgets, partition).
 - Never commit from scratch worktrees (pca-try, pca-m0, pca-a4, pca-dq,
-  pca-comb); never restore rtl/top/g; never TaskStop a bg-run.sh task.
+  pca-comb, pca-rx2, pca-di, pca-rd); never restore rtl/top/g; never
+  TaskStop a bg-run.sh task. cecmiter.aig is gate scratch: never commit it.
 - RTL in CCV-L31 style: no wire/reg; `logic` then `assign`.
   tools/split-decl-init.py only from the tree's own tools/.
 - Register: write only the PI tab; ring only for an ask; read via
-  register-reader. Next new open PI-24.
+  register-reader. Next new open PI-26.
 
 ## Runs in flight
 - None. Work in progress sits uncommitted in the scratch worktree
   /home/user/pca-rd (never commit there; copy into main, then gate-push).
 
 ## Open work, most urgent first (full state: PI/open-work.md)
-1. pca_eng NGD/CG restructure (task 18), in pca-rd: word pipeline w3/w4,
-   own credit sender from cr_nxt+cr_go (cr_src gone), NGD-7 output copies,
-   sk = skr | pm (cp NGD-3 fixed). NGD clean, run-rtl PASS, formal PASS,
-   check-cg PASS; cg bench now randomizes the RF word and flips one bit in
-   8 writes. Next: copy pca_core.cpp/.h, pca_test.cpp, pca_eng.sv,
-   pca_eng.ngd.json, eng_tb.cpp, cg-build.sh, cg-units.json, run-rtl.sh,
-   fv_eng.sv, run-formal.sh into main, commit, gate-push; then a WA FYI
-   row (own sender, word pipeline, sk/pm split); delete test/pca/.rf-eng.sh
-   in pca-rd (never commit it).
-2. The wake lead check (item 12) and the fv_eng step-2 read harness.
-3. TI-784's params (kRauMigMax, kPcaRestoreQueue): use them in pca_core.h
-   once a SWEEP carries them (PI/open-work.md item 3).
-4. Watch IN: run-stats in the gate, the SECDED proof e93106e7.
-5. Remove the pca-di and pca-rx2 worktrees.
+1. Step 3b-1 of pca_eng (task 21): the map, queue, tail, pick and the
+   non-ue dones under R5 and R11, uncommitted in pca-rd. run-rtl,
+   run-formal (ind -F 8 via h_map), check-pca-unit (57) and check-cg all
+   pass. The only finding is NGD-3 on dinh_cp01h (13.1 in); the RTL route
+   is closed (open-work.md). Waits on PI-25 (WA: R11 and arrival 6.0 on
+   dinv/dinw/dinh). Once signed: ngd.json both sides, copy the 13 files
+   into main, commit, gate-push.
+2. Step 3b-2: the ue done, cru_err's ue pulse, ce_alert, the kill, and
+   the done/cru_err wakes (can start in pca-rd on top of 3b-1).
+3. Watch IN: run-stats in the gate, the SECDED proof e93106e7.
+4. Remove the pca-di and pca-rx2 worktrees; delete build/pca-rtl/orig.
 
 ## Register
-- Bookmarks (12-15): Conventions 24, AR 513, OA 663, IS 217, TI 784,
-  OI 576, CP 169, MA 550, MI 221, DI 275, DA 144, WA 167, RA 214, RI 144,
-  WI 117, PI 55, SW 31, IN 37; PCA spec tab 98. PI-17 closed (rev 55).
+- Bookmarks (12-15): Conventions 24, AR 513, OA 663, IS 217, TI 789,
+  OI 576, CP 169, MA 550, MI 221, DI 278, DA 144, WA 174, RA 214, RI 146,
+  WI 119, PI 60, SW 31, IN 37; RAU spec tab 184, PCA spec tab 98.
+- PI-25 open (Needs WA, rev 58). PI-24 closed (rev 59). re:TI-784 and
+  re:TI-785 posted (rev 60).
 - Pending Daniel: approve deleting PI's daily sweep task
   trig_01MmZit7vdodk53aSzPFTW9G (IN-38); auto mode refused it.
-- SWEEP-8 (release 9958d298, source 86671343) merged as ec769237.
+- SWEEP-9 (source bd11672) merged as 3dff9ea4. Pushed 6a985123 and
+  3a0b1731 (SCOPED PASS 34 of 34): TI-784's params, the wakes (task 12).
 - Fridays: no pings (IN-38; IN runs notice.py reach; answer a stray ping
   with one pong).
 
