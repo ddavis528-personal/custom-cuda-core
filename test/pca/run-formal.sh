@@ -136,6 +136,11 @@ YS
     if grep -q "No output asserted in 56 frames" "$d/bmc.log"; then echo "proved k-induction"; return
     elif f=$(grep -oE "asserted in frame [0-9]+" "$d/bmc.log"); then echo "cex ${f##* }"; return; fi
   fi
+  # A control's counterexample is shallow: BMC finds it at once where PDR
+  # on the whole engine can take past its timeout.
+  if [ -n "${CTRL:-}" ] \
+     && timeout 300 yosys-abc -c "read_aiger $d/m.aig; fold; strash; bmc3 -F 30" >"$d/bmc.log" 2>&1 \
+     && f=$(grep -oE "asserted in frame [0-9]+" "$d/bmc.log"); then echo "cex ${f##* }"; return; fi
   timeout 900 yosys-abc -c "read_aiger $d/m.aig; fold; strash; pdr" >"$d/abc.log" 2>&1
   if grep -q "Property proved" "$d/abc.log"; then echo "proved PDR"
   elif f=$(grep -oE "asserted in frame [0-9]+" "$d/abc.log"); then echo "cex ${f##* }"
@@ -159,7 +164,7 @@ proof() {     # name, target: must prove
   if [ "${r%% *}" = proved ]; then say "pca_div $1" "$r"; else say "pca_div $1" "FAIL -- $r ($B/div_$1)"; fail=1; fi
 }
 control() {   # name, defines, target: must fail with a counterexample
-  local r; r=$(prove "div_$1" fv_div "$2" "$3" "${DIV[@]}")
+  local r; r=$(CTRL=1 prove "div_$1" fv_div "$2" "$3" "${DIV[@]}")
   case "$r" in
     cex*) say "pca_div control $1" "caught ($3, frame ${r#cex })" ;;
     *)    say "pca_div control $1" "NOT CAUGHT -- $r ($B/div_$1)"; fail=1 ;;
@@ -180,14 +185,15 @@ done
 # pca_eng, step 1 (the demotion's write side; test/pca/fv_eng.sv), the same
 # way: free reset, every flop anywhere; 4 warps (FV_WARPS, AR 494), every
 # other parameter full.
-ENG=("$R/test/pca/fv_eng.sv" "$R/rtl/common/ccv_common_cr_dst.sv" "$R/rtl/common/ccv_common_secded_enc.sv"
-     "$R/rtl/pca/pca_eng.sv")
+ENG=("$R/test/pca/fv_eng.sv" "$R/rtl/common/ccv_common_cr_dst.sv"
+     "$R/rtl/common/ccv_common_cr_go.sv" "$R/rtl/common/ccv_common_cr_nxt.sv" "$R/rtl/common/ccv_common_secded_enc.sv"
+     "$R/rtl/common/ccv_common_secded_syn.sv" "$R/rtl/common/ccv_common_secded_fix.sv" "$R/rtl/pca/pca_eng.sv")
 eproof() {    # name, target: must prove
   local r; r=$(prove "eng_$1" fv_eng "" "$2" "${ENG[@]}")
   if [ "${r%% *}" = proved ]; then say "pca_eng $1" "$r"; else say "pca_eng $1" "FAIL -- $r ($B/eng_$1)"; fail=1; fi
 }
 econtrol() {  # name, defines, target: must fail with a counterexample
-  local r; r=$(prove "eng_$1" fv_eng "$2" "$3" "${ENG[@]}")
+  local r; r=$(CTRL=1 prove "eng_$1" fv_eng "$2" "$3" "${ENG[@]}")
   case "$r" in
     cex*) say "pca_eng control $1" "caught ($3, frame ${r#cex })" ;;
     *)    say "pca_eng control $1" "NOT CAUGHT -- $r ($B/eng_$1)"; fail=1 ;;
@@ -206,7 +212,7 @@ done
 
 if [ "$fail" = 0 ]; then
   echo "check-pca-formal: pca_div proved (9 properties, PDR or k-induction, full parameters); 3 controls and 5 witnesses fail as they must;" \
-       "pca_eng step 1 proved (4 properties with pca_eng's and its credit sender's assertions and 7 helpers, together, k-induction, 4 warps); 4 controls and 6 witnesses fail as they must"
+       "pca_eng step 1 proved (4 properties with pca_eng's own assertions, its credit registers' included, and 8 helpers, together, k-induction, 4 warps); 4 controls and 6 witnesses fail as they must"
 else
   echo "check-pca-formal: FAIL"
 fi

@@ -13,6 +13,11 @@
 //                free constant per warp from cycle 1, below CCV_PCA_PLACES
 //                (in step 1 a warp is demoted once; step 4 brings the done
 //                that frees its place).
+//   no restore   no direction-1 command: this harness is the write side
+//                alone, and step 2's read side, in pca_eng since, stays
+//                idle under it (h_noread). The read side's rdata inputs
+//                (SRAM and RF) are free; its two senders send nothing, so
+//                neither credit comes back (no credit is owed).
 // Under them, for all time (k-induction on every assertion at once, with
 // the helpers below; none holds inductively alone):
 //   write_place  a write goes to its row's bank and address at the place
@@ -54,7 +59,10 @@ module fv_eng #(
   input logic             rv, cv,
   input logic [WRP-1:0]   rp,
   input logic [WC-1:0]    cp,
-  input logic [NW*WP-1:0] pl_in    // the places, taken once at cycle 0
+  input logic [NW*WP-1:0] pl_in,   // the places, taken once at cycle 0
+  input logic [2*8*137-1:0] srd,   // the read side's inputs, free
+  input logic [5*212-1:0] rfd,
+  input logic             mocr, focr
 );
   localparam int NSL = 8, SW = 137, NB = 2, NI = NB * NSL, AW = 9;
   localparam int WN  = $clog2(NS + 1);
@@ -86,7 +94,19 @@ module fv_eng #(
     .sce_cp02h    (sce),
     .swe_cp02h    (swe),
     .sad_cp02h    (sad),
-    .swd_cp02h    (swd)
+    .swd_cp02h    (swd),
+    .srd_cp01h    (srd),
+    .rre_cp03h    (),
+    .rra_cp03h    (),
+    .rfd_cp01h    (rfd),
+    .mov_cp03h    (),
+    .mop_cp03h    (),
+    .mocr_cp01h   (mocr),
+    .fov_cp03h    (),
+    .fop_cp03h    (),
+    .focr_cp01h   (focr),
+    .ece_cp03h    (),
+    .eue_cp03h    ()
   );
 
   // ---- The environment -------------------------------------------------------
@@ -117,6 +137,8 @@ module fv_eng #(
     for (int i = 0; i < NW; i++) if (cw == WW'(i)) cplw = plc[i*WP +: WP];
   end
   always @(posedge clk) if (cq && !cd) assume (cpl == cplw);     // places
+  always @(posedge clk) if (cq) assume (!cd);                     // no restore
+  always @(posedge clk) assume (!mocr && !focr);                  // nothing sent, nothing owed
   always @(posedge clk) if (rq) assume (rr <= WR'(16));            // rows
   // AR 494's reduced harness: rows and commands of FV_WARPS warps (4), at
   // pca_eng's full parameters; the place table's other entries stay NONE.
@@ -302,6 +324,7 @@ module fv_eng #(
   `CCV_ASSERT(h_slots, slots_ok)
   `CCV_ASSERT(h_table, tbl_ok)
   `CCV_ASSERT(h_leads, dut.rl_cp01h == rq && dut.cl_cp01h == cq && dut.rst_cr01h_n && dut.rstd_cr02h_n)
+  `CCV_ASSERT(h_noread, dut.qv_cp02h == '0 && !dut.v1_cp02h && !dut.v2_cp02h && !dut.v3_cp02h && !dut.v4_cp02h)
   `CCV_ASSERT(h_credits, cr + qn + WN'(rq) + WN'(rcr) == WN'(NS) && dut.u_rcr.g_owed.owed_q == '0)
 
 `ifdef FV_REACH

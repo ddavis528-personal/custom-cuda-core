@@ -27,23 +27,31 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   register-reader. Next new open PI-24.
 
 ## Runs in flight
-- None.
+- None. Work in progress sits uncommitted in the scratch worktree
+  /home/user/pca-rd (never commit there; copy into main, then gate-push).
 
 ## Open work, most urgent first (full state: PI/open-work.md)
-1. IN-43 CCV-L31: convert rtl/pca + test/pca, drop PI's 41
-   rtl/v95-ratchet.json entries, rerun run-rtl/run-formal/units, gate-push
-   with efd8b5ef (partition doc section 6) and the handoff tiers; answer
-   IN-35, IN-38 and IN-43 in the PI tab's responses, one line each.
-2. pca_eng read step (task 18; plan in PI/open-work.md item 0a), the wake
-   lead check (item 12) with it.
+1. pca_eng NGD/CG restructure (task 18), in pca-rd: word pipeline w3/w4,
+   own credit sender from cr_nxt+cr_go (cr_src gone), NGD-7 output copies,
+   sk = skr | pm (cp NGD-3 fixed). NGD clean, run-rtl PASS, formal PASS,
+   check-cg PASS; cg bench now randomizes the RF word and flips one bit in
+   8 writes. Next: copy pca_core.cpp/.h, pca_test.cpp, pca_eng.sv,
+   pca_eng.ngd.json, eng_tb.cpp, cg-build.sh, cg-units.json, run-rtl.sh,
+   fv_eng.sv, run-formal.sh into main, commit, gate-push; then a WA FYI
+   row (own sender, word pipeline, sk/pm split); delete test/pca/.rf-eng.sh
+   in pca-rd (never commit it).
+2. The wake lead check (item 12) and the fv_eng step-2 read harness.
 3. TI-784's params (kRauMigMax, kPcaRestoreQueue): use them in pca_core.h
    once a SWEEP carries them (PI/open-work.md item 3).
 4. Watch IN: run-stats in the gate, the SECDED proof e93106e7.
+5. Remove the pca-di and pca-rx2 worktrees.
 
 ## Register
 - Bookmarks (12-15): Conventions 24, AR 513, OA 663, IS 217, TI 784,
-  OI 576, CP 169, MA 550, MI 221, DI 275, DA 144, WA 167, RA 214, RI 143,
-  WI 117, PI 53, SW 31, IN 37; PCA spec tab 98.
+  OI 576, CP 169, MA 550, MI 221, DI 275, DA 144, WA 167, RA 214, RI 144,
+  WI 117, PI 55, SW 31, IN 37; PCA spec tab 98. PI-17 closed (rev 55).
+- Pending Daniel: approve deleting PI's daily sweep task
+  trig_01MmZit7vdodk53aSzPFTW9G (IN-38); auto mode refused it.
 - SWEEP-8 (release 9958d298, source 86671343) merged as ec769237.
 - Fridays: no pings (IN-38; IN runs notice.py reach; answer a stray ping
   with one pong).
