@@ -218,10 +218,10 @@
       "why": "OA's rev 279 (b) (re:OI-85, OA tab): at the measured arrival, 2, in NGD from the launching flop: Rename 2's register Carried to ooe_rob_w port by port (OA-24, DA rev 104: one instance a warp), for OA's re-sign."
     },
     "rd_e_cq02h": {
-      "required": 20.0,
+      "required": 21.5,
       "by": "OI",
-      "date": "2026-11-20",
-      "why": "OI under DA's allowance (internal budgets that converge): the resolution's enable is ooe_redir's lead, flopped there straight (re_q, ooe_redir.sv: 0 NGD to its flop, arrival 20.0), so 20 + 0 converges within 25; the registers it starts from (cmp_q, br, rsv, rd_s) reach flops inside at 18.9 at most, and copies for the output would cost about 3 x S x D flops"
+      "date": "2026-12-07",
+      "why": "OI under DA's allowance (internal budgets that converge): the resolution's enable is ooe_redir's lead, flopped there straight (re_q, ooe_redir.sv: 0 NGD to its flop, arrival 21.5), so 21.5 + 0 converges within 25; the registers it starts from (cmp_q, br, rsv, rd_s) reach flops inside at 21.3 at most since OA 625/626 (al_pc/al_gm and the late pcn/tgt come straight from inputs; 20.6 for cmp_q and br), and copies for the output would cost about 3 x S x D flops"
     },
     "rd_l_cq03h": {
       "required": 1.0,
@@ -234,6 +234,18 @@
       "by": "OI",
       "date": "2026-11-29",
       "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): reach leaves its register (measured 0.0); ccv_ooe wires it to ooe_rename's reach and on to ooe_go's"
+    },
+    "al_pc_cq02h": {
+      "arrival": 16.0,
+      "by": "OI",
+      "date": "2026-12-07",
+      "why": "OA 625 (ii) (OA tab): decq's fill, read from the store in the cycle after the take, its budgets OI's to set; decq measures the fill 12.1 NGD after its flops and the store's other paths 15.6, so the fill is required at 16 and each reader takes it at 16 (P = 220)"
+    },
+    "al_gm_cq02h": {
+      "arrival": 16.0,
+      "by": "OI",
+      "date": "2026-12-07",
+      "why": "OA 625 (ii) (OA tab): decq's fill, read from the store in the cycle after the take, its budgets OI's to set; decq measures the fill 12.1 NGD after its flops and the store's other paths 15.6, so the fill is required at 16 and each reader takes it at 16 (P = 220)"
     }
   }
 }

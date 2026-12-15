@@ -156,6 +156,14 @@ MAP = [
     ("tools/gate-scope.py", ALL),
     ("tools/shim/", ALL),
     ("tools/genout.py", ALL),
+    # ccv_slang.py imports it, and every Yosys read goes through ccv_slang.
+    ("tools/lint-rtl.py", ALL),
+    ("tools/ccv_slang.py", ALL),
+    # The CCV-L30 and CCV-L31 frozen lists: lint-rtl.py's checks alone read them.
+    ("tools/declare-ratchet-baseline.json", ["s1d"]),
+    ("tools/v95-ratchet-baseline.json", ["s1d"]),
+    ("tools/check-1d.sh", ["s1d"]),
+    ("tools/split-decl-init.py", ["s1d"]),   # check-1d's CCV-L31 selftest
     ("tools/check-ngd.py", ["ngd"]),
     ("tools/check-cg.py", ["cg", "ngd"]),   # check-ngd imports it
     ("tools/heavy-units.json", ["cg", "ngd"]),     # both read it, through check-cg

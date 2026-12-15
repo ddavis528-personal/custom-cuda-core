@@ -31,10 +31,16 @@ every agent with a session.
    "route read" (`.claude/agents/register-reader.md`). It returns one JSON
    object a line, for every row since the bookmarks that names a prefix in
    Needs, answers a row (`re`) or closes one:
-   `{"id": "TI-800", "needs": ["OI", "IN"]}`,
-   `{"id": "OI-90", "re": "OA-17"}`,
-   `{"id": "WA-5", "needs": ["OI"], "open": false}`.
-   Save those lines to a file.
+   `{"id": "TI-800", "by": "TI", "needs": ["OI", "IN"]}`,
+   `{"id": "OI-90", "by": "OI", "re": "OA-17"}`,
+   `{"id": "WA-5", "by": "WA", "needs": ["OI"], "open": false}`;
+   a row with no ID comes as `"<TAB> rev N"`. Save those lines to a file.
+   An answer in the same read clears its row before the row can ring, and
+   a line without `by` takes its writer from its ID (SW-12, IN-45), so
+   the replay of the last route's answers is no longer needed. A row
+   whose Needs carries an FYI mark rings no one, and an answer that cites
+   a thread's root (`re`) clears that thread's later rows for its writer
+   (WA-37).
 2. `python3 .claude/skills/register/notice.py route --digest <file>`: a
    dry run, printing one notice per agent to ring (`from=SW tab=*`: each
    row's tab is its prefix's) and the stuck rows.
