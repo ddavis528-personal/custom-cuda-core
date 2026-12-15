@@ -21,6 +21,7 @@ so this is a build artifact rather than something to remember.
 | `rtl/common/ccv_common_err.sv` | `CCV_L_W_CSR_ADDR` | — |
 | `rtl/dcu/dcu_bctl.sv` | `CCV_L_W_COH_OP` | `CCV_DCU_BANK_AGE`, `CCV_DCU_BANK_QDEPTH`, `CCV_DCU_FILL_AGE`, `CCV_DCU_WAYPRED_BITS`, `CCV_DCU_WAYS`, `CCV_P_LINE_BYTES`, `CCV_P_W_PA`, `CCV_P_W_REQ_MIU_DCU`, `CCV_W_DCU_SET` |
 | `rtl/dcu/dcu_bdat.sv` | — | `CCV_DCU_WAYS`, `CCV_W_DCU_SET` |
+| `rtl/dcu/dcu_bord.sv` | — | `CCV_DCU_GAP`, `CCV_DCU_WAYS`, `CCV_W_DCU_SET` |
 | `rtl/dcu/dcu_bstd.sv` | `CCV_L_W_COH_OP` | `CCV_DCU_BANK_STDATA` |
 | `rtl/dcu/dcu_btag.sv` | — | `CCV_DCU_WAYS`, `CCV_P_LINE_BYTES`, `CCV_P_W_PA`, `CCV_W_DCU_SET` |
 | `rtl/dcu/dcu_cap.sv` | `CCV_L_W_COH_OP` | `CCV_DCU_WAYPRED_BITS`, `CCV_P_LINE_BYTES`, `CCV_P_W_PA`, `CCV_P_W_REQ_MIU_DCU`, `CCV_W_DCU_SET` |
@@ -28,6 +29,10 @@ so this is a build artifact rather than something to remember.
 | `rtl/dcu/dcu_fix.sv` | — | `CCV_DCU_WAYS`, `CCV_W_DCU_SET` |
 | `rtl/dcu/dcu_mshr.sv` | `CCV_L_W_COH_OP` | `CCV_DCU_WAYPRED_BITS`, `CCV_P_LINE_BYTES`, `CCV_P_W_PA`, `CCV_P_W_REQ_DCU_MLC`, `CCV_P_W_REQ_MIU_DCU`, `CCV_W_DCU_SET` |
 | `rtl/dcu/dcu_park.sv` | — | `CCV_DCU_PARK_BANK`, `CCV_DCU_PARK_INFLIGHT`, `CCV_DCU_PARK_W`, `CCV_DCU_WAYS`, `CCV_P_W_REQ_MIU_DCU`, `CCV_W_DCU_SET` |
+| `rtl/dcu/dcu_pf_bq.sv` | — | `CCV_P_LINE_BYTES`, `CCV_P_W_PA` |
+| `rtl/dcu/dcu_pf_seq.sv` | — | `CCV_P_LINE_BYTES`, `CCV_P_W_PA` |
+| `rtl/dcu/dcu_pf_st.sv` | — | `CCV_P_LINE_BYTES`, `CCV_P_W_PA` |
+| `rtl/dcu/dcu_pf_tin.sv` | — | `CCV_P_LINE_BYTES`, `CCV_P_W_PA` |
 | `rtl/dcu/dcu_rarb.sv` | — | `CCV_DCACHE_LOOKUPS`, `CCV_DCU_FILL_HOLD`, `CCV_DCU_PARK_W_FILL`, `CCV_P_W_REQ_MIU_DCU` |
 | `rtl/dcu/dcu_rslot.sv` | — | `CCV_P_LINE_BYTES`, `CCV_P_W_REQ_MIU_DCU` |
 | `rtl/if/ccv_common_chk_credit.sv` | — | `CCV_P_TIMEOUT_N` |
@@ -114,17 +119,19 @@ so this is a build artifact rather than something to remember.
 | `sim/rau/rau_core.cpp` | — | `CCV_MIU_KILL_QUIESCE` |
 | `sim/rau/rau_core.h` | — | — |
 | `sim/rau/rau_test.cpp` | — | — |
+| `sim/rau/rtl-wip/dproto/base.sv` | — | `CCV_P_GRID_ENTRIES`, `CCV_P_MAX_CTA`, `CCV_P_RAU_MO_THRESH`, `CCV_P_W_RAU_MO`, `CCV_W_DEMOTION_THRESHOLD` |
 | `sim/rau/rtl-wip/rau_ctx.sv` | — | `CCV_P_GRID_ENTRIES`, `CCV_P_MAX_CTA`, `CCV_P_RAU_MO_THRESH`, `CCV_P_W_RAU_MO`, `CCV_W_DEMOTION_THRESHOLD` |
 | `sim/rcu/rcu_block.cpp` | — | — |
 | `sim/rcu/rcu_core.cpp` | — | `CCV_LAT_LANE`, `CCV_LAT_LANE_BYP` |
 | `sim/rcu/rcu_core.h` | — | `CCV_LAT_RCU`, `CCV_LAT_RCU_KILL_DRAIN` |
 | `sim/rcu/rcu_test.cpp` | — | `CCV_LAT_LANE_BYP`, `CCV_LAT_RCU_ADDR`, `CCV_LAT_RCU_KILL_DRAIN` |
-| `sim/skel/kernel.cpp` | `CCV_L_W_TL_IN`, `CCV_L_W_TL_OUT` | `CCV_DCU_BANK_QDEPTH`, `CCV_DCU_BANK_STDATA`, `CCV_DCU_SETS`, `CCV_DCU_UE_TRACK`, `CCV_DCU_WAYS`, `CCV_FAIR_N`, `CCV_LAT_LANE`, `CCV_LAT_LANE_BYP`, `CCV_LAT_SFU`, `CCV_P_GRID_ENTRIES`, `CCV_P_MAX_CTA`, `CCV_P_TIMEOUT_MEM`, `CCV_P_TIMEOUT_MEMOP` |
+| `sim/skel/kernel.cpp` | `CCV_L_W_TL_IN`, `CCV_L_W_TL_OUT` | `CCV_DCU_BANK_QDEPTH`, `CCV_DCU_BANK_STDATA`, `CCV_DCU_SETS`, `CCV_DCU_UE_TRACK`, `CCV_DCU_WAYS`, `CCV_FAIR_N`, `CCV_LAT_LANE`, `CCV_LAT_LANE_BYP`, `CCV_LAT_SFU`, `CCV_P_GRID_ENTRIES`, `CCV_P_TIMEOUT_MEM`, `CCV_P_TIMEOUT_MEMOP` |
 | `sim/skel/ooe.cpp` | — | `CCV_DONE_SLOT_RCU` |
 | `sim/skel/portdump.cpp` | — | `CCV_P_PHYS_REGS` |
 | `sim/skel/stub.h` | — | `CCV_DCU_SETS`, `CCV_DCU_WAYPRED_BITS` |
 | `test/cg/tb_cg_clk.sv` | — | `CCV_CG_HYST_W` |
 | `test/dcu/bctl_tb.cpp` | — | — |
+| `test/dcu/bord_tb.cpp` | — | — |
 | `test/dcu/cap_tb.cpp` | — | — |
 | `test/dcu/fill_tb.cpp` | — | — |
 | `test/dcu/mpick_tb.cpp` | — | — |
@@ -163,7 +170,7 @@ so this is a build artifact rather than something to remember.
 
 A module that carries one of these payload structs depends on a
 preliminary width without naming the package, so it does not
-appear above. **14 of 67 channels** carry at least one
+appear above. **14 of 69 channels** carry at least one
 preliminary field:
 
 | Channel | Preliminary fields |

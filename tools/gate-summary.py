@@ -9,6 +9,9 @@ session reads this instead of the log itself, which runs to ~1,000 lines.
 Exit status: 0 for PASS, 1 for FAIL, 2 when the log has no result (the gate
 did not finish); a RESUMED one reads as its plain form. With --scoped, a SCOPED PASS (verify.sh --changed) is 0
 too; without it, it is 1: only a push to a working branch takes one.
+Given a detached job's log (gate-push's, the sweep's), it reads the verify
+log the job names, takes a gate-push job's SCOPED PASS as a pass, and fails
+when the job itself exited non-zero (check-detach.sh holds both).
 """
 import re
 import sys
@@ -25,6 +28,23 @@ if "--tail" in args:
     del args[i:i + 2]
 log = Path(args[0] if args else "build/verify.log")
 lines = log.read_text(errors="replace").splitlines()
+
+# A detached job's log (CCV-JOB-PID: gate-push, the sweep, make-release)
+# holds no "== result ==" of its own: it names the verify log it ran
+# ("(log: <path>)"). Summarize that, and hold the job's own exit too: a gate
+# that passed under a push that failed is not a pass (IN, 2026-12-12).
+job = next((l for l in lines if l.startswith("CCV-JOB-PID ")), None)
+job_lines, job_exit = [], None
+if job and not any(l.strip() == "== result ==" for l in lines):
+    named = [m for l in lines for m in re.findall(r"\(log: (\S+\.log)\)", l)]
+    job_lines = [l for l in lines if re.match(r"^[\w-]+: ", l) and not l.startswith("CCV-JOB")]
+    m = next((re.match(r"CCV-JOB-EXIT (\d+)", l) for l in lines if l.startswith("CCV-JOB-EXIT")), None)
+    job_exit = int(m.group(1)) if m else None
+    scoped = scoped or "gate-push.sh" in job
+    if named and Path(named[-1]).is_file():
+        print(f"job: {log}" + (f" (exit {job_exit})" if job_exit is not None else " (still running, or killed)"))
+        log = Path(named[-1])
+        lines = log.read_text(errors="replace").splitlines()
 
 result = None
 for i, l in enumerate(lines):
@@ -58,4 +78,11 @@ if result is None:
 # sections over: "RESUMED PASS (...)" counts as its plain form.
 res = re.sub(r"^RESUMED ", "", result or "")
 ok = re.match(r"PASS( \(|$)", res) is not None or (scoped and res.startswith("SCOPED PASS"))
+if job_lines:
+    tailj = [l for l in job_lines if not l.startswith("gate: ")][-3:]
+    for l in tailj:
+        print("  " + l[:200])
+if ok and job_exit not in (None, 0):
+    print(f"  the job itself exited {job_exit}: not a pass")
+    ok = False
 sys.exit(0 if ok else 1 if result else 2)

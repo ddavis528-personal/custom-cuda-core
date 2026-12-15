@@ -39,6 +39,14 @@
       "by": "OA",
       "date": "2026-10-23",
       "why": "a bypass read counted at its register's stage less its offset (OI's rev 189, OA's rev 212)"
+    },
+    "tbp_cy02h": {
+      "from": {
+        "tab_cy04h": 2
+      },
+      "by": "OA",
+      "date": "2026-10-23",
+      "why": "a bypass of a table tagged with its writer's stage: two stages on, three registers back (DI-208, IN 2026-12-12; the fixture's signer is the form's)"
     }
   }
 }

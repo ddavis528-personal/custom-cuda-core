@@ -11,8 +11,10 @@ module cg_fx_deep (
 );
   logic        rst_q, v_q;
   logic [15:0] acc_q, b_q, d_q;
-  wire         acc_en  = v_q;
-  wire         deep_en = (acc_q + b_q) == 16'hbeef;
+  logic         acc_en;
+  assign acc_en = v_q;
+  logic         deep_en;
+  assign deep_en = (acc_q + b_q) == 16'hbeef;
 
   always_ff @(posedge clk) begin
     rst_q <= rst;

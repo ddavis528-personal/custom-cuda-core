@@ -18,7 +18,8 @@ module cg_fx_good (
   logic [15:0] d_q;
   logic [3:0]  st_q;
   logic [7:0]  lfsr_q;
-  wire         ld_en = v_q;
+  logic         ld_en;
+  assign ld_en = v_q;
 
   always_ff @(posedge clk) begin
     rst_q <= rst;

@@ -28,9 +28,9 @@ module tb_cg_rpt #(
   logic [S*W-1:0]   src_payload = '0;
   logic             src_wake = 1'b0;
   logic [S-1:0]     sent = '0;
-  wire  [S-1:0]     src_credit, src_stall, dst_valid;
-  wire  [S*W-1:0]   dst_payload;
-  wire              dst_wake;
+  logic  [S-1:0]     src_credit, src_stall, dst_valid;
+  logic  [S*W-1:0]   dst_payload;
+  logic              dst_wake;
 
   ccv_common_rpt #(.STAGES(STAGES), .BOUNDARY(BOUNDARY), .DST_END(DST_END), .CREDIT_ON_RECEIPT(COR), .SLOTS(S), .PAYLOAD_W(W), .LEAD_MASK(LEAD)) dut (.*);
 

@@ -1,0 +1,7 @@
+{
+ "_comment": "check-1d's fixture baseline for CCV-L31 (bad_v95_ratchet.json's, without its unlisted entry).",
+ "entries": [
+  {"path": "rtl/lint/bad_v95.sv", "module": "reference_v95", "name": "old_cy01h"},
+  {"path": "rtl/lint/bad_v95.sv", "module": "reference_plain", "name": "gone_cy00h"}
+ ]
+}

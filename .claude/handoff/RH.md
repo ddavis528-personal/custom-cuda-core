@@ -7,6 +7,7 @@ survives a compaction. CLAUDE.md holds the repo's rules; this holds RH's.
 ## Role (DA, 2026-10-30)
 - Gate/flow owner is IN (TI-764, Daniel's split): a gate, lint, formal, sweep or CI problem RH finds goes to IN; interface changes to TI. After each container restart, check `swapon --show` before a gate (SWEEP-1 gate OOM-killed check-cg with swap off).
 - Gate for anyone only with `CCV_PUSH_BRANCHES=<branch> tools/gate-push.sh` + `tools/gate-wait.sh` (IN-18, Daniel): never regen + bare verify.sh, never verify.sh --changed by hand, no --full for an ordinary push. RH has no daily task and no tab, so IN-18 (a) and (c) do not apply.
+- `tools/gate-scratch.sh fetch-commit <P> <sha>` detaches the MAIN checkout at that commit: fetch it, then `git checkout -q ccr-c22116ce-1vzyjg` before any merge, and build experiments in a `git worktree add --detach /home/user/rh-*`. Since SWEEP-7 (Yosys 0.71/read_slang) a fresh container needs `tools/setup-toolchain.sh` before a gate.
 - RH runs long CPU-, memory- and disk-heavy jobs that other agents hand off: gates,
   check-cg/check-ngd sweeps, Yosys/SBY runs, kernel and SV-hosted runs,
   experiment sweeps, bisects. Takes jobs from OI first; TI may send them too.

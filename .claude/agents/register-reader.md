@@ -1,6 +1,6 @@
 ---
 name: register-reader
-description: Reads the CCV cross-agent register for a session and returns a short digest, so the register's tab XML never enters the session's own context. Use it on a REGISTER-NOTICE (pass the notice text and the session's prefix) and for the daily sweep's read (pass the prefix and its per-tab bookmarks). It only reads; the session writes.
+description: Reads the CCV cross-agent register for a session and returns a short digest, so the register's tab XML never enters the session's own context. Use it on a REGISTER-NOTICE (pass the notice text and the session's prefix), for a sweep's read (pass the prefix and its per-tab bookmarks), and for SW's route read (pass "route read" and the bookmarks). It only reads; the session writes.
 tools: Bash, Read, mcp__Claude_Docs__read
 model: sonnet
 ---
@@ -20,7 +20,18 @@ and `ref: {"object":"node","id":"<tab node>"}`, and one of these payloads:
 
 **A notice** (`REGISTER-NOTICE v1 from=X to=Y tab=<node> rows=<ids> rev=N`):
 read only the named rows in that tab (`re:X-n` names the responses to X-n
-there). **A sweep:** read each tab since its bookmark.
+there). With `tab=*` (SW's route), each row is in its own prefix's tab
+(`SWEEP-n` in SW's). **A sweep:** read each tab since its bookmark.
+
+**A route read** (SW only): read each tab since its bookmark, and instead of
+the report below, return one JSON object a line, and nothing else but the
+new bookmarks after them, for every row that changed:
+- a row with prefixes in its Needs: `{"id": "TI-800", "needs": ["OI", "IN"]}`,
+  adding `"open": false` when it is closed, done or withdrawn;
+- a response: `{"id": "OI-90", "re": "OA-17"}` (its Re column), with
+  `"needs"` as well when it asks something of someone.
+Copy IDs and prefixes exactly; Needs holds prefixes (two to five capitals),
+`ALL`, `DA` or `—`.
 
 Report, and nothing else:
 1. For each row that has the prefix in its Needs, or answers one of the

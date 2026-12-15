@@ -15,7 +15,8 @@ module cg_fx_big (
   logic        rst_q, v_q;
   logic [15:0] s_q [32];
   logic [7:0]  idle_q;
-  wire         sh_en = v_q;
+  logic         sh_en;
+  assign sh_en = v_q;
 
   always_ff @(posedge clk) begin
     rst_q <= rst;
