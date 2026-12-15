@@ -74,7 +74,8 @@ module ccv_common_cr_src #(
   // so no enable can come from this module's own flops (CG-5).
   logic          spend, in_range;
   logic [SW-1:0] cr_q, cr_d, cr_rst;
-  wire           ok_q = cr_q[SW-1];
+  logic           ok_q;
+  assign ok_q = cr_q[SW-1];
   ccv_common_cr_nxt #(.DEPTH(DEPTH), .SPEND_W(1), .CRED_W(CRED_W), .REFUND_W(REFUND_W),
                       .NTHR(NTHR), .THRESH(THRESH), .LATE_COUNT(LATE)) u_nxt (
     .count_q(cr_q[CW-1:0]), .ok_q(ok_q), .spend_n(spend), .credit_in(credit_in),
@@ -113,7 +114,8 @@ module ccv_common_cr_src #(
     logic             valid_q;
     logic [LW-1:0]    lead_q;
     logic [PAY_W-1:0] pay_q;
-    wire              pay_en = valid_q;   // the payload follows valid
+    logic              pay_en;   // the payload follows valid
+    assign pay_en = valid_q;
     always_ff @(posedge clk) begin
       if (!rst_n) valid_q <= 1'b0;
       else        valid_q <= go;

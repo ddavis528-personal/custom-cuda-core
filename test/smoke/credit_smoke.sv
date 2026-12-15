@@ -57,7 +57,8 @@ module credit_smoke #(
   // registered: the consumer's stall flop drives this, and this drives the
   // producer's valid flop.
 `ifndef CCV_NEG_LATE_STALL
-  wire can_send = (credits != '0) && !ch_stall;
+  logic can_send;
+  assign can_send = (credits != '0) && !ch_stall;
 `else
   // NEGATIVE CONTROL ONLY -- the one-cycle-late stall this producer used to
   // have. tools/check-if.sh builds it to prove the stall-phase sweep can see
@@ -67,7 +68,8 @@ module credit_smoke #(
     if (!rst_n) stall_q <= 1'b0;
     else        stall_q <= ch_stall;
   end
-  wire can_send = (credits != '0) && !stall_q;
+  logic can_send;
+  assign can_send = (credits != '0) && !stall_q;
 `endif
 
   always_ff @(posedge clk) begin
