@@ -428,7 +428,7 @@ void Core::wakeStep() {
 }
 
 /// Every direction-1 command trails its wake's rise by CCV_WAKE_LAT, the
-/// level still high (re:PI-24 (1)); CCV_RAU_WAKE_LEAD=0 must trip it.
+/// level still high (re:PI-24 (1)); CCV_RAU_MIG_WAKE_LEAD=0 must trip it.
 void Core::wakeCheck(const Out &o) {
   if (!o.mig || o.mig->direction != 1) return;
   if (!wake_ || now_ - wake_rise_ < ccv::kWakeLat)
@@ -982,7 +982,7 @@ void Core::decideSlot(const In &in, Out &o) {
     (void)w;
     // re:PI-24: the trio's wake has led by CCV_WAKE_LAT - 1 cycles.
     // wake-no-lead: the control of the lead check (wakeCheck).
-    if (wake_age_ < (k_.brk == "wake-no-lead" ? 0u : k_.wake_lead)) {
+    if (wake_age_ < (k_.brk == "wake-no-lead" ? 0u : k_.mig_wake_lead)) {
       h_.hit("wake_lead_wait");
       return false;
     }

@@ -215,8 +215,11 @@ struct Knobs {
   /// re:PI-24 (WA rev 174, RAU tab rev 184): a restore-allocate waits until
   /// the trio's wake level is this many cycles old (CCV_WAKE_LAT - 1), so its
   /// direction-1 valid at t + 1 trails the rise by CCV_WAKE_LAT.
-  /// CCV_RAU_WAKE_LEAD may only lower it: 0 is the lead check's control.
-  unsigned wake_lead = ccv::kWakeLat - 1;
+  /// CCV_RAU_MIG_WAKE_LEAD may only lower it, and a lowered lead is a negative
+  /// control only (WA re:WI-121 (2)): it breaks the sender's CCV_WAKE_LAT
+  /// contract, so wakeCheck and ccv_common_chk_wake must fail it. The RTL
+  /// builds only the default.
+  unsigned mig_wake_lead = ccv::kWakeLat - 1;
   /// WI-65 G4 (a measurement, not a policy): the cycles a decision's view
   /// lags its registered state. A change that enables a decision (a ready
   /// join, a pending free, activate or bind, a tier-1 slot's release, the

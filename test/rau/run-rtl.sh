@@ -100,6 +100,16 @@ mutant_assert() {   # unit, CCV_MUT_ name, assertion[, bench args]: the mutated 
     say "$u mutant $m" "NOT CAUGHT by $n ($B/$u.$m.log)"; fail=1
   fi
 }
+mutant_seeds() {   # unit, CCV_MUT_ name, assertion, seeds...: built once, each seed must fail by that assertion
+  local u=$1 m=$2 n=$3 sd miss=; shift 3
+  if test/rau/cg-build.sh "$u" "$B/$u.$m" "$m" >"$B/$u.$m.build.log" 2>&1; then
+    for sd in "$@"; do
+      if "$B/$u.$m/tb" --seed "$sd" >"$B/$u.$m.s$sd.log" 2>&1 || ! grep -q "CCV $n failed" "$B/$u.$m.s$sd.log"; then miss="$miss $sd"; fi
+    done
+  else miss=build; fi
+  if [ -z "$miss" ]; then say "$u mutant $m (seeds $*)" "caught by $n"
+  else say "$u mutant $m (seeds $*)" "NOT CAUGHT by $n:$miss ($B/$u.$m.*.log)"; fail=1; fi
+}
 mutant_first() {   # unit, CCV_MUT_ name, bench check: the mutated bench's first failure is that check's mismatch
   local u=$1 m=$2 n=$3
   if test/rau/cg-build.sh "$u" "$B/$u.$m" "$m" >"$B/$u.$m.build.log" 2>&1 &&
@@ -155,4 +165,5 @@ bench rau_ctx_conc0 test/rau/cg-build.sh rau_ctx_conc0 "$B/rau_ctx_conc0" -- "$B
 # re:WI-65 (4): the demote counts first. Since the wake lead (re:PI-24) the mutant's
 # double send trips cr_bound first on some seeds (1, 4, 5, 7, 8) and mig_cap on others (2, 3, 6).
 mutant_assert rau_ctx_conc0 CCV_MUT_CAP_NO_DEMOTE mig_cap --seed 2
+mutant_seeds rau_ctx_conc0 CCV_MUT_CAP_NO_DEMOTE cr_bound 1 4 5 7 8   # WA re:WI-121: the other seeds
 exit $fail
