@@ -423,7 +423,10 @@ def route(r, state, digest):
     n = st.get("route", 0) + 1
     st["route"] = n
     pend, routed = st.setdefault("pending", {}), st.setdefault("routed", {})
-    reachable = {k for k, v in r["agents"].items() if v.get("session")} - OWN_TIMER
+    # A prefix with a session but no tab (RH, which reports to OI and TI by
+    # message) cannot answer a row in the register: ringing it would leave
+    # the row pending for ever (SW-13).
+    reachable = {k for k, v in r["agents"].items() if v.get("session") and v.get("tab")} - OWN_TIMER
     ring = {}
 
     def add(rid, ps):
@@ -494,11 +497,12 @@ def route_selftest():
                                      ("TI", "OI", "OA", "CP", "SW", "IN", "WA")}}
     r["agents"]["DA"] = {"session": None, "tab": "da"}
     r["agents"]["RH"] = {"session": None, "tab": None}
+    r["agents"]["XH"] = {"session": "s_XH", "tab": None}               # message-only (SW-13)
     day1 = [{"id": "DA-9", "needs": ["OI", "TI"]},                   # Daniel's: ring at once
             {"id": "CP-4", "needs": ["TI"]},                         # CP cannot ring: at once
             {"id": "RH-3", "needs": ["OI"]},                         # no session: at once
             {"id": "OA-17", "needs": ["OI"]},                        # OA rang: wait a route
-            {"id": "TI-800", "needs": ["OI", "OA", "IN", "RH"]},     # IN reads daily; RH no session
+            {"id": "TI-800", "needs": ["OI", "OA", "IN", "RH", "XH"]},  # IN reads daily; RH no session; XH no tab
             {"id": "WA-5", "needs": ["OI"]},
             {"id": "OA-18", "needs": ["TI"]},
             {"id": "TI-801", "needs": ["ALL"]}]
@@ -564,6 +568,7 @@ def route_selftest():
         "closing ignored": ('if d.get("open", True) is False:', 'if False:'),
         "ALL not expanded": ('if needs & {"ALL", "all", "*"}:', 'if False:'),
         "daily readers rung": ('} - OWN_TIMER', '}'),
+        "tab-less rung": (' and v.get("tab")} - OWN_TIMER', '} - OWN_TIMER'),
         "writer rings itself": ('needs - {by, "DA", "—", "-"}', 'needs - {"DA", "—", "-"}'),
         "never stuck": ('if n - e["seen"] >= STUCK]', 'if False]'),
     }

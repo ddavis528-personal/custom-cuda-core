@@ -17,8 +17,10 @@ Each writer still rings for its own rows (section 2). The route adds:
   the one that first saw it. Its writer's notice was lost, or the
   receiver's turn dropped it.
 - **Never:** the writer itself, DA, SW and IN (both read the register
-  daily on their own timers), a prefix with no session, or the same row
-  twice for the same agent. A row still unanswered three routes on is
+  daily on their own timers), a prefix with no session, a prefix with a
+  session but no roster tab (RH, which reports to OI and TI by message: it
+  cannot answer a row, so a ring would leave the row pending for ever;
+  SW-13), or the same row twice for the same agent. A row still unanswered three routes on is
   reported to Daniel in SW's report (`stuck:`), not rung again.
 
 A row is answered for an agent when that agent's tab has a response whose
