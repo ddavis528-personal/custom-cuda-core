@@ -313,7 +313,10 @@ STUCK = 3
 
 
 def owner_of(row_id):
-    m = re.match(r"^(?:re:)?([A-Z]{2,5})-\d+$", row_id)
+    # PREFIX-n, or "<TAB> rev N", the name register-reader gives a row with
+    # no ID (a response in MA, WA, WI, PI, RI, RA or TI; SW-12 (2)).
+    m = (re.match(r"^(?:re:)?([A-Z]{2,5})-\d+$", row_id)
+         or re.match(r"^([A-Z]{2,5}) rev \d+$", row_id))
     if not m:
         return None
     return "SW" if m.group(1) == "SWEEP" else m.group(1)
@@ -336,14 +339,19 @@ def route(r, state, digest):
                 ring.setdefault(q, []).append(rid)
                 routed.setdefault(rid, []).append(q)
 
+    # Every answer in this read, applied to the rows already pending and to
+    # the rows this read adds: a row answered in the same read window never
+    # rings (SW-12 (1)).
+    answered = {}
     for d in digest:
         if "re" in d:
-            by = d.get("by") or owner_of(d["id"])
-            e = pend.get(d["re"])
-            if e and by in e["needs"]:
-                e["needs"].remove(by)
-                if not e["needs"]:
-                    del pend[d["re"]]
+            answered.setdefault(d["re"], set()).add(d.get("by") or owner_of(d["id"]))
+    for rid, bys in answered.items():
+        e = pend.get(rid)
+        if e:
+            e["needs"] = [q for q in e["needs"] if q not in bys]
+            if not e["needs"]:
+                del pend[rid]
     for d in digest:
         if not d.get("needs"):
             continue
@@ -354,7 +362,7 @@ def route(r, state, digest):
         needs = set(d["needs"])
         if needs & {"ALL", "all", "*"}:
             needs = set(r["agents"])
-        needs = sorted(needs - {by, "DA", "—", "-"})
+        needs = sorted(needs - {by, "DA", "—", "-"} - answered.get(rid, set()))
         if by in IMMEDIATE or not r["agents"].get(by, {}).get("session"):
             add(rid, needs)
             needs = [q for q in needs if q in reachable]
@@ -393,7 +401,12 @@ def route_selftest():
             {"id": "TI-801", "needs": ["ALL"]}]
     day2 = [{"id": "OI-90", "re": "OA-17"},                          # OI answered OA-17
             {"id": "WA-5", "needs": ["OI"], "open": False},          # WA closed it
-            {"id": "OA-19", "needs": ["TI"]}]                        # new today: wait
+            {"id": "OA-19", "needs": ["TI"]},                        # new today: wait
+            {"id": "OA-20", "needs": ["TI", "OI"]},                  # answered in the same
+            {"id": "TI rev 9", "re": "OA-20"},                       # read: TI by its tab,
+            {"id": "OI-91", "re": "OA-20"},                          # OI by its ID (SW-12)
+            {"id": "RH-4", "needs": ["OI"]},                         # no session, but OI
+            {"id": "OI-92", "re": "RH-4"}]                           # answered it already
     day3, day4 = [], []
 
     def run(fn):
@@ -418,6 +431,9 @@ def route_selftest():
         return errs
 
     errs = run(route)
+    for rid, want in (("TI rev 9", "TI"), ("OA-20", "OA"), ("SWEEP-8", "SW"), ("TI rev", None)):
+        if owner_of(rid) != want:
+            errs.append(f"owner_of({rid!r}) is {owner_of(rid)}, want {want}")
     if errs:
         sys.exit("notice.py route selftest: " + "; ".join(errs))
     f = parse(route_notice(r, "OI", ["DA-9", "TI-800"], 3))
@@ -429,7 +445,9 @@ def route_selftest():
         "no-session writers wait": ('by in IMMEDIATE or not r["agents"].get(by, {}).get("session")', 'by in IMMEDIATE'),
         "today's rows rung": ('if e["seen"] < n:', 'if e["seen"] <= n:'),
         "rung again": ('q not in routed.get(rid, [])', 'True'),
-        "answers ignored": ('if e and by in e["needs"]:', 'if False:'),
+        "answers ignored": ('if e:\n', 'if False:\n'),
+        "same-read answers ignored": (' - answered.get(rid, set()))', ')'),
+        "tab-rev rows ownerless": ('.add(d.get("by") or owner_of(d["id"]))', '.add(d.get("by"))'),
         "closing ignored": ('if d.get("open", True) is False:', 'if False:'),
         "ALL not expanded": ('if needs & {"ALL", "all", "*"}:', 'if False:'),
         "daily readers rung": ('} - OWN_TIMER', '}'),
