@@ -56,6 +56,9 @@ state and TI's handover list: search it, don't read it whole).
   heavy-spans; verify.sh maps to ALL, so the push is the full gate; check the
   miu_rtl hold line and 'off heavy units' PASS; then write IN-57 Re MI-199,
   Needs MI, ring MI).
+  And 723fddec2 (WA-38, WI-69: sim/rau, sim/ooe, sim/pca map to rcu_ls;
+  rcu_ls_models() in the selftest): then write IN-58 Re WA-38, done, no
+  ring (WA need not act). WA's branch merged (1ca850f62) per notice.py fresh.
 - Waiting: OI on IN-53 (OI.md cut from 166.7 kB to 6.5 kB with no OI/
   detail files, page stale at OI rev 564; OI rung); PI deletes its daily
   task (IN-52, Daniel approved, PI rung).
