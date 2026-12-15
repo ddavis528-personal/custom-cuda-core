@@ -123,7 +123,7 @@ module ccv_top (
   logic cru_twake_valid;   // from cru
   logic [4:0] cru_twake_id;   // from cru
   logic [31:0] rau_dcu_clr;   // from rau
-  logic [2155:0] csr_reqs;   // csr_req, star from cru, its own omitted
+  logic [1715:0] csr_reqs;   // csr_req, star from cru, its own omitted
   logic [1495:0] csr_rsps;   // csr_rsp, star from cru, its own omitted
   logic [43:0] csr_credits;   // csr_credit, star from cru, its own omitted
 `ifdef CCV_CHECK
@@ -1478,7 +1478,7 @@ module ccv_top (
     .kill_epoch(kill_epoch),
     .kill_ack(kill_ack[0]),
     .kill_ack_epoch(kill_ack_epoch[0 +: 2]),
-    .csr_req(csr_reqs[0 +: 49]),
+    .csr_req(csr_reqs[0 +: 39]),
     .csr_rsp(csr_rsps[0 +: 34]),
     .csr_credit(csr_credits[0]),
     .fet_dec_instr_s0_valid(fet_dec_instr_s0_valid),
@@ -1636,7 +1636,7 @@ module ccv_top (
     .kill_epoch(kill_epoch),
     .kill_ack(kill_ack[1]),
     .kill_ack_epoch(kill_ack_epoch[2 +: 2]),
-    .csr_req(csr_reqs[49 +: 49]),
+    .csr_req(csr_reqs[39 +: 39]),
     .csr_rsp(csr_rsps[34 +: 34]),
     .csr_credit(csr_credits[1]),
     .fet_dec_instr_s0_valid(fet_dec_instr_s0_valid),
@@ -1726,7 +1726,7 @@ module ccv_top (
     .kill_epoch(kill_epoch),
     .kill_ack(kill_ack[2]),
     .kill_ack_epoch(kill_ack_epoch[4 +: 2]),
-    .csr_req(csr_reqs[98 +: 49]),
+    .csr_req(csr_reqs[78 +: 39]),
     .csr_rsp(csr_rsps[68 +: 34]),
     .csr_credit(csr_credits[2]),
     .ooe_fet_decq_credit_s0_valid(ooe_fet_decq_credit_s0_valid),
@@ -2022,7 +2022,7 @@ module ccv_top (
     .kill_epoch(kill_epoch),
     .kill_ack(kill_ack[3]),
     .kill_ack_epoch(kill_ack_epoch[6 +: 2]),
-    .csr_req(csr_reqs[147 +: 49]),
+    .csr_req(csr_reqs[117 +: 39]),
     .csr_rsp(csr_rsps[102 +: 34]),
     .csr_credit(csr_credits[3]),
     .ooe_rcu_issue_s0_valid(ooe_rcu_issue_s0_valid),
@@ -2567,7 +2567,7 @@ module ccv_top (
   ccv_lane_w u_lane_00 (
     .core_clk(core_clk),
     .rst_n(rst_n),
-    .csr_req(csr_reqs[196 +: 49]),
+    .csr_req(csr_reqs[156 +: 39]),
     .csr_rsp(csr_rsps[136 +: 34]),
     .csr_credit(csr_credits[4]),
     .rcu_lane_ops_valid(rcu_lane_ops_c00_valid),
@@ -2592,7 +2592,7 @@ module ccv_top (
   ccv_lane_w u_lane_01 (
     .core_clk(core_clk),
     .rst_n(rst_n),
-    .csr_req(csr_reqs[245 +: 49]),
+    .csr_req(csr_reqs[195 +: 39]),
     .csr_rsp(csr_rsps[170 +: 34]),
     .csr_credit(csr_credits[5]),
     .rcu_lane_ops_valid(rcu_lane_ops_c01_valid),
@@ -2617,7 +2617,7 @@ module ccv_top (
   ccv_lane_w u_lane_02 (
     .core_clk(core_clk),
     .rst_n(rst_n),
-    .csr_req(csr_reqs[294 +: 49]),
+    .csr_req(csr_reqs[234 +: 39]),
     .csr_rsp(csr_rsps[204 +: 34]),
     .csr_credit(csr_credits[6]),
     .rcu_lane_ops_valid(rcu_lane_ops_c02_valid),
@@ -2642,7 +2642,7 @@ module ccv_top (
   ccv_lane_w u_lane_03 (
     .core_clk(core_clk),
     .rst_n(rst_n),
-    .csr_req(csr_reqs[343 +: 49]),
+    .csr_req(csr_reqs[273 +: 39]),
     .csr_rsp(csr_rsps[238 +: 34]),
     .csr_credit(csr_credits[7]),
     .rcu_lane_ops_valid(rcu_lane_ops_c03_valid),
@@ -2667,7 +2667,7 @@ module ccv_top (
   ccv_lane_w u_lane_04 (
     .core_clk(core_clk),
     .rst_n(rst_n),
-    .csr_req(csr_reqs[392 +: 49]),
+    .csr_req(csr_reqs[312 +: 39]),
     .csr_rsp(csr_rsps[272 +: 34]),
     .csr_credit(csr_credits[8]),
     .rcu_lane_ops_valid(rcu_lane_ops_c04_valid),
@@ -2692,7 +2692,7 @@ module ccv_top (
   ccv_lane_w u_lane_05 (
     .core_clk(core_clk),
     .rst_n(rst_n),
-    .csr_req(csr_reqs[441 +: 49]),
+    .csr_req(csr_reqs[351 +: 39]),
     .csr_rsp(csr_rsps[306 +: 34]),
     .csr_credit(csr_credits[9]),
     .rcu_lane_ops_valid(rcu_lane_ops_c05_valid),
@@ -2717,7 +2717,7 @@ module ccv_top (
   ccv_lane_w u_lane_06 (
     .core_clk(core_clk),
     .rst_n(rst_n),
-    .csr_req(csr_reqs[490 +: 49]),
+    .csr_req(csr_reqs[390 +: 39]),
     .csr_rsp(csr_rsps[340 +: 34]),
     .csr_credit(csr_credits[10]),
     .rcu_lane_ops_valid(rcu_lane_ops_c06_valid),
@@ -2742,7 +2742,7 @@ module ccv_top (
   ccv_lane_w u_lane_07 (
     .core_clk(core_clk),
     .rst_n(rst_n),
-    .csr_req(csr_reqs[539 +: 49]),
+    .csr_req(csr_reqs[429 +: 39]),
     .csr_rsp(csr_rsps[374 +: 34]),
     .csr_credit(csr_credits[11]),
     .rcu_lane_ops_valid(rcu_lane_ops_c07_valid),
@@ -2767,7 +2767,7 @@ module ccv_top (
   ccv_lane_w u_lane_08 (
     .core_clk(core_clk),
     .rst_n(rst_n),
-    .csr_req(csr_reqs[588 +: 49]),
+    .csr_req(csr_reqs[468 +: 39]),
     .csr_rsp(csr_rsps[408 +: 34]),
     .csr_credit(csr_credits[12]),
     .rcu_lane_ops_valid(rcu_lane_ops_c08_valid),
@@ -2792,7 +2792,7 @@ module ccv_top (
   ccv_lane_w u_lane_09 (
     .core_clk(core_clk),
     .rst_n(rst_n),
-    .csr_req(csr_reqs[637 +: 49]),
+    .csr_req(csr_reqs[507 +: 39]),
     .csr_rsp(csr_rsps[442 +: 34]),
     .csr_credit(csr_credits[13]),
     .rcu_lane_ops_valid(rcu_lane_ops_c09_valid),
@@ -2817,7 +2817,7 @@ module ccv_top (
   ccv_lane_w u_lane_10 (
     .core_clk(core_clk),
     .rst_n(rst_n),
-    .csr_req(csr_reqs[686 +: 49]),
+    .csr_req(csr_reqs[546 +: 39]),
     .csr_rsp(csr_rsps[476 +: 34]),
     .csr_credit(csr_credits[14]),
     .rcu_lane_ops_valid(rcu_lane_ops_c10_valid),
@@ -2842,7 +2842,7 @@ module ccv_top (
   ccv_lane_w u_lane_11 (
     .core_clk(core_clk),
     .rst_n(rst_n),
-    .csr_req(csr_reqs[735 +: 49]),
+    .csr_req(csr_reqs[585 +: 39]),
     .csr_rsp(csr_rsps[510 +: 34]),
     .csr_credit(csr_credits[15]),
     .rcu_lane_ops_valid(rcu_lane_ops_c11_valid),
@@ -2867,7 +2867,7 @@ module ccv_top (
   ccv_lane_w u_lane_12 (
     .core_clk(core_clk),
     .rst_n(rst_n),
-    .csr_req(csr_reqs[784 +: 49]),
+    .csr_req(csr_reqs[624 +: 39]),
     .csr_rsp(csr_rsps[544 +: 34]),
     .csr_credit(csr_credits[16]),
     .rcu_lane_ops_valid(rcu_lane_ops_c12_valid),
@@ -2892,7 +2892,7 @@ module ccv_top (
   ccv_lane_w u_lane_13 (
     .core_clk(core_clk),
     .rst_n(rst_n),
-    .csr_req(csr_reqs[833 +: 49]),
+    .csr_req(csr_reqs[663 +: 39]),
     .csr_rsp(csr_rsps[578 +: 34]),
     .csr_credit(csr_credits[17]),
     .rcu_lane_ops_valid(rcu_lane_ops_c13_valid),
@@ -2917,7 +2917,7 @@ module ccv_top (
   ccv_lane_w u_lane_14 (
     .core_clk(core_clk),
     .rst_n(rst_n),
-    .csr_req(csr_reqs[882 +: 49]),
+    .csr_req(csr_reqs[702 +: 39]),
     .csr_rsp(csr_rsps[612 +: 34]),
     .csr_credit(csr_credits[18]),
     .rcu_lane_ops_valid(rcu_lane_ops_c14_valid),
@@ -2942,7 +2942,7 @@ module ccv_top (
   ccv_lane_w u_lane_15 (
     .core_clk(core_clk),
     .rst_n(rst_n),
-    .csr_req(csr_reqs[931 +: 49]),
+    .csr_req(csr_reqs[741 +: 39]),
     .csr_rsp(csr_rsps[646 +: 34]),
     .csr_credit(csr_credits[19]),
     .rcu_lane_ops_valid(rcu_lane_ops_c15_valid),
@@ -2967,7 +2967,7 @@ module ccv_top (
   ccv_lane_w u_lane_16 (
     .core_clk(core_clk),
     .rst_n(rst_n),
-    .csr_req(csr_reqs[980 +: 49]),
+    .csr_req(csr_reqs[780 +: 39]),
     .csr_rsp(csr_rsps[680 +: 34]),
     .csr_credit(csr_credits[20]),
     .rcu_lane_ops_valid(rcu_lane_ops_c16_valid),
@@ -2992,7 +2992,7 @@ module ccv_top (
   ccv_lane_w u_lane_17 (
     .core_clk(core_clk),
     .rst_n(rst_n),
-    .csr_req(csr_reqs[1029 +: 49]),
+    .csr_req(csr_reqs[819 +: 39]),
     .csr_rsp(csr_rsps[714 +: 34]),
     .csr_credit(csr_credits[21]),
     .rcu_lane_ops_valid(rcu_lane_ops_c17_valid),
@@ -3017,7 +3017,7 @@ module ccv_top (
   ccv_lane_w u_lane_18 (
     .core_clk(core_clk),
     .rst_n(rst_n),
-    .csr_req(csr_reqs[1078 +: 49]),
+    .csr_req(csr_reqs[858 +: 39]),
     .csr_rsp(csr_rsps[748 +: 34]),
     .csr_credit(csr_credits[22]),
     .rcu_lane_ops_valid(rcu_lane_ops_c18_valid),
@@ -3042,7 +3042,7 @@ module ccv_top (
   ccv_lane_w u_lane_19 (
     .core_clk(core_clk),
     .rst_n(rst_n),
-    .csr_req(csr_reqs[1127 +: 49]),
+    .csr_req(csr_reqs[897 +: 39]),
     .csr_rsp(csr_rsps[782 +: 34]),
     .csr_credit(csr_credits[23]),
     .rcu_lane_ops_valid(rcu_lane_ops_c19_valid),
@@ -3067,7 +3067,7 @@ module ccv_top (
   ccv_lane_w u_lane_20 (
     .core_clk(core_clk),
     .rst_n(rst_n),
-    .csr_req(csr_reqs[1176 +: 49]),
+    .csr_req(csr_reqs[936 +: 39]),
     .csr_rsp(csr_rsps[816 +: 34]),
     .csr_credit(csr_credits[24]),
     .rcu_lane_ops_valid(rcu_lane_ops_c20_valid),
@@ -3092,7 +3092,7 @@ module ccv_top (
   ccv_lane_w u_lane_21 (
     .core_clk(core_clk),
     .rst_n(rst_n),
-    .csr_req(csr_reqs[1225 +: 49]),
+    .csr_req(csr_reqs[975 +: 39]),
     .csr_rsp(csr_rsps[850 +: 34]),
     .csr_credit(csr_credits[25]),
     .rcu_lane_ops_valid(rcu_lane_ops_c21_valid),
@@ -3117,7 +3117,7 @@ module ccv_top (
   ccv_lane_w u_lane_22 (
     .core_clk(core_clk),
     .rst_n(rst_n),
-    .csr_req(csr_reqs[1274 +: 49]),
+    .csr_req(csr_reqs[1014 +: 39]),
     .csr_rsp(csr_rsps[884 +: 34]),
     .csr_credit(csr_credits[26]),
     .rcu_lane_ops_valid(rcu_lane_ops_c22_valid),
@@ -3142,7 +3142,7 @@ module ccv_top (
   ccv_lane_w u_lane_23 (
     .core_clk(core_clk),
     .rst_n(rst_n),
-    .csr_req(csr_reqs[1323 +: 49]),
+    .csr_req(csr_reqs[1053 +: 39]),
     .csr_rsp(csr_rsps[918 +: 34]),
     .csr_credit(csr_credits[27]),
     .rcu_lane_ops_valid(rcu_lane_ops_c23_valid),
@@ -3167,7 +3167,7 @@ module ccv_top (
   ccv_lane_w u_lane_24 (
     .core_clk(core_clk),
     .rst_n(rst_n),
-    .csr_req(csr_reqs[1372 +: 49]),
+    .csr_req(csr_reqs[1092 +: 39]),
     .csr_rsp(csr_rsps[952 +: 34]),
     .csr_credit(csr_credits[28]),
     .rcu_lane_ops_valid(rcu_lane_ops_c24_valid),
@@ -3192,7 +3192,7 @@ module ccv_top (
   ccv_lane_w u_lane_25 (
     .core_clk(core_clk),
     .rst_n(rst_n),
-    .csr_req(csr_reqs[1421 +: 49]),
+    .csr_req(csr_reqs[1131 +: 39]),
     .csr_rsp(csr_rsps[986 +: 34]),
     .csr_credit(csr_credits[29]),
     .rcu_lane_ops_valid(rcu_lane_ops_c25_valid),
@@ -3217,7 +3217,7 @@ module ccv_top (
   ccv_lane_w u_lane_26 (
     .core_clk(core_clk),
     .rst_n(rst_n),
-    .csr_req(csr_reqs[1470 +: 49]),
+    .csr_req(csr_reqs[1170 +: 39]),
     .csr_rsp(csr_rsps[1020 +: 34]),
     .csr_credit(csr_credits[30]),
     .rcu_lane_ops_valid(rcu_lane_ops_c26_valid),
@@ -3242,7 +3242,7 @@ module ccv_top (
   ccv_lane_w u_lane_27 (
     .core_clk(core_clk),
     .rst_n(rst_n),
-    .csr_req(csr_reqs[1519 +: 49]),
+    .csr_req(csr_reqs[1209 +: 39]),
     .csr_rsp(csr_rsps[1054 +: 34]),
     .csr_credit(csr_credits[31]),
     .rcu_lane_ops_valid(rcu_lane_ops_c27_valid),
@@ -3267,7 +3267,7 @@ module ccv_top (
   ccv_lane_w u_lane_28 (
     .core_clk(core_clk),
     .rst_n(rst_n),
-    .csr_req(csr_reqs[1568 +: 49]),
+    .csr_req(csr_reqs[1248 +: 39]),
     .csr_rsp(csr_rsps[1088 +: 34]),
     .csr_credit(csr_credits[32]),
     .rcu_lane_ops_valid(rcu_lane_ops_c28_valid),
@@ -3292,7 +3292,7 @@ module ccv_top (
   ccv_lane_w u_lane_29 (
     .core_clk(core_clk),
     .rst_n(rst_n),
-    .csr_req(csr_reqs[1617 +: 49]),
+    .csr_req(csr_reqs[1287 +: 39]),
     .csr_rsp(csr_rsps[1122 +: 34]),
     .csr_credit(csr_credits[33]),
     .rcu_lane_ops_valid(rcu_lane_ops_c29_valid),
@@ -3317,7 +3317,7 @@ module ccv_top (
   ccv_lane_w u_lane_30 (
     .core_clk(core_clk),
     .rst_n(rst_n),
-    .csr_req(csr_reqs[1666 +: 49]),
+    .csr_req(csr_reqs[1326 +: 39]),
     .csr_rsp(csr_rsps[1156 +: 34]),
     .csr_credit(csr_credits[34]),
     .rcu_lane_ops_valid(rcu_lane_ops_c30_valid),
@@ -3342,7 +3342,7 @@ module ccv_top (
   ccv_lane_w u_lane_31 (
     .core_clk(core_clk),
     .rst_n(rst_n),
-    .csr_req(csr_reqs[1715 +: 49]),
+    .csr_req(csr_reqs[1365 +: 39]),
     .csr_rsp(csr_rsps[1190 +: 34]),
     .csr_credit(csr_credits[35]),
     .rcu_lane_ops_valid(rcu_lane_ops_c31_valid),
@@ -3373,7 +3373,7 @@ module ccv_top (
     .kill_ack(kill_ack[4]),
     .kill_ack_epoch(kill_ack_epoch[8 +: 2]),
     .slot_guar(slot_guar),
-    .csr_req(csr_reqs[1764 +: 49]),
+    .csr_req(csr_reqs[1404 +: 39]),
     .csr_rsp(csr_rsps[1224 +: 34]),
     .csr_credit(csr_credits[36]),
     .rcu_miu_addr_s0_valid(rcu_miu_addr_s0_valid),
@@ -3670,7 +3670,7 @@ module ccv_top (
     .kill_epoch(kill_epoch),
     .kill_ack(kill_ack[5]),
     .kill_ack_epoch(kill_ack_epoch[10 +: 2]),
-    .csr_req(csr_reqs[1813 +: 49]),
+    .csr_req(csr_reqs[1443 +: 39]),
     .csr_rsp(csr_rsps[1258 +: 34]),
     .csr_credit(csr_credits[37]),
     .miu_spm_req_s0_valid(miu_spm_req_s0_valid),
@@ -3741,7 +3741,7 @@ module ccv_top (
     .dcu_mwake_valid(dcu_mwake_valid),
     .dcu_mwake_id(dcu_mwake_id),
     .rau_dcu_clr(rau_dcu_clr),
-    .csr_req(csr_reqs[1862 +: 49]),
+    .csr_req(csr_reqs[1482 +: 39]),
     .csr_rsp(csr_rsps[1292 +: 34]),
     .csr_credit(csr_credits[38]),
     .miu_dcu_req_s0_valid(miu_dcu_req_s0_valid),
@@ -3865,7 +3865,7 @@ module ccv_top (
   ccv_mlc_w u_mlc (
     .core_clk(core_clk),
     .rst_n(rst_n),
-    .csr_req(csr_reqs[1911 +: 49]),
+    .csr_req(csr_reqs[1521 +: 39]),
     .csr_rsp(csr_rsps[1326 +: 34]),
     .csr_credit(csr_credits[39]),
     .dcu_mlc_req_valid(dcu_mlc_req_valid),
@@ -3936,7 +3936,7 @@ module ccv_top (
     .cru_twake_valid(cru_twake_valid),
     .cru_twake_id(cru_twake_id),
     .rau_dcu_clr(rau_dcu_clr),
-    .csr_req(csr_reqs[1960 +: 49]),
+    .csr_req(csr_reqs[1560 +: 39]),
     .csr_rsp(csr_rsps[1360 +: 34]),
     .csr_credit(csr_credits[40]),
     .rau_fet_launch_valid(rau_fet_launch_valid),
@@ -4072,7 +4072,7 @@ module ccv_top (
     .dcu_mwake_id(dcu_mwake_id),
     .cru_twake_valid(cru_twake_valid),
     .cru_twake_id(cru_twake_id),
-    .csr_req(csr_reqs[2009 +: 49]),
+    .csr_req(csr_reqs[1599 +: 39]),
     .csr_rsp(csr_rsps[1394 +: 34]),
     .csr_credit(csr_credits[41]),
     .ooe_syu_bar_valid(ooe_syu_bar_valid),
@@ -4126,7 +4126,7 @@ module ccv_top (
     .kill_epoch(kill_epoch),
     .kill_ack(kill_ack[7]),
     .kill_ack_epoch(kill_ack_epoch[14 +: 2]),
-    .csr_req(csr_reqs[2058 +: 49]),
+    .csr_req(csr_reqs[1638 +: 39]),
     .csr_rsp(csr_rsps[1428 +: 34]),
     .csr_credit(csr_credits[42]),
     .rcu_pca_mig_valid(rcu_pca_mig_valid),
@@ -4277,7 +4277,7 @@ module ccv_top (
   ccv_exb_w u_exb (
     .core_clk(core_clk),
     .rst_n(rst_n),
-    .csr_req(csr_reqs[2107 +: 49]),
+    .csr_req(csr_reqs[1677 +: 39]),
     .csr_rsp(csr_rsps[1462 +: 34]),
     .csr_credit(csr_credits[43]),
     .mlc_exb_req_valid(mlc_exb_req_valid),

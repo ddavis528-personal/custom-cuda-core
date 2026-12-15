@@ -24,7 +24,7 @@
   output logic [4:0] cru_twake_id,
   input  logic [48:0] csr_req,
   // csr_req of every other block instance, by instance index, cru's own omitted
-  output logic [2155:0] csr_reqs,
+  output logic [1715:0] csr_reqs,
   output logic [33:0] csr_rsp,
   // csr_rsp of every other block instance, by instance index, cru's own omitted
   input  logic [1495:0] csr_rsps,

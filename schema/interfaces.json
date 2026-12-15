@@ -223,12 +223,13 @@
     {
       "name": "csr_req",
       "dir": "in",
-      "width": "CCV_L_W_CSR_ADDR+CCV_W_CSR+1",
-      "doc": "Address, write data, write enable, from CRU, which owns the CSR fabric. CRU's own csr ports are the host side. Width: address + data + write enable. The address is params/csr_map.json's: [15:8] the instance, [7:2] the word (Q-59; AR 519-521). The slot side narrows to the 6-bit word when CRU's host port gets a width of its own (TI-801 (2)); until then every csr_req carries the host's 16 bits.",
+      "width": "CCV_L_W_CSR_WORD+CCV_W_CSR+1",
+      "doc": "{word, write data, write enable}, from CRU, which owns the CSR fabric. Width: address + data + write enable. A slot's address is the 6-bit word in its own window, the host address's [7:2] (params/csr_map.json; Q-59, AR 519-521, TI-801 (2)). CRU's own csr ports are the host side, and its csr_req there is host_width: the full host address [15:8] instance, [7:2] word, [1:0] zero, which CRU decodes to pick the slot.",
       "fabric": {
         "kind": "star",
         "owner": "cru",
-        "port": "csr_reqs"
+        "port": "csr_reqs",
+        "host_width": "CCV_L_W_CSR_ADDR+CCV_W_CSR+1"
       }
     },
     {

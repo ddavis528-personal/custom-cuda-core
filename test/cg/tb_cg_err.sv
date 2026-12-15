@@ -20,7 +20,7 @@ module tb_cg_err;
   logic [N*ROW_W-1:0] ev_row = '0;
   logic [N*SYN_W-1:0] ev_syn = '0;
   logic               csr_v = 1'b0;
-  logic [48:0]        csr_req = '0;
+  logic [ccv_prelim_pkg::CCV_L_W_CSR_WORD+32:0] csr_req = '0;   // {word, data, we}
   logic  [33:0]        csr_rsp;
   logic                csr_credit, ce_alert, inj_two;
   logic  [N-1:0]       inj_go;
@@ -82,11 +82,11 @@ module tb_cg_err;
       // The CSR request: its payload the cycle after csr_v.
       if (req_next) begin
         case (rnd() % 8)
-          0, 1, 2, 3: begin csr_req = {16'(rd_w), 32'(rnd()), 1'b0}; rd_w = (rd_w + 1) % 5; end
+          0, 1, 2, 3: begin csr_req = {6'(rd_w), 32'(rnd()), 1'b0}; rd_w = (rd_w + 1) % 5; end
           4: csr_req = {16'd2, 32'd0, 1'b1};
           5: csr_req = {16'd4, 32'(rnd() % 400) | (chance(300) ? 32'h1_0000 : 32'h0) |
                         (32'(rnd() % 16) << 20) | (32'(rnd() % 2) << 17), 1'b1};
-          default: csr_req = {16'(rnd() % 2), 32'd0, 1'b1};
+          default: csr_req = {6'(rnd() % 2), 32'd0, 1'b1};
         endcase
       end
       req_next = 1'b0;

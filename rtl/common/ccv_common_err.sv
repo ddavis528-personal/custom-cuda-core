@@ -83,8 +83,8 @@ module ccv_common_err #(
   parameter int ROW_W = 9,       // row bits, at most 32
   parameter int SYN_W = 9,       // syndrome bits, at most 16
   parameter int CNT_W = 16,      // counter bits, at most 32
-  parameter int BASE = 0,        // CSR word address of CE_COUNT
-  localparam int AW = ccv_prelim_pkg::CCV_L_W_CSR_ADDR,
+  parameter int BASE = 0,        // CE_COUNT's word in the block's window
+  localparam int AW = ccv_prelim_pkg::CCV_L_W_CSR_WORD,   // a slot's word (TI-801 (2))
   localparam int DW = ccv_params_pkg::CCV_W_CSR,
   localparam int PW = $clog2(N + 1),
   localparam int IW = $clog2(N),
