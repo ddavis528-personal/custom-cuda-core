@@ -1624,7 +1624,6 @@ void Core::takeBeat(const Beat &b) {
     stage_.bar_count = unsigned((d >> 27) & 0x1f);
     stage_.granules = unsigned((d >> 32) & 0x7ff);
     stage_tag_ = stage_.tag;
-    if (stage_.tag == kTagNone) fail("grid tag all ones (reserved)");
     if ((d >> 43) & 0xf) fail("grid stride %u, which v1 asserts zero (WA-20 (13))", unsigned((d >> 43) & 0xf));
     break;
   case 1:
@@ -1672,7 +1671,12 @@ void Core::takeBeat(const Beat &b) {
   if (g.T == 0 || g.warps() > kCtx) cause = kErrT;
   else if (g.granules > kGranules) cause = kErrSpm;
   else if (g.bar_count > kBarsPerCta) cause = kErrBar;
-  else {
+  else if (g.tag == kTagNone) {
+    // the machine check's tag: CRU never sends it, and RAU refuses it as a
+    // tag it cannot take, so no grid ever holds it (WA re:TI-791, RAU rev 181)
+    cause = kErrTag;
+    ++stat_["launch_error_tag_reserved"];
+  } else {
     for (const Seen &x : seen_)
       if (x.live && x.tag == g.tag) cause = kErrTag;
     if (cause < 0 && stage_asid_ != cfg_.asid) cause = kErrAsid;

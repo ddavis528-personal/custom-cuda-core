@@ -286,7 +286,7 @@ Each is in the tab; this list is where to find it.
 
 | Obligation | Tab section, and the rows |
 |---|---|
-| Grid intake: nine beats into staging, a credit back per beat; the intake checks in order, cause 0 T (T = 0 included), 1 SPM, 2 barriers, 3 a live tag, 4 an ASID not cfg's; `first_ctaid` from beat 1 [63:32] and the stride from beat 0 [46:43]; the all-ones tag refused; accepted, error, and a 0-CTA grid accepted then done; CRU's count falls at beat 0; a kill during intake | Flows, Grid intake; WA-6, WA-17 (4), WA-18 (1) and (2), WA-20 (3) to (5), (e), WA-27, AR 469, AR 475, AR 476, AR 479 |
+| Grid intake: nine beats into staging, a credit back per beat; the intake checks in order, cause 0 T (T = 0 included), 1 SPM, 2 barriers, 3 a live tag, 4 an ASID not cfg's; `first_ctaid` from beat 1 [63:32] and the stride from beat 0 [46:43]; the all-ones tag refused with cause 3, the run going on; accepted, error, and a 0-CTA grid accepted then done; CRU's count falls at beat 0; a kill during intake | Flows, Grid intake; WA-6, WA-17 (4), WA-18 (1) and (2), WA-20 (3) to (5), (e), WA-27, AR 469, AR 475, AR 476, AR 479 |
 | Whole-CTA admission, in order and never past the head (the grid order FIFO): the lowest free contexts in `warp_in_cta` order, any free context being legal for %lanectx; a CTA slot, the SPM first fit of 9 candidates in a fixed order, the first free barrier run. A fixed 9-cycle search, re-checked in its last cycle, restarted only on a resource-free event. RETIRING and ZEROING intervals are dirty. PF-57: beat 0 to the first `fet_launch` in 40 cycles or fewer; PF-58: a retire to the next admission in 64 or fewer, zeroing excluded | Flows, Admission; WA-2, WA-4, WA-8, WA-25 (a), (6), AR 468, AR 479 (14) |
 | Launch: credits on `ooe_alloc` and `fet_launch`, and on `miu_cta` and `syu_alloc` for a CTA's first warp; `ooe_alloc` with the dispatch state, `fet_launch` one cycle later even through a kill; `miu_cta` and `syu_alloc` alloc together, in inclusive bytes, with an empty region as base 128 and limit 0; the `CCV_LAT_FET_SLOT_SLACK` require | Flows, Launch; WA-10 (16), WA-21 (b), (c), (16), WA-24 (c), AR 473 (b), AR 480 |
 | Demotion: the decode (`fault_taken` > `exited` > trigger; `stalled` = 1, MLC with `mlc_miss_seen`, barrier without it); a stale trigger dropped; the six conditions, each decline its own bin, the sixth the command credits; occmo3 with `memops_out`, which reads 0 until OI drives it; P on an MLC trigger only, with `restored` = 1; the place reserved at the demote send; the migration cap counted from the demote send | Flows, Demotion; Policy, Residency guard; OA 585, RA-28, DA rev 139, WA-21 (f), WA-22 (a) to (d), OI-305 |
@@ -310,12 +310,15 @@ tab, not a copy. In outline:
   - an input about a context in a state that cannot take it, and a second
     `exited` for one exit;
   - a `zero_done` with nothing outstanding, or not the zero FIFO's head;
-  - grid beats out of order, or the all-ones tag;
+  - grid beats out of order;
   - a broken Deadlock-freedom invariant;
   - at the end of the run, anything still held.
 
-  An ack of a past epoch is not a refusal. The tab's input-by-state table
-  says which unexpected inputs are dropped, held or refused.
+  A descriptor with the all-ones tag does not fail the run. RAU refuses it
+  at intake, `grid_evt` error with cause 3 and no entry, and counts it
+  (re:TI-791, WA rev 165; RAU tab rev 181). An ack of a past epoch is not
+  a refusal either. The tab's input-by-state table says which unexpected
+  inputs are dropped, held or refused.
 - **Coverage bins.**
   - The stub's 23 are kept.
   - New for admission and grids: `admit_wait_*`, `launch_error_*`,
@@ -390,6 +393,12 @@ tab, not a copy. In outline:
       CONC = 0 bench (re:WI-65 (4)-(5), WA rev 139; 587c32a1e).
     - `CCV_MUT_NO_RESERVE` (rau_ctx): a demotion reserves no PCA place;
       assertion `rsv_rows` catches it (same rows).
+    - `CCV_MUT_PICK_NO_HOLD` (rau_ctx, with the two-cycle pick,
+      `CCV_RAU_PICK_STAGES` = 2): the pick's second stage does not hold
+      its first stage's choice against an eligibility change between the
+      two, so a stale pick sends. The stale-pick assertion catches it; the
+      model's control pick-no-hold (WI, ad0619d26) is its model twin
+      (re:WI-65 (12), WA rev 147). It lands with the option D RTL.
 
   Never weaken a control to get green. A control that stops failing is a
   finding, and gets a row.

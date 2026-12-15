@@ -324,7 +324,7 @@ module rau_ctx #(
   // stc .. mrc: the takes' leads; admc: adm_v (X2); kvq: kv; kq: a kill in
   // progress (kv or kwait), which leads kend.
   logic stc_ca01h, drc_ca01h, mdc_ca01h, syc_ca01h, mrc_ca01h;
-  logic admc_q_ca02h, kvq_q_ca02h, kq_q_ca02h, ccc_q_ca02h;
+  logic admc_q_ca02h, kvq_q_ca02h, ccc_q_ca02h;
   logic [3:0] cci_q_ca02h;
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) begin
@@ -335,7 +335,6 @@ module rau_ctx #(
       mrc_ca01h    <= 1'b0;
       admc_q_ca02h <= 1'b0;
       kvq_q_ca02h  <= 1'b0;
-      kq_q_ca02h   <= 1'b0;
       ccc_q_ca02h  <= 1'b0;
     end else begin
       stc_ca01h    <= stv_ca00h;
@@ -345,7 +344,6 @@ module rau_ctx #(
       mrc_ca01h    <= mrv_ca00h;
       admc_q_ca02h <= adm_v_ca01h;
       kvq_q_ca02h  <= kv_ca01h;
-      kq_q_ca02h   <= kv_ca01h | kwait_ca01h;
       ccc_q_ca02h  <= cclr_v_ca01h;
     end
   end
@@ -453,8 +451,42 @@ module rau_ctx #(
 
   // option D: the events one-hot, as flops
   logic [NW-1:0] hdm_q_ca02h, hfr_q_ca02h, hac_q_ca02h, hpk_q_ca02h, hbd_q_ca02h, hd0_q_ca02h, htd_q_ca02h, hts_q_ca02h, htm_q_ca02h, hty_q_ca02h, htr_q_ca02h;
-  // in flight: the events, registered (step 71); a copy per picker group
-  (* keep *) logic [NW-1:0] ifm_q_ca02h, ifmb_q_ca02h, ifmc_q_ca02h;
+  // in flight (step 84, WA re:WI-67 (c)): last cycle's decisions by kind,
+  // valid and context id (0 demote, 1 free, 2 activate, 3 pick, 4 bind,
+  // 5 dir-0 retry), and the kill's end as a mask; a decode per picker group
+  logic [5:0]    ifv_q_ca02h;
+  logic [WW-1:0] ifi_q_ca02h [6];
+  logic [NW-1:0] ifk_q_ca02h;
+  function automatic logic [NW-1:0] ifdec(input logic [5:0] v, input logic [WW-1:0] id [6], input logic [NW-1:0] k);
+    ifdec = k;
+    for (int j = 0; j < 6; j++) ifdec = ifdec | ({NW{v[j]}} & (NW'(1) << id[j]));
+  endfunction
+  function automatic logic ifhas(input logic [5:0] v, input logic [WW-1:0] id [6], input logic [WW-1:0] w);
+    ifhas = 1'b0;
+    for (int j = 0; j < 6; j++) ifhas = ifhas | (v[j] & (id[j] == w));
+  endfunction
+  wire [NW-1:0] ifm_q_ca02h = ifdec(ifv_q_ca02h, ifi_q_ca02h, ifk_q_ca02h);   // the full mask, for the checks
+  // a reader's mask: the kill's end, and the one kind its set can meet
+  // (WA re:WI-67 (2)). Why each set meets only its kind: a decision at t reads
+  // V of t-1 and this cycle's 'now' terms; the mask at t+1 holds it; a reader
+  // at t+1 reads V of t. A context decided at t by kind j sat in j's source set
+  // at t-1 and had no event of its own at t, so only a take, a kill or an
+  // admission at t can move it, and only under these input contracts:
+  //   C1 a drained only for a context with its demote sent, once (RCU, RI)
+  //   (no C2: the RTL takes an exit only in ACTIVE or DEMOTING)
+  //   C3 one migration done per command, of its direction (the migration path, PI)
+  //   C4 an admission only into a free context (rau_admit, WI)
+  // Flag states (the model's): free-pending in ACTIVE or PARKING (never with
+  // activate-, bind- or dir-0-pending), activate-pending in RESTORING only,
+  // bind- and dir-0-pending in PARKING only.
+  wire [NW-1:0] imfr_ca02h = ifk_q_ca02h | ({NW{ifv_q_ca02h[1]}} & (NW'(1) << ifi_q_ca02h[1]));
+  wire [NW-1:0] imac_ca02h = ifk_q_ca02h | ({NW{ifv_q_ca02h[2]}} & (NW'(1) << ifi_q_ca02h[2]));
+  wire [NW-1:0] impk_ca02h = ifk_q_ca02h | ({NW{ifv_q_ca02h[3]}} & (NW'(1) << ifi_q_ca02h[3]));
+  wire [NW-1:0] imbd_ca02h = ifk_q_ca02h | ({NW{ifv_q_ca02h[4]}} & (NW'(1) << ifi_q_ca02h[4]));
+  wire [NW-1:0] imd0_ca02h = ifk_q_ca02h | ({NW{ifv_q_ca02h[5]}} & (NW'(1) << ifi_q_ca02h[5]));
+  // each tier-1 slot's context id
+  logic [WW-1:0] cid_ca02h [NT];
+  always_comb for (int u = 0; u < NT; u++) cid_ca02h[u] = enc32(32'(t1h_q_ca02h[u]));
   always_ff @(posedge rau_core_clk) begin
     hdm_q_ca02h <= {NW{dmd_ca02h}} & dmx_ca02h;
     hfr_q_ca02h <= fr1_ca02h;
@@ -914,7 +946,14 @@ module rau_ctx #(
 
   wire [NW-1:0] tgsd_ca02h   = NW'(1) << tgw_q_ca02h;
   wire [NW-1:0] fpn_ca02h    = cfp_v_ca02h;   // D:now
-  wire          tad_ca02h    = |(tgsd_ca02h & isa_D_ca02h & ~ifm_q_ca02h & ~fpn_ca02h);   // a warp decided last cycle is not ACTIVE now
+  // the trigger's ACTIVE warp meets a demote or a free only: ACTIVE is entered
+  // by an activate or a pick (their own events, a cycle later) or a refused
+  // drained from DEMOTING (C1); no activate, pick, bind or dir-0 source is
+  // ACTIVE or DEMOTING
+  wire          tgif_ca02h   = ifk_q_ca02h[tgw_q_ca02h] | (ifv_q_ca02h[0] & (ifi_q_ca02h[0] == tgw_q_ca02h)) |
+                             (ifv_q_ca02h[1] & (ifi_q_ca02h[1] == tgw_q_ca02h));
+  `CCV_ASSERT(ifp_isa, !isa_D_ca02h[tgw_q_ca02h] || tgif_ca02h == ifm_q_ca02h[tgw_q_ca02h])
+  wire          tad_ca02h    = isa_D_ca02h[tgw_q_ca02h] & !tgif_ca02h & !fpn_ca02h[tgw_q_ca02h];   // a warp decided last cycle is not ACTIVE now
   wire          tcrstd_ca02h = |(tgsd_ca02h & crst_v_D_ca02h);
   wire          tprvd_ca02h  = |(tgsd_ca02h & cprv_v_D_ca02h);
   wire          tc1d_ca02h   = (tgl_q_ca02h | (DEMOTE == 1)) & tcrstd_ca02h & !tprvd_ca02h & (pt_ca01h != '0) & (tgr_q_ca02h < pt_ca01h);
@@ -923,8 +962,22 @@ module rau_ctx #(
   // which V(t-1) still holds (its event flop)
   logic [NS-1:0] sfq_q_ca02h;
   logic [NP-1:0] lpl_q_ca02h;
-  wire [NW-1:0] cfpx_ca02h = cfp_v_D_ca02h & ~ifm_q_ca02h;
-  wire [NW-1:0] capx2_ca02h = cap_v_D_ca02h & ~ifm_q_ca02h;
+  // free-pending meets a free only: the demote checks fpn now (tad, fbbad);
+  // free-pending is set by an exit in ACTIVE, a refused drained in DEMOTED-
+  // EXITED, a dir-0 done in PARKING with no bind- or dir-0-pending (C1, C3),
+  // none of which an activate (RESTORING), pick (QUEUED, PARKED), bind or dir-0
+  // source (PARKING with bind- or dir-0-pending) can take
+  wire [NW-1:0] cfpx_ca02h = cfp_v_D_ca02h & ~imfr_ca02h;
+  `CCV_ASSERT(ifp_cfp, (cfp_v_D_ca02h & imfr_ca02h) == (cfp_v_D_ca02h & ifm_q_ca02h))
+  // activate-pending meets an activate only: set only by a dir-1 done in
+  // RESTORING (C3), and no other kind's source is RESTORING
+`ifdef CCV_MUT_AC_ON_FREE   // run-rtl.sh's mutant (re:WI-67 (2)): the activate set takes the free-pending too
+  wire [NW-1:0] acs_ca02h = cap_v_D_ca02h | cfp_v_D_ca02h;
+`else
+  wire [NW-1:0] acs_ca02h = cap_v_D_ca02h;
+`endif
+  wire [NW-1:0] capx2_ca02h = acs_ca02h & ~imac_ca02h;
+  `CCV_ASSERT(ifp_cap, (acs_ca02h & imac_ca02h) == (acs_ca02h & ifm_q_ca02h))
   wire          cfpa_ca02h = |cfpx_ca02h;
   wire          capa_ca02h = |capx2_ca02h;
   wire [NW-1:0] fpk1_ca02h = low32(cfpx_ca02h);
@@ -997,17 +1050,29 @@ module rau_ctx #(
   // ACTIVE tier-1 warps with no free pending
   wire          fbpot_ca02h = FALLBACK & (DEMOTE != 2) & fbwv_q_ca02h & !fbf_q_ca02h;
   // the victim can go: one ACTIVE, neither exiting nor in flight
+  // per tier-1 slot: its context in flight or exiting, and its CTA slot
+  logic [NT-1:0]  fbbad_ca02h;
+  logic [WSL-1:0] ctu_ca02h [NT];
+  always_comb begin
+    for (int u = 0; u < NT; u++) begin
+      fbbad_ca02h[u] = (|(t1h_q_ca02h[u] & (ifk_q_ca02h | fpn_ca02h))) |
+                       ((|t1h_q_ca02h[u]) & ifhas(ifv_q_ca02h, ifi_q_ca02h, cid_ca02h[u]));
+      ctu_ca02h[u] = '0;
+      for (int c = 0; c < NW; c++) if (t1h_q_ca02h[u][c]) ctu_ca02h[u] = ctu_ca02h[u] | ccta_q_ca02h[c];
+    end
+  end
 `ifdef CCV_MUT_FB_EXIT_FOREVER   // run-rtl.sh's mutant: once its victim is seen exiting, the fallback waits on it for good
   logic fbxf_q_ca02h;
   always_ff @(posedge rau_core_clk)
     if (rst_r02h | !fbwv_q_ca02h | fbf_q_ca02h) fbxf_q_ca02h <= 1'b0;
     else if (|(fbvc_ca02h & fpn_ca02h)) fbxf_q_ca02h <= 1'b1;
-  wire          fbvok_ca02h = (|fbe_ca02h) & !(|(fbvc_ca02h & (ifm_q_ca02h | fpn_ca02h))) & !fbxf_q_ca02h;
+  wire          fbvok_ca02h = (|fbe_ca02h) & !(|(fbv1_ca02h & fbbad_ca02h)) & !fbxf_q_ca02h;
 `else
-  wire          fbvok_ca02h = (|fbe_ca02h) & !(|(fbvc_ca02h & (ifm_q_ca02h | fpn_ca02h)));
+  wire          fbvok_ca02h = (|fbe_ca02h) & !(|(fbv1_ca02h & fbbad_ca02h));
 `endif
-  wire          fbon_ca02h  = !dmdt_ca02h & fbpot_ca02h & !bu_q_ca02h[0] & (dt_ca01h != '0) &
+  wire          fbon2_ca02h = fbpot_ca02h & !bu_q_ca02h[0] & (dt_ca01h != '0) &
                               fbge_q_ca02h & !killing_ca01h & !dead_ca01h & fbvok_ca02h;
+  wire          fbon_ca02h  = !dmdt_ca02h & fbon2_ca02h;
   logic [1:0]   dcf_ca02h [6];
   logic         dmdf_ca02h;
   always_comb begin
@@ -1021,7 +1086,8 @@ module rau_ctx #(
       else                  dmdf_ca02h = 1'b1;
     end
   end
-  wire          dmd_ca02h = dmdt_ca02h | dmdf_ca02h;
+  wire          dmdk_ca02h = !kpf_ca01h & !capn_ca02h & plokr_ca02h & cr5_ca02h;   // dcf's priority, passed
+  wire          dmd_ca02h = dmdt_ca02h | (fbon2_ca02h & dmdk_ca02h);
   wire [NW-1:0] dmx_ca02h = ({NW{dmdt_ca02h}} & tgsd_ca02h) | ({NW{dmdf_ca02h}} & fbvc_ca02h);
 
   // ---- 3. ooe_alloc and syu_alloc (decideAlloc)
@@ -1036,7 +1102,8 @@ module rau_ctx #(
   wire          wac_ca02h  = aocr_q_ca02h[0] & syl_ca02h & (|(apk1_ca02h & ~kin_ca02h));
   wire          wfr0_ca02h = aocr_q_ca02h[0] & cfpa_ca02h;   // FR's want, kin-free
   wire          act_ca02h  = wac_ca02h & !wfr0_ca02h & !dmd_ca02h & !wsf_ca02h;
-  wire [NW-1:0] act1_ca02h = {NW{act_ca02h}} & apk1_ca02h;
+  wire          actk_ca02h = aocr_q_ca02h[0] & syl_ca02h & !wfr0_ca02h & !dmd_ca02h & !wsf_ca02h;
+  wire [NW-1:0] act1_ca02h = {NW{actk_ca02h}} & apk1_ca02h & ~kin_ca02h;
   wire          mcw_ca02h  = (adm_v_ca01h | apq_q_ca02h) & syl_ca02h & mccr_q_ca02h[0] &
                              !dmd_ca02h & !wsf_ca02h & !wac_ca02h;
 
@@ -1087,20 +1154,31 @@ module rau_ctx #(
   wire [NW-1:0]  c1h_ca02h  = c1q_q_ca02h | c1p_q_ca02h | c1o_q_ca02h | ({NW{c1r_q_ca02h}} & rws_ca02h);
   wire [NT-1:0]  c1hs_ca02h = c1s_q_ca02h | ({NT{c1r_q_ca02h}} & rts_ca02h);
 `endif
-  wire [NW-1:0]  sq_ca02h = eqb_D_ca02h & ~ifmb_q_ca02h;   // each kind's state now
-  wire [NW-1:0]  sp_ca02h = epb_D_ca02h & ~ifmb_q_ca02h;
-  wire [NW-1:0]  so_ca02h = eob_D_ca02h & ~ifmb_q_ca02h;
+  // the pick sets (QUEUED, PARKED, ready) meet a pick only: QUEUED is entered
+  // only by an admission into a free context (C4), PARKED only by the free of a
+  // parked context (its own event), a join only from those; no other kind's
+  // source is QUEUED or PARKED
+  wire [NW-1:0]  sq_ca02h = eqb_D_ca02h & ~impk_ca02h;   // each kind's state now
+  wire [NW-1:0]  sp_ca02h = epb_D_ca02h & ~impk_ca02h;
+  wire [NW-1:0]  so_ca02h = eob_D_ca02h & ~impk_ca02h;
+  `CCV_ASSERT(ifp_pkset, ((eqb_D_ca02h | epb_D_ca02h | eob_D_ca02h) & impk_ca02h) == ((eqb_D_ca02h | epb_D_ca02h | eob_D_ca02h) & ifm_q_ca02h))
   // stage 1
   wire [NW-1:0]  xq_ca02h = sq_ca02h & ~c1h_ca02h;
   wire [NW-1:0]  xp_ca02h = sp_ca02h & ~c1h_ca02h;
   wire [NW-1:0]  mq_ca02h = mmin(xq_ca02h, ordf_ca02h);
   wire [NW-1:0]  mp_ca02h = mmin(xp_ca02h, ordf_ca02h);
   wire [NW-1:0]  mo_ca02h = PROV ? mmin(so_ca02h & ~c1h_ca02h, ordf_ca02h) : '0;
-  logic          pbq_ca02h;   // the park candidate ahead of the queue candidate
+  // the park candidate ahead of the queue candidate: the oldest of both is park only
+  wire [NW-1:0]  mu_ca02h  = mmin(xq_ca02h | xp_ca02h, ordf_ca02h);
+  wire           pbq_ca02h = (|xq_ca02h) & (|(mu_ca02h & xp_ca02h & ~xq_ca02h));
+`ifndef SYNTHESIS
+  logic          pbq2_ca02h;   // the two-min form
   always_comb begin
-    pbq_ca02h = 1'b0;
-    for (int c = 0; c < NW; c++) pbq_ca02h = pbq_ca02h | (mq_ca02h[c] & (|(ordf_ca02h[c*NW +: NW] & mp_ca02h)));
+    pbq2_ca02h = 1'b0;
+    for (int c = 0; c < NW; c++) pbq2_ca02h = pbq2_ca02h | (mq_ca02h[c] & (|(ordf_ca02h[c*NW +: NW] & mp_ca02h)));
   end
+`endif
+  `CCV_ASSERT(pbq_one_min, pbq_ca02h == pbq2_ca02h)
   wire [NT-1:0]  f1_ca02h  = ~t1occ_ca02h & ~({NT{fbr_q_ca02h}} & fbts_ca02h) & ~c1hs_ca02h;
   wire           r1_ca02h  = fbr_q_ca02h & fbrd_q_ca02h & !(|(fbts_ca02h & (t1occ_ca02h | c1hs_ca02h))) &
                              !(|(fbrs_ca02h & c1h_ca02h)) & (|(fbrs_ca02h & (sq_ca02h | sp_ca02h)));
@@ -1118,7 +1196,8 @@ module rau_ctx #(
     c1rw_q_ca02h <= fbrw_q_ca02h; c1rt_q_ca02h <= fbrt_q_ca02h;
   end
   // stage 2
-  wire           anyq2_ca02h = |(isq_D_ca02h & ~ifmb_q_ca02h);
+  wire           anyq2_ca02h = |(isq_D_ca02h & ~impk_ca02h);
+  `CCV_ASSERT(ifp_isq, (isq_D_ca02h & impk_ca02h) == (isq_D_ca02h & ifm_q_ca02h))
   wire           c2r_ca02h = c1r_q_ca02h & (c1rq_q_ca02h ? lcr_ca02h : rok_ca02h);
   wire           bq2_ca02h = (|c1q_q_ca02h) & lcr_ca02h;
   wire           bp2_ca02h = (|c1p_q_ca02h) & rok_ca02h;
@@ -1162,14 +1241,22 @@ module rau_ctx #(
 
   // ---- 5. the migration commands (decideMig)
   wire           mig3_ca02h = rmcr_q_ca02h[0] & fmcr_q_ca02h[0] & pmcr_q_ca02h[0];
-  wire [NW-1:0]  cbpx_ca02h = cbp_v_D_ca02h & ~ifmc_q_ca02h;
+  // bind-pending meets a bind only: set only by a drained in DEMOTING (C1);
+  // a demote's context is ACTIVE until its own event, and no other source is
+  // DEMOTING
+  wire [NW-1:0]  cbpx_ca02h = cbp_v_D_ca02h & ~imbd_ca02h;
+  `CCV_ASSERT(ifp_cbp, (cbp_v_D_ca02h & imbd_ca02h) == (cbp_v_D_ca02h & ifm_q_ca02h))
   wire [NW-1:0]  bw1_ca02h  = low32(cbpx_ca02h);
 `ifdef CCV_MUT_BIND_IN_KILL
   wire           bfnd_ca02h = |cbpx_ca02h;   // a control: the bind takes its place though the binder is in the kill
 `else
   wire           bfnd_ca02h = (|cbpx_ca02h) & !(|(bw1_ca02h & kin_ca02h));   // none in the kill
 `endif
-  wire [NW-1:0]  d0w1_ca02h = low32(cd0_v_D_ca02h & ~ifmc_q_ca02h);
+  // dir-0-pending meets a dir-0 retry only: set only by the bind's own event,
+  // from bind-pending, which no free (free-pending excludes it), activate, pick
+  // or demote source holds
+  wire [NW-1:0]  d0w1_ca02h = low32(cd0_v_D_ca02h & ~imd0_ca02h);
+  `CCV_ASSERT(ifp_cd0, (cd0_v_D_ca02h & imd0_ca02h) == (cd0_v_D_ca02h & ifm_q_ca02h))
   always_ff @(posedge rau_core_clk) begin
     sfq_q_ca02h <= {NS{syfr_ca02h}} & sfs1x_ca02h;
     lpl_q_ca02h <= {NP{bfnd_ca02h}} & bplr1_ca02h;
@@ -1219,9 +1306,9 @@ module rau_ctx #(
     s_dm = '0;
     s_ac = '0;
     for (int c = 0; c < NW; c++) begin
-      if (dmx_ca02h[c]) s_dm = s_dm | ccta_q_ca02h[c];
       if (apk1_ca02h[c]) s_ac = s_ac | ccta_q_ca02h[c];
     end
+    s_dm = sdm_ca02h;
     sy_wp_ca02h = ({WW{dmd_ca02h}} & dm_wp_ca02h) | ({WW{act_ca02h}} & enc32(apk1_ca02h));
     sy_s_ca02h  = ({WSL{dmd_ca02h}} & s_dm) | ({WSL{act_ca02h}} & s_ac) |
                   ({WSL{syfr_ca02h}} & WSL'(enc32(32'(sfs1x_ca02h)))) |
@@ -1286,9 +1373,10 @@ module rau_ctx #(
     sdm_ca02h = '0;
     sac_ca02h = '0;
     for (int c = 0; c < NW; c++) begin
-      if (dmx_ca02h[c]) sdm_ca02h = sdm_ca02h | ccta_q_ca02h[c];
       if (apk1_ca02h[c]) sac_ca02h = sac_ca02h | ccta_q_ca02h[c];
     end
+    if (dmdt_ca02h) sdm_ca02h = ccta_q_ca02h[tgw_q_ca02h];
+    else for (int u = 0; u < NT; u++) if (fbv1_ca02h[u]) sdm_ca02h = sdm_ca02h | ctu_ca02h[u];
   end
   logic [WSL-1:0] esdm_q_ca02h, esac_q_ca02h, essf_q_ca02h, esad_q_ca02h;
   logic [WW-1:0]  ewdm_q_ca02h, ewac_q_ca02h;
@@ -1340,10 +1428,36 @@ module rau_ctx #(
                              ({NW{bfnd_ca02h}} & bw1_ca02h) |
                              ({NW{!d1v_ca02h & mig3_ca02h}} & ~kin_ca02h & (bfnd_ca02h ? bw1_ca02h : d0w1_ca02h)) |
                              ({NW{kendl_ca01h}} & kmn_ca02h);
-  always_ff @(posedge rau_core_clk) begin
-    if (rst_r02h) begin ifm_q_ca02h <= '0; ifmb_q_ca02h <= '0; ifmc_q_ca02h <= '0; end
-    else begin ifm_q_ca02h <= ifmn_ca02h; ifmb_q_ca02h <= ifmn_ca02h; ifmc_q_ca02h <= ifmn_ca02h; end
+  // the demote's context: the trigger's warp, else the victim's slot's context
+  logic [WW-1:0] idfb_ca02h;
+  always_comb begin
+    idfb_ca02h = '0;
+    for (int u = 0; u < NT; u++) idfb_ca02h = idfb_ca02h | ({WW{fbv1_ca02h[u]}} & cid_ca02h[u]);
   end
+  wire [WW-1:0] dmid_ca02h = dmdt_ca02h ? tgw_q_ca02h : idfb_ca02h;   // the demote's context (a net the harness cuts)
+  wire [WW-1:0] idpk_ca02h = wr_ca02h ? c1rw_q_ca02h : selq_ca02h ? enc32(32'(c1q_q_ca02h)) :
+                             selp_ca02h ? enc32(32'(c1p_q_ca02h)) : enc32(32'(c1o_q_ca02h));
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) begin ifv_q_ca02h <= '0; ifk_q_ca02h <= '0; end
+    else begin
+      ifv_q_ca02h <= {mgr_ca02h, bfnd_ca02h, hpkd_ca02h, act_ca02h, afr_ca02h, dmd_ca02h};
+      ifk_q_ca02h <= {NW{kendl_ca01h}} & kmn_ca02h;
+    end
+    ifi_q_ca02h[0] <= dmid_ca02h;
+    ifi_q_ca02h[1] <= enc32(32'(fpk1_ca02h));
+    ifi_q_ca02h[2] <= enc32(32'(apk1_ca02h));
+    ifi_q_ca02h[3] <= idpk_ca02h;
+    ifi_q_ca02h[4] <= enc32(32'(bw1_ca02h));
+    ifi_q_ca02h[5] <= enc32(32'(d0w1_ca02h));
+  end
+`ifndef SYNTHESIS
+  logic [NW-1:0] ifmo_q_ca02h;   // the old registered mask
+  always_ff @(posedge rau_core_clk) ifmo_q_ca02h <= rst_r02h ? '0 : ifmn_ca02h;
+`endif
+  `CCV_ASSERT(ifm_same, ifm_q_ca02h == ifmo_q_ca02h)
+  `CCV_ASSERT(ifp_rdy, (rdy_v_D_ca02h & impk_ca02h) == (rdy_v_D_ca02h & ifm_q_ca02h))
+  `CCV_ASSERT(t1h_onehot, $countones(t1h_q_ca02h[0]) <= 1 && $countones(t1h_q_ca02h[1]) <= 1 &&
+                          $countones(t1h_q_ca02h[2]) <= 1 && $countones(t1h_q_ca02h[3]) <= 1)
   always_ff @(posedge rau_core_clk) begin
     if (km_en_ca02h) km_q_ca02h <= kmask_c_ca01h;
   end
@@ -1493,7 +1607,7 @@ module rau_ctx #(
 `ifdef CCV_MUT_FB_VIEW77
       ord_ca02h[c] = rdy_v_D_ca02h[c] & ((RESTORE & !bu_q_ca02h[1]) | isq_D_ca02h[c]);
 `else
-      ord_ca02h[c] = rdy_v_D_ca02h[c] & ((RESTORE & !bu_q_ca02h[1]) | isq_D_ca02h[c]) & !ifm_q_ca02h[c];
+      ord_ca02h[c] = rdy_v_D_ca02h[c] & ((RESTORE & !bu_q_ca02h[1]) | isq_D_ca02h[c]) & !impk_ca02h[c];
 `endif
     end
   // the batch: senior flops (32), the next batch only when no senior is left
@@ -1881,7 +1995,7 @@ module rau_ctx #(
   `CCV_ASSERT(rsv_rows, 6'(prs_q_ca02h) == nrsv_rows_ca02h)
   `CCV_ASSERT(place_sum, 6'(pfc_q_ca02h) + nbnd_rows_ca02h == 6'(PLACES))
   `CCV_ASSERT(bind_has_place, !ebdv_q_ca02h || pf_q_ca02h[ebdp_q_ca02h])
-  `CCV_ASSERT(kend_after_kill, !kend_ca01h || kq_q_ca02h)
+  // kend after a wait: in_kill_end (C5, rau_ctx_in_chk), which replaced kend_after_kill
   `CCV_ASSERT(adm_held, !adm_v_ca01h || !(admc_q_ca02h || aev_q_ca02h))   // X2: the payload holds
 `ifndef SYNTHESIS
   logic srv_q_ca02h;   // the reserved waiter took its slot last cycle
@@ -1931,7 +2045,170 @@ module rau_ctx #(
                         (pmo_fn_ca02h > 8'($countones(pmo_fh_ca02h)));
   `CCV_ASSERT(pca_mig_order, !pmo_late_ca02h)
 `endif
+`ifdef RAU_CTX_FV
+`ifndef RAU_CTX_FV_J
+  `define RAU_CTX_FV_J 0
+`endif
+  localparam int FVJ = `RAU_CTX_FV_J;
+  // The harness's reset, as the benches': rst_n low for its first 4 cycles,
+  // then high (a later reset is the start again); every other flop starts
+  // free, as in silicon. Every sender is reset with rau_ctx (RST-2), so
+  // nothing arrives until rau_ctx is out of reset (its 2 stages after rst_n).
+  initial begin rst_cr01h_n = 1'b0; rsts_cr02h_n = 1'b0; rsto_cr02h_n = 1'b0; end
+  logic [2:0] fv_n;
+  initial fv_n = 3'd0;
+  always_ff @(posedge rau_core_clk) if (fv_n != 3'd6) fv_n <= fv_n + 3'd1;
+  `CCV_CONTRACT_AT(rau_core_clk, 1'b0, assume, fv_rst, rst_n == (fv_n >= 3'd4))
+  wire fv_any = stv_ca00h | drv_ca00h | mdv_ca00h | syv_ca00h | mrv_ca00h | adm_v_ca01h | kv_ca01h | kwait_ca01h |
+                kend_ca01h | cclr_v_ca01h | aocr_ca01h | dmcr_ca01h | sycr_ca01h | mccr_ca01h | flcr_ca01h |
+                rmcr_ca01h | fmcr_ca01h | pmcr_ca01h;
+  `CCV_CONTRACT_AT(rau_core_clk, 1'b0, assume, fv_start_quiet, fv_n == 3'd6 || !fv_any)
+  function automatic logic fv_oh0(input logic [NW-1:0] x);
+    fv_oh0 = (x & (x - NW'(1))) == '0;
+  endfunction
+  wire [NW-1:0] fv_pks = (launch_ca02h ? eqb_D_ca02h : (epb_D_ca02h | eob_D_ca02h)) & ~impk_ca02h;   // pk's sources by kind, less pk in flight
+  wire          fv_dmok = isa_D_ca02h[dmid_ca02h] && !fpn_ca02h[dmid_ca02h] && !ifk_q_ca02h[dmid_ca02h] &&
+                          !(ifv_q_ca02h[0] && ifi_q_ca02h[0] == dmid_ca02h) && !(ifv_q_ca02h[1] && ifi_q_ca02h[1] == dmid_ca02h);
+`ifdef RAU_CTX_FV_A
+  // (A): each pick one-hot or none, within its source less its own kind in
+  // flight; facts of the logic, so held in every state, reset or not
+  `CCV_CONTRACT_AT(rau_core_clk, 1'b0, assert, fva_fr, fv_oh0(fpk1_ca02h) && (fpk1_ca02h & ~cfpx_ca02h) == '0)
+  `CCV_CONTRACT_AT(rau_core_clk, 1'b0, assert, fva_ac, fv_oh0(apk1_ca02h) && (apk1_ca02h & ~capx2_ca02h) == '0)
+  `CCV_CONTRACT_AT(rau_core_clk, 1'b0, assert, fva_bd, fv_oh0(bw1_ca02h) && (bw1_ca02h & ~cbpx_ca02h) == '0 && (!bfnd_ca02h || bw1_ca02h != '0))
+  `CCV_CONTRACT_AT(rau_core_clk, 1'b0, assert, fva_d0, fv_oh0(d0w1_ca02h) && (d0w1_ca02h & ~(cd0_v_D_ca02h & ~imd0_ca02h)) == '0)
+  `CCV_CONTRACT_AT(rau_core_clk, 1'b0, assert, fva_dm, dmd_ca02h ? (dmx_ca02h == (NW'(1) << dmid_ca02h) && dm_wp_ca02h == dmid_ca02h && dm_en_ca02h && fv_dmok) : dmx_ca02h == '0)
+  `CCV_CONTRACT_AT(rau_core_clk, 1'b0, assert, fva_pk, hpkd_ca02h ? (pick_ca02h == (NW'(1) << idpk_ca02h) && fv_pks[idpk_ca02h]) : pick_ca02h == '0)
+`else
+  // (B)'s givens: the lemmas above at context FVJ
+  `CCV_CONTRACT_AT(rau_core_clk, 1'b0, assume, fvl_fr, fv_oh0(fpk1_ca02h) && (!fpk1_ca02h[FVJ] || cfpx_ca02h[FVJ]))
+  `CCV_CONTRACT_AT(rau_core_clk, 1'b0, assume, fvl_ac, fv_oh0(apk1_ca02h) && (!apk1_ca02h[FVJ] || capx2_ca02h[FVJ]))
+  `CCV_CONTRACT_AT(rau_core_clk, 1'b0, assume, fvl_bd, fv_oh0(bw1_ca02h) && (!bw1_ca02h[FVJ] || cbpx_ca02h[FVJ]) && (!bfnd_ca02h || bw1_ca02h != '0))
+  `CCV_CONTRACT_AT(rau_core_clk, 1'b0, assume, fvl_d0, fv_oh0(d0w1_ca02h) && (!d0w1_ca02h[FVJ] || (cd0_v_D_ca02h[FVJ] && !imd0_ca02h[FVJ])))
+  `CCV_CONTRACT_AT(rau_core_clk, 1'b0, assume, fvl_dm, dmd_ca02h ? (dmx_ca02h == (NW'(1) << dmid_ca02h) && dm_wp_ca02h == dmid_ca02h && dm_en_ca02h && (dmid_ca02h != WW'(FVJ) || fv_dmok)) : dmx_ca02h == '0)
+  `CCV_CONTRACT_AT(rau_core_clk, 1'b0, assume, fvl_pk, hpkd_ca02h ? (pick_ca02h == (NW'(1) << idpk_ca02h) && fv_pks[idpk_ca02h]) : pick_ca02h == '0)
+`endif
+  // (B): the readers' exclusivity at context FVJ
+  `CCV_ASSERT(fvb_cfp, !(cfp_v_D_ca02h[FVJ] && ifm_q_ca02h[FVJ]) || imfr_ca02h[FVJ])
+  `CCV_ASSERT(fvb_cap, !(acs_ca02h[FVJ] && ifm_q_ca02h[FVJ]) || imac_ca02h[FVJ])
+  `CCV_ASSERT(fvb_cbp, !(cbp_v_D_ca02h[FVJ] && ifm_q_ca02h[FVJ]) || imbd_ca02h[FVJ])
+  `CCV_ASSERT(fvb_cd0, !(cd0_v_D_ca02h[FVJ] && ifm_q_ca02h[FVJ]) || imd0_ca02h[FVJ])
+  `CCV_ASSERT(fvb_isq, !(isq_D_ca02h[FVJ] && ifm_q_ca02h[FVJ]) || impk_ca02h[FVJ])
+  `CCV_ASSERT(fvb_rdy, !(rdy_v_D_ca02h[FVJ] && ifm_q_ca02h[FVJ]) || impk_ca02h[FVJ])
+  `CCV_ASSERT(fvb_pkset, !((eqb_D_ca02h[FVJ] | epb_D_ca02h[FVJ] | eob_D_ca02h[FVJ]) && ifm_q_ca02h[FVJ]) || impk_ca02h[FVJ])
+  `CCV_ASSERT(fvb_isa, !(isa_D_ca02h[FVJ] && tgw_q_ca02h == WW'(FVJ)) || tgif_ca02h == ifm_q_ca02h[FVJ])
+`endif
+`ifndef SYNTHESIS
+  rau_ctx_in_chk #(.NW(NW), .WW(WW)) u_in_chk (
+    .clk(rau_core_clk), .rst_n(rst_n),
+    .dmv_ca02h(dmv_ca02h), .dmw_ca03h(dmw_ca03h),
+    .rmv_ca02h(rmv_ca02h), .rmd_ca03h(rmd_ca03h), .rmw_ca03h(rmw_ca03h),
+    .drv_ca00h(drv_ca00h), .drw_ca01h(drw_ca01h),
+    .mdv_ca00h(mdv_ca00h), .mdw_ca01h(mdw_ca01h), .mdd_ca01h(mdd_ca01h),
+    .adm_v_ca01h(adm_v_ca01h), .adm_m_ca01h(adm_m_ca01h), .cfree_ca02h(cfree_ca02h),
+    .kv_ca01h(kv_ca01h), .kwait_ca01h(kwait_ca01h), .kend_ca01h(kend_ca01h), .dead_ca01h(dead_ca01h),
+    .kmask_c_ca01h(kmask_c_ca01h));
+`endif
 endmodule
 
 `undef CCV_CLK
 `undef CCV_RST
+
+`ifndef SYNTHESIS
+`ifdef RAU_CTX_FV
+  `define RAU_CTX_IN assume   // the formal harness: the senders' guarantees are givens
+`else
+  `define RAU_CTX_IN assert   // every bench and the SV-hosted run: a sender that breaks one fails
+`endif
+// rau_ctx's input contracts (WA re:WI-67 (2), re:WI-68 (b)), from its ports
+// alone. Owners of the sending side: the drained RCU (RI), the migration done
+// the migration path (PI), the admission rau_admit (WI).
+//   in_drained_owed  C1: a drained only for a context whose demote rau_ctx sent
+//                    and no drained has answered yet, nor a kill ended on it
+//   in_migdone_owed  C3: a migration done only for a context with an rcu_mig
+//                    command outstanding, in that command's direction, not
+//                    since ended by a kill
+//   in_admit_free    C4: an admission only into contexts cfree shows free, less
+//                    last cycle's admission (cfree lags it a cycle)
+//   in_admit_held    C4b: the mask holds in the cycle after adm_v, where
+//                    rau_ctx captures it
+//   in_kill_wait     C5 (rau_kill, WI): kwait is high exactly in the cycle
+//                    after a kv and while a wait holds until its kend
+//   in_kill_end      C5: kend only in the cycle a wait ends, not after a kv
+//   in_kend_gap      C5: no kend within two cycles of a kv (kend_min_gap)
+//   in_dead_sticky   C5: dead stays until reset
+//   in_kmask_held    C5: the mask holds through a wait and its kend, but in
+//                    the cycle after kv (rau_kill writes it on kv's edge)
+module rau_ctx_in_chk #(parameter int NW = 32, parameter int WW = 5) (
+  input logic          clk,
+  input logic          rst_n,
+  input logic          dmv_ca02h,
+  input logic [WW-1:0] dmw_ca03h,
+  input logic          rmv_ca02h,
+  input logic          rmd_ca03h,
+  input logic [WW-1:0] rmw_ca03h,
+  input logic          drv_ca00h,
+  input logic [WW-1:0] drw_ca01h,
+  input logic          mdv_ca00h,
+  input logic [WW-1:0] mdw_ca01h,
+  input logic          mdd_ca01h,
+  input logic          adm_v_ca01h,
+  input logic [NW-1:0] adm_m_ca01h,
+  input logic [NW-1:0] cfree_ca02h,
+  input logic          kv_ca01h,
+  input logic          kwait_ca01h,
+  input logic          kend_ca01h,
+  input logic          dead_ca01h,
+  input logic [NW-1:0] kmask_c_ca01h
+);
+  logic          rst_q, dmv_q, rmv_q, drv_q, mdv_q, adv_q, kv_q, kv2_q, kwt_q, dd_q;
+  logic [NW-1:0] dmo_q, mdo_q, mdir_q, admm_q, kmq_q;
+  always_ff @(posedge clk) begin
+    rst_q <= !rst_n;
+    if (rst_q) begin
+      dmv_q <= 1'b0; rmv_q <= 1'b0; drv_q <= 1'b0; mdv_q <= 1'b0; adv_q <= 1'b0;
+      kv_q <= 1'b0; kv2_q <= 1'b0; kwt_q <= 1'b0; dd_q <= 1'b0;
+      dmo_q <= '0; mdo_q <= '0; mdir_q <= '0; admm_q <= '0; kmq_q <= '0;
+    end else begin
+      dmv_q <= dmv_ca02h; rmv_q <= rmv_ca02h; drv_q <= drv_ca00h; mdv_q <= mdv_ca00h;
+      admm_q <= adm_v_ca01h ? adm_m_ca01h : '0;
+      adv_q <= adm_v_ca01h;
+      kv_q <= kv_ca01h; kv2_q <= kv_q; kwt_q <= kwait_ca01h; dd_q <= dead_ca01h;
+      kmq_q <= kmask_c_ca01h;
+      for (int c = 0; c < NW; c++) begin
+        if (drv_q && drw_ca01h == WW'(c)) dmo_q[c] <= 1'b0;
+        if (kend_ca01h && kmask_c_ca01h[c]) begin dmo_q[c] <= 1'b0; mdo_q[c] <= 1'b0; end
+        if (dmv_q && dmw_ca03h == WW'(c)) dmo_q[c] <= 1'b1;
+        if (mdv_q && mdw_ca01h == WW'(c)) mdo_q[c] <= 1'b0;
+        if (rmv_q && rmw_ca03h == WW'(c)) begin mdo_q[c] <= 1'b1; mdir_q[c] <= rmd_ca03h; end
+      end
+    end
+  end
+  // off from rst_n itself as well: a reset cuts a lead's payload (the sender
+  // is reset with rau_ctx), and rau_ctx's own state is cleared after it
+  wire chk_off = rst_q || !rst_n;
+`ifdef RAU_CTX_FV
+  localparam int J = `RAU_CTX_FV_J;
+  initial rst_q = 1'b1;
+  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_drained_owed, !drv_q || drw_ca01h != WW'(J) || dmo_q[J])
+  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_migdone_owed, !mdv_q || mdw_ca01h != WW'(J) || (mdo_q[J] && mdir_q[J] == mdd_ca01h))
+  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_admit_free, !adm_v_ca01h || !adm_m_ca01h[J] || (cfree_ca02h[J] && !admm_q[J]))
+  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_kill_wait, kwait_ca01h == (kv_q || (kwt_q && !kend_ca01h)))
+  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_kill_end, !kend_ca01h || (kwt_q && !kv_q))
+  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_kend_gap, !kend_ca01h || !(kv_q || kv2_q))
+  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_dead_sticky, !dd_q || dead_ca01h)
+  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_admit_held, !adv_q || adm_m_ca01h[J] == admm_q[J])
+  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_kmask_held, !((kwait_ca01h || kend_ca01h) && !kv_q) || kmask_c_ca01h == kmq_q)
+`else
+  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_drained_owed, !drv_q || dmo_q[drw_ca01h])
+  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_migdone_owed, !mdv_q || (mdo_q[mdw_ca01h] && mdir_q[mdw_ca01h] == mdd_ca01h))
+  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_admit_free, !adm_v_ca01h || ((adm_m_ca01h & ~(cfree_ca02h & ~admm_q)) == '0))
+  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_admit_held, !adv_q || adm_m_ca01h == admm_q)
+  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_kill_wait, kwait_ca01h == (kv_q || (kwt_q && !kend_ca01h)))
+  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_kill_end, !kend_ca01h || (kwt_q && !kv_q))
+  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_kend_gap, !kend_ca01h || !(kv_q || kv2_q))
+  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_dead_sticky, !dd_q || dead_ca01h)
+  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_kmask_held, !((kwait_ca01h || kend_ca01h) && !kv_q) || kmask_c_ca01h == kmq_q)
+`endif
+endmodule
+`undef RAU_CTX_IN
+`endif

@@ -1531,4 +1531,533 @@ s = s.replace(_o, """`ifdef CCV_MUT_FB_VIEW77
 _o = "  parameter int MIG_MAX  = ccv_params_pkg::CCV_TIER1_WARPS,"
 assert s.count(_o) == 1
 s = s.replace(_o, "  parameter int MIG_MAX  = ccv_params_pkg::CCV_RAU_MIG_MAX,")
+# ---- step 80 (timing; no change of function): the demote's decision and
+# CTA without the trigger's decision in series with the fallback's, and the
+# victim's checks per tier-1 slot (OR distributes over the one-hot select).
+# dmd = dmdt | (!dmdt & X) = dmdt | X.
+_o = """  wire          dmd_ca02h = dmdt_ca02h | dmdf_ca02h;"""
+assert s.count(_o) == 1
+s = s.replace(_o, """  wire          dmdk_ca02h = !kpf_ca01h & !capn_ca02h & plokr_ca02h & cr5_ca02h;   // dcf's priority, passed
+  wire          dmd_ca02h = dmdt_ca02h | (fbon2_ca02h & dmdk_ca02h);""")
+_o = """  wire          fbon_ca02h  = !dmdt_ca02h & fbpot_ca02h & !bu_q_ca02h[0] & (dt_ca01h != '0) &
+                              fbge_q_ca02h & !killing_ca01h & !dead_ca01h & fbvok_ca02h;"""
+assert s.count(_o) == 1
+s = s.replace(_o, """  wire          fbon2_ca02h = fbpot_ca02h & !bu_q_ca02h[0] & (dt_ca01h != '0) &
+                              fbge_q_ca02h & !killing_ca01h & !dead_ca01h & fbvok_ca02h;
+  wire          fbon_ca02h  = !dmdt_ca02h & fbon2_ca02h;""")
+for _o, _n in [("  wire          fbvok_ca02h = (|fbe_ca02h) & !(|(fbvc_ca02h & (ifm_q_ca02h | fpn_ca02h))) & !fbxf_q_ca02h;",
+                "  wire          fbvok_ca02h = (|fbe_ca02h) & !(|(fbv1_ca02h & fbbad_ca02h)) & !fbxf_q_ca02h;"),
+               ("  wire          fbvok_ca02h = (|fbe_ca02h) & !(|(fbvc_ca02h & (ifm_q_ca02h | fpn_ca02h)));",
+                "  wire          fbvok_ca02h = (|fbe_ca02h) & !(|(fbv1_ca02h & fbbad_ca02h));")]:
+    assert s.count(_o) == 1; s = s.replace(_o, _n)
+_o = "`ifdef CCV_MUT_FB_EXIT_FOREVER   // run-rtl.sh's mutant: once its victim is seen exiting, the fallback waits on it for good"
+assert s.count(_o) == 1
+s = s.replace(_o, """  // per tier-1 slot: its context in flight or exiting, and its CTA slot
+  logic [NT-1:0]  fbbad_ca02h;
+  logic [WSL-1:0] ctu_ca02h [NT];
+  always_comb begin
+    for (int u = 0; u < NT; u++) begin
+      fbbad_ca02h[u] = |(t1h_q_ca02h[u] & (ifm_q_ca02h | fpn_ca02h));
+      ctu_ca02h[u] = '0;
+      for (int c = 0; c < NW; c++) if (t1h_q_ca02h[u][c]) ctu_ca02h[u] = ctu_ca02h[u] | ccta_q_ca02h[c];
+    end
+  end
+""" + _o)
+# the demote's CTA slot: the trigger's warp, else the victim's slot (read only with dmd)
+_o = """      if (dmx_ca02h[c]) sdm_ca02h = sdm_ca02h | ccta_q_ca02h[c];
+      if (apk1_ca02h[c]) sac_ca02h = sac_ca02h | ccta_q_ca02h[c];
+    end
+  end"""
+assert s.count(_o) == 1
+s = s.replace(_o, """      if (apk1_ca02h[c]) sac_ca02h = sac_ca02h | ccta_q_ca02h[c];
+    end
+    if (dmdt_ca02h) sdm_ca02h = ccta_q_ca02h[tgw_q_ca02h];
+    else for (int u = 0; u < NT; u++) if (fbv1_ca02h[u]) sdm_ca02h = sdm_ca02h | ctu_ca02h[u];
+  end""")
+_o = """    for (int c = 0; c < NW; c++) begin
+      if (dmx_ca02h[c]) s_dm = s_dm | ccta_q_ca02h[c];
+      if (apk1_ca02h[c]) s_ac = s_ac | ccta_q_ca02h[c];
+    end"""
+assert s.count(_o) == 1
+s = s.replace(_o, """    for (int c = 0; c < NW; c++) begin
+      if (apk1_ca02h[c]) s_ac = s_ac | ccta_q_ca02h[c];
+    end
+    s_dm = sdm_ca02h;""")
+# ---- step 81 (timing; no change of function): the activate's mask per bit
+# (apk1 is one-hot, so |(apk1 & ~kin) & apk1[c] = apk1[c] & ~kin[c]), and the
+# park-ahead flag from one oldest of both candidate sets: the park candidate is
+# ahead of the queue candidate exactly when the oldest of the two sets is a
+# park candidate that is no queue candidate (ordm a strict order; an
+# assertion holds it to the two-min form).
+_o = "  wire [NW-1:0] act1_ca02h = {NW{act_ca02h}} & apk1_ca02h;"
+assert s.count(_o) == 1
+s = s.replace(_o, """  wire          actk_ca02h = aocr_q_ca02h[0] & syl_ca02h & !wfr0_ca02h & !dmd_ca02h & !wsf_ca02h;
+  wire [NW-1:0] act1_ca02h = {NW{actk_ca02h}} & apk1_ca02h & ~kin_ca02h;""")
+_o = """  logic          pbq_ca02h;   // the park candidate ahead of the queue candidate
+  always_comb begin
+    pbq_ca02h = 1'b0;
+    for (int c = 0; c < NW; c++) pbq_ca02h = pbq_ca02h | (mq_ca02h[c] & (|(ordf_ca02h[c*NW +: NW] & mp_ca02h)));
+  end"""
+assert s.count(_o) == 1
+s = s.replace(_o, """  // the park candidate ahead of the queue candidate: the oldest of both is park only
+  wire [NW-1:0]  mu_ca02h  = mmin(xq_ca02h | xp_ca02h, ordf_ca02h);
+  wire           pbq_ca02h = (|xq_ca02h) & (|(mu_ca02h & xp_ca02h & ~xq_ca02h));
+`ifndef SYNTHESIS
+  logic          pbq2_ca02h;   // the two-min form
+  always_comb begin
+    pbq2_ca02h = 1'b0;
+    for (int c = 0; c < NW; c++) pbq2_ca02h = pbq2_ca02h | (mq_ca02h[c] & (|(ordf_ca02h[c*NW +: NW] & mp_ca02h)));
+  end
+`endif
+  `CCV_ASSERT(pbq_one_min, pbq_ca02h == pbq2_ca02h)""")
+# ---- step 84 (WA re:WI-67 (c); timing, no change of function): the
+# in-flight mask as this cycle's decisions carried encoded, a valid flop and
+# the context's 5-bit id per kind (each valid driven by its decision alone,
+# the id from the kind's encoder beside it), and the kill's end held as a mask.
+# The pickers decode it; the trigger and the victim's check compare ids.
+# The assertion ifm_same holds the decode to the old registered ifmn.
+_o = """  // in flight: the events, registered (step 71); a copy per picker group
+  (* keep *) logic [NW-1:0] ifm_q_ca02h, ifmb_q_ca02h, ifmc_q_ca02h;"""
+assert s.count(_o) == 1
+s = s.replace(_o, """  // in flight (step 84, WA re:WI-67 (c)): last cycle's decisions by kind,
+  // valid and context id (0 demote, 1 free, 2 activate, 3 pick, 4 bind,
+  // 5 dir-0 retry), and the kill's end as a mask; a decode per picker group
+  logic [5:0]    ifv_q_ca02h;
+  logic [WW-1:0] ifi_q_ca02h [6];
+  logic [NW-1:0] ifk_q_ca02h;
+  function automatic logic [NW-1:0] ifdec(input logic [5:0] v, input logic [WW-1:0] id [6], input logic [NW-1:0] k);
+    ifdec = k;
+    for (int j = 0; j < 6; j++) ifdec = ifdec | ({NW{v[j]}} & (NW'(1) << id[j]));
+  endfunction
+  function automatic logic ifhas(input logic [5:0] v, input logic [WW-1:0] id [6], input logic [WW-1:0] w);
+    ifhas = 1'b0;
+    for (int j = 0; j < 6; j++) ifhas = ifhas | (v[j] & (id[j] == w));
+  endfunction
+  (* keep *) wire [NW-1:0] ifm_q_ca02h  = ifdec(ifv_q_ca02h, ifi_q_ca02h, ifk_q_ca02h);
+  (* keep *) wire [NW-1:0] ifmb_q_ca02h = ifdec(ifv_q_ca02h, ifi_q_ca02h, ifk_q_ca02h);
+  (* keep *) wire [NW-1:0] ifmc_q_ca02h = ifdec(ifv_q_ca02h, ifi_q_ca02h, ifk_q_ca02h);
+  // each tier-1 slot's context id
+  logic [WW-1:0] cid_ca02h [NT];
+  always_comb for (int u = 0; u < NT; u++) cid_ca02h[u] = enc32(32'(t1h_q_ca02h[u]));""")
+# the trigger's warp: one id compare per kind, not a 32-wide mask
+_o = "  wire          tad_ca02h    = |(tgsd_ca02h & isa_ca02h & ~ifm_q_ca02h & ~fpn_ca02h);   // a warp decided last cycle is not ACTIVE now"
+assert s.count(_o) == 1
+s = s.replace(_o, """  wire          tgif_ca02h   = ifk_q_ca02h[tgw_q_ca02h] | ifhas(ifv_q_ca02h, ifi_q_ca02h, tgw_q_ca02h);
+  wire          tad_ca02h    = isa_ca02h[tgw_q_ca02h] & !tgif_ca02h & !fpn_ca02h[tgw_q_ca02h];   // a warp decided last cycle is not ACTIVE now""")
+_o = "      fbbad_ca02h[u] = |(t1h_q_ca02h[u] & (ifm_q_ca02h | fpn_ca02h));"
+assert s.count(_o) == 1
+s = s.replace(_o, """      fbbad_ca02h[u] = (|(t1h_q_ca02h[u] & (ifk_q_ca02h | fpn_ca02h))) |
+                       ((|t1h_q_ca02h[u]) & ifhas(ifv_q_ca02h, ifi_q_ca02h, cid_ca02h[u]));""")
+_o = """  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) begin ifm_q_ca02h <= '0; ifmb_q_ca02h <= '0; ifmc_q_ca02h <= '0; end
+    else begin ifm_q_ca02h <= ifmn_ca02h; ifmb_q_ca02h <= ifmn_ca02h; ifmc_q_ca02h <= ifmn_ca02h; end
+  end"""
+assert s.count(_o) == 1
+s = s.replace(_o, """  // the demote's context: the trigger's warp, else the victim's slot's context
+  logic [WW-1:0] idfb_ca02h;
+  always_comb begin
+    idfb_ca02h = '0;
+    for (int u = 0; u < NT; u++) idfb_ca02h = idfb_ca02h | ({WW{fbv1_ca02h[u]}} & cid_ca02h[u]);
+  end
+  wire [WW-1:0] idpk_ca02h = wr_ca02h ? c1rw_q_ca02h : selq_ca02h ? enc32(32'(c1q_q_ca02h)) :
+                             selp_ca02h ? enc32(32'(c1p_q_ca02h)) : enc32(32'(c1o_q_ca02h));
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) begin ifv_q_ca02h <= '0; ifk_q_ca02h <= '0; end
+    else begin
+      ifv_q_ca02h <= {mgr_ca02h, bfnd_ca02h, hpkd_ca02h, act_ca02h, afr_ca02h, dmd_ca02h};
+      ifk_q_ca02h <= {NW{kendl_ca01h}} & kmn_ca02h;
+    end
+    ifi_q_ca02h[0] <= dmdt_ca02h ? tgw_q_ca02h : idfb_ca02h;
+    ifi_q_ca02h[1] <= enc32(32'(fpk1_ca02h));
+    ifi_q_ca02h[2] <= enc32(32'(apk1_ca02h));
+    ifi_q_ca02h[3] <= idpk_ca02h;
+    ifi_q_ca02h[4] <= enc32(32'(bw1_ca02h));
+    ifi_q_ca02h[5] <= enc32(32'(d0w1_ca02h));
+  end
+`ifndef SYNTHESIS
+  logic [NW-1:0] ifmo_q_ca02h;   // the old registered mask
+  always_ff @(posedge rau_core_clk) ifmo_q_ca02h <= rst_r02h ? '0 : ifmn_ca02h;
+`endif
+  `CCV_ASSERT(ifm_same, ifm_q_ca02h == ifmo_q_ca02h)
+  `CCV_ASSERT(t1h_onehot, $countones(t1h_q_ca02h[0]) <= 1 && $countones(t1h_q_ca02h[1]) <= 1 &&
+                          $countones(t1h_q_ca02h[2]) <= 1 && $countones(t1h_q_ca02h[3]) <= 1)""")
+# ---- step 85 (WA re:WI-67 (c), refined; timing, no change of function): each
+# reader decodes only the kinds its state can hold, by the overlap census
+# (rau_ctx and conc0, 4 seeds each): free-pending meets only a free, the
+# activate set only an activate, the pick sets only a pick, the bind set only
+# a bind, the dir-0 set only a dir-0 retry, the trigger's ACTIVE warp only a
+# demote or a free; the kill's end applies to all. An assertion per reader
+# holds its pruned mask to the full decode on its set.
+_o = '  (* keep *) wire [NW-1:0] ifm_q_ca02h  = ifdec(ifv_q_ca02h, ifi_q_ca02h, ifk_q_ca02h);\n  (* keep *) wire [NW-1:0] ifmb_q_ca02h = ifdec(ifv_q_ca02h, ifi_q_ca02h, ifk_q_ca02h);\n  (* keep *) wire [NW-1:0] ifmc_q_ca02h = ifdec(ifv_q_ca02h, ifi_q_ca02h, ifk_q_ca02h);'
+assert s.count(_o) == 1
+s = s.replace(_o, "  wire [NW-1:0] ifm_q_ca02h = ifdec(ifv_q_ca02h, ifi_q_ca02h, ifk_q_ca02h);   // the full mask, for the checks\n  // a reader's mask: the kill's end, and the one kind its set can meet\n  wire [NW-1:0] imfr_ca02h = ifk_q_ca02h | ({NW{ifv_q_ca02h[1]}} & (NW'(1) << ifi_q_ca02h[1]));\n  wire [NW-1:0] imac_ca02h = ifk_q_ca02h | ({NW{ifv_q_ca02h[2]}} & (NW'(1) << ifi_q_ca02h[2]));\n  wire [NW-1:0] impk_ca02h = ifk_q_ca02h | ({NW{ifv_q_ca02h[3]}} & (NW'(1) << ifi_q_ca02h[3]));\n  wire [NW-1:0] imbd_ca02h = ifk_q_ca02h | ({NW{ifv_q_ca02h[4]}} & (NW'(1) << ifi_q_ca02h[4]));\n  wire [NW-1:0] imd0_ca02h = ifk_q_ca02h | ({NW{ifv_q_ca02h[5]}} & (NW'(1) << ifi_q_ca02h[5]));")
+_o = '  wire          tgif_ca02h   = ifk_q_ca02h[tgw_q_ca02h] | ifhas(ifv_q_ca02h, ifi_q_ca02h, tgw_q_ca02h);'
+assert s.count(_o) == 1
+s = s.replace(_o, '  wire          tgif_ca02h   = ifk_q_ca02h[tgw_q_ca02h] | (ifv_q_ca02h[0] & (ifi_q_ca02h[0] == tgw_q_ca02h)) |\n                             (ifv_q_ca02h[1] & (ifi_q_ca02h[1] == tgw_q_ca02h));\n  `CCV_ASSERT(ifp_isa, !isa_ca02h[tgw_q_ca02h] || tgif_ca02h == ifm_q_ca02h[tgw_q_ca02h])')
+_o = '  wire [NW-1:0] cfpx_ca02h = cfp_v_ca02h & ~ifm_q_ca02h;'
+assert s.count(_o) == 1
+s = s.replace(_o, '  wire [NW-1:0] cfpx_ca02h = cfp_v_ca02h & ~imfr_ca02h;\n  `CCV_ASSERT(ifp_cfp, (cfp_v_ca02h & imfr_ca02h) == (cfp_v_ca02h & ifm_q_ca02h))')
+_o = '  wire [NW-1:0] capx2_ca02h = cap_v_ca02h & ~ifm_q_ca02h;'
+assert s.count(_o) == 1
+s = s.replace(_o, '  wire [NW-1:0] capx2_ca02h = cap_v_ca02h & ~imac_ca02h;\n  `CCV_ASSERT(ifp_cap, (cap_v_ca02h & imac_ca02h) == (cap_v_ca02h & ifm_q_ca02h))')
+_o = "  wire [NW-1:0]  sq_ca02h = eqb_ca02h & ~ifmb_q_ca02h;   // each kind's state now\n  wire [NW-1:0]  sp_ca02h = epb_ca02h & ~ifmb_q_ca02h;\n  wire [NW-1:0]  so_ca02h = eob_ca02h & ~ifmb_q_ca02h;"
+assert s.count(_o) == 1
+s = s.replace(_o, "  wire [NW-1:0]  sq_ca02h = eqb_ca02h & ~impk_ca02h;   // each kind's state now\n  wire [NW-1:0]  sp_ca02h = epb_ca02h & ~impk_ca02h;\n  wire [NW-1:0]  so_ca02h = eob_ca02h & ~impk_ca02h;\n  `CCV_ASSERT(ifp_pkset, ((eqb_ca02h | epb_ca02h | eob_ca02h) & impk_ca02h) == ((eqb_ca02h | epb_ca02h | eob_ca02h) & ifm_q_ca02h))")
+_o = '  wire           anyq2_ca02h = |(isq_ca02h & ~ifmb_q_ca02h);'
+assert s.count(_o) == 1
+s = s.replace(_o, '  wire           anyq2_ca02h = |(isq_ca02h & ~impk_ca02h);\n  `CCV_ASSERT(ifp_isq, (isq_ca02h & impk_ca02h) == (isq_ca02h & ifm_q_ca02h))')
+_o = '  wire [NW-1:0]  cbpx_ca02h = cbp_v_ca02h & ~ifmc_q_ca02h;'
+assert s.count(_o) == 1
+s = s.replace(_o, '  wire [NW-1:0]  cbpx_ca02h = cbp_v_ca02h & ~imbd_ca02h;\n  `CCV_ASSERT(ifp_cbp, (cbp_v_ca02h & imbd_ca02h) == (cbp_v_ca02h & ifm_q_ca02h))')
+_o = '  wire [NW-1:0]  d0w1_ca02h = low32(cd0_v_ca02h & ~ifmc_q_ca02h);'
+assert s.count(_o) == 1
+s = s.replace(_o, '  wire [NW-1:0]  d0w1_ca02h = low32(cd0_v_ca02h & ~imd0_ca02h);\n  `CCV_ASSERT(ifp_cd0, (cd0_v_ca02h & imd0_ca02h) == (cd0_v_ca02h & ifm_q_ca02h))')
+_o = '      ord_ca02h[c] = rdy_v_ca02h[c] & ((RESTORE & !bu_q_ca02h[1]) | isq_ca02h[c]) & !ifm_q_ca02h[c];'
+assert s.count(_o) == 1
+s = s.replace(_o, '      ord_ca02h[c] = rdy_v_ca02h[c] & ((RESTORE & !bu_q_ca02h[1]) | isq_ca02h[c]) & !impk_ca02h[c];')
+_o = '  `CCV_ASSERT(ifm_same, ifm_q_ca02h == ifmo_q_ca02h)'
+assert s.count(_o) == 1
+s = s.replace(_o, '  `CCV_ASSERT(ifm_same, ifm_q_ca02h == ifmo_q_ca02h)\n  `CCV_ASSERT(ifp_rdy, (rdy_v_ca02h & impk_ca02h) == (rdy_v_ca02h & ifm_q_ca02h))')
+# ---- step 86 (WA re:WI-67 (2)): the pruning's control. Under
+# CCV_MUT_AC_ON_FREE the activate reader's set also holds the free-pending
+# contexts, so it meets a free in flight; ifp_cap must catch it.
+_o = """  wire [NW-1:0] capx2_ca02h = cap_v_ca02h & ~imac_ca02h;
+  `CCV_ASSERT(ifp_cap, (cap_v_ca02h & imac_ca02h) == (cap_v_ca02h & ifm_q_ca02h))"""
+assert s.count(_o) == 1
+s = s.replace(_o, """`ifdef CCV_MUT_AC_ON_FREE   // run-rtl.sh's mutant (re:WI-67 (2)): the activate set takes the free-pending too
+  wire [NW-1:0] acs_ca02h = cap_v_ca02h | cfp_v_ca02h;
+`else
+  wire [NW-1:0] acs_ca02h = cap_v_ca02h;
+`endif
+  wire [NW-1:0] capx2_ca02h = acs_ca02h & ~imac_ca02h;
+  `CCV_ASSERT(ifp_cap, (acs_ca02h & imac_ca02h) == (acs_ca02h & ifm_q_ca02h))""")
+# ---- step 87 (WA re:WI-67 (2)): each pruned reader's exclusivity argued beside it.
+_o = "  // a reader's mask: the kill's end, and the one kind its set can meet\n"
+assert s.count(_o) == 1
+s = s.replace(_o, "  // a reader's mask: the kill's end, and the one kind its set can meet\n  // (WA re:WI-67 (2)). Why each set meets only its kind: a decision at t reads\n  // V of t-1 and this cycle's 'now' terms; the mask at t+1 holds it; a reader\n  // at t+1 reads V of t. A context decided at t by kind j sat in j's source set\n  // at t-1 and had no event of its own at t, so only a take, a kill or an\n  // admission at t can move it, and only under these input contracts:\n  //   C1 a drained only for a context with its demote sent, once (RCU, RI)\n  //   (no C2: the RTL takes an exit only in ACTIVE or DEMOTING)\n  //   C3 one migration done per command, of its direction (the migration path, PI)\n  //   C4 an admission only into a free context (rau_admit, WI)\n  // Flag states (the model's): free-pending in ACTIVE or PARKING (never with\n  // activate-, bind- or dir-0-pending), activate-pending in RESTORING only,\n  // bind- and dir-0-pending in PARKING only.\n")
+_o = '  wire          tgif_ca02h   ='
+assert s.count(_o) == 1
+s = s.replace(_o, "  // the trigger's ACTIVE warp meets a demote or a free only: ACTIVE is entered\n  // by an activate or a pick (their own events, a cycle later) or a refused\n  // drained from DEMOTING (C1); no activate, pick, bind or dir-0 source is\n  // ACTIVE or DEMOTING\n  wire          tgif_ca02h   =")
+_o = '  wire [NW-1:0] cfpx_ca02h ='
+assert s.count(_o) == 1
+s = s.replace(_o, '  // free-pending meets a free only: the demote checks fpn now (tad, fbbad);\n  // free-pending is set by an exit in ACTIVE, a refused drained in DEMOTED-\n  // EXITED, a dir-0 done in PARKING with no bind- or dir-0-pending (C1, C3),\n  // none of which an activate (RESTORING), pick (QUEUED, PARKED), bind or dir-0\n  // source (PARKING with bind- or dir-0-pending) can take\n  wire [NW-1:0] cfpx_ca02h =')
+_o = '`ifdef CCV_MUT_AC_ON_FREE'
+assert s.count(_o) == 1
+s = s.replace(_o, "  // activate-pending meets an activate only: set only by a dir-1 done in\n  // RESTORING (C3), and no other kind's source is RESTORING\n`ifdef CCV_MUT_AC_ON_FREE")
+_o = '  wire [NW-1:0]  sq_ca02h = eqb_ca02h'
+assert s.count(_o) == 1
+s = s.replace(_o, "  // the pick sets (QUEUED, PARKED, ready) meet a pick only: QUEUED is entered\n  // only by an admission into a free context (C4), PARKED only by the free of a\n  // parked context (its own event), a join only from those; no other kind's\n  // source is QUEUED or PARKED\n  wire [NW-1:0]  sq_ca02h = eqb_ca02h")
+_o = '  wire [NW-1:0]  cbpx_ca02h ='
+assert s.count(_o) == 1
+s = s.replace(_o, "  // bind-pending meets a bind only: set only by a drained in DEMOTING (C1);\n  // a demote's context is ACTIVE until its own event, and no other source is\n  // DEMOTING\n  wire [NW-1:0]  cbpx_ca02h =")
+_o = '  wire [NW-1:0]  d0w1_ca02h = low32(cd0_v_ca02h & ~imd0_ca02h);'
+assert s.count(_o) == 1
+s = s.replace(_o, "  // dir-0-pending meets a dir-0 retry only: set only by the bind's own event,\n  // from bind-pending, which no free (free-pending excludes it), activate, pick\n  // or demote source holds\n  wire [NW-1:0]  d0w1_ca02h = low32(cd0_v_ca02h & ~imd0_ca02h);")
+# ---- step 88 (WA re:WI-68 (b)): rau_ctx's input contracts, held at its ports.
+# A checker of the ports alone (its own trackers of rau_ctx's sends, never
+# rau_ctx's state): asserted in every bench and the SV-hosted run, assumed in
+# the formal harness (RAU_CTX_FV). The takes the RTL applies unguarded are the
+# ones contracted: a drained (C1), a migration done (C3), an admission (C4).
+_o = """`endif
+endmodule
+
+`undef CCV_CLK"""
+assert s.count(_o) == 1
+s = s.replace(_o, """`endif
+`ifndef SYNTHESIS
+  rau_ctx_in_chk #(.NW(NW), .WW(WW)) u_in_chk (
+    .clk(rau_core_clk), .rst_n(rst_n),
+    .dmv_ca02h(dmv_ca02h), .dmw_ca03h(dmw_ca03h),
+    .rmv_ca02h(rmv_ca02h), .rmd_ca03h(rmd_ca03h), .rmw_ca03h(rmw_ca03h),
+    .drv_ca00h(drv_ca00h), .drw_ca01h(drw_ca01h),
+    .mdv_ca00h(mdv_ca00h), .mdw_ca01h(mdw_ca01h), .mdd_ca01h(mdd_ca01h),
+    .adm_v_ca01h(adm_v_ca01h), .adm_m_ca01h(adm_m_ca01h), .cfree_ca02h(cfree_ca02h));
+`endif
+endmodule
+
+`undef CCV_CLK""")
+s = s.rstrip("\n") + "\n" + """
+`ifndef SYNTHESIS
+`ifdef RAU_CTX_FV
+  `define RAU_CTX_IN assume   // the formal harness: the senders' guarantees are givens
+`else
+  `define RAU_CTX_IN assert   // every bench and the SV-hosted run: a sender that breaks one fails
+`endif
+// rau_ctx's input contracts (WA re:WI-67 (2), re:WI-68 (b)), from its ports
+// alone. Owners of the sending side: the drained RCU (RI), the migration done
+// the migration path (PI), the admission rau_admit (WI).
+//   in_drained_owed  C1: a drained only for a context whose demote rau_ctx sent
+//                    and no drained has answered yet
+//   in_migdone_owed  C3: a migration done only for a context with an rcu_mig
+//                    command outstanding, in that command's direction
+//   in_admit_free    C4: an admission only into contexts cfree shows free, less
+//                    last cycle's admission (cfree lags it a cycle)
+module rau_ctx_in_chk #(parameter int NW = 32, parameter int WW = 5) (
+  input logic          clk,
+  input logic          rst_n,
+  input logic          dmv_ca02h,
+  input logic [WW-1:0] dmw_ca03h,
+  input logic          rmv_ca02h,
+  input logic          rmd_ca03h,
+  input logic [WW-1:0] rmw_ca03h,
+  input logic          drv_ca00h,
+  input logic [WW-1:0] drw_ca01h,
+  input logic          mdv_ca00h,
+  input logic [WW-1:0] mdw_ca01h,
+  input logic          mdd_ca01h,
+  input logic          adm_v_ca01h,
+  input logic [NW-1:0] adm_m_ca01h,
+  input logic [NW-1:0] cfree_ca02h
+);
+  logic          rst_q, dmv_q, rmv_q, drv_q, mdv_q;
+  logic [NW-1:0] dmo_q, mdo_q, mdir_q, admm_q;
+  always_ff @(posedge clk) begin
+    rst_q <= !rst_n;
+    if (rst_q) begin
+      dmv_q <= 1'b0; rmv_q <= 1'b0; drv_q <= 1'b0; mdv_q <= 1'b0;
+      dmo_q <= '0; mdo_q <= '0; mdir_q <= '0; admm_q <= '0;
+    end else begin
+      dmv_q <= dmv_ca02h; rmv_q <= rmv_ca02h; drv_q <= drv_ca00h; mdv_q <= mdv_ca00h;
+      admm_q <= adm_v_ca01h ? adm_m_ca01h : '0;
+      for (int c = 0; c < NW; c++) begin
+        if (drv_q && drw_ca01h == WW'(c)) dmo_q[c] <= 1'b0;
+        if (dmv_q && dmw_ca03h == WW'(c)) dmo_q[c] <= 1'b1;
+        if (mdv_q && mdw_ca01h == WW'(c)) mdo_q[c] <= 1'b0;
+        if (rmv_q && rmw_ca03h == WW'(c)) begin mdo_q[c] <= 1'b1; mdir_q[c] <= rmd_ca03h; end
+      end
+    end
+  end
+  // off from rst_n itself as well: a reset cuts a lead's payload (the sender
+  // is reset with rau_ctx), and rau_ctx's own state is cleared after it
+  wire chk_off = rst_q || !rst_n;
+  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_drained_owed, !drv_q || dmo_q[drw_ca01h])
+  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_migdone_owed, !mdv_q || (mdo_q[mdw_ca01h] && mdir_q[mdw_ca01h] == mdd_ca01h))
+  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_admit_free, !adm_v_ca01h || ((adm_m_ca01h & ~(cfree_ca02h & ~admm_q)) == '0))
+endmodule
+`undef RAU_CTX_IN
+`endif
+"""
+# ---- step 89: the formal harness (WA re:WI-68 (a), (e)), under RAU_CTX_FV
+# only, and the demote's context as a named net (dmid; the same logic).
+# (A) the decision lemmas: asserted under RAU_CTX_FV_A, where every flop is
+# cut free (a proof in one frame). (B) each ifp_* at one context,
+# RAU_CTX_FV_J, with the decision nets cut free and constrained only by the
+# lemmas' slices at that context (one-hotness names only the cut nets), so
+# a run's cone holds that context's state and not the others'.
+_o = "    ifi_q_ca02h[0] <= dmdt_ca02h ? tgw_q_ca02h : idfb_ca02h;"
+assert s.count(_o) == 1
+s = s.replace(_o, "    ifi_q_ca02h[0] <= dmid_ca02h;")
+_o = "  wire [WW-1:0] idpk_ca02h = "
+assert s.count(_o) == 1
+s = s.replace(_o, "  wire [WW-1:0] dmid_ca02h = dmdt_ca02h ? tgw_q_ca02h : idfb_ca02h;   // the demote's context (a net the harness cuts)\n" + _o)
+_o = """`endif
+`ifndef SYNTHESIS
+  rau_ctx_in_chk #(.NW(NW), .WW(WW)) u_in_chk ("""
+assert s.count(_o) == 1
+s = s.replace(_o, """`endif
+`ifdef RAU_CTX_FV
+`ifndef RAU_CTX_FV_J
+  `define RAU_CTX_FV_J 0
+`endif
+  localparam int FVJ = `RAU_CTX_FV_J;
+  // The harness's reset, as the benches': rst_n low for its first 4 cycles,
+  // then high (a later reset is the start again); every other flop starts
+  // free, as in silicon. Every sender is reset with rau_ctx (RST-2), so
+  // nothing arrives until rau_ctx is out of reset (its 2 stages after rst_n).
+  initial begin rst_cr01h_n = 1'b0; rsts_cr02h_n = 1'b0; rsto_cr02h_n = 1'b0; end
+  logic [2:0] fv_n;
+  initial fv_n = 3'd0;
+  always_ff @(posedge rau_core_clk) if (fv_n != 3'd6) fv_n <= fv_n + 3'd1;
+  `CCV_CONTRACT_AT(rau_core_clk, 1'b0, assume, fv_rst, rst_n == (fv_n >= 3'd4))
+  wire fv_any = stv_ca00h | drv_ca00h | mdv_ca00h | syv_ca00h | mrv_ca00h | adm_v_ca01h | kv_ca01h | kwait_ca01h |
+                kend_ca01h | cclr_v_ca01h | aocr_ca01h | dmcr_ca01h | sycr_ca01h | mccr_ca01h | flcr_ca01h |
+                rmcr_ca01h | fmcr_ca01h | pmcr_ca01h;
+  `CCV_CONTRACT_AT(rau_core_clk, 1'b0, assume, fv_start_quiet, fv_n == 3'd6 || !fv_any)
+  function automatic logic fv_oh0(input logic [NW-1:0] x);
+    fv_oh0 = (x & (x - NW'(1))) == '0;
+  endfunction
+  wire [NW-1:0] fv_pks = (eqb_D_ca02h | epb_D_ca02h | eob_D_ca02h) & ~impk_ca02h;   // pk's sources, less pk in flight
+  wire          fv_dmok = isa_D_ca02h[dmid_ca02h] && !fpn_ca02h[dmid_ca02h] && !ifk_q_ca02h[dmid_ca02h] &&
+                          !(ifv_q_ca02h[0] && ifi_q_ca02h[0] == dmid_ca02h) && !(ifv_q_ca02h[1] && ifi_q_ca02h[1] == dmid_ca02h);
+`ifdef RAU_CTX_FV_A
+  // (A): each pick one-hot or none, within its source less its own kind in
+  // flight; facts of the logic, so held in every state, reset or not
+  `CCV_CONTRACT_AT(rau_core_clk, 1'b0, assert, fva_fr, fv_oh0(fpk1_ca02h) && (fpk1_ca02h & ~cfpx_ca02h) == '0)
+  `CCV_CONTRACT_AT(rau_core_clk, 1'b0, assert, fva_ac, fv_oh0(apk1_ca02h) && (apk1_ca02h & ~capx2_ca02h) == '0)
+  `CCV_CONTRACT_AT(rau_core_clk, 1'b0, assert, fva_bd, fv_oh0(bw1_ca02h) && (bw1_ca02h & ~cbpx_ca02h) == '0 && (!bfnd_ca02h || bw1_ca02h != '0))
+  `CCV_CONTRACT_AT(rau_core_clk, 1'b0, assert, fva_d0, fv_oh0(d0w1_ca02h) && (d0w1_ca02h & ~(cd0_v_D_ca02h & ~imd0_ca02h)) == '0)
+  `CCV_CONTRACT_AT(rau_core_clk, 1'b0, assert, fva_dm, dmd_ca02h ? (dmx_ca02h == (NW'(1) << dmid_ca02h) && dm_wp_ca02h == dmid_ca02h && dm_en_ca02h && fv_dmok) : dmx_ca02h == '0)
+  `CCV_CONTRACT_AT(rau_core_clk, 1'b0, assert, fva_pk, hpkd_ca02h ? (pick_ca02h == (NW'(1) << idpk_ca02h) && fv_pks[idpk_ca02h]) : pick_ca02h == '0)
+`else
+  // (B)'s givens: the lemmas above at context FVJ
+  `CCV_CONTRACT_AT(rau_core_clk, 1'b0, assume, fvl_fr, fv_oh0(fpk1_ca02h) && (!fpk1_ca02h[FVJ] || cfpx_ca02h[FVJ]))
+  `CCV_CONTRACT_AT(rau_core_clk, 1'b0, assume, fvl_ac, fv_oh0(apk1_ca02h) && (!apk1_ca02h[FVJ] || capx2_ca02h[FVJ]))
+  `CCV_CONTRACT_AT(rau_core_clk, 1'b0, assume, fvl_bd, fv_oh0(bw1_ca02h) && (!bw1_ca02h[FVJ] || cbpx_ca02h[FVJ]) && (!bfnd_ca02h || bw1_ca02h != '0))
+  `CCV_CONTRACT_AT(rau_core_clk, 1'b0, assume, fvl_d0, fv_oh0(d0w1_ca02h) && (!d0w1_ca02h[FVJ] || (cd0_v_D_ca02h[FVJ] && !imd0_ca02h[FVJ])))
+  `CCV_CONTRACT_AT(rau_core_clk, 1'b0, assume, fvl_dm, dmd_ca02h ? (dmx_ca02h == (NW'(1) << dmid_ca02h) && dm_wp_ca02h == dmid_ca02h && dm_en_ca02h && (dmid_ca02h != WW'(FVJ) || fv_dmok)) : dmx_ca02h == '0)
+  `CCV_CONTRACT_AT(rau_core_clk, 1'b0, assume, fvl_pk, hpkd_ca02h ? (pick_ca02h == (NW'(1) << idpk_ca02h) && (idpk_ca02h != WW'(FVJ) || fv_pks[FVJ])) : pick_ca02h == '0)
+`endif
+  // (B): the readers' exclusivity at context FVJ
+  `CCV_ASSERT(fvb_cfp, !(cfp_v_D_ca02h[FVJ] && ifm_q_ca02h[FVJ]) || imfr_ca02h[FVJ])
+  `CCV_ASSERT(fvb_cap, !(acs_ca02h[FVJ] && ifm_q_ca02h[FVJ]) || imac_ca02h[FVJ])
+  `CCV_ASSERT(fvb_cbp, !(cbp_v_D_ca02h[FVJ] && ifm_q_ca02h[FVJ]) || imbd_ca02h[FVJ])
+  `CCV_ASSERT(fvb_cd0, !(cd0_v_D_ca02h[FVJ] && ifm_q_ca02h[FVJ]) || imd0_ca02h[FVJ])
+  `CCV_ASSERT(fvb_isq, !(isq_D_ca02h[FVJ] && ifm_q_ca02h[FVJ]) || impk_ca02h[FVJ])
+  `CCV_ASSERT(fvb_rdy, !(rdy_v_D_ca02h[FVJ] && ifm_q_ca02h[FVJ]) || impk_ca02h[FVJ])
+  `CCV_ASSERT(fvb_pkset, !((eqb_D_ca02h[FVJ] | epb_D_ca02h[FVJ] | eob_D_ca02h[FVJ]) && ifm_q_ca02h[FVJ]) || impk_ca02h[FVJ])
+  `CCV_ASSERT(fvb_isa, !(isa_D_ca02h[FVJ] && tgw_q_ca02h == WW'(FVJ)) || tgif_ca02h == ifm_q_ca02h[FVJ])
+`endif
+`ifndef SYNTHESIS
+  rau_ctx_in_chk #(.NW(NW), .WW(WW)) u_in_chk (""")
+# the input contracts at context FVJ under the harness (their full forms in every bench)
+_o = """  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_drained_owed, !drv_q || dmo_q[drw_ca01h])
+  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_migdone_owed, !mdv_q || (mdo_q[mdw_ca01h] && mdir_q[mdw_ca01h] == mdd_ca01h))
+  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_admit_free, !adm_v_ca01h || ((adm_m_ca01h & ~(cfree_ca02h & ~admm_q)) == '0))"""
+assert s.count(_o) == 1
+s = s.replace(_o, """`ifdef RAU_CTX_FV
+  localparam int J = `RAU_CTX_FV_J;
+  initial rst_q = 1'b1;
+  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_drained_owed, !drv_q || drw_ca01h != WW'(J) || dmo_q[J])
+  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_migdone_owed, !mdv_q || mdw_ca01h != WW'(J) || (mdo_q[J] && mdir_q[J] == mdd_ca01h))
+  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_admit_free, !adm_v_ca01h || !adm_m_ca01h[J] || (cfree_ca02h[J] && !admm_q[J]))
+`else
+""" + _o + "\n`endif")
+
+# step 90: C4b, the admission mask holds the cycle after adm_v (rau_ctx
+# captures it there, at admc); found by the (B) harness, which the bench's
+# held payload had hidden
+def _r(a, b):
+    global s
+    assert s.count(a) == 1, a
+    s = s.replace(a, b)
+_r("""//                    last cycle's admission (cfree lags it a cycle)
+""", """//                    last cycle's admission (cfree lags it a cycle)
+//   in_admit_held    C4b: the mask holds in the cycle after adm_v, where
+//                    rau_ctx captures it
+""")
+_r("logic          rst_q, dmv_q, rmv_q, drv_q, mdv_q;", "logic          rst_q, dmv_q, rmv_q, drv_q, mdv_q, adv_q;")
+_r("dmv_q <= 1'b0; rmv_q <= 1'b0; drv_q <= 1'b0; mdv_q <= 1'b0;", "dmv_q <= 1'b0; rmv_q <= 1'b0; drv_q <= 1'b0; mdv_q <= 1'b0; adv_q <= 1'b0;")
+_r("      admm_q <= adm_v_ca01h ? adm_m_ca01h : '0;\n", "      admm_q <= adm_v_ca01h ? adm_m_ca01h : '0;\n      adv_q <= adm_v_ca01h;\n")
+_r("""(cfree_ca02h[J] && !admm_q[J]))
+""", """(cfree_ca02h[J] && !admm_q[J]))
+  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_admit_held, !adv_q || adm_m_ca01h[J] == admm_q[J])
+""")
+_r("""(adm_m_ca01h & ~(cfree_ca02h & ~admm_q)) == '0))
+`endif""", """(adm_m_ca01h & ~(cfree_ca02h & ~admm_q)) == '0))
+  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_admit_held, !adv_q || adm_m_ca01h == admm_q)
+`endif""")
+
+# step 91: C5, rau_kill's kill protocol at rau_ctx's ports (its flops:
+# kwait follows kv or holds until kend, kend only as a wait ends, never
+# within two cycles of kv, dead sticky until reset); found by the (B)
+# harness, whose free kill inputs let killing fall during a kill's start
+def _r(a, b):
+    global s
+    assert s.count(a) == 1, a
+    s = s.replace(a, b)
+_r("""//   in_admit_held    C4b: the mask holds in the cycle after adm_v, where
+//                    rau_ctx captures it
+""", """//   in_admit_held    C4b: the mask holds in the cycle after adm_v, where
+//                    rau_ctx captures it
+//   in_kill_wait     C5 (rau_kill, WI): kwait is high exactly in the cycle
+//                    after a kv and while a wait holds until its kend
+//   in_kill_end      C5: kend only in the cycle a wait ends, not after a kv
+//   in_kend_gap      C5: no kend within two cycles of a kv (kend_min_gap)
+//   in_dead_sticky   C5: dead stays until reset
+""")
+_r("""  input logic [NW-1:0] cfree_ca02h
+);""", """  input logic [NW-1:0] cfree_ca02h,
+  input logic          kv_ca01h,
+  input logic          kwait_ca01h,
+  input logic          kend_ca01h,
+  input logic          dead_ca01h
+);""")
+_r("logic          rst_q, dmv_q, rmv_q, drv_q, mdv_q, adv_q;", "logic          rst_q, dmv_q, rmv_q, drv_q, mdv_q, adv_q, kv_q, kv2_q, kwt_q, dd_q;")
+_r("mdv_q <= 1'b0; adv_q <= 1'b0;", "mdv_q <= 1'b0; adv_q <= 1'b0;\n      kv_q <= 1'b0; kv2_q <= 1'b0; kwt_q <= 1'b0; dd_q <= 1'b0;")
+_r("      adv_q <= adm_v_ca01h;\n", "      adv_q <= adm_v_ca01h;\n      kv_q <= kv_ca01h; kv2_q <= kv_q; kwt_q <= kwait_ca01h; dd_q <= dead_ca01h;\n")
+_k = """  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_kill_wait, kwait_ca01h == (kv_q || (kwt_q && !kend_ca01h)))
+  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_kill_end, !kend_ca01h || (kwt_q && !kv_q))
+  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_kend_gap, !kend_ca01h || !(kv_q || kv2_q))
+  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_dead_sticky, !dd_q || dead_ca01h)
+"""
+_r("""(cfree_ca02h[J] && !admm_q[J]))
+""", """(cfree_ca02h[J] && !admm_q[J]))
+""" + _k)
+_r("""  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_admit_held, !adv_q || adm_m_ca01h == admm_q)
+""", """  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_admit_held, !adv_q || adm_m_ca01h == admm_q)
+""" + _k)
+_r(".adm_m_ca01h(adm_m_ca01h), .cfree_ca02h(cfree_ca02h));", ".adm_m_ca01h(adm_m_ca01h), .cfree_ca02h(cfree_ca02h),\n    .kv_ca01h(kv_ca01h), .kwait_ca01h(kwait_ca01h), .kend_ca01h(kend_ca01h), .dead_ca01h(dead_ca01h));")
+
+# step 92: a kill's end clears what C1 and C3 owe the contexts in its mask
+# (the senders drop a killed context's answers); found by the (B) harness
+def _r(a, b):
+    global s
+    assert s.count(a) == 1, a
+    s = s.replace(a, b)
+_r("""//   in_drained_owed  C1: a drained only for a context whose demote rau_ctx sent
+//                    and no drained has answered yet
+""", """//   in_drained_owed  C1: a drained only for a context whose demote rau_ctx sent
+//                    and no drained has answered yet, nor a kill ended on it
+""")
+_r("""//                    command outstanding, in that command's direction
+""", """//                    command outstanding, in that command's direction, not
+//                    since ended by a kill
+""")
+_r("""  input logic          dead_ca01h
+);""", """  input logic          dead_ca01h,
+  input logic [NW-1:0] kmask_c_ca01h
+);""")
+_r("""        if (drv_q && drw_ca01h == WW'(c)) dmo_q[c] <= 1'b0;
+""", """        if (drv_q && drw_ca01h == WW'(c)) dmo_q[c] <= 1'b0;
+        if (kend_ca01h && kmask_c_ca01h[c]) begin dmo_q[c] <= 1'b0; mdo_q[c] <= 1'b0; end
+""")
+_r(".kend_ca01h(kend_ca01h), .dead_ca01h(dead_ca01h));", ".kend_ca01h(kend_ca01h), .dead_ca01h(dead_ca01h),\n    .kmask_c_ca01h(kmask_c_ca01h));")
+
+# step 93: the pick lemma names its kind: a launch picks a queued context, a
+# restore a parked one (the (B) harness's d1v without d1oh, a rcu_mig to 0)
+_a = "  wire [NW-1:0] fv_pks = (eqb_D_ca02h | epb_D_ca02h | eob_D_ca02h) & ~impk_ca02h;   // pk's sources, less pk in flight"
+assert s.count(_a) == 1
+s = s.replace(_a, "  wire [NW-1:0] fv_pks = (launch_ca02h ? eqb_D_ca02h : (epb_D_ca02h | eob_D_ca02h)) & ~impk_ca02h;   // pk's sources by kind, less pk in flight")
+
+# step 94: kend_after_kill retires, with its flop kq_q; C5's in_kill_end,
+# from the ports alone, is stronger (kwait, not kv, in the cycle before)
+# and has its own control
+for _a, _b in (("  `CCV_ASSERT(kend_after_kill, !kend_ca01h || kq_q_ca02h)\n",
+                "  // kend after a wait: in_kill_end (C5, rau_ctx_in_chk), which replaced kend_after_kill\n"),
+               ("kvq_q_ca02h, kq_q_ca02h, ccc_q_ca02h", "kvq_q_ca02h, ccc_q_ca02h"),
+               ("      kq_q_ca02h   <= 1'b0;\n", ""),
+               ("      kq_q_ca02h   <= kv_ca01h | kwait_ca01h;\n", "")):
+    assert s.count(_a) == 1, _a
+    s = s.replace(_a, _b)
+
+# step 95: the (B) pick lemma holds for every pick, as fva_pk proves it: a
+# non-launch pick of another context out of the queue left d1oh empty, and
+# enc32 sent the rcu_mig to context 0
+_a = "(idpk_ca02h != WW'(FVJ) || fv_pks[FVJ])"
+assert s.count(_a) == 1, _a
+s = s.replace(_a, "fv_pks[idpk_ca02h]")
+
+# step 96: C5 in_kmask_held: rau_kill writes the mask on kv's edge only, so
+# through a wait and its end it equals last cycle's but in the cycle after kv
+# (the (B) harness's mask drifted under a wait, and kin with it)
+for _a, _b in (
+    ("  logic [NW-1:0] dmo_q, mdo_q, mdir_q, admm_q;\n",
+     "  logic [NW-1:0] dmo_q, mdo_q, mdir_q, admm_q, kmq_q;\n"),
+    ("      dmo_q <= '0; mdo_q <= '0; mdir_q <= '0; admm_q <= '0;\n",
+     "      dmo_q <= '0; mdo_q <= '0; mdir_q <= '0; admm_q <= '0; kmq_q <= '0;\n"),
+    ("kwt_q <= kwait_ca01h; dd_q <= dead_ca01h;\n",
+     "kwt_q <= kwait_ca01h; dd_q <= dead_ca01h;\n      kmq_q <= kmask_c_ca01h;\n"),
+    ("//   in_dead_sticky   C5: dead stays until reset\n",
+     "//   in_dead_sticky   C5: dead stays until reset\n"
+     "//   in_kmask_held    C5: the mask holds through a wait and its kend, but in\n"
+     "//                    the cycle after kv (rau_kill writes it on kv's edge)\n"),
+    ("  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_admit_held, !adv_q || adm_m_ca01h[J] == admm_q[J])\n",
+     "  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_admit_held, !adv_q || adm_m_ca01h[J] == admm_q[J])\n"
+     "  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_kmask_held, !((kwait_ca01h || kend_ca01h) && !kv_q) || kmask_c_ca01h == kmq_q)\n"),
+    ("  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_dead_sticky, !dd_q || dead_ca01h)\n`endif\n",
+     "  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_dead_sticky, !dd_q || dead_ca01h)\n"
+     "  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_kmask_held, !((kwait_ca01h || kend_ca01h) && !kv_q) || kmask_c_ca01h == kmq_q)\n`endif\n")):
+    assert s.count(_a) == 1, _a
+    s = s.replace(_a, _b)
+
 open(out, "w").write(s)

@@ -28,7 +28,63 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
 - Read register rows via `register-reader`; red gates via `gate-triage`.
 - Sweep minute 51 (rau-impl.md §8); ask OA to add WA/WI/PI to the series.
 
-## Next, in order (newest first; WI tab rev 112, WA rev 161)
+## Next, in order (newest first; WI tab rev 117, WA rev 165, IN rev 36)
+- Pushed b775471ce (SCOPED PASS): WA's TI-791 ruling (all-ones tag = cause
+  3, model + rau_intake + benches + CCV_MUT_TAG_ACCEPT); rau_ctx steps 89-94
+  (FV harness, C4b in_admit_held, C5 kill contracts in_kill_wait/end/
+  kend_gap/dead_sticky, kend clears dmo/mdo, kind-aware pick lemma, retired
+  kend_after_kill + kq_q) + bench mutants ADMIT_NOHOLD/KWAIT_GAP/KEND_EARLY/
+  DEAD_BLIP/KEND_IDLE. Row re:TI-791 (2) rev 117, TI+WA notified.
+- Unpushed, in worktree $S/dh (detached 19a4ae8aa + b775471ce's diff +):
+  step 95 (fvl_pk global, as fva_pk), step 96 (C5 in_kmask_held + kmq_q,
+  tb mutant CCV_MUT_TB_KMASK_DRIFT, run-rtl line). Scripts $S/f2/add89..96.py
+  (rebuild: git checkout mkp.py; add89..96; mkp.py base.sv p.sv; mkd.py p.sv
+  ../rau_ctx.sv). Bench run $S/rtl22.log; then commit in the main checkout
+  (git diff from $S/dh | git apply) and gate-push.
+- (B) fvb_cfp J=0: fv.sh B fvb_cfp <dir> "$(cat $S/f2/cut7.txt)"
+  RAU_CTX_FV_J=0, then cex.sh; tr.py to read. CEX history, each a harness
+  gap: kill capture flops cut (cut6), non-J pick inconsistency (step 95),
+  mask drift (step 96), bfnd cut (cut7). b_cfp0n (cut7, steps 95+96) running.
+  Known open gap: exits/status (stc/ex) have no contract (harmless so far).
+- Task #26, IN-43 (CCV-L31): tools/split-decl-init.py on rtl/rau (rau_ctx
+  from base.sv/mkp source), stage tags on the split nets (rau_admit le_en
+  abort ins1h ent_en dlq_en; rau_intake cfg_en khost_in kmc_in knh_in
+  nbg_en, _ca02h), drop WI's 250 rtl/v95-ratchet.json entries. Needs
+  76fbb8098 via the next SWEEP. No reply asked.
+- Task #25, WA re:WI-67 (2) rev 163 + re:WI-68 rev 164: step 85 accepted
+  if each reader has a structural argument (step 87, comments), formal
+  proof of ifp_* and a control mutant (step 86, CCV_MUT_AC_ON_FREE caught
+  by ifp_cap in run-rtl). Whole-unit formal OOMs (WI-68), so the method is
+  compositional (WA 164): (a) each cut decision vector is constrained only by
+  its (A) lemma, and (A) is proved from an unconstrained state; (b) the input
+  contracts are bench assertions listed with the sender's owner (C1 drained
+  RCU/RI, C3 mig done migration path/PI, C4 admission rau_admit/WI), and no
+  assumption names rau_ctx state; (c) covers per take kind and two kinds
+  in flight, plus a false-assumption control (htm setting cfp+cap: the
+  mutant must fail (B)); (d) (A)/(B) go into the formal flow via an IN row,
+  with memory and time measured, and (C) is a gate negative control; (e) the
+  scope is ifp_* only.
+  Step 88 (mkp): module rau_ctx_in_chk (trackers dmo/mdo/mdir/admm, the
+  contracts in_drained_owed / in_migdone_owed / in_admit_free; RAU_CTX_IN
+  assumes under RAU_CTX_FV), off while rst_n is low (a reset cuts a lead's
+  payload at a bench segment end); run-rtl controls CCV_MUT_TB_DRAINED_TWICE,
+  CCV_MUT_TB_MIGDONE_TWICE, CCV_MUT_TB_ADMIT_BUSY (bench-side). Next: the formal harness
+  test/rau/run-formal.sh (Yosys -> AIGER -> abc pdr, $S/f1/mk.sh), the
+  covers, the control, measure it, an IN row, and the reply to WA.
+- TI-789/790 (stub RAU barrier demote, whole-CTA admission): info only.
+## Earlier (WI tab rev 113, WA rev 162)
+- 0cb1f93bf: steps 80-85 (mkp.py) + bench bind aim. WI-67 raised the ifmn
+  loop; WA re:WI-67 rev 162: (a) refused, (c) first, (b) fallback (price at
+  TB 800/1000/1200 + S1/cm32/cm128/atomkill, +2%/0.3%). (c) done: step 84
+  ifv_q[6]/ifi_q[6] 5-bit ids + ifk_q kill mask (ifm_same); step 85 prunes
+  each reader to its one kind by an overlap census (ifp_* assertions;
+  isa: dm+fr). Loop 24.8 (was 28.5); flop-flop 27.2. run-rtl identical to
+  step 81 (rau_ctx 7798567, conc0 8550231 with the new bench). Steps 82
+  (dmd copies 30.1) and 83 (flat fpn 29.5) tried and dropped.
+  Answered WA in WI rev 113 ((b) not needed).
+- NEXT rau_ctx to 25: dcq_q 26.8 (tgw_q -> fo32 ~dmdt), hac_q 26.2
+  (cst_q -> act), apend 26.0, sfq/mcq/esyd 25.5, fbr 25.4, hdm 25.3, sy/fm/mc
+  want ~25. Then rau_admit dead_ca01h (IN-29), CG fixes, parent rau.
 - PUSHED fdc8d525d (SCOPED PASS 33/33, 2026-12-12): rau_admit NGD fix
   b405264b8 (hth per-copy select, 22.8; kph/kv caps left rtl/ngd-ratchet.json,
   re:IN-29 told IN, WI rev 112), steps 71-74, batch join, 78, 77, 77b
@@ -42,6 +98,12 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
   dmd -> act), c1pbq 29.1, wanted_D 28.1, kill counters, stage-2 pick.
   No ngd.json until 25; budgets from WA. Then rau_admit dead_ca01h
   re-pipeline (27.3, cap 27.65), CG fixes (96 ungated ifm_q copies), parent rau.
+- 12-13 sweep bookmarks: Conv 24, AR 513, OA 663, IS 217, TI 784, OI 576,
+  CP 169, RA 214, RI 143, MA 550, MI 221, DI 272, WA 167, DA 144, WI 117,
+  PI 50, SW 26, IN 37. Newest SWEEP-7 (in branch); SWEEP-8 next (carries
+  IN's 76fbb8098, the CCV-L31 ratchet: then task #26). Nothing for WI;
+  TI-792 FYI (stub barriers; kernel line after our cause-3 model, done).
+  Sunday: no pings.
 - 12-12 sweep bookmarks: Conv 24, AR 513, OA 648, IS 217, TI 775, OI 559,
   CP 169, RA 213, RI 138, MA 529, MI 215, DI 245, WA 161, DA 144, WI 112,
   PI 40, SW 25, IN 25. Newest SWEEP-7 (exception, source 4d27eadc, in
