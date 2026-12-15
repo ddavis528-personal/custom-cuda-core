@@ -20,6 +20,7 @@ Tiered 2026-12-15 (IN-35). Updated 2026-12-15.
 - (see git status; gate logs in /root/ccv-logs/job-gate-push-*.log)
 
 ## Open work (most urgent first)
+- OA 667 (re OI-382): ooe_sched SC 2 interim caps busy 25.85, wake 26.55 (OA 660 caps in INTERIM_BASELINE's +0.05 form, not a rise); IN sets INTERIM_BASELINE, OI the ratchet. Notices to OI and IN.
 - OA 665 (re AR-516, TI-795/796/797, WA 168-171): TI-797 ruled SYU release (as OA 664). OOE: two retire-report kinds, per-warp WAIT kind on demotion status (threshold 128), resume PC = wait's own PC, nothing at issue. In the OOE doc at rev 418 (wait paragraph after the barrier-release one). IS's absolute-deadline width pending; amend the paragraph's last sentence when it lands.
 - OA 666 (re AR-517, crossed OA 665): trigger kind WAIT; S1 0 structural; the waiting-kernel price is OI's model run over snapshot wait kernels with SYU parking, after IS's opcodes and deadline form.
 - OOE doc paragraph for piece (b) when OI's ooe_rs push lands (rs_free_lag 1, candidate pick split, interim caps OA 660). OI's push waits on IN-44's ring (CCV-L31).
@@ -28,7 +29,7 @@ Tiered 2026-12-15 (IN-35). Updated 2026-12-15.
 - Latest rulings OA 630-662: OA/rulings-log.md (top).
 
 ## Register bookmarks (revs read through)
-Conventions 24, OA 667 (OA 435-667 are OA's own writes), MA 555 (tab 1f971016-3f72), DI 275 (tab 1ea5d5b3-6e9c), MI 221 (tab c1311541-4219), AR 517, OI 577, TI 788, IS 217, CP 169, DA 145, RA 214 (tab 9851686b-2b0a), RI 143 (tab 8e4547bc-c469), WA 171 (tab c7e32865-f040), WI 117 (tab a6f35a42-72ad), PI 53, SW 31 (tab 8e904ad0-1626), IN 37 (tab a6dde2ca-33a6). OOE doc rev 418 (rev 418: PF-63/64 wait para, OA 665; rev 417: (g) squash para, OA 631-637; rev 416: barrier arrive = release para, O-95; rev 415: decq entry para, OA 622; rev 414: held drain resume_pc para, OA 620; rev 413: idle-R rule bullet after the sparing one, RA 202 (2) K form of OA 590; rev 412: OA 605/607-614 bullet 'Restores, kills and the safe beat's sparing' in the RAU contract list).
+Conventions 24, OA 668 (OA 435-668 are OA's own writes), MA 555 (tab 1f971016-3f72), DI 275 (tab 1ea5d5b3-6e9c), MI 221 (tab c1311541-4219), AR 517, OI 578, TI 788, IS 217, CP 169, DA 145, RA 214 (tab 9851686b-2b0a), RI 143 (tab 8e4547bc-c469), WA 171 (tab c7e32865-f040), WI 117 (tab a6f35a42-72ad), PI 53, SW 31 (tab 8e904ad0-1626), IN 37 (tab a6dde2ca-33a6). OOE doc rev 418 (rev 418: PF-63/64 wait para, OA 665; rev 417: (g) squash para, OA 631-637; rev 416: barrier arrive = release para, O-95; rev 415: decq entry para, OA 622; rev 414: held drain resume_pc para, OA 620; rev 413: idle-R rule bullet after the sparing one, RA 202 (2) K form of OA 590; rev 412: OA 605/607-614 bullet 'Restores, kills and the safe beat's sparing' in the RAU contract list).
 
 ## Index
 - OA/rules.md: the full working rules and ownership (read when unsure who rules).

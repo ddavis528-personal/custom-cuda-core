@@ -2,6 +2,7 @@
 
 Each line: the row answered, OA n, what was ruled. Search for an OA n or a row id.
 
+- 2026-12-15 OA 667 (re OI-382): confirmed ooe_sched SC 2 interim caps busy 25.85, wake 26.55 NGD (OA 660's 25.8/26.5 plus the +0.05 rounding; RTL 25.82/26.54); block 27.4 holds; interim, with the ratchet items per DA. Notices sent to OI and IN.
 - 2026-12-15 OA 666 (rev 667): re AR-517 (crossed OA 665). Trigger kind WAIT (OOE demotion status, RAU reads); S1 0 structural; waiting-kernel price = OI's model run over snapshot wait kernels after IS's opcodes/deadline form. Doc rev 418 wait para. Notice sent to AR.
 - 2026-12-15 OA 665 (rev 666): re AR-516/TI-795..797/WA 168-171. Accept TI-797 SYU release; withdraw issue-time ccv_ooe_cru_wait; trigger kind WAIT (corrects OA 664 (4)); threshold 128; resume PC = wait's PC; S1 0 for no-wait kernels (structural). Notified AR, TI, WA, IS.
 - AR-515 (DA rev 145: PF-63 timed wait, PF-64 monitored wait, PF-65 CRU counter) -> OA 664 (rev 665): both park at FET (no PF-44 exception, no OOE hold, rev 265 (5)); release via two new retire-report kinds to SYU, ccv_syu_fet_rel (TI to rule); wakes spurious-safe, per-warp wake-pending bit; demotion = barrier timer + rewind to the wait, IS asked for an absolute %clock deadline. Notified AR, TI, IS, MA, WA.
