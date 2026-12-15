@@ -730,7 +730,7 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
   for (const FifoEnt &e : fifo_) dead = dead || e.dead;
   const bool idle = !input && !sent && !fifo_in_ && gsched_.empty() && psched_.empty() && lanes_.empty() && dsched_.empty() && asched_.empty() &&
                     late_.empty() && hist_.empty() && !dm_busy_ && !rs_busy_ && !dead && drain_ == 0 &&
-                    !map_drops_ && !cmd_drops_ && !late_maps_ && !late_cmds_ && !dmk_ && !pca_pop_ && rpop_.empty() &&
+                    !map_drops_ && !cmd_drops_ && !kdOwed() && !dmk_ && !pca_pop_ && rpop_.empty() &&
                     in.pca_home;   // RA 202 (1): no rcu_pca_mig credit out
   if (idle != idle_) ev(idle ? Ev::Idle : Ev::Wake);
   idle_ = idle;
@@ -1075,15 +1075,31 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
     ++st_.restore_holds;
     ev(Ev::RestoreHold, hd->r.warp);
   }
+  // A killed warp's pick that did not launch in K drops now, with the rest
+  // of the kill's entries (rcu_mig's mq_kd/cq_kd at K+1).
+  for (unsigned d = 0; d != 2; ++d) {
+    if (!kpick_[d]) continue;
+    kpick_[d] = false;
+    Pick &pk = d == 0 ? dpick_ : rpick_;
+    const unsigned mid = pk.mi, cid = pk.ci;
+    pk.v = false;
+    for (auto it = mq_.begin(); it != mq_.end();)
+      if (it->id == mid) {
+        if (it->m.dir == 1) {
+          for (unsigned g : it->m.gpr) unwritten_.erase(g);
+          for (unsigned p : it->m.pred) unwritten_p_.erase(p);
+        }
+        it = mq_.erase(it);
+        ++kd_maps_[0];
+      } else ++it;
+    for (auto it = cq_.begin(); it != cq_.end();)
+      if (it->id == cid) { it = cq_.erase(it); ++kd_cmds_[0]; }
+      else ++it;
+  }
 
 
   // Landing: a map, a command or a PCA row in its payload cycle, visible
   // to the pick from the next cycle.
-  // Late maps and commands that landed last cycle drop now, their credits
-  // as a kill's drop (RA 185 (2)).
-  map_drops_ += late_maps_;
-  cmd_drops_ += late_cmds_;
-  late_maps_ = late_cmds_ = 0;
   // A pending kill's warp lands a map or command OOE or RAU sent before
   // the kill reached it: dropped a cycle on, its credit returned; a map
   // clears nothing of kmask_ and makes nothing unwritten (RA 185 (2)).
@@ -1095,8 +1111,8 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
   // same way, a cycle on, its credit returned, no launch.
   const bool cmd_late = in.cmd && (late(in.cmd->warp) ||
                                    (in.cmd->dir == 1 && ((kmask_ >> in.cmd->warp) & 1u) && cfg_.brk != "dir1-keep"));
-  if (map_late) { ++late_maps_; ++st_.late_drops; }
-  if (cmd_late) { ++late_cmds_; ++st_.late_drops; }
+  if (map_late) { ++kd_maps_[0]; ++st_.late_drops; }
+  if (cmd_late) { ++kd_cmds_[0]; ++st_.late_drops; }
   if (in.map && !map_late) {
     const MapMsg &m = *in.map;
     if (m.dir == 1)
@@ -1164,6 +1180,16 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
   out.cmd_credit = cmd_drops_ != 0;
   if (map_drops_) --map_drops_;
   if (cmd_drops_) --cmd_drops_;
+  // A kill's drops (RA 185 (2), Kill: pairing entries at K+1, late ones a
+  // cycle after they land) are counted in mkc/ckc and join the release a
+  // cycle later: a drop found in cycle c is owed from c+2.
+  if (cfg_.brk != "kd-early") {
+    map_drops_ += kd_maps_[1]; kd_maps_[1] = kd_maps_[0]; kd_maps_[0] = 0;
+    cmd_drops_ += kd_cmds_[1]; kd_cmds_[1] = kd_cmds_[0]; kd_cmds_[0] = 0;
+  } else {   // the control: owed a cycle early, as the model was (dm1530)
+    map_drops_ += kd_maps_[0] + kd_maps_[1]; kd_maps_[0] = kd_maps_[1] = 0;
+    cmd_drops_ += kd_cmds_[0] + kd_cmds_[1]; kd_cmds_[0] = kd_cmds_[1] = 0;
+  }
 }
 
 void Core::kill(uint32_t mask, unsigned epoch) {
@@ -1177,22 +1203,36 @@ void Core::kill(uint32_t mask, unsigned epoch) {
   kmask_ |= mask;
   kfresh_ |= mask;
   auto killed = [&](unsigned w) { return ((mask >> w) & 1u) != 0; };
+  // A flopped pick still launches in K (rcu_mig's dlp/rlp: the kill mask
+  // holds from K+1), so its pair stays for this cycle's launch and drops
+  // after it if it does not launch (kpickDrop). kpick-drop (lockstep's
+  // control): the kill drops the pick in K, as the model did.
+  const bool keep = cfg_.brk != "kpick-drop";
+  kpick_[0] = keep && dpick_.v && killed(dpick_.warp);
+  kpick_[1] = keep && rpick_.v && killed(rpick_.warp);
+  auto picked = [&](unsigned mi, unsigned ci, bool map) {
+    for (unsigned d = 0; d != 2; ++d) {
+      const Pick &pk = d == 0 ? dpick_ : rpick_;
+      if (kpick_[d] && (map ? pk.mi == mi : pk.ci == ci)) return true;
+    }
+    return false;
+  };
   // Unpaired entries of killed warps are dropped, their credits returned.
   for (auto it = mq_.begin(); it != mq_.end();)
-    if (killed(it->m.warp)) {
+    if (killed(it->m.warp) && !picked(it->id, 0, true)) {
       if (it->m.dir == 1) {
         for (unsigned g : it->m.gpr) unwritten_.erase(g);
         for (unsigned p : it->m.pred) unwritten_p_.erase(p);
       }
       it = mq_.erase(it);
-      ++map_drops_;
+      ++kd_maps_[0];
     }
     else ++it;
   for (auto it = cq_.begin(); it != cq_.end();)
-    if (killed(it->c.warp)) { it = cq_.erase(it); ++cmd_drops_; }
+    if (killed(it->c.warp) && !picked(0, it->id, false)) { it = cq_.erase(it); ++kd_cmds_[0]; }
     else ++it;
-  if (dpick_.v && killed(dpick_.warp)) dpick_.v = false;
-  if (rpick_.v && killed(rpick_.warp)) rpick_.v = false;
+  if (dpick_.v && killed(dpick_.warp) && !kpick_[0]) dpick_.v = false;
+  if (rpick_.v && killed(rpick_.warp) && !kpick_[1]) rpick_.v = false;
   // The engines stop at K+1's edge (Migration tab, Kill: rcu_mig's dm_busy
   // and rs_busy clear there, and the FIFO's rows go dead), so a row decided
   // in K or K+1 still writes, or sends. onKill runs in K, before its work:
@@ -1228,7 +1268,7 @@ void Core::stopEngines(uint32_t mask) {
 bool Core::killQuiet() const {
   if (drain_ != 0 || !eng_stop_.empty()) return false;
   // No pairing credit still owed (RA 183 (10)): the ack never precedes one.
-  if (map_drops_ || cmd_drops_ || late_maps_ || late_cmds_) return false;
+  if (map_drops_ || cmd_drops_ || kdOwed()) return false;
   // A demotion this kill stopped: every credit home first (RA 185 (3)).
   if (dmk_) return false;
   // An unpaired command of a warp in kmask_ holds the ack, as rcu_mig's
