@@ -1740,6 +1740,51 @@ int main(int argc, char **argv) {
     EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
   });
 
+  // MA rev 560: the model wakes in dcu_mon.sv's cycle. A write at W wakes
+  // at W+2, a missing arm looked up at A at A+3; a clear in the pick's cycle
+  // (W+1) takes the pick and no wake goes out.
+  test("mon-wake-rtl-cycle", [&] {
+    Bench b(cfg(9));
+    warm(b, 0x2000);
+    b.reqs[b.t] = {arm(0, 1, 0x2000, 6)};
+    b.run(b.t + 40);
+    b.probes[b.t] = Probe{0, 0x2000, true};
+    b.run(b.t + 30);
+    EXPECT(b.wakes.size() == 1 && b.wakes[0].first == b.core.lastMonTouch() + 2,
+           "a write at W wakes at W+2 (%llu vs %llu)", b.wakes.empty() ? 0ull : (unsigned long long)b.wakes[0].first,
+           (unsigned long long)b.core.lastMonTouch());
+    b.reqs[b.t] = {arm(0, 2, 0x3000, 8)};
+    b.run(b.t + 30);
+    EXPECT(b.wakes.size() == 2 && b.wakes[1].first == b.core.lastMonArm() + 3,
+           "a missing arm at A wakes at A+3 (%llu vs %llu)", b.wakes.size() < 2 ? 0ull : (unsigned long long)b.wakes[1].first,
+           (unsigned long long)b.core.lastMonArm());
+    EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+  });
+  test("mon-clr-takes-the-pick", [&] {
+    // Find W from a first run, then clear at W+1 in a second, same traffic;
+    // a clear at W+2, the send's cycle, is too late: the wake's flop is set.
+    uint64_t W = 0;
+    for (int pass = 0; pass != 3; ++pass) {
+      Bench b(cfg(9));
+      warm(b, 0x2000);
+      b.reqs[b.t] = {arm(0, 1, 0x2000, 6)};
+      b.run(b.t + 40);
+      const uint64_t P = b.t;
+      b.probes[P] = Probe{0, 0x2000, true};
+      if (pass) b.clrs[W + pass] = 1u << 6;
+      b.run(P + 30);
+      if (!pass) {
+        W = b.core.lastMonTouch();
+        EXPECT(b.wakes.size() == 1, "the first pass wakes");
+      } else if (pass == 1) {
+        EXPECT(b.wakes.empty(), "a clear in the pick's cycle sends no wake (%zu)", b.wakes.size());
+      } else {
+        EXPECT(b.wakes.size() == 1 && b.wakes[0].first == W + 2, "a clear at W+2 is too late (%zu)", b.wakes.size());
+      }
+      EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+    }
+  });
+
   // dcu-prb-nodirty acks a dirty line without its data, refused.
   test("dcu-prb-nodirty-control", [&] {
     Config c = cfg(9);

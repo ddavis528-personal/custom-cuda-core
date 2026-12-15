@@ -401,6 +401,9 @@ public:
   size_t ceOpenOf(uint64_t pa) const { return ce_open_.count(pa); }
   /// The line of the last dcu_park_ce_unmerged_drop (MA on DI-182).
   uint64_t lastCeDropLine() const { return ce_drop_pa_; }
+  /// dcu_mon's last write compare and last arm lookup, cycles (tests).
+  uint64_t lastMonTouch() const { return mon_t_touch_; }
+  uint64_t lastMonArm() const { return mon_t_arm_; }
   uint64_t ce_drop_pa_ = 0;
   bool ownedLine(uint64_t pa) const;
 
@@ -453,6 +456,19 @@ private:
   };
   std::array<Mon, kMon> mon_{};
   uint32_t mon_pend_ = 0;   ///< trig bits set by this cycle's writes, landing next cycle
+  /// An arm in flight, as dcu_mon.sv's flops carry it (MA rev 560: the
+  /// model wakes in the RTL's cycle): looked up at A, held through A+1 (the
+  /// writes at A and A+1 raced against its way, r0 and r1) and written to
+  /// its entry at A+1's end; a clear at A drops it (ak).
+  struct MonArm {
+    unsigned warp = 0;
+    bool r0 = false, ak = false;
+    Mon m;
+  };
+  std::vector<MonArm> marm_now_, marm_q_;   ///< arms looked up now (A); arms at A+1
+  std::vector<int64_t> mon_wl_;              ///< the ways written this cycle
+  int mwake_q_ = -1;                         ///< the wake's flop: picked last cycle, sent now
+  uint64_t mon_t_touch_ = 0, mon_t_arm_ = 0;
   void monTouch(const Way &w, bool store = false);
   void monArm(const Req &r, const Way *hit);
   void monSnap(Mon &m);
