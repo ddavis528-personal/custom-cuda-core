@@ -6642,7 +6642,15 @@ private:
     return i != cta_slot_of_.end() ? i->second : k_.cta_of[orc(w)];
   }
   std::set<unsigned> cta_sent_;              ///< CTA slots whose rau_miu_cta is out
+  /// A CTA slot's run of barrier entries is the most a CTA may have; the CTA
+  /// takes the accepted descriptor's barrier_count of it (WA-25 (8)).
   static constexpr unsigned kBarriers = 1u << ccv::kWBarId;
+  /// bar-count-zero, the control: every CTA given none, so OOE faults its
+  /// first barrier, which ccv-sim ran.
+  unsigned barCount() const {
+    if (k_.brk == "bar-count-zero") return 0;
+    return grid_.empty() ? kBarriers : unsigned(grid_[0] >> 27 & 0x1f);
+  }
   /// SYU's allocate, demote, restore and free (TI-40), in order.
   std::deque<Bits> syu_q_;
   std::set<unsigned> syu_ready_;             ///< SYU's answer since the last demote (TI-40)
@@ -6684,7 +6692,7 @@ private:
       put(m, c.rau_syu, "warp_mask", mask);
       put(m, c.rau_syu, "last_lanes", n - 1);
       put(m, c.rau_syu, "barrier_base", ctaSlot(w) * kBarriers % (1u << ccv::kWBarEntry));
-      put(m, c.rau_syu, "barrier_count", kBarriers);
+      put(m, c.rau_syu, "barrier_count", barCount());
       if (op == kSyuAlloc) cta_left_[ctaSlot(w)] = unsigned(__builtin_popcount(mask));
     }
     syu_q_.push_back(m);
@@ -6702,9 +6710,9 @@ private:
       // Identity from RAU's warp-to-CTA table: each warp warp 0 of its CTA.
       put(a, c.rau_ooe, "ctaid", k_.orcs[orc(w)].ctaid + (k_.brk == "corrupt-ctaid" ? 1u : 0u));
       put(a, c.rau_ooe, "warp_in_cta", k_.orcs[orc(w)].warp_in_cta);
-      // The CTA's barriers, the launch's (AR's rev 159 (3)): ccv-sim runs with
-      // -barriers, 16 by default, until Q-50's descriptor carries them.
-      put(a, c.rau_ooe, "barrier_count", kBarriers);
+      // The CTA's barriers, the launch's (AR's rev 159 (3)): the accepted
+      // descriptor's barrier_count, which ccv-sim ran with as -barriers.
+      put(a, c.rau_ooe, "barrier_count", barCount());
       // Its CTA's slot (TI-34): the one rau_miu_cta names. Recorded for the
       // checks on what OOE stamps with it.
       put(a, c.rau_ooe, "cta_slot", ctaSlot(w));
@@ -7883,7 +7891,7 @@ private:
     unsigned first_cta = o.ctaid;
     for (const Oracle &r : k_.orcs) first_cta = std::min(first_cta, r.ctaid);
     beats_.assign(9, 0);
-    beats_[0] = uint64_t(kTag) | 0ull << 8 | T << 16 | uint64_t(1u << ccv::kWBarId) << 27 | gran << 32;
+    beats_[0] = uint64_t(kTag) | 0ull << 8 | T << 16 | uint64_t(k_.barriers) << 27 | gran << 32;
     beats_[1] = uint64_t(k_.ctas) | uint64_t(first_cta) << 32;
     beats_[2] = o.code_base + o.entry;
     // code_bounds as ccv_rau_fet_launch carries it ([63:0] base, the rest
@@ -8740,6 +8748,15 @@ std::string Kernel::loadOracles(const std::string &path) {
     std::ifstream sf((sl == std::string::npos ? std::string(".") : path.substr(0, sl)) + "/shared");
     std::string t;
     shared_bytes = sf >> t ? std::strtoull(t.c_str(), nullptr, 0) : 0;
+  }
+  // Its barriers (launch.txt's, gen-oracle's barriers file; WA-25 (8),
+  // TI-691 (9)), which ccv-sim bounded the CTA's ids to: the descriptor's
+  // barrier_count. None given, the default run of 1 << CCV_W_BAR_ID.
+  {
+    const size_t sl = path.rfind('/');
+    std::ifstream bf((sl == std::string::npos ? std::string(".") : path.substr(0, sl)) + "/barriers");
+    std::string t;
+    barriers = bf >> t ? unsigned(std::strtoul(t.c_str(), nullptr, 0)) : 1u << ccv::kWBarId;
   }
   // The OOE model's settings a kernel runs under (kernel.cfg's OOE_CONFIG,
   // which gen-oracle writes beside the records: narrowadd's full_rows, AR-24's
