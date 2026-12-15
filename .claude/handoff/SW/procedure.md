@@ -72,3 +72,8 @@
    ./tools/regen.sh`, `./tools/check-skel.sh`, `./tools/gen-oracle.sh`,
    `./tools/check-pca-stats.sh`. Re-fetch and compare the tips just before
    the launch; `git worktree remove --force` after.
+9. Route workarounds until IN fixes SW-12: give every digest line a "by"
+   (its tab's prefix), name id-less rows '<TAB> rev N' as before, and
+   prepend the previous route's "re" lines to the digest (replay), so a row
+   answered in the earlier read window clears. Digests are kept in the
+   scratchpad as routeN.jsonl (route2b.jsonl is route 2 as sent).
