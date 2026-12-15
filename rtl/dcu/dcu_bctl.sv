@@ -1673,6 +1673,7 @@ module dcu_bctl #(
   logic [WQ*QD-1:0] mq_q_cc04h;
   logic [WQ-1:0]    mh_q_cc04h, mt_q_cc04h;
   logic [WQ-1:0]    mh1_q_cc04h;      // mh + 1, kept (off the head's load path)
+  logic [QD-1:0]    mh1o_q_cc04h;     // mh1 one-hot: the next head's index read as an AND-OR, not a 16:1 mux (NGD-1)
   // (mn_q_cc04h, the FIFO's count, is declared with the relook's flops)
   logic [WQ-1:0]    pwi_q_cc04h;      // the last push's entry, written a cycle on
   // The head's offer, its stamp and its payload (from flops: DI-35).
@@ -1814,6 +1815,7 @@ module dcu_bctl #(
       fe_q_cc04h  <= lowq(~evn_cc04h);
       mh_q_cc04h  <= rst_r01h ? '0 : mh_q_cc04h + WQ'(pop_m_cc04h);
       mh1_q_cc04h <= rst_r01h ? WQ'(1) : mh1_q_cc04h + WQ'(pop_m_cc04h);
+      mh1o_q_cc04h <= rst_r01h ? QD'(2) : (mh1o_q_cc04h << pop_m_cc04h) | (mh1o_q_cc04h >> (QD - 32'(pop_m_cc04h)));
       mt_q_cc04h  <= rst_r01h ? '0 : mt_q_cc04h + WQ'(push_m_cc04h);
       mn_q_cc04h  <= rst_r01h ? '0 : mnn_cc04h;
       pwi_q_cc04h <= pix_cc04h;
@@ -1891,10 +1893,15 @@ module dcu_bctl #(
   logic [WQ-1:0] mh1_cc04h;
   assign mh1_cc04h = mh1_q_cc04h;
   logic [WQ-1:0] nh_cc04h;
+  logic [WQ-1:0] mqh1_cc04h;          // mq[mh1], through mh1's one-hot copy
+  always_comb begin
+    mqh1_cc04h = '0;
+    for (int k = 0; k < QD; k++) mqh1_cc04h = mqh1_cc04h | ({WQ{mh1o_q_cc04h[k]}} & mq_q_cc04h[k*WQ +: WQ]);
+  end
   always_comb begin
     if (pop_m_cc04h) nh_cc04h = mn_q_cc04h < (WQ+1)'(2) ? pix_cc04h :
                                 pw_q_cc04h && mn_q_cc04h == (WQ+1)'(2) ? pwi_q_cc04h :
-                                mq_q_cc04h[mh1_cc04h*WQ +: WQ];
+                                mqh1_cc04h;
     else             nh_cc04h = mn_q_cc04h == '0 ? pix_cc04h : hix_q_cc04h;
   end
   logic hd_en_cc04h;
@@ -2341,10 +2348,30 @@ module dcu_bctl #(
         npl_cc04h = npl_cc04h | (WAYS'(1) << sw_q_cc04h[f]);
     npl_cc04h = npl_cc04h & {WAYS{NPON}};
   end
-  // The loser's: its set against the window's sets at its D2 (nsd, above).
+  // The loser's: its set against the window's sets at its D2 (nsd, above),
+  // kept short for the D2 decisions it meets (lh, dst; NGD-1, NGD-3):
+  // - the lead's check (an input): a binary compare with the set's own copy
+  //   (nsb), not through pdec;
+  // - the payload's: flopped at D1 from the lead's set (fwset at F + 2 is
+  //   fls at F + 1, the same fill's), with npd's enable (a loser at D2 had
+  //   its D1 then);
+  // - the snapshot's: binary too; the checks' slots each against npd, from
+  //   flops, before their OR (vs and vs2 name one slot each).
+  (* keep *) logic [WR-1:0] nsb_q_cc04h;   // the lookup's set at D2, nsd's own copy
+  logic                     nfs_q_cc04h;   // the payload at D2 names it (from the lead at D1)
+  always_ff @(posedge dcu_core_clk) begin
+    if (lc_en_cc03h) begin
+      nsb_q_cc04h <= setw_q_cc03h;
+      nfs_q_cc04h <= fln_cc03h && fls_cc03h == setw_q_cc03h;
+    end
+  end
   always_comb begin
-    nsd_cc04h = (fln_cc03h && psame(nlk_cc03h, npd_q_cc04h)) || (fl_q_cc04h && psame(nfk_cc03h, npd_q_cc04h));
-    for (int j = 0; j < 4; j++) nsd_cc04h = nsd_cc04h || (npv_cc04h[j] && psame(npk_cc04h[j], npd_q_cc04h));
+    nsd_cc04h = (fln_cc03h && fls_cc03h == nsb_q_cc04h) || nfs_q_cc04h ||
+                (vtd_q_cc04h && sns_q_cc04h == nsb_q_cc04h) ||
+                (|(vs_q_cc04h & sn_cc04h) && psame(fsp_q_cc04h, npd_q_cc04h));
+    for (int f = 0; f < NFW; f++)
+      nsd_cc04h = nsd_cc04h || (((vs_q_cc04h[f] && !sn_cc04h[f]) || vs2_q_cc04h[f]) &&
+                                psame(sp_q_cc04h[f], npd_q_cc04h));
     nsd_cc04h = nsd_cc04h && NPON && !NONSD;
   end
   assign pa_cc04h = |pe_cc04h;
@@ -3025,8 +3052,9 @@ module dcu_bctl #(
   `CCV_ASSERT(bctl_outcome_stray, !ov_cc04h || (d3x_cc04h && d3p_q_cc04h) || rg2_q_cc04h)
   `CCV_ASSERT(bctl_grant_offered, !gnt_cc04h || rov_q_cc04h)
   `CCV_ASSERT(bctl_waiters, mn_q_cc04h == (WQ+1)'($countones(mw_q_cc04h)))
-  // A fill finds a slot and a way no other fill reserves (DI-39).
+  `CCV_ASSERT(bctl_mh1_onehot, mh1o_q_cc04h == QD'(1) << mh1_q_cc04h)
   `CCV_ASSERT(bctl_mq_second, (mtw_cc04h == mh1_cc04h) == (mn_q_cc04h == (WQ+1)'(2)))
+  // A fill finds a slot and a way no other fill reserves (DI-39).
   `CCV_ASSERT(bctl_fill_same, !gfa_q_cc04h || wfc_q_cc04h ||
                               ft_q_cc03h[wfs_q_cc04h][wfw_q_cc04h*WFE +: WFE] == {1'b1, wff_q_cc04h})
   `CCV_ASSERT(bctl_fill_slot, !fl_q_cc04h || !(|(fsel_q_cc04h & sv_q_cc04h)))

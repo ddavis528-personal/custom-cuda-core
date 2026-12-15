@@ -645,6 +645,36 @@
    "why": "Each record's leaders (160 flops a record, LW x NL), under the record's one enable: its free, a mark that names it, or the reset. A mark that names the same {record, L} again, a re-ask's pick of L's lanes after a failure at A1 or A2, rewrites leaders that already hold L, so it is an enabled cycle that changes nothing: record 5 changes on 17 of 23 enabled cycles in idle (74%; six repeat marks), 82% and 80% at worst in medium and high, every other record 80% or more. Since rec_tb's echo took the generated rob_tag's 64 bits (ebc0d7c95) the stimulus moved record 5 from 75% to 74%. Skipping a repeat needs the mark's lanes held to the last mark's (32 bits a record, and its compare puts the enable cone past 8 NGD), and a per-record marked-since-free bit was tried and saved no cycle (no free of an unmarked record enables in the bench). Floors 2 under the lowest slice in each scenario.",
    "by": "MI",
    "date": "2026-12-12"
+  },
+  {
+   "module": "dcu_mon",
+   "rule": "CG-3",
+   "target": "t_q_cc03h",
+   "floor_pct": {"medium": 13, "high": 56},
+   "measured_pct": {"medium": 15, "high": 58},
+   "why": "The monitor table's trig bits, one an entry (32): set by a probe's or a store's hit on an armed entry's line, cleared by the entry's wake or a clear. They sit under vt_en (any entry valid or an arm pending), the only enable from this module's own flops that covers a trig's set (CG-5: the probe and write ports that set one are inputs); in medium and high scenarios entries stay armed with few hits, so trig changes on 15% and 58% of its enabled cycles (floors 2 under). Per-entry enables would take the port compares, inputs. MA rev 564 (re:DI-236) rule (b): waived and charged, with valid's 32, to the DCU block's 2% (64 flops).",
+   "by": "DI (dcu_mon's owner; MA rev 564, re:DI-236, rule (b): valid and trig waived and charged to the DCU block's 2%; the charge's mark waits on IN's DI-238)",
+   "date": "2026-12-15"
+  },
+  {
+   "module": "dcu_mon",
+   "rule": "CG-4",
+   "target": "v_q_cc03h",
+   "max_flops": 32,
+   "measured_flops": 32,
+   "why": "The monitor table's valid bits, one an entry (32): set by the entry's arm, cleared by its wake or a clear. Each bit's own hold is its enable (an arm to it, its wake, a clear naming it), one flop a gate, under CG-4's 8; grouped under vt_en they would change on few enabled cycles (CG-3), as trig does. MA rev 564 (re:DI-236) rule (b): waived and charged, with trig's 32, to the DCU block's 2% (64 flops).",
+   "by": "DI (dcu_mon's owner; MA rev 564, re:DI-236, rule (b): valid and trig waived and charged to the DCU block's 2%; the charge's mark waits on IN's DI-238)",
+   "date": "2026-12-15"
+  },
+  {
+   "module": "dcu_bctl",
+   "rule": "CG-4",
+   "target": "pnv_q_cc04h",
+   "max_flops": 4,
+   "measured_flops": 4,
+   "why": "The pinned-out marks, one a fill slot (NFW = 4 flops; MA rev 408): set when a slot's snapshot finds every way of its set reserved or pinned, cleared by the victim it then finds or its slot's next payload. Its own gate (pnv_en: the reset, a victim snapshot or a fill's second cycle) is 4 flops, under CG-4's 8; joined with yd's gate it changed on 0% of its enabled cycles (CG-3, yd_q_cc04h's waiver). It sat in dcu_bctl's module allowance until DI-232's prefetch-check flops raised the count: 106 of 105.8 flops (5292 at 2%) with it there.",
+   "by": "DI (dcu_bctl's owner; DI-232; as yd_q_cc04h's waiver)",
+   "date": "2026-12-15"
   }
  ]
 }
