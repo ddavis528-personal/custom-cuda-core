@@ -160,73 +160,105 @@ s+3, and the event list is round 2's.
   dir-0 command; pca_fet_mig credit at fixed turnaround.
 
 ## Open work, most urgent first
-1. M0 (pca-impl.md section 6), PI-13. PI's side done: check-kernel with
-   CCV_PCA_IMPL=model 439 pass; the stub's controls in the model (872bef6a,
-   0a20d15a, 349f92e0, pushed SCOPED PASS); check-sv-hosted 90/90 with the
-   model. Waiting on TI (TI-774): pca-place grep to allow the "cycle T: "
-   prefix; stream occmo3 pinned to the stub; the tab's four controls in
-   main.cpp's --break whitelist (pca-early-done, pca-ecc-off,
-   pca-kill-early-ack, pca-interleave; pca-try's main.cpp has the trial
-   edit, never copy it); then makePca's default flips to the model.
-2. 774980f5 pushed (SCOPED PASS 31/31): random bench, relaunch test +
-   control (E14), pca-interleave control, --rows/--seed, L7 stats script,
-   MIN 43. pca-try and main now match but for main.cpp's trial whitelist.
-3. PI rev 28 written: re:PI-13 (2) and re:PI-14 (2) to WA (notice sent),
-   re:IN-21 asks IN to add run-stats.sh to the gate (notice sent),
-   re:TI-774 (2) FYI (SV host writes no CCV_PCA_STATS). Await answers.
-4. Watch: WA deriving CCV_PCA_RESTORE_BOUND (80 per restore, TI-703); WI
-   asserting RAU's order (rcu t, fet t+1, pca t+2; R hold 0).
-5. PI-8 (6) closes when IN's SECDED proof (e93106e7) arrives via a SWEEP.
-6. Phase 2 RTL once WA's partition lands: rtl/pca, test/pca/pca_env_chk.sv,
-   lock-step layers (test/rcu/lockstep.py, evmon.py retargeted), the
-   proofs; report depths early (SECDED row path, row address, div RF read).
-   The stats script's second host is PCA's RTL wrapper's port dump.
-7. pca-try (never commit from it): build/try/sweep.sh, stress.sh; scratchpad
-   l7/, p14/. RA 210 kill ack done (271 kill-mid-restore runs clean, ack
-   6-7; unit worst 14 at K=4 vs 28).
+0. Pushed bb86598b (push 3: Q2_EARLY, with_cmd, docs) after 7c753387
+   (SCOPED PASS 33/33): dbffdb9b DI-223's fix alone
+   (pca_stats counts a killed row's bank wait before its drop, under its
+   own command; re:DI-223 rev 50, DI notified), a7f75585 pca_eng's formal
+   proofs (test/pca/fv_eng.sv: shadow ring + 7 helpers h_*, all assertions
+   at once; 4 warps; prove() now tries ABC `fold; orpos; strash; ind -F 8`
+   and, if the step closes, `bmc3 -F 56` as the base, both or neither,
+   then PDR; job 98 s), 7c753387 rx on by default (CCV_PCA_RX=0 off),
+   bins kill_in_rx/row_with_cmd, MIN 57. re:PI-23 to WA (rev 49, notified):
+   (4) the ERR_ROW decode, suggested for the tab. Under way: push 3 =
+   scratchpad p-eng.patch + p-q2e-formal.patch (Q2_EARLY mutant, eng_tb
+   with_cmd, run-rtl wc >= 1, partition doc, econtrol q2_early on
+   write_after, caught at frame 6). Next: item 12 wake lead check
+   (pca_rcu_mig), then step 2 (SECDED decode). Scratch worktrees pca-try,
+   pca-m0, pca-a4, pca-dq, pca-comb, pca-rx2, pca-di: never commit there;
+   remove pca-di and pca-rx2 once push 3 is out.
+0b. IN-43 (IN rev 36, Daniel's CCV-L31: no wire/reg, declare then assign;
+   benches and packages may keep initial values): on IN's 76fbb8098 only
+   (origin/ccr-3b6f25a5-rzr9cy), not in a SWEEP yet. Once a SWEEP carries
+   it: tools/split-decl-init.py on rtl/pca + test/pca (41 entries: 31 + 10),
+   drop PI's rtl/v95-ratchet.json entries, fix CCV-L23 tags it flags,
+   rerun run-rtl, run-formal, cg/ngd units, gate-push, answer IN-43. Write
+   pca_eng in L31 style from the start. TI 783 closed PI-1/4/8/12 (PI rev 46).
+1. pca_div (WA's (C), rev 157; WA-36 withdrawn): rtl/pca/pca_div.sv with
+   test/pca/{div_tb.cpp, cg-build.sh, cg-units.json, run-rtl.sh, fv_div.sv,
+   run-formal.sh}; docs/pca-rtl-partition.md "As built". run-rtl: random
+   PASS with 8 bins, 32 model traces (pca-test --div-trace), control ahead,
+   mutants NO_CLEAR and DROP_KEEPS_CREDIT. check-cg and check-ngd pass on the
+   unit (13.6/9.0/11.2, Yosys 0.71). run-formal: 9 PDR proofs at full
+   params, 3 controls, 5 reach witnesses, on Yosys 0.71/ccv_slang (free
+   inputs are top ports, since slang ignores (* anyseq *) on a variable; a
+   target must name an existing assertion; a constant-folded one goes to
+   dprove; the reset flops start in reset by setattr init; the shadow
+   decides in pca_div's stage, so the invariant is plain equality). Model: 55 tests (R10 kill tests, divOpen/deadMask/mapPlace,
+   the trace writer). Next: PI-20 to IN (a gate section for run-rtl.sh;
+   map rtl/pca and test/pca in gate-scope). Then pca_eng (Q10 flop deltas;
+   Q12 assertions, mutant CCV_MUT_ECC_FIX_LATE; Q3's bmc-depth comment;
+   Q8's two-way agreement in the harness holding both; the busy port
+   dlead/dcap). WA rev 158 (re:PI-18, re:PI-19): pca_div final on (C);
+   PI-19 amended: CCV_RAU_MIG_MAX derives CCV_TIER1_WARPS (1 at CONC = 0),
+   CCV_PCA_RESTORE_QUEUE 3 with require QUEUE + 1 >= MIG_MAX (>=, not ==),
+   the two ORDER_SLACKs derived, require >= 0. Once TI adds them: the
+   model's static_assert (>=), kMigMax from the param, E14 check in the
+   model; pca_eng's elaboration assertion (>=) when pca_eng lands. R5 on by default when RI's control lands. MIN in
+   check-pca-unit 45 -> 55 on a push that runs ALL anyway.
+   Q3/Q9/Q15 scratch (never commit; reuse for rtl/pca):
+   - Q3: /home/user/pca-m0/scratch-q3 (pca_ecc_slice.sv, miter.sv, *.sby;
+     PATH=tools/shim). Data miter: ABC bmc3 -F 24 on sby's
+     model/design_aiger.aig (sby's abc-pdr wrapper crashes, KeyError
+     'asserts', after writing it; run yosys-abc by hand: read_aiger; fold;
+     strash; bmc3), -DENV_AS_GUARD. Hold assertion: cvc5 k-induction
+     depth 8 with invariant pend0 == (v3&~b3)|(v4&~b4).
+   - Q15: pca-m0 rtl/pca/pca_ecc_row.sv, test/pca/tb_cg_pca_ecc_row.sv,
+     test/pca/cg-units.json, test/pca/q15/*.stim (scratchpad
+     q15/extract.py). check-cg --unit pca_ecc_row: medium 87/93%, high
+     75.0/75.0%, random 100%.
+   - Q9: SRAM addr in-side 12.9, out-side 12.1 (estimate 11); RF addr 8.7,
+     rdata launch 15.2.
+2. COMB + restore-bound: done as 67b7c4e8 (in the same push as pca_div).
+   pca_stats.py now counts restore_bank_turn for a restore a ue stops
+   between two reads (the next row's waits up to the ue being known; the
+   model counted it, the script saw only reads). check-pca-stats PASS
+   (48 runs, 3 controls). pca-comb is scratch; remove when convenient.
+3. TI-784 (TI rev 774): PI-19's params landed on TI's 00efec2a (not yet in
+   a SWEEP): ccv::kRauMigMax (CCV_RAU_MIG_MAX, derives CCV_TIER1_WARPS = 4),
+   ccv::kPcaRestoreQueue (3, require QUEUE + 1 >= MIG_MAX), the two
+   ORDER_SLACKs (0, require >= 0), CCV_RAU_MIG_SKEW 2. Once a SWEEP carries
+   it: pca_core.h's kMigMax/kQueue -> the generated names, static_assert >=,
+   the E14 check in the model. TI-785 (rev 775): pca-interleave kernel
+   control landed (98709252, check-kernel.sh; stream, RAU model, latency
+   1000; --break prints RA-28 (b)'s CHECK). Answers PI-13; asks nothing.
+4. Watch IN: run-stats.sh in the gate (re:IN-21), and the SECDED proof
+   e93106e7 via a SWEEP (PI-8 (6)).
+5. pca-try is never committed from. Kill ack worst 7 in stats, 14 in the
+   unit tests at K=4, against 28.
 
-## Register state (12-11, after the daily sweep)
-- SWEEP-5 (SW rev 20): release f3e630e4, source 7c186691; merged as
-  83609a42 (SCOPED PASS 17/31, pushed). IN's branch was left out, so
-  e93106e7 (PI-8 (6)) and IN's roster line are still missing; the roster
-  names no IN session (IN is session_01QPk2jw3NtEVZmPabxMgFrF).
-- WA rev 135-136: re:PI-13 (3) closes PI-13 and PI-14 for PI ("nothing
-  more is asked"). re:TI-703 asks TI for CCV_OOE_IDLE_R_K = 4 and
-  CCV_PCA_RESTORE_BOUND = 80 (derived); PCA's model and RTL assert it:
-  Config::restore_bound, 80 in the block until the param lands (then use
-  it), test restore_bound_k4 + control_restore_bound, A15. RA 213: S = 1,
-  demotion and restore on separate RCU ports.
-- RI-104 (TI-776): RCU's RTL is right; the skeleton's Sender is REG where
-  links.json says COMB; rcu_ls pins the PCA stub (5bd82b16), so TI can flip
-  makePca. TI asked for the COMB Sender (same as PI-5 (1)).
-- PI rev 28: re:PI-13 (2), re:PI-14 (2), re:IN-21 (run-stats.sh to the
-  gate, IN), re:TI-774 (2).
-- Restore-bound check pushed: 03273794 (SCOPED PASS 31/31). PI rev 29:
-  re:TI-703 FYI to WA (asserted, A15, skeleton worst 42), no notice.
-- TI-777 (TI 770, 7e7f3da5 on TI's branch): --break takes pca-early-done,
-  pca-ecc-off, pca-kill-early-ack, pca-interleave; new transp4 model ECC
-  check; params CCV_OOE_IDLE_R_K = 4, CCV_PCA_RESTORE_BOUND = 80. When a
-  SWEEP carries it: merge, point pca_block.cpp's `c.restore_bound = 80` at
-  the generated constant (name in sim/generated/ccv_params.h). PCA stub
-  stays default until TI's COMB Sender lands.
-- TI-780 (TI 770): PCA's model is the default in both hosts (M0), on TI's
-  5ade4d82, not yet in a SWEEP; nothing asked of PI. M0 rerun locally on
-  5ade4d82 + 03273794 (scratch worktree /home/user/pca-m0, never pushed):
-  check-kernel, check-sv-hosted, run-stats all pass; 231 restores at
-  REG_LATE, v2c median 41 worst 42, cmd_to_done median 45 worst 132.
-- PI-15 (PI rev 30, Needs WA, TI; notices sent): pca_rcu_mig@pca has no
-  COMB credit_form entry, so PCA still runs REG_LATE in the skeleton. Asks
-  WA to declare it now (spec says with the RTL top) and TI for a Sender
-  getter of the landing credit (channel.h); then PI sets Config::comb and
-  row_loop from rcu_tx_->comb().
-- Patch ready for when a SWEEP carries 7e7f3da5: the scratchpad's
-  restore-bound-param.patch, also /home/user/pca-try/restore-bound-param.patch.keep
-  (kRestoreBound = ccv::prov::kPcaRestoreBound in pca_core.h; block and
-  tests use it; 45 tests pass, skeleton builds on 5ade4d82).
-- Never TaskStop a bg-run.sh task: it kills the detached job too. Run
-  bg-run as a background task with timeout 7200000.
-- Pings Fri 12-11: all 16 (AR OA IS TI OI CP RA RI MA RH MI DI WA WI SW IN)
-  ponged ok. Answered pings from all of them. Next Friday: ping again.
-- Bookmarks: Conventions 24, AR 508, OA 634, IS 216, TI 770, OI 545, CP 169,
-  MA 500, MI 206, DI 223, DA 142, WA 136, RA 213, RI 137, WI 93, PI 30,
-  SW 20, IN 17.
+## Register state (12-13)
+- Sweep Sun 12-13: bookmarks Conventions 24, AR 513, OA 663, IS 217, TI 784,
+  OI 576, CP 169, MA 550, MI 221, DI 274, DA 144, WA 167, RA 214, RI 143,
+  WI 117, PI 52, SW 27, IN 37; PCA spec tab 98 (ERR_ROW decode). SWEEP-7
+  still newest. SW-10 (SWEEP-8 pca_stats 29 vs 28) = DI-223, fixed in
+  dbffdb9b; re:SW-10 (rev 52) asks SW to take PI at 7c753387+. re:DI-226
+  (rev 51): DI carries fv_eng.sv's CCV-L31 by PI (blob 766685a2); PI
+  lands the same blob. split-decl-init.py must run from the tree's tools/
+  (it tells test/ benches by its own path; elsewhere it turns flop
+  initial values into assigns).
+- SWEEP-7 (SW rev 25, release d9f2993b, source 4d27eadc: Yosys 0.71 and
+  read_slang) merged in main as f33d18c4; tools/setup-toolchain.sh run
+  after it (it builds Yosys and sby from source, ~1 h).
+- a9785133 (R10 in the model) SCOPED PASS 11/31, pushed.
+- PI rev 39: re:PI-18 (WA's (i)-(iii)); rev 40: PI-19 (Needs TI: params
+  CCV_RAU_MIG_SKEW, the two ORDER_SLACKs, CCV_RAU_MIG_MAX 4,
+  CCV_PCA_RESTORE_QUEUE 3 with QUEUE+1 == MIG_MAX). Notices sent.
+- Never TaskStop a bg-run.sh task: it kills the detached job too.
+- Pings Fri 12-11: all 16 ponged ok. Next Friday: ping again.
+- Sweep Sat 12-12: bookmarks Conventions 24, AR 513, OA 648, IS 217,
+  TI 775, OI 559, CP 169, MA 529, MI 215, DI 245, DA 144, WA 161, RA 213,
+  RI 140, WI 112, PI 42, SW 25, IN 25. SWEEP-7 still newest (merged).
+  PI rev 41: re:AR 513 (moot: WA-36 withdrawn; fet_pca_mig at
+  CCV_CREDIT_DEPTH), no notice. IN-22: gate section pca_stats runs
+  check-pca-stats.sh (MIN, MIN_RUNS 48, CONTROLS 3 are PI's to raise in a
+  commit changing the script). RI-104 closed: RCU lockstep under PCA model.

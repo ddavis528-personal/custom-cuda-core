@@ -40,16 +40,20 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 634, IS 216, CP 169, OI 545, RA 213, RI 136, MA 519,
-DA 142, MI 212, WA 136, DI 235, TI 766, AR 510, SW 20, IN 18 (SWEEP-5,
-7c186691 merged as da4a69f02). Pings 2026-12-11: all 15 ponged; IN pinged
+Conventions 24, OA 663, IS 217, CP 169, OI 576, RA 214, RI 143, MA 550,
+DA 144, MI 221, WA 167, DI 271, TI 784, AR 513, SW 26, IN 37 (2026-12-13 read: nothing for MA; DI-220 S1 +0.001% with the RTL-form defaults; MI-196 miu_rec_80 CG passes; SWEEP-7,
+4d27eadc merged as 1668c154d; Yosys 0.71, setup-toolchain run). MA 528:
+DI-196 clamp/reset confirmed. MA 529: MI-190 credit-blind-count = old
+bound; leaders' CG-3 waiver accepted; miu_rec 26.4 NGD at 80 records to
+trace (replicate the 2560-load flop). Disk: gate needs ~15 GB free; prune
+synth-cache (CCV_SYNTH_CACHE_MAX_GB=4 tools/cache-fetch.py --prune). Pings 2026-12-11: all 15 ponged; IN pinged
 from session_01QPk2jw3NtEVZmPabxMgFrF, which the roster does not name (pong
 said sender=stale). DI-180 answered at MA rev 501 (fixed at 503): GAP 6 taken (S1 +0.000%,
 cm128 noise); MA-69 to TI for CCV_DCU_GAP 6, the bounds +2 by derive
 (params today 54/242/234; the DCU tab's DI-169 form 218/406/398, not yet in
 params). DCU tab rev 272 carries gap 6. dcu_wake terms confirmed; UE-store
 rule and the 1.43% CG sum taken. occmo3 26>25 was pre-TI-775: DI reruns on
-SWEEP-5, else MI's. MI-185 (5) at MA 504: option 1; DI-181 (MA 505) built it, the GAP 6 bounds and dcu_wake (one shared flop), all taken; DI-182/183 (MA 506): pin asserted at the drop's retire cycle, control ce-drop-keeps-pin, done. DI moved the parked-CE unmerged-drop bin and its control into dcu_test.cpp (A1 gate leaves cm128 at 0). DI-184 (MA 507): told TI (b) for the cm128 parked-CE row (drop the unmerged bin, cite dcu_test.cpp); DI's sweep merge waits on TI. MI-187 (MA 508): ruled (a), the record copies the echo, A1 bits and lane map (VA[47:0]) at A2, 296 bits a record, with the mq-read-after-free control; MIU tab rev 331. DI-185 (MA 509): dcu_wb taken; select in dcu_fill mpick, victim pick F+3, victim UE withholds the fill write too (control wb-ue-writes-fill); DCU tab rev 276. DI-186 (MA 510): dcu_bord per bank; the cycle-old order mask is taken if it only over-blocks (control bord-stale-underblock), priced before a bound row; the upgrade stays in dcu_bctl. MI-188 (MA 511): MI-187 built; budgets at arrival 2.0 for miu_rsp hr/cp/ht and miu_rec ae signed (ae at 80 owed). DI-187 (MA 512): bord mask priced (S1 +0.0025%, cm128 noise), taken; CCV_DCU_ORDER_STALE default to 1 once dcu_bord RTL lands; DI gives the STORE_READ_BOUND term in its dcu_bord push row, then MA raises the TI row (fold into MA-69 if open). DI-188 (MA 513): store reads join dcu_bctl's in-order hit FIFO (ORDER_FIFO, priced zero), 120-pair mask dropped; DI owes next-head terms after a pop, a lead-bypass assertion and control, and the bound term. DI-189 (MA 514): lead compare in dcu_bctl at D0 (NGD to show), ORDER_FIFO 1 and ORDER_STALE 0 (no cycle-old mask; rev 512 (i) withdrawn), STORE_READ_BOUND 396 stands (idle-cycle argument holds, no TI row), store lead keeps its access (DI rev 234 correction, MA 515: the kept access answers nothing, ST_READY k=2 price charges the wasted cycle) (over the bar: MIU kind a cycle earlier), ack-only second lane in dcu_bctl (control ack-lane-collide). DI-190 (MA 516): D0 path 31 NGD; ruled (A) flop the compare (ORDER_LATE 1) with (C) flop bord's inputs (G+2 widening, under-block assertion and control); defaults with RTL ORDER_FIFO 1, ORDER_SET 1, ORDER_LATE 1, ORDER_STALE 0, ST_READY 2; worst S1 kernel +0.35% to watch. PF-62 (AR 509, DA rev 143: Daniel asks MA to price a HW prefetcher with SW knobs): MA-70 (MA 517) proposes a DCU miss-side stream prefetcher (next-line a mode), 16 streams, page-bounded, idle-cycle tag check, MSHR reserve, LRU insert, accuracy throttle, 5 counters, CRU config channel to DCU; MA to write sim/dcu/dcu_pf.cpp with a hook DI reviews; AR 510 agreed with 5 conditions (cacheable only; coherent and warm reset as any fill; knob write clears table and queues; CLEAR and FREEZE; 6th counter table replacements) and channel ccv_cru_dcu_cfg (op, addr 6, wdata 32) / ccv_dcu_cru_cfg_rsp (rdata 32), taken at MA 519; TI and IS rows wait on Daniel; MA gives the register map with the price; price grid per AR 509 once DI answers on the hook. Open: TI on MA-69 and DI-184; AR and DI on MA-70; DI's check-ngd within 25 for bctl and bord; DI-158 CE-miss bound and DI-148's
+SWEEP-5, else MI's. MI-185 (5) at MA 504: option 1; DI-181 (MA 505) built it, the GAP 6 bounds and dcu_wake (one shared flop), all taken; DI-182/183 (MA 506): pin asserted at the drop's retire cycle, control ce-drop-keeps-pin, done. DI moved the parked-CE unmerged-drop bin and its control into dcu_test.cpp (A1 gate leaves cm128 at 0). DI-184 (MA 507): told TI (b) for the cm128 parked-CE row (drop the unmerged bin, cite dcu_test.cpp); DI's sweep merge waits on TI. MI-187 (MA 508): ruled (a), the record copies the echo, A1 bits and lane map (VA[47:0]) at A2, 296 bits a record, with the mq-read-after-free control; MIU tab rev 331. DI-185 (MA 509): dcu_wb taken; select in dcu_fill mpick, victim pick F+3, victim UE withholds the fill write too (control wb-ue-writes-fill); DCU tab rev 276. DI-186 (MA 510): dcu_bord per bank; the cycle-old order mask is taken if it only over-blocks (control bord-stale-underblock), priced before a bound row; the upgrade stays in dcu_bctl. MI-188 (MA 511): MI-187 built; budgets at arrival 2.0 for miu_rsp hr/cp/ht and miu_rec ae signed (ae at 80 owed). DI-187 (MA 512): bord mask priced (S1 +0.0025%, cm128 noise), taken; CCV_DCU_ORDER_STALE default to 1 once dcu_bord RTL lands; DI gives the STORE_READ_BOUND term in its dcu_bord push row, then MA raises the TI row (fold into MA-69 if open). DI-188 (MA 513): store reads join dcu_bctl's in-order hit FIFO (ORDER_FIFO, priced zero), 120-pair mask dropped; DI owes next-head terms after a pop, a lead-bypass assertion and control, and the bound term. DI-189 (MA 514): lead compare in dcu_bctl at D0 (NGD to show), ORDER_FIFO 1 and ORDER_STALE 0 (no cycle-old mask; rev 512 (i) withdrawn), STORE_READ_BOUND 396 stands (idle-cycle argument holds, no TI row), store lead keeps its access (DI rev 234 correction, MA 515: the kept access answers nothing, ST_READY k=2 price charges the wasted cycle) (over the bar: MIU kind a cycle earlier), ack-only second lane in dcu_bctl (control ack-lane-collide). DI-190 (MA 516): D0 path 31 NGD; ruled (A) flop the compare (ORDER_LATE 1) with (C) flop bord's inputs (G+2 widening, under-block assertion and control); defaults with RTL ORDER_FIFO 1, ORDER_SET 1, ORDER_LATE 1, ORDER_STALE 0, ST_READY 2; worst S1 kernel +0.35% to watch. PF-62 (AR 509, DA rev 143: Daniel asks MA to price a HW prefetcher with SW knobs): MA-70 (MA 517) proposes a DCU miss-side stream prefetcher (next-line a mode), 16 streams, page-bounded, idle-cycle tag check, MSHR reserve, LRU insert, accuracy throttle, 5 counters, CRU config channel to DCU; MA to write sim/dcu/dcu_pf.cpp with a hook DI reviews; AR 510 agreed with 5 conditions (cacheable only; coherent and warm reset as any fill; knob write clears table and queues; CLEAR and FREEZE; 6th counter table replacements) and channel ccv_cru_dcu_cfg (op, addr 6, wdata 32) / ccv_dcu_cru_cfg_rsp (rdata 32), taken at MA 519; TI and IS rows wait on Daniel; MA gives the register map with the price; price grid per AR 509 once DI answers on the hook. DI-191: MA hosts dcu_pf, hook points fine (no state behind ports; off never calls it). PRICED at MA 520 (Re AR 509/510): dcu_pf.h + docs/ma-70/dcu-pf-hook.patch on this branch (dc591a4f8; DI applies the patch to its files); off bit-exact everywhere; defaults streams 32, queue 4, degree 4, distance 16, train 2, stride_max 4, reserve 4, inflight 16, LRU insert, throttle on, promote on, train_st off; S1 -1.378%, stream -36/-61/-57% at lat 20/300/1000, sgemm/layernorm-128 -27/-25% at 1000, coremark128priv 0; register map 0x00-0x03 + counters 0x10-0x15 in the row; AR 511 / DA rev 144: Daniel ADOPTED PF-62, PF_CTRL.EN resets to 1; RTL default and sign-off wait on MA-71. MA 523 answers AR 511: a model bug fixed (a late/merged prefetch never decremented pf_out_; the cap leaked), re-price stream -36/-65/-69%, streamw16/32 -57/-62% at 1000, S1 and 128s unchanged; RESERVE binds (cap min(INFLIGHT,16-RESERVE-demand)); counters: stream acc 89% fills +12.5%, S1 acc 72% fills +24% (array-end overshoot). MA-72 (TI: params STREAMS 32, QUEUE 4, cfg channel pair, reset values) and MA-73 (IS) raised at MA 522; IS closed MA-73 as O-96 (IS rev 217): host-only pair dcu_pf_sel/dcu_pf_data, no instruction. TI-781 (TI 771): MA-69 landed GAP 6, bounds 218/406/398 (0691569a, SWEEP-6). MI-189 (MA 524): MA-71 root cause = MIU record hash defer yielded to lines with no bank credit (MI fixes, control defer-blind, RTL owed) + 256-cycle re-ask bound now counts only cycles with a bank credit (control credit-blind-count; Option B refused); with MI's fix gemv-128 @1000 is -12% with pf. DI-192 (MA 525): DCU miss-wait credit hold legal, no DCU bound (amends 524 (3)); miu-impl.md credits row corrected; hook: pk_ comment, pf_out_ CHECK + control dcu-pf-late-keeps-count, nm_ comment. DI-193 withdrawn but its rule taken into the hook: no prefetch while the bank holds a MissW (S1 -1.370%; gemv @1000 +12.4% with 24 MIU CHECKs until MI's fix: re-price then). DCU tab prefetcher section written (spec rev 277). MA-71 to MI+DI: gemv-128 lat 1000 pf on trips RA-28(a)/MI-85 re-ask CHECKs (+4.3%). Scratch: /home/user/wt-pf (hooked), wt-pf0 (baseline), pfrun.sh in scratchpad; coremark oracle needs 2.4 GB, deleted. Open: TI on MA-72; DI (apply hook) on MA-70; MA re-prices the grid on MI's MI-189 push and closes MA-71; MI and DI on MA-71; DI's check-ngd within 25 for bctl and bord; DI-158 CE-miss bound and DI-148's
 credit-short price (older).
 More sessions: WA session_01QPk2jwgezMjVsZNHdwoLwG (tab c7e32865-f040), RA
 session_01QPk2jzLmjd3MWXjayVUy9d, IS session_01989HiTNh4Gx7XMSsdvdE7Z, OI
@@ -60,6 +64,52 @@ this file's git log (the trim commit after 5bcf2f43).
 
 ## Open work, most urgent first
 
+0. MA-71 CLOSED (MA 532): re-priced on MI 86a66d777 + DI 47dcc519c
+   (scratch worktree /home/user/wt-px, grid script px-grid.sh, results
+   scratchpad/rx): S1 -2.18% 0 CHECKs; stream -37/-65/-68%, streamw16
+   -26/-54/-65, streamw32 -20/-60/-67, layernorm-128 -3/-11/-22, sgemm-128
+   -4/-19/-28, cta-reduce 0, gemv-128 -0.6/-7.3/+1.4 at lat 20/300/1000;
+   0 MIU CHECKs. DI flips CCV_DCU_PF on (reset EN 1); TI does the CRU knob
+   writes (AR 512). MA-74 to OI: OI-80 trips once on streamw32 lat 20 pf on.
+   DI-190, DI-195..198, DI-200 closed (MA 528-531; mc_cc04h 20.5 signed at
+   MA 530, btag side <= 4.5). Still mine once 6659ebfdd (TI, MA-72) reaches
+   this branch via a SWEEP: dcu_pf.h takes STREAMS/QUEUE from the generated
+   params, and sim/dcu/dcu_p1.cpp gets a ccv_cru_dcu_cfg receiver answering
+   ccv_dcu_cru_cfg_rsp from a held register array before CRU sends.
+   MI-190 (MA 529): miu_rec 26.4 NGD at 80 records owed by MI.
+   MA 535 MI-193 unit tests; 536 DI-201 kres; 537 OI-370 streamw32 source
+   (a3ba21a92 gate-scratch/RH-exp); 538 TI-788 mapped PF fields from CRU only.
+   MA 539 (DI-204/205/206): expand 1 a cycle (PfConfig::expand at 6cc30ebfb,
+   DI adds env line); offer at G, bctl excludes MissW banks at grant;
+   accuracy (useful incl late)/issued; several streams a page (page1 priced
+   +110-190% streamw16/32); tolerance S1 0.2, cm128 0.5, EN0 exact, + stream
+   lat 300 0.5; slot intake adopted, latency-set cost recorded (+4.7%@300,
+   stream +19%); DI follow-up: drop counter, 2-deep slot, useful at use time.
+   dcu_p1 stays env, cfg receiver later.
+   MA 540 (DI-207): onUseCount/onUseTrain split pushed (7ab4de587); 2 train
+   slots refused (no gain); the RTL-form cost is TRAIN_LAT 1 (stream@300
+   6902 vs LAT0 5883 vs A 5803; LAT0 = A everywhere; demand-first ruled out,
+   MA 542). DI to find the mechanism; RTL target = LAT 0 price.
+   MA 541 (DI-208): dcu_pf_st (gate-scratch/DI-pfst bb8c7ad69) taken, diffs
+   (a)-(d) under tolerance; feedback.json SIGNED; IN owns the pg_q/last_q
+   bypass form. Asked DI: model the 4-cycle trigger delay (cc07->cc11) with
+   LAT 0 table; MA prices it on the latency set (pfrun.sh, od/odw/oq dirs,
+   results scratchpad rz/).
+   MA 543-550 (DI-209..218): RTL form RULED: TRAIN_LAT 0, slot intake,
+   EXPAND 1, TRIG_DELAY 13 (RTL count incl. bank queue's 2), SEQ_TRIGS 4
+   with the REFUSE rule (refused trigger keeps next, counts no DROPPED;
+   replace rule withdrawn), FIRST_MUL 2 (K = 2*deg+1 on an n0 reset), next
+   owned by dcu_pf_st in option (A) absolute form, OFFER_GAP 3 (MA 550: S1
+   +0.001%, ~300 -0.30%, ~1000 -0.99%). Four next' bypass declarations
+   signed (MA 545). dcu_pf.h has trig_delay (734c53ab5), seq_trigs and
+   first_mul (2a245cef1, pushed). DI-219: FIRST_MUL built in dcu_pf_st;
+   DI adds env defaults SEQ_TRIGS 4, FIRST_MUL 2 and re-runs S1 -> MA
+   checks against tolerance. MI-194/195 (MA 548): miu_rec at 80 records
+   24.6 NGD accepted, unit miu_rec_80 alone in heavy-units.json (IN-40);
+   MI's push waits on IN (check-cg harness build OOMs at 7.9 GB).
+   Scratch: worktree /home/user/wt-px (DI b575c8d9a + MA knobs page1,
+   seq_mode, absolute first; never pushed), scripts px-grid5..10.sh and
+   cmp.sh in the scratchpad, results rz/ rt/.
 1. MA-68 CLOSED (MA 485): Daniel accepted the cost and adopted release +
    acquire (O-95, ISA v1.9, compiler 29d1808; IS rev 213). Cheaper fence is
    PF-61 (IS to land in perf-register.md), MA prices only when asked.

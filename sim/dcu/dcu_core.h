@@ -36,6 +36,7 @@
 #define CCV_DCU_CORE_H
 
 #include "ccv_params.h"
+#include "dcu_pf.h"
 
 #include <algorithm>
 #include <array>
@@ -43,6 +44,7 @@
 #include <cstdint>
 #include <deque>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -80,6 +82,7 @@ struct Req {
   /// victim (reserved, or its line already written) and could not park:
   /// it looks its line up again, a miss once the fill has written.
   bool np_relook = false;
+  bool st_lead = false;  ///< a store hit's D0 lead under CCV_DCU_ST_READY: takes the bank, answers nothing (MA rev 515 (ii))
   uint64_t born_p = 0;   ///< a store hit's P, its identity in stp_ (model only)
   uint64_t seq = 0;      ///< landing order, slot order within a cycle: its age in the same-line order (MA rev 444)
 };
@@ -252,6 +255,23 @@ struct Config {
   /// CCV_DCU_ORDER_SET (MA rev 446, DI-136): the RTL's same-line order
   /// compares a lead's set, not its line; on, the model blocks as the RTL
   /// would (a same-set lead of another line waits too), to price it.
+  /// MA's prefetcher (PF-62, MA-70; sim/dcu/dcu_pf.h): off, the core holds
+  /// none and calls none (DI-191: bit-exact).
+  PfConfig pf;
+  /// CCV_DCU_PF_TRAIN_RATE / _FIFO (DI, the RTL's form to price): 0 trains
+  /// at once, as MA's model does; N trains at most N a cycle, each from a
+  /// flopped copy pf_train_lat cycles late (MA-70 (5): 1), through a FIFO
+  /// of pf_train_fifo events whose newest is dropped when full; FIFO 0 is
+  /// the RTL's intake, pf_train_slots slots per bank (MA rev 539: price
+  /// 2), drained round robin, a bank's oldest first.
+  unsigned pf_train_rate = 0;
+  unsigned pf_train_lat = 1;
+  unsigned pf_train_fifo = 8;
+  unsigned pf_train_slots = 1;
+  /// CCV_DCU_PF_OFFER_GAP (MA rev 543 on DI-211 (2c)): a bank checks a
+  /// prefetch candidate at most once in this many cycles (dcu_pf_bq's head
+  /// hidden while its pop is applied: 3); 1 is every idle cycle.
+  unsigned pf_offer_gap = 1;
   bool order_set = false;
   /// CCV_DCU_ORDER_STALE (MA, DI-186, rev 510): dcu_bord gives dcu_bctl's pick
   /// a same-line order mask from flops, a cycle old. It only over-blocks: an
@@ -259,7 +279,10 @@ struct Config {
   /// blocked by default, and a new lookup compares with last cycle's queue
   /// and what entered it since. On, the model blocks so, to price it.
   bool order_stale = false;
+  bool order_late = false;   ///< DI-190 option A: a lead the order compare holds takes its D0 cycle anyway (cancelled at D1 from a flop)
   bool order_fifo = false;   ///< the RTL hit FIFO's form: only the oldest lookup or store read may go (pricing)
+  unsigned st_ready = 0;     ///< a store hit's read is ready this many cycles after landing (DI-189 (5): the RTL's 2)
+  bool ack_resv = false;     ///< a store lookup's slot is held from late and fill answers at its launch, hit or not (dcu_rarb's kres, DI-201)
   std::string brk = "none";      ///< the run's negative control (--break)
 };
 
@@ -342,6 +365,17 @@ public:
   Out cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill> &fill,
             const Ports &p, const std::optional<Probe> &prb = std::nullopt);
   bool busy() const;
+  /// CRU's config access (ccv_cru_dcu_cfg; MA-72, PF-62's register map in
+  /// MA's tab, AR 510): returns cfg_rdata (0 for a write). 0x00-0x03 are the
+  /// prefetcher's PF_CTRL, PF_SHAPE, PF_LIMITS and PF_THROTTLE, read back as
+  /// held; a write to them also clears the table and its queues (prefetches
+  /// already given a miss buffer stay in flight); 0x10-0x15 the counters
+  /// ISSUED, USEFUL, LATE, DROPPED, EVICTED_UNUSED, REPLACED, saturating at 32
+  /// bits; any other address reads 0 and ignores writes. A field written out
+  /// of its range is clamped into it. The registers' reset values are this
+  /// model's configuration (Config::pf, from CCV_DCU_PF*), so with no access
+  /// the model runs as before.
+  uint32_t cfgAccess(bool write, unsigned addr, uint32_t wdata);
 
   enum class Pipe { A, B, C };
   Pipe pipe() const { return pipe_; }
@@ -365,7 +399,7 @@ public:
 
   struct Stats {
     uint64_t lookups = 0, hits = 0, misses = 0, merged = 0, losers = 0, waited = 0,
-             age_blocks = 0, wp_wrong = 0, wp_right = 0, store_def = 0, rd_wr_cycles = 0, store_rd_wait_max = 0,
+             age_blocks = 0, wp_wrong = 0, wp_right = 0, store_def = 0, store_lead_access = 0, rd_wr_cycles = 0, store_rd_wait_max = 0,
              fill_wait = 0, fills = 0, evicts = 0, notices = 0, held_cycles = 0,
              rsp_credit_wait = 0, at_qdepth = 0, at_stdata = 0, idle = 0, ce = 0, ce_full = 0;
   };
@@ -390,6 +424,7 @@ private:
     int rsv = -1;   ///< the fill entry that chose it as victim, until its write (W)
     bool fvalid = false;   ///< dcu_bctl's fold valid bit (tracks valid; part 4's CHECK)
     uint64_t fill_t = 0;   ///< the cycle a fill (or an install) last wrote it (MA rev 447)
+    bool pf = false;       ///< a prefetch filled it, no demand used it yet (MA-70)
   };
   std::vector<Way> l1_;
   uint64_t tick_ = 0;
@@ -484,7 +519,7 @@ private:
   bool olderLook(unsigned b, size_t upto, uint64_t line, bool store = true, uint64_t seq = ~0ull) const;
   /// held(), less the holds of younger store reads still queued: an older
   /// lookup does not wait for a younger store (MA rev 444).
-  bool heldFor(unsigned b, uint64_t line, uint64_t seq) const;
+  bool heldFor(unsigned b, uint64_t line, uint64_t seq, bool self = false) const;
   /// An older lookup of the line that has landed and not reached its D (or
   /// is due now): a store read waits for it (MA rev 444).
   bool olderPending(uint64_t line, uint64_t seq) const;
@@ -578,6 +613,7 @@ private:
     bool pcancel = false;    ///< a probe took its unlaunched writeback (part 4, AR-409)
     bool vnofree = false;    ///< its pick found no free way once (DI-43's bound then is not its)
     uint64_t vno_at = 0;     ///< the cycle its pick first found no free way (DI-158: the pin-out wait)
+    bool pf = false;         ///< a prefetch's, no demand merged yet (MA-70)
   };
   static Miss newMiss(MK k, uint64_t line, std::vector<Req> reqs, const Line &wb) {
     Miss m;
@@ -588,6 +624,23 @@ private:
     return m;
   }
   std::map<unsigned, Miss> miss_;
+  // ---- MA's prefetcher (MA-70): held only when Config::pf.en ------------
+  std::unique_ptr<Pf> pf_;
+  std::deque<std::pair<uint64_t, MlcReq>> pf_mlc_;   ///< prefetches' requests, last in the pick
+  std::vector<unsigned> pf_out_;                     ///< a bank's prefetches in flight
+  std::vector<uint64_t> pf_chk_;                     ///< pf_offer_gap: a bank's last candidate check, plus 1
+  void pfTick();   ///< idle bank cycles: tag checks and miss buffers
+  template <class F> void pfCall(F f) { if (pf_) f(*pf_); }
+  Pf::Counters pf_base_{};   ///< counts of the prefetchers a config write replaced
+  Pf::Counters pf_frz_{};    ///< the counts FREEZE holds
+  bool pf_freeze_ = false;   ///< PF_CTRL[9]
+  Pf::Counters pfCounts() const;
+  void pfRestart();          ///< a config write: a new table and queues, counts kept
+  struct PfTrain { uint64_t t, pa; bool use, late; };
+  std::deque<PfTrain> pf_tq_;   ///< trains waiting (pf_train_rate)
+  unsigned pf_trr_ = 0;         ///< FIFO 0: the bank last trained (round robin)
+  void pfTrain(uint64_t pa, bool use, bool late);
+  void pfTrainDrain();
   std::set<unsigned> free_ids_;
   /// Miss buffer ids are offered a cycle ahead (spec DCU tab rev 110; MA-34,
   /// DCU tab rev 147: one dcu_mshr a bank, 16 entries, req_id {bank, entry}).
@@ -657,6 +710,7 @@ private:
   std::multimap<uint64_t, Rsp> timed_;     ///< launch cycle -> response
   std::deque<Rsp> late_;                   ///< owed, waiting for a slot's credit
   std::multimap<uint64_t, Rsp> promised_;  ///< noticed refills, at their cycle
+  std::map<uint64_t, std::array<bool, kSlots>> kres_;  ///< store lookups' slots held at their launch (ack_resv)
   std::array<unsigned, kSlots> resv_{};    ///< promises not yet sent, per slot
   std::set<std::pair<uint64_t, unsigned>> promise_at_;   ///< (cycle, slot) taken
   std::vector<Out::Notice> notices_;   ///< this cycle's

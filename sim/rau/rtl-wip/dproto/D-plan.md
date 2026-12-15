@@ -88,3 +88,44 @@ fbge one cycle stale when dt changes.
 - v20 (the pick's launch/restore flags beside the pick): n=2 31.5. Top: kill-end
   popcounts 31.5, hd0 31.3, fbc 30.7, mig 30.4, sy want 30.2, fsel/hfr 29.8, ocnt 29.3.
   Outputs: fl pay_d 37.3, fsel 29.3, ao pay_d 25.8, sy pay_d 21.4; input bu 23.9.
+- v21-24 (kill-end counts two-stage, hd0 per bit, fbc reset from fbw's own bit,
+  mig/unx as two candidates by the late OR): 30.9 (from 31.5).
+- v25-28 (fr1 per bit; kill counts' stage 1 the pair sums; fet_launch sends a
+  cycle after fnv from flops captured at fnv (warp, grid one-hot, cta, wic) with
+  fsel straight from its flop and fl's credit at three thresholds; bu
+  registered at the input): 27.8. Outputs: fl pay_d 35.5 -> 15.4, fsel off the
+  list, bu off the inputs.
+- v29-30 (counters: +1/+2 by a Kogge-Stone prefix AND, saturation from the
+  flops; sy want = dmd | wsf | (wac & !wfr0) | (mcw's terms & !wac), exact):
+  28.2 (ABC +-1).
+- v31-33 (dm warp: the trigger's and the fallback's encodes picked by dmdt,
+  held only for the send; res split per kind; pfc as two candidates by eac):
+  29.0, held by the pick alone; every other path <= 25.7.
+- v34 (the pick as one AND-OR of per-vector scalar selects, exact for each
+  SLOT_ORD): 26.9, now the launch/restore flags (fnv_q, d1v_q) from hpk_q.
+- v35 (pkl = sr&fbq | su&lxu | sq; pkr = sr&!fbq | su&rxu | sp | so): flags ~21;
+  the pick 29.8 unprobed (probes move ABC +-3: time without them).
+- v36 (ho from |(eob & ~ifm), not |mo; exact): no change, not on the path.
+- v37 (the pick's vector selects without hx: an order select's min is empty
+  when its set is; exact): 29.4. The path: ifm (fanout, ~11) -> xq -> mins and
+  |xq -> the selects -> a 32-way broadcast -> pick. trace2.py shows side inputs.
+- v38-42 (eaov from its own flop; rsq/rsp index the reserved warp's bit in
+  each event flop; the union min from the per-kind row terms aq/ap; pkon's
+  |cfp and |cap registered with the rows): 28.7-29.1, the pick 24.9.
+- v43 (the launch flag from the pick register: fnv = |(hpk_q & xqk_q), xqk_q
+  the queue set registered with the pick; exact): 27.3. Top: d1v_q from hpk_q
+  27.3 (pkr), hac from cap_v 27.3 (act), the pick from fbrw 26.8, fbc 25.7.
+- v44 (d1v the same way, |(hpk_q & ~xqk_q)): 28.0, the pick 28.7 through rcr;
+  dropped.
+- v45 (low32 of cfp_v and cap_v registered with the rows): act/hac off the list.
+- v45 alone: 27.6. Top: d1v_q from hpk_q 27.6 (pkr), the pick from fbrw 26.0,
+  fbc 25.7. Outputs: ao pay_d 19.4, sy 17.7, fl 15.5.
+- v46-48, tried and dropped (mkp-tried46-48.py): the dir-1 and fl credit checks
+  read "anything picked last cycle" (hpkq_q) instead of the direction (not
+  exact: never fewer credits), d1v from the pick register, and the migrating
+  count with d1v as a late select: 28.1, 29.6, 30.5. Each step moved paths it
+  did not touch by up to 3 NGD (ABC's mapping), and the pick's own shape stays:
+  the credit decode (lcr, rok with rcr and the mig cap) about 19 from flops, then
+  the selects, a 32-way broadcast and the pick's AND-OR, about 10 more.
+Semantic changes since v20, for the model: fet_launch one cycle later (WA rev
+144, accepted); bu a cycle late (re:WI-65 (9)). Every other step is exact.

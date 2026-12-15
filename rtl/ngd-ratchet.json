@@ -56,8 +56,7 @@
       "NGD-1": 25.75
     },
     "dcu_bctl": {
-      "NGD-1": 26.81,
-      "NGD-7 sv_q_cc04h": 20.15
+      "NGD-1": 26.81
     },
     "dcu_bstd": {
       "NGD-3 fi_cc04h": 25.95
@@ -67,8 +66,6 @@
       "NGD-3 sa_cc04h": 25.45
     },
     "dcu_rarb": {
-      "NGD-3 aage_cc05h": 25.35,
-      "NGD-3 alate_cc05h": 25.65,
       "NGD-3 av_cc05h": 25.95
     },
     "miu_a2": {
@@ -116,9 +113,7 @@
       "NGD-3 vel_cq03h": 28.75
     },
     "rau_admit": {
-      "NGD-3 dead_ca01h": 27.65,
-      "NGD-3 kph_ca01h": 25.75,
-      "NGD-3 kv_ca01h": 26.25
+      "NGD-3 dead_ca01h": 27.65
     },
     "rcu_r": {
       "NGD-1": 25.45

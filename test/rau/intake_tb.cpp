@@ -316,6 +316,7 @@ struct Model {
             if (m.e0 & 1) cause = 0;
             else if (m.e0 & 2) cause = 1;
             else if (m.e0 & 4) cause = 2;
+            else if (m.stag == 0xff) cause = 3, hit("error_tag_reserved");
             else {
               for (unsigned x = 0; x < kNG; ++x)
                 if (((snap >> x) & 1u) && m.g[x].tag == m.stag && x != m.se) cause = 3;
@@ -582,6 +583,8 @@ struct World {
       tag = 0;
       for (unsigned e = 0; e < kNG; ++e)
         if (s.g[e].live) tag = s.g[e].tag;   // a live tag again: error 3
+    } else if (r < 7) {
+      tag = 0xff;   // the machine check's tag: refused, error 3 (WA re:TI-791)
     } else {
       do tag = pick(255);
       while (used(tag));
@@ -794,7 +797,7 @@ int run(const std::string &scenario, const char *vcd) {
   }
   static const char *const need[] = {
       "accepted", "done", "done_zero_ctas", "killed_host", "killed_fault", "killed_mc", "mc_skips_drain",
-      "error_T", "error_spm", "error_bar", "error_tag", "error_asid", "staged_killed_host",
+      "error_T", "error_spm", "error_bar", "error_tag", "error_tag_reserved", "error_asid", "staged_killed_host",
       "staged_killed_fault", "staged_killed_mc", "staged_host_pending", "staged_host_same_cycle",
       "mc_wait", "mc_wait_released", "ready_masked_by_kill", "ready_kind_before_kill", "accepted_turned_killed", "credit_wait", "entry_before_event",
       "beat0_in_kill", "beat_dropped_dead"};

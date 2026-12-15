@@ -139,8 +139,17 @@ private:
     n.restore = envs("CCV_RAU_RESTORE", "1") != "0";
     n.provisional = envs("CCV_RAU_READY", "1") == "0";
     n.P = envu("CCV_RAU_P", n.P);
-    n.mig_max = envu("CCV_RAU_MIG_MAX", 0) ? envu("CCV_RAU_MIG_MAX", 0) : n.mig_max;
     n.concurrent = envs("CCV_RAU_CONCURRENT", "1") != "0";
+    // CCV_RAU_MIG_MAX may lower the cap for a run, never raise it (WA re:PI-19):
+    // the PCA's restore queue and the RTL's counters are sized for the param.
+    // Not concurrent, the cap is one migration whatever it says (the checks'
+    // CCV_RAU_CONCURRENT=0 CCV_RAU_MIG_MAX=64 runs), so only then is it free.
+    if (const unsigned m = envu("CCV_RAU_MIG_MAX", 0)) {
+      if (n.concurrent && m > n.mig_max)
+        k.fail("rau: CCV_RAU_MIG_MAX=%u is over the param's %u; it may only lower the cap", m, n.mig_max);
+      else if (m <= n.mig_max)
+        n.mig_max = m;
+    }
     n.slot_order = envs("CCV_RAU_SLOT_ORDER", n.slot_order.c_str());
     n.places = envu("CCV_RAU_PLACES", n.places);
     n.kill_limit = envu("CCV_RAU_KILL_LIMIT_OVR", n.kill_limit);
@@ -151,6 +160,8 @@ private:
     n.self_zero = envs("CCV_RAU_SELF_ZERO", "0") != "0";
     n.decision_lat = envu("CCV_RAU_DECISION_LAT", n.decision_lat);
     n.grant_static = envs("CCV_RAU_GRANT_STATIC", "0") != "0";
+    n.pick_stages = envu("CCV_RAU_PICK_STAGES", n.pick_stages);
+  n.fb_view = envu("CCV_RAU_FB_VIEW", n.fb_view);
     // MI-95's stopgap: an unowed MIU ready is dropped into its bin while on;
     // off once MI counts demotions only (MI-115), and then it fails.
     n.miu_strays = envs("CCV_RAU_MIU_STRAYS", "1") != "0";

@@ -24,6 +24,7 @@
 #include "verilated.h"
 #include "verilated_vcd_c.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstdio>
@@ -141,10 +142,11 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
   unsigned pSa = 0, pSi = 0, pFa = 0, pRs = 0;
   bool pFd = false;
   unsigned stores = 0, fills = 0, writes = 0, rowsRead = 0, twoLive = 0, refused = 0, dirtyHit = 0;
-  unsigned nextEntry = 0;
+  unsigned nextEntry = 0, bookedLive = 0;
 
   b.reset();
   const uint64_t base = b.cyc;
+  bool bkQ = true;   // dcu_bctl's bk flop (its reset sets it)
   for (uint64_t c = 0; c < n; ++c) {
     auto &d = *b.dut;
     const uint64_t now = b.cyc;
@@ -201,9 +203,13 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     // cycle; a store now leaves the next access busy anyway.
     size_t liveBk = 0;
     for (const Book &x : book) liveBk += x.w >= now + 2 && !(sNow && x.w == now + kGap);
+    // bk as dcu_bctl flops it (DI-190 (C)): bk1 after a store read granted
+    // last cycle, else bk0, both from last cycle's outputs.
+    const bool bkNow = bkQ;
+    bkQ = d.sg_cc04h ? d.bk1_cc06h : d.bk0_cc06h;
     if (!(sNow || busy) && c >= 2) {   // (bk reads 0 while the flopped reset clears)
       const bool want = liveBk < 2;
-      b.expect(bool(d.bk_cc06h) == want, std::string("bk ") + (d.bk_cc06h ? "1" : "0") + ", " +
+      b.expect(bkNow == want, std::string("bk ") + (bkNow ? "1" : "0") + ", " +
                                              std::to_string(liveBk) + " bookings live");
     }
     const Book *wNext = nullptr, *wNow = nullptr, *wHold = nullptr;
@@ -231,6 +237,18 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
       rows.pop_front();
       ++rowsRead;
     }
+    // The bookings' sets: live from G + 2 through W (unordered).
+    {
+      std::vector<unsigned> want, got;
+      for (const Book &x : book)
+        if (x.w - kGap + 2 <= now) want.push_back(x.sa >> 3);
+      for (unsigned e = 0; e < 2; ++e)
+        if ((d.bkl_cc06h >> e) & 1) got.push_back((d.bks_cc06h >> (6 * e)) & 63);
+      std::sort(want.begin(), want.end());
+      std::sort(got.begin(), got.end());
+      b.expect(want == got, "booked sets: " + std::to_string(got.size()) + " live, want " + std::to_string(want.size()));
+      bookedLive += !want.empty();
+    }
     if (wNow) {
       ++writes;
       upd.push_back({now + 1, wNow->sa >> 3, wNow->sa & 7, true});
@@ -245,7 +263,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     } else if (!busyNext && !idle && (!wHold || ctl == "busy")) {   // busy: the bench's bctl ignores bh
       const unsigned rate = rnd ? 2 : scenario == "high" ? 1 : 4;
       const bool want = below(rate) == 0;
-      if (want && d.bk_cc06h) {
+      if (want && bkNow) {
         next = Store;
         nsa = below(kSets) << 3 | below(kWays);
         nsi = nextEntry;
@@ -265,7 +283,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
   (void)base;
   // At a gap of 5 the bank's cadence alone keeps a third booking out (its
   // writes' busy cycles leave no access between), so bk never refuses.
-  if (rnd && ctl.empty() && (!stores || !fills || !writes || !rowsRead || !twoLive || (kGap >= 6 && !refused) || !dirtyHit)) {
+  if (rnd && ctl.empty() && (!stores || !fills || !writes || !rowsRead || !twoLive || (kGap >= 6 && !refused) || !dirtyHit || !bookedLive)) {
     std::fprintf(stderr, "bord: coverage: stores %u fills %u writes %u rows %u two_live %u refused %u dirty_rows %u\n",
                  stores, fills, writes, rowsRead, twoLive, refused, dirtyHit);
     ++b.fails;

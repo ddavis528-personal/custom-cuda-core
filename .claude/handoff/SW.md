@@ -120,13 +120,33 @@ Standing rulings (Daniel):
   docs/sweep-integrator.md since SWEEP-4 (SW-8, closed); TI-764 adds IN to
   who may name an exception.
 
-- **Last: SWEEP-6** (regular; no notices): release cee12a7c from source
-  13c2c8b7, PASS first try, no resume, no OOM, default CCV_JOBS; check-ngd
-  3.1 h, check-cg 1.1 h (heavy-serial split). Merged WA 2, MI 5, WI 70,
-  RH 1, RA 3, IS 4, OA 7, PI 6, MA 11, RI 8. Left out: TI (both branches;
-  tools/check-kernel.sh), DI (tools/check-kernel.sh), AR
-  (docs/perf-register.md), IN (IN.md, SW.md, roster.json,
-  sweep-integrator.md; e93106e7 still unreleased, so SW-3/SW-6 stay open).
+- **SWEEP-8 not released (12-13), waiting on Daniel (SW-11).** Two design
+  reds: (1) 86dc09db, all but OI: pca_stats PI+DI (SW-10) and CCV-L31 lint on
+  DI's 6 dcu files (also on MI, TI both, OI); (2) redo 5de528c9 skipping DI,
+  MI, TI x2, OI: CCV-L31 in PI's new test/pca/fv_eng.sv (a7f755852, pushed
+  after SW's pre-check). Branch reset to 85d59d0ef. Daniel to choose: a third
+  run skipping PI too, or wait for SWEEP-9. DI's bundle (839341ac4, CCV-L31
+  converted; DI-225) and PI's fix 7c753387 go to SWEEP-9. Lesson: pre-check
+  lint right before launching, on the fetched tips the sweep will use.
+- **Pending on release (IN-37, IN-35; Daniel 2026-12-12):** once a released
+  SWEEP carries 74d1b2335 (IN's branch; expected in SWEEP-8): after every
+  sweep gate, released or not, run the register route as the last step
+  (docs/sweep-integrator.md step 4, register skill ref/route.md:
+  register-reader route read, `notice.py route`, send what it prints, then
+  `--write`); fold the step into this file and say "the route runs" in that
+  SWEEP-n row (IN-38's agents wait for it). Same sweep: tier this handoff
+  per .claude/handoff/README.md (f60e924bb). SW has no Friday pings to drop.
+- **Last: SWEEP-7** (exception, IN-28; notices sent to all 16): IN's
+  branch alone (d86b1142, Yosys 0.71 / read_slang, with TI's 0691569a5 and
+  IN's e93106e7), every other branch in --skip. Release d9f2993b from
+  4d27eadc, RESUMED PASS 32/33: the first run was red only in s1a
+  (check-detach bg-run claim, load race; SW-9, IN fixed it in aec209c90, not
+  yet released). cg 1.4 h, ngd 0.9 h. It stands as 12-12's sweep: the 01:13
+  trigger on 12-12 starts no second sweep; the next regular one is 12-13's.
+  This container has Yosys 0.71 (built with IN's setup-toolchain.sh before
+  the sweep: a toolchain switch must be installed before the gate starts).
+- SWEEP-6: release cee12a7c from 13c2c8b7; PASS first try, ngd 3.1 h,
+  cg 1.1 h. Left out TI, DI (check-kernel.sh), AR (perf-register.md).
 - SWEEP-5: release f3e630e4 from 7c186691; RESUMED PASS (restart), ngd
   1.9 h, cg 1.0 h.
 - SWEEP-4: release 10645daf from cb08321a; fully serial, about 9 h
@@ -145,18 +165,12 @@ Standing rulings (Daniel):
 - notice.py: keep --summary under ~250 characters or it is cut.
 - Never commit on your branch while a sweep's gate runs: the release checks
   the gated commit and tree. Save edits as a patch and apply after the push.
-- Open (IN since TI-764: IN owns the gate and the flow, and runs the
-  fallback sweep in SW's place): SW-3 (OOM growth and the serial cost; SWEEP-4
-  times added), SW-6 (the release race; IN's first bundle). IN's session is
-  session_01QPk2jw3NtEVZmPabxMgFrF on ccr-3b6f25a5-rzr9cy, not yet in the
-  roster or with a tab; send it IN-bound notices once its roster entry lands.
-  Closed: SW-4, SW-5 (SWEEP-3); SW-7, SW-8 (SWEEP-4).
-  IN answered SW-3 (IN-2, check-cg memory compaction) and SW-6 (IN-3,
-  make-release --fetched) in e93106e7 on IN's ccr-3b6f25a5-rzr9cy; close
-  both once a released SWEEP carries it (IN's branch was left out of
-  SWEEP-5 on conflicts). IN's tab is a6dde2ca-33a6.
+- Open: SW-9 (IN; close once a release carries aec209c90). Closed: SW-3,
+  SW-6 (SWEEP-7, e93106e7), SW-4, SW-5 (SWEEP-3), SW-7, SW-8 (SWEEP-4).
+  IN is session_01QPk2jw3NtEVZmPabxMgFrF on ccr-3b6f25a5-rzr9cy, tab
+  a6dde2ca-33a6; it owns the gate, the flow and the fallback sweep (TI-764).
 - Daily task `trig_01Bvs9snaTufH7eTeS1PJdEu`, 01:13 Pacific. Bookmarks in
-  `/home/user/sw-register-bookmarks.json` (SW tab at rev 21, IN 17).
+  `/home/user/sw-register-bookmarks.json` (SW tab at rev 29, IN 31).
 
 ## Branch owners (from commits' Claude-Session trailers, 12-03)
 

@@ -37,6 +37,7 @@ refreshes its entry's mtime (check-cg.py, check-ngd.py), so the units a
 session works on stay. It runs only between gates, never beside one.
 """
 import hashlib
+import io
 import json
 import os
 import re
@@ -45,6 +46,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE = os.path.join(ROOT, "build", "synth-cache")
@@ -92,6 +94,7 @@ def install(archive, want, dest, name):
         files.append(m)
     os.makedirs(dest, exist_ok=True)
     added = 0
+    now = time.time()
     for m in files:
         out = os.path.join(dest, os.path.basename(m.name))
         if os.path.exists(out):
@@ -99,6 +102,12 @@ def install(archive, want, dest, name):
         src = tf.extractfile(m)
         with open(out + ".fetch", "wb") as fh:
             shutil.copyfileobj(src, fh)
+        # The entry keeps CI's mtime (its last use there), never later than
+        # now: --prune ranks by mtime, and a fetched entry stamped now
+        # outranked the gate's own newer work, so an archive no unit could
+        # hit (an older toolchain's) evicted it (MI-192).
+        t = min(m.mtime, now)
+        os.utime(out + ".fetch", (t, t))
         os.replace(out + ".fetch", out)
         added += 1
     tf.close()
@@ -252,6 +261,23 @@ def selftest():
             bad.append("a fetched entry overwrote a local one")
         if open(os.path.join(dest, MARK)).read().strip() != "good":
             bad.append("the merged asset was not recorded")
+        # 1b. A fetched entry keeps the archive's mtime, so a local entry
+        #     used since outlives it under the cap (MI-192).
+        k3, k4 = "f" * 64, "9" * 64
+        p = os.path.join(t, "old.tgz")
+        with tarfile.open(p, "w:gz") as tf:
+            ti = tarfile.TarInfo("build/synth-cache/%s.json" % k3)
+            ti.size, ti.mtime = 100, 5000
+            tf.addfile(ti, io.BytesIO(b"o" * 100))
+        d1 = os.path.join(t, "c1b")
+        os.makedirs(d1)
+        open(os.path.join(d1, k4 + ".json"), "wb").write(b"l" * 100)
+        os.utime(os.path.join(d1, k4 + ".json"), (9000, 9000))
+        install(p, sha256(p), d1, "old")
+        prune(d1, 150)
+        if sorted(f for f in os.listdir(d1) if f != MARK) != [k4 + ".json"]:
+            bad.append("a fetched entry outranked a local one used since (%s)"
+                       % sorted(os.listdir(d1)))
         # 2. A checksum other than the published one: nothing written.
         d2 = os.path.join(t, "c2")
         n, why = install(good, "0" * 64, d2, "x")
@@ -295,7 +321,7 @@ def selftest():
     for x in bad:
         sys.stderr.write("cache-fetch selftest: %s\n" % x)
     if not bad:
-        print("  a fetched synthesis cache merges only when whole and checked (8 controls)")
+        print("  a fetched synthesis cache merges only when whole and checked (9 controls)")
     return 1 if bad else 0
 
 

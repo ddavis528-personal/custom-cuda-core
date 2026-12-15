@@ -25,8 +25,8 @@ every message.
 ## 1. The kernel, from the compiler
 
 `c[i] = a[i] + b[i]` for 32 threads. The core pins one compiler snapshot,
-`tools/compiler.lock`: the `release` branch at `6536de5` (source
-`73adccc`). The kernel is that snapshot's own hand-scheduled listing,
+`tools/compiler.lock`: the `release` branch at `5979d07` (source
+`05a36c5`). The kernel is that snapshot's own hand-scheduled listing,
 test/elementwise.s in the compiler repository, and `test/kernels/vadd/kernel.cfg`
 gives the launch block and memory it runs against.
 
@@ -512,6 +512,7 @@ a script is one. Its sections:
 - RCU RTL benches (RI's test/rcu/run-rtl.sh)
 - MIU RTL benches (MI's test/miu/run-rtl.sh; MI-16)
 - RAU RTL benches (WI's test/rau/run-rtl.sh; WI-45)
+- PCA RTL benches (PI's test/pca/run-rtl.sh; PI-20)
 - DCU RTL benches (DI's test/dcu/run-rtl.sh; DI-24 (4), DI-27)
 - RCU block -- ccv_rcu in lock-step with the model (RI's test/rcu/run-lockstep.sh)
 - SV top -- rtl/top/ (generated, tracked)
@@ -524,7 +525,7 @@ a script is one. Its sections:
 - scope -- the sections the change since $BASE needs
 - heavy sections apart (SW-7)
 
-It includes 30 lint rules (`tools/lint-rtl.py`). Each has a
+It includes 31 lint rules (`tools/lint-rtl.py`). Each has a
 counter-example that must fire, and a paragraph in
 `docs/rtl-coding-style.md`.
 
@@ -539,4 +540,4 @@ ID:
 Stage 4 replaces the stubs, block by block, with RTL written against the
 ports, the checkers and the clock gate already in place.
 
-<!-- walkthrough inputs: 08ca420b32501fe4 (tools/gen-walkthrough.py --check-inputs; tools/regen.sh rewrites it) -->
+<!-- walkthrough inputs: b0b52be017757170 (tools/gen-walkthrough.py --check-inputs; tools/regen.sh rewrites it) -->

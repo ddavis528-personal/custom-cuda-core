@@ -6,6 +6,30 @@
 #            of last cycle's terms and every valid woken CCV_WAKE_LAT ahead,
 #            and its control nowb (the writeback buffer's term dropped, MA
 #            rev 498 (2)), which must fail
+#   dcu_pf_tin: test/dcu/pf_tin_tb.cpp, the prefetcher's train intake (a
+#            slot a bank, round robin; DI-204, DI-205), and its control
+#            fixed (a fixed-priority pick), which must fail
+#   dcu_pf_bq: test/dcu/pf_bq_tb.cpp, the prefetcher's bank queues (four
+#            lines a bank in order, duplicate and full drops; DI-210), and
+#            its control nodup (no duplicate check), which must fail
+#   dcu_pf_st: test/dcu/pf_st_tb.cpp, the prefetcher's stream table (A's
+#            match, B's pick, C's update, with the forwards from B and C;
+#            DI-204 (2), MA rev 539; next' and the trigger, MA rev 543 (A)),
+#            and its controls nofwd (the pick without the forwards) and
+#            nolfwd (next' without its forwards), and its control build rfwd
+#            (a refused trigger's end forwarded, MA rev 545) and fm1 (the
+#            first trigger at one degree, not FIRST_MUL's two, MA rev 549),
+#            which must fail
+#   dcu_pf_seq: test/dcu/pf_seq_tb.cpp, the prefetcher's sequencer (one
+#            trigger expanding, SEQ_TRIGS-1 waiting in FIFO order, at 4 and
+#            at 8, sfull refusing a trigger in dcu_pf_st; the page bound; MA
+#            revs 543, 544, 547), and its control
+#            build noif (sfull without the triggers on their way), which must
+#            trip pf_seq_no_overrun
+#   dcu_pfcfg: test/dcu/pfcfg_tb.cpp, the prefetcher's registers on
+#            ccv_cru_dcu_cfg (MA rev 520, 528; MA-72 (3)) against a model of
+#            the DCU model's cfgAccess, and its control noclamp (the fields
+#            unclamped), which must fail
 #   dcu_cap: test/dcu/cap_tb.cpp, one request slot's capture, and its control
 #            early (the payload taken with its valid), which must fail
 #   dcu_btag: test/dcu/btag_tb.cpp, one bank's tag RFs and compare, and its
@@ -44,7 +68,10 @@
 #            buffer first, the other late answers; a slot's credit checked
 #            after the choice; the go's slot and its promise), and its
 #            controls rbf (CCV_CTL_RARB_REREAD_BEFORE_FILL) and leaduncounted
-#            (CCV_CTL_RARB_LEAD_UNCOUNTED, DI-169 (a)), which must fail
+#            (CCV_CTL_RARB_LEAD_UNCOUNTED, DI-169 (a)) and ackcollide
+#            (CCV_CTL_RARB_ACK_COLLIDE, DI-189 (6): the store's ack lane, a
+#            second request a bank, dropped beside its bank's answer), which
+#            must fail
 #   dcu_park: test/dcu/park_tb.cpp, one bank's parked answers (DCU tab rev
 #            219, "Where the park, pin and level sit"; DI-153's write stages:
 #            the entries, the merge, the re-read request and its go, the cap,
@@ -93,6 +120,13 @@
 #            nofix (CCV_CTL_WB_NOFIX) and fixed (CCV_CTL_WB_FIXED), which
 #            must fail, and unoffered (a bank reads unoffered), caught by
 #            wb_read_offered
+#   dcu_prb: test/dcu/prb_tb.cpp, the probe buffers (capture, the look
+#            and its wait for a fill, the offer to the line's bank, the done,
+#            the ack in finish order with its credits and data), and its
+#            controls nodirty (CCV_CTL_PRB_NODIRTY), fixed (CCV_CTL_PRB_FIXED)
+#            and nofw (CCV_CTL_PRB_NOFW), which must fail, and untaken (a bank
+#            sends a done for a buffer it never took), caught by
+#            prb_done_in_bank
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 B=build/dcu-rtl; mkdir -p "$B"
@@ -120,7 +154,44 @@ control() {   # unit, control, bench options...: the bench must fail with mismat
     say "$u control $c" "NOT CAUGHT ($B/$u.$c.log)"; fail=1
   fi
 }
+# A control build or option the bench must fail with an assertion's name.
+asserts() {   # name, unit, assertion, bench options...
+  local n=$1 u=$2 a=$3; shift 3
+  if test/dcu/cg-build.sh "$u" "$B/$u" >"$B/$u.build.log" 2>&1 &&
+     ! "$B/$u/tb" "$@" >"$B/$u.$n.log" 2>&1 &&
+     grep -q "$a failed" "$B/$u.$n.log"; then
+    say "$u control $n" "caught"
+  else
+    say "$u control $n" "NOT CAUGHT ($B/$u.$n.log)"; fail=1
+  fi
+}
 bench dcu_cap test/dcu/cg-build.sh dcu_cap "$B/dcu_cap" -- "$B/dcu_cap/tb"
+for seed in 1 2; do
+  bench "dcu_pf_tin seed $seed" test/dcu/cg-build.sh dcu_pf_tin "$B/dcu_pf_tin" -- "$B/dcu_pf_tin/tb" --seed $seed
+done
+control dcu_pf_tin fixed
+for seed in 1 2; do
+  bench "dcu_pf_bq seed $seed" test/dcu/cg-build.sh dcu_pf_bq "$B/dcu_pf_bq" -- "$B/dcu_pf_bq/tb" --seed $seed
+done
+control dcu_pf_bq nodup
+for seed in 1 2; do
+  bench "dcu_pf_st seed $seed" test/dcu/cg-build.sh dcu_pf_st "$B/dcu_pf_st" -- "$B/dcu_pf_st/tb" --seed $seed
+done
+control dcu_pf_st nofwd
+control dcu_pf_st nolfwd
+test/dcu/cg-build.sh dcu_pf_st_rfwd "$B/dcu_pf_st_rfwd" >"$B/dcu_pf_st_rfwd.build.log" 2>&1
+control dcu_pf_st_rfwd rfwd --seed 1
+test/dcu/cg-build.sh dcu_pf_st_fm1 "$B/dcu_pf_st_fm1" >"$B/dcu_pf_st_fm1.build.log" 2>&1
+control dcu_pf_st_fm1 fm1 --seed 1
+for seed in 1 2; do
+  bench "dcu_pf_seq seed $seed" test/dcu/cg-build.sh dcu_pf_seq "$B/dcu_pf_seq" -- "$B/dcu_pf_seq/tb" --seed $seed
+done
+bench "dcu_pf_seq SEQ_TRIGS 8" test/dcu/cg-build.sh dcu_pf_seq8 "$B/dcu_pf_seq8" -- "$B/dcu_pf_seq8/tb" --seed 1
+asserts noif dcu_pf_seq_noif pf_seq_no_overrun --seed 1
+for seed in 1 2; do
+  bench "dcu_pfcfg seed $seed" test/dcu/cg-build.sh dcu_pfcfg "$B/dcu_pfcfg" -- "$B/dcu_pfcfg/tb" --seed $seed
+done
+control dcu_pfcfg noclamp
 for seed in 1 2; do
   bench "dcu_wake seed $seed" test/dcu/cg-build.sh dcu_wake "$B/dcu_wake" -- "$B/dcu_wake/tb" --seed $seed
 done
@@ -155,7 +226,7 @@ test/dcu/cg-build.sh dcu_bctl_nst "$B/dcu_bctl_nst" >"$B/dcu_bctl_nst.build.log"
 control dcu_bctl_nst nostale +ccv_assert_off=1
 # The stale window W alone in the RTL and the model, where dcu_btag writes
 # the tag at W+1 (DI-72): a lookup reads its old tag at W+1, and the access
-# check must catch it.
+# check must catch it (assertions on: no assertion stops the run first).
 test/dcu/cg-build.sh dcu_bctl_nrw "$B/dcu_bctl_nrw" >"$B/dcu_bctl_nrw.build.log" 2>&1
 control dcu_bctl_nrw narrow
 # Stale marks on the offer, not the confirmed grant (DI-73, MA rev 240): a
@@ -175,17 +246,25 @@ control dcu_bctl_vhp victim_hit_parks
 # bench's model of dcu_bctl's fix payload must catch it.
 test/dcu/cg-build.sh dcu_bctl_fnk "$B/dcu_bctl_fnk" >"$B/dcu_bctl_fnk.build.log" 2>&1
 control dcu_bctl_fnk fixnokill
-# A control build or option the bench must fail with an assertion's name.
-asserts() {   # name, unit, assertion, bench options...
-  local n=$1 u=$2 a=$3; shift 3
-  if test/dcu/cg-build.sh "$u" "$B/$u" >"$B/$u.build.log" 2>&1 &&
-     ! "$B/$u/tb" "$@" >"$B/$u.$n.log" 2>&1 &&
-     grep -q "$a failed" "$B/$u.$n.log"; then
-    say "$u control $n" "caught"
-  else
-    say "$u control $n" "NOT CAUGHT ($B/$u.$n.log)"; fail=1
-  fi
-}
+# The lead's same-set order (DI-189 (1), MA rev 513 (iii)): the compare
+# skips the hit FIFO (bord-lead-bypass), so a lead takes the bank past an
+# older store of its set: the bench's model (the assertions off) and
+# bctl_lead_order must each catch it.
+test/dcu/cg-build.sh dcu_bctl_lb "$B/dcu_bctl_lb" >"$B/dcu_bctl_lb.build.log" 2>&1
+control dcu_bctl_lb lead_bypass +ccv_assert_off=1
+asserts lead_bypass dcu_bctl_lb bctl_lead_order --seed 1
+# The flopped bookings' G + 2 term (DI-190 (C), MA rev 516 (ii)): dropped,
+# a lead passes a booking in its first cycle; the bench's model (the
+# assertions off) and bctl_book_seen must each catch it.
+test/dcu/cg-build.sh dcu_bctl_ng2 "$B/dcu_bctl_ng2" >"$B/dcu_bctl_ng2.build.log" 2>&1
+control dcu_bctl_ng2 no_g2 --seed 1 +ccv_assert_off=1
+asserts no_g2 dcu_bctl_ng2 bctl_book_seen --seed 1
+# A store lead keeps its access but answers nothing (DI-189 (5), MA rev 515
+# (i)): with the kind's suppression dropped it answers at D3 as a load
+# would; the bench's model and bctl_store_no_answer must each catch it.
+test/dcu/cg-build.sh dcu_bctl_san "$B/dcu_bctl_san" >"$B/dcu_bctl_san.build.log" 2>&1
+control dcu_bctl_san store_answer +ccv_assert_off=1
+asserts store_answer dcu_bctl_san bctl_store_no_answer --seed 1
 # The reservation held through W (DI-43): released at the grant instead, two
 # fills take one way.
 asserts rel_at_grant dcu_bctl_rel bctl_one_fill_per_way --seed 1
@@ -260,6 +339,10 @@ control dcu_rarb_lu leaduncounted
 # MA on DI-170: a fill holds every go at most CCV_DCU_FILL_HOLD cycles; held
 # one more, rarb_fill_hold fails.
 asserts hold_one_more dcu_rarb_h1 rarb_fill_hold --seed 1
+# The store's ack lane (DI-189 (6), MA's ruling): the second lane dropped,
+# an ack beside its bank's answer is lost; the slots must differ.
+test/dcu/cg-build.sh dcu_rarb_ac "$B/dcu_rarb_ac" >"$B/dcu_rarb_ac.build.log" 2>&1
+control dcu_rarb_ac ackcollide
 for seed in 1 2 3; do
   bench "dcu_park seed $seed" test/dcu/cg-build.sh dcu_park "$B/dcu_park" -- "$B/dcu_park/tb" --seed $seed
 done
@@ -340,4 +423,14 @@ control dcu_wb_fx fixed
 # A bank reads a victim with no offer (the bench's bank breaks the
 # contract): the assertion catches it.
 asserts unoffered dcu_wb wb_read_offered --control unoffered --seed 1
+for seed in 1 2; do
+  bench "dcu_prb seed $seed" test/dcu/cg-build.sh dcu_prb "$B/dcu_prb" -- "$B/dcu_prb/tb" --seed $seed
+done
+for c in nd:nodirty fx:fixed nf:nofw; do
+  test/dcu/cg-build.sh "dcu_prb_${c%%:*}" "$B/dcu_prb_${c%%:*}" >"$B/dcu_prb_${c%%:*}.build.log" 2>&1
+  control "dcu_prb_${c%%:*}" "${c#*:}"
+done
+# A bank sends a done for a buffer it never took (the bench's bank breaks
+# the contract): the assertion catches it.
+asserts untaken dcu_prb prb_done_in_bank --control untaken --seed 1
 exit $fail

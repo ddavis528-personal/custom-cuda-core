@@ -100,6 +100,16 @@ mutant_assert() {   # unit, CCV_MUT_ name, assertion: the mutated bench must fai
     say "$u mutant $m" "NOT CAUGHT by $n ($B/$u.$m.log)"; fail=1
   fi
 }
+mutant_first() {   # unit, CCV_MUT_ name, bench check: the mutated bench's first failure is that check's mismatch
+  local u=$1 m=$2 n=$3
+  if test/rau/cg-build.sh "$u" "$B/$u.$m" "$m" >"$B/$u.$m.build.log" 2>&1 &&
+     ! "$B/$u.$m/tb" >"$B/$u.$m.log" 2>&1 &&
+     grep -m1 -E "^$u: cycle [0-9]+: |Assertion failed" "$B/$u.$m.log" | grep -q "^$u: cycle [0-9]*: $n "; then
+    say "$u mutant $m" "caught by $n"
+  else
+    say "$u mutant $m" "NOT CAUGHT by $n ($B/$u.$m.log)"; fail=1
+  fi
+}
 bench rau_kill test/rau/cg-build.sh rau_kill "$B/rau_kill" -- "$B/rau_kill/tb"
 control rau_kill epoch
 control rau_kill watchdog
@@ -114,15 +124,32 @@ control rau_intake fresh
 control rau_intake mcwait
 control rau_intake kmask
 control rau_intake nolead
+mutant rau_intake CCV_MUT_TAG_ACCEPT   # re:TI-791: the all-ones tag accepted
 bench rau_admit test/rau/cg-build.sh rau_admit "$B/rau_admit" -- "$B/rau_admit/tb"
 for c in noreset killins ctxsend rdstale nolead phantom kreqstart kmay abkreq abft abue hchgstart kpcstart cntnow; do control rau_admit $c; done
 mutant rau_admit CCV_MUT_STAGE_LATE
 mutant rau_admit CCV_MUT_COPY1
 bench rau_ctx test/rau/cg-build.sh rau_ctx "$B/rau_ctx" -- "$B/rau_ctx/tb"
 for c in kendlate kvopen norank fbkill ageorder nobu; do control rau_ctx $c; done
-mutant rau_ctx CCV_MUT_CWIC_POPCNT
+mutant rau_ctx CCV_MUT_CWIC_INDEX
 mutant_assert rau_ctx CCV_MUT_PCA_LATE pca_mig_order   # re:PI-14 (2): pca_mig 3 cycles after rcu_mig
 mutant_assert rau_ctx CCV_MUT_NO_RESERVE rsv_rows      # re:WI-65 (4): a demotion reserves its place
+mutant_assert rau_ctx CCV_MUT_FB_EXIT_FOREVER fb_live   # re:WI-65 (14) (2): a fallback never waits on its victim for good
+mutant_assert rau_ctx CCV_MUT_BATCH_REBUILD head_stable   # re:WI-65 (16): a new batch every cycle moves a waiting head
+mutant_assert rau_ctx CCV_MUT_AC_ON_FREE ifp_cap   # re:WI-67 (2): the activate set meets a free in flight; the pruned decode is caught
+# the input contracts' controls (WA re:WI-68 (b)): the bench breaks each one
+mutant_assert rau_ctx CCV_MUT_TB_DRAINED_TWICE in_drained_owed
+mutant_assert rau_ctx CCV_MUT_TB_MIGDONE_TWICE in_migdone_owed
+mutant_assert rau_ctx CCV_MUT_TB_ADMIT_BUSY in_admit_free
+mutant_assert rau_ctx CCV_MUT_TB_ADMIT_NOHOLD in_admit_held
+mutant_assert rau_ctx CCV_MUT_TB_KWAIT_GAP in_kill_wait
+mutant_assert rau_ctx CCV_MUT_TB_KEND_IDLE in_kill_end
+mutant_assert rau_ctx CCV_MUT_TB_KEND_EARLY in_kend_gap
+mutant_assert rau_ctx CCV_MUT_TB_DEAD_BLIP in_dead_sticky
+mutant_assert rau_ctx CCV_MUT_TB_KMASK_DRIFT in_kmask_held
+mutant_first rau_ctx CCV_MUT_JOIN_YOUNGEST "fallback head"   # re:WI-65 (16): the newest senior heads; the bench's join order fails it
+mutant_first rau_ctx CCV_MUT_FB_VIEW77 "fallback head"   # re:WI-65 (19): 77b, the head's order less those in flight; step 77's order lags it
+mutant_first rau_ctx CCV_MUT_BIND_IN_KILL "rcu_mig valid"   # re:WI-65 (19): no bind when the lowest binder is in the kill (step 76)
 bench rau_ctx_conc0 test/rau/cg-build.sh rau_ctx_conc0 "$B/rau_ctx_conc0" -- "$B/rau_ctx_conc0/tb"
 mutant_assert rau_ctx_conc0 CCV_MUT_CAP_NO_DEMOTE mig_cap   # re:WI-65 (4): the demote counts first
 exit $fail

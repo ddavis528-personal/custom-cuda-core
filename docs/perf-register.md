@@ -115,7 +115,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-59 | w8 to w32 stream bandwidth since k4 | MIU model, OOE | cause found (OI-310): MIU's safe beat, on by default since 95bba6209 though early retirement is undecided; CCV_MIU_SAFE=0 gives 12.18 / 12.29 built and 14.49 / 14.93 light at w16/w32, about 54% above the default; opt-in until Daniel picks early retirement, agreed by MA rev 384 and OA 606 (MI-118's OOE cancel is fixed; MI-120 and MA rev 387 put the whole cost on OA 528's sparing of safe loads through a demotion's discard, each holding RAU's spill one DRAM latency; AR 495 endorses MA's (P), sparing only loads OOE retired, for OA to design and price); closes when MI's default flips; DA 139 stands (its inputs ran beat off) |
 | PF-60 | DCU late answers: a bounded park in place of holding the bank | DCU, MIU | decided (MA-67, AR 499-501, DI-125): park 32, fill age 4; coremark128 +0.10% against park 0 (16,565 vs 16,548); S1 0.00% (MI-137: 15,596 cycles in every arm; DI-126: the 71 kernels at W_f 4 park nothing, 0 CHECKs) |
 | PF-61 | A barrier arrival's release: a fence that waits only for the CTA's own stores, at their bank | MIU, DCU, OOE | open, not priced: the full-drain fence costs barrier kernels +0.66% to +2.55%, S1 +0.00% (MA-68 (5)); Daniel accepted it and asked for this entry (IS re:AR-505, O-95); MA prices the cheaper fence when asked |
-| PF-62 | A hardware prefetcher for MIU/DCU, with software-configurable knobs for post-silicon tuning | MIU, DCU, MLC, CRU | open, design point agreed (MA-70, AR 510: DCU miss-side stream engine, next-line a mode), not priced: Daniel asked for it (DA, 2026-12-12); MA prices it (AR 509) |
+| PF-62 | A hardware prefetcher for MIU/DCU, with software-configurable knobs for post-silicon tuning | MIU, DCU, MLC, CRU | decided (DA rev 144): adopted, enabled at reset; MA-71 closed (MA rev 534): on MI's MIU fix S1 -2.18%, stream -37/-65/-68% at latency 20/300/1000, gemv-128 +1.4% at 1000 the one cost; signed off on the model, DI flips the model default, RTL is DI's next |
 
 ## Entries
 
@@ -2438,8 +2438,122 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   `ccv_cru_dcu_cfg` (op, addr 6, wdata 32) and `ccv_dcu_cru_cfg_rsp`
   (rdata 32). One access is outstanding at a time, so no credits; both
   payloads come from flops. Software reaches it through an indirect pair of
-  privileged CSRs (select, data), proposed for IS.
-- **Status:** open, not priced. MA models it first, with knobs as
-  `CCV_DCU_PF_*` parameters and off matching today exactly, then prices the
-  grid above. The TI row (channels) and the IS row (CSR pair) wait until
-  Daniel adopts it on the price; AR then writes the CRU side of the spec.
+  privileged CSRs (select, data), proposed for IS. **Superseded by ISA
+  O-96** (compiler 7d1ca9e, ISA §5.11; Daniel in IS's session: "Host-only
+  (Recommended)"): software reach is host-only. The pair is `dcu_pf_sel`
+  and `dcu_pf_data`, two CRU registers on the core's configuration fabric
+  (addresses in Q-59's register map, not the ISA). No instruction reaches
+  them, since the counters count across contexts. A setting changes timing
+  only, never a result.
+- **Priced (MA's response to AR 509-510; model sim/dcu/dcu_pf.h, MA's
+  dc591a4f8, hooked into DI's dcu_core by docs/ma-70/dcu-pf-hook.patch):**
+  - Off matches the unmodified build exactly, in cycles and checks, at every
+    latency, on all 72 S1 kernels, the stream family, the 128-thread kernels
+    and coremark128priv.
+  - At the defaults, cycles against off at latency 20 / 300 / 1000:
+
+    | Kernel | 20 | 300 | 1000 |
+    |---|---|---|---|
+    | stream | -36% | -61% | -57% |
+    | streamw16 | -34% | -23% | -28% |
+    | streamw32 | -26% | -22% | -19% |
+    | layernorm-128 | -2.5% | -22% | -25% |
+    | sgemm-128 | -1.0% | -18.5% | -27.4% |
+    | gemv-128 | -15.2% | -3.7% | +4.3% |
+    | cta-reduce-128 | +0.05% | +0.04% | +0.03% |
+    | coremark128priv (45k-cycle window) | 0 | 0 | 0 |
+
+  - S1 at latency 20 is -1.378%. Four kernels lose: slotform +1.44%, late
+    +0.44%, hit +0.42% and gather +0.27%, which is 6 to 25 cycles each.
+  - gemv-128's +4.3% at latency 1000 carries 8 MIU forward-progress CHECKs
+    that the off run does not (MA-71).
+  - Two rules the price found: only load misses train (store training cost
+    cta-reduce-128 +15% through ownership round trips), and a demand that
+    merges into a queued prefetch promotes it to a miss.
+- **Re-priced (MA rev 523, AR 511 (3)-(4)):**
+  - A model leak is fixed: a prefetch a demand merged into never returned
+    its bank's in-flight count, so rev 520's high-latency stream numbers
+    were too low. Off is still bit-exact.
+  - Stream family at latency 20 / 300 / 1000: stream -36 / -65 / -69%,
+    streamw16 -34 / -59 / -57%, streamw32 -26 / -58 / -62%. S1 and the
+    128-thread kernels are unchanged, gemv-128's +4.3% at latency 1000
+    included.
+  - RESERVE is the limit: the effective cap is min(INFLIGHT,
+    16 - RESERVE - the bank's demand misses), which is 12 at the defaults.
+    INFLIGHT 16 and 12 give the same cycles.
+  - Counters at the defaults, with accuracy (useful + late) / issued and
+    fills as the lines from MLC against off:
+
+    | Kernel | Accuracy | Fills from MLC |
+    |---|---|---|
+    | stream | 89% | +12.5% |
+    | sgemm-128 | 56-61% | +10% to +15% |
+    | gemv-128 | 88-90% (every use late) | +1.5% to +1.9% |
+    | S1 | 72% (814 issued) | +24% |
+
+    Evicted-unused is 0 everywhere.
+  - The extra lines are each stream's overshoot past the end of its array:
+    up to DISTANCE lines, never past the page. On S1's short kernels that
+    overshoot is large against the data touched: bandwidth and power on
+    silicon, not cycles. DISTANCE and DEGREE trade it off, and the accuracy
+    throttle catches a long useless stream but not a short tail. A lower
+    reset DISTANCE is the lever if power turns out to matter more than the
+    stream gains.
+- **Defaults:**
+  - Hardware: 32 streams, a queue of 4 per bank.
+  - Knobs: DEGREE 4, DISTANCE 16, TRAIN 2, STRIDE_MAX 4, RESERVE 4,
+    INFLIGHT 16, LRU insert, throttle on (epoch 4096, 25/75%), promote on,
+    store training off.
+  - Area: about 3.6k flops, plus a pf bit per tag and per miss buffer.
+- **Register map (MA):**
+  - 0x00 PF_CTRL: EN, NEXT_LINE, INSERT_LRU, THROTTLE, PROMOTE, TRAIN_ST,
+    CLEAR and FREEZE.
+  - 0x01 PF_SHAPE, 0x02 PF_LIMITS, 0x03 PF_THROTTLE.
+  - 0x10-0x15: the six counters.
+  - A write to 0x00-0x03 clears the table and the queues.
+- **Decided (DA rev 144):** Daniel adopted it ("Adopt, MA-71 must close"),
+  enabled at reset ("Enabled at reset"). MA raises the TI row (the
+  parameters and the two cfg channels, MA-72) and the IS row (MA-73, now
+  O-96: host-only). AR wrote the CRU side (CRU tab, "DCU config access"). The RTL
+  default and sign-off wait on MA-71: if it is a latent MIU re-ask
+  starvation, MIU is fixed; if the prefetcher causes it, dcu_pf changes and
+  the defaults are re-priced. It moves to adopted with the commit that
+  builds it.
+- **MA-71 root-caused (MA rev 524, re:MI-189):** the prefetcher is not the
+  cause. MIU's record hash defer yielded to lines that could not go, and the
+  256-cycle re-ask bound counted cycles of DCU bank back-pressure. MI fixes
+  MIU; the MIU RTL fix is owed. With it, gemv-128 at latency 1000 is -12%
+  with the prefetcher on, not +4.3%. The DCU tab carries the prefetcher
+  section (spec rev 277).
+- **MIU fix landed (MI-190, 570866703; MA rev 529):** gemv-128 at latency
+  1000 runs 31,049 cycles with the prefetcher against 35,338 without, with 0
+  CHECKs. MA takes it and closes MA-71 on its re-price of the grid; then MA
+  asks DI to turn the model's default on (MA rev 527), to match the RTL
+  reset (PF_CTRL.EN 1).
+- **MA-71 closed (MA rev 534): signed off on the model.** Re-priced on MI's
+  86a66d777 (MI-189's defer and credit-counted re-ask bound) with DI's
+  47dcc519c (the hook and cfg receiver), SWEEP-7 tree, defaults of MA rev
+  523 with rev 526's demand-first rule. Cycles, prefetcher off to on, at
+  latency 20 / 300 / 1000:
+
+  | Kernel | 20 | 300 | 1000 |
+  |---|---|---|---|
+  | stream | -37.2% | -64.6% | -68.1% |
+  | streamw16 | -25.9% | -54.1% | -65.2% |
+  | streamw32 | -19.5% | -60.4% | -67.3% |
+  | layernorm-128 | -3.3% | -10.5% | -21.6% |
+  | sgemm-128 | -3.8% | -18.6% | -27.6% |
+  | cta-reduce-128 | 0.0% | 0.0% | 0.0% |
+  | gemv-128 | -0.6% | -7.3% | +1.4% |
+
+  S1 164,457 to 160,871 cycles (-2.18%), 73/73 with 0 CHECKs; the S1
+  kernels over +0.2% are as before (slotform +1.67, late +0.44, hit +0.42,
+  gather +0.27); S1 accuracy 70%. gemv-128 at 1000 has 0 MIU CHECKs (was 8)
+  and its +1.4% is lateness: every use arrives late on a 1000-cycle DRAM and
+  the prefetch only holds an MSHR, at 88-90% accuracy, so the accuracy
+  throttle does not trip. No mitigation is taken; a lateness term in the
+  throttle (the late counter, 0x12) is the knob-level option if it matters
+  post-silicon. DI flips the model default to on, matching PF_CTRL.EN 1 at
+  reset; the CRU stub's knob writes landed (TI-788, d7ad4d91: written after reset, read back, with a probe control). MA-74 (OI's)
+  is one OI-80 CHECK on streamw32 at latency 20 with the prefetcher on.
+  PF-62 moves to adopted with the RTL commit that builds it (DI's next).

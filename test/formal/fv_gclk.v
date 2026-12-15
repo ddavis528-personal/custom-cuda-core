@@ -14,6 +14,7 @@
 // only by its ports, so a vector is an instance array.
 //
 //===----------------------------------------------------------------------===//
+// ccv-lint: exempt CCV-L31 -- read by check-formal's read_verilog -formal as Verilog-2005, where logic is no type (IN, 2026-12-12)
 module fv_gclk_q (input d, output reg q);
   always @($global_clock) q <= d;
 endmodule
