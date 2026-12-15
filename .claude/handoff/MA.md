@@ -27,10 +27,11 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 667, IS 217, CP 169, OI 576, RA 214, RI 143, MA 560,
-DA 145, MI 221, WA 169, DI 281, TI 799, AR 516, SW 31, IN 37. MA 556
-answered SW's route (11 rows) with one single-Re row each, so the route
-counts them: write every answer with one exact row id in Re, never
+Conventions 24, OA 668, IS 217, CP 169, OI 576, RA 214, RI 143, MA 561,
+DA 145, MI 221, WA 180, DI 281, TI 799, AR 524, SW 31, IN 37. MA 556
+and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
+TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
+each, so the route counts them: write every answer with one exact row id in Re, never
 "DI-209, DI-210" (notice.py route() reads one `re` per row).
 
 ## Runs in flight
