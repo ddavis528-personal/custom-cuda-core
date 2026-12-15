@@ -15,6 +15,7 @@
 `include "ccv_interfaces.svh"
 
 module ccv_cru_w #(
+  parameter int RPT_SYU_CRU_WAIT = 0,
   parameter int RPT_OOE_CRU_FAULT = 0,
   parameter int RPT_DCU_CRU_ERR = 0,
   parameter int RPT_CRU_DCU_CFG = 0,
@@ -32,6 +33,11 @@ module ccv_cru_w #(
 );
 
   // Between the block and its repeaters: b_<port>, one net per port.
+  logic b_syu_cru_wait_valid;
+  ccv_syu_cru_wait_t b_syu_cru_wait_payload;
+  logic b_syu_cru_wait_credit;
+  logic b_syu_cru_wait_stall;
+  logic b_syu_cru_wait_wake;
   logic b_ooe_cru_fault_valid;
   ccv_ooe_cru_fault_t b_ooe_cru_fault_payload;
   logic b_ooe_cru_fault_credit;
@@ -93,6 +99,7 @@ module ccv_cru_w #(
   logic b_miu_cru_inval_done_stall;
   logic b_miu_cru_inval_done_wake;
 `ifdef CCV_TRACE
+  logic [63:0] b_syu_cru_wait_tid;
   logic [63:0] b_ooe_cru_fault_tid;
   logic [63:0] b_dcu_cru_err_tid;
   logic [63:0] b_cru_dcu_cfg_tid;
@@ -110,12 +117,19 @@ module ccv_cru_w #(
   ccv_cru u_blk (
     .core_clk(core_clk),
     .rst_n(rst_n),
+    .cru_twake_valid(cru_twake_valid),
+    .cru_twake_id(cru_twake_id),
     .csr_req(csr_req),
     .csr_reqs(csr_reqs),
     .csr_rsp(csr_rsp),
     .csr_rsps(csr_rsps),
     .csr_credit(csr_credit),
     .csr_credits(csr_credits),
+    .syu_cru_wait_valid(b_syu_cru_wait_valid),
+    .syu_cru_wait_payload(b_syu_cru_wait_payload),
+    .syu_cru_wait_credit(b_syu_cru_wait_credit),
+    .syu_cru_wait_stall(b_syu_cru_wait_stall),
+    .syu_cru_wait_wake(b_syu_cru_wait_wake),
     .ooe_cru_fault_valid(b_ooe_cru_fault_valid),
     .ooe_cru_fault_payload(b_ooe_cru_fault_payload),
     .ooe_cru_fault_credit(b_ooe_cru_fault_credit),
@@ -180,6 +194,7 @@ module ccv_cru_w #(
     , .clk_gated(clk_gated)
 `endif
 `ifdef CCV_TRACE
+    , .syu_cru_wait_tid(b_syu_cru_wait_tid)
     , .ooe_cru_fault_tid(b_ooe_cru_fault_tid)
     , .dcu_cru_err_tid(b_dcu_cru_err_tid)
     , .cru_dcu_cfg_tid(b_cru_dcu_cfg_tid)
@@ -195,6 +210,28 @@ module ccv_cru_w #(
 `endif
   );
 
+  // ccv_syu_cru_wait, destination end, no-flop (params/links.json no_flop)
+  if (RPT_SYU_CRU_WAIT > 0) begin : g_rpt_syu_cru_wait
+    ccv_common_rpt #(.STAGES(RPT_SYU_CRU_WAIT), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(37)) u_rpt_syu_cru_wait (
+      .clk(core_clk), .rst_n(rst_n),
+      .src_valid({syu_cru_wait_valid}), .src_payload({syu_cru_wait_payload}),
+      .src_wake(syu_cru_wait_wake), .src_credit({syu_cru_wait_credit}), .src_stall({syu_cru_wait_stall}),
+      .dst_valid({b_syu_cru_wait_valid}), .dst_payload({b_syu_cru_wait_payload}),
+      .dst_wake(b_syu_cru_wait_wake), .dst_credit({b_syu_cru_wait_credit}), .dst_stall({b_syu_cru_wait_stall})
+`ifdef CCV_TRACE
+      , .src_tid({syu_cru_wait_tid}), .dst_tid({b_syu_cru_wait_tid})
+`endif
+    );
+  end else begin : g_wire_syu_cru_wait
+    assign {b_syu_cru_wait_valid} = {syu_cru_wait_valid};
+    assign {b_syu_cru_wait_payload} = {syu_cru_wait_payload};
+    assign b_syu_cru_wait_wake = syu_cru_wait_wake;
+    assign {syu_cru_wait_credit} = {b_syu_cru_wait_credit};
+    assign {syu_cru_wait_stall} = {b_syu_cru_wait_stall};
+`ifdef CCV_TRACE
+    assign {b_syu_cru_wait_tid} = {syu_cru_wait_tid};
+`endif
+  end
   // ccv_ooe_cru_fault, destination end, no-flop (params/links.json no_flop)
   if (RPT_OOE_CRU_FAULT > 0) begin : g_rpt_ooe_cru_fault
     ccv_common_rpt #(.STAGES(RPT_OOE_CRU_FAULT), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(172)) u_rpt_ooe_cru_fault (

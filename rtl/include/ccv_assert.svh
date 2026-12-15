@@ -276,7 +276,8 @@
       NAME``_shadow <= (SIG);                                           \
     end                                                                 \
   end                                                                   \
-  wire NAME``_ok = !NAME``_armed || !(COND) || ((SIG) == NAME``_shadow)
+  logic NAME``_ok;                                                \
+  assign NAME``_ok = !NAME``_armed || !(COND) || ((SIG) == NAME``_shadow)
 
 `define CCV_ASSERT_STABLE_WHILE(NAME, COND, SIG)                       \
   `CCV_TRACK_STABLE_WHILE(NAME, COND, SIG);                             \
@@ -300,7 +301,8 @@
       NAME``_cnt <= NAME``_cnt - 1'b1;                                  \
     end                                                                 \
   end                                                                   \
-  wire NAME``_ok = (NAME``_cnt == 0) || ((SIG) == NAME``_hold)
+  logic NAME``_ok;                                                \
+  assign NAME``_ok = (NAME``_cnt == 0) || ((SIG) == NAME``_hold)
 
 `define CCV_ASSERT_STABLE_FOR(NAME, START, SIG, N)                     \
   `CCV_TRACK_STABLE_FOR(NAME, START, SIG, N);                           \
@@ -325,7 +327,8 @@
     else if (ACK) NAME``_age <= '0;                                     \
     else if ((REQ) || NAME``_age != 0) NAME``_age <= NAME``_age + 1'b1; \
   end                                                                   \
-  wire NAME``_ok = (NAME``_age <= (N))
+  logic NAME``_ok;                                                \
+  assign NAME``_ok = (NAME``_age <= (N))
 
 `define CCV_ASSERT_RESPONSE_WITHIN(NAME, REQ, ACK, N)                  \
   `CCV_TRACK_RESPONSE_WITHIN(NAME, REQ, ACK, N);                        \
