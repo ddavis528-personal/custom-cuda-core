@@ -71,7 +71,10 @@ A000. dcu_pf_st option (A) BUILT on di-pfst ed573f76c (worktree scratchpad/pst, 
    That gate (528bf1957) RED: cg CG-1 pf_st enable names (fixed b7a11be7d) + PCA stats (PI's
    pca_stats.py, killed row's bank wait; DI-223 to PI, fix proposed). Re-gate when PI lands it; ping MI.
    Write "by":"MA" only where MA's row says to.
-   NEXT: btag/mshr pf bits; bctl offer at G.
+   NEXT: btag/mshr pf bits; bctl offer at G. DI-231 (.422875, rev 279) asks MA where the line pf bit
+   lives: (c) proposed, a 64x8 RF a bank beside the tags. Meanwhile build mshr pf bit + per-bank
+   in-flight count, bctl offer at G (ruled, MA rev 539: excl. demand-first MissW + other kinds).
+   DI-230 (.422377, rev 278) re:MI-197 answered. RI session session_01QPk2jvvXPLs4m8ZQbSk1g6.
 A00. MA rev 539 (on DI-204/205/206) RULED: expand 1 a cycle, offer at G, accuracy useful(incl late)/issued,
    several streams a page (MRU near-match), tolerance S1 0.2% cm128 0.5% EN0 exact + stream@300 0.5%.
    nx (ungated, scratch DI-main): PF_ENV default 0, CCV_DCU_PF_TRAIN_SLOTS, merge of MA 6bbb1b86d +
