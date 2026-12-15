@@ -405,7 +405,10 @@ module ooe_ren2 #(
       pdst  = gwe ? gn : GZ;
       pold  = !gwe ? GZ : merge ? go : '0;
       ppdst = pwe ? pname_cq02h[l * PW +: PW] : '0;
-      ppold = mrg ? pold_cq02h[l * PW +: PW] : '0;
+      // Unmasked here; stage 3 clears it where merge_en is 0 (NGD-3:
+      // the group mask's all-ones compare, through mrg, was the fill's
+      // deepest path at stage 2).
+      ppold = pold_cq02h[l * PW +: PW];
       sl    = slot1_cq02h[l * LS +: LS];
       ik    = ikl_cq02h[l * 8 +: 8];
       // imm: the identity selectors (A-25, O-64, O-83), a call's link
@@ -464,6 +467,12 @@ module ooe_ren2 #(
           OOE_PL_WCW'(0),  // chwidth: TODO (h)
           32'd0};
       if (!mem) e_r_cq02h[l * EW +: EW] = e_m_cq02h[l * EW +: EW];
+      begin
+        ooe_ent_t er;
+        er = e_r_cq02h[l * EW +: EW];
+        if (!er.merge_en) er.phys_pred_old_dst = '0;
+        e_r_cq02h[l * EW +: EW] = er;
+      end
       fc_cq02h[l * 4 +: 4] = fpc;
       mem_cq02h[l] = mem;
       lk_cq02h[l] = ik[6] && !mem;
@@ -510,6 +519,15 @@ module ooe_ren2 #(
   logic [R*WC-1:0] lct_cq03h;
   logic [R*WW-1:0] lwa_cq03h;
   (* keep *) logic s3_cq03h;                     // stage 3 holds a request's payload
+  // e_m with its predicate old name cleared where merge_en is 0 (above).
+  logic [R*EW-1:0] e_mm_cq03h;
+  always_comb
+    for (int l = 0; l < R; l++) begin
+      ooe_ent_t e;
+      e = e_m_cq03h[l * EW +: EW];
+      if (!e.merge_en) e.phys_pred_old_dst = '0;
+      e_mm_cq03h[l * EW +: EW] = e;
+    end
   always_ff @(posedge ooe_core_clk)
     if (rst_r01h) s3_cq03h <= 1'b0;
     else          s3_cq03h <= s2_en_cq02h;
@@ -557,7 +575,7 @@ module ooe_ren2 #(
          | ({32{k[2]}} & 32'(lct_cq03h[l * WC +: WC]))
          | ({32{k[3]}} & ((32'(CID) << (WW + 5)) | (32'(lwa_cq03h[l * WW +: WW]) << 5)))
          | ({32{k[4]}} & 32'(PRV));
-      e = e_m_cq03h[l * EW +: EW];
+      e = e_mm_cq03h[l * EW +: EW];
       r = 32'(e.imm);
       if (lk_cq03h[l]) e.imm = OOE_PL_WIM'({t_pc_cq03h[l * 47 +: 31], 1'b0} + {28'd0, 3'({1'b0, ln_cq03h[l * 2 +: 2]} + 3'd1), 1'b0});
       else             e.imm = OOE_PL_WIM'(({32{lik_cq03h[l * 7 + 5]}} & r)
@@ -571,7 +589,7 @@ module ooe_ren2 #(
   always_comb
     for (int l = 0; l < R; l++) begin
       ooe_ent_t e;
-      e = e_m_cq03h[l * EW +: EW];
+      e = e_mm_cq03h[l * EW +: EW];
       if (mem_cq03h[l]) begin
         e.done_row = 2'd1;
         e.fp       = OOE_PL_NS'(fc_cq03h[l * 4 +: 4]);
@@ -596,7 +614,7 @@ module ooe_ren2 #(
       for (int k = 0; k < R; k++) begin
         if (rq_r_cq03h[l] && nr == LP'(k)) pay_cq03h[k * EW +: EW] = pay_cq03h[k * EW +: EW] | e_r_cq03h[l * EW +: EW];
         if (rq_m_cq03h[l] && nm == LP'(k))
-          pay_cq03h[(R + k) * EW +: EW] = pay_cq03h[(R + k) * EW +: EW] | e_m_cq03h[l * EW +: EW];
+          pay_cq03h[(R + k) * EW +: EW] = pay_cq03h[(R + k) * EW +: EW] | e_mm_cq03h[l * EW +: EW];
       end
       nr = nr + LP'(rq_r_cq03h[l]);
       nm = nm + LP'(rq_m_cq03h[l]);
@@ -623,7 +641,7 @@ module ooe_ren2 #(
   always_ff @(posedge ooe_core_clk)
     if (s3_en_cq03h) pay_cq04h <= payc_cq03h;
   // A call is a branch: the targets' register holds its pc at stage 3.
-  `CCV_ASSERT(link_pc_held, lk_cq02h == '0 || t_en_cq02h)
+  `CCV_ASSERT(link_pc_held, (lk_cq02h & rq_r_cq02h) == '0 || t_en_cq02h)
   // OOE's RTL builds no atomic yet (OA 642): none reaches the RS payload.
   `CCV_ASSERT(no_atomic_pay, atom_cq02h == '0)
 
