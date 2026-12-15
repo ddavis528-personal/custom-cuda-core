@@ -28,7 +28,7 @@ file's git log and `MA/history.md`.
 ## Bookmarks (register revs)
 
 Conventions 24, OA 668, IS 217, CP 169, OI 576, RA 214, RI 143, MA 564,
-DA 145, MI 224, WA 180, DI 284, TI 799, AR 524, SW 31, IN 37. MA 556
+DA 145, MI 224, WA 180, DI 285, TI 799, AR 524, SW 31, IN 37. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -63,9 +63,13 @@ None beyond the push of this commit.
    keep-copied bctl flop). DI-236 answered in MA 564: dcu_mon.ngd.json arrivals 0
    (wv/wset/wway keep copies, clr bnd_rx) signed; CG ruled (b), a
    waiver of the 64 valid/trig flops to the DCU block's 2% (DI shows
-   the room), (a) write lead only if none; W+2 unchanged. Waits: DI's
-   waiver row (DI-238 took (b); check-cg
-   needs IN's block-charge mark); TI's part B row (compiler pin, wait kernel).
+   the room), (a) write lead only if none; W+2 unchanged. DI-239 (FYI):
+   dcu_mon RTL back with the rev 564 arrivals and two block-charged
+   waivers (CG-3 t_q, CG-4 v_q; abeacac06); the DCU block's flop count
+   and 2% use are unmeasured until SW's next sweep gate, and DI adds them
+   to the waivers' why - check then that the block has room, else (a).
+   dcu_bctl NGD 26.1 (under its 26.81 ratchet), pnv_q CG-4 waived as yd_q.
+   Waits: TI's part B row (compiler pin, wait kernel).
 1. PF-62 prefetcher: RTL form ruled and priced (MA 543-550; DI-220 S1
    +0.001% with SEQ_TRIGS 4, FIRST_MUL 2, OFFER_GAP 3; DI-227 pushed
    dcu_pf_st). DI-231 (pf bit) ruled (c) in MA 557: 64x8 rf_1r1w per
