@@ -116,6 +116,12 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-60 | DCU late answers: a bounded park in place of holding the bank | DCU, MIU | decided (MA-67, AR 499-501, DI-125): park 32, fill age 4; coremark128 +0.10% against park 0 (16,565 vs 16,548); S1 0.00% (MI-137: 15,596 cycles in every arm; DI-126: the 71 kernels at W_f 4 park nothing, 0 CHECKs) |
 | PF-61 | A barrier arrival's release: a fence that waits only for the CTA's own stores, at their bank | MIU, DCU, OOE | open, not priced: the full-drain fence costs barrier kernels +0.66% to +2.55%, S1 +0.00% (MA-68 (5)); Daniel accepted it and asked for this entry (IS re:AR-505, O-95); MA prices the cheaper fence when asked |
 | PF-62 | A hardware prefetcher for MIU/DCU, with software-configurable knobs for post-silicon tuning | MIU, DCU, MLC, CRU | decided (DA rev 144): adopted, enabled at reset; MA-71 closed (MA rev 534): on MI's MIU fix S1 -2.18%, stream -37/-65/-68% at latency 20/300/1000, gemv-128 +1.4% at 1000 the one cost; signed off on the model, DI flips the model default, RTL is DI's next |
+| PF-63 | A timed wait ("nanowait"): a warp parks at fetch until a deadline, a hint that may wake early | FET, SYU, OOE, CRU, RAU, DEC, ISA | decided (DA, 2026-12-15): build now; path settled (AR 517 on TI-797; OA 665-666: trigger WAIT, S1 0 structural); ISA O-97 (nanowait, Format E 00101, relative count; AR 522: CRU adds its counter, mwait rs=0 sends CCV_MWAIT_BOUND); spec text in the SYU tab; TI-802 builds |
+| PF-64 | A monitored wait (MWAIT style): a warp arms a line, then parks until a store, probe or eviction touches it, or a deadline | DCU, MIU, SYU, FET, OOE, RAU, ISA | decided (DA, 2026-12-15): build now; MA placed and priced it (MA 553-554), AR 517 accepted; ISA O-97 (monitor 00110, mwait 00111); spec text in the SYU tab; TI-802 builds |
+| PF-65 | A cycle counter: a free-running 64-bit count in CRU, read as `%clock`/`%clock64`/`%globaltimer` | CRU, DEC, OOE, ISA | decided (DA, 2026-12-15): build now, PF-63 needs it; CSRs in Q-59 (TI-794, settled AR 521: COUNTER_LO/HI 0x88/0x8C); ISA O-97 srd 4-7 %clock, %clock_hi, %globaltimer, %globaltimer_hi; TI-802 builds |
+| PF-66 | A host completion interrupt: CRU raises a line on a grid event, with mask and pending CSRs | CRU, top | decided (DA rev 146, 2026-12-15): build, CRU only, about 24 flops, ungated allowed (a cg-waiver if over the allowance); TI builds (TI-794); mask and pending CSRs in Q-59 |
+| PF-67 | Hardware spin-loop detection: fetch sees a tight backward loop whose loads see no new writes, and throttles or demotes the warp | FET, OOE, DCU, RAU | open, deferred (DA, 2026-12-15: on the register for general-purpose code) |
+| PF-68 | CPU-style interrupts and traps: timer preemption and faults that trap to a handler, in place of kill and latch | OOE, RAU, FET, CRU, MLC, ISA | open, deferred (DA, 2026-12-15: on the register for general-purpose code) |
 
 ## Entries
 
@@ -2557,3 +2563,215 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   reset; the CRU stub's knob writes landed (TI-788, d7ad4d91: written after reset, read back, with a probe control). MA-74 (OI's)
   is one OI-80 CHECK on streamw32 at latency 20 with the prefetcher on.
   PF-62 moves to adopted with the RTL commit that builds it (DI's next).
+
+### PF-63 A timed wait ("nanowait")
+
+- **Origin.** Daniel, 2026-12-15 (DA row of that date), on the power cost
+  of spin-wait loops in out-of-order machines: "We should execute on these
+  now (both nanowait and mwait style)." AR 515 asks IS, OA, WA and TI.
+- **Now:** nothing in the ISA waits on time. A warp that waits for a flag
+  spins: it fetches, issues and loads every cycle, and the clock gates,
+  which are idle-only per block, never engage. ISA v1.7 reserves `%clock`
+  and `%globaltimer` (special-register slots 2-15) but builds neither;
+  params/ops.json has no wait or sleep opcode.
+- **Alternative:** a `nanowait` opcode (IS names it) taking a cycle count
+  or a deadline. Semantics as nanosleep: a hint, so waking early is legal
+  (on a demotion, a kill, or the counter's wrap), and software that needs
+  a bound re-checks. The warp parks at fetch exactly as a barrier wait does
+  (ooe-microarchitecture.md, the barrier wait: FET parks each waiting
+  lane): FET holds a per-warp deadline and compares it against PF-65's
+  counter, or counts down on a coarse CRU tick strobe, and releases the
+  lanes when it passes. OOE refuses nothing for it: the wait clears without
+  any other warp's progress (OA rev 261's rule holds). A long wait should
+  not hold a tier-1 slot: it is demotable as the barrier wait is, by an
+  OOE trigger re-sent while the wait holds and the ROB is empty, and RAU
+  restores the warp on the deadline (WA to say whether its own ready, a
+  timer, or a re-armed park in FET). When every resident warp is parked,
+  the blocks go idle and the per-block clock gates engage.
+- **What it costs:** per warp, a deadline register (or a down-counter) in
+  FET and its comparator, and a park bit beside the barrier's; a tick or
+  counter input to FET from CRU (TI); one opcode with a DEC crack. Nothing
+  in the datapath.
+- **Signal:** a spin-on-flag kernel rewritten with `nanowait` (CP to add):
+  fetched and issued uops per cycle while waiting, idle-gated cycles, and
+  the wake latency against the spinning version. S1 is 0.00% with no
+  `nanowait` in the stream.
+- **Design point (AR, for OA, WA, IS):** parking at fetch, not in OOE,
+  keeps the ROB and the scheduler empty while the warp waits, which is
+  what lets the gates engage and the demotion trigger fire; the deadline
+  form (compare against PF-65) needs no per-warp counter toggling, so it
+  is the cheaper in power.
+- **Settled (AR 517, 2026-12-15, on TI-797, OA 664, WA 169-171):** SYU
+  is FET's one release unit (ccv_syu_fet_rel); FET need not hear a wake.
+  OOE reports each retired timed or monitored wait to SYU as two new
+  kinds on its retire report; the warp parks at FET, and a demotion
+  rewinds to the wait. SYU sends ccv_syu_cru_wait {context id, absolute
+  `%clock` deadline; 0 cancels}, which replaces ccv_ooe_cru_wait; CRU
+  answers on ccv_cru_syu_twake (context id and notice kind, one a cycle),
+  and SYU keeps a per-warp wake-pending bit for a wake that beats the
+  park. RAU keeps its own receivers (ccv_cru_rau_twake beside SYU's ready),
+  ORed inside RAU; the wait kind is on RAU's status (WA 171). Params:
+  CCV_DEMOTION_THRESHOLD_WAIT 128 and CCV_RAU_WAKE_LEAD 40, both tunable.
+  No disarm channel (WA 169). Open: IS's opcode and deadline form (width,
+  `%clock` or `%globaltimer`).
+- **OA (OA 665-666, 2026-12-15):** the demotion trigger is a new kind,
+  WAIT, on OOE's demotion status, apart from BARRIER, so an uncontended
+  sleeper is not demoted as a barrier. OOE keeps a wait bit a warp (1 flop)
+  from the wait's retirement to the warp's next uop; the stall timer fires
+  after CCV_DEMOTION_THRESHOLD_WAIT. The resume PC is the wait's own PC,
+  re-executed: an absolute deadline makes that exact, and a monitored wait
+  re-arms, with SYU's wake-pending bit returning it at once. S1: 0,
+  structural, for kernels without waits. The price for waiting kernels,
+  and a re-price of the 128, come from OI's model run over the snapshot's
+  wait kernels once IS gives the opcodes and deadline form.
+
+### PF-64 A monitored wait (MWAIT style)
+
+- **Origin.** Daniel, 2026-12-15, as PF-63: build now. AR 515 asks MA to
+  place and price it, IS for the opcodes, OA for the park and wake, WA
+  for its demotion, TI for the wake channel.
+- **Now:** a warp that waits for another warp's store polls the line. Each
+  poll is a load through DCU (PF-42 notes spin-wait flag reads as a
+  forwarding case); the core never learns that nothing has changed.
+- **Alternative:** two opcodes, as x86's MONITOR/MWAIT. `monitor addr`
+  arms one line per warp; it is a memop, so it issues in program order
+  with the warp's loads (OI-15), and the arm is ordered before the
+  software check that follows it. `mwait [deadline]` parks the warp at
+  fetch (as PF-63) unless the monitor has already triggered, in which case
+  it falls through: the triggered bit latches from the arm, which closes
+  the arm-then-check race. Wake sources: a store to the line from any
+  warp (DCU sees it at the bank), the MLC's probe or invalidate of the
+  line (the MLC-to-DCU probe exists), the line's eviction, PF-63's
+  deadline, or a spurious wake, which is always legal; software re-checks
+  after every wake. The monitor most likely sits in DCU beside the tags,
+  one address and a triggered bit per warp, with a wake channel to FET
+  (TI's). Demotion (WA, MA): either a demotion is a spurious wake (simple;
+  the restored warp re-checks and re-arms, at the risk of bouncing), or the
+  monitor stays armed keyed by context and its wake becomes RAU's ready
+  for the demoted warp.
+- **What it costs:** per warp in DCU, a line address and a triggered bit,
+  and a compare on each store, probe and eviction (the store compare is
+  the expensive one: MA to price it against the bank's store path); a
+  wake channel DCU to FET; FET's park bit (shared with PF-63's); two
+  opcodes.
+- **Signal:** a producer/consumer kernel (CP to add) with the consumer on
+  `monitor`/`mwait` against a spinning consumer: loads issued while
+  waiting, idle-gated cycles, wake latency from the producer's store. S1
+  is 0.00% with no monitor armed.
+- **Settled (MA 553-554, accepted by AR 517, 2026-12-15):** dcu_mon sits
+  beside DCU's tags: 32 entries, one per context, each a valid bit, set
+  (9 bits), way (3 bits) and a triggered bit; 448 flops and about 3.5k
+  XNOR with their AND trees, the compare gated on any entry armed; about
+  9 NGD, +0 store latency, the triggered bit one cycle after the write.
+  Tracking by set and way, a lost line (eviction, probe) wakes; every wake
+  may be spurious. The arm is a load carrying the ARM op attribute on
+  ccv_miu_dcu_req (TI-795 (b)). The entry survives a park and a demotion,
+  and clears at exit or kill. DCU wakes on ccv_dcu_syu_mwake (context id,
+  notice kind) to SYU, which releases FET as for PF-63, and on
+  ccv_dcu_rau_mwake to RAU for a demoted warp. No disarm channel (MA 554).
+  MWAIT may carry PF-63's deadline. Open: IS's two opcodes and the arming
+  load.
+
+### PF-65 A cycle counter (`%clock`, `%globaltimer`)
+
+- **Origin.** Daniel, 2026-12-15: PF-63's deadline needs a time base, so
+  it is built now with it. AR 515 asks IS (names, ISA slots) and TI (the
+  counter's distribution and its CSRs, in Q-59).
+- **Now:** ISA v1.7 reserves `%clock` and `%globaltimer` in the special
+  registers' slots 2-15 ("if a workload forces them"); nothing builds them.
+- **Alternative:** a free-running 64-bit cycle counter in CRU, reset to 0,
+  read by `%clock` (low 32), `%clock64` and `%globaltimer` (the counter
+  scaled to a time base). Distribution is TI's choice: local copies of the
+  counter in the blocks that read it, started together at reset (cheap,
+  exact if every copy sees the same reset edge, RST-2), or a read channel
+  to CRU (one counter, a latency on the read). CSRs for Q-59: the counter
+  (read, and write for a debugger), the globaltimer base and scale, and the
+  tick divider PF-63's down-counter form would use.
+- **What it costs:** a 64-bit counter (or a few copies) and a read path to
+  the special-register read in DEC/OOE; three CSRs.
+- **Signal:** none in performance; a directed test that two reads in one
+  warp are monotonic and that a `nanowait` of N cycles wakes no earlier
+  than N - the tick.
+- **Settled (TI-794, AR 517, 2026-12-15):** the counter is CRU's; PF-63's
+  deadline is compared there, so no block holds a copy for waits. Q-59
+  gains COUNTER_LO and COUNTER_HI (read only; a LO read snapshots HI),
+  GLOBALTIMER_BASE and TICK_LOG2 (both written at idle). Open: IS's
+  names and slots, and how DEC/OOE read it.
+
+### PF-66 A host completion interrupt
+
+- **Origin.** Daniel's question, 2026-12-15 ("do we have any interrupt
+  support today?"), and his decision to open the row. AR 515 asks TI to
+  price it; low priority beside PF-63 to PF-65.
+- **Now:** the host learns that a grid finished by polling
+  ccv_rau_cru_grid_evt's state through CRU (schema/interfaces.json).
+- **Alternative:** CRU drives one interrupt line out of the core on a grid
+  event, with a mask CSR and a pending CSR (write 1 to clear), both in
+  Q-59. A later version could add a per-cause vector (fault latched, grid
+  done, a debug halt).
+- **What it costs:** a line, two CSRs and the set/clear logic in CRU; a
+  port at the top (TI).
+- **Signal:** none inside the core; host-side, the poll loop goes.
+- **Priced (TI-794, 2026-12-15):** CRU alone, about 24 flops (under 100);
+  0 in MIU and DCU. The line rises at RAU's grid done, after
+  ccv_miu_rau_drain, so a done means the grid's stores have drained; a
+  machine-check cause promises nothing about stores.
+- **Decided (DA rev 146, 2026-12-15):** build. Daniel: "24 flops is OK for
+  the host completion interrupt, even if they must be ungated". The flops
+  may sit outside the clock-gating rule; if they exceed CRU's allowance
+  (the larger of 2% or fewer than 8 flops), IN takes a cg-waiver citing
+  this decision (AR 519). TI builds it in CRU per TI-794; its mask and
+  pending CSRs go into the CSR map (Q-59).
+
+### PF-67 Hardware spin-loop detection
+
+- **Origin.** Daniel, 2026-12-15: old out-of-order machines' "power black
+  eyes" on unblocked loops that do nothing; put on the register even if
+  not built now, since the core could serve general-purpose code.
+- **Now:** nothing detects a spin. RAU's demotion catches a warp only
+  through the MLC trigger (a miss outstanding past
+  CCV_DEMOTION_THRESHOLD_MLC), the barrier trigger, or its fallback timer
+  (rau-spec.md); a warp that spins on a hit line runs at full rate and
+  holds its slot. CP's spinwarp kernel (CP-88) shows it: with demotion off
+  it runs to the cycle cap (WA-25 (13)).
+- **Alternative:** FET sees a short backward branch taken repeatedly (a
+  loop detector, a few entries per warp), and DCU reports that no line the
+  loop reads has been written since the loop began. Both together mark the
+  warp as spinning: FET throttles its fetch (one fetch every N cycles,
+  as a PAUSE), and past a threshold OOE sends a demotion trigger, as the
+  barrier wait does.
+- **What it costs:** a loop detector in FET, a "read set unchanged" signal
+  from DCU (the PF-64 monitor's compare, reused), a throttle in FET's
+  pick. The risk is a false positive on a loop that is making progress
+  through registers only; the DCU condition guards it.
+- **Signal:** spinwarp (CP-88) with demotion on and off; fetch and issue
+  activity counters per warp. S1 must be 0.00% on every kernel that does
+  not spin. Deferred: PF-63 and PF-64 cover cooperative code, which is
+  what the ISA's users write today.
+
+### PF-68 CPU-style interrupts and traps
+
+- **Origin.** Daniel, 2026-12-15, as PF-67: on the register for
+  general-purpose code, deferred.
+- **Now:** a fault kills the warp and RAU latches the first fault's
+  identity at CSRs 0x08/0x0C, sticky (ISA section 12.6, DA 141, WA-20 (7),
+  AR 485). There is no timer interrupt, no preemption of a running warp
+  other than RAU's demotion, and no handler.
+- **Alternative:** two pieces, either alone useful. (1) Traps: a fault
+  (a page miss with AR 392's page-table base, an illegal op, a debug
+  break) redirects the warp to a handler instead of killing it. The base
+  is there: the ROB retires in order, so the fault is precise, and RAU's
+  demotion spills and restores a warp's context. A trap is a demotion
+  whose restore starts at the handler's PC, with the faulting PC and cause
+  in the saved context; a return-from-trap restores the original PC.
+  (2) Timer preemption: a CRU timer (on PF-65) raises a per-context
+  interrupt, taken at the next retire boundary as a trap, which gives
+  time-slicing beyond RAU's own fallback. The ISA needs a trap vector CSR,
+  cause and EPC registers, and a return opcode (IS); RAU and MLC need a
+  handler context (WA).
+- **What it costs:** a redirect path from retire to FET with a vector
+  (small, beside the branch mispredict's), the cause/EPC state per warp,
+  the CSRs; the larger cost is architectural: restartable faults in every
+  memop path (MIU, DCU), which today assume a fault is final.
+- **Signal:** a demand-paging kernel and a preemption test once the
+  pieces exist. S1 is 0.00% with no trap taken. Deferred.
