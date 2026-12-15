@@ -29,9 +29,9 @@
   | SW | 8e904ad0-1626 |
   | IN | a6dde2ca-33a6 |
 
-- **Bookmarks** (revs read through; SW 31 for the SWEEP-8 row only, 12-15): AR 513, TI 784, OA 663,
-  OI 576, IS 217, RA 214, RI 143, CP 169, MA 550, DA 144, Conventions 24,
-  MI 221, DI 271, WA 166, WI 117, PI 48, SW 26, IN 37 (IN tab node a6dde2ca-33a6;
+- **Bookmarks** (revs read through, full sweep 12-15: nothing for AR): AR 513, TI 784, OA 663,
+  OI 576, IS 218, RA 214, RI 143, CP 170, MA 551, DA 144, Conventions 24,
+  MI 221, DI 276, WA 167, WI 118, PI 53, SW 31, IN 37 (IN tab node a6dde2ca-33a6;
   IN is session_01QPk2jw3NtEVZmPabxMgFrF, roster entry still null) (WA tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-02: nothing for AR, no dispute of AR 486-496. Watch:
   MI-119/124 make the safe beat opt-in (closes PF-59 once on the branch);

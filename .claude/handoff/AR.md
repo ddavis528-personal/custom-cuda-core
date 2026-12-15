@@ -41,18 +41,22 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - No dated tasks. Never work around a permission refusal. User email private.
 
 ## Runs in flight
-- SWEEP-8 merge (86671343e, merged 12-15): gate-push pending (see below).
+- SWEEP-8 merge (86671343e, merged 12-15): first gate-push refused a dirty
+  tree; rerun 12-15 (job log in the next commit's handoff, or $CCV_LOGDIR).
 
 ## Open work, most urgent first
 1. **SWEEP-8 follow-through (Daniel, 12-13: "When sweep-8 lands please
    follow it's updates to skills and settings").** Done: merged clean,
    handoff tiered, session home reinstalled (AR window 150k). Left: gate and
-   push the merge; delete trig_01V1WipqEXd8e7TAaWnKvQGu and answer IN-38 in
-   one line in the AR tab.
+   push the merge; delete trig_01V1WipqEXd8e7TAaWnKvQGu (auto mode refused
+   the delete 12-15; asked Daniel to approve) and then answer IN-38 in one
+   line in the AR tab.
 2. **PF-62 (DCU prefetcher, decided DA rev 144).** Signed off on the model
    (MA-71 closed, MA rev 534: S1 -2.18%); DI's model default on (DI-203);
-   CRU stub writes the knobs (TI-788). Move PF-62 to adopted when DI's RTL
-   (dcu_pf_st) reaches a SWEEP. State: AR/recent.md, perf-register PF-62.
+   CRU stub writes the knobs (TI-788; DI-224: DCU reads PF only from
+   ccv_cru_dcu_cfg). Move PF-62 to adopted when DI's RTL (dcu_pf_st,
+   DI-227: 3f824e796 on ccr-5e4d6c70-n6402z) reaches a SWEEP: SW takes it
+   for SWEEP-9 (SWEEP-8 had DI at 229f1071, without it). State: AR/recent.md, perf-register PF-62.
 3. **CSR map (Q-59, AR with TI).** Three wait on it: AR 392's page-table
    base CSR (TI-793), PF-62's dcu_pf_sel/dcu_pf_data (ISA O-96), Q-47's
    per-block or global clock-gate override. Asked Daniel 12-13 whether to
