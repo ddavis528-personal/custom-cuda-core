@@ -75,15 +75,15 @@
     },
     "me_cc03h": {
       "arrival": 0.0,
-      "by": "DI, pending MA's confirmation in DI-235",
+      "by": "MA, rev 563 (re:DI-235)",
       "date": "2026-12-15",
-      "why": "The fill's entry for the tag RMW's merge, from dcu_bctl's fill flops at W (the DCU tab's rev 104 rule: a flop arrives at 0; no measured parent yet). It also feeds the hit compare's tag at W, where a fill's RMW read holds the read port alone, so eu (the victim evicted unused) reuses the compare and the tag RFs' read data keeps two loads (NGD-8). Written by DI, proposed to MA in DI-235."
+      "why": "The fill's entry for the tag RMW's merge, from dcu_bctl's fill flops at W (the DCU tab's rev 104 rule: a flop arrives at 0; no measured parent yet; a (* keep *) copy). It also feeds the hit compare's tag at W, where a fill's RMW read holds the read port alone (btag_rmw_free), so eu (the victim evicted unused) reuses the compare and the tag RFs' read data keeps two loads (NGD-8). Proposed by DI in DI-235, confirmed by MA in rev 563."
     },
     "twa_cc03h": {
       "arrival": 0.0,
-      "by": "DI, pending MA's confirmation in DI-235",
+      "by": "MA, rev 563 (re:DI-235)",
       "date": "2026-12-15",
-      "why": "The tag write port's set, from dcu_bctl's store-path flops (DI-188, not hooked yet; the DCU tab's rev 104 rule: a flop arrives at 0). Besides the RFs' write address it feeds the prefetch-bit RF's newer-write corrections (DI-231: pwa, ml1, dtw, the pending clear's free), five loads. Written by DI, proposed to MA in DI-235."
+      "why": "The tag write port's set, from dcu_bctl's store-path flops (DI-188, not hooked yet; the DCU tab's rev 104 rule: a flop arrives at 0). Besides the RFs' write address it feeds the prefetch-bit RF's newer-write corrections (DI-231: pwa, ml1, dtw, the pending clear's free), five loads, counted here as an inverter tree past 4, not in bctl. Proposed by DI in DI-235, confirmed by MA in rev 563 for now: when DI-188 hooks the store path, bctl drives it from a keep-copied flop, not a mux after one, or this is re-signed with the real arrival."
     }
   }
 }
