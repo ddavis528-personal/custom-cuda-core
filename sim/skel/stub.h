@@ -452,6 +452,12 @@ inline unsigned attrSerial(uint32_t a) { return (a >> 3) & 7u; }
 inline bool perLaneInput(const OpInfo *op, const Record &r) {
   return !r.gprUses().empty() || op->srd_sel >= 0 || op->chw;
 }
+/// A timed or monitored wait reads one lane's rs, the lowest lane of issue
+/// AND guard (TI-815, OI-387): a scalar RCU picks out, not per-lane work, so
+/// it is the one RCU class Q-32's per-lane-input check lets read a GPR.
+inline bool oneLaneSrc(const OpInfo *op) {
+  return op->cls == kTimedWait || op->cls == kMonWait;
+}
 // The table itself is generated from params/ops.json (RI-21 (4)): a row
 // per opcode, its opcode the row's position + 1, appended only.
 #include "ccv_ops.h"
