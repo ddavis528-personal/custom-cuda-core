@@ -244,6 +244,8 @@ public:
   unsigned mapPlace(unsigned w) const { return map_[w].place; }
   /// What a place holds now, for the tests: its owner (-1 none) and rows.
   int placeOwner(unsigned p) const { return places_[p].owner; }
+  /// The bit flips injected into a place's stored row (pca_eng's trace).
+  const std::vector<unsigned> &placeFlips(unsigned p, unsigned row) const { return places_[p].flips[row]; }
 
 private:
   struct Place {

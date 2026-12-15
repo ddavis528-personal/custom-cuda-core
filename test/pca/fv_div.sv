@@ -58,7 +58,8 @@ module fv_div #(
   always_ff @(posedge clk) begin
     if (boot != 3'd5) boot <= boot + 3'd1;
   end
-  wire up = boot == 3'd5;       // every shadow flop has seen a clean cycle
+  logic up;       // every shadow flop has seen a clean cycle
+  assign up = boot == 3'd5;
   always @(posedge clk) assume (rst_n == (boot >= 3'd2));
   always @(posedge clk) if (boot < 3'd4) assume (!fv && !cv && !kv);
 
@@ -121,15 +122,23 @@ module fv_div #(
     plw = '0;
     for (int i = 0; i < NW; i++) if (ws2 == WW'(i)) plw = plc[i*WP +: WP];
   end
-  wire [NW-1:0] kmask = k2 ? km2 : '0;
-  wire          c0 = c2 && !cd2;
-  wire [NW-1:0] cbit = c0 ? NW'(1) << cw2 : '0;
+  logic [NW-1:0] kmask;
+  assign kmask = k2 ? km2 : '0;
+  logic          c0;
+  assign c0 = c2 && !cd2;
+  logic [NW-1:0] cbit;
+  assign cbit = c0 ? NW'(1) << cw2 : '0;
   // The kill, then the command, then the state.
-  wire [NW-1:0] open_k = open & ~kmask;
-  wire [NW-1:0] open_c = open_k | cbit;
-  wire [NW-1:0] dead_c = (dead | kmask) & ~cbit;
-  wire          hit = open_c[ws2];
-  wire [WP-1:0] pl = (c0 && cw2 == ws2) ? cpl2 : plw;
+  logic [NW-1:0] open_k;
+  assign open_k = open & ~kmask;
+  logic [NW-1:0] open_c;
+  assign open_c = open_k | cbit;
+  logic [NW-1:0] dead_c;
+  assign dead_c = (dead | kmask) & ~cbit;
+  logic          hit;
+  assign hit = open_c[ws2];
+  logic [WP-1:0] pl;
+  assign pl = (c0 && cw2 == ws2) ? cpl2 : plw;
 
   // The environment, on L's payloads (a cycle on: the same trace).
   always @(posedge clk) if (up && c0) assume (!open_k[cw2]);              // no_second_open
@@ -149,7 +158,8 @@ module fv_div #(
     fl_q <= fv;
   end
   // L+2: the write's warp, unless the kill whose mask lands at L+1 takes it.
-  wire din = we_q && !(k2 && km2[w_q]);
+  logic din;
+  assign din = we_q && !(k2 && km2[w_q]);
 
   `CCV_ASSERT(credit_bound, fcr == f2)
   `CCV_ASSERT(write_exact, rwe == {NRF{f2 && hit}})

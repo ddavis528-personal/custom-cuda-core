@@ -152,6 +152,7 @@ summary() {   # $1: the release line
     echo "moved after the fetch (next sweep):${MOVED:- none}"
     echo "$1"; } >"$SUMMARY"
 }
+ccache_size
 regen_commit
 [ "$PUSH" = 1 ] && ancestry
 RLOG="$LOGDIR/release-$STAMP.log"

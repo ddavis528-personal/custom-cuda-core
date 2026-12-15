@@ -238,10 +238,10 @@ INTERIM_BASELINE = {
     "ooe_rob_w": {"NGD-1": 31.75, "NGD-3 cm_tag_cq02h": 27.85, "NGD-3 fl_m_cq02h": 29.35,
                   "NGD-7 rsv_cq02h": 20.55},
     "ooe_rs": {"NGD-1": 27.55, "NGD-3 grp_dep_cq01h": 25.55, "NGD-7 dep2_cq02h": 13.15},
-    "ooe_sched": {"NGD-3 block_cq03h": 27.4, "NGD-3 busy_cq03h": 25.8,
+    "ooe_sched": {"NGD-3 block_cq03h": 27.4, "NGD-3 busy_cq03h": 25.85,
                   "NGD-3 cidx_cq03h": 26.75, "NGD-3 older_m_cq03h": 25.45,
                   "NGD-3 sdep_cq03h": 25.85, "NGD-3 siss_cq03h": 27.05,
-                  "NGD-3 sslot_cq03h": 28.25, "NGD-3 wake_cq02h": 26.5},
+                  "NGD-3 sslot_cq03h": 28.25, "NGD-3 wake_cq02h": 26.55},
 }
 
 

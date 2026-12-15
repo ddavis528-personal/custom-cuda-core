@@ -42,6 +42,7 @@ done
 # A long run never runs under its caller (tools/detach.sh; DA, 2026-11-13):
 # it detaches and returns; tools/gate-wait.sh waits for it.
 . "$(dirname "$0")/detach.sh"; ccv_detach "$0" "$@"
+ccache_size
 
 clean_tree
 [ "$PUSH" = 1 ] && ancestry           # fail before the gate, not after it
