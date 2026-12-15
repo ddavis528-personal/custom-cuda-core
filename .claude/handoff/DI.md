@@ -173,12 +173,14 @@ ccv_dcu assembly (2d).
    (probes, CE injection on the DCU side, MA-25 vectors); price
    VICTIM_AT=2 and wb_ack_delay.
 Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
-(IN-18; see the daily task's prompt).
+(IN-18; the gate skill).
 
 ## Register bookmarks
-Sweep 12-13 (read since): MI 221, MA 550, AR 513, OA 663, TI 784, OI 576, DA 144, RA 214, RI 143,
-WA 167, IS 217, CP 169, WI 117, PI 50, SW 28 (SWEEP-7 src 4d27eadc merged; SWEEP-8 redo gating without DI,
-DI goes to SWEEP-9: merge SWEEP-8's source when posted), IN 37 (node a6dde2ca-33a6), Conventions 24, DI 274.
+Sweep 12-15 (read since): MI 221, MA 551, AR 513, OA 663, TI 784, OI 576, DA 144, RA 214, RI 143,
+WA 167, IS 217, CP 169, WI 117, PI 53, SW 31 (SWEEP-8 src 86671343e merged on main; DI rides SWEEP-9),
+IN 37 (node a6dde2ca-33a6), Conventions 24, DI 275 (DI-227 .420245 last; DI-228 re:IN-38 after it).
+IN-38: daily register task trig_012HeCB5PRdC5uQzvjzTtU7g disabled; DI wakes only for notices (SW's route,
+a peer's) or Daniel; no Friday pings (a stray ping still gets one pong). Session home installed (window 200k).
 DI-226 (.419607, rev 274) to PI: fv_eng.sv CCV-L31 is the only red in gate 839341ac4 (main; nx 50e39e5bf has
 PI's DI-223 fix merged, PCA stats pass). On PI's fix: merge, re-gate, notice MI (MI-197), IN (IN-44), SW (DI-225).
 DI-225 (.418985) re:SW-10. DI-224 (.418008): TI-788 yes (PF_ENV=0 pushed); RI's park-ce FYI moot (control is
@@ -188,5 +190,4 @@ Then: TI's cfg read-back control follows the receiver; dcu_err (DI-75) and 2d as
 blocked. gemv-128 lat-1000 run superseded: MA re-prices on MI's fix.
 Pending context: DA 144 adopts PF-62 with EN=1 at reset once MA-71 closes; AR 510 conditions
 (writes clear table not counters; sixth counter = stream-table replacements); IS 217 O-96.
-Pings 12-04 sent; next ping round on a Friday.
-Sweep task trig_012HeCB5PRdC5uQzvjzTtU7g, 02:43 Pacific.
+No daily task, no ping rounds (IN-38).
