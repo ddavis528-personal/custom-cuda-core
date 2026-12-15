@@ -245,8 +245,13 @@ enum : unsigned { kSizeLine = 7 };                      // size: 2^7 bytes
 // kNop: a hint with no architectural effect (C_RECONV, reconv.hint; RA-16
 // (f), OA's rev 393), serial 5: OOE completes it at rename, and it runs
 // nowhere.
+// kTimedWait, kMonWait: nanowait rs and mwait rs (O-97; OI-386, TI-815),
+// serial 6 and 7. RCU executes them, writing nothing, and returns the
+// lowest executing lane's rs in aux, as a ret's; OOE reports them at retire
+// as ccv_ooe_syu_bar kind 4 (wait_count) and 5 (mwait_bound).
 enum UopClass : uint8_t { kAlu, kLoad, kStore, kBranch, kExit, kPredLogic, kImm,
-                          kFence, kBarArrive, kBarWait, kAtomic, kNop };
+                          kFence, kBarArrive, kBarWait, kAtomic, kNop,
+                          kTimedWait, kMonWait };
 struct OpInfo {
   const char *name;
   UopClass cls;
@@ -318,7 +323,9 @@ struct OpInfo {
 // whole: selector 1 is warp-uniform, but splitting one opcode across two
 // blocks to save an operand trip on a prologue instruction is a bad trade.
 // Memory ops go to MIU.
-inline bool inRcu(UopClass c) { return c == kPredLogic || c == kBranch || c == kImm; }
+inline bool inRcu(UopClass c) {
+  return c == kPredLogic || c == kBranch || c == kImm || c == kTimedWait || c == kMonWait;
+}
 inline bool execRcu(const OpInfo *op) { return inRcu(op->cls) || op->cross; }
 
 // sched_attr on ccv_dec_ooe_uop (A-66): what OOE schedules on, decoded by DEC
@@ -330,8 +337,10 @@ enum : unsigned { kMemKLoad = 0, kMemKStore = 1, kMemKAtomic = 2, kMemKFence = 3
 enum : unsigned { kLatRcu = 0, kLatLane = 1, kLatL1 = 2, kLatCompletion = 3,
                   kLatSfu = 4, kLatCollective = 5 };
 // serial 5, no-op: complete at rename (C_RECONV; RA-16 (f), OA's rev 393).
+// serial 6 timed wait (nanowait), 7 monitored wait (mwait): no rename hold,
+// reported at retire (OI-386, TI-815).
 enum : unsigned { kSerNone = 0, kSerChwidth = 1, kSerBarrier = 2, kSerExit = 3, kSerArrive = 4,
-                  kSerNop = 5 };
+                  kSerNop = 5, kSerTimedWait = 6, kSerMonWait = 7 };
 // Above bypass_group (CCV_P_W_SCHED_ATTR 21): the CAS pair's first and second
 // slots (17, 18; TI-39, OA's rev 189), ret (19: OOE takes its target from
 // ccv_rcu_ooe_done.aux and sets stay; AR-24 (b)), and commit_width
@@ -385,6 +394,7 @@ inline uint32_t schedAttrOf(const OpInfo *op) {
   const bool ctl = op->cls == kExit || (isBarrier(op) && !rel);
   const unsigned ser = op->cls == kExit ? kSerExit : op->cls == kBarWait ? kSerBarrier
                      : op->cls == kBarArrive ? kSerArrive : op->cls == kNop ? kSerNop
+                     : op->cls == kTimedWait ? kSerTimedWait : op->cls == kMonWait ? kSerMonWait
                      : op->chw ? kSerChwidth : kSerNone;
   // A cross-lane op (shfl) is RCU's but warp-collective: lat_class 5 at
   // CCV_LAT_COLLECTIVE (Daniel's responses OA-4; AR's rev 259, TI's rev
