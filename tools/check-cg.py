@@ -395,6 +395,7 @@ def as_unit(name, heavy=None, lock=None):
     prev, held = getattr(_TLS, "unit", None), getattr(_TLS, "held", False)
     timing = not getattr(_TLS, "timing", False)
     lk = None
+    excl = False
     _TLS.unit = name
     t0 = t1 = time.monotonic()
     if timing:
@@ -406,13 +407,21 @@ def as_unit(name, heavy=None, lock=None):
             with open(lock + ".gate", "w") as gate:
                 fcntl.flock(gate, fcntl.LOCK_EX)
                 lk = open(lock, "w")
-                fcntl.flock(lk, fcntl.LOCK_EX if name in heavy else fcntl.LOCK_SH)
+                excl = name in heavy
+                fcntl.flock(lk, fcntl.LOCK_EX if excl else fcntl.LOCK_SH)
             _TLS.held = True
             t1 = time.monotonic()
+            w0 = time.time()
         yield
     finally:
         if lk:
             _TLS.held = False
+            # A heavy unit's exclusive hold, for gate-apart's check that no
+            # off_heavy section ran beside it (MI-199): written before the
+            # lock goes, so a hold never ends after its section's starts.
+            if excl and os.environ.get("CCV_HEAVY_SPANS"):
+                with open(os.environ["CCV_HEAVY_SPANS"], "a") as f:
+                    f.write("unit:%s %.6f %.6f\n" % (name, w0, time.time()))
             lk.close()
         if timing:
             _TLS.timing = False
@@ -3961,6 +3970,26 @@ def heavy_selftest(expect):
                "a light unit ran beside a heavy one with CCV_HEAVY_SERIAL=1")
         expect(spans(True, ("fx_l1", "fx_l2")),
                "two light units never overlapped with the lock on: light units hold it shared")
+        # A heavy unit's exclusive hold is written for gate-apart's off_heavy
+        # check (MI-199); a light unit's shared hold is not.
+        hs = os.path.join(BUILD, "fixture", "heavy-spans")
+        if os.path.exists(hs):
+            os.remove(hs)
+        saved_hs = os.environ.get("CCV_HEAVY_SPANS")
+        os.environ["CCV_HEAVY_SPANS"], os.environ["CCV_HEAVY_SERIAL"] = hs, "1"
+        try:
+            with as_unit("fx_h1", heavy, lock):
+                pass
+            with as_unit("fx_l1", heavy, lock):
+                pass
+        finally:
+            if saved_hs is None:
+                os.environ.pop("CCV_HEAVY_SPANS", None)
+            else:
+                os.environ["CCV_HEAVY_SPANS"] = saved_hs
+        got = open(hs).read().splitlines() if os.path.exists(hs) else []
+        expect(len(got) == 1 and got[0].startswith("unit:fx_h1 "),
+               "heavy-spans holds %r, want one unit:fx_h1 hold and no light one" % got)
         os.environ["CCV_HEAVY_SERIAL"] = "1"
         done = []
 
