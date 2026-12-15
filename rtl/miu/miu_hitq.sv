@@ -49,7 +49,11 @@
 //
 // Outputs (R1, 12): per lookup slot, the valid, the entry, the address slot
 // (a first pass's; 0 for a pass), the pass bit and the tag (0 for a first
-// pass), each straight from a flop that feeds nothing else.
+// pass), each straight from a flop that feeds nothing else. A pass's record,
+// one-hot (hr, decoded at the flop as the entry is), is miu_rsp's read
+// select of the record's copy (MI-187, MA rev 508): a pass's echo, A1 bits
+// and lane map come from its record, never from its entry, which may be
+// free by R1 (MA-54).
 //
 // The reference is the MIU model's first-pass hit (sim/miu/miu_block.cpp:
 // a first pass's response at its contracted slot), and test/miu/hitq_tb.cpp
@@ -62,7 +66,8 @@ module miu_hitq #(
   parameter  int NS = ccv_params_pkg::CCV_MIU_PIPES,                                   // 4
   parameter  int NE = ccv_params_pkg::CCV_MIU_PIPES * ccv_prov_pkg::CCV_MEMOP_CREDITS, // 40
   parameter  int NL = 32,                                                              // lanes
-  parameter  int TW = 8,                                                               // a pass's tag {record, L}
+  parameter  int NR = ccv_params_pkg::CCV_MIU_MEMOPS_INFLIGHT,                         // records
+  parameter  int TW = $clog2(NR) + 5,                                                  // a pass's tag {record, L}
   localparam int NQ = NL / 8,                                                          // quarters
   localparam int EW = $clog2(NE),
   localparam int SB = (NS > 1) ? $clog2(NS) : 1
@@ -88,10 +93,11 @@ module miu_hitq #(
   // R1: lookup slot k's first pass, its MQ entry and its address slot.
   output logic [NS-1:0]      hv_cm12h,
   output logic [NS*EW-1:0]   he_cm12h,
-  output logic [NS*NE-1:0]   hd_cm12h,      // the entry, one-hot (miu_rsp's read select)
+  output logic [NS*NE-1:0]   hd_cm12h,      // a first pass's entry, one-hot (miu_rsp's read select); 0 for a pass
   output logic [NS*SB-1:0]   hs_cm12h,
   output logic [NS-1:0]      hp_cm12h,
   output logic [NS*TW-1:0]   ht_cm12h,
+  output logic [NS*NR-1:0]   hr_cm12h,      // a pass's record, one-hot (miu_rsp's read select of its copy)
   // miu_rec's query: lookup slot k holds a pass at 09, its tag at 10.
   output logic [NS-1:0]      qv_cm09h,
   output logic [NS*TW-1:0]   qt_cm10h
@@ -285,10 +291,11 @@ module miu_hitq #(
   (* keep *) logic [NS-1:0] vi_q_cm12h;
   (* keep *) logic [NS-1:0] vo_q_cm12h;
   logic [NS*EW-1:0] e_q_cm12h;
-  logic [NS*NE-1:0] d_q_cm12h;       // e, decoded at the flop: miu_rsp's 40:1 read
+  logic [NS*NE-1:0] d_q_cm12h;       // a first pass's e, decoded at the flop: miu_rsp's 40:1 read (a pass reads its record, MI-187)
   logic [NS*SB-1:0] s_q_cm12h;
   logic [NS-1:0]    p_q_cm12h;
   logic [NS*TW-1:0] t_q_cm12h;
+  logic [NS*NR-1:0] r_q_cm12h;       // a pass's record, decoded at the flop
   for (genvar k = 0; k < NS; k++) begin : g_s12
     logic ln_en_cm11h;
     assign ln_en_cm11h = v_q_cm11h[k] || vi_q_cm12h[k];
@@ -304,14 +311,17 @@ module miu_hitq #(
     always_ff @(posedge miu_core_clk) begin
       if (ln_en_cm11h) begin
         e_q_cm12h[k*EW +: EW] <= e_q_cm11h[k*EW +: EW];
-        for (int e = 0; e < NE; e++) d_q_cm12h[k*NE + e] <= e_q_cm11h[k*EW +: EW] == EW'(e);
+        for (int e = 0; e < NE; e++) d_q_cm12h[k*NE + e] <= !p_q_cm11h[k] && e_q_cm11h[k*EW +: EW] == EW'(e);
         s_q_cm12h[k*SB +: SB] <= s_q_cm11h[k*SB +: SB];
         p_q_cm12h[k] <= p_q_cm11h[k];
         t_q_cm12h[k*TW +: TW] <= t_q_cm11h[k*TW +: TW];
+        for (int r = 0; r < NR; r++)
+          r_q_cm12h[k*NR + r] <= p_q_cm11h[k] && t_q_cm11h[k*TW + 5 +: TW - 5] == (TW - 5)'(r);
       end
     end
   end
   assign hv_cm12h = vo_q_cm12h;
+  assign hr_cm12h = r_q_cm12h;
   assign he_cm12h = e_q_cm12h;
   assign hd_cm12h = d_q_cm12h;
   assign hs_cm12h = s_q_cm12h;

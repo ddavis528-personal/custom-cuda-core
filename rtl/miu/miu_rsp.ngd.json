@@ -42,6 +42,24 @@
       "by": "MA",
       "date": "2026-11-30",
       "why": "From flops (MA rev 316, re:MI-86): he, hd, hv, hp and hs from miu_hitq's output flops, a1 and hi from miu_mq's held views; arrival 2.0 leaves the worst in-flop path, he's, at 21.8 + 2.0 = 23.8 against 25. lm, pm, ht and v stay inside the default 12."
+    },
+    "hr_cm12h": {
+      "arrival": 2.0,
+      "by": "MA",
+      "date": "2026-12-11",
+      "why": "From flops (MA rev 511, re:MI-188): hr from miu_hitq's R1 record flops, ht from its tag flops, cp from miu_rec's copy flops (MI-187 (a)); at arrival 2.0 the worst, hr's, is 21.8 + 2.0 = 23.8 at 8 records and 22.8 + 2.0 = 24.8 at 80, against 25."
+    },
+    "cp_cm02h": {
+      "arrival": 2.0,
+      "by": "MA",
+      "date": "2026-12-11",
+      "why": "From flops (MA rev 511, re:MI-188): hr from miu_hitq's R1 record flops, ht from its tag flops, cp from miu_rec's copy flops (MI-187 (a)); at arrival 2.0 the worst, hr's, is 21.8 + 2.0 = 23.8 at 8 records and 22.8 + 2.0 = 24.8 at 80, against 25."
+    },
+    "ht_cm12h": {
+      "arrival": 2.0,
+      "by": "MA",
+      "date": "2026-12-11",
+      "why": "From flops (MA rev 511, re:MI-188): hr from miu_hitq's R1 record flops, ht from its tag flops, cp from miu_rec's copy flops (MI-187 (a)); at arrival 2.0 the worst, hr's, is 21.8 + 2.0 = 23.8 at 8 records and 22.8 + 2.0 = 24.8 at 80, against 25."
     }
   }
 }

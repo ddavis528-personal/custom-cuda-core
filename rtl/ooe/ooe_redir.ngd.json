@@ -2,10 +2,10 @@
   "module": "ooe_redir",
   "ports": {
     "rd_e_cq02h": {
-      "arrival": 20.0,
+      "arrival": 21.5,
       "by": "OI",
-      "date": "2026-11-20",
-      "why": "OI under DA's allowance: ooe_rob_w's resolution enable, required there at 20.0 (ooe_rob_w.ngd.json), flopped here straight into re_q"
+      "date": "2026-12-07",
+      "why": "OI under DA's allowance: ooe_rob_w's resolution enable, required there at 21.5 (ooe_rob_w.ngd.json), flopped here straight into re_q"
     },
     "rd_l_cq03h": {
       "arrival": 1.0,
