@@ -18,8 +18,22 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   SWEEP-n source before pushing.
 
 ## Runs in flight
-none. Last push: 14a80f959 (SCOPED PASS 34/34; SWEEP-8 merge, CCV-L31, tag-255
-line, IN ride-alongs), closed by TI-799 (rev 790, notice to IN).
+none. Last push: 3f927ab8c (SCOPED PASS 34/34): PF part B (pin 040a255,
+ops 147..153, wait kernel), CSR map (params/csr_map.json, tools/gen-csr.py),
+RI's rcu_dec_pkg 31abfd07e, release fe58036b0 merged (v95 ratchet union,
+pruned to 296). Closed by TI-811 (rev 802; notices IN, AR, WA, CP).
+
+## Next, in order
+1. TI-806/809 csr_rsp widening (+err bit, width CCV_W_CSR+2): worktree
+   /home/user/ti-pf, branch ti-pf, c0cbe0967 (gate-scratch/TI). Waits on WI's
+   rau_kill csr_rsp_ca02h [WCD+1:0] commit atop c0cbe0967. Then merge into
+   ti-sw4: ti-pf, RI 234e3cda2 (gate-scratch/RI-csr; wins over RI 8f72c2a1b),
+   WI's commit; regen; gate-push. Bench recipe + controls (NOSAT OVERWRITE
+   HIGH_FIRST NOERR) in check-skel.sh.
+2. CSR slot-address split (6-bit slot, host 16; gen-top host port);
+   ccv_common_csr_hdr generated module; PF-66 RTL in CRU (~24 flops).
+3. imm_kind 7 clocks (with OI); monitor via MIU + monitoraddr kernel; SYU
+   wait model.
 
 ## PF-63/64/65/66 plan of record (TI-794..798; AR 515/516, DA rev 145)
 - Wakes: two broadcast channels ccv_dcu_mwake and ccv_cru_twake (each to SYU
