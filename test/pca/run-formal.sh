@@ -3,17 +3,43 @@
 # 81, PI-6 M). TI adds the job and maps rtl/pca/ and test/pca/ to it in
 # tools/gate-scope.py once this script is on PI's branch.
 #
-# Until rtl/pca/ holds the block (Phase 2), there is nothing to prove, and
-# this says so in one line and exits 0. It claims nothing: no proof, no
-# control. The list below is the plan, and it becomes the job's work when
-# the RTL lands.
+# Every module in rtl/pca/ has its proofs here, or this fails: a module
+# with none is named, and the job is red until they are written.
+#
+# pca_div, the divergence landing (C) (test/pca/fv_div.sv; docs/
+# pca-rtl-partition.md), at full parameters, against a shadow of the landing
+# in the model's terms, under two assumptions (RAU's one open demotion a
+# warp, and E14):
+#   proved (PDR)                              control that must fail
+#   credit_bound: the credit at L+1 for       CCV_MUT_DIV_DROP_KEEPS_CREDIT
+#     every state, never else (R10, progress
+#     bound 1)
+#   write_exact, write_place: the RF write    -
+#     at L+1 for an open warp, at its place;
+#     a dead warp's state dropped
+#   div_in_exact (R7), lead_exact             -
+#   div_cmd_on_open: pca_div's open set       CCV_MUT_DIV_NO_CLEAR (a write
+#     holds no warp a direction-0 command       leaves its warp open: unseen
+#     opens (Q8's agreement, its side)          at the ports, as E14 sends no
+#                                               second state; seen here)
+#   div_e14: a drop only for a dead warp      FV_NO_E14 (the assumption off)
+#   div_credit_at_release, div_write_live     -
+#   (the credit end, ccv_common_cr_dst at PULSE 1, holds no assertion of
+#   its own: owed_bound and land_one are its PULSE 0 branch's)
+#   non-vacuity (FV_REACH; each must fail): a write, a drop, a write in its
+#     command's cycle, div_in taken by a kill, a dead warp reopened.
+# Q8's two-way agreement with pca_eng's copy is proved once pca_eng lands,
+# in the harness that holds both.
+#
+# The plan for the rest of the block, the job's work as its modules land:
 #
 # Each proof runs at the reduced harness parameters that AR 494 allows: 4
 # places (2 of each parity), 4 warps, 17 rows, credit depth 4, MIG_MAX 4, a
 # 2-bit epoch, and 2 or more SECDED slices. The bench asserts every params
 # require that names a shrunk parameter, and every report names its
 # parameter set. It runs PDR, else BMC to 56 cycles (M4), at 900 s a proof
-# (M8). Logic whose behavior depends on a count (pickers, encoders,
+# (M8); prove() tries k-induction first, whose base is that BMC, so a
+# proof it closes is unbounded too. Logic whose behavior depends on a count (pickers, encoders,
 # counters, pointers, wrap) also gets a full-parameter BMC of 56 cycles or
 # more, or the report names the sim bin that covers it.
 #
@@ -32,11 +58,156 @@
 #   (h) enable off => idle             (the clock-gate miter, M5)
 #   reported, not exit items: (g) the tracked row; M5 the gating miter.
 #   SECDED (137,128) exhaustive is TI's, in tools/check-formal.sh (TI-711 (6)).
-set -euo pipefail
+set -uo pipefail
 cd "$(dirname "$0")/../.."
+R=$(pwd)
+B="$R/build/pca-formal"
+fail=0
+say() { printf '  %-52s %s\n' "$1" "$2"; }
 if ! ls rtl/pca/*.sv >/dev/null 2>&1; then
   echo "check-pca-formal: no rtl/pca yet (Phase 2): nothing proved, nothing claimed"
   exit 0
 fi
-echo "check-pca-formal: rtl/pca exists but its proofs are not written yet" >&2
-exit 1
+if ! command -v yosys >/dev/null 2>&1 || ! command -v yosys-abc >/dev/null 2>&1; then
+  echo "check-pca-formal: FAIL -- needs yosys and yosys-abc"; exit 1
+fi
+rm -rf "$B" && mkdir -p "$B"
+
+# The modules proved here; any other in rtl/pca/ fails the job.
+PROVED="pca_div pca_eng"
+for f in rtl/pca/*.sv; do
+  m=$(basename "$f" .sv)
+  case " $PROVED " in *" $m "*) ;; *) say "$m" "FAIL -- no proofs written"; fail=1 ;; esac
+done
+
+# prove NAME TOP "DEFINES" TARGET FILES...
+#   TARGET "all" keeps every assertion, else only those ending in TARGET.
+#   Prints "proved <how>", "cex <frame>" or "error".
+prove() {
+  local name=$1 top=$2 defs=$3 target=$4; shift 4
+  local d="$B/$name" keep="" rd="" x f
+  mkdir -p "$d"
+  # A target must name an assertion that exists: one in a generate branch
+  # the parameters leave out would otherwise leave none, proved vacuously.
+  [ "$target" = all ] || keep="select -assert-min 1 t:\$assert t:\$check %u c:*$target %i
+chformal -assert -remove t:\$assert t:\$check %u c:*$target %d"
+  if [ -f "$R/tools/ccv_slang.py" ]; then
+    local sdefs=""
+    for x in $defs; do sdefs="$sdefs -D $x"; done
+    rd=$(python3 "$R/tools/ccv_slang.py" --top "$top" $sdefs "$R/rtl/ccv_assert_pkg.sv" "$@")
+  else
+    for f in "$R/rtl/ccv_assert_pkg.sv" "$@"; do
+      rd="$rd
+read_verilog -sv -formal $(for x in $defs; do printf -- '-D%s ' "$x"; done)-I$R/rtl/include -I$R/rtl/generated $f"
+    done
+  fi
+  cat >"$d/m.ys" <<YS
+$rd
+prep -top $top
+hierarchy -smtcheck
+flatten
+chformal -assert -skip 2
+$keep
+chformal -cover -remove
+async2sync
+formalff -assume
+setundef -undriven -anyseq
+setattr -unset keep
+opt -full
+techmap
+opt -fast
+memory_map -formal
+formalff -clk2ff -ff2anyinit
+simplemap
+dffunmap
+aigmap
+opt_clean
+select -assert-min 1 t:\$_AND_ t:\$_NOT_
+write_aiger -I -B -zinit -no-startoffset $d/m.aig
+YS
+  if ! yosys -q "$d/m.ys" >"$d/yosys.log" 2>&1; then echo error; return; fi
+  # k-induction first: the step on every assertion at once (ind, up to 8
+  # frames), its base by BMC to 56 cycles from the reset (M4). Sound only
+  # together; either alone proves nothing. A step it cannot close goes to
+  # PDR, which also finds the counterexample of a control.
+  if timeout 120 yosys-abc -c "read_aiger $d/m.aig; fold; orpos; strash; ind -F 8" >"$d/ind.log" 2>&1 \
+     && grep -q "Networks are equivalent" "$d/ind.log"; then
+    timeout 900 yosys-abc -c "read_aiger $d/m.aig; fold; strash; bmc3 -F 56" >"$d/bmc.log" 2>&1
+    if grep -q "No output asserted in 56 frames" "$d/bmc.log"; then echo "proved k-induction"; return
+    elif f=$(grep -oE "asserted in frame [0-9]+" "$d/bmc.log"); then echo "cex ${f##* }"; return; fi
+  fi
+  timeout 900 yosys-abc -c "read_aiger $d/m.aig; fold; strash; pdr" >"$d/abc.log" 2>&1
+  if grep -q "Property proved" "$d/abc.log"; then echo "proved PDR"
+  elif f=$(grep -oE "asserted in frame [0-9]+" "$d/abc.log"); then echo "cex ${f##* }"
+  # A property synthesis folds to a constant leaves no latch: PDR calls it
+  # undecided, and the combinational check decides it.
+  elif grep -q "Property UNDECIDED" "$d/abc.log" \
+       && timeout 300 yosys-abc -c "read_aiger $d/m.aig; fold; strash; dprove" >"$d/abc-comb.log" 2>&1 \
+       && grep -q "network has no latches" "$d/abc-comb.log" \
+       && grep -q "^UNSATISFIABLE" "$d/abc-comb.log"; then echo "proved combinational"
+  else echo error; fi
+}
+
+# pca_div. Every flop starts anywhere, the reset's own stages too; the
+# harness drives rst_n low for cycles 0 and 1 and holds no lead until the
+# flopped reset has cleared every flop that has one (IN-36). No assertion
+# counts in cycles 0 and 1 (chformal -skip 2 in prove()), where the reset
+# stages are still unknown; a module's own are off while its reset is low.
+DIV=("$R/test/pca/fv_div.sv" "$R/rtl/common/ccv_common_cr_dst.sv" "$R/rtl/pca/pca_div.sv")
+proof() {     # name, target: must prove
+  local r; r=$(prove "div_$1" fv_div "" "$2" "${DIV[@]}")
+  if [ "${r%% *}" = proved ]; then say "pca_div $1" "$r"; else say "pca_div $1" "FAIL -- $r ($B/div_$1)"; fail=1; fi
+}
+control() {   # name, defines, target: must fail with a counterexample
+  local r; r=$(prove "div_$1" fv_div "$2" "$3" "${DIV[@]}")
+  case "$r" in
+    cex*) say "pca_div control $1" "caught ($3, frame ${r#cex })" ;;
+    *)    say "pca_div control $1" "NOT CAUGHT -- $r ($B/div_$1)"; fail=1 ;;
+  esac
+}
+proof all all
+for t in credit_bound write_exact write_place div_in_exact lead_exact div_e14 \
+         div_cmd_on_open div_credit_at_release div_write_live; do
+  proof "$t" "$t"
+done
+control drop_keeps_credit CCV_MUT_DIV_DROP_KEEPS_CREDIT credit_bound
+control no_clear CCV_MUT_DIV_NO_CLEAR div_cmd_on_open
+control no_e14 FV_NO_E14 div_e14
+for t in reach_write reach_drop reach_write_with_cmd reach_div_in_killed reach_dead_reopened; do
+  control "$t" FV_REACH "$t"
+done
+
+# pca_eng, step 1 (the demotion's write side; test/pca/fv_eng.sv), the same
+# way: free reset, every flop anywhere; 4 warps (FV_WARPS, AR 494), every
+# other parameter full.
+ENG=("$R/test/pca/fv_eng.sv" "$R/rtl/common/ccv_common_cr_dst.sv" "$R/rtl/common/ccv_common_secded_enc.sv"
+     "$R/rtl/pca/pca_eng.sv")
+eproof() {    # name, target: must prove
+  local r; r=$(prove "eng_$1" fv_eng "" "$2" "${ENG[@]}")
+  if [ "${r%% *}" = proved ]; then say "pca_eng $1" "$r"; else say "pca_eng $1" "FAIL -- $r ($B/eng_$1)"; fail=1; fi
+}
+econtrol() {  # name, defines, target: must fail with a counterexample
+  local r; r=$(prove "eng_$1" fv_eng "$2" "$3" "${ENG[@]}")
+  case "$r" in
+    cex*) say "pca_eng control $1" "caught ($3, frame ${r#cex })" ;;
+    *)    say "pca_eng control $1" "NOT CAUGHT -- $r ($B/eng_$1)"; fail=1 ;;
+  esac
+}
+# Its properties hold only together, with the harness's helpers (h_*): one
+# alone is not inductive, so every assertion is proved at once.
+eproof all all
+econtrol no_busy CCV_MUT_ENG_NO_BUSY eng_bank_rest
+econtrol q2_late CCV_MUT_ENG_Q2_LATE write_exact
+econtrol q2_early CCV_MUT_ENG_Q2_EARLY write_after
+econtrol credit_at_land CCV_MUT_ENG_CREDIT_AT_LAND credit_exact
+for t in reach_write reach_write_q2 reach_with_cmd reach_bank_wait reach_full reach_row16; do
+  econtrol "$t" FV_REACH "$t"
+done
+
+if [ "$fail" = 0 ]; then
+  echo "check-pca-formal: pca_div proved (9 properties, PDR or k-induction, full parameters); 3 controls and 5 witnesses fail as they must;" \
+       "pca_eng step 1 proved (4 properties with pca_eng's and its credit sender's assertions and 7 helpers, together, k-induction, 4 warps); 4 controls and 6 witnesses fail as they must"
+else
+  echo "check-pca-formal: FAIL"
+fi
+exit $fail

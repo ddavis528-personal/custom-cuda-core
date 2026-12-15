@@ -16,6 +16,10 @@
 #                with its whole process tree, as TaskStop and a background
 #                task's time limit kill it (WI-67); control: the job started
 #                without the subshell, as before WI-67, dies with the tree
+#   summary      gate-summary.py on a gate-push job's log reads the verify
+#                log it names: SCOPED PASS under exit 0 is 0, and the same
+#                pass under a push that exited 1 is not; control: a copy
+#                that does not follow the job log reads no result (exit 2)
 # Prints one line per claim; exits 0 when every claim and control holds.
 set -uo pipefail
 R=$(cd "$(dirname "$0")/.." && pwd)
@@ -110,10 +114,20 @@ fi
 # (SIGKILL, as the harness does); the job must still end with its own status.
 tree() { local c; for c in $(ps -o pid= --ppid "$1" 2>/dev/null); do tree "$c"; done; echo "$1"; }
 bgrun() { # $1 a bg-run script, $2 the job's name: gate-wait's exit on its log
-  "$1" "$2" bash -c 'sleep 3; exit 7' >/dev/null 2>&1 & local w=$!
-  for _ in $(seq 20); do grep -q '^CCV-JOB-PID' "$CCV_LOGDIR/$2.log" 2>/dev/null && break; sleep 0.25; done
-  kill -9 $(tree "$w") 2>/dev/null; wait "$w" 2>/dev/null
-  CCV_WAIT_MAX=20 "$R/tools/gate-wait.sh" "$CCV_LOGDIR/$2.log" >"$T/$2.wait" 2>&1; echo $?
+  # The job waits for a go file made only after the kill, so whether it was
+  # killed never depends on load (SW-9: a 3 s job finished before the kill
+  # under check-cg's load, and the control read 7). It gives up after 120 s.
+  local go="$T/$2.go"
+  "$1" "$2" bash -c 'for _ in $(seq 1200); do [ -e "$0" ] && exit 7; sleep 0.1; done; exit 9' "$go" \
+    >/dev/null 2>&1 & local w=$!
+  local up=0
+  for _ in $(seq 600); do grep -q '^CCV-JOB-PID' "$CCV_LOGDIR/$2.log" 2>/dev/null && { up=1; break; }; sleep 0.1; done
+  # Stop the whole tree, then kill it: killed one by one, the job's shell
+  # could reap its killed command and log its exit 137 first (SW gate, aec209c90).
+  local p; p=$(tree "$w"); kill -STOP $p 2>/dev/null; kill -9 $p 2>/dev/null; wait "$w" 2>/dev/null
+  touch "$go"
+  [ "$up" = 1 ] || { echo "no-start"; return; }
+  CCV_WAIT_MAX=150 "$R/tools/gate-wait.sh" "$CCV_LOGDIR/$2.log" >"$T/$2.wait" 2>&1; echo $?
 }
 mkdir -p "$T/old"; cp "$R/tools/gate-wait.sh" "$T/old/"
 sed -e 's/^( CCV_DETACHED=1 setsid/CCV_DETACHED=1 setsid/' -e 's|</dev/null & )$|</dev/null \&|' \
@@ -123,5 +137,21 @@ if [ "$rc" = 7 ] && [ "$rc0" = 4 ] && ! cmp -s "$R/tools/bg-run.sh" "$T/old/bg-r
   say "bg-run: job outlives its killed tree" "PASS"
 else
   fail "bg-run" "job exit $rc ($(tail -1 "$T/bgnew.wait")); control exit $rc0, want 4"
+fi
+
+# summary: a detached gate-push's job log reads as its gate and its push.
+printf 'gate: things\n== result ==\nSCOPED PASS -- 3 of 3 sections\n' >"$T/verify-x.log"
+for e in 0 1; do
+  printf 'CCV-JOB-PID 1 2 tools/gate-push.sh\ngate-push: gate on x (log: %s)\ngate-push: pushed x\nCCV-JOB-EXIT %s\n' \
+    "$T/verify-x.log" "$e" >"$T/job-$e.log"
+done
+python3 "$R/tools/gate-summary.py" "$T/job-0.log" >"$T/sum0" 2>&1; s0=$?
+python3 "$R/tools/gate-summary.py" "$T/job-1.log" >"$T/sum1" 2>&1; s1=$?
+sed 's/^if job and not any/if False and not any/' "$R/tools/gate-summary.py" >"$T/gate-summary-old.py"
+python3 "$T/gate-summary-old.py" "$T/job-0.log" >/dev/null 2>&1; sc=$?
+if [ "$s0" = 0 ] && [ "$s1" = 1 ] && [ "$sc" = 2 ] && ! cmp -s "$R/tools/gate-summary.py" "$T/gate-summary-old.py"; then
+  say "summary: a job log reads as its gate and push" "PASS (control: unfollowed, no result)"
+else
+  fail "summary" "pass+exit0 $s0, pass+exit1 $s1 (want 0, 1); control $sc, want 2"
 fi
 exit $bad

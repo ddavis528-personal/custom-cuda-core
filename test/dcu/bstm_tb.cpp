@@ -1,7 +1,8 @@
 //===-- bstm_tb.cpp - dcu_bstm bench: one bank's store merge ------------------===//
 //
-// Drives dcu_bstm as its bank does: dcu_bctl's merge read grants (mg, two
-// cycles apart at the least, back to back at times); dcu_bdat's line on dq
+// Drives dcu_bstm as its bank does: dcu_bctl's merge read grants (mg) and
+// CE re-read grants (cr, MA rev 498 (3)(v)), two cycles apart at the least,
+// back to back at times; dcu_bdat's line on dq
 // from G + 3 (held through G + 4) and its recomputed check bits on rc at
 // G + 4, the line stored with single-bit and double-bit errors in some
 // code words; dcu_bstd's store data and mask at G + 4; noise on every input
@@ -11,12 +12,14 @@
 // stages (rtl/dcu/dcu_bstm.sv's header): the UE and CE pulses at G + 5, and
 // at G + 6 the line written (bmd): each code word corrected (sim/skel/
 // secded.h, the RTL's code bit for bit), the store's bytes over it under the
-// mask, and encoded; held while no merge follows.
+// mask (none for a re-read, whose store data is noise), and encoded; held
+// while no read follows. A re-read's UE and CE on rue/rce, a merge's on
+// mue/mce.
 // --cg <idle|medium|high> <vcd> runs one clock-gating scenario
 // (tools/check-cg.py): idle is reset and no merge; medium a merge on about
 // one cycle in 8; high one in 2 or 3.
-// --control nofix|whole labels a control build (CCV_CTL_BSTM_NOFIX,
-// CCV_CTL_BSTM_WHOLE), which must fail; --control close puts two merge
+// --control nofix|whole|crmerge labels a control build (CCV_CTL_BSTM_NOFIX,
+// CCV_CTL_BSTM_WHOLE, CCV_CTL_BSTM_CR_MERGE), which must fail; --control close puts two merge
 // reads a cycle apart, which bstm_gap must catch.
 //===----------------------------------------------------------------------===//
 
@@ -82,6 +85,7 @@ struct Merge {
   uint64_t g = 0;
   Line l;
   std::vector<bool> sd, sm;   // kWD data bits, kWM mask bits
+  bool cr = false;            // a CE re-read: no merge
 };
 
 struct Bench {
@@ -121,6 +125,7 @@ struct Bench {
   void reset() {
     dut->rst_n = 0;
     dut->mg_cc04h = 0;
+    dut->cr_cc04h = 0;
     for (unsigned i = 0; i < 4; ++i) edge();
     dut->rst_n = 1;
     edge();   // the flopped reset releases a cycle on (RST-1)
@@ -167,7 +172,7 @@ Line merged(const Merge &m, bool &ue, bool &ce) {
     std::vector<bool> w(kK);
     for (unsigned b = 0; b < kK; ++b) {
       const unsigned bit = i * kK + b;
-      w[b] = m.sm[bit / 8] ? bool(m.sd[bit]) : (res.ded ? bool(m.l.d[i][b]) : res.q.bit(b));
+      w[b] = !m.cr && m.sm[bit / 8] ? bool(m.sd[bit]) : (res.ded ? bool(m.l.d[i][b]) : res.q.bit(b));
     }
     o.d[i] = w;
     o.c[i] = code().encode(toBits(w));
@@ -190,13 +195,13 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
   Line hold;
   uint64_t last = 0;
   bool any = false;
-  unsigned merges = 0, ceN = 0, ueN = 0, full = 0, none = 0, close = 0;
+  unsigned merges = 0, ceN = 0, ueN = 0, full = 0, none = 0, close = 0, rereads = 0, rueN = 0, rceN = 0;
   for (uint64_t c = 0; c < n; ++c) {
     auto &d = *b.dut;
     // ---- Outputs against the model --------------------------------------------
-    bool wantUe = false, wantCe = false;
+    bool wantUe = false, wantCe = false, wantRue = false, wantRce = false;
     for (const auto &m : live) {
-      if (c == m.g + 5) merged(m, wantUe, wantCe);
+      if (c == m.g + 5) merged(m, m.cr ? wantRue : wantUe, m.cr ? wantRce : wantCe);
       if (c == m.g + 6) {
         bool u, e;
         hold = merged(m, u, e);
@@ -205,6 +210,8 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     }
     b.expect(bool(d.mue_cc09h) == wantUe, std::string("UE ") + (d.mue_cc09h ? "1" : "0"));
     b.expect(bool(d.mce_cc09h) == wantCe, std::string("CE ") + (d.mce_cc09h ? "1" : "0"));
+    b.expect(bool(d.rue_cc09h) == wantRue, std::string("re-read UE ") + (d.rue_cc09h ? "1" : "0"));
+    b.expect(bool(d.rce_cc09h) == wantRce, std::string("re-read CE ") + (d.rce_cc09h ? "1" : "0"));
     if (have) b.expect(b.getBmd() == hold, "the line written is not the read's, corrected and merged");
     while (!live.empty() && c >= live.front().g + 6) live.pop_front();
 
@@ -225,6 +232,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
 
     // ---- A new merge read --------------------------------------------------------
     d.mg_cc04h = 0;
+    d.cr_cc04h = 0;
     const bool allowed = !any || c >= last + 2 || (ctl == "close" && c == last + 1);
     if (scenario != "idle" && allowed && below(rate) == 0) {
       if (any && c == last + 1) ++close;
@@ -246,6 +254,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
       }
       m.sd.resize(kWD), m.sm.resize(kWM);
       for (unsigned bit = 0; bit < kWD; ++bit) m.sd[bit] = r() & 1;
+      m.cr = below(4) == 0;   // a CE's re-read, its store data noise
       const unsigned kind = below(8);   // the whole line (AcquirePerm's), none, or bytes
       for (unsigned y = 0; y < kWM; ++y) m.sm[y] = kind == 0 ? true : kind == 1 ? false : (r() & 1);
       full += kind == 0, none += kind == 1;
@@ -253,19 +262,24 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
       merged(m, u, e);
       ueN += u, ceN += e;
       ++merges;
-      d.mg_cc04h = 1;
+      if (m.cr) {
+        ++rereads;
+        rueN += u, rceN += e;
+      }
+      (m.cr ? d.cr_cc04h : d.mg_cc04h) = 1;
       last = c, any = true;
       live.push_back(m);
     }
     b.edge();
   }
-  if (rnd && ctl.empty() && (!merges || !ceN || !ueN || !full || !none)) {
-    std::fprintf(stderr, "bstm: coverage: merges %u ce %u ue %u full %u none %u\n", merges, ceN, ueN, full, none);
+  if (rnd && ctl.empty() && (!merges || !ceN || !ueN || !full || !none || !rereads || !rueN || !rceN)) {
+    std::fprintf(stderr, "bstm: coverage: merges %u ce %u ue %u full %u none %u rereads %u rue %u rce %u\n", merges,
+                 ceN, ueN, full, none, rereads, rueN, rceN);
     ++b.fails;
   }
   if (rnd)
-    std::printf("bstm: coverage: merges=%u ce=%u ue=%u whole_line=%u no_bytes=%u close=%u\n", merges, ceN, ueN, full,
-                none, close);
+    std::printf("bstm: coverage: reads=%u ce=%u ue=%u whole_line=%u no_bytes=%u close=%u rereads=%u rue=%u rce=%u\n",
+                merges, ceN, ueN, full, none, close, rereads, rueN, rceN);
   const std::string tag = ctl.empty() ? ":" : " control " + ctl + ":";
   std::printf("bstm%s %s: %llu cycles, %u values checked, %u mismatches: %s\n", tag.c_str(),
               rnd ? "random" : scenario.c_str(), (unsigned long long)b.cyc, b.checked, b.fails,
@@ -284,7 +298,7 @@ int main(int argc, char **argv) {
   for (int i = 1; i + 1 < argc; ++i) {
     if (!std::strcmp(argv[i], "--control")) {
       ctl = argv[i + 1];
-      if (ctl != "nofix" && ctl != "whole" && ctl != "close") {
+      if (ctl != "nofix" && ctl != "whole" && ctl != "close" && ctl != "crmerge") {
         std::fprintf(stderr, "bstm: unknown control %s\n", ctl.c_str());
         return 2;
       }

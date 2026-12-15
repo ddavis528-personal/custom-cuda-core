@@ -15,8 +15,9 @@ module ngd_fx_crgo_bypass (
   // Each channel's want and count from this module's own flops.
   logic       aw_q, bw_q, x_q;
   logic [2:0] ac_q, bc_q;
-  wire        a_go, b_go;
-  wire        b_want = bw_q;
+  logic        a_go, b_go;
+  logic        b_want;
+  assign b_want = bw_q;
   always_ff @(posedge clk) begin
     aw_q <= ~aw_q ^ x_q;
     bw_q <= aw_q;

@@ -73,7 +73,8 @@ struct Ch {
            // The replay drain (TI-21): a demoted warp's orphans are home.
            miu_ready = chanId("ccv_miu_rau_ready"),
            // The machine check (AR 370): DCU's error levels, CRU's kill request.
-           dcu_cru_err = chanId("ccv_dcu_cru_err"), cru_rau_cfg = chanId("ccv_cru_rau_cfg"),
+           dcu_cru_err = chanId("ccv_dcu_cru_err"), cru_dcu_cfg = chanId("ccv_cru_dcu_cfg"),
+           dcu_cru_cfg_rsp = chanId("ccv_dcu_cru_cfg_rsp"), cru_rau_cfg = chanId("ccv_cru_rau_cfg"),
            // Barriers (TI-40): SYU's inputs and its three answers.
            rau_syu = chanId("ccv_rau_syu_alloc"), ooe_syu = chanId("ccv_ooe_syu_bar"),
            syu_ooe = chanId("ccv_syu_ooe_rel"), syu_fet = chanId("ccv_syu_fet_rel"),
@@ -731,8 +732,18 @@ private:
 inline uint64_t instrUid(uint64_t seq) { return makeUid(IdClass::kInstr, uint32_t(seq)); }
 inline uint32_t g_unowned_txn = 0;   ///< sequence for transactions no instruction owns
 
+/// RAU's admissions as the trace sideband carries them (EV_RAU_ADMIT: grid
+/// tag, ctaid, CTA slot; WA-26 (4), TI-691 (4)): the harness's own record,
+/// CTA slot -> (grid tag, ctaid), whichever RAU emits it. Each allocation
+/// that binds a context is checked against it (Stub::bindOnAlloc).
+inline std::map<uint32_t, std::pair<uint32_t, uint32_t>> &admitLog() {
+  static std::map<uint32_t, std::pair<uint32_t, uint32_t>> m;
+  return m;
+}
+
 inline void emit(uint64_t now, uint64_t uid, EventId id, Unit u, uint32_t a = 0,
           uint32_t b = 0, uint32_t c = 0) {
+  if (id == EV_RAU_ADMIT) admitLog()[c] = {a, b};
   traceWriter().emit(now, uid, id, uint16_t(u), a, b, c);
 }
 
@@ -970,10 +981,24 @@ private:
     const Ch &c = ch();
     const unsigned w = unsigned(get(m, c.rau_ooe, "warp_id"));
     const unsigned op = unsigned(get(m, c.rau_ooe, "alloc_op"));
-    if (op == kAllocLaunch || op == kAllocRestoreAlloc)
-      k_.bindCtx(w, uint32_t(get(m, c.rau_ooe, "ctaid")), uint32_t(get(m, c.rau_ooe, "warp_in_cta")));
-    else if (op == kAllocFree)
+    if (op == kAllocLaunch || op == kAllocRestoreAlloc) {
+      const uint32_t ctaid = uint32_t(get(m, c.rau_ooe, "ctaid"));
+      k_.bindCtx(w, ctaid, uint32_t(get(m, c.rau_ooe, "warp_in_cta")));
+      // Keyed by the admission (WA-26 (4)): the CTA slot the context names
+      // holds the ctaid RAU's EV_RAU_ADMIT put there.
+      const uint32_t cs = uint32_t(get(m, c.rau_ooe, "cta_slot"));
+      auto a = admitLog().find(cs);
+      if (a == admitLog().end()) {
+        k_.fail("host: context %u allocated in CTA slot %u, which no EV_RAU_ADMIT names", w, cs);
+      } else if (a->second.second != ctaid) {
+        k_.fail("host: context %u allocated for ctaid %u in CTA slot %u, which EV_RAU_ADMIT gave ctaid %u (grid tag %u)",
+                w, ctaid, cs, a->second.second, a->second.first);
+      } else {
+        k_.hit("admit_keyed");
+      }
+    } else if (op == kAllocFree) {
       k_.unbindCtx(w);
+    }
   }
   Receiver &rx(unsigned chan, unsigned slot, unsigned inst) {
     auto it = in_.find({chan, inst, slot});

@@ -3544,6 +3544,14 @@ def load_units(files=None):
             if spec["name"] in names:
                 raise SystemExit("check-cg: unit %s defined twice" % spec["name"])
             names.add(spec["name"])
+            b = spec.get("bench")
+            if not isinstance(b, dict) or not b.get("run") or not b.get("scope"):
+                # CG-3 is measured from the bench's dump in each scenario, so a
+                # unit without one cannot be checked (MI-194: a KeyError).
+                raise SystemExit("check-cg: %s: unit %s has no bench with a run and a scope: "
+                                 "CG-3 measures each clock gate's DCGE from its dump in the "
+                                 "idle, medium and high scenarios" % (os.path.relpath(f, ROOT),
+                                                                      spec["name"]))
             out.append(Unit(spec, os.path.relpath(f, ROOT)))
     return out
 
@@ -3890,6 +3898,28 @@ def charged_budget_selftest(expect):
     expect(fs[-1].status == "open" and any("refused" in x for x in fails)
            and any("kack" in x for x in fails),
            "a refused credit waiver's captures left the module allowance: %s" % fails)
+
+
+def bench_selftest(expect):
+    """A unit without a bench is refused by name when the units are read
+    (MI-194: it was a KeyError deep in the measurement); one with a bench
+    loads."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        good = {"name": "fx_bench", "module": "m", "bench": {"run": "true", "scope": "tb.u"}}
+        bad = {"name": "fx_nobench", "module": "m"}
+        refused = {}
+        for tag, units in (("good", [good]), ("bad", [good, bad])):
+            p = os.path.join(d, tag + ".json")
+            json.dump({"units": units}, open(p, "w"))
+            try:
+                load_units([p])
+                refused[tag] = ""
+            except SystemExit as e:
+                refused[tag] = str(e)
+        expect(not refused["good"] and "unit fx_nobench has no bench" in refused["bad"],
+               "a unit without a bench was not refused by name when read, or one with a "
+               "bench was: %s" % refused)
 
 
 def heavy_selftest(expect):
@@ -4879,6 +4909,7 @@ def selftest():
     expect(lk[0] != lk[1], "the synthesis cache key missed a change to the last file of "
            "a ccv_slang read (its guard follows the file list)")
     heavy_selftest(expect)
+    bench_selftest(expect)
     charged_budget_selftest(expect)
     reset_or_selftest(expect)
     common_factor_selftest(expect)
