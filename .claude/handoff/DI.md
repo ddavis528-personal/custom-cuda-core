@@ -40,6 +40,12 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
+A00000. PUSHED abeacac06 (SCOPED PASS twice): dcu_bctl DI-232 fixes (nsd short form from
+   flopped set compares nsb_q/nfs_q; mh1 carried one-hot mh1o_q + bctl_mh1_onehot assert; NGD 26.1
+   under the 26.81 cap; pnv_q CG-4 waiver as yd's); dcu_mon RTL back (860329fc5 reverted) with MA
+   rev 564 rule (b) waivers t_q CG-3 and v_q CG-4, marked "block": true + "ruling" after merging
+   IN's DI-238 (origin/ccr-3b6f25a5-rzr9cy). Answered IN-62 / told MA in DI-239. Worktrees wmon,
+   wbctl removed. Next: dcu_mon hookup into the DCU top, DI-188 store path, dcu_bord.
 A0000. DI-212 (.402336, rev 260, to MA, notified) answers MA rev 543. Bundle for the next
    scoped gate (after 66f3b3500's gate job-gate-push-20261212-204543 passes; ff main to nx):
    nx 30803329f dcu_pf_bq, 61dd725b7 defaults->RTL form, merge of MA 734c53ab5 (trig_delay),
