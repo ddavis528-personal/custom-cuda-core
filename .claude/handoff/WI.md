@@ -24,6 +24,15 @@ approved). Wake only on notices or Daniel.
 - WI/history.md: Earlier, Older, Register state (grep only).
 
 ## Next, in order (newest first; WI tab rev 117, WA rev 165, IN rev 36)
+- BLOCKED on WI-69 (WI tab rev 123; RI, SW, WA notified): rcu_ls's
+  "atomkill_kill: a dead row popped" fails since 154db0fda (the wake lead
+  moves the restore past atomkill's machine check; UE_INJECT 1-8 all 0
+  dead). Gate on 0a46b6631 (TI merge + f6fa8c442) FAILED on it; its CRU
+  script controls failed only because a stray regen ran in this tree
+  mid-gate. Nothing pushed since d341b06f6. Wait for RI's fix, merge it,
+  then gate-push. Queued behind it: rau_kill csr_rsp err bit 2deb7177a
+  (worktree $S/csr, on 0a46b6631; TI-809, answer TI naming it), and the
+  re:TI-808 + re:WA rev 170 (AR 516) row.
 - Pushed b775471ce (SCOPED PASS): WA's TI-791 ruling (all-ones tag = cause
   3, model + rau_intake + benches + CCV_MUT_TAG_ACCEPT); rau_ctx steps 89-94
   (FV harness, C4b in_admit_held, C5 kill contracts in_kill_wait/end/
