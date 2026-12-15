@@ -105,3 +105,17 @@
   receiver, ORed inside RAU; the same wake releases a resident warp at FET.
   Lost monitor tracking wakes; MWAIT may carry a deadline. Duration is a
   hint; early/spurious return legal. Notices to WA, OA, MA, TI, IS.
+- 12-15, AR 517 (.838819, rev 517): accepted TI-797's wait path. SYU is
+  FET's one release unit (ccv_syu_fet_rel); OOE reports retired timed and
+  monitored waits to SYU as two new retire-report kinds; the warp parks at
+  FET and a demotion rewinds to the wait. ccv_syu_cru_wait {ctx, absolute
+  %clock deadline, 0 cancels} replaces ccv_ooe_cru_wait; wakes are
+  ccv_cru_syu_twake and ccv_dcu_syu_mwake; SYU keeps a per-warp
+  wake-pending bit; RAU keeps its own receivers, ORed (WA 169-171).
+  CCV_DEMOTION_THRESHOLD_WAIT 128, CCV_RAU_WAKE_LEAD 40. Accepted MA's
+  dcu_mon (MA 553-554: 32 entries, 448 flops, ~3.5k XNOR, ~9 NGD, +0 store
+  latency, spurious wakes legal, arm = load with ARM attr). TI-794's CSRs
+  (COUNTER_LO/HI, GLOBALTIMER_BASE, TICK_LOG2) join Q-59; PF-66 priced at
+  ~24 flops, CRU only, for Daniel. Needs OA (trigger kind, S1) and IS
+  (opcodes, arming load, deadline form); notices sent. perf-register
+  PF-63..66 updated.

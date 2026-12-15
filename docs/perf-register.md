@@ -116,10 +116,10 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-60 | DCU late answers: a bounded park in place of holding the bank | DCU, MIU | decided (MA-67, AR 499-501, DI-125): park 32, fill age 4; coremark128 +0.10% against park 0 (16,565 vs 16,548); S1 0.00% (MI-137: 15,596 cycles in every arm; DI-126: the 71 kernels at W_f 4 park nothing, 0 CHECKs) |
 | PF-61 | A barrier arrival's release: a fence that waits only for the CTA's own stores, at their bank | MIU, DCU, OOE | open, not priced: the full-drain fence costs barrier kernels +0.66% to +2.55%, S1 +0.00% (MA-68 (5)); Daniel accepted it and asked for this entry (IS re:AR-505, O-95); MA prices the cheaper fence when asked |
 | PF-62 | A hardware prefetcher for MIU/DCU, with software-configurable knobs for post-silicon tuning | MIU, DCU, MLC, CRU | decided (DA rev 144): adopted, enabled at reset; MA-71 closed (MA rev 534): on MI's MIU fix S1 -2.18%, stream -37/-65/-68% at latency 20/300/1000, gemv-128 +1.4% at 1000 the one cost; signed off on the model, DI flips the model default, RTL is DI's next |
-| PF-63 | A timed wait ("nanowait"): a warp parks at fetch until a deadline, a hint that may wake early | FET, OOE, CRU, RAU, DEC, ISA | decided (DA, 2026-12-15): build now; IS, OA, WA, TI asked (AR 515) |
-| PF-64 | A monitored wait (MWAIT style): a warp arms a line, then parks until a store, probe or eviction touches it, or a deadline | DCU, MIU, MLC, FET, OOE, RAU, ISA | decided (DA, 2026-12-15): build now; MA prices, IS, OA, WA, TI asked (AR 515) |
-| PF-65 | A cycle counter: a free-running 64-bit count in CRU, read as `%clock`/`%clock64`/`%globaltimer` | CRU, DEC, OOE, ISA | decided (DA, 2026-12-15): build now, PF-63 needs it; IS, TI asked (AR 515) |
-| PF-66 | A host completion interrupt: CRU raises a line on a grid event, with mask and pending CSRs | CRU, top | open: TI to price (AR 515); the host polls today |
+| PF-63 | A timed wait ("nanowait"): a warp parks at fetch until a deadline, a hint that may wake early | FET, SYU, OOE, CRU, RAU, DEC, ISA | decided (DA, 2026-12-15): build now; path settled (AR 517 on TI-797); OA (trigger, S1) and IS (opcode, deadline form) asked |
+| PF-64 | A monitored wait (MWAIT style): a warp arms a line, then parks until a store, probe or eviction touches it, or a deadline | DCU, MIU, SYU, FET, OOE, RAU, ISA | decided (DA, 2026-12-15): build now; MA placed and priced it (MA 553-554), AR 517 accepted; IS (opcodes) asked |
+| PF-65 | A cycle counter: a free-running 64-bit count in CRU, read as `%clock`/`%clock64`/`%globaltimer` | CRU, DEC, OOE, ISA | decided (DA, 2026-12-15): build now, PF-63 needs it; CSRs in Q-59 (TI-794); IS (names) asked |
+| PF-66 | A host completion interrupt: CRU raises a line on a grid event, with mask and pending CSRs | CRU, top | open: priced (TI-794: about 24 flops, CRU only), for Daniel to decide; the host polls today |
 | PF-67 | Hardware spin-loop detection: fetch sees a tight backward loop whose loads see no new writes, and throttles or demotes the warp | FET, OOE, DCU, RAU | open, deferred (DA, 2026-12-15: on the register for general-purpose code) |
 | PF-68 | CPU-style interrupts and traps: timer preemption and faults that trap to a handler, in place of kill and latch | OOE, RAU, FET, CRU, MLC, ISA | open, deferred (DA, 2026-12-15: on the register for general-purpose code) |
 
@@ -2601,6 +2601,20 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   what lets the gates engage and the demotion trigger fire; the deadline
   form (compare against PF-65) needs no per-warp counter toggling, so it
   is the cheaper in power.
+- **Settled (AR 517, 2026-12-15, on TI-797, OA 664, WA 169-171):** SYU
+  is FET's one release unit (ccv_syu_fet_rel); FET need not hear a wake.
+  OOE reports each retired timed or monitored wait to SYU as two new
+  kinds on its retire report; the warp parks at FET, and a demotion
+  rewinds to the wait. SYU sends ccv_syu_cru_wait {context id, absolute
+  `%clock` deadline; 0 cancels}, which replaces ccv_ooe_cru_wait; CRU
+  answers on ccv_cru_syu_twake (context id and notice kind, one a cycle),
+  and SYU keeps a per-warp wake-pending bit for a wake that beats the
+  park. RAU keeps its own receivers (ccv_cru_rau_twake beside SYU's ready),
+  ORed inside RAU; the wait kind is on RAU's status (WA 171). Params:
+  CCV_DEMOTION_THRESHOLD_WAIT 128 and CCV_RAU_WAKE_LEAD 40, both tunable.
+  No disarm channel (WA 169). Open: OA's demotion trigger kind for a
+  parked wait and its S1 price; IS's opcode and deadline form (width,
+  `%clock` or `%globaltimer`).
 
 ### PF-64 A monitored wait (MWAIT style)
 
@@ -2635,6 +2649,19 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   `monitor`/`mwait` against a spinning consumer: loads issued while
   waiting, idle-gated cycles, wake latency from the producer's store. S1
   is 0.00% with no monitor armed.
+- **Settled (MA 553-554, accepted by AR 517, 2026-12-15):** dcu_mon sits
+  beside DCU's tags: 32 entries, one per context, each a valid bit, set
+  (9 bits), way (3 bits) and a triggered bit; 448 flops and about 3.5k
+  XNOR with their AND trees, the compare gated on any entry armed; about
+  9 NGD, +0 store latency, the triggered bit one cycle after the write.
+  Tracking by set and way, a lost line (eviction, probe) wakes; every wake
+  may be spurious. The arm is a load carrying the ARM op attribute on
+  ccv_miu_dcu_req (TI-795 (b)). The entry survives a park and a demotion,
+  and clears at exit or kill. DCU wakes on ccv_dcu_syu_mwake (context id,
+  notice kind) to SYU, which releases FET as for PF-63, and on
+  ccv_dcu_rau_mwake to RAU for a demoted warp. No disarm channel (MA 554).
+  MWAIT may carry PF-63's deadline. Open: IS's two opcodes and the arming
+  load.
 
 ### PF-65 A cycle counter (`%clock`, `%globaltimer`)
 
@@ -2656,6 +2683,11 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 - **Signal:** none in performance; a directed test that two reads in one
   warp are monotonic and that a `nanowait` of N cycles wakes no earlier
   than N - the tick.
+- **Settled (TI-794, AR 517, 2026-12-15):** the counter is CRU's; PF-63's
+  deadline is compared there, so no block holds a copy for waits. Q-59
+  gains COUNTER_LO and COUNTER_HI (read only; a LO read snapshots HI),
+  GLOBALTIMER_BASE and TICK_LOG2 (both written at idle). Open: IS's
+  names and slots, and how DEC/OOE read it.
 
 ### PF-66 A host completion interrupt
 
@@ -2671,6 +2703,11 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 - **What it costs:** a line, two CSRs and the set/clear logic in CRU; a
   port at the top (TI).
 - **Signal:** none inside the core; host-side, the poll loop goes.
+- **Priced (TI-794, 2026-12-15):** CRU alone, about 24 flops (under 100);
+  0 in MIU and DCU. The line rises at RAU's grid done, after
+  ccv_miu_rau_drain, so a done means the grid's stores have drained; a
+  machine-check cause promises nothing about stores. For Daniel to decide
+  (open).
 
 ### PF-67 Hardware spin-loop detection
 
