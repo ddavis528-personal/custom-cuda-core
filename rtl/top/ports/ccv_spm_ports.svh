@@ -25,8 +25,8 @@
   input  logic [1:0] kill_epoch,
   output logic kill_ack,
   output logic [1:0] kill_ack_epoch,
-  input  logic [48:0] csr_req,
-  output logic [32:0] csr_rsp,
+  input  logic [38:0] csr_req,
+  output logic [33:0] csr_rsp,
   output logic csr_credit,
   // miu -> spm, slot 0 of 4
   input  logic miu_spm_req_s0_valid,
