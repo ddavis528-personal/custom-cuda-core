@@ -59,6 +59,14 @@ state and TI's handover list: search it, don't read it whole).
   And 723fddec2 (WA-38, WI-69: sim/rau, sim/ooe, sim/pca map to rcu_ls;
   rcu_ls_models() in the selftest): then write IN-58 Re WA-38, done, no
   ring (WA need not act). WA's branch merged (1ca850f62) per notice.py fresh.
+- Verilator build speed (Daniel, 2026-12-15, task #29): ccache was
+  thrashing at its 5 GB default (4.87 of 4.95 GiB touched in 2 h). This
+  container set to 12G by hand; ba845a575 (push-lib ccache_size, run by
+  gate-push and the sweep; check-sweep controls) pushes on a small scoped gate
+  right after 576b5925f's full gate. Then: measure ooe_rs in /home/user/in-meas
+  (ee1b98b0c, MEASUREMENT ONLY: CCV_CG_TIMES per-command times; never push),
+  -O0 replay harnesses (RI-70: clang -O0 matched -O1), CI ccache via
+  actions/cache (ci.yml maps to ALL: ride with the -O0 change).
 - Waiting: OI on IN-53 (OI.md cut from 166.7 kB to 6.5 kB with no OI/
   detail files, page stale at OI rev 564; OI rung); PI deletes its daily
   task (IN-52, Daniel approved, PI rung).
