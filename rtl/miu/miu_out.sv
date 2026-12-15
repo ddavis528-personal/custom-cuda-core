@@ -114,7 +114,8 @@ module miu_out #(
   always_ff @(posedge miu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- 13: the leads, every cycle (CG-5) -----------------------------------
   // e: a response landed at R1 (a hit may complete now); q: a record waits
@@ -187,7 +188,8 @@ module miu_out #(
   assign wh_cm14h = wh_q_cm14h;
 
   // ---- 14: a hit's payload, captured from miu_rsp's R1 flops ----------------
-  wire hp_en_cm13h = e_q_cm13h;
+  logic hp_en_cm13h;
+  assign hp_en_cm13h = e_q_cm13h;
   logic [PW-1:0] hp_q_cm14h [NS];
   always_ff @(posedge miu_core_clk) begin
     if (hp_en_cm13h)
@@ -197,7 +199,8 @@ module miu_out #(
   end
 
   // ---- 15: the payload, the hit's or the record's ----------------------------
-  wire op_en_cm14h = |v_q_cm14h;
+  logic op_en_cm14h;
+  assign op_en_cm14h = |v_q_cm14h;
   logic [PW-1:0] op_q_cm15h [NS];
   logic [NS-1:0] mc_q_cm15h;
   always_ff @(posedge miu_core_clk) begin

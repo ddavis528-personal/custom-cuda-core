@@ -108,7 +108,8 @@ module miu_hitq #(
   always_ff @(posedge miu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- 05: the address slots' valids, every cycle (CG-5) -----------------
   logic [NS-1:0] v_q_cm05h;
