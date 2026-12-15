@@ -67,6 +67,13 @@ state and TI's handover list: search it, don't read it whole).
   (ee1b98b0c, MEASUREMENT ONLY: CCV_CG_TIMES per-command times; never push),
   -O0 replay harnesses (RI-70: clang -O0 matched -O1), CI ccache via
   actions/cache (ci.yml maps to ALL: ride with the -O0 change).
+- TI-811 (TI rev 802, Needs IN): TI's branch merged (a540b94d9, 25
+  commits: CSR map, part B; its schema change makes the next gate full).
+  Its ride-along lines in IN's files are reviewed and accepted (gen-csr step
+  in regen.sh, its three run lines in verify.sh, GEN_READERS entry).
+  ORDER: push 7dca3e0fd (ccache fix, small scope) FIRST, then the merge.
+  Rows in order after the pushes: IN-56 route (ring SW), IN-57 MI-199 (ring
+  MI), IN-58 WA-38 (no ring), IN-59 Re TI-811 accepted (no ring).
 - Waiting: OI on IN-53 (OI.md cut from 166.7 kB to 6.5 kB with no OI/
   detail files, page stale at OI rev 564; OI rung); PI deletes its daily
   task (IN-52, Daniel approved, PI rung).
