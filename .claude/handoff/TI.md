@@ -18,19 +18,13 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   SWEEP-n source before pushing.
 
 ## Runs in flight
-none. Last push: 3f927ab8c (SCOPED PASS 34/34): PF part B (pin 040a255,
-ops 147..153, wait kernel), CSR map (params/csr_map.json, tools/gen-csr.py),
-RI's rcu_dec_pkg 31abfd07e, release fe58036b0 merged (v95 ratchet union,
-pruned to 296). Closed by TI-811 (rev 802; notices IN, AR, WA, CP).
+none. Last push: fb9d56b1c (SCOPED PASS 34/34): csr_rsp {err, rdata, done}
+(TI-806/809; RI 234e3cda2, WI 309383b05 cherry-picked as 9548566b5), closed
+by TI-812 (rev 803). Before it: 3f927ab8c, part B + CSR map (TI-811).
+Main-checkout backups go to gate-scratch/TI-main.
 
 ## Next, in order
-1. TI-806/809 csr_rsp widening (+err bit, width CCV_W_CSR+2): worktree
-   /home/user/ti-pf, branch ti-pf, c0cbe0967 (gate-scratch/TI; main-checkout backups go to gate-scratch/TI-main). Waits on WI's
-   rau_kill csr_rsp_ca02h [WCD+1:0] commit atop c0cbe0967. Then merge into
-   ti-sw4: ti-pf, RI 234e3cda2 (gate-scratch/RI-csr; wins over RI 8f72c2a1b),
-   WI's commit; regen; gate-push. Bench recipe + controls (NOSAT OVERWRITE
-   HIGH_FIRST NOERR) in check-skel.sh.
-2. CSR slot-address split (6-bit slot, host 16; gen-top host port);
+1. CSR slot-address split (6-bit slot, host 16; gen-top host port);
    ccv_common_csr_hdr generated module; PF-66 RTL in CRU (~24 flops).
 3. imm_kind 7 clocks (with OI); monitor via MIU + monitoraddr kernel; SYU
    wait model.
