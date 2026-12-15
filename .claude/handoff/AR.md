@@ -59,10 +59,13 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 3. **Waits that idle the core (PF-63..68, AR 515, DA rev 145).** Build:
    PF-63 timed wait, PF-64 MWAIT-style monitor, PF-65 CRU counter; PF-66
    decided (DA rev 146: CRU only, ~24 flops, ungated allowed, TI builds per
-   TI-794, IN cg-waiver if over CRU's allowance); PF-67/68 deferred. AR 517
-   accepted TI-797, MA's dcu_mon, TI-794's CSRs; OA 665-666 answered.
-   Waiting on IS (opcodes, arming load, deadline form); then write the
-   FET/SYU/CRU spec text. State: AR/recent.md, perf-register PF-63..68.
+   TI-794); PF-67/68 deferred. ISA O-97 (IS rev 219): Format E 00101
+   nanowait, 00110 monitor, 00111 mwait, relative counts, srd 4-7 clocks.
+   AR 522 (.843937) accepted TI-802's relative ccv_syu_cru_wait (CRU adds its
+   counter) with two rules: mwait rs=0 sends CCV_MWAIT_BOUND (65,536,
+   placeholder), nanowait rs=0 sends nothing. Spec text written: SYU tab
+   (.14791 and list .14954), CRU tab (.20910). TI-802 part A now, part B after
+   CP's ccv-sim ops. Watch TI's answer on the bound.
 4. **Watch:** OA 621 (S1 price for CCV_BAR_RELEASE=0); the DEC stub refusing
    a guarded arrive against the spec's crack (AR 505); IN's roster entry
    (null). AR's window is 250k (DA rev 147), installed in session home 12-15
