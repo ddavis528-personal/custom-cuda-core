@@ -33,10 +33,12 @@ Tiered per `.claude/handoff/README.md` (IN-35).
   `/home/user/sw-register-bookmarks.json`; route state in `/home/user/sw-route.json`.
 - **Last: SWEEP-10** (regular, 12-15): release f8b483e25 from fe58036b0.
   Left out: TI x2 and RI (rtl/v95-ratchet.json); they merge origin/release.
-- **Next sweep: hold WI** (ccr-5f99894c-6m6fgl, tip d341b06f6) with
-  `--skip` unless RI's fix for WI-69 is on RI's tip and RI merges in the
-  same sweep: 154db0fda fails rcu_ls (atomkill_kill: no dead row). Name
-  the skip in SWEEP-n. Answered re:WI-69 at SW rev 35, WI notified.
+- WI-69 settled (WI rev 124): WI's tip 55cca8f65 carries RI's fix
+  157e4ecf1 (run-lockstep.sh dead-row grep) and fe58036b0; WI's SCOPED
+  PASS 34/34 with rcu_ls. Merge WI normally in the next sweep; if rcu_ls
+  goes red anyway, gate-triage and `--skip` as usual.
+- Ring check (IN-56): procedure step 7, from the first route whose HEAD
+  carries 7ad2bbf4b. Answered at SW rev 36. Bookmarks left at route 3.
 - Compaction window 150k (Daniel, 12-15; installed, --check passes).
 
 ## Index
