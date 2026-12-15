@@ -303,6 +303,7 @@ private:
       s.stalled = get(m, c.ooe_status, "stalled") != 0;
       s.mlc_miss_seen = get(m, c.ooe_status, "mlc_miss_seen") != 0;
       s.exited = get(m, c.ooe_status, "exited") != 0;
+      s.waiting = get(m, c.ooe_status, "waiting") != 0;
       in.status = s;
     }
     if (has(c.pca_done, 0)) {
@@ -313,6 +314,8 @@ private:
       d.ue = get(m, c.pca_done, "ue") != 0;
       in.mig_done = d;
     }
+    if (fabIn("cru_twake_valid")) in.twake = unsigned(fabIn("cru_twake_id"));
+    if (fabIn("dcu_mwake_valid")) in.mwake = unsigned(fabIn("dcu_mwake_id"));
     if (has(c.syu_rau, 0)) in.syu_ready = unsigned(get(take(c.syu_rau, 0).payload, c.syu_rau, "warp_id"));
     if (has(c.miu_ready, 0)) in.miu_ready = unsigned(get(take(c.miu_ready, 0).payload, c.miu_ready, "warp_id"));
     if (has(c.spm_zero_done, 0))
@@ -455,6 +458,7 @@ private:
       kill_lane_at_ = now_ + 1;
     }
     fabOut("kill_warp_mask", o.kill.mask);
+    fabOut("rau_dcu_clr", o.dcu_clr);
     fabOut("kill_epoch", o.kill.epoch);
     // The kernel's view of the acks still out (the stub's kill_unacked).
     uint32_t unacked = 0;

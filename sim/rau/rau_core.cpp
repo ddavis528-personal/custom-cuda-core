@@ -197,6 +197,7 @@ void Core::freeContext(unsigned w) {
   }
   if (h_.note) h_.note("free", w);
   c = Context{};
+  freed_now_ |= 1u << w;
   resourceFree();
 }
 
@@ -233,6 +234,8 @@ Out Core::cycle(const In &in) {
   if (pf58_at_ != ~0ull && !zero_fifo_.empty() && k_.brk != "pf58-count-zero") ++pf58_excl_;
   demoted_now_ = -1;
   ended_now_ = false;
+  freed_now_ = 0;
+  mc_freed_ = false;
   kend_now_ = kend_pend_;   // kend: the cycle after the kill closed
   kend_pend_ = false;
   kedge_prev_ = kedge_now_;   // a kill started or ended at the cycle before's end
@@ -302,6 +305,10 @@ Out Core::cycle(const In &in) {
   if (in.status) takeStatus(*in.status);
   if (in.mig_done) takeMigDone(*in.mig_done);
   if (in.syu_ready) takeReady(*in.syu_ready, true);
+  // PF-63/64: CRU's deadline and DCU's monitor, ORed with SYU's ready inside
+  // RAU (RAU tab rev 182). wake-or-drop: CRU's wake not ORed in.
+  if (in.twake && k_.brk != "wake-or-drop") takeWake(*in.twake, true);
+  if (in.mwake) takeWake(*in.mwake, false);
   if (in.miu_ready) takeReady(*in.miu_ready, false);
   if (in.zero_done) takeZeroDone(*in.zero_done);
   selfZero();
@@ -363,6 +370,13 @@ Out Core::cycle(const In &in) {
     hchg_ = head != head_prev_ && !(pushed_ >= 0 && order_.size() == 1 && head == pushed_);
     head_prev_ = head;
     pushed_ = -1;
+  }
+  // ccv_rau_dcu_clr: one beat the cycle after the contexts went FREE, from
+  // the record of that change (RAU tab, Clearing the monitor).
+  o.dcu_clr = mc_freed_ ? ~0u : freed_now_;
+  if (o.dcu_clr) {
+    h_.hit("dcu_clr_sent");
+    stat_["dcu_clr_contexts"] += pop(o.dcu_clr);
   }
   checkInvariants(in);
   ++now_;
@@ -530,12 +544,19 @@ bool Core::tryDemote(unsigned w, unsigned kind, const Status *s, const In &in, O
       return decline("decline_occmo3", "decline_occmo3");
     }
   }
+  // The WAIT trigger demotes only while the ready order is non-empty: with
+  // no warp wanting a slot the waiter stays resident (RAU tab rev 182).
+  // wait-no-competitor-demotes: demote it anyway.
+  if (kind == 4 && ready_.empty() && k_.brk != "wait-no-competitor-demotes")
+    return decline("wait_no_competitor", "decline_wait_no_competitor");
   // 5. The residency guard: on an MLC trigger, a restored warp needs P
   // retirements since its restore (WA-22 (a), (c)); the count is the
   // trigger's own (WA's E1). The barrier trigger and the fallback are exempt.
   // A provisionally restored warp waits for no P (Restore).
   if (s && c.restored && (!c.provisional || k_.brk == "guard-at-restore") && P_ > 0 && s->retired < P_) {
     if (kind == 0 && k_.brk != "no-P") return decline("decline_P", "decline_P");
+    // P applies to the WAIT trigger too (RAU tab rev 182); P-on-wait-off: not.
+    if (kind == 4 && k_.brk != "P-on-wait-off") return decline("wait_p_declined", "decline_P");
     if (kind == 1) {
       if (k_.brk == "P-on-barrier") return decline("decline_P", "decline_P");
       h_.hit("barrier_exempt_P");
@@ -564,13 +585,17 @@ bool Core::tryDemote(unsigned w, unsigned kind, const Status *s, const In &in, O
   y.cta_slot = k_.brk == "cta-shared" ? 0 : c.cta;
   o.syu = y;
   demoted_now_ = int(w);
-  post_.push_back([this, w] {
+  const bool woken = kind == 4 && s && s->woken;
+  if (kind == 4) h_.hit("wait_demoted");
+  post_.push_back([this, w, woken] {
     Context &x = ctx_[w];
     x.st = W::Demoting;
     // Both ready bits clear at the demote send, and a ready landing in this
     // cycle is cleared too (WA-21 (a); G1). latch-stale-ready keeps one.
     x.ready_miu = latched_stale_ & (1u << w) ? true : false;
-    x.ready_syu = false;
+    // A wake that landed with its WAIT trigger latches, so the warp
+    // restores once demoted (RAU tab rev 182).
+    x.ready_syu = woken;
     latched_stale_ &= ~(1u << w);
     if (k_.brk != "place-at-drained") ++place_reserved_;
     ++migs_;
@@ -604,7 +629,9 @@ bool Core::decideDemote(const In &in, Out &o) {
     h_.hit("trigger_stale");
     return false;
   }
-  const unsigned kind = s.mlc_miss_seen || k_.demote == "fallback" ? 0 : 1;
+  // 4: the WAIT trigger (PF-63/64; RAU tab rev 182), a stalled report with
+  // waiting set.
+  const unsigned kind = s.mlc_miss_seen || k_.demote == "fallback" ? 0 : s.waiting ? 4 : 1;
   return tryDemote(w, kind, &s, in, o);
 }
 
@@ -1917,6 +1944,33 @@ void Core::takeReady(unsigned w, bool syu) {
   if (c.st == W::Parked && isReady(w)) readyJoin(w);
 }
 
+/// PF-63/64 (RAU tab rev 182): a timed (CRU) or monitored (DCU) wake sets the
+/// warp's event ready, the bit SYU's ready sets, under SYU's rules: latched
+/// for a DEMOTING, PARKING or PARKED warp, or one whose WAIT trigger landed
+/// with it; dropped for any other state or under a kill; a set bit is kept.
+/// RAU never learns which source woke it.
+void Core::takeWake(unsigned w, bool timed) {
+  (void)timed;
+  if (dead_ || w >= kCtx) return;
+  Context &c = ctx_[w];
+  // Its WAIT trigger, registered this cycle or queued for the decision.
+  Status *t = trig_ && trig_->warp == w ? &*trig_ : nullptr;
+  if (!t && !trigq_.empty() && trigq_.back().second.warp == w) t = &trigq_.back().second;
+  if (!ctxInKill(w) && int(w) != demoted_now_ && c.st == W::Active && !c.free_pend && t && t->waiting) {
+    t->woken = true;
+    h_.hit("wake_with_trigger");
+    return;
+  }
+  const bool ok = c.st == W::Demoting || c.st == W::DemotingExited || c.st == W::Parking || c.st == W::Parked;
+  if (int(w) == demoted_now_ || ctxInKill(w) || !ok) {
+    h_.hit("wake_dropped");
+    return;
+  }
+  if (c.ready_syu) return;
+  c.ready_syu = true;
+  if (c.st == W::Parked && isReady(w)) readyJoin(w);
+}
+
 void Core::takeZeroDone(unsigned base) {
   if (zero_fifo_.empty()) {
     fail("zero_done at %u with no zero outstanding", base);
@@ -2214,6 +2268,7 @@ void Core::endKill() {
 /// counting its drain read from now (H2); then each grid the kill held ends.
 void Core::endKillFree() {
   const bool mc = kend_mc_;
+  if (mc) mc_freed_ = true;
   for (unsigned w = 0; w != kCtx; ++w) {
     if (!((kend_mask_ >> w) & 1u)) continue;
     Context &c = ctx_[w];
@@ -2250,6 +2305,7 @@ void Core::endKillFree() {
       readyLeave(w);
       if (unexited_) --unexited_;
       c = Context{};
+      freed_now_ |= 1u << w;
       continue;
     }
     freeContext(w);

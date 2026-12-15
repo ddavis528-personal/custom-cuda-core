@@ -479,18 +479,20 @@ void testMachineCheck() {
   tb.step();
   CHECK(tb.step().kill.valid);
   CHECK(tb.step().kill.mask == ~0u);
-  bool killed = false, zero = false;
+  bool killed = false, zero = false, clr_all = false;
   for (int i = 0; i != 10; ++i) {
     acks(tb, 1, uint8_t(0xff & ~(1u << kMiuAck)));
     tb.next.drain_level = 0;   // no drain bit: the machine check waits on none
     const Out &o = tb.step();
     zero = zero || o.spm_zero.has_value();
+    clr_all = clr_all || o.dcu_clr == ~0u;   // rau_dcu_clr: all ones at its end (PF-64)
     if (o.grid_evt) {
       killed = true;
       CHECK(o.grid_evt->evt == kEvtKilled && o.grid_evt->cause == kCauseMachine);
     }
   }
   CHECK(killed && !zero && tb.hit("mc_skips_drain"));
+  CHECK(clr_all);
   CHECK(tb.stat("sticky_origin") == kMcCru);
   CHECK(!tb.core.busy());
   CHECK(tb.fails.empty());
@@ -2145,6 +2147,117 @@ void testKillMarksFree() {
   REPORT_FAILS();
 }
 
+
+/// PF-63/64, the waiting warp (RAU tab rev 182-183): a WAIT trigger (stalled
+/// and waiting) declines with no competitor; with one it demotes, a
+/// restored warp under P declines it; a wake landing with its trigger
+/// latches, so the warp restores once demoted and a slot frees; each
+/// context's free sends its bit on rau_dcu_clr the same cycle's outputs.
+void testWaitDemote() {
+  Knobs k;
+  k.evict_rule = true;   // no occmo3: warp 0's MLC park needs no fifth warp
+  Tb tb(k);
+  Cfg c = liveCfg(100000);   // no fallback within the test
+  tb.next.cfg = c;
+  tb.step();
+  tb.next.zero_done = 0u;
+  tb.step();
+  GridDesc g;
+  g.T = 4 * 32;   // tier 1 full
+  sendGrid(tb, g);
+  tb.until([](const Out &o) { return o.fet_launch && o.fet_launch->warp == 3; });
+  Status w;
+  w.stalled = true;
+  w.waiting = true;
+  w.retired = 100;
+  // No warp wants a slot: the waiter stays resident.
+  w.warp = 1;
+  tb.next.status = w;
+  tb.step();
+  CHECK(!tb.step().demote && tb.hit("wait_no_competitor"));
+  // Warp 0 parks and restores at once (a free slot, no waiter): restored.
+  park(tb, true, true);
+  CHECK(tb.until([](const Out &o) { return o.mig && o.mig->direction == 1; }, 10) != ~0ull);
+  tb.next.mig_done = MigDone{0, 1, false};
+  tb.step();
+  CHECK(tb.step().alloc && tb.out.alloc->op == kOpRestoreActivate);
+  // A second grid's warp 4 waits for a tier-1 slot: a competitor.
+  GridDesc g2;
+  g2.tag = 2;
+  sendGrid(tb, g2);
+  for (int i = 0; i != 20; ++i) tb.step();
+  // P: warp 0, restored with 3 retired, declines the WAIT trigger.
+  w.warp = 0;
+  w.retired = 3;
+  tb.next.status = w;
+  tb.step();
+  CHECK(!tb.step().demote && tb.hit("wait_p_declined"));
+  // Warp 1 demotes on it; a monitor wake in the trigger's cycle latches.
+  w.warp = 1;
+  w.retired = 100;
+  tb.next.status = w;
+  tb.next.mwake = 1u;
+  tb.step();
+  CHECK(tb.hit("wake_with_trigger"));
+  const Out &dm = tb.step();
+  CHECK(dm.demote && *dm.demote == 1u && tb.hit("wait_demoted"));
+  tb.step();
+  Drained d;
+  d.warp = 1;
+  d.arch_state_ready = true;
+  tb.next.drained = d;
+  tb.step();
+  CHECK(tb.step().mig && tb.out.mig->direction == 0 && tb.out.mig->warp == 1);
+  tb.next.miu_ready = 1u;
+  tb.step();
+  tb.next.mig_done = MigDone{1, 0, false};
+  tb.step();
+  CHECK(tb.until([](const Out &o) { return o.alloc && o.alloc->op == kOpFree && o.alloc->warp == 1; }, 5) != ~0ull);
+  // Warp 4 takes the slot; once it exits, warp 1 restores on the latched
+  // wake and MIU's ready alone (no SYU ready).
+  CHECK(tb.until([](const Out &o) { return o.fet_launch && o.fet_launch->warp == 4; }, 20) != ~0ull);
+  Status x;
+  x.warp = 4;
+  x.exited = true;
+  tb.next.status = x;
+  bool clr = false, restored = false;
+  for (int i = 0; i != 40 && !restored; ++i) {
+    const Out &o = tb.step();
+    if (o.dcu_clr) clr = clr || o.dcu_clr == (1u << 4);
+    restored = o.alloc && o.alloc->op == kOpRestoreAlloc && o.alloc->warp == 1;
+  }
+  CHECK(clr && tb.hit("dcu_clr_sent"));
+  CHECK(restored);
+  CHECK(tb.fails.empty());
+  REPORT_FAILS();
+}
+
+/// PF-63/64: each wake source alone readies a parked warp (CRU's deadline,
+/// DCU's monitor); a wake for a resident warp with no WAIT trigger, or for
+/// a FREE context, is dropped (wake_dropped). wake-or-drop must hang the
+/// timed case.
+void testWakeSources() {
+  for (int src = 0; src != 2; ++src) {
+    Knobs k;
+    k.evict_rule = true;
+    Tb tb(k);
+    boot(tb);
+    sendGrid(tb, GridDesc{});
+    tb.until([](const Out &o) { return o.fet_launch.has_value(); });
+    tb.next.twake = 0u;   // resident, no trigger: dropped
+    tb.step();
+    CHECK(tb.hit("wake_dropped"));
+    park(tb, true, false);   // MIU's ready only
+    for (int i = 0; i != 10; ++i) CHECK(!tb.step().alloc || tb.out.alloc->op != kOpRestoreAlloc);
+    if (src == 0) tb.next.twake = 0u;
+    else tb.next.mwake = 0u;
+    CHECK(tb.until([](const Out &o) { return o.alloc && o.alloc->op == kOpRestoreAlloc && o.alloc->warp == 0; }, 10) != ~0ull);
+    CHECK(tb.fails.empty());
+    REPORT_FAILS();
+  }
+}
+
+
 int main(int argc, char **argv) {
   struct T { const char *name; void (*fn)(); };
   const T tests[] = {{"admission-timing", testAdmissionTiming},
@@ -2185,6 +2298,8 @@ int main(int argc, char **argv) {
                      {"join-order", testJoinOrder},
                      {"decline-late", testDeclineLate},
                      {"kill-marks-free", testKillMarksFree},
+                     {"wait-demote", testWaitDemote},
+                     {"wake-sources", testWakeSources},
                      {"kill-in-reserve", testKillInReserve},
                      {"kill-keeps-bind", testKillKeepsBind},
                      {"soak-grant", testSoakGrant},
@@ -2199,6 +2314,7 @@ int main(int argc, char **argv) {
                                 "ignore-drain", "ignore-epoch", "end-on-ack", "join-by-source", "victim-exited", "host-after-fault", "ignore-refused", "kill-free", "kill-drops-bind", "kend-unmasked", "ignore-bringup", "kill-mask-early", "kph-across-free",
                                 "latch-stale-ready", "mig-resend", "no-kill", "no-P", "no-watchdog", "P-on-barrier",
                                 "pca-place", "pf57-zero", "pick-no-hold", "pf58-count-zero", "place-at-drained", "rau-cap-no-demote", "rau-mig-over-cap", "reserve-short", "wake-no-lead",
+                                "wait-no-competitor-demotes", "P-on-wait-off", "wake-or-drop",
                                 "spm-shared-region", "unlisted-bin", "whole-cta-mask"};
     std::FILE *null = std::fopen("/dev/null", "w");
     unsigned missed = 0, n = 0;

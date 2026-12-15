@@ -104,6 +104,8 @@ struct Drained {   ///< ccv_ooe_rau_drained
 struct Status {   ///< ccv_ooe_rau_status
   unsigned warp = 0, retired = 0, memops_out = 0;
   bool fault_taken = false, stalled = false, mlc_miss_seen = false, exited = false;
+  bool waiting = false;   ///< PF-63/64: with stalled, the WAIT demotion trigger (TI-802)
+  bool woken = false;     ///< RAU's own: a wake landed with this wait trigger (RAU tab rev 182)
 };
 struct MigDone {   ///< ccv_pca_rau_mig_done
   unsigned warp = 0, direction = 0;
@@ -124,6 +126,9 @@ struct In {
   std::optional<Status> status;
   std::optional<MigDone> mig_done;
   std::optional<unsigned> syu_ready, miu_ready;
+  /// PF-63/64 (RAU tab rev 182-183; TI-802): the two broadcast wakes, a
+  /// context id each, ORed with SYU's ready into the warp's event ready.
+  std::optional<unsigned> twake, mwake;
   std::optional<unsigned> zero_done;   ///< spm_base, bytes
   unsigned drain_level = 0xff;         ///< ccv_miu_rau_drain, a bit per CTA slot
   /// The kill acks as RAU reads them this cycle: a level and its epoch per
@@ -176,6 +181,9 @@ struct Out {
   std::optional<GridEvt> grid_evt;
   std::optional<SpmZero> spm_zero;
   KillOut kill;
+  /// ccv_rau_dcu_clr (PF-64, RAU tab): the contexts that went FREE this
+  /// cycle, seen by DCU the cycle after; all ones at a machine check's end.
+  uint32_t dcu_clr = 0;
   /// An admission (the trace sideband's EV_RAU_ADMIT, TI-691 (4), WA's N2):
   /// one per warp, keyed by grid tag, ctaid and warp_in_cta, with its context.
   struct Admit { unsigned tag, ctaid, warp_in_cta, ctx, cta_slot; };
@@ -253,6 +261,7 @@ inline constexpr const char *kBins[] = {
     "fallback_fire", "fallback_waiter_slot", "fault_under_mc", "grid_done", "grid_evt_credit_wait",
     "grid_zero_ctas", "kill", "kill_host_partial", "kill_host_stale", "kill_machine_check",
     "kill_mid_migration", "kill_pca_ue", "kill_stale_ack", "kill_watchdog", "launch_credit_wait", "wake_lapsed", "wake_lead_wait",
+    "wait_demoted", "wait_no_competitor", "wait_p_declined", "wake_dropped", "wake_with_trigger", "dcu_clr_sent",
     "launch_error_T", "launch_error_asid", "launch_error_bar", "launch_error_spm",
     "launch_error_tag", "mc_skips_drain", "occmo3_by_count", "occmo3_by_occupancy",
     "occmo3_declined", "parked", "pc_kept_launch", "pc_kept_restore", "pca_done_in_kill_race",
@@ -379,6 +388,7 @@ private:
   void takeStatus(const Status &s);
   void takeMigDone(const MigDone &m);
   void takeReady(unsigned w, bool syu);
+  void takeWake(unsigned w, bool timed);
   void takeZeroDone(unsigned base);
   void takeDrain(unsigned level);
   void takeAcks(const In &in);
@@ -442,6 +452,8 @@ private:
   std::vector<std::function<void()>> post_;
   std::vector<std::function<void(Out &)>> late_;
   int demoted_now_ = -1;                ///< the warp demoted this cycle (G1)
+  uint32_t freed_now_ = 0;              ///< contexts gone FREE this cycle (rau_dcu_clr)
+  bool mc_freed_ = false;               ///< a machine check's end this cycle: clear all
   uint32_t at_set_ = 0;                 ///< CCV_RAU_DEMOTE=at: warps still to demote
   uint32_t latched_stale_ = 0;          ///< latch-stale-ready (a negative control)
   /// MIU readies owed to a context for its provisional restores: MIU sends
