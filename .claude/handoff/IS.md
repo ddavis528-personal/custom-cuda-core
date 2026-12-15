@@ -60,7 +60,8 @@ Daily sweep runs --check; on exit 1 ask Daniel again, never reinstall unasked.
 
 ## State
 Settled state, sweep by sweep: IS/history.md (grep it).
-- Core: SWEEP-8 source 86671343e merged (FF), gate push pending. Compiler: CP +3 merged, verify pending.
+- Core: SWEEP-8 source 86671343e merged, pushed dc7b929ac. Compiler: CP +3 merged, pushed 263abd5.
+- Session home reinstalled with Daniel's approval after SWEEP-8 (IS window 150k); --check ok.
 - O-96 (host-only prefetcher knobs) in the compiler pin (TI-787); no reply yet to re:MA-73.
 
 ## Open work (most urgent first)
