@@ -675,7 +675,7 @@ fi
 # range check, a separate obligation from the reserved-field zero checks,
 # must name it, and the instruction must not retire.
 run srd-selector
-if grep -q "^CHECK dec: seq 2 srd selector 4 is unallocated" "$B/kernel_srd-selector.log" &&
+if grep -q "^CHECK dec: seq 2 srd selector 8 is unallocated" "$B/kernel_srd-selector.log" &&
    [ "$(field "$B/kernel_srd-selector.log" retired)" != 17 ]; then
   say "--break srd-selector: DEC's range check" "PASS"
 else
@@ -1031,6 +1031,7 @@ localsp local_form=12 window_fill=0 pred_xfer=4 frame_lookups=0
 privwin priv_form=17 priv_fault=0
 rope local_form=44 frame_lookups=0
 fence fence=1 fence_wait>0
+wait   split=0 redirect=0
 addrhigh addr_fault=1 fault=1 kill=1
 addrneg addr_fault=1 fault=1 kill=1
 addrlimit addr_fault=0 fault=0

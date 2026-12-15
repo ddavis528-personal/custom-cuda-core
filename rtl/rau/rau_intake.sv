@@ -169,8 +169,10 @@ module rau_intake #(
     rsts_cr02h_n <= rst_cr01h_n;
     rsto_cr02h_n <= rst_cr01h_n;
   end
-  wire rst_r02h   = !rsts_cr02h_n;
-  wire o_rst_r02h = !rsto_cr02h_n;
+  logic rst_r02h;
+  assign rst_r02h = !rsts_cr02h_n;
+  logic o_rst_r02h;
+  assign o_rst_r02h = !rsto_cr02h_n;
 
   // ---- Lead captures (1 flop each, ungated, D from the input; WA-33) ----
   logic cfgc_ca01h, gvc_ca01h;
@@ -189,7 +191,8 @@ module rau_intake #(
   logic [WDT-1:0] dt_q_ca02h;
   logic [WPT-1:0] pt_q_ca02h;
   (* keep *) logic [WAS-1:0] asid_q_ca02h, asido_q_ca02h;   // asido: the output's copy
-  wire cfg_en_ca02h = cfgc_ca01h;
+  logic cfg_en_ca01h;
+  assign cfg_en_ca01h = cfgc_ca01h;
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) begin
       le_q_ca02h   <= 1'b0;
@@ -197,7 +200,7 @@ module rau_intake #(
       pt_q_ca02h   <= WPT'(PT_RST);
       asid_q_ca02h <= '0;
       asido_q_ca02h <= '0;
-    end else if (cfg_en_ca02h) begin
+    end else if (cfg_en_ca01h) begin
       le_q_ca02h   <= le_ca01h;
       dt_q_ca02h   <= dt_ca01h;
       pt_q_ca02h   <= pt_ca01h;
@@ -213,12 +216,18 @@ module rau_intake #(
   // ---- rau_kill's flops, decoded (in), and their captures (cap) ----------
   // in: what the model did at the cycle before's end. cap: the same a cycle
   // later, which writes the entry control (CG-5).
-  wire       khost_in_ca02h  = kkind_ca01h == 3'b000;
-  wire       kmc_in_ca02h    = kkind_ca01h[2];
-  wire [1:0] kcz_in_ca02h    = kmc_in_ca02h ? 2'd2 : khost_in_ca02h ? 2'd0 : 2'd1;
-  wire       knh_in_ca02h    = kv_ca01h & (|kkind_ca01h);   // a fault or machine check registered
-  wire       kgnh_ca02h      = (kv_ca01h & !khost_in_ca02h) | (!kv_ca01h & kwait_ca01h & (krk_ca01h != 2'd0));
-  wire [1:0] kgcz_ca02h      = kv_ca01h ? kcz_in_ca02h : krk_ca01h;   // the running kill's kind
+  logic       khost_in_ca01h;
+  assign khost_in_ca01h = kkind_ca01h == 3'b000;
+  logic       kmc_in_ca01h;
+  assign kmc_in_ca01h = kkind_ca01h[2];
+  logic [1:0] kcz_in_ca01h;
+  assign kcz_in_ca01h = kmc_in_ca01h ? 2'd2 : khost_in_ca01h ? 2'd0 : 2'd1;
+  logic       knh_in_ca01h;   // a fault or machine check registered
+  assign knh_in_ca01h = kv_ca01h & (|kkind_ca01h);
+  logic       kgnh_ca01h;
+  assign kgnh_ca01h = (kv_ca01h & !khost_in_ca01h) | (!kv_ca01h & kwait_ca01h & (krk_ca01h != 2'd0));
+  logic [1:0] kgcz_ca01h;   // the running kill's kind
+  assign kgcz_ca01h = kv_ca01h ? kcz_in_ca01h : krk_ca01h;
   logic           kvc_ca02h, hk0c_ca02h, kendc_ca02h;
   logic [2:0]     kindc_ca02h;
   logic [NG-1:0]  kphc_ca02h;
@@ -239,9 +248,12 @@ module rau_intake #(
     kphc_ca02h  <= kph_ca01h[NG-1:0];
     krkc_ca02h  <= krk_ca01h;
   end
-  wire       khost_c_ca02h = kindc_ca02h == 3'b000;
-  wire       kmc_c_ca02h   = kindc_ca02h[2];
-  wire [1:0] kcz_c_ca02h   = kmc_c_ca02h ? 2'd2 : khost_c_ca02h ? 2'd0 : 2'd1;
+  logic       khost_c_ca02h;
+  assign khost_c_ca02h = kindc_ca02h == 3'b000;
+  logic       kmc_c_ca02h;
+  assign kmc_c_ca02h = kindc_ca02h[2];
+  logic [1:0] kcz_c_ca02h;
+  assign kcz_c_ca02h = kmc_c_ca02h ? 2'd2 : khost_c_ca02h ? 2'd0 : 2'd1;
 
   // ---- The grid table ------------------------------------------------------
   (* keep *) logic [WT-1:0] tag_q_ca02h [NG];
@@ -304,7 +316,8 @@ module rau_intake #(
   // (WA-33, the kill): the ready bits and the send's kind read these.
   logic [NG-1:0]   nr_kset_ca02h, nr_ink_ca02h;
   logic [2*NG-1:0] nr_kc_ca02h;
-  wire evacc_ca02h = sel_q_ca02h[NG] & (gpk_q_ca02h == EV_ACC);
+  logic evacc_ca02h;
+  assign evacc_ca02h = sel_q_ca02h[NG] & (gpk_q_ca02h == EV_ACC);
   always_comb
     for (int e = 0; e < NG; e++) begin
       logic [4:0] s;
@@ -330,7 +343,8 @@ module rau_intake #(
     end
   // live and asent move only at a write or a send; the kill marks at a
   // kill's start or end too.
-  wire lv_en_ca02h  = (|sel_q_ca02h) | wrc_q_ca02h;
+  logic lv_en_ca02h;
+  assign lv_en_ca02h = (|sel_q_ca02h) | wrc_q_ca02h;
   // The marks move at a kill's start with an entry live (marks() reads
   // live_q: they apply before the write and the send), at a kill's end with
   // one live or in kill, or when a send clears an entry that holds one. A
@@ -340,7 +354,8 @@ module rau_intake #(
   always_comb
     for (int e = 0; e < NG; e++)
       mk_ca02h[e] = kset_q_ca02h[e] | ink_q_ca02h[e] | (|kc_q_ca02h[2*e +: 2]);
-  wire ctl_en_ca02h = (|(sel_q_ca02h[NG-1:0] & mk_ca02h)) |
+  logic ctl_en_ca02h;
+  assign ctl_en_ca02h = (|(sel_q_ca02h[NG-1:0] & mk_ca02h)) |
                       ((kvc_ca02h | hk0c_ca02h) & (|live_q_ca02h)) |
                       (kendc_ca02h & (|(live_q_ca02h | ink_q_ca02h)));
   always_ff @(posedge rau_core_clk) begin
@@ -379,25 +394,37 @@ module rau_intake #(
   logic                      ald_q_ca03h;     // acc_ld's flop
 
   // The pending event's entry is held from beat 0.
-  wire [NG-1:0] evres_ca02h = (ev_v_q_ca02h | wmc_q_ca02h) ? NG'(1) << eve_q_ca02h : '0;
-  wire [NG-1:0] free_ca02h  = ~eff_live_ca02h & ~evres_ca02h;
-  wire [NG-1:0] pick_ca02h  = free_ca02h & ~(free_ca02h - NG'(1));   // the lowest
-  wire take_ca02h = gvc_ca01h & (stg_q_ca02h | !dead_ca01h);
-  wire b0_ca02h   = take_ca02h & !stg_q_ca02h;            // a stage opens
+  logic [NG-1:0] evres_ca02h;
+  assign evres_ca02h = (ev_v_q_ca02h | wmc_q_ca02h) ? NG'(1) << eve_q_ca02h : '0;
+  logic [NG-1:0] free_ca02h;
+  assign free_ca02h = ~eff_live_ca02h & ~evres_ca02h;
+  logic [NG-1:0] pick_ca02h;   // the lowest
+  assign pick_ca02h = free_ca02h & ~(free_ca02h - NG'(1));
+  logic take_ca02h;
+  assign take_ca02h = gvc_ca01h & (stg_q_ca02h | !dead_ca01h);
+  logic b0_ca02h;            // a stage opens
+  assign b0_ca02h = take_ca02h & !stg_q_ca02h;
   // The stage's fields load at every beat 0, one dropped under dead
   // included: they are read only while a stage is open (CG-5: dead is an
   // input, so it steers only the stage bit's D).
-  wire b0w_ca02h  = gvc_ca01h & !stg_q_ca02h;
-  wire bl_ca02h   = gvc_ca01h & stg_q_ca02h & nb_q_ca02h[NB-1];
-  wire [NG-1:0] wsel_ca02h = stg_q_ca02h ? se_q_ca02h : pick_ca02h;
-  wire [NB-1:0] bsel_ca02h = stg_q_ca02h ? nb_q_ca02h : NB'(1);
+  logic b0w_ca02h;
+  assign b0w_ca02h = gvc_ca01h & !stg_q_ca02h;
+  logic bl_ca02h;
+  assign bl_ca02h = gvc_ca01h & stg_q_ca02h & nb_q_ca02h[NB-1];
+  logic [NG-1:0] wsel_ca02h;
+  assign wsel_ca02h = stg_q_ca02h ? se_q_ca02h : pick_ca02h;
+  logic [NB-1:0] bsel_ca02h;
+  assign bsel_ca02h = stg_q_ca02h ? nb_q_ca02h : NB'(1);
 
   // The stage kill as of t: set at beat 0 by a fault or machine-check kill
   // running, and by one registered while staging (the latest cause wins).
-  wire       skill_e_ca02h = skill_q_ca02h | (stg_q_ca02h & knh_in_ca02h);
-  wire [1:0] skc_e_ca02h   = (stg_q_ca02h & knh_in_ca02h) ? {kkind_ca01h[2], !kkind_ca01h[2]} : skc_q_ca02h;
-  wire stg_en_ca02h = gvc_ca01h | stg_q_ca02h;
-  wire [3:0] stg_e0_ca01h;
+  logic       skill_e_ca02h;
+  assign skill_e_ca02h = skill_q_ca02h | (stg_q_ca02h & knh_in_ca01h);
+  logic [1:0] skc_e_ca02h;
+  assign skc_e_ca02h = (stg_q_ca02h & knh_in_ca01h) ? {kkind_ca01h[2], !kkind_ca01h[2]} : skc_q_ca02h;
+  logic stg_en_ca02h;
+  assign stg_en_ca02h = gvc_ca01h | stg_q_ca02h;
+  logic [3:0] stg_e0_ca01h;
   assign stg_e0_ca01h[0] = gdata_ca01h[26:16] == '0 || gdata_ca01h[26:16] > WTH'(TMAX);
   assign stg_e0_ca01h[1] = gdata_ca01h[42:32] > WGR'(GMAX);
   assign stg_e0_ca01h[2] = gdata_ca01h[31:27] > WBC'(BMAX);
@@ -428,16 +455,17 @@ module rau_intake #(
   end
   // The beat counter and acc_ld move only at a beat (gvc): without one,
   // nb_d is nb_q and stg_d is stg_q, so ald_q (= stg_q & nb_q[NB-1]) holds.
-  wire nbg_en_ca02h = gvc_ca01h;
+  logic nbg_en_ca01h;
+  assign nbg_en_ca01h = gvc_ca01h;
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) begin
       ald_q_ca03h <= 1'b0;
-    end else if (nbg_en_ca02h) begin
+    end else if (nbg_en_ca01h) begin
       ald_q_ca03h <= stg_d_ca02h & nb_d_ca02h[NB-1];
     end
   end
   always_ff @(posedge rau_core_clk) begin
-    if (nbg_en_ca02h) begin
+    if (nbg_en_ca01h) begin
       nb_q_ca02h <= nb_d_ca02h;
     end
   end
@@ -450,8 +478,8 @@ module rau_intake #(
     if (stg_en_ca02h) begin
       if (b0w_ca02h) begin
         se_q_ca02h    <= pick_ca02h;
-        skill_q_ca02h <= kgnh_ca02h;
-        skc_q_ca02h   <= kgcz_ca02h;
+        skill_q_ca02h <= kgnh_ca01h;
+        skc_q_ca02h   <= kgcz_ca01h;
         sgt_q_ca02h   <= gdata_ca01h[WT-1:0];
         sgto_q_ca02h  <= gdata_ca01h[WT-1:0];
         sas_q_ca02h   <= gdata_ca01h[8 +: WAS];
@@ -560,22 +588,28 @@ module rau_intake #(
   // in this cycle (takeCfg before takeBeat).
   // (Under dead an open stage always has its stage kill, set by the machine
   // check, so the model's !dead here never decides.)
-  wire hs_now_ca02h = cfgc_ca01h & kreq_ca01h & (kgrid_ca01h != {WT{1'b1}}) &
+  logic hs_now_ca02h;
+  assign hs_now_ca02h = cfgc_ca01h & kreq_ca01h & (kgrid_ca01h != {WT{1'b1}}) &
                       (kgrid_ca01h == sgt_q_ca02h);
   // The decision, from flops but for four late inputs, each picked last
   // (Shannon): the host kill of the staged tag requested in this cycle
   // (hs_now, from CRU's boundary flop), the asid check against cfg's asid of
   // this cycle, and, outermost, a fault or machine check registered at the
   // cycle before's end (knh, rau_kill's flop).
-  wire kns_ca02h  = stg_q_ca02h & knh_in_ca02h;
-  wire mcw_ca01h  = kwait_ca01h & (krk_ca01h == 2'd2);         // a machine check waits for acks
-  wire mcr_ca02h  = (kv_ca01h & kmc_in_ca02h) | mcw_ca01h;     // a machine check runs
+  logic kns_ca02h;
+  assign kns_ca02h = stg_q_ca02h & knh_in_ca01h;
+  logic mcw_ca01h;         // a machine check waits for acks
+  assign mcw_ca01h = kwait_ca01h & (krk_ca01h == 2'd2);
+  logic mcr_ca01h;     // a machine check runs
+  assign mcr_ca01h = (kv_ca01h & kmc_in_ca01h) | mcw_ca01h;
   logic [NG-1:0] dup_ca02h;
   always_comb
     for (int e = 0; e < NG; e++) dup_ca02h[e] = eff_live_ca02h[e] & (tag_q_ca02h[e] == sgt_q_ca02h);
   // cause 3, a tag RAU cannot take: a live one, or the machine check's all ones
-  wire [3:0] erre_ca02h = {(|dup_ca02h) | str_q_ca02h, e0_q_ca02h[2], e0_q_ca02h[1], e0_q_ca02h[0]};
-  wire amm_ca02h = cfgc_ca01h ? (sas_q_ca02h != asid_ca01h) : (sas_q_ca02h != asid_q_ca02h);
+  logic [3:0] erre_ca02h;
+  assign erre_ca02h = {(|dup_ca02h) | str_q_ca02h, e0_q_ca02h[2], e0_q_ca02h[1], e0_q_ca02h[0]};
+  logic amm_ca02h;
+  assign amm_ca02h = cfgc_ca01h ? (sas_q_ca02h != asid_ca01h) : (sas_q_ca02h != asid_q_ca02h);
   // {kind, cause, waits for the machine check's end}, for ph and the asid check.
   function automatic logic [5:0] dec(input logic ph, input logic amm, input logic skill,
                                      input logic [1:0] skc, input logic [3:0] erre);
@@ -592,17 +626,28 @@ module rau_intake #(
     c   = kil ? 3'(kc) : (|err) ? de : 3'd0;
     dec = {k, c, kil & (kc == 2'd2)};   // ANDed with a machine check running last
   endfunction
-  wire [5:0] d00_ca02h = dec(kph_ca01h[NG], '0, skill_q_ca02h, skc_q_ca02h, erre_ca02h);
-  wire [5:0] d01_ca02h = dec(kph_ca01h[NG], '1, skill_q_ca02h, skc_q_ca02h, erre_ca02h);
-  wire [5:0] d10_ca02h = dec('1,          '0, skill_q_ca02h, skc_q_ca02h, erre_ca02h);
-  wire [5:0] d11_ca02h = dec('1,          '1, skill_q_ca02h, skc_q_ca02h, erre_ca02h);
-  wire [5:0] da0_ca02h = hs_now_ca02h ? d10_ca02h : d00_ca02h;
-  wire [5:0] da1_ca02h = hs_now_ca02h ? d11_ca02h : d01_ca02h;
-  wire [5:0] dd_ca02h  = amm_ca02h ? da1_ca02h : da0_ca02h;
-  wire [1:0] dkc1_ca01h  = {kkind_ca01h[2], !kkind_ca01h[2]};   // with kns: fault 1, machine check 2
-  wire [1:0] dk_ca02h    = kns_ca02h ? EV_KILL : dd_ca02h[5:4];
-  wire [2:0] dc_ca02h    = kns_ca02h ? 3'(dkc1_ca01h) : dd_ca02h[3:1];
-  wire       dwmc_ca02h  = kns_ca02h ? kkind_ca01h[2] : (dd_ca02h[0] & mcr_ca02h);
+  logic [5:0] d00_ca02h;
+  assign d00_ca02h = dec(kph_ca01h[NG], '0, skill_q_ca02h, skc_q_ca02h, erre_ca02h);
+  logic [5:0] d01_ca02h;
+  assign d01_ca02h = dec(kph_ca01h[NG], '1, skill_q_ca02h, skc_q_ca02h, erre_ca02h);
+  logic [5:0] d10_ca02h;
+  assign d10_ca02h = dec('1,          '0, skill_q_ca02h, skc_q_ca02h, erre_ca02h);
+  logic [5:0] d11_ca02h;
+  assign d11_ca02h = dec('1,          '1, skill_q_ca02h, skc_q_ca02h, erre_ca02h);
+  logic [5:0] da0_ca02h;
+  assign da0_ca02h = hs_now_ca02h ? d10_ca02h : d00_ca02h;
+  logic [5:0] da1_ca02h;
+  assign da1_ca02h = hs_now_ca02h ? d11_ca02h : d01_ca02h;
+  logic [5:0] dd_ca02h;
+  assign dd_ca02h = amm_ca02h ? da1_ca02h : da0_ca02h;
+  logic [1:0] dkc1_ca01h;   // with kns: fault 1, machine check 2
+  assign dkc1_ca01h = {kkind_ca01h[2], !kkind_ca01h[2]};
+  logic [1:0] dk_ca02h;
+  assign dk_ca02h = kns_ca02h ? EV_KILL : dd_ca02h[5:4];
+  logic [2:0] dc_ca02h;
+  assign dc_ca02h = kns_ca02h ? 3'(dkc1_ca01h) : dd_ca02h[3:1];
+  logic       dwmc_ca02h;
+  assign dwmc_ca02h = kns_ca02h ? kkind_ca01h[2] : (dd_ca02h[0] & mcr_ca01h);
   logic [WGE-1:0] dse_ca02h;
   always_comb begin
     dse_ca02h = '0;
@@ -617,13 +662,20 @@ module rau_intake #(
   // fields load only at the last beat.
   logic       cv_q_ca02h;
   logic [1:0] cvc_q_ca02h;
-  wire conv_ca02h  = evw_q_ca02h & knh_in_ca02h;
-  wire evval_ca02h = ev_v_q_ca02h;
-  wire rel_ca02h   = wmc_q_ca02h & kend_ca01h & (krk_ca01h == 2'd2);   // valid from the next cycle
-  wire [1:0] evk_e_ca02h = (conv_ca02h | cv_q_ca02h) ? EV_KILL : evk_q_ca02h;
-  wire [1:0] cvd_ca01h   = {kkind_ca01h[2], !kkind_ca01h[2]};
-  wire [2:0] evc_e_ca02h = conv_ca02h ? 3'(cvd_ca01h) : cv_q_ca02h ? 3'(cvc_q_ca02h) : evc_q_ca02h;
-  wire write_ca02h = evw_q_ca02h & !conv_ca02h;
+  logic conv_ca02h;
+  assign conv_ca02h = evw_q_ca02h & knh_in_ca01h;
+  logic evval_ca02h;
+  assign evval_ca02h = ev_v_q_ca02h;
+  logic rel_ca02h;   // valid from the next cycle
+  assign rel_ca02h = wmc_q_ca02h & kend_ca01h & (krk_ca01h == 2'd2);
+  logic [1:0] evk_e_ca02h;
+  assign evk_e_ca02h = (conv_ca02h | cv_q_ca02h) ? EV_KILL : evk_q_ca02h;
+  logic [1:0] cvd_ca01h;
+  assign cvd_ca01h = {kkind_ca01h[2], !kkind_ca01h[2]};
+  logic [2:0] evc_e_ca02h;
+  assign evc_e_ca02h = conv_ca02h ? 3'(cvd_ca01h) : cv_q_ca02h ? 3'(cvc_q_ca02h) : evc_q_ca02h;
+  logic write_ca02h;
+  assign write_ca02h = evw_q_ca02h & !conv_ca02h;
 
   // ---- grid_evt (decideGridEvt) -----------------------------------------------
   // An entry's done or killed is decided a cycle ahead into its ready bit,
@@ -632,7 +684,8 @@ module rau_intake #(
   // hk0 or kend in d) masks every ready bit's write in d: the entry is read
   // again in d + 1 with the kill's marks in (WA-33, the kill).
   logic [NG-1:0] cand_ca02h, rdy_q_ca02h;
-  wire rawk_ca01h = kv_ca01h | hk0_ca01h | kend_ca01h;
+  logic rawk_ca01h;
+  assign rawk_ca01h = kv_ca01h | hk0_ca01h | kend_ca01h;
   always_comb
     for (int e = 0; e < NG; e++) begin
       logic nlv, fresh;
@@ -642,8 +695,10 @@ module rau_intake #(
                       ((!nr_kset_ca02h[e] & (zero_q_ca02h[e] | (exh_ca01h[e] & nol_ca01h[e] & !fresh))) |
                        (nr_kset_ca02h[e] & !nr_ink_ca02h[e] & (nlv | (nr_kc_ca02h[2*e +: 2] == 2'd2))));
     end
-  wire [NG-1:0] low_ca02h = rdy_q_ca02h & ~(rdy_q_ca02h - NG'(1));
-  wire anyc_ca02h = |rdy_q_ca02h;
+  logic [NG-1:0] low_ca02h;
+  assign low_ca02h = rdy_q_ca02h & ~(rdy_q_ca02h - NG'(1));
+  logic anyc_ca02h;
+  assign anyc_ca02h = |rdy_q_ca02h;
   logic lk_ca02h;
   logic [1:0] lkc_ca02h;
   always_comb begin
@@ -658,16 +713,22 @@ module rau_intake #(
   // want from two kept flops (cr_src's want at 7): any ready bit, and the
   // event's valid.
   (* keep *) logic anyr_q_ca02h, evvw_q_ca02h;
-  wire want_ca02h = anyr_q_ca02h | evvw_q_ca02h;
+  logic want_ca02h;
+  assign want_ca02h = anyr_q_ca02h | evvw_q_ca02h;
   logic go_ca02h;
-  wire [NG:0] seld_ca02h = !go_ca02h ? '0 : anyc_ca02h ? (NG+1)'(low_ca02h) : (NG+1)'(1) << NG;
-  wire [1:0]  gpkd_ca02h = anyc_ca02h ? (lk_ca02h ? EV_KILL : EV_DONE) : evk_e_ca02h;
-  wire [2:0]  gpcd_ca02h = anyc_ca02h ? (lk_ca02h ? 3'(lkc_ca02h) : '0) : evc_e_ca02h;
-  wire go_ev_ca02h = go_ca02h & !anyc_ca02h;
+  logic [NG:0] seld_ca02h;
+  assign seld_ca02h = !go_ca02h ? '0 : anyc_ca02h ? (NG+1)'(low_ca02h) : (NG+1)'(1) << NG;
+  logic [1:0]  gpkd_ca02h;
+  assign gpkd_ca02h = anyc_ca02h ? (lk_ca02h ? EV_KILL : EV_DONE) : evk_e_ca02h;
+  logic [2:0]  gpcd_ca02h;
+  assign gpcd_ca02h = anyc_ca02h ? (lk_ca02h ? 3'(lkc_ca02h) : '0) : evc_e_ca02h;
+  logic go_ev_ca02h;
+  assign go_ev_ca02h = go_ca02h & !anyc_ca02h;
   // A send needs want: without it, and with no send held, sel holds 0. The
   // payload's kind and cause share the gate: they are read in the cycle
   // after go, before the edge that could reload them.
-  wire sel_en_ca02h = want_ca02h | (|sel_q_ca02h);
+  logic sel_en_ca02h;
+  assign sel_en_ca02h = want_ca02h | (|sel_q_ca02h);
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) begin
       sel_q_ca02h  <= '0;
@@ -736,7 +797,8 @@ module rau_intake #(
       wmc_q_ca02h  <= bl_ca02h ?  dwmc_ca02h : (wmc_q_ca02h & !rel_ca02h);
     end
   end
-  wire evw_en_ca02h = bl_ca02h | evw_q_ca02h;
+  logic evw_en_ca02h;
+  assign evw_en_ca02h = bl_ca02h | evw_q_ca02h;
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) begin
       evw_q_ca02h <= 1'b0;
@@ -746,11 +808,13 @@ module rau_intake #(
       cv_q_ca02h  <= !bl_ca02h & conv_ca02h;
     end
   end
-  wire cvc_en_ca02h = evw_q_ca02h;
+  logic cvc_en_ca02h;
+  assign cvc_en_ca02h = evw_q_ca02h;
   always_ff @(posedge rau_core_clk) begin
     if (cvc_en_ca02h) cvc_q_ca02h <= cvd_ca01h;
   end
-  wire evl_en_ca02h = bl_ca02h;
+  logic evl_en_ca02h;
+  assign evl_en_ca02h = bl_ca02h;
   always_ff @(posedge rau_core_clk) begin
     if (evl_en_ca02h) begin
       evk_q_ca02h <= dk_ca02h;
@@ -764,8 +828,10 @@ module rau_intake #(
   // write's cycle; a fault or machine check rau_admit sees in the same cycle
   // drops it there, as here).
   (* keep *) logic acco_q_ca02h;
-  wire acw_en_ca02h = evw_q_ca02h | wrc_q_ca02h | gvc_ca01h | acco_q_ca02h;
-  wire wre_en_ca02h = evw_q_ca02h;
+  logic acw_en_ca02h;
+  assign acw_en_ca02h = evw_q_ca02h | wrc_q_ca02h | gvc_ca01h | acco_q_ca02h;
+  logic wre_en_ca02h;
+  assign wre_en_ca02h = evw_q_ca02h;
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) begin
       wrc_q_ca02h  <= 1'b0;
@@ -793,9 +859,12 @@ module rau_intake #(
   // (a mark only sets it, so the sets are ORed in).
   // An entry this cycle writes or accepts is not live yet, so no kill of
   // the cycle before takes it: gkset reads M(d)'s live less the send.
-  wire stnh_ca01h = (kv_ca01h | hk0_ca01h) & (|kkind_ca01h);    // a fault or machine check started
-  wire sth_ca01h  = (kv_ca01h | hk0_ca01h) & !(|kkind_ca01h);   // a host kill started
-  wire endm_ca01h = kend_ca01h & (krk_ca01h == 2'd2);           // a machine check ended
+  logic stnh_ca01h;    // a fault or machine check started
+  assign stnh_ca01h = (kv_ca01h | hk0_ca01h) & (|kkind_ca01h);
+  logic sth_ca01h;   // a host kill started
+  assign sth_ca01h = (kv_ca01h | hk0_ca01h) & !(|kkind_ca01h);
+  logic endm_ca01h;           // a machine check ended
+  assign endm_ca01h = kend_ca01h & (krk_ca01h == 2'd2);
   logic [NG-1:0] kraw_ca02h;
   always_comb
     for (int e = 0; e < NG; e++)
@@ -825,9 +894,16 @@ module rau_intake #(
     fsq_q_ca02h <= fsel_ca01h;
     msq_q_ca02h <= msel_ca01h;
   end
-  wire [NG-1:0] fsp_q_ca02h = fsq_q_ca02h, fsl_q_ca02h = fsq_q_ca02h, fsh_q_ca02h = fsq_q_ca02h;
-  wire [NG-1:0] mlb_q_ca02h = msq_q_ca02h, mcb_q_ca02h = msq_q_ca02h, mcl_q_ca02h = msq_q_ca02h,
-                mlo_q_ca02h = msq_q_ca02h;
+  logic [NG-1:0] fsp_q_ca02h, fsl_q_ca02h, fsh_q_ca02h;
+  assign fsp_q_ca02h = fsq_q_ca02h;
+  assign fsl_q_ca02h = fsq_q_ca02h;
+  assign fsh_q_ca02h = fsq_q_ca02h;
+  logic [NG-1:0] mlb_q_ca02h, mcb_q_ca02h, mcl_q_ca02h,
+                mlo_q_ca02h;
+  assign mlb_q_ca02h = msq_q_ca02h;
+  assign mcb_q_ca02h = msq_q_ca02h;
+  assign mcl_q_ca02h = msq_q_ca02h;
+  assign mlo_q_ca02h = msq_q_ca02h;
   always_comb begin
     fpc_ca02h  = '0;
     fclo_ca02h = '0;

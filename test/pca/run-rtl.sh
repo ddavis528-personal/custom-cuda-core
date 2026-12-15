@@ -16,15 +16,21 @@
 #       CCV_MUT_DIV_DROP_KEEPS_CREDIT (a drop returns no credit): the bench
 #       must report a mismatch before any assertion.
 #   pca_eng: test/pca/eng_tb.cpp, built a step at a time (the partition's
-#     section 6). Step 1, the demotion's write side: the model's own runs
-#     under Config::rx (pca-test --row-trace, demotions alone), every SRAM
-#     write (bank, address, the encoded word) and every rcu_pca_mig credit
-#     in its cycle.
+#     section 6). Steps 1 and 2, the demotion's write side and the
+#     restore's read side: the model's own runs under Config::rx
+#     (pca-test --row-trace, demotions and restores, no kill), every SRAM
+#     write and read (bank, address, the encoded word), every rcu_pca_mig
+#     credit, every pca_rcu_mig row and pca_fet_mig state sent with its
+#     payload, and every ECC event, each in its cycle. Bins: a row landing
+#     in its command's cycle (with_cmd), a row and a state sent, a ce and
+#     a ue, summed over the traces.
 #     - mutants CCV_MUT_ENG_NO_BUSY (a bank written the cycle after an
 #       access), CCV_MUT_ENG_Q2_LATE (a row placed by Q2 written a cycle
 #       late), CCV_MUT_ENG_Q2_EARLY (a row landing with its command written
-#       in its landing cycle from the wire, WA re:PI-23 (2)) and
-#       CCV_MUT_ENG_CREDIT_AT_LAND (the credit as the row lands):
+#       in its landing cycle from the wire, WA re:PI-23 (2)),
+#       CCV_MUT_ENG_CREDIT_AT_LAND (the credit as the row lands),
+#       CCV_MUT_ENG_SYN_BANK (the syndrome from the word a stage on) and
+#       CCV_MUT_ENG_ECC_FIX_LATE (the fix from the syndrome being formed):
 #       the bench must report a mismatch first, on some trace.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
@@ -85,7 +91,7 @@ for m in CCV_MUT_DIV_NO_CLEAR CCV_MUT_DIV_DROP_KEEPS_CREDIT; do
 done
 # ---- pca_eng ----------------------------------------------------------------
 R=$B/row-traces; rm -rf "$R"; mkdir -p "$R"
-if "$B/pca-test" --row-trace "$R" 10 demote >"$B/pca-test.rtrace.log" 2>&1; then
+if "$B/pca-test" --row-trace "$R" 10 restore >"$B/pca-test.rtrace.log" 2>&1; then
   say "pca-test --row-trace" "$(ls "$R"/*.trace | wc -l) traces"
 else
   say "pca-test --row-trace" "FAIL ($B/pca-test.rtrace.log)"; fail=1
@@ -94,24 +100,29 @@ u=pca_eng
 if ! test/pca/cg-build.sh $u "$B/$u" >"$B/$u.build.log" 2>&1; then
   say "$u" "FAIL (build; $B/$u.build.log)"; exit 1
 fi
-n=0 bad=0 checks=0 wc=0
+n=0 bad=0 checks=0 wc=0 ns=0 nf=0 nce=0 nue=0
+cnt() { grep -oE "(^| )$1 [0-9]+" "$2" | head -1 | awk '{print $NF}'; }
 for f in "$R"/*.trace; do
   [ -e "$f" ] || continue
   n=$((n + 1)); l="$B/$u.$(basename "$f" .trace).log"
   if "$B/$u/tb" --trace "$f" >"$l" 2>&1 && ok "$l"; then
     checks=$((checks + $(grep -o '[0-9]* checks' "$l" | head -1 | cut -d' ' -f1)))
-    wc=$((wc + $(grep -o 'with_cmd [0-9]*' "$l" | head -1 | cut -d' ' -f2)))
+    wc=$((wc + $(cnt with_cmd "$l"))); ns=$((ns + $(cnt sends "$l"))); nf=$((nf + $(cnt states "$l")))
+    nce=$((nce + $(cnt ce "$l"))); nue=$((nue + $(cnt ue "$l")))
   else
     bad=$((bad + 1)); say "$u trace $(basename "$f")" "FAIL ($l)"; fail=1
   fi
 done
-# Bin with_cmd: some trace has a row landing in its command's cycle.
-if [ "$n" -ge 20 ] && [ "$bad" = 0 ] && [ "$wc" -ge 1 ]; then
-  say "$u traces" "PASS ($n traces, $checks checks, with_cmd $wc)"
+# The bins, each at least once over the traces.
+bins="with_cmd $wc, sends $ns, states $nf, ce $nce, ue $nue"
+if [ "$n" -ge 30 ] && [ "$bad" = 0 ] && [ "$wc" -ge 1 ] && [ "$ns" -ge 1 ] && [ "$nf" -ge 1 ] &&
+   [ "$nce" -ge 1 ] && [ "$nue" -ge 1 ]; then
+  say "$u traces" "PASS ($n traces, $checks checks; $bins)"
 else
-  say "$u traces" "FAIL ($bad of $n failed; at least 20 wanted; with_cmd $wc)"; fail=1
+  say "$u traces" "FAIL ($bad of $n failed; at least 30 wanted; $bins)"; fail=1
 fi
-for m in CCV_MUT_ENG_NO_BUSY CCV_MUT_ENG_Q2_LATE CCV_MUT_ENG_Q2_EARLY CCV_MUT_ENG_CREDIT_AT_LAND; do
+for m in CCV_MUT_ENG_NO_BUSY CCV_MUT_ENG_Q2_LATE CCV_MUT_ENG_Q2_EARLY CCV_MUT_ENG_CREDIT_AT_LAND \
+         CCV_MUT_ENG_SYN_BANK CCV_MUT_ENG_ECC_FIX_LATE; do
   caught=""
   if test/pca/cg-build.sh $u "$B/$u.$m" "$m" >"$B/$u.$m.build.log" 2>&1; then
     for f in "$R"/*.trace; do

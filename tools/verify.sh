@@ -164,6 +164,11 @@ run "derived params refuse drift" python3 tools/gen-params.py --selftest
 run "generate opcode table" python3 tools/gen-ops.py
 run "opcode table stable"   python3 tools/gen-ops.py --check
 run "opcode table refuses a moved row" python3 tools/gen-ops.py --selftest
+# The CSR map (Q-59; AR 519-521, TI-800..805): ccv_csr_pkg and ccv_csr.h
+# from params/csr_map.json, each window's words, fields, access and reset.
+run "generate csr map"      python3 tools/gen-csr.py
+run "csr map stable"        python3 tools/gen-csr.py --check
+run "csr map refuses a bad word" python3 tools/gen-csr.py --selftest
 run "ISA-sourced params match the pinned ISA" python3 tools/check-isa-params.py
 run "ISA params that should fail do" python3 tools/check-isa-params.py --selftest
 run "interfaces stable"     python3 tools/gen-interfaces.py --check
@@ -668,6 +673,27 @@ apart_busy() {
   done
   return 1
 }
+# Sections never beside a heavy unit (MI-199): tools/heavy-units.json's
+# "off_heavy", under CCV_HEAVY_SERIAL. Each holds the heavy-unit lock shared
+# for its whole run (gate-apart.py hold, through the lock's turnstile, as a
+# light unit of check-cg does), so a heavy unit and it wait for each other
+# while light units and other sections go on beside it. check-cg writes each
+# heavy unit's exclusive hold to $CCV_HEAVY_SPANS, the hold its own span.
+OFF_HEAVY=$(python3 tools/gate-apart.py off-heavy) || { echo "verify: no off_heavy list"; exit 2; }
+export CCV_HEAVY_SPANS="$PWD/$LOGS/heavy-spans"
+off_heavy_hold() {
+  case " $OFF_HEAVY " in *" $1 "*) ;; *) return 0 ;; esac
+  # The job's own pid, read here: in the backgrounded command's arguments
+  # $BASHPID would be the hold's own, which would then wait for itself.
+  local f="$LOGS/$1.hold" w=$SECONDS hp me=$BASHPID
+  python3 tools/gate-apart.py hold "$me" build/heavy-unit.lock "$CCV_HEAVY_SPANS" "$1" >"$f" 2>&1 &
+  hp=$!
+  until grep -qx held "$f"; do
+    kill -0 "$hp" 2>/dev/null || { echo "verify: $1: the heavy-unit hold failed: $(cat "$f")"; return 1; }
+    sleep 0.2
+  done
+  echo "  [$1: off heavy units (MI-199): $((SECONDS - w))s waiting for the heavy-unit lock]"
+}
 # On an interrupt, every job and what it started.
 killtree() { local c; for c in $(pgrep -P "$1"); do killtree "$c"; done; kill "$1" 2>/dev/null; }
 trap 'for p in "${!job[@]}"; do killtree "$p"; done' EXIT
@@ -676,7 +702,7 @@ trap 'exit 130' INT TERM
 start_job() {
   local j=$1
   state[$j]=run; t0[$j]=$SECONDS; ts0[$j]=$EPOCHREALTIME
-  ( fail=0; "job_$j"; exit $fail ) >"$LOGS/$j.log" 2>&1 </dev/null &
+  ( fail=0; off_heavy_hold "$j" || exit 1; "job_$j"; exit $fail ) >"$LOGS/$j.log" 2>&1 </dev/null &
   job[$!]=$j
 }
 ready() {
@@ -773,10 +799,11 @@ while :; do
   clean_done
   flush
 done
-# What ran, not the scheduler's word: two listed sections' spans never meet.
-if [ -n "$APART" ]; then
-  section "heavy sections apart (SW-7)"
-  run "heavy sections apart" python3 tools/gate-apart.py check "$LOGS/spans"
+# What ran, not the scheduler's word: two listed sections' spans never meet,
+# and no off_heavy section's hold meets a heavy unit's (MI-199).
+if [ -n "$APART$OFF_HEAVY" ]; then
+  section "heavy sections apart (SW-7, MI-199)"
+  run "heavy sections apart" python3 tools/gate-apart.py check "$LOGS/spans" "$CCV_HEAVY_SPANS"
 fi
 for j in $ORDER; do
   [ "${state[$j]}" = done ] || { printf '\n== %s ==\n  -> never ran: waits on %s\n' "$j" "${after[$j]:-}"; fail=1; }

@@ -89,6 +89,13 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
     pipe_.clear();
     skid_.clear();
   }
+  // The ue's own restore stops reading from the cycle after its s+4: the
+  // read decision sees the ue only through its flop (ue_now at s+5), so a
+  // read in the ue's cycle still goes and the flush above drops it.
+  if (reader_ && reader_->ue) {
+    after_.push_back(*reader_);
+    reader_.reset();
+  }
 
   credits(t, in);
   unsigned avail = in.rcu_cred + (cfg_.comb && in.rcu_cred_landing ? 1u : 0u);
@@ -413,7 +420,9 @@ void Core::sendRows(uint64_t t, unsigned &avail, Out &out) {
   r.ue = ue;
   if (!out.row && skid_.empty() && avail) {
     sendRow(t, r, avail, out);   // a ue row went out as read: binding (F3)
-  } else if (!ue) {
+  } else {
+    // A ue row not sent waits in the skid like any other (the read decision
+    // counts it); the flush drops it the next cycle.
     skid_.push_back(r);
     ev(t, Ev::Skid, r.warp, r.row, 0);
     if (skid_.size() > cfg_.read_ahead) fail(t, "the restore skid overflows");
@@ -422,11 +431,7 @@ void Core::sendRows(uint64_t t, unsigned &avail, Out &out) {
     ue_stop_ = true;
     ue_known_ = t;
     Restore *rs = nullptr;
-    if (reader_ && reader_->warp == r.warp) {
-      after_.push_back(*reader_);   // stops reading
-      reader_.reset();
-      rs = &after_.back();
-    }
+    if (reader_ && reader_->warp == r.warp) rs = &*reader_;   // stops reading next cycle
     for (Restore &a : after_)
       if (a.warp == r.warp) rs = &a;
     if (rs) rs->ue = true;

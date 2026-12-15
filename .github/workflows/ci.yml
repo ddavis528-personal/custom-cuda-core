@@ -65,6 +65,20 @@ jobs:
           path: ~/yosys-${{ steps.ys.outputs.tag }}
           key: yosys-${{ steps.ys.outputs.tag }}-${{ runner.os }}
 
+      # Every C++ build the gate makes (the skeleton, the benches, check-cg's
+      # replay harnesses: Verilator's OBJCACHE is ccache) through a ccache
+      # carried from the last run, as a container's is (IN, task 29). It
+      # changes no result (ccache hashes the preprocessed source and the
+      # compiler); a runner that started empty spent the gate's C++ time
+      # anew. A new entry per run, restored from the newest; 3 GB keeps it,
+      # Verilator's and Yosys's within GitHub's 10 GB a repository.
+      - name: Cache ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: ccache-${{ runner.os }}-
+
       - name: Install toolchain
         run: >-
           VERILATOR_PREFIX="$HOME/verilator-${{ steps.vl.outputs.tag }}"
@@ -79,6 +93,7 @@ jobs:
       - name: Verify
         env:
           CCV_HEAVY_SERIAL: "1"
+          CCACHE_MAXSIZE: 3G
         run: ./tools/verify.sh
 
       # The clean gate's build/synth-cache, for every session's scoped gate
