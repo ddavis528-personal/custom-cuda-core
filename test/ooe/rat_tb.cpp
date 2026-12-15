@@ -32,7 +32,9 @@
 // drop-squash (no squash to retirement does), no-pending (last cycle's
 // group never reaches the RTL) and no-lead (rename's takes and
 // restore-allocates are not led), and pend-over-event (ooe_rat's captured
-// group writes over its slot's whole-map event: OI-83 (b) (3)).
+// group writes over its slot's whole-map event: OI-83 (b) (3)), and
+// ret-late (every retirement a cycle late: one in flight meets its slot's
+// squash, rat_restore_after_retire, OA 629).
 //
 // With --cg <scenario> <vcd> it runs that scenario (test/ooe/cg_trace.h)
 // and dumps the VCD its clock-gating unit measures, checking as ever.
@@ -138,6 +140,7 @@ Snap snap, snap2;   // the model an edge before, and two
 bool have_snap = false, have_snap2 = false;
 std::vector<Core::RatLog::Ren> prev_ren;   // last cycle's group, in the order driven
 std::vector<Core::RatLog::Ret> prev_ret;
+std::vector<Core::RatLog::Ret> held_ret;   // ret-late: the model's retirements, a cycle on
 
 Snap take(const Core &c) {
   Snap n;
@@ -205,6 +208,7 @@ void hook(const Core &c) {
     have_snap = have_snap2 = false;
     prev_ren.clear();
     prev_ret.clear();
+    held_ret.clear();
   }
   if (skip) { ++skipped; return; }
   ++cycles;
@@ -224,7 +228,11 @@ void hook(const Core &c) {
   // This cycle's retirements: the decision, as ooe_rat's lead.
   std::vector<Core::RatLog::Ret> ret;
   std::vector<unsigned> rport(S, 0);
-  for (const auto &r : w.ret) {
+  // ret-late (OA 629): every retirement a stage later than the model's,
+  // so one meets its slot's squash in flight (rat_restore_after_retire).
+  std::vector<Core::RatLog::Ret> wret = w.ret;
+  if (control == "ret-late") std::swap(wret, held_ret);
+  for (const auto &r : wret) {
     if (control == "drop-retire") continue;
     const unsigned q = r.slot * R + rport[r.slot]++;
     if (rport[r.slot] > R) { fail("more retirements than ports", r.slot, 0, R + 1, R); return; }

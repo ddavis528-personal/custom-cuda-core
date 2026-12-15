@@ -182,10 +182,10 @@
       "why": "OA's response OI-83 (OA tab rev 273): straight from the capture's flops, at 2 to match ooe_rename's arrival (a default 12 would not converge)"
     },
     "po_dst_cq02h": {
-      "required": 2.0,
-      "by": "OA",
-      "date": "2026-10-26",
-      "why": "OA's response OI-83 (OA tab rev 273): straight from the capture's flops, at 2 to match ooe_rename's arrival (a default 12 would not converge)"
+      "required": 1.5,
+      "by": "OI",
+      "date": "2026-12-12",
+      "why": "OI, owner (Who may move a budget): straight from the capture's flops, at 1.5 to match ooe_rename's arrival (was OA's 2, OI-83)"
     },
     "po_gwe_cq02h": {
       "required": 2.0,
