@@ -65,6 +65,7 @@ module ooe_rob_tb #(
   input  logic [S*A*31-1:0]       al_pc_cq02h,
   input  logic [S*A*16-1:0]       al_pchi_cq02h,
   input  logic [S*A*32-1:0]       al_gm_cq02h,
+  input  logic [S*A-1:0]          al_fx_cq02h,
   input  logic                    fl_l_cq01h,
   input  logic                    fl_brl_cq01h,
   input  logic [A-1:0]            fl_v_cq02h,
@@ -133,6 +134,11 @@ module ooe_rob_tb #(
   output logic [S*32-1:0]         rd_tmask_cq04h,
   output logic [S*PCW-1:0]        rd_tgt_cq04h,
   output logic [S-1:0]            rd_stay_cq04h,
+  output logic [S-1:0]            sq_o_cq02h,
+  output logic [S*D-1:0]          sqm_o_cq02h,
+  output logic [S-1:0]            sqr_o_cq03h,
+  output logic [S*LK-1:0]         sqk_o_cq03h,
+  output logic [S*D-1:0]          alo_cq02h,
   output logic [S-1:0]            dc_v_cq03h,
   output logic [S*LD-1:0]         dc_br_cq03h,
   output logic [S*LD-1:0]         dc_disp_cq03h,
@@ -142,7 +148,11 @@ module ooe_rob_tb #(
   output logic [S*CW-1:0]         ft_cause_cq03h,
   output logic [S*PCW-1:0]        ft_pc_cq03h,
   output logic [S*32-1:0]         ft_lanes_cq03h,
-  output logic [S*VA-1:0]         ft_addr_cq03h
+  output logic [S*VA-1:0]         ft_addr_cq03h,
+  output logic [S-1:0]            rt_cq03h,
+  output logic [S-1:0]            hr_cq03h,
+  output logic [S-1:0]            xr_cq03h,
+  output logic [S-1:0]            rob_en_cq02h
 );
   // Per instance, its frees and their leads, ORed below.
   logic [S-1:0]        gfl_w, pfl_w;
@@ -164,6 +174,7 @@ module ooe_rob_tb #(
       .al_pc_cq02h(al_pc_cq02h[w * ($bits(al_pc_cq02h) / S) +: $bits(al_pc_cq02h) / S]),
       .al_pchi_cq02h(al_pchi_cq02h[w * ($bits(al_pchi_cq02h) / S) +: $bits(al_pchi_cq02h) / S]),
       .al_gm_cq02h(al_gm_cq02h[w * ($bits(al_gm_cq02h) / S) +: $bits(al_gm_cq02h) / S]),
+      .al_fx_cq02h(al_fx_cq02h[w * ($bits(al_fx_cq02h) / S) +: $bits(al_fx_cq02h) / S]),
       .fl_l_cq01h,
       .fl_brl_cq01h,
       .fl_v_cq02h,
@@ -234,6 +245,11 @@ module ooe_rob_tb #(
       .rd_tmask_cq04h(rd_tmask_cq04h[w * ($bits(rd_tmask_cq04h) / S) +: $bits(rd_tmask_cq04h) / S]),
       .rd_tgt_cq04h(rd_tgt_cq04h[w * ($bits(rd_tgt_cq04h) / S) +: $bits(rd_tgt_cq04h) / S]),
       .rd_stay_cq04h(rd_stay_cq04h[w * ($bits(rd_stay_cq04h) / S) +: $bits(rd_stay_cq04h) / S]),
+      .sq_o_cq02h(sq_o_cq02h[w * ($bits(sq_o_cq02h) / S) +: $bits(sq_o_cq02h) / S]),
+      .sqm_o_cq02h(sqm_o_cq02h[w * ($bits(sqm_o_cq02h) / S) +: $bits(sqm_o_cq02h) / S]),
+      .sqr_o_cq03h(sqr_o_cq03h[w * ($bits(sqr_o_cq03h) / S) +: $bits(sqr_o_cq03h) / S]),
+      .sqk_o_cq03h(sqk_o_cq03h[w * ($bits(sqk_o_cq03h) / S) +: $bits(sqk_o_cq03h) / S]),
+      .alo_cq02h(alo_cq02h[w * ($bits(alo_cq02h) / S) +: $bits(alo_cq02h) / S]),
       .dc_v_cq03h(dc_v_cq03h[w * ($bits(dc_v_cq03h) / S) +: $bits(dc_v_cq03h) / S]),
       .dc_br_cq03h(dc_br_cq03h[w * ($bits(dc_br_cq03h) / S) +: $bits(dc_br_cq03h) / S]),
       .dc_disp_cq03h(dc_disp_cq03h[w * ($bits(dc_disp_cq03h) / S) +: $bits(dc_disp_cq03h) / S]),
@@ -243,7 +259,11 @@ module ooe_rob_tb #(
       .ft_cause_cq03h(ft_cause_cq03h[w * ($bits(ft_cause_cq03h) / S) +: $bits(ft_cause_cq03h) / S]),
       .ft_pc_cq03h(ft_pc_cq03h[w * ($bits(ft_pc_cq03h) / S) +: $bits(ft_pc_cq03h) / S]),
       .ft_lanes_cq03h(ft_lanes_cq03h[w * ($bits(ft_lanes_cq03h) / S) +: $bits(ft_lanes_cq03h) / S]),
-      .ft_addr_cq03h(ft_addr_cq03h[w * ($bits(ft_addr_cq03h) / S) +: $bits(ft_addr_cq03h) / S])
+      .ft_addr_cq03h(ft_addr_cq03h[w * ($bits(ft_addr_cq03h) / S) +: $bits(ft_addr_cq03h) / S]),
+      .rt_cq03h(rt_cq03h[w]),
+      .hr_cq03h(hr_cq03h[w]),
+      .xr_cq03h(xr_cq03h[w]),
+      .rob_en_cq02h(rob_en_cq02h[w])
     );
   end
   ooe_redir #(.S(S), .NK(NK), .PCW(PCW), .VA(VA), .WW(5), .EP(3)) u_redir (

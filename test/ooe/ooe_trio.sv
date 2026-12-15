@@ -126,6 +126,13 @@ module ooe_trio #(
   logic [3*N-1:0]    cls_w;
   // ooe_wake takes the completion's payload a cycle after ooe_rs's stage
   // name for it; both are the channel's payload at the same edge.
+  logic [N*K-1:0]  rs_hq;
+  logic [N*LW-1:0] rs_lq;
+  logic [N*PW-1:0] rs_pq;
+  /* verilator lint_off UNUSEDSIGNAL */
+  logic [N-1:0] rs_sqf_nc;
+  logic         rs_sqfl_nc;
+  /* verilator lint_on UNUSEDSIGNAL */
   ooe_rs #(.N(N), .NR(NR), .A(A), .NC(NC), .PW(PW), .LW(LW), .K(K)) u_rs (
     .ooe_core_clk(ooe_core_clk), .ooe_rst_r00h(ooe_rst_r00h),
     .req_l_cq00h(req_l_cq00h), .req_cq01h(req_cq01h), .row_prod_cq01h(row_prod_cq01h),
@@ -140,14 +147,13 @@ module ooe_trio #(
     .dep_cq02h(dep_cq02h), .code_cq02h(code), .prod_o_cq02h(prod_o), .hcol_cq02h(hcol),
     .kind_o_cq02h(kind_w), .cls_o_cq02h(cls_w),
     .pay_cq01h(pay_cq01h), .lead_cq01h(lead_cq01h), .home_cq01h(home_cq01h), .gnt_l_cq01h(gnt_l),
-    .hq_cq02h(rs_hq), .lq_cq02h(rs_lq), .pq_cq02h(rs_pq));
+    .hq_cq02h(rs_hq), .lq_cq02h(rs_lq), .pq_cq02h(rs_pq),
+    .tg_cq01h('0), .alo_cq01h('0), .sq_e_cq00h('0), .sqm_cq01h('0),   // no squash decode: rs_tb's
+    .sqf_o_cq02h(rs_sqf_nc), .sqf_l_cq01h(rs_sqfl_nc));
   // The RS read and the issue and payload registers, ooe_rcupl's and
   // ooe_mempl's since OA 435 (2)(3) (pl_tb checks those): the bench keeps
   // them here, the read through ooe_rsread and the registers clocked as
   // they were, so the issue check stands as it was.
-  logic [N*K-1:0]  rs_hq;
-  logic [N*LW-1:0] rs_lq;
-  logic [N*PW-1:0] rs_pq;
   logic [N-1:0]    rs_gd;
   logic [K-1:0]    rs_lv, rs_pv;
   logic [K*LW-1:0] rs_le;

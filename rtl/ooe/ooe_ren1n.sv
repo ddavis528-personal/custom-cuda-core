@@ -73,6 +73,10 @@ module ooe_ren1n #(
   // before the register from fields Rename 1 has early (#35).
   input  logic [R*2-1:0]    q_nal_cq01h,
   input  logic [R*2-1:0]    q_nhm_cq01h,
+  // And that width decoded, before the register: bit 0 a whole row (width
+  // 0), bit 1 a pair (width 1); the placement's many compares read a flop
+  // rather than a decode with its fanout (NGD-1, rename 25.7).
+  input  logic [R*2-1:0]    q_nk_cq01h,
   input  logic [S*2-1:0]    cand_v_cq01h,
   input  logic [S*2*GR-1:0] cand_row_cq01h,
   input  logic [S-1:0]      cand_same_cq01h,
@@ -142,45 +146,47 @@ module ooe_ren1n #(
   // Narrow placement, per lane, from the register alone: its allocation
   // width (0 for a whole row), position, whether it wants its slot's
   // candidate, and the candidate's kind.
-  logic [R*2-1:0] nw_al, npos;
-  logic [R-1:0]   nwant, nkind;
+  logic [R*2-1:0] npos;
+  logic [R-1:0]   nwant, nkind, nzero;
   // Whether a position, at width w, is the lane's home: each read's compare
   // is from the register alone, so nwant selects one bit rather than
   // comparing the selected position (#35).
-  function automatic logic eqh(input logic [1:0] v, input logic [1:0] w, input logic [1:0] home);
-    eqh = (w == 2'd1) ? (v[1] == home[1] && !home[0]) : (v == home);
+  function automatic logic eqh(input logic [1:0] v, input logic w1, input logic [1:0] home);
+    eqh = w1 ? (v[1] == home[1] && !home[0]) : (v == home);
   endfunction
   always_comb
     for (int l = 0; l < R; l++) begin
       logic [1:0]    w, p, home;
-      logic          peq;
+      logic          peq, w0, w1;
       logic [LS-1:0] sl;
       sl    = q_slot_cq01h[l * LS +: LS];
       w     = q_nal_cq01h[l * 2 +: 2];
+      w0    = q_nk_cq01h[l * 2];
+      w1    = q_nk_cq01h[l * 2 + 1];
       home  = q_nhm_cq01h[l * 2 +: 2];
       p     = home;
-      peq   = eqh(home, w, home);
+      peq   = eqh(home, w1, home);
       // The first narrow source placement sees (q_gs: no in-group or pending
       // writer, nor the zero row; #35, cand_indep_pend in the model).
       for (int i = 2; i >= 0; i--)
         if (q_na_cq01h[l * 5 + 1 + i] && q_gs_cq01h[l * 4 + i] && q_nw_cq01h[l * 10 + i * 2 +: 2] != 2'd0)
         begin
           p   = q_g_cq01h[(l * 4 + i) * GW +: 2];
-          peq = eqh(q_g_cq01h[(l * 4 + i) * GW +: 2], w, home);
+          peq = eqh(q_g_cq01h[(l * 4 + i) * GW +: 2], w1, home);
         end
       // A merge keeps its old destination's position, at its width.
       if (q_na_cq01h[l * 5 + 4] && q_gs_cq01h[l * 4 + 3] && q_nw_cq01h[l * 10 + 8 +: 2] == w)
       begin
         p   = q_g_cq01h[(l * 4 + 3) * GW +: 2];
-        peq = eqh(q_g_cq01h[(l * 4 + 3) * GW +: 2], w, home);
+        peq = eqh(q_g_cq01h[(l * 4 + 3) * GW +: 2], w1, home);
       end
-      if (w == 2'd1) p[0] = 1'b0;
-      if (w == 2'd0) p = 2'd0;
-      nw_al[l * 2 +: 2] = w;
+      if (w1) p[0] = 1'b0;
+      if (w0) p = 2'd0;
       npos[l * 2 +: 2]  = p;
-      nkind[l]          = w == 2'd1;
-      nwant[l]          = NS != 0 && q_gwe_cq01h[l] && w != 2'd0 && peq &&
-                          cand_v_cq01h[32'(sl) * 2 + (w == 2'd1)];
+      nkind[l]          = w1;
+      nzero[l]          = w0;
+      nwant[l]          = NS != 0 && q_gwe_cq01h[l] && !w0 && peq &&
+                          cand_v_cq01h[32'(sl) * 2 + w1];
     end
   // A lane takes the candidate it wants unless an earlier lane of its slot
   // wants it, or wants the slot's other candidate while the two are one row.
@@ -195,8 +201,8 @@ module ooe_ren1n #(
       ntake[l] = nwant[l] && !claimed;
     end
   // The section mask of a width and position: a row, a pair, or one.
-  function automatic logic [3:0] smask(input logic [1:0] w, input logic [1:0] p);
-    smask = (w == 2'd0) ? 4'hf : (w == 2'd1) ? (4'h3 << p) : (4'h1 << p);
+  function automatic logic [3:0] smask(input logic w0, input logic w1, input logic [1:0] p);
+    smask = w0 ? 4'hf : w1 ? (4'h3 << p) : (4'h1 << p);
   endfunction
   always_comb
     for (int l = 0; l < R; l++) begin
@@ -207,7 +213,7 @@ module ooe_ren1n #(
       n_sa_v[l]             = NS != 0 && q_gwe_cq01h[l];
       // NS 0: none, so no path through the lanes reaches the free list.
       n_sa_row[l * GR +: GR] = NS != 0 ? row : '0;
-      n_sa_sec[l * NSB +: NSB] = NS != 0 ? NSB'(smask(nw_al[l * 2 +: 2], npos[l * 2 +: 2])) : '0;
+      n_sa_sec[l * NSB +: NSB] = NS != 0 ? NSB'(smask(nzero[l], nkind[l], npos[l * 2 +: 2])) : '0;
       n_rt_v[l]             = NS != 0 && ntake[l];
       n_rt_row[l * GR +: GR] = NS != 0 ? fresh(l) : '0;
     end

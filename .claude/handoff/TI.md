@@ -1,6 +1,6 @@
 # TI handoff (top-level implementation)
 
-Updated 2026-12-12. Keep this current at every task's end; it is what
+Updated 2026-12-13. Keep this current at every task's end; it is what
 survives a compaction. CLAUDE.md holds the repo's rules; this holds TI's.
 
 ## Working rules
@@ -109,6 +109,7 @@ background `while pgrep` wait.
   DI-195 dcu-pf-late-keeps-count on gather, CRU writes DCU PF settings +
   CCV_CRU_CFG_PROBE / cru-cfg-no-write).
 - Pending, in order:
+  0. DI-221 done (eebff665, PF count lines on stream); DI merges its bundle.
   1. DI e70523520 (DI-203): CCV_DCU_PF default on. When it reaches TI
      (sweep), rerun check-kernel; dcu=model IMPL_PINS may move. Asked DI/MA
      (TI-788) whether DCU stops reading CCV_DCU_PF* now CRU writes them.
@@ -116,20 +117,27 @@ background `while pgrep` wait.
      TB_LATENCY=1000 DEMOTE=mlc: LAG=3 fails 'the bound is 2', LAG=2 clean).
   3. AR 513 heads-up: PI's fet_pca_mig 1-credit schema row (with IN).
   4. TI-786 (1),(2) to OI: due-epoch-lost, pc_kept_restore recipes.
-  5. Answer PI-1, 4, 8, 10, 12.
+  5. PI-1/4/8/12 closed out (TI rev 783). Kept: PI-10 RST-2 assertion and
+     PI-8 (3) --port-dump u_pca, both once rtl/pca is in the top. caba9fca
+     (comment fix) is committed, rides the next gated push.
 
 ## In flight / next (in this order)  (pruned 2026-12-12 against the code)
 1. Task 118, two gated pushes (brief: scratchpad task118-brief.md, or
    re-run an Explore over sim/skel/kernel.cpp class Rau and sim/rau):
    a. DONE b3bf478f (pin 5979d07). Left: stub kBarriers from out/barriers.
-   b. DONE 13a6c0a0 (TI-790, to WA/WI): stub whole-CTA admission, context
-      and CTA-slot reuse, loader cap is now per-CTA warps; widebar3 stub line
-      + admit-per-warp stub control in check-kernel. Left: move widebar3 to
-      test/kernels (WI asked); WA-26 (4) keys (grid tag, ctaid, wic) and
-      EV_RAU_ADMIT on the trace; WA-26 (6) CCV_CRU_SCRIPT runs (host kill,
-      stale asid, live tag, never-fit causes, zero-CTA grid, two grids,
-      launch_enable drop; knobs KILL_LIMIT_OVR, DEMOTION_THRESHOLD,
-      FALLBACK); spinwarp DEMOTE=off hits the cap.
+   b. DONE 13a6c0a0 (TI-790): stub whole-CTA admission, context/CTA-slot
+      reuse. DONE 46e9ff91 + 63597c1c (TI-791, to WA/WI): host keys
+      allocations by EV_RAU_ADMIT (admit_keyed; control admit-evt-wrong-slot);
+      CCV_CRU_SCRIPT 'grid <tag> [T= smem= bars= asid=] error <cause>' and
+      'launch_enable 0|1', lines under both RAUs + 3 controls. widebar3 stays
+      in test/kernels-rau (DEMOTE=off pins can't finish it).
+      All-ones tag: WA ruled refused, cause 3 (re:TI-791, RAU tab rev 181);
+      WI answered 'asserted' at once, WA to settle with WI. When WI's model
+      refuses it, add '100 grid 255 error 3' to the model CRU-script line.
+      DONE 957a857e: launch barriers on the descriptor (bar-count-zero).
+      Left: zero-CTA grid and two accepted
+      grids (need the multi-grid harness, WI-40); spinwarp DEMOTE=off hits
+      the cap (spinwarp not in test/kernels yet).
 2. Tasks 68, 73, 123 (RI-85 (16)): re-check against the models first.
 3. Owed to owners (no kernel reaches them; ask, don't build):
    - due-epoch-lost (OA 460): caught on none of 73 kernels under MLC

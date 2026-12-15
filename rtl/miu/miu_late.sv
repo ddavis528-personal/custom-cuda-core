@@ -8,8 +8,11 @@
 // memop's slot, the MQ entry's (slot j owns entries j*NC..j*NC+NC-1), with
 // status 0, mlc_miss ORed over the responses that went for it, hit 0, and
 // lane_mask the memop's issue mask (the echo's, as a hit's). The record is
-// freed with it (fr, to miu_rec), and so is its MQ entry (the entry with
-// the payload, to miu_mq's free).
+// freed with it (fr, to miu_rec). Its MQ entry is not: MA-54 frees that at
+// the last pass's launch + 2 (miu_snd), long before, and the entry may hold
+// another memop by now. So the echo comes from the record's copy (miu_rec's
+// cp, written at A2; MI-187, MA rev 508), by the picked record, never from
+// the entry; the entry index (re) only names the slot.
 //
 // Never before its last data: a pass's data goes at miu_rsp's flop (bv,
 // here at 00), miu_rec marks back from it and raises dn three cycles on,
@@ -44,7 +47,7 @@
 //
 // Stages (tags _cmNNh, this module's own count): a pass's data at 00 (bv),
 // its tag and mlc_miss at 01 to 02; the state at 04: each record's mlc, the
-// pick's lead (dl), and the pick's flops (the valid, the free, the entry),
+// pick's lead (dl), and the pick's flops (the valid, the free, the record),
 // which the pick (comb, 04) writes from miu_rec's dn and entries, miu_hitq's
 // R1 line, the credits and the state; the payload at 05 (a cycle behind the
 // valid, as the channel's lead has it). Inputs are other modules' flops;
@@ -80,7 +83,10 @@ module miu_late #(
   localparam int GW = ccv_prov_pkg::CCV_P_W_PHYS_REG,
   localparam int OW = ccv_params_pkg::CCV_W_PHYS_POS,
   localparam int PW = ccv_prov_pkg::CCV_P_W_PHYS_PRED,
-  localparam int HW = TW + DW + IW + GW + OW + PW + NL                                 // 63
+  localparam int HW = TW + DW + IW + GW + OW + PW + NL,                                // 63
+  // A record's copy (miu_rec's, MI-187): {echo, A1 bits, lane map}; the
+  // echo is its top HW bits.
+  localparam int CP = HW + ccv_params_pkg::CCV_W_CHWIDTH + NS + 3 + NL*7                // 296
 ) (
   input  logic               miu_core_clk,
   input  logic               rst_n,
@@ -96,11 +102,10 @@ module miu_late #(
   input  logic [NS-1:0]      hp_cm04h,      //   a pass (no completion)
   input  logic [NS*SB-1:0]   hs_cm04h,      //   a first pass's address slot
   input  logic [NS-1:0]      cr_cm04h,      // slot s has 2 ccv_miu_ooe_cmpl credits or more
-  input  logic [NE*HW-1:0]   hi_cm04h,      // miu_mq's echo, by entry
+  input  logic [NR*CP-1:0]   cp_cm04h,      // miu_rec's copies, by record (the echo read)
   // ---- the completion ------------------------------------------------------
   output logic [NS-1:0]      cv_cm04h,      // a record's completion on slot s (valid)
   output logic [NR-1:0]      fr_cm04h,      // the records freed (miu_rec's fr)
-  output logic [NS*EW-1:0]   ce_cm05h,      // its MQ entry (miu_mq's free)
   output logic [NS-1:0]      cm_cm05h,      // mlc_miss
   output logic [NS*TW-1:0]   rt_cm05h,      // rob_tag
   output logic [NS*DW-1:0]   dr_cm05h,      // done_row
@@ -187,7 +192,7 @@ module miu_late #(
   logic [NR*NS-1:0] rs_cm04h;     // record r's slot, one-hot
   logic [NR-1:0] pk_cm04h;        // picked
   logic [NS-1:0] sv_cm04h;
-  logic [NS*EW-1:0] se_cm04h;
+  logic [NS*NR-1:0] sp_cm04h;     // slot s's picked record, one-hot
   logic [NS-1:0] sm_cm04h;
   always_comb begin
     busy_cm04h = '0;
@@ -204,7 +209,7 @@ module miu_late #(
                              re_cm04h[r*EW +: EW] <  EW'((s + 1) * NC);
     pk_cm04h = '0;
     sv_cm04h = '0;
-    se_cm04h = '0;
+    sp_cm04h = '0;
     sm_cm04h = '0;
     for (int s = 0; s < NS; s++) begin
       logic f;
@@ -214,14 +219,14 @@ module miu_late #(
           f = 1'b0;
           pk_cm04h[r] = 1'b1;
           sv_cm04h[s] = 1'b1;
-          se_cm04h[s*EW +: EW] = re_cm04h[r*EW +: EW];
+          sp_cm04h[s*NR + r] = 1'b1;
           sm_cm04h[s] = ml_q_cm04h[r];
         end
     end
   end
 
-  // ---- 04: the valid, the free, the entry ------------------------------------
-  logic [NS*EW-1:0] pe_q_cm04h;
+  // ---- 04: the valid, the free, the record ----------------------------------
+  logic [NS*NR-1:0] pp_q_cm04h;
   logic [NS-1:0]    pm_q_cm04h;
   logic p_en_cm04h;
   // Open on a pick, the cycle after (its valid clears) and the one after
@@ -241,25 +246,22 @@ module miu_late #(
   end
   always_ff @(posedge miu_core_clk) begin
     if (p_en_cm04h) begin
-      pe_q_cm04h <= se_cm04h;
+      pp_q_cm04h <= sp_cm04h;
       pm_q_cm04h <= sm_cm04h;
     end
   end
   assign cv_cm04h = cv_q_cm04h;
   assign fr_cm04h = fr_q_cm04h;
 
-  // ---- 05: the payload: the entry's echo -----------------------------------
-  // Slot s's entry is one of its own NC: a decode of the flopped entry, then
-  // an AND-OR over those NC echoes.
+  // ---- 05: the payload: the record's echo -----------------------------------
+  // An NR:1 AND-OR over the records' copies, by the flopped one-hot pick.
   logic [HW-1:0] eh_cm04h [NS];
   always_comb
     for (int s = 0; s < NS; s++) begin
       eh_cm04h[s] = '0;
-      for (int i = 0; i < NC; i++)
-        eh_cm04h[s] = eh_cm04h[s] |
-                      ({HW{pe_q_cm04h[s*EW +: EW] == EW'(s * NC + i)}} & hi_cm04h[(s*NC + i)*HW +: HW]);
+      for (int r = 0; r < NR; r++)
+        eh_cm04h[s] = eh_cm04h[s] | ({HW{pp_q_cm04h[s*NR + r]}} & cp_cm04h[r*CP + CP - HW +: HW]);
     end
-  logic [NS*EW-1:0] ce_q_cm05h;
   logic [NS-1:0]    cm_q_cm05h;
   logic [NS*TW-1:0] rt_q_cm05h;
   logic [NS*DW-1:0] dr_q_cm05h;
@@ -270,7 +272,6 @@ module miu_late #(
     assign o_en_cm04h = cv_q_cm04h[s];
     always_ff @(posedge miu_core_clk) begin
       if (o_en_cm04h) begin
-        ce_q_cm05h[s*EW +: EW] <= pe_q_cm04h[s*EW +: EW];
         cm_q_cm05h[s]          <= pm_q_cm04h[s];
         rt_q_cm05h[s*TW +: TW] <= eh_cm04h[s][HW-1 -: TW];
         dr_q_cm05h[s*DW +: DW] <= eh_cm04h[s][HW-1-TW -: DW];
@@ -279,7 +280,6 @@ module miu_late #(
       end
     end
   end
-  assign ce_cm05h = ce_q_cm05h;
   assign cm_cm05h = cm_q_cm05h;
   assign rt_cm05h = rt_q_cm05h;
   assign dr_cm05h = dr_q_cm05h;
