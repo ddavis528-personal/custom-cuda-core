@@ -1165,7 +1165,9 @@ module ooe_rename #(
   // ceiling of LU bits whose remainder is a whole take above it stands
   // there under anything. The edge that clears a lagged take also takes
   // it from the remainder, so the unmet stands then (CG-3: clocked on
-  // cnt_en a cycle late, it changed on half its cycles).
+  // cnt_en a cycle late, it changed on half its cycles). Frees only raise
+  // a remainder, so a class whose unmet is 0 stands under them too (CG-3:
+  // clocked on every free, slot 1's changed on 74% in high).
   // None reads sel: a load on it remaps Rename 1's q_gv cone.
   logic [S*LU-1:0] ur_g_cq05h, ur_p_cq05h;
   logic [S-1:0]    ur_oc_cq05h;     // the occupancy the register took with (1, not known, from reset)
@@ -1197,8 +1199,8 @@ module ooe_rename #(
       hg_cq05h[s] = top_of(ur_g_cq05h[s * LU +: LU], ufg_cq04h[s * HW +: HW]);
       hp_cq05h[s] = top_of(ur_p_cq05h[s * LU +: LU], ufp_cq04h[s * HW +: HW]);
       ur_en_cq04h[s] = (ur_o_cq02h[s] && !rst_r01h)
-                    || (ur_oc_cq05h[s] && ur_fg_cq04h[s] && !hg_cq05h[s])
-                    || (ur_oc_cq05h[s] && ur_fp_cq04h[s] && !hp_cq05h[s])
+                    || (ur_oc_cq05h[s] && ur_fg_cq04h[s] && ur_g_cq05h[s * LU +: LU] != '0 && !hg_cq05h[s])
+                    || (ur_oc_cq05h[s] && ur_fp_cq04h[s] && ur_p_cq05h[s * LU +: LU] != '0 && !hp_cq05h[s])
                     || (ur_oc_cq05h[s] && !tq_gs_cq03h[s * (R + 1)] && ur_g_cq05h[s * LU +: LU] != '0 && !hg_cq05h[s])
                     || (ur_oc_cq05h[s] && !tq_ps_cq03h[s * (R + 1)] && ur_p_cq05h[s * LU +: LU] != '0 && !hp_cq05h[s]);
     end

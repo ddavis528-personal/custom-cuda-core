@@ -1018,15 +1018,28 @@ module ooe_rs #(
   // it holds an entry (CG-3: a clear of a zero register toggles nothing).
   logic sqdw_en_cq02h;
   assign sqdw_en_cq02h = sqd_en_cq02h | sqdr_en_cq02h & (|sqd_cq02h);
+  // sqc: the classes the register's frees reach, registered with it (CG-2:
+  // decoded at the free, the class enables were 8.3 deep). A class is
+  // reached through its own entries or a column its flags name; a flag
+  // set at the decode's edge comes only from an allocation of that class,
+  // so its allocating then reaches it too. Nonzero only beside a nonzero
+  // sqd, so the free's edge clears it with sqd.
+  logic [N-1:0] sqn_cq02h;
+  logic [1:0]   sqc_cq02h;
+  assign sqn_cq02h = sqdn_cq02h & ~(conf_cq02h | sqf_cq01h) & {N{sqd_en_cq02h}};
   always_ff @(posedge ooe_core_clk) begin
     if (rst_r01h) begin
       sqd_cq02h  <= '0;
       sqdo_cq02h <= '0;
+      sqc_cq02h  <= '0;
     end else if (sqdw_en_cq02h) begin
-      sqd_cq02h  <= sqdn_cq02h & ~(conf_cq02h | sqf_cq01h) & {N{sqd_en_cq02h}};
-      sqdo_cq02h <= sqdn_cq02h & ~(conf_cq02h | sqf_cq01h) & {N{sqd_en_cq02h}};
+      sqd_cq02h  <= sqn_cq02h;
+      sqdo_cq02h <= sqn_cq02h;
+      sqc_cq02h[0] <= (sqn_cq02h & (RCLS | hr_cq02h)) != '0 || (|req_en_cq01h[A-1:0] && sqn_cq02h != '0);
+      sqc_cq02h[1] <= (sqn_cq02h & (~RCLS | hm_cq02h)) != '0 || (|req_en_cq01h[P-1:A] && sqn_cq02h != '0);
     end
   end
+  `CCV_ASSERT(squash_class_led, sqdr_en_cq02h || sqc_cq02h == '0)
   // No grant lands on an entry the decode finds (OA 633 (A)): select skips
   // an entry its squash takes, so the issue register never names one.
   `CCV_ASSERT(squash_no_grant, !sqd_en_cq02h || (gnt_cq01h & sqdn_cq02h) == '0)
@@ -1104,11 +1117,8 @@ module ooe_rs #(
   // The squash's decode frees in sqd_en's own cycle, both classes, and
   // any column a row names.
   // The squash register's frees reach a class through its own entries or
-  // the columns its flags name (CG-3: both classes on every one, MIU's state
-  // changed on 74% of its enabled cycles); its allocations enable it anyway.
-  logic [1:0] sqc_cq02h;
-  assign sqc_cq02h[0] = sqdr_en_cq02h && (sqd_cq02h & (RCLS | hr_cq02h)) != '0;
-  assign sqc_cq02h[1] = sqdr_en_cq02h && (sqd_cq02h & (~RCLS | hm_cq02h)) != '0;
+  // the columns its flags name (sqc, registered with it above; CG-3: both
+  // classes on every one, MIU's state changed on 74% of its enabled cycles).
   assign rcu_en_cq01h = |req_en_cq01h[A-1:0] || |fl_cq01h[NR-1:0] || |(fl_cq01h & hr_cq02h) || hhv_cq02h[0] || lhv_cq02h[0] || sqc_cq02h[0];
   assign miu_en_cq01h = |req_en_cq01h[P-1:A] || |fl_cq01h[N-1:NR] || |(fl_cq01h & hm_cq02h) || hhv_cq02h[1] || lhv_cq02h[1] || sqc_cq02h[1];
 

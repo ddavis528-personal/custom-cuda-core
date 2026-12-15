@@ -224,6 +224,17 @@ module ooe_ren2 #(
       for (int c = 0; c < NC; c++)
         f_cq02h[l * FW +: FW] = f_cq02h[l * FW +: FW] | ({FW{lc1_cq02h[l * NC + c]}} & fill_cq02h[c * FW +: FW]);
     end
+  // The imm kind, one-hot, decoded from each candidate before the lane pick
+  // and picked with it: decoded after the pick, its selects reached every
+  // imm bit from the pick's depth (NGD-3, the fill's 13.4).
+  logic [R*8-1:0] ikl_cq02h;
+  always_comb
+    for (int l = 0; l < R; l++) begin
+      ikl_cq02h[l * 8 +: 8] = '0;
+      for (int c = 0; c < NC; c++)
+        ikl_cq02h[l * 8 +: 8] = ikl_cq02h[l * 8 +: 8]
+                              | ({8{lc1_cq02h[l * NC + c]}} & (8'd1 << fill_cq02h[c * FW + 127 +: 3]));
+    end
   // A name's sections (the model's sectionsOf): none for the zero register
   // (its row all ones), every one for a whole row, else its width's at its
   // position (a 16-bit half, an 8- or 4-bit section).
@@ -341,7 +352,8 @@ module ooe_ren2 #(
       logic [9:0]    wl;
       logic [FW-1:0] fv;
       logic          mem, cp, rcu, guard, merge, mrg, gwe, pwe;
-      logic [2:0]    reads, bg, ik;
+      logic [2:0]    reads, bg;
+      logic [7:0]    ik;
       logic [GW-1:0] gn, go, s0, s1, s2, pdst, pold;
       logic [PW-1:0] pg, q0, q1, ppdst, ppold;
       logic [1:0]    wd, wo, w0, w1, w2, wn, dstw;
@@ -386,21 +398,20 @@ module ooe_ren2 #(
       ppdst = pwe ? pname_cq02h[l * PW +: PW] : '0;
       ppold = mrg ? pold_cq02h[l * PW +: PW] : '0;
       sl    = slot1_cq02h[l * LS +: LS];
-      ik    = fv[127 +: 3];
+      ik    = ikl_cq02h[l * 8 +: 8];
       imm0  = fv[79 +: 32];
       pc32  = {fv[16 +: 31], 1'b0};
       // imm: the identity selectors (A-25, O-64, O-83), a call's link
       // (RA-18), predicate logic's renamed sources with their negates
       // (TI-1), else DEC's; none for a memop.
-      case (ik)
-        3'd1:    iv = 32'({imm0[5], q1, imm0[2], q0});
-        3'd2:    iv = 32'(swic_cq02h[sl * WI +: WI]) << 5;
-        3'd3:    iv = 32'(sctaid_cq02h[sl * WC +: WC]);
-        3'd4:    iv = (32'(CID) << (WW + 5)) | (32'(swarp_cq02h[sl * WW +: WW]) << 5);
-        3'd5:    iv = 32'(PRV);
-        3'd6:    iv = pc32;   // the link: pc here, + 2 * (ilen + 1) at stage 3 (NGD-3: the fill's depth)
-        default: iv = imm0;
-      endcase
+      // ik one-hot: none picked (no lane) leaves iv zero, as no fill's.
+      iv = ({32{ik[0] | ik[7]}} & imm0)
+         | ({32{ik[1]}} & 32'({imm0[5], q1, imm0[2], q0}))
+         | ({32{ik[2]}} & (32'(swic_cq02h[sl * WI +: WI]) << 5))
+         | ({32{ik[3]}} & 32'(sctaid_cq02h[sl * WC +: WC]))
+         | ({32{ik[4]}} & ((32'(CID) << (WW + 5)) | (32'(swarp_cq02h[sl * WW +: WW]) << 5)))
+         | ({32{ik[5]}} & 32'(PRV))
+         | ({32{ik[6]}} & pc32);   // the link: pc here, + 2 * (ilen + 1) at stage 3 (NGD-3: the fill's depth)
       // The footprint (the model's resOf): a memop's data register's
       // sections (every pipe for the zero register); an RCU op's none (R);
       // else its operands' sections, widened to its group's minimum; a
@@ -449,7 +460,7 @@ module ooe_ren2 #(
       if (!mem) e_r_cq02h[l * EW +: EW] = e_m_cq02h[l * EW +: EW];
       fc_cq02h[l * 4 +: 4] = fpc;
       mem_cq02h[l] = mem;
-      lk_cq02h[l] = ik == 3'd6 && !mem;
+      lk_cq02h[l] = ik[6] && !mem;
       ln_cq02h[l * 2 +: 2] = fv[111 +: 2];
       grd_cq02h[l] = guard;
       h_m_cq02h[l * K +: K] = hm;
