@@ -27,8 +27,9 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 
 - Session home differs (12-13: compact-windows.json sets SW at 120k):
   needs Daniel's approval for `python3 tools/setup-session-home.py`.
-- Open SW rows: SW-12 (IN: notice.py route rings answered rows; SW uses
-  the workarounds in SW/procedure.md step 9). Closed: SW-3 to SW-11.
+- Open SW rows: SW-12 (IN fixed it in 81759a8ff; close it, and drop the
+  workarounds in SW/procedure.md step 9, once a release carries it; check
+  whether it also skips tab-less prefixes such as RH, else add that to SW-12). Closed: SW-3 to SW-11.
 - Routes: 1 and 2 ran 12-15 (state /home/user/sw-route.json, 70 rows waiting).
 - Daily task `trig_01Bvs9snaTufH7eTeS1PJdEu`, 01:13 Pacific. Bookmarks in
   `/home/user/sw-register-bookmarks.json`; route state in `/home/user/sw-route.json`.
