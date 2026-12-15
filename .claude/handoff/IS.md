@@ -48,7 +48,7 @@ survives a compaction. CLAUDE.md holds the repo's rules; this holds IS's.
 Disk, stuck-gate and old detach notes: IS/gate-timing.md.
 
 ## Register bookmarks (revs read through)
-Conventions 24, AR 513, OA 663, IS 217, TI 784, OI 576, CP 169, DA 144, RA 214, RI 143, MA 550, MI 221, DI 271, WA 167 (tab c7e32865-f040), WI 117 (tab a6f35a42-72ad), PI 50 (tab a7a89d54-1290), SW 26 (tab 8e904ad0-1626), IN 37 (tab a6dde2ca-33a6, session_01QPk2jw3NtEVZmPabxMgFrF; in roster): pass WA/WI/PI/SW node ids to register-reader.
+Conventions 24, AR 515, OA 664, IS 219, TI 784, OI 577, CP 170, DA 145, RA 216, RI 145, MA 551, MI 221, DI 277, WA 167 (tab c7e32865-f040), WI 118 (tab a6f35a42-72ad), PI 55 (tab a7a89d54-1290), SW 31 (tab 8e904ad0-1626), IN 37 (tab a6dde2ca-33a6, session_01QPk2jw3NtEVZmPabxMgFrF; in roster): pass WA/WI/PI/SW node ids to register-reader.
 Read through the register-reader subagent; this file is the durable
 bookmark store.
 Old ping notes and RA/RI tab notes: IS/history.md.
@@ -63,6 +63,7 @@ Settled state, sweep by sweep: IS/history.md (grep it).
 - Core: SWEEP-8 source 86671343e merged, pushed dc7b929ac. Compiler: CP +3 merged, pushed 263abd5.
 - Session home reinstalled with Daniel's approval after SWEEP-8 (IS window 150k); --check ok.
 - O-96 (host-only prefetcher knobs) in the compiler pin (TI-787); no reply yet to re:MA-73.
+- O-97 (nanowait/monitor/mwait, srd 4-7 clocks; AR-515, PF-63..65) in the compiler at 24971b4 (CP merged first); re:AR-515 (IS rev 219) notified AR and TI (ops.json rows, counter wiring).
 
 ## Open work (most urgent first)
 1. TI-49 (2) and (3): OA rules on quieter notices and the register-reader
