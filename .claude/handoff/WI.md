@@ -15,7 +15,7 @@ approved). Wake only on notices or Daniel.
   budgets). Never pick an NGD budget. No dates on tasks.
 - Merge only a SWEEP-n source commit, with a merge commit. SWEEP-8 source
   86671343e merged 2026-12-15 (CCV-L31: declare, then assign).
-- Register: bookmarks below are current; WI tab rev 117.
+- Register: bookmarks below are current; WI tab rev 121.
 
 ## Index (tier 2 and 3)
 - WI/rules.md: working rules in full.
@@ -44,8 +44,8 @@ approved). Wake only on notices or Daniel.
   conc0's CAP_NO_DEMOTE now pinned to --seed 2 (other seeds trip cr_bound
   first). Measured base 9de868223 vs new: S1 (10 kernels) and cm32 equal
   (no demotions); cm128 2,329,820 -> 2,329,005 (-0.035%, 2 demotions, 2
-  restores). Not yet: the row answering WA, and the block-level wake port
-  (task #5). PROV=1 RTL path not covered by the wake (model includes it).
+  restores). Pushed 41037ffaf (SCOPED PASS); row re:PI-24 WI tab rev 121,
+  WA+PI notified. Left: the block-level wake port (task #5). PROV=1 RTL path not covered by the wake (model includes it).
 - Pushed f8bd06bfa (SCOPED PASS): step 95 (fvl_pk global, as fva_pk), step
   96 (C5 in_kmask_held + kmq_q, tb mutant CCV_MUT_TB_KMASK_DRIFT, run-rtl
   line; rtl22 rc=0). Scripts $S/f2/add89..96.py (rebuild: git checkout
