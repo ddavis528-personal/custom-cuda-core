@@ -192,7 +192,10 @@ def sv_name(s):
 
 def gen_sv(rev, inst, blocks, hdr, wins):
     L = ["// " + l if l else "//" for l in BANNER.split("\n")]
-    L += ["", "package ccv_csr_pkg;", "",
+    # Guarded like ccv_ops_pkg: a module includes it above itself, and two
+    # such modules in one compilation unit must not redeclare it (WI-70).
+    L += ["", "`ifndef CCV_CSR_PKG_SV", "`define CCV_CSR_PKG_SV", "",
+          "package ccv_csr_pkg;", "",
           "  localparam int CSR_MAP_REVISION = %d;" % rev,
           "  localparam int CSR_INSTANCES = %d;" % len(inst),
           "  localparam int CSR_WORD_W = 6;   // [7:2], the address a slot sees",
@@ -228,7 +231,7 @@ def gen_sv(rev, inst, blocks, hdr, wins):
     L.append("  function automatic logic [31:0] csr_blk_id(input int block_type, input int inst);")
     L.append("    return {16'(CSR_MAP_REVISION), 8'(inst), 8'(block_type)};")
     L.append("  endfunction")
-    L += ["", "endpackage", ""]
+    L += ["", "endpackage", "", "`endif  // CCV_CSR_PKG_SV", ""]
     return "\n".join(L)
 
 
