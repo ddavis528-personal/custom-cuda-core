@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 667, IS 217, CP 169, OI 576, RA 214, RI 143, MA 557,
-DA 145, MI 221, WA 169, DI 279, TI 789, AR 516, SW 31, IN 37. MA 556
+Conventions 24, OA 667, IS 217, CP 169, OI 576, RA 214, RI 143, MA 558,
+DA 145, MI 221, WA 169, DI 279, TI 799, AR 516, SW 31, IN 37. MA 556
 answered SW's route (11 rows) with one single-Re row each, so the route
 counts them: write every answer with one exact row id in Re, never
 "DI-209, DI-210" (notice.py route() reads one `re` per row).
@@ -49,8 +49,11 @@ None beyond the push of this commit.
    TI-798 shaped it, MA 555 agreed: ccv_dcu_mwake broadcast to SYU and
    RAU (5-bit context id, one beat/cycle via find-first over trig bits,
    no credit); ccv_rau_dcu_clr context mask at exit/kill. SYU holds the
-   wake-pending bit (OA 665). Owed: DCU spec-tab text once IS names the
-   opcode.
+   wake-pending bit (OA 665). TI-808 part A landed (2d8d7acc1: arm on
+   miu_dcu_req mem_op 6, dcu_mwake, rau_dcu_clr). MA wrote the DCU spec
+   tab section 'Monitor for MWAIT (PF-64)' (DCU tab rev 279) and answered
+   TI-808 in MA 558; DI rung to build it. Waits: DI's build; TI's part B
+   row (compiler pin, wait kernel).
 1. PF-62 prefetcher: RTL form ruled and priced (MA 543-550; DI-220 S1
    +0.001% with SEQ_TRIGS 4, FIRST_MUL 2, OFFER_GAP 3; DI-227 pushed
    dcu_pf_st). DI-231 (pf bit) ruled (c) in MA 557: 64x8 rf_1r1w per
