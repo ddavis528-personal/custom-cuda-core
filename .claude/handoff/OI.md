@@ -86,8 +86,8 @@ S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
    Merged-tree numbers came from $S/wt-mb (oi-merged-b = pf55 + SWEEP-7 + oa640 + rau fix).
 5. Then pieces (f), (i), (h), (j), (l), (m), (k), (e); then the ratchet.
 6. OI-354 remaining; OA 640/641 BLOCKED on atomics in OOE RTL as a whole.
-   Bookmarks: OA 663, IN 37, TI 784, AR 513, MA 550, DA 144, RA 214, MI 221, DI 271, WA 167, OI 576, WI 117, RI 143, SW 26, PI 50.
-   Next OI id OI-382. OI tab rev 577.
+   Bookmarks: OA 668, IN 45, TI 799, AR 513, MA 551, DA 144, RA 214, MI 221, DI 271, WA 167, OI 579, WI 117, RI 143, SW 31, PI 50.
+   Next OI id OI-385 (OI-383 drafted in $S/oi383.json, send after the split push). OI tab rev 579.
 8. OA 652 = OI-371 option (b), BUILT in $S/wt-ti786 (oi-ti786): 0ff3c04c2 + b894516dd + b24b4c9b9.
    Model: restore branch steps rr_rename_ back when share_reg_ nonzero (inject_no_rr_stepback control,
    settable by CCV_OOE_CONFIG); case testRestoreRotation (+control caught), also in go_tb's directed list.
