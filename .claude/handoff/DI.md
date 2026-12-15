@@ -71,7 +71,13 @@ A000. dcu_pf_st option (A) BUILT on di-pfst ed573f76c (worktree scratchpad/pst, 
    That gate (528bf1957) RED: cg CG-1 pf_st enable names (fixed b7a11be7d) + PCA stats (PI's
    pca_stats.py, killed row's bank wait; DI-223 to PI, fix proposed). Re-gate when PI lands it; ping MI.
    Write "by":"MA" only where MA's row says to.
-   NEXT: btag/mshr pf bits; bctl offer at G. DI-231 (.422875, rev 279) asks MA where the line pf bit
+   DONE (gating as one bundle with SWEEP src bd1167210): btag pf-bit RF eeb11bbc6, dcu_mshr prefetch
+   check/queue/promotion 092b45c79 (controls pfnores/pfkeep/pfnodemand; budgets pending MA in DI-232),
+   g_mpick demand-first 92315b012 (hpf input, control pfirst; RTL picks the oldest non-passed pf head,
+   the model only pf_mlc_'s front: tell MA in DI-232). After the gate: DI-232 row re:DI-231 (RF area
+   512 bits/bank 1r1w + ~100 control flops), notify MA. NEXT: bctl pf hookup (kl/kpa/khd, rsv/ifl/prom
+   from pfcfg, fwpf -> btag mpf, ilru skips PLRU, k outcomes + klt -> pfcfg counters).
+   OLD NEXT: btag/mshr pf bits; bctl offer at G. DI-231 (.422875, rev 279) asks MA where the line pf bit
    lives: (c) proposed, a 64x8 RF a bank beside the tags. Meanwhile build mshr pf bit + per-bank
    in-flight count, bctl offer at G (ruled, MA rev 539: excl. demand-first MissW + other kinds).
    MA rev 557 RULED (c): 64x8 rf_1r1w a bank beside the tags. Conditions: read in lockstep with
