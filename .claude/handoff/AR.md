@@ -56,8 +56,10 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
    PF-66 priced (TI-794: ~24 flops, CRU only), for Daniel; PF-67/68
    deferred. AR 517 (.838819) accepted TI-797 (SYU as FET's release unit,
    wake-pending bit, ccv_syu_cru_wait), MA's dcu_mon (MA 553-554) and
-   TI-794's CSRs. Waiting on OA (trigger kind, S1) and IS (opcodes, arming
-   load, deadline form); then write the FET/SYU/CRU spec text. State:
+   TI-794's CSRs. OA 665-666 answered (trigger kind WAIT, S1 0
+   structural; waiting-kernel price from OI's run after IS). Waiting on IS
+   (opcodes, arming load, deadline form); then write the FET/SYU/CRU spec
+   text (SYU takes ccv_cru_syu_twake and ccv_dcu_syu_mwake every cycle). State:
    AR/recent.md, perf-register PF-63..68.
 3. **CSR map (Q-59, AR with TI).** Four wait on it (with PF-65's): AR 392's page-table
    base CSR (TI-793), PF-62's dcu_pf_sel/dcu_pf_data (ISA O-96), Q-47's

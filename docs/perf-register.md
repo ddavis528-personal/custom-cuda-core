@@ -116,7 +116,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-60 | DCU late answers: a bounded park in place of holding the bank | DCU, MIU | decided (MA-67, AR 499-501, DI-125): park 32, fill age 4; coremark128 +0.10% against park 0 (16,565 vs 16,548); S1 0.00% (MI-137: 15,596 cycles in every arm; DI-126: the 71 kernels at W_f 4 park nothing, 0 CHECKs) |
 | PF-61 | A barrier arrival's release: a fence that waits only for the CTA's own stores, at their bank | MIU, DCU, OOE | open, not priced: the full-drain fence costs barrier kernels +0.66% to +2.55%, S1 +0.00% (MA-68 (5)); Daniel accepted it and asked for this entry (IS re:AR-505, O-95); MA prices the cheaper fence when asked |
 | PF-62 | A hardware prefetcher for MIU/DCU, with software-configurable knobs for post-silicon tuning | MIU, DCU, MLC, CRU | decided (DA rev 144): adopted, enabled at reset; MA-71 closed (MA rev 534): on MI's MIU fix S1 -2.18%, stream -37/-65/-68% at latency 20/300/1000, gemv-128 +1.4% at 1000 the one cost; signed off on the model, DI flips the model default, RTL is DI's next |
-| PF-63 | A timed wait ("nanowait"): a warp parks at fetch until a deadline, a hint that may wake early | FET, SYU, OOE, CRU, RAU, DEC, ISA | decided (DA, 2026-12-15): build now; path settled (AR 517 on TI-797); OA (trigger, S1) and IS (opcode, deadline form) asked |
+| PF-63 | A timed wait ("nanowait"): a warp parks at fetch until a deadline, a hint that may wake early | FET, SYU, OOE, CRU, RAU, DEC, ISA | decided (DA, 2026-12-15): build now; path settled (AR 517 on TI-797; OA 665-666: trigger WAIT, S1 0 structural); IS (opcode, deadline form) asked |
 | PF-64 | A monitored wait (MWAIT style): a warp arms a line, then parks until a store, probe or eviction touches it, or a deadline | DCU, MIU, SYU, FET, OOE, RAU, ISA | decided (DA, 2026-12-15): build now; MA placed and priced it (MA 553-554), AR 517 accepted; IS (opcodes) asked |
 | PF-65 | A cycle counter: a free-running 64-bit count in CRU, read as `%clock`/`%clock64`/`%globaltimer` | CRU, DEC, OOE, ISA | decided (DA, 2026-12-15): build now, PF-63 needs it; CSRs in Q-59 (TI-794); IS (names) asked |
 | PF-66 | A host completion interrupt: CRU raises a line on a grid event, with mask and pending CSRs | CRU, top | open: priced (TI-794: about 24 flops, CRU only), for Daniel to decide; the host polls today |
@@ -2612,9 +2612,18 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   park. RAU keeps its own receivers (ccv_cru_rau_twake beside SYU's ready),
   ORed inside RAU; the wait kind is on RAU's status (WA 171). Params:
   CCV_DEMOTION_THRESHOLD_WAIT 128 and CCV_RAU_WAKE_LEAD 40, both tunable.
-  No disarm channel (WA 169). Open: OA's demotion trigger kind for a
-  parked wait and its S1 price; IS's opcode and deadline form (width,
+  No disarm channel (WA 169). Open: IS's opcode and deadline form (width,
   `%clock` or `%globaltimer`).
+- **OA (OA 665-666, 2026-12-15):** the demotion trigger is a new kind,
+  WAIT, on OOE's demotion status, apart from BARRIER, so an uncontended
+  sleeper is not demoted as a barrier. OOE keeps a wait bit a warp (1 flop)
+  from the wait's retirement to the warp's next uop; the stall timer fires
+  after CCV_DEMOTION_THRESHOLD_WAIT. The resume PC is the wait's own PC,
+  re-executed: an absolute deadline makes that exact, and a monitored wait
+  re-arms, with SYU's wake-pending bit returning it at once. S1: 0,
+  structural, for kernels without waits. The price for waiting kernels,
+  and a re-price of the 128, come from OI's model run over the snapshot's
+  wait kernels once IS gives the opcodes and deadline form.
 
 ### PF-64 A monitored wait (MWAIT style)
 

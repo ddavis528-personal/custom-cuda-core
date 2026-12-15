@@ -119,3 +119,7 @@
   ~24 flops, CRU only, for Daniel. Needs OA (trigger kind, S1) and IS
   (opcodes, arming load, deadline form); notices sent. perf-register
   PF-63..66 updated.
+- 12-15: OA 665-666 (rev 667) answered AR 516/517, no dispute: trigger
+  kind WAIT apart from BARRIER, wait bit a warp in OOE, resume PC = the
+  wait's own PC, S1 0 structural; waiting-kernel price from OI's run once
+  IS answers. Nothing asked of AR; no reply row. perf-register PF-63 updated.
