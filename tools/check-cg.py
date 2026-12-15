@@ -588,6 +588,22 @@ def synth_key(cmds, root, version, shim=None):
     return h.hexdigest()
 
 
+def whole_json(path):
+    """Whether `path` holds a whole JSON object: not empty, and starting
+    with { and ending with } (DI-237: a zero-byte entry was served as a hit,
+    and stamp_params died on it). Reads only its two ends."""
+    try:
+        with open(path, "rb") as fh:
+            head = fh.read(64).lstrip()
+            fh.seek(0, os.SEEK_END)
+            n = fh.tell()
+            fh.seek(max(0, n - 64))
+            tail = fh.read().rstrip()
+    except OSError:
+        return False
+    return head[:1] == b"{" and tail[-1:] == b"}"
+
+
 def yosys_json(cmds, out):
     """Yosys `cmds`, then write_json `out`; from the cache if this script on
     these files has run before. One run per key at a time, so a second
@@ -600,10 +616,21 @@ def yosys_json(cmds, out):
                                               shutil.which("yosys")) + ".json")
     with open(hit + ".lock", "w") as lk:
         fcntl.flock(lk, fcntl.LOCK_EX)
+        # An entry that is not a whole netlist is a miss, and goes (DI-237).
+        if os.path.exists(hit) and not whole_json(hit):
+            sys.stderr.write("check-cg: synthesis cache: %s is empty or cut short; "
+                             "synthesising again\n" % os.path.basename(hit))
+            os.remove(hit)
         if not os.path.exists(hit):
             r = run(["yosys", "-q", "-p", "; ".join(list(cmds) + ["write_json %s" % out])])
             if r.returncode:
                 return r
+            # Yosys's write_json does not check its writes: on a full disk it
+            # exits 0 with an empty or cut-short file. Never cache one.
+            if not whole_json(out):
+                return subprocess.CompletedProcess(
+                    r.args, 1, r.stdout, r.stderr + "\nyosys exited 0, but its netlist %s "
+                    "is empty or cut short (a full disk?); not cached\n" % out)
             shutil.copyfile(out, hit + ".tmp")
             os.replace(hit + ".tmp", hit)
             return r
@@ -4897,6 +4924,40 @@ def selftest():
                           if "DFF" in c["type"].upper()) if not r.returncode else -1)
     expect(widths == [3, 5], "the synthesis cache handed back a netlist after an -I header "
            "changed: %s flops, want [3, 5]" % widths)
+    # 20a. An entry that is not a whole netlist is a miss, synthesised again
+    # and cached whole (DI-237), and Yosys exiting 0 with an empty netlist
+    # fails, with nothing cached.
+    cmd20 = ["read_verilog -sv -I%s %s" % (os.path.relpath(inc, ROOT), os.path.relpath(top, ROOT)),
+             "synth -flatten -top cache_top"]
+    ent = os.path.join(SYNTH_CACHE, synth_key(cmd20, ROOT, _YOSYS_VERSION[0],
+                                              shutil.which("yosys")) + ".json")
+    for cut in (b"", b'{\n  "creator": "Yosys'):
+        with open(ent, "wb") as fh:
+            fh.write(cut)
+        nj = os.path.join(BUILD, "fixture", "cache_cut.json")
+        r = yosys_json(cmd20, nj)
+        got = (sum(1 for c in json.load(open(nj))["modules"]["cache_top"]["cells"].values()
+                   if "DFF" in c["type"].upper()) if not r.returncode else -1)
+        expect(got == 5 and whole_json(ent),
+               "the synthesis cache served a %s entry, or did not cache it whole again: %s flops"
+               % ("zero-byte" if not cut else "cut-short", got))
+    real_run = globals()["run"]
+
+    def empty_run(cmd, cwd=ROOT, **kw):
+        o = [c for c in cmd[-1].split("; ") if c.startswith("write_json ")][0].split(" ", 1)[1]
+        open(o, "w").close()
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+    globals()["run"] = empty_run
+    try:
+        cmd20e = cmd20 + ["# 20a empty"]
+        ente = os.path.join(SYNTH_CACHE, synth_key(cmd20e, ROOT, _YOSYS_VERSION[0],
+                                                   shutil.which("yosys")) + ".json")
+        r = yosys_json(cmd20e, os.path.join(BUILD, "fixture", "cache_empty.json"))
+    finally:
+        globals()["run"] = real_run
+    expect(r.returncode != 0 and not os.path.exists(ente),
+           "Yosys exiting 0 with an empty netlist passed, or was cached: rc %d, cached %s"
+           % (r.returncode, os.path.exists(ente)))
     # 20b. The key is the tree's, not its checkout's: the same files in two
     # roots key the same (a cache made in CI or another worktree hits here),
     # and one changed byte misses.
