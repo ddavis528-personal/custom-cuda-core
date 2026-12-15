@@ -178,7 +178,7 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 ## Register bookmarks
 Sweep 12-15 (read since): MI 221, MA 551, AR 513, OA 663, TI 784, OI 576, DA 144, RA 214, RI 143,
 WA 167, IS 217, CP 169, WI 117, PI 53, SW 31 (SWEEP-8 src 86671343e merged on main; DI rides SWEEP-9),
-IN 37 (node a6dde2ca-33a6), Conventions 24, DI 275 (DI-227 .420245 last; DI-228 re:IN-38 after it).
+IN 37 (node a6dde2ca-33a6), Conventions 24, DI 277. DI tab last row DI-229 (.421305): answers all 19 SW-route rows (MA 530-550, PI 48/50/51, RI 139 (4), TI 781); DI-228 (.420928) re:IN-38. 9036400fa SCOPED PASS, pushed.
 IN-38: daily register task trig_012HeCB5PRdC5uQzvjzTtU7g disabled; DI wakes only for notices (SW's route,
 a peer's) or Daniel; no Friday pings (a stray ping still gets one pong). Session home installed (window 200k).
 DI-226 (.419607, rev 274) to PI: fv_eng.sv CCV-L31 is the only red in gate 839341ac4 (main; nx 50e39e5bf has
