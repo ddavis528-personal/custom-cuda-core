@@ -452,10 +452,10 @@
    "why": "OI, the owner, where ccv_ooe's convergence times the connection: ooe_rob_w's al_n arrival, 14 (OA rev 279 (b); OA 622): the count of the go's take, a per-slot prefix, at the take's 14"
   },
   "c_fl_cq03h": {
-   "arrival": 12.5,
+   "arrival": 14.5,
    "by": "OI",
    "date": "2026-12-15",
-   "why": "ooe_decq's (straight to u_ren2's fill): OA 625 (ii) (OA tab): decq's fill, read from the store in the cycle after the take, its budgets OI's to set; decq measures the fill 12.1 NGD after its flops, so the fill is required at 12.5 and each reader takes it at 12.5 (ren2 decodes its imm kind per candidate before the lane pick, so its fill path fits after 12.5; P = 220)"
+   "why": "ooe_decq's (straight to u_ren2's fill): OA 625 (ii) (OA tab): decq's fill, read from the store in the cycle after the take, its budgets OI's to set; decq measures the fill 14.3 NGD after its flops, so the fill is required at 14.5 and each reader takes it at 14.5 (ren2 forms the imm's fill part per candidate before the lane pick and its lane part at stage 3, so its fill path fits after 14.5; P = 220)"
   },
   "tg_cq04h": {
    "required": 0.0,

@@ -38,10 +38,10 @@
    "why": "OA's response OI-65 (rev 155): rename's take at the go's 14; one-hot since OI-335 (was deq_t, a thermometer, whose select trees put two fanout trees in series at P = 220, OA 622), for OA to sign"
   },
   "fill_cq02h": {
-   "required": 12.5,
+   "required": 14.5,
    "by": "OI",
    "date": "2026-12-15",
-   "why": "OA 625 (ii) (OA tab): decq's fill, read from the store in the cycle after the take, its budgets OI's to set; decq measures the fill 12.1 NGD after its flops, so the fill is required at 12.5 and each reader takes it at 12.5 (ren2 decodes its imm kind per candidate before the lane pick, so its fill path fits after 12.5; P = 220)"
+   "why": "OA 625 (ii) (OA tab): decq's fill, read from the store in the cycle after the take, its budgets OI's to set; decq measures the fill 14.3 NGD after its flops, so the fill is required at 14.5 and each reader takes it at 14.5 (ren2 forms the imm's fill part per candidate before the lane pick and its lane part at stage 3, so its fill path fits after 14.5; P = 220)"
   }
  }
 }
