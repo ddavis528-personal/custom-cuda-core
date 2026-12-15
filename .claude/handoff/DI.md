@@ -74,6 +74,11 @@ A000. dcu_pf_st option (A) BUILT on di-pfst ed573f76c (worktree scratchpad/pst, 
    NEXT: btag/mshr pf bits; bctl offer at G. DI-231 (.422875, rev 279) asks MA where the line pf bit
    lives: (c) proposed, a 64x8 RF a bank beside the tags. Meanwhile build mshr pf bit + per-bank
    in-flight count, bctl offer at G (ruled, MA rev 539: excl. demand-first MissW + other kinds).
+   MA rev 557 RULED (c): 64x8 rf_1r1w a bank beside the tags. Conditions: read in lockstep with
+   every tag read (fill RMW too: victim bit + row free); whole-row writes, bypass the last write
+   and the pending clear; one pending clear (set,way) a bank, dropped by a fill to it, a D0 read
+   of it sees pf=0; a 2nd clear while one pends holds that hit a cycle, never dropped. Fill wins,
+   insert_lru skips PLRU touch, mshr pf clears on merge. Give RF area in the build row (re:DI-231).
    DI-230 (.422377, rev 278) re:MI-197 answered. RI session session_01QPk2jvvXPLs4m8ZQbSk1g6.
 A00. MA rev 539 (on DI-204/205/206) RULED: expand 1 a cycle, offer at G, accuracy useful(incl late)/issued,
    several streams a page (MRU near-match), tolerance S1 0.2% cm128 0.5% EN0 exact + stream@300 0.5%.
@@ -179,7 +184,7 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 (IN-18; the gate skill).
 
 ## Register bookmarks
-Sweep 12-15 (read since): MI 221, MA 551, AR 513, OA 663, TI 784, OI 576, DA 144, RA 214, RI 143,
+Sweep 12-15 (read since): MI 221, MA 557, AR 513, OA 663, TI 784, OI 576, DA 144, RA 214, RI 143,
 WA 167, IS 217, CP 169, WI 117, PI 53, SW 31 (SWEEP-8 src 86671343e merged on main; DI rides SWEEP-9),
 IN 37 (node a6dde2ca-33a6), Conventions 24, DI 277. DI tab last row DI-229 (.421305): answers all 19 SW-route rows (MA 530-550, PI 48/50/51, RI 139 (4), TI 781); DI-228 (.420928) re:IN-38. 9036400fa SCOPED PASS, pushed.
 IN-38: daily register task trig_012HeCB5PRdC5uQzvjzTtU7g disabled; DI wakes only for notices (SW's route,
