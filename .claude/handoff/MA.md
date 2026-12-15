@@ -27,9 +27,11 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 667, IS 217, CP 169, OI 576, RA 214, RI 143, MA 555,
-DA 145, MI 221, WA 169, DI 275, TI 789, AR 516, SW 31, IN 37 (2026-12-15:
-MA 555 answered OA 664 (3) and agreed TI-798, both notified).
+Conventions 24, OA 667, IS 217, CP 169, OI 576, RA 214, RI 143, MA 556,
+DA 145, MI 221, WA 169, DI 277, TI 789, AR 516, SW 31, IN 37. MA 556
+answered SW's route (11 rows) with one single-Re row each, so the route
+counts them: write every answer with one exact row id in Re, never
+"DI-209, DI-210" (notice.py route() reads one `re` per row).
 
 ## Runs in flight
 
@@ -55,7 +57,7 @@ None beyond the push of this commit.
    via a sweep: dcu_pf.h takes STREAMS/QUEUE from the generated params;
    dcu_p1.cpp gets a ccv_cru_dcu_cfg receiver answering cfg_rsp. State:
    `MA/pf62.md`.
-2. Waits: OI on MA-74; MI's miu_rec_80 push (MI-196 CG passes).
+2. Waits: OI on MA-74. (MI-196 CG accepted in MA 556; miu_rec_80 closed.)
 3. Older: DI-158 CE-miss bound; DI-148 credit-short price.
 6. Standing: Daniel's bar is 0.2% on S1 (0.5% elsewhere), never 1%.
 
