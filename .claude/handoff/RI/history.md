@@ -425,3 +425,4 @@
 6. Remove worktrees ri-wt2, ri-wt3 when done.
 
 - CCV-L31 (IN-43, SW-10) done: SWEEP-8 source 86671343e merged; split-decl-init.py on RI's 11 files; 198 entries dropped from rtl/v95-ratchet.json; 55a629192 pushed, SCOPED PASS 14/34 (verify-55a629192-20261215-0231.log). RI-106 (rev 145) told IN; notice sent.
+- re:DI-224 (rev 146): SW route ring; DI-224 (4) closed the coremark128 park-ce FYI (RI-139 (4)) by TI-779 + SWEEP-8, which RI has. No notice (Needs none).
