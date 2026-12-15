@@ -11,6 +11,9 @@ S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
    (check-ooe-unit 106 controls, PASS). RTL ties syu_bar to 0, so nothing in RTL yet. OI-386 (rev 582, notified
    TI, RI): ops.json rows 147/149 -> serial 6/7, exec_rcu, nsrc 1 (rs); RCU aux = lowest executing lane's rs.
    Push oi-ti808 (it carries task 34's oi-ti786) once OI-385 settles; then answer TI-808 in the OI tab.
+   OI-385 ACCEPTED (IN-63, DA): NGD-1 = min(map, map -r); 8ac3c9bbc + d57aac3c4 on IN's ccr-3b6f25a5-rzr9cy,
+   gating. When d57aac3c4 is on origin: merge it into oi-ti808, notice.py fresh --from IN, gate-push scoped;
+   drop any ratchet entry the gate says 'now meets the rule'.
    TI-815 (re:OI-386) and RI 151 accepted: TI's side bd9398132 on gate-scratch/TI-wait, gated with RI's. OI-387 (rev 583,
    notified RI, TI; TI-agreed, 9b4cf500f): guarded wait done carries branch_mask = issue&guard; test covers it.
 -6. oa655 MERGE FIXES (task 34), wt-ti786 branch oi-ti786 (unpushed), tip 115213339. Batch logs
