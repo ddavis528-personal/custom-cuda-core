@@ -27,12 +27,11 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 
 - Session home differs (12-13: compact-windows.json sets SW at 120k):
   needs Daniel's approval for `python3 tools/setup-session-home.py`.
-- MI, TI x2, OI were left out of SWEEP-8 for the CCV-L31 conversion
-  (SW-10, closed); they come back in SWEEP-9 once converted.
 - Open SW rows: none. Closed: SW-3 to SW-11.
 - Daily task `trig_01Bvs9snaTufH7eTeS1PJdEu`, 01:13 Pacific. Bookmarks in
   `/home/user/sw-register-bookmarks.json`; route state in `/home/user/sw-route.json`.
-- **Last: SWEEP-8** (exception): release 9958d298c from 86671343e (SW/history.md).
+- **Last: SWEEP-9** (regular, 12-14's run late on 12-15): release 888801274 from
+  bd1167210. Next: SWEEP-10 carries WI, RH, RA, IS, DI (9036400fa), OA (SW/history.md).
 
 ## Index
 
