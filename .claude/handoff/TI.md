@@ -26,7 +26,7 @@ Main-checkout backups go to gate-scratch/TI-main.
 ## Next, in order
 1. CSR slot-address split (6-bit slot, host 16; gen-top host port);
    ccv_common_csr_hdr generated module; PF-66 RTL in CRU (~24 flops).
-3. imm_kind 7 clocks (with OI); monitor via MIU + monitoraddr kernel; SYU
+2. imm_kind 7 clocks (with OI); monitor via MIU + monitoraddr kernel; SYU
    wait model.
 
 ## PF-63/64/65/66 plan of record (TI-794..798; AR 515/516, DA rev 145)
