@@ -33,6 +33,13 @@
   localparam bit CR_DCU_CRU_ERR_FLOPPED = 1'b0;
   localparam int CR_DCU_CRU_ERR_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
   localparam CR_DCU_CRU_ERR_AVAIL = "REG_LATE";
+  // ccv_cru_dcu_cfg, receiving end (cru -> dcu)
+  localparam bit CR_CRU_DCU_CFG_FLOPPED = 1'b0;
+  localparam int CR_CRU_DCU_CFG_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
+  // ccv_dcu_cru_cfg_rsp, sending end (dcu -> cru)
+  localparam bit CR_DCU_CRU_CFG_RSP_FLOPPED = 1'b0;
+  localparam int CR_DCU_CRU_CFG_RSP_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
+  localparam CR_DCU_CRU_CFG_RSP_AVAIL = "REG_LATE";
   // ccv_dcu_miu_fill_ntc, sending end (dcu -> miu)
   localparam bit CR_DCU_MIU_FILL_NTC_FLOPPED = 1'b0;
   localparam int CR_DCU_MIU_FILL_NTC_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;

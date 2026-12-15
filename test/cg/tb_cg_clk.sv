@@ -16,7 +16,7 @@ module tb_cg_clk;
   logic       quiesced = 1'b1, stalled = 1'b0, cg_override = 1'b0, te = 1'b0;
   logic [1:0] wake = '0;
   logic [ccv_prov_pkg::CCV_CG_HYST_W-1:0] hyst_quiesce = 4, hyst_stall = 6;
-  wire        gclk, gated;
+  logic        gclk, gated;
 
   ccv_common_clk #(.NWAKE(2)) dut (.*);
 

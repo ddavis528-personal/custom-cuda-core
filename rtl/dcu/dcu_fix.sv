@@ -102,7 +102,8 @@ module dcu_fix #(
   always_ff @(posedge dcu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- A new CE: the lowest bank's lead, then its row ------------------------
   logic [WB-1:0] pb_cc02h;
@@ -128,7 +129,8 @@ module dcu_fix #(
   always_ff @(posedge dcu_core_clk) begin
     nv_q_cc04h <= !rst_r01h && pv_q_cc03h;
   end
-  wire n_en_cc03h = pv_q_cc03h;
+  logic n_en_cc03h;
+  assign n_en_cc03h = pv_q_cc03h;
   always_ff @(posedge dcu_core_clk) begin
     if (n_en_cc03h) begin
       nb_q_cc04h <= pb_q_cc03h;
@@ -248,7 +250,8 @@ module dcu_fix #(
     sx_q_cc05h <= sxn_cc05h;
   end
   for (genvar j = 0; j < 2; j++) begin : g_slot
-    wire s_en_cc05h = ld_cc05h[j];
+    logic s_en_cc05h;
+    assign s_en_cc05h = ld_cc05h[j];
     always_ff @(posedge dcu_core_clk) begin
       if (s_en_cc05h) begin
         sb_q_cc05h[j] <= nb_q_cc04h;
@@ -262,12 +265,14 @@ module dcu_fix #(
   logic [NB-1:0]  fxv_q_cc05h;
   logic           fxw_q_cc05h;
   logic [WRW-1:0] fxa_q_cc05h;
-  wire rq_cc05h = ask_cc05h || askw_cc05h;
+  logic rq_cc05h;
+  assign rq_cc05h = ask_cc05h || askw_cc05h;
   always_ff @(posedge dcu_core_clk) begin
     if (rst_r01h) fxv_q_cc05h <= '0;
     else          fxv_q_cc05h <= NB'(rq_cc05h) << b0_cc05h;
   end
-  wire fa_en_cc05h = rq_cc05h;
+  logic fa_en_cc05h;
+  assign fa_en_cc05h = rq_cc05h;
   always_ff @(posedge dcu_core_clk) begin
     if (fa_en_cc05h) begin
       fxw_q_cc05h <= askw_cc05h;
@@ -296,9 +301,12 @@ module dcu_fix #(
   // The bank's one-hot select, piped beside the grant; at G + 4 one copy a
   // code word, so no select fans out to the whole line (NGD-7).
   logic [NB-1:0] bs_q_cc06h, bs_q_cc07h;
-  wire bs6_en_cc05h = rg_q_cc05h;
-  wire bs7_en_cc06h = rg_q_cc06h;
-  wire bs8_en_cc07h = rg_q_cc07h;
+  logic bs6_en_cc05h;
+  assign bs6_en_cc05h = rg_q_cc05h;
+  logic bs7_en_cc06h;
+  assign bs7_en_cc06h = rg_q_cc06h;
+  logic bs8_en_cc07h;
+  assign bs8_en_cc07h = rg_q_cc07h;
   always_ff @(posedge dcu_core_clk) begin
     if (bs6_en_cc05h) bs_q_cc06h <= NB'(1) << b0_cc05h;
   end
@@ -338,7 +346,8 @@ module dcu_fix #(
     // changes nothing of it.
     assign cqn_cc08h[i*CW +: CW] = ded_cc08h[i] ? w_cc08h : {w_cc08h[K +: R], q_cc08h};
   end
-  wire cq_en_cc08h = rg_q_cc08h;
+  logic cq_en_cc08h;
+  assign cq_en_cc08h = rg_q_cc08h;
   logic [NI*CW-1:0] cq_q_cc09h;
   logic [NI-1:0]    cd_q_cc09h;
   logic             cg_q_cc09h;
@@ -362,7 +371,8 @@ module dcu_fix #(
     assign wqn_cc09h[i*CW +: CW] = cd_q_cc09h[i] ? cq_q_cc09h[i*CW +: CW]
                                                  : {chk_cc09h, cq_q_cc09h[i*CW +: K]};
   end
-  wire wq_en_cc09h = cg_q_cc09h;
+  logic wq_en_cc09h;
+  assign wq_en_cc09h = cg_q_cc09h;
   logic [NI*CW-1:0] wq_q_cc10h;
   always_ff @(posedge dcu_core_clk) begin
     if (wq_en_cc09h) wq_q_cc10h <= wqn_cc09h;

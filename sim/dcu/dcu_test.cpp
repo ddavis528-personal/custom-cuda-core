@@ -1039,13 +1039,14 @@ int main(int argc, char **argv) {
     Config c;
     Bench b;
     uint64_t F = 0;
-    static Config conf(const char *brk) {
+    static Config conf(const char *brk, unsigned ue_evict) {
       Config c = cfg(9);
       c.ways = 1;
+      c.ue_evict_every = ue_evict;
       if (brk) c.brk = brk;
       return c;
     }
-    explicit Evict(const char *brk) : c(conf(brk)), b(c) {
+    explicit Evict(const char *brk, unsigned ue_evict = 0) : c(conf(brk, ue_evict)), b(c) {
       b.reqs[0] = {st(0, 1, 0x6000, 0, 0x11)};
       b.run(60);
       b.reqs[60] = {rd(0, 2, 0x6000 + uint64_t(c.sets) * kLineBytes)};
@@ -1087,6 +1088,30 @@ int main(int argc, char **argv) {
       e.b.run(200);
       EXPECT(e.wroteBack() != ctl, ctl ? "the control drops the line" : "the line written back");
       if (!ctl) EXPECT(e.b.h.fails.empty(), "%s", e.b.h.fails.empty() ? "" : e.b.h.fails[0].c_str());
+    });
+  // A UE in the dirty victim's read (DI-185, MA rev 509; AR 370): core-fatal,
+  // its writeback never sent and its fill's write withheld, so the way keeps
+  // the victim: a later load of it hits with its data. The fill's own load
+  // is still answered from its buffer. wb-ue-writes-fill, the control,
+  // writes the fill, and the later load misses.
+  for (bool ctl : {false, true})
+    test(ctl ? "wb-ue-writes-fill-control" : "ue-evict-read", [&] {
+      Evict e(ctl ? "wb-ue-writes-fill" : nullptr, 1);
+      e.b.run(200);
+      EXPECT(e.b.h.bins["dcu_ue_evict_read"] == 1 && e.b.h.bins["ue_fatal"] == 1, "core-fatal in the victim's read");
+      EXPECT(!e.wroteBack(), "the writeback is never sent");
+      EXPECT(e.b.rsp(2) && e.b.rsp(2)->data, "the fill's load is answered from its buffer");
+      e.b.reqs[e.b.t] = {rd(0, 3, 0x6000)};
+      e.b.run(e.b.t + 40);
+      if (ctl) {
+        EXPECT(e.b.h.bins["dcu_fill_write_withheld"] == 0, "the control wrote the fill");
+        EXPECT(e.b.rsp(3) && !e.b.rsp(3)->hit, "the control replaced the victim: its later load misses");
+      } else {
+        EXPECT(e.b.h.bins["dcu_fill_write_withheld"] == 1, "the fill's write withheld");
+        EXPECT(e.b.rsp(3) && e.b.rsp(3)->hit && e.b.rsp(3)->data && e.b.rsp(3)->line[0] == 0x11,
+               "the way kept the victim: its later load hits with its data");
+        EXPECT(e.b.h.fails.empty(), "%s", e.b.h.fails.empty() ? "" : e.b.h.fails[0].c_str());
+      }
     });
   for (bool ctl : {false, true})
     test(ctl ? "dcu-wb-early-control" : "wb-read-first", [&] {
@@ -1271,6 +1296,57 @@ int main(int argc, char **argv) {
     EXPECT(refused(b, "past the bound"), "the control is refused");
   });
 
+  // Three back-to-back same-bank store hits with loads behind them, under
+  // CCV_DCU_ORDER_FIFO 1 (DI-189 (4), MA rev 514): the bk-starved idle case,
+  // the head waiting on dcu_bord's two bookings. Every store reads within
+  // CCV_DCU_STORE_READ_BOUND, every load behind it is answered after it, and
+  // the bound's CHECK stays live.
+  for (unsigned k : {0u, 2u})
+  test(k ? "st-three-fifo-bound-ready2" : "st-three-fifo-bound", [&] {
+    Config c = cfg(9);
+    c.order_fifo = 1;
+    c.st_ready = k;   // MA rev 515 (ii): the store leads' kept accesses too
+    Bench b(c);
+    for (unsigned i = 1; i <= 3; ++i) own(b, bank0(i), 60 + i);
+    const uint64_t P = b.t;
+    for (unsigned i = 1; i <= 3; ++i) b.reqs[P + i - 1] = {st(0, i, bank0(i), 0, uint8_t(0x50 + i))};
+    for (unsigned i = 1; i <= 3; ++i) b.reqs[P + 2 + i] = {rd(0, 10 + i, bank0(i))};
+    b.run(P + 120);
+    for (unsigned i = 1; i <= 3; ++i) {
+      EXPECT(b.rsp(i) && b.rsp(i)->hit && !b.rsp(i)->data, "store %u acked", i);
+      EXPECT(b.rsp(10 + i) && b.rsp(10 + i)->data && b.rsp(10 + i)->line[0] == 0x50 + i,
+             "load %u behind its store sees it", i);
+    }
+    EXPECT(b.h.bins["dcu_store_write"] == 3, "three writes (%llu)", (unsigned long long)b.h.bins["dcu_store_write"]);
+    if (k) EXPECT(b.h.bins["dcu_store_lead_access"] >= 1, "a store lead took its own access (none held it)");
+    if (k) EXPECT(b.h.bins["dcu_store_lead_access"] + b.h.bins["dcu_store_lead_lost"] == 3,
+                  "each store lead took its access or lost (%llu, %llu)",
+                  (unsigned long long)b.h.bins["dcu_store_lead_access"], (unsigned long long)b.h.bins["dcu_store_lead_lost"]);
+    else EXPECT(!b.h.bins.count("dcu_store_lead_access"), "no store lead access at k 0");
+    EXPECT(b.h.peaks["dcu_store_read_wait_max"] <= b.core.srBound(), "within the bound (%llu of %u)",
+           (unsigned long long)b.h.peaks["dcu_store_read_wait_max"], b.core.srBound());
+    EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+  });
+
+  // CCV_DCU_ORDER_LATE (DI-190 (A)): a load lead held behind an older store
+  // of its line takes its D0 cycle anyway (wasted) and still waits as a
+  // loser, answered after the store.
+  test("order-late-waste", [&] {
+    Config c = cfg(9);
+    c.order_fifo = 1;
+    c.order_late = true;
+    Bench b(c);
+    own(b, bank0(1), 61);
+    const uint64_t P = b.t;
+    b.reqs[P] = {st(0, 1, bank0(1), 0, 0x5a)};
+    b.reqs[P + 1] = {rd(0, 2, bank0(1))};
+    b.run(P + 60);
+    EXPECT(b.h.bins["dcu_order_late_waste"] >= 1, "the held lead's cycle wasted (%llu)",
+           (unsigned long long)b.h.bins["dcu_order_late_waste"]);
+    EXPECT(b.rsp(2) && b.rsp(2)->data && b.rsp(2)->line[0] == 0x5a, "the load sees the store");
+    EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+  });
+
   // A store miss with a load and a store merged behind it (part 3): the
   // fill takes the leading store only, so the load sees it and not the
   // younger store, which looks up again after W. Answers at F+k+4 (k = 1).
@@ -1409,6 +1485,36 @@ int main(int argc, char **argv) {
       EXPECT(b.rsp(2) && b.rsp(2)->line[0] == 0x11, "the load sees the store");
       EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
     });
+
+  // CCV_DCU_ORDER_STALE (MA rev 510, DI-186): dcu_bord's order mask is a
+  // cycle old and only over-blocks. A load landing 0 to 3 cycles behind a
+  // store hit to its line still waits for the store's write and sees it,
+  // the whole order held (no CHECK), and the stale mask blocks something
+  // (bins). The model queues a store at its landing, two cycles and more
+  // before a younger lookup's decision, so a mask that under-blocked would
+  // pass here: its control, bord-stale-underblock, is dcu_bord's bench's,
+  // where an entry is queued at D1.
+  test("order-stale-overblocks", [&] {
+    uint64_t stale = 0;
+    for (unsigned off = 0; off != 4; ++off) {
+      Config c = cfg(9);
+      c.order_stale = true;
+      Bench b(c);
+      own(b, 0x2000, 60);
+      const uint64_t P = b.t;
+      if (off) {
+        b.reqs[P] = {st(0, 1, 0x2000, 0, 0x11)};
+        b.reqs[P + off] = {rd(1, 2, 0x2000)};
+      } else {
+        b.reqs[P] = {st(0, 1, 0x2000, 0, 0x11), rd(1, 2, 0x2000)};
+      }
+      b.run(P + 40);
+      stale += b.h.bins["dcu_order_stale_new"] + b.h.bins["dcu_order_stale_block"] + b.h.bins["dcu_order_stale_lead"];
+      EXPECT(b.h.fails.empty(), "off %u: %s", off, b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+      EXPECT(b.rsp(2) && b.rsp(2)->line[0] == 0x11, "off %u: the load sees the store", off);
+    }
+    EXPECT(stale > 0, "the stale mask blocked something");
+  });
 
   // ---- Slice 2, part 4 -----------------------------------------------------
 
@@ -2322,6 +2428,34 @@ int main(int argc, char **argv) {
                   (unsigned long long)b.h.bins["dcu_st_merge_ue_wait"], (unsigned long long)b.h.bins["ue_second_refilled_hit"],
                   (unsigned long long)b.h.bins["dcu_st_merge_behind"]);
     });
+
+  // CRU's config access (MA-72, PF-62): the registers read back as the
+  // model's configuration, writes clamp into range and replace the
+  // prefetcher, the counters are read-only, other addresses read 0.
+  test("cfg-access", [&] {
+    Bench b(cfg(7));
+    EXPECT(b.core.cfgAccess(false, 0x00, 0) == 0x1c, "PF_CTRL at reset, prefetcher off: %x", b.core.cfgAccess(false, 0x00, 0));
+    EXPECT(b.core.cfgAccess(false, 0x01, 0) == (4u | 16u << 8 | 4u << 16 | 2u << 20 | 32u << 24), "PF_SHAPE's defaults");
+    EXPECT(b.core.cfgAccess(false, 0x02, 0) == (16u | 4u << 8 | 4u << 16), "PF_LIMITS' defaults");
+    EXPECT(b.core.cfgAccess(false, 0x03, 0) == (12u | 25u << 8 | 75u << 16), "PF_THROTTLE's defaults");
+    EXPECT(b.core.cfgAccess(true, 0x00, 0x1d) == 0, "a write answers 0");
+    EXPECT(b.core.config().pf.en, "EN written on");
+    EXPECT(b.core.cfgAccess(true, 0x01, 0u | 0u << 8 | 0u << 16 | 0u << 20 | 63u << 24) == 0, "a write answers 0");
+    EXPECT(b.core.cfgAccess(false, 0x01, 0) == (0u | 1u << 8 | 1u << 16 | 1u << 20 | 32u << 24), "out of range clamped: %x", b.core.cfgAccess(false, 0x01, 0));
+    b.core.cfgAccess(true, 0x02, 31u | 31u << 8 | 7u << 16);
+    EXPECT(b.core.cfgAccess(false, 0x02, 0) == (16u | 16u << 8 | 4u << 16), "limits clamped: %x", b.core.cfgAccess(false, 0x02, 0));
+    b.core.cfgAccess(true, 0x03, 10u | 120u << 8 | 50u << 16);
+    EXPECT(b.core.cfgAccess(false, 0x03, 0) == (10u | 100u << 8 | 50u << 16), "throttle: %x", b.core.cfgAccess(false, 0x03, 0));
+    EXPECT(b.core.config().pf.epoch == 1024, "EPOCH is log2 cycles");
+    b.core.cfgAccess(true, 0x10, 77);
+    for (unsigned a = 0x10; a <= 0x15; ++a) EXPECT(b.core.cfgAccess(false, a, 0) == 0, "counter %x reads 0, read-only", a);
+    b.core.cfgAccess(true, 0x3f, 5);
+    EXPECT(b.core.cfgAccess(false, 0x3f, 0) == 0 && b.core.cfgAccess(false, 0x04, 0) == 0, "unmapped reads 0");
+    b.core.cfgAccess(true, 0x00, 0x1d | 1u << 8);
+    EXPECT(b.core.cfgAccess(false, 0x00, 0) == 0x1d, "CLEAR clears itself: %x", b.core.cfgAccess(false, 0x00, 0));
+    warm(b, 0x1000);
+    EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+  });
 
   if (g_fail) std::fprintf(stderr, "dcu-test: %d failure(s)\n", g_fail);
   else std::printf("dcu-test: all passed\n");

@@ -6,7 +6,9 @@
 #
 # A push to a working branch takes the scoped gate (OI-95; DA, 2026-10-31):
 # verify.sh --changed against the newest commit every target branch already
-# holds, reusing build/synth-cache, which clearing build/ keeps. --full is
+# holds and (Daniel, 2026-12-12) the newest release source the push carries,
+# running only the sections both changes reach (tools/gate-scope.py, meet),
+# reusing build/synth-cache, which clearing build/ keeps. --full is
 # the clean gate, every section and every netlist; the daily sweep's merge
 # and every release take it whatever is asked here.
 #
@@ -57,9 +59,14 @@ if [ "$FULLGATE" != 1 ] && [ "$PUSH" = 1 ]; then
   done
   base=""
   [ ${#refs[@]} -gt 0 ] && base=$(git merge-base --octopus "${refs[@]}" 2>/dev/null)
+  # And the newest release source it carries (Daniel, 2026-12-12): what a
+  # merged SWEEP brought, the integrator's full clean gate already passed.
+  rsrc=$(release_source)
   if [ -n "$base" ]; then
-    GATE_ARGS=(--changed "$base") SUM_ARGS=(--scoped)
-    say "scoped gate: the change since $(git rev-parse --short "$base")"
+    scope_base=$base
+    [ -n "$rsrc" ] && [ "$rsrc" != "$base" ] && scope_base="$base,$rsrc"
+    GATE_ARGS=(--changed "$scope_base") SUM_ARGS=(--scoped)
+    say "scoped gate: the change since $(git rev-parse --short "$base")${rsrc:+ and release source $(git rev-parse --short "$rsrc")}"
     # The scoped gate keeps build/synth-cache; seed it from CI's clean gate
     # on release, so it synthesises only the units this change touches
     # (DI-152). Never fails the push: no asset, no network, a bad checksum

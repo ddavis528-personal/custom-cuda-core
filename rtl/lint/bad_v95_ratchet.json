@@ -1,0 +1,8 @@
+{
+ "_comment": "check-1d's fixture ratchet for CCV-L31: excuses reference_v95's old_cy01h, lists one in reference_plain that is a plain declaration (stale) and one not in the baseline.",
+ "entries": [
+  {"path": "rtl/lint/bad_v95.sv", "module": "reference_v95", "name": "old_cy01h"},
+  {"path": "rtl/lint/bad_v95.sv", "module": "reference_plain", "name": "gone_cy00h"},
+  {"path": "rtl/lint/bad_v95.sv", "module": "reference_plain", "name": "ghost_cy00h"}
+ ]
+}

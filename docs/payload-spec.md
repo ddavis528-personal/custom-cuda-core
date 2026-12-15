@@ -3,9 +3,9 @@
      params/ccv_params.json. Edit a source and regenerate; tools/verify.sh
      fails if this file is stale. -->
 
-# Payload specification — all 67 channels
+# Payload specification — all 69 channels
 
-Every payload field has a width, so **every one of the 67
+Every payload field has a width, so **every one of the 69
 channels generates a packed struct** and the skeleton can be
 wired end to end. The cost is that some widths are guesses, and
 the job of this document is to make sure a guess can never be
@@ -43,10 +43,10 @@ since a struct is only as settled as its least-decided field.
 
 | Weakest width on the channel | Channels | Fields |
 |---|---|---|
-| All decided | 24 | 53 |
+| All decided | 26 | 57 |
 | ⚠️ Some provisional | 29 | 158 |
 | ⛔ Some preliminary | 14 | 158 |
-| **Total** | **67** | **369** |
+| **Total** | **69** | **373** |
 
 ## What still has to be decided
 
@@ -350,6 +350,30 @@ dcu → cru · rate 1 · control
 | `ue` | `1` | 1 | literal |
 | `ce_alert` | `1` | 1 | literal |
 | **total** | | **2** | |
+
+### `ccv_cru_dcu_cfg`
+
+One access to DCU's configuration registers (PF-62's prefetcher knobs; AR 510, MA-72, DA rev 144), from CRU's indirect CSR pair (MA-73; the CRU side is AR's, its CRU tab's DCU config access). cfg_op 0 reads and 1 writes the register at cfg_addr, a register index (the map is MA's, the DCU tab's: PF_CTRL, DEGREE, DISTANCE, STRIDE_MAX, TRAIN, STREAMS_USED, INFLIGHT, RESERVE, QUEUE_USED, EPOCH, ACC_LO, ACC_HI); cfg_wdata is the write's value, ignored on a read. Each register resets to MA's priced default (PF_CTRL.EN 1). DCU answers every access on ccv_dcu_cru_cfg_rsp, at most one outstanding. Credited at CCV_CREDIT_DEPTH, as every channel.
+
+cru → dcu · rate 1 · control
+
+| Field | Width expression | Bits | Source |
+|---|---|---|---|
+| `cfg_op` | `1` | 1 | literal |
+| `cfg_addr` | `6` | 6 | literal |
+| `cfg_wdata` | `32` | 32 | literal |
+| **total** | | **39** | |
+
+### `ccv_dcu_cru_cfg_rsp`
+
+DCU's answer to a ccv_cru_dcu_cfg access (PF-62, AR 510, MA-72; DA rev 144): cfg_rdata is the read register's value, and 0 for a write. One per access, in order.
+
+dcu → cru · rate 1 · control
+
+| Field | Width expression | Bits | Source |
+|---|---|---|---|
+| `cfg_rdata` | `32` | 32 | literal |
+| **total** | | **32** | |
 
 ### `ccv_pca_cru_err`
 
