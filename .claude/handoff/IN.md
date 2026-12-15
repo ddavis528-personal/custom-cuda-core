@@ -72,6 +72,11 @@ state and TI's handover list: search it, don't read it whole).
   rev 48); SW rung (IN-56: step 3 into SW/procedure.md), MI rung (IN-57:
   merge and rerun). TI-811's merge (a540b94d9) is accepted as IN-59; it
   pushes after the ccache fix (ee3680717 gating now), on a full gate.
+- DI-237 (DI rev 283, Needs IN): zero-byte synth-cache entries served as
+  hits. Fixed in 6a3e6294e (whole_json; selftest 20a; 3 mutants caught);
+  rides with TI's merge on the full gate. Then IN-60 Re DI-237, done, no ring
+  (DI says nothing is needed from DI). Cause: Yosys write_json exits 0 with an
+  empty file on a full disk (DI's previous gate filled it).
 - Waiting: OI on IN-53 (OI.md cut from 166.7 kB to 6.5 kB with no OI/
   detail files, page stale at OI rev 564; OI rung); PI deletes its daily
   task (IN-52, Daniel approved, PI rung).
