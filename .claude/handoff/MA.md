@@ -71,10 +71,13 @@ None beyond the push of this commit.
    model drops exactly the RTL's, with a drop bin; S1 >0.2% against
    never-drop restores MA 557's hold.
    DI-234 (MA 560 accepted): model matches, S1 0.0000%, 0 lost today;
-   re-measure when btag's write port gets a writer (DI-188). Owed by MA once TI's 6659ebfdd (MA-72) reaches this branch
-   via a sweep: dcu_pf.h takes STREAMS/QUEUE from the generated params;
-   dcu_p1.cpp gets a ccv_cru_dcu_cfg receiver answering cfg_rsp. State:
-   `MA/pf62.md`.
+   re-measure when btag's write port gets a writer (DI-188). MA-72 done
+   (after SWEEP merge fe58036b0): dcu_pf.h takes STREAMS/QUEUE from the
+   generated params; dcu_p1.cpp answers ccv_cru_dcu_cfg (registers held,
+   clamped as DI's cfgAccess, counters read 0), so CRU's write/read-back
+   passes under CCV_DCU_IMPL=p1 (vadd: 4/4). kernel.cpp's "(MA's dcu_p1
+   has no config port)" is now stale (TI's file). p1 shows 5
+   check_failures on vadd with or without config (pre-existing). State: `MA/pf62.md`.
 2. Waits: OI on MA-74. (MI-196 CG accepted in MA 556; miu_rec_80 closed.)
 3. Older: DI-158 CE-miss bound; DI-148 credit-short price.
 6. Standing: Daniel's bar is 0.2% on S1 (0.5% elsewhere), never 1%.

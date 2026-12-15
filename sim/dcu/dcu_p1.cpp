@@ -37,6 +37,12 @@
 // (p1_qNN, lookups waiting in one bank each cycle) sizes MA-20 (3)'s queue
 // at its 99.9th percentile; ccv_dcu_miu_rsp has no refusal, so DCU holds
 // what it takes either way.
+//
+// Config port (MA-72): CRU's ccv_cru_dcu_cfg is answered on
+// ccv_dcu_cru_cfg_rsp with PF-62's register map. With no prefetcher here,
+// PF_CTRL..PF_THROTTLE are only held (clamped as DI's model clamps them),
+// so CRU's write and read-back of a CCV_DCU_PF* setting passes under
+// CCV_DCU_IMPL=p1; the counters read 0.
 //===----------------------------------------------------------------------===//
 #include <algorithm>
 #include <array>
@@ -48,6 +54,7 @@
 #include <string>
 #include <vector>
 #include "kernel.h"
+#include "dcu_pf.h"
 #include "stub.h"
 
 namespace ccv {
@@ -280,6 +287,56 @@ private:
   // no deferred read, write or store lookup holds its data. At most one of
   // each a bank a cycle.
   std::array<uint64_t, ccv::kDcuBanks> rcv_ent_{}, rcv_std_{}, ret_ent_{}, ret_std_{};
+
+  // PF-62's registers (MA-72; MA's map, AR 510): this model has no
+  // prefetcher, so PF_CTRL, PF_SHAPE, PF_LIMITS and PF_THROTTLE only hold
+  // what CRU writes, each field clamped into its range as DI's
+  // Core::cfgAccess does, and reset to the adopted configuration (EN 1).
+  // The counters (0x10-0x15) read 0; other addresses read 0 and ignore writes.
+  std::array<uint32_t, 4> pfreg_ = pfReset();
+  static std::array<uint32_t, 4> pfReset() {
+    ccv::dcu::PfConfig p;
+    p.en = true;
+    unsigned lg = 0;
+    while (lg < 15 && (2u << lg) <= p.epoch) ++lg;
+    return {uint32_t(p.en) | uint32_t(p.next_line) << 1 | uint32_t(p.insert_lru) << 2 |
+                uint32_t(p.throttle) << 3 | uint32_t(p.promote) << 4 | uint32_t(p.train_st) << 5,
+            p.degree | p.distance << 8 | p.stride_max << 16 | p.train << 20 | p.streams << 24,
+            p.inflight | p.reserve << 8 | p.queue << 16,
+            lg | p.acc_lo << 8 | p.acc_hi << 16};
+  }
+  uint32_t cfgAccess(bool wr, unsigned a, uint32_t w) {
+    auto fld = [](uint32_t v, unsigned lo, unsigned bits) { return (v >> lo) & ((1u << bits) - 1); };
+    auto cl = [](uint32_t v, uint32_t lo, uint32_t hi) { return std::min(std::max(v, lo), hi); };
+    if (a >= pfreg_.size()) return 0;
+    if (!wr) return pfreg_[a];
+    switch (a) {
+    case 0: pfreg_[0] = (w & 0x3fu) | (w & 0x200u); break;   // CLEAR (bit 8) is a strobe; FREEZE (9) holds
+    case 1:
+      pfreg_[1] = fld(w, 0, 3) | cl(fld(w, 8, 6), 1, 63) << 8 | cl(fld(w, 16, 3), 1, 7) << 16 |
+                  cl(fld(w, 20, 2), 1, 3) << 20 | cl(fld(w, 24, 6), 1, ccv::kDcuPfStreams) << 24;
+      break;
+    case 2:
+      pfreg_[2] = cl(fld(w, 0, 5), 0, ccv::kDcuMshrPerBank) | cl(fld(w, 8, 5), 0, ccv::kDcuMshrPerBank) << 8 |
+                  cl(fld(w, 16, 3), 1, ccv::kDcuPfQueue) << 16;
+      break;
+    default: pfreg_[3] = fld(w, 0, 4) | cl(fld(w, 8, 7), 0, 100) << 8 | cl(fld(w, 16, 7), 0, 100) << 16; break;
+    }
+    return 0;
+  }
+  /// CRU's access on ccv_cru_dcu_cfg, one outstanding, answered on
+  /// ccv_dcu_cru_cfg_rsp (cfg_rdata 0 for a write).
+  void answerCfg() {
+    const Ch &c = ch();
+    if (!has(c.cru_dcu_cfg, 0) || !can(c.dcu_cru_cfg_rsp, 0)) return;
+    const Bits m = take(c.cru_dcu_cfg, 0).payload;
+    const bool wr = get(m, c.cru_dcu_cfg, "cfg_op") != 0;
+    const uint32_t rd = cfgAccess(wr, unsigned(get(m, c.cru_dcu_cfg, "cfg_addr")),
+                                  uint32_t(get(m, c.cru_dcu_cfg, "cfg_wdata")));
+    Bits r = msgOf(c.dcu_cru_cfg_rsp);
+    put(r, c.dcu_cru_cfg_rsp, "cfg_rdata", rd);
+    send(c.dcu_cru_cfg_rsp, 0, r, makeUid(IdClass::kNone, 0));
+  }
   static unsigned miuBank(uint64_t pa) { return unsigned((pa / kLine) % ccv::kDcuBanks); }
   /// A store spends a store-data credit (MIU: a store but an atomic's RMW;
   /// DCU: coh_op Write), as the stub DCU counts it.
@@ -340,6 +397,7 @@ private:
   void work() override {
     const Ch &c = ch();
     returnCredits();    // what last cycle let go
+    answerCfg();        // CRU's config access (MA-72)
     releaseCredits();   // older held requests take returned credits first
     for (unsigned s = 0; s != kChans[c.miu_dcu].rate; ++s)
       while (has(c.miu_dcu, s)) {
