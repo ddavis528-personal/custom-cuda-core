@@ -218,6 +218,7 @@ enum : unsigned { kCohRead = 0, kCohWrite = 1, kCohAcquireData = 2, kCohAcquireP
 enum : unsigned { kStatusComplete = 0, kStatusFault = 1, kStatusReplay = 2 };   // miu_ooe_cmpl.status
 enum : unsigned { kMemLoad = 0, kMemStore = 1, kMemPredLoad = 4, kMemPredStore = 5,   // ooe_miu_memop.mem_op
                   kMemAtomicRead = 2, kMemAtomicWrite = 3, // OOE's (AR-21, V-72)
+                  kMemMonitor = 6,         // monitor (PF-64, TI-802): arm on ccv_miu_dcu_req
                   kMemFence = 0xE, kMemBulkDiscard = 0xF };
 enum : unsigned { kAllocFree = 0, kAllocLaunch = 1,      // rau_ooe_alloc.alloc_op
                   kAllocRestoreAlloc = 2, kAllocRestoreActivate = 3 };
