@@ -72,6 +72,18 @@
       "by": "MA (DCU tab rev 241, on DI-74)",
       "date": "2026-11-28",
       "why": "dcu_bctl's fill offer (its mc_cc04h, required 20: DI-25, DI-73), taken here on this module's own port test and flopped at once (mg_q_cc02h, the RFs' read enable from this module's own flops, CG-5). Set by MA on DI-74 (no measured parent yet): dcu_btag's side must fit in 5."
+    },
+    "me_cc03h": {
+      "arrival": 0.0,
+      "by": "DI, pending MA's confirmation in DI-235",
+      "date": "2026-12-15",
+      "why": "The fill's entry for the tag RMW's merge, from dcu_bctl's fill flops at W (the DCU tab's rev 104 rule: a flop arrives at 0; no measured parent yet). It also feeds the hit compare's tag at W, where a fill's RMW read holds the read port alone, so eu (the victim evicted unused) reuses the compare and the tag RFs' read data keeps two loads (NGD-8). Written by DI, proposed to MA in DI-235."
+    },
+    "twa_cc03h": {
+      "arrival": 0.0,
+      "by": "DI, pending MA's confirmation in DI-235",
+      "date": "2026-12-15",
+      "why": "The tag write port's set, from dcu_bctl's store-path flops (DI-188, not hooked yet; the DCU tab's rev 104 rule: a flop arrives at 0). Besides the RFs' write address it feeds the prefetch-bit RF's newer-write corrections (DI-231: pwa, ml1, dtw, the pending clear's free), five loads. Written by DI, proposed to MA in DI-235."
     }
   }
 }

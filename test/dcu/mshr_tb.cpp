@@ -509,6 +509,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
   std::optional<Check> ckLead;   // a prefetch check's lead: at D2 next cycle
   unsigned rsv = 4, ifl = 16;    // the configuration (PfConfig's defaults)
   bool prom = true;
+  bool promQ = true;             // PROMOTE as the RTL's request record took it (a cycle on)
 
   for (unsigned c = 0; c < n; ++c) {
     Vdcu_mshr &d = *b.dut;
@@ -726,7 +727,8 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     // The model's cycle; the offers and last cycle's offered payload before
     // the edge; then the edge and the flopped outputs.
     const Out o = m.step(pq, retryNow, pres, fillNow, freeNow, sentPrev, c & kStampMask, ckNow, rsv,
-                         ifl, prom);
+                         ifl, promQ);
+    if (pres) promQ = prom;
     if (fillNow) fillPend[*fillNow] = false;
     if (freeNow) freePend[*freeNow] = false;
     b.eval();

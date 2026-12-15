@@ -282,7 +282,8 @@ module dcu_btag #(
   assign v_cc03h = |pk_q_cc03h || xg_q_cc03h;
   logic [WT-1:0] tg_cc03h;
   always_comb begin
-    tg_cc03h = xl_cc03h[WS +: WT] & {WT{xg_q_cc03h}};
+    tg_cc03h = (xl_cc03h[WS +: WT] & {WT{xg_q_cc03h}})
+             | (me_cc03h[WT-1:0]  & {WT{mwe_q_cc03h}});   // a fill's, for eu
     for (int s = 0; s < SLOTS; s++)
       if (pk_q_cc03h[s]) tg_cc03h = tg_cc03h | pa_cc03h[s*WL + WS +: WT];
   end
@@ -409,38 +410,35 @@ module dcu_btag #(
     .wdata (l1r_q_cc04h)
   );
 
-  // Evicted unused (the model's onEvictUnused): at W the victim's tag (the
-  // fill's way's, from the RMW read) XORed with the fill's, ORed by fours,
-  // and the victim's valid and bit, flopped; at W+1 eu is a difference
+  // Evicted unused (the model's onEvictUnused): at W the hit's compare,
+  // against the fill's tag (a fill's RMW read takes the read port alone,
+  // so the compare is free then, tg_cc03h above), at the fill's way, so
+  // the tag RFs' read data keeps two loads (the compare and the merge,
+  // NGD-8); the victim's valid and bit, flopped; at W+1 eu is a difference
   // under that valid and bit. One gate, open on a fill and the cycle after
   // (so eu is a pulse).
-  localparam int NXG = (WT + 3) / 4;
-  logic [WT-1:0]  vt_cc03h;
-  logic [NXG-1:0] exg_cc03h;
-  always_comb begin
-    vt_cc03h  = '0;
-    exg_cc03h = '0;
-    for (int w = 0; w < WAYS; w++)
-      vt_cc03h = vt_cc03h | (rd_cc03h[w*WE +: WT] & {WT{mwd_q_cc03h[w]}});
-    for (int t = 0; t < WT; t++)
-      exg_cc03h[t/4] = exg_cc03h[t/4] | (vt_cc03h[t] ^ me_cc03h[t]);
-  end
+  logic [WAYS-1:0] exw_cc03h;
+  assign exw_cc03h = mwd_q_cc03h & ~eq_cc03h;
   logic evp_cc04h;
   // The victim's bit, from the fill set's current word (the pending clear's,
   // else the newer missed write's, else the read word), each source reduced
-  // at the victim way before the select.
-  logic evr_cc03h, evl_cc04h, ev2_cc04h, evc_cc04h;
-  assign evr_cc03h = |(mwd_q_cc03h & vl_cc03h & prd_cc03h);
-  assign evl_cc04h = |(mwd_q_cc03h & vl_cc03h & l1r_q_cc04h);
-  assign ev2_cc04h = |(mwd_q_cc03h & vl_cc03h & l2r_q_cc04h);
-  assign evc_cc04h = |(mwd_q_cc03h & vl_cc03h & pcr_q_cc04h);
-  assign evp_cc04h = mwe_q_cc03h && ((evr_cc03h && frd_cc04h) || (evl_cc04h && fl1_cc04h)
-                                     || (ev2_cc04h && fl2_cc04h) || (evc_cc04h && fpc_cc04h));
+  // at the victim way before the select. The fill's way (mwd) is one-hot,
+  // so the victim's valid is reduced once (evv) and ANDed after: each way's
+  // valid, late off the tag RFs, keeps the hit's few loads (NGD-8).
+  logic evv_cc03h, evr_cc03h, evl_cc04h, ev2_cc04h, evc_cc04h;
+  assign evv_cc03h = |(mwd_q_cc03h & vl_cc03h);
+  assign evr_cc03h = |(mwd_q_cc03h & prd_cc03h);
+  assign evl_cc04h = |(mwd_q_cc03h & l1r_q_cc04h);
+  assign ev2_cc04h = |(mwd_q_cc03h & l2r_q_cc04h);
+  assign evc_cc04h = |(mwd_q_cc03h & pcr_q_cc04h);
+  assign evp_cc04h = mwe_q_cc03h && evv_cc03h &&
+                     ((evr_cc03h && frd_cc04h) || (evl_cc04h && fl1_cc04h)
+                      || (ev2_cc04h && fl2_cc04h) || (evc_cc04h && fpc_cc04h));
   logic           evp_q_cc04h;
-  logic [NXG-1:0] exg_q_cc04h;
+  logic [WAYS-1:0] exw_q_cc04h;
   // (Flopped under the write history's gate, below: a fill opens it, and
   // the cycle after, which drops evp.)
-  assign eu_cc04h = evp_q_cc04h && |exg_q_cc04h;
+  assign eu_cc04h = evp_q_cc04h && |exw_q_cc04h;
 
   // The pending clear's next valid and set (below), and the hold's next
   // value: a clear pends next cycle and does not leave then (the fill
@@ -476,7 +474,7 @@ module dcu_btag #(
   end
   always_ff @(posedge dcu_core_clk) begin
     if (hs_en_cc04h) begin
-      exg_q_cc04h <= exg_cc03h;
+      exw_q_cc04h <= exw_cc03h;
       l1s_q_cc04h <= pwa_cc04h;
       l1r_q_cc04h <= pwd_cc04h;
       l1ro_q_cc04h <= pwd_cc04h;

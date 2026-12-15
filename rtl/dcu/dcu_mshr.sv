@@ -354,6 +354,7 @@ module dcu_mshr #(
   logic [1:0]     rcop_q_cc05h;
   logic [WLE-1:0] rcit_q_cc05h;
   logic [WTS-1:0] rcst_q_cc05h;
+  logic           rcpr_q_cc05h;
 
   // The send order: for each two entries, whether the lower is the older
   // (allocation order); the unsent entries go oldest first.
@@ -429,7 +430,7 @@ module dcu_mshr #(
     for (int e = 0; e < NE; e++) begin
       pd_cc05h[e]   = rcal_q_cc05h && rcio_q_cc05h[e];
       pdm_cc05h[e]  = rcmg_q_cc05h && rcmt_q_cc05h[e];
-      pr_cc05h[e]   = pdm_cc05h[e] && eql_q_cc05h[e] && prom_cc04h;
+      pr_cc05h[e]   = pdm_cc05h[e] && eql_q_cc05h[e] && rcpr_q_cc05h;
       xhit_cc05h[e] = xv_q_cc05h && xid_q_cc05h[WEB-1:0] == WEB'(e);
       fhit_cc04h[e] = fv_q_cc04h && fmine_cc04h && fe_cc04h == WEB'(e);
       shit_cc05h[e] = snt_cc05h && ofh_q_cc05h[e];
@@ -686,7 +687,9 @@ module dcu_mshr #(
         ecoh_q_cc05h[e]     <= coh_of(rcop_q_cc05h);
       end
     end
-    // Its stamp: its D2's, or a promotion's now.
+    // Its stamp: its D2's, or a promotion's now. PROMOTE is taken into the
+    // request's record with the request (rcpr_q; a static configuration
+    // bit), so the enable comes from this module's flops alone (CG-5).
     logic ts_en_cc05h;
     assign ts_en_cc05h = pd_cc05h[e] || pr_cc05h[e];
     always_ff @(posedge dcu_core_clk) begin
@@ -708,8 +711,13 @@ module dcu_mshr #(
     npb_cc05h  = |(epf_q_cc05h & pdm_cc05h & fhit_cc04h);
     npfd_cc05h = WN'(npm_cc05h) + WN'(npf1_cc05h && !npb_cc05h);
   end
+  // Open on an allocation, a free, a live prefetch's merge, or a fill read
+  // while a live prefetch is counted: a demand entry's merge, and a fill
+  // read with none live, move neither (CG-3). All from this module's flops
+  // (the fill's id is an input, CG-5).
   logic cn_en_cc05h;
-  assign cn_en_cc05h = rst_r01h || rcal_q_cc05h || rcmg_q_cc05h || xv_q_cc05h || fv_q_cc04h;
+  assign cn_en_cc05h = rst_r01h || rcal_q_cc05h || xv_q_cc05h || npm_cc05h
+                    || (fv_q_cc04h && npf_q_cc05h != '0);
   always_ff @(posedge dcu_core_clk) begin
     if (cn_en_cc05h) begin
       nv_q_cc05h  <= rst_r01h ? '0 : nv_q_cc05h + WN'(rcal_q_cc05h) - WN'(xv_q_cc05h);
@@ -787,6 +795,7 @@ module dcu_mshr #(
       rcop_q_cc05h   <= qop_cc04h;
       rcit_q_cc05h   <= qit_cc04h;
       rcst_q_cc05h   <= tnow_q_cc05h;
+      rcpr_q_cc05h   <= prom_cc04h;   // PROMOTE, static: taken with the request
     end
   end
 
