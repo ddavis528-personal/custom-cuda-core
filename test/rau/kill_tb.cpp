@@ -32,6 +32,7 @@
 //===----------------------------------------------------------------------===//
 #include "Vrau_kill.h"
 #include "ccv_csr.h"
+#include "ccv_params.h"
 #include "verilated.h"
 #include "verilated_vcd_c.h"
 
@@ -100,6 +101,13 @@ unsigned csrEnd() {
   return e;
 }
 const unsigned kEnd = csrEnd();   // 0x88
+// A slot sees the word alone, the host address's [7:2] (TI-801 (2), TI-818):
+// csr_req is {word, data, we}. The value model keeps byte offsets.
+constexpr unsigned kWW = ccv::prelim::kWCsrWord, kWMask = (1u << kWW) - 1;
+uint64_t csrReq(unsigned off, uint32_t d, bool we) {
+  return (uint64_t((off >> 2) & kWMask) << 33) | (uint64_t(d) << 1) | uint64_t(we);
+}
+unsigned csrOff(uint64_t rq) { return (unsigned(rq >> 33) & kWMask) << 2; }
 const uint32_t kBlkId = (ccv_csr::kMapRevision << 16) | (ccv_csr::kInst_rau << 8) | ccv_csr::kType_rau;
 constexpr unsigned kOldLim = 0x00;   // the old map's KILL_LIMIT
 std::string g_ctl;
@@ -146,7 +154,7 @@ struct Req {
   bool host = false, fault = false, ue = false, csr = false, stend = false;
   bool cfgo = false, sto = false, mdo = false;   // a cfg, status or mig_done with no kill in it
   unsigned grid = 0, warp = 0;   // the kill's tag (0xff: CRU's machine check), the status warp
-  uint64_t csrq = 0;             // {addr16, data32, we}
+  uint64_t csrq = 0;             // {word6, data32, we}
 };
 
 // Kinds as the RTL's kkind: 0 host, 1 fault, 4 | origin a machine check
@@ -330,7 +338,7 @@ struct Model {
     }
 
     // CSRs: the request that landed in the cycle before is answered now.
-    const unsigned off = unsigned(c.rq >> 33) & 0xffu;
+    const unsigned off = csrOff(c.rq);
     const uint32_t d = uint32_t(c.rq >> 1);
     const bool wr = c.rq_v && (c.rq & 1u);
     auto w = [&](unsigned o) { return wr && off == o; };
@@ -412,7 +420,7 @@ struct Model {
     n.rq_v = rq.csr;
     if (rq.csr) {
       n.rq = rq.csrq;
-      const unsigned o = unsigned(rq.csrq >> 33) & 0xffu;
+      const unsigned o = csrOff(rq.csrq);
       n.ocs = o >= oOc0 && o < oOc0 + 4 * kNOC && !(o & 3) ? ocnt[(o - oOc0) / 4] : 0;
     }
     return n;
@@ -482,7 +490,7 @@ struct Bench {
     dut->ft_ca01h = land.fault ? 1 : land.sto ? 0 : g() & 1;
     dut->stw_ca01h = land.fault || land.sto ? land.warp : g() & 31;
     dut->ue_ca01h = land.ue ? 1 : land.mdo ? 0 : g() & 1;
-    const uint64_t noise = (uint64_t(g()) << 32 | g()) & ((1ull << 49) - 1);
+    const uint64_t noise = (uint64_t(g()) << 32 | g()) & ((1ull << (kWW + 33)) - 1);
     dut->csrq_ca01h = land.csr ? land.csrq : noise;
     unsigned ka = 0;
     uint32_t ke = 0;
@@ -690,18 +698,17 @@ struct Gen {
   uint64_t csr(bool small_limit) {
     // The map's words (the header, RAU's own, both ends of the counters),
     // the old map's offsets (0x00 KILL_LIMIT, 0x0c, 0x28, 0x2c), reserved
-    // 0x38 and three that map nothing (0x41; 0x8c and 0xf0, past the end).
+    // 0x38 and three past the end (0x8c, 0xf0, and 0xfc, the last word).
     const unsigned offs[] = {oBlk, oCg, oStat, oLim, oKst, oFid, oFcta, oDsl, oBu, oBu + 4, oOc0,
                              oOc0 + 4, oOc0 + 0x1c, oOc0 + 0x3c, oKh, oKh + 4, oKh + 8, oFid, oFid,
-                             oKst, oLim, oLim, kOldLim, 0x0c, 0x28, 0x2c, 0x41, 0xf0,
+                             oKst, oLim, oLim, kOldLim, 0x0c, 0x28, 0x2c, 0xfc, 0xf0,
                              oStat, 0x38, 0x8c};
     const unsigned off = offs[pick(sizeof offs / sizeof offs[0])];
     const bool we = coin(0.35);
     uint32_t d = rng();
     if (off == oLim || off == kOldLim) d = small_limit ? (coin(0.5) ? pick(40) : pick(4)) : 150 + pick(400);
     if (off == oKst && coin(0.7)) d = 0x3ff;
-    const uint64_t addr = 0x1200u | off;
-    return (addr << 33) | (uint64_t(d) << 1) | uint64_t(we);
+    return csrReq(off, d, we);
   }
   // One cycle's requests. load: 0 nothing, 1 busy.
   Req cycle(const Tables &tb, double load, double mc_p, double csr_p, bool small_limit) {
@@ -759,7 +766,7 @@ int run(const std::string &scenario, const char *vcd) {
       if (g.coin(0.01)) b.ocnt[g.pick(kNOC)] = g.rng();
       if (g.coin(0.05)) b.tb.qsc = !b.tb.qsc;
       Req r = g.cycle(b.tb, load, mc_p, csr_p, wd);
-      if (wd && i == 3) r = Req{}, r.csr = true, r.csrq = (uint64_t(0x1200u | oLim) << 33) | (uint64_t(seg % 10 == 0 ? 0 : g.pick(30)) << 1) | 1u;
+      if (wd && i == 3) r = Req{}, r.csr = true, r.csrq = csrReq(oLim, seg % 10 == 0 ? 0 : g.pick(30), true);
       b.step(r, false, g.rng);
     }
   }

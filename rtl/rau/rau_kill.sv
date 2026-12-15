@@ -60,13 +60,14 @@
 //
 // CSRs (the CSR map, params/csr_map.json, TI-811: every offset and field
 // position comes from ccv_csr_pkg; Q-59 has no fabric yet, so ccv_rau ties the
-// request valid low, as ccv_rcu does). csr_req is {address, write data,
-// write enable}, MSB first; RAU decodes the window offset, address [7:0].
+// request valid low, as ccv_rcu does). csr_req is {word, write data,
+// write enable}, MSB first: the word is the host address's [7:2] in RAU's
+// window (CCV_L_W_CSR_WORD; TI-801 (2), TI-818), and RAU decodes it whole.
 // csrv is the request's lead valid, a cycle ahead of csr_req; the credit
 // returns the cycle the request lands, and the response, {read data,
 // done}, goes two cycles after: the request is flopped first, so every CSR
 // write is enabled by this module's flops (CG-5). An outside counter is
-// read where the request lands, its offset decoded from the payload. A counter clear lands at
+// read where the request lands, its word decoded from the payload. A counter clear lands at
 // that edge, and an event in the same cycle counts after it. The other 16
 // counters' clears leave as cclr_v and cclr_i (offset 0x40 + 4 x cclr_i),
 // a cycle after; each owner clears at its capture of them. The debug data
@@ -80,8 +81,8 @@
 // supplies from its flop.
 //
 // err (TI-809; WA re:WI-128, RAU tab rev 189): set with done when a write
-// names no writable word (an RO or reserved word, an offset that names no
-// word, anything past 0x88), and on any access past 0x88; such a write
+// names no writable word (an RO or reserved word, anything past 0x88),
+// and on any access past 0x88 (word 34); such a write
 // changes nothing. A write to an rw_idle word outside configuration mode
 // never reaches RAU: CRU refuses it (CFG_MODE, ERR_STATUS), so RAU does not
 // check it. The mutation control CCV_MUT_CSR_NO_ERR ties err to 0.
@@ -115,7 +116,7 @@ module rau_kill #(
   localparam int NG = ccv_prov_pkg::CCV_P_GRID_ENTRIES,           // grid entries, 8
   localparam int WE = ccv_prov_pkg::CCV_P_W_KILL_EPOCH,           // 2
   localparam int WT = ccv_prelim_pkg::CCV_L_W_GRID_SEL,           // grid tag, 8
-  localparam int WCA = ccv_prelim_pkg::CCV_L_W_CSR_ADDR,          // 16
+  localparam int WCA = ccv_prelim_pkg::CCV_L_W_CSR_WORD,          // 6: the word (TI-801 (2))
   localparam int WCD = ccv_params_pkg::CCV_W_CSR,                 // 32
   localparam int WCT = ccv_params_pkg::CCV_W_CTAID,               // 32
   localparam int NK = 8,              // killers: FET DEC OOE RCU MIU SPM SYU PCA
@@ -180,7 +181,7 @@ module rau_kill #(
   output logic [HW-1:0]        cghq_ca02h,     // CG_CTRL: hyst_quiesce
   output logic [HW-1:0]        cghs_ca02h,     // CG_CTRL: hyst_stall
   output logic                 cclr_v_ca02h,   // an outside counter (0x40-0x7C) cleared
-  output logic [3:0]           cclr_i_ca02h,   // which: (offset - CNT_LAUNCHES) / 4
+  output logic [3:0]           cclr_i_ca02h,   // which: word - CNT_LAUNCHES
   output logic [WCD+1:0]       csr_rsp_ca02h,  // {err, read data, done} (TI-809)
   output logic                 csr_cr_ca01h    // csr_credit
 );
@@ -275,29 +276,30 @@ module rau_kill #(
   logic          rq2_q_ca02h;
 
   // ---- The request's fields (stage 02: the flopped request) --------------
-  logic [7:0]     roff_ca02h;
-  assign roff_ca02h = rq_q_ca02h[WCD + 1 +: 8];
+  logic [WCA-1:0] roff_ca02h;   // the word
+  assign roff_ca02h = rq_q_ca02h[WCD + 1 +: WCA];
   logic [WCD-1:0] rdat_ca02h;
   assign rdat_ca02h = rq_q_ca02h[1 +: WCD];
   logic           rwe_ca02h;
   assign rwe_ca02h = rq_q_ca02h[0];
   logic           wr_ca02h;
   assign wr_ca02h = rq2_q_ca02h & rwe_ca02h;
-  // Every offset is the CSR map's (TI-811, params/csr_map.json through
-  // ccv_csr_pkg): the common header at 0x00-0x08, RAU's words from 0x10.
-  localparam logic [7:0] O_BLK  = {ccv_csr_pkg::CSR_HDR_BLK_ID, 2'b00};
-  localparam logic [7:0] O_CG   = {ccv_csr_pkg::CSR_HDR_CG_CTRL, 2'b00};
-  localparam logic [7:0] O_STAT = {ccv_csr_pkg::CSR_HDR_STATUS, 2'b00};
-  localparam logic [7:0] O_LIM  = {ccv_csr_pkg::CSR_RAU_KILL_LIMIT, 2'b00};
-  localparam logic [7:0] O_KST  = {ccv_csr_pkg::CSR_RAU_KILL_STATUS, 2'b00};
-  localparam logic [7:0] O_FID  = {ccv_csr_pkg::CSR_RAU_FAULT_ID, 2'b00};
-  localparam logic [7:0] O_FCTA = {ccv_csr_pkg::CSR_RAU_FAULT_CTAID, 2'b00};
-  localparam logic [7:0] O_DSL  = {ccv_csr_pkg::CSR_RAU_DEBUG_SEL, 2'b00};
-  localparam logic [7:0] O_BU   = {ccv_csr_pkg::CSR_RAU_BRINGUP, 2'b00};
-  localparam logic [7:0] O_OC0  = {ccv_csr_pkg::CSR_RAU_CNT_LAUNCHES, 2'b00};       // ocnt 0
-  localparam logic [7:0] O_KH   = {ccv_csr_pkg::CSR_RAU_CNT_KILLS_HOST, 2'b00};
-  localparam logic [7:0] O_KF   = {ccv_csr_pkg::CSR_RAU_CNT_KILLS_FAULT, 2'b00};
-  localparam logic [7:0] O_KM   = {ccv_csr_pkg::CSR_RAU_CNT_KILLS_MACHINE_CHECK, 2'b00};
+  // Every word is the CSR map's (TI-811, params/csr_map.json through
+  // ccv_csr_pkg): the common header at words 0-2 (0x00-0x08), RAU's from
+  // word 4 (0x10). A slot sees the word alone (TI-818).
+  localparam logic [WCA-1:0] O_BLK  = ccv_csr_pkg::CSR_HDR_BLK_ID;
+  localparam logic [WCA-1:0] O_CG   = ccv_csr_pkg::CSR_HDR_CG_CTRL;
+  localparam logic [WCA-1:0] O_STAT = ccv_csr_pkg::CSR_HDR_STATUS;
+  localparam logic [WCA-1:0] O_LIM  = ccv_csr_pkg::CSR_RAU_KILL_LIMIT;
+  localparam logic [WCA-1:0] O_KST  = ccv_csr_pkg::CSR_RAU_KILL_STATUS;
+  localparam logic [WCA-1:0] O_FID  = ccv_csr_pkg::CSR_RAU_FAULT_ID;
+  localparam logic [WCA-1:0] O_FCTA = ccv_csr_pkg::CSR_RAU_FAULT_CTAID;
+  localparam logic [WCA-1:0] O_DSL  = ccv_csr_pkg::CSR_RAU_DEBUG_SEL;
+  localparam logic [WCA-1:0] O_BU   = ccv_csr_pkg::CSR_RAU_BRINGUP;
+  localparam logic [WCA-1:0] O_OC0  = ccv_csr_pkg::CSR_RAU_CNT_LAUNCHES;       // ocnt 0
+  localparam logic [WCA-1:0] O_KH   = ccv_csr_pkg::CSR_RAU_CNT_KILLS_HOST;
+  localparam logic [WCA-1:0] O_KF   = ccv_csr_pkg::CSR_RAU_CNT_KILLS_FAULT;
+  localparam logic [WCA-1:0] O_KM   = ccv_csr_pkg::CSR_RAU_CNT_KILLS_MACHINE_CHECK;
   localparam logic [31:0] BLK_ID = ccv_csr_pkg::csr_blk_id(ccv_csr_pkg::CSR_TYPE_RAU, ccv_csr_pkg::CSR_INST_RAU);
   // CG_CTRL's fields.
   localparam int CGO_L = ccv_csr_pkg::CSR_HDR_CG_CTRL_CG_OVERRIDE_LSB;
@@ -305,13 +307,13 @@ module rau_kill #(
   localparam int CGS_L = ccv_csr_pkg::CSR_HDR_CG_CTRL_HYST_STALL_LSB;
   localparam logic [31:0] CG_RST = ccv_csr_pkg::CSR_HDR_CG_CTRL_RESET;
   localparam int IDL_L = ccv_csr_pkg::CSR_HDR_STATUS_IDLE_LSB;
-  localparam logic [7:0] O_END = O_KM;   // the window's last word (0x88)
+  localparam logic [WCA-1:0] O_END = O_KM;   // the window's last word (0x88, word 34)
   // The mutation control CCV_MUT_CSR_OLD_LIMIT (never defined by a unit, an
-  // ngd run or the SV-hosted build) still takes the old map's 0x00 as
+  // ngd run or the SV-hosted build) still takes the old map's 0x00 (word 0) as
   // KILL_LIMIT; the bench's value model, where 0x00 is BLK_ID, must catch it.
   logic wlim_ca02h;
 `ifdef CCV_MUT_CSR_OLD_LIMIT
-  assign wlim_ca02h = wr_ca02h & ((roff_ca02h == O_LIM) | (roff_ca02h == 8'h00));
+  assign wlim_ca02h = wr_ca02h & ((roff_ca02h == O_LIM) | (roff_ca02h == '0));
 `else
   assign wlim_ca02h = wr_ca02h & (roff_ca02h == O_LIM);
 `endif
@@ -332,8 +334,7 @@ module rau_kill #(
   logic wkm_ca02h;
   assign wkm_ca02h = wr_ca02h & (roff_ca02h == O_KM);
   logic wcnt_ca02h;   // the NOC outside counters, from O_OC0
-  assign wcnt_ca02h = wr_ca02h & (roff_ca02h >= O_OC0) & (roff_ca02h < 8'(O_OC0 + 4 * NOC))
-                    & (roff_ca02h[1:0] == 2'b00);
+  assign wcnt_ca02h = wr_ca02h & (roff_ca02h >= O_OC0) & (roff_ca02h < WCA'(O_OC0 + NOC));
 
   // ---- The kill decision, every cycle ------------------------------------
   logic kmc_q_ca02h;
@@ -739,16 +740,16 @@ module rau_kill #(
   end
 
   // ---- The responder: read data, done, and the outside counters' clears --
-  // An outside counter is read where the request lands, by its offset
+  // An outside counter is read where the request lands, by its word
   // decoded from the payload (an AND-OR, so the counters go almost straight
   // into a flop), and answered with the rest a cycle later.
-  logic [7:0] qoff_ca01h;
-  assign qoff_ca01h = csrq_ca01h[WCD + 1 +: 8];
+  logic [WCA-1:0] qoff_ca01h;   // the word
+  assign qoff_ca01h = csrq_ca01h[WCD + 1 +: WCA];
   logic [31:0] ocs_ca01h;
   always_comb begin
     ocs_ca01h = '0;
     for (int i = 0; i < NOC; i++)
-      ocs_ca01h |= {32{qoff_ca01h == 8'(O_OC0 + 4 * i)}} & ocnt_ca01h[i * 32 +: 32];
+      ocs_ca01h |= {32{qoff_ca01h == WCA'(O_OC0 + i)}} & ocnt_ca01h[i * 32 +: 32];
   end
   logic [31:0] oc_q_ca02h;
   always_ff @(posedge rau_core_clk) begin
@@ -771,7 +772,7 @@ module rau_kill #(
       O_KH:   rd_ca02h = cnt_q_ca02h[0];
       O_KF:   rd_ca02h = cnt_q_ca02h[1];
       O_KM:   rd_ca02h = cnt_q_ca02h[2];
-      default: rd_ca02h = oc_q_ca02h;   // 0 unless an outside counter's offset
+      default: rd_ca02h = oc_q_ca02h;   // 0 unless an outside counter's word
     endcase
   end
   // err: a write to no writable word, or any access past the window's end.
@@ -796,7 +797,7 @@ module rau_kill #(
       rsp_q_ca02h <= {({WCD{rq2_q_ca02h}} & rd_ca02h) | ({WCD{!rq2_q_ca02h}} & rsp_q_ca02h[WCD:1]), rq2_q_ca02h};
       err_q_ca02h <= rq2_q_ca02h & erc_ca02h;
       ccv_q_ca02h <= rq2_q_ca02h & wcnt_ca02h;
-      cci_q_ca02h <= ({4{rq2_q_ca02h}} & 4'((roff_ca02h - O_OC0) >> 2)) | ({4{!rq2_q_ca02h}} & cci_q_ca02h);
+      cci_q_ca02h <= ({4{rq2_q_ca02h}} & 4'(roff_ca02h - O_OC0)) | ({4{!rq2_q_ca02h}} & cci_q_ca02h);
     end
   end
 `ifdef CCV_MUT_CSR_NO_ERR
