@@ -41,8 +41,17 @@ The open-work text before step 3b is kept word for word in history.md,
    - Waits on PI-25 (WA): R11, and arrival 6.0 on dinv/dinw/dinh plus
      required 6.0 on pca_div's outputs. Once WA signs, add both to the
      ngd.json files, recheck ngd, and land.
-2. Step 3b-2: the ue done with cru_err's ue pulse, ce_alert, the kill,
-   and the done/cru_err wakes.
+2. Step 3b-2 (task 22; partition doc section 6, "Step 3b-2 ... as
+   built"), uncommitted in pca-rd on top of 3b-1: the ue done, the
+   pca_cru_err sender (eov/eop out, eocr/cea in), ce_alert, ue gating
+   (ue_go), the deferred spend on all three COMB credits (mgs/dgs/egs,
+   eng_copies_gs) and the read's port copies (eng_copies_rd). Backups in
+   the scratchpad: pca_eng.pre-keep.sv (3b-1 only), pre-hab, pre-dgs,
+   pre-mgs. NGD: 23.5 flop-flop, 11.8 flop-out, only dinh (PI-25).
+   run-rtl PASS (35 traces, 12 mutants). Next: formal, check-cg, then
+   the kill and the done/cru_err wakes. ccv_pca_cru_err is already in
+   the schema; pca_eng's ports reach no top until the PCA wrapper, so no
+   TI row yet.
 3. Watch IN: run-stats in the gate (re:IN-21), and the SECDED proof
    e93106e7 via a SWEEP (PI-8 (6)).
 4. Remove the pca-di and pca-rx2 worktrees, and delete
