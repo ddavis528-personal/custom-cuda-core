@@ -396,3 +396,4 @@ ooe_rcu_issue/rcu_miu_addr stages, so moving either moves it (require >= 1). Mer
 80102643; skipped ccr-57eff422 (OI's, real conflicts in OI files, AR 402: OI resolves).
 RI closed RI-4..6 (RI rev 3); RI-3 closes when TI marks the migration channels backpressured.
 - 2026-12-15: RA 215 closes RA 214 for RA: RI-85 (20) split agreed (RCU gate on real wakes = RCU lock-step bench; PCA wake lead = PI bench); no gated svh run asked of TI.
+- 2026-12-15: IN-38 done with Daniel's go: daily task trig_01JZMJCYRH5T7SqDydL9Smps deleted; RA 216 answers IN-38 (no notice, close-out).

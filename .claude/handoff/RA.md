@@ -31,8 +31,8 @@ docs/rcu-arch.md (AR's handoff to RA) holds the role. This holds RA's own.
 
 ## Setup state
 - Roster: RA session written (commit b584233). session-home installed and
-  --check matches (2026-11-01). Daily sweep scheduled task
-  trig_01JZMJCYRH5T7SqDydL9Smps, 02:27 America/Los_Angeles.
+  --check matches (2026-11-01). Daily sweep task
+  trig_01JZMJCYRH5T7SqDydL9Smps deleted per IN-38 (RA 216); no scheduled task.
 - Raise a row asking OA (skill owner) to add RA minute 27 to the skill.
 
 ## Repos, branches, push
@@ -48,13 +48,12 @@ docs/rcu-arch.md (AR's handoff to RA) holds the role. This holds RA's own.
 - None.
 
 ## Open work, most urgent first (state: RA/open-work-log.md, RA/spec-doc.md)
-- IN-38: delete daily task trig_01JZMJCYRH5T7SqDydL9Smps and answer one line in IN's tab (waiting on Daniel's go, 2026-12-15).
 - Refresh all ten docs/design-snapshots/rcu-arch-*.md: Migration is at rev 27 (RA 213). Procedure: RA/spec-doc.md.
 - Bring the per-block specs RCU tab in line (RA 183 (21)).
 - Record Daniel's RCU sign-off when he gives it (RA rev 150 reconciliation in RA/open-work-log.md).
 
 ## Register bookmarks
-Bookmarks: OA 663 (rev), RA 215, RI 143 (rev), TI 784 (rev), AR 513, DA 144 (rev), OI rev 576, Conventions 24 (rev), WA 167 (rev), CP 169 (rev), IS 217 (rev), MA 550 (rev), MI 221 (rev), DI 275 (rev), WI 117 (rev), PI 53 (rev), SW 31 (rev), IN 37 (rev; tab ddfdb72b-bbc3, node a6dde2ca-33a6). SWEEP-8 source 86671343e merged as c300dab3. Older sweep log: RA/history.md.
+Bookmarks: OA 663 (rev), RA 216, RI 143 (rev), TI 784 (rev), AR 513, DA 144 (rev), OI rev 576, Conventions 24 (rev), WA 167 (rev), CP 169 (rev), IS 217 (rev), MA 550 (rev), MI 221 (rev), DI 275 (rev), WI 117 (rev), PI 53 (rev), SW 31 (rev), IN 37 (rev; tab ddfdb72b-bbc3, node a6dde2ca-33a6). SWEEP-8 source 86671343e merged as c300dab3. Older sweep log: RA/history.md.
 
 ## Index (tier 2/3, under .claude/handoff/RA/)
 - rulings.md: Daniel's instructions and first-pass answers; read when scope or depth of RA's work is in question.
