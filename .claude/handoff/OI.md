@@ -5,7 +5,27 @@ Trimmed 12-12 (Sat). The old 168 kB file is in git history (last commit touching
 S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
 
 ## Now (most urgent first)
--3. PUSH BLOCKED ON IN (OI-379). IN re:OI-379/IN-44 (IN rev 37): neither (a) nor (b); DI's push converts
+-4. SPLIT PUSH (the merged push went red): oi-ti786a (wt-ti786a) = ea87f65c5 (ti786 side: SWEEP-8, IN 0cc67f544,
+   ooe_go caps 66e455fe2, step-back) + restore-rot hook moved to go_tb only (ooeTestRestoreRotHookedWith)
+   + check-ooe-unit 103 controls (due-epoch-lost, pc-kept-lost-rst). Locally: ooe_unit, ooe_rtl, skel pass;
+   MA-62 kill at 1940 still catches here. Gate-push it scoped (IN-18 rule).
+   oi-ti786 (wt-ti786, ad223e111) keeps the oa655 merge, red on job-gate-push-20261215-023154-644
+   (log verify-ad223e111-20261215-0231.d): uncommitted fixes there (control count 104 with free1, restore-rot
+   hook, kill pin 1960: rs_free_lag moves it). Still to fix before it can push (task: oa655 merge):
+   ren2 fill_cq02h 16+19.8=35.8 (payload build incl. pc+len incrementer from the fill; needs a pipeline
+   change: ask OA); ren2 gname/gold/src 13+14.5..14.8 (ren1n helper depth unknown; budget or cut);
+   rename cn/cy/fin 13+14.1 (senders ooe_rs cn_o/cy_o = ce_oc&~prod_oc, wake fin = fio flop: set both sides
+   ~2.0/0.0, OI's); rename NGD-4 stale fpm/fpr budgets (drop); decq enq_v 5+20.0 (OA's budget);
+   ren2 NGD-7 e_m->fl_palloc, e_r->fl_mem (copy regs); sched busy 25.82>25.8, wake 26.54>26.5 (ask OA/DA+IN);
+   CG-1 ren2 s3_cq03h if/else (own always_ff), rename fq enable expr (name it); CG-3 ooe_rs miu_en 74%,
+   pk_en idle 50%, ps_en 48%, sqfo_en 63%, vl_en idle 0%, lt_en 6%; rename fq 72%, pxn 11/23%, ur_en 75%;
+   rcu_ls stream_at300 diverges (RI-87 ue rows) on the merge, not looked at. mrgm logs /root/ccv-logs/mrgm-*.
+   OI-382 ($S/oi382.json) drafted, unsent: revise (split push) and send after the push.
+-3. (SUPERSEDED by -4) GATE-PUSH RAN RED: job-gate-push-20261215-023154-644 (wt-ti786 71c50f11b = SWEEP-8 86671343e +
+   IN 0cc67f544 + oi-oa655 (ooe_rs c5f5a08d2, sched SC 2) + sched interim caps). gate-wait bg b6qfvgmuo.
+   Merge notes: declare-ratchet intersection (empty); ngd-ratchet dcu_rarb took SWEEP-8's; cg-build decq PF 131.
+   After green: commit handoff in wt-ti786 (not before: gate reads it). IN-38 (SWEEP-8): daily register
+   sweep task trig_01RHTzEomNoTP7mgfQxaNkmm DELETED (DA approved); SW's register route rings OI now. Was: PUSH BLOCKED ON IN (OI-379). IN re:OI-379/IN-44 (IN rev 37): neither (a) nor (b); DI's push converts
    dcu_bord/dcu_wb, IN drops the flag after merging DI's and OI's branches; HOLD caps until IN rings.
    OA-662 accepted grp_dep 8.0 (OI-380); push after IN. Was: (OI-379, rev 575, IN rung). IN-42: merge IN's branch (origin/ccr-3b6f25a5-rzr9cy,
    30ef5ac3f, has 8208b7a04 baselines) then push caps. Merging it into oi-ti786 goes lint-red: CCV-L31
@@ -61,7 +81,7 @@ S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
 5. Then pieces (f), (i), (h), (j), (l), (m), (k), (e); then the ratchet.
 6. OI-354 remaining; OA 640/641 BLOCKED on atomics in OOE RTL as a whole.
    Bookmarks: OA 663, IN 37, TI 784, AR 513, MA 550, DA 144, RA 214, MI 221, DI 271, WA 167, OI 576, WI 117, RI 143, SW 26, PI 50.
-   Next OI id OI-381. OI tab rev 576.
+   Next OI id OI-382. OI tab rev 577.
 8. OA 652 = OI-371 option (b), BUILT in $S/wt-ti786 (oi-ti786): 0ff3c04c2 + b894516dd + b24b4c9b9.
    Model: restore branch steps rr_rename_ back when share_reg_ nonzero (inject_no_rr_stepback control,
    settable by CCV_OOE_CONFIG); case testRestoreRotation (+control caught), also in go_tb's directed list.
