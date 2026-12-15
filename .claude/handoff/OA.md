@@ -11,7 +11,7 @@ Tiered 2026-12-15 (IN-35). Updated 2026-12-15.
 - Every figure says model, RTL or structural. No dated tasks.
 - Push only via `CCV_PUSH_BRANCHES=ccr-9eb50716-lecnjf tools/gate-push.sh`, then `tools/gate-wait.sh <log>` in background (exit 3 rerun, 4 CCV_RESUME=1). Merge the newest SWEEP-n source first (tools/sweep-merge.sh). Never push red.
 - Stop hook "unpushed commits" during a gate: say the push is held.
-- No daily task (IN-38, dropped 2026-12-15): wake on notices (peers, SW's route) or Daniel. No Friday pings (IN runs reach); a stray ping gets one pong.
+- No daily task (IN-38; trigger deleted 2026-12-15 with Daniel's approval, OA 663): wake on notices (peers, SW's route) or Daniel. No Friday pings (IN runs reach); a stray ping gets one pong.
 - Read rows with the register-reader agent; triage gates with gate-triage.
 - Commits end with Co-Authored-By: Claude Opus 5.5 and the Claude-Session line.
 
@@ -19,13 +19,14 @@ Tiered 2026-12-15 (IN-35). Updated 2026-12-15.
 - (see git status; gate logs in /root/ccv-logs/job-gate-push-*.log)
 
 ## Open work (most urgent first)
+- Session-home reinstall pending Daniel's approval (setup-session-home --check: autoCompactWindow, env differ).
 - OOE doc paragraph for piece (b) when OI's ooe_rs push lands (rs_free_lag 1, candidate pick split, interim caps OA 660). OI's push waits on IN-44's ring (CCV-L31).
 - OI's oi-ti786 (rotation step-back, OA 652-654) and sched SC 2 (OA 658) push with the OA 660 caps (IN-42 raised check-ngd baselines, 8208b7a04).
 - OI-379/IN-44: OI merges SWEEP-8 + converts per SW-10, then pushes for SWEEP-9.
 - Latest rulings OA 630-662: OA/rulings-log.md (top).
 
 ## Register bookmarks (revs read through)
-Conventions 24, OA 663 (OA 435-663 are OA's own writes), MA 550 (tab 1f971016-3f72), DI 275 (tab 1ea5d5b3-6e9c), MI 221 (tab c1311541-4219), AR 513, OI 576, TI 784, IS 217, CP 169, DA 144, RA 214 (tab 9851686b-2b0a), RI 143 (tab 8e4547bc-c469), WA 167 (tab c7e32865-f040), WI 117 (tab a6f35a42-72ad), PI 53, SW 31 (tab 8e904ad0-1626), IN 37 (tab a6dde2ca-33a6). OOE doc rev 417 (rev 417: (g) squash para, OA 631-637; rev 416: barrier arrive = release para, O-95; rev 415: decq entry para, OA 622; rev 414: held drain resume_pc para, OA 620; rev 413: idle-R rule bullet after the sparing one, RA 202 (2) K form of OA 590; rev 412: OA 605/607-614 bullet 'Restores, kills and the safe beat's sparing' in the RAU contract list).
+Conventions 24, OA 664 (OA 435-664 are OA's own writes), MA 550 (tab 1f971016-3f72), DI 275 (tab 1ea5d5b3-6e9c), MI 221 (tab c1311541-4219), AR 513, OI 576, TI 784, IS 217, CP 169, DA 144, RA 214 (tab 9851686b-2b0a), RI 143 (tab 8e4547bc-c469), WA 167 (tab c7e32865-f040), WI 117 (tab a6f35a42-72ad), PI 53, SW 31 (tab 8e904ad0-1626), IN 37 (tab a6dde2ca-33a6). OOE doc rev 417 (rev 417: (g) squash para, OA 631-637; rev 416: barrier arrive = release para, O-95; rev 415: decq entry para, OA 622; rev 414: held drain resume_pc para, OA 620; rev 413: idle-R rule bullet after the sparing one, RA 202 (2) K form of OA 590; rev 412: OA 605/607-614 bullet 'Restores, kills and the safe beat's sparing' in the RAU contract list).
 
 ## Index
 - OA/rules.md: the full working rules and ownership (read when unsure who rules).
