@@ -990,11 +990,16 @@ module pca_eng #(
   // The payload, loaded the cycle the valid is out: the warp and row, and
   // the row's data.
   logic [WRP-1:0] mop_q_cp03h;
+  // The sent row's warp, the module's own copy (the tail's bsn reads it).
+  (* keep *) logic [WW-1:0] mopw_cp02h;
   logic mop_en_cp02h;
   assign mop_en_cp02h = mpe_cp02h;
   always_ff @(posedge pca_core_clk) begin
-    if (mop_en_cp02h) mop_q_cp03h <= selp_cp02h ? {t4w_cp02h, t4r_cp02h, q4_cp02h} :
-                                                  {e0w_cp02h, e0r_cp02h, e0d_cp02h};
+    if (mop_en_cp02h) begin
+      mop_q_cp03h <= selp_cp02h ? {t4w_cp02h, t4r_cp02h, q4_cp02h} :
+                                  {e0w_cp02h, e0r_cp02h, e0d_cp02h};
+      mopw_cp02h  <= selp_cp02h ? t4w_cp02h : e0w_cp02h;
+    end
   end
   assign mop_cp03h = mop_q_cp03h;
 
@@ -1134,7 +1139,7 @@ module pca_eng #(
       hw_cp02h = hw_cp02h | ({WW{hpa_cp02h[j]}} & sw_cp02h[j*WW +: WW]);
   end
   logic          w16v_cp02h;         // row 16 written last cycle
-  logic [NW-1:0] w16h_cp02h;         // its warp, one-hot (0 if none)
+  logic [NW-1:0] w16h_cp02h;         // the last write's warp, one-hot
   // div_in's capture (a lead capture: ungated, D from the wire), one-hot
   logic          dqv_cp02h;
   always_ff @(posedge pca_core_clk) begin
@@ -1146,8 +1151,14 @@ module pca_eng #(
       dqv_cp02h  <= dinv_cp01h;
     end
   end
+  // w16h holds the last write's warp (gated by the write's go); w16v says
+  // whether it was row 16's, last cycle.
+  logic w16h_en_cp02h;
+  assign w16h_en_cp02h = go_cp02h;
   always_ff @(posedge pca_core_clk) begin
-    w16h_cp02h <= {NW{go_cp02h & hr_cp02h[WR-1]}} & (NW'(1) << hw_cp02h);
+    if (w16h_en_cp02h) w16h_cp02h <= NW'(1) << hw_cp02h;
+  end
+  always_ff @(posedge pca_core_clk) begin
     dqh_cp02h  <= {NW{dinv_cp01h}} & dinh_cp01h;
   end
 
@@ -1155,7 +1166,7 @@ module pca_eng #(
   // per warp, while the demotion is open.
   logic [NW-1:0] r16_cp02h, dv_cp02h;
   logic [NW-1:0] w16o_cp02h, dqo_cp02h;
-  assign w16o_cp02h = w16h_cp02h;
+  assign w16o_cp02h = {NW{w16v_cp02h}} & w16h_cp02h;
   assign dqo_cp02h  = dqh_cp02h;
   // div_in captured last cycle closed then if its row 16 was in by then
   // (r16 holds last cycle's write from this cycle).
@@ -1180,12 +1191,12 @@ module pca_eng #(
   // Per warp from flops (cv), so div_in's own cycle is one AND-OR (NGD-3).
   logic [NW-1:0] cv_cp02h;
   assign cv_cp02h = r16_cp02h | w16o_cp02h;
-  logic cdc_cp01h;
+  logic cdc_cp02h;
 `ifdef CCV_MUT_ENG_DIV_LATE
   // Mutation control: div_in closes only from its capture, a cycle late.
-  assign cdc_cp01h = 1'b0 & dinv_cp01h & |(cv_cp02h & dinh_cp01h);
+  assign cdc_cp02h = 1'b0 & dinv_cp01h & |(cv_cp02h & dinh_cp01h);
 `else
-  assign cdc_cp01h = dinv_cp01h & |(cv_cp02h & dinh_cp01h);
+  assign cdc_cp02h = dinv_cp01h & |(cv_cp02h & dinh_cp01h);
 `endif
 
   // The tail: restores whose rows are all sent (row 16's send) or stopped
@@ -1217,7 +1228,7 @@ module pca_eng #(
   logic lda_cp02h, ldb_cp02h, bsn_cp02h;
   assign lda_cp02h = mvq_cp02h & snr_cp02h[WR-1] & !(ue_now_cp02h & selp_cp02h);
   assign ldb_cp02h = ue_now_cp02h;
-  assign bsn_cp02h = (mvq_cp02h & (snw_cp02h == t4w_cp02h)) | (mop_q_cp03h[WRP-1 -: WW] == t4w_cp02h);
+  assign bsn_cp02h = (mvq_cp02h & (snw_cp02h == t4w_cp02h)) | (mopw_cp02h == t4w_cp02h);
   logic [NT-1:0] sla_cp02h, slb_cp02h;
   assign sla_cp02h = {NT{lda_cp02h}} & (tfr_cp02h[0] ? 2'b01 : 2'b10);
   assign slb_cp02h = {NT{ldb_cp02h}} & (lda_cp02h ? (tfr_cp02h[0] ? 2'b10 : 2'b00) :
@@ -1320,35 +1331,35 @@ module pca_eng #(
   assign fdh_cp02h = pdm_cp02h & ~pbl_cp02h;
   assign fra_cp02h = |prs_cp02h;
   assign fda_cp02h = |pdm_cp02h;
-  logic rfi_cp01h;                   // a restore's done is picked
+  logic rfi_cp02h;                   // a restore's done is picked
 `ifdef CCV_MUT_ENG_DONE_ORDER
   // Mutation control: the lowest warp's done, whatever its direction.
   logic [WW:0] fr_cp02h, fd_cp02h;
   assign fr_cp02h = ffs(prs_cp02h);
   assign fd_cp02h = ffs(pdm_cp02h);
-  assign rfi_cp01h = fr_cp02h[WW] & !(fd_cp02h[WW] & (fd_cp02h[WW-1:0] < fr_cp02h[WW-1:0])) &
-                     !(cdc_cp01h & (dinw_cp01h < fr_cp02h[WW-1:0]));
+  assign rfi_cp02h = fr_cp02h[WW] & !(fd_cp02h[WW] & (fd_cp02h[WW-1:0] < fr_cp02h[WW-1:0])) &
+                     !(cdc_cp02h & (dinw_cp01h < fr_cp02h[WW-1:0]));
 `else
-  assign rfi_cp01h = fra_cp02h;
+  assign rfi_cp02h = fra_cp02h;
 `endif
   logic rpu_cp02h;                   // the picked restore's ue
   assign rpu_cp02h = |(pus_cp02h & frh_cp02h);
-  logic sdv_cp01h;                   // div_in's warp is the done
+  logic sdv_cp02h;                   // div_in's warp is the done
 `ifdef CCV_MUT_ENG_DONE_ORDER
-  assign sdv_cp01h = cdc_cp01h & !rfi_cp01h & (!fd_cp02h[WW] | (dinw_cp01h < fd_cp02h[WW-1:0]));
+  assign sdv_cp02h = cdc_cp02h & !rfi_cp02h & (!fd_cp02h[WW] | (dinw_cp01h < fd_cp02h[WW-1:0]));
 `else
   // Div_in's warp wins where it closes, no restore's done pends and no
   // demotion's pends below it: per warp from flops (sok).
   logic [NW-1:0] sok_cp02h;
   assign sok_cp02h = cv_cp02h & ~pbl_cp02h & {NW{!fra_cp02h}};
   `ifdef CCV_MUT_ENG_DIV_LATE
-  assign sdv_cp01h = 1'b0 & dinv_cp01h & |(sok_cp02h & dinh_cp01h);
+  assign sdv_cp02h = 1'b0 & dinv_cp01h & |(sok_cp02h & dinh_cp01h);
   `else
-  assign sdv_cp01h = dinv_cp01h & |(sok_cp02h & dinh_cp01h);
+  assign sdv_cp02h = dinv_cp01h & |(sok_cp02h & dinh_cp01h);
   `endif
 `endif
-  logic d_want_cp01h, go_d_cp01h;
-  assign d_want_cp01h = fra_cp02h | fda_cp02h | cdc_cp01h;
+  logic d_want_cp02h, go_d_cp02h;
+  assign d_want_cp02h = fra_cp02h | fda_cp02h | cdc_cp02h;
   localparam int DCW = $clog2(NS + 1);
   // The credit spends last cycle's go (dgs, a copy of the valid), so the
   // go (div_in's late OR) reaches no adder: the count is one send late,
@@ -1372,9 +1383,9 @@ module pca_eng #(
     if (rst_r02h) dcr_cp02h <= dcr_rst_cp02h;
     else          dcr_cp02h <= dcd_cp02h;
   end
-  logic d_av_cp01h;                  // a done credit free now
-  assign d_av_cp01h = dcr_cp02h[DCW] | (dcr_cp02h[DCW+1] & !dgs_cp02h) | docr_cp01h;
-  assign go_d_cp01h = d_want_cp01h & d_av_cp01h;
+  logic d_av_cp02h;                  // a done credit free now
+  assign d_av_cp02h = dcr_cp02h[DCW] | (dcr_cp02h[DCW+1] & !dgs_cp02h) | docr_cp01h;
+  assign go_d_cp02h = d_want_cp02h & d_av_cp02h;
   // The pick's register (ungated: its D reads div_in) and the valid's
   // copies: the module's (pkv), the wire's and the payload's enable.
   (* keep *) logic dov_q_cp03h;
@@ -1386,17 +1397,17 @@ module pca_eng #(
       dpe_cp02h   <= 1'b0;
       dgs_cp02h   <= 1'b0;
     end else begin
-      pkv_cp02h   <= go_d_cp01h;
-      dov_q_cp03h <= go_d_cp01h;
-      dpe_cp02h   <= go_d_cp01h;
-      dgs_cp02h   <= go_d_cp01h;
+      pkv_cp02h   <= go_d_cp02h;
+      dov_q_cp03h <= go_d_cp02h;
+      dpe_cp02h   <= go_d_cp02h;
+      dgs_cp02h   <= go_d_cp02h;
     end
   end
   always_ff @(posedge pca_core_clk) begin
-    pkd_cp02h <= !sdv_cp01h & rfi_cp01h;
-    pku_cp02h <= !sdv_cp01h & rfi_cp01h & rpu_cp02h;
-    pks_cp02h <= sdv_cp01h;
-    pkh_cp02h <= rfi_cp01h ? frh_cp02h : fdh_cp02h;
+    pkd_cp02h <= !sdv_cp02h & rfi_cp02h;
+    pku_cp02h <= !sdv_cp02h & rfi_cp02h & rpu_cp02h;
+    pks_cp02h <= sdv_cp02h;
+    pkh_cp02h <= rfi_cp02h ? frh_cp02h : fdh_cp02h;
   end
   assign dov_cp03h = dov_q_cp03h;
   // The payload, {warp, direction, ue}, loaded the cycle the valid is out.
@@ -1412,20 +1423,20 @@ module pca_eng #(
   // A ue done sends {1, ce_alert, warp} with its done, in the same cycle;
   // a change of ce_alert's level from the last sent, with no ue send, sends
   // {0, ce_alert, 0} (F5, G1). One send a cycle, on the credit's flop (REG).
-  logic ue_go_cp01h, chg_cp01h, e_go_cp01h;
+  logic ue_go_cp02h, chg_cp02h, e_go_cp02h;
 `ifdef CCV_MUT_ENG_DONE_ORDER
-  assign ue_go_cp01h = go_d_cp01h & !sdv_cp01h & rfi_cp01h & rpu_cp02h;
+  assign ue_go_cp02h = go_d_cp02h & !sdv_cp02h & rfi_cp02h & rpu_cp02h;
 `else
   // A restore's done picked means the done's go is the credit alone, and
   // no div_in done: so from flops and the done's credit, not div_in.
-  assign ue_go_cp01h = fra_cp02h & rpu_cp02h & d_av_cp01h;
+  assign ue_go_cp02h = fra_cp02h & rpu_cp02h & d_av_cp02h;
 `endif
   logic as_cp02h;                    // the level last sent
   // A change goes where there is a credit; a ue done had its credit when
   // its restore was picked (prs). Both at once send the ue's message, which
   // carries the level too.
-  assign chg_cp01h  = (cea_cp01h != as_cp02h) & eok_cp02h;
-  assign e_go_cp01h = ue_go_cp01h | chg_cp01h;
+  assign chg_cp02h  = (cea_cp01h != as_cp02h) & eok_cp02h;
+  assign e_go_cp02h = ue_go_cp02h | chg_cp02h;
   localparam int ECW = $clog2(NS + 1);
   // The credit spends last cycle's send (egs, a copy of the valid), so
   // neither the ue's go, late from the pick's encoder (rpu), nor ce_alert
@@ -1461,24 +1472,28 @@ module pca_eng #(
       eov_q_cp03h <= 1'b0;
       epe_cp02h   <= 1'b0;
       egs_cp02h   <= 1'b0;
-      as_cp02h    <= 1'b0;
     end else begin
-      eov_q_cp03h <= e_go_cp01h;
-      epe_cp02h   <= e_go_cp01h;
-      egs_cp02h   <= e_go_cp01h;
-      as_cp02h    <= e_go_cp01h ? cea_cp01h : as_cp02h;
+      eov_q_cp03h <= e_go_cp02h;
+      epe_cp02h   <= e_go_cp02h;
+      egs_cp02h   <= e_go_cp02h;
     end
+  end
+  logic as_en_cp02h;
+  assign as_en_cp02h = e_go_cp02h;
+  always_ff @(posedge pca_core_clk) begin
+    if (rst_r02h)         as_cp02h <= 1'b0;
+    else if (as_en_cp02h) as_cp02h <= cea_cp01h;
   end
 `ifdef CCV_MUT_ENG_ALERT_STALE
   logic cea_d_cp01h;
   always_ff @(posedge pca_core_clk) cea_d_cp01h <= cea_cp01h;
   always_ff @(posedge pca_core_clk) begin
-    euq_cp02h <= ue_go_cp01h;
+    euq_cp02h <= ue_go_cp02h;
     eaq_cp02h <= cea_d_cp01h;
   end
 `else
   always_ff @(posedge pca_core_clk) begin
-    euq_cp02h <= ue_go_cp01h;
+    euq_cp02h <= ue_go_cp02h;
     eaq_cp02h <= cea_cp01h;
   end
 `endif
@@ -1592,7 +1607,7 @@ module pca_eng #(
   `CCV_ASSERT(eng_skid_pop, !(sko_cp02h && scq_cp02h == 2'd0))
   // Step 4. The done's count stays within 0 .. NS.
   `CCV_ASSERT(eng_d_bound, d_inr_cp02h)
-  `CCV_ASSERT(eng_e_bound, e_inr_cp02h && !(e_go_cp01h && !eok_cp02h))
+  `CCV_ASSERT(eng_e_bound, e_inr_cp02h && !(e_go_cp02h && !eok_cp02h))
   // The tail has room for every load.
   // The flopped done is the entry's state: valid with its count 0.
   `CCV_ASSERT(eng_t_done, trd_cp02h == (tv_cp02h & ~{tc_cp02h[NS], tc_cp02h[0]}))
