@@ -180,7 +180,8 @@ module rcu_lanes #(
   always_ff @(posedge rcu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- The op class (rcu_dec_pkg, the model's; RI-21 (4)) --------------
   // Per S slot, rcu_isd's class word, decoded in A-1 from the lead's opcode,
@@ -252,7 +253,8 @@ module rcu_lanes #(
     else          pcvq_cr02h <= iv_cr01h;
   end
   assign pcv_cr02h = pcvq_cr02h;
-  wire any_v_cr02h = |v_cr02h;
+  logic any_v_cr02h;
+  assign any_v_cr02h = |v_cr02h;
 
   // ---- A: ownership ----------------------------------------------------
   logic [NK-1:0]    lmsg_cr02h, lane_cr02h, sfu_cr02h, cpy_cr02h;
@@ -403,7 +405,8 @@ module rcu_lanes #(
   logic [NK-1:0]       pdt_cr03h;
   logic [NK*NP*WB-1:0] byp_cr03h;
   for (genvar k = 0; k < NK; k++) begin : g_seca
-    wire sa_en_cr02h = lcl_cr02h[k];
+    logic sa_en_cr02h;
+    assign sa_en_cr02h = lcl_cr02h[k];
     always_ff @(posedge rcu_core_clk) begin
       if (sa_en_cr02h) begin
         own_cr03h[k*NK +: NK]       <= own_cr02h[k*NK +: NK];
@@ -428,7 +431,8 @@ module rcu_lanes #(
   // are under a gate's 8), its enable from lvh, the valid's own copy (keep:
   // the copies drive outputs). sec_pred_bit is rcu_pred's (RA rev 98).
   (* keep *) logic lvh_cr03h;
-  wire ld_en_cr02h = any_v_cr02h | lvh_cr03h;
+  logic ld_en_cr02h;
+  assign ld_en_cr02h = any_v_cr02h | lvh_cr03h;
   always_ff @(posedge rcu_core_clk) begin
     if (rst_r01h) begin
       lvh_cr03h <= 1'b0;
@@ -448,7 +452,8 @@ module rcu_lanes #(
   always_comb begin
     for (int k = 0; k < NK; k++) bnz_cr03h[k] = |byp_cr03h[k*NP*WB +: NP*WB];
   end
-  wire [NK-1:0] bnzh_en_cr03h = sv_cr03h;
+  logic [NK-1:0] bnzh_en_cr03h;
+  assign bnzh_en_cr03h = sv_cr03h;
   always_ff @(posedge rcu_core_clk) begin
     if (rst_r01h) bnzh_cr04h <= '0;
     else for (int k = 0; k < NK; k++) if (bnzh_en_cr03h[k]) bnzh_cr04h[k] <= bnz_cr03h[k];
@@ -474,7 +479,8 @@ module rcu_lanes #(
     for (genvar k = 0; k < NK; k++) begin : g_sec
       // The section's control: opcode, owner, port and destination
       // positions and widths, pdata.
-      wire ct_en_cr03h = sv_cr03h[k];
+      logic ct_en_cr03h;
+      assign ct_en_cr03h = sv_cr03h[k];
       always_ff @(posedge rcu_core_clk) begin
         if (ct_en_cr03h) begin
           sop_cr04h[(c*NK + k)*WO +: WO]          <= opc_cr03h[k*WO +: WO];
@@ -486,12 +492,14 @@ module rcu_lanes #(
           spd_cr04h[c*NK + k]                     <= spd_n_cr03h[c*NK + k];
         end
       end
-      wire by_en_cr03h = sv_cr03h[k] & (bnz_cr03h[k] | bnzh_cr04h[k]);
+      logic by_en_cr03h;
+      assign by_en_cr03h = sv_cr03h[k] & (bnz_cr03h[k] | bnzh_cr04h[k]);
       always_ff @(posedge rcu_core_clk) begin
         if (by_en_cr03h) sbyp_cr04h[(c*NK + k)*NP*WB +: NP*WB] <= byp_cr03h[k*NP*WB +: NP*WB];
       end
       for (genvar i = 0; i < NP; i++) begin : g_port
-        wire op_en_cr03h = sv_cr03h[k] & use_cr03h[k*NP + i];
+        logic op_en_cr03h;
+        assign op_en_cr03h = sv_cr03h[k] & use_cr03h[k*NP + i];
         always_ff @(posedge rcu_core_clk) begin
           if (op_en_cr03h) opd_cr04h[(c*NP + i)*32 + 8*k +: 8] <= opd_n_cr03h[(c*NP + i)*32 + 8*k +: 8];
         end
@@ -505,13 +513,15 @@ module rcu_lanes #(
   always_comb begin
     for (int e = 0; e < NK; e++) push_cr02h[e] = lane_cr02h[e] & gdst_cr02h[e];
   end
-  wire hv_en_cr02h = any_v_cr02h | (|hv_cr03h);
+  logic hv_en_cr02h;
+  assign hv_en_cr02h = any_v_cr02h | (|hv_cr03h);
   always_ff @(posedge rcu_core_clk) begin
     if (rst_r01h) hv_cr03h <= '0;
     else if (hv_en_cr02h) hv_cr03h <= {hv_cr03h[(DH-1)*NK-1:0], push_cr02h};
   end
   for (genvar e = 0; e < NK; e++) begin : g_hist
-    wire h1_en_cr02h = v_cr02h[e];
+    logic h1_en_cr02h;
+    assign h1_en_cr02h = v_cr02h[e];
     always_ff @(posedge rcu_core_clk) begin
       if (h1_en_cr02h) begin
         hrow_cr03h[e*WR +: WR] <= dst_cr02h[e*WR +: WR];
@@ -519,7 +529,8 @@ module rcu_lanes #(
       end
     end
     for (genvar a = 2; a < DH + 1; a++) begin : g_age
-      wire hn_en_cr03h = hv_cr03h[(a-2)*NK + e];
+      logic hn_en_cr03h;
+      assign hn_en_cr03h = hv_cr03h[(a-2)*NK + e];
       always_ff @(posedge rcu_core_clk) begin
         if (hn_en_cr03h) begin
           hrow_cr03h[((a-1)*NK + e)*WR +: WR] <= hrow_cr03h[((a-2)*NK + e)*WR +: WR];
@@ -558,9 +569,12 @@ module rcu_lanes #(
       oi_n_cr02h[k*WS +: WS] = enc(own_cr02h[k*NK +: NK]);
     end
   end
-  wire [NK-1:0] dv_n_cr02h = lane_cr02h;
-  wire [NK-1:0] pv_n_cr02h = lane_cr02h & pwe_cr02h;
-  wire lwv_en_cr02h = any_v_cr02h | (|ov_cr03h) | (|dv_cr03h) | (|pv_cr03h) | (|cs_cr03h);
+  logic [NK-1:0] dv_n_cr02h;
+  assign dv_n_cr02h = lane_cr02h;
+  logic [NK-1:0] pv_n_cr02h;
+  assign pv_n_cr02h = lane_cr02h & pwe_cr02h;
+  logic lwv_en_cr02h;
+  assign lwv_en_cr02h = any_v_cr02h | (|ov_cr03h) | (|dv_cr03h) | (|pv_cr03h) | (|cs_cr03h);
   always_ff @(posedge rcu_core_clk) begin
     if (rst_r01h) begin
       ov_cr03h <= '0;
@@ -600,8 +614,10 @@ module rcu_lanes #(
     else          pcq_cr03h <= v_cr02h & pcp_cr02h;
   end
   for (genvar k = 0; k < NK; k++) begin : g_pc
-    wire pr_en_cr02h = v_cr02h[k];
-    wire pm_en_cr03h = pcq_cr03h[k];
+    logic pr_en_cr02h;
+    assign pr_en_cr02h = v_cr02h[k];
+    logic pm_en_cr03h;
+    assign pm_en_cr03h = pcq_cr03h[k];
     always_ff @(posedge rcu_core_clk) begin
       if (pr_en_cr02h) pcr_cr03h[k*WP +: WP] <= pcp_cr02h[k] ? pd_cr02h[k*WP +: WP] : ZPRD;
     end
@@ -613,8 +629,10 @@ module rcu_lanes #(
   assign pcm_cr04h   = pcm_n_cr04h;
   for (genvar k = 0; k < NK; k++) begin : g_lwb
     // Stage 1, from the payload.
-    wire l1s_en_cr02h = lcl_cr02h[k];
-    wire l1l_en_cr02h = v_cr02h[k];
+    logic l1s_en_cr02h;
+    assign l1s_en_cr02h = lcl_cr02h[k];
+    logic l1l_en_cr02h;
+    assign l1l_en_cr02h = v_cr02h[k];
     always_ff @(posedge rcu_core_clk) begin
       if (l1s_en_cr02h) begin
         lrow_cr03h[k*WR +: WR] <= row_n_cr02h[k*WR +: WR];
@@ -633,8 +651,10 @@ module rcu_lanes #(
     end
     // Stages 2 .. DL, under the previous stage's valids.
     for (genvar d = 2; d < DL + 1; d++) begin : g_st
-      wire ls_en_cr03h = ov_cr03h[(d-2)*NK + k];
-      wire ll_en_cr03h = dv_cr03h[(d-2)*NK + k] | pv_cr03h[(d-2)*NK + k] | cs_cr03h[(d-2)*NK + k];
+      logic ls_en_cr03h;
+      assign ls_en_cr03h = ov_cr03h[(d-2)*NK + k];
+      logic ll_en_cr03h;
+      assign ll_en_cr03h = dv_cr03h[(d-2)*NK + k] | pv_cr03h[(d-2)*NK + k] | cs_cr03h[(d-2)*NK + k];
       always_ff @(posedge rcu_core_clk) begin
         if (ls_en_cr03h) begin
           lrow_cr03h[((d-1)*NK + k)*WR +: WR] <= lrow_cr03h[((d-2)*NK + k)*WR +: WR];
@@ -665,7 +685,8 @@ module rcu_lanes #(
   end
   // The done payload a cycle after its valid (A+LAT).
   for (genvar s = 0; s < NK; s++) begin : g_dn
-    wire dn_en_cr08h = dv_cr03h[(DL-1)*NK + s];
+    logic dn_en_cr08h;
+    assign dn_en_cr08h = dv_cr03h[(DL-1)*NK + s];
     always_ff @(posedge rcu_core_clk) begin
       if (dn_en_cr08h) begin
         dntag_cr09h[s*WT +: WT] <= ltag_cr03h[((DL-1)*NK + s)*WT +: WT];
@@ -703,9 +724,11 @@ module rcu_lanes #(
   // stage 1's NK flops only.
   logic [NK-1:0]        sov1_cr03h;
   logic [(DS-1)*NK-1:0] sovs_cr03h;
-  wire  [DS*NK-1:0]     sov_cr03h = {sovs_cr03h, sov1_cr03h};
+  logic  [DS*NK-1:0]     sov_cr03h;
+  assign sov_cr03h = {sovs_cr03h, sov1_cr03h};
   logic [NK-1:0]    ssl_cr03h;               // stage 1: the SFU's slot
-  wire any_sfu_cr02h = |sfu_cr02h;
+  logic any_sfu_cr02h;
+  assign any_sfu_cr02h = |sfu_cr02h;
   logic [NK-1:0] sfo_cr02h;
   always_comb begin
     sfo_cr02h = '0;
@@ -714,7 +737,8 @@ module rcu_lanes #(
   // Stage 1 loads every cycle (10 flops, the ungated allowance): its only
   // enable would be an SFU issue, which is an input. Stages 2 on shift while
   // anything is in flight.
-  wire sv_en_cr02h = (|ssv_cr03h) | (|sdv_cr03h) | (|sov_cr03h);
+  logic sv_en_cr02h;
+  assign sv_en_cr02h = (|ssv_cr03h) | (|sdv_cr03h) | (|sov_cr03h);
   always_ff @(posedge rcu_core_clk) begin
     if (rst_r01h) begin
       ssv_cr03h[0]       <= 1'b0;
@@ -759,7 +783,8 @@ module rcu_lanes #(
       sdro_n_cr03h |= {2{ssl_cr03h[s]}} & ldrow_cr03h[2*s +: 2];
     end
   end
-  wire sw2_en_cr03h = sdv_cr03h[0];
+  logic sw2_en_cr03h;
+  assign sw2_en_cr03h = sdv_cr03h[0];
   always_ff @(posedge rcu_core_clk) begin
     if (sw2_en_cr03h) begin
       srow_cr03h[0 +: WR] <= srow_n_cr03h;
@@ -769,7 +794,8 @@ module rcu_lanes #(
     end
   end
   for (genvar d = 3; d < DS + 1; d++) begin : g_swb
-    wire sw_en_cr03h = sdv_cr03h[d-2];
+    logic sw_en_cr03h;
+    assign sw_en_cr03h = sdv_cr03h[d-2];
     if (d < DS) begin : g_rs   // SW's row and sections end at stage DS-1
       always_ff @(posedge rcu_core_clk) begin
         if (sw_en_cr03h) begin
@@ -785,7 +811,8 @@ module rcu_lanes #(
       end
     end
   end
-  wire sd_en_cr13h = sdv_cr03h[DS-1];
+  logic sd_en_cr13h;
+  assign sd_en_cr13h = sdv_cr03h[DS-1];
   always_ff @(posedge rcu_core_clk) begin
     if (sd_en_cr13h) begin
       sdtag_cr14h <= stag_cr03h[(DS-2)*WT +: WT];
@@ -839,9 +866,12 @@ module rcu_lanes #(
   // lane ops' sections due: an SFU result rides on sfu_valid, never
   // sec_valid (lane_rcu's contract, RA-16 (b); RI-51). CG-5: never an
   // enable, only checked.
-  wire [NK-1:0] due_cr07h  = ov_cr03h[(DL-2)*NK +: NK] | sov_cr03h[(DS-2)*NK +: NK];
-  wire [NK-1:0] due_cr08h  = ov_cr03h[(DL-1)*NK +: NK] | sov_cr03h[(DS-1)*NK +: NK];
-  wire [NK-1:0] ldue_cr08h = ov_cr03h[(DL-1)*NK +: NK];
+  logic [NK-1:0] due_cr07h;
+  assign due_cr07h = ov_cr03h[(DL-2)*NK +: NK] | sov_cr03h[(DS-2)*NK +: NK];
+  logic [NK-1:0] due_cr08h;
+  assign due_cr08h = ov_cr03h[(DL-1)*NK +: NK] | sov_cr03h[(DS-1)*NK +: NK];
+  logic [NK-1:0] ldue_cr08h;
+  assign ldue_cr08h = ov_cr03h[(DL-1)*NK +: NK];
   logic lres_bad_cr08h;
   always_comb begin
     lres_bad_cr08h = 1'b0;

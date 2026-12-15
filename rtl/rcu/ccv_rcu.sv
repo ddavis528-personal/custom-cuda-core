@@ -1145,7 +1145,8 @@ module ccv_rcu (
   // written every cycle, in the module's allowance (RA rev 127, RA rev 130).
   // The unit ccv_rcu (test/rcu/cg-units.json) measures these flops, the
   // block's children black boxes.
-  wire kd_en_cr01h = kill_detect_v_cr01h;   // the epoch and the mask of K
+  logic kd_en_cr01h;   // the epoch and the mask of K
+  assign kd_en_cr01h = kill_detect_v_cr01h;
   always_ff @(posedge core_clk) begin
     kill_detect_v_cr01h <= kill_valid;
   end
