@@ -346,9 +346,11 @@ def route(r, state, digest):
     for d in digest:
         if "re" in d:
             answered.setdefault(d["re"], set()).add(d.get("by") or owner_of(d["id"]))
-    for rid, bys in answered.items():
-        e = pend.get(rid)
-        if e:
+    # An answer clears the row it cites, and the rows of the thread that row
+    # opened: WA answered PI rev 49 by citing re:PI-23 (WA-37).
+    for rid, e in list(pend.items()):
+        bys = answered.get(rid, set()) | answered.get(e.get("re"), set())
+        if bys:
             e["needs"] = [q for q in e["needs"] if q not in bys]
             if not e["needs"]:
                 del pend[rid]
@@ -359,14 +361,22 @@ def route(r, state, digest):
         if d.get("open", True) is False:
             pend.pop(rid, None)
             continue
+        # "WA (FYI)" or "FYI" anywhere asks nothing of anyone, and a missed
+        # FYI is cheaper than a ring (WA-37). Anything but a prefix with a
+        # session ("OI (done)") falls out below, at the reachable filter.
         needs = set(d["needs"])
+        if any("FYI" in q.upper() for q in d["needs"]):
+            needs = set()
         if needs & {"ALL", "all", "*"}:
             needs = set(r["agents"])
-        needs = sorted(needs - {by, "DA", "—", "-"} - answered.get(rid, set()))
+        needs = sorted(needs - {by, "DA", "—", "-"} - answered.get(rid, set())
+                       - answered.get(d.get("re"), set()))
         if by in IMMEDIATE or not r["agents"].get(by, {}).get("session"):
             add(rid, needs)
             needs = [q for q in needs if q in reachable]
         e = pend.setdefault(rid, {"by": by, "seen": n})
+        if d.get("re"):
+            e["re"] = d["re"]
         e["needs"] = [q for q in needs if q in reachable]
         if not e["needs"]:
             del pend[rid]
@@ -406,8 +416,15 @@ def route_selftest():
             {"id": "TI rev 9", "re": "OA-20"},                       # read: TI by its tab,
             {"id": "OI-91", "re": "OA-20"},                          # OI by its ID (SW-12)
             {"id": "RH-4", "needs": ["OI"]},                         # no session, but OI
-            {"id": "OI-92", "re": "RH-4"}]                           # answered it already
-    day3, day4 = [], []
+            {"id": "OI-92", "re": "RH-4"},                           # answered it already
+            {"id": "TI-802", "needs": ["OI (FYI)", "WA"]},           # FYI: rings no one
+            {"id": "TI-803", "needs": ["WA", "FYI"]},
+            {"id": "TI-804", "needs": ["OI (done)", "WA"]},          # WA only
+            {"id": "OA-21", "needs": ["WA"]},                        # a thread WA answers
+            {"id": "OA rev 5", "re": "OA-21", "needs": ["WA"]},      # at its root, not this
+            {"id": "WA-6", "re": "OA-21"},                           # row (WA-37)
+            {"id": "OA rev 6", "re": "OA-30", "needs": ["WA"]}]      # WA answers OA-30
+    day3, day4 = [{"id": "WA-7", "re": "OA-30"}], []             # a route later
 
     def run(fn):
         errs = []
@@ -421,8 +438,8 @@ def route_selftest():
         if ring2 != want2:
             errs.append(f"route 2 rang {ring2}, want {want2}")
         st, ring3, _ = fn(r, st, day3)
-        if ring3 != {"TI": ["OA-19"]}:
-            errs.append(f"route 3 rang {ring3}, want TI for OA-19 only")
+        if ring3 != {"TI": ["OA-19"], "WA": ["TI-804"]}:
+            errs.append(f"route 3 rang {ring3}, want TI for OA-19 and WA for TI-804 only")
         st, ring4, stuck = fn(r, st, day4)
         if ring4:
             errs.append(f"route 4 rang {ring4} again")
@@ -445,8 +462,11 @@ def route_selftest():
         "no-session writers wait": ('by in IMMEDIATE or not r["agents"].get(by, {}).get("session")', 'by in IMMEDIATE'),
         "today's rows rung": ('if e["seen"] < n:', 'if e["seen"] <= n:'),
         "rung again": ('q not in routed.get(rid, [])', 'True'),
-        "answers ignored": ('if e:\n', 'if False:\n'),
-        "same-read answers ignored": (' - answered.get(rid, set()))', ')'),
+        "answers ignored": ('if bys:\n', 'if False:\n'),
+        "same-read answers ignored": (' - answered.get(rid, set())\n', '\n'),
+        "FYI rings": ('needs = set()\n', 'pass\n'),
+        "thread answers ignored": ('| answered.get(e.get("re"), set())', ''),
+        "thread answers ignored today": ('\n                       - answered.get(d.get("re"), set()))', ')'),
         "tab-rev rows ownerless": ('.add(d.get("by") or owner_of(d["id"]))', '.add(d.get("by"))'),
         "closing ignored": ('if d.get("open", True) is False:', 'if False:'),
         "ALL not expanded": ('if needs & {"ALL", "all", "*"}:', 'if False:'),

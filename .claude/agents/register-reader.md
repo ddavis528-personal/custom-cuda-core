@@ -33,7 +33,10 @@ new bookmarks after them, for every row that changed:
 Give every line `"by"`, the prefix of the tab the row is in, and a row with
 no ID the ID `"<TAB> rev N"` (its tab's prefix and the rev you read it at).
 Copy IDs and prefixes exactly; Needs holds prefixes (two to five capitals),
-`ALL`, `DA` or `—`.
+`ALL`, `DA` or `—`. Keep an FYI mark as written (`"WA (FYI)"`, `"FYI"`):
+the route rings no one for such a row. Give `"re"` on every row whose Re
+column cites one, a row with Needs included: an answer to a thread clears
+the thread's later rows too.
 
 Report, and nothing else:
 1. For each row that has the prefix in its Needs, or answers one of the
