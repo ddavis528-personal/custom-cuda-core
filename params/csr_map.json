@@ -1,12 +1,13 @@
 {
-  "doc": "The CSR map (Q-59; AR 519-521, CRU spec tab rev 27, TI-800, TI-801, TI-804, TI-805): the source of truth, from which tools/gen-csr.py writes rtl/generated/ccv_csr_pkg.sv and sim/generated/ccv_csr.h. A CSR address is [15:8] the instance (rtl/top's order, params/blocks.json, each block's instances in turn) and [7:2] the word, [1:0] zero: a 256-byte window of 64 32-bit words per instance. CRU decodes [15:8] and sends a slot only [7:2]. Every window holds the common header at 0x00-0x0C; `windows` adds a block's own words, from 0x10. Every window but CRU's is cold: written only while CRU's CFG_MODE.quiesced is set, and a write outside it is dropped with err. Reads are allowed at any time. A word with no `fields` is one 32-bit field named after it. `reset` is an integer or a parameter's name. Words are never moved once a block decodes them; a new word takes a free offset, and `revision` rises with every change, so BLK_ID tells the host which map it reads.",
+  "doc": "The CSR map (Q-59; AR 519-521, CRU spec tab rev 27, TI-800, TI-801, TI-804, TI-805, AR 523; CRU tab rev 38, RAU tab rev 186): the source of truth, from which tools/gen-csr.py writes rtl/generated/ccv_csr_pkg.sv and sim/generated/ccv_csr.h. A CSR address is [15:8] the instance (rtl/top's order, params/blocks.json, each block's instances in turn) and [7:2] the word, [1:0] zero: a 256-byte window of 64 32-bit words per instance. CRU decodes [15:8] and sends a slot only [7:2]. Every window holds the common header at 0x00-0x0C; `windows` adds a block's own words, from 0x10. Every window but CRU's is cold: written only while CRU's CFG_MODE.quiesced is set, and a write outside it is dropped with err. Reads are allowed at any time. A word with no `fields` is one 32-bit field named after it. `reset` is an integer or a parameter's name. Words are never moved once a block decodes them; a new word takes a free offset, and `revision` rises with every change, so BLK_ID tells the host which map it reads.",
   "revision": 1,
   "access": {
     "ro": "read-only; a write errs",
     "rw": "read-write",
     "rw_idle": "read-write, written only while CFG_MODE.quiesced (in CRU's window, which is otherwise live); a write outside it errs and is dropped",
     "w1c": "a write of 1 clears that bit; reads the status",
-    "wo": "a write fires a one-cycle pulse into the block's logic; reads 0 with err clear (TI-804)"
+    "wo": "a write fires a one-cycle pulse into the block's logic; reads 0 with err clear (TI-804)",
+    "wc": "any write clears the word; reads its count (WA rev 175: RAU's counters)"
   },
   "header": [
     {
@@ -79,51 +80,111 @@
         "fields": [
           {
             "name": "req",
-            "bits": "0"
+            "bits": "0:0"
           },
           {
             "name": "quiesced",
-            "bits": "1",
+            "bits": "1:1",
             "access": "ro"
           }
         ],
-        "doc": "Configuration mode (Q-59 idle rule): the host writes req = 1; CRU stops accepting launches, waits until no grid is running or queued, the end-of-grid drains are done and the DCU prefetcher is stopped, then sets quiesced. Cold windows and RW_IDLE words are writable only while quiesced."
+        "doc": "[0] req, [1] quiesced (RO)"
       },
       {
         "offset": "0x14",
         "name": "CG_BCAST",
         "access": "wo",
         "reset": 0,
-        "doc": "The data is written to every slot's CG_CTRL: Q-47's global override, beside the per-block ones. Live (TI-805 (3)).",
-        "cites": "Q-47"
+        "doc": "the data is written to every slot's CG_CTRL: Q-47's global override, beside the per-block one"
       },
       {
         "offset": "0x18",
         "name": "ERR_STATUS",
         "access": "w1c",
         "reset": 0,
-        "doc": "Launch refused, cold write outside configuration mode, a grid error from ccv_rau_cru_grid_evt. One field until AR gives the bit positions (TI-805 (4))."
+        "fields": [
+          {
+            "name": "launch_refused_no_grid_entry",
+            "bits": "0:0"
+          },
+          {
+            "name": "launch_refused_descriptor_in_flight",
+            "bits": "1:1"
+          },
+          {
+            "name": "launch_refused_launch_closed",
+            "bits": "2:2"
+          },
+          {
+            "name": "desc_write_while_staged",
+            "bits": "3:3"
+          },
+          {
+            "name": "cold_write_outside_cfg_mode",
+            "bits": "4:4"
+          },
+          {
+            "name": "write_to_an_ro_or_reserved_word",
+            "bits": "5:5"
+          },
+          {
+            "name": "access_past_last_mapped_word",
+            "bits": "6:6"
+          },
+          {
+            "name": "reset_prep_refused",
+            "bits": "7:7"
+          },
+          {
+            "name": "grid_launch_error",
+            "bits": "8:8"
+          },
+          {
+            "name": "launch_error_cause",
+            "bits": "11:9"
+          },
+          {
+            "name": "launch_error_host_tag",
+            "bits": "19:12"
+          },
+          {
+            "name": "error_instance",
+            "bits": "27:20"
+          }
+        ],
+        "doc": "W1C, sticky: [0] launch refused, no grid entry; [1] launch refused, descriptor in flight; [2] launch refused, launch closed; [3] DESC write while staged; [4] cold write outside cfg mode; [5] write to an RO or reserved word, any window; [6] access past a window's last mapped word; [7] RESET_PREP refused; [8] grid launch error from ccv_rau_cru_grid_evt; [11:9] that error's cause and [19:12] its host tag, the first since clear; [27:20] the instance of the first [4]-[6] since clear; [31:28] reserved. A field is captured with its bit and cleared with it (TI-805 (4))"
       },
       {
         "offset": "0x1C",
         "name": "RESET_PREP",
-        "access": "wo",
+        "access": "rw",
         "reset": 0,
-        "doc": "Warm reset preparation (MLC recalls first)."
+        "fields": [
+          {
+            "name": "busy",
+            "bits": "0:0"
+          },
+          {
+            "name": "ready",
+            "bits": "1:1",
+            "access": "ro"
+          }
+        ],
+        "doc": "warm reset preparation (MLC recalls first, .10188): write 1 starts it, refused unless launch is closed and GRID_FREE is 8; [0] reads 1 while the recall runs, [1] is the polled ready bit (TI-805 (5))"
       },
       {
         "offset": "0x20",
         "name": "LAUNCH",
         "access": "wo",
         "reset": 0,
-        "doc": "Closes the staged descriptor and sends it on ccv_cru_rau_grid."
+        "doc": "closes the staged descriptor and sends it on ccv_cru_rau_grid"
       },
       {
         "offset": "0x24",
         "name": "GRID_FREE",
         "access": "ro",
         "reset": 8,
-        "doc": "RAU's free grid entries."
+        "doc": "RAU's free grid entries (reset 8)"
       },
       {
         "offset": "0x28",
@@ -133,11 +194,10 @@
         "fields": [
           {
             "name": "tag",
-            "bits": "7:0",
-            "doc": "The host tag, CCV_L_W_GRID_SEL bits."
+            "bits": "7:0"
           }
         ],
-        "doc": "Kills the grid of this host tag; all ones kills every grid (TI-805 (4))."
+        "doc": "host tag; all-ones kills every grid"
       },
       {
         "offset": "0x2C",
@@ -147,232 +207,558 @@
         "fields": [
           {
             "name": "busy",
-            "bits": "0"
+            "bits": "0:0"
           }
         ],
-        "doc": "Write 1 starts an invalidate; reads 1 until FET and MIU acknowledge (ccv_cru_fet_inval, ccv_cru_miu_inval). RW with a side effect (TI-805 (2))."
+        "doc": "write 1 starts; reads 1 until FET and MIU ack"
       },
       {
         "offset": "0x30",
         "name": "DESC_0",
         "access": "rw",
         "reset": 0,
-        "doc": "The launch descriptor, ccv_cru_rau_grid's nine 64-bit beats as that channel's doc lays them out: beat b is {DESC_2b+1, DESC_2b}, sent as written (TI-801 (3))."
+        "doc": "the launch descriptor, 9 beats of 64 bits, beat b = {DESC_2b+1, DESC_2b} (TI-801 (3)); written in any order [row 0x30-0x74 DESC_0..17; this word is the low half of beat 0]"
       },
       {
         "offset": "0x34",
         "name": "DESC_1",
         "access": "rw",
         "reset": 0,
-        "doc": "The launch descriptor, ccv_cru_rau_grid's nine 64-bit beats as that channel's doc lays them out: beat b is {DESC_2b+1, DESC_2b}, sent as written (TI-801 (3))."
+        "doc": "the launch descriptor, 9 beats of 64 bits, beat b = {DESC_2b+1, DESC_2b} (TI-801 (3)); written in any order [row 0x30-0x74 DESC_0..17; this word is the high half of beat 0]"
       },
       {
         "offset": "0x38",
         "name": "DESC_2",
         "access": "rw",
         "reset": 0,
-        "doc": "The launch descriptor, ccv_cru_rau_grid's nine 64-bit beats as that channel's doc lays them out: beat b is {DESC_2b+1, DESC_2b}, sent as written (TI-801 (3))."
+        "doc": "the launch descriptor, 9 beats of 64 bits, beat b = {DESC_2b+1, DESC_2b} (TI-801 (3)); written in any order [row 0x30-0x74 DESC_0..17; this word is the low half of beat 1]"
       },
       {
         "offset": "0x3C",
         "name": "DESC_3",
         "access": "rw",
         "reset": 0,
-        "doc": "The launch descriptor, ccv_cru_rau_grid's nine 64-bit beats as that channel's doc lays them out: beat b is {DESC_2b+1, DESC_2b}, sent as written (TI-801 (3))."
+        "doc": "the launch descriptor, 9 beats of 64 bits, beat b = {DESC_2b+1, DESC_2b} (TI-801 (3)); written in any order [row 0x30-0x74 DESC_0..17; this word is the high half of beat 1]"
       },
       {
         "offset": "0x40",
         "name": "DESC_4",
         "access": "rw",
         "reset": 0,
-        "doc": "The launch descriptor, ccv_cru_rau_grid's nine 64-bit beats as that channel's doc lays them out: beat b is {DESC_2b+1, DESC_2b}, sent as written (TI-801 (3))."
+        "doc": "the launch descriptor, 9 beats of 64 bits, beat b = {DESC_2b+1, DESC_2b} (TI-801 (3)); written in any order [row 0x30-0x74 DESC_0..17; this word is the low half of beat 2]"
       },
       {
         "offset": "0x44",
         "name": "DESC_5",
         "access": "rw",
         "reset": 0,
-        "doc": "The launch descriptor, ccv_cru_rau_grid's nine 64-bit beats as that channel's doc lays them out: beat b is {DESC_2b+1, DESC_2b}, sent as written (TI-801 (3))."
+        "doc": "the launch descriptor, 9 beats of 64 bits, beat b = {DESC_2b+1, DESC_2b} (TI-801 (3)); written in any order [row 0x30-0x74 DESC_0..17; this word is the high half of beat 2]"
       },
       {
         "offset": "0x48",
         "name": "DESC_6",
         "access": "rw",
         "reset": 0,
-        "doc": "The launch descriptor, ccv_cru_rau_grid's nine 64-bit beats as that channel's doc lays them out: beat b is {DESC_2b+1, DESC_2b}, sent as written (TI-801 (3))."
+        "doc": "the launch descriptor, 9 beats of 64 bits, beat b = {DESC_2b+1, DESC_2b} (TI-801 (3)); written in any order [row 0x30-0x74 DESC_0..17; this word is the low half of beat 3]"
       },
       {
         "offset": "0x4C",
         "name": "DESC_7",
         "access": "rw",
         "reset": 0,
-        "doc": "The launch descriptor, ccv_cru_rau_grid's nine 64-bit beats as that channel's doc lays them out: beat b is {DESC_2b+1, DESC_2b}, sent as written (TI-801 (3))."
+        "doc": "the launch descriptor, 9 beats of 64 bits, beat b = {DESC_2b+1, DESC_2b} (TI-801 (3)); written in any order [row 0x30-0x74 DESC_0..17; this word is the high half of beat 3]"
       },
       {
         "offset": "0x50",
         "name": "DESC_8",
         "access": "rw",
         "reset": 0,
-        "doc": "The launch descriptor, ccv_cru_rau_grid's nine 64-bit beats as that channel's doc lays them out: beat b is {DESC_2b+1, DESC_2b}, sent as written (TI-801 (3))."
+        "doc": "the launch descriptor, 9 beats of 64 bits, beat b = {DESC_2b+1, DESC_2b} (TI-801 (3)); written in any order [row 0x30-0x74 DESC_0..17; this word is the low half of beat 4]"
       },
       {
         "offset": "0x54",
         "name": "DESC_9",
         "access": "rw",
         "reset": 0,
-        "doc": "The launch descriptor, ccv_cru_rau_grid's nine 64-bit beats as that channel's doc lays them out: beat b is {DESC_2b+1, DESC_2b}, sent as written (TI-801 (3))."
+        "doc": "the launch descriptor, 9 beats of 64 bits, beat b = {DESC_2b+1, DESC_2b} (TI-801 (3)); written in any order [row 0x30-0x74 DESC_0..17; this word is the high half of beat 4]"
       },
       {
         "offset": "0x58",
         "name": "DESC_10",
         "access": "rw",
         "reset": 0,
-        "doc": "The launch descriptor, ccv_cru_rau_grid's nine 64-bit beats as that channel's doc lays them out: beat b is {DESC_2b+1, DESC_2b}, sent as written (TI-801 (3))."
+        "doc": "the launch descriptor, 9 beats of 64 bits, beat b = {DESC_2b+1, DESC_2b} (TI-801 (3)); written in any order [row 0x30-0x74 DESC_0..17; this word is the low half of beat 5]"
       },
       {
         "offset": "0x5C",
         "name": "DESC_11",
         "access": "rw",
         "reset": 0,
-        "doc": "The launch descriptor, ccv_cru_rau_grid's nine 64-bit beats as that channel's doc lays them out: beat b is {DESC_2b+1, DESC_2b}, sent as written (TI-801 (3))."
+        "doc": "the launch descriptor, 9 beats of 64 bits, beat b = {DESC_2b+1, DESC_2b} (TI-801 (3)); written in any order [row 0x30-0x74 DESC_0..17; this word is the high half of beat 5]"
       },
       {
         "offset": "0x60",
         "name": "DESC_12",
         "access": "rw",
         "reset": 0,
-        "doc": "The launch descriptor, ccv_cru_rau_grid's nine 64-bit beats as that channel's doc lays them out: beat b is {DESC_2b+1, DESC_2b}, sent as written (TI-801 (3))."
+        "doc": "the launch descriptor, 9 beats of 64 bits, beat b = {DESC_2b+1, DESC_2b} (TI-801 (3)); written in any order [row 0x30-0x74 DESC_0..17; this word is the low half of beat 6]"
       },
       {
         "offset": "0x64",
         "name": "DESC_13",
         "access": "rw",
         "reset": 0,
-        "doc": "The launch descriptor, ccv_cru_rau_grid's nine 64-bit beats as that channel's doc lays them out: beat b is {DESC_2b+1, DESC_2b}, sent as written (TI-801 (3))."
+        "doc": "the launch descriptor, 9 beats of 64 bits, beat b = {DESC_2b+1, DESC_2b} (TI-801 (3)); written in any order [row 0x30-0x74 DESC_0..17; this word is the high half of beat 6]"
       },
       {
         "offset": "0x68",
         "name": "DESC_14",
         "access": "rw",
         "reset": 0,
-        "doc": "The launch descriptor, ccv_cru_rau_grid's nine 64-bit beats as that channel's doc lays them out: beat b is {DESC_2b+1, DESC_2b}, sent as written (TI-801 (3))."
+        "doc": "the launch descriptor, 9 beats of 64 bits, beat b = {DESC_2b+1, DESC_2b} (TI-801 (3)); written in any order [row 0x30-0x74 DESC_0..17; this word is the low half of beat 7]"
       },
       {
         "offset": "0x6C",
         "name": "DESC_15",
         "access": "rw",
         "reset": 0,
-        "doc": "The launch descriptor, ccv_cru_rau_grid's nine 64-bit beats as that channel's doc lays them out: beat b is {DESC_2b+1, DESC_2b}, sent as written (TI-801 (3))."
+        "doc": "the launch descriptor, 9 beats of 64 bits, beat b = {DESC_2b+1, DESC_2b} (TI-801 (3)); written in any order [row 0x30-0x74 DESC_0..17; this word is the high half of beat 7]"
       },
       {
         "offset": "0x70",
         "name": "DESC_16",
         "access": "rw",
         "reset": 0,
-        "doc": "The launch descriptor, ccv_cru_rau_grid's nine 64-bit beats as that channel's doc lays them out: beat b is {DESC_2b+1, DESC_2b}, sent as written (TI-801 (3))."
+        "doc": "the launch descriptor, 9 beats of 64 bits, beat b = {DESC_2b+1, DESC_2b} (TI-801 (3)); written in any order [row 0x30-0x74 DESC_0..17; this word is the low half of beat 8]"
       },
       {
         "offset": "0x74",
         "name": "DESC_17",
         "access": "rw",
         "reset": 0,
-        "doc": "The launch descriptor, ccv_cru_rau_grid's nine 64-bit beats as that channel's doc lays them out: beat b is {DESC_2b+1, DESC_2b}, sent as written (TI-801 (3))."
+        "doc": "the launch descriptor, 9 beats of 64 bits, beat b = {DESC_2b+1, DESC_2b} (TI-801 (3)); written in any order [row 0x30-0x74 DESC_0..17; this word is the high half of beat 8]"
       },
       {
         "offset": "0x78",
         "name": "PT_BASE_LO",
         "access": "rw_idle",
         "reset": 0,
-        "doc": "Page-table base, low word (TI-793 (4)).",
-        "cites": "TI-793"
+        "doc": "page-table base (TI-793)"
       },
       {
         "offset": "0x7C",
         "name": "PT_BASE_HI",
         "access": "rw_idle",
         "reset": 0,
-        "doc": "Page-table base, high word.",
-        "cites": "TI-793"
+        "doc": ""
       },
       {
         "offset": "0x80",
         "name": "ASID",
         "access": "rw_idle",
         "reset": 0,
-        "doc": "The default ASID, if the descriptor carries none (TI-793).",
-        "cites": "TI-793"
+        "doc": "default ASID (TI-793), if the descriptor doesn't carry one"
       },
       {
         "offset": "0x88",
         "name": "COUNTER_LO",
         "access": "ro",
         "reset": 0,
-        "doc": "The 64-bit core-cycle counter's low word (PF-65, %clock); reading it snapshots COUNTER_HI (TI-800).",
-        "cites": "PF-65"
+        "doc": "PF-65; reading LO snapshots HI (TI-800)"
       },
       {
         "offset": "0x8C",
         "name": "COUNTER_HI",
         "access": "ro",
         "reset": 0,
-        "doc": "The snapshot COUNTER_LO's read took.",
-        "cites": "PF-65"
+        "doc": "reads the snapshot"
       },
       {
         "offset": "0x90",
-        "name": "COUNTER_CLR",
-        "access": "wo",
+        "name": "GLOBALTIMER_BASE_LO",
+        "access": "rw_idle",
         "reset": 0,
-        "doc": "Clears the core-cycle counter. Live (TI-805 (8)).",
-        "cites": "PF-65"
+        "doc": "TI-794; with _HI, the 64-bit nanosecond base of %globaltimer (O-97; TI-805 (7)) (AR 523; CRU tab rev 38)"
       },
       {
         "offset": "0x94",
-        "name": "GLOBALTIMER_BASE",
+        "name": "GLOBALTIMER_BASE_HI",
         "access": "rw_idle",
         "reset": 0,
-        "doc": "The %globaltimer base (TI-794). One word until AR confirms a 64-bit LO/HI pair (TI-805 (7)).",
-        "cites": "TI-794"
+        "doc": "the high word (AR 523; CRU tab rev 38)"
       },
       {
         "offset": "0x98",
-        "name": "TICK_LOG2",
-        "access": "rw_idle",
+        "name": "COUNTER_CLR",
+        "access": "wo",
         "reset": 0,
-        "doc": "%globaltimer advances every 2^TICK_LOG2 cycles; reset 0, a tick every cycle (TI-794).",
-        "cites": "TI-794"
+        "doc": "PF-65; writing 1 clears COUNTER (TI-805 (8)); moved here so the 64-bit pairs sit 8-byte aligned"
       },
       {
         "offset": "0x9C",
-        "name": "IRQ_PENDING",
-        "access": "w1c",
+        "name": "TICK_LOG2",
+        "access": "rw_idle",
         "reset": 0,
-        "doc": "PF-66's host completion interrupt, pending.",
-        "cites": "PF-66"
+        "doc": "TI-794; reset 0, a tick every cycle"
       },
       {
         "offset": "0xA0",
-        "name": "IRQ_MASK",
-        "access": "rw",
-        "reset": 4294967295,
-        "doc": "PF-66's mask; 1 masks; reset all ones.",
-        "cites": "PF-66"
+        "name": "IRQ_PENDING",
+        "access": "w1c",
+        "reset": 0,
+        "doc": "PF-66 host completion interrupt"
       },
       {
         "offset": "0xA4",
-        "name": "DCU_PF_SEL",
+        "name": "IRQ_MASK",
         "access": "rw",
-        "reset": 0,
-        "doc": "PF-62's knob select; CRU sends the access to DCU over ccv_cru_dcu_cfg (DI-224).",
-        "cites": "PF-62"
+        "reset": 4294967295,
+        "doc": "PF-66; 1 masks; reset all ones"
       },
       {
         "offset": "0xA8",
+        "name": "DCU_PF_SEL",
+        "access": "rw",
+        "reset": 0,
+        "doc": "PF-62 knob select (.13104); CRU sends the knob to DCU over ccv_cru_dcu_cfg (DI-224)"
+      },
+      {
+        "offset": "0xAC",
         "name": "DCU_PF_DATA",
         "access": "rw",
         "reset": 0,
-        "doc": "PF-62's knob data, by the same path.",
-        "cites": "PF-62"
+        "doc": "PF-62 knob data, by the same path"
+      },
+      {
+        "offset": "0xB0",
+        "name": "MACHINE_CHECK",
+        "access": "w1c",
+        "reset": 0,
+        "fields": [
+          {
+            "name": "latched",
+            "bits": "0:0"
+          },
+          {
+            "name": "origin",
+            "bits": "1:1"
+          }
+        ],
+        "doc": "[0] latched on a cause-2 kill; [1] its origin, 0 RAU's watchdog escalation, 1 CRU's ue (AR 523; CRU tab rev 38)"
+      },
+      {
+        "offset": "0xB4",
+        "name": "FAULT_STATUS",
+        "access": "w1c",
+        "reset": 0,
+        "fields": [
+          {
+            "name": "record_valid",
+            "bits": "0:0"
+          },
+          {
+            "name": "grid_killed",
+            "bits": "1:1"
+          },
+          {
+            "name": "first_kill_cause",
+            "bits": "3:2"
+          }
+        ],
+        "doc": "the sticky kill and fault status: [0] a fault record is valid, and writing 1 clears every record and reopens launch (the fault-record clear); [1] a grid ended killed since clear; [3:2] the first such kill's cause (AR 523; CRU tab rev 38)"
+      },
+      {
+        "offset": "0xB8",
+        "name": "FAULT_SEL",
+        "access": "rw",
+        "reset": 0,
+        "fields": [
+          {
+            "name": "record_word",
+            "bits": "2:0"
+          },
+          {
+            "name": "context",
+            "bits": "15:8"
+          }
+        ],
+        "doc": "[2:0] record word: 0 cause, cta_slot and warp_id, 1-2 pc, 3 lane_mask, 4-5 address; [15:8] context (AR 523; CRU tab rev 38)"
+      },
+      {
+        "offset": "0xBC",
+        "name": "FAULT_DATA",
+        "access": "ro",
+        "reset": 0,
+        "doc": "the selected fault-record word (AR 523; CRU tab rev 38)"
+      },
+      {
+        "offset": "0xC0",
+        "name": "DEMOTION_THRESHOLD",
+        "access": "rw",
+        "reset": 0,
+        "fields": [
+          {
+            "name": "demotion_threshold",
+            "bits": "15:0",
+            "reset": "CCV_DEMOTION_THRESHOLD"
+          }
+        ],
+        "doc": "ccv_cru_rau_cfg's demotion_threshold, CCV_W_DEMOTION_THRESHOLD bits; reset CCV_DEMOTION_THRESHOLD (AR 523; CRU tab rev 38)"
+      },
+      {
+        "offset": "0xC4",
+        "name": "PROGRESS_THRESHOLD",
+        "access": "rw",
+        "reset": 0,
+        "fields": [
+          {
+            "name": "progress_threshold",
+            "bits": "7:0",
+            "reset": "CCV_PROGRESS_THRESHOLD"
+          }
+        ],
+        "doc": "ccv_cru_rau_cfg's progress_threshold, CCV_W_RETIRED_CNT bits; reset CCV_PROGRESS_THRESHOLD (AR 523; CRU tab rev 38)"
+      }
+    ],
+    "rau": [
+      {
+        "offset": "0x10",
+        "name": "KILL_LIMIT",
+        "access": "rw_idle",
+        "reset": 0,
+        "fields": [
+          {
+            "name": "kill_limit",
+            "bits": "15:0",
+            "reset": "CCV_RAU_KILL_LIMIT"
+          }
+        ],
+        "doc": "KILL_LIMIT: kill_limit (RAU tab rev 186)"
+      },
+      {
+        "offset": "0x14",
+        "name": "KILL_STATUS",
+        "access": "w1c",
+        "reset": 0,
+        "doc": "KILL_STATUS: the acks still out at the last escalation (8), and the last machine check's origin (2): 0 none, 1 CRU's all-ones kill, 2 the watchdog, 3 PCA's ue (WI-10 (11)) (RAU tab rev 186)"
+      },
+      {
+        "offset": "0x18",
+        "name": "FAULT_ID",
+        "access": "ro",
+        "reset": 0,
+        "fields": [
+          {
+            "name": "grid_tag",
+            "bits": "7:0"
+          },
+          {
+            "name": "warp_in_cta",
+            "bits": "12:8"
+          },
+          {
+            "name": "warp_id",
+            "bits": "17:13"
+          },
+          {
+            "name": "valid",
+            "bits": "18:18",
+            "access": "w1c"
+          }
+        ],
+        "doc": "FAULT_ID: [7:0] the grid tag, [12:8] warp_in_cta, [17:13] warp_id, [18] valid. Latched at the first fault kill's start, only while valid is 0, so the first record is sticky; a machine check latches nothing (WA-20 (7), DA 141; WA-31). Writing 1 to [18] clears the record, 0x1C with it (RAU tab rev 186)"
+      },
+      {
+        "offset": "0x1C",
+        "name": "FAULT_CTAID",
+        "access": "ro",
+        "reset": 0,
+        "doc": "FAULT_CTAID: ctaid, latched with 0x18 (WA-20 (7), DA 141; WA-31) (RAU tab rev 186)"
+      },
+      {
+        "offset": "0x20",
+        "name": "DEBUG_SEL",
+        "access": "rw_idle",
+        "reset": 0,
+        "doc": "DEBUG_SEL: table 2 (context, CTA, grid), row 5 (WA-20 (22)) (RAU tab rev 186)"
+      },
+      {
+        "offset": "0x24",
+        "name": "DEBUG_DATA_0",
+        "access": "ro",
+        "reset": 0,
+        "doc": "DEBUG_DATA: the indexed row, sampled while launch is closed [row 0x24-0x30, 4 \u00d7 32; word 0 of 4] (RAU tab rev 186)"
+      },
+      {
+        "offset": "0x28",
+        "name": "DEBUG_DATA_1",
+        "access": "ro",
+        "reset": 0,
+        "doc": "DEBUG_DATA: the indexed row, sampled while launch is closed [row 0x24-0x30, 4 \u00d7 32; word 1 of 4] (RAU tab rev 186)"
+      },
+      {
+        "offset": "0x2C",
+        "name": "DEBUG_DATA_2",
+        "access": "ro",
+        "reset": 0,
+        "doc": "DEBUG_DATA: the indexed row, sampled while launch is closed [row 0x24-0x30, 4 \u00d7 32; word 2 of 4] (RAU tab rev 186)"
+      },
+      {
+        "offset": "0x30",
+        "name": "DEBUG_DATA_3",
+        "access": "ro",
+        "reset": 0,
+        "doc": "DEBUG_DATA: the indexed row, sampled while launch is closed [row 0x24-0x30, 4 \u00d7 32; word 3 of 4] (RAU tab rev 186)"
+      },
+      {
+        "offset": "0x34",
+        "name": "BRINGUP",
+        "access": "rw_idle",
+        "reset": 0,
+        "fields": [
+          {
+            "name": "demote_off",
+            "bits": "0"
+          },
+          {
+            "name": "restore_off",
+            "bits": "1"
+          }
+        ],
+        "doc": "BRINGUP: demote off, restore off (WA-20 (12), AR 479) (RAU tab rev 186)"
+      },
+      {
+        "offset": "0x40",
+        "name": "CNT_LAUNCHES",
+        "access": "wc",
+        "reset": 0,
+        "doc": "A counter: launches. Any write clears it (WA rev 175; RAU tab rev 186)."
+      },
+      {
+        "offset": "0x44",
+        "name": "CNT_ADMISSIONS",
+        "access": "wc",
+        "reset": 0,
+        "doc": "A counter: admissions. Any write clears it (WA rev 175; RAU tab rev 186)."
+      },
+      {
+        "offset": "0x48",
+        "name": "CNT_ADMISSION_WAITS_CONTEXTS",
+        "access": "wc",
+        "reset": 0,
+        "doc": "A counter: admission waits: contexts. Any write clears it (WA rev 175; RAU tab rev 186)."
+      },
+      {
+        "offset": "0x4C",
+        "name": "CNT_ADMISSION_WAITS_CTA_SLOT",
+        "access": "wc",
+        "reset": 0,
+        "doc": "A counter: admission waits: CTA slot. Any write clears it (WA rev 175; RAU tab rev 186)."
+      },
+      {
+        "offset": "0x50",
+        "name": "CNT_ADMISSION_WAITS_SPM",
+        "access": "wc",
+        "reset": 0,
+        "doc": "A counter: admission waits: SPM. Any write clears it (WA rev 175; RAU tab rev 186)."
+      },
+      {
+        "offset": "0x54",
+        "name": "CNT_ADMISSION_WAITS_BARRIERS",
+        "access": "wc",
+        "reset": 0,
+        "doc": "A counter: admission waits: barriers. Any write clears it (WA rev 175; RAU tab rev 186)."
+      },
+      {
+        "offset": "0x58",
+        "name": "CNT_ADMISSION_WAITS_DIRTY",
+        "access": "wc",
+        "reset": 0,
+        "doc": "A counter: admission waits: dirty. Any write clears it (WA rev 175; RAU tab rev 186)."
+      },
+      {
+        "offset": "0x5C",
+        "name": "CNT_DEMOTIONS",
+        "access": "wc",
+        "reset": 0,
+        "doc": "A counter: demotions. Any write clears it (WA rev 175; RAU tab rev 186)."
+      },
+      {
+        "offset": "0x60",
+        "name": "CNT_DECLINES_OCCMO3",
+        "access": "wc",
+        "reset": 0,
+        "doc": "A counter: declines: occmo3. Any write clears it (WA rev 175; RAU tab rev 186)."
+      },
+      {
+        "offset": "0x64",
+        "name": "CNT_DECLINES_P",
+        "access": "wc",
+        "reset": 0,
+        "doc": "A counter: declines: P. Any write clears it (WA rev 175; RAU tab rev 186)."
+      },
+      {
+        "offset": "0x68",
+        "name": "CNT_DECLINES_COMMAND_CREDIT",
+        "access": "wc",
+        "reset": 0,
+        "doc": "A counter: declines: command credit. Any write clears it (WA rev 175; RAU tab rev 186)."
+      },
+      {
+        "offset": "0x6C",
+        "name": "CNT_DECLINES_PLACE",
+        "access": "wc",
+        "reset": 0,
+        "doc": "A counter: declines: place. Any write clears it (WA rev 175; RAU tab rev 186)."
+      },
+      {
+        "offset": "0x70",
+        "name": "CNT_DECLINES_MIGRATION_CAP",
+        "access": "wc",
+        "reset": 0,
+        "doc": "A counter: declines: migration cap. Any write clears it (WA rev 175; RAU tab rev 186)."
+      },
+      {
+        "offset": "0x74",
+        "name": "CNT_DECLINES_KILL",
+        "access": "wc",
+        "reset": 0,
+        "doc": "A counter: declines: kill. Any write clears it (WA rev 175; RAU tab rev 186)."
+      },
+      {
+        "offset": "0x78",
+        "name": "CNT_RESTORES",
+        "access": "wc",
+        "reset": 0,
+        "doc": "A counter: restores. Any write clears it (WA rev 175; RAU tab rev 186)."
+      },
+      {
+        "offset": "0x7C",
+        "name": "CNT_FALLBACKS",
+        "access": "wc",
+        "reset": 0,
+        "doc": "A counter: fallbacks. Any write clears it (WA rev 175; RAU tab rev 186)."
+      },
+      {
+        "offset": "0x80",
+        "name": "CNT_KILLS_HOST",
+        "access": "wc",
+        "reset": 0,
+        "doc": "A counter: kills: host. Any write clears it (WA rev 175; RAU tab rev 186)."
+      },
+      {
+        "offset": "0x84",
+        "name": "CNT_KILLS_FAULT",
+        "access": "wc",
+        "reset": 0,
+        "doc": "A counter: kills: fault. Any write clears it (WA rev 175; RAU tab rev 186)."
+      },
+      {
+        "offset": "0x88",
+        "name": "CNT_KILLS_MACHINE_CHECK",
+        "access": "wc",
+        "reset": 0,
+        "doc": "A counter: kills: machine check. Any write clears it (WA rev 175; RAU tab rev 186)."
       }
     ]
   }

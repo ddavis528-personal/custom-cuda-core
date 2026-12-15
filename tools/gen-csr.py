@@ -33,7 +33,7 @@ BLOCKS = os.path.join(ROOT, "params", "blocks.json")
 OUT_H = os.path.join(ROOT, "sim", "generated", "ccv_csr.h")
 OUT_SV = os.path.join(ROOT, "rtl", "generated", "ccv_csr_pkg.sv")
 
-ACCESS = ["ro", "rw", "rw_idle", "w1c", "wo"]
+ACCESS = ["ro", "rw", "rw_idle", "w1c", "wo", "wc"]
 HEADER_END = 0x10          # window words start here
 WINDOW_BYTES = 0x100
 TOP = {"doc", "revision", "access", "header", "windows"}
