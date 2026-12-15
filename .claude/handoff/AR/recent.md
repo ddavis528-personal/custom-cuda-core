@@ -97,3 +97,11 @@
   store-compare price), WA (RAU demote/restore of a waiting warp) and TI
   (wake channel, counter tick, ops.json rows, Q-59 CSRs, PF-66 price);
   notices sent to all five.
+- 12-15, AR 516 (.837626, rev 516): ruled on WA rev 168 (re:AR 515).
+  Accepted WA's wait-trigger kind (demote only while the ready order is
+  non-empty; P applies, barrier and fallback exempt). Wake sources by
+  owner: per-context deadline beside the CRU counter (TI, AR's CRU tab),
+  per-context monitor in DCU (MA), SYU's ready unchanged; each its own RAU
+  receiver, ORed inside RAU; the same wake releases a resident warp at FET.
+  Lost monitor tracking wakes; MWAIT may carry a deadline. Duration is a
+  hint; early/spurious return legal. Notices to WA, OA, MA, TI, IS.

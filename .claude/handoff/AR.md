@@ -53,8 +53,10 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
    for SWEEP-9 (SWEEP-8 had DI at 229f1071, without it). State: AR/recent.md, perf-register PF-62.
 2. **Waits that idle the core (PF-63..68, AR 515, DA rev 145).** Build
    now: PF-63 timed wait, PF-64 MWAIT-style monitor, PF-65 CRU counter;
-   PF-66 open (TI prices); PF-67/68 deferred. Waiting on IS, OA, MA, WA, TI
-   answers to AR 515; then write the FET/CRU spec text. PF-65's CSRs join
+   PF-66 open (TI prices); PF-67/68 deferred. AR 516 ruled on WA rev 168
+   (wake sources by owner: CRU deadline, DCU monitor, SYU; each its own RAU
+   receiver, ORed in RAU; resident wake to FET). Waiting on OA, MA, TI, IS
+   answers and WA's RAU tab; then write the FET/CRU spec text. PF-65's CSRs join
    Q-59. State: AR/recent.md, perf-register PF-63..68.
 3. **CSR map (Q-59, AR with TI).** Four wait on it (with PF-65's): AR 392's page-table
    base CSR (TI-793), PF-62's dcu_pf_sel/dcu_pf_data (ISA O-96), Q-47's
