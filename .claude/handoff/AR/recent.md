@@ -123,3 +123,5 @@
   kind WAIT apart from BARRIER, wait bit a warp in OOE, resume PC = the
   wait's own PC, S1 0 structural; waiting-kernel price from OI's run once
   IS answers. Nothing asked of AR; no reply row. perf-register PF-63 updated.
+
+- 12-15, SW route (TI-788, TI-790, TI-793): AR 518 (.839861, rev 518) answers all three, asking nothing; no notice. AR 392 (4) stays open until the CSR map (Q-59).
