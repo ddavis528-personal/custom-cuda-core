@@ -269,6 +269,14 @@ private:
       for (unsigned k = 0; k != kLine; ++k) r.mask[k] = m.payload.bit(mlsb + k);
       r.wdata = getLine(m.payload, field(c.miu_dcu, "write_data").lsb);
     }
+    // A monitor's arm (PF-64, TI-808): arm_warp is an overlay on write_data's
+    // low bits, which a read leaves dead.
+    r.arm = get(m.payload, c.miu_dcu, "arm") != 0;
+    if (r.arm) {
+      const uint32_t wlsb = field(c.miu_dcu, "write_data").lsb;
+      for (unsigned k = 0; k != kWWarpId; ++k) r.arm_warp |= unsigned(m.payload.bit(wlsb + k)) << k;
+      k_.hit("dcu_mon_arm");
+    }
     r.tid = m.tid;
     return r;
   }
@@ -334,7 +342,11 @@ private:
     }
     p.mlc_can = can(c.dcu_mlc, 0);
     p.prb_can = can(prb_ack_, 0);
+    p.mon_clr = uint32_t(fabIn("rau_dcu_clr"));
     const D::Out o = core_.cycle(now_, in, fill, p, prb);
+    // dcu_mwake (PF-64, TI-808): one wake a cycle, DCU's flop, no credit.
+    fabOut("dcu_mwake_valid", o.mwake >= 0);
+    fabOut("dcu_mwake_id", o.mwake >= 0 ? unsigned(o.mwake) : 0u);
     // The slot-guarantee level (MA-67 part B, TI-721/722): fabOut drives it
     // next cycle, DCU's flop; MIU flops it again (CCV_LAT_SLOT_GUAR 2).
     fabOut("slot_guar", o.slot_guarantee);

@@ -85,6 +85,10 @@ struct Req {
   bool st_lead = false;  ///< a store hit's D0 lead under CCV_DCU_ST_READY: takes the bank, answers nothing (MA rev 515 (ii))
   uint64_t born_p = 0;   ///< a store hit's P, its identity in stp_ (model only)
   uint64_t seq = 0;      ///< landing order, slot order within a cycle: its age in the same-line order (MA rev 444)
+  /// A monitor's arm (PF-64, TI-808): a read of its line that arms dcu_mon's
+  /// entry for arm_warp at the set and way it hits.
+  bool arm = false;
+  unsigned arm_warp = 0;
 };
 
 /// A response launched on ccv_dcu_miu_rsp.
@@ -299,6 +303,7 @@ struct Ports {
   std::array<bool, kSlots> ntc_can{};       ///< ccv_dcu_miu_fill_ntc may launch
   bool mlc_can = false;                     ///< ccv_dcu_mlc_req may launch
   bool prb_can = true;                      ///< ccv_dcu_mlc_probe_ack may launch
+  uint32_t mon_clr = 0;                     ///< rau_dcu_clr as it reads now: dcu_mon's entries to clear (PF-64)
 };
 
 /// A probe landed from ccv_mlc_dcu_probe (slice 2, part 4).
@@ -331,6 +336,8 @@ struct Out {
   /// The slot-guarantee level (MA-66, MA rev 406): a late answer has waited
   /// park_w cycles; MIU leaves a slot free while it is high.
   bool slot_guarantee = false;
+  /// dcu_mwake (PF-64, TI-808): the warp context woken now, or -1.
+  int mwake = -1;
 };
 
 struct Hooks {
@@ -405,6 +412,9 @@ public:
   /// prefetch-bit clear never writes and holds its bank (kb).
   void testPfWritePort(bool on) { pf_twe_ = on; }
   bool pf_twe_ = false;
+  /// dcu_mon's last write compare and last arm lookup, cycles (tests).
+  uint64_t lastMonTouch() const { return mon_t_touch_; }
+  uint64_t lastMonArm() const { return mon_t_arm_; }
   uint64_t ce_drop_pa_ = 0;
   bool ownedLine(uint64_t pa) const;
 
@@ -439,6 +449,41 @@ private:
   };
   std::vector<Way> l1_;
   uint64_t tick_ = 0;
+
+  // ---- dcu_mon: the monitor (PF-64, TI-808; MA rev 555) ----------------------
+  /// One entry per warp context: armed at a read's hit with its set and way
+  /// (loc, an index into l1_), or with no way (loc -1) when the arm missed.
+  /// trig is set the cycle after any write of the way's line (data, a fill or
+  /// install over it, an invalidate) and by a missing arm at once; a
+  /// find-first over the trig bits wakes one context a cycle.
+  static constexpr unsigned kMon = 32;
+  struct Mon {
+    bool valid = false, trig = false;
+    int64_t loc = -1;
+    /// The model's own CHECK: the way's contents at the arm or its last wake.
+    bool sv = false;
+    uint64_t sline = 0;
+    Line sdata{};
+  };
+  std::array<Mon, kMon> mon_{};
+  uint32_t mon_pend_ = 0;   ///< trig bits set by this cycle's writes, landing next cycle
+  /// An arm in flight, as dcu_mon.sv's flops carry it (MA rev 560: the
+  /// model wakes in the RTL's cycle): looked up at A, held through A+1 (the
+  /// writes at A and A+1 raced against its way, r0 and r1) and written to
+  /// its entry at A+1's end; a clear at A drops it (ak).
+  struct MonArm {
+    unsigned warp = 0;
+    bool r0 = false, ak = false;
+    Mon m;
+  };
+  std::vector<MonArm> marm_now_, marm_q_;   ///< arms looked up now (A); arms at A+1
+  std::vector<int64_t> mon_wl_;              ///< the ways written this cycle
+  int mwake_q_ = -1;                         ///< the wake's flop: picked last cycle, sent now
+  uint64_t mon_t_touch_ = 0, mon_t_arm_ = 0;
+  void monTouch(const Way &w, bool store = false);
+  void monArm(const Req &r, const Way *hit);
+  void monSnap(Mon &m);
+  int monCycle();
   Way *find(uint64_t pa);
   const Way *find(uint64_t pa) const;
   Way *setOf(uint64_t pa) { return &l1_[size_t((pa / kLineBytes) % c_.sets) * c_.ways]; }

@@ -3,9 +3,9 @@
      params/ccv_params.json. Edit a source and regenerate; tools/verify.sh
      fails if this file is stale. -->
 
-# Payload specification — all 69 channels
+# Payload specification — all 70 channels
 
-Every payload field has a width, so **every one of the 69
+Every payload field has a width, so **every one of the 70
 channels generates a packed struct** and the skeleton can be
 wired end to end. The cost is that some widths are guesses, and
 the job of this document is to make sure a guess can never be
@@ -43,16 +43,22 @@ since a struct is only as settled as its least-decided field.
 
 | Weakest width on the channel | Channels | Fields |
 |---|---|---|
-| All decided | 26 | 57 |
-| ⚠️ Some provisional | 29 | 158 |
-| ⛔ Some preliminary | 14 | 158 |
-| **Total** | **69** | **373** |
+| All decided | 27 | 59 |
+| ⚠️ Some provisional | 29 | 159 |
+| ⛔ Some preliminary | 14 | 159 |
+| **Total** | **70** | **377** |
 
 ## What still has to be decided
 
 Grouped by who decides. Highest churn first within each group,
 because those are the ones where a skeleton that reads the field
 — rather than merely carrying it — will need rework.
+
+### AR, from OI's run with monitored waits
+
+| Parameter | Value | Churn | Basis |
+|---|---|---|---|
+| `CCV_MWAIT_BOUND` | 65536 | med | The bound SYU sends on ccv_syu_cru_wait for an mwait whose own bound is 0 (none): ISA section 1's forward progress for a monitored wait no store ever wakes. A placeholder; an early wake is legal. |
 
 ### CRU session -- the CSR fabric has no topology yet
 
@@ -338,6 +344,18 @@ syu → rau · rate 1 · control
 | **total** | | **5** | |
 
 Credit on receipt, at rau's end: CREDIT ON RECEIPT (WA rev 62 re TI-698; AR's rev 322, RA-41, as ccv_miu_rcu_data's): a promise RAU makes at its end of this channel. RAU takes every ready in the cycle it is presented from its wrapper's boundary flop (that flop's valid; the payload follows a cycle later), under kill, flush and reset included: a ready about a context the kill covers that lands during the kill is taken and voided, never left or refused. RAU has no skid of its own on this end: any storage a ready needs is RAU's own, sized from its own flops, and never borrowed from the credit. So the wrapper returns the credit itself, its boundary stage's credit flop loaded from that boundary valid flop, a cycle after the ready is presented, and RAU has no credit port on this channel. params/links.json lists the end once RAU's RTL top exists (WA rev 62: RAU's end is DPI until then); meanwhile both hosts' RAU block returns the credit the cycle the ready lands (CreditAt::Landing), so a block that takes one a cycle late, or drops one, fails the run (cor_late).
+
+### `ccv_syu_cru_wait`
+
+PF-63 (TI-797, TI-802; O-97): a timed wait's deadline, SYU to CRU, sent when SYU takes a retired nanowait or a bounded mwait (ccv_ooe_syu_bar bar_kind 4 with a nonzero wait_count, or 5 with its mwait_bound, or CCV_MWAIT_BOUND when that is 0: ISA section 1's forward progress, AR 522). wait_count is the ISA's relative cycle count (nanowait rs, mwait's bound; unsigned 32-bit): CRU adds its own core-cycle counter on receipt, so SYU holds no copy of the counter, and the link only delays the deadline, which the hint semantics allow. wait_count 0 cancels the context's deadline (SYU sends it when a monitored wait or a wake ends the wait first); a nanowait with count 0 sends nothing and retires at once (AR 522). On the deadline CRU raises cru_twake. One deadline per warp context, kept through a park (WA 169). Credited at CCV_CREDIT_DEPTH, as every channel.
+
+syu → cru · rate 1 · control
+
+| Field | Width expression | Bits | Source |
+|---|---|---|---|
+| `warp_id` | `CCV_W_WARP_ID` | 5 | CCV_W_WARP_ID (arch) |
+| `wait_count` | `CCV_W_WAIT_COUNT` | 32 | CCV_W_WAIT_COUNT (arch) |
+| **total** | | **37** | |
 
 ### `ccv_dcu_cru_err`
 
@@ -779,7 +797,7 @@ rau → ooe · rate 1 · control
 
 ### `ccv_ooe_rau_status`
 
-Per-warp stall and progress reporting, feeding demotion policy -- and fault_taken, the fault path to RAU: OOE raises it at retirement with the warp_id, and RAU kills every warp of the context: with one resident context (the ASID field's contract), every valid warp context, resident and parked, with no lookup, and it stops every queued launch (DA's response IS-2, 2026-10-20: a fatal fault terminates the context, not the grid). The host's kill_grid on ccv_cru_rau_cfg stays grid-scoped: it is a request, not a fault. CRU records the fault in parallel (ccv_ooe_cru_fault) for the host, and is not on the path that stops execution. EXITED (AR's response TI-24 (2), OA's rev 149): a level, set once the warp's C_EXIT has retired and the warp holds no ROB entry, deferred-free or squashed-pending slot included, and no memop outstanding at MIU, the kill's quiesce; held until RAU frees the slot (alloc_op 0). RAU then frees the tier-1 slot, and on a CTA's last warp the CTA's scratchpad, barrier entries and CTA slot. A committed store still draining is never matched by rob_tag or warp_id again (MIU spec), so both may be reused. MEMOPS_OUT (OA 582, OI-302; DA rev 139, PF-55's occmo3 rule): the warp's memops sent to MIU and not yet completed, saturating at CCV_P_RAU_MO_THRESH, reported with the status that carries the MLC trigger; on that trigger RAU demotes the warp while unexited warps exceed CCV_TIER1_WARPS or while memops_out reaches CCV_P_RAU_MO_THRESH.
+Per-warp stall and progress reporting, feeding demotion policy -- and fault_taken, the fault path to RAU: OOE raises it at retirement with the warp_id, and RAU kills every warp of the context: with one resident context (the ASID field's contract), every valid warp context, resident and parked, with no lookup, and it stops every queued launch (DA's response IS-2, 2026-10-20: a fatal fault terminates the context, not the grid). The host's kill_grid on ccv_cru_rau_cfg stays grid-scoped: it is a request, not a fault. CRU records the fault in parallel (ccv_ooe_cru_fault) for the host, and is not on the path that stops execution. EXITED (AR's response TI-24 (2), OA's rev 149): a level, set once the warp's C_EXIT has retired and the warp holds no ROB entry, deferred-free or squashed-pending slot included, and no memop outstanding at MIU, the kill's quiesce; held until RAU frees the slot (alloc_op 0). RAU then frees the tier-1 slot, and on a CTA's last warp the CTA's scratchpad, barrier entries and CTA slot. A committed store still draining is never matched by rob_tag or warp_id again (MIU spec), so both may be reused. MEMOPS_OUT (OA 582, OI-302; DA rev 139, PF-55's occmo3 rule): the warp's memops sent to MIU and not yet completed, saturating at CCV_P_RAU_MO_THRESH, reported with the status that carries the MLC trigger; on that trigger RAU demotes the warp while unexited warps exceed CCV_TIER1_WARPS or while memops_out reaches CCV_P_RAU_MO_THRESH. WAITING (OA 665 (2), OA 666, WA 171; TI-802): set from a timed or monitored wait's retirement (its report to SYU) until the warp's next uop reaches OOE after the release; with stalled it is RAU's WAIT demotion trigger, distinct from a barrier's, after CCV_DEMOTION_THRESHOLD_WAIT.
 
 ooe → rau · rate 1 · control
 
@@ -792,7 +810,8 @@ ooe → rau · rate 1 · control
 | `retired_since_restore` | `CCV_W_RETIRED_CNT` | 8 | CCV_W_RETIRED_CNT (arch) |
 | `exited` | `1` | 1 | literal |
 | `memops_out` | `CCV_P_W_RAU_MO` | 2 ⚠️ | CCV_P_W_RAU_MO (provisional) |
-| **total** | | **19** | ⚠️ 2 provisional |
+| `waiting` | `1` | 1 | literal |
+| **total** | | **20** | ⚠️ 2 provisional |
 
 Credit on receipt, at rau's end: CREDIT ON RECEIPT (WA rev 62 re TI-698; AR's rev 322, RA-41, as ccv_miu_rcu_data's): a promise RAU makes at its end of this channel. RAU takes every status report in the cycle it is presented from its wrapper's boundary flop (that flop's valid; the payload follows a cycle later), under kill, flush and reset included: a report about a context the kill covers that lands during the kill is taken and voided, never left or refused. RAU has no skid of its own on this end: any storage a status report needs is RAU's own, sized from its own flops, and never borrowed from the credit. So the wrapper returns the credit itself, its boundary stage's credit flop loaded from that boundary valid flop, a cycle after the status report is presented, and RAU has no credit port on this channel. params/links.json lists the end once RAU's RTL top exists (WA rev 62: RAU's end is DPI until then); meanwhile both hosts' RAU block returns the credit the cycle the status report lands (CreditAt::Landing), so a block that takes one a cycle late, or drops one, fails the run (cor_late).
 
@@ -863,7 +882,7 @@ rau → miu · rate 1 · control
 
 ### `ccv_ooe_syu_bar`
 
-Barrier reports at retire (TI-40: AR's revs 161-164, OA's revs 200-204, DA 2026-10-23). OOE sends one for every retired bar.arrive, bar.wait and bar.wait.phase, and for every retired exit, partial or final; nothing leaves OOE before it retires, so no report is recalled. bar_kind: 0 arrive, 1 wait, 2 wait.phase, 3 exit. issue_mask is the uop's issue group; guard_mask its guard's lanes (all ones for an unguarded uop): an arrive's arriving lanes are issue_mask & guard_mask, an exit's exiting lanes issue_mask. A wait's lanes ask SYU for its answer; wait.phase's phase_mask is each lane's expected phase, its predicate source read at issue (O-27). held (DA's PF-44 variant, AR's rev 163/164): the wait carried FET's all_waiting mark, so its warp is converged and OOE holds rename behind it; SYU answers a held wait on ccv_syu_ooe_rel and every other wait per lane on ccv_syu_fet_rel. barrier_id is don't-care on an exit. SYU keeps the arrived lanes per (warp context, barrier id) and the live lanes per context, from the launch and the exits (SYU spec rev 7). A warp may be demoted while waiting, so the table tracks non-resident warps.
+Barrier reports at retire (TI-40: AR's revs 161-164, OA's revs 200-204, DA 2026-10-23). OOE sends one for every retired bar.arrive, bar.wait and bar.wait.phase, and for every retired exit, partial or final; nothing leaves OOE before it retires, so no report is recalled. bar_kind: 0 arrive, 1 wait, 2 wait.phase, 3 exit, 4 a timed wait (nanowait), 5 a monitored wait (mwait) (PF-63/64, OA 665, TI-802; O-97): the waiting lanes are issue_mask & guard_mask, which park at FET as a diverged barrier wait's do, and SYU releases them per lane on ccv_syu_fet_rel, at a wake or at once (mwait with no armed monitor, or with its wake-pending bit set). Each wait's operand, the lowest executing lane's, is an overlay on phase_mask: wait_count, nanowait's count (kind 4), and mwait_bound, mwait's bound (kind 5; 0, none). issue_mask is the uop's issue group; guard_mask its guard's lanes (all ones for an unguarded uop): an arrive's arriving lanes are issue_mask & guard_mask, an exit's exiting lanes issue_mask. A wait's lanes ask SYU for its answer; wait.phase's phase_mask is each lane's expected phase, its predicate source read at issue (O-27). held (DA's PF-44 variant, AR's rev 163/164): the wait carried FET's all_waiting mark, so its warp is converged and OOE holds rename behind it; SYU answers a held wait on ccv_syu_ooe_rel and every other wait per lane on ccv_syu_fet_rel. barrier_id is don't-care on an exit. SYU keeps the arrived lanes per (warp context, barrier id) and the live lanes per context, from the launch and the exits (SYU spec rev 7). A warp may be demoted while waiting, so the table tracks non-resident warps.
 
 ooe → syu · rate 1 · control
 
@@ -872,12 +891,12 @@ ooe → syu · rate 1 · control
 | `warp_id` | `CCV_W_WARP_ID` | 5 | CCV_W_WARP_ID (arch) |
 | `cta_slot` | `CCV_P_W_CTA_SLOT` | 3 ⚠️ | CCV_P_W_CTA_SLOT (provisional) |
 | `barrier_id` | `CCV_W_BAR_ID` | 4 | CCV_W_BAR_ID (arch) |
-| `bar_kind` | `2` | 2 | literal |
+| `bar_kind` | `3` | 3 | literal |
 | `issue_mask` | `CCV_W_LANE_MASK` | 32 | CCV_W_LANE_MASK (isa) |
 | `guard_mask` | `CCV_W_LANE_MASK` | 32 | CCV_W_LANE_MASK (isa) |
 | `phase_mask` | `CCV_W_LANE_MASK` | 32 | CCV_W_LANE_MASK (isa) |
 | `held` | `1` | 1 | literal |
-| **total** | | **111** | ⚠️ 3 provisional |
+| **total** | | **112** | ⚠️ 3 provisional |
 
 ### `ccv_rau_syu_alloc`
 
@@ -1132,7 +1151,7 @@ miu → spm · rate 4 · memory
 
 ### `ccv_miu_dcu_req`
 
-Cache access, physically addressed, with the exclusive-ownership request for atomics, and the store data with its byte mask; the lookup's set index leads it by a cycle (AR 362, AR 364). pa_fold (MA-30, AR 405): the way predictor's CCV_DCU_WAYPRED_BITS-bit XOR fold of phys_addr's tag, PA[47:16] (the PFN), in k-bit chunks from bit 16 up, the last zero-extended: the one fold MIU and DCU share (sim/skel/wayfold.h, rtl/common/ccv_common_wayfold.sv, held together by check-skel). MIU keeps it beside each TLB entry's PFN, written at the fill, so A2 sends it at 0 NGD; DCU compares it with its flopped folds at H+3 and reads the lowest matching way, since it cannot fold the PA itself in H+3 within 25 NGD. A payload field, not a lead; unread when prediction is off (CCV_DCU_WAYPRED_BITS 0, the field then 1 bit). The DCU stub refuses a fold that is not its own of phys_addr, by name (miu-fold-flip).
+Cache access, physically addressed, with the exclusive-ownership request for atomics, and the store data with its byte mask; the lookup's set index leads it by a cycle (AR 362, AR 364). pa_fold (MA-30, AR 405): the way predictor's CCV_DCU_WAYPRED_BITS-bit XOR fold of phys_addr's tag, PA[47:16] (the PFN), in k-bit chunks from bit 16 up, the last zero-extended: the one fold MIU and DCU share (sim/skel/wayfold.h, rtl/common/ccv_common_wayfold.sv, held together by check-skel). MIU keeps it beside each TLB entry's PFN, written at the fill, so A2 sends it at 0 NGD; DCU compares it with its flopped folds at H+3 and reads the lowest matching way, since it cannot fold the PA itself in H+3 within 25 NGD. A payload field, not a lead; unread when prediction is off (CCV_DCU_WAYPRED_BITS 0, the field then 1 bit). The DCU stub refuses a fold that is not its own of phys_addr, by name (miu-fold-flip). ARM (PF-64; MA 551-555, TI-798, TI-802): set on a monitor's lookup, the memop of mem_op 6 (the ops.json attribute arm), a read of its line: DCU arms dcu_mon's entry for arm_warp, an overlay on write_data, which a read leaves dead, at the looked-up set and way; one entry per context, a re-arm overwrites, and a miss or an already changed line wakes at once (dcu_mwake). Zero on every other lookup.
 
 miu → dcu · rate 4 · memory
 
@@ -1148,7 +1167,8 @@ miu → dcu · rate 4 · memory
 | `lead_set_index` | `CCV_W_DCU_SET` | 9 ⚠️ | CCV_W_DCU_SET (tunable) |
 | `drop` | `1` | 1 | literal |
 | `pa_fold` | `CCV_W_PA_FOLD` | 3 ⚠️ | CCV_W_PA_FOLD (tunable) |
-| **total** | | **1229** | ⛔ 4 preliminary, ⚠️ 68 provisional |
+| `arm` | `1` | 1 | literal |
+| **total** | | **1230** | ⛔ 4 preliminary, ⚠️ 68 provisional |
 
 Lead fields (driven with valid, a cycle ahead of the rest): `lead_set_index`.
 

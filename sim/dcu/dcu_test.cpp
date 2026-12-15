@@ -67,6 +67,8 @@ struct Bench {
   std::vector<std::pair<uint64_t, MlcReq>> mlc;
   std::map<uint64_t, Probe> probes;   ///< ccv_mlc_dcu_probe landings, by cycle
   std::vector<std::pair<uint64_t, ProbeAck>> acks;
+  std::vector<std::pair<uint64_t, unsigned>> wakes;   ///< dcu_mwake launches (TI-808)
+  std::map<uint64_t, uint32_t> clrs;                  ///< rau_dcu_clr beats, by cycle
   /// Answer MLC's requests itself, `mlc_lat` cycles after launch.
   bool auto_mlc = true;
   unsigned mlc_lat = 20;
@@ -122,6 +124,7 @@ struct Bench {
         p.ntc_can[s] = true;
       }
       p.mlc_can = !mlc_block;
+      if (auto ci = clrs.find(t); ci != clrs.end()) p.mon_clr = ci->second;
       std::optional<Probe> pr;
       auto pi = probes.find(t);
       if (pi != probes.end()) pr = pi->second;
@@ -130,6 +133,7 @@ struct Bench {
       lv1 = o.slot_guarantee;
       if (fill_credits) fcred += o.fill_release;
       if (o.prb_ack) acks.push_back({t, *o.prb_ack});
+      if (o.mwake >= 0) wakes.push_back({t, unsigned(o.mwake)});
       for (const Rsp &r : o.rsps) rsps.push_back({t, r});
       for (const auto &n : o.notices) notices.push_back({t, n});
       if (o.mlc) {
@@ -1632,6 +1636,154 @@ int main(int argc, char **argv) {
       EXPECT(b.rsp(3) && !b.rsp(3)->hit, "the line is fetched again");
       EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
     });
+
+  // dcu_mon (PF-64, TI-808): an arm at a read's hit wakes nothing until its
+  // line changes; a store to it wakes its context, once; a missing arm wakes
+  // at once; rau_dcu_clr drops an entry, so a later store wakes nothing; a
+  // probe invalidate and a fill over the way wake too; several trig bits
+  // leave one a cycle, lowest first. dcu-mon-store-notrig, the control, lets
+  // the store's write pass with no wake: the CHECK refuses it.
+  auto arm = [](unsigned slot, unsigned id, uint64_t pa, unsigned warp) {
+    Req r = rd(slot, id, pa);
+    r.arm = true;
+    r.arm_warp = warp;
+    return r;
+  };
+  for (bool ctl : {false, true})
+    test(ctl ? "dcu-mon-store-notrig-control" : "mon-store-wakes", [&] {
+      Config c = cfg(9);
+      if (ctl) c.brk = "dcu-mon-store-notrig";
+      Bench b(c);
+      b.reqs[0] = {st(0, 9, 0x2000, 0, 0x01)};   // owned, so the stores below hit and merge
+      b.run(80);
+      EXPECT(b.h.bins["store_hit"] == 0, "the first store missed");
+      b.reqs[b.t] = {arm(0, 1, 0x2000, 5)};
+      b.run(b.t + 40);
+      EXPECT(b.wakes.empty(), "no wake while the line is unchanged");
+      EXPECT(b.h.bins["dcu_mon_arm_hit"] == 1, "armed at its hit");
+      const uint64_t T = b.t;
+      b.reqs[T] = {st(0, 2, 0x2000, 3, 0x5a)};
+      b.run(T + 60);
+      if (ctl) {
+        EXPECT(refused(b, "changed with no wake"), "the control is refused");
+        return;
+      }
+      EXPECT(b.wakes.size() == 1 && b.wakes[0].second == 5, "one wake, warp 5 (%zu)", b.wakes.size());
+      EXPECT(b.h.bins["dcu_mon_trig_store"] == 1, "a store hit's merge triggered it");
+      b.reqs[b.t] = {st(0, 3, 0x2000, 4, 0x5b)};   // the wake freed the entry: no second wake
+      b.run(b.t + 60);
+      EXPECT(b.wakes.size() == 1, "the wake cleared the entry (%zu)", b.wakes.size());
+      b.reqs[b.t] = {arm(0, 1, 0x2000, 5)};   // a re-arm, then a store, wakes again
+      b.run(b.t + 40);
+      b.reqs[b.t] = {st(0, 2, 0x2000, 5, 0x5c)};
+      b.run(b.t + 60);
+      EXPECT(b.wakes.size() == 2 && b.wakes[1].second == 5, "a re-armed entry wakes again");
+      EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+    });
+
+  test("mon-miss-wakes-at-once", [&] {
+    Bench b(cfg(9));
+    b.reqs[0] = {arm(0, 1, 0x3000, 7)};
+    b.run(10);
+    EXPECT(b.wakes.size() == 1 && b.wakes[0].second == 7, "a missing arm wakes at once");
+    b.run(100);
+    EXPECT(b.wakes.size() == 1, "and once: no way recorded (%zu)", b.wakes.size());
+    EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+  });
+
+  test("mon-clr-drops", [&] {
+    Bench b(cfg(9));
+    warm(b, 0x2000);
+    b.reqs[b.t] = {arm(0, 1, 0x2000, 3)};
+    b.run(b.t + 40);
+    b.clrs[b.t] = 1u << 3;
+    b.run(b.t + 4);
+    b.reqs[b.t] = {st(0, 2, 0x2000, 0, 0x11)};
+    b.run(b.t + 60);
+    EXPECT(b.wakes.empty(), "a cleared entry wakes nothing");
+    EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+  });
+
+  test("mon-probe-and-fill-wake", [&] {
+    Config c = cfg(9);
+    c.ways = 1;
+    Bench b(c);
+    warm(b, 0x2000);
+    const uint64_t other = 0x2000 + kLineBytes;   // the next set
+    warm(b, other);
+    b.reqs[b.t] = {arm(0, 1, 0x2000, 2), arm(1, 2, other, 1)};
+    b.run(b.t + 40);
+    EXPECT(b.wakes.empty(), "no wake yet");
+    b.probes[b.t] = Probe{0, other, true};   // an invalidate of warp 1's line
+    b.run(b.t + 20);
+    EXPECT(b.wakes.size() == 1 && b.wakes[0].second == 1, "the invalidate wakes warp 1");
+    // Another line of 0x2000's set (one way) fills over warp 2's way.
+    b.reqs[b.t] = {rd(0, 3, 0x2000 + uint64_t(c.sets) * kLineBytes)};
+    b.run(b.t + 100);
+    EXPECT(b.wakes.size() == 2 && b.wakes[1].second == 2, "the fill over the way wakes warp 2 (%zu)", b.wakes.size());
+    EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+  });
+
+  test("mon-one-wake-a-cycle", [&] {
+    Bench b(cfg(9));
+    warm(b, 0x2000);
+    b.reqs[b.t] = {arm(0, 1, 0x2000, 9)};
+    b.reqs[b.t + 1] = {arm(0, 2, 0x2000, 4)};
+    b.run(b.t + 40);
+    EXPECT(b.wakes.empty(), "no wake yet");
+    b.probes[b.t] = Probe{0, 0x2000, true};
+    b.run(b.t + 20);
+    EXPECT(b.wakes.size() == 2 && b.wakes[0].second == 4 && b.wakes[1].second == 9 &&
+               b.wakes[1].first == b.wakes[0].first + 1,
+           "lowest first, a cycle apart");
+    EXPECT(b.h.bins["dcu_mwake_queued"] >= 1, "two trig bits stood at once");
+    EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+  });
+
+  // MA rev 560: the model wakes in dcu_mon.sv's cycle. A write at W wakes
+  // at W+2, a missing arm looked up at A at A+3; a clear in the pick's cycle
+  // (W+1) takes the pick and no wake goes out.
+  test("mon-wake-rtl-cycle", [&] {
+    Bench b(cfg(9));
+    warm(b, 0x2000);
+    b.reqs[b.t] = {arm(0, 1, 0x2000, 6)};
+    b.run(b.t + 40);
+    b.probes[b.t] = Probe{0, 0x2000, true};
+    b.run(b.t + 30);
+    EXPECT(b.wakes.size() == 1 && b.wakes[0].first == b.core.lastMonTouch() + 2,
+           "a write at W wakes at W+2 (%llu vs %llu)", b.wakes.empty() ? 0ull : (unsigned long long)b.wakes[0].first,
+           (unsigned long long)b.core.lastMonTouch());
+    b.reqs[b.t] = {arm(0, 2, 0x3000, 8)};
+    b.run(b.t + 30);
+    EXPECT(b.wakes.size() == 2 && b.wakes[1].first == b.core.lastMonArm() + 3,
+           "a missing arm at A wakes at A+3 (%llu vs %llu)", b.wakes.size() < 2 ? 0ull : (unsigned long long)b.wakes[1].first,
+           (unsigned long long)b.core.lastMonArm());
+    EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+  });
+  test("mon-clr-takes-the-pick", [&] {
+    // Find W from a first run, then clear at W+1 in a second, same traffic;
+    // a clear at W+2, the send's cycle, is too late: the wake's flop is set.
+    uint64_t W = 0;
+    for (int pass = 0; pass != 3; ++pass) {
+      Bench b(cfg(9));
+      warm(b, 0x2000);
+      b.reqs[b.t] = {arm(0, 1, 0x2000, 6)};
+      b.run(b.t + 40);
+      const uint64_t P = b.t;
+      b.probes[P] = Probe{0, 0x2000, true};
+      if (pass) b.clrs[W + pass] = 1u << 6;
+      b.run(P + 30);
+      if (!pass) {
+        W = b.core.lastMonTouch();
+        EXPECT(b.wakes.size() == 1, "the first pass wakes");
+      } else if (pass == 1) {
+        EXPECT(b.wakes.empty(), "a clear in the pick's cycle sends no wake (%zu)", b.wakes.size());
+      } else {
+        EXPECT(b.wakes.size() == 1 && b.wakes[0].first == W + 2, "a clear at W+2 is too late (%zu)", b.wakes.size());
+      }
+      EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+    }
+  });
 
   // dcu-prb-nodirty acks a dirty line without its data, refused.
   test("dcu-prb-nodirty-control", [&] {
