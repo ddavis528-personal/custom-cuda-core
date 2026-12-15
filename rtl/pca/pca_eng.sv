@@ -35,16 +35,19 @@
 //     the bank not accessed the cycle before; R9, which holds the bank for
 //     a receive head that has waited 5 cycles. The write yields to the read
 //     otherwise;
-//   - the pipe, s+1 to s+4: the word flopped per bank at s+2's end, the
-//     syndrome flopped at s+3, the fix at s+4; a ue at s+4 drops every read
+//   - the pipe, s+1 to s+4: the read's bank word flopped at s+2's end
+//     (w3) and moved with its read (w4), the syndrome flopped at s+3, the
+//     fix at s+4; a ue at s+4 drops every read
 //     in flight (F4) and empties the skid;
 //   - the skid, two rows: the s+4 row not sent waits, and credits go to its
 //     head first (B2);
-//   - ccv_pca_rcu_mig: a cr_src (COMB, as rcu_mig's u_dm_src), decided a
-//     cycle ahead, its data this module's own register;
+//   - ccv_pca_rcu_mig: COMB, decided a cycle ahead, the sending end this
+//     module's own (cr_nxt and cr_go, as cr_src's FLOPPED 0 is), its valid
+//     and data this module's registers;
 //   - ccv_pca_fet_mig: row 0's read enables the RFs a cycle later (rre, rra
-//     the reader's place), and the state goes from s+2 through a cr_src
-//     (REG_LATE), its word held by the RFs;
+//     the reader's place), and the state goes from s+2 (REG_LATE, its
+//     sending end this module's own, as rcu_mig's), its word held by the
+//     RFs;
 //   - the ECC events, per slice, the cycle after s+4 (ece, eue).
 // Steps to come: the map's other half, the tail and the dones; the kill
 // (the dead bit a slot keeps from its landing, Config::rx; R4b); cru_err,
@@ -67,9 +70,9 @@
 // landing at C+1 takes its place from the capture.
 //
 // A read decided at s: the macro samples ce and addr at s's edge and holds
-// rdata from s+2, flopped per bank at s+2's edge; the syndrome is flopped
+// rdata from s+2, its bank's word flopped at s+2's edge; the syndrome is flopped
 // at s+3's; s+4 fixes the word, and the row is decided for the send then,
-// on the wire at s+4 with its payload at s+5 (cr_src, FLOPPED 0). The ECC
+// on the wire at s+4 with its payload at s+5 (FLOPPED 0). The ECC
 // events are on the wire at s+5. A ue known at s+4 stops every read and
 // send from s+5. Row 0's RF read is at s+1 (rre), its word held from s+2,
 // when the state may go. A ue of three or more bits in a slice (an odd
@@ -83,7 +86,7 @@
 // from the capture when one of its entries is set; the command capture
 // behind its lead. Step 2's: the queue's entries and the RF read's place
 // copies behind a landing or a pop; the pipe's tags behind each stage's
-// valid; the word flops behind s+2 of a read of their bank; the syndrome
+// valid; the words behind s+2 (w3) and s+3 (w4); the syndrome
 // behind s+3; the skid's rows behind a push or a shift; the send's data
 // behind its valid. The lead captures, the slot valids, marks and
 // pointers, the banks' last access, the pipe's and the senders' valids,
@@ -396,7 +399,8 @@ module pca_eng #(
   assign rdx_cp02h = qv_cp02h[0] & !ue_stop_cp02h & rok_cp02h & b1ok_cp02h;
   // Per bank: not accessed the cycle before, and R9's guard not holding it
   // for the write (g_dec, below, with the write's).
-  assign rdb_cp02h = drdb_cp02h[0];
+  logic [2*NB-1:0] drdb_cp02h, dgob_cp02h;   // g_dec's, below: [k*NB +: NB]
+  assign rdb_cp02h = drdb_cp02h[0 +: NB];
   logic rd_cp02h;                    // the read goes
   assign rd_cp02h = |rdb_cp02h;
 
@@ -426,9 +430,10 @@ module pca_eng #(
   // The decision is made twice (NGD-7): from the registers, for the
   // module's own flops (k 0), and from their copies, for the SRAM ports
   // (k 1).
-  logic [1:0][NS-1:0] dhp_cp02h, dpm_cp02h, dpb_cp02h, dsb_cp02h;
-  logic [1:0][WR-1:0] drn_cp02h;
-  logic [1:0][WP-1:0] dqp_cp02h;
+  // Each pair flat, k's at [k*W +: W] (CCV-L26).
+  logic [2*NS-1:0] dhp_cp02h, dpm_cp02h, dpb_cp02h, dsb_cp02h;
+  logic [2*WR-1:0] drn_cp02h;
+  logic [2*WP-1:0] dqp_cp02h;
   logic [1:0]         dhbq_cp02h;
   assign dhp_cp02h  = {hpo_cp02h, hp_cp02h};
   assign dpm_cp02h  = {pmo_cp02h, pm_cp02h};
@@ -437,27 +442,28 @@ module pca_eng #(
   assign drn_cp02h  = {rno_cp02h, rn_cp02h};
   assign dqp_cp02h  = {q0o_cp02h, q0p_cp02h};
   assign dhbq_cp02h = {hbqo_cp02h, hbq_cp02h};
-  logic [1:0][NB-1:0] drdb_cp02h, dgob_cp02h;
-  logic [1:0][AW-1:0] drda_cp02h;
+  logic [2*AW-1:0] drda_cp02h;
   for (genvar k = 0; k < 2; k++) begin : g_dec
     logic kbk_cp02h, khk_cp02h, khb_cp02h, kgo_cp02h;
-    assign kbk_cp02h = rbank(dqp_cp02h[k], drn_cp02h[k]);
-    assign drda_cp02h[k] = raddr(dqp_cp02h[k], drn_cp02h[k]);
+    logic [NB-1:0] kdrdb_cp02h;      // this k's drdb
+    assign kdrdb_cp02h = drdb_cp02h[k*NB +: NB];
+    assign kbk_cp02h = rbank(dqp_cp02h[k*WP +: WP], drn_cp02h[k*WR +: WR]);
+    assign drda_cp02h[k*AW +: AW] = raddr(dqp_cp02h[k*WP +: WP], drn_cp02h[k*WR +: WR]);
     for (genvar b = 0; b < NB; b++) begin : g_rdb
-      assign drdb_cp02h[k][b] = rdx_cp02h & (kbk_cp02h == 1'(b)) & !bz_cp02h[b] &
+      assign drdb_cp02h[k*NB + b] = rdx_cp02h & (kbk_cp02h == 1'(b)) & !bz_cp02h[b] &
                                 !(wc5_cp02h & (dhbq_cp02h[k] == 1'(b)));
     end
-    assign khk_cp02h = |(dhp_cp02h[k] & (skr_cp02h | dpm_cp02h[k]));
-    assign khb_cp02h = |(dhp_cp02h[k] & ((dpm_cp02h[k] & dpb_cp02h[k]) | (~dpm_cp02h[k] & dsb_cp02h[k])));
+    assign khk_cp02h = |(dhp_cp02h[k*NS +: NS] & (skr_cp02h | dpm_cp02h[k*NS +: NS]));
+    assign khb_cp02h = |(dhp_cp02h[k*NS +: NS] & ((dpm_cp02h[k*NS +: NS] & dpb_cp02h[k*NS +: NS]) | (~dpm_cp02h[k*NS +: NS] & dsb_cp02h[k*NS +: NS])));
 `ifdef CCV_MUT_ENG_NO_BUSY
-    assign kgo_cp02h = khk_cp02h & !drdb_cp02h[k][khb_cp02h];
+    assign kgo_cp02h = khk_cp02h & !kdrdb_cp02h[khb_cp02h];
 `elsif CCV_MUT_ENG_Q2_LATE
-    assign kgo_cp02h = khk_cp02h & !(|(dhp_cp02h[k] & dpm_cp02h[k])) & !bz_cp02h[khb_cp02h] &
-                       !drdb_cp02h[k][khb_cp02h];
+    assign kgo_cp02h = khk_cp02h & !(|(dhp_cp02h[k*NS +: NS] & dpm_cp02h[k*NS +: NS])) & !bz_cp02h[khb_cp02h] &
+                       !kdrdb_cp02h[khb_cp02h];
 `else
-    assign kgo_cp02h = khk_cp02h & !bz_cp02h[khb_cp02h] & !drdb_cp02h[k][khb_cp02h];
+    assign kgo_cp02h = khk_cp02h & !bz_cp02h[khb_cp02h] & !kdrdb_cp02h[khb_cp02h];
 `endif
-    assign dgob_cp02h[k] = {(kgo_cp02h & khb_cp02h) | (ee_cp02h & eb_cp01h),
+    assign dgob_cp02h[k*NB +: NB] = {(kgo_cp02h & khb_cp02h) | (ee_cp02h & eb_cp01h),
                             (kgo_cp02h & !khb_cp02h) | (ee_cp02h & !eb_cp01h)};
     if (k == 0) begin : g_own
       assign hk_cp02h = khk_cp02h;
@@ -466,7 +472,7 @@ module pca_eng #(
     end
   end
   logic [NB-1:0] gob_cp02h;          // the bank written now
-  assign gob_cp02h = dgob_cp02h[0];
+  assign gob_cp02h = dgob_cp02h[0 +: NB];
   always_ff @(posedge pca_core_clk) begin
     if (rst_r02h) bz_cp02h <= '0;
     else          bz_cp02h <= gob_cp02h | rdb_cp02h;
@@ -484,9 +490,9 @@ module pca_eng #(
   end
   for (genvar b = 0; b < NB; b++) begin : g_bank
     for (genvar i = 0; i < NSL; i++) begin : g_inst
-      assign sce_cp02h[b*NSL + i] = dgob_cp02h[1][b] | drdb_cp02h[1][b];
-      assign swe_cp02h[b*NSL + i] = dgob_cp02h[1][b];
-      assign sad_cp02h[(b*NSL + i)*AW +: AW] = drdb_cp02h[1][b] ? drda_cp02h[1] : ha_cp02h;
+      assign sce_cp02h[b*NSL + i] = dgob_cp02h[NB + b] | drdb_cp02h[NB + b];
+      assign swe_cp02h[b*NSL + i] = dgob_cp02h[NB + b];
+      assign sad_cp02h[(b*NSL + i)*AW +: AW] = drdb_cp02h[NB + b] ? drda_cp02h[AW +: AW] : ha_cp02h;
       assign swd_cp02h[(b*NSL + i)*SW +: SW] = ee_cp02h ? enc_cp01h[i*SW +: SW] :
                                                (b == 0) ? wd0_cp02h[i*SW +: SW] : wd1_cp02h[i*SW +: SW];
     end
