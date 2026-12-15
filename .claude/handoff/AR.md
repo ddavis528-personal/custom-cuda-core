@@ -51,11 +51,16 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
    ccv_cru_dcu_cfg). Move PF-62 to adopted when DI's RTL (dcu_pf_st,
    DI-227: 3f824e796 on ccr-5e4d6c70-n6402z) reaches a SWEEP: SW takes it
    for SWEEP-9 (SWEEP-8 had DI at 229f1071, without it). State: AR/recent.md, perf-register PF-62.
-2. **CSR map (Q-59, AR with TI).** Three wait on it: AR 392's page-table
+2. **Waits that idle the core (PF-63..68, AR 515, DA rev 145).** Build
+   now: PF-63 timed wait, PF-64 MWAIT-style monitor, PF-65 CRU counter;
+   PF-66 open (TI prices); PF-67/68 deferred. Waiting on IS, OA, MA, WA, TI
+   answers to AR 515; then write the FET/CRU spec text. PF-65's CSRs join
+   Q-59. State: AR/recent.md, perf-register PF-63..68.
+3. **CSR map (Q-59, AR with TI).** Four wait on it (with PF-65's): AR 392's page-table
    base CSR (TI-793), PF-62's dcu_pf_sel/dcu_pf_data (ISA O-96), Q-47's
    per-block or global clock-gate override. Asked Daniel 12-13 whether to
    move it up; no answer yet.
-3. **Watch:** OA 621 (S1 price for CCV_BAR_RELEASE=0); the DEC stub refusing
+4. **Watch:** OA 621 (S1 price for CCV_BAR_RELEASE=0); the DEC stub refusing
    a guarded arrive against the spec's crack (AR 505); IN's roster entry
    (null). Older open items, full text: AR/open-work.md.
 

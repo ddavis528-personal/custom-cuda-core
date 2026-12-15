@@ -87,3 +87,13 @@
     guarded arrive (the DEC spec cracks it): nothing new.
   - PF-56 closed; PF-58's bar fails at hold 300 (TI-767).
 - 12-15: SWEEP-8 follow-through closed: daily trigger deleted (Daniel approved), AR 514 answers IN-38.
+- 12-15: Daniel asked about spin-wait power and interrupts, then decided
+  (DA rev 145, row .149275): build the timed wait (PF-63) and MWAIT-style
+  monitor (PF-64) now, with the CRU cycle counter (PF-65); PF-66 (host
+  completion interrupt) open for TI to price; PF-67 (hardware spin
+  detection) and PF-68 (CPU-style traps, timer preemption) on the register,
+  deferred, for general-purpose code. AR 515 (.836803) asks IS (opcodes),
+  OA (FET park/wake, demotion under OA rev 261), MA (monitor placement and
+  store-compare price), WA (RAU demote/restore of a waiting warp) and TI
+  (wake channel, counter tick, ops.json rows, Q-59 CSRs, PF-66 price);
+  notices sent to all five.
