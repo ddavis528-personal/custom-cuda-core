@@ -653,7 +653,9 @@
    "floor_pct": {"medium": 13, "high": 56},
    "measured_pct": {"medium": 15, "high": 58},
    "why": "The monitor table's trig bits, one an entry (32): set by a probe's or a store's hit on an armed entry's line, cleared by the entry's wake or a clear. They sit under vt_en (any entry valid or an arm pending), the only enable from this module's own flops that covers a trig's set (CG-5: the probe and write ports that set one are inputs); in medium and high scenarios entries stay armed with few hits, so trig changes on 15% and 58% of its enabled cycles (floors 2 under). Per-entry enables would take the port compares, inputs. MA rev 564 (re:DI-236) rule (b): waived and charged, with valid's 32, to the DCU block's 2% (64 flops).",
-   "by": "DI (dcu_mon's owner; MA rev 564, re:DI-236, rule (b): valid and trig waived and charged to the DCU block's 2%; the charge's mark waits on IN's DI-238)",
+   "by": "DI (dcu_mon's owner; MA rev 564, re:DI-236, rule (b): valid and trig waived and charged to the DCU block's 2%)",
+   "block": true,
+   "ruling": "MA rev 564 (re:DI-236), rule (b): dcu_mon's valid and trig flops charged to the DCU block's 2%",
    "date": "2026-12-15"
   },
   {
@@ -663,7 +665,9 @@
    "max_flops": 32,
    "measured_flops": 32,
    "why": "The monitor table's valid bits, one an entry (32): set by the entry's arm, cleared by its wake or a clear. Each bit's own hold is its enable (an arm to it, its wake, a clear naming it), one flop a gate, under CG-4's 8; grouped under vt_en they would change on few enabled cycles (CG-3), as trig does. MA rev 564 (re:DI-236) rule (b): waived and charged, with trig's 32, to the DCU block's 2% (64 flops).",
-   "by": "DI (dcu_mon's owner; MA rev 564, re:DI-236, rule (b): valid and trig waived and charged to the DCU block's 2%; the charge's mark waits on IN's DI-238)",
+   "by": "DI (dcu_mon's owner; MA rev 564, re:DI-236, rule (b): valid and trig waived and charged to the DCU block's 2%)",
+   "block": true,
+   "ruling": "MA rev 564 (re:DI-236), rule (b): dcu_mon's valid and trig flops charged to the DCU block's 2%",
    "date": "2026-12-15"
   },
   {
