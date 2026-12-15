@@ -2220,13 +2220,17 @@ void testWaitDemote() {
   x.warp = 4;
   x.exited = true;
   tb.next.status = x;
-  bool clr = false, restored = false;
+  // re:WI-125 (2): exactly bit 4, and only in the cycle of warp 4's
+  // ooe_alloc free (the free takes effect at that cycle's end, H1).
+  bool clr = false, restored = false, clr_exact = true;
   for (int i = 0; i != 40 && !restored; ++i) {
     const Out &o = tb.step();
-    if (o.dcu_clr) clr = clr || o.dcu_clr == (1u << 4);
+    const bool free4 = o.alloc && o.alloc->op == kOpFree && o.alloc->warp == 4;
+    clr_exact = clr_exact && o.dcu_clr == (free4 ? (1u << 4) : 0u);
+    clr = clr || free4;
     restored = o.alloc && o.alloc->op == kOpRestoreAlloc && o.alloc->warp == 1;
   }
-  CHECK(clr && tb.hit("dcu_clr_sent"));
+  CHECK(clr && clr_exact && tb.hit("dcu_clr_sent"));
   CHECK(restored);
   CHECK(tb.fails.empty());
   REPORT_FAILS();
@@ -2314,7 +2318,7 @@ int main(int argc, char **argv) {
                                 "ignore-drain", "ignore-epoch", "end-on-ack", "join-by-source", "victim-exited", "host-after-fault", "ignore-refused", "kill-free", "kill-drops-bind", "kend-unmasked", "ignore-bringup", "kill-mask-early", "kph-across-free",
                                 "latch-stale-ready", "mig-resend", "no-kill", "no-P", "no-watchdog", "P-on-barrier",
                                 "pca-place", "pf57-zero", "pick-no-hold", "pf58-count-zero", "place-at-drained", "rau-cap-no-demote", "rau-mig-over-cap", "reserve-short", "wake-no-lead",
-                                "wait-no-competitor-demotes", "P-on-wait-off", "wake-or-drop",
+                                "wait-no-competitor-demotes", "P-on-wait-off", "wake-or-drop", "dcu-clr-late", "dcu-clr-skip-kill",
                                 "spm-shared-region", "unlisted-bin", "whole-cta-mask"};
     std::FILE *null = std::fopen("/dev/null", "w");
     unsigned missed = 0, n = 0;

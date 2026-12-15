@@ -236,6 +236,10 @@ Out Core::cycle(const In &in) {
   ended_now_ = false;
   freed_now_ = 0;
   mc_freed_ = false;
+  live_at_start_ = 0;
+  for (unsigned w = 0; w != kCtx; ++w)
+    if (ctx_[w].st != W::Free) live_at_start_ |= 1u << w;
+  mc_end_obs_ = false;
   kend_now_ = kend_pend_;   // kend: the cycle after the kill closed
   kend_pend_ = false;
   kedge_prev_ = kedge_now_;   // a kill started or ended at the cycle before's end
@@ -314,7 +318,14 @@ Out Core::cycle(const In &in) {
   selfZero();
   takeDrain(in.drain_level);
   takeAcks(in);
-  if (kend_now_) endKillFree();
+  if (kend_now_) {
+    mc_end_obs_ = kend_mc_;
+    const uint32_t f0 = freed_now_;
+    endKillFree();
+    // dcu-clr-skip-kill: a kill's end sends no clear for the contexts it
+    // freed (re:WI-125 (2)); the rau_dcu_clr observer must catch it.
+    if (k_.brk == "dcu-clr-skip-kill") freed_now_ = f0;
+  }
   if (fault_now_ >= 0) {
     if (!pend_mc_) {
       latchFault(unsigned(fault_now_));
@@ -374,6 +385,23 @@ Out Core::cycle(const In &in) {
   // ccv_rau_dcu_clr: one beat the cycle after the contexts went FREE, from
   // the record of that change (RAU tab, Clearing the monitor).
   o.dcu_clr = mc_freed_ ? ~0u : freed_now_;
+  // dcu-clr-late: the beat a cycle late (re:WI-125 (2)).
+  if (k_.brk == "dcu-clr-late") o.dcu_clr = freed_prev_;
+  freed_prev_ = mc_freed_ ? ~0u : freed_now_;
+  {
+    // re:WI-125 (2), the observer: rau_dcu_clr names exactly the contexts
+    // that went FREE this cycle (not FREE at its start, FREE at its end), by
+    // any path, and all ones at a machine check's end; read from the context
+    // states, not from the record that drives the port. The beat is in the
+    // cycle the free takes effect at the end of (the ooe_alloc free's send,
+    // H1; kend's cycle), the model's reading of "the cycle after they become
+    // FREE" until WA rules (re:WI-125).
+    uint32_t went = 0;
+    for (unsigned w = 0; w != kCtx; ++w)
+      if (((live_at_start_ >> w) & 1u) && ctx_[w].st == W::Free) went |= 1u << w;
+    const uint32_t want = mc_end_obs_ ? ~0u : went;
+    if (o.dcu_clr != want) fail("rau_dcu_clr %08x, want %08x (contexts gone FREE this cycle)", o.dcu_clr, want);
+  }
   if (o.dcu_clr) {
     h_.hit("dcu_clr_sent");
     stat_["dcu_clr_contexts"] += pop(o.dcu_clr);

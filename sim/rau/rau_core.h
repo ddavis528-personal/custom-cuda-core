@@ -454,6 +454,9 @@ private:
   int demoted_now_ = -1;                ///< the warp demoted this cycle (G1)
   uint32_t freed_now_ = 0;              ///< contexts gone FREE this cycle (rau_dcu_clr)
   bool mc_freed_ = false;               ///< a machine check's end this cycle: clear all
+  uint32_t live_at_start_ = 0;          ///< re:WI-125 (2): contexts not FREE at the cycle's start
+  bool mc_end_obs_ = false;             ///< re:WI-125 (2): kend of a machine check this cycle
+  uint32_t freed_prev_ = 0;             ///< dcu-clr-late: the cycle before's record
   uint32_t at_set_ = 0;                 ///< CCV_RAU_DEMOTE=at: warps still to demote
   uint32_t latched_stale_ = 0;          ///< latch-stale-ready (a negative control)
   /// MIU readies owed to a context for its provisional restores: MIU sends
