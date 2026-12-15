@@ -378,7 +378,7 @@ The gate's enable reads only flops of its own block. The wake is registered
 first (Q-49):
 
 ```systemverilog
-wire           en    = !sleep || override_q || !rst_n_q;
+assign en = !sleep || override_q || !rst_n_q;
 ```
 
 The same top can be built with the C++ blocks inside it: `rtl/top/dpi/` holds
@@ -433,7 +433,7 @@ now (section 10), and caught in simulation by the checker's end-of-test
 check:
 
 ```
-[20000] %Error: ccv_common_chk_credit.sv:366: Assertion failed in bank.ccv_common_chk_bank.u_fet_dec_instr_s7: CCV quiesced_at_end failed: 3 message(s) never credited back
+[20000] %Error: ccv_common_chk_credit.sv:377: Assertion failed in bank.ccv_common_chk_bank.u_fet_dec_instr_s7: CCV quiesced_at_end failed: 3 message(s) never credited back
 SKEL cycles=2000 blocks=45 chan_types=69 chan_insts=131 slots=193 sent=225984 received=225984 mismatches=0 tid_mismatches=0 class_violations=0 class_violation_channels=0 overflows=0 credit_leaks=54 cor_late=0 credits_home=175 idle_slots=0 violations=31
 ```
 
@@ -540,4 +540,4 @@ ID:
 Stage 4 replaces the stubs, block by block, with RTL written against the
 ports, the checkers and the clock gate already in place.
 
-<!-- walkthrough inputs: b0b52be017757170 (tools/gen-walkthrough.py --check-inputs; tools/regen.sh rewrites it) -->
+<!-- walkthrough inputs: 3142e60d1d45ab10 (tools/gen-walkthrough.py --check-inputs; tools/regen.sh rewrites it) -->
