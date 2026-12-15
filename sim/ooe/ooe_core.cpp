@@ -28,7 +28,7 @@ std::string Config::apply(const std::string &spec) {
       {"rs_warp_cap", &rs_warp_cap}, {"decq", &decq}, {"decq_warp_max", &decq_warp_max},
       {"phys_regs", &phys_regs}, {"pred_regs", &pred_regs},
       {"fl_buf", &fl_buf}, {"fl_banks", &fl_banks}, {"fl_free_lag", &fl_free_lag},
-      {"rs_free_lag", &rs_free_lag}, {"decq_free_lag", &decq_free_lag}, {"decq_credit_lag", &decq_credit_lag}, {"ren_floor", &ren_floor},
+      {"rs_free_lag", &rs_free_lag}, {"rs_late_lag", &rs_late_lag}, {"decq_free_lag", &decq_free_lag}, {"decq_credit_lag", &decq_credit_lag}, {"ren_floor", &ren_floor},
       {"ren_ceil", &ren_ceil}, {"pred_ren_floor", &pred_ren_floor},
       {"pred_ren_ceil", &pred_ren_ceil}, {"lat_rcu", &lat_rcu}, {"lat_lane", &lat_lane},
       {"lat_lane_byp", &lat_lane_byp}, {"lat_l1_wake", &lat_l1_wake},
@@ -67,7 +67,7 @@ std::string Config::apply(const std::string &spec) {
                                      {"inject_ignore_nohit", &inject_ignore_nohit},
                                      {"inject_safe_cancels", &inject_safe_cancels},
                                      {"inject_discard_spare_off", &inject_discard_spare_off},
-                                     {"inject_lra_rs_take", &inject_lra_rs_take},
+                                     {"inject_lra_rs_take", &inject_lra_rs_take}, {"inject_rs_free1", &inject_rs_free1},
                                      {"inject_sq_keep_decq", &inject_sq_keep_decq}};
   std::stringstream ss(spec);
   // byp.P.C=N (a penalty, 255 for none), fast.U=N and lat.U=N: the bypass
@@ -694,7 +694,10 @@ void Core::cycle(uint64_t now) {
   decq_take_prev_ = decq_take_now_;
   decq_take_now_ = 0;
   decq_slot_take_.assign(slot_.size(), 0);
+  rs_prev_late_ = rs_lhold_;
+  if (rs_prev_late_.size() != n_) rs_prev_late_.assign(n_, 0);
   rs_late_.assign(n_, 0);
+  rs_lhold_.assign(n_, 0);
   // rs_free_lag: last cycle's frees (wlog_ is cleared below).
   rs_prev_free_.assign(n_, 0);
   for (unsigned e = 0; e != n_ && e < wlog_.rfree.size(); ++e) rs_prev_free_[e] = wlog_.rfree[e];
@@ -720,12 +723,20 @@ void Core::cycle(uint64_t now) {
   }
   rs_prompt_[0] = rs_prompt_[1] = 0;
   for (auto *v : {&wlog_.grant, &wlog_.kind, &wlog_.cls, &wlog_.done, &wlog_.cmpl, &wlog_.stop, &wlog_.miss, &wlog_.fin,
-                 &wlog_.replay, &wlog_.conf, &wlog_.hop_iss, &wlog_.hop_msd, &wlog_.hop_new, &wlog_.cf_iss, &wlog_.cf_fin, &wlog_.cf_prod,
+                 &wlog_.replay, &wlog_.conf, &wlog_.sqcf, &wlog_.hop_iss, &wlog_.hop_msd, &wlog_.hop_new, &wlog_.cf_iss, &wlog_.cf_fin, &wlog_.cf_prod,
                  &wlog_.rfree, &wlog_.hfree, &wlog_.sel_valid, &wlog_.sel_elig, &wlog_.sel_iss, &wlog_.sel_rq, &wlog_.sel_gnt,
                  &wlog_.sel_ready, &wlog_.sel_conf, &wlog_.sel_slot, &wlog_.sel_copy, &wlog_.sel_chas,
                  &wlog_.sel_cand, &wlog_.sel_grant, &wlog_.sel_ret, &wlog_.sel_brk, &wlog_.sel_hold})
     v->assign(n_, 0);
   wlog_.sel_res.assign(n_, 0);
+  // OA-644 (A): ooe_rs counts a confirmation from its flops, so an entry
+  // the squash frees in a cycle it confirms in is a confirmation's free
+  // (prompt to rename). Its sources are judged as the cycle began, before
+  // this cycle's frees clear their columns.
+  rs_srcok_.assign(n_, 1);
+  for (unsigned e = 0; e != n_; ++e)
+    for (unsigned j = 0; j != n_ && rs_srcok_[e]; ++j)
+      if ((cell(e, j) & 1) && !rs_[j].confirmed) rs_srcok_[e] = 0;
   wlog_.sel_cidx.assign(n_, 0);
   wlog_.sel_busy = wlog_.sel_block = 0;
   wlog_.sel_cok = 0xF;
@@ -1681,12 +1692,16 @@ unsigned Core::rsAlloc(RsCls c, unsigned slot, unsigned rob, bool copy) {
   // TI-19 leaves alone. Only rename's go counts this cycle's late frees as
   // held, and it has already checked there is room without them.
   for (unsigned e = lo; e != hi; ++e)
-    if ((!rs_[e].valid || (cfg_.inject_lra_rs_take && rs_[e].lra)) && (cfg_.rs_same_edge || !wlog_.rfree[e]) && !(cfg_.rs_free_lag && e < rs_prev_free_.size() && rs_prev_free_[e]) &&
+    if ((!rs_[e].valid || (cfg_.inject_lra_rs_take && rs_[e].lra)) && (cfg_.rs_same_edge || !wlog_.rfree[e]) && !(cfg_.rs_free_lag && !cfg_.inject_rs_free1 && e < rs_prev_free_.size() && rs_prev_free_[e]) &&
+        !(cfg_.rs_late_lag && e < rs_prev_late_.size() && rs_prev_late_[e]) &&   // L1's late hold (ooe_rs tk_nx)
         !((cfg_.cmpl_split & 8) && e < rs_prev_hfree_.size() && rs_prev_hfree_[e])) {
       // OA 613: a load retired at acceptance keeps its RS entry (and its rob
       // tag there) until its data lands; no allocation may take it.
       if (rs_[e].lra || lra_rob_[e].valid)
         err("OA 613: RS entry %u allocated while it holds a load retired at acceptance (tag %u)", e, lra_rob_[e].lra_tag);
+      // OA 650: no entry is allocated before free+2 (rs_free_lag; control free1).
+      if (cfg_.rs_free_lag && e < rs_prev_free_.size() && rs_prev_free_[e])
+        err("OA 650: RS entry %u allocated a cycle after its free (rs_free_lag)", e);
       if (rs_[e].valid) --slot_[rs_[e].slot].rs_held;   // only under the control
       rs_[e] = RsEntry();
       rs_[e].valid = true;
@@ -1728,9 +1743,24 @@ void Core::rsFree(unsigned e) {
   x.valid = false;
   const unsigned c = e < cfg_.rs_rcu ? 0 : 1;
   ++rs_free_now_[c];
-  if (cfg_.ren_credit == 1 ||
-      (cfg_.ren_credit == 2 && (!free_prompt_ || rs_prompt_[c]++ >= cfg_.ren_free_cap)))
+  // A squash's free of an entry ooe_rs confirms in this cycle (iss, its
+  // sources confirmed, final or producing nothing) is that confirmation's.
+  // A timed wake due this cycle is already final there: the model raises it
+  // in advanceWakes, after the squash, where ooe_wake's final bit stands.
+  const bool fin = x.late || (!x.on_completion && now_ + skew_ >= x.late_at);
+  const bool cfnow = !free_prompt_ && x.issued && !x.confirmed && !x.stale && (!x.produces || (fin && !x.spec)) &&
+                     e < rs_srcok_.size() && rs_srcok_[e];
+  if (cfnow && e < wlog_.sqcf.size()) wlog_.sqcf[e] = 1;
+  // ooe_wake's final bit as ooe_rs reads it this cycle (cf_fin is logged at
+  // confirmPass, after this free has cleared the entry).
+  if (!free_prompt_ && fin && !x.spec && e < wlog_.cf_fin.size()) wlog_.cf_fin[e] = 1;
+  const bool nonprompt = cfg_.ren_credit == 1 || (cfg_.ren_credit == 2 && !(free_prompt_ || cfnow));
+  if (nonprompt || (cfg_.ren_credit == 2 && rs_prompt_[c]++ >= cfg_.ren_free_cap))
     rs_late_[e] = 1;
+  // rs_late_lag: ooe_rs holds only its non-prompt frees (free & ~conf) the
+  // extra cycle; a prompt free over the cap is counted late but released
+  // on time, which only under-counts rename's room.
+  if (nonprompt) rs_lhold_[e] = 1;
   if (e < wlog_.stop.size()) wlog_.stop[e] = 1;
   if (e < wlog_.rfree.size()) wlog_.rfree[e] = 1;
 }
@@ -2241,7 +2271,7 @@ void Core::confirmPass() {
   for (unsigned e = 0; e != n_ && e < wlog_.cf_iss.size(); ++e) {
     const RsEntry &x = rs_[e];
     wlog_.cf_iss[e] = x.valid && x.issued && !x.confirmed;
-    wlog_.cf_fin[e] = x.late && !x.spec;
+    wlog_.cf_fin[e] = wlog_.cf_fin[e] || (x.late && !x.spec);
     wlog_.cf_prod[e] = x.produces;
   }
   for (unsigned e : order) {
@@ -4870,6 +4900,30 @@ Issue Core::makeIssue(unsigned slot, unsigned idx, unsigned port, unsigned step)
   return is;
 }
 
+/// The copy-only op's issue from its load's (issueCopy's form).
+Issue Core::copyIssue(const RobEntry &r, const Issue &is, unsigned copy_port) const {
+  Issue cp = is;
+  cp.port = copy_port;
+  cp.copy = true;
+  cp.row = 1;                    // the copy's row (OI-85)
+  cp.res = Issue::kLaneOp;       // the copy runs through a lane
+  cp.footprint = uint8_t(cfg_.sectioned ? resOf(r, true) & 0xFu : 0xFu);
+  cp.send_imm = true;
+  cp.imm = 0;
+  if (!r.u.shape.guard) {
+    cp.ppguard = cfg_.pred_zero;
+    cp.pred_neg = true;
+  }
+  return cp;
+}
+
+Issue Core::allocIssue(unsigned e, unsigned port) const {
+  const RsEntry &x = rs_[e];
+  const RobEntry &r = slot_[x.slot].rob[x.rob];
+  const Issue is = makeIssue(x.slot, x.rob, port);
+  return e == r.rs_copy ? copyIssue(r, is, port) : is;
+}
+
 /// The masked load's copy-only op (A-33, A-38): the load's issue under
 /// CCV_OP_PRF_COPY. An unguarded load masked only by its issue mask names
 /// the zero predicate negated: all ones.
@@ -4883,19 +4937,7 @@ void Core::issueCopy(unsigned slot, unsigned idx, unsigned copy_port) {
   c.issue_at = now_;
   c.ever_issued = true;
   setWakes(r.rs_copy);
-  Issue cp = is;
-  cp.port = copy_port;
-  cp.copy = true;
-  cp.row = 1;                    // the copy's row (OI-85)
-  cp.res = Issue::kLaneOp;       // the copy runs through a lane
-  cp.footprint = uint8_t(cfg_.sectioned ? resOf(r, true) & 0xFu : 0xFu);
-  cp.send_imm = true;
-  cp.imm = 0;
-  if (!u.shape.guard) {
-    cp.ppguard = cfg_.pred_zero;
-    cp.pred_neg = true;
-  }
-  out.issues.push_back(cp);
+  out.issues.push_back(copyIssue(r, is, copy_port));
   r.copy_pending = true;
   r.copy_land = now_ + cfg_.payload_stages + cfg_.lat_lane;
   roblog_.cpi.push_back(tagOf(slot, idx));
@@ -5685,6 +5727,14 @@ bool Core::tryRename(unsigned si, const Uop &u) {
     q.pclo = uint32_t((u.pc >> 1) & 0x7fffffffu);
     q.epchi = unsigned((u.pc >> 32) & 0xffffu);
     q.egmask = u.group_mask;
+    q.opcode = u.opcode;
+    q.imm = u.imm;
+    q.ilen = u.ilen;
+    // imm_kind's code (stub.h: 1 pred srcs, 2-5 srd 0-3, 6 call link, 0
+    // literal), from the shape DEC's code was decoded into.
+    q.imm_kind = u.shape.pred_logic ? 1u : u.shape.srd >= 0 ? 2u + unsigned(u.shape.srd)
+               : u.shape.call_link ? 6u : 0u;
+    q.pred_neg = u.pred_neg;
     roblog_.alloc.push_back(q);
     if (r.atomic) robStop("atomic");
   }

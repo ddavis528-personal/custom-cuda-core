@@ -41,6 +41,8 @@
 // the Rename 1 and 2 registers' valid bits clear.
 //===----------------------------------------------------------------------===//
 `include "ccv_assert.svh"
+`include "ooe_pl.svh"
+`include "ooe_conf.svh"
 `define CCV_CLK ooe_core_clk
 `define CCV_RST rst_r01h
 
@@ -88,7 +90,7 @@ module ooe_rename #(
   localparam int LX = $clog2(XM + 1),
   localparam int XW = 21,                // a head's Rename 2 attributes (c_x)
   localparam int XL = XW + 3,            // a lane's: and its class bits (RS, MIU, copy)
-  localparam int FW = 117,               // a head's fill payload (ooe_ren2's)
+  localparam int FW = 130,               // a head's fill payload (ooe_ren2's)
   localparam int XF = XL + 10,           // what ooe_ren1 carries a lane: the attributes and widths
   localparam int LA = $clog2(R + 1),     // an allocation count
   localparam int LR = (R > 1) ? $clog2(R) : 1,   // a lane's rank among its slot's lanes
@@ -159,13 +161,16 @@ module ooe_rename #(
   input  logic [S-1:0]      dq_ev_cq01h,
   input  logic [S-1:0]      rob_en_cq01h,
   // Each slot occupied (its warp resident, the slot state's register), and
-  // ooe_rs's frees per class: within its prompt count this cycle, a
-  // thermometer, and last cycle's past it (TI-19).
+  // ooe_rs's frees per class (TI-19; OA-644 (A)): this cycle's
+  // confirmations, which this module counts up to F a class through
+  // ooe_conf from ooe_rs's cn and cy and ooe_wake's fin, and last cycle's
+  // frees past that count (flr, flm), ooe_rs's registers.
   input  logic [S-1:0]      occ_cq01h,
   input  logic [S-1:0]      occ_l_cq00h,    // its lead, the next cycle's
   input  logic              rsf_l_cq00h,    // some RS free next cycle (below): the counters' lead
-  input  logic [F-1:0]      fpr_cq01h,
-  input  logic [F-1:0]      fpm_cq01h,
+  input  logic [N-1:0]      cn_cq01h,       // ooe_rs: confirms now
+  input  logic [N-1:0]      cy_cq01h,       // ooe_rs: confirms if final
+  input  logic [N-1:0]      fin_cq01h,      // ooe_wake: final
   input  logic [LRF-1:0]    flr_cq01h,
   input  logic [LMF-1:0]    flm_cq01h,
   // ooe_rat's speculative maps.
@@ -255,7 +260,15 @@ module ooe_rename #(
   // Each port's ROB entry (piece (g), OA 631): its slot, and its lane's
   // rank among the group's lanes of that slot, as ooe_rob_w's fills land;
   // ooe_rs adds the ROB's allocation base. Payload, read with the request.
-  output logic [P*TW-1:0] tg_cq04h
+  output logic [P*TW-1:0] tg_cq04h,
+  // Each port's home issue slot, with the request, and RS entry
+  // (ooe_ent_t) a cycle later (OA-643 (A)), ooe_ren2's (piece (a), OA 642); from each slot's warp, ctaid
+  // and warp_in_cta, ooe_slot's levels while the slot holds its warp.
+  input  logic [S*5-1:0]    swarp_cq03h,
+  input  logic [S*32-1:0]   sctaid_cq03h,
+  input  logic [S*5-1:0]    swic_cq03h,
+  output logic [P*OOE_PL_EW-1:0] pay_cq05h,
+  output logic [P*9-1:0]    home_cq04h
 `ifdef CCV_CHECK_RENAME
   // Read only by test/ooe/rename_tb.cpp (CCV_CHECK_RENAME, its own, as the
   // free lists keep CCV_CHECK for theirs): Rename 1's reads, which only
@@ -283,7 +296,8 @@ module ooe_rename #(
   input  logic              ctl_noprv,      // ooe_rendep's G-1 hits dropped from prv_dep (OA-496)
   input  logic              ctl_pwd,        // the pending group's valid dropped from the reads (pw-drop, OA 509)
   input  logic              ctl_pnl,        // Rename 2's register skips every other group (pn-late, pn_bound)
-  input  logic              ctl_posk        // the reads ignore the captured group every other cycle (po-skip, po_seen, OA 523)
+  input  logic              ctl_posk,       // the reads ignore the captured group every other cycle (po-skip, po_seen, OA 523)
+  input  logic              ctl_pst         // Rename 2's MIU ports 0 and 1 swap payloads (port-steer, piece (a))
 `endif
 );
 
@@ -752,25 +766,29 @@ module ooe_rename #(
   // each lane's new names and its old destinations' (u_ren1nr's reads 3
   // and 1).
   logic [S-1:0]    f_sl_cq01h;
-  logic [R*4-1:0]  f_x_cq02h, f_w_cq02h;
   logic [R*GW-1:0] f_gold_cq03h;
   logic [R*PW-1:0] f_pold_cq03h;
+  logic [R*3*GW-1:0] f_src_cq03h;
+  logic [R*3*PW-1:0] f_prd_cq03h;
   for (genvar s = 0; s < S; s++) begin : g_fsl
     assign f_sl_cq01h[s] = hv_cq01h[s * H];
   end
   for (genvar l = 0; l < R; l++) begin : g_fl
-    assign f_x_cq02h[l * 4 +: 4]     = l_x_cq02h[l * XL +: 4];
-    assign f_w_cq02h[l * 4 +: 4]     = l_w_cq02h[l * 10 + 6 +: 4];
+    assign f_src_cq03h[l * 3 * GW +: 3 * GW] = r_g_cq03h[l * 4 * GW +: 3 * GW];
+    assign f_prd_cq03h[l * 3 * PW +: PW]       = r_p_cq03h[(l * 4 + 0) * PW +: PW];
+    assign f_prd_cq03h[(l * 3 + 1) * PW +: 2 * PW] = r_p_cq03h[(l * 4 + 2) * PW +: 2 * PW];
     assign f_gold_cq03h[l * GW +: GW] = r_g_cq03h[(l * 4 + 3) * GW +: GW];
     assign f_pold_cq03h[l * PW +: PW] = r_p_cq03h[(l * 4 + 1) * PW +: PW];
   end
-  ooe_ren2 #(.S(S), .R(R), .GW(GW), .GR(GR), .PW(PW), .LC(LC), .NS(NS), .FR(FR)) u_ren2 (
+  ooe_ren2 #(.S(S), .R(R), .GW(GW), .GR(GR), .PW(PW), .LC(LC), .NS(NS), .FR(FR), .XL(XL)) u_ren2 (
     .ooe_core_clk, .ooe_rst_r00h, .sl_l_cq00h(f_sl_cq01h),
     .v_cq01h(l_v_cq02h), .slot_cq01h(l_slot_cq02h), .dst_cq01h(l_dst_cq02h), .gwe_cq01h(l_gwe_cq02h),
     .pdst_cq01h(l_pdst_cq02h), .pwe_cq01h(l_pwe_cq02h), .br_cq01h(l_br_cq02h), .ckpt_cq01h(l_ckpt_cq02h),
-    .x_cq01h(f_x_cq02h), .w_cq01h(f_w_cq02h), .lc_cq01h(lane_c_cq02h),
+    .x_cq01h(l_x_cq02h), .w_cq01h(l_w_cq02h), .lc_cq01h(lane_c_cq02h),
     .gname_cq02h(r_gname_cq03h), .gold_cq02h(f_gold_cq03h), .pname_cq02h(r_pname_cq03h), .pold_cq02h(f_pold_cq03h),
     .fill_cq02h(c_fl_cq03h),
+    .src_cq02h(f_src_cq03h), .prd_cq02h(f_prd_cq03h), .swarp_cq02h(swarp_cq03h), .sctaid_cq02h(sctaid_cq03h),
+    .swic_cq02h(swic_cq03h), .pay_cq04h(pay_cq05h), .home_cq03h(home_cq04h),
     .fl_l_cq02h(fl_l_cq03h), .fl_brl_cq02h(fl_brl_cq03h), .fl_v_cq03h(fl_v_cq04h), .fl_m_cq03h(fl_m_cq04h),
     .fl_mem_cq03h(fl_mem_cq04h), .fl_rs_cq03h(fl_rs_cq04h), .fl_gwe_cq03h(fl_gwe_cq04h), .fl_dst_cq03h(fl_dst_cq04h),
     .fl_gname_cq03h(fl_gname_cq04h), .fl_gold_cq03h(fl_gold_cq04h), .fl_gsec_cq03h(fl_gsec_cq04h),
@@ -779,7 +797,11 @@ module ooe_rename #(
     .fl_ckpt_cq03h(fl_ckpt_cq04h), .fl_ptaken_cq03h(fl_ptaken_cq04h), .fl_ret_cq03h(fl_ret_cq04h),
     .fl_gmask_cq03h(fl_gmask_cq04h), .fl_pcn_cq04h(fl_pcn_cq05h), .fl_tgt_cq04h(fl_tgt_cq05h),
     .fl_pchi_cq03h(fl_pchi_cq04h), .fl_gnsec_cq03h(fl_gnsec_cq04h), .fl_palloc_cq03h(fl_palloc_cq04h),
-    .fl_store_cq03h(fl_store_cq04h));
+    .fl_store_cq03h(fl_store_cq04h)
+`ifdef CCV_CHECK_RENAME
+    , .ctl_pst
+`endif
+    );
   // -- Rename's counters (slice 7b; OI-73, OI-74, OI-75; OA's revs 207, 208, 213-216)
   // The takes reach the counters a cycle late, from the Rename 1 register:
   // each class's take and each slot's names, one-hot. Each counter is
@@ -886,12 +908,34 @@ module ooe_rename #(
   // held; down by its names, up by its frees). Each takes its lagged take.
   // Clocked while a take is registered, a free list counts a free, or
   // ooe_rs's free lead came (its flop); the pool registers likewise.
-  function automatic logic [$clog2(F+1)-1:0] th_count(input logic [F-1:0] t);
-    logic [$clog2(F+1)-1:0] n;
-    n = '0;
-    for (int i = 0; i < F; i++) n = n + $clog2(F+1)'(t[i]);
-    th_count = n;
+  // A class's confirmations, counted to F as a thermometer (bit k: more
+  // than k), by a tree of saturating merges: a pair's bit k is either's,
+  // or a's bit i with b's bit k-1-i.
+  function automatic logic [F-1:0] th_merge(input logic [F-1:0] a, input logic [F-1:0] b);
+    logic [F-1:0] c;
+    for (int k = 0; k < F; k++) begin
+      c[k] = a[k] | b[k];
+      for (int i = 0; i < k; i++) c[k] = c[k] | (a[i] & b[k - 1 - i]);
+    end
+    th_merge = c;
   endfunction
+  function automatic logic [F-1:0] sat_th(input logic [N-1:0] v, input int lo, input int hi);
+    logic [N*F-1:0] t;
+    t = '0;
+    for (int i = lo; i < hi; i++) t[i * F] = v[i];
+    for (int w = 1; w < N; w = w * 2)
+      for (int i = lo; i + w < hi; i = i + 2 * w)
+        t[i * F +: F] = th_merge(t[i * F +: F], t[(i + w) * F +: F]);
+    sat_th = t[lo * F +: F];
+  endfunction
+  logic [N-1:0] cf_cq01h;                   // this cycle's confirmations, ooe_rs's (ooe_conf)
+  logic [F-1:0] fpr_cq01h, fpm_cq01h;       // their counts, to F, per class
+  always_comb begin
+    for (int i = 0; i < N; i++) cf_cq01h[i] = ooe_conf(cn_cq01h[i] | cy_cq01h[i], 1'b1, fin_cq01h[i], cy_cq01h[i]);
+    fpr_cq01h = sat_th(cf_cq01h, 0, NR);
+    fpm_cq01h = sat_th(cf_cq01h, NR, N);
+  end
+  `CCV_ASSERT(cn_cy_apart, (cn_cq01h & cy_cq01h) == '0)
   // Saturated at XM for a pool register.
   function automatic logic [LX-1:0] sat_x(input logic [CG:0] v);
     sat_x = $signed(v) < 0 ? '0 : (v > (CG+1)'(XM) ? LX'(XM) : LX'(v));
@@ -908,17 +952,6 @@ module ooe_rename #(
   logic [S*HW-1:0] ufg_cq04h, ucg_cq04h, ufp_cq04h, ucp_cq04h;            // floor and ceiling remainders, GPR and predicate
   logic [S*HW-1:0] ufg_nx_cq03h, ucg_nx_cq03h, ufp_nx_cq03h, ucp_nx_cq03h;
   logic [4*LX-1:0] bx_nx_cq03h;
-  // Each slot's remainders at the next edge: down by its lagged names, up
-  // by its frees.
-  // Each counter's next value.
-  function automatic logic [CR-1:0] rc_nx(input logic [CR-1:0] c, input logic [F-1:0] fp, input logic [LRF-1:0] fl,
-                                          input logic [R:0] tq);
-    rc_nx = c + CR'(th_count(fp)) + CR'(fl) - CR'(oh_val(tq));
-  endfunction
-  function automatic logic [CM-1:0] mc_nx(input logic [CM-1:0] c, input logic [F-1:0] fp, input logic [LMF-1:0] fl,
-                                          input logic [R:0] tq);
-    mc_nx = c + CM'(th_count(fp)) + CM'(fl) - CM'(oh_val(tq));
-  endfunction
   // The names above every floor: the names no slot holds less its floor
   // still unspent. Every allocated name is a slot's, so the free names,
   // lagged, are the pool less every slot's lagged held, and the two terms
@@ -960,15 +993,58 @@ module ooe_rename #(
                              : pool_ops(ufp_cq04h, k_less(tqo_p_cq03h, NP - S * (AP + FLP)));
     ccv_common_csa #(.N(S + 1), .W(CG + 1)) u_pool (.op(op_cq04h), .sum(sum_cq04h), .pair(pr_cq04h));
   end
+  // The RS counters' prompt count arrives last (ooe_wake's fin through the
+  // thermometer), so each counter's next value, and its pool register's, is
+  // formed for every count 0..F from the rest, and the thermometer selects
+  // one (a carry-select on the count; OA-645 (c)).
+  function automatic logic [F:0] th_oh(input logic [F-1:0] t);
+    logic [F:0] o;
+    o[0] = !t[0];
+    for (int k = 1; k < F; k++) o[k] = t[k - 1] & !t[k];
+    o[F] = t[F - 1];
+    th_oh = o;
+  endfunction
+  logic [F:0] fsr_cq02h, fsm_cq02h;       // the counts, one-hot
+  // rs_free_lag 1 (OA 650): the counters take the prompt count an edge
+  // after the frees, as ooe_rs's registered pick sees them, so it comes
+  // from a register (fq), clocked with the frees' lead and an edge more to
+  // clear.
+  logic         rsf_en_cq01h;
+  logic [F-1:0] fqr_cq02h, fqm_cq02h;
+  logic         fqv_cq02h;
+  always_ff @(posedge ooe_core_clk) begin
+    if (rst_r01h) begin
+      fqr_cq02h <= '0;
+      fqm_cq02h <= '0;
+      fqv_cq02h <= 1'b0;
+    end else if (rsf_en_cq01h || fqv_cq02h) begin
+      fqr_cq02h <= fpr_cq01h;
+      fqm_cq02h <= fpm_cq01h;
+      fqv_cq02h <= fpr_cq01h[0] || fpm_cq01h[0];
+    end
+  end
+  assign fsr_cq02h = th_oh(fqr_cq02h);
+  assign fsm_cq02h = th_oh(fqm_cq02h);
+  // A counter's next value, or its pool register's (px), at the count fs
+  // selects.
+  function automatic logic [CG:0] rs_sel(input logic [CG:0] c, input logic [CG:0] fl, input logic [R:0] tq,
+                                         input logic [F:0] fs, input logic px);
+    logic [CG:0] x, v;
+    x = '0;
+    for (int k = 0; k < F + 1; k++) begin
+      v = c + fl - (CG+1)'(oh_val(tq)) + (CG+1)'(k);
+      x = x | ({(CG + 1){fs[k]}} & (px ? (CG+1)'(sat_x(v)) : v));
+    end
+    rs_sel = x;
+  endfunction
   always_comb begin
-    rcl_nx_cq03h = rc_nx(rcl_cq04h, fpr_cq01h, flr_cq01h, tq_r_cq03h);
-    mcl_nx_cq03h = mc_nx(mcl_cq04h, fpm_cq01h, flm_cq01h, tq_m_cq03h);
+    rcl_nx_cq03h = CR'(rs_sel((CG+1)'(rcl_cq04h), (CG+1)'(flr_cq01h), tq_r_cq03h, fsr_cq02h, 1'b0));
+    mcl_nx_cq03h = CM'(rs_sel((CG+1)'(mcl_cq04h), (CG+1)'(flm_cq01h), tq_m_cq03h, fsm_cq02h, 1'b0));
     // The pool registers: RS room; names less every slot's floor owed,
-    // from held before last cycle's takes (OI-74 (iii)), and less the older
-    // take (OI-76). Each from the
-    // counters' next values, formed again here (synthesis shares them).
-    bx_nx_cq03h[0 * LX +: LX] = sat_x((CG+1)'(rc_nx(rcl_cq04h, fpr_cq01h, flr_cq01h, tq_r_cq03h)));
-    bx_nx_cq03h[1 * LX +: LX] = sat_x((CG+1)'(mc_nx(mcl_cq04h, fpm_cq01h, flm_cq01h, tq_m_cq03h)));
+    // from held before last cycle's takes (OI-74 (iii)), and less the
+    // older take (OI-76).
+    bx_nx_cq03h[0 * LX +: LX] = LX'(rs_sel((CG+1)'(rcl_cq04h), (CG+1)'(flr_cq01h), tq_r_cq03h, fsr_cq02h, 1'b1));
+    bx_nx_cq03h[1 * LX +: LX] = LX'(rs_sel((CG+1)'(mcl_cq04h), (CG+1)'(flm_cq01h), tq_m_cq03h, fsm_cq02h, 1'b1));
     bx_nx_cq03h[2 * LX +: LX] = sat_x(g_pool[0].sum_cq04h);
     bx_nx_cq03h[3 * LX +: LX] = sat_x(g_pool[1].sum_cq04h);
   end
@@ -1007,12 +1083,12 @@ module ooe_rename #(
     ccv_common_csa #(.N(4), .W(HW)) u_fp (.op(pop_cq04h), .sum(ufp_nx_cq03h[s * HW +: HW]), .pair(fpp_cq03h));
     ccv_common_csa #(.N(4), .W(HW)) u_cp (.op(cpop_cq04h), .sum(ucp_nx_cq03h[s * HW +: HW]), .pair(cpp_cq03h));
   end
-  logic rsf_en_cq01h, cnt_en_cq03h;
+  logic cnt_en_cq03h;
   always_ff @(posedge ooe_core_clk) begin
     if (rst_r01h) rsf_en_cq01h <= 1'b0;
     else          rsf_en_cq01h <= rsf_l_cq00h;
   end
-  assign cnt_en_cq03h = tq_nz_cq03h || rsf_en_cq01h || gfsp_cq03h != '0 || pfsp_cq03h != '0;
+  assign cnt_en_cq03h = tq_nz_cq03h || rsf_en_cq01h || fqv_cq02h || gfsp_cq03h != '0 || pfsp_cq03h != '0;
   // The RS pool registers are formed from the counters' next values, so
   // they are clocked with them. The names' are formed from the remainders
   // as they stand, less the older take: clocked while a names' take is

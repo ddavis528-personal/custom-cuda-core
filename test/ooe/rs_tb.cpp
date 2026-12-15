@@ -38,6 +38,9 @@
 // clearing: a valid row that kept a freed entry's bit differs. Every valid
 // entry's kind and class (ooe_wake's, OA re:OI-104) are compared with what
 // its allocation drove; control no-kind drives none, and must be caught.
+// Control first-cycle-issue grants, to the issue register, an entry
+// allocated at the last edge, whose payload (a cycle after its request,
+// OA-643 (A)) has not landed: pay_landed must catch it.
 //
 // C9h (OA rev 372; the model's cmpl_split 8): an entry an L1 hit's
 // confirmation frees stays off rename's row mask, so a row allocated at
@@ -102,7 +105,7 @@ void rsConfig(Config &c) {
 
 namespace {
 #ifndef RS_PW
-#define RS_PW 1   // ooe_rs's PW as built (cg-build.sh builds the unit's 176)
+#define RS_PW 1   // ooe_rs's PW as built (cg-build.sh builds the unit's 182, ooe_pl.svh's OOE_PL_EW)
 #endif
 #ifndef RS_SA
 #define RS_SA 4    // ooe_rs's SA and D as built (the defaults)
@@ -118,6 +121,8 @@ constexpr unsigned MT = 6;   // the model's rob_tag index bits (ccv::prov::kWRob
 std::unique_ptr<VerilatedContext> ctx;
 std::unique_ptr<Vooe_rs> dut;
 std::string control;
+// Each port's payload, driven a cycle after its request (OA-643 (A)).
+std::vector<uint8_t> pay_pend;
 uint64_t current = 0;
 std::vector<uint8_t> hcol;        // the column flags' reference
 std::vector<uint8_t> kref;        // each entry's kind and class as allocated: the reference
@@ -141,7 +146,7 @@ uint16_t homeSlot(unsigned res) {
 
 struct Snap {
   std::vector<unsigned> ralloc, cidx;   // allocations in order; the entries completing
-  std::vector<uint8_t> rfree, hfree, grant, valid, dep, code, prod, fin, iss, wtl3, msd, cfin, sqf, pend;
+  std::vector<uint8_t> rfree, hfree, grant, valid, dep, code, prod, fin, iss, wtl3, msd, cfin, sqf, pend, conf, pcf;
   std::vector<uint8_t> kc;              // each entry's {class, kind} as ooe_wake's timers take it
   std::vector<uint16_t> home;           // and its issue slot, one-hot (RA-39 (c); trio_tb checks the payload)
   bool sq = false, cmpl = false, codes = false;
@@ -160,7 +165,7 @@ Snap empty() {
   Snap y;
   y.rfree.assign(N, 0); y.pend.assign(N, 0); y.hfree.assign(N, 0); y.grant.assign(N, 0); y.valid.assign(N, 0); y.dep.assign(N * N, 0);
   y.code.assign(N * N, 0); y.prod.assign(N, 0); y.fin.assign(N, 0); y.iss.assign(N, 0); y.wtl3.assign(N, 0);
-  y.msd.assign(N, 0); y.cfin.assign(N, 0); y.sqf.assign(N, 0); y.kc.assign(N, 0); y.home.assign(N, 0);
+  y.msd.assign(N, 0); y.cfin.assign(N, 0); y.sqf.assign(N, 0); y.conf.assign(N, 0); y.pcf.assign(N, 0); y.kc.assign(N, 0); y.home.assign(N, 0);
   y.alb.assign(SA, 0); y.sqm.assign(SA * D, 0);
   return y;
 }
@@ -215,6 +220,8 @@ Snap snapCycle(const Core &c) {
     y.msd[i] = i < w.hop_msd.size() && w.hop_msd[i];
     y.cfin[i] = i < w.cf_fin.size() && w.cf_fin[i];
     y.sqf[i] = w.rfree[i] && !(i < w.conf.size() && w.conf[i]);
+    y.conf[i] = w.rfree[i] && i < w.conf.size() && w.conf[i];
+    y.pcf[i] = y.conf[i] || (w.rfree[i] && i < w.sqcf.size() && w.sqcf[i]);   // rename's count: a squash's free of an entry confirming now too
     if (i < w.cmpl.size() && w.cmpl[i]) { y.cmpl = true; y.cidx.push_back(i); }
     for (unsigned j = 0; j != N; ++j) {
       y.dep[i * N + j] = c.depBit(i, j);
@@ -226,7 +233,7 @@ Snap snapCycle(const Core &c) {
 std::vector<Snap> hist;           // the snapshots not yet driven, oldest first, and the one before
 unsigned long long prev = 0;   // cells on the group granted at the last edge (prv_dep)
 unsigned long long cycles = 0, cores = 0, allocs = 0, group = 0, frees = 0, reuse = 0, rows = 0, cells = 0,
-                   stale = 0, mismatches = 0, held_cols = 0;
+                   stale = 0, mismatches = 0, held_cols = 0, lates = 0;
 
 template <typename T> void setBit(T &w, unsigned i, bool v) {
   if constexpr (sizeof(T) <= 8) {
@@ -328,6 +335,8 @@ void hook(const Core &c) {
     clearAll(dut->sqf_cq01h, N);
     clearAll(dut->msd_cq01h, N);
     clearAll(dut->cfin_cq01h, N);
+    clearAll(dut->pay_cq02h, P * PW);
+    pay_pend.assign(P * PW, 0);
     driveLeads(nullptr, nullptr);
     clearAll(dut->cmpl_idx_cq00h, NCL * W);
     dut->ooe_rst_r00h = 1;
@@ -357,7 +366,11 @@ void hook(const Core &c) {
   clearAll(dut->akind_cq01h, 2 * P);
   clearAll(dut->acls_cq01h, 3 * P);
   clearAll(dut->home_cq01h, P * 9);
-  clearAll(dut->pay_cq01h, P * PW);
+  // The payload of the last edge's allocations, a cycle after its request.
+  clearAll(dut->pay_cq02h, P * PW);
+  for (unsigned b = 0; b != P * PW; ++b)
+    if (pay_pend[b]) setBit(dut->pay_cq02h, b, true);
+  pay_pend.assign(P * PW, 0);
   clearAll(dut->tg_cq01h, P * (LSA + LR));
   clearAll(dut->alo_cq01h, SA * D);
   // The squash's decode: the entries valid now (a - 1's) whose ROB entry
@@ -402,7 +415,7 @@ void hook(const Core &c) {
       uint64_t x = 0x9e3779b97f4a7c15ull * (allocs + 1);
       for (unsigned b = 0; b != PW; ++b) {
         if (b % 64 == 0) { x ^= x >> 31; x *= 0xbf58476d1ce4e5b9ull; x ^= x >> 29; }
-        setBit(dut->pay_cq01h, p * PW + b, (x >> (b % 64)) & 1u);
+        pay_pend[p * PW + b] = (x >> (b % 64)) & 1u;
       }
     }
     const unsigned k = control == "no-kind" ? 0u : y.kc[e];
@@ -457,6 +470,24 @@ void hook(const Core &c) {
     setBit(dut->fin_cq00h, j, control != "no-fin" && y.fin[j]);
     setBit(dut->gnt_cq01h, j, y.grant[j]);
   }
+  // Control first-cycle-issue: an entry allocated at the last edge granted
+  // now, alone, to the issue register, before its payload lands
+  // (pay_landed). Its lead is driven a cycle ahead, as ooe_sched's, in
+  // each cycle that allocates, so the grant is checked.
+  static bool fci_l = false;
+  dut->gnt_l_cq01h = 0;
+  if (control == "first-cycle-issue") {
+    if (fci_l)
+      for (unsigned j = 0; j != N; ++j)
+        if (port_prev[j] >= 0) {
+          clearAll(dut->gnt_cq01h, N);
+          setBit(dut->gnt_cq01h, j, true);
+          break;
+        }
+    fci_l = false;
+    for (unsigned j = 0; j != N; ++j) fci_l = fci_l || port_of[j] >= 0;
+    dut->gnt_l_cq01h = fci_l;
+  }
   // The completions arriving with this edge's valid flop: a + 1's.
   drivePayload(n1);
   driveLeads(&n1, &n2);
@@ -501,6 +532,30 @@ void hook(const Core &c) {
     if (y.hfree[j]) { ++held_cols; continue; }   // C9h: a row may name it until the next edge
     if (h != bool(hcol[j])) fail("column flag differs", j, 0, h, hcol[j]);
   }
+  // Rename's late counts (OA-644 (A)), registered at the edge: each
+  // class's frees in the cycle less its confirmations, at most 4 (TI-19's
+  // cap; control late-cap takes 3).
+  {
+    const unsigned cap = control == "late-cap" ? 3u : 4u;
+    // rs_late_lag (OA-645 L1): two registered stages, so the count at this
+    // edge is the last cycle's frees.
+    const Snap &ly = c.config().rs_late_lag ? pm : y;
+    unsigned fr[2] = {}, cf[2] = {};
+    for (unsigned i = 0; i != N; ++i) { fr[i >= NR] += ly.rfree[i]; cf[i >= NR] += ly.pcf[i]; }
+    const unsigned want[2] = {fr[0] - std::min(cf[0], cap), fr[1] - std::min(cf[1], cap)};
+    const unsigned got[2] = {unsigned(dut->flr_o_cq02h), unsigned(dut->flm_o_cq02h)};
+    for (unsigned k = 0; k != 2; ++k) {
+      lates += want[k];
+      if (got[k] != want[k]) {
+        fail("late free count differs", k, 0, got[k], want[k]);
+        if (std::getenv("RS_DEBUG"))
+          for (unsigned i = k ? NR : 0; i != (k ? N : NR); ++i)
+            if (y.rfree[i] || y.conf[i] || y.iss[i] || y.hfree[i])
+              std::fprintf(stderr, "  e%u rfree %u conf %u sqf %u hfree %u iss %u cfin %u prod %u valid %u\n", i, y.rfree[i],
+                           y.conf[i], y.sqf[i], y.hfree[i], y.iss[i], y.cfin[i], y.prod[i], y.valid[i]);
+      }
+    }
+  }
   // After it: the valid bits and every valid row.
   for (unsigned i = 0; i != N; ++i) {
     // valid_out is the scheduler's: an entry waiting on its squash's free
@@ -537,6 +592,12 @@ int main(int argc, char **argv) {
   std::string vcd;
   if (cg.parse(argc, argv, vcd)) CgRun::prepare(*ctx);
   dut = std::make_unique<Vooe_rs>(ctx.get());
+#ifdef RS_CHECK   // the CCV_CHECK_RS build (run-rtl.sh) has the control port; check-cg's has not
+  // free1 (OA 650): allocation at free+1; ooe_rs's free2 must fire.
+  dut->ctl_free1 = control == "free1";
+  // rank (OA 657): every class's last grant count read as 0; pick_split must fire.
+  dut->ctl_rank = control == "rank";
+#endif
   if (cg.on()) cg.open(*dut, vcd);
   // The directed tests in the ordinary run; a scenario is the random tests'.
   const int model_fails = (cg.on() ? 0 : ooeTestDirectedHookedWith(hook, rsConfig)) + cg.run(seeds, nullptr, hook, rsConfig);
@@ -544,9 +605,9 @@ int main(int argc, char **argv) {
   dut->final();
   std::printf("rs_tb control=%s seeds=%u cores=%llu cycles=%llu allocs=%llu in-group=%llu frees=%llu "
               "same-edge=%llu rows=%llu cells=%llu stale=%llu kinds=%llu held-cols=%llu tag-cores=%llu tagged=%llu decoded=%llu "
-              "wake-frees=%llu mismatches=%llu model_failures=%d\n",
+              "wake-frees=%llu lates=%llu mismatches=%llu model_failures=%d\n",
               control.empty() ? "none" : control.c_str(), seeds, cores, cycles, allocs, group, frees, reuse,
-              rows, cells, stale, kinds, held_cols, tag_cores, tagged, decoded, sqf_os, mismatches, model_fails);
+              rows, cells, stale, kinds, held_cols, tag_cores, tagged, decoded, sqf_os, lates, mismatches, model_fails);
   const int rc = mismatches || model_fails ? 1 : 0;
   dut.reset();
   ctx.reset();

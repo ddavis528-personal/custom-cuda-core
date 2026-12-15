@@ -24,12 +24,13 @@ case "$unit" in
     vl ooe_wake "${g//,/ }" "${d//,/ }" "$PWD/rtl/generated/ccv_params_pkg.sv" "$PWD/rtl/ooe/ooe_wake.sv" "$PWD/rtl/ooe/ooe_confirm.sv" \
       "$PWD/test/ooe/wake_tb.cpp" ;;
   ooe_age_rcu|ooe_age_miu)
-    if [ "$unit" = ooe_age_rcu ]; then cls=0 na=$n_rcu; else cls=1 na=$n_miu; fi
-    vl ooe_age "-GN=$na -GA=$width" "-DAGE_N=$na -DAGE_A=$width -DAGE_CLS=$cls" \
+    if [ "$unit" = ooe_age_rcu ]; then cls=0 na=$n_rcu off=0; else cls=1 na=$n_miu off=$n_rcu; fi
+    wi=$(python3 -c "import math; print(math.ceil(math.log2($n)))")   # ooe_rs's entry index
+    vl ooe_age "-GN=$na -GA=$width -GOFF=$off -GWI=$wi" "-DAGE_N=$na -DAGE_A=$width -DAGE_CLS=$cls -DAGE_OFF=$off -DAGE_WI=$wi" \
       "$PWD/rtl/ooe/ooe_age.sv" "$PWD/test/ooe/age_tb.cpp" ;;
   ooe_rs)
     nc=$(python3 -c "import json; print(next(c['rate'] for c in json.load(open('schema/interfaces.json'))['channels'] if c['name'] == 'ccv_miu_ooe_cmpl'))")
-    vl ooe_rs "--trace-max-width 16384 -GN=$n -GNR=$n_rcu -GA=$width -GNC=$nc -GPW=176" "-DRS_N=$n -DRS_NR=$n_rcu -DRS_A=$width -DRS_NC=$nc -DRS_PW=176" \
+    vl ooe_rs "--trace-max-width 16384 -GN=$n -GNR=$n_rcu -GA=$width -GNC=$nc -GPW=182" "-DRS_N=$n -DRS_NR=$n_rcu -DRS_A=$width -DRS_NC=$nc -DRS_PW=182" \
       "$PWD/rtl/ooe/ooe_rs.sv" "$PWD/test/ooe/rs_tb.cpp" ;;
   ooe_cmcap)
     nc=$(python3 -c "import json; print(next(c['rate'] for c in json.load(open('schema/interfaces.json'))['channels'] if c['name'] == 'ccv_miu_ooe_cmpl'))")
@@ -39,8 +40,8 @@ case "$unit" in
   ooe_decq)
     slots=$(val CCV_TIER1_WARPS) dq=$(val CCV_P_DECQ) dqw=$(val CCV_P_DECQ_WARP_MAX)
     uops=$(python3 -c "import json; print(next(c['rate'] for c in json.load(open('schema/interfaces.json'))['channels'] if c['name'] == 'ccv_dec_ooe_uop'))")
-    vl ooe_decq "-GS=$slots -GQ=$dq -GD=$dqw -GE=$uops -GR=$width -GP=220 -GPA=9 -GPX=17 -GPF=118 -GPK=16" \
-      "-DDQ_S=$slots -DDQ_Q=$dq -DDQ_D=$dqw -DDQ_E=$uops -DDQ_R=$width -DDQ_P=220 -DDQ_PA=9 -DDQ_PX=17 -DDQ_PF=118 -DDQ_PK=16" \
+    vl ooe_decq "-GS=$slots -GQ=$dq -GD=$dqw -GE=$uops -GR=$width -GP=220 -GPA=9 -GPX=17 -GPF=131 -GPK=16" \
+      "-DDQ_S=$slots -DDQ_Q=$dq -DDQ_D=$dqw -DDQ_E=$uops -DDQ_R=$width -DDQ_P=220 -DDQ_PA=9 -DDQ_PX=17 -DDQ_PF=131 -DDQ_PK=16" \
       "$PWD/rtl/ooe/ooe_decq.sv" "$PWD/test/ooe/decq_tb.cpp" ;;
   ooe_decrx)
     slots=$(val CCV_TIER1_WARPS) ep=$(val CCV_P_W_FETCH_EPOCH)
@@ -111,7 +112,9 @@ case "$unit" in
     # the unit's scope is u_rename. Sectioned, as ooe_rename's default (NS 4,
     # OA rev 273).
     read -r g d < <(RENAME_SECTIONS=1 python3 test/ooe/rename-params.py)
-    vl ooe_rename_tb "-DCCV_CHECK_RENAME -DCCV_CHECK_RAT ${g//,/ }" "${d//,/ }" "$PWD/rtl/ooe/ooe_rat.sv" "$PWD/rtl/ooe/ooe_go.sv" \
+    adir=$(cd "$dir" && pwd)
+    python3 test/ooe/pl-fields.py "$adir/pl_fields.h"
+    vl ooe_rename_tb "-DCCV_CHECK_RENAME -DCCV_CHECK_RAT ${g//,/ }" "${d//,/ } -I$adir" "$PWD/rtl/ooe/ooe_rat.sv" "$PWD/rtl/ooe/ooe_go.sv" \
       "$PWD/rtl/common/ccv_common_csa.sv" "$PWD/rtl/ooe/ooe_freelist.sv" "$PWD/rtl/ooe/ooe_headrd.sv" "$PWD/rtl/ooe/ooe_ren1.sv" \
       "$PWD/rtl/ooe/ooe_ren1n.sv" "$PWD/rtl/ooe/ooe_rendep.sv" "$PWD/rtl/ooe/ooe_prodmap.sv" "$PWD/rtl/ooe/ooe_ren2.sv" "$PWD/rtl/ooe/ooe_rename.sv" "$PWD/test/ooe/ooe_rename_tb.sv" \
       "$PWD/test/ooe/rename_tb.cpp" ;;

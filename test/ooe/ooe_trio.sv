@@ -76,7 +76,7 @@ module ooe_trio #(
   input  logic              alloc_cq02h,
   input  logic [N-1:0]      vel_cq03h,
   input  logic [N-1:0]      siss_cq03h,
-  input  logic [N*N-1:0]    sdep_cq03h,
+  input  logic [N-1:0]      semp_cq03h,
   input  logic [N*LS-1:0]   sslot_cq03h,
   input  logic [N*9-1:0]    res_cq03h,
   input  logic [NR-1:0]     ret_cq03h,
@@ -112,7 +112,13 @@ module ooe_trio #(
   output logic [N-1:0]      iss_cq02h,
   output logic [N-1:0]      miss_cq02h,
   output logic [N-1:0]      fin_cq02h,
-  output logic [N-1:0]      msd_cq02h
+  output logic [N-1:0]      msd_cq02h,
+  // ooe_rs's credits for rename (OA-644 (A)): rs_tb checks them.
+  output logic [N-1:0]      cn_cq02h,
+  output logic [N-1:0]      cy_cq02h,
+  output logic [$clog2(NR+1)-1:0]   flr_cq02h,
+  output logic [$clog2(N-NR+1)-1:0] flm_cq02h,
+  output logic              rsf_l_cq02h
 );
   logic [N-1:0]      grant_w;
   logic              gnt_l;    // ooe_sched's grant register's enable, ooe_rs's issue register's lead
@@ -132,7 +138,13 @@ module ooe_trio #(
   /* verilator lint_off UNUSEDSIGNAL */
   logic [N-1:0] rs_sqf_nc;
   logic         rs_sqfl_nc;
+  logic [N-1:0]   rs_vel_nc, rs_emp_nc;   // piece (b): the top's sched inputs (ccv_ooe)
+  logic [N*2-1:0] rs_slot_nc;
+  logic           rs_alloc_nc;
   /* verilator lint_on UNUSEDSIGNAL */
+  // The payload a cycle after its request (OA-643 (A)), as rename sends it.
+  logic [P*PW-1:0] pay_cq02h;
+  always_ff @(posedge ooe_core_clk) pay_cq02h <= pay_cq01h;
   ooe_rs #(.N(N), .NR(NR), .A(A), .NC(NC), .PW(PW), .LW(LW), .K(K)) u_rs (
     .ooe_core_clk(ooe_core_clk), .ooe_rst_r00h(ooe_rst_r00h),
     .req_l_cq00h(req_l_cq00h), .req_cq01h(req_cq01h), .row_prod_cq01h(row_prod_cq01h),
@@ -146,10 +158,13 @@ module ooe_trio #(
     .gnt_v_cq03h(gnt_v_cq03h), .gnt_idx_cq03h(gnt_idx_cq03h), .valid_out_cq02h(valid_cq02h),
     .dep_cq02h(dep_cq02h), .code_cq02h(code), .prod_o_cq02h(prod_o), .hcol_cq02h(hcol),
     .kind_o_cq02h(kind_w), .cls_o_cq02h(cls_w),
-    .pay_cq01h(pay_cq01h), .lead_cq01h(lead_cq01h), .home_cq01h(home_cq01h), .gnt_l_cq01h(gnt_l),
+    .pay_cq02h(pay_cq02h), .lead_cq01h(lead_cq01h), .home_cq01h(home_cq01h), .gnt_l_cq01h(gnt_l),
     .hq_cq02h(rs_hq), .lq_cq02h(rs_lq), .pq_cq02h(rs_pq),
     .tg_cq01h('0), .alo_cq01h('0), .sq_e_cq00h('0), .sqm_cq01h('0),   // no squash decode: rs_tb's
-    .sqf_o_cq02h(rs_sqf_nc), .sqf_l_cq01h(rs_sqfl_nc));
+    .sqf_o_cq02h(rs_sqf_nc), .sqf_l_cq01h(rs_sqfl_nc),
+    .cn_o_cq02h(cn_cq02h), .cy_o_cq02h(cy_cq02h), .flr_o_cq02h(flr_cq02h), .flm_o_cq02h(flm_cq02h),
+    .rsf_l_cq02h(rsf_l_cq02h),
+    .vel_o_cq02h(rs_vel_nc), .emp_o_cq02h(rs_emp_nc), .slot_o_cq02h(rs_slot_nc), .alloc_o_cq01h(rs_alloc_nc));
   // The RS read and the issue and payload registers, ooe_rcupl's and
   // ooe_mempl's since OA 435 (2)(3) (pl_tb checks those): the bench keeps
   // them here, the read through ooe_rsread and the registers clocked as
@@ -228,7 +243,7 @@ module ooe_trio #(
     .iss_cq02h(iss_cq02h), .slot_cq02h(slot_cq02h), .active_cq02h(active_cq02h), .copy_cq02h(copy_cq02h),
     .msd_cq02h(s_msd), .mis_cq02h(s_mis), .fin_cq02h(fin_cq02h), .prod_cq02h(prod_o), .wtl_cq02h(wtl), .wml_cq02h(s_wml),
     .alloc_cq02h(s_alloc),
-    .vel_cq03h(vel_cq03h), .siss_cq03h(siss_cq03h), .sdep_cq03h(sdep_cq03h), .sslot_cq03h(sslot_cq03h),
+    .vel_cq03h(vel_cq03h), .siss_cq03h(siss_cq03h), .semp_cq03h(semp_cq03h), .sslot_cq03h(sslot_cq03h),
     .res_cq03h(res_cq03h), .chas_cq03h(chas_cq03h), .cidx_cq03h(cidx_cq03h),
     .older_r_cq03h(older_r_cq03h), .older_m_cq03h(older_m_cq03h), .busy_cq03h(busy_cq03h),
     .block_cq03h(block_cq03h), .ret_cq03h(s_ret), .brk_cq03h(brk_cq03h), .mig_cq02h(s_mig), .cret_cq02h(cret_cq02h),

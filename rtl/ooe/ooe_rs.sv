@@ -80,6 +80,7 @@
 // register is clocked on the request leads; the valid copy with its class. The reset is flopped (RST-1).
 //===----------------------------------------------------------------------===//
 `include "ccv_assert.svh"
+`include "ooe_conf.svh"
 `define CCV_CLK ooe_core_clk
 `define CCV_RST rst_r01h
 module ooe_rs #(
@@ -88,6 +89,7 @@ module ooe_rs #(
   parameter int A  = 4,                  // allocation ports per class (CCV_ISSUE_WIDTH)
   parameter int NC = 4,                  // completions a cycle (ccv_miu_ooe_cmpl's rate)
   parameter int PW = 1,                  // payload bits an entry holds for its issue (RA-39 (c))
+  parameter int PT = 0,                  // 1: the payload's top bits are its ROB tag (ooe_ent_t's), this module's to write
   parameter int LW = 1,                  // its lead slice's bits (RA-31; OA's rev 343, (A))
   parameter int K  = 9,                  // issue slots (CCV_ISSUE_RESOURCES: S0-S3, P0-P3, R)
   parameter int SA = 4,                  // ROB slots (CCV_TIER1_WARPS), one ooe_rob_w each
@@ -100,7 +102,9 @@ module ooe_rs #(
   localparam int LR = (A > 1) ? $clog2(A) : 1,   // a port's rank among its slot's allocations
   localparam int TW = LSA + LR,          // a port's tag from rename: {slot, rank}
   localparam int TG = LSA + LD,          // a ROB entry: {slot, index}
-  localparam int TS = LSA + D            // a port's staged tag: {slot, entry one-hot}
+  localparam int TS = LSA + D,           // a port's staged tag: {slot, entry one-hot}
+  localparam int LRF = $clog2(NR + 1),   // a class's late free count (TI-19)
+  localparam int LMF = $clog2(N - NR + 1)
 ) (
   input  logic             ooe_core_clk,
   input  logic             ooe_rst_r00h,
@@ -137,10 +141,11 @@ module ooe_rs #(
   input  logic [SA*D-1:0]  alo_cq01h,
   input  logic [SA-1:0]    sq_e_cq00h,
   input  logic [SA*D-1:0]  sqm_cq01h,
-  // The payload (RA-39 (c)): each port's, with its request, and its issue
-  // slot, one-hot (the footprint's lowest resource: an RCU entry's S0-S3
-  // or R, an MIU entry's P0-P3).
-  input  logic [P*PW-1:0]  pay_cq01h,
+  // The payload (RA-39 (c)): each port's, a cycle after its request
+  // (OA-643 (A)), and its issue slot with the request, one-hot (the
+  // footprint's lowest resource: an RCU entry's S0-S3 or R, an MIU
+  // entry's P0-P3).
+  input  logic [P*PW-1:0]  pay_cq02h,
   input  logic [P*LW-1:0]  lead_cq01h,   // and its lead slice (RA-31's static fields)
   input  logic [P*K-1:0]   home_cq01h,
   input  logic             gnt_l_cq01h,  // ooe_sched's grant register may change at the next edge
@@ -164,7 +169,37 @@ module ooe_rs #(
   // Every entry a squash freed, sqf's and the decode's, for ooe_wake, a
   // cycle after the free, its own register, and its lead.
   output logic [N-1:0]     sqf_o_cq02h,
-  output logic             sqf_l_cq01h
+  output logic             sqf_l_cq01h,
+  // Rename's RS credit counters (TI-19, ren_credit 2; OA-644 (A)): the
+  // entries that confirm in this cycle whatever wake says (cn) and those
+  // that confirm if their result is final (cy, with ooe_wake's fin), each
+  // from a register of this module, which rename counts against its cap
+  // through ooe_conf as this module frees; last cycle's frees past that
+  // count, per class (flr, flm), registered; and the counters' lead, some
+  // entry free in this cycle or the next (rsf_l).
+  output logic [N-1:0]     cn_o_cq02h,
+  output logic [N-1:0]     cy_o_cq02h,
+  output logic [LRF-1:0]   flr_o_cq02h,
+  output logic [LMF-1:0]   flm_o_cq02h,
+  output logic             rsf_l_cq02h,
+  // ooe_sched's select terms and its lead (piece (b)): valid and past
+  // rename's stages, the MIU rows' emptiness (select reads no RCU row's:
+  // those read as empty), each entry's ROB slot, and a row written at
+  // this edge (the request leads' flops).
+  output logic [N-1:0]     vel_o_cq02h,
+  output logic [N-1:0]     emp_o_cq02h,
+  output logic [N*LSA-1:0] slot_o_cq02h,
+  output logic             alloc_o_cq01h
+`ifdef CCV_CHECK_RS
+  // rs_tb's control free1 (OA 650): allocation from this edge's valid bits,
+  // not the registered pick, so a free is taken at free+1 and free2 must fire.
+  ,
+  input  logic             ctl_free1,
+  // rs_tb's control rank (OA 657): the allocate cycle reads every class's
+  // last grant count as 0, so a candidate the last edge took is offered
+  // again; the pick assertion must fire.
+  input  logic             ctl_rank
+`endif
 );
 
   // The reset, flopped before any use (RST-1).
@@ -193,8 +228,10 @@ module ooe_rs #(
   endfunction
 
   // Each entry's free count below it, within its class [lo, lo + M): an
-  // inclusive prefix by a Sklansky tree, log2(M) levels of tadd, then
-  // shifted by one entry.
+  // inclusive prefix by a Kogge-Stone tree, log2(M) levels of tadd, then
+  // shifted by one entry. Kogge-Stone, not Sklansky: each node feeds two
+  // of the next level, where a Sklansky node feeds 2^l, and the fanout
+  // past 4 counts as depth (RA-33; OI, ooe_rs 32.3 NGD at L1).
   function automatic logic [N*A-1:0] below(input logic [N-1:0] av);
     logic [N*A-1:0] pf, nx, bl;
     int             lo, m, pos, src;
@@ -206,8 +243,8 @@ module ooe_rs #(
         lo  = (e < NR) ? 0 : NR;
         m   = (e < NR) ? NR : N - NR;
         pos = e - lo;
-        src = ((pos >> l) << l) - 1;
-        if (((pos >> l) & 1) == 1 && (1 << l) < m)
+        src = pos - (1 << l);
+        if (src >= 0 && (1 << l) < m)
           nx[e * A +: A] = tadd(pf[(lo + src) * A +: A], pf[e * A +: A]);
       end
       pf = nx;
@@ -218,6 +255,80 @@ module ooe_rs #(
     below = bl;
   endfunction
 
+  // below() at twice the width (OA 657): each entry's free count below it
+  // in its class, saturating at 2A, for the split pick.
+  function automatic logic [2*A-1:0] tadd2(input logic [2*A-1:0] a, input logic [2*A-1:0] b);
+    logic [2*A-1:0] c;
+    for (int k = 0; k < 2 * A; k++) begin
+      c[k] = a[k] || b[k];
+      for (int i = 0; i < k; i++) c[k] = c[k] || (a[i] && b[k - 1 - i]);
+    end
+    tadd2 = c;
+  endfunction
+  function automatic logic [N*2*A-1:0] below2(input logic [N-1:0] av);
+    logic [N*2*A-1:0] pf, nx, bl;
+    int               lo, m, pos, src;
+    pf = '0;
+    for (int e = 0; e < N; e++) pf[e * 2 * A] = av[e];
+    for (int l = 0; (1 << l) < N; l++) begin
+      nx = pf;
+      for (int e = 0; e < N; e++) begin
+        lo  = (e < NR) ? 0 : NR;
+        m   = (e < NR) ? NR : N - NR;
+        pos = e - lo;
+        src = pos - (1 << l);
+        if (src >= 0 && (1 << l) < m)
+          nx[e * 2 * A +: 2 * A] = tadd2(pf[(lo + src) * 2 * A +: 2 * A], pf[e * 2 * A +: 2 * A]);
+      end
+      pf = nx;
+    end
+    bl = '0;
+    for (int e = 0; e < N; e++)
+      if (e != 0 && e != NR) bl[e * 2 * A +: 2 * A] = pf[(e - 1) * 2 * A +: 2 * A];
+    below2 = bl;
+  endfunction
+
+  // The split pick's next state (OA 657), from the valid bits now (vl) and
+  // at the last edge (vp): {psm, gsm}, as the registers below describe.
+  function automatic logic [(P+1)*(A+1)*N-1:0] pick_nx(input logic [N-1:0] vl, input logic [N-1:0] vp);
+    logic [N*2*A-1:0]     bf;
+    logic [N*A-1:0]       bg;
+    logic [P*(A+1)*N-1:0] gsm;
+    logic [(A+1)*N-1:0]   psm;
+    logic                 feq, gm, av;
+    bf  = below2(~vl);
+    bg  = below(~(vl | vp));
+    gsm = '0;
+    psm = '0;
+    for (int e = 0; e < N; e++)
+      for (int m = 0; m < A + 1; m++) begin
+        // not taken by the last edge's grants: those were free at both
+        // edges, with fewer than m such below
+        av = !vl[e] && !(m > 0 && !vp[e] && !bg[e * A + (m > 0 ? m - 1 : 0)]);
+        for (int r = 0; r < A; r++) begin
+          feq = 1'b0;
+          for (int j = 0; j < m + 1; j++) begin
+            // min(m, G) == j, and F == r + j
+            if (j < m) gm = (j == 0) ? !bg[e * A] : (bg[e * A + j - 1] && !bg[e * A + j]);
+            else       gm = (m == 0) ? 1'b1 : bg[e * A + m - 1];
+            feq = feq || (gm && ((r + j == 0) ? !bf[e * 2 * A]
+                                              : (bf[e * 2 * A + r + j - 1] && !bf[e * 2 * A + r + j])));
+          end
+          gsm[((((e < NR) ? 0 : A) + r) * (A + 1) + m) * N + e] = av && feq;
+        end
+        // the class's slots: F - min(m, G) < A, from the thermometers
+        // directly rather than the A equalities
+        feq = 1'b0;
+        for (int j = 0; j < m + 1; j++) begin
+          if (j < m) gm = (j == 0) ? !bg[e * A] : (bg[e * A + j - 1] && !bg[e * A + j]);
+          else       gm = (m == 0) ? 1'b1 : bg[e * A + m - 1];
+          feq = feq || (gm && !bf[e * 2 * A + A + j - 1]);
+        end
+        psm[m * N + e] = av && feq;
+      end
+    pick_nx = {psm, gsm};
+  endfunction
+
   // Port p's grant, one-hot over the entries: in its class, free, with as
   // many free below it as the port's number within the class.
   function automatic logic [P*N-1:0] grants(input logic [N-1:0] vl, input logic [P-1:0] req);
@@ -225,8 +336,8 @@ module ooe_rs #(
     logic [N*A-1:0] bl;
     logic [P*N-1:0] g;
     logic           k_ok;
-    // An entry freed this cycle is allocatable from the next (OI-45: the
-    // free comes from confirmation here, 25.7 NGD into the row write).
+    // Read through the pick register (OA 650): an entry freed in a cycle
+    // is allocatable from the cycle after next.
     for (int e = 0; e < N; e++) av[e] = !vl[e];
     bl = below(av);
     for (int p = 0; p < P; p++)
@@ -236,6 +347,16 @@ module ooe_rs #(
         g[p * N + e] = req[p] && av[e] && ((p < A) == (e < NR)) && k_ok;
       end
     grants = g;
+  endfunction
+
+  // The entries some port's grant would take, asked for or not: a free
+  // entry with fewer than A free below it in its class, the OR over the
+  // class's A ports of grants(vl, all), written as one comparison so the
+  // row clears (ga1-ga3) read the prefix's top bit, not four port terms.
+  function automatic logic [N-1:0] slots(input logic [N-1:0] vl);
+    logic [N*A-1:0] bl;
+    bl = below(~vl);
+    for (int e = 0; e < N; e++) slots[e] = !vl[e] && !bl[e * A + A - 1];
   endfunction
 
   // Each port's row as it is written: its bits for entries already in the
@@ -272,21 +393,27 @@ module ooe_rs #(
   endfunction
 
   (* keep *) logic [N-1:0] valid_cq02h;  // the valid bits, for allocation and the rows
-  // Copies of the valid bits (OA rev 325, step 1): allocation's grant
-  // broadcast to the 3N-bit row write is the block's widest net, so each
-  // copy's grants drive one group of it, g1 the dep rows, g2 and g3 the code
-  // rows' halves, and vc0's g the rest (hit, prod, the column flags). Each
-  // holds an entry taken from allocation: valid, or held by C9 (hh_cq02h,
-  // below), written from valid's and hh's next values, so no grant starts
-  // at hh (it reached 595 loads): an hh bit rises only on a free, which
-  // fires its class's enable, and falls on hhv, in both. Reset as
-  // valid_cq02h; (* keep *) or synthesis merges them back.
-  (* keep *) logic [N-1:0] vc0_cq02h, vc1_cq02h, vc2_cq02h, vc3_cq02h;
-  logic [N-1:0] tk_nx_cq02h;            // their next value: valid's, or held
+  // The registered pick (OA 650; rs_free_lag 1, OI-45 reversed): each
+  // port's slot (pk) and the class's slots the row clears read (ps1-ps3,
+  // three copies, (* keep *), one per row group), formed from this edge's
+  // valid bits and this cycle's grants. An entry freed in a cycle is
+  // allocatable from the cycle after next (free+2), and allocation's grant
+  // broadcast to the 3N-bit row write starts at a register. g1-g3 are pk's
+  // grants, one per row group, (* keep *): g1 the dep rows, g2 and g3 the
+  // code rows' halves, and g the rest (hit, prod, the column flags).
+  // The split pick (OA 657): for each port and each count m (0 to A) of
+  // its class's grants at the last edge, the slot it takes (gsm), and for
+  // each m the class's slots (psm), all formed from registered state with
+  // no request term: this edge's valid bits and the last edge's (vp). The
+  // allocate cycle takes m from the last edge's request (lgv), an A-wide
+  // one-hot, and muxes; the request then only ANDs.
+  logic [P*(A+1)*N-1:0] gsm_cq02h;
+  logic [(A+1)*N-1:0]   psm_cq02h;
+  logic [N-1:0]         vp_cq02h;     // the valid bits at the last edge's start
+  logic [P*N-1:0]       pk_cq02h;     // each port's slot, muxed (pk's old name)
+  logic rcu_en_cq01h, miu_en_cq01h;    // the classes' enables (below)
+  (* keep *) logic [N-1:0] ps1_cq02h, ps2_cq02h, ps3_cq02h;   // three muxes of psm, one per row group
   (* keep *) logic [P*N-1:0] g1_cq02h, g2_cq02h, g3_cq02h;
-  // Their slots, the request left out (as gs is g's): a slot is always a
-  // free entry, so a row clears there whether or not its port asks.
-  (* keep *) logic [P*N-1:0] gs1_cq02h, gs2_cq02h, gs3_cq02h;
   (* keep *) logic [N-1:0] prod_cq02h;   // payload: read only while its entry is valid
   // The prod bits' copy for ooe_sched (NGD-7: the register starts paths
   // inside deeper than the output's budget allows).
@@ -337,15 +464,18 @@ module ooe_rs #(
   // producer was cancelled and granted again as the entry was granted on
   // the ready bit its first issue woke; the entry returns.
   logic [N-1:0] iss_cq02h, ng_cq02h, emp_cq02h, gone_cq02h, rep_cq02h, conf_cq02h, free_cq02h;
+  (* keep *) logic [N-NR-1:0] emx_cq02h;   // the MIU rows' emptiness, inverted: emp_o's copy
   always_comb begin
     gone_cq02h = ~iss_cq02h | msd_cq01h;
     for (int i = 0; i < N; i++) begin
       rep_cq02h[i]  = iss_cq02h[i] && (|(dep_cq02h[i * N +: N] & gone_cq02h) ||
                                        (ng_cq02h[i] && |(dep_cq02h[i * N +: N] & ng_cq02h)));
-      conf_cq02h[i] = iss_cq02h[i] && emp_cq02h[i] && (cfin_cq01h[i] || !prod_cq02h[i]);
+      conf_cq02h[i] = ooe_conf(iss_cq02h[i], emp_cq02h[i], cfin_cq01h[i], prod_cq02h[i]);
     end
   end
   assign free_cq02h = conf_cq02h | sqf_cq01h | sqd_cq02h;
+  logic [N-1:0] iss_nx_cq02h;
+  assign iss_nx_cq02h = (iss_cq02h & ~rep_cq02h & ~free_cq02h) | gnt_cq01h;
   // Outside any gate, within the module's allowance: a grant has no lead
   // here (select's grant register is ooe_sched's), nor has a replay.
   always_ff @(posedge ooe_core_clk) begin
@@ -353,7 +483,7 @@ module ooe_rs #(
       iss_cq02h <= '0;
       ng_cq02h  <= '0;
     end else begin
-      iss_cq02h <= (iss_cq02h & ~rep_cq02h & ~free_cq02h) | gnt_cq01h;
+      iss_cq02h <= iss_nx_cq02h;
       ng_cq02h  <= gnt_cq01h;
     end
   end
@@ -378,20 +508,25 @@ module ooe_rs #(
   logic [N-1:0] hcq_cq02h, hc_cq02h, hh_cq02h;   // C9's hit-confirm hold (below)
   logic [N-1:0] clr_cq02h;                       // the columns cleared at this edge: the frees and the held
   logic         hhv_cq02h;                       // some entry held (hh): the class enables' term, one flop
+  logic         lhv_cq02h;                       // some entry late-held (L1, lf): the same, one flop
+  logic [N-1:0] lf_cq02h;                        // this cycle's frees that are not confirmations (L1)
   assign rmask_cq02h = valid_cq02h & ~(conf_cq02h & ~hc_cq02h | sqf_cq01h | sqd_cq02h) & ~lga_cq02h;
   always_comb begin
     // A row names a port of its group only when that port asks
     // (grp_named_req), so the rows take the slots, gs, and the request
     // stays off their paths; g is gs where its port asks.
-    gs_cq02h = grants(vc0_cq02h, {P{1'b1}});
-    for (int p = 0; p < P; p++) g_cq02h[p * N +: N] = gs_cq02h[p * N +: N] & {N{req_cq01h[p]}};
-    gs1_cq02h = grants(vc1_cq02h, {P{1'b1}});
-    gs2_cq02h = grants(vc2_cq02h, {P{1'b1}});
-    gs3_cq02h = grants(vc3_cq02h, {P{1'b1}});
+`ifdef CCV_CHECK_RS
+    // rs_tb's control free1: the pick from this edge's valid bits alone, so
+    // an entry freed in the last cycle is taken at free+1 (free2 fires).
+    gs_cq02h = ctl_free1 ? grants(valid_cq02h, {P{1'b1}}) : pk_cq02h;
+`else
+    gs_cq02h = pk_cq02h;
+`endif
     for (int p = 0; p < P; p++) begin
-      g1_cq02h[p * N +: N] = gs1_cq02h[p * N +: N] & {N{req_cq01h[p]}};
-      g2_cq02h[p * N +: N] = gs2_cq02h[p * N +: N] & {N{req_cq01h[p]}};
-      g3_cq02h[p * N +: N] = gs3_cq02h[p * N +: N] & {N{req_cq01h[p]}};
+      g_cq02h[p * N +: N]  = gs_cq02h[p * N +: N] & {N{req_cq01h[p]}};
+      g1_cq02h[p * N +: N] = gs_cq02h[p * N +: N] & {N{req_cq01h[p]}};
+      g2_cq02h[p * N +: N] = gs_cq02h[p * N +: N] & {N{req_cq01h[p]}};
+      g3_cq02h[p * N +: N] = gs_cq02h[p * N +: N] & {N{req_cq01h[p]}};
     end
     {cd_cq02h, d_cq02h} = rows_of(gs_cq02h, row_dep_cq01h & {P{rmask_cq02h}}, row_code_cq01h, grp_dep_cq01h,
                                   grp_code_cq01h, lg_cq02h, prv_dep_cq01h, prv_code_cq01h,
@@ -401,8 +536,10 @@ module ooe_rs #(
                                     valid_cq02h & ~lga_cq02h);
     for (int p = 0; p < P; p++) begin
       gv_cq02h[p]           = |g_cq02h[p * N +: N];
+      // g is one-hot, so each index bit is an OR over the entries with that
+      // bit set: a tree, not a priority chain over N (OA 657).
       gi_cq02h[p * W +: W] = '0;
-      for (int e = 0; e < N; e++) if (g_cq02h[p * N + e]) gi_cq02h[p * W +: W] = W'(e);
+      for (int e = 0; e < N; e++) gi_cq02h[p * W +: W] = gi_cq02h[p * W +: W] | ({W{g_cq02h[p * N + e]}} & W'(e));
     end
   end
 
@@ -446,6 +583,81 @@ module ooe_rs #(
   assign valid_out_cq02h = valid_o_cq02h & ~sqdo_cq02h;
   // lgv is gnt_v's copy: lg's enable reads it in gnt_v's place.
   `CCV_ASSERT(lgv_copy, lgv_cq02h == gnt_v_cq03h)
+
+  // The pick registers (OA 650, split by OA 657). The last edge's grants
+  // were its class's first m candidates not freed the cycle before (the
+  // pick a cycle earlier excluded those frees), so among this edge's free
+  // entries an entry e is taken if it was free at both edges (nf) with
+  // fewer than m such below it (G). Of the rest, port r takes the one with
+  // r below it: F - min(m, G) = r, F the free count below e. F saturates
+  // at 2A, G at A. Clocked when their terms move: an edge after either
+  // class's enable, or two (vp follows valid by one), pk_en, one flop.
+  logic vl_en_cq02h, pk_en_cq02h;
+  logic [P*(A+1)*N-1:0]  gsm_nx_cq02h;
+  logic [(A+1)*N-1:0]    psm_nx_cq02h;
+  assign {psm_nx_cq02h, gsm_nx_cq02h} = pick_nx(valid_cq02h, vp_cq02h);
+  always_ff @(posedge ooe_core_clk) begin
+    if (rst_r01h) begin
+      vl_en_cq02h <= 1'b1;
+      pk_en_cq02h <= 1'b1;
+      gsm_cq02h   <= '0;
+      psm_cq02h   <= '0;
+      vp_cq02h    <= '0;
+    end else begin
+      vl_en_cq02h <= rcu_en_cq01h || miu_en_cq01h;
+      pk_en_cq02h <= rcu_en_cq01h || miu_en_cq01h || vl_en_cq02h;
+      if (vl_en_cq02h) vp_cq02h <= valid_cq02h;
+      if (pk_en_cq02h) begin
+        gsm_cq02h <= gsm_nx_cq02h;
+        psm_cq02h <= psm_nx_cq02h;
+      end
+    end
+  end
+  // The allocate cycle: each class's last grant count m, one-hot, from the
+  // last edge's request (lgv; a class's requests are its low ports), then
+  // each port's slot and the slots, muxed.
+  logic [2*(A+1)-1:0] mo_cq02h;
+  always_comb begin
+    for (int c = 0; c < 2; c++)
+      for (int m = 0; m < A + 1; m++)
+        mo_cq02h[c * (A + 1) + m] = (m == 0 || lgv_cq02h[c * A + m - 1]) && (m == A || !lgv_cq02h[c * A + m]);
+`ifdef CCV_CHECK_RS
+    if (ctl_rank) mo_cq02h = {2{(A + 1)'(1)}};
+`endif
+    pk_cq02h  = '0;
+    ps1_cq02h = '0;
+    ps2_cq02h = '0;
+    ps3_cq02h = '0;
+    for (int p = 0; p < P; p++)
+      for (int m = 0; m < A + 1; m++)
+        pk_cq02h[p * N +: N] = pk_cq02h[p * N +: N] |
+                               (gsm_cq02h[(p * (A + 1) + m) * N +: N] & {N{mo_cq02h[(p < A ? 0 : A + 1) + m]}});
+    for (int e = 0; e < N; e++)
+      for (int m = 0; m < A + 1; m++) begin
+        ps1_cq02h[e] = ps1_cq02h[e] | (psm_cq02h[m * N + e] & mo_cq02h[(e < NR ? 0 : A + 1) + m]);
+        ps2_cq02h[e] = ps2_cq02h[e] | (psm_cq02h[m * N + e] & mo_cq02h[(e < NR ? 0 : A + 1) + m]);
+        ps3_cq02h[e] = ps3_cq02h[e] | (psm_cq02h[m * N + e] & mo_cq02h[(e < NR ? 0 : A + 1) + m]);
+      end
+  end
+  // A class's requests are its low ports (rename allocates in order), so m
+  // is their count.
+  `CCV_ASSERT(req_low, (lgv_cq02h[A-1:0] & (lgv_cq02h[A-1:0] + A'(1))) == '0 &&
+                       (lgv_cq02h[P-1:A] & (lgv_cq02h[P-1:A] + A'(1))) == '0)
+`ifdef CCV_CHECK_RS
+  // No entry is allocated before free+2 (OA 650): none valid at the last
+  // edge's start or granted then (rs_tb control free1).
+  logic [N-1:0] vpv_cq02h;
+  always_ff @(posedge ooe_core_clk) vpv_cq02h <= rst_r01h ? '0 : valid_cq02h;
+  `CCV_ASSERT(free2, (ga_cq02h & (vpv_cq02h | lga_cq02h)) == '0)
+  // The split pick is the combinational one on the same state (OA 657): the
+  // last edge's valid bits and grants, wherever it is read: a requesting
+  // port's slot, and the slots when any port asks (rs_tb control rank).
+  logic [P*N-1:0] rqm_cq01h;
+  always_comb for (int p = 0; p < P; p++) rqm_cq01h[p * N +: N] = {N{req_cq01h[p]}};
+  `CCV_ASSERT(pick_split, ctl_free1 || req_cq01h == '0 ||
+                          ((pk_cq02h & rqm_cq01h) == (grants(vpv_cq02h | lga_cq02h, {P{1'b1}}) & rqm_cq01h) &&
+                           ps1_cq02h == slots(vpv_cq02h | lga_cq02h)))
+`endif
 
   // Rename checks the RS for room first, so every port that asks is granted.
   `CCV_ASSERT(alloc_granted, (req_cq01h & ~gv_cq02h) == '0)
@@ -496,6 +708,16 @@ module ooe_rs #(
   logic [N-1:0]     hr_nx_cq02h, hm_nx_cq02h, named_r_cq02h, named_m_cq02h;
   logic [2*N*N-1:0] dep2_cq02h;    // each cell's bit, twice, as the line selects lie
   logic             hit_cq02h, ga1_cq02h, ga2_cq02h, ga3_cq02h;
+  logic [N-1:0]     sl1_cq02h, sl2_cq02h, sl3_cq02h;   // the pick's slots (ps1-ps3): the row clears
+`ifdef CCV_CHECK_RS
+  assign sl1_cq02h = ctl_free1 ? slots(valid_cq02h) : ps1_cq02h;
+  assign sl2_cq02h = ctl_free1 ? slots(valid_cq02h) : ps2_cq02h;
+  assign sl3_cq02h = ctl_free1 ? slots(valid_cq02h) : ps3_cq02h;
+`else
+  assign sl1_cq02h = ps1_cq02h;
+  assign sl2_cq02h = ps2_cq02h;
+  assign sl3_cq02h = ps3_cq02h;
+`endif
   logic [A-1:0]     nt_r_cq01h, nt_m_cq01h, ny_r_cq02h, ny_m_cq02h;
   always_comb begin
     for (int c = 0; c < N * N; c++) dep2_cq02h[c * 2 +: 2] = {2{dep_cq02h[c]}};
@@ -510,12 +732,10 @@ module ooe_rs #(
       // reaches the row only through the taking port's grant.
       hit_cq02h = 1'b0;
       ga1_cq02h = 1'b0; ga2_cq02h = 1'b0; ga3_cq02h = 1'b0;
-      for (int p = 0; p < P; p++) begin
-        hit_cq02h = hit_cq02h | g_cq02h[p * N + i];
-        ga1_cq02h = ga1_cq02h | gs1_cq02h[p * N + i];
-        ga2_cq02h = ga2_cq02h | gs2_cq02h[p * N + i];
-        ga3_cq02h = ga3_cq02h | gs3_cq02h[p * N + i];
-      end
+      for (int p = 0; p < P; p++) hit_cq02h = hit_cq02h | g_cq02h[p * N + i];
+      ga1_cq02h = sl1_cq02h[i];
+      ga2_cq02h = sl2_cq02h[i];
+      ga3_cq02h = sl3_cq02h[i];
       dep_nx_cq02h[i * N +: N]           = dep_cq02h[i * N +: N] & ~clr_cq02h & {N{!ga1_cq02h}};
       code_nx_cq02h[i * 2 * N +: N]      = code_cq02h[i * 2 * N +: N] & dep2_cq02h[i * 2 * N +: N] & {N{!ga2_cq02h}};
       code_nx_cq02h[i * 2 * N + N +: N]  = code_cq02h[i * 2 * N + N +: N] & dep2_cq02h[i * 2 * N + N +: N] & {N{!ga3_cq02h}};
@@ -622,7 +842,6 @@ module ooe_rs #(
   // term, as hh & hr would put the enable over CG-2's 8).
   assign hc_cq02h = cmn_cq01h | hcq_cq02h;
   assign clr_cq02h = free_cq02h | hh_cq02h;
-  assign tk_nx_cq02h = valid_nx_cq02h | (conf_cq02h & hc_cq02h);
   always_ff @(posedge ooe_core_clk) begin
     if (rst_r01h) begin
       hcq_cq02h <= '0;
@@ -636,14 +855,15 @@ module ooe_rs #(
   end
 
   // -- Payload and issue (RA-39 (c); OOE microarchitecture, Payload read) ---
-  // Each port's payload and slot are staged at its allocation, on its
+  // Each port's slot and lead are staged at its allocation, on its
   // request lead, and written into the entry at the next edge through the
   // last edge's grant (lg), one entry's flops at a time: both enables are
-  // this module's own flops (CG-5). The entry is first read the cycle
+  // this module's own flops (CG-5). The payload arrives a cycle after its
+  // request (OA-643 (A)), already in the stage's frame, and is written by
+  // the same grant at the same edge. The entry is first read the cycle
   // after its first grant registers, which is no sooner than that write
-  // (pay_ready). The free leaves them as they are: payload, read only
+  // (pay_landed). The free leaves them as they are: payload, read only
   // through a grant of a valid entry.
-  logic [P*PW-1:0] pst_cq02h;
   logic [P*LW-1:0] lst_cq02h;
   logic [P*K-1:0]  hst_cq02h;
   // Each port's ROB entry, one-hot: its slot's base rotated by its rank (a
@@ -686,7 +906,6 @@ module ooe_rs #(
   always_ff @(posedge ooe_core_clk)
     for (int p = 0; p < P; p++)
       if (req_en_cq01h[p]) begin
-        pst_cq02h[p * PW +: PW] <= pay_cq01h[p * PW +: PW];
         lst_cq02h[p * LW +: LW] <= lead_cq01h[p * LW +: LW];
         hst_cq02h[p * K +: K]   <= home_cq01h[p * K +: K];
         tst_cq02h[p * TS +: TS] <= tgi_cq01h[p * TS +: TS];
@@ -719,11 +938,15 @@ module ooe_rs #(
       td_cq02h[i * TG +: TG] = '0;
       for (int p = 0; p < P; p++)
         if (lgp_cq02h[p * N + i]) begin
-          pd_cq02h[i * PW +: PW] = pd_cq02h[i * PW +: PW] | pst_cq02h[p * PW +: PW];
+          pd_cq02h[i * PW +: PW] = pd_cq02h[i * PW +: PW] | pay_cq02h[p * PW +: PW];
           ld_cq02h[i * LW +: LW] = ld_cq02h[i * LW +: LW] | lst_cq02h[p * LW +: LW];
           hd_cq02h[i * K +: K]   = hd_cq02h[i * K +: K] | hst_cq02h[p * K +: K];
           td_cq02h[i * TG +: TG] = td_cq02h[i * TG +: TG] | tgx_cq02h[p * TG +: TG];
         end
+      // ooe_ent_t's rob tag is the entry's ROB entry, {slot, index}, which
+      // rename does not know (it names the slot and rank, tg): written
+      // here from the store's own (piece (a), OA 642).
+      if (PT != 0) pd_cq02h[i * PW + PW - TG +: TG] = td_cq02h[i * TG +: TG];
     end
   // Each entry's ROB entry, written with its payload; payload, read only
   // while the entry is valid.
@@ -842,10 +1065,11 @@ module ooe_rs #(
     else          iss_en_cq02h <= gnt_l_cq01h;
   end
   // A grant the issue register takes never reads an entry whose payload
-  // is still in its stage (the design's timing: select reads an entry no
-  // sooner than the edge after its allocation, ooe_sched's request
-  // register; trio_tb holds it).
-  `CCV_ASSERT(pay_ready, !iss_en_cq02h || (gnt_cq01h & lga_cq02h) == '0)
+  // has not landed, a cycle after its allocation (the design's timing:
+  // select reads an entry no sooner than the edge after its allocation,
+  // ooe_sched's request register; trio_tb holds it, rs_tb's control
+  // first-cycle-issue breaks it).
+  `CCV_ASSERT(pay_landed, !iss_en_cq02h || (gnt_cq01h & lga_cq02h) == '0)
   // A granted entry has one slot, and no two grants share one (V-60).
   logic slot_ok_cq02h;
   always_comb begin
@@ -865,13 +1089,12 @@ module ooe_rs #(
   // only on an allocation in the class, a free in it, or a free of a column
   // its flags name, and is clocked on those leads alone. An idle RS clocks
   // none of it.
-  logic rcu_en_cq01h, miu_en_cq01h;
   logic [N-1:0] fl_cq01h;                    // a free may come: led by confirmation, or a squash
   assign fl_cq01h = cf_en_cq03h | {N{sq_en_cq01h}};
   // The squash's decode frees in sqd_en's own cycle, both classes, and
   // any column a row names.
-  assign rcu_en_cq01h = |req_en_cq01h[A-1:0] || |fl_cq01h[NR-1:0] || |(fl_cq01h & hr_cq02h) || hhv_cq02h || sqdr_en_cq02h;
-  assign miu_en_cq01h = |req_en_cq01h[P-1:A] || |fl_cq01h[N-1:NR] || |(fl_cq01h & hm_cq02h) || hhv_cq02h || sqdr_en_cq02h;
+  assign rcu_en_cq01h = |req_en_cq01h[A-1:0] || |fl_cq01h[NR-1:0] || |(fl_cq01h & hr_cq02h) || hhv_cq02h || lhv_cq02h || sqdr_en_cq02h;
+  assign miu_en_cq01h = |req_en_cq01h[P-1:A] || |fl_cq01h[N-1:NR] || |(fl_cq01h & hm_cq02h) || hhv_cq02h || lhv_cq02h || sqdr_en_cq02h;
 
   always_ff @(posedge ooe_core_clk) begin
     // The reset state: every entry free, no column with a dependant. The
@@ -879,26 +1102,17 @@ module ooe_rs #(
     if (rst_r01h) begin
       valid_cq02h   <= '0;
       valid_o_cq02h <= '0;
-      vc0_cq02h <= '0; vc1_cq02h <= '0; vc2_cq02h <= '0; vc3_cq02h <= '0;
       hr_cq02h      <= '0;
       hm_cq02h      <= '0;
     end else begin
       if (rcu_en_cq01h) begin
         valid_cq02h[NR-1:0]   <= valid_nx_cq02h[NR-1:0];
         valid_o_cq02h[NR-1:0] <= valid_nx_cq02h[NR-1:0];
-        vc0_cq02h[NR-1:0] <= tk_nx_cq02h[NR-1:0];
-        vc1_cq02h[NR-1:0] <= tk_nx_cq02h[NR-1:0];
-        vc2_cq02h[NR-1:0] <= tk_nx_cq02h[NR-1:0];
-        vc3_cq02h[NR-1:0] <= tk_nx_cq02h[NR-1:0];
         hr_cq02h              <= hr_nx_cq02h;
       end
       if (miu_en_cq01h) begin
         valid_cq02h[N-1:NR]   <= valid_nx_cq02h[N-1:NR];
         valid_o_cq02h[N-1:NR] <= valid_nx_cq02h[N-1:NR];
-        vc0_cq02h[N-1:NR] <= tk_nx_cq02h[N-1:NR];
-        vc1_cq02h[N-1:NR] <= tk_nx_cq02h[N-1:NR];
-        vc2_cq02h[N-1:NR] <= tk_nx_cq02h[N-1:NR];
-        vc3_cq02h[N-1:NR] <= tk_nx_cq02h[N-1:NR];
         hm_cq02h              <= hm_nx_cq02h;
       end
     end
@@ -918,9 +1132,187 @@ module ooe_rs #(
       prod_cq02h[N-1:NR]     <= prod_nx_cq01h[N-1:NR];
       prod_oc_cq02h[N-1:NR]  <= prod_nx_cq01h[N-1:NR];
       emp_cq02h[N-1:NR]      <= emp_nx_cq02h[N-1:NR];
+      emx_cq02h              <= ~emp_nx_cq02h[N-1:NR];
       kc_cq02h[5*N-1:5*NR]   <= kc_nx_cq01h[5*N-1:5*NR];
     end
   end
+
+  // -- ooe_sched's select terms (piece (b)) -------------------------------
+  // A row's payload is written at the edge after its valid rises (pw_en),
+  // and the row is eligible two edges after that: from the third cycle
+  // after its allocation's, the model's eligible_at (rename's stages, 3).
+  // An entry's el clears the edge after it leaves, before its next valid.
+  // wr2 and el under enables of their own (CG-2): wr2v is |wr2, a flop, so
+  // neither enable reduces two N-wide vectors in series.
+  logic [N-1:0] wr2_cq02h, el_cq02h;
+  logic         wr2v_cq02h, wr2_en_cq02h, el_en_cq02h;
+  assign wr2_en_cq02h = (|pw_en_cq02h) | wr2v_cq02h;
+  assign el_en_cq02h  = wr2v_cq02h | (|(el_cq02h & ~valid_o_cq02h));
+  always_ff @(posedge ooe_core_clk) begin
+    if (rst_r01h) begin
+      wr2_cq02h  <= '0;
+      wr2v_cq02h <= 1'b0;
+    end else if (wr2_en_cq02h) begin
+      wr2_cq02h  <= pw_en_cq02h;
+      wr2v_cq02h <= |pw_en_cq02h;
+    end
+  end
+  always_ff @(posedge ooe_core_clk) begin
+    if (rst_r01h) begin
+      el_cq02h <= '0;
+    end else if (el_en_cq02h) begin
+      el_cq02h <= (el_cq02h | wr2_cq02h) & valid_o_cq02h;
+    end
+  end
+  assign vel_o_cq02h = valid_out_cq02h & el_cq02h;
+  // The MIU rows' emptiness, a copy for the output (inverted, so synthesis
+  // keeps it apart from emp, whose paths are the confirmation's).
+  assign emp_o_cq02h = {~emx_cq02h, {NR{1'b1}}};
+  `CCV_ASSERT(emp_copy, ((~emx_cq02h ^ emp_cq02h[N-1:NR]) & valid_cq02h[N-1:NR]) == '0)   // on valid rows: neither has a reset
+  // Each entry's ROB slot: the payload's tag where it carries one (PT),
+  // else the squash's store.
+  for (genvar i = 0; i < N; i++) begin : g_slot
+    if (PT != 0) begin : g_pt
+      assign slot_o_cq02h[i * LSA +: LSA] = pq_cq02h[i * PW + PW - TG + LD +: LSA];
+    end else begin : g_tq
+      // The output's own copy of the store's slot (NGD-7: tq_cq02h also
+      // starts the squash decode, 14.4 NGD past the output's 12), held
+      // inverted so synthesis keeps it apart from tq_cq02h.
+      (* keep *) logic [LSA-1:0] tso_n_cq02h;
+      always_ff @(posedge ooe_core_clk)
+        if (pw_en_cq02h[i]) tso_n_cq02h <= ~td_cq02h[i * TG + LD +: LSA];
+      assign slot_o_cq02h[i * LSA +: LSA] = ~tso_n_cq02h;
+    end
+  end
+  assign alloc_o_cq01h = |req_en_cq01h;
+
+  // -- Rename's RS credits (TI-19; OA-644 (A)) ---------------------------
+  // ce_oc is issued & empty, a register of its own (the issued and empty
+  // registers' paths stay off the outputs' budget), set from their next
+  // values every cycle: empty's next value is its register's whenever its
+  // class's enable is off on an issued entry (no allocation, free or column
+  // clear in the class; emp_exact), so it needs no enable here. With
+  // prod_oc it gives cn and cy, which rename completes with ooe_wake's fin
+  // through ooe_conf, the function this module's own confirmation calls.
+  // Outside any gate, as issued is, within the module's allowance.
+  // An entry allocated in the cycle is not issued in it (ce_alloc_apart),
+  // so ce_oc takes the held row's empty term alone, off the allocation's
+  // grant and group rows.
+  logic [N-1:0] ce_oc_cq02h, emo_nx_cq02h;
+  always_comb
+    for (int i = 0; i < N; i++) emo_nx_cq02h[i] = (dep_cq02h[i * N +: N] & ~clr_cq02h) == '0;
+  always_ff @(posedge ooe_core_clk) begin
+    if (rst_r01h) ce_oc_cq02h <= '0;
+    else          ce_oc_cq02h <= iss_nx_cq02h & emo_nx_cq02h;
+  end
+  `CCV_ASSERT(ce_alloc_apart, (iss_nx_cq02h & ga_cq02h) == '0)
+  assign cn_o_cq02h = ce_oc_cq02h & ~prod_oc_cq02h;
+  assign cy_o_cq02h = ce_oc_cq02h & prod_oc_cq02h;
+  `CCV_ASSERT(ce_exact, ce_oc_cq02h == (iss_cq02h & emp_cq02h))
+  logic [N-1:0] cnf_chk_cq02h;   // rename's form of the confirmation, for the assertion
+  always_comb
+    for (int i = 0; i < N; i++)
+      cnf_chk_cq02h[i] = ooe_conf(cn_o_cq02h[i] | cy_o_cq02h[i], 1'b1, cfin_cq01h[i], cy_o_cq02h[i]);
+  `CCV_ASSERT(prompt_is_conf, cnf_chk_cq02h == conf_cq02h)
+  // Each class's frees past the prompt count (OA-645 L1): the frees that
+  // are not confirmations (lf), and the confirmations past F, which rename
+  // did not count, as pcnt(free) - min(pcnt(conf), F) is. Counted in two
+  // registered stages, each group's two counts (GL, GC entries), then their
+  // sum, so rename takes a late free two edges after it. An lf entry is
+  // held from allocation through the cycle between (tk_nx, lhv); a
+  // confirmation past F is released on time, which only under-counts
+  // rename's room. Stage 1 is clocked on a confirmation's or a squash's
+  // lead and an edge after to clear, stage 2 on stage 1's nonzero.
+  function automatic int unsigned pcnt(input logic [N-1:0] v, input int lo, input int hi);
+    int unsigned n;
+    n = 0;
+    for (int i = lo; i < hi; i++) n = n + 32'(v[i]);
+    pcnt = n;
+  endfunction
+  localparam int unsigned F = 4;          // TI-19's cap (rename's F)
+  // The late frees count in groups of 4 entries (sqf's path into stage 1
+  // within its stage), the confirmations in groups of 8 (stage 2's sum).
+  localparam int GL = 4, GC = 8;
+  localparam int LCW = $clog2(GL + 1), CW = $clog2(GC + 1);
+  localparam int LGR = (NR + GL - 1) / GL, LGM = (N - NR + GL - 1) / GL;   // late groups, RCU [0, NR) and MIU [NR, N)
+  localparam int GR = (NR + GC - 1) / GC, GM = (N - NR + GC - 1) / GC;   // confirmation groups
+  logic [LGR*LCW-1:0] plr_nx_cq02h, plr_cq02h;
+  logic [LGM*LCW-1:0] plm_nx_cq02h, plm_cq02h;
+  logic [GR*CW-1:0] pcr_nx_cq02h, pcr_cq02h;
+  logic [GM*CW-1:0] pcm_nx_cq02h, pcm_cq02h;
+  logic            psv_cq02h, ps_en_cq02h, lt_en_cq02h;
+  assign lf_cq02h = free_cq02h & ~conf_cq02h;
+  always_comb begin
+    for (int g = 0; g < LGR; g++)
+      plr_nx_cq02h[g * LCW +: LCW] = LCW'(pcnt(lf_cq02h, g * GL, (g * GL + GL < NR) ? g * GL + GL : NR));
+    for (int g = 0; g < LGM; g++)
+      plm_nx_cq02h[g * LCW +: LCW] = LCW'(pcnt(lf_cq02h, NR + g * GL, (NR + g * GL + GL < N) ? NR + g * GL + GL : N));
+    for (int g = 0; g < GR; g++)
+      pcr_nx_cq02h[g * CW +: CW] = CW'(pcnt(conf_cq02h, g * GC, (g * GC + GC < NR) ? g * GC + GC : NR));
+    for (int g = 0; g < GM; g++)
+      pcm_nx_cq02h[g * CW +: CW] = CW'(pcnt(conf_cq02h, NR + g * GC, (NR + g * GC + GC < N) ? NR + g * GC + GC : N));
+  end
+  assign ps_en_cq02h = (|ce_oc_cq02h) | sq_en_cq01h | sqdr_en_cq02h | psv_cq02h;
+  `CCV_ASSERT(late_led, ps_en_cq02h || (lf_cq02h == '0 && conf_cq02h == '0))
+  always_ff @(posedge ooe_core_clk) begin
+    if (rst_r01h) begin
+      plr_cq02h <= '0; pcr_cq02h <= '0; plm_cq02h <= '0; pcm_cq02h <= '0;
+      psv_cq02h <= 1'b0;
+      lhv_cq02h <= 1'b0;
+    end else if (ps_en_cq02h) begin
+      plr_cq02h <= plr_nx_cq02h; pcr_cq02h <= pcr_nx_cq02h;
+      plm_cq02h <= plm_nx_cq02h; pcm_cq02h <= pcm_nx_cq02h;
+      psv_cq02h <= (lf_cq02h | conf_cq02h) != '0;
+      lhv_cq02h <= lf_cq02h != '0;
+    end
+  end
+  logic [LRF-1:0] flr_nx_cq02h;
+  logic [LMF-1:0] flm_nx_cq02h;
+  // Stage 2's sums as balanced trees of narrow adds, not a 32-bit chain.
+  function automatic logic [7:0] tsum(input logic [16*8-1:0] v);
+    logic [16*8-1:0] a;
+    a = v;
+    for (int w = 16; w > 1; w = w / 2)
+      for (int i = 0; i < w / 2; i++) a[i * 8 +: 8] = a[2 * i * 8 +: 8] + a[(2 * i + 1) * 8 +: 8];
+    tsum = a[7:0];
+  endfunction
+  function automatic logic [16*8-1:0] spread(input logic [63:0] v, input int n, input int w);
+    spread = '0;
+    for (int i = 0; i < 16; i++)
+      if (i < n) for (int b = 0; b < 4; b++) if (b < w) spread[i * 8 + b] = v[i * w + b];
+  endfunction
+  // late + max(conf - F, 0) as (conf > F) ? (late + conf) - F : late: the
+  // three sums side by side, then one constant subtract and a select.
+  always_comb begin
+    logic [7:0] ar, cr, tr, am, cm, tm;
+    ar = tsum(spread(64'(plr_cq02h), LGR, LCW));
+    cr = tsum(spread(64'(pcr_cq02h), GR, CW));
+    tr = tsum(spread(64'(plr_cq02h), LGR, LCW) | (spread(64'(pcr_cq02h), GR, CW) << (LGR * 8)));
+    am = tsum(spread(64'(plm_cq02h), LGM, LCW));
+    cm = tsum(spread(64'(pcm_cq02h), GM, CW));
+    tm = tsum(spread(64'(plm_cq02h), LGM, LCW) | (spread(64'(pcm_cq02h), GM, CW) << (LGM * 8)));
+    flr_nx_cq02h = LRF'((cr > 8'(F)) ? tr - 8'(F) : ar);
+    flm_nx_cq02h = LMF'((cm > 8'(F)) ? tm - 8'(F) : am);
+  end
+  assign lt_en_cq02h = psv_cq02h | (|flr_o_cq02h) | (|flm_o_cq02h);
+  `CCV_ASSERT(late_sum_led, lt_en_cq02h || (flr_nx_cq02h == '0 && flm_nx_cq02h == '0))
+  always_ff @(posedge ooe_core_clk) begin
+    if (rst_r01h) begin
+      flr_o_cq02h <= '0;
+      flm_o_cq02h <= '0;
+    end else if (lt_en_cq02h) begin
+      flr_o_cq02h <= flr_nx_cq02h;
+      flm_o_cq02h <= flm_nx_cq02h;
+    end
+  end
+  // The counters' lead: an entry freed in the next cycle is valid now or
+  // allocated by this cycle's request; one freed late in the next was
+  // freed now, so is valid now; one counted two edges on (L1) was freed
+  // in the last cycle (lhv), and a confirmation past F with it (psv).
+  assign rsf_l_cq02h = (|valid_o_cq02h) | (|req_en_cq01h) | psv_cq02h;
+  // Checked against the true need an edge on (OA-644 (4)): a free, or a
+  // late count, where the lead was low.
+  `CCV_ASSERT_T(rsf_lead, `CCV_PAST(rsf_l_cq02h) || (free_cq02h == '0 && flr_o_cq02h == '0 && flm_o_cq02h == '0))
 
 endmodule
 `undef CCV_CLK

@@ -8,6 +8,7 @@
 // retirements and whole-map events, the frees, ooe_rs's grant) comes from
 // the bench.
 //===----------------------------------------------------------------------===//
+`include "ooe_pl.svh"
 module ooe_rename_tb #(
   parameter int S  = 4,
   parameter int R  = 4,
@@ -38,7 +39,7 @@ module ooe_rename_tb #(
   localparam int LS = (S > 1) ? $clog2(S) : 1,
   localparam int LC = (C > 1) ? $clog2(C) : 1,
   localparam int MW = 16 * GW + 4 * PW,
-  localparam int FW = 117,
+  localparam int FW = 130,
   localparam int LA = $clog2(R + 1),
   localparam int LR = (R > 1) ? $clog2(R) : 1,
   localparam int XW = 21,
@@ -73,8 +74,9 @@ module ooe_rename_tb #(
   input  logic [S-1:0]      occ_cq01h,
   input  logic [S-1:0]      occ_l_cq00h,
   input  logic              rsf_l_cq00h,
-  input  logic [3:0]        fpr_cq01h,
-  input  logic [3:0]        fpm_cq01h,
+  input  logic [N-1:0]      cn_cq01h,
+  input  logic [N-1:0]      cy_cq01h,
+  input  logic [N-1:0]      fin_cq01h,
   input  logic [$clog2(NR+1)-1:0] flr_cq01h,
   input  logic [$clog2(N-NR+1)-1:0] flm_cq01h,
   input  logic              ctl_notq,
@@ -87,6 +89,7 @@ module ooe_rename_tb #(
   input  logic              ctl_pwd,
   input  logic              ctl_pnl,
   input  logic              ctl_posk,
+  input  logic              ctl_pst,
   input  logic              ctl_pwl,           // the bench's wire to ooe_rat loses lane 0 every 8th group (pw-lost, pw_conserve)
   input  logic              ctl_pkeep,         // ooe_rat's control pend-over-event (CCV_CHECK_RAT)
   input  logic              gfree_l_cq00h,
@@ -166,6 +169,13 @@ module ooe_rename_tb #(
   output logic [P*P-1:0]    prv_dep_cq04h,
   output logic [2*P*P-1:0]  prv_code_cq04h,
   output logic [P*(LS+LR)-1:0] tg_cq04h,
+  // Each slot's warp, ctaid and warp_in_cta (ooe_slot's levels), and
+  // Rename 2's RS payload and home slots per port (piece (a)).
+  input  logic [S*5-1:0]    swarp_cq03h,
+  input  logic [S*32-1:0]   sctaid_cq03h,
+  input  logic [S*5-1:0]    swic_cq03h,
+  output logic [P*OOE_PL_EW-1:0] pay_cq05h,
+  output logic [P*9-1:0]    home_cq04h,
   output logic [4*8-1:0]    chk_cred_cq04h,
   output logic [S*5-1:0]    chk_unmet_g_cq04h,
   output logic [S*5-1:0]    chk_unmet_p_cq04h,
@@ -214,7 +224,7 @@ module ooe_rename_tb #(
     .c_pdst_cq01h, .c_pq_cq01h, .c_br_cq01h, .c_ckpt_cq01h, .c_x_cq01h,
     .c_wset_cq01h, .c_wnew_cq01h, .c_fl_cq03h, .cwl_cq00h, .cwd_cq01h,
     .run_cq01h, .reach_cq01h, .ret_cq01h, .hold_l_cq00h, .rbusy_l_cq00h, .sq_l_cq00h, .dq_ev_cq01h,
-    .rob_en_cq01h, .occ_cq01h, .occ_l_cq00h, .rsf_l_cq00h, .fpr_cq01h, .fpm_cq01h, .flr_cq01h,
+    .rob_en_cq01h, .occ_cq01h, .occ_l_cq00h, .rsf_l_cq00h, .cn_cq01h, .cy_cq01h, .fin_cq01h, .flr_cq01h,
     .flm_cq01h, .rat_cq02h, .po_v_cq02h, .po_slot_cq02h, .po_dst_cq02h, .po_gwe_cq02h, .po_gname_cq02h,
     .po_pdst_cq02h, .po_pwe_cq02h, .po_pname_cq02h, .gfree_l_cq00h, .gfree_cq01h, .gfree_sec_cq01h, .pfree_l_cq00h, .pfree_cq01h,
     .gnt_v_cq03h, .gnt_idx_cq03h, .take_cq02h, .sel_cq02h, .al_n_cq02h, .fl_l_cq03h, .fl_brl_cq03h, .fl_v_cq04h, .fl_m_cq04h,
@@ -224,6 +234,7 @@ module ooe_rename_tb #(
     .fl_store_cq04h, .q_v_cq03h, .q_slot_cq03h, .q_dst_cq03h, .q_gwe_cq03h, .q_gname_cq03h,
     .q_pdst_cq03h, .q_pwe_cq03h, .q_pname_cq03h, .q_br_cq03h, .q_ckpt_cq03h, .q_w_cq03h, .req_l_cq03h, .req_cq04h,
     .row_prod_cq04h, .row_dep_cq04h, .row_code_cq04h, .akind_cq04h, .acls_cq04h, .grp_dep_cq04h, .grp_code_cq04h, .prv_dep_cq04h,
-    .prv_code_cq04h, .tg_cq04h, .q_g_cq03h, .q_p_cq03h, .chk_cred_cq04h, .chk_unmet_g_cq04h,
-    .chk_unmet_p_cq04h, .chk_room_g_cq04h, .chk_room_p_cq04h, .ctl_notq, .ctl_notq2, .ctl_unow, .ctl_nolt, .ctl_norq, .ctl_pels, .ctl_noprv, .ctl_pwd, .ctl_pnl, .ctl_posk);
+    .prv_code_cq04h, .tg_cq04h, .swarp_cq03h, .sctaid_cq03h, .swic_cq03h, .pay_cq05h,
+    .home_cq04h, .q_g_cq03h, .q_p_cq03h, .chk_cred_cq04h, .chk_unmet_g_cq04h,
+    .chk_unmet_p_cq04h, .chk_room_g_cq04h, .chk_room_p_cq04h, .ctl_notq, .ctl_notq2, .ctl_unow, .ctl_nolt, .ctl_norq, .ctl_pels, .ctl_noprv, .ctl_pwd, .ctl_pnl, .ctl_posk, .ctl_pst);
 endmodule

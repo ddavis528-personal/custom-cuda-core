@@ -8,10 +8,10 @@
       "why": "OA's port budgets, OOE microarchitecture doc rev 197, 'Stage boundaries and module ports' (OA tab, response to TI-16/TI-17), in NGD from the launching flop"
     },
     "grp_dep_cq01h": {
-      "arrival": 9.0,
-      "by": "OA",
-      "date": "2026-10-18",
-      "why": "OA's port budgets, OOE microarchitecture doc rev 197, 'Stage boundaries and module ports' (OA tab, response to TI-16/TI-17), in NGD from the launching flop"
+      "arrival": 8.0,
+      "by": "OA (OA-661, on OI-378)",
+      "date": "2026-12-13",
+      "why": "OA-661 (a), on OI-378: grp_dep's arrival moves to 8.0 from 9.0, since its sender, ooe_rendep's Rename 2 stage register, reaches the port straight from the flop (0 NGD measured); ooe_rs's in-side measures 17.0, so 8.0 + 17.0 = 25."
     },
     "row_code_cq01h": {
       "arrival": 10.0,

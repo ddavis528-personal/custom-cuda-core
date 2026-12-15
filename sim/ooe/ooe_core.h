@@ -93,8 +93,14 @@ struct Config {
   /// rs_free_lag 1: ooe_rs's free-entry candidates a cycle ahead; an entry
   /// freed in a cycle is held (allocation and rename's room) through the
   /// next. decq_free_lag 1: ooe_decq's likewise, a slot freed in a cycle
-  /// counted held through the next as well.
-  unsigned rs_free_lag = 0;
+  /// counted held through the next as well. rs_free_lag is 1 by default
+  /// (OA 650: ooe_rs's registered pick; +0.005% default RS, +0.027% half).
+  unsigned rs_free_lag = 1;
+  /// rs_late_lag 1 (OA-645, L1): ooe_rs counts its late frees in two
+  /// registered stages (8-entry partial sums, then their sum), so rename's
+  /// counters take a late free two edges after it, not one; the entry is
+  /// held through the cycle between.
+  unsigned rs_late_lag = 1;   // OA-645 L1, priced 0.000% (RH)
   unsigned decq_free_lag = 1;   // DA, OA rev 327: ooe_decq builds it
   unsigned ren_floor = ccv::prov::kRenFloor;
   unsigned ren_ceil = ccv::prov::kRenCeil;
@@ -794,6 +800,7 @@ struct Config {
   bool inject_ignore_nohit = false;     ///< l1_nohit's control: a no-hit hint clears nothing (OA 410)
   bool inject_safe_cancels = false;     ///< OI-311's control safe-beat-cancels: the safe beat taken as a plain no-hit
   bool inject_discard_spare_off = false; ///< OA 610's control discard-spare-off: spare 0 under lra_out
+  bool inject_rs_free1 = false;         ///< OA 650's control free1: allocation may take last cycle's frees (rs_free_lag)
   bool inject_lra_rs_take = false;      ///< OA 613's control lra-rs-take: an allocation may take a retired load's RS entry
   bool inject_no_memop_credit = false;  ///< select grants a memop on a pipe MIU holds no credit for (MA-5)
   /// Sectioned select grants one more lane op a cycle onto sections already
@@ -2075,6 +2082,7 @@ private:
   void selectSectioned();
   /// step: an atomic's (RsEntry::atom), 0 for any other entry.
   Issue makeIssue(unsigned slot, unsigned idx, unsigned port, unsigned step = 0) const;
+  Issue copyIssue(const RobEntry &r, const Issue &is, unsigned copy_port) const;
   // -- atomics (AR-21) -----------------------------------------------------------------
   /// May entry e issue as an atomic's step? A1 only at its warp's head (V-69).
   bool atomIssueOk(unsigned e) const;
@@ -2139,6 +2147,7 @@ public:
     /// the entries it returned to Waiting; confirmation's inputs (issued and
     /// unconfirmed, the result final, a destination, the dependency bits)
     /// and the entries it confirmed. hop_live: a hop ran this cycle.
+    std::vector<uint8_t> sqcf;   ///< freed by a squash in the cycle ooe_rs confirms it: a confirmation's free to rename (OA-644 (A))
     std::vector<uint8_t> replay, conf, hop_iss, hop_dep, hop_msd, hop_new, cf_iss, cf_fin, cf_prod, cf_dep;
     bool hop_live = false;
     /// ooe_rs's (test/ooe/rs_tb.cpp): the RS entries allocated this cycle,
@@ -2255,6 +2264,11 @@ public:
       unsigned cause = 0;
       uint32_t pclo = 0, egmask = 0;
       unsigned epchi = 0;
+      // Piece (a) (OA 642): the fill bits ren2 forms the RS payload from.
+      unsigned opcode = 0, imm_kind = 0;
+      uint32_t imm = 0;           ///< DEC's imm and ilen (ooe_ren2's fill read: imm_kind 0, a call's link)
+      unsigned ilen = 0;
+      bool pred_neg = false;
     };
     struct Ret {
       unsigned slot = 0, idx = 0, dst = 0, gname = 0, gold = 0, gsec = 0, pdst = 0, pname = 0, pold = 0;
@@ -2381,7 +2395,7 @@ public:
       // candidates do: last cycle's prompt ones are unseen too, and the
       // late ones from the cycle before.
       r.c[k] -= cfg_.rs_free_lag ? rs_free_now_[k] + rs_free_prev_[k] + rs_late_prev2_[k]
-                                 : rs_free_now_[k] + rs_late_prev_[k];
+                                 : rs_free_now_[k] + rs_late_prev_[k] + (cfg_.rs_late_lag ? rs_late_prev2_[k] : 0);
       r.prompt[k] = std::min(rs_free_now_[k], std::min(rs_prompt_[k], cfg_.ren_free_cap));
       r.late[k] = rs_free_now_[k] - r.prompt[k];
     }
@@ -2400,6 +2414,9 @@ public:
   /// the next edge.
   struct RenEvents {
     unsigned rs_take[2] = {}, rs_prompt[2] = {}, rs_late[2] = {}, rs_late_prev[2] = {};
+    unsigned rs_late_mid[2] = {};   ///< rs_late_lag: last cycle's late frees, not yet in rename's counters
+    unsigned rs_conf[2] = {};     ///< confirmation frees, uncapped: rename's count of ooe_rs's cn, cy and fin (OA-644 (A))
+    unsigned rs_conf_live[2] = {};   ///< this cycle's confirmation frees whatever rs_free_lag: what ooe_rs drives (ooe_rename registers them, OA 650)
     unsigned rs_free[2] = {};     ///< RS entries not valid now
     unsigned name_take[2] = {}, name_alloc[2] = {}, name_free[2] = {}, names[2] = {};
     std::vector<unsigned> uops, rob_freed, rob_room;   ///< per slot
@@ -2410,8 +2427,12 @@ public:
     for (unsigned e = 0; e != n_; ++e) v.rs_free[e < cfg_.rs_rcu ? 0 : 1] += !rs_[e].valid;
     for (unsigned k = 0; k != 2; ++k) {
       v.rs_prompt[k] = std::min(rs_free_now_[k], std::min(rs_prompt_[k], cfg_.ren_free_cap));
+      v.rs_conf[k] = std::min(rs_free_now_[k], rs_prompt_[k]);
+      v.rs_conf_live[k] = v.rs_conf[k];
       v.rs_late[k] = rs_free_now_[k] - v.rs_prompt[k];
-      v.rs_late_prev[k] = rs_late_prev_[k];
+      // rs_late_lag: rename's counters take the late count an edge later.
+      v.rs_late_prev[k] = cfg_.rs_late_lag ? rs_late_prev2_[k] : rs_late_prev_[k];
+      v.rs_late_mid[k] = cfg_.rs_late_lag ? rs_late_prev_[k] : 0;
     }
     // rs_free_lag: the frees rename's counters take an edge later, so the
     // stream they see is last cycle's, and this cycle's frees are all unseen.
@@ -2419,8 +2440,12 @@ public:
       for (unsigned k = 0; k != 2; ++k) {
         v.rs_free[k] -= rs_free_now_[k];
         v.rs_prompt[k] = rs_pcnt_prev_[k];
+        v.rs_conf[k] = rs_pcnt_prev_[k];
         v.rs_late[k] = rs_free_prev_[k] - rs_pcnt_prev_[k];
         v.rs_late_prev[k] = rs_late_prev2_[k];
+        // rs_late is already last cycle's late frees, the only ones unseen
+        // besides this cycle's: none is held a further edge.
+        v.rs_late_mid[k] = 0;
       }
     const FreeVec *fl[2] = {&gfree_, &pfree_};
     for (unsigned k = 0; k != 2; ++k) {
@@ -2560,8 +2585,11 @@ private:
   /// names the slot was charged last cycle. A take is admitted while the
   /// names charged last cycle and this one stay within that room.
   std::vector<std::array<unsigned, 2>> ceil_room_reg_, ceil_room_use_, ceil_names_prev_;
+  std::vector<uint8_t> rs_prev_late_;       ///< last cycle's rs_lhold_ (rs_late_lag)
+  std::vector<uint8_t> rs_lhold_;           ///< this cycle's non-prompt frees (rs_late_lag holds them a cycle)
   std::vector<uint8_t> rs_late_;            ///< RS entries freed this cycle that rename sees late (ren_credit)
   std::vector<uint8_t> rs_prev_free_;       ///< RS entries freed last cycle (rs_free_lag)
+  std::vector<uint8_t> rs_srcok_;            ///< each RS entry's sources all confirmed at the cycle's start (a squash free's prompt test)
   std::vector<uint8_t> rs_hfree_, rs_prev_hfree_;   ///< cmpl_split 8: freed by a hit's bypassed confirmation
   std::vector<uint8_t> rob_late_;           ///< ROB slots likewise, per slot
   unsigned rs_prompt_[2] = {};              ///< this cycle's prompt RS frees per class (ren_credit 2)
@@ -2574,7 +2602,7 @@ private:
   std::vector<unsigned> rob_freed_now_;   ///< ROB slots each slot freed this cycle (RenEvents)
   bool free_prompt_ = false;                ///< an RS free now is a confirmation's
   /// Held for rename this cycle: valid, or freed this cycle and seen late.
-  bool rsHeld(unsigned e) const { return rs_[e].valid || rs_late_[e] || (cfg_.rs_free_lag && e < rs_prev_free_.size() && rs_prev_free_[e]) ||
+  bool rsHeld(unsigned e) const { return rs_[e].valid || rs_late_[e] || (cfg_.rs_late_lag && e < rs_prev_late_.size() && rs_prev_late_[e]) || (cfg_.rs_free_lag && e < rs_prev_free_.size() && rs_prev_free_[e]) ||
                                          ((cfg_.cmpl_split & 8) && e < rs_prev_hfree_.size() && rs_prev_hfree_[e]); }
   bool robHeld(unsigned si, unsigned i) const {
     const size_t k = size_t(si) * cfg_.rob_depth + i;
@@ -2809,6 +2837,14 @@ public:
   bool wakeLineChanges(unsigned j, unsigned k) const { return lineAt(j, k, now_ + 2) != lineAt(j, k, now_ + 1); }
   unsigned rsSlot(unsigned e) const { return rs_[e].slot; }
   unsigned rsRob(unsigned e) const { return rs_[e].rob; }
+  /// Slot s's warp, ctaid and warp_in_cta (ooe_slot's levels).
+  unsigned slotWarp(unsigned s) const { return slot_[s].warp; }
+  uint32_t slotCtaid(unsigned s) const { return slot_[s].ctaid; }
+  uint32_t slotWic(unsigned s) const { return slot_[s].warp_in_cta; }
+  /// The issue RS entry e makes, as rename writes its payload (piece (a),
+  /// OA 642): makeIssue for its main entry, issueCopy's form for a masked
+  /// load's copy. For test/ooe/rename_tb.cpp's payload check.
+  Issue allocIssue(unsigned e, unsigned port) const;
   unsigned rsRes(unsigned e) const { return rs_[e].res; }   ///< the entry's footprint (S0-S3, R, P0-P3; ooe_select's res)
   bool rsCopy(unsigned e) const { return rs_[e].copy; }
   bool rsEligibleNext(unsigned e) const { return rs_[e].eligible_at <= now_ + 1; }

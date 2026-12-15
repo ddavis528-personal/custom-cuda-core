@@ -695,7 +695,9 @@ struct Env {
       if (!cfg.sectioned && names.size() != core.heldGprs(slot))
         errors.push_back("TI-21: warp " + std::to_string(d.warp) + " drained holding " +
                          std::to_string(core.heldGprs(slot)) + " registers, its map " + std::to_string(names.size()));
-      if (x->rewind_seen && d.resume_pc != x->rewind_pc)
+      // A pc_kept drain's PC is RAU's own (AR 408); the field is not read,
+      // and the core's OA 470 check holds it where it is set.
+      if (x->rewind_seen && !d.pc_kept && d.resume_pc != x->rewind_pc)
         errors.push_back("TI-24: drained's resume PC is not the oldest beat's");
     }
     const uint64_t migrate = t + hop + 1;            // drained to RAU, its decision
@@ -5282,6 +5284,14 @@ uint64_t g_map_waits = 0, g_map_kill_waiting = 0;
         it = it->second.warp == wp ? e.fetched.erase(it) : std::next(it);
     };
     auto launch = [&](unsigned s) {
+      // Never a warp_id another slot still holds (parked or killing): RAU
+      // reuses an id only once it is free (seed 173 launched a held one).
+      for (bool held = true; held;) {
+        held = false;
+        for (unsigned t = 0; t != 4; ++t)
+          if (t != s && st[t] && warp[t] == next_warp) held = true;
+        if (held) next_warp = (next_warp + 1) % 24;
+      }
       // A warp_id comes round again: FET forgets its last run.
       e.w.erase(std::remove_if(e.w.begin(), e.w.end(), [&](const Env::Warp &x) { return x.id == next_warp; }),
                 e.w.end());
@@ -5338,19 +5348,32 @@ uint64_t g_map_waits = 0, g_map_kill_waiting = 0;
 
 /// OA 604 (A): the slot random seeds that reach what the few seeds a control
 /// runs do not: a demoting slot's drained held while its map arrives in
-/// ooe_ratmap's queue behind a lower slot's (drained.map_wait, seed 26), and a kill dropping a
+/// ooe_ratmap's queue behind a lower slot's (drained.map_wait, seed 4 since OA 650's
+/// rs_free_lag 1 moved it off seed 26), and a kill dropping a
 /// waiting map (map.kill_dropped_waiting, seed 91 since OA 633 (A)'s late
 /// squash free moved it off sectioned seed 395; arriving maps
 /// a kill drops never reach a bench). So ooe_ratmap's release-early and
-/// kill-map-send controls are caught at a control's few seeds. A model
+/// kill-map-send controls are caught at a control's few seeds (seed 91 at
+/// rs_late_lag 0, below). A model
 /// change that moves them off these seeds fails here: rescan with
 /// OOE_MAP_SCAN=1 ooe-test --map-scan and pick new ones.
 [[maybe_unused]] void testMapWait() {
   const uint64_t w0 = g_map_waits, k0 = g_map_kill_waiting;
-  testSlotRandom(1, false, 26);
+  testSlotRandom(1, false, 4);
+  // Seed 91 at OA-645 L1's late count an edge sooner: the hold moves every
+  // scanned seed off a kill dropping a waiting map (none in 800 at
+  // rs_late_lag 1), and ooe_ratmap's kill-map-send is caught at it anyway.
+  static void (*hook)(Config &) = nullptr;
+  hook = g_config_hook;
+  g_config_hook = [](Config &c) {
+    if (hook) hook(c);
+    c.rs_late_lag = 0;
+    c.rs_free_lag = 0;   // and OA 650's free lag, which moves it off too (none in 800)
+  };
   testSlotRandom(1, false, 91);
+  g_config_hook = hook;
   g_test = "map wait";
-  EXPECT(g_map_waits > w0, "slot random seed 26 no longer holds a drained behind its map");
+  EXPECT(g_map_waits > w0, "slot random seed 4 no longer holds a drained behind its map");
   EXPECT(g_map_kill_waiting > k0, "slot random seed 91 no longer drops a waiting map at a kill");
 }
 
@@ -5596,6 +5619,79 @@ void testObsLag() {
   std::printf("    (lag 8)\n");
   EXPECT(late != 0, "a demote at the A1's send with lag 8 should name demote_atomic_race");
   EXPECT((late & ~0xffu) == 0, "a race named at an offset of 8 or more (0x%x)", late);
+}
+
+/// OA-645 L1 (rs_late_lag): ooe_rs's late frees reach rename's counters
+/// two edges after the free, the entry held through the cycle between.
+/// Random programs at the default RS and at half of it, each with the
+/// knob off and on, run to the end under the core's invariants; the
+/// cycles print as the model's figure (RH prices the kernels).
+void testRsLateLag(unsigned seeds = 6) {
+  for (const bool half : {false, true}) {
+    double cy[2] = {};
+    for (const unsigned lag : {0u, 1u}) {
+      g_test = half ? "rs late lag (half RS)" : "rs late lag";
+      for (unsigned seed = 1; seed <= seeds; ++seed) {
+        Config c = baseConfig();
+        if (half) { c.rs_rcu /= 2; c.rs_miu /= 2; }
+        c.rs_free_lag = 0;   // L1's knob alone (OA 650 made rs_free_lag 1 the default)
+        c.rs_late_lag = lag;
+        std::mt19937 rng(seed);
+        Env e(c, seed);
+        e.miss_pct = 20;
+        for (unsigned i = 0; i != 4; ++i) e.launch(i, i, randomProgram(rng, 300, true));
+        e.finish();
+        cy[lag] += double(e.t) / seeds;
+      }
+    }
+    std::printf("  rs late lag (%s RS, %u seeds): %.0f -> %.0f cycles (%+.3f%%)\n", half ? "half" : "default", seeds,
+                cy[0], cy[1], 100.0 * (cy[1] / cy[0] - 1.0));
+    if (seeds > 6) {   // --late-lag: the references beside it, all late (ren_credit 1) and every free a cycle on
+      for (const int k : {0, 1}) {
+        double r = 0;
+        for (unsigned seed = 1; seed <= seeds; ++seed) {
+          Config c = baseConfig();
+          if (half) { c.rs_rcu /= 2; c.rs_miu /= 2; }
+          c.rs_free_lag = 0;
+          if (k == 0) c.ren_credit = 1; else c.rs_free_lag = 1;
+          std::mt19937 rng(seed);
+          Env e(c, seed);
+          e.miss_pct = 20;
+          for (unsigned i = 0; i != 4; ++i) e.launch(i, i, randomProgram(rng, 300, true));
+          e.finish();
+          r += double(e.t) / seeds;
+        }
+        std::printf("    reference %s: %.0f (%+.3f%%)\n", k == 0 ? "ren_credit 1" : "rs_free_lag 1", r, 100.0 * (r / cy[0] - 1.0));
+      }
+    }
+    // The model's own figure, either sign: the knob only has to act.
+    EXPECT(cy[1] != cy[0], "rs_late_lag changed nothing (%.0f cycles both)", cy[0]);
+  }
+}
+
+/// OA 650 (rs_free_lag 1, the default): ooe_rs allocates from a pick a
+/// cycle ahead, so no RS entry is allocated before free+2. Random programs
+/// run clean; control free1 lets allocation take last cycle's frees, and
+/// the model's own check (rsAlloc, "OA 650:") must name them.
+unsigned rsFreeLagRun(bool free1, unsigned seed) {
+  Config c = baseConfig();
+  c.inject_rs_free1 = free1;
+  std::mt19937 rng(seed);
+  Env e(c, seed);
+  e.miss_pct = 20;
+  for (unsigned i = 0; i != 4; ++i) e.launch(i, i, randomProgram(rng, 300, true));
+  for (unsigned k = 0; k != 40000 && !e.done(); ++k) e.step();
+  unsigned n = 0;
+  for (const std::string &x : e.errors) n += x.find("OA 650:") != std::string::npos;
+  return n;
+}
+void testRsFreeLag() {
+  g_test = "rs free lag (OA 650)";
+  unsigned clean = 0, ctl = 0;
+  for (unsigned seed = 1; seed <= 3; ++seed) { clean += rsFreeLagRun(false, seed); ctl += rsFreeLagRun(true, seed); }
+  EXPECT(clean == 0, "an RS entry allocated a cycle after its free, %u times", clean);
+  std::printf("  %-24s %s\n", "control free1", ctl ? "caught" : "MISSED");
+  EXPECT(ctl > 0, "control free1: no allocation a cycle after a free was named");
 }
 
 /// No demotion mid-atomic (V-70): no trigger while it is at the head in
@@ -6444,6 +6540,11 @@ void testLateNames() {
       // dips N-b has without it (40 seeds at the prompt free show them;
       // raised to OA in OI-350): kept off until N-b is settled.
       c.sq_free_late = false;
+      // The same for OA-645 L1's late RS count (rs_late_lag 1 moves the
+      // schedule onto another of those dips, and off late-unfilled-now's).
+      c.rs_late_lag = 0;
+      // And OA 650's rs_free_lag 1, which moves it off late-unfilled-now's dip too.
+      c.rs_free_lag = 0;
       c.inject_late_reserve_seen = ctl == 1;
       c.inject_late_room_no_floor = ctl == 2;
       c.inject_late_unfilled_now = ctl == 3;
@@ -7042,6 +7143,10 @@ void testCogrant() {
     // And the squash's prompt RS free they were found under (OA 633 (A)'s
     // free a cycle later moves both off the edge, as the geometry did).
     c.sq_free_late = false;
+    // And the RS's late count an edge sooner (OA-645 L1 moves both off it too).
+    c.rs_late_lag = 0;
+    // And the RS's allocation a cycle after the free (OA 650's rs_free_lag 1 moves both off it).
+    c.rs_free_lag = 0;
     c.inject_no_cogrant = no_cogrant;
   };
   for (const bool control : {false, true}) {
@@ -8276,6 +8381,11 @@ int main(int argc, char **argv) {
     sweepSections();
     return g_fail ? 1 : 0;
   }
+  if (argc > 1 && std::string(argv[1]) == "--late-lag") {   // OA-645 L1's knob alone, 24 seeds
+    testRsLateLag(24);
+    std::printf("ooe-test --late-lag: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
+    return g_fail ? 1 : 0;
+  }
   if (argc > 1 && std::string(argv[1]) == "--obs-lag") {   // OI-354's knob alone
     testObsLag();
     std::printf("ooe-test --obs-lag: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
@@ -8495,6 +8605,7 @@ int main(int argc, char **argv) {
   testRestoreRotation();
   testRestoreRotation(true);
   testKeepRowSettled();
+  testRsFreeLag();
   {
     // OI-90 (OA's rev 286): the hold, on the atom-early-wake storm.
     unsigned over[2];
