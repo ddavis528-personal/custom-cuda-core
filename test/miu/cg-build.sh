@@ -36,6 +36,8 @@ case "$unit" in
     vl miu_rcap "" "" "$PWD/rtl/miu/miu_rcap.sv" "$PWD/test/miu/rcap_tb.cpp" ;;
   miu_pass)
     vl miu_pass "--trace-max-width 16384" "" "$PWD/rtl/miu/miu_kind_pkg.sv" "$PWD/rtl/miu/miu_pass.sv" "$PWD/test/miu/pass_tb.cpp" ;;
+  miu_pass_pop)   # control pass-over-pass (MA rev 497): the A1 gate among candidates off
+    vl miu_pass "--trace-max-width 16384 +define+CCV_CTL_PASS_OVER_PASS" "-DCCV_PASS_POP=1" "$PWD/rtl/miu/miu_kind_pkg.sv" "$PWD/rtl/miu/miu_pass.sv" "$PWD/test/miu/pass_tb.cpp" ;;
   miu_rec_r8)   # the same bench at 8 records, where every reservation can be out (records <= MQ entries)
     vl rec_top "--trace-max-width 16384 -GNR=8" "-DREC_NR=8" "$PWD/rtl/miu/miu_rec.sv" "$PWD/rtl/miu/miu_snd.sv" \
       "$PWD/test/miu/rec_top.sv" "$PWD/test/miu/rec_tb.cpp" ;;

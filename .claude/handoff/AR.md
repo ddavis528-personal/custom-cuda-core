@@ -165,7 +165,14 @@ Credit rules (TI-49):
   f60e924bb, tier this handoff per .claude/handoff/README.md; it is 97 KB)
   and IN-38 (at the first sweep after a SWEEP-n row says the register route
   runs, IN-37: delete trig_01V1WipqEXd8e7TAaWnKvQGu and answer IN in one
-  line). Both need Daniel's go-ahead before the trigger is deleted.
+  line). **Daniel, 12-13: "When sweep-8 lands please follow it's updates
+  to skills and settings."** So at SWEEP-8: merge its source, run
+  setup-session-home.py --check (on exit 1, the reinstall is approved by
+  this instruction only if the diff is SWEEP-8's own settings/agents
+  change; otherwise ask), re-read the changed skills (register, gate,
+  handoff README), tier this handoff per IN-35, and once the SWEEP-n row
+  says the register route runs, delete trig_01V1WipqEXd8e7TAaWnKvQGu and
+  answer IN-38 in one line in the AR tab.
 - **MA-71 closed (MA rev 534; bookmark MA 534):** PF-62 signed off on the
   model, S1 -2.18%, gemv-128 +1.4% at 1000 (late prefetches, no mitigation
   taken). DI flips the model default; RTL is DI's next. PF-62 goes to
