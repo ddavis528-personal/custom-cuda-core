@@ -297,5 +297,5 @@
   {"path": "test/rcu/rcu_q53_chk.sv", "module": "rcu_q53_chk", "name": "wr"},
   {"path": "test/rcu/tb_cg_rcu_clk.sv", "module": "tb_cg_rcu_clk", "name": "gclk"},
   {"path": "test/rcu/tb_cg_rcu_clk.sv", "module": "tb_cg_rcu_clk", "name": "gated"}
- ]
+]
 }
