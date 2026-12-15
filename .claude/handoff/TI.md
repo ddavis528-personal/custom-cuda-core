@@ -18,7 +18,25 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   SWEEP-n source before pushing.
 
 ## Runs in flight
-gate-push of 2df1243a6+ (SWEEP-8 merge, CCV-L31, tag-255 line; check-kernel 497 PASS)
+none. Last push: 14a80f959 (SCOPED PASS 34/34; SWEEP-8 merge, CCV-L31, tag-255
+line, IN ride-alongs), closed by TI-799 (rev 790, notice to IN).
+
+## PF-63/64/65/66 plan of record (TI-794..798; AR 515/516, DA rev 145)
+- Wakes: two broadcast channels ccv_dcu_mwake and ccv_cru_twake (each to SYU
+  and RAU): 5-bit context id + valid, find-first, 1/cycle, no credit.
+- ccv_rau_dcu_clr: CCV_WARP_CONTEXTS mask, one beat the cycle after contexts
+  go FREE (exit bit, kill mask, all ones at machine-check end). No disarm.
+- ccv_syu_cru_wait {id, absolute deadline; 0 cancels}; SYU is FET's one
+  release source (ccv_syu_fet_rel), with a wake-pending bit; OOE adds two
+  retire-report kinds to SYU.
+- ARM attribute in ops.json on ccv_miu_dcu_req; params
+  CCV_DEMOTION_THRESHOLD_WAIT=128, CCV_RAU_WAKE_LEAD=40 (tunable); Q-59 CSRs
+  COUNTER_LO/HI (snapshot on LO read), GLOBALTIMER_BASE, TICK_LOG2.
+- PF-66: CRU <100 flops, raised at RAU grid done (MA rev 553).
+- Agreed: OA 666, WA 170/172, MA 555. Waits on IS (op names, deadline form)
+  and AR (no objection to "to SYU"). Lands as one TI change with gen-*
+  outputs and stubs (no deadline fires, DCU stub never triggers, FET/RAU
+  take and drop wakes).
 
 ## Open work
 - IMPL_PINS: later lines win, so miu=model lines go before the
