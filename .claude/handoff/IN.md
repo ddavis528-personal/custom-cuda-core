@@ -46,7 +46,7 @@ state and TI's handover list: search it, don't read it whole).
   whole_json, cut-short cache entries rebuilt), 6a5334553 (DI-238:
   "block": true with a required "ruling"; .gitignore /cecmiter.aig) and
   d44191664 (task 29: build_jobs, CI ccache). On PASS: ff
-  custom-cuda-core; write IN-60 Re DI-237 (done, no ring) and IN-61 Re
+  custom-cuda-core; write IN-61 Re DI-237 (done, no ring) and IN-62 Re
   DI-238 (Needs DI: mark dcu_mon's waiver "block": true, "ruling": "MA rev
   564"; ring DI); DI bookmark 284. Compare the cg section with 5142 s and
   read ccache's size and hit rate after it.
@@ -57,6 +57,14 @@ state and TI's handover list: search it, don't read it whole).
   twice, MI-199) and read its harness tree's peak under build_jobs before
   pushing: per-job cost is assumed at light_rss_max_mib (2 GiB); if a
   file's cc1plus runs larger, cap by the unit's own last peak instead.
+- MI-201 (answered IN-60, .49863, IN rev 49, no ring): miu_rec_80's cg
+  harness verilator_bin hits 6.7-7.7 GB (verilate, not g++) and OOMs beside
+  other sections. After the gate: measure its verilate peak alone, then
+  with -fno-dfg / -O0 / narrower -fno-*, report held identical; if one
+  nears 2 GiB, apply to every netlist harness; else a 'solo' class (second
+  lock through the off_heavy turnstile, every section shared). Ring MI
+  when it lands. MI's branch merged in in-handoff (41f5943b3; v95-ratchet
+  conflict: kept the intersection, lint 0 findings).
 - OI-385 (NGD-1 = min(map, map -r), Daniel agreed): committed
   8ac3c9bbc in in-handoff, selftest and both mutants checked. Before the
   push: a full check-ngd to drop ratchet/FLOW_BASELINE/fanout entries that
