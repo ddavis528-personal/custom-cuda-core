@@ -106,6 +106,8 @@ case "$unit" in
   dcu_bctl_nrw)   # the control build: the tag-stale window W alone (DI-72)
     vl dcu_bctl "+define+CCV_CTL_BCTL_NARROW" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" \
       "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_nsd)   # the control build: a loser whose set is in the no-park window at its D2 queued fresh (DI-232)
+    vl dcu_bctl "+define+CCV_CTL_BCTL_NO_NSD" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bctl_mcm)   # the control build: stale marks on every take of the offer (DI-73)
     vl dcu_bctl "+define+CCV_CTL_BCTL_MC_MARK" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" \
       "$PWD/test/dcu/bctl_tb.cpp" ;;

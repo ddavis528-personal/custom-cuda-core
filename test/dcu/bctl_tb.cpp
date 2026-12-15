@@ -85,6 +85,7 @@ constexpr unsigned kSets = 1u << kWR, kQD = 16, kAge = 16, kBank = 0, kWWY = 3, 
 constexpr uint64_t kPinLife = 48;   // the bench's longest pin (dcu_park's entries drain)
 
 uint64_t g_seed = 0x5eed;
+bool g_nonsd = false;    // --control no_nsd (against dcu_bctl_nsd: a window loser at D2 queued fresh)
 bool g_mcmark = false;   // --control mc_mark (a label: the model is unchanged)
 bool g_wdsel = false;    // --control wdsel (a label, against dcu_bctl_wds: the model unchanged)
 bool g_san = false;      // --control store_answer (a label, against dcu_bctl_san: the model unchanged)
@@ -146,6 +147,7 @@ struct FSlot {
   uint64_t wayAt = ~uint64_t(0);            // the cycle its way is known (its snapshot's + 1)
   bool yd = false;                          // held, it yielded to the port once (DI-46)
   bool pw = false;                          // it found every way reserved or pinned once
+  bool pf = false;                          // a prefetch's fill (INSERT_LRU skips its touch)
   uint64_t pwAt = 0;                        // the cycle it first found that
 };
 constexpr unsigned kNfw = 4, kKh = ccv::prov::kDcuFillAge;   // CCV_DCU_FILL_AGE (DI-37)
@@ -174,9 +176,16 @@ struct Bench {
   // one in flight (taken at a, its result at a + 3, written at a + 4).
   std::map<uint64_t, unsigned> fillAt;
   bool xvM = false;
+  // The prefetcher's check (DI-232): dcu_pf_bq's head (on, its line), shown
+  // this cycle and last; the ask is a check's (askPf); the check in flight
+  // (taken at a: kl at a + 2, kpa at a + 3); its pop a cycle after the ask.
+  // INSERT_LRU (ilru, the run's) and each fill's prefetch bit.
+  Gen pg{1};
+  bool phOn = false, phvDrv = false, phPrev = false, askPf = false, popNow = false, popNext = false, ilru = false;
+  uint64_t phLine = 0;
   bool pfree = false;    // dcu_btag's port is free this cycle (a take of the offer: DI-73)
   struct Rel { bool on = false, hit = false; uint64_t a = 0, pa = 0; unsigned set = 0, way = 0; int line = -1; };
-  Rel rel, ask;
+  Rel rel, ask, krel;   // krel: the prefetcher's check in flight (DI-232)
   bool sameSet = false;   // the random run's: fills biased to the sets others hold
   // The fold table's port (DI-46): the driver's credits, its entries (the
   // cycle each is in the RTL's queue, the entries ahead then), the payload
@@ -449,7 +458,10 @@ struct Bench {
     // flight at that check's snapshot and its way is not picked (exm).
     const bool npH = !Q.empty() && c >= 1 && Q.front().d2 + 1 != c && npAt(c - 1, Q.front().addr);
     if (!Q.empty() && c >= 1 && Q.front().d2 + 1 == c && !Q.front().stale && npAt(c - 1, Q.front().addr)) ++cov["np_head_new"];
-    const bool xb0 = rel.on && c >= rel.a + 1 && c <= rel.a + 4;
+    const bool xb0 = (rel.on && c >= rel.a + 1 && c <= rel.a + 4) || (krel.on && c >= krel.a + 1 && c <= krel.a + 3);
+    // The RTL's flops now: the hit FIFO's entries and the miss-wait FIFO's.
+    bool qe0 = W.empty();
+    for (const Ent &e : Q) qe0 = qe0 && e.inQ > c;
     // Every access reads its own lookup's line (a waiter's, a re-read's).
     if ((G.k == GK::Wait || G.k == GK::RR) && tags[G.addr >> kWWY][G.addr & (kWays - 1)] != G.ln)
       fail("model: a lookup read a way its line has left (tag-stale)");
@@ -634,6 +646,24 @@ struct Bench {
     else if (rnd && g.below(30) == 0) capLeft = g.below(10), capNow = true;
     else capNow = false;
     dut->pcap_cc04h = capNow;
+    // dcu_pf_bq's head for this bank (its own draws: the run's stream is as
+    // it was): popped a cycle after the ask (its pop masks the next head a
+    // cycle), now and then gone without one (taken by another bank's order).
+    phPrev = phvDrv;
+    popNow = popNext;
+    popNext = false;
+    if (popNow) phOn = false;
+    else if (rnd && !phOn && pg.below(6) == 0) {
+      phOn = true;
+      phLine = (pg.bits() & ((uint64_t(1) << (kWl - kWS)) - 1)) << kWS | uint64_t(pg.below(kSets)) << kNB | kBank;
+    } else if (phOn && pg.below(48) == 0) {
+      phOn = false;
+      ++cov["pf_gone"];
+    }
+    phvDrv = phOn && !popNow;
+    dut->phv_cc04h = phvDrv;
+    dut->phla_cc04h = phOn ? phLine : rnd ? (pg.bits() & ((uint64_t(1) << kWl) - 1)) : 0;
+    dut->ilru_cc04h = ilru;
     dut->fxw_cc04h = fxs == 2 ? fxw : rnd ? g.below(2) : 0;
     dut->fxa_cc04h = fxs == 2 ? fxa : rnd ? g.below(512) : 0;
     // dcu_mshr's and dcu_fill's fill: the payload of last cycle's lead, and
@@ -643,10 +673,12 @@ struct Bench {
     if (fPay) {
       dut->fwset_cc03h = fNext.set;
       dut->fwfold_cc03h = foldOf(fNext.line, fNext.set);
+      dut->fwpf_cc03h = fNext.pf;
       dut->fwb_cc03h = fNext.buf;
     } else {
       dut->fwset_cc03h = rnd ? g.below(kSets) : lastFset;
       dut->fwfold_cc03h = rnd ? g.below(1u << kWF) : lastFfold;
+      dut->fwpf_cc03h = rnd ? pg.below(2) : 0;
       dut->fwb_cc03h = rnd ? g.below(kNfw) : lastFbuf;
     }
     lastFset = dut->fwset_cc03h;
@@ -829,6 +861,14 @@ struct Bench {
     chk("xv", dut->xv_cc04h, xvM);
     if (rel.on && c == rel.a + 1) chk("xs", dut->xs_cc04h, rel.set);
     if (rel.on && c == rel.a + 2) chk("xl", dut->xl_cc04h, rel.pa);
+    // The prefetcher's check: its pop, its ask's payload, dcu_mshr's K lead
+    // and line (DI-232).
+    chk("ppop", dut->ppop_cc04h, popNow);
+    if (krel.on && c == krel.a + 1) chk("xs", dut->xs_cc04h, krel.set);
+    if (krel.on && c == krel.a + 2) chk("xl", dut->xl_cc04h, krel.pa);
+    chk("kl", dut->kl_cc04h, krel.on && c == krel.a + 2);
+    if (krel.on && c == krel.a + 3) chk("kpa", dut->kpa_cc04h, krel.pa);
+    chk("khd", dut->khd_cc04h, 0);
     // A granted lookup's access (D1) reads the way its fold predicted.
     if (G.k == GK::New && c >= 1 && l1.valid)
       L[c - 1].accLine = l1.anym ? tags[l1.set][l1.pway] : -1;
@@ -905,6 +945,8 @@ struct Bench {
       if (it != wantAv.end()) wantAv.erase(it);
       const bool d2 = c >= 2 && l2.valid && !l2.drop;
       chk("dv", dut->dv_cc04h, d2 && l2.dvx);
+      // A demand's D2 (dcu_btag clears the hit way's prefetch bit).
+      chk("pu", dut->pu_cc04h, d2);
       if (d2 && l2.dvp) chk("mslot", dut->mslot_cc04h, l2.slot);
       chk("rov", dut->rov_cc04h, rovM);
       if (rovM) {
@@ -961,7 +1003,17 @@ struct Bench {
     // In the no-park window (DI-158): stale too, for every kind. The RTL
     // takes it at the lookup's D1 (the window a cycle back); a check in
     // this cycle is not in it (the read is in flight at its snapshot).
-    const bool dnp = l2v && l2.hit && (wn2 || lq2) && c >= 1 && npAt(c - 1, a2);
+    // A loser whose set the window holds at its D2 itself (a check, the
+    // snapshot, the payload) is stale too: queued, it could go at D2 + 1 and
+    // read at the pick, past the reads it keeps out (exm).
+    bool dnl = false;
+    if (!g_vhp && !g_nonsd && l2v && l2.hit && lq2) {
+      auto s = npS.find(c);
+      if (s != npS.end())
+        for (unsigned v : s->second) dnl = dnl || v == l2.set;
+    }
+    if (dnl && !(c >= 1 && npAt(c - 1, a2))) ++cov["np_d2_loser_now"];
+    const bool dnp = l2v && l2.hit && (wn2 || lq2) && ((c >= 1 && npAt(c - 1, a2)) || dnl);
     const bool dst = dsw || dnp;
     if (dsw) ++cov[wn2 ? (mpr ? "stale_d2_reread" : "stale_d2_won") : "stale_d2_loser"];
     if (dnp && !dsw) ++cov[wn2 ? "np_d2_won" : "np_d2_loser"];
@@ -1339,7 +1391,8 @@ struct Bench {
           const uint64_t wt = c - f.pick;
           ++cov["snap_wait_" + std::to_string(wt)];
           if (!f.pw && wt > 4 * (kNfw - 1) + 2) fail("model: a fill waited past its snapshot bound");
-          plFill.emplace(c + 3, std::make_pair(f.set, f.way));
+          if (ilru && f.pf) ++cov["fill_pf_untouched"];
+          else plFill.emplace(c + 3, std::make_pair(f.set, f.way));
         }
       }
       if (fPay) ++cov["fill"];
@@ -1365,6 +1418,7 @@ struct Bench {
     vpinSetNext = fLead ? int(fNew.set) : int(dut->vck_set_cc04h & (kSets - 1));
     vpinNext = pinM[unsigned(vpinSetNext)];
     FS.erase(std::remove_if(FS.begin(), FS.end(), [&](const FSlot &x) { return x.gone <= c; }), FS.end());
+    fNew.pf = rnd && pg.below(3) == 0;
     if (fLead) fNext = fNew;
     // dcu_fix sees its access and lets go.
     if (G.k == GK::Fix) {
@@ -1374,7 +1428,19 @@ struct Bench {
     // The relook's ask (the RTL's xv flop): taken in a cycle no lead names
     // the bank; else asked anew when the head is stale and none is in flight.
     {
-      if (xvM) {
+      if (krel.on && c == krel.a + 3) krel.on = false;
+      if (xvM && askPf) {
+        if (ls < 0) {
+          krel = ask;
+          krel.on = true;
+          krel.a = c;
+          xvM = askPf = false;
+          ++cov["pf_check"];
+          if (hs0) ++cov["pf_check_stale_wait"];
+        } else {
+          ++cov["pf_check_held"];
+        }
+      } else if (xvM) {
         if (ls < 0) {
           rel = ask;
           rel.on = true;
@@ -1393,6 +1459,18 @@ struct Bench {
         ask.set = Q.front().addr >> kWWY;
         ask.pa = Q.front().pa;
         ask.line = Q.front().line;
+      } else if (!xb0 && phPrev) {
+        // The prefetcher's check (DI-232): an idle bank (both FIFOs empty
+        // as its flops hold them), its head shown last cycle and still now.
+        if (!qe0) ++cov["pf_busy"];
+        else if (!phvDrv) ++cov["pf_head_left"];
+        else {
+          xvM = askPf = popNext = true;
+          ask = Rel{};
+          ask.set = unsigned(phLine >> kNB) & (kSets - 1);
+          ask.pa = phLine;
+          ++cov["pf_ask"];
+        }
       }
     }
     // The fill's grant is offered (mc) and dcu_btag takes it; the grant is
@@ -1445,6 +1523,10 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
   b.reset();
   const bool rnd = scenario.empty();
   b.sameSet = rnd;
+  // The prefetcher's head and fill bits draw from their own stream; INSERT_LRU
+  // is on for odd seeds (the default's among them), off for even.
+  b.pg = Gen(g_seed * 0x9E3779B97F4A7C15ull + 1);
+  b.ilru = rnd && (g_seed & 1);
   // Preload: each set's ways, a few left invalid, lines sharing folds.
   if (scenario != "idle") {
     for (unsigned s = 0; s < kSets; ++s) {
@@ -1495,11 +1577,22 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
                           "dat_read", "dat_write_fill", "cap_stop_aged", "cap_stop_new", "cap_stop_wait",
                           "victim_pinned", "victim_pin_wait", "snap_cand_margin",
                           "store_read", "store_wait", "store_bk_wait", "store_ack", "store_ack_beside_answer",
-                          "lead_order_block"})
+                          "lead_order_block", "pf_ask", "pf_check", "pf_check_held", "pf_busy",
+                          "pf_head_left", "pf_gone"})
       if (!b.cov[k] && !(nostale && std::strncmp(k, "stale", 5) == 0) && !(nostale && std::strncmp(k, "relook", 6) == 0)) {
         std::fprintf(stderr, "bctl: coverage: %s never happened\n", k);
         ++b.fails;
       }
+    // A loser in the window at its own D2 (DI-232): none where the window
+    // is off (victim_hit_parks) or that loser is queued fresh (no_nsd).
+    if (!g_vhp && !g_nonsd && !b.cov["np_d2_loser_now"]) {
+      std::fprintf(stderr, "bctl: coverage: np_d2_loser_now never happened\n");
+      ++b.fails;
+    }
+    if (b.ilru && !b.cov["fill_pf_untouched"]) {
+      std::fprintf(stderr, "bctl: coverage: fill_pf_untouched never happened\n");
+      ++b.fails;
+    }
     std::fprintf(stderr, "bctl: coverage:");
     for (auto &kv : b.cov) std::fprintf(stderr, " %s=%u", kv.first.c_str(), kv.second);
     std::fprintf(stderr, " queue_max=%u waiters_max=%u port_wait_max=%u held_wait_max=%u port_queue_max=%u head_wait_max=%u\n",
@@ -1517,6 +1610,7 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
                     : g_lbyp ? " control lead_bypass:"
                     : g_nog2 ? " control no_g2:"
                     : g_san ? " control store_answer:"
+                    : g_nonsd ? " control no_nsd:"
                     : g_vhp ? " control victim_hit_parks:"
                     : g_fnk ? " control fixnokill:"
                              : ":";
@@ -1547,6 +1641,7 @@ int main(int argc, char **argv) {
       else if (!std::strcmp(argv[i + 1], "credit_plus")) creditPlus = true;
       else if (!std::strcmp(argv[i + 1], "nostale")) nostale = true;
       else if (!std::strcmp(argv[i + 1], "narrow")) narrow = true;
+      else if (!std::strcmp(argv[i + 1], "no_nsd")) g_nonsd = true;
       else if (!std::strcmp(argv[i + 1], "mc_mark")) g_mcmark = true;   // (against dcu_bctl_mcm: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "wdsel")) g_wdsel = true;
       else if (!std::strcmp(argv[i + 1], "lead_bypass")) g_lbyp = true;

@@ -39,15 +39,15 @@
 // The prefetch bits (DI-231, MA rev 557): each fill carries its line's bit
 // (mpf); at a lookup's D2 the hit way's bit (pf) must be the set's bit as
 // of then: fills, the write port's zero words and earlier clears included,
-// whatever the D0 read missed. A demand hit dcu_bctl takes (pu, drawn at
-// random on fresh hits) clears its bit unless a clear is held (kb: one
-// pends and cannot write this cycle, a fill writing another set or the
-// write port writing), when the hit is never taken; a fill to the pending
-// clear's set merges it, and one to its way drops it. eu, a cycle after a
-// fill's write, is its victim valid, its bit set, and another line.
+// whatever the D0 read missed. A demand's lookup (pu, dcu_bctl's flop,
+// drawn at random on fresh lookups, hit or miss) clears its hit's bit
+// unless a clear is held (kb: one pends and cannot write this cycle, a fill
+// writing another set or the write port writing), when that clear is lost,
+// or a fill writes the hit's way this cycle; a fill to the pending clear's
+// set merges it, and one to its way drops it. eu, a cycle after a fill's
+// write, is its victim valid, its bit set, and another line.
 // --control pfnobyp (the model takes the bit the D0 read saw) and --control
-// pfheld (the model takes a held hit and clears it; run with
-// +ccv_assert_off=1, as btag_clear_held names it first) must fail.
+// pfheld (the model clears a held clear's bit anyway) must fail.
 //===----------------------------------------------------------------------===//
 #include "Vdcu_btag.h"
 #include "verilated.h"
@@ -125,7 +125,7 @@ struct Bench {
   unsigned cov_multi = 0, cov_miss_inv = 0, cov_same_edge = 0, cov_b2b = 0, cov_hold = 0;
   unsigned cov_xtaken = 0, cov_xbusy = 0, cov_xhit = 0;
   unsigned cov_mgrant = 0, cov_mspare = 0, cov_mlead = 0, cov_mrelook = 0, cov_mb2b = 0, cov_mlook = 0;
-  unsigned cov_pfhit = 0, cov_pfbyp = 0, cov_pfclr = 0, cov_pfheld = 0, cov_pfmerge = 0, cov_pfpend = 0,
+  unsigned cov_pfhit = 0, cov_pfbyp = 0, cov_pfclr = 0, cov_pfheld = 0, cov_pflost = 0, cov_pumiss = 0, cov_pfmerge = 0, cov_pfpend = 0,
            cov_eu = 0, pfchecked = 0;
   std::array<unsigned, kWays> cov_way{};
   bool highest = false, wbr = false, xbusy = false, rmwrbw = false, pfnobyp = false, pfheld = false;
@@ -269,15 +269,17 @@ struct Bench {
         fail(m);
       }
       if (pfw && kbm) ++cov_pfheld;
-      pu = ((noise >> 33) % 4 != 0 || !noise) && dut->hit_cc04h;
-      if (pu && pfw && kbm && !pfheld) pu = false;   // a held clear: the hit waits
-      // dcu_bctl honours the DUT's own hold, also where a control has the
-      // model diverge (else btag_clear_held stops the run before its count).
-      if (pu && !pfheld && dut->pf_cc04h && dut->kb_cc04h) pu = false;
-      // A fill writing the hit's way this cycle makes the lookup tag-stale:
-      // dcu_bctl takes no such hit.
-      if (fw && unsigned(mset) == d2set && (want.way >> mway & 1)) pu = false;
-      if (pu && pfw) pclr = want.way;
+    }
+    if (d2) {
+      // dcu_bctl's pu: a demand's lookup, hit or miss. Its hit's clear is
+      // lost under a hold (--control pfheld clears anyway), and none is
+      // made where a fill writes the hit's way this cycle (tag-stale).
+      pu = (noise >> 33) % 4 != 0 || !noise;
+      const bool pfw = want.hit && (pfm[d2set] & want.way);
+      if (pu && pfw && kbm) ++cov_pflost;
+      if (pu && pfw && (!kbm || pfheld) && !(fw && unsigned(mset) == d2set && (want.way >> mway & 1)))
+        pclr = want.way;
+      cov_pumiss += pu && !want.hit;
     }
     if (bool(dut->kb_cc04h) != kbm) fail("kb differs");
     dut->pu_cc04h = pu;
@@ -575,14 +577,14 @@ int run(const std::string &scenario, const char *vcd, bool hi, bool wb, bool xb,
   if (rnd && (!b.cov_multi || !b.cov_miss_inv || !b.cov_same_edge || !b.cov_b2b || !b.cov_hold || !cov_ways ||
               !b.cov_xtaken || !b.cov_xbusy || !b.cov_xhit || !b.cov_mgrant || !b.cov_mspare ||
               !b.cov_mlead || !b.cov_mrelook || !b.cov_mb2b || !b.cov_mlook || !b.cov_pfhit || !b.cov_pfbyp ||
-              !b.cov_pfclr || !b.cov_pfheld || !b.cov_pfmerge || !b.cov_pfpend || !b.cov_eu)) {
+              !b.cov_pfclr || !b.cov_pfheld || !b.cov_pflost || !b.cov_pumiss || !b.cov_pfmerge || !b.cov_pfpend || !b.cov_eu)) {
     std::fprintf(stderr, "btag: coverage: several slots %u, invalid-way tag matches %u, same-edge writes %u, back to back %u, holds %u, every way hit %d, relooks taken %u, held off by a lead %u, hit %u\n",
                  b.cov_multi, b.cov_miss_inv, b.cov_same_edge, b.cov_b2b, b.cov_hold, cov_ways,
                  b.cov_xtaken, b.cov_xbusy, b.cov_xhit);
     std::fprintf(stderr, "btag: coverage: RMWs %u, spare reads %u, waiting on a lead %u, on a relook %u, same set back to back %u, beside a lookup of the set %u\n",
                  b.cov_mgrant, b.cov_mspare, b.cov_mlead, b.cov_mrelook, b.cov_mb2b, b.cov_mlook);
-    std::fprintf(stderr, "btag: coverage: prefetch hits %u, bits a bypass changed %u, clears %u, held %u, merged %u, lookups of the pending set %u, evicted unused %u\n",
-                 b.cov_pfhit, b.cov_pfbyp, b.cov_pfclr, b.cov_pfheld, b.cov_pfmerge, b.cov_pfpend, b.cov_eu);
+    std::fprintf(stderr, "btag: coverage: prefetch hits %u, bits a bypass changed %u, clears %u, held %u, lost %u, demand misses %u, merged %u, lookups of the pending set %u, evicted unused %u\n",
+                 b.cov_pfhit, b.cov_pfbyp, b.cov_pfclr, b.cov_pfheld, b.cov_pflost, b.cov_pumiss, b.cov_pfmerge, b.cov_pfpend, b.cov_eu);
     ++b.fails;
   }
   const char *ctl = hi ? " control highest:" : wb ? " control wbr:" : xb ? " control xbusy:"

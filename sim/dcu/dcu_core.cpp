@@ -46,6 +46,7 @@ Core::Core(const Config &c, Hooks &h) : c_(c), h_(h) {
   bfree_.assign(c_.banks, 0);
   go_.assign(c_.banks, {});
   hold_.assign(c_.banks, {});
+  pfc_.assign(c_.banks, {});
   gave_.assign(c_.banks, 0);
   bq_.resize(c_.banks);
   if (c_.pf.en) {   // MA-70
@@ -1144,6 +1145,7 @@ void Core::serveLook(const Req &r, uint64_t born) {
   ++st_.hits;
   if (w->pf) {   // MA-70: a demand's first use of a prefetched line
     w->pf = false;
+    if (c_.pf_clr_drop) pfcap_.push_back(PfCap{size_t(w - l1_.data()), w->line, now_ + 2});   // DI-232 (3): kb may drop it
     h_.hit("dcu_pf_useful");
     pfTrain(r.pa, true, false);
   }
@@ -3256,8 +3258,59 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
     h_.hit("dcu_idle_cycles");
   }
   o.fill_release = fill_release_;
+  pfClrEdge();
   nfNext();
   return o;
+}
+
+/// dcu_btag's prefetch-bit clear (DI-232 (3), MA rev 559: the model drops
+/// exactly the clears the RTL drops), its flops one for one. A demand hit
+/// clears its way's bit at its bank access (D0, serveLook); btag captures
+/// the clear at D2, so it is judged here at D0 + 2, against the fills whose
+/// W (their bank access, fillWrite) is then. At D2: a fill writing the hit
+/// way wins (its bit stands); else, while the bank's hold (kb_q) is set,
+/// the clear is lost and the line keeps its bit (dcu_pf_clr_lost); else it
+/// is captured and pends. A pending clear writes in the first cycle no
+/// fill writes the bank, or merges into a fill to its set; while it pends,
+/// a fill W to another set of the bank sets the hold for the next cycle
+/// (dcu_pf_clr_held). A bank access holds its bank two cycles (claim), so
+/// no second D2 comes in the cycle after a capture or a fill's W: with no
+/// writer on btag's write port (state changes; none in the model or
+/// dcu_bctl yet, and its writes join the hold when they come) no clear is
+/// lost, and the bin stays 0 (pf-clr-drop, dcu_test).
+void Core::pfClrEdge() {
+  if (pfcap_.empty() && std::none_of(pfc_.begin(), pfc_.end(), [](const PfClr &p) { return p.v || p.kb; })) return;
+  for (unsigned b = 0; b != c_.banks; ++b) {
+    PfClr &p = pfc_[b];
+    std::vector<size_t> fs;   // the sets a fill's W writes in this bank now
+    for (size_t i : wnow_)
+      if (bankOf(l1_[i].line) == b) fs.push_back(size_t((l1_[i].line / kLineBytes) % c_.sets));
+    bool cap = false;
+    size_t cset = 0;
+    for (const PfCap &c : pfcap_) {
+      if (c.d2 != now_ || bankOf(c.line) != b) continue;
+      Way &w = l1_[c.way];
+      if (std::count(wnow_.begin(), wnow_.end(), c.way)) continue;   // the fill wins
+      if (p.kb) {
+        h_.hit("dcu_pf_clr_lost");
+        if (w.valid && w.line == c.line) w.pf = true;
+        continue;
+      }
+      h_.hit("dcu_pf_clr");
+      if (cap) h_.fail(fmt("dcu: two prefetch-bit clears in bank %u in one cycle (one D2 a bank)", b));
+      cap = true;
+      cset = size_t((c.line / kLineBytes) % c_.sets);
+    }
+    // The write port (pf_twe_, the unit tests' only) writes when no fill
+    // does, to another set: the clear waits and holds.
+    const bool pfree = fs.empty() ? !pf_twe_ : std::count(fs.begin(), fs.end(), p.set) != 0;
+    const bool pcvn = cap || (p.v && !pfree);
+    const size_t set = cap ? cset : p.set;
+    const bool kbn = pcvn && (fs.empty() ? pf_twe_ : std::any_of(fs.begin(), fs.end(), [&](size_t s) { return s != set; }));
+    if (kbn) h_.hit("dcu_pf_clr_held");
+    p = {pcvn, kbn, set};
+  }
+  pfcap_.erase(std::remove_if(pfcap_.begin(), pfcap_.end(), [&](const PfCap &c) { return c.d2 <= now_; }), pfcap_.end());
 }
 
 Pf::Counters Core::pfCounts() const {

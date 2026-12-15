@@ -354,6 +354,30 @@
       "by": "MA (MA rev 468, on DI-161)",
       "date": "2026-12-05",
       "why": "From dcu_fill's flop: the fill's set at F+2, driven straight from a flop with an out budget of 0, arrival 0 as flv and fls at dcu_park (MA rev 465); signed by MA on DI-161."
+    },
+    "phv_cc04h": {
+      "arrival": 0.0,
+      "by": "DI, MA, DI-232",
+      "date": "2026-12-15",
+      "why": "From dcu_pf's flop: the bq head's valid as dcu_pf_bq holds it (its hv, flopped there), arrival 0; bctl flops it again (ph_q) before the ask, and the ask's take needs it still shown (pok). Written by DI, proposed to MA in DI-232 (no measured parent yet)."
+    },
+    "phla_cc04h": {
+      "arrival": 0.0,
+      "by": "DI, MA, DI-232",
+      "date": "2026-12-15",
+      "why": "From dcu_pf's flops: the bq head's line, arrival 0; bctl takes it into the relook port's set and line flops (xs, xsi, xl, kpa) at the check's ask. Written by DI, proposed to MA in DI-232."
+    },
+    "ilru_cc04h": {
+      "arrival": 0.0,
+      "by": "DI, MA, DI-232",
+      "date": "2026-12-15",
+      "why": "The CCV_DCU_INSERT_LRU configuration bit, from dcu_cfg's register flop (static between configurations), arrival 0; it gates the victim's PLRU touch for a prefetch's fill (fu_q). Written by DI, proposed to MA in DI-232."
+    },
+    "fwpf_cc03h": {
+      "arrival": 0.0,
+      "by": "DI, MA, DI-232",
+      "date": "2026-12-15",
+      "why": "From dcu_fill's flops with the payload (fwset_cc03h's rule, MA rev 180): the fill's prefetch bit, taken into ffp_q at F+2 and the slot's spf_q. Written by DI, proposed to MA in DI-232."
     }
   }
 }
