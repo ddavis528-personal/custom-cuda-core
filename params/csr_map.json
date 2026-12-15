@@ -1,5 +1,5 @@
 {
-  "doc": "The CSR map (Q-59; AR 519-521, CRU spec tab rev 27, TI-800, TI-801, TI-804, TI-805, AR 523; CRU tab rev 38, RAU tab rev 187): the source of truth, from which tools/gen-csr.py writes rtl/generated/ccv_csr_pkg.sv and sim/generated/ccv_csr.h. A CSR address is [15:8] the instance (rtl/top's order, params/blocks.json, each block's instances in turn) and [7:2] the word, [1:0] zero: a 256-byte window of 64 32-bit words per instance. CRU decodes [15:8] and sends a slot only [7:2]. Every window holds the common header at 0x00-0x0C; `windows` adds a block's own words, from 0x10. Every window but CRU's is cold: written only while CRU's CFG_MODE.quiesced is set, and a write outside it is dropped with err. Reads are allowed at any time. A word with no `fields` is one 32-bit field named after it. `reset` is an integer or a parameter's name. Words are never moved once a block decodes them; a new word takes a free offset, and `revision` rises with every change, so BLK_ID tells the host which map it reads.",
+  "doc": "The CSR map (Q-59; AR 519-521, CRU spec tab rev 27, TI-800, TI-801, TI-804, TI-805, AR 523; CRU tab rev 39, RAU tab rev 187): the source of truth, from which tools/gen-csr.py writes rtl/generated/ccv_csr_pkg.sv and sim/generated/ccv_csr.h. A CSR address is [15:8] the instance (rtl/top's order, params/blocks.json, each block's instances in turn) and [7:2] the word, [1:0] zero: a 256-byte window of 64 32-bit words per instance. CRU decodes [15:8] and sends a slot only [7:2]. Every window holds the common header at 0x00-0x0C; `windows` adds a block's own words, from 0x10. Every window but CRU's is cold: written only while CRU's CFG_MODE.quiesced is set, and a write outside it is dropped with err. Reads are allowed at any time. A word with no `fields` is one 32-bit field named after it. `reset` is an integer or a parameter's name. Words are never moved once a block decodes them; a new word takes a free offset, and `revision` rises with every change, so BLK_ID tells the host which map it reads.",
   "revision": 1,
   "access": {
     "ro": "read-only; a write errs",
@@ -438,13 +438,9 @@
           {
             "name": "latched",
             "bits": "0:0"
-          },
-          {
-            "name": "origin",
-            "bits": "1:1"
           }
         ],
-        "doc": "[0] latched on a cause-2 kill; [1] its origin, 0 RAU's watchdog escalation, 1 CRU's ue (AR 523; CRU tab rev 38)"
+        "doc": "[0] latched on a cause-2 kill. Its origin is RAU's KILL_STATUS[9:8], the one copy (AR 524)."
       },
       {
         "offset": "0xB4",
@@ -482,14 +478,14 @@
             "bits": "15:8"
           }
         ],
-        "doc": "[2:0] record word: 0 cause, cta_slot and warp_id, 1-2 pc, 3 lane_mask, 4-5 address; [15:8] context (AR 523; CRU tab rev 38)"
+        "doc": "[2:0] record word: 0 cause, cta_slot and warp_id, 1-2 pc, 3 lane_mask, 4-5 address; [15:8] context (AR 523; CRU tab rev 38) FAULT_SEL/DATA and RAU's FAULT_ID/CTAID are separate halves the host joins on warp_id; nothing is copied between them (AR 524)."
       },
       {
         "offset": "0xBC",
         "name": "FAULT_DATA",
         "access": "ro",
         "reset": 0,
-        "doc": "the selected fault-record word (AR 523; CRU tab rev 38)"
+        "doc": "the selected fault-record word (AR 523; CRU tab rev 38) FAULT_SEL/DATA and RAU's FAULT_ID/CTAID are separate halves the host joins on warp_id; nothing is copied between them (AR 524)."
       },
       {
         "offset": "0xC0",
