@@ -1199,7 +1199,7 @@ module ccv_rcu (
   );
 
   // ---- The block's outputs: every one from a module's flop, or a constant ------
-  assign csr_rsp = {k_csr_done_cr01h, k_csr_data_cr01h};
+  assign csr_rsp = {k_csr_data_cr01h, k_csr_done_cr01h};  // {rdata, done}, the schema's order (TI-806)
   assign csr_credit = k_csr_cr_cr01h;
   assign ooe_rcu_map_credit = g_mcr_cr02h;
   assign rau_rcu_mig_credit = g_ccr_cr02h;
