@@ -42,6 +42,16 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
+A0000000000. MA rev 571 ruled DI-247 (verbatim in $S/di248.txt context): (4c) accepted; (4a) remove
+   rarb free (go wins, bctl yields); (4b) Q1 (i) bord bha W-2 keep flop, arrival 0.0 'by MA (signed)';
+   Q2 store half now in bctl, probe half with dcu_prb (dcu_pin_wait_prb RTL-unmatched until then).
+   BUILT and merged into main (4e31058c1, NOT gated): f1926f410 rarb (control dcu_rarb_gb),
+   1f4ca748f bord bha, c927dd206 bctl wck/wpin (assert bctl_wpin_store, bctl_wck_write; control
+   dcu_bctl_wcki; bins wck_write/wpin_idle; model bin dcu_pin_store_write). 6be35bf7e (4c) PUSHED.
+   In flight: NGD+CG on rarb/bord/bctl ($S/ngd_*.txt, cg_*.txt). Then run-rtl suite, S1/cm128,
+   gate-push, DI-248 (draft $S/di248.txt: hazard = store read granted between an older same-line
+   load's D0 and its park decision is unheld; propose hold at grant, wpin stays an assertion; order
+   go vs booked write/held fill = model's). Then go hookup in bctl (#24), victim flop with EvictR.
 A000000000. MA rev 569 ruled DI-246: (1)(2) accepted; (3) wb live ends at send, add CHECK 'wb live OR
    mshr wb entry == wb_lines_' when dcu_mshr's wb entry exists; bctl victim flop with EvictR (todo).
    (4c) BUILT, commit a98f007db (suite green; old stimulus opt-in via bench --old), scoped gate
@@ -232,7 +242,7 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 (IN-18; the gate skill).
 
 ## Register bookmarks
-Now: MI 224, MA 570, AR 513, OA 663, TI 799, OI 576, DA 144, RA 214, RI 144, WA 167, IS 217, CP 169,
+Now: MI 224, MA 571, AR 513, OA 663, TI 799, OI 576, DA 144, RA 214, RI 144, WA 167, IS 217, CP 169,
 WI 117, PI 53, SW 31, IN 50, Conventions 24, DI 293. DI tab last row DI-247 (m8yvbw8rqgz.452224).
 Sweep 12-15 (read since): MI 221, MA 557, AR 513, OA 663, TI 784, OI 576, DA 144, RA 214, RI 143,
 WA 167, IS 217, CP 169, WI 117, PI 53, SW 31 (SWEEP-8 src 86671343e merged on main; DI rides SWEEP-9),
