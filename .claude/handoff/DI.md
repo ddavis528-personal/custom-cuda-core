@@ -44,11 +44,13 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 ## Open work, most urgent first
 A000000000. MA rev 569 ruled DI-246: (1)(2) accepted; (3) wb live ends at send, add CHECK 'wb live OR
    mshr wb entry == wb_lines_' when dcu_mshr's wb entry exists; bctl victim flop with EvictR (todo).
-   (4c) BUILT in worktree $S/wpark (branch di-park off 6fb174bd7 = merge of SWEEP src aa073be25):
+   (4c) BUILT, commit a98f007db (suite green; old stimulus opt-in via bench --old), scoped gate
+   job-gate-push-20261216-142044-6877; DI-247 written (rev 293, row m8yvbw8rqgz.452224), MA notified.
+   Waiting on MA for (4a)/(4b). Detail of the build:
    bctl input pold_cc04h (park old_q, now (* keep *)), kb = !kw || (bkq && !pold) in wv and agc,
    assert bctl_old_store, control CCV_CTL_BCTL_PARK_OLD_STORES / dcu_bctl_pos / park_old_stores
    (+ccv_assert_off=1), bin store_old_wait, budget 'by MA (MA rev 569 (4c), on DI-246)'; NGD-7 on
-   tsl_q fixed by kept copy tslm_q for mc (NGD 26.2). Next: CG, suite, merge, gate-push, DI-247.
+   tsl_q fixed by kept copy tslm_q for mc (NGD 26.2). CG 103/106.6.
    DI-247 asks MA: (4a) 'tie free to 0' would block every rarb go (w = want && free && !go):
    propose DI-146's free bit without the MA 462 hold; (4b) wck frame (bwa valid only at W-1 in
    bord; bctl ba copies at W) and wpin's consumer in bctl. Delayed mispredict (tr && !go) after (4a).
@@ -231,7 +233,7 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 
 ## Register bookmarks
 Now: MI 224, MA 570, AR 513, OA 663, TI 799, OI 576, DA 144, RA 214, RI 144, WA 167, IS 217, CP 169,
-WI 117, PI 53, SW 31, IN 50, Conventions 24, DI 292. DI tab last row DI-246 (m8yvbw8rqgz.450330).
+WI 117, PI 53, SW 31, IN 50, Conventions 24, DI 293. DI tab last row DI-247 (m8yvbw8rqgz.452224).
 Sweep 12-15 (read since): MI 221, MA 557, AR 513, OA 663, TI 784, OI 576, DA 144, RA 214, RI 143,
 WA 167, IS 217, CP 169, WI 117, PI 53, SW 31 (SWEEP-8 src 86671343e merged on main; DI rides SWEEP-9),
 IN 37 (node a6dde2ca-33a6), Conventions 24, DI 277. DI tab last row DI-229 (.421305): answers all 19 SW-route rows (MA 530-550, PI 48/50/51, RI 139 (4), TI 781); DI-228 (.420928) re:IN-38. 9036400fa SCOPED PASS, pushed.
