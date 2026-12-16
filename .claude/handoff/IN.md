@@ -78,19 +78,29 @@ state and TI's handover list: search it, don't read it whole).
   and map -r only on a finding saves 19% of map -r (miu_rec_80 alone 955
   s). ooe_rs flipped (this tree map 26.2, map -r 28.4; OI's 29.0/24.0).
   Recommended keeping both; Daniel decides.
-- OI-385: Daniel 2026-12-15: keep both maps; NGD-1 = lesser. IN-63 (.51861,
-  IN rev 51) Re OI-385, OI rung. Gating in in-formal: 0f57b5315 (merge of
-  in-handoff: 8ac3c9bbc, d57aac3c4, MI's 11 commits, handoff), job log
-  /root/ccv-logs/job-gate-push-20261215-223301-12832.log: FAIL, only cg
-  (miu_rec_80 harness verilator OOM, signal 9, beside other sections).
-  Split: `verify.sh --cached --only cg` alone on 0f57b5315 (job log
-  /root/ccv-logs/job-verify-20261216-005531-511.log), then
-  `tools/gate-export.sh <tgz>` and `gate-push.sh --import=<tgz>`. On PASS:
-  ff custom-cuda-core; nothing more owed OI.
-- MI-201 next (after the push): miu_rec_80's harness inputs are kept in
-  /home/user/in-meas/build/cg/miu_rec_80 (net.v, cg_tb.sv); it already
-  builds with clang++ at -O0 (replay_cxx). Rerun its verilator command
-  by hand under scratchpad/peak.py with -fno-dfg, -O0 etc.
+- OI-385 + MI-201 + cecmiter: full gate-push on in-formal f486dd433, job
+  log /root/ccv-logs/job-gate-push-20261216-022202-23209.log. It carries
+  OI-385's NGD-1 = min(map, map -r) (8ac3c9bbc, d57aac3c4; IN-63, OI
+  rung), MI's 11 commits, the cecmiter fix (65130b94b: ABC runs in each
+  proof's dir in test/pca/run-formal.sh, ignored anywhere; Daniel asked,
+  2026-12-16) and MI-201 (7ba489915: cg_obs added by a child, check-cg
+  2.65 GB not 5.7; bb94f6ca2: verilate, then make, so verilator_bin's 8 GB
+  never sits under clang++). miu_rec_80 alone: 1011 s, peak 10.7 GB of
+  the 14.3 GB cgroup (was OOM-killed alone at 0f57b5315). Selftest 337
+  controls pass; mutants (no port, no make) fail. On PASS: ff
+  custom-cuda-core; ring MI (IN-64 promised; MI-202 urgent); IN row FYI
+  to PI about its run-formal.sh (no ring); tell Daniel.
+- Disk preflight (Daniel, 2026-12-16, after a gate started at 6.9 GB
+  free; I cleared in-meas, in-slang and in-dilegacy build/, 21 GB):
+  39d71b1e0 in in-handoff, after the handoff commit cf9eeae46. Not yet
+  in in-formal. tools/disk-preflight.py check/watch/report/record, wired
+  before the detach in verify.sh, gate-push, daily-sweep, make-release;
+  OUT OF DISK under the result; gate-summary shows it; records in
+  $CCV_LOGDIR/disk-use.jsonl. Selftest 26 claims, 10 mutants caught,
+  check-sweep passes, a one-section verify ran it end to end. Scope ALL.
+  Next, once the gate above ends: merge in-handoff into in-formal,
+  gate-push; on PASS an IN row FYI to all (SW named, no ring), tell
+  Daniel.
 - A stray file in a gate tree widens gate-scope to ALL (untracked counts):
   ABC's dprove in PI's test/pca/run-formal.sh leaves cecmiter.aig in the
   repo root; now ignored. Check `git status -uall` before a push.

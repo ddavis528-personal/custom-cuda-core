@@ -84,6 +84,10 @@ gate, split a gate, or debug the gate itself. In short:
   (Daniel, 2026-12-12; the register skill, section 5).
 - CI runs the full gate only on `release`, weekly and on dispatch (DA,
   2026-11-05), and publishes its synthesis cache for the scoped gates.
+- Every long entry point checks the disk before it detaches
+  (`tools/disk-preflight.py`; Daniel, 2026-12-16): refused, clear an idle
+  worktree's `build/` or rerun with `CCV_RECLAIM=1`; a `disk: OUT OF DISK`
+  line under a result means its failures are the disk's.
 - Heavy units and the heavy sections run alone (`CCV_HEAVY_SERIAL`, on by
   default; `tools/heavy-units.json`).
 - A gate can be split across containers (`--only`/`--skip`,

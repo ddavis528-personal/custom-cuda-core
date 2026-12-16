@@ -12,6 +12,8 @@ too; without it, it is 1: only a push to a working branch takes one.
 Given a detached job's log (gate-push's, the sweep's), it reads the verify
 log the job names, takes a gate-push job's SCOPED PASS as a pass, and fails
 when the job itself exited non-zero (check-detach.sh holds both).
+A run the disk preflight refused, or one that ran out of disk, says so on
+the line after the result (tools/disk-preflight.py).
 """
 import re
 import sys
@@ -56,6 +58,15 @@ fails = [l for l in lines
 failed_jobs = [l.strip() for l in lines if re.match(r"\s*-> .* FAILED$", l)]
 
 print(f"gate: {result or 'NO RESULT (did not finish)'}  ({log})")
+# The disk first (tools/disk-preflight.py; Daniel, 2026-12-16): a refused
+# run, or one that ran out, says so before any section's failure, which
+# would otherwise read as the section's own.
+disk = [l.strip() for l in lines
+        if re.match(r"\s*disk: (REFUSED|OUT OF DISK|used )", l)]
+for l in disk:
+    print("  " + l)
+if any("OUT OF DISK" in l for l in disk):
+    print("  the disk ran out during this run: read the failures below as the disk's first")
 if times:
     tot = sorted(times, key=lambda t: -int(t[1]))
     print("  slowest: " + ", ".join(f"{n} {s}s" for n, s in tot[:6]))
