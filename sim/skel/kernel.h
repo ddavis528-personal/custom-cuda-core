@@ -470,6 +470,7 @@ struct Kernel {
   /// the host's launch description, which CRU's grid descriptor carries.
   /// 0 where the kernel has no launch.txt (ccv-sim's .shared unbounded).
   uint64_t shared_bytes = 0;
+  unsigned barriers = 16;   ///< the launch's barrier_count (gen-oracle's barriers file)
   void hit(const char *bin, uint64_t n = 1) { cover[bin] += n; }
   void peak(const char *bin, uint64_t v) { cover[bin] = std::max(cover[bin], v); }
 

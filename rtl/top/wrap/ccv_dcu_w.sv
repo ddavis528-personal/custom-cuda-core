@@ -149,6 +149,9 @@ module ccv_dcu_w #(
     .core_clk(core_clk),
     .rst_n(rst_n),
     .slot_guar(slot_guar),
+    .dcu_mwake_valid(dcu_mwake_valid),
+    .dcu_mwake_id(dcu_mwake_id),
+    .rau_dcu_clr(rau_dcu_clr),
     .csr_req(csr_req),
     .csr_rsp(csr_rsp),
     .csr_credit(csr_credit),
@@ -272,7 +275,7 @@ module ccv_dcu_w #(
 
   // ccv_miu_dcu_req, destination end, no-flop (params/links.json no_flop)
   if (RPT_MIU_DCU_REQ > 0) begin : g_rpt_miu_dcu_req
-    ccv_common_rpt #(.STAGES(RPT_MIU_DCU_REQ), .BOUNDARY(0), .SLOTS(4), .PAYLOAD_W(1229), .LEAD_MASK(1229'h1ff0)) u_rpt_miu_dcu_req (
+    ccv_common_rpt #(.STAGES(RPT_MIU_DCU_REQ), .BOUNDARY(0), .SLOTS(4), .PAYLOAD_W(1230), .LEAD_MASK(1230'h3fe0)) u_rpt_miu_dcu_req (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({miu_dcu_req_s3_valid, miu_dcu_req_s2_valid, miu_dcu_req_s1_valid, miu_dcu_req_s0_valid}), .src_payload({miu_dcu_req_s3_payload, miu_dcu_req_s2_payload, miu_dcu_req_s1_payload, miu_dcu_req_s0_payload}),
       .src_wake(miu_dcu_req_wake), .src_credit({miu_dcu_req_s3_credit, miu_dcu_req_s2_credit, miu_dcu_req_s1_credit, miu_dcu_req_s0_credit}), .src_stall({miu_dcu_req_s3_stall, miu_dcu_req_s2_stall, miu_dcu_req_s1_stall, miu_dcu_req_s0_stall}),

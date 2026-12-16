@@ -81,6 +81,7 @@ ALWAYS_READERS = {
 GEN_READERS = {
     "tools/gen-event-schema.py": {"tools/check-1c.sh": ["s1c"]},
     "tools/gen-interfaces.py": {},
+    "tools/gen-csr.py": {},
     "tools/gen-ops.py": {},
     "tools/gen-params.py": {"tools/check-1d.sh": ["s1d"], "tools/check-links.sh": ["links"]},
     "tools/gen-payload-spec.py": {},
@@ -158,6 +159,10 @@ MAP = [
     ("tools/genout.py", ALL),
     # ccv_slang.py imports it, and every Yosys read goes through ccv_slang.
     ("tools/lint-rtl.py", ALL),
+    ("tools/ccv_slang.py", ALL),
+    # The CCV-L30 and CCV-L31 frozen lists: lint-rtl.py's checks alone read them.
+    ("tools/declare-ratchet-baseline.json", ["s1d"]),
+    ("tools/v95-ratchet-baseline.json", ["s1d"]),
     ("tools/check-1d.sh", ["s1d"]),
     ("tools/split-decl-init.py", ["s1d"]),   # check-1d's CCV-L31 selftest
     ("tools/check-ngd.py", ["ngd"]),

@@ -42,10 +42,14 @@ module ccv_common_chk_atomic #(
   input logic [N-1:0] credit
 );
 
-  wire valid_none  = (valid  == '0);
-  wire valid_all   = (valid  == {N{1'b1}});
-  wire credit_none = (credit == '0);
-  wire credit_all  = (credit == {N{1'b1}});
+  logic valid_none;
+  assign valid_none = (valid  == '0);
+  logic valid_all;
+  assign valid_all = (valid  == {N{1'b1}});
+  logic credit_none;
+  assign credit_none = (credit == '0);
+  logic credit_all;
+  assign credit_all = (credit == {N{1'b1}});
 
   `CCV_CONTRACT_M(MODE, atomic_valid,  !enable || valid_none  || valid_all)
   `CCV_CONTRACT_M(MODE, atomic_credit, !enable || credit_none || credit_all)

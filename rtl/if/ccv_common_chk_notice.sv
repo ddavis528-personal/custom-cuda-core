@@ -60,8 +60,10 @@ module ccv_common_chk_notice #(
   always_ff @(posedge clk) begin
     key_q <= {ntc_keys, key_q[AHEAD*KW-1:KW]};
   end
-  wire          due     = due_q[0];
-  wire [KW-1:0] due_key = key_q[KW-1:0];
+  logic          due;
+  assign due = due_q[0];
+  logic [KW-1:0] due_key;
+  assign due_key = key_q[KW-1:0];
 
   // The partner's payload lands a cycle after its valid: compare then.
   logic          cmp_q;

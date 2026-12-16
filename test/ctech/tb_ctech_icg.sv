@@ -23,10 +23,10 @@
 `timescale 1ns/10ps
 module tb;
   logic clk = 1'b0, en = 1'b0, te = 1'b0;
-  wire  gclk;
+  logic  gclk;
   ccv_common_ctech_icg u_dut (.clk(clk), .en(en), .te(te), .gclk(gclk));
 `ifdef VENDOR_REF
-  wire  gclk_ref;
+  logic  gclk_ref;
   sky130_fd_sc_hd__sdlclkp_1 u_ref (.CLK(clk), .GATE(en), .SCE(te), .GCLK(gclk_ref));
 `endif
 

@@ -16,7 +16,7 @@ module tb;
   logic core_clk = 1'b0, rst_n = 1'b0;
   // The CSR owner's host side: idle, and nothing here reads it.
   /* verilator lint_off UNUSEDSIGNAL */
-  logic [32:0] csr_rsp;
+  logic [33:0] csr_rsp;
   logic csr_credit;
   /* verilator lint_on UNUSEDSIGNAL */
   logic exb_ext_out_valid;

@@ -45,9 +45,13 @@ module ccv_cru (
 `ifdef CCV_CHECK
   assign clk_gated = cg_gated;
 `endif
+  assign cru_twake_valid = '0;
+  assign cru_twake_id = '0;
   assign csr_reqs = '0;
   assign csr_rsp = '0;
   assign csr_credit = '0;
+  assign syu_cru_wait_credit = '0;
+  assign syu_cru_wait_stall = '0;
   assign ooe_cru_fault_credit = '0;
   assign ooe_cru_fault_stall = '0;
   assign dcu_cru_err_credit = '0;

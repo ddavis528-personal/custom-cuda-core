@@ -105,7 +105,8 @@ module pca_div #(
     rst_cr01h_n  <= rst_n;
     rstd_cr02h_n <= rst_cr01h_n;
   end
-  wire rst_r02h = !rstd_cr02h_n;
+  logic rst_r02h;
+  assign rst_r02h = !rstd_cr02h_n;
 
   // ---- Lead captures (ungated, D from the wire) --------------------------
   logic fl_cp01h, cl_cp01h, kl_cp01h;
@@ -130,8 +131,10 @@ module pca_div #(
   logic [WD-1:0] cd_cp02h;
   logic [WW-1:0] cw_cp02h;
   logic [NW-1:0] coh_cp02h;
-  wire [WW-1:0] fpw_cp01h = fp_cp01h[WD-1 -: WW];
-  wire cap_en_cp01h = fl_cp01h;
+  logic [WW-1:0] fpw_cp01h;
+  assign fpw_cp01h = fp_cp01h[WD-1 -: WW];
+  logic cap_en_cp01h;
+  assign cap_en_cp01h = fl_cp01h;
   always_ff @(posedge pca_core_clk) begin
     if (cap_en_cp01h) begin
       cd_cp02h  <= fp_cp01h;
@@ -153,9 +156,12 @@ module pca_div #(
   assign dcap_cp02h = cso_cp02h;
 
   // ---- The command's capture: direction 0 only --------------------------
-  wire [WW-1:0] cpw_cp01h = cp_cp01h[WC-1 -: WW];
-  wire          cpd_cp01h = cp_cp01h[WP];
-  wire [WP-1:0] cpp_cp01h = cp_cp01h[WP-1:0];
+  logic [WW-1:0] cpw_cp01h;
+  assign cpw_cp01h = cp_cp01h[WC-1 -: WW];
+  logic          cpd_cp01h;
+  assign cpd_cp01h = cp_cp01h[WP];
+  logic [WP-1:0] cpp_cp01h;
+  assign cpp_cp01h = cp_cp01h[WP-1:0];
   logic          cmv_cp02h;
   logic [WW-1:0] cmw_cp02h;
   logic [WP-1:0] cmp_cp02h;
@@ -163,7 +169,8 @@ module pca_div #(
     if (rst_r02h) cmv_cp02h <= 1'b0;
     else          cmv_cp02h <= cl_cp01h & !cpd_cp01h;
   end
-  wire cmd_en_cp01h = cl_cp01h;
+  logic cmd_en_cp01h;
+  assign cmd_en_cp01h = cl_cp01h;
   always_ff @(posedge pca_core_clk) begin
     if (cmd_en_cp01h) begin
       cmw_cp02h <= cpw_cp01h;
@@ -178,7 +185,8 @@ module pca_div #(
     if (rst_r02h) kmv_cp02h <= 1'b0;
     else          kmv_cp02h <= kl_cp01h;
   end
-  wire kmm_en_cp01h = kl_cp01h;
+  logic kmm_en_cp01h;
+  assign kmm_en_cp01h = kl_cp01h;
   always_ff @(posedge pca_core_clk) begin
     if (kmm_en_cp01h) kmm_cp02h <= km_cp01h;
   end
@@ -187,10 +195,14 @@ module pca_div #(
   logic [NW-1:0]    tv_cp02h;        // the table's valids: an open demotion
   logic [NW*WP-1:0] tp_cp02h;        // and its place
   logic [NW-1:0]    dd_cp02h;        // the dead mask
-  wire same_cp02h = cmw_cp02h == cw_cp02h;
-  wire chit_cp02h = cmv_cp02h & same_cp02h;                  // its command, landed with it
-  wire khit_cp02h = kmv_cp02h & |(kmm_cp02h & coh_cp02h);    // a kill, landed with it
-  wire tvh_cp02h  = |(tv_cp02h & coh_cp02h);
+  logic same_cp02h;
+  assign same_cp02h = cmw_cp02h == cw_cp02h;
+  logic chit_cp02h;                  // its command, landed with it
+  assign chit_cp02h = cmv_cp02h & same_cp02h;
+  logic khit_cp02h;    // a kill, landed with it
+  assign khit_cp02h = kmv_cp02h & |(kmm_cp02h & coh_cp02h);
+  logic tvh_cp02h;
+  assign tvh_cp02h = |(tv_cp02h & coh_cp02h);
   logic [WP-1:0] tph_cp02h;
   always_comb begin
     tph_cp02h = '0;
@@ -198,10 +210,14 @@ module pca_div #(
       tph_cp02h = tph_cp02h | ({WP{coh_cp02h[w]}} & tp_cp02h[w*WP +: WP]);
   end
   // The model's order in one cycle: the kill, then the command.
-  wire open_cp02h = (tvh_cp02h & !khit_cp02h) | chit_cp02h;
-  wire we_cp02h   = cs_cp02h & open_cp02h;
-  wire drop_cp02h = cs_cp02h & !open_cp02h;
-  wire [WP-1:0] wa_cp02h = chit_cp02h ? cmp_cp02h : tph_cp02h;
+  logic open_cp02h;
+  assign open_cp02h = (tvh_cp02h & !khit_cp02h) | chit_cp02h;
+  logic we_cp02h;
+  assign we_cp02h = cs_cp02h & open_cp02h;
+  logic drop_cp02h;
+  assign drop_cp02h = cs_cp02h & !open_cp02h;
+  logic [WP-1:0] wa_cp02h;
+  assign wa_cp02h = chit_cp02h ? cmp_cp02h : tph_cp02h;
   assign rwe_cp02h = {NRF{we_cp02h}};
   assign rwa_cp02h = {NRF{wa_cp02h}};
   assign rwd_cp02h = {{(NRF * RFW - WD){1'b0}}, cd_cp02h};
@@ -211,24 +227,37 @@ module pca_div #(
   // at once; clear: the write or drop of a state its command did not bring
   // in the same cycle, or a kill of a valid warp.
 `ifdef CCV_MUT_DIV_NO_CLEAR
-  wire wclr_cp02h = 1'b0;
+  logic wclr_cp02h;
+  assign wclr_cp02h = 1'b0;
 `else
-  wire wclr_cp02h = cs_cp02h & !chit_cp02h;
+  logic wclr_cp02h;
+  assign wclr_cp02h = cs_cp02h & !chit_cp02h;
 `endif
-  wire set_cp02h = cmv_cp02h & !(cs_cp02h & same_cp02h);
+  logic set_cp02h;
+  assign set_cp02h = cmv_cp02h & !(cs_cp02h & same_cp02h);
   for (genvar g = 0; g < NG; g++) begin : g_grp
-    wire [GW-1:0] cdec_cp02h = (GW'(1) << cmw_cp02h[2:0]) &
+    logic [GW-1:0] cdec_cp02h;
+    assign cdec_cp02h = (GW'(1) << cmw_cp02h[2:0]) &
                                {GW{cmw_cp02h[WW-1:3] == (WW - 3)'(g)}};
-    wire [GW-1:0] wdec_cp02h = (GW'(1) << cw_cp02h[2:0]) &
+    logic [GW-1:0] wdec_cp02h;
+    assign wdec_cp02h = (GW'(1) << cw_cp02h[2:0]) &
                                {GW{cw_cp02h[WW-1:3] == (WW - 3)'(g)}};
-    wire [GW-1:0] tvg_cp02h  = tv_cp02h[g*GW +: GW];
-    wire [GW-1:0] ddg_cp02h  = dd_cp02h[g*GW +: GW];
-    wire [GW-1:0] kmg_cp02h  = kmm_cp02h[g*GW +: GW] & {GW{kmv_cp02h}};
-    wire [GW-1:0] sg_cp02h   = cdec_cp02h & {GW{set_cp02h}};
-    wire [GW-1:0] cg_cp02h   = wdec_cp02h & {GW{wclr_cp02h}};
-    wire [GW-1:0] cdg_cp02h  = cdec_cp02h & {GW{cmv_cp02h}};
-    wire t_en_cp02h = (|sg_cp02h) | (|cg_cp02h) | (|(kmg_cp02h & tvg_cp02h));
-    wire d_en_cp02h = (|(kmg_cp02h & ~ddg_cp02h)) | (|(cdg_cp02h & ddg_cp02h));
+    logic [GW-1:0] tvg_cp02h;
+    assign tvg_cp02h = tv_cp02h[g*GW +: GW];
+    logic [GW-1:0] ddg_cp02h;
+    assign ddg_cp02h = dd_cp02h[g*GW +: GW];
+    logic [GW-1:0] kmg_cp02h;
+    assign kmg_cp02h = kmm_cp02h[g*GW +: GW] & {GW{kmv_cp02h}};
+    logic [GW-1:0] sg_cp02h;
+    assign sg_cp02h = cdec_cp02h & {GW{set_cp02h}};
+    logic [GW-1:0] cg_cp02h;
+    assign cg_cp02h = wdec_cp02h & {GW{wclr_cp02h}};
+    logic [GW-1:0] cdg_cp02h;
+    assign cdg_cp02h = cdec_cp02h & {GW{cmv_cp02h}};
+    logic t_en_cp02h;
+    assign t_en_cp02h = (|sg_cp02h) | (|cg_cp02h) | (|(kmg_cp02h & tvg_cp02h));
+    logic d_en_cp02h;
+    assign d_en_cp02h = (|(kmg_cp02h & ~ddg_cp02h)) | (|(cdg_cp02h & ddg_cp02h));
     always_ff @(posedge pca_core_clk) begin
       if (rst_r02h)        tv_cp02h[g*GW +: GW] <= '0;
       else if (t_en_cp02h) tv_cp02h[g*GW +: GW] <= ((tvg_cp02h & ~kmg_cp02h) | sg_cp02h) & ~cg_cp02h;
@@ -276,7 +305,8 @@ module pca_div #(
 `endif
 
   // ---- div_in (R7): L+2, not for a warp whose mask lands with the write ---
-  wire kwr_cp02h = kl_cp01h & |(km_cp01h & coh_cp02h);
+  logic kwr_cp02h;
+  assign kwr_cp02h = kl_cp01h & |(km_cp01h & coh_cp02h);
   always_ff @(posedge pca_core_clk) begin
     if (rst_r02h) dinv_cp03h <= 1'b0;
     else          dinv_cp03h <= we_cp02h & !kwr_cp02h;
@@ -286,8 +316,10 @@ module pca_div #(
   end
 
   // ---- Assertions --------------------------------------------------------
-  wire ddh_cp02h = |(dd_cp02h & coh_cp02h);
-  wire dead_cp02h = (ddh_cp02h | khit_cp02h) & !chit_cp02h;
+  logic ddh_cp02h;
+  assign ddh_cp02h = |(dd_cp02h & coh_cp02h);
+  logic dead_cp02h;
+  assign dead_cp02h = (ddh_cp02h | khit_cp02h) & !chit_cp02h;
   // E14: a state is dropped only for a dead warp, never for want of its
   // command (WA re:PI-14 (2); control_pca_div_ahead in the model).
   `CCV_ASSERT(div_e14, !(drop_cp02h && !dead_cp02h))
