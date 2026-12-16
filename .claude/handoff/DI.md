@@ -42,16 +42,12 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
-A0000000. MA rev 566 (re DI-243) IN WORK, uncommitted (backup gate-scratch/DI-wip f373ff784, a stash
-   commit on 01a5c3138). Gate-push of 01a5c3138 in flight (job-gate-push-20261216-084527-7574.log,
-   full scope: the range carries a sweep's tools/). Done: dcu_bctl payload hold (hsw/phd) + HAND-OFF
-   (hof: the lead's snapshot goes to the oldest same-set waiter, not vtn; yield alone gave 15-17 from
-   leads stealing the pin checks), PNH control define, bench (fill_held_waiter/handoff bins, --sets
-   narrowed list, pay_nohold), cg-build dcu_bctl_pnh, run-rtl.sh --sets 1/2/4 x seeds 1-4 + pnh
-   control/asserts (seed 7), model pickVictims same-set CHECK (the model's order already holds it;
-   S1/cm128 0.0% by construction). Unit tests pass. TODO after the gate: NGD (ngdkeep, cap 26.81),
-   cgbudget, full run-rtl.sh, S1+cm128 run, commit, gate-push, DI-244 to MA (hand-off, NGD, bins,
-   control, lines, fill write under ccv_mlc_dcu_rsp's 32).
+A0000000. PUSHED 99b228d54 (SCOPED PASS): MA rev 566 (DI-243) payload hold + HAND-OFF (hof: the
+   lead's snapshot goes to the oldest same-set waiter, not vtn; yield alone gave 15-17), PNH control,
+   bins fill_held_waiter/handoff, run-rtl --sets 1/2/4, model same-set CHECK; NGD fix: same-set
+   compare from the lead a cycle ahead, flopped (ssq in hwp's gate, enable +|fpw), assertion
+   bctl_hold_set; NGD 25.9, CG findings unchanged (103/106.6). DI-244 written (DI tab rev 290),
+   MA notified; awaiting MA on the hand-off. gate-scratch/DI-wip and DI-main at 99b228d54.
 A000000. PUSHED 9f1733aa8 (SCOPED PASS): DI-241/DI-242 (MA rev 565 order, DI-188 booked write;
    bench at gap 6; held re-read in the pick's exm; wfg hold; sv keep; hw0/pnv/fpw one 12-flop
    gate, CG budget 103/106.5, pnv waiver removed; NGD 25.9). DI-242 written (DI tab rev 288),
@@ -217,7 +213,7 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 
 ## Register bookmarks
 Now: MI 224, MA 566, AR 513, OA 663, TI 799, OI 576, DA 144, RA 214, RI 144, WA 167, IS 217, CP 169,
-WI 117, PI 53, SW 31, IN 50, Conventions 24, DI 289. DI tab last row DI-243 (m8yvbw8rqgz.444080).
+WI 117, PI 53, SW 31, IN 50, Conventions 24, DI 290. DI tab last row DI-244 (after m8yvbw8rqgz.444080).
 Sweep 12-15 (read since): MI 221, MA 557, AR 513, OA 663, TI 784, OI 576, DA 144, RA 214, RI 143,
 WA 167, IS 217, CP 169, WI 117, PI 53, SW 31 (SWEEP-8 src 86671343e merged on main; DI rides SWEEP-9),
 IN 37 (node a6dde2ca-33a6), Conventions 24, DI 277. DI tab last row DI-229 (.421305): answers all 19 SW-route rows (MA 530-550, PI 48/50/51, RI 139 (4), TI 781); DI-228 (.420928) re:IN-38. 9036400fa SCOPED PASS, pushed.
