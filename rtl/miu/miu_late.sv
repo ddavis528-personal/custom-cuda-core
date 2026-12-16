@@ -4,7 +4,7 @@
 //       hit path", Completion (miu_late, 1 instance) (MA, spec rev 300).
 //
 // A record (miu_rec's) completes when back equals its memop's active mask:
-// miu_rec's lane groups each raise dn for it (ANDed here), and drop it the cycle after the free. Its completion goes on ccv_miu_ooe_cmpl on the
+// miu_rec raises dn for it, and drops it the cycle after the free. Its completion goes on ccv_miu_ooe_cmpl on the
 // memop's slot, the MQ entry's (slot j owns entries j*NC..j*NC+NC-1), with
 // status 0, mlc_miss ORed over the responses that went for it, hit 0, and
 // lane_mask the memop's issue mask (the echo's, as a hit's). The record is
@@ -69,7 +69,6 @@ module miu_late #(
   parameter  int NE = ccv_params_pkg::CCV_MIU_PIPES * ccv_prov_pkg::CCV_MEMOP_CREDITS, // MQ entries, 40
   parameter  int NL = ccv_params_pkg::CCV_W_LANE_MASK,                                 // lanes, 32
   parameter  int NB = ccv_params_pkg::CCV_MIU_PIPES,                                   // back ports, 4
-  parameter  int NG = 4,                                                               // miu_rec's lane groups (MA rev 570)
   localparam int LW = $clog2(NL),
   localparam int RW = $clog2(NR),
   localparam int GT = RW + LW,                                                         // a tag {record, L}
@@ -96,7 +95,7 @@ module miu_late #(
   input  logic [NB*GT-1:0]   bt_cm01h,      // its tag {record, L}
   input  logic [NB-1:0]      bl_cm01h,      // its response's mlc_miss
   // ---- the records (miu_rec's flops) ---------------------------------------
-  input  logic [NG*NR-1:0]   dg_cm04h,      // complete, by lane group: its active lanes back
+  input  logic [NR-1:0]      dn_cm04h,      // complete: every active lane back
   input  logic [NR*EW-1:0]   re_cm04h,      // its MQ entry
   // ---- the slots: a hit's completion a cycle on, and the credits ----------
   input  logic [NS-1:0]      hv_cm04h,      // miu_hitq's R1: lookup slot k's first pass or pass
@@ -165,15 +164,6 @@ module miu_late #(
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) ml_q_cm04h <= '0;
     else if (ml_en_cm04h) ml_q_cm04h <= ml_d_cm04h;
-  end
-
-  // A record is complete when every lane group's lanes are back: miu_rec's
-  // groups each raise their own dn (MA rev 570, the lane split), ANDed here
-  // at the input, from their flops.
-  logic [NR-1:0] dn_cm04h;
-  always_comb begin
-    dn_cm04h = '1;
-    for (int g = 0; g < NG; g++) dn_cm04h &= dg_cm04h[g*NR +: NR];
   end
 
   // ---- 04: the pick's lead, every cycle (CG-5) ------------------------------
