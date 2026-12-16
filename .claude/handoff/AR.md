@@ -92,6 +92,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
    TI-830 (PF-66 fields, host_irq pin): AR 527 (.849248) confirmed, adding
    pulse-set, set-wins-over-W1C, and DONE_TAG at 0xC8 (last done/killed
    host tag, [8] more than one); ~19 of 24 flops. CRU tab rev 44.
+   TI-832: built (037b1151e, 139f67f37; CSR map rev 3); IRQ_MASK resets
+   0xF, host_irq is a common_ports broadcast with pin: true. CRU tab rev 47
+   follows. Set-wins-over-W1C waits for CRU's RTL (no CSR star model yet).
 2. **PF-62 (DCU prefetcher, decided DA rev 144).** Signed off on the model
    (MA-71, S1 -2.18%); move to adopted when DI's dcu_pf_st RTL (DI-227:
    3f824e796) reaches a SWEEP (SW takes it for SWEEP-9). State: AR/recent.md.
