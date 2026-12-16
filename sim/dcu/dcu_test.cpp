@@ -2258,13 +2258,15 @@ int main(int argc, char **argv) {
   // line as it was. dcu-store-nohold, the control, grants it: its write lands
   // before the re-read, which answers the store's byte, and the pin CHECK
   // (MA rev 408) catches it.
-  for (int ctl : {0, 1})
-    test(ctl ? "store-hold-control" : "store-hold", [&] {
+  // Mode 2, the RTL's, holds on any older late answer of the bank.
+  for (int v : {0, 1, 2})
+    test(v == 1 ? "store-hold-control" : v ? "store-hold-bank" : "store-hold", [&] {
+      const int ctl = v == 1;
       unsigned held = 0, wrong = 0, parked = 0, caught_n = 0;
       for (uint64_t sd = 1; sd != 8; ++sd) {
         Config c = cfg(9);
         c.park_bank = 0;
-        c.store_hold = true;
+        c.store_hold = v == 2 ? 2 : 1;
         if (ctl) c.brk = "dcu-store-nohold";
         Bench b(c);
         std::vector<uint64_t> l;

@@ -105,6 +105,7 @@ bool g_fnk = false;   // --control fixnokill (against dcu_bctl_fnk: the rewrite'
 bool g_old = false;   // --old: drive dcu_park's old bit (runs of its own: the seeded controls keep their stimulus)
 bool g_pos = false;   // --control park_old_stores (a label, against dcu_bctl_pos: park's old ignored, the model unchanged)
 bool g_khd0 = false;  // --control khd0 (a label, against dcu_bctl_khd0: khd tied to 0, the model unchanged)
+bool g_snh = false;   // --control store_nohold (a label, against dcu_bctl_snh: the RTL never holds a store read, the model unchanged)
 bool g_wcki = false;  // --control wckignored (a label, against dcu_bctl_wcki: wck tied to 0, the model unchanged)
 constexpr unsigned kWl = 41;
 
@@ -342,6 +343,7 @@ struct Bench {
     return false;
   }
   bool prevWR = false;   // last cycle's access was a waiter's or a re-read's
+  bool prev2WR = false;  // the cycle before's (its answer at av now)
   std::map<uint64_t, Ans> wantAv;
   // Part 3's stores (DI-189): dcu_bord as the bench plays it (bk, and the
   // bookings live from G + 2 to W = G + kGap), the store read's fields a cycle
@@ -1122,7 +1124,10 @@ struct Bench {
     if (wn2 && l2.hit && mg2) ++cov["margin_reread"];
     // A store read goes only when dcu_bord can book its write and dcu_park
     // holds no old entry (MA rev 569 (4c)).
-    const bool skNow = bkNow && !oldNow;
+    // Nor while a late answer (a waiter's or a re-read's access, now or
+    // its next two cycles to av) is before its rarb decision (MA rev 575).
+    const bool hzNow = (G.k == GK::Wait && !G.st) || G.k == GK::RR || prevWR || prev2WR;
+    const bool skNow = bkNow && !oldNow && !hzNow;
     const bool aged = !Q.empty() && !Q.front().stale && !npH && c - Q.front().d2 >= kAge - 2 &&
                       (!Q.front().st || skNow);
     const bool l2wait = (lq2 && l2.hit) || (wn2 && dst);
@@ -1135,7 +1140,8 @@ struct Bench {
     else if (l2wait && !dst) candOk = true, candE = l2e;
     if (npH && !Q.front().stale) ++cov["np_head"];
     // A store waits for dcu_bord's bk.
-    if (candOk && candE.st && !skNow) candOk = false, ++cov[bkNow ? "store_old_wait" : "store_bk_wait"];
+    if (candOk && candE.st && !skNow)
+      candOk = false, ++cov[!bkNow ? "store_bk_wait" : oldNow ? "store_old_wait" : "store_hold"];
     // The lead's same-set order (DI-189 (1)): behind every older store-like
     // lookup of its set (the FIFO, D2, D1, the read at G and G + 1, the
     // bookings).
@@ -1421,6 +1427,7 @@ struct Bench {
     // re-read acks at D3 beside that access's answer, each on its own lane.
     if (lq2 && st2 && l2.hit && (prevWR || wn2)) ++cov["store_ack_beside_answer"];
     if (wn2) chk("aoslot", dut->aoslot_cc04h, l2.slot);
+    prev2WR = prevWR;
     prevWR = gWR;
     // The store's ack lane (DI-189 (6)): a store at D2, its ack at D3 on its
     // own slot when it hit; the store read's access (G) and its {set, way}
@@ -1748,7 +1755,7 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
                             "store_read", "store_wait", "store_bk_wait", "store_ack", "store_ack_beside_answer",
                             "lead_order_block", "pf_ask", "pf_check", "pf_check_held", "pf_check_wb", "pf_busy",
                             "pf_head_left", "pf_gone", "book_write", "book_ue", "dat_write_book",
-                            "reread_book_hold", "fill_held_waiter", "fill_held_handoff", "wck_write", "wpin_idle"})
+                            "reread_book_hold", "fill_held_waiter", "fill_held_handoff", "wck_write", "wpin_idle", "store_hold"})
         if (!b.cov[k] && !(nostale && std::strncmp(k, "stale", 5) == 0) && !(nostale && std::strncmp(k, "relook", 6) == 0)) {
           std::fprintf(stderr, "bctl: coverage: %s never happened\n", k);
           ++b.fails;
@@ -1795,6 +1802,7 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
                     : g_fnk ? " control fixnokill:"
                     : g_khd0 ? " control khd0:"
                     : g_wcki ? " control wckignored:"
+                    : g_snh ? " control store_nohold:"
                     : g_pos ? " control park_old_stores:"
                              : ":";
   std::printf("bctl%s %s: %llu cycles, %u values checked, %u mismatches: %s\n", ctl,
@@ -1839,6 +1847,7 @@ int main(int argc, char **argv) {
       else if (!std::strcmp(argv[i + 1], "park_old_stores")) g_pos = true;   // (against dcu_bctl_pos: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "khd0")) g_khd0 = true;   // (against dcu_bctl_khd0: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "wckignored")) g_wcki = true;   // (against dcu_bctl_wcki: the model unchanged)
+      else if (!std::strcmp(argv[i + 1], "store_nohold")) g_snh = true;   // (against dcu_bctl_snh: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "fixnokill")) g_fnk = true;   // (against dcu_bctl_fnk: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "victim_hit_parks")) g_vhp = true;   // (against dcu_bctl_vhp)      // (against dcu_bctl_wds: the model unchanged)
       else {

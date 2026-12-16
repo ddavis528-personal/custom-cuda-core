@@ -1862,7 +1862,11 @@ bool Core::parkWant(unsigned b) const {
 /// launch (where it answers or parks), or late and unparked.
 bool Core::storeHold(unsigned b, uint64_t line, uint64_t seq) const {
   auto in = [&](const Rsp &x) {
-    return x.has_rq && x.fid < 0 && x.pa == line && bankOf(x.pa) == b && x.rq.op != Op::Store && x.rq.seq < seq;
+    if (!x.has_rq || x.fid >= 0 || x.rq.op == Op::Store || x.rq.seq >= seq) return false;
+    if (c_.store_hold == 2) return x.bank >= 0 && unsigned(x.bank) == b;   // the RTL's: any late answer of the bank
+    if (c_.store_hold == 3)   // a priced alternative: a late answer of the bank and the store's set
+      return x.bank >= 0 && unsigned(x.bank) == b && (x.pa / kLineBytes) % c_.sets == (line / kLineBytes) % c_.sets;
+    return x.pa == line && bankOf(x.pa) == b;
   };
   for (const auto &x : timed_)
     if (in(x.second)) return true;

@@ -118,6 +118,14 @@
 // A store read also waits while dcu_park holds an entry past its wait
 // (pold, MA rev 569 (4c), rev 467 (3)); bctl_old_store asserts none goes,
 // and CCV_CTL_BCTL_PARK_OLD_STORES lets it go (the model's park-old-stores).
+// The store-read hold (MA rev 575): a younger store never writes a line an
+// older load's parked answer re-reads. A store read waits while any late
+// answer of this bank (a load waiter or a re-read) is between its access
+// and its rarb decision (hz: G+1 to D3, from flops, address-free, a
+// superset of the same line; the model's CCV_DCU_STORE_HOLD=2).
+// bctl_store_hold asserts none goes, and CCV_CTL_BCTL_STORE_NOHOLD lets it
+// go (the model's dcu-store-nohold): the assertion catches it, and with
+// assertions off the bench's value model does.
 // The booked write's pin check (MA rev 571 (4b)): dcu_bord's bha, the
 // write's {set, way} at W - 2, flopped here by this module's own bh copy
 // (sgd's last) into keep copies, wck at W - 1, and dcu_park's answer (wpin)
@@ -397,6 +405,11 @@ module dcu_bctl #(
   localparam bit WCKI = 1'b1;      // the control build: the write's line never checked (wck ignored)
 `else
   localparam bit WCKI = 1'b0;
+`endif
+`ifdef CCV_CTL_BCTL_STORE_NOHOLD
+  localparam bit SNH = 1'b1;       // the control build: a store read never held (store-nohold)
+`else
+  localparam bit SNH = 1'b0;
 `endif
 `ifdef CCV_CTL_BCTL_KHD0
   localparam bit KHD0 = 1'b1;      // the control build: khd tied to 0 (khd0)
@@ -1054,8 +1067,14 @@ module dcu_bctl #(
   // A store waiter goes only when dcu_bord can book its write (bk).
   assign kw_cc04h = qne_cc04h ? kq_q_cc04h[qhk_q_cc04h] : pq_q_cc04h ? kp_q_cc04h : lq_q_cc04h && kd2_q_cc04h;
   // Nor while dcu_park holds an old entry (MA rev 569 (4c)).
+  // Nor while a late answer of this bank (a load waiter or a re-read, older
+  // than any waiter granted now) is between its access and its rarb decision
+  // (MA rev 575): its parked answer would re-read a line the store wrote. The
+  // window is address-free, from flops only: a superset of the same line.
+  logic hz_cc04h;
+  assign hz_cc04h = (gq_q_cc04h && !gwk_q_cc04h) || gr_q_cc04h || oq_q_cc04h || (av_q_cc04h && alate_q_cc04h);
   logic kb_cc04h;                     // the waiter may go as far as the store's book goes
-  assign kb_cc04h = !kw_cc04h || (bkq_q_cc04h && (POS || !pold_cc04h));
+  assign kb_cc04h = !kw_cc04h || (bkq_q_cc04h && (POS || !pold_cc04h) && (SNH || !hz_cc04h));
   assign wv_cc04h = (qne_cc04h ? !hsk_cc04h && !hnw_q_cc04h : pq_q_cc04h ? !ps_q_cc04h : lh_cc04h) &&
                     kb_cc04h;
   logic wvf_cc04h;                    // the same from flops (the fill's fields' enable)
@@ -1317,6 +1336,8 @@ module dcu_bctl #(
               (|lko_cc04h || (pq_q_cc04h && kp_q_cc04h && pa_q_cc04h[WWY +: WR] == set_q_cc03h))))
   // No store read is granted while dcu_park holds an old entry (MA rev 569 (4c)).
   `CCV_ASSERT(bctl_old_store, POS || !(pold_cc04h && tq_cc04h && kw_cc04h))
+  // No store read is granted while a late answer is before its rarb decision (MA rev 575).
+  `CCV_ASSERT(bctl_store_hold, !(hz_cc04h && tq_cc04h && kw_cc04h))
   `CCV_ASSERT(bctl_qp_gated, qp_en_cc04h || (qh_nx_cc04h == qh_q_cc04h && qhs_nx_cc04h == qhs_q_cc04h &&
               qha_nx_cc04h == qha_q_cc04h && qhk_nx_cc04h == qhk_q_cc04h && qt_nx_cc04h == qt_q_cc04h && qn_nx_cc04h == qn_q_cc04h))
 
