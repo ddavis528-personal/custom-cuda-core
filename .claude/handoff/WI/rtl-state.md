@@ -1,6 +1,19 @@
 # WI RTL in flight (tier 2; moved word for word from WI.md)
 
 ## RTL in flight (most urgent)
+- rau_ctx timing (task #23), steps 108-112 (worktree commits on top of
+  2ac4d2fc9, gated with the next push): flop-flop 26.0-26.5 by run (the
+  noise), each step's target out of the top list. 108: icap = (tgv|fbpot)
+  ? icpt : capn (hpk_q 25.9 -> 24.7). 109: hpkd Shannon on pkon and wpnd,
+  reusing pick's copies (ifv_q[2] out). 110: tad as |(tgsd & isa & ~fps)
+  & !tgif (esk_q[2] 26.7 -> 25.5). 112: bfnd = |(bw1 & ~kin) (fm_want out).
+  Tried, worse: mkp-tried111.py (low32 flat, fm_want 27.5).
+  Top at 112: esk_q[2] 26.5 (tgw; the tad fanout to the Shannon muxes),
+  lpl_q[2] 25.9 (ifv[4]: cbpx = cbp & ~imbd, low32, & kin; the same bfnd
+  cone as fm_want), c1pbq 25.3, ifi_q[11] 25.2. Ideas not tried: tad's
+  fanout split (a keep copy per Shannon group); bfnd with the in-flight
+  bind's decode off the prefix (lowest and second-lowest of cbp & ~ifk).
+  The noise now exceeds the margin: a multi-seed timing would judge 25.
 - rau_ctx timing (task #23), at 85b1057c0 (steps 98-105): flop-flop 25.9
   under Yosys 0.71 (was 28.0 at a17b9aec6). ABC noise is about +-3 a step,
   so judge a step by whether its target path leaves the top list.

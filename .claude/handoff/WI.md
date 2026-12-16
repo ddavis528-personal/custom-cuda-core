@@ -29,6 +29,8 @@ approved). Wake only on notices or Daniel.
 - WI/history.md: Earlier, Older, Register state (grep only).
 
 ## Next, in order (newest first)
+- rau_ctx steps 108-112 (worktree $S/dc, on 2ac4d2fc9; not yet pushed):
+  flop-flop about 26, detail in WI/rtl-state.md. Push after the 98-105 gate.
 - rau_ctx steps 98-105 (85b1057c0; gate-push pending or done, check the
   log): flop-flop 28.0 -> 25.9. Detail in WI/rtl-state.md. Pushed before it:
   a17b9aec6 (SCOPED PASS), rau_ctx in CCV-L30/L31 form (build.sh, hoist.py).
