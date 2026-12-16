@@ -10,14 +10,16 @@
   113: fbbad's fps term reduced through t1h_q[u], the event flops after
   (assertions t1h_oh, fbbad_fps). Tried and kept aside: mkp-tried113-114.py
   (the same for tad: fbr_q 26.1 under map -r; 114 dmdf tad-last: nothing).
-  map -r top at 113: ifv_q[2] 24.9 (t1h -> fbbad -> fbvok/fbon2 -> hpkd),
-  apend 24.7, c1pbq 24.3, fbr_q 24.0. Margin is thin: next, the fbbad ->
-  hpkd chain.
+  map -r top at 113: ifv_q[2] (act; ifv_q packs {mgr,bfnd,hpkd,act,afr,dmd})
+  24.9 (t1h -> fbbad 13.2 -> fbvok -> fbon2 17.9 -> dmdk 20.2 -> act 23.2 ->
+  reset NOR), apend 24.7, c1pbq 24.3, fbr_q 24.0. Margin is thin: next, the
+  fbbad -> dmdk -> act chain.
 - rau_ctx timing (task #23), steps 108-112 (worktree commits on top of
   2ac4d2fc9, gated with the next push): flop-flop 26.0-26.5 by run (the
   noise), each step's target out of the top list. 108: icap = (tgv|fbpot)
   ? icpt : capn (hpk_q 25.9 -> 24.7). 109: hpkd Shannon on pkon and wpnd,
-  reusing pick's copies (ifv_q[2] out). 110: tad as |(tgsd & isa & ~fps)
+  reusing pick's copies (ifv_q[3], hpkd, out; 109's commit message
+  called it ifv_q[2], which is act). 110: tad as |(tgsd & isa & ~fps)
   & !tgif (esk_q[2] 26.7 -> 25.5). 112: bfnd = |(bw1 & ~kin) (fm_want out).
   Tried, worse: mkp-tried111.py (low32 flat, fm_want 27.5).
   Top at 112: esk_q[2] 26.5 (tgw; the tad fanout to the Shannon muxes),

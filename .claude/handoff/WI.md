@@ -16,7 +16,7 @@ approved). Wake only on notices or Daniel.
 - Merge only a SWEEP-n source commit, or a peer's pushed branch that bears
   on WI's work, with a merge commit. Newest: SWEEP aa073be25; TI's
   25383a7e1 (ccr-183cc441-doowtf, TI-818's 6-bit CSR word).
-- Register: WI tab rev 133; last minted WI row WI-73 (next WI-74).
+- Register: WI tab rev 134; last minted WI row WI-74 (next WI-75).
   Bookmarks: WA 188, RAU tab 189, TI 809, PI 65 (rest as in Next item 4).
 - A container restart kills a running gate: gate-wait exit 4, then rerun
   gate-push with CCV_RESUME=1. The gate's abc run can leave cecmiter.aig in
@@ -29,6 +29,10 @@ approved). Wake only on notices or Daniel.
 - WI/history.md: Earlier, Older, Register state (grep only).
 
 ## Next, in order (newest first)
+- WI-74 (rev 134, WA notified): rau_ctx port budgets for the move to
+  rtl/rau; measured list in the row (kph 20.8 top input, rf 13.6 only output
+  over 12). The move waits on WA's answer; meanwhile margin on the fbbad ->
+  dmdk -> act chain (ifv_q[2] is act, 24.9).
 - rau_ctx step 113: gate NGD-1 24.9 (within 25; the lower map since
   OI-385, merged with SWEEP aa073be25; WI-72/73 closed), map 27.7. Detail in WI/rtl-state.md. Judge steps with
   time2.py.
