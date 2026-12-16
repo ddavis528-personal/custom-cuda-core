@@ -911,8 +911,9 @@ module dcu_rarb #(
       gsl_nx_cc05h[b] = '0;
       for (int s = 0; s < NS; s++) begin
         logic t;
-        t = gok_cc06h && ((gco_cc05h[b] && |(oo & gfi_cc06h[s]) && |(oo & lim_cc05h)) ||
-                          (gcn_cc05h[b] && |(on & gfi_cc06h[s]) && |(on & lim_cc05h)));
+        logic [NS-1:0] gl;
+        gl = gfi_cc06h[s] & lim_cc05h;   // oo, on one-hot: the slot and the limit at one rank
+        t = gok_cc06h && ((gco_cc05h[b] && |(oo & gl)) || (gcn_cc05h[b] && |(on & gl)));
         go_nx_cc05h[b]  = go_nx_cc05h[b] | t;
         gsl_nx_cc05h[b] = gsl_nx_cc05h[b] | ({WSL{t}} & WSL'(s));
         pp0_nx_cc05h[s] = pp0_nx_cc05h[s] | t;
