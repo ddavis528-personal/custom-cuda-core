@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 668, IS 217, CP 169, OI 576, RA 214, RI 143, MA 568,
-DA 145, MI 224, WA 180, DI 291, TI 799, AR 524, SW 31, IN 37. MA 556
+Conventions 24, OA 668, IS 217, CP 169, OI 576, RA 214, RI 143, MA 569,
+DA 145, MI 224, WA 180, DI 292, TI 799, AR 524, SW 31, IN 37. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -98,6 +98,12 @@ None beyond the push of this commit.
    NWB=2 at arrival 0.0 from dcu_wb keep copies (signed); live window =
    wb_lines_ exactly (bctl adds its victim flop if the copy lags). Asked:
    bin (pf dropped on wb hit), khd=0 control, NGD, S1/cm128.
+   DI-246 (c355c5201): khd built, all asks met (bctl NGD 26.3); MA 569
+   accepted; live bit ends at send (model CHECK wb live | mshr wb entry
+   == wb_lines_ once mshr's wb entry is built); park hookup ruled: free
+   tied 0 (withdrawn MA 468), wck from bctl keep copy (store write or
+   probe inval set/way, W-1, never same cycle) at 0.0, old_cc09h formed
+   in dcu_park, bctl input at 0.0; DI builds it + delayed mispredict.
 1. PF-62 prefetcher: RTL form ruled and priced (MA 543-550; DI-220 S1
    +0.001% with SEQ_TRIGS 4, FIRST_MUL 2, OFFER_GAP 3; DI-227 pushed
    dcu_pf_st). DI-231 (pf bit) ruled (c) in MA 557: 64x8 rf_1r1w per
