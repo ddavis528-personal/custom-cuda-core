@@ -669,16 +669,6 @@
    "block": true,
    "ruling": "MA rev 564 (re:DI-236), rule (b): dcu_mon's valid and trig flops charged to the DCU block's 2%",
    "date": "2026-12-15"
-  },
-  {
-   "module": "dcu_bctl",
-   "rule": "CG-4",
-   "target": "pnv_q_cc04h",
-   "max_flops": 4,
-   "measured_flops": 4,
-   "why": "The pinned-out marks, one a fill slot (NFW = 4 flops; MA rev 408): set when a slot's snapshot finds every way of its set reserved or pinned, cleared by the victim it then finds or its slot's next payload. Its own gate (pnv_en: the reset, a victim snapshot or a fill's second cycle) is 4 flops, under CG-4's 8; joined with yd's gate it changed on 0% of its enabled cycles (CG-3, yd_q_cc04h's waiver). It sat in dcu_bctl's module allowance until DI-232's prefetch-check flops raised the count: 106 of 105.8 flops (5292 at 2%) with it there.",
-   "by": "DI (dcu_bctl's owner; DI-232; as yd_q_cc04h's waiver)",
-   "date": "2026-12-15"
   }
  ]
 }

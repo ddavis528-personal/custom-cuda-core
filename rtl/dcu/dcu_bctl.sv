@@ -2208,13 +2208,22 @@ module dcu_bctl #(
   // free bit and the waiter's grant (mc_cc04h's cone and the hit FIFO's
   // pointers) start at one flop, not at nsl, fl2 and fpw; NGD-1, NGD-7).
   // It changes only when a fill lands (F+1, fl_q: its slot owes a way next
-  // cycle) or a victim is found (vn), one gate on those flops (CG-5).
+  // cycle) or a victim is found (vn), from flops (CG-5). hw0, pnv (below)
+  // and fpw share one gate (CG-4): each is written its exact next value
+  // whenever any may change (hw0_nx is ~fpw & ~sn a cycle on, and pnv's and
+  // fpw's terms, sn and vn, are all zero outside fl2 and vt), so none holds
+  // inside it.
   logic [NFW-1:0] hw0_q_cc04h, hw0_nx_cc04h;
+  logic [NFW-1:0] pnv_q_cc04h;   // (a slot whose set was pinned out: below)
   assign hw0_nx_cc04h = ~((fpw_q_cc04h | sn_cc04h) & ~vn_cc04h) & ~(fsel_q_cc04h & {NFW{fl_q_cc04h}});
-  logic hw0_en_cc04h;
-  assign hw0_en_cc04h = rst_r01h || fl_q_cc04h || (vt_q_cc04h && hv_cc04h);
+  logic hwp_en_cc04h;
+  assign hwp_en_cc04h = rst_r01h || fl_q_cc04h || vt_q_cc04h || fl2_q_cc04h;
   always_ff @(posedge dcu_core_clk)
-    if (hw0_en_cc04h) hw0_q_cc04h <= rst_r01h ? '1 : hw0_nx_cc04h;
+    if (hwp_en_cc04h) begin
+      hw0_q_cc04h <= rst_r01h ? '1 : hw0_nx_cc04h;
+      pnv_q_cc04h <= rst_r01h ? '0 : (pnv_q_cc04h & ~sn_cc04h & ~vn_cc04h) | (tsl_q_cc04h & {NFW{vt_q_cc04h && !hv_cc04h}});
+      fpw_q_cc04h <= rst_r01h ? '0 : (fpw_q_cc04h | sn_cc04h) & ~vn_cc04h;
+    end
   `CCV_ASSERT(bctl_hw0_copy, rst_r01h || hw0_q_cc04h == (~fpw_q_cc04h & ~sn_cc04h))
   assign fhw_cc04h = vn_cc04h | hw0_q_cc04h;
   always_comb begin
@@ -2293,7 +2302,6 @@ module dcu_bctl #(
   // set from dcu_mshr), so the slot checked then is not snapshotted (vs2):
   // it waits for its next check (the candidate-change rule, MA rev 464).
   logic [NFW-1:0]  vsn_nx_cc04h;
-  logic [NFW-1:0]  pnv_q_cc04h;        // (below: a slot whose set was pinned out)
   logic [NFW-1:0]  tsn_cc04h, sntn_cc04h;
   logic [WR-1:0]   vck_nx_cc04h;
   logic            fln_cc03h;
@@ -2732,7 +2740,6 @@ module dcu_bctl #(
       sv_q_cc04h   <= '0;
       svm_q_cc04h  <= '0;
       hd_q_cc04h   <= '0;
-      fpw_q_cc04h   <= '0;
       fl2_q_cc04h  <= 1'b0;
       fl2p_q_cc04h <= 1'b0;
       vt_q_cc04h   <= 1'b0;
@@ -2750,7 +2757,6 @@ module dcu_bctl #(
       for (int f = 0; f < NFW; f++)
         hd_q_cc04h[f] <= sv_q_cc04h[f] && !gf_cc04h[f] && !sn_cc04h[f] &&
                          (hd_q_cc04h[f] || sdt_cc04h[f] >= WTS'(KH));
-      fpw_q_cc04h   <= (fpw_q_cc04h | sn_cc04h) & ~vn_cc04h;
       fl2_q_cc04h  <= fl_q_cc04h;
       fl2p_q_cc04h <= fl_q_cc04h;
       vt_q_cc04h   <= tk_cc04h;
@@ -3186,12 +3192,7 @@ module dcu_bctl #(
   // 408), unbounded here: pnv marks it, from its no-victim snapshot to the
   // victim it finds (or its slot's next payload); the candidate order
   // reads it too (above).
-  logic pnv_en_cc04h;
-  assign pnv_en_cc04h = rst_r01h || vt_q_cc04h || fl2_q_cc04h;
-  always_ff @(posedge dcu_core_clk) begin
-    if (pnv_en_cc04h)
-      pnv_q_cc04h <= rst_r01h ? '0 : (pnv_q_cc04h & ~sn_cc04h & ~vn_cc04h) | (tsl_q_cc04h & {NFW{vt_q_cc04h && !hv_cc04h}});
-  end
+  // (pnv is written in hw0's gate, above.)
   logic snap_wait_ok_cc04h;
   always_comb begin
     snap_wait_ok_cc04h = 1'b1;
