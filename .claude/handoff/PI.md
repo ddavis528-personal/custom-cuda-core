@@ -37,13 +37,17 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
    PI-27 closed (PI tab rev 66). km has 0.6 NGD slack: past 25, the
    pre-ruled remedy is to register the decoded mask and drop at K+3.
    fv_eng still assumes no kill; proving the kill is future work.
-2. The done and cru_err wakes; the clock enable.
+2. The done and cru_err wakes and the clock enable: committed in main
+   (PI/open-work.md item 3); gate-push. CG headroom in pca_eng is 1.1
+   flops. Next: the block top rtl/pca/ccv_pca.sv with ccv_common_clk.
 3. Watch IN: run-stats in the gate, and the SECDED proof e93106e7.
 4. Remove the pca-di, pca-rx2, pca-rd and pca-kill worktrees, and delete
    build/pca-rtl/orig.
-   Lesson: before every push, run `python3 tools/lint-rtl.py rtl/pca/*.sv`
-   and grep `check-cg --unit` for new CG-1 (a unit run's rc is 0 either
-   way).
+   Lesson: before every push, run `python3 tools/lint-rtl.py rtl/pca/*.sv test/pca/*.sv`
+   and `$S/cgbudget.py <unit>` for an `F open False` line (a non-budgetable
+   finding; a unit run's rc is 0 either way).
+5. Stray files /rtl25.log, /rtl25b.log, /ngd25.log in / (a safety check
+   refused PI's rm): the user deletes them.
 
 ## Register
 - Bookmarks (12-15): Conventions 24, AR 513, OA 663, IS 217, TI 789,

@@ -221,7 +221,14 @@ module pca_eng #(
   input  logic [NW-1:0]        km_cp01h,
   input  logic [1:0]           ke_cp01h,
   output logic                 kill_ack_cp03h,
-  output logic [1:0]           kill_ack_epoch_cp03h
+  output logic [1:0]           kill_ack_epoch_cp03h,
+  // The clock enable (pca-spec, Clock gating): ccv_pca_fet_div's lead valid
+  // (pca_div's, fanned out in the block top), pca_div's busy flop, and
+  // the quiesced level to ccv_common_clk, a flop: high when nothing is in
+  // flight in either module and no input lands
+  input  logic                 fv_cp00h,
+  input  logic                 dbz_cp01h,
+  output logic                 qsc_cp03h
 );
 
   // ---- Reset (RST-1: two stages) ----------------------------------------
@@ -236,6 +243,7 @@ module pca_eng #(
 
   // ---- Lead captures (ungated, D from the wire) --------------------------
   logic rl_cp01h, cl_cp01h, kl_cp01h;
+  logic kd_cp01h;                    // a kill seen by its epoch (below)
   always_ff @(posedge pca_core_clk) begin
     if (rst_r02h) begin
       rl_cp01h <= 1'b0;
@@ -244,9 +252,22 @@ module pca_eng #(
     end else begin
       rl_cp01h <= rv_cp00h;
       cl_cp01h <= cv_cp00h;
-      kl_cp01h <= kv_cp00h;
+      kl_cp01h <= kv_cp00h | kd_cp01h;
     end
   end
+
+  // ---- The kill's epoch (rau-spec, Kill; pca-spec, Clock gating) ----------
+  // A kill whose kill_valid met a gated edge is seen by its epoch: RAU
+  // holds the mask and epoch from kill_valid + 1 until the next kill's
+  // kill_valid, and kme keeps the last one taken (0 from reset, the epoch
+  // RAU starts at). kd: the epoch on the wire differs, no mask landing now;
+  // it takes the kill a cycle late, as if its kill_valid were now.
+  logic [1:0] kme_cp02h;
+`ifdef CCV_MUT_ENG_KILL_NO_EPOCH
+  assign kd_cp01h = 1'b0;
+`else
+  assign kd_cp01h = (ke_cp01h != kme_cp02h) & !kl_cp01h;
+`endif
 
   // ---- The kill's capture (WA-27; E14) --------------------------------------
   // kl: the kill's mask is on the wire (K+1). kmv: the mask captured (K+2),
@@ -256,7 +277,6 @@ module pca_eng #(
   // write, the sends, the dones), as the model's killBubble.
   logic          kmv_cp02h;
   logic [NW-1:0] kmm_cp02h;
-  logic [1:0]    kme_cp02h;
   always_ff @(posedge pca_core_clk) begin
     if (rst_r02h) kmv_cp02h <= 1'b0;
     else          kmv_cp02h <= kl_cp01h;
@@ -264,10 +284,11 @@ module pca_eng #(
   logic kmm_en_cp01h;
   assign kmm_en_cp01h = kl_cp01h;
   always_ff @(posedge pca_core_clk) begin
-    if (kmm_en_cp01h) begin
-      kmm_cp02h <= km_cp01h;
-      kme_cp02h <= ke_cp01h;
-    end
+    if (kmm_en_cp01h) kmm_cp02h <= km_cp01h;
+  end
+  always_ff @(posedge pca_core_clk) begin
+    if (rst_r02h)          kme_cp02h <= 2'd0;
+    else if (kmm_en_cp01h) kme_cp02h <= ke_cp01h;
   end
   logic [NW-1:0] klm_cp01h;                // the mask landing now, 0 if none
   assign klm_cp01h = {NW{kl_cp01h}} & km_cp01h;
@@ -1948,8 +1969,8 @@ module pca_eng #(
       kfq_cp02h   <= kfin_cp02h;
       kqq_cp02h   <= kqa_cp02h & !kl_cp01h;
       kqf_cp02h   <= kp_cp02h & kq_cp02h & !kl_cp01h & !kmv_cp02h & !kv_cp00h & !kfin_cp02h;
-      ack_q_cp03h <= (ackm_cp03h | kfin_cp02h) & !kv_cp00h;
-      ackm_cp03h  <= (ackm_cp03h | kfin_cp02h) & !kv_cp00h;
+      ack_q_cp03h <= (ackm_cp03h | kfin_cp02h) & !kv_cp00h & !kl_cp01h;
+      ackm_cp03h  <= (ackm_cp03h | kfin_cp02h) & !kv_cp00h & !kl_cp01h;
     end
   end
   assign kill_ack_cp03h = ack_q_cp03h;
@@ -2029,6 +2050,49 @@ module pca_eng #(
   end
   assign dowk_cp03h = dowk_q_cp03h;
   assign eowk_cp03h = eowk_q_cp03h;
+
+  // ---- The clock enable's quiesced level (pca-spec, Clock gating) ----------
+  // A flop, written every cycle, to ccv_common_clk's quiesced: high when
+  // the map, the restore queue, the tail, the receive buffer, the read pipe,
+  // the skid and the sends are empty, every credit is home, no ce_alert
+  // change waits and no kill pends, and no input lands now. Its terms are
+  // every valid of work in flight, the lead captures' included, so the
+  // level runs unbroken from an input to the last state it moves: a gap
+  // would let the gate close an edge mid-work (with a hysteresis of 1, the
+  // edge three cycles on). The dones' and cru_err's wake terms are
+  // repeated unmutated, so the wake mutants leave the enable alone.
+  // pca_div's own work is its busy flop (dbz); ccv_pca_fet_div's lead
+  // reaches pca_div's capture and this term the same cycle.
+  logic qin_cp01h, qwk_cp02h, qrd_cp02h, qsd_cp02h, qkc_cp02h, qcr_cp02h, qbz_cp02h;
+  assign qin_cp01h = rv_cp00h | cv_cp00h | cw_cp00h | kv_cp00h | fv_cp00h |
+                     dinv_cp01h | dbz_cp01h;
+  assign qwk_cp02h = rl_cp01h | cl_cp01h | kl_cp01h | (|sv_cp02h) | (|qv_cp02h) | cmv_cp02h |
+                     (|tk_cp02h) | (|tv_cp02h) | (|pd_cp02h) | (|pdu_cp02h) | pkv_cp02h;
+  assign qrd_cp02h = v1_cp02h | v2_cp02h | v3_cp02h | v4_cp02h | (scq_cp02h != 2'd0) | (|bz_cp02h) |
+                     w16v_cp02h | dqv_cp02h;
+  assign qsd_cp02h = mvq_cp02h | mpo_cp02h | mgs_cp02h | lns_cp02h | fp_cp02h | fvq_cp02h |
+                     dgs_cp02h | dpe_cp02h | egs_cp02h | epe_cp02h;
+  assign qkc_cp02h = kmv_cp02h | kbb_cp02h | kp_cp02h | kfq_cp02h | (ke_cp01h != kme_cp02h);
+  assign qcr_cp02h = (mcr_cp02h[MCW-1:0] != MCW'(NS)) | (fcr_cp02h[MCW-1:0] != MCW'(NS)) |
+                     (dcr_cp02h[DCW-1:0] != DCW'(NS)) | (ecr_cp02h[ECW-1:0] != ECW'(NS));
+  assign qbz_cp02h = (cea_cp01h != as_cp02h) | agp_cp02h | (ag_cp02h != 2'd0);
+  logic qsn_cp02h;
+`ifdef CCV_MUT_ENG_QSC_STUCK
+  assign qsn_cp02h = 1'b0;
+`elsif CCV_MUT_ENG_QSC_NO_CREDIT
+  assign qsn_cp02h = !(qin_cp01h | qwk_cp02h | qrd_cp02h | qsd_cp02h | qkc_cp02h | qbz_cp02h);
+`else
+  assign qsn_cp02h = !(qin_cp01h | qwk_cp02h | qrd_cp02h | qsd_cp02h | qkc_cp02h | qcr_cp02h | qbz_cp02h);
+`endif
+  (* keep *) logic qsc_q_cp03h;   // drives a block output (NGD-7)
+  always_ff @(posedge pca_core_clk) begin
+    if (rst_r02h) begin
+      qsc_q_cp03h <= 1'b0;
+    end else begin
+      qsc_q_cp03h <= qsn_cp02h;
+    end
+  end
+  assign qsc_cp03h = qsc_q_cp03h;
 
   // ---- ccv_rcu_pca_mig's credit: released at the write ---------------------
   logic rcr_n_cp03h;

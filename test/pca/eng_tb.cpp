@@ -46,6 +46,11 @@
 //   --trace F   F from sim/pca's pca-test --row-trace: the model's own runs,
 //               each landing at its cycle, its accesses and sends expected.
 //   --cg S V    one scenario for check-cg (idle, medium, high), VCD to V.
+//   --gate H    with --trace: behind a mirror of ccv_common_clk at
+//               hysteresis H, quiesced on pca_eng's qsc_cp03h. An input
+//               other than kill_valid on a closed edge fails (lost).
+//   --cr-lag N  with --trace: FET's, RAU's and CRU's credits back N cycles
+//               later than the cycle after each valid.
 // Prints "pca_eng: ..., N checks, M mismatches: PASS|FAIL".
 #include <array>
 #include <cstdint>
@@ -78,12 +83,15 @@ constexpr unsigned kWD = 1056, kRFW = 212, kNRF = 5;   // ccv_pca_fet_mig_t; pca
 
 int g_argc;
 char **g_argv;
+unsigned g_hyst = 0;   // --gate H: ccv_common_clk's hysteresis; 0 off
+unsigned g_crlag = 0;  // --cr-lag N: FET's, RAU's and CRU's credits back N cycles later
+constexpr uint64_t kQscLag = 2;   // qsc_cp03h's cycles to rise once the model idles
 
 using Row = std::array<uint32_t, kLanes>;
 struct RowMsg { unsigned w = 0, row = 0; Row d{}; };
 struct Cmd { unsigned w = 0, dir = 0, place = 0; };
 struct Land {
-  bool row = false, cmd = false;
+  bool row = false, cmd = false, fv = false;   // fv: a divergence state (G), its lead
   RowMsg r;
   Cmd c;
 };
@@ -162,14 +170,18 @@ struct Bench {
   std::array<Word, kNI> rdat{};
   std::array<Bits, kPlaces> rf{};
   Bits rf_out{}, rf_next{};
-  bool rf_rd = false, focr_next = false;
+  bool rf_rd = false;
+  // The credits the bench returns (FET's, RAU's done, CRU's), by RTL
+  // cycle: the cycle after each valid, cr_lag cycles later under --cr-lag
+  // (so a credit is the last thing home, as a slow receiver's is).
+  unsigned cr_lag = 0;
+  std::set<uint64_t> focr_at, docr_at, eocr_at;
   // Step 4: div_in from pca_div by model cycle (its RF write's + 2, R7),
   // or by RTL cycle in cg; ccv_pca_rau_mig_done's dones expected, by the
   // model cycle of the valid ({warp, dir, ue}), the payload the cycle
   // after; RAU's credit back the cycle after each valid.
   std::map<uint64_t, unsigned> din, cg_din;
   std::map<uint64_t, std::array<unsigned, 3>> dn, dn_pay;
-  bool docr_next = false;
   unsigned ndn = 0, ndr = 0, ndu = 0, cg_dones = 0;
   // ccv_pca_cru_err: ce_alert's level by model cycle from its change (A
   // records; on the wire the cycle before the model reads it, as the done's
@@ -177,13 +189,48 @@ struct Bench {
   // payload the cycle after, CRU's credit back the cycle after each valid.
   std::map<uint64_t, bool> alv;
   std::map<uint64_t, std::array<unsigned, 3>> eq, eq_pay;
-  bool eocr_next = false;
   unsigned neq = 0, neu = 0;
   // The kill (PI-26): kill_valid on the wire in model cycle K (kv_cp00h),
-  // its mask and epoch the cycle after (km_cp01h, ke_cp01h), noise
-  // otherwise. kill_ack is low from K+1 (the mask's cycle) until a Y
-  // record's cycle, then high with that epoch, until the next kill's mask.
-  std::map<uint64_t, std::pair<uint32_t, unsigned>> kills;
+  // its mask the cycle after (km_cp01h), noise otherwise (held under
+  // --gate, as RAU holds it to the next kill). kill_epoch (ke_cp01h) is
+  // RAU's, held from K+1 to the next kill's: the bench's own count, 0 from
+  // reset, the first kill 1 (the model's epochs are its own). kill_ack is
+  // low from K+1 (the mask's cycle) until a Y record's cycle, then high
+  // with that kill's epoch, until the next kill's mask.
+  std::map<uint64_t, std::pair<uint32_t, unsigned>> kills;   // K -> {mask, the bench's epoch}
+  unsigned ke = 0;
+  uint32_t km = 0;
+  // pca_div's busy (dbz_cp01h) by model cycle: from a state's payload
+  // cycle G to its div_in at G+2, and one more.
+  std::set<uint64_t> dbz;
+  // --gate H: ccv_common_clk's mirror (rtl/common/ccv_common_clk.sv): its
+  // flops of the reset and the quiescent level (pca_eng's qsc_cp03h), the
+  // hysteresis count and the wake's hold. A gated cycle skips the RTL's
+  // posedge. A kill_valid on a gated cycle is taken the cycle after from
+  // its epoch (kd): its ack expectations move a cycle on (lateKill).
+  bool gate = false;
+  unsigned hyst = 1;
+  bool g_rnq = false, g_qq = false, g_full = false;
+  unsigned g_run = 0, g_hold = 0;
+  uint64_t gated = 0, gkills = 0;
+  std::set<uint64_t> glate;   // model cycles of the kills taken late
+  std::vector<std::pair<uint64_t, uint64_t>> gruns;   // gated runs: first model cycle, length
+  // By model cycle: qsc_cp03h (bit 0) and RAU's wake cw_cp00h (bit 1).
+  std::vector<uint8_t> qv;
+  void lateKill(uint64_t k) {
+    // kill_ack low from K+2, not K+1; its Y (the next high) a cycle on.
+    auto lo = ackv.find(k + 1);
+    if (lo == ackv.end() || lo->second.first) return;
+    const auto v = lo->second;
+    ackv.erase(lo);
+    auto hi = ackv.upper_bound(k + 1);
+    if (hi != ackv.end() && hi->second.first) {
+      const auto y = *hi;
+      ackv.erase(hi);
+      ackv.emplace(y.first + 1, y.second);
+    }
+    ackv.emplace(k + 2, v);
+  }
   std::map<uint64_t, std::pair<bool, unsigned>> ackv;   // model cycle -> {level, epoch}
   unsigned nkill = 0, nack = 0, ndrop = 0;
   std::pair<bool, unsigned> ackAt(uint64_t m) const {
@@ -281,11 +328,13 @@ struct Bench {
                    (long long)(int64_t(cyc) - t0), what, (unsigned long long)got, (unsigned long long)want);
   }
 
-  // One RTL cycle. lead: what lands in the next model cycle; land: now.
-  void step(const Land &lead, const Land &land, bool rst) {
+  // One RTL cycle. lead: what lands in the next model cycle; land: now;
+  // wake: ccv_common_clk's wake this cycle, besides RAU's (cw), under --gate.
+  void step(const Land &lead, const Land &land, bool rst, bool wake = true) {
     dut->rst_n = !rst;
     dut->rv_cp00h = lead.row;
     dut->cv_cp00h = lead.cmd;
+    dut->fv_cp00h = lead.fv;
     dut->cw_cp00h = !rst && cw.count(cyc);
     cw.erase(cyc);
     if (land.row) {
@@ -300,18 +349,23 @@ struct Bench {
     macrosIn();
     const int64_t mt = t0 < 0 ? -1 : int64_t(cyc) - t0;   // this cycle's model cycle
     dut->mocr_cp01h = cg_lat ? cg_mcr.count(cyc) != 0 : mt >= -1 && mcr.count(uint64_t(mt + 1));
-    dut->focr_cp01h = focr_next;
-    dut->docr_cp01h = docr_next;
-    dut->eocr_cp01h = eocr_next;
+    dut->focr_cp01h = focr_at.erase(cyc) != 0;
+    dut->docr_cp01h = docr_at.erase(cyc) != 0;
+    dut->eocr_cp01h = eocr_at.erase(cyc) != 0;
     dut->cea_cp01h = cg ? false : alertAt(mt + 1);
     dut->kv_cp00h = !cg && mt >= 0 && kills.count(uint64_t(mt));
+    if (rst) ke = km = 0;
     if (auto ki = mt >= 1 ? kills.find(uint64_t(mt - 1)) : kills.end(); !cg && ki != kills.end()) {
-      dut->km_cp01h = ki->second.first;
-      dut->ke_cp01h = ki->second.second;
+      km = ki->second.first;
+      ke = ki->second.second;
+      dut->km_cp01h = km;
+    } else if (gate) {
+      dut->km_cp01h = km;
     } else if (!quiet_inputs) {
       dut->km_cp01h = noise();
-      dut->ke_cp01h = noise() & 3u;
     }
+    dut->ke_cp01h = ke;
+    dut->dbz_cp01h = !cg && mt >= 0 && dbz.count(uint64_t(mt));
     {
       auto di = cg ? cg_din.find(cyc) : mt >= 0 ? din.find(uint64_t(mt)) : din.end();
       const bool v = di != (cg ? cg_din.end() : din.end());
@@ -338,8 +392,55 @@ struct Bench {
       wakeChk(rx[3], dut->eowk_cp03h, dut->eov_cp03h, "pca_cru_err wake lead");
     }
     if (t0 >= 0 && int64_t(cyc) >= t0) check(uint64_t(int64_t(cyc) - t0));
-    dut->pca_core_clk = 1;
-    eval();
+    if (mt >= 0) {
+      qv.resize(size_t(mt) + 1);
+      qv[size_t(mt)] = uint8_t(dut->qsc_cp03h | dut->cw_cp00h << 1);
+    }
+    bool en = true;
+    if (gate) {
+      en = !(g_full && g_hold == 0) || !g_rnq;
+      const bool wk = wake || dut->cw_cp00h;
+      // The mirror's ungated flops.
+      const bool mv = g_qq ? !g_full : g_run != 0;
+      unsigned hold = wk ? 6 : g_hold - (g_hold != 0), run = g_run;
+      bool full = g_full;
+      if (mv) {
+        run = g_qq ? g_run + !g_full : 0;
+        full = g_qq && g_run + 1 >= hyst;
+      }
+      if (!g_rnq) { run = 0; full = false; hold = 0; }
+      g_rnq = !rst;
+      g_qq = dut->qsc_cp03h;
+      g_run = run; g_full = full; g_hold = hold;
+      if (!en) {
+        ++gated;
+        if (!gruns.empty() && gruns.back().first + gruns.back().second == uint64_t(mt)) ++gruns.back().second;
+        else if (mt >= 0) gruns.emplace_back(uint64_t(mt), 1);
+        // An input on a gated edge is lost: every one but kill_valid (its
+        // epoch takes it a cycle late) has its wake or a quiesced level
+        // that covers it, a credit by its sender's count not home.
+        const struct { bool v; const char *n; } lost[] = {
+          {dut->rv_cp00h != 0, "a row lead"}, {dut->cv_cp00h != 0, "a command lead"},
+          {dut->fv_cp00h != 0, "a FET state lead"}, {dut->dinv_cp01h != 0, "div_in"},
+          {dut->mocr_cp01h != 0, "ccv_rcu_pca_mig's credit"}, {dut->focr_cp01h != 0, "ccv_fet_pca_mig's credit"},
+          {dut->docr_cp01h != 0, "RAU's done credit"}, {dut->eocr_cp01h != 0, "CRU's credit"}};
+        for (auto &l : lost)
+          if (l.v) {
+            std::fprintf(stderr, "pca_eng: cycle %llu (t %lld): %s on a gated edge\n", (unsigned long long)cyc,
+                         (long long)mt, l.n);
+            ++fails;
+          }
+        if (dut->kv_cp00h) {
+          ++gkills;
+          glate.insert(uint64_t(mt));
+          lateKill(uint64_t(mt));
+        }
+      }
+    }
+    if (en) {
+      dut->pca_core_clk = 1;
+      eval();
+    }
     ++cyc;
   }
 
@@ -367,9 +468,9 @@ struct Bench {
   // The cycle's accesses, after its eval: a write stores its word with the
   // model's flips for it; a read queues its word; an RF read latches.
   void macrosOut(int64_t mt) {
-    focr_next = dut->fov_cp03h;
-    docr_next = dut->dov_cp03h;
-    eocr_next = dut->eov_cp03h;
+    if (dut->fov_cp03h) focr_at.insert(cyc + 1 + cr_lag);
+    if (dut->dov_cp03h) docr_at.insert(cyc + 1 + cr_lag);
+    if (dut->eov_cp03h) eocr_at.insert(cyc + 1 + cr_lag);
     cg_dones += dut->dov_cp03h;
     if (cg_lat) {
       cg_mcr.erase(cyc);
@@ -553,11 +654,15 @@ int runTrace(const char *path, const char *vcd = nullptr) {
   if (!f) { std::fprintf(stderr, "pca_eng: no trace %s\n", path); return 2; }
   std::map<uint64_t, Land> at;
   Bench b(vcd);
+  b.gate = g_hyst != 0;
+  b.cr_lag = g_crlag;
+  b.hyst = g_hyst;
   std::string line;
   std::map<std::pair<unsigned, unsigned>, Row> rows;   // (warp, row) -> its data, the latest landed
   std::vector<std::tuple<uint64_t, unsigned, unsigned, unsigned>> writes;
   std::vector<std::pair<uint64_t, unsigned>> fsends;
   std::vector<std::tuple<uint64_t, unsigned, Bits>> dstates;
+  std::map<uint64_t, bool> idle;   // the model's enable: off from t+1 (1), on again (0)
   uint64_t last = 0;
   while (std::getline(f, line)) {
     std::istringstream s(line);
@@ -606,6 +711,14 @@ int runTrace(const char *path, const char *vcd = nullptr) {
       b.rfw[t] = {p, payload(w, d)};
       b.din[t + 2] = w;
       dstates.emplace_back(t, w, b.rfw[t].second);
+    } else if (k == 'G') {
+      // A state's payload cycle (as R's): its lead the cycle before.
+      at[t].fv = true;
+      for (uint64_t x = t; x <= t + 3; ++x) b.dbz.insert(x);
+    } else if (k == 'I') {
+      unsigned v;
+      s >> v;
+      idle[t] = v != 0;
     } else if (k == 'O') {
       unsigned w, dir, ue;
       s >> w >> dir >> ue;
@@ -642,6 +755,28 @@ int runTrace(const char *path, const char *vcd = nullptr) {
       if (!b.ackv.count(t)) b.ackv[t] = {true, e & 3u};
     }
     last = std::max<uint64_t>(last, t);
+  }
+  // kill_epoch: the bench's own, a count from 1; each Y record's ack is
+  // its latest kill's, whose model epoch it must carry.
+  {
+    std::map<uint64_t, unsigned> me;   // K -> the model's epoch
+    unsigned n = 0;
+    for (auto &[k, v] : b.kills) {
+      me[k] = v.second;
+      v.second = ++n & 3u;
+    }
+    for (auto &[t, a] : b.ackv) {
+      if (!a.first) continue;
+      auto ki = b.kills.lower_bound(t);
+      if (ki == b.kills.begin()) { std::fprintf(stderr, "pca_eng: an ack at %llu with no kill\n", (unsigned long long)t); return 2; }
+      --ki;
+      if (me[ki->first] != a.second) {
+        std::fprintf(stderr, "pca_eng: the ack at %llu carries epoch %u, its kill's (at %llu) is %u\n", (unsigned long long)t,
+                     a.second, (unsigned long long)ki->first, me[ki->first]);
+        return 2;
+      }
+      a.second = ki->second.second;
+    }
   }
   // A state's payload is its warp's latest write to the RF before its send.
   for (auto &[t, w] : fsends) {
@@ -682,9 +817,66 @@ int runTrace(const char *path, const char *vcd = nullptr) {
   }
   const uint64_t end = last + 40;
   auto get = [&](uint64_t t) { auto it = at.find(t); return it == at.end() ? Land{} : it->second; };
+  // ccv_common_clk's wake in model cycle t (--gate): the leads of rows and
+  // states 4 cycles ahead (RCU's and FET's wakes, as the bench's receivers
+  // take them), a kill_valid in its own cycle (RAU's), and a ce_alert
+  // change on the wire the cycle after (CRU's). RAU's command wake is cw.
+  auto wake = [&](uint64_t t) {
+    const Land l = get(t + 5);
+    return l.row || l.fv || b.kills.count(t) || b.alertAt(int64_t(t) + 2) != b.alertAt(int64_t(t) + 1);
+  };
   b.step(get(0), Land{}, false);
-  for (uint64_t t = 0; t <= end; ++t) b.step(get(t + 1), get(t), false);
-  return finish(b, (std::string("trace ") + path + ", with_cmd " + std::to_string(with_cmd)).c_str());
+  for (uint64_t t = 0; t <= end; ++t) b.step(get(t + 1), get(t), false, wake(t));
+  std::string what = std::string("trace ") + path + ", with_cmd " + std::to_string(with_cmd);
+  // pca_eng's quiesced level against the model's idle (I records): in a
+  // model run idle from s to e, qsc_cp03h is high from s + kQscLag (the
+  // last state's flop, then qsc's own) to e - 2 (the next lead's cycle
+  // e - 1 drops it at e), but where RAU's wake (cw) was up the cycle
+  // before: the bench raises that ahead of commands and in lapses, and the
+  // model has no such input. A kill taken late (--gate) puts the RTL's
+  // busy period a cycle behind the model's: its idle run's lag is one
+  // more; a credit held back (--cr-lag N), N more. Run ungated and gated
+  // alike.
+  uint64_t qidle = 0, qlow = 0;
+  uint64_t on = 0;   // the busy period's first cycle
+  for (auto it = idle.begin(); it != idle.end(); ++it) {
+    if (!it->second) { on = it->first; continue; }
+    auto nx = std::next(it);
+    const uint64_t s = it->first + 1, e = nx == idle.end() ? end + 1 : nx->first;
+    const auto k = b.glate.lower_bound(on);
+    const uint64_t lag = kQscLag + (k != b.glate.end() && *k < s) + b.cr_lag;
+    for (uint64_t m = s + lag; m + 1 < e && m < b.qv.size(); ++m) {
+      if (b.qv[m - 1] & 2u) continue;
+      ++qidle;
+      if (!(b.qv[m] & 1u) && ++qlow <= 5)
+        std::fprintf(stderr, "pca_eng: t %llu: not quiesced, the model idle from %llu to %llu\n", (unsigned long long)m,
+                     (unsigned long long)s, (unsigned long long)e);
+    }
+  }
+  b.chk("quiesced while the model idles (cycles low)", qlow, 0);
+  if (qidle == 0) {
+    std::fprintf(stderr, "pca_eng: no model idle cycle to hold qsc to\n");
+    ++b.fails;
+  }
+  what += ", quiesced " + std::to_string(qidle - qlow) + " of " + std::to_string(qidle) + " idle";
+  if (b.gate) {
+    // The model's idle: each run off from t+1 to its next on.
+    uint64_t midle = 0, mruns = 0;
+    for (auto it = idle.begin(); it != idle.end(); ++it)
+      if (it->second) {
+        auto nx = std::next(it);
+        const uint64_t e = nx == idle.end() ? end + 1 : nx->first;
+        if (e > it->first + 1) { midle += e - it->first - 1; ++mruns; }
+      }
+    what += ", gated " + std::to_string(b.gated) + " in " + std::to_string(b.gruns.size()) + " runs (model idle " +
+            std::to_string(midle) + " in " + std::to_string(mruns) + "), " + std::to_string(b.gkills) + " kills late";
+    b.chk("quiesced at the end", b.dut->qsc_cp03h, 1);
+    if (b.gated == 0) {
+      std::fprintf(stderr, "pca_eng: the gate never closed\n");
+      ++b.fails;
+    }
+  }
+  return finish(b, what.c_str());
 }
 
 // ---- check-cg's scenarios: RCU's demotions and restores on the RTL's credits ----
@@ -785,9 +977,17 @@ int runCg(const char *scen, const char *vcd) {
 int main(int argc, char **argv) {
   g_argc = argc;
   g_argv = argv;
+  for (int i = 1; i + 1 < argc;)
+    if (!std::strcmp(argv[i], "--gate") || !std::strcmp(argv[i], "--cr-lag")) {
+      (argv[i][2] == 'g' ? g_hyst : g_crlag) = unsigned(std::atoi(argv[i + 1]));
+      for (int j = i; j + 2 < argc; ++j) argv[j] = argv[j + 2];
+      argc -= 2;
+    } else {
+      ++i;
+    }
   if (argc == 3 && !std::strcmp(argv[1], "--trace")) return runTrace(argv[2]);
   if (argc == 4 && !std::strcmp(argv[1], "--trace")) return runTrace(argv[2], argv[3]);   // and a VCD, to debug
   if (argc == 4 && !std::strcmp(argv[1], "--cg")) return runCg(argv[2], argv[3]);
-  std::fprintf(stderr, "usage: tb --trace F [VCD] | --cg idle|medium|high VCD\n");
+  std::fprintf(stderr, "usage: tb [--gate H] [--cr-lag N] --trace F [VCD] | --cg idle|medium|high VCD\n");
   return 2;
 }

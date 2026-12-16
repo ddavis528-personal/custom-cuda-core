@@ -161,7 +161,11 @@ is its only writer (RF 4's top 4 bits tied 0).
 | pca_fet_mig credit | in | 1 | into a flop | 0 / 12 |
 | rau_pca_mig valid, payload, credit | in, in, out | 1, cmd, 1 | lead capture; the map is behind it. Shared with pca_div, which takes direction 0 | 0 / 12 |
 | pca_rau_mig_done, pca_cru_err | out | | flops | 0 / 12 |
-| kill_valid; mask, epoch | in | 1; 32, 2 | kill_valid captured ungated; mask and epoch behind it. Shared with pca_div | 0 / 12 |
+| pca_rau_mig_done wake, pca_cru_err wake | out | 1, 1 | each its own flop (NGD-7): the restore's terms, a demotion captured or open, the tail, a done pending or picked, or ce_alert's level differing from the last sent | 0 / 12 |
+| quiesced, to ccv_common_clk | out | 1 | a flop (NGD-7), high only with no work, no credit out and no input (below) | 0 / 12 |
+| pca_fet_div valid (FET's state lead) | in | 1 | into the quiesced term only; pca_div captures it | 0 / 7.5 |
+| pca_div busy | in | 1 | pca_div's flop, into the quiesced term | 0 / 7.5 |
+| kill_valid; mask, epoch | in | 1; 32, 2 | kill_valid captured ungated; mask and epoch behind it. Shared with pca_div. A kill is taken when its epoch differs from the last taken (kme), so a kill_valid on a gated edge is taken an enabled cycle late | 0 / 12 |
 | kill_ack, kill_ack_epoch | out | 1, 2 | flops | 0 / 12 |
 | SRAM ce, we (×16) | out | 1 | own flops through the read and write decisions (CG-5) | ~22.9: held at 12 a side, check-ngd catches a miss (Q9) |
 | SRAM addr (×16) | out | 9 | per-bank counter flop or slot L, 2:1 by the read decision | ~23.9, the same (Q9) |
@@ -198,9 +202,13 @@ WA asked for the measured SRAM addr, ce and wdata figures with pca_eng
   the lead captures: about 144, within the 2%.
 
 Every big group is written once per row or per migration. The block
-enable (AR 473) is one flop, `pca_en_q`; its D ORs the busy terms with
-the inbound wakes and pca_div's busy flop. An input reaches its D only,
-which CG-5 allows.
+enable (AR 473) is ccv_common_clk's, driven by one flop of pca_eng's,
+`qsc_q` (quiesced, the busy terms' NOR): every valid of work in flight,
+the lead captures', each credit not home (no credit input carries a
+wake, so a credit landing on a closed edge would be lost), the kill's
+pends and an epoch not yet taken, a pending ce_alert change, pca_div's
+busy flop (dbz) and the leads themselves. An input reaches its D only,
+which CG-5 allows. It rises two cycles after the model's idle.
 
 **(5) Reset.**
 - **Not reset.** The parked rows, the RF, the receive slots' data, the
@@ -293,6 +301,16 @@ cases are:
   from the lead (a wake at V+1) is too late: RAU's level, held from V-4
   at the latest through V, opens it (re:PI-24, WA rev 174: the trio's wake
   is one level, which may lapse; a receiver keeps no armed bit).
+- **The clock enable in the bench.** Every trace runs again behind a
+  mirror of ccv_common_clk (`--gate H`, hysteresis 1), quiesced on
+  qsc: a closed edge skips the posedge, and any input but kill_valid on
+  it fails ("on a gated edge"). qsc must be high from two cycles after
+  each model idle (I records) to the next wake. `--cr-lag N` holds FET's,
+  RAU's and CRU's credits back N cycles, so a credit is out when the
+  gate could close. Mutants QSC_STUCK (never quiesced), KILL_NO_EPOCH
+  (a kill on a gated edge lost; gated) and QSC_NO_CREDIT (the credit
+  term dropped; gated, lag 6) must fail; pca_div's bench has the same
+  gate and KILL_NO_EPOCH.
 - **Style.** Written to CCV-L31 (IN-43): `logic` only, declare then assign.
 
 ### pca_div
@@ -521,7 +539,7 @@ last) for no demotion, so it has no valid bits.
    read/pipe/decode/skid/send (R3, R4b, R9, FET (a), the SECDED decode
    over its three stages, Q3's miter, the two senders' wakes); then map,
    queue, tail and dones (R5); then kill; then cru_err, enable and the
-   other wakes (pca_rau_mig_done, pca_cru_err).
+   other wakes (pca_rau_mig_done, pca_cru_err): all done (step 3b-4).
    The decode is not a module or a step of its own: its 104 ungated flops
    (72 syndromes, 32 ECC events) are in pca_eng's 2% by WA's ruling on
    Q15 (about 230 at 11.5k flops), and a module of about 2,300 flops
@@ -604,5 +622,17 @@ last) for no demotion, so it has no valid bits.
      sender records out at most 6), as rp and the din ports have. km has
      the least slack; if a run puts it over 25, WA's pre-ruled remedy is
      to register the decoded mask here and drop at K+3, not K+2.
+   Step 3b-4, the other wakes and the clock enable, as built:
+   - **Wakes.** dowk and eowk, one term (wkd) of the restore's wake
+     terms, a demotion captured (cmv) or open (tk), the tail (tv), a done
+     pending (pd, pdu) or picked (pkv), and ce_alert against the last
+     sent. Mutants DWAKE_NO_MAP and EWAKE_NO_ALERT.
+   - **Quiesced.** qsc_q (above, (4)), from flops and the leads; the
+     wake terms repeated unmutated, so the wake mutants leave it alone.
+   - **Kill epoch.** pca_eng and pca_div keep the last epoch taken (kme,
+     2 flops each) and take a kill when it differs, so the kill needs no
+     wake (pca-spec, Clock gating).
+   - pca_eng's 2% holds 235 of its 236.1 flops; pca_div's 16 of 27.4.
+     Depth 24.3 NGD flop to flop.
 4. pca_chk and the two-module formal harness (IN's flow), as the modules
    land, with Q8's agreement and Q12's assertions.

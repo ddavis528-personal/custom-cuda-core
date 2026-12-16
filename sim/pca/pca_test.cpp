@@ -346,10 +346,15 @@ struct Bench : Hooks {
   // <t> <level> ce_alert's change; Q <t> <ue> <alert> <warp> a
   // ccv_pca_cru_err send; P <t> <warp> <row> a dead row dropped from its
   // slot, its credit back; Y <t> <epoch> kill_ack high on the wire from t,
-  // until the next kill's mask.
+  // until the next kill's mask. G <t> <warp> a divergence state landing on
+  // ccv_pca_fet_div (t its payload cycle, as R's; the lead at t - 1); I <t>
+  // <idle> the clock enable's change at the end of t (1: off from t + 1, 0:
+  // on again), for the bench's clock gate.
   void rowTraceCycle(const In &in, const Out &out) {
     const auto T = (unsigned long long)t;
     if (in.kill_valid) std::fprintf(rtrace, "K %llu %08x %u\n", T, kills[t].mask, kills[t].epoch);
+    for (auto &[at, d] : rx_div)
+      if (at == t) std::fprintf(rtrace, "G %llu %u\n", T, d.warp);
     for (auto &[at, r] : rx_row)
       if (at == t) {
         std::fprintf(rtrace, "R %llu %u %u", T, r.warp, r.row);
@@ -374,6 +379,7 @@ struct Bench : Hooks {
         }
       }
       if (e.ev == Ev::Read) std::fprintf(rtrace, "B %llu %u %u %u\n", E, e.a, e.b, e.c);
+      if (e.ev == Ev::Idle) std::fprintf(rtrace, "I %llu %u\n", E, e.a);
       if (e.ev == Ev::Ecc) std::fprintf(rtrace, "E %llu %u %u %u\n", E, e.a, e.b, e.c);
       if (e.ev == Ev::Div && in.div && in.div->warp == e.a) {
         std::fprintf(rtrace, "D %llu %u %u", E, e.a, core.mapPlace(e.a));

@@ -89,7 +89,8 @@ module fv_eng #(
   input logic [1:0]       ke,
   input logic [WW-1:0]    dinw,
   input logic [NW-1:0]    dinh,
-  input logic             rwk         // RAU's wake: no proved property reads the wakes
+  input logic             rwk,        // RAU's wake: no proved property reads the wakes
+  input logic             fv, dbz     // FET's lead and pca_div's busy: only the quiescent term reads them
 );
   localparam int NSL = 8, SW = 137, NB = 2, NI = NB * NSL, AW = 9, K = 128, R = SW - K;
   localparam int WN  = $clog2(NS + 1);
@@ -154,7 +155,10 @@ module fv_eng #(
     .km_cp01h     (km),
     .ke_cp01h     (ke),
     .kill_ack_cp03h       (),
-    .kill_ack_epoch_cp03h ()
+    .kill_ack_epoch_cp03h (),
+    .fv_cp00h     (fv),
+    .dbz_cp01h    (dbz),
+    .qsc_cp03h    ()
   );
 
   // ---- The environment -------------------------------------------------------
@@ -196,6 +200,7 @@ module fv_eng #(
   // not inductive with it free. The kill is the RTL bench's (run-rtl.sh,
   // lock-step with the model, the KILL_* mutants).
   always @(posedge clk) assume (!kv);                             // no kill
+  always @(posedge clk) assume (ke == 2'd0);                      // nor a late one (the epoch)
   always @(posedge clk) if (rq) assume (rr <= WR'(16));            // rows
   // A warp's row 16 lands once: step 1 demotes a warp once, and with div_in
   // low its demotion never closes, so RCU never starts a second.

@@ -47,8 +47,22 @@ The text of items 1-2 for steps 3b-1 and 3b-2 (landed) is in history.md,
    partition doc updated. pca_div: NGD clean, CG 15 of 27.4 auto-waived, 0
    open. Committed in main on the kill and gated with it; close PI-26 once
    pushed.
-3. pca_eng: the done and cru_err wakes (the map and tail terms) and the
-   clock enable.
+3. The done and cru_err wakes (0a873336e) and the clock enable (task 25),
+   committed in main; gate-push next (see the front page's runs).
+   - qsc_q_cp03h, pca_eng's quiesced flop to ccv_common_clk: the NOR of
+     every work valid, the leads, the kill's pends and an epoch not taken,
+     credits not home (qcr: no credit input carries a wake), the alert
+     terms and pca_div's dbz. New ports: fv_cp00h, dbz_cp01h, ke_cp01h,
+     qsc_cp03h (eng); ke_cp01h, dbz_cp03h (div). Kill epoch kme/kde.
+   - Lesson: `if (rst) q <= 0; else q <= ...` split by `ifdef gave check-cg
+     an open (non-budgetable) CG-1 "enable rst_r02h is not named _en";
+     the mutant goes on a separate assign, the flop in begin/end.
+   - eng_tb --gate H and --cr-lag N, the lost-input check on a closed
+     edge; mutants QSC_STUCK, QSC_NO_CREDIT (needs --gate 1 --cr-lag 6),
+     KILL_NO_EPOCH (gated); div_tb gated and DIV_KILL_NO_EPOCH.
+   - CG: pca_eng 235 of 236.1 auto-waived (1.1 left: the next ungated flop
+     needs a gate or a trade); pca_div 16 of 27.4. NGD 24.3 flop to flop.
+   - Not yet: the block top rtl/pca/ccv_pca.sv with ccv_common_clk itself.
 4. Watch IN: run-stats in the gate (re:IN-21), and the SECDED proof
    e93106e7 via a SWEEP (PI-8 (6)).
 5. Remove the pca-di, pca-rx2, pca-rd and pca-kill worktrees, and delete
