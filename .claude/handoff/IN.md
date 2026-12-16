@@ -37,46 +37,90 @@ state and TI's handover list: search it, don't read it whole).
 
 - `/home/user/in-formal`: gates run here; `/home/user/in-handoff`: edits
   are made here while a gate runs. Both on ccr-3b6f25a5-rzr9cy.
-- Pushed: 7ecbd2bd7 (IN-51: notice.py fresh, no scheduled merge; SWEEP-9
-  source merged). Gating in in-formal: 6c96c38e7 (check-top-pure on
-  read_slang) with 702d41208 (IN's window 300k), log
-  /root/ccv-logs/job-gate-push-20261215-103357-25585.log. On PASS: ff
-  /home/user/custom-cuda-core, run `python3 tools/setup-session-home.py`
-  there (Daniel asked for 300k, 2026-12-15), then an IN row naming TI for
-  the port (its file: three slang reads, $buf folded, mutants declare
-  first, exit 3 for a failed read or a mutation that no longer applies).
-- Next push, after that gate: in-handoff carries 86f62f023 (SWEEP-10
-  source fe58036b0 merged; compact-windows conflict kept both AR 250k and
-  IN 300k) and b9a511ffe (SW-13: route never rings a prefix with no roster
-  tab; answered as IN-54, IN tab rev 46, no ring).
-- Committed, unpushed (in-handoff): b814efd86 (IN-56: route reads every
-  citation form, --check ring check; then write IN-56, Needs SW: add step 3
-  to SW/procedure.md, which is SW's; ring SW) and 189e1619c (IN-57, MI-199:
-  heavy-units.json off_heavy [miu_rtl], gate-apart.py hold/check, check-cg
-  heavy-spans; verify.sh maps to ALL, so the push is the full gate; check the
-  miu_rtl hold line and 'off heavy units' PASS; then write IN-57 Re MI-199,
-  Needs MI, ring MI).
-  And 723fddec2 (WA-38, WI-69: sim/rau, sim/ooe, sim/pca map to rcu_ls;
-  rcu_ls_models() in the selftest): then write IN-58 Re WA-38, done, no
-  ring (WA need not act). WA's branch merged (1ca850f62) per notice.py fresh.
-- Verilator build speed (Daniel, 2026-12-15, task #29): ccache was
-  thrashing at its 5 GB default (4.87 of 4.95 GiB touched in 2 h). This
-  container set to 12G by hand; ba845a575 (push-lib ccache_size, run by
-  gate-push and the sweep; check-sweep controls) pushes on a small scoped gate
-  right after 576b5925f's full gate. Then: measure ooe_rs in /home/user/in-meas
-  (ee1b98b0c, MEASUREMENT ONLY: CCV_CG_TIMES per-command times; never push),
-  -O0 replay harnesses (RI-70: clang -O0 matched -O1), CI ccache via
-  actions/cache (ci.yml maps to ALL: ride with the -O0 change).
-- Pushed 7ad2bbf4b (IN-56 route, IN-57 off_heavy: 'miu_rtl held, 30
-  holds, never beside one', IN-58 rcu_ls scope). Rows IN-56..59 written (IN
-  rev 48); SW rung (IN-56: step 3 into SW/procedure.md), MI rung (IN-57:
-  merge and rerun). TI-811's merge (a540b94d9) is accepted as IN-59; it
-  pushes after the ccache fix (ee3680717 gating now), on a full gate.
-- DI-237 (DI rev 283, Needs IN): zero-byte synth-cache entries served as
-  hits. Fixed in 6a3e6294e (whole_json; selftest 20a; 3 mutants caught);
-  rides with TI's merge on the full gate. Then IN-60 Re DI-237, done, no ring
-  (DI says nothing is needed from DI). Cause: Yosys write_json exits 0 with an
-  empty file on a full disk (DI's previous gate filled it).
+- Pushed ee3680717 (ccache fix: push-lib ccache_size raises the limit to
+  12 GB in gate-push and the sweep; SCOPED PASS 4 of 34). custom-cuda-core
+  fast-forwarded to it.
+- Pushed 5eb852037 (full gate, SCOPED PASS 34/34: TI-811 merge, DI-237,
+  DI-238, build_jobs, CI ccache; cg 4491 s against 5142 s; ccache 84% hit
+  on that gate, 6.0 of 12 GB). custom-cuda-core ff'd. IN-61 Re DI-237 (no
+  ring), IN-62 Re DI-238 (Needs DI, rung; IN rev 50).
+- Running in /home/user/in-meas (27b511357 = c39a2a387 + MEASUREMENT ONLY):
+  scratchpad ngd-maps.sh, check-ngd full x3 (MAPSEL both, map, r), out in
+  scratchpad/maps/ (summary.txt, run-*.log, findings-*.json,
+  maps-*.jsonl). run-both.log's failures = stale ratchet entries under
+  OI-385. Synth cache hardlinked from in-formal without abc-* (ABC cold).
+- MI-200 (MI rev 224, done, nothing for IN): IN-49 (MIU CCV-L31) and
+  IN-57 landed in MI's 90cdb88c2. After the full gate: merge MI's branch
+  (origin/ccr-58815650-0ch1hh, notice.py fresh said 11 commits), then run
+  `check-cg --unit miu_rec_80` (50,581 flops; its harness was OOM-killed
+  twice, MI-199) and read its harness tree's peak under build_jobs before
+  pushing: per-job cost is assumed at light_rss_max_mib (2 GiB); if a
+  file's cc1plus runs larger, cap by the unit's own last peak instead.
+- MI-201 (answered IN-60, .49863, IN rev 49, no ring): miu_rec_80's cg
+  harness verilator_bin hits 6.7-7.7 GB (verilate, not g++) and OOMs beside
+  other sections. After the gate: measure its verilate peak alone, then
+  with -fno-dfg / -O0 / narrower -fno-*, report held identical; if one
+  nears 2 GiB, apply to every netlist harness; else a 'solo' class (second
+  lock through the off_heavy turnstile, every section shared). Ring MI
+  when it lands. MI's branch merged in in-handoff (41f5943b3; v95-ratchet
+  conflict: kept the intersection, lint 0 findings).
+- OI-385 (NGD-1 = min(map, map -r), Daniel agreed): committed
+  8ac3c9bbc in in-handoff, selftest and both mutants checked. Before the
+  push: a full check-ngd to drop ratchet/FLOW_BASELINE/fanout entries that
+  stop being findings (likely ooe_rs NGD-1 27.55); then an IN row Re OI-385,
+  ring OI.
+- Daniel's one-map question, answered 2026-12-15 (scratchpad/maps/):
+  findings both 65, map alone 207, map -r alone 98, best single map per
+  unit 81. 14 units are mixed (each single map has findings the other
+  clears, e.g. miu_mq: map NGD-3 pay, map -r NGD-1). 27 need map -r, 93
+  are equal on map. Mapping is ~80% of a cold check-ngd (5936 s against
+  1100-1250 s with ABC cached); map 3091 s, map -r 3118 s summed. Map first
+  and map -r only on a finding saves 19% of map -r (miu_rec_80 alone 955
+  s). ooe_rs flipped (this tree map 26.2, map -r 28.4; OI's 29.0/24.0).
+  Recommended keeping both; Daniel decides.
+- PUSHED a6f932531 (SCOPED PASS 34/34; cg 3523 s): OI-385 NGD-1 =
+  min(map, map -r), MI's 11, cecmiter (65130b94b), MI-201 (7ba489915,
+  bb94f6ca2), the disk preflight (39d71b1e0). First disk record: scoped
+  11.2 GB used, low point 29.5 GB, so the scoped need is now 14.4 GB.
+  custom-cuda-core ff'd. Rows IN-65 (MI, rung), IN-66 (FYI PI), IN-67
+  (FYI all, disk preflight), rev 53. The earlier f486dd433 gate was lost
+  to a full disk (logs in /root/ccv-logs/verify-f486dd433-20261216-0222.d).
+- IN PROGRESS (in-handoff, uncommitted until its selftest passes): a
+  wall-clock limit on check-cg's sims. rss-run.py --limit S (own session;
+  SIGTERM the group, SIGKILL 5 s later, exit 124, named); check-cg run(...,
+  limit=SIM_LIMIT) on bench scenarios, harness replays and the selftest
+  fixture bench; CCV_CG_SIM_LIMIT default 1800 s; selftest claim (a
+  TERM-ignoring sleep, limit 1 s: 124 in under 20 s; one inside its limit
+  finishes). Then a mutant (rss-run ignores --limit) must fail it. Push
+  with 46a2fe8cc (scope map gaps) in one gate (scope ALL).
+- IN-69 (rev 55, MA and MI rung): Daniel asks miu_rec_80 under 300k
+  cells a unit. MI-204 (FYI to IN, MA to rule): lane-group split, G=4,
+  ~190k a slice + ~140k miu_rec, no added cycle. MA ruled (MA rev 570):
+  lane split, G=4. IN owes: once MI measures the new units, replace
+  heavy-units.json's miu_rec_80 entry (list a unit only if its reading is
+  over light_rss_max_mib).
+  IN's part (Daniel): experiment on cutting Verilator's peak for large
+  netlists (task 36: -fno-gate/-fno-dfg/-O0, CXXRTL, coarse netlist; one at
+  a time, after the gate); if nothing helps, propose a per-unit gate-count
+  cap rule to Daniel (check-cg/check-ngd, ratchet, must-fail control).
+- Daily read 2026-12-16 (11:00): nothing for IN; SWEEP-10 still newest
+  (source fe58036b0, carried). IN-68 (Needs WA, AR: merge fe58036b0
+  before the next push; no-release two reports running; no ring, the
+  route rings). OI no-release and OA stale-release first seen today.
+  Map gaps fixed in 46a2fe8cc: check-top-pure.py top+links, gate-apart.py
+  iface, regen.sh, .github/, .gitignore, disk-preflight.py. Handoffs not
+  tiered three days after the README: RI 53.8 KB, MI 15.3, DI 14.5, TI
+  9.7, OI 5.7. session-home matches. Bookmarks to IN 54.
+- A stray file in a gate tree widens gate-scope to ALL (untracked counts):
+  ABC's dprove in PI's test/pca/run-formal.sh leaves cecmiter.aig in the
+  repo root; now ignored. Check `git status -uall` before a push.
+- Task 29 results (ooe_rs, no ccache, /home/user/in-meas): Yosys 72 s,
+  bench build 29 s, harness verilate 131 s and g++ 227 s at -j1 (73 s at
+  -j4, tree peak 3242 MiB), replays 2.5/94/25 s. -O0 g++ harness: replay
+  12x slower, not taken. --verilate-jobs 4: no gain. Heavy units ran alone
+  on one core of four; build_jobs gives them jobs() (ooe_rs harness 352 to
+  224 s, report the same). Further: CXXRTL (side experiment), the replay
+  runtime (medium 86 s), which units stay heavy (DA's list, not IN's).
 - Waiting: OI on IN-53 (OI.md cut from 166.7 kB to 6.5 kB with no OI/
   detail files, page stale at OI rev 564; OI rung); PI deletes its daily
   task (IN-52, Daniel approved, PI rung).

@@ -85,7 +85,6 @@
       "NGD-3 mqa_cm02h": 25.75
     },
     "ooe_freelist": {
-      "NGD-1": 25.35,
       "NGD-3 free_sec_cq01h": 25.85
     },
     "ooe_go": {
@@ -110,9 +109,6 @@
     },
     "rau_admit": {
       "NGD-3 dead_ca01h": 27.65
-    },
-    "rcu_r": {
-      "NGD-1": 25.45
     }
   }
 }

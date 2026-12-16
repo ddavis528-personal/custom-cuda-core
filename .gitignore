@@ -24,7 +24,8 @@ sim/generated/
 !test/golden/**
 !spike/cases/**
 
-# ABC's dprove/cec leaves its miter in the working directory, the repo root
-# when test/pca/run-formal.sh runs it; untracked, it would widen gate-scope
-# to ALL on the next push.
-/cecmiter.aig
+# ABC's dprove/cec leaves its miter, cecmiter.aig, in its working directory.
+# test/pca/run-formal.sh and check-formal.sh run ABC in each proof's own
+# build/ directory, so none should reach a checkout; ignored anywhere all the
+# same, as an untracked file would widen gate-scope to ALL (Daniel, 2026-12-16).
+cecmiter.aig

@@ -119,7 +119,8 @@ module miu_agu8 #(
   always_ff @(posedge miu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- The valid, a cycle on: an address in A1 (CG-5) --------------------
   logic v_q_cm05h;
@@ -217,7 +218,8 @@ module miu_agu8 #(
   end
 
   // ---- Flops: A2's lanes -------------------------------------------------
-  wire va_en_cm05h = v_q_cm05h;
+  logic va_en_cm05h;
+  assign va_en_cm05h = v_q_cm05h;
   (* keep *) logic [NL*VW-1:0] va_q_cm06h;   // never merged with lc_q (NGD-7)
   logic [NL-1:0]    fal_q_cm06h;
   logic [NL-1:0]    we_q_cm06h;

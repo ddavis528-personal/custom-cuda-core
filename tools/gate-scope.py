@@ -214,6 +214,21 @@ MAP = [
     ("tools/check-sweep.sh", ["iface"]),
     ("tools/make-release.sh", []),
     ("tools/setup-session-home.py", []),
+    # Map gaps the scope report found (2026-12-16), each on the catch-all:
+    # check-top.sh runs TI's no-logic check, and check-links runs check-top
+    # on its split tree (as check-top-wiring.py).
+    ("tools/check-top-pure.py", ["top", "links"]),
+    # The heavy-section scheduler: its selftest runs in iface (ALWAYS), and
+    # verify.sh's own use runs in every gate.
+    ("tools/gate-apart.py", ["iface"]),
+    # The disk preflight: its selftest runs in the toolchain prelude, which
+    # every gate runs (Daniel, 2026-12-16).
+    ("tools/disk-preflight.py", []),
+    # regen.sh runs the generators, whose staleness every gate checks.
+    ("tools/regen.sh", []),
+    # CI's own workflow, and the ignore list: no section reads either.
+    (".github/", []),
+    (".gitignore", []),
 ] + [(g, gen_scope(g)) for g in sorted(GEN_READERS)] + [
     ("tools/", ALL),
     # The OOE model is the reference the OOE RTL is compared against.

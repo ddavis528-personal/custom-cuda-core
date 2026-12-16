@@ -305,17 +305,42 @@ MODULE_FLOPS = int(param("CCV_CG_MODULE_FLOPS"))
 RSS_RUN = [sys.executable, "-I", "-S", os.path.join(ROOT, "tools", "rss-run.py")]
 
 
-def run(cmd, cwd=ROOT, **kw):
+# harness(): the netlist's JSON (argv[1]) with an output port cg_obs on the
+# bits that argv[2] names, written to argv[3]; run as a child, so that this
+# process never holds a large unit's whole JSON (MI-201).
+ADD_OBS_PORT = """
+import json, sys
+d = json.load(open(sys.argv[1]))
+o = json.load(open(sys.argv[2]))
+m = d["modules"][o["module"]]
+m["ports"]["cg_obs"] = {"direction": "output", "bits": o["bits"]}
+m["netnames"]["cg_obs"] = {"hide_name": 0, "bits": o["bits"], "attributes": {}}
+json.dump(d, open(sys.argv[3], "w"))
+"""
+
+
+# A simulation's wall-clock limit, in seconds (IN, 2026-12-16): after the
+# disk filled, a fixture bench blocked on a futex for 3 hours and held the
+# gate. Every bench scenario and harness replay runs under it, through
+# tools/rss-run.py --limit; past it, the run fails with exit 124. The
+# longest measured replay is minutes (ooe_rs: 94 s), so 30 minutes ends only
+# a hang.
+SIM_LIMIT = float(os.environ.get("CCV_CG_SIM_LIMIT", "1800"))
+
+
+def run(cmd, cwd=ROOT, limit=None, **kw):
     """The command's CompletedProcess, as subprocess.run with its output
     captured; its peak memory, with its children's, goes to the unit this
-    thread is measuring (as_unit)."""
+    thread is measuring (as_unit). limit: seconds, past which the command's
+    whole group is killed and it exits 124 (tools/rss-run.py --limit)."""
     if isinstance(cmd, str):
         cmd = ["/bin/sh", "-c", cmd]
     # Through tools/rss-run.py, so the peak is the command's own, not this
     # process's size carried across fork and exec (RSS_RUN says why).
     rfd, wfd = os.pipe()
     try:
-        p = subprocess.Popen(RSS_RUN + [str(wfd)] + list(cmd) if RSS_RUN else cmd, cwd=cwd,
+        lim = ["--limit", "%g" % limit] if limit and RSS_RUN else []
+        p = subprocess.Popen(RSS_RUN + lim + [str(wfd)] + list(cmd) if RSS_RUN else cmd, cwd=cwd,
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                              pass_fds=(wfd,), **kw)
     finally:
@@ -1849,7 +1874,7 @@ class Unit:
                 return vcds
         for sc in todo:
             vcd = os.path.join(self.dir, "%s.vcd" % sc)
-            r = run(b["run"].format(scenario=sc, vcd=vcd, **fill))
+            r = run(b["run"].format(scenario=sc, vcd=vcd, **fill), limit=SIM_LIMIT)
             if r.returncode or not os.path.exists(vcd):
                 self.errors.append("bench scenario %s failed:\n%s"
                                    % (sc, (r.stdout + r.stderr)[-1500:]))
@@ -1875,15 +1900,13 @@ class Unit:
         # the three levels must agree, and at -O1 the two 16 MB files took
         # 385 s of rcu_bank_slice_k2's 650 s for a replay -O0 runs in 2-4 s;
         # every scenario's .obs matched -O1's byte for byte.
-        return ["-MAKEFLAGS", "CXX=clang++ CFG_CXXFLAGS_STD=-std=c++20 "
-                "CFG_CXXFLAGS_COROUTINES= OPT_FAST=-O0 OPT_SLOW=-O0 OPT_GLOBAL=-O0"]
+        return ["CXX=clang++", "CFG_CXXFLAGS_STD=-std=c++20", "CFG_CXXFLAGS_COROUTINES=",
+                "OPT_FAST=-O0", "OPT_SLOW=-O0", "OPT_GLOBAL=-O0"]
 
     def harness(self, n):
         """The netlist with every flop's Q and every group's enable brought
         out on cg_obs, under a testbench that replays a port trace."""
         nl = self.nl
-        d = json.load(open(os.path.join(self.dir, "net.json")))
-        m = d["modules"][self.module]
         obs, self.layout = [], {}
         for key, g in sorted(nl.groups.items(), key=lambda kv: str(kv[0])):
             lay = {}
@@ -1906,10 +1929,18 @@ class Unit:
         for key, lay in self.layout.items():
             for q, pos in zip(nl.groups[key].q, lay["q"]):
                 self.qpos[q] = pos
-        m["ports"]["cg_obs"] = {"direction": "output", "bits": obs}
-        m["netnames"]["cg_obs"] = {"hide_name": 0, "bits": obs, "attributes": {}}
+        # The port is added to the netlist's JSON by a child process (MI-201):
+        # the whole JSON of a large unit, read here, stayed in this process
+        # while its harness verilated (miu_rec_80: 393 MB of JSON, check-cg at
+        # 5.7 GB beside Verilator's 7.7 GB, killed on a 16 GB runner).
         jf = os.path.join(self.dir, "obs.json")
-        json.dump(d, open(jf, "w"))
+        of = os.path.join(self.dir, "obs-bits.json")
+        json.dump({"module": self.module, "bits": obs}, open(of, "w"))
+        r = run([sys.executable, "-I", "-S", "-c", ADD_OBS_PORT,
+                 os.path.join(self.dir, "net.json"), of, jf])
+        if r.returncode:
+            raise SystemExit("check-cg: unit %s: adding cg_obs failed:\n%s"
+                             % (self.name, r.stderr[-1500:]))
         nv = os.path.join(self.dir, "net.v")
         r = run(["yosys", "-q", "-p", "read_json %s; write_verilog -noattr %s" % (jf, nv)])
         if r.returncode:
@@ -1970,9 +2001,12 @@ endmodule
         open(tf, "w").write(tb)
         hd = os.path.join(self.dir, "harness")
         shutil.rmtree(hd, ignore_errors=True)
-        bj = build_jobs()
-        r = run(["verilator"] + self.replay_make() + (["--build-jobs", str(bj)] if bj > 1 else []) + [
-                 "--binary", "--timing", "-Wno-fatal", "-Wno-lint",
+        # Verilate, then build, as two commands (MI-201): --binary (--main
+        # --exe --build --timing) keeps verilator_bin resident through its own
+        # make, so miu_rec_80's 7.7 GB of Verilator sat under four clang++
+        # jobs and the memory cgroup killed it, even with the unit alone. The
+        # jobs are counted after Verilator has exited, from what it left.
+        r = run(["verilator", "--cc", "--exe", "--main", "--timing", "-Wno-fatal", "-Wno-lint",
                  "-Wno-style", "-Irtl/include", "-Irtl/generated",
                  "-Irtl/top/ports", "--top-module", "cg_tb"]
                 # A blackboxed child may instantiate a shared cell (OI-77: ooe_freelist's
@@ -1986,6 +2020,11 @@ endmodule
                 # A blackboxed design child's assertions name the package (OI-71).
                 + ["--Mdir", hd, "-o", "cg_tb", "rtl/ccv_assert_pkg.sv", tf, nv]
                 + [self.spec["blackbox"][k] for k in sorted(self.spec.get("blackbox", {}))])
+        if r.returncode:
+            raise SystemExit("check-cg: unit %s: harness build failed:\n%s"
+                             % (self.name, (r.stdout + r.stderr)[-2000:]))
+        bj = build_jobs()
+        r = run(["make", "-C", hd, "-f", "Vcg_tb.mk", "-j", str(bj)] + self.replay_make())
         if r.returncode:
             raise SystemExit("check-cg: unit %s: harness build failed:\n%s"
                              % (self.name, (r.stdout + r.stderr)[-2000:]))
@@ -2011,7 +2050,7 @@ endmodule
                 for snap in snaps:
                     fi.write("%x\n" % pack(snap, self.ins, self.widths))
                     fo.write("%x\n" % pack(snap, self.outs, self.widths))
-            r = run([self.harness_bin, "+n=%d" % len(snaps), "+base=%s" % base])
+            r = run([self.harness_bin, "+n=%d" % len(snaps), "+base=%s" % base], limit=SIM_LIMIT)
             m = re.search(r"CG-REPLAY done (\d+) (\d+)", r.stdout)
             if r.returncode or not m:
                 self.errors.append("replay of %s did not finish:\n%s"
@@ -4111,6 +4150,22 @@ def heavy_selftest(expect):
         expect(peak["fx_ballast_bare"] >= 512 << 20, "without tools/rss-run.py, `true` read "
                "%d MiB under 512 MiB of check-cg: the control cannot see a parent's size"
                % (peak["fx_ballast_bare"] >> 20))
+        # A hung simulation ends as a failure (IN, 2026-12-16): a command
+        # that sleeps past its limit is killed with its whole group, exit
+        # 124, named; one inside it runs to its end.
+        t0 = time.time()
+        with as_unit("fx_hang", set(), lock):
+            # SIGTERM ignored, as a deadlocked bench may: SIGKILL follows.
+            hung = run(["/bin/sh", "-c", "trap '' TERM; sleep 60 & sleep 60"], limit=1)
+        took = time.time() - t0
+        expect(hung.returncode == 124 and took < 20 and "still running after 1 s" in hung.stderr,
+               "a command past its limit was not ended: exit %d after %.0f s, %r"
+               % (hung.returncode, took, hung.stderr[-200:]))
+        with as_unit("fx_hang", set(), lock):
+            quick = run(["/bin/sh", "-c", "sleep 0.2; echo done"], limit=30)
+        expect(quick.returncode == 0 and quick.stdout.strip() == "done",
+               "a command inside its limit did not finish: exit %d" % quick.returncode)
+        PEAK.pop("fx_hang", None)
         peak = {u: peak[u] for u in ("fx_light", "fx_small")}
         expect(peak["fx_light"] >= 96 << 20, "a command's peak memory was not measured: "
                "%d MiB, want 96 or more" % (peak["fx_light"] >> 20))
@@ -4251,7 +4306,8 @@ def selftest():
     vcds = {}
     for sc in SCENARIOS:
         vcds[sc] = os.path.join(BUILD, "fixture", "%s.vcd" % sc)
-        r = run([os.path.join(bench, "tb"), "+scenario=" + sc, "+vcd=" + vcds[sc], "+n=1500"])
+        r = run([os.path.join(bench, "tb"), "+scenario=" + sc, "+vcd=" + vcds[sc], "+n=1500"],
+                limit=SIM_LIMIT)
         if r.returncode:
             sys.stderr.write(r.stdout + r.stderr)
             return 1
