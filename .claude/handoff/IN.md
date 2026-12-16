@@ -85,10 +85,22 @@ state and TI's handover list: search it, don't read it whole).
   custom-cuda-core ff'd. Rows IN-65 (MI, rung), IN-66 (FYI PI), IN-67
   (FYI all, disk preflight), rev 53. The earlier f486dd433 gate was lost
   to a full disk (logs in /root/ccv-logs/verify-f486dd433-20261216-0222.d).
-- NEXT: a wall-clock limit on check-cg's fixture and harness sims
-  (rss-run.py): after ENOSPC a selftest fixture bench
-  (build/cg/fixture/bench/tb, idle VCD) hung on a futex for 3 h and held
-  the gate. A hang must end as a failure.
+- IN PROGRESS (in-handoff, uncommitted until its selftest passes): a
+  wall-clock limit on check-cg's sims. rss-run.py --limit S (own session;
+  SIGTERM the group, SIGKILL 5 s later, exit 124, named); check-cg run(...,
+  limit=SIM_LIMIT) on bench scenarios, harness replays and the selftest
+  fixture bench; CCV_CG_SIM_LIMIT default 1800 s; selftest claim (a
+  TERM-ignoring sleep, limit 1 s: 124 in under 20 s; one inside its limit
+  finishes). Then a mutant (rss-run ignores --limit) must fail it. Push
+  with 46a2fe8cc (scope map gaps) in one gate (scope ALL).
+- Daily read 2026-12-16 (11:00): nothing for IN; SWEEP-10 still newest
+  (source fe58036b0, carried). IN-68 (Needs WA, AR: merge fe58036b0
+  before the next push; no-release two reports running; no ring, the
+  route rings). OI no-release and OA stale-release first seen today.
+  Map gaps fixed in 46a2fe8cc: check-top-pure.py top+links, gate-apart.py
+  iface, regen.sh, .github/, .gitignore, disk-preflight.py. Handoffs not
+  tiered three days after the README: RI 53.8 KB, MI 15.3, DI 14.5, TI
+  9.7, OI 5.7. session-home matches. Bookmarks to IN 54.
 - A stray file in a gate tree widens gate-scope to ALL (untracked counts):
   ABC's dprove in PI's test/pca/run-formal.sh leaves cecmiter.aig in the
   repo root; now ignored. Check `git status -uall` before a push.
