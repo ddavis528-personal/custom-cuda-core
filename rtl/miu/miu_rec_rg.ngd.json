@@ -30,6 +30,18 @@
       "by": "MA",
       "date": "2026-12-11",
       "why": "As on miu_rec's port of the same name, the same sender's flop (MA rev 572: the record split, ruling MI-205 and reversing rev 570; each record group takes the senders' flops itself, arrival as MA signed it at rev 570, MI-204). miu_rec's reason: From flops (MA rev 511, re:MI-188): the A2 entry that picks each record's copy sources (MI-187 (a)); 16.2 measured at 8 records and 19.6 at 80, so 18.2 and 21.6 at arrival 2.0, within the 23.0 MA set; growth goes to MA first."
+    },
+    "ps_cm00h": {
+      "arrival": 0.0,
+      "by": "MA",
+      "date": "2026-12-16",
+      "why": "miu_rec's the preselected record of each slot, this group's own (* keep *) copy flop in miu_rec (g_psg) with no logic after it (MA rev 574, ruling MI-207: (d'), each group flops its own targets from these; signed on that condition). Group NGD 22.5-23.2 measured at 80; at the default 13, pv reached a flop 12.7 to 13.2 later."
+    },
+    "pv_cm00h": {
+      "arrival": 0.0,
+      "by": "MA",
+      "date": "2026-12-16",
+      "why": "miu_rec's each slot's preselection valid, this group's own (* keep *) copy flop in miu_rec (g_psg) with no logic after it (MA rev 574, ruling MI-207: (d'), each group flops its own targets from these; signed on that condition). Group NGD 22.5-23.2 measured at 80; at the default 13, pv reached a flop 12.7 to 13.2 later."
     }
   }
 }
