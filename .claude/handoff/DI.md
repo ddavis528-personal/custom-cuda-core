@@ -42,6 +42,16 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
+A0000000000000. MA rev 575 RULED the store-read hold (hold a store read at grant while an older same-line
+   lookup is between D0 and its park decision; model same hold; bin dcu_store_hold; control the bench
+   catches; wpin stays an assertion). MA rev 576 (b) RULED in principle, priced: want hold + store reads on
+   want + bkw (bkw = data from bctl booking flops, never an enable). PRICED (task #50), model eb01e878d on
+   gate-scratch/DI-wip (not gated): knobs CCV_DCU_STORE_HOLD, CCV_DCU_PARK_WANT (1/2), default OFF until
+   RTL lands; tests store-hold(+control, caught by MA 408 pin CHECK). Price: S1 0 change all cfgs; cm128
+   sh 0, w1 -0.135%, w2 +0.019% (logs /root/ccv-logs/p250, script $S/p250.sh). DI-250 posted (rev 296,
+   MA notified): under bars -> building RTL; asks fill bound (a) DI-37 + 2E + S or (b) aged held fill
+   drops the want hold (fhq to rarb). NOW: RTL store-read hold in bctl (+ bench control), then want
+   hold/bkw (#24), then rarb NGD with bkw; flip both knobs on with the RTL in one gate.
 A00000000000. PUSHED 5b36db48c (SCOPED PASS; gate-scratch/DI-main): MA rev 571 built (rarb free removed,
    control dcu_rarb_gb; bord bha W-2 keep flop; bctl wck/wpin store half, assert bctl_wpin_store/
    bctl_wck_write, control dcu_bctl_wcki; model bin dcu_pin_store_write) + bctl NGD (victim pick split on
@@ -245,8 +255,8 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 (IN-18; the gate skill).
 
 ## Register bookmarks
-Now: MI 224, MA 571, AR 513, OA 663, TI 799, OI 576, DA 144, RA 214, RI 144, WA 167, IS 217, CP 169,
-WI 117, PI 53, SW 31, IN 50, Conventions 24, DI 293. DI tab last row DI-247 (m8yvbw8rqgz.452224).
+Now: MI 224, MA 576, AR 513, OA 663, TI 799, OI 576, DA 144, RA 214, RI 144, WA 167, IS 217, CP 169,
+WI 117, PI 53, SW 31, IN 50, Conventions 24, DI 296. DI tab last row DI-250 (insert after DI-249 m8yvbw8rqgz.456732; find DI-250 id by read).
 Sweep 12-15 (read since): MI 221, MA 557, AR 513, OA 663, TI 784, OI 576, DA 144, RA 214, RI 143,
 WA 167, IS 217, CP 169, WI 117, PI 53, SW 31 (SWEEP-8 src 86671343e merged on main; DI rides SWEEP-9),
 IN 37 (node a6dde2ca-33a6), Conventions 24, DI 277. DI tab last row DI-229 (.421305): answers all 19 SW-route rows (MA 530-550, PI 48/50/51, RI 139 (4), TI 781); DI-228 (.420928) re:IN-38. 9036400fa SCOPED PASS, pushed.
