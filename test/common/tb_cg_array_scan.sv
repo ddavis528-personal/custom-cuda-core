@@ -16,7 +16,7 @@ module tb_cg_array_scan #(
   logic          scan_en = 1'b0;
   logic [IW-1:0] in_d = '0;
   logic [OW-1:0] rd = '0;
-  wire  [OW-1:0] inj_q;
+  logic  [OW-1:0] inj_q;
 
 `ifdef SCAN_BAD
   array_scan_bad #(.IW(IW), .OW(OW)) dut (.clk, .scan_en, .in_d, .rd, .inj_q);  // check-cg's control

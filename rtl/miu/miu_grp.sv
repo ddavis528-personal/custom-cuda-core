@@ -41,8 +41,10 @@ module miu_grp #(
       ln[l] = va[l*VW+7 +: LW];
       pg[l] = va[l*VW+16 +: GW];
     end
-  wire [LW-1:0] c0  = lc[0 +: LW];
-  wire [LW-1:0] c16 = lc[LW +: LW];
+  logic [LW-1:0] c0;
+  assign c0 = lc[0 +: LW];
+  logic [LW-1:0] c16;
+  assign c16 = lc[LW +: LW];
 
   // d0: off lane 0's line; d16: off lane 16's (lanes 17-31); d8: off the
   // octet's leader, lanes 9-15 and 25-31 (lane 8's and 24's).

@@ -64,7 +64,8 @@ module miu_rcap #(
   always_ff @(posedge miu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- The valid, captured every cycle (CG-5) ----------------------------
   // Two copies, each (* keep *): one is the payload's enable inside, the
@@ -88,7 +89,8 @@ module miu_rcap #(
   assign cv_cm13h = cv_q_cm13h;
 
   // ---- The payload, under the valid a cycle on ---------------------------
-  wire pay_en_cm12h = v_q_cm12h;
+  logic pay_en_cm12h;
+  assign pay_en_cm12h = v_q_cm12h;
   logic [IW-1:0] rid_q_cm13h;
   logic [WD-1:0] rd_q_cm13h;
   logic          hit_q_cm13h, own_q_cm13h, mlc_q_cm13h;

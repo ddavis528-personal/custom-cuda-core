@@ -102,7 +102,8 @@ module miu_snd #(
   always_ff @(posedge miu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- A1: this entry's spend, flopped (the write's enable, CG-5) ----------
   // Slot k's load is this entry's. Two slots never name one entry (we_one).
@@ -122,7 +123,8 @@ module miu_snd #(
   end
   logic wr_en_cm01h;
   assign wr_en_cm01h = |we_q_cm01h;
-  wire  lv_cm01h = |(we_q_cm01h & av_cm01h);   // the load left: the entry goes live
+  logic  lv_cm01h;   // the load left: the entry goes live
+  assign lv_cm01h = |(we_q_cm01h & av_cm01h);
 
   // ---- State ------------------------------------------------------------------
   logic al_q_cm02h;                     // live
@@ -161,7 +163,8 @@ module miu_snd #(
   logic [LW-1:0] s1n_cm02h;             //   and the lane
   logic          rqv_d_cm02h, vnv_d_cm02h, na_d_cm02h;
   logic [NL-1:0] mk_cm02h;              // the lanes the pick marks
-  wire  [NL-1:0] fk_cm02h = {NL{fe_q_cm02h}} & fl_cm02h;   // lanes failed
+  logic  [NL-1:0] fk_cm02h;   // lanes failed
+  assign fk_cm02h = {NL{fe_q_cm02h}} & fl_cm02h;
   always_comb begin
     // The pick pm names is rq's: its line's unsent lanes take sent.
     mk_cm02h = pm_q_cm02h ? un_q_cm02h & eq_q_cm02h : '0;
@@ -224,8 +227,10 @@ module miu_snd #(
   // ---- Control: live, the stages' valids, picked, freed ----------------------
   // The free names a record: this entry's once the record is known (not in
   // the cycle ar loads it).
-  wire pn_cm01h = pk_cm01h && al_q_cm02h && pe_cm01h == ix_cm00h;
-  wire fn_cm01h = al_q_cm02h && !(|wa_q_cm02h) && fr_cm01h[rec_q_cm02h];
+  logic pn_cm01h;
+  assign pn_cm01h = pk_cm01h && al_q_cm02h && pe_cm01h == ix_cm00h;
+  logic fn_cm01h;
+  assign fn_cm01h = al_q_cm02h && !(|wa_q_cm02h) && fr_cm01h[rec_q_cm02h];
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) begin
       al_q_cm02h  <= 1'b0;
@@ -288,8 +293,10 @@ module miu_snd #(
   // ---- The lanes' state: a mark, a failure, the write or the free ------------
   // un follows act and snt as flops of its own, so the search starts at a
   // flop. A2's write clears snt (a target is free when written).
-  wire clr_cm02h = fr_q_cm02h || rst_r01h;
-  wire [NL-1:0] snt_d_cm02h = clr_cm02h ? '0 : (snt_q_cm02h | mk_cm02h) & ~fk_cm02h;
+  logic clr_cm02h;
+  assign clr_cm02h = fr_q_cm02h || rst_r01h;
+  logic [NL-1:0] snt_d_cm02h;
+  assign snt_d_cm02h = clr_cm02h ? '0 : (snt_q_cm02h | mk_cm02h) & ~fk_cm02h;
   logic un_en_cm02h;
   assign un_en_cm02h = wr_en_cm01h || pm_q_cm02h || fe_q_cm02h || fr_q_cm02h || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
@@ -392,9 +399,12 @@ module miu_snd #(
   // and na_d = P | (Q & s1v), P (nx stays) and Q (S1 loads nx) from flops,
   // so the deep s1v meets the rest only in the last OR.
   logic rf_q_cm02h, rm_q_cm02h;
-  wire sel_cm01h = pk_cm01h && pe_cm01h == ix_cm00h;
-  wire rf_d_cm01h = al_q_cm02h && (vnv_d_cm02h || (!sel_cm01h && rqv_d_cm02h));
-  wire rm_d_cm01h = (al_q_cm02h && !fr_q_cm02h && na_q_cm02h && !mn_cm02h) ||
+  logic sel_cm01h;
+  assign sel_cm01h = pk_cm01h && pe_cm01h == ix_cm00h;
+  logic rf_d_cm01h;
+  assign rf_d_cm01h = al_q_cm02h && (vnv_d_cm02h || (!sel_cm01h && rqv_d_cm02h));
+  logic rm_d_cm01h;
+  assign rm_d_cm01h = (al_q_cm02h && !fr_q_cm02h && na_q_cm02h && !mn_cm02h) ||
                     (al_q_cm02h && !fr_q_cm02h && mx_cm02h && s1v_cm02h) ||
                     (!sel_cm01h && al_q_cm02h && vnv_d_cm02h && rqv_d_cm02h);
   always_ff @(posedge miu_core_clk) begin

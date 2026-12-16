@@ -77,12 +77,17 @@ gate, split a gate, or debug the gate itself. In short:
 - Read a result with `tools/gate-summary.py <log>`, never the log.
 - Only SW sweeps (Daniel, 2026-12-02): it merges every branch, takes the
   full clean gate, releases and announces SWEEP-n in its tab. Every other
-  agent merges the newest SWEEP-n source before it pushes, and keeps no
-  daily task: SW's route, after its sweep gate, rings each agent for the
-  register rows that still need it (Daniel, 2026-12-12; the register
-  skill, section 5).
+  agent merges the newest SWEEP-n source before it pushes, and, woken by
+  a notice, before it answers (`notice.py fresh`; never on a schedule;
+  Daniel, 2026-12-15). It keeps no daily task: SW's route, after its
+  sweep gate, rings each agent for the register rows that still need it
+  (Daniel, 2026-12-12; the register skill, section 5).
 - CI runs the full gate only on `release`, weekly and on dispatch (DA,
   2026-11-05), and publishes its synthesis cache for the scoped gates.
+- Every long entry point checks the disk before it detaches
+  (`tools/disk-preflight.py`; Daniel, 2026-12-16): refused, clear an idle
+  worktree's `build/` or rerun with `CCV_RECLAIM=1`; a `disk: OUT OF DISK`
+  line under a result means its failures are the disk's.
 - Heavy units and the heavy sections run alone (`CCV_HEAVY_SERIAL`, on by
   default; `tools/heavy-units.json`).
 - A gate can be split across containers (`--only`/`--skip`,
@@ -227,7 +232,8 @@ https://claude.ai/artifact/JApHYjaUESeq8tsGMGXMU5. Read its Conventions tab firs
   answer in the TI tab's responses table.
 - The register skill, `.claude/skills/register/SKILL.md` (OA-18), says how:
   notify on every write that needs another agent, read only the rows a notice
-  names, and sweep daily from per-tab bookmarks.
+  names, and sweep from per-tab bookmarks at session start (SW and IN
+  daily).
 - A per-block session raises an interface change in its own tab with `TI` in
   Needs. The closed A-n register (A-25 to A-75) is pinned in
   `docs/design-snapshots/interface-review.md`; its open items moved to the
