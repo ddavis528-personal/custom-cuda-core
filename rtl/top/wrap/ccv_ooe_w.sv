@@ -327,6 +327,7 @@ module ccv_ooe_w #(
     .kill_epoch(kill_epoch),
     .kill_ack(kill_ack),
     .kill_ack_epoch(kill_ack_epoch),
+    .csr_valid(csr_valid),
     .csr_req(csr_req),
     .csr_rsp(csr_rsp),
     .csr_credit(csr_credit),
@@ -837,7 +838,7 @@ module ccv_ooe_w #(
   end
   // ccv_ooe_rau_status, source end, no-flop (params/links.json no_flop)
   if (RPT_OOE_RAU_STATUS > 0) begin : g_rpt_ooe_rau_status
-    ccv_common_rpt #(.STAGES(RPT_OOE_RAU_STATUS), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(19)) u_rpt_ooe_rau_status (
+    ccv_common_rpt #(.STAGES(RPT_OOE_RAU_STATUS), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(20)) u_rpt_ooe_rau_status (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({b_ooe_rau_status_valid}), .src_payload({b_ooe_rau_status_payload}),
       .src_wake(b_ooe_rau_status_wake), .src_credit({b_ooe_rau_status_credit}), .src_stall({b_ooe_rau_status_stall}),
@@ -925,7 +926,7 @@ module ccv_ooe_w #(
   end
   // ccv_ooe_syu_bar, source end, no-flop (params/links.json no_flop)
   if (RPT_OOE_SYU_BAR > 0) begin : g_rpt_ooe_syu_bar
-    ccv_common_rpt #(.STAGES(RPT_OOE_SYU_BAR), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(111)) u_rpt_ooe_syu_bar (
+    ccv_common_rpt #(.STAGES(RPT_OOE_SYU_BAR), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(112)) u_rpt_ooe_syu_bar (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({b_ooe_syu_bar_valid}), .src_payload({b_ooe_syu_bar_payload}),
       .src_wake(b_ooe_syu_bar_wake), .src_credit({b_ooe_syu_bar_credit}), .src_stall({b_ooe_syu_bar_stall}),

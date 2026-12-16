@@ -36,7 +36,7 @@ std::string Config::apply(const std::string &spec) {
       {"demote_mlc_miss", &demote_mlc_miss}, {"demote_barrier", &demote_barrier}, {"place", &place}, {"cand", &cand}, {"cand_lag", &cand_lag},
       {"ren_credit", &ren_credit}, {"ren_free_cap", &ren_free_cap},
       {"fits_conservative", &fits_conservative}, {"fits_stale", &fits_stale}, {"unmet_reg", &unmet_reg}, {"floor_take_lag", &floor_take_lag}, {"floor_held_gate", &floor_held_gate}, {"fault_head_only", &fault_head_only}, {"fault_one_reg", &fault_one_reg}, {"share_return", &share_return},
-      {"held_late", &held_late}, {"retire_lag", &retire_lag}, {"rob_retire_lag", &rob_retire_lag}, {"load_retire_at_accept", &load_retire_at_accept}, {"lra_accept_lag", &lra_accept_lag}, {"late_names", &late_names}, {"name_budget", &name_budget}, {"late_reserve", &late_reserve}, {"late_watchdog", &late_watchdog}, {"late_fill_cap", &late_fill_cap}, {"late_ret_cap", &late_ret_cap}, {"late_pass_lat", &late_pass_lat}, {"late_pass_rule", &late_pass_rule}, {"late_pass_named", &late_pass_named}, {"late_pass_name", &late_pass_name}, {"opt_b", &opt_b}, {"rob_alloc_lag", &rob_alloc_lag}, {"ckpt_free_lag", &ckpt_free_lag}, {"redirect_send_lag", &redirect_send_lag}, {"bar_buf_depth", &bar_buf_depth}, {"bar_pend", &bar_pend}, {"resolve_lag", &resolve_lag},
+      {"held_late", &held_late}, {"retire_lag", &retire_lag}, {"rob_retire_lag", &rob_retire_lag}, {"load_retire_at_accept", &load_retire_at_accept}, {"lra_accept_lag", &lra_accept_lag}, {"late_names", &late_names}, {"name_budget", &name_budget}, {"late_reserve", &late_reserve}, {"late_watchdog", &late_watchdog}, {"late_fill_cap", &late_fill_cap}, {"late_ret_cap", &late_ret_cap}, {"late_pass_lat", &late_pass_lat}, {"late_pass_rule", &late_pass_rule}, {"late_pass_named", &late_pass_named}, {"late_pass_name", &late_pass_name}, {"opt_b", &opt_b}, {"rob_alloc_lag", &rob_alloc_lag}, {"xr_obs_lag", &xr_obs_lag}, {"ath_obs_lag", &ath_obs_lag}, {"demote_hold_lag", &demote_hold_lag}, {"ckpt_free_lag", &ckpt_free_lag}, {"redirect_send_lag", &redirect_send_lag}, {"bar_buf_depth", &bar_buf_depth}, {"bar_pend", &bar_pend}, {"resolve_lag", &resolve_lag},
       {"defer_release_lag", &defer_release_lag}, {"squash_room_lag", &squash_room_lag},
       {"resolve_lag_wrong_only", &resolve_lag_wrong_only}, {"resolve_lag_ret_only", &resolve_lag_ret_only}, {"ret_hold", &ret_hold}, {"branch_ends_window", &branch_ends_window},
       {"release_names_lag", &release_names_lag}, {"squash_act_lag", &squash_act_lag},
@@ -44,10 +44,10 @@ std::string Config::apply(const std::string &spec) {
       {"squash_held_room_lag", &squash_held_room_lag}, {"rx_lag", &rx_lag}, {"cmpl_split", &cmpl_split}};
   // `sectioned` itself is not a knob until the adapter places operands by
   // position (OI-32); place, loads_pass_loads and foot act only under it.
-  std::map<std::string, bool *> b = {{"bypass", &bypass}, {"demote_walk", &demote_walk}, {"beat_merge", &beat_merge}, {"straggler_walk", &straggler_walk}, {"inject_straggler_early_credit", &inject_straggler_early_credit}, {"inject_due_epoch_lost", &inject_due_epoch_lost}, {"l1_spec", &l1_spec}, {"l1_nohit", &l1_nohit}, {"late_zero_old", &late_zero_old}, {"inject_late_zero_old", &inject_late_zero_old}, {"inject_late_narrow_old", &inject_late_narrow_old}, {"inject_late_masked", &inject_late_masked}, {"late_fill_steal", &late_fill_steal}, {"inject_late_fill_cap", &inject_late_fill_cap}, {"inject_late_ret_cap", &inject_late_ret_cap}, {"inject_late_steal", &inject_late_steal}, {"inject_late_issue_overdraw", &inject_late_issue_overdraw},
+  std::map<std::string, bool *> b = {{"bypass", &bypass}, {"demote_walk", &demote_walk}, {"beat_merge", &beat_merge}, {"straggler_walk", &straggler_walk}, {"inject_straggler_early_credit", &inject_straggler_early_credit}, {"inject_due_epoch_lost", &inject_due_epoch_lost}, {"inject_no_rr_stepback", &inject_no_rr_stepback}, {"l1_spec", &l1_spec}, {"l1_nohit", &l1_nohit}, {"late_zero_old", &late_zero_old}, {"inject_late_zero_old", &inject_late_zero_old}, {"inject_late_narrow_old", &inject_late_narrow_old}, {"inject_late_masked", &inject_late_masked}, {"late_fill_steal", &late_fill_steal}, {"inject_late_fill_cap", &inject_late_fill_cap}, {"inject_late_ret_cap", &inject_late_ret_cap}, {"inject_late_steal", &inject_late_steal}, {"inject_late_issue_overdraw", &inject_late_issue_overdraw},
                                      {"rename_preds", &rename_preds}, {"loads_pass_loads", &loads_pass_loads},
                                      {"decq_late_credit", &decq_late_credit},
-                                     {"decq_flush_late", &decq_flush_late},
+                                     {"decq_flush_late", &decq_flush_late}, {"sq_free_late", &sq_free_late},
                                      {"decq_take_late", &decq_take_late}, {"rs_same_edge", &rs_same_edge}, {"fl_direct", &fl_direct}, {"fl_two_step", &fl_two_step},
                                      {"take_young", &take_young}, {"cand_return", &cand_return}, {"cand_indep", &cand_indep}, {"cand_indep_pend", &cand_indep_pend}, {"cand_home", &cand_home}, {"ret_late", &ret_late}, {"split_r_class", &split_r_class}, {"ret_now", &ret_now}, {"go_static", &go_static},
                                      {"copy_conf_late", &copy_conf_late}, {"req_alloc_lead", &req_alloc_lead},
@@ -58,6 +58,7 @@ std::string Config::apply(const std::string &spec) {
                                      {"names_pool_lag", &names_pool_lag},
                                      {"full_rows", &full_rows},
                                      {"inject_partial_taken_ok", &inject_partial_taken_ok}, {"inject_verdict_early", &inject_verdict_early},
+                                     {"inject_keep_no_rel_bypass", &inject_keep_no_rel_bypass},
                                      {"inject_kill_free_kept", &inject_kill_free_kept},
                                      {"inject_kill_discard", &inject_kill_discard},
                                      {"inject_bar_nop_release", &inject_bar_nop_release},
@@ -66,7 +67,8 @@ std::string Config::apply(const std::string &spec) {
                                      {"inject_ignore_nohit", &inject_ignore_nohit},
                                      {"inject_safe_cancels", &inject_safe_cancels},
                                      {"inject_discard_spare_off", &inject_discard_spare_off},
-                                     {"inject_lra_rs_take", &inject_lra_rs_take}};
+                                     {"inject_lra_rs_take", &inject_lra_rs_take},
+                                     {"inject_sq_keep_decq", &inject_sq_keep_decq}};
   std::stringstream ss(spec);
   // byp.P.C=N (a penalty, 255 for none), fast.U=N and lat.U=N: the bypass
   // table by group, the units' fastest points and the latencies 4-7.
@@ -425,20 +427,33 @@ bool Core::straggler(const Uop &u) {
 void Core::uop(const Uop &u) {
   for (unsigned w : keep_prev_)
     if (w == u.warp % kWarpIds)
-      err("keep_row_settled (OA 513 (3)): warp %u's uop arrived the cycle after its slot was allocated or released",
-          u.warp);
+      err("keep_row_settled (OA 513 (3), OA 623): warp %u's uop arrived the cycle after its slot was allocated%s",
+          u.warp, cfg_.inject_keep_no_rel_bypass ? " or released" : "");
+  // keep_no_stale (OA 623 (1)): an arrival that meets its warp's release
+  // finds no slot (u_keep's bypass) and is never kept; the kill's epoch
+  // bump lands no later than its release, so its epoch is older than the
+  // row's, and a relaunch does not reset the row.
+  // (A release and the same warp's allocation at one decision is the
+  // allocation's case, keep_row_settled's.)
+  const bool met_rel = std::find(rel_prev_.begin(), rel_prev_.end(), u.warp % kWarpIds) != rel_prev_.end() &&
+                       std::find(keep_prev_.begin(), keep_prev_.end(), u.warp % kWarpIds) == keep_prev_.end();
   // A uop fetched before its warp's last epoch change is wrong-path (A-70).
   // A killed warp's uop still on the link from DEC is one (RI-57, rokilllane
   // on test/phys/links_split.json): OOE advanced the epoch at the kill and
   // may have released the slot since, so the epoch is checked first.
   if (u.fetch_epoch != epoch_[u.warp % kWarpIds]) {
-    if (straggler(u)) return;
+    if (straggler(u)) {
+      if (met_rel) err("keep_no_stale (OA 623 (1)): warp %u's straggler was kept as its slot's release landed", u.warp);
+      return;
+    }
     ev("epoch_drop", u.warp, u.fetch_epoch, 0, u.tid);
     rxlog_.arr.push_back({u.warp, u.fetch_epoch, -1, false});
     return;
   }
   const int si = slotOf(u.warp);
   rxlog_.arr.push_back({u.warp, u.fetch_epoch, si, si >= 0});
+  if (si >= 0 && met_rel)
+    err("keep_no_stale (OA 623 (1)): warp %u's uop of epoch %u was kept as its slot's release landed", u.warp, u.fetch_epoch);
   if (si < 0) { err("uop for warp %u, which holds no tier-1 slot", u.warp); return; }
   // V-36, an input assumption: only a fence (mem_op 0xE) carries an
   // ordering; DEC's output refuses any other (TI's a4fa218).
@@ -668,6 +683,8 @@ void Core::cycle(uint64_t now) {
   rxlog_ = RxLog();
   keep_prev_.swap(keep_now_);
   keep_now_.clear();
+  rel_prev_.swap(rel_now_);
+  rel_now_.clear();
   slotlog_ = SlotLog();
   decq_flushed_ = 0;
   decq_freed_prev_ = decq_freed_;
@@ -719,6 +736,22 @@ void Core::cycle(uint64_t now) {
   wlog_.hop_live = false;
   wlog_.hop_dep.clear();
   wlog_.cf_dep.clear();
+  // OA 629 (rat_restore_after_retire): ooe_rat applies a squash an edge
+  // after its cycle, so a retirement of its slot in that cycle or the next
+  // would still be in flight. Counted, not acted on (the model applies both
+  // at once); CCV_OOE_RAR=1 prints each meeting.
+  {
+    unsigned retm = 0;
+    for (const auto &r : rlog_.ret) retm |= 1u << r.slot;
+    const unsigned meet = (rlog_.squash | rar_sq_) & retm;
+    if (meet) {
+      ++rar_meets_;
+      static const bool rar_print = std::getenv("CCV_OOE_RAR") != nullptr;
+      if (rar_print) std::fprintf(stderr, "ooe rat_restore_after_retire: cycle %llu slots 0x%x\n",
+                                  (unsigned long long)now_, meet);
+    }
+    rar_sq_ = rlog_.squash;
+  }
   rlog_ = RatLog();
   roblog_ = RobLog();
   golog_ = GoLog();
@@ -730,6 +763,17 @@ void Core::cycle(uint64_t now) {
     const auto due = std::move(ret_defer_);
     ret_defer_.clear();
     for (const auto &f : due) f();
+  }
+  // sq_free_late (OA 633 (A)): last cycle's branch squash frees its RS
+  // entries now, at the squash's own point, before this cycle's select.
+  if (!sq_free_due_.empty()) {
+    const auto due = std::move(sq_free_due_);
+    sq_free_due_.clear();
+    for (unsigned e : due) {
+      rs_[e].sq_pend = false;
+      rsFree(e);
+    }
+    count("squash.rs_free_late", due.size());
   }
   squashDue();
   // resolve_lag: branches whose resolution is due, oldest first per slot,
@@ -2592,8 +2636,10 @@ bool Core::atomIssueOk(unsigned e) const {
   // memop, is never replayed to catch a lane op granted on the old bit.
   if (x.atom != 1)
     return r.atom_pass && r.rs_main != kNoEntry && rs_[r.rs_main].issued && rs_[r.rs_main].issue_at < now_;
+  // OA 640: no atomic starts while a demote is past the slot (dp); one
+  // already started runs its passes, which the squash waits for.
   return !r.squashed && !r.atom_pass && !r.atom_final && s.count && s.st == WarpState::kActive &&
-         (s.head == x.rob || cfg_.inject_atom_off_head);
+         (s.head == x.rob || cfg_.inject_atom_off_head) && !(s.dp && (!r.atom_started || cfg_.inject_dp_no_exempt));
 }
 
 bool Core::atomFinishing(const RsEntry &x) const {
@@ -2782,6 +2828,7 @@ void Core::resolveBranch(unsigned slot, unsigned idx) {
     branch_squash_ = true;
     squashAfter(slot, int(idx), false);
     branch_squash_ = false;
+    sqActNote(slot);
     // Restore OOE's RAT in the same cycle FET restores its groups (Q8).
     s.rat = cp.gpr;
     s.prat = cp.pred;
@@ -2876,6 +2923,28 @@ void Core::squashAfter(unsigned slot, int keep_idx, bool to_retirement, bool dis
   // V-74: a squash takes the fault-address register with its entry.
   if (s.fa_valid && robAge(s, s.fa_idx) >= first) s.fa_valid = false;
   roblog_.squash.push_back({slot, to_retirement ? -1 : keep_idx});
+  // OI piece (g): ooe_sqc frees each valid RS entry whose rob tag lies in
+  // the squash's range. Checked against the entries this squash frees.
+  std::vector<uint8_t> sqc_exp, sqc_pre;
+  if (branch_squash_) {
+    sqc_exp.assign(n_, 0);
+    sqc_pre.assign(n_, 0);
+    std::vector<uint8_t> in(cfg_.rob_depth, 0), live(cfg_.rob_depth, 0);
+    for (unsigned k = first; k < s.count; ++k) in[(s.head + k) % cfg_.rob_depth] = 1;
+    for (unsigned k = 0; k < s.count; ++k) live[(s.head + k) % cfg_.rob_depth] = 1;
+    static const bool sqc_print0 = std::getenv("CCV_OOE_SQC") != nullptr;
+    for (unsigned e = 0; e != n_; ++e)
+      if (rs_[e].valid && rs_[e].slot == slot && !live[rs_[e].rob]) {
+        count("squash.sqc_stale");
+        if (sqc_print0)
+          std::fprintf(stderr, "ooe sqc stale: cycle %llu slot %u rs %u rob %u lra %d\n",
+                       (unsigned long long)now_, slot, e, rs_[e].rob, int(rs_[e].lra));
+      }
+    for (unsigned e = 0; e != n_; ++e) {
+      sqc_pre[e] = e < wlog_.rfree.size() && wlog_.rfree[e];
+      sqc_exp[e] = rs_[e].valid && rs_[e].slot == slot && in[rs_[e].rob];
+    }
+  }
   for (unsigned k = first; k < s.count; ++k) {
     const unsigned idx = (s.head + k) % cfg_.rob_depth;
     RobEntry &r = s.rob[idx];
@@ -2889,8 +2958,18 @@ void Core::squashAfter(unsigned slot, int keep_idx, bool to_retirement, bool dis
       count("atomic.kill_in_flight");
       if (kill_squash_) killed_atoms_[s.warp % kWarpIds].push_back(tagOf(slot, idx));
     } else {
-      if (r.rs_main != kNoEntry) rsFree(r.rs_main);
-      if (r.rs_copy != kNoEntry) rsFree(r.rs_copy);
+      if (branch_squash_ && cfg_.sq_free_late) {
+        for (unsigned e : {r.rs_main, r.rs_copy, r.rs_a2, r.rs_a3})
+          if (e != kNoEntry && rs_[e].valid && !rs_[e].sq_pend &&
+              (e == r.rs_main || e == r.rs_copy || rs_[e].atom)) {
+            rs_[e].sq_pend = true;
+            sq_free_due_.push_back(e);
+          }
+        r.rs_main = r.rs_copy = r.rs_a2 = r.rs_a3 = kNoEntry;   // the entry is released below
+      } else {
+        if (r.rs_main != kNoEntry) rsFree(r.rs_main);
+        if (r.rs_copy != kNoEntry) rsFree(r.rs_copy);
+      }
       atomFree(r);
       r.rs_main = r.rs_copy = kNoEntry;
     }
@@ -2922,6 +3001,19 @@ void Core::squashAfter(unsigned slot, int keep_idx, bool to_retirement, bool dis
         s.rob[unsigned(keep_idx)].u.tid);
   count("squash.entries", n);
   count("squash.deferred", deferred);
+  if (branch_squash_) {
+    static const bool sqc_print = std::getenv("CCV_OOE_SQC") != nullptr;
+    for (unsigned e = 0; e != n_; ++e) {
+      const bool got = cfg_.sq_free_late ? rs_[e].sq_pend
+                                         : e < wlog_.rfree.size() && wlog_.rfree[e] && !sqc_pre[e];
+      if (got != bool(sqc_exp[e])) {
+        count("squash.sqc_mismatch");
+        if (sqc_print)
+          std::fprintf(stderr, "ooe sqc mismatch: cycle %llu slot %u rs %u freed %d expected %d lra %d rob %u\n",
+                       (unsigned long long)now_, slot, e, got, int(sqc_exp[e]), int(rs_[e].lra), rs_[e].rob);
+      }
+    }
+  }
   if (squash_held_.size() != slot_.size()) squash_held_.assign(slot_.size(), 0);
   squash_held_[slot] = 0;
   for (const RobEntry &e : s.rob)
@@ -2974,7 +3066,7 @@ void Core::squashAfter(unsigned slot, int keep_idx, bool to_retirement, bool dis
   // caller advances it, so drop them now and free the space.
   decq_flushed_ |= 1u << slot;
   for (auto it = decq_.begin(); it != decq_.end();)
-    if (it->warp == s.warp && !it->walk_pass) {
+    if (it->warp == s.warp && !it->walk_pass && !cfg_.inject_sq_keep_decq) {
       decq_seq_.erase(decq_seq_.begin() + (it - decq_.begin()));
       ++decq_freed_;
       ++decq_flush_now_;
@@ -2983,6 +3075,27 @@ void Core::squashAfter(unsigned slot, int keep_idx, bool to_retirement, bool dis
       ev("epoch_drop", s.warp);
     }
     else ++it;
+}
+
+/// OA 635 (1): the gap in cycles from a branch squash's act (the RAT's
+/// restore, here in the same cycle) to its slot's first rename take after
+/// it, a correct-path uop (the squash dropped the slot's decode queue and
+/// moved its epoch). ooe_rob_w restores the RAT a cycle after its squash
+/// (OA 633 (B)), so a gap under 2 would read a map the RTL has not yet
+/// restored. Histogram squash.rename_gap (CCV_OOE_STATS).
+void Core::sqActNote(unsigned si) {
+  if (sq_act_at_.size() != slot_.size()) sq_act_at_.assign(slot_.size(), -1);
+  sq_act_at_[si] = int64_t(now_);
+}
+void Core::sqTakeNote(unsigned si) {
+  if (si >= sq_act_at_.size() || sq_act_at_[si] < 0) return;
+  const int64_t gap = int64_t(now_) - sq_act_at_[si];
+  ++histograms["squash.rename_gap"][uint64_t(gap)];
+  // sq_rename_gap (OA 636, re:OI-351): ooe_rob_w restores the RAT a cycle
+  // after its squash (OA 633 (B)), so a rename of the slot under 2 cycles
+  // after the act reads a map the RTL has not restored.
+  if (gap < 2) err("OA 636: slot %u renamed %lld cycle(s) after its squash acted (sq_rename_gap: at least 2)", si, (long long)gap);
+  sq_act_at_[si] = -1;
 }
 
 /// squash_act_lag: each slot's due squash takes every entry younger than
@@ -3015,6 +3128,7 @@ void Core::squashDue() {
     branch_squash_ = true;
     squashAfter(si, keep, keep < 0);
     branch_squash_ = false;
+    sqActNote(si);
     s.rat = q.cp.gpr;
     s.prat = q.cp.pred;
     rlog_.restore.push_back({si, q.ckpt});
@@ -3092,7 +3206,10 @@ void Core::releaseSlot(unsigned slot) {
       err("RI-12: slot %u released with %u of warp %u's uops queued, its count %u", slot, q, s.warp, s.decq);
   }
   slot_of_[s.warp % kWarpIds] = -1;
-  keep_now_.push_back(s.warp % kWarpIds);
+  // OA 623: u_keep bypasses the release's write, so the release is no
+  // keep_row_settled write (its control puts it back).
+  if (cfg_.inject_keep_no_rel_bypass) keep_now_.push_back(s.warp % kWarpIds);
+  rel_now_.push_back(s.warp % kWarpIds);
   rxlog_.rel |= 1u << slot;
   if (slot < squash_due_.size()) squash_due_[slot].on = false;
   rlog_.release |= 1u << slot;
@@ -3187,6 +3304,11 @@ void Core::control() {
     map_wait = map_pend & ~(front < 0 ? 0u : 1u << front);
     if (map_read_ >= 0) map_pend |= 1u << map_read_;
   }
+  for (unsigned si = 0; si != slot_.size(); ++si) {
+    Slot &q = slot_[si];
+    q.ath_hist = (q.ath_hist << 1) | uint64_t(atomAtHead(si));
+    q.xr_hist = (q.xr_hist << 1) | uint64_t(q.exit_retired);
+  }
   for (unsigned si = 0; si != slot_.size() && si != 8; ++si) {
     if (atomAtHead(si)) sl.ath |= 1u << si;
     if (slot_[si].exit_retired) sl.xr |= 1u << si;
@@ -3238,6 +3360,7 @@ void Core::control() {
         for (unsigned r = 0; r != kArchGprs; ++r) s.cw[r] = parked_[a.warp % kWarpIds].w[r];
       // OA 585 (4): memops_out from zero at launch and restore-allocate.
       s.mo_out = 0;
+      s.dp = false;   // OA 640: no demote past the slot for a new warp
       // OA 585 (16): a launched warp's count starts saturated, so it is
       // never P-guarded; a restore's at 0 (below).
       s.retired_since_restore = a.op == kAllocLaunch && !cfg_.inject_launch_count_zero ? (1u << ccv::kWRetiredCnt) - 1 : 0;
@@ -3301,15 +3424,35 @@ void Core::control() {
     if (si < 0) { err("demote of warp %u, which is not resident", w); continue; }
     Slot &s = slot_[si];
     if (s.st != WarpState::kActive) { err("demote of warp %u in state %d", w, int(s.st)); continue; }
+    // OI-354: ooe_slot decides on rob_w's state as it was xr_obs_lag and
+    // ath_obs_lag cycles ago; a stale view that would act otherwise is an error.
+    if (cfg_.xr_obs_lag && s.exit_retired && !((s.xr_hist >> std::min(cfg_.xr_obs_lag, 63u)) & 1u))
+      err("OI-354: demote of warp %u passes the slot %u cycle(s) after its exit retired (demote_xr_race)", w,
+          cfg_.xr_obs_lag);
+    if (cfg_.ath_obs_lag && atomAtHead(unsigned(si)) && !((s.ath_hist >> std::min(cfg_.ath_obs_lag, 63u)) & 1u))
+      err("OI-354: demote of warp %u passes the slot with its atomic started under %u cycle(s) ago (demote_atomic_race)",
+          w, cfg_.ath_obs_lag);
     if (s.exit_retired && !cfg_.inject_no_refuse) {
       // Refused (OA's response TI-25 (2)): the exit has retired, so the warp
       // is finishing. No squash, no map, no rewind; exited frees the slot.
       out.drained.push_back({s.warp, 0, true});
       sl.drained.push_back({s.warp, true});
+      s.dp = false;
       count("demote.refused");
       continue;
     }
-    if (atomAtHead(unsigned(si)) && !cfg_.inject_atom_demote_mid) {
+    if (cfg_.demote_hold_lag) {
+      // OA 640: past the slot, dp gates new atomics; rob_w squashes on its
+      // own frame, holding while the head's atomic runs to its last pass.
+      if (!s.dp) { s.dp = true; s.dp_due = now_ + cfg_.demote_hold_lag; count("demote.dp"); }
+      if (now_ < s.dp_due) { demotes_held_.push_back(w); continue; }
+      if (atomAtHead(unsigned(si)) && !cfg_.inject_atom_demote_mid) {
+        demotes_held_.push_back(w);
+        count("demote.held_atomic");
+        continue;
+      }
+      s.dp = false;
+    } else if (atomAtHead(unsigned(si)) && !cfg_.inject_atom_demote_mid) {
       demotes_held_.push_back(w);
       count("demote.held_atomic");
       continue;
@@ -3540,10 +3683,18 @@ void Core::control() {
     bool held = false;
     if (s.bar_pv) held = true;   // bar_pend: a report not yet sent
     for (const RobEntry &r : s.rob)
+      if (r.valid) {
+        sl.hrob |= 1u << si;
+        if (si < 8) ++sl.nrob[si];
+      }
+    for (const RobEntry &r : s.rob)
       held = held || (r.valid && !(cfg_.inject_drain_early && s.st == WarpState::kDemoting && r.squashed &&
                                    r.is_load && r.at_miu && !r.miu_done));
+    const bool hnw = held || s.lra_out;
     held = held || s.walk_held;
     held = held || s.lra_out;   // OA 527: a retired load's data not in yet
+    if (hnw) sl.hnw |= 1u << si;
+    if (s.walk_held) sl.hwalk |= 1u << si;
     // The notice and every rewind beat have landed in FET (TI-24 (3)).
     const bool landed = s.notice_sent && !s.rewind_pending && now_ >= s.notice_lands;
     if (held) sl.held |= 1u << si;
@@ -4234,6 +4385,7 @@ void Core::selectSectioned() {
   auto ready = [&](unsigned e, bool order = true) -> bool {
     const RsEntry &x = rs_[e];
     if (!x.valid || x.eligible_at > now_ || (x.res & busy)) return false;
+    if (x.sq_pend && !cfg_.inject_sq_grant) return false;   // OA 633 (A)
     if (rowHeld(e)) { count("issue.row_hold"); return false; }   // OI-90
     // ret_hold 2 (OA's rev 319, sched (b)): the held branch still requests;
     // a win is cancelled after the pick and its resource loses the slot.
@@ -4279,8 +4431,10 @@ void Core::selectSectioned() {
   for (unsigned si = 0; si != slot_.size(); ++si) wlog_.sel_block |= unsigned(memop_block[si]) << si;
   for (unsigned e = 0; e != n_ && e < wlog_.sel_valid.size(); ++e) {
     const RsEntry &x = rs_[e];
-    wlog_.sel_valid[e] = x.valid;
-    if (!x.valid) continue;
+    // ooe_rs's valid_out: an entry waiting on its branch squash's free is
+    // not valid to select (sqdo, OA 633 (A)).
+    wlog_.sel_valid[e] = x.valid && !x.sq_pend;
+    if (!wlog_.sel_valid[e]) continue;
     const Slot &s = slot_[x.slot];
     const RobEntry &r = robOf(x);
     // What select used: the request term (the request register under
@@ -4494,6 +4648,7 @@ void Core::select() {
   auto ready = [&](unsigned e, bool miu) -> bool {
     const RsEntry &x = rs_[e];
     if (!x.valid || x.issued || x.copy || x.eligible_at > now_) return false;
+    if (x.sq_pend && !cfg_.inject_sq_grant) return false;   // OA 633 (A)
     if (rowHeld(e)) { count("issue.row_hold"); return false; }   // OI-90
     if (retHeld() && !x.copy && cfg_.ret_hold != 2) {   // OA's rev 293
       const RobEntry &rb = robOf(x);
@@ -5386,6 +5541,7 @@ bool Core::tryRename(unsigned si, const Uop &u) {
       for (unsigned i = 0; i != 3; ++i) w.wsrc[i] = r.wsrc[i];
       w.wdst = r.wdst;
       w.wset = a.serial == kSerChwidth || a.commit_width;
+      w.fx = u.shape.final_exit;
       rlog_.ren.push_back(w);
     }
     if (a.serial == kSerChwidth) { s.chwidth_hold = true; s.chwidth_rob = idx; }
@@ -5513,6 +5669,7 @@ bool Core::tryRename(unsigned si, const Uop &u) {
     q.rs = (r.rs_main != kNoEntry) + (r.rs_copy != kNoEntry) + (r.rs_a2 != kNoEntry) + (r.rs_a3 != kNoEntry);
     q.gnsec = r.alloc_gpr ? sectionsOf(r.pnew) : 0;
     q.store = r.is_store;
+    q.fx = u.shape.final_exit;
     q.br = !nop && u.attr.branch;
     if (q.br) {
       q.ptaken = u.pred_taken;
@@ -5720,6 +5877,16 @@ void Core::rename() {
   // renames until it is done (OA's response OI-41).
   if (!restore_q_.empty()) {
     // fits_stale 6: no split is registered while a restore owns the ports.
+    // A split it drops that held an allowance costs the rotation's slot its
+    // turn unless the rotation steps back one, so that slot is first again
+    // when rename resumes (OA 652, OI-371): OI-80's bound holds through it.
+    bool dropped = false;
+    for (const auto &x : share_reg_) dropped = dropped || x[0] || x[1] || x[2] || x[3];
+    if (dropped && !slot_.empty() && !cfg_.inject_no_rr_stepback) {
+      rr_rename_ = (rr_rename_ + unsigned(slot_.size()) - 1) % unsigned(slot_.size());
+      count("rename.restore_stepback");
+      ev("restore_stepback", slot_[rr_rename_].warp);   // a coverage bin (OA-653)
+    }
     for (auto &x : share_reg_) x = {0, 0, 0, 0};
     for (auto &x : share_hold_) x = {0, 0, 0, 0};
     for (auto &x : floor_held_) x = {0, 0};
@@ -6053,6 +6220,7 @@ void Core::rename() {
       golog_.lanes.push_back({si, took_[si]});
       ++took_[si];
       ++took2_[si];
+      sqTakeNote(si);
       pend2[si] = 0;
       count("rename.cas_pair");
       return 1;
@@ -6073,7 +6241,7 @@ void Core::rename() {
       return 0;
     }
     // V-53: no stale-epoch uop is renamed.
-    if (it->fetch_epoch != epoch_[w]) {
+    if (it->fetch_epoch != epoch_[w] && !cfg_.inject_sq_keep_decq) {
       ev("epoch_drop", w, it->fetch_epoch, 0, it->tid);
       decq_seq_.erase(decq_seq_.begin() + (it - decq_.begin()));
       ++decq_freed_;
@@ -6156,6 +6324,7 @@ void Core::rename() {
     --budget;
     golog_.lanes.push_back({si, took_[si]});
     ++took_[si];
+    sqTakeNote(si);
     return 1;
   };
   auto takeAll = [&]() {
@@ -6366,7 +6535,7 @@ void Core::checkInvariants() {
   // own state (test/ooe/ready_tb.cpp).
   if (pens_fit_)
     for (unsigned i = 0; i != n_; ++i) {
-      if (!rs_[i].valid) continue;
+      if (!rs_[i].valid || rs_[i].sq_pend) continue;   // a squashed entry waiting on its free (OA 633 (A))
       bool st = true;
       for (unsigned j = 0; j != n_ && st; ++j)
         if (depBit(i, j)) {

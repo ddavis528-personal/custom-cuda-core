@@ -24,9 +24,10 @@ INCLUDES = ["rtl/include", "rtl/generated", "rtl/top/ports"]
 # ooe_rs's unrolled loops pass slang's default of 4000 steps; the limit only
 # guards against a runaway generate, which Verilator's lint catches first.
 UNROLL = 1 << 30
-# Names used before their declaration: illegal in IEEE 1800, accepted by
-# read_verilog and Verilator, and still in OOE, MIU, DCU and RCU RTL.
-COMPAT = ["--allow-use-before-declare"]
+# No compatibility flag: CCV-L30's list emptied (IN-44, 2026-12-13), so the
+# slang flag that let a name be used before its declaration went (Daniel,
+# 2026-12-07), and such a use now fails the read itself.
+COMPAT = []
 # The strict shim's patterns (tools/shim/yosys, OI-44) are read_verilog's
 # and synthesis's warnings; slang refuses an out-of-bounds select itself, and
 # these close the two it lets through. An implicit net (a misspelt name

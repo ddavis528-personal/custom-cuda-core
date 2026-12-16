@@ -10,9 +10,9 @@
 // three is a file-list change; tools/check-sv-hosted.sh builds the top
 // from these alone and requires the run the C++ skeleton produces.
 //
-// At each edge of its clock: sample every channel signal (14034 bits,
+// At each edge of its clock: sample every channel signal (14076 bits,
 // first port at the LSB), let the C++ block run its cycle, register
-// what it drove (7514 bits). Common-port outputs sit inactive, as in
+// what it drove (7520 bits). Common-port outputs sit inactive, as in
 // the stub. Simulation only, and only with the trace sideband: the
 // C++ blocks carry trace identity on every message.
 `include "ccv_interfaces.svh"
@@ -53,12 +53,12 @@ module ccv_dcu (
   import "DPI-C" function bit ccv_dpi_skew(input int h);
   import "DPI-C" context function void ccv_dpi_cycle_dcu(
     input int h, input longint cyc, input bit rst,
-    input bit [14033:0] sample, output bit [7513:0] drive);
+    input bit [14075:0] sample, output bit [7519:0] drive);
 
   int h;
   bit skew;              // negative control: one extra register
   longint cyc;
-  bit [7513:0] drv, q, q2;
+  bit [7519:0] drv, q, q2;
   initial begin
     cyc = 0;
     h = ccv_dpi_register($sformatf("%m"));
@@ -102,7 +102,8 @@ module ccv_dcu (
       miu_dcu_req_s2_payload, miu_dcu_req_s2_valid, miu_dcu_req_s1_stall,
       miu_dcu_req_s1_credit, miu_dcu_req_s1_payload, miu_dcu_req_s1_valid,
       miu_dcu_req_s0_stall, miu_dcu_req_s0_credit, miu_dcu_req_s0_payload,
-      miu_dcu_req_s0_valid, slot_guar
+      miu_dcu_req_s0_valid, rau_dcu_clr, dcu_mwake_id,
+      dcu_mwake_valid, slot_guar
     }, drv);
     q <= drv;
     q2 <= q;
@@ -126,7 +127,8 @@ module ccv_dcu (
     dcu_miu_rsp_s1_valid, dcu_miu_rsp_s0_payload, dcu_miu_rsp_s0_valid,
     miu_dcu_req_s3_stall, miu_dcu_req_s3_credit, miu_dcu_req_s2_stall,
     miu_dcu_req_s2_credit, miu_dcu_req_s1_stall, miu_dcu_req_s1_credit,
-    miu_dcu_req_s0_stall, miu_dcu_req_s0_credit, slot_guar
+    miu_dcu_req_s0_stall, miu_dcu_req_s0_credit, dcu_mwake_id,
+    dcu_mwake_valid, slot_guar
   } = skew ? q2 : q;
 `endif
   assign csr_rsp = '0;

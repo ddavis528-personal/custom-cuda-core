@@ -207,6 +207,8 @@ module ooe_go #(
   (* keep *) logic [S-1:0] priox_cq02h;
   (* keep *) logic [S-1:0] priod_cq02h;  // and for the shares
   logic                 rbusy_cq01h;     // the restore's lead, registered
+  logic                 rbusy_cq02h;     // and a cycle later: the restore's first cycle is rbusy_cq01h & ~rbusy_cq02h
+  logic                 sb_cq02h;        // the rotation steps back one (OA 652)
   logic [S-1:0]         sq_cq01h;        // per slot, its squash at this edge (its lead, registered)
   (* keep *) logic [S-1:0] blk_cq01h;    // per slot, its block now: hold, restore or squash
   (* keep *) logic [S-1:0] blkw_cq01h;   // its copies
@@ -570,7 +572,10 @@ module ooe_go #(
   logic [S-1:0]    pn_cq02h;                   // the rotation's next slot
   logic            ph_cq02h;                   // the rotation's slot has a head
   always_comb begin
-    pn_cq02h = {priod_cq02h[S-2:0], priod_cq02h[S-1]};
+    // On a step-back the rotation stays at this slot, so the reserve is
+    // its own head's, the one it already holds (OA 652): dr is written with
+    // the rotation, under its gate.
+    pn_cq02h = sb_cq02h ? priod_cq02h : {priod_cq02h[S-2:0], priod_cq02h[S-1]};
     a0_cq02h = '0;
     a1_cq02h = '0;
     for (int s = 0; s < S; s++) if (pn_cq02h[s] && hv_cq01h[s * H]) a0_cq02h = ha_cq01h[(s * H) * PA +: PA];
@@ -834,6 +839,8 @@ module ooe_go #(
   // the split has a remainder the first warp takes.
   logic [S-1:0] hd_ev_cq02h;
   logic         he_chg_cq02h, rem_cq02h, any_ev_cq02h;
+  logic [S-1:0] fits_en_cq02h;
+  logic         he_en_cq02h, tko_en_cq02h, prio_en_cq02h;
   always_comb begin
     for (int s = 0; s < S; s++)
       hd_ev_cq02h[s] = dq_ev_cq01h[s] | tk_xw_cq02h[s] | ~tko_cq02h[s * (R + 1)] | sq_l_cq00h[s] | sq_cq01h[s];
@@ -843,14 +850,14 @@ module ooe_go #(
     for (int c = 0; c < 4; c++)
       for (int n = 2; n < S + 1; n++)
         for (int p = 0; p < PM + 1; p++)
-          if (p % n != 0 && p / n < R) rem_cq02h = rem_cq02h | (nwh_cq01h[n] & pe_cq02h[c * (PM + 1) + p] & prio_en_cq01h);
+          if (p % n != 0 && p / n < R) rem_cq02h = rem_cq02h | (nwh_cq01h[n] & pe_cq02h[c * (PM + 1) + p] & prio_en_cq02h);
     // The first warp's need reserved moves with the rotation too (OI-80):
     // off the first slot when it holds one, and onto the next when its head
     // needs two (with nothing else changing, the next slot's fits would
     // otherwise keep the share it had without the reserve).
     for (int c = 0; c < 4; c++)
       rem_cq02h = rem_cq02h | (~nwh_cq01h[0] & ~nwh_cq01h[1] & ~(dd_cq02h[c * ND] & dr_nx_cq02h[c * ND]) &
-                               ~pe_cq02h[c * (PM + 1)] & prio_en_cq01h);
+                               ~pe_cq02h[c * (PM + 1)] & prio_en_cq02h);
   end
   // A floor-held bit changing at this edge changes the split next cycle
   // (every warp's with a head: the shares' sum moves the held allowances
@@ -953,6 +960,7 @@ module ooe_go #(
   always_ff @(posedge ooe_core_clk) begin
     if (rst_r01h) begin
       rbusy_cq01h <= 1'b0;
+      rbusy_cq02h <= 1'b0;
       sq_cq01h    <= '0;
       blk_cq01h   <= '0;
       blkw_cq01h  <= '0;
@@ -962,6 +970,7 @@ module ooe_go #(
       hsb_cq02h   <= 1'b0;
     end else begin
       rbusy_cq01h <= rbusy_l_cq00h;
+      rbusy_cq02h <= rbusy_cq01h;
       sq_cq01h    <= sq_l_cq00h;
       blk_cq01h   <= blk_nx_cq00h;
       blkw_cq01h  <= blk_nx_cq00h;
@@ -975,8 +984,6 @@ module ooe_go #(
   // slot's fits and take-enable on its change bit; the allowances held on
   // any slot's; the take register while some warp takes or took; the
   // rotation unless a restore owns the ports.
-  logic [S-1:0] fits_en_cq02h;
-  logic         he_en_cq02h, tko_en_cq02h, prio_en_cq01h;
   // The allowances' shut gate (hsat) misses no change the slots' gate would
   // take.
   assign hsat_cq02h = hsa_cq02h | hsb_cq02h;
@@ -986,7 +993,14 @@ module ooe_go #(
     he_en_cq02h   = (|chg_cq02h) & ~hsat_cq02h;
     tko_en_cq02h  = 1'b0;
     for (int s = 0; s < S; s++) tko_en_cq02h = tko_en_cq02h | run_t_cq02h[s * R] | ~tko_cq02h[s * (R + 1)];
-    prio_en_cq01h = ~rbusy_cq01h;
+    // A restore's first cycle drops the allowances held (none are held
+    // under it); where they held any, the rotation steps back one, so the
+    // slot that was first in the dropped split is first again when rename
+    // resumes (OA 652, OI-371: OI-80's bound holds through a restore). The
+    // reserve (dr) is that slot's own head's, as the model's first_need.
+    sb_cq02h = rbusy_cq01h & ~rbusy_cq02h &
+               ~(he_cq02h[0] & he_cq02h[R + 1] & he_cq02h[2 * (R + 1)] & he_cq02h[3 * (R + 1)]);
+    prio_en_cq02h = ~rbusy_cq01h | sb_cq02h;
   end
   for (genvar gs = 0; gs < S; gs++) begin : g_fits
     always_ff @(posedge ooe_core_clk) begin
@@ -1044,11 +1058,11 @@ module ooe_go #(
       priox_cq02h <= S'(1);
       priod_cq02h <= S'(1);
       for (int c = 0; c < 4; c++) dr_cq02h[c * ND +: ND] <= ND'(1);
-    end else if (prio_en_cq01h) begin
-      prio_cq02h  <= {prio_cq02h[S-2:0], prio_cq02h[S-1]};
-      priow_cq02h <= {priow_cq02h[S-2:0], priow_cq02h[S-1]};
-      priox_cq02h <= {priox_cq02h[S-2:0], priox_cq02h[S-1]};
-      priod_cq02h <= {priod_cq02h[S-2:0], priod_cq02h[S-1]};
+    end else if (prio_en_cq02h) begin
+      prio_cq02h  <= sb_cq02h ? {prio_cq02h[0], prio_cq02h[S-1:1]}   : {prio_cq02h[S-2:0], prio_cq02h[S-1]};
+      priow_cq02h <= sb_cq02h ? {priow_cq02h[0], priow_cq02h[S-1:1]} : {priow_cq02h[S-2:0], priow_cq02h[S-1]};
+      priox_cq02h <= sb_cq02h ? {priox_cq02h[0], priox_cq02h[S-1:1]} : {priox_cq02h[S-2:0], priox_cq02h[S-1]};
+      priod_cq02h <= sb_cq02h ? {priod_cq02h[0], priod_cq02h[S-1:1]} : {priod_cq02h[S-2:0], priod_cq02h[S-1]};
       dr_cq02h    <= dr_nx_cq02h;
     end
   end

@@ -21,7 +21,7 @@
     "deq_sel_cq01h"
    ],
    "enable_ngd": 4.5,
-   "why": "OA's response OI-65 (OA tab, 2026-10-21, rev 156): the group of each slot's take, its kept copy for the count output (NGD-7), count base and valid bits (17 flops; 14 before the copy) is clocked by rename's per-slot take-enable, deq_sel_cq01h (a superset of its take, from rename's flops at 2.0 NGD, ooe_decq.ngd.json; the superset is asserted, deq_sel_covers), or the slot's own transit, arrival and flush flops. check-cg measures the cone at 2.0 to 2.2 NGD, 4.2 in all with the arrival, within CG-2's 8. One enable shared by the slots gave 61 to 71% DCGE; per slot, 90% and over. It replaces OI-58's \"some warp takes\" waiver of about 5 (deq_any_cq01h, dropped).",
+   "why": "OA's response OI-65 (OA tab, 2026-10-21, rev 156): the group of each slot's take, its kept copy for the count output (NGD-7), count base and valid bits (17 flops; 14 before the copy) is clocked by rename's per-slot take-enable, deq_sel_cq01h (a superset of its take, from rename's flops at 2.0 NGD, ooe_decq.ngd.json; the superset is asserted, deq_sel_covers), or the slot's own transit, arrival and flush flops. check-cg measures the cone at 2.0 to 2.2 NGD, 4.2 in all with the arrival, within CG-2's 8; 4.5 once check-cg times the enable with its synchronous reset OR'd in (cone 2.5; IN-12, Daniel's ruling on the Yosys 0.71 / read_slang switch). One enable shared by the slots gave 61 to 71% DCGE; per slot, 90% and over. It replaces OI-58's \"some warp takes\" waiver of about 5 (deq_any_cq01h, dropped).",
    "by": "OI",
    "date": "2026-10-21"
   },
@@ -627,6 +627,24 @@
    "by": "MI",
    "date": "2026-12-05",
    "credit": true
+  },
+  {
+   "module": "miu_rec",
+   "rule": "CG-3",
+   "target": "ld_q_cm02h",
+   "floor_pct": {
+    "idle": 72,
+    "medium": 65,
+    "high": 65
+   },
+   "measured_pct": {
+    "idle": 74,
+    "medium": 67,
+    "high": 67
+   },
+   "why": "Each record's leaders (160 flops a record, LW x NL), under the record's one enable: its free, a mark that names it, or the reset. A mark that names the same {record, L} again, a re-ask's pick of L's lanes after a failure at A1 or A2, rewrites leaders that already hold L, so it is an enabled cycle that changes nothing: record 5 changes on 17 of 23 enabled cycles in idle (74%; six repeat marks), 82% and 80% at worst in medium and high, every other record 80% or more. Since rec_tb's echo took the generated rob_tag's 64 bits (ebc0d7c95) the stimulus moved record 5 from 75% to 74%. Skipping a repeat needs the mark's lanes held to the last mark's (32 bits a record, and its compare puts the enable cone past 8 NGD), and a per-record marked-since-free bit was tried and saved no cycle (no free of an unmarked record enables in the bench). At 80 records (unit miu_rec_80, MA on MI-194) the same 3000- and 4000-cycle scenarios give each record a tenth of the cycles, so a slice is a handful of enabled cycles and one repeat mark costs 14 to 33 points: records 35, 41, 42, 46, 47, 60 and 61 measure 57 to 74% on 3 to 61 enabled cycles; the module's 2% takes the smallest, and records 47 (71% of 7, high), 60 (67% of 6, medium; 67% of 3, high) and 61 (67% of 3, high) are left to this waiver. Lengthening the 80-record scenarios to the 8-record unit's cycles a record would add about an hour to the gate's longest section. Floors 2 under the lowest slice in each scenario over both units.",
+   "by": "MI",
+   "date": "2026-12-15"
   }
  ]
 }
