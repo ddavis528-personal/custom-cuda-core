@@ -2256,4 +2256,11 @@ s = s.replace(_o, """  wire          icap0_ca02h = CONC ? (infl0_ca02h >= 3'(MIG
 """)
 
 
+# ---- step 110: the trigger's row as an AND-OR on the one-hot tgsd, the
+# in-flight compare kept by id (tgif)
+_o = "  wire          tad_ca02h    = isa_ca02h[tgw_q_ca02h] & !tgif_ca02h & !fps_ca02h[tgw_q_ca02h];"
+assert s.count(_o) == 1, _o
+s = s.replace(_o, "  wire          tad_ca02h    = (|(tgsd_ca02h & isa_ca02h & ~fps_ca02h)) & !tgif_ca02h;")
+
+
 open(out, "w").write(s)

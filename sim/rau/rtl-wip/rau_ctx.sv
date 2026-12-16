@@ -1056,7 +1056,7 @@ module rau_ctx #(
   `CCV_ASSERT(fps_rows, ((fps_ca02h ^ fpn_ca02h) & isa_D_ca02h & ~ifm_q_ca02h) == '0)
   `CCV_ASSERT(tfp_rows, !(isa_D_ca02h[tgw_q_ca02h] && !tgif_ca02h) || fps_ca02h[tgw_q_ca02h] == fpn_ca02h[tgw_q_ca02h])
   logic          tad_ca02h;   // a warp decided last cycle is not ACTIVE now
-  assign tad_ca02h = isa_D_ca02h[tgw_q_ca02h] & !tgif_ca02h & !fps_ca02h[tgw_q_ca02h];
+  assign tad_ca02h = (|(tgsd_ca02h & isa_D_ca02h & ~fps_ca02h)) & !tgif_ca02h;
   logic          tcrstd_ca02h;
   assign tcrstd_ca02h = |(tgsd_ca02h & crst_v_D_ca02h);
   logic          tprvd_ca02h;
