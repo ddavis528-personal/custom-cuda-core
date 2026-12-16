@@ -1,6 +1,6 @@
 {
-  "doc": "The CSR map (Q-59; AR 519-521, CRU spec tab rev 27, TI-800, TI-801, TI-804, TI-805, AR 523; CRU tab rev 39, RAU tab rev 187): the source of truth, from which tools/gen-csr.py writes rtl/generated/ccv_csr_pkg.sv and sim/generated/ccv_csr.h. A CSR address is [15:8] the instance (rtl/top's order, params/blocks.json, each block's instances in turn) and [7:2] the word, [1:0] zero: a 256-byte window of 64 32-bit words per instance. CRU decodes [15:8] and sends a slot only [7:2]. Every window holds the common header at 0x00-0x0C; `windows` adds a block's own words, from 0x10. Every window but CRU's is cold: written only while CRU's CFG_MODE.quiesced is set, and a write outside it is dropped with err. Reads are allowed at any time. A word with no `fields` is one 32-bit field named after it. `reset` is an integer or a parameter's name. Words are never moved once a block decodes them; a new word takes a free offset, and `revision` rises with every change, so BLK_ID tells the host which map it reads.",
-  "revision": 1,
+  "doc": "The CSR map (Q-59; AR 519-521, CRU spec tab rev 27, TI-800, TI-801, TI-804, TI-805, AR 523; CRU tab rev 39, RAU tab rev 187; PCA's window: PI-30, AR 479 (10)-(11)): the source of truth, from which tools/gen-csr.py writes rtl/generated/ccv_csr_pkg.sv and sim/generated/ccv_csr.h. A CSR address is [15:8] the instance (rtl/top's order, params/blocks.json, each block's instances in turn) and [7:2] the word, [1:0] zero: a 256-byte window of 64 32-bit words per instance. CRU decodes [15:8] and sends a slot only [7:2]. Every window holds the common header at 0x00-0x0C; `windows` adds a block's own words, from 0x10. Every window but CRU's is cold: written only while CRU's CFG_MODE.quiesced is set, and a write outside it is dropped by CRU (ERR_STATUS[4]), never sent to the slot (TI-813). Reads are allowed at any time. A word with no `fields` is one 32-bit field named after it. `reset` is an integer or a parameter's name. Words are never moved once a block decodes them; a new word takes a free offset, and `revision` rises with every change, so BLK_ID tells the host which map it reads.",
+  "revision": 2,
   "access": {
     "ro": "read-only; a write errs",
     "rw": "read-write",
@@ -514,6 +514,125 @@
           }
         ],
         "doc": "ccv_cru_rau_cfg's progress_threshold, CCV_W_RETIRED_CNT bits; reset CCV_PROGRESS_THRESHOLD (AR 523; CRU tab rev 38)"
+      }
+    ],
+    "pca": [
+      {
+        "offset": "0x10",
+        "name": "CE_COUNT",
+        "access": "wc",
+        "reset": 0,
+        "doc": "Corrected errors, saturating: each cycle adds its CE events. Any write clears it. ccv_common_err at BASE 4 (rtl/common/ccv_common_err.sv; PCA spec CSR, re:PI-2)."
+      },
+      {
+        "offset": "0x14",
+        "name": "UE_COUNT",
+        "access": "wc",
+        "reset": 0,
+        "doc": "Uncorrectable errors, the same. ccv_common_err at BASE 4 (rtl/common/ccv_common_err.sv; PCA spec CSR, re:PI-2)."
+      },
+      {
+        "offset": "0x18",
+        "name": "ERR_LOG",
+        "access": "wc",
+        "reset": 0,
+        "fields": [
+          {
+            "name": "syndrome",
+            "bits": "8:0"
+          },
+          {
+            "name": "array",
+            "bits": "27:24"
+          },
+          {
+            "name": "rt_hit",
+            "bits": "28:28"
+          },
+          {
+            "name": "ue",
+            "bits": "29:29"
+          },
+          {
+            "name": "overflow",
+            "bits": "30:30"
+          },
+          {
+            "name": "valid",
+            "bits": "31:31"
+          }
+        ],
+        "doc": "The first error since the log was cleared, the lowest-numbered reporting array first; all zero while not valid. overflow: another event came while it was valid, or beside it in its cycle. Any write clears it; an event in the same cycle is taken. ccv_common_err at BASE 4 (rtl/common/ccv_common_err.sv; PCA spec CSR, re:PI-2)."
+      },
+      {
+        "offset": "0x1C",
+        "name": "ERR_ROW",
+        "access": "ro",
+        "reset": 0,
+        "fields": [
+          {
+            "name": "row",
+            "bits": "8:0"
+          }
+        ],
+        "doc": "The logged event's row (zero while ERR_LOG is not valid). A write errs. ccv_common_err at BASE 4 (rtl/common/ccv_common_err.sv; PCA spec CSR, re:PI-2)."
+      },
+      {
+        "offset": "0x20",
+        "name": "ERR_CTRL",
+        "access": "rw",
+        "reset": 0,
+        "fields": [
+          {
+            "name": "ce_threshold",
+            "bits": "15:0",
+            "doc": "ce_alert is CE_COUNT >= it; 0: off."
+          },
+          {
+            "name": "inject",
+            "bits": "16:16",
+            "access": "wo",
+            "doc": "Write 1: the injection's array flips bits of its next written word, once; reads 0."
+          },
+          {
+            "name": "inject_two",
+            "bits": "17:17",
+            "doc": "1: two bits, else one."
+          },
+          {
+            "name": "inject_array",
+            "bits": "23:20"
+          }
+        ],
+        "doc": "The CE alert threshold and the injection. ccv_common_err at BASE 4 (rtl/common/ccv_common_err.sv; PCA spec CSR, re:PI-2)."
+      },
+      {
+        "offset": "0x24",
+        "name": "CNT_SAVES",
+        "access": "wc",
+        "reset": 0,
+        "doc": "A counter, 32-bit, saturating: saves: each demotion done; a killed migration counts neither save nor restore. Any write clears it (PCA spec, AR 479 (11); PI-30)."
+      },
+      {
+        "offset": "0x28",
+        "name": "CNT_RESTORES",
+        "access": "wc",
+        "reset": 0,
+        "doc": "A counter, 32-bit, saturating: restores: each restore done, ue ones included; a killed migration counts neither save nor restore. Any write clears it (PCA spec, AR 479 (11); PI-30)."
+      },
+      {
+        "offset": "0x2C",
+        "name": "CNT_CE",
+        "access": "wc",
+        "reset": 0,
+        "doc": "A counter, 32-bit, saturating: ce: per slice event, as ccv_common_err counts; a killed migration counts neither save nor restore. Any write clears it (PCA spec, AR 479 (11); PI-30)."
+      },
+      {
+        "offset": "0x30",
+        "name": "CNT_UE",
+        "access": "wc",
+        "reset": 0,
+        "doc": "A counter, 32-bit, saturating: ue: per slice event; a killed migration counts neither save nor restore. Any write clears it (PCA spec, AR 479 (11); PI-30)."
       }
     ],
     "rau": [
