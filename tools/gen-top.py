@@ -1345,6 +1345,7 @@ def gen_tb_hosted(chans, common):
     L.append("  /* verilator lint_on UNUSEDSIGNAL */")
     conns = [".core_clk(core_clk)", ".rst_n(rst_n)", ".csr_valid(1'b0)", ".csr_req('0)",
              ".csr_rsp(csr_rsp)", ".csr_credit(csr_credit)"]
+    ncommon = len(conns)                 # tb_ext takes the channels after these
     econns = [".core_clk(core_clk)", ".rst_n(rst_n)"]
     tr, etr = [], []
     for c in ext:
@@ -1365,7 +1366,7 @@ def gen_tb_hosted(chans, common):
     L.append("`endif")
     L.append("  );")
     L.append("  tb_ext u_ext (")
-    L.append("    " + ",\n    ".join(econns + conns[5:]))
+    L.append("    " + ",\n    ".join(econns + conns[ncommon:]))
     L.append("`ifdef CCV_TRACE")
     L.append("    , " + ",\n      ".join(tr))
     L.append("`endif")
