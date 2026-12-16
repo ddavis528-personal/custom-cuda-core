@@ -48,6 +48,7 @@
 namespace {
 
 constexpr unsigned kNS = 4, kNR = 8, kNE = 40, kNB = 4, kEW = 6, kSB = 2, kGT = 8, kLW = 5;
+constexpr int kNG = 4;   // miu_rec's lane groups, whose dn miu_late ANDs (MA rev 570)
 constexpr unsigned kNC = kNE / kNS;
 // The echo's widths, from the generated parameters as miu_late takes them (OI-318).
 constexpr unsigned kTW = ccv::prov::kWRobTag, kDW = 2, kIW = ccv::prov::kWRsIdx, kNL = ccv::kWLaneMask,
@@ -160,7 +161,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
 
   b.dut->rst_n = 0;
   b.dut->bv_cm00h = 0;
-  b.dut->dn_cm04h = 0;
+  b.dut->dg_cm04h = 0;
   b.dut->hv_cm04h = 0;
   b.dut->cr_cm04h = 0;
   for (unsigned i = 0; i < 4; ++i) b.edge();
@@ -231,7 +232,17 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       }
       re |= uint64_t(x.e) << (r * kEW);
     }
-    b.dut->dn_cm04h = dn;
+    // miu_rec's lane groups (MA rev 570): every group but the last raises
+    // dn and random others, the last exactly dn, so only their AND is dn.
+    {
+      uint64_t dg = 0;
+      for (int g = 0; g < kNG; g++) {
+        uint64_t v = dn;
+        if (g < kNG - 1) v |= rng() & ((1ull << kNR) - 1);
+        dg |= v << (g * kNR);
+      }
+      b.dut->dg_cm04h = dg;
+    }
     b.dut->re_cm04h = re;
     // ---- the slots ----------------------------------------------------------
     unsigned hv = 0, hp = 0, hs = 0, cr = 0;
