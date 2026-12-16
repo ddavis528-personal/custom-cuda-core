@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 668, IS 217, CP 169, OI 576, RA 214, RI 143, MA 569,
-DA 145, MI 224, WA 180, DI 292, TI 799, AR 524, SW 31, IN 37. MA 556
+Conventions 24, OA 668, IS 217, CP 169, OI 576, RA 214, RI 143, MA 570,
+DA 145, MI 228, WA 180, DI 292, TI 799, AR 524, SW 31, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -40,6 +40,17 @@ None beyond the push of this commit.
 
 ## Open work, most urgent first
 
+00. IN-69 / MI-204 (Daniel: no unit over 300k cells; miu_rec_80 is 1.18M).
+   MA 570 ruled MI's lane split: miu_rec_lg x G (G=4, NL%G==0; G=8 if a
+   slice measures >250k), each with its lanes' leaders, back, active, copy
+   lane addresses and the failure/back/query matches; the rest unit keeps
+   the reservations, allocation, mark decode, eh/fpe/fe and the A1/echo copy,
+   and broadcasts fpe/fe_q/mm/mll (arrival budgets signed by MA at MI's
+   figures); tag L copies are keep-copied per slice; dn is ANDed at
+   miu_late's input; no latency change. The record split (8x10, OR flops in
+   a central child) was rejected: about 704 combinational partial bits per
+   slice. Waits: MI's prototype cells and Verilator peak, and IN's
+   heavy-units change.
 0. PF-64 MWAIT monitor (AR-515, DA rev 145): MA 551-552 placed it in DCU
    (dcu_mon, 32 x (set, way, trig), compared at each bank write and the
    probe port, ~9 NGD own cycle, +0 store latency; disarm on id loss).
