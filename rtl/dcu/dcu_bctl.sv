@@ -3192,12 +3192,16 @@ module dcu_bctl #(
   // 408), unbounded here: pnv marks it, from its no-victim snapshot to the
   // victim it finds (or its slot's next payload); the candidate order
   // reads it too (above).
-  // (pnv is written in hw0's gate, above.)
+  // (pnv is written in hw0's gate, above.) The bound, 4 x (NFW - 1) + 2
+  // from F+2, is the bench model's; sdt counts from F+1 (the stamp is
+  // ts - 1), so it is one more here. A slot's no-victim snapshot at the
+  // bound is in time: pnv marks it a cycle later (DI-243; seen with every
+  // fill to one or two sets, bctl_tb --sets).
   logic snap_wait_ok_cc04h;
   always_comb begin
     snap_wait_ok_cc04h = 1'b1;
     for (int f = 0; f < NFW; f++)
-      if (sv_q_cc04h[f] && fpw_q_cc04h[f] && !pnv_q_cc04h[f] && sdt_cc04h[f] > WTS'(4 * (NFW - 1) + 2))
+      if (sv_q_cc04h[f] && fpw_q_cc04h[f] && !pnv_q_cc04h[f] && sdt_cc04h[f] > WTS'(4 * (NFW - 1) + 3))
         snap_wait_ok_cc04h = 1'b0;
   end
   `CCV_ASSERT(bctl_snap_wait, snap_wait_ok_cc04h)

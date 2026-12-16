@@ -85,6 +85,7 @@ constexpr unsigned kSets = 1u << kWR, kQD = 16, kAge = 16, kBank = 0, kWWY = 3, 
 constexpr uint64_t kPinLife = 48;   // the bench's longest pin (dcu_park's entries drain)
 
 uint64_t g_seed = 0x5eed;
+unsigned g_nset = kSets; // --sets N: every random set pick from the first N (default all; the stream unchanged)
 bool g_nonsd = false;    // --control no_nsd (against dcu_bctl_nsd: a window loser at D2 queued fresh)
 bool g_mcmark = false;   // --control mc_mark (a label: the model is unchanged)
 bool g_wdsel = false;    // --control wdsel (a label, against dcu_bctl_wds: the model unchanged)
@@ -522,7 +523,7 @@ struct Bench {
       Look &n = L[c + 1];
       n.valid = true;
       n.slot = unsigned(ls);
-      n.set = g.below(kSets);
+      n.set = g.below(g_nset);
       // Now and then a lookup to the set a fill writes this cycle: its D0 in
       // the fill's margin (DI-42).
       if (rnd && G.k == GK::Fill && g.below(4) == 0) n.set = G.addr >> kWWY;
@@ -676,7 +677,7 @@ struct Bench {
     if (popNow) phOn = false;
     else if (rnd && !phOn && pg.below(6) == 0) {
       phOn = true;
-      phLine = (pg.bits() & ((uint64_t(1) << (kWl - kWS)) - 1)) << kWS | uint64_t(pg.below(kSets)) << kNB | kBank;
+      phLine = (pg.bits() & ((uint64_t(1) << (kWl - kWS)) - 1)) << kWS | uint64_t(pg.below(g_nset)) << kNB | kBank;
     } else if (phOn && pg.below(48) == 0) {
       phOn = false;
       ++cov["pf_gone"];
@@ -697,7 +698,7 @@ struct Bench {
       dut->fwpf_cc03h = fNext.pf;
       dut->fwb_cc03h = fNext.buf;
     } else {
-      dut->fwset_cc03h = rnd ? g.below(kSets) : lastFset;
+      dut->fwset_cc03h = rnd ? g.below(g_nset) : lastFset;
       dut->fwfold_cc03h = rnd ? g.below(1u << kWF) : lastFfold;
       dut->fwpf_cc03h = rnd ? pg.below(2) : 0;
       dut->fwb_cc03h = rnd ? g.below(kNfw) : lastFbuf;
@@ -713,7 +714,7 @@ struct Bench {
     dut->flv_cc03h = 0;
     dut->fbk_cc03h = rnd ? g.below(256) & ~1u : 0;
     if (flead && pend < kNfw) {
-      fNew.set = g.below(kSets);
+      fNew.set = g.below(g_nset);
       // In the random run, half the time a set another fill holds (the
       // reservations, DI-43); the clock-gating scenarios keep their stimulus.
       if (sameSet && !FS.empty() && g.below(2) == 0) fNew.set = FS[g.below(unsigned(FS.size()))].set;
@@ -776,7 +777,7 @@ struct Bench {
     // dcu_park's pins: now and then a way of a set a fill holds (or any)
     // pinned or let go, at most 6 a set (k + i).
     if (rnd && g.below(6) == 0) {
-      const unsigned st = !FS.empty() && g.below(2) ? FS[g.below(unsigned(FS.size()))].set : g.below(kSets);
+      const unsigned st = !FS.empty() && g.below(2) ? FS[g.below(unsigned(FS.size()))].set : g.below(g_nset);
       const unsigned w = g.below(kWays);
       if ((pinM[st] >> w & 1) || __builtin_popcount(pinM[st]) < 6) pinM[st] ^= uint8_t(1u << w), pinAt[st][w] = c;
     }
@@ -807,7 +808,7 @@ struct Bench {
       pPay = false;
     }
     if (sameSet && pcr && (flood || g.below(16) == 0)) {
-      const unsigned s = g.below(kSets), w = g.below(kWays);
+      const unsigned s = g.below(g_nset), w = g.below(kWays);
       bool held = tags[s][w] < 0 || (fPay && fNext.set == s) || (fLead && fNew.set == s);
       for (const FSlot &f : FS) held |= f.set == s;
       if (!held) {
@@ -1742,6 +1743,13 @@ int main(int argc, char **argv) {
       else if (!std::strcmp(argv[i + 1], "victim_hit_parks")) g_vhp = true;   // (against dcu_bctl_vhp)      // (against dcu_bctl_wds: the model unchanged)
       else {
         std::fprintf(stderr, "bctl: unknown control %s\n", argv[i + 1]);
+        return 2;
+      }
+    }
+    if (!std::strcmp(argv[i], "--sets")) {
+      g_nset = unsigned(std::strtoul(argv[i + 1], nullptr, 0));
+      if (g_nset < 1 || g_nset > kSets) {
+        std::fprintf(stderr, "bctl: --sets takes 1 to %u\n", kSets);
         return 2;
       }
     }
