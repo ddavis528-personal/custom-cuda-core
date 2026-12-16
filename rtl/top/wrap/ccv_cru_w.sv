@@ -119,6 +119,8 @@ module ccv_cru_w #(
     .rst_n(rst_n),
     .cru_twake_valid(cru_twake_valid),
     .cru_twake_id(cru_twake_id),
+    .csr_valid(csr_valid),
+    .csr_valids(csr_valids),
     .csr_req(csr_req),
     .csr_reqs(csr_reqs),
     .csr_rsp(csr_rsp),

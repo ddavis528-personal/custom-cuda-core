@@ -184,6 +184,48 @@ else
   fi
 fi
 
+# -- a CSR slot's responder and common header (rtl/common/ccv_common_csr_hdr.sv)
+# TI-801 (d), AR 521 (d): BLK_ID, CG_CTRL and STATUS from ccv_csr_pkg, and
+# the block's own words forwarded to it and answered back, Verilated at
+# BLK_TYPE 7, INST 38 against a value model (test/vl/vl_csr_hdr_tb.cpp):
+# random reads and writes of every word, idle random, own words answered at
+# a random latency. Run as built (OWN, CG_LIVE), with OWN = 0 (words 4..63
+# past the window) and with CG_LIVE = 0 (RCU's CG_CTRL, RA-26). Controls,
+# each built into the RTL (-DCCV_CTL_HDR_*) and each of which must differ:
+# RO_WRITE (a write to STATUS lands in CG_CTRL), NOERR (err never set),
+# OWN_EARLY (an own word answered at once, without the block).
+hdrb() {  # hdrb <dir> <verilator -G/-D> <bench -D>
+  rm -rf "$1"
+  verilator --cc --exe --build -j 0 -O2 --assert -Wno-fatal -Wno-lint -Wno-style \
+    -Irtl/include $2 -GBLK_TYPE=7 -GINST=38 -CFLAGS "-std=c++17 $3" \
+    --top-module ccv_common_csr_hdr --Mdir "$1" -o vl_hdr rtl/ccv_assert_pkg.sv \
+    rtl/generated/ccv_params_pkg.sv rtl/generated/ccv_csr_pkg.sv \
+    rtl/common/ccv_common_csr_hdr.sv "$R/test/vl/vl_csr_hdr_tb.cpp" >"$1.log" 2>&1
+}
+hdr_fail=""
+hdr_out=""
+for v in "base||" "own0|-GOWN=0|-DHDR_OWN=0" "cg0|-GCG_LIVE=0|-DHDR_CG_LIVE=0"; do
+  IFS='|' read -r n g c <<<"$v"
+  if ! hdrb "$B/vl-hdr-$n" "$g" "$c"; then hdr_fail="$hdr_fail $n(build: $B/vl-hdr-$n.log)"; continue; fi
+  if ! o=$("$B/vl-hdr-$n/vl_hdr" 50000 2>&1); then
+    hdr_fail="$hdr_fail $n: $(echo "$o" | tail -2 | tr '\n' ' ')"
+  elif [ "$n" = base ]; then hdr_out=$(echo "$o" | tail -1 | sed 's/^agree //'); fi
+done
+if [ -n "$hdr_fail" ]; then
+  bad "ccv_common_csr_hdr == its model" "$hdr_fail"
+else
+  missed=""
+  for c in RO_WRITE NOERR OWN_EARLY; do
+    if ! hdrb "$B/vl-hdr-$c" "-DCCV_CTL_HDR_$c" ""; then missed="$missed $c(build)"; continue; fi
+    "$B/vl-hdr-$c/vl_hdr" 50000 >/dev/null 2>&1 && missed="$missed $c"
+  done
+  if [ -n "$missed" ]; then
+    bad "ccv_common_csr_hdr == its model" "control(s) not caught:$missed"
+  else
+    say "ccv_common_csr_hdr == its model" "PASS ($hdr_out; OWN 0 and CG_LIVE 0 agree; RO_WRITE, NOERR, OWN_EARLY caught)"
+  fi
+fi
+
 # -- the way predictor's fold (sim/skel/wayfold.h; rtl/common/) ---------------
 # MA-30, AR 405 and MA's response (MA tab rev 155): one fold of PA[47:16],
 # MIU's TLB and DCU's fold table alike. The RTL at K = 4 and 5 (a last

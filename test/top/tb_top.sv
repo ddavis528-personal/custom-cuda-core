@@ -26,6 +26,7 @@ module tb;
   ccv_top u_top (
     .core_clk(core_clk),
     .rst_n(rst_n),
+    .csr_valid(1'b0),
     .csr_req('0),
     .csr_rsp(csr_rsp),
     .csr_credit(csr_credit),

@@ -18,6 +18,7 @@ so this is a build artifact rather than something to remember.
 | File | Preliminary | Provisional |
 |---|---|---|
 | `rtl/clk/ccv_common_clk.sv` | — | `CCV_CG_HYST_W` |
+| `rtl/common/ccv_common_csr_hdr.sv` | `CCV_L_W_CSR_WORD` | — |
 | `rtl/common/ccv_common_err.sv` | `CCV_L_W_CSR_WORD` | — |
 | `rtl/dcu/dcu_bctl.sv` | `CCV_L_W_COH_OP` | `CCV_DCU_BANK_AGE`, `CCV_DCU_BANK_QDEPTH`, `CCV_DCU_FILL_AGE`, `CCV_DCU_WAYPRED_BITS`, `CCV_DCU_WAYS`, `CCV_P_LINE_BYTES`, `CCV_P_W_PA`, `CCV_P_W_REQ_MIU_DCU`, `CCV_W_DCU_SET` |
 | `rtl/dcu/dcu_bdat.sv` | — | `CCV_DCU_WAYS`, `CCV_W_DCU_SET` |
@@ -131,6 +132,7 @@ so this is a build artifact rather than something to remember.
 | `sim/skel/portdump.cpp` | — | `CCV_P_PHYS_REGS` |
 | `sim/skel/stub.h` | — | `CCV_DCU_SETS`, `CCV_DCU_WAYPRED_BITS` |
 | `test/cg/tb_cg_clk.sv` | — | `CCV_CG_HYST_W` |
+| `test/cg/tb_cg_csr_hdr.sv` | `CCV_L_W_CSR_WORD` | — |
 | `test/cg/tb_cg_err.sv` | `CCV_L_W_CSR_WORD` | — |
 | `test/dcu/bctl_tb.cpp` | — | — |
 | `test/dcu/bord_tb.cpp` | — | — |
