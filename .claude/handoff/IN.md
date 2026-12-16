@@ -78,9 +78,19 @@ state and TI's handover list: search it, don't read it whole).
   and map -r only on a finding saves 19% of map -r (miu_rec_80 alone 955
   s). ooe_rs flipped (this tree map 26.2, map -r 28.4; OI's 29.0/24.0).
   Recommended keeping both; Daniel decides.
-- OI-385 ratchet: d57aac3c4 drops flow caps ooe_freelist NGD-1, rcu_r
-  NGD-1 (both met under the rule); ooe_rs NGD-1 reads 26.2 here, under its
-  27.05 interim cap. Push with the MI merge, then IN row Re OI-385, ring OI.
+- OI-385: Daniel 2026-12-15: keep both maps; NGD-1 = lesser. IN-63 (.51861,
+  IN rev 51) Re OI-385, OI rung. Gating in in-formal: 0f57b5315 (merge of
+  in-handoff: 8ac3c9bbc, d57aac3c4, MI's 11 commits, handoff), job log
+  /root/ccv-logs/job-gate-push-20261215-223301-12832.log: FAIL, only cg
+  (miu_rec_80 harness verilator OOM, signal 9, beside other sections).
+  Split: `verify.sh --cached --only cg` alone on 0f57b5315 (job log
+  /root/ccv-logs/job-verify-20261216-005531-511.log), then
+  `tools/gate-export.sh <tgz>` and `gate-push.sh --import=<tgz>`. On PASS:
+  ff custom-cuda-core; nothing more owed OI.
+- MI-201 next (after the push): miu_rec_80's harness inputs are kept in
+  /home/user/in-meas/build/cg/miu_rec_80 (net.v, cg_tb.sv); it already
+  builds with clang++ at -O0 (replay_cxx). Rerun its verilator command
+  by hand under scratchpad/peak.py with -fno-dfg, -O0 etc.
 - A stray file in a gate tree widens gate-scope to ALL (untracked counts):
   ABC's dprove in PI's test/pca/run-formal.sh leaves cecmiter.aig in the
   repo root; now ignored. Check `git status -uall` before a push.

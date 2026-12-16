@@ -305,6 +305,20 @@ MODULE_FLOPS = int(param("CCV_CG_MODULE_FLOPS"))
 RSS_RUN = [sys.executable, "-I", "-S", os.path.join(ROOT, "tools", "rss-run.py")]
 
 
+# harness(): the netlist's JSON (argv[1]) with an output port cg_obs on the
+# bits that argv[2] names, written to argv[3]; run as a child, so that this
+# process never holds a large unit's whole JSON (MI-201).
+ADD_OBS_PORT = """
+import json, sys
+d = json.load(open(sys.argv[1]))
+o = json.load(open(sys.argv[2]))
+m = d["modules"][o["module"]]
+m["ports"]["cg_obs"] = {"direction": "output", "bits": o["bits"]}
+m["netnames"]["cg_obs"] = {"hide_name": 0, "bits": o["bits"], "attributes": {}}
+json.dump(d, open(sys.argv[3], "w"))
+"""
+
+
 def run(cmd, cwd=ROOT, **kw):
     """The command's CompletedProcess, as subprocess.run with its output
     captured; its peak memory, with its children's, goes to the unit this
@@ -1875,15 +1889,13 @@ class Unit:
         # the three levels must agree, and at -O1 the two 16 MB files took
         # 385 s of rcu_bank_slice_k2's 650 s for a replay -O0 runs in 2-4 s;
         # every scenario's .obs matched -O1's byte for byte.
-        return ["-MAKEFLAGS", "CXX=clang++ CFG_CXXFLAGS_STD=-std=c++20 "
-                "CFG_CXXFLAGS_COROUTINES= OPT_FAST=-O0 OPT_SLOW=-O0 OPT_GLOBAL=-O0"]
+        return ["CXX=clang++", "CFG_CXXFLAGS_STD=-std=c++20", "CFG_CXXFLAGS_COROUTINES=",
+                "OPT_FAST=-O0", "OPT_SLOW=-O0", "OPT_GLOBAL=-O0"]
 
     def harness(self, n):
         """The netlist with every flop's Q and every group's enable brought
         out on cg_obs, under a testbench that replays a port trace."""
         nl = self.nl
-        d = json.load(open(os.path.join(self.dir, "net.json")))
-        m = d["modules"][self.module]
         obs, self.layout = [], {}
         for key, g in sorted(nl.groups.items(), key=lambda kv: str(kv[0])):
             lay = {}
@@ -1906,10 +1918,18 @@ class Unit:
         for key, lay in self.layout.items():
             for q, pos in zip(nl.groups[key].q, lay["q"]):
                 self.qpos[q] = pos
-        m["ports"]["cg_obs"] = {"direction": "output", "bits": obs}
-        m["netnames"]["cg_obs"] = {"hide_name": 0, "bits": obs, "attributes": {}}
+        # The port is added to the netlist's JSON by a child process (MI-201):
+        # the whole JSON of a large unit, read here, stayed in this process
+        # while its harness verilated (miu_rec_80: 393 MB of JSON, check-cg at
+        # 5.7 GB beside Verilator's 7.7 GB, killed on a 16 GB runner).
         jf = os.path.join(self.dir, "obs.json")
-        json.dump(d, open(jf, "w"))
+        of = os.path.join(self.dir, "obs-bits.json")
+        json.dump({"module": self.module, "bits": obs}, open(of, "w"))
+        r = run([sys.executable, "-I", "-S", "-c", ADD_OBS_PORT,
+                 os.path.join(self.dir, "net.json"), of, jf])
+        if r.returncode:
+            raise SystemExit("check-cg: unit %s: adding cg_obs failed:\n%s"
+                             % (self.name, r.stderr[-1500:]))
         nv = os.path.join(self.dir, "net.v")
         r = run(["yosys", "-q", "-p", "read_json %s; write_verilog -noattr %s" % (jf, nv)])
         if r.returncode:
@@ -1970,9 +1990,12 @@ endmodule
         open(tf, "w").write(tb)
         hd = os.path.join(self.dir, "harness")
         shutil.rmtree(hd, ignore_errors=True)
-        bj = build_jobs()
-        r = run(["verilator"] + self.replay_make() + (["--build-jobs", str(bj)] if bj > 1 else []) + [
-                 "--binary", "--timing", "-Wno-fatal", "-Wno-lint",
+        # Verilate, then build, as two commands (MI-201): --binary (--main
+        # --exe --build --timing) keeps verilator_bin resident through its own
+        # make, so miu_rec_80's 7.7 GB of Verilator sat under four clang++
+        # jobs and the memory cgroup killed it, even with the unit alone. The
+        # jobs are counted after Verilator has exited, from what it left.
+        r = run(["verilator", "--cc", "--exe", "--main", "--timing", "-Wno-fatal", "-Wno-lint",
                  "-Wno-style", "-Irtl/include", "-Irtl/generated",
                  "-Irtl/top/ports", "--top-module", "cg_tb"]
                 # A blackboxed child may instantiate a shared cell (OI-77: ooe_freelist's
@@ -1986,6 +2009,11 @@ endmodule
                 # A blackboxed design child's assertions name the package (OI-71).
                 + ["--Mdir", hd, "-o", "cg_tb", "rtl/ccv_assert_pkg.sv", tf, nv]
                 + [self.spec["blackbox"][k] for k in sorted(self.spec.get("blackbox", {}))])
+        if r.returncode:
+            raise SystemExit("check-cg: unit %s: harness build failed:\n%s"
+                             % (self.name, (r.stdout + r.stderr)[-2000:]))
+        bj = build_jobs()
+        r = run(["make", "-C", hd, "-f", "Vcg_tb.mk", "-j", str(bj)] + self.replay_make())
         if r.returncode:
             raise SystemExit("check-cg: unit %s: harness build failed:\n%s"
                              % (self.name, (r.stdout + r.stderr)[-2000:]))
