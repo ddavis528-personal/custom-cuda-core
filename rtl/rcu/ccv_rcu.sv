@@ -1192,7 +1192,7 @@ module ccv_rcu (
     .busy_cr00h    ({p_busy_cr03h, m_busy_cr03h, r_busy_cr03h, l_busy_cr03h, g_busy_cr02h}),
     .dwake_cr01h   (k_dwake_cr01h),
     .idle_cr01h    (idle_cr01h),
-    .csr_v_cr00h   (csr_valid),  // the slot's request valid (TI-823)
+    .csr_v_cr00h   (1'b0),  // csr_valid arrives with ccv_common_csr_hdr, which flops it at the port (TI-823)
     .csr_done_cr01h(k_csr_done_cr01h),
     .csr_data_cr01h(k_csr_data_cr01h),
     .csr_cr_cr01h  (k_csr_cr_cr01h)

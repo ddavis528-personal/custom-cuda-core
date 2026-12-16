@@ -53,8 +53,7 @@
 //
 // CSRs (RA-26): no CSRs; a 1-entry responder answers each request the
 // cycle after it lands, done = 1 and data 0, with its credit in the same
-// cycle. What marks a request is the fabric's (Q-59): csr_v_cr00h here,
-// the block's csr_valid (TI-823), which leads csr_req a cycle.
+// cycle. What marks a request is the fabric's (Q-59): csr_v_cr00h here.
 //
 // The reference is the RCU model's kill (sim/rcu/rcu_core.cpp, kill(),
 // killQuiet()) and the Done, kill and reset tab; test/rcu/kill_tb.cpp holds
