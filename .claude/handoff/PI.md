@@ -29,8 +29,10 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
 
 ## Runs in flight
 - Origin at 0e55743d0 (the kill's model half, SCOPED PASS, pushed).
-- The kill RTL is copied from pca-kill to main and gate-pushed; see the job
-  log named in PI/open-work.md and read it with tools/gate-summary.py.
+- The kill RTL (a2acbe1b8) and the PI-26 close-out on it, gate-pushed
+  together (the first gate on a2acbe1b8 died in a container restart before
+  any section ran); the job log is the newest job-gate-push-* in
+  $CCV_LOGDIR (gate-summary.py).
 
 ## Open work, most urgent first (full state: PI/open-work.md)
 1. The pca_eng kill RTL (lazy drop): in main's gate (see Runs in flight).
@@ -38,11 +40,9 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
    now in pca_eng.ngd.json. If km goes past 25, the pre-ruled remedy is to
    register the decoded mask and drop at K+3; rerun the kill benches.
    Close PI-27 once pushed.
-2. PI-26 close-out (WA re:PI-26 (2), rev 187, confirmed): add the bench
-   assertion that no state for a dead warp lands at or after its next
-   direction-0 command, with a control (state held past it) that fires;
-   drop pca_div's dlead/dcap, fv_div lead_exact, div_tb's dlead check and
-   run-formal's lead_exact. PI-26 closes on that push.
+2. PI-26 close-out: committed on the kill (bench assertion, control
+   pca-dead-state-past-cmd, pca_div's dlead/dcap gone), in the same gate.
+   Close PI-26 and PI-27 once pushed.
 3. The done and cru_err wakes; the clock enable.
 4. Watch IN: run-stats in the gate, and the SECDED proof e93106e7.
 5. Remove the pca-di, pca-rx2, pca-rd and pca-kill worktrees, and delete

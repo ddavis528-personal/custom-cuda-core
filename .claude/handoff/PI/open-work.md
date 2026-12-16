@@ -35,13 +35,18 @@ The text of items 1-2 for steps 3b-1 and 3b-2 (landed) is in history.md,
    - Model control pca-dead-clears-at-ack (WA re:PI-26 (4)); model tests
      58/58.
    - After the push: close PI-27 in the PI tab.
-2. PI-26 close-out (task 24). WA confirmed (ii) at re:PI-26 (2), WA rev
-   187: the dead bit clears at the warp's next direction-0 command. Add one
-   bench assertion: no state for a dead warp lands at or after that
-   command, with its control (a state held back past the command) that
-   must fire. Then remove pca_div's dlead/dcap outputs, the fv_div
-   lead_exact assert, div_tb's dlead check and run-formal's lead_exact
-   entry (partition doc, rulings). PI-26 closes on that push.
+2. PI-26 close-out (task 24), built in pca-kill. WA confirmed (ii) at
+   re:PI-26 (2), WA rev 187: the dead bit clears at the warp's next
+   direction-0 command. Done: the Bench's dead-lifetime assertion
+   (deadLandCheck: lifetimes counted per warp's direction-0 command as
+   demote() queues them; a killed lifetime's row or state landing once a
+   later command is taken fails) and its control pca-dead-state-past-cmd
+   (relaunchAfterKill's `late`: the killed state held at FET 3 cycles past
+   the command); MIN 59. pca_div's dlead/dcap ports and their flops gone,
+   with fv_div lead_exact, div_tb's dlead check and run-formal's entry;
+   partition doc updated. pca_div: NGD clean, CG 15 of 27.4 auto-waived, 0
+   open. Committed in main on the kill and gated with it; close PI-26 once
+   pushed.
 3. pca_eng: the done and cru_err wakes (the map and tail terms) and the
    clock enable.
 4. Watch IN: run-stats in the gate (re:IN-21), and the SECDED proof

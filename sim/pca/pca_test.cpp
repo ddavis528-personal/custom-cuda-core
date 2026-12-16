@@ -56,7 +56,7 @@ struct Bench : Hooks {
   // RAU's commands: (landing cycle, command), in order.
   std::deque<std::pair<uint64_t, Cmd>> cmds;
   // RCU's demotion engine: rows to send, from a start cycle, on its credits.
-  struct Dm { unsigned w; uint64_t start; unsigned next = 0; bool stop_at = false; unsigned stop = kRows; };
+  struct Dm { unsigned w; uint64_t start; unsigned next = 0; bool stop_at = false; unsigned stop = kRows; unsigned life = 0; };
   std::deque<Dm> dms;
   unsigned dm_cred = kDepth;
   unsigned dm_gap = 1;     ///< RCU sends a demotion row at most one in this many cycles (K form: up to 4)
@@ -68,7 +68,8 @@ struct Bench : Hooks {
   // cycle, sent one a cycle on its credits, each credit back 2 cycles after
   // PCA takes the state (on the wire at t+1, spendable from t+2).
   unsigned fet_cred = kDepth;
-  std::deque<std::pair<uint64_t, DivMsg>> fet_q;
+  struct FetItem { uint64_t first; DivMsg second; unsigned life = 0; };   ///< life as Land's
+  std::deque<FetItem> fet_q;
   std::deque<uint64_t> fet_cred_back;
   uint64_t fet_wait_max = 0;                     ///< longest a state waited at FET for a credit
   // ccv_pca_rcu_mig: PCA's credits and when each lands back.
@@ -102,6 +103,15 @@ struct Bench : Hooks {
   std::vector<std::pair<uint64_t, Err>> errs_out;
   std::map<unsigned, std::array<Row, kRows>> truth;
   bool done_can = true, err_can = true, fet_can = true;
+  // The dead mask's end (WA re:PI-26 (2)): no state of a killed lifetime
+  // lands at or after its warp's next direction-0 command. A lifetime is a
+  // warp's direction-0 command, counted from 1 as demote() queues them (0:
+  // not known, as a test's own pushes); each landing (a row's payload cycle,
+  // a state's cycle into PCA's slot) carries its lifetime's count.
+  struct Land { uint64_t t; unsigned w, life; bool row; };
+  std::deque<Land> land_q;
+  std::array<unsigned, kWarps> queued0{}, taken0{}, dead_life{};
+  unsigned dead_lands_late = 0;   ///< landings the assertion caught (the control's count)
   /// Commands of these warps held behind the receive slot's head until then.
   uint32_t hold_cmd_warps = 0;
   uint64_t hold_cmd_until = 0;
@@ -134,14 +144,19 @@ struct Bench : Hooks {
   }
 
   // ---- stimulus -----------------------------------------------------------------
-  void cmd(uint64_t at, unsigned w, unsigned dir, unsigned place) { cmds.push_back({at, Cmd{w, dir, place}}); }
+  void cmd(uint64_t at, unsigned w, unsigned dir, unsigned place) {
+    cmds.push_back({at, Cmd{w, dir, place}});
+    if (dir == 0) ++queued0[w];
+  }
   /// A demotion as RAU sends it: the command to PCA landing at `at`, RCU's
   /// rows from `rows_at` and FET's state landing at `div_at`.
   void demote(unsigned w, unsigned place, uint64_t at, uint64_t rows_at, uint64_t div_at, unsigned salt = 0) {
     if (at != ~0ull) cmd(at, w, 0, place);
+    const unsigned life = at != ~0ull ? queued0[w] : 0;
     dms.push_back(Dm{w, rows_at});
+    dms.back().life = life;
     for (unsigned r = 0; r != kRows; ++r) truth[w][r] = pattern(w, r, salt);
-    if (div_at != ~0ull) fet_q.push_back({div_at, DivMsg{w, divPattern(w)}});
+    if (div_at != ~0ull) fet_q.push_back({div_at, DivMsg{w, divPattern(w)}, life});
   }
   void restore(unsigned w, unsigned place, uint64_t at) { cmd(at, w, 1, place); }
   void kill(uint64_t kv, uint32_t mask, unsigned epoch) { kills[kv] = Kill{mask, epoch}; }
@@ -176,6 +191,7 @@ struct Bench : Hooks {
     if (!fet_q.empty() && fet_q.front().first <= t && fet_cred) {
       fet_wait_max = std::max(fet_wait_max, t - fet_q.front().first);
       rx_div.push_back({t, fet_q.front().second});
+      if (fet_q.front().life) land_q.push_back({t, fet_q.front().second.warp, fet_q.front().life, false});
       fet_q.pop_front();
       --fet_cred;
     }
@@ -224,6 +240,11 @@ struct Bench : Hooks {
       masked |= in.kill->mask;
     }
     if (out.take_cmd) masked &= ~(1u << in.cmd->warp);
+    if (out.take_cmd && in.cmd->dir == 0) ++taken0[in.cmd->warp];
+    if (in.kill)
+      for (unsigned w = 0; w != kWarps; ++w)
+        if (in.kill->mask >> w & 1u) dead_life[w] = std::max(dead_life[w], taken0[w]);
+    deadLandCheck();
     if (out.row && (masked >> out.row->warp & 1u))
       benchFail("a row of warp " + std::to_string(out.row->warp) + " sent after its kill's mask");
     // PCA's credit count, as channel.h's Sender keeps it.
@@ -292,6 +313,7 @@ struct Bench : Hooks {
       Dm &d = dms.front();
       dm_last = int64_t(t);
       rx_row.push_back({t + 2, RowMsg{d.w, d.next, truth[d.w][d.next]}});
+      if (d.life) land_q.push_back({t + 2, d.w, d.life, true});
       if (d.next == kLastRow) last_row_at[d.w] = t + 2;
       --dm_cred;
       if (++d.next == (d.stop_at ? d.stop : kRows)) dms.pop_front();
@@ -299,6 +321,19 @@ struct Bench : Hooks {
     ++t;
   }
   void run(uint64_t n) { for (uint64_t i = 0; i != n; ++i) step(); }
+  /// The landings of cycle t (and any earlier left): one of a killed lifetime
+  /// once its warp's next direction-0 command is taken, in t or before, fails.
+  void deadLandCheck() {
+    for (auto it = land_q.begin(); it != land_q.end();) {
+      if (it->t > t) { ++it; continue; }
+      if (it->life <= dead_life[it->w] && taken0[it->w] > it->life) {
+        ++dead_lands_late;
+        benchFail(std::string(it->row ? "a row" : "divergence state") + " of warp " + std::to_string(it->w) +
+                  "'s killed lifetime landed at or after its next direction-0 command");
+      }
+      it = land_q.erase(it);
+    }
+  }
   // R <land> <warp> <row> <32 words, lane 0 first>; C <land> <warp> <dir>
   // <place> at the command's take; K <kill_valid> <mask> <epoch>; W <t> <warp> <row>
   // <place> at a write's ce, then X <t> <bit>... for the flips injected into
@@ -942,9 +977,12 @@ struct Relaunch {
   Bench b;
   uint64_t c = 0, ack0 = 0;
 };
-Relaunch relaunchAfterKill(unsigned after, unsigned lead, const Config &cfg = {}) {
-  auto start = [](Bench &b) {
-    b.demote(3, 5, 10, 10, 13);
+// `late`, when not 0, holds the killed demotion's state at FET until `late`
+// cycles after the command (the dead mask's control, WA re:PI-26 (2)).
+Relaunch relaunchAfterKill(unsigned after, unsigned lead, const Config &cfg = {}, unsigned late = 0) {
+  uint64_t div_at = late ? ~0ull : 13;
+  auto start = [&div_at](Bench &b) {
+    b.demote(3, 5, 10, 10, div_at);
     b.kill(16, 1u << 3, 1);
     b.run(17);
     b.dms.clear();   // RCU stops the killed demotion; rows on the wire still land
@@ -955,6 +993,7 @@ Relaunch relaunchAfterKill(unsigned after, unsigned lead, const Config &cfg = {}
   Relaunch r(cfg);
   r.ack0 = first.ack_t;
   r.c = first.ack_t + after;
+  if (late) div_at = r.c + late;
   Bench &b = r.b;
   start(b);
   b.demote(3, 6, r.c, r.c - 2 - lead, r.c - lead, 1);
@@ -989,6 +1028,18 @@ TEST(control_relaunch_rows_early) {
   EXPECT(b.ack && b.ack_t < r.c - 1, "row 0 landed before the ack");
   EXPECT(dropped, "row 0 a cycle early was not dropped");
   EXPECT(!b.clean() || b.doneAt(3, 0) <= long(r.c), "the demotion finished without its row 0");
+  return "";
+}
+
+TEST(control_pca_dead_state_past_cmd) {
+  // The dead mask's end (WA re:PI-26 (2)): the killed lifetime's divergence
+  // state, held at FET past the relaunch's command, lands after the dead bit
+  // has cleared, where PCA would take it as the new lifetime's. The bench's
+  // assertion must catch it.
+  Relaunch r = relaunchAfterKill(1, 0, {}, 3);
+  Bench &b = r.b;
+  EXPECT(b.ack && b.ack_t < r.c, "the relaunch came before the ack");
+  EXPECT(b.dead_lands_late, "control pca-dead-state-past-cmd went unnoticed");
   return "";
 }
 
@@ -1635,7 +1686,7 @@ RandResult randomRun(uint32_t seed, uint64_t cycles, const char *brk = "", unsig
       // FET sends no state of a killed warp it has not sent (R10: what it
       // has sent is in PCA's slots, or still landing).
       b.fet_q.erase(std::remove_if(b.fet_q.begin(), b.fet_q.end(),
-                                   [&](const std::pair<uint64_t, DivMsg> &d) { return kill_mask >> d.second.warp & 1u; }),
+                                   [&](const Bench::FetItem &d) { return kill_mask >> d.second.warp & 1u; }),
                     b.fet_q.end());
       if (trace_rand) std::printf("    t=%llu kill mask %08x\n", (unsigned long long)t, kill_mask);
       killed = true;

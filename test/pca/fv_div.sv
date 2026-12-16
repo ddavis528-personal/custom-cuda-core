@@ -18,8 +18,6 @@
 //   write_place     a write goes to the place the warp's command named.
 //   div_in_exact    div_in at L+2 is the write's warp, unless the kill whose
 //                   mask lands at L+1 takes it (R7).
-//   lead_exact      dlead and dcap: the lead and the capture, for pca_eng's
-//                   kill ack.
 // and pca_div's own assertions (div_e14, div_cmd_on_open,
 // div_credit_at_release, div_write_live).
 `include "ccv_if.svh"
@@ -70,7 +68,6 @@ module fv_div #(
   logic                 dinv;
   logic [WW-1:0]        dinw;
   logic [NW-1:0]        dinh;
-  logic                 dlead, dcap;
   pca_div dut (
     .pca_core_clk (clk),
     .rst_n        (rst_n),
@@ -86,9 +83,7 @@ module fv_div #(
     .rwd_cp02h    (rwd),
     .dinv_cp03h   (dinv),
     .dinw_cp03h   (dinw),
-    .dinh_cp03h   (dinh),
-    .dlead_cp01h  (dlead),
-    .dcap_cp02h   (dcap)
+    .dinh_cp03h   (dinh)
   );
 
   // ---- The shadow -----------------------------------------------------------
@@ -150,14 +145,12 @@ module fv_div #(
 
   logic          we_q = 1'b0;   // L+1's write, for L+2's div_in
   logic [WW-1:0] w_q = '0;
-  logic          fl_q = 1'b0;
   always_ff @(posedge clk) begin
     open <= f2 && hit ? open_c & ~(NW'(1) << ws2) : open_c;
     dead <= dead_c;
     for (int i = 0; i < NW; i++) if (c0 && cw2 == WW'(i)) plc[i*WP +: WP] <= cpl2;
     we_q <= f2 && hit;
     w_q  <= ws2;
-    fl_q <= fv;
   end
   // L+2: the write's warp, unless the kill whose mask lands at L+1 takes it.
   logic din;
@@ -168,7 +161,6 @@ module fv_div #(
   `CCV_ASSERT(write_place, !(f2 && hit) || rwa == {NRF{pl}})
   `CCV_ASSERT(div_in_exact, dinv == din && (!din || dinw == w_q))
   `CCV_ASSERT(div_in_hot, !dinv || dinh == (NW'(1) << dinw))
-  `CCV_ASSERT(lead_exact, dlead == fl_q && dcap == f2)
 
 `ifdef FV_REACH
   // Non-vacuity (run-formal.sh): each must FAIL, its counterexample the

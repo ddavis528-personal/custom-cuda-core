@@ -9,7 +9,6 @@
 //   - fet_pca_mig's credit is high in t+1 for every state (R10 at (C));
 //   - div_in is high in t+2 for a written warp, unless its kill's mask lands
 //     in t+1;
-//   - dlead in t, dcap in t+1;
 //   - Q8: the RTL's valids, places and dead mask in t+2 equal the model's
 //     after t.
 //
@@ -226,7 +225,6 @@ struct Bench {
       chk("div_in one-hot", dut->dinh_cp03h, 1u << di->second);
       m.din.erase(di);
     }
-    chk("dlead", dut->dlead_cp01h, land.st);
     // Q8 against the model's copy after t-2.
     auto qi = q8.find(t - 2);
     if (qi != q8.end()) {

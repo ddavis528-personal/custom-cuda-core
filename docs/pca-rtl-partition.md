@@ -397,8 +397,12 @@ The items below stay as PI asked them.
   dcap) is not needed (WA re:PI-26, rev 185): FET's ack follows its last
   masked send, and pca_div's dead mask holds until the warp's next
   direction-0 command, so a late state is still dropped (control
-  pca-dead-clears-at-ack). pca_div's dlead and dcap outputs are to go
-  (PI's follow-up).
+  pca-dead-clears-at-ack). pca_div's dlead and dcap outputs are gone
+  (PI-26 closed, WA re:PI-26 (2), rev 187), with fv_div's lead_exact. The
+  model's bench holds the rule that lets them go: no state of a killed
+  lifetime lands at or after its warp's next direction-0 command, the
+  command that clears the dead bit; control pca-dead-state-past-cmd (the
+  killed state held at FET past the relaunch's command) must fire.
 
 - **R1. Encode at landing.**
   - The SECDED encode moves to the receive slot's D, so the write path is a

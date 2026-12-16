@@ -17,7 +17,7 @@
 #   write_exact, write_place: the RF write    -
 #     at L+1 for an open warp, at its place;
 #     a dead warp's state dropped
-#   div_in_exact (R7), lead_exact             -
+#   div_in_exact (R7)                         -
 #   div_cmd_on_open: pca_div's open set       CCV_MUT_DIV_NO_CLEAR (a write
 #     holds no warp a direction-0 command       leaves its warp open: unseen
 #     opens (Q8's agreement, its side)          at the ports, as E14 sends no
@@ -189,7 +189,7 @@ control() {   # name, defines, target: must fail with a counterexample
   esac
 }
 proof all all
-for t in credit_bound write_exact write_place div_in_exact lead_exact div_e14 \
+for t in credit_bound write_exact write_place div_in_exact div_e14 \
          div_cmd_on_open div_credit_at_release div_write_live; do
   proof "$t" "$t"
 done
