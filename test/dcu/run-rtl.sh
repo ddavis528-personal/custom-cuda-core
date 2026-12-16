@@ -277,15 +277,18 @@ control dcu_bctl_nrw narrow
 # A loser whose set is in the no-park window at its own D2 queued fresh, in
 # the RTL and the model (DI-232): granted at D2 + 1 it reads at the pick, past
 # the reads the pick keeps out, and the model's victim check must catch the
-# read the window should have stopped. With MA rev 566's payload hold
-# (DI-243) the model's victim check sees that read on seed 6 ("a read
-# answered from a fill's victim inside the no-park window"; seed 10 too), the
-# data hazard DI-241 (6) asked for. Under the flood its changed order also
-# holds a fill past the held bound, which the unmutated RTL meets on the same
-# stimulus (seed 15; seed 13 before the hold).
+# read the window should have stopped ("a read answered from a fill's victim
+# inside the no-park window", the data hazard DI-241 (6) asked for). Since MA
+# rev 575's store hold the random run never meets that loser with the FIFO
+# empty (behind a queue the window's head check holds, the tag-stale marking
+# at the fill's W catches it), so --nsd aims a fill's lead at the set of a D2
+# hit that lost with the FIFO empty (MA rev 578 (6)); the unmutated RTL
+# passes the same runs, with np_d2_loser_empty required.
+for seed in 1 2; do
+  bench "dcu_bctl nsd seed $seed" true -- "$B/dcu_bctl/tb" --seed $seed --nsd
+done
 test/dcu/cg-build.sh dcu_bctl_nsd "$B/dcu_bctl_nsd" >"$B/dcu_bctl_nsd.build.log" 2>&1
-control dcu_bctl_nsd no_nsd --seed 6 +ccv_assert_off=1
-asserts no_nsd dcu_bctl_nsd bctl_fill_held_wait --control no_nsd --flood --seed 15
+control dcu_bctl_nsd no_nsd --nsd --seed 1 +ccv_assert_off=1
 # A payload that snapshots past an older same-set waiter, in the RTL and
 # the model (MA rev 566, DI-243): the waiter's checks go to newer slots, and
 # on one set it waits past 14 (seed 7), which the model's bound and

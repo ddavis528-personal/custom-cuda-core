@@ -107,6 +107,7 @@ bool g_pos = false;   // --control park_old_stores (a label, against dcu_bctl_po
 bool g_khd0 = false;  // --control khd0 (a label, against dcu_bctl_khd0: khd tied to 0, the model unchanged)
 bool g_snh = false;   // --control store_nohold (a label, against dcu_bctl_snh: the RTL never holds a store read, the model unchanged)
 bool g_wcki = false;  // --control wckignored (a label, against dcu_bctl_wcki: wck tied to 0, the model unchanged)
+bool g_nsdAim = false;   // --nsd: a fill leads on the set of a D2 hit that lost with the FIFO empty (no_nsd's reach)
 bool g_park = false;  // --park: drive dcu_park's re-read want and dcu_rarb's go (runs of its own, as --old)
 bool g_pgu = false;   // --control park_unheld (a label, against dcu_bctl_pgu: the want holds nothing, the model unchanged)
 constexpr unsigned kWl = 41;
@@ -334,6 +335,7 @@ struct Bench {
   std::map<uint64_t, std::pair<int, bool>> ckAt;
   std::map<uint64_t, int> snapSet;
   std::map<uint64_t, unsigned> rdAt;
+  std::map<uint64_t, unsigned> nsdAt;   // no_nsd's diagnostic: each would-be loser's {set, way} by its D2
   std::vector<std::pair<uint64_t, unsigned>> ansAcc;
   /// An answered read's access: checked against the victims already picked
   /// (to their writes), and kept for those picked later.
@@ -777,8 +779,10 @@ struct Bench {
       if (f.gone > c) ++pend, busyBuf |= 1u << f.buf;
     dut->flv_cc03h = 0;
     dut->fbk_cc03h = rnd ? g.below(256) & ~1u : 0;
-    if (flead && pend < kNfw) {
+    const bool nsdAim = g_nsdAim && Q.empty() && c >= 2 && l2.valid && !l2.won && l2.hit && !l2.drop && l2.op != 2;
+    if ((flead || nsdAim) && pend < kNfw) {
       fNew.set = g.below(g_nset);
+      if (nsdAim) fNew.set = l2.set, ++cov["nsd_aim"];
       // In the random run, half the time a set another fill holds (the
       // reservations, DI-43); the clock-gating scenarios keep their stimulus.
       if (sameSet && !FS.empty() && g.below(2) == 0) fNew.set = FS[g.below(unsigned(FS.size()))].set;
@@ -1138,6 +1142,22 @@ struct Bench {
         for (unsigned v : s->second) dnl = dnl || v == l2.set;
     }
     if (dnl && !(c >= 1 && npAt(c - 1, a2))) ++cov["np_d2_loser_now"];
+    if (dnl && !(c >= 1 && npAt(c - 1, a2)) && Q.empty()) ++cov["np_d2_loser_empty"];   // (--nsd's reach)
+    // no_nsd (DI-251 (6)): the losers nsd would mark, followed to their
+    // grant (nsd_ctl_*), so the control's reach shows in its coverage.
+    if (g_nonsd && l2v && l2.hit && lq2 && !(c >= 1 && npAt(c - 1, a2))) {
+      auto s = npS.find(c);
+      bool w = false;
+      if (s != npS.end())
+        for (unsigned v : s->second) w = w || v == l2.set;
+      if (w) {
+        ++cov["nsd_ctl_would"];
+        ++cov["nsd_ctl_qsz_" + std::to_string(std::min<size_t>(Q.size(), 4)) + "_g" + std::to_string(int(G.k))];
+        nsdAt[c] = a2;
+        for (const FSlot &f : FS)
+          if (f.set == l2.set && f.gone > c && (f.wayAt == ~uint64_t(0) || f.way == l2.way)) ++cov["nsd_ctl_fill_set"];
+      }
+    }
     const bool dnp = l2v && l2.hit && (wn2 || lq2) && ((c >= 1 && npAt(c - 1, a2)) || dnl);
     const bool dst = dsw || dnp;
     if (dsw) ++cov[wn2 ? (mpr ? "stale_d2_reread" : "stale_d2_won") : "stale_d2_loser"];
@@ -1459,6 +1479,16 @@ struct Bench {
     // answers' rank). A re-read is never so old.
     const bool gWR = (G.k == GK::Wait && !G.st) || G.k == GK::RR;   // a store's read answers nothing
     if (gWR) ansRec(c, G.addr);
+    if (g_nonsd && G.k == GK::Wait) {
+      auto it = nsdAt.find(G.d2q);
+      if (it != nsdAt.end() && it->second == G.addr) {
+        ++cov[c == G.d2q + 1 ? "nsd_ctl_go1" : c == G.d2q + 2 ? "nsd_ctl_go2" : "nsd_ctl_go_late"];
+        ++cov["nsd_ctl_dly_" + std::to_string(std::min<uint64_t>(c - G.d2q, 9))];
+        for (const FSlot &f : FS)
+          if (f.set << kWWY == (G.addr & ~((1u << kWWY) - 1)) && f.gone > c)
+            ++cov[f.wayAt == ~uint64_t(0) ? "nsd_ctl_go_unpicked" : f.way == (G.addr & ((1u << kWWY) - 1)) ? "nsd_ctl_go_victim" : "nsd_ctl_go_other_way"];
+      }
+    }
     while (!ansAcc.empty() && ansAcc.front().first + 200 < c) ansAcc.erase(ansAcc.begin());
     if (gWR)
       wantAv[c + 2] = Ans{true, G.rid, G.slot, true, G.k == GK::Wait && c - G.d2q + 4 >= kAge, G.addr};
@@ -1845,6 +1875,14 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
             std::fprintf(stderr, "bctl: coverage: %s never happened\n", k);
             ++b.fails;
           }
+      // --nsd: the window's loser with the FIFO empty, the one nsd alone
+      // keeps from going at D2 + 1 (MA rev 578 (6)).
+      if (g_nsdAim)
+        for (const char *k : {"nsd_aim", "np_d2_loser_empty"})
+          if (!b.cov[k] && !(g_nonsd && !std::strcmp(k, "np_d2_loser_empty"))) {
+            std::fprintf(stderr, "bctl: coverage: %s never happened\n", k);
+            ++b.fails;
+          }
       if (g_old && !b.cov["store_old_wait"]) {
         std::fprintf(stderr, "bctl: coverage: store_old_wait never happened\n");
         ++b.fails;
@@ -1910,6 +1948,7 @@ int main(int argc, char **argv) {
     if (!std::strcmp(argv[i], "--flood")) flood = true;
     else if (!std::strcmp(argv[i], "--old")) g_old = true;
     else if (!std::strcmp(argv[i], "--park")) g_park = true;
+    else if (!std::strcmp(argv[i], "--nsd")) g_nsdAim = true;
   for (int i = 1; i + 1 < argc; ++i) {
     if (!std::strcmp(argv[i], "--control")) {
       if (!std::strcmp(argv[i + 1], "flat")) flat = true;
