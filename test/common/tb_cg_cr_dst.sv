@@ -26,8 +26,8 @@ module tb_cg_cr_dst #(
   logic [WIDTH-1:0] valid_in = '0;
   logic             land_rel = 1'b0, land_hold = 1'b0;
   logic [RLW-1:0]   rel_n = '0;
-  wire  [WIDTH-1:0] credit_o;
-  wire  [CNW-1:0]   credit_n;
+  logic  [WIDTH-1:0] credit_o;
+  logic  [CNW-1:0]   credit_n;
   int               cr = DEPTH, held = 0, k;
 
   ccv_common_cr_dst #(.FLOPPED(FLOPPED), .PULSE(PULSE), .DEPTH(DEPTH), .WIDTH(WIDTH),
