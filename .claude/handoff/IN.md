@@ -109,6 +109,26 @@ state and TI's handover list: search it, don't read it whole).
   miu_rec_80 (list a new unit only if over light_rss_max_mib), confirm
   no unit is over 300k, then gate-push (cg+ngd sections).
   IN-70 (rev 56) records it; OI rung (ooe_rs 296,807, ooe_decq 285,640).
+- REPLAY TRIAL (Daniel 2026-12-16: "build the replay switch and run the
+  trial"). Committed 0e27880d1 on in-handoff (unpushed, on top of the cap):
+  check-ngd CCV_NGD_REPLAY=report, a third map constrained to the budgets
+  (cut at flops, read_blif -n, relatch; ports relaxed only where they
+  stick out past map -r's ff critical, to its slack; FO4 timer judges
+  every pass; each start's own term is its ABC arrival, each endpoint's
+  remaining term comes off its required, monotone, up to 6 passes;
+  CCV_NGD_REPLAY_SRC=0 drops the start terms). Report-only: per-unit
+  "replay (trial)" line + build/ngd/replay/<unit>.json. Selftest 265
+  controls, mutants caught. Samples: ooe_go 26.4 vs today 25.9 (NGD-2
+  worst +3.4 vs +8.1, area +17%); ooe_rs 25.7 vs 26.2 (447 D over vs 1012,
+  area +2%, ABC 276 s). FULL TRIAL RUNNING in in-formal on LOCAL branch
+  in-replay (= 8e9417995 + merge of in-handoff; never push it), bg-run
+  replay-trial, task bqgsipeeq. After: tabulate replay/*.json (9 units over
+  25: err, dcu_bctl, ooe_rs, ooe_sched, ooe_go, ooe_rob_w[_1.._3]), send
+  Daniel the table, then `git -C in-formal checkout in-formal` (+ ff it
+  to 8e9417995) and delete in-replay.
+- Pushed 8e9417995 (b49d6c9b3 PCA scope + WI-77 rtl-wip scope; SCOPED PASS
+  34/34). custom-cuda-core ff'd. IN-77 Re WI-77 (rev 63, node .64787), WI
+  rung; it tells TI to merge the branch, not gate-scratch/IN-pca.
 - PORT CONSTRAINTS (Daniel 2026-12-16, asked; answered, awaiting his go):
   check-ngd's maps are unconstrained; map's area recovery relaxes every
   path to the unit's critical delay (toy: an unrelated late path moved an
