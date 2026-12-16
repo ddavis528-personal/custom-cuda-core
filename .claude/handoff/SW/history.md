@@ -56,3 +56,12 @@
   raised (route rings tab-less RH), notice to IN. Route 3 rang AR, IS, MA, OA,
   TI, WA, WI; none stuck; 71 waiting. Daniel set SW's window to 150k
   (120k was too tight); installed and --check passes.
+- **SWEEP-11 (12-16, regular, the daily task).** Release 1cad6fe9c from
+  aa073be25, PASS first try; tag local only. Merged TI 55, IN 91 (carrying
+  WA and OI), WI 40, AR 4, OA 1, PI 12, MA 14. Left out on conflicts: MI 1
+  (rtl/v95-ratchet.json), DI 33 (rtl/cg-waivers.json), RI 19 (rcu RTL and
+  model, v95-ratchet). Moved during the gate: TI, IN, OI, PI, MA, DI.
+  Preflight 53.4 GB free; lint on HEAD 0. Row at SW rev 37, no notices.
+  Route 4, the first with the ring check: 7 pairs dropped on evidence;
+  rang CP, PI, TI; 52 waiting, 26 stuck 3 routes. compact-windows SW 150k
+  re-applied as 80a50a732.
