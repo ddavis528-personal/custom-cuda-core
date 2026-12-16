@@ -92,7 +92,8 @@ module rcu_mem #(
   always_ff @(posedge rcu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   function automatic logic [NK-1:0] secmask(input logic [1:0] w, input logic [1:0] pos);
     logic [NK-1:0] span;
@@ -174,7 +175,8 @@ module rcu_mem #(
   logic [NK-1:0]      fen_cr03h, psk_cr03h;
   logic [NK*WT-1:0]   tag_cr03h;
   for (genvar j = 0; j < NK; j++) begin : g_a1
-    wire ma_en_cr02h = v_cr02h[j];
+    logic ma_en_cr02h;
+    assign ma_en_cr02h = v_cr02h[j];
     always_ff @(posedge rcu_core_clk) begin
       if (ma_en_cr02h) begin
         pos_cr03h[j*NM*2 +: NM*2] <= pos_cr02h[j*NM*2 +: NM*2];
@@ -214,7 +216,8 @@ module rcu_mem #(
   // Whether the held base and index may be non-zero: loaded with the group.
   logic [NK-1:0] bnzh_cr04h, xnzh_cr04h;
   for (genvar j = 0; j < NK; j++) begin : g_nz
-    wire nz_en_cr03h = mv_cr03h[j] & ~fen_cr03h[j];
+    logic nz_en_cr03h;
+    assign nz_en_cr03h = mv_cr03h[j] & ~fen_cr03h[j];
     always_ff @(posedge rcu_core_clk) begin
       if (rst_r01h) begin
         bnzh_cr04h[j] <= 1'b0;
@@ -228,16 +231,20 @@ module rcu_mem #(
 
   // ---- A+1: the payload flops --------------------------------------------
   for (genvar j = 0; j < NK; j++) begin : g_pay
-    wire ct_en_cr03h = mv_cr03h[j];
+    logic ct_en_cr03h;
+    assign ct_en_cr03h = mv_cr03h[j];
     always_ff @(posedge rcu_core_clk) begin
       if (ct_en_cr03h) begin
         mtag_cr04h[j*WT +: WT] <= tag_cr03h[j*WT +: WT];
         mam_cr04h[j*N +: N]    <= act_cr03h[j*N +: N];
       end
     end
-    wire bs_en_cr03h = mv_cr03h[j] & ~fen_cr03h[j] & (use_cr03h[j*NM + 0] | bnzh_cr04h[j]);
-    wire ix_en_cr03h = mv_cr03h[j] & ~fen_cr03h[j] & (use_cr03h[j*NM + 1] | xnzh_cr04h[j]);
-    wire sd_en_cr03h = mv_cr03h[j] & (use_cr03h[j*NM + 2] | psk_cr03h[j]);
+    logic bs_en_cr03h;
+    assign bs_en_cr03h = mv_cr03h[j] & ~fen_cr03h[j] & (use_cr03h[j*NM + 0] | bnzh_cr04h[j]);
+    logic ix_en_cr03h;
+    assign ix_en_cr03h = mv_cr03h[j] & ~fen_cr03h[j] & (use_cr03h[j*NM + 1] | xnzh_cr04h[j]);
+    logic sd_en_cr03h;
+    assign sd_en_cr03h = mv_cr03h[j] & (use_cr03h[j*NM + 2] | psk_cr03h[j]);
     for (genvar l = 0; l < N; l++) begin : g_lane
       logic [31:0] sd_cr03h;
       if (l == 0) begin : g_l0

@@ -100,12 +100,15 @@ private:
     // (test/rcu/run-lockstep.sh), which the skeleton's --break list need not
     // name: dm-end-early and rs-head-now (WI-36), kill-k-stop (the engines
     // stopped by a kill in K, not at K+1's edge), ue-noskip (the round trip
-    // holds a row PCA sent with a ue, RI-87), wait-aux-zero (a nanowait's or
-    // mwait's aux 0, OI-386), wait-bm-zero (its branch_mask 0, OI-387), only
-    // on a run with no --break.
+    // holds a row PCA sent with a ue, RI-87), kd-early (a kill's drop credits
+    // owed a cycle early, as the model was before the dm1530 fix), kpick-drop
+    // (a kill drops a killed warp's flopped pick in K, not after K's launch),
+    // wait-aux-zero (a nanowait's or mwait's aux 0, OI-386), wait-bm-zero (its
+    // branch_mask 0, OI-387), only on a run with no --break.
     if (const char *b = std::getenv("CCV_RCU_BREAK"); b && *b && cfg.brk == "none") {
       if (std::string(b) != "dm-end-early" && std::string(b) != "rs-head-now" && std::string(b) != "kill-k-stop" &&
-          std::string(b) != "ue-noskip" && std::string(b) != "wait-aux-zero" && std::string(b) != "wait-bm-zero") {
+          std::string(b) != "ue-noskip" && std::string(b) != "kd-early" && std::string(b) != "kpick-drop" &&
+          std::string(b) != "wait-aux-zero" && std::string(b) != "wait-bm-zero") {
         std::fprintf(stderr, "CCV_RCU_BREAK=%s: not an RCU model break\n", b);
         std::exit(2);
       }

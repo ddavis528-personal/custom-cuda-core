@@ -104,7 +104,8 @@ module rcu_kill #(
   always_ff @(posedge rcu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- Kill ------------------------------------------------------------
   // kv_cr01h is kill_v_q: ccv_rcu's kill detector flops kill_valid on the
@@ -122,10 +123,14 @@ module rcu_kill #(
   // every path it starts to that output's budget: one for the port, one for
   // ack-ready), the same enable and value.
   (* keep *) logic kpend_o_cr02h;
-  wire rdy_cr01h = kpend_cr02h & (kd_cr02h == '0) & mq_cr01h;
-  wire kep_en_cr02h = kvd_cr02h;                    // the epoch at K+1
-  wire kd_en_cr01h = kv_cr01h | (kd_cr02h != '0);   // load at K, count to 0
-  wire ka_en_cr01h = kv_cr01h | rdy_cr01h;          // clear at K, set at ack-ready
+  logic rdy_cr01h;
+  assign rdy_cr01h = kpend_cr02h & (kd_cr02h == '0) & mq_cr01h;
+  logic kep_en_cr02h;                    // the epoch at K+1
+  assign kep_en_cr02h = kvd_cr02h;
+  logic kd_en_cr01h;   // load at K, count to 0
+  assign kd_en_cr01h = kv_cr01h | (kd_cr02h != '0);
+  logic ka_en_cr01h;          // clear at K, set at ack-ready
+  assign ka_en_cr01h = kv_cr01h | rdy_cr01h;
   always_ff @(posedge rcu_core_clk) begin
     if (rst_r01h) begin
       kd_cr02h     <= '0;

@@ -423,6 +423,8 @@ private:
   std::vector<MapEnt> mq_;
   std::vector<CmdEnt> cq_;
   Pick dpick_, rpick_;
+  /// A killed warp's flopped pick, kept for K's launch (dlp/rlp), per direction.
+  bool kpick_[2] = {false, false};
   bool dm_busy_ = false;
   MapMsg dm_;
   unsigned dm_row_ = 0, dm_wcnt_ = 0;
@@ -445,10 +447,14 @@ private:
   bool pca_pop_ = false;        ///< a PCA credit is owed (a dead row popped)
   uint32_t kmask_ = 0;          ///< warps killed since their last map (mig_kmask)
   uint32_t kfresh_ = 0;         ///< warps a kill this cycle (K) adds: not yet in kd's mask
-  /// RA 185 (2): the pending kill's warps (rcu_mig's kcur), and the late
-  /// maps and commands of theirs that landed last cycle, dropped this one.
+  /// RA 185 (2): the pending kill's warps (rcu_mig's kcur).
   uint32_t kcur_ = 0;
-  unsigned late_maps_ = 0, late_cmds_ = 0;
+  /// A kill's drops on their way to the owed credits, as rcu_mig's: [0]
+  /// the entries kill() drops in K, or a late map or command that lands
+  /// (dropped a cycle on, mq_ld/cq_ld); [1] the drop counted (mkc/ckc),
+  /// released the next cycle. A launch's credits skip both (dlp/rlp).
+  unsigned kd_maps_[2] = {0, 0}, kd_cmds_[2] = {0, 0};
+  bool kdOwed() const { return kd_maps_[0] || kd_maps_[1] || kd_cmds_[0] || kd_cmds_[1]; }
   /// RA 185 (3): a kill stopped a demotion; its ack, and the next
   /// demotion, wait for every rcu_pca_mig credit (rcu_mig's dmk).
   bool dmk_ = false;
