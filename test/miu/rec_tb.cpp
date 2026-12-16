@@ -559,6 +559,9 @@ struct Pass {
   unsigned qport = 0;
 };
 
+#ifndef PLOAD_MED80
+#define PLOAD_MED80 6
+#endif
 int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
   Bench b(vcd, ctl);
   Gen g(0x4ec0);
@@ -592,7 +595,12 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
   unsigned leave_k[kNS] = {};
   for (unsigned i = 0; i < n; ++i) {
     if (scenario == "idle") { pload = 3; pleave = 30; ppick = 50; pstep = 40; }
-    else if (scenario == "medium") { pload = 10; pleave = 40; ppick = 60; pstep = 50; }
+    else if (scenario == "medium") {
+      // At 80 records miu_snd's input activity saturates by a 10% spend rate
+      // (medium 0.087 against high 0.084 toggles a bit a cycle), so medium
+      // spends less there: check-cg orders the scenarios by input activity.
+      pload = kNR > 8 ? PLOAD_MED80 : 10; pleave = 40; ppick = 60; pstep = 50;
+    }
     else if (scenario == "high") { pload = 60; pleave = 60; ppick = 95; pstep = 80; }
     else {
       const bool busy = (i / 512) % 2;
