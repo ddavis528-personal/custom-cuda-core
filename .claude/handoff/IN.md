@@ -93,6 +93,14 @@ state and TI's handover list: search it, don't read it whole).
   TERM-ignoring sleep, limit 1 s: 124 in under 20 s; one inside its limit
   finishes). Then a mutant (rss-run ignores --limit) must fail it. Push
   with 46a2fe8cc (scope map gaps) in one gate (scope ALL).
+- IN-69 (rev 55, MA and MI rung): Daniel asks miu_rec_80 under 300k
+  cells a unit. MI-204 (FYI to IN, MA to rule): lane-group split, G=4,
+  ~190k a slice + ~140k miu_rec, no added cycle. If MA rules for it: new
+  miu_rec_lg units need cg-units entries (MI) and heavy-units review (IN).
+  IN's part (Daniel): experiment on cutting Verilator's peak for large
+  netlists (task 36: -fno-gate/-fno-dfg/-O0, CXXRTL, coarse netlist; one at
+  a time, after the gate); if nothing helps, propose a per-unit gate-count
+  cap rule to Daniel (check-cg/check-ngd, ratchet, must-fail control).
 - Daily read 2026-12-16 (11:00): nothing for IN; SWEEP-10 still newest
   (source fe58036b0, carried). IN-68 (Needs WA, AR: merge fe58036b0
   before the next push; no-release two reports running; no ring, the
