@@ -33,23 +33,27 @@ Branch `ccr-564baaef-1wyjsz` in both repos. AR's seed is in git history
 
 ## Bookmarks (tab revs read)
 See the last lines of WA/history.md or the newest sweep line below.
-DA 145, AR 524, OA 663, IS 217, TI 799, OI 576, CP 169, RA 214, RI 143, MA 552, MI 221,
-DI 275, Conv 24, WA 180, WI 121, PI 58, SW 31, IN 37 (12-15). RAU tab 188, PCA tab 98.
-Last WA responses row m8yvbw8rqgz.453679 (rev 180); last opens row WA-37 (rev 173). SWEEP-8 source 86671343e merged
-(27211b579). Friday pings: next 12-18 (notice.py ping, then check pongs).
+DA 145, AR 524, OA 663, IS 217, TI 804, OI 576, CP 169, RA 214, RI 153, MA 552, MI 221,
+DI 275, Conv 24, WA 190, WI 134, PI 67, SW 31, IN 37 (12-16). RAU tab 189, PCA tab 98.
+Last WA responses row m8yvbw8rqgz.459585 (rev 190); last opens row WA-38 = m8yvbw8rqgz.454443
+(rev 181). SWEEP-8 source 86671343e merged (27211b579). Friday pings: next 12-18
+(notice.py ping, then check pongs).
 
 ## Open work, most urgent first
-00. Today's threads (12-15), waiting on others:
-   - WA-37 (IN): SW's route should skip FYI/answered rows.
-   - PI-24 ruled (WA 174, RAU tab 184): restore trio's wake is one level, lead counter 3,
-     PCA drops ar. WI built it (41037ffaf); WA 178 asks WI: rename knob to
-     CCV_RAU_MIG_WAKE_LEAD (CCV_RAU_WAKE_LEAD is the wait param), lowered lead = control
-     only, RTL level to cover PROV=1.
-   - CSR map (AR 523/524, TI-807; WA 175-177): RAU window re-laid behind the header,
-     KILL_LIMIT 0x10 .. counters 0x40-0x88, wc type; RAU tab 186-188. TI owns csr_map.json.
-   - TI-808: wait ports landed (2d8d7acc1); WA 179 handed RAU's side to WI.
-   - PI-25 (WA 180): R11 + div_in 6.0/6.0 accepted on conditions (kill at W/W+1, place
-     reuse, worst row-16-to-done, pca_div out-side logic); answer due with 3b-1's push.
+00. Threads (12-16), waiting on others:
+   - WA-37 (IN): SW's route should skip FYI/answered rows. WA-38 (IN): gate-scope maps
+     sim/rau to rcu_ls (WI-69; the failure itself fixed by RI 157e4ecf1).
+   - WI-74 (WA 190, notice sent): rau_ctx port budgets (in = measured + ~0.5, out rf 14,
+     others 12); drivers record out <= 25 - in, else cut and name to WA; WI reports the
+     flop-to-flop spread (24.9) before the move to rtl/rau. Then write RAU tab option D.
+   - PI-28 (WA 189, MACRO-4): SRAMs in pca_eng OK, but DCGE 67% medium < 75: PI cites the
+     50% floor or tightens en. RFs option A: pca_div merged into pca_eng, one flat module.
+   - Closed: PI-24 (restore wake level, WI built, knob CCV_RAU_MIG_WAKE_LEAD), PI-25 (R11,
+     div_in 6.0/6.0), PI-26 (lazy kill drop, WA 185/187), PI-27 (arrival 6.0 on km/cp/mocr/kv;
+     remedy if km > 25: register mask, drop at K+3; WA 188), TI-808/811 waits (WI f6fa8c442,
+     controls 97782f5e6; dcu_clr beat in the cycle contexts go FREE, RAU tab 189),
+     CSR map (RAU tab 186-189; TI's csr_map.json, gen-csr.py). Later: check rau_kill errs
+     on reads past 0x88.
 0. AR 515/516 waits (PF-63/64): ruled AR 516; RAU tab rev 182 'Waiting warps' written
    (WA revs 168-170). Wake sources per owner (CRU deadline TI, DCU monitor MA, SYU), ORed in RAU.
    No disarm (TI-795 (c)). Params proposed: THRESHOLD_WAIT 128, WAKE_LEAD 40. WI model after
