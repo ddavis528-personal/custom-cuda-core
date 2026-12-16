@@ -14,14 +14,19 @@
 //                free constant per warp from cycle 1, below CCV_PCA_PLACES
 //                (in step 1 a warp is demoted once; step 4 brings the done
 //                that frees its place).
+//   commands     a warp's direction-0 command comes once: its demotion
+//                never closes (no div_in, no kill), and RAU opens one
+//                demotion a warp (eng_div_cmd_on_open).
 //   no restore   no direction-1 command: this harness is the write side
 //                alone, and step 2's read side, in pca_eng since, stays
 //                idle under it (h_noread). The read side's rdata inputs
 //                (SRAM and RF) are free; its two senders send nothing, so
 //                neither credit comes back (no credit is owed).
-//   no div_in    pca_div's div_in is held low (assumed, never tied: a
+//   no div_in    fet_pca_mig's lead is held low (assumed, never tied: a
 //                constant would let Yosys fold the flops it enables into
-//                their undefined init), so no demotion closes, and RAU
+//                their undefined init), so pca_eng's own landing stays
+//                idle and no demotion closes (fv_div.sv proves the
+//                landing), and RAU
 //                returns no done credit, nor CRU an error credit
 //                (ce_alert is free: its changes spend the four and stop).
 //                Step 3b's dones (the map, the
@@ -69,6 +74,10 @@ module fv_eng #(
   parameter int NPL  = ccv_params_pkg::CCV_PCA_PLACES,
   parameter int WRP  = WW + WR + WDAT,
   parameter int WC   = WW + 1 + WP,
+  parameter int WD   = ccv_params_pkg::CCV_W_WARP_ID
+                      + ccv_params_pkg::CCV_WARP_LANES * ccv_params_pkg::CCV_W_LANE_PC
+                      + ccv_params_pkg::CCV_W_PC_UPPER + ccv_params_pkg::CCV_W_FAIR_PTR
+                      + ccv_prov_pkg::CCV_W_FAIR_CNT + ccv_params_pkg::CCV_W_LANE_MASK,
   parameter int FV_WARPS = 4
 ) (
   input logic clk,
@@ -78,18 +87,16 @@ module fv_eng #(
   input logic [WRP-1:0]   rp,
   input logic [WC-1:0]    cp,
   input logic [NW*WP-1:0] pl_in,   // the places, taken once at cycle 0
-  input logic [5*212-1:0] rfd,
   input logic             mocr, focr,
-  input logic             dinv, docr,  // pca_div's div_in and RAU's done credit, held low
+  input logic             docr,        // RAU's done credit, held low
   input logic             eocr,        // CRU's pca_cru_err credit, held low
   input logic             cea,         // ce_alert's level, free
   input logic             kv,          // the kill's valid, held low
   input logic [NW-1:0]    km,          // the kill's mask and epoch, free
   input logic [1:0]       ke,
-  input logic [WW-1:0]    dinw,
-  input logic [NW-1:0]    dinh,
   input logic             rwk,        // RAU's wake: no proved property reads the wakes
-  input logic             fv, dbz     // FET's lead and pca_div's busy: only the quiescent term reads them
+  input logic             fv,          // fet_pca_mig's lead, held low (no div_in)
+  input logic [WD-1:0]    fdp          // its payload, free
 );
   localparam int NSL = 8, SW = 137, NB = 2, NI = NB * NSL, AW = 9, K = 128, R = SW - K;
   localparam int WN  = $clog2(NS + 1);
@@ -131,9 +138,6 @@ module fv_eng #(
     .rcr_cp03h    (rcr),
     .cv_cp00h     (cv),
     .cp_cp01h     (cp),
-    .rre_cp03h    (),
-    .rra_cp03h    (),
-    .rfd_cp01h    (rfd),
     .mov_cp03h    (),
     .mop_cp03h    (),
     .mocr_cp01h   (mocr),
@@ -150,9 +154,6 @@ module fv_eng #(
     .ecu_cp03h    (ecu),
     .eca_cp03h    (),
     .ecs_cp03h    (ecs),
-    .dinv_cp01h   (dinv),
-    .dinw_cp01h   (dinw),
-    .dinh_cp01h   (dinh),
     .dov_cp03h    (),
     .dop_cp03h    (),
     .docr_cp01h   (docr),
@@ -166,7 +167,9 @@ module fv_eng #(
     .kill_ack_cp03h       (),
     .kill_ack_epoch_cp03h (),
     .fv_cp00h     (fv),
-    .dbz_cp01h    (dbz),
+    .fdp_cp01h    (fdp),
+    .fdcr_cp02h   (),
+    .ccr_cp01h    (),
     .qsc_cp03h    ()
   );
 
@@ -201,7 +204,7 @@ module fv_eng #(
 `ifndef FV_READ
   always @(posedge clk) if (cq) assume (!cd);                     // no restore
   always @(posedge clk) assume (!mocr && !focr);                  // nothing sent, nothing owed
-  always @(posedge clk) assume (!dinv && !docr);                  // no div_in, no done credit
+  always @(posedge clk) assume (!fv && !docr);                    // no state lands (no div_in), no done credit
   always @(posedge clk) assume (!eocr);                           // no pca_cru_err credit back
 `endif
   // No kill, in the decode miter too: a kill only bubbles the read decision
@@ -428,6 +431,12 @@ module fv_eng #(
                      dut.pd_cp02h == '0 && dut.pdu_cp02h == '0 && dut.tv_cp02h == '0 &&
                      dut.trd_cp02h == '0 && !dut.pkv_cp02h && !dut.dov_q_cp03h && !dut.dpe_cp02h &&
                      dut.dcr_cp02h == dut.dcr_rst_cp02h && !dut.dgs_cp02h)
+  // With no div_in, no kill and no restore, a demotion never closes, so RCU
+  // commands a warp once (one open demotion a warp: eng_div_cmd_on_open).
+  always @(posedge clk) if (c0) assume (!seen[cw]);               // a warp commanded once
+  // Its open demotion: set two cycles after the command (L+1), so within
+  // seen2; and the command at L+1 finds its warp not yet in seen2.
+  `CCV_ASSERT(h_div, (dut.div_tv_cp02h & ~seen2) == '0 && !(c0q && seen2[cwq]))
 `endif
 
 `ifdef FV_READ

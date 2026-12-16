@@ -6,30 +6,28 @@
 # Every module in rtl/pca/ has its proofs here, or this fails: a module
 # with none is named, and the job is red until they are written.
 #
-# pca_div, the divergence landing (C) (test/pca/fv_div.sv; docs/
-# pca-rtl-partition.md), at full parameters, against a shadow of the landing
-# in the model's terms, under two assumptions (RAU's one open demotion a
-# warp, and E14):
-#   proved (PDR)                              control that must fail
-#   credit_bound: the credit at L+1 for       CCV_MUT_DIV_DROP_KEEPS_CREDIT
+# pca_eng's divergence landing (C), merged from pca_div (WA's ruling A on
+# PI-28; test/pca/fv_div.sv; docs/pca-rtl-partition.md), at full
+# parameters, against a shadow of the landing in the model's terms, on the
+# whole pca_eng with its rows, restores and senders held idle, under two
+# assumptions (RAU's one open demotion a warp, and E14):
+#   proved (a proof a target)                 control that must fail
+#   credit_bound: the credit at L+1 for       CCV_MUT_ENG_DIV_DROP_KEEPS_CREDIT
 #     every state, never else (R10, progress
 #     bound 1)
 #   write_exact, write_place: the RF write    -
 #     at L+1 for an open warp, at its place;
 #     a dead warp's state dropped
-#   div_in_exact (R7)                         -
-#   div_cmd_on_open: pca_div's open set       CCV_MUT_DIV_NO_CLEAR (a write
-#     holds no warp a direction-0 command       leaves its warp open: unseen
-#     opens (Q8's agreement, its side)          at the ports, as E14 sends no
-#                                               second state; seen here)
-#   div_e14: a drop only for a dead warp      FV_NO_E14 (the assumption off)
-#   div_credit_at_release, div_write_live     -
-#   (the credit end, ccv_common_cr_dst at PULSE 1, holds no assertion of
-#   its own: owed_bound and land_one are its PULSE 0 branch's)
+#   div_in_exact, div_in_hot (R7)             -
+#   eng_div_cmd_on_open: the open set holds   CCV_MUT_ENG_DIV_NO_CLEAR (a
+#     no warp a direction-0 command opens       write leaves its warp open:
+#     (Q8's agreement, now one table)           unseen at the ports, as E14
+#                                               sends no second state)
+#   eng_div_e14: a drop only for a dead warp  FV_NO_E14 (the assumption off)
+#   eng_div_place, eng_div_credit_at_release, -
+#     eng_div_write_live
 #   non-vacuity (FV_REACH; each must fail): a write, a drop, a write in its
 #     command's cycle, div_in taken by a kill, a dead warp reopened.
-# Q8's two-way agreement with pca_eng's copy is proved once pca_eng lands,
-# in the harness that holds both.
 #
 # The plan for the rest of the block, the job's work as its modules land:
 #
@@ -74,7 +72,7 @@ fi
 rm -rf "$B" && mkdir -p "$B"
 
 # The modules proved here; any other in rtl/pca/ fails the job.
-PROVED="pca_div pca_eng"
+PROVED="pca_eng"
 for f in rtl/pca/*.sv; do
   m=$(basename "$f" .sv)
   case " $PROVED " in *" $m "*) ;; *) say "$m" "FAIL -- no proofs written"; fail=1 ;; esac
@@ -100,8 +98,11 @@ delete t:$(basename "$x" .sv)"; done
   mkdir -p "$d"
   # A target must name an assertion that exists: one in a generate branch
   # the parameters leave out would otherwise leave none, proved vacuously.
+  # HELP: a name prefix whose assertions (the harness's helpers) are kept
+  # beside the target and proved with it.
+  local also=""; [ -n "${HELP:-}" ] && also=" c:*${HELP}* %u"
   [ "$target" = all ] || keep="select -assert-min 1 t:\$assert t:\$check %u c:*$target %i
-chformal -assert -remove t:\$assert t:\$check %u c:*$target %d"
+chformal -assert -remove t:\$assert t:\$check %u c:*$target$also %d"
   if [ -f "$R/tools/ccv_slang.py" ]; then
     local sdefs=""
     for x in $defs; do sdefs="$sdefs -D $x"; done
@@ -178,42 +179,13 @@ YS
   else echo error; fi
 }
 
-# pca_div. Every flop starts anywhere, the reset's own stages too; the
-# harness drives rst_n low for cycles 0 and 1 and holds no lead until the
-# flopped reset has cleared every flop that has one (IN-36). No assertion
-# counts in cycles 0 and 1 (chformal -skip 2 in prove()), where the reset
-# stages are still unknown; a module's own are off while its reset is low.
-DIV=("$R/test/pca/fv_div.sv" "$R/rtl/common/ccv_common_cr_dst.sv" "$R/rtl/pca/pca_div.sv")
-proof() {     # name, target: must prove
-  local r; r=$(prove "div_$1" fv_div "" "$2" "${DIV[@]}")
-  if [ "${r%% *}" = proved ]; then say "pca_div $1" "$r"; else say "pca_div $1" "FAIL -- $r ($B/div_$1)"; fail=1; fi
-}
-control() {   # name, defines, target: must fail with a counterexample
-  local r; r=$(CTRL=1 prove "div_$1" fv_div "$2" "$3" "${DIV[@]}")
-  case "$r" in
-    cex*) say "pca_div control $1" "caught ($3, frame ${r#cex })" ;;
-    *)    say "pca_div control $1" "NOT CAUGHT -- $r ($B/div_$1)"; fail=1 ;;
-  esac
-}
-proof all all
-for t in credit_bound write_exact write_place div_in_exact div_e14 \
-         div_cmd_on_open div_credit_at_release div_write_live; do
-  proof "$t" "$t"
-done
-control drop_keeps_credit CCV_MUT_DIV_DROP_KEEPS_CREDIT credit_bound
-control no_clear CCV_MUT_DIV_NO_CLEAR div_cmd_on_open
-control no_e14 FV_NO_E14 div_e14
-for t in reach_write reach_drop reach_write_with_cmd reach_div_in_killed reach_dead_reopened; do
-  control "$t" FV_REACH "$t"
-done
-
 # pca_eng, step 1 (the demotion's write side; test/pca/fv_eng.sv), the same
 # way: free reset, every flop anywhere; 4 warps (FV_WARPS, AR 494), every
 # other parameter full.
 ENG=("$R/test/pca/fv_eng.sv" "$R/rtl/common/ccv_common_cr_dst.sv"
      "$R/rtl/common/ccv_common_cr_go.sv" "$R/rtl/common/ccv_common_cr_nxt.sv" "$R/rtl/common/ccv_common_secded_enc.sv"
      "$R/rtl/common/ccv_common_secded_syn.sv" "$R/rtl/common/ccv_common_secded_fix.sv" "$R/rtl/pca/pca_eng.sv")
-ENG_BB="$R/rtl/macro/ccv_common_sram_1rw.sv $R/rtl/clk/ccv_common_array_cg.sv"
+ENG_BB="$R/rtl/macro/ccv_common_sram_1rw.sv $R/rtl/macro/ccv_common_rf_1r1w.sv $R/rtl/clk/ccv_common_array_cg.sv"
 eproof() {    # name, target: must prove
   local r; r=$(BBOX="$ENG_BB" prove "eng_$1" fv_eng "" "$2" "${ENG[@]}")
   if [ "${r%% *}" = proved ]; then say "pca_eng $1" "$r"; else say "pca_eng $1" "FAIL -- $r ($B/eng_$1)"; fail=1; fi
@@ -225,6 +197,40 @@ econtrol() {  # name, defines, target: must fail with a counterexample
     *)    say "pca_eng control $1" "NOT CAUGHT -- $r ($B/eng_$1)"; fail=1 ;;
   esac
 }
+# pca_eng's landing (fv_div.sv on pca_eng). Every flop starts anywhere, the
+# reset's own stages too; the harness drives rst_n low for cycles 0 and 1
+# and holds no lead until the flopped reset has cleared every flop that has
+# one (IN-36). No assertion counts in cycles 0 and 1 (chformal -skip 2 in
+# prove()), where the reset stages are still unknown. A proof a target:
+# opt_clean trims pca_eng to that target's cone, which the rows' and
+# restores' idle side leaves small, with fv_div's eight fvh_* helpers kept
+# beside it (HELP=fvh_), which make the landing inductive. The controls and
+# witnesses run without them, so a counterexample lands on the target.
+# restores' idle side leaves small. pca_eng's other assertions are fv_eng's
+# (they need its helpers), so "all" is not proved here.
+DIV=("$R/test/pca/fv_div.sv" "${ENG[@]:1}")
+proof() {     # name, target: must prove
+  local r; r=$(HELP=fvh_ BBOX="$ENG_BB" prove "div_$1" fv_div "" "$2" "${DIV[@]}")
+  if [ "${r%% *}" = proved ]; then say "pca_eng div $1" "$r"; else say "pca_eng div $1" "FAIL -- $r ($B/div_$1)"; fail=1; fi
+}
+control() {   # name, defines, target: must fail with a counterexample
+  local r; r=$(CTRL=1 BBOX="$ENG_BB" prove "div_$1" fv_div "$2" "$3" "${DIV[@]}")
+  case "$r" in
+    cex*) say "pca_eng div control $1" "caught ($3, frame ${r#cex })" ;;
+    *)    say "pca_eng div control $1" "NOT CAUGHT -- $r ($B/div_$1)"; fail=1 ;;
+  esac
+}
+for t in credit_bound write_exact write_place div_in_exact div_in_hot eng_div_e14 \
+         eng_div_cmd_on_open eng_div_credit_at_release eng_div_write_live eng_div_place; do
+  proof "$t" "$t"
+done
+control drop_keeps_credit CCV_MUT_ENG_DIV_DROP_KEEPS_CREDIT credit_bound
+control no_clear CCV_MUT_ENG_DIV_NO_CLEAR eng_div_cmd_on_open
+control no_e14 FV_NO_E14 eng_div_e14
+for t in reach_write reach_drop reach_write_with_cmd reach_div_in_killed reach_dead_reopened; do
+  control "$t" FV_REACH "$t"
+done
+
 # Its properties hold only together, with the harness's helpers (h_*): one
 # alone is not inductive, so every assertion is proved at once.
 eproof all all
@@ -267,8 +273,8 @@ case "$r" in
 esac
 
 if [ "$fail" = 0 ]; then
-  echo "check-pca-formal: pca_div proved (9 properties, PDR or k-induction, full parameters); 3 controls and 5 witnesses fail as they must;" \
-       "pca_eng step 1 proved (4 properties with pca_eng's own assertions, its credit registers' included, and 8 helpers, together, k-induction, 4 warps); 4 controls and 6 witnesses fail as they must;" \
+  echo "check-pca-formal: pca_eng's landing proved (10 properties, a proof each with 8 helpers, PDR or k-induction, full parameters); 3 controls and 5 witnesses fail as they must;" \
+       "pca_eng step 1 proved (4 properties with pca_eng's own assertions, its credit registers' included, and 11 helpers, together, k-induction, 4 warps); 4 controls and 6 witnesses fail as they must;" \
        "pca_eng's decode proved (4 properties and 6 helpers, together, restores and credits free, no kill, k-induction 7 frames), its double-error stop by the code check (every word of a slice); 3 controls and 2 witnesses fail as they must"
 else
   echo "check-pca-formal: FAIL"

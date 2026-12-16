@@ -28,18 +28,22 @@
 // The SRAMs and the RFs are the macros' behaviour, driven by the RTL's own
 // ports: an SRAM read's word from two cycles on, held; an RF read's from
 // the next cycle on, held; the flips the model injects into a write (its X
-// records, data bit b % 128 of slice b / 128) stored with the word. The
-// RFs hold the model's divergence states as pca_div writes them (its D
-// records). ccv_pca_rcu_mig's credits land as the model's do (its L
+// records, data bit b % 128 of slice b / 128) stored with the word.
+// ccv_fet_pca_mig's states land as the model's do (its G records, the lead
+// the cycle before, the payload D's for a written state, else the warp
+// over zeros); pca_eng's own landing (the merged pca_div, PI-28 ruling A)
+// is checked the cycle after: the RF write (div_we, its place and word) for
+// a D, the drop for a G with none, the credit (fdcr) for either, and none
+// elsewhere; the open set's bit clear after a write. ccv_pca_rcu_mig's credits land as the model's do (its L
 // records, on the wire the cycle before the model counts them, COMB);
 // ccv_pca_fet_mig's come back the cycle after each send, as the model's
 // FET never makes a send wait.
 //
 // Step 3b-1, the done channel: each done the model sends on pca_rau_done
 // (its O records, under Config::r11), the RTL's valid in t and its payload
-// (warp, dir, ue) in t+1, none elsewhere. pca_div's div_in (dinv, dinw,
-// dinh one-hot) is driven at D.t+2 (R7), noise when no valid; RAU's done
-// credit comes back the cycle after each valid.
+// (warp, dir, ue) in t+1, none elsewhere. div_in (div_dinv, div_dinw,
+// inside pca_eng) is checked at D.t+2 (R7), unless the warp's kill mask
+// lands at D.t+1; RAU's done credit comes back the cycle after each valid.
 //
 // Step 3b-2, ccv_pca_cru_err: each send the model makes (its Q records), the
 // RTL's valid in t and its payload (ue, ce_alert, warp) in t+1, none
@@ -56,6 +60,8 @@
 //               other than kill_valid on a closed edge fails (lost).
 //   --cr-lag N  with --trace: FET's, RAU's and CRU's credits back N cycles
 //               later than the cycle after each valid.
+//   --control ahead  with --trace: a state for a warp with no open demotion
+//               lands at model cycle 2 (E14 broken): eng_div_e14 must fire.
 // Prints "pca_eng: ..., N checks, M mismatches: PASS|FAIL".
 #include <array>
 #include <cstdint>
@@ -97,17 +103,20 @@ constexpr uint64_t kQscLag = 2;   // qsc_cp03h's cycles to rise once the model i
 using Row = std::array<uint32_t, kLanes>;
 struct RowMsg { unsigned w = 0, row = 0; Row d{}; };
 struct Cmd { unsigned w = 0, dir = 0, place = 0; };
+using Word = std::array<uint32_t, (kSW + 31) / 32>;        // an SRAM instance's word
+using Bits = std::array<uint32_t, (kNRF * kRFW + 31) / 32>;   // the RFs' word, 1,060 bits
 struct Land {
   bool row = false, cmd = false, fv = false;   // fv: a divergence state (G), its lead
   RowMsg r;
   Cmd c;
+  Bits fp{};                                   // the state's payload (fdp_cp01h)
 };
 struct Write { unsigned w, row, place; };
-using Word = std::array<uint32_t, (kSW + 31) / 32>;        // an SRAM instance's word
-using Bits = std::array<uint32_t, (kNRF * kRFW + 31) / 32>;   // the RFs' word, 1,060 bits
+struct DivW { unsigned w, place; Bits d; };   // a D record: the state written
+std::string g_ctl;   // --control
 
-/// The divergence state's payload (as test/pca/div_tb.cpp): warp_id in the
-/// top 5 bits, then the model's state's low 1,051.
+/// The divergence state's payload: warp_id in the top 5 bits, then the
+/// model's state's low 1,051.
 Bits payload(unsigned w, const std::array<uint64_t, kWords> &d) {
   Bits b{};
   for (unsigned i = 0; i < kWD - kWW; ++i)
@@ -159,7 +168,12 @@ struct Bench {
   unsigned ecl_last = 0;                // the RTL's ECC leads last cycle
   std::set<uint64_t> mcr;               // model cycles a ccv_pca_rcu_mig credit is counted
   std::map<uint64_t, std::vector<unsigned>> flips;   // a write's injected flips
-  std::map<uint64_t, std::pair<unsigned, Bits>> rfw;  // RF writes: place, word
+  // ccv_fet_pca_mig's landings by model cycle (G: the warp), and those
+  // written (D: warp, place, word); the counts of each outcome checked.
+  std::map<uint64_t, unsigned> dg;
+  std::map<uint64_t, DivW> rfw;
+  std::multimap<uint64_t, unsigned> dcmd;   // direction-0 commands: landing, warp
+  unsigned nrfw = 0, ndd = 0, ndin = 0;
   unsigned credits_seen = 0;
   // cg: RCU's side of ccv_pca_rcu_mig, a credit back cg_lat cycles after
   // each send, one a cycle, in order; and the restores whose row 16 went.
@@ -167,7 +181,7 @@ struct Bench {
   std::set<uint64_t> cg_mcr;
   uint64_t cg_mcr_last = 0;
   bool cg_mov = false;
-  // cg: the RF's words are random (no model writes them). A write may take
+  // cg: the states' words are random. A write may take
   // a single-bit flip one time in cg_flip, but check-cg replays the trace
   // through the netlist with the macros' own view, fed only by pca_eng's
   // ports, and a flip put into a macro's array is behind them: the replay
@@ -189,19 +203,16 @@ struct Bench {
   std::vector<std::pair<std::pair<unsigned, unsigned>, Word>> inj;   // (instance, address), word
   std::array<bool, kNI> rd_seen{};
   Vpca_eng___024root &R() { return *dut->rootp; }
-  std::array<Bits, kPlaces> rf{};
-  Bits rf_out{}, rf_next{};
-  bool rf_rd = false;
   // The credits the bench returns (FET's, RAU's done, CRU's), by RTL
   // cycle: the cycle after each valid, cr_lag cycles later under --cr-lag
   // (so a credit is the last thing home, as a slow receiver's is).
   unsigned cr_lag = 0;
   std::set<uint64_t> focr_at, docr_at, eocr_at;
-  // Step 4: div_in from pca_div by model cycle (its RF write's + 2, R7),
-  // or by RTL cycle in cg; ccv_pca_rau_mig_done's dones expected, by the
-  // model cycle of the valid ({warp, dir, ue}), the payload the cycle
-  // after; RAU's credit back the cycle after each valid.
-  std::map<uint64_t, unsigned> din, cg_din;
+  // Step 4: div_in by model cycle (its RF write's + 2, R7);
+  // ccv_pca_rau_mig_done's dones expected, by the model cycle of the valid
+  // ({warp, dir, ue}), the payload the cycle after; RAU's credit back the
+  // cycle after each valid.
+  std::map<uint64_t, unsigned> din;
   std::map<uint64_t, std::array<unsigned, 3>> dn, dn_pay;
   unsigned ndn = 0, ndr = 0, ndu = 0, cg_dones = 0;
   // ccv_pca_cru_err: ce_alert's level by model cycle from its change (A
@@ -221,9 +232,6 @@ struct Bench {
   std::map<uint64_t, std::pair<uint32_t, unsigned>> kills;   // K -> {mask, the bench's epoch}
   unsigned ke = 0;
   uint32_t km = 0;
-  // pca_div's busy (dbz_cp01h) by model cycle: from a state's payload
-  // cycle G to its div_in at G+2, and one more.
-  std::set<uint64_t> dbz;
   // --gate H: ccv_common_clk's mirror (rtl/common/ccv_common_clk.sv): its
   // flops of the reset and the quiescent level (pca_eng's qsc_cp03h), the
   // hysteresis count and the wake's hold. A gated cycle skips the RTL's
@@ -373,6 +381,11 @@ struct Bench {
     } else if (!quiet_inputs) {
       for (unsigned i = 0; i < (kWRP + 31) / 32; ++i) dut->rp_cp01h[i] = noise();
     }
+    if (land.fv) {
+      for (unsigned i = 0; i < (kWD + 31) / 32; ++i) dut->fdp_cp01h[i] = land.fp[i];
+    } else if (!quiet_inputs) {
+      for (unsigned i = 0; i < (kWD + 31) / 32; ++i) dut->fdp_cp01h[i] = noise();
+    }
     if (land.cmd) dut->cp_cp01h = (land.c.w << 6) | (land.c.dir << 5) | land.c.place;
     else if (!quiet_inputs) dut->cp_cp01h = noise() & 0x7ff;
     macrosIn();
@@ -394,19 +407,6 @@ struct Bench {
       dut->km_cp01h = noise();
     }
     dut->ke_cp01h = ke;
-    dut->dbz_cp01h = !cg && mt >= 0 && dbz.count(uint64_t(mt));
-    {
-      auto di = cg ? cg_din.find(cyc) : mt >= 0 ? din.find(uint64_t(mt)) : din.end();
-      const bool v = di != (cg ? cg_din.end() : din.end());
-      dut->dinv_cp01h = v;
-      if (v) {
-        dut->dinw_cp01h = di->second;
-        dut->dinh_cp01h = 1u << di->second;
-      } else if (!quiet_inputs) {
-        dut->dinw_cp01h = noise() & 31u;
-        dut->dinh_cp01h = noise();   // pca_eng qualifies the one-hot with dinv
-      }
-    }
     dut->pca_core_clk = 0;
     eval();
     macrosOut(mt);
@@ -451,7 +451,7 @@ struct Bench {
         // that covers it, a credit by its sender's count not home.
         const struct { bool v; const char *n; } lost[] = {
           {dut->rv_cp00h != 0, "a row lead"}, {dut->cv_cp00h != 0, "a command lead"},
-          {dut->fv_cp00h != 0, "a FET state lead"}, {dut->dinv_cp01h != 0, "div_in"},
+          {dut->fv_cp00h != 0, "a FET state lead"},
           {dut->mocr_cp01h != 0, "ccv_rcu_pca_mig's credit"}, {dut->focr_cp01h != 0, "ccv_fet_pca_mig's credit"},
           {dut->docr_cp01h != 0, "RAU's done credit"}, {dut->eocr_cp01h != 0, "CRU's credit"}};
         for (auto &l : lost)
@@ -475,8 +475,8 @@ struct Bench {
     ++cyc;
   }
 
-  // The SRAMs' rdata (a read's word from two cycles on, held) and the RFs'
-  // (from the next cycle on, held), before the cycle's eval.
+  // The SRAMs' rdata (a read's word from two cycles on, held), before the
+  // cycle's eval. The RFs are the RTL's own (rtl/macro's behavioural view).
   void macrosIn() {
     for (unsigned i = 0; i < kNI; ++i) {
       while (!rdq[i].empty() && rdq[i].front().first + 2 <= cyc) {
@@ -488,15 +488,9 @@ struct Bench {
     for (const auto &e : inj)
       for (unsigned l = 0; l < Word().size(); ++l) mac[e.first.first]->mem_q[e.first.second][l] = e.second[l];
     inj.clear();
-    if (rf_rd) rf_out = rf_next;
-    rf_rd = false;
-    for (unsigned b = 0; b < kNRF * kRFW; ++b) {
-      if (rf_out[b / 32] >> (b % 32) & 1u) dut->rfd_cp01h[b / 32] |= 1u << (b % 32);
-      else dut->rfd_cp01h[b / 32] &= ~(1u << (b % 32));
-    }
   }
   // The cycle's accesses, after its eval: a write stores its word with the
-  // model's flips for it; a read queues its word; an RF read latches.
+  // model's flips for it; a read queues its word.
   void macrosOut(int64_t mt) {
     for (unsigned i = 0; i < kNI; ++i) {
       if (!rd_seen[i]) continue;
@@ -536,16 +530,6 @@ struct Bench {
         rdq[i].emplace_back(cyc, mem[i][a]);
       }
     }
-    if (dut->rre_cp03h & 1u) {
-      const unsigned p = unsigned(dut->rra_cp03h & 0x1f);
-      rf_next = p < kPlaces ? rf[p] : Bits{};
-      if (cg)
-        for (auto &x : rf_next) x = cg_rng();
-      rf_rd = true;
-    }
-    // pca_div's RF write, at the end of the model's cycle.
-    auto wi = mt >= 0 ? rfw.find(uint64_t(mt)) : rfw.end();
-    if (wi != rfw.end()) rf[wi->second.first] = wi->second.second;
   }
 
   void check(uint64_t t) {
@@ -590,6 +574,7 @@ struct Bench {
     }
     chk("rcu_pca_mig credit", dut->rcr_cp03h, cr.count(t));
     cr.erase(t);
+    divChk(t);
     // A send's payload, the cycle after its valid.
     if (auto pi = snd_pay.find(t); pi != snd_pay.end()) {
       const RowMsg &m = pi->second;
@@ -692,10 +677,58 @@ struct Bench {
     if (ei != ev.end()) ev.erase(ei);
     rdi.erase(rdi.begin(), rdi.lower_bound(t));
   }
+  // The state landed at G = t - 1 (pca_eng's div_ section): the decision
+  // and the credit at G+1; div_in at G+2 for a written warp, unless its
+  // kill's mask landed at G+1 (K = G, or G-1 for a kill taken late under
+  // --gate); the open set's bit clear at G+2 after a write, unless a new
+  // demotion of the warp landed about then.
+  bool killedAt(unsigned w, uint64_t m) const {   // a mask for w landing in model cycle m
+    for (uint64_t k : {m - 1, m - 2}) {
+      if (m < 2 && k > m) continue;
+      auto ki = kills.find(k);
+      if (ki == kills.end() || !(ki->second.first >> w & 1u)) continue;
+      if ((k == m - 1) != (glate.count(k) != 0)) return true;
+    }
+    return false;
+  }
+  void divChk(uint64_t t) {
+    auto gi = t ? dg.find(t - 1) : dg.end();
+    const bool cs = gi != dg.end();
+    auto wi = cs ? rfw.find(t - 1) : rfw.end();
+    const bool we = wi != rfw.end();
+    chk("pca_eng div write", R().pca_eng__DOT__div_we_cp02h, we);
+    chk("pca_eng div drop", R().pca_eng__DOT__div_drop_cp02h, cs && !we);
+    chk("fet_pca_mig credit", dut->fdcr_cp02h, cs);
+    if (we) {
+      const DivW &d = wi->second;
+      chk("pca_eng div place", R().pca_eng__DOT__div_wa_cp02h, d.place);
+      unsigned bad = 0;
+      for (unsigned b = 0; b < kWD; ++b)
+        bad += (R().pca_eng__DOT__div_cd_cp02h[b / 32] >> (b % 32) & 1u) != (d.d[b / 32] >> (b % 32) & 1u);
+      chk("pca_eng div write word bits wrong", bad, 0);
+      if (!killedAt(d.w, t)) din[t + 1] = d.w;
+      ++nrfw;
+      rfw.erase(wi);
+    } else if (cs) {
+      ++ndd;
+    }
+    if (cs) dg.erase(gi);
+    auto di = din.find(t);
+    chk("pca_eng div_in", R().pca_eng__DOT__div_dinv_cp02h, di != din.end());
+    if (di != din.end()) {
+      chk("pca_eng div_in warp", R().pca_eng__DOT__div_dinw_cp02h, di->second);
+      bool cmd = false;
+      for (auto ci = dcmd.lower_bound(t >= 3 ? t - 3 : 0); ci != dcmd.end() && ci->first <= t; ++ci)
+        cmd = cmd || ci->second == di->second;
+      if (!cmd) chk("pca_eng div open set after the write", R().pca_eng__DOT__div_tv_cp02h >> di->second & 1u, 0);
+      ++ndin;
+      din.erase(di);
+    }
+  }
   bool pending() const {
     return !wr.empty() || !cr.empty() || !rd.empty() || !snd.empty() || !fsnd.empty() || !ev.empty() ||
            !snd_pay.empty() || !fsnd_pay.empty() || !dn.empty() || !dn_pay.empty() || !eq.empty() ||
-           !eq_pay.empty();
+           !eq_pay.empty() || !dg.empty() || !rfw.empty() || !din.empty();
   }
   bool check_all = true;
 };
@@ -703,13 +736,15 @@ struct Bench {
 int finish(Bench &b, const char *what) {
   const bool ok = b.fails == 0 && b.checked > 0 && !b.pending();
   if (b.pending())
-    std::fprintf(stderr, "pca_eng: never checked: %zu writes, %zu credits, %zu reads, %zu sends, %zu states, %zu events, %zu dones\n",
+    std::fprintf(stderr, "pca_eng: never checked: %zu writes, %zu credits, %zu reads, %zu sends, %zu states, %zu events, %zu dones, %zu landings\n",
                  b.wr.size(), b.cr.size(), b.rd.size(), b.snd.size() + b.snd_pay.size(), b.fsnd.size() + b.fsnd_pay.size(),
-                 b.ev.size(), b.dn.size() + b.dn_pay.size() + b.eq.size() + b.eq_pay.size());
+                 b.ev.size(), b.dn.size() + b.dn_pay.size() + b.eq.size() + b.eq_pay.size(),
+                 b.dg.size() + b.rfw.size() + b.din.size());
   std::printf("pca_eng: %s, %llu cycles, sends %u, states %u, ce %u, ue %u, wakes %u, lapses %u, dones %u, "
-              "restore_dones %u, ue_dones %u, errs %u, ue_errs %u, kills %u, acks %u, dropped %u, %u checks, %u mismatches: %s\n",
+              "restore_dones %u, ue_dones %u, errs %u, ue_errs %u, kills %u, acks %u, dropped %u, rf_writes %u, div_drops %u, "
+              "div_ins %u, %u checks, %u mismatches: %s\n",
               what, (unsigned long long)b.cyc, b.nsnd, b.nfs, b.nce, b.nue, b.nwk, b.nlapse, b.ndn, b.ndr, b.ndu, b.neq, b.neu,
-              b.nkill, b.nack, b.ndrop, b.checked,
+              b.nkill, b.nack, b.ndrop, b.nrfw, b.ndd, b.ndin, b.checked,
               b.fails, ok ? "PASS" : "FAIL");
   return ok ? 0 : 1;
 }
@@ -733,6 +768,7 @@ int runTrace(const char *path, const char *vcd = nullptr) {
   std::vector<std::tuple<uint64_t, unsigned, unsigned, unsigned>> writes;
   std::vector<std::pair<uint64_t, unsigned>> fsends;
   std::vector<std::tuple<uint64_t, unsigned, Bits>> dstates;
+  std::map<uint64_t, unsigned> gs;   // G: payload cycle -> warp
   std::map<uint64_t, bool> idle;   // the model's enable: off from t+1 (1), on again (0)
   uint64_t last = 0;
   while (std::getline(f, line)) {
@@ -752,6 +788,7 @@ int runTrace(const char *path, const char *vcd = nullptr) {
       if (at[t].cmd) { std::fprintf(stderr, "pca_eng: two commands landing at %llu\n", t); return 2; }
       at[t].cmd = true;
       at[t].c = c;
+      if (c.dir == 0) b.dcmd.emplace(t, c.w);
     } else if (k == 'W') {
       unsigned w, row, p;
       s >> w >> row >> p;
@@ -779,13 +816,15 @@ int runTrace(const char *path, const char *vcd = nullptr) {
       s >> w >> p;
       std::array<uint64_t, kWords> d{};
       for (auto &x : d) { unsigned long long v; s >> std::hex >> v; x = v; }
-      b.rfw[t] = {p, payload(w, d)};
-      b.din[t + 2] = w;
-      dstates.emplace_back(t, w, b.rfw[t].second);
+      if (b.rfw.count(t)) { std::fprintf(stderr, "pca_eng: two states written at %llu\n", t); return 2; }
+      b.rfw[t] = DivW{w, p, payload(w, d)};
+      dstates.emplace_back(t, w, b.rfw[t].d);
     } else if (k == 'G') {
       // A state's payload cycle (as R's): its lead the cycle before.
-      at[t].fv = true;
-      for (uint64_t x = t; x <= t + 3; ++x) b.dbz.insert(x);
+      unsigned w;
+      s >> w;
+      if (gs.count(t)) { std::fprintf(stderr, "pca_eng: two states landing at %llu\n", t); return 2; }
+      gs[t] = w;
     } else if (k == 'I') {
       unsigned v;
       s >> v;
@@ -826,6 +865,30 @@ int runTrace(const char *path, const char *vcd = nullptr) {
       if (!b.ackv.count(t)) b.ackv[t] = {true, e & 3u};
     }
     last = std::max<uint64_t>(last, t);
+  }
+  // --control ahead: a state at model cycle 2 for a warp with no command
+  // by then (E14 broken).
+  if (g_ctl == "ahead") {
+    unsigned w = 0;
+    while (w < kNW && [&] { for (auto &[ct, cw] : b.dcmd) if (cw == w && ct <= 3) return true; return false; }()) ++w;
+    if (gs.count(2) || b.rfw.count(2)) { std::fprintf(stderr, "pca_eng: control ahead: cycle 2 taken\n"); return 2; }
+    gs[2] = w;
+  }
+  // The states' landings: a D's payload where it is written, else the warp
+  // over zeros (the model drops it, its content unread). A D with no G of
+  // its warp in its cycle is a trace error.
+  for (auto &[t, d] : b.rfw) {
+    auto gi = gs.find(t);
+    if (gi == gs.end() || gi->second != d.w) {
+      std::fprintf(stderr, "pca_eng: warp %u's state written at %llu with no landing\n", d.w, (unsigned long long)t);
+      return 2;
+    }
+  }
+  for (auto &[t, w] : gs) {
+    at[t].fv = true;
+    auto di = b.rfw.find(t);
+    at[t].fp = di != b.rfw.end() ? di->second.d : payload(w, {});
+    b.dg[t] = w;
   }
   // kill_epoch: the bench's own, a count from 1; each Y record's ack is
   // its latest kill's, whose model epoch it must carry.
@@ -979,7 +1042,7 @@ int runCg(const char *scen, const char *vcd) {
   std::deque<std::pair<uint64_t, Dm>> held;
   unsigned rs_issued = 0;
   uint64_t rs_wk = 0, rs_lead = 0;   // RAU's wake for the next restore: its first cycle, the lead
-  std::deque<Land> pipe(2);   // [0] lands next cycle (its lead now), [1] after
+  std::map<uint64_t, Bits> cg_fv;   // FET's states, by the cycle of the lead
   Land cur;
   for (uint64_t t = 0; t != cycles; ++t) {
     // Credits back: the RTL's credit pulse, spendable the cycle after.
@@ -992,12 +1055,19 @@ int runCg(const char *scen, const char *vcd) {
       dms.push_back(d);
       nxt.cmd = true;
       nxt.c = Cmd{d.w, 0, d.p};
-      // Its divergence state from pca_div 3 to 40 cycles after the
-      // command lands: before or after its row 16, one a cycle.
-      uint64_t dc = b.cyc + 4 + rng() % 38;
-      while (b.cg_din.count(dc)) ++dc;
-      b.cg_din[dc] = d.w;
+      // Its divergence state from FET 3 to 40 cycles after the command
+      // lands, a random word: before or after its row 16, one a cycle.
+      uint64_t dc = t + 4 + rng() % 38;
+      while (cg_fv.count(dc)) ++dc;
+      std::array<uint64_t, kWords> sw{};
+      for (auto &x : sw) x = uint64_t(rng()) << 32 | rng();
+      cg_fv[dc] = payload(d.w, sw);
       next_dm = t + (s == "high" ? 18 : 60 + rng() % 120);
+    }
+    if (auto fi = cg_fv.find(t); fi != cg_fv.end()) {
+      nxt.fv = true;
+      nxt.fp = fi->second;
+      cg_fv.erase(fi);
     }
     const unsigned gap = s == "high" ? 1 : 1 + rng() % 4;
     if (!dms.empty() && cred && t >= dms.front().cmd_at && t >= last_row + gap) {
@@ -1049,7 +1119,11 @@ int main(int argc, char **argv) {
   g_argc = argc;
   g_argv = argv;
   for (int i = 1; i + 1 < argc;)
-    if (!std::strcmp(argv[i], "--gate") || !std::strcmp(argv[i], "--cr-lag")) {
+    if (!std::strcmp(argv[i], "--control")) {
+      g_ctl = argv[i + 1];
+      for (int j = i; j + 2 < argc; ++j) argv[j] = argv[j + 2];
+      argc -= 2;
+    } else if (!std::strcmp(argv[i], "--gate") || !std::strcmp(argv[i], "--cr-lag")) {
       (argv[i][2] == 'g' ? g_hyst : g_crlag) = unsigned(std::atoi(argv[i + 1]));
       for (int j = i; j + 2 < argc; ++j) argv[j] = argv[j + 2];
       argc -= 2;
@@ -1059,6 +1133,6 @@ int main(int argc, char **argv) {
   if (argc == 3 && !std::strcmp(argv[1], "--trace")) return runTrace(argv[2]);
   if (argc == 4 && !std::strcmp(argv[1], "--trace")) return runTrace(argv[2], argv[3]);   // and a VCD, to debug
   if (argc == 4 && !std::strcmp(argv[1], "--cg")) return runCg(argv[2], argv[3]);
-  std::fprintf(stderr, "usage: tb [--gate H] [--cr-lag N] --trace F [VCD] | --cg idle|medium|high VCD\n");
+  std::fprintf(stderr, "usage: tb [--gate H] [--cr-lag N] [--control ahead] --trace F [VCD] | --cg idle|medium|high VCD\n");
   return 2;
 }
