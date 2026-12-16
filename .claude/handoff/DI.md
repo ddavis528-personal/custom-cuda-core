@@ -42,13 +42,10 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
-A00000000. DI-245: MA rev 568 ruled (held = wb alone; compare in bctl at k2; wbpa/wblv budget at
-   0.0 "by MA" authorized). BUILT in worktree $S/wkhd (branch di-khd, uncommitted): dcu_wb wkpa/wklv
-   keep copies + live bit (capture to send), bctl khd_q at k2 vs (* keep *) kpc_q copy, bench bin
-   pf_check_wb, control khd0 (fails, 117), wb bench lv model, model bin dcu_pf_drop_wb. NGD bctl 26.3
-   (ratchet 26.81; NGD-7 gone after the kpc copy). NEXT: CG (wb, bctl), run-rtl, commit, gate-push,
-   then DI-246 to MA (window: send-to-ack is mshr part 2; bctl victim flop deferred to EvictR; plus
-   park asks: free bit DI-156/161, wck source DI-158, MA rev 467 (3) old_cc09h).
+A00000000. DI-246 (DI tab rev 292, row .450330, MA notified): khd PUSHED (6a85add0c, scoped gate green).
+   Waits MA on: wb live bit to send vs ack; park asks (free bit DI-156/161, wck source DI-158,
+   MA rev 467 (3) old_cc09h). Then build the park hookup (task #24) and bctl victim flop with EvictR.
+   Bench lesson: new random stimulus takes its own Gen (wg), or seeded controls go uncaught.
    Inventory (subagent): no ccv_dcu top yet (phase 2d; pattern
    rtl/rcu/ccv_rcu.sv), dcu_mon uninstantiated, no dcu_err.sv; bctl park go/hold/free ports not built;
    store path built; ds_og (DI-151) and ds_miss tied 0. no_nsd directed case: covered (control now
@@ -224,7 +221,7 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 
 ## Register bookmarks
 Now: MI 224, MA 568, AR 513, OA 663, TI 799, OI 576, DA 144, RA 214, RI 144, WA 167, IS 217, CP 169,
-WI 117, PI 53, SW 31, IN 50, Conventions 24, DI 291. DI tab last row DI-245 (m8yvbw8rqgz.448964).
+WI 117, PI 53, SW 31, IN 50, Conventions 24, DI 292. DI tab last row DI-246 (m8yvbw8rqgz.450330).
 Sweep 12-15 (read since): MI 221, MA 557, AR 513, OA 663, TI 784, OI 576, DA 144, RA 214, RI 143,
 WA 167, IS 217, CP 169, WI 117, PI 53, SW 31 (SWEEP-8 src 86671343e merged on main; DI rides SWEEP-9),
 IN 37 (node a6dde2ca-33a6), Conventions 24, DI 277. DI tab last row DI-229 (.421305): answers all 19 SW-route rows (MA 530-550, PI 48/50/51, RI 139 (4), TI 781); DI-228 (.420928) re:IN-38. 9036400fa SCOPED PASS, pushed.
