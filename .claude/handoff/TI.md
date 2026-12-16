@@ -1,6 +1,6 @@
 # TI handoff (top-level implementation)
 
-Updated 2026-12-15. Front page (tier 1, .claude/handoff/README.md); detail
+Updated 2026-12-16. Front page (tier 1, .claude/handoff/README.md); detail
 in .claude/handoff/TI/. TI owns the interface (schema, params, rtl/top,
 common, clk, macro, stubs, generators, interface/top/skel/kernel checks).
 Main checkout /home/user/custom-cuda-core, branch ti-sw4; pushes to
@@ -18,18 +18,24 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   SWEEP-n source before pushing.
 
 ## Runs in flight
-none. Last push: 0627f82d5 (SCOPED PASS 34/34): nanowait/mwait as RCU
-classes kTimedWait/kMonWait, serial 6/7 (OI-386/387; TI-815..820; RI
-fe9029518, 6d407da3e, f5e3898d0; TI's Q-32 oneLaneSrc exemption). TI-820
-tells OI to key the park on serial 6/7. Before: 25383a7e1, the CSR
-slot-address split (TI-801 (2)); WI moved rau_kill (21229d2a8, TI-818 closed).
-TI-813: reword csr_map.json's doc line (CRU drops cold writes) with the next
-map change. Main-checkout backups go to gate-scratch/TI-main;
-gate-scratch/TI stays at c0cbe0967.
+none. Last push: 14cf37c89 (SCOPED PASS 34/34): rtl/common/ccv_common_csr_hdr
+(header words 0-3, OWN forwards 4-63; value-model bench in check-skel, cg unit
+csr_hdr), the csr_valid common port (TI-821, AR 525) and BLK_ID[15:8]=0 with
+CRU filling it (TI-822, AR 526). TI-823 asks RI/WI to wire rcu_kill/rau_kill's
+request valid to csr_valid. Before: 0627f82d5 (nanowait/mwait, serial 6/7;
+TI-820 to OI), 25383a7e1 (CSR slot-address split). TI-813: reword
+csr_map.json's doc line (CRU drops cold writes) with the next map change.
+Main-checkout backups go to gate-scratch/TI-main; gate-scratch/TI stays at
+c0cbe0967.
 
 ## Next, in order
-1. ccv_common_csr_hdr generated module; PF-66 RTL in CRU (~24 flops).
-2. imm_kind 7 clocks (with OI); monitor via MIU + monitoraddr kernel; SYU
+1. Wire ccv_common_csr_hdr into gen_stub (tools/gen-top.py): BLK_TYPE
+   CSR_TYPE_<BLK>, INST 0, OWN 0, CG_LIVE 0 for rcu, not in CRU; add it and
+   ccv_csr_pkg to check-top.sh, check-sv-hosted.sh, check-top-pure.py; a row
+   for IN's verify.sh (~528) and check-formal.sh lists. Rename
+   ccv_common_err's csr_v to csr_valid alongside.
+2. CRU: AR 526 OR of BLK_ID[15:8] on a word-0 read, with PF-66 (~24 flops).
+3. imm_kind 7 clocks (with OI); monitor via MIU + monitoraddr kernel; SYU
    wait model.
 
 ## PF-63/64/65/66 plan of record (TI-794..798; AR 515/516, DA rev 145)

@@ -197,7 +197,7 @@ fi
 hdrb() {  # hdrb <dir> <verilator -G/-D> <bench -D>
   rm -rf "$1"
   verilator --cc --exe --build -j 0 -O2 --assert -Wno-fatal -Wno-lint -Wno-style \
-    -Irtl/include $2 -GBLK_TYPE=7 -GINST=38 -CFLAGS "-std=c++17 $3" \
+    -Irtl/include -Irtl/generated $2 -GBLK_TYPE=7 -GINST=38 -CFLAGS "-std=c++17 $3" \
     --top-module ccv_common_csr_hdr --Mdir "$1" -o vl_hdr rtl/ccv_assert_pkg.sv \
     rtl/generated/ccv_params_pkg.sv rtl/generated/ccv_csr_pkg.sv \
     rtl/common/ccv_common_csr_hdr.sv "$R/test/vl/vl_csr_hdr_tb.cpp" >"$1.log" 2>&1
