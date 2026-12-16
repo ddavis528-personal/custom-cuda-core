@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 668, IS 217, CP 169, OI 576, RA 214, RI 143, MA 577,
-DA 145, MI 231, WA 180, DI 296, TI 799, AR 524, SW 31, IN 55. MA 556
+Conventions 24, OA 668, IS 217, CP 169, OI 576, RA 214, RI 143, MA 578,
+DA 145, MI 231, WA 180, DI 297, TI 799, AR 524, SW 31, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -153,8 +153,13 @@ None beyond the push of this commit.
    DI-250 (priced: store hold 0/0, want hold S1 0, cm128 -0.135%;
    building) ruled in MA 577: fill bound (b), go && !fhq (bctl fill-hold
    data bit), bin dcu_fill_aged_yield + control fill-aged-nohold, re-read
-   bound with CHECK, cm128/S1 with fhq, rarb NGD with bkw+fhq. Waits:
-   DI's build.
+   bound with CHECK, cm128/S1 with fhq, rarb NGD with bkw+fhq.
+   DI-251 (RTL store hold bank-wide -0.89% cm128; same-set +0.49%) ruled
+   in MA 578: (a) rejected over bar; (b) same-set early compare into a
+   hold flop, model =3 mirrors exact form, price RTL S1/cm128 + bctl NGD;
+   store-read pin check at grant in dcu_park sharing (b)'s head flops,
+   bench case firing bctl_wpin_store; no_nsd needs a directed load-path
+   value case, else DI argues in a row and MA rules. Waits: DI's build.
 1. PF-62 prefetcher: RTL form ruled and priced (MA 543-550; DI-220 S1
    +0.001% with SEQ_TRIGS 4, FIRST_MUL 2, OFFER_GAP 3; DI-227 pushed
    dcu_pf_st). DI-231 (pf bit) ruled (c) in MA 557: 64x8 rf_1r1w per
