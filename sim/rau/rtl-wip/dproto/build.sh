@@ -9,6 +9,7 @@ t=$(mktemp -d)
 python3 mkp.py base.sv "$t/p.sv" >/dev/null
 python3 mkd.py "$t/p.sv" "$t/d.sv" >/dev/null
 python3 ../../../../tools/split-decl-init.py "$t/d.sv" >/dev/null
-python3 shannon.py "$t/d.sv" wpnd_ca02h pick_ca02h wage_ca02h
+python3 shannon.py "$t/d.sv" pkon_ca02h pick_ca02h wage_ca02h
+python3 shannon.py "$t/d.sv" wpnd_ca02h pick_w1_ca02h wage_ca02h
 python3 hoist.py "$t/d.sv" ../rau_ctx.sv
 rm -rf "$t"

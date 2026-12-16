@@ -1454,20 +1454,33 @@ module rau_ctx #(
   logic           launch_ca02h;
   assign launch_ca02h = hpkd_ca02h & (wr_ca02h ? c1rq_q_ca02h : selq_ca02h);
   assign prov_ca02h = hpkd_ca02h & !wr_ca02h & selo_ca02h;
-  // step 99: pick_ca02h Shannon-expanded on wpnd_ca02h (shannon.py)
-  logic bp2_w1_ca02h;
-  logic c2r_w1_ca02h;
+  // step 99: pick_ca02h Shannon-expanded on pkon_ca02h (shannon.py)
   logic [NW-1:0] cand_w1_ca02h;
   logic fresh_w1_ca02h;
   logic hpkd_w1_ca02h;
   logic [NW-1:0] pick_w1_ca02h;
+  logic wn_w1_ca02h;
+  logic wr_w1_ca02h;
+  assign wr_w1_ca02h = 1'b1 & c2r_ca02h;
+  assign wn_w1_ca02h = 1'b1 & !c2r_ca02h & (|c1s_q_ca02h) & (selq_ca02h | selp_ca02h | selo_ca02h);
+  assign cand_w1_ca02h = wr_w1_ca02h ? rws_ca02h : selq_ca02h ? c1q_q_ca02h : selp_ca02h ? c1p_q_ca02h : c1o_q_ca02h;
+  assign fresh_w1_ca02h = wr_w1_ca02h ? (fwr_ca02h & fsr_ca02h & frr_ca02h)
+                                        : (fsn_ca02h & (selq_ca02h ? fwq_ca02h : selp_ca02h ? fwp_ca02h : fwo_ca02h));
+  assign hpkd_w1_ca02h = (wr_w1_ca02h | wn_w1_ca02h) & fresh_w1_ca02h;
+  // step 99: pick_w1_ca02h Shannon-expanded on wpnd_ca02h (shannon.py)
+  logic bp2_w1_ca02h;
+  logic c2r_w1_ca02h;
+  logic [NW-1:0] cand_w1_w1_ca02h;
+  logic fresh_w1_w1_ca02h;
+  logic hpkd_w1_w1_ca02h;
+  logic [NW-1:0] pick_w1_w1_ca02h;
   logic rok_w1_ca02h;
   logic selo_w1_ca02h;
   logic selp_w1_ca02h;
   logic selq_w1_ca02h;
   logic [1:0] wage_w1_ca02h;
-  logic wn_w1_ca02h;
-  logic wr_w1_ca02h;
+  logic wn_w1_w1_ca02h;
+  logic wr_w1_w1_ca02h;
   assign wage_w1_ca02h = (1'b1 & wk_q_ca02h) ? ((wag_q_ca02h == 2'd3) ? 2'd3 : wag_q_ca02h + 2'd1) : 2'd0;
 `ifdef CCV_MUT_WAKE_NOLEAD
   logic          wlead_w1_ca02h;
@@ -1486,26 +1499,26 @@ module rau_ctx #(
     else                    begin selq_w1_ca02h = bq2_ca02h; selp_w1_ca02h = bp2_w1_ca02h & !bq2_ca02h; end
   end
   assign selo_w1_ca02h = PROV & rok_w1_ca02h & !bq2_ca02h & !bp2_w1_ca02h & (|c1o_q_ca02h) & !anyq2_ca02h;
-  assign wr_w1_ca02h = pkon_ca02h & c2r_w1_ca02h;
-  assign wn_w1_ca02h = pkon_ca02h & !c2r_w1_ca02h & (|c1s_q_ca02h) & (selq_w1_ca02h | selp_w1_ca02h | selo_w1_ca02h);
-  assign cand_w1_ca02h = wr_w1_ca02h ? rws_ca02h : selq_w1_ca02h ? c1q_q_ca02h : selp_w1_ca02h ? c1p_q_ca02h : c1o_q_ca02h;
-  assign fresh_w1_ca02h = wr_w1_ca02h ? (fwr_ca02h & fsr_ca02h & frr_ca02h)
+  assign wr_w1_w1_ca02h = 1'b1 & c2r_w1_ca02h;
+  assign wn_w1_w1_ca02h = 1'b1 & !c2r_w1_ca02h & (|c1s_q_ca02h) & (selq_w1_ca02h | selp_w1_ca02h | selo_w1_ca02h);
+  assign cand_w1_w1_ca02h = wr_w1_w1_ca02h ? rws_ca02h : selq_w1_ca02h ? c1q_q_ca02h : selp_w1_ca02h ? c1p_q_ca02h : c1o_q_ca02h;
+  assign fresh_w1_w1_ca02h = wr_w1_w1_ca02h ? (fwr_ca02h & fsr_ca02h & frr_ca02h)
                                         : (fsn_ca02h & (selq_w1_ca02h ? fwq_ca02h : selp_w1_ca02h ? fwp_ca02h : fwo_ca02h));
-  assign hpkd_w1_ca02h = (wr_w1_ca02h | wn_w1_ca02h) & fresh_w1_ca02h;
-  assign pick_w1_ca02h = {NW{hpkd_w1_ca02h}} & cand_w1_ca02h;
+  assign hpkd_w1_w1_ca02h = (wr_w1_w1_ca02h | wn_w1_w1_ca02h) & fresh_w1_w1_ca02h;
+  assign pick_w1_w1_ca02h = {NW{hpkd_w1_w1_ca02h}} & cand_w1_w1_ca02h;
   logic bp2_w0_ca02h;
   logic c2r_w0_ca02h;
-  logic [NW-1:0] cand_w0_ca02h;
-  logic fresh_w0_ca02h;
-  logic hpkd_w0_ca02h;
-  logic [NW-1:0] pick_w0_ca02h;
+  logic [NW-1:0] cand_w1_w0_ca02h;
+  logic fresh_w1_w0_ca02h;
+  logic hpkd_w1_w0_ca02h;
+  logic [NW-1:0] pick_w1_w0_ca02h;
   logic rok_w0_ca02h;
   logic selo_w0_ca02h;
   logic selp_w0_ca02h;
   logic selq_w0_ca02h;
   logic [1:0] wage_w0_ca02h;
-  logic wn_w0_ca02h;
-  logic wr_w0_ca02h;
+  logic wn_w1_w0_ca02h;
+  logic wr_w1_w0_ca02h;
   assign wage_w0_ca02h = (1'b0 & wk_q_ca02h) ? ((wag_q_ca02h == 2'd3) ? 2'd3 : wag_q_ca02h + 2'd1) : 2'd0;
 `ifdef CCV_MUT_WAKE_NOLEAD
   logic          wlead_w0_ca02h;
@@ -1524,14 +1537,28 @@ module rau_ctx #(
     else                    begin selq_w0_ca02h = bq2_ca02h; selp_w0_ca02h = bp2_w0_ca02h & !bq2_ca02h; end
   end
   assign selo_w0_ca02h = PROV & rok_w0_ca02h & !bq2_ca02h & !bp2_w0_ca02h & (|c1o_q_ca02h) & !anyq2_ca02h;
-  assign wr_w0_ca02h = pkon_ca02h & c2r_w0_ca02h;
-  assign wn_w0_ca02h = pkon_ca02h & !c2r_w0_ca02h & (|c1s_q_ca02h) & (selq_w0_ca02h | selp_w0_ca02h | selo_w0_ca02h);
-  assign cand_w0_ca02h = wr_w0_ca02h ? rws_ca02h : selq_w0_ca02h ? c1q_q_ca02h : selp_w0_ca02h ? c1p_q_ca02h : c1o_q_ca02h;
-  assign fresh_w0_ca02h = wr_w0_ca02h ? (fwr_ca02h & fsr_ca02h & frr_ca02h)
+  assign wr_w1_w0_ca02h = 1'b1 & c2r_w0_ca02h;
+  assign wn_w1_w0_ca02h = 1'b1 & !c2r_w0_ca02h & (|c1s_q_ca02h) & (selq_w0_ca02h | selp_w0_ca02h | selo_w0_ca02h);
+  assign cand_w1_w0_ca02h = wr_w1_w0_ca02h ? rws_ca02h : selq_w0_ca02h ? c1q_q_ca02h : selp_w0_ca02h ? c1p_q_ca02h : c1o_q_ca02h;
+  assign fresh_w1_w0_ca02h = wr_w1_w0_ca02h ? (fwr_ca02h & fsr_ca02h & frr_ca02h)
                                         : (fsn_ca02h & (selq_w0_ca02h ? fwq_ca02h : selp_w0_ca02h ? fwp_ca02h : fwo_ca02h));
+  assign hpkd_w1_w0_ca02h = (wr_w1_w0_ca02h | wn_w1_w0_ca02h) & fresh_w1_w0_ca02h;
+  assign pick_w1_w0_ca02h = {NW{hpkd_w1_w0_ca02h}} & cand_w1_w0_ca02h;
+  assign pick_w1_ca02h = wpnd_ca02h ? pick_w1_w1_ca02h : pick_w1_w0_ca02h;
+  logic [NW-1:0] cand_w0_ca02h;
+  logic fresh_w0_ca02h;
+  logic hpkd_w0_ca02h;
+  logic [NW-1:0] pick_w0_ca02h;
+  logic wn_w0_ca02h;
+  logic wr_w0_ca02h;
+  assign wr_w0_ca02h = 1'b0 & c2r_ca02h;
+  assign wn_w0_ca02h = 1'b0 & !c2r_ca02h & (|c1s_q_ca02h) & (selq_ca02h | selp_ca02h | selo_ca02h);
+  assign cand_w0_ca02h = wr_w0_ca02h ? rws_ca02h : selq_ca02h ? c1q_q_ca02h : selp_ca02h ? c1p_q_ca02h : c1o_q_ca02h;
+  assign fresh_w0_ca02h = wr_w0_ca02h ? (fwr_ca02h & fsr_ca02h & frr_ca02h)
+                                        : (fsn_ca02h & (selq_ca02h ? fwq_ca02h : selp_ca02h ? fwp_ca02h : fwo_ca02h));
   assign hpkd_w0_ca02h = (wr_w0_ca02h | wn_w0_ca02h) & fresh_w0_ca02h;
   assign pick_w0_ca02h = {NW{hpkd_w0_ca02h}} & cand_w0_ca02h;
-  assign pick_ca02h = wpnd_ca02h ? pick_w1_ca02h : pick_w0_ca02h;
+  assign pick_ca02h = pkon_ca02h ? pick_w1_ca02h : pick_w0_ca02h;
   assign slot_ca02h = WT1'(enc32(32'(s2oh_ca02h)));
   logic           pkl_ca02h;
   assign pkl_ca02h = launch_ca02h;
