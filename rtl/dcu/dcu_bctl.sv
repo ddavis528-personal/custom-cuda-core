@@ -984,11 +984,11 @@ module dcu_bctl #(
   logic              pp_q_cc04h;          // its pop
   logic              k1_q_cc04h, k2_q_cc04h, k3_q_cc04h;   // the check taken, a cycle on ...
   (* keep *) logic   kl_q_cc04h;          // a copy of k2 for dcu_mshr (NGD-7)
-  logic [WL-1:0]     kpa_q_cc04h;         // a copy of xl for dcu_mshr (NGD-7)
+  (* keep *) logic [WL-1:0]     kpa_q_cc04h;         // a copy of xl for dcu_mshr (NGD-7)
   (* keep *) logic [WL-1:0] kpc_q_cc04h;  // the same, for the writeback-buffer compare (khd)
   (* keep *) logic [WR-1:0] xs_q_cc04h;   // the output's
   (* keep *) logic [WR-1:0] xsi_q_cc04h;  // the same, for the rest
-  logic [WL-1:0]     xl_q_cc04h;
+  (* keep *) logic [WL-1:0]     xl_q_cc04h;
   logic [WQ-1:0]     xe_q_cc04h;
   logic              xh_q_cc04h, xst_q_cc04h;
   logic [WAYS-1:0]   xk3_q_cc04h;
@@ -2533,13 +2533,24 @@ module dcu_bctl #(
       nfs_q_cc04h <= fln_cc03h && fls_cc03h == setw_q_cc03h;
     end
   end
+  logic nsdf_cc04h, nsdk_cc04h, nsdn_cc04h;
   always_comb begin
+    // (the check's slot against the lookup both ways, the payload's last:
+    // fl2 picks between them, so sn's fanout stays off nsd's cone; NGD-1)
+    nsdf_cc04h = psame(fsp_q_cc04h, npd_q_cc04h) && |(vs_q_cc04h & nsl_q_cc04h);
+    nsdk_cc04h = 1'b0;
+    nsdn_cc04h = 1'b0;
+    for (int f = 0; f < NFW; f++) begin
+      nsdk_cc04h = nsdk_cc04h || (vs_q_cc04h[f] && psame(sp_q_cc04h[f], npd_q_cc04h));
+      nsdn_cc04h = nsdn_cc04h || (vs_q_cc04h[f] && !nsl_q_cc04h[f] && psame(sp_q_cc04h[f], npd_q_cc04h));
+    end
+    for (int f = 0; f < NFW; f++)
+      nsdk_cc04h = nsdk_cc04h || (vs2_q_cc04h[f] && psame(sp_q_cc04h[f], npd_q_cc04h));
+    for (int f = 0; f < NFW; f++)
+      nsdn_cc04h = nsdn_cc04h || (vs2_q_cc04h[f] && psame(sp_q_cc04h[f], npd_q_cc04h));
     nsd_cc04h = (fln_cc03h && fls_cc03h == nsb_q_cc04h) || nfs_q_cc04h ||
                 (vtd_q_cc04h && sns_q_cc04h == nsb_q_cc04h) ||
-                (|(vs_q_cc04h & sn_cc04h) && psame(fsp_q_cc04h, npd_q_cc04h));
-    for (int f = 0; f < NFW; f++)
-      nsd_cc04h = nsd_cc04h || (((vs_q_cc04h[f] && !sn_cc04h[f]) || vs2_q_cc04h[f]) &&
-                                psame(sp_q_cc04h[f], npd_q_cc04h));
+                (fl2_q_cc04h ? nsdf_cc04h || nsdn_cc04h : nsdk_cc04h);
     nsd_cc04h = nsd_cc04h && NPON && !NONSD;
   end
   assign pa_cc04h = |pe_cc04h;
