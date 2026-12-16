@@ -23,3 +23,8 @@ sim/generated/
 # untracked its whole regression suite, and a fresh clone had no gate at all.
 !test/golden/**
 !spike/cases/**
+
+# ABC's dprove/cec leaves its miter in the working directory, the repo root
+# when test/pca/run-formal.sh runs it; untracked, it would widen gate-scope
+# to ALL on the next push.
+/cecmiter.aig

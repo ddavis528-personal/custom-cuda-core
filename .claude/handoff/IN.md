@@ -37,9 +37,49 @@ state and TI's handover list: search it, don't read it whole).
 
 - `/home/user/in-formal`: gates run here; `/home/user/in-handoff`: edits
   are made here while a gate runs. Both on ccr-3b6f25a5-rzr9cy.
-- Pushed: 74d1b2335 (route, reach), 4cebc89ee (gate-summary reads a job
-  log), 7beb248fb (DI-208: a declared bypass counts stages). Committed,
-  not yet gated: 2e7bb0618 (CCV-L31), backed up on gate-scratch/IN-v95.
+- Pushed: 7ecbd2bd7 (IN-51: notice.py fresh, no scheduled merge; SWEEP-9
+  source merged). Gating in in-formal: 6c96c38e7 (check-top-pure on
+  read_slang) with 702d41208 (IN's window 300k), log
+  /root/ccv-logs/job-gate-push-20261215-103357-25585.log. On PASS: ff
+  /home/user/custom-cuda-core, run `python3 tools/setup-session-home.py`
+  there (Daniel asked for 300k, 2026-12-15), then an IN row naming TI for
+  the port (its file: three slang reads, $buf folded, mutants declare
+  first, exit 3 for a failed read or a mutation that no longer applies).
+- Next push, after that gate: in-handoff carries 86f62f023 (SWEEP-10
+  source fe58036b0 merged; compact-windows conflict kept both AR 250k and
+  IN 300k) and b9a511ffe (SW-13: route never rings a prefix with no roster
+  tab; answered as IN-54, IN tab rev 46, no ring).
+- Committed, unpushed (in-handoff): b814efd86 (IN-56: route reads every
+  citation form, --check ring check; then write IN-56, Needs SW: add step 3
+  to SW/procedure.md, which is SW's; ring SW) and 189e1619c (IN-57, MI-199:
+  heavy-units.json off_heavy [miu_rtl], gate-apart.py hold/check, check-cg
+  heavy-spans; verify.sh maps to ALL, so the push is the full gate; check the
+  miu_rtl hold line and 'off heavy units' PASS; then write IN-57 Re MI-199,
+  Needs MI, ring MI).
+  And 723fddec2 (WA-38, WI-69: sim/rau, sim/ooe, sim/pca map to rcu_ls;
+  rcu_ls_models() in the selftest): then write IN-58 Re WA-38, done, no
+  ring (WA need not act). WA's branch merged (1ca850f62) per notice.py fresh.
+- Verilator build speed (Daniel, 2026-12-15, task #29): ccache was
+  thrashing at its 5 GB default (4.87 of 4.95 GiB touched in 2 h). This
+  container set to 12G by hand; ba845a575 (push-lib ccache_size, run by
+  gate-push and the sweep; check-sweep controls) pushes on a small scoped gate
+  right after 576b5925f's full gate. Then: measure ooe_rs in /home/user/in-meas
+  (ee1b98b0c, MEASUREMENT ONLY: CCV_CG_TIMES per-command times; never push),
+  -O0 replay harnesses (RI-70: clang -O0 matched -O1), CI ccache via
+  actions/cache (ci.yml maps to ALL: ride with the -O0 change).
+- Pushed 7ad2bbf4b (IN-56 route, IN-57 off_heavy: 'miu_rtl held, 30
+  holds, never beside one', IN-58 rcu_ls scope). Rows IN-56..59 written (IN
+  rev 48); SW rung (IN-56: step 3 into SW/procedure.md), MI rung (IN-57:
+  merge and rerun). TI-811's merge (a540b94d9) is accepted as IN-59; it
+  pushes after the ccache fix (ee3680717 gating now), on a full gate.
+- DI-237 (DI rev 283, Needs IN): zero-byte synth-cache entries served as
+  hits. Fixed in 6a3e6294e (whole_json; selftest 20a; 3 mutants caught);
+  rides with TI's merge on the full gate. Then IN-60 Re DI-237, done, no ring
+  (DI says nothing is needed from DI). Cause: Yosys write_json exits 0 with an
+  empty file on a full disk (DI's previous gate filled it).
+- Waiting: OI on IN-53 (OI.md cut from 166.7 kB to 6.5 kB with no OI/
+  detail files, page stale at OI rev 564; OI rung); PI deletes its daily
+  task (IN-52, Daniel approved, PI rung).
 
 ## Open work, most urgent first
 
@@ -76,28 +116,21 @@ state and TI's handover list: search it, don't read it whole).
    --state /home/user/in-route.json). First reach (2026-12-12): IS's
    compiler branch names no session for IN; OI's pushed branch (12-06)
    predates IN's line.
-2. Sweep efficiency (Daniel, 2026-12-12): the two-base scope (2a8a9a712,
-   gate-push vs own tip and newest release source; gate-scope meet) in its
-   gate; then push bb0409f9e (69e51eedd toolchain check before regen;
-   PI-20's pca_rtl section and rtl/pca/ scope, IN-36 answered), run
-   ./tools/setup-toolchain.sh here (this container still has Debian's
-   Yosys 0.33 first on PATH), fast-forward /home/user/custom-cuda-core.
-   Daily: .claude/hooks/scope-report.py (old vs new scope per moved
-   branch, map gaps, stale/no release; state /home/user/in-scope-report.json).
-   Map gaps it found 2026-12-12, IN's to map in gate-scope.py:
-   tools/check-top-wiring.py (TI's), tools/check-pca-unit.sh,
-   tools/compiler.lock, tools/gen-oracle.sh, tools/cache-fetch.py.
-   Next on Daniel's yes: (3) one reachability check for the weekly ping;
-   then rows for (2) no daily merge without work to push, and (4) the sweep
-   as a CI job (needs his ruling; 6 h job limit: split cg/ngd).
+2. Sweep efficiency (Daniel, 2026-12-12): two-base scope pushed. Daily:
+   .claude/hooks/scope-report.py (state /home/user/in-scope-report.json).
+   IN-51 (Daniel, 2026-12-15): no merge on a schedule without work to
+   push; a notice's receiver runs `notice.py fresh --from <sender>` and
+   merges before answering. Next on Daniel's yes: (3) one reachability
+   check for the weekly ping; (4) the sweep as a CI job (needs his ruling;
+   6 h job limit: split cg/ngd).
 3. MI-192 and DI-197 answered (IN-34). When MI's 80-record miu_rec unit
    lands: heavy-units listing and a lower-memory write_blif route.
 4. CCV-L30: 25 entries left (23 OI ooe, 2 DI dcu_rarb, DI's ab1df9c41 not
    yet pushed). Remove `--allow-use-before-declare` from ccv_slang.py when
    the list is empty (Daniel).
-5. check-top-pure stays on read_verilog, the one exception (IN-32). Port
-   it through pyslang only if Daniel wants none left.
-6. Conditional, not yet asked: pca_eng into heavy-units after its first
+5. check-top-pure on read_slang (Daniel, 2026-12-15; 6c96c38e7, gating):
+   no read_verilog left in the gate. IN's compaction window is 300k.
+6. Conditional, not yet asked: PF-66 (AR 519, IN-48): when TI's CRU interrupt RTL lands, read CRU's check-cg at its first gate; over the allowance, add a cg-waiver citing DA rev 146. AR's window goes to 250000 in compact-windows.json (DA rev 147); AR commits it, IN checks it at merge. pca_eng into heavy-units after its first
    reading (WA, PI R8); AR 512's DCU cfg-ignore control after TI's CRU
    stub; MA 510's ~NBK'(1) lint candidate (low, moot under slang).
 7. From TI's handover, still open: SW-3 / DI-82 check-cg main-process
@@ -108,11 +141,14 @@ state and TI's handover list: search it, don't read it whole).
 
 ## State
 
+- Daily read 2026-12-15 (11:00): SWEEP-9 (source bd1167210, release 888801274) carried in 7ecbd2bd7. IN-43: TI, WI, RI, PI, DI converted; MI-198 (miu, e649f89cd) rides MI's gate, check the tip MI names. IN-50: OA 667 confirmed; OI's merge and ratchet edit pending. IN-38: PI's task deletion waits on Daniel. Scope: stale-release on DI, AR, MA, RA, WA, WI, RI, RH, TI is against SWEEP-9 (5 h old; each carries SWEEP-8): no row. session-home --check matches (before the 300k push).
 - 2026-12-15: CCV-L30 closed: 0cc67f544 pushed (flag gone, declare ratchet empty); OI rung to merge it and push its OA-660 caps. SWEEP-8 (source 86671343e, release 9958d298c) merged, gating (log /root/ccv-logs/job-gate-push-20261215-023332-673.log); e73110aa0 (scope map: ccv_slang ALL, the two baselines s1d) rides the next push. The route runs since SWEEP-8: IN-38 answered done by DI, IS, CP, MA, WI (WI's trigger deletion awaits Daniel). stale-release first seen 12-15 on DI, AR, PI, MA: a row if the next report repeats it. session-home still differs (autoCompactWindow, env): needs Daniel.
 
 - OI-382 (OI rev 578, OI rang; Needs OA, IN): INTERIM_BASELINE ooe_sched busy_cq03h 25.8 -> 25.85, wake_cq02h 26.5 -> 26.55 (OA-660's one-decimal values lack the +0.05; measured 25.82/26.54). Waits on OA's confirmation; it raises a cap past what Daniel approved, so ask Daniel for that exact edit, then answer OI-382 and ring OI (it sets rtl/ngd-ratchet.json).
 - SW-12 and WA-37: fixed (81759a8ff, a187888d8), pushed in 6e9f8f6bc. Answered as IN-45 (SW rung) and IN-46 (no ring: nothing for WA to do); IN tab rev 38. SW drops its replay and 'by' workaround once a SWEEP carries them to release.
 - TI-799 (TI rev 790): TI's CCV-L31 conversion is in 14a80f959 (ccr-183cc441-doowtf, for SWEEP-9), with two edits in IN's files, both kept: the gen-walkthrough en regex, and three check-formal mutant seds moved to the assign form (still refuted). Answered as IN-47 (no ring; IN tab rev 39). IN-43 left: PI, plus DI and MI until they reach release.
+- IN-49 (Re IN-43, MI rung, IN tab rev 41): every branch still carries rtl/miu's 98 CCV-L31 entries, although MI answered IN-43 'done'. Asked MI for the commit and branch, or to convert. MI-198 (MI rev 222): the conversion is e649f89cd, being gate-pushed to ccr-58815650-0ch1hh; MI names the tip in MI-198 when it lands. Check its v95 ratchet then. TI, WI, RI and PI are pushed for SWEEP-9; DI is on release.
+- OI-382: done in 18eb991e5 (pushed): busy_cq03h 25.85, wake_cq02h 26.55, approved by Daniel. Answered as IN-50 (OI rung, IN tab rev 42). Wait for OI to set rtl/ngd-ratchet.json and push its OA-660 caps.
 - RI-106 (RI rev 145, FYI): RI's 198 CCV-L31 entries dropped at 55a629192 (SCOPED PASS); WI done too (WI rev 119, fc2587fd8, 250 entries; rau_ctx in sim/rau/rtl-wip converts when it moves to rtl/rau). IN-43 left: TI, PI (and DI/MI until on release).
 - Daily read 2026-12-13: nothing new for IN; IN-43 answered by RI, TI (both after the next SWEEP), MI (done), DI (gating 839341ac4); WI, PI silent. 40a6a59da (gate-scope maps lint-rtl.py ALL explicit, check-1d.sh and split-decl-init.py s1d) rides with the CCV-L30 flag push. session-home --check differs (autoCompactWindow, env): reinstall needs Daniel.
 

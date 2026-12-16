@@ -12,8 +12,10 @@ reasons.
 
 ## 1. Before the gate: stand on a recent release
 
-At your daily register read (the register skill, section 4), look at the SW
-tab's Sweeps table for the newest SWEEP-n. If your branch lacks its source:
+Before a push, and when a notice wakes you (the register skill, section 3,
+step 2: `notice.py fresh`), find the newest SWEEP-n (the SW tab's Sweeps
+table, or the newest release's "source tree at"). If your branch lacks its
+source:
 
 ```
 git fetch origin release
