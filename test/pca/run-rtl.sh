@@ -38,6 +38,10 @@
 #       CCV_MUT_ENG_CREDIT_AT_LAND (the credit as the row lands),
 #       CCV_MUT_ENG_SYN_BANK (the syndrome from the word a stage on) and
 #       CCV_MUT_ENG_ECC_FIX_LATE (the fix from the syndrome being formed),
+#       CCV_MUT_ENG_ECC_BANK (an ECC event's flag on the other bank's
+#       instance), CCV_MUT_ENG_ECC_ROW (its row from the read a stage
+#       behind), CCV_MUT_ENG_CCR_RL (ccv_rau_pca_mig's credit lost
+#       when a row lands the same cycle),
 #       CCV_MUT_ENG_WAKE_LATE (RAU's wake dropped from PCA's own),
 #       CCV_MUT_ENG_WAKE_NO_SKID (the skid's rows dropped from it),
 #       CCV_MUT_ENG_DIV_LATE (pca_div's div_in taken a cycle late) and
@@ -197,7 +201,8 @@ for m in CCV_MUT_ENG_NO_BUSY CCV_MUT_ENG_Q2_LATE CCV_MUT_ENG_Q2_EARLY CCV_MUT_EN
          CCV_MUT_ENG_SYN_BANK CCV_MUT_ENG_ECC_FIX_LATE CCV_MUT_ENG_WAKE_LATE CCV_MUT_ENG_WAKE_NO_SKID \
          CCV_MUT_ENG_DIV_LATE CCV_MUT_ENG_DONE_ORDER CCV_MUT_ENG_ERR_NO_UE CCV_MUT_ENG_ALERT_STALE \
          CCV_MUT_ENG_KILL_EARLY_ACK CCV_MUT_ENG_KILL_SENDS_DEAD CCV_MUT_ENG_KILL_NO_RESTART \
-         CCV_MUT_ENG_DWAKE_NO_MAP CCV_MUT_ENG_EWAKE_NO_ALERT CCV_MUT_ENG_ALERT_NO_HOLD; do
+         CCV_MUT_ENG_DWAKE_NO_MAP CCV_MUT_ENG_EWAKE_NO_ALERT CCV_MUT_ENG_ALERT_NO_HOLD \
+         CCV_MUT_ENG_ECC_BANK CCV_MUT_ENG_ECC_ROW CCV_MUT_ENG_CCR_RL; do
   caught=""
   if test/pca/cg-build.sh $u "$B/$u.$m" "$m" >"$B/$u.$m.build.log" 2>&1; then
     for f in "$R"/*.trace "$RK"/*.trace; do

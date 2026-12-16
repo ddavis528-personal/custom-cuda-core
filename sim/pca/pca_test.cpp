@@ -1974,9 +1974,9 @@ int main(int argc, char **argv) {
         if (!b.clean()) { std::printf("lead %u: %s\n", lead, firstFail(b).c_str()); return 1; }
       }
       // Restores: one with each kind of flip (one slice corrected, two
-      // slices, a ue at rows 0, 6 and 16), at K = 1 and at idle-R's K = 4;
-      // then four back to back (a queue of 3 behind the reader) from places
-      // of both banks' parities.
+      // slices, a ue at rows 0, 6 and 16, a ce at rows 1 and 3), at K = 1
+      // and at idle-R's K = 4; then four back to back (a queue of 3 behind
+      // the reader) from places of both banks' parities.
       // rr_csr: rr_ce's, then a CSR write raises the threshold past the
       // count with PCA idle, so ce_alert falls and its message goes alone,
       // led by its wake (pca_cru_err's alert term).
@@ -1985,7 +1985,11 @@ int main(int argc, char **argv) {
                           {"rr_csr", 5, 300, 0, false, 1, 200},
                           {"rr_ce_k4", 5, 300, 0, false, 4}, {"rr_ce2", 16, 3, 900, true, 1},
                           {"rr_ue0", 0, 130, 131, true, 1},  {"rr_ue6", 6, 130, 131, true, 1},
-                          {"rr_ue16", 16, 1000, 1023, true, 1}};
+                          {"rr_ue16", 16, 1000, 1023, true, 1},
+                          // A ce on rows 1 and 3, each read with the next
+                          // row right behind it: the ECC event's row is its
+                          // own (CCV_MUT_ENG_ECC_ROW).
+                          {"rr_ce_r1", 1, 300, 0, false, 1}, {"rr_ce_r3", 3, 700, 0, false, 1}};
       for (const Inj &j : injs) {
         if (!rst) break;
         open(j.name);

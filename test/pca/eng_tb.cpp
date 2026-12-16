@@ -19,7 +19,12 @@
 //   - each divergence state the model sends on ccv_pca_fet_mig in t, the
 //     same, its payload the RF's word for the restore's place;
 //   - each slice's ECC event the model records at s+4 (corrected, or ue),
-//     on the RTL's ece or eue in s+5 (an output flop), and none elsewhere.
+//     in ccv_common_err's form: the lead of the read's bank (ecl) in s+4,
+//     and in s+5 (output flops) the flag of that bank's instance of the
+//     slice (ecv), its ue (ecu), the read's address (eca) and a syndrome
+//     of the error's weight (ecs: odd for one bit, even and nonzero for
+//     two); no flag elsewhere, a lead only at the s+4 of a read of its
+//     bank, and a flag only the cycle after its bank's lead.
 // The SRAMs and the RFs are the macros' behaviour, driven by the RTL's own
 // ports: an SRAM read's word from two cycles on, held; an RF read's from
 // the next cycle on, held; the flips the model injects into a write (its X
@@ -148,6 +153,8 @@ struct Bench {
   std::map<uint64_t, RowMsg> snd;       // expected ccv_pca_rcu_mig sends
   std::map<uint64_t, Bits> fsnd;        // expected ccv_pca_fet_mig sends, their payload
   std::map<uint64_t, std::pair<unsigned, unsigned>> ev;   // ECC events at s+4: ce, ue masks
+  std::map<uint64_t, std::pair<unsigned, unsigned>> rdi;  // a read's s+4: its bank, address
+  unsigned ecl_last = 0;                // the RTL's ECC leads last cycle
   std::set<uint64_t> mcr;               // model cycles a ccv_pca_rcu_mig credit is counted
   std::map<uint64_t, std::vector<unsigned>> flips;   // a write's injected flips
   std::map<uint64_t, std::pair<unsigned, Bits>> rfw;  // RF writes: place, word
@@ -263,6 +270,8 @@ struct Bench {
   };
   std::array<Rx, 4> rx{};
   bool rx_on = false;
+  // ccv_rau_pca_mig's credit: the lead valid of the last clocked edge.
+  bool ccr_want = false;
   unsigned nwk = 0;   // valids checked against their channel's wake
   unsigned nlapse = 0;   // RAU wake cycles that lapsed with no command
   void wakeChk(Rx &r, bool wake, bool valid, const char *what) {
@@ -391,6 +400,7 @@ struct Bench {
       wakeChk(rx[2], dut->dowk_cp03h, dut->dov_cp03h, "pca_rau_mig_done wake lead");
       wakeChk(rx[3], dut->eowk_cp03h, dut->eov_cp03h, "pca_cru_err wake lead");
     }
+    chk("rau_pca_mig credit", dut->ccr_cp01h, ccr_want);
     if (t0 >= 0 && int64_t(cyc) >= t0) check(uint64_t(int64_t(cyc) - t0));
     if (mt >= 0) {
       qv.resize(size_t(mt) + 1);
@@ -438,6 +448,7 @@ struct Bench {
       }
     }
     if (en) {
+      ccr_want = dut->cv_cp00h != 0;
       dut->pca_core_clk = 1;
       eval();
     }
@@ -529,6 +540,7 @@ struct Bench {
       want_rce = 0xffu << (8 * rb);
       for (unsigned i = 0; i < kNSL; ++i)
         chk("sram read addr", getBits(dut->sad_cp02h, (rb * kNSL + i) * kAW, kAW), sramAddr(p, r));
+      rdi[t + 4] = {rb, sramAddr(p, r)};
       rd.erase(ri);
     }
     const uint32_t want_ce = we ? (0xffu << (8 * bank)) : 0;
@@ -612,14 +624,46 @@ struct Bench {
       if (a.first) chk("kill_ack_epoch", dut->kill_ack_epoch_cp03h, a.second);
       if (auto ai = ackv.find(t); ai != ackv.end()) (ai->second.first ? nack : nkill)++;
     }
-    // The ECC event flops, the cycle after s+4.
+    // The ECC events (ccv_common_err's form). The lead at s+4: a read of
+    // its bank there, and the bank of every event there.
+    const unsigned ecl = dut->ecl_cp03h;
+    {
+      auto li = rdi.find(t);
+      const unsigned rbank = li == rdi.end() ? 2u : li->second.first;
+      for (unsigned b = 0; b < 2; ++b)
+        if (ecl >> b & 1u) chk("ecc lead without a read of its bank", rbank, b);
+      auto ni = ev.find(t);
+      if (ni != ev.end() && (ni->second.first | ni->second.second)) {
+        chk("ecc event's read", li != rdi.end(), 1u);
+        if (li != rdi.end()) chk("ecc event's lead", ecl >> li->second.first & 1u, 1u);
+      }
+    }
+    // The payload, the cycle after s+4.
     auto ei = t ? ev.find(t - 1) : ev.end();
     const unsigned ce = ei == ev.end() ? 0 : ei->second.first, ue = ei == ev.end() ? 0 : ei->second.second;
-    chk("ecc corrected", dut->ece_cp03h, ce);
-    chk("ecc ue", dut->eue_cp03h, ue);
+    const unsigned ecv = dut->ecv_cp03h;
+    chk("ecc flag without its bank's lead", ecv & ~((ecl_last & 1u ? 0xffu : 0u) | (ecl_last & 2u ? 0xff00u : 0u)), 0u);
+    if (ce | ue) {
+      auto li = rdi.find(t - 1);
+      chk("ecc payload's read", li != rdi.end(), 1u);
+      const unsigned rb = li == rdi.end() ? 0 : li->second.first;
+      chk("ecc flag", ecv, (ce | ue) << (8 * rb));
+      chk("ecc ue", dut->ecu_cp03h & (ce | ue), ue);
+      if (li != rdi.end()) chk("ecc row", dut->eca_cp03h, li->second.second);
+      for (unsigned i = 0; i < kNSL; ++i) {
+        if (!((ce | ue) >> i & 1u)) continue;
+        const unsigned syn = unsigned(getBits(dut->ecs_cp03h, i * 9, 9));
+        chk("ecc syndrome nonzero", syn != 0, 1u);
+        chk("ecc syndrome weight (odd: one bit)", unsigned(__builtin_popcount(syn) & 1), (ce >> i) & 1u);
+      }
+    } else {
+      chk("ecc flag", ecv, 0u);
+    }
+    ecl_last = ecl;
     nce += ce != 0;
     nue += ue != 0;
     if (ei != ev.end()) ev.erase(ei);
+    rdi.erase(rdi.begin(), rdi.lower_bound(t));
   }
   bool pending() const {
     return !wr.empty() || !cr.empty() || !rd.empty() || !snd.empty() || !fsnd.empty() || !ev.empty() ||
