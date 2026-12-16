@@ -305,6 +305,8 @@ control dcu_bctl_fnk fixnokill
 # bench's model of k2's compare must catch it.
 test/dcu/cg-build.sh dcu_bctl_khd0 "$B/dcu_bctl_khd0" >"$B/dcu_bctl_khd0.build.log" 2>&1
 control dcu_bctl_khd0 khd0
+test/dcu/cg-build.sh dcu_bctl_wcki "$B/dcu_bctl_wcki" >"$B/dcu_bctl_wcki.build.log" 2>&1
+control dcu_bctl_wcki wckignored
 # The old-park store hold (MA rev 569 (4c), rev 467 (3)): dcu_park's old
 # bit holds every new store read on the bank until the entry's go; ignored,
 # the bench's model of the store waiter must catch the read that went.

@@ -133,6 +133,8 @@ case "$unit" in
     vl dcu_bctl "+define+CCV_CTL_BCTL_PARK_OLD_STORES" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bctl_khd0)  # the control build: khd tied to 0 (a check's line live in a writeback buffer not held: DI-245)
     vl dcu_bctl "+define+CCV_CTL_BCTL_KHD0" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_wcki)  # the control build: wck tied to 0 (dcu_park checks the wrong way for the booked write: MA rev 571 (4b))
+    vl dcu_bctl "+define+CCV_CTL_BCTL_WCK_IGNORED" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bstd|dcu_bstd_hi|dcu_bstd_dw)   # the store data; its controls: the highest free entry, a dropped store's entry
     case "$unit" in dcu_bstd_hi) d="+define+CCV_CTL_BSTD_HIGHEST" ;; dcu_bstd_dw) d="+define+CCV_CTL_BSTD_DROPWRITE" ;; *) d="" ;; esac
     vl dcu_bstd "--trace-max-width 16384 $d" "" "$PWD/rtl/common/ccv_common_array_scan.sv" "$PWD/rtl/macro/ccv_common_rf_1r1w.sv" \

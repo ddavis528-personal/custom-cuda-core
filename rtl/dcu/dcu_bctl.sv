@@ -118,6 +118,13 @@
 // A store read also waits while dcu_park holds an entry past its wait
 // (pold, MA rev 569 (4c), rev 467 (3)); bctl_old_store asserts none goes,
 // and CCV_CTL_BCTL_PARK_OLD_STORES lets it go (the model's park-old-stores).
+// The booked write's pin check (MA rev 571 (4b)): dcu_bord's bha, the
+// write's {set, way} at W - 2, flopped here by this module's own bh copy
+// (sgd's last) into keep copies, wck at W - 1, and dcu_park's answer (wpin)
+// at W. bctl_wpin_store asserts no booked write meets a pinned line (the
+// model holds a store on a parked line, dcu_pin_wait_store; the probe's
+// half, dcu_pin_wait_prb, comes with dcu_prb). CCV_CTL_BCTL_WCK_IGNORED
+// sends a fixed check, so the write's line is never the one checked.
 //
 // The reference is the DCU model's bank (sim/dcu/dcu_core.cpp, schedule()
 // and serveLook()), and test/dcu/bctl_tb.cpp holds this module to a value
@@ -335,6 +342,14 @@ module dcu_bctl #(
   // its wait blocks new store reads on this bank until its go; from a keep
   // copy of park's old_q, arrival 0.
   input  logic                   pold_cc04h,
+  // The booked write's pin check (MA rev 571 (4b)): its {set, way} at W - 2
+  // from dcu_bord's keep-copied flop (bha, arrival 0); the check to dcu_park
+  // at W - 1 (wck, set and way, from keep copies) and its answer at W (wpin,
+  // dcu_park's flop: the line is a parked answer's).
+  input  logic [WR+WWY-1:0]      bha_cc04h,
+  output logic [WR-1:0]          wck_set_cc04h,
+  output logic [WWY-1:0]         wck_way_cc04h,
+  input  logic                   wpin_cc04h,
   output logic                   pav_cc04h,
   output logic [WR-1:0]          ds_set_cc06h,
   output logic [WWY-1:0]         ds_way_cc06h,
@@ -377,6 +392,11 @@ module dcu_bctl #(
   localparam bit POS = 1'b1;       // the control build: old ignored (park-old-stores)
 `else
   localparam bit POS = 1'b0;
+`endif
+`ifdef CCV_CTL_BCTL_WCK_IGNORED
+  localparam bit WCKI = 1'b1;      // the control build: the write's line never checked (wck ignored)
+`else
+  localparam bit WCKI = 1'b0;
 `endif
 `ifdef CCV_CTL_BCTL_KHD0
   localparam bit KHD0 = 1'b1;      // the control build: khd tied to 0 (khd0)
@@ -3058,6 +3078,21 @@ module dcu_bctl #(
     if (ba_en_cc04h) bao_q_cc04h <= bwa_cc04h;
   end
   `CCV_ASSERT(bctl_ba_copy, !gb_q_cc04h || ba_q_cc04h == bao_q_cc04h)
+  // The pin check (MA rev 571 (4b)): loaded at W - 2 by bh's own copy, so
+  // wck names the booked write at W - 1 and dcu_park answers at W, the
+  // write's cycle (gb).
+  logic wck_en_cc04h;
+  assign wck_en_cc04h = sgd_q_cc04h[GAP-5];
+  (* keep *) logic [WR+WWY-1:0] wck_q_cc04h;    // the outputs'
+  (* keep *) logic [WR+WWY-1:0] wcki_q_cc04h;   // wck again, for the assertion
+  always_ff @(posedge dcu_core_clk) begin
+    if (wck_en_cc04h) begin
+      wck_q_cc04h  <= WCKI ? '0 : bha_cc04h;
+      wcki_q_cc04h <= bha_cc04h;
+    end
+  end
+  `CCV_ASSERT(bctl_wck_write, WCKI || !gb_q_cc04h || wcki_q_cc04h == ba_q_cc04h)
+  `CCV_ASSERT(bctl_wpin_store, !(gb_q_cc04h && wpin_cc04h))
   `CCV_ASSERT(bctl_ba_held, !gb_q_cc04h || ba_q_cc04h == bwa_cc04h)
   `CCV_ASSERT(bctl_wf_held, !(wf_en_cc04h && !wfg_en_cc04h) ||
               {wfa_q_cc04h, wsp_q_cc04h, wff_q_cc04h, wfb_q_cc04h} == {hse_cc04h, hwe_cc04h, hpe_cc04h, hfe_cc04h, hbe_cc04h})
@@ -3150,6 +3185,8 @@ module dcu_bctl #(
   assign xl_cc04h      = xl_q_cc04h;
   assign pav_cc04h     = av_q_cc04h;
   assign vck_set_cc04h = vck_q_cc04h;
+  assign wck_set_cc04h = wck_q_cc04h[WWY +: WR];
+  assign wck_way_cc04h = wck_q_cc04h[WWY-1:0];
   assign ds_set_cc06h  = arow_q_cc06h[WWY +: WR];
   assign ds_way_cc06h  = arow_q_cc06h[WWY-1:0];
   assign ds_rid_cc04h  = arid_q_cc04h;   // (held through D4: the next answer's D2 is D4 at the earliest)
