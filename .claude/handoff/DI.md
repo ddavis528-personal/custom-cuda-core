@@ -42,9 +42,14 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
-A00000000. DI-245 (DI tab rev 291, MA notified): khd source. bctl ties khd_cc04h 0; model drops a pf on
-   wb_lines_ too. Proposed: bctl flops dcu_wb's NWB=2 live lines, compares kpa at k2. Waits MA's (a) held =
-   wb alone, (b) port budget by MA. Inventory (subagent): no ccv_dcu top yet (phase 2d; pattern
+A00000000. DI-245: MA rev 568 ruled (held = wb alone; compare in bctl at k2; wbpa/wblv budget at
+   0.0 "by MA" authorized). BUILT in worktree $S/wkhd (branch di-khd, uncommitted): dcu_wb wkpa/wklv
+   keep copies + live bit (capture to send), bctl khd_q at k2 vs (* keep *) kpc_q copy, bench bin
+   pf_check_wb, control khd0 (fails, 117), wb bench lv model, model bin dcu_pf_drop_wb. NGD bctl 26.3
+   (ratchet 26.81; NGD-7 gone after the kpc copy). NEXT: CG (wb, bctl), run-rtl, commit, gate-push,
+   then DI-246 to MA (window: send-to-ack is mshr part 2; bctl victim flop deferred to EvictR; plus
+   park asks: free bit DI-156/161, wck source DI-158, MA rev 467 (3) old_cc09h).
+   Inventory (subagent): no ccv_dcu top yet (phase 2d; pattern
    rtl/rcu/ccv_rcu.sv), dcu_mon uninstantiated, no dcu_err.sv; bctl park go/hold/free ports not built;
    store path built; ds_og (DI-151) and ds_miss tied 0. no_nsd directed case: covered (control now
    caught by the data hazard itself at seed 6).
@@ -218,7 +223,7 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 (IN-18; the gate skill).
 
 ## Register bookmarks
-Now: MI 224, MA 567, AR 513, OA 663, TI 799, OI 576, DA 144, RA 214, RI 144, WA 167, IS 217, CP 169,
+Now: MI 224, MA 568, AR 513, OA 663, TI 799, OI 576, DA 144, RA 214, RI 144, WA 167, IS 217, CP 169,
 WI 117, PI 53, SW 31, IN 50, Conventions 24, DI 291. DI tab last row DI-245 (m8yvbw8rqgz.448964).
 Sweep 12-15 (read since): MI 221, MA 557, AR 513, OA 663, TI 784, OI 576, DA 144, RA 214, RI 143,
 WA 167, IS 217, CP 169, WI 117, PI 53, SW 31 (SWEEP-8 src 86671343e merged on main; DI rides SWEEP-9),
