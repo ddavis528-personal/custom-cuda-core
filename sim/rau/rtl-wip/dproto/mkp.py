@@ -2060,4 +2060,214 @@ for _a, _b in (
     assert s.count(_a) == 1, _a
     s = s.replace(_a, _b)
 
+
+# ---- step 97: the trio's wake level and its lead (re:PI-24)
+for _a, _b in (
+    ("  wire          rok_ca02h  = RESTORE & !bu_q_ca02h[1] & !dir0_ca02h & rcr_ca02h &\n                             !icap_ca02h;\n",
+     "  // re:PI-24 (WA rev 174; RAU tab rev 184): the trio's wake, one level from\n"
+     "  // the view: a PARKED context with both readies latched, or the cycle of\n"
+     "  // the direction-1 send it leads. It may lapse (a kill or P takes the\n"
+     "  // warp). A restore-allocate waits until it is CCV_WAKE_LAT - 1 cycles old,\n"
+     "  // so the trio's valid a cycle later trails the rise by CCV_WAKE_LAT.\n"
+     "  logic       wk_q_ca02h;    // the trio's wake level, last cycle\n"
+     "  logic [1:0] wag_q_ca02h;   // its age then, saturating at CCV_WAKE_LAT - 1\n"
+     "  wire          wpnd_ca02h  = d1v_ca02h | (RESTORE & !bu_q_ca02h[1] & (|(rdl_ca02h & qspd_ca02h)));   // D:now: the latched readies, the state at the cycle's start\n"
+     "  wire    [1:0] wage_ca02h  = (wpnd_ca02h & wk_q_ca02h) ? ((wag_q_ca02h == 2'd3) ? 2'd3 : wag_q_ca02h + 2'd1) : 2'd0;\n"
+     "`ifdef CCV_MUT_WAKE_NOLEAD   // run-rtl.sh's mutant: the restore-allocate does not wait for the wake's lead\n"
+     "  wire          wlead_ca02h = 1'b1;\n"
+     "`else\n"
+     "  wire          wlead_ca02h = wpnd_ca02h & (wage_ca02h >= 2'(ccv_params_pkg::CCV_WAKE_LAT - 1));\n"
+     "`endif\n"
+     "  wire          wk_en_ca02h = wpnd_ca02h | wk_q_ca02h;\n"
+     "  always_ff @(posedge rau_core_clk) begin\n"
+     "    if (rst_r02h) begin\n"
+     "      wk_q_ca02h <= 1'b0; wag_q_ca02h <= 2'd0;\n"
+     "    end else if (wk_en_ca02h) begin\n"
+     "      wk_q_ca02h <= wpnd_ca02h; wag_q_ca02h <= wage_ca02h;\n"
+     "    end\n"
+     "  end\n"
+     "  wire          rok_ca02h  = RESTORE & !bu_q_ca02h[1] & !dir0_ca02h & rcr_ca02h &\n                             !icap_ca02h & wlead_ca02h;\n"),
+    ):
+    assert s.count(_a) == 1, _a
+    s = s.replace(_a, _b)
+
+
+# ---- step 98: the trigger's free-pending bit from the rows (task #23). tad
+# read fpn = cfp_v, the view (~15 NGD from the rows), then tgw's bit. tad only
+# counts when the trigger is ACTIVE in the D view with nothing in flight on it
+# (isa_D & !tgif, which ifp_isa ties to ifm): then no decision's event (a
+# demote, free, activate, pick, bind) names it this cycle, its row is the
+# view's, ACTIVE, and only the takes can change its free-pending bit: an exit
+# sets it unless a demote's park take moved it to PARKED first, a migrate take
+# sets it when not dirty, a kill's start or end or an admission clears it.
+# Those are flops, so fps is shallow and tgw picks once. tfp_rows holds it to
+# the view's bit whenever tad reads it.
+for _a, _b in (
+    ("  wire          tad_ca02h    = isa_ca02h[tgw_q_ca02h] & !tgif_ca02h & !fpn_ca02h[tgw_q_ca02h];   // a warp decided last cycle is not ACTIVE now\n",
+     "  wire [NW-1:0] fps_ca02h    = (cfp_q_ca02h | (hts_ca02h & ~(htd_ca02h & {NW{!etdr_q_ca02h}})) | (htm_ca02h & {NW{!etmd_q_ca02h}})) &   // D:now\n"
+     "                               ~(hkd_ca02h | hke_ca02h | had_ca02h);   // D:now: an ACTIVE context's cfp_v, none of its decisions in flight\n"
+     "  `CCV_ASSERT(tfp_rows, !(isa_ca02h[tgw_q_ca02h] && !tgif_ca02h) || fps_ca02h[tgw_q_ca02h] == fpn_ca02h[tgw_q_ca02h])\n"
+     "  wire          tad_ca02h    = isa_ca02h[tgw_q_ca02h] & !tgif_ca02h & !fps_ca02h[tgw_q_ca02h];   // a warp decided last cycle is not ACTIVE now\n"),
+    ):
+    assert s.count(_a) == 1, _a
+    s = s.replace(_a, _b)
+
+
+# ---- step 100: the fallback victim's free-pending bit from the rows too
+# (task #23). fbbad read fpn = cfp_v. It counts only where fbe holds, so the
+# holder is ACTIVE in the D view (t1a), and any decision in flight on it
+# (ifk, or ifhas over the six kinds, which ifm decodes) makes fbbad 1 by its
+# own terms; otherwise step 98's argument gives fps == fpn. fps_rows holds it
+# for every ACTIVE context with nothing in flight.
+for _a, _b in (
+    ("fbbad_ca02h[u] = (|(t1h_q_ca02h[u] & (ifk_q_ca02h | fpn_ca02h))) |",
+     "fbbad_ca02h[u] = (|(t1h_q_ca02h[u] & (ifk_q_ca02h | fps_ca02h))) |"),
+    ("  `CCV_ASSERT(tfp_rows, ",
+     "  `CCV_ASSERT(fps_rows, ((fps_ca02h ^ fpn_ca02h) & isa_ca02h & ~ifm_q_ca02h) == '0)\n  `CCV_ASSERT(tfp_rows, "),
+    ):
+    assert s.count(_a) == 1, _a
+    s = s.replace(_a, _b)
+
+
+# ---- step 102: the batch waiter held one-hot (task #23). fbw_q took
+# enc32 of the oldest senior, and its only readers decode it (fbwoh) or copy
+# it to fbrw. Held one-hot, the encoder moves behind the flop into fbrw's
+# load. Every reader of fbwoh is gated by fbwv (head_in_batch, head_stable)
+# or by fq through fchg, so an empty waiter's all-zero row (it was bit 0)
+# changes nothing. fwh_oh holds the loaded row to one bit at most.
+for _a, _b, _n in (
+    ("  wire [WW-1:0] fwn_ca02h  = enc32(hdo_ca02h);",
+     "  wire [NW-1:0] fwh_ca02h  = hdo_ca02h;", 2),
+    ("  wire [WW-1:0] fwn_ca02h  = sany_ca02h ? enc32(hds_ca02h) : enc32(hdn_ca02h);",
+     "  wire [NW-1:0] fwh_ca02h  = sany_ca02h ? hds_ca02h : hdn_ca02h;\n"
+     "  `CCV_ASSERT(fwh_oh, (fwh_ca02h & (fwh_ca02h - NW'(1))) == '0)", 1),
+    ("  logic [WW-1:0]   fbw_q_ca02h, fbrw_q_ca02h;",
+     "  logic [NW-1:0]   fbwh_q_ca02h;   // the batch waiter, one-hot\n  logic [WW-1:0]   fbrw_q_ca02h;", 1),
+    ("fbwoh_ca02h[c] = fbw_q_ca02h == WW'(c);", "fbwoh_ca02h[c] = fbwh_q_ca02h[c];", 1),
+    ("fbw_q_ca02h <= '0;", "fbwh_q_ca02h <= '0;", 1),
+    ("fbw_q_ca02h <= fwn_ca02h;", "fbwh_q_ca02h <= fwh_ca02h;", 1),
+    ("fbrw_q_ca02h <= fbw_q_ca02h;", "fbrw_q_ca02h <= enc32(fbwh_q_ca02h);", 1),
+    ):
+    assert s.count(_a) == _n, _a
+    s = s.replace(_a, _b)
+assert "fbw_q_ca02h" not in s and "fwn_ca02h" not in s
+
+
+# ---- step 103: the trigger's decision with tad last (task #23). tad (the
+# trigger's warp ACTIVE, nothing in flight, no free pending: fps through
+# tgw's 32:1) entered at tk_ok, the root of the reason chain, and ABC kept it
+# there, under dmdt, fbon and dmdf. The chain is the same; each outcome is
+# its reason, before tad, ANDed with tad at the end.
+for _a, _b in (
+    ("""  wire          tk_ok_ca02h = trig_ca02h & !killing_ca01h & !dead_ca01h & tad_ca02h;
+  logic [1:0]   dct_ca02h [6];
+  logic         dmdt_ca02h;
+  always_comb begin
+    for (int i = 0; i < 6; i++) dct_ca02h[i] = 2'd0;
+    dmdt_ca02h = 1'b0;
+    if (trig_ca02h && (killing_ca01h || dead_ca01h)) dct_ca02h[5] = 2'd1;
+    else if (tk_ok_ca02h) begin
+      if (kpf_ca01h)        dct_ca02h[5] = 2'd1;
+      else if (capn_ca02h)  dct_ca02h[4] = 2'd1;
+      else if (!plokr_ca02h) dct_ca02h[3] = 2'd1;
+      else if (tc0r_ca02h)   dct_ca02h[0] = 2'd1;
+      else if (tc1d_ca02h)   dct_ca02h[1] = 2'd1;
+      else if (tnwd_ca02h)   ;   // only when a warp waits: no send, no count
+      else if (!cr5_ca02h)  dct_ca02h[2] = 2'd1;
+      else                  dmdt_ca02h = 1'b1;
+    end
+  end
+""",
+     """  wire          tkp_ca02h   = trig_ca02h & !killing_ca01h & !dead_ca01h;   // tk_ok less tad
+  wire          tk_ok_ca02h = tkp_ca02h & tad_ca02h;
+  logic [5:0]   dtp_ca02h;   // the reason a trigger takes, before tad
+  logic         dmdp_ca02h;  // the demote, before tad
+  always_comb begin
+    dtp_ca02h = '0;
+    dmdp_ca02h = 1'b0;
+    if (kpf_ca01h)        dtp_ca02h[5] = 1'b1;
+    else if (capn_ca02h)  dtp_ca02h[4] = 1'b1;
+    else if (!plokr_ca02h) dtp_ca02h[3] = 1'b1;
+    else if (tc0r_ca02h)   dtp_ca02h[0] = 1'b1;
+    else if (tc1d_ca02h)   dtp_ca02h[1] = 1'b1;
+    else if (tnwd_ca02h)   ;   // only when a warp waits: no send, no count
+    else if (!cr5_ca02h)  dtp_ca02h[2] = 1'b1;
+    else                  dmdp_ca02h = 1'b1;
+  end
+  logic [1:0]   dct_ca02h [6];
+  logic         dmdt_ca02h;
+  always_comb begin
+    for (int i = 0; i < 6; i++) dct_ca02h[i] = {1'b0, tad_ca02h & (tkp_ca02h & dtp_ca02h[i])};
+    if (trig_ca02h && (killing_ca01h || dead_ca01h)) dct_ca02h[5] = 2'd1;
+  end
+  assign dmdt_ca02h = tad_ca02h & (tkp_ca02h & dmdp_ca02h);
+"""),
+    ):
+    assert s.count(_a) == 1, _a
+    s = s.replace(_a, _b)
+
+
+# ---- step 104: the reason counts' sums in one packed net (task #23), so
+# build.sh can Shannon-expand them on tad: dct takes tad at its end, and dcf
+# takes it through dmdt and fbon, so the sum met tad twice.
+for _a, _b in (
+    ("  wire          dmdk_ca02h = !kpf_ca01h & !capn_ca02h & plokr_ca02h & cr5_ca02h;   // dcf's priority, passed\n",
+     "  wire          dmdk_ca02h = !kpf_ca01h & !capn_ca02h & plokr_ca02h & cr5_ca02h;   // dcf's priority, passed\n"
+     "  wire [11:0]   dcsp_ca02h = {2'(dct_ca02h[5] + dcf_ca02h[5]), 2'(dct_ca02h[4] + dcf_ca02h[4]), 2'(dct_ca02h[3] + dcf_ca02h[3]),\n"
+     "                              2'(dct_ca02h[2] + dcf_ca02h[2]), 2'(dct_ca02h[1] + dcf_ca02h[1]), 2'(dct_ca02h[0] + dcf_ca02h[0])};   // the counts' sums, packed\n"),
+    ("dcq_q_ca02h[i] <= dct_ca02h[i] + dcf_ca02h[i];", "dcq_q_ca02h[i] <= dcsp_ca02h[2*i +: 2];"),
+    ):
+    assert s.count(_a) == 1, _a
+    s = s.replace(_a, _b)
+
+
+# ---- step 105: the sy grant as one net (task #23), so build.sh can
+# Shannon-expand it on tad: dmd, syfr and act all read dmdt.
+for _a, _b in (
+    ("  logic [3:0]     esk_q_ca02h;   // the sy grant: demote, free, activate, admission\n",
+     "  logic [3:0]     esk_q_ca02h;   // the sy grant: demote, free, activate, admission\n"
+     "  wire [3:0]      eskn_ca02h = {dmd_ca02h, syfr_ca02h, act_ca02h, mcw_ca02h};   // its next\n"),
+    ("esk_q_ca02h  <= {dmd_ca02h, syfr_ca02h, act_ca02h, mcw_ca02h};", "esk_q_ca02h  <= eskn_ca02h;"),
+    ):
+    assert s.count(_a) == 1, _a
+    s = s.replace(_a, _b)
+
+
+# ---- step 108: the restore's migration cap with this cycle's take (tgv |
+# fbpot) as a late select: m + 1 reaches the cap iff m != 7 and m >= MIG_MAX - 1
+# (3-bit wrap kept), and with no take it is capn
+_o = """`else
+  wire [2:0]    infl0_ca02h = mgn0_ca02h + 3'(tgv_q_ca02h | fbpot_ca02h);
+  wire [2:0]    infl1_ca02h = mgn1_ca02h + 3'(tgv_q_ca02h | fbpot_ca02h);
+`endif
+  wire          icap0_ca02h = CONC ? (infl0_ca02h >= 3'(MIG_MAX)) : (infl0_ca02h != 3'd0);
+  wire          icap1_ca02h = CONC ? (infl1_ca02h >= 3'(MIG_MAX)) : (infl1_ca02h != 3'd0);
+  wire          icap_ca02h  = migx_ca02h ? icap1_ca02h : icap0_ca02h;
+"""
+assert s.count(_o) == 1, _o
+s = s.replace(_o, """  wire          icap0_ca02h = CONC ? (infl0_ca02h >= 3'(MIG_MAX)) : (infl0_ca02h != 3'd0);
+  wire          icap1_ca02h = CONC ? (infl1_ca02h >= 3'(MIG_MAX)) : (infl1_ca02h != 3'd0);
+  wire          icap_ca02h  = migx_ca02h ? icap1_ca02h : icap0_ca02h;
+`else
+  wire [2:0]    mgs_ca02h   = migx_ca02h ? mgn1_ca02h : mgn0_ca02h;
+  wire          icpt_ca02h  = (mgs_ca02h != 3'd7) & (CONC ? (mgs_ca02h >= 3'(MIG_MAX - 1)) : 1'b1);
+  wire          icap_ca02h  = (tgv_q_ca02h | fbpot_ca02h) ? icpt_ca02h : capn_ca02h;
+`endif
+""")
+
+
+# ---- step 110: the trigger's row as an AND-OR on the one-hot tgsd, the
+# in-flight compare kept by id (tgif)
+_o = "  wire          tad_ca02h    = isa_ca02h[tgw_q_ca02h] & !tgif_ca02h & !fps_ca02h[tgw_q_ca02h];"
+assert s.count(_o) == 1, _o
+s = s.replace(_o, "  wire          tad_ca02h    = (|(tgsd_ca02h & isa_ca02h & ~fps_ca02h)) & !tgif_ca02h;")
+
+
+# ---- step 112: the bind's find as one AND-OR (bw1 is cbpx's lowest bit,
+# one-hot or zero)
+_o = "(|cbpx_ca02h) & !(|(bw1_ca02h & kin_ca02h))"
+assert s.count(_o) == 1, _o
+s = s.replace(_o, "|(bw1_ca02h & ~kin_ca02h)")
+
+
 open(out, "w").write(s)

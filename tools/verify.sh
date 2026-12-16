@@ -92,9 +92,25 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+# Room for this run, before anything detaches or builds (Daniel,
+# 2026-12-16): gates ran out of disk partway, each failure read as whichever
+# section hit it first. tools/disk-preflight.py refuses a run the disk
+# cannot hold, from what earlier runs of its mode used, and names the
+# worktrees whose build/ could go (CCV_RECLAIM=1 clears the idle ones).
+DISKMODE=full
+[ "$CACHED" = 1 ] && DISKMODE=cached
+[ -n "$BASE" ] && DISKMODE=scoped
+[ -n "$ONLY$SKIP" ] && DISKMODE=partial
+python3 tools/disk-preflight.py check --mode "$DISKMODE" || exit 1
 # A long run never runs under its caller (tools/detach.sh; DA, 2026-11-13):
 # it detaches and returns; tools/gate-wait.sh waits for it.
 . "$(dirname "$0")/detach.sh"; ccv_detach "$0" ${CCV_ARGS[@]+"${CCV_ARGS[@]}"}
+# What the run uses: free space sampled until this shell exits, recorded
+# with the result (the next preflight's need) and shown in it.
+DISKLOG=${CCV_LOGDIR:-$HOME/ccv-logs}
+mkdir -p "$DISKLOG"
+DISKW="$DISKLOG/disk-watch-$$.json"
+python3 tools/disk-preflight.py watch --parent $$ --out "$DISKW" >/dev/null 2>&1 </dev/null &
 
 
 fail=0
@@ -128,6 +144,9 @@ fi
 run "build/ made by this Verilator" python3 tools/build-stamp.py
 run "another Verilator's build/ refused" python3 tools/build-stamp.py --selftest
 run "a fetched synthesis cache is checked before use" python3 tools/cache-fetch.py --selftest
+# The disk preflight refuses a run the disk cannot hold, reclaims only idle
+# worktrees, and the result names a run that ran out (Daniel, 2026-12-16).
+run "a run the disk cannot hold is refused before it starts" python3 tools/disk-preflight.py --selftest
 # OI's 5.020 miscompile (an if/else of two function calls in an always_ff),
 # frozen with its flop in both forms: the pinned Verilator must compile both
 # alike, and a planted difference must be caught (OI-40).
@@ -866,4 +885,9 @@ elif [ "$fail" = "0" ]; then
 else
   echo "  FAIL"
 fi
+# After the result line, which the parsers read as the next after "== result ==".
+python3 tools/disk-preflight.py report --watch "$DISKW" --logs "$LOGS"
+python3 tools/disk-preflight.py record --mode "$DISKMODE" --watch "$DISKW" \
+  --result "$([ "$fail" = 0 ] && echo pass || echo fail)"
+rm -f "$DISKW"
 exit $fail

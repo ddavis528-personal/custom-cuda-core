@@ -165,7 +165,8 @@ module miu_rsp #(
   always_ff @(posedge miu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- 12: the rsp valids, this module's own lead (CG-5) -----------------
   // Two (* keep *) copies: rq for the control, rql for the lane map's
@@ -372,7 +373,8 @@ module miu_rsp #(
   // The payload a slot, open when a response lands on a lookup slot its
   // memop may own; the valid while it is set or was.
   logic [NS-1:0] dv_q_cm13h;
-  wire dv_en_cm12h = (|rq_q_cm12h) || (|dv_q_cm13h) || rst_r01h;
+  logic dv_en_cm12h;
+  assign dv_en_cm12h = (|rq_q_cm12h) || (|dv_q_cm13h) || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
     if (dv_en_cm12h) begin
       if (rst_r01h) dv_q_cm13h <= '0;
@@ -384,7 +386,8 @@ module miu_rsp #(
   // A pass on any lookup slot may send on slot a, so the payload opens on
   // any response.
   for (genvar a = 0; a < NS; a = a + 1) begin : g_sl
-    wire py_en_cm12h = pe_q_cm12h[a];
+    logic py_en_cm12h;
+    assign py_en_cm12h = pe_q_cm12h[a];
     logic [NL-1:0]    am_q_cm13h;
     logic [GW-1:0]    pd_q_cm13h;
     logic [OW-1:0]    pp_q_cm13h;
@@ -431,7 +434,8 @@ module miu_rsp #(
   // when its response lands (only then can its pass yield).
   logic [NS-1:0]     yv_q_cm13h;
   logic [NS*RTW-1:0] yt_q_cm13h;
-  wire y_en_cm12h = (|rq_q_cm12h) || (|yv_q_cm13h) || rst_r01h;
+  logic y_en_cm12h;
+  assign y_en_cm12h = (|rq_q_cm12h) || (|yv_q_cm13h) || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
     if (y_en_cm12h) begin
       if (rst_r01h) yv_q_cm13h <= '0;
@@ -439,7 +443,8 @@ module miu_rsp #(
     end
   end
   for (genvar k = 0; k < NS; k = k + 1) begin : g_yt
-    wire yt_en_cm12h = rq_q_cm12h[k];
+    logic yt_en_cm12h;
+    assign yt_en_cm12h = rq_q_cm12h[k];
     always_ff @(posedge miu_core_clk) begin
       if (yt_en_cm12h) yt_q_cm13h[k*RTW +: RTW] <= ht_cm12h[k*RTW +: RTW];
     end

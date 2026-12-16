@@ -1,3 +1,4 @@
+- Task #5 (ccv_rau) carries WI-71 (re:TI-823): merge 14cf37c89 or its SWEEP; csr_valid -> ccv_common_csr_hdr -> rau_kill csrv_ca00h; rau_kill drops BLK_ID/CG_CTRL (OWN words 4..63 only); kill_tb header checks and CCV_MUT_CSR_OLD_LIMIT move to TI's bench.
 # WI open work (tier 2; moved word for word from WI.md)
 
 ## Open work, most urgent first

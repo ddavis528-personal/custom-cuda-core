@@ -47,3 +47,12 @@
   WI, RH, RA, IS, DI, OA. Pre-check: lint 0, pca_stats 48/3. Row at SW
   rev 32, no notices. Route 1 (SWEEP-8's, run 12-15 before the sweep) rang
   DI, MI, OI, PI, RA, RI, TI, WA, WI; none stuck. Relayed DI-229 to RI.
+- **SWEEP-10 (12-15, regular).** Release f8b483e25 from fe58036b0, PASS
+  first try; tag local only. Merged RA 4, IS 6, WA 2, DI 2, WI 3, OA 11,
+  RH 1, PI 10, MA 5, IN 14, AR 19. Dropped on rtl/v95-ratchet.json
+  conflicts: TI x2 (16, same work), RI 5; each owner merges origin/release.
+  Pre-check: lint 0, pca_stats 48/3; lint on the sweep HEAD 0. Carries
+  IN's SW-12 fix 81759a8ff. Row at SW rev 34 with SW-12 closed and SW-13
+  raised (route rings tab-less RH), notice to IN. Route 3 rang AR, IS, MA, OA,
+  TI, WA, WI; none stuck; 71 waiting. Daniel set SW's window to 150k
+  (120k was too tight); installed and --check passes.

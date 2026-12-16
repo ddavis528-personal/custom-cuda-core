@@ -872,6 +872,10 @@ struct Config {
   /// OI-80's liveness rule's control (OA's rev 244): the split gives the
   /// warp first in rotation no part of the pool for its head's need first.
   bool inject_no_first_need = false;
+  /// OA 652's control (OI-371): a restore that drops a split holding an
+  /// allowance leaves the rotation where it was, so the rotation's slot
+  /// loses its turn.
+  bool inject_no_rr_stepback = false;
   /// OI-114's control (OA's rev 334): the split's floor term keeps the
   /// names the slot's own take in the split cycle wrote.
   bool inject_floor_pre_take = false;
@@ -2345,6 +2349,12 @@ public:
   unsigned ckptGpr(unsigned s, unsigned c, unsigned a) const { return slot_[s].ckpt[c].gpr[a]; }
   unsigned ckptPred(unsigned s, unsigned c, unsigned a) const { return slot_[s].ckpt[c].pred[a]; }
   unsigned slots() const { return unsigned(slot_.size()); }
+  /// Rename's rotation, and slot si's OI-80 wait so far (unit cases).
+  unsigned rrRename() const { return rr_rename_; }
+  unsigned shareWait(unsigned si) const { return si < share_wait_.size() ? share_wait_[si] : 0; }
+  unsigned splitPool(unsigned r) const { return r < 4 ? split_pool_[r] : 0; }
+  /// The split registered for the next cycle (fits_stale 6), slot si's allowance of credit r.
+  unsigned shareReg(unsigned si, unsigned r) const { return si < share_reg_.size() && r < 4 ? share_reg_[si][r] : 0; }
   /// The producer map, for test/ooe/prodmap_tb.cpp: name n's RS entries
   /// (k 0 the main one, 1 a masked load's copy) or kNoEntry, and the
   /// GPR names there are (rows by positions).

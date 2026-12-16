@@ -29,8 +29,9 @@
   input  logic [4:0] dcu_mwake_id,
   input  logic cru_twake_valid,
   input  logic [4:0] cru_twake_id,
-  input  logic [48:0] csr_req,
-  output logic [32:0] csr_rsp,
+  input  logic csr_valid,
+  input  logic [38:0] csr_req,
+  output logic [33:0] csr_rsp,
   output logic csr_credit,
   // ooe -> syu
   input  logic ooe_syu_bar_valid,

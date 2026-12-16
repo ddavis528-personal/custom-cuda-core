@@ -125,3 +125,42 @@ that moved to the next sweep, as `--skip` would. While it
 waits the session is active, so the container stays. Calls between these
 tools, CI, and `CCV_FOREGROUND=1` run in place; `tools/check-detach.sh`
 holds it, with controls.
+
+## Disk: the preflight, the watch and the record (Daniel, 2026-12-16)
+
+Gates ran out of disk partway, again and again, and each failure read as
+whichever section hit it first ("likely memory or disk"). Nothing asked
+before a run whether the disk held it: `cache-fetch.py` skips a fetch it has
+no room for and `ccache_size()` keeps headroom when it raises ccache's
+limit, but each protects only itself. On 2026-12-16 a push gate started
+with 6.9 GB free beside 21 GB of stale worktrees' `build/`.
+
+`tools/disk-preflight.py check --mode <full|scoped|cached|partial>` runs
+first in `verify.sh`, `gate-push.sh`, `daily-sweep.sh` and
+`make-release.sh`, before each detaches, so a refusal reaches the caller
+at once, exit 1; `verify.sh` checks again inside gate-push, after regen and
+the cache fetch. Free space is statvfs's `f_bavail`, df's Avail: in a cloud
+container the session's remaining allowance, whatever Used says. A run of a
+mode needs the most any of its mode's last 10 recorded runs used, x 1.1,
+never under half the mode's default, plus `CCV_DISK_MARGIN_GB` (2); with no
+record, the default: full 25 GB (DA, 2026-11-09: a full gate's build/
+peaked near 25 GB), else 20. `CCV_DISK_NEED_GB` sets it outright (the
+fixtures' 0). Refused, it lists this repository's other worktrees' `build/`
+(all but `compiler` and `compiler.git`) by size, each idle or in use (a
+live process's cwd inside it); `CCV_RECLAIM=1` (`--reclaim`) clears the
+idle ones and checks again. It never touches one in use, nor its own
+worktree's `build/`. In CI it reports and passes.
+
+After the detach, `verify.sh` starts `disk-preflight.py watch`, which samples
+free space every 10 s until the run's shell exits. Under the result line
+(never on it: the parsers read the line after `== result ==`) the run prints
+`disk: used N GB at peak, M GB free at the low point`, and `OUT OF DISK`
+when the low point fell under 0.5 GB or a section's log says `No space left
+on device`; then it appends the run to `$CCV_LOGDIR/disk-use.jsonl` (mode,
+GB used, low point, result), which the next check reads. `gate-summary.py`
+prints the disk line second, after the result, with "read the failures
+below as the disk's first" when it ran out. `disk-preflight.py --selftest`
+(in the toolchain section) holds the refusal, the record, the reclaim (idle
+only, compiler kept), the report, gate-summary's line and the four entry
+points' wiring, each against a mutant that fails it.
+
