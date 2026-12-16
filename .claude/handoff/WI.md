@@ -29,6 +29,10 @@ approved). Wake only on notices or Daniel.
 - WI/history.md: Earlier, Older, Register state (grep only).
 
 ## Next, in order (newest first)
+- rau_ctx steps 98-105 (85b1057c0; gate-push pending or done, check the
+  log): flop-flop 28.0 -> 25.9. Detail in WI/rtl-state.md. Pushed before it:
+  a17b9aec6 (SCOPED PASS), rau_ctx in CCV-L30/L31 form (build.sh, hoist.py).
+  Next for #23: hpk/esdm/fm_want/ifv paths, then the move to rtl/rau.
 - Pushed 21229d2a8 (SCOPED PASS; tip of ccr-5f99894c-6m6fgl): TI-818, the
   6-bit CSR word in rau_kill + kill_tb (csr_req {word, data, we}, word
   compares, err past word 34), merging TI's 25383a7e1; re:PI-27 citations in

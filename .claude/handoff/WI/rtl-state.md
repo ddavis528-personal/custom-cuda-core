@@ -1,6 +1,26 @@
 # WI RTL in flight (tier 2; moved word for word from WI.md)
 
 ## RTL in flight (most urgent)
+- rau_ctx timing (task #23), at 85b1057c0 (steps 98-105): flop-flop 25.9
+  under Yosys 0.71 (was 28.0 at a17b9aec6). ABC noise is about +-3 a step,
+  so judge a step by whether its target path leaves the top list.
+  Pipeline (build.sh): mkp.py (steps 1-105) -> mkd.py (D view) ->
+  split-decl-init -> shannon.py (pick on pkon, then pick_w1 on wpnd; dcsp,
+  act1, eskn on tad) -> hoist.py. shannon.py copies an output's cone with a
+  var tied to 1/0 and muxes it last; logic-equivalent.
+  fps (step 98) is an ACTIVE context's free-pending bit from rows and takes;
+  fps_rows asserts fps == fpn for every ACTIVE context with nothing in flight
+  (live: dropping cfp_q fires it at cycle 255). Its migrate-take term is
+  never exercised (no migrate take meets such a context in the bench).
+  fbw is held one-hot (fbwh_q, step 102; ctx_tb checks the set bit's index).
+  Top now: hpk_q 25.9 (bb_u_dm_want), esdm_q 25.9 (tgw), bb_u_fm_want 25.5
+  (ifv), ifv_q[2] 25.2 (etdr), c1pbq 25.1 (ifi), wanted_D 24.8.
+  Inputs over 12: kph 23.2, kwait/kend 20.4, pt 20.0, kkind 19.9, kv 19.2,
+  adm_s 18.8 (WA budgets these at the move). Output rf 13.6.
+  Dropped: mkp-tried98.py (select-first view), mkp-tried106-107.py (sdm and
+  ifv's next on tad: 27.2, 28.7).
+  Time: `PATH=$PWD/tools/shim:$PATH python3 sim/rau/rtl-wip/dproto/time.py
+  sim/rau/rtl-wip/rau_ctx.sv build/dproto`; trace.py / trace2.py as before.
 - rau_ctx (task #4): design note sim/rau/notes/ctx-design.md. WA ruled
   re:WI-61 (WA tab c7e32865-f040 rev 124): Q2 msel from rau_admit, Q3(b)
   frees at kend's end (kend's cycle a kill), Q4 CSR 0x24 into RTL+model,
