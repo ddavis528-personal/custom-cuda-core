@@ -261,7 +261,7 @@ esac
 if [ "$fail" = 0 ]; then
   echo "check-pca-formal: pca_div proved (9 properties, PDR or k-induction, full parameters); 3 controls and 5 witnesses fail as they must;" \
        "pca_eng step 1 proved (4 properties with pca_eng's own assertions, its credit registers' included, and 8 helpers, together, k-induction, 4 warps); 4 controls and 6 witnesses fail as they must;" \
-       "pca_eng's decode proved (4 properties and 5 helpers, together, restores and credits free, k-induction 7 frames), its double-error stop by the code check (every word of a slice); 3 controls and 2 witnesses fail as they must"
+       "pca_eng's decode proved (4 properties and 6 helpers, together, restores and credits free, no kill, k-induction 7 frames), its double-error stop by the code check (every word of a slice); 3 controls and 2 witnesses fail as they must"
 else
   echo "check-pca-formal: FAIL"
 fi

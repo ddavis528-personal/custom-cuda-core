@@ -31,6 +31,11 @@
 //                eng_d_bound, eng_t_room, eng_w16_once), with h_map: the
 //                map, tail and pick idle, and each landed row 16 in one
 //                place (a slot, the write, or r16).
+//   no kill      ccv_rau_pca_kill's valid is held low (assumed): the
+//                shadow writes every row it lands. The kill (a dead row
+//                dropped from its slot, the read pipe or the skid, the
+//                reader's restart and the ack) is the value bench's:
+//                run-rtl.sh's kill traces and its three kill mutants.
 // Under them, for all time (k-induction on every assertion at once, with
 // the helpers below; none holds inductively alone):
 //   write_place  a write goes to its row's bank and address at the place
@@ -79,6 +84,9 @@ module fv_eng #(
   input logic             dinv, docr,  // pca_div's div_in and RAU's done credit, held low
   input logic             eocr,        // CRU's pca_cru_err credit, held low
   input logic             cea,         // ce_alert's level, free
+  input logic             kv,          // the kill's valid, held low
+  input logic [NW-1:0]    km,          // the kill's mask and epoch, free
+  input logic [1:0]       ke,
   input logic [WW-1:0]    dinw,
   input logic [NW-1:0]    dinh,
   input logic             rwk         // RAU's wake: no proved property reads the wakes
@@ -139,7 +147,12 @@ module fv_eng #(
     .eov_cp03h    (),
     .eop_cp03h    (),
     .eocr_cp01h   (eocr),
-    .cea_cp01h    (cea)
+    .cea_cp01h    (cea),
+    .kv_cp00h     (kv),
+    .km_cp01h     (km),
+    .ke_cp01h     (ke),
+    .kill_ack_cp03h       (),
+    .kill_ack_epoch_cp03h ()
   );
 
   // ---- The environment -------------------------------------------------------
@@ -176,6 +189,11 @@ module fv_eng #(
   always @(posedge clk) assume (!dinv && !docr);                  // no div_in, no done credit
   always @(posedge clk) assume (!eocr);                           // no pca_cru_err credit back
 `endif
+  // No kill, in the decode miter too: a kill only bubbles the read decision
+  // (kbb), never the decode of a read issued, and the miter's helpers are
+  // not inductive with it free. The kill is the RTL bench's (run-rtl.sh,
+  // lock-step with the model, the KILL_* mutants).
+  always @(posedge clk) assume (!kv);                             // no kill
   always @(posedge clk) if (rq) assume (rr <= WR'(16));            // rows
   // A warp's row 16 lands once: step 1 demotes a warp once, and with div_in
   // low its demotion never closes, so RCU never starts a second.
@@ -369,6 +387,10 @@ module fv_eng #(
   `CCV_ASSERT(h_table, tbl_ok)
   `CCV_ASSERT(h_leads, dut.rl_cp01h == rq && dut.cl_cp01h == cq && dut.rst_cr01h_n && dut.rstd_cr02h_n)
   `CCV_ASSERT(h_noread, dut.qv_cp02h == '0 && !dut.v1_cp02h && !dut.v2_cp02h && !dut.v3_cp02h && !dut.v4_cp02h)
+  // No kill (kv held low): its lead, capture and bubble idle, no warp dead,
+  // and no held row's slot marked dead.
+  `CCV_ASSERT(h_nokill, !dut.kl_cp01h && !dut.kmv_cp02h && !dut.kbb_cp02h && !dut.kbbo_cp02h &&
+                        dut.dm_cp02h == '0 && (dut.sdk_cp02h & dut.sv_cp02h) == '0)
   `CCV_ASSERT(h_credits, cr + qn + WN'(rq) + WN'(rcr) == WN'(NS) && dut.u_rcr.g_owed.owed_q == '0)
 `ifndef FV_READ
   // Step 3b's state with no div_in and no restore: nothing closes, nothing
@@ -470,6 +492,8 @@ module fv_eng #(
                             dut.b1oko_cp02h == dut.b1ok_cp02h && dut.rzo_cp02h == dut.rz_cp02h &&
                             dut.fpo_cp02h == dut.fp_cp02h && dut.fvqo_cp02h == dut.fvq_cp02h &&
                             dut.fnzo_cp02h == dut.fnz_cp02h)
+  // No kill (kv held low): its lead, capture and the read's bubble idle.
+  `CCV_ASSERT(h_nokill_dec, !dut.kl_cp01h && !dut.kmv_cp02h && !dut.kbb_cp02h && !dut.kbbo_cp02h)
   `CCV_ASSERT(h_bank_dec, (!rv1 || dut.t1b_cp02h == rb1) && (!rv2 || dut.t2b_cp02h == rb2))
   `CCV_ASSERT(h_word_dec, (!rv3 || dut.w3_cp02h == x3) && (!rv4 || dut.w4_cp02h == x4))
   `CCV_ASSERT(h_syn_dec, !rv4 || (dut.syn_cp02h == xsyn && dut.pde_cp02h == (|xpde)))

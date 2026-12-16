@@ -316,6 +316,8 @@ private:
   /// Control pca-kill-keeps-late: killed warps whose late row was kept, which
   /// holds the kill's ack back as a filed context would.
   uint32_t kept_late_ = 0;
+  bool quiet_q_ = false;
+  bool dead_pop_ = false;    ///< a killed row left the skid this cycle (B1 counts it)     ///< the union was quiet last cycle: the kill clears now (the ack)
   long parks_ = 0;                  ///< demotion commands taken, for the inject
 
   // Demotion.

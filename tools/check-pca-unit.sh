@@ -5,7 +5,7 @@
 # here. PI raises MIN with its tests; a drop below it is a lost test.
 set -uo pipefail
 cd "$(dirname "$0")/.."
-MIN=57
+MIN=58
 say() { printf '  %-52s %s\n' "$1" "$2"; }
 mkdir -p build/pca
 log=build/pca/pca-test.log

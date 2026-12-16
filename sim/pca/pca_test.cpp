@@ -85,6 +85,7 @@ struct Bench : Hooks {
   std::map<uint64_t, Kill> kills;
   bool ack = false;
   uint64_t ack_t = 0;
+  unsigned ack_epoch = 0;   // the epoch the ack carries: the latest kill's
   uint32_t killed = 0;
   // What came out.
   struct Sent { uint64_t t; RowMsg r; };
@@ -272,10 +273,12 @@ struct Bench : Hooks {
       rcu_dead |= in.kill->mask;
       ack = false;
       killed |= in.kill->mask;
+      ack_epoch = in.kill->epoch;
     }
     if (!ack && core.killQuiet() && !kills.empty() && t > kills.begin()->first) {
       ack = true;
       ack_t = t + 1;
+      if (rtrace) std::fprintf(rtrace, "Y %llu %u\n", (unsigned long long)ack_t, ack_epoch);
       if (!homeFor(killed, t)) benchFail("kill acked with a killed warp's credit out");
       killed = 0;
     }
@@ -297,17 +300,21 @@ struct Bench : Hooks {
   }
   void run(uint64_t n) { for (uint64_t i = 0; i != n; ++i) step(); }
   // R <land> <warp> <row> <32 words, lane 0 first>; C <land> <warp> <dir>
-  // <place> at the command's take; K <kill_valid> <mask>; W <t> <warp> <row>
+  // <place> at the command's take; K <kill_valid> <mask> <epoch>; W <t> <warp> <row>
   // <place> at a write's ce, then X <t> <bit>... for the flips injected into
   // it; B <t> <warp> <row> <place> at a read's ce; L <t> a ccv_pca_rcu_mig
   // credit landing (the model's t: COMB counts it in t); S <t> <warp> <row>
   // <32 words> a row sent; F <t> <warp> a divergence state sent; E <t> <warp>
   // <row> <slice << 1 | ue> a slice's ECC event at s+4; D <t> <warp> <place>
   // <17 words> a divergence state written to the RF; O <t> <warp> <dir> <ue>
-  // a done sent (under R11, Config::r11, which the row traces run with).
+  // a done sent (under R11, Config::r11, which the row traces run with); A
+  // <t> <level> ce_alert's change; Q <t> <ue> <alert> <warp> a
+  // ccv_pca_cru_err send; P <t> <warp> <row> a dead row dropped from its
+  // slot, its credit back; Y <t> <epoch> kill_ack high on the wire from t,
+  // until the next kill's mask.
   void rowTraceCycle(const In &in, const Out &out) {
     const auto T = (unsigned long long)t;
-    if (in.kill_valid) std::fprintf(rtrace, "K %llu %08x\n", T, kills[t].mask);
+    if (in.kill_valid) std::fprintf(rtrace, "K %llu %08x %u\n", T, kills[t].mask, kills[t].epoch);
     for (auto &[at, r] : rx_row)
       if (at == t) {
         std::fprintf(rtrace, "R %llu %u %u", T, r.warp, r.row);
@@ -318,6 +325,7 @@ struct Bench : Hooks {
       std::fprintf(rtrace, "C %llu %u %u %u\n", (unsigned long long)cmds.front().first, in.cmd->warp, in.cmd->dir,
                    in.cmd->place);
     if (in.rcu_cred_landing) std::fprintf(rtrace, "L %llu\n", T);
+    if (out.take_row && out.drop_row && in.row) std::fprintf(rtrace, "P %llu %u %u\n", T, in.row->warp, in.row->row);
     for (; rtr_ev < evs.size(); ++rtr_ev) {
       const Event &e = evs[rtr_ev];
       const auto E = (unsigned long long)e.t;
@@ -539,14 +547,25 @@ Bench deadStateRun(const char *brk) {
   return b;
 }
 
-TEST(r10_dead_state_dropped) {
-  Bench b = deadStateRun("");
+/// The late state's checks, a failure's text or "": the control below must fail them.
+std::string deadStateChecks(const Bench &b) {
   if (!b.clean()) return firstFail(b);
   bool dropped = false;
   for (const Event &e : b.evs) dropped = dropped || (e.ev == Ev::KillDrop && e.a == 5 && e.b == kDropDiv && e.t == 60);
   EXPECT(dropped, "the killed warp's state dropped as it landed");
+  // WA re:PI-26 (4): a late state, landing after PCA's ack (no dlead/dcap),
+  // is still dropped: the dead mask holds past the ack.
+  EXPECT(b.ack && b.ack_t < 60, "the ack before the late state lands");
   EXPECT(b.evTimes(Ev::Div, 5).empty(), "nothing written to the RF");
   EXPECT(b.fet_cred == kDepth && b.rx_div.empty(), "FET's credit back");
+  return "";
+}
+
+TEST(r10_dead_state_dropped) { return deadStateChecks(deadStateRun("")); }
+
+TEST(control_pca_dead_clears_at_ack) {
+  EXPECT(!deadStateChecks(deadStateRun("pca-dead-clears-at-ack")).empty(),
+         "control pca-dead-clears-at-ack went unnoticed");
   return "";
 }
 
@@ -1836,10 +1855,17 @@ int main(int argc, char **argv) {
       const std::string scope = argv[++i];
       // "restore" adds the restores, at COMB's credit loop (the RTL's
       // sender), with ECC flips and restores back to back directed.
-      if (scope != "demote" && scope != "restore") { std::printf("row-trace: unknown scope %s\n", scope.c_str()); return 2; }
-      const bool rst = scope == "restore";
+      // "kill" is restore's with the kill: the random runs take one (two in
+      // three seeds), and the directed kills below sweep its cycle.
+      if (scope != "demote" && scope != "restore" && scope != "kill") {
+        std::printf("row-trace: unknown scope %s\n", scope.c_str());
+        return 2;
+      }
+      const bool kill = scope == "kill", rst = scope == "restore" || kill;
       // Every row trace runs under R11 (PI-25): pca_eng's done decides from flops.
-      const unsigned opts = kRandR11 | (rst ? kRandNoKill | kRandRx | kRandComb : kRandDemoteOnly | kRandNoKill | kRandRx);
+      const unsigned opts = kRandR11 | (kill  ? kRandRx | kRandComb
+                                        : rst ? kRandNoKill | kRandRx | kRandComb
+                                              : kRandDemoteOnly | kRandNoKill | kRandRx);
       unsigned files = 0;
       auto open = [&](const std::string &name) {
         g_rtrace = std::fopen((dir + "/" + name + ".trace").c_str(), "w");
@@ -1965,6 +1991,99 @@ int main(int argc, char **argv) {
           std::fclose(g_rtrace);
           if (!b->clean()) { std::printf("%s: %s\n", pk.name, firstFail(*b).c_str()); return 1; }
         }
+      }
+      if (kill) {
+        // The directed kills, each at the RTL's configuration: a check the
+        // model must pass before its trace is kept.
+        auto keep = [&](const std::string &name, auto &&setup, uint64_t cycles) {
+          Config c;
+          c.rx = true;
+          c.comb = true;
+          c.r11 = true;
+          open(name);
+          Bench b(c);
+          b.rtrace = g_rtrace;
+          setup(b);
+          b.run(cycles);
+          std::fclose(g_rtrace);
+          if (!b.clean()) { std::printf("%s: %s\n", name.c_str(), firstFail(b).c_str()); std::exit(1); }
+          if (!b.ack) { std::printf("%s: no ack\n", name.c_str()); std::exit(1); }
+        };
+        // A demotion killed as its rows land, at each phase of the kill
+        // against them (the bubble, the receive stage, the drop at the
+        // head), another warp's demotion alongside.
+        for (uint64_t kv : {3ull, 5ull, 6ull, 7ull, 9ull, 12ull, 16ull, 19ull, 21ull})
+          keep("kd_" + std::to_string(kv), [&](Bench &b) {
+            b.demote(9, 6, 0, 0, 3);
+            b.demote(4, 2, 2, 4, 9);
+            b.kill(kv, 1u << 9, 1 + unsigned(kv % 3));
+          }, 120);
+        // Two restores in flight, the first killed from its command's
+        // landing through its reads, the pipe, the skid and its sends.
+        for (uint64_t kv = 58; kv <= 82; kv += kv < 70 ? 1 : 4)
+          keep("kr_" + std::to_string(kv), [&](Bench &b) {
+            b.demote(3, 2, 0, 0, 3);
+            b.demote(5, 9, 20, 20, 23);
+            b.restore(3, 2, 60);
+            b.restore(5, 9, 61);
+            b.kill(kv, 1u << 3, 2);
+          }, 200);
+        // The queued restore killed (the queue's drop), and both.
+        for (uint32_t m : {1u << 5, 1u << 3 | 1u << 5})
+          keep(m == 1u << 5 ? "kq" : "kq_both", [&](Bench &b) {
+            b.demote(3, 2, 0, 0, 3);
+            b.demote(5, 9, 20, 20, 23);
+            b.restore(3, 2, 60);
+            b.restore(5, 9, 61);
+            b.kill(63, m, 3);
+          }, 200);
+        // A parked warp killed: its forced restores land after the ack and
+        // at the mask, dropped at landing (the dead mask).
+        keep("kdead_cmd", [&](Bench &b) {
+          b.demote(3, 5, 10, 10, 13);
+          b.kill(100, 1u << 3, 1);
+          b.restore(3, 5, 150);
+          b.restore(3, 5, 160);
+        }, 220);
+        keep("kdead_cmd_mask", [&](Bench &b) {
+          b.demote(3, 5, 10, 10, 13);
+          b.kill(100, 1u << 3, 1);
+          b.restore(3, 5, 101);
+        }, 160);
+        // The divergence state against the mask: dropped landing with it,
+        // and written a cycle before it (its din late, the place freed).
+        // The state lands at L = 12 (killAroundState), the mask at L - 1 to
+        // L + 2.
+        for (uint64_t at : {11ull, 12ull, 13ull, 14ull})
+          keep("kdiv_" + std::to_string(at), [&](Bench &b) {
+            b.demote(5, 1, 10, 12, 12);
+            b.kill(at - 1, 1u << 5, 2);
+          }, 120);
+        // A demotion closing as the kill lands: its done dropped.
+        for (uint64_t kv = 20; kv <= 26; ++kv)
+          keep("kdone_" + std::to_string(kv), [&](Bench &b) {
+            b.demote(5, 1, 0, 0, 3);
+            b.kill(kv, 1u << 5, 1);
+          }, 100);
+        // Two kills: the second before the first's ack, and one after it,
+        // whose relaunched warp is demoted and restored again.
+        keep("k2_close", [&](Bench &b) {
+          b.demote(3, 2, 0, 0, 3);
+          b.demote(5, 9, 20, 20, 23);
+          b.restore(3, 2, 60);
+          b.restore(5, 9, 61);
+          b.kill(64, 1u << 3, 1);
+          b.kill(67, 1u << 5, 2);
+        }, 200);
+        keep("k2_relaunch", [&](Bench &b) {
+          b.demote(3, 5, 10, 10, 13);
+          b.kill(16, 1u << 3, 3);
+          b.run(17);
+          b.dms.clear();   // RCU stops the killed demotion; rows on the wire still land
+          b.demote(3, 6, 60, 58, 60, 1);
+          b.restore(3, 6, 140);
+          b.kill(150, 1u << 3, 0);
+        }, 250);
       }
       g_rtrace = nullptr;
       std::printf("row-trace: %u files in %s\n", files, dir.c_str());

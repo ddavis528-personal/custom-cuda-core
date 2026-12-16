@@ -179,6 +179,17 @@ struct Bench {
   std::map<uint64_t, std::array<unsigned, 3>> eq, eq_pay;
   bool eocr_next = false;
   unsigned neq = 0, neu = 0;
+  // The kill (PI-26): kill_valid on the wire in model cycle K (kv_cp00h),
+  // its mask and epoch the cycle after (km_cp01h, ke_cp01h), noise
+  // otherwise. kill_ack is low from K+1 (the mask's cycle) until a Y
+  // record's cycle, then high with that epoch, until the next kill's mask.
+  std::map<uint64_t, std::pair<uint32_t, unsigned>> kills;
+  std::map<uint64_t, std::pair<bool, unsigned>> ackv;   // model cycle -> {level, epoch}
+  unsigned nkill = 0, nack = 0, ndrop = 0;
+  std::pair<bool, unsigned> ackAt(uint64_t m) const {
+    auto it = ackv.upper_bound(m);
+    return it == ackv.begin() ? std::pair<bool, unsigned>{false, 0} : std::prev(it)->second;
+  }
   bool alertAt(int64_t m) const {
     if (m < 0) return false;
     auto it = alv.upper_bound(uint64_t(m));
@@ -292,6 +303,14 @@ struct Bench {
     dut->docr_cp01h = docr_next;
     dut->eocr_cp01h = eocr_next;
     dut->cea_cp01h = cg ? false : alertAt(mt + 1);
+    dut->kv_cp00h = !cg && mt >= 0 && kills.count(uint64_t(mt));
+    if (auto ki = mt >= 1 ? kills.find(uint64_t(mt - 1)) : kills.end(); !cg && ki != kills.end()) {
+      dut->km_cp01h = ki->second.first;
+      dut->ke_cp01h = ki->second.second;
+    } else if (!quiet_inputs) {
+      dut->km_cp01h = noise();
+      dut->ke_cp01h = noise() & 3u;
+    }
     {
       auto di = cg ? cg_din.find(cyc) : mt >= 0 ? din.find(uint64_t(mt)) : din.end();
       const bool v = di != (cg ? cg_din.end() : din.end());
@@ -482,6 +501,13 @@ struct Bench {
       neu += ei->second[0];
       eq.erase(ei);
     }
+    // kill_ack: low from a kill's mask, high from its Y, a level.
+    {
+      const auto a = ackAt(t);
+      chk("kill_ack", dut->kill_ack_cp03h, a.first);
+      if (a.first) chk("kill_ack_epoch", dut->kill_ack_epoch_cp03h, a.second);
+      if (auto ai = ackv.find(t); ai != ackv.end()) (ai->second.first ? nack : nkill)++;
+    }
     // The ECC event flops, the cycle after s+4.
     auto ei = t ? ev.find(t - 1) : ev.end();
     const unsigned ce = ei == ev.end() ? 0 : ei->second.first, ue = ei == ev.end() ? 0 : ei->second.second;
@@ -506,8 +532,9 @@ int finish(Bench &b, const char *what) {
                  b.wr.size(), b.cr.size(), b.rd.size(), b.snd.size() + b.snd_pay.size(), b.fsnd.size() + b.fsnd_pay.size(),
                  b.ev.size(), b.dn.size() + b.dn_pay.size() + b.eq.size() + b.eq_pay.size());
   std::printf("pca_eng: %s, %llu cycles, sends %u, states %u, ce %u, ue %u, wakes %u, lapses %u, dones %u, "
-              "restore_dones %u, ue_dones %u, errs %u, ue_errs %u, %u checks, %u mismatches: %s\n",
-              what, (unsigned long long)b.cyc, b.nsnd, b.nfs, b.nce, b.nue, b.nwk, b.nlapse, b.ndn, b.ndr, b.ndu, b.neq, b.neu, b.checked,
+              "restore_dones %u, ue_dones %u, errs %u, ue_errs %u, kills %u, acks %u, dropped %u, %u checks, %u mismatches: %s\n",
+              what, (unsigned long long)b.cyc, b.nsnd, b.nfs, b.nce, b.nue, b.nwk, b.nlapse, b.ndn, b.ndr, b.ndu, b.neq, b.neu,
+              b.nkill, b.nack, b.ndrop, b.checked,
               b.fails, ok ? "PASS" : "FAIL");
   return ok ? 0 : 1;
 }
@@ -518,11 +545,11 @@ void reset(Bench &b) {
   b.t0 = int64_t(b.cyc) + 1;   // this RTL cycle carries model cycle 0's lead
 }
 
-int runTrace(const char *path) {
+int runTrace(const char *path, const char *vcd = nullptr) {
   std::ifstream f(path);
   if (!f) { std::fprintf(stderr, "pca_eng: no trace %s\n", path); return 2; }
   std::map<uint64_t, Land> at;
-  Bench b(nullptr);
+  Bench b(vcd);
   std::string line;
   std::map<std::pair<unsigned, unsigned>, Row> rows;   // (warp, row) -> its data, the latest landed
   std::vector<std::tuple<uint64_t, unsigned, unsigned, unsigned>> writes;
@@ -596,8 +623,20 @@ int runTrace(const char *path) {
       unsigned x;
       while (s >> x) b.flips[t].push_back(x);
     } else if (k == 'K') {
-      std::fprintf(stderr, "pca_eng: steps 1 and 2 take no kill (K at %llu)\n", t);
-      return 2;
+      unsigned long m;
+      unsigned e;
+      s >> std::hex >> m >> std::dec >> e;
+      b.kills[t] = {uint32_t(m), e & 3u};
+      b.ackv[t + 1] = {false, 0};
+    } else if (k == 'P') {
+      b.cr.insert(t + 1);   // a dead row dropped from its slot: its credit back
+      ++b.ndrop;
+    } else if (k == 'Y') {
+      unsigned e;
+      s >> e;
+      // A kill's mask in the ack's own cycle wins: the RTL's ack flop clears
+      // on kill_valid, so the older kill's ack never shows.
+      if (!b.ackv.count(t)) b.ackv[t] = {true, e & 3u};
     }
     last = std::max<uint64_t>(last, t);
   }
@@ -744,7 +783,8 @@ int main(int argc, char **argv) {
   g_argc = argc;
   g_argv = argv;
   if (argc == 3 && !std::strcmp(argv[1], "--trace")) return runTrace(argv[2]);
+  if (argc == 4 && !std::strcmp(argv[1], "--trace")) return runTrace(argv[2], argv[3]);   // and a VCD, to debug
   if (argc == 4 && !std::strcmp(argv[1], "--cg")) return runCg(argv[2], argv[3]);
-  std::fprintf(stderr, "usage: tb --trace F | --cg idle|medium|high VCD\n");
+  std::fprintf(stderr, "usage: tb --trace F [VCD] | --cg idle|medium|high VCD\n");
   return 2;
 }

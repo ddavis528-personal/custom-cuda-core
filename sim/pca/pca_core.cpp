@@ -77,8 +77,32 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
   // drop at the K+2 edge); no divergence state and no done at K+1 to K+3
   // (E1, E7 moved a cycle later and held to the drop). It ends a ue's stop
   // from K+1 (Flows, SECDED).
-  if (in.kill_valid && !kv_prev_) kill_valid_t_ = t;
+  const bool kv_lead = in.kill_valid && !kv_prev_;
+  if (kv_lead) kill_valid_t_ = t;
   kv_prev_ = in.kill_valid;
+  // The ack decided last cycle (quiet_q_, below): the kill clears now,
+  // unless a kill_valid lands now (the RTL's ack waits on !kill_valid).
+  if (quiet_q_ && in.kill_valid) quiet_q_ = false;
+  if (quiet_q_) {
+    quiet_q_ = false;
+    kill_pending_ = false;
+    // Control pca-dead-clears-at-ack (WA re:PI-26): the dead mask cleared
+    // with the ack, so a state FET sent before it saw kill_valid, still on
+    // ccv_fet_pca_mig, lands live and is written. The mask holds instead
+    // until the warp's next direction-0 command.
+    if (brk("pca-dead-clears-at-ack")) dead_ &= ~kill_union_;
+    kill_union_ = 0;
+    acked_epoch_ = kill_epoch_;
+    // CCV_PCA_KILL_ACK_BOUND counts from kill_valid landing to kill_ack
+    // high with the new epoch (WA re PI-2 E8). It assumes COMB's 8-cycle
+    // loop: a miss at the skeleton's 9 is the sender mode's (A1).
+    const unsigned took = unsigned(t + cfg_.ack_lat - kill_valid_t_);
+      st_.max_kill_ack = std::max(st_.max_kill_ack, took);
+      if (took > kKillAckBound && !brk("pca-kill-early-ack") && !brk("no-ack-bound"))
+        fail(t, "kill_ack " + std::to_string(took) + " cycles after kill_valid, past CCV_PCA_KILL_ACK_BOUND (" +
+                    std::to_string(kKillAckBound) + ") at the " + (cfg_.comb ? "COMB" : "skeleton (REG_LATE)") +
+                    " credit loop");
+  }
   if (in.kill) takeKill(t, *in.kill);
   rowStream(t, in);
 
@@ -142,25 +166,14 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
     if (in.row && !out.take_row) held |= 1u << (in.row->warp & 31);
     if (in.div && !out.take_div) held |= 1u << (in.div->warp & 31);
     if (in.cmd && !out.take_cmd) held |= 1u << (in.cmd->warp & 31);
-    bool quiet = (brk("pca-kill-early-ack") || home_ >= kill_target_) && !(held & kill_union_);
+    bool quiet = (brk("pca-kill-early-ack") || home_ >= kill_target_) && !(held & kill_union_) && !in.kill_valid;
     for (const PipeRow &r : pipe_) quiet = quiet && !bit(kill_union_, r.warp);
     for (const PipeRow &r : skid_) quiet = quiet && !bit(kill_union_, r.warp);
-    if (quiet) {
-      kill_pending_ = false;
-      kill_union_ = 0;
-      acked_epoch_ = kill_epoch_;
-      // CCV_PCA_KILL_ACK_BOUND counts from kill_valid landing to kill_ack
-      // high with the new epoch (WA re PI-2 E8). It assumes COMB's 8-cycle
-      // loop: a miss at the skeleton's 9 is the sender mode's (A1).
-      const unsigned took = unsigned(t + cfg_.ack_lat - kill_valid_t_);
-      st_.max_kill_ack = std::max(st_.max_kill_ack, took);
-      if (took > kKillAckBound && !brk("pca-kill-early-ack") && !brk("no-ack-bound"))
-        fail(t, "kill_ack " + std::to_string(took) + " cycles after kill_valid, past CCV_PCA_KILL_ACK_BOUND (" +
-                    std::to_string(kKillAckBound) + ") at the " + (cfg_.comb ? "COMB" : "skeleton (REG_LATE)") +
-                    " credit loop");
-    }
+    // The RTL sees a row landing now only with its payload, a cycle after
+    // its lead: it decides the ack from this cycle's quiet and clears the
+    // kill the cycle after (quiet_q_, above), and a kill_valid now holds it.
+    quiet_q_ = quiet;
   }
-
   // The clock enable (Clock gating; WA re PI-2 H1): off with every structure
   // empty, no credit out, no kill pending and no ccv_pca_cru_err message
   // waiting. Off, nothing may change but by an input landing.
@@ -400,6 +413,7 @@ void Core::sendRow(uint64_t t, const PipeRow &r, unsigned &avail, Out &out) {
 }
 
 void Core::sendRows(uint64_t t, unsigned &avail, Out &out) {
+  dead_pop_ = false;
   if (ue_stop_ && t > ue_known_) return;
   if (held_go_ && held_last_ && avail) {   // control pca-interleave
     const PipeRow r = *held_last_;
@@ -419,6 +433,7 @@ void Core::sendRows(uint64_t t, unsigned &avail, Out &out) {
     skid_.pop_front();
     turn = true;
     if (r.dead) {
+      dead_pop_ = true;
       ev(t, Ev::KillDrop, r.warp, kDropPipe, r.row);
     } else {
       ev(t, Ev::Skid, r.warp, r.row, 1);
@@ -527,7 +542,10 @@ void Core::readRow(uint64_t t, const In &in, unsigned avail, bool used[2]) {
   if (k == 0 && !brk("early-restore-done") && (!in.fet_can || fet_out_)) return;
   // Read row k when c + 2 > p + q (B1; Config::read_ahead): c the credits not yet spent, p the
   // rows in the read pipe (its three stages, s to s+2), q those in the skid.
-  if (!(avail + cfg_.read_ahead > pipe_.size() + skid_.size())) return;
+  // A killed row popped this cycle still counts in q: the RTL decides B1 a
+  // cycle ahead, before it knows the pop (a live row's pop spends its
+  // credit as it leaves, so it cancels).
+  if (!(avail + cfg_.read_ahead > pipe_.size() + skid_.size() + (dead_pop_ ? 1u : 0u))) return;
   if (busy_[bank] + 1 == int64_t(t)) {
     ++st_.restore_bank_turn;   // a stat, not a bin (B8)
     return;
