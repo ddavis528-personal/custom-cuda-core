@@ -81,8 +81,12 @@ state and TI's handover list: search it, don't read it whole).
 - OI-385: Daniel 2026-12-15: keep both maps; NGD-1 = lesser. IN-63 (.51861,
   IN rev 51) Re OI-385, OI rung. Gating in in-formal: 0f57b5315 (merge of
   in-handoff: 8ac3c9bbc, d57aac3c4, MI's 11 commits, handoff), job log
-  /root/ccv-logs/job-gate-push-20261215-223301-12832.log. On PASS: ff
-  custom-cuda-core; nothing more owed OI.
+  /root/ccv-logs/job-gate-push-20261215-223301-12832.log: FAIL, only cg
+  (miu_rec_80 harness verilator OOM, signal 9, beside other sections).
+  Split: `verify.sh --cached --only cg` alone on 0f57b5315 (job log
+  /root/ccv-logs/job-verify-20261216-005531-511.log), then
+  `tools/gate-export.sh <tgz>` and `gate-push.sh --import=<tgz>`. On PASS:
+  ff custom-cuda-core; nothing more owed OI.
 - MI-201 next (after the push): miu_rec_80's harness inputs are kept in
   /home/user/in-meas/build/cg/miu_rec_80 (net.v, cg_tb.sv); it already
   builds with clang++ at -O0 (replay_cxx). Rerun its verilator command
