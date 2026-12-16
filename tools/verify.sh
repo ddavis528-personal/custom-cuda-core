@@ -92,9 +92,25 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+# Room for this run, before anything detaches or builds (Daniel,
+# 2026-12-16): gates ran out of disk partway, each failure read as whichever
+# section hit it first. tools/disk-preflight.py refuses a run the disk
+# cannot hold, from what earlier runs of its mode used, and names the
+# worktrees whose build/ could go (CCV_RECLAIM=1 clears the idle ones).
+DISKMODE=full
+[ "$CACHED" = 1 ] && DISKMODE=cached
+[ -n "$BASE" ] && DISKMODE=scoped
+[ -n "$ONLY$SKIP" ] && DISKMODE=partial
+python3 tools/disk-preflight.py check --mode "$DISKMODE" || exit 1
 # A long run never runs under its caller (tools/detach.sh; DA, 2026-11-13):
 # it detaches and returns; tools/gate-wait.sh waits for it.
 . "$(dirname "$0")/detach.sh"; ccv_detach "$0" ${CCV_ARGS[@]+"${CCV_ARGS[@]}"}
+# What the run uses: free space sampled until this shell exits, recorded
+# with the result (the next preflight's need) and shown in it.
+DISKLOG=${CCV_LOGDIR:-$HOME/ccv-logs}
+mkdir -p "$DISKLOG"
+DISKW="$DISKLOG/disk-watch-$$.json"
+python3 tools/disk-preflight.py watch --parent $$ --out "$DISKW" >/dev/null 2>&1 </dev/null &
 
 
 fail=0
@@ -128,6 +144,9 @@ fi
 run "build/ made by this Verilator" python3 tools/build-stamp.py
 run "another Verilator's build/ refused" python3 tools/build-stamp.py --selftest
 run "a fetched synthesis cache is checked before use" python3 tools/cache-fetch.py --selftest
+# The disk preflight refuses a run the disk cannot hold, reclaims only idle
+# worktrees, and the result names a run that ran out (Daniel, 2026-12-16).
+run "a run the disk cannot hold is refused before it starts" python3 tools/disk-preflight.py --selftest
 # OI's 5.020 miscompile (an if/else of two function calls in an always_ff),
 # frozen with its flop in both forms: the pinned Verilator must compile both
 # alike, and a planted difference must be caught (OI-40).
@@ -673,6 +692,27 @@ apart_busy() {
   done
   return 1
 }
+# Sections never beside a heavy unit (MI-199): tools/heavy-units.json's
+# "off_heavy", under CCV_HEAVY_SERIAL. Each holds the heavy-unit lock shared
+# for its whole run (gate-apart.py hold, through the lock's turnstile, as a
+# light unit of check-cg does), so a heavy unit and it wait for each other
+# while light units and other sections go on beside it. check-cg writes each
+# heavy unit's exclusive hold to $CCV_HEAVY_SPANS, the hold its own span.
+OFF_HEAVY=$(python3 tools/gate-apart.py off-heavy) || { echo "verify: no off_heavy list"; exit 2; }
+export CCV_HEAVY_SPANS="$PWD/$LOGS/heavy-spans"
+off_heavy_hold() {
+  case " $OFF_HEAVY " in *" $1 "*) ;; *) return 0 ;; esac
+  # The job's own pid, read here: in the backgrounded command's arguments
+  # $BASHPID would be the hold's own, which would then wait for itself.
+  local f="$LOGS/$1.hold" w=$SECONDS hp me=$BASHPID
+  python3 tools/gate-apart.py hold "$me" build/heavy-unit.lock "$CCV_HEAVY_SPANS" "$1" >"$f" 2>&1 &
+  hp=$!
+  until grep -qx held "$f"; do
+    kill -0 "$hp" 2>/dev/null || { echo "verify: $1: the heavy-unit hold failed: $(cat "$f")"; return 1; }
+    sleep 0.2
+  done
+  echo "  [$1: off heavy units (MI-199): $((SECONDS - w))s waiting for the heavy-unit lock]"
+}
 # On an interrupt, every job and what it started.
 killtree() { local c; for c in $(pgrep -P "$1"); do killtree "$c"; done; kill "$1" 2>/dev/null; }
 trap 'for p in "${!job[@]}"; do killtree "$p"; done' EXIT
@@ -681,7 +721,7 @@ trap 'exit 130' INT TERM
 start_job() {
   local j=$1
   state[$j]=run; t0[$j]=$SECONDS; ts0[$j]=$EPOCHREALTIME
-  ( fail=0; "job_$j"; exit $fail ) >"$LOGS/$j.log" 2>&1 </dev/null &
+  ( fail=0; off_heavy_hold "$j" || exit 1; "job_$j"; exit $fail ) >"$LOGS/$j.log" 2>&1 </dev/null &
   job[$!]=$j
 }
 ready() {
@@ -778,10 +818,11 @@ while :; do
   clean_done
   flush
 done
-# What ran, not the scheduler's word: two listed sections' spans never meet.
-if [ -n "$APART" ]; then
-  section "heavy sections apart (SW-7)"
-  run "heavy sections apart" python3 tools/gate-apart.py check "$LOGS/spans"
+# What ran, not the scheduler's word: two listed sections' spans never meet,
+# and no off_heavy section's hold meets a heavy unit's (MI-199).
+if [ -n "$APART$OFF_HEAVY" ]; then
+  section "heavy sections apart (SW-7, MI-199)"
+  run "heavy sections apart" python3 tools/gate-apart.py check "$LOGS/spans" "$CCV_HEAVY_SPANS"
 fi
 for j in $ORDER; do
   [ "${state[$j]}" = done ] || { printf '\n== %s ==\n  -> never ran: waits on %s\n' "$j" "${after[$j]:-}"; fail=1; }
@@ -844,4 +885,9 @@ elif [ "$fail" = "0" ]; then
 else
   echo "  FAIL"
 fi
+# After the result line, which the parsers read as the next after "== result ==".
+python3 tools/disk-preflight.py report --watch "$DISKW" --logs "$LOGS"
+python3 tools/disk-preflight.py record --mode "$DISKMODE" --watch "$DISKW" \
+  --result "$([ "$fail" = 0 ] && echo pass || echo fail)"
+rm -f "$DISKW"
 exit $fail

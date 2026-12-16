@@ -71,7 +71,8 @@ module miu_ext #(
   always_ff @(posedge miu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- 13: the lead, a response landed a cycle ago -------------------------
   logic e_q_cm13h;
@@ -137,7 +138,8 @@ module miu_ext #(
     end
 
   // ---- 14: load_data, under the lead ----------------------------------------
-  wire ld_en_cm13h = e_q_cm13h;
+  logic ld_en_cm13h;
+  assign ld_en_cm13h = e_q_cm13h;
   logic [NU*32-1:0] ld_q_cm14h;
   always_ff @(posedge miu_core_clk) begin
     if (ld_en_cm13h) ld_q_cm14h <= ld_d_cm13h;

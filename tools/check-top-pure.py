@@ -4,7 +4,11 @@ the physical hierarchy: ccv_top holds hardening wrappers and the nets
 between them, and each wrapper holds its block, its repeaters and the nets
 between them -- and nothing else.
 
-  tools/check-top-pure.py [--mutate=gate|tie|flop|float|unloaded|wrapgate|wraptie]
+  tools/check-top-pure.py [--mutate=<one of MUTATIONS>]
+
+Exit 0 clean, 1 a rule broken (for a mutant, the rule it must break), 2 a
+mutant that broke another rule only, 3 a read that failed or a mutation
+that no longer applies (never 1: tools/check-top.sh counts 1 as refused).
 
 Why a hard rule (rtl-coding-style.md, "The top level"): everything the core
 does is then inside a block, where a block's own checks see it, and the rest
@@ -14,8 +18,13 @@ a place to sit, and no glue hides between two of them. The first thing it
 moved was the clock gates: each block gates core_clk inside itself, on its
 own quiescence or stall, so the signals that decide sleep never leave it.
 
-Yosys elaborates the top (with `proc`, so a stray always-block becomes a
-cell), and on ccv_top and on every wrapper module:
+Yosys elaborates the top with read_slang, the one SystemVerilog read every
+flow makes (tools/ccv_slang.py; Daniel, 2026-12-15, off read_verilog), the
+hierarchy kept, a module per instance (with `proc`, so a stray always-block
+becomes a cell; slang's buffer on each connection is read as the wire it
+is). Two more reads leave the repeater and the hard-reuse templates
+unelaborated, so their cells carry each instance's parameters. On ccv_top
+and on every wrapper module:
 
   R1  every cell is what that level may hold: at the top, the 45 wrappers,
       one per block instance, named for it; in a wrapper, exactly one block
@@ -82,10 +91,12 @@ import sys
 import tempfile
 
 import ccv_ctech
+import ccv_slang
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOP = os.path.join(ROOT, "rtl", "top", "ccv_top.sv")
 BANK = "ccv_common_chk_bank"
+BANK_FILE = "rtl/generated/ccv_common_chk_bank.sv"
 
 
 def hard_reuse():
@@ -107,47 +118,109 @@ def expected_instances():
 
 
 def base(t):
-    """A cell type without Yosys's parameter decoration: $paramod\\ccv_lane_w\\
-    RPT_...=1 and $paramod$<hash>\\ccv_common_rpt are ccv_lane_w and ccv_common_rpt."""
+    """A cell type without its instance decoration: read_slang, keeping the
+    hierarchy, makes a module per instance, ccv_lane_w$ccv_top.u_lane_05,
+    and read_verilog named a parameterised one $paramod\\ccv_lane_w\\..."""
     m = re.match(r"^\$paramod[^\\]*\\([^\\]+)", t)
-    return m.group(1) if m else t
+    if m:
+        return m.group(1)
+    return t.split("$", 1)[0] if not t.startswith("$") else t
+
+
+def unbuf(mod):
+    """`mod` with read_slang's $buf cells read as the wires they are: slang
+    puts one on every port connection and continuous assignment, where
+    read_verilog joined the nets. Each buffer's output bit is renamed to its
+    input (a constant stays one, a tie as before), and the buffer goes."""
+    alias = {}
+    cells = {}
+    for n, c in mod["cells"].items():
+        if c["type"] == "$buf":
+            for a, y in zip(c["connections"]["A"], c["connections"]["Y"]):
+                alias[y] = a
+        else:
+            cells[n] = c
+
+    def res(b, seen=0):
+        while not isinstance(b, str) and b in alias and seen < 1 << 20:
+            b, seen = alias[b], seen + 1
+        return b
+    ports = {k: dict(v, bits=[res(b) for b in v["bits"]]) for k, v in mod["ports"].items()}
+    cells = {n: dict(c, connections={k: [res(b) for b in v] for k, v in c["connections"].items()})
+             for n, c in cells.items()}
+    return dict(mod, ports=ports, cells=cells)
+
+
+def read(files, defines, tmp, name, blackbox=(), tops=("ccv_top",)):
+    """One read_slang of the top, the hierarchy kept (a module per instance),
+    with `blackbox` modules left unelaborated: their cells then carry every
+    parameter of the instance, which a module per instance does not record."""
+    out = os.path.join(tmp, name + ".json")
+    extra = ["--best-effort-hierarchy"]
+    for b in blackbox:
+        extra += ["--blackboxed-module", b]
+    shells = ccv_slang.shells(files, [BANK_FILE]) if defines else []
+    cmd = ccv_slang.read_cmd(files, list(tops), None, defines, shells, extra=extra)
+    # hierarchy with no -top keeps only the module marked top: a second top
+    # (the reuse read's probe) is checked by slang's own elaboration.
+    hier = "hierarchy -check -top ccv_top; " if list(tops) == ["ccv_top"] else ""
+    r = subprocess.run(["yosys", "-q", "-p", "%s; %sproc; write_json %s" % (cmd, hier, out)],
+                       cwd=ROOT, capture_output=True, text=True)
+    if r.returncode:
+        # Not 1: check-top.sh counts 1 as a mutant refused, and a mutant
+        # the reader rejects proves nothing about the rule.
+        print("yosys failed: %s" % (r.stderr or r.stdout)[-1200:])
+        sys.exit(3)
+    return {k: unbuf(v) for k, v in json.load(open(out))["modules"].items()}
 
 
 def elaborate(files, defines, tmp):
-    """The design as Yosys elaborates it. The checker bank, where there is
-    one, is read as a blackbox: its PORTS are what the rule is about, and
-    its 347 checkers' bodies would take Yosys minutes to elaborate."""
-    out = os.path.join(tmp, "top.json")
-    rv = "read_verilog -sv -formal %s -Irtl/include -Irtl/generated -Irtl/top/ports" \
-        % " ".join("-D" + d for d in defines)
-    script = "%s rtl/ccv_assert_pkg.sv; " % rv
-    if defines:
-        script += "%s -lib rtl/generated/ccv_common_chk_bank.sv; " % rv
-    script += ("%s %s; hierarchy -check -top ccv_top; proc; "
-               "write_json %s" % (rv, " ".join(files), out))
-    r = subprocess.run(["yosys", "-q", "-p", script], cwd=ROOT,
-                       capture_output=True, text=True)
-    if r.returncode:
-        sys.exit("yosys failed: %s" % (r.stderr or r.stdout)[:600])
-    return json.load(open(out))["modules"]
+    """The design as read_slang elaborates it (Daniel, 2026-12-15: off
+    read_verilog), and the parameters of the instances the rules ask about.
+    The checker bank, where there is one, is a shell: its PORTS are what the
+    rule is about, and its checkers' bodies would take minutes to elaborate.
+
+    Returns (modules, params): params[(module, cell)] is a repeater's or a
+    hard-reuse instance's every parameter, from two more reads that leave
+    those unelaborated, and params[("probe", type)] a hard-reuse template's
+    defaults, from an instance of it with none given."""
+    files = [os.path.relpath(f, ROOT) for f in [os.path.join(ROOT, "rtl", "ccv_assert_pkg.sv")] + files]
+    mods = read(files, defines, tmp, "top")
+    params = {}
+    rpt = read(files, defines, tmp, "rpt", ["ccv_common_rpt"])
+    for m, mod in rpt.items():
+        for n, c in mod["cells"].items():
+            if c["type"] == "ccv_common_rpt":
+                params[(m, n)] = c.get("parameters", {})
+    reuse = sorted({mn for f in files for mn in ccv_slang.modules_of(f)
+                    if any(re.match(r"^ccv_%s_w(_v?\d+)?$" % b, mn) for b in hard_reuse())})
+    if reuse:
+        probe = ccv_slang._write("top_pure_probe", "module ccv_top_pure_probe;\n%s\nendmodule\n"
+                                 % "\n".join("  %s u_%s ();" % (r, r) for r in reuse))
+        got = read(files + [probe], defines, tmp, "reuse", reuse, ("ccv_top", "ccv_top_pure_probe"))
+        for n, c in got["ccv_top"]["cells"].items():
+            if c["type"] in reuse:
+                params[("reuse", n)] = c.get("parameters", {})
+        for n, c in got["ccv_top_pure_probe"]["cells"].items():
+            params[("probe", c["type"])] = c.get("parameters", {})
+    return mods, params
 
 
-def cor_unread(c, modules):
+def cor_unread(mname, n, c, params):
     """A repeater elaborated with CREDIT_ON_RECEIPT (params/links.json
     credit_on_receipt): its boundary credit comes from its own valid flop,
     and dst_credit is not read."""
     if base(c["type"]) != "ccv_common_rpt":
         return False
-    pv = modules.get(c["type"], {}).get("parameter_default_values", {})
-    pv = dict(pv, **c.get("parameters", {}))
-    return pval(pv.get("CREDIT_ON_RECEIPT", "0")) == 1
+    return pval(params.get((mname, n), {}).get("CREDIT_ON_RECEIPT", "0")) == 1
 
 
-def check(where, mod, modules, allowed):
+def check(where, mname, modules, allowed, params):
     """[(rule, message)] for everything in one module that is not an allowed
     cell or a net between cells. `allowed(name, base type)` returns None to
     accept a cell, "bank" for the observing checker bank, or why not."""
     bad = []
+    mod = modules[mname]
     cells, bank = {}, None
     for name, c in mod["cells"].items():
         why = allowed(name, base(c["type"]))
@@ -176,7 +249,7 @@ def check(where, mod, modules, allowed):
                             "%s: %s.%s is not connected" % (where, name, pname)))
         for pname, bits in c["connections"].items():
             dr = c["port_directions"][pname]
-            if pname == "dst_credit" and cor_unread(c, modules) and \
+            if pname == "dst_credit" and cor_unread(mname, name, c, params) and \
                     all(b == "0" for b in bits):
                 continue        # R2's one exception: an input the cell never reads
             if any(isinstance(b, str) for b in bits):
@@ -224,7 +297,7 @@ def is_wrapper_of(t, btype, nm):
         re.match(r"^ccv_%s_w_v\d+$" % btype, t) is not None
 
 
-def check_all(modules, with_bank):
+def check_all(modules, with_bank, params):
     want = expected_instances()
     top = modules["ccv_top"]
 
@@ -239,20 +312,21 @@ def check_all(modules, with_bank):
                 name, btype, own_wrapper(btype, nm))
         return None
 
-    bad, nw, has_bank = check("ccv_top", top, modules, top_allowed)
+    bad, nw, has_bank = check("ccv_top", "ccv_top", modules, top_allowed, params)
     present = set(n for n, c in top["cells"].items() if top_allowed(n, base(c["type"])) is None)
     for name in sorted(set(want) - present):
         bad.append(("R1", "ccv_top: wrapper %s is missing" % name))
     if with_bank and not has_bank:
         bad.append(("R1", "ccv_top: no checker bank under CCV_CHECK"))
 
-    # Every wrapper module the top instantiates, parameterised or not.
-    nwrap = 0
+    # Every wrapper the top instantiates: a module per instance under
+    # read_slang, counted by the module each is an instance of.
+    wraps = set()
     for mname in sorted({c["type"] for c in top["cells"].values()}):
         t = base(mname)
         if not re.match(r"^ccv_\w+?_w(_v?\d+)?$", t):
             continue
-        nwrap += 1
+        wraps.add(t)
         btype = next((bt for bt, nm in want.values() if is_wrapper_of(t, bt, nm)), None)
         seen_blk = []
 
@@ -264,12 +338,12 @@ def check_all(modules, with_bank):
                 return None
             return "is not the wrapper's block (u_blk) or a repeater"
 
-        b2, _, _ = check(t, modules[mname], modules, w_allowed)
+        b2, _, _ = check(t, mname, modules, w_allowed, params)
         bad += b2
         if len(seen_blk) != 1:
             bad.append(("R1", "%s: %d block instances, want exactly one u_blk"
                         % (t, len(seen_blk))))
-    return bad, nw, nwrap, has_bank
+    return bad, nw, len(wraps), has_bank
 
 
 def check_gates(modules, with_bank):
@@ -282,7 +356,7 @@ def check_gates(modules, with_bank):
                 if n == "u_blk":
                     blocks.add(c["type"])
     for b in sorted(blocks):
-        mod = modules[b]
+        mod, b = modules[b], base(b)
         gates = [(n, c) for n, c in mod["cells"].items()
                  if base(c["type"]) == "ccv_common_clk"]
         if len(gates) != 1:
@@ -304,14 +378,17 @@ def check_gates(modules, with_bank):
             if base(c["type"]) == "ccv_common_ctech_icg":
                 bad.append(("R7", "%s: a ctech ICG (%s) outside ccv_common_clk"
                             % (base(mname), n)))
-    return bad, len(blocks)
+    return sorted(set(bad)), len({base(b) for b in blocks})
 
 
-def check_reuse(modules, reuse):
+def check_reuse(modules, reuse, params):
     """HARD REUSE (params/links.json "hard_reuse"), from the netlist, not the
     generator: every instance of such a type is a template used as it is --
     no parameter overrides, so one module is one hard macro -- and no two
     templates of a type are the same circuit, so the set is minimal.
+    An instance's parameters, and its template's own, come from reads that
+    leave the template unelaborated (elaborate()): an override to a
+    parameter's own default is no override, the same circuit either way.
     Returns (findings, {type: (templates, instances)})."""
     want = expected_instances()
     top = modules["ccv_top"]
@@ -319,24 +396,26 @@ def check_reuse(modules, reuse):
     for btype in sorted(reuse):
         insts = {n: c for n, c in top["cells"].items()
                  if n in want and want[n][0] == btype}
-        mods = set()
+        mods = {}
         for n, c in sorted(insts.items()):
-            if c["type"].startswith("$paramod"):
+            t = base(c["type"])
+            if params.get(("reuse", n), {}) != params.get(("probe", t), {}):
                 bad.append(("R6", "ccv_top: %s is a parameterised %s -- "
-                            "not a hard-reuse template" % (n, base(c["type"]))))
-            mods.add(c["type"])
+                            "not a hard-reuse template" % (n, t)))
+            mods.setdefault(t, c["type"])
 
         def shape(m):
-            """A template as a circuit: its cells with their (derived) module
-            types -- a repeater's STAGES is in its derived name -- and ports."""
+            """A template as a circuit: its cells with their module types and
+            a repeater's parameters -- its STAGES among them -- and ports."""
             mod = modules[m]
-            cells = tuple(sorted((n, c["type"]) for n, c in mod["cells"].items()))
+            cells = tuple(sorted((n, base(c["type"]), tuple(sorted(params.get((m, n), {}).items())))
+                                 for n, c in mod["cells"].items()))
             ports = tuple(sorted((p, v["direction"], len(v["bits"]))
                                  for p, v in mod["ports"].items()))
             return cells, ports
         shapes = {}
-        for m in sorted(mods):
-            shapes.setdefault(shape(m), []).append(base(m))
+        for t, m in sorted(mods.items()):
+            shapes.setdefault(shape(m), []).append(t)
         for same in shapes.values():
             if len(same) > 1:
                 bad.append(("R6", "%s: templates %s are the same circuit -- the "
@@ -350,21 +429,31 @@ RPT_UNITS = os.path.join(ROOT, "rtl", "top", "rpt-units.json")
 WRAP_LANE = os.path.join(ROOT, "rtl", "top", "wrap", "ccv_lane_w.sv")
 WRAP_RCU = os.path.join(ROOT, "rtl", "top", "wrap", "ccv_rcu_w.sv")
 STUB_FET = os.path.join(ROOT, "rtl", "top", "stubs", "ccv_fet.sv")
+def decl(t, text):
+    """`t` with `text` (a mutant's own declarations) first in the module's
+    body, after its port list: slang refuses a name used before it is
+    declared (CCV-L30), and a declaration is separate from its assignment
+    (CCV-L31)."""
+    i = t.index("\n);\n") + 4
+    return t[:i] + text + t[i:]
+
+
 MUTATIONS = {
     # (rule it must break, file it edits, the edit)
-    "gate": ("R1", TOP, lambda t: t.replace(
-        ".core_clk(core_clk),", ".core_clk(syu_gclk),", 1).replace(
-        "endmodule", "  wire syu_gclk = core_clk & rst_n;\nendmodule", 1)),
+    "gate": ("R1", TOP, lambda t: decl(t.replace(
+        ".core_clk(core_clk),", ".core_clk(syu_gclk),", 1),
+        "  logic syu_gclk;\n  assign syu_gclk = core_clk & rst_n;\n")),
     "tie": ("R2", TOP, lambda t: t.replace(".rst_n(rst_n),", ".rst_n(1'b1),", 1)),
-    "flop": ("R1", TOP, lambda t: t.replace(
+    "flop": ("R1", TOP, lambda t: decl(t.replace(
         ".rst_n(rst_n),", ".rst_n(rst_q),", 1).replace(
-        "endmodule", "  logic rst_q;\n  always_ff @(posedge core_clk) rst_q <= rst_n;\nendmodule", 1)),
+        "endmodule", "  always_ff @(posedge core_clk) rst_q <= rst_n;\nendmodule", 1),
+        "  logic rst_q;\n")),
     "float": ("R3", TOP, lambda t: t.replace(".rst_n(rst_n),", ".rst_n(),", 1)),
     "unloaded": ("R4", TOP, lambda t: t.replace(".kill_acks(kill_ack),",
                                                 ".kill_acks(),", 1)),
-    "wrapgate": ("R1", WRAP_FET, lambda t: t.replace(
-        ".core_clk(core_clk),", ".core_clk(fet_gclk),", 1).replace(
-        "endmodule", "  wire fet_gclk = core_clk & rst_n;\nendmodule", 1)),
+    "wrapgate": ("R1", WRAP_FET, lambda t: decl(t.replace(
+        ".core_clk(core_clk),", ".core_clk(fet_gclk),", 1),
+        "  logic fet_gclk;\n  assign fet_gclk = core_clk & rst_n;\n")),
     "wraptie": ("R2", WRAP_FET, lambda t: t.replace(
         "    .rst_n(rst_n),", "    .rst_n(1'b1),", 1)),
     # R7: the observation must be the gate's, and the gate on core_clk.
@@ -429,19 +518,17 @@ def lit(v):
 RPT_KEY = ("STAGES", "BOUNDARY", "SLOTS", "PAYLOAD_W", "LEAD_MASK")
 
 
-def check_rpt_units(mods, path):
+def check_rpt_units(params, path):
     """R8: the repeaters with stages or a boundary flop the netlist
     instantiates, as (stages, boundary, slots, payload width, lead mask),
     against rtl/top/rpt-units.json's. A stage-0 repeater whose end is flopped
     (BOUNDARY 1, AR's revs 300 and 301) holds a register and has a unit."""
     have = set()
-    for mod in mods.values():
-        for c in mod["cells"].values():
-            if base(c["type"]) == "ccv_common_rpt" and c["type"] in mods:
-                pv = mods[c["type"]].get("parameter_default_values", {})
-                k = tuple(pval(pv.get(n, "0")) for n in RPT_KEY)
-                if k[0] or k[1]:
-                    have.add(k)
+    for key, pv in params.items():
+        if key[0] not in ("reuse", "probe"):
+            k = tuple(pval(pv.get(n, "0")) for n in RPT_KEY)
+            if k[0] or k[1]:
+                have.add(k)
     units = {tuple(lit(u["params"].get(n, 0)) for n in RPT_KEY)
              for u in json.load(open(path))["units"]}
     bad = [("R8", "a repeater of %d stage(s), boundary %d, %d slot(s), %d bits, lead %#x "
@@ -458,7 +545,8 @@ def main():
         if a.startswith("--mutate="):
             mutate = a.split("=", 1)[1]
             if mutate not in MUTATIONS:
-                sys.exit("unknown mutation %s" % mutate)
+                print("unknown mutation %s" % mutate)
+                sys.exit(3)
     with tempfile.TemporaryDirectory() as tmp:
         override, extra = {}, []
         if mutate:
@@ -469,7 +557,8 @@ def main():
                 text = open(path).read()
                 new = edit(text)
                 if new == text:
-                    sys.exit("mutation %s did not apply" % mutate)
+                    print("mutation %s did not apply" % mutate)
+                    sys.exit(3)
                 copy = os.path.join(tmp, name)
                 open(copy, "w").write(new)
                 if name == os.path.basename(path):
@@ -479,14 +568,14 @@ def main():
         fails = []
         for label, defs in (("synthesis view", []),
                             ("checking view", ["CCV_CHECK", "CCV_TRACE"])):
-            mods = elaborate(sources(override, extra), defs, tmp)
-            bad, nw, nwrap, has_bank = check_all(mods, bool(defs))
-            rb, reused = check_reuse(mods, hard_reuse())
+            mods, params = elaborate(sources(override, extra), defs, tmp)
+            bad, nw, nwrap, has_bank = check_all(mods, bool(defs), params)
+            rb, reused = check_reuse(mods, hard_reuse(), params)
             bad += rb
             gb, ngated = check_gates(mods, bool(defs))
             bad += gb
             if not defs:
-                ub, nrpt = check_rpt_units(mods, override.get(RPT_UNITS, RPT_UNITS))
+                ub, nrpt = check_rpt_units(params, override.get(RPT_UNITS, RPT_UNITS))
                 bad += ub
             if bad:
                 fails.append((label, bad))

@@ -103,7 +103,8 @@ module miu_pair #(
   always_ff @(posedge miu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- The memop's valid, a cycle on (CG-5) -------------------------------
   logic [NS-1:0] mv_q_cm01h;
@@ -135,7 +136,8 @@ module miu_pair #(
     for (genvar j = 0; j < NS; j++) begin : g_cell
       // Clocked when its row is written and it gains a memop or loses the
       // one it held, so every clocked cycle changes it.
-      wire cell_en_cm02h = (wp_cm02h == PW'(r)) & (mv_q_cm01h[j] | cv_cm02h[r][j]);
+      logic cell_en_cm02h;
+      assign cell_en_cm02h = (wp_cm02h == PW'(r)) & (mv_q_cm01h[j] | cv_cm02h[r][j]);
       always_ff @(posedge miu_core_clk) begin
         if (rst_r01h)           cv_cm02h[r][j] <= 1'b0;
         else if (cell_en_cm02h) cv_cm02h[r][j] <= mv_q_cm01h[j];
@@ -191,7 +193,8 @@ module miu_pair #(
       pe_q_cm04h  <= pe_d_cm03h;
     end
   end
-  wire [NS-1:0] pv_q_cm04h = pvh_q_cm04h & {NS{pnew_q_cm04h}};
+  logic [NS-1:0] pv_q_cm04h;
+  assign pv_q_cm04h = pvh_q_cm04h & {NS{pnew_q_cm04h}};
 
   // The footprints A1 holds next cycle: row rp's cells' pipes, ORed. Under
   // the row's gate, and the cycle after to clear it (CG-5, CG-3).
@@ -202,7 +205,8 @@ module miu_pair #(
       own_d_cm03h = own_d_cm03h | ({NS{cv_cm02h[rp_cm03h][j]}} & cp_cm02h[rp_cm03h][j]);
   end
   logic [NS-1:0] own_q_cm04h;
-  wire own_en_cm03h = pe_en_cm03h || (|own_q_cm04h) || rst_r01h;
+  logic own_en_cm03h;
+  assign own_en_cm03h = pe_en_cm03h || (|own_q_cm04h) || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
     if (own_en_cm03h) own_q_cm04h <= rst_r01h ? '0 : own_d_cm03h;
   end
@@ -250,7 +254,8 @@ module miu_pair #(
   for (genvar k = 0; k < NS; k++) begin : g_a1
     // The fields are a guarded payload: read only under a1v, so a clearing
     // cycle may load whatever miu_mq answers.
-    wire a1_en_cm04h = pv_q_cm04h[k] | a1v_q_cm05h[k];
+    logic a1_en_cm04h;
+    assign a1_en_cm04h = pv_q_cm04h[k] | a1v_q_cm05h[k];
     // a1f and a1x keep too: else synthesis merges a copy of disp or the
     // scale into them, and the merged flop drives both.
     (* keep *) logic [FW-1:0] a1f_q_cm05h;
