@@ -394,7 +394,8 @@ module rau_ctx #(
   logic [WDT-1:0]  fbc_q_ca02h;
   logic            fbge_q_ca02h;          // option D: fbc >= dt, as a flag
   logic            fbf_q_ca02h, fbwv_q_ca02h, fbr_q_ca02h;
-  logic [WW-1:0]   fbw_q_ca02h, fbrw_q_ca02h;
+  logic [NW-1:0]   fbwh_q_ca02h;   // the batch waiter, one-hot
+  logic [WW-1:0]   fbrw_q_ca02h;
   logic [WT1-1:0]  fbrt_q_ca02h;
   logic            apq_q_ca02h;
   logic [1:0]      dcq_q_ca02h  [6];       // occmo3, P, credit, place, cap, kill
@@ -2013,21 +2014,22 @@ module rau_ctx #(
   always_comb begin
     fbwm_ca02h = '0;
     for (int c = 0; c < NW; c++) begin
-      fbwoh_ca02h[c] = fbw_q_ca02h == WW'(c);
+      fbwoh_ca02h[c] = fbwh_q_ca02h[c];
       fbwm_ca02h = fbwm_ca02h | ({NW{fbwoh_ca02h[c]}} & ordm_q_ca02h[c]);
     end
   end
   logic          fq_ca02h;
   assign fq_ca02h = |ord_ca02h;
 `ifdef CCV_MUT_JOIN_YOUNGEST
-  logic [WW-1:0] fwn_ca02h;
-  assign fwn_ca02h = enc32(hdo_ca02h);
+  logic [NW-1:0] fwh_ca02h;
+  assign fwh_ca02h = hdo_ca02h;
 `elsif CCV_MUT_BATCH_REBUILD
-  logic [WW-1:0] fwn_ca02h;
-  assign fwn_ca02h = enc32(hdo_ca02h);
+  logic [NW-1:0] fwh_ca02h;
+  assign fwh_ca02h = hdo_ca02h;
 `else
-  logic [WW-1:0] fwn_ca02h;
-  assign fwn_ca02h = sany_ca02h ? enc32(hds_ca02h) : enc32(hdn_ca02h);
+  logic [NW-1:0] fwh_ca02h;
+  assign fwh_ca02h = sany_ca02h ? hds_ca02h : hdn_ca02h;
+  `CCV_ASSERT(fwh_oh, (fwh_ca02h & (fwh_ca02h - NW'(1))) == '0)
 `endif
 `ifdef CCV_MUT_JOIN_YOUNGEST
   logic [NW-1:0] fbwy_ca02h;   // the waiter's column of ordm: those younger
@@ -2048,17 +2050,17 @@ module rau_ctx #(
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) begin
       fbc_q_ca02h <= '0; fbf_q_ca02h <= 1'b0; fbwv_q_ca02h <= 1'b0; fbr_q_ca02h <= 1'b0;
-      fbw_q_ca02h <= '0; fbrw_q_ca02h <= '0; fbrt_q_ca02h <= '0;
+      fbwh_q_ca02h <= '0; fbrw_q_ca02h <= '0; fbrt_q_ca02h <= '0;
     end else if (fb_en_ca02h) begin
       if (fchg_ca02h) begin
-        fbwv_q_ca02h <= fq_ca02h; fbw_q_ca02h <= fwn_ca02h; fbc_q_ca02h <= '0;
+        fbwv_q_ca02h <= fq_ca02h; fbwh_q_ca02h <= fwh_ca02h; fbc_q_ca02h <= '0;
         fbf_q_ca02h <= 1'b0; fbr_q_ca02h <= 1'b0;
       end else begin
         if (fcnt_ca02h) fbc_q_ca02h <= fbc_q_ca02h + WDT'(1);
         if (dmdf_ca02h) begin fbf_q_ca02h <= 1'b1; fbr_q_ca02h <= 1'b1; end
         else if (res_ca02h & hpkd_ca02h) fbr_q_ca02h <= 1'b0;   // the reserved waiter took its slot
       end
-      if (dmdf_ca02h) begin fbrt_q_ca02h <= fbvu_ca02h; fbrw_q_ca02h <= fbw_q_ca02h; end
+      if (dmdf_ca02h) begin fbrt_q_ca02h <= fbvu_ca02h; fbrw_q_ca02h <= enc32(fbwh_q_ca02h); end
     end
   end
   // the trigger: the last stalled status, registered

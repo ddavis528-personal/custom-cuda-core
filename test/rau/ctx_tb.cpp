@@ -965,7 +965,12 @@ struct Bench {
     auto &d = *dut;
     // the fallback's head (re:WI-65 (16)): the RTL's against the join order
     if (kFallback && kDemote != 2)
-      chk("fallback head", d.rootp->rau_ctx__DOT__fbwv_q_ca02h ? uint64_t(d.rootp->rau_ctx__DOT__fbw_q_ca02h) : ~uint64_t(0),
+      // the waiter is held one-hot (step 102): its bit's index, or a value no
+      // index has when more or fewer than one bit is set
+      chk("fallback head", d.rootp->rau_ctx__DOT__fbwv_q_ca02h ?
+            (__builtin_popcount(uint32_t(d.rootp->rau_ctx__DOT__fbwh_q_ca02h)) == 1 ?
+               uint64_t(__builtin_ctz(uint32_t(d.rootp->rau_ctx__DOT__fbwh_q_ca02h))) : uint64_t(0xdead))
+            : ~uint64_t(0),
           M.fbw >= 0 ? uint64_t(M.fbw) : ~uint64_t(0));
     // the channels: valid in t + 1, payload in t + 2
     chk("ooe_alloc valid", d.aov_ca02h, v1.ao);
@@ -1080,12 +1085,12 @@ struct Bench {
       std::fprintf(stderr, "c%llu dm3: tb lifm=%x fbw=%d fbf=%d fbc=%u dt=%u | rtl fbvc=%x t1k=%x hdm=%x hpk=%x hfr=%x hac=%x fbf=%u fbwv=%u fbge=%u\n", (unsigned long long)cyc,
         m.lifm, m.fbw, m.fbf, m.fbc, in.dt, unsigned(r->rau_ctx__DOT__fbvc_ca02h), unsigned(r->rau_ctx__DOT__t1k_q_ca02h),
         unsigned(r->rau_ctx__DOT__hdm_q_ca02h), unsigned(r->rau_ctx__DOT__hpk_q_ca02h), unsigned(r->rau_ctx__DOT__hfr_q_ca02h),
-        unsigned(r->rau_ctx__DOT__hac_q_ca02h), unsigned(r->rau_ctx__DOT__fbf_q_ca02h), unsigned(r->rau_ctx__DOT__fbwv_q_ca02h), unsigned(r->rau_ctx__DOT__fg0_q_ca02h)); std::fprintf(stderr, "c%llu dm4: fbc_q=%u fbw_q=%u\n", (unsigned long long)cyc, unsigned(r->rau_ctx__DOT__fbc_q_ca02h), unsigned(r->rau_ctx__DOT__fbw_q_ca02h)); { std::string os; for (unsigned w : m.ord) os += std::to_string(w) + "/" + std::to_string(int(m.c[w].st)) + " ";
+        unsigned(r->rau_ctx__DOT__hac_q_ca02h), unsigned(r->rau_ctx__DOT__fbf_q_ca02h), unsigned(r->rau_ctx__DOT__fbwv_q_ca02h), unsigned(r->rau_ctx__DOT__fg0_q_ca02h)); std::fprintf(stderr, "c%llu dm4: fbc_q=%u fbwh_q=%08x\n", (unsigned long long)cyc, unsigned(r->rau_ctx__DOT__fbc_q_ca02h), unsigned(r->rau_ctx__DOT__fbwh_q_ca02h)); { std::string os; for (unsigned w : m.ord) os += std::to_string(w) + "/" + std::to_string(int(m.c[w].st)) + " ";
       std::fprintf(stderr, "c%llu dm5: ord=%s | rtl rdy=%x\n", (unsigned long long)cyc, os.c_str(), unsigned(r->rau_ctx__DOT__rdy_q_ca02h)); }
     }
     if (std::getenv("CTX_TB_FBL") && !rst && dut->rootp->rau_ctx__DOT__fbl_q_ca02h > unsigned(std::atoi(std::getenv("CTX_TB_FBL")))) { auto *r = dut->rootp;
       std::fprintf(stderr, "c%llu fbl=%u fbw=%u fbvc=%x t1k=%x lifm=%x fbf=%u mfbw=%d mfbc=%u\n", (unsigned long long)cyc, unsigned(r->rau_ctx__DOT__fbl_q_ca02h),
-        unsigned(r->rau_ctx__DOT__fbw_q_ca02h), unsigned(r->rau_ctx__DOT__fbvc_ca02h), unsigned(r->rau_ctx__DOT__t1k_q_ca02h), m.lifm,
+        unsigned(r->rau_ctx__DOT__fbwh_q_ca02h), unsigned(r->rau_ctx__DOT__fbvc_ca02h), unsigned(r->rau_ctx__DOT__t1k_q_ca02h), m.lifm,
         unsigned(r->rau_ctx__DOT__fbf_q_ca02h), m.fbw, m.fbc); }
     if (!rst) st = m.step(in);
     static const char *tr = std::getenv("CTX_TB_TRACE");

@@ -2128,4 +2128,28 @@ for _a, _b in (
     assert s.count(_a) == 1, _a
     s = s.replace(_a, _b)
 
+
+# ---- step 102: the batch waiter held one-hot (task #23). fbw_q took
+# enc32 of the oldest senior, and its only readers decode it (fbwoh) or copy
+# it to fbrw. Held one-hot, the encoder moves behind the flop into fbrw's
+# load. Every reader of fbwoh is gated by fbwv (head_in_batch, head_stable)
+# or by fq through fchg, so an empty waiter's all-zero row (it was bit 0)
+# changes nothing. fwh_oh holds the loaded row to one bit at most.
+for _a, _b, _n in (
+    ("  wire [WW-1:0] fwn_ca02h  = enc32(hdo_ca02h);",
+     "  wire [NW-1:0] fwh_ca02h  = hdo_ca02h;", 2),
+    ("  wire [WW-1:0] fwn_ca02h  = sany_ca02h ? enc32(hds_ca02h) : enc32(hdn_ca02h);",
+     "  wire [NW-1:0] fwh_ca02h  = sany_ca02h ? hds_ca02h : hdn_ca02h;\n"
+     "  `CCV_ASSERT(fwh_oh, (fwh_ca02h & (fwh_ca02h - NW'(1))) == '0)", 1),
+    ("  logic [WW-1:0]   fbw_q_ca02h, fbrw_q_ca02h;",
+     "  logic [NW-1:0]   fbwh_q_ca02h;   // the batch waiter, one-hot\n  logic [WW-1:0]   fbrw_q_ca02h;", 1),
+    ("fbwoh_ca02h[c] = fbw_q_ca02h == WW'(c);", "fbwoh_ca02h[c] = fbwh_q_ca02h[c];", 1),
+    ("fbw_q_ca02h <= '0;", "fbwh_q_ca02h <= '0;", 1),
+    ("fbw_q_ca02h <= fwn_ca02h;", "fbwh_q_ca02h <= fwh_ca02h;", 1),
+    ("fbrw_q_ca02h <= fbw_q_ca02h;", "fbrw_q_ca02h <= enc32(fbwh_q_ca02h);", 1),
+    ):
+    assert s.count(_a) == _n, _a
+    s = s.replace(_a, _b)
+assert "fbw_q_ca02h" not in s and "fwn_ca02h" not in s
+
 open(out, "w").write(s)
