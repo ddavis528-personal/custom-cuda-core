@@ -40,10 +40,15 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
-A000000. DI-241 (MA rev 565 + DI-188 booked write/store path) PUSHED via one scoped gate; row
-   to MA (FYI). Pricing 0.0% S1, cm128 identical (OI-80 CHECK pre-existing in base). NGD 25.8,
-   CG 103/106.4. Controls moved: no_g2 seed 8 (+bctl_book_seen); no_nsd now bctl_snap_wait
-   assertion (seed 5) -- its data-path catch (model no-park victim check) is gone on seeds 1-44.
+A000000. DI-241 (MA rev 565 + DI-188 booked write/store path): local 8d25623b0 (backup
+   gate-scratch/DI-wip) gate RED on dcu_bctl CG. Uncommitted fix on top (to be DI-242, row to
+   MA): bench at gap 6 (kGap; it modeled 5); bh/bw predictors from own flops (sgd, bhq;
+   bctl_bh_own/bw_own); held re-read (mph) added to the pick's exm (REAL hole found at gap 6,
+   seed 2; control exm_held, dcu_bctl_exh); wfg hold kept across an other slot's payload
+   unless its mwq bit flips (mwn; bctl_wf_held_mwq; control wf_other, dcu_bctl_wfo). Controls
+   re-seeded at gap 6: no_g2 seed 4, always_yield seed 1 --flood, no_nsd now
+   bctl_fill_held_wait --flood --seed 13 (snap_wait no longer fires on 1-24). NGD 26.6 (ratchet
+   26.81). Then: cgprobe/cgbudget/NGD, run-rtl.sh, commit, gate-push.
    OPEN (DI): a directed bctl_tb case for no_nsd's data hazard (loser queued fresh at D2+1 reads
    at the pick past the window's reads); MA may ask for it first (DI-241 (6)).
 A00000. PUSHED abeacac06 (SCOPED PASS twice): dcu_bctl DI-232 fixes (nsd short form from

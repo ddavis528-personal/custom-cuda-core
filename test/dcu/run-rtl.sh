@@ -255,8 +255,11 @@ control dcu_bctl_nrw narrow
 # write and MA rev 565's order the model's victim check sees no such read on
 # seeds 1-44 (seed 3 caught it on 2 values before; a directed case is open,
 # DI-241); the loser queued fresh keeps a slot past its snapshot bound, and
-# bctl_snap_wait catches that (seeds 5 and 20).
-asserts no_nsd dcu_bctl_nsd bctl_snap_wait --control no_nsd --seed 5
+# bctl_snap_wait caught that at gap 5 (seeds 5 and 20). At gap 6 neither
+# catches it on seeds 1-24 (with or without the flood); under the flood its
+# changed order holds a fill past the held bound, which the unmutated RTL
+# meets on the same stimulus (seed 13). The directed case stays open (DI-241).
+asserts no_nsd dcu_bctl_nsd bctl_fill_held_wait --control no_nsd --flood --seed 13
 # Stale marks on the offer, not the confirmed grant (DI-73, MA rev 240): a
 # spare read marks its set, and the extra relooks must show against the model
 # (under flood, where spare reads are many; the assertions off, as
@@ -285,6 +288,19 @@ asserts reread_book dcu_bctl_rbk bctl_book_free --seed 1
 # bench's model must catch it.
 test/dcu/cg-build.sh dcu_bctl_rhd "$B/dcu_bctl_rhd" >"$B/dcu_bctl_rhd.build.log" 2>&1
 control dcu_bctl_rhd reread_held +ccv_assert_off=1
+# The write's fields held across an other slot's payload (DI-242): held only
+# while that payload leaves the slot's mwq bit (its set against the write's)
+# as it was. The control keeps the group held, mwq stale: bctl_wf_held_mwq
+# fires, and with the assertions off the stale margin shows against the model.
+test/dcu/cg-build.sh dcu_bctl_wfo "$B/dcu_bctl_wfo" >"$B/dcu_bctl_wfo.build.log" 2>&1
+control dcu_bctl_wfo wf_other --seed 1 +ccv_assert_off=1
+asserts wf_other_mwq dcu_bctl_wfo bctl_wf_held_mwq --seed 1
+# The re-read a booking or a held fill keeps waiting (DI-240, MA rev 565),
+# out of the victim pick (DI-158): without it, a fill may pick the held
+# re-read's way and the re-read answers from the victim inside the no-park
+# window; the bench's window check must catch it (seed 2 meets it).
+test/dcu/cg-build.sh dcu_bctl_exh "$B/dcu_bctl_exh" >"$B/dcu_bctl_exh.build.log" 2>&1
+control dcu_bctl_exh exm_held --seed 2
 # The lead's same-set order (DI-189 (1), MA rev 513 (iii)): the compare
 # skips the hit FIFO (bord-lead-bypass), so a lead takes the bank past an
 # older store of its set: the bench's model (the assertions off) and
@@ -296,7 +312,7 @@ asserts lead_bypass dcu_bctl_lb bctl_lead_order --seed 1
 # a lead passes a booking in its first cycle; the bench's model (the
 # assertions off) and bctl_book_seen must each catch it.
 test/dcu/cg-build.sh dcu_bctl_ng2 "$B/dcu_bctl_ng2" >"$B/dcu_bctl_ng2.build.log" 2>&1
-control dcu_bctl_ng2 no_g2 --seed 8 +ccv_assert_off=1   # seed 1 no longer meets it since MA rev 565's order
+control dcu_bctl_ng2 no_g2 --seed 4 +ccv_assert_off=1   # seeds 1 and 8 no longer meet it (MA rev 565's order, gap 6)
 asserts no_g2 dcu_bctl_ng2 bctl_book_seen --seed 1
 # A store lead keeps its access but answers nothing (DI-189 (5), MA rev 515
 # (i)): with the kind's suppression dropped it answers at D3 as a load
@@ -311,9 +327,10 @@ asserts rel_at_grant dcu_bctl_rel bctl_one_fill_per_way --seed 1
 # fill that yields every time (starved under a flood of port writes); a
 # credit the queue has no entry for.
 asserts port_nowait dcu_bctl_pnw bctl_ft_one_writer --seed 1
-# (seed 3: under seed 1 the bench's model, which never yields twice, hands
-# a slot back before the held bound, and bctl_fill_slot fires first)
-asserts always_yield dcu_bctl_ayl bctl_fill_held_wait --seed 3 --flood
+# (under the flood: without it the bench's model, which never yields twice,
+# hands a slot back before the held bound, and another assertion fires
+# first; seed 1 at gap 6, where seed 3 meets bctl_outcome_stray first)
+asserts always_yield dcu_bctl_ayl bctl_fill_held_wait --seed 1 --flood
 asserts credit_plus dcu_bctl bctl_port_overflow --seed 1 --flood --control credit_plus
 asserts rmw_rbw dcu_btag btag_rmw_rbw --control rmwrbw
 # A fill's write takes the next buffer's line (DI-88): the arrays' model

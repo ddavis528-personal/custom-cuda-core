@@ -119,6 +119,10 @@ case "$unit" in
     vl dcu_bctl "+define+CCV_CTL_BCTL_REREAD_HELD" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bctl_rbk)   # the control build: a mispredict's re-read ignores bh and bw (reread-book, DI-240 (a1))
     vl dcu_bctl "+define+CCV_CTL_BCTL_REREAD_BOOK" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_exh)   # the control build: a re-read held by a booking or a held fill not kept out of the pick (exm-held, DI-158)
+    vl dcu_bctl "+define+CCV_CTL_BCTL_EXM_HELD" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_wfo)   # the control build: an other slot's payload keeps the write's fields held, mwq stale (DI-242)
+    vl dcu_bctl "+define+CCV_CTL_BCTL_WFH_OTHER" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bctl_fnk)   # the control build: the rewrite's cancel ignored (a replaced line's old data written)
     vl dcu_bctl "+define+CCV_CTL_BCTL_FIX_NOKILL" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bstd|dcu_bstd_hi|dcu_bstd_dw)   # the store data; its controls: the highest free entry, a dropped store's entry

@@ -94,6 +94,8 @@ bool g_nog2 = false;     // --control no_g2 (a label, against dcu_bctl_ng2: the 
 bool g_vhp = false;      // --control victim_hit_parks (against dcu_bctl_vhp: the model's window off too)
 bool g_rhd = false;   // --control reread_held (against dcu_bctl_rhd: a re-read granted ahead of a held fill)
 bool g_rbk = false;   // --control reread_book (against dcu_bctl_rbk: a re-read granted beside a booking)
+bool g_exh = false;   // --control exm_held (a label, against dcu_bctl_exh: the model unchanged)
+bool g_wfo = false;   // --control wf_other (a label, against dcu_bctl_wfo: the model unchanged)
 bool g_fnk = false;   // --control fixnokill (against dcu_bctl_fnk: the rewrite's cancel ignored)
 constexpr unsigned kWl = 41;
 
@@ -153,6 +155,11 @@ struct FSlot {
   uint64_t pwAt = 0;                        // the cycle it first found that
 };
 constexpr unsigned kNfw = 4, kKh = ccv::prov::kDcuFillAge;   // CCV_DCU_FILL_AGE (DI-37)
+// dcu_bord's read to write, CCV_DCU_GAP: a store read granted at G is written
+// at W = G + kGap, bh at W - 2 and bw at W - 1 (dcu_bctl checks both against
+// its own flops, bctl_bh_own and bctl_bw_own, at its GAP, the same param).
+constexpr unsigned kGap = ccv::prov::kDcuGap;
+static_assert(kGap >= 5, "dcu_bord's gap is at least 5");
 struct Ent {
   unsigned addr = 0, rid = 0, slot = 0;
   uint64_t d2 = 0;
@@ -319,7 +326,7 @@ struct Bench {
   bool prevWR = false;   // last cycle's access was a waiter's or a re-read's
   std::map<uint64_t, Ans> wantAv;
   // Part 3's stores (DI-189): dcu_bord as the bench plays it (bk, and the
-  // bookings live from G + 2 to W = G + 5), the store read's fields a cycle
+  // bookings live from G + 2 to W = G + kGap), the store read's fields a cycle
   // on, the acks due. Its own generator keeps the rest of the stream.
   Gen kg{0x5707e};
   bool sgSeen = false;   // dcu_bctl's sg last cycle (its booking's set on sga now)
@@ -811,10 +818,10 @@ struct Bench {
         ++cov["port_write"];
       }
     }
-    // dcu_bord: its bookings live from G + 2 to W = G + 5; bk when fewer
+    // dcu_bord: its bookings live from G + 2 to W = G + kGap; bk when fewer
     // than two writes would be live from the next cycle's G + 2 (now and
     // then not, as its other terms would hold it).
-    while (!books.empty() && books.front().first + 6 < c) books.pop_front();
+    while (!books.empty() && books.front().first + kGap + 1 < c) books.pop_front();
     {
       // bk a cycle ahead (DI-190 (C)): bk0 counts the bookings granted
       // before now, bk1 the one granted now (G = c) too; dcu_bctl flops the
@@ -829,10 +836,10 @@ struct Bench {
       unsigned kl = 0, ks = 0, base = 0;
       for (const auto &b : books) {
         if (b.first + 2 == c) bent[btp] = {b.first, b.second, true}, btp ^= 1;
-        if (b.first + 5 >= c + 4) ++base;
+        if (b.first + kGap >= c + 4) ++base;
       }
       for (unsigned e = 0; e < 2; e++) {
-        if (bent[e].used && bent[e].g + 2 <= c && c <= bent[e].g + 5) kl |= 1u << e;
+        if (bent[e].used && bent[e].g + 2 <= c && c <= bent[e].g + kGap) kl |= 1u << e;
         ks |= bent[e].set << (e * kWR);
       }
       const bool ok = !(rnd && kg.below(8) == 0);
@@ -842,13 +849,13 @@ struct Bench {
       dut->bkl_cc04h = kl;
       dut->bks_cc04h = ks;
     }
-    // dcu_bord's bh and bw, dcu_bstm's merge (W = G + 5 here).
+    // dcu_bord's bh and bw, dcu_bstm's merge (W = G + kGap).
     {
-      while (!bkw.empty() && bkw.front().first + 5 < c) bkw.pop_front();
+      while (!bkw.empty() && bkw.front().first + kGap < c) bkw.pop_front();
       bhN = bwN = false;
       for (const auto &b : bkw) {
-        if (b.first + 3 == c) bhN = true;
-        if (b.first + 4 == c) {
+        if (b.first + kGap - 2 == c) bhN = true;
+        if (b.first + kGap - 1 == c) {
           bwN = true;
           bwaN = b.second;
           bmdN = randWord(bg);
@@ -1080,7 +1087,7 @@ struct Bench {
       blk = blk || (prevSt && prevSga >> kWWY == s0);
       // bkl and bks flopped in dcu_bctl (DI-190 (C)): a booking is seen
       // from G + 3 to W + 1 there, and from G + 2 by bctl's own G + 2 term.
-      for (const auto &b : books) blk = blk || (b.first + 2 <= c && c <= b.first + 6 && b.second == s0);
+      for (const auto &b : books) blk = blk || (b.first + 2 <= c && c <= b.first + kGap + 1 && b.second == s0);
     }
     Grant n;
     bool popped = false;
@@ -1106,6 +1113,10 @@ struct Bench {
       bmdG = bmdN;
       ++cov[bmueN ? "book_ue" : "book_write"];
     }
+    // The re-read held from earlier cycles (the RTL's mph_q), for the
+    // victim pick's exclusion below.
+    const bool mphQ = mph;
+    const unsigned rrHa = rrH.addr;
     Grant rrM{GK::RR, l2.set << kWWY | l2.way, l2.rid, l2.slot, false};
     rrM.ln = int(l2.line);
     if (!busy && bkb && ((mp && !flat) || mph)) {
@@ -1419,13 +1430,19 @@ struct Bench {
         if (vpinSetDrv != int(f.set)) fail("bench: the snapshot's set is not the one checked");
         const unsigned pin = vpinDrv;
         // The reads in flight (DI-158): the last read (an access one or two
-        // cycles back) and this cycle's waiter or re-read, out of the pick.
+        // cycles back), this cycle's waiter or re-read, and the re-read a
+        // booking or a held fill keeps waiting (DI-240, MA rev 565), out of
+        // the pick.
         unsigned exm = 0;
         if (!g_vhp) {
           auto r1 = rdAt.find(c - 1);
           if (r1 == rdAt.end()) r1 = rdAt.find(c - 2);
           if (r1 != rdAt.end() && r1->second >> kWWY == f.set) exm |= 1u << (r1->second & (kWays - 1));
           if ((G.k == GK::Wait || G.k == GK::RR) && G.addr >> kWWY == f.set) exm |= 1u << (G.addr & (kWays - 1));
+          if (mphQ && rrHa >> kWWY == f.set) {
+            exm |= 1u << (rrHa & (kWays - 1));
+            ++cov["np_exclude_held"];
+          }
           if (exm & ~(rsv | pin)) ++cov["np_exclude"];
         }
         const unsigned rsvp = rsv | pin | exm;
@@ -1680,6 +1697,8 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
                     : g_vhp ? " control victim_hit_parks:"
                     : g_rhd ? " control reread_held:"
                     : g_rbk ? " control reread_book:"
+                    : g_exh ? " control exm_held:"
+                    : g_wfo ? " control wf_other:"
                     : g_fnk ? " control fixnokill:"
                              : ":";
   std::printf("bctl%s %s: %llu cycles, %u values checked, %u mismatches: %s\n", ctl,
@@ -1717,6 +1736,8 @@ int main(int argc, char **argv) {
       else if (!std::strcmp(argv[i + 1], "store_answer")) g_san = true;
       else if (!std::strcmp(argv[i + 1], "reread_book")) g_rbk = true;   // (against dcu_bctl_rbk: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "reread_held")) g_rhd = true;   // (against dcu_bctl_rbk: the model unchanged)
+      else if (!std::strcmp(argv[i + 1], "exm_held")) g_exh = true;   // (against dcu_bctl_exh: the model unchanged)
+      else if (!std::strcmp(argv[i + 1], "wf_other")) g_wfo = true;   // (against dcu_bctl_wfo: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "fixnokill")) g_fnk = true;   // (against dcu_bctl_fnk: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "victim_hit_parks")) g_vhp = true;   // (against dcu_bctl_vhp)      // (against dcu_bctl_wds: the model unchanged)
       else {
