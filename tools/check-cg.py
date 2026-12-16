@@ -1889,8 +1889,8 @@ class Unit:
         # the three levels must agree, and at -O1 the two 16 MB files took
         # 385 s of rcu_bank_slice_k2's 650 s for a replay -O0 runs in 2-4 s;
         # every scenario's .obs matched -O1's byte for byte.
-        return ["-MAKEFLAGS", "CXX=clang++ CFG_CXXFLAGS_STD=-std=c++20 "
-                "CFG_CXXFLAGS_COROUTINES= OPT_FAST=-O0 OPT_SLOW=-O0 OPT_GLOBAL=-O0"]
+        return ["CXX=clang++", "CFG_CXXFLAGS_STD=-std=c++20", "CFG_CXXFLAGS_COROUTINES=",
+                "OPT_FAST=-O0", "OPT_SLOW=-O0", "OPT_GLOBAL=-O0"]
 
     def harness(self, n):
         """The netlist with every flop's Q and every group's enable brought
@@ -1990,9 +1990,12 @@ endmodule
         open(tf, "w").write(tb)
         hd = os.path.join(self.dir, "harness")
         shutil.rmtree(hd, ignore_errors=True)
-        bj = build_jobs()
-        r = run(["verilator"] + self.replay_make() + (["--build-jobs", str(bj)] if bj > 1 else []) + [
-                 "--binary", "--timing", "-Wno-fatal", "-Wno-lint",
+        # Verilate, then build, as two commands (MI-201): --binary (--main
+        # --exe --build --timing) keeps verilator_bin resident through its own
+        # make, so miu_rec_80's 7.7 GB of Verilator sat under four clang++
+        # jobs and the memory cgroup killed it, even with the unit alone. The
+        # jobs are counted after Verilator has exited, from what it left.
+        r = run(["verilator", "--cc", "--exe", "--main", "--timing", "-Wno-fatal", "-Wno-lint",
                  "-Wno-style", "-Irtl/include", "-Irtl/generated",
                  "-Irtl/top/ports", "--top-module", "cg_tb"]
                 # A blackboxed child may instantiate a shared cell (OI-77: ooe_freelist's
@@ -2006,6 +2009,11 @@ endmodule
                 # A blackboxed design child's assertions name the package (OI-71).
                 + ["--Mdir", hd, "-o", "cg_tb", "rtl/ccv_assert_pkg.sv", tf, nv]
                 + [self.spec["blackbox"][k] for k in sorted(self.spec.get("blackbox", {}))])
+        if r.returncode:
+            raise SystemExit("check-cg: unit %s: harness build failed:\n%s"
+                             % (self.name, (r.stdout + r.stderr)[-2000:]))
+        bj = build_jobs()
+        r = run(["make", "-C", hd, "-f", "Vcg_tb.mk", "-j", str(bj)] + self.replay_make())
         if r.returncode:
             raise SystemExit("check-cg: unit %s: harness build failed:\n%s"
                              % (self.name, (r.stdout + r.stderr)[-2000:]))
