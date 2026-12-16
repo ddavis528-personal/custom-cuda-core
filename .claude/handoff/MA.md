@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 668, IS 217, CP 169, OI 576, RA 214, RI 143, MA 571,
-DA 145, MI 228, WA 180, DI 293, TI 799, AR 524, SW 31, IN 55. MA 556
+Conventions 24, OA 668, IS 217, CP 169, OI 576, RA 214, RI 143, MA 572,
+DA 145, MI 229, WA 180, DI 293, TI 799, AR 524, SW 31, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -51,6 +51,12 @@ None beyond the push of this commit.
    a central child) was rejected: about 704 combinational partial bits per
    slice. Waits: MI's prototype cells and Verilator peak, and IN's
    heavy-units change.
+   MI-205 (lane split built: 234k/slice, NGD 23.0, 1.6 GB, but CG fails,
+   ~22% of slice flops under 75% DCGE: per-record enables gate 1/4 lanes)
+   ruled in MA 572: (c) record split 4x20, all lanes (reverses 570); fl/qm
+   OR of 4 in consumers (+1 NGD signed, miu_snd fl, query reader), dn/cl
+   concatenated; rest unit 24.5 pre-existing, accepted. Waits: MI's
+   cells/NGD/CG/peak/bench before commit; IN drops miu_rec_80 heavy unit.
 0. PF-64 MWAIT monitor (AR-515, DA rev 145): MA 551-552 placed it in DCU
    (dcu_mon, 32 x (set, way, trig), compared at each bank write and the
    probe port, ~9 NGD own cycle, +0 store latency; disarm on id loss).
