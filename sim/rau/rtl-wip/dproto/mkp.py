@@ -2298,4 +2298,38 @@ s = s.replace(_o, _o + """
   `CCV_ASSERT(t1h_oh, &t1hok_ca02h)
   `CCV_ASSERT(fbbad_fps, fbbad_ca02h == fbbo_ca02h)""")
 
+
+# step 115: ifv_q[2] holds act without its late dmd term; the reader takes
+# act = ifv_q[2] & !ifv_q[0] (ifv_q[0] is dmd), so fbbad -> dmd stops at the
+# flop's dmd bit instead of running on through act.
+s = s.replace("ifv_q_ca02h", "ifv_ca02h")
+_o = "  logic [5:0]    ifv_ca02h;"
+assert s.count(_o) == 1
+s = s.replace(_o, "  logic [5:0]    ifv_q_ca02h;   // [2] is act less dmd: read through ifv_ca02h\n  wire  [5:0]    ifv_ca02h = {ifv_q_ca02h[5:3], ifv_q_ca02h[2] & !ifv_q_ca02h[0], ifv_q_ca02h[1:0]};")
+_o = "    if (rst_r02h) begin ifv_ca02h <= '0; ifk_q_ca02h <= '0; end"
+assert s.count(_o) == 1
+s = s.replace(_o, "    if (rst_r02h) begin ifv_q_ca02h <= '0; ifk_q_ca02h <= '0; end")
+_o = "      ifv_ca02h <= {mgr_ca02h, bfnd_ca02h, hpkd_ca02h, act_ca02h, afr_ca02h, dmd_ca02h};"
+assert s.count(_o) == 1
+s = s.replace(_o, "      ifv_q_ca02h <= {mgr_ca02h, bfnd_ca02h, hpkd_ca02h, actx_ca02h, afr_ca02h, dmd_ca02h};")
+_o = "  wire          act_ca02h  = wac_ca02h & !wfr0_ca02h & !dmd_ca02h & !wsf_ca02h;"
+assert s.count(_o) == 1
+s = s.replace(_o, _o + "\n  wire          actx_ca02h = wac_ca02h & !wfr0_ca02h & !wsf_ca02h;   // act less dmd, for ifv_q[2]")
+
+
+# step 116: hac_q (act1) the same way: it holds act1 less dmd, with dmd in
+# its own flop beside it, and every reader takes hacm = hac_q & ~dmd.
+s = s.replace("hac_q_ca02h", "hacm_ca02h")
+_o = "  logic [NW-1:0] hdm_q_ca02h, hfr_q_ca02h, hacm_ca02h, hpk_q_ca02h,"
+assert s.count(_o) == 1
+i = s.index(_o); j = s.index("\n", i)
+s = s[:i] + s[i:j].replace("hacm_ca02h", "hac_q_ca02h") + "\n  logic          hacd_q_ca02h;   // dmd, beside hac_q\n  wire  [NW-1:0] hacm_ca02h = hac_q_ca02h & ~{NW{hacd_q_ca02h}};   // act1: hac_q holds it less dmd" + s[j:]
+_o = "    hacm_ca02h <= act1_ca02h;"
+assert s.count(_o) == 1
+s = s.replace(_o, "    hac_q_ca02h <= actx1_ca02h;\n    hacd_q_ca02h <= dmd_ca02h;")
+_o = "  wire [NW-1:0] act1_ca02h = {NW{actk_ca02h}} & apk1_ca02h & ~kin_ca02h;"
+assert s.count(_o) == 1
+s = s.replace(_o, _o + "\n  wire [NW-1:0] actx1_ca02h = {NW{aocr_q_ca02h[0] & syl_ca02h & !wfr0_ca02h & !wsf_ca02h}} & apk1_ca02h & ~kin_ca02h;   // act1 less dmd, for hac_q")
+
+
 open(out, "w").write(s)

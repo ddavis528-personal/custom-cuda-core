@@ -459,10 +459,15 @@ module rau_ctx #(
   logic [NW-1:0]   am_q_ca02h;
 
   // option D: the events one-hot, as flops
+  logic          hacd_q_ca02h;   // dmd, beside hac_q
+  logic  [NW-1:0] hacm_ca02h;   // act1: hac_q holds it less dmd
+  assign hacm_ca02h = hac_q_ca02h & ~{NW{hacd_q_ca02h}};
   // in flight (step 84, WA re:WI-67 (c)): last cycle's decisions by kind,
   // valid and context id (0 demote, 1 free, 2 activate, 3 pick, 4 bind,
   // 5 dir-0 retry), and the kill's end as a mask; a decode per picker group
-  logic [5:0]    ifv_q_ca02h;
+  logic [5:0]    ifv_q_ca02h;   // [2] is act less dmd: read through ifv_ca02h
+  logic  [5:0]    ifv_ca02h;
+  assign ifv_ca02h = {ifv_q_ca02h[5:3], ifv_q_ca02h[2] & !ifv_q_ca02h[0], ifv_q_ca02h[1:0]};
   logic [WW-1:0] ifi_q_ca02h [6];
   logic [NW-1:0] ifk_q_ca02h;
   function automatic logic [NW-1:0] ifdec(input logic [5:0] v, input logic [WW-1:0] id [6], input logic [NW-1:0] k);
@@ -474,7 +479,7 @@ module rau_ctx #(
     for (int j = 0; j < 6; j++) ifhas = ifhas | (v[j] & (id[j] == w));
   endfunction
   logic [NW-1:0] ifm_q_ca02h;   // the full mask, for the checks
-  assign ifm_q_ca02h = ifdec(ifv_q_ca02h, ifi_q_ca02h, ifk_q_ca02h);
+  assign ifm_q_ca02h = ifdec(ifv_ca02h, ifi_q_ca02h, ifk_q_ca02h);
   // a reader's mask: the kill's end, and the one kind its set can meet
   // (WA re:WI-67 (2)). Why each set meets only its kind: a decision at t reads
   // V of t-1 and this cycle's 'now' terms; the mask at t+1 holds it; a reader
@@ -489,15 +494,15 @@ module rau_ctx #(
   // activate-, bind- or dir-0-pending), activate-pending in RESTORING only,
   // bind- and dir-0-pending in PARKING only.
   logic [NW-1:0] imfr_ca02h;
-  assign imfr_ca02h = ifk_q_ca02h | ({NW{ifv_q_ca02h[1]}} & (NW'(1) << ifi_q_ca02h[1]));
+  assign imfr_ca02h = ifk_q_ca02h | ({NW{ifv_ca02h[1]}} & (NW'(1) << ifi_q_ca02h[1]));
   logic [NW-1:0] imac_ca02h;
-  assign imac_ca02h = ifk_q_ca02h | ({NW{ifv_q_ca02h[2]}} & (NW'(1) << ifi_q_ca02h[2]));
+  assign imac_ca02h = ifk_q_ca02h | ({NW{ifv_ca02h[2]}} & (NW'(1) << ifi_q_ca02h[2]));
   logic [NW-1:0] impk_ca02h;
-  assign impk_ca02h = ifk_q_ca02h | ({NW{ifv_q_ca02h[3]}} & (NW'(1) << ifi_q_ca02h[3]));
+  assign impk_ca02h = ifk_q_ca02h | ({NW{ifv_ca02h[3]}} & (NW'(1) << ifi_q_ca02h[3]));
   logic [NW-1:0] imbd_ca02h;
-  assign imbd_ca02h = ifk_q_ca02h | ({NW{ifv_q_ca02h[4]}} & (NW'(1) << ifi_q_ca02h[4]));
+  assign imbd_ca02h = ifk_q_ca02h | ({NW{ifv_ca02h[4]}} & (NW'(1) << ifi_q_ca02h[4]));
   logic [NW-1:0] imd0_ca02h;
-  assign imd0_ca02h = ifk_q_ca02h | ({NW{ifv_q_ca02h[5]}} & (NW'(1) << ifi_q_ca02h[5]));
+  assign imd0_ca02h = ifk_q_ca02h | ({NW{ifv_ca02h[5]}} & (NW'(1) << ifi_q_ca02h[5]));
   // each tier-1 slot's context id
   logic [WW-1:0] cid_ca02h [NT];
   always_comb for (int u = 0; u < NT; u++) cid_ca02h[u] = enc32(32'(t1h_q_ca02h[u]));
@@ -508,7 +513,7 @@ module rau_ctx #(
   logic          afr_ca02h;
   logic [NW-1:0] fr1_ca02h;   // one-hot: per bit
   logic          act_ca02h;
-  logic [NW-1:0] act1_ca02h;
+  logic [NW-1:0] actx1_ca02h;   // act1 less dmd, for hac_q
   logic           hpkd_ca02h;
   logic [NW-1:0]  pick_ca02h;
   logic           mig3_ca02h;
@@ -522,7 +527,8 @@ module rau_ctx #(
   always_ff @(posedge rau_core_clk) begin
     hdm_q_ca02h <= {NW{dmd_ca02h}} & dmx_ca02h;
     hfr_q_ca02h <= fr1_ca02h;
-    hac_q_ca02h <= act1_ca02h;
+    hac_q_ca02h <= actx1_ca02h;
+    hacd_q_ca02h <= dmd_ca02h;
     hpk_q_ca02h <= pick_ca02h;
     eaov_q_ca02h <= afr_ca02h | act_ca02h | hpkd_ca02h;   // == |(fr1 | act1 | pick)
     hbd_q_ca02h <= {NW{bfnd_ca02h}} & bw1_ca02h;
@@ -534,13 +540,13 @@ module rau_ctx #(
     for (int c = 0; c < NW; c++) htr_q_ca02h[c] <= tmr_ca02h & (mrw_ca01h == WW'(c));
   end
   logic [NW-1:0] ao1h_ca02h;
-  assign ao1h_ca02h = hfr_q_ca02h | hac_q_ca02h | hpk_q_ca02h;
+  assign ao1h_ca02h = hfr_q_ca02h | hacm_ca02h | hpk_q_ca02h;
   always_comb begin
     eaov_s_ca02h = eaov_q_ca02h;
-    eaop_s_ca02h = {(|hac_q_ca02h) | (|(hpk_q_ca02h & ~qsq0_ca02h)), (|hac_q_ca02h) | (|(hpk_q_ca02h & qsq0_ca02h))};
+    eaop_s_ca02h = {(|hacm_ca02h) | (|(hpk_q_ca02h & ~qsq0_ca02h)), (|hacm_ca02h) | (|(hpk_q_ca02h & qsq0_ca02h))};
     eaow_s_ca02h = enc32(ao1h_ca02h);
     eaot_s_ca02h = {WT1{|hpk_q_ca02h}} & tslq_q_ca02h;
-    for (int c = 0; c < NW; c++) eaot_s_ca02h = eaot_s_ca02h | ({WT1{hfr_q_ca02h[c] | hac_q_ca02h[c]}} & ct1_q_ca02h[c]);
+    for (int c = 0; c < NW; c++) eaot_s_ca02h = eaot_s_ca02h | ({WT1{hfr_q_ca02h[c] | hacm_ca02h[c]}} & ct1_q_ca02h[c]);
     eapv_s_ca02h = prov_q_ca02h;
   end
   logic [4:0] oswic_ca02h; logic [1:0] oscxa_ca02h;
@@ -576,7 +582,7 @@ module rau_ctx #(
       qsdx_ca02h[c] = cst_q_ca02h[c] == SDX;
       hdm_ca02h[c] = hdm_q_ca02h[c];
       hfr_ca02h[c] = hfr_q_ca02h[c];
-      hac_ca02h[c] = hac_q_ca02h[c];
+      hac_ca02h[c] = hacm_ca02h[c];
       hpk_ca02h[c] = hpk_q_ca02h[c];
       hbd_ca02h[c] = hbd_q_ca02h[c];
       hd0_ca02h[c] = hd0_q_ca02h[c];
@@ -714,7 +720,7 @@ module rau_ctx #(
   assign act_u_ca02h = osct1_ca02h;
   always_comb begin
     for (int u = 0; u < NT; u++)
-      t1n_ca02h[u] = ((|hac_q_ca02h) & act_u_ca02h == WT1'(u)) | ((|(hpk_q_ca02h & qsq0_ca02h)) & tsoh_q_ca02h[u]);
+      t1n_ca02h[u] = ((|hacm_ca02h) & act_u_ca02h == WT1'(u)) | ((|(hpk_q_ca02h & qsq0_ca02h)) & tsoh_q_ca02h[u]);
     for (int u = 0; u < NT; u++) t1o_v_ca02h[u] = t1n_ca02h[u] ? (t1vk_ca02h & ~(NT'(1) << u)) : (t1o_q_ca02h[u] & ~t1n_ca02h);
   end
   always_comb begin
@@ -816,7 +822,7 @@ module rau_ctx #(
   logic [WW:0]    unx_v_ca02h, unxc0_ca02h;
   logic [2:0]     mgc0_ca02h, mgc1_ca02h;   // mig if no parked free or activate, and if one
   logic            migx_ca02h;
-  assign migx_ca02h = (|hfrk_ca02h) | (|hac_q_ca02h);
+  assign migx_ca02h = (|hfrk_ca02h) | (|hacm_ca02h);
   logic fnv_q_ca02h, d1v_q_ca02h;
   always_comb begin
     logic [3:0] m1, m2, m3, m4;
@@ -1049,8 +1055,8 @@ module rau_ctx #(
   // drained from DEMOTING (C1); no activate, pick, bind or dir-0 source is
   // ACTIVE or DEMOTING
   logic          tgif_ca02h;
-  assign tgif_ca02h = ifk_q_ca02h[tgw_q_ca02h] | (ifv_q_ca02h[0] & (ifi_q_ca02h[0] == tgw_q_ca02h)) |
-                             (ifv_q_ca02h[1] & (ifi_q_ca02h[1] == tgw_q_ca02h));
+  assign tgif_ca02h = ifk_q_ca02h[tgw_q_ca02h] | (ifv_ca02h[0] & (ifi_q_ca02h[0] == tgw_q_ca02h)) |
+                             (ifv_ca02h[1] & (ifi_q_ca02h[1] == tgw_q_ca02h));
   `CCV_ASSERT(ifp_isa, !isa_D_ca02h[tgw_q_ca02h] || tgif_ca02h == ifm_q_ca02h[tgw_q_ca02h])
   logic [NW-1:0] fps_ca02h;   // D:now: an ACTIVE context's cfp_v, none of its decisions in flight
   assign fps_ca02h = (cfp_q_ca02h | (hts_ca02h & ~(htd_ca02h & {NW{!etdr_q_ca02h}})) | (htm_ca02h & {NW{!etmd_q_ca02h}})) &   // D:now
@@ -1065,7 +1071,7 @@ module rau_ctx #(
   for (genvar u = 0; u < NT; u++) begin : g_t1hok
     assign t1hok_ca02h[u] = (t1h_q_ca02h[u] & (t1h_q_ca02h[u] - NW'(1))) == '0;
     assign fbbo_ca02h[u] = (|(t1h_q_ca02h[u] & (ifk_q_ca02h | fps_ca02h))) |
-                           ((|t1h_q_ca02h[u]) & ifhas(ifv_q_ca02h, ifi_q_ca02h, cid_ca02h[u]));
+                           ((|t1h_q_ca02h[u]) & ifhas(ifv_ca02h, ifi_q_ca02h, cid_ca02h[u]));
   end
   `CCV_ASSERT(t1h_oh, &t1hok_ca02h)
   `CCV_ASSERT(fbbad_fps, fbbad_ca02h == fbbo_ca02h)   // a warp decided last cycle is not ACTIVE now
@@ -1206,7 +1212,7 @@ module rau_ctx #(
                         !((ekdv_q_ca02h & (|(t1h_q_ca02h[u] & km_q_ca02h))) |
                           (ekev_q_ca02h & (|(t1h_q_ca02h[u] & km_q_ca02h & ~qsf_ca02h))) |   // D:now
                           (aev_q_ca02h & (|(t1h_q_ca02h[u] & am_q_ca02h))))) |
-                       ((|t1h_q_ca02h[u]) & ifhas(ifv_q_ca02h, ifi_q_ca02h, cid_ca02h[u]));
+                       ((|t1h_q_ca02h[u]) & ifhas(ifv_ca02h, ifi_q_ca02h, cid_ca02h[u]));
       ctu_ca02h[u] = '0;
       for (int c = 0; c < NW; c++) if (t1h_q_ca02h[u][c]) ctu_ca02h[u] = ctu_ca02h[u] | ccta_q_ca02h[c];
     end
@@ -1318,8 +1324,11 @@ module rau_ctx #(
   logic          wfr0_ca02h;   // FR's want, kin-free
   assign wfr0_ca02h = aocr_q_ca02h[0] & cfpa_ca02h;
   assign act_ca02h = wac_ca02h & !wfr0_ca02h & !dmd_ca02h & !wsf_ca02h;
+  logic          actx_ca02h;   // act less dmd, for ifv_q[2]
+  assign actx_ca02h = wac_ca02h & !wfr0_ca02h & !wsf_ca02h;
   logic          actk_ca02h;
   assign actk_ca02h = aocr_q_ca02h[0] & syl_ca02h & !wfr0_ca02h & !dmd_ca02h & !wsf_ca02h;
+  logic [NW-1:0] act1_ca02h;
   // act1_ca02h Shannon-expanded on tad_ca02h (shannon.py)
   logic [NW-1:0] act1_w1_ca02h;
   logic actk_w1_ca02h;
@@ -1334,6 +1343,7 @@ module rau_ctx #(
   assign actk_w0_ca02h = aocr_q_ca02h[0] & syl_ca02h & !wfr0_ca02h & !dmd_w0_ca02h & !wsf_ca02h;
   assign act1_w0_ca02h = {NW{actk_w0_ca02h}} & apk1_ca02h & ~kin_ca02h;
   assign act1_ca02h = tad_ca02h ? act1_w1_ca02h : act1_w0_ca02h;
+  assign actx1_ca02h = {NW{aocr_q_ca02h[0] & syl_ca02h & !wfr0_ca02h & !wsf_ca02h}} & apk1_ca02h & ~kin_ca02h;
   logic          mcw_ca02h;
   assign mcw_ca02h = (adm_v_ca01h | apq_q_ca02h) & syl_ca02h & mccr_q_ca02h[0] &
                              !dmd_ca02h & !wsf_ca02h & !wac_ca02h;
@@ -1910,7 +1920,7 @@ module rau_ctx #(
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) begin ifv_q_ca02h <= '0; ifk_q_ca02h <= '0; end
     else begin
-      ifv_q_ca02h <= {mgr_ca02h, bfnd_ca02h, hpkd_ca02h, act_ca02h, afr_ca02h, dmd_ca02h};
+      ifv_q_ca02h <= {mgr_ca02h, bfnd_ca02h, hpkd_ca02h, actx_ca02h, afr_ca02h, dmd_ca02h};
       ifk_q_ca02h <= {NW{kendl_ca01h}} & kmn_ca02h;
     end
     ifi_q_ca02h[0] <= dmid_ca02h;
@@ -2576,7 +2586,7 @@ module rau_ctx #(
   assign fv_pks = (launch_ca02h ? eqb_D_ca02h : (epb_D_ca02h | eob_D_ca02h)) & ~impk_ca02h;
   logic          fv_dmok;
   assign fv_dmok = isa_D_ca02h[dmid_ca02h] && !fpn_ca02h[dmid_ca02h] && !ifk_q_ca02h[dmid_ca02h] &&
-                          !(ifv_q_ca02h[0] && ifi_q_ca02h[0] == dmid_ca02h) && !(ifv_q_ca02h[1] && ifi_q_ca02h[1] == dmid_ca02h);
+                          !(ifv_ca02h[0] && ifi_q_ca02h[0] == dmid_ca02h) && !(ifv_ca02h[1] && ifi_q_ca02h[1] == dmid_ca02h);
 `ifdef RAU_CTX_FV_A
   // (A): each pick one-hot or none, within its source less its own kind in
   // flight; facts of the logic, so held in every state, reset or not
