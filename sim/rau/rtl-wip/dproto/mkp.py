@@ -2112,4 +2112,20 @@ for _a, _b in (
     assert s.count(_a) == 1, _a
     s = s.replace(_a, _b)
 
+
+# ---- step 100: the fallback victim's free-pending bit from the rows too
+# (task #23). fbbad read fpn = cfp_v. It counts only where fbe holds, so the
+# holder is ACTIVE in the D view (t1a), and any decision in flight on it
+# (ifk, or ifhas over the six kinds, which ifm decodes) makes fbbad 1 by its
+# own terms; otherwise step 98's argument gives fps == fpn. fps_rows holds it
+# for every ACTIVE context with nothing in flight.
+for _a, _b in (
+    ("fbbad_ca02h[u] = (|(t1h_q_ca02h[u] & (ifk_q_ca02h | fpn_ca02h))) |",
+     "fbbad_ca02h[u] = (|(t1h_q_ca02h[u] & (ifk_q_ca02h | fps_ca02h))) |"),
+    ("  `CCV_ASSERT(tfp_rows, ",
+     "  `CCV_ASSERT(fps_rows, ((fps_ca02h ^ fpn_ca02h) & isa_ca02h & ~ifm_q_ca02h) == '0)\n  `CCV_ASSERT(tfp_rows, "),
+    ):
+    assert s.count(_a) == 1, _a
+    s = s.replace(_a, _b)
+
 open(out, "w").write(s)

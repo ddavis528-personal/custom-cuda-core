@@ -1052,6 +1052,7 @@ module rau_ctx #(
   logic [NW-1:0] fps_ca02h;   // D:now: an ACTIVE context's cfp_v, none of its decisions in flight
   assign fps_ca02h = (cfp_q_ca02h | (hts_ca02h & ~(htd_ca02h & {NW{!etdr_q_ca02h}})) | (htm_ca02h & {NW{!etmd_q_ca02h}})) &   // D:now
                                ~(hkd_ca02h | hke_ca02h | had_ca02h);
+  `CCV_ASSERT(fps_rows, ((fps_ca02h ^ fpn_ca02h) & isa_D_ca02h & ~ifm_q_ca02h) == '0)
   `CCV_ASSERT(tfp_rows, !(isa_D_ca02h[tgw_q_ca02h] && !tgif_ca02h) || fps_ca02h[tgw_q_ca02h] == fpn_ca02h[tgw_q_ca02h])
   logic          tad_ca02h;   // a warp decided last cycle is not ACTIVE now
   assign tad_ca02h = isa_D_ca02h[tgw_q_ca02h] & !tgif_ca02h & !fps_ca02h[tgw_q_ca02h];
@@ -1180,7 +1181,7 @@ module rau_ctx #(
   logic [WSL-1:0] ctu_ca02h [NT];
   always_comb begin
     for (int u = 0; u < NT; u++) begin
-      fbbad_ca02h[u] = (|(t1h_q_ca02h[u] & (ifk_q_ca02h | fpn_ca02h))) |
+      fbbad_ca02h[u] = (|(t1h_q_ca02h[u] & (ifk_q_ca02h | fps_ca02h))) |
                        ((|t1h_q_ca02h[u]) & ifhas(ifv_q_ca02h, ifi_q_ca02h, cid_ca02h[u]));
       ctu_ca02h[u] = '0;
       for (int c = 0; c < NW; c++) if (t1h_q_ca02h[u][c]) ctu_ca02h[u] = ctu_ca02h[u] | ccta_q_ca02h[c];
