@@ -22,6 +22,9 @@
   input  logic rst_n,
   output logic cru_twake_valid,
   output logic [4:0] cru_twake_id,
+  input  logic csr_valid,
+  // csr_valid of every other block instance, by instance index, cru's own omitted
+  output logic [43:0] csr_valids,
   input  logic [48:0] csr_req,
   // csr_req of every other block instance, by instance index, cru's own omitted
   output logic [1715:0] csr_reqs,

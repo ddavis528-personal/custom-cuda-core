@@ -329,6 +329,7 @@ DCU's wrapper, as the top instantiates it:
     .dcu_mwake_valid(dcu_mwake_valid),
     .dcu_mwake_id(dcu_mwake_id),
     .rau_dcu_clr(rau_dcu_clr),
+    .csr_valid(csr_valids[38]),
     .csr_req(csr_reqs[1482 +: 39]),
     .csr_rsp(csr_rsps[1292 +: 34]),
     .csr_credit(csr_credits[38]),
@@ -545,4 +546,4 @@ ID:
 Stage 4 replaces the stubs, block by block, with RTL written against the
 ports, the checkers and the clock gate already in place.
 
-<!-- walkthrough inputs: aae76001282d34bc (tools/gen-walkthrough.py --check-inputs; tools/regen.sh rewrites it) -->
+<!-- walkthrough inputs: e8a16a2867be8ed9 (tools/gen-walkthrough.py --check-inputs; tools/regen.sh rewrites it) -->

@@ -25,6 +25,7 @@
   input  logic [1:0] kill_epoch,
   output logic kill_ack,
   output logic [1:0] kill_ack_epoch,
+  input  logic csr_valid,
   input  logic [38:0] csr_req,
   output logic [33:0] csr_rsp,
   output logic csr_credit,
