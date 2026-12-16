@@ -180,7 +180,8 @@ private:
     const OpInfo *op = opByCode(is.opcode);
     if (!op) return;
     const Record *r = rec(is.tid, "rcu");
-    if (r && inRcu(op->cls) && perLaneInput(op, *r))
+    // A wait's rs is one lane's, picked out, not per-lane work (oneLaneSrc, TI-817).
+    if (r && inRcu(op->cls) && !oneLaneSrc(op) && perLaneInput(op, *r))
       k_.fail("rcu: %s has a per-lane input; the lane executes it (Q-32)", op->name);
     // A collective is judged, as a lane's op is, only on its last execution:
     // OOE wakes it early behind an L1 load and replays it on a miss.
