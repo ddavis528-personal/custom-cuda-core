@@ -15,9 +15,9 @@
 // what is per lane of a record (its leaders, back and active bits, the
 // copy's lane addresses, and the failure, back and query matches that read
 // them) is held by NG record groups, miu_rec_rg, NG instances beside this
-// one, each NR/NG records with all their lanes. This module makes the
-// target choice once and hands each group a keep copy of the spend's flops
-// (tgv, tgb). It keeps what is per record and not per lane: the
+// one, each NR/NG records with all their lanes. This module keeps the
+// preselections and hands each group a keep copy; each group takes its
+// spends' records from them into its own flops (MI-206). It keeps what is per record and not per lane: the
 // reservations and rge, the target choice and ar, allocation, each record's
 // MQ entry (re) and the entries' failure valids (fe), and the copy's echo
 // and A1 bits. A record's dn is its group's.
@@ -74,6 +74,8 @@ module miu_rec #(
   localparam int TW = RW + LW,                                                         // a tag {record, L}
   localparam int EW = $clog2(NE),
   localparam int CW = $clog2(NR + 1),
+  localparam int QN = NR / NS,                                                         // records a preselection quarter holds
+  localparam int QI = QN > 1 ? $clog2(QN) : 1,
   // The copy (MI-187): the echo (miu_mq's HI view: rob_tag, done_row,
   // rs_idx, phys_dst, dst_pos, phys_pred, issue_mask) and the A1 bits
   // ({chwidth, pipes, xfer_size, xfer_signed}), first most significant;
@@ -94,8 +96,8 @@ module miu_rec #(
   input  logic [NS-1:0]      av_cm01h,
   input  logic [NS*EW-1:0]   ae_cm01h,      // its MQ entry
   output logic [NS*RW-1:0]   ar_cm01h,      // slot k's target record (valid with the spend's flop, a cycle on)
-  output logic [NG*NS-1:0]   tgv_cm01h,     // the record groups' copies: slot k spent last cycle (MA rev 573)
-  output logic [NG*NS*RW-1:0] tgb_cm01h,    //   and its target record, one keep copy a group
+  output logic [NG*NS*QI-1:0] ps_cm00h,     // the record groups' copies of the preselections (MI-206),
+  output logic [NG*NS-1:0]   pv_cm00h,      //   and their valids, one keep copy a group
   // ---- A2: the copy's sources (MI-187) -------------------------------------
   input  logic [NE*HW-1:0]   hi_cm01h,      // miu_mq's echo, by entry (its flops)
   input  logic [NE*XA-1:0]   xa_cm01h,      // miu_mq's A1 bits, by entry (its flops)
@@ -261,10 +263,8 @@ module miu_rec #(
   // a rank over NR (MI-99: the rank was 64 NGD at 80 records).
   // A preselection is held by its index in its quarter (QI bits); the
   // quarter supplies the rest, so the record is a constant plus it.
-  localparam int QN = NR / NS;
-  localparam int QI = QN > 1 ? $clog2(QN) : 1;
-  logic [NS*QI-1:0] ps_q_cm00h;        // quarter q's preselected record, in q
-  logic [NS-1:0]    pv_q_cm00h;        //   valid
+  (* keep *) logic [NS*QI-1:0] ps_q_cm00h;  // quarter q's preselected record, in q
+  (* keep *) logic [NS-1:0]    pv_q_cm00h;  //   valid
   logic [NS*QI-1:0] ps_d_cm00h;
   logic [NS*RW-1:0] psr_cm00h;         // the preselections as records
   logic [NS*RW-1:0] tgb_d_cm00h;
@@ -349,22 +349,23 @@ module miu_rec #(
       spn_q_cm01h <= nq_cm00h;
     end
   end
-  // The record groups' copies of the spend's flops, one a group, each out as
-  // it stands, each kept (MA rev 573: the groups take the choice, not repeat it).
-  for (genvar g = 0; g < NG; g++) begin : g_tgg
-    (* keep *) logic [NS*RW-1:0] tgbg_q_cm01h;
-    (* keep *) logic [NS-1:0]    tgvg_q_cm01h;
+  // The record groups' copies of the preselections, one a group, each out as
+  // it stands, each kept: a group makes the last step of the choice (the
+  // k-th spending slot takes the k-th valid one) into its own flops (MI-206).
+  for (genvar g = 0; g < NG; g++) begin : g_psg
+    (* keep *) logic [NS*QI-1:0] psg_q_cm00h;
+    (* keep *) logic [NS-1:0]    pvg_q_cm00h;
     always_ff @(posedge miu_core_clk) begin
       if (rst_r01h) begin
-        tgbg_q_cm01h <= '0;
-        tgvg_q_cm01h <= '0;
+        psg_q_cm00h <= '0;
+        pvg_q_cm00h <= '0;
       end else begin
-        tgbg_q_cm01h <= tgb_d_cm00h;
-        tgvg_q_cm01h <= rq_cm00h;
+        psg_q_cm00h <= ps_d_cm00h;
+        pvg_q_cm00h <= pv_d_cm00h;
       end
     end
-    assign tgb_cm01h[g*NS*RW +: NS*RW] = tgbg_q_cm01h;
-    assign tgv_cm01h[g*NS +: NS] = tgvg_q_cm01h;
+    assign ps_cm00h[g*NS*QI +: NS*QI] = psg_q_cm00h;
+    assign pv_cm00h[g*NS +: NS] = pvg_q_cm00h;
   end
   always_comb
     for (int k = 0; k < NS; k++)

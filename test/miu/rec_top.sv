@@ -9,8 +9,8 @@
 // group (qm, NG copies, zero but the query's record's group), which their
 // reader ORs, here the bench, as miu_snd ORs the groups' failed lanes. dn
 // and the copy are the groups' records put back in record order. miu_rec
-// makes the target choice and hands each group its copy of the spend's
-// flops (tgv, tgb); each group takes its own records' frees.
+// keeps the preselections and hands each group its copy (ps, pv), from which
+// the group takes its spends' records; each group takes its own records' frees.
 `include "ccv_assert.svh"
 `define CCV_CLK miu_core_clk
 `define CCV_RST rst_q
@@ -82,12 +82,13 @@ module rec_top #(
   logic [NE-1:0]    fe;
 
   logic [NR*CH-1:0] cph;
-  logic [NG*NS-1:0]    tgv;
-  logic [NG*NS*RW-1:0] tgb;
+  localparam int QI = NR / NS > 1 ? $clog2(NR / NS) : 1;
+  logic [NG*NS*QI-1:0] psg;
+  logic [NG*NS-1:0]    pvg;
   miu_rec #(.NS(NS), .NR(NR), .NL(NL), .NE(NE), .NF(NF), .NG(NG), .HW(HW), .XA(XA)) u_rec (
     .miu_core_clk, .rst_n,
     .rq_cm00h, .rr_cm01h, .rge_cm02h,
-    .av_cm01h, .ae_cm01h, .ar_cm01h, .tgv_cm01h(tgv), .tgb_cm01h(tgb), .hi_cm01h, .xa_cm01h,
+    .av_cm01h, .ae_cm01h, .ar_cm01h, .ps_cm00h(psg), .pv_cm00h(pvg), .hi_cm01h, .xa_cm01h,
     .fv_cm00h, .ft_cm01h,
     .fe_cm02h(fe),
     .re_cm02h, .fr_cm01h, .cp_cm02h(cph)
@@ -101,7 +102,7 @@ module rec_top #(
     end
     miu_rec_rg #(.NS(NS), .NR(NR), .NL(NL), .NE(NE), .NF(NF), .NB(NB), .NQ(NQ), .NG(NG), .GI(g)) u_rg (
       .miu_core_clk, .rst_n,
-      .tgv_cm01h(tgv[g*NS +: NS]), .tgb_cm01h(tgb[g*NS*RW +: NS*RW]),
+      .rq_cm00h, .ps_cm00h(psg[g*NS*QI +: NS*QI]), .pv_cm00h(pvg[g*NS +: NS]),
       .av_cm01h, .ae_cm01h, .am_cm01h, .lo_cm01h,
       .mv_cm01h(mv), .mt_cm02h(mt), .ml_cm02h(ml),
       .fv_cm00h, .ft_cm01h, .bv_cm00h, .bt_cm01h, .qv_cm00h, .qt_cm01h,

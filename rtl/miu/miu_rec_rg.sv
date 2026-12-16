@@ -18,11 +18,12 @@
 // otherwise; their readers OR the NG groups (miu_snd's fl input, the query's
 // reader; MA signs +1 NGD there).
 //
-// miu_rec chooses each spend's record once and hands each group a keep copy
-// of its spend flops (tgv, tgb; MA rev 573, ruling MI-206: repeating the
-// choice in each group put its control flops past the module's 2%), which
-// the group decodes for its own records only. Every enable is its own
-// flop's or its records' (CG-5); it holds each of its records' MQ
+// miu_rec keeps the preselections and hands each group a keep copy; the
+// group takes the k-th spending slot's record from them into its own
+// flops, so every enable is its own flop's (CG-5), and decodes them for its
+// own records only (MI-206: repeating the whole choice in each group put
+// its control flops past the module's 2%; taking miu_rec's targets made
+// each record's write enable an input's). It holds each of its records' MQ
 // entry by number (eno, EW bits), from which it decodes a mark's record and
 // each failure port's entry. Both reads are one-hot selects (one mark a
 // cycle; a failure tag names one record).
@@ -34,8 +35,8 @@
 // lanes not back a cycle on, and a record is complete when its lanes back
 // equal its active lanes.
 //
-// Stages (tags _cmNNh, miu_rec's count): the A2 targets and every other
-// input at 01, the state at 02, the query's lanes and the
+// Stages (tags _cmNNh, miu_rec's count): the A1 spend and the preselections
+// at 00, the A2 flops and every other input at 01, the state at 02, the query's lanes and the
 // failed lanes out at 03. Inputs are other modules' flops; every enable
 // comes from this module's own flops (CG-5); every output comes straight
 // from a flop.
@@ -63,13 +64,16 @@ module miu_rec_rg #(
   localparam int RW = $clog2(NR),
   localparam int TW = RW + LW,                                                         // a tag {record, L}
   localparam int EW = $clog2(NE),
-  localparam int LB = 7                                                                // a lane's address [6:0]
+  localparam int LB = 7,                                                               // a lane's address [6:0]
+  localparam int QN = NR / NS,                                                         // records a preselection quarter holds
+  localparam int QI = QN > 1 ? $clog2(QN) : 1
 ) (
   input  logic               miu_core_clk,
   input  logic               rst_n,
   // ---- A1 and A2: the target choice and the write -------------------------
-  input  logic [NS-1:0]      tgv_cm01h,     // slot k spent last cycle: miu_rec's choice, its keep copy
-  input  logic [NS*RW-1:0]   tgb_cm01h,     //   for this group (MA rev 573), the target record
+  input  logic [NS-1:0]      rq_cm00h,      // slot k's load spends one
+  input  logic [NS*QI-1:0]   ps_cm00h,      // miu_rec's preselections, its keep copy for this group,
+  input  logic [NS-1:0]      pv_cm00h,      //   and their valids (quarter q's record, in q)
   input  logic [NS-1:0]      av_cm01h,      // slot k's load leaves the hit path
   input  logic [NS*EW-1:0]   ae_cm01h,      //   its MQ entry
   input  logic [NS*NL-1:0]   am_cm01h,      //   its active lanes
@@ -118,13 +122,51 @@ module miu_rec_rg #(
   logic [NRG*NL*LW-1:0] ld_q_cm02h;    // each lane's leader
   logic [NRG-1:0] dn_q_cm02h;          // complete
 
-  // ---- The targets (miu_rec's choice, MA rev 573) ------------------------
-  // miu_rec chooses each spending slot's record once and hands each group a
-  // keep copy of its spend flops (arrival 0.0); a group decodes its own.
+  // ---- The targets ---------------------------------------------------------
+  // miu_rec keeps the preselections (one free record a quarter, refilled
+  // from every record's allocated bit) and hands each group a keep copy; the
+  // group makes only the last step, the k-th spending slot taking the k-th
+  // valid preselection, into its own flops, so its records' write enables
+  // are its own flops' (CG-5), the same records as miu_rec's ar.
+  localparam int CW = $clog2(NR + 1);
+  logic [NS*RW-1:0] tgb_q_cm01h;       // slot k's target record (A2)
+  logic [NS-1:0]    tgv_q_cm01h;       // slot k spent last cycle
+  logic [NS*RW-1:0] tgb_d_cm00h;
+  always_comb begin
+    logic [NS*NS-1:0] sk, qk;
+    for (int k = 0; k < NS; k++) begin
+      logic [CW-1:0] n;
+      n = '0;
+      for (int i = 0; i < k; i++) n = n + CW'(rq_cm00h[i]);
+      for (int j = 0; j < NS; j++) sk[k*NS + j] = rq_cm00h[k] && n == CW'(j);
+    end
+    for (int q = 0; q < NS; q++) begin
+      logic [CW-1:0] n;
+      n = '0;
+      for (int i = 0; i < q; i++) n = n + CW'(pv_cm00h[i]);
+      for (int j = 0; j < NS; j++) qk[q*NS + j] = pv_cm00h[q] && n == CW'(j);
+    end
+    for (int k = 0; k < NS; k++) begin
+      tgb_d_cm00h[k*RW +: RW] = '0;
+      for (int q = 0; q < NS; q++)
+        tgb_d_cm00h[k*RW +: RW] |= {RW{|(sk[k*NS +: NS] & qk[q*NS +: NS])}} &
+                                   (RW'(q*QN) + RW'(ps_cm00h[q*QI +: QI]));
+    end
+  end
+  // Written every cycle (within the 2%).
+  always_ff @(posedge miu_core_clk) begin
+    if (rst_r01h) begin
+      tgb_q_cm01h <= '0;
+      tgv_q_cm01h <= '0;
+    end else begin
+      tgb_q_cm01h <= tgb_d_cm00h;
+      tgv_q_cm01h <= rq_cm00h;
+    end
+  end
   always_comb
     for (int k = 0; k < NS; k++)
       for (int i = 0; i < NRG; i++)
-        tg_cm01h[k*NRG + i] = tgv_cm01h[k] && tgb_cm01h[k*RW +: RW] == RW'(R0 + i);
+        tg_cm01h[k*NRG + i] = tgv_q_cm01h[k] && tgb_q_cm01h[k*RW +: RW] == RW'(R0 + i);
 
   // ---- Allocation ------------------------------------------------------------
   logic [NRG-1:0] an_cm01h;
