@@ -2257,6 +2257,90 @@ int main(int argc, char **argv) {
       if (mode == 2) EXPECT(kept_pin >= 1, "the control keeps a dropped entry's pin");
     });
 
+  // MA rev 580 (6): a CE entry written between a late answer's want and its
+  // go, under the defaults (the want hold, park_want 1). The stimulus of
+  // park-ce-unmerged-drop, with a third hot line of bank 0 and three
+  // densities; under the want hold it reaches dcu_park_ce_unmerged_drop
+  // too (a search of 3 x 13 x 32 streams found 30; the ten pinned here
+  // drop and keep MIU's credits), so the drop path stays live past the
+  // knob, and the same three
+  // checks hold here: no request answered again after a clean answer, no
+  // dropped entry's pin past its retire cycle, no pin past the stream.
+  // The two controls, each must fail, as in the old mode's test.
+  for (unsigned mode : {0u, 1u, 2u})
+    test(mode == 1 ? "park-ce-unmerged-want-kept-control" : mode == 2 ? "ce-drop-want-keeps-pin-control" : "park-ce-unmerged-want-drop", [&] {
+      const bool ctl = mode != 0;
+      uint64_t drop = 0;
+      unsigned dup_all = 0, kept_pin = 0, hits = 0;
+      // {density, CE period, seed}
+      static const unsigned pin[][3] = {{0, 3, 26}, {0, 4, 26}, {0, 11, 8}, {0, 12, 18}, {1, 10, 6},
+                                        {2, 6, 8},  {2, 6, 18}, {2, 13, 4}, {2, 13, 11}, {2, 13, 22}};
+      for (const auto &p : pin) {
+            const unsigned mix = p[0], ev = p[1], seed = p[2];
+            Config c = cfg(9);
+            c.ecc_every = ev;
+            c.ce_second = true;
+            if (mode == 1) c.brk = "dcu-park-ce-unmerged-kept";
+            if (mode == 2) c.brk = "ce-drop-keeps-pin";
+            Bench b(c);
+            std::vector<uint64_t> l;
+            for (unsigned k = 0; k != 8; ++k) l.push_back(0x10000 + uint64_t(k) * kLineBytes);   // banks 0..7
+            const uint64_t pl = l[0] + 8 * kLineBytes, pm = l[0] + 16 * kLineBytes;   // bank 0
+            for (uint64_t pa : l) warm(b, pa);
+            warm(b, pl);
+            warm(b, pm);
+            const uint64_t T = b.t;
+            unsigned id = 10;
+            uint64_t x = seed * 0x9e3779b97f4a7c15ull + mix;
+            const unsigned step = mix == 1 ? 1 : 2, span = mix == 2 ? 60 : 30;
+            for (uint64_t d = 0; d < span; d += step)
+              for (unsigned s = 0; s != kSlots; ++s, ++id) {
+                x = x * 6364136223846793005ull + 1442695040888963407ull;
+                const unsigned r = unsigned(x >> 59);   // 0..31
+                b.reqs[T + d].push_back(rd(s, id, r < 3 ? pl : r < 5 ? pm : r < 8 ? l[0] : l[1 + (r % 7)]));
+              }
+            std::vector<uint64_t> all = l;
+            all.push_back(pl);
+            all.push_back(pm);
+            while (b.t < T + 400) {
+              std::vector<size_t> pre;
+              for (uint64_t pa : all) pre.push_back(b.core.ceOpenOf(pa));
+              const uint64_t d0 = b.h.bins["dcu_park_ce_unmerged_drop"];
+              b.run(b.t + 1);
+              const uint64_t dd = b.h.bins["dcu_park_ce_unmerged_drop"] - d0;
+              if (!dd) continue;
+              for (size_t k = 0; k != all.size(); ++k)
+                if (all[k] == b.core.lastCeDropLine() && b.core.ceOpenOf(all[k]) + dd > pre[k]) ++kept_pin;
+            }
+            const unsigned ev_ = ev, sd = seed, mx = mix;
+            const uint64_t dr = b.h.bins["dcu_park_ce_unmerged_drop"];
+            drop += dr;
+            hits += dr != 0;
+            unsigned dup = 0;
+            for (size_t i = 0; i != b.rsps.size(); ++i)
+              for (size_t k = i + 1; k != b.rsps.size() && b.rsps[i].t >= T; ++k)
+                if (b.rsps[k].r.req_id == b.rsps[i].r.req_id && b.rsps[i].r.flip < 0) {
+                  ++dup;
+                  break;
+                }
+            if (!ctl) EXPECT(b.h.fails.empty(), "mix %u period %u seed %u: %s", mx, ev_, sd, b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+            bool held = b.core.ceOpenCount() != 0;
+            for (uint64_t pa : all) held |= b.core.linePinned(pa);
+            if (!ctl) EXPECT(!held, "mix %u period %u seed %u: a pin outlives the stream", mx, ev_, sd);
+            if (!ctl) EXPECT(dup == 0, "mix %u period %u seed %u: %u request(s) answered again after a clean answer", mx, ev_, sd, dup);
+            dup_all += dup;
+          }
+      std::printf("  park-ce-unmerged-want%s: drops %llu in %u streams, answered again %u, pin kept past its drop %u\n",
+                  mode == 1 ? " (control: entry kept)" : mode == 2 ? " (control: pin kept)" : "",
+                  (unsigned long long)drop, hits, dup_all, kept_pin);
+      if (mode == 0) {
+        EXPECT(hits == 10, "every pinned stream drops an unmerged CE entry under the want hold: %u of 10", hits);
+        EXPECT(kept_pin == 0, "%u dropped entries kept their pin past their retire cycle", kept_pin);
+      }
+      if (mode == 1) EXPECT(dup_all >= 1, "the control answers a request again after its clean answer");
+      if (mode == 2) EXPECT(kept_pin >= 1, "the control keeps a dropped entry's pin");
+    });
+
   // MA rev 462 (4): a park re-read goes on a bank freed for it at L-6: the
   // bank's access two cycles before, or a hold of the cycle between when
   // nothing else queues (its waiters held back by order or a pin ask for

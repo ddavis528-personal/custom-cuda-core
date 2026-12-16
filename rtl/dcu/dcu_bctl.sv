@@ -949,7 +949,7 @@ module dcu_bctl #(
   logic [WWY-1:0]  prw_q_cc04h;
   logic [WI-1:0]   kid_q_cc04h;
   logic [WSL-1:0]  kslot_q_cc04h;
-  logic            bkw_q_cc04h;
+  (* keep *) logic bkw_q_cc04h;
   logic            op_q_cc04h;      // the answer carry's: the access was the park's
   (* keep *) logic pavq_q_cc04h;    // av for dcu_park: every answer but the park's own
   // The booking's {set, way}, taken here from dcu_bord's held bwa a cycle

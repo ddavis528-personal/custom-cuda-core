@@ -292,7 +292,7 @@ asserts no_nsd dcu_bctl_nsd bctl_fill_held_wait --control no_nsd --flood --seed 
 # bctl_snap_wait must each catch.
 test/dcu/cg-build.sh dcu_bctl_pnh "$B/dcu_bctl_pnh" >"$B/dcu_bctl_pnh.build.log" 2>&1
 control dcu_bctl_pnh pay_nohold --sets 1 --seed 8 +ccv_assert_off=1   # seed 7 before the store hold (MA rev 575)
-asserts pay_nohold dcu_bctl_pnh bctl_snap_wait --control pay_nohold --sets 1 --seed 7
+asserts pay_nohold dcu_bctl_pnh bctl_snap_wait --control pay_nohold --sets 1 --seed 8
 # Stale marks on the offer, not the confirmed grant (DI-73, MA rev 240): a
 # spare read marks its set, and the extra relooks must show against the model
 # (under flood, where spare reads are many; the assertions off, as

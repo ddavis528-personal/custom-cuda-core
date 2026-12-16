@@ -432,6 +432,18 @@
       "by": "MA (MA rev 568, on DI-245)",
       "date": "2026-12-16",
       "why": "An input arrives at 0: dcu_wb's buffers' lines and live bits, each from its own keep-copied flop (a copy per four banks); bctl compares them with the check's line at k2 and flops khd (MA rev 568, on DI-245)."
+    },
+    "pkw_cc04h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 580, DCU tab: DI-253 (3), the go hookup's four flop-to-flop ports)",
+      "date": "2026-12-16",
+      "why": "From dcu_park's keep copy wo_q_cc09h, a flop alone on the far side (MA rev 580); arrival 0."
+    },
+    "pkg_cc04h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 580, DCU tab: DI-253 (3), the go hookup's four flop-to-flop ports)",
+      "date": "2026-12-16",
+      "why": "From dcu_rarb's keep copy goo_q_cc06h, a flop alone on the far side (MA rev 580); arrival 0."
     }
   }
 }
