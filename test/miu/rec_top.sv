@@ -1,5 +1,5 @@
 // test/miu/rec_tb.cpp's top: miu_rec, its NG record groups (miu_rec_rg;
-// MA rev 572) and the MQ entries' send state
+// MA revs 572, 573: four groups at 80 records, one at 8) and the MQ entries' send state
 // (miu_snd, one instance an entry, its index tied at the instance), wired as
 // the ccv_miu top will wire them (MA-53, MI-85; MA revs 312 and 314). Wires
 // only: every port of either is the other's or the bench's. Its ports keep
@@ -8,7 +8,9 @@
 // each entry's sent bits (snt_dbg); but the query's lanes come from each
 // group (qm, NG copies, zero but the query's record's group), which their
 // reader ORs, here the bench, as miu_snd ORs the groups' failed lanes. dn
-// and the copy are the groups' records put back in record order.
+// and the copy are the groups' records put back in record order. miu_rec
+// makes the target choice and hands each group its copy of the spend's
+// flops (tgv, tgb); each group takes its own records' frees.
 `include "ccv_assert.svh"
 `define CCV_CLK miu_core_clk
 `define CCV_RST rst_q
@@ -20,7 +22,7 @@ module rec_top #(
   parameter  int NF = 2 * ccv_params_pkg::CCV_MIU_PIPES,
   parameter  int NB = ccv_params_pkg::CCV_MIU_PIPES,
   parameter  int NQ = ccv_params_pkg::CCV_MIU_PIPES,
-  parameter  int NG = 4,
+  parameter  int NG = NR > 8 ? 4 : 1,   // MA rev 573: no split at 8 records
   parameter  int AW = 41,
   parameter  int HW = ccv_prov_pkg::CCV_P_W_ROB_TAG + 2 + ccv_prov_pkg::CCV_P_W_RS_IDX +
                       ccv_prov_pkg::CCV_P_W_PHYS_REG + ccv_params_pkg::CCV_W_PHYS_POS +
@@ -80,10 +82,12 @@ module rec_top #(
   logic [NE-1:0]    fe;
 
   logic [NR*CH-1:0] cph;
-  miu_rec #(.NS(NS), .NR(NR), .NL(NL), .NE(NE), .NF(NF), .HW(HW), .XA(XA)) u_rec (
+  logic [NG*NS-1:0]    tgv;
+  logic [NG*NS*RW-1:0] tgb;
+  miu_rec #(.NS(NS), .NR(NR), .NL(NL), .NE(NE), .NF(NF), .NG(NG), .HW(HW), .XA(XA)) u_rec (
     .miu_core_clk, .rst_n,
     .rq_cm00h, .rr_cm01h, .rge_cm02h,
-    .av_cm01h, .ae_cm01h, .ar_cm01h, .hi_cm01h, .xa_cm01h,
+    .av_cm01h, .ae_cm01h, .ar_cm01h, .tgv_cm01h(tgv), .tgb_cm01h(tgb), .hi_cm01h, .xa_cm01h,
     .fv_cm00h, .ft_cm01h,
     .fe_cm02h(fe),
     .re_cm02h, .fr_cm01h, .cp_cm02h(cph)
@@ -97,12 +101,13 @@ module rec_top #(
     end
     miu_rec_rg #(.NS(NS), .NR(NR), .NL(NL), .NE(NE), .NF(NF), .NB(NB), .NQ(NQ), .NG(NG), .GI(g)) u_rg (
       .miu_core_clk, .rst_n,
-      .rq_cm00h, .av_cm01h, .ae_cm01h, .am_cm01h, .lo_cm01h,
+      .tgv_cm01h(tgv[g*NS +: NS]), .tgb_cm01h(tgb[g*NS*RW +: NS*RW]),
+      .av_cm01h, .ae_cm01h, .am_cm01h, .lo_cm01h,
       .mv_cm01h(mv), .mt_cm02h(mt), .ml_cm02h(ml),
       .fv_cm00h, .ft_cm01h, .bv_cm00h, .bt_cm01h, .qv_cm00h, .qt_cm01h,
       .qm_cm03h(qm_cm03h[g*NQ*NL +: NQ*NL]),
       .fl_cm03h(flg[g*NE*NL +: NE*NL]),
-      .dn_cm02h(dn_cm02h[g*NRG +: NRG]), .fr_cm01h, .cl_cm02h(cl)
+      .dn_cm02h(dn_cm02h[g*NRG +: NRG]), .fr_cm01h(fr_cm01h[g*NRG +: NRG]), .cl_cm02h(cl)
     );
   end
   for (genvar r = 0; r < NR; r++) begin : g_cp

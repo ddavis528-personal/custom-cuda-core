@@ -18,10 +18,11 @@
 // otherwise; their readers OR the NG groups (miu_snd's fl input, the query's
 // reader; MA signs +1 NGD there).
 //
-// Each group decides alone what it needs a cycle early, so every enable is
-// its own flop's (CG-5): it makes the same target choice as miu_rec (the
-// preselections, from rq, every record's allocated bit and the frees; the
-// same inputs, so the same records), and holds each of its records' MQ
+// miu_rec chooses each spend's record once and hands each group a keep copy
+// of its spend flops (tgv, tgb; MA rev 573, ruling MI-206: repeating the
+// choice in each group put its control flops past the module's 2%), which
+// the group decodes for its own records only. Every enable is its own
+// flop's or its records' (CG-5); it holds each of its records' MQ
 // entry by number (eno, EW bits), from which it decodes a mark's record and
 // each failure port's entry. Both reads are one-hot selects (one mark a
 // cycle; a failure tag names one record).
@@ -33,8 +34,8 @@
 // lanes not back a cycle on, and a record is complete when its lanes back
 // equal its active lanes.
 //
-// Stages (tags _cmNNh, miu_rec's count): the A1 spend at 00, the A2 flops
-// and every other input at 01, the state at 02, the query's lanes and the
+// Stages (tags _cmNNh, miu_rec's count): the A2 targets and every other
+// input at 01, the state at 02, the query's lanes and the
 // failed lanes out at 03. Inputs are other modules' flops; every enable
 // comes from this module's own flops (CG-5); every output comes straight
 // from a flop.
@@ -67,7 +68,8 @@ module miu_rec_rg #(
   input  logic               miu_core_clk,
   input  logic               rst_n,
   // ---- A1 and A2: the target choice and the write -------------------------
-  input  logic [NS-1:0]      rq_cm00h,      // slot k's load spends one
+  input  logic [NS-1:0]      tgv_cm01h,     // slot k spent last cycle: miu_rec's choice, its keep copy
+  input  logic [NS*RW-1:0]   tgb_cm01h,     //   for this group (MA rev 573), the target record
   input  logic [NS-1:0]      av_cm01h,      // slot k's load leaves the hit path
   input  logic [NS*EW-1:0]   ae_cm01h,      //   its MQ entry
   input  logic [NS*NL-1:0]   am_cm01h,      //   its active lanes
@@ -88,7 +90,7 @@ module miu_rec_rg #(
   output logic [NE*NL-1:0]   fl_cm03h,
   // ---- the records ----------------------------------------------------------
   output logic [NRG-1:0]     dn_cm02h,      // this group's records: active lanes all back
-  input  logic [NR-1:0]      fr_cm01h,      // freed (miu_late's completion)
+  input  logic [NRG-1:0]     fr_cm01h,      // this group's records freed (miu_late's completion)
   output logic [NRG*NL*LB-1:0] cl_cm02h    // this group's records: the copy's lane addresses
 );
 
@@ -106,11 +108,9 @@ module miu_rec_rg #(
   assign rst_r01h = !rst_cr01h_n;
 
   // ---- The records' control (a few flops each, outside the gates) ---------
-  logic [NR-1:0] al_q_cm02h;           // allocated
-  logic [NR-1:0] fr_q_cm02h;           // freed last cycle
-  logic [NS*RW-1:0] tgb_q_cm01h;       // slot k's target record (A2)
-  logic [NS*NR-1:0] tg_cm01h;          //   decoded, one-hot
-  logic [NS-1:0] tgv_q_cm01h;          // slot k spent last cycle
+  logic [NRG-1:0] al_q_cm02h;          // this group's records: allocated
+  logic [NRG-1:0] fr_q_cm02h;          //   freed last cycle
+  logic [NS*NRG-1:0] tg_cm01h;         // slot k's target is record R0+i, one-hot
   // This group's records (index i, record R0+i):
   logic [NRG*EW-1:0] eno_q_cm02h;      // the MQ entry
   logic [NRG*NL-1:0] act_q_cm02h;
@@ -118,121 +118,22 @@ module miu_rec_rg #(
   logic [NRG*NL*LW-1:0] ld_q_cm02h;    // each lane's leader
   logic [NRG-1:0] dn_q_cm02h;          // complete
 
-  // ---- The target choice (miu_rec's, made again here) ----------------------
-  // The same preselections from the same inputs (rq, the allocated bits, the
-  // frees, last cycle's targets), so the same record for each spending slot
-  // as miu_rec puts on ar. miu_rec's rge holds the spends to its count;
-  // a spend this group sees is one miu_rec allowed.
-  localparam int CW = $clog2(NR + 1);
-  localparam int QN = NR / NS;
-  localparam int QI = QN > 1 ? $clog2(QN) : 1;
-  logic [NS*QI-1:0] ps_q_cm00h;        // quarter q's preselected record, in q
-  logic [NS-1:0]    pv_q_cm00h;        //   valid
-  logic [NS*QI-1:0] ps_d_cm00h;
-  logic [NS-1:0]    pv_d_cm00h;
-  logic [NS*RW-1:0] psr_cm00h;
-  logic [NS*RW-1:0] tgb_d_cm00h;
-  logic [NR-1:0]    tgx_cm01h;         // last cycle's targets, for the refill
-  always_comb begin
-    logic [NR-1:0] fz;
-    logic [NS*NS-1:0] sk, qk, dq;
-    logic [NS-1:0] tk;
-    for (int q = 0; q < NS; q++)
-      psr_cm00h[q*RW +: RW] = RW'(q*QN) + RW'(ps_q_cm00h[q*QI +: QI]);
-    fz = ~(al_q_cm02h & ~fr_q_cm02h) & ~tgx_cm01h;
-    for (int k = 0; k < NS; k++) begin
-      logic [CW-1:0] n;
-      n = '0;
-      for (int i = 0; i < k; i++) n = n + CW'(rq_cm00h[i]);
-      for (int j = 0; j < NS; j++) sk[k*NS + j] = rq_cm00h[k] && n == CW'(j);
-    end
-    for (int q = 0; q < NS; q++) begin
-      logic [CW-1:0] n;
-      n = '0;
-      for (int i = 0; i < q; i++) n = n + CW'(pv_q_cm00h[i]);
-      for (int j = 0; j < NS; j++) qk[q*NS + j] = pv_q_cm00h[q] && n == CW'(j);
-    end
-    tk = '0;
-    for (int k = 0; k < NS; k++) begin
-      tgb_d_cm00h[k*RW +: RW] = '0;
-      for (int q = 0; q < NS; q++) begin
-        dq[k*NS + q] = |(sk[k*NS +: NS] & qk[q*NS +: NS]);
-        tgb_d_cm00h[k*RW +: RW] |= {RW{dq[k*NS + q]}} & psr_cm00h[q*RW +: RW];
-        tk[q] |= dq[k*NS + q];
-      end
-    end
-    for (int q = 0; q < NS; q++) begin
-      logic [QN-1:0] fq, lo;
-      logic [QI-1:0] fb;
-      logic sn;
-      for (int i = 0; i < QN; i++)
-        fq[i] = fz[q*QN + i] && !(pv_q_cm00h[q] && ps_q_cm00h[q*QI +: QI] == QI'(i));
-      sn = 1'b0;
-      for (int i = 0; i < QN; i++) begin lo[i] = fq[i] && !sn; sn = sn || fq[i]; end
-      fb = '0;
-      for (int i = 0; i < QN; i++) fb |= {QI{lo[i]}} & QI'(i);
-      if (pv_q_cm00h[q] && !tk[q]) begin
-        ps_d_cm00h[q*QI +: QI] = ps_q_cm00h[q*QI +: QI];
-        pv_d_cm00h[q] = 1'b1;
-      end else begin
-        ps_d_cm00h[q*QI +: QI] = fb;
-        pv_d_cm00h[q] = |fq;
-      end
-    end
-  end
-  // Written every cycle (within the 2%).
-  always_ff @(posedge miu_core_clk) begin
-    if (rst_r01h) begin
-      ps_q_cm00h <= '0;
-      pv_q_cm00h <= '0;
-      tgb_q_cm01h <= '0;
-      tgv_q_cm01h <= '0;
-    end else begin
-      ps_q_cm00h <= ps_d_cm00h;
-      pv_q_cm00h <= pv_d_cm00h;
-      tgb_q_cm01h <= tgb_d_cm00h;
-      tgv_q_cm01h <= rq_cm00h;
-    end
-  end
+  // ---- The targets (miu_rec's choice, MA rev 573) ------------------------
+  // miu_rec chooses each spending slot's record once and hands each group a
+  // keep copy of its spend flops (arrival 0.0); a group decodes its own.
   always_comb
     for (int k = 0; k < NS; k++)
-      for (int r = 0; r < NR; r++)
-        tg_cm01h[k*NR + r] = tgv_q_cm01h[k] && tgb_q_cm01h[k*RW +: RW] == RW'(r);
-  // Last cycle's targets for the refill: past 64 records from a copy of the
-  // spend's flops (miu_rec's form, MA rev 529), up to 64 from the decode.
-  if (NR > 64) begin : g_tgx
-    (* keep *) logic [NS*RW-1:0] tgxb_q_cm01h;
-    (* keep *) logic [NS-1:0]    tgxv_q_cm01h;
-    always_ff @(posedge miu_core_clk) begin
-      if (rst_r01h) begin
-        tgxb_q_cm01h <= '0;
-        tgxv_q_cm01h <= '0;
-      end else begin
-        tgxb_q_cm01h <= tgb_d_cm00h;
-        tgxv_q_cm01h <= rq_cm00h;
-      end
-    end
-    always_comb begin
-      tgx_cm01h = '0;
-      for (int k = 0; k < NS; k++)
-        for (int r = 0; r < NR; r++)
-          tgx_cm01h[r] |= tgxv_q_cm01h[k] && tgxb_q_cm01h[k*RW +: RW] == RW'(r);
-    end
-  end else begin : g_tgn
-    always_comb begin
-      tgx_cm01h = '0;
-      for (int k = 0; k < NS; k++) tgx_cm01h |= tg_cm01h[k*NR +: NR];
-    end
-  end
+      for (int i = 0; i < NRG; i++)
+        tg_cm01h[k*NRG + i] = tgv_cm01h[k] && tgb_cm01h[k*RW +: RW] == RW'(R0 + i);
 
   // ---- Allocation ------------------------------------------------------------
-  logic [NR-1:0] an_cm01h;
+  logic [NRG-1:0] an_cm01h;
   always_comb begin
     an_cm01h = '0;
     for (int k = 0; k < NS; k++)
-      if (av_cm01h[k]) an_cm01h |= tg_cm01h[k*NR +: NR];
+      if (av_cm01h[k]) an_cm01h |= tg_cm01h[k*NRG +: NRG];
   end
-  logic [NR-1:0] al_d_cm01h;
+  logic [NRG-1:0] al_d_cm01h;
   assign al_d_cm01h = (al_q_cm02h & ~fr_q_cm02h) | an_cm01h;
 
   // ---- The input ports' flops ------------------------------------------------
@@ -308,7 +209,7 @@ module miu_rec_rg #(
     mqr_d_cm01h = '0;
     for (int i = 0; i < NRG; i++) begin
       logic m;
-      m = (|mv_cm01h) && al_q_cm02h[R0 + i] && eno_q_cm02h[i*EW +: EW] == me;
+      m = (|mv_cm01h) && al_q_cm02h[i] && eno_q_cm02h[i*EW +: EW] == me;
       mqv_d_cm01h |= m;
       mqr_d_cm01h |= {RW{m}} & RW'(i);
     end
@@ -359,8 +260,8 @@ module miu_rec_rg #(
           d[l*LW +: LW] |= {LW{m}} & ld_q_cm02h[(i*NL + l)*LW +: LW];
           k[l] |= m && bk_q_cm02h[i*NL + l];
         end
-        pe |= {EW{m && al_q_cm02h[R0 + i]}} & eno_q_cm02h[i*EW +: EW];
-        pa |= m && al_q_cm02h[R0 + i];
+        pe |= {EW{m && al_q_cm02h[i]}} & eno_q_cm02h[i*EW +: EW];
+        pa |= m && al_q_cm02h[i];
       end
       for (int e = 0; e < NE; e++) fpe_cm02h[j*NE + e] = pa && pe == EW'(e);
       t  = ftl_q_cm02h[j*LW +: LW];
@@ -395,58 +296,35 @@ module miu_rec_rg #(
       end
 
   // ---- The records ------------------------------------------------------------
-  // Every record's write and free (the target choice reads every allocated
-  // bit): this group's under each record's gate with its state, the others'
-  // in gates of 8 records.
-  logic [NR-1:0] wr_cm01h;             // record r is a slot's target
+  // Each record's write and free under its gate with its state.
+  logic [NRG-1:0] wr_cm01h;            // record R0+i is a slot's target
   always_comb begin
     wr_cm01h = '0;
-    for (int k = 0; k < NS; k++) wr_cm01h |= tg_cm01h[k*NR +: NR];
-  end
-  localparam int NO = NR - NRG;        // the other groups' records
-  localparam int OB = 8;               //   in gates of 8
-  for (genvar b = 0; b < (NO + OB - 1) / OB; b++) begin : g_alo
-    localparam int O0 = b * OB;
-    localparam int ON = (NO - O0 < OB) ? NO - O0 : OB;
-    logic ao_en_cm01h;
-    always_comb begin
-      ao_en_cm01h = rst_r01h;
-      for (int o = O0; o < O0 + ON; o++) begin
-        int r;
-        r = (o < R0) ? o : o + NRG;
-        ao_en_cm01h |= wr_cm01h[r] || fr_q_cm02h[r];
-      end
-    end
-    always_ff @(posedge miu_core_clk) begin
-      if (ao_en_cm01h)
-        for (int o = O0; o < O0 + ON; o++)
-          al_q_cm02h[(o < R0) ? o : o + NRG] <= !rst_r01h && al_d_cm01h[(o < R0) ? o : o + NRG];
-    end
+    for (int k = 0; k < NS; k++) wr_cm01h |= tg_cm01h[k*NRG +: NRG];
   end
   logic [NRG*NL*LB-1:0] cl_q_cm02h;
   for (genvar i = 0; i < NRG; i++) begin : g_rec
-    localparam int r = R0 + i;
     logic wr_en_cm01h;
-    assign wr_en_cm01h = wr_cm01h[r];
+    assign wr_en_cm01h = wr_cm01h[i];
     logic [NL-1:0]    ad_cm01h;
     logic [EW-1:0]    ed_cm01h;
     logic [NL*LB-1:0] cd_cm01h;
     always_comb begin
       ad_cm01h = '0; ed_cm01h = '0; cd_cm01h = '0;
       for (int k = 0; k < NS; k++) begin
-        ad_cm01h |= {NL{tg_cm01h[k*NR + r]}} & am_cm01h[k*NL +: NL];
-        ed_cm01h |= {EW{tg_cm01h[k*NR + r]}} & ae_cm01h[k*EW +: EW];
-        cd_cm01h |= {NL*LB{tg_cm01h[k*NR + r]}} & lo_cm01h[k*NL*LB +: NL*LB];
+        ad_cm01h |= {NL{tg_cm01h[k*NRG + i]}} & am_cm01h[k*NL +: NL];
+        ed_cm01h |= {EW{tg_cm01h[k*NRG + i]}} & ae_cm01h[k*EW +: EW];
+        cd_cm01h |= {NL*LB{tg_cm01h[k*NRG + i]}} & lo_cm01h[k*NL*LB +: NL*LB];
       end
     end
     // Allocated shares the gate, as in miu_rec.
     logic rw_en_cm01h;
-    assign rw_en_cm01h = wr_en_cm01h || fr_q_cm02h[r] || rst_r01h;
+    assign rw_en_cm01h = wr_en_cm01h || fr_q_cm02h[i] || rst_r01h;
     always_ff @(posedge miu_core_clk) begin
       if (rw_en_cm01h) begin
         act_q_cm02h[i*NL +: NL] <= wr_en_cm01h ? ad_cm01h : '0;
         eno_q_cm02h[i*EW +: EW] <= wr_en_cm01h ? ed_cm01h : '0;
-        al_q_cm02h[r] <= !rst_r01h && al_d_cm01h[r];
+        al_q_cm02h[i] <= !rst_r01h && al_d_cm01h[i];
       end
     end
     // The copy's lane addresses: written with the target.
@@ -456,9 +334,9 @@ module miu_rec_rg #(
     // The leaders: each lane its own (its lane number) from the free and the
     // reset; L where a mark names the record.
     logic ld_en_cm02h;
-    assign ld_en_cm02h = fr_q_cm02h[r] || mq_cm02h[i] || rst_r01h;
+    assign ld_en_cm02h = fr_q_cm02h[i] || mq_cm02h[i] || rst_r01h;
     logic  lc_cm02h;
-    assign lc_cm02h = fr_q_cm02h[r] || rst_r01h;
+    assign lc_cm02h = fr_q_cm02h[i] || rst_r01h;
     always_ff @(posedge miu_core_clk) begin
       if (ld_en_cm02h)
         for (int l = 0; l < NL; l++)
@@ -469,12 +347,12 @@ module miu_rec_rg #(
     end
     // Back and complete, under the record's one gate.
     logic bk_en_cm02h;
-    assign bk_en_cm02h = (|bmk_q_cm02h[i*NB +: NB]) || fr_q_cm02h[r] || rst_r01h;
+    assign bk_en_cm02h = (|bmk_q_cm02h[i*NB +: NB]) || fr_q_cm02h[i] || rst_r01h;
     always_ff @(posedge miu_core_clk) begin
       if (bk_en_cm02h) begin
-        bk_q_cm02h[i*NL +: NL] <= (fr_q_cm02h[r] || rst_r01h) ? '0
+        bk_q_cm02h[i*NL +: NL] <= (fr_q_cm02h[i] || rst_r01h) ? '0
                                 : bk_q_cm02h[i*NL +: NL] | bk_m_cm02h[i*NL +: NL];
-        dn_q_cm02h[i] <= !rst_r01h && al_q_cm02h[r] && !fr_q_cm02h[r] &&
+        dn_q_cm02h[i] <= !rst_r01h && al_q_cm02h[i] && !fr_q_cm02h[i] &&
                          (bk_q_cm02h[i*NL +: NL] | bk_m_cm02h[i*NL +: NL]) == act_q_cm02h[i*NL +: NL];
       end
     end
@@ -498,7 +376,7 @@ module miu_rec_rg #(
       m = 1'b0;
       for (int j = 0; j < NF; j++) m |= fv_q_cm01h[j] && ft_cm01h[j*TW + LW +: RW] == RW'(R0 + i);
       for (int e = 0; e < NE; e++)
-        fe_d_cm01h[e] |= m && al_q_cm02h[R0 + i] && eno_q_cm02h[i*EW +: EW] == EW'(e);
+        fe_d_cm01h[e] |= m && al_q_cm02h[i] && eno_q_cm02h[i*EW +: EW] == EW'(e);
     end
   end
   logic fe_en_cm01h;

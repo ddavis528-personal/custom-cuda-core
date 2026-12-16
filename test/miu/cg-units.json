@@ -404,7 +404,9 @@
     "rtl/generated/ccv_params_pkg.sv",
     "rtl/miu/miu_rec.sv"
    ],
-   "params": {},
+   "params": {
+    "NG": 1
+   },
    "clock": "miu_core_clk",
    "reset": "!rst_n",
    "bench": {
@@ -421,7 +423,8 @@
     "rtl/miu/miu_rec_rg.sv"
    ],
    "params": {
-    "GI": 0
+    "GI": 0,
+    "NG": 1
    },
    "clock": "miu_core_clk",
    "reset": "!rst_n",
@@ -432,67 +435,15 @@
    }
   },
   {
-   "name": "miu_rec_rg_g1",
-   "module": "miu_rec_rg",
-   "files": [
-    "rtl/generated/ccv_params_pkg.sv",
-    "rtl/miu/miu_rec_rg.sv"
-   ],
-   "params": {
-    "GI": 1
-   },
-   "clock": "miu_core_clk",
-   "reset": "!rst_n",
-   "bench": {
-    "build": "test/miu/cg-build.sh miu_rec {dir}",
-    "run": "{dir}/tb --cg {scenario} {vcd}",
-    "scope": "rec_top.g_rg[1].u_rg"
-   }
-  },
-  {
-   "name": "miu_rec_rg_g2",
-   "module": "miu_rec_rg",
-   "files": [
-    "rtl/generated/ccv_params_pkg.sv",
-    "rtl/miu/miu_rec_rg.sv"
-   ],
-   "params": {
-    "GI": 2
-   },
-   "clock": "miu_core_clk",
-   "reset": "!rst_n",
-   "bench": {
-    "build": "test/miu/cg-build.sh miu_rec {dir}",
-    "run": "{dir}/tb --cg {scenario} {vcd}",
-    "scope": "rec_top.g_rg[2].u_rg"
-   }
-  },
-  {
-   "name": "miu_rec_rg_g3",
-   "module": "miu_rec_rg",
-   "files": [
-    "rtl/generated/ccv_params_pkg.sv",
-    "rtl/miu/miu_rec_rg.sv"
-   ],
-   "params": {
-    "GI": 3
-   },
-   "clock": "miu_core_clk",
-   "reset": "!rst_n",
-   "bench": {
-    "build": "test/miu/cg-build.sh miu_rec {dir}",
-    "run": "{dir}/tb --cg {scenario} {vcd}",
-    "scope": "rec_top.g_rg[3].u_rg"
-   }
-  },
-  {
    "name": "miu_snd",
    "module": "miu_snd",
    "files": [
     "rtl/generated/ccv_params_pkg.sv",
     "rtl/miu/miu_snd.sv"
    ],
-   "params": {},
+   "params": {
+    "NG": 1
+   },
    "clock": "miu_core_clk",
    "reset": "!rst_n",
    "bench": {
@@ -500,6 +451,26 @@
     "run": "{dir}/tb --cg {scenario} {vcd}",
     "scope": "rec_top.g_snd[0].u_snd"
    }
+  },
+  {
+   "name": "miu_snd_80",
+   "module": "miu_snd",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/miu/miu_snd.sv"
+   ],
+   "params": {
+    "NR": 80,
+    "NG": 4
+   },
+   "clock": "miu_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/miu/cg-build.sh miu_rec_80 {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "rec_top.g_snd[0].u_snd"
+   },
+   "replay_cxx": "clang++"
   }
  ]
 }

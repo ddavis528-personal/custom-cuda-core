@@ -77,9 +77,10 @@ namespace {
 #endif
 constexpr unsigned clog2(unsigned n) { unsigned b = 0; while ((1u << b) < n) ++b; return b; }
 constexpr unsigned kNS = 4, kNR = REC_NR, kNL = 32, kNE = 40, kAW = 41, kNF = 8, kNB = 4, kNQ = 4;
-// miu_rec's record groups (MA rev 572): each puts out a query's lanes, zero
-// but the query's record's group, and the reader ORs them (qmo).
-constexpr unsigned kNG = 4;
+// miu_rec's record groups (MA revs 572, 573; rec_top's NG, none split at 8
+// records): each puts out a query's lanes, zero but the query's record's
+// group, and the reader ORs them (qmo).
+constexpr unsigned kNG = kNR > 8 ? 4 : 1;
 constexpr unsigned kLW = 5, kRW = clog2(kNR), kTW = kRW + kLW, kEW = 6;
 using Recs = std::bitset<kNR>;   // a bit a record
 constexpr uint64_t kAM = (uint64_t(1) << kAW) - 1;
