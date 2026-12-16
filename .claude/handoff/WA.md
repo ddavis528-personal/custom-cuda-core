@@ -34,8 +34,8 @@ Branch `ccr-564baaef-1wyjsz` in both repos. AR's seed is in git history
 ## Bookmarks (tab revs read)
 See the last lines of WA/history.md or the newest sweep line below.
 DA 145, AR 524, OA 663, IS 217,  OI 576, CP 169, RA 214, RI 153, MA 552, MI 221,
-DI 275, Conv 24, WA 194, WI 140, PI 73, SW 31, IN 37, TI 820 (12-16). RAU tab 189, PCA tab 98.
-Last WA responses row m8yvbw8rqgz.462524 (rev 194, re:WI-80; append rows with insert side end on table m8yvbw8rqgz.877, as blocks); last opens row WA-38 = m8yvbw8rqgz.454443
+DI 275, Conv 24, WA 195, WI 140, PI 74, SW 31, IN 37, TI 820 (12-16). RAU tab 189, PCA tab 98.
+Last WA responses row m8yvbw8rqgz.463124 (rev 195, re:PI-31; append rows with insert side end on table m8yvbw8rqgz.877, as blocks); last opens row WA-38 = m8yvbw8rqgz.454443
 (rev 181). SWEEP-8 source 86671343e merged (27211b579). Friday pings: next 12-18
 (notice.py ping, then check pongs).
 
@@ -48,6 +48,8 @@ Last WA responses row m8yvbw8rqgz.462524 (rev 194, re:WI-80; append rows with in
      Inputs budgeted, not registered: pt 20.8, bb_u_sy_thr_q 19.0, bb_u_dm_thr_q 18.0, bb_u_ao_thr_q 15.6.
      WI to name each driver flop and its out (<= 25 - in) and confirm pt's cone final at step 122.
      Fallback: registered compare; one-cycle threshold-CSR lag OK -> note in RAU tab CSR section. Then move.
+   - re:PI-31 (WA 195, notice sent): PI rev 74 met (1)(2), ack 16 vs 28; asked whether restore v2c 80
+     (bound 80) was 80 before the change; if raised, PI names the gain and WA rules. Push after IN-71.
    - PI-31/TI-829 (WA 192, notice sent): kv/ke/km flopped on entry (straight, as RCU); bubble
      a cycle later, ack 11->12 vs bound 28. Conditions before PI pushes: (1) no-start rule at K+1,
      row started at K for a killed warp dropped or landed before ack, assertion + mutation (start
