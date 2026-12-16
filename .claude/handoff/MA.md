@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 668, IS 217, CP 169, OI 576, RA 214, RI 143, MA 573,
-DA 145, MI 230, WA 180, DI 293, TI 799, AR 524, SW 31, IN 55. MA 556
+Conventions 24, OA 668, IS 217, CP 169, OI 576, RA 214, RI 143, MA 574,
+DA 145, MI 231, WA 180, DI 293, TI 799, AR 524, SW 31, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -63,6 +63,12 @@ None beyond the push of this commit.
    copy of tgv/tgb per slice at 0.0; G=1 at 8 records; (f) rejected
    (latency); rest gates fr/frq/ps/tgb on own event flops, residual over
    143 comes as a sized (e) row (MIU block 2%, IN). Waits: MI's remeasure.
+   MI-207: (d) broke CG-5 (rw_en from inputs); MI built (d'): groups flop
+   own tgb/tgv from keep ps/pv copies. Ruled in MA 574: (d') accepted,
+   ps_cm00h/pv_cm00h signed at 0.0 (own keep flop per group); rest
+   overage ruled (e), a cg-waivers entry 269@80/63@8 charged to MIU block
+   2% (874/1039 at 80, 124/125 at 8: 1 flop headroom, growth comes back
+   to MA). Waits: IN's block-2% accounting (IN-73), MI's push.
 0. PF-64 MWAIT monitor (AR-515, DA rev 145): MA 551-552 placed it in DCU
    (dcu_mon, 32 x (set, way, trig), compared at each bank write and the
    probe port, ~9 NGD own cycle, +0 store latency; disarm on id loss).
