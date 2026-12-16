@@ -16,7 +16,7 @@ approved). Wake only on notices or Daniel.
 - Merge only a SWEEP-n source commit, or a peer's pushed branch that bears
   on WI's work, with a merge commit. Newest: SWEEP aa073be25; TI's
   25383a7e1 (ccr-183cc441-doowtf, TI-818's 6-bit CSR word).
-- Register: WI tab rev 138; last minted WI row WI-78 (next WI-79).
+- Register: WI tab rev 139; last minted WI row WI-79 (next WI-80).
   Bookmarks: WA 191, RAU tab 189, TI 809, PI 65 (rest as in Next item 4).
 - A container restart kills a running gate: gate-wait exit 4, then rerun
   gate-push with CCV_RESUME=1. The gate's abc run can leave cecmiter.aig in
@@ -29,6 +29,13 @@ approved). Wake only on notices or Daniel.
 - WI/history.md: Earlier, Older, Register state (grep only).
 
 ## Next, in order (newest first)
+- Task #28 (PF-63/64 RTL) done, steps 121-122 (see WI/rtl-state.md): wakes,
+  WAIT demotion (kind 4), rau_dcu_clr in rau_ctx, bench bins, six run-rtl.sh
+  controls, all caught. Gate NGD-1 24.2 (map -r), within the 24.5 move target.
+  WI-79 (WA notified) reports pt 20.3, bb_u_sy 18.5, bb_u_dm 17.5 and bb_u_ao
+  15.1 over re:WI-74 budgets and asks a ruling. Next: on that ruling, move
+  rau_ctx to rtl/rau (.ngd.json per re:WI-74 + the OWED pm* lines), then #5
+  (ccv_rau parent, WI-71 CSR, dcu_clr and wake ports), IN-29, #25.
 - WI-77 fixed by IN (8e9417995, IN's branch; verified, WI-78 closed): it
   reaches WI with the next SWEEP source. Until then a rau_ctx-only change
   still skips rau_rtl: run the benches and every run-rtl.sh rau_ctx control
@@ -103,7 +110,7 @@ approved). Wake only on notices or Daniel.
   restores). Pushed 41037ffaf (SCOPED PASS); row re:PI-24 WI tab rev 121,
   WA+PI notified. Left: the block-level wake port (task #5).
   WA re:WI-121 (WA rev 178): knob renamed CCV_RAU_MIG_WAKE_LEAD (negative
-  control only), conc0 cr_bound line on seeds 1 4 5 7 8 (mutant_seeds).
+  control only), conc0 cr_bound line on seeds 3 4 5 6 8 (mutant_seeds; 1 and 7 hit mig_cap first since step 121's stimulus).
   ccv_common_chk_wake cannot fire yet: every host ties *_wake to 0 and the
   trio's shims never gate; add the lowered-lead chk_wake control with task #5.
   RTL wake level must cover PROV=1 before model-vs-RTL PROV runs.

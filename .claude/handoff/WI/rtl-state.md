@@ -1,6 +1,18 @@
 # WI RTL in flight (tier 2; moved word for word from WI.md)
 
 ## RTL in flight (most urgent)
+- rau_ctx steps 121-122 (PF-63/64, task #28). mkp.py step 121: ports wt
+  (waiting), twv/tww (CRU wake), mwv/mww (MIU wake), out dclr_ca02h
+  (rau_dcu_clr, registered dclr_q, a beat in the free's send cycle); wakes
+  ORed into hty_q per bit with the kill per bit; tgwk (wake with the
+  trigger, ids compared); trigger flops tk4_q/tpk_q/tgwk_q loaded each stc;
+  twnc decline after tc0r; hdmw_q sets rs on a woken demote; htr_q/htm_q
+  take their kill per bit (mrw 4.5, mdw 4.5); build.sh dead Shannon on dcsp.
+  Step 122: tgo_q, the trigger warp one-hot (tgo_onehot assertion), removed
+  the tgw decode (fbr_q 25.3 -> gone). Gate 24.2 map -r (map 27.2). Over
+  budget, in WI-79: pt 20.3, bb_u_sy 18.5, bb_u_dm 17.5, bb_u_ao 15.1.
+  Mutants: WAIT_NO_COMP, P_ON_WAIT_OFF, WAKE_OR_DROP, WOKEN_LOST,
+  DCU_CLR_LATE, DCU_CLR_SKIP_KILL.
 - rau_ctx timing (task #23), step 119: mcw Shannon-expanded on fbvok
   (build.sh; shannon.py takes SHANNON_TAG=v for a _v1/_v0 infix beside tad's
   _w1/_w0). Gate NGD-1 24.9 (map -r), map 28.6 -> 26.7, dch -f; map -r

@@ -108,6 +108,7 @@ module rau_ctx #(
   input  logic [WRC-1:0]       ret_ca01h,      // retired_since_restore
   input  logic                 ex_ca01h,       // exited
   input  logic [WMO-1:0]       mo_ca01h,       // memops_out
+  input  logic                 wt_ca01h,       // waiting (PF-63/64)
   // ccv_ooe_rau_drained
   input  logic                 drv_ca00h,
   input  logic [WW-1:0]        drw_ca01h,
@@ -122,6 +123,11 @@ module rau_ctx #(
   input  logic [WW-1:0]        syw_ca01h,
   input  logic                 mrv_ca00h,
   input  logic [WW-1:0]        mrw_ca01h,
+  // ccv_cru_rau_twake, ccv_dcu_rau_mwake (PF-63/64)
+  input  logic                 twv_ca00h,
+  input  logic [WW-1:0]        tww_ca01h,
+  input  logic                 mwv_ca00h,
+  input  logic [WW-1:0]        mww_ca01h,
   // the owned channels' credits
   input  logic                 aocr_ca01h,     // ooe_alloc
   input  logic                 dmcr_ca01h,     // ooe_demote
@@ -221,6 +227,7 @@ module rau_ctx #(
   output logic                 pmd_ca03h,
   output logic [WPL-1:0]       pmp_ca03h,
   // to rau_admit
+  output logic [NW-1:0]        dclr_ca02h,     // rau_dcu_clr (PF-63/64)
   output logic [NW-1:0]        cfree_ca02h,
   output logic                 sfv_ca02h,
   output logic [WSL-1:0]       sfs_ca02h,
@@ -326,7 +333,7 @@ module rau_ctx #(
   // ---- Lead captures (1 flop each, ungated; WA-33) -----------------------
   // stc .. mrc: the takes' leads; admc: adm_v (X2); kvq: kv; kq: a kill in
   // progress (kv or kwait), which leads kend.
-  logic stc_ca01h, drc_ca01h, mdc_ca01h, syc_ca01h, mrc_ca01h;
+  logic stc_ca01h, drc_ca01h, mdc_ca01h, syc_ca01h, mrc_ca01h, twc_ca01h, mwc_ca01h;
   logic admc_q_ca02h, kvq_q_ca02h, ccc_q_ca02h;
   logic [3:0] cci_q_ca02h;
   always_ff @(posedge rau_core_clk) begin
@@ -336,6 +343,8 @@ module rau_ctx #(
       mdc_ca01h    <= 1'b0;
       syc_ca01h    <= 1'b0;
       mrc_ca01h    <= 1'b0;
+      twc_ca01h    <= 1'b0;
+      mwc_ca01h    <= 1'b0;
       admc_q_ca02h <= 1'b0;
       kvq_q_ca02h  <= 1'b0;
       ccc_q_ca02h  <= 1'b0;
@@ -345,6 +354,12 @@ module rau_ctx #(
       mdc_ca01h    <= mdv_ca00h;
       syc_ca01h    <= syv_ca00h;
       mrc_ca01h    <= mrv_ca00h;
+`ifdef CCV_MUT_WAKE_OR_DROP   // run-rtl.sh's mutant (control wake-or-drop): CRU's wake not ORed
+      twc_ca01h    <= 1'b0;
+`else
+      twc_ca01h    <= twv_ca00h;
+`endif
+      mwc_ca01h    <= mwv_ca00h;
       admc_q_ca02h <= adm_v_ca01h;
       kvq_q_ca02h  <= kv_ca01h;
       ccc_q_ca02h  <= cclr_v_ca01h;
@@ -387,6 +402,9 @@ module rau_ctx #(
   logic [WW:0]     unx_q_ca02h;
   // held directly (M(t) in t)
   logic            tgv_q_ca02h, tgl_q_ca02h;
+  logic            tgwk_q_ca02h;   // a wake that landed with the trigger's take
+  logic [NW-1:0]   tgo_q_ca02h;   // 1 << tgw_q, loaded with it
+  logic            tk4_q_ca02h, tpk_q_ca02h;     // the trigger's kind decoded at its take: WAIT (kind 4); P applies (kind 0 or 4)
   logic [WW-1:0]   tgw_q_ca02h;
   logic [WGE-1:0]  cgr_q_ca02h [NW];      // option D: each context's grid, at its admission
   logic [WRC-1:0]  tgr_q_ca02h;
@@ -460,6 +478,7 @@ module rau_ctx #(
 
   // option D: the events one-hot, as flops
   logic          hacd_q_ca02h;   // dmd, beside hac_q
+  logic          hdmw_q_ca02h;   // the demote's WAIT trigger was woken: ready_syu set (PF-63/64)
   logic  [NW-1:0] hacm_ca02h;   // act1: hac_q holds it less dmd
   assign hacm_ca02h = hac_q_ca02h & ~{NW{hacd_q_ca02h}};
   // in flight (step 84, WA re:WI-67 (c)): last cycle's decisions by kind,
@@ -506,8 +525,10 @@ module rau_ctx #(
   // each tier-1 slot's context id
   logic [WW-1:0] cid_ca02h [NT];
   always_comb for (int u = 0; u < NT; u++) cid_ca02h[u] = enc32(32'(t1h_q_ca02h[u]));
+  logic          tk4_ca02h;
   logic [NW-1:0] kin_ca02h;
   logic d1v_ca02h;
+  logic         dmdt_ca02h;
   logic          dmd_ca02h;
   logic [NW-1:0] dmx_ca02h;
   logic          afr_ca02h;
@@ -521,23 +542,27 @@ module rau_ctx #(
   logic [NW-1:0]  d0w1_ca02h;
   logic          tdr_ca02h;
   logic          tst_ca02h;
-  logic          tmd_ca02h;
-  logic          tsy_ca02h;
-  logic          tmr_ca02h;
+  logic [NW-1:0] twh0_ca02h;   // the kill and dead at hty_q, per bit
+  logic [NW-1:0] mwh0_ca02h;
   always_ff @(posedge rau_core_clk) begin
     hdm_q_ca02h <= {NW{dmd_ca02h}} & dmx_ca02h;
     hfr_q_ca02h <= fr1_ca02h;
     hac_q_ca02h <= actx1_ca02h;
     hacd_q_ca02h <= dmd_ca02h;
+`ifdef CCV_MUT_WOKEN_LOST   // run-rtl.sh's mutant: a wake with its WAIT trigger is lost at the demote
+    hdmw_q_ca02h <= 1'b0;
+`else
+    hdmw_q_ca02h <= dmdt_ca02h & tk4_ca02h & tgwk_q_ca02h;
+`endif
     hpk_q_ca02h <= pick_ca02h;
     eaov_q_ca02h <= afr_ca02h | act_ca02h | hpkd_ca02h;   // == |(fr1 | act1 | pick)
     hbd_q_ca02h <= {NW{bfnd_ca02h}} & bw1_ca02h;
     hd0_q_ca02h <= {NW{!d1v_ca02h & mig3_ca02h}} & ~kin_ca02h & (bfnd_ca02h ? bw1_ca02h : d0w1_ca02h);
     for (int c = 0; c < NW; c++) htd_q_ca02h[c] <= tdr_ca02h & (drw_ca01h == WW'(c));
     for (int c = 0; c < NW; c++) hts_q_ca02h[c] <= tst_ca02h & ex_ca01h & (stw_ca01h == WW'(c));
-    for (int c = 0; c < NW; c++) htm_q_ca02h[c] <= tmd_ca02h & (mdw_ca01h == WW'(c));
-    for (int c = 0; c < NW; c++) hty_q_ca02h[c] <= tsy_ca02h & (syw_ca01h == WW'(c));
-    for (int c = 0; c < NW; c++) htr_q_ca02h[c] <= tmr_ca02h & (mrw_ca01h == WW'(c));
+    for (int c = 0; c < NW; c++) htm_q_ca02h[c] <= mdc_ca01h & !ue_ca01h & (mdw_ca01h == WW'(c)) & !dead_ca01h & !kin_ca02h[c];   // tmd's kill per bit
+    for (int c = 0; c < NW; c++) hty_q_ca02h[c] <= ((syc_ca01h & (syw_ca01h == WW'(c))) | twh0_ca02h[c] | mwh0_ca02h[c]) & !dead_ca01h & !kin_ca02h[c];   // tsy's kill per bit
+    for (int c = 0; c < NW; c++) htr_q_ca02h[c] <= mrc_ca01h & (mrw_ca01h == WW'(c)) & !dead_ca01h & !kin_ca02h[c];   // tmr's kill per bit
   end
   logic [NW-1:0] ao1h_ca02h;
   assign ao1h_ca02h = hfr_q_ca02h | hacm_ca02h | hpk_q_ca02h;
@@ -621,7 +646,7 @@ module rau_ctx #(
       jn_ca02h[c] = 1'b0; lv_ca02h[c] = 1'b0; cxs_ca02h[c] = 1'b0;
       // the sends' effects (at most one a context)
       if (hdm_ca02h[c]) begin
-        st = 8'(1) << SD; crm_v_ca02h[c] = 1'b0; crs_v_ca02h[c] = 1'b0; cprv_v_ca02h[c] = 1'b0;
+        st = 8'(1) << SD; crm_v_ca02h[c] = 1'b0; crs_v_ca02h[c] = hdmw_q_ca02h; cprv_v_ca02h[c] = 1'b0;
       end
       if (hfrk_ca02h[c]) begin
         st = 8'(1) << SPD; jn_ca02h[c] = crm_q_ca02h[c] & crs_q_ca02h[c];
@@ -890,7 +915,7 @@ module rau_ctx #(
   logic [NW-1:0] live_ca02h;
   assign live_ca02h = ~isf_ca02h;
   logic [NW-1:0] tgs_ca02h;
-  assign tgs_ca02h = NW'(1) << tgw_q_ca02h;
+  assign tgs_ca02h = tgo_q_ca02h;
   logic          ta_ca02h;
   assign ta_ca02h = |(tgs_ca02h & isa_ca02h);
   logic          tcrst_ca02h;
@@ -951,6 +976,7 @@ module rau_ctx #(
   logic [NW-1:0] qsr_D_ca02h ;
   logic [NW-1:0] qsd_D_ca02h ;
   logic [NW-1:0] qsdx_D_ca02h ;
+  logic [NW-1:0] hfrf_D_ca02h ;
   logic [WT1-1:0] ct1_v_D_ca02h [NW];
   logic [WPL-1:0] cpl_v_D_ca02h [NW];
   logic [NW-1:0] crst_v_D_ca02h ;
@@ -992,6 +1018,7 @@ module rau_ctx #(
     qsr_D_ca02h <= qsr_ca02h;
     qsd_D_ca02h <= qsd_ca02h;
     qsdx_D_ca02h <= qsdx_ca02h;
+    hfrf_D_ca02h <= hfrf_ca02h;
     for (int k = 0; k < NW; k++) ct1_v_D_ca02h[k] <= ct1_v_ca02h[k];
     for (int k = 0; k < NW; k++) cpl_v_D_ca02h[k] <= cpl_v_ca02h[k];
     crst_v_D_ca02h <= crst_v_ca02h;
@@ -1047,7 +1074,8 @@ module rau_ctx #(
   end
 
   logic [NW-1:0] tgsd_ca02h;
-  assign tgsd_ca02h = NW'(1) << tgw_q_ca02h;
+  assign tgsd_ca02h = tgo_q_ca02h;
+  `CCV_ASSERT(tgo_onehot, !tgv_q_ca02h || tgo_q_ca02h == (NW'(1) << tgw_q_ca02h))
   logic [NW-1:0] fpn_ca02h;   // D:now
   assign fpn_ca02h = cfp_v_ca02h;
   // the trigger's ACTIVE warp meets a demote or a free only: ACTIVE is entered
@@ -1079,8 +1107,12 @@ module rau_ctx #(
   assign tcrstd_ca02h = |(tgsd_ca02h & crst_v_D_ca02h);
   logic          tprvd_ca02h;
   assign tprvd_ca02h = |(tgsd_ca02h & cprv_v_D_ca02h);
+  // the WAIT trigger (kind 4): stalled with waiting, not mlc; the fallback mode's trigger is kind 0
+  assign tk4_ca02h = tk4_q_ca02h;
+  logic          twnc_ca02h;   // no competitor: declined, not counted
+  assign twnc_ca02h = tk4_q_ca02h & !wanted_D_ca02h;
   logic          tc1d_ca02h;
-  assign tc1d_ca02h = (tgl_q_ca02h | (DEMOTE == 1)) & tcrstd_ca02h & !tprvd_ca02h & (pt_ca01h != '0) & (tgr_q_ca02h < pt_ca01h);
+  assign tc1d_ca02h = tpk_q_ca02h & tcrstd_ca02h & !tprvd_ca02h & (pt_ca01h != '0) & (tgr_q_ca02h < pt_ca01h);
   logic          tnwd_ca02h;
   assign tnwd_ca02h = (SWAP | tprvd_ca02h) & !wanted_D_ca02h;
   // option D: each lowest-pending pick steps past the last cycle's choice,
@@ -1183,13 +1215,15 @@ module rau_ctx #(
     else if (capn_ca02h)  dtp_ca02h[4] = 1'b1;
     else if (!plokr_ca02h) dtp_ca02h[3] = 1'b1;
     else if (tc0r_ca02h)   dtp_ca02h[0] = 1'b1;
+`ifndef CCV_MUT_WAIT_NO_COMP   // run-rtl.sh's mutant (control wait-no-competitor-demotes)
+    else if (twnc_ca02h)   ;   // WAIT with no warp in the ready order: no send, no count
+`endif
     else if (tc1d_ca02h)   dtp_ca02h[1] = 1'b1;
     else if (tnwd_ca02h)   ;   // only when a warp waits: no send, no count
     else if (!cr5_ca02h)  dtp_ca02h[2] = 1'b1;
     else                  dmdp_ca02h = 1'b1;
   end
   logic [1:0]   dct_ca02h [6];
-  logic         dmdt_ca02h;
   always_comb begin
     for (int i = 0; i < 6; i++) dct_ca02h[i] = {1'b0, tad_ca02h & (tkp_ca02h & dtp_ca02h[i])};
     if (trig_ca02h && (killing_ca01h || dead_ca01h)) dct_ca02h[5] = 2'd1;
@@ -1300,7 +1334,122 @@ module rau_ctx #(
   end
   assign dcsp_w0_ca02h = {2'(dct_w0_ca02h[5] + dcf_w0_ca02h[5]), 2'(dct_w0_ca02h[4] + dcf_w0_ca02h[4]), 2'(dct_w0_ca02h[3] + dcf_w0_ca02h[3]),
                               2'(dct_w0_ca02h[2] + dcf_w0_ca02h[2]), 2'(dct_w0_ca02h[1] + dcf_w0_ca02h[1]), 2'(dct_w0_ca02h[0] + dcf_w0_ca02h[0])};
-  assign dcsp_ca02h = tad_ca02h ? dcsp_w1_ca02h : dcsp_w0_ca02h;
+  // dcsp_ca02h Shannon-expanded on dead_ca01h (shannon.py)
+  logic [1:0] dcf_w0_d1_ca02h [6];
+  logic [1:0] dcf_w1_d1_ca02h [6];
+  logic [11:0] dcsp_d1_ca02h;
+  logic [11:0] dcsp_w0_d1_ca02h;
+  logic [11:0] dcsp_w1_d1_ca02h;
+  logic [1:0] dct_w0_d1_ca02h [6];
+  logic [1:0] dct_w1_d1_ca02h [6];
+  logic dmdf_w0_d1_ca02h;
+  logic dmdf_w1_d1_ca02h;
+  logic dmdt_w0_d1_ca02h;
+  logic dmdt_w1_d1_ca02h;
+  logic fbon2_d1_ca02h;
+  logic fbon_w0_d1_ca02h;
+  logic fbon_w1_d1_ca02h;
+  logic tkp_d1_ca02h;
+  assign tkp_d1_ca02h = trig_ca02h & !killing_ca01h & !1'b1;
+  assign fbon2_d1_ca02h = fbpot_ca02h & !bu_q_ca02h[0] & (dt_ca01h != '0) &
+                              fbge_q_ca02h & !killing_ca01h & !1'b1 & fbvok_ca02h;
+  always_comb begin
+    for (int i = 0; i < 6; i++) dct_w1_d1_ca02h[i] = {1'b0, 1'b1 & (tkp_d1_ca02h & dtp_ca02h[i])};
+    if (trig_ca02h && (killing_ca01h || 1'b1)) dct_w1_d1_ca02h[5] = 2'd1;
+  end
+  assign dmdt_w1_d1_ca02h = 1'b1 & (tkp_d1_ca02h & dmdp_ca02h);
+  assign fbon_w1_d1_ca02h = !dmdt_w1_d1_ca02h & fbon2_d1_ca02h;
+  always_comb begin
+    for (int i = 0; i < 6; i++) dcf_w1_d1_ca02h[i] = 2'd0;
+    dmdf_w1_d1_ca02h = 1'b0;
+    if (fbon_w1_d1_ca02h) begin
+      if (kpf_ca01h)        dcf_w1_d1_ca02h[5] = 2'd1;
+      else if (capn_ca02h)  dcf_w1_d1_ca02h[4] = 2'd1;
+      else if (!plokr_ca02h) dcf_w1_d1_ca02h[3] = 2'd1;
+      else if (!cr5_ca02h)  dcf_w1_d1_ca02h[2] = 2'd1;
+      else                  dmdf_w1_d1_ca02h = 1'b1;
+    end
+  end
+  assign dcsp_w1_d1_ca02h = {2'(dct_w1_d1_ca02h[5] + dcf_w1_d1_ca02h[5]), 2'(dct_w1_d1_ca02h[4] + dcf_w1_d1_ca02h[4]), 2'(dct_w1_d1_ca02h[3] + dcf_w1_d1_ca02h[3]),
+                              2'(dct_w1_d1_ca02h[2] + dcf_w1_d1_ca02h[2]), 2'(dct_w1_d1_ca02h[1] + dcf_w1_d1_ca02h[1]), 2'(dct_w1_d1_ca02h[0] + dcf_w1_d1_ca02h[0])};
+  always_comb begin
+    for (int i = 0; i < 6; i++) dct_w0_d1_ca02h[i] = {1'b0, 1'b0 & (tkp_d1_ca02h & dtp_ca02h[i])};
+    if (trig_ca02h && (killing_ca01h || 1'b1)) dct_w0_d1_ca02h[5] = 2'd1;
+  end
+  assign dmdt_w0_d1_ca02h = 1'b0 & (tkp_d1_ca02h & dmdp_ca02h);
+  assign fbon_w0_d1_ca02h = !dmdt_w0_d1_ca02h & fbon2_d1_ca02h;
+  always_comb begin
+    for (int i = 0; i < 6; i++) dcf_w0_d1_ca02h[i] = 2'd0;
+    dmdf_w0_d1_ca02h = 1'b0;
+    if (fbon_w0_d1_ca02h) begin
+      if (kpf_ca01h)        dcf_w0_d1_ca02h[5] = 2'd1;
+      else if (capn_ca02h)  dcf_w0_d1_ca02h[4] = 2'd1;
+      else if (!plokr_ca02h) dcf_w0_d1_ca02h[3] = 2'd1;
+      else if (!cr5_ca02h)  dcf_w0_d1_ca02h[2] = 2'd1;
+      else                  dmdf_w0_d1_ca02h = 1'b1;
+    end
+  end
+  assign dcsp_w0_d1_ca02h = {2'(dct_w0_d1_ca02h[5] + dcf_w0_d1_ca02h[5]), 2'(dct_w0_d1_ca02h[4] + dcf_w0_d1_ca02h[4]), 2'(dct_w0_d1_ca02h[3] + dcf_w0_d1_ca02h[3]),
+                              2'(dct_w0_d1_ca02h[2] + dcf_w0_d1_ca02h[2]), 2'(dct_w0_d1_ca02h[1] + dcf_w0_d1_ca02h[1]), 2'(dct_w0_d1_ca02h[0] + dcf_w0_d1_ca02h[0])};
+  assign dcsp_d1_ca02h = tad_ca02h ? dcsp_w1_d1_ca02h : dcsp_w0_d1_ca02h;
+  logic [1:0] dcf_w0_d0_ca02h [6];
+  logic [1:0] dcf_w1_d0_ca02h [6];
+  logic [11:0] dcsp_d0_ca02h;
+  logic [11:0] dcsp_w0_d0_ca02h;
+  logic [11:0] dcsp_w1_d0_ca02h;
+  logic [1:0] dct_w0_d0_ca02h [6];
+  logic [1:0] dct_w1_d0_ca02h [6];
+  logic dmdf_w0_d0_ca02h;
+  logic dmdf_w1_d0_ca02h;
+  logic dmdt_w0_d0_ca02h;
+  logic dmdt_w1_d0_ca02h;
+  logic fbon2_d0_ca02h;
+  logic fbon_w0_d0_ca02h;
+  logic fbon_w1_d0_ca02h;
+  logic tkp_d0_ca02h;
+  assign tkp_d0_ca02h = trig_ca02h & !killing_ca01h & !1'b0;
+  assign fbon2_d0_ca02h = fbpot_ca02h & !bu_q_ca02h[0] & (dt_ca01h != '0) &
+                              fbge_q_ca02h & !killing_ca01h & !1'b0 & fbvok_ca02h;
+  always_comb begin
+    for (int i = 0; i < 6; i++) dct_w1_d0_ca02h[i] = {1'b0, 1'b1 & (tkp_d0_ca02h & dtp_ca02h[i])};
+    if (trig_ca02h && (killing_ca01h || 1'b0)) dct_w1_d0_ca02h[5] = 2'd1;
+  end
+  assign dmdt_w1_d0_ca02h = 1'b1 & (tkp_d0_ca02h & dmdp_ca02h);
+  assign fbon_w1_d0_ca02h = !dmdt_w1_d0_ca02h & fbon2_d0_ca02h;
+  always_comb begin
+    for (int i = 0; i < 6; i++) dcf_w1_d0_ca02h[i] = 2'd0;
+    dmdf_w1_d0_ca02h = 1'b0;
+    if (fbon_w1_d0_ca02h) begin
+      if (kpf_ca01h)        dcf_w1_d0_ca02h[5] = 2'd1;
+      else if (capn_ca02h)  dcf_w1_d0_ca02h[4] = 2'd1;
+      else if (!plokr_ca02h) dcf_w1_d0_ca02h[3] = 2'd1;
+      else if (!cr5_ca02h)  dcf_w1_d0_ca02h[2] = 2'd1;
+      else                  dmdf_w1_d0_ca02h = 1'b1;
+    end
+  end
+  assign dcsp_w1_d0_ca02h = {2'(dct_w1_d0_ca02h[5] + dcf_w1_d0_ca02h[5]), 2'(dct_w1_d0_ca02h[4] + dcf_w1_d0_ca02h[4]), 2'(dct_w1_d0_ca02h[3] + dcf_w1_d0_ca02h[3]),
+                              2'(dct_w1_d0_ca02h[2] + dcf_w1_d0_ca02h[2]), 2'(dct_w1_d0_ca02h[1] + dcf_w1_d0_ca02h[1]), 2'(dct_w1_d0_ca02h[0] + dcf_w1_d0_ca02h[0])};
+  always_comb begin
+    for (int i = 0; i < 6; i++) dct_w0_d0_ca02h[i] = {1'b0, 1'b0 & (tkp_d0_ca02h & dtp_ca02h[i])};
+    if (trig_ca02h && (killing_ca01h || 1'b0)) dct_w0_d0_ca02h[5] = 2'd1;
+  end
+  assign dmdt_w0_d0_ca02h = 1'b0 & (tkp_d0_ca02h & dmdp_ca02h);
+  assign fbon_w0_d0_ca02h = !dmdt_w0_d0_ca02h & fbon2_d0_ca02h;
+  always_comb begin
+    for (int i = 0; i < 6; i++) dcf_w0_d0_ca02h[i] = 2'd0;
+    dmdf_w0_d0_ca02h = 1'b0;
+    if (fbon_w0_d0_ca02h) begin
+      if (kpf_ca01h)        dcf_w0_d0_ca02h[5] = 2'd1;
+      else if (capn_ca02h)  dcf_w0_d0_ca02h[4] = 2'd1;
+      else if (!plokr_ca02h) dcf_w0_d0_ca02h[3] = 2'd1;
+      else if (!cr5_ca02h)  dcf_w0_d0_ca02h[2] = 2'd1;
+      else                  dmdf_w0_d0_ca02h = 1'b1;
+    end
+  end
+  assign dcsp_w0_d0_ca02h = {2'(dct_w0_d0_ca02h[5] + dcf_w0_d0_ca02h[5]), 2'(dct_w0_d0_ca02h[4] + dcf_w0_d0_ca02h[4]), 2'(dct_w0_d0_ca02h[3] + dcf_w0_d0_ca02h[3]),
+                              2'(dct_w0_d0_ca02h[2] + dcf_w0_d0_ca02h[2]), 2'(dct_w0_d0_ca02h[1] + dcf_w0_d0_ca02h[1]), 2'(dct_w0_d0_ca02h[0] + dcf_w0_d0_ca02h[0])};
+  assign dcsp_d0_ca02h = tad_ca02h ? dcsp_w1_d0_ca02h : dcsp_w0_d0_ca02h;
+  assign dcsp_ca02h = dead_ca01h ? dcsp_d1_ca02h : dcsp_d0_ca02h;
   assign dmd_ca02h = dmdt_ca02h | (fbon2_ca02h & dmdk_ca02h);
   assign dmx_ca02h = ({NW{dmdt_ca02h}} & tgsd_ca02h) | ({NW{dmdf_ca02h}} & fbvc_ca02h);
 
@@ -1784,9 +1933,19 @@ module rau_ctx #(
   assign dropd_ca01h = stc_ca01h & ft_ca01h & (stw_ca01h == drw_ca01h);
   assign tdr_ca02h = drc_ca01h & !dropd_ca01h & !dead_ca01h & !kin_ca02h[drw_ca01h];
   assign tst_ca02h = stc_ca01h & !dead_ca01h & !ft_ca01h & !kin_ca02h[stw_ca01h];
+  logic          tmd_ca02h;
   assign tmd_ca02h = mdc_ca01h & !ue_ca01h & !dead_ca01h & !kin_ca02h[mdw_ca01h];
+  logic          tsy_ca02h;
   assign tsy_ca02h = syc_ca01h & !dead_ca01h & !kin_ca02h[syw_ca01h];
+  logic          tmr_ca02h;
   assign tmr_ca02h = mrc_ca01h & !dead_ca01h & !kin_ca02h[mrw_ca01h];
+  // PF-63/64: the wakes, one-hot each, outside a kill (SYU's rules)
+  assign twh0_ca02h = {NW{twc_ca01h}} & (NW'(1) << tww_ca01h);
+  assign mwh0_ca02h = {NW{mwc_ca01h}} & (NW'(1) << mww_ca01h);
+  // a wake with its warp's WAIT trigger: the ids compared (tgn, which loads
+  // it, holds the kill and dead terms), not the hits indexed by stw
+  logic          tgwk_ca02h;
+  assign tgwk_ca02h = wt_ca01h & ((twc_ca01h & (tww_ca01h == stw_ca01h)) | (mwc_ca01h & (mww_ca01h == stw_ca01h)));
   logic          kendl_ca01h;
   assign kendl_ca01h = kend_ca01h & !dead_ca01h;
 
@@ -1809,9 +1968,9 @@ module rau_ctx #(
       ebdv_q_ca02h <= bfnd_ca02h;
       etdv_q_ca02h <= tdr_ca02h;
       etsv_q_ca02h <= tst_ca02h & ex_ca01h;
-      etmv_q_ca02h <= tmd_ca02h;
-      etyv_q_ca02h <= tsy_ca02h;
-      etrv_q_ca02h <= tmr_ca02h;
+      etmv_q_ca02h <= mdc_ca01h & !ue_ca01h;   // an enable only (sy_en): the lead
+      etyv_q_ca02h <= syc_ca01h | twc_ca01h | mwc_ca01h;   // an enable: a lead loads the ready rows, changed or not
+      etrv_q_ca02h <= mrc_ca01h;   // an enable, as etyv: the lead
       ekdv_q_ca02h <= kvq_q_ca02h;
       ekev_q_ca02h <= kendl_ca01h;
       aev_q_ca02h  <= admc_q_ca02h;
@@ -2218,6 +2377,15 @@ module rau_ctx #(
     if (tf_en_ca02h) begin
       tgw_q_ca02h <= ({$bits(tgw_q_ca02h){tgn_ca02h}} & $bits(tgw_q_ca02h)'(stw_ca01h)) | ({$bits(tgw_q_ca02h){!tgn_ca02h}} & tgw_q_ca02h);
       tgl_q_ca02h <= ({$bits(tgl_q_ca02h){tgn_ca02h}} & $bits(tgl_q_ca02h)'(mlc_ca01h)) | ({$bits(tgl_q_ca02h){!tgn_ca02h}} & tgl_q_ca02h);
+      // read only under a valid trigger (tgv_q), so loaded at every status take
+      tk4_q_ca02h <= wt_ca01h & !mlc_ca01h & (DEMOTE != 1);
+`ifdef CCV_MUT_P_ON_WAIT_OFF   // run-rtl.sh's mutant (control P-on-wait-off): P not applied to WAIT
+      tpk_q_ca02h <= mlc_ca01h | (DEMOTE == 1);
+`else
+      tpk_q_ca02h <= mlc_ca01h | wt_ca01h | (DEMOTE == 1);
+`endif
+      tgwk_q_ca02h <= tgwk_ca02h;
+      tgo_q_ca02h <= tgn_ca02h ? (NW'(1) << stw_ca01h) : tgo_q_ca02h;
       tgr_q_ca02h <= ({$bits(tgr_q_ca02h){tgn_ca02h}} & $bits(tgr_q_ca02h)'(ret_ca01h)) | ({$bits(tgr_q_ca02h){!tgn_ca02h}} & tgr_q_ca02h);
       tgm_q_ca02h <= ({$bits(tgm_q_ca02h){tgn_ca02h}} & $bits(tgm_q_ca02h)'(mo_ca01h)) | ({$bits(tgm_q_ca02h){!tgn_ca02h}} & tgm_q_ca02h);
     end
@@ -2449,6 +2617,32 @@ module rau_ctx #(
   assign sfv_ca02h   = esyv_q_ca02h & (esyo_q_ca02h == 2'd0);
   assign sfs_ca02h   = esys_q_ca02h;
   assign rf_ca02h    = (eaov_s_ca02h & (eaop_s_ca02h == 2'd0)) | (|hke_ca02h);   // D:now
+  // rau_dcu_clr (PF-63/64): one beat in the free's send cycle, from flops:
+  // the ooe_alloc free's context going FREE (hfrf: not a PARKING warp's
+  // free), a kill end's (hke: its mask's live contexts), all ones at a
+  // machine check's end
+  logic [NW-1:0] dclr_n_ca02h;
+`ifdef CCV_MUT_DCU_CLR_SKIP_KILL   // run-rtl.sh's mutant (control dcu-clr-skip-kill)
+  assign dclr_n_ca02h = {NW{ekev_q_ca02h & ekem_q_ca02h}} | hfrf_ca02h;   // D:now
+`else
+  assign dclr_n_ca02h = {NW{ekev_q_ca02h & ekem_q_ca02h}} | hfrf_ca02h | hke_ca02h;   // D:now
+`endif
+  // registered with the sends' valids (their send stage); the enable is
+  // the flops it loads from, and its own
+  logic [NW-1:0] dclr_q_ca02h;
+  logic dclr_en_ca02h;
+  assign dclr_en_ca02h = (|dclr_q_ca02h) | (|hfr_q_ca02h) | ekev_q_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    if (o_rst_r02h) dclr_q_ca02h <= '0;
+    else if (dclr_en_ca02h) dclr_q_ca02h <= dclr_n_ca02h;
+  end
+`ifdef CCV_MUT_DCU_CLR_LATE   // run-rtl.sh's mutant (control dcu-clr-late): the beat a cycle late
+  logic [NW-1:0] dclr_l_q_ca02h;
+  always_ff @(posedge rau_core_clk) dclr_l_q_ca02h <= dclr_q_ca02h;
+  assign dclr_ca02h = dclr_l_q_ca02h;
+`else
+  assign dclr_ca02h = dclr_q_ca02h;
+`endif
   assign apend_ca02h = apq_q_ca02h;
   assign sret_ca02h  = srt_v_D_ca02h;
   assign crd_ca02h   = crd_v_ca02h;
@@ -2591,7 +2785,7 @@ module rau_ctx #(
   always_ff @(posedge rau_core_clk) if (fv_n != 3'd6) fv_n <= fv_n + 3'd1;
   `CCV_CONTRACT_AT(rau_core_clk, 1'b0, assume, fv_rst, rst_n == (fv_n >= 3'd4))
   logic fv_any;
-  assign fv_any = stv_ca00h | drv_ca00h | mdv_ca00h | syv_ca00h | mrv_ca00h | adm_v_ca01h | kv_ca01h | kwait_ca01h |
+  assign fv_any = stv_ca00h | drv_ca00h | mdv_ca00h | syv_ca00h | mrv_ca00h | twv_ca00h | mwv_ca00h | adm_v_ca01h | kv_ca01h | kwait_ca01h |
                 kend_ca01h | cclr_v_ca01h | aocr_ca01h | dmcr_ca01h | sycr_ca01h | mccr_ca01h | flcr_ca01h |
                 rmcr_ca01h | fmcr_ca01h | pmcr_ca01h;
   `CCV_CONTRACT_AT(rau_core_clk, 1'b0, assume, fv_start_quiet, fv_n == 3'd6 || !fv_any)
