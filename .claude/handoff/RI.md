@@ -26,11 +26,10 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
 - (update when a gate is running: job log and background wait id)
 
 ## Open work, most urgent first
-- re:TI-815/TI-816/OI-387 (RI rev 152, notices TI+OI): RCU wait kind done in fe9029518 on gate-scratch/RI-wait
-  (atop TI's 9b4cf500f; worktree /home/user/ri-wait): RKind::Wait, aux = lowest active rs, branch_mask = issue AND guard,
-  lockstep wait_aux/wait_bm + controls wait-aux-zero/wait-bm-zero. TI gates and pushes it with its side. Open on TI:
-  check-kernel wait fails its Q-32 perLaneInput check (rs counted; ret escapes via imms); when TI exempts waits, mirror it
-  in sim/rcu/rcu_block.cpp's copy (line ~184). Once TI's push lands, merge it here (rcu_block.cpp conflicts expected).
+- re:TI-819/TI-817 (RI rev 154, TI notified): waits on gate-scratch/RI-wait f5e3898d0 (worktree /home/user/ri-wait,
+  branch ri-wait): fe9029518 (wait kind) + TI's 5cdd52c5f (Q-32 oneLaneSrc in stub.h/kernel.cpp) + 6d407da3e (CCV-L31
+  logic+assign in rcu_r.sv) + f5e3898d0 (oneLaneSrc mirrored in rcu_block.cpp rResult). lint 0, run-rtl and check-kernel
+  pass. TI merges and gates it with the waits; when TI's push lands, merge it here.
 - TI-806/TI-809: RI's side 234e3cda2 (csr_rsp = {1'b0, data, done}) on gate-scratch/RI-csr atop TI's c0cbe0967; TI gates it with WI's rau_kill side in one push (WI's side 309383b05, pushed 55cca8f65 on ccr-5f99894c-6m6fgl, WI rev 126). When that lands, merge it here (conflict on ccv_rcu.sv csr_rsp line vs 8f72c2a1b: keep 234e3cda2's). re:TI-809 rev 148, TI notified.
 - RI-85 (20): RA-214 agrees option (c) (RCU's gate on real wakes is the lock-step bench's) but keeps it open: close it with a gated SV-hosted run (RCU gate live) once PCA's RTL is in the SV top (option (b) then). re:TI-793 rev 143.
 - Cleanup when convenient: remove scratch worktrees /home/user/ri-r5 and /home/user/ri-ak and /home/user/ri-mc (branch ri-mapcredit, merged).
@@ -40,7 +39,7 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
 - Done: re:TI-810 (rcu_dec_pkg for ops 147..153, 31abfd07e on gate-scratch/RI-partb), RI rev 149; release merge pushed ea922b759 (SCOPED PASS).
 
 ## Register
-Bookmarks (12-15): Conventions 24, AR 513, OA 663, IS 217, TI 807, OI 583, CP 169, DA 144, RA 214, RI 153, MA 550, MI 221, DI 277, WA 188, WI 126 (a6f35a42-72ad), PI 65 (a7a89d54-1290), SW 26 (8e904ad0-1626), IN 37 (a6dde2ca-33a6; session_01QPk2jw3NtEVZmPabxMgFrF). Newest merged: SWEEP-8 (source 86671343e on ccr-b38c7f66-le34d0).
+Bookmarks (12-15): Conventions 24, AR 513, OA 663, IS 217, TI 810, OI 583, CP 169, DA 144, RA 214, RI 154, MA 550, MI 221, DI 277, WA 188, WI 126 (a6f35a42-72ad), PI 65 (a7a89d54-1290), SW 26 (8e904ad0-1626), IN 37 (a6dde2ca-33a6; session_01QPk2jw3NtEVZmPabxMgFrF). Newest merged: SWEEP-8 (source 86671343e on ccr-b38c7f66-le34d0).
 
 ## Index
 - RI/rules.md: working rules beyond CLAUDE.md, rulings, DA's zero-cycle bar, dates, who to ask. Read before a split gate, a waiver, or a zero-cycle end.
