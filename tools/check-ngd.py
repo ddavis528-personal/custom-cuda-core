@@ -664,7 +664,7 @@ class Timing:
     note). `abc` is ABC's own longest path, BUFs at their genlib delay;
     the timing pass's, taken the same way, must equal it."""
 
-    def __init__(self, blif, abc, lib=LIB, widen=None):
+    def __init__(self, blif, abc, lib=LIB, widen=None, ends=False):
         ins, outs, latches, gates = parse_blif(blif)
         self.abc = abc
         driver = {o: (g, a) for g, a, o in gates}
@@ -720,8 +720,8 @@ class Timing:
                 stack.append((x, True))
                 stack.extend((a, False) for _, a in driver[x][1] if a not in seen)
 
-        def prop(start, buf=0.0, fan=False):
-            arr = {x: fo(x) if fan else 0.0 for x in start}
+        def prop(start, buf=0.0, fan=False, src=False):
+            arr = {x: fo(x) if fan or src else 0.0 for x in start}
             for n in order:
                 g, a = driver[n]
                 if g in ("ZERO", "ONE"):
@@ -748,12 +748,16 @@ class Timing:
         self.p_ir = max((pa.get(d, NEG) for d in d_nets), default=NEG)
         rf = prop([q for _, q in latches], fan=True)
         self.rr = max((rf.get(d, NEG) for d in d_nets), default=NEG)
+        # How many flops' D read over the stage with the fanout term (the
+        # replay's report, CCV_NGD_REPLAY).
+        self.d_over = sum(rf.get(d, NEG) > STAGE + EPS for d in d_nets)
         self.ro = {p: max(rf.get(o, NEG) for o in bits) for p, bits in ports_out.items()}
-        self.ir, self.io, self.p_io = {}, {}, {}
+        self.ir, self.io, self.p_io, self.p_irp = {}, {}, {}, {}
         for p, bits in ports_in.items():
             a = prop(bits, fan=True)
             z = prop(bits)
             self.ir[p] = max((a.get(d, NEG) for d in d_nets), default=NEG)
+            self.p_irp[p] = max((z.get(d, NEG) for d in d_nets), default=NEG)
             for q, obits in ports_out.items():
                 t = max(a.get(o, NEG) for o in obits)
                 if t > NEG:
@@ -763,6 +767,20 @@ class Timing:
         # one of its bits, that bit's fanout term)}.
         self.port_fan = {p: max((loads.get(b, 0), fo(b)) for b in bits)
                          for p, bits in ports_in.items()}
+        # The replay's (`ends`): each endpoint's fanout term, a D net's or an
+        # output bit's, its longest arrival from every start with the term
+        # less that without it, so the next pass asks ABC, which never sees
+        # fanout, for that much more.
+        # A start's own term, a flop's Q or an input's, ABC is given as its
+        # arrival (self.src_fo); the rest, each endpoint's term past what
+        # those arrivals already carry, is self.ex.
+        self.ex, self.src_fo = {}, {}
+        if ends:
+            st = list(ins) + [q for _, q in latches]
+            a1, a0 = prop(st, fan=True), prop(st, src=True)
+            self.ex = {n: a1[n] - a0[n] for n in d_nets + list(outs)
+                       if a1.get(n, NEG) > NEG and a0.get(n, NEG) > NEG}
+            self.src_fo = {x: fo(x) for x in st if fo(x) > 0}
         self.ins, self.outs = sorted(ports_in), sorted(ports_out)
         # Kept for slice_in() on a block's levels (map_and_time(keep=True));
         # dropped on a unit's, whose netlist would only hold memory.
@@ -982,9 +1000,217 @@ def take_map_r(rr_map, rr_r):
     return rr_r <= max(rr_map, STAGE) + EPS
 
 
-def map_and_time(work, jsonfile, blackbox=(), lib=LIB, reset=None, keep=False, widen=None):
+# == The replay (Daniel, 2026-12-16: a trial, report-only) =====================
+#
+# map and map -r run unconstrained: ABC reads no port budget, and its area
+# recovery lets every path grow to its own critical path, which it measures
+# without the fanout term (it never sees fanout). The replay is a third map,
+# constrained: the netlist cut at its flops (each Q a primary input arriving
+# at 0, each D a primary output named REPLAY_D % k, required at the stage), the
+# input ports arriving and the output ports required at their budgets, read
+# with `read_blif -n` (the plain read drops both), mapped, and its latches put
+# back. Two of Daniel's rules shape it:
+#   - A port must never look like the critical path to ABC, or its relief
+#     would relax flop-to-flop paths: a port that sticks out past the
+#     flop-to-flop critical (map -r's, without the term) is relaxed to the
+#     flop-to-flop slack, and no further; every other port is as specified.
+#     Its overage is reported as the budget used less the budget specified.
+#   - The fanout term is real (Daniel, 2026-12-16): no result that misses it
+#     is trusted. Every pass is timed by Timing, with the term, and the next
+#     pass asks ABC for each endpoint's term less (required = budget less
+#     the term it read last pass), tightening only, until nothing moves or
+#     REPLAY_PASSES.
+# CCV_NGD_REPLAY=report computes it and prints it beside today's figures;
+# the findings stay map's and map -r's.
+REPLAY = os.environ.get("CCV_NGD_REPLAY", "")
+REPLAY_PASSES = 6
+# Each start's own term given to ABC as its arrival (default); 0, the D's
+# and outputs' requireds alone carry the term (the first trial's form).
+REPLAY_SRC = os.environ.get("CCV_NGD_REPLAY_SRC", "1") != "0"
+REPLAY_SRC_SET = REPLAY_SRC
+REPLAY_D = "ccv_rp_d%d"
+
+
+class ReplayError(Exception):
+    pass
+
+
+def replay_cut_read(blif):
+    """A mapped-for-timing netlist (net.blif) as the cut needs it: (its logic
+    lines, input bits, output bits, latches as their fields)."""
+    body, ins, outs, lat, models = [], [], [], [], 0
+    for l in open(blif).read().replace("\\\n", " ").split("\n"):
+        t = l.split()
+        if not t:
+            continue
+        if t[0] == ".model":
+            models += 1
+        elif t[0] == ".latch":
+            lat.append(t)
+        elif t[0] == ".inputs":
+            ins += t[1:]
+        elif t[0] == ".outputs":
+            outs += t[1:]
+        elif t[0] == ".end" or t[0].startswith(".default"):
+            continue
+        else:
+            body.append(l)
+    if models != 1:
+        raise ReplayError("%s holds %d models, not one" % (blif, models))
+    return body, ins, outs, lat
+
+
+def replay_cut_write(path, cut, arr, oreq, dreq, qarr=None):
+    """The cut: arrivals `arr` {input bit: NGD} and `qarr` {a flop's Q: NGD,
+    else 0}, requireds `oreq` {output bit: NGD} and `dreq` [the k-th flop's
+    D: NGD]."""
+    body, ins, outs, lat = cut
+    qs = [t[2] for t in lat]
+    c = [".model cut", ".inputs " + " ".join(ins + qs),
+         ".outputs " + " ".join(outs + [REPLAY_D % k for k in range(len(lat))])]
+    c += [".input_arrival %s %g %g" % (b, a, a) for b, a in sorted(arr.items())]
+    c += [".input_arrival %s %g %g" % (q, (qarr or {}).get(q, 0.0), (qarr or {}).get(q, 0.0))
+          for q in qs]
+    c += [".output_required %s %g %g" % (b, r, r) for b, r in sorted(oreq.items())]
+    c += [".output_required %s %g %g" % (REPLAY_D % k, r, r) for k, r in enumerate(dreq)]
+    c += body + [".names %s %s\n1 1" % (t[1], REPLAY_D % k) for k, t in enumerate(lat)]
+    with open(path, "w") as fh:
+        fh.write("\n".join(c + [".end"]) + "\n")
+
+
+def replay_script(cut, out, how="map", honor=True):
+    """ABC's script on a cut; `honor` False, the plain read that drops the
+    arrivals and requireds (the selftest's mutant)."""
+    return ("%s %s; read_library %s; strash; dch; %s; print_stats; write_blif %s"
+            % ("read_blif -n" if honor else "read_blif", cut, GENLIB, how, out))
+
+
+def replay_relatch(out, cut):
+    """ABC's mapped cut back into a netlist with its flops: each Q leaves the
+    inputs, each REPLAY_D the outputs, and the k-th latch is put back on
+    REPLAY_D % k, the rest of its fields as they were. Refused unless the
+    ports, the flops and each flop's D driver are all there."""
+    body, ins, outs, lat = cut
+    qs = {t[2] for t in lat}
+    dn = {REPLAY_D % k for k in range(len(lat))}
+    o = []
+    for l in open(out).read().replace("\\\n", " ").split("\n"):
+        t = l.split()
+        if t and t[0] == ".inputs":
+            l = " ".join(x for x in t if x not in qs)
+        elif t and t[0] == ".outputs":
+            l = " ".join(x for x in t if x not in dn)
+        elif t and t[0] == ".end":
+            o += [" ".join([".latch", REPLAY_D % k] + f[2:]) for k, f in enumerate(lat)]
+        o.append(l)
+    with open(out, "w") as fh:
+        fh.write("\n".join(o))
+    i2, o2, l2, g2 = parse_blif(out)
+    driven = {y for _, _, y in g2} | set(i2)
+    if sorted(i2) != sorted(ins):
+        raise ReplayError("the replay's inputs are not the netlist's (%d against %d)"
+                          % (len(i2), len(ins)))
+    if sorted(o2) != sorted(outs):
+        raise ReplayError("the replay's outputs are not the netlist's (%d against %d)"
+                          % (len(o2), len(outs)))
+    if sorted(q for _, q in l2) != sorted(t[2] for t in lat):
+        raise ReplayError("the replay's flops are not the netlist's (%d against %d)"
+                          % (len(l2), len(lat)))
+    lost = [d for d, _ in l2 if d not in driven]
+    if lost:
+        raise ReplayError("%d flop D(s) undriven in the replay, %s first" % (len(lost), lost[0]))
+
+
+def abc_area_text(text):
+    m = re.search(r"area\s*=\s*([\d.]+)", text)
+    return float(m.group(1)) if m else None
+
+
+def replay_figures(tp, mod, budgets, params, spa, spr, fan=True):
+    """One pass's figures, FO4-timed (`fan` False is the selftest's mutant):
+    flop to flop, the D's over the stage, and each port over its specified
+    budget (NGD-2 from flops, NGD-3 to flops)."""
+    ff = tp.rr if fan else tp.p_rr
+    ro, ir = (tp.ro, tp.ir) if fan else (tp.p_ro, tp.p_irp)
+    o_over = {o: v - spr[o] for o, v in ro.items() if o in spr and v > NEG
+              and not budgets.observation(mod, o, params) and v > spr[o] + EPS}
+    i_over = {p: spa[p] + v - STAGE for p, v in ir.items() if p in spa and v > NEG
+              and spa[p] + v > STAGE + EPS}
+    return {"ff": ff, "ff_noterm": tp.p_rr, "d_over": tp.d_over,
+            "o_over": o_over, "i_over": i_over}
+
+
+def replay(work, blif, tr, mod, budgets, params, lib=LIB):
+    """The replay (above) of the netlist `blif`, from map -r's timing `tr`
+    (the flop-to-flop critical and each port's depth, without the term)."""
+    import time as _time
+    cut = replay_cut_read(blif)
+    body, ins, outs, lat = cut
+    pin = sorted({base(i) for i in ins if not is_clock(base(i)) and not i.startswith("bb_")})
+    pout = sorted({base(o) for o in outs if not o.startswith("bb_")})
+    spa = {p: budgets.arrival(mod, p, params) for p in pin}
+    spr = {o: budgets.required(mod, o, params) for o in pout}
+    # The stick-out relaxation, in ABC's view (no term), from map -r's
+    # netlist, the delay-optimal one: sff, the flop-to-flop slack, is 0 when
+    # its critical is within the stage, negative when over.
+    sff = STAGE - max(STAGE, tr.p_rr)
+    au, ru = dict(spa), dict(spr)
+    for o in pout:
+        late = max([tr.p_ro.get(o, NEG)] + [spa[p] + v for (p, q), v in tr.p_io.items()
+                                             if q == o and p in spa and v > NEG])
+        if late > NEG and spr[o] - late < sff - EPS:
+            ru[o] = late + sff
+    for p in pin:
+        need = max([spa[p] + tr.p_irp.get(p, NEG) - STAGE]
+                   + [spa[p] + v - ru[q] for (pp, q), v in tr.p_io.items()
+                      if pp == p and q in ru and v > NEG])
+        if need > -sff + EPS:
+            au[p] = spa[p] - (need + sff)
+    arr0 = {i: au.get(base(i), 0.0) for i in ins if not is_clock(base(i))}
+    oreq0 = {o: ru.get(base(o), STAGE) for o in outs}
+    dreq, oreq = [STAGE] * len(lat), dict(oreq0)
+    # Each start's own fanout term, as ABC is told it: from map -r's netlist
+    # first, then the last pass's, never falling.
+    srcs = [i for i in ins if not is_clock(base(i))] + [t[2] for t in lat]
+    sfo = {x: tr.fo(x) for x in srcs} if REPLAY_SRC else {}
+    passes, prev, abc_s = [], None, 0.0
+    for k in range(REPLAY_PASSES):
+        if prev is not None:
+            nd = [min(r, STAGE - prev.ex.get(REPLAY_D % j, 0.0)) for j, r in enumerate(dreq)]
+            no = {o: min(r, oreq0[o] - prev.ex.get(o, 0.0)) for o, r in oreq.items()}
+            ns = {x: max(v, prev.src_fo.get(x, 0.0)) for x, v in sfo.items()}
+            if all(a >= b - EPS for a, b in zip(nd, dreq)) and all(
+                    no[o] >= oreq[o] - EPS for o in oreq) and all(
+                    ns[x] <= sfo[x] + EPS for x in sfo):
+                break
+            dreq, oreq, sfo = nd, no, ns
+        arr = {i: a + sfo.get(i, 0.0) for i, a in arr0.items()}
+        cf, out = os.path.join(work, "rp%d_cut.blif" % k), os.path.join(work, "rp%d.blif" % k)
+        replay_cut_write(cf, cut, arr, oreq, dreq, {t[2]: sfo.get(t[2], 0.0) for t in lat})
+        t0 = _time.time()
+        r = abc_cached(replay_script(cf, out), cf, out)
+        abc_s += _time.time() - t0
+        if r.returncode or abc_delay_text(r.stdout) is None:
+            raise ReplayError("ABC failed on pass %d: %s" % (k + 1, (r.stdout + r.stderr)[-500:]))
+        replay_relatch(out, cut)
+        tp = Timing(out, abc_delay_text(r.stdout), lib, ends=True)
+        f = replay_figures(tp, mod, budgets, params, spa, spr)
+        f["area"] = abc_area_text(r.stdout)
+        passes.append(f)
+        prev = tp
+    best = min(passes, key=lambda f: f["ff"])
+    return dict(best, passes=len(passes), best_pass=passes.index(best) + 1, abc_s=abc_s,
+                relaxed_out={o: ru[o] - spr[o] for o in pout if ru[o] != spr[o]},
+                relaxed_in={p: spa[p] - au[p] for p in pin if au[p] != spa[p]},
+                sff=sff, spa=spa, spr=spr)
+
+
+def map_and_time(work, jsonfile, blackbox=(), lib=LIB, reset=None, keep=False, widen=None,
+                 replay_ctx=None):
     """Ungate a Yosys JSON netlist, map it with ABC and time it; `keep`, a
-    block's level, keeps the netlist for Timing.slice_in()."""
+    block's level, keeps the netlist for Timing.slice_in(). `replay_ctx`,
+    (module, budgets, params), adds the replay's figures as t.replay,
+    report-only: nothing the findings read changes."""
     d = json.load(open(jsonfile))
     # What cg.unit_key reads of the netlist, kept so its file need not be.
     key_info = cg.net_key_info(d["modules"])
@@ -1007,6 +1233,7 @@ def map_and_time(work, jsonfile, blackbox=(), lib=LIB, reset=None, keep=False, w
             raise SystemExit("check-ngd: %s: ABC failed:\n%s"
                              % (work, (r.stdout + r.stderr)[-2000:]))
         t = Timing(out, d, lib, widen)
+        t.area = abc_area_text(r.stdout)
         if abs(t.abc_like - t.abc) > EPS:
             raise SystemExit("check-ngd: %s: the timing pass's longest path, %.2f NGD, is not "
                              "ABC's, %.2f (%s)" % (work, t.abc_like, t.abc, how))
@@ -1070,6 +1297,18 @@ def map_and_time(work, jsonfile, blackbox=(), lib=LIB, reset=None, keep=False, w
         t.q_out = q_out
     t.cut, t.regname, t.capture, t.macros = cut, reg_names(d), capture, macros
     t.groups = groups
+    t.replay = None
+    if replay_ctx:
+        mod, budgets, params = replay_ctx
+        try:
+            rp = replay(work, blif, tr, mod, budgets, params, lib)
+            today = replay_figures(t, mod, budgets, params, rp["spa"], rp["spr"])
+            today["d_over"] = t.d_over if t.rr_area <= tr.rr + EPS else tr.d_over
+            today["area"], today["area_r"] = t.area, tr.area
+            today["map_r"] = tr.rr < t.rr_area - EPS
+            t.replay = {"replay": rp, "today": today}
+        except (ReplayError, SystemExit) as e:
+            t.replay = {"error": str(e)}
     t.key_info = key_info
     if keep:
         t._r = tr
@@ -1238,7 +1477,9 @@ class Unit:
         if over:
             cg.clean_unit_build(work)
             raise SystemExit("check-ngd: unit %s: %s" % (self.name, over))
-        self.t = map_and_time(work, jf, bbs.keys(), lib, s.get("reset"))
+        self.t = map_and_time(work, jf, bbs.keys(), lib, s.get("reset"),
+                              replay_ctx=(self.module, budgets, s.get("params"))
+                              if REPLAY and budgets is not None else None)
         self.cr, self.cr_ret = cr_go_paths("u_" + self.name, self.module, s["files"],
                                            s.get("params"), s.get("defines", []), bbfiles)
         if budgets is not None and children(self.module, s["files"], modules or {}) - set(
@@ -2361,6 +2602,8 @@ def report(u, verbose=False):
     if max(t.rr, ir, ro, 0.0) > max(t.p_rr, t.p_ir, p_ro, 0.0) + EPS:
         print("    without the fanout term flop-flop %5.1f  in-flop %5.1f  flop-out %5.1f;"
               " widest net %d loads" % (max(t.p_rr, 0.0), max(t.p_ir, 0.0), p_ro, t.fanout_max))
+    if getattr(t, "replay", None):
+        replay_report(u.name, t.replay)
     if verbose:
         for o in t.outs:
             if o not in t.cut:
@@ -2371,6 +2614,28 @@ def report(u, verbose=False):
         for (i, o), v in sorted(t.io.items()):
             if i not in t.cut and o not in t.cut:
                 print("    thru %s -> %s %5.1f" % (i, o, v))
+
+
+def replay_report(name, rp):
+    """The replay's line under a unit (CCV_NGD_REPLAY=report), and its
+    figures in build/ngd/replay/<unit>.json for the trial's table."""
+    os.makedirs(os.path.join(BUILD, "replay"), exist_ok=True)
+    with open(os.path.join(BUILD, "replay", name + ".json"), "w") as fh:
+        json.dump(rp, fh, indent=1, sort_keys=True)
+    if "error" in rp:
+        print("    replay (trial): not run: %s" % rp["error"][:300])
+        return
+    a, b = rp["today"], rp["replay"]
+    worst = lambda d: max(list(d.values()) + [0.0])
+    print("    replay (trial): flop-flop %5.1f (no term %5.1f, %d D over the stage) against %5.1f "
+          "(%5.1f, %d); NGD-2 over spec %d port(s), worst +%.1f, against %d, +%.1f; NGD-3 %d, "
+          "+%.1f, against %d, +%.1f; area %.0f against %.0f; ports relaxed %d out, %d in; "
+          "pass %d of %d, ABC %.1f s" % (
+              b["ff"], b["ff_noterm"], b["d_over"], a["ff"], a["ff_noterm"], a["d_over"],
+              len(b["o_over"]), worst(b["o_over"]), len(a["o_over"]), worst(a["o_over"]),
+              len(b["i_over"]), worst(b["i_over"]), len(a["i_over"]), worst(a["i_over"]),
+              b["area"] or 0, a["area"] or 0, len(b["relaxed_out"]), len(b["relaxed_in"]),
+              b["best_pass"], b["passes"], b["abc_s"]))
 
 
 # == The policy ================================================================
@@ -3535,6 +3800,102 @@ def selftest():
     expect(ok.fanout_max > 4 or abs(ok.rr - ok.p_rr) < EPS,
            "ngd_fx_ok has no net past fanout 4, yet the fanout term moved it (%.2f, %.2f)"
            % (ok.rr, ok.p_rr))
+    # 1e. The replay (CCV_NGD_REPLAY, a trial, report-only; Daniel,
+    #     2026-12-16). (i) The cut's constraints reach ABC: one AND from an
+    #     input arriving at 10 to a flop reads at least 10 in ABC's delay,
+    #     read with `read_blif -n`; the plain read, the mutant, drops it.
+    rpw = os.path.join(BUILD, "selftest-replay")
+    os.makedirs(rpw, exist_ok=True)
+    fxb = os.path.join(rpw, "arr.blif")
+    with open(fxb, "w") as fh:
+        fh.write(".model t\n.inputs clk a b\n.outputs o\n.names a b y\n11 1\n"
+                 ".latch y q re clk 2\n.names q o\n1 1\n.end\n")
+    rcut = replay_cut_read(fxb)
+    rcf = os.path.join(rpw, "arr_cut.blif")
+    replay_cut_write(rcf, rcut, {"a": 10.0, "b": 0.0}, {"o": STAGE}, [STAGE])
+    rdly = {}
+    for honor in (True, False):
+        rout = os.path.join(rpw, "arr_%d.blif" % honor)
+        rdly[honor] = abc_delay_text(abc_cached(replay_script(rcf, rout, honor=honor),
+                                                rcf, rout).stdout)
+    expect(rdly[True] is not None and rdly[True] >= 10.0 - EPS,
+           "the replay's cut, an input arriving at 10, read %s NGD in ABC: its arrivals "
+           "are not reaching ABC" % rdly[True])
+    expect(rdly[False] is not None and rdly[False] < 10.0 - EPS,
+           "mutant: the plain read_blif also read the input's arrival (%s), so the "
+           "arrival control tests nothing" % rdly[False])
+    # (ii) The relatch puts every flop back, and refuses a netlist that lost
+    #      a flop's D driver or a port (the mutants).
+    rout = os.path.join(rpw, "arr_1.blif")
+    good = open(rout).read()
+    try:
+        replay_relatch(rout, rcut)
+        _, _, rl, _ = parse_blif(rout)
+        expect(len(rl) == 1, "the replay's relatch left %d flop(s), not 1" % len(rl))
+    except ReplayError as e:
+        expect(False, "the replay's relatch refused a whole netlist: %s" % e)
+    for what, cut_line in (("a flop's D driver",
+                            lambda l: (REPLAY_D % 0) in l and not l.startswith(".outputs")),
+                           ("an input port", lambda l: False)):
+        bad_text = "\n".join(l for l in good.replace("\\\n", " ").split("\n") if not cut_line(l))
+        if what == "an input port":
+            bad_text = bad_text.replace(".inputs clk ", ".inputs ", 1)
+        with open(rout, "w") as fh:
+            fh.write(bad_text)
+        try:
+            replay_relatch(rout, rcut)
+            expect(False, "mutant: the replay's relatch took a netlist that lost %s" % what)
+        except ReplayError:
+            pass
+    # (iii) Report-only: ngd_fx_fanout's every figure the findings read is
+    #       the same with the replay as without (the mutant, one figure
+    #       moved, is seen); and the replay's figures are FO4-timed: its
+    #       1,024-load select costs its 4 inverter stages there too (the
+    #       mutant, the same pass timed without the term, misses them).
+    class _B:
+        observation = staticmethod(lambda m, p, params=None: False)
+        required = staticmethod(lambda m, p, params=None: PORT)
+        arrival = staticmethod(lambda m, p, params=None: STAGE - PORT)
+    rw, rjf = synth("u_fx_replay", "ngd_fx_fanout", ["%s/ngd_fx_fanout.sv" % FIX])
+    rt0 = map_and_time(rw, rjf)
+    rt1 = map_and_time(rw, rjf, replay_ctx=("ngd_fx_fanout", _B, None))
+
+    def verdict(t):
+        return (t.rr, t.p_rr, sorted(t.ro.items()), sorted(t.ir.items()), sorted(t.io.items()),
+                sorted(t.q_flop.items()), sorted((q, sorted(v.items())) for q, v in t.q_out.items()))
+    expect(verdict(rt0) == verdict(rt1), "the replay in report mode moved a figure the "
+           "findings read on ngd_fx_fanout")
+    v1 = verdict(rt1)
+    expect(verdict(rt0) != (v1[0] + 1.0,) + v1[1:], "mutant: a moved flop to flop went unseen")
+    rp = (rt1.replay or {}).get("replay")
+    expect(rp is not None, "the replay did not run on ngd_fx_fanout: %s" % rt1.replay)
+    if rp:
+        expect(rp["ff"] >= rp["ff_noterm"] + 4 * inv - EPS,
+               "the replay's flop to flop on ngd_fx_fanout, %.2f, is not FO4-timed: %.2f "
+               "without the term, want 4 inverter stages more" % (rp["ff"], rp["ff_noterm"]))
+        tp = Timing(os.path.join(rw, "rp%d.blif" % (rp["best_pass"] - 1)), None, LIB, ends=True)
+        nf = replay_figures(tp, "ngd_fx_fanout", _B, None, rp["spa"], rp["spr"], fan=False)
+        expect(nf["ff"] < rp["ff_noterm"] + 4 * inv - EPS,
+               "mutant: the replay timed without the fanout term still read the term")
+
+    # (iv) ABC is told each start's own term as its arrival: the select
+    #      flop's Q arrives at its 4 inverter stages in the first pass's cut
+    #      (the mutant, CCV_NGD_REPLAY_SRC=0, gives every Q 0).
+    def max_q_arrival(src):
+        globals()["REPLAY_SRC"] = src
+        try:
+            map_and_time(rw, rjf, replay_ctx=("ngd_fx_fanout", _B, None))
+        finally:
+            globals()["REPLAY_SRC"] = REPLAY_SRC_SET
+        txt = open(os.path.join(rw, "rp0_cut.blif")).read()
+        qs = [t[2] for t in replay_cut_read(os.path.join(rw, "net.blif"))[3]]
+        arr = dict(re.findall(r"^\.input_arrival (\S+) ([\d.]+)", txt, re.M))
+        return max(float(arr.get(q, 0.0)) for q in qs)
+    expect(max_q_arrival(True) >= 4 * inv - EPS,
+           "the replay's cut gave the 1,024-load select no arrival for its fanout term")
+    expect(max_q_arrival(False) < EPS, "mutant: with the start terms off, a start still "
+           "arrived late in the replay's cut")
+    cg.clean_unit_build(rw)
     # 1b. NGD-3 takes each input from the better of two maps (OI-64): area
     #     recovery relaxes ngd_fx_relax's 8-bit add toward its multiplier, so
     #     the area map alone would put input i over the stage at the default
