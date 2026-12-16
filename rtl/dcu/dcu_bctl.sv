@@ -2231,7 +2231,7 @@ module dcu_bctl #(
   (* keep *) logic vtd_q_cc04h;        // and again for the grant's cone (ch, NGD-1) and the no-park window's compares
   (* keep *) logic hvd_q_cc04h;
   logic [NFW-1:0]  snt_q_cc04h;        // the slot F+2 took, its payload without one
-  logic [NFW-1:0]  tsl_q_cc04h;        // for this slot
+  (* keep *) logic [NFW-1:0] tsl_q_cc04h;      // for this slot
   (* keep *) logic [NFW-1:0] tslm_q_cc04h;   // its copy for mc's cone (NGD-7)
   logic [WR-1:0]   sns_q_cc04h;        // of this set
   logic [WAYS-1:0] fvr_q_cc04h, rsv_q_cc04h;
@@ -2803,24 +2803,40 @@ module dcu_bctl #(
   // The check's pick (above), both ways: with no fill write granted (0) and
   // with the held slots' grant tf (1). tf, late (the queue head's kind in
   // agc), chooses at the end, not ahead of the pick's priority (NGD-1).
-  logic [NFW-1:0] svn0_cc04h, svn1_cc04h, cdn0_cc04h, cdn1_cc04h, vsn0_cc04h, vsn1_cc04h;
-  logic [WR-1:0]  vck0_cc04h, vck1_cc04h;
+  // And both ways again on the payload's set compare (nmg: the margin's,
+  // from the fwset input), which reaches the pick through the take and the
+  // yield (tsn, sntn); it chooses at the end beside tf (NGD-3: fwset).
+  logic [NFW-1:0] svn0_cc04h, svn1_cc04h;
+  logic [NFW-1:0] tsnm_cc04h [2];      // tsn, sntn with nmg 0 and 1
+  logic [NFW-1:0] sntm_cc04h [2];
+  logic [NFW-1:0] vsnv_cc04h [4];      // the pick, [2*nmg + tf]
+  logic [WR-1:0]  vckv_cc04h [4];
   assign svn0_cc04h = sv_q_cc04h | nw_cc04h;
   assign svn1_cc04h = (sv_q_cc04h & ~ch_cc04h) | nw_cc04h;
-  assign cdn0_cc04h = (svn0_cc04h & (fpw_q_cc04h | sn_cc04h) & ~vn_cc04h & ~tsn_cc04h) | sntn_cc04h;
-  assign cdn1_cc04h = (svn1_cc04h & (fpw_q_cc04h | sn_cc04h) & ~vn_cc04h & ~tsn_cc04h) | sntn_cc04h;
   always_comb begin
-    vck0_cc04h = '0;
-    vck1_cc04h = '0;
-    for (int f = 0; f < NFW; f++) begin
-      vsn0_cc04h[f] = cdn0_cc04h[f] && !(|(cdn0_cc04h & ocd_cc04h[f]));
-      vsn1_cc04h[f] = cdn1_cc04h[f] && !(|(cdn1_cc04h & ocd_cc04h[f]));
-      vck0_cc04h = vck0_cc04h | ((sntn_cc04h[f] ? fs_cc03h : sse_cc04h[f]) & {WR{vsn0_cc04h[f]}});
-      vck1_cc04h = vck1_cc04h | ((sntn_cc04h[f] ? fs_cc03h : sse_cc04h[f]) & {WR{vsn1_cc04h[f]}});
+    for (int m = 0; m < 2; m++) begin
+      logic tkm, nmm;
+      tkm = pa_cc04h || (fl_q_cc04h && m == 0 && (!phd_cc04h || |hof_cc04h));
+      nmm = m == 1 || phd_cc04h;
+      tsnm_cc04h[m] = (pa_cc04h ? ps_cc04h : phd_cc04h ? hof_cc04h : fsel_q_cc04h) & {NFW{tkm}};
+      sntm_cc04h[m] = fsel_q_cc04h & {NFW{fl_q_cc04h && (pa_cc04h || nmm)}};
+    end
+    for (int v = 0; v < 4; v++) begin
+      logic [NFW-1:0] cdn, svn, tsn, sntn;
+      svn  = v % 2 == 1 ? svn1_cc04h : svn0_cc04h;
+      tsn  = tsnm_cc04h[v / 2];
+      sntn = sntm_cc04h[v / 2];
+      cdn = (svn & (fpw_q_cc04h | sn_cc04h) & ~vn_cc04h & ~tsn) | sntn;
+      vckv_cc04h[v] = '0;
+      for (int f = 0; f < NFW; f++) begin
+        vsnv_cc04h[v][f] = cdn[f] && !(|(cdn & ocd_cc04h[f]));
+        vckv_cc04h[v] = vckv_cc04h[v] | ((sntn[f] ? fs_cc03h : sse_cc04h[f]) & {WR{vsnv_cc04h[v][f]}});
+      end
     end
   end
-  assign vsn_nx_cc04h = tf_cc04h ? vsn1_cc04h : vsn0_cc04h;
-  assign vck_nx_cc04h = tf_cc04h ? vck1_cc04h : vck0_cc04h;
+  assign vsn_nx_cc04h = vsnv_cc04h[{nmg_cc04h, tf_cc04h}];
+  assign vck_nx_cc04h = vckv_cc04h[{nmg_cc04h, tf_cc04h}];
+  `CCV_ASSERT(bctl_pick_nmg, tsn_cc04h == tsnm_cc04h[nmg_cc04h] && sntn_cc04h == sntm_cc04h[nmg_cc04h])
   `CCV_ASSERT(bctl_pick_split, svn_cc04h == (tf_cc04h ? svn1_cc04h : svn0_cc04h))
   // The yield to the fold table's port (above): a held fill once.
 `ifdef CCV_CTL_BCTL_ALWAYS_YIELD

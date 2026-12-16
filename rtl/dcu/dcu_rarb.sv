@@ -459,43 +459,61 @@ module dcu_rarb #(
   // its group's ahead of it.
   logic [NBK-1:0] ca_cc05h, cb_cc05h;
   logic [NS-1:0]  pa_cc05h [NBK];       // A's ahead, exclusive
-  logic [NS-1:0]  pb_cc05h [NBK];       // B's ahead within B
   logic [NS-1:0]  na_cc05h;             // A's count
+  logic [NS-1:0]  nl_cc05h;             // every late answer's count
+  logic [NS-1:0]  lb_cc06h [NBK];       // B's ahead in all: A's, the fills', B's before it
   always_comb begin
     logic [NS-1:0] p [NBK];
     logic [NS-1:0] q [NBK];
     logic [NS-1:0] x [NBK];
     logic [NS-1:0] y [NBK];
+    logic [NS-1:0] u [NBK+1];
+    logic [NS-1:0] v [NBK+1];
     for (int b = 0; b < NBK; b++) begin
       ca_cc05h[b] = av_cc05h[b] && alate_cc05h[b] && aage_cc05h[b];
       cb_cc05h[b] = av_cc05h[b] && alate_cc05h[b] && !aage_cc05h[b];
       p[b] = NS'(ca_cc05h[b]);
-      x[b] = NS'(cb_cc05h[b]);
+      x[b] = NS'(av_cc05h[b] && alate_cc05h[b]);
+      u[b] = NS'(ca_cc05h[b]);
     end
-    for (int d = 1; d < NBK; d = 2 * d) begin
+    u[NBK] = ftot_cc06h;
+    // p: A's prefix; x: every late answer's prefix; u: A's suffix, the
+    // fills' count after the last bank. B's count ahead, A's + the fills' +
+    // B's before it, is x before b + u from b: one add after the trees
+    // (NGD: the late and aged bits are the latest inputs here).
+    for (int d = 1; d < NBK + 1; d = 2 * d) begin
       for (int b = 0; b < NBK; b++) begin
         q[b] = b >= d ? thadd(p[b], p[b-d]) : p[b];
         y[b] = b >= d ? thadd(x[b], x[b-d]) : x[b];
       end
+      for (int b = 0; b < NBK + 1; b++) v[b] = b + d < NBK + 1 ? thadd(u[b], u[b+d]) : u[b];
       for (int b = 0; b < NBK; b++) begin
         p[b] = q[b];
         x[b] = y[b];
       end
+      for (int b = 0; b < NBK + 1; b++) u[b] = v[b];
     end
     // p, x inclusive; exclusive is the one below.
     for (int b = 0; b < NBK; b++) begin
       pa_cc05h[b] = b == 0 ? '0 : p[b-1];
-      pb_cc05h[b] = b == 0 ? '0 : x[b-1];
+      lb_cc06h[b] = b == 0 ? u[0] : thadd(x[b-1], u[b]);
     end
     na_cc05h = p[NBK-1];
+    nl_cc05h = x[NBK-1];
   end
-  // Each buffer's block starts after A's and the older buffers' answers;
-  // the other banks' after all of them.
+  // lv[k]: the k-th in order is a late bank answer (A's come first, then
+  // the fills', then B's): from the counts, not the grants (NGD: svk).
+  logic [NS-1:0] lv_cc05h;
+  always_comb begin
+    logic [NS-1:0] naf, nlf;
+    naf = thadd(na_cc05h, ftot_cc06h);
+    nlf = thadd(nl_cc05h, ftot_cc06h);
+    lv_cc05h = na_cc05h | (nlf & ~naf);
+  end
+  // Each buffer's block starts after A's and the older buffers' answers.
   logic [NS-1:0] fbase_cc06h [NFB];
-  logic [NS-1:0] bbase_cc06h;
   always_comb begin
     for (int b = 0; b < NFB; b++) fbase_cc06h[b] = thadd(na_cc05h, fa_cc06h[b]);
-    bbase_cc06h = thadd(na_cc05h, ftot_cc06h);
   end
   // The fill answers taken now: the free slots before the first one short
   // of credit, less A's, no more than are owed.
@@ -520,11 +538,14 @@ module dcu_rarb #(
   logic [NS-1:0] ga_cc05h [NBK];        // ga[b][s]: A bank b takes slot s
   logic [NS-1:0] gb_cc05h [NBK];
   logic [NS-1:0] gf_cc05h [NFB][LD];    // gf[b][j][s]: buffer b's j-th answer
+  logic [NS-1:0] lg_cc05h [NS];         // lg[s][k]: slot s takes the k-th late bank answer
   always_comb begin
+    for (int s = 0; s < NS; s++)
+      for (int k = 0; k < NS; k++) lg_cc05h[s][k] = crl_cc06h[s] && fi_cc05h[s][k];
     for (int b = 0; b < NBK; b++) begin
       logic [NS-1:0] oa, ob;
       oa = onehot(pa_cc05h[b]);
-      ob = onehot(thadd(bbase_cc06h, pb_cc05h[b]));
+      ob = onehot(lb_cc06h[b]);
       for (int s = 0; s < NS; s++) begin
         ga_cc05h[b][s] = crl_cc06h[s] && ca_cc05h[b] && |(oa & fi_cc05h[s]);
         gb_cc05h[b][s] = crl_cc06h[s] && cb_cc05h[b] && |(ob & fi_cc05h[s]);
@@ -536,6 +557,20 @@ module dcu_rarb #(
         of = onehot(thshift(fbase_cc06h[b], j));
         for (int s = 0; s < NS; s++) gf_cc05h[b][j][s] = pcs_cc06h[s] && oe_cc06h[b][j] && |(of & fi_cc05h[s]);
       end
+  end
+  // lrid[k]: the id of the late bank answer k-th in order (A's, then B's).
+  logic [WI-1:0] lrid_cc05h [NS];
+  always_comb begin
+    for (int k = 0; k < NS; k++) begin
+      lrid_cc05h[k] = '0;
+      for (int b = 0; b < NBK; b++) begin
+        logic [NS-1:0] oa, ob;
+        oa = onehot(pa_cc05h[b]);
+        ob = onehot(lb_cc06h[b]);
+        lrid_cc05h[k] = lrid_cc05h[k] |
+                        ({WI{(ca_cc05h[b] && oa[k]) || (cb_cc05h[b] && ob[k])}} & arid_cc05h[b*WI +: WI]);
+      end
+    end
   end
   // What each slot carries, each bank lost, each buffer gave.
   logic [NS-1:0]   sv_nx_cc05h;
@@ -554,9 +589,13 @@ module dcu_rarb #(
         logic t;
         t = osel_cc05h[b][s] || ga_cc05h[b][s] || gb_cc05h[b][s];
         ssel_nx_cc05h[s][b] = t;
-        srid_nx_cc05h[s] = srid_nx_cc05h[s] | ({WI{t}} & arid_cc05h[b*WI +: WI]) |
+        srid_nx_cc05h[s] = srid_nx_cc05h[s] | ({WI{osel_cc05h[b][s]}} & arid_cc05h[b*WI +: WI]) |
                            ({WI{ksel_cc05h[b][s]}} & krid_cc05h[b*WI +: WI]);
       end
+      // The late answers' ids by order, then the k-th to the k-th free slot
+      // (the grants' own product, regrouped: NGD, the slot count is late).
+      for (int k = 0; k < NS; k++)
+        srid_nx_cc05h[s] = srid_nx_cc05h[s] | ({WI{lg_cc05h[s][k]}} & lrid_cc05h[k]);
       for (int b = 0; b < NFB; b++)
         for (int j = 0; j < LD; j++) begin
           logic t;
@@ -565,7 +604,10 @@ module dcu_rarb #(
           srid_nx_cc05h[s] = srid_nx_cc05h[s] | ({WI{t}} & brid_cc05h[b][j]);
           ssel_nx_cc05h[s][NBK + b] = ssel_nx_cc05h[s][NBK + b] | t;
         end
-      sv_nx_cc05h[s] = |ssel_nx_cc05h[s] || kuse_cc05h[s];
+      // Any source at all: own-slot answers, acks, the fills', and the late
+      // bank answers by order (the grants' OR, regrouped: NGD).
+      sv_nx_cc05h[s] = used0_cc05h[s] || kuse_cc05h[s] || |ssel_nx_cc05h[s][NSRC-1:NBK] ||
+                       |(lg_cc05h[s] & lv_cc05h);
     end
     for (int b = 0; b < NBK; b++) lost_nx_cc05h[b] = (ca_cc05h[b] && !(|ga_cc05h[b])) || (cb_cc05h[b] && !(|gb_cc05h[b]));
     for (int b = 0; b < NFB; b++) begin
