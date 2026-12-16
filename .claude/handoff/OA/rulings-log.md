@@ -194,6 +194,8 @@ Each line: the row answered, OA n, what was ruled. Search for an OA n or a row i
 - OA 493 (re TI-567): TI carries DA 134 via OOE_RISE_CAP (ooe_*/ccv_ooe fanout caps to 30). TODO: when Daniel confirms bottom-up budgets exist, OA writes the row closing the window; TI then drops OOE_RISE_CAP.
 
 
+2026-12-16 OA 672 (re OI-393): ooe_rs ps_en_cq02h CCV-L23 decl re-signed with loop [lhv_cq02h, valid_cq02h, cf_en_cq03h], from {cf_en_cq03h:1}; OA 671 item (1)'s [plr_cq02h, cf_en_cq03h] withdrawn (no plr->cf_en hop; lint caught it). Items (2),(3), CG-5 ack stand. Noted no_deq_while_flushing in ooe_decq_pay and pa_nx tag -> cq02h. S1 0 structural. Notice to OI.
+
 ## 2026-12-16 OA 671 (re OI-392)
 OI built (A)+(C') on oi-ti808: ooe_rs 228,306; ooe_rspay rcu 50,906, miu 54,270; ooe_decq 12,432; ooe_decq_pay low 154,278, fill 121,835 (synthesis). Signed three CCV-L23 declarations: ooe_rs ps_en_cq02h <- cf_en_cq03h offset 1, loop [plr_cq02h, cf_en_cq03h]; ccv_ooe u_dqpl/u_dqpf.flush_cq01h copies of u_decq's. Acked CG-5 deviation: ooe_rspay rebuilds lgp from own flops off ooe_rs kept pkr_o/pkm_o/tsr_o/tsm_o (lgp as input would break CG-5). hp_o waiver move is DA's. S1 0 structural.
 ## 2026-12-16 OA 670 (re OI-391)
