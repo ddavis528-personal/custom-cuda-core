@@ -18,12 +18,13 @@
         "cf_en_cq03h": 1
       },
       "loop": [
-        "plr_cq02h",
+        "lhv_cq02h",
+        "valid_cq02h",
         "cf_en_cq03h"
       ],
       "by": "OA",
       "date": "2026-12-16",
-      "why": "the late counts' clock enable reads the confirmation lead registered from the stage-02 state (OA 671, signing OI-392; the same form as fl_cq01h's, OI-72)"
+      "why": "the late counts' clock enable reads the confirmation lead registered from the stage-02 state: ps_en clocks lhv, whose class enables clock valid, which cf_en is registered from (OA 672, re-signing OI-393; OA 671's loop withdrawn; the fl_cq01h loop, OI-72, with lhv ahead of it)"
     }
   }
 }
