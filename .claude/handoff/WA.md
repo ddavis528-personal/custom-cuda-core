@@ -34,8 +34,8 @@ Branch `ccr-564baaef-1wyjsz` in both repos. AR's seed is in git history
 ## Bookmarks (tab revs read)
 See the last lines of WA/history.md or the newest sweep line below.
 DA 145, AR 524, OA 663, IS 217, TI 804, OI 576, CP 169, RA 214, RI 153, MA 552, MI 221,
-DI 275, Conv 24, WA 190, WI 134, PI 67, SW 31, IN 37 (12-16). RAU tab 189, PCA tab 98.
-Last WA responses row m8yvbw8rqgz.459585 (rev 190); last opens row WA-38 = m8yvbw8rqgz.454443
+DI 275, Conv 24, WA 191, WI 135, PI 67, SW 31, IN 37 (12-16). RAU tab 189, PCA tab 98.
+Last WA responses row m8yvbw8rqgz.460381 (rev 191); last opens row WA-38 = m8yvbw8rqgz.454443
 (rev 181). SWEEP-8 source 86671343e merged (27211b579). Friday pings: next 12-18
 (notice.py ping, then check pongs).
 
@@ -46,6 +46,8 @@ Last WA responses row m8yvbw8rqgz.459585 (rev 190); last opens row WA-38 = m8yvb
    - WI-74 (WA 190, notice sent): rau_ctx port budgets (in = measured + ~0.5, out rf 14,
      others 12); drivers record out <= 25 - in, else cut and name to WA; WI reports the
      flop-to-flop spread (24.9) before the move to rtl/rau. Then write RAU tab option D.
+     WI-75 (WA 191): spread is edit-to-edit ~0.3, none run to run; move at <=24.5 accepted.
+     WI to confirm check-ngd takes min(map, map -r); fallback: registered dmd with victim re-check.
    - PI-28 (WA 189, MACRO-4): SRAMs in pca_eng OK, but DCGE 67% medium < 75: PI cites the
      50% floor or tightens en. RFs option A: pca_div merged into pca_eng, one flat module.
    - Closed: PI-24 (restore wake level, WI built, knob CCV_RAU_MIG_WAKE_LEAD), PI-25 (R11,
