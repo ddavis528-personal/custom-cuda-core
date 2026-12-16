@@ -1334,18 +1334,20 @@ module rau_ctx #(
   logic [2:0]    infl0_ca02h, infl1_ca02h;
   assign infl0_ca02h = mgc0_D_ca02h;
   assign infl1_ca02h = mgc1_D_ca02h;
-`else
-  logic [2:0]    infl0_ca02h;
-  assign infl0_ca02h = mgn0_ca02h + 3'(tgv_q_ca02h | fbpot_ca02h);
-  logic [2:0]    infl1_ca02h;
-  assign infl1_ca02h = mgn1_ca02h + 3'(tgv_q_ca02h | fbpot_ca02h);
-`endif
   logic          icap0_ca02h;
   assign icap0_ca02h = CONC ? (infl0_ca02h >= 3'(MIG_MAX)) : (infl0_ca02h != 3'd0);
   logic          icap1_ca02h;
   assign icap1_ca02h = CONC ? (infl1_ca02h >= 3'(MIG_MAX)) : (infl1_ca02h != 3'd0);
   logic          icap_ca02h;
   assign icap_ca02h = migx_D_ca02h ? icap1_ca02h : icap0_ca02h;
+`else
+  logic [2:0]    mgs_ca02h;
+  assign mgs_ca02h = migx_D_ca02h ? mgn1_ca02h : mgn0_ca02h;
+  logic          icpt_ca02h;
+  assign icpt_ca02h = (mgs_ca02h != 3'd7) & (CONC ? (mgs_ca02h >= 3'(MIG_MAX - 1)) : 1'b1);
+  logic          icap_ca02h;
+  assign icap_ca02h = (tgv_q_ca02h | fbpot_ca02h) ? icpt_ca02h : capn_ca02h;
+`endif
   logic          rcr_ca02h;
   assign rcr_ca02h = d1v_ca02h ? (rmcr_q_ca02h[1] & fmcr_q_ca02h[1] & pmcr_q_ca02h[1]) : (rmcr_q_ca02h[0] & fmcr_q_ca02h[0] & pmcr_q_ca02h[0]);
   // re:PI-24 (WA rev 174; RAU tab rev 184): the trio's wake, one level from

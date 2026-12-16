@@ -2233,4 +2233,27 @@ for _a, _b in (
     s = s.replace(_a, _b)
 
 
+# ---- step 108: the restore's migration cap with this cycle's take (tgv |
+# fbpot) as a late select: m + 1 reaches the cap iff m != 7 and m >= MIG_MAX - 1
+# (3-bit wrap kept), and with no take it is capn
+_o = """`else
+  wire [2:0]    infl0_ca02h = mgn0_ca02h + 3'(tgv_q_ca02h | fbpot_ca02h);
+  wire [2:0]    infl1_ca02h = mgn1_ca02h + 3'(tgv_q_ca02h | fbpot_ca02h);
+`endif
+  wire          icap0_ca02h = CONC ? (infl0_ca02h >= 3'(MIG_MAX)) : (infl0_ca02h != 3'd0);
+  wire          icap1_ca02h = CONC ? (infl1_ca02h >= 3'(MIG_MAX)) : (infl1_ca02h != 3'd0);
+  wire          icap_ca02h  = migx_ca02h ? icap1_ca02h : icap0_ca02h;
+"""
+assert s.count(_o) == 1, _o
+s = s.replace(_o, """  wire          icap0_ca02h = CONC ? (infl0_ca02h >= 3'(MIG_MAX)) : (infl0_ca02h != 3'd0);
+  wire          icap1_ca02h = CONC ? (infl1_ca02h >= 3'(MIG_MAX)) : (infl1_ca02h != 3'd0);
+  wire          icap_ca02h  = migx_ca02h ? icap1_ca02h : icap0_ca02h;
+`else
+  wire [2:0]    mgs_ca02h   = migx_ca02h ? mgn1_ca02h : mgn0_ca02h;
+  wire          icpt_ca02h  = (mgs_ca02h != 3'd7) & (CONC ? (mgs_ca02h >= 3'(MIG_MAX - 1)) : 1'b1);
+  wire          icap_ca02h  = (tgv_q_ca02h | fbpot_ca02h) ? icpt_ca02h : capn_ca02h;
+`endif
+""")
+
+
 open(out, "w").write(s)
