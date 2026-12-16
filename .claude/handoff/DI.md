@@ -42,6 +42,16 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
+A000000000000000. LOCAL HEAD 6fc6eb976 (gate-scratch/DI-wip, ungated; pushed tip 5b36db48c). #24 go
+   hookup BUILT: 58d6e85b0 (bctl pkw/pkg hold, bkw_q, fhqo_q keep flop + assert bctl_fhq_copy, control
+   dcu_bctl_pgu park_unheld + assert bctl_park_go_free; rarb w gated on bkw/fhq, control dcu_rarb_gk;
+   model defaults park_want=1 store_hold=2, park-ce-unmerged-drop(+2 ctls)/park-free-hold pinned
+   park_want=0) and 6fc6eb976 (rarb go select gfi&lim: alate 25.5->24.1, ff 23.5, bkw/fhq 22.1).
+   bctl ff 26.3 (ratchet 26.81), CG 109/109.3. DI-253 posted (rev 299, row after .466648), MA notified:
+   BLOCKED on MA signing arrival-0 budgets bctl pkw_cc04h/pkg_cc04h, rarb bkw_cc05h/fhq_cc05h (default
+   13 -> 31.0/31.3/35.1, gate red). On signature: add to the ngd.json with MA's rev, full run-rtl
+   (bg-run dcu-rtl-253 started after 6fc6eb976), ONE bundled scoped gate push. Also asked MA whether
+   CE unmerged drop needs a stimulus under park_want=1.
 A00000000000000. LOCAL HEAD a14f3eb44 (gate-scratch/DI-wip, ungated; on 96b8b7657 store-read hold DI-251,
    72b9a3808, 58d871b56, eb01e878d, 6d97b4191; pushed tip 5b36db48c). MA rev 577 (b): fhq (aged fill as
    bctl's fill-hold flops see it drops the want) BUILT in model (parkFree; CHECK yields<=2; bins
@@ -268,8 +278,8 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 (IN-18; the gate skill).
 
 ## Register bookmarks
-Now: MI 224, MA 577, AR 513, OA 663, TI 799, OI 576, DA 144, RA 214, RI 144, WA 167, IS 217, CP 169,
-WI 117, PI 53, SW 31, IN 50, Conventions 24, DI 298. DI tab last row DI-252 (likely m8yvbw8rqgz.466648; confirm by read).
+Now: MI 224, MA 579, AR 513, OA 663, TI 799, OI 576, DA 144, RA 214, RI 144, WA 167, IS 217, CP 169,
+WI 117, PI 53, SW 31, IN 50, Conventions 24, DI 299. DI tab last row DI-253 (rev 299, after m8yvbw8rqgz.466648; confirm by read).
 Sweep 12-15 (read since): MI 221, MA 557, AR 513, OA 663, TI 784, OI 576, DA 144, RA 214, RI 143,
 WA 167, IS 217, CP 169, WI 117, PI 53, SW 31 (SWEEP-8 src 86671343e merged on main; DI rides SWEEP-9),
 IN 37 (node a6dde2ca-33a6), Conventions 24, DI 277. DI tab last row DI-229 (.421305): answers all 19 SW-route rows (MA 530-550, PI 48/50/51, RI 139 (4), TI 781); DI-228 (.420928) re:IN-38. 9036400fa SCOPED PASS, pushed.
