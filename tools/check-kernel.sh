@@ -2242,6 +2242,25 @@ if [ -z "$why" ]; then
 else
   bad "machine-check controls" "not caught:$why"
 fi
+# PF-66 (TI-830, AR 527): CRU's host_irq, the registered OR of IRQ_PENDING &
+# ~IRQ_MASK. vadd with every cause unmasked (CCV_CRU_IRQ_MASK=0) raises it
+# after its grid's done; at the mask's reset (all masked) it never rises;
+# predswap's machine check raises it by IRQ_PENDING[3] alone (mask 7).
+# Control irq-early sets IRQ_PENDING[0] at beat 0, a done that never came:
+# the line rises with no cause seen, and CRU's check fails it.
+ih="$B/kernel_irq"
+CCV_CRU_IRQ_MASK=0 "$SKEL" --kernel build/oracle/vadd/oracle.jsonl >"$ih.on.log" 2>&1
+"$SKEL" --kernel build/oracle/vadd/oracle.jsonl >"$ih.off.log" 2>&1
+CCV_CRU_IRQ_MASK=7 CCV_DCU_UE_INJECT=1 "$SKEL" --kernel build/oracle/predswap/oracle.jsonl >"$ih.mce.log" 2>&1
+CCV_CRU_IRQ_MASK=0 "$SKEL" --kernel build/oracle/vadd/oracle.jsonl --break irq-early >"$ih.early.log" 2>&1
+if [ "$(field "$ih.on.log" check_failures)" = 0 ] && [ "$(cover "$ih.on.log" host_irq)" -gt 0 ] &&
+   [ "$(field "$ih.off.log" check_failures)" = 0 ] && [ "$(cover "$ih.off.log" host_irq)" = 0 ] &&
+   [ "$(field "$ih.mce.log" check_failures)" = 0 ] && [ "$(cover "$ih.mce.log" host_irq)" -gt 0 ] &&
+   grep -q '^CHECK cru: host_irq high with no unmasked cause' "$ih.early.log"; then
+  say "CRU's host_irq: after a grid done, a machine check; never masked (PF-66)" "PASS (vadd, predswap UE 1; control irq-early caught)"
+else
+  bad "CRU's host_irq (PF-66)" "on: $(cover "$ih.on.log" host_irq) off: $(cover "$ih.off.log" host_irq) mce: $(cover "$ih.mce.log" host_irq) $(grep -m1 '^CHECK' "$ih.mce.log"); control: $(grep -m1 '^CHECK' "$ih.early.log")"
+fi
 
 # MIU echoes each memop's RS entry on its completion (OA-23),
 # so OOE wakes the entry the completion names with no lookup. An echo of the

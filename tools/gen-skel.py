@@ -489,13 +489,15 @@ def gen_h(binst, chans, cinst, nslots, pbits, blocks, fabs=([], 0), H=()):
     L.append("  const Blk *blks; uint8_t nblks; uint16_t slot_base;")
     L.append("};")
     for f in F:
-        L.append("inline constexpr Blk kFabBlks_%s[] = {%s};" % (
-            f["name"], ", ".join("Blk::%s" % b.upper() for b in f["blks"])))
+        if f["blks"]:   # a pin no block reads (PF-66) has none: nullptr
+            L.append("inline constexpr Blk kFabBlks_%s[] = {%s};" % (
+                f["name"], ", ".join("Blk::%s" % b.upper() for b in f["blks"])))
     L.append("inline constexpr FabDesc kFabs[] = {")
     for f in F:
-        L.append('  {"%s", "%s", %d, FabKind::%s, Blk::%s, kFabBlks_%s, %d, %d},' % (
+        L.append('  {"%s", "%s", %d, FabKind::%s, Blk::%s, %s, %d, %d},' % (
             f["name"], f["port"], f["width"], f["kind"].upper(), f["end"].upper(),
-            f["name"], len(f["blks"]), f["base"]))
+            "kFabBlks_%s" % f["name"] if f["blks"] else "nullptr",
+            len(f["blks"]), f["base"]))
     L.append("};")
     L.append("constexpr unsigned kNumFabs = %d;" % len(F))
     L.append("constexpr unsigned kNumFabSlots = %d;" % nfslots)

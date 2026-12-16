@@ -885,6 +885,9 @@ def gen_top(d, binst, chans, cinst, ninst, common, ports, reuse=()):
         dr = next(dr for nm, dr, _, _ in common if nm == n)
         P.append("  %-6s logic %s%s" % ("input" if dr == "in" else "output",
                                           rng(hw[n]), n))
+    for n, f in fab.items():             # a pin of the core alone (PF-66)
+        if f.get("kind") == "broadcast" and f.get("pin"):
+            P.append("  output logic %s%s" % (rng(cw[n]), n))
     tp = []
     for c in ext:
         out = c["src"] != "EXTERNAL"      # the core drives it
@@ -901,7 +904,9 @@ def gen_top(d, binst, chans, cinst, ninst, common, ports, reuse=()):
     L.append("  // Common-port fabrics.")
     for n, f in fab.items():
         k = f.get("kind")
-        if k == "broadcast":
+        if k == "broadcast" and f.get("pin"):
+            L.append("  // %s: from %s, the top's own output" % (n, f["from"]))
+        elif k == "broadcast":
             L.append("  logic %s%s;   // from %s" % (rng(cw[n]), n, f["from"]))
         elif k == "gather":
             srcs = f.get("from")

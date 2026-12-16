@@ -1,6 +1,6 @@
 {
   "doc": "The CSR map (Q-59; AR 519-521, CRU spec tab rev 27, TI-800, TI-801, TI-804, TI-805, AR 523; CRU tab rev 39, RAU tab rev 187; PCA's window: PI-30, AR 479 (10)-(11)): the source of truth, from which tools/gen-csr.py writes rtl/generated/ccv_csr_pkg.sv and sim/generated/ccv_csr.h. A CSR address is [15:8] the instance (rtl/top's order, params/blocks.json, each block's instances in turn) and [7:2] the word, [1:0] zero: a 256-byte window of 64 32-bit words per instance. CRU decodes [15:8] and sends a slot only [7:2]. Every window holds the common header at 0x00-0x0C; `windows` adds a block's own words, from 0x10. Every window but CRU's is cold: written only while CRU's CFG_MODE.quiesced is set, and a write outside it is dropped by CRU (ERR_STATUS[4]), never sent to the slot (TI-813). Reads are allowed at any time. A word with no `fields` is one 32-bit field named after it. `reset` is an integer or a parameter's name. Words are never moved once a block decodes them; a new word takes a free offset, and `revision` rises with every change, so BLK_ID tells the host which map it reads.",
-  "revision": 2,
+  "revision": 3,
   "access": {
     "ro": "read-only; a write errs",
     "rw": "read-write",
@@ -406,14 +406,50 @@
         "name": "IRQ_PENDING",
         "access": "w1c",
         "reset": 0,
-        "doc": "PF-66 host completion interrupt"
+        "doc": "PF-66 host completion interrupt (TI-830, AR 527): [0] grid_done (ccv_rau_cru_grid_evt done, after the drain), [1] grid_killed, [2] grid_launch_error, [3] machine_check; the rest 0. Each bit is set by its event's one-cycle pulse whatever the mask, never by a status level; a set wins over a W1C clear in the same cycle. host_irq (top_pins) is the registered OR of PENDING & ~MASK, 0 from warm reset",
+        "fields": [
+          {
+            "name": "grid_done",
+            "bits": "0:0"
+          },
+          {
+            "name": "grid_killed",
+            "bits": "1:1"
+          },
+          {
+            "name": "grid_launch_error",
+            "bits": "2:2"
+          },
+          {
+            "name": "machine_check",
+            "bits": "3:3"
+          }
+        ]
       },
       {
         "offset": "0xA4",
         "name": "IRQ_MASK",
         "access": "rw",
-        "reset": 4294967295,
-        "doc": "PF-66; 1 masks; reset all ones"
+        "reset": 15,
+        "doc": "PF-66 (TI-830, AR 527): IRQ_PENDING's bits; 1 masks; reset all ones (every field, 0xF; reserved bits read 0)",
+        "fields": [
+          {
+            "name": "grid_done",
+            "bits": "0:0"
+          },
+          {
+            "name": "grid_killed",
+            "bits": "1:1"
+          },
+          {
+            "name": "grid_launch_error",
+            "bits": "2:2"
+          },
+          {
+            "name": "machine_check",
+            "bits": "3:3"
+          }
+        ]
       },
       {
         "offset": "0xA8",
@@ -514,6 +550,23 @@
           }
         ],
         "doc": "ccv_cru_rau_cfg's progress_threshold, CCV_W_RETIRED_CNT bits; reset CCV_PROGRESS_THRESHOLD (AR 523; CRU tab rev 38)"
+      },
+      {
+        "offset": "0xC8",
+        "name": "DONE_TAG",
+        "access": "ro",
+        "reset": 0,
+        "fields": [
+          {
+            "name": "host_tag",
+            "bits": "7:0"
+          },
+          {
+            "name": "more",
+            "bits": "8:8"
+          }
+        ],
+        "doc": "PF-66 (AR 527): [7:0] the host tag of the last grid done or killed (ccv_rau_cru_grid_evt); [8] more than one since the host last cleared IRQ_PENDING[1:0], when the runtime finds which by the grids' completion flags in memory"
       }
     ],
     "pca": [
