@@ -50,9 +50,10 @@
 // go on a fill's take cycle F (fpend: its count unknown), and the k-th go
 // only while the free slots at L outnumber the fill answers owed by k (lim,
 // formed beside the ranking), at the lead (F+1) its count from fcnt (MA on
-// DI-169 (a): one held cycle a fill, CCV_DCU_FILL_HOLD). A bank may have a go when its dcu_park wants,
-// its dcu_bctl free bit is set, and it had no go last cycle (DI-146:
-// dcu_park's want is a cycle behind the go). Old parks first (dcu_park's old
+// DI-169 (a): one held cycle a fill, CCV_DCU_FILL_HOLD). A bank may have a go when its dcu_park wants
+// and it had no go last cycle (DI-146: dcu_park's want is a cycle behind the
+// go). No dcu_bctl free bit holds it (MA rev 571 (4a), withdrawing it as MA
+// 468 did): the go wins its bank and dcu_bctl yields. Old parks first (dcu_park's old
 // bit), then the lowest bank; the k-th such bank takes the k-th free slot
 // whose credits exceed every promise not yet launched (MA rev 467 (2): the
 // spare credit is a flop formed a cycle ahead, so it is among the free
@@ -111,7 +112,9 @@
 // rarb_fill_hold must fail.
 // CCV_CTL_RARB_ACK_COLLIDE (ack-lane-collide, DI-189 (6)): the second lane
 // dropped, an ack lost when its bank answers in the same cycle; the bench
-// must fail.
+// must fail. CCV_CTL_RARB_GO_BLOCKED (go-blocked, MA rev 571 (4a)): a go
+// held while its bank has an answer next cycle, the bank's answer winning
+// it as the withdrawn free bit did; the bench must fail.
 //
 // Not here: refill notices (CCV_DCU_NOTICE = 0: no promised fill answer),
 // and the select's copies per 137-bit group for dcu_rslot's fanout (with
@@ -180,11 +183,10 @@ module dcu_rarb #(
   // ccv_dcu_miu_rsp's credits back, a slot each.
   input  logic [NS-1:0]          crt_cc05h,
   // The go's inputs at G: ccv_miu_dcu_req's valids from the wire; dcu_park's
-  // want and old bits; dcu_bctl's free bits.
+  // want and old bits.
   input  logic [NS-1:0]          rv_cc05h,
   input  logic [NBK-1:0]         want_cc05h,
   input  logic [NBK-1:0]         old_cc05h,
-  input  logic [NBK-1:0]         free_cc05h,
   // The slots at D4: valid (ccv_dcu_miu_rsp's), lead_req_id, the source
   // (one-hot, banks then buffers) and a fill answer's list index.
   output logic [NS-1:0]          sv_cc06h,
@@ -575,7 +577,7 @@ module dcu_rarb #(
   end
 
   // ---- Ungated flops ---------------------------------------------------------
-  // A go possible: some bank wanting and free, and no landed fill unlisted.
+  // A go possible: some bank wanting, and no landed fill unlisted.
   // The fill answers owed (ftot) count against the free slots (lim, below).
   // The lead buffer's count, from the banks' read (only its bank's is not zero).
   logic [WLC-1:0] fc_cc05h;
@@ -648,7 +650,7 @@ module dcu_rarb #(
       sl_q_cc06h  <= sl_nx_cc05h;
       kres_q_cc06h <= kres_nx_cc05h;
       fq_q_cc06h  <= fpend_cc05h;
-      gq_q_cc06h  <= |(want_cc05h & free_cc05h);   // not fblk: a fill's F holds only its own cycle's go (DI-169 (a))
+      gq_q_cc06h  <= |want_cc05h;   // not fblk: a fill's F holds only its own cycle's go (DI-169 (a))
       lvl_q_cc06h <= |old_cc05h || |fold_cc05h;
       crf_q_cc06h <= crt_cc05h;
     end
@@ -792,7 +794,10 @@ module dcu_rarb #(
     logic [NS-1:0] y [NBK];
     for (int b = 0; b < NBK; b++) begin
       logic w;
-      w = want_cc05h[b] && free_cc05h[b] && !go_q_cc06h[b];
+      w = want_cc05h[b] && !go_q_cc06h[b];
+`ifdef CCV_CTL_RARB_GO_BLOCKED
+      w = w && !avl_cc05h[b];
+`endif
       gco_cc05h[b] = w && old_cc05h[b];
       gcn_cc05h[b] = w && !old_cc05h[b];
       p[b] = NS'(gco_cc05h[b]);
@@ -931,14 +936,14 @@ module dcu_rarb #(
   // A buffer loaded owes nothing; its lead comes with fpend's flop (the
   // fill state's enable); one listing a cycle.
   // A landed fill holds every go at most CCV_DCU_FILL_HOLD cycles from its
-  // F (MA on DI-169 (a), DI-170): a go possible (some bank wanting and free
-  // last cycle) that the gate refuses is refused only within that many
+  // F (MA on DI-169 (a), DI-170): a go possible (some bank wanting last
+  // cycle) that the gate refuses is refused only within that many
   // cycles of a fill's take. Its history is simulation's alone.
 `ifndef SYNTHESIS
-  logic       awf_q_cc06h;              // some bank wanting and free last cycle
+  logic       awf_q_cc06h;              // some bank wanting last cycle
   logic [3:0] asince_q_cc06h;           // cycles since the last F, saturating
   always_ff @(posedge dcu_core_clk) begin
-    awf_q_cc06h    <= !rst_r01h && |(want_cc05h & free_cc05h);
+    awf_q_cc06h    <= !rst_r01h && |want_cc05h;
     asince_q_cc06h <= rst_r01h ? '1 : fpend_cc05h ? 4'd1 : asince_q_cc06h + 4'(asince_q_cc06h != '1);
   end
   `CCV_ASSERT(rarb_fill_hold, !(awf_q_cc06h && !gok_cc06h) ||

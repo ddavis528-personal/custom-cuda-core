@@ -63,6 +63,8 @@ case "$unit" in
     vl dcu_rarb "+define+CCV_CTL_RARB_HOLD_ONE_MORE" "" "$PWD/rtl/dcu/dcu_rarb.sv" "$PWD/test/dcu/rarb_tb.cpp" ;;
   dcu_rarb_lu)   # the control build: the lead's fill answers left out of the go's count (DI-169 (a))
     vl dcu_rarb "+define+CCV_CTL_RARB_LEAD_UNCOUNTED" "" "$PWD/rtl/dcu/dcu_rarb.sv" "$PWD/test/dcu/rarb_tb.cpp" ;;
+  dcu_rarb_gb)   # the control build: a go held by its bank's answer (go-blocked, MA rev 571 (4a))
+    vl dcu_rarb "+define+CCV_CTL_RARB_GO_BLOCKED" "" "$PWD/rtl/dcu/dcu_rarb.sv" "$PWD/test/dcu/rarb_tb.cpp" ;;
   dcu_rarb_ac)   # the control build: an ack dropped beside its bank's answer (ack-lane-collide, DI-189 (6))
     vl dcu_rarb "+define+CCV_CTL_RARB_ACK_COLLIDE" "" "$PWD/rtl/dcu/dcu_rarb.sv" "$PWD/test/dcu/rarb_tb.cpp" ;;
   dcu_park)

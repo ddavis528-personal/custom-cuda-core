@@ -440,6 +440,10 @@ asserts hold_one_more dcu_rarb_h1 rarb_fill_hold --seed 1
 # an ack beside its bank's answer is lost; the slots must differ.
 test/dcu/cg-build.sh dcu_rarb_ac "$B/dcu_rarb_ac" >"$B/dcu_rarb_ac.build.log" 2>&1
 control dcu_rarb_ac ackcollide
+# MA rev 571 (4a): the go wins its bank. Held by the bank's answer instead
+# (the withdrawn free bit's order), the gos must differ.
+test/dcu/cg-build.sh dcu_rarb_gb "$B/dcu_rarb_gb" >"$B/dcu_rarb_gb.build.log" 2>&1
+control dcu_rarb_gb goblocked
 for seed in 1 2 3; do
   bench "dcu_park seed $seed" test/dcu/cg-build.sh dcu_park "$B/dcu_park" -- "$B/dcu_park/tb" --seed $seed
 done
