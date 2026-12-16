@@ -1660,7 +1660,7 @@ module rau_ctx #(
 `ifdef CCV_MUT_BIND_IN_KILL
   assign bfnd_ca02h = |cbpx_ca02h;
 `else
-  assign bfnd_ca02h = (|cbpx_ca02h) & !(|(bw1_ca02h & kin_ca02h));
+  assign bfnd_ca02h = |(bw1_ca02h & ~kin_ca02h);
 `endif
   // dir-0-pending meets a dir-0 retry only: set only by the bind's own event,
   // from bind-pending, which no free (free-pending excludes it), activate, pick

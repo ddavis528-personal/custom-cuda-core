@@ -2263,4 +2263,11 @@ assert s.count(_o) == 1, _o
 s = s.replace(_o, "  wire          tad_ca02h    = (|(tgsd_ca02h & isa_ca02h & ~fps_ca02h)) & !tgif_ca02h;")
 
 
+# ---- step 112: the bind's find as one AND-OR (bw1 is cbpx's lowest bit,
+# one-hot or zero)
+_o = "(|cbpx_ca02h) & !(|(bw1_ca02h & kin_ca02h))"
+assert s.count(_o) == 1, _o
+s = s.replace(_o, "|(bw1_ca02h & ~kin_ca02h)")
+
+
 open(out, "w").write(s)
