@@ -120,9 +120,11 @@ state and TI's handover list: search it, don't read it whole).
   no measurement change without Daniel. Scratch: pc/exp.py, t*.blif.
 - IN-74 (rev 60, node .61041) Re WI-72: NGD-1 already min(map, map -r)
   since 8ac3c9bbc; WI's branch lacks it; no third map. WI rung.
-- IN-75 (rev 61, node .62249) Re PI-30: ccv_pca unit = PI's cg-units.json
-  entry; when TI's (c) lands (ccv_pca_w.sv, CCV_PCA_RTL), add top/svh/links
-  to gate-scope PCA_RTL and both readers to PCA_READERS (as RCU's).
+- IN-76 (rev 62, node .63459) Re TI-827/PI-30: IN-75's "land now" was
+  wrong (rtl_tops counts any rtl/**/ccv_pca). Scope change b49d6c9b3
+  (gate-scope PCA_RTL += top/svh/links, readers ccv_pca_w.sv and
+  check-sv-hosted.sh) is on in-formal and gate-scratch/IN-pca for TI's
+  landing push; it also rides IN's next gate-push. TI and PI rung.
 - MI-206 (rev 230, IN cc only): record split built (slices 232k/55k cells,
   NGD within 25, no unit heavy), blocked on the module 2% CG allowance;
   MA to rule d/e/f (MI recommends d, an RTL change). Push waits on that;
