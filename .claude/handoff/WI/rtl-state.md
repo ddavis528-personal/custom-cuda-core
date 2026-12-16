@@ -1,6 +1,18 @@
 # WI RTL in flight (tier 2; moved word for word from WI.md)
 
 ## RTL in flight (most urgent)
+- rau_ctx timing (task #23), step 113 (c4f9d2aaa): judge with time2.py
+  (both gate mappings). map 27.7, map -r 24.9, "dch -f; map -r" 24.6.
+  Daniel (2026-12-16): a pass is allowed if one setting meets the rule
+  consistently; today's settings are map and map -r. The gate's NGD-1
+  reads map only: WI-72 (IN, rev 132) asks IN whether NGD-1 takes either.
+  Sweep over 6 steps: map -r <= map on every step, range 1.2 vs 2.1.
+  113: fbbad's fps term reduced through t1h_q[u], the event flops after
+  (assertions t1h_oh, fbbad_fps). Tried and kept aside: mkp-tried113-114.py
+  (the same for tad: fbr_q 26.1 under map -r; 114 dmdf tad-last: nothing).
+  map -r top at 113: ifv_q[2] 24.9 (t1h -> fbbad -> fbvok/fbon2 -> hpkd),
+  apend 24.7, c1pbq 24.3, fbr_q 24.0. Margin is thin: next, the fbbad ->
+  hpkd chain.
 - rau_ctx timing (task #23), steps 108-112 (worktree commits on top of
   2ac4d2fc9, gated with the next push): flop-flop 26.0-26.5 by run (the
   noise), each step's target out of the top list. 108: icap = (tgv|fbpot)

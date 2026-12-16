@@ -16,7 +16,7 @@ approved). Wake only on notices or Daniel.
 - Merge only a SWEEP-n source commit, or a peer's pushed branch that bears
   on WI's work, with a merge commit. Newest: SWEEP fe58036b0; TI's
   25383a7e1 (ccr-183cc441-doowtf, TI-818's 6-bit CSR word).
-- Register: WI tab rev 131; last minted WI row WI-71 (next WI-72).
+- Register: WI tab rev 132; last minted WI row WI-72 (next WI-73).
   Bookmarks: WA 188, RAU tab 189, TI 809, PI 65 (rest as in Next item 4).
 - A container restart kills a running gate: gate-wait exit 4, then rerun
   gate-push with CCV_RESUME=1. The gate's abc run can leave cecmiter.aig in
@@ -29,8 +29,9 @@ approved). Wake only on notices or Daniel.
 - WI/history.md: Earlier, Older, Register state (grep only).
 
 ## Next, in order (newest first)
-- rau_ctx steps 108-112 (worktree $S/dc, on 2ac4d2fc9; not yet pushed):
-  flop-flop about 26, detail in WI/rtl-state.md. Push after the 98-105 gate.
+- rau_ctx step 113: map -r 24.9 (within 25), map 27.7; WI-72 to IN on
+  NGD-1 taking either mapping. Detail in WI/rtl-state.md. Judge steps with
+  time2.py.
 - rau_ctx steps 98-105 (85b1057c0; gate-push pending or done, check the
   log): flop-flop 28.0 -> 25.9. Detail in WI/rtl-state.md. Pushed before it:
   a17b9aec6 (SCOPED PASS), rau_ctx in CCV-L30/L31 form (build.sh, hoist.py).
