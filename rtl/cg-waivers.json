@@ -407,16 +407,6 @@
    "date": "2026-12-12"
   },
   {
-   "module": "dcu_bctl",
-   "rule": "CG-4",
-   "target": "yd_q_cc04h",
-   "max_flops": 4,
-   "measured_flops": 4,
-   "why": "The no-park window's yielded flags, one a fill slot (NFW = 4 flops; DI-158, MA rev 465 (b)): set when a held fill yields the fold table's port, cleared by the slot's next fill. Its own gate (yd_en: a held fill at the bank or a fill's lead) is 4 flops, under CG-4's 8; joined with pnv's gate it changed on 0% of 729 medium and 1734 high enabled cycles (CG-3) and its enable took inputs (CG-5), so it stays alone. dcu_bctl's module allowance is full.",
-   "by": "DI (MA's Phase 2b partition, DCU tab rev 219: dcu_bctl's park hookup; dcu_bctl's allowance is full, 96-100 of 101 flops auto-waived)",
-   "date": "2026-12-05"
-  },
-  {
    "module": "dcu_pf_tin",
    "rule": "CG-1",
    "target": "tv_q_cc06h",
