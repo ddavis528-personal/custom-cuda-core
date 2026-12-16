@@ -48,7 +48,8 @@ The text of items 1-2 for steps 3b-1 and 3b-2 (landed) is in history.md,
    open. Committed in main on the kill and gated with it; close PI-26 once
    pushed.
 3. The done and cru_err wakes (0a873336e) and the clock enable (task 25),
-   committed in main; gate-push next (see the front page's runs).
+   landed as 35f87747d, SCOPED PASS (the first run failed lint on a
+   one-line always_ff in test/pca/fv_div.sv: lint test/pca too).
    - qsc_q_cp03h, pca_eng's quiesced flop to ccv_common_clk: the NOR of
      every work valid, the leads, the kill's pends and an epoch not taken,
      credits not home (qcr: no credit input carries a wake), the alert

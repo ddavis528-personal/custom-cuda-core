@@ -28,21 +28,21 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   register-reader. Next new open PI-28.
 
 ## Runs in flight
-- None. Origin at 8db136b0f: the kill RTL (a2acbe1b8, PI-27) and the PI-26
-  close-out, SCOPED PASS (job-gate-push-20261216-033817-466, resumed after
-  a restart killed the first run).
+- None. Origin at 35f87747d (the clock enable), SCOPED PASS.
 
 ## Open work, most urgent first (full state: PI/open-work.md)
 1. Landed: the kill RTL and the PI-26 close-out (8db136b0f); PI-26 and
    PI-27 closed (PI tab rev 66). km has 0.6 NGD slack: past 25, the
    pre-ruled remedy is to register the decoded mask and drop at K+3.
    fv_eng still assumes no kill; proving the kill is future work.
-2. The done and cru_err wakes and the clock enable: committed in main
-   (PI/open-work.md item 3); gate-push. CG headroom in pca_eng is 1.1
-   flops. Next: the block top rtl/pca/ccv_pca.sv with ccv_common_clk.
+2. Landed: the done and cru_err wakes and the clock enable, 35f87747d,
+   SCOPED PASS (job-gate-push-20261216-085726-8805). CG headroom in
+   pca_eng is 1.1 flops. Next: the block top rtl/pca/ccv_pca.sv with
+   ccv_common_clk (PI/open-work.md item 3).
 3. Watch IN: run-stats in the gate, and the SECDED proof e93106e7.
-4. Remove the pca-di, pca-rx2, pca-rd and pca-kill worktrees, and delete
-   build/pca-rtl/orig.
+4. Scratch worktrees: pca-di, pca-rx2, pca-kill and build/pca-rtl/orig are
+   gone. pca-comb, pca-dq, pca-m0, pca-try and pca-rd hold uncommitted
+   edits: leave them; pca-base is clean, the baseline tree.
    Lesson: before every push, run `python3 tools/lint-rtl.py rtl/pca/*.sv test/pca/*.sv`
    and `$S/cgbudget.py <unit>` for an `F open False` line (a non-budgetable
    finding; a unit run's rc is 0 either way).
