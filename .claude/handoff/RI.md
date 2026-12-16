@@ -26,9 +26,8 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
 - (update when a gate is running: job log and background wait id)
 
 ## Open work, most urgent first
-- Waiting on TI (re:TI-826, RI rev 156, TI notified): whether TI fixes the header's CG_LIVE 0 constant flops
-  (RI's bench test/rcu/tb_cg_rcu_csr_hdr.sv starts cg_*_q/cgo_*_q at their reset values so replay matches on cycle 0;
-  drop that once TI's header drives constants) and whether RI's words-0-3 traffic for OWN 0 suits TI.
+- Next, when TI pushes it (TI-828, TI rev 819): merge TI's !CG_LIVE generate in ccv_common_csr_hdr and drop the
+  start-value initial block in test/rcu/tb_cg_rcu_csr_hdr.sv. TI-828 (b): RI's words-0-3 traffic for OWN 0 stands.
 - Done: TI-826: 3f55b8427 merged (79d98512c); ccv_common_csr_hdr in ccv_rcu (OWN 0, CG_LIVE 0, core_clk, idle_cr01h),
   rcu_kill's responder removed, unit csr_hdr_rcu added; e5c81a8fe pushed 3c1c317d6 SCOPED PASS 34/34.
 - Done: TI's 14cf37c89 (waits TI-820, CSR split TI-806/809, csr_valid TI-823) merged c7fd4ea33 + e3d3dded4, pushed SCOPED PASS;
@@ -41,7 +40,7 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
 - Done: re:TI-810 (rcu_dec_pkg for ops 147..153, 31abfd07e on gate-scratch/RI-partb), RI rev 149; release merge pushed ea922b759 (SCOPED PASS).
 
 ## Register
-Bookmarks (12-15): Conventions 24, AR 513, OA 663, IS 217, TI 826, OI 583, CP 169, DA 144, RA 214, RI 156, MA 550, MI 221, DI 277, WA 188, WI 126 (a6f35a42-72ad), PI 65 (a7a89d54-1290), SW 26 (8e904ad0-1626), IN 37 (a6dde2ca-33a6; session_01QPk2jw3NtEVZmPabxMgFrF). Newest merged: SWEEP-8 (source 86671343e on ccr-b38c7f66-le34d0).
+Bookmarks (12-15): Conventions 24, AR 513, OA 663, IS 217, TI 828, OI 583, CP 169, DA 144, RA 214, RI 156, MA 550, MI 221, DI 277, WA 188, WI 126 (a6f35a42-72ad), PI 65 (a7a89d54-1290), SW 26 (8e904ad0-1626), IN 37 (a6dde2ca-33a6; session_01QPk2jw3NtEVZmPabxMgFrF). Newest merged: SWEEP-8 (source 86671343e on ccr-b38c7f66-le34d0).
 
 ## Index
 - RI/rules.md: working rules beyond CLAUDE.md, rulings, DA's zero-cycle bar, dates, who to ask. Read before a split gate, a waiver, or a zero-cycle end.
