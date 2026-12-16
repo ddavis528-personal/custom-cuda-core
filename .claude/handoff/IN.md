@@ -93,6 +93,24 @@ state and TI's handover list: search it, don't read it whole).
   TERM-ignoring sleep, limit 1 s: 124 in under 20 s; one inside its limit
   finishes). Then a mutant (rss-run ignores --limit) must fail it. Push
   with 46a2fe8cc (scope map gaps) in one gate (scope ALL).
+- UNIT SIZE CAP (Daniel, 2026-12-16: 300k cells a unit, warned past 240k,
+  no allowance for miu_rec_80). Built and committed f4f056062 on in-handoff
+  (on top of 6a6a7ba0a; backup gate-scratch/IN-cap): cg.net_cells (byte
+  count, 1.2 s on miu_rec_80's 687 MB netlist), size_fail/size_lines,
+  check-cg fails unmeasured before parsing, check-ngd raises before
+  mapping; docs rtl-coding-style (Unit size), rules-brief, CLAUDE.md,
+  mechanics. Selftests pass (cg 339, ngd 255); mutants caught (no cap, a
+  miscount, a warning at the line, ngd no cap). HOLD THE PUSH until MI's
+  miu_rec split is in a SWEEP source: miu_rec_80 (1,232,225 cells) is in
+  release and would fail every gate that synthesises it. Then gate-push
+  (check-cg changed: cg+ngd sections) and drop heavy-units' miu_rec_80.
+  IN-70 (rev 56) records it; OI rung (ooe_rs 296,807, ooe_decq 285,640).
+- MI-205 (rev 229, IN cc only): lane split measured (slice 234k cells,
+  rest 94k, peaks under 1.6 GB) but CG fails in slices; MI recommends a
+  record split (c); MA to rule. MI names the new units in its commit row.
+- PI-29 gate-push on 6a6a7ba0a running in in-formal (job log
+  /root/ccv-logs/job-gate-push-20261216-134940-28809.log); on PASS write
+  IN-71 Re PI-29 (Needs PI), ring PI, PI bookmark to 68.
 - IN-69 (rev 55, MA and MI rung): Daniel asks miu_rec_80 under 300k
   cells a unit. MI-204 (FYI to IN, MA to rule): lane-group split, G=4,
   ~190k a slice + ~140k miu_rec, no added cycle. MA ruled (MA rev 570):
