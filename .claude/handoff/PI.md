@@ -25,20 +25,26 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
 - RTL in CCV-L31 style: no wire/reg; `logic` then `assign`.
   tools/split-decl-init.py only from the tree's own tools/.
 - Register: write only the PI tab; ring only for an ask; read via
-  register-reader. Next new open PI-28.
+  register-reader. Next new open PI-30.
 
 ## Runs in flight
-- None. Origin at 35f87747d (the clock enable), SCOPED PASS.
+- gate-push of 374635806 (SRAMs inside pca_eng), 86de0d69a (pca_div merged
+  into pca_eng) and 474e19521 (SWEEP source aa073be). On pass: a PI-tab
+  response on PI-28 with the NGD/CG figures (no ring unless WA asks);
+  consider closing PI-28.
 
 ## Open work, most urgent first (full state: PI/open-work.md)
-1. Landed: the kill RTL and the PI-26 close-out (8db136b0f); PI-26 and
-   PI-27 closed (PI tab rev 66). km has 0.6 NGD slack: past 25, the
-   pre-ruled remedy is to register the decoded mask and drop at K+3.
-   fv_eng still assumes no kill; proving the kill is future work.
-2. Landed: the done and cru_err wakes and the clock enable, 35f87747d,
-   SCOPED PASS (job-gate-push-20261216-085726-8805). CG headroom in
-   pca_eng is 1.1 flops. Next: the block top rtl/pca/ccv_pca.sv with
-   ccv_common_clk (PI/open-work.md item 3).
+1. PI-28 (WA ruling A): pca_div is gone; its RFs and landing sit in
+   pca_eng. 13,075 flops, 242 of 261.5 in the 2%; NGD 24.0 flop to flop
+   (thin: a t4w->rra_q path was 25.5 before the kept per-bank address
+   bad_cp02h). fv_eng: h_div helper, a command once per landing; the SRAM
+   macro and array gate are blackboxes (BBOX/ENG_BB), outputs free.
+   NGD-8 fixes: hpa AND-OR with one raddr, pbs without ~pm (eng_pm_skr),
+   bad_cp02h kept. CG lessons: cg_flip 0 replay; ep_en=(|el)&(|syn).
+2. PI-29 open (IN): check-ngd's crgo structural read lacks the blackbox;
+   may redden check-ngd in a gate. check-ngd --unit always exits 0: grep
+   NGD- lines; the counted netlist is build/ngd/u_<unit>/map.blif.
+   Next: the block top rtl/pca/ccv_pca.sv with ccv_common_clk.
 3. Watch IN: run-stats in the gate, and the SECDED proof e93106e7.
 4. Scratch worktrees: pca-di, pca-rx2, pca-kill and build/pca-rtl/orig are
    gone. pca-comb, pca-dq, pca-m0, pca-try and pca-rd hold uncommitted
@@ -58,7 +64,8 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   needs nothing.
 - PI's daily sweep task trig_01MmZit7vdodk53aSzPFTW9G deleted (Daniel
   approved in conversation; IN-38).
-- SWEEP-10 (source fe58036) merged as a5f23230a.
+- SWEEP-10 (source fe58036) merged as a5f23230a; release aa073be merged
+  as 474e19521. PI tab rev 70; bookmarks WI 131, IN 55, PI 70.
 - Fridays: no pings (IN-38; IN runs notice.py reach; answer a stray ping
   with one pong).
 
