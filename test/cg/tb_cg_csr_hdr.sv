@@ -14,7 +14,7 @@
 module tb_cg_csr_hdr;
   localparam int AW = ccv_prelim_pkg::CCV_L_W_CSR_WORD;
   logic           clk = 1'b0, rst_n = 1'b0;
-  logic           csr_v = 1'b0;
+  logic           csr_valid = 1'b0;
   logic [AW+32:0] csr_req = '0;   // {word, data, we}
   logic [33:0]    csr_rsp;
   logic           csr_credit;
@@ -80,16 +80,16 @@ module tb_cg_csr_hdr;
         end
       end
       if (csr_credit) busy = 1'b0;
-      // The CSR request: its payload the cycle after csr_v.
+      // The CSR request: its payload the cycle after csr_valid.
       // The request's payload only in its landing cycle (held after).
       if (req_next) begin
         csr_req = {AW'(w), 32'(rnd()), rnd()[0]};
         w = (w + 1) % 8;
       end
       req_next = 1'b0;
-      csr_v = 1'b0;
+      csr_valid = 1'b0;
       if (!busy && csr_p != 0 && chance(csr_p)) begin
-        csr_v = 1'b1;
+        csr_valid = 1'b1;
         req_next = 1'b1;
         busy = 1'b1;
       end

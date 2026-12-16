@@ -1041,7 +1041,7 @@ def gen_tb(d, binst, chans, common):
     L.append("  // The CSR owner's host side, idle.")
     L.append("  logic %scsr_rsp;" % rng(cw["csr_rsp"]))
     L.append("  logic csr_credit;")
-    conns = [".core_clk(core_clk)", ".rst_n(rst_n)", ".csr_req('0)",
+    conns = [".core_clk(core_clk)", ".rst_n(rst_n)", ".csr_valid(1'b0)", ".csr_req('0)",
              ".csr_rsp(csr_rsp)", ".csr_credit(csr_credit)"]
     tr = []
     phantom = None
@@ -1343,7 +1343,7 @@ def gen_tb_hosted(chans, common):
     L.append("  logic %scsr_rsp;" % rng(cw["csr_rsp"]))
     L.append("  logic csr_credit;")
     L.append("  /* verilator lint_on UNUSEDSIGNAL */")
-    conns = [".core_clk(core_clk)", ".rst_n(rst_n)", ".csr_req('0)",
+    conns = [".core_clk(core_clk)", ".rst_n(rst_n)", ".csr_valid(1'b0)", ".csr_req('0)",
              ".csr_rsp(csr_rsp)", ".csr_credit(csr_credit)"]
     econns = [".core_clk(core_clk)", ".rst_n(rst_n)"]
     tr, etr = [], []

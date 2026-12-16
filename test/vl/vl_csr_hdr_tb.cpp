@@ -7,9 +7,9 @@
 // own words answered by this bench at a random latency with random data and
 // err. Checked every cycle: done and credit only when a response is due, its
 // data and err, own_v only for an own word and own_req with it, and the
-// CG_CTRL outputs. A header word is answered three cycles after its csr_v
+// CG_CTRL outputs. A header word is answered three cycles after its csr_valid
 // (the RTL's documented latency, not a contract), from the registers and
-// idle as they stand at its decode, two cycles after csr_v.
+// idle as they stand at its decode, two cycles after csr_valid.
 // The RTL's own controls (-DCCV_CTL_HDR_*: RO_WRITE, NOERR, OWN_EARLY) must
 // each make it differ; check-skel.sh builds each and requires that.
 // Prints one line; exits 0 when RTL and model agree and every behaviour
@@ -60,7 +60,7 @@ int main(int argc, char **argv) {
 
   m->clk = 0;
   m->rst_n = 0;
-  m->csr_v = 0;
+  m->csr_valid = 0;
   m->own_done = 0;
   for (int i = 0; i != 4; ++i) { m->clk = 1; m->eval(); m->clk = 0; m->eval(); }
   m->rst_n = 1;
@@ -74,7 +74,7 @@ int main(int argc, char **argv) {
     // -- inputs ------------------------------------------------------------
     const bool idle = pick(2);
     m->idle = idle;
-    m->csr_v = 0;
+    m->csr_valid = 0;
     m->own_done = 0;
     // The block's answer: noise until it answers, then held until its next
     // own_v.
@@ -85,7 +85,7 @@ int main(int argc, char **argv) {
     }
     m->csr_req = rng() & ((uint64_t(1) << 39) - 1);   // noise outside the landing cycle
     if (st == kIdle && --gap <= 0) {
-      m->csr_v = 1;
+      m->csr_valid = 1;
       const unsigned op = pick(100);
       word = op < 20 ? 0 : op < 45 ? 1 : op < 60 ? 2 : op < 65 ? 3 : 4 + pick(60);
       we = pick(2);

@@ -221,6 +221,17 @@
       }
     },
     {
+      "name": "csr_valid",
+      "dir": "in",
+      "width": 1,
+      "doc": "The CSR request's valid, from CRU, a cycle ahead of csr_req, as every channel's valid leads its payload (TI-821, AR 525; CRU spec tab rev 42). At most one request per slot is outstanding (the star's one credit). A slot's enables come from its registered csr_valid (CG-5), and it decodes csr_req only the cycle after csr_valid. ccv_common_csr_hdr is every slot's responder.",
+      "fabric": {
+        "kind": "star",
+        "owner": "cru",
+        "port": "csr_valids"
+      }
+    },
+    {
       "name": "csr_req",
       "dir": "in",
       "width": "CCV_L_W_CSR_WORD+CCV_W_CSR+1",

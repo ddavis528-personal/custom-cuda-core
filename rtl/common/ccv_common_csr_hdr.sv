@@ -14,6 +14,9 @@
 // WORDS (CSR word addresses, the slot's csr_req address [5:0]):
 //   0  BLK_ID   RO   {revision[15:0], instance[7:0], block type[7:0]}: the
 //                    map's revision and this module's BLK_TYPE and INST.
+//                    A block is one parameterless macro for all its
+//                    instances (32 lanes), so it passes INST 0 until TI-822
+//                    settles who fills [15:8].
 //   1  CG_CTRL  RW   [0] cg_override, [13:8] hyst_quiesce, [21:16]
 //                    hyst_stall (Q-47), reset from the map; live in every
 //                    window, quiesced or not (TI-805 (3)). The fields leave
@@ -29,13 +32,13 @@
 // nothing and a read returns 0. Cold-window writes are CRU's to drop (its
 // ERR_STATUS[4]); they never reach a slot.
 //
-// THE STAR (Q-59; as ccv_common_err): csr_v leads the request a cycle,
+// THE STAR (Q-59; TI-821, AR 525): csr_valid leads the request a cycle,
 // csr_req = {word, write data, write enable} (the word in the high bits);
 // csr_rsp = {err, read data, done} (done in bit 0; TI-806), with csr_credit
 // on done. One request at a time (the star's one credit).
 //
 // OWN WORDS. A request for word 4 or above goes on to the block: own_v
-// leads it a cycle, as csr_v does, and own_req carries it, held until the
+// leads it a cycle, as csr_valid does, and own_req carries it, held until the
 // slot's next request. The block answers with own_done (a cycle, its read
 // data on own_rdata and its err on own_err in the same cycle), at any
 // latency, and holds own_rdata and own_err from then until its next own_v;
@@ -44,8 +47,8 @@
 // (CG-3). ccv_common_err's csr_* ports are an own_* responder as they
 // stand (its response flops hold until its next request).
 //
-// PIPELINE. A: csr_v. A+1: the request lands, taken under csr_v_q. A+2: it
-// is decoded (go_q): a header word is applied and answered at A+3; an own
+// PIPELINE. A: csr_valid. A+1: the request lands, taken under csr_valid_q.
+// A+2: it is decoded (go_q), never before (AR 525): a header word is applied and answered at A+3; an own
 // word sets own_v (A+3) and waits (wait_q) for own_done at O, takes its
 // answer at O+1 and answers at O+2. Every enable is
 // from this module's own flops (CG-5): the request is flopped before it is
@@ -62,7 +65,7 @@
 
 module ccv_common_csr_hdr #(
   parameter int BLK_TYPE = 0,    // the block's position in params/blocks.json
-  parameter int INST = 0,        // this window's instance, the host address [15:8]
+  parameter int INST = 0,        // BLK_ID's instance field (0 in a block; TI-822)
   parameter bit CG_LIVE = 1'b1,  // 0: CG_CTRL reads 0 and ignores writes (RA-26)
   parameter bit OWN = 1'b1,      // the block decodes words 4..63
   localparam int AW = ccv_prelim_pkg::CCV_L_W_CSR_WORD,
@@ -72,7 +75,7 @@ module ccv_common_csr_hdr #(
   input  logic           clk,
   input  logic           rst_n,
   // The slot.
-  input  logic           csr_v,
+  input  logic           csr_valid,
   input  logic [AW+DW:0] csr_req,
   output logic [DW+1:0]  csr_rsp,
   output logic           csr_credit,
@@ -106,17 +109,17 @@ module ccv_common_csr_hdr #(
   assign rst_r = !rst_q_n;
 
   // ---- The request: captured, then decoded ------------------------------
-  logic csr_v_q, go_q;
+  logic csr_valid_q, go_q;
   always_ff @(posedge clk) begin
-    if (rst_r) csr_v_q <= 1'b0;
-    else       csr_v_q <= csr_v;
+    if (rst_r) csr_valid_q <= 1'b0;
+    else       csr_valid_q <= csr_valid;
   end
   // Two copies, each (* keep *): creq_q for the decode, oreq_q for own_req
   // (an output's flop drives nothing else; docs/rtl-rules-brief.md).
   (* keep *) logic [AW+DW:0] creq_q;
   (* keep *) logic [AW+DW:0] oreq_q;
   logic creq_en;
-  assign creq_en = csr_v_q;
+  assign creq_en = csr_valid_q;
   always_ff @(posedge clk) begin
     if (creq_en) begin
       creq_q <= csr_req;
@@ -124,10 +127,10 @@ module ccv_common_csr_hdr #(
     end
   end
   logic go_en;
-  assign go_en = csr_v_q | go_q;
+  assign go_en = csr_valid_q | go_q;
   always_ff @(posedge clk) begin
     if (rst_r) go_q <= 1'b0;
-    else if (go_en) go_q <= csr_v_q;
+    else if (go_en) go_q <= csr_valid_q;
   end
   logic [AW-1:0] cw;
   assign cw = creq_q[DW+1 +: AW];
@@ -246,9 +249,9 @@ module ccv_common_csr_hdr #(
   assign csr_credit = done_q;
 
   // ---- Contracts --------------------------------------------------------
-  `CCV_ASSERT_KNOWN(hdr_csr_v_known, csr_v)
+  `CCV_ASSERT_KNOWN(hdr_csr_v_known, csr_valid)
   // One request at a time: none lands while one is in flight.
-  `CCV_ASSERT(hdr_csr_one, !(csr_v_q && (go_q || wait_q || own_take_q || done_q)))
+  `CCV_ASSERT(hdr_csr_one, !(csr_valid_q && (go_q || wait_q || own_take_q || done_q)))
   // The block answers only a forwarded request.
   `CCV_ASSERT(hdr_own_done_asked, !own_done || wait_q || !OWN)
 endmodule
