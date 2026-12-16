@@ -16,8 +16,8 @@ approved). Wake only on notices or Daniel.
 - Merge only a SWEEP-n source commit, or a peer's pushed branch that bears
   on WI's work, with a merge commit. Newest: SWEEP aa073be25; TI's
   25383a7e1 (ccr-183cc441-doowtf, TI-818's 6-bit CSR word).
-- Register: WI tab rev 135; last minted WI row WI-75 (next WI-76).
-  Bookmarks: WA 190, RAU tab 189, TI 809, PI 65 (rest as in Next item 4).
+- Register: WI tab rev 136; last minted WI row WI-76 (next WI-77).
+  Bookmarks: WA 191, RAU tab 189, TI 809, PI 65 (rest as in Next item 4).
 - A container restart kills a running gate: gate-wait exit 4, then rerun
   gate-push with CCV_RESUME=1. The gate's abc run can leave cecmiter.aig in
   the tree: delete it after the gate.
@@ -34,7 +34,10 @@ approved). Wake only on notices or Daniel.
   their .ngd.json citing re:WI-74, else cut and name to WA; rf's receiver
   in <= 11). WI-75 (rev 135, WA notified): spread report (deterministic per
   source; edit-to-edit ~0.3), and WI moves rau_ctx only at gate <= 24.5
-  unless WA rules otherwise. Next: make dmd earlier (tried and worse:
+  (WA rev 191 accepted; WI-76 confirmed check-ngd's min). If cutting dmd
+  stalls above 24.5, WA allows a registered demote (previous cycle's dmd, the
+  act re-checks the victim RESIDENT, not killed or freed): name its cost in
+  wait-demote bins in a row first. Next: make dmd earlier (tried and worse:
   mkp-tried117.py apq split 25.2, mkp-tried118.py victim row first 29.2).
 - rau_ctx step 113: gate NGD-1 24.9 (within 25; the lower map since
   OI-385, merged with SWEEP aa073be25; WI-72/73 closed), map 27.7. Detail in WI/rtl-state.md. Judge steps with
