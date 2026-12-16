@@ -1,6 +1,16 @@
 # WI RTL in flight (tier 2; moved word for word from WI.md)
 
 ## RTL in flight (most urgent)
+- rau_ctx timing (task #23), steps 115-116 (d676d14fb): gate NGD-1 24.9
+  (map -r; map 28.6). The act bit of ifv_q and hac_q (act1) hold act less
+  dmd; readers take ifv = {.., ifv_q[2] & !ifv_q[0], ..} and
+  hacm = hac_q & ~hacd_q (hacd_q: dmd's own flop, no reset, beside hac_q).
+  The fbbad -> dmd -> act paths leave the top list; top now apend 24.9
+  (apq_q <= .. & !mcw, mcw has !dmd), ao_want 24.2, dcq 24.0, fbr_q and
+  c1pbq 23.9. Tried, worse: mkp-tried117.py (apq split the same way:
+  bb_u_sy_want 25.2 map -r, 25.0 dch -f; map -r). dmd (t1h -> fbbad 13.2
+  -> fbvok -> fbon2 -> ~20) is the common late term; each path ending on
+  it surfaces in turn under ABC's noise.
 - rau_ctx timing (task #23), step 113 (c4f9d2aaa): judge with time2.py
   (both gate mappings). map 27.7, map -r 24.9, "dch -f; map -r" 24.6.
   Daniel (2026-12-16): a pass is allowed if one setting meets the rule
