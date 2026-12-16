@@ -89,6 +89,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
    TI-822: BLK_ID[15:8] (the window index) is ORed in by CRU on a read at
    0x00; blocks return 0, no strap. AR 526 (.848180), CRU tab rev 43.
    csr_map.json lives at TI's 3f927ab8c, not yet on this branch.
+   TI-830 (PF-66 fields, host_irq pin): AR 527 (.849248) confirmed, adding
+   pulse-set, set-wins-over-W1C, and DONE_TAG at 0xC8 (last done/killed
+   host tag, [8] more than one); ~19 of 24 flops. CRU tab rev 44.
 2. **PF-62 (DCU prefetcher, decided DA rev 144).** Signed off on the model
    (MA-71, S1 -2.18%); move to adopted when DI's dcu_pf_st RTL (DI-227:
    3f824e796) reaches a SWEEP (SW takes it for SWEEP-9). State: AR/recent.md.
