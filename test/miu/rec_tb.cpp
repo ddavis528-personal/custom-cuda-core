@@ -77,6 +77,10 @@ namespace {
 #endif
 constexpr unsigned clog2(unsigned n) { unsigned b = 0; while ((1u << b) < n) ++b; return b; }
 constexpr unsigned kNS = 4, kNR = REC_NR, kNL = 32, kNE = 40, kAW = 41, kNF = 8, kNB = 4, kNQ = 4;
+// miu_rec's record groups (MA revs 572, 573; rec_top's NG, none split at 8
+// records): each puts out a query's lanes, zero but the query's record's
+// group, and the reader ORs them (qmo).
+constexpr unsigned kNG = kNR > 8 ? 4 : 1;
 constexpr unsigned kLW = 5, kRW = clog2(kNR), kTW = kRW + kLW, kEW = 6;
 using Recs = std::bitset<kNR>;   // a bit a record
 constexpr uint64_t kAM = (uint64_t(1) << kAW) - 1;
@@ -101,6 +105,13 @@ template <typename W> void setb(W &w, unsigned lsb, unsigned n, uint64_t v) {
     const unsigned b = lsb + i;
     w[b / 32] = (w[b / 32] & ~(1u << (b % 32))) | (uint32_t((v >> i) & 1u) << (b % 32));
   }
+}
+// A query's lanes: every record group puts out its copy, zero but the one
+// that holds the query's record, and the reader ORs them (MA rev 572).
+template <typename D> uint64_t qmo(const D &dut, unsigned j) {
+  uint64_t v = 0;
+  for (unsigned g = 0; g < kNG; ++g) v |= getb(dut->qm_cm03h, (g * kNQ + j) * kNL, kNL);
+  return v;
 }
 // A port's field, whatever its width: an integer port or a VlWide.
 template <typename W> uint64_t rd(const W &w, unsigned lsb, unsigned n) {
@@ -513,7 +524,7 @@ struct Bench {
       }
     }
     for (unsigned j = 0; j < kNQ; ++j)
-      if (m.qmv[j]) cmp("qm", j, getb(dut->qm_cm03h, j * kNL, kNL), m.qm[j]);
+      if (m.qmv[j]) cmp("qm", j, qmo(dut, j), m.qm[j]);
     for (unsigned r = 0; r < kNR; ++r) cmp("dn", r, rd(dut->dn_cm02h, r, 1), m.dn[r]);
     for (unsigned r = 0; r < kNR; ++r)
       if (m.al[r]) cmp("re", r, rd(dut->re_cm02h, r * kEW, kEW), m.ent[r]);
@@ -762,7 +773,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       // Its lanes: some, every one of them on its line.
       for (unsigned j2 = 0; j2 < kNQ; ++j2)
         if (j2 == p.qport) {
-          const uint32_t lanes = uint32_t(getb(b.dut->qm_cm03h, j2 * kNL, kNL));
+          const uint32_t lanes = uint32_t(qmo(b.dut, j2));
           const unsigned r = p.tag >> kLW;
           bool ok = lanes != 0;
           for (unsigned l = 0; l < kNL; ++l)
