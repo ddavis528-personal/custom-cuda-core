@@ -1136,7 +1136,7 @@ def cr_channel(port, sig):
     return m.group(1) if m else None
 
 
-def cr_go_paths(name, top, files, params=None, defines=()):
+def cr_go_paths(name, top, files, params=None, defines=(), bbfiles=()):
     """The named exceptions' structure in `top` at its parameters, as
     ({(input port, output port): kind}, {output ports that return a
     credit}): an input wired, every bit and by wire alone, to a cr_go
@@ -1149,7 +1149,9 @@ def cr_go_paths(name, top, files, params=None, defines=()):
     hierarchy and proc, nothing flattened), so a path that leaves the
     instance's output through logic, or enters it other than at those pins,
     is not one: it stays NGD-5. Empty unless the unit's files hold one of
-    the three modules."""
+    the three modules. `bbfiles`: the unit's blackbox (its hard macros), read
+    as leaves as synth reads them (PI-29: pca_eng's SRAMs beside its cr_dst
+    and cr_go failed the read as unknown modules)."""
     texts = [open(os.path.join(ROOT, f)).read() for f in files]
     if not any(re.search(r"\bmodule\s+(%s|%s|%s)\b" % (CR_GO, CR_SRC, CR_DST), t)
                for t in texts):
@@ -1157,7 +1159,7 @@ def cr_go_paths(name, top, files, params=None, defines=()):
     # Structurally, level by level (cg.Structure), every module read whole
     # (keep: none is a leaf read for its ports), with opt_clean so a port
     # wired to a pin is the pin's own bits.
-    st = cg.Structure("crgo_" + name, top, files, (), params, defines,
+    st = cg.Structure("crgo_" + name, top, files, bbfiles, params, defines,
                       keep=cg.slang_modules(files), build=BUILD, extra=["opt_clean"])
     mods = st.mods
     memo = {}
@@ -1228,8 +1230,7 @@ class Unit:
         self.jf = jf
         self.t = map_and_time(work, jf, bbs.keys(), lib, s.get("reset"))
         self.cr, self.cr_ret = cr_go_paths("u_" + self.name, self.module, s["files"],
-                                           s.get("params"),
-                              s.get("defines", []))
+                                           s.get("params"), s.get("defines", []), bbfiles)
         if budgets is not None and children(self.module, s["files"], modules or {}) - set(
                 budgets.inner):
             self.h = converge("u_" + self.name, self.module, s["files"], bbfiles, budgets, lib,
@@ -3625,6 +3626,19 @@ def selftest():
     k5 = {k for k in keys(cr["ngd_fx_crgo_bypass"]) if k.startswith("NGD-5")}
     expect("NGD-5 a_credit>a_valid" in k5,
            "a credit reaching its valid around cr_go passed: %s" % k5)
+    # A cr_go beside hard macros (PI-29): the read is given the unit's
+    # blackbox, so it finds the credit path; without it the read fails.
+    mfx = Unit({"name": "fx_crgo_macro", "module": "ngd_fx_crgo_macro",
+                "files": crf + ["%s/ngd_fx_crgo_macro.sv" % FIX, MACRO_FX], "reset": "rst",
+                "blackbox": {os.path.basename(f)[:-3]: f
+                             for f in cg.macro_files() + [cg.ARRAY_CG_FILE]}}, "selftest")
+    try:
+        mfx.measure()
+        got = mfx.cr.get(("a_credit", "a_valid"))
+    except (SystemExit, Exception) as e:
+        got = "failed: %s" % str(e)[-300:]
+    expect(got == "credit",
+           "a cr_go beside hard macros: the credit path was not read (%s)" % got)
     sig5 = {"by": "selftest", "date": "2026-11-28", "why": "control"}
     b = Budgets(extra={("ngd_fx_crgo", "a_valid"): dict(sig5, required=0.5)})
     expect("NGD-5 a_credit>a_valid" in keys(cok, b),
