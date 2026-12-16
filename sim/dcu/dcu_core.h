@@ -214,17 +214,19 @@ struct Config {
   /// entry, no CE waiting) and no go went last cycle, bctl grants nothing
   /// for L-4 (the hold; a booked write still goes), and dcu_rarb gives the go
   /// for L-3 unless a write is booked at G+1 to G+3 (bkw, from bctl's
-  /// booking flops). 1: store reads held on want; 2 (pricing only): held on
-  /// an old entry, as with it off.
-  unsigned park_want = 0;
+  /// booking flops). 1 (the default, with the RTL's go hookup): store reads
+  /// held on want; 2 (pricing only): held on an old entry; 0: the old
+  /// opportunistic go.
+  unsigned park_want = 1;
   /// CCV_DCU_STORE_HOLD (MA rev 575): a store read waits at its grant while
   /// an older lookup of its line is between its read (D0) and its park
   /// decision, so a younger store never writes a line an older load's
   /// parked answer re-reads. dcu-store-nohold, the control, grants it.
   /// 2: the RTL's form, address-free: any older late answer of the bank
   /// (a waiter or a re-read) in that window holds it.
-  /// 3: as 2, of the store's set alone (priced, DI-251).
-  unsigned store_hold = 0;
+  /// 3: as 2, of the store's set alone (priced, DI-251). 2 is the default,
+  /// with the RTL's hold (dcu_bctl's hz); 0 is off.
+  unsigned store_hold = 2;
   bool park_age = false;         ///< MA rev 416: banks' re-reads in the age order of their oldest parked answers, not bank order (measured)
   unsigned park_w = ccv::prov::kDcuParkW;   ///< CCV_DCU_PARK_W, the slot-guarantee level's wait (MA rev 410: 8, final)
   bool park_resv = false;        ///< the cap counts a bank's reads in flight as well as its parked answers (a park entry reserved at read issue)

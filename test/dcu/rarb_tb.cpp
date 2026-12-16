@@ -27,7 +27,9 @@
 // out of the go's; DI-169 (a)) the same way, and --control ackcollide
 // CCV_CTL_RARB_ACK_COLLIDE (ack-lane-collide, DI-189 (6): a bank's ack
 // dropped when the bank answers in the same cycle), and --control goblocked
-// CCV_CTL_RARB_GO_BLOCKED (a go held by its bank's answer, MA rev 571 (4a)).
+// CCV_CTL_RARB_GO_BLOCKED (a go held by its bank's answer, MA rev 571 (4a)),
+// and --control gobooked CCV_CTL_RARB_GO_BOOKED (a go over dcu_bctl's bkw
+// and fhq, which the bench drives at random; MA rev 576-579).
 // The store's ack lane (DI-189 (6), MA's ruling): a quarter of the
 // lookups on a slot are stores that hit, whose ack comes on dcu_bctl's lane
 // (its lead at D2 with the lookup's slot on aoslot, the ack at D3) on its
@@ -76,6 +78,7 @@ struct Ans {
 struct Model {
   struct In {
     std::array<bool, NBK> avl{}, want{}, old{};
+    std::array<bool, NBK> bkw{}, fhq{};   // dcu_bctl's: a booked write near, a held fill
     std::array<bool, NBK> aown{};       // of the leads, an answer on its own slot
     std::array<unsigned, NBK> aoslot{};
     std::array<Ans, NBK> a{};
@@ -110,7 +113,7 @@ struct Model {
   std::array<std::array<bool, NS>, NP> pp{};
   // Coverage.
   unsigned c_lost = 0, c_fill = 0, c_fill2 = 0, c_go = 0, c_aged = 0, c_credit = 0, c_lvl = 0, c_fblk = 0,
-           c_own = 0, c_late = 0, c_ack = 0, c_ackboth = 0;
+           c_own = 0, c_late = 0, c_ack = 0, c_ackboth = 0, c_bkw = 0;
 
   Model() { cr.fill(NCR); }
 
@@ -245,6 +248,10 @@ struct Model {
       for (unsigned b = 0; b != NBK; ++b) {
         const bool w = in.want[b] && !go[b] && gq;
         if (!w || in.old[b] != (pass == 0)) continue;
+        if (in.bkw[b] || in.fhq[b]) {   // dcu_bctl withholds the go (MA rev 576-579)
+          ++c_bkw;
+          continue;
+        }
         const bool lim = nfree > nfill + rank++;
         if (fblk || !lim) {
           ++c_fblk;
@@ -354,7 +361,7 @@ struct Bench {
     ++cyc;
   }
   void drive(const Model::In &in) {
-    uint32_t avl = 0, av = 0, alate = 0, aage = 0, aslot = 0, want = 0, old = 0;
+    uint32_t avl = 0, av = 0, alate = 0, aage = 0, aslot = 0, want = 0, old = 0, bkw = 0, fhq = 0;
     uint64_t arid = 0;
     for (unsigned b = 0; b != NBK; ++b) {
       avl |= uint32_t(in.avl[b]) << b;
@@ -365,6 +372,8 @@ struct Bench {
       arid |= uint64_t(in.a[b].v ? in.a[b].rid : 0u) << (WI * b);
       want |= uint32_t(in.want[b]) << b;
       old |= uint32_t(in.old[b]) << b;
+      bkw |= uint32_t(in.bkw[b]) << b;
+      fhq |= uint32_t(in.fhq[b]) << b;
     }
     dut->avl_cc05h = avl;
     uint32_t aown = 0, aoslot = 0;
@@ -393,6 +402,8 @@ struct Bench {
     dut->arid_cc05h = arid;
     dut->want_cc05h = want;
     dut->old_cc05h = old;
+    dut->bkw_cc05h = bkw;
+    dut->fhq_cc05h = fhq;
     uint32_t bnl = 0, fcnt = 0, crt = 0, rv = 0;
     bool lead = false;
     for (unsigned b = 0; b != NFB; ++b)
@@ -621,6 +632,9 @@ int run(const std::string &scenario, const char *vcd, const char *ctl, uint64_t 
       if (!want[k]) old[k] = false;
       in.want[k] = want[k];
       in.old[k] = old[k];
+      // dcu_bctl's bkw and fhq: a booked write near, a held fill.
+      in.bkw[k] = rnd && g.pct(8);
+      in.fhq[k] = rnd && g.pct(4);
     }
     // The fill buffers.
     bool landed = false;
@@ -674,13 +688,13 @@ int run(const std::string &scenario, const char *vcd, const char *ctl, uint64_t 
   }
   const Model &m = b.m;
   if (rnd && (!m.c_lost || !m.c_fill || !m.c_fill2 || !m.c_go || !m.c_aged || !m.c_lvl || !m.c_fblk || !m.c_credit ||
-              !m.c_ack || !m.c_ackboth || !c_yield)) {
+              !m.c_ack || !m.c_ackboth || !c_yield || !m.c_bkw)) {
     std::fprintf(stderr,
                  "rarb: coverage: lost %u, fill answers %u, two buffers a cycle %u, gos %u, aged %u, "
                  "short of credit %u, level %u, gos held by fills %u, acks %u, acks beside an answer %u, "
-                 "answers yielding to a go %u\n",
+                 "answers yielding to a go %u, gos withheld by dcu_bctl %u\n",
                  m.c_lost, m.c_fill, m.c_fill2, m.c_go, m.c_aged, m.c_credit, m.c_lvl, m.c_fblk, m.c_ack, m.c_ackboth,
-                 c_yield);
+                 c_yield, m.c_bkw);
     ++b.fails;
   }
   const std::string tag = ctl ? std::string(" control ") + ctl + ":" : std::string(":");

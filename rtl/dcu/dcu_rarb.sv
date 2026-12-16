@@ -115,6 +115,8 @@
 // must fail. CCV_CTL_RARB_GO_BLOCKED (go-blocked, MA rev 571 (4a)): a go
 // held while its bank has an answer next cycle, the bank's answer winning
 // it as the withdrawn free bit did; the bench must fail.
+// CCV_CTL_RARB_GO_BOOKED (go-booked, MA rev 576-579): a go granted over
+// dcu_bctl's bkw and fhq; the bench must fail.
 //
 // Not here: refill notices (CCV_DCU_NOTICE = 0: no promised fill answer),
 // and the select's copies per 137-bit group for dcu_rslot's fanout (with
@@ -183,10 +185,14 @@ module dcu_rarb #(
   // ccv_dcu_miu_rsp's credits back, a slot each.
   input  logic [NS-1:0]          crt_cc05h,
   // The go's inputs at G: ccv_miu_dcu_req's valids from the wire; dcu_park's
-  // want and old bits.
+  // want and old bits; dcu_bctl's bkw (a booked write's access within G + 1
+  // to G + 3) and fhq (a fill held past its hold), data from its flops, either
+  // of which withholds the bank's go (MA rev 576-579).
   input  logic [NS-1:0]          rv_cc05h,
   input  logic [NBK-1:0]         want_cc05h,
   input  logic [NBK-1:0]         old_cc05h,
+  input  logic [NBK-1:0]         bkw_cc05h,
+  input  logic [NBK-1:0]         fhq_cc05h,
   // The slots at D4: valid (ccv_dcu_miu_rsp's), lead_req_id, the source
   // (one-hot, banks then buffers) and a fill answer's list index.
   output logic [NS-1:0]          sv_cc06h,
@@ -836,7 +842,11 @@ module dcu_rarb #(
     logic [NS-1:0] y [NBK];
     for (int b = 0; b < NBK; b++) begin
       logic w;
-      w = want_cc05h[b] && !go_q_cc06h[b];
+`ifdef CCV_CTL_RARB_GO_BOOKED
+      w = want_cc05h[b] && !go_q_cc06h[b];   // the control: bkw and fhq ignored
+`else
+      w = want_cc05h[b] && !go_q_cc06h[b] && !bkw_cc05h[b] && !fhq_cc05h[b];
+`endif
 `ifdef CCV_CTL_RARB_GO_BLOCKED
       w = w && !avl_cc05h[b];
 `endif

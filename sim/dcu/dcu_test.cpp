@@ -2194,6 +2194,7 @@ int main(int argc, char **argv) {
           Config c = cfg(9);
           c.ecc_every = ev;
           c.ce_second = true;
+          c.park_want = 0;   // the opportunistic go this stimulus was built on (the want hold leaves no unmerged drop in it)
           if (mode == 1) c.brk = "dcu-park-ce-unmerged-kept";
           if (mode == 2) c.brk = "ce-drop-keeps-pin";
           Bench b(c);
@@ -2267,6 +2268,7 @@ int main(int argc, char **argv) {
       Config c = cfg(9);
       c.park_bank = 0;
       c.park_free = true;
+      c.park_want = 0;   // the free bit's mode, not the want hold's (now the default)
       Bench b(c);
       std::vector<uint64_t> l;
       for (unsigned k = 0; k != 8; ++k) l.push_back(0x10000 + uint64_t(k) * kLineBytes);   // banks 0..7

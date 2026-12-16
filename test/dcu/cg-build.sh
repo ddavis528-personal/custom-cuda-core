@@ -65,6 +65,8 @@ case "$unit" in
     vl dcu_rarb "+define+CCV_CTL_RARB_LEAD_UNCOUNTED" "" "$PWD/rtl/dcu/dcu_rarb.sv" "$PWD/test/dcu/rarb_tb.cpp" ;;
   dcu_rarb_gb)   # the control build: a go held by its bank's answer (go-blocked, MA rev 571 (4a))
     vl dcu_rarb "+define+CCV_CTL_RARB_GO_BLOCKED" "" "$PWD/rtl/dcu/dcu_rarb.sv" "$PWD/test/dcu/rarb_tb.cpp" ;;
+  dcu_rarb_gk)   # the control build: a go over dcu_bctl's bkw and fhq (go-booked, MA rev 576-579)
+    vl dcu_rarb "+define+CCV_CTL_RARB_GO_BOOKED" "" "$PWD/rtl/dcu/dcu_rarb.sv" "$PWD/test/dcu/rarb_tb.cpp" ;;
   dcu_rarb_ac)   # the control build: an ack dropped beside its bank's answer (ack-lane-collide, DI-189 (6))
     vl dcu_rarb "+define+CCV_CTL_RARB_ACK_COLLIDE" "" "$PWD/rtl/dcu/dcu_rarb.sv" "$PWD/test/dcu/rarb_tb.cpp" ;;
   dcu_park)
@@ -135,6 +137,8 @@ case "$unit" in
     vl dcu_bctl "+define+CCV_CTL_BCTL_KHD0" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bctl_wcki)  # the control build: wck tied to 0 (dcu_park checks the wrong way for the booked write: MA rev 571 (4b))
     vl dcu_bctl "+define+CCV_CTL_BCTL_WCK_IGNORED" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_pgu)  # the control build: the park's want holds nothing free, a go meets a grant at the bank (park-unheld, MA revs 576-579)
+    vl dcu_bctl "+define+CCV_CTL_BCTL_PARK_UNHELD" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bctl_snh)  # the control build: a store read never held for a late answer before its rarb decision (MA rev 575)
     vl dcu_bctl "+define+CCV_CTL_BCTL_STORE_NOHOLD" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bstd|dcu_bstd_hi|dcu_bstd_dw)   # the store data; its controls: the highest free entry, a dropped store's entry

@@ -240,6 +240,13 @@ for seed in 1 2; do
 done
 # Seed 2: under the store-read hold, seed 1's meets no margin re-read.
 bench "dcu_bctl old flood" true -- "$B/dcu_bctl/tb" --seed 2 --old --flood
+# The park's re-read (MA revs 565-579): dcu_park's want, rarb's go, the bank
+# held free for it and bkw and fhq withholding the go, in runs of their own
+# (the park bins are required under --park).
+for seed in 1 2; do
+  bench "dcu_bctl park seed $seed" true -- "$B/dcu_bctl/tb" --seed $seed --park
+done
+bench "dcu_bctl park flood" true -- "$B/dcu_bctl/tb" --seed 1 --park --flood
 # One set, two and four (MA rev 566, DI-243): every fill's victim pick
 # contends for the same sets, where the bound 4(NFW-1)+2 = 14 from F+2 holds
 # only if a payload yields its snapshot to an older same-set waiter (the
@@ -315,6 +322,11 @@ control dcu_bctl_wcki wckignored
 # assertions off the bench's value model (which holds) catches it.
 asserts store_nohold dcu_bctl_snh bctl_store_hold --seed 1
 control dcu_bctl_snh store_nohold --seed 1 +ccv_assert_off=1
+# The park's want holding the bank free (MA revs 576-579): without it a
+# grant meets the go at the bank. bctl_park_go_free names it, and with the
+# assertions off the bench's model (which yields to the go) catches it.
+asserts park_unheld_go dcu_bctl_pgu bctl_park_go_free --park --seed 1
+control dcu_bctl_pgu park_unheld --park --seed 1 +ccv_assert_off=1
 # The old-park store hold (MA rev 569 (4c), rev 467 (3)): dcu_park's old
 # bit holds every new store read on the bank until the entry's go; ignored,
 # the bench's model of the store waiter must catch the read that went.
@@ -454,6 +466,10 @@ control dcu_rarb_ac ackcollide
 # (the withdrawn free bit's order), the gos must differ.
 test/dcu/cg-build.sh dcu_rarb_gb "$B/dcu_rarb_gb" >"$B/dcu_rarb_gb.build.log" 2>&1
 control dcu_rarb_gb goblocked
+# MA rev 576-579: dcu_bctl's bkw and fhq withhold the go. Granted over
+# them, the gos must differ.
+test/dcu/cg-build.sh dcu_rarb_gk "$B/dcu_rarb_gk" >"$B/dcu_rarb_gk.build.log" 2>&1
+control dcu_rarb_gk gobooked
 for seed in 1 2 3; do
   bench "dcu_park seed $seed" test/dcu/cg-build.sh dcu_park "$B/dcu_park" -- "$B/dcu_park/tb" --seed $seed
 done
