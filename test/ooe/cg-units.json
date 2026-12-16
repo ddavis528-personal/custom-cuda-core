@@ -72,14 +72,54 @@
         "N": 62,
         "NR": 30,
         "A": 4,
-        "PW": 182
+        "PT": 1
       },
       "clock": "ooe_core_clk",
       "reset": "ooe_rst_r00h",
       "bench": {
         "build": "test/ooe/cg-build.sh ooe_rs {dir}",
         "run": "{dir}/tb --cg {scenario} {vcd}",
-        "scope": "ooe_rs"
+        "scope": "u_rs"
+      }
+    },
+    {
+      "name": "ooe_rspay_rcu",
+      "module": "ooe_rspay",
+      "files": [
+        "rtl/ooe/ooe_rspay.sv"
+      ],
+      "params": {
+        "NE": 30,
+        "A": 4,
+        "PW": 182,
+        "PT": 1
+      },
+      "clock": "ooe_core_clk",
+      "reset": "ooe_rst_r00h",
+      "bench": {
+        "build": "test/ooe/cg-build.sh ooe_rspay_rcu {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "u_rspr"
+      }
+    },
+    {
+      "name": "ooe_rspay_miu",
+      "module": "ooe_rspay",
+      "files": [
+        "rtl/ooe/ooe_rspay.sv"
+      ],
+      "params": {
+        "NE": 32,
+        "A": 4,
+        "PW": 182,
+        "PT": 1
+      },
+      "clock": "ooe_core_clk",
+      "reset": "ooe_rst_r00h",
+      "bench": {
+        "build": "test/ooe/cg-build.sh ooe_rspay_miu {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "u_rspm"
       }
     },
     {
@@ -94,18 +134,65 @@
         "D": 7,
         "E": 6,
         "R": 4,
-        "P": 220,
-        "PA": 9,
         "PX": 17,
-        "PF": 131,
-        "PK": 16
+        "NX": 2
       },
       "clock": "ooe_core_clk",
       "reset": "ooe_rst_r00h",
       "bench": {
         "build": "test/ooe/cg-build.sh ooe_decq {dir}",
         "run": "{dir}/tb --cg {scenario} {vcd}",
-        "scope": "ooe_decq"
+        "scope": "u_decq"
+      }
+    },
+    {
+      "name": "ooe_decq_pay_lo",
+      "module": "ooe_decq_pay",
+      "files": [
+        "rtl/ooe/ooe_decq_pay.sv"
+      ],
+      "params": {
+        "S": 4,
+        "Q": 15,
+        "D": 7,
+        "E": 6,
+        "R": 4,
+        "B": 89,
+        "HB": 89,
+        "AB": 9,
+        "FF": 0
+      },
+      "clock": "ooe_core_clk",
+      "reset": "ooe_rst_r00h",
+      "bench": {
+        "build": "test/ooe/cg-build.sh ooe_decq_pay_lo {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "u_dqpl"
+      }
+    },
+    {
+      "name": "ooe_decq_pay_fill",
+      "module": "ooe_decq_pay",
+      "files": [
+        "rtl/ooe/ooe_decq_pay.sv"
+      ],
+      "params": {
+        "S": 4,
+        "Q": 15,
+        "D": 7,
+        "E": 6,
+        "R": 4,
+        "B": 131,
+        "HB": 16,
+        "AB": 0,
+        "FF": 1
+      },
+      "clock": "ooe_core_clk",
+      "reset": "ooe_rst_r00h",
+      "bench": {
+        "build": "test/ooe/cg-build.sh ooe_decq_pay_fill {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "u_dqpf"
       }
     },
     {

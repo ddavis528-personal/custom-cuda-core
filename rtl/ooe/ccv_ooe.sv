@@ -227,6 +227,15 @@ module ccv_ooe (
   logic [3:0] decq_used_cq02h;
   logic [11:0] decq_crd_cq02h;
   logic [3:0] decq_arr_cq02h;
+  logic [119:0] decq_xhpb_cq02h;
+  logic [59:0] decq_xown_cq02h;
+  logic [179:0] decq_xrq_cq02h;
+  logic [11:0] decq_xgkv_cq02h;
+  logic [203:0] decq_xsgf_cq02h;
+  logic [63:0] decq_xcoh_cq02h;
+  logic [39:0] decq_xtko_cq02h;
+  logic [29:0] decq_fown_n_cq02h;
+  logic [59:0] decq_fpb_n_cq02h;
   logic [11:0] slot_st_cq02h;
   logic [3:0] ratmap_mpw_cq02h;   // OA 604
   logic ratmap_mpa_cq02h;
@@ -321,6 +330,10 @@ module ccv_ooe (
   logic [557:0] rs_hq_cq07h;
   logic [61:0] rs_lq_cq07h;
   logic [11283:0] rs_pq_cq07h;
+  logic [599:0] rs_pkr_cq07h;
+  logic [639:0] rs_pkm_cq07h;
+  logic [151:0] rs_tsr_cq07h;
+  logic [151:0] rs_tsm_cq07h;
   logic [7:0] rs_gnt_v_cq08h;
   logic [47:0] rs_gnt_idx_cq08h;
   logic [61:0] rs_valid_out_cq07h;
@@ -563,42 +576,12 @@ module ccv_ooe (
   // in the record's order below them. The heads carry 118 bits; rename's
   // fill (the low 117) and the ROB's pc, group mask and final exit come from
   // the fill read, the cycle after the take.
-  ooe_decq #(.S(4), .Q(15), .D(7), .E(6), .R(4), .P(220), .PA(9), .PX(17), .PF(131), .PK(16)) u_decq (
+  ooe_decq #(.S(4), .Q(15), .D(7), .E(6), .R(4), .PX(17), .NX(2)) u_decq (
     .ooe_core_clk(ooe_core_clk),
     .ooe_rst_r00h(tp_ooe_rst_r00h),
     .enq_l_cq00h(tp_decq_enq_l_cq00h),
     .enq_v_cq01h(decrx_enq_v_cq02h),
     .enq_slot_cq01h(decrx_enq_slot_cq02h),
-        .enq_pay_cq01h({tp_decq_enq_pay_cq01h[1170:1168], tp_decq_enq_pay_cq01h[1179], tp_decq_enq_pay_cq01h[1206:1198], tp_decq_enq_pay_cq01h[1119],
-      tp_decq_enq_pay_cq01h[1225:1224], tp_decq_enq_pay_cq01h[1236], tp_decq_enq_pay_cq01h[1131], tp_decq_enq_pay_cq01h[1135:1134],
-      tp_decq_enq_pay_cq01h[1167:1136], tp_decq_enq_pay_cq01h[1272:1241], tp_decq_enq_pay_cq01h[1303:1273], tp_decq_enq_pay_cq01h[1319:1304],
-      tp_decq_enq_pay_cq01h[1240:1237], tp_decq_enq_pay_cq01h[1235:1226], tp_decq_enq_pay_cq01h[1223:1207], tp_decq_enq_pay_cq01h[1197:1180],
-      tp_decq_enq_pay_cq01h[1178:1171], tp_decq_enq_pay_cq01h[1133:1132], tp_decq_enq_pay_cq01h[1130:1120], tp_decq_enq_pay_cq01h[1118:1100],
-      tp_decq_enq_pay_cq01h[950:948], tp_decq_enq_pay_cq01h[959], tp_decq_enq_pay_cq01h[986:978], tp_decq_enq_pay_cq01h[899],
-      tp_decq_enq_pay_cq01h[1005:1004], tp_decq_enq_pay_cq01h[1016], tp_decq_enq_pay_cq01h[911], tp_decq_enq_pay_cq01h[915:914],
-      tp_decq_enq_pay_cq01h[947:916], tp_decq_enq_pay_cq01h[1052:1021], tp_decq_enq_pay_cq01h[1083:1053], tp_decq_enq_pay_cq01h[1099:1084],
-      tp_decq_enq_pay_cq01h[1020:1017], tp_decq_enq_pay_cq01h[1015:1006], tp_decq_enq_pay_cq01h[1003:987], tp_decq_enq_pay_cq01h[977:960],
-      tp_decq_enq_pay_cq01h[958:951], tp_decq_enq_pay_cq01h[913:912], tp_decq_enq_pay_cq01h[910:900], tp_decq_enq_pay_cq01h[898:880],
-      tp_decq_enq_pay_cq01h[730:728], tp_decq_enq_pay_cq01h[739], tp_decq_enq_pay_cq01h[766:758], tp_decq_enq_pay_cq01h[679],
-      tp_decq_enq_pay_cq01h[785:784], tp_decq_enq_pay_cq01h[796], tp_decq_enq_pay_cq01h[691], tp_decq_enq_pay_cq01h[695:694],
-      tp_decq_enq_pay_cq01h[727:696], tp_decq_enq_pay_cq01h[832:801], tp_decq_enq_pay_cq01h[863:833], tp_decq_enq_pay_cq01h[879:864],
-      tp_decq_enq_pay_cq01h[800:797], tp_decq_enq_pay_cq01h[795:786], tp_decq_enq_pay_cq01h[783:767], tp_decq_enq_pay_cq01h[757:740],
-      tp_decq_enq_pay_cq01h[738:731], tp_decq_enq_pay_cq01h[693:692], tp_decq_enq_pay_cq01h[690:680], tp_decq_enq_pay_cq01h[678:660],
-      tp_decq_enq_pay_cq01h[510:508], tp_decq_enq_pay_cq01h[519], tp_decq_enq_pay_cq01h[546:538], tp_decq_enq_pay_cq01h[459],
-      tp_decq_enq_pay_cq01h[565:564], tp_decq_enq_pay_cq01h[576], tp_decq_enq_pay_cq01h[471], tp_decq_enq_pay_cq01h[475:474],
-      tp_decq_enq_pay_cq01h[507:476], tp_decq_enq_pay_cq01h[612:581], tp_decq_enq_pay_cq01h[643:613], tp_decq_enq_pay_cq01h[659:644],
-      tp_decq_enq_pay_cq01h[580:577], tp_decq_enq_pay_cq01h[575:566], tp_decq_enq_pay_cq01h[563:547], tp_decq_enq_pay_cq01h[537:520],
-      tp_decq_enq_pay_cq01h[518:511], tp_decq_enq_pay_cq01h[473:472], tp_decq_enq_pay_cq01h[470:460], tp_decq_enq_pay_cq01h[458:440],
-      tp_decq_enq_pay_cq01h[290:288], tp_decq_enq_pay_cq01h[299], tp_decq_enq_pay_cq01h[326:318], tp_decq_enq_pay_cq01h[239],
-      tp_decq_enq_pay_cq01h[345:344], tp_decq_enq_pay_cq01h[356], tp_decq_enq_pay_cq01h[251], tp_decq_enq_pay_cq01h[255:254],
-      tp_decq_enq_pay_cq01h[287:256], tp_decq_enq_pay_cq01h[392:361], tp_decq_enq_pay_cq01h[423:393], tp_decq_enq_pay_cq01h[439:424],
-      tp_decq_enq_pay_cq01h[360:357], tp_decq_enq_pay_cq01h[355:346], tp_decq_enq_pay_cq01h[343:327], tp_decq_enq_pay_cq01h[317:300],
-      tp_decq_enq_pay_cq01h[298:291], tp_decq_enq_pay_cq01h[253:252], tp_decq_enq_pay_cq01h[250:240], tp_decq_enq_pay_cq01h[238:220],
-      tp_decq_enq_pay_cq01h[70:68], tp_decq_enq_pay_cq01h[79], tp_decq_enq_pay_cq01h[106:98], tp_decq_enq_pay_cq01h[19],
-      tp_decq_enq_pay_cq01h[125:124], tp_decq_enq_pay_cq01h[136], tp_decq_enq_pay_cq01h[31], tp_decq_enq_pay_cq01h[35:34],
-      tp_decq_enq_pay_cq01h[67:36], tp_decq_enq_pay_cq01h[172:141], tp_decq_enq_pay_cq01h[203:173], tp_decq_enq_pay_cq01h[219:204],
-      tp_decq_enq_pay_cq01h[140:137], tp_decq_enq_pay_cq01h[135:126], tp_decq_enq_pay_cq01h[123:107], tp_decq_enq_pay_cq01h[97:80],
-      tp_decq_enq_pay_cq01h[78:71], tp_decq_enq_pay_cq01h[33:32], tp_decq_enq_pay_cq01h[30:20], tp_decq_enq_pay_cq01h[18:0]}),
     .enq_px_cq01h(tp_decq_enq_pay_cq01h[1421:1320]),
     .deq_k_cq01h(tp_decq_deq_k_cq01h),
     .deq_sel_cq01h(tp_decq_deq_sel_cq01h),
@@ -606,12 +589,104 @@ module ccv_ooe (
     .cnt_cq02h(decq_cnt_cq02h),
     .hw_cq02h(decq_hw_cq02h),
     .head_v_cq02h(decq_head_v_cq02h),
-    .head_pay_cq02h(decq_head_pay_cq02h),
-    .fill_cq02h(decq_fill_cq02h),
-    .head_adm_cq02h(decq_head_adm_cq02h),
     .used_cq02h(decq_used_cq02h),
     .crd_cq02h(decq_crd_cq02h),
-    .arr_cq02h(decq_arr_cq02h)
+    .arr_cq02h(decq_arr_cq02h),
+    .xhpb_cq02h(decq_xhpb_cq02h),
+    .xown_cq02h(decq_xown_cq02h),
+    .xrq_cq02h(decq_xrq_cq02h),
+    .xgkv_cq02h(decq_xgkv_cq02h),
+    .xsgf_cq02h(decq_xsgf_cq02h),
+    .xcoh_cq02h(decq_xcoh_cq02h),
+    .xtko_cq02h(decq_xtko_cq02h),
+    .fown_n_cq02h(decq_fown_n_cq02h),
+    .fpb_n_cq02h(decq_fpb_n_cq02h)
+  );
+
+  // The payload's two slices (OA 670, (C')), field-aligned: the low 89
+  // bits (the heads' payload below pc[47:32], its low 9 the admission bits)
+  // and the top 131 (the fill's, its low 16, pc[47:32], the heads' too).
+  // Each stages, holds and reads its own bits, steered by its own kept
+  // copies of decq's flops; head (s, i) is {the fill slice's 16, the low 89}.
+  ooe_decq_pay #(.S(4), .Q(15), .D(7), .E(6), .R(4), .B(89), .HB(89), .AB(9), .FF(0)) u_dqpl (
+    .ooe_core_clk(ooe_core_clk),
+    .ooe_rst_r00h(tp_ooe_rst_r00h),
+    .enq_l_cq00h(tp_decq_enq_l_cq00h),
+    .enq_v_cq01h(decrx_enq_v_cq02h),
+    .enq_slot_cq01h(decrx_enq_slot_cq02h),
+    .enq_pay_cq01h({tp_decq_enq_pay_cq01h[1240:1237], tp_decq_enq_pay_cq01h[1235:1226], tp_decq_enq_pay_cq01h[1223:1207], tp_decq_enq_pay_cq01h[1197:1180],
+      tp_decq_enq_pay_cq01h[1178:1171], tp_decq_enq_pay_cq01h[1133:1132], tp_decq_enq_pay_cq01h[1130:1120], tp_decq_enq_pay_cq01h[1118:1100],
+      tp_decq_enq_pay_cq01h[1020:1017], tp_decq_enq_pay_cq01h[1015:1006], tp_decq_enq_pay_cq01h[1003:987], tp_decq_enq_pay_cq01h[977:960],
+      tp_decq_enq_pay_cq01h[958:951], tp_decq_enq_pay_cq01h[913:912], tp_decq_enq_pay_cq01h[910:900], tp_decq_enq_pay_cq01h[898:880],
+      tp_decq_enq_pay_cq01h[800:797], tp_decq_enq_pay_cq01h[795:786], tp_decq_enq_pay_cq01h[783:767], tp_decq_enq_pay_cq01h[757:740],
+      tp_decq_enq_pay_cq01h[738:731], tp_decq_enq_pay_cq01h[693:692], tp_decq_enq_pay_cq01h[690:680], tp_decq_enq_pay_cq01h[678:660],
+      tp_decq_enq_pay_cq01h[580:577], tp_decq_enq_pay_cq01h[575:566], tp_decq_enq_pay_cq01h[563:547], tp_decq_enq_pay_cq01h[537:520],
+      tp_decq_enq_pay_cq01h[518:511], tp_decq_enq_pay_cq01h[473:472], tp_decq_enq_pay_cq01h[470:460], tp_decq_enq_pay_cq01h[458:440],
+      tp_decq_enq_pay_cq01h[360:357], tp_decq_enq_pay_cq01h[355:346], tp_decq_enq_pay_cq01h[343:327], tp_decq_enq_pay_cq01h[317:300],
+      tp_decq_enq_pay_cq01h[298:291], tp_decq_enq_pay_cq01h[253:252], tp_decq_enq_pay_cq01h[250:240], tp_decq_enq_pay_cq01h[238:220],
+      tp_decq_enq_pay_cq01h[140:137], tp_decq_enq_pay_cq01h[135:126], tp_decq_enq_pay_cq01h[123:107], tp_decq_enq_pay_cq01h[97:80],
+      tp_decq_enq_pay_cq01h[78:71], tp_decq_enq_pay_cq01h[33:32], tp_decq_enq_pay_cq01h[30:20], tp_decq_enq_pay_cq01h[18:0]}),
+    .deq_k_cq01h(tp_decq_deq_k_cq01h),
+    .deq_sel_cq01h(tp_decq_deq_sel_cq01h),
+    .flush_cq01h({rob3_sq_o_cq06h, rob2_sq_o_cq06h, rob1_sq_o_cq06h, rob0_sq_o_cq06h}),
+    .hpb_cq02h(decq_xhpb_cq02h[59:0]),
+    .own_cq02h(decq_xown_cq02h[29:0]),
+    .rq_cq02h(decq_xrq_cq02h[89:0]),
+    .gkv_cq02h(decq_xgkv_cq02h[5:0]),
+    .sgf_cq02h(decq_xsgf_cq02h[101:0]),
+    .coh_cq02h(decq_xcoh_cq02h[31:0]),
+    .tko_cq02h(decq_xtko_cq02h[19:0]),
+    .fown_n_cq02h(decq_fown_n_cq02h),
+    .fpb_n_cq02h(decq_fpb_n_cq02h),
+    .head_pay_cq02h({decq_head_pay_cq02h[1663:1575], decq_head_pay_cq02h[1558:1470], decq_head_pay_cq02h[1453:1365], decq_head_pay_cq02h[1348:1260],
+      decq_head_pay_cq02h[1243:1155], decq_head_pay_cq02h[1138:1050], decq_head_pay_cq02h[1033:945], decq_head_pay_cq02h[928:840],
+      decq_head_pay_cq02h[823:735], decq_head_pay_cq02h[718:630], decq_head_pay_cq02h[613:525], decq_head_pay_cq02h[508:420],
+      decq_head_pay_cq02h[403:315], decq_head_pay_cq02h[298:210], decq_head_pay_cq02h[193:105], decq_head_pay_cq02h[88:0]}),
+    .head_adm_cq02h(decq_head_adm_cq02h),
+    .fill_cq02h()
+  );
+  ooe_decq_pay #(.S(4), .Q(15), .D(7), .E(6), .R(4), .B(131), .HB(16), .AB(0), .FF(1)) u_dqpf (
+    .ooe_core_clk(ooe_core_clk),
+    .ooe_rst_r00h(tp_ooe_rst_r00h),
+    .enq_l_cq00h(tp_decq_enq_l_cq00h),
+    .enq_v_cq01h(decrx_enq_v_cq02h),
+    .enq_slot_cq01h(decrx_enq_slot_cq02h),
+    .enq_pay_cq01h({tp_decq_enq_pay_cq01h[1170:1168], tp_decq_enq_pay_cq01h[1179], tp_decq_enq_pay_cq01h[1206:1198], tp_decq_enq_pay_cq01h[1119],
+      tp_decq_enq_pay_cq01h[1225:1224], tp_decq_enq_pay_cq01h[1236], tp_decq_enq_pay_cq01h[1131], tp_decq_enq_pay_cq01h[1135:1134],
+      tp_decq_enq_pay_cq01h[1167:1136], tp_decq_enq_pay_cq01h[1272:1241], tp_decq_enq_pay_cq01h[1303:1273], tp_decq_enq_pay_cq01h[1319:1304],
+      tp_decq_enq_pay_cq01h[950:948], tp_decq_enq_pay_cq01h[959], tp_decq_enq_pay_cq01h[986:978], tp_decq_enq_pay_cq01h[899],
+      tp_decq_enq_pay_cq01h[1005:1004], tp_decq_enq_pay_cq01h[1016], tp_decq_enq_pay_cq01h[911], tp_decq_enq_pay_cq01h[915:914],
+      tp_decq_enq_pay_cq01h[947:916], tp_decq_enq_pay_cq01h[1052:1021], tp_decq_enq_pay_cq01h[1083:1053], tp_decq_enq_pay_cq01h[1099:1084],
+      tp_decq_enq_pay_cq01h[730:728], tp_decq_enq_pay_cq01h[739], tp_decq_enq_pay_cq01h[766:758], tp_decq_enq_pay_cq01h[679],
+      tp_decq_enq_pay_cq01h[785:784], tp_decq_enq_pay_cq01h[796], tp_decq_enq_pay_cq01h[691], tp_decq_enq_pay_cq01h[695:694],
+      tp_decq_enq_pay_cq01h[727:696], tp_decq_enq_pay_cq01h[832:801], tp_decq_enq_pay_cq01h[863:833], tp_decq_enq_pay_cq01h[879:864],
+      tp_decq_enq_pay_cq01h[510:508], tp_decq_enq_pay_cq01h[519], tp_decq_enq_pay_cq01h[546:538], tp_decq_enq_pay_cq01h[459],
+      tp_decq_enq_pay_cq01h[565:564], tp_decq_enq_pay_cq01h[576], tp_decq_enq_pay_cq01h[471], tp_decq_enq_pay_cq01h[475:474],
+      tp_decq_enq_pay_cq01h[507:476], tp_decq_enq_pay_cq01h[612:581], tp_decq_enq_pay_cq01h[643:613], tp_decq_enq_pay_cq01h[659:644],
+      tp_decq_enq_pay_cq01h[290:288], tp_decq_enq_pay_cq01h[299], tp_decq_enq_pay_cq01h[326:318], tp_decq_enq_pay_cq01h[239],
+      tp_decq_enq_pay_cq01h[345:344], tp_decq_enq_pay_cq01h[356], tp_decq_enq_pay_cq01h[251], tp_decq_enq_pay_cq01h[255:254],
+      tp_decq_enq_pay_cq01h[287:256], tp_decq_enq_pay_cq01h[392:361], tp_decq_enq_pay_cq01h[423:393], tp_decq_enq_pay_cq01h[439:424],
+      tp_decq_enq_pay_cq01h[70:68], tp_decq_enq_pay_cq01h[79], tp_decq_enq_pay_cq01h[106:98], tp_decq_enq_pay_cq01h[19],
+      tp_decq_enq_pay_cq01h[125:124], tp_decq_enq_pay_cq01h[136], tp_decq_enq_pay_cq01h[31], tp_decq_enq_pay_cq01h[35:34],
+      tp_decq_enq_pay_cq01h[67:36], tp_decq_enq_pay_cq01h[172:141], tp_decq_enq_pay_cq01h[203:173], tp_decq_enq_pay_cq01h[219:204]}),
+    .deq_k_cq01h(tp_decq_deq_k_cq01h),
+    .deq_sel_cq01h(tp_decq_deq_sel_cq01h),
+    .flush_cq01h({rob3_sq_o_cq06h, rob2_sq_o_cq06h, rob1_sq_o_cq06h, rob0_sq_o_cq06h}),
+    .hpb_cq02h(decq_xhpb_cq02h[119:60]),
+    .own_cq02h(decq_xown_cq02h[59:30]),
+    .rq_cq02h(decq_xrq_cq02h[179:90]),
+    .gkv_cq02h(decq_xgkv_cq02h[11:6]),
+    .sgf_cq02h(decq_xsgf_cq02h[203:102]),
+    .coh_cq02h(decq_xcoh_cq02h[63:32]),
+    .tko_cq02h(decq_xtko_cq02h[39:20]),
+    .fown_n_cq02h(decq_fown_n_cq02h),
+    .fpb_n_cq02h(decq_fpb_n_cq02h),
+    .head_pay_cq02h({decq_head_pay_cq02h[1679:1664], decq_head_pay_cq02h[1574:1559], decq_head_pay_cq02h[1469:1454], decq_head_pay_cq02h[1364:1349],
+      decq_head_pay_cq02h[1259:1244], decq_head_pay_cq02h[1154:1139], decq_head_pay_cq02h[1049:1034], decq_head_pay_cq02h[944:929],
+      decq_head_pay_cq02h[839:824], decq_head_pay_cq02h[734:719], decq_head_pay_cq02h[629:614], decq_head_pay_cq02h[524:509],
+      decq_head_pay_cq02h[419:404], decq_head_pay_cq02h[314:299], decq_head_pay_cq02h[209:194], decq_head_pay_cq02h[104:89]}),
+    .head_adm_cq02h(),
+    .fill_cq02h(decq_fill_cq02h)
   );
 
   ooe_slot #(.S(4), .A(4), .D(1), .NW(32), .WC(32), .WI(5), .WB(5), .WT(3), .KE(2)) u_slot (
@@ -844,7 +919,7 @@ module ccv_ooe (
     .pk_w_cq02h(ratmap_pk_w_cq04h)
   );
 
-  ooe_rs #(.N(62), .NR(30), .A(4), .PW(182), .PT(1)) u_rs (
+  ooe_rs #(.N(62), .NR(30), .A(4), .PT(1)) u_rs (
     .ooe_core_clk(ooe_core_clk),
     .ooe_rst_r00h(tp_ooe_rst_r00h),
     .req_l_cq00h(rename_req_l_cq05h),
@@ -867,13 +942,11 @@ module ccv_ooe (
     .cmpl_l_cq00h(tp_rs_cmpl_l_cq00h),
     .cmpl_idx_cq00h(tp_rs_cmpl_idx_cq00h),
     .sq_l_cq00h(tp_rs_sq_l_cq00h),
-    .pay_cq02h(rename_pay_cq07h),
-    .lead_cq01h(tp_rs_lead_cq01h),
-    .home_cq01h(rename_home_cq06h),
     .gnt_l_cq01h(sched_gnt_l_cq09h),
-    .hq_cq02h(rs_hq_cq07h),
-    .lq_cq02h(rs_lq_cq07h),
-    .pq_cq02h(rs_pq_cq07h),
+    .pkr_o_cq02h(rs_pkr_cq07h),
+    .pkm_o_cq02h(rs_pkm_cq07h),
+    .tsr_o_cq02h(rs_tsr_cq07h),
+    .tsm_o_cq02h(rs_tsm_cq07h),
     .gnt_v_cq03h(rs_gnt_v_cq08h),
     .gnt_idx_cq03h(rs_gnt_idx_cq08h),
     .valid_out_cq02h(rs_valid_out_cq07h),
@@ -983,6 +1056,42 @@ module ccv_ooe (
     .grant_cq04h(sched_grant_cq09h),
     .grant_w_cq04h(sched_grant_w_cq09h),
     .gnt_l_cq04h(sched_gnt_l_cq09h)
+  );
+
+  // ooe_rs's payload, a unit per class (OA 669 (1)): RCU entries [0, 30),
+  // MIU entries [30, 62).
+  ooe_rspay #(.NE(30), .A(4), .PW(182), .PT(1)) u_rspr (
+    .ooe_core_clk(ooe_core_clk),
+    .ooe_rst_r00h(tp_ooe_rst_r00h),
+    .req_l_cq00h(rename_req_l_cq05h[3:0]),
+    .req_cq01h(rename_req_cq06h[3:0]),
+    .pk_cq02h(rs_pkr_cq07h),
+    .tst_cq02h(rs_tsr_cq07h),
+    .pay_cq02h(rename_pay_cq07h[727:0]),
+    .lead_cq01h(tp_rs_lead_cq01h[3:0]),
+    .home_cq01h(rename_home_cq06h[35:0]),
+    .gnt_l_cq01h(sched_gnt_l_cq09h),
+    .gnt_cq01h(sched_grant_cq09h[29:0]),
+    .hq_cq02h(rs_hq_cq07h[269:0]),
+    .lq_cq02h(rs_lq_cq07h[29:0]),
+    .pq_cq02h(rs_pq_cq07h[5459:0])
+  );
+
+  ooe_rspay #(.NE(32), .A(4), .PW(182), .PT(1)) u_rspm (
+    .ooe_core_clk(ooe_core_clk),
+    .ooe_rst_r00h(tp_ooe_rst_r00h),
+    .req_l_cq00h(rename_req_l_cq05h[7:4]),
+    .req_cq01h(rename_req_cq06h[7:4]),
+    .pk_cq02h(rs_pkm_cq07h),
+    .tst_cq02h(rs_tsm_cq07h),
+    .pay_cq02h(rename_pay_cq07h[1455:728]),
+    .lead_cq01h(tp_rs_lead_cq01h[7:4]),
+    .home_cq01h(rename_home_cq06h[71:36]),
+    .gnt_l_cq01h(sched_gnt_l_cq09h),
+    .gnt_cq01h(sched_grant_cq09h[61:30]),
+    .hq_cq02h(rs_hq_cq07h[557:270]),
+    .lq_cq02h(rs_lq_cq07h[61:30]),
+    .pq_cq02h(rs_pq_cq07h[11283:5460])
   );
 
   ooe_rcupl #(.NS(4)) u_rcupl (

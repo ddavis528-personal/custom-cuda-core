@@ -88,10 +88,7 @@ module ooe_rs #(
   parameter int NR = 30,                 // RCU-class entries, [0, NR)
   parameter int A  = 4,                  // allocation ports per class (CCV_ISSUE_WIDTH)
   parameter int NC = 4,                  // completions a cycle (ccv_miu_ooe_cmpl's rate)
-  parameter int PW = 1,                  // payload bits an entry holds for its issue (RA-39 (c))
-  parameter int PT = 0,                  // 1: the payload's top bits are its ROB tag (ooe_ent_t's), this module's to write
-  parameter int LW = 1,                  // its lead slice's bits (RA-31; OA's rev 343, (A))
-  parameter int K  = 9,                  // issue slots (CCV_ISSUE_RESOURCES: S0-S3, P0-P3, R)
+  parameter int PT = 0,                  // 1: the payload carries the ROB tag: export the staged tags (ooe_rspay)
   parameter int SA = 4,                  // ROB slots (CCV_TIER1_WARPS), one ooe_rob_w each
   parameter int D  = 36,                 // entries a slot's ROB (CCV_P_ROB_DEPTH)
   localparam int P  = 2 * A,             // ports: RCU's 0..A-1, then MIU's
@@ -103,6 +100,7 @@ module ooe_rs #(
   localparam int TW = LSA + LR,          // a port's tag from rename: {slot, rank}
   localparam int TG = LSA + LD,          // a ROB entry: {slot, index}
   localparam int TS = LSA + D,           // a port's staged tag: {slot, entry one-hot}
+  localparam int NM = N - NR,            // MIU-class entries, [NR, N)
   localparam int LRF = $clog2(NR + 1),   // a class's late free count (TI-19)
   localparam int LMF = $clog2(N - NR + 1)
 ) (
@@ -141,21 +139,14 @@ module ooe_rs #(
   input  logic [SA*D-1:0]  alo_cq01h,
   input  logic [SA-1:0]    sq_e_cq00h,
   input  logic [SA*D-1:0]  sqm_cq01h,
-  // The payload (RA-39 (c)): each port's, a cycle after its request
-  // (OA-643 (A)), and its issue slot with the request, one-hot (the
-  // footprint's lowest resource: an RCU entry's S0-S3 or R, an MIU
-  // entry's P0-P3).
-  input  logic [P*PW-1:0]  pay_cq02h,
-  input  logic [P*LW-1:0]  lead_cq01h,   // and its lead slice (RA-31's static fields)
-  input  logic [P*K-1:0]   home_cq01h,
   input  logic             gnt_l_cq01h,  // ooe_sched's grant register may change at the next edge
-  // The entries ooe_rcupl and ooe_mempl read (OA 435 (2)(3)), from this
-  // module's flops: each one's home slot, lead slice and payload. They read
-  // them through ooe_sched's grant register and their own late copy of it
-  // (ooe_rsread), beside their registers.
-  output logic [N*K-1:0]   hq_cq02h,     // entry e's home slot, one-hot
-  output logic [N*LW-1:0]  lq_cq02h,     // its lead slice
-  output logic [N*PW-1:0]  pq_cq02h,     // its payload
+  // The payload's write is ooe_rspay's, a unit per class (OA 669 (1)): the
+  // pick register (gsm_cq02h) and the staged tags (tst_cq02h), each class's
+  // as a kept copy, from which it builds this module's grant (lgp).
+  output logic [A*(A+1)*NR-1:0]     pkr_o_cq02h,
+  output logic [A*(A+1)*NM-1:0]     pkm_o_cq02h,
+  output logic [A*TS-1:0]           tsr_o_cq02h,
+  output logic [A*TS-1:0]           tsm_o_cq02h,
   output logic [P-1:0]     gnt_v_cq03h,  // port p was granted, at the last edge
   output logic [P*W-1:0]   gnt_idx_cq03h, // port p's entry
   output logic [N-1:0]     valid_out_cq02h, // the valid bits (a copy for the outputs)
@@ -617,6 +608,23 @@ module ooe_rs #(
       end
     end
   end
+  // ooe_rspay's copy of the pick register, each class's ports and rows
+  // (OA 669 (1)), clocked as it is.
+  (* keep *) logic [A*(A+1)*NR-1:0]     pkr_cq02h;
+  (* keep *) logic [A*(A+1)*NM-1:0]     pkm_cq02h;
+  always_ff @(posedge ooe_core_clk) begin
+    if (rst_r01h) begin
+      pkr_cq02h <= '0;
+      pkm_cq02h <= '0;
+    end else if (pk_en_cq02h)
+      for (int r = 0; r < A; r++)
+        for (int m = 0; m < A + 1; m++) begin
+          pkr_cq02h[(r * (A + 1) + m) * NR +: NR]           <= gsm_nx_cq02h[(r * (A + 1) + m) * N +: NR];
+          pkm_cq02h[(r * (A + 1) + m) * NM +: NM]           <= gsm_nx_cq02h[((A + r) * (A + 1) + m) * N + NR +: NM];
+        end
+  end
+  assign pkr_o_cq02h = pkr_cq02h;
+  assign pkm_o_cq02h = pkm_cq02h;
   // The allocate cycle: each class's last grant count m, one-hot, from the
   // last edge's request (lgv; a class's requests are its low ports), then
   // each port's slot and the slots, muxed.
@@ -864,18 +872,11 @@ module ooe_rs #(
     end
   end
 
-  // -- Payload and issue (RA-39 (c); OOE microarchitecture, Payload read) ---
-  // Each port's slot and lead are staged at its allocation, on its
-  // request lead, and written into the entry at the next edge through the
-  // last edge's grant (lg), one entry's flops at a time: both enables are
-  // this module's own flops (CG-5). The payload arrives a cycle after its
-  // request (OA-643 (A)), already in the stage's frame, and is written by
-  // the same grant at the same edge. The entry is first read the cycle
-  // after its first grant registers, which is no sooner than that write
-  // (pay_landed). The free leaves them as they are: payload, read only
-  // through a grant of a valid entry.
-  logic [P*LW-1:0] lst_cq02h;
-  logic [P*K-1:0]  hst_cq02h;
+  // -- Each entry's ROB entry (piece (a), OA 642; piece (g)) -----------------
+  // The payload, its lead slice and its home slot are ooe_rspay's (OA 669
+  // (1)), written at the edge after the grant, as the ROB entry is here.
+  // The entry is first read the cycle after its first grant registers,
+  // which is no sooner than that write (pay_landed).
   // Each port's ROB entry, one-hot: its slot's base rotated by its rank (a
   // mux of A rotations, wiring each), so no adder before the flop. tg
   // leaves rename's stage register (arrival 0.0, its required).
@@ -915,11 +916,19 @@ module ooe_rs #(
     end
   always_ff @(posedge ooe_core_clk)
     for (int p = 0; p < P; p++)
-      if (req_en_cq01h[p]) begin
-        lst_cq02h[p * LW +: LW] <= lead_cq01h[p * LW +: LW];
-        hst_cq02h[p * K +: K]   <= home_cq01h[p * K +: K];
-        tst_cq02h[p * TS +: TS] <= tgi_cq01h[p * TS +: TS];
-      end
+      if (req_en_cq01h[p]) tst_cq02h[p * TS +: TS] <= tgi_cq01h[p * TS +: TS];
+  // ooe_rspay's copies: the staged tags (PT) and, below, the pick register.
+  if (PT != 0) begin : g_tsc
+    (* keep *) logic [P*TS-1:0] tsc_cq02h;
+    always_ff @(posedge ooe_core_clk)
+      for (int p = 0; p < P; p++)
+        if (req_en_cq01h[p]) tsc_cq02h[p * TS +: TS] <= tgi_cq01h[p * TS +: TS];
+    assign tsr_o_cq02h = tsc_cq02h[0 +: A * TS];
+    assign tsm_o_cq02h = tsc_cq02h[A * TS +: A * TS];
+  end else begin : g_ntsc
+    assign tsr_o_cq02h = '0;
+    assign tsm_o_cq02h = '0;
+  end
   // The payload's own flopped reset (RST-1): rst_r01h's loads are the
   // module's widest net, on its worst path.
   (* keep *) logic p_rst_r01h;
@@ -936,39 +945,19 @@ module ooe_rs #(
     pw_en_cq02h = '0;
     for (int q = 0; q < P; q++) pw_en_cq02h = pw_en_cq02h | lgp_cq02h[q * N +: N];
   end
-  logic [N*PW-1:0] pd_cq02h;
-  logic [N*LW-1:0] ld_cq02h;
-  logic [N*K-1:0]  hd_cq02h;
   logic [N*TG-1:0] td_cq02h;
   always_comb
     for (int i = 0; i < N; i++) begin
-      pd_cq02h[i * PW +: PW] = '0;
-      ld_cq02h[i * LW +: LW] = '0;
-      hd_cq02h[i * K +: K]   = '0;
       td_cq02h[i * TG +: TG] = '0;
       for (int p = 0; p < P; p++)
-        if (lgp_cq02h[p * N + i]) begin
-          pd_cq02h[i * PW +: PW] = pd_cq02h[i * PW +: PW] | pay_cq02h[p * PW +: PW];
-          ld_cq02h[i * LW +: LW] = ld_cq02h[i * LW +: LW] | lst_cq02h[p * LW +: LW];
-          hd_cq02h[i * K +: K]   = hd_cq02h[i * K +: K] | hst_cq02h[p * K +: K];
-          td_cq02h[i * TG +: TG] = td_cq02h[i * TG +: TG] | tgx_cq02h[p * TG +: TG];
-        end
-      // ooe_ent_t's rob tag is the entry's ROB entry, {slot, index}, which
-      // rename does not know (it names the slot and rank, tg): written
-      // here from the store's own (piece (a), OA 642).
-      if (PT != 0) pd_cq02h[i * PW + PW - TG +: TG] = td_cq02h[i * TG +: TG];
+        if (lgp_cq02h[p * N + i]) td_cq02h[i * TG +: TG] = td_cq02h[i * TG +: TG] | tgx_cq02h[p * TG +: TG];
     end
-  // Each entry's ROB entry, written with its payload; payload, read only
-  // while the entry is valid.
+  // Each entry's ROB entry, written as its payload is (ooe_rspay); payload,
+  // read only while the entry is valid.
   logic [N*TG-1:0] tq_cq02h;
   always_ff @(posedge ooe_core_clk)
     for (int i = 0; i < N; i++)
-      if (pw_en_cq02h[i]) begin
-        pq_cq02h[i * PW +: PW] <= pd_cq02h[i * PW +: PW];
-        lq_cq02h[i * LW +: LW] <= ld_cq02h[i * LW +: LW];
-        hq_cq02h[i * K +: K]   <= hd_cq02h[i * K +: K];
-        tq_cq02h[i * TG +: TG] <= td_cq02h[i * TG +: TG];
-      end
+      if (pw_en_cq02h[i]) tq_cq02h[i * TG +: TG] <= td_cq02h[i * TG +: TG];
 
   // -- The squash's decode (piece (g), OA 631/632) -----------------------------
   // The squash's register, a cycle behind ooe_rob_w's (sqm_o, clocked on
@@ -1093,19 +1082,7 @@ module ooe_rs #(
   // ooe_sched's request register; trio_tb holds it, rs_tb's control
   // first-cycle-issue breaks it).
   `CCV_ASSERT(pay_landed, !iss_en_cq02h || (gnt_cq01h & lga_cq02h) == '0)
-  // A granted entry has one slot, and no two grants share one (V-60).
-  logic slot_ok_cq02h;
-  always_comb begin
-    logic [K-1:0] seen;
-    slot_ok_cq02h = 1'b1;
-    seen = '0;
-    for (int e = 0; e < N; e++)
-      if (gnt_cq01h[e]) begin
-        if (!$onehot(hq_cq02h[e * K +: K]) || (seen & hq_cq02h[e * K +: K]) != '0) slot_ok_cq02h = 1'b0;
-        seen = seen | hq_cq02h[e * K +: K];
-      end
-  end
-  `CCV_ASSERT(slot_onehot, !iss_en_cq02h || slot_ok_cq02h)
+  // A granted entry's slot is ooe_rspay's check (slot_onehot).
 
   // Local clock gating (docs/rtl-coding-style.md). A class's state, its
   // valid bits, rows, line selects, prod bits and column flags, changes
@@ -1195,20 +1172,15 @@ module ooe_rs #(
   // keeps it apart from emp, whose paths are the confirmation's).
   assign emp_o_cq02h = {~emx_cq02h, {NR{1'b1}}};
   `CCV_ASSERT(emp_copy, ((~emx_cq02h ^ emp_cq02h[N-1:NR]) & valid_cq02h[N-1:NR]) == '0)   // on valid rows: neither has a reset
-  // Each entry's ROB slot: the payload's tag where it carries one (PT),
-  // else the squash's store.
+  // Each entry's ROB slot, the squash's store's: the output's own copy of
+  // its slot (NGD-7: tq_cq02h also starts the squash decode, 14.4 NGD past
+  // the output's 12), held inverted so synthesis keeps it apart from
+  // tq_cq02h.
   for (genvar i = 0; i < N; i++) begin : g_slot
-    if (PT != 0) begin : g_pt
-      assign slot_o_cq02h[i * LSA +: LSA] = pq_cq02h[i * PW + PW - TG + LD +: LSA];
-    end else begin : g_tq
-      // The output's own copy of the store's slot (NGD-7: tq_cq02h also
-      // starts the squash decode, 14.4 NGD past the output's 12), held
-      // inverted so synthesis keeps it apart from tq_cq02h.
-      (* keep *) logic [LSA-1:0] tso_n_cq02h;
-      always_ff @(posedge ooe_core_clk)
-        if (pw_en_cq02h[i]) tso_n_cq02h <= ~td_cq02h[i * TG + LD +: LSA];
-      assign slot_o_cq02h[i * LSA +: LSA] = ~tso_n_cq02h;
-    end
+    (* keep *) logic [LSA-1:0] tso_n_cq02h;
+    always_ff @(posedge ooe_core_clk)
+      if (pw_en_cq02h[i]) tso_n_cq02h <= ~td_cq02h[i * TG + LD +: LSA];
+    assign slot_o_cq02h[i * LSA +: LSA] = ~tso_n_cq02h;
   end
   assign alloc_o_cq01h = |req_en_cq01h;
 
@@ -1278,7 +1250,10 @@ module ooe_rs #(
     for (int g = 0; g < GM; g++)
       pcm_nx_cq02h[g * CW +: CW] = CW'(pcnt(conf_cq02h, NR + g * GC, (NR + g * GC + GC < N) ? NR + g * GC + GC : N));
   end
-  assign ps_en_cq02h = (|ce_oc_cq02h) | sq_en_cq01h | sqdr_en_cq02h | psv_cq02h;
+  // Clocked on a confirmation's lead (cf_en: every confirmation's, free_led),
+  // a squash's, and an edge after to clear. Issued & empty (ce_oc) clocked it
+  // on every entry waiting for its final bit (CG-3, 48% in medium).
+  assign ps_en_cq02h = (|cf_en_cq03h) | sq_en_cq01h | sqdr_en_cq02h | psv_cq02h;
   `CCV_ASSERT(late_led, ps_en_cq02h || (lf_cq02h == '0 && conf_cq02h == '0))
   always_ff @(posedge ooe_core_clk) begin
     if (rst_r01h) begin

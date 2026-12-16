@@ -77,7 +77,7 @@
 // and dumps the VCD its clock-gating unit measures, checking as ever.
 // Usage: rs_tb [seeds] | rs_tb --cg <scenario> <vcd>
 //===----------------------------------------------------------------------===//
-#include "Vooe_rs.h"
+#include "Vooe_rs_tb.h"
 #include "verilated.h"
 #include "cg_trace.h"
 #include "ooe_core.h"
@@ -119,7 +119,7 @@ constexpr unsigned W = bits(N), LSA = SA > 1 ? bits(SA) : 1, LD = bits(D), LR = 
 constexpr unsigned MT = 6;   // the model's rob_tag index bits (ccv::prov::kWRobIdx)
 
 std::unique_ptr<VerilatedContext> ctx;
-std::unique_ptr<Vooe_rs> dut;
+std::unique_ptr<Vooe_rs_tb> dut;
 std::string control;
 // Each port's payload, driven a cycle after its request (OA-643 (A)).
 std::vector<uint8_t> pay_pend;
@@ -591,7 +591,7 @@ int main(int argc, char **argv) {
   ctx->commandArgs(argc, argv);
   std::string vcd;
   if (cg.parse(argc, argv, vcd)) CgRun::prepare(*ctx);
-  dut = std::make_unique<Vooe_rs>(ctx.get());
+  dut = std::make_unique<Vooe_rs_tb>(ctx.get());
 #ifdef RS_CHECK   // the CCV_CHECK_RS build (run-rtl.sh) has the control port; check-cg's has not
   // free1 (OA 650): allocation at free+1; ooe_rs's free2 must fire.
   dut->ctl_free1 = control == "free1";

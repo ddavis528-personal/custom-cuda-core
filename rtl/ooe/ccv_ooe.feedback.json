@@ -672,6 +672,54 @@
    "why": "slot s's exit has retired: a demote is refused (demote_xr_race at lag 6), from the four ROBs, writers most significant first; ret, held_rob and xr at lag 6, one edge, so held never clears before ret (OA 639, re OI-354): slot_tb's xr-late is its control",
    "offset": 0,
    "lag": 6
+  },
+  "u_dqpl.flush_cq01h": {
+   "from": [
+    "u_rob3.sq_o_cq02h",
+    "u_rob2.sq_o_cq02h",
+    "u_rob1.sq_o_cq02h",
+    "u_rob0.sq_o_cq02h"
+   ],
+   "ahead": 5,
+   "loop": [
+    "u_dqpl",
+    "u_rob0"
+   ],
+   "assert": [
+    "no_deq_while_flushing"
+   ],
+   "control": [
+    "drop-flush"
+   ],
+   "by": "OA",
+   "why": "each payload slice clears its heads on the same flush as ooe_decq (OA 671, signing OI-392): a copy of u_decq.flush_cq01h's entry, whose control is decq_tb's drop-flush",
+   "offset": 0,
+   "lag": 5,
+   "date": "2026-12-16"
+  },
+  "u_dqpf.flush_cq01h": {
+   "from": [
+    "u_rob3.sq_o_cq02h",
+    "u_rob2.sq_o_cq02h",
+    "u_rob1.sq_o_cq02h",
+    "u_rob0.sq_o_cq02h"
+   ],
+   "ahead": 5,
+   "loop": [
+    "u_dqpf",
+    "u_rob0"
+   ],
+   "assert": [
+    "no_deq_while_flushing"
+   ],
+   "control": [
+    "drop-flush"
+   ],
+   "by": "OA",
+   "why": "each payload slice clears its heads on the same flush as ooe_decq (OA 671, signing OI-392): a copy of u_decq.flush_cq01h's entry, whose control is decq_tb's drop-flush",
+   "offset": 0,
+   "lag": 5,
+   "date": "2026-12-16"
   }
  }
 }

@@ -12,6 +12,18 @@
       "by": "OA",
       "date": "2026-10-23",
       "why": "the state registers' clock enable: an entry confirming at this edge, its lead registered from the state at the last (OA's response OI-72, rev 205)"
+    },
+    "ps_en_cq02h": {
+      "from": {
+        "cf_en_cq03h": 1
+      },
+      "loop": [
+        "plr_cq02h",
+        "cf_en_cq03h"
+      ],
+      "by": "OA",
+      "date": "2026-12-16",
+      "why": "the late counts' clock enable reads the confirmation lead registered from the stage-02 state (OA 671, signing OI-392; the same form as fl_cq01h's, OI-72)"
     }
   }
 }

@@ -145,7 +145,20 @@ module ooe_trio #(
   // The payload a cycle after its request (OA-643 (A)), as rename sends it.
   logic [P*PW-1:0] pay_cq02h;
   always_ff @(posedge ooe_core_clk) pay_cq02h <= pay_cq01h;
-  ooe_rs #(.N(N), .NR(NR), .A(A), .NC(NC), .PW(PW), .LW(LW), .K(K)) u_rs (
+  // ooe_rs's payload is ooe_rspay's, a unit per class (OA 669 (1)).
+  logic [A*(A+1)*NR-1:0]     rs_pkr;
+  logic [A*(A+1)*(N - NR)-1:0] rs_pkm;
+  ooe_rspay #(.NE(NR), .A(A), .PW(PW), .LW(LW), .K(K)) u_rspr (
+    .ooe_core_clk, .ooe_rst_r00h, .req_l_cq00h(req_l_cq00h[0 +: A]), .req_cq01h(req_cq01h[0 +: A]),
+    .pk_cq02h(rs_pkr), .tst_cq02h('0), .pay_cq02h(pay_cq02h[0 +: A * PW]), .lead_cq01h(lead_cq01h[0 +: A * LW]),
+    .home_cq01h(home_cq01h[0 +: A * K]), .gnt_l_cq01h(gnt_l), .gnt_cq01h(grant_cq04h[0 +: NR]),
+    .hq_cq02h(rs_hq[0 +: NR * K]), .lq_cq02h(rs_lq[0 +: NR * LW]), .pq_cq02h(rs_pq[0 +: NR * PW]));
+  ooe_rspay #(.NE(N - NR), .A(A), .PW(PW), .LW(LW), .K(K)) u_rspm (
+    .ooe_core_clk, .ooe_rst_r00h, .req_l_cq00h(req_l_cq00h[A +: A]), .req_cq01h(req_cq01h[A +: A]),
+    .pk_cq02h(rs_pkm), .tst_cq02h('0), .pay_cq02h(pay_cq02h[A * PW +: A * PW]), .lead_cq01h(lead_cq01h[A * LW +: A * LW]),
+    .home_cq01h(home_cq01h[A * K +: A * K]), .gnt_l_cq01h(gnt_l), .gnt_cq01h(grant_cq04h[NR +: N - NR]),
+    .hq_cq02h(rs_hq[NR * K +: (N - NR) * K]), .lq_cq02h(rs_lq[NR * LW +: (N - NR) * LW]), .pq_cq02h(rs_pq[NR * PW +: (N - NR) * PW]));
+  ooe_rs #(.N(N), .NR(NR), .A(A), .NC(NC)) u_rs (
     .ooe_core_clk(ooe_core_clk), .ooe_rst_r00h(ooe_rst_r00h),
     .req_l_cq00h(req_l_cq00h), .req_cq01h(req_cq01h), .row_prod_cq01h(row_prod_cq01h),
     .akind_cq01h(akind_cq01h), .acls_cq01h(acls_cq01h),
@@ -158,8 +171,7 @@ module ooe_trio #(
     .gnt_v_cq03h(gnt_v_cq03h), .gnt_idx_cq03h(gnt_idx_cq03h), .valid_out_cq02h(valid_cq02h),
     .dep_cq02h(dep_cq02h), .code_cq02h(code), .prod_o_cq02h(prod_o), .hcol_cq02h(hcol),
     .kind_o_cq02h(kind_w), .cls_o_cq02h(cls_w),
-    .pay_cq02h(pay_cq02h), .lead_cq01h(lead_cq01h), .home_cq01h(home_cq01h), .gnt_l_cq01h(gnt_l),
-    .hq_cq02h(rs_hq), .lq_cq02h(rs_lq), .pq_cq02h(rs_pq),
+    .gnt_l_cq01h(gnt_l), .pkr_o_cq02h(rs_pkr), .pkm_o_cq02h(rs_pkm), .tsr_o_cq02h(), .tsm_o_cq02h(),
     .tg_cq01h('0), .alo_cq01h('0), .sq_e_cq00h('0), .sqm_cq01h('0),   // no squash decode: rs_tb's
     .sqf_o_cq02h(rs_sqf_nc), .sqf_l_cq01h(rs_sqfl_nc),
     .cn_o_cq02h(cn_cq02h), .cy_o_cq02h(cy_cq02h), .flr_o_cq02h(flr_cq02h), .flm_o_cq02h(flm_cq02h),
