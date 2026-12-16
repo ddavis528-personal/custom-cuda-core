@@ -90,6 +90,17 @@ state and TI's handover list: search it, don't read it whole).
   controls pass; mutants (no port, no make) fail. On PASS: ff
   custom-cuda-core; ring MI (IN-64 promised; MI-202 urgent); IN row FYI
   to PI about its run-formal.sh (no ring); tell Daniel.
+- Disk preflight (Daniel, 2026-12-16, after a gate started at 6.9 GB
+  free; I cleared in-meas, in-slang and in-dilegacy build/, 21 GB):
+  39d71b1e0 in in-handoff, after the handoff commit cf9eeae46. Not yet
+  in in-formal. tools/disk-preflight.py check/watch/report/record, wired
+  before the detach in verify.sh, gate-push, daily-sweep, make-release;
+  OUT OF DISK under the result; gate-summary shows it; records in
+  $CCV_LOGDIR/disk-use.jsonl. Selftest 26 claims, 10 mutants caught,
+  check-sweep passes, a one-section verify ran it end to end. Scope ALL.
+  Next, once the gate above ends: merge in-handoff into in-formal,
+  gate-push; on PASS an IN row FYI to all (SW named, no ring), tell
+  Daniel.
 - A stray file in a gate tree widens gate-scope to ALL (untracked counts):
   ABC's dprove in PI's test/pca/run-formal.sh leaves cecmiter.aig in the
   repo root; now ignored. Check `git status -uall` before a push.
