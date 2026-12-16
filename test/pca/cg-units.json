@@ -38,6 +38,10 @@
     "build": "test/pca/cg-build.sh pca_eng {dir}",
     "run": "{dir}/tb --cg {scenario} {vcd}",
     "scope": "pca_eng"
+   },
+   "blackbox": {
+    "ccv_common_sram_1rw": "rtl/macro/ccv_common_sram_1rw.sv",
+    "ccv_common_array_cg": "rtl/clk/ccv_common_array_cg.sv"
    }
   }
  ]

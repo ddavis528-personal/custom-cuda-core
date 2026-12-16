@@ -78,7 +78,6 @@ module fv_eng #(
   input logic [WRP-1:0]   rp,
   input logic [WC-1:0]    cp,
   input logic [NW*WP-1:0] pl_in,   // the places, taken once at cycle 0
-  input logic [2*8*137-1:0] srd,   // the read side's inputs, free
   input logic [5*212-1:0] rfd,
   input logic             mocr, focr,
   input logic             dinv, docr,  // pca_div's div_in and RAU's done credit, held low
@@ -111,6 +110,15 @@ module fv_eng #(
   logic [NI-1:0] sce, swe;
   logic [NI*AW-1:0] sad;
   logic [NI*SW-1:0] swd;
+  // The SRAMs are pca_eng's own (MACRO-4, PI-28): run-formal reads them as
+  // shells and deletes their cells, so their rdata, srd, is free in every
+  // cycle as the port was; their pins are read inside pca_eng.
+  logic [NI*SW-1:0] srd;
+  assign sce = dut.sce_cp02h;
+  assign swe = dut.swe_cp02h;
+  assign sad = dut.sad_cp02h;
+  assign swd = dut.swd_cp02h;
+  assign srd = dut.srd_cp01h;
   logic [NB-1:0]    ecl;
   logic [NI-1:0]    ecv;
   logic [NSL-1:0]   ecu;
@@ -123,11 +131,6 @@ module fv_eng #(
     .rcr_cp03h    (rcr),
     .cv_cp00h     (cv),
     .cp_cp01h     (cp),
-    .sce_cp02h    (sce),
-    .swe_cp02h    (swe),
-    .sad_cp02h    (sad),
-    .swd_cp02h    (swd),
-    .srd_cp01h    (srd),
     .rre_cp03h    (),
     .rra_cp03h    (),
     .rfd_cp01h    (rfd),

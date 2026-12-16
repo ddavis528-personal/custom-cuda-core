@@ -151,7 +151,8 @@ module pca_eng #(
   localparam int NSL  = WDAT / K,                                // slices, 8 a bank
   localparam int NB   = 2,                                       // banks
   localparam int NI   = NB * NSL,                                // SRAM instances, 16
-  localparam int AW   = 9,                                       // a bank's address, 264 words
+  localparam int SD   = 264,                                     // a bank's words (the partition)
+  localparam int AW   = $clog2(SD),                              // a bank's address, 9
   localparam int GW   = 8,                                       // warps per place group
   localparam int NG   = NW / GW,                                 // 4 groups
   // ccv_pca_fet_mig_t's width, field by field (as pca_div's)
@@ -175,13 +176,6 @@ module pca_eng #(
   input  logic [WC-1:0]        cp_cp01h,
   input  logic                 cw_cp00h,      // its wake
   output logic                 ccr_cp01h,
-  // Every SRAM instance's port, bank b's slice i at b x NSL + i, sampled at
-  // the decision's edge.
-  output logic [NI-1:0]        sce_cp02h,
-  output logic [NI-1:0]        swe_cp02h,
-  output logic [NI*AW-1:0]     sad_cp02h,
-  output logic [NI*SW-1:0]     swd_cp02h,
-  input  logic [NI*SW-1:0]     srd_cp01h,     // rdata, held from s+2
   // The divergence RFs' read (pca_div writes them)
   output logic [NRF-1:0]       rre_cp03h,
   output logic [NRF*WP-1:0]    rra_cp03h,
@@ -595,24 +589,25 @@ module pca_eng #(
   // The head may be written once its place is known (sk, which Q2's mark
   // sets as the command lands); its bank is sb, or pb under the mark.
   logic hk_cp02h, hb_cp02h;   // (g_dec)
-  // Its address: the slot's, or, the cycle Q2 marks it, the capture's place.
-  // Each slot's address is chosen before the head selects one (its row at
-  // the capture's place under the mark, else its own), so the selects are
-  // not in series (NGD-2 on sad).
+  // Its address: the slot's, or, the cycle Q2 marks it, the capture's place
+  // at the head's row. hpa is one-hot (a rotation of NS'(1)), so the head's
+  // row and its address are each one AND-OR over the slots, and the mark's
+  // address is raddr once, on the head's row, beside them: the capture's
+  // place fans out to one raddr, not one a slot (NGD-8 at the SRAMs' addr).
   logic [WR-1:0] hr_cp02h;
-  logic [NS*AW-1:0] hsl_cp02h;        // per slot, [j*AW +: AW]
+  logic [AW-1:0] hsl_cp02h;          // the head's own address
+  logic          hpm_cp02h;          // the head marked by Q2
   logic [AW-1:0] hsa_cp02h;
-  for (genvar j = 0; j < NS; j++) begin : g_hsl
-    assign hsl_cp02h[j*AW +: AW] = pmo_cp02h[j] ? raddr(cmp_cp02h, sr_cp02h[j*WR +: WR]) : sa_cp02h[j*AW +: AW];
-  end
   always_comb begin
     hr_cp02h  = '0;
-    hsa_cp02h = '0;
+    hsl_cp02h = '0;
     for (int j = 0; j < NS; j++) begin
       hr_cp02h  = hr_cp02h  | ({WR{hpa_cp02h[j]}} & sr_cp02h[j*WR +: WR]);
-      hsa_cp02h = hsa_cp02h | ({AW{hpa_cp02h[j]}} & hsl_cp02h[j*AW +: AW]);
+      hsl_cp02h = hsl_cp02h | ({AW{hpa_cp02h[j]}} & sa_cp02h[j*AW +: AW]);
     end
   end
+  assign hpm_cp02h = |(hpa_cp02h & pmo_cp02h);
+  assign hsa_cp02h = hpm_cp02h ? raddr(cmp_cp02h, hr_cp02h) : hsl_cp02h;
   logic [AW-1:0] ha_cp02h;
   assign ha_cp02h = ee_cp02h ? raddr(cpp_cp01h, rpr_cp01h) : hsa_cp02h;
   // A bank accessed last cycle is busy now (the macro's every-other-cycle).
@@ -644,6 +639,7 @@ module pca_eng #(
   assign dwc5_cp02h = {wc5o_cp02h, wc5_cp02h};
   logic [2*AW-1:0] drda_cp02h;
   logic [NB-1:0] dqb_cp02h;            // k 1's drdb but rdxo, from flops
+  logic [NB-1:0] phb_cp02h, peb_cp02h;  // k 1's head hit and ECC write, by bank
   for (genvar k = 0; k < 2; k++) begin : g_dec
     logic kbk_cp02h, khk_cp02h, khb_cp02h, kgo_cp02h;
     logic [NB-1:0] kdrdb_cp02h;      // this k's drdb
@@ -676,8 +672,32 @@ module pca_eng #(
 `else
     assign kgo_cp02h = khk_cp02h & !kbz_cp02h[khb_cp02h] & !kdrdb_cp02h[khb_cp02h];
 `endif
-    assign dgob_cp02h[k*NB +: NB] = {(kgo_cp02h & khb_cp02h) | (ee_cp02h & eb_cp01h),
-                            (kgo_cp02h & !khb_cp02h) | (ee_cp02h & !eb_cp01h)};
+    if (k == 0) begin : g_own_go
+      assign dgob_cp02h[0 +: NB] = {(kgo_cp02h & khb_cp02h) | (ee_cp02h & eb_cp01h),
+                                    (kgo_cp02h & !khb_cp02h) | (ee_cp02h & !eb_cp01h)};
+    end else begin : g_port_go
+      // The SRAM pins' copy, sliced by bank: each bank's head hit is one
+      // AND-OR over the slots, with no mux on the head's bank, so ce and we
+      // set up in time at the macro (NGD-8). eng_go_copy: the same as k 0's.
+      for (genvar b = 0; b < NB; b++) begin : g_pgo
+        // Flat: a mapped slot by its place's bank, else a ready one by its
+        // slot's bank (k 0's (skr | pm) & (pm ? pb : sb), as a sum of products;
+        // pm and skr are never both set, eng_pm_skr, so no ~pm term).
+        logic [NS-1:0] pbs_cp02h;    // the slots whose bank is b, and writable
+        assign pbs_cp02h = (pmo_cp02h & (pbo_cp02h ^ {NS{1'(b == 0)}})) |
+                           (skro_cp02h & (sbo_cp02h ^ {NS{1'(b == 0)}}));
+        assign phb_cp02h[b] = |(hpo_cp02h & ~sdk_cp02h & pbs_cp02h) & !kbbo_cp02h;
+        assign peb_cp02h[b] = ee_cp02h & (eb_cp01h == 1'(b));
+`ifdef CCV_MUT_ENG_NO_BUSY
+        assign dgob_cp02h[NB + b] = (phb_cp02h[b] & !drdb_cp02h[NB + b]) | peb_cp02h[b];
+`elsif CCV_MUT_ENG_Q2_LATE
+        assign dgob_cp02h[NB + b] = (phb_cp02h[b] & !(|(hpo_cp02h & pmo_cp02h)) & !dbz_cp02h[NB + b] &
+                                     !drdb_cp02h[NB + b]) | peb_cp02h[b];
+`else
+        assign dgob_cp02h[NB + b] = (phb_cp02h[b] & !dbz_cp02h[NB + b] & !drdb_cp02h[NB + b]) | peb_cp02h[b];
+`endif
+      end
+    end
     if (k == 0) begin : g_own
       assign hk_cp02h = khk_cp02h;
       assign hb_cp02h = khb_cp02h;
@@ -696,6 +716,12 @@ module pca_eng #(
     end
   end
 
+  // Every SRAM instance's pins, bank b's slice i at b x NSL + i, sampled at
+  // the decision's edge; rdata held from s+2.
+  logic [NI-1:0]    sce_cp02h, swe_cp02h;
+  logic [NI*AW-1:0] sad_cp02h;
+  logic [NI*SW-1:0] swd_cp02h;
+  logic [NI*SW-1:0] srd_cp01h;
   // The SRAM ports: the head's encoded row to every instance of its bank.
   logic [NSL*SW-1:0] wd0_cp02h, wd1_cp02h;
   always_comb begin
@@ -714,12 +740,47 @@ module pca_eng #(
   end
   for (genvar b = 0; b < NB; b++) begin : g_bank
     for (genvar i = 0; i < NSL; i++) begin : g_inst
+      // go | rd, with go's !rd absorbed: the shorter cone (NGD-8).
+`ifdef CCV_MUT_ENG_NO_BUSY
       assign sce_cp02h[b*NSL + i] = dgob_cp02h[NB + b] | drdb_cp02h[NB + b];
+`elsif CCV_MUT_ENG_Q2_LATE
+      assign sce_cp02h[b*NSL + i] = dgob_cp02h[NB + b] | drdb_cp02h[NB + b];
+`else
+      assign sce_cp02h[b*NSL + i] = (phb_cp02h[b] & !dbz_cp02h[NB + b]) | peb_cp02h[b] | drdb_cp02h[NB + b];
+`endif
       assign swe_cp02h[b*NSL + i] = dgob_cp02h[NB + b];
       assign sad_cp02h[(b*NSL + i)*AW +: AW] = rdxo_cp02h ? sqa_cp02h[b*AW +: AW] : ha_cp02h;
       assign swd_cp02h[(b*NSL + i)*SW +: SW] = ee_cp02h ? enc_cp01h[i*SW +: SW] :
                                                (b == 0) ? wd0_cp02h[i*SW +: SW] : wd1_cp02h[i*SW +: SW];
     end
+  end
+  // The SRAMs (MACRO-4; PI-28): one array gate a bank, clocking its NSL
+  // instances (k 8, floor 50%). It opens on the edge after a bank's access
+  // (bz: a read's data edge, a write's busy one) and whenever an access may
+  // be decided in this bank: a slot held whose bank is b (a write; the head
+  // is held, eng_mark_held) or the queue's head live with its next row in b
+  // (a read). Every term comes from the module's own flops (CG-5), within
+  // 8 NGD; it opens about 1.2x the bank's needed edges in medium. The
+  // BIST, repair and scan pins are left at their tie-offs (mission mode)
+  // until ccv_pca ports them up; test_en is tied off here, as DCU's.
+  logic [NB-1:0] acg_en_cp02h;
+  logic [NB-1:0] arr_clk;
+  for (genvar b = 0; b < NB; b++) begin : g_acg
+    logic [NS-1:0] swb_cp02h;        // the slots held whose bank is b
+    assign swb_cp02h = sv_cp02h & (((pm_cp02h & pb_cp02h) | (~pm_cp02h & sb_cp02h)) ^ {NS{1'(b == 0)}});
+    assign acg_en_cp02h[b] = bz_cp02h[b] | (|swb_cp02h) |
+                             (qv_cp02h[0] & !ue_stop_cp02h & (rbk_cp02h == 1'(b))) | ee_cp02h;
+    ccv_common_array_cg u_acg (.clk(pca_core_clk), .en(acg_en_cp02h[b]), .test_en(1'b0), .gclk(arr_clk[b]));
+    for (genvar i = 0; i < NSL; i++) begin : g_sram
+      ccv_common_sram_1rw #(.W(SW), .D(SD), .DATA_W(K), .ECC_K(K)) u_sram (
+        .clk   (arr_clk[b]),
+        .ce    (sce_cp02h[b*NSL + i]),
+        .we    (swe_cp02h[b*NSL + i]),
+        .addr  (sad_cp02h[(b*NSL + i)*AW +: AW]),
+        .wdata (swd_cp02h[(b*NSL + i)*SW +: SW]),
+        .rdata (srd_cp01h[(b*NSL + i)*SW +: SW]));
+    end
+    `CCV_ASSERT(eng_acg_ce, !(|sce_cp02h[b*NSL +: NSL]) || acg_en_cp02h[b])
   end
 
   // ---- The slots and their pointers ---------------------------------------
@@ -791,13 +852,19 @@ module pca_eng #(
       hpa_cp02h  <= {hpa_cp02h[NS-2:0], hpa_cp02h[NS-1]};
     end
   end
+  // The landing row's dead bit, |(rpo & dn), with c0 (the credit pulse's
+  // cone) taken last: rpo is one-hot, so ~c0h's bit is c0 at rpw == cpw
+  // (NGD-7: u_ccr's pulse is copied out to ccr and must reach sdk in 12).
+  logic ldd_cp02h;
+  assign ldd_cp02h = |(rpo_cp01h & (dm_cp02h | klm_cp01h)) & !(c0_cp01h & (rpw_cp01h == cpw_cp01h));
+  `CCV_ASSERT(eng_ldd, ldd_cp02h == |(rpo_cp01h & dn_cp02h))
   for (genvar j = 0; j < NS; j++) begin : g_slot
     // The dead bit: at the landing, the warp's in dn; then any kill of it.
     logic sdk_en_cp02h;
     assign sdk_en_cp02h = ld_cp02h[j] | kl_cp01h;
     always_ff @(posedge pca_core_clk) begin
       if (rst_r02h)          sdk_cp02h[j] <= 1'b0;
-      else if (sdk_en_cp02h) sdk_cp02h[j] <= ld_cp02h[j] ? |(rpo_cp01h & dn_cp02h) :
+      else if (sdk_en_cp02h) sdk_cp02h[j] <= ld_cp02h[j] ? ldd_cp02h :
                                                            sdk_cp02h[j] | |(klm_cp01h & (NW'(1) << sw_cp02h[j*WW +: WW]));
     end
     // The row: its data, warp and row behind its landing.
@@ -1166,8 +1233,11 @@ module pca_eng #(
   (* keep *) logic [NSL-1:0]   eu_q_cp03h;
   (* keep *) logic [AW-1:0]    er_q_cp03h;
   (* keep *) logic [NSL*R-1:0] es_q_cp03h;
+  // The payload is read only under a flag, and a flag is a lead with a
+  // nonzero syndrome (sec | ded is |syn), so it loads only on an error: on
+  // every lead it would change on half the reads (the row) and hold zeros.
   logic ep_en_cp02h;
-  assign ep_en_cp02h = |el_cp02h;
+  assign ep_en_cp02h = (|el_cp02h) & (|syn_cp02h);
   always_ff @(posedge pca_core_clk) begin
     if (ep_en_cp02h) begin
       eu_q_cp03h <= ded_cp02h;
@@ -2249,10 +2319,14 @@ module pca_eng #(
   `CCV_ASSERT(eng_wc5, wc5_cp02h == (wc_cp02h == 3'd5))
   // The ports' copies with a reset agree with their registers (the rest
   // load with theirs and are read only behind a valid that has a reset).
+  `CCV_ASSERT(eng_go_copy, dgob_cp02h[NB +: NB] == dgob_cp02h[0 +: NB])
   `CCV_ASSERT(eng_copies, (hpo_cp02h == hp_cp02h) && (pmo_cp02h == pm_cp02h) && (rno_cp02h == rn_cp02h))
   `CCV_ASSERT(eng_copies_rd, (qvo_cp02h == qv_cp02h[0]) && (ueso_cp02h == ue_stop_cp02h) &&
                              (b1oko_cp02h == b1ok_cp02h) && (rzo_cp02h == rz_cp02h) && (fpo_cp02h == fp_cp02h) &&
                              (fvqo_cp02h == fvq_cp02h) && (fnzo_cp02h == fnz_cp02h))
+  // Q2 marks only a slot not placed (ml: !rph; ms: !sk), so a mark and skr
+  // are never both set (the SRAM ports' bank match leans on it).
+  `CCV_ASSERT(eng_pm_skr, (pm_cp02h & skr_cp02h) == '0)
   `CCV_ASSERT(eng_copies_bz, (bzo_cp02h == bz_cp02h) && (skro_cp02h == skr_cp02h) && (wc5o_cp02h == wc5_cp02h))
   // The counters' copies of last cycle's send are its valids.
   `CCV_ASSERT(eng_copies_gs, (mgs_cp02h == mvq_cp02h) && (dgs_cp02h == pkv_cp02h))

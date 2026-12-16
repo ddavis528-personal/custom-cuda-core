@@ -73,6 +73,8 @@
 #include <vector>
 
 #include "Vpca_eng.h"
+#include "Vpca_eng___024root.h"
+#include "Vpca_eng_ccv_common_sram_1rw__pi1.h"
 #include "ccv_params.h"
 #include "secded.h"
 #include "verilated.h"
@@ -165,9 +167,13 @@ struct Bench {
   std::set<uint64_t> cg_mcr;
   uint64_t cg_mcr_last = 0;
   bool cg_mov = false;
-  // cg: the RF's words are random (no model writes them), and a write takes
-  // a single-bit flip one time in cg_flip, so the FET word and the
-  // corrected-error counts change as they would in use.
+  // cg: the RF's words are random (no model writes them). A write may take
+  // a single-bit flip one time in cg_flip, but check-cg replays the trace
+  // through the netlist with the macros' own view, fed only by pca_eng's
+  // ports, and a flip put into a macro's array is behind them: the replay
+  // would read the clean word and differ. So --cg runs with no flips (an
+  // SRAM upset is rare in use), and the ECC paths are proved by the value
+  // runs and fv_eng, not measured here.
   bool cg = false;
   unsigned cg_flip = 0;
   std::mt19937 cg_rng{11};
@@ -175,6 +181,14 @@ struct Bench {
   std::array<std::array<Word, 264>, kNI> mem{};
   std::array<std::deque<std::pair<uint64_t, Word>>, kNI> rdq;   // reads issued: cycle, word
   std::array<Word, kNI> rdat{};
+  // The SRAM macros inside pca_eng (MACRO-4, PI-28): the RTL's own arrays
+  // hold the words, and a write's flips are put into the macro's array the
+  // cycle after it lands, so the RTL reads what the model reads. The model's
+  // words stay the reference: a macro's rdata must equal them.
+  std::array<Vpca_eng_ccv_common_sram_1rw__pi1 *, kNI> mac{};
+  std::vector<std::pair<std::pair<unsigned, unsigned>, Word>> inj;   // (instance, address), word
+  std::array<bool, kNI> rd_seen{};
+  Vpca_eng___024root &R() { return *dut->rootp; }
   std::array<Bits, kPlaces> rf{};
   Bits rf_out{}, rf_next{};
   bool rf_rd = false;
@@ -314,6 +328,12 @@ struct Bench {
     ctx->commandArgs(g_argc, g_argv);
     if (vcd_path) ctx->traceEverOn(true);
     dut = std::make_unique<Vpca_eng>(ctx.get());
+#define CCV_MAC(b, i) mac[(b) * kNSL + (i)] = R().__PVT__pca_eng__DOT__g_acg__BRA__##b##__KET____DOT__g_sram__BRA__##i##__KET____DOT__u_sram;
+#define CCV_MACB(b) CCV_MAC(b, 0) CCV_MAC(b, 1) CCV_MAC(b, 2) CCV_MAC(b, 3) CCV_MAC(b, 4) CCV_MAC(b, 5) CCV_MAC(b, 6) CCV_MAC(b, 7)
+    CCV_MACB(0) CCV_MACB(1)
+#undef CCV_MACB
+#undef CCV_MAC
+    static_assert(kNI == 2 * 8, "the macro table names 2 banks of 8");
     if (vcd_path) {
       vcd = std::make_unique<VerilatedVcdC>();
       dut->trace(vcd.get(), 99);
@@ -461,14 +481,13 @@ struct Bench {
     for (unsigned i = 0; i < kNI; ++i) {
       while (!rdq[i].empty() && rdq[i].front().first + 2 <= cyc) {
         rdat[i] = rdq[i].front().second;
+        rd_seen[i] = true;
         rdq[i].pop_front();
       }
-      for (unsigned b = 0; b < kSW; ++b) {
-        const unsigned x = i * kSW + b;
-        if (rdat[i][b / 32] >> (b % 32) & 1u) dut->srd_cp01h[x / 32] |= 1u << (x % 32);
-        else dut->srd_cp01h[x / 32] &= ~(1u << (x % 32));
-      }
     }
+    for (const auto &e : inj)
+      for (unsigned l = 0; l < Word().size(); ++l) mac[e.first.first]->mem_q[e.first.second][l] = e.second[l];
+    inj.clear();
     if (rf_rd) rf_out = rf_next;
     rf_rd = false;
     for (unsigned b = 0; b < kNRF * kRFW; ++b) {
@@ -479,6 +498,13 @@ struct Bench {
   // The cycle's accesses, after its eval: a write stores its word with the
   // model's flips for it; a read queues its word; an RF read latches.
   void macrosOut(int64_t mt) {
+    for (unsigned i = 0; i < kNI; ++i) {
+      if (!rd_seen[i]) continue;
+      bool same = true;
+      for (unsigned b = 0; b < kSW; b += 32)
+        same = same && getBits(R().pca_eng__DOT__srd_cp01h, i * kSW + b, std::min(32u, kSW - b)) == rdat[i][b / 32];
+      chk("sram rdata vs model", same, 1);
+    }
     if (dut->fov_cp03h) focr_at.insert(cyc + 1 + cr_lag);
     if (dut->dov_cp03h) docr_at.insert(cyc + 1 + cr_lag);
     if (dut->eov_cp03h) eocr_at.insert(cyc + 1 + cr_lag);
@@ -490,12 +516,12 @@ struct Bench {
       if (cg_mov) cg_mcr.insert(cg_mcr_last = std::max(cyc + cg_lat, cg_mcr_last + 1));
     }
     for (unsigned i = 0; i < kNI; ++i) {
-      if (!(dut->sce_cp02h >> i & 1u)) continue;
-      const unsigned a = unsigned(getBits(dut->sad_cp02h, i * kAW, kAW));
+      if (!(R().pca_eng__DOT__sce_cp02h >> i & 1u)) continue;
+      const unsigned a = unsigned(getBits(R().pca_eng__DOT__sad_cp02h, i * kAW, kAW));
       if (a >= 264) continue;   // a bad address: the access check reports it
-      if (dut->swe_cp02h >> i & 1u) {
+      if (R().pca_eng__DOT__swe_cp02h >> i & 1u) {
         Word w{};
-        for (unsigned b = 0; b < kSW; b += 32) w[b / 32] = uint32_t(getBits(dut->swd_cp02h, i * kSW + b, std::min(32u, kSW - b)));
+        for (unsigned b = 0; b < kSW; b += 32) w[b / 32] = uint32_t(getBits(R().pca_eng__DOT__swd_cp02h, i * kSW + b, std::min(32u, kSW - b)));
         auto fi = mt >= 0 ? flips.find(uint64_t(mt)) : flips.end();
         if (fi != flips.end())
           for (unsigned x : fi->second)
@@ -505,6 +531,7 @@ struct Bench {
           w[x / 32] ^= 1u << (x % 32);
         }
         mem[i][a] = w;
+        inj.push_back({{i, a}, w});
       } else {
         rdq[i].emplace_back(cyc, mem[i][a]);
       }
@@ -539,24 +566,24 @@ struct Bench {
       const unsigned p = ri->second.place, r = ri->second.row, rb = rowIndex(p, r) & 1u;
       want_rce = 0xffu << (8 * rb);
       for (unsigned i = 0; i < kNSL; ++i)
-        chk("sram read addr", getBits(dut->sad_cp02h, (rb * kNSL + i) * kAW, kAW), sramAddr(p, r));
+        chk("sram read addr", getBits(R().pca_eng__DOT__sad_cp02h, (rb * kNSL + i) * kAW, kAW), sramAddr(p, r));
       rdi[t + 4] = {rb, sramAddr(p, r)};
       rd.erase(ri);
     }
     const uint32_t want_ce = we ? (0xffu << (8 * bank)) : 0;
-    chk("sram ce", dut->sce_cp02h, want_ce | want_rce);
-    chk("sram we", dut->swe_cp02h, want_ce);
+    chk("sram ce", R().pca_eng__DOT__sce_cp02h, want_ce | want_rce);
+    chk("sram we", R().pca_eng__DOT__swe_cp02h, want_ce);
     if (we) {
       const Row &d = data.at(t);
       for (unsigned i = 0; i < kNSL; ++i) {
         const unsigned inst = bank * kNSL + i;
-        chk("sram addr", getBits(dut->sad_cp02h, inst * kAW, kAW), addr);
+        chk("sram addr", getBits(R().pca_eng__DOT__sad_cp02h, inst * kAW, kAW), addr);
         ccv::skel::Bits slice(kK);
         for (unsigned l = 0; l < 4; ++l) slice.set(32 * l, 32, d[4 * i + l]);
         bool same = true;
-        for (unsigned l = 0; l < 4; ++l) same = same && getBits(dut->swd_cp02h, inst * kSW + 32 * l, 32) == d[4 * i + l];
+        for (unsigned l = 0; l < 4; ++l) same = same && getBits(R().pca_eng__DOT__swd_cp02h, inst * kSW + 32 * l, 32) == d[4 * i + l];
         chk("sram wdata", same, 1);
-        chk("sram check bits", getBits(dut->swd_cp02h, inst * kSW + kK, kR), ecc.encode(slice));
+        chk("sram check bits", getBits(R().pca_eng__DOT__swd_cp02h, inst * kSW + kK, kR), ecc.encode(slice));
       }
       wr.erase(wi);
       data.erase(t);
@@ -947,7 +974,7 @@ int runCg(const char *scen, const char *vcd) {
   const bool hi = s == "high";
   b.cg_lat = s == "idle" ? 0 : 4;
   b.cg = true;
-  b.cg_flip = s == "idle" ? 0 : 8;
+  b.cg_flip = 0;   // no flips under --cg: the replay cannot see them
   // Demoted warps, ready to restore from the cycle given; restores issued.
   std::deque<std::pair<uint64_t, Dm>> held;
   unsigned rs_issued = 0;

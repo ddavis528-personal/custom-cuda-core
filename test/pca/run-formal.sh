@@ -90,7 +90,12 @@ done
 #   (dprove) alone decides it.
 prove() {
   local name=$1 top=$2 defs=$3 target=$4; shift 4
-  local d="$B/$name" keep="" rd="" x f
+  local d="$B/$name" keep="" rd="" x f bb="" cut=""
+  # BBOX: macro files read as empty shells and their cells deleted before
+  # hierarchy -smtcheck (which refuses a blackbox cell), so what they drive is free in every cycle (setundef below):
+  # pca_eng's SRAMs (MACRO-4, PI-28), whose rdata is free as srd was.
+  for x in ${BBOX:-}; do bb="$bb --blackbox $x"; cut="$cut
+delete t:$(basename "$x" .sv)"; done
   local skip="chformal -assert -skip 2"; [ -n "${COMB:-}" ] && skip=""
   mkdir -p "$d"
   # A target must name an assertion that exists: one in a generate branch
@@ -100,19 +105,21 @@ chformal -assert -remove t:\$assert t:\$check %u c:*$target %d"
   if [ -f "$R/tools/ccv_slang.py" ]; then
     local sdefs=""
     for x in $defs; do sdefs="$sdefs -D $x"; done
-    rd=$(python3 "$R/tools/ccv_slang.py" --top "$top" $sdefs "$R/rtl/ccv_assert_pkg.sv" "$@")
+    rd=$(python3 "$R/tools/ccv_slang.py" --top "$top" $sdefs $bb "$R/rtl/ccv_assert_pkg.sv" "$@")
   else
     for f in "$R/rtl/ccv_assert_pkg.sv" "$@"; do
       rd="$rd
 read_verilog -sv -formal $(for x in $defs; do printf -- '-D%s ' "$x"; done)-I$R/rtl/include -I$R/rtl/generated $f"
     done
+    for x in ${BBOX:-}; do rd="$rd
+read_verilog -sv -lib -I$R/rtl/include -I$R/rtl/generated $x"; done
   fi
   # setundef -anyseq after opt -full: opt_muxtree marks a mux input it finds
   # never selected as x, which write_aiger refuses (pca_eng's tail, step
   # 3b). A free value there only widens the model, so a proof stays sound.
   cat >"$d/m.ys" <<YS
 $rd
-prep -top $top
+prep -top $top$cut
 hierarchy -smtcheck
 flatten
 $skip
@@ -206,12 +213,13 @@ done
 ENG=("$R/test/pca/fv_eng.sv" "$R/rtl/common/ccv_common_cr_dst.sv"
      "$R/rtl/common/ccv_common_cr_go.sv" "$R/rtl/common/ccv_common_cr_nxt.sv" "$R/rtl/common/ccv_common_secded_enc.sv"
      "$R/rtl/common/ccv_common_secded_syn.sv" "$R/rtl/common/ccv_common_secded_fix.sv" "$R/rtl/pca/pca_eng.sv")
+ENG_BB="$R/rtl/macro/ccv_common_sram_1rw.sv $R/rtl/clk/ccv_common_array_cg.sv"
 eproof() {    # name, target: must prove
-  local r; r=$(prove "eng_$1" fv_eng "" "$2" "${ENG[@]}")
+  local r; r=$(BBOX="$ENG_BB" prove "eng_$1" fv_eng "" "$2" "${ENG[@]}")
   if [ "${r%% *}" = proved ]; then say "pca_eng $1" "$r"; else say "pca_eng $1" "FAIL -- $r ($B/eng_$1)"; fail=1; fi
 }
 econtrol() {  # name, defines, target: must fail with a counterexample
-  local r; r=$(CTRL=1 prove "eng_$1" fv_eng "$2" "$3" "${ENG[@]}")
+  local r; r=$(CTRL=1 BBOX="$ENG_BB" prove "eng_$1" fv_eng "$2" "$3" "${ENG[@]}")
   case "$r" in
     cex*) say "pca_eng control $1" "caught ($3, frame ${r#cex })" ;;
     *)    say "pca_eng control $1" "NOT CAUGHT -- $r ($B/eng_$1)"; fail=1 ;;
@@ -237,7 +245,7 @@ done
 # each frame from the first decode on costs BMC a minute or more (about
 # 8 min to frame 16 alone).
 dproof() {    # name, target: must prove
-  local r; r=$(IND_F=7 IND_T=900 BMC_F=16 BMC_T=1800 prove "eng_$1" fv_eng "FV_READ" "$2" "${ENG[@]}")
+  local r; r=$(IND_F=7 IND_T=900 BMC_F=16 BMC_T=1800 BBOX="$ENG_BB" prove "eng_$1" fv_eng "FV_READ" "$2" "${ENG[@]}")
   if [ "${r%% *}" = proved ]; then say "pca_eng $1" "$r"; else say "pca_eng $1" "FAIL -- $r ($B/eng_$1)"; fail=1; fi
 }
 dproof dec _dec

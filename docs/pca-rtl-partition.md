@@ -18,6 +18,9 @@ Three rules decide the shape before anything else.
    own flops (rtl/macro/ccv_common_sram_1rw.sv, line 42), and so must an RF's
    `we` and `re`. Every PCA SRAM is 1RW, and in one cycle the restore's read
    and the demotion's write compete for it. The read goes first.
+   - The SRAMs themselves sit in that module too (MACRO-4, PI-28): a
+     macro's clock is the gclk of a `ccv_common_array_cg` in the module
+     that holds it, whose enable obeys CG-5 and CG-2 as a register's does.
    - So the read decision, the write decision and the bank-busy state must
      all sit in one module, and that module must hold every flop they read.
    - Every alternative crosses a module boundary inside a `ce` or `we` cone.
@@ -51,12 +54,14 @@ large single unit.
 
 | # | Module | Holds | Owns (output channels) | Receives (returns the credit) | Flops, approx. |
 | --- | --- | --- | --- | --- | --- |
-| 1 | pca_eng | receive buffer (4 slots, encoded at landing), the write decision, bank busy, context map, restore queue, next-restore register, restore tail, read decision, credit count and reservations, read pipe s+1..s+4, the SECDED decode (rdata flops at s+2, syndromes at s+3, the fix at s+4), skid, ue stop, kill state, dead mask, ack, done pends, the `ccv_pca_cru_err` sender, ECC event flops, clock enable, wakes | pca_rcu_mig, pca_fet_mig, pca_rau_mig_done, pca_cru_err, kill_ack; every SRAM's ce, we, addr and wdata; every RF's re and raddr | rcu_pca_mig, rau_pca_mig, kill (valid, mask, epoch); div_in from pca_div | ~11,500 |
+| 1 | pca_eng | receive buffer (4 slots, encoded at landing), the write decision, bank busy, context map, restore queue, next-restore register, restore tail, read decision, credit count and reservations, read pipe s+1..s+4, the SECDED decode (rdata flops at s+2, syndromes at s+3, the fix at s+4), skid, ue stop, kill state, dead mask, ack, done pends, the `ccv_pca_cru_err` sender, ECC event flops, clock enable, wakes; the 16 SRAMs, behind two array clock gates, one a bank | pca_rcu_mig, pca_fet_mig, pca_rau_mig_done, pca_cru_err, kill_ack; every RF's re and raddr | rcu_pca_mig, rau_pca_mig, kill (valid, mask, epoch); div_in from pca_div | ~11,500 |
 | 2 | pca_div | divergence staging, a direction-0 place table (its own copy), a dead mask (its own copy), the RF write | every RF's we, waddr and wdata; div_in to pca_eng | fet_pca_mig; rau_pca_mig and kill by wire beside pca_eng | 1,350 |
 | 3 | ccv_common_err (TI's, N = 16) | CE and UE counts, ERR_CTRL, the CSR star | csr_rsp, ce_alert to pca_eng | csr_req; the 16 instances' ce and ue events from pca_eng's flops | TI's unit |
 
-The parent, ccv_pca, only wires these three children with the 16 SRAMs and
-the 5 RFs. An input that two modules read (`rau_pca_mig`, the kill) fans out
+The parent, ccv_pca, only wires these three children with the 5 RFs.
+WA ruled on PI-28's RF half (option A): pca_div merges into pca_eng, one
+flat module that then holds the RFs and their write, and this section is
+rewritten with that merge. An input that two modules read (`rau_pca_mig`, the kill) fans out
 as a wire, and nothing sits between the children. PCA totals about 11.0k
 flops.
 
@@ -143,8 +148,11 @@ has 11,920 flops and its 2% holds 238 of 238.4: the pipe valids,
 counters, bank busy, the lead captures and the skid's enable flops
 ((4)).
 
-There are no SRAM or RF bits in pca_eng. Each SRAM is
-`ccv_common_sram_1rw` 264 × 137, with read data 2 cycles after `ce`.
+The 16 SRAMs are pca_eng's own instances (PI-28; MACRO-4), and the
+flop counts here leave out their bits. Each SRAM is
+`ccv_common_sram_1rw` 264 × 137, with read data 2 cycles after `ce`; its
+BIST, repair and scan pins are tied off until ccv_pca ports them up
+(params/bist.json). There are no RF bits in pca_eng.
 Each RF is `ccv_common_rf_1r1w` 31 × 212, with a 1-cycle read; pca_div
 is its only writer (RF 4's top 4 bits tied 0).
 
@@ -169,10 +177,10 @@ is its only writer (RF 4's top 4 bits tied 0).
 | pca_div busy | in | 1 | pca_div's flop, into the quiesced term | 0 / 7.5 |
 | kill_valid; mask, epoch | in | 1; 32, 2 | kill_valid captured ungated; mask and epoch behind it. Shared with pca_div. A kill is taken when its epoch differs from the last taken (kme), so a kill_valid on a gated edge is taken an enabled cycle late | 0 / 12 |
 | kill_ack, kill_ack_epoch | out | 1, 2 | flops | 0 / 12 |
-| SRAM ce, we (×16) | out | 1 | own flops through the read and write decisions (CG-5) | ~22.9: held at 12 a side, check-ngd catches a miss (Q9) |
-| SRAM addr (×16) | out | 9 | per-bank counter flop or slot L, 2:1 by the read decision | ~23.9, the same (Q9) |
-| SRAM wdata (×16) | out | 137 | AND-OR of the 4 slots by a registered one-hot per bank, (* keep *) per 64 bits | ~4 + SRAM_DATA_SETUP 8 |
-| SRAM rdata (×16) | in | 137 | launches at 23.7 | straight into the instance's flop |
+| SRAM ce, we (×16) | internal | 1 | own flops through the read and write decisions (CG-5) | ~22.9 to the macro's pin (Q9) |
+| SRAM addr (×16) | internal | 9 | per-bank counter flop or slot L, 2:1 by the read decision | ~23.9, the same (Q9) |
+| SRAM wdata (×16) | internal | 137 | AND-OR of the 4 slots by a registered one-hot per bank, (* keep *) per 64 bits | ~4 + SRAM_DATA_SETUP 8 |
+| SRAM rdata (×16) | internal | 137 | launches at 23.7 | straight into the instance's flop |
 | RF re, raddr (×5) | out | 1, 5 | an own flop of the row-0 read decision, at s+1 | RF margin 4 |
 | RF rdata (×5) | in | 212 | | into pca_fet_mig's payload flop |
 | div_in from pca_div | in | 1 + 5 | a flop, at L+2 (R7) | 0 / 12 |
@@ -216,6 +224,21 @@ wake, so a credit landing on a closed edge would be lost), the kill's
 pends and an epoch not yet taken, a pending ce_alert change, pca_div's
 busy flop (dbz) and the leads themselves. An input reaches its D only,
 which CG-5 allows. It rises two cycles after the model's idle.
+
+- **Arrays** (MACRO-4, PI-28). Each bank's 8 SRAMs share one
+  `ccv_common_array_cg`. With k 8 its DCGE floor is 50% a scenario
+  (docs/rtl-coding-style.md, MACRO-4: 75 - 25 (k - 1) / 7 for k up to 8,
+  `CCV_DCGE_ARRAY_MIN_PCT` from 8; DA, TI-615), and the gate clears 75%
+  all the same. Bank b's enable is its busy flop OR a held receive slot
+  whose bank is b OR the restore queue's head live (no ue stop) with its
+  next row in b: own flops only, within 8 NGD. A write's ce comes from the
+  head slot, which is held (`eng_mark_held`); a read's from the queue's
+  head in its bank; bank busy holds the gate open on the edge after either,
+  the read data's (DI-90). `eng_acg_ce` asserts that no ce sees a closed
+  gate, and the unit bench's lock-step SRAM check fails on a read whose
+  data edge was gated. Measured on the cg bench, per bank: never open in
+  idle, 85% medium, 97% high, no access on a closed edge (the first form,
+  any slot or the head in either bank, measured 67% medium).
 
 **(5) Reset.**
 - **Not reset.** The parked rows, the RF, the receive slots' data, the

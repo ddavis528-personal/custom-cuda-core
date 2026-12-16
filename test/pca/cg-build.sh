@@ -25,6 +25,8 @@ case "$unit" in
       "$PWD/rtl/common/ccv_common_cr_go.sv" "$PWD/rtl/common/ccv_common_cr_nxt.sv" \
       "$PWD/rtl/common/ccv_common_secded_enc.sv" "$PWD/rtl/common/ccv_common_secded_syn.sv" \
       "$PWD/rtl/common/ccv_common_secded_fix.sv" \
+      "$PWD/rtl/common/ccv_common_array_scan.sv" "$PWD/rtl/macro/ccv_common_sram_1rw.sv" \
+      "$PWD/rtl/ctech/sim/ccv_common_ctech_icg.sv" "$PWD/rtl/clk/ccv_common_array_cg.sv" \
       "$PWD/rtl/pca/pca_eng.sv" "$PWD/test/pca/eng_tb.cpp" -CFLAGS "-I$PWD/sim/skel" ;;
   *) echo "cg-build: no unit $unit" >&2; exit 2 ;;
 esac
