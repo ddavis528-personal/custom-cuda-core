@@ -44,6 +44,7 @@ module ccv_lane_w (
   ccv_lane u_blk (
     .core_clk(core_clk),
     .rst_n(rst_n),
+    .csr_valid(csr_valid),
     .csr_req(csr_req),
     .csr_rsp(csr_rsp),
     .csr_credit(csr_credit),

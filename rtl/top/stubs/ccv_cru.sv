@@ -47,6 +47,7 @@ module ccv_cru (
 `endif
   assign cru_twake_valid = '0;
   assign cru_twake_id = '0;
+  assign csr_valids = '0;
   assign csr_reqs = '0;
   assign csr_rsp = '0;
   assign csr_credit = '0;

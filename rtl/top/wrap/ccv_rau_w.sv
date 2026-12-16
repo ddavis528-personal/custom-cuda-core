@@ -169,6 +169,7 @@ module ccv_rau_w #(
     .cru_twake_valid(cru_twake_valid),
     .cru_twake_id(cru_twake_id),
     .rau_dcu_clr(rau_dcu_clr),
+    .csr_valid(csr_valid),
     .csr_req(csr_req),
     .csr_rsp(csr_rsp),
     .csr_credit(csr_credit),

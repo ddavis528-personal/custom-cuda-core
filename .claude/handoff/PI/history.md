@@ -64,3 +64,157 @@ row_gap_k, 3 tests; 37 pass; 11 stress runs clean in pca-try).
 4. RCU's kill terms and RI's interleave bench control (aff0a83f) are on
    ri-wa12, not main: clearing the dead mask is safe only by timing.
 5. CLAUDE.md has no start pointer for PI/WI; roadmap Part 0 predates RAU/PCA.
+
+## Open work before step 3b (moved from open-work.md word for word)
+
+### Open work, most urgent first
+0. Pushed bb86598b (push 3: Q2_EARLY, with_cmd, docs) after 7c753387
+   (SCOPED PASS 33/33): dbffdb9b DI-223's fix alone
+   (pca_stats counts a killed row's bank wait before its drop, under its
+   own command; re:DI-223 rev 50, DI notified), a7f75585 pca_eng's formal
+   proofs (test/pca/fv_eng.sv: shadow ring + 7 helpers h_*, all assertions
+   at once; 4 warps; prove() now tries ABC `fold; orpos; strash; ind -F 8`
+   and, if the step closes, `bmc3 -F 56` as the base, both or neither,
+   then PDR; job 98 s), 7c753387 rx on by default (CCV_PCA_RX=0 off),
+   bins kill_in_rx/row_with_cmd, MIN 57. re:PI-23 to WA (rev 49, notified):
+   (4) the ERR_ROW decode, suggested for the tab. Under way: push 3 =
+   scratchpad p-eng.patch + p-q2e-formal.patch (Q2_EARLY mutant, eng_tb
+   with_cmd, run-rtl wc >= 1, partition doc, econtrol q2_early on
+   write_after, caught at frame 6). Next: item 12 wake lead check
+   (pca_rcu_mig), then step 2 (SECDED decode). Scratch worktrees pca-try,
+   pca-m0, pca-a4, pca-dq, pca-comb, pca-rx2, pca-di: never commit there;
+   remove pca-di and pca-rx2 once push 3 is out.
+0a. NEXT: pca_eng's read step (task 18; partition doc section 6 re-planned
+   in efd8b5ef, unpushed): read/pipe/decode/skid/send in pca_eng, not a
+   module of its own (the decode's 104 ungated flops are pca_eng's 2%).
+   Model to mirror: pca_core.cpp takeCmd (dir 1, queue kQueue 3), readRow
+   (ue stop, R4b kv_late/kv_q, R5 t_cmd, FET gate on row 0, B1 read-ahead
+   avail + read_ahead > pipe + skid, bank turn, R9 guard), sendRows/sendRow
+   (skid head first, then s+4 row; a ue row as read if sent at once),
+   check() (per-slice flips), the FET send at s+2 (fet_can). Plan:
+   (1) pca-test --restore-trace: landings R/C plus credit returns (rcu
+   cred, fet_can) and expected events (reads B, sends S, FET F, ECC E);
+   no kill yet. (2) RTL: dir-1 capture into a queue of 3 + next-restore
+   register (warp, place, next row), read decision from flops (c, p, q 3-bit
+   counters, R3's less-one), per-bank next-address, pipe tags s+1..s+4,
+   rdata flops per instance at s+2 (one enable per bank), syndrome flops at
+   s+3, fix at s+4, ECC event flops, skid 2 x 1,034, cr_src for pca_rcu_mig
+   (FLOPPED 0, AVAIL COMB as rcu_mig's u_dm_src) and pca_fet_mig (RF read
+   at s+1, send s+2), ue stop. (3) eng_tb: behavioural SRAMs (rdata 2
+   cycles after ce), flip injection, RF model; mutants ECC_FIX_LATE,
+   SYN_BANK, a late-wake one (item 12) once the wake exists. (4) cg/ngd
+   units, then fv_eng: Q3 miter (bounded 24) + Q12 hold assertions.
+   Dones, the map's other half and the kill stay steps 4 and 5; the bench
+   ignores the model's dones until then.
+0b. IN-43 (IN rev 36, Daniel's CCV-L31: no wire/reg, declare then assign;
+   benches and packages may keep initial values): on IN's 76fbb8098 only
+   (origin/ccr-3b6f25a5-rzr9cy), not in a SWEEP yet. Once a SWEEP carries
+   it: tools/split-decl-init.py on rtl/pca + test/pca (41 entries: 31 + 10),
+   drop PI's rtl/v95-ratchet.json entries, fix CCV-L23 tags it flags,
+   rerun run-rtl, run-formal, cg/ngd units, gate-push, answer IN-43. Write
+   pca_eng in L31 style from the start. TI 783 closed PI-1/4/8/12 (PI rev 46).
+1. pca_div (WA's (C), rev 157; WA-36 withdrawn): rtl/pca/pca_div.sv with
+   test/pca/{div_tb.cpp, cg-build.sh, cg-units.json, run-rtl.sh, fv_div.sv,
+   run-formal.sh}; docs/pca-rtl-partition.md "As built". run-rtl: random
+   PASS with 8 bins, 32 model traces (pca-test --div-trace), control ahead,
+   mutants NO_CLEAR and DROP_KEEPS_CREDIT. check-cg and check-ngd pass on the
+   unit (13.6/9.0/11.2, Yosys 0.71). run-formal: 9 PDR proofs at full
+   params, 3 controls, 5 reach witnesses, on Yosys 0.71/ccv_slang (free
+   inputs are top ports, since slang ignores (* anyseq *) on a variable; a
+   target must name an existing assertion; a constant-folded one goes to
+   dprove; the reset flops start in reset by setattr init; the shadow
+   decides in pca_div's stage, so the invariant is plain equality). Model: 55 tests (R10 kill tests, divOpen/deadMask/mapPlace,
+   the trace writer). Next: PI-20 to IN (a gate section for run-rtl.sh;
+   map rtl/pca and test/pca in gate-scope). Then pca_eng (Q10 flop deltas;
+   Q12 assertions, mutant CCV_MUT_ECC_FIX_LATE; Q3's bmc-depth comment;
+   Q8's two-way agreement in the harness holding both; the busy port
+   dlead/dcap). WA rev 158 (re:PI-18, re:PI-19): pca_div final on (C);
+   PI-19 amended: CCV_RAU_MIG_MAX derives CCV_TIER1_WARPS (1 at CONC = 0),
+   CCV_PCA_RESTORE_QUEUE 3 with require QUEUE + 1 >= MIG_MAX (>=, not ==),
+   the two ORDER_SLACKs derived, require >= 0. Once TI adds them: the
+   model's static_assert (>=), kMigMax from the param, E14 check in the
+   model; pca_eng's elaboration assertion (>=) when pca_eng lands. R5 on by default when RI's control lands. MIN in
+   check-pca-unit 45 -> 55 on a push that runs ALL anyway.
+   Q3/Q9/Q15 scratch (never commit; reuse for rtl/pca):
+   - Q3: /home/user/pca-m0/scratch-q3 (pca_ecc_slice.sv, miter.sv, *.sby;
+     PATH=tools/shim). Data miter: ABC bmc3 -F 24 on sby's
+     model/design_aiger.aig (sby's abc-pdr wrapper crashes, KeyError
+     'asserts', after writing it; run yosys-abc by hand: read_aiger; fold;
+     strash; bmc3), -DENV_AS_GUARD. Hold assertion: cvc5 k-induction
+     depth 8 with invariant pend0 == (v3&~b3)|(v4&~b4).
+   - Q15: pca-m0 rtl/pca/pca_ecc_row.sv, test/pca/tb_cg_pca_ecc_row.sv,
+     test/pca/cg-units.json, test/pca/q15/*.stim (scratchpad
+     q15/extract.py). check-cg --unit pca_ecc_row: medium 87/93%, high
+     75.0/75.0%, random 100%.
+   - Q9: SRAM addr in-side 12.9, out-side 12.1 (estimate 11); RF addr 8.7,
+     rdata launch 15.2.
+2. COMB + restore-bound: done as 67b7c4e8 (in the same push as pca_div).
+   pca_stats.py now counts restore_bank_turn for a restore a ue stops
+   between two reads (the next row's waits up to the ue being known; the
+   model counted it, the script saw only reads). check-pca-stats PASS
+   (48 runs, 3 controls). pca-comb is scratch; remove when convenient.
+3. TI-784 (TI rev 774): PI-19's params landed on TI's 00efec2a (not yet in
+   a SWEEP): ccv::kRauMigMax (CCV_RAU_MIG_MAX, derives CCV_TIER1_WARPS = 4),
+   ccv::kPcaRestoreQueue (3, require QUEUE + 1 >= MIG_MAX), the two
+   ORDER_SLACKs (0, require >= 0), CCV_RAU_MIG_SKEW 2. Once a SWEEP carries
+   it: pca_core.h's kMigMax/kQueue -> the generated names, static_assert >=,
+   the E14 check in the model. TI-785 (rev 775): pca-interleave kernel
+   control landed (98709252, check-kernel.sh; stream, RAU model, latency
+   1000; --break prints RA-28 (b)'s CHECK). Answers PI-13; asks nothing.
+4. Watch IN: run-stats.sh in the gate (re:IN-21), and the SECDED proof
+   e93106e7 via a SWEEP (PI-8 (6)).
+5. pca-try is never committed from. Kill ack worst 7 in stats, 14 in the
+   unit tests at K=4, against 28.
+
+
+## Open work items 1-2 before the kill (steps 3b-1 and 3b-2, landed)
+
+## Open work, most urgent first
+1. Step 3b-1 of pca_eng (task 21; partition doc section 6, "Step 3b-1 ...
+   as built"), uncommitted in the scratch tree /home/user/pca-rd (never
+   commit there). It covers the warp map, the restore queue, the tail
+   (tc/twh/tu/tv/trd), the pick (pkh/pks/pkx/pko), u_dnxt1/u_dnxt0 with
+   dcr/dcr_rst, and the non-ue dones under R5 and R11.
+   - Files to copy into main: sim/pca/pca_core.h, pca_core.cpp,
+     pca_block.cpp, pca_test.cpp; rtl/pca/pca_eng.sv, pca_div.sv;
+     test/pca/eng_tb.cpp, div_tb.cpp, fv_div.sv, fv_eng.sv, run-rtl.sh,
+     run-formal.sh; docs/pca-rtl-partition.md. Then commit and gate-push.
+   - Model: Config::r11 (CCV_PCA_R11). A demotion closed by its row-16
+     write in cycle W pends its done at W+1. The bins done_restore_first
+     and done_two_demotions; kRandR11 32; 'O' records; the directed traces
+     done_order, done_two and done_two_lo.
+   - RTL: div_in ports dinv/dinw/dinh_cp01h from pca_div (dinh_cp03h, one
+     hot, enabled by csh_cp02h, a (* keep *) flop copy of cs: CG-5 6.3 NGD
+     where the write enable was 8.8). The mutants are DIV_LATE and
+     DONE_ORDER.
+   - Formal: run-formal does `setundef -anyseq` after `opt -full`.
+     fv_eng assumes a warp's row 16 lands once (r16s), because with div_in
+     low a demotion never closes. h_map is the induction helper (the map,
+     tail and pick idle; each landed row 16 is in exactly one place: a
+     queue slot, the write, or r16). pca_eng proves by ind -F 8 in about
+     3 s.
+   - Checks: check-ngd for pca_div is clean. pca_eng's only NGD-3 is
+     dinh_cp01h (13.1 in, 26.1 total), and the budget for it is asked in
+     PI-25. check-cg passes on both units. Run-rtl and formal ran again
+     after the csh change (see the runs in PI.md).
+   - RTL route tried and closed: the worst dinh endpoints are pks_cp02h
+     and u_dnxt1's count (13.1 on map, 13.8 on map -r). ABC strashes the
+     unit, so a (* keep *) on cv/sok is no cut. And ABC sees dinh (at 0)
+     with slack against sok's pbl prefix-OR mask, so it buries dinh. Only a
+     flop cuts, which would decide div_in's done a cycle late: a model
+     change. pca_div drives dinh from a flop (0 NGD out), so the budget
+     wastes nothing.
+   - Waits on PI-25 (WA): R11, and arrival 6.0 on dinv/dinw/dinh plus
+     required 6.0 on pca_div's outputs. Once WA signs, add both to the
+     ngd.json files, recheck ngd, and land.
+2. Step 3b-2 (task 22; partition doc section 6, "Step 3b-2 ... as
+   built"), uncommitted in pca-rd on top of 3b-1: the ue done, the
+   pca_cru_err sender (eov/eop out, eocr/cea in), ce_alert, ue gating
+   (ue_go), the deferred spend on all three COMB credits (mgs/dgs/egs,
+   eng_copies_gs) and the read's port copies (eng_copies_rd). Backups in
+   the scratchpad: pca_eng.pre-keep.sv (3b-1 only), pre-hab, pre-dgs,
+   pre-mgs. NGD: 23.5 flop-flop, 11.8 flop-out, only dinh (PI-25).
+   run-rtl PASS (35 traces, 12 mutants). Next: formal, check-cg, then
+   the kill and the done/cru_err wakes. ccv_pca_cru_err is already in
+   the schema; pca_eng's ports reach no top until the PCA wrapper, so no
+   TI row yet.

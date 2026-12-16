@@ -20,39 +20,49 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   handoff. Rows to TI (schema/params/stubs/skel), IN (gate/lint/formal
   flow), WA (architecture, budgets, partition).
 - Never commit from scratch worktrees (pca-try, pca-m0, pca-a4, pca-dq,
-  pca-comb); never restore rtl/top/g; never TaskStop a bg-run.sh task.
+  pca-comb, pca-rx2, pca-di, pca-rd, pca-kill); never restore rtl/top/g; never
+  TaskStop a bg-run.sh task. cecmiter.aig is gate scratch: never commit it.
 - RTL in CCV-L31 style: no wire/reg; `logic` then `assign`.
   tools/split-decl-init.py only from the tree's own tools/.
 - Register: write only the PI tab; ring only for an ask; read via
-  register-reader. Next new open PI-24.
+  register-reader. Next new open PI-28.
 
 ## Runs in flight
-- None. Work in progress sits uncommitted in the scratch worktree
-  /home/user/pca-rd (never commit there; copy into main, then gate-push).
+- Origin at 0e55743d0 (the kill's model half, SCOPED PASS, pushed).
+- The kill RTL (a2acbe1b8) and the PI-26 close-out on it, gate-pushed
+  together (the first gate on a2acbe1b8 died in a container restart before
+  any section ran); the job log is the newest job-gate-push-* in
+  $CCV_LOGDIR (gate-summary.py).
 
 ## Open work, most urgent first (full state: PI/open-work.md)
-1. pca_eng NGD/CG restructure (task 18), in pca-rd: word pipeline w3/w4,
-   own credit sender from cr_nxt+cr_go (cr_src gone), NGD-7 output copies,
-   sk = skr | pm (cp NGD-3 fixed). NGD clean, run-rtl PASS, formal PASS,
-   check-cg PASS; cg bench now randomizes the RF word and flips one bit in
-   8 writes. Next: copy pca_core.cpp/.h, pca_test.cpp, pca_eng.sv,
-   pca_eng.ngd.json, eng_tb.cpp, cg-build.sh, cg-units.json, run-rtl.sh,
-   fv_eng.sv, run-formal.sh into main, commit, gate-push; then a WA FYI
-   row (own sender, word pipeline, sk/pm split); delete test/pca/.rf-eng.sh
-   in pca-rd (never commit it).
-2. The wake lead check (item 12) and the fv_eng step-2 read harness.
-3. TI-784's params (kRauMigMax, kPcaRestoreQueue): use them in pca_core.h
-   once a SWEEP carries them (PI/open-work.md item 3).
-4. Watch IN: run-stats in the gate, the SECDED proof e93106e7.
-5. Remove the pca-di and pca-rx2 worktrees.
+1. The pca_eng kill RTL (lazy drop): in main's gate (see Runs in flight).
+   WA signed PI-27 (re:PI-27, WA rev 188): arrival 6.0 on km, cp, mocr, kv,
+   now in pca_eng.ngd.json. If km goes past 25, the pre-ruled remedy is to
+   register the decoded mask and drop at K+3; rerun the kill benches.
+   Close PI-27 once pushed.
+2. PI-26 close-out: committed on the kill (bench assertion, control
+   pca-dead-state-past-cmd, pca_div's dlead/dcap gone), in the same gate.
+   Close PI-26 and PI-27 once pushed.
+3. The done and cru_err wakes; the clock enable.
+4. Watch IN: run-stats in the gate, and the SECDED proof e93106e7.
+5. Remove the pca-di, pca-rx2, pca-rd and pca-kill worktrees, and delete
+   build/pca-rtl/orig.
+   Lesson: before every push, run `python3 tools/lint-rtl.py rtl/pca/*.sv`
+   and grep `check-cg --unit` for new CG-1 (a unit run's rc is 0 either
+   way).
 
 ## Register
-- Bookmarks (12-15): Conventions 24, AR 513, OA 663, IS 217, TI 784,
-  OI 576, CP 169, MA 550, MI 221, DI 275, DA 144, WA 167, RA 214, RI 144,
-  WI 117, PI 55, SW 31, IN 37; PCA spec tab 98. PI-17 closed (rev 55).
+- Bookmarks (12-15): Conventions 24, AR 513, OA 663, IS 217, TI 789,
+  OI 576, CP 169, MA 550, MI 221, DI 278, DA 147, WA 188, RA 214, RI 146,
+  WI 122, PI 65, SW 31, IN 47; RAU spec tab 184, PCA spec tab 98.
+- PI-27 (kill port arrivals) signed by WA (rev 188); close it on push.
+- PI-26: WA confirmed (ii) at rev 187; closes on the close-out push.
+- PI-25 closed (rev 62), answered (re:PI-25, rev 61). PI-24 closed (rev 59); WI's re:PI-24
+  needs nothing.
 - Pending Daniel: approve deleting PI's daily sweep task
-  trig_01MmZit7vdodk53aSzPFTW9G (IN-38); auto mode refused it.
-- SWEEP-8 (release 9958d298, source 86671343) merged as ec769237.
+  trig_01MmZit7vdodk53aSzPFTW9G (IN-38); auto mode refused it. IN-52
+  relays Daniel's approval, but no DA row says so: ask Daniel directly.
+- SWEEP-10 (source fe58036) merged as a5f23230a.
 - Fridays: no pings (IN-38; IN runs notice.py reach; answer a stray ping
   with one pong).
 
