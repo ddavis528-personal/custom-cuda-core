@@ -7,9 +7,8 @@ The open-work text before step 3b is kept word for word in history.md,
 The text of items 1-2 for steps 3b-1 and 3b-2 (landed) is in history.md,
 "Open work items 1-2 before the kill".
 
-1. The pca_eng kill (task 23), built in the scratch tree /home/user/pca-kill,
-   copied into main and gate-pushed (the job log is under Runs in flight on
-   the front page). Files: rtl/pca/pca_eng.sv, pca_eng.ngd.json; sim/pca/
+1. Landed, SCOPED PASS, pushed as a2acbe1b8; PI-27 closed (PI rev 66).
+   The pca_eng kill (task 23), built in the scratch tree /home/user/pca-kill. Files: rtl/pca/pca_eng.sv, pca_eng.ngd.json; sim/pca/
    pca_core.cpp, pca_core.h, pca_test.cpp; test/pca/eng_tb.cpp, run-rtl.sh,
    run-formal.sh, fv_eng.sv; tools/check-pca-unit.sh (MIN 58);
    docs/pca-rtl-partition.md (Step 3b-3). The model half (lazy drop,
@@ -35,7 +34,8 @@ The text of items 1-2 for steps 3b-1 and 3b-2 (landed) is in history.md,
    - Model control pca-dead-clears-at-ack (WA re:PI-26 (4)); model tests
      58/58.
    - After the push: close PI-27 in the PI tab.
-2. PI-26 close-out (task 24), built in pca-kill. WA confirmed (ii) at
+2. Landed, pushed as 8db136b0f; PI-26 closed (PI rev 66).
+   PI-26 close-out (task 24), built in pca-kill. WA confirmed (ii) at
    re:PI-26 (2), WA rev 187: the dead bit clears at the warp's next
    direction-0 command. Done: the Bench's dead-lifetime assertion
    (deadLandCheck: lifetimes counted per warp's direction-0 command as
