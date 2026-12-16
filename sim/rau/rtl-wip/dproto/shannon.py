@@ -74,12 +74,12 @@ def units(lines, a, b):
 
 
 def decl_dims(text, name):
-    for m in re.finditer(r"^\s*logic\s*((?:\[[^\]]*\]\s*)*)([^;=]*?)\b" + re.escape(name) + r"\b[^;]*;",
-                         text, re.M):
+    for m in re.finditer(r"^\s*logic\s*((?:\[[^\]]*\]\s*)*)([^;=]*?)\b" + re.escape(name) +
+                         r"\b\s*((?:\[[^\]]*\]\s*)*)[^;]*;", text, re.M):
         before = m.group(2)
         if re.search(r"\(|\b(assign|always)\b", before):
             continue
-        return m.group(1).strip()
+        return m.group(1).strip(), m.group(3).strip()
     sys.exit(f"shannon: no declaration for {name}")
 
 
@@ -121,22 +121,28 @@ def main():
         names = set().union(*[u[2] for u in cu])
         inner = {n for u in cu for t in u[3] for n in names
                  if re.match(r"\s*logic\b.*\b" + n + r"\b", t)}
-        emit = [f"  // step 99: {out} Shannon-expanded on {var} (shannon.py)"]
+        emit = [f"  // {out} Shannon-expanded on {var} (shannon.py)"]
         for v in (1, 0):
             ren = {n: re.sub(r"_ca02h$", f"_w{v}_ca02h", n) for n in names}
-            for n in sorted(names - inner):
-                emit.append(f"  logic {decl_dims(text, n)} {ren[n]};".replace("logic  ", "logic "))
+            # a copy an earlier output on the same var already made is reused
+            have = {n for n in names if re.search(r"\b" + ren[n] + r"\b", text)}
+            for n in sorted(names - inner - have):
+                pk, up = decl_dims(text, n)
+                emit.append(f"  logic {pk} {ren[n]}{(' ' + up) if up else ''};".replace("logic  ", "logic "))
             for u in cu:
+                if u[2] <= have:
+                    continue
+                assert not (u[2] & have), u[2]
                 for t in u[3]:
                     t = re.sub(r"//.*", "", t).rstrip()
                     if not t:
                         continue
                     t = ID.sub(lambda m: f"1'b{v}" if m.group(0) == var else ren.get(m.group(0), m.group(0)), t)
                     emit.append(t)
-        lines[b] = f"  assign {out} = {var} ? {ren[out].replace('_w0_', '_w1_')} : {ren[out]};"
         j = b
         while not re.search(r";\s*(//.*)?$", lines[j]):
             j += 1
+        lines[b] = f"  assign {out} = {var} ? {ren[out].replace('_w0_', '_w1_')} : {ren[out]};"
         del lines[b + 1:j + 1]
         lines[b:b] = emit
         text = "\n".join(lines)

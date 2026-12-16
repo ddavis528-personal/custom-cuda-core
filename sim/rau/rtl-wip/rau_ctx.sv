@@ -1152,25 +1152,31 @@ module rau_ctx #(
                                          : (CONC ? (mgn0_ca02h >= 3'(MIG_MAX)) : (mgn0_ca02h != 3'd0));
   logic          trig_ca02h;
   assign trig_ca02h = tgv_q_ca02h & (DEMOTE != 2) & !bu_q_ca02h[0];
+  logic          tkp_ca02h;   // tk_ok less tad
+  assign tkp_ca02h = trig_ca02h & !killing_ca01h & !dead_ca01h;
   logic          tk_ok_ca02h;
-  assign tk_ok_ca02h = trig_ca02h & !killing_ca01h & !dead_ca01h & tad_ca02h;
+  assign tk_ok_ca02h = tkp_ca02h & tad_ca02h;
+  logic [5:0]   dtp_ca02h;   // the reason a trigger takes, before tad
+  logic         dmdp_ca02h;  // the demote, before tad
+  always_comb begin
+    dtp_ca02h = '0;
+    dmdp_ca02h = 1'b0;
+    if (kpf_ca01h)        dtp_ca02h[5] = 1'b1;
+    else if (capn_ca02h)  dtp_ca02h[4] = 1'b1;
+    else if (!plokr_ca02h) dtp_ca02h[3] = 1'b1;
+    else if (tc0r_ca02h)   dtp_ca02h[0] = 1'b1;
+    else if (tc1d_ca02h)   dtp_ca02h[1] = 1'b1;
+    else if (tnwd_ca02h)   ;   // only when a warp waits: no send, no count
+    else if (!cr5_ca02h)  dtp_ca02h[2] = 1'b1;
+    else                  dmdp_ca02h = 1'b1;
+  end
   logic [1:0]   dct_ca02h [6];
   logic         dmdt_ca02h;
   always_comb begin
-    for (int i = 0; i < 6; i++) dct_ca02h[i] = 2'd0;
-    dmdt_ca02h = 1'b0;
+    for (int i = 0; i < 6; i++) dct_ca02h[i] = {1'b0, tad_ca02h & (tkp_ca02h & dtp_ca02h[i])};
     if (trig_ca02h && (killing_ca01h || dead_ca01h)) dct_ca02h[5] = 2'd1;
-    else if (tk_ok_ca02h) begin
-      if (kpf_ca01h)        dct_ca02h[5] = 2'd1;
-      else if (capn_ca02h)  dct_ca02h[4] = 2'd1;
-      else if (!plokr_ca02h) dct_ca02h[3] = 2'd1;
-      else if (tc0r_ca02h)   dct_ca02h[0] = 2'd1;
-      else if (tc1d_ca02h)   dct_ca02h[1] = 2'd1;
-      else if (tnwd_ca02h)   ;   // only when a warp waits: no send, no count
-      else if (!cr5_ca02h)  dct_ca02h[2] = 2'd1;
-      else                  dmdt_ca02h = 1'b1;
-    end
   end
+  assign dmdt_ca02h = tad_ca02h & (tkp_ca02h & dmdp_ca02h);
 
   // ---- 2b. the fallback (decideFallback): the victim, the oldest rank among
   // ACTIVE tier-1 warps with no free pending
@@ -1219,6 +1225,59 @@ module rau_ctx #(
   end
   logic          dmdk_ca02h;   // dcf's priority, passed
   assign dmdk_ca02h = !kpf_ca01h & !capn_ca02h & plokr_ca02h & cr5_ca02h;
+  logic [11:0]   dcsp_ca02h;   // the counts' sums, packed
+  // dcsp_ca02h Shannon-expanded on tad_ca02h (shannon.py)
+  logic [1:0] dcf_w1_ca02h [6];
+  logic [11:0] dcsp_w1_ca02h;
+  logic [1:0] dct_w1_ca02h [6];
+  logic dmdf_w1_ca02h;
+  logic dmdt_w1_ca02h;
+  logic fbon_w1_ca02h;
+  always_comb begin
+    for (int i = 0; i < 6; i++) dct_w1_ca02h[i] = {1'b0, 1'b1 & (tkp_ca02h & dtp_ca02h[i])};
+    if (trig_ca02h && (killing_ca01h || dead_ca01h)) dct_w1_ca02h[5] = 2'd1;
+  end
+  assign dmdt_w1_ca02h = 1'b1 & (tkp_ca02h & dmdp_ca02h);
+  assign fbon_w1_ca02h = !dmdt_w1_ca02h & fbon2_ca02h;
+  always_comb begin
+    for (int i = 0; i < 6; i++) dcf_w1_ca02h[i] = 2'd0;
+    dmdf_w1_ca02h = 1'b0;
+    if (fbon_w1_ca02h) begin
+      if (kpf_ca01h)        dcf_w1_ca02h[5] = 2'd1;
+      else if (capn_ca02h)  dcf_w1_ca02h[4] = 2'd1;
+      else if (!plokr_ca02h) dcf_w1_ca02h[3] = 2'd1;
+      else if (!cr5_ca02h)  dcf_w1_ca02h[2] = 2'd1;
+      else                  dmdf_w1_ca02h = 1'b1;
+    end
+  end
+  assign dcsp_w1_ca02h = {2'(dct_w1_ca02h[5] + dcf_w1_ca02h[5]), 2'(dct_w1_ca02h[4] + dcf_w1_ca02h[4]), 2'(dct_w1_ca02h[3] + dcf_w1_ca02h[3]),
+                              2'(dct_w1_ca02h[2] + dcf_w1_ca02h[2]), 2'(dct_w1_ca02h[1] + dcf_w1_ca02h[1]), 2'(dct_w1_ca02h[0] + dcf_w1_ca02h[0])};
+  logic [1:0] dcf_w0_ca02h [6];
+  logic [11:0] dcsp_w0_ca02h;
+  logic [1:0] dct_w0_ca02h [6];
+  logic dmdf_w0_ca02h;
+  logic dmdt_w0_ca02h;
+  logic fbon_w0_ca02h;
+  always_comb begin
+    for (int i = 0; i < 6; i++) dct_w0_ca02h[i] = {1'b0, 1'b0 & (tkp_ca02h & dtp_ca02h[i])};
+    if (trig_ca02h && (killing_ca01h || dead_ca01h)) dct_w0_ca02h[5] = 2'd1;
+  end
+  assign dmdt_w0_ca02h = 1'b0 & (tkp_ca02h & dmdp_ca02h);
+  assign fbon_w0_ca02h = !dmdt_w0_ca02h & fbon2_ca02h;
+  always_comb begin
+    for (int i = 0; i < 6; i++) dcf_w0_ca02h[i] = 2'd0;
+    dmdf_w0_ca02h = 1'b0;
+    if (fbon_w0_ca02h) begin
+      if (kpf_ca01h)        dcf_w0_ca02h[5] = 2'd1;
+      else if (capn_ca02h)  dcf_w0_ca02h[4] = 2'd1;
+      else if (!plokr_ca02h) dcf_w0_ca02h[3] = 2'd1;
+      else if (!cr5_ca02h)  dcf_w0_ca02h[2] = 2'd1;
+      else                  dmdf_w0_ca02h = 1'b1;
+    end
+  end
+  assign dcsp_w0_ca02h = {2'(dct_w0_ca02h[5] + dcf_w0_ca02h[5]), 2'(dct_w0_ca02h[4] + dcf_w0_ca02h[4]), 2'(dct_w0_ca02h[3] + dcf_w0_ca02h[3]),
+                              2'(dct_w0_ca02h[2] + dcf_w0_ca02h[2]), 2'(dct_w0_ca02h[1] + dcf_w0_ca02h[1]), 2'(dct_w0_ca02h[0] + dcf_w0_ca02h[0])};
+  assign dcsp_ca02h = tad_ca02h ? dcsp_w1_ca02h : dcsp_w0_ca02h;
   assign dmd_ca02h = dmdt_ca02h | (fbon2_ca02h & dmdk_ca02h);
   assign dmx_ca02h = ({NW{dmdt_ca02h}} & tgsd_ca02h) | ({NW{dmdf_ca02h}} & fbvc_ca02h);
 
@@ -1244,7 +1303,20 @@ module rau_ctx #(
   assign act_ca02h = wac_ca02h & !wfr0_ca02h & !dmd_ca02h & !wsf_ca02h;
   logic          actk_ca02h;
   assign actk_ca02h = aocr_q_ca02h[0] & syl_ca02h & !wfr0_ca02h & !dmd_ca02h & !wsf_ca02h;
-  assign act1_ca02h = {NW{actk_ca02h}} & apk1_ca02h & ~kin_ca02h;
+  // act1_ca02h Shannon-expanded on tad_ca02h (shannon.py)
+  logic [NW-1:0] act1_w1_ca02h;
+  logic actk_w1_ca02h;
+  logic dmd_w1_ca02h;
+  assign dmd_w1_ca02h = dmdt_w1_ca02h | (fbon2_ca02h & dmdk_ca02h);
+  assign actk_w1_ca02h = aocr_q_ca02h[0] & syl_ca02h & !wfr0_ca02h & !dmd_w1_ca02h & !wsf_ca02h;
+  assign act1_w1_ca02h = {NW{actk_w1_ca02h}} & apk1_ca02h & ~kin_ca02h;
+  logic [NW-1:0] act1_w0_ca02h;
+  logic actk_w0_ca02h;
+  logic dmd_w0_ca02h;
+  assign dmd_w0_ca02h = dmdt_w0_ca02h | (fbon2_ca02h & dmdk_ca02h);
+  assign actk_w0_ca02h = aocr_q_ca02h[0] & syl_ca02h & !wfr0_ca02h & !dmd_w0_ca02h & !wsf_ca02h;
+  assign act1_w0_ca02h = {NW{actk_w0_ca02h}} & apk1_ca02h & ~kin_ca02h;
+  assign act1_ca02h = tad_ca02h ? act1_w1_ca02h : act1_w0_ca02h;
   logic          mcw_ca02h;
   assign mcw_ca02h = (adm_v_ca01h | apq_q_ca02h) & syl_ca02h & mccr_q_ca02h[0] &
                              !dmd_ca02h & !wsf_ca02h & !wac_ca02h;
@@ -1455,7 +1527,7 @@ module rau_ctx #(
   logic           launch_ca02h;
   assign launch_ca02h = hpkd_ca02h & (wr_ca02h ? c1rq_q_ca02h : selq_ca02h);
   assign prov_ca02h = hpkd_ca02h & !wr_ca02h & selo_ca02h;
-  // step 99: pick_ca02h Shannon-expanded on pkon_ca02h (shannon.py)
+  // pick_ca02h Shannon-expanded on pkon_ca02h (shannon.py)
   logic [NW-1:0] cand_w1_ca02h;
   logic fresh_w1_ca02h;
   logic hpkd_w1_ca02h;
@@ -1468,7 +1540,7 @@ module rau_ctx #(
   assign fresh_w1_ca02h = wr_w1_ca02h ? (fwr_ca02h & fsr_ca02h & frr_ca02h)
                                         : (fsn_ca02h & (selq_ca02h ? fwq_ca02h : selp_ca02h ? fwp_ca02h : fwo_ca02h));
   assign hpkd_w1_ca02h = (wr_w1_ca02h | wn_w1_ca02h) & fresh_w1_ca02h;
-  // step 99: pick_w1_ca02h Shannon-expanded on wpnd_ca02h (shannon.py)
+  // pick_w1_ca02h Shannon-expanded on wpnd_ca02h (shannon.py)
   logic bp2_w1_ca02h;
   logic c2r_w1_ca02h;
   logic [NW-1:0] cand_w1_w1_ca02h;
@@ -2099,7 +2171,7 @@ module rau_ctx #(
       for (int i = 0; i < 6; i++) dcq_q_ca02h[i] <= '0;
       edmf_q_ca02h <= 1'b0;
     end else if (dc_en_ca02h) begin
-      for (int i = 0; i < 6; i++) dcq_q_ca02h[i] <= dct_ca02h[i] + dcf_ca02h[i];
+      for (int i = 0; i < 6; i++) dcq_q_ca02h[i] <= dcsp_ca02h[2*i +: 2];
       edmf_q_ca02h <= dmdf_ca02h;
     end
   end

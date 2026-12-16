@@ -2152,4 +2152,72 @@ for _a, _b, _n in (
     s = s.replace(_a, _b)
 assert "fbw_q_ca02h" not in s and "fwn_ca02h" not in s
 
+
+# ---- step 103: the trigger's decision with tad last (task #23). tad (the
+# trigger's warp ACTIVE, nothing in flight, no free pending: fps through
+# tgw's 32:1) entered at tk_ok, the root of the reason chain, and ABC kept it
+# there, under dmdt, fbon and dmdf. The chain is the same; each outcome is
+# its reason, before tad, ANDed with tad at the end.
+for _a, _b in (
+    ("""  wire          tk_ok_ca02h = trig_ca02h & !killing_ca01h & !dead_ca01h & tad_ca02h;
+  logic [1:0]   dct_ca02h [6];
+  logic         dmdt_ca02h;
+  always_comb begin
+    for (int i = 0; i < 6; i++) dct_ca02h[i] = 2'd0;
+    dmdt_ca02h = 1'b0;
+    if (trig_ca02h && (killing_ca01h || dead_ca01h)) dct_ca02h[5] = 2'd1;
+    else if (tk_ok_ca02h) begin
+      if (kpf_ca01h)        dct_ca02h[5] = 2'd1;
+      else if (capn_ca02h)  dct_ca02h[4] = 2'd1;
+      else if (!plokr_ca02h) dct_ca02h[3] = 2'd1;
+      else if (tc0r_ca02h)   dct_ca02h[0] = 2'd1;
+      else if (tc1d_ca02h)   dct_ca02h[1] = 2'd1;
+      else if (tnwd_ca02h)   ;   // only when a warp waits: no send, no count
+      else if (!cr5_ca02h)  dct_ca02h[2] = 2'd1;
+      else                  dmdt_ca02h = 1'b1;
+    end
+  end
+""",
+     """  wire          tkp_ca02h   = trig_ca02h & !killing_ca01h & !dead_ca01h;   // tk_ok less tad
+  wire          tk_ok_ca02h = tkp_ca02h & tad_ca02h;
+  logic [5:0]   dtp_ca02h;   // the reason a trigger takes, before tad
+  logic         dmdp_ca02h;  // the demote, before tad
+  always_comb begin
+    dtp_ca02h = '0;
+    dmdp_ca02h = 1'b0;
+    if (kpf_ca01h)        dtp_ca02h[5] = 1'b1;
+    else if (capn_ca02h)  dtp_ca02h[4] = 1'b1;
+    else if (!plokr_ca02h) dtp_ca02h[3] = 1'b1;
+    else if (tc0r_ca02h)   dtp_ca02h[0] = 1'b1;
+    else if (tc1d_ca02h)   dtp_ca02h[1] = 1'b1;
+    else if (tnwd_ca02h)   ;   // only when a warp waits: no send, no count
+    else if (!cr5_ca02h)  dtp_ca02h[2] = 1'b1;
+    else                  dmdp_ca02h = 1'b1;
+  end
+  logic [1:0]   dct_ca02h [6];
+  logic         dmdt_ca02h;
+  always_comb begin
+    for (int i = 0; i < 6; i++) dct_ca02h[i] = {1'b0, tad_ca02h & (tkp_ca02h & dtp_ca02h[i])};
+    if (trig_ca02h && (killing_ca01h || dead_ca01h)) dct_ca02h[5] = 2'd1;
+  end
+  assign dmdt_ca02h = tad_ca02h & (tkp_ca02h & dmdp_ca02h);
+"""),
+    ):
+    assert s.count(_a) == 1, _a
+    s = s.replace(_a, _b)
+
+
+# ---- step 104: the reason counts' sums in one packed net (task #23), so
+# build.sh can Shannon-expand them on tad: dct takes tad at its end, and dcf
+# takes it through dmdt and fbon, so the sum met tad twice.
+for _a, _b in (
+    ("  wire          dmdk_ca02h = !kpf_ca01h & !capn_ca02h & plokr_ca02h & cr5_ca02h;   // dcf's priority, passed\n",
+     "  wire          dmdk_ca02h = !kpf_ca01h & !capn_ca02h & plokr_ca02h & cr5_ca02h;   // dcf's priority, passed\n"
+     "  wire [11:0]   dcsp_ca02h = {2'(dct_ca02h[5] + dcf_ca02h[5]), 2'(dct_ca02h[4] + dcf_ca02h[4]), 2'(dct_ca02h[3] + dcf_ca02h[3]),\n"
+     "                              2'(dct_ca02h[2] + dcf_ca02h[2]), 2'(dct_ca02h[1] + dcf_ca02h[1]), 2'(dct_ca02h[0] + dcf_ca02h[0])};   // the counts' sums, packed\n"),
+    ("dcq_q_ca02h[i] <= dct_ca02h[i] + dcf_ca02h[i];", "dcq_q_ca02h[i] <= dcsp_ca02h[2*i +: 2];"),
+    ):
+    assert s.count(_a) == 1, _a
+    s = s.replace(_a, _b)
+
 open(out, "w").write(s)
