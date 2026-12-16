@@ -109,6 +109,17 @@ state and TI's handover list: search it, don't read it whole).
   miu_rec_80 (list a new unit only if over light_rss_max_mib), confirm
   no unit is over 300k, then gate-push (cg+ngd sections).
   IN-70 (rev 56) records it; OI rung (ooe_rs 296,807, ooe_decq 285,640).
+- PORT CONSTRAINTS (Daniel 2026-12-16, asked; answered, awaiting his go):
+  check-ngd's maps are unconstrained; map's area recovery relaxes every
+  path to the unit's critical delay (toy: an unrelated late path moved an
+  output 17.0 -> 26.0). genlib is in NGD, so budgets go straight in, but
+  only via `read_blif -n` (default read_blif drops .input_arrival). One
+  infeasible port relaxes everything again (ooe_go con map: area 88.8k ->
+  86.4k, ff 25.9 -> 27.8); fix = clamp required to max(budget, map -r's
+  arrival) (toy: held 20.3 vs 20). Offered: a switch + all-unit table,
+  no measurement change without Daniel. Scratch: pc/exp.py, t*.blif.
+- IN-74 (rev 60, node .61041) Re WI-72: NGD-1 already min(map, map -r)
+  since 8ac3c9bbc; WI's branch lacks it; no third map. WI rung.
 - MI-205 (rev 229, IN cc only): lane split measured (slice 234k cells,
   rest 94k, peaks under 1.6 GB) but CG fails in slices; MI recommends a
   record split (c); MA to rule. MI names the new units in its commit row.
