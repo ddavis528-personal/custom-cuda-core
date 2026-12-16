@@ -4633,8 +4633,9 @@ private:
     const uint32_t imm0 = issueImm(m.payload, c.ooe_rcu, s);
 
     // An op RCU executes must have no per-lane input: RCU has the register
-    // file, but per-lane work is the lanes' (Q-32).
-    if (inRcu(op->cls))
+    // file, but per-lane work is the lanes' (Q-32). A wait's rs is one
+    // lane's, picked out, not per-lane work (oneLaneSrc).
+    if (inRcu(op->cls) && !oneLaneSrc(op))
       if (const Record *r = rec(m.tid, "rcu"))
         if (perLaneInput(op, *r))
           k_.fail("rcu: %s has a per-lane input; the lane executes it (Q-32)", op->name);
@@ -8226,6 +8227,11 @@ private:
         // be complete.
         if (k_.brk != "bar-no-exit") x.live &= ~issue;
         for (unsigned i = 0; i != kIds; ++i) tryComplete(w, i);
+      } else if (kindv == 4 || kindv == 5) {
+        // A timed or monitored wait's report (TI-808: bar_kind 4 nanowait,
+        // 5 mwait, its wait_count or mwait_bound over phase_mask). FET does
+        // not park its lanes yet, so there is nothing to release: SYU takes
+        // it as the no-op hint the ISA allows (section 5.12).
       } else {
         k_.fail("syu: warp %u's bar.wait.phase, which no kernel here uses yet (IS-22)", w);
       }

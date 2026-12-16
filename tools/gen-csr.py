@@ -165,6 +165,9 @@ def build(d):
     if sorted(d.get("access", {})) != sorted(ACCESS):
         raise Refused("csr_map.json: access lists exactly %s" % ACCESS)
     P = param_values()
+    if (P.get("CCV_L_W_CSR_ADDR"), P.get("CCV_L_W_CSR_WORD")) != (16, 6):
+        raise Refused("CCV_L_W_CSR_ADDR and CCV_L_W_CSR_WORD must be 16 and 6:"
+                      " the map is [15:8] instance, [7:2] word (TI-801 (2))")
     inst, blocks = instances()
     if len(inst) > 256:
         raise Refused("more than 256 instances: [15:8] cannot name them")
@@ -198,8 +201,8 @@ def gen_sv(rev, inst, blocks, hdr, wins):
           "package ccv_csr_pkg;", "",
           "  localparam int CSR_MAP_REVISION = %d;" % rev,
           "  localparam int CSR_INSTANCES = %d;" % len(inst),
-          "  localparam int CSR_WORD_W = 6;   // [7:2], the address a slot sees",
-          "  localparam int CSR_HOST_ADDR_W = 16;   // [15:8] instance, [7:2] word", "",
+          "  localparam int CSR_WORD_W = 6;   // [7:2], a slot's csr_req address (CCV_L_W_CSR_WORD)",
+          "  localparam int CSR_HOST_ADDR_W = 16;   // [15:8] instance, [7:2] word (CCV_L_W_CSR_ADDR)", "",
           "  // Access types (params/csr_map.json's access).",
           "  typedef enum logic [2:0] { %s } csr_access_e;" % ", ".join(
               "CSR_%s = 3'd%d" % (a.upper(), i) for i, a in enumerate(ACCESS)), "",

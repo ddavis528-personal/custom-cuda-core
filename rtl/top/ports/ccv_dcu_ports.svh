@@ -24,7 +24,8 @@
   output logic dcu_mwake_valid,
   output logic [4:0] dcu_mwake_id,
   input  logic [31:0] rau_dcu_clr,
-  input  logic [48:0] csr_req,
+  input  logic csr_valid,
+  input  logic [38:0] csr_req,
   output logic [33:0] csr_rsp,
   output logic csr_credit,
   // miu -> dcu, slot 0 of 4

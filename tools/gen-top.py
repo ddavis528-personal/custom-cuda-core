@@ -175,9 +175,12 @@ def load():
     common = []
     for cp in d["common_ports"]:
         w = cp["width"]
+        fab = dict(cp.get("fabric", {}))
+        if "host_width" in fab:           # a star owner's own port (TI-801 (2))
+            hw = fab["host_width"]
+            fab["host_width"] = hw if isinstance(hw, int) else gs.resolve(hw, pv)
         common.append((cp["name"], cp["dir"],
-                       w if isinstance(w, int) else gs.resolve(w, pv),
-                       cp.get("fabric", {})))
+                       w if isinstance(w, int) else gs.resolve(w, pv), fab))
     return d, blocks, binst, chans, cinst, ninst, common
 
 
@@ -208,7 +211,9 @@ def block_ports(btype, chans, ninst, common, nb):
       star       as declared on every block; the `owner` also drives every
                  OTHER block's copy through a vector port (`port`) -- its own
                  declared ports are the host side, and its own instance has no
-                 slot in the vector, so nothing at the top is tied off
+                 slot in the vector, so nothing at the top is tied off; the
+                 owner's own port is `host_width` wide where the fabric gives
+                 one (csr_req: the host address, a slot's word alone)
       observe    CCV_CHECK only, an output read by the checker bank alone
       (none)     as declared: core_clk and rst_n, straight from the top's
                  own ports
@@ -236,7 +241,10 @@ def block_ports(btype, chans, ninst, common, nb):
             elif srcs is None or btype in srcs:
                 P.append((dr, w, name, False, None, None, None))
         elif kind == "star":
-            P.append((dr, w, name, False, None, None, None))
+            # The owner's own port is the host side: host_width if the
+            # fabric gives one, else the slots' width.
+            P.append((dr, fab.get("host_width", w) if btype == fab["owner"] else w,
+                      name, False, None, None, None))
             if btype == fab["owner"]:
                 P.append((flip(dr), (nb - ninst.get(btype, 1)) * w, fab["port"],
                           False,
@@ -771,6 +779,7 @@ def gen_top(d, binst, chans, cinst, ninst, common, ports, reuse=()):
     NB = len(binst)
     names = [inst_name(t, i, ninst[t]) for t, i in binst]
     cw = {n: w for n, _, w, _ in common}
+    hw = {n: f.get("host_width", w) for n, _, w, f in common}   # the top's own ports
     fab = {n: f for n, _, _, f in common}
     owner_idx = lambda t: [k for k, (bt, _) in enumerate(binst) if bt == t]
     # A per-block vector (star, gather by instance) has no slot for its owner:
@@ -828,7 +837,7 @@ def gen_top(d, binst, chans, cinst, ninst, common, ports, reuse=()):
     for n in csr:                        # the CSR owner's host side
         dr = next(dr for nm, dr, _, _ in common if nm == n)
         P.append("  %-6s logic %s%s" % ("input" if dr == "in" else "output",
-                                          rng(cw[n]), n))
+                                          rng(hw[n]), n))
     tp = []
     for c in ext:
         out = c["src"] != "EXTERNAL"      # the core drives it
@@ -1020,6 +1029,7 @@ def gen_top(d, binst, chans, cinst, ninst, common, ports, reuse=()):
 def gen_tb(d, binst, chans, common):
     NB = len(binst)
     cw = {n: w for n, _, w, _ in common}
+    hw = {n: f.get("host_width", w) for n, _, w, f in common}   # the top's own ports
     ext = [c for c in chans if "EXTERNAL" in (c["src"], c["dst"])]
     L = [BANNER.replace("// Produced", "// Produced"), "`timescale 1ns/1ps"]
     L.append("// Clock, reset and tie-offs for ccv_top. With stub blocks nothing")
@@ -1031,7 +1041,7 @@ def gen_tb(d, binst, chans, common):
     L.append("  // The CSR owner's host side, idle.")
     L.append("  logic %scsr_rsp;" % rng(cw["csr_rsp"]))
     L.append("  logic csr_credit;")
-    conns = [".core_clk(core_clk)", ".rst_n(rst_n)", ".csr_req('0)",
+    conns = [".core_clk(core_clk)", ".rst_n(rst_n)", ".csr_valid(1'b0)", ".csr_req('0)",
              ".csr_rsp(csr_rsp)", ".csr_credit(csr_credit)"]
     tr = []
     phantom = None
@@ -1316,6 +1326,7 @@ def gen_tb_hosted(chans, common):
     EXTERNAL end as one more shim. It asks the host each cycle whether the
     kernel is finished, by the same rule the C++ skeleton's loop applies."""
     cw = {n: w for n, _, w, _ in common}
+    hw = {n: f.get("host_width", w) for n, _, w, f in common}   # the top's own ports
     ext = [c for c in chans if "EXTERNAL" in (c["src"], c["dst"])]
     L = [BANNER, "`timescale 1ns/1ps"]
     L.append("// The SV-hosted run: ccv_top built from rtl/top/dpi/ shims, so")
@@ -1332,8 +1343,9 @@ def gen_tb_hosted(chans, common):
     L.append("  logic %scsr_rsp;" % rng(cw["csr_rsp"]))
     L.append("  logic csr_credit;")
     L.append("  /* verilator lint_on UNUSEDSIGNAL */")
-    conns = [".core_clk(core_clk)", ".rst_n(rst_n)", ".csr_req('0)",
+    conns = [".core_clk(core_clk)", ".rst_n(rst_n)", ".csr_valid(1'b0)", ".csr_req('0)",
              ".csr_rsp(csr_rsp)", ".csr_credit(csr_credit)"]
+    ncommon = len(conns)                 # tb_ext takes the channels after these
     econns = [".core_clk(core_clk)", ".rst_n(rst_n)"]
     tr, etr = [], []
     for c in ext:
@@ -1354,7 +1366,7 @@ def gen_tb_hosted(chans, common):
     L.append("`endif")
     L.append("  );")
     L.append("  tb_ext u_ext (")
-    L.append("    " + ",\n    ".join(econns + conns[5:]))
+    L.append("    " + ",\n    ".join(econns + conns[ncommon:]))
     L.append("`ifdef CCV_TRACE")
     L.append("    , " + ",\n      ".join(tr))
     L.append("`endif")

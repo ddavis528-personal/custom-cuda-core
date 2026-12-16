@@ -54,6 +54,7 @@ module ccv_exb_w #(
   ccv_exb u_blk (
     .core_clk(core_clk),
     .rst_n(rst_n),
+    .csr_valid(csr_valid),
     .csr_req(csr_req),
     .csr_rsp(csr_rsp),
     .csr_credit(csr_credit),
