@@ -218,13 +218,16 @@ for k in stall vadd4 swap provswap; do
 done
 # A restore row PCA sent with an uncorrectable error (RI-87): PCA's model
 # marks it (Kernel::Parked::ue_rows, PI's 7d7086cc), and the model's round
-# trip skips it. stream under RAU's and PCA's models, one ue injected in the
-# first park's row 6: the round trip holds every other row and none fails;
-# control ue-noskip (the row held anyway) must fail it.
+# trip skips it. stream under PCA's model, one ue injected in the first
+# park's row 6: the round trip holds every other row and none fails;
+# control ue-noskip (the row held anyway) must fail it. The park is pinned
+# with the stub RAU's stimulus CCV_RAU_DEMOTE=at:300, as stream_at300's is:
+# under RAU's own policy whether stream parks at all moves with OOE's timing
+# (OI-395: no demotion, so no round trip and the control unseen).
 if [ $# -eq 0 ]; then
   for b in "" ue-noskip; do
     rm -f "$D/ue$b.json"
-    env -u CCV_RCU_IMPL CCV_RAU_IMPL=model CCV_PCA_IMPL=model CCV_PCA_ECC_INJECT=0:6:130:131 CCV_RCU_BREAK=$b \
+    env -u CCV_RCU_IMPL -u CCV_RAU_IMPL CCV_RAU_DEMOTE=at:300 CCV_PCA_IMPL=model CCV_PCA_ECC_INJECT=0:6:130:131 CCV_RCU_BREAK=$b \
       CCV_RCU_STATS="$D/ue$b.json" "$SKEL" --kernel build/oracle/stream/oracle.jsonl >"$D/ue$b.skel.log" 2>&1
   done
   n=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["counters"]["rt_ue_rows"])' "$D/ue.json" 2>/dev/null)
