@@ -102,8 +102,12 @@ state and TI's handover list: search it, don't read it whole).
   mechanics. Selftests pass (cg 339, ngd 255); mutants caught (no cap, a
   miscount, a warning at the line, ngd no cap). HOLD THE PUSH until MI's
   miu_rec split is in a SWEEP source: miu_rec_80 (1,232,225 cells) is in
-  release and would fail every gate that synthesises it. Then gate-push
-  (check-cg changed: cg+ngd sections) and drop heavy-units' miu_rec_80.
+  release and would fail every gate that synthesises it. Daniel
+  (2026-12-16): DON'T WAIT FOR A SWEEP. As soon as MI's split is pushed
+  through its gate (MI rings IN per IN-73, rev 59), merge MI's branch
+  (ccr-58815650-0ch1hh) and newest SWEEP source, drop heavy-units'
+  miu_rec_80 (list a new unit only if over light_rss_max_mib), confirm
+  no unit is over 300k, then gate-push (cg+ngd sections).
   IN-70 (rev 56) records it; OI rung (ooe_rs 296,807, ooe_decq 285,640).
 - MI-205 (rev 229, IN cc only): lane split measured (slice 234k cells,
   rest 94k, peaks under 1.6 GB) but CG fails in slices; MI recommends a
