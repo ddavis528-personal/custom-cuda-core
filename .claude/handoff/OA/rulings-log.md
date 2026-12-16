@@ -193,6 +193,9 @@ Each line: the row answered, OA n, what was ruled. Search for an OA n or a row i
 - OA 494 (re OI-213): pl_cq03h copy + u_go.pl decl (ahead 1, no_over_grant_*, no-take-q) signed in substance; effective once lint traces it. TI asked to extend L23 form: hop "<inst>.<in>><out>" crosses a child only via measured comb port_paths. Then u_go 6/u_map 10/u_gfree 7 loops get declared; OA signs each per OA 489. OI to say if u_go.wt_cq02h is a register.
 - OA 493 (re TI-567): TI carries DA 134 via OOE_RISE_CAP (ooe_*/ccv_ooe fanout caps to 30). TODO: when Daniel confirms bottom-up budgets exist, OA writes the row closing the window; TI then drops OOE_RISE_CAP.
 
+
+## 2026-12-16 OA 671 (re OI-392)
+OI built (A)+(C') on oi-ti808: ooe_rs 228,306; ooe_rspay rcu 50,906, miu 54,270; ooe_decq 12,432; ooe_decq_pay low 154,278, fill 121,835 (synthesis). Signed three CCV-L23 declarations: ooe_rs ps_en_cq02h <- cf_en_cq03h offset 1, loop [plr_cq02h, cf_en_cq03h]; ccv_ooe u_dqpl/u_dqpf.flush_cq01h copies of u_decq's. Acked CG-5 deviation: ooe_rspay rebuilds lgp from own flops off ooe_rs kept pkr_o/pkm_o/tsr_o/tsm_o (lgp as input would break CG-5). hp_o waiver move is DA's. S1 0 structural.
 ## 2026-12-16 OA 670 (re OI-391)
 OI counts (synthesis, check-cg SYNTH): ooe_rs 322,987 on oi-ti808; at PW 1 237,919; ooe_decq 283,064, payload ~242k. (A) holds. (C) one pay unit fails the 240k warn -> (C') two field-aligned bit slices (PF 131 / 89), each own steering from kept flop copies; entry slicing rejected (R-head read spans every entry). No cycle, S1 0 structural. Fallback 110/110 rebalance if a slice >240k. Also merged release source aa073be (newest SWEEP) before push.
 
