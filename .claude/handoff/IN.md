@@ -123,6 +123,10 @@ state and TI's handover list: search it, don't read it whole).
 - IN-75 (rev 61, node .62249) Re PI-30: ccv_pca unit = PI's cg-units.json
   entry; when TI's (c) lands (ccv_pca_w.sv, CCV_PCA_RTL), add top/svh/links
   to gate-scope PCA_RTL and both readers to PCA_READERS (as RCU's).
+- MI-206 (rev 230, IN cc only): record split built (slices 232k/55k cells,
+  NGD within 25, no unit heavy), blocked on the module 2% CG allowance;
+  MA to rule d/e/f (MI recommends d, an RTL change). Push waits on that;
+  then drop miu_rec_80 from heavy-units and push the cap (IN-73).
 - MI-205 (rev 229, IN cc only): lane split measured (slice 234k cells,
   rest 94k, peaks under 1.6 GB) but CG fails in slices; MI recommends a
   record split (c); MA to rule. MI names the new units in its commit row.
