@@ -186,7 +186,8 @@ module rcu_r #(
   wire wg_cr02h     = k_call_cr02h | k_movi_cr02h | k_shf_cr02h | k_bal_cr02h;
   wire wp_cr02h     = k_plog_cr02h | k_vote_cr02h | k_unb_cr02h;
   wire coll_cr02h   = k_shf_cr02h | k_vote_cr02h | k_bal_cr02h | k_unb_cr02h;
-  wire k_wait_cr02h = kind_cr02h == K_WAIT;
+  logic k_wait_cr02h;
+  assign k_wait_cr02h = kind_cr02h == K_WAIT;
   wire ronly_cr02h  = k_br_cr02h | k_plog_cr02h | k_movi_cr02h | k_wait_cr02h;
 
   // The A+1 compute's selects, from the payload: each lane's source index
@@ -397,8 +398,9 @@ module rcu_r #(
   // nanowait and mwait (OI-386, TI-815): aux as ret's, branch_mask the active
   // lanes (OI-387), branch_taken 0.
   wire k_ret_cr03h = kind_cr03h == K_RET;
-  wire k_wait_cr03h = kind_cr03h == K_WAIT;
-  wire k_aux_cr03h = k_ret_cr03h | k_wait_cr03h;
+  logic k_wait_cr03h, k_aux_cr03h;
+  assign k_wait_cr03h = kind_cr03h == K_WAIT;
+  assign k_aux_cr03h = k_ret_cr03h | k_wait_cr03h;
   wire k_br_cr03h  = kind_cr03h >= K_BRA && kind_cr03h <= K_RET;
   logic [N-1:0] same_cr03h;
   logic [31:0]  aux_cr03h;
