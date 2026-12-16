@@ -131,16 +131,15 @@ state and TI's handover list: search it, don't read it whole).
   target; term misses push filled paths over. Proposed to Daniel: cap each
   required at today's unconstrained target (only stick-out ports change),
   select passes by (ff, D over), fix the rcu cut; then rerun.
-  TRIAL 2 (Daniel: "yes, make those replay changes and run the second
-  trial"): 508133630 on in-handoff (cap = map -r's delay on every required;
-  replay_best (ff, D over); cut ports REPLAY_LINE=64 a line, since ABC's
-  read_blif -n fails on ccv_rcu's 2.8 MB .inputs line; selftest 271). RUNNING
-  in in-formal on LOCAL branch in-replay2 (merge of in-handoff + local-only
-  miu_rec_80 drop; never push), log /root/ccv-logs/replay-trial2.log,
-  waiter b0g5mc6zi. After: tab.py vs scratchpad replay-trial-1/table.txt,
-  report; then in-formal checkout in-formal, delete in-replay2. Correct to
-  Daniel: trial 1's rob_w_3 2,219 was a comparison with today, not between
-  passes; (ff, D over) only breaks ties (pass_figs now in each json).
+  TRIAL 2 DONE (508133630; in-replay2 deleted; results scratchpad
+  replay-trial-2/). Cap did not help: over 25 now 10 (err fixed; pca_eng,
+  rcu_r pushed over), area +7.8%, ABC +4549 s, ports NGD-2 5->11, NGD-3
+  49->71. Passes trade bulk for worst (rob_w_3 2234 over at 28.66 -> 105 at
+  29.58); rcu_r/ooe_sched identical every pass: the term is structural and
+  requireds cannot move it (cap 17.2 on ooe_rs/rcu_r, term 8-9 NGD).
+  Recommended to Daniel: stop the requireds route; next is a fanout-aware
+  map (ABC buffering/SC flow) if he wants FO4 inside synthesis; asked
+  whether to drop 0e27880d1+508133630 from the cap push. Awaiting him.
 - IN-79 (rev 65, node .66578) Re PI-31: kill ports stay straight, check-ngd unchanged (agrees TI rev 820); PI rung.
 - IN-78 (rev 64, node .65415) Re MI-207/MA rev 574: no gate change; MI
   writes "block": true + "ruling" waivers on miu_rec (DI-238 form); block
