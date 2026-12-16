@@ -1020,6 +1020,10 @@ def take_map_r(rr_map, rr_r):
 #     pass asks ABC for each endpoint's term less (required = budget less
 #     the term it read last pass), tightening only, until nothing moves or
 #     REPLAY_PASSES.
+#   - Never more room than today (the second trial, Daniel, 2026-12-16): no
+#     required exceeds today's unconstrained target, map -r's delay, so only
+#     the ports that stick out change; the best pass is the lowest flop to
+#     flop, then the fewest D's over the stage.
 # CCV_NGD_REPLAY=report computes it and prints it beside today's figures;
 # the findings stay map's and map -r's.
 REPLAY = os.environ.get("CCV_NGD_REPLAY", "")
@@ -1029,6 +1033,7 @@ REPLAY_PASSES = 6
 REPLAY_SRC = os.environ.get("CCV_NGD_REPLAY_SRC", "1") != "0"
 REPLAY_SRC_SET = REPLAY_SRC
 REPLAY_D = "ccv_rp_d%d"
+REPLAY_LINE = 64
 
 
 class ReplayError(Exception):
@@ -1066,8 +1071,16 @@ def replay_cut_write(path, cut, arr, oreq, dreq, qarr=None):
     D: NGD]."""
     body, ins, outs, lat = cut
     qs = [t[2] for t in lat]
-    c = [".model cut", ".inputs " + " ".join(ins + qs),
-         ".outputs " + " ".join(outs + [REPLAY_D % k for k in range(len(lat))])]
+    # The ports a line at a time, REPLAY_LINE names each: read_blif -n
+    # (ABC's Extra_FileReader) fails on a line as long as ccv_rcu's 50,295
+    # inputs, and ABC then maps an empty network (the first trial's "0
+    # against 83200").
+    ds = [REPLAY_D % k for k in range(len(lat))]
+    c = [".model cut"]
+    c += [".inputs " + " ".join((ins + qs)[i:i + REPLAY_LINE])
+          for i in range(0, len(ins + qs), REPLAY_LINE)]
+    c += [".outputs " + " ".join((outs + ds)[i:i + REPLAY_LINE])
+          for i in range(0, len(outs + ds), REPLAY_LINE)]
     c += [".input_arrival %s %g %g" % (b, a, a) for b, a in sorted(arr.items())]
     c += [".input_arrival %s %g %g" % (q, (qarr or {}).get(q, 0.0), (qarr or {}).get(q, 0.0))
           for q in qs]
@@ -1140,9 +1153,20 @@ def replay_figures(tp, mod, budgets, params, spa, spr, fan=True):
             "o_over": o_over, "i_over": i_over}
 
 
-def replay(work, blif, tr, mod, budgets, params, lib=LIB):
+def replay_best(passes):
+    """The best pass: the lowest flop to flop, then the fewest D's over the
+    stage."""
+    return min(passes, key=lambda f: (round(f["ff"], 2), f["d_over"]))
+
+
+def replay(work, blif, tr, mod, budgets, params, lib=LIB, cap=None):
     """The replay (above) of the netlist `blif`, from map -r's timing `tr`
-    (the flop-to-flop critical and each port's depth, without the term)."""
+    (the flop-to-flop critical and each port's depth, without the term).
+    `cap`, today's unconstrained target (map -r's delay, ABC's own goal for
+    both of today's maps): no required exceeds it, so the replay never gives
+    ABC more room than today's map took (the second trial, Daniel,
+    2026-12-16: the first, required at the stage less last pass's term,
+    let ABC fill paths toward 25 that the term then pushed over)."""
     import time as _time
     cut = replay_cut_read(blif)
     body, ins, outs, lat = cut
@@ -1167,8 +1191,9 @@ def replay(work, blif, tr, mod, budgets, params, lib=LIB):
         if need > -sff + EPS:
             au[p] = spa[p] - (need + sff)
     arr0 = {i: au.get(base(i), 0.0) for i in ins if not is_clock(base(i))}
-    oreq0 = {o: ru.get(base(o), STAGE) for o in outs}
-    dreq, oreq = [STAGE] * len(lat), dict(oreq0)
+    top = STAGE if cap is None or cap <= 0 else min(STAGE, cap)
+    oreq0 = {o: min(ru.get(base(o), STAGE), top) for o in outs}
+    dreq, oreq = [top] * len(lat), dict(oreq0)
     # Each start's own fanout term, as ABC is told it: from map -r's netlist
     # first, then the last pass's, never falling.
     srcs = [i for i in ins if not is_clock(base(i))] + [t[2] for t in lat]
@@ -1176,7 +1201,7 @@ def replay(work, blif, tr, mod, budgets, params, lib=LIB):
     passes, prev, abc_s = [], None, 0.0
     for k in range(REPLAY_PASSES):
         if prev is not None:
-            nd = [min(r, STAGE - prev.ex.get(REPLAY_D % j, 0.0)) for j, r in enumerate(dreq)]
+            nd = [min(r, top - prev.ex.get(REPLAY_D % j, 0.0)) for j, r in enumerate(dreq)]
             no = {o: min(r, oreq0[o] - prev.ex.get(o, 0.0)) for o, r in oreq.items()}
             ns = {x: max(v, prev.src_fo.get(x, 0.0)) for x, v in sfo.items()}
             if all(a >= b - EPS for a, b in zip(nd, dreq)) and all(
@@ -1190,6 +1215,8 @@ def replay(work, blif, tr, mod, budgets, params, lib=LIB):
         t0 = _time.time()
         r = abc_cached(replay_script(cf, out), cf, out)
         abc_s += _time.time() - t0
+        if "failed to parse" in r.stdout + r.stderr:
+            raise ReplayError("ABC could not read the cut on pass %d" % (k + 1))
         if r.returncode or abc_delay_text(r.stdout) is None:
             raise ReplayError("ABC failed on pass %d: %s" % (k + 1, (r.stdout + r.stderr)[-500:]))
         replay_relatch(out, cut)
@@ -1198,8 +1225,9 @@ def replay(work, blif, tr, mod, budgets, params, lib=LIB):
         f["area"] = abc_area_text(r.stdout)
         passes.append(f)
         prev = tp
-    best = min(passes, key=lambda f: f["ff"])
+    best = replay_best(passes)
     return dict(best, passes=len(passes), best_pass=passes.index(best) + 1, abc_s=abc_s,
+                cap=top, pass_figs=[(f["ff"], f["d_over"]) for f in passes],
                 relaxed_out={o: ru[o] - spr[o] for o in pout if ru[o] != spr[o]},
                 relaxed_in={p: spa[p] - au[p] for p in pin if au[p] != spa[p]},
                 sff=sff, spa=spa, spr=spr)
@@ -1301,7 +1329,7 @@ def map_and_time(work, jsonfile, blackbox=(), lib=LIB, reset=None, keep=False, w
     if replay_ctx:
         mod, budgets, params = replay_ctx
         try:
-            rp = replay(work, blif, tr, mod, budgets, params, lib)
+            rp = replay(work, blif, tr, mod, budgets, params, lib, cap=tr.abc)
             today = replay_figures(t, mod, budgets, params, rp["spa"], rp["spr"])
             today["d_over"] = t.d_over if t.rr_area <= tr.rr + EPS else tr.d_over
             today["area"], today["area_r"] = t.area, tr.area
@@ -3895,6 +3923,54 @@ def selftest():
            "the replay's cut gave the 1,024-load select no arrival for its fanout term")
     expect(max_q_arrival(False) < EPS, "mutant: with the start terms off, a start still "
            "arrived late in the replay's cut")
+    # (v) Today's target caps every required: the first pass's cut asks no
+    #     endpoint for more than map -r's delay (the mutant, the cap off,
+    #     asks a D for the whole stage).
+    def max_req(cap_on):
+        orig = globals()["replay"]
+        if not cap_on:
+            globals()["replay"] = lambda *a, **k: orig(*a, **dict(k, cap=None))
+        try:
+            t = map_and_time(rw, rjf, replay_ctx=("ngd_fx_fanout", _B, None))
+        finally:
+            globals()["replay"] = orig
+        txt = open(os.path.join(rw, "rp0_cut.blif")).read()
+        req = [float(v) for v in re.findall(r"^\.output_required \S+ ([\d.]+)", txt, re.M)]
+        return max(req), ((t.replay or {}).get("replay") or {}).get("cap")
+    mreq, rcap = max_req(True)
+    expect(rcap is not None and rcap < STAGE - EPS and mreq <= rcap + EPS,
+           "the replay's cut asked %.2f NGD of an endpoint, over today's target %s" % (mreq, rcap))
+    expect(max_req(False)[0] >= STAGE - EPS,
+           "mutant: with the cap off the cut still held every required to today's target")
+    # (vi) The best pass is the lowest flop to flop, then the fewest D's
+    #      over the stage (the mutant, flop to flop alone, takes the first).
+    rps = [{"ff": 26.0, "d_over": 90}, {"ff": 26.001, "d_over": 6}]
+    expect(replay_best(rps) is rps[1], "the replay's best pass is not the one with the "
+           "fewest D's over the stage at the same flop to flop")
+    expect(min(rps, key=lambda f: f["ff"]) is rps[0], "mutant: flop to flop alone also "
+           "took the pass with fewer D's over")
+    # (vii) A wide cut still reaches ABC: 250,000 inputs, a 5 MB line ABC's
+    #       read_blif -n cannot parse whole (ccv_rcu's 50,295 in the first
+    #       trial), are written REPLAY_LINE a line and mapped (the mutant,
+    #       one line, is refused as unreadable).
+    wn = ["w_in_signal_name_%d" % i for i in range(250000)]
+    with open(fxb, "w") as fh:
+        fh.write(".model t\n.inputs clk %s\n.outputs o\n.names %s %s y\n11 1\n"
+                 ".latch y q re clk 2\n.names q o\n1 1\n.end\n" % (" ".join(wn), wn[0], wn[1]))
+    wcut = replay_cut_read(fxb)
+
+    def wide_reads(line):
+        globals()["REPLAY_LINE"] = line
+        try:
+            replay_cut_write(rcf, wcut, {}, {"o": STAGE}, [STAGE])
+        finally:
+            globals()["REPLAY_LINE"] = 64
+        wo = os.path.join(rpw, "wide.blif")
+        r = run(["yosys-abc", "-c", replay_script(rcf, wo)])
+        return "failed to parse" not in r.stdout + r.stderr and abc_delay_text(r.stdout) is not None
+    expect(wide_reads(64), "a 250,000-input replay cut did not reach ABC")
+    expect(not wide_reads(10 ** 6), "mutant: the 250,000 inputs on one line also reached "
+           "ABC, so the wide-cut control tests nothing")
     cg.clean_unit_build(rw)
     # 1b. NGD-3 takes each input from the better of two maps (OI-64): area
     #     recovery relaxes ngd_fx_relax's 8-bit add toward its multiplier, so
