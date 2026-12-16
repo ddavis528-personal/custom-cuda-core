@@ -2220,14 +2220,18 @@ module dcu_bctl #(
   // inside it.
   logic [NFW-1:0] hw0_q_cc04h, hw0_nx_cc04h;
   logic [NFW-1:0] pnv_q_cc04h;   // (a slot whose set was pinned out: below)
+  logic [NFW-1:0] ssq_q_cc04h, ssn_cc04h;   // (each slot's set against the lead's: below)
+  logic [NFW-1:0] nw_cc04h;      // (the slot this cycle's payload fills)
   assign hw0_nx_cc04h = ~((fpw_q_cc04h | sn_cc04h) & ~vn_cc04h) & ~(fsel_q_cc04h & {NFW{fl_q_cc04h}});
   logic hwp_en_cc04h;
-  assign hwp_en_cc04h = rst_r01h || fl_q_cc04h || vt_q_cc04h || fl2_q_cc04h;
+  // (and ssq, which a slot that still owes a way needs fresh: fpw)
+  assign hwp_en_cc04h = rst_r01h || fl_q_cc04h || vt_q_cc04h || fl2_q_cc04h || |fpw_q_cc04h;
   always_ff @(posedge dcu_core_clk)
     if (hwp_en_cc04h) begin
       hw0_q_cc04h <= rst_r01h ? '1 : hw0_nx_cc04h;
       pnv_q_cc04h <= rst_r01h ? '0 : (pnv_q_cc04h & ~sn_cc04h & ~vn_cc04h) | (tsl_q_cc04h & {NFW{vt_q_cc04h && !hv_cc04h}});
       fpw_q_cc04h <= rst_r01h ? '0 : (fpw_q_cc04h | sn_cc04h) & ~vn_cc04h;
+      ssq_q_cc04h <= rst_r01h ? '0 : ssn_cc04h;
     end
   `CCV_ASSERT(bctl_hw0_copy, rst_r01h || hw0_q_cc04h == (~fpw_q_cc04h & ~sn_cc04h))
   assign fhw_cc04h = vn_cc04h | hw0_q_cc04h;
@@ -2492,10 +2496,25 @@ module dcu_bctl #(
   // picking its victim now; else no snapshot is taken this cycle. The
   // snapshot's fields are the payload's set's either way (sset, fvr, plr,
   // rsv), and only the slot it names changes.
+  // The set compare is the lead's, a cycle ahead (fwset at F + 2 is fls at
+  // F + 1, the same fill's, as nfs's), against each slot's set as it will be
+  // then (the slot this cycle's payload fills, nw, takes fs; any other keeps
+  // spe), flopped in hwp's gate (ssq): a slot waits at F + 2 only if it owed
+  // a way at F + 1 (fpw), or landed then or at F + 2 (fl2, fl), all in the
+  // gate's enable, so ssq is fresh wherever pwt names a slot. The hold then
+  // reads flops alone (NGD-1, NGD-3: not the payload's set from the input).
+  always_comb
+    for (int f = 0; f < NFW; f++)
+      ssn_cc04h[f] = nw_cc04h[f] ? fs_cc03h == fls_cc03h : psame(spe_cc04h[f], nlk_cc03h);
   assign pwt_cc04h = ((sv_q_cc04h & fpw_q_cc04h) | sn_cc04h) & ~vn_cc04h & ~fsel_q_cc04h;
+  logic [NFW-1:0] ssd_cc04h;           // (the assertion's: the payload's own compare)
+  always_comb
+    for (int f = 0; f < NFW; f++) ssd_cc04h[f] = psame(spe_cc04h[f], fsd_cc03h);
+  `CCV_ASSERT(bctl_hold_set, rst_r01h || !fl_q_cc04h || PNH ||
+              (pwt_cc04h & ssq_q_cc04h) == (pwt_cc04h & ssd_cc04h))
   always_comb begin
     for (int f = 0; f < NFW; f++)
-      hsw_cc04h[f] = pwt_cc04h[f] && psame(spe_cc04h[f], fsd_cc03h) && !PNH;
+      hsw_cc04h[f] = pwt_cc04h[f] && ssq_q_cc04h[f] && !PNH;
     phd_cc04h = |hsw_cc04h;
     for (int f = 0; f < NFW; f++)
       hof_cc04h[f] = hsw_cc04h[f] && !vtn_cc04h[f] && !(|(hsw_cc04h & ~vtn_cc04h & old_cc04h[f]));
@@ -2656,7 +2675,6 @@ module dcu_bctl #(
   `CCV_ASSERT(bctl_exm_held, !(mph_q_cc04h && gqx_q_cc04h))
   `CCV_ASSERT(bctl_gax_copy, !gqx_q_cc04h || gaxd_q_cc04h == pdec(ga_q_cc04h[WWY +: WR]) && gaxo_q_cc04h == WAYS'(1) << ga_q_cc04h[WWY-1:0])
   `CCV_ASSERT(bctl_rax_copy, gqx_q_cc04h || !gr_q_cc04h || raxd_q_cc04h == pdec(ra_q_cc04h[WWY +: WR]) && raxo_q_cc04h == WAYS'(1) << ra_q_cc04h[WWY-1:0])
-  logic [NFW-1:0] nw_cc04h;
   assign nw_cc04h = fsel_q_cc04h & {NFW{fl_q_cc04h}};
   logic fv_en_cc04h;
   assign fv_en_cc04h = fl_q_cc04h;
