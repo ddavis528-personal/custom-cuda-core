@@ -18,17 +18,24 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   SWEEP-n source before pushing.
 
 ## Runs in flight
-none. Last push: fb9d56b1c (SCOPED PASS 34/34): csr_rsp {err, rdata, done}
-(TI-806/809; RI 234e3cda2, WI 309383b05 cherry-picked as 9548566b5), closed
-by TI-812 (rev 803). Before it: 3f927ab8c, part B + CSR map (TI-811).
-Then d92f8544c: ccv_csr_pkg include guard (TI-814, re WI-70). TI-813 confirmed
-WA's err split (CRU drops cold writes; blocks err on RO/reserved/past-window);
-reword csr_map.json's doc line to say so with the next map change.
-Main-checkout backups go to gate-scratch/TI-main.
+none. Last push: 25383a7e1 (SCOPED PASS 34/34): CSR slot-address split
+(TI-801 (2); slots see CCV_L_W_CSR_WORD=6, CRU/top host 16 via the fabric's
+host_width), TI-818 asks WI to move rau_kill/kill_tb (WI rev 129: done in
+ff7975a1c, gating; confirm its row). Before: d92f8544c (TI-814), fb9d56b1c.
+TI-813: reword csr_map.json's doc line (CRU drops cold writes) with the next
+map change. Main-checkout backups go to gate-scratch/TI-main;
+gate-scratch/TI stays at c0cbe0967.
+
+Waits (OI-386/387, TI-815..819): main ti-sw4 is d253ff3ab = merge of
+gate-scratch/TI-wait 5cdd52c5f (TI's bd9398132 + 9b4cf500f, RI's
+fe9029518, TI's Q-32 oneLaneSrc exemption) + regen. check-skel and
+check-kernel pass locally. The gated push failed lint CCV-L31 in RI's
+rcu_r.sv (3 wires declared with a value); TI-819 asks RI for the fix on
+5cdd52c5f. Then merge it into ti-sw4 and gate-push (not yet pushed).
 
 ## Next, in order
-1. CSR slot-address split (6-bit slot, host 16; gen-top host port);
-   ccv_common_csr_hdr generated module; PF-66 RTL in CRU (~24 flops).
+1. Land the waits (above). Then ccv_common_csr_hdr generated module; PF-66
+   RTL in CRU (~24 flops).
 2. imm_kind 7 clocks (with OI); monitor via MIU + monitoraddr kernel; SYU
    wait model.
 
