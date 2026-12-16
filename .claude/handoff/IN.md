@@ -78,8 +78,16 @@ state and TI's handover list: search it, don't read it whole).
   and map -r only on a finding saves 19% of map -r (miu_rec_80 alone 955
   s). ooe_rs flipped (this tree map 26.2, map -r 28.4; OI's 29.0/24.0).
   Recommended keeping both; Daniel decides.
-- OI-385 + MI-201 + cecmiter: full gate-push on in-formal f486dd433, job
-  log /root/ccv-logs/job-gate-push-20261216-022202-23209.log. It carries
+- GATE IN FLIGHT: gate-push on in-formal a6f932531 (f486dd433 + the disk
+  preflight), job log
+  /root/ccv-logs/job-gate-push-20261216-060310-18201.log, started at
+  41.5 GB free. The f486dd433 gate was lost: the disk filled at about
+  02:55, cg and svh hit ENOSPC, and check-cg's selftest fixture bench
+  (build/cg/fixture/bench/tb, idle VCD) hung on a futex for 3 h until I
+  killed the job; job logs kept in
+  /root/ccv-logs/verify-f486dd433-20261216-0222.d. Follow-up: a wall-clock
+  limit on check-cg's fixture and harness sims (rss-run.py) so a hang ends.
+  Also cleared custom-cuda-core/build (idle). The run below carries
   OI-385's NGD-1 = min(map, map -r) (8ac3c9bbc, d57aac3c4; IN-63, OI
   rung), MI's 11 commits, the cecmiter fix (65130b94b: ABC runs in each
   proof's dir in test/pca/run-formal.sh, ignored anywhere; Daniel asked,
