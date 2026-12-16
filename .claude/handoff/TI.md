@@ -18,15 +18,15 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   SWEEP-n source before pushing.
 
 ## Runs in flight
-none. Last push: 3f55b8427 (SCOPED PASS 34/34): every generated stub but
-CRU answers its CSR slot with ccv_common_csr_hdr (OWN 0; words 0-3, others
-err); the header names ccv_csr_pkg members in full (Yosys), csr_blk_id is
-arithmetic. Before: 14cf37c89, the header itself, csr_valid (TI-821, AR 525)
-and BLK_ID[15:8] from CRU (TI-822, AR 526). TI-823 to RI/WI (WI-71: ccv_rau,
-not yet written, will wire it). TI-824: OI carries the SYU stub's bar_kind
-4/5 no-op in kernel.cpp with its TI-808 push (OI-388). TI-813: reword
-csr_map.json's doc line with the next map change. Backups:
-gate-scratch/TI-main; gate-scratch/TI stays at c0cbe0967.
+gate-push of the header's !CG_LIVE generate (TI-828 (4a)); log in
+~/ccv-logs/gp-launch.log. Last landed: 638013403 (SCOPED PASS 34/34): CSR
+map rev 2 with PCA's window (PI-30 (a), TI-827), TI-813 reword done, bench
+takes the map revision. Before: 3f55b8427, every stub but CRU answers its
+CSR slot with ccv_common_csr_hdr. RI adopted the header in RCU (3c1c317d6);
+TI-828: RI drops its CG_LIVE-0 bench start values once it merges this push;
+OWN-0 traffic is words 0-3. PCA landing waits on PI (gate-scratch/PI-pca,
+end kinds, cp/mocr; IN's b49d6c9b3 on gate-scratch/IN-pca rides with it).
+Backups: gate-scratch/TI-main; gate-scratch/TI stays at c0cbe0967.
 
 ## Next, in order
 1. CRU: AR 526 OR of BLK_ID[15:8] on a word-0 read, with PF-66 (~24 flops);
