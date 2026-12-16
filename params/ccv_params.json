@@ -707,6 +707,38 @@
       "doc": "Threshold of the barrier-wait demotion trigger: how long a barrier wait may hold the ROB head before the warp demotes. A CSR (Q18). Starts at the fallback's value. Replaces the OOE model's demote_barrier knob."
     },
     {
+      "name": "CCV_DEMOTION_THRESHOLD_WAIT",
+      "value": 128,
+      "status": "tunable",
+      "decided_at": "OI's model run over the compiler snapshot's wait kernels (OA 666)",
+      "source": "AR 517, OA 665 (3), OA 666; TI-797",
+      "doc": "Threshold of the WAIT demotion trigger (PF-63/64): how long a warp may sit in a timed or monitored wait (ccv_ooe_rau_status waiting, with stalled) before RAU demotes it, a kind of its own, distinct from the barrier's, so an uncontended sleeper is not demoted at a barrier's pace (WA 171). 128 is OA's structural starting value; OA re-prices it from OI's run once a kernel with waits runs."
+    },
+    {
+      "name": "CCV_RAU_WAKE_LEAD",
+      "value": 40,
+      "status": "tunable",
+      "decided_at": "RAU per-block session (WA), from a run with timed waits",
+      "source": "WA rev 170, AR 517; TI-797",
+      "doc": "How many cycles before a parked warp's timed-wait deadline RAU starts its restore (PF-63), so the warp is resident near its deadline rather than a restore later: CRU raises cru_twake to RAU this many cycles early for a parked waiter (to SYU at the deadline itself). WA's starting value; an early restore is a legal spurious wake."
+    },
+    {
+      "name": "CCV_MWAIT_BOUND",
+      "value": 65536,
+      "status": "preliminary",
+      "churn": "med",
+      "decided_at": "AR, from OI's run with monitored waits",
+      "source": "AR 522 (TI-802)",
+      "doc": "The bound SYU sends on ccv_syu_cru_wait for an mwait whose own bound is 0 (none): ISA section 1's forward progress for a monitored wait no store ever wakes. A placeholder; an early wake is legal."
+    },
+    {
+      "name": "CCV_W_WAIT_COUNT",
+      "value": 32,
+      "status": "arch",
+      "source": "O-97 (IS re:AR-515; ISA section 5.12): nanowait's and mwait's operand is an unsigned 32-bit relative cycle count",
+      "doc": "A timed or monitored wait's relative cycle count (ccv_ooe_syu_bar's wait_count overlay, ccv_syu_cru_wait's wait_count; TI-802): the ISA operand, read from the lowest executing lane."
+    },
+    {
       "name": "CCV_MIGRATION_CYCLES",
       "value": 17,
       "status": "arch",
@@ -2467,7 +2499,17 @@
       "name": "CCV_L_W_CSR_ADDR",
       "value": 16,
       "churn": "med",
-      "doc": "CSR address. A first guess, made only so the common CSR port can be declared: the schema gave csr_req as 'address, write data, write enable' with no widths, and there is no CSR map yet."
+      "doc": "CSR address, the host's: [15:8] the instance, [7:2] the word, [1:0] zero (params/csr_map.json; Q-59, AR 519-521, TI-801). Only CRU's host port carries it; CRU decodes [15:8] and a slot sees the word alone, CCV_L_W_CSR_WORD (TI-801 (2))."
+    },
+    {
+      "status": "preliminary",
+      "source": "CSR map (TI-801 (2))",
+      "decided_at": "AR 520, TI-801: a slot is sent [7:2] only",
+      "name": "CCV_L_W_CSR_WORD",
+      "value": 6,
+      "churn": "low",
+      "require": "CCV_L_W_CSR_WORD + 10 == CCV_L_W_CSR_ADDR",
+      "doc": "CSR address as a slot sees it: the word in its instance's 256-byte window, the host address's [7:2] (params/csr_map.json). csr_req carries it on every block; CRU's own host-side csr_req carries CCV_L_W_CSR_ADDR (the schema's fabric host_width)."
     }
   ]
 }

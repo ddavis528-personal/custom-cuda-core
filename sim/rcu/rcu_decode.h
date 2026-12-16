@@ -83,6 +83,10 @@ inline R::OpClass classOf(const OpInfo *op, bool copy, bool pred_copy) {
               : !std::strcmp(op->name, "PMOV") ? R::RKind::Pmov : R::RKind::None;
       break;
     case kImm: oc.rk = op->pwrite ? R::RKind::PmovImm : R::RKind::Movi; break;
+    // nanowait and mwait (TI-815, OI-386): rs in source 0, no write; aux is
+    // the wait's operand.
+    case kTimedWait:
+    case kMonWait: oc.rk = R::RKind::Wait; break;
     default: break;
     }
     // ret reads its link register as R0 (the op table lists it as nsrc).

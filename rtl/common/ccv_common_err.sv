@@ -48,10 +48,12 @@
 //
 // THE CSR STAR (Q-59; rcu_kill's responder): csr_v leads the request a
 // cycle, csr_req = {address, write data, write enable} (the address in
-// the high bits); the response, csr_rsp = {read data, done} (done in bit 0,
-// the schema's order; AR 437), and its credit come two cycles after the
+// the high bits); the response, csr_rsp = {err, read data, done} (done in
+// bit 0, the schema's order; AR 437, TI-806), and its credit come two cycles after the
 // request lands, as built, not a contract (a write's read data is not
-// defined). One request at a time (the star's one credit).
+// defined). err: the word is not one of BASE..BASE+4, or a write to
+// ERR_ROW (read-only); such a write changes nothing. One request at a time
+// (the star's one credit).
 //
 // PIPELINE. t: ev_lead lands, ev_any_q (an ungated flop: the leads' OR).
 // t+1: the payload, under ev_any_q: the CE and UE vectors, and each group
@@ -70,7 +72,7 @@
 // Controls (test/vl/vl_err_tb.cpp; check-skel.sh), each of which its bench
 // must catch: CCV_CTL_ERR_NOSAT (the counters wrap), CCV_CTL_ERR_OVERWRITE
 // (a second error overwrites the log), CCV_CTL_ERR_HIGH_FIRST (the highest
-// reporting array is logged).
+// reporting array is logged), CCV_CTL_ERR_NOERR (err never set).
 //===----------------------------------------------------------------------===//
 `include "ccv_assert.svh"
 `define CCV_CLK clk
@@ -81,8 +83,8 @@ module ccv_common_err #(
   parameter int ROW_W = 9,       // row bits, at most 32
   parameter int SYN_W = 9,       // syndrome bits, at most 16
   parameter int CNT_W = 16,      // counter bits, at most 32
-  parameter int BASE = 0,        // CSR word address of CE_COUNT
-  localparam int AW = ccv_prelim_pkg::CCV_L_W_CSR_ADDR,
+  parameter int BASE = 0,        // CE_COUNT's word in the block's window
+  localparam int AW = ccv_prelim_pkg::CCV_L_W_CSR_WORD,   // a slot's word (TI-801 (2))
   localparam int DW = ccv_params_pkg::CCV_W_CSR,
   localparam int PW = $clog2(N + 1),
   localparam int IW = $clog2(N),
@@ -100,7 +102,7 @@ module ccv_common_err #(
   // The CSR star.
   input  logic                 csr_v,
   input  logic [AW+DW:0]       csr_req,
-  output logic [DW:0]          csr_rsp,
+  output logic [DW+1:0]        csr_rsp,
   output logic                 csr_credit,
   // Status and injection.
   output logic                 ce_alert,
@@ -112,7 +114,8 @@ module ccv_common_err #(
   always_ff @(posedge clk) begin
     rst_q_n <= rst_n;
   end
-  wire rst_r = !rst_q_n;
+  logic rst_r;
+  assign rst_r = !rst_q_n;
 
   // ---- t: the leads ---------------------------------------------------
   logic ev_any_q;
@@ -162,11 +165,15 @@ module ccv_common_err #(
   logic [NG*2-1:0]     gi_q;
   logic [NG*ROW_W-1:0] grow_q;
   logic [NG*SYN_W-1:0] gsyn_q;
-  wire [N-1:0] evs = cev_q | uev_q;
-  wire any = |evs;
+  logic [N-1:0] evs;
+  assign evs = cev_q | uev_q;
+  logic any;
+  assign any = |evs;
   // Two or more events in the cycle: all but the logged one overflow.
-  wire multi = (evs & (evs - N'(1))) != '0;
-  wire pay_en = ev_any_q | any;
+  logic multi;
+  assign multi = (evs & (evs - N'(1))) != '0;
+  logic pay_en;
+  assign pay_en = ev_any_q | any;
   always_ff @(posedge clk) begin
     if (rst_r) begin
       cev_q <= '0;
@@ -216,24 +223,33 @@ module ccv_common_err #(
     else       csr_v_q <= csr_v;
   end
   // The request, taken once; cgo_q marks the cycle it is applied in.
-  wire creq_en = csr_v_q;
+  logic creq_en;
+  assign creq_en = csr_v_q;
   always_ff @(posedge clk) begin
     if (creq_en) creq_q <= csr_req;
   end
-  wire cgo_en = csr_v_q | cgo_q;
+  logic cgo_en;
+  assign cgo_en = csr_v_q | cgo_q;
   always_ff @(posedge clk) begin
     if (rst_r) cgo_q <= 1'b0;
     else if (cgo_en) cgo_q <= csr_v_q;
   end
-  wire [AW-1:0] caddr = creq_q[DW+1 +: AW];
+  logic [AW-1:0] caddr;
+  assign caddr = creq_q[DW+1 +: AW];
   /* verilator lint_off UNUSEDSIGNAL */
-  wire [DW-1:0] cwd   = creq_q[1 +: DW];   // the bits ERR_CTRL defines
+  logic [DW-1:0] cwd;   // the bits ERR_CTRL defines
+  assign cwd = creq_q[1 +: DW];
   /* verilator lint_on UNUSEDSIGNAL */
-  wire          cwe   = creq_q[0];
-  wire wr_ce   = cgo_q & cwe & (caddr == AW'(BASE));
-  wire wr_ue   = cgo_q & cwe & (caddr == AW'(BASE + 1));
-  wire wr_log  = cgo_q & cwe & (caddr == AW'(BASE + 2));
-  wire wr_ctrl = cgo_q & cwe & (caddr == AW'(BASE + 4));
+  logic          cwe;
+  assign cwe = creq_q[0];
+  logic wr_ce;
+  assign wr_ce = cgo_q & cwe & (caddr == AW'(BASE));
+  logic wr_ue;
+  assign wr_ue = cgo_q & cwe & (caddr == AW'(BASE + 1));
+  logic wr_log;
+  assign wr_log = cgo_q & cwe & (caddr == AW'(BASE + 2));
+  logic wr_ctrl;
+  assign wr_ctrl = cgo_q & cwe & (caddr == AW'(BASE + 4));
 
   // ---- t+2: the counters ------------------------------------------------
   logic [CNT_W-1:0] ce_q, ue_q;
@@ -251,12 +267,18 @@ module ccv_common_err #(
 `endif
   endfunction
 `ifdef CCV_CTL_ERR_NOSAT
-  wire ce_full = 1'b0, ue_full = 1'b0;
+  logic ce_full, ue_full;
+  assign ce_full = 1'b0;
+  assign ue_full = 1'b0;
 `else
-  wire ce_full = &ce_q, ue_full = &ue_q;
+  logic ce_full, ue_full;
+  assign ce_full = &ce_q;
+  assign ue_full = &ue_q;
 `endif
-  wire ce_en = (|cev_q & ~ce_full) | wr_ce;
-  wire ue_en = (|uev_q & ~ue_full) | wr_ue;
+  logic ce_en;
+  assign ce_en = (|cev_q & ~ce_full) | wr_ce;
+  logic ue_en;
+  assign ue_en = (|uev_q & ~ue_full) | wr_ue;
   always_ff @(posedge clk) begin
     if (rst_r) ce_q <= '0;
     else if (ce_en) ce_q <= wr_ce ? '0 : add_sat(ce_q, cev_q);
@@ -272,14 +294,18 @@ module ccv_common_err #(
   logic [ROW_W-1:0] log_row_q;
   logic [SYN_W-1:0] log_syn_q;
 `ifdef CCV_CTL_ERR_OVERWRITE
-  wire log_take = any | wr_log;
+  logic log_take;
+  assign log_take = any | wr_log;
 `else
-  wire log_take = (any & ~log_v_q) | wr_log;
+  logic log_take;
+  assign log_take = (any & ~log_v_q) | wr_log;
 `endif
   // Overflow: an event while the log holds one, or beside the logged one.
-  wire ovf_take = wr_log | (any & ~ovf_q & (log_v_q | multi));
+  logic ovf_take;
+  assign ovf_take = wr_log | (any & ~ovf_q & (log_v_q | multi));
   // One gate for the log and its overflow bit.
-  wire log_en = log_take | ovf_take;
+  logic log_en;
+  assign log_en = log_take | ovf_take;
   always_ff @(posedge clk) begin
     if (rst_r) begin
       log_v_q   <= 1'b0;
@@ -304,7 +330,8 @@ module ccv_common_err #(
   logic [15:0]   thr_q;
   logic          two_q;
   logic [IW-1:0] iarr_q;
-  wire ctrl_en = wr_ctrl;
+  logic ctrl_en;
+  assign ctrl_en = wr_ctrl;
   always_ff @(posedge clk) begin
     if (rst_r) begin
       thr_q  <= '0;
@@ -318,7 +345,8 @@ module ccv_common_err #(
   end
   // inj_go: the array's pulse, the cycle after the write that asks it.
   logic [N-1:0] go_q;
-  wire go_en = (wr_ctrl & cwd[16]) | (|go_q);
+  logic go_en;
+  assign go_en = (wr_ctrl & cwd[16]) | (|go_q);
   always_ff @(posedge clk) begin
     if (rst_r) go_q <= '0;
     else if (go_en) go_q <= wr_ctrl & cwd[16] ? N'(1) << cwd[20 +: IW] : '0;
@@ -355,19 +383,35 @@ module ccv_common_err #(
       rd[20 +: IW] = iarr_q;
     end
   end
-  // A read's data; a write's response carries whatever was read last.
-  logic          done_q;
+  // err (TI-806): a word this unit does not map, or a write to ERR_ROW.
+  // The offset wraps below BASE, so one compare covers both ends.
+  logic [AW-1:0] coff;
+  assign coff = caddr - AW'(BASE);
+  logic cbad;
+`ifdef CCV_CTL_ERR_NOERR
+  assign cbad = 1'b0;
+`else
+  assign cbad = (coff > AW'(4)) | (cwe & (coff == AW'(3)));
+`endif
+  // The response's data and err, taken for every request (a write's data
+  // is not defined).
+  logic          done_q, rerr_q;
   logic [DW-1:0] rdata_q;
-  wire rdata_en = cgo_q & ~cwe;
+  logic rdata_en;
+  assign rdata_en = cgo_q;
   always_ff @(posedge clk) begin
-    if (rdata_en) rdata_q <= rd;
+    if (rdata_en) begin
+      rdata_q <= rd;
+      rerr_q  <= cbad;
+    end
   end
-  wire done_en = cgo_q | done_q;
+  logic done_en;
+  assign done_en = cgo_q | done_q;
   always_ff @(posedge clk) begin
     if (rst_r) done_q <= 1'b0;
     else if (done_en) done_q <= cgo_q;
   end
-  assign csr_rsp    = {rdata_q, done_q};
+  assign csr_rsp    = {rerr_q, rdata_q, done_q};
   assign csr_credit = done_q;
 
   // ---- Contracts --------------------------------------------------------

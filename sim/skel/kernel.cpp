@@ -4633,8 +4633,9 @@ private:
     const uint32_t imm0 = issueImm(m.payload, c.ooe_rcu, s);
 
     // An op RCU executes must have no per-lane input: RCU has the register
-    // file, but per-lane work is the lanes' (Q-32).
-    if (inRcu(op->cls))
+    // file, but per-lane work is the lanes' (Q-32). A wait's rs is one
+    // lane's, picked out, not per-lane work (oneLaneSrc).
+    if (inRcu(op->cls) && !oneLaneSrc(op))
       if (const Record *r = rec(m.tid, "rcu"))
         if (perLaneInput(op, *r))
           k_.fail("rcu: %s has a per-lane input; the lane executes it (Q-32)", op->name);
@@ -5127,10 +5128,11 @@ private:
     // DEC's second illegal-instruction obligation, separate from the
     // reserved-field zero checks: srd's selector is a legal field that may
     // hold an unallocated value, so this is a range comparison. Selectors 2,
-    // %lanectx (O-64), and 3, %privoff (O-83), are allocated; 4-15 are not.
+    // %lanectx (O-64), 3, %privoff (O-83), and 4-7, the clocks (O-97), are
+    // allocated; 8-15 are not.
     if (op && op->srd_sel >= 0) {
       const int64_t sel = (r->imms.empty() ? 0 : r->imms[0]) +
-                          (k_.brk == "srd-selector" ? 4 : 0);
+                          (k_.brk == "srd-selector" ? 8 : 0);
       op = srdBySel(sel);
       if (!op) {
         k_.fail("dec: seq %llu srd selector %lld is unallocated (a legal field, "
@@ -5316,6 +5318,11 @@ private:
       // chwidth: the width code, which rename commits for its register when
       // the uop retires (OOE's committed table, OI-57).
       imm = uint32_t(immOf(op->chw == 2 ? 1 : 0)) & 3u;
+    } else if (op->srd_sel >= 4) {
+      // srd 4-7, the clocks (O-97): staged as the literal 0 (imm_kind 0),
+      // ccv-sim's value (CP-96), until OOE substitutes CRU's counter word
+      // under an imm_kind of its own (TI-802 part B).
+      imm = 0;
     }
     put(u, c.dec_ooe, "imm", imm);
     put(u, c.dec_ooe, "ilen", r->size / 2 - 1);

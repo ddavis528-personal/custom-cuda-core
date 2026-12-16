@@ -162,6 +162,33 @@ MSG
   clean_tree
 }
 
+# ccache's size limit, raised so one full gate's compiles fit (Daniel,
+# 2026-12-15). At ccache's default 5 GB a gate's Verilator builds evicted the
+# last gate's before anything reused them: 4.87 of 4.95 GiB in the cache had
+# been touched in the last two hours, and every netlist harness and bench was
+# a cold compile again. CCV_CCACHE_MAX_GB (default 12) is the target; the
+# limit only rises, and never past what the disk holds with
+# CCV_CCACHE_HEADROOM_GB (default 10) left for build/. Never fails the push.
+ccache_size() {
+  command -v ccache >/dev/null 2>&1 || return 0
+  local want=${CCV_CCACHE_MAX_GB:-12} room=${CCV_CCACHE_HEADROOM_GB:-10} cur used dir free cap
+  cur=$(ccache --print-stats 2>/dev/null | awk '$1=="max_cache_size_kibibyte"{print $2}')
+  used=$(ccache --print-stats 2>/dev/null | awk '$1=="cache_size_kibibyte"{print $2}')
+  dir=$(ccache --get-config cache_dir 2>/dev/null)
+  mkdir -p "$dir" 2>/dev/null
+  free=$(df -Pk "$dir" 2>/dev/null | awk 'NR==2{print $4}')
+  [ -n "$cur" ] && [ -n "$used" ] && [ -n "$free" ] || return 0
+  # In KiB: the target, or what the cache holds plus the disk's spare room.
+  cap=$(( want * 1000000000 / 1024 ))
+  [ $(( used + free - room * 1000000000 / 1024 )) -lt "$cap" ] && cap=$(( used + free - room * 1000000000 / 1024 ))
+  # By a whole GiB or more, so the disk's small changes never move it.
+  if [ "$cap" -gt $(( cur + 1048576 )) ]; then
+    ccache --max-size "$(( cap / 1024 ))Mi" >/dev/null 2>&1 &&
+      say "ccache limit raised: $(( cur / 1048576 )) to $(( cap / 1048576 )) GiB"
+  fi
+  return 0
+}
+
 # Build products, minus the compiler snapshot and its fetch cache.
 clear_build() {
   # The synthesis cache stays: the next scoped gate reuses it (OI-95). A

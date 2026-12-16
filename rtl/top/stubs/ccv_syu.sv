@@ -69,6 +69,12 @@ module ccv_syu (
 `ifdef CCV_TRACE
   assign syu_rau_ready_tid = '0;
 `endif
+  assign syu_cru_wait_valid = '0;
+  assign syu_cru_wait_payload = '0;
+  assign syu_cru_wait_wake = '0;
+`ifdef CCV_TRACE
+  assign syu_cru_wait_tid = '0;
+`endif
   assign rau_syu_alloc_credit = '0;
   assign rau_syu_alloc_stall = '0;
 endmodule

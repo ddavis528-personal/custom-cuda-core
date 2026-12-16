@@ -93,9 +93,7 @@ module pca_div #(
   // div_in to pca_eng: the warp written at L+1, high in L+2.
   output logic                 dinv_cp03h,
   output logic [WW-1:0]        dinw_cp03h,
-  // For pca_eng's kill ack: a state's lead captured, a state captured.
-  output logic                 dlead_cp01h,
-  output logic                 dcap_cp02h
+  output logic [NW-1:0]        dinh_cp03h    // dinw one-hot (pca_eng's same-cycle pick)
 );
 
   // ---- Reset (RST-1: two stages) ----------------------------------------
@@ -110,21 +108,17 @@ module pca_div #(
 
   // ---- Lead captures (ungated, D from the wire) --------------------------
   logic fl_cp01h, cl_cp01h, kl_cp01h;
-  (* keep *) logic flo_cp01h;   // fl's copy for dlead
   always_ff @(posedge pca_core_clk) begin
     if (rst_r02h) begin
       fl_cp01h  <= 1'b0;
-      flo_cp01h <= 1'b0;
       cl_cp01h  <= 1'b0;
       kl_cp01h  <= 1'b0;
     end else begin
       fl_cp01h  <= fv_cp00h;
-      flo_cp01h <= fv_cp00h;
       cl_cp01h  <= cv_cp00h;
       kl_cp01h  <= kv_cp00h;
     end
   end
-  assign dlead_cp01h = flo_cp01h;
 
   // ---- The state's capture (L's edge) -----------------------------------
   // cd drives only wdata; cw and coh are the decision's copies of its warp.
@@ -143,17 +137,16 @@ module pca_div #(
     end
   end
   logic cs_cp02h;
-  (* keep *) logic cso_cp02h;   // cs's copy for dcap
+  (* keep *) logic csh_cp02h;   // cs's copy for dinh's enable (its own fanout tree)
   always_ff @(posedge pca_core_clk) begin
     if (rst_r02h) begin
       cs_cp02h  <= 1'b0;
-      cso_cp02h <= 1'b0;
+      csh_cp02h <= 1'b0;
     end else begin
       cs_cp02h  <= fl_cp01h;
-      cso_cp02h <= fl_cp01h;
+      csh_cp02h <= fl_cp01h;
     end
   end
-  assign dcap_cp02h = cso_cp02h;
 
   // ---- The command's capture: direction 0 only --------------------------
   logic [WW-1:0] cpw_cp01h;
@@ -313,6 +306,14 @@ module pca_div #(
   end
   always_ff @(posedge pca_core_clk) begin
     dinw_cp03h <= cw_cp02h;
+  end
+  // One-hot beside it, loaded with each state captured (a write is one), so
+  // its enable is a flop (CG-5, within 8 NGD at 32 loads); valid only with
+  // dinv.
+  logic dinh_en_cp02h;
+  assign dinh_en_cp02h = csh_cp02h;
+  always_ff @(posedge pca_core_clk) begin
+    if (dinh_en_cp02h) dinh_cp03h <= coh_cp02h;
   end
 
   // ---- Assertions --------------------------------------------------------
