@@ -545,4 +545,4 @@ ID:
 Stage 4 replaces the stubs, block by block, with RTL written against the
 ports, the checkers and the clock gate already in place.
 
-<!-- walkthrough inputs: 4f56d6d2990f865a (tools/gen-walkthrough.py --check-inputs; tools/regen.sh rewrites it) -->
+<!-- walkthrough inputs: aae76001282d34bc (tools/gen-walkthrough.py --check-inputs; tools/regen.sh rewrites it) -->
