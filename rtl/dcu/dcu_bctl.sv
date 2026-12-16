@@ -147,6 +147,7 @@ module dcu_bctl #(
   parameter  int PC    = 4,
   parameter  int GAP   = ccv_prov_pkg::CCV_DCU_GAP,                  // dcu_bord's read to write
   localparam int PD    = PC - 2,
+  localparam int NWB   = 2,                                          // writeback buffers (dcu_wb, DI-21)
   localparam int WL    = WA - WO,                                    // line, 41
   localparam int WB    = NB,                                         // bank index, 3
   localparam int NBK   = 1 << NB,                                     // banks, 8
@@ -349,7 +350,9 @@ module dcu_bctl #(
   // (kpa, khd), from flops. pu: the lookup at D2 is a demand's (dcu_btag
   // clears the hit way's prefetch bit if it hit). dcu_pfcfg's INSERT_LRU
   // and a fill's prefetch bit (dcu_mshr's F+2 payload, with fwfold): such
-  // a fill leaves the set's PLRU bits as they are.
+  // a fill leaves the set's PLRU bits as they are. wbpa and wblv:
+  // dcu_wb's buffers' lines and live bits (its keep-copied flops, at 0.0
+  // NGD: MA rev 568, on DI-245); a check's line live there is held (khd).
   input  logic                   phv_cc04h,
   input  logic [WL-1:0]          phla_cc04h,
   output logic                   ppop_cc04h,
@@ -358,9 +361,16 @@ module dcu_bctl #(
   output logic                   khd_cc04h,
   output logic                   pu_cc04h,
   input  logic                   ilru_cc04h,
-  input  logic                   fwpf_cc03h
+  input  logic                   fwpf_cc03h,
+  input  logic [NWB*WL-1:0]      wbpa_cc04h,
+  input  logic [NWB-1:0]         wblv_cc04h
 );
 
+`ifdef CCV_CTL_BCTL_KHD0
+  localparam bit KHD0 = 1'b1;      // the control build: khd tied to 0 (khd0)
+`else
+  localparam bit KHD0 = 1'b0;
+`endif
 `ifdef CCV_CTL_BCTL_NOSTALE
   localparam bit NOSTALE = 1'b1;   // the control build: no tag-stale marking
 `else
@@ -943,6 +953,7 @@ module dcu_bctl #(
   logic              k1_q_cc04h, k2_q_cc04h, k3_q_cc04h;   // the check taken, a cycle on ...
   (* keep *) logic   kl_q_cc04h;          // a copy of k2 for dcu_mshr (NGD-7)
   logic [WL-1:0]     kpa_q_cc04h;         // a copy of xl for dcu_mshr (NGD-7)
+  (* keep *) logic [WL-1:0] kpc_q_cc04h;  // the same, for the writeback-buffer compare (khd)
   (* keep *) logic [WR-1:0] xs_q_cc04h;   // the output's
   (* keep *) logic [WR-1:0] xsi_q_cc04h;  // the same, for the rest
   logic [WL-1:0]     xl_q_cc04h;
@@ -1618,8 +1629,11 @@ module dcu_bctl #(
   // shown (its line from the input then); dcu_pf_bq is told at once (pop,
   // a flop). Its stages k1 to k3 (R+1 to R+3) are its own, so R+4 is never
   // a relook's: dcu_mshr takes kl at R+2 and the line at R+3, its D2, when
-  // dcu_btag's result is the check's. khd: held is 0 here (no writeback or
-  // booked store yet: DI-188); a fill still pending is dcu_mshr's entry.
+  // dcu_btag's result is the check's. khd: the line is live in a writeback
+  // buffer (MA rev 568, on DI-245), compared at k2 from dcu_wb's flops and
+  // flopped for R+3; a store-held line is a tag hit, a pending fill is
+  // dcu_mshr's entry, and a line sent but not yet acknowledged is its
+  // writeback entry's (part 2).
   logic xb_cc04h, xtk_cc04h, xgo_cc04h, pgo_cc04h, pok_cc04h;
   assign xb_cc04h  = x1_q_cc04h || x2_q_cc04h || x3_q_cc04h || x4_q_cc04h ||
                      k1_q_cc04h || k2_q_cc04h || k3_q_cc04h;
@@ -1634,6 +1648,11 @@ module dcu_bctl #(
   // One clock gate: the ask, the stages and the result, enabled while a
   // relook or a check is asked or in flight, the head is stale, or a
   // prefetch head is shown.
+  logic [NWB-1:0] wbm_cc04h;
+  for (genvar k = 0; k < NWB; k++) begin : g_wbm
+    assign wbm_cc04h[k] = wblv_cc04h[k] && wbpa_cc04h[k*WL +: WL] == kpc_q_cc04h;
+  end
+  logic khd_q_cc04h;
   logic xr_en_cc04h;
   assign xr_en_cc04h = rst_r01h || xv_q_cc04h || xb_cc04h || hs_q_cc04h || ph_q_cc04h;
   always_ff @(posedge dcu_core_clk) begin
@@ -1645,6 +1664,7 @@ module dcu_bctl #(
       k2_q_cc04h  <= !rst_r01h && k1_q_cc04h;
       kl_q_cc04h  <= !rst_r01h && k1_q_cc04h;
       k3_q_cc04h  <= !rst_r01h && k2_q_cc04h;
+      khd_q_cc04h <= !rst_r01h && !KHD0 && k2_q_cc04h && |wbm_cc04h;
       x1_q_cc04h  <= !rst_r01h && xtk_cc04h && !xk_q_cc04h;
       x2_q_cc04h  <= !rst_r01h && x1_q_cc04h;
       x3_q_cc04h  <= !rst_r01h && x2_q_cc04h;
@@ -1675,6 +1695,7 @@ module dcu_bctl #(
       xe_q_cc04h <= qe_q_cc04h[qh_q_cc04h];
       xl_q_cc04h <= xgo_cc04h ? epa_q_cc04h[qe_q_cc04h[qh_q_cc04h]] : phla_cc04h;
       kpa_q_cc04h <= xgo_cc04h ? epa_q_cc04h[qe_q_cc04h[qh_q_cc04h]] : phla_cc04h;
+      kpc_q_cc04h <= xgo_cc04h ? epa_q_cc04h[qe_q_cc04h[qh_q_cc04h]] : phla_cc04h;
     end
   end
   `CCV_ASSERT(bctl_pf_one, !(k1_q_cc04h || k2_q_cc04h || k3_q_cc04h) || !(x1_q_cc04h || x2_q_cc04h || x3_q_cc04h || x4_q_cc04h))
@@ -3105,7 +3126,7 @@ module dcu_bctl #(
   assign ppop_cc04h    = pp_q_cc04h;
   assign kl_cc04h      = kl_q_cc04h;
   assign kpa_cc04h     = kpa_q_cc04h;
-  assign khd_cc04h     = 1'b0;            // no writeback or booked store yet (DI-188)
+  assign khd_cc04h     = khd_q_cc04h;
   assign pu_cc04h      = puo_q_cc04h;
   assign xl_cc04h      = xl_q_cc04h;
   assign pav_cc04h     = av_q_cc04h;
