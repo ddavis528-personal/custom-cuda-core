@@ -293,6 +293,11 @@ control dcu_bctl_vhp victim_hit_parks
 # bench's model of dcu_bctl's fix payload must catch it.
 test/dcu/cg-build.sh dcu_bctl_fnk "$B/dcu_bctl_fnk" >"$B/dcu_bctl_fnk.build.log" 2>&1
 control dcu_bctl_fnk fixnokill
+# The prefetch check's held bit (DI-245, MA rev 568): a check whose line is
+# live in a writeback buffer is held (khd) and dropped; tied to 0, the
+# bench's model of k2's compare must catch it.
+test/dcu/cg-build.sh dcu_bctl_khd0 "$B/dcu_bctl_khd0" >"$B/dcu_bctl_khd0.build.log" 2>&1
+control dcu_bctl_khd0 khd0
 # The re-read held behind a booking (DI-188, DI-240 (a1)): granted beside bh
 # or bw, a re-read meets the booked write at the bank; the bench's model
 # (the assertions off) and bctl_book_free must each catch it.

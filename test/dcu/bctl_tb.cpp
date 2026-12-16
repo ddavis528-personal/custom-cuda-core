@@ -102,6 +102,7 @@ bool g_rbk = false;   // --control reread_book (against dcu_bctl_rbk: a re-read 
 bool g_exh = false;   // --control exm_held (a label, against dcu_bctl_exh: the model unchanged)
 bool g_wfo = false;   // --control wf_other (a label, against dcu_bctl_wfo: the model unchanged)
 bool g_fnk = false;   // --control fixnokill (against dcu_bctl_fnk: the rewrite's cancel ignored)
+bool g_khd0 = false;  // --control khd0 (a label, against dcu_bctl_khd0: khd tied to 0, the model unchanged)
 constexpr unsigned kWl = 41;
 
 template <typename W> void setBits(W &w, unsigned lsb, unsigned width, uint64_t v) {
@@ -195,8 +196,14 @@ struct Bench {
   // (taken at a: kl at a + 2, kpa at a + 3); its pop a cycle after the ask.
   // INSERT_LRU (ilru, the run's) and each fill's prefetch bit.
   Gen pg{1};
+  Gen wg{2};   // dcu_wb's lines: a stream of its own, so the rest of the stimulus is as before
   bool phOn = false, phvDrv = false, phPrev = false, askPf = false, popNow = false, popNext = false, ilru = false;
   uint64_t phLine = 0;
+  // dcu_wb's buffers (DI-245, MA rev 568): a line and a live bit each, held
+  // like flops, sometimes the shown head's or the check's line. khd at
+  // R + 3 is the compare of R + 2's (k2's) against the check's line.
+  uint64_t wbPa[2] = {0, 0};
+  bool wbLv[2] = {false, false}, khdExp = false;
   bool pfree = false;    // dcu_btag's port is free this cycle (a take of the offer: DI-73)
   struct Rel { bool on = false, hit = false; uint64_t a = 0, pa = 0; unsigned set = 0, way = 0; int line = -1; };
   Rel rel, ask, krel;   // krel: the prefetcher's check in flight (DI-232)
@@ -690,6 +697,18 @@ struct Bench {
     dut->phv_cc04h = phvDrv;
     dut->phla_cc04h = phOn ? phLine : rnd ? (pg.bits() & ((uint64_t(1) << kWl) - 1)) : 0;
     dut->ilru_cc04h = ilru;
+    for (unsigned k = 0; k < 2; ++k) {
+      if (!rnd || wg.below(5) != 0) continue;
+      wbLv[k] = wg.below(3) != 0;
+      wbPa[k] = krel.on && wg.below(2) ? krel.pa
+              : phOn && wg.below(2)    ? phLine
+                                       : wg.bits() & ((uint64_t(1) << kWl) - 1);
+    }
+    for (unsigned w = 0; w < 3; ++w) dut->wbpa_cc04h[w] = 0;
+    for (unsigned k = 0; k < 2; ++k)
+      for (unsigned b = 0; b < kWl; ++b)
+        if (wbPa[k] >> b & 1) dut->wbpa_cc04h[(k * kWl + b) / 32] |= 1u << ((k * kWl + b) % 32);
+    dut->wblv_cc04h = (wbLv[0] ? 1u : 0u) | (wbLv[1] ? 2u : 0u);
     dut->fxw_cc04h = fxs == 2 ? fxw : rnd ? g.below(2) : 0;
     dut->fxa_cc04h = fxs == 2 ? fxa : rnd ? g.below(512) : 0;
     // dcu_mshr's and dcu_fill's fill: the payload of last cycle's lead, and
@@ -915,7 +934,10 @@ struct Bench {
     if (krel.on && c == krel.a + 2) chk("xl", dut->xl_cc04h, krel.pa);
     chk("kl", dut->kl_cc04h, krel.on && c == krel.a + 2);
     if (krel.on && c == krel.a + 3) chk("kpa", dut->kpa_cc04h, krel.pa);
-    chk("khd", dut->khd_cc04h, 0);
+    chk("khd", dut->khd_cc04h, krel.on && c == krel.a + 3 && khdExp);
+    if (krel.on && c == krel.a + 3 && khdExp) ++cov["pf_check_wb"];
+    if (krel.on && c == krel.a + 2)
+      khdExp = (wbLv[0] && wbPa[0] == krel.pa) || (wbLv[1] && wbPa[1] == krel.pa);
     // A granted lookup's access (D1) reads the way its fold predicted.
     if (G.k == GK::New && c >= 1 && l1.valid)
       L[c - 1].accLine = l1.anym ? tags[l1.set][l1.pway] : -1;
@@ -1628,6 +1650,7 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
   // The prefetcher's head and fill bits draw from their own stream; INSERT_LRU
   // is on for odd seeds (the default's among them), off for even.
   b.pg = Gen(g_seed * 0x9E3779B97F4A7C15ull + 1);
+  b.wg = Gen(g_seed * 0x9E3779B97F4A7C15ull + 2);
   b.ilru = rnd && (g_seed & 1);
   // Preload: each set's ways, a few left invalid, lines sharing folds.
   if (scenario != "idle") {
@@ -1688,7 +1711,7 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
                             "dat_read", "dat_write_fill", "cap_stop_aged", "cap_stop_new", "cap_stop_wait",
                             "victim_pinned", "victim_pin_wait", "snap_cand_margin",
                             "store_read", "store_wait", "store_bk_wait", "store_ack", "store_ack_beside_answer",
-                            "lead_order_block", "pf_ask", "pf_check", "pf_check_held", "pf_busy",
+                            "lead_order_block", "pf_ask", "pf_check", "pf_check_held", "pf_check_wb", "pf_busy",
                             "pf_head_left", "pf_gone", "book_write", "book_ue", "dat_write_book",
                             "reread_book_hold", "fill_held_waiter", "fill_held_handoff"})
         if (!b.cov[k] && !(nostale && std::strncmp(k, "stale", 5) == 0) && !(nostale && std::strncmp(k, "relook", 6) == 0)) {
@@ -1731,6 +1754,7 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
                     : g_exh ? " control exm_held:"
                     : g_wfo ? " control wf_other:"
                     : g_fnk ? " control fixnokill:"
+                    : g_khd0 ? " control khd0:"
                              : ":";
   std::printf("bctl%s %s: %llu cycles, %u values checked, %u mismatches: %s\n", ctl,
               rnd ? "random" : scenario.c_str(), (unsigned long long)b.cyc, b.checked, b.fails,
@@ -1770,6 +1794,7 @@ int main(int argc, char **argv) {
       else if (!std::strcmp(argv[i + 1], "reread_held")) g_rhd = true;   // (against dcu_bctl_rbk: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "exm_held")) g_exh = true;   // (against dcu_bctl_exh: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "wf_other")) g_wfo = true;   // (against dcu_bctl_wfo: the model unchanged)
+      else if (!std::strcmp(argv[i + 1], "khd0")) g_khd0 = true;   // (against dcu_bctl_khd0: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "fixnokill")) g_fnk = true;   // (against dcu_bctl_fnk: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "victim_hit_parks")) g_vhp = true;   // (against dcu_bctl_vhp)      // (against dcu_bctl_wds: the model unchanged)
       else {

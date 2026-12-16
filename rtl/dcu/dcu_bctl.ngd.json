@@ -408,6 +408,18 @@
       "by": "MA (DCU tab, port NGD budgets, slice 2 part 3: 'every input arrives at 0, unless listed here'; live rev 263)",
       "date": "2026-12-16",
       "why": "dcu_bstm's merged words, straight from its flops wq_q (held to the next merge) (DI-188's booked write; the rule's arrival 0, written by DI)."
+    },
+    "wbpa_cc04h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 568, on DI-245)",
+      "date": "2026-12-16",
+      "why": "An input arrives at 0: dcu_wb's buffers' lines and live bits, each from its own keep-copied flop (a copy per four banks); bctl compares them with the check's line at k2 and flops khd (MA rev 568, on DI-245)."
+    },
+    "wblv_cc04h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 568, on DI-245)",
+      "date": "2026-12-16",
+      "why": "An input arrives at 0: dcu_wb's buffers' lines and live bits, each from its own keep-copied flop (a copy per four banks); bctl compares them with the check's line at k2 and flops khd (MA rev 568, on DI-245)."
     }
   }
 }

@@ -106,6 +106,12 @@ module dcu_wb #(
   // and the older of two full ones (writebacks go oldest first); its send.
   output logic [NWB-1:0]         wv_cc10h,
   output logic [NWB*WL-1:0]      wpa_cc06h,
+  // The buffers' lines for the banks' prefetch checks (DI-245, MA rev 568):
+  // two keep-copied sets of the line flops and a live bit each (the line
+  // captured, until its send), copy c for banks 4c to 4c + 3, each output
+  // straight from its own flop.
+  output logic [2*NWB*WL-1:0]    wkpa_cc06h,
+  output logic [2*NWB-1:0]       wklv_cc06h,
   output logic [NWB*WE-1:0]      went_cc06h,
   output logic [NWB*WD-1:0]      wd_cc09h,
   output logic [WNW-1:0]         wold_cc05h,
@@ -308,6 +314,13 @@ module dcu_wb #(
       end
     end
     assign wpa_cc06h[k*WL +: WL] = pa_q_cc06h[k];
+    for (genvar c = 0; c < 2; c++) begin : g_kc
+      (* keep *) logic [WL-1:0] pak_q_cc06h;   // a copy for banks 4c to 4c + 3 (fanout 4)
+      always_ff @(posedge dcu_core_clk) begin
+        if (m_en_cc05h) pak_q_cc06h <= pan_cc05h;
+      end
+      assign wkpa_cc06h[(c*NWB + k)*WL +: WL] = pak_q_cc06h;
+    end
     assign went_cc06h[k*WE +: WE] = en_q_cc06h[k];
     assign wd_cc09h[k*WD +: WD] = bd_q_cc09h[k];
   end
@@ -353,6 +366,28 @@ module dcu_wb #(
         fl_q_cc05h[k] <= !rst_r01h && (ph_q_cc05h[k] == 3'd5 || (fl_q_cc05h[k] && !snt_cc04h[k]));
     end
   end
+  // The lines' live bits for the prefetch check (DI-245, MA rev 568): set
+  // with the line's capture, clear a cycle after its send (the model's
+  // wb_lines_ from here; from the send to the acknowledgement the line is
+  // its miss buffer entry's, part 2's writeback turn in dcu_mshr). A buffer
+  // held by a UE stays live: its line is never sent. One gate, the copies
+  // and the buffers together, while a capture is due or any is live (CG-5:
+  // the send, from the input snt, is data).
+  (* keep *) logic [NWB-1:0] lvk_q_cc06h [2];
+  logic [NWB-1:0] lvc_cc05h;
+  for (genvar k = 0; k < NWB; k++) begin : g_lvc
+    assign lvc_cc05h[k] = g_q_cc05h && b_q_cc05h == WNW'(k);
+  end
+  logic lv_en_cc05h;
+  assign lv_en_cc05h = rst_r01h || |lvc_cc05h || |lvk_q_cc06h[0];
+  always_ff @(posedge dcu_core_clk) begin
+    if (lv_en_cc05h)
+      for (int c = 0; c < 2; c++)
+        lvk_q_cc06h[c] <= {NWB{!rst_r01h}} & (lvc_cc05h | (lvk_q_cc06h[c] & ~snt_cc04h));
+  end
+  assign wklv_cc06h = {lvk_q_cc06h[1], lvk_q_cc06h[0]};
+  `CCV_ASSERT(wb_live_line, (lvk_q_cc06h[0] & ~(rs_q_cc05h | fl_q_cc05h | ue_q_cc10h)) == '0)
+
   // The older full buffer, for the send's order: at a buffer's fill, the
   // other, if full and staying, else this one.
   logic [WNW-1:0] oldn_cc04h;

@@ -3693,6 +3693,10 @@ void Core::pfTick() {
     for (const auto &m : miss_) inflight |= m.second.line == pa;
     if (find(pa) || inflight) {
       h_.hit("dcu_pf_drop_present");
+      // Its line in a writeback buffer alone (DI-245, MA rev 568): the
+      // RTL's khd, a prefetch of an unsent victim's line that would
+      // refetch stale data from MLC.
+      if (!find(pa) && wb_lines_.count(pa)) h_.hit("dcu_pf_drop_wb");
       p.onDrop();
       continue;
     }

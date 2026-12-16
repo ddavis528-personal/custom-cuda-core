@@ -170,6 +170,7 @@ struct Bench {
 // The RTL's state, mirrored (rtl/dcu/dcu_wb.sv): the flops, stepped a cycle.
 struct Model {
   unsigned ewtq = 0, rs = 0, fl = 0, of = 0, ob = 0, rr = 0, old = 0, uem = 0;   // uem: held by a UE
+  unsigned lv = 0;   // the lines live for the prefetch check (DI-245): captured, until sent
   unsigned wv() const { return fl & ~uem; }
   std::array<unsigned, kNWB> bk{};
   std::array<bool, 5> g{};
@@ -200,6 +201,7 @@ struct Model {
     const unsigned nrs0 = rs, nfl0 = fl;
     unsigned nrs = nrs0, nfl = nfl0, nold = old;
     if (g[0]) pa[gb[0]] = vpa, ent[gb[0]] = vent;
+    lv = (lv & ~snt) | (g[0] ? 1u << gb[0] : 0u);
     for (unsigned k = 0; k < kNWB; ++k) {
       if (go && fb == k) nrs |= 1u << k;
       if (g[3] && gb[3] == k) data[k] = corr;
@@ -255,7 +257,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
   };
   std::deque<Read> reads;
   unsigned offers = 0, nreads = 0, ceN = 0, ueN = 0, sends = 0, bothFull = 0, fullWait = 0, maxPassed = 0,
-           unoffered = 0;
+           unoffered = 0, liveUnsent = 0;   // liveUnsent: a live line not yet full (its read in flight)
   uint64_t resetAt = ~uint64_t(0);   // a UE holds its buffer until the machine check's reset
   unsigned ueHeld = 0;
   for (uint64_t c = 0; c < n; ++c) {
@@ -281,6 +283,17 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
       b.expect(d.wold_cc05h == m.old, "the older buffer");
       ++bothFull;
     }
+    // The banks' copies of the lines and live bits (DI-245, MA rev 568).
+    for (unsigned cp = 0; cp < 2; ++cp) {
+      b.expect(((unsigned(d.wklv_cc06h) >> (cp * kNWB)) & ((1u << kNWB) - 1)) == m.lv,
+               "copy " + std::to_string(cp) + "'s live bits " + std::to_string(((unsigned(d.wklv_cc06h) >> (cp * kNWB)) & ((1u << kNWB) - 1))) +
+                   " want " + std::to_string(m.lv));
+      for (unsigned k = 0; k < kNWB; ++k)
+        if (m.lv >> k & 1)
+          b.expect(getBits(d.wkpa_cc06h, (cp * kNWB + k) * kWL, kWL) == m.pa[k],
+                   "copy " + std::to_string(cp) + " of buffer " + std::to_string(k) + "'s line");
+    }
+    if (m.lv & ~m.wv()) ++liveUnsent;
     for (unsigned k = 0; k < kNWB; ++k)
       if (m.wv() >> k & 1) {
         b.expect(getBits(d.wpa_cc06h, k * kWL, kWL) == m.pa[k], "buffer " + std::to_string(k) + "'s line");
@@ -391,15 +404,15 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     ewt = newEwt;
   }
   if (rnd && ctl.empty() && (!offers || !nreads || !ceN || !ueN || !ueHeld || !bothFull || !fullWait ||
-                                maxPassed < 2)) {
-    std::fprintf(stderr, "wb: coverage: offers %u reads %u ce %u ue %u both_full %u full_wait %u max_passed %u\n",
-                 offers, nreads, ceN, ueN, bothFull, fullWait, maxPassed);
+                                maxPassed < 2 || !liveUnsent)) {
+    std::fprintf(stderr, "wb: coverage: offers %u reads %u ce %u ue %u both_full %u full_wait %u max_passed %u live_unsent %u\n",
+                 offers, nreads, ceN, ueN, bothFull, fullWait, maxPassed, liveUnsent);
     ++b.fails;
   }
   if (rnd)
     std::printf("wb: coverage: offers=%u reads=%u sends=%u ce=%u ue=%u both_full=%u full_wait=%u max_passed=%u "
-                "ue_held=%u unoffered=%u\n",
-                offers, nreads, sends, ceN, ueN, bothFull, fullWait, maxPassed, ueHeld, unoffered);
+                "ue_held=%u unoffered=%u live_unsent=%u\n",
+                offers, nreads, sends, ceN, ueN, bothFull, fullWait, maxPassed, ueHeld, unoffered, liveUnsent);
   const std::string tag = ctl.empty() ? ":" : " control " + ctl + ":";
   std::printf("wb%s %s: %llu cycles, %u values checked, %u mismatches: %s\n", tag.c_str(),
               rnd ? "random" : scenario.c_str(), (unsigned long long)b.cyc, b.checked, b.fails,
