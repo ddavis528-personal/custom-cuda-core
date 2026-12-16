@@ -8,7 +8,7 @@
 //
 // Checks, every cycle, against a value model (the model's booking: at most
 // two stores between read and write, each written exactly the gap after its
-// read): bk, bw and bwa, the store-data read two cycles after the grant
+// read): bk, bh and bha, bw and bwa, the store-data read two cycles after the grant
 // (re, ra), the free in the write's cycle (fe, fi), and each row read
 // against the dirty bits (a store's seen from the cycle after its write, a
 // fill's from three after its W).
@@ -219,6 +219,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
       if (x.w == now) wNow = &x;
     }
     b.expect(bool(d.bh_cc06h) == (wHold != nullptr), "bh");
+    if (wHold && d.bh_cc06h) b.expect(d.bha_cc06h == wHold->sa, "bha " + std::to_string(d.bha_cc06h) + " want " + std::to_string(wHold->sa));
     b.expect(bool(d.bw_cc06h) == (wNext != nullptr), "bw");
     if (wNext && d.bw_cc06h) b.expect(d.bwa_cc06h == wNext->sa, "bwa " + std::to_string(d.bwa_cc06h) + " want " + std::to_string(wNext->sa));
     b.expect(bool(d.fe_cc06h) == (wNow != nullptr), "fe");
