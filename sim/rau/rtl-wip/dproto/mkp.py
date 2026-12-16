@@ -2220,4 +2220,17 @@ for _a, _b in (
     assert s.count(_a) == 1, _a
     s = s.replace(_a, _b)
 
+
+# ---- step 105: the sy grant as one net (task #23), so build.sh can
+# Shannon-expand it on tad: dmd, syfr and act all read dmdt.
+for _a, _b in (
+    ("  logic [3:0]     esk_q_ca02h;   // the sy grant: demote, free, activate, admission\n",
+     "  logic [3:0]     esk_q_ca02h;   // the sy grant: demote, free, activate, admission\n"
+     "  wire [3:0]      eskn_ca02h = {dmd_ca02h, syfr_ca02h, act_ca02h, mcw_ca02h};   // its next\n"),
+    ("esk_q_ca02h  <= {dmd_ca02h, syfr_ca02h, act_ca02h, mcw_ca02h};", "esk_q_ca02h  <= eskn_ca02h;"),
+    ):
+    assert s.count(_a) == 1, _a
+    s = s.replace(_a, _b)
+
+
 open(out, "w").write(s)

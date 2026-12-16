@@ -1801,6 +1801,27 @@ module rau_ctx #(
   logic [WSL-1:0] esdm_q_ca02h, esac_q_ca02h, essf_q_ca02h, esad_q_ca02h;
   logic [WW-1:0]  ewdm_q_ca02h, ewac_q_ca02h;
   logic [3:0]     esk_q_ca02h;   // the sy grant: demote, free, activate, admission
+  logic [3:0]      eskn_ca02h;   // its next
+  // eskn_ca02h Shannon-expanded on tad_ca02h (shannon.py)
+  logic act_w1_ca02h;
+  logic [3:0] eskn_w1_ca02h;
+  logic mcw_w1_ca02h;
+  logic syfr_w1_ca02h;
+  assign syfr_w1_ca02h = wsf_ca02h & !dmd_w1_ca02h;
+  assign act_w1_ca02h = wac_ca02h & !wfr0_ca02h & !dmd_w1_ca02h & !wsf_ca02h;
+  assign mcw_w1_ca02h = (adm_v_ca01h | apq_q_ca02h) & syl_ca02h & mccr_q_ca02h[0] &
+                             !dmd_w1_ca02h & !wsf_ca02h & !wac_ca02h;
+  assign eskn_w1_ca02h = {dmd_w1_ca02h, syfr_w1_ca02h, act_w1_ca02h, mcw_w1_ca02h};
+  logic act_w0_ca02h;
+  logic [3:0] eskn_w0_ca02h;
+  logic mcw_w0_ca02h;
+  logic syfr_w0_ca02h;
+  assign syfr_w0_ca02h = wsf_ca02h & !dmd_w0_ca02h;
+  assign act_w0_ca02h = wac_ca02h & !wfr0_ca02h & !dmd_w0_ca02h & !wsf_ca02h;
+  assign mcw_w0_ca02h = (adm_v_ca01h | apq_q_ca02h) & syl_ca02h & mccr_q_ca02h[0] &
+                             !dmd_w0_ca02h & !wsf_ca02h & !wac_ca02h;
+  assign eskn_w0_ca02h = {dmd_w0_ca02h, syfr_w0_ca02h, act_w0_ca02h, mcw_w0_ca02h};
+  assign eskn_ca02h = tad_ca02h ? eskn_w1_ca02h : eskn_w0_ca02h;
   always_ff @(posedge rau_core_clk) begin
     if (sy_en_ca02h) begin
       esdm_q_ca02h <= sdm_ca02h;
@@ -1809,7 +1830,7 @@ module rau_ctx #(
       esad_q_ca02h <= adm_s_ca01h;
       ewdm_q_ca02h <= dm_wp_ca02h;
       ewac_q_ca02h <= enc32(apk1_ca02h);
-      esk_q_ca02h  <= {dmd_ca02h, syfr_ca02h, act_ca02h, mcw_ca02h};
+      esk_q_ca02h  <= eskn_ca02h;
     end
   end
   assign esys_q_ca02h = ({WSL{esk_q_ca02h[3]}} & esdm_q_ca02h) | ({WSL{esk_q_ca02h[2]}} & essf_q_ca02h) |
