@@ -18,8 +18,19 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   SWEEP-n source before pushing.
 
 ## Runs in flight
-none. Last push: 14a80f959 (SCOPED PASS 34/34; SWEEP-8 merge, CCV-L31, tag-255
-line, IN ride-alongs), closed by TI-799 (rev 790, notice to IN).
+none. Last push: fb9d56b1c (SCOPED PASS 34/34): csr_rsp {err, rdata, done}
+(TI-806/809; RI 234e3cda2, WI 309383b05 cherry-picked as 9548566b5), closed
+by TI-812 (rev 803). Before it: 3f927ab8c, part B + CSR map (TI-811).
+Then d92f8544c: ccv_csr_pkg include guard (TI-814, re WI-70). TI-813 confirmed
+WA's err split (CRU drops cold writes; blocks err on RO/reserved/past-window);
+reword csr_map.json's doc line to say so with the next map change.
+Main-checkout backups go to gate-scratch/TI-main.
+
+## Next, in order
+1. CSR slot-address split (6-bit slot, host 16; gen-top host port);
+   ccv_common_csr_hdr generated module; PF-66 RTL in CRU (~24 flops).
+2. imm_kind 7 clocks (with OI); monitor via MIU + monitoraddr kernel; SYU
+   wait model.
 
 ## PF-63/64/65/66 plan of record (TI-794..798; AR 515/516, DA rev 145)
 - Wakes: two broadcast channels ccv_dcu_mwake and ccv_cru_twake (each to SYU
