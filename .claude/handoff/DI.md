@@ -42,6 +42,19 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
+A00000000000000. LOCAL HEAD a14f3eb44 (gate-scratch/DI-wip, ungated; on 96b8b7657 store-read hold DI-251,
+   72b9a3808, 58d871b56, eb01e878d, 6d97b4191; pushed tip 5b36db48c). MA rev 577 (b): fhq (aged fill as
+   bctl's fill-hold flops see it drops the want) BUILT in model (parkFree; CHECK yields<=2; bins
+   dcu_fill_aged_yield/dcu_want_fhq; controls dcu-fill-aged-nohold, dcu-fhq-off). Priced p252: w1+fhq =
+   w1nofhq (S1 162261, cm128 15540); off 15561. DI-252 posted (rev 298, row likely m8yvbw8rqgz.466648;
+   MA notified at session_01QPk2jyUbWA7fW9YpUwqdxk - "jy", the "jx" id is not found).
+   WAITING on MA: DI-251 (3)(4)(6) (no_nsd control uncaught).
+   NOW (#24): RTL go hookup. bctl has NO go/park re-read input yet (pav = av_q, no park path). Plan:
+   bctl inputs park want (want_q), rarb go (go flop), rq_set/way/rid/flags; at G (= L-5) grant nothing
+   but bw while want && !go_last && !fhq; at G+1 (go_cc06h) grant the park re-read the L-3 access; store
+   reads held on want; outputs bkw = bw || bh || store-grant-3-ago (new flop) and fhq (held-fill flops)
+   to rarb, gating w = want && !go_q && !bkw && !fhq. Template: bctl mispredict re-read (mp/mph/tr/ra).
+   Then NGD/CG/lint/benches/controls, rarb NGD report to MA, flip CCV_DCU_PARK_WANT/STORE_HOLD on, ONE gate.
 A0000000000000. MA rev 575 RULED the store-read hold (hold a store read at grant while an older same-line
    lookup is between D0 and its park decision; model same hold; bin dcu_store_hold; control the bench
    catches; wpin stays an assertion). MA rev 576 (b) RULED in principle, priced: want hold + store reads on
@@ -255,8 +268,8 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 (IN-18; the gate skill).
 
 ## Register bookmarks
-Now: MI 224, MA 576, AR 513, OA 663, TI 799, OI 576, DA 144, RA 214, RI 144, WA 167, IS 217, CP 169,
-WI 117, PI 53, SW 31, IN 50, Conventions 24, DI 296. DI tab last row DI-250 (insert after DI-249 m8yvbw8rqgz.456732; find DI-250 id by read).
+Now: MI 224, MA 577, AR 513, OA 663, TI 799, OI 576, DA 144, RA 214, RI 144, WA 167, IS 217, CP 169,
+WI 117, PI 53, SW 31, IN 50, Conventions 24, DI 298. DI tab last row DI-252 (likely m8yvbw8rqgz.466648; confirm by read).
 Sweep 12-15 (read since): MI 221, MA 557, AR 513, OA 663, TI 784, OI 576, DA 144, RA 214, RI 143,
 WA 167, IS 217, CP 169, WI 117, PI 53, SW 31 (SWEEP-8 src 86671343e merged on main; DI rides SWEEP-9),
 IN 37 (node a6dde2ca-33a6), Conventions 24, DI 277. DI tab last row DI-229 (.421305): answers all 19 SW-route rows (MA 530-550, PI 48/50/51, RI 139 (4), TI 781); DI-228 (.420928) re:IN-38. 9036400fa SCOPED PASS, pushed.
