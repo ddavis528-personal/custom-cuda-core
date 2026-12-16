@@ -2091,4 +2091,25 @@ for _a, _b in (
     assert s.count(_a) == 1, _a
     s = s.replace(_a, _b)
 
+
+# ---- step 98: the trigger's free-pending bit from the rows (task #23). tad
+# read fpn = cfp_v, the view (~15 NGD from the rows), then tgw's bit. tad only
+# counts when the trigger is ACTIVE in the D view with nothing in flight on it
+# (isa_D & !tgif, which ifp_isa ties to ifm): then no decision's event (a
+# demote, free, activate, pick, bind) names it this cycle, its row is the
+# view's, ACTIVE, and only the takes can change its free-pending bit: an exit
+# sets it unless a demote's park take moved it to PARKED first, a migrate take
+# sets it when not dirty, a kill's start or end or an admission clears it.
+# Those are flops, so fps is shallow and tgw picks once. tfp_rows holds it to
+# the view's bit whenever tad reads it.
+for _a, _b in (
+    ("  wire          tad_ca02h    = isa_ca02h[tgw_q_ca02h] & !tgif_ca02h & !fpn_ca02h[tgw_q_ca02h];   // a warp decided last cycle is not ACTIVE now\n",
+     "  wire [NW-1:0] fps_ca02h    = (cfp_q_ca02h | (hts_ca02h & ~(htd_ca02h & {NW{!etdr_q_ca02h}})) | (htm_ca02h & {NW{!etmd_q_ca02h}})) &   // D:now\n"
+     "                               ~(hkd_ca02h | hke_ca02h | had_ca02h);   // D:now: an ACTIVE context's cfp_v, none of its decisions in flight\n"
+     "  `CCV_ASSERT(tfp_rows, !(isa_ca02h[tgw_q_ca02h] && !tgif_ca02h) || fps_ca02h[tgw_q_ca02h] == fpn_ca02h[tgw_q_ca02h])\n"
+     "  wire          tad_ca02h    = isa_ca02h[tgw_q_ca02h] & !tgif_ca02h & !fps_ca02h[tgw_q_ca02h];   // a warp decided last cycle is not ACTIVE now\n"),
+    ):
+    assert s.count(_a) == 1, _a
+    s = s.replace(_a, _b)
+
 open(out, "w").write(s)

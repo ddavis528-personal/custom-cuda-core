@@ -932,7 +932,12 @@ module rau_ctx #(
   assign bpl_ca02h = WPL'(enc32(32'(bpl1_ca02h)));
 
   // ---- option D probe: V and the eligibility as flops
+  logic [NW-1:0] htd_D_ca02h ;
+  logic [NW-1:0] hts_D_ca02h ;
+  logic [NW-1:0] htm_D_ca02h ;
+  logic [NW-1:0] hkd_D_ca02h ;
   logic [NW-1:0] hke_D_ca02h ;
+  logic [NW-1:0] had_D_ca02h ;
   logic [NW-1:0] qspk_D_ca02h ;
   logic [NW-1:0] qspd_D_ca02h ;
   logic [NW-1:0] qsr_D_ca02h ;
@@ -967,7 +972,12 @@ module rau_ctx #(
   logic [NW-1:0] epb_D_ca02h ;
   logic [NW-1:0] eob_D_ca02h ;
   always_ff @(posedge rau_core_clk) begin
+    htd_D_ca02h <= htd_ca02h;
+    hts_D_ca02h <= hts_ca02h;
+    htm_D_ca02h <= htm_ca02h;
+    hkd_D_ca02h <= hkd_ca02h;
     hke_D_ca02h <= hke_ca02h;
+    had_D_ca02h <= had_ca02h;
     qspk_D_ca02h <= qspk_ca02h;
     qspd_D_ca02h <= qspd_ca02h;
     qsr_D_ca02h <= qsr_ca02h;
@@ -1039,8 +1049,12 @@ module rau_ctx #(
   assign tgif_ca02h = ifk_q_ca02h[tgw_q_ca02h] | (ifv_q_ca02h[0] & (ifi_q_ca02h[0] == tgw_q_ca02h)) |
                              (ifv_q_ca02h[1] & (ifi_q_ca02h[1] == tgw_q_ca02h));
   `CCV_ASSERT(ifp_isa, !isa_D_ca02h[tgw_q_ca02h] || tgif_ca02h == ifm_q_ca02h[tgw_q_ca02h])
+  logic [NW-1:0] fps_ca02h;   // D:now: an ACTIVE context's cfp_v, none of its decisions in flight
+  assign fps_ca02h = (cfp_q_ca02h | (hts_ca02h & ~(htd_ca02h & {NW{!etdr_q_ca02h}})) | (htm_ca02h & {NW{!etmd_q_ca02h}})) &   // D:now
+                               ~(hkd_ca02h | hke_ca02h | had_ca02h);
+  `CCV_ASSERT(tfp_rows, !(isa_D_ca02h[tgw_q_ca02h] && !tgif_ca02h) || fps_ca02h[tgw_q_ca02h] == fpn_ca02h[tgw_q_ca02h])
   logic          tad_ca02h;   // a warp decided last cycle is not ACTIVE now
-  assign tad_ca02h = isa_D_ca02h[tgw_q_ca02h] & !tgif_ca02h & !fpn_ca02h[tgw_q_ca02h];
+  assign tad_ca02h = isa_D_ca02h[tgw_q_ca02h] & !tgif_ca02h & !fps_ca02h[tgw_q_ca02h];
   logic          tcrstd_ca02h;
   assign tcrstd_ca02h = |(tgsd_ca02h & crst_v_D_ca02h);
   logic          tprvd_ca02h;
