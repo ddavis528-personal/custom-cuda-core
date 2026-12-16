@@ -33,12 +33,27 @@ Branch `ccr-564baaef-1wyjsz` in both repos. AR's seed is in git history
 
 ## Bookmarks (tab revs read)
 See the last lines of WA/history.md or the newest sweep line below.
-DA 144, AR 513, OA 663, IS 217, TI 784, OI 576, CP 169, RA 214, RI 143, MA 550, MI 221,
-DI 275, Conv 24, WA 167, WI 117, PI 53, SW 31, IN 37 (12-15). RAU tab 181, PCA tab 98.
-Last WA responses row m8yvbw8rqgz.442262 (rev 167). SWEEP-8 source 86671343e merged
+DA 145, AR 524, OA 663, IS 217, TI 799, OI 576, CP 169, RA 214, RI 143, MA 552, MI 221,
+DI 275, Conv 24, WA 180, WI 121, PI 58, SW 31, IN 37 (12-15). RAU tab 188, PCA tab 98.
+Last WA responses row m8yvbw8rqgz.453679 (rev 180); last opens row WA-37 (rev 173). SWEEP-8 source 86671343e merged
 (27211b579). Friday pings: next 12-18 (notice.py ping, then check pongs).
 
 ## Open work, most urgent first
+00. Today's threads (12-15), waiting on others:
+   - WA-37 (IN): SW's route should skip FYI/answered rows.
+   - PI-24 ruled (WA 174, RAU tab 184): restore trio's wake is one level, lead counter 3,
+     PCA drops ar. WI built it (41037ffaf); WA 178 asks WI: rename knob to
+     CCV_RAU_MIG_WAKE_LEAD (CCV_RAU_WAKE_LEAD is the wait param), lowered lead = control
+     only, RTL level to cover PROV=1.
+   - CSR map (AR 523/524, TI-807; WA 175-177): RAU window re-laid behind the header,
+     KILL_LIMIT 0x10 .. counters 0x40-0x88, wc type; RAU tab 186-188. TI owns csr_map.json.
+   - TI-808: wait ports landed (2d8d7acc1); WA 179 handed RAU's side to WI.
+   - PI-25 (WA 180): R11 + div_in 6.0/6.0 accepted on conditions (kill at W/W+1, place
+     reuse, worst row-16-to-done, pca_div out-side logic); answer due with 3b-1's push.
+0. AR 515/516 waits (PF-63/64): ruled AR 516; RAU tab rev 182 'Waiting warps' written
+   (WA revs 168-170). Wake sources per owner (CRU deadline TI, DCU monitor MA, SYU), ORed in RAU.
+   No disarm (TI-795 (c)). Params proposed: THRESHOLD_WAIT 128, WAKE_LEAD 40. WI model after
+   TI channels + OA status kind. PF-68 (traps) later.
 1. WI-67/68 (RAU, WA/rau.md): step 85's pruned readers need the structural
    argument, compositional proof (A lemmas + B cut PDR) with input contracts
    as bench assertions; WI lists contracts -> WA raises sender-side rows

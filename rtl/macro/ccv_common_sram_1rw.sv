@@ -142,16 +142,25 @@ module ccv_common_sram_1rw #(
   logic          rcol_on_q;
   logic          rd_pend_q, ce_q;
   // BIST's override: the whole interface.
-  wire           e_ce = bist_en ? bist_ce : ce;
-  wire           e_we = bist_en ? bist_we : we;
-  wire [AW-1:0]  e_addr = bist_en ? bist_addr : addr;
-  wire [W-1:0]   e_wdata = bist_en ? bist_wdata : wdata;
+  logic           e_ce;
+  assign e_ce = bist_en ? bist_ce : ce;
+  logic           e_we;
+  assign e_we = bist_en ? bist_we : we;
+  logic [AW-1:0]  e_addr;
+  assign e_addr = bist_en ? bist_addr : addr;
+  logic [W-1:0]   e_wdata;
+  assign e_wdata = bist_en ? bist_wdata : wdata;
   // The repair: the physical row (the spare's is D) and the spare column.
-  wire [AW:0]    row = rep_row_en && e_addr == rep_row ? (AW+1)'(D) : {1'b0, e_addr};
-  wire           col_on = COL_REPAIR && rep_col_en;
-  wire           wr_en = e_ce & e_we;
-  wire           rd_en = e_ce & ~e_we;
-  wire           rd_done_en = rd_pend_q;
+  logic [AW:0]    row;
+  assign row = rep_row_en && e_addr == rep_row ? (AW+1)'(D) : {1'b0, e_addr};
+  logic           col_on;
+  assign col_on = COL_REPAIR && rep_col_en;
+  logic           wr_en;
+  assign wr_en = e_ce & e_we;
+  logic           rd_en;
+  assign rd_en = e_ce & ~e_we;
+  logic           rd_done_en;
+  assign rd_done_en = rd_pend_q;
 
   always_ff @(posedge clk) begin
     if (wr_en) begin

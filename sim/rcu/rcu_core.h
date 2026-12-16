@@ -106,7 +106,7 @@ enum class Unit : uint8_t { Lane, Sfu, Mem, ROnly, Coll, Copy, PredCopy };
 // Pmov last (code 18), so the kind codes rcu_dec_pkg and r_tb carry hold.
 enum class RKind : uint8_t { None, Bra, Call, Ret, Pand, Por, Pxor, PmovImm, Movi, ShflIdxImm,
                              ShflIdxReg, ShflUp, ShflDown, ShflBfly, VoteAny, VoteAll, Ballot,
-                             Unballot, Pmov };
+                             Unballot, Pmov, Wait };
 enum class MemKind : uint8_t { None, Load, Store, PredLoad, PredStore, Fence };
 
 /// The decoded class fields (Pipeline tab, "Op-class decode"), filled by the

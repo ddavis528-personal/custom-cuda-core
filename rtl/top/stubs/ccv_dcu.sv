@@ -46,6 +46,8 @@ module ccv_dcu (
   assign clk_gated = cg_gated;
 `endif
   assign slot_guar = '0;
+  assign dcu_mwake_valid = '0;
+  assign dcu_mwake_id = '0;
   assign csr_rsp = '0;
   assign csr_credit = '0;
   assign miu_dcu_req_s0_credit = '0;

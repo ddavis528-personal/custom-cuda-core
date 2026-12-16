@@ -1,0 +1,158 @@
+- Task #5 (ccv_rau) carries WI-71 (re:TI-823): merge 14cf37c89 or its SWEEP; csr_valid -> ccv_common_csr_hdr -> rau_kill csrv_ca00h; rau_kill drops BLK_ID/CG_CTRL (OWN words 4..63 only); kill_tb header checks and CCV_MUT_CSR_OLD_LIMIT move to TI's bench.
+# WI open work (tier 2; moved word for word from WI.md)
+
+## Open work, most urgent first
+0. Pushed: c0af412d (first_ctaid, PCA guarantees; SCOPED PASS 28/28) on
+   990e6337 (block layer). Next push: rau_block keyed per lifetime for TI's
+   binding (256c1e16, TI-713): own ctx_orc_ map from admits (a parked warp's
+   context is unbound at its PARKING free), parked/killed/resume-pc by
+   oracle, snapshotFinal by context, the identity fail replaced by a
+   twice-admitted fail, bin rau_ctx_reuse.
+   JUDGE KERNEL RUNS BY THE KERNEL LINE: ccv-skel exits 0 on mismatches
+   (scratchpad/verdict.sh). WI's "66/69" at revs 29/32 was 62/69, corrected
+   at rev 33. On 256c1e16: 64/69. provswap fails on the host's rat/prat not
+   reset at bindCtx (TI; reset there fixes it in scratch). atom, lnorm1,
+   slotform, transp4 = WI-27/28, wait on OI-305 (18) and V-64 at dequeue;
+   then rerun and close WI-27/28. atom runs with demotion off in M0 (WA 75).
+   Integration (scratch only): worktree scratchpad/ti detached at 256c1e16;
+   build/compiler symlinked; gen-*.py; blocks.list + sim/rau/rau_core.cpp,
+   rau_block.cpp; tools/check-skel.sh; run kernels, then verdict.sh.
+   Settled: PI-7 (3) (revs 29-30; PI rev 10's dead-bit rule; WA 79 keeps the
+   forced dir-1); TI-712 (kill limit 8,250, quiesce 4,121 from params; WA 86:
+   grid_cause = kill kind, 2 for any machine check); TI-707 answered rev 32.
+   Sweep (12-02): asserts the forced dir-1 to a masked warp goes only with
+   kill_valid (RA 200, WI rev 34); CCV_RAU_MIU_STRAYS knob (MI-115). Merged
+   ccr-80102643 (roster taken from it), MIU/DCU spec, ccr-9eb50716,
+   ccr-5e4d6c70, ccr-3868632d, ccr-c22116ce. Seven left out (others' files
+   changed both sides): WI-29 (AR, TI, MI, OA, OI, RA); retry next sweep.
+   Bookmarks: Conv 23, AR 496, OA 614, IS 211, TI 704, OI 518, CP 167,
+   RA 201, RI 119, MA 397, MI 156, DI 143, WA 86, DA 141, WI 35, PI 12.
+   Sweep merge pushed at 66bbad8e (full PASS).
+   TI-714/715 (DA): one sweep integrator, SW. From SW's first SWEEP-n, WI
+   runs no repo sweep of its own (the register read stays) and merges the
+   source SWEEP-n names; only TI may fall back to sweeping. Then change the
+   daily task trig_01XsWJno7bTUzH42yUUW3P2x. No SWEEP-1 as of 12-03.
+   12-03: TI landed the per-lifetime maps reset and orc-by-hw's line
+   (a63a7b4e, b67fecc1, holding 1aff39cc): 65/69 under the model, only the
+   WI-27/28 set left. 12-03 sweep merged all but MI's ccr-58815650
+   (sim/miu/miu_block.cpp, MI's, changed both sides). Pushed at 49081709
+   (fresh full PASS; a RESUMED gate failed check-sweep = WI-30, TI fixed it).
+   12-04 sweep: every branch merged, ccr-58815650 included (WI-29, WI-30
+   closed at rev 41). main left out (TI-726: stray fixture; SW skips it).
+   12-04 sweep pushed b588cb5b (full PASS). Friday pings: all 15 ponged ok.
+   SWEEP-1 (SW tab 8e904ad0-1626 rev 7, session_01QPk2jvf6wULgurojSgKGjW):
+   release 1a74c7d9, source 99914fa7; WI merged it (c36a21d0). FROM NOW ON:
+   no repo sweep of WI's own; each daily run merges the newest SWEEP-n
+   source commit (IN-18: plain merge commit), settles WI's dropped branch if any, and
+   pushes with the scoped gate. notice.py cannot parse SWEEP-n (SW-4).
+   MI-149/150 kill hangs: TI's 3273ca2f fixed both stubs; all 14 reruns
+   (model+stub) clean, WI rev 42 re:TI-734. Closed for WI.
+   MI-145 answered (rev 43): kernel (g) spmlast (d54c2550f) catches
+   ignore-drain and drain-level-ones under CCV_MIU_HOLD_STORE>=30; WI-31
+   asks TI for check-kernel lines; CP's m0last alone cannot (rev 44).
+   MI-149 (16) kill half done in a scratch host (rev 45); the reuse half and
+   every host-kill run wait on CCV_CRU_SCRIPT (WI-32, TI). transp4 fails
+   V-64 under the RAU model with the stub MIU too (WI-27/28's, OI).
+   TI-738 takes WI-31 (spmlast check-kernel lines) and WI-32 (CRU script)
+   after TI-735. WI-33 all confirmed by WA (rev 92): fault-host-merge test +
+   host-after-fault control added (31 tests, 29 controls). WI-35: TI's
+   624ecce6 sets FIND_CYCLE's doc to the model's meaning; kSearchCycles,
+   kFindCycle now from params. WI-34: predkill's stray MIU ready = OOE's
+   late kill discard; OA-618 rules no discard at a kill (OI implements).
+   After OI lands it: rerun predkill with CCV_RAU_MIU_STRAYS=0, then flip
+   miu_strays' default off.
+   SV-hosted with CCV_RAU_IMPL=model: 85/90 (stub 90/90). slotform =
+   WI-27/28, transp4 syndromes = V-64, swap machine check waits on
+   3273ca2f (SWEEP-2). The RCU RTL leg diverges in 7 kernels: WI-36 (rev 49,
+   to RI). The RTL drops mig/map credits after two overlapping migrations
+   (stall 1248, stream 2252); lnorm1 has no close demote pair. Rerun the
+   leg once RI fixes it.
+   RI took WI-36 as RI-97 (RI rev 125). RA 204 checked: the model already
+   follows it (credits from the channel's count; asserts at rau_core.cpp
+   cond-6, WA-23 (12)); no row. kBins (rau_core.h, 69 bins) and edge-bins
+   test: every bin reached at unit level, control unlisted-bin (32 tests, 30
+   controls; 9a98b3011). WI-19 update (rev 50) to TI: 10 kernel-reached
+   bins proposed for kCoverBins once the model is the default. WI-37 (rev 51)
+   to WA: C7/C13/O1 depths, sources in sim/rau/notes/depth-est/ (time.py
+   times them as check-ngd does).
+   CCV_RAU_STATS=1 prints J4's stats (b7f1dfcb7); told TI re TI-691 (12)
+   (rev 52). widebar (sim/rau/notes/widebar/, 8 warps on one barrier): the
+   model passes its values (V-64 only), the stub deadlocks. WI-38 (OI, rev
+   53): in swap mode a warp parked between C_BAR_ARRIVE and C_BAR_WAIT
+   resumes past the wait. WI-39 ruled (b) (WA rev 95): admit-per-warp done
+   in the model (dealWarp, round-robin one context a cycle; cfg waits for
+   the last warp; 3x12 deals 11/11/10, nothing launches); rau-test
+   wide-ctas. Kernel side WI-40 -> TI-743 (CTAS x WARPS host, --break,
+   widebar3 check-kernel lines; after TI-ceon, with WI-31/32): then add
+   test/kernels/widebar3 (widebar's code, 384 threads). Move widebar into
+   test/kernels once it passes on the default host.
+   M0 status = WI-41 (rev 57, WA+DA): cm32 +0.0007%, cm128 -0.070%, S1
+   +3.87% by M0's count (zero done at 1,027, beat at 3; model launches 11
+   after the zero, stub at once: 13/kernel; gather +88 = OOE's fallback
+   report at 50 read as the barrier trigger, told OI). SV-hosted 71/72
+   (slotform), 46 controls; kernels reach 20/69 bins (units 69/69). Scripts:
+   scratchpad/m0cyc.sh, m0cm.sh (--cycles 2000000000; cm128 ~30 min).
+   Stats first_beat/reset_zero_done/first_launch (91d2c7704).
+   WI-36 closed (RI-98, rev 56): slotform's SV mismatch = the WI-27/28 hang.
+   WI-38: OA ruled (b) on OI-321 (OA 619); OI implements, then rerun
+   widebar swap, close WI-38.
+   PF-57/58 (WA S18): asserted in the model, rau.pf57_max/pf58_max stats.
+   PF-58 opens at a retire while the order is non-empty, excludes every
+   zeroing cycle (any slot), and drops the span if a non-last warp's
+   context frees inside it (soak-contexts: the head waited on contexts,
+   not the retire). Controls pf57-zero, pf58-count-zero; test
+   retire-admit. Kernels: no PF failure, pf58_max 12. Model failures
+   unchanged: atom, lnorm1, slotform, transp4 (WI-27/28), atomkill (same
+   as before; host-kill path, WI-31/32).
+   WI-41 ruled (b) (DA, WA 97): S1 held to 0.2% after kernels x 13
+   launch allowance, OOE fallback report off (CCV_OOE_CONFIG=
+   demote_fallback=1000000000): S1 5,430/5,300, cm128 +13, cm32 +13,
+   residual 0. M0 exit row must state the 13-cycle allowance.
+   RTL prep (rev 60): WI-42 -> TI: WA's 7 RTL-phase events (CTX, SLOT,
+   SEARCH, DECLINE, FALLBACK, READY, KILL; fields in the row); emit them
+   from rau_block/rau_core in the push after TI lands them. WI-43 -> WA:
+   Phase 2 status, offer of a draft module split, and whether RAU needs
+   an idle event (a=1/0) for check-cg scenarios; implement on answer.
+   Phase 2 (WA-33, closed; RAU tab rev 158 'RTL partition (Phase 2)'):
+   four modules rau_intake, rau_admit, rau_ctx (ctx, tier 1, ready age
+   matrix, demotion, fallback, migration trio, place map + kept count,
+   8 output channels), rau_kill (kill, CSRs, snapshot). Build the RTL
+   from the tab, module by module; stage tables + port budgets there.
+   Depth estimates sim/rau/notes/depth-est/rau_est5-7.sv. Model aligned:
+   same-cycle ready joins lowest context first (flushJoins; control
+   join-by-source), declines counted a cycle late (decl_pend_; control
+   decline-same-cycle); 36 tests, 35 controls. Still to raise: the
+   rau.<name> counter -> instance/flop table row to TI once RTL names
+   exist (WA-34). TI: WA-34's FIND_CYCLE require.
+   To do: CP-91: O-90
+   grid_tag in grid.json from compiler 125a7d5, comes with TI's pin bump,
+   then close WI-24 U6.
+   Bookmarks: Conv 24, AR 505, OA 617, IS 212, TI 720, OI 520, CP 167,
+   RA 209, RI 124, MA 446, MI 177, DI 175, WA 91, DA 141, WI 53, PI 16, SW 7, MI 180, WA 92, TI 728, MA 449, OA 618, RI 125, WA 95, TI 732, WI 57, OI 522, RI 127, OA 619, WA 102, TI 742, WI 65 (WI-44/45 written). 12-05 sweep: AR 506, OA 620, TI 743, OI 524, RA 210, RI 128, MA 467, MI 186, DI 199, WI 64, PI 19, SW 7 (no SWEEP-2 yet). OI-321 (b) is OI's 0979d2ed (AR 506: no RAU change); rerun widebar swap and close WI-38 once it reaches a SWEEP. OI-323: OI's a7004f28 turns demote_fallback off by default.
+1. Phase 1 core: in sim/rau/ (28 tests now; list below is the first 23): rau_core.h/.cpp (skeleton-free, the two-half cycle: decide from
+   registered state with send effects deferred to post_, then the inputs
+   in A4's order; kills requested in a cycle start at its end, I7),
+   rau_test.cpp (23 tests: PF-57 timing, lifecycle, intake errors,
+   demote/restore, fault/host/mc kills, watchdog, refused-after-exit,
+   fallback, 3 soaks incl. seeded migrations with random host kills,
+   back-to-back kills, payloads, dirty SPM, few places, kill drops free,
+   stale ready, P guard, sticky fault, provisional, 0-CTA grid),
+   run-tests.sh (PASS line "rau-test: PASS (23 tests)", then
+   "--controls": all 25 CCV_BREAKs caught at unit level, 0.6 s total).
+   Since then (34 tests, 33 controls now): self-zero, demote-at, slot-order (all three orders; found the
+   fallback/at: victim taking an exited warp with its free pending -> stale
+   demote; fixed, control victim-exited). 31 tests, 29 controls.
+   Not yet: swap mode.
+2. Block layer: done (rau_block.cpp in both hosts). CCV_RAU_BREAK=<ctl>
+   runs a core control in a kernel (as CCV_MIU_BREAK).
+3. DONE as WI-33 (confirmed, WA rev 92); depths DONE as WI-37. Was: interpretations made
+   in the model -- (a) the free-slot order picks the best ELIGIBLE warp (a
+   QUEUED warp whose CTA's miu_cta/syu alloc has not left is skipped, not
+   blocking); (b) the drain bit is read only after the CTA's syu_alloc free
+   has been sent; (c) a host kill naming only the staged grid broadcasts
+   nothing, its killed at the last beat; (d) fault-id-overwrite, an extra
+   control (sticky fault identity, DA 141), proposed for the tab's list;
+   (e) kill requests of one cycle start together at its end (I7, merge).
+   Plus C7/C13 depths with k=1 and O1's per-structure depths (Phase 2:
+   estimates until RTL).
+4. Phase 0 leftovers: none beyond item 0.

@@ -41,6 +41,10 @@ case "$unit" in
   miu_rec_r8)   # the same bench at 8 records, where every reservation can be out (records <= MQ entries)
     vl rec_top "--trace-max-width 16384 -GNR=8" "-DREC_NR=8" "$PWD/rtl/miu/miu_rec.sv" "$PWD/rtl/miu/miu_snd.sv" \
       "$PWD/test/miu/rec_top.sv" "$PWD/test/miu/rec_tb.cpp" ;;
+  miu_rec_80)   # the design point, 80 records (MA on MI-194): the bench at that size, past the MQ entries;
+                  # cp_cm02h is 80 x 297 bits, so the trace is wider
+    vl rec_top "--trace-max-width 32768 -GNR=80" "-DREC_NR=80" "$PWD/rtl/miu/miu_rec.sv" "$PWD/rtl/miu/miu_snd.sv" \
+      "$PWD/test/miu/rec_top.sv" "$PWD/test/miu/rec_tb.cpp" ;;
   miu_rec|miu_snd)   # one bench: miu_rec and the entries' miu_snd (test/miu/rec_top.sv)
     vl rec_top "--trace-max-width 16384" "" "$PWD/rtl/miu/miu_rec.sv" "$PWD/rtl/miu/miu_snd.sv" \
       "$PWD/test/miu/rec_top.sv" "$PWD/test/miu/rec_tb.cpp" ;;

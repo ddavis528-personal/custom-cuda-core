@@ -100,10 +100,12 @@ private:
     // (test/rcu/run-lockstep.sh), which the skeleton's --break list need not
     // name: dm-end-early and rs-head-now (WI-36), kill-k-stop (the engines
     // stopped by a kill in K, not at K+1's edge), ue-noskip (the round trip
-    // holds a row PCA sent with a ue, RI-87), only on a run with no --break.
+    // holds a row PCA sent with a ue, RI-87), wait-aux-zero (a nanowait's or
+    // mwait's aux 0, OI-386), wait-bm-zero (its branch_mask 0, OI-387), only
+    // on a run with no --break.
     if (const char *b = std::getenv("CCV_RCU_BREAK"); b && *b && cfg.brk == "none") {
       if (std::string(b) != "dm-end-early" && std::string(b) != "rs-head-now" && std::string(b) != "kill-k-stop" &&
-          std::string(b) != "ue-noskip") {
+          std::string(b) != "ue-noskip" && std::string(b) != "wait-aux-zero" && std::string(b) != "wait-bm-zero") {
         std::fprintf(stderr, "CCV_RCU_BREAK=%s: not an RCU model break\n", b);
         std::exit(2);
       }
@@ -178,7 +180,8 @@ private:
     const OpInfo *op = opByCode(is.opcode);
     if (!op) return;
     const Record *r = rec(is.tid, "rcu");
-    if (r && inRcu(op->cls) && perLaneInput(op, *r))
+    // A wait's rs is one lane's, picked out, not per-lane work (oneLaneSrc, TI-817).
+    if (r && inRcu(op->cls) && !oneLaneSrc(op) && perLaneInput(op, *r))
       k_.fail("rcu: %s has a per-lane input; the lane executes it (Q-32)", op->name);
     // A collective is judged, as a lane's op is, only on its last execution:
     // OOE wakes it early behind an L1 load and replays it on a miss.

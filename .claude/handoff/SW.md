@@ -25,14 +25,21 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 
 ## Open work
 
-- Session home differs (12-13: compact-windows.json sets SW at 120k):
-  needs Daniel's approval for `python3 tools/setup-session-home.py`.
-- MI, TI x2, OI were left out of SWEEP-8 for the CCV-L31 conversion
-  (SW-10, closed); they come back in SWEEP-9 once converted.
-- Open SW rows: none. Closed: SW-3 to SW-11.
+- Open SW rows: SW-13 (IN: notice.py route rings tab-less RH; drop RH
+  from needs by hand until it lands). Closed: SW-3 to SW-12.
+- Routes: 1 to 3 ran 12-15 (state /home/user/sw-route.json, 71 rows waiting;
+  bookmarks as of route 3).
 - Daily task `trig_01Bvs9snaTufH7eTeS1PJdEu`, 01:13 Pacific. Bookmarks in
   `/home/user/sw-register-bookmarks.json`; route state in `/home/user/sw-route.json`.
-- **Last: SWEEP-8** (exception): release 9958d298c from 86671343e (SW/history.md).
+- **Last: SWEEP-10** (regular, 12-15): release f8b483e25 from fe58036b0.
+  Left out: TI x2 and RI (rtl/v95-ratchet.json); they merge origin/release.
+- WI-69 settled (WI rev 124): WI's tip 55cca8f65 carries RI's fix
+  157e4ecf1 (run-lockstep.sh dead-row grep) and fe58036b0; WI's SCOPED
+  PASS 34/34 with rcu_ls. Merge WI normally in the next sweep; if rcu_ls
+  goes red anyway, gate-triage and `--skip` as usual.
+- Ring check (IN-56): procedure step 7, from the first route whose HEAD
+  carries 7ad2bbf4b. Answered at SW rev 36. Bookmarks left at route 3.
+- Compaction window 150k (Daniel, 12-15; installed, --check passes).
 
 ## Index
 

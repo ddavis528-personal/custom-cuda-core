@@ -95,13 +95,17 @@ if [ $# -eq 0 ]; then
     fi
   done
 fi
-# Overlapping migrations (WI-36), and each control's dump. Each: the dump's
+# Overlapping migrations (WI-36), and each control's dump. wait_aux is the
+# wait kernel's nanowait/mwait aux (OI-386, TI-815), its control aux 0;
+# wait_bm its branch_mask (OI-387), the control's 0.
+# Each: the dump's
 # name, its kernel, the control's break (none: no control), the run's own
 # environment, comma-separated.
 raum_ctl=(stall_raum:stall::CCV_RAU_IMPL=model stream_raum:stream::CCV_RAU_IMPL=model
   stream_at300:stream:dm-end-early:CCV_RAU_DEMOTE=at:300 provswap_at1000:provswap:rs-head-now:CCV_RAU_DEMOTE=at:1000
   atomkill_kill:atomkill:kill-k-stop:CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1
-  atomkill_kill_ps:atomkill:kill-k-stop:CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1,CCV_PCA_IMPL=stub)
+  atomkill_kill_ps:atomkill:kill-k-stop:CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1,CCV_PCA_IMPL=stub
+  wait_aux:wait:wait-aux-zero: wait_bm:wait:wait-bm-zero:)
 if [ $# -eq 0 ]; then
   for nc in "${raum_ctl[@]}"; do
     n=${nc%%:*}; r=${nc#*:}; k=${r%%:*}; r=${r#*:}; c=${r%%:*}; e=${r#*:}
@@ -139,9 +143,13 @@ for d in "${dumps[@]}"; do
 done
 [ -s "$D/vadd.vcd" ] ||
   env -u CCV_RCU_IMPL CCV_RCU_EVLOG="$D/vadd.ev" "$SKEL" --kernel build/oracle/vadd/oracle.jsonl --port-dump "rcu=$D/vadd.vcd" >"$D/vadd.skel.log" 2>&1
-# The kill mid-restore must pop a dead row (the checker's count).
-if [ $# -eq 0 ] && ! grep -qE "^$D/atomkill_kill.vcd \(q53\): rcr .* [1-9][0-9]* dead" "$B/lockstep.log"; then
-  say "lockstep atomkill_kill: a dead row popped" "FAIL (none; $B/lockstep.log)"; fail=1
+# The kill mid-restore must pop a dead row (the checker's count) in at
+# least one of the pair: which run's kill finds restore rows still queued
+# depends on PCA's restore timing, as for the control above (under RAU's
+# wake lead, WI-69, the model's pairs before its rows and finds none; the
+# stub's still finds them).
+if [ $# -eq 0 ] && ! grep -qE "^$D/atomkill_kill(_ps)?.vcd \(q53\): rcr .* [1-9][0-9]* dead" "$B/lockstep.log"; then
+  say "lockstep atomkill_kill: a dead row popped" "FAIL (none in atomkill_kill or atomkill_kill_ps; $B/lockstep.log)"; fail=1
 fi
 # A control carried by several runs is caught if any of them diverges,
 # on its ports (DIVERGES) or its events (EVENTS DIVERGE; PI-22).

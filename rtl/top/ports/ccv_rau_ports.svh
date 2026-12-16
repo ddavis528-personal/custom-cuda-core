@@ -27,8 +27,14 @@
   input  logic [7:0] kill_acks,
   // kill_ack_epoch of fet, dec, ooe, rcu, miu, spm, syu, pca, in that order
   input  logic [15:0] kill_ack_epochs,
-  input  logic [48:0] csr_req,
-  output logic [32:0] csr_rsp,
+  input  logic dcu_mwake_valid,
+  input  logic [4:0] dcu_mwake_id,
+  input  logic cru_twake_valid,
+  input  logic [4:0] cru_twake_id,
+  output logic [31:0] rau_dcu_clr,
+  input  logic csr_valid,
+  input  logic [38:0] csr_req,
+  output logic [33:0] csr_rsp,
   output logic csr_credit,
   // rau -> fet
   output logic rau_fet_launch_valid,

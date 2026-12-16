@@ -84,7 +84,8 @@ module ccv_common_chk_wake #(
 
   localparam int AW = $clog2(LAT + 1);
   localparam int AW_LAT = LAT;
-  wire [AW-1:0] lat = AW_LAT[AW-1:0];
+  logic [AW-1:0] lat;
+  assign lat = AW_LAT[AW-1:0];
 
   logic          gated_q;   // rx_gated last cycle: a rise starts a sleep
   logic          owed_q;    // a sleep began and is not yet answered
@@ -92,18 +93,25 @@ module ccv_common_chk_wake #(
   logic [AW-1:0] age_q;     // cycles since that wake, saturating at LAT
   logic [AW-1:0] run_q;     // cycles the receiver has run ungated, saturating
 
-  wire sleep_start = rx_gated && !gated_q;
+  logic sleep_start;
+  assign sleep_start = rx_gated && !gated_q;
   // Answered as of THIS cycle: the wake is LAT old, or the receiver is up.
-  wire answered = (woken_q && age_q >= lat) || (run_q >= lat);
-  wire owed_now = sleep_start || (owed_q && !answered);
+  logic answered;
+  assign answered = (woken_q && age_q >= lat) || (run_q >= lat);
+  logic owed_now;
+  assign owed_now = sleep_start || (owed_q && !answered);
 
-  wire          woken_d = sleep_start ? wake : owed_now && (woken_q || wake);
+  logic          woken_d;
+  assign woken_d = sleep_start ? wake : owed_now && (woken_q || wake);
   // The wake that answers a sleep: the first one after it began. A new sleep
   // restarts the count even if an older wake is still recorded.
-  wire first_wake = wake && (sleep_start || (owed_now && !woken_q));
-  wire [AW-1:0] age_d   = first_wake ? AW'(1) :
+  logic first_wake;
+  assign first_wake = wake && (sleep_start || (owed_now && !woken_q));
+  logic [AW-1:0] age_d;
+  assign age_d = first_wake ? AW'(1) :
                           (woken_q && age_q != lat) ? age_q + 1'b1 : age_q;
-  wire [AW-1:0] run_d   = rx_gated ? '0 : (run_q != lat) ? run_q + 1'b1 : run_q;
+  logic [AW-1:0] run_d;
+  assign run_d = rx_gated ? '0 : (run_q != lat) ? run_q + 1'b1 : run_q;
 
   always_ff @(posedge clk) begin
     if (!rst_n) begin
