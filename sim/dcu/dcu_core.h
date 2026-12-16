@@ -224,8 +224,11 @@ struct Config {
   /// parked answer re-reads. dcu-store-nohold, the control, grants it.
   /// 2: the RTL's form, address-free: any older late answer of the bank
   /// (a waiter or a re-read) in that window holds it.
-  /// 3: as 2, of the store's set alone (priced, DI-251). 2 is the default,
-  /// with the RTL's hold (dcu_bctl's hz); 0 is off.
+  /// 3: MA rev 578 (3) (b), the exact early form: the bank's head store
+  /// read's set compared a cycle early, from the cycle's end state, against
+  /// the older late answers of the bank (a hold flop), and a store that was
+  /// not the head then holds a cycle (a head change holds, never a miss).
+  /// 2 is the default, with the RTL's hold (dcu_bctl's hz); 0 is off.
   unsigned store_hold = 2;
   bool park_age = false;         ///< MA rev 416: banks' re-reads in the age order of their oldest parked answers, not bank order (measured)
   unsigned park_w = ccv::prov::kDcuParkW;   ///< CCV_DCU_PARK_W, the slot-guarantee level's wait (MA rev 410: 8, final)
@@ -559,6 +562,8 @@ private:
   unsigned fhqs = 0;    ///< FillW, aged: cycles it dropped the park's want (MA rev 577: the parked re-read yields once per aged fill)
   };
   std::vector<uint64_t> bfree_;            ///< the first cycle each bank is free
+  std::vector<uint64_t> shh_seq_;          ///< store_hold 3: each bank's head store read's seq at the last cycle's end (0: none)
+  std::vector<bool> shh_q_;                ///< store_hold 3: the hold flop, its set's compare then
   /// MA rev 462-463: the cycles a bank's park re-read may go (its free bit
   /// was set two cycles before), and the cycles its arbitration is held idle
   /// for one. A free bit is decided every cycle, pending gos or not, as
@@ -571,6 +576,7 @@ private:
   bool parkOld(unsigned b) const;
   bool parkWant(unsigned b) const;   ///< the bank's park wants a go (DI-249 (b))
   bool storeHold(unsigned b, uint64_t line, uint64_t seq) const;   ///< MA rev 575   ///< the bank's park holds an old entry (MA rev 467 (3))
+  void shhRecord(unsigned b);                                        ///< MA rev 578 (3) (b): store_hold 3's hold flop
   bool ceWaits(const Rsp &x) const;   ///< a CE entry behind its load's first answer   ///< MA rev 461 (2): a waiter the park cap stops   ///< the free bit, decided after the bank's arbitration
   std::vector<std::deque<Acc>> bq_;        ///< deferred work, oldest first
   std::map<uint64_t, std::vector<Req>> ontime_;   ///< D -> lookups due then

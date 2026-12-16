@@ -44,6 +44,8 @@ Core::Core(const Config &c, Hooks &h) : c_(c), h_(h) {
   l1_.assign(size_t(c_.sets) * c_.ways, Way{});
   plru_.assign(size_t(c_.sets) * (c_.ways > 1 ? c_.ways - 1 : 0), 0);
   bfree_.assign(c_.banks, 0);
+  shh_seq_.assign(c_.banks, 0);
+  shh_q_.assign(c_.banks, false);
   go_.assign(c_.banks, {});
   hold_.assign(c_.banks, {});
   pfc_.assign(c_.banks, {});
@@ -860,7 +862,8 @@ bool Core::eligible(unsigned b, size_t i) const {
     if (a.k == Acc::StoreR && (c_.park_want == 1 ? parkWant(b) : parkOld(b)) && c_.brk != "park-old-stores") return false;
     // MA rev 575: held at its grant while an older lookup of its line is
     // between its read and its park decision.
-    if (a.k == Acc::StoreR && c_.store_hold && storeHold(b, a.line, a.req.seq)) {
+    if (a.k == Acc::StoreR && c_.store_hold &&
+        (c_.store_hold == 3 ? shh_seq_[b] != a.req.seq || shh_q_[b] : storeHold(b, a.line, a.req.seq))) {
       h_.hit("dcu_store_hold");
       if (c_.brk != "dcu-store-nohold") return false;
     }
@@ -1842,7 +1845,23 @@ void Core::schedule() {
       }
     }
     parkFree(b, bfree_[b] == now_ + 2);
+    if (c_.store_hold == 3) shhRecord(b);
   }
+}
+
+/// MA rev 578 (3) (b): the hold flop for the next cycle's store grant. The
+/// bank's head store read (its oldest queued) and its set's compare against
+/// the older lookups read and not yet at their park decision, from this
+/// cycle's end state; a head that changes by the grant holds a cycle.
+void Core::shhRecord(unsigned b) {
+  shh_seq_[b] = 0;
+  shh_q_[b] = false;
+  for (const Acc &x : bq_[b])
+    if (x.k == Acc::StoreR) {
+      shh_seq_[b] = x.req.seq;
+      shh_q_[b] = storeHold(b, x.line, x.req.seq);
+      return;
+    }
 }
 
 /// A CE entry whose load's first answer has not launched (late, waiting for
@@ -1874,7 +1893,7 @@ bool Core::storeHold(unsigned b, uint64_t line, uint64_t seq) const {
   auto in = [&](const Rsp &x) {
     if (!x.has_rq || x.fid >= 0 || x.rq.op == Op::Store || x.rq.seq >= seq) return false;
     if (c_.store_hold == 2) return x.bank >= 0 && unsigned(x.bank) == b;   // the RTL's: any late answer of the bank
-    if (c_.store_hold == 3)   // a priced alternative: a late answer of the bank and the store's set
+    if (c_.store_hold == 3)   // MA rev 578 (3) (b): a late answer of the bank and the store's set (a cycle early, shhRecord())
       return x.bank >= 0 && unsigned(x.bank) == b && (x.pa / kLineBytes) % c_.sets == (line / kLineBytes) % c_.sets;
     return x.pa == line && bankOf(x.pa) == b;
   };
