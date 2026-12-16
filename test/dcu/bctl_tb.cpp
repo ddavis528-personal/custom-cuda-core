@@ -86,7 +86,11 @@ constexpr uint64_t kPinLife = 48;   // the bench's longest pin (dcu_park's entri
 
 uint64_t g_seed = 0x5eed;
 unsigned g_nset = kSets; // --sets N: every random set pick from the first N (default all; the stream unchanged)
+// (A narrowed run is the snapshot bound's same-set stress, MA rev 566: it
+// requires its own bins, fill, fill_held_waiter and fill_held_handoff, not
+// the full list the default runs cover.)
 bool g_nonsd = false;    // --control no_nsd (against dcu_bctl_nsd: a window loser at D2 queued fresh)
+bool g_pnh = false;      // --control pay_nohold (against dcu_bctl_pnh: a payload snapshots past an older same-set waiter)
 bool g_mcmark = false;   // --control mc_mark (a label: the model is unchanged)
 bool g_wdsel = false;    // --control wdsel (a label, against dcu_bctl_wds: the model unchanged)
 bool g_san = false;      // --control store_answer (a label, against dcu_bctl_san: the model unchanged)
@@ -1409,8 +1413,23 @@ struct Bench {
         FSlot f = fNext;
         f.pick = c;
         FS.push_back(f);
+        // It yields to an older slot of its set still without a way (MA
+        // rev 566, DI-243): a candidate then, not snapshotted on arrival
+        // (--control pay_nohold drops the yield here and in the RTL). The
+        // snapshot its lead's check paid for (its set's) goes to the oldest
+        // such slot, not the one snapshotted last cycle; else none is taken.
+        bool held = false;
+        int ho = -1;
+        for (size_t k = 0; k + 1 < FS.size(); ++k)
+          if (FS[k].set == f.set && FS[k].wayAt == ~uint64_t(0) && FS[k].gone > c) {
+            held = true;
+            if (ho < 0 && FS[k].pick != snapPrev) ho = int(k);
+          }
         if (inMargin(f.set)) ++cov["fill_resnap"];
-        else pk = int(FS.size() - 1);
+        else if (held && !g_pnh) {
+          ++cov["fill_held_waiter"];
+          if (ho >= 0) pk = ho, ++cov["fill_held_handoff"];
+        } else pk = int(FS.size() - 1);
       } else if (chkPrev != ~uint64_t(0)) {
         for (size_t k = 0; k != FS.size(); ++k)
           if (FS[k].pick == chkPrev && FS[k].pick != snapPrev && FS[k].wayAt == ~uint64_t(0) && FS[k].gone > c) {
@@ -1647,35 +1666,45 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
     if (unheld && b.fails) break;
   }
   if (rnd) {
-    for (const char *k : {"reread", "aged", "answer_aged", "fix", "new", "waiter", "bypass", "queue_deep",
-                          "drop_freed", "nomatch_freed", "mispredict", "fold_match_miss",
-                          "no_match_miss", "two_credits", "placed", "wait_mshr", "wait_order",
-                          "wait_held", "retry_grant", "retry_placed", "retry_again", "waiters_deep",
-                          "fill", "victim_invalid", "victim_plru", "victim_skip", "victim_rsv_set",
-                          "fill_held", "fill_unheld", "fill_held_block", "fill_held_reread",
-                          "margin_reread", "fill_resnap", "victim_rsv_at_grant", "victim_rsv_at_w",
-                          "port_write", "fill_yield", "fill_yield_unheld", "fill_wins_port", "port_wait",
-                          "stale_queue", "stale_d2_loser", "relook", "relook_held",
-                          "relook_hit", "relook_miss", "dcu_tag_rmw_wait", "dcu_tag_rmw_spare",
-                          "dat_read", "dat_write_fill", "cap_stop_aged", "cap_stop_new", "cap_stop_wait",
-                          "victim_pinned", "victim_pin_wait", "snap_cand_margin",
-                          "store_read", "store_wait", "store_bk_wait", "store_ack", "store_ack_beside_answer",
-                          "lead_order_block", "pf_ask", "pf_check", "pf_check_held", "pf_busy",
-                          "pf_head_left", "pf_gone", "book_write", "book_ue", "dat_write_book",
-                          "reread_book_hold"})
-      if (!b.cov[k] && !(nostale && std::strncmp(k, "stale", 5) == 0) && !(nostale && std::strncmp(k, "relook", 6) == 0)) {
-        std::fprintf(stderr, "bctl: coverage: %s never happened\n", k);
+    // A narrowed run (--sets N) requires only its own bins; the held-payload
+    // bins never happen where the payload ignores the hold (pay_nohold).
+    if (g_nset < kSets) {
+      for (const char *k : {"fill", "fill_held_waiter", "fill_held_handoff"})
+        if (!b.cov[k] && !(g_pnh && std::strncmp(k, "fill_held", 9) == 0)) {
+          std::fprintf(stderr, "bctl: coverage: %s never happened\n", k);
+          ++b.fails;
+        }
+    } else {
+      for (const char *k : {"reread", "aged", "answer_aged", "fix", "new", "waiter", "bypass", "queue_deep",
+                            "drop_freed", "nomatch_freed", "mispredict", "fold_match_miss",
+                            "no_match_miss", "two_credits", "placed", "wait_mshr", "wait_order",
+                            "wait_held", "retry_grant", "retry_placed", "retry_again", "waiters_deep",
+                            "fill", "victim_invalid", "victim_plru", "victim_skip", "victim_rsv_set",
+                            "fill_held", "fill_unheld", "fill_held_block", "fill_held_reread",
+                            "margin_reread", "fill_resnap", "victim_rsv_at_grant", "victim_rsv_at_w",
+                            "port_write", "fill_yield", "fill_yield_unheld", "fill_wins_port", "port_wait",
+                            "stale_queue", "stale_d2_loser", "relook", "relook_held",
+                            "relook_hit", "relook_miss", "dcu_tag_rmw_wait", "dcu_tag_rmw_spare",
+                            "dat_read", "dat_write_fill", "cap_stop_aged", "cap_stop_new", "cap_stop_wait",
+                            "victim_pinned", "victim_pin_wait", "snap_cand_margin",
+                            "store_read", "store_wait", "store_bk_wait", "store_ack", "store_ack_beside_answer",
+                            "lead_order_block", "pf_ask", "pf_check", "pf_check_held", "pf_busy",
+                            "pf_head_left", "pf_gone", "book_write", "book_ue", "dat_write_book",
+                            "reread_book_hold", "fill_held_waiter", "fill_held_handoff"})
+        if (!b.cov[k] && !(nostale && std::strncmp(k, "stale", 5) == 0) && !(nostale && std::strncmp(k, "relook", 6) == 0)) {
+          std::fprintf(stderr, "bctl: coverage: %s never happened\n", k);
+          ++b.fails;
+        }
+      // A loser in the window at its own D2 (DI-232): none where the window
+      // is off (victim_hit_parks) or that loser is queued fresh (no_nsd).
+      if (!g_vhp && !g_nonsd && !b.cov["np_d2_loser_now"]) {
+        std::fprintf(stderr, "bctl: coverage: np_d2_loser_now never happened\n");
         ++b.fails;
       }
-    // A loser in the window at its own D2 (DI-232): none where the window
-    // is off (victim_hit_parks) or that loser is queued fresh (no_nsd).
-    if (!g_vhp && !g_nonsd && !b.cov["np_d2_loser_now"]) {
-      std::fprintf(stderr, "bctl: coverage: np_d2_loser_now never happened\n");
-      ++b.fails;
-    }
-    if (b.ilru && !b.cov["fill_pf_untouched"]) {
-      std::fprintf(stderr, "bctl: coverage: fill_pf_untouched never happened\n");
-      ++b.fails;
+      if (b.ilru && !b.cov["fill_pf_untouched"]) {
+        std::fprintf(stderr, "bctl: coverage: fill_pf_untouched never happened\n");
+        ++b.fails;
+      }
     }
     std::fprintf(stderr, "bctl: coverage:");
     for (auto &kv : b.cov) std::fprintf(stderr, " %s=%u", kv.first.c_str(), kv.second);
@@ -1695,6 +1724,7 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
                     : g_nog2 ? " control no_g2:"
                     : g_san ? " control store_answer:"
                     : g_nonsd ? " control no_nsd:"
+                    : g_pnh ? " control pay_nohold:"
                     : g_vhp ? " control victim_hit_parks:"
                     : g_rhd ? " control reread_held:"
                     : g_rbk ? " control reread_book:"
@@ -1730,6 +1760,7 @@ int main(int argc, char **argv) {
       else if (!std::strcmp(argv[i + 1], "nostale")) nostale = true;
       else if (!std::strcmp(argv[i + 1], "narrow")) narrow = true;
       else if (!std::strcmp(argv[i + 1], "no_nsd")) g_nonsd = true;
+      else if (!std::strcmp(argv[i + 1], "pay_nohold")) g_pnh = true;   // (against dcu_bctl_pnh)
       else if (!std::strcmp(argv[i + 1], "mc_mark")) g_mcmark = true;   // (against dcu_bctl_mcm: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "wdsel")) g_wdsel = true;
       else if (!std::strcmp(argv[i + 1], "lead_bypass")) g_lbyp = true;

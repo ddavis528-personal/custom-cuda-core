@@ -396,6 +396,11 @@ module dcu_bctl #(
 `else
   localparam bit NONSD = 1'b0;
 `endif
+`ifdef CCV_CTL_BCTL_PAY_NOHOLD
+  localparam bit PNH = 1'b1;       // the control build: a payload snapshots past an older same-set waiter (pay-nohold)
+`else
+  localparam bit PNH = 1'b0;
+`endif
 `ifdef CCV_CTL_BCTL_MC_MARK
   localparam bit MCMARK = 1'b1;    // the control build: stale marks on every take, spare ones too
 `else
@@ -2303,10 +2308,16 @@ module dcu_bctl #(
   // it waits for its next check (the candidate-change rule, MA rev 464).
   logic [NFW-1:0]  vsn_nx_cc04h;
   logic [NFW-1:0]  tsn_cc04h, sntn_cc04h;
+  // (the payload's yield to an older waiter of its set, and its hand-off:
+  // below, by the take)
+  logic [NFW-1:0] pwt_cc04h;           // the slots still waiting for a way
+  logic [NFW-1:0] hsw_cc04h, hof_cc04h;
+  logic           phd_cc04h;           // the payload held by one of its set
+  logic           nmg_cc04h;           // the payload's set in the margin
   logic [WR-1:0]   vck_nx_cc04h;
   logic            fln_cc03h;
   assign fln_cc03h  = flv_cc03h && fbk_cc03h[BANK];
-  assign tsn_cc04h  = (pa_cc04h ? ps_cc04h : fsel_q_cc04h) & {NFW{tk_cc04h}};
+  assign tsn_cc04h  = (pa_cc04h ? ps_cc04h : phd_cc04h ? hof_cc04h : fsel_q_cc04h) & {NFW{tk_cc04h}};
   assign sntn_cc04h = fsel_q_cc04h & {NFW{fl_q_cc04h && (pa_cc04h || nm_cc04h)}};
   // A slot whose set was pinned out ranks after every other candidate, so a
   // long pin starves no other set's snapshot: the order is the ring's with
@@ -2470,9 +2481,29 @@ module dcu_bctl #(
   end
   assign pa_cc04h = |pe_cc04h;
   assign fsd_cc03h = pdec(fs_cc03h);
-  assign nm_cc04h = (ftfe_cc04h && psame(wsp_q_cc04h, fsd_cc03h)) ||
-                    (ftp_q_cc04h && psame(ftpp_q_cc04h, fsd_cc03h));
-  assign tk_cc04h = pa_cc04h || (fl_q_cc04h && !nm_cc04h);
+  // The payload yields to an older waiter of its set (MA rev 566, DI-243):
+  // it is not snapshotted while a slot that still needs a way (valid without
+  // one, pinned out or not, or last cycle's payload, sn, unless its way is
+  // found now: vn) waits on the same set, in its
+  // margin or not. It becomes a candidate instead, so a slot only ever waits
+  // behind older slots and the snapshot bound holds under same-set traffic.
+  // The snapshot the payload's lead paid for (its check is its set's, so
+  // the waiter's) goes to the oldest such waiter instead (hof), not the one
+  // picking its victim now; else no snapshot is taken this cycle. The
+  // snapshot's fields are the payload's set's either way (sset, fvr, plr,
+  // rsv), and only the slot it names changes.
+  assign pwt_cc04h = ((sv_q_cc04h & fpw_q_cc04h) | sn_cc04h) & ~vn_cc04h & ~fsel_q_cc04h;
+  always_comb begin
+    for (int f = 0; f < NFW; f++)
+      hsw_cc04h[f] = pwt_cc04h[f] && psame(spe_cc04h[f], fsd_cc03h) && !PNH;
+    phd_cc04h = |hsw_cc04h;
+    for (int f = 0; f < NFW; f++)
+      hof_cc04h[f] = hsw_cc04h[f] && !vtn_cc04h[f] && !(|(hsw_cc04h & ~vtn_cc04h & old_cc04h[f]));
+  end
+  assign nmg_cc04h = (ftfe_cc04h && psame(wsp_q_cc04h, fsd_cc03h)) ||
+                     (ftp_q_cc04h && psame(ftpp_q_cc04h, fsd_cc03h));
+  assign nm_cc04h = nmg_cc04h || phd_cc04h;
+  assign tk_cc04h = pa_cc04h || (fl_q_cc04h && !nmg_cc04h && (!phd_cc04h || |hof_cc04h));
   logic [WR-1:0]   sset_cc04h;
   always_comb begin
     sset_cc04h = fs_cc03h & {WR{!pa_cc04h}};
@@ -2646,7 +2677,7 @@ module dcu_bctl #(
                        |((sv_q_cc04h & fpw_q_cc04h & ~vn_cc04h) | snt_q_cc04h);
   always_ff @(posedge dcu_core_clk) begin
     if (tk_en_cc04h) begin
-      tsl_q_cc04h <= pa_cc04h ? ps_cc04h : fsel_q_cc04h;
+      tsl_q_cc04h <= pa_cc04h ? ps_cc04h : phd_cc04h ? hof_cc04h : fsel_q_cc04h;
       sns_q_cc04h <= sset_cc04h;
       fvr_q_cc04h <= fvr_cc04h;
       plr_q_cc04h <= plr_cc04h;

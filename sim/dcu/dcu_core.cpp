@@ -2468,23 +2468,39 @@ bool Core::pickVictim(unsigned id) {
 /// bank a cycle, to its oldest fill still without a way whose set is
 /// outside the fold table's margin (a fill's fold write this cycle or
 /// last); dcu-fill-nomargin, the control, ignores the margin.
+///
+/// MA rev 566 (DI-243): a fill never snapshots while an older fill that
+/// still needs a way waits on its set, so an older fill only ever waits
+/// behind older ones. Here that is the order itself (oldest first, and a
+/// same-set waiter shares its older fill's margin), which the CHECK holds.
 void Core::pickVictims() {
   std::vector<char> took(c_.banks, 0);
+  std::vector<uint64_t> waiting;   // the sets of ready fills passed over this cycle
   for (size_t k = 0; k != vpend_.size();) {
     Miss &m = miss_.at(vpend_[k]);
     const unsigned b = bankOf(m.line);
-    if (m.f_at + c_.victim_at > now_ || took[b]) {
+    const uint64_t set = (m.line / kLineBytes) % c_.sets;
+    if (m.f_at + c_.victim_at > now_) {
+      ++k;
+      continue;
+    }
+    if (took[b]) {
+      waiting.push_back(set);
       ++k;
       continue;
     }
     if (c_.wp_bits && c_.brk != "dcu-fill-nomargin" && inMargin(m.line, now_)) {
       h_.hit("dcu_fill_snap_margin");
+      waiting.push_back(set);
       ++k;
       continue;
     }
+    if (std::find(waiting.begin(), waiting.end(), set) != waiting.end())
+      h_.fail(fmt("dcu: fill of line %llx snapshotted past an older fill waiting on its set (MA rev 566)", m.line));
     took[b] = 1;
     const uint64_t wait = now_ - (m.f_at + c_.victim_at);
     if (!pickVictim(vpend_[k])) {
+      waiting.push_back(set);
       ++k;
       continue;
     }

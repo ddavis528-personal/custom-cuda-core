@@ -230,6 +230,16 @@ done
 for seed in 1 2; do
   bench "dcu_bctl flood seed $seed" true -- "$B/dcu_bctl/tb" --seed $seed --flood
 done
+# One set, two and four (MA rev 566, DI-243): every fill's victim pick
+# contends for the same sets, where the bound 4(NFW-1)+2 = 14 from F+2 holds
+# only if a payload yields its snapshot to an older same-set waiter (the
+# bins fill_held_waiter and fill_held_handoff; bctl_snap_wait and the model's
+# bound check both CHECK 14).
+for st in 1 2 4; do
+  for seed in 1 2 3 4; do
+    bench "dcu_bctl sets $st seed $seed" true -- "$B/dcu_bctl/tb" --sets $st --seed $seed
+  done
+done
 control dcu_bctl flat
 control dcu_bctl nofree
 control dcu_bctl order
@@ -250,16 +260,22 @@ control dcu_bctl_nrw narrow
 # A loser whose set is in the no-park window at its own D2 queued fresh, in
 # the RTL and the model (DI-232): granted at D2 + 1 it reads at the pick, past
 # the reads the pick keeps out, and the model's victim check must catch the
-# read the window should have stopped (seed 3: insert-LRU on, where a demand
-# hits a fresh prefetch line, the PLRU victim, often). Since the booked
-# write and MA rev 565's order the model's victim check sees no such read on
-# seeds 1-44 (seed 3 caught it on 2 values before; a directed case is open,
-# DI-241); the loser queued fresh keeps a slot past its snapshot bound, and
-# bctl_snap_wait caught that at gap 5 (seeds 5 and 20). At gap 6 neither
-# catches it on seeds 1-24 (with or without the flood); under the flood its
-# changed order holds a fill past the held bound, which the unmutated RTL
-# meets on the same stimulus (seed 13). The directed case stays open (DI-241).
-asserts no_nsd dcu_bctl_nsd bctl_fill_held_wait --control no_nsd --flood --seed 13
+# read the window should have stopped. With MA rev 566's payload hold
+# (DI-243) the model's victim check sees that read on seed 6 ("a read
+# answered from a fill's victim inside the no-park window"; seed 10 too), the
+# data hazard DI-241 (6) asked for. Under the flood its changed order also
+# holds a fill past the held bound, which the unmutated RTL meets on the same
+# stimulus (seed 15; seed 13 before the hold).
+test/dcu/cg-build.sh dcu_bctl_nsd "$B/dcu_bctl_nsd" >"$B/dcu_bctl_nsd.build.log" 2>&1
+control dcu_bctl_nsd no_nsd --seed 6 +ccv_assert_off=1
+asserts no_nsd dcu_bctl_nsd bctl_fill_held_wait --control no_nsd --flood --seed 15
+# A payload that snapshots past an older same-set waiter, in the RTL and
+# the model (MA rev 566, DI-243): the waiter's checks go to newer slots, and
+# on one set it waits past 14 (seed 7), which the model's bound and
+# bctl_snap_wait must each catch.
+test/dcu/cg-build.sh dcu_bctl_pnh "$B/dcu_bctl_pnh" >"$B/dcu_bctl_pnh.build.log" 2>&1
+control dcu_bctl_pnh pay_nohold --sets 1 --seed 7 +ccv_assert_off=1
+asserts pay_nohold dcu_bctl_pnh bctl_snap_wait --control pay_nohold --sets 1 --seed 7
 # Stale marks on the offer, not the confirmed grant (DI-73, MA rev 240): a
 # spare read marks its set, and the extra relooks must show against the model
 # (under flood, where spare reads are many; the assertions off, as
@@ -298,9 +314,13 @@ asserts wf_other_mwq dcu_bctl_wfo bctl_wf_held_mwq --seed 1
 # The re-read a booking or a held fill keeps waiting (DI-240, MA rev 565),
 # out of the victim pick (DI-158): without it, a fill may pick the held
 # re-read's way and the re-read answers from the victim inside the no-park
-# window; the bench's window check must catch it (seed 2 meets it).
+# window; the bench must catch it. Seed 2 met the window check before MA
+# rev 566's payload hold (DI-243); with the hold no default seed 1-24 (or
+# flood 1-12) meets the held re-read at a pick. On four sets (seed 6; eight
+# sets, seed 3) the pick takes the held re-read's way, which the bench's
+# victim pick keeps out: its fill write's {set, way} check catches it.
 test/dcu/cg-build.sh dcu_bctl_exh "$B/dcu_bctl_exh" >"$B/dcu_bctl_exh.build.log" 2>&1
-control dcu_bctl_exh exm_held --seed 2
+control dcu_bctl_exh exm_held --sets 4 --seed 6
 # The lead's same-set order (DI-189 (1), MA rev 513 (iii)): the compare
 # skips the hit FIFO (bord-lead-bypass), so a lead takes the bank past an
 # older store of its set: the bench's model (the assertions off) and
