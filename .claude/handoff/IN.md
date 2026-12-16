@@ -78,37 +78,17 @@ state and TI's handover list: search it, don't read it whole).
   and map -r only on a finding saves 19% of map -r (miu_rec_80 alone 955
   s). ooe_rs flipped (this tree map 26.2, map -r 28.4; OI's 29.0/24.0).
   Recommended keeping both; Daniel decides.
-- GATE IN FLIGHT: gate-push on in-formal a6f932531 (f486dd433 + the disk
-  preflight), job log
-  /root/ccv-logs/job-gate-push-20261216-060310-18201.log, started at
-  41.5 GB free. The f486dd433 gate was lost: the disk filled at about
-  02:55, cg and svh hit ENOSPC, and check-cg's selftest fixture bench
-  (build/cg/fixture/bench/tb, idle VCD) hung on a futex for 3 h until I
-  killed the job; job logs kept in
-  /root/ccv-logs/verify-f486dd433-20261216-0222.d. Follow-up: a wall-clock
-  limit on check-cg's fixture and harness sims (rss-run.py) so a hang ends.
-  Also cleared custom-cuda-core/build (idle). The run below carries
-  OI-385's NGD-1 = min(map, map -r) (8ac3c9bbc, d57aac3c4; IN-63, OI
-  rung), MI's 11 commits, the cecmiter fix (65130b94b: ABC runs in each
-  proof's dir in test/pca/run-formal.sh, ignored anywhere; Daniel asked,
-  2026-12-16) and MI-201 (7ba489915: cg_obs added by a child, check-cg
-  2.65 GB not 5.7; bb94f6ca2: verilate, then make, so verilator_bin's 8 GB
-  never sits under clang++). miu_rec_80 alone: 1011 s, peak 10.7 GB of
-  the 14.3 GB cgroup (was OOM-killed alone at 0f57b5315). Selftest 337
-  controls pass; mutants (no port, no make) fail. On PASS: ff
-  custom-cuda-core; ring MI (IN-64 promised; MI-202 urgent); IN row FYI
-  to PI about its run-formal.sh (no ring); tell Daniel.
-- Disk preflight (Daniel, 2026-12-16, after a gate started at 6.9 GB
-  free; I cleared in-meas, in-slang and in-dilegacy build/, 21 GB):
-  39d71b1e0 in in-handoff, after the handoff commit cf9eeae46. Not yet
-  in in-formal. tools/disk-preflight.py check/watch/report/record, wired
-  before the detach in verify.sh, gate-push, daily-sweep, make-release;
-  OUT OF DISK under the result; gate-summary shows it; records in
-  $CCV_LOGDIR/disk-use.jsonl. Selftest 26 claims, 10 mutants caught,
-  check-sweep passes, a one-section verify ran it end to end. Scope ALL.
-  Next, once the gate above ends: merge in-handoff into in-formal,
-  gate-push; on PASS an IN row FYI to all (SW named, no ring), tell
-  Daniel.
+- PUSHED a6f932531 (SCOPED PASS 34/34; cg 3523 s): OI-385 NGD-1 =
+  min(map, map -r), MI's 11, cecmiter (65130b94b), MI-201 (7ba489915,
+  bb94f6ca2), the disk preflight (39d71b1e0). First disk record: scoped
+  11.2 GB used, low point 29.5 GB, so the scoped need is now 14.4 GB.
+  custom-cuda-core ff'd. Rows IN-65 (MI, rung), IN-66 (FYI PI), IN-67
+  (FYI all, disk preflight), rev 53. The earlier f486dd433 gate was lost
+  to a full disk (logs in /root/ccv-logs/verify-f486dd433-20261216-0222.d).
+- NEXT: a wall-clock limit on check-cg's fixture and harness sims
+  (rss-run.py): after ENOSPC a selftest fixture bench
+  (build/cg/fixture/bench/tb, idle VCD) hung on a futex for 3 h and held
+  the gate. A hang must end as a failure.
 - A stray file in a gate tree widens gate-scope to ALL (untracked counts):
   ABC's dprove in PI's test/pca/run-formal.sh leaves cecmiter.aig in the
   repo root; now ignored. Check `git status -uall` before a push.
