@@ -15,8 +15,9 @@
 //   0  BLK_ID   RO   {revision[15:0], instance[7:0], block type[7:0]}: the
 //                    map's revision and this module's BLK_TYPE and INST.
 //                    A block is one parameterless macro for all its
-//                    instances (32 lanes), so it passes INST 0 until TI-822
-//                    settles who fills [15:8].
+//                    instances (32 lanes), so it passes INST 0, and CRU
+//                    ORs the decoded host address [15:8] into a read of
+//                    word 0 (TI-822, AR 526; CRU tab rev 43).
 //   1  CG_CTRL  RW   [0] cg_override, [13:8] hyst_quiesce, [21:16]
 //                    hyst_stall (Q-47), reset from the map; live in every
 //                    window, quiesced or not (TI-805 (3)). The fields leave
@@ -65,7 +66,7 @@
 
 module ccv_common_csr_hdr #(
   parameter int BLK_TYPE = 0,    // the block's position in params/blocks.json
-  parameter int INST = 0,        // BLK_ID's instance field (0 in a block; TI-822)
+  parameter int INST = 0,        // BLK_ID's instance field: 0 in a block (AR 526)
   parameter bit CG_LIVE = 1'b1,  // 0: CG_CTRL reads 0 and ignores writes (RA-26)
   parameter bit OWN = 1'b1,      // the block decodes words 4..63
   localparam int AW = ccv_prelim_pkg::CCV_L_W_CSR_WORD,
