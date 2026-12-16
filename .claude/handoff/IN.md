@@ -120,6 +120,9 @@ state and TI's handover list: search it, don't read it whole).
   no measurement change without Daniel. Scratch: pc/exp.py, t*.blif.
 - IN-74 (rev 60, node .61041) Re WI-72: NGD-1 already min(map, map -r)
   since 8ac3c9bbc; WI's branch lacks it; no third map. WI rung.
+- IN-75 (rev 61, node .62249) Re PI-30: ccv_pca unit = PI's cg-units.json
+  entry; when TI's (c) lands (ccv_pca_w.sv, CCV_PCA_RTL), add top/svh/links
+  to gate-scope PCA_RTL and both readers to PCA_READERS (as RCU's).
 - MI-205 (rev 229, IN cc only): lane split measured (slice 234k cells,
   rest 94k, peaks under 1.6 GB) but CG fails in slices; MI recommends a
   record split (c); MA to rule. MI names the new units in its commit row.
