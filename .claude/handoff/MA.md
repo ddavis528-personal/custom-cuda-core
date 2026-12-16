@@ -28,7 +28,7 @@ file's git log and `MA/history.md`.
 ## Bookmarks (register revs)
 
 Conventions 24, OA 668, IS 217, CP 169, OI 576, RA 214, RI 143, MA 565,
-DA 145, MI 224, WA 180, DI 287, TI 799, AR 524, SW 31, IN 37. MA 556
+DA 145, MI 224, WA 180, DI 288, TI 799, AR 524, SW 31, IN 37. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -79,6 +79,10 @@ None beyond the push of this commit.
    cycles (control dcu-reread-yields); bctl NGD 25.8; controls no_g2/no_nsd
    moved to bctl_book_seen/bctl_snap_wait - MA accepts (no row); a directed
    data-hazard case is DI's, not needed before its push.
+   DI-242 (FYI, 9f1733aa8): bctl bench at gap 6; held re-read now out of
+   the victim pick (assert bctl_exm_held; it kept a fill out of DI-158's
+   no-park window); write-group hold DCGE 100%; hw0/pnv/fpw share a gate,
+   pnv_q waiver removed; NGD 25.9 - MA accepts (no row).
 1. PF-62 prefetcher: RTL form ruled and priced (MA 543-550; DI-220 S1
    +0.001% with SEQ_TRIGS 4, FIRST_MUL 2, OFFER_GAP 3; DI-227 pushed
    dcu_pf_st). DI-231 (pf bit) ruled (c) in MA 557: 64x8 rf_1r1w per
