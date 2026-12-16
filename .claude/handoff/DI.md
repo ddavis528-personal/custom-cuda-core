@@ -49,7 +49,11 @@ A00000000000. PUSHED 5b36db48c (SCOPED PASS; gate-scratch/DI-main): MA rev 571 b
    bctl NGD flop-flop 26.0 (ratchet 26.81), CG 107/108.7. S1 74/74 identical, cm128 retired 15561, bin 0.
    DI-248 written (rev 294, MA notified): asks MA to rule the hazard (store read granted between an older
    same-line load's D0 and its park decision is unheld; propose hold at grant). WAITING on MA.
-   Next: go hookup in bctl (#24), bctl victim flop with EvictR (MA rev 569).
+   DI-249 posted (rev 295, MA notified): MA rev 571 (4a) 'go wins, bctl yields' has no RTL form (bctl's
+   G arbitration can't see the go; booked writes at L-3/L-2); corrects rev 294's 'go yields a cycle';
+   asks (a) free bit back or (b) bctl hold on park want + no store read while want + bkw bit to rarb.
+   #24 go hookup WAITS on DI-249. NOW: bctl EvictR (task #49): bctl has NO victim read yet (no ewt/wof/
+   vr/vpa/vent ports to dcu_wb); the 'victim flop' of MA rev 569 belongs in that build.
    S1 recipe: tools/gen-oracle.sh (build/oracle), then $S/s1-248b.sh; cm128 oracle $S/cmst/o.
 A000000000. MA rev 569 ruled DI-246: (1)(2) accepted; (3) wb live ends at send, add CHECK 'wb live OR
    mshr wb entry == wb_lines_' when dcu_mshr's wb entry exists; bctl victim flop with EvictR (todo).
