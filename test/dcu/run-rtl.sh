@@ -230,6 +230,13 @@ done
 for seed in 1 2; do
   bench "dcu_bctl flood seed $seed" true -- "$B/dcu_bctl/tb" --seed $seed --flood
 done
+# dcu_park's old bit (MA rev 569 (4c)) in runs of its own: it holds store
+# reads on the bank, so the seeded controls keep the stimulus they were
+# picked against.
+for seed in 1 2; do
+  bench "dcu_bctl old seed $seed" true -- "$B/dcu_bctl/tb" --seed $seed --old
+done
+bench "dcu_bctl old flood" true -- "$B/dcu_bctl/tb" --seed 1 --old --flood
 # One set, two and four (MA rev 566, DI-243): every fill's victim pick
 # contends for the same sets, where the bound 4(NFW-1)+2 = 14 from F+2 holds
 # only if a payload yields its snapshot to an older same-set waiter (the
@@ -298,6 +305,11 @@ control dcu_bctl_fnk fixnokill
 # bench's model of k2's compare must catch it.
 test/dcu/cg-build.sh dcu_bctl_khd0 "$B/dcu_bctl_khd0" >"$B/dcu_bctl_khd0.build.log" 2>&1
 control dcu_bctl_khd0 khd0
+# The old-park store hold (MA rev 569 (4c), rev 467 (3)): dcu_park's old
+# bit holds every new store read on the bank until the entry's go; ignored,
+# the bench's model of the store waiter must catch the read that went.
+test/dcu/cg-build.sh dcu_bctl_pos "$B/dcu_bctl_pos" >"$B/dcu_bctl_pos.build.log" 2>&1
+control dcu_bctl_pos park_old_stores --old +ccv_assert_off=1
 # The re-read held behind a booking (DI-188, DI-240 (a1)): granted beside bh
 # or bw, a re-read meets the booked write at the bank; the bench's model
 # (the assertions off) and bctl_book_free must each catch it.

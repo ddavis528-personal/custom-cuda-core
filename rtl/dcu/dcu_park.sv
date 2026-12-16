@@ -374,7 +374,10 @@ module dcu_park #(
   end
   // The old bit changes only with an age or a free, so it shares the ages'
   // gate, which opens for the in-flight entry's free as well.
-  logic old_q_cc09h, old_nx_cc09h;
+  // old_q drives only the port, dcu_bctl's old input (MA rev 569 (4c): from
+  // a keep copy in park, arrival 0), so it is that copy, kept.
+  (* keep *) logic old_q_cc09h;
+  logic old_nx_cc09h;
   logic age_en_cc09h;
   assign age_en_cc09h = rst_r01h || age_run_cc09h || lsq_cc07h || ceq_cc09h || |fd_cc09h;
   always_ff @(posedge dcu_core_clk) begin

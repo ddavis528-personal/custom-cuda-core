@@ -102,6 +102,8 @@ bool g_rbk = false;   // --control reread_book (against dcu_bctl_rbk: a re-read 
 bool g_exh = false;   // --control exm_held (a label, against dcu_bctl_exh: the model unchanged)
 bool g_wfo = false;   // --control wf_other (a label, against dcu_bctl_wfo: the model unchanged)
 bool g_fnk = false;   // --control fixnokill (against dcu_bctl_fnk: the rewrite's cancel ignored)
+bool g_old = false;   // --old: drive dcu_park's old bit (runs of its own: the seeded controls keep their stimulus)
+bool g_pos = false;   // --control park_old_stores (a label, against dcu_bctl_pos: park's old ignored, the model unchanged)
 bool g_khd0 = false;  // --control khd0 (a label, against dcu_bctl_khd0: khd tied to 0, the model unchanged)
 constexpr unsigned kWl = 41;
 
@@ -197,6 +199,9 @@ struct Bench {
   // INSERT_LRU (ilru, the run's) and each fill's prefetch bit.
   Gen pg{1};
   Gen wg{2};   // dcu_wb's lines: a stream of its own, so the rest of the stimulus is as before
+  Gen og{3};   // dcu_park's old bit: a stream of its own as well
+  unsigned oldLeft = 0;
+  bool oldNow = false;
   bool phOn = false, phvDrv = false, phPrev = false, askPf = false, popNow = false, popNext = false, ilru = false;
   uint64_t phLine = 0;
   // dcu_wb's buffers (DI-245, MA rev 568): a line and a live bit each, held
@@ -679,6 +684,12 @@ struct Bench {
     else if (rnd && g.below(30) == 0) capLeft = g.below(10), capNow = true;
     else capNow = false;
     dut->pcap_cc04h = capNow;
+    // dcu_park's old bit (MA rev 569 (4c)), a flop there: up in bursts; it
+    // holds every new store read on the bank.
+    if (oldLeft) --oldLeft, oldNow = true;
+    else if (rnd && g_old && og.below(40) == 0) oldLeft = og.below(12), oldNow = true;
+    else oldNow = false;
+    dut->pold_cc04h = oldNow;
     // dcu_pf_bq's head for this bank (its own draws: the run's stream is as
     // it was): popped a cycle after the ask (its pop masks the next head a
     // cycle), now and then gone without one (taken by another bank's order).
@@ -1088,8 +1099,11 @@ struct Bench {
     if (dnp && !dsw) ++cov[wn2 ? "np_d2_won" : "np_d2_loser"];
     const bool mp = mpr && !dst;
     if (wn2 && l2.hit && mg2) ++cov["margin_reread"];
+    // A store read goes only when dcu_bord can book its write and dcu_park
+    // holds no old entry (MA rev 569 (4c)).
+    const bool skNow = bkNow && !oldNow;
     const bool aged = !Q.empty() && !Q.front().stale && !npH && c - Q.front().d2 >= kAge - 2 &&
-                      (!Q.front().st || bkNow);
+                      (!Q.front().st || skNow);
     const bool l2wait = (lq2 && l2.hit) || (wn2 && dst);
     const Ent l2e{a2, l2.rid, l2.slot, c, int(l2.line), dst, c + 2, l2.pa, l2.op, l2.fold, l2.excl, st2, l2.sti};
     // The waiter that may go: the queue's head unless stale; with none
@@ -1100,7 +1114,7 @@ struct Bench {
     else if (l2wait && !dst) candOk = true, candE = l2e;
     if (npH && !Q.front().stale) ++cov["np_head"];
     // A store waits for dcu_bord's bk.
-    if (candOk && candE.st && !bkNow) candOk = false, ++cov["store_bk_wait"];
+    if (candOk && candE.st && !skNow) candOk = false, ++cov[bkNow ? "store_old_wait" : "store_bk_wait"];
     // The lead's same-set order (DI-189 (1)): behind every older store-like
     // lookup of its set (the FIFO, D2, D1, the read at G and G + 1, the
     // bookings).
@@ -1718,6 +1732,10 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
           std::fprintf(stderr, "bctl: coverage: %s never happened\n", k);
           ++b.fails;
         }
+      if (g_old && !b.cov["store_old_wait"]) {
+        std::fprintf(stderr, "bctl: coverage: store_old_wait never happened\n");
+        ++b.fails;
+      }
       // A loser in the window at its own D2 (DI-232): none where the window
       // is off (victim_hit_parks) or that loser is queued fresh (no_nsd).
       if (!g_vhp && !g_nonsd && !b.cov["np_d2_loser_now"]) {
@@ -1755,6 +1773,7 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
                     : g_wfo ? " control wf_other:"
                     : g_fnk ? " control fixnokill:"
                     : g_khd0 ? " control khd0:"
+                    : g_pos ? " control park_old_stores:"
                              : ":";
   std::printf("bctl%s %s: %llu cycles, %u values checked, %u mismatches: %s\n", ctl,
               rnd ? "random" : scenario.c_str(), (unsigned long long)b.cyc, b.checked, b.fails,
@@ -1773,6 +1792,7 @@ int main(int argc, char **argv) {
   bool flood = false, creditPlus = false, nostale = false, narrow = false;
   for (int i = 1; i < argc; ++i)
     if (!std::strcmp(argv[i], "--flood")) flood = true;
+    else if (!std::strcmp(argv[i], "--old")) g_old = true;
   for (int i = 1; i + 1 < argc; ++i) {
     if (!std::strcmp(argv[i], "--control")) {
       if (!std::strcmp(argv[i + 1], "flat")) flat = true;
@@ -1794,6 +1814,7 @@ int main(int argc, char **argv) {
       else if (!std::strcmp(argv[i + 1], "reread_held")) g_rhd = true;   // (against dcu_bctl_rbk: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "exm_held")) g_exh = true;   // (against dcu_bctl_exh: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "wf_other")) g_wfo = true;   // (against dcu_bctl_wfo: the model unchanged)
+      else if (!std::strcmp(argv[i + 1], "park_old_stores")) g_pos = true;   // (against dcu_bctl_pos: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "khd0")) g_khd0 = true;   // (against dcu_bctl_khd0: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "fixnokill")) g_fnk = true;   // (against dcu_bctl_fnk: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "victim_hit_parks")) g_vhp = true;   // (against dcu_bctl_vhp)      // (against dcu_bctl_wds: the model unchanged)

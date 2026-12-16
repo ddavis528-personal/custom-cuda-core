@@ -343,6 +343,12 @@
       "date": "2026-12-05",
       "why": "Straight from dcu_park's flops (cap_q), arrival 0, signed by MA on DI-157."
     },
+    "pold_cc04h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 569 (4c), on DI-246)",
+      "date": "2026-12-16",
+      "why": "dcu_park's old bit, from its keep-copied flop old_q, arrival 0 (MA rev 569 (4c)); bctl ANDs it into the store waiter's book check (kb)."
+    },
     "vpin_cc04h": {
       "arrival": 0.0,
       "by": "MA (MA rev 464, on DI-157)",
