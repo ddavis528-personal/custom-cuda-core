@@ -807,6 +807,17 @@ void Core::issueR(uint64_t t, const Issue &is, uint32_t active, const Word &r0, 
     d.bt = active != 0;
     break;
   }
+  case RKind::Wait: {
+    // nanowait, mwait (OI-386, TI-815): aux is the lowest active lane's rs,
+    // 0 when none, as for ret; no write. branch_mask is issue mask AND guard,
+    // as a guarded barrier's (OI-387, TI-816); branch_taken stays 0.
+    const unsigned lo = lowest(active);
+    d.aux = lo < kLanes ? r0[lo] : 0u;
+    d.bm = active;
+    if (cfg_.brk == "wait-aux-zero") d.aux = 0;
+    if (cfg_.brk == "wait-bm-zero") d.bm = 0;
+    break;
+  }
   case RKind::Pand: pw = true; pval = rpa & rpb; break;
   case RKind::Por: pw = true; pval = rpa | rpb; break;
   case RKind::Pxor: pw = true; pval = rpa ^ rpb; break;

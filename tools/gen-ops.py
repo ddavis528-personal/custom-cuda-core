@@ -207,7 +207,7 @@ def byp_group(x, E):
 
 
 def exec_rcu(x):
-    return x["cls"] in ("kPredLogic", "kBranch", "kImm") or x["cross"]
+    return x["cls"] in ("kPredLogic", "kBranch", "kImm", "kTimedWait", "kMonWait") or x["cross"]
 
 
 def sched_attr(x, E):
@@ -223,6 +223,7 @@ def sched_attr(x, E):
     ctl = c in ("kExit", "kBarArrive", "kBarWait") and not rel
     ser = (E["kSerExit"] if c == "kExit" else E["kSerBarrier"] if c == "kBarWait"
            else E["kSerArrive"] if c == "kBarArrive" else E["kSerNop"] if c == "kNop"
+           else E["kSerTimedWait"] if c == "kTimedWait" else E["kSerMonWait"] if c == "kMonWait"
            else E["kSerChwidth"] if x["chw"] else E["kSerNone"])
     lat = (E["kLatRcu"] if c == "kNop" else E["kLatL1"] if c == "kLoad"
            else E["kLatCompletion"] if c in ("kStore", "kFence", "kAtomic") or rel

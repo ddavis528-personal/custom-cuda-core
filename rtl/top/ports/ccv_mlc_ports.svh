@@ -20,8 +20,9 @@
 // inside the block. The top holds only block instances and nets.
   input  logic core_clk,
   input  logic rst_n,
-  input  logic [48:0] csr_req,
-  output logic [32:0] csr_rsp,
+  input  logic csr_valid,
+  input  logic [38:0] csr_req,
+  output logic [33:0] csr_rsp,
   output logic csr_credit,
   // dcu -> mlc
   input  logic dcu_mlc_req_valid,

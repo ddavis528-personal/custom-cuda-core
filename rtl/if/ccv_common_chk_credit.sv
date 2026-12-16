@@ -152,8 +152,10 @@ module ccv_common_chk_credit #(
   localparam int SL = 1 + SRC_BOUNDARY + 2 * SRC_STAGES;
   logic [SL-1:0]      stall_h;
 
-  wire sent     = ch_valid;
-  wire returned = ch_credit;
+  logic sent;
+  assign sent = ch_valid;
+  logic returned;
+  assign returned = ch_credit;
 
   // A credit only retires a message if one is outstanding. A phantom credit
   // is REPORTED (no_phantom_credit) but must not move the count: letting it
@@ -163,11 +165,15 @@ module ccv_common_chk_credit #(
   // the first failure.
   // An exempt message, known the cycle its payload lands (valid_q): the
   // youngest counted, pushed at the last edge, which leaves the count now.
-  wire exempt = (EXEMPT_MASK != '0) && ch_exempt_en && valid_q && (outstanding != '0) &&
+  logic exempt;
+  assign exempt = (EXEMPT_MASK != '0) && ch_exempt_en && valid_q && (outstanding != '0) &&
                 ((ch_payload & EXEMPT_MASK) == EXEMPT_VALUE);
-  wire [CW-1:0] held = outstanding - CW'(exempt);   // the messages owed a credit
-  wire pop  = returned && (held != '0);
-  wire push = sent;
+  logic [CW-1:0] held;   // the messages owed a credit
+  assign held = outstanding - CW'(exempt);
+  logic pop;
+  assign pop = returned && (held != '0);
+  logic push;
+  assign push = sent;
 
   // AGE IS PER MESSAGE. The previous version kept one counter for the oldest
   // message and reset it when that message was answered -- so the NEXT
@@ -193,8 +199,10 @@ module ccv_common_chk_credit #(
   // warning printed on every build is one people learn to skip, and Icarus
   // is the ONLY witness for payload_known_when_due.
   for (genvar g = 0; g < QD; g++) begin : g_age
-    wire          live = (CW'(g) < outstanding);
-    wire [TW-1:0] a    = age_q[g*TW +: TW];
+    logic          live;
+    assign live = (CW'(g) < outstanding);
+    logic [TW-1:0] a;
+    assign a = age_q[g*TW +: TW];
     // Every outstanding message ages by one, saturating.
     assign aged[g*TW +: TW] = (live && (a != {TW{1'b1}})) ? a + 1'b1 : a;
   end
@@ -319,15 +327,18 @@ module ccv_common_chk_credit #(
   // can see it fail.
   // Through a wire: Icarus 12 reports $isunknown of the inline expression
   // as 1 whenever PAYLOAD_W is overridden, with every bit known (F-19).
-  wire [PAYLOAD_W-1:0] lead_bits = ch_payload & LEAD_MASK;
+  logic [PAYLOAD_W-1:0] lead_bits;
+  assign lead_bits = ch_payload & LEAD_MASK;
   `CCV_CONTRACT_M(MODE, lead_known_at_valid,
                   !ch_valid || `CCV_KNOWN(lead_bits))
 
   // A field this slot does not carry is zero (ZERO_MASK): its lead bits in
   // the valid cycle, the rest when the payload is due. Unknown bits are the
   // two properties above's to name.
-  wire [PAYLOAD_W-1:0] absent_lead = ch_payload & ZERO_MASK & LEAD_MASK;
-  wire [PAYLOAD_W-1:0] absent_rest = ch_payload & ZERO_MASK & ~LEAD_MASK;
+  logic [PAYLOAD_W-1:0] absent_lead;
+  assign absent_lead = ch_payload & ZERO_MASK & LEAD_MASK;
+  logic [PAYLOAD_W-1:0] absent_rest;
+  assign absent_rest = ch_payload & ZERO_MASK & ~LEAD_MASK;
   `CCV_CONTRACT_M(MODE, absent_lead_zero,
                   !ch_valid || !(`CCV_KNOWN(absent_lead)) || absent_lead == '0)
   `CCV_CONTRACT_M(MODE, absent_field_zero,
@@ -336,7 +347,7 @@ module ccv_common_chk_credit #(
   // A declared payload rule broken (payload_rules): an `if` bit set with
   // its `then` bit clear, on a message whose payload has landed. Unknown
   // bits are payload_known_when_due's to name.
-  wire [3:0] rule_broken;
+  logic [3:0] rule_broken;
   for (genvar k = 0; k < 4; k++) begin : g_rule
     localparam int IB = {16'd0, RULE_IF[k*16 +: 16]};
     localparam int TB = {16'd0, RULE_THEN[k*16 +: 16]};
@@ -415,7 +426,8 @@ module ccv_common_chk_credit #(
   always_ff @(posedge clk) begin
     if (ch_valid) lead_q <= ch_payload[EW-1:0] & LEAD_MASK[EW-1:0];
   end
-  wire [EW-1:0] msg = (ch_payload[EW-1:0] & ~LEAD_MASK[EW-1:0]) | lead_q;
+  logic [EW-1:0] msg;
+  assign msg = (ch_payload[EW-1:0] & ~LEAD_MASK[EW-1:0]) | lead_q;
 
   logic [31:0] pl_lo, pl_hi;
   if (PAYLOAD_W <= 32) begin : g_narrow
@@ -434,9 +446,11 @@ module ccv_common_chk_credit #(
   // no identity to give, and 0 is class `none`, seq 0 -- honest rather than
   // plausible.
 `ifdef CCV_TRACE
-  wire [63:0] uid = ch_tid;
+  logic [63:0] uid;
+  assign uid = ch_tid;
 `else
-  wire [63:0] uid = '0;
+  logic [63:0] uid;
+  assign uid = '0;
 `endif
 
   always_ff @(posedge clk) begin

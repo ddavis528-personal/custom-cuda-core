@@ -38,7 +38,8 @@ module ccv_common_chk_outstanding #(
 
   localparam int CW = $clog2(MAX + 2);
   localparam int CW_MAX = MAX;
-  wire [CW-1:0] limit = CW_MAX[CW-1:0];
+  logic [CW-1:0] limit;
+  assign limit = CW_MAX[CW-1:0];
 
   // Ternary selects, not `if` on the two inputs (CCV-L08): a ternary merges
   // an X rather than silently taking one branch. The credit checker pairs its
@@ -47,8 +48,10 @@ module ccv_common_chk_outstanding #(
   // inputs from a register -- so the covers caught a vacuous setup
   // (docs/fail-open-register.md).
   logic [CW-1:0] out_q;
-  wire inc = req_valid && !rsp_valid && out_q != {CW{1'b1}};
-  wire dec = rsp_valid && !req_valid && out_q != '0;
+  logic inc;
+  assign inc = req_valid && !rsp_valid && out_q != {CW{1'b1}};
+  logic dec;
+  assign dec = rsp_valid && !req_valid && out_q != '0;
 
   always_ff @(posedge clk) begin
     if (!rst_n) out_q <= '0;

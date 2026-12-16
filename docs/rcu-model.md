@@ -63,6 +63,13 @@ the dones sent by done slot.
 return address (rs). The branch mask is then the active lanes whose rs
 equals aux. For bra and call it is 0.
 
+**nanowait and mwait (OI-386, TI-815):** RKind Wait, executed in R. The done
+(slot 5) carries the lowest active lane's rs as aux, 0 when no lane is
+active, as ret's. branch_mask is issue mask AND guard, as a guarded
+barrier's (OI-387, TI-816), the lanes OOE parks; branch_taken 0, no write, no
+BRANCH event. The lockstep's wait_aux and wait_bm controls
+(CCV_RCU_BREAK=wait-aux-zero, wait-bm-zero) zero each and must diverge.
+
 KILL_ACK is logged in the first cycle that `killQuiet()` holds after a kill:
 the drain counter is 0 and no FIFO entry is dead or of a killed warp
 (rcu_mig's hold_k). A FIFO row of a killed warp goes dead as rcu_mig's kd

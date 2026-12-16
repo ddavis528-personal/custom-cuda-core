@@ -130,9 +130,12 @@ module ccv_common_clk #(
   logic [CW-1:0] q_run_q, s_run_q;
   logic          q_full_q, s_full_q;
   logic [HW-1:0] hold_q;
-  wire           woke  = |wake;
-  wire           sleep = (q_full_q || s_full_q) && (hold_q == '0);
-  wire           en    = !sleep || override_q || !rst_n_q;
+  logic           woke;
+  assign woke = |wake;
+  logic           sleep;
+  assign sleep = (q_full_q || s_full_q) && (hold_q == '0);
+  logic           en;
+  assign en = !sleep || override_q || !rst_n_q;
 
   // The counters and their flags are one clock gate, clocked when either
   // counter moves (local clock gating, docs/rtl-coding-style.md): counting,
@@ -144,9 +147,12 @@ module ccv_common_clk #(
   // gate, so it is written every cycle. It and the four input flops, 7,
   // are too few for a gate and within the module's allowance of fewer than
   // 8 (rtl-coding-style.md).
-  wire q_mv    = quiesced_q ? !q_full_q : (q_run_q != '0);
-  wire s_mv    = stalled_q  ? !s_full_q : (s_run_q != '0);
-  wire hyst_en = q_mv || s_mv;
+  logic q_mv;
+  assign q_mv = quiesced_q ? !q_full_q : (q_run_q != '0);
+  logic s_mv;
+  assign s_mv = stalled_q  ? !s_full_q : (s_run_q != '0);
+  logic hyst_en;
+  assign hyst_en = q_mv || s_mv;
 
   always_ff @(posedge clk) begin
     if (!rst_n_q) begin
