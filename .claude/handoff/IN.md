@@ -108,9 +108,10 @@ state and TI's handover list: search it, don't read it whole).
 - MI-205 (rev 229, IN cc only): lane split measured (slice 234k cells,
   rest 94k, peaks under 1.6 GB) but CG fails in slices; MI recommends a
   record split (c); MA to rule. MI names the new units in its commit row.
-- PI-29 gate-push on 6a6a7ba0a running in in-formal (job log
-  /root/ccv-logs/job-gate-push-20261216-134940-28809.log); on PASS write
-  IN-71 Re PI-29 (Needs PI), ring PI, PI bookmark to 68.
+- Pushed 6a6a7ba0a (PI-29 cr_go_paths blackbox + SWEEP aa073be25 merge;
+  SCOPED PASS 34/34, cg 4021 s, ngd 3487 s); custom-cuda-core ff'd.
+  IN-71 Re PI-29 (PI rung, rev 57); IN-72 Re MI-203 (closed by the split,
+  no ring, rev 58). Bookmarks: IN 58, PI 68, MI 229.
 - IN-69 (rev 55, MA and MI rung): Daniel asks miu_rec_80 under 300k
   cells a unit. MI-204 (FYI to IN, MA to rule): lane-group split, G=4,
   ~190k a slice + ~140k miu_rec, no added cycle. MA ruled (MA rev 570):
