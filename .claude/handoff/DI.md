@@ -40,6 +40,12 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
+A000000. DI-241 (MA rev 565 + DI-188 booked write/store path) PUSHED via one scoped gate; row
+   to MA (FYI). Pricing 0.0% S1, cm128 identical (OI-80 CHECK pre-existing in base). NGD 25.8,
+   CG 103/106.4. Controls moved: no_g2 seed 8 (+bctl_book_seen); no_nsd now bctl_snap_wait
+   assertion (seed 5) -- its data-path catch (model no-park victim check) is gone on seeds 1-44.
+   OPEN (DI): a directed bctl_tb case for no_nsd's data hazard (loser queued fresh at D2+1 reads
+   at the pick past the window's reads); MA may ask for it first (DI-241 (6)).
 A00000. PUSHED abeacac06 (SCOPED PASS twice): dcu_bctl DI-232 fixes (nsd short form from
    flopped set compares nsb_q/nfs_q; mh1 carried one-hot mh1o_q + bctl_mh1_onehot assert; NGD 26.1
    under the 26.81 cap; pnv_q CG-4 waiver as yd's); dcu_mon RTL back (860329fc5 reverted) with MA
@@ -197,8 +203,8 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 (IN-18; the gate skill).
 
 ## Register bookmarks
-Now: MI 224, MA 564, AR 513, OA 663, TI 799, OI 576, DA 144, RA 214, RI 144, WA 167, IS 217, CP 169,
-WI 117, PI 53, SW 31, IN 50, Conventions 24, DI 285. DI tab last row DI-239 (.437296).
+Now: MI 224, MA 565, AR 513, OA 663, TI 799, OI 576, DA 144, RA 214, RI 144, WA 167, IS 217, CP 169,
+WI 117, PI 53, SW 31, IN 50, Conventions 24, DI 287. DI tab last row DI-241 (.440470).
 Sweep 12-15 (read since): MI 221, MA 557, AR 513, OA 663, TI 784, OI 576, DA 144, RA 214, RI 143,
 WA 167, IS 217, CP 169, WI 117, PI 53, SW 31 (SWEEP-8 src 86671343e merged on main; DI rides SWEEP-9),
 IN 37 (node a6dde2ca-33a6), Conventions 24, DI 277. DI tab last row DI-229 (.421305): answers all 19 SW-route rows (MA 530-550, PI 48/50/51, RI 139 (4), TI 781); DI-228 (.420928) re:IN-38. 9036400fa SCOPED PASS, pushed.

@@ -536,6 +536,33 @@ int main(int argc, char **argv) {
       EXPECT(b.h.bins["dcu_wp_wrong"] == 1, "one mispredict");
     });
 
+  // The re-read's wait bound (MA rev 565): a mispredict's re-read goes ahead
+  // of aged waiters and new leads, behind at most a booked write and its
+  // bank's held fills. Under a stream of hits to its bank it is served at
+  // due + 2; the control lets the stream pass it, and the bound must catch it.
+  for (bool ctl : {false, true})
+    test(ctl ? "dcu-reread-yields-control" : "reread-wait-bound", [&] {
+      Config c = cfg(8);
+      c.wp_recent = false;
+      if (ctl) c.brk = "dcu-reread-yields";
+      Bench b(c);
+      const uint64_t a = uint64_t(1) * c.sets * kLineBytes, x = uint64_t(67) * c.sets * kLineBytes;
+      warm(b, a, 60);
+      warm(b, x, 61);
+      const uint64_t P = b.t;
+      b.reqs[P] = {rd(0, 1, x)};
+      for (uint64_t k = 1; k <= 60; ++k) b.reqs[P + 2 * k] = {rd(0, uint32_t(1 + k), a)};
+      b.run(P + 400);
+      if (ctl) {
+        bool wb = false;
+        for (const std::string &f : b.h.fails) wb = wb || f.find("re-read waited") != std::string::npos;
+        EXPECT(wb, "the control must fail the wait bound");
+        return;
+      }
+      EXPECT(b.h.fails.empty(), "no failure: %s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+      EXPECT(b.at(1) == P + 5, "the re-read at due + 2 under the stream: P+%lld", (long long)(b.at(1) - P));
+    });
+
   // MA-29's candidate predictor (CCV_DCU_WAYPRED_SEL=mru): the set's most
   // recently used valid way, by LRU state alone. Two lines of one set, x the
   // more recent: a read of a mispredicts (due + 2); a read of a again hits at

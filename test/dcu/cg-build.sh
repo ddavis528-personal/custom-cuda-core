@@ -115,6 +115,10 @@ case "$unit" in
   dcu_bctl_mcm)   # the control build: stale marks on every take of the offer (DI-73)
     vl dcu_bctl "+define+CCV_CTL_BCTL_MC_MARK" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" \
       "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_rhd)   # the control build: a mispredict's re-read goes ahead of a held fill (reread-held, MA rev 565)
+    vl dcu_bctl "+define+CCV_CTL_BCTL_REREAD_HELD" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_rbk)   # the control build: a mispredict's re-read ignores bh and bw (reread-book, DI-240 (a1))
+    vl dcu_bctl "+define+CCV_CTL_BCTL_REREAD_BOOK" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bctl_fnk)   # the control build: the rewrite's cancel ignored (a replaced line's old data written)
     vl dcu_bctl "+define+CCV_CTL_BCTL_FIX_NOKILL" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bstd|dcu_bstd_hi|dcu_bstd_dw)   # the store data; its controls: the highest free entry, a dropped store's entry

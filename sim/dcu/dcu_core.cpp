@@ -1530,6 +1530,8 @@ void Core::schedule() {
     size_t old = bq_[b].size(), oldf = bq_[b].size();
     for (size_t i = 0; i != bq_[b].size(); ++i)
       if (eligible(b, i)) {
+        // dcu-reread-yields, the control: a re-read that yields never ages.
+        if (c_.brk == "dcu-reread-yields" && bq_[b][i].k == Acc::Look && bq_[b][i].req.reread) continue;
         if (rf && bq_[b][i].k == Acc::FillW) {
           if (oldf == bq_[b].size()) oldf = i;
           continue;
@@ -1647,8 +1649,16 @@ void Core::schedule() {
       book_[b].erase(bk);
       claim(b);
       serve(a, a.born);
+      // The bank order puts a booked write ahead of a mispredict's re-read
+      // (DCU tab, bank arbitration): one due now waits (dcu_bctl's re-read
+      // takes due + 2 with no wait of its own: DI-240's question).
+      for (const Acc &x : bq_[b])
+        if (x.k == Acc::Look && x.req.reread && x.ready == now_) h_.hit("dcu_reread_book_wait");
     }
     const bool next_booked = book_[b].count(now_ + 1) != 0;
+    if (next_booked)
+      for (const Acc &x : bq_[b])
+        if (x.k == Acc::Look && x.req.reread && x.ready == now_) h_.hit("dcu_reread_booknext_wait");
     // MA rev 462 (4): the re-read the free bit granted goes first; in a held
     // cycle the bank takes nothing (its new lookups lose, a mispredict's
     // re-read waits behind the go).
@@ -1688,7 +1698,7 @@ void Core::schedule() {
     }
     if (took || hold) {
     } else if ((bfree_[b] <= now_ && !next_booked) || (both && win != in.size())) {
-      if (hf != bq_[b].size() && !(rf && rr != bq_[b].size())) {
+      if (hf != bq_[b].size()) {   // ahead of a re-read (MA rev 565)
         if (!in.empty()) h_.hit("dcu_fill_held_block");
         h_.hit(bq_[b][hf].k == Acc::EvictR ? "dcu_evictr_held" : "dcu_fill_held");
         const Acc a = bq_[b][hf];
@@ -1702,10 +1712,23 @@ void Core::schedule() {
             if (x.k == Acc::FillW && x.fb == a.fb) x.vheld = true;
       } else if (!c_.park_free && parkReread(b)) {
         if (!in.empty()) h_.hit("dcu_park_reread_block");
-      } else if (rr != bq_[b].size() || (!aged && fx != bq_[b].size())) {
-        const size_t i = rr != bq_[b].size() ? rr : fx;
+      } else if ((rr != bq_[b].size() && !(c_.brk == "dcu-reread-yields" && (aged || win != in.size()))) ||
+                 (!aged && fx != bq_[b].size())) {
+        // dcu-reread-yields: the control lets aged waiters and new leads
+        // pass a re-read, which the wait bound below must catch.
+        const size_t i = rr != bq_[b].size() && !(c_.brk == "dcu-reread-yields" && (aged || win != in.size())) ? rr : fx;
         if (!in.empty()) h_.hit(rr != bq_[b].size() ? "dcu_reread_block" : "dcu_fix_block");
         const Acc a = bq_[b][i];
+        if (rr != bq_[b].size() && a.ready < now_) {
+          h_.hit("dcu_reread_late");
+          h_.peak("dcu_reread_late_max", now_ - a.ready);
+          // MA rev 565: a re-read waits at most a booked write and its
+          // bank's held fills, 2 + 2 MSHR_PER_BANK accesses of 2 cycles.
+          const uint64_t rb = 2 * (2 + 2 * uint64_t(ccv::kDcuMshrPerBank));
+          if (now_ - a.ready > rb)
+            h_.fail(fmt("dcu: bank %zu re-read waited %llu cycles past ready, over %llu (MA rev 565)", size_t(b),
+                        (unsigned long long)(now_ - a.ready), (unsigned long long)rb));
+        }
         bq_[b].erase(bq_[b].begin() + long(i));
         claim(b);
         serve(a, a.born);

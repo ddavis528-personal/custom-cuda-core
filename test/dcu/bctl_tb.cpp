@@ -92,6 +92,8 @@ bool g_san = false;      // --control store_answer (a label, against dcu_bctl_sa
 bool g_lbyp = false;     // --control lead_bypass (a label, against dcu_bctl_lb: the model unchanged)
 bool g_nog2 = false;     // --control no_g2 (a label, against dcu_bctl_ng2: the model unchanged)
 bool g_vhp = false;      // --control victim_hit_parks (against dcu_bctl_vhp: the model's window off too)
+bool g_rhd = false;   // --control reread_held (against dcu_bctl_rhd: a re-read granted ahead of a held fill)
+bool g_rbk = false;   // --control reread_book (against dcu_bctl_rbk: a re-read granted beside a booking)
 bool g_fnk = false;   // --control fixnokill (against dcu_bctl_fnk: the rewrite's cancel ignored)
 constexpr unsigned kWl = 41;
 
@@ -128,7 +130,7 @@ struct Look {
   unsigned sti = 0;             // its store-data entry (dcu_bstd's, driven at D1)
 };
 
-enum class GK { None, New, Wait, RR, Fix, Fill };
+enum class GK { None, New, Wait, RR, Fix, Fill, Book };
 struct Grant {
   GK k = GK::None;
   unsigned addr = 0, rid = 0, slot = 0;
@@ -328,6 +330,18 @@ struct Bench {
   struct BookEnt { uint64_t g = 0; unsigned set = 0; bool used = false; };
   BookEnt bent[2];
   unsigned btp = 0;
+  // dcu_bord's booked write as the bench plays it (DI-188, DI-240): bh at
+  // W - 2, bw at W - 1, its {set, way} (bwa) from W - 1, dcu_bstm's merged
+  // word (bmd) and UE (mue) at W - 1, each held until the next booking's.
+  std::deque<std::pair<uint64_t, unsigned>> bkw;   // G, sga
+  bool bhN = false, bwN = false, bmueN = false;
+  unsigned bwaN = 0;
+  DWord bmdN{}, bmdG{};
+  Gen bg{0xb00c};
+  // The mispredict's re-read held behind a booking (DI-240 (a1)): it goes
+  // first at the next free cycle.
+  bool mph = false;
+  Grant rrH;
   bool prevSt = false;
   unsigned prevSga = 0, prevSgi = 0;
   std::map<uint64_t, Ans> wantSav;
@@ -809,6 +823,7 @@ struct Bench {
       // As dcu_bord does, the bench books what dcu_bctl sends: sg at G, its
       // set on sga at G + 1 (sg and sga are checked against the model).
       if (sgSeen) books.emplace_back(c - 1, unsigned(dut->sga_cc04h) >> kWWY);
+      if (sgSeen) bkw.emplace_back(c - 1, unsigned(dut->sga_cc04h));
       const bool sgNow = dut->sg_cc04h;
       sgSeen = sgNow;
       unsigned kl = 0, ks = 0, base = 0;
@@ -826,6 +841,25 @@ struct Bench {
       bkNext = sgNow ? base < 1 && ok : base < 2 && ok;
       dut->bkl_cc04h = kl;
       dut->bks_cc04h = ks;
+    }
+    // dcu_bord's bh and bw, dcu_bstm's merge (W = G + 5 here).
+    {
+      while (!bkw.empty() && bkw.front().first + 5 < c) bkw.pop_front();
+      bhN = bwN = false;
+      for (const auto &b : bkw) {
+        if (b.first + 3 == c) bhN = true;
+        if (b.first + 4 == c) {
+          bwN = true;
+          bwaN = b.second;
+          bmdN = randWord(bg);
+          bmueN = rnd && bg.below(8) == 0;
+        }
+      }
+      dut->bh_cc04h = bhN;
+      dut->bw_cc04h = bwN;
+      dut->bwa_cc04h = bwaN;
+      dut->mue_cc04h = bmueN;
+      for (unsigned w = 0; w < kDW; ++w) dut->bmd_cc04h[w] = bmdN[w];
     }
     driveData();
     dut->eval();
@@ -856,7 +890,8 @@ struct Bench {
       ++checked;
       if (got != want) fail(std::string(what) + ": got " + std::to_string(got) + " want " + std::to_string(want));
     };
-    chk("ce", dut->ce_cc04h, realAcc);
+    // A booked write's UE withholds ce and we; it spends the slot all the same.
+    chk("ce", dut->ce_cc04h, realAcc && !(G.k == GK::Book && !G.w));
     // The relook's ask and payload.
     chk("xv", dut->xv_cc04h, xvM);
     if (rel.on && c == rel.a + 1) chk("xs", dut->xs_cc04h, rel.set);
@@ -875,15 +910,15 @@ struct Bench {
     const bool busy = nofree ? G.k != GK::None : realAcc;
     if (realAcc) chk("sa", dut->sa_cc04h, wsa);
     chk("fxg", dut->fxg_cc04h, G.k == GK::Fix);
-    chk("we", dut->we_cc04h, (G.k == GK::Fix && G.w) || G.k == GK::Fill);
+    chk("we", dut->we_cc04h, ((G.k == GK::Fix || G.k == GK::Book) && G.w) || G.k == GK::Fill);
     chk("wdv", dut->wdv_cc04h, G.k == GK::Fill);
     if (G.k == GK::Fill) chk("wdb", dut->wdb_cc04h, G.slot);
     // The data SRAMs: the read's lead now and its row a cycle on; a write
     // takes the granted source's word; a read's word is on rdata two cycles
     // on (the arrays' model; an address never written is not checked).
     {
-      const bool dwe = (G.k == GK::Fix && G.w) || G.k == GK::Fill;
-      const bool drd = realAcc && !dwe;
+      const bool dwe = ((G.k == GK::Fix || G.k == GK::Book) && G.w) || G.k == GK::Fill;
+      const bool drd = realAcc && !dwe && G.k != GK::Book;
       chk("rd", dut->rd_cc04h, drd);
       if (drd) rdAt[c] = wsa;
       auto r = rowDue.find(c);
@@ -905,9 +940,9 @@ struct Bench {
         rdDue.erase(d);
       }
       if (realAcc && dwe) {
-        dmem[wsa] = G.k == GK::Fix ? fixd : fbuf[G.slot];
+        dmem[wsa] = G.k == GK::Fix ? fixd : G.k == GK::Book ? bmdG : fbuf[G.slot];
         dknown[wsa] = true;
-        ++cov[G.k == GK::Fix ? "dat_write_fix" : "dat_write_fill"];
+        ++cov[G.k == GK::Fix ? "dat_write_fix" : G.k == GK::Book ? "dat_write_book" : "dat_write_fill"];
       }
       if (drd) {
         rowDue[c + 1] = wsa;
@@ -1061,7 +1096,24 @@ struct Bench {
     // the fills go regardless (MA rev 461 (2)).
     const bool agedC = aged && !capNow, l0vC = l0v && !capNow, candC = candOk && !capNow;
     if (!busy && capNow) ++cov[aged ? "cap_stop_aged" : l0v ? "cap_stop_new" : candOk ? "cap_stop_wait" : "cap_idle"];
-    if (!busy) {
+    // The booked write (DI-188): bw grants its access at W, whatever else
+    // waits (bh kept the cycle before free); bh and bw grant nothing else. A
+    // mispredict that meets them is held and goes first at the next free
+    // cycle (DI-240 (a1)).
+    const bool bkb = bhN || bwN;
+    if (bwN) {
+      n = Grant{GK::Book, bwaN, 0, 0, !bmueN};
+      bmdG = bmdN;
+      ++cov[bmueN ? "book_ue" : "book_write"];
+    }
+    Grant rrM{GK::RR, l2.set << kWWY | l2.way, l2.rid, l2.slot, false};
+    rrM.ln = int(l2.line);
+    if (!busy && bkb && ((mp && !flat) || mph)) {
+      if (!mph) rrH = rrM, ++cov["reread_book_hold"];
+      mph = true;
+    }
+    const bool mpe = (mp && !flat) || mph;
+    if (!busy && !bkb) {
       // The fills' writes waiting now: the oldest held, else the oldest.
       int fh = -1, fa = -1;
       for (size_t k = 0; k != FS.size(); ++k) {
@@ -1081,8 +1133,12 @@ struct Bench {
       }
       // The port holds an entry next cycle: an unheld fill yields to it, a
       // held one once (DI-46), leaving the cycle idle (the others wait behind
-      // it); a mispredict's re-read goes first all the same.
-      if (pwn && !(mp && !flat)) {
+      // it). Under a mispredict's re-read, a held fill that has not yielded
+      // yields to the port and the re-read takes the cycle (its yield not
+      // spent); one that has yielded goes ahead of the re-read (MA rev 565).
+      if (pwn && mpe) {
+        if (fh >= 0 && !FS[size_t(fh)].yd) fh = -1;
+      } else if (pwn) {
         if (fh >= 0 && !FS[size_t(fh)].yd) {
           FS[size_t(fh)].yd = true;
           fh = -2;
@@ -1109,11 +1165,18 @@ struct Bench {
         ++cov[bin];
         if (c - f.pick > kKh + 2) ++cov["fill_late"];
       };
-      if (mp && !flat) {
-        n = Grant{GK::RR, l2.set << kWWY | l2.way, l2.rid, l2.slot, false};
-        n.ln = int(l2.line);
+      if (mpe && fh >= 0) {
+        // The bank order (MA rev 565): booked write, held fill, the
+        // mispredict's re-read, aged waiter. The re-read waits in mph.
+        if (!mph) rrH = rrM;
+        mph = true;
+        ++cov["fill_held_reread"];
+        fillGrant(fh, "fill_held");
+      } else if (mpe) {
+        n = mph ? rrH : rrM;
+        if (mph) ++cov["reread_book_late"];
+        mph = false;
         ++cov["reread"];
-        if (fh >= 0) ++cov["fill_held_reread"];
       } else if (fh == -2) {
       } else if (fh >= 0) {
         if (l0v || aged || fxs == 3 || candOk) ++cov["fill_held_block"];
@@ -1483,7 +1546,9 @@ struct Bench {
     if (n.k == GK::Wait) qwMax = std::max(qwMax, unsigned(c - n.d2q));
     // The rewrite's cancel, as dcu_bctl's flops take it this cycle.
     {
-      const bool fkn = G.k == GK::Fill && G.addr == faM;
+      // (a booked write on the rewrite's row cancels it as a fill's does)
+      const bool fkn = (G.k == GK::Fill || G.k == GK::Book) && G.addr == faM;
+      if (G.k == GK::Book && G.addr == faM) ++cov["fix_book_cancel"];
       const bool fkk = (fkM || fkn);
       const bool fkC = G.k == GK::Fix && !G.w;
       if (fxs == 2) fwM = fxw && !fkk, faM = fxa;
@@ -1578,7 +1643,8 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
                           "victim_pinned", "victim_pin_wait", "snap_cand_margin",
                           "store_read", "store_wait", "store_bk_wait", "store_ack", "store_ack_beside_answer",
                           "lead_order_block", "pf_ask", "pf_check", "pf_check_held", "pf_busy",
-                          "pf_head_left", "pf_gone"})
+                          "pf_head_left", "pf_gone", "book_write", "book_ue", "dat_write_book",
+                          "reread_book_hold"})
       if (!b.cov[k] && !(nostale && std::strncmp(k, "stale", 5) == 0) && !(nostale && std::strncmp(k, "relook", 6) == 0)) {
         std::fprintf(stderr, "bctl: coverage: %s never happened\n", k);
         ++b.fails;
@@ -1612,6 +1678,8 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
                     : g_san ? " control store_answer:"
                     : g_nonsd ? " control no_nsd:"
                     : g_vhp ? " control victim_hit_parks:"
+                    : g_rhd ? " control reread_held:"
+                    : g_rbk ? " control reread_book:"
                     : g_fnk ? " control fixnokill:"
                              : ":";
   std::printf("bctl%s %s: %llu cycles, %u values checked, %u mismatches: %s\n", ctl,
@@ -1647,6 +1715,8 @@ int main(int argc, char **argv) {
       else if (!std::strcmp(argv[i + 1], "lead_bypass")) g_lbyp = true;
       else if (!std::strcmp(argv[i + 1], "no_g2")) g_nog2 = true;
       else if (!std::strcmp(argv[i + 1], "store_answer")) g_san = true;
+      else if (!std::strcmp(argv[i + 1], "reread_book")) g_rbk = true;   // (against dcu_bctl_rbk: the model unchanged)
+      else if (!std::strcmp(argv[i + 1], "reread_held")) g_rhd = true;   // (against dcu_bctl_rbk: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "fixnokill")) g_fnk = true;   // (against dcu_bctl_fnk: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "victim_hit_parks")) g_vhp = true;   // (against dcu_bctl_vhp)      // (against dcu_bctl_wds: the model unchanged)
       else {

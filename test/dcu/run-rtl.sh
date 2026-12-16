@@ -251,9 +251,12 @@ control dcu_bctl_nrw narrow
 # the RTL and the model (DI-232): granted at D2 + 1 it reads at the pick, past
 # the reads the pick keeps out, and the model's victim check must catch the
 # read the window should have stopped (seed 3: insert-LRU on, where a demand
-# hits a fresh prefetch line, the PLRU victim, often).
-test/dcu/cg-build.sh dcu_bctl_nsd "$B/dcu_bctl_nsd" >"$B/dcu_bctl_nsd.build.log" 2>&1
-control dcu_bctl_nsd no_nsd --seed 3
+# hits a fresh prefetch line, the PLRU victim, often). Since the booked
+# write and MA rev 565's order the model's victim check sees no such read on
+# seeds 1-44 (seed 3 caught it on 2 values before; a directed case is open,
+# DI-241); the loser queued fresh keeps a slot past its snapshot bound, and
+# bctl_snap_wait catches that (seeds 5 and 20).
+asserts no_nsd dcu_bctl_nsd bctl_snap_wait --control no_nsd --seed 5
 # Stale marks on the offer, not the confirmed grant (DI-73, MA rev 240): a
 # spare read marks its set, and the extra relooks must show against the model
 # (under flood, where spare reads are many; the assertions off, as
@@ -271,6 +274,17 @@ control dcu_bctl_vhp victim_hit_parks
 # bench's model of dcu_bctl's fix payload must catch it.
 test/dcu/cg-build.sh dcu_bctl_fnk "$B/dcu_bctl_fnk" >"$B/dcu_bctl_fnk.build.log" 2>&1
 control dcu_bctl_fnk fixnokill
+# The re-read held behind a booking (DI-188, DI-240 (a1)): granted beside bh
+# or bw, a re-read meets the booked write at the bank; the bench's model
+# (the assertions off) and bctl_book_free must each catch it.
+test/dcu/cg-build.sh dcu_bctl_rbk "$B/dcu_bctl_rbk" >"$B/dcu_bctl_rbk.build.log" 2>&1
+control dcu_bctl_rbk reread_book +ccv_assert_off=1
+asserts reread_book dcu_bctl_rbk bctl_book_free --seed 1
+# The held fill ahead of the re-read (MA rev 565: booked write, held fill,
+# re-read, aged waiter): a re-read granted into a held fill's cycle; the
+# bench's model must catch it.
+test/dcu/cg-build.sh dcu_bctl_rhd "$B/dcu_bctl_rhd" >"$B/dcu_bctl_rhd.build.log" 2>&1
+control dcu_bctl_rhd reread_held +ccv_assert_off=1
 # The lead's same-set order (DI-189 (1), MA rev 513 (iii)): the compare
 # skips the hit FIFO (bord-lead-bypass), so a lead takes the bank past an
 # older store of its set: the bench's model (the assertions off) and
@@ -282,7 +296,7 @@ asserts lead_bypass dcu_bctl_lb bctl_lead_order --seed 1
 # a lead passes a booking in its first cycle; the bench's model (the
 # assertions off) and bctl_book_seen must each catch it.
 test/dcu/cg-build.sh dcu_bctl_ng2 "$B/dcu_bctl_ng2" >"$B/dcu_bctl_ng2.build.log" 2>&1
-control dcu_bctl_ng2 no_g2 --seed 1 +ccv_assert_off=1
+control dcu_bctl_ng2 no_g2 --seed 8 +ccv_assert_off=1   # seed 1 no longer meets it since MA rev 565's order
 asserts no_g2 dcu_bctl_ng2 bctl_book_seen --seed 1
 # A store lead keeps its access but answers nothing (DI-189 (5), MA rev 515
 # (i)): with the kind's suppression dropped it answers at D3 as a load

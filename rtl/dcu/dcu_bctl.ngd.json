@@ -378,6 +378,36 @@
       "by": "DI, MA, DI-232",
       "date": "2026-12-15",
       "why": "From dcu_fill's flops with the payload (fwset_cc03h's rule, MA rev 180): the fill's prefetch bit, taken into ffp_q at F+2 and the slot's spf_q. Written by DI, proposed to MA in DI-232."
+    },
+    "bh_cc04h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab, port NGD budgets, slice 2 part 3: 'every input arrives at 0, unless listed here'; live rev 263)",
+      "date": "2026-12-16",
+      "why": "dcu_bord's booking lead, straight from its (* keep *) flop bh_q (W-2) (DI-188's booked write; the rule's arrival 0, written by DI)."
+    },
+    "bw_cc04h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab, port NGD budgets, slice 2 part 3: 'every input arrives at 0, unless listed here'; live rev 263)",
+      "date": "2026-12-16",
+      "why": "dcu_bord's booked write, straight from its (* keep *) flop bw_q (W-1) (DI-188's booked write; the rule's arrival 0, written by DI)."
+    },
+    "bwa_cc04h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab, port NGD budgets, slice 2 part 3: 'every input arrives at 0, unless listed here'; live rev 263)",
+      "date": "2026-12-16",
+      "why": "dcu_bord's booked {set, way}, straight from its (* keep *) flops bwa_q; bctl flops it again (ba, bao) at W-1 (DI-188's booked write; the rule's arrival 0, written by DI)."
+    },
+    "mue_cc04h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab, port NGD budgets, slice 2 part 3: 'every input arrives at 0, unless listed here'; live rev 263)",
+      "date": "2026-12-16",
+      "why": "dcu_bstm's merge-read UE, straight from its flop mue_q (DI-188's booked write; the rule's arrival 0, written by DI)."
+    },
+    "bmd_cc04h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab, port NGD budgets, slice 2 part 3: 'every input arrives at 0, unless listed here'; live rev 263)",
+      "date": "2026-12-16",
+      "why": "dcu_bstm's merged words, straight from its flops wq_q (held to the next merge) (DI-188's booked write; the rule's arrival 0, written by DI)."
     }
   }
 }
