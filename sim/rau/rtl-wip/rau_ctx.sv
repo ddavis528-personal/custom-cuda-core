@@ -939,6 +939,7 @@ module rau_ctx #(
   logic [NW-1:0] hkd_D_ca02h ;
   logic [NW-1:0] hke_D_ca02h ;
   logic [NW-1:0] had_D_ca02h ;
+  logic [NW-1:0] qsf_D_ca02h ;
   logic [NW-1:0] qspk_D_ca02h ;
   logic [NW-1:0] qspd_D_ca02h ;
   logic [NW-1:0] qsr_D_ca02h ;
@@ -979,6 +980,7 @@ module rau_ctx #(
     hkd_D_ca02h <= hkd_ca02h;
     hke_D_ca02h <= hke_ca02h;
     had_D_ca02h <= had_ca02h;
+    qsf_D_ca02h <= qsf_ca02h;
     qspk_D_ca02h <= qspk_ca02h;
     qspd_D_ca02h <= qspd_ca02h;
     qsr_D_ca02h <= qsr_ca02h;
@@ -1055,8 +1057,18 @@ module rau_ctx #(
                                ~(hkd_ca02h | hke_ca02h | had_ca02h);
   `CCV_ASSERT(fps_rows, ((fps_ca02h ^ fpn_ca02h) & isa_D_ca02h & ~ifm_q_ca02h) == '0)
   `CCV_ASSERT(tfp_rows, !(isa_D_ca02h[tgw_q_ca02h] && !tgif_ca02h) || fps_ca02h[tgw_q_ca02h] == fpn_ca02h[tgw_q_ca02h])
-  logic          tad_ca02h;   // a warp decided last cycle is not ACTIVE now
+  logic          tad_ca02h;
   assign tad_ca02h = (|(tgsd_ca02h & isa_D_ca02h & ~fps_ca02h)) & !tgif_ca02h;
+  logic [NT-1:0] t1hok_ca02h;
+  logic [NT-1:0] fbbo_ca02h;
+  logic [NT-1:0]  fbbad_ca02h;
+  for (genvar u = 0; u < NT; u++) begin : g_t1hok
+    assign t1hok_ca02h[u] = (t1h_q_ca02h[u] & (t1h_q_ca02h[u] - NW'(1))) == '0;
+    assign fbbo_ca02h[u] = (|(t1h_q_ca02h[u] & (ifk_q_ca02h | fps_ca02h))) |
+                           ((|t1h_q_ca02h[u]) & ifhas(ifv_q_ca02h, ifi_q_ca02h, cid_ca02h[u]));
+  end
+  `CCV_ASSERT(t1h_oh, &t1hok_ca02h)
+  `CCV_ASSERT(fbbad_fps, fbbad_ca02h == fbbo_ca02h)   // a warp decided last cycle is not ACTIVE now
   logic          tcrstd_ca02h;
   assign tcrstd_ca02h = |(tgsd_ca02h & crst_v_D_ca02h);
   logic          tprvd_ca02h;
@@ -1184,11 +1196,16 @@ module rau_ctx #(
   assign fbpot_ca02h = FALLBACK & (DEMOTE != 2) & fbwv_q_ca02h & !fbf_q_ca02h;
   // the victim can go: one ACTIVE, neither exiting nor in flight
   // per tier-1 slot: its context in flight or exiting, and its CTA slot
-  logic [NT-1:0]  fbbad_ca02h;
   logic [WSL-1:0] ctu_ca02h [NT];
   always_comb begin
     for (int u = 0; u < NT; u++) begin
-      fbbad_ca02h[u] = (|(t1h_q_ca02h[u] & (ifk_q_ca02h | fps_ca02h))) |
+      fbbad_ca02h[u] = (|(t1h_q_ca02h[u] & ifk_q_ca02h)) |
+                       (((|(t1h_q_ca02h[u] & (cfp_q_ca02h | (hts_ca02h & ~htd_ca02h)))) |   // D:now
+                         (etdr_q_ca02h & (|(t1h_q_ca02h[u] & hts_ca02h))) |   // D:now
+                         (!etmd_q_ca02h & (|(t1h_q_ca02h[u] & htm_ca02h)))) &   // D:now
+                        !((ekdv_q_ca02h & (|(t1h_q_ca02h[u] & km_q_ca02h))) |
+                          (ekev_q_ca02h & (|(t1h_q_ca02h[u] & km_q_ca02h & ~qsf_ca02h))) |   // D:now
+                          (aev_q_ca02h & (|(t1h_q_ca02h[u] & am_q_ca02h))))) |
                        ((|t1h_q_ca02h[u]) & ifhas(ifv_q_ca02h, ifi_q_ca02h, cid_ca02h[u]));
       ctu_ca02h[u] = '0;
       for (int c = 0; c < NW; c++) if (t1h_q_ca02h[u][c]) ctu_ca02h[u] = ctu_ca02h[u] | ccta_q_ca02h[c];

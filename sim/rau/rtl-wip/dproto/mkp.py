@@ -2270,4 +2270,32 @@ assert s.count(_o) == 1, _o
 s = s.replace(_o, "|(bw1_ca02h & ~kin_ca02h)")
 
 
+# ---- step 113: fps reduced through a one-hot row select (t1h_q[u], tgsd)
+# with its one-bit event flops applied after the reduce, not broadcast to
+# every row first: fps = P & ~K, P = cfp | hts & ~htd | etdr & hts |
+# !etmd & htm, K = ekdv & km | ekev & km & ~qsf | aev & am; with a one-hot
+# (or zero) select h, |(h & fps) = |(h & P) & !|(h & K)
+_o = "      fbbad_ca02h[u] = (|(t1h_q_ca02h[u] & (ifk_q_ca02h | fps_ca02h))) |\n"
+assert s.count(_o) == 1, _o
+s = s.replace(_o, """      fbbad_ca02h[u] = (|(t1h_q_ca02h[u] & ifk_q_ca02h)) |
+                       (((|(t1h_q_ca02h[u] & (cfp_q_ca02h | (hts_ca02h & ~htd_ca02h)))) |   // D:now
+                         (etdr_q_ca02h & (|(t1h_q_ca02h[u] & hts_ca02h))) |   // D:now
+                         (!etmd_q_ca02h & (|(t1h_q_ca02h[u] & htm_ca02h)))) &   // D:now
+                        !((ekdv_q_ca02h & (|(t1h_q_ca02h[u] & km_q_ca02h))) |
+                          (ekev_q_ca02h & (|(t1h_q_ca02h[u] & km_q_ca02h & ~qsf_ca02h))) |   // D:now
+                          (aev_q_ca02h & (|(t1h_q_ca02h[u] & am_q_ca02h))))) |
+""")
+_o = "  wire          tad_ca02h    = (|(tgsd_ca02h & isa_ca02h & ~fps_ca02h)) & !tgif_ca02h;"
+assert s.count(_o) == 1, _o
+s = s.replace(_o, _o + """
+  wire [NT-1:0] t1hok_ca02h;
+  wire [NT-1:0] fbbo_ca02h;
+  for (genvar u = 0; u < NT; u++) begin : g_t1hok
+    assign t1hok_ca02h[u] = (t1h_q_ca02h[u] & (t1h_q_ca02h[u] - NW'(1))) == '0;
+    assign fbbo_ca02h[u] = (|(t1h_q_ca02h[u] & (ifk_q_ca02h | fps_ca02h))) |
+                           ((|t1h_q_ca02h[u]) & ifhas(ifv_q_ca02h, ifi_q_ca02h, cid_ca02h[u]));
+  end
+  `CCV_ASSERT(t1h_oh, &t1hok_ca02h)
+  `CCV_ASSERT(fbbad_fps, fbbad_ca02h == fbbo_ca02h)""")
+
 open(out, "w").write(s)
