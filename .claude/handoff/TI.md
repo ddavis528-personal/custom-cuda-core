@@ -18,17 +18,17 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   SWEEP-n source before pushing.
 
 ## Runs in flight
-none. Last push: fb9d56b1c (SCOPED PASS 34/34): csr_rsp {err, rdata, done}
-(TI-806/809; RI 234e3cda2, WI 309383b05 cherry-picked as 9548566b5), closed
-by TI-812 (rev 803). Before it: 3f927ab8c, part B + CSR map (TI-811).
-Then d92f8544c: ccv_csr_pkg include guard (TI-814, re WI-70). TI-813 confirmed
-WA's err split (CRU drops cold writes; blocks err on RO/reserved/past-window);
-reword csr_map.json's doc line to say so with the next map change.
-Main-checkout backups go to gate-scratch/TI-main.
+none. Last push: 0627f82d5 (SCOPED PASS 34/34): nanowait/mwait as RCU
+classes kTimedWait/kMonWait, serial 6/7 (OI-386/387; TI-815..820; RI
+fe9029518, 6d407da3e, f5e3898d0; TI's Q-32 oneLaneSrc exemption). TI-820
+tells OI to key the park on serial 6/7. Before: 25383a7e1, the CSR
+slot-address split (TI-801 (2)); WI moved rau_kill (21229d2a8, TI-818 closed).
+TI-813: reword csr_map.json's doc line (CRU drops cold writes) with the next
+map change. Main-checkout backups go to gate-scratch/TI-main;
+gate-scratch/TI stays at c0cbe0967.
 
 ## Next, in order
-1. CSR slot-address split (6-bit slot, host 16; gen-top host port);
-   ccv_common_csr_hdr generated module; PF-66 RTL in CRU (~24 flops).
+1. ccv_common_csr_hdr generated module; PF-66 RTL in CRU (~24 flops).
 2. imm_kind 7 clocks (with OI); monitor via MIU + monitoraddr kernel; SYU
    wait model.
 

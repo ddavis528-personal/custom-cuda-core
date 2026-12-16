@@ -77,6 +77,7 @@ module ccv_syu_w #(
     .dcu_mwake_id(dcu_mwake_id),
     .cru_twake_valid(cru_twake_valid),
     .cru_twake_id(cru_twake_id),
+    .csr_valid(csr_valid),
     .csr_req(csr_req),
     .csr_rsp(csr_rsp),
     .csr_credit(csr_credit),

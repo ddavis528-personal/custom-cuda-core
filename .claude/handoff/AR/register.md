@@ -2,7 +2,7 @@
 
 ## Register (doc JApHYjaUESeq8tsGMGXMU5)
 - **AR tab:** node bc521c46-9710, responses table m8yvbw8rqgz.2139.
-  - Latest row: AR 524 .846042 (tab rev 524); the next row inserts after it.
+  - Latest row: AR 526 .848180 (tab rev 528); the next row inserts after it.
   - A find-replace through the Docs update tool failed with a JSON parse error
     four times on 11-21; clarify in the notice instead of retrying.
   - A whole row can't be replaced; replace its last cell's paragraph
@@ -29,9 +29,9 @@
   | SW | 8e904ad0-1626 |
   | IN | a6dde2ca-33a6 |
 
-- **Bookmarks** (revs read through, full sweep 12-15: nothing for AR; SW route 12-15 answered by AR 518): AR 524, TI 798, OA 667,
+- **Bookmarks** (revs read through, full sweep 12-15: nothing for AR; SW route 12-15 answered by AR 518): AR 528, TI 813, OA 668,
   OI 576, IS 220, RA 214, RI 143, CP 170, MA 554, DA 147, Conventions 24,
-  MI 221, DI 276, WA 171, WI 118, PI 53, SW 31, IN 37 (IN tab node a6dde2ca-33a6;
+  MI 221, DI 276, WA 180, WI 118, PI 53, SW 31, IN 37 (IN tab node a6dde2ca-33a6;
   IN is session_01QPk2jw3NtEVZmPabxMgFrF, roster entry still null) (WA tab node c7e32865-f040, made by AR 11-30; WA is session_01QPk2jwgezMjVsZNHdwoLwG)
   (full sweep read 12-02: nothing for AR, no dispute of AR 486-496. Watch:
   MI-119/124 make the safe beat opt-in (closes PF-59 once on the branch);
@@ -48,6 +48,9 @@
 
 - **Never run a cm128-class sim beside a gate** (15 GB container): pause
   /home/user/ar-work lanes before a gate.
+- **Re cells:** the route counts a row answered only when an AR row's ref
+  cell names it ("AR n (re: TI-800, OA-664, WA rev 168)"). Name every row
+  answered there; AR 516-518 were reworded for this 12-15 (rev 525).
 - **Insert a row:** update with ref {"object":"node","id":"bc521c46-9710"},
   engine "prose", container {"kind":"project","id":"JApHYjaUESeq8tsGMGXMU5"}.
   The payload is

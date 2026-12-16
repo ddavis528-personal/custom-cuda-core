@@ -155,7 +155,8 @@ module miu_a2 #(
   always_ff @(posedge miu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- The valids, two cycles on: a memop in A2 (CG-5) -------------------
   // Only any slot's valid is read, so one flop a stage: these and the
@@ -347,10 +348,13 @@ module miu_a2 #(
   logic [NS*PM-1:0] pm_q_cm07h;
   logic [NS-1:0]    dr_q_cm07h, ms_q_cm07h, nh_q_cm07h;
   logic [NS*32-1:0] vpn_q_cm07h;
-  wire pay_en_cm06h = v_q_cm06h;
-  wire ms_en_cm06h  = pay_en_cm06h || (|ms_q_cm07h) || (|nh_q_cm07h) || rst_r01h;
+  logic pay_en_cm06h;
+  assign pay_en_cm06h = v_q_cm06h;
+  logic ms_en_cm06h;
+  assign ms_en_cm06h = pay_en_cm06h || (|ms_q_cm07h) || (|nh_q_cm07h) || rst_r01h;
   // The lookup payload loads for a memop in A2 or a pass that may be there.
-  wire lk_en_cm06h  = v_q_cm06h || c_q_cm06h;
+  logic lk_en_cm06h;
+  assign lk_en_cm06h = v_q_cm06h || c_q_cm06h;
   always_ff @(posedge miu_core_clk) begin
     if (lk_en_cm06h) begin
       pa_q_cm07h  <= pa_d_cm06h;
@@ -417,14 +421,16 @@ module miu_a2 #(
   assign pdi_cm07h = pd_q_cm07h & {NS{lk_q_cm07h}};
   // The tag and entry: held from the pass into A2's next cycle, read under
   // pd's lead.
-  wire pp_en_cm06h = c_q_cm06h;
+  logic pp_en_cm06h;
+  assign pp_en_cm06h = c_q_cm06h;
   always_ff @(posedge miu_core_clk) begin
     if (pp_en_cm06h) begin
       ppt_q_cm07h <= ppt_cm06h;
       ppe_q_cm07h <= ppe_cm06h;
     end
   end
-  wire pd_en_cm07h = |pdi_cm07h;
+  logic pd_en_cm07h;
+  assign pd_en_cm07h = |pdi_cm07h;
   always_ff @(posedge miu_core_clk) begin
     if (pd_en_cm07h) begin
       pdt_q_cm08h <= ppt_q_cm07h;

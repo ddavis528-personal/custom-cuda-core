@@ -127,7 +127,8 @@ module miu_tlb #(
   always_ff @(posedge miu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- the TLB's 32 entries, written at the fill -------------------------
   logic fv_q_cm06h;
@@ -140,9 +141,11 @@ module miu_tlb #(
     if (rst_r01h) iv_q_cm07h <= 1'b0;
     else          iv_q_cm07h <= iv_cm06h;
   end
-  wire clr_cr01h = rst_r01h || iv_q_cm07h;   // what clears a valid
+  logic clr_cr01h;   // what clears a valid
+  assign clr_cr01h = rst_r01h || iv_q_cm07h;
   logic [ETW-1:0] tp_q_cm06h;                // the next entry, round robin (own-stage state)
-  wire tp_en_cm06h = fv_q_cm06h || rst_r01h;
+  logic tp_en_cm06h;
+  assign tp_en_cm06h = fv_q_cm06h || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
     if (tp_en_cm06h) tp_q_cm06h <= rst_r01h ? '0 : ETW'(tp_q_cm06h + 1'b1);
   end
@@ -152,7 +155,8 @@ module miu_tlb #(
   logic [NT*FW-1:0] tf_q_cm07h;
   logic [NT*PM-1:0] tm_q_cm07h;
   for (genvar e = 0; e < NT; e++) begin : g_te
-    wire te_en_cm06h = (fv_q_cm06h && tp_q_cm06h == ETW'(e)) || clr_cr01h;
+    logic te_en_cm06h;
+    assign te_en_cm06h = (fv_q_cm06h && tp_q_cm06h == ETW'(e)) || clr_cr01h;
     always_ff @(posedge miu_core_clk) begin
       if (te_en_cm06h) begin
         te_q_cm07h[e] <= !clr_cr01h;
@@ -172,7 +176,8 @@ module miu_tlb #(
   end
   logic [NS*VW-1:0] vq_q_cm08h;
   for (genvar s = 0; s < NS; s++) begin : g_cap
-    wire vq_en_cm07h = rq_q_cm07h[s];
+    logic vq_en_cm07h;
+    assign vq_en_cm07h = rq_q_cm07h[s];
     always_ff @(posedge miu_core_clk) begin
       if (vq_en_cm07h) vq_q_cm08h[s*VW +: VW] <= vpn_cm07h[s*VW +: VW];
     end
@@ -195,7 +200,8 @@ module miu_tlb #(
       if (pq_en_cm07h) pqv_q_cm08h[e*VW +: VW] <= pvpn_cm07h;
     end
   end
-  wire pp_cm08h = pn_q_cm08h != '0;          // the pass requests
+  logic pp_cm08h;          // the pass requests
+  assign pp_cm08h = pn_q_cm08h != '0;
   logic [VW-1:0] ph_cm08h;                   // the queue's head
   always_comb begin
     ph_cm08h = '0;
@@ -228,15 +234,19 @@ module miu_tlb #(
       if (rq_cm08h[i]) ga_cm08h = (NS + 1)'(1) << i;
     end
   end
-  wire [NS-1:0] gnt_cm08h = ga_cm08h[NS-1:0];  // a slot's refill
-  wire          pgn_cm08h = ga_cm08h[NS];      // the pass
+  logic [NS-1:0] gnt_cm08h;  // a slot's refill
+  assign gnt_cm08h = ga_cm08h[NS-1:0];
+  logic          pgn_cm08h;      // the pass
+  assign pgn_cm08h = ga_cm08h[NS];
   logic [RW-1:0] gi_cm08h;
   always_comb begin
     gi_cm08h = '0;
     for (int s = 0; s < NS + 1; s++) if (ga_cm08h[s]) gi_cm08h |= RW'(s);
   end
-  wire any_cm08h = |rq_cm08h;
-  wire anr_cm08h = |pm_q_cm08h;              // a refill pending
+  logic any_cm08h;
+  assign any_cm08h = |rq_cm08h;
+  logic anr_cm08h;              // a refill pending
+  assign anr_cm08h = |pm_q_cm08h;
   // The second miss (MI-35, OA-481, MA rev 205): a slot's miss whose VPN the
   // slot already has on its way raises no request, so no fill writes a page
   // twice. On its way: its pending refill granted now (cm08h), the granted
@@ -258,7 +268,8 @@ module miu_tlb #(
       dup_cm07h[s] = d && !iv_q_cm07h;      // the copies are cleared this cycle
     end
   end
-  wire pm_en_cm07h = (|rq_q_cm07h) || any_cm08h || clr_cr01h;
+  logic pm_en_cm07h;
+  assign pm_en_cm07h = (|rq_q_cm07h) || any_cm08h || clr_cr01h;
   always_ff @(posedge miu_core_clk) begin
     if (pm_en_cm07h)
       for (int s = 0; s < NS; s++)
@@ -266,17 +277,20 @@ module miu_tlb #(
                        : rq_q_cm07h[s] ? ms_cm07h[s] && !dup_cm07h[s]
                        : pm_q_cm08h[s] && !gnt_cm08h[s];
   end
-  wire rr_en_cm08h = any_cm08h || rst_r01h;
+  logic rr_en_cm08h;
+  assign rr_en_cm08h = any_cm08h || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
     if (rr_en_cm08h) rr_q_cm08h <= (rst_r01h || gi_cm08h == RW'(NS)) ? '0 : RW'(gi_cm08h + 1'b1);
   end
   // The pass queue's pointers and count: written under the lead's flop,
   // read at the pass's grant.
-  wire pw_en_cm07h = pl_q_cm07h || rst_r01h;
+  logic pw_en_cm07h;
+  assign pw_en_cm07h = pl_q_cm07h || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
     if (pw_en_cm07h) pwp_q_cm07h <= rst_r01h ? '0 : QW'(pwp_q_cm07h + 1'b1);
   end
-  wire pq_en_cm08h = pl_q_cm07h || pp_cm08h || rst_r01h;
+  logic pq_en_cm08h;
+  assign pq_en_cm08h = pl_q_cm07h || pp_cm08h || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
     if (pq_en_cm08h) begin
       prp_q_cm08h <= rst_r01h ? '0 : QW'(prp_q_cm08h + QW'(pgn_cm08h));
@@ -291,7 +305,8 @@ module miu_tlb #(
   end
   // ---- the grant and its VPN, flopped before the compare (31 NGD in one) --
   // The invalidate clears a refill's grant, never the pass's (above).
-  wire sa_en_cm08h = any_cm08h || sa_q_cm09h || clr_cr01h;
+  logic sa_en_cm08h;
+  assign sa_en_cm08h = any_cm08h || sa_q_cm09h || clr_cr01h;
   always_ff @(posedge miu_core_clk) begin
     if (sa_en_cm08h) begin
       sa_q_cm09h <= !rst_r01h && ((anr_cm08h && !iv_q_cm07h) || pgn_cm08h);
@@ -299,7 +314,8 @@ module miu_tlb #(
     end
   end
   assign pg_cm09h = sp_q_cm09h;              // its few loads here sit well inside pg's budget
-  wire sg_en_cm08h = any_cm08h;
+  logic sg_en_cm08h;
+  assign sg_en_cm08h = any_cm08h;
   always_ff @(posedge miu_core_clk) begin
     if (sg_en_cm08h) begin
       sg_q_cm09h <= iv_q_cm07h ? '0 : gnt_cm08h;
@@ -329,15 +345,18 @@ module miu_tlb #(
   logic [PM-1:0] rg_q_cm10h;
   (* keep *) logic [VW-1:0] rvo_q_cm10h;     // its copy for tmv
   (* keep *) logic          tmo_q_cm10h;     // the miss, for tm
-  wire ra_en_cm09h = sa_q_cm09h || ra_q_cm10h || clr_cr01h;
-  wire rk_cm09h = sa_q_cm09h && (!iv_q_cm07h || sp_q_cm09h);   // a pass outlives the invalidate
+  logic ra_en_cm09h;
+  assign ra_en_cm09h = sa_q_cm09h || ra_q_cm10h || clr_cr01h;
+  logic rk_cm09h;   // a pass outlives the invalidate
+  assign rk_cm09h = sa_q_cm09h && (!iv_q_cm07h || sp_q_cm09h);
   always_ff @(posedge miu_core_clk) begin
     if (ra_en_cm09h) begin
       ra_q_cm10h  <= !rst_r01h && rk_cm09h;
       tmo_q_cm10h <= !rst_r01h && rk_cm09h && !(|m_cm09h);
     end
   end
-  wire rp_en_cm09h = sa_q_cm09h;
+  logic rp_en_cm09h;
+  assign rp_en_cm09h = sa_q_cm09h;
   always_ff @(posedge miu_core_clk) begin
     if (rp_en_cm09h) begin
       rh_q_cm10h  <= |m_cm09h;
@@ -361,12 +380,15 @@ module miu_tlb #(
 
   // Last cycle's L0 write, for the second-miss check.
   // An invalidate clears it with the entries (OA-484 (3)).
-  wire wr_cm10h = ra_q_cm10h && rh_q_cm10h && (|rs_q_cm10h) && !iv_q_cm07h;   // a pass writes no L0
-  wire wl_en_cm10h = wr_cm10h || (|wl_q_cm11h) || clr_cr01h;
+  logic wr_cm10h;   // a pass writes no L0
+  assign wr_cm10h = ra_q_cm10h && rh_q_cm10h && (|rs_q_cm10h) && !iv_q_cm07h;
+  logic wl_en_cm10h;
+  assign wl_en_cm10h = wr_cm10h || (|wl_q_cm11h) || clr_cr01h;
   always_ff @(posedge miu_core_clk) begin
     if (wl_en_cm10h) wl_q_cm11h <= (clr_cr01h || !wr_cm10h) ? '0 : rs_q_cm10h;
   end
-  wire wv_en_cm10h = wr_cm10h;
+  logic wv_en_cm10h;
+  assign wv_en_cm10h = wr_cm10h;
   always_ff @(posedge miu_core_clk) begin
     if (wv_en_cm10h) wv_q_cm11h <= rv_q_cm10h;
   end
@@ -374,15 +396,18 @@ module miu_tlb #(
 
   // ---- the L0s: written at A3 + 1, a round-robin pointer per slot --------
   for (genvar s = 0; s < NS; s++) begin : g_l0
-    wire w_cm10h = wr_cm10h && rs_q_cm10h[s];
+    logic w_cm10h;
+    assign w_cm10h = wr_cm10h && rs_q_cm10h[s];
     logic [E0W-1:0] wp_q_cm10h;                // own-stage state
-    wire wp_en_cm10h = w_cm10h || rst_r01h;
+    logic wp_en_cm10h;
+    assign wp_en_cm10h = w_cm10h || rst_r01h;
     always_ff @(posedge miu_core_clk) begin
       if (wp_en_cm10h) wp_q_cm10h <= (rst_r01h || wp_q_cm10h == E0W'(N0 - 1)) ? '0 : E0W'(wp_q_cm10h + 1'b1);
     end
     for (genvar e = 0; e < N0; e++) begin : g_e
       localparam int I = s * N0 + e;
-      wire l0_en_cm10h = (w_cm10h && wp_q_cm10h == E0W'(e)) || clr_cr01h;
+      logic l0_en_cm10h;
+      assign l0_en_cm10h = (w_cm10h && wp_q_cm10h == E0W'(e)) || clr_cr01h;
       logic          v_q_cm11h;
       logic [VW-1:0] vpn_q_cm11h;
       logic [PW-1:0] ppn_q_cm11h;

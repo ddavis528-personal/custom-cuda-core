@@ -1,5 +1,7 @@
 # OA rulings and events log, newest first (moved word for word from OA.md, 2026-12-15)
 
+- 2026-12-15 OA 668 (SW route rev 3): AR-515 already answered by OA's re AR-515 row; TI-794 had no OA Re, now cited; route rows all point to OA 664-666, doc rev 419. No ask, no notice.
+
 Each line: the row answered, OA n, what was ruled. Search for an OA n or a row id.
 
 - 2026-12-15 OOE doc rev 419 (re IS rev 220, AR-516/517, O-97): wait paragraph amended from an absolute deadline to the relative unsigned 32-bit %clock count (CRU adds its own counter; nanowait/mwait rs=0 send no deadline; a re-executed wait after demotion restarts its count, a later wake ISA 5.12 allows; O-87 forward progress holds). IS made no ask; no row, no notice.

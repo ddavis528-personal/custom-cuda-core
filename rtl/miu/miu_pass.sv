@@ -201,7 +201,8 @@ module miu_pass #(
   always_ff @(posedge miu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   localparam logic [KW-1:0] KWALK = miu_kind_pkg::K_WALK; // the walker's kind
 
