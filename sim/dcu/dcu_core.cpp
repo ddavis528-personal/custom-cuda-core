@@ -855,7 +855,15 @@ bool Core::eligible(unsigned b, size_t i) const {
     // that raises the level), the bank grants no new store read until that
     // entry's go, so no write is booked across its re-read; those booked
     // drain within the gap + 2. park-old-stores, the control, grants them.
-    if (a.k == Acc::StoreR && parkOld(b) && c_.brk != "park-old-stores") return false;
+    // DI-249 (b) (CCV_DCU_PARK_WANT=1): held while the park wants a go, so
+    // no write is booked after want rises.
+    if (a.k == Acc::StoreR && (c_.park_want == 1 ? parkWant(b) : parkOld(b)) && c_.brk != "park-old-stores") return false;
+    // MA rev 575: held at its grant while an older lookup of its line is
+    // between its read and its park decision.
+    if (a.k == Acc::StoreR && c_.store_hold && storeHold(b, a.line, a.req.seq)) {
+      h_.hit("dcu_store_hold");
+      if (c_.brk != "dcu-store-nohold") return false;
+    }
     // CCV_DCU_ST_CONFLICT (AR 484 (4)): a store hit loses its bank for k
     // cycles, as to a conflict, so the done hold's control has a late ue.
     if (a.k == Acc::StoreR && c_.st_conflict && now_ < a.born + c_.st_conflict) return false;
@@ -1669,7 +1677,7 @@ void Core::schedule() {
     // cycle the bank takes nothing (its new lookups lose, a mispredict's
     // re-read waits behind the go).
     bool took = false, hold = false;
-    if (c_.park_free) {
+    if (c_.park_free || c_.park_want) {
       const bool mp = rr != bq_[b].size();
       if (go_[b].erase(now_)) {
         // MA rev 463 (c): dcu_rarb gives no go a bank had last cycle
@@ -1716,7 +1724,7 @@ void Core::schedule() {
         if (a.k == Acc::EvictR)
           for (Acc &x : bq_[b])
             if (x.k == Acc::FillW && x.fb == a.fb) x.vheld = true;
-      } else if (!c_.park_free && parkReread(b)) {
+      } else if (!c_.park_free && !c_.park_want && parkReread(b)) {
         if (!in.empty()) h_.hit("dcu_park_reread_block");
       } else if ((rr != bq_[b].size() && !(c_.brk == "dcu-reread-yields" && (aged || win != in.size()))) ||
                  (!aged && fx != bq_[b].size())) {
@@ -1844,6 +1852,25 @@ bool Core::parkOld(unsigned b) const {
   return false;
 }
 
+bool Core::parkWant(unsigned b) const {
+  for (const Rsp &x : late_)
+    if (x.parked && !x.fly && x.bank >= 0 && unsigned(x.bank) == b && !ceWaits(x)) return true;
+  return false;
+}
+
+/// MA rev 575: a lookup of `line`, older than `seq`, read and not yet at its
+/// launch (where it answers or parks), or late and unparked.
+bool Core::storeHold(unsigned b, uint64_t line, uint64_t seq) const {
+  auto in = [&](const Rsp &x) {
+    return x.has_rq && x.fid < 0 && x.pa == line && bankOf(x.pa) == b && x.rq.op != Op::Store && x.rq.seq < seq;
+  };
+  for (const auto &x : timed_)
+    if (in(x.second)) return true;
+  for (const Rsp &x : late_)
+    if (!x.parked && in(x)) return true;
+  return false;
+}
+
 bool Core::capRead(const Acc &a) const {
   return a.k == Acc::Look && a.req.op != Op::Store && !a.req.reread && !a.req.ce_fix;
 }
@@ -1856,6 +1883,21 @@ bool Core::capRead(const Acc &a) const {
 /// park-hold-busy, the control, holds with work queued: the busy-hold bin
 /// must count it.
 void Core::parkFree(unsigned b, bool claimed) {
+  if (c_.park_want && ports_) {
+    // DI-249 (b): decided at G = now_ for the read at L-3 = now_ + 2.
+    if (!parkWant(b)) return;
+    if (go_[b].count(now_ + 1)) {   // a go last cycle (dcu_rarb, DI-146): none now, no hold
+      h_.hit("dcu_want_go_prev");
+      return;
+    }
+    hold_[b].insert(now_ + 1);
+    if (!book_[b].empty() && book_[b].begin()->first <= now_ + 3) {   // bkw
+      h_.hit("dcu_want_bkw");
+      return;
+    }
+    go_[b].insert(now_ + 2);
+    return;
+  }
   if (!c_.park_free || !ports_) return;
   bool want = false;
   for (const Rsp &x : late_) want |= x.parked && !x.fly && x.bank >= 0 && unsigned(x.bank) == b && !ceWaits(x);

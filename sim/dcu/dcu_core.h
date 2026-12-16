@@ -209,6 +209,19 @@ struct Config {
   /// cost (DI-156: coremark128 past the response stage's bound, retired
   /// -4.3%); CCV_DCU_PARK_FREE=1 on.
   bool park_free = false;
+  /// CCV_DCU_PARK_WANT (DI-249 (b), MA rev 576, priced first): the go wins
+  /// whatever dcu_bctl schedules. While the bank's park wants a go (a parked
+  /// entry, no CE waiting) and no go went last cycle, bctl grants nothing
+  /// for L-4 (the hold; a booked write still goes), and dcu_rarb gives the go
+  /// for L-3 unless a write is booked at G+1 to G+3 (bkw, from bctl's
+  /// booking flops). 1: store reads held on want; 2 (pricing only): held on
+  /// an old entry, as with it off.
+  unsigned park_want = 0;
+  /// CCV_DCU_STORE_HOLD (MA rev 575): a store read waits at its grant while
+  /// an older lookup of its line is between its read (D0) and its park
+  /// decision, so a younger store never writes a line an older load's
+  /// parked answer re-reads. dcu-store-nohold, the control, grants it.
+  bool store_hold = false;
   bool park_age = false;         ///< MA rev 416: banks' re-reads in the age order of their oldest parked answers, not bank order (measured)
   unsigned park_w = ccv::prov::kDcuParkW;   ///< CCV_DCU_PARK_W, the slot-guarantee level's wait (MA rev 410: 8, final)
   bool park_resv = false;        ///< the cap counts a bank's reads in flight as well as its parked answers (a park entry reserved at read issue)
@@ -548,7 +561,9 @@ private:
   std::vector<uint64_t> gave_;
   void parkFree(unsigned b, bool claimed);
   bool capRead(const Acc &a) const;
-  bool parkOld(unsigned b) const;   ///< the bank's park holds an old entry (MA rev 467 (3))
+  bool parkOld(unsigned b) const;
+  bool parkWant(unsigned b) const;   ///< the bank's park wants a go (DI-249 (b))
+  bool storeHold(unsigned b, uint64_t line, uint64_t seq) const;   ///< MA rev 575   ///< the bank's park holds an old entry (MA rev 467 (3))
   bool ceWaits(const Rsp &x) const;   ///< a CE entry behind its load's first answer   ///< MA rev 461 (2): a waiter the park cap stops   ///< the free bit, decided after the bank's arbitration
   std::vector<std::deque<Acc>> bq_;        ///< deferred work, oldest first
   std::map<uint64_t, std::vector<Req>> ontime_;   ///< D -> lookups due then

@@ -2250,6 +2250,58 @@ int main(int argc, char **argv) {
       EXPECT(b.rsp(2) && b.rsp(9), "the parked answer and the store answered");
   });
 
+  // MA rev 575: a younger store never writes a line an older load's parked
+  // answer re-reads. The load (a bank-conflict loser) reads, finds no slot at
+  // its launch and parks; the store, younger, of its line, is held at its
+  // grant from the load's read to its park decision (dcu_store_hold), and
+  // after that by the park's own store hold. The parked answer carries the
+  // line as it was. dcu-store-nohold, the control, grants it: its write lands
+  // before the re-read, which answers the store's byte, and the pin CHECK
+  // (MA rev 408) catches it.
+  for (int ctl : {0, 1})
+    test(ctl ? "store-hold-control" : "store-hold", [&] {
+      unsigned held = 0, wrong = 0, parked = 0, caught_n = 0;
+      for (uint64_t sd = 1; sd != 8; ++sd) {
+        Config c = cfg(9);
+        c.park_bank = 0;
+        c.store_hold = true;
+        if (ctl) c.brk = "dcu-store-nohold";
+        Bench b(c);
+        std::vector<uint64_t> l;
+        for (unsigned k = 0; k != 8; ++k) l.push_back(0x10000 + uint64_t(k) * kLineBytes);   // banks 0..7
+        const uint64_t pl = l[0] + 8 * kLineBytes, o0 = l[0] + 16 * kLineBytes;   // bank 0
+        for (uint64_t pa : l) warm(b, pa);
+        warm(b, pl);
+        warm(b, o0);
+        b.reqs[b.t].push_back(st(0, 61, pl, 1, 0x5a));   // owned: the store below hits
+        b.run(b.t + 60);
+        const uint64_t T = b.t;
+        b.reqs[T] = {rd(0, 1, l[0]), rd(1, 2, pl)};
+        unsigned id = 10;
+        for (uint64_t d = 1; d != 40; ++d)
+          for (unsigned s = 0; s != kSlots; ++s, ++id) {
+            if (d == sd && s == 3) b.reqs[T + d].push_back(st(3, 9, pl, 0, uint8_t(pat(pl, 0) ^ 0xff)));
+            else b.reqs[T + d].push_back(rd(s, id, d % 2 ? (s == 3 ? o0 : l[5 + s]) : l[1 + s]));
+          }
+        b.run(T + 200);
+        bool caught = false;
+        for (const std::string &f : b.h.fails) caught |= f.find("changed before its re-read") != std::string::npos;
+        if (ctl) caught_n += caught;
+        if (!ctl || !caught) EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+        const Rsp *r = b.rsp(2);
+        EXPECT(r && b.rsp(9), "store at +%llu: the load and the store answered", (unsigned long long)sd);
+        held += b.h.bins["dcu_store_hold"] != 0;
+        parked += b.h.bins["dcu_rsp_parked"] != 0;
+        if (r && r->data && r->line[0] != pat(pl, 0)) ++wrong;
+        if (!ctl) EXPECT(!r || r->line[0] == pat(pl, 0), "store at +%llu: the parked answer read the younger store's byte",
+                         (unsigned long long)sd);
+      }
+      std::printf("  store-hold%s: held in %u of 7, parked in %u, answers with the store's byte %u, pin CHECK %u\n",
+                  ctl ? " (control: no hold)" : "", held, parked, wrong, caught_n);
+      EXPECT(held >= 1, "the hold met: %u", held);
+      if (ctl) EXPECT(wrong >= 1 && caught_n >= 1, "the control answers a parked load with a younger store's byte, and the pin CHECK catches it");
+    });
+
   // CCV_DCU_LOAD_QUEUE_BOUND (MA rev 417, 423; TI-718): the model's bounds,
   // built from its Config, equal the params' derives at the defaults; a bank
   // waiter under an endless stream of on-time hits is served within it.
