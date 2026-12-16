@@ -132,8 +132,11 @@ select -assert-min 1 t:\$_AND_ t:\$_NOT_
 write_aiger -I -B -zinit -no-startoffset $d/m.aig
 YS
   if ! yosys -q "$d/m.ys" >"$d/yosys.log" 2>&1; then echo error; return; fi
+  # Each ABC call runs in the proof's own directory: dprove (cec) may leave
+  # a miter file, cecmiter.aig, in its working directory, which must never
+  # be the repository root (Daniel, 2026-12-16).
   if [ -n "${COMB:-}" ]; then
-    timeout 600 yosys-abc -c "read_aiger $d/m.aig; strash; dprove" >"$d/abc-comb.log" 2>&1
+    (cd "$d" && exec timeout 600 yosys-abc -c "read_aiger m.aig; strash; dprove") >"$d/abc-comb.log" 2>&1
     if grep -q "^UNSATISFIABLE" "$d/abc-comb.log"; then echo "proved combinational"
     elif grep -q "^SATISFIABLE" "$d/abc-comb.log"; then echo "cex 0"
     else echo error; fi
@@ -143,25 +146,25 @@ YS
   # IND_F frames), its base by BMC to 56 cycles from the reset (M4). Sound only
   # together; either alone proves nothing. A step it cannot close goes to
   # PDR, which also finds the counterexample of a control.
-  if timeout "${IND_T:-120}" yosys-abc -c "read_aiger $d/m.aig; fold; orpos; strash; ind -F ${IND_F:-8}" >"$d/ind.log" 2>&1 \
+  if (cd "$d" && exec timeout "${IND_T:-120}" yosys-abc -c "read_aiger m.aig; fold; orpos; strash; ind -F ${IND_F:-8}") >"$d/ind.log" 2>&1 \
      && grep -q "Networks are equivalent" "$d/ind.log"; then
     local bf=${BMC_F:-56}
-    timeout "${BMC_T:-900}" yosys-abc -c "read_aiger $d/m.aig; fold; strash; bmc3 -F $bf" >"$d/bmc.log" 2>&1
+    (cd "$d" && exec timeout "${BMC_T:-900}" yosys-abc -c "read_aiger m.aig; fold; strash; bmc3 -F $bf") >"$d/bmc.log" 2>&1
     if grep -q "No output asserted in $bf frames" "$d/bmc.log"; then echo "proved k-induction"; return
     elif f=$(grep -oE "asserted in frame [0-9]+" "$d/bmc.log"); then echo "cex ${f##* }"; return; fi
   fi
   # A control's counterexample is shallow: BMC finds it at once where PDR
   # on the whole engine can take past its timeout.
   if [ -n "${CTRL:-}" ] \
-     && timeout 300 yosys-abc -c "read_aiger $d/m.aig; fold; strash; bmc3 -F 30" >"$d/bmc.log" 2>&1 \
+     && (cd "$d" && exec timeout 300 yosys-abc -c "read_aiger m.aig; fold; strash; bmc3 -F 30") >"$d/bmc.log" 2>&1 \
      && f=$(grep -oE "asserted in frame [0-9]+" "$d/bmc.log"); then echo "cex ${f##* }"; return; fi
-  timeout 900 yosys-abc -c "read_aiger $d/m.aig; fold; strash; pdr" >"$d/abc.log" 2>&1
+  (cd "$d" && exec timeout 900 yosys-abc -c "read_aiger m.aig; fold; strash; pdr") >"$d/abc.log" 2>&1
   if grep -q "Property proved" "$d/abc.log"; then echo "proved PDR"
   elif f=$(grep -oE "asserted in frame [0-9]+" "$d/abc.log"); then echo "cex ${f##* }"
   # A property synthesis folds to a constant leaves no latch: PDR calls it
   # undecided, and the combinational check decides it.
   elif grep -q "Property UNDECIDED" "$d/abc.log" \
-       && timeout 300 yosys-abc -c "read_aiger $d/m.aig; fold; strash; dprove" >"$d/abc-comb.log" 2>&1 \
+       && (cd "$d" && exec timeout 300 yosys-abc -c "read_aiger m.aig; fold; strash; dprove") >"$d/abc-comb.log" 2>&1 \
        && grep -q "network has no latches" "$d/abc-comb.log" \
        && grep -q "^UNSATISFIABLE" "$d/abc-comb.log"; then echo "proved combinational"
   else echo error; fi

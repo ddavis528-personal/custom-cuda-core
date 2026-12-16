@@ -20,6 +20,8 @@
 // inside the block. The top holds only block instances and nets.
   input  logic core_clk,
   input  logic rst_n,
+  output logic cru_twake_valid,
+  output logic [4:0] cru_twake_id,
   input  logic [48:0] csr_req,
   // csr_req of every other block instance, by instance index, cru's own omitted
   output logic [2155:0] csr_reqs,
@@ -29,6 +31,12 @@
   output logic csr_credit,
   // csr_credit of every other block instance, by instance index, cru's own omitted
   input  logic [43:0] csr_credits,
+  // syu -> cru
+  input  logic syu_cru_wait_valid,
+  input  ccv_syu_cru_wait_t syu_cru_wait_payload,
+  output logic syu_cru_wait_credit,
+  output logic syu_cru_wait_stall,
+  input  logic syu_cru_wait_wake,
   // ooe -> cru
   input  logic ooe_cru_fault_valid,
   input  ccv_ooe_cru_fault_t ooe_cru_fault_payload,
@@ -105,6 +113,7 @@
   , output logic clk_gated
 `endif
 `ifdef CCV_TRACE
+  , input  logic [63:0] syu_cru_wait_tid
   , input  logic [63:0] ooe_cru_fault_tid
   , input  logic [63:0] dcu_cru_err_tid
   , output logic [63:0] cru_dcu_cfg_tid

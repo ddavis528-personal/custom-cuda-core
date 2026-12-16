@@ -38,7 +38,10 @@ cd "$T/w" || die "cd into the clone failed"
   die "not in the throwaway clone: $(pwd)"
 git config user.email sweep@test; git config user.name sweep-test
 mkdir tools
-cp "$ROOT"/tools/{daily-sweep.sh,push-lib.sh,detach.sh,sweep-merge.sh} tools/
+cp "$ROOT"/tools/{daily-sweep.sh,push-lib.sh,detach.sh,sweep-merge.sh,disk-preflight.py} tools/
+# The sweep's disk preflight is held by its own selftest; here it asks for
+# nothing, so a full disk never reads as a merge failure.
+export CCV_DISK_NEED_GB=0
 printf '#!/bin/sh\nexit 0\n' > tools/regen.sh
 printf '#!/bin/sh\nexit 0\n' > tools/check-toolchain.sh
 printf '#!/bin/sh\necho "make-release: stub $*"\n' > tools/make-release.sh

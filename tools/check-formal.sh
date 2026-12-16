@@ -428,11 +428,11 @@ done
 # of the receiver (FV_CR_PHANTOM: cr_bound).
 M="$B/cr_mut"; mkdir -p "$M"
 sed "s/ + refund - NW'(spend_n);/ + refund;/" rtl/common/ccv_common_cr_nxt.sv >"$M/cr_nxt_nospend.sv"
-sed "s/  wire          ok_d   = LATE_COUNT ? (nxt >= NW'(2) || (nxt == NW'(1) \&\& !ok_q))/  wire          ok_d   = LATE_COUNT ? (nxt >= NW'(1))/" \
+sed "s/  assign ok_d = LATE_COUNT ? (nxt >= NW'(2) || (nxt == NW'(1) \&\& !ok_q))/  assign ok_d = LATE_COUNT ? (nxt >= NW'(1))/" \
   rtl/common/ccv_common_cr_nxt.sv >"$M/cr_nxt_lateok1.sv"
 sed "s/    assign avail = ok_q;/    assign avail = 1'b1;/" rtl/common/ccv_common_cr_go.sv >"$M/cr_go_zero.sv"
 sed "s/ + TW'(land_rel) + TW'(rel_n);/ + TW'(land_rel);/" rtl/common/ccv_common_cr_dst.sv >"$M/cr_dst_lost.sv"
-sed "s/  wire  \[TW-1:0\] owed_d = total - ret;/  wire  [TW-1:0] owed_d = total;/" \
+sed "s/    assign owed_d = total - ret;/    assign owed_d = total;/" \
   rtl/common/ccv_common_cr_dst.sv >"$M/cr_dst_noret.sv"
 for spec in "cr_nxt_nospend:FV_AVAIL_REG:1:cr_bound:a spend dropped" \
             "cr_nxt_lateok1:FV_AVAIL_LATE:1:cr_bound:REG_LATE's ok_q = next >= 1" \
@@ -547,7 +547,7 @@ r=$(prove_cg "cg_episode" "FV_EPISODE FV_FREE_HYST" episode 3 5 $HOLD)
 mkdir -p "$B/cg_mut"
 G=rtl/clk/ccv_common_clk.sv
 I=rtl/ctech/sim/ccv_common_ctech_icg.sv
-sed 's/^  wire           woke  = |wake;$/  logic          woke;\n  always_ff @(posedge clk) woke <= |wake;/' \
+sed 's/^  assign woke = |wake;$/  always_ff @(posedge clk) woke <= |wake;/' \
   $G >"$B/cg_mut/wake_late.sv"
 sed 's/= !sleep || override_q || !rst_n_q;/= !sleep || (|wake) || override_q || !rst_n_q;/' \
   $G >"$B/cg_mut/wake_comb.sv"
