@@ -34,13 +34,17 @@ Branch `ccr-564baaef-1wyjsz` in both repos. AR's seed is in git history
 ## Bookmarks (tab revs read)
 See the last lines of WA/history.md or the newest sweep line below.
 DA 145, AR 524, OA 663, IS 217,  OI 576, CP 169, RA 214, RI 153, MA 552, MI 221,
-DI 275, Conv 24, WA 192, WI 136, PI 73, SW 31, IN 37, TI 820 (12-16). RAU tab 189, PCA tab 98.
-Last WA responses row m8yvbw8rqgz.460983 (rev 192); last opens row WA-38 = m8yvbw8rqgz.454443
+DI 275, Conv 24, WA 193, WI 139, PI 73, SW 31, IN 37, TI 820 (12-16). RAU tab 189, PCA tab 98.
+Last WA responses row m8yvbw8rqgz.461738 (rev 193; append rows with insert side end on table m8yvbw8rqgz.877, as blocks); last opens row WA-38 = m8yvbw8rqgz.454443
 (rev 181). SWEEP-8 source 86671343e merged (27211b579). Friday pings: next 12-18
 (notice.py ping, then check pongs).
 
 ## Open work, most urgent first
 00. Threads (12-16), waiting on others:
+   - WI-79 (WA 193, notice sent): rau_ctx 24.2 (map -r) meets 24.5; wakes, WAIT demote, dcu_clr taken.
+     Inputs budgeted, not registered: pt 20.8, bb_u_sy_thr_q 19.0, bb_u_dm_thr_q 18.0, bb_u_ao_thr_q 15.6.
+     WI to name each driver flop and its out (<= 25 - in) and confirm pt's cone final at step 122.
+     Fallback: registered compare; one-cycle threshold-CSR lag OK -> note in RAU tab CSR section. Then move.
    - PI-31/TI-829 (WA 192, notice sent): kv/ke/km flopped on entry (straight, as RCU); bubble
      a cycle later, ack 11->12 vs bound 28. Conditions before PI pushes: (1) no-start rule at K+1,
      row started at K for a killed warp dropped or landed before ack, assertion + mutation (start
