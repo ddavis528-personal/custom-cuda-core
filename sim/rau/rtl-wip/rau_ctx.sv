@@ -1345,8 +1345,24 @@ module rau_ctx #(
   assign act1_ca02h = tad_ca02h ? act1_w1_ca02h : act1_w0_ca02h;
   assign actx1_ca02h = {NW{aocr_q_ca02h[0] & syl_ca02h & !wfr0_ca02h & !wsf_ca02h}} & apk1_ca02h & ~kin_ca02h;
   logic          mcw_ca02h;
-  assign mcw_ca02h = (adm_v_ca01h | apq_q_ca02h) & syl_ca02h & mccr_q_ca02h[0] &
-                             !dmd_ca02h & !wsf_ca02h & !wac_ca02h;
+  // mcw_ca02h Shannon-expanded on fbvok_ca02h (shannon.py)
+  logic dmd_v1_ca02h;
+  logic fbon2_v1_ca02h;
+  logic mcw_v1_ca02h;
+  assign fbon2_v1_ca02h = fbpot_ca02h & !bu_q_ca02h[0] & (dt_ca01h != '0) &
+                              fbge_q_ca02h & !killing_ca01h & !dead_ca01h & 1'b1;
+  assign dmd_v1_ca02h = dmdt_ca02h | (fbon2_v1_ca02h & dmdk_ca02h);
+  assign mcw_v1_ca02h = (adm_v_ca01h | apq_q_ca02h) & syl_ca02h & mccr_q_ca02h[0] &
+                             !dmd_v1_ca02h & !wsf_ca02h & !wac_ca02h;
+  logic dmd_v0_ca02h;
+  logic fbon2_v0_ca02h;
+  logic mcw_v0_ca02h;
+  assign fbon2_v0_ca02h = fbpot_ca02h & !bu_q_ca02h[0] & (dt_ca01h != '0) &
+                              fbge_q_ca02h & !killing_ca01h & !dead_ca01h & 1'b0;
+  assign dmd_v0_ca02h = dmdt_ca02h | (fbon2_v0_ca02h & dmdk_ca02h);
+  assign mcw_v0_ca02h = (adm_v_ca01h | apq_q_ca02h) & syl_ca02h & mccr_q_ca02h[0] &
+                             !dmd_v0_ca02h & !wsf_ca02h & !wac_ca02h;
+  assign mcw_ca02h = fbvok_ca02h ? mcw_v1_ca02h : mcw_v0_ca02h;
 
   // ---- 4. the free-slot pick (decideSlot)
   logic          afr0_ca02h;

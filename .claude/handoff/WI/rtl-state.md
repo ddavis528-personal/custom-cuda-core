@@ -1,6 +1,14 @@
 # WI RTL in flight (tier 2; moved word for word from WI.md)
 
 ## RTL in flight (most urgent)
+- rau_ctx timing (task #23), step 119: mcw Shannon-expanded on fbvok
+  (build.sh; shannon.py takes SHANNON_TAG=v for a _v1/_v0 infix beside tad's
+  _w1/_w0). Gate NGD-1 24.9 (map -r), map 28.6 -> 26.7, dch -f; map -r
+  24.3. apend leaves the top; top now bb_u_sy_want 24.9 (esyv_q <= sy_w):
+  its late input is dmd's timer side (dmdt: tgw, cprv_v_D, crst_v_D, pt,
+  credits; ~20.2), not fbvok. Tried, no gain: sy_w on tad and fbvok too
+  (step 120, 24.9, dch -f 26.1; reverted). Next: dmdt's own cone, else
+  WA's registered demote (re:WI-75 (2): cost in wait-demote bins first).
 - rau_ctx timing (task #23), steps 115-116 (d676d14fb): gate NGD-1 24.9
   (map -r; map 28.6). The act bit of ifv_q and hac_q (act1) hold act less
   dmd; readers take ifv = {.., ifv_q[2] & !ifv_q[0], ..} and
