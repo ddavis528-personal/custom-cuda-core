@@ -45,6 +45,14 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - None. (SWEEP-8 merge gated and pushed 12-15 at 3feed28c7.)
 
 ## Open work, most urgent first
+0. **Next blocks to start (asked by Daniel 12-16; recommendation given,
+   awaiting his answer).** AR recommends: LANE and SYU implementation
+   sessions now; a front-end architect for FET+DEC (first task: price a
+   cheaper per-lane checkpoint than 16,128 flops); then SPM, then CRU
+   after PF-63..66 land; MLC and EXB last (MLC cache organization and
+   Q-36 undecided; MLC could go to MA). If he agrees: write
+   docs/lane-impl.md, docs/syu-impl.md, docs/frontend-arch.md and AR rows
+   to TI (roster) and IN (gate sections).
 1. **CSR map (Q-59, AR with TI): settled 12-15, AR 521 (.842680).** CRU
    spec tab rev 27 takes TI-800/801: DESC_0..17 at 0x30-0x74, CRU words to
    0xA8 (43/64, 0x84 gap), 6-bit slot / 16-bit host, err bit with no holds,
@@ -71,6 +79,10 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
    TI-811: params/csr_map.json and tools/gen-csr.py landed at 3f927ab8c
    (SCOPED PASS); its CRU window checked against rev 39, matches. The map
    is now the source and the CRU tab its copy. Nothing owed.
+   TI-821: the CSR star had no request valid; AR 525 (.847226) agreed to
+   a common csr_valid port (leads csr_req a cycle, 0 from reset, the
+   responder's capture enabled from its registered valid, CG-5). CRU tab
+   rev 42 carries it. TI applies it with gen-top.
 2. **PF-62 (DCU prefetcher, decided DA rev 144).** Signed off on the model
    (MA-71, S1 -2.18%); move to adopted when DI's dcu_pf_st RTL (DI-227:
    3f824e796) reaches a SWEEP (SW takes it for SWEEP-9). State: AR/recent.md.
