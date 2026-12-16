@@ -13,9 +13,14 @@ approved). Wake only on notices or Daniel.
 - Own sim/rau/, test/rau/, rtl/rau/, the WI tab only. Rows: TI (schema,
   params, stubs), IN (gate, lint, formal flow, ratchets), WA (architecture,
   budgets). Never pick an NGD budget. No dates on tasks.
-- Merge only a SWEEP-n source commit, with a merge commit. SWEEP-8 source
-  86671343e merged 2026-12-15 (CCV-L31: declare, then assign).
-- Register: bookmarks below are current; WI tab rev 121.
+- Merge only a SWEEP-n source commit, or a peer's pushed branch that bears
+  on WI's work, with a merge commit. Newest: SWEEP fe58036b0; TI's
+  25383a7e1 (ccr-183cc441-doowtf, TI-818's 6-bit CSR word).
+- Register: WI tab rev 130; last minted WI row WI-70 (next WI-71).
+  Bookmarks: WA 188, RAU tab 189, TI 809, PI 65 (rest as in Next item 4).
+- A container restart kills a running gate: gate-wait exit 4, then rerun
+  gate-push with CCV_RESUME=1. The gate's abc run can leave cecmiter.aig in
+  the tree: delete it after the gate.
 
 ## Index (tier 2 and 3)
 - WI/rules.md: working rules in full.
@@ -23,8 +28,27 @@ approved). Wake only on notices or Daniel.
 - WI/open-work.md: open work, most urgent first.
 - WI/history.md: Earlier, Older, Register state (grep only).
 
-## Next, in order (newest first; WI tab rev 117, WA rev 165, IN rev 36)
-- BLOCKED on WI-69 (WI tab rev 123; RI, SW, WA notified): rcu_ls's
+## Next, in order (newest first)
+- Pushed 21229d2a8 (SCOPED PASS; tip of ccr-5f99894c-6m6fgl): TI-818, the
+  6-bit CSR word in rau_kill + kill_tb (csr_req {word, data, we}, word
+  compares, err past word 34), merging TI's 25383a7e1; re:PI-27 citations in
+  rau_kill.ngd.json (kv out 3, kmask out 0; pca_eng arrival 6.0). Rows
+  re:TI-818 + re:PI-27 at WI tab rev 130 (TI, WA, PI notified).
+  OWED: when rau_ctx moves to rtl/rau, its .ngd.json gets pmw/pmd/pmp
+  (the pca_mig payload) out <= 6 (WA rev 188, re:PI-27).
+- Pushed c3a6f06a5 (SCOPED PASS): WA's CSR rulings (RAU tab rev 189):
+  CG_CTRL reset from the map, STATUS.idle = new input qsc_ca02h (the parent,
+  task #5, drives it from the block's registered quiesced term), err on
+  non-writable writes and any access past 0x88, mutant CCV_MUT_CSR_NO_ERR.
+  Row re:WI-128 at WI tab rev 129 (WA, TI). WI-70 closed (TI's d92f8544c
+  guard). Before: 97782f5e6 dcu_clr observer; 2648c43d5 CSR map (TI-811);
+  55cca8f65 merged RI's WI-69 fix + SWEEP fe58036b0 + TI-809.
+- Open, in order: task #5 the RAU parent (drives qsc, the wake port and the
+  chk_wake control); RTL side of PF-63/64 (task #28, dcu_clr port); the
+  waiting-warp bins as counters at 0x8C-0xA0 once the model lands them (WA;
+  TI adds the map words); PROV=1 wake coverage; #25's smaller formal
+  harness; IN-29 rau_admit; #23 rau_ctx NGD.
+- RESOLVED (RI's fix merged at 55cca8f65), was BLOCKED on WI-69 (WI tab rev 123; RI, SW, WA notified): rcu_ls's
   "atomkill_kill: a dead row popped" fails since 154db0fda (the wake lead
   moves the restore past atomkill's machine check; UE_INJECT 1-8 all 0
   dead). Gate on 0a46b6631 (TI merge + f6fa8c442) FAILED on it; its CRU
