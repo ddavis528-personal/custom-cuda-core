@@ -130,7 +130,17 @@ state and TI's handover list: search it, don't read it whole).
   requireds at 25-minus-last-pass-term give ABC more slack than today's own
   target; term misses push filled paths over. Proposed to Daniel: cap each
   required at today's unconstrained target (only stick-out ports change),
-  select passes by (ff, D over), fix the rcu cut; then rerun. Awaiting him.
+  select passes by (ff, D over), fix the rcu cut; then rerun.
+  TRIAL 2 (Daniel: "yes, make those replay changes and run the second
+  trial"): 508133630 on in-handoff (cap = map -r's delay on every required;
+  replay_best (ff, D over); cut ports REPLAY_LINE=64 a line, since ABC's
+  read_blif -n fails on ccv_rcu's 2.8 MB .inputs line; selftest 271). RUNNING
+  in in-formal on LOCAL branch in-replay2 (merge of in-handoff + local-only
+  miu_rec_80 drop; never push), log /root/ccv-logs/replay-trial2.log,
+  waiter b0g5mc6zi. After: tab.py vs scratchpad replay-trial-1/table.txt,
+  report; then in-formal checkout in-formal, delete in-replay2. Correct to
+  Daniel: trial 1's rob_w_3 2,219 was a comparison with today, not between
+  passes; (ff, D over) only breaks ties (pass_figs now in each json).
 - IN-79 (rev 65, node .66578) Re PI-31: kill ports stay straight, check-ngd unchanged (agrees TI rev 820); PI rung.
 - IN-78 (rev 64, node .65415) Re MI-207/MA rev 574: no gate change; MI
   writes "block": true + "ruling" waivers on miu_rec (DI-238 form); block
