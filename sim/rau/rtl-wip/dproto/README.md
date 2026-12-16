@@ -8,8 +8,14 @@ text transformation of it, and `mkd.py` makes flops of the view's terms the
 decisions read (a line marked `D:now` keeps the undelayed nets). Edit
 `base.sv`, `mkp.py` or `mkd.py`, never `../rau_ctx.sv`, then:
 
+    ./build.sh      # mkp.py, mkd.py, then CCV-L31 (split-decl-init) and CCV-L30 (hoist.py)
+
+The last two give the form the strict reader (tools/ccv_slang.py) takes: bare
+declarations, each before its first use. hoist.py only moves declarations.
+By hand, the first two steps are:
+
     python3 mkp.py base.sv p.sv
-    python3 mkd.py p.sv ../rau_ctx.sv         # V-only terms the decisions read become flops
+    python3 mkd.py p.sv d.sv                  # V-only terms the decisions read become flops
     python3 dbg.py ../rau_ctx.sv dd.sv pick,mx,fbvc    # |net probe outputs (dbg_<net>)
     PATH=$PWD/tools/shim:$PATH python3 sim/rau/rtl-wip/dproto/time.py dd.sv build/dproto   # from the repo root
     python3 sim/rau/rtl-wip/dproto/trace.py build/dproto/probe/map.blif 12

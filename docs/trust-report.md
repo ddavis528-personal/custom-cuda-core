@@ -18,7 +18,8 @@ so this is a build artifact rather than something to remember.
 | File | Preliminary | Provisional |
 |---|---|---|
 | `rtl/clk/ccv_common_clk.sv` | — | `CCV_CG_HYST_W` |
-| `rtl/common/ccv_common_err.sv` | `CCV_L_W_CSR_ADDR` | — |
+| `rtl/common/ccv_common_csr_hdr.sv` | `CCV_L_W_CSR_WORD` | — |
+| `rtl/common/ccv_common_err.sv` | `CCV_L_W_CSR_WORD` | — |
 | `rtl/dcu/dcu_bctl.sv` | `CCV_L_W_COH_OP` | `CCV_DCU_BANK_AGE`, `CCV_DCU_BANK_QDEPTH`, `CCV_DCU_FILL_AGE`, `CCV_DCU_WAYPRED_BITS`, `CCV_DCU_WAYS`, `CCV_P_LINE_BYTES`, `CCV_P_W_PA`, `CCV_P_W_REQ_MIU_DCU`, `CCV_W_DCU_SET` |
 | `rtl/dcu/dcu_bdat.sv` | — | `CCV_DCU_WAYS`, `CCV_W_DCU_SET` |
 | `rtl/dcu/dcu_bord.sv` | — | `CCV_DCU_GAP`, `CCV_DCU_WAYS`, `CCV_W_DCU_SET` |
@@ -62,7 +63,7 @@ so this is a build artifact rather than something to remember.
 | `rtl/pca/pca_eng.sv` | — | `CCV_W_FAIR_CNT` |
 | `rtl/rau/rau_admit.sv` | — | `CCV_P_GRID_ENTRIES`, `CCV_P_MAX_CTA`, `CCV_P_RAU_SEARCH_LEN` |
 | `rtl/rau/rau_intake.sv` | `CCV_L_W_GRID_SEL` | `CCV_DEMOTION_THRESHOLD`, `CCV_PROGRESS_THRESHOLD`, `CCV_P_GRID_ENTRIES`, `CCV_W_DEMOTION_THRESHOLD` |
-| `rtl/rau/rau_kill.sv` | `CCV_L_W_CSR_ADDR`, `CCV_L_W_GRID_SEL` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W`, `CCV_P_GRID_ENTRIES`, `CCV_P_MAX_CTA`, `CCV_P_W_KILL_EPOCH`, `CCV_RAU_KILL_LIMIT` |
+| `rtl/rau/rau_kill.sv` | `CCV_L_W_CSR_WORD`, `CCV_L_W_GRID_SEL` | `CCV_CG_HYST_W`, `CCV_P_GRID_ENTRIES`, `CCV_P_MAX_CTA`, `CCV_P_W_KILL_EPOCH`, `CCV_RAU_KILL_LIMIT` |
 | `rtl/rcu/ccv_rcu.sv` | `CCV_L_OPERANDS_PER_LANE`, `CCV_L_W_OPCODE` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W`, `CCV_P_W_LANE_BYP_SEL`, `CCV_P_W_PHYS_PRED`, `CCV_P_W_PHYS_REG`, `CCV_P_W_ROB_TAG` |
 | `rtl/rcu/rcu_bank_slice.sv` | — | `CCV_P_PHYS_REGS`, `CCV_P_PHYS_ZERO` |
 | `rtl/rcu/rcu_isd.sv` | — | `CCV_P_PHYS_ZERO`, `CCV_P_W_PHYS_REG` |
@@ -131,6 +132,8 @@ so this is a build artifact rather than something to remember.
 | `sim/skel/portdump.cpp` | — | `CCV_P_PHYS_REGS` |
 | `sim/skel/stub.h` | — | `CCV_DCU_SETS`, `CCV_DCU_WAYPRED_BITS` |
 | `test/cg/tb_cg_clk.sv` | — | `CCV_CG_HYST_W` |
+| `test/cg/tb_cg_csr_hdr.sv` | `CCV_L_W_CSR_WORD` | — |
+| `test/cg/tb_cg_err.sv` | `CCV_L_W_CSR_WORD` | — |
 | `test/dcu/bctl_tb.cpp` | — | — |
 | `test/dcu/bord_tb.cpp` | — | — |
 | `test/dcu/cap_tb.cpp` | — | — |
@@ -157,6 +160,7 @@ so this is a build artifact rather than something to remember.
 | `test/ooe/pl_tb.cpp` | — | — |
 | `test/pca/fv_div.sv` | — | `CCV_W_FAIR_CNT` |
 | `test/phys/tb_seq_rpt.sv` | — | `CCV_P_TIMEOUT_N` |
+| `test/rau/kill_tb.cpp` | — | — |
 | `test/rcu/ccv_rcu_svh.sv` | — | `CCV_P_PHYS_REGS`, `CCV_P_PHYS_ZERO`, `CCV_P_PRED_REGS`, `CCV_P_PRED_ZERO` |
 | `test/rcu/kill_tb.cpp` | — | — |
 | `test/rcu/killsleep_tb.cpp` | — | — |
@@ -219,6 +223,7 @@ to code that merely carries it, which will not.
 | `CCV_P_W_BYP_GROUP` | 3 | med | LANE per-block session (register OA-4) |
 | `CCV_P_W_SCHED_ATTR` | 21 | med | DEC per-block session, with the LANE and RCU op-class list (A-62, A-66) |
 | `CCV_L_W_CLASS` | 3 | low | DEC block session -- is class derivable from opcode? |
+| `CCV_L_W_CSR_WORD` | 6 | low | AR 520, TI-801: a slot is sent [7:2] only |
 | `CCV_L_W_ITLB_ENTRY` | 64 | low | MMU session, with the page-table format |
 | `CCV_L_W_SPM_OP` | 2 | low | SPM block session |
 | `CCV_OP_PRF_COPY` | 511 | low | generated |

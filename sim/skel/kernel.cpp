@@ -4633,8 +4633,9 @@ private:
     const uint32_t imm0 = issueImm(m.payload, c.ooe_rcu, s);
 
     // An op RCU executes must have no per-lane input: RCU has the register
-    // file, but per-lane work is the lanes' (Q-32).
-    if (inRcu(op->cls))
+    // file, but per-lane work is the lanes' (Q-32). A wait's rs is one
+    // lane's, picked out, not per-lane work (oneLaneSrc).
+    if (inRcu(op->cls) && !oneLaneSrc(op))
       if (const Record *r = rec(m.tid, "rcu"))
         if (perLaneInput(op, *r))
           k_.fail("rcu: %s has a per-lane input; the lane executes it (Q-32)", op->name);

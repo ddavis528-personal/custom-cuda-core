@@ -165,6 +165,9 @@ def build(d):
     if sorted(d.get("access", {})) != sorted(ACCESS):
         raise Refused("csr_map.json: access lists exactly %s" % ACCESS)
     P = param_values()
+    if (P.get("CCV_L_W_CSR_ADDR"), P.get("CCV_L_W_CSR_WORD")) != (16, 6):
+        raise Refused("CCV_L_W_CSR_ADDR and CCV_L_W_CSR_WORD must be 16 and 6:"
+                      " the map is [15:8] instance, [7:2] word (TI-801 (2))")
     inst, blocks = instances()
     if len(inst) > 256:
         raise Refused("more than 256 instances: [15:8] cannot name them")
@@ -192,11 +195,14 @@ def sv_name(s):
 
 def gen_sv(rev, inst, blocks, hdr, wins):
     L = ["// " + l if l else "//" for l in BANNER.split("\n")]
-    L += ["", "package ccv_csr_pkg;", "",
+    # Guarded like ccv_ops_pkg: a module includes it above itself, and two
+    # such modules in one compilation unit must not redeclare it (WI-70).
+    L += ["", "`ifndef CCV_CSR_PKG_SV", "`define CCV_CSR_PKG_SV", "",
+          "package ccv_csr_pkg;", "",
           "  localparam int CSR_MAP_REVISION = %d;" % rev,
           "  localparam int CSR_INSTANCES = %d;" % len(inst),
-          "  localparam int CSR_WORD_W = 6;   // [7:2], the address a slot sees",
-          "  localparam int CSR_HOST_ADDR_W = 16;   // [15:8] instance, [7:2] word", "",
+          "  localparam int CSR_WORD_W = 6;   // [7:2], a slot's csr_req address (CCV_L_W_CSR_WORD)",
+          "  localparam int CSR_HOST_ADDR_W = 16;   // [15:8] instance, [7:2] word (CCV_L_W_CSR_ADDR)", "",
           "  // Access types (params/csr_map.json's access).",
           "  typedef enum logic [2:0] { %s } csr_access_e;" % ", ".join(
               "CSR_%s = 3'd%d" % (a.upper(), i) for i, a in enumerate(ACCESS)), "",
@@ -228,7 +234,7 @@ def gen_sv(rev, inst, blocks, hdr, wins):
     L.append("  function automatic logic [31:0] csr_blk_id(input int block_type, input int inst);")
     L.append("    return {16'(CSR_MAP_REVISION), 8'(inst), 8'(block_type)};")
     L.append("  endfunction")
-    L += ["", "endpackage", ""]
+    L += ["", "endpackage", "", "`endif  // CCV_CSR_PKG_SV", ""]
     return "\n".join(L)
 
 

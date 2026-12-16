@@ -54,6 +54,7 @@ package rcu_dec_pkg;
   localparam logic [4:0] RK_BALLOT = 5'd16;
   localparam logic [4:0] RK_UNBAL = 5'd17;
   localparam logic [4:0] RK_PMOV = 5'd18;
+  localparam logic [4:0] RK_WAIT = 5'd19;
   localparam logic [2:0] MK_NONE = 3'd0;
   localparam logic [2:0] MK_LOAD = 3'd1;
   localparam logic [2:0] MK_STORE = 3'd2;
@@ -323,9 +324,9 @@ package rcu_dec_pkg;
       144: c = 27'h7e1c033;   // PXOR
       145: c = 27'h7e0c000;   // C_RECONV
       146: c = 27'h7e1c093;   // PMOV
-      147: c = 27'h7e0c800;   // NANOWAIT
+      147: c = 27'h7e4c89b;   // NANOWAIT
       148: c = 27'h7e0c800;   // MONITOR
-      149: c = 27'h7e0c800;   // MWAIT
+      149: c = 27'h7e4c89b;   // MWAIT
       150: c = 27'h7e12000;   // SRD
       151: c = 27'h7e12000;   // SRD
       152: c = 27'h7e12000;   // SRD
@@ -535,9 +536,9 @@ package rcu_dec_pkg;
       8: t = 27'h7e1c033;
       9: t = 27'h7e0c000;
       10: t = 27'h7e1c093;
-      11: t = 27'h7e0c800;
+      11: t = 27'h7e4c89b;
       12: t = 27'h7e0c800;
-      13: t = 27'h7e0c800;
+      13: t = 27'h7e4c89b;
       14: t = 27'h7e12000;
       15: t = 27'h7e12000;
       default: t = 27'h0000007;

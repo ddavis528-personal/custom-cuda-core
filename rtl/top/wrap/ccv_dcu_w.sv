@@ -152,6 +152,7 @@ module ccv_dcu_w #(
     .dcu_mwake_valid(dcu_mwake_valid),
     .dcu_mwake_id(dcu_mwake_id),
     .rau_dcu_clr(rau_dcu_clr),
+    .csr_valid(csr_valid),
     .csr_req(csr_req),
     .csr_rsp(csr_rsp),
     .csr_credit(csr_credit),

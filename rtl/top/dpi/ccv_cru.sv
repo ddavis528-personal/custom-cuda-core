@@ -111,6 +111,7 @@ module ccv_cru (
     syu_cru_wait_credit, cru_twake_id, cru_twake_valid
   } = skew ? q2 : q;
 `endif
+  assign csr_valids = '0;
   assign csr_reqs = '0;
   assign csr_rsp = '0;
   assign csr_credit = '0;
