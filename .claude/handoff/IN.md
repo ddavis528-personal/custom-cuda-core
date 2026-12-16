@@ -120,12 +120,17 @@ state and TI's handover list: search it, don't read it whole).
   "replay (trial)" line + build/ngd/replay/<unit>.json. Selftest 265
   controls, mutants caught. Samples: ooe_go 26.4 vs today 25.9 (NGD-2
   worst +3.4 vs +8.1, area +17%); ooe_rs 25.7 vs 26.2 (447 D over vs 1012,
-  area +2%, ABC 276 s). FULL TRIAL RUNNING in in-formal on LOCAL branch
-  in-replay (= 8e9417995 + merge of in-handoff; never push it), bg-run
-  replay-trial, task bqgsipeeq. After: tabulate replay/*.json (9 units over
-  25: err, dcu_bctl, ooe_rs, ooe_sched, ooe_go, ooe_rob_w[_1.._3]), send
-  Daniel the table, then `git -C in-formal checkout in-formal` (+ ff it
-  to 8e9417995) and delete in-replay.
+  area +2%, ABC 276 s). FULL TRIAL DONE (in-replay deleted, in-formal back
+  on its branch). Results: scratchpad replay-trial-1/ (table.txt + json;
+  scratchpad may be cleared). Of 9 over 25: err fixed, dcu_bctl (94->6 D
+  over) and ooe_rs (1012->447) better; ooe_go, ooe_sched, rob_w x4 worse
+  (rob_w D over 7 -> 58..2219), rcu_r pushed over (24.8->25.6). Output-port
+  overages 49 -> 106. Area +0.9%, ABC +4918 s (+53% of unit time), max 517 s.
+  ccv_rcu/rcu_top: relatch error (0 of 83200 outputs), a cut bug. Cause:
+  requireds at 25-minus-last-pass-term give ABC more slack than today's own
+  target; term misses push filled paths over. Proposed to Daniel: cap each
+  required at today's unconstrained target (only stick-out ports change),
+  select passes by (ff, D over), fix the rcu cut; then rerun. Awaiting him.
 - IN-78 (rev 64, node .65415) Re MI-207/MA rev 574: no gate change; MI
   writes "block": true + "ruling" waivers on miu_rec (DI-238 form); block
   2% summed only once ccv_miu is assembled (gap stated; new check only on
