@@ -8,7 +8,8 @@ ngd.BUILD = sys.argv[2]
 work, jf = ngd.synth("probe", "rau_ctx", ["rtl/generated/ccv_params_pkg.sv", sys.argv[1]],
                      blackbox=["rtl/common/ccv_common_cr_src.sv"])
 t = ngd.map_and_time(work, jf, blackbox=["ccv_common_cr_src"])
-print("%-34s %5.1f" % ("map (gate NGD-1)", t.rr))
+print("%-34s %5.1f" % ("gate NGD-1 (lower map, OI-385)", t.rr))
+print("%-34s %5.1f" % ("map", getattr(t, "rr_area", t.rr)))
 print("%-34s %5.1f" % ("map -r", t.rr_r))
 blif = os.path.join(work, "net.blif")
 extra = sys.argv[3:] or ["dch -f; map", "dc2; dch; map", "dch; map; dch; map",
