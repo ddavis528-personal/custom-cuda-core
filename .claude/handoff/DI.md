@@ -40,17 +40,13 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
-A000000. DI-241 (MA rev 565 + DI-188 booked write/store path): local 8d25623b0 (backup
-   gate-scratch/DI-wip) gate RED on dcu_bctl CG. Uncommitted fix on top (to be DI-242, row to
-   MA): bench at gap 6 (kGap; it modeled 5); bh/bw predictors from own flops (sgd, bhq;
-   bctl_bh_own/bw_own); held re-read (mph) added to the pick's exm (REAL hole found at gap 6,
-   seed 2; control exm_held, dcu_bctl_exh); wfg hold kept across an other slot's payload
-   unless its mwq bit flips (mwn; bctl_wf_held_mwq; control wf_other, dcu_bctl_wfo). Controls
-   re-seeded at gap 6: no_g2 seed 4, always_yield seed 1 --flood, no_nsd now
-   bctl_fill_held_wait --flood --seed 13 (snap_wait no longer fires on 1-24). NGD 26.6 (ratchet
-   26.81). Then: cgprobe/cgbudget/NGD, run-rtl.sh, commit, gate-push.
-   OPEN (DI): a directed bctl_tb case for no_nsd's data hazard (loser queued fresh at D2+1 reads
-   at the pick past the window's reads); MA may ask for it first (DI-241 (6)).
+A000000. PUSHED 9f1733aa8 (SCOPED PASS): DI-241/DI-242 (MA rev 565 order, DI-188 booked write;
+   bench at gap 6; held re-read in the pick's exm; wfg hold; sv keep; hw0/pnv/fpw one 12-flop
+   gate, CG budget 103/106.5, pnv waiver removed; NGD 25.9). DI-242 written (DI tab rev 288),
+   MA notified. gate-scratch/DI-wip and DI-main at 9f1733aa8.
+   NEXT (DI): a directed bctl_tb case for no_nsd's data hazard (loser queued fresh at D2+1 reads
+   at the pick past the window's reads; DI-241 (6)); then the dcu block-budget line, dcu_mon/khd
+   hookups, park go/hold (#24), dcu_err (blocked on DI-75).
 A00000. PUSHED abeacac06 (SCOPED PASS twice): dcu_bctl DI-232 fixes (nsd short form from
    flopped set compares nsb_q/nfs_q; mh1 carried one-hot mh1o_q + bctl_mh1_onehot assert; NGD 26.1
    under the 26.81 cap; pnv_q CG-4 waiver as yd's); dcu_mon RTL back (860329fc5 reverted) with MA
@@ -209,7 +205,7 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 
 ## Register bookmarks
 Now: MI 224, MA 565, AR 513, OA 663, TI 799, OI 576, DA 144, RA 214, RI 144, WA 167, IS 217, CP 169,
-WI 117, PI 53, SW 31, IN 50, Conventions 24, DI 287. DI tab last row DI-241 (.440470).
+WI 117, PI 53, SW 31, IN 50, Conventions 24, DI 288. DI tab last row DI-242.
 Sweep 12-15 (read since): MI 221, MA 557, AR 513, OA 663, TI 784, OI 576, DA 144, RA 214, RI 143,
 WA 167, IS 217, CP 169, WI 117, PI 53, SW 31 (SWEEP-8 src 86671343e merged on main; DI rides SWEEP-9),
 IN 37 (node a6dde2ca-33a6), Conventions 24, DI 277. DI tab last row DI-229 (.421305): answers all 19 SW-route rows (MA 530-550, PI 48/50/51, RI 139 (4), TI 781); DI-228 (.420928) re:IN-38. 9036400fa SCOPED PASS, pushed.
