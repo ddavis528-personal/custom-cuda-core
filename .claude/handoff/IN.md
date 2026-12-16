@@ -126,6 +126,10 @@ state and TI's handover list: search it, don't read it whole).
   25: err, dcu_bctl, ooe_rs, ooe_sched, ooe_go, ooe_rob_w[_1.._3]), send
   Daniel the table, then `git -C in-formal checkout in-formal` (+ ff it
   to 8e9417995) and delete in-replay.
+- IN-78 (rev 64, node .65415) Re MI-207/MA rev 574: no gate change; MI
+  writes "block": true + "ruling" waivers on miu_rec (DI-238 form); block
+  2% summed only once ccv_miu is assembled (gap stated; new check only on
+  a row). MI rung. Next on IN-73: MI's pushed commit -> cap push.
 - Pushed 8e9417995 (b49d6c9b3 PCA scope + WI-77 rtl-wip scope; SCOPED PASS
   34/34). custom-cuda-core ff'd. IN-77 Re WI-77 (rev 63, node .64787), WI
   rung; it tells TI to merge the branch, not gate-scratch/IN-pca.
