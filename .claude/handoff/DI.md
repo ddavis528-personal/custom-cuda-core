@@ -47,7 +47,7 @@ A0000000. PUSHED 99b228d54 (SCOPED PASS): MA rev 566 (DI-243) payload hold + HAN
    bins fill_held_waiter/handoff, run-rtl --sets 1/2/4, model same-set CHECK; NGD fix: same-set
    compare from the lead a cycle ahead, flopped (ssq in hwp's gate, enable +|fpw), assertion
    bctl_hold_set; NGD 25.9, CG findings unchanged (103/106.6). DI-244 written (DI tab rev 290),
-   MA notified; awaiting MA on the hand-off. gate-scratch/DI-wip and DI-main at 99b228d54.
+   MA ACCEPTED in rev 567 (hand-off confirmed; DCU spec tab rev 282). gate-scratch/DI-wip and DI-main at 99b228d54.
 A000000. PUSHED 9f1733aa8 (SCOPED PASS): DI-241/DI-242 (MA rev 565 order, DI-188 booked write;
    bench at gap 6; held re-read in the pick's exm; wfg hold; sv keep; hw0/pnv/fpw one 12-flop
    gate, CG budget 103/106.5, pnv waiver removed; NGD 25.9). DI-242 written (DI tab rev 288),
@@ -212,7 +212,7 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 (IN-18; the gate skill).
 
 ## Register bookmarks
-Now: MI 224, MA 566, AR 513, OA 663, TI 799, OI 576, DA 144, RA 214, RI 144, WA 167, IS 217, CP 169,
+Now: MI 224, MA 567, AR 513, OA 663, TI 799, OI 576, DA 144, RA 214, RI 144, WA 167, IS 217, CP 169,
 WI 117, PI 53, SW 31, IN 50, Conventions 24, DI 290. DI tab last row DI-244 (after m8yvbw8rqgz.444080).
 Sweep 12-15 (read since): MI 221, MA 557, AR 513, OA 663, TI 784, OI 576, DA 144, RA 214, RI 143,
 WA 167, IS 217, CP 169, WI 117, PI 53, SW 31 (SWEEP-8 src 86671343e merged on main; DI rides SWEEP-9),
