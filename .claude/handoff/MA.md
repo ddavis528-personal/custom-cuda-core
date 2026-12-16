@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 668, IS 217, CP 169, OI 576, RA 214, RI 143, MA 564,
-DA 145, MI 224, WA 180, DI 285, TI 799, AR 524, SW 31, IN 37. MA 556
+Conventions 24, OA 668, IS 217, CP 169, OI 576, RA 214, RI 143, MA 565,
+DA 145, MI 224, WA 180, DI 286, TI 799, AR 524, SW 31, IN 37. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -70,6 +70,11 @@ None beyond the push of this commit.
    to the waivers' why - check then that the block has room, else (a).
    dcu_bctl NGD 26.1 (under its 26.81 ratchet), pnv_q CG-4 waived as yd_q.
    Waits: TI's part B row (compiler pin, wait kernel).
+   DI-240 (dcu_bctl re-read has no wait) answered in MA 565: (a1) one-entry
+   mispredict hold accepted (also behind park go/hold); order stays booked
+   write, held fill, re-read (ccv_mlc_dcu_rsp's 32 is exact); DI drops the
+   model's rf exception (dcu_core.cpp:1685), adds a re-read wait CHECK
+   (2 + 2 MSHR_PER_BANK accesses) and prices S1/coremark128. Waits: DI's price.
 1. PF-62 prefetcher: RTL form ruled and priced (MA 543-550; DI-220 S1
    +0.001% with SEQ_TRIGS 4, FIRST_MUL 2, OFFER_GAP 3; DI-227 pushed
    dcu_pf_st). DI-231 (pf bit) ruled (c) in MA 557: 64x8 rf_1r1w per
