@@ -1523,7 +1523,10 @@ module rau_ctx #(
                                         : (fsn_ca02h & (selq_ca02h ? fwq_ca02h : selp_ca02h ? fwp_ca02h : fwo_ca02h));
   logic           stale_ca02h;
   assign stale_ca02h = (wr_ca02h | wn_ca02h) & !fresh_ca02h;
-  assign hpkd_ca02h = (wr_ca02h | wn_ca02h) & fresh_ca02h;
+  // hpkd_ca02h Shannon-expanded on pkon_ca02h (shannon.py)
+  logic hpkd_w1_ca02h;
+  logic hpkd_w0_ca02h;
+  assign hpkd_ca02h = pkon_ca02h ? hpkd_w1_ca02h : hpkd_w0_ca02h;
   logic           res_ca02h;   // with hpkd: the reserved waiter took its slot
   assign res_ca02h = wr_ca02h;
   logic           launch_ca02h;
@@ -1532,7 +1535,6 @@ module rau_ctx #(
   // pick_ca02h Shannon-expanded on pkon_ca02h (shannon.py)
   logic [NW-1:0] cand_w1_ca02h;
   logic fresh_w1_ca02h;
-  logic hpkd_w1_ca02h;
   logic [NW-1:0] pick_w1_ca02h;
   logic wn_w1_ca02h;
   logic wr_w1_ca02h;
@@ -1541,13 +1543,15 @@ module rau_ctx #(
   assign cand_w1_ca02h = wr_w1_ca02h ? rws_ca02h : selq_ca02h ? c1q_q_ca02h : selp_ca02h ? c1p_q_ca02h : c1o_q_ca02h;
   assign fresh_w1_ca02h = wr_w1_ca02h ? (fwr_ca02h & fsr_ca02h & frr_ca02h)
                                         : (fsn_ca02h & (selq_ca02h ? fwq_ca02h : selp_ca02h ? fwp_ca02h : fwo_ca02h));
-  assign hpkd_w1_ca02h = (wr_w1_ca02h | wn_w1_ca02h) & fresh_w1_ca02h;
+  // hpkd_w1_ca02h Shannon-expanded on wpnd_ca02h (shannon.py)
+  logic hpkd_w1_w1_ca02h;
+  logic hpkd_w1_w0_ca02h;
+  assign hpkd_w1_ca02h = wpnd_ca02h ? hpkd_w1_w1_ca02h : hpkd_w1_w0_ca02h;
   // pick_w1_ca02h Shannon-expanded on wpnd_ca02h (shannon.py)
   logic bp2_w1_ca02h;
   logic c2r_w1_ca02h;
   logic [NW-1:0] cand_w1_w1_ca02h;
   logic fresh_w1_w1_ca02h;
-  logic hpkd_w1_w1_ca02h;
   logic [NW-1:0] pick_w1_w1_ca02h;
   logic rok_w1_ca02h;
   logic selo_w1_ca02h;
@@ -1585,7 +1589,6 @@ module rau_ctx #(
   logic c2r_w0_ca02h;
   logic [NW-1:0] cand_w1_w0_ca02h;
   logic fresh_w1_w0_ca02h;
-  logic hpkd_w1_w0_ca02h;
   logic [NW-1:0] pick_w1_w0_ca02h;
   logic rok_w0_ca02h;
   logic selo_w0_ca02h;
@@ -1622,7 +1625,6 @@ module rau_ctx #(
   assign pick_w1_ca02h = wpnd_ca02h ? pick_w1_w1_ca02h : pick_w1_w0_ca02h;
   logic [NW-1:0] cand_w0_ca02h;
   logic fresh_w0_ca02h;
-  logic hpkd_w0_ca02h;
   logic [NW-1:0] pick_w0_ca02h;
   logic wn_w0_ca02h;
   logic wr_w0_ca02h;
