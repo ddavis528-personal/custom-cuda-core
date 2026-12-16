@@ -260,6 +260,46 @@ inline constexpr OpInfo kOps[] = {
   // sources, so OOE renames it as por pd, ps0, ps0. Executed, never elided.
   // Appended so no opcode moves.
   {"PMOV",            kPredLogic,  0, false, true, true, false, false, -1, -1, -1, -1, -1, -1, -1},  // 146
+  // nanowait rs (O-97, Format E 00101): serial 6, timed wait (OI-386,
+  // TI-815). RCU executes it, writing nothing, and returns the lowest
+  // executing lane's rs in aux (as a ret's; 0 when no lane executes); OOE
+  // reports it at retire on ccv_ooe_syu_bar, kind 4, wait_count = aux. No
+  // rename hold; FET parks it as a diverged wait. ISA section 5.12 allows it
+  // as a hint.
+  {"NANOWAIT",        kTimedWait,  1, false, true, false, true, false, -1, -1, -1, -1, -1, -1, -1},  // 147
+  // monitor rbase, rindex (O-97, Format E 00110): arms the line at (rbase <<
+  // 16) + rindex from the lowest executing lane. Staged as a no-op (CP-96:
+  // ccv-sim reads no data, mem []). The arm, mem_op 6 on ccv_ooe_miu_memop
+  // and arm on ccv_miu_dcu_req, and its F-ADDR follow when MIU takes mem_op 6
+  // (TI-802).
+  {"MONITOR",         kNop,        0, false, true, false, true, false, -1, -1, -1, -1, -1, -1, -1, -1, false, false, -1, -1, false, false, false, true},  // 148
+  // mwait rs (O-97, Format E 00111): serial 7, monitored wait (OI-386,
+  // TI-815). RCU executes it, writing nothing, and returns the lowest
+  // executing lane's rs in aux (as a ret's; 0 when no lane executes); OOE
+  // reports it at retire on ccv_ooe_syu_bar, kind 5, mwait_bound = aux. No
+  // rename hold; FET parks it as a diverged wait. ISA section 5.12 allows it
+  // as a hint.
+  {"MWAIT",           kMonWait,    1, false, true, false, true, false, -1, -1, -1, -1, -1, -1, -1},  // 149
+  // srd #4 (%clock, O-97; PF-65): the immediate is the counter's word, which
+  // OOE takes from CRU's counter; the lane passes it through, as for #1.
+  // Until the counter is wired the stub's immediate is 0, as ccv-sim's
+  // (CP-96).
+  {"SRD",             kAlu,        0, true, false, false, false, false, -1, -1, -1, -1, -1, 0, 0, 4},  // 150
+  // srd #5 (%clock_hi, O-97; PF-65): the immediate is the counter's word,
+  // which OOE takes from CRU's counter; the lane passes it through, as for
+  // #1. Until the counter is wired the stub's immediate is 0, as ccv-sim's
+  // (CP-96).
+  {"SRD",             kAlu,        0, true, false, false, false, false, -1, -1, -1, -1, -1, 0, 0, 5},  // 151
+  // srd #6 (%globaltimer, O-97; PF-65): the immediate is the counter's word,
+  // which OOE takes from CRU's counter; the lane passes it through, as for
+  // #1. Until the counter is wired the stub's immediate is 0, as ccv-sim's
+  // (CP-96).
+  {"SRD",             kAlu,        0, true, false, false, false, false, -1, -1, -1, -1, -1, 0, 0, 6},  // 152
+  // srd #7 (%globaltimer_hi, O-97; PF-65): the immediate is the counter's
+  // word, which OOE takes from CRU's counter; the lane passes it through, as
+  // for #1. Until the counter is wired the stub's immediate is 0, as ccv-
+  // sim's (CP-96).
+  {"SRD",             kAlu,        0, true, false, false, false, false, -1, -1, -1, -1, -1, 0, 0, 7},  // 153
 };
 
 #endif  // CCV_OPS_H

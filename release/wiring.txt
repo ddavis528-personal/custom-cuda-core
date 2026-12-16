@@ -165,6 +165,7 @@ ccv_ooe_syu_bar 0 0 u_ooe u_syu 0
 ccv_syu_ooe_rel 0 0 u_syu u_ooe 0
 ccv_syu_fet_rel 0 0 u_syu u_fet 0
 ccv_syu_rau_ready 0 0 u_syu u_rau 0
+ccv_syu_cru_wait 0 0 u_syu u_cru 0
 ccv_rau_syu_alloc 0 0 u_rau u_syu 0
 ccv_ooe_cru_fault 0 0 u_ooe u_cru 0
 ccv_dcu_cru_err 0 0 u_dcu u_cru 0

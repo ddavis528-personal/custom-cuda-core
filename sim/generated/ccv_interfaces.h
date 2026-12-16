@@ -112,47 +112,49 @@ enum Channel : uint16_t {
   CH_SYU_FET_REL = 47,
   /// syu -> rau, 1/cycle
   CH_SYU_RAU_READY = 48,
+  /// syu -> cru, 1/cycle
+  CH_SYU_CRU_WAIT = 49,
   /// rau -> syu, 1/cycle
-  CH_RAU_SYU_ALLOC = 49,
+  CH_RAU_SYU_ALLOC = 50,
   /// ooe -> cru, 1/cycle
-  CH_OOE_CRU_FAULT = 50,
+  CH_OOE_CRU_FAULT = 51,
   /// dcu -> cru, 1/cycle
-  CH_DCU_CRU_ERR = 51,
+  CH_DCU_CRU_ERR = 52,
   /// cru -> dcu, 1/cycle
-  CH_CRU_DCU_CFG = 52,
+  CH_CRU_DCU_CFG = 53,
   /// dcu -> cru, 1/cycle
-  CH_DCU_CRU_CFG_RSP = 53,
+  CH_DCU_CRU_CFG_RSP = 54,
   /// pca -> cru, 1/cycle
-  CH_PCA_CRU_ERR = 54,
+  CH_PCA_CRU_ERR = 55,
   /// cru -> rau, 1/cycle
-  CH_CRU_RAU_CFG = 55,
+  CH_CRU_RAU_CFG = 56,
   /// cru -> rau, 1/cycle
-  CH_CRU_RAU_GRID = 56,
+  CH_CRU_RAU_GRID = 57,
   /// rau -> cru, 1/cycle
-  CH_RAU_CRU_GRID_EVT = 57,
+  CH_RAU_CRU_GRID_EVT = 58,
   /// rau -> spm, 1/cycle
-  CH_RAU_SPM_ZERO = 58,
+  CH_RAU_SPM_ZERO = 59,
   /// spm -> rau, 1/cycle
-  CH_SPM_RAU_ZERO_DONE = 59,
+  CH_SPM_RAU_ZERO_DONE = 60,
   /// miu -> rau, 1/cycle
-  CH_MIU_RAU_DRAIN = 60,
+  CH_MIU_RAU_DRAIN = 61,
   /// cru -> fet, 1/cycle
-  CH_CRU_FET_INVAL = 61,
+  CH_CRU_FET_INVAL = 62,
   /// fet -> cru, 1/cycle
-  CH_FET_CRU_INVAL_DONE = 62,
+  CH_FET_CRU_INVAL_DONE = 63,
   /// cru -> miu, 1/cycle
-  CH_CRU_MIU_INVAL = 63,
+  CH_CRU_MIU_INVAL = 64,
   /// miu -> cru, 1/cycle
-  CH_MIU_CRU_INVAL_DONE = 64,
+  CH_MIU_CRU_INVAL_DONE = 65,
   /// EXTERNAL -> exb, 1/cycle
-  CH_EXT_EXB_IN = 65,
+  CH_EXT_EXB_IN = 66,
   /// dcu -> miu, 4/cycle
-  CH_DCU_MIU_FILL_NTC = 66,
+  CH_DCU_MIU_FILL_NTC = 67,
   /// dcu -> miu, 1/cycle
-  CH_DCU_MIU_CRED = 67,
+  CH_DCU_MIU_CRED = 68,
   /// miu -> ooe, 4/cycle
-  CH_MIU_OOE_CMPL_HINT = 68,
-  kChannelCount = 69,
+  CH_MIU_OOE_CMPL_HINT = 69,
+  kChannelCount = 70,
 };
 
 struct ChannelInfo {
@@ -213,6 +215,7 @@ inline const ChannelInfo &channelInfo(Channel c) {
       {"ccv_syu_ooe_rel", "syu", "ooe", 1},
       {"ccv_syu_fet_rel", "syu", "fet", 1},
       {"ccv_syu_rau_ready", "syu", "rau", 1},
+      {"ccv_syu_cru_wait", "syu", "cru", 1},
       {"ccv_rau_syu_alloc", "rau", "syu", 1},
       {"ccv_ooe_cru_fault", "ooe", "cru", 1},
       {"ccv_dcu_cru_err", "dcu", "cru", 1},
@@ -237,7 +240,7 @@ inline const ChannelInfo &channelInfo(Channel c) {
   return kInfo[static_cast<unsigned>(c)];
 }
 
-static constexpr unsigned kPortsCru = 12;  // 7 in, 5 out
+static constexpr unsigned kPortsCru = 13;  // 8 in, 5 out
 static constexpr unsigned kPortsDcu = 11;  // 4 in, 7 out
 static constexpr unsigned kPortsDec = 2;  // 1 in, 1 out
 static constexpr unsigned kPortsExb = 4;  // 2 in, 2 out
@@ -250,7 +253,7 @@ static constexpr unsigned kPortsPca = 7;  // 3 in, 4 out
 static constexpr unsigned kPortsRau = 19;  // 9 in, 10 out
 static constexpr unsigned kPortsRcu = 10;  // 6 in, 4 out
 static constexpr unsigned kPortsSpm = 4;  // 2 in, 2 out
-static constexpr unsigned kPortsSyu = 5;  // 2 in, 3 out
+static constexpr unsigned kPortsSyu = 6;  // 2 in, 4 out
 
 } // namespace ccv
 #endif // CCV_INTERFACES_H

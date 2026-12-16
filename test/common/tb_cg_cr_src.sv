@@ -21,10 +21,10 @@ module tb_cg_cr_src #(
   logic             want = 1'b0, stall = 1'b0, credit_in = 1'b0;
   logic [LW-1:0]    lead_d = '0;
   logic [PAY_W-1:0] pay_d = '0;
-  wire              go, valid_o;
-  wire  [LW-1:0]    lead_o;
-  wire  [PAY_W-1:0] pay_o;
-  wire  [CW-1:0]    count_q;
+  logic              go, valid_o;
+  logic  [LW-1:0]    lead_o;
+  logic  [PAY_W-1:0] pay_o;
+  logic  [CW-1:0]    count_q;
   logic [2:0]       ret = '0;          // sends, credited 3 cycles on
 
   ccv_common_cr_src #(.FLOPPED(FLOPPED), .DEPTH(DEPTH), .AVAIL(AVAIL), .PAY_W(PAY_W),

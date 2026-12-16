@@ -15,7 +15,7 @@
 package ccv_ops_pkg;
 
   localparam int W_OPCODE = ccv_prelim_pkg::CCV_L_W_OPCODE;  // 9
-  localparam int N_OPS = 146;
+  localparam int N_OPS = 153;
 
   // Opcodes: a row's position in params/ops.json + 1; 0 is reserved and
   // ccv_prelim_pkg::CCV_OP_PRF_COPY, the all-ones code, is the copy-only op.
@@ -165,6 +165,13 @@ package ccv_ops_pkg;
   localparam logic [W_OPCODE-1:0] OP_PXOR = 9'd144;
   localparam logic [W_OPCODE-1:0] OP_C_RECONV = 9'd145;
   localparam logic [W_OPCODE-1:0] OP_PMOV = 9'd146;
+  localparam logic [W_OPCODE-1:0] OP_NANOWAIT = 9'd147;
+  localparam logic [W_OPCODE-1:0] OP_MONITOR = 9'd148;
+  localparam logic [W_OPCODE-1:0] OP_MWAIT = 9'd149;
+  localparam logic [W_OPCODE-1:0] OP_SRD_SEL4 = 9'd150;
+  localparam logic [W_OPCODE-1:0] OP_SRD_SEL5 = 9'd151;
+  localparam logic [W_OPCODE-1:0] OP_SRD_SEL6 = 9'd152;
+  localparam logic [W_OPCODE-1:0] OP_SRD_SEL7 = 9'd153;
 
   // uop class (UopClass in sim/skel/stub.h).
   localparam int W_CLS = 4;
@@ -180,6 +187,8 @@ package ccv_ops_pkg;
   localparam logic [W_CLS-1:0] CLS_BAR_WAIT = 4'd9;
   localparam logic [W_CLS-1:0] CLS_ATOMIC = 4'd10;
   localparam logic [W_CLS-1:0] CLS_NOP = 4'd11;
+  localparam logic [W_CLS-1:0] CLS_TIMED_WAIT = 4'd12;
+  localparam logic [W_CLS-1:0] CLS_MON_WAIT = 4'd13;
 
   // imm_kind (ccv_dec_ooe_uop; immKindOf in sim/skel/stub.h).
   localparam int W_IMM_KIND = 3;
@@ -365,6 +374,13 @@ package ccv_ops_pkg;
       OP_PXOR: a = {4'd5, 3'd0, 1'b0, 1'b1, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 21'h15200, 3'd1};
       OP_C_RECONV: a = {4'd11, 3'd0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 21'h00028, 3'd0};
       OP_PMOV: a = {4'd5, 3'd0, 1'b0, 1'b1, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 21'h15200, 3'd1};
+      OP_NANOWAIT: a = {4'd12, 3'd1, 1'b0, 1'b1, 1'b0, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 21'h01030, 3'd0};
+      OP_MONITOR: a = {4'd11, 3'd0, 1'b0, 1'b1, 1'b0, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 21'h00028, 3'd0};
+      OP_MWAIT: a = {4'd13, 3'd1, 1'b0, 1'b1, 1'b0, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 21'h01038, 3'd0};
+      OP_SRD_SEL4: a = {4'd0, 3'd0, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 21'h00401, 3'd0};
+      OP_SRD_SEL5: a = {4'd0, 3'd0, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 21'h00401, 3'd0};
+      OP_SRD_SEL6: a = {4'd0, 3'd0, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 21'h00401, 3'd0};
+      OP_SRD_SEL7: a = {4'd0, 3'd0, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 21'h00401, 3'd0};
       default: a = '0;
     endcase
     return a;

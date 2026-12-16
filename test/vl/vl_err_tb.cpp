@@ -103,10 +103,10 @@ int main(int argc, char **argv) {
   uint32_t req_addr = 0, req_data = 0;
   bool req_we = false;
   // Expected outputs, by cycle.
-  struct Exp { bool done = false, read = false; uint32_t data = 0; };
+  struct Exp { bool done = false, read = false, err = false; uint32_t data = 0; };
   std::vector<std::pair<unsigned long, Exp>> rsp;
   unsigned long diffs = 0, reads = 0, writes = 0, multi = 0, sat = 0, ovf = 0, alerts = 0,
-                gos = 0;
+                gos = 0, bad = 0;
 
   m->clk = 0;
   m->rst_n = 0;
@@ -165,6 +165,8 @@ int main(int argc, char **argv) {
       }
       Exp x;
       x.done = true;
+      x.err = req_addr > 4 || (req_we && req_addr == 3);   // TI-806
+      bad += x.err;
       rsp.push_back({t + 2, x});   // data filled when the read applies
     } else {
       m->csr_req = rng() & ((uint64_t(1) << 49) - 1);
@@ -175,7 +177,8 @@ int main(int argc, char **argv) {
       req_next = true;
       const unsigned op = pick(100);
       req_we = op >= 70;
-      req_addr = op < 70 ? pick(6) : op < 72 ? 0 : op < 74 ? 1 : op < 86 ? 2 : 4;
+      req_addr = op < 70 ? pick(6) : op < 72 ? 0 : op < 74 ? 1 : op < 86 ? 2 :
+                 op < 89 ? (pick(2) ? 3 : 5) : 4;
       req_data = uint32_t(rng());
       if (req_we && req_addr == 4) {
         req_data = (pick(4) == 0 ? 0 : pick(300)) | uint32_t(pick(3) == 0) << 16 |
@@ -193,9 +196,11 @@ int main(int argc, char **argv) {
     Exp want;
     for (auto &r : rsp)
       if (r.first == t) want = r.second;
-    const bool done = m->csr_rsp & 1;                    // {read data, done}: done in bit 0 (AR 437)
+    const bool done = m->csr_rsp & 1;   // {err, read data, done}: done in bit 0 (AR 437, TI-806)
     const uint32_t data = uint32_t(m->csr_rsp >> 1);
-    if (done != want.done || (done && want.read && data != want.data) || m->csr_credit != want.done ||
+    const bool err = m->csr_rsp >> 33 & 1;
+    if (done != want.done || (done && want.read && data != want.data) ||
+        (done && err != want.err) || m->csr_credit != want.done ||
         m->ce_alert != alert_exp || m->inj_go != go_exp || bool(m->inj_two) != md.two) {
       if (++diffs <= 4)
         std::printf("cycle %lu: rtl done %d data %08x alert %d go %04x two %d; model done %d "
@@ -267,10 +272,10 @@ int main(int argc, char **argv) {
   }
   m->final();
   const bool reached = reads > 100 && writes > 50 && multi > 100 && sat >= 2 && ovf > 5 &&
-                       alerts > 0 && gos > 5;
+                       alerts > 0 && gos > 5 && bad > 10;
   std::printf("%s cycles=%lu reads=%lu writes=%lu multi=%lu saturations=%lu overflows=%lu "
-              "alert-cycles=%lu injects=%lu diffs=%lu\n",
+              "alert-cycles=%lu injects=%lu errs=%lu diffs=%lu\n",
               diffs ? "DIFFER" : reached ? "agree" : "UNREACHED", cycles, reads, writes, multi,
-              sat, ovf, alerts, gos, diffs);
+              sat, ovf, alerts, gos, bad, diffs);
   return diffs || !reached ? 1 : 0;
 }

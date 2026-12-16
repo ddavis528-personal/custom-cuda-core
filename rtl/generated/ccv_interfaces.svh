@@ -29,12 +29,18 @@
 //   kill_ack         out  gather    QUIESCED, not merely stopped: a block acks only when it holds no state for the killed warps AND has nothing in flight toward anyone else on their behalf.
 //   kill_ack_epoch   out  gather    The kill_epoch this ack answers.
 //   slot_guar        in   broadcast The slot-guarantee level, DCU to MIU, point to point (AR 497, MA rev 409-410, MA-67; named in TI-718, agreed MA rev 428, MI-141).
-//   csr_req          in   star      Address, write data, write enable, from CRU, which owns the CSR fabric.
-//   csr_rsp          out  star      Read data, done.
+//   dcu_mwake_valid  in   broadcast PF-63/64 (AR 515-517, DA rev 145; TI-797, TI-798, TI-802; MA rev 555, OA 665): a monitored line's wake, DCU to SYU and RAU, one beat a cycle, no credit: DCU's dcu_mon holds a trig bit per warp context, set by a store, probe recall, eviction or a fill over the monitored way, or at once by an arm whose line already changed or that misses; a find-first over the trig bits sends one a cycle and clears it (MA rev 555).
+//   dcu_mwake_id     in   broadcast PF-63/64 (AR 515-517, DA rev 145; TI-797, TI-798, TI-802; MA rev 555, OA 665): the warp context dcu_mwake_valid wakes, dcu_mon's entry index; don't-care while valid is low.
+//   cru_twake_valid  in   broadcast PF-63/64 (AR 515-517, DA rev 145; TI-797, TI-798, TI-802; MA rev 555, OA 665): a timed wait's deadline reached, CRU to SYU and RAU, one beat a cycle, no credit.
+//   cru_twake_id     in   broadcast PF-63/64 (AR 515-517, DA rev 145; TI-797, TI-798, TI-802; MA rev 555, OA 665): the warp context cru_twake_valid wakes; don't-care while valid is low.
+//   rau_dcu_clr      in   broadcast PF-64 (TI-798, WA rev 172, MA rev 555): clears dcu_mon's entries of the masked warp contexts, one beat the cycle after they become FREE: an exit's bit, a kill's mask at the kill's end, all ones at a machine check's end.
+//   csr_valid        in   star      The CSR request's valid, from CRU, a cycle ahead of csr_req, as every channel's valid leads its payload (TI-821, AR 525; CRU spec tab rev 42).
+//   csr_req          in   star      {word, write data, write enable}, from CRU, which owns the CSR fabric.
+//   csr_rsp          out  star      {err, read data, done}: done in bit 0, the read data above it, err on top (TI-806; the CSR map, params/csr_map.
 //   csr_credit       out  star      Credit return for the CSR channel.
 //   clk_gated        out  observe   CCV_CHECK only: the block's clock gate is closed this cycle.
 
-localparam int CCV_NUM_CHANNELS = 69;
+localparam int CCV_NUM_CHANNELS = 70;
 
 // fet -> dec, 8/cycle
 localparam int CCV_CH_FET_DEC_INSTR = 0;
@@ -134,46 +140,48 @@ localparam int CCV_CH_SYU_OOE_REL = 46;
 localparam int CCV_CH_SYU_FET_REL = 47;
 // syu -> rau, 1/cycle
 localparam int CCV_CH_SYU_RAU_READY = 48;
+// syu -> cru, 1/cycle
+localparam int CCV_CH_SYU_CRU_WAIT = 49;
 // rau -> syu, 1/cycle
-localparam int CCV_CH_RAU_SYU_ALLOC = 49;
+localparam int CCV_CH_RAU_SYU_ALLOC = 50;
 // ooe -> cru, 1/cycle
-localparam int CCV_CH_OOE_CRU_FAULT = 50;
+localparam int CCV_CH_OOE_CRU_FAULT = 51;
 // dcu -> cru, 1/cycle
-localparam int CCV_CH_DCU_CRU_ERR = 51;
+localparam int CCV_CH_DCU_CRU_ERR = 52;
 // cru -> dcu, 1/cycle
-localparam int CCV_CH_CRU_DCU_CFG = 52;
+localparam int CCV_CH_CRU_DCU_CFG = 53;
 // dcu -> cru, 1/cycle
-localparam int CCV_CH_DCU_CRU_CFG_RSP = 53;
+localparam int CCV_CH_DCU_CRU_CFG_RSP = 54;
 // pca -> cru, 1/cycle
-localparam int CCV_CH_PCA_CRU_ERR = 54;
+localparam int CCV_CH_PCA_CRU_ERR = 55;
 // cru -> rau, 1/cycle
-localparam int CCV_CH_CRU_RAU_CFG = 55;
+localparam int CCV_CH_CRU_RAU_CFG = 56;
 // cru -> rau, 1/cycle
-localparam int CCV_CH_CRU_RAU_GRID = 56;
+localparam int CCV_CH_CRU_RAU_GRID = 57;
 // rau -> cru, 1/cycle
-localparam int CCV_CH_RAU_CRU_GRID_EVT = 57;
+localparam int CCV_CH_RAU_CRU_GRID_EVT = 58;
 // rau -> spm, 1/cycle
-localparam int CCV_CH_RAU_SPM_ZERO = 58;
+localparam int CCV_CH_RAU_SPM_ZERO = 59;
 // spm -> rau, 1/cycle
-localparam int CCV_CH_SPM_RAU_ZERO_DONE = 59;
+localparam int CCV_CH_SPM_RAU_ZERO_DONE = 60;
 // miu -> rau, 1/cycle
-localparam int CCV_CH_MIU_RAU_DRAIN = 60;
+localparam int CCV_CH_MIU_RAU_DRAIN = 61;
 // cru -> fet, 1/cycle
-localparam int CCV_CH_CRU_FET_INVAL = 61;
+localparam int CCV_CH_CRU_FET_INVAL = 62;
 // fet -> cru, 1/cycle
-localparam int CCV_CH_FET_CRU_INVAL_DONE = 62;
+localparam int CCV_CH_FET_CRU_INVAL_DONE = 63;
 // cru -> miu, 1/cycle
-localparam int CCV_CH_CRU_MIU_INVAL = 63;
+localparam int CCV_CH_CRU_MIU_INVAL = 64;
 // miu -> cru, 1/cycle
-localparam int CCV_CH_MIU_CRU_INVAL_DONE = 64;
+localparam int CCV_CH_MIU_CRU_INVAL_DONE = 65;
 // EXTERNAL -> exb, 1/cycle
-localparam int CCV_CH_EXT_EXB_IN = 65;
+localparam int CCV_CH_EXT_EXB_IN = 66;
 // dcu -> miu, 4/cycle
-localparam int CCV_CH_DCU_MIU_FILL_NTC = 66;
+localparam int CCV_CH_DCU_MIU_FILL_NTC = 67;
 // dcu -> miu, 1/cycle
-localparam int CCV_CH_DCU_MIU_CRED = 67;
+localparam int CCV_CH_DCU_MIU_CRED = 68;
 // miu -> ooe, 4/cycle
-localparam int CCV_CH_MIU_OOE_CMPL_HINT = 68;
+localparam int CCV_CH_MIU_OOE_CMPL_HINT = 69;
 
 // Payload structs, for channels whose every field has a
 // decided width. A channel missing one generates no struct --
@@ -445,7 +453,11 @@ typedef struct packed {
   logic [ccv_prov_pkg::CCV_W_DCU_SET-1:0]        lead_set_index;  // LEAD
   logic                                          drop;
   logic [ccv_prov_pkg::CCV_W_PA_FOLD-1:0]        pa_fold;
+  logic                                          arm;
 } ccv_miu_dcu_req_t;
+// OVERLAY arm_warp: write_data[0 +: CCV_W_WARP_ID], valid only when arm == 1.
+localparam int CCV_MIU_DCU_REQ_ARM_WARP_LSB = 0;
+localparam int CCV_MIU_DCU_REQ_ARM_WARP_W = ccv_params_pkg::CCV_W_WARP_ID;
 
 // LEAD fields are driven with valid, one cycle ahead of the
 // rest of the payload (schema lead_fields).
@@ -556,6 +568,7 @@ typedef struct packed {
   logic [ccv_params_pkg::CCV_W_RETIRED_CNT-1:0]  retired_since_restore;
   logic                                          exited;
   logic [ccv_prov_pkg::CCV_P_W_RAU_MO-1:0]       memops_out;
+  logic                                          waiting;
 } ccv_ooe_rau_status_t;
 
 typedef struct packed {
@@ -651,12 +664,18 @@ typedef struct packed {
   logic [ccv_params_pkg::CCV_W_WARP_ID-1:0]      warp_id;
   logic [ccv_prov_pkg::CCV_P_W_CTA_SLOT-1:0]     cta_slot;
   logic [ccv_params_pkg::CCV_W_BAR_ID-1:0]       barrier_id;
-  logic [2-1:0]                                  bar_kind;
+  logic [3-1:0]                                  bar_kind;
   logic [ccv_params_pkg::CCV_W_LANE_MASK-1:0]    issue_mask;
   logic [ccv_params_pkg::CCV_W_LANE_MASK-1:0]    guard_mask;
   logic [ccv_params_pkg::CCV_W_LANE_MASK-1:0]    phase_mask;
   logic                                          held;
 } ccv_ooe_syu_bar_t;
+// OVERLAY wait_count: phase_mask[0 +: CCV_W_WAIT_COUNT], valid only when bar_kind == 4.
+localparam int CCV_OOE_SYU_BAR_WAIT_COUNT_LSB = 0;
+localparam int CCV_OOE_SYU_BAR_WAIT_COUNT_W = ccv_params_pkg::CCV_W_WAIT_COUNT;
+// OVERLAY mwait_bound: phase_mask[0 +: CCV_W_WAIT_COUNT], valid only when bar_kind == 5.
+localparam int CCV_OOE_SYU_BAR_MWAIT_BOUND_LSB = 0;
+localparam int CCV_OOE_SYU_BAR_MWAIT_BOUND_W = ccv_params_pkg::CCV_W_WAIT_COUNT;
 
 typedef struct packed {
   logic [ccv_params_pkg::CCV_W_WARP_ID-1:0]      warp_id;
@@ -670,6 +689,11 @@ typedef struct packed {
 typedef struct packed {
   logic [ccv_params_pkg::CCV_W_WARP_ID-1:0]      warp_id;
 } ccv_syu_rau_ready_t;
+
+typedef struct packed {
+  logic [ccv_params_pkg::CCV_W_WARP_ID-1:0]      warp_id;
+  logic [ccv_params_pkg::CCV_W_WAIT_COUNT-1:0]   wait_count;
+} ccv_syu_cru_wait_t;
 
 typedef struct packed {
   logic [ccv_prov_pkg::CCV_P_W_CTA_SLOT-1:0]     cta_slot;
@@ -782,7 +806,7 @@ typedef struct packed {
 } ccv_miu_ooe_cmpl_hint_t;
 
 // Ports per block, derived from the channel list.
-localparam int CCV_PORTS_CRU = 12;  // 7 in, 5 out
+localparam int CCV_PORTS_CRU = 13;  // 8 in, 5 out
 localparam int CCV_PORTS_DCU = 11;  // 4 in, 7 out
 localparam int CCV_PORTS_DEC = 2;  // 1 in, 1 out
 localparam int CCV_PORTS_EXB = 4;  // 2 in, 2 out
@@ -795,7 +819,7 @@ localparam int CCV_PORTS_PCA = 7;  // 3 in, 4 out
 localparam int CCV_PORTS_RAU = 19;  // 9 in, 10 out
 localparam int CCV_PORTS_RCU = 10;  // 6 in, 4 out
 localparam int CCV_PORTS_SPM = 4;  // 2 in, 2 out
-localparam int CCV_PORTS_SYU = 5;  // 2 in, 3 out
+localparam int CCV_PORTS_SYU = 6;  // 2 in, 4 out
 
 /* verilator lint_on UNUSEDPARAM */
 

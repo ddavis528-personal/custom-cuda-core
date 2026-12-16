@@ -1,7 +1,7 @@
 TESTBENCH latency=20 jitter=5 seed=1
 SVHOST shims=46/46 skewed=none
-KERNEL name=callret finished=1 cycles=1428 from_fetch=356 retired=40 issue_groups=40 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=37/69 violations=0
-UNUSED ccv_miu_rcu_data ccv_ooe_fet_ckpt_free ccv_miu_spm_req ccv_spm_miu_rsp ccv_mlc_dcu_probe ccv_dcu_mlc_probe_ack ccv_rau_ooe_demote ccv_ooe_rau_drained ccv_rau_rcu_mig ccv_ooe_rcu_map ccv_rcu_pca_mig ccv_pca_rcu_mig ccv_fet_pca_mig ccv_pca_fet_mig ccv_rau_fet_mig ccv_pca_rau_mig_done ccv_rau_pca_mig ccv_miu_rau_ready ccv_syu_ooe_rel ccv_syu_fet_rel ccv_syu_rau_ready ccv_ooe_cru_fault ccv_dcu_cru_err ccv_cru_dcu_cfg ccv_dcu_cru_cfg_rsp ccv_pca_cru_err ccv_cru_fet_inval ccv_fet_cru_inval_done ccv_cru_miu_inval ccv_miu_cru_inval_done ccv_dcu_miu_fill_ntc ccv_miu_ooe_cmpl_hint
+KERNEL name=callret finished=1 cycles=1428 from_fetch=356 retired=40 issue_groups=40 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=37/70 violations=0
+UNUSED ccv_miu_rcu_data ccv_ooe_fet_ckpt_free ccv_miu_spm_req ccv_spm_miu_rsp ccv_mlc_dcu_probe ccv_dcu_mlc_probe_ack ccv_rau_ooe_demote ccv_ooe_rau_drained ccv_rau_rcu_mig ccv_ooe_rcu_map ccv_rcu_pca_mig ccv_pca_rcu_mig ccv_fet_pca_mig ccv_pca_fet_mig ccv_rau_fet_mig ccv_pca_rau_mig_done ccv_rau_pca_mig ccv_miu_rau_ready ccv_syu_ooe_rel ccv_syu_fet_rel ccv_syu_rau_ready ccv_syu_cru_wait ccv_ooe_cru_fault ccv_dcu_cru_err ccv_cru_dcu_cfg ccv_dcu_cru_cfg_rsp ccv_pca_cru_err ccv_cru_fet_inval ccv_fet_cru_inval_done ccv_cru_miu_inval ccv_miu_cru_inval_done ccv_dcu_miu_fill_ntc ccv_miu_ooe_cmpl_hint
 BPAGE ccv_dec_ooe_uop max=0 watchdog=40960
 BPAGE ccv_ooe_miu_memop max=2 watchdog=40960
 BPAGE ccv_miu_dcu_req max=0 watchdog=8192
@@ -14,7 +14,7 @@ COVER redirect=11 ckpt_free=0 ckpt_full=0 ckpt_peak=1 merge=10 copy=0 zero_read=
 PERF redirect=11 redirect_wait=172 ckpt_full=0 branches=11 br_resolved=11 br_resolve_cycles=183 l1_miss=1 mlc_warm_hit=0 ret=7 call=4 dcu_lookups=5 frame_lookups=0 st_ld_wait=0 fet_perfect_taken=0 fet_perfect_split=0
 READ dcu_hold_max=34 dcu_ids_cap=128 dcu_ids_peak=2 first=1066 last=1304 lines=2 memop_cap=10 miu_ids_cap=160 miu_ids_peak=2 mlc_ids_cap=256 mlc_ids_peak=1 tb_hold_max=25 tb_inflight_peak=1 memop_peak=2 timeout_mem=2048
 XFER events=1290 launched=1290 match=yes channels_seen=37
-- test/top/tb_sv_hosted.sv:93: Verilog $finish
+- test/top/tb_sv_hosted.sv:94: Verilog $finish
 - S i m u l a t i o n   R e p o r t: Verilator 5.052 2026-09-05
-- Verilator: $finish at 14us; walltime 0.486 s; speed 29.528 us/s
-- Verilator: cpu 0.467 s on 1 threads; allocated 10 MB
+- Verilator: $finish at 14us; walltime 0.462 s; speed 31.071 us/s
+- Verilator: cpu 0.456 s on 1 threads; allocated 10 MB

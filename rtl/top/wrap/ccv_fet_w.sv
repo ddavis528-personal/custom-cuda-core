@@ -186,6 +186,7 @@ module ccv_fet_w #(
     .kill_epoch(kill_epoch),
     .kill_ack(kill_ack),
     .kill_ack_epoch(kill_ack_epoch),
+    .csr_valid(csr_valid),
     .csr_req(csr_req),
     .csr_rsp(csr_rsp),
     .csr_credit(csr_credit),

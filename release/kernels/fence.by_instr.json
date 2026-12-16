@@ -262,7 +262,7 @@
    "args": {
     "instr_uid": 9223372036854775809,
     "unit": "txn 1",
-    "channel_id": 65,
+    "channel_id": 66,
     "payload_lo": 0,
     "payload_hi": 0
    }
@@ -278,7 +278,7 @@
    "args": {
     "instr_uid": 9223372036854775809,
     "unit": "txn 1",
-    "channel_id": 65,
+    "channel_id": 66,
     "payload_lo": 0,
     "payload_hi": 0
    }
@@ -3447,7 +3447,7 @@
     "instr_uid": 11529215046068469763,
     "unit": "txn 0",
     "channel_id": 16,
-    "payload_lo": 4294959107,
+    "payload_lo": 4294950918,
     "payload_hi": 4294967295
    }
   },
@@ -3527,7 +3527,7 @@
     "instr_uid": 11529215046068469765,
     "unit": "txn 0",
     "channel_id": 16,
-    "payload_lo": 3,
+    "payload_lo": 6,
     "payload_hi": 0
    }
   },

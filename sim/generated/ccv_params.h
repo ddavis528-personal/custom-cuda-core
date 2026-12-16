@@ -180,6 +180,10 @@ static constexpr uint32_t kWFairPtr = 5;
 /// decided at the block-level grill-me (TI-40 (AR's rev 161))
 static constexpr uint32_t kWLaneIdx = 5;
 
+/// A timed or monitored wait's relative cycle count (ccv_ooe_syu_bar's wait_count overlay, ccv_syu_cru_wait's wait_count; TI-802): the ISA operand, read from the lowest executing lane.
+/// decided at the block-level grill-me (O-97 (IS re:AR-515; ISA section 5.12): nanowait's and mwait's operand is an unsigned 32-bit relative cycle count)
+static constexpr uint32_t kWWaitCount = 32;
+
 /// Migration transfer, each way, one 1024-bit row per cycle: the 16 GPR rows plus ceil(CCV_W_PRED_STATE / CCV_W_DATA) rows of predicate state, one. Derived, not chosen (arch open A-22): if the predicate state ever grows past a row this follows, refused by tools/gen-params.py until it does. It was 16, counting GPRs only, while the channel carried the predicate state beside every row (A-1). At one swap per ~125 cycles this uses the single migration path at about 27 percent.  Derived: = CCV_GPRS + cdiv(CCV_W_PRED_STATE, CCV_W_DATA).
 /// decided at the block-level grill-me (grill-me 2026-09-23)
 static constexpr uint32_t kMigrationCycles = 17;
@@ -681,6 +685,14 @@ static constexpr uint32_t kWFairCnt = 6;
 /// PROVISIONAL -- decided by: RAU per-block session (register OA-8)
 static constexpr uint32_t kDemotionThresholdBarrier = 50;
 
+/// Threshold of the WAIT demotion trigger (PF-63/64): how long a warp may sit in a timed or monitored wait (ccv_ooe_rau_status waiting, with stalled) before RAU demotes it, a kind of its own, distinct from the barrier's, so an uncontended sleeper is not demoted at a barrier's pace (WA 171). 128 is OA's structural starting value; OA re-prices it from OI's run once a kernel with waits runs.
+/// PROVISIONAL -- decided by: OI's model run over the compiler snapshot's wait kernels (OA 666)
+static constexpr uint32_t kDemotionThresholdWait = 128;
+
+/// How many cycles before a parked warp's timed-wait deadline RAU starts its restore (PF-63), so the warp is resident near its deadline rather than a restore later: CRU raises cru_twake to RAU this many cycles early for a parked waiter (to SYU at the deadline itself). WA's starting value; an early restore is a legal spurious wake.
+/// PROVISIONAL -- decided by: RAU per-block session (WA), from a run with timed waits
+static constexpr uint32_t kRauWakeLead = 40;
+
 /// Credits a slot of ccv_ooe_miu_memop holds (schema credits_param), in place of CCV_CREDIT_DEPTH: MIU's 40-entry shared memop queue over the channel's 4 slots: each credit is one entry of the shared queue, returned on the memop's arrival slot when it frees and OOE throttles its memop issue instead of MIU refusing an address (MA-5). MIU returns an entry-holding memop's credit on its arrival slot when the entry frees, a bulk discard's as it takes it. At least the credit loop, so the slot still runs at full rate; a repeated link adds its 2(N + bnd_rx) to it, as to CCV_CREDIT_DEPTH.  Requires: CCV_MEMOP_CREDITS >= CCV_CREDIT_DEPTH.
 /// PROVISIONAL -- decided by: MA (MIU memop queue sizing), ruled by AR
 static constexpr uint32_t kMemopCredits = 10;
@@ -1113,6 +1125,10 @@ static constexpr uint32_t kWFetchEpoch = 3;
 /// rewritten. The churn rating on each says how much.
 namespace prelim {
 
+/// The bound SYU sends on ccv_syu_cru_wait for an mwait whose own bound is 0 (none): ISA section 1's forward progress for a monitored wait no store ever wakes. A placeholder; an early wake is legal.
+/// PRELIMINARY -- churn: MED
+static constexpr uint32_t kMwaitBound = 65536;
+
 /// PRF read bandwidth into the lanes, a budget line: four operand ports (three sources and the merge source) of 1,024 bits, one byte a section per lane, each byte from its own section bank. Sixteen survives only as a count of slice reads.  Derived: = (CCV_L_OPERANDS_PER_LANE + 1) * CCV_WARP_LANES * CCV_W_LANE_DATA.
 /// PRELIMINARY -- churn: HIGH
 static constexpr uint32_t kPrfLaneReadBits = 4096;
@@ -1189,9 +1205,13 @@ static constexpr uint32_t kWTlOut = 1229;
 /// PRELIMINARY -- churn: HIGH
 static constexpr uint32_t kWTlIn = 1180;
 
-/// CSR address. A first guess, made only so the common CSR port can be declared: the schema gave csr_req as 'address, write data, write enable' with no widths, and there is no CSR map yet.
+/// CSR address, the host's: [15:8] the instance, [7:2] the word, [1:0] zero (params/csr_map.json; Q-59, AR 519-521, TI-801). Only CRU's host port carries it; CRU decodes [15:8] and a slot sees the word alone, CCV_L_W_CSR_WORD (TI-801 (2)).
 /// PRELIMINARY -- churn: MED
 static constexpr uint32_t kWCsrAddr = 16;
+
+/// CSR address as a slot sees it: the word in its instance's 256-byte window, the host address's [7:2] (params/csr_map.json). csr_req carries it on every block; CRU's own host-side csr_req carries CCV_L_W_CSR_ADDR (the schema's fabric host_width).  Requires: CCV_L_W_CSR_WORD + 10 == CCV_L_W_CSR_ADDR.
+/// PRELIMINARY -- churn: LOW
+static constexpr uint32_t kWCsrWord = 6;
 
 } // namespace prelim
 

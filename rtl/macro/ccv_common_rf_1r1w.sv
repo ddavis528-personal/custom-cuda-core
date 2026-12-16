@@ -97,16 +97,25 @@ module ccv_common_rf_1r1w #(
   logic [W-1:0] mem_q [D+1];
   logic [W-1:0] rdata_q;
   // BIST's override: the whole interface.
-  wire          e_re = bist_en ? bist_re : re;
-  wire          e_we = bist_en ? bist_we : we;
-  wire [AW-1:0] e_raddr = bist_en ? bist_raddr : raddr;
-  wire [AW-1:0] e_waddr = bist_en ? bist_waddr : waddr;
-  wire [W-1:0]  e_wdata = bist_en ? bist_wdata : wdata;
+  logic          e_re;
+  assign e_re = bist_en ? bist_re : re;
+  logic          e_we;
+  assign e_we = bist_en ? bist_we : we;
+  logic [AW-1:0] e_raddr;
+  assign e_raddr = bist_en ? bist_raddr : raddr;
+  logic [AW-1:0] e_waddr;
+  assign e_waddr = bist_en ? bist_waddr : waddr;
+  logic [W-1:0]  e_wdata;
+  assign e_wdata = bist_en ? bist_wdata : wdata;
   // The repair: each port's physical row, the spare's D.
-  wire [AW:0]   rrow = rep_row_en && e_raddr == rep_row ? (AW+1)'(D) : {1'b0, e_raddr};
-  wire [AW:0]   wrow = rep_row_en && e_waddr == rep_row ? (AW+1)'(D) : {1'b0, e_waddr};
-  wire          wr_en = e_we;
-  wire          rd_en = e_re;
+  logic [AW:0]   rrow;
+  assign rrow = rep_row_en && e_raddr == rep_row ? (AW+1)'(D) : {1'b0, e_raddr};
+  logic [AW:0]   wrow;
+  assign wrow = rep_row_en && e_waddr == rep_row ? (AW+1)'(D) : {1'b0, e_waddr};
+  logic          wr_en;
+  assign wr_en = e_we;
+  logic          rd_en;
+  assign rd_en = e_re;
 
   always_ff @(posedge clk) begin
     if (wr_en) mem_q[wrow] <= e_wdata;

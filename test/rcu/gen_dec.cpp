@@ -56,9 +56,9 @@ int main() {
   std::printf("  localparam logic [2:0] U_NONE = 3'd%u;\n", kNone);
   const char *rks[] = {"NONE", "BRA", "CALL", "RET", "PAND", "POR", "PXOR", "PMOVI", "MOVI",
                        "SHIDXI", "SHIDXR", "SHUP", "SHDN", "SHBF", "VANY", "VALL", "BALLOT", "UNBAL",
-                       "PMOV"};
-  static_assert(sizeof rks / sizeof *rks == unsigned(R::RKind::Pmov) + 1,
-                "rks names every RKind, in its order (Pmov last)");
+                       "PMOV", "WAIT"};
+  static_assert(sizeof rks / sizeof *rks == unsigned(R::RKind::Wait) + 1,
+                "rks names every RKind, in its order (Wait last)");
   for (unsigned k = 0; k != sizeof rks / sizeof *rks; ++k)
     std::printf("  localparam logic [4:0] RK_%s = 5'd%u;\n", rks[k], k);
   const char *mks[] = {"NONE", "LOAD", "STORE", "PLOAD", "PSTORE", "FENCE"};
