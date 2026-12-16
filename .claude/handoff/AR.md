@@ -53,6 +53,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
    Q-36 undecided; MLC could go to MA). If he agrees: write
    docs/lane-impl.md, docs/syu-impl.md, docs/frontend-arch.md and AR rows
    to TI (roster) and IN (gate sections).
+   Lane ports by bypass group: Daniel deferred it 12-16 (small gains
+   without new LANE logic); PF-69 written in perf-register. LANE keeps one
+   full-width lane op a cycle; its start no longer waits on a measurement.
 1. **CSR map (Q-59, AR with TI): settled 12-15, AR 521 (.842680).** CRU
    spec tab rev 27 takes TI-800/801: DESC_0..17 at 0x30-0x74, CRU words to
    0xA8 (43/64, 0x84 gap), 6-bit slot / 16-bit host, err bit with no holds,
@@ -83,6 +86,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
    a common csr_valid port (leads csr_req a cycle, 0 from reset, the
    responder's capture enabled from its registered valid, CG-5). CRU tab
    rev 42 carries it. TI applies it with gen-top.
+   TI-822: BLK_ID[15:8] (the window index) is ORed in by CRU on a read at
+   0x00; blocks return 0, no strap. AR 526 (.848180), CRU tab rev 43.
+   csr_map.json lives at TI's 3f927ab8c, not yet on this branch.
 2. **PF-62 (DCU prefetcher, decided DA rev 144).** Signed off on the model
    (MA-71, S1 -2.18%); move to adopted when DI's dcu_pf_st RTL (DI-227:
    3f824e796) reaches a SWEEP (SW takes it for SWEEP-9). State: AR/recent.md.
