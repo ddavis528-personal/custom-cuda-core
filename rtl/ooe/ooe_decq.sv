@@ -133,11 +133,12 @@ module ooe_decq #(
   output logic [NX*SGF-1:0]      xsgf_cq02h,  // the staged fields
   output logic [NX*S*(D+1)-1:0]  xcoh_cq02h,  // each slot's count, one-hot
   output logic [NX*S*(R+1)-1:0]  xtko_cq02h,  // each slot's take in transit, one-hot
-  // The fill's owners, positions and busy bits (inverted), for the fill's
-  // slice: the take registered at the last edge, lane (s, l) the entry
-  // slot s holds at position l (OA-624).
-  output logic [Q*LS-1:0]        fown_n_cq02h,
-  output logic [Q*LD+Q-1:0]      fpb_n_cq02h
+  // The owners', positions' and busy bits' next state, for the fill's
+  // slice, which registers its own copy of them at the same edges (OI-396):
+  // lane (s, l) reads the entry slot s holds at position l (OA-624), a
+  // select from the slice's own flops.
+  output logic [Q*LS-1:0]        fo_nx_cq02h,
+  output logic [Q*LD+Q-1:0]      fpb_nx_cq02h
 );
 
   // The state's fields.
@@ -637,18 +638,18 @@ module ooe_decq #(
   // at position l: a Q:1 AND-OR, from flops; rename's lane picks choose
   // among them, and each slot's ROB reads its own.
   logic [S*R*Q-1:0] fm_cq02h;              // lane (s, l) reads entry e
-  // (fown_n and fpb_n, the fill's copies of the owners, positions and busy
-  // bits, inverted, are outputs: the fill's slice reads them.)
+  // (A check's, from the store's owners, positions and busy bits; the
+  // fill's slice registers its own copy of them, OI-396.)
   // One generate block a lane, each entry's owner and position sliced
   // once, an accumulator a lane: a single always_comb rewriting the whole
   // vector per (lane, entry) stalled Yosys's synth at P = 220.
   for (genvar ge = 0; ge < Q; ge++) begin : g_fm
     logic [LS-1:0] own_cq02h;
     logic [LD-1:0] pos_cq02h;
-    assign own_cq02h = ~fown_n_cq02h[ge * LS +: LS];
-    assign pos_cq02h = ~fpb_n_cq02h[ge * LD +: LD];
+    assign own_cq02h = st_cq02h[OOWN + ge * LS +: LS];
+    assign pos_cq02h = st_cq02h[OPOS + ge * LD +: LD];
     for (genvar gk = 0; gk < S * R; gk++) begin : g_k
-      assign fm_cq02h[gk * Q + ge] = !fpb_n_cq02h[Q * LD + ge] && 32'(own_cq02h) == gk / R && 32'(pos_cq02h) == gk % R;
+      assign fm_cq02h[gk * Q + ge] = st_cq02h[OBUSY + ge] && 32'(own_cq02h) == gk / R && 32'(pos_cq02h) == gk % R;
     end
   end
   assign used_cq02h     = used_o_cq02h;
@@ -837,17 +838,16 @@ module ooe_decq #(
     for (int s = 0; s < S; s++)
       for (int v = 0; v <= D; v++) coh_chk_cq02h[s * (D + 1) + v] = 32'(st_cq02h[OCNT + s * LC +: LC]) == v;
   `CCV_ASSERT(count_onehot, coh_cq02h == coh_chk_cq02h)
-  // The fill's own copy of the owners, positions and busy bits, held
-  // inverted: its decode shares no node with the head mux's, which ABC
-  // otherwise merged (the same select), deepening the heads' path past
-  // the stage. A plain kept copy was merged back (the same D and reset),
-  // so the copy is not the same register (D and reset complemented).
-  always_ff @(posedge ooe_core_clk)
-    if (pl_en_cq01h) fown_n_cq02h <= ~nx_cq01h[OOWN +: Q * LS];
-  always_ff @(posedge ooe_core_clk) begin
-    if (rst_r01h) fpb_n_cq02h <= '1;
-    else if (pb_en_cq01h) fpb_n_cq02h <= ~nx_cq01h[OPOS +: Q * LD + Q];
-  end
+  // The fill's owners, positions and busy bits, to the fill's slice as
+  // their next state: it registers its own copy at the same edges (pl_en's
+  // and pb_en's), and selects from those flops (OI-396).
+  // A second call of next_state, not a read of nx (which only the store's
+  // flops read: their own next state, CCV-L23); synthesis shares the two.
+  logic [SW-1:0] fnx_cq02h;
+  assign fnx_cq02h    = next_state(st_cq02h, gk_cq02h, rq_cq02h, enq_v_cq01h, enq_slot_cq01h, tk_cq02h,
+                                   fl_q_cq02h);
+  assign fo_nx_cq02h  = fnx_cq02h[OOWN +: Q * LS];
+  assign fpb_nx_cq02h = fnx_cq02h[OPOS +: Q * LD + Q];
 
   // The payload's steers, a kept copy of each flop per slice (OA 670):
   // each copy is written as its flop is, at the same edges, so a slice

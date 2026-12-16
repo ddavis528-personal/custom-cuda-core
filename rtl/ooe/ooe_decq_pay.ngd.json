@@ -85,17 +85,17 @@
    "date": "2026-12-16",
    "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): OA 670 ((C')), ooe_decq's kept copy of the flop, wired straight to this port (0 NGD); the slice's paths from it are ooe_decq's own flop-to-flop paths, as they were before the cut"
   },
-  "fown_n_cq02h": {
-   "arrival": 0.0,
+  "fo_nx_cq02h": {
+   "arrival": 16.0,
    "by": "OI",
    "date": "2026-12-16",
-   "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): OA 670 ((C')), ooe_decq's kept copy of the flop, wired straight to this port (0 NGD); the slice's paths from it are ooe_decq's own flop-to-flop paths, as they were before the cut"
+   "why": "As ooe_decq's required (ooe_decq.ngd.json): OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): the fill's slice registers its own copy of decq's owners, positions and busy bits from their next state (OI-397, re OA 673: ren2 alone can't clear the fill's NGD-5, the four ROBs read it too); decq's fo_nx_cq02h is ready 8.5 after its flops, set at 16.0 so that gk_cq02h, rq_cq02h and st_cq02h, which also reach decq's flops 15.6 away, need no copies (NGD-7); the slice's path from it to its flops 0.0, 16.0 in all"
   },
-  "fpb_n_cq02h": {
-   "arrival": 0.0,
+  "fpb_nx_cq02h": {
+   "arrival": 23.1,
    "by": "OI",
    "date": "2026-12-16",
-   "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): OA 670 ((C')), ooe_decq's kept copy of the flop, wired straight to this port (0 NGD); the slice's paths from it are ooe_decq's own flop-to-flop paths, as they were before the cut"
+   "why": "As ooe_decq's required (ooe_decq.ngd.json): OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): the fill's slice registers its own copy of decq's owners, positions and busy bits from their next state (OI-397, re OA 673: ren2 alone can't clear the fill's NGD-5, the four ROBs read it too); decq's fpb_nx_cq02h is ready 23.1 after its flops; the slice's path from it to its flops 1.9, 25.0 in all"
   }
  }
 }

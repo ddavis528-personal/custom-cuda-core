@@ -25,11 +25,15 @@
 //   staged arrivals' (by the staged slot and from-it-on one-hots, sgf, and
 //   the slot's count one-hot, coh), then picked by the take in transit
 //   (tko) and the take arriving now (deq_k), as ooe_decq's valids are;
-// - fill lane (s, l) reads the entry slot s holds at position l (the
-//   fill's own owners, positions and busy bits, held inverted).
+// - fill lane (s, l) reads the entry slot s holds at position l, by the
+//   fill's own copy of the owners, positions and busy bits, which the FF
+//   slice registers from ooe_decq's next state (fo_nx, fpb_nx) at
+//   ooe_decq's edges: so the fill is a select from this slice's flops
+//   alone (OI-396; NGD-5).
 // The enables are this slice's own flops (CG-5): the staging and the array
 // on its flop of DEC's arrival lead (enq_l) and its staged-arrival bit
-// (sgv), the heads' register on rename's per-slot take-enable (deq_sel, as
+// (sgv), the fill's positions and busy bits on those and its flops of the
+// takes and flushes (ooe_decq's pb_en), the heads' register on rename's per-slot take-enable (deq_sel, as
 // ooe_decq's was: its CG-5 waiver, OA's response OI-65) or its own flops
 // of the slot's arrivals and flush. The payload is never reset: it is read
 // only through ooe_decq's valids. The reset is flopped (RST-1).
@@ -73,8 +77,8 @@ module ooe_decq_pay #(
   input  logic [SGF-1:0]     sgf_cq02h,        // the staged arrivals' valids, slot and from-it-on one-hots, ranks
   input  logic [S*(D+1)-1:0] coh_cq02h,        // each slot's count, one-hot
   input  logic [S*(R+1)-1:0] tko_cq02h,        // each slot's take in transit, one-hot
-  input  logic [Q*LS-1:0]    fown_n_cq02h,     // the fill's owners (inverted; FF)
-  input  logic [Q*LD+Q-1:0]  fpb_n_cq02h,      // and positions and busy bits (inverted; FF)
+  input  logic [Q*LS-1:0]    fo_nx_cq02h,      // ooe_decq's owners, next state (FF)
+  input  logic [Q*LD+Q-1:0]  fpb_nx_cq02h,     // and positions and busy bits (FF)
   output logic [S*R*HB-1:0]  head_pay_cq02h,   // the first R heads' bits, the slice's low HB
   output logic [S*NA*ABW-1:0] head_adm_cq02h,  // the rest's admission bits (AB)
   output logic [S*R*FBW-1:0] fill_cq02h        // the take's fill lanes (FF)
@@ -201,6 +205,10 @@ module ooe_decq_pay #(
       fl_q_cq02h  <= flush_cq01h;
     end
   end
+  // Rename took from slot s at this edge (ooe_decq's deq_s).
+  logic [S-1:0] deq_s_cq01h;
+  always_comb
+    for (int s = 0; s < S; s++) deq_s_cq01h[s] = !deq_k_cq01h[s * (R + 1)];
   always_comb
     for (int s = 0; s < S; s++)
       pay_en_cq01h[s] = deq_sel_cq01h[s] || arr_q_cq02h[s] || fl_q_cq02h[s];
@@ -221,19 +229,34 @@ module ooe_decq_pay #(
   assign head_adm_cq02h = ha_o_cq02h;
 
   // The fill (OA-624): lane (s, l) reads the entry slot s holds at
-  // position l, a Q:1 AND-OR from flops, one generate block a lane.
+  // position l, a Q:1 AND-OR from flops, one generate block a lane. The
+  // owners, positions and busy bits it decodes are this slice's own copy
+  // (OI-396), loaded at ooe_decq's edges: the owners with the payloads
+  // (pl_en, sgv), the positions and busy bits on ooe_decq's pb_en, from
+  // this slice's flops of the same terms, and reset with ooe_decq's.
   logic [S*R*Q-1:0] fm_cq02h;
-  for (genvar ge = 0; ge < Q; ge++) begin : g_fm
-    logic [LS-1:0] fo_cq02h;
-    logic [LD-1:0] fp_cq02h;
-    assign fo_cq02h = ~fown_n_cq02h[ge * LS +: LS];
-    assign fp_cq02h = ~fpb_n_cq02h[ge * LD +: LD];
-    for (genvar gk = 0; gk < S * R; gk++) begin : g_k
-      assign fm_cq02h[gk * Q + ge] = FF && !fpb_n_cq02h[Q * LD + ge] && 32'(fo_cq02h) == gk / R &&
-                                     32'(fp_cq02h) == gk % R;
-    end
-  end
   if (FF) begin : g_fill
+    logic [S-1:0]      tkv_cq02h;
+    logic              fpb_en_cq01h;
+    logic [Q*LS-1:0]   fo_cq02h;
+    logic [Q*LD+Q-1:0] fpb_cq02h;
+    assign fpb_en_cq01h = sgv_cq02h || enq_en_cq01h || |tkv_cq02h || |fl_q_cq02h;
+    always_ff @(posedge ooe_core_clk) begin
+      if (rst_r01h) tkv_cq02h <= '0;
+      else          tkv_cq02h <= deq_s_cq01h;
+    end
+    always_ff @(posedge ooe_core_clk)
+      if (pl_en_cq01h) fo_cq02h <= fo_nx_cq02h;
+    always_ff @(posedge ooe_core_clk) begin
+      if (rst_r01h) fpb_cq02h <= '0;
+      else if (fpb_en_cq01h) fpb_cq02h <= fpb_nx_cq02h;
+    end
+    for (genvar ge = 0; ge < Q; ge++) begin : g_fm
+      for (genvar gk = 0; gk < S * R; gk++) begin : g_k
+        assign fm_cq02h[gk * Q + ge] = fpb_cq02h[Q * LD + ge] && 32'(fo_cq02h[ge * LS +: LS]) == gk / R &&
+                                       32'(fpb_cq02h[ge * LD +: LD]) == gk % R;
+      end
+    end
     for (genvar gk = 0; gk < S * R; gk++) begin : g_k
       logic [B-1:0] fa_cq02h;
       always_comb begin
@@ -243,6 +266,7 @@ module ooe_decq_pay #(
       assign fill_cq02h[gk * B +: B] = fa_cq02h;
     end
   end else begin : g_nofill
+    assign fm_cq02h   = '0;
     assign fill_cq02h = '0;
   end
 
@@ -266,9 +290,6 @@ module ooe_decq_pay #(
   // No take from a slot while its flush is registered (ooe_decq's assertion
   // of the same name, on this slice's own flops: the CCV-L23 loop
   // u_dqpl/u_dqpf.flush_cq01h -> u_rob0 rests on it, OA 671).
-  logic [S-1:0] deq_s_cq01h;
-  always_comb
-    for (int s = 0; s < S; s++) deq_s_cq01h[s] = !deq_k_cq01h[s * (R + 1)];
   `CCV_ASSERT(no_deq_while_flushing, (deq_s_cq01h & fl_q_cq02h) == '0)
   `CCV_ASSERT_KNOWN(enq_v_known, enq_v_cq01h)
   `CCV_ASSERT_KNOWN(deq_sel_known, deq_sel_cq01h)

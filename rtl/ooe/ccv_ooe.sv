@@ -234,8 +234,8 @@ module ccv_ooe (
   logic [203:0] decq_xsgf_cq02h;
   logic [63:0] decq_xcoh_cq02h;
   logic [39:0] decq_xtko_cq02h;
-  logic [29:0] decq_fown_n_cq02h;
-  logic [59:0] decq_fpb_n_cq02h;
+  logic [29:0] decq_fo_nx_cq03h;
+  logic [59:0] decq_fpb_nx_cq03h;
   logic [11:0] slot_st_cq02h;
   logic [3:0] ratmap_mpw_cq02h;   // OA 604
   logic ratmap_mpa_cq02h;
@@ -599,8 +599,8 @@ module ccv_ooe (
     .xsgf_cq02h(decq_xsgf_cq02h),
     .xcoh_cq02h(decq_xcoh_cq02h),
     .xtko_cq02h(decq_xtko_cq02h),
-    .fown_n_cq02h(decq_fown_n_cq02h),
-    .fpb_n_cq02h(decq_fpb_n_cq02h)
+    .fo_nx_cq02h(decq_fo_nx_cq03h),
+    .fpb_nx_cq02h(decq_fpb_nx_cq03h)
   );
 
   // The payload's two slices (OA 670, (C')), field-aligned: the low 89
@@ -636,8 +636,8 @@ module ccv_ooe (
     .sgf_cq02h(decq_xsgf_cq02h[101:0]),
     .coh_cq02h(decq_xcoh_cq02h[31:0]),
     .tko_cq02h(decq_xtko_cq02h[19:0]),
-    .fown_n_cq02h(decq_fown_n_cq02h),
-    .fpb_n_cq02h(decq_fpb_n_cq02h),
+    .fo_nx_cq02h(decq_fo_nx_cq03h),
+    .fpb_nx_cq02h(decq_fpb_nx_cq03h),
     .head_pay_cq02h({decq_head_pay_cq02h[1663:1575], decq_head_pay_cq02h[1558:1470], decq_head_pay_cq02h[1453:1365], decq_head_pay_cq02h[1348:1260],
       decq_head_pay_cq02h[1243:1155], decq_head_pay_cq02h[1138:1050], decq_head_pay_cq02h[1033:945], decq_head_pay_cq02h[928:840],
       decq_head_pay_cq02h[823:735], decq_head_pay_cq02h[718:630], decq_head_pay_cq02h[613:525], decq_head_pay_cq02h[508:420],
@@ -679,8 +679,8 @@ module ccv_ooe (
     .sgf_cq02h(decq_xsgf_cq02h[203:102]),
     .coh_cq02h(decq_xcoh_cq02h[63:32]),
     .tko_cq02h(decq_xtko_cq02h[39:20]),
-    .fown_n_cq02h(decq_fown_n_cq02h),
-    .fpb_n_cq02h(decq_fpb_n_cq02h),
+    .fo_nx_cq02h(decq_fo_nx_cq03h),
+    .fpb_nx_cq02h(decq_fpb_nx_cq03h),
     .head_pay_cq02h({decq_head_pay_cq02h[1679:1664], decq_head_pay_cq02h[1574:1559], decq_head_pay_cq02h[1469:1454], decq_head_pay_cq02h[1364:1349],
       decq_head_pay_cq02h[1259:1244], decq_head_pay_cq02h[1154:1139], decq_head_pay_cq02h[1049:1034], decq_head_pay_cq02h[944:929],
       decq_head_pay_cq02h[839:824], decq_head_pay_cq02h[734:719], decq_head_pay_cq02h[629:614], decq_head_pay_cq02h[524:509],

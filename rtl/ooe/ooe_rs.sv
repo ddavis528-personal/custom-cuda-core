@@ -880,7 +880,7 @@ module ooe_rs #(
   // Each port's ROB entry, one-hot: its slot's base rotated by its rank (a
   // mux of A rotations, wiring each), so no adder before the flop. tg
   // leaves rename's stage register (arrival 0.0, its required).
-  logic [P*TS-1:0] tst_cq02h;
+  (* keep *) logic [P*TS-1:0] tst_cq02h;   // kept apart from its copy tsc (NGD-7)
   logic [P*TS-1:0] tgi_cq01h;
   always_comb
     for (int p = 0; p < P; p++) begin
@@ -1034,7 +1034,8 @@ module ooe_rs #(
   `CCV_ASSERT(squash_no_grant, !sqd_en_cq02h || (gnt_cq01h & sqdn_cq02h) == '0)
   // ooe_wake's: every entry a squash freed, registered on the frees' leads
   // (sq_en's and the decode's, the cycle before, as one flop, sqfl) and
-  // cleared at the edge after (sqfc).
+  // cleared at the edge after, only when it holds a free (snz; CG-3: a
+  // lead that frees nothing no longer clocks the clear).
   (* keep *) logic sqfl_cq01h;
   // sq_e two edges on, for sqfl: the decode's free is its register's, a
   // cycle after sqd_en.
@@ -1048,19 +1049,19 @@ module ooe_rs #(
       sqeb_cq00h <= sqea_cq00h;
     end
   end
-  logic            sqfc_cq02h;
+  logic            snz_cq02h;
   (* keep *) logic [N-1:0] sqfo_cq02h;
   always_ff @(posedge ooe_core_clk) begin
     if (rst_r01h) begin
       sqfl_cq01h <= 1'b0;
-      sqfc_cq02h <= 1'b0;
+      snz_cq02h  <= 1'b0;
     end else begin
       sqfl_cq01h <= sq_l_cq00h | sqeb_cq00h;
-      sqfc_cq02h <= sqfl_cq01h;
+      snz_cq02h  <= sqfl_cq01h && (sqf_cq01h | sqd_cq02h) != '0;
     end
   end
   logic sqfo_en_cq02h;
-  assign sqfo_en_cq02h = sqfl_cq01h | sqfc_cq02h;
+  assign sqfo_en_cq02h = sqfl_cq01h | snz_cq02h;
   always_ff @(posedge ooe_core_clk) begin
     if (rst_r01h)           sqfo_cq02h <= '0;
     else if (sqfo_en_cq02h) sqfo_cq02h <= (sqf_cq01h | sqd_cq02h) & {N{sqfl_cq01h}};

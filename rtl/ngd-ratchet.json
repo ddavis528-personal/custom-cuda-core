@@ -37,14 +37,10 @@
       "NGD-3 cm_tag_cq02h": 27.85,
       "NGD-3 fl_m_cq02h": 29.35
     },
-    "ooe_rs": {
-      "NGD-1": 27.05
-    },
     "ooe_sched": {
       "NGD-3 block_cq03h": 27.4,
       "NGD-3 busy_cq03h": 25.85,
       "NGD-3 older_m_cq03h": 25.45,
-      "NGD-3 sdep_cq03h": 25.85,
       "NGD-3 sslot_cq03h": 28.25,
       "NGD-3 wake_cq02h": 26.55
     }
