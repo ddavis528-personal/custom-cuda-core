@@ -12,8 +12,8 @@
 // bits, its warp binary and one-hot), the command and kill captures, a
 // direction-0 place table (a valid and a place per warp, its own copy of
 // pca_eng's map) and a dead mask (its own copy). It drives every RF's write
-// port, fet_pca_mig's credit, div_in to pca_eng and two busy flops for
-// pca_eng's kill ack.
+// port, fet_pca_mig's credit and div_in to pca_eng; pca_eng mirrors the
+// command and kill captures itself, so no busy flop goes there (PI-26).
 //
 // Timing, in the state's cycles: its valid leads at L-1 (stage 00), its
 // payload lands at L (01) and is captured at L's edge (02). In L+1 the

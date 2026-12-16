@@ -68,7 +68,10 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
     if (dead_ || acked_epoch_ || kill_pending_ || ue_stop_ || busy() || en_)
       fail(t, "state not at its reset value in the first cycle");
   }
-  const bool inputs = in.kill_valid || in.kill || in.cmd || in.row || in.div;
+  // A CSR write of ERR_CTRL's threshold lands like an input: ccv_common_err
+  // is ungated, and its ce_alert reaches the enable's D (the error term).
+  const bool csr = cfg_.thr_write_at && t == cfg_.thr_write_at;
+  const bool inputs = in.kill_valid || in.kill || in.cmd || in.row || in.div || csr;
   const bool idle_in = !busy() && !inputs;
 
   // kill_valid at K (PI-26): the RTL decides each output a cycle before it
@@ -841,12 +844,16 @@ void Core::alerts(uint64_t t) {
     ce_count_ += ce_pipe_.front().second;
     ce_pipe_.pop_front();
   }
-  alert_cand_ = cfg_.ce_threshold && ce_count_ >= cfg_.ce_threshold;
+  const unsigned thr = cfg_.thr_write_at && t >= cfg_.thr_write_at ? cfg_.thr_write : cfg_.ce_threshold;
+  alert_cand_ = thr && ce_count_ >= thr;
 }
 
 void Core::errs(uint64_t, const In &in, Out &out) {
-  // A change of the level is a message, ue 0 and warp_id 0 (F5).
-  if (alert_ != alert_sent_ && !out.err && in.err_can) {
+  // A change of the level is a message, ue 0 and warp_id 0 (F5), once
+  // the change has stood kAlertHold cycles, so the receiver's wake leads it
+  // (the wake contract). A ue done's message this cycle carried the level.
+  alert_run_ = alert_ != alert_sent_ ? alert_run_ + 1 : 0;
+  if (alert_run_ >= kAlertHold && !out.err && in.err_can) {
     out.err = Err{false, alert_, 0};
     alert_sent_ = alert_;
   }

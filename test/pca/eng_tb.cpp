@@ -199,13 +199,14 @@ struct Bench {
   std::map<uint64_t, RowMsg> snd_pay;
   std::map<uint64_t, Bits> fsnd_pay;
   // The wakes (pca-spec, Wakes). RAU's wake to PCA (rau_pca_mig's), by RTL
-  // cycle; and each of pca_rcu_mig's and pca_fet_mig's receivers as
+  // cycle; and each of pca_rcu_mig's, pca_fet_mig's, pca_rau_mig_done's
+  // and pca_cru_err's receivers as
   // ccv_common_clk keeps it when it is always quiesced: gated in cycle T
   // when its channel's wake came in none of T - 6 to T - 1 (a wake in T
   // opens T + 1 through T + kWakeLat + 2), with ccv_common_chk_wake's
   // obligation on top, kept here bit for bit. A valid while the
   // obligation is owed is a mismatch. From the cycle after reset, as if
-  // the reset had woken both receivers.
+  // the reset had woken every receiver.
   static constexpr unsigned kLat = ccv::kWakeLat, kOpen = ccv::kWakeLat + 2;
   std::set<uint64_t> cw;
   struct Rx {
@@ -213,7 +214,7 @@ struct Bench {
     bool gated_q = false, owed_q = false, woken_q = false;
     unsigned age_q = 0, run_q = kLat;
   };
-  std::array<Rx, 2> rx{};
+  std::array<Rx, 4> rx{};
   bool rx_on = false;
   unsigned nwk = 0;   // valids checked against their channel's wake
   unsigned nlapse = 0;   // RAU wake cycles that lapsed with no command
@@ -333,6 +334,8 @@ struct Bench {
     if (rx_on) {
       wakeChk(rx[0], dut->mowk_cp03h, dut->mov_cp03h, "pca_rcu_mig wake lead");
       wakeChk(rx[1], dut->fowk_cp03h, dut->fov_cp03h, "pca_fet_mig wake lead");
+      wakeChk(rx[2], dut->dowk_cp03h, dut->dov_cp03h, "pca_rau_mig_done wake lead");
+      wakeChk(rx[3], dut->eowk_cp03h, dut->eov_cp03h, "pca_cru_err wake lead");
     }
     if (t0 >= 0 && int64_t(cyc) >= t0) check(uint64_t(int64_t(cyc) - t0));
     dut->pca_core_clk = 1;

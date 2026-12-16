@@ -136,6 +136,8 @@ module fv_eng #(
     .cw_cp00h     (rwk),
     .mowk_cp03h   (),
     .fowk_cp03h   (),
+    .dowk_cp03h   (),
+    .eowk_cp03h   (),
     .ece_cp03h    (ece),
     .eue_cp03h    (eue),
     .dinv_cp01h   (dinv),

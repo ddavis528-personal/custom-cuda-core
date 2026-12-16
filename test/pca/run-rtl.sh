@@ -37,7 +37,11 @@
 #       CCV_MUT_ENG_DONE_ORDER (demotions' dones ahead of restores'): the
 #       bench must report a mismatch first, on some trace; with
 #       CCV_MUT_ENG_ERR_NO_UE (a ue done's pca_cru_err without its ue bit)
-#       and CCV_MUT_ENG_ALERT_STALE (ce_alert's level sent a cycle late).
+#       CCV_MUT_ENG_ALERT_STALE (the level last sent, not ce_alert's),
+#       CCV_MUT_ENG_ALERT_NO_HOLD (an alert-only change sent without its
+#       hold), CCV_MUT_ENG_DWAKE_NO_MAP (the map's term dropped from the
+#       dones' wake) and CCV_MUT_ENG_EWAKE_NO_ALERT (the alert's term
+#       dropped from cru_err's; rr_csr changes ce_alert with PCA idle).
 #     Step 3b-1, the done channel (pca_rau_done): each restore's and each
 #     demotion's done, its warp, direction and cycle, against the model's
 #     'O' records (Config::r11: a demotion closed in its row-16 write
@@ -47,7 +51,9 @@
 #     The wakes: RAU's wake a level held from its lead through each
 #     command, with lapses that bring no command (re:PI-24); each
 #     outbound channel's receiver kept always quiesced, with
-#     ccv_common_chk_wake's obligation: a valid while it is owed fails.
+#     ccv_common_chk_wake's obligation: a valid while it is owed fails;
+#     all four of PCA's outbound channels: rcu_mig, fet_mig, rau_mig_done
+#     and cru_err.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 B=build/pca-rtl; mkdir -p "$B"
@@ -153,7 +159,8 @@ fi
 for m in CCV_MUT_ENG_NO_BUSY CCV_MUT_ENG_Q2_LATE CCV_MUT_ENG_Q2_EARLY CCV_MUT_ENG_CREDIT_AT_LAND \
          CCV_MUT_ENG_SYN_BANK CCV_MUT_ENG_ECC_FIX_LATE CCV_MUT_ENG_WAKE_LATE CCV_MUT_ENG_WAKE_NO_SKID \
          CCV_MUT_ENG_DIV_LATE CCV_MUT_ENG_DONE_ORDER CCV_MUT_ENG_ERR_NO_UE CCV_MUT_ENG_ALERT_STALE \
-         CCV_MUT_ENG_KILL_EARLY_ACK CCV_MUT_ENG_KILL_SENDS_DEAD CCV_MUT_ENG_KILL_NO_RESTART; do
+         CCV_MUT_ENG_KILL_EARLY_ACK CCV_MUT_ENG_KILL_SENDS_DEAD CCV_MUT_ENG_KILL_NO_RESTART \
+         CCV_MUT_ENG_DWAKE_NO_MAP CCV_MUT_ENG_EWAKE_NO_ALERT CCV_MUT_ENG_ALERT_NO_HOLD; do
   caught=""
   if test/pca/cg-build.sh $u "$B/$u.$m" "$m" >"$B/$u.$m.build.log" 2>&1; then
     for f in "$R"/*.trace "$RK"/*.trace; do
