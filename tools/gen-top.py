@@ -1078,6 +1078,11 @@ def gen_top(d, binst, chans, cinst, ninst, common, ports, reuse=()):
     return "\n".join(L) + "\n"
 
 
+def pins(common):
+    """The core's own pins: a broadcast no block reads, marked pin (PF-66)."""
+    return [n for n, _, _, f in common if f.get("kind") == "broadcast" and f.get("pin")]
+
+
 def gen_tb(d, binst, chans, common):
     NB = len(binst)
     cw = {n: w for n, _, w, _ in common}
@@ -1095,6 +1100,9 @@ def gen_tb(d, binst, chans, common):
     L.append("  logic csr_credit;")
     conns = [".core_clk(core_clk)", ".rst_n(rst_n)", ".csr_valid(1'b0)", ".csr_req('0)",
              ".csr_rsp(csr_rsp)", ".csr_credit(csr_credit)"]
+    for n in pins(common):              # the core's own pins (PF-66), read by nothing
+        L.append("  logic %s%s;" % (rng(cw[n]), n))
+        conns.append(".%s(%s)" % (n, n))
     tr = []
     phantom = None
     for c in ext:
@@ -1394,9 +1402,12 @@ def gen_tb_hosted(chans, common):
     L.append("  /* verilator lint_off UNUSEDSIGNAL */")
     L.append("  logic %scsr_rsp;" % rng(cw["csr_rsp"]))
     L.append("  logic csr_credit;")
+    for n in pins(common):              # the core's own pins (PF-66)
+        L.append("  logic %s%s;" % (rng(cw[n]), n))
     L.append("  /* verilator lint_on UNUSEDSIGNAL */")
     conns = [".core_clk(core_clk)", ".rst_n(rst_n)", ".csr_valid(1'b0)", ".csr_req('0)",
              ".csr_rsp(csr_rsp)", ".csr_credit(csr_credit)"]
+    conns += [".%s(%s)" % (n, n) for n in pins(common)]
     ncommon = len(conns)                 # tb_ext takes the channels after these
     econns = [".core_clk(core_clk)", ".rst_n(rst_n)"]
     tr, etr = [], []
