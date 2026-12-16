@@ -20,6 +20,7 @@ Tiered 2026-12-15 (IN-35). Updated 2026-12-15.
 - (see git status; gate logs in /root/ccv-logs/job-gate-push-*.log)
 
 ## Open work (most urgent first)
+- OA 669 (re OI-390, IN-70 300k cap): (A) ooe_rspay per class (stages + pq/lq/hq + write AND-OR, steered by ooe_rs's lgp kept copy; tq stays) + (C) ooe_decq_pay (array, sp, head read; own steering from parent-wired enq + decq flop exports); not (B) unless (A) leaves ooe_rs >240k. No added cycle, S1 0 structural; OI reports unit counts before building. Notice sent to OI.
 - OA 668 (SW route rev 3): Re row for TI-794 and the other nine routed rows, pointing to OA 664-666 and doc rev 419. Answered, no notice.
 - OA 667 (re OI-382): ooe_sched SC 2 interim caps busy 25.85, wake 26.55 (OA 660 caps in INTERIM_BASELINE's +0.05 form, not a rise); IN sets INTERIM_BASELINE, OI the ratchet. Notices to OI and IN.
 - OA 665 (re AR-516, TI-795/796/797, WA 168-171): TI-797 ruled SYU release (as OA 664). OOE: two retire-report kinds, per-warp WAIT kind on demotion status (threshold 128), resume PC = wait's own PC, nothing at issue. In the OOE doc (wait paragraph after the barrier-release one); rev 419 amended it to IS rev 220 / O-97: relative unsigned 32-bit %clock count, CRU adds its counter, rs=0 sends no wait, re-execution after demotion restarts the count (5.12 allows a later wake). Settled.
@@ -30,7 +31,7 @@ Tiered 2026-12-15 (IN-35). Updated 2026-12-15.
 - Latest rulings OA 630-662: OA/rulings-log.md (top).
 
 ## Register bookmarks (revs read through)
-Conventions 24, OA 669 (OA 435-669 are OA's own writes), MA 555 (tab 1f971016-3f72), DI 275 (tab 1ea5d5b3-6e9c), MI 221 (tab c1311541-4219), AR 524, OI 578, TI 799, IS 220, CP 169, DA 145, RA 214 (tab 9851686b-2b0a), RI 143 (tab 8e4547bc-c469), WA 171 (tab c7e32865-f040), WI 117 (tab a6f35a42-72ad), PI 53, SW 31 (tab 8e904ad0-1626), IN 37 (tab a6dde2ca-33a6). OOE doc rev 419 (rev 419: wait para to relative u32 count, IS rev 220; rev 418: PF-63/64 wait para, OA 665; rev 417: (g) squash para, OA 631-637; rev 416: barrier arrive = release para, O-95; rev 415: decq entry para, OA 622; rev 414: held drain resume_pc para, OA 620; rev 413: idle-R rule bullet after the sparing one, RA 202 (2) K form of OA 590; rev 412: OA 605/607-614 bullet 'Restores, kills and the safe beat's sparing' in the RAU contract list).
+Conventions 24, OA 670 (OA 435-670 are OA's own writes), MA 555 (tab 1f971016-3f72), DI 275 (tab 1ea5d5b3-6e9c), MI 221 (tab c1311541-4219), AR 524, OI 586, TI 799, IS 220, CP 169, DA 145, RA 214 (tab 9851686b-2b0a), RI 143 (tab 8e4547bc-c469), WA 171 (tab c7e32865-f040), WI 117 (tab a6f35a42-72ad), PI 53, SW 31 (tab 8e904ad0-1626), IN 56 (tab a6dde2ca-33a6). OOE doc rev 419 (rev 419: wait para to relative u32 count, IS rev 220; rev 418: PF-63/64 wait para, OA 665; rev 417: (g) squash para, OA 631-637; rev 416: barrier arrive = release para, O-95; rev 415: decq entry para, OA 622; rev 414: held drain resume_pc para, OA 620; rev 413: idle-R rule bullet after the sparing one, RA 202 (2) K form of OA 590; rev 412: OA 605/607-614 bullet 'Restores, kills and the safe beat's sparing' in the RAU contract list).
 
 ## Index
 - OA/rules.md: the full working rules and ownership (read when unsure who rules).
