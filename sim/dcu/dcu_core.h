@@ -553,6 +553,8 @@ private:
     uint64_t r0 = 0;      ///< FillW with a dirty victim: its first ready, the DI-106 bound's start
     bool unb = false;     ///< FillW: held, it waited on a term DI-37 leaves to the channel (a writeback buffer, an older store)
     bool late = false;    ///< FillW: a late answer held its bank while it waited (no DCU-local bound; MA rev 403)
+    unsigned ylds = 0;    ///< FillW/EvictR, held: cycles it yielded to the park's hold or go (MA rev 577: one hold and its go)
+  unsigned fhqs = 0;    ///< FillW, aged: cycles it dropped the park's want (MA rev 577: the parked re-read yields once per aged fill)
   };
   std::vector<uint64_t> bfree_;            ///< the first cycle each bank is free
   /// MA rev 462-463: the cycles a bank's park re-read may go (its free bit

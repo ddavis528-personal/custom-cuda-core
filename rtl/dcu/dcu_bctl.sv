@@ -961,7 +961,9 @@ module dcu_bctl #(
   logic            oq_q_cc04h;
   logic [WI-1:0]   orid_q_cc04h;
   logic [WSL-1:0]  oslot_q_cc04h;
-  logic            av_q_cc04h, alate_q_cc04h, aage_q_cc04h;
+  logic            aage_q_cc04h;
+  (* keep *) logic av_q_cc04h, alate_q_cc04h;     // {av, alate} for the outputs only (NGD-7)
+  (* keep *) logic avz_q_cc04h, alatez_q_cc04h;   // {av, alate}'s copies for the logic inside (NGD-7)
   logic            gta_q_cc04h;     // the waiter's grant was the aged head's (ta)
   // The waiter's deadline beside its fields, and the answer's age a cycle
   // after its access (DI-149).
@@ -1072,7 +1074,7 @@ module dcu_bctl #(
   // (MA rev 575): its parked answer would re-read a line the store wrote. The
   // window is address-free, from flops only: a superset of the same line.
   logic hz_cc04h;
-  assign hz_cc04h = (gq_q_cc04h && !gwk_q_cc04h) || gr_q_cc04h || oq_q_cc04h || (av_q_cc04h && alate_q_cc04h);
+  assign hz_cc04h = (gq_q_cc04h && !gwk_q_cc04h) || gr_q_cc04h || oq_q_cc04h || (avz_q_cc04h && alatez_q_cc04h);
   logic kb_cc04h;                     // the waiter may go as far as the store's book goes
   assign kb_cc04h = !kw_cc04h || (bkq_q_cc04h && (POS || !pold_cc04h) && (SNH || !hz_cc04h));
   assign wv_cc04h = (qne_cc04h ? !hsk_cc04h && !hnw_q_cc04h : pq_q_cc04h ? !ps_q_cc04h : lh_cc04h) &&
@@ -1523,6 +1525,7 @@ module dcu_bctl #(
       arid_q_cc04h  <= oq_q_cc04h ? orid_q_cc04h : rid_q_cc04h;
       aslot_q_cc04h <= oq_q_cc04h ? oslot_q_cc04h : slot_q_cc04h;
       alate_q_cc04h <= oq_q_cc04h;
+      alatez_q_cc04h <= oq_q_cc04h;
       aage_q_cc04h  <= oq_q_cc04h && oage_q_cc04h;
     end
   end
@@ -1883,13 +1886,14 @@ module dcu_bctl #(
   logic ow_en_cc04h;
   assign ow_en_cc04h = rst_r01h || |ow_q_cc04h || er_q_cc04h || gq_q_cc04h ||
                      wn_q_cc04h || (d3v_q_cc04h && d3p_q_cc04h) || rg2_q_cc04h ||
-                     oq_q_cc04h || av_q_cc04h || v_cc03h || sal_q_cc04h || sav_q_cc04h || hl_q_cc04h;
+                     oq_q_cc04h || avz_q_cc04h || v_cc03h || sal_q_cc04h || sav_q_cc04h || hl_q_cc04h;
   always_ff @(posedge dcu_core_clk) begin
     if (ow_en_cc04h) begin
       if (rst_r01h) begin
         ow_q_cc04h <= '0;
         er_q_cc04h <= 1'b0;
         av_q_cc04h <= 1'b0;
+        avz_q_cc04h <= 1'b0;
         sal_q_cc04h <= 1'b0;
         sav_q_cc04h <= 1'b0;
         sal_p_q_cc04h <= 1'b0;
@@ -1904,6 +1908,7 @@ module dcu_bctl #(
         ow_q_cc04h <= ow_nx_cc04h;
         er_q_cc04h <= er_nx_cc04h;
         av_q_cc04h <= av_nx_cc04h;
+        avz_q_cc04h <= av_nx_cc04h;
       end
     end
   end
@@ -1957,7 +1962,7 @@ module dcu_bctl #(
   `CCV_ASSERT(bctl_answer_lead, avl_q_cc04h == (oq_q_cc04h || wn_q_cc04h) &&
               aown_q_cc04h == wn_q_cc04h && (!wn_q_cc04h || aoslot_q_cc04h == slot_q_cc04h))
   `CCV_ASSERT(bctl_ow_gated, ow_en_cc04h || (ow_nx_cc04h == ow_q_cc04h &&
-              er_nx_cc04h == er_q_cc04h && av_nx_cc04h == av_q_cc04h))
+              er_nx_cc04h == er_q_cc04h && av_nx_cc04h == avz_q_cc04h))
   logic [1:0] cz_cc04h;                // a new waiter's cause
   assign cz_cc04h = d3p_q_cc04h ? owhy_cc04h : 2'd3;
 

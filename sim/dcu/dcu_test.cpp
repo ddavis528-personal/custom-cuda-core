@@ -1938,6 +1938,53 @@ int main(int argc, char **argv) {
       EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
     });
 
+  // MA rev 577 (b), fhq: an aged fill drops the park's want (no hold, no
+  // go), so it yields at most the hold and go decided before it aged. Bank
+  // 0's lookups lose for three cycles with no response credit (the park
+  // cap off, so seven answers park) while a clean miss's fill lands; one
+  // credit comes back as the fill ages, so the parked answers want the bank
+  // and most of their gos find no slot. fill-aged-nohold, the control,
+  // keeps the want: the fill waits behind the holds and DI-37's CHECK
+  // refuses it. fhq-off keeps the want and the yield CHECK, which refuses.
+  for (const char *mode : {"", "dcu-fill-aged-nohold", "dcu-fhq-off"})
+    test(*mode ? std::string(mode + 4).append("-control").c_str() : "fill-aged-yield", [&] {
+      Config c = cfg(9);
+      c.ways = 1;
+      c.park_want = 1;
+      c.park_bank = 0;
+      c.brk = mode;
+      Bench b(c);
+      std::vector<uint64_t> hot;
+      for (unsigned i = 1; hot.size() != 8; ++i)
+        if ((i * 8) % c.sets != (0x6000 / kLineBytes) % c.sets) hot.push_back(bank0(i));
+      for (uint64_t pa : hot) warm(b, pa);
+      b.yield = true;
+      b.reqs[b.t] = {rd(0, 2, 0x6000)};   // a clean miss: no victim read
+      b.run(b.t + 4);
+      const uint64_t F = b.mlc.back().first + b.mlc_lat;
+      unsigned id = 10;
+      for (uint64_t d = 0; d != 3; ++d)
+        for (unsigned s = 0; s != kSlots; ++s, ++id) b.reqs[F - 12 + d].push_back(rd(s, id, hot[(s + d) % 8]));
+      b.run(F - 12);
+      b.cred = 0;
+      b.run(F + ccv::prov::kDcuFillAge + 3);
+      b.cred = 1;
+      b.run(F + 60);
+      b.cred = 8;
+      b.run(F + 200);
+      if (*mode) {
+        EXPECT(refused(b, std::string(mode) == "dcu-fhq-off" ? "MA rev 577" : "DI-37"), "the control is refused");
+        return;
+      }
+      EXPECT(b.h.bins["dcu_want_fhq"] >= 1 && b.h.bins["dcu_fill_aged_yield"] >= 1, "fhq %llu, aged yields %llu",
+             (unsigned long long)b.h.bins["dcu_want_fhq"], (unsigned long long)b.h.bins["dcu_fill_aged_yield"]);
+      EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+      std::printf("  fill-aged-yield: parked %llu, aged yields %llu (max %llu a fill), want drops %llu (max %llu a fill)\n",
+                  (unsigned long long)b.h.bins["dcu_rsp_parked"], (unsigned long long)b.h.bins["dcu_fill_aged_yield"],
+                  (unsigned long long)b.h.peaks["dcu_fill_aged_yield_max"], (unsigned long long)b.h.bins["dcu_want_fhq"],
+                  (unsigned long long)b.h.peaks["dcu_want_fhq_max"]);
+    });
+
   // The response park (MA-66, MA rev 406): a bank's late answer that finds
   // every slot taken by contracted answers moves to the park and frees its
   // bank; without a park, or under dcu-no-park, it holds its bank. Slots 0

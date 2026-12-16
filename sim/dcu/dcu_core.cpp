@@ -1709,6 +1709,16 @@ void Core::schedule() {
         if (!in.empty()) h_.hit("dcu_park_hold_lost", in.size());
         if (mp) h_.hit("dcu_park_hold_mispredict");
       }
+      // MA rev 577: a held fill yields to the park's hold or go only for a
+      // want decided before it aged (fhq, parkFree): one hold and its go.
+      // CHECK it; fill-aged-nohold, the control, must break DI-37's bound.
+      if ((took || hold) && hf != bq_[b].size()) {
+        h_.hit("dcu_fill_aged_yield");
+        h_.peak("dcu_fill_aged_yield_max", bq_[b][hf].ylds + 1);
+        if (++bq_[b][hf].ylds > 2 && c_.brk != "dcu-fill-aged-nohold")
+          h_.fail(fmt("dcu: a held fill buffer %llu yielded to the park's re-read %u cycles (MA rev 577: one hold and its go)",
+                      (unsigned long long)bq_[b][hf].fb, bq_[b][hf].ylds));
+      }
     }
     if (took || hold) {
     } else if ((bfree_[b] <= now_ && !next_booked) || (both && win != in.size())) {
@@ -1723,7 +1733,7 @@ void Core::schedule() {
         // the read (ready, 2 on), without waiting K again.
         if (a.k == Acc::EvictR)
           for (Acc &x : bq_[b])
-            if (x.k == Acc::FillW && x.fb == a.fb) x.vheld = true;
+            if (x.k == Acc::FillW && x.fb == a.fb) { x.vheld = true; x.ylds = a.ylds; }
       } else if (!c_.park_free && !c_.park_want && parkReread(b)) {
         if (!in.empty()) h_.hit("dcu_park_reread_block");
       } else if ((rr != bq_[b].size() && !(c_.brk == "dcu-reread-yields" && (aged || win != in.size()))) ||
@@ -1892,6 +1902,19 @@ void Core::parkFree(unsigned b, bool claimed) {
     if (!parkWant(b)) return;
     if (go_[b].count(now_ + 1)) {   // a go last cycle (dcu_rarb, DI-146): none now, no hold
       h_.hit("dcu_want_go_prev");
+      return;
+    }
+    // MA rev 577 (fhq): an aged fill (bctl's fill-hold flops) drops the
+    // want: no hold, no go, so a fill yields at most the hold and go decided
+    // before it aged, and the parked re-read yields once per aged fill,
+    // while that fill waits (DI-37's bound). dcu-fhq-off, a control, keeps
+    // the want, and the yield CHECK in schedule() must refuse it.
+    Acc *fhq = nullptr;
+    for (Acc &x : bq_[b])
+      if (!fhq && x.k == Acc::FillW && now_ >= x.ready + (x.vheld ? 0 : kFillHold)) fhq = &x;
+    if (fhq && c_.brk != "dcu-fill-aged-nohold" && c_.brk != "dcu-fhq-off") {
+      h_.hit("dcu_want_fhq");
+      h_.peak("dcu_want_fhq_max", ++fhq->fhqs);
       return;
     }
     hold_[b].insert(now_ + 1);
