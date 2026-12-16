@@ -16,7 +16,7 @@ approved). Wake only on notices or Daniel.
 - Merge only a SWEEP-n source commit, or a peer's pushed branch that bears
   on WI's work, with a merge commit. Newest: SWEEP aa073be25; TI's
   25383a7e1 (ccr-183cc441-doowtf, TI-818's 6-bit CSR word).
-- Register: WI tab rev 137; last minted WI row WI-77 (next WI-78).
+- Register: WI tab rev 138; last minted WI row WI-78 (next WI-79).
   Bookmarks: WA 191, RAU tab 189, TI 809, PI 65 (rest as in Next item 4).
 - A container restart kills a running gate: gate-wait exit 4, then rerun
   gate-push with CCV_RESUME=1. The gate's abc run can leave cecmiter.aig in
@@ -29,10 +29,11 @@ approved). Wake only on notices or Daniel.
 - WI/history.md: Earlier, Older, Register state (grep only).
 
 ## Next, in order (newest first)
-- WI-77 (rev 137, IN notified): gate-scope maps sim/rau/ without rau_rtl, so
-  a rau_ctx-only change skips run-rtl.sh. Until IN maps sim/rau/rtl-wip/,
-  run the benches and every run-rtl.sh rau_ctx control by hand before push.
-- rau_ctx step 119 (c25e30a1d, unpushed): gate 24.9, map 26.7; top now
+- WI-77 fixed by IN (8e9417995, IN's branch; verified, WI-78 closed): it
+  reaches WI with the next SWEEP source. Until then a rau_ctx-only change
+  still skips rau_rtl: run the benches and every run-rtl.sh rau_ctx control
+  by hand before push.
+- rau_ctx step 119 (c25e30a1d, pushed in e72adac9c): gate 24.9, map 26.7; top now
   sy_want via dmd's timer side (dmdt). See WI/rtl-state.md.
 - WI-74 answered: WA rev 190 re:WI-74 set rau_ctx's port budgets
   (measured + ~0.5; out rf 14, others 12; drivers record out <= 25 - in in
