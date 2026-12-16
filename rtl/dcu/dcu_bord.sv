@@ -27,7 +27,10 @@
 //   06  G + 2  dcu_bstd's read of the entry (re, ra), whose rdata reaches
 //              dcu_bstm at G + 4
 //   04  W - 2  bh: the next access must stay free (the bank's accesses are
-//              two cycles long, so one at W - 1 would meet the write)
+//              two cycles long, so one at W - 1 would meet the write); bha,
+//              the write's {set, way} a cycle ahead of bwa, from which
+//              dcu_bctl flops the pin check (wck) to dcu_park for W - 1
+//              (MA rev 571 (4b): a keep-copied flop, at 0 into dcu_bctl)
 //   04  W - 1  bw and bwa: the booked write takes the next access, at this
 //              {set, way} (dcu_bctl's address and we flops; its wdata is
 //              dcu_bstm's flop); a UE of the merge read withholds the write
@@ -98,6 +101,7 @@ module dcu_bord #(
   output logic                   bk0_cc06h,
   output logic                   bk1_cc06h,
   output logic                   bh_cc06h,
+  output logic [WA-1:0]          bha_cc06h,
   output logic                   bw_cc06h,
   output logic [WA-1:0]          bwa_cc06h,
   // To dcu_bstd: the store read's entry, read at G + 2; an entry frees (the
@@ -246,6 +250,17 @@ module dcu_bord #(
       sw_q_cc06h  <= WAYS'(1) << hda_cc06h[WWY-1:0];
     end
   end
+  // bha: the same {set, way} a cycle earlier (wt[3], so seen at W - 2). The
+  // other booking, if one is live, writes now or next (wt[0], wt[1]: two
+  // bookings are two or more apart), and then the oldest is it, not this.
+  // The entry is filled by then (G + 2, and wt[3] is G + gap - 3, gap >= 5).
+  logic bha_en_cc06h;
+  assign bha_en_cc06h = wt_q_cc06h[3];
+  (* keep *) logic [WA-1:0] bha_q_cc06h;   // the output's
+  always_ff @(posedge dcu_core_clk) begin
+    if (bha_en_cc06h)
+      bha_q_cc06h <= ea_q_cc06h[hp_q_cc06h ^ (wt_q_cc06h[0] || wt_q_cc06h[1])];
+  end
   // Under wt's gate: each is a bit of wt a cycle on, so 0 whenever wt is.
   (* keep *) logic bh_q_cc06h, bw_q_cc06h, fe_q_cc06h;   // the outputs'
   (* keep *) logic bwi_q_cc06h;              // bw again, for the assertions
@@ -260,6 +275,7 @@ module dcu_bord #(
     end
   end
   assign bh_cc06h  = bh_q_cc06h;
+  assign bha_cc06h = bha_q_cc06h;
   assign bw_cc06h  = bw_q_cc06h;
   assign bwa_cc06h = bwa_q_cc06h;
   assign fe_cc06h  = fe_q_cc06h;

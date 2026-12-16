@@ -79,12 +79,6 @@
       "date": "2026-12-04",
       "why": "The req valids as they land on the abutted link (DI-26's precedent), and dcu_park's want and old bits and dcu_bctl's free bit from their flops: data into the go flop, never an enable (CG-5); about 9 NGD to the go flop (the tab's row, arrival 0)."
     },
-    "free_cc05h": {
-      "arrival": 0.0,
-      "by": "MA (DCU tab rev 212, port NGD budget rows: dcu_rarb inputs from ccv_miu_dcu_req's valids (wire); dcu_bctl and dcu_park go inputs)",
-      "date": "2026-12-04",
-      "why": "The req valids as they land on the abutted link (DI-26's precedent), and dcu_park's want and old bits and dcu_bctl's free bit from their flops: data into the go flop, never an enable (CG-5); about 9 NGD to the go flop (the tab's row, arrival 0)."
-    },
     "sv_cc06h": {
       "required": 0.0,
       "by": "MA (DCU tab rev 212, port NGD budget rows: dcu_cap, dcu_btag, dcu_bdat, dcu_rarb, dcu_rslot, dcu_fix, dcu_err outputs; dcu_rarb slot-guarantee level to ccv_dcu_miu)",

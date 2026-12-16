@@ -105,6 +105,7 @@ bool g_fnk = false;   // --control fixnokill (against dcu_bctl_fnk: the rewrite'
 bool g_old = false;   // --old: drive dcu_park's old bit (runs of its own: the seeded controls keep their stimulus)
 bool g_pos = false;   // --control park_old_stores (a label, against dcu_bctl_pos: park's old ignored, the model unchanged)
 bool g_khd0 = false;  // --control khd0 (a label, against dcu_bctl_khd0: khd tied to 0, the model unchanged)
+bool g_wcki = false;  // --control wckignored (a label, against dcu_bctl_wcki: wck tied to 0, the model unchanged)
 constexpr unsigned kWl = 41;
 
 template <typename W> void setBits(W &w, unsigned lsb, unsigned width, uint64_t v) {
@@ -360,6 +361,13 @@ struct Bench {
   std::deque<std::pair<uint64_t, unsigned>> bkw;   // G, sga
   bool bhN = false, bwN = false, bmueN = false;
   unsigned bwaN = 0;
+  // The booked write's pin check (MA rev 571 (4b)): dcu_bord's bha at W - 2
+  // (random between bookings: dcu_bctl takes it only at bh), dcu_bctl's wck
+  // at W - 1, dcu_park's wpin from pinM at W. A store read is held while
+  // its line is pinned, so the bench never pins a write's own way at W
+  // (bctl_wpin_store would fire).
+  unsigned bhaN = 0, wckPrev = 0;
+  bool bwPrev = false;
   DWord bmdN{}, bmdG{};
   Gen bg{0xb00c};
   // The mispredict's re-read held behind a booking (DI-240 (a1)): it goes
@@ -889,7 +897,7 @@ struct Bench {
       while (!bkw.empty() && bkw.front().first + kGap < c) bkw.pop_front();
       bhN = bwN = false;
       for (const auto &b : bkw) {
-        if (b.first + kGap - 2 == c) bhN = true;
+        if (b.first + kGap - 2 == c) bhN = true, bhaN = b.second;
         if (b.first + kGap - 1 == c) {
           bwN = true;
           bwaN = b.second;
@@ -900,6 +908,19 @@ struct Bench {
       dut->bh_cc04h = bhN;
       dut->bw_cc04h = bwN;
       dut->bwa_cc04h = bwaN;
+      dut->bha_cc04h = bhN ? bhaN : bg.below(kSets << kWWY);
+      // wck: the {set, way} bha named at W - 2, from a flop at W - 1.
+      const unsigned wck = unsigned(dut->wck_set_cc04h) << kWWY | unsigned(dut->wck_way_cc04h);
+      if (bwN) {
+        ++checked;
+        ++cov["wck_write"];
+        if (wck != bwaN) fail("wck: got " + std::to_string(wck) + " want " + std::to_string(bwaN));
+      }
+      // park's answer to last cycle's wck, never on the write's own way at W.
+      const bool wp = !bwPrev && (pinM[(wckPrev >> kWWY) & (kSets - 1)] >> (wckPrev & (kWays - 1)) & 1);
+      if (wp) ++cov["wpin_idle"];
+      dut->wpin_cc04h = wp;
+      wckPrev = wck, bwPrev = bwN;
       dut->mue_cc04h = bmueN;
       for (unsigned w = 0; w < kDW; ++w) dut->bmd_cc04h[w] = bmdN[w];
     }
@@ -1727,7 +1748,7 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
                             "store_read", "store_wait", "store_bk_wait", "store_ack", "store_ack_beside_answer",
                             "lead_order_block", "pf_ask", "pf_check", "pf_check_held", "pf_check_wb", "pf_busy",
                             "pf_head_left", "pf_gone", "book_write", "book_ue", "dat_write_book",
-                            "reread_book_hold", "fill_held_waiter", "fill_held_handoff"})
+                            "reread_book_hold", "fill_held_waiter", "fill_held_handoff", "wck_write", "wpin_idle"})
         if (!b.cov[k] && !(nostale && std::strncmp(k, "stale", 5) == 0) && !(nostale && std::strncmp(k, "relook", 6) == 0)) {
           std::fprintf(stderr, "bctl: coverage: %s never happened\n", k);
           ++b.fails;
@@ -1773,6 +1794,7 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
                     : g_wfo ? " control wf_other:"
                     : g_fnk ? " control fixnokill:"
                     : g_khd0 ? " control khd0:"
+                    : g_wcki ? " control wckignored:"
                     : g_pos ? " control park_old_stores:"
                              : ":";
   std::printf("bctl%s %s: %llu cycles, %u values checked, %u mismatches: %s\n", ctl,
@@ -1816,6 +1838,7 @@ int main(int argc, char **argv) {
       else if (!std::strcmp(argv[i + 1], "wf_other")) g_wfo = true;   // (against dcu_bctl_wfo: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "park_old_stores")) g_pos = true;   // (against dcu_bctl_pos: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "khd0")) g_khd0 = true;   // (against dcu_bctl_khd0: the model unchanged)
+      else if (!std::strcmp(argv[i + 1], "wckignored")) g_wcki = true;   // (against dcu_bctl_wcki: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "fixnokill")) g_fnk = true;   // (against dcu_bctl_fnk: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "victim_hit_parks")) g_vhp = true;   // (against dcu_bctl_vhp)      // (against dcu_bctl_wds: the model unchanged)
       else {

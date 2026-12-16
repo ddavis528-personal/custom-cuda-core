@@ -1363,6 +1363,12 @@ void Core::serve(const Acc &a, uint64_t born) {
       }
     st_.rd_wr_cycles += now_ - a.born;
     h_.hit("dcu_store_write");
+    // MA rev 571 (4b): dcu_bctl checks the booked write's line against the
+    // park (wck, a cycle ahead). A store read granted after an older load of
+    // its line read the bank, but before that answer parked, is not held by
+    // olderLook(), and its write then meets the pin: the parked load's
+    // re-read would return the younger store's data. Counted (DI-248).
+    if (parkPinned(a.line)) h_.hit("dcu_pin_store_write");
     h_.hit("dcu_store_rdwr_sum", now_ - a.born);
     if (now_ - a.born < c_.gap) h_.fail(fmt("dcu: store write %llu cycles after its read, under the gap %llu (TI-483)", now_ - a.born, c_.gap));
     if (now_ - a.born > c_.gap) h_.fail(fmt("dcu: store write %llu cycles after its read, not the gap %llu (part 3)", now_ - a.born, c_.gap));
