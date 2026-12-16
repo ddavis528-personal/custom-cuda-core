@@ -95,8 +95,10 @@ state and TI's handover list: search it, don't read it whole).
   with 46a2fe8cc (scope map gaps) in one gate (scope ALL).
 - IN-69 (rev 55, MA and MI rung): Daniel asks miu_rec_80 under 300k
   cells a unit. MI-204 (FYI to IN, MA to rule): lane-group split, G=4,
-  ~190k a slice + ~140k miu_rec, no added cycle. If MA rules for it: new
-  miu_rec_lg units need cg-units entries (MI) and heavy-units review (IN).
+  ~190k a slice + ~140k miu_rec, no added cycle. MA ruled (MA rev 570):
+  lane split, G=4. IN owes: once MI measures the new units, replace
+  heavy-units.json's miu_rec_80 entry (list a unit only if its reading is
+  over light_rss_max_mib).
   IN's part (Daniel): experiment on cutting Verilator's peak for large
   netlists (task 36: -fno-gate/-fno-dfg/-O0, CXXRTL, coarse netlist; one at
   a time, after the gate); if nothing helps, propose a per-unit gate-count
