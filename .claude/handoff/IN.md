@@ -131,6 +131,7 @@ state and TI's handover list: search it, don't read it whole).
   target; term misses push filled paths over. Proposed to Daniel: cap each
   required at today's unconstrained target (only stick-out ports change),
   select passes by (ff, D over), fix the rcu cut; then rerun. Awaiting him.
+- IN-79 (rev 65, node .66578) Re PI-31: kill ports stay straight, check-ngd unchanged (agrees TI rev 820); PI rung.
 - IN-78 (rev 64, node .65415) Re MI-207/MA rev 574: no gate change; MI
   writes "block": true + "ruling" waivers on miu_rec (DI-238 form); block
   2% summed only once ccv_miu is assembled (gap stated; new check only on
