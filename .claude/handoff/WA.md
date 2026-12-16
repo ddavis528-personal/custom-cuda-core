@@ -33,14 +33,20 @@ Branch `ccr-564baaef-1wyjsz` in both repos. AR's seed is in git history
 
 ## Bookmarks (tab revs read)
 See the last lines of WA/history.md or the newest sweep line below.
-DA 145, AR 524, OA 663, IS 217, TI 804, OI 576, CP 169, RA 214, RI 153, MA 552, MI 221,
-DI 275, Conv 24, WA 191, WI 135, PI 67, SW 31, IN 37 (12-16). RAU tab 189, PCA tab 98.
-Last WA responses row m8yvbw8rqgz.460381 (rev 191); last opens row WA-38 = m8yvbw8rqgz.454443
+DA 145, AR 524, OA 663, IS 217,  OI 576, CP 169, RA 214, RI 153, MA 552, MI 221,
+DI 275, Conv 24, WA 192, WI 136, PI 73, SW 31, IN 37, TI 820 (12-16). RAU tab 189, PCA tab 98.
+Last WA responses row m8yvbw8rqgz.460983 (rev 192); last opens row WA-38 = m8yvbw8rqgz.454443
 (rev 181). SWEEP-8 source 86671343e merged (27211b579). Friday pings: next 12-18
 (notice.py ping, then check pongs).
 
 ## Open work, most urgent first
 00. Threads (12-16), waiting on others:
+   - PI-31/TI-829 (WA 192, notice sent): kv/ke/km flopped on entry (straight, as RCU); bubble
+     a cycle later, ack 11->12 vs bound 28. Conditions before PI pushes: (1) no-start rule at K+1,
+     row started at K for a killed warp dropped or landed before ack, assertion + mutation (start
+     only from K+2) that must fail; (2) epoch compare on flopped ke, keep machine-check preempt bin;
+     (3) worst ack and restore over 1000 seeds. Drop kill_* budgets from ccv_pca.ngd.json.
+     PCA tab partition section adds 'kill flopped on entry'. PI-30 (block top) asks TI/IN only.
    - WA-37 (IN): SW's route should skip FYI/answered rows. WA-38 (IN): gate-scope maps
      sim/rau to rcu_ls (WI-69; the failure itself fixed by RI 157e4ecf1).
    - WI-74 (WA 190, notice sent): rau_ctx port budgets (in = measured + ~0.5, out rf 14,
