@@ -7,7 +7,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
 - FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 127) and
-  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 58) of
+  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 59) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D12 then D11 then D10, win over older text in their tabs.** Pinned copies:
   `docs/design-snapshots/fet-spec.md`, `dec-spec.md`; refresh both together
@@ -39,7 +39,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 574, OA 703, TI 867, IS 240, CP 187, WA 203, SA 8, FA 81, FI 26, EI 17, OI 613, IN 74. Others as
+AR 574, OA 703, TI 869, IS 240, CP 187, WA 203, SA 8, FA 82, FI 26, EI 21, OI 613, IN 74. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -134,6 +134,11 @@ source a1c70b703 (merged 83e12b252).
    TI-879 (FA rev 81, F15 (20)): FET can also merge lanes ccv-sim issued
    in separate records at one PC (held-back lanes, then a back edge), so
    TI's uop is PC + mask with each lane naming its own next record.
+   TI-881: F15 (19)/(20) accepted; lands after ti-fa24.
+   EI-13 (FA rev 82, DEC D12 (19)): M0 counts a bin from kernels in both
+   hosts or a gated port-level test with a negative control; the five
+   cycle-exact bins count on the bench; epoch_change's kernel count is
+   rechecked once FI runs at CCV_FET_HOLD=0.
 1. FA-24 (TI): landed in 849abef67 (TI-876, on ccr-183cc441-doowtf,
    34/34); FI and EI merge it. ti-fa24 (ce9338167: FET/DEC model hooks,
    wrong-path F15 (17)/(18) and D12 (18), serial 4 bits, operand_ranges,

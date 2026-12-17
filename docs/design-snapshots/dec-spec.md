@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=58 exported=2026-12-17 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 58 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=59 exported=2026-12-17 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 59 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # DEC — decode
 
@@ -302,6 +302,11 @@ D12 wins over D11, D10 and D9.
     - It lives in the model’s host wrapper, the hook TI provides. It is named on every figure, as the stub’s is, and is removed at stage 4.
     - dec\_core itself decodes the word as it decodes any word.
     - EI and TI agree where the hook sits. EI raises a row if the wrapper cannot do it without reaching into dec\_core.
+19. **How M0 counts bins no kernel reaches** (*EI-13*; D9’s M0 bar, D11 (11)). Five bins are reached only by dec\_test’s core tests: pair\_wait, singles\_held, kill\_pair\_half, kill\_mid\_crack and epoch\_change.
+    - **The rule.** For M0, a DEC bin counts when it is reached in either of two places. One is a kernel, in both hosts. The other is a directed test at DEC’s own ports that runs in a gated section and has a negative control that must fail. These five are cycle-exact corners: a kill landing on a half-selected pair or mid-crack, two consecutive output slots short of credit, an epoch change while DEC holds the warp. Kernels reach them only by chance, and D11 (11) already puts port-exact tests on the bench. So the bench is where M0 counts them.
+    - **No directed kernels are owed for M0.** D12 (6)’s two-warp test (one warp in a CAS loop, one sending singles, takes throttled) is a bench test: throttling OOE’s takes is throttling the credits returned at DEC’s ports. It checks that the pair sends and each warp’s order holds, as D12 (6) says.
+    - **Gated first.** dec\_test’s core tests count once they run in a gated section: dec\_unit (FA-25, IN’s), or the interim runner FET uses (FI-14’s sim/fet/run-tests.sh form) under the same rule, a minimum count of tests and controls. Until then the five stay open on M0’s list.
+    - **Kernel reach is still reported.** M0’s report gives each bin’s kernel count beside its bench count, so a corner that real code never reaches is visible. epoch\_change in particular should appear on kernels once FI’s model fetches the wrong path freely (CCV\_FET\_HOLD=0, FET F15 (17)-(18)). EI reports its kernel count then, and FA rules again only if it stays at zero.
 
 **Contracts set before the block's session (AR, 2026-10-23).**
 
