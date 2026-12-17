@@ -319,6 +319,34 @@ Result warpQueue(const std::string &brk) {
   return {true, ""};
 }
 
+// D12 (15), D11 (6): an instruction past the share (FET's borrow) is held
+// whole, and the warp holds it alone. A second instruction landing while
+// the first still holds more than the share is a failure, even within the
+// weaker bound (the largest instruction's uops).
+Result borrow(const std::string &brk) {
+  const unsigned m = ccv::prov::kDecqWarpMax;
+  Bench ok({}, brk);
+  ok.ooe.fill(0);
+  ok.land(0, 0, m + 2);
+  ok.run(4);
+  CLEAN(ok);
+  EXPECT(ok.core.heldUops(0) == m + 2, "the warp holds its borrowed instruction whole");
+  EXPECT(ok.core.stats().warp_borrow > 0, "bin warp_borrow");
+  Bench two({}, brk);
+  two.ooe.fill(0);
+  two.ooe[0] = two.ooe[1] = 1;
+  two.ooe_hold = true;
+  two.land(0, 0, m + 2);
+  two.run(6);
+  EXPECT(two.core.heldUops(0) == m, "two of the borrowed instruction's uops went");
+  two.land(1, 0, 1);
+  two.run(4);
+  bool named = false;
+  for (const std::string &f : two.core.failures()) named |= f.find("D12 (15)") != std::string::npos;
+  EXPECT(named, "a second instruction beside a borrow past the share is a failure");
+  return {true, ""};
+}
+
 // D11 (7): each fet_dec slot's occupancy, landing to free, is at most d; the
 // credit returns the cycle the entry's last uop goes.
 Result occupancy(const std::string &brk) {
@@ -446,6 +474,7 @@ int main(int argc, char **argv) {
       {"full-share", fullShare, {"no-credit-view"}},
       {"pointer", pointerSends, {"skip-pointer"}},
       {"warp-queue", warpQueue, {}},
+      {"borrow", borrow, {"weak-borrow"}},
       {"occupancy", occupancy, {"late-release"}},
       {"oldest", oldest, {"rr"}},
       {"launch-epoch", launchAndEpoch, {}},

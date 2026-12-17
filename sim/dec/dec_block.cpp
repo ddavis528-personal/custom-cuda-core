@@ -29,6 +29,8 @@
 #include "dec_core.h"
 #include "dec_decode.h"
 
+#include <array>
+#include <cstdio>
 #include <cstdlib>
 #include <map>
 #include <memory>
@@ -46,6 +48,26 @@ public:
   DecModel(int inst, Kernel &k)
       : Stub(inst, k), core_(config(), [this](const D::Arrival &a) { return shape(a); }) {}
   const char *kind() const override { return "dec"; }
+  /// CCV_DEC_STATS=1: the core's counters and, per ccv_dec_ooe_uop slot,
+  /// the cycles it had no credit while DEC held work (a measure, not a bin).
+  ~DecModel() override {
+    const char *v = std::getenv("CCV_DEC_STATS");
+    if (!v || std::string(v) != "1") return;
+    const D::Stats &st = core_.stats();
+    std::fprintf(stderr,
+                 "DECSTATS cycles=%llu uops=%llu instrs=%llu no_credit_head=%llu wait_beside=%llu "
+                 "pair_wait=%llu singles_held=%llu crack_split=%llu bypass=%llu max_occ=%u "
+                 "max_warp_uops=%u warp_borrow=%llu zero_credit=",
+                 (unsigned long long)st.cycles, (unsigned long long)st.uops,
+                 (unsigned long long)st.instrs, (unsigned long long)st.no_credit_head,
+                 (unsigned long long)st.wait_beside, (unsigned long long)st.pair_wait,
+                 (unsigned long long)st.singles_held, (unsigned long long)st.crack_split,
+                 (unsigned long long)st.bypass, unsigned(st.max_occ), unsigned(st.max_warp_uops),
+                 (unsigned long long)st.warp_borrow);
+    for (unsigned s = 0; s != D::kOut; ++s)
+      std::fprintf(stderr, "%s%llu", s ? "," : "", (unsigned long long)zero_cred_[s]);
+    std::fprintf(stderr, "\n");
+  }
 
 private:
   /// An instruction from its landing to its entry's free: what it landed
@@ -144,7 +166,10 @@ private:
         held_[a.tag] = Held{m, {}};
         in.arrivals.push_back(a);
       }
-    for (unsigned s = 0; s != D::kOut; ++s) in.cred[s] = credits(c.dec_ooe, s);
+    for (unsigned s = 0; s != D::kOut; ++s) {
+      in.cred[s] = credits(c.dec_ooe, s);
+      if (!in.cred[s] && !core_.idle()) ++zero_cred_[s];
+    }
 
     const D::Out out = core_.cycle(now_, in);
     for (; reported_ < core_.failures().size(); ++reported_)
@@ -192,6 +217,7 @@ private:
   bool armed_ = false, ack_ = false;
   size_t reported_ = 0;
   D::Stats seen_;
+  std::array<uint64_t, D::kOut> zero_cred_{};
 };
 
 }  // namespace
