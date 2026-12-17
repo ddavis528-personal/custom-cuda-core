@@ -22,11 +22,10 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 
 ## Runs in flight
 
-- CI run 50072823250 on release 8d9bce9711fa84f07ab7ba3b5bc775aa3644762a
-  (SWEEP-12), started 14:13 UTC 12-17; watch until green with the asset
-  `synth-cache-8d9bce9711fa84f07ab7ba3b5bc775aa3644762a.tgz`. Then notify
-  every agent (exception sweep; SA and FA ids in SW/sessions.md), tell IN
-  that IN-86 is done. Route 5 already ran (12-17).
+- None. SWEEP-12's CI (run 50072823250) went green in 4h42m with its cache
+  published; notices sent (SW rev 40). Next: SWEEP-13 from the daily task.
+  CI release runs now take 3h10m to 4h45m; the default job limit is 6h (no
+  timeout-minutes in ci.yml), so a run past ~5h30m is worth a row to IN.
 
 ## Open work
 

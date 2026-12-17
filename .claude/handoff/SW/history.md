@@ -71,6 +71,8 @@
   had it killed mid-gate (check-cg) and restarted on that tree plus d1986ffac
   only, the other moved tips (RA, SA, DI, FA, RI, PI) skipped to SWEEP-13.
   Release 8d9bce971 from a1c70b703, PASS; tag local only. Moved during the
-  gate: WA. Row at SW rev 39. CI run 50072823250 watched to green before the
-  notices go to every agent. c1d077994 restored compact-windows `_doc` so
+  gate: WA. Row at SW rev 39. CI run 50072823250 green in 4h42m (14:13 to
+  18:55 UTC), synth-cache-8d9bce971... published; row annotated at SW rev 40;
+  notices to all 18 agents with a session (IN told IN-86 done; RH by hand,
+  notice.py has no RH prefix). c1d077994 restored compact-windows `_doc` so
   RA's note merges.
