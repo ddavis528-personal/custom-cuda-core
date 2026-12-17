@@ -5,8 +5,9 @@
 #   'syu-test --controls: all C caught'     with C at least MIN_CONTROLS,
 #   'syu-test: all passed'                  as its last line, and exit 0.
 # A run without any of them, with a failure, with fewer tests or controls
-# than SI's count, or with a control not caught fails here. SI raises the
-# minimums with its tests; a drop below one is a lost test or control.
+# than SI's count, or with a control not caught fails here. The minimums
+# are floors: a larger count passes. SI raises them with its tests in its
+# own commit (SI-4); a drop below one is a lost test or control.
 # Until sim/syu/run-tests.sh exists the section passes, saying so.
 #
 #   tools/check-syu-unit.sh             run SI's harness and hold its lines
@@ -14,8 +15,8 @@
 #                                       passes, each broken one must fail
 set -uo pipefail
 cd "$(dirname "$0")/.."
-MIN_TESTS=27
-MIN_CONTROLS=21
+MIN_TESTS=28
+MIN_CONTROLS=22
 say() { printf '  %-52s %s\n' "$1" "$2"; }
 
 # judge LOG RC: 0 when the log holds all three lines at the minimums and the
@@ -37,21 +38,22 @@ judge() {
 if [ "${1:-}" = "--selftest" ]; then
   d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; bad=0
   good() { printf 'build ok\nsyu-test: PASS %s tests\nsyu-test --controls: all %s caught\nsyu-test: all passed\n' "$1" "$2"; }
-  good 27 21 >"$d/ok"
+  T=$MIN_TESTS C=$MIN_CONTROLS
+  good $T $C >"$d/ok"
   if r=$(judge "$d/ok" 0); then say "selftest: a good log" "PASS ($r)"
   else say "selftest: a good log" "FAIL ($r)"; bad=1; fi
-  good 40 30 >"$d/more"
+  good $((T+13)) $((C+9)) >"$d/more"
   if r=$(judge "$d/more" 0); then say "selftest: more tests and controls" "PASS ($r)"
   else say "selftest: more tests and controls" "FAIL ($r)"; bad=1; fi
   # Each control must fail the judge.
-  good 27 21 >"$d/rc";                                       ctl_rc=1
-  good 26 21 >"$d/fewt"
-  good 27 20 >"$d/fewc"
-  printf 'syu-test: PASS 27 tests\nsyu-test --controls: 20 of 21 caught\nsyu-test: all passed\n' >"$d/miss"
-  printf 'syu-test: PASS 27 tests\nsyu-test --controls: all 21 caught\n' >"$d/nolast"
-  printf 'syu-test: PASS 27 tests\nsyu-test: all passed\n' >"$d/noctl"
-  printf 'syu-test --controls: all 21 caught\nsyu-test: all passed\n' >"$d/notest"
-  { good 27 21; echo "syu-test: FAIL t_late"; } >"$d/after"
+  good $T $C >"$d/rc";                                       ctl_rc=1
+  good $((T-1)) $C >"$d/fewt"
+  good $T $((C-1)) >"$d/fewc"
+  printf 'syu-test: PASS %s tests\nsyu-test --controls: %s of %s caught\nsyu-test: all passed\n' $T $((C-1)) $C >"$d/miss"
+  printf 'syu-test: PASS %s tests\nsyu-test --controls: all %s caught\n' $T $C >"$d/nolast"
+  printf 'syu-test: PASS %s tests\nsyu-test: all passed\n' $T >"$d/noctl"
+  printf 'syu-test --controls: all %s caught\nsyu-test: all passed\n' $C >"$d/notest"
+  { good $T $C; echo "syu-test: FAIL t_late"; } >"$d/after"
   for cs in "rc:a nonzero harness exit" "fewt:fewer tests than MIN_TESTS" \
             "fewc:fewer controls than MIN_CONTROLS" "miss:a control not caught" \
             "nolast:no final 'all passed'" "noctl:no controls line" \
