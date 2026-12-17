@@ -50,7 +50,7 @@ module ccv_common_chk_lockstep #(
   logic [N-1:0] v_all;              // slot k valid on EVERY instance
 
   for (genvar k = 0; k < N; k++) begin : g_slot
-    wire [INSTS-1:0] vk, ck;
+    logic [INSTS-1:0] vk, ck;
     for (genvar i = 0; i < INSTS; i++) begin : g_inst
       assign vk[i] = valid[i*N + k];
       assign ck[i] = credit[i*N + k];
@@ -73,7 +73,7 @@ module ccv_common_chk_lockstep #(
 
   logic [N-1:0] id_split;
   for (genvar k = 0; k < N; k++) begin : g_id
-    wire [INSTS-1:0] same;
+    logic [INSTS-1:0] same;
     for (genvar i = 0; i < INSTS; i++) begin : g_cmp
       assign same[i] = (tid[(i*N + k)*64 +: 64] == tid[k*64 +: 64]);
     end

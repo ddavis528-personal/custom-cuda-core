@@ -154,6 +154,7 @@ module miu_ids #(
   output logic [NS*IW-1:0] xi_cm06h,
   output logic [NS*AW-1:0] xl_cm06h,
   output logic [NS*TW-1:0] xt_cm06h,
+  output logic [NS*EW-1:0] xe_cm06h,      //   and its MQ entry (miu_pass: the memop's footprint, MA rev 497)
   input  logic [NS-1:0]    xg_cm06h,      // miu_pass picked it: in flight
   input  logic [NS-1:0]    xc_cm06h,      // it launched past A2 (miu_a2): no longer pending
   input  logic [NS-1:0]    xd_cm06h,      // A2 dropped it (miu_a2): offered again
@@ -169,7 +170,8 @@ module miu_ids #(
   always_ff @(posedge miu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- This module's own record of what may change (CG-5) ----------------
   // lv_q[k]: slot k had a lookup in A1 last cycle, so it may take now; rs_q:
@@ -219,7 +221,8 @@ module miu_ids #(
 
   // The id each slot took last cycle, for a drop to give back.
   logic [NS*QW-1:0] tid_q_cm06h;
-  wire tid_en_cm06h = |lv_q_cm06h;
+  logic tid_en_cm06h;
+  assign tid_en_cm06h = |lv_q_cm06h;
   always_ff @(posedge miu_core_clk) begin
     if (tid_en_cm06h) tid_q_cm06h <= pq_q_cm06h;
   end
@@ -227,7 +230,8 @@ module miu_ids #(
   // id), so the free vector opens only when an id is freed: the gate opens
   // after a take, when a drop may arrive, or while one is held.
   logic [NS*QW-1:0] dqi_q_cm06h;
-  wire dq_en_cm06h = (|tl_q_cm06h) || (|dqv_q_cm06h) || rst_r01h;
+  logic dq_en_cm06h;
+  assign dq_en_cm06h = (|tl_q_cm06h) || (|dqv_q_cm06h) || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
     if (dq_en_cm06h) begin
       if (rst_r01h) dqv_q_cm06h <= '0;
@@ -297,14 +301,16 @@ module miu_ids #(
 
   // The free vector changes on a take or a release; the picks on a take, or
   // while a quarter holds no id and a release may have refilled it.
-  wire fr_en_cm06h = (|(lv_q_cm06h & pv_q_cm06h)) || rd_q_cm06h || (|dqv_q_cm06h) || rst_r01h;
+  logic fr_en_cm06h;
+  assign fr_en_cm06h = (|(lv_q_cm06h & pv_q_cm06h)) || rd_q_cm06h || (|dqv_q_cm06h) || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
     if (fr_en_cm06h) begin
       if (rst_r01h) fr_q_cm06h <= '1;
       else          fr_q_cm06h <= (fr_q_cm06h & ~tk_oh_cm06h) | rl_oh_cm06h | dp_oh_cm06h;
     end
   end
-  wire pk_en_cm06h = (|(lv_q_cm06h & pv_q_cm06h)) || (ch_q_cm06h && !(&pv_q_cm06h)) || rst_r01h;
+  logic pk_en_cm06h;
+  assign pk_en_cm06h = (|(lv_q_cm06h & pv_q_cm06h)) || (ch_q_cm06h && !(&pv_q_cm06h)) || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
     if (pk_en_cm06h) begin
       if (rst_r01h) begin
@@ -337,8 +343,10 @@ module miu_ids #(
   // touches the free vector only.
   logic [NI*RW-1:0] tb_q_cm06h;       // a row an id: quarter k's are q*NS + k
   for (genvar k = 0; k < NS; k = k + 1) begin : g_tq
-    wire tb_en_cm06h = lv_q_cm06h[k] && pv_q_cm06h[k];
-    wire [RW-1:0] tw_cm06h = {tl_cm06h[k*AW +: AW], tm_cm06h[k*ML +: ML], tt_cm06h[k*TW +: TW], tp_cm06h[k],
+    logic tb_en_cm06h;
+    assign tb_en_cm06h = lv_q_cm06h[k] && pv_q_cm06h[k];
+    logic [RW-1:0] tw_cm06h;
+    assign tw_cm06h = {tl_cm06h[k*AW +: AW], tm_cm06h[k*ML +: ML], tt_cm06h[k*TW +: TW], tp_cm06h[k],
                               te_cm06h[k*EW +: EW]};
     logic [QN*RW-1:0] tb_d_cm06h;
     always_comb
@@ -365,7 +373,8 @@ module miu_ids #(
       qe_d_cm05h[j*RW +: RW] = e;
     end
   // The entries read and the ids, one gate.
-  wire qe_en_cm05h = rs_q_cm05h;
+  logic qe_en_cm05h;
+  assign qe_en_cm05h = rs_q_cm05h;
   logic [NR*RW-1:0] qe_q_cm06h;
   always_ff @(posedge miu_core_clk) begin
     if (qe_en_cm05h) begin
@@ -401,7 +410,7 @@ module miu_ids #(
   logic [NS*9-1:0]  xa_q_cm06h;
   logic [NR-1:0]    rkq_q_cm06h;
   logic [NR*IW-1:0] rki_q_cm06h;
-  localparam int XW = AW + TW;
+  localparam int XW = AW + TW + EW;         // an offer's row: {line, tag, entry}
   logic [NS*XW-1:0] xr_q_cm06h;
   always_ff @(posedge miu_core_clk) rkq_q_cm06h <= rst_r01h ? '0 : rk_cm06h;
   logic rki_en_cm06h;
@@ -466,7 +475,8 @@ module miu_ids #(
       xnr_cm06h = '0;
       for (int i = 0; i < QN; i++)
         if (ro_q_cm06h[k*QN + i]) xnr_cm06h = xnr_cm06h | {tb_q_cm06h[(i*NS + k)*RW + EW + 1 + TW + ML +: AW],
-                                                             tb_q_cm06h[(i*NS + k)*RW + EW + 1 +: TW]};
+                                                             tb_q_cm06h[(i*NS + k)*RW + EW + 1 +: TW],
+                                                             tb_q_cm06h[(i*NS + k)*RW +: EW]};
     end
     // The launch (an input) and the grants only select data in the control
     // flops; every gate below opens on this module's flops alone (CG-5).
@@ -541,8 +551,9 @@ module miu_ids #(
     for (int k = 0; k < NS; k++) begin
       xv_cm06h[k]          = xvo_q_cm06h[k];
       xi_cm06h[k*IW +: IW] = (IW'(xio_q_cm06h[k*QW +: QW]) << NSW) | IW'(k);
-      xl_cm06h[k*AW +: AW] = xr_q_cm06h[k*XW + TW +: AW];
-      xt_cm06h[k*TW +: TW] = xr_q_cm06h[k*XW +: TW];
+      xl_cm06h[k*AW +: AW] = xr_q_cm06h[k*XW + EW + TW +: AW];
+      xt_cm06h[k*TW +: TW] = xr_q_cm06h[k*XW + EW +: TW];
+      xe_cm06h[k*EW +: EW] = xr_q_cm06h[k*XW +: EW];
     end
 
   // Each pending id's wait, from its set (a cycle after the keep) to its

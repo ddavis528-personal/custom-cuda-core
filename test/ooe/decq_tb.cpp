@@ -31,7 +31,20 @@
 // no-free-lag (the credits expected as if freed entries returned at once:
 // the RTL's free lag must show) and stale-credit-apart (the stale uops a
 // late flush drops expected back apart from their slot's credits: each
-// must return in its own slot's, with the flush's).
+// must return in its own slot's, with the flush's), and pc-high (an
+// arrival's pc[48] set, a bit the payload drops: the RTL's enq_px_zero must
+// fire; OA 622), and k-skew (a take's one-hot with bit 0 set too:
+// deq_onehot must fire), and fill-late (the fill read an edge after the
+// take's, OA-624 (b): by then the take popped), and hw-late (held_walk read an
+// edge late, OI-354 (4): a slot's first uops show with it clear). The dropped bits ride
+// enq_px as {pc[63:48], pc[0]}.
+//
+// The fill (OA-624, DQ_PF > 0): the payload's top PF bits leave the heads
+// (which carry the low P - PF + PK) and are read from the store in the
+// cycle after the take, oldest first. After each edge the bench checks
+// them against the uops rename took at it, and counts the takes of a uop
+// staged at the edge before (an E-bypass take, OA-624 (c)), which must
+// occur.
 //
 // A late flush drops the arrivals staged at its edge (OA 430, re:OI-168
 // (B)): in the stage, uops ooe_decrx kept a cycle earlier under the epoch
@@ -61,13 +74,19 @@
 #include <cstdlib>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 using ccv::ooe::Core;
 
 
 namespace {
-constexpr unsigned S = DQ_S, E = DQ_E, R = DQ_R, P = 16, PA = 6, H = 2 * R - 1;
+#ifndef DQ_PF
+#define DQ_PF 0
+#define DQ_PK 0
+#endif
+constexpr unsigned S = DQ_S, E = DQ_E, R = DQ_R, P = DQ_P, PA = DQ_PA, PX = DQ_PX, H = 2 * R - 1;
+constexpr unsigned PF = DQ_PF, PK = DQ_PK, PH = P - PF + PK;
 constexpr unsigned bits(unsigned n) { unsigned w = 0; while ((1u << w) < n) ++w; return w; }
 constexpr unsigned LS = bits(S), LC = bits(DQ_D + 1);
 
@@ -88,7 +107,14 @@ bool have_pend = false;
 unsigned long long cycles = 0, arrivals = 0, taken = 0, flushes = 0, heads = 0, full = 0, cores = 0, mismatches = 0,
                    stale = 0;
 bool led = false;          // the last drive raised the arrival lead
+uint32_t hw_last = 0;      // hw-late: the last edge's held_walk
 uint32_t late_fl = 0;      // keep-across-flush: the last drive's flushed slots
+uint32_t deq_t = 0;        // rename's take, per slot a thermometer (to the RTL one-hot: deq_k)
+unsigned long long fills = 0, bypass_fills = 0;
+std::vector<std::vector<uint64_t>> fill_want(S), fill_late(S);   // per slot, the take at the last edge (and fill-late's)
+std::vector<uint64_t> last_fresh;              // the uops staged at the last edge
+std::unordered_map<uint64_t, unsigned long long> arrived;   // each queued uop's arrival drive
+unsigned long long min_wait = ~0ull, at_min = 0;            // the fewest edges from arrival to take, and how often
 
 template <typename T> void setField(T &w, unsigned lsb, unsigned n, uint64_t v) {
   for (unsigned b = 0; b != n; ++b) {
@@ -111,6 +137,24 @@ template <typename T> unsigned getField(const T &w, unsigned lsb, unsigned n) {
     v |= unsigned(x) << b;
   }
   return v;
+}
+
+// A uop's payload: its id in the low 16 bits (the admission bits are its
+// low PA), the rest a hash of the id, so every payload bit is compared.
+uint32_t payWord(uint64_t id, unsigned w) {
+  uint64_t x = id * 0x9E3779B97F4A7C15ull + (w + 1) * 0xBF58476D1CE4E5B9ull;
+  x ^= x >> 31; x *= 0x94D049BB133111EBull; x ^= x >> 29;
+  return w == 0 ? uint32_t(id & 0xffffu) | uint32_t(x << 16) : uint32_t(x);
+}
+uint32_t lowBits(uint32_t v, unsigned n) { return n >= 32 ? v : v & ((1u << n) - 1); }
+template <typename T> void setPay(T &w, unsigned lsb, uint64_t id) {
+  for (unsigned b = 0; b < P; b += 32) setField(w, lsb + b, std::min(32u, P - b), payWord(id, b / 32));
+}
+// Payload bits [lo, lo + n) of uop id at w's lsb.
+template <typename T> bool payMatches(const T &w, unsigned lsb, uint64_t id, unsigned lo = 0, unsigned n = P) {
+  for (unsigned b = 0; b < n; ++b)
+    if (getField(w, lsb + b, 1) != ((payWord(id, (lo + b) / 32) >> ((lo + b) % 32)) & 1u)) return false;
+  return true;
 }
 
 CgRun cg;   // --cg <scenario> <vcd>: a clock-gating unit's bench (cg_trace.h)
@@ -154,7 +198,9 @@ void drive(const Edge &e, bool lead, unsigned next_fresh) {
   // The edge: dequeues, flushes, arrivals.
   uint64_t last = 0;
   for (const auto &q : e.was) for (uint64_t x : q) last = std::max(last, x + 1);
-  dut->deq_t_cq01h = 0;
+  deq_t = 0;
+  dut->deq_k_cq01h = 0;
+  for (unsigned s = 0; s != S; ++s) setField(dut->deq_k_cq01h, s * (R + 1), R + 1, 1u);
   dut->flush_cq01h = 0;
   unsigned held = 0;   // a flushed slot's entries, held until the flush applies
   unsigned in_transit = 0;   // the take registered at this edge, popped at the next
@@ -176,16 +222,40 @@ void drive(const Edge &e, bool lead, unsigned next_fresh) {
       }
     } else {
       if (gone > R) fail("rename took more than its width", s, gone, R);
-      setField(dut->deq_t_cq01h, s * R, R, (1u << gone) - 1);   // a thermometer
+      setField(deq_t, s * R, R, (1u << gone) - 1);   // a thermometer
       taken += gone;
       in_transit += gone;
       frees[s] += gone;
     }
   }
+  // The uops taken per slot, oldest first, for the fill.
+  std::vector<std::vector<uint64_t>> took(S);
+  for (unsigned s = 0; s != S; ++s) {
+    unsigned n = 0;
+    while (n != R && getField(deq_t, s * R + n, 1)) ++n;
+    took[s].assign(e.was[s].begin(), e.was[s].begin() + n);
+    for (uint64_t x : took[s]) {
+      if (std::find(last_fresh.begin(), last_fresh.end(), x) != last_fresh.end()) ++bypass_fills;
+      auto a = arrived.find(x);
+      if (a == arrived.end()) continue;
+      const unsigned long long w = cycles - a->second;
+      if (w < min_wait) { min_wait = w; at_min = 0; }
+      at_min += w == min_wait;
+      arrived.erase(a);
+    }
+  }
+  // The take to the RTL one-hot (deq_k: bit t, t uops); the k-skew control
+  // sets bit 0 beside a take's, which deq_onehot catches.
+  dut->deq_k_cq01h = 0;
+  for (unsigned s = 0; s != S; ++s) {
+    unsigned n = 0;
+    while (n != R && getField(deq_t, s * R + n, 1)) ++n;
+    setField(dut->deq_k_cq01h, s * (R + 1), R + 1, (1u << n) | (control == "k-skew" && n ? 1u : 0u));
+  }
   // rename's "may take" bits: here exactly the slots it took from.
   dut->deq_sel_cq01h = 0;
   for (unsigned s = 0; s != S; ++s)
-    if (getField(dut->deq_t_cq01h, s * R, R) && control != "no-take-enable") dut->deq_sel_cq01h |= 1u << s;
+    if (getField(deq_t, s * R, R) && control != "no-take-enable") dut->deq_sel_cq01h |= 1u << s;
   auto fresh = freshOf(e);
   if (fresh.size() > E) { fail("more arrivals than ports", 0, unsigned(fresh.size()), E); return; }
   if (control == "enq-swap")
@@ -194,12 +264,17 @@ void drive(const Edge &e, bool lead, unsigned next_fresh) {
         if (fresh[i].second == fresh[j].second) { std::swap(fresh[i], fresh[j]); i = fresh.size(); break; }
   dut->enq_v_cq01h = 0;
   dut->enq_slot_cq01h = 0;
+  for (unsigned k = 0; k != E; ++k) setField(dut->enq_px_cq01h, k * PX, PX, 0);
   for (unsigned k = 0; k != fresh.size(); ++k) {
     dut->enq_v_cq01h |= 1u << k;
     setField(dut->enq_slot_cq01h, k * LS, LS, fresh[k].second);
-    setField(dut->enq_pay_cq01h, k * P, P, fresh[k].first & 0xffffu);
+    setPay(dut->enq_pay_cq01h, k * P, fresh[k].first);
   }
+  // pc-high: one arrival carries pc[48], a bit the payload drops (OA 622).
+  if (control == "pc-high" && !fresh.empty()) setField(dut->enq_px_cq01h, 1, 1, 1);
   arrivals += fresh.size();
+  last_fresh.clear();
+  for (const auto &f : fresh) { last_fresh.push_back(f.first); arrived[f.first] = cycles; }
   // The stale arrivals: one per spare port for each slot flushed now (or,
   // under keep-across-flush, for each slot flushed at the last drive),
   // within the credits and the slot's room (its old uops and a take in
@@ -218,7 +293,7 @@ void drive(const Edge &e, bool lead, unsigned next_fresh) {
     while (port != E && used + next_fresh < DQ_Q && held_s + in_slot < DQ_D) {
       dut->enq_v_cq01h |= 1u << port;
       setField(dut->enq_slot_cq01h, port * LS, LS, s);
-      setField(dut->enq_pay_cq01h, port * P, P, 0xdead);
+      setPay(dut->enq_pay_cq01h, port * P, 0xdead);
       ++port;
       ++used;
       ++in_slot;
@@ -242,22 +317,42 @@ void drive(const Edge &e, bool lead, unsigned next_fresh) {
     for (uint64_t x : e.now[s]) if (x < last) want.push_back(x);
     const unsigned got = getField(dut->cnt_cq02h, s * LC, LC);
     if (got != want.size()) fail("count differs", s, got, unsigned(want.size()));
+    // held_walk (OI-354 (4)): set while the slot offers rename a uop (a
+    // superset: a take in transit and a registered flush keep it).
+    const uint32_t hw_now = getField(dut->hw_cq02h, 0, S);
+    const bool hw = ((control == "hw-late" ? hw_last : hw_now) >> s) & 1u;
+    if (!want.empty() && !hw) fail("held_walk clear with uops held", s, hw, 1);
+    if (s == S - 1) hw_last = hw_now;
     for (unsigned k = 0; k != H; ++k) {
       const bool v = getField(dut->head_v_cq02h, s * H + k, 1);
       if (v != (k < want.size())) { fail("head valid differs", s, v, k < want.size()); continue; }
       if (!v) continue;
       ++heads;
       if (k < R) {
-        const unsigned g = getField(dut->head_pay_cq02h, (s * R + k) * P, P);
-        if (g != (want[k] & 0xffffu)) fail("head payload differs", s, g, unsigned(want[k] & 0xffffu));
+        if (!payMatches(dut->head_pay_cq02h, (s * R + k) * PH, want[k], 0, PH))
+          fail("head payload differs", s, getField(dut->head_pay_cq02h, (s * R + k) * PH, 16), unsigned(want[k] & 0xffffu));
       } else {
         const unsigned g = getField(dut->head_adm_cq02h, (s * (H - R) + k - R) * PA, PA);
-        if (g != (want[k] & ((1u << PA) - 1))) fail("head admission bits differ", s, g, unsigned(want[k] & ((1u << PA) - 1)));
+        if (g != lowBits(payWord(want[k], 0), PA)) fail("head admission bits differ", s, g, lowBits(payWord(want[k], 0), PA));
       }
     }
     total += unsigned(e.now[s].size());
   }
   full += total == DQ_Q;
+  // The fill: the take registered at this edge, read now (fill-late: the
+  // last edge's take, read an edge late).
+  fill_late = fill_want;
+  fill_want = took;
+  if (PF) {
+    const auto &fw = control == "fill-late" ? fill_late : fill_want;
+    for (unsigned s = 0; s != S; ++s)
+      for (unsigned l = 0; l != fw[s].size(); ++l) {
+        ++fills;
+        if (!payMatches(dut->fill_cq02h, (s * R + l) * PF, fw[s][l], P - PF, PF))
+          fail("fill differs", s, getField(dut->fill_cq02h, (s * R + l) * PF, 16),
+               unsigned(payWord(fw[s][l], (P - PF) / 32) & 0xffffu));
+      }
+  }
   // The take registered at this edge holds its entries until the next
   // (the model's decq_take_late); with decq_free_lag, the entries freed at
   // this edge (the last edge's take and flushes) hold a cycle more.
@@ -284,14 +379,24 @@ void hook(const Core &c) {
     have_pend = false;
     led = false;
     late_fl = 0;
+    fill_want.assign(S, {});
+    fill_late.assign(S, {});
+    last_fresh.clear();
     dut->enq_v_cq01h = 0;
-    dut->deq_t_cq01h = 0;
+    deq_t = 0;
+    dut->deq_k_cq01h = 0;
+    for (unsigned s = 0; s != S; ++s) setField(dut->deq_k_cq01h, s * (R + 1), R + 1, 1u);
     dut->deq_sel_cq01h = 0;
     dut->flush_cq01h = 0;
     dut->enq_l_cq00h = 0;
+    // The first reset edge, before the flopped reset rises, sees the
+    // power-on state (the count one-hot all clear): no assertion looks
+    // across the reset (as rob_tb).
+    ctx->assertOn(false);
     dut->ooe_rst_r00h = 1;
     tick();
     dut->ooe_rst_r00h = 0;
+    ctx->assertOn(true);
     tick();
   }
   Edge e;
@@ -320,9 +425,14 @@ int main(int argc, char **argv) {
   cg.close();
   dut->final();
   std::printf("decq_tb control=%s seeds=%u cores=%llu cycles=%llu arrivals=%llu taken=%llu flushes=%llu "
-              "heads=%llu pool-full=%llu stale-dropped=%llu mismatches=%llu model_failures=%d\n",
+              "heads=%llu pool-full=%llu stale-dropped=%llu fills=%llu bypass-fills=%llu mismatches=%llu model_failures=%d\n",
               control.empty() ? "none" : control.c_str(), seeds, cores, cycles, arrivals, taken, flushes, heads, full,
-              stale, mismatches, model_fails);
+              stale, fills, bypass_fills, mismatches, model_fails);
+  std::printf("decq_tb fill: fewest edges from arrival to take %llu (%llu takes)\n", min_wait, at_min);
+  if (PF && !cg.on() && !fills) {
+    std::fprintf(stderr, "decq_tb: no fill checked\n");
+    ++mismatches;
+  }
   const int rc = mismatches || model_fails ? 1 : 0;
   dut.reset();
   ctx.reset();

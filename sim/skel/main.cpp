@@ -80,7 +80,7 @@
 //   drop-pred-data RCU sends no pred_data: sel's selector reads as 0
 //   corrupt-echo   MIU echoes the wrong phys_dst for one load
 //   movi-in-lane   RCU sends movi/movi48 to the lanes, which must refuse them
-//   srd-selector   DEC sees srd selector 2, which is unallocated
+//   srd-selector   DEC sees srd selector 8 (its own plus 8), which is unallocated
 //   corrupt-ctaid  RAU sends OOE the wrong CTA index
 //   cta-per-warp   RAU gives each warp a CTA slot of its own, one CTA or not
 //   cta-shared     RAU gives every warp CTA slot 0, whichever CTA it is
@@ -347,7 +347,7 @@ int main(int argc, char **argv) {
                       brk == "due-epoch-lost" || brk == "no-straggler-walk" || brk == "straggler-early-credit" ||
                       brk == "mig-before-credits" ||
                       brk == "bank-credit-ignore" || brk == "dcu-extra-credit" || brk == "fet-ignore-held" ||
-                      brk == "dcu-drop-answers" || brk == "dcu-pf-late-keeps-count" || brk == "cru-cfg-no-write" || brk == "barrier-no-demote" || brk == "admit-evt-wrong-slot" || brk == "park-reread-ce-retires" || brk == "dcu-park-ce-unmerged-kept" || brk == "dcu-park-ce-merge-owed-only" || brk == "dcu-ecc-recode" || brk == "dcu-drop-credit" || brk == "dcu-ft-margin" ||
+                      brk == "dcu-drop-answers" || brk == "dcu-pf-late-keeps-count" || brk == "cru-cfg-no-write" || brk == "barrier-no-demote" || brk == "admit-evt-wrong-slot" || brk == "bar-count-zero" || brk == "park-reread-ce-retires" || brk == "dcu-park-ce-unmerged-kept" || brk == "dcu-park-ce-merge-owed-only" || brk == "dcu-ecc-recode" || brk == "dcu-drop-credit" || brk == "dcu-ft-margin" ||
                       brk == "wp-late-at-due" || brk == "mce-no-exempt" || brk == "miu-keep-credit" ||
                       // the host launch path (task 118): a grid beat RAU takes a
                       // cycle after it lands, SPM's zero dones out of send order

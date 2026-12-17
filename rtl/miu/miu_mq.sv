@@ -124,7 +124,8 @@ module miu_mq #(
   always_ff @(posedge miu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- The memop's valid and the freed entries, a cycle on (CG-5) --------
   // The free ports are decoded to one bit an entry before the flop: rel[e],
@@ -166,7 +167,8 @@ module miu_mq #(
   logic [NC-1:0] psel_cm01h [NS];
   logic [EW-1:0] pre_cm01h  [NS];
   for (genvar j = 0; j < NS; j++) begin : g_slot
-    wire [NC-1:0] relj_cm01h = rel_cm01h[j*NC +: NC];
+    logic [NC-1:0] relj_cm01h;
+    assign relj_cm01h = rel_cm01h[j*NC +: NC];
     // The next free set and its lowest entry, with no take (n) and with the
     // memop's take (t); the payload chooses.
     logic [NC-1:0] frnn_cm01h, frnt_cm01h, psnn_cm01h, psnt_cm01h;
@@ -185,7 +187,8 @@ module miu_mq #(
     end
     // Clocked when the slot takes a memop or frees an entry: the free set
     // changes then, but for a bulk discard alone (rare).
-    wire fr_en_cm01h = mv_q_cm01h[j] | (|relj_cm01h);
+    logic fr_en_cm01h;
+    assign fr_en_cm01h = mv_q_cm01h[j] | (|relj_cm01h);
     (* keep *) logic [NC-1:0] ps_q_cm01h;
     (* keep *) logic [EW-1:0] pr_q_cm01h;
     always_ff @(posedge miu_core_clk) begin
@@ -211,7 +214,8 @@ module miu_mq #(
   for (genvar e = 0; e < NE; e++) begin : g_ent
     localparam int J = e / NC;
     localparam int L = e % NC;
-    wire wr_en_cm01h = mv_q_cm01h[J] & psel_cm01h[J][L];
+    logic wr_en_cm01h;
+    assign wr_en_cm01h = mv_q_cm01h[J] & psel_cm01h[J][L];
     always_ff @(posedge miu_core_clk) begin
       if (wr_en_cm01h) mq_cm02h[e] <= pay_cm01h[J*PL +: PL];
     end
@@ -253,7 +257,8 @@ module miu_mq #(
   // the slots that write (a pulse, outside the gates, within the allowance).
   logic [NS-1:0]    av_q_cm05h, wv_cm06h;
   logic [EW-1:0]    we_cm06h [NS];
-  wire              ae_en_cm05h = |av_q_cm05h;
+  logic              ae_en_cm05h;
+  assign ae_en_cm05h = |av_q_cm05h;
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) begin
       av_q_cm05h <= '0;

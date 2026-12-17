@@ -30,8 +30,10 @@
 #     every active group hit, the echo and lane-map reads, line selects),
 #     and a hitting pass's data on its memop's slot (merged per memop, the
 #     other memop yielding); controls partial (valid on any hit), nogroup
-#     (every lane on the lead slot), nomerge (a memop's second pass yields)
-#     and passslot (a pass's data on its lookup slot),
+#     (every lane on the lead slot), nomerge (a memop's second pass yields),
+#     passslot (a pass's data on its lookup slot) and mq-read-after-free (a
+#     pass's echo, A1 bits and lane map from its MQ entry, reused under it,
+#     not its record's copy; MI-187),
 #   miu_late: test/miu/late_tb.cpp, a record's completion (per slot the
 #     lowest done record, after a first pass's completion and with 2
 #     credits; mlc_miss over its passes, the echo by entry); controls
@@ -62,7 +64,9 @@
 #     and freelag (a free in the count a cycle on, not two: MI-105); and
 #     miu_rec_r8, the same bench at 8 records, where every reservation can
 #     be out (at CCV_MIU_MEMOPS_INFLIGHT over the MQ's 40 entries it cannot
-#     while a record holds its entry),
+#     while a record holds its entry), and miu_rec_80, the same bench
+#     at the design point, 80 records (MA on MI-194; the controls at 8
+#     records stand for both sizes),
 #   miu_lead: test/miu/lead_tb.cpp, A1 leaders, set index and the every-bank
 #     gate (MI-27 (b)); controls used (a gate blind to last cycle's
 #     launches), scale (no index scale), lowest (the lowest active lane,
@@ -87,7 +91,7 @@
 #   miu_ids: test/miu/ids_tb.cpp, the DCU req_ids: quarter picks, releases
 #     and the id-to-entry table with its slice-2 pass bit and tag, control
 #     notag (an id keeps its previous pass bit, tag and lanes), nomask (its
-#     lanes alone), noline (its line alone; MA rev 312), and the
+#     lanes alone), noline (its line alone; MA rev 312), noent (an offer's entry; MA rev 497), and the
 #     re-asks (MI-85, MA rev 314): lose (a pending id read and released;
 #     rl_pend), starve (quarter 0's offer never picked; x_prog) and norr
 #     (the pick modelled as the lowest pending id, not round robin); and
@@ -160,6 +164,7 @@ control miu_ids nodrop
 control miu_ids notag
 control miu_ids nomask
 control miu_ids noline
+control miu_ids noent
 control miu_ids lose
 control miu_ids starve
 control miu_ids norr
@@ -187,6 +192,7 @@ control miu_rsp partial
 control miu_rsp nogroup
 control miu_rsp nomerge
 control miu_rsp passslot
+control miu_rsp mq-read-after-free
 bench miu_late test/miu/cg-build.sh miu_late "$B/miu_late" -- "$B/miu_late/tb"
 control miu_late nobusy
 control miu_late nomlc
@@ -207,6 +213,17 @@ control miu_pass norm
 control miu_pass bbva
 control miu_pass xorder
 control miu_pass xmask
+control miu_pass overpass
+control miu_pass overfirst
+# pass-over-pass (MA rev 497): the RTL built with the A1 gate among the
+# candidates off (CCV_CTL_PASS_OVER_PASS), the bench modelling the same; the
+# module's a1_fp assertion must fire.
+if test/miu/cg-build.sh miu_pass_pop "$B/miu_pass_pop" >"$B/miu_pass_pop.build.log" 2>&1 &&
+   ! "$B/miu_pass_pop/tb" >"$B/miu_pass_pop.log" 2>&1 && grep -q "TOP.miu_pass.a1_fp" "$B/miu_pass_pop.log"; then
+  say "miu_pass_pop control pass-over-pass" "caught"
+else
+  say "miu_pass_pop control pass-over-pass" "NOT CAUGHT ($B/miu_pass_pop.log)"; fail=1
+fi
 bench miu_lead test/miu/cg-build.sh miu_lead "$B/miu_lead" -- "$B/miu_lead/tb"
 control miu_lead used
 control miu_lead scale
@@ -244,6 +261,7 @@ control miu_rec ldkeep
 control miu_rec presel
 control miu_rec freelag
 bench miu_rec_r8 test/miu/cg-build.sh miu_rec_r8 "$B/miu_rec_r8" -- "$B/miu_rec_r8/tb"
+bench miu_rec_80 test/miu/cg-build.sh miu_rec_80 "$B/miu_rec_80" -- "$B/miu_rec_80/tb"
 control miu_tlb pl0
 bench miu_a2 test/miu/cg-build.sh miu_a2 "$B/miu_a2" -- "$B/miu_a2/tb"
 control miu_a2 carry

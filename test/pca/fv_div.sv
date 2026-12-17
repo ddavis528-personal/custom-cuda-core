@@ -18,8 +18,6 @@
 //   write_place     a write goes to the place the warp's command named.
 //   div_in_exact    div_in at L+2 is the write's warp, unless the kill whose
 //                   mask lands at L+1 takes it (R7).
-//   lead_exact      dlead and dcap: the lead and the capture, for pca_eng's
-//                   kill ack.
 // and pca_div's own assertions (div_e14, div_cmd_on_open,
 // div_credit_at_release, div_write_live).
 `include "ccv_if.svh"
@@ -58,7 +56,8 @@ module fv_div #(
   always_ff @(posedge clk) begin
     if (boot != 3'd5) boot <= boot + 3'd1;
   end
-  wire up = boot == 3'd5;       // every shadow flop has seen a clean cycle
+  logic up;       // every shadow flop has seen a clean cycle
+  assign up = boot == 3'd5;
   always @(posedge clk) assume (rst_n == (boot >= 3'd2));
   always @(posedge clk) if (boot < 3'd4) assume (!fv && !cv && !kv);
 
@@ -68,7 +67,7 @@ module fv_div #(
   logic [NRF*RFW-1:0]   rwd;
   logic                 dinv;
   logic [WW-1:0]        dinw;
-  logic                 dlead, dcap;
+  logic [NW-1:0]        dinh;
   pca_div dut (
     .pca_core_clk (clk),
     .rst_n        (rst_n),
@@ -84,8 +83,7 @@ module fv_div #(
     .rwd_cp02h    (rwd),
     .dinv_cp03h   (dinv),
     .dinw_cp03h   (dinw),
-    .dlead_cp01h  (dlead),
-    .dcap_cp02h   (dcap)
+    .dinh_cp03h   (dinh)
   );
 
   // ---- The shadow -----------------------------------------------------------
@@ -121,15 +119,23 @@ module fv_div #(
     plw = '0;
     for (int i = 0; i < NW; i++) if (ws2 == WW'(i)) plw = plc[i*WP +: WP];
   end
-  wire [NW-1:0] kmask = k2 ? km2 : '0;
-  wire          c0 = c2 && !cd2;
-  wire [NW-1:0] cbit = c0 ? NW'(1) << cw2 : '0;
+  logic [NW-1:0] kmask;
+  assign kmask = k2 ? km2 : '0;
+  logic          c0;
+  assign c0 = c2 && !cd2;
+  logic [NW-1:0] cbit;
+  assign cbit = c0 ? NW'(1) << cw2 : '0;
   // The kill, then the command, then the state.
-  wire [NW-1:0] open_k = open & ~kmask;
-  wire [NW-1:0] open_c = open_k | cbit;
-  wire [NW-1:0] dead_c = (dead | kmask) & ~cbit;
-  wire          hit = open_c[ws2];
-  wire [WP-1:0] pl = (c0 && cw2 == ws2) ? cpl2 : plw;
+  logic [NW-1:0] open_k;
+  assign open_k = open & ~kmask;
+  logic [NW-1:0] open_c;
+  assign open_c = open_k | cbit;
+  logic [NW-1:0] dead_c;
+  assign dead_c = (dead | kmask) & ~cbit;
+  logic          hit;
+  assign hit = open_c[ws2];
+  logic [WP-1:0] pl;
+  assign pl = (c0 && cw2 == ws2) ? cpl2 : plw;
 
   // The environment, on L's payloads (a cycle on: the same trace).
   always @(posedge clk) if (up && c0) assume (!open_k[cw2]);              // no_second_open
@@ -139,23 +145,22 @@ module fv_div #(
 
   logic          we_q = 1'b0;   // L+1's write, for L+2's div_in
   logic [WW-1:0] w_q = '0;
-  logic          fl_q = 1'b0;
   always_ff @(posedge clk) begin
     open <= f2 && hit ? open_c & ~(NW'(1) << ws2) : open_c;
     dead <= dead_c;
     for (int i = 0; i < NW; i++) if (c0 && cw2 == WW'(i)) plc[i*WP +: WP] <= cpl2;
     we_q <= f2 && hit;
     w_q  <= ws2;
-    fl_q <= fv;
   end
   // L+2: the write's warp, unless the kill whose mask lands at L+1 takes it.
-  wire din = we_q && !(k2 && km2[w_q]);
+  logic din;
+  assign din = we_q && !(k2 && km2[w_q]);
 
   `CCV_ASSERT(credit_bound, fcr == f2)
   `CCV_ASSERT(write_exact, rwe == {NRF{f2 && hit}})
   `CCV_ASSERT(write_place, !(f2 && hit) || rwa == {NRF{pl}})
   `CCV_ASSERT(div_in_exact, dinv == din && (!din || dinw == w_q))
-  `CCV_ASSERT(lead_exact, dlead == fl_q && dcap == f2)
+  `CCV_ASSERT(div_in_hot, !dinv || dinh == (NW'(1) << dinw))
 
 `ifdef FV_REACH
   // Non-vacuity (run-formal.sh): each must FAIL, its counterexample the
