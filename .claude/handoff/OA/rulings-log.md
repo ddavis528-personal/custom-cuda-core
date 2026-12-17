@@ -223,3 +223,4 @@ OI counts (synthesis, check-cg SYNTH): ooe_rs 322,987 on oi-ti808; at PW 1 237,9
 
 ## 2026-12-17 OA 687 (re TI-843, FA-14)
 OOE's copy of timed_only agreed: FET sets it, DEC copies to crack siblings, OOE keeps it in the marked wait's ROB entry (1 bit, don't-care unless all_waiting) and drives it on ccv_ooe_rau_status in the same transfer as waiting; stale-epoch drop discards it with the mark. OI builds with TI-840's batch, with an assert. Structural: 1 flop per ROB entry + 1 wire, S1 0.
+- OA 688 (FA-15, AR 543 (4)): immediate jumps (BRA, C_BRA, CALL) with no checkpoint and branch=0 accepted. OOE derives jump taken-ness and target pc+2*imm from ccv_op_attr; no sched_attr bit, no TI row. CALL link is a gdst write (independent). OA-14 home hint counts backward jumps. S1 0, structural.
