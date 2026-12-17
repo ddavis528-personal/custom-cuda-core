@@ -1172,7 +1172,9 @@ fi
 #   held-over-r: a held warp fetches on past r (transp4: three held warps)
 #   borrow-partial: borrow's eight-slot chwidth.multi borrows from partial credits
 #   decq_warp_max=4: a per-warp cap under FET's credits, which must be caught as a refusal
-for kb in transp4:held-over-r borrow:borrow-partial; do
+#   slots-one: FET reads every ops.json row's slots as ONE (TI-836), which
+#     atom's pairs must catch against the crack's count
+for kb in transp4:held-over-r borrow:borrow-partial atom:slots-one; do
   k=${kb%%:*}; b=${kb#*:}
   "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" --break "$b" --cycles 20000 2>&1 | head -c 2000000 >"$B/kernel_$b.log"
 done
@@ -1186,6 +1188,7 @@ CCV_OOE_CONFIG=decq_warp_max=4 "$SKEL" --kernel build/oracle/transp4/oracle.json
 ctl held-over-r "^CHECK ooe: warp [0-9]* holds [0-9][0-9]* slots past its held wait, over r = 2 (TI-46 (b))"
 ctl borrow-partial "^CHECK ooe: warp 0 holds 8 decode-queue slots, over its share outside a borrow (TI-46 (b))"
 ctl warp-cap "^CHECK ooe: warp [0-9]*'s uop refused for a per-warp reason"
+ctl slots-one "^CHECK fet: ATOM_[A-Z_]*'s slots 1, the crack's 2 (ops.json slots, TI-836)"
 # A demotion's rewind beat clears held-ahead (OA's revs 265, 270): every
 # warp of transp4 demoted at cycle 760, three of them held at the converged
 # wait, then restored. held-no-clear keeps it set, and the restored warps,
