@@ -18,17 +18,20 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   SWEEP-n source before pushing.
 
 ## Runs in flight
-- ti-fa24 (/home/user/ti-fa24) gate-push on b214352fb+: ti-fa24 + SWEEP-12
-  source (via 6405250af, the kinds 4/5 fix, EI-12) + ti-sw4 (556f041d9 CRU
-  twake, 6dd69656b FAIR_N doc). The run on 374152cbd lacked SWEEP-12's MIU
-  split, so miu_rec_80's ngd OOMed (IN re:TI-882). On PASS: ring FI
-  (CCV_FET_HOLD), EI (EI-12, merge), SI (CRU twake: CCV_SYU_CRU=1), RI;
-  then ti-ops (SFU batch, gate-scratch/TI-sfu2; ring OI, OI-431); then
-  ti-rs (ti-pca, gate-scratch/TI-pca; PI-32); then pin to 7596190+ (SA,
-  CP-115). Remove the wt-wait scratch worktree.
+- ti-fa24 (/home/user/ti-fa24) gate-push on e4bc94cc9+: ti-fa24 + SWEEP-12
+  + ti-sw4 (CRU twake, FAIR_N doc) + TI-wait: timed-wait park (FI-16,
+  TI-883), parked idle mark (FA-30, TI-884), F7 fields (FA-31, TI-887:
+  code_bounds VPNs, restore asid/bounds, itlb execute [32]) with MI's
+  (MI-215) and WI's (WI-87) model edits. Two earlier runs failed only on
+  OOM (ngd miu_rec_80 pre-split; then cg, TI's own scratch builds beside
+  the gate): run NOTHING heavy while a gate runs. On PASS: ring FI, EI, SI,
+  RI, OI, MI, WI, FA; then ti-ops (SFU batch; OI-431), ti-rs (PI-32), pin
+  7596190+ (SA, CP-115). Remove the wt-wait scratch worktree.
+- Queued: TI-885 DEC stub fetch_fault crack + CRU/FET invalidate handle;
+  TI-884 controls once OI reads final_exit on waits.
 - FET merges (TI-881, FA F15 (19)/(20)): per-lane record cursor, uop tid
   PC+mask, per-lane order_ok, fet_group_dependent bin; after the above.
-- Register: TI tab's last row is TI-882 at rev 870.
+- Register: TI tab's last row is TI-887 at rev 875.
 
 ## Next, in order (session task list mirrors this)
 1. CLAUDE.md start lines: LANE (RA, docs/lane-arch.md) and SYU (SA,
