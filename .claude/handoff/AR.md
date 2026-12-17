@@ -51,7 +51,13 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   (lane_rcu_res@rcu twin, AR rev 326); 14 > 12 so the budget is Daniel's,
   from synthesis; copy 7 route src:1 > lane_06:1 > dst:0 breaks the
   no-repeater condition, RA/TI must close; check-ngd for A+2/E1-E3, dp2 Pb
-  shift 26 (decode shift in A+2) before RA-230 is withdrawn. Watch RA.
+  shift 26 (decode shift in A+2) before RA-230 is withdrawn. RA-262 (RA
+  rev 240): (1)(3)(4) agreed; (2) closed, verified: live links.json has no
+  routes (links []), copy 7's lane_06 route is only the _doc example, and
+  ccv_links refuses a no_flop_port_budget end whose link takes a repeater.
+  dp2 shift from the 11x11 tap, gated 4:2 in E2, ~24. Synthesised numbers
+  come from LI's first measurement; then Daniel sets the budget (asked
+  12-17). No reply needed.
 - IS-31 (IS rev 246, CP-112 (a)): Format K min.s/max.s imm4 signedness
   (O-101). AR 571 (.930490, rev 580, IS notified): AR favours option 1,
   uimm4 0..15 + signed compare (F-223 as is). Daniel took option 1 in IS's
