@@ -197,6 +197,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - FA-26 (4) (FA rev 51): DEC hold moves from E to the buffer wait (X selects
   only credited slots, per-slot credits stand). AR 563 (.921437, rev 572, FA
   notified): no objection; D11 to state pair forward progress + a pair-wait bin.
+- DANIEL 12-17: "LI also owns sfu. I'll have RA prepare the handoff" (DA
+  row after .155691). LI = LANE + sfu implementation; RA (their architect)
+  writes the LI handoff, not AR. Question CLOSED; nothing owed by AR.
 - DANIEL 12-17 RULED flop area: "Use 3x area per bit as the ratio between
   flops and RF" (flop = 3x RF bit = 9x SRAM bit at RF 300%); choice stays on
   bit-count thresholds (CCV_MACRO_RF_MIN_BYTES 512); area not the only factor
