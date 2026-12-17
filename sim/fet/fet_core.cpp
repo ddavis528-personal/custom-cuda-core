@@ -1,4 +1,4 @@
-//===-- fet_core.cpp - FET's cycle model, slices 1 and 2 ------------------===//
+//===-- fet_core.cpp - FET's cycle model, slices 1 to 3 -------------------===//
 //
 // One step is one cycle, in this order, each stage reading the flops of the
 // cycle before (deferred writes land at the end of the step):
@@ -8,19 +8,27 @@
 //   merge  U widens a group whose D stopped at the merge PC last cycle.
 //   tree   the min-PC tree over this cycle's flops, registered at its end
 //          (F14 (5)): P and D read last cycle's.
+//   kill   t+2 of a kill: the killed warps' streams empty, their slots'
+//          generations flip, their parked bits clear (F14 (1)).
 //   fill   a fill in its receiver flop: half 0 and the tags at t+1 (the
 //          requesting slots load their line buffer and queue then), half 1
 //          at t+2 (F2, F14 (8)).
-//   land   what landed now: launch (P at t+1), redirect (applied at t+1),
-//          fill (victim chosen now), walk (entry written at t+1).
+//   land   what landed now: a kill's mask (D issues nothing now), a rewind
+//          beat (applied now), redirect (applied at t+1), launch (P at
+//          t+1), ccv_rau_fet_mig, ccv_pca_fet_mig (P at t+2), fill (victim
+//          chosen now), walk (entry written at t+1), invalidate.
 //   t+1    each redirect that landed last cycle: queue, A and D emptied, the
 //          checkpoint read, new lane PCs, the pick (F6); A runs at t+2.
+//   notice an epoch notice: a kill's (its checkpoints clear) or a
+//          demotion's (the stream stops before D: F13's order).
 //   P      a stream starts where one is due.
 //   D      up to two instructions from the queue head, through the gate.
 //   A      a chunk from the line buffer, or a line-buffer miss to A1.
 //   A1     one grant of the I-cache port: tags and ITLB.
+//   demote F4 steps 3 to 6 for a slot whose direction 0 is in and whose
+//          credits are full: ccv_fet_pca_mig is built, sent from its flop.
 //   end    the epoch, credit, checkpoint-free and release flops take what
-//          landed; the tree registers.
+//          landed; the kill ack's and inval_done's flops; the tree registers.
 //===----------------------------------------------------------------------===//
 #include "fet_core.h"
 
@@ -47,6 +55,9 @@ Core::Core(const Cfg &cfg) : cfg_(cfg) {
   plru_.assign(cfg_.icache_sets, 0);
   itlb_.resize(cfg_.itlb_entries);
   fill_.resize(cfg_.fill_ids);
+  parked_.assign(cfg_.warps, 0);
+  warp_asid_.assign(cfg_.warps, 0);
+  warp_bounds_.assign(cfg_.warps, 0);
 }
 
 void Core::fail(const char *fmt, ...) const {
@@ -70,7 +81,18 @@ bool Core::busy() const {
     if (!x.u.empty() || (x.active && x.live && !x.q.empty())) return true;
   for (const FillT &f : fill_)
     if (f.busy) return true;
-  return walk_.busy || landed_.has_value() || ifill_out_next_ || itlb_out_next_;
+  return walk_.busy || landed_.has_value() || ifill_out_next_ || itlb_out_next_ || !pca_q_.empty() ||
+         kill_pending_ || inval_wait_ || inval_done_next_;
+}
+
+bool Core::migsOwed() const { return migs_owed_ != 0; }
+
+int Core::slotOf(unsigned warp, bool killed) const {
+  // A quietly killed slot stays active, unnoticed, after its warp_id is
+  // relaunched into another slot: name which one is meant.
+  for (unsigned k = 0; k != cfg_.slots; ++k)
+    if (slot_[k].active && slot_[k].warp == warp && slot_[k].killed == killed) return int(k);
+  return -1;
 }
 
 unsigned Core::setOf(uint64_t pa_line) const {
@@ -90,6 +112,33 @@ void Core::step(uint64_t now, const In &in, Out &out) {
   }
   if (ifill_out_next_) { out.ifill = ifill_out_next_; ifill_out_next_.reset(); }
   if (itlb_out_next_) { out.itlb = itlb_out_next_; itlb_out_next_.reset(); }
+  if (now >= ack_at_) { ack_ = true; ack_at_ = UINT64_MAX; }
+  out.kill_ack = ack_;
+  if (inval_done_next_) { out.inval_done = true; inval_done_next_ = false; bin("inval_done"); }
+  if (!pca_q_.empty() && pca_q_.front().at <= now && in.pca_free) {
+    out.pca_mig = pca_q_.front().m;
+    pca_q_.pop_front();
+    --migs_owed_;
+    bin("pca_mig");
+  }
+
+  // The kill: t+2 clears on the mask's flop (F13: a kill first of all).
+  if (kill_flop_) { killClear(); kill_flop_.reset(); }
+  kill_dblock_ = false;
+  if (in.kill) {
+    // The mask's cycle, t+1: on kill_valid's flop D issues in no slot. A
+    // kill before the last one's ack ORs into it and restarts the bound;
+    // the ack carries the newest epoch (FI-6 (1)), which the sideband's
+    // owner stamps.
+    kill_dblock_ = true;
+    kill_t_ = now - 1;
+    kill_pending_ = true;
+    kill_cleared_ = false;
+    ack_ = false;
+    ack_at_ = UINT64_MAX;
+    kill_flop_ = *in.kill;
+    bin("kill");
+  }
 
   fillWrite();
 
@@ -121,13 +170,21 @@ void Core::step(uint64_t now, const In &in, Out &out) {
   for (unsigned s = 0; s != cfg_.slots; ++s) trees[s] = tree(slot_[s]);
 
   // What landed now (F13's same-cycle order: redirect before launch).
+  std::optional<RedirectIn> notice_now;
   if (in.redirect) {
     const RedirectIn &r = *in.redirect;
-    if (r.epoch_only || r.rewind)
-      fail("fet: an epoch notice or rewind beat for warp %u: demotion and kill are slice 3", r.warp);
+    if (r.epoch_only && r.rewind)
+      beat(r);
+    else if (r.epoch_only)
+      notice_now = r;   // after the t+1 redirects: OOE sent it after them
     else if (r.tier1 >= cfg_.slots || !slot_[r.tier1].active || slot_[r.tier1].warp != r.warp)
-      fail("fet: a redirect for warp %u on tier-1 slot %u, which does not hold it", r.warp, r.tier1);
-    else {
+      fail("fet: a redirect for warp %u on tier-1 slot %u, which does not hold it%s", r.warp, r.tier1,
+           kill_held_ >> (r.warp % 32) & 1u ? " (after its kill's notice)" : "");
+    else if (slot_[r.tier1].killed) {
+      bin("redirect_dropped_kill");   // the kill bumps the epoch (F13)
+    } else if (slot_[r.tier1].demoting) {
+      fail("fet: a redirect for warp %u after its demotion's epoch notice (F13)", r.warp);
+    } else {
       Slot &x = slot_[r.tier1];
       if (x.redirect) fail("fet: two redirects for slot %u in consecutive cycles", r.tier1);
       x.redirect = r;
@@ -137,12 +194,19 @@ void Core::step(uint64_t now, const In &in, Out &out) {
       if (brk("epoch-early")) epoch_[r.warp % cfg_.warps] = r.epoch;
     }
   }
+  if (in.inval) invalidate();
   if (in.launch) launch(*in.launch);
+  if (in.mig_cmd) migCmd(*in.mig_cmd);
+  if (in.mig) restore(*in.mig);
   if (in.fill) fillLanded(*in.fill);
   if (in.itlb_refill) {
     if (!walk_.busy) {
       fail("fet: an ITLB refill with no walk outstanding");
+    } else if (walk_.poison) {
+      walk_.busy = false;   // asked before an invalidate: dropped on landing (F9)
+      bin("walk_poisoned");
     } else {
+      genWrap(walk_.slot, walk_.occ, "walk");
       // Written at t+1, so an A1 reads it from t+2 (F14 (8)); round-robin.
       Tlb &e = itlb_[itlb_rr_];
       itlb_rr_ = (itlb_rr_ + 1) % cfg_.itlb_entries;
@@ -162,14 +226,21 @@ void Core::step(uint64_t now, const In &in, Out &out) {
   for (const CreditIn &c : credit_in_) {
     if (c.tier1 >= cfg_.slots) { fail("fet: a credit return for tier-1 slot %u", c.tier1); continue; }
     Slot &x = slot_[c.tier1];
-    if (!x.active) continue;   // the slot's warp left; its credits go with it
+    if (!x.active) {
+      // A demoted warp left with its credits full, and a kill's notice set
+      // them full: OOE returns nothing for the warp after either (F13,
+      // OA 694).
+      fail("fet: a credit return for tier-1 slot %u, which holds no warp%s", c.tier1,
+           x.kill_noticed ? " (after its warp's kill notice)" : "");
+      continue;
+    }
     x.credits += int(c.count);
     if (x.credits > cfg_.decq_max)
       fail("fet: tier-1 slot %u's credits return to %d, over its share %d", c.tier1, x.credits,
            cfg_.decq_max);
     if (c.released) {
       // The held wait released: held-ahead clears, in the live checkpoints
-      // too (FI-16 (d)), so no redirect restores a hold already let go.
+      // too (F15 (21) (d)), so no redirect restores a hold already let go.
       x.held = false;
       for (unsigned k = 0; k != cfg_.ckpts; ++k) x.ck[k].held = false;
     }
@@ -181,9 +252,13 @@ void Core::step(uint64_t now, const In &in, Out &out) {
   for (unsigned s = 0; s != cfg_.slots; ++s)
     if (slot_[s].redirect && slot_[s].redirect_at + 1 == now) applyRedirect(s);
 
+  // An epoch notice: a kill's, or a demotion's, whose stream stops before
+  // D (F13's order: demotion before issue).
+  if (notice_now) notice(*notice_now);
+
   // P: a stream due to start, or a slot with none that may pick again.
   for (Slot &x : slot_) {
-    if (!x.active || x.stream) continue;
+    if (!x.active || x.stream || x.demoting || x.killed) continue;
     if (x.pick_at <= now && pickGroup(x)) {
       x.pick_at = UINT64_MAX;
       x.a_go = now + 1;
@@ -197,6 +272,16 @@ void Core::step(uint64_t now, const In &in, Out &out) {
   for (unsigned s = 0; s != cfg_.slots; ++s) access(s, occ[s]);
   arbitrate();
 
+  // F4 steps 3 to 6: direction 0 is in and the warp's credits are full
+  // (sent less returned zero: OOE walked every uop FET sent it).
+  for (unsigned s = 0; s != cfg_.slots; ++s) {
+    Slot &x = slot_[s];
+    if (!x.active || !x.demoting || !x.mig0) continue;
+    if (x.credits >= cfg_.decq_max || brk("mig-before-credits")) { demote(s); continue; }
+    bin("mig_credit_wait");
+    if (now - x.mig0_at == cfg_.mig_wait_watch) bin("mig_wait_long");
+  }
+
   // A3: I-cache chunks enter the queue, visible to D next cycle.
   for (Slot &x : slot_)
     while (!x.inflight.empty() && x.inflight.front().vis == now + 1) {
@@ -205,13 +290,19 @@ void Core::step(uint64_t now, const In &in, Out &out) {
       pushChunk(x, c.va, c.data.data(), now + 1);
     }
 
-  // End of the cycle: the flops take what landed at t.
-  if (in.redirect && !(in.redirect->epoch_only || in.redirect->rewind))
+  // End of the cycle: the flops take what landed at t. A redirect or a
+  // notice writes the warp's epoch (F14 (3)); a beat's is don't-care.
+  if (in.redirect && !in.redirect->rewind)
     epoch_[in.redirect->warp % cfg_.warps] = in.redirect->epoch;
   for (unsigned b = 0; b != cfg_.slots * cfg_.ckpts && free_in_; ++b) {
     if (!(free_in_ >> b & 1u)) continue;
     Slot &x = slot_[b / cfg_.ckpts];
     const unsigned c = b % cfg_.ckpts;
+    if (x.active && x.demoting && !brk("free-after-notice")) {   // F13, OA 689
+      fail("fet: a free for tier-1 slot %u checkpoint %u after warp %u's demotion notice", b / cfg_.ckpts, c,
+           x.warp);
+      continue;
+    }
     if (!x.ck[c].live) {   // V-46: a free for a checkpoint not live, no exception
       fail("fet: a free for tier-1 slot %u checkpoint %u, which is not live", b / cfg_.ckpts, c);
       continue;
@@ -227,6 +318,14 @@ void Core::step(uint64_t now, const In &in, Out &out) {
   for (unsigned s = 0; s != cfg_.slots; ++s) {
     slot_[s].tree_lane = trees[s].lane;
     slot_[s].tree_merge = trees[s].merge;
+  }
+  killAck();
+  // inval_done from its flop, once no fill or walk asked before the clear
+  // can install (F9).
+  if (inval_wait_) {
+    bool out_there = walk_.busy && walk_.poison;
+    for (const FillT &f : fill_) out_there = out_there || (f.busy && f.poison);
+    if (!out_there || brk("inval-early")) { inval_done_next_ = true; inval_wait_ = false; }
   }
 }
 
@@ -248,7 +347,8 @@ void Core::release(const ReleaseIn &r) {
   for (unsigned k = 0; k != cfg_.slots; ++k)
     if (slot_[k].active && slot_[k].warp == r.warp) s = int(k);
   if (s < 0) {
-    fail("fet: a SYU release for warp %u, which holds no tier-1 slot: migration is slice 3", r.warp);
+    // The warp left (demoted past step 3, or killed): dropped (F15, re SA-8).
+    bin("rel_after_demotion");
     return;
   }
   Slot &x = slot_[unsigned(s)];
@@ -274,15 +374,22 @@ void Core::launch(const LaunchIn &l) {
   if (x.active && ckptLive(l.tier1))
     fail("fet: warp %u launches into slot %u with checkpoints %x of warp %u still live", l.warp,
          l.tier1, ckptLive(l.tier1), x.warp);
-  const bool gen = !x.gen;
-  std::vector<uint8_t> lb = std::move(x.lb);
-  x = Slot();
-  x.lb = std::move(lb);
-  x.gen = gen;
+  if ((x.active && !x.killed && (x.demoting || x.live)) || x.restoring)
+    fail("fet: warp %u launches into slot %u, which still holds warp %u", l.warp, l.tier1, x.warp);
+  // F15 (22) (f): a quiet kill's notice may still be due. Name its slot, so
+  // a notice that lands for it after this launch fails.
+  if (kill_held_ >> (l.warp % 32) & 1u)
+    for (unsigned k = 0; k != cfg_.slots; ++k)
+      if (slot_[k].active && slot_[k].killed && slot_[k].warp == l.warp) kill_late_[l.warp % 32] = uint8_t(k + 1);
+  resetSlot(x);
   x.active = true;
   x.warp = l.warp;
   x.asid = l.asid;
   x.code_bounds = l.code_bounds;
+  warp_asid_[l.warp % cfg_.warps] = l.asid;
+  warp_bounds_[l.warp % cfg_.warps] = l.code_bounds;
+  kill_held_ &= ~(1u << (l.warp % 32));   // relaunched: OOE may speak of it again
+  parked_[l.warp % cfg_.warps] = 0;
   x.live = l.live;
   for (unsigned i = 0; i != cfg_.lanes; ++i) x.pc[i] = l.start_pc;
   x.credits = cfg_.decq_max;   // F8: reset at launch
@@ -375,8 +482,8 @@ unsigned Core::laneR(const Slot &x) const {
 
 unsigned Core::fairAt() const {
   if (!cfg_.fair_n || brk("fair-off")) return UINT32_MAX;
-  // ccv-sim's count until FA rules (FI-15 (2)): the N-th pick without r is
-  // r's, after N - 1 others; F1 as written, after N.
+  // ccv-sim's count (F15 (19)): the pick that would bring the counter to N
+  // is r's, after N - 1 picks without r.
   return cfg_.fair_ccv_sim ? cfg_.fair_n - 1 : cfg_.fair_n;
 }
 
@@ -407,7 +514,7 @@ void Core::startAt(Slot &x, uint64_t pc, uint32_t g) {
 /// limit; else the group of the lane the registered tree names. A launch
 /// needs no tree: every lane is at start_pc (F12). A tree lane no longer
 /// eligible (a ret's stop or a park since it registered) is stale: P waits
-/// a cycle for the tree to catch up (FI-16 (b)). No eligible lane: P
+/// a cycle for the tree to catch up (F15 (21) (b)). No eligible lane: P
 /// re-evaluates every cycle.
 bool Core::pickGroup(Slot &x) {
   const uint32_t el = eligible(x);
@@ -506,6 +613,13 @@ void Core::decode(unsigned s, Out &) {
     ++stall_count_[unsigned(st)];
   };
   if (!x.active) return;
+  // A kill's t+1 (kill_valid's flop: no slot issues), a demotion's slot
+  // until it leaves, a killed slot until its notice (F12's kill_mig).
+  // brk kill-issue: D issues at t+1 anyway.
+  if ((kill_dblock_ && !brk("kill-issue")) || x.demoting || x.killed) {
+    why = Stall::KillMig;
+    return done();
+  }
   if (!x.stream) {
     why = x.live ? Stall::NoGroup : Stall::Idle;
     return done();
@@ -522,9 +636,9 @@ void Core::decode(unsigned s, Out &) {
     return done();
   }
   // The min-PC trigger (F1, F14 (4)), from the registered tree: its lane is
-  // outside the group. D at d still issues; P runs at d+1. It acts in a
-  // cycle D issues (FI-16 (e)), so a stream the override started issues
-  // before the tree takes the warp back.
+  // outside the group. D at d still issues; P runs at d+1. It acts only in
+  // a cycle this stream's D issues (F15 (21) (e)), so every stream P starts
+  // issues before the tree can take the warp back.
   const bool sw = x.tree_lane >= 0 && !(x.group >> unsigned(x.tree_lane) & 1u) && !brk("switch-off");
   bool ended = false;   // the stream stopped in the loop (ret, exit, a park)
   for (unsigned i = 0; i != cfg_.per_warp; ++i) {
@@ -634,6 +748,16 @@ void Core::decode(unsigned s, Out &) {
       bin("ckpt_take");
     }
     bool park = false;
+    // F7: a fetch out of the warp's PC window is F-FETCH. F7 waits on
+    // FA-31's fields (F15 (22) (c): code_bounds as two VPNs, the ITLB's
+    // execute bit, the DEC stub's fault uop), so until they land the model
+    // stops the run there rather than fetch on.
+    {
+      const uint64_t to = p.kind == Kind::Jump ? next + uint64_t(2 * p.off) : next;
+      if (cfg_.pc_window < 64 && ((to ^ x.dpc) >> cfg_.pc_window))
+        fail("fet: warp %u at %llx fetches on at %llx, out of its PC window: F-FETCH waits on FA-31",
+             x.warp, (unsigned long long)x.dpc, (unsigned long long)to);
+    }
     switch (p.kind) {
     case Kind::Jump:
       // Predicted taken at D (F5), with its checkpoint and pred_taken 1
@@ -668,15 +792,13 @@ void Core::decode(unsigned s, Out &) {
         break;
       }
       // Diverged: the group parks until SYU's release (F8), its PCs past
-      // the wait, the long bit kept for a rewind. Not marked: all_waiting
-      // on a barrier wait means held (FI-16 (a)).
+      // the wait, the long bit kept for a rewind.
       park = true;
       bin("park_bar");
       break;
     }
     case Kind::TimedWait:
-      // Always parked, with the timed bit; the idle mark when every live
-      // lane is then waiting (F8, FA-14).
+      // Always parked, with the timed bit (F8).
       park = true;
       x.timed |= x.group;
       bin("park_timed");
@@ -690,13 +812,20 @@ void Core::decode(unsigned s, Out &) {
     if (park) {
       x.waiting |= x.group;
       x.longw = (x.longw & ~x.group) | (len == 4 ? x.group : 0u);
-      if (p.kind == Kind::TimedWait && !brk("timed-nomark")) o.all_waiting = (x.live & ~x.waiting) == 0;
+      // A park that leaves every live lane waiting is idle (F15 (21) (a)),
+      // but all_waiting on a wait means the converged hold, which only
+      // ccv_syu_ooe_rel lifts: unmarked until FA-30 gives the idle park its
+      // encoding, and counted. brk idle-mark: marked anyway.
+      if ((x.live & ~x.waiting) == 0) {
+        bin("fet_idle_park_unmarked");
+        if (brk("idle-mark")) o.all_waiting = true;
+      }
     }
     // Credits are deducted at D, into the flop (F14 (2)).
     x.credits -= n;
     if (x.credits < 0) bin("credit_borrow");
     if (x.held && p.kind != Kind::BarWait) x.ahead += unsigned(n);
-    // Held-ahead as of the branch, its own slots counted (FI-16 (c)).
+    // Held-ahead as of the branch, its own slots counted (F15 (21) (c)).
     if (k) { k->held = x.held; k->ahead = x.ahead; }
     // The group's lanes move with the stream (U writes them).
     for (unsigned l = 0; l != cfg_.lanes; ++l)
@@ -761,6 +890,326 @@ void Core::decode(unsigned s, Out &) {
     }
   }
   done();
+}
+
+// ---- Slice 3: migration, kill, invalidate -----------------------------------
+
+void Core::resetSlot(Slot &x) {
+  // A new occupant, at a launch or a restore and only there: the generation
+  // flips (F3's fill paragraph; F15 (22) (b)), so a fill or walk the old one
+  // asked for never loads it. A kill does not flip it: its t+2 cleared the
+  // slot's stream and its fill and walk waits, so until the next occupant
+  // a return for it installs and wakes nothing.
+  const bool gen = brk("launch-gen-keep") ? x.gen : !x.gen;
+  const uint64_t occ = x.occ + 1;
+  std::vector<uint8_t> lb = std::move(x.lb);
+  x = Slot();
+  x.lb = std::move(lb);
+  x.gen = gen;
+  x.occ = occ;
+}
+
+/// Assertion fet_gen_wrap (F15 (22) (b)): one generation bit is enough only
+/// if a slot cannot take two new occupants while a fill or walk it asked for
+/// is out; past that, the bit is the asker's again. If a kernel reaches it,
+/// FA widens the generation.
+void Core::genWrap(unsigned slot, uint64_t occ, const char *what) {
+  if (slot >= cfg_.slots || slot_[slot].occ < occ + 2 || brk("gen-wrap-skip")) return;
+  bin("fet_gen_wrap");
+  fail("fet: a %s for slot %u returns after %llu new occupants (fet_gen_wrap, F15 (22) (b))", what,
+       slot, (unsigned long long)(slot_[slot].occ - occ));
+}
+
+/// An epoch notice (A-74): FET takes the epoch (at the end of t) and tells a
+/// kill's from a demotion's by its held kill mask (F14 (1)).
+void Core::notice(const RedirectIn &r) {
+  const unsigned w = r.warp % 32;
+  const int s = slotOf(r.warp, kill_held_ >> w & 1u);
+  // Assertion (F15 (22) (f)): no kill notice lands for a warp_id after the
+  // launch that cleared its held bit. One naming the killed slot while the
+  // warp now holds another is the kill's; one naming the slot the warp was
+  // relaunched into cannot be told from the new occupant's and is counted.
+  if (!(kill_held_ >> w & 1u) && kill_late_[w] && r.tier1 == kill_late_[w] - 1u) {
+    if (s != int(r.tier1) && !brk("kill-late-skip")) {
+      fail("fet: warp %u's kill notice for slot %u lands after its relaunch (F15 (22) (f))", r.warp, r.tier1);
+      return;
+    }
+    bin("kill_notice_after_relaunch");
+  }
+  if (kill_held_ >> w & 1u) {
+    if (s < 0) { bin("notice_unheld"); return; }   // parked at the kill, or gone
+    // The kill's notice: the slot's checkpoints clear, its counter is set
+    // full (F14 (1), FI-5 (3)), and OOE sends nothing more for the warp.
+    Slot &x = slot_[unsigned(s)];
+    for (unsigned c = 0; c != cfg_.ckpts; ++c) freeCkpt(x, c);
+    x.credits = cfg_.decq_max;
+    discardStream(x);
+    x.active = false;
+    x.killed = false;
+    x.kill_noticed = true;
+    kill_wait_ &= ~(1u << w);
+    bin("kill_notice");
+    return;
+  }
+  if (s < 0) {
+    fail("fet: an epoch notice for warp %u, which holds no tier-1 slot and is not killed", r.warp);
+    return;
+  }
+  Slot &x = slot_[unsigned(s)];
+  if (x.demoting) { fail("fet: a second demotion notice for warp %u", r.warp); return; }
+  // F4 step 1: the stream stops; A and D empty. No credit is restored: what
+  // D issued leaves through U with the old epoch, and OOE walks or drops it.
+  if (x.stream) bin("stream_len", x.stream_len);
+  discardStream(x);
+  x.merge_wait = x.merge_bubble = false;
+  x.pick_all = false;
+  x.hold_ck = -1;
+  x.miss = Miss::None;
+  x.prio = false;
+  x.demoting = true;
+  x.beat_mask = 0;
+  x.mig0 = false;
+  bin("demote_notice");
+}
+
+/// A rewind beat (F4 step 2, TI-24 (3), TI-40): its lanes' PCs, applied the
+/// cycle it lands.
+void Core::beat(const RedirectIn &r) {
+  const int s = slotOf(r.warp, kill_held_ >> (r.warp % 32) & 1u);
+  if (kill_held_ >> (r.warp % 32) & 1u) {
+    if (s < 0) fail("fet: a rewind beat for warp %u after its kill's notice (F13)", r.warp);
+    else bin("beat_dropped_kill");
+    return;
+  }
+  if (s < 0 || !slot_[unsigned(s)].demoting) {
+    fail("fet: a rewind beat for warp %u, which is not demoting", r.warp);
+    return;
+  }
+  Slot &x = slot_[unsigned(s)];
+  const uint32_t lanes = r.taken & ((cfg_.lanes == 32) ? ~0u : ((1u << cfg_.lanes) - 1));
+  // F13: no lane in two beats of one demotion. brk beat-twice: unchecked.
+  if ((lanes & x.beat_mask) && !brk("beat-twice"))
+    fail("fet: warp %u's lanes %08x named in two beats of one demotion", r.warp, lanes & x.beat_mask);
+  const unsigned wlen = r.held_long ? 4 : 2;
+  uint64_t pc = r.target;
+  if (r.own_pc) {
+    // OOE has no unretired uop of the held warp: FET's own PC less the
+    // wait, and the beat's lanes must be one of its groups (OA 226).
+    if (!r.rewind_held) fail("fet: warp %u's own_pc beat without rewind_held", r.warp);
+    const unsigned l0 = unsigned(__builtin_ctz(lanes ? lanes : 1u));
+    uint32_t g = 0;
+    for (unsigned l = 0; l != cfg_.lanes; ++l)
+      if ((x.live >> l & 1u) && x.pc[l] == x.pc[l0]) g |= 1u << l;
+    if (!lanes || g != lanes)
+      fail("fet: warp %u's own_pc beat names lanes %08x, not one group (%08x at %llx)", r.warp, lanes, g,
+           (unsigned long long)x.pc[l0]);
+    pc = x.pc[l0] - wlen;
+    bin("rewind_own_pc");
+  } else if (r.rewind_held) {
+    pc = r.target - (brk("held-no-step") ? 0 : wlen);   // back over the converged wait, which retired
+  }
+  if (r.rewind_held) bin("rewind_held");
+  for (unsigned l = 0; l != cfg_.lanes; ++l)
+    if (lanes >> l & 1u) x.pc[l] = pc;
+  x.live |= lanes;    // every lane a beat names is live (TI-27)
+  x.beat_mask |= lanes;
+  x.held = false;     // a demotion's beat clears held-ahead (TI-46 (b))
+  x.ahead = 0;
+  bin("rewind_beat");
+}
+
+/// ccv_rau_fet_mig, taken on landing, during a kill too (AR 480).
+void Core::migCmd(const MigCmdIn &m) {
+  const unsigned w = m.warp % cfg_.warps;
+  if (kill_held_ >> (m.warp % 32) & 1u) { bin("mig_drop_killed"); return; }
+  if (!m.restore) {
+    const int s = slotOf(m.warp);
+    if (s < 0 || unsigned(s) != m.tier1 || !slot_[unsigned(s)].demoting || slot_[unsigned(s)].mig0) {
+      fail("fet: direction 0 for warp %u on tier-1 slot %u, which is not demoting it", m.warp, m.tier1);
+      return;
+    }
+    Slot &x = slot_[unsigned(s)];
+    x.mig0 = true;
+    x.mig0_at = now_;
+    parked_[w] = 1;
+    ++migs_owed_;
+    bin("mig_demote");
+    return;
+  }
+  // Direction 1. A warp without the parked bit, a killed one's forced
+  // restore included, returns its credit and does nothing (AR 492).
+  if (!parked_[w]) { bin("mig_restore_stray"); return; }
+  if (m.tier1 >= cfg_.slots) { fail("fet: a restore into tier-1 slot %u", m.tier1); return; }
+  Slot &x = slot_[m.tier1];
+  if (ckptLive(m.tier1) || x.restoring || (x.active && !x.killed && (x.live || x.demoting)))
+    fail("fet: warp %u restores into slot %u, which still holds warp %u", m.warp, m.tier1, x.warp);
+  parked_[w] = 0;
+  resetSlot(x);
+  x.restoring = true;
+  x.warp = m.warp;
+  x.asid = warp_asid_[w];          // model-local stand-in until FA-31 (1) lands
+  x.code_bounds = warp_bounds_[w];
+  x.credits = cfg_.decq_max;       // reset at direction 1 (AR 480 (14))
+  bin("mig_restore");
+}
+
+/// ccv_pca_fet_mig: the restored warp's state; FET takes it on landing,
+/// waiting on nothing (AR 489). P at t+2: the PCs are flopped at t and the
+/// tree registers at t+1, so the first D is at t+7 on an I-cache hit (F13).
+void Core::restore(const MigState &m) {
+  int s = -1;
+  for (unsigned k = 0; k != cfg_.slots; ++k)
+    if (slot_[k].restoring && slot_[k].warp == m.warp) s = int(k);
+  if (s < 0) {
+    bin(kill_held_ >> (m.warp % 32) & 1u ? "pca_drop_killed" : "pca_stray");   // its credit returns on landing
+    return;
+  }
+  Slot &x = slot_[unsigned(s)];
+  x.restoring = false;
+  x.active = true;
+  x.pc = m.pc;
+  x.live = m.live;
+  x.ptr = m.ptr % cfg_.lanes;
+  x.cnt = m.cnt;
+  x.pick_at = now_ + (brk("restore-early") ? 1 : 2);
+  x.start_cause = Stall::Redirect;
+  bin("restore");
+}
+
+/// F4 steps 3 to 6, in order.
+void Core::demote(unsigned s) {
+  Slot &x = slot_[s];
+  // 3. Timed waiters back to their wait (AR 535), unless a release already
+  // cleared them (FI-5 (2)) or a beat named them (their wait unretired: the
+  // beat's PC is the wait's own). Barrier waiters stay past theirs.
+  uint32_t back = x.waiting & x.timed & ~x.beat_mask;
+  if (brk("timed-no-back")) back = 0;
+  for (unsigned l = 0; l != cfg_.lanes; ++l)
+    if (back >> l & 1u) x.pc[l] -= x.longw >> l & 1u ? 4 : 2;
+  if (back) bin("demote_timed_back", unsigned(__builtin_popcount(back)));
+  // 4. The warp's stopped, held-ahead, waiting, long and timed bits clear.
+  x.stopped = x.waiting = x.longw = x.timed = 0;
+  x.held = false;
+  x.ahead = 0;
+  // 5. The slot's checkpoints free.
+  for (unsigned c = 0; c != cfg_.ckpts; ++c) freeCkpt(x, c);
+  // 6. The pointer moves on to a live lane; the counter is set to N, so
+  // lane r's group takes the first pick after the restore (TI-27 (c)).
+  MigState m;
+  m.warp = x.warp;
+  m.pc = x.pc;
+  m.live = x.live;
+  unsigned ptr = x.ptr % cfg_.lanes;
+  for (unsigned k = 0; m.live && !(m.live >> ptr & 1u) && k != cfg_.lanes; ++k) ptr = (ptr + 1) % cfg_.lanes;
+  m.ptr = ptr;
+  m.cnt = cfg_.fair_n;
+  pca_q_.push_back({m, now_ + 1});
+  if (now_ - x.mig0_at > cfg_.mig_wait_watch) bin("mig_wait_cycles_over", now_ - x.mig0_at);
+  // 7. The slot is free for a launch or a restore.
+  x.active = false;
+  x.demoting = false;
+  x.mig0 = false;
+  bin("demote");
+}
+
+/// t+2 of a kill (F14 (1)): the killed warps' streams empty, their slots'
+/// generations flip, their parked bits clear. A demotion the kill overtakes
+/// sends no ccv_fet_pca_mig (AR 490), nor does a restore go on.
+void Core::killClear() {
+  const uint32_t mask = kill_flop_->mask;
+  kill_held_ |= mask;
+  for (unsigned w = 0; w != 32; ++w)
+    if (mask >> w & 1u) kill_late_[w] = 0;
+  for (unsigned w = 0; w != cfg_.warps && w != 32; ++w)
+    if (mask >> w & 1u) parked_[w] = 0;
+  for (auto it = pca_q_.begin(); it != pca_q_.end();)
+    if (mask >> (it->m.warp % 32) & 1u) {
+      it = pca_q_.erase(it);
+      --migs_owed_;
+      bin("pca_mig_cancel_kill");
+    } else {
+      ++it;
+    }
+  for (Slot &x : slot_) {
+    if (!(mask >> (x.warp % 32) & 1u)) continue;
+    if (x.restoring) {   // PCA's PCs will be dropped on landing
+      x.restoring = false;
+      bin("kill_restoring");
+      continue;
+    }
+    if (!x.active || x.killed) continue;
+    if (x.demoting && x.mig0) --migs_owed_;
+    if (x.stream) bin("stream_len", x.stream_len);
+    discardStream(x);
+    x.u.clear();
+    x.redirect.reset();
+    x.merge_wait = x.merge_bubble = false;
+    x.hold_ck = -1;
+    x.miss = Miss::None;
+    x.prio = false;
+    x.demoting = x.mig0 = false;
+    x.killed = true;   // the generation stays: the next occupant flips it
+    kill_wait_ |= 1u << (x.warp % 32);
+    bin("kill_slot");
+  }
+  kill_cleared_ = true;
+}
+
+/// The ack's flop sets the cycle after the t+2 clear and the last killed
+/// warp's notice; a killed slot with no live checkpoint and full credits
+/// waits on no notice (FI-6 (1)). The bound runs from kill_valid.
+void Core::killAck() {
+  if (!kill_pending_ || !kill_cleared_) return;
+  for (unsigned k = 0; k != cfg_.slots; ++k) {
+    const Slot &x = slot_[k];
+    if (!(x.active && x.killed) || !(kill_wait_ >> (x.warp % 32) & 1u)) continue;
+    if (!ckptLive(k) && x.credits >= cfg_.decq_max && !brk("kill-ack-early")) {
+      kill_wait_ &= ~(1u << (x.warp % 32));
+      bin("kill_quiet");
+    }
+  }
+  // A waited warp that holds no killed slot had its notice.
+  for (unsigned w = 0; w != 32; ++w)
+    if (kill_wait_ >> w & 1u) {
+      bool held = false;
+      for (const Slot &x : slot_) held = held || (x.active && x.killed && x.warp % 32 == w);
+      if (!held) kill_wait_ &= ~(1u << w);
+    }
+  if (kill_wait_ && !brk("kill-ack-early")) return;
+  kill_pending_ = false;
+  ack_at_ = now_ + 1;
+  bin("kill_ack_cycles", ack_at_ - kill_t_);
+  if (ack_at_ - kill_t_ > cfg_.kill_ack_bound)
+    fail("fet: the kill's ack at %llu, %llu cycles after kill_valid; CCV_FET_KILL_ACK_BOUND is %u",
+         (unsigned long long)ack_at_, (unsigned long long)(ack_at_ - kill_t_), cfg_.kill_ack_bound);
+}
+
+/// ccv_cru_fet_inval, with launch closed (F9): every I-cache valid bit and
+/// ITLB entry clear (in flops: one cycle), the line buffers and byte queues
+/// clear, and every fill and walk outstanding is poisoned. inval_done
+/// leaves from a flop once none can install.
+void Core::invalidate() {
+  for (const Slot &x : slot_)
+    if (x.active && (x.live & ~x.waiting) && (x.stream || x.pick_at != UINT64_MAX))
+      fail("fet: an invalidate while warp %u fetches (launch is closed)", x.warp);
+  for (auto &set : ic_)
+    for (Way &w : set) w.valid = false;
+  for (Tlb &e : itlb_) e.valid = false;
+  for (Slot &x : slot_) {
+    x.lb_valid = false;
+    x.lb_half_at[0] = x.lb_half_at[1] = UINT64_MAX;
+    x.q.clear();
+    x.inflight.clear();
+    x.miss = Miss::None;
+  }
+  if (!brk("inval-no-poison")) {
+    for (FillT &f : fill_)
+      if (f.busy) f.poison = true;
+    if (walk_.busy) walk_.poison = true;
+    landed_.reset();   // a fill still writing: its line goes too
+  }
+  inval_wait_ = true;
+  bin("inval");
 }
 
 Stall Core::missStall(const Slot &x) const {
@@ -872,7 +1321,7 @@ void Core::icRead(unsigned s) {
     bin("itlb_miss");
     x.miss = Miss::Itlb;
     if (!walk_.busy) {
-      walk_ = {true, s, x.gen, va >> cfg_.page_shift, x.asid};
+      walk_ = {true, s, x.gen, va >> cfg_.page_shift, x.asid, false, x.occ};
       itlb_out_next_ = ItlbOut{va >> cfg_.page_shift, x.asid};
     }
     return;
@@ -915,7 +1364,7 @@ void Core::icRead(unsigned s) {
     if (f.busy && f.pa_line == pa_line && !brk("fill-dup")) { bin("fill_shared"); return; }
   for (unsigned id = 0; id != cfg_.fill_ids; ++id)
     if (!fill_[id].busy) {
-      fill_[id] = {true, s, x.gen, pa_line, line};
+      fill_[id] = {true, s, x.gen, pa_line, line, false, x.occ};
       ifill_out_next_ = IfillOut{id, pa_line};
       return;
     }
@@ -949,6 +1398,11 @@ void Core::fillLanded(const FillIn &f) {
     return;
   }
   if (f.data.size() != cfg_.line) fail("fet: a fill of %zu bytes", f.data.size());
+  if (fill_[f.req_id].poison) {   // asked before an invalidate: dropped on landing (F9)
+    fill_[f.req_id] = FillT();
+    bin("fill_poisoned");
+    return;
+  }
   if (landed_) fail("fet: a fill lands while the last still writes");
   Land l;
   l.data = f.data;
@@ -977,6 +1431,7 @@ void Core::fillWrite() {
     w.data = l.data;
     plruTouch(l.set, l.way);
     const FillT t = fill_[l.id];
+    genWrap(t.slot, t.occ, "fill");
     for (unsigned s = 0; s != cfg_.slots; ++s) {
       Slot &x = slot_[s];
       if (!x.active) continue;

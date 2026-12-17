@@ -16,8 +16,12 @@
 // (FI-6 (3)), the fairness override and its bound assertion (F1, F13),
 // checkpoints of the full F4 state, the redirect pick (F6, F14 (6)), ret
 // stops (F5), diverged and timed waits parked until SYU's answer (F8).
-// Migration, kill, faults and invalidate are slice 3: a message that needs
-// them is refused with a note, never guessed.
+// Slice 3: migration and teardown. The kill (F9, F14 (1), FI-6 (1)), the
+// demotion with its rewind beats and ccv_fet_pca_mig (F4, steps 1 to 7),
+// the restore (ccv_rau_fet_mig direction 1, then ccv_pca_fet_mig), the
+// parked bit per warp, slot reuse under the generation bit, and the
+// invalidate (F9). Faults (F7) wait on FA-31's fields (F15 (22) (c)): a
+// fault is refused with a note, never guessed.
 //
 // Time: step(now) is one cycle. A message in In landed at now ("t" in the
 // spec); an instruction in Out leaves at the end of now (the end of U).
@@ -60,12 +64,21 @@ struct Cfg {
   unsigned fair_n = 48;          ///< CCV_FAIR_N
   unsigned epoch_bits = 3;       ///< CCV_P_W_FETCH_EPOCH
   unsigned page_shift = 16;      ///< CCV_L_PAGE_SHIFT
+  unsigned pc_window = 32;       ///< CCV_W_PC_WINDOW: every PC of a warp shares the bits above
   unsigned fill_ids = 4;         ///< 2^CCV_P_W_REQ_FET_MLC
   unsigned warps = 32;           ///< warp contexts (epochs are per warp_id)
-  /// The fairness count (FI-15, FA to rule): true, ccv-sim's (pick(): the
-  /// N-th pick without lane r is r's group, after N - 1 others); false,
-  /// F1's (the pick after the counter reaches N, after N others).
+  /// The fairness count, ruled ccv-sim's (FET F15 (19), FI-15): the pick
+  /// that would bring the counter to N is r's group, after N - 1 picks
+  /// without r. false: N picks without r, kept only to show what the rule
+  /// costs; never in a reported run.
   bool fair_ccv_sim = true;
+  /// CCV_FET_KILL_ACK_BOUND (prov., FA-19, F14 (1): OOE's notice bound 5 +
+  /// lat(ccv_ooe_fet_redirect) + 1, TI's a2db0e312): kill_valid to the ack.
+  unsigned kill_ack_bound = 8;
+  /// WI's watch on direction 0's credit wait (F8, AR 484 (2)): waits over
+  /// this many cycles are binned. The assertion, CCV_FET_MIG_WAIT_BOUND,
+  /// waits for CCV_OOE_DRAIN_BOUND (FA-10).
+  unsigned mig_wait_watch = 64;
   // Knobs (fet-impl.md section 4): model only, out of reported runs.
   bool perfect = false;          ///< CCV_FET_PERFECT: no I-cache or ITLB miss, no port loss
   unsigned banks = 1;            ///< CCV_FET_ICACHE_BANKS (1 or 2)
@@ -99,6 +112,22 @@ struct RedirectIn {
 struct CreditIn { unsigned tier1 = 0, count = 0; bool released = false; };
 struct FillIn { unsigned req_id = 0; std::vector<uint8_t> data; };
 struct ReleaseIn { unsigned warp = 0; uint32_t lanes = 0; };   ///< ccv_syu_fet_rel
+/// The kill sideband: kill_valid landed last cycle, its mask and epoch now
+/// (the schema's one-cycle lead), so D issues nothing now and the killed
+/// warps' streams empty next cycle (F14 (1)).
+struct KillIn { uint32_t mask = 0; unsigned epoch = 0; };
+/// ccv_rau_fet_mig: direction 0 (restore = false) a demotion's command,
+/// direction 1 a restore's, naming the slot before PCA's PCs land.
+struct MigCmdIn { unsigned warp = 0, tier1 = 0; bool restore = false; };
+/// A warp's divergence state, as ccv_fet_pca_mig and ccv_pca_fet_mig carry
+/// it: full PCs here (the wrapper splits them into the window and the shared
+/// upper bits), the live lanes and the fairness pointer and counter.
+struct MigState {
+  unsigned warp = 0;
+  std::array<uint64_t, kMaxLanes> pc{};
+  uint32_t live = 0;
+  unsigned ptr = 0, cnt = 0;
+};
 struct In {
   std::optional<LaunchIn> launch;
   std::optional<RedirectIn> redirect;
@@ -107,6 +136,11 @@ struct In {
   std::optional<FillIn> fill;
   std::optional<uint64_t> itlb_refill;   ///< the walked entry: PPN in its low bits
   std::vector<ReleaseIn> releases;       ///< SYU's answers to parked waits (F8)
+  std::optional<KillIn> kill;            ///< the mask's cycle (kill_valid's + 1)
+  std::optional<MigCmdIn> mig_cmd;       ///< ccv_rau_fet_mig
+  std::optional<MigState> mig;           ///< ccv_pca_fet_mig: a restore's PCs
+  bool inval = false;                    ///< ccv_cru_fet_inval
+  bool pca_free = true;                  ///< ccv_fet_pca_mig has a link credit
   /// Link credits of ccv_fet_dec_instr, per channel slot (tier1 x per_warp
   /// + i), as the sender holds them after this cycle's sends. Empty: all.
   std::vector<bool> link_free;
@@ -127,7 +161,10 @@ struct Out {
   std::vector<InstrOut> instrs;
   std::optional<IfillOut> ifill;
   std::optional<ItlbOut> itlb;
-  void clear() { instrs.clear(); ifill.reset(); itlb.reset(); }
+  std::optional<MigState> pca_mig;   ///< ccv_fet_pca_mig: a demotion's state
+  bool kill_ack = false;             ///< the ack level, from its flop (RA-23)
+  bool inval_done = false;           ///< ccv_fet_cru_inval_done, from a flop
+  void clear() { instrs.clear(); ifill.reset(); itlb.reset(); pca_mig.reset(); kill_ack = inval_done = false; }
 };
 
 /// F12's stall reasons, the first that holds, one per slot a cycle.
@@ -150,6 +187,12 @@ public:
   /// A coverage bin or counter.
   std::function<void(const char *, uint64_t)> on_bin;
   bool busy() const;
+  /// The kill ack's flop: set once the killed streams are clear and every
+  /// killed warp's notice is in (F14 (1)), held until the next kill.
+  bool killAcked() const { return ack_; }
+  /// Every direction-0 command taken has its ccv_fet_pca_mig sent, or a
+  /// kill cancelled it (the wrapper's end-of-run check, AR 490).
+  bool migsOwed() const;
   int credits(unsigned slot) const { return slot_[slot].credits; }
   uint32_t ckptLive(unsigned slot) const;
   uint64_t stalls(Stall s) const { return stall_count_[unsigned(s)]; }
@@ -158,6 +201,12 @@ public:
   /// per-lane checks, and the tests).
   uint64_t lanePc(unsigned slot, unsigned lane) const { return slot_[slot].pc[lane]; }
   uint32_t liveMask(unsigned slot) const { return slot_[slot].live; }
+  /// The PC FET holds for the lowest of `lanes` of the warp (an own_pc
+  /// beat's wait, for the wrapper's check side), or 0.
+  uint64_t ownPc(unsigned warp, uint32_t lanes) const {
+    const int s = slotOf(warp);
+    return s < 0 || !lanes ? 0 : slot_[unsigned(s)].pc[unsigned(__builtin_ctz(lanes))];
+  }
   /// U holds an instruction for this channel slot, which leaves next
   /// cycle: the wrapper counts it against the link's credits (In::link_free).
   bool sendPending(unsigned chan) const {
@@ -213,6 +262,17 @@ private:
     std::array<uint32_t, kMaxLanes> since{};
     unsigned asid = 0;
     uint64_t code_bounds = 0;
+    // Migration and teardown (slice 3).
+    bool demoting = false;             ///< the demotion's notice landed: no stream (F4 step 1)
+    uint32_t beat_mask = 0;            ///< lanes this demotion's beats named (one beat a lane)
+    bool mig0 = false;                 ///< direction 0 landed: send once credits are full
+    uint64_t mig0_at = 0;
+    bool killed = false;               ///< the kill's t+2 clear: no stream until its notice
+    bool kill_noticed = false;         ///< the slot's last warp had its kill notice: OOE sends nothing more
+    bool restoring = false;            ///< direction 1 named the slot: PCA's PCs to come
+    /// Occupants the slot has taken: the model's count, not a flop, for
+    /// the assertion fet_gen_wrap (F15 (22) (b)).
+    uint64_t occ = 0;
     // The stream.
     bool stream = false;
     uint32_t group = 0;
@@ -248,6 +308,33 @@ private:
   };
   std::vector<Slot> slot_;
   std::vector<unsigned> epoch_;
+  // Per warp_id (F4): the parked bit, and the launch's ASID and code bounds.
+  // The two tables are a model-local stand-in, not priced, for the fields
+  // FA-31 (1) puts on ccv_rau_fet_mig direction 1 (F15 (22) (a)); they go
+  // when those land.
+  std::vector<uint8_t> parked_;
+  std::vector<unsigned> warp_asid_;
+  std::vector<uint64_t> warp_bounds_;
+  // The kill (F14 (1), FI-6 (1)).
+  uint32_t kill_held_ = 0;             ///< every killed warp, until its relaunch
+  /// Per warp_id, 1 + the slot a quiet kill left unnoticed when a launch
+  /// cleared its held bit; 0 otherwise (F15 (22) (f)'s assertion).
+  std::array<uint8_t, 32> kill_late_{};
+  std::optional<KillIn> kill_flop_;    ///< the mask, flopped: cleared at t+2
+  uint64_t kill_t_ = 0;                ///< kill_valid's cycle, for the bound
+  bool kill_pending_ = false;          ///< not yet acked
+  bool kill_cleared_ = false;          ///< the t+2 clear done
+  bool kill_dblock_ = false;           ///< kill_valid's flop: D issues in no slot this cycle
+  uint32_t kill_wait_ = 0;             ///< killed warps whose notice the ack waits on
+  bool ack_ = false;
+  uint64_t ack_at_ = UINT64_MAX;       ///< the ack's flop sets at this cycle
+  // ccv_fet_pca_mig: each built at c leaves from its flop at c+1 or later.
+  struct MigOut { MigState m; uint64_t at = 0; };
+  std::deque<MigOut> pca_q_;
+  unsigned migs_owed_ = 0;             ///< direction-0 commands taken, less sent or cancelled
+  // The invalidate (F9).
+  bool inval_wait_ = false;            ///< answered once no poisoned fill or walk is out
+  bool inval_done_next_ = false;
 
   // The I-cache: tags (PA lines) and data, PLRU, and the one port.
   struct Way { bool valid = false; uint64_t pa_line = 0; std::vector<uint8_t> data; };
@@ -259,12 +346,12 @@ private:
   struct Tlb { bool valid = false; unsigned asid = 0; uint64_t vpn = 0, ppn = 0; };
   std::vector<Tlb> itlb_;
   unsigned itlb_rr_ = 0;
-  struct Walk { bool busy = false; unsigned slot = 0; bool gen = false; uint64_t vpn = 0; unsigned asid = 0; };
+  struct Walk { bool busy = false; unsigned slot = 0; bool gen = false; uint64_t vpn = 0; unsigned asid = 0; bool poison = false; uint64_t occ = 0; };
   Walk walk_;
   uint64_t walk_done_at_ = 0;          ///< a walk's entry is readable from
   std::optional<ItlbOut> itlb_out_next_;
   // Fills: one a slot; tracking holds the slot, its generation and the line.
-  struct FillT { bool busy = false; unsigned slot = 0; bool gen = false; uint64_t pa_line = 0, va_line = 0; };
+  struct FillT { bool busy = false; unsigned slot = 0; bool gen = false; uint64_t pa_line = 0, va_line = 0; bool poison = false; uint64_t occ = 0; };
   std::vector<FillT> fill_;
   std::optional<IfillOut> ifill_out_next_;
   struct Land { std::vector<uint8_t> data; uint64_t pa_line = 0, at = 0; unsigned id = 0, set = 0, way = 0; };
@@ -282,6 +369,18 @@ private:
   uint64_t lineOf(uint64_t va) const { return va / cfg_.line * cfg_.line; }
 
   void launch(const LaunchIn &l);
+  // Slice 3.
+  int slotOf(unsigned warp, bool killed = false) const;   ///< the active slot holding the warp, killed or not as asked, or -1
+  void notice(const RedirectIn &r);    ///< an epoch notice: a kill's or a demotion's
+  void beat(const RedirectIn &r);      ///< a demotion's rewind beat (F4 step 2)
+  void migCmd(const MigCmdIn &m);
+  void restore(const MigState &m);
+  void demote(unsigned s);             ///< F4 steps 3 to 6, once direction 0 and full credits
+  void killClear();                    ///< t+2 of a kill
+  void killAck();                      ///< the ack's conditions, each cycle
+  void invalidate();
+  void resetSlot(Slot &x);             ///< a new occupant: the generation flips
+  void genWrap(unsigned slot, uint64_t occ, const char *what);   ///< F15 (22) (b)
   void applyRedirect(unsigned s);
   bool pickGroup(Slot &x);
   void startAt(Slot &x, uint64_t pc, uint32_t group);
