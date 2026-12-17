@@ -135,6 +135,7 @@ module rcu_pred #(
   output logic               lbt_cr03h,     // lead_br_taken_a
   output logic [N-1:0]       lbm_cr03h,     // lead_br_mask_a
   output logic [N*NK-1:0]    spb_cr03h,     // sec_pred_bit_a: lane l, section k at l*NK + k (rcu_lane_ops lead)
+  output logic [N-1:0]       sfa_cr03h,     // sfu_active_a: the SFU op's issue mask AND guard (rcu_sfu_ops lead, AR 550)
   // MIU: each slot's lead in T-1, its pred_result in T.
   input  logic [NM-1:0]      mv_cr01h,      // slot j lands next cycle
   input  logic [NM-1:0]      mwe_cr01h,     //   pred_we
@@ -162,7 +163,8 @@ module rcu_pred #(
   always_ff @(posedge rcu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- The op-class decode (rcu_dec_pkg, the model's; RI-21 (4)) ------
   // Per slot: guarded and pdata; R's op a branch or call (its lead);
@@ -170,11 +172,12 @@ module rcu_pred #(
   // predicate-only copy, which is pwe and the zero GPR). A continuation has
   // no class.
   logic [NS-1:0] gt_cr02h, pdt_cr02h;
-  logic [NK-1:0] lm_cr02h;
+  logic [NK-1:0] lm_cr02h, sf_cr02h;
   logic          br_cr02h;
   always_comb begin
     logic [rcu_dec_pkg::CLS_W-1:0] c_cr02h;
     lm_cr02h = '0;
+    sf_cr02h = '0;
     br_cr02h = 1'b0;
     for (int s = 0; s < NS; s++) begin
       c_cr02h = ocl_cr02h[s*rcu_dec_pkg::CLS_W +: rcu_dec_pkg::CLS_W];
@@ -183,8 +186,9 @@ module rcu_pred #(
       if (s < NK)
         lm_cr02h[s % NK] = !cont_cr02h[s] &&
           (c_cr02h[rcu_dec_pkg::CLS_UNIT +: 3] == rcu_dec_pkg::U_LANE ||
-           c_cr02h[rcu_dec_pkg::CLS_UNIT +: 3] == rcu_dec_pkg::U_SFU ||
-           c_cr02h[rcu_dec_pkg::CLS_UNIT +: 3] == rcu_dec_pkg::U_COPY);
+           c_cr02h[rcu_dec_pkg::CLS_UNIT +: 3] == rcu_dec_pkg::U_COPY);   // an SFU op's guard goes on rcu_sfu_ops (AR 550)
+      if (s < NK)
+        sf_cr02h[s % NK] = !cont_cr02h[s] && c_cr02h[rcu_dec_pkg::CLS_UNIT +: 3] == rcu_dec_pkg::U_SFU;
       if (s == SR)
         br_cr02h = !cont_cr02h[s] &&
           (c_cr02h[rcu_dec_pkg::CLS_RK +: 5] == rcu_dec_pkg::RK_BRA ||
@@ -261,7 +265,8 @@ module rcu_pred #(
   // and whether the guard is the zero predicate, read only in A.
   logic [NS-1:0] rgu_cr02h, rgz_cr02h;
   for (genvar s = 0; s < NS; s++) begin : g_gl
-    wire gl_en_cr01h = iv_cr01h[s];
+    logic gl_en_cr01h;
+    assign gl_en_cr01h = iv_cr01h[s];
     always_ff @(posedge rcu_core_clk) begin
       // Without the lead (an unguarded op) the row decodes to none: it reads 0.
       if (gl_en_cr01h) begin
@@ -274,14 +279,16 @@ module rcu_pred #(
   end
   // R's predicate sources, lead_rpsrc[13:0] (RA-43: R's payload has no
   // imm), kept for A under R's valid (CG-5 lead waiver, as the guard's).
-  wire rl_en_cr01h = iv_cr01h[SR];
+  logic rl_en_cr01h;
+  assign rl_en_cr01h = iv_cr01h[SR];
   logic [2*WP+1:0] rimm_cr02h;
   always_ff @(posedge rcu_core_clk) begin
     if (rl_en_cr01h) rimm_cr02h <= lrp_cr01h;
   end
 
   // ---- MIU's lead, kept for T ------------------------------------------
-  wire [NM-1:0] ml_en_cr01h = mv_cr01h & mwe_cr01h;   // the interface flop's Q (CG-5 waiver)
+  logic [NM-1:0] ml_en_cr01h;   // the interface flop's Q (CG-5 waiver)
+  assign ml_en_cr01h = mv_cr01h & mwe_cr01h;
   logic [NM*NH-1:0] m_hi_cr02h;
   logic [NM*8-1:0]  m_lo_cr02h;
   logic [NM*N-1:0]  m_am_cr02h;
@@ -326,39 +333,57 @@ module rcu_pred #(
   // itself without end under Icarus, whose always_comb waits on whole
   // vectors and on its own static locals. Same logic, same netlist.
   for (genvar s = 0; s < NS; s++) begin : g_guard
-    wire [NH-1:0] hi_cr02h = rg_hi_cr02h[s*NH +: NH];
-    wire [7:0]    lo_cr02h = rg_lo_cr02h[s*8 +: 8];
+    logic [NH-1:0] hi_cr02h;
+    assign hi_cr02h = rg_hi_cr02h[s*NH +: NH];
+    logic [7:0]    lo_cr02h;
+    assign lo_cr02h = rg_lo_cr02h[s*8 +: 8];
     assign g_hi_cr02h[s*NH +: NH] = hi_cr02h;
     assign g_lo_cr02h[s*8 +: 8]   = lo_cr02h;
-    wire [N-1:0] rr_cr02h = rd(hi_cr02h, lo_cr02h, row_cr02h);
-    wire [N-1:0] r_cr02h = fwd(hi_cr02h, lo_cr02h, rr_cr02h,
+    logic [N-1:0] rr_cr02h;
+    assign rr_cr02h = rd(hi_cr02h, lo_cr02h, row_cr02h);
+    logic [N-1:0] r_cr02h;
+    assign r_cr02h = fwd(hi_cr02h, lo_cr02h, rr_cr02h,
                                mw_cr02h, m_hi_cr02h, m_lo_cr02h, m_am_cr02h, mr_cr02h);
     assign graw_cr02h[s*N +: N] = r_cr02h;
     assign gv_d_cr02h[s*N +: N] = ng_cr02h[s] ? ~r_cr02h : r_cr02h;
-    wire force_cr02h = !gt_cr02h[s] || pdt_cr02h[s];
+    logic force_cr02h;
+    assign force_cr02h = !gt_cr02h[s] || pdt_cr02h[s];
     // active, pre-decoded off the late read (RA rev 100/106 remedy): both
     // outcomes from the early im, negate and force, then the read selects,
     // so the guard's path ends in one mux, not the negate, force and mask.
-    wire [N-1:0] a1_cr02h = im_cr02h[s*N +: N] & {N{!ng_cr02h[s] || force_cr02h}};
-    wire [N-1:0] a0_cr02h = im_cr02h[s*N +: N] & {N{ ng_cr02h[s] || force_cr02h}};
+    logic [N-1:0] a1_cr02h;
+    assign a1_cr02h = im_cr02h[s*N +: N] & {N{!ng_cr02h[s] || force_cr02h}};
+    logic [N-1:0] a0_cr02h;
+    assign a0_cr02h = im_cr02h[s*N +: N] & {N{ ng_cr02h[s] || force_cr02h}};
     assign act_d_cr02h[s*N +: N] = (r_cr02h & a1_cr02h) | (~r_cr02h & a0_cr02h);
   end
 
   // R's predicate sources: read on the wire, forward, then negate.
   logic [N-1:0] rpa_d_cr02h, rpb_d_cr02h, low_d_cr02h, lbm_d_cr02h;
-  wire [WP-1:0] pa_cr02h = rimm_cr02h[WP-1:0];
-  wire [WP-1:0] pb_cr02h = rimm_cr02h[2*WP:WP+1];
-  wire [NH-1:0] pah_cr02h = dec_hi(pa_cr02h);
-  wire [7:0]    pal_cr02h = dec_lo(pa_cr02h);
-  wire [NH-1:0] pbh_cr02h = dec_hi(pb_cr02h);
-  wire [7:0]    pbl_cr02h = dec_lo(pb_cr02h);
-  wire [N-1:0]  vra_cr02h = rd(pah_cr02h, pal_cr02h, row_cr02h);
-  wire [N-1:0]  vrb_cr02h = rd(pbh_cr02h, pbl_cr02h, row_cr02h);
-  wire [N-1:0]  va_cr02h = fwd(pah_cr02h, pal_cr02h, vra_cr02h, mw_cr02h, m_hi_cr02h, m_lo_cr02h, m_am_cr02h, mr_cr02h);
-  wire [N-1:0]  vb_cr02h = fwd(pbh_cr02h, pbl_cr02h, vrb_cr02h, mw_cr02h, m_hi_cr02h, m_lo_cr02h, m_am_cr02h, mr_cr02h);
+  logic [WP-1:0] pa_cr02h;
+  assign pa_cr02h = rimm_cr02h[WP-1:0];
+  logic [WP-1:0] pb_cr02h;
+  assign pb_cr02h = rimm_cr02h[2*WP:WP+1];
+  logic [NH-1:0] pah_cr02h;
+  assign pah_cr02h = dec_hi(pa_cr02h);
+  logic [7:0]    pal_cr02h;
+  assign pal_cr02h = dec_lo(pa_cr02h);
+  logic [NH-1:0] pbh_cr02h;
+  assign pbh_cr02h = dec_hi(pb_cr02h);
+  logic [7:0]    pbl_cr02h;
+  assign pbl_cr02h = dec_lo(pb_cr02h);
+  logic [N-1:0]  vra_cr02h;
+  assign vra_cr02h = rd(pah_cr02h, pal_cr02h, row_cr02h);
+  logic [N-1:0]  vrb_cr02h;
+  assign vrb_cr02h = rd(pbh_cr02h, pbl_cr02h, row_cr02h);
+  logic [N-1:0]  va_cr02h;
+  assign va_cr02h = fwd(pah_cr02h, pal_cr02h, vra_cr02h, mw_cr02h, m_hi_cr02h, m_lo_cr02h, m_am_cr02h, mr_cr02h);
+  logic [N-1:0]  vb_cr02h;
+  assign vb_cr02h = fwd(pbh_cr02h, pbl_cr02h, vrb_cr02h, mw_cr02h, m_hi_cr02h, m_lo_cr02h, m_am_cr02h, mr_cr02h);
   assign rpa_d_cr02h = rimm_cr02h[WP] ? ~va_cr02h : va_cr02h;
   assign rpb_d_cr02h = rimm_cr02h[2*WP+1] ? ~vb_cr02h : vb_cr02h;
-  wire [N-1:0]  ar_cr02h = act_d_cr02h[SR*N +: N];
+  logic [N-1:0]  ar_cr02h;
+  assign ar_cr02h = act_d_cr02h[SR*N +: N];
   // The lowest active lane, each bit against an OR of the lanes below
   // it (a tree, not the subtractor's carry chain: its depth put the
   // predicate rows past dq's 18, NGD-7).
@@ -368,7 +393,8 @@ module rcu_pred #(
   assign lbm_d_cr02h = {N{br_cr02h}} & ar_cr02h;
 
   // ---- Stage I's flops, loaded under the slot's valid ------------------
-  wire [NS-1:0] iv_en_cr02h = iv_cr02h;
+  logic [NS-1:0] iv_en_cr02h;
+  assign iv_en_cr02h = iv_cr02h;
   for (genvar s = 0; s < NS; s++) begin : g_act
     always_ff @(posedge rcu_core_clk) begin
       if (iv_en_cr02h[s]) act_cr03h[s*N +: N] <= act_d_cr02h[s*N +: N];
@@ -414,7 +440,8 @@ module rcu_pred #(
       end
   end
   logic spbnz_cr03h;   // the last load was non-zero
-  wire spb_en_cr02h = (|iv_cr02h[NK-1:0]) | spbnz_cr03h;
+  logic spb_en_cr02h;
+  assign spb_en_cr02h = (|iv_cr02h[NK-1:0]) | spbnz_cr03h;
   always_ff @(posedge rcu_core_clk) begin
     if (rst_r01h) begin
       spb_cr03h   <= '0;
@@ -425,8 +452,31 @@ module rcu_pred #(
     end
   end
 
+  // sfu_active_a: the SFU slot's active mask (at most one SFU op a cycle,
+  // RA-249 (b); rcu_lanes checks it). A lead field, read only under
+  // sfu_valid: it loads on an SFU issue and holds otherwise. The gate is any
+  // S issue (the class is an input, never an enable: CG-5); an issue with no
+  // SFU op keeps the value through D.
+  logic [N-1:0] sfa_d_cr02h;
+  logic         sfo_cr02h;
+  always_comb begin
+    sfa_d_cr02h = '0;
+    sfo_cr02h = 1'b0;
+    for (int s = 0; s < NK; s++) begin
+      sfa_d_cr02h |= {N{iv_cr02h[s] & sf_cr02h[s]}} & act_d_cr02h[s*N +: N];
+      sfo_cr02h |= iv_cr02h[s] & sf_cr02h[s];
+    end
+    if (!sfo_cr02h) sfa_d_cr02h = sfa_cr03h;
+  end
+  logic sfa_en_cr02h;
+  assign sfa_en_cr02h = |iv_cr02h[NK-1:0];
+  always_ff @(posedge rcu_core_clk) begin
+    if (sfa_en_cr02h) sfa_cr03h <= sfa_d_cr02h;
+  end
+
   // ---- Merge write ports: selects, old destination, data ---------------
-  wire [NQ-1:0] qv_en_cr01h = qv_cr01h;
+  logic [NQ-1:0] qv_en_cr01h;
+  assign qv_en_cr01h = qv_cr01h;
   (* keep *) logic [NQ*NH-1:0] w_hi_cr02h, o_hi_cr02h;
   (* keep *) logic [NQ*8-1:0]  w_lo_cr02h, o_lo_cr02h;
   for (genvar q = 0; q < NQ; q++) begin : g_qsel
@@ -497,7 +547,8 @@ module rcu_pred #(
   end
 
   // ---- Demotion reads --------------------------------------------------
-  wire [ND-1:0] dv_en_cr01h = dv_cr01h;
+  logic [ND-1:0] dv_en_cr01h;
+  assign dv_en_cr01h = dv_cr01h;
   (* keep *) logic [ND*NH-1:0] d_hi_cr02h;
   (* keep *) logic [ND*8-1:0]  d_lo_cr02h;
   for (genvar d = 0; d < ND; d++) begin : g_dsel

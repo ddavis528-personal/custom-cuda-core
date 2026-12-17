@@ -66,7 +66,7 @@
 module rcu_q53_chk #(
   parameter int NS = 9,                                   // issue slots
   parameter int ND = 7,                                   // done slots
-  parameter int CW = 27,                                  // rcu_dec_pkg::CLS_W
+  parameter int CW = 30,                                  // rcu_dec_pkg::CLS_W
   parameter logic [8:0] PL = 9'h0ff,                      // slots whose sources are payload fields (else leads)
   localparam int TW = ccv_prov_pkg::CCV_P_W_ROB_TAG,
   localparam int WW = ccv_params_pkg::CCV_W_WARP_ID,
@@ -124,7 +124,8 @@ module rcu_q53_chk #(
   input logic [MR-1:0]     prow,
   input logic              pcr          // pca_rcu_mig_credit
 );
-  wire rst = !rst_n;
+  logic rst;
+  assign rst = !rst_n;
   function automatic int lat(int k);
     return (k == 5 || k == 6) ? 1 : (k == 4) ? LSF - 1 : LAT - 1;
   endfunction
@@ -174,8 +175,10 @@ module rcu_q53_chk #(
     kap  <= rst ? 1'b0 : kvq;            // high in K+1
     if (kvq) kmq <= kill_warp_mask;
   end
-  wire dbad = dl && (mc[dl_w][0] == 0 || cc[dl_w][0] == 0);
-  wire rbad = rl && (mc[rl_w][1] == 0 || cc[rl_w][1] == 0);
+  logic dbad;
+  assign dbad = dl && (mc[dl_w][0] == 0 || cc[dl_w][0] == 0);
+  logic rbad;
+  assign rbad = rl && (mc[rl_w][1] == 0 || cc[rl_w][1] == 0);
   `CCV_ASSERT_AT(core_clk, rst, q53_pair, !dbad && !rbad)
   `CCV_ASSERT_AT(core_clk, rst, q53_one,
                  !(mapq && mc[map_w][map_d] != 0 && !(kap && kmq[map_w])) &&
@@ -235,8 +238,10 @@ module rcu_q53_chk #(
     for (int r = 0; r < PROWS; r++)
       for (int q = 9; q < 13; q++) pw[r] |= phit[r*17 + q];
   end
-  wire [255:0] ugn = ug & ~gw;
-  wire [63:0]  upn = up & ~pw;
+  logic [255:0] ugn;
+  assign ugn = ug & ~gw;
+  logic [63:0]  upn;
+  assign upn = up & ~pw;
   logic [NS-1:0] ibad;
   always_comb
     for (int s = 0; s < NS; s++) begin
@@ -282,11 +287,15 @@ module rcu_q53_chk #(
   logic          dk;                         // a kill named it
   int            dgap;                       // cycles a row could have gone and did not
   int            dgmax;
-  wire [NWP-1:0] kmn = kvq ? kill_warp_mask[NWP-1:0] : '0;   // the kill's mask, in K
+  logic [NWP-1:0] kmn;   // the kill's mask, in K
+  assign kmn = kvq ? kill_warp_mask[NWP-1:0] : '0;
   // A payload now, its valid a cycle ago.
-  wire d0 = ovq && orow == '0;
-  wire dord = !ovq || (orow == dexp && (dexp == '0 || ow == dw)) || (dk && orow == '0);
-  wire [WW-1:0] dwn = d0 ? ow : dw;
+  logic d0;
+  assign d0 = ovq && orow == '0;
+  logic dord;
+  assign dord = !ovq || (orow == dexp && (dexp == '0 || ow == dw)) || (dk && orow == '0);
+  logic [WW-1:0] dwn;
+  assign dwn = d0 ? ow : dw;
   logic [MR-1:0] dexpn;
   logic          dkn, davl, ddue;
   int            dgapn;
@@ -341,7 +350,8 @@ module rcu_q53_chk #(
   logic [NWP-1:0] kdw;                        // the warp killed since its last map landed
   longint        rmax;
   int            rrows, drows;
-  wire wr = (|gw) || (|pw);                   // a restore write now (RW's row, or PG)
+  logic wr;                   // a restore write now (RW's row, or PG)
+  assign wr = (|gw) || (|pw);
   logic [WW-1:0] rq_wn [QD];
   longint        rq_vn [QD];
   longint        rq_rn [QD];

@@ -126,10 +126,8 @@ void Core::gatherWrites(uint64_t t, const In &in, std::vector<GWrite> &gw, std::
            (unsigned long long)t, ccv::prov::kLatLane);
     } else {
       const LaneRes &r = *in.lres;
-      // sec_valid describes the lane result (LW's) alone: an SFU op's
-      // sections come from RCU's own descriptor (RA-16 (b)).
       unsigned want = 0;
-      for (const LaneDesc &d : ds) if (!d.sfu) want |= d.secs;
+      for (const LaneDesc &d : ds) want |= d.secs;
       for (unsigned l = 0; l != kLanes; ++l)
         if (r.sec_valid[l] != want) {
           // The lanes' sec_valid must equal the descriptors' (Lane and
@@ -138,50 +136,52 @@ void Core::gatherWrites(uint64_t t, const In &in, std::vector<GWrite> &gw, std::
                secBits(r.sec_valid[l]).c_str(), secBits(want).c_str());
           break;
         }
-      // An SFU result is taken only for an SFU op due now (RA-16 (b)), and
-      // an SFU op due now has one on every lane.
-      bool sfu = false;
-      for (const LaneDesc &d : ds) sfu = sfu || d.sfu;
-      for (unsigned l = 0; l != kLanes; ++l)
-        if (r.sfu_valid[l] && !sfu) fail("lane %u sfu_valid with no SFU op in flight (RA-16 (b))", l);
-        else if (!r.sfu_valid[l] && sfu) { fail("lane %u has no sfu_valid for the SFU op due (RA-16 (b))", l); break; }
       for (const LaneDesc &d : ds) {
         // A copy lands within CCV_LAT_LANE of RCU taking it: the contract
         // OOE clears the load's copy-pending on (late-copy breaks it).
         if (d.copy && t - d.acc > ccv::prov::kLatLane)
           fail("seq %llu's copy reached the PRF %llu cycles after RCU took it; CCV_LAT_LANE is %u",
                seqOf(d.tid), (unsigned long long)(t - d.acc), ccv::prov::kLatLane);
-        // SW (A+11) writes sfu_result, never result, which is LW's (RA rev
-        // 120). The lane sends sfu_result already steered, like result (RA
-        // rev 124): RCU writes byte k for every k in the op's secmask, all
-        // four under full_row (RA's response RI-5, Register file tab rev 7),
-        // where the lane owes zeros outside the element. A lane op due the
-        // same cycle writes LW beside it. sw-from-result feeds SW from
-        // result; sw-resteer masks and shifts sfu_result again.
-        if (d.sfu) {
-          if (d.gdst) {
-            const unsigned ss = cfg_.full_row ? kAllSecs : secMask(d.dst_w, d.dst_pos) & kAllSecs;
-            GWrite g{kSW, d.dst, ss, kAll, {}};
-            const Word &src = cfg_.brk == "sw-from-result" ? r.result : r.sfu_result;
-            const uint32_t em = elemMask(d.dst_w) << (8 * d.dst_pos);
-            for (unsigned l = 0; l != kLanes; ++l) {
-              if (cfg_.full_row && (src[l] & ~em))
-                fail("lane %u's sfu_result %08x for r%u has bits outside its %u-bit element at position %u",
-                     l, src[l], d.dst, 32u >> d.dst_w, d.dst_pos);
-              g.data[l] = cfg_.brk == "sw-resteer" ? (src[l] & elemMask(d.dst_w)) << (8 * d.dst_pos) : src[l];
-            }
-            gw.push_back(g);
-            ++st_.gpr_writes;
-          }
-          continue;
-        }
-        // LW writes every bank the op owns (Register file tab, LW's enable):
-        // a chwidth widening names its old width in dst_width (AR-24) and
-        // its footprint covers the new one. The Lane and memory tab's
-        // descriptor says secmask(dst) instead (RI row to RA).
-        const unsigned ws = d.secs;
+        // LW writes secmask(dst) and nothing else of the op's footprint
+        // (AR 544 (d)(i), RA-236): the footprint can hold sections of other
+        // registers in the row. dst_width is the width the op writes, a
+        // chwidth's new one (OOE's dstWidth), so it covers a chwidth too.
+        // FULL_ROW (the AR-24 interim, RI-5) writes the footprint, as
+        // does the lw-footprint control without it.
+        const unsigned dm = secMask(d.dst_w, d.dst_pos) & kAllSecs;
+        const unsigned ws = cfg_.full_row || cfg_.brk == "lw-footprint" ? d.secs : dm;
+        if (d.gdst && (ws & ~d.secs))
+          fail("seq %llu's r%u (%u-bit at position %u) lies outside its footprint %s",
+               seqOf(d.tid), d.dst, 32u >> d.dst_w, d.dst_pos, secBits(d.secs).c_str());
         if (d.gdst && ws) {
-          GWrite g{kLW, d.dst, ws, d.copy ? ~d.active : kAll, r.result};
+          const uint32_t wl = d.copy ? ~d.active : kAll;
+          // (d)(ii): the bytes of dst above the element are zero (a 4-bit
+          // result leaves bits 7:4 clear).
+          const uint32_t hi = byteMask(dm) & ~(elemMask(d.dst_w) << (8 * d.dst_pos));
+          for (unsigned l = 0; l != kLanes; ++l)
+            if (((wl >> l) & 1u) && (r.result[l] & hi)) {
+              fail("lane %u's result %08x for seq %llu's %u-bit r%u at position %u has bits above the element",
+                   l, r.result[l], seqOf(d.tid), 32u >> d.dst_w, d.dst, d.dst_pos);
+              break;
+            }
+          // (d)(iii): a merged op's inactive lanes carry old_dst's slice,
+          // which is still in the PRF (old_dst is freed at the op's commit,
+          // after this write; a bypassed producer has written by now). A
+          // CAS's A2 merges for pd and takes N's from row 0: N's inactive
+          // lanes are never stored (OOE's issue, OI-127), so it is no GPR
+          // merge to hold.
+          if (d.gmerge && !d.copy) {
+            const Word old = rdReg(d.old_dst, d.old_pos, d.dst_w);
+            for (unsigned l = 0; l != kLanes; ++l)
+              if (!((d.active >> l) & 1u) &&
+                  ((r.result[l] >> (8 * d.dst_pos)) & elemMask(d.dst_w)) != old[l]) {
+                fail("inactive lane %u of seq %llu writes %08x into r%u, not old r%u's %08x (AR 544 (d)(iii))",
+                     l, seqOf(d.tid), (r.result[l] >> (8 * d.dst_pos)) & elemMask(d.dst_w), d.dst,
+                     d.old_dst, old[l]);
+                break;
+              }
+          }
+          GWrite g{kLW, d.dst, ws, wl, r.result};
           gw.push_back(g);
         }
         if (d.pwe) {
@@ -196,6 +196,7 @@ void Core::gatherWrites(uint64_t t, const In &in, std::vector<GWrite> &gw, std::
       }
     }
   }
+  landSfu(t, in, gw);
   // Load write-back (MW, PM): stateless, everything echoed by MIU.
   unsigned msecs = 0;
   for (unsigned j = 0; j != kPipes; ++j) {
@@ -494,7 +495,7 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
     LaneDesc d = it->d;
     d.a = t;
     descs.push_back(d);
-    if (!d.copy && d.gdst && !d.sfu) hist_.push_back({t, d.dst, d.dst_pos, secMask(d.dst_w, d.dst_pos), d.lead});
+    if (!d.copy && d.gdst) hist_.push_back({t, d.dst, d.dst_pos, secMask(d.dst_w, d.dst_pos), d.lead});
     it = late_.erase(it);
   }
   while (!hist_.empty() && t - hist_.front().a > kBypHi) hist_.pop_front();
@@ -529,8 +530,10 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
         psched_[t + kRW].push_back({kPC, is.pdst, ~x.active, 0, 0, int(is.pold), false});
       continue;
     }
-    case Unit::Lane:
     case Unit::Sfu:
+      issueSfu(t, s, is, x.active, in.sfu_can, out);
+      continue;
+    case Unit::Lane:
     case Unit::Copy:
       break;
     }
@@ -611,8 +614,11 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
       if ((x.active >> l) & 1u) own.pred_bit[l] = uint8_t(is.foot);
       if (is.oc.pdata && brk != "drop-pred-data" && ((x.guardv >> l) & 1u)) own.pred_data[l] = uint8_t(is.foot);
     }
-    LaneDesc d{lead, is.foot, copy || is.oc.gdst, copy, is.pwe && !copy, is.merge, is.oc.unit == Unit::Sfu,
+    LaneDesc d{lead, is.foot, copy || is.oc.gdst, copy, is.pwe && !copy, is.merge,
                is.dst, is.dst_pos, is.dst_w, is.pdst, is.pold, x.active, is.tag, is.done_row, is.tid, t, t};
+    d.old_dst = is.old_dst;
+    d.old_pos = is.old_pos;
+    d.gmerge = is.merge && !is.atom;
     // late-copy: the copy waits CCV_LAT_LANE cycles, landing after the
     // contract OOE wakes the load's readers on.
     own.tid = is.tid;
@@ -653,12 +659,11 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
   if (any_lane) {
     if (!in.lane_can) fail("rcu_lane_ops sent without a credit (a fixed-latency channel)");
     out.lane = msg;
-    for (const LaneDesc &d : descs) (d.sfu ? out.lane->sfu : out.lane->lane) = true;
     for (const LaneDesc &d : descs) {
-      const uint64_t w = d.a + (d.sfu ? kSfuW : kLaneW);
+      const uint64_t w = d.a + kLaneW;
       lanes_[w].push_back(d);
       if (d.copy) continue;   // a copy completes on the load's (OI-4)
-      Done dn{d.dslot >= 0 ? unsigned(d.dslot) : d.sfu ? kDoneSfu : d.lead, d.tag, d.done_row};
+      Done dn{d.dslot >= 0 ? unsigned(d.dslot) : d.lead, d.tag, d.done_row};
       dn.tid = d.tid;
       if (brk == "slot-field-aux") dn.aux_set = true;
       dsched_[w - 1].push_back(dn);
@@ -722,15 +727,15 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
   if (kill_pend_ && killQuiet()) { ev(Ev::KillAck, kill_epoch_); kill_pend_ = false; kcur_ = 0; }
 
   // rcu_idle_q: nothing valid in any stage and nothing pending.
-  bool input = in.lres.has_value() || in.map || in.cmd || in.pca;
+  bool input = in.lres.has_value() || in.sres.has_value() || in.map || in.cmd || in.pca;
   for (const auto &i : in.iss) input = input || i.has_value();
   for (const auto &m : in.mdat) input = input || m.has_value();
-  const bool sent = out.lane || !out.dones.empty() || !out.addrs.empty() || out.pca;
+  const bool sent = out.lane || out.sfu || !out.dones.empty() || !out.addrs.empty() || out.pca;
   bool dead = false;
   for (const FifoEnt &e : fifo_) dead = dead || e.dead;
-  const bool idle = !input && !sent && !fifo_in_ && gsched_.empty() && psched_.empty() && lanes_.empty() && dsched_.empty() && asched_.empty() &&
+  const bool idle = !input && !sent && !fifo_in_ && gsched_.empty() && psched_.empty() && lanes_.empty() && sfu_.empty() && dsched_.empty() && asched_.empty() &&
                     late_.empty() && hist_.empty() && !dm_busy_ && !rs_busy_ && !dead && drain_ == 0 &&
-                    !map_drops_ && !cmd_drops_ && !late_maps_ && !late_cmds_ && !dmk_ && !pca_pop_ && rpop_.empty() &&
+                    !map_drops_ && !cmd_drops_ && !kdOwed() && !dmk_ && !pca_pop_ && rpop_.empty() &&
                     in.pca_home;   // RA 202 (1): no rcu_pca_mig credit out
   if (idle != idle_) ev(idle ? Ev::Idle : Ev::Wake);
   idle_ = idle;
@@ -738,6 +743,126 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
 }
 
 // ---- memops ----------------------------------------------------------------------
+
+/// An SFU op (AR 550): to every sfu instance on ccv_rcu_sfu_ops, never to a
+/// lane. Each instance takes its lanes' enables (issue mask AND guard, a
+/// lane's sec_pred_bit) and port 0's raw PRF word, with the source's
+/// position and width (RA-243). The old destination stays here: RCU writes a
+/// disabled lane from its own copy, which the sfu never sees. The sfu has no
+/// bypass (RA-253): an operand a lane producer has yet to write is a fault.
+/// One SFU op every CCV_SFU_LANES cycles, never interleaved (RA-249 (b)); its
+/// one done leaves for its last pass.
+void Core::issueSfu(uint64_t t, unsigned s, const Issue &is, uint32_t active, bool can, Out &out) {
+  ++st_.sfu_ops;
+  const unsigned lead = s == kSlotR ? 0 : s - kSlotS0;
+  if (is.pwe) fail("an SFU op with a predicate destination is not modelled");
+  if (out.sfu)
+    fail("seq %llu is a second SFU op in one cycle; the sfu block takes one (RA-249 (b))", seqOf(is.tid));
+  else if (t < sfu_next_)
+    fail("seq %llu, an SFU op, issued %llu cycle(s) after the last; CCV_SFU_LANES is %u (RA-249 (b))",
+         seqOf(is.tid), (unsigned long long)(t + kSfuK - sfu_next_), kSfuK);
+  sfu_next_ = t + kSfuK;
+  if (!can) fail("ccv_rcu_sfu_ops sent without a credit (a fixed-latency channel)");
+  // The reads: ports 0-2 as the op table says, and the merge port's old
+  // destination. None may still be in a lane producer's flight.
+  std::array<unsigned, kPorts> rows{};
+  std::array<bool, kPorts> rd{};
+  for (unsigned i = 0; i != 3; ++i) {
+    rows[i] = is.src[i];
+    rd[i] = (is.oc.reads >> i) & 1u;
+  }
+  rows[kMergePort] = is.old_dst;
+  rd[kMergePort] = is.merge;
+  for (unsigned i = 0; i != kPorts; ++i) {
+    if (!rd[i] || rows[i] == kZero) continue;
+    for (const Producer &p : hist_)
+      if (p.row == rows[i]) {
+        fail("seq %llu, an SFU op, reads operand %u before its lane producer wrote it; the sfu has no bypass "
+             "(RA-253)", seqOf(is.tid), i);
+        break;
+      }
+  }
+  const uint32_t bm = byteMask(is.foot);
+  SfuMsg m;
+  m.active = active;
+  m.subop = is.oc.subop;
+  m.src_pos = is.src_pos[0] & 3u;
+  m.src_w = is.src_w[0] & 3u;
+  m.tid = is.tid;
+  SfuOp op;
+  op.d = LaneDesc{lead, is.foot, is.oc.gdst, false, false, is.merge,
+                  is.dst, is.dst_pos, is.dst_w, is.pdst, is.pold, active, is.tag, is.done_row, is.tid, t, t};
+  op.d.old_dst = is.old_dst;
+  op.d.old_pos = is.old_pos;
+  op.d.gmerge = is.merge;
+  // The merge slice as the lane's merge port reads it: old_dst at old_pos,
+  // dst_w wide, right-aligned (AR 544 (d)(iii)).
+  if (is.merge) op.merge = rdReg(is.old_dst, is.old_pos, is.dst_w);
+  for (unsigned l = 0; l != kLanes; ++l) m.operand[l] = rd[0] && rows[0] != kZero ? rdGpr(rows[0], l) & bm : 0;
+  out.sfu = m;
+  sfu_.push_back(op);
+  Done dn{kDoneSfu, is.tag, is.done_row};
+  dn.tid = is.tid;
+  dsched_[t + kSfuLastW - 1].push_back(dn);
+}
+
+/// SW: pass p of the oldest SFU op, lane kSfuK*g + p of each instance g,
+/// lands at A + CCV_LAT_SFU - 1 + p, from every instance or it is not
+/// lockstep (AR 550, RA-244). RCU steers an enabled lane's result into the
+/// destination's element, (result & elemMask) << 8 * dst_pos, and writes a
+/// disabled lane from the old destination it kept, at the same place: the
+/// sfu sends poison there. It writes secmask(dst), all four sections under
+/// FULL_ROW. Controls: sfu-no-merge writes a disabled lane from the sfu's
+/// result; sfu-no-steer writes the result unsteered.
+void Core::landSfu(uint64_t t, const In &in, std::vector<GWrite> &gw) {
+  const bool due = !sfu_.empty() && t == sfu_.front().d.a + kSfuW + sfu_.front().pass;
+  if (!in.sres) {
+    if (due) {
+      SfuOp &o = sfu_.front();
+      fail("seq %llu's SFU pass %u, due in cycle %llu (CCV_LAT_SFU - 1 + %u), did not arrive",
+           seqOf(o.d.tid), o.pass, (unsigned long long)t, o.pass);
+      if (++o.pass == kSfuK) sfu_.pop_front();
+    }
+    return;
+  }
+  const SfuRes &r = *in.sres;
+  if (sfu_.empty()) {
+    for (unsigned g = 0; g != kSfus; ++g)
+      if (r.v[g]) fail("sfu %u sfu_valid with no SFU op in flight (AR 550)", g);
+    return;
+  }
+  SfuOp &o = sfu_.front();
+  const LaneDesc &d = o.d;
+  unsigned n = 0;
+  for (unsigned g = 0; g != kSfus; ++g) n += r.v[g];
+  if (n != kSfus) fail("%u of %u sfu instances answered seq %llu's SFU pass %u", n, kSfus, seqOf(d.tid), o.pass);
+  if (!due)
+    fail("seq %llu's SFU pass %u reached the PRF %llu cycles after RCU took it, not CCV_LAT_SFU - 1 + %u = %u",
+         seqOf(d.tid), o.pass, (unsigned long long)(t - d.a), o.pass, kSfuW + o.pass);
+  for (unsigned g = 0; g != kSfus; ++g)
+    if (r.v[g] && r.tid[g] && d.tid && r.tid[g] != d.tid) fail("sfu %u answered for another instruction", g);
+  if (d.gdst) {
+    const unsigned ss = cfg_.full_row ? kAllSecs : secMask(d.dst_w, d.dst_pos) & kAllSecs;
+    const bool steer = cfg_.brk != "sfu-no-steer";
+    const uint32_t em = elemMask(d.dst_w);
+    GWrite w{kSW, d.dst, ss, 0, {}};
+    for (unsigned g = 0; g != kSfus; ++g) {
+      if (!r.v[g]) continue;
+      const unsigned l = kSfuK * g + o.pass;
+      w.lanes |= 1u << l;
+      const bool on = (d.active >> l) & 1u;
+      if (on || cfg_.brk == "sfu-no-merge")
+        w.data[l] = steer ? (r.result[g] & em) << (8 * d.dst_pos) : r.result[g];
+      else
+        w.data[l] = (o.merge[l] & em) << (8 * d.dst_pos);
+    }
+    if (w.lanes) gw.push_back(w);
+  }
+  if (++o.pass == kSfuK) {
+    if (d.gdst) ++st_.gpr_writes;
+    sfu_.pop_front();
+  }
+}
 
 void Core::issueMem(const Issue &is, unsigned slot, uint32_t active, uint32_t pstore, Out &out) {
   // Valid at A + CCV_LAT_RCU_ADDR on the memop's lead pipe's slot (RA-21; RA
@@ -1086,15 +1211,32 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
     ++st_.restore_holds;
     ev(Ev::RestoreHold, hd->r.warp);
   }
+  // A killed warp's pick that did not launch in K drops now, with the rest
+  // of the kill's entries (rcu_mig's mq_kd/cq_kd at K+1).
+  for (unsigned d = 0; d != 2; ++d) {
+    if (!kpick_[d]) continue;
+    kpick_[d] = false;
+    Pick &pk = d == 0 ? dpick_ : rpick_;
+    const unsigned mid = pk.mi, cid = pk.ci;
+    pk.v = false;
+    for (auto it = mq_.begin(); it != mq_.end();)
+      if (it->id == mid) {
+        if (it->m.dir == 1) {
+          for (unsigned g : it->m.gpr) unwritten_.erase(g);
+          for (unsigned p : it->m.pred) unwritten_p_.erase(p);
+        }
+        mq_ghost_ |= 1u << it->slot;
+        it = mq_.erase(it);
+        ++kd_maps_[0];
+      } else ++it;
+    for (auto it = cq_.begin(); it != cq_.end();)
+      if (it->id == cid) { cq_ghost_ |= 1u << it->slot; it = cq_.erase(it); ++kd_cmds_[0]; }
+      else ++it;
+  }
 
 
   // Landing: a map, a command or a PCA row in its payload cycle, visible
   // to the pick from the next cycle.
-  // Late maps and commands that landed last cycle drop now, their credits
-  // as a kill's drop (RA 185 (2)).
-  map_drops_ += late_maps_;
-  cmd_drops_ += late_cmds_;
-  late_maps_ = late_cmds_ = 0;
   // A pending kill's warp lands a map or command OOE or RAU sent before
   // the kill reached it: dropped a cycle on, its credit returned; a map
   // clears nothing of kmask_ and makes nothing unwritten (RA 185 (2)).
@@ -1106,8 +1248,9 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
   // same way, a cycle on, its credit returned, no launch.
   const bool cmd_late = in.cmd && (late(in.cmd->warp) ||
                                    (in.cmd->dir == 1 && ((kmask_ >> in.cmd->warp) & 1u) && cfg_.brk != "dir1-keep"));
-  if (map_late) { ++late_maps_; ++st_.late_drops; }
-  if (cmd_late) { ++late_cmds_; ++st_.late_drops; }
+  // A late drop still lands in rcu_mig's entry, which it holds a cycle.
+  if (map_late) { ++kd_maps_[0]; ++st_.late_drops; if (mq_free_ < kPairDepth) mq_ghost_ |= 1u << mq_free_; }
+  if (cmd_late) { ++kd_cmds_[0]; ++st_.late_drops; if (cq_free_ < kPairDepth) cq_ghost_ |= 1u << cq_free_; }
   if (in.map && !map_late) {
     const MapMsg &m = *in.map;
     if (m.dir == 1)
@@ -1116,7 +1259,8 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
         for (unsigned j = 0; j != i; ++j)
           if (m.gpr[j] == m.gpr[i]) fail("warp %u's restore map gives R%u and R%u one row", m.warp, j, i);
       }
-    if (mq_.size() >= kPairDepth) fail("a map lands with the pairing queue full (RA-28 (d))");
+    if (mq_.size() >= kPairDepth || mq_free_ >= kPairDepth)
+      fail("a map lands with the pairing queue full (RA-28 (d))");
     // A restore's rows are unwritten from its map's landing (TI-13): OOE
     // may issue the warp's readers once RAU says done, never before the
     // rows are written, whether or not the restore has launched.
@@ -1124,12 +1268,13 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
       for (unsigned g : m.gpr) unwritten_.insert(g);
       for (unsigned p : m.pred) unwritten_p_.insert(p);
     }
-    mq_.push_back({m, t, next_id_++});
+    mq_.push_back({m, t, next_id_++, mq_free_});
     kmask_ &= ~(1u << m.warp);
   }
   if (in.cmd && !cmd_late) {
-    if (cq_.size() >= kPairDepth) fail("a command lands with the pairing queue full (RA-28 (d))");
-    cq_.push_back({*in.cmd, t, next_id_++});
+    if (cq_.size() >= kPairDepth || cq_free_ >= kPairDepth)
+      fail("a command lands with the pairing queue full (RA-28 (d))");
+    cq_.push_back({*in.cmd, t, next_id_++, cq_free_});
   }
   // A PCA row lands in its payload cycle into capture flops beside the
   // flopped valid and enters the FIFO a cycle on (rcu_mig; RA's ruling on
@@ -1154,27 +1299,52 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
   if (in.pca) fifo_in_ = FifoEnt{*in.pca, false};
   if (fifo_.size() >= kFifoDepth) ++st_.fifo_full;
 
-  // The picks for the next cycle: the lowest (oldest) map entry with a
-  // matching command, per direction, from entries landed before this cycle.
+  // The picks for the next cycle, from entries landed before this cycle.
+  // Demote: the lowest map entry (rcu_mig's entry, not the oldest: an entry
+  // freed is taken again by a later land) with a matching command, and that
+  // command's lowest entry (mig_dpick). Restore: by age, the pair its launch
+  // finds of the FIFO head's warp (mig_rpick; PCA's rows come in restore
+  // order). pick-oldest (lockstep's control): the demote by age, as the
+  // model was (OI-395).
   for (unsigned dir = 0; dir != 2; ++dir) {
+    const bool by_age = dir == 1 || cfg_.brk == "pick-oldest";
     Pick pk;
+    unsigned pms = kPairDepth;
     for (const MapEnt &m : mq_) {
-      if (pk.v) break;
-      if (m.m.dir != dir || m.landed >= t) continue;
+      if (m.m.dir != dir || m.landed >= t || (by_age ? pk.v : m.slot >= pms)) continue;
+      unsigned pcs = kPairDepth;
       for (const CmdEnt &c : cq_)
-        if (c.c.dir == dir && c.c.warp == m.m.warp && c.landed < t) {
+        if (c.c.dir == dir && c.c.warp == m.m.warp && c.landed < t && (by_age ? !pk.v : c.slot < pcs)) {
           pk = {true, m.id, c.id, m.m.warp};
-          break;
+          pms = m.slot;
+          pcs = c.slot;
         }
     }
     (dir == 0 ? dpick_ : rpick_) = pk;
   }
+  // The next land's entries: the lowest free of this cycle's next valids.
+  uint32_t mocc = mq_ghost_, cocc = cq_ghost_;
+  for (const MapEnt &m : mq_) mocc |= 1u << m.slot;
+  for (const CmdEnt &c : cq_) cocc |= 1u << c.slot;
+  mq_free_ = lowest(~mocc);
+  cq_free_ = lowest(~cocc);
+  mq_ghost_ = cq_ghost_ = 0;
 
   // Credits: one per channel a cycle (a kill may free several entries).
   out.map_credit = map_drops_ != 0;
   out.cmd_credit = cmd_drops_ != 0;
   if (map_drops_) --map_drops_;
   if (cmd_drops_) --cmd_drops_;
+  // A kill's drops (RA 185 (2), Kill: pairing entries at K+1, late ones a
+  // cycle after they land) are counted in mkc/ckc and join the release a
+  // cycle later: a drop found in cycle c is owed from c+2.
+  if (cfg_.brk != "kd-early") {
+    map_drops_ += kd_maps_[1]; kd_maps_[1] = kd_maps_[0]; kd_maps_[0] = 0;
+    cmd_drops_ += kd_cmds_[1]; kd_cmds_[1] = kd_cmds_[0]; kd_cmds_[0] = 0;
+  } else {   // the control: owed a cycle early, as the model was (dm1530)
+    map_drops_ += kd_maps_[0] + kd_maps_[1]; kd_maps_[0] = kd_maps_[1] = 0;
+    cmd_drops_ += kd_cmds_[0] + kd_cmds_[1]; kd_cmds_[0] = kd_cmds_[1] = 0;
+  }
 }
 
 void Core::kill(uint32_t mask, unsigned epoch) {
@@ -1188,22 +1358,41 @@ void Core::kill(uint32_t mask, unsigned epoch) {
   kmask_ |= mask;
   kfresh_ |= mask;
   auto killed = [&](unsigned w) { return ((mask >> w) & 1u) != 0; };
+  // A flopped pick still launches in K (rcu_mig's dlp/rlp: the kill mask
+  // holds from K+1), so its pair stays for this cycle's launch and drops
+  // after it if it does not launch (kpickDrop). kpick-drop (lockstep's
+  // control): the kill drops the pick in K, as the model did.
+  const bool keep = cfg_.brk != "kpick-drop";
+  kpick_[0] = keep && dpick_.v && killed(dpick_.warp);
+  kpick_[1] = keep && rpick_.v && killed(rpick_.warp);
+  auto picked = [&](unsigned mi, unsigned ci, bool map) {
+    for (unsigned d = 0; d != 2; ++d) {
+      const Pick &pk = d == 0 ? dpick_ : rpick_;
+      if (kpick_[d] && (map ? pk.mi == mi : pk.ci == ci)) return true;
+    }
+    return false;
+  };
   // Unpaired entries of killed warps are dropped, their credits returned.
   for (auto it = mq_.begin(); it != mq_.end();)
-    if (killed(it->m.warp)) {
+    if (killed(it->m.warp) && !picked(it->id, 0, true)) {
       if (it->m.dir == 1) {
         for (unsigned g : it->m.gpr) unwritten_.erase(g);
         for (unsigned p : it->m.pred) unwritten_p_.erase(p);
       }
+      mq_ghost_ |= 1u << it->slot;
       it = mq_.erase(it);
-      ++map_drops_;
+      ++kd_maps_[0];
     }
     else ++it;
   for (auto it = cq_.begin(); it != cq_.end();)
-    if (killed(it->c.warp)) { it = cq_.erase(it); ++cmd_drops_; }
+    if (killed(it->c.warp) && !picked(0, it->id, false)) {
+      cq_ghost_ |= 1u << it->slot;
+      it = cq_.erase(it);
+      ++kd_cmds_[0];
+    }
     else ++it;
-  if (dpick_.v && killed(dpick_.warp)) dpick_.v = false;
-  if (rpick_.v && killed(rpick_.warp)) rpick_.v = false;
+  if (dpick_.v && killed(dpick_.warp) && !kpick_[0]) dpick_.v = false;
+  if (rpick_.v && killed(rpick_.warp) && !kpick_[1]) rpick_.v = false;
   // The engines stop at K+1's edge (Migration tab, Kill: rcu_mig's dm_busy
   // and rs_busy clear there, and the FIFO's rows go dead), so a row decided
   // in K or K+1 still writes, or sends. onKill runs in K, before its work:
@@ -1239,7 +1428,7 @@ void Core::stopEngines(uint32_t mask) {
 bool Core::killQuiet() const {
   if (drain_ != 0 || !eng_stop_.empty()) return false;
   // No pairing credit still owed (RA 183 (10)): the ack never precedes one.
-  if (map_drops_ || cmd_drops_ || late_maps_ || late_cmds_) return false;
+  if (map_drops_ || cmd_drops_ || kdOwed()) return false;
   // A demotion this kill stopped: every credit home first (RA 185 (3)).
   if (dmk_) return false;
   // An unpaired command of a warp in kmask_ holds the ack, as rcu_mig's

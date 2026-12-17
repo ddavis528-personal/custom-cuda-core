@@ -13,7 +13,7 @@ package rcu_dec_pkg;
   /* verilator lint_off UNUSEDPARAM */
 
   localparam int unsigned OPC_W = 9;
-  localparam int unsigned CLS_W = 27;
+  localparam int unsigned CLS_W = 30;
   localparam int unsigned CLS_UNIT = 0, CLS_UNIT_W = 3;
   localparam int unsigned CLS_RK = 3, CLS_RK_W = 5;
   localparam int unsigned CLS_MK = 8, CLS_MK_W = 3;
@@ -27,6 +27,7 @@ package rcu_dec_pkg;
   localparam int unsigned CLS_BSRC = 21, CLS_BSRC_W = 2;
   localparam int unsigned CLS_XSRC = 23, CLS_XSRC_W = 2;
   localparam int unsigned CLS_DSRC = 25, CLS_DSRC_W = 2;
+  localparam int unsigned CLS_SUBOP = 27, CLS_SUBOP_W = 3;
   localparam logic [2:0] U_LANE = 3'd0;
   localparam logic [2:0] U_SFU = 3'd1;
   localparam logic [2:0] U_MEM = 3'd2;
@@ -66,273 +67,273 @@ package rcu_dec_pkg;
                                               input logic [1:0] drow,
                                               input logic pcopy);
     logic [CLS_W-1:0] c;
-    c = 27'h0000007;
+    c = 30'h00000007;
     case (opc)
-      1: c = 27'h7e1c02b;   // POR
-      2: c = 27'h7e1e043;   // MOVI48
-      3: c = 27'h7e12000;   // SRD
-      4: c = 27'h784e102;   // LD_GLOBAL
-      5: c = 27'h7fce000;   // MADLO
-      6: c = 27'h7ecc800;   // SETP_LT
-      7: c = 27'h7e0c80b;   // BRA_PRED
-      8: c = 27'h68ce102;   // LD_GLOBAL_IDX
-      9: c = 27'h7ece000;   // C_ADD
-      10: c = 27'h7ece800;   // ADD_P
-      11: c = 27'h13cc202;   // ST_GLOBAL_IDX
-      12: c = 27'h68ce102;   // SZ_GLOBAL_LD_U8
-      13: c = 27'h68ce102;   // SZ_GLOBAL_LD_S8
-      14: c = 27'h68ce102;   // SZ_GLOBAL_LD_U16
-      15: c = 27'h68ce102;   // SZ_GLOBAL_LD_S16
-      16: c = 27'h13cc202;   // SZ_GLOBAL_ST_8
-      17: c = 27'h13cc202;   // SZ_GLOBAL_ST_16
-      18: c = 27'h7e0c000;   // C_EXIT
-      19: c = 27'h7e1e043;   // MOVI
-      20: c = 27'h7ecf000;   // SEL
-      21: c = 27'h7e12000;   // SRD
-      22: c = 27'h7e12000;   // SRD
-      23: c = 27'h7e12000;   // SRD
-      24: c = 27'h784e902;   // LD_GLOBAL_P
-      25: c = 27'h7ece000;   // ADD
-      26: c = 27'h7ece000;   // MUL_LO
-      27: c = 27'h7ece000;   // C_MUL_LO
-      28: c = 27'h7e4e000;   // C_MOV
-      29: c = 27'h7e56000;   // C_ADDI
-      30: c = 27'h7e56000;   // C_SHLI
-      31: c = 27'h7e56000;   // SHLI
-      32: c = 27'h7e56000;   // ADDI48
-      33: c = 27'h7e56000;   // C_SHRI
-      34: c = 27'h7fce800;   // MADLO_P
-      35: c = 27'h7ecc000;   // SETP_EQ_NP
-      36: c = 27'h7ecc000;   // SETP_LE_U_NP
-      37: c = 27'h7ecc000;   // SETP_LT_U_NP
-      38: c = 27'h7e54000;   // SETP_LT_NPI
-      39: c = 27'h7ece000;   // C_FMUL
-      40: c = 27'h7e4e000;   // FNEG_F0
-      41: c = 27'h7fce000;   // FFMA_F0
-      42: c = 27'h7fce000;   // FFMA_ACC_F0
-      43: c = 27'h1acc202;   // ST_GLOBAL
-      44: c = 27'h7e0c00b;   // C_BRA
-      45: c = 27'h7e1c03b;   // PMOV_IMM
-      46: c = 27'h7e5e84c;   // SHFL_IDX
-      47: c = 27'h7ece854;   // SHFL_IDX_R
-      48: c = 27'h7e5e85c;   // SHFL_UP
-      49: c = 27'h7eee85c;   // SHFL_UP_R
-      50: c = 27'h7e5e864;   // SHFL_DOWN
-      51: c = 27'h7eee864;   // SHFL_DOWN_R
-      52: c = 27'h7e5e86c;   // SHFL_BFLY
-      53: c = 27'h7eee86c;   // SHFL_BFLY_R
-      54: c = 27'h7e1c874;   // VOTE_ANY
-      55: c = 27'h7e1c87c;   // VOTE_ALL
-      56: c = 27'h7e1e884;   // BALLOT
-      57: c = 27'h7e4c88c;   // UNBALLOT
-      58: c = 27'h664e102;   // LD_GLOBAL_SLOT
-      59: c = 27'h0ecc202;   // ST_GLOBAL_SLOT
-      60: c = 27'h784c302;   // LD_PRED_G
-      61: c = 27'h784d402;   // ST_PRED_G
-      62: c = 27'h7e0e102;   // LD_LOCAL
-      63: c = 27'h1e4c202;   // ST_LOCAL
-      64: c = 27'h7e0c302;   // LD_PRED_LOCAL
-      65: c = 27'h7e0d402;   // ST_PRED_LOCAL
-      66: c = 27'h7e0c502;   // C_FENCE
-      67: c = 27'h7e0c502;   // C_BAR_ARRIVE
-      68: c = 27'h7e0c000;   // C_BAR_WAIT
-      69: c = 27'h7e56000;   // ADDI
-      70: c = 27'h7e56000;   // ANDI
-      71: c = 27'h7e56000;   // ORI
-      72: c = 27'h7e56000;   // MULI
-      73: c = 27'h7e56000;   // SHRI
-      74: c = 27'h7e56000;   // SRAI
-      75: c = 27'h7e56000;   // C_ANDI
-      76: c = 27'h7ece000;   // AND
-      77: c = 27'h7ece000;   // ANDN
-      78: c = 27'h7ece000;   // OR
-      79: c = 27'h7ece000;   // XOR
-      80: c = 27'h7ece000;   // SUB
-      81: c = 27'h7ece000;   // MUL_HI_U
-      82: c = 27'h7ece000;   // C_AND
-      83: c = 27'h7ece000;   // C_ANDN
-      84: c = 27'h7ece000;   // C_OR
-      85: c = 27'h7ece000;   // C_XOR
-      86: c = 27'h7ece000;   // C_SUB
-      87: c = 27'h7e4e000;   // C_NEG
-      88: c = 27'h7e4e000;   // C_NOT
-      89: c = 27'h7fce000;   // MAD_ACC
-      90: c = 27'h7e4e000;   // CVT_SEXT
-      91: c = 27'h7e56800;   // ADDI_P
-      92: c = 27'h7e4e800;   // MOV_P
-      93: c = 27'h7ecc000;   // SETP_LT_NP
-      94: c = 27'h7ecc000;   // SETP_NE_NP
-      95: c = 27'h7e54000;   // SETP_EQ_NPI
-      96: c = 27'h7e54000;   // SETP_NE_NPI
-      97: c = 27'h7e54000;   // SETP_LT_U_NPI
-      98: c = 27'h7e1c023;   // PAND
-      99: c = 27'h7e0c00b;   // BRA
-      100: c = 27'h7e0e013;   // CALL
-      101: c = 27'h7e4c01b;   // C_RET
-      102: c = 27'h7e4e000;   // C_CHWIDTH
-      103: c = 27'h7e4e000;   // CHWIDTH_MULTI
-      104: c = 27'h784e102;   // LD_SHARED
+      1: c = 30'h07e1c02b;   // POR
+      2: c = 30'h07e1e043;   // MOVI48
+      3: c = 30'h07e12000;   // SRD
+      4: c = 30'h0784e102;   // LD_GLOBAL
+      5: c = 30'h07fce000;   // MADLO
+      6: c = 30'h07ecc800;   // SETP_LT
+      7: c = 30'h07e0c80b;   // BRA_PRED
+      8: c = 30'h068ce102;   // LD_GLOBAL_IDX
+      9: c = 30'h07ece000;   // C_ADD
+      10: c = 30'h07ece800;   // ADD_P
+      11: c = 30'h013cc202;   // ST_GLOBAL_IDX
+      12: c = 30'h068ce102;   // SZ_GLOBAL_LD_U8
+      13: c = 30'h068ce102;   // SZ_GLOBAL_LD_S8
+      14: c = 30'h068ce102;   // SZ_GLOBAL_LD_U16
+      15: c = 30'h068ce102;   // SZ_GLOBAL_LD_S16
+      16: c = 30'h013cc202;   // SZ_GLOBAL_ST_8
+      17: c = 30'h013cc202;   // SZ_GLOBAL_ST_16
+      18: c = 30'h07e0c000;   // C_EXIT
+      19: c = 30'h07e1e043;   // MOVI
+      20: c = 30'h07ecf000;   // SEL
+      21: c = 30'h07e12000;   // SRD
+      22: c = 30'h07e12000;   // SRD
+      23: c = 30'h07e12000;   // SRD
+      24: c = 30'h0784e902;   // LD_GLOBAL_P
+      25: c = 30'h07ece000;   // ADD
+      26: c = 30'h07ece000;   // MUL_LO
+      27: c = 30'h07ece000;   // C_MUL_LO
+      28: c = 30'h07e4e000;   // C_MOV
+      29: c = 30'h07e56000;   // C_ADDI
+      30: c = 30'h07e56000;   // C_SHLI
+      31: c = 30'h07e56000;   // SHLI
+      32: c = 30'h07e56000;   // ADDI48
+      33: c = 30'h07e56000;   // C_SHRI
+      34: c = 30'h07fce800;   // MADLO_P
+      35: c = 30'h07ecc000;   // SETP_EQ_NP
+      36: c = 30'h07ecc000;   // SETP_LE_U_NP
+      37: c = 30'h07ecc000;   // SETP_LT_U_NP
+      38: c = 30'h07e54000;   // SETP_LT_NPI
+      39: c = 30'h07ece000;   // C_FMUL
+      40: c = 30'h07e4e000;   // FNEG_F0
+      41: c = 30'h07fce000;   // FFMA_F0
+      42: c = 30'h07fce000;   // FFMA_ACC_F0
+      43: c = 30'h01acc202;   // ST_GLOBAL
+      44: c = 30'h07e0c00b;   // C_BRA
+      45: c = 30'h07e1c03b;   // PMOV_IMM
+      46: c = 30'h07e5e84c;   // SHFL_IDX
+      47: c = 30'h07ece854;   // SHFL_IDX_R
+      48: c = 30'h07e5e85c;   // SHFL_UP
+      49: c = 30'h07eee85c;   // SHFL_UP_R
+      50: c = 30'h07e5e864;   // SHFL_DOWN
+      51: c = 30'h07eee864;   // SHFL_DOWN_R
+      52: c = 30'h07e5e86c;   // SHFL_BFLY
+      53: c = 30'h07eee86c;   // SHFL_BFLY_R
+      54: c = 30'h07e1c874;   // VOTE_ANY
+      55: c = 30'h07e1c87c;   // VOTE_ALL
+      56: c = 30'h07e1e884;   // BALLOT
+      57: c = 30'h07e4c88c;   // UNBALLOT
+      58: c = 30'h0664e102;   // LD_GLOBAL_SLOT
+      59: c = 30'h00ecc202;   // ST_GLOBAL_SLOT
+      60: c = 30'h0784c302;   // LD_PRED_G
+      61: c = 30'h0784d402;   // ST_PRED_G
+      62: c = 30'h07e0e102;   // LD_LOCAL
+      63: c = 30'h01e4c202;   // ST_LOCAL
+      64: c = 30'h07e0c302;   // LD_PRED_LOCAL
+      65: c = 30'h07e0d402;   // ST_PRED_LOCAL
+      66: c = 30'h07e0c502;   // C_FENCE
+      67: c = 30'h07e0c502;   // C_BAR_ARRIVE
+      68: c = 30'h07e0c000;   // C_BAR_WAIT
+      69: c = 30'h07e56000;   // ADDI
+      70: c = 30'h07e56000;   // ANDI
+      71: c = 30'h07e56000;   // ORI
+      72: c = 30'h07e56000;   // MULI
+      73: c = 30'h07e56000;   // SHRI
+      74: c = 30'h07e56000;   // SRAI
+      75: c = 30'h07e56000;   // C_ANDI
+      76: c = 30'h07ece000;   // AND
+      77: c = 30'h07ece000;   // ANDN
+      78: c = 30'h07ece000;   // OR
+      79: c = 30'h07ece000;   // XOR
+      80: c = 30'h07ece000;   // SUB
+      81: c = 30'h07ece000;   // MUL_HI_U
+      82: c = 30'h07ece000;   // C_AND
+      83: c = 30'h07ece000;   // C_ANDN
+      84: c = 30'h07ece000;   // C_OR
+      85: c = 30'h07ece000;   // C_XOR
+      86: c = 30'h07ece000;   // C_SUB
+      87: c = 30'h07e4e000;   // C_NEG
+      88: c = 30'h07e4e000;   // C_NOT
+      89: c = 30'h07fce000;   // MAD_ACC
+      90: c = 30'h07e4e000;   // CVT_SEXT
+      91: c = 30'h07e56800;   // ADDI_P
+      92: c = 30'h07e4e800;   // MOV_P
+      93: c = 30'h07ecc000;   // SETP_LT_NP
+      94: c = 30'h07ecc000;   // SETP_NE_NP
+      95: c = 30'h07e54000;   // SETP_EQ_NPI
+      96: c = 30'h07e54000;   // SETP_NE_NPI
+      97: c = 30'h07e54000;   // SETP_LT_U_NPI
+      98: c = 30'h07e1c023;   // PAND
+      99: c = 30'h07e0c00b;   // BRA
+      100: c = 30'h07e0e013;   // CALL
+      101: c = 30'h07e4c01b;   // C_RET
+      102: c = 30'h07e4e000;   // C_CHWIDTH
+      103: c = 30'h07e4e000;   // CHWIDTH_MULTI
+      104: c = 30'h0784e102;   // LD_SHARED
       105: case (drow)   // ATOM_ADD_G: its step by done_row (OI-85)
-            2'd0: c = 27'h68ce102;   // ATOM.A1
-            2'd2: c = 27'h7ece000;   // ATOM.A2
-            2'd3: c = 27'h1e4c202;   // ATOM.A3
-            default: c = 27'h0000007;
+            2'd0: c = 30'h068ce102;   // ATOM.A1
+            2'd2: c = 30'h07ece000;   // ATOM.A2
+            2'd3: c = 30'h01e4c202;   // ATOM.A3
+            default: c = 30'h00000007;
           endcase
       106: case (drow)   // ATOM_MIN_S_G: its step by done_row (OI-85)
-            2'd0: c = 27'h68ce102;   // ATOM.A1
-            2'd2: c = 27'h7ece000;   // ATOM.A2
-            2'd3: c = 27'h1e4c202;   // ATOM.A3
-            default: c = 27'h0000007;
+            2'd0: c = 30'h068ce102;   // ATOM.A1
+            2'd2: c = 30'h07ece000;   // ATOM.A2
+            2'd3: c = 30'h01e4c202;   // ATOM.A3
+            default: c = 30'h00000007;
           endcase
       107: case (drow)   // ATOM_MIN_U_G: its step by done_row (OI-85)
-            2'd0: c = 27'h68ce102;   // ATOM.A1
-            2'd2: c = 27'h7ece000;   // ATOM.A2
-            2'd3: c = 27'h1e4c202;   // ATOM.A3
-            default: c = 27'h0000007;
+            2'd0: c = 30'h068ce102;   // ATOM.A1
+            2'd2: c = 30'h07ece000;   // ATOM.A2
+            2'd3: c = 30'h01e4c202;   // ATOM.A3
+            default: c = 30'h00000007;
           endcase
       108: case (drow)   // ATOM_MAX_S_G: its step by done_row (OI-85)
-            2'd0: c = 27'h68ce102;   // ATOM.A1
-            2'd2: c = 27'h7ece000;   // ATOM.A2
-            2'd3: c = 27'h1e4c202;   // ATOM.A3
-            default: c = 27'h0000007;
+            2'd0: c = 30'h068ce102;   // ATOM.A1
+            2'd2: c = 30'h07ece000;   // ATOM.A2
+            2'd3: c = 30'h01e4c202;   // ATOM.A3
+            default: c = 30'h00000007;
           endcase
       109: case (drow)   // ATOM_MAX_U_G: its step by done_row (OI-85)
-            2'd0: c = 27'h68ce102;   // ATOM.A1
-            2'd2: c = 27'h7ece000;   // ATOM.A2
-            2'd3: c = 27'h1e4c202;   // ATOM.A3
-            default: c = 27'h0000007;
+            2'd0: c = 30'h068ce102;   // ATOM.A1
+            2'd2: c = 30'h07ece000;   // ATOM.A2
+            2'd3: c = 30'h01e4c202;   // ATOM.A3
+            default: c = 30'h00000007;
           endcase
       110: case (drow)   // ATOM_AND_G: its step by done_row (OI-85)
-            2'd0: c = 27'h68ce102;   // ATOM.A1
-            2'd2: c = 27'h7ece000;   // ATOM.A2
-            2'd3: c = 27'h1e4c202;   // ATOM.A3
-            default: c = 27'h0000007;
+            2'd0: c = 30'h068ce102;   // ATOM.A1
+            2'd2: c = 30'h07ece000;   // ATOM.A2
+            2'd3: c = 30'h01e4c202;   // ATOM.A3
+            default: c = 30'h00000007;
           endcase
       111: case (drow)   // ATOM_OR_G: its step by done_row (OI-85)
-            2'd0: c = 27'h68ce102;   // ATOM.A1
-            2'd2: c = 27'h7ece000;   // ATOM.A2
-            2'd3: c = 27'h1e4c202;   // ATOM.A3
-            default: c = 27'h0000007;
+            2'd0: c = 30'h068ce102;   // ATOM.A1
+            2'd2: c = 30'h07ece000;   // ATOM.A2
+            2'd3: c = 30'h01e4c202;   // ATOM.A3
+            default: c = 30'h00000007;
           endcase
       112: case (drow)   // ATOM_XOR_G: its step by done_row (OI-85)
-            2'd0: c = 27'h68ce102;   // ATOM.A1
-            2'd2: c = 27'h7ece000;   // ATOM.A2
-            2'd3: c = 27'h1e4c202;   // ATOM.A3
-            default: c = 27'h0000007;
+            2'd0: c = 30'h068ce102;   // ATOM.A1
+            2'd2: c = 30'h07ece000;   // ATOM.A2
+            2'd3: c = 30'h01e4c202;   // ATOM.A3
+            default: c = 30'h00000007;
           endcase
       113: case (drow)   // ATOM_EXCH_G: its step by done_row (OI-85)
-            2'd0: c = 27'h68ce102;   // ATOM.A1
-            2'd2: c = 27'h7ece000;   // ATOM.A2
-            2'd3: c = 27'h1e4c202;   // ATOM.A3
-            default: c = 27'h0000007;
+            2'd0: c = 30'h068ce102;   // ATOM.A1
+            2'd2: c = 30'h07ece000;   // ATOM.A2
+            2'd3: c = 30'h01e4c202;   // ATOM.A3
+            default: c = 30'h00000007;
           endcase
       114: case (drow)   // ATOM_ADD_S: its step by done_row (OI-85)
-            2'd0: c = 27'h68ce102;   // ATOM.A1
-            2'd2: c = 27'h7ece000;   // ATOM.A2
-            2'd3: c = 27'h1e4c202;   // ATOM.A3
-            default: c = 27'h0000007;
+            2'd0: c = 30'h068ce102;   // ATOM.A1
+            2'd2: c = 30'h07ece000;   // ATOM.A2
+            2'd3: c = 30'h01e4c202;   // ATOM.A3
+            default: c = 30'h00000007;
           endcase
       115: case (drow)   // ATOM_MIN_S_S: its step by done_row (OI-85)
-            2'd0: c = 27'h68ce102;   // ATOM.A1
-            2'd2: c = 27'h7ece000;   // ATOM.A2
-            2'd3: c = 27'h1e4c202;   // ATOM.A3
-            default: c = 27'h0000007;
+            2'd0: c = 30'h068ce102;   // ATOM.A1
+            2'd2: c = 30'h07ece000;   // ATOM.A2
+            2'd3: c = 30'h01e4c202;   // ATOM.A3
+            default: c = 30'h00000007;
           endcase
       116: case (drow)   // ATOM_MIN_U_S: its step by done_row (OI-85)
-            2'd0: c = 27'h68ce102;   // ATOM.A1
-            2'd2: c = 27'h7ece000;   // ATOM.A2
-            2'd3: c = 27'h1e4c202;   // ATOM.A3
-            default: c = 27'h0000007;
+            2'd0: c = 30'h068ce102;   // ATOM.A1
+            2'd2: c = 30'h07ece000;   // ATOM.A2
+            2'd3: c = 30'h01e4c202;   // ATOM.A3
+            default: c = 30'h00000007;
           endcase
       117: case (drow)   // ATOM_MAX_S_S: its step by done_row (OI-85)
-            2'd0: c = 27'h68ce102;   // ATOM.A1
-            2'd2: c = 27'h7ece000;   // ATOM.A2
-            2'd3: c = 27'h1e4c202;   // ATOM.A3
-            default: c = 27'h0000007;
+            2'd0: c = 30'h068ce102;   // ATOM.A1
+            2'd2: c = 30'h07ece000;   // ATOM.A2
+            2'd3: c = 30'h01e4c202;   // ATOM.A3
+            default: c = 30'h00000007;
           endcase
       118: case (drow)   // ATOM_MAX_U_S: its step by done_row (OI-85)
-            2'd0: c = 27'h68ce102;   // ATOM.A1
-            2'd2: c = 27'h7ece000;   // ATOM.A2
-            2'd3: c = 27'h1e4c202;   // ATOM.A3
-            default: c = 27'h0000007;
+            2'd0: c = 30'h068ce102;   // ATOM.A1
+            2'd2: c = 30'h07ece000;   // ATOM.A2
+            2'd3: c = 30'h01e4c202;   // ATOM.A3
+            default: c = 30'h00000007;
           endcase
       119: case (drow)   // ATOM_AND_S: its step by done_row (OI-85)
-            2'd0: c = 27'h68ce102;   // ATOM.A1
-            2'd2: c = 27'h7ece000;   // ATOM.A2
-            2'd3: c = 27'h1e4c202;   // ATOM.A3
-            default: c = 27'h0000007;
+            2'd0: c = 30'h068ce102;   // ATOM.A1
+            2'd2: c = 30'h07ece000;   // ATOM.A2
+            2'd3: c = 30'h01e4c202;   // ATOM.A3
+            default: c = 30'h00000007;
           endcase
       120: case (drow)   // ATOM_OR_S: its step by done_row (OI-85)
-            2'd0: c = 27'h68ce102;   // ATOM.A1
-            2'd2: c = 27'h7ece000;   // ATOM.A2
-            2'd3: c = 27'h1e4c202;   // ATOM.A3
-            default: c = 27'h0000007;
+            2'd0: c = 30'h068ce102;   // ATOM.A1
+            2'd2: c = 30'h07ece000;   // ATOM.A2
+            2'd3: c = 30'h01e4c202;   // ATOM.A3
+            default: c = 30'h00000007;
           endcase
       121: case (drow)   // ATOM_XOR_S: its step by done_row (OI-85)
-            2'd0: c = 27'h68ce102;   // ATOM.A1
-            2'd2: c = 27'h7ece000;   // ATOM.A2
-            2'd3: c = 27'h1e4c202;   // ATOM.A3
-            default: c = 27'h0000007;
+            2'd0: c = 30'h068ce102;   // ATOM.A1
+            2'd2: c = 30'h07ece000;   // ATOM.A2
+            2'd3: c = 30'h01e4c202;   // ATOM.A3
+            default: c = 30'h00000007;
           endcase
       122: case (drow)   // ATOM_EXCH_S: its step by done_row (OI-85)
-            2'd0: c = 27'h68ce102;   // ATOM.A1
-            2'd2: c = 27'h7ece000;   // ATOM.A2
-            2'd3: c = 27'h1e4c202;   // ATOM.A3
-            default: c = 27'h0000007;
+            2'd0: c = 30'h068ce102;   // ATOM.A1
+            2'd2: c = 30'h07ece000;   // ATOM.A2
+            2'd3: c = 30'h01e4c202;   // ATOM.A3
+            default: c = 30'h00000007;
           endcase
       123: case (drow)   // ATOM_ADD_F_G: its step by done_row (OI-85)
-            2'd0: c = 27'h68ce102;   // ATOM.A1
-            2'd2: c = 27'h7ece000;   // ATOM.A2
-            2'd3: c = 27'h1e4c202;   // ATOM.A3
-            default: c = 27'h0000007;
+            2'd0: c = 30'h068ce102;   // ATOM.A1
+            2'd2: c = 30'h07ece000;   // ATOM.A2
+            2'd3: c = 30'h01e4c202;   // ATOM.A3
+            default: c = 30'h00000007;
           endcase
       124: case (drow)   // ATOM_ADD_F_S: its step by done_row (OI-85)
-            2'd0: c = 27'h68ce102;   // ATOM.A1
-            2'd2: c = 27'h7ece000;   // ATOM.A2
-            2'd3: c = 27'h1e4c202;   // ATOM.A3
-            default: c = 27'h0000007;
+            2'd0: c = 30'h068ce102;   // ATOM.A1
+            2'd2: c = 30'h07ece000;   // ATOM.A2
+            2'd3: c = 30'h01e4c202;   // ATOM.A3
+            default: c = 30'h00000007;
           endcase
       125: case (drow)   // CAS_G: its step by done_row (OI-85)
-            2'd0: c = 27'h68ce902;   // CAS.A1
-            2'd2: c = 27'h7fce800;   // CAS.A2
-            2'd3: c = 27'h1e4ca02;   // CAS.A3
-            default: c = 27'h0000007;
+            2'd0: c = 30'h068ce902;   // CAS.A1
+            2'd2: c = 30'h07fce800;   // CAS.A2
+            2'd3: c = 30'h01e4ca02;   // CAS.A3
+            default: c = 30'h00000007;
           endcase
       126: case (drow)   // CAS_S: its step by done_row (OI-85)
-            2'd0: c = 27'h68ce902;   // CAS.A1
-            2'd2: c = 27'h7fce800;   // CAS.A2
-            2'd3: c = 27'h1e4ca02;   // CAS.A3
-            default: c = 27'h0000007;
+            2'd0: c = 30'h068ce902;   // CAS.A1
+            2'd2: c = 30'h07fce800;   // CAS.A2
+            2'd3: c = 30'h01e4ca02;   // CAS.A3
+            default: c = 30'h00000007;
           endcase
-      127: c = 27'h1acc202;   // ST_SHARED
-      128: c = 27'h68ce102;   // LD_SHARED_IDX
-      129: c = 27'h13cc202;   // ST_SHARED_IDX
-      130: c = 27'h784e102;   // C_LD_GLOBAL
-      131: c = 27'h1acc202;   // C_ST_GLOBAL
-      132: c = 27'h7e56000;   // C_ORI
-      133: c = 27'h7ece800;   // SUB_P
-      134: c = 27'h7ece800;   // MUL_HI_U_P
-      135: c = 27'h7ece800;   // OR_P
-      136: c = 27'h7e56800;   // SHLI_P
-      137: c = 27'h7e56800;   // SHRI_P
-      138: c = 27'h7ece000;   // C_FADD
-      139: c = 27'h7ece000;   // FSUB
-      140: c = 27'h7e4e800;   // CVT_F32_S32_P
-      141: c = 27'h7e4e001;   // RCP_U32
-      142: c = 27'h7e4e001;   // RSQRT_F32
-      143: c = 27'h7e4e801;   // RCP_F32_P
-      144: c = 27'h7e1c033;   // PXOR
-      145: c = 27'h7e0c000;   // C_RECONV
-      146: c = 27'h7e1c093;   // PMOV
-      147: c = 27'h7e4c89b;   // NANOWAIT
-      148: c = 27'h7e0c800;   // MONITOR
-      149: c = 27'h7e4c89b;   // MWAIT
-      150: c = 27'h7e12000;   // SRD
-      151: c = 27'h7e12000;   // SRD
-      152: c = 27'h7e12000;   // SRD
-      153: c = 27'h7e12000;   // SRD
-      511: c = pcopy ? 27'h7e0c806 : 27'h7e0c805;   // copy-only (A-38)
-      default: c = 27'h0000007;
+      127: c = 30'h01acc202;   // ST_SHARED
+      128: c = 30'h068ce102;   // LD_SHARED_IDX
+      129: c = 30'h013cc202;   // ST_SHARED_IDX
+      130: c = 30'h0784e102;   // C_LD_GLOBAL
+      131: c = 30'h01acc202;   // C_ST_GLOBAL
+      132: c = 30'h07e56000;   // C_ORI
+      133: c = 30'h07ece800;   // SUB_P
+      134: c = 30'h07ece800;   // MUL_HI_U_P
+      135: c = 30'h07ece800;   // OR_P
+      136: c = 30'h07e56800;   // SHLI_P
+      137: c = 30'h07e56800;   // SHRI_P
+      138: c = 30'h07ece000;   // C_FADD
+      139: c = 30'h07ece000;   // FSUB
+      140: c = 30'h07e4e800;   // CVT_F32_S32_P
+      141: c = 30'h07e4e001;   // RCP_U32
+      142: c = 30'h0fe4e001;   // RSQRT_F32
+      143: c = 30'h17e4e801;   // RCP_F32_P
+      144: c = 30'h07e1c033;   // PXOR
+      145: c = 30'h07e0c000;   // C_RECONV
+      146: c = 30'h07e1c093;   // PMOV
+      147: c = 30'h07e4c89b;   // NANOWAIT
+      148: c = 30'h07e0c800;   // MONITOR
+      149: c = 30'h07e4c89b;   // MWAIT
+      150: c = 30'h07e12000;   // SRD
+      151: c = 30'h07e12000;   // SRD
+      152: c = 30'h07e12000;   // SRD
+      153: c = 30'h07e12000;   // SRD
+      511: c = pcopy ? 30'h07e0c806 : 30'h07e0c805;   // copy-only (A-38)
+      default: c = 30'h00000007;
     endcase
     rcu_cls = c;
   endfunction
@@ -343,349 +344,349 @@ package rcu_dec_pkg;
     logic [CLS_W-1:0] c, t;
     c = '0;
     case ({opc[4], opc[2], opc[1], opc[0]})
-      0: t = 27'h0000007;
-      1: t = 27'h7e1c02b;
-      2: t = 27'h7e1e043;
-      3: t = 27'h7e12000;
-      4: t = 27'h784e102;
-      5: t = 27'h7fce000;
-      6: t = 27'h7ecc800;
-      7: t = 27'h7e0c80b;
-      8: t = 27'h13cc202;
-      9: t = 27'h13cc202;
-      10: t = 27'h7e0c000;
-      11: t = 27'h7e1e043;
-      12: t = 27'h7ecf000;
-      13: t = 27'h7e12000;
-      14: t = 27'h7e12000;
-      15: t = 27'h7e12000;
-      default: t = 27'h0000007;
+      0: t = 30'h00000007;
+      1: t = 30'h07e1c02b;
+      2: t = 30'h07e1e043;
+      3: t = 30'h07e12000;
+      4: t = 30'h0784e102;
+      5: t = 30'h07fce000;
+      6: t = 30'h07ecc800;
+      7: t = 30'h07e0c80b;
+      8: t = 30'h013cc202;
+      9: t = 30'h013cc202;
+      10: t = 30'h07e0c000;
+      11: t = 30'h07e1e043;
+      12: t = 30'h07ecf000;
+      13: t = 30'h07e12000;
+      14: t = 30'h07e12000;
+      15: t = 30'h07e12000;
+      default: t = 30'h00000007;
     endcase
     c = c | ({CLS_W{{opc[7], opc[6], opc[5], opc[3]} == 4'd0}} & t);
     case ({opc[4], opc[2], opc[1], opc[0]})
-      0: t = 27'h68ce102;
-      1: t = 27'h7ece000;
-      2: t = 27'h7ece800;
-      3: t = 27'h13cc202;
-      4: t = 27'h68ce102;
-      5: t = 27'h68ce102;
-      6: t = 27'h68ce102;
-      7: t = 27'h68ce102;
-      8: t = 27'h784e902;
-      9: t = 27'h7ece000;
-      10: t = 27'h7ece000;
-      11: t = 27'h7ece000;
-      12: t = 27'h7e4e000;
-      13: t = 27'h7e56000;
-      14: t = 27'h7e56000;
-      15: t = 27'h7e56000;
-      default: t = 27'h0000007;
+      0: t = 30'h068ce102;
+      1: t = 30'h07ece000;
+      2: t = 30'h07ece800;
+      3: t = 30'h013cc202;
+      4: t = 30'h068ce102;
+      5: t = 30'h068ce102;
+      6: t = 30'h068ce102;
+      7: t = 30'h068ce102;
+      8: t = 30'h0784e902;
+      9: t = 30'h07ece000;
+      10: t = 30'h07ece000;
+      11: t = 30'h07ece000;
+      12: t = 30'h07e4e000;
+      13: t = 30'h07e56000;
+      14: t = 30'h07e56000;
+      15: t = 30'h07e56000;
+      default: t = 30'h00000007;
     endcase
     c = c | ({CLS_W{{opc[7], opc[6], opc[5], opc[3]} == 4'd1}} & t);
     case ({opc[4], opc[2], opc[1], opc[0]})
-      0: t = 27'h7e56000;
-      1: t = 27'h7e56000;
-      2: t = 27'h7fce800;
-      3: t = 27'h7ecc000;
-      4: t = 27'h7ecc000;
-      5: t = 27'h7ecc000;
-      6: t = 27'h7e54000;
-      7: t = 27'h7ece000;
-      8: t = 27'h7e5e85c;
-      9: t = 27'h7eee85c;
-      10: t = 27'h7e5e864;
-      11: t = 27'h7eee864;
-      12: t = 27'h7e5e86c;
-      13: t = 27'h7eee86c;
-      14: t = 27'h7e1c874;
-      15: t = 27'h7e1c87c;
-      default: t = 27'h0000007;
+      0: t = 30'h07e56000;
+      1: t = 30'h07e56000;
+      2: t = 30'h07fce800;
+      3: t = 30'h07ecc000;
+      4: t = 30'h07ecc000;
+      5: t = 30'h07ecc000;
+      6: t = 30'h07e54000;
+      7: t = 30'h07ece000;
+      8: t = 30'h07e5e85c;
+      9: t = 30'h07eee85c;
+      10: t = 30'h07e5e864;
+      11: t = 30'h07eee864;
+      12: t = 30'h07e5e86c;
+      13: t = 30'h07eee86c;
+      14: t = 30'h07e1c874;
+      15: t = 30'h07e1c87c;
+      default: t = 30'h00000007;
     endcase
     c = c | ({CLS_W{{opc[7], opc[6], opc[5], opc[3]} == 4'd2}} & t);
     case ({opc[4], opc[2], opc[1], opc[0]})
-      0: t = 27'h7e4e000;
-      1: t = 27'h7fce000;
-      2: t = 27'h7fce000;
-      3: t = 27'h1acc202;
-      4: t = 27'h7e0c00b;
-      5: t = 27'h7e1c03b;
-      6: t = 27'h7e5e84c;
-      7: t = 27'h7ece854;
-      8: t = 27'h7e1e884;
-      9: t = 27'h7e4c88c;
-      10: t = 27'h664e102;
-      11: t = 27'h0ecc202;
-      12: t = 27'h784c302;
-      13: t = 27'h784d402;
-      14: t = 27'h7e0e102;
-      15: t = 27'h1e4c202;
-      default: t = 27'h0000007;
+      0: t = 30'h07e4e000;
+      1: t = 30'h07fce000;
+      2: t = 30'h07fce000;
+      3: t = 30'h01acc202;
+      4: t = 30'h07e0c00b;
+      5: t = 30'h07e1c03b;
+      6: t = 30'h07e5e84c;
+      7: t = 30'h07ece854;
+      8: t = 30'h07e1e884;
+      9: t = 30'h07e4c88c;
+      10: t = 30'h0664e102;
+      11: t = 30'h00ecc202;
+      12: t = 30'h0784c302;
+      13: t = 30'h0784d402;
+      14: t = 30'h07e0e102;
+      15: t = 30'h01e4c202;
+      default: t = 30'h00000007;
     endcase
     c = c | ({CLS_W{{opc[7], opc[6], opc[5], opc[3]} == 4'd3}} & t);
     case ({opc[4], opc[2], opc[1], opc[0]})
-      0: t = 27'h7e0c302;
-      1: t = 27'h7e0d402;
-      2: t = 27'h7e0c502;
-      3: t = 27'h7e0c502;
-      4: t = 27'h7e0c000;
-      5: t = 27'h7e56000;
-      6: t = 27'h7e56000;
-      7: t = 27'h7e56000;
-      8: t = 27'h7ece000;
-      9: t = 27'h7ece000;
-      10: t = 27'h7ece000;
-      11: t = 27'h7ece000;
-      12: t = 27'h7ece000;
-      13: t = 27'h7ece000;
-      14: t = 27'h7ece000;
-      15: t = 27'h7e4e000;
-      default: t = 27'h0000007;
+      0: t = 30'h07e0c302;
+      1: t = 30'h07e0d402;
+      2: t = 30'h07e0c502;
+      3: t = 30'h07e0c502;
+      4: t = 30'h07e0c000;
+      5: t = 30'h07e56000;
+      6: t = 30'h07e56000;
+      7: t = 30'h07e56000;
+      8: t = 30'h07ece000;
+      9: t = 30'h07ece000;
+      10: t = 30'h07ece000;
+      11: t = 30'h07ece000;
+      12: t = 30'h07ece000;
+      13: t = 30'h07ece000;
+      14: t = 30'h07ece000;
+      15: t = 30'h07e4e000;
+      default: t = 30'h00000007;
     endcase
     c = c | ({CLS_W{{opc[7], opc[6], opc[5], opc[3]} == 4'd4}} & t);
     case ({opc[4], opc[2], opc[1], opc[0]})
-      0: t = 27'h7e56000;
-      1: t = 27'h7e56000;
-      2: t = 27'h7e56000;
-      3: t = 27'h7e56000;
-      4: t = 27'h7ece000;
-      5: t = 27'h7ece000;
-      6: t = 27'h7ece000;
-      7: t = 27'h7ece000;
-      8: t = 27'h7e4e000;
-      9: t = 27'h7fce000;
-      10: t = 27'h7e4e000;
-      11: t = 27'h7e56800;
-      12: t = 27'h7e4e800;
-      13: t = 27'h7ecc000;
-      14: t = 27'h7ecc000;
-      15: t = 27'h7e54000;
-      default: t = 27'h0000007;
+      0: t = 30'h07e56000;
+      1: t = 30'h07e56000;
+      2: t = 30'h07e56000;
+      3: t = 30'h07e56000;
+      4: t = 30'h07ece000;
+      5: t = 30'h07ece000;
+      6: t = 30'h07ece000;
+      7: t = 30'h07ece000;
+      8: t = 30'h07e4e000;
+      9: t = 30'h07fce000;
+      10: t = 30'h07e4e000;
+      11: t = 30'h07e56800;
+      12: t = 30'h07e4e800;
+      13: t = 30'h07ecc000;
+      14: t = 30'h07ecc000;
+      15: t = 30'h07e54000;
+      default: t = 30'h00000007;
     endcase
     c = c | ({CLS_W{{opc[7], opc[6], opc[5], opc[3]} == 4'd5}} & t);
     case ({opc[4], opc[2], opc[1], opc[0]})
-      0: t = 27'h7e54000;
-      1: t = 27'h7e54000;
-      2: t = 27'h7e1c023;
-      3: t = 27'h7e0c00b;
-      4: t = 27'h7e0e013;
-      5: t = 27'h7e4c01b;
-      6: t = 27'h7e4e000;
-      7: t = 27'h7e4e000;
-      8: t = drow == 2'd0 ? 27'h68ce102 : drow == 2'd1 ? 27'h0000007 :
-          drow == 2'd2 ? 27'h7ece000 : 27'h1e4c202;
-      9: t = drow == 2'd0 ? 27'h68ce102 : drow == 2'd1 ? 27'h0000007 :
-          drow == 2'd2 ? 27'h7ece000 : 27'h1e4c202;
-      10: t = drow == 2'd0 ? 27'h68ce102 : drow == 2'd1 ? 27'h0000007 :
-          drow == 2'd2 ? 27'h7ece000 : 27'h1e4c202;
-      11: t = drow == 2'd0 ? 27'h68ce102 : drow == 2'd1 ? 27'h0000007 :
-          drow == 2'd2 ? 27'h7ece000 : 27'h1e4c202;
-      12: t = drow == 2'd0 ? 27'h68ce102 : drow == 2'd1 ? 27'h0000007 :
-          drow == 2'd2 ? 27'h7ece000 : 27'h1e4c202;
-      13: t = drow == 2'd0 ? 27'h68ce102 : drow == 2'd1 ? 27'h0000007 :
-          drow == 2'd2 ? 27'h7ece000 : 27'h1e4c202;
-      14: t = drow == 2'd0 ? 27'h68ce102 : drow == 2'd1 ? 27'h0000007 :
-          drow == 2'd2 ? 27'h7ece000 : 27'h1e4c202;
-      15: t = drow == 2'd0 ? 27'h68ce102 : drow == 2'd1 ? 27'h0000007 :
-          drow == 2'd2 ? 27'h7ece000 : 27'h1e4c202;
-      default: t = 27'h0000007;
+      0: t = 30'h07e54000;
+      1: t = 30'h07e54000;
+      2: t = 30'h07e1c023;
+      3: t = 30'h07e0c00b;
+      4: t = 30'h07e0e013;
+      5: t = 30'h07e4c01b;
+      6: t = 30'h07e4e000;
+      7: t = 30'h07e4e000;
+      8: t = drow == 2'd0 ? 30'h068ce102 : drow == 2'd1 ? 30'h00000007 :
+          drow == 2'd2 ? 30'h07ece000 : 30'h01e4c202;
+      9: t = drow == 2'd0 ? 30'h068ce102 : drow == 2'd1 ? 30'h00000007 :
+          drow == 2'd2 ? 30'h07ece000 : 30'h01e4c202;
+      10: t = drow == 2'd0 ? 30'h068ce102 : drow == 2'd1 ? 30'h00000007 :
+          drow == 2'd2 ? 30'h07ece000 : 30'h01e4c202;
+      11: t = drow == 2'd0 ? 30'h068ce102 : drow == 2'd1 ? 30'h00000007 :
+          drow == 2'd2 ? 30'h07ece000 : 30'h01e4c202;
+      12: t = drow == 2'd0 ? 30'h068ce102 : drow == 2'd1 ? 30'h00000007 :
+          drow == 2'd2 ? 30'h07ece000 : 30'h01e4c202;
+      13: t = drow == 2'd0 ? 30'h068ce102 : drow == 2'd1 ? 30'h00000007 :
+          drow == 2'd2 ? 30'h07ece000 : 30'h01e4c202;
+      14: t = drow == 2'd0 ? 30'h068ce102 : drow == 2'd1 ? 30'h00000007 :
+          drow == 2'd2 ? 30'h07ece000 : 30'h01e4c202;
+      15: t = drow == 2'd0 ? 30'h068ce102 : drow == 2'd1 ? 30'h00000007 :
+          drow == 2'd2 ? 30'h07ece000 : 30'h01e4c202;
+      default: t = 30'h00000007;
     endcase
     c = c | ({CLS_W{{opc[7], opc[6], opc[5], opc[3]} == 4'd6}} & t);
     case ({opc[4], opc[2], opc[1], opc[0]})
-      0: t = 27'h784e102;
-      1: t = drow == 2'd0 ? 27'h68ce102 : drow == 2'd1 ? 27'h0000007 :
-          drow == 2'd2 ? 27'h7ece000 : 27'h1e4c202;
-      2: t = drow == 2'd0 ? 27'h68ce102 : drow == 2'd1 ? 27'h0000007 :
-          drow == 2'd2 ? 27'h7ece000 : 27'h1e4c202;
-      3: t = drow == 2'd0 ? 27'h68ce102 : drow == 2'd1 ? 27'h0000007 :
-          drow == 2'd2 ? 27'h7ece000 : 27'h1e4c202;
-      4: t = drow == 2'd0 ? 27'h68ce102 : drow == 2'd1 ? 27'h0000007 :
-          drow == 2'd2 ? 27'h7ece000 : 27'h1e4c202;
-      5: t = drow == 2'd0 ? 27'h68ce102 : drow == 2'd1 ? 27'h0000007 :
-          drow == 2'd2 ? 27'h7ece000 : 27'h1e4c202;
-      6: t = drow == 2'd0 ? 27'h68ce102 : drow == 2'd1 ? 27'h0000007 :
-          drow == 2'd2 ? 27'h7ece000 : 27'h1e4c202;
-      7: t = drow == 2'd0 ? 27'h68ce102 : drow == 2'd1 ? 27'h0000007 :
-          drow == 2'd2 ? 27'h7ece000 : 27'h1e4c202;
-      8: t = drow == 2'd0 ? 27'h68ce102 : drow == 2'd1 ? 27'h0000007 :
-          drow == 2'd2 ? 27'h7ece000 : 27'h1e4c202;
-      9: t = drow == 2'd0 ? 27'h68ce102 : drow == 2'd1 ? 27'h0000007 :
-          drow == 2'd2 ? 27'h7ece000 : 27'h1e4c202;
-      10: t = drow == 2'd0 ? 27'h68ce102 : drow == 2'd1 ? 27'h0000007 :
-          drow == 2'd2 ? 27'h7ece000 : 27'h1e4c202;
-      11: t = drow == 2'd0 ? 27'h68ce102 : drow == 2'd1 ? 27'h0000007 :
-          drow == 2'd2 ? 27'h7ece000 : 27'h1e4c202;
-      12: t = drow == 2'd0 ? 27'h68ce102 : drow == 2'd1 ? 27'h0000007 :
-          drow == 2'd2 ? 27'h7ece000 : 27'h1e4c202;
-      13: t = drow == 2'd0 ? 27'h68ce902 : drow == 2'd1 ? 27'h0000007 :
-          drow == 2'd2 ? 27'h7fce800 : 27'h1e4ca02;
-      14: t = drow == 2'd0 ? 27'h68ce902 : drow == 2'd1 ? 27'h0000007 :
-          drow == 2'd2 ? 27'h7fce800 : 27'h1e4ca02;
-      15: t = 27'h1acc202;
-      default: t = 27'h0000007;
+      0: t = 30'h0784e102;
+      1: t = drow == 2'd0 ? 30'h068ce102 : drow == 2'd1 ? 30'h00000007 :
+          drow == 2'd2 ? 30'h07ece000 : 30'h01e4c202;
+      2: t = drow == 2'd0 ? 30'h068ce102 : drow == 2'd1 ? 30'h00000007 :
+          drow == 2'd2 ? 30'h07ece000 : 30'h01e4c202;
+      3: t = drow == 2'd0 ? 30'h068ce102 : drow == 2'd1 ? 30'h00000007 :
+          drow == 2'd2 ? 30'h07ece000 : 30'h01e4c202;
+      4: t = drow == 2'd0 ? 30'h068ce102 : drow == 2'd1 ? 30'h00000007 :
+          drow == 2'd2 ? 30'h07ece000 : 30'h01e4c202;
+      5: t = drow == 2'd0 ? 30'h068ce102 : drow == 2'd1 ? 30'h00000007 :
+          drow == 2'd2 ? 30'h07ece000 : 30'h01e4c202;
+      6: t = drow == 2'd0 ? 30'h068ce102 : drow == 2'd1 ? 30'h00000007 :
+          drow == 2'd2 ? 30'h07ece000 : 30'h01e4c202;
+      7: t = drow == 2'd0 ? 30'h068ce102 : drow == 2'd1 ? 30'h00000007 :
+          drow == 2'd2 ? 30'h07ece000 : 30'h01e4c202;
+      8: t = drow == 2'd0 ? 30'h068ce102 : drow == 2'd1 ? 30'h00000007 :
+          drow == 2'd2 ? 30'h07ece000 : 30'h01e4c202;
+      9: t = drow == 2'd0 ? 30'h068ce102 : drow == 2'd1 ? 30'h00000007 :
+          drow == 2'd2 ? 30'h07ece000 : 30'h01e4c202;
+      10: t = drow == 2'd0 ? 30'h068ce102 : drow == 2'd1 ? 30'h00000007 :
+          drow == 2'd2 ? 30'h07ece000 : 30'h01e4c202;
+      11: t = drow == 2'd0 ? 30'h068ce102 : drow == 2'd1 ? 30'h00000007 :
+          drow == 2'd2 ? 30'h07ece000 : 30'h01e4c202;
+      12: t = drow == 2'd0 ? 30'h068ce102 : drow == 2'd1 ? 30'h00000007 :
+          drow == 2'd2 ? 30'h07ece000 : 30'h01e4c202;
+      13: t = drow == 2'd0 ? 30'h068ce902 : drow == 2'd1 ? 30'h00000007 :
+          drow == 2'd2 ? 30'h07fce800 : 30'h01e4ca02;
+      14: t = drow == 2'd0 ? 30'h068ce902 : drow == 2'd1 ? 30'h00000007 :
+          drow == 2'd2 ? 30'h07fce800 : 30'h01e4ca02;
+      15: t = 30'h01acc202;
+      default: t = 30'h00000007;
     endcase
     c = c | ({CLS_W{{opc[7], opc[6], opc[5], opc[3]} == 4'd7}} & t);
     case ({opc[4], opc[2], opc[1], opc[0]})
-      0: t = 27'h68ce102;
-      1: t = 27'h13cc202;
-      2: t = 27'h784e102;
-      3: t = 27'h1acc202;
-      4: t = 27'h7e56000;
-      5: t = 27'h7ece800;
-      6: t = 27'h7ece800;
-      7: t = 27'h7ece800;
-      8: t = 27'h7e1c033;
-      9: t = 27'h7e0c000;
-      10: t = 27'h7e1c093;
-      11: t = 27'h7e4c89b;
-      12: t = 27'h7e0c800;
-      13: t = 27'h7e4c89b;
-      14: t = 27'h7e12000;
-      15: t = 27'h7e12000;
-      default: t = 27'h0000007;
+      0: t = 30'h068ce102;
+      1: t = 30'h013cc202;
+      2: t = 30'h0784e102;
+      3: t = 30'h01acc202;
+      4: t = 30'h07e56000;
+      5: t = 30'h07ece800;
+      6: t = 30'h07ece800;
+      7: t = 30'h07ece800;
+      8: t = 30'h07e1c033;
+      9: t = 30'h07e0c000;
+      10: t = 30'h07e1c093;
+      11: t = 30'h07e4c89b;
+      12: t = 30'h07e0c800;
+      13: t = 30'h07e4c89b;
+      14: t = 30'h07e12000;
+      15: t = 30'h07e12000;
+      default: t = 30'h00000007;
     endcase
     c = c | ({CLS_W{{opc[7], opc[6], opc[5], opc[3]} == 4'd8}} & t);
     case ({opc[4], opc[2], opc[1], opc[0]})
-      0: t = 27'h7e56800;
-      1: t = 27'h7e56800;
-      2: t = 27'h7ece000;
-      3: t = 27'h7ece000;
-      4: t = 27'h7e4e800;
-      5: t = 27'h7e4e001;
-      6: t = 27'h7e4e001;
-      7: t = 27'h7e4e801;
-      8: t = 27'h7e12000;
-      9: t = 27'h7e12000;
-      10: t = 27'h0000007;
-      11: t = 27'h0000007;
-      12: t = 27'h0000007;
-      13: t = 27'h0000007;
-      14: t = 27'h0000007;
-      15: t = 27'h0000007;
-      default: t = 27'h0000007;
+      0: t = 30'h07e56800;
+      1: t = 30'h07e56800;
+      2: t = 30'h07ece000;
+      3: t = 30'h07ece000;
+      4: t = 30'h07e4e800;
+      5: t = 30'h07e4e001;
+      6: t = 30'h0fe4e001;
+      7: t = 30'h17e4e801;
+      8: t = 30'h07e12000;
+      9: t = 30'h07e12000;
+      10: t = 30'h00000007;
+      11: t = 30'h00000007;
+      12: t = 30'h00000007;
+      13: t = 30'h00000007;
+      14: t = 30'h00000007;
+      15: t = 30'h00000007;
+      default: t = 30'h00000007;
     endcase
     c = c | ({CLS_W{{opc[7], opc[6], opc[5], opc[3]} == 4'd9}} & t);
     case ({opc[4], opc[2], opc[1], opc[0]})
-      0: t = 27'h0000007;
-      1: t = 27'h0000007;
-      2: t = 27'h0000007;
-      3: t = 27'h0000007;
-      4: t = 27'h0000007;
-      5: t = 27'h0000007;
-      6: t = 27'h0000007;
-      7: t = 27'h0000007;
-      8: t = 27'h0000007;
-      9: t = 27'h0000007;
-      10: t = 27'h0000007;
-      11: t = 27'h0000007;
-      12: t = 27'h0000007;
-      13: t = 27'h0000007;
-      14: t = 27'h0000007;
-      15: t = 27'h0000007;
-      default: t = 27'h0000007;
+      0: t = 30'h00000007;
+      1: t = 30'h00000007;
+      2: t = 30'h00000007;
+      3: t = 30'h00000007;
+      4: t = 30'h00000007;
+      5: t = 30'h00000007;
+      6: t = 30'h00000007;
+      7: t = 30'h00000007;
+      8: t = 30'h00000007;
+      9: t = 30'h00000007;
+      10: t = 30'h00000007;
+      11: t = 30'h00000007;
+      12: t = 30'h00000007;
+      13: t = 30'h00000007;
+      14: t = 30'h00000007;
+      15: t = 30'h00000007;
+      default: t = 30'h00000007;
     endcase
     c = c | ({CLS_W{{opc[7], opc[6], opc[5], opc[3]} == 4'd10}} & t);
     case ({opc[4], opc[2], opc[1], opc[0]})
-      0: t = 27'h0000007;
-      1: t = 27'h0000007;
-      2: t = 27'h0000007;
-      3: t = 27'h0000007;
-      4: t = 27'h0000007;
-      5: t = 27'h0000007;
-      6: t = 27'h0000007;
-      7: t = 27'h0000007;
-      8: t = 27'h0000007;
-      9: t = 27'h0000007;
-      10: t = 27'h0000007;
-      11: t = 27'h0000007;
-      12: t = 27'h0000007;
-      13: t = 27'h0000007;
-      14: t = 27'h0000007;
-      15: t = 27'h0000007;
-      default: t = 27'h0000007;
+      0: t = 30'h00000007;
+      1: t = 30'h00000007;
+      2: t = 30'h00000007;
+      3: t = 30'h00000007;
+      4: t = 30'h00000007;
+      5: t = 30'h00000007;
+      6: t = 30'h00000007;
+      7: t = 30'h00000007;
+      8: t = 30'h00000007;
+      9: t = 30'h00000007;
+      10: t = 30'h00000007;
+      11: t = 30'h00000007;
+      12: t = 30'h00000007;
+      13: t = 30'h00000007;
+      14: t = 30'h00000007;
+      15: t = 30'h00000007;
+      default: t = 30'h00000007;
     endcase
     c = c | ({CLS_W{{opc[7], opc[6], opc[5], opc[3]} == 4'd11}} & t);
     case ({opc[4], opc[2], opc[1], opc[0]})
-      0: t = 27'h0000007;
-      1: t = 27'h0000007;
-      2: t = 27'h0000007;
-      3: t = 27'h0000007;
-      4: t = 27'h0000007;
-      5: t = 27'h0000007;
-      6: t = 27'h0000007;
-      7: t = 27'h0000007;
-      8: t = 27'h0000007;
-      9: t = 27'h0000007;
-      10: t = 27'h0000007;
-      11: t = 27'h0000007;
-      12: t = 27'h0000007;
-      13: t = 27'h0000007;
-      14: t = 27'h0000007;
-      15: t = 27'h0000007;
-      default: t = 27'h0000007;
+      0: t = 30'h00000007;
+      1: t = 30'h00000007;
+      2: t = 30'h00000007;
+      3: t = 30'h00000007;
+      4: t = 30'h00000007;
+      5: t = 30'h00000007;
+      6: t = 30'h00000007;
+      7: t = 30'h00000007;
+      8: t = 30'h00000007;
+      9: t = 30'h00000007;
+      10: t = 30'h00000007;
+      11: t = 30'h00000007;
+      12: t = 30'h00000007;
+      13: t = 30'h00000007;
+      14: t = 30'h00000007;
+      15: t = 30'h00000007;
+      default: t = 30'h00000007;
     endcase
     c = c | ({CLS_W{{opc[7], opc[6], opc[5], opc[3]} == 4'd12}} & t);
     case ({opc[4], opc[2], opc[1], opc[0]})
-      0: t = 27'h0000007;
-      1: t = 27'h0000007;
-      2: t = 27'h0000007;
-      3: t = 27'h0000007;
-      4: t = 27'h0000007;
-      5: t = 27'h0000007;
-      6: t = 27'h0000007;
-      7: t = 27'h0000007;
-      8: t = 27'h0000007;
-      9: t = 27'h0000007;
-      10: t = 27'h0000007;
-      11: t = 27'h0000007;
-      12: t = 27'h0000007;
-      13: t = 27'h0000007;
-      14: t = 27'h0000007;
-      15: t = 27'h0000007;
-      default: t = 27'h0000007;
+      0: t = 30'h00000007;
+      1: t = 30'h00000007;
+      2: t = 30'h00000007;
+      3: t = 30'h00000007;
+      4: t = 30'h00000007;
+      5: t = 30'h00000007;
+      6: t = 30'h00000007;
+      7: t = 30'h00000007;
+      8: t = 30'h00000007;
+      9: t = 30'h00000007;
+      10: t = 30'h00000007;
+      11: t = 30'h00000007;
+      12: t = 30'h00000007;
+      13: t = 30'h00000007;
+      14: t = 30'h00000007;
+      15: t = 30'h00000007;
+      default: t = 30'h00000007;
     endcase
     c = c | ({CLS_W{{opc[7], opc[6], opc[5], opc[3]} == 4'd13}} & t);
     case ({opc[4], opc[2], opc[1], opc[0]})
-      0: t = 27'h0000007;
-      1: t = 27'h0000007;
-      2: t = 27'h0000007;
-      3: t = 27'h0000007;
-      4: t = 27'h0000007;
-      5: t = 27'h0000007;
-      6: t = 27'h0000007;
-      7: t = 27'h0000007;
-      8: t = 27'h0000007;
-      9: t = 27'h0000007;
-      10: t = 27'h0000007;
-      11: t = 27'h0000007;
-      12: t = 27'h0000007;
-      13: t = 27'h0000007;
-      14: t = 27'h0000007;
-      15: t = 27'h0000007;
-      default: t = 27'h0000007;
+      0: t = 30'h00000007;
+      1: t = 30'h00000007;
+      2: t = 30'h00000007;
+      3: t = 30'h00000007;
+      4: t = 30'h00000007;
+      5: t = 30'h00000007;
+      6: t = 30'h00000007;
+      7: t = 30'h00000007;
+      8: t = 30'h00000007;
+      9: t = 30'h00000007;
+      10: t = 30'h00000007;
+      11: t = 30'h00000007;
+      12: t = 30'h00000007;
+      13: t = 30'h00000007;
+      14: t = 30'h00000007;
+      15: t = 30'h00000007;
+      default: t = 30'h00000007;
     endcase
     c = c | ({CLS_W{{opc[7], opc[6], opc[5], opc[3]} == 4'd14}} & t);
     case ({opc[4], opc[2], opc[1], opc[0]})
-      0: t = 27'h0000007;
-      1: t = 27'h0000007;
-      2: t = 27'h0000007;
-      3: t = 27'h0000007;
-      4: t = 27'h0000007;
-      5: t = 27'h0000007;
-      6: t = 27'h0000007;
-      7: t = 27'h0000007;
-      8: t = 27'h0000007;
-      9: t = 27'h0000007;
-      10: t = 27'h0000007;
-      11: t = 27'h0000007;
-      12: t = 27'h0000007;
-      13: t = 27'h0000007;
-      14: t = 27'h0000007;
-      15: t = 27'h0000007;
-      default: t = 27'h0000007;
+      0: t = 30'h00000007;
+      1: t = 30'h00000007;
+      2: t = 30'h00000007;
+      3: t = 30'h00000007;
+      4: t = 30'h00000007;
+      5: t = 30'h00000007;
+      6: t = 30'h00000007;
+      7: t = 30'h00000007;
+      8: t = 30'h00000007;
+      9: t = 30'h00000007;
+      10: t = 30'h00000007;
+      11: t = 30'h00000007;
+      12: t = 30'h00000007;
+      13: t = 30'h00000007;
+      14: t = 30'h00000007;
+      15: t = 30'h00000007;
+      default: t = 30'h00000007;
     endcase
     c = c | ({CLS_W{{opc[7], opc[6], opc[5], opc[3]} == 4'd15}} & t);
     if (opc[8])
-      c = &opc[7:0] ? (pcopy ? 27'h7e0c806 : 27'h7e0c805) : 27'h0000007;
+      c = &opc[7:0] ? (pcopy ? 30'h07e0c806 : 30'h07e0c805) : 30'h00000007;
     rcu_cls_a1 = c;
   endfunction
 

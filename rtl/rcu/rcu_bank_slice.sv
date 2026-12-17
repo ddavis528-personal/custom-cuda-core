@@ -57,6 +57,12 @@
 //   - SW and RW write bank K when K is in the destination's secmask, or,
 //     under FULL_ROW, always, the byte forced to zero when K is outside it
 //     (AR-24's interim: the row zero above the register).
+// SW steers its own data (AR 550; TI-850; the model's landSfu): it takes
+// the 4 lanes' SFU result words, their active bits and the destination's
+// position and width, and on the data port each lane's byte K of the old
+// destination's element, already at the destination's position (zero with
+// no merge). An active lane writes byte K - pos of its result (a 4-bit
+// register's low nibble), any other lane that merge byte.
 // The load port MW takes, per MIU slot j, its lead (row, width, position,
 // the 4 lanes' active bits) and in the write cycle the slot's 4 lane words.
 // Bank K takes the one slot whose secmask covers K (under FULL_ROW, any
@@ -124,6 +130,10 @@ module rcu_bank_slice #(
   input  logic [NW*4-1:0]   wr_sec_cr01h,   //   covering these sections (LW: owned; SW, RW: secmask)
   input  logic [NW*32-1:0]  wr_dat_cr02h,   //   with this data, lane l's byte K at p*32 + 8l
   input  logic [NW*L-1:0]   wr_lm_cr02h,    //   in these lanes
+  input  logic [1:0]        sw_pos_cr01h,   // SW: the destination's position
+  input  logic [1:0]        sw_wid_cr01h,   //   and width
+  input  logic [L-1:0]      sw_act_cr02h,   //   each lane's active bit (else its merge byte, on wr_dat)
+  input  logic [L*32-1:0]   sw_res_cr02h,   //   each lane's SFU result word, right-aligned
   // The load port: each MIU slot's lead and, a cycle on, its data.
   input  logic [NM-1:0]     mw_v_cr01h,     // slot j lands next cycle, its lead now
   input  logic [NM*WR-1:0]  mw_row_cr01h,   //   its destination row
@@ -148,7 +158,8 @@ module rcu_bank_slice #(
   always_ff @(posedge rcu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // One-hot predecode of a row index.
   // Each predecode reads its half of the row index.
@@ -216,15 +227,22 @@ module rcu_bank_slice #(
   // M0-M2 when a P slot owns pipe K (pk_cr01h: lead_sec_mask is the
   // footprint exactly, RA 133), so a slice whose pipe no op uses holds
   // its M rows.
-  wire lv_cr01h = |sk_cr01h;
-  wire mv_cr01h = |pk_cr01h;   // the P owner of pipe K, exact from its leads (RA 133)
-  wire [NR-1:0] rd_en_cr01h = {r2v_cr01h | g2_v_cr01h, {3{mv_cr01h}}, {4{lv_cr01h}}};
-  wire [NW-1:0] wr_en_cr01h = wr_v_cr01h | (NW'(gw_v_cr01h) << (NW - 1));
+  logic lv_cr01h;
+  assign lv_cr01h = |sk_cr01h;
+  logic mv_cr01h;   // the P owner of pipe K, exact from its leads (RA 133)
+  assign mv_cr01h = |pk_cr01h;
+  logic [NR-1:0] rd_en_cr01h;
+  assign rd_en_cr01h = {r2v_cr01h | g2_v_cr01h, {3{mv_cr01h}}, {4{lv_cr01h}}};
+  logic [NW-1:0] wr_en_cr01h;
+  assign wr_en_cr01h = wr_v_cr01h | (NW'(gw_v_cr01h) << (NW - 1));
   // The R op reads R2 when it merges into a GPR (the model's decode,
   // rcu_dec_pkg; the R slot carries no atomic and no copy).
-  wire r2u_cr01h = rmrg_cr01h & rcls_cr01h[rcu_dec_pkg::CLS_GDST];
-  wire r2r_cr01h = r2v_cr01h & r2u_cr01h;          // R2 is the R op's
-  wire gws_cr01h = gw_v_cr01h & gw_sel_cr01h;      // RW is the restore's
+  logic r2u_cr01h;
+  assign r2u_cr01h = rmrg_cr01h & rcls_cr01h[rcu_dec_pkg::CLS_GDST];
+  logic r2r_cr01h;          // R2 is the R op's
+  assign r2r_cr01h = r2v_cr01h & r2u_cr01h;
+  logic gws_cr01h;      // RW is the restore's
+  assign gws_cr01h = gw_v_cr01h & gw_sel_cr01h;
   logic [NR*WR-1:0] rdr_cr01h;
   logic [NW*WR-1:0] wrr_cr01h;
   logic [NW*4-1:0]  wrs_cr01h;
@@ -297,8 +315,10 @@ module rcu_bank_slice #(
   logic [ROWS*32-1:0] row_cr03h;   // row r, lane l's byte at r*32 + 8l
 
   localparam int NA = NR + NRR;    // every read port: NR's, then R0 and R1
-  wire [NA*NH-1:0] sel_hi_cr02h = {rr_hi_cr02h, rd_hi_cr02h};
-  wire [NA*16-1:0] sel_lo_cr02h = {rr_lo_cr02h, rd_lo_cr02h};
+  logic [NA*NH-1:0] sel_hi_cr02h;
+  assign sel_hi_cr02h = {rr_hi_cr02h, rd_hi_cr02h};
+  logic [NA*16-1:0] sel_lo_cr02h;
+  assign sel_lo_cr02h = {rr_lo_cr02h, rd_lo_cr02h};
   logic [NA*32-1:0] rdx_cr03h;
   always_comb begin
     for (int p = 0; p < NA; p++) begin
@@ -331,6 +351,17 @@ module rcu_bank_slice #(
         wr_lo_cr02h[p*16 +: 16] <= dec_lo(wrr_cr01h[p*WR +: WR]);
         wr_keep_cr02h[p]        <= wrs_cr01h[p*4 + K];
       end
+    end
+  end
+  // SW's byte of the result, and a 4-bit register's nibble mask.
+  logic [1:0] sw_b_cr02h;
+  logic       sw_nib_cr02h;
+  logic       swb_en_cr01h;
+  assign swb_en_cr01h = wr_en_cr01h[1];
+  always_ff @(posedge rcu_core_clk) begin
+    if (swb_en_cr01h) begin
+      sw_b_cr02h   <= 2'(K - 32'(sw_pos_cr01h));
+      sw_nib_cr02h <= sw_wid_cr01h == 2'd3;
     end
   end
   // RW acts for the restore under migration's lead alone, else for the R
@@ -401,8 +432,10 @@ module rcu_bank_slice #(
     mw_kp_cr02h   <= mw_kp_d_cr01h;
     mw_nib_cr02h  <= mw_nib_d_cr01h;
   end
-  wire [NH-1:0] mw_hi_cr02h = dec_hi(mw_row_cr02h);
-  wire [15:0]   mw_lo_cr02h = dec_lo(mw_row_cr02h);
+  logic [NH-1:0] mw_hi_cr02h;
+  assign mw_hi_cr02h = dec_hi(mw_row_cr02h);
+  logic [15:0]   mw_lo_cr02h;
+  assign mw_lo_cr02h = dec_lo(mw_row_cr02h);
 
   // ---- The write cycle: each port's data and lanes ---------------------
   localparam int NP = NW + 1;   // ports into the rows: the generic ones, then MW
@@ -419,6 +452,16 @@ module rcu_bank_slice #(
       if (p == NW - 1 && gws_cr02h) begin   // the restore's row: every lane
         pdat_cr02h[p*32 +: 32] = gw_dat_cr02h;
         plm_cr02h[p*L +: L]    = '1;
+      end
+      if (p == 1) begin   // SW: an active lane's result byte, else its merge byte
+        for (int l = 0; l < L; l++) begin
+          logic [31:0] rw_cr02h;
+          logic [7:0]  rb_cr02h;
+          rw_cr02h = sw_res_cr02h[32*l +: 32];
+          rb_cr02h = rw_cr02h[8*sw_b_cr02h +: 8] & {{4{~sw_nib_cr02h}}, 4'hf};
+          pdat_cr02h[p*32 + 8*l +: 8] = {8{wr_keep_cr02h[p]}} &
+                                        (sw_act_cr02h[l] ? rb_cr02h : wr_dat_cr02h[p*32 + 8*l +: 8]);
+        end
       end
       phi_cr02h[p*NH +: NH]  = wr_hi_cr02h[p*NH +: NH];
       plo_cr02h[p*16 +: 16]  = wr_lo_cr02h[p*16 +: 16];
@@ -457,7 +500,8 @@ module rcu_bank_slice #(
                                                                  : rdx_cr03h[(NR + q)*32 + 8*l +: 8];
     end
   end
-  wire rs_en_cr03h = rv_cr03h;
+  logic rs_en_cr03h;
+  assign rs_en_cr03h = rv_cr03h;
   always_ff @(posedge rcu_core_clk) begin
     if (rs_en_cr03h) rs_cr04h <= rs_d_cr03h;
   end

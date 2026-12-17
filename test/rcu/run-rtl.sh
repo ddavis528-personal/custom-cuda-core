@@ -9,8 +9,9 @@
 #                   R2 beside the R op's), lown (the L rows on slot 0) and
 #                   msrc (the M rows by port, not the memop's sources) and
 #                   lsecK (the owner's lead_sec_mask without section K) and
-#                   psecX (a P lead_sec_mask with an extra bit, RA 133), each
-#                   of which must fail
+#                   psecX (a P lead_sec_mask with an extra bit, RA 133) and
+#                   swunsteer (SW's SFU result byte K, not K - pos; AR 550),
+#                   each of which must fail
 #   rcu_xbar:       test/rcu/xbar_tb.cpp, 32 lanes
 #   rcu_r:          test/rcu/r_tb.cpp, and its negative controls (noalign,
 #                   retlow, pmovneg, noireg), each of which must fail, and twohot,
@@ -42,8 +43,13 @@
 #                   through SW and done slot 4 included, and its controls
 #                   bypage (a forward's age one more), immpos (the immediate
 #                   at position 0), pcrow (a PC row from every issue) and
-#                   swlate (SW a cycle late), sfusec (an SFU result in
-#                   sec_valid as well), each of which must fail
+#                   swlate (SW a cycle late), sfusec (an SFU result on
+#                   lane_rcu_res as well, AR 550), dstout (a dst outside its
+#                   footprint, lanes_dst_in_foot's), sfpos (rcu_sfu_ops'
+#                   src_pos from port 1) and swmrg (SW's merge unsteered),
+#                   each of which must fail; and
+#                   rcu_lanes_sm, 4 copies at FULL_ROW 0 (LW writes
+#                   secmask(dst) alone, AR 544 (d)(i), RA-236)
 #   rcu_mem:        test/rcu/mem_tb.cpp, 4 lanes (--full adds 32), and its
 #                   controls align (operands not right-aligned) and pstlane
 #                   (a predicate store's word in lane 1), each of which must fail
@@ -107,7 +113,7 @@ if [ -x "$B/rcu_bank_slice_r32/tb" ] && ! "$B/rcu_bank_slice_r32/tb" --control p
 else
   say "rcu_bank_slice control psecX" "NOT CAUGHT ($B/bs.psecX.log)"; fail=1
 fi
-for c in nowt rfirst lown msrc lsecK; do
+for c in nowt rfirst lown msrc lsecK swunsteer; do
   if [ -x "$B/rcu_bank_slice_r32/tb" ] && ! "$B/rcu_bank_slice_r32/tb" --control "$c" >"$B/bs.$c.log" 2>&1 &&
      grep -q "control $c: .* [1-9][0-9]* mismatches: FAIL$" "$B/bs.$c.log"; then
     say "rcu_bank_slice control $c" "caught"
@@ -217,14 +223,15 @@ for cw in "nold:demotion row of a warp with no demotion" "nokd:quiet rises with 
   fi
 done
 for m in lanes mem; do
-  us="rcu_${m}_c4"; [ "${1:-}" = --full ] && us="$us rcu_$m"
+  us="rcu_${m}_c4"; [ $m = lanes ] && us="$us rcu_lanes_sm"; [ "${1:-}" = --full ] && us="$us rcu_$m"
   for u in $us; do bench "$u" test/rcu/cg-build.sh "$u" "$B/$u" -- "$B/$u/tb"; done
-  case $m in lanes) cs="bypage immpos pcrow swlate sfusec" ;; mem) cs="align pstlane" ;; esac
+  case $m in lanes) cs="bypage immpos pcrow swlate sfusec dstout sfpos swmrg" ;; mem) cs="align pstlane" ;; esac
   for c in $cs; do
     # A control is caught by the bench's own compare, or, for sfusec, by the
     # RTL's lanes_lockstep assertion, which stops the run before it reports.
     want="control $c: .* [1-9][0-9]* mismatches: FAIL$"
     [ "$c" = sfusec ] && want="Assertion failed in TOP\.rcu_lanes\.lanes_lockstep"
+    [ "$c" = dstout ] && want="Assertion failed in TOP\.rcu_lanes\.lanes_dst_in_foot"
     if [ -x "$B/rcu_${m}_c4/tb" ] && ! "$B/rcu_${m}_c4/tb" --control "$c" >"$B/rcu_$m.$c.log" 2>&1 &&
        grep -q "$want" "$B/rcu_$m.$c.log"; then
       say "rcu_$m control $c" "caught"

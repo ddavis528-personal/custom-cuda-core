@@ -158,7 +158,7 @@ struct Bench {
       for (unsigned j = 0; j < kK; ++j) {
         const Op &o = x->op[j];
         // The class word rcu_isd holds from the lead (RA-43, RI-25).
-        put(dut->ocl_cr02h, 27 * j, 27, clspack::clsWord(o.opc, o.drow, false));
+        put(dut->ocl_cr02h, clspack::clsWidth() * j, clspack::clsWidth(), clspack::clsWord(o.opc, o.drow, false));
         put(dut->cont_cr02h, j, 1, x->v[j] && !o.mem);
         put(dut->foot_cr02h, kK * j, kK, o.foot);
         for (unsigned i = 0; i < 3; ++i) {

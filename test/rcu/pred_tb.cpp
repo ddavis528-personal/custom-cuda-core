@@ -189,7 +189,7 @@ struct Bench {
       put(dut->im_cr02h, i.slot * 32, 32, i.im);
       // The class word rcu_isd holds from the lead (RA-43, RI-25); a copy's
       // predicate-only form only on S slots, as the bench drives it.
-      put(dut->ocl_cr02h, i.slot * 27, 27,
+      put(dut->ocl_cr02h, i.slot * clspack::clsWidth(), clspack::clsWidth(),
           clspack::clsWord(i.opc, i.drow,
                            i.slot < kNK && i.pwe && i.dst == dectb::R::kZero));
       put(dut->cont_cr02h, i.slot, 1, i.cont);

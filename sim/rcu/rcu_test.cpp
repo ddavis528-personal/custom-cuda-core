@@ -358,7 +358,7 @@ void testKillDrain() {
   const unsigned d = e.core.killDrain();
   // No links and, since RA-43, no boundary flop on either end: the params'
   // derived drain itself (RA-42, RA rev 125), 15 at SFU 12.
-  const unsigned want = 2 + ccv::prov::kLatSfu + 1;
+  const unsigned want = 2 + ccv::prov::kLatSfuLast + 1;
   EXPECT(d == want && d == ccv::prov::kLatRcuKillDrain, "KILL_DRAIN %u, not %u (CCV_LAT_RCU_KILL_DRAIN %u)", d,
          want, ccv::prov::kLatRcuKillDrain);
   e.step();   // K
@@ -622,88 +622,313 @@ void testNarrowWrite() {
   }
 }
 
-/// SW (A + CCV_LAT_SFU - 1) writes sfu_result, never result, which is LW's
-/// (RA rev 120). An SFU op issued kSfuW - kLaneW cycles before a lane op
-/// lands in the same cycle on every lane: SW takes sfu_result into its row,
-/// LW result into its own. Controls: sw-from-result feeds SW from result,
-/// and an SFU op due with no sfu_valid is refused.
-void testSfuWrite() {
-  for (int mode = 0; mode != 3; ++mode) {   // 0 clean, 1 sw-from-result, 2 no sfu_valid
-    g_test = mode == 0 ? "sfu-write" : mode == 1 ? "sfu-write:sw-from-result" : "sfu-write:no-sfu-valid";
-    Env e(mode == 1 ? "sw-from-result" : "");
-    e.t = 40;
-    const uint64_t a = 40, w = a + kSfuW, b = w - kLaneW;
-    Issue sf = laneOp(9, 3, 4, 2);
-    sf.oc.unit = Unit::Sfu;
+/// LW writes secmask(dst), never the rest of the footprint (AR 544 (d),
+/// RA-236). A 16-bit op at position 0 under a full footprint keeps bytes 2-3,
+/// another register's; a 4-bit result leaves bits 7:4 of its byte clear; a
+/// merged op's inactive lanes carry old_dst's slice. Controls: lw-footprint
+/// writes the footprint over the neighbour; a dirty upper nibble and a wrong
+/// inactive slice are refused.
+void testNarrowLane() {
+  // 0 16-bit pos 0, 1 lw-footprint, 2 4-bit pos 1, 3 4-bit dirty, 4 merge pos 2, 5 merge wrong,
+  // 6 an atomic's step merging with that slice (pd's merge, not the GPR's), 7 FULL_ROW
+  for (int mode = 0; mode != 8; ++mode) {
+    static const char *const names[] = {"narrow-lane", "narrow-lane:lw-footprint", "narrow-lane:4bit",
+                                        "narrow-lane:4bit-dirty", "narrow-lane:merge", "narrow-lane:merge-wrong",
+                                        "narrow-lane:atom-merge", "narrow-lane:full-row"};
+    g_test = names[mode];
+    Env e(mode == 1 ? "lw-footprint" : "", mode == 7);
+    e.t = 30;
+    const uint64_t a = 30, w = a + kLaneW;
+    Issue is = laneOp(9, 3, 4, 2);
+    const bool nib = mode == 2 || mode == 3, mrg = mode >= 4 && mode <= 6;
+    is.dst_w = nib ? 3 : 1;
+    is.dst_pos = nib ? 1 : mrg ? 2 : 0;
+    if (mrg) {
+      is.issue_mask = 0x0000ffffu;
+      is.merge = true;
+      is.old_dst = 12;
+      is.old_pos = 0;
+      is.lead.merge = true;
+      is.atom = mode == 6;
+    }
+    const Word before = e.gpr[9];
+    LaneRes r = laneRes(0);
+    for (unsigned l = 0; l != kLanes; ++l) {
+      if (nib) r.result[l] = mode == 3 ? 0x0000f500u : 0x00000500u;
+      else if (!mrg) r.result[l] = 0x55551234u;
+      else if (l < 16) r.result[l] = 0xbeef0000u;
+      else r.result[l] = mode >= 5 ? 0xdead0000u : (e.gpr[12][l] & 0xffffu) << 16;
+    }
     for (uint64_t c = a; c != w + 1; ++c) {
       In x = Env::idleIn();
-      if (c == a) placeLane(x, sf);
-      if (c == b) placeLane(x, laneOp(10, 5, 6, 3));
-      if (c == w) {
-        LaneRes r = laneRes(0xabcd0000u);
-        r.sfu_result.fill(0x12345678u);
-        if (mode != 2) r.sfu_valid.fill(1);
-        x.lres = r;
-      }
+      if (c == a) placeLane(x, is);
+      if (c == w) x.lres = r;
       e.step(x);
     }
+    bool ok = true;
+    for (unsigned l = 0; l != kLanes; ++l) {
+      uint32_t want = before[l];
+      if (nib) want = (before[l] & 0xffff00ffu) | 0x00000500u;
+      else if (!mrg) want = (before[l] & 0xffff0000u) | 0x1234u;
+      else want = (before[l] & 0x0000ffffu) | (r.result[l] & 0xffff0000u);
+      ok = ok && e.gpr[9][l] == want;
+    }
+    if (mode == 0 || mode == 2 || mode == 4) {
+      EXPECT(ok, "r9 lane 0 %08x (was %08x): written outside secmask(dst)", e.gpr[9][0], before[0]);
+      EXPECT(e.fails.empty(), "%s", e.fails.empty() ? "" : e.fails[0].c_str());
+    } else if (mode == 1) {
+      CONTROL("lw-footprint", !ok, "the footprint write kept r9's neighbour");
+    } else if (mode == 6) {
+      EXPECT(e.fails.empty(), "an atomic's step held to a GPR merge: %s", e.fails.empty() ? "" : e.fails[0].c_str());
+    } else if (mode == 7) {
+      EXPECT(!ok && e.fails.empty(), "FULL_ROW's LW kept r9's neighbour (the AR-24 interim writes the footprint)%s",
+             e.fails.empty() ? "" : e.fails[0].c_str());
+    } else if (mode == 3) {
+      CONTROL("lw-dirty-nibble", e.failed("above the element"), "a 4-bit result with bits 7:4 set passed");
+    } else {
+      CONTROL("lw-merge-wrong", e.failed("AR 544 (d)(iii)"), "an inactive lane with a wrong slice passed");
+    }
+  }
+}
+
+/// An SFU op (AR 550): one SFU op to every sfu instance on ccv_rcu_sfu_ops,
+/// never to a lane, in A.
+Issue sfuOp(unsigned dst, unsigned s0, unsigned tag) {
+  Issue is = laneOp(dst, s0, kZero, tag);
+  is.oc.unit = Unit::Sfu;
+  is.oc.reads = 1;
+  is.lead.src = 1;
+  return is;
+}
+/// An op on its footprint only: the lead in its lowest section, a
+/// continuation in each other one.
+void placeFoot(In &in, const Issue &is) {
+  unsigned lo = 0;
+  while (!((is.foot >> lo) & 1u)) ++lo;
+  in.iss[kSlotS0 + lo] = is;
+  for (unsigned k = lo + 1; k != kSecs; ++k) {
+    if (!((is.foot >> k) & 1u)) continue;
+    Issue c;
+    c.cont = true;
+    c.tag = is.tag;
+    c.tid = is.tid;
+    in.iss[kSlotS0 + k] = c;
+  }
+}
+/// Pass p of an SFU op from every instance g: lane kSfuK*g + p's result.
+SfuRes sfuRes(const Word &res, unsigned p, uint64_t tid) {
+  SfuRes r;
+  for (unsigned g = 0; g != kSfus; ++g) {
+    r.v[g] = true;
+    r.result[g] = res[kSfuK * g + p];
+    r.tid[g] = tid;
+  }
+  return r;
+}
+
+/// SW: pass p of an SFU op lands at A + CCV_LAT_SFU - 1 + p from every sfu
+/// instance (AR 550), its done launched on slot kDoneSfu at
+/// A + CCV_LAT_SFU_LAST - 2; RCU sends the op in A with its subop, its
+/// source's position and width and port 0's raw word. A lane op issued
+/// kSfuW - kLaneW cycles later lands in the same cycle into its own row.
+/// Controls: a missing pass, an early one, results with no SFU op in flight,
+/// fewer than every instance, and another instruction's tid are refused.
+void testSfuWrite() {
+  static const char *const names[] = {"sfu-write",         "sfu-write:missing",   "sfu-write:early",
+                                      "sfu-write:stray",   "sfu-write:partial",   "sfu-write:other-tid"};
+  for (int mode = 0; mode != 6; ++mode) {
+    g_test = names[mode];
+    Env e;
+    e.t = 40;
+    const uint64_t a = 40, w = a + kSfuW, b = w - kLaneW;
+    Issue sf = sfuOp(9, 3, 2);
+    sf.oc.subop = 5;
+    sf.src_pos[0] = 1;
+    sf.src_w[0] = 2;
+    Word res{};
+    for (unsigned l = 0; l != kLanes; ++l) res[l] = 0x12340000u | l;
+    long done_at = -1;
+    for (uint64_t c = a; c != w + kSfuK + 1; ++c) {
+      In x = Env::idleIn();
+      if (c == a && mode != 3) placeLane(x, sf);
+      if (c == b) placeLane(x, laneOp(10, 5, 6, 3));
+      if (c == w) x.lres = laneRes(0xabcd0000u);
+      if (c >= w && c < w + kSfuK) {
+        const unsigned p = unsigned(c - w);
+        if (mode == 0 || mode == 3 || mode == 4 || mode == 5) x.sres = sfuRes(res, p, mode == 5 ? 99 : 2);
+        if (mode == 4) x.sres->v[kSfus - 1] = false;
+      }
+      if (mode == 2 && c == w - 1) x.sres = sfuRes(res, 0, 2);
+      Out o = e.step(x);
+      if (c == a && mode == 0) {
+        EXPECT(o.sfu.has_value() && !o.lane.has_value(), "the SFU op went %s",
+               o.sfu ? "to the sfu and a lane" : "nowhere");
+        if (o.sfu) {
+          EXPECT(o.sfu->active == ~0u && o.sfu->subop == 5 && o.sfu->src_pos == 1 && o.sfu->src_w == 2 &&
+                     o.sfu->tid == 2,
+                 "active %08x subop %u src_pos %u src_w %u", o.sfu->active, o.sfu->subop, o.sfu->src_pos,
+                 o.sfu->src_w);
+          EXPECT(o.sfu->operand == e.gpr[3], "operand lane 0 %08x, not r3's raw word %08x", o.sfu->operand[0],
+                 e.gpr[3][0]);
+        }
+      }
+      for (const Done &d : o.dones)
+        if (d.slot == kDoneSfu && d.tag == 2) done_at = long(c);
+    }
     if (mode == 0) {
-      EXPECT(e.gpr[9][0] == 0x12345678u && e.gpr[9][31] == 0x12345678u, "SW wrote %08x, not sfu_result",
-             e.gpr[9][0]);
+      EXPECT(e.gpr[9] == res, "SW wrote lane 0 %08x, lane 31 %08x, not the sfu's results", e.gpr[9][0],
+             e.gpr[9][31]);
       EXPECT(e.gpr[10][0] == 0xabcd0000u && e.gpr[10][31] == 0xabcd0000u, "LW wrote %08x beside SW",
              e.gpr[10][0]);
       EXPECT(e.first(Ev::GprWrite, 9) == long(w) && e.first(Ev::GprWrite, 10) == long(w),
              "SW at %ld, LW at %ld, not both %llu", e.first(Ev::GprWrite, 9), e.first(Ev::GprWrite, 10),
              (unsigned long long)w);
+      EXPECT(done_at == long(a + kSfuLastW - 1), "SFU done at %ld, not A + CCV_LAT_SFU_LAST - 2 = %llu", done_at,
+             (unsigned long long)(a + kSfuLastW - 1));
       EXPECT(e.fails.empty(), "%s", e.fails.empty() ? "" : e.fails[0].c_str());
+      EXPECT(e.core.idle(), "not idle after the last pass");
     } else if (mode == 1) {
-      CONTROL("sw-from-result", e.gpr[9][0] != 0x12345678u, "SW took sfu_result under sw-from-result");
+      CONTROL("sfu-pass-missing", e.failed("did not arrive"), "an SFU pass due with no sfu result passed");
+    } else if (mode == 2) {
+      CONTROL("sfu-pass-early", e.failed("reached the PRF"), "an SFU pass a cycle early passed");
+    } else if (mode == 3) {
+      CONTROL("sfu-stray", e.failed("with no SFU op in flight"), "sfu results with nothing in flight passed");
+    } else if (mode == 4) {
+      CONTROL("sfu-partial", e.failed("sfu instances answered"), "a pass from fewer than every instance passed");
     } else {
-      CONTROL("sfu-valid-missing", e.failed("no sfu_valid"), "an SFU op due with no sfu_valid passed");
+      CONTROL("sfu-other-tid", e.failed("another instruction"), "another instruction's sfu result passed");
     }
   }
 }
 
-/// A narrow SFU op (RA rev 124, OA-15): the lane sends sfu_result already
-/// steered, like result, and RCU writes it as it comes. A 16-bit op at
-/// position 2 writes bytes 2-3 only (FULL_ROW 0); under FULL_ROW a 16-bit op
-/// at position 0 writes the whole row, the lane's zeros above the width
-/// with it. Controls: sw-resteer steers sfu_result a second time; under
-/// FULL_ROW, bits outside the element are refused.
+/// A narrow SFU op: the sfu sends its result right-aligned and RCU steers
+/// it, (result & elemMask(dst_w)) << 8 * dst_pos, into secmask(dst). A
+/// 16-bit op at position 2 writes bytes 2-3 only, dropping the result's bits
+/// above the width; under FULL_ROW at position 0 it writes the row, zeros
+/// above the width. Control: sfu-no-steer writes the result as it came.
 void testSfuNarrow() {
-  for (int mode = 0; mode != 4; ++mode) {   // 0 pos 2, 1 full-row pos 0, 2 sw-resteer, 3 dirty above width
-    const bool fr = mode == 1 || mode == 3;
-    g_test = mode == 0 ? "sfu-narrow" : mode == 1 ? "sfu-narrow:full-row" : mode == 2 ? "sfu-narrow:sw-resteer"
-                                                                                       : "sfu-narrow:dirty";
-    Env e(mode == 2 ? "sw-resteer" : "", fr);
+  for (int mode = 0; mode != 3; ++mode) {   // 0 pos 2, 1 full-row pos 0, 2 sfu-no-steer
+    const bool fr = mode == 1;
+    g_test = mode == 0 ? "sfu-narrow" : mode == 1 ? "sfu-narrow:full-row" : "sfu-narrow:no-steer";
+    Env e(mode == 2 ? "sfu-no-steer" : "", fr);
     e.t = 40;
     const unsigned pos = fr ? 0 : 2;
-    const uint32_t before = e.gpr[9][0], sres = fr ? (mode == 3 ? 0x0001beefu : 0x0000beefu) : 0xbeef0000u;
+    const Word before = e.gpr[9];
     const uint64_t a = 40, w = a + kSfuW;
-    Issue sf = laneOp(9, 3, 4, 2);
-    sf.oc.unit = Unit::Sfu;
+    Issue sf = sfuOp(9, 3, 2);
     sf.dst_w = 1;
     sf.dst_pos = pos;
-    for (uint64_t c = a; c != w + 1; ++c) {
+    sf.foot = secMask(1, pos);
+    sf.lead.sec = sf.foot;
+    Word res{};
+    res.fill(0x5a5abeefu);   // bits above the 16-bit element: the sfu's, never written
+    for (uint64_t c = a; c != w + kSfuK; ++c) {
       In x = Env::idleIn();
-      if (c == a) placeLane(x, sf);
-      if (c == w) {
-        LaneRes r = laneRes(0);
-        r.sec_valid.fill(0);   // no lane op due: SW alone
-        r.sfu_result.fill(sres);
-        r.sfu_valid.fill(1);
-        x.lres = r;
+      if (c == a) placeFoot(x, sf);
+      if (c >= w) x.sres = sfuRes(res, unsigned(c - w), 2);
+      e.step(x);
+    }
+    const uint32_t want = fr ? 0x0000beefu : (before[0] & 0x0000ffffu) | 0xbeef0000u;
+    if (mode < 2) {
+      EXPECT(e.gpr[9][0] == want && e.gpr[9][31] == (fr ? want : (before[31] & 0xffffu) | 0xbeef0000u),
+             "row %08x, not %08x", e.gpr[9][0], want);
+      EXPECT(e.fails.empty(), "%s", e.fails.empty() ? "" : e.fails[0].c_str());
+    } else {
+      CONTROL("sfu-no-steer", e.gpr[9][0] != want, "SW wrote %08x unsteered", e.gpr[9][0]);
+    }
+  }
+}
+
+/// A merged SFU op: a disabled lane gets the sfu's poison, and RCU writes it
+/// from old_dst's slice, kept from A: ((old >> 8 * old_pos) & elemMask) <<
+/// 8 * dst_pos. Control: sfu-no-merge writes the poison.
+void testSfuMerge() {
+  for (int mode = 0; mode != 2; ++mode) {
+    g_test = mode == 0 ? "sfu-merge" : "sfu-merge:no-merge";
+    Env e(mode == 1 ? "sfu-no-merge" : "");
+    e.t = 40;
+    const uint64_t a = 40, w = a + kSfuW;
+    Issue sf = sfuOp(9, 3, 2);
+    sf.dst_w = 1;
+    sf.dst_pos = 2;
+    sf.foot = secMask(1, 2);
+    sf.lead.sec = sf.foot;
+    sf.issue_mask = 0x0000ffffu;
+    sf.merge = true;
+    sf.old_dst = 12;
+    sf.old_pos = 0;
+    sf.lead.merge = true;
+    const Word before = e.gpr[9], old = e.gpr[12];
+    Word res{};
+    for (unsigned l = 0; l != kLanes; ++l) res[l] = l < 16 ? 0x0000beefu : 0xbad5f0u ^ l;
+    for (uint64_t c = a; c != w + kSfuK; ++c) {
+      In x = Env::idleIn();
+      if (c == a) placeFoot(x, sf);
+      if (c >= w) x.sres = sfuRes(res, unsigned(c - w), 2);
+      e.step(x);
+    }
+    bool ok = true;
+    for (unsigned l = 0; l != kLanes; ++l) {
+      const uint32_t el = l < 16 ? 0xbeefu : old[l] & 0xffffu;
+      ok = ok && e.gpr[9][l] == ((before[l] & 0x0000ffffu) | (el << 16));
+    }
+    if (mode == 0) {
+      EXPECT(ok, "r9 lane 16 %08x: a disabled lane not old_dst's slice (r12 %08x)", e.gpr[9][16], old[16]);
+      EXPECT(e.fails.empty(), "%s", e.fails.empty() ? "" : e.fails[0].c_str());
+    } else {
+      CONTROL("sfu-no-merge", !ok, "the sfu's poison reached a disabled lane's row");
+    }
+  }
+}
+
+/// The sfu block's issue rules: it has no bypass (RA-253), so an SFU op
+/// reading a lane producer's row before its write is a fault, and after it
+/// is clean; it takes one SFU op every CCV_SFU_LANES cycles (RA-249 (b)),
+/// one a cycle at most; ccv_rcu_sfu_ops is fixed-latency, never sent
+/// without a credit.
+void testSfuIssue() {
+  for (int mode = 0; mode != 4; ++mode) {   // 0 after the write, 1 in flight, 2 two in one cycle, 3 no credit
+    static const char *const names[] = {"sfu-issue", "sfu-issue:no-bypass", "sfu-issue:two", "sfu-issue:no-credit"};
+    g_test = names[mode];
+    Env e;
+    e.t = 40;
+    const uint64_t a = 40;
+    const uint64_t s = mode == 0 ? a + kLaneW + 1 : a + 1;
+    for (uint64_t c = a; c != s + 1; ++c) {
+      In x = Env::idleIn();
+      if (c == a && mode < 2) placeLane(x, laneOp(3, 5, 6, 1));
+      if (c == a + kLaneW && mode == 0) x.lres = laneRes(0);
+      if (c == s) {
+        if (mode == 2) {
+          // Two half-row SFU ops in one cycle: S0-S1 and S2-S3.
+          for (unsigned k = 0; k != 2; ++k) {
+            Issue sf = sfuOp(20 + k, 4, 2 + k);
+            sf.dst_w = 1;
+            sf.dst_pos = 2 * k;
+            sf.foot = secMask(1, 2 * k);
+            sf.lead.sec = sf.foot;
+            x.iss[kSlotS0 + 2 * k] = sf;
+            Issue ct;
+            ct.cont = true;
+            ct.tag = sf.tag;
+            ct.tid = sf.tid;
+            x.iss[kSlotS0 + 2 * k + 1] = ct;
+          }
+        } else {
+          placeLane(x, sfuOp(9, 3, 2));
+        }
+        if (mode == 3) x.sfu_can = false;
       }
       e.step(x);
     }
-    const uint32_t want = fr ? sres : (before & 0x0000ffffu) | sres;
-    if (mode < 2) {
-      EXPECT(e.gpr[9][0] == want && e.gpr[9][31] == want, "row %08x, not %08x", e.gpr[9][0], want);
+    if (mode == 0) {
       EXPECT(e.fails.empty(), "%s", e.fails.empty() ? "" : e.fails[0].c_str());
+    } else if (mode == 1) {
+      CONTROL("sfu-no-bypass", e.failed("the sfu has no bypass"), "an SFU op read a row in a lane's flight");
     } else if (mode == 2) {
-      CONTROL("sw-resteer", e.gpr[9][0] != want, "SW wrote %08x, steered twice", e.gpr[9][0]);
+      CONTROL("sfu-two-a-cycle", e.failed("RA-249 (b)"), "two SFU ops in one cycle passed");
     } else {
-      CONTROL("sfu-dirty-above-width", e.failed("outside its"), "bits above the width passed under FULL_ROW");
+      CONTROL("sfu-no-credit", e.failed("without a credit"), "an SFU op sent with no credit passed");
     }
   }
 }
@@ -792,8 +1017,11 @@ int main(int argc, char **argv) {
   testMigration("", true);
   testRestoreZero();
   testNarrowWrite();
+  testNarrowLane();
   testSfuWrite();
   testSfuNarrow();
+  testSfuMerge();
+  testSfuIssue();
   testIdle();
   testAddrCycle();
   std::printf("rcu-test: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);

@@ -14,14 +14,14 @@
 //
 // Instances (Partition tab): 32 rcu_bank_slice (K section 0..3, J lane
 // group 0..7, 192 rows, FULL_ROW 1), rcu_pred, rcu_r (rcu_xbar inside),
-// rcu_lanes and rcu_mem (32 copies), rcu_mig, rcu_kill, and ccv_common_clk,
+// rcu_lanes and rcu_mem (32 copies), rcu_mig, rcu_kill, ccv_common_csr_hdr
+// (the CSR slot, on the ungated clock) and ccv_common_clk,
 // whose rcu_core_clk clocks them all. Every module flops rst_n itself (RST-1).
 //
 // Ties, each for a reason:
 //   - every _stall output 0: RCU never stalls an inbound channel;
 //   - done slots 0-4 and 6: branch_taken, branch_mask, aux and the lead
 //     branch fields 0 (the Done tab: only slot 5, R's, carries a branch);
-//   - rcu_kill's CSR request marker 0 until Q-59 defines one;
 //   - the predicate file's unused merge fields (PL, PR, PG lanes all ones;
 //     PC takes none of the new value; PG merges nothing);
 //   - the gate's stalled 0 and override 0: the block's idle_cr01h (rcu_kill)
@@ -38,17 +38,22 @@
 // from rcu_kill's flop of its valid; miu_rcu_data credits on receipt in the
 // wrapper (RA-41, AR rev 331), so this block drives none for it and keeps
 // its promise to take every landed message the cycle it lands. rcu_kill's
-// 41 credit flops are the 9 issue valids and the 32 lane-result credits.
+// 73 credit flops are the 9 issue valids, the 32 lane-result credits and
+// the 32 SFU-result credits (AR 550; TI-850).
 // The issue's guard is its lead only (RA-43): lead_guard_used and
 // lead_guard_pred of every slot go to rcu_pred, which predecodes them.
 //===----------------------------------------------------------------------===//
 `include "ccv_interfaces.svh"
+`include "ccv_csr_pkg.sv"
 
 /* verilator lint_off UNUSEDSIGNAL */
 module ccv_rcu (
   `include "ccv_rcu_ports.svh"
 );
   localparam int N  = 32;                                   // lanes, lane copies
+  // AR-24's interim: SW, MW and RW write the whole row, LW the footprint;
+  // 0 is secmask everywhere (AR 544 (d)(i), RA-236), once the lane stub is.
+  localparam int FULL_ROW = 1;
   localparam int NK = ccv_params_pkg::CCV_SECTIONS;          // S slots, P slots, sections, banks
   localparam int NS = ccv_params_pkg::CCV_ISSUE_RESOURCES;   // issue slots, 9
   localparam int NJ = N / 4;                                 // lane groups a bank: slices J
@@ -57,7 +62,7 @@ module ccv_rcu (
   localparam int WT = ccv_prov_pkg::CCV_P_W_ROB_TAG;
   localparam int OW = ccv_prelim_pkg::CCV_L_W_OPCODE;    // = rcu_dec_pkg::OPC_W; not that package: a read in file order reaches this file first
   localparam int NM = ccv_params_pkg::CCV_MIU_PIPES;          // MIU slots, 4
-  localparam int NWAKE = 1 + N + 1 + 1 + 1 + 1 + 1;          // issue, lane_res, MIU, map, rau, pca, kill
+  localparam int NWAKE = 1 + N + N + 1 + 1 + 1 + 1 + 1;      // issue, lane_res, sfu_res, MIU, map, rau, pca, kill
 
   // ---- The block's clock gate -------------------------------------------
   logic rcu_core_clk, cg_gated_cr02h, idle_cr01h;
@@ -454,166 +459,199 @@ module ccv_rcu (
   // ---- lane_rcu_res, flat ----------------------------------------------------
   logic [N-1:0] lr_v_cr00h;
   logic [N*32-1:0] lr_res_cr02h;
-  logic [N*32-1:0] lr_sfu_cr02h;   // SW's data: sfu_result (RA rev 120)
+  logic [N*32-1:0] lr_sfu_cr02h;   // SW's data: sfu_rcu_res's sfu_result (AR 550; TI-850)
+  logic [N-1:0] sf_v_cr00h;        // sfu_rcu_res valid, for its credit
   logic [N*NK-1:0] lr_sv_cr08h, lr_spo_cr02h;   // copy l's section k at l*NK + k
   assign lr_v_cr00h[0] = lane_rcu_res_c00_valid;
   assign lr_res_cr02h[0*32 +: 32] = lane_rcu_res_c00_payload.result;
-  assign lr_sfu_cr02h[0*32 +: 32] = lane_rcu_res_c00_payload.sfu_result;
+  assign sf_v_cr00h[0] = sfu_rcu_res_c00_valid;
+  assign lr_sfu_cr02h[0*32 +: 32] = sfu_rcu_res_c00_payload.sfu_result;
   assign lr_sv_cr08h[0*NK +: NK] = lane_rcu_res_c00_payload.sec_valid;
   assign lr_spo_cr02h[0*NK +: NK] = lane_rcu_res_c00_payload.sec_pred_out;
   assign lr_v_cr00h[1] = lane_rcu_res_c01_valid;
   assign lr_res_cr02h[1*32 +: 32] = lane_rcu_res_c01_payload.result;
-  assign lr_sfu_cr02h[1*32 +: 32] = lane_rcu_res_c01_payload.sfu_result;
+  assign sf_v_cr00h[1] = sfu_rcu_res_c01_valid;
+  assign lr_sfu_cr02h[1*32 +: 32] = sfu_rcu_res_c01_payload.sfu_result;
   assign lr_sv_cr08h[1*NK +: NK] = lane_rcu_res_c01_payload.sec_valid;
   assign lr_spo_cr02h[1*NK +: NK] = lane_rcu_res_c01_payload.sec_pred_out;
   assign lr_v_cr00h[2] = lane_rcu_res_c02_valid;
   assign lr_res_cr02h[2*32 +: 32] = lane_rcu_res_c02_payload.result;
-  assign lr_sfu_cr02h[2*32 +: 32] = lane_rcu_res_c02_payload.sfu_result;
+  assign sf_v_cr00h[2] = sfu_rcu_res_c02_valid;
+  assign lr_sfu_cr02h[2*32 +: 32] = sfu_rcu_res_c02_payload.sfu_result;
   assign lr_sv_cr08h[2*NK +: NK] = lane_rcu_res_c02_payload.sec_valid;
   assign lr_spo_cr02h[2*NK +: NK] = lane_rcu_res_c02_payload.sec_pred_out;
   assign lr_v_cr00h[3] = lane_rcu_res_c03_valid;
   assign lr_res_cr02h[3*32 +: 32] = lane_rcu_res_c03_payload.result;
-  assign lr_sfu_cr02h[3*32 +: 32] = lane_rcu_res_c03_payload.sfu_result;
+  assign sf_v_cr00h[3] = sfu_rcu_res_c03_valid;
+  assign lr_sfu_cr02h[3*32 +: 32] = sfu_rcu_res_c03_payload.sfu_result;
   assign lr_sv_cr08h[3*NK +: NK] = lane_rcu_res_c03_payload.sec_valid;
   assign lr_spo_cr02h[3*NK +: NK] = lane_rcu_res_c03_payload.sec_pred_out;
   assign lr_v_cr00h[4] = lane_rcu_res_c04_valid;
   assign lr_res_cr02h[4*32 +: 32] = lane_rcu_res_c04_payload.result;
-  assign lr_sfu_cr02h[4*32 +: 32] = lane_rcu_res_c04_payload.sfu_result;
+  assign sf_v_cr00h[4] = sfu_rcu_res_c04_valid;
+  assign lr_sfu_cr02h[4*32 +: 32] = sfu_rcu_res_c04_payload.sfu_result;
   assign lr_sv_cr08h[4*NK +: NK] = lane_rcu_res_c04_payload.sec_valid;
   assign lr_spo_cr02h[4*NK +: NK] = lane_rcu_res_c04_payload.sec_pred_out;
   assign lr_v_cr00h[5] = lane_rcu_res_c05_valid;
   assign lr_res_cr02h[5*32 +: 32] = lane_rcu_res_c05_payload.result;
-  assign lr_sfu_cr02h[5*32 +: 32] = lane_rcu_res_c05_payload.sfu_result;
+  assign sf_v_cr00h[5] = sfu_rcu_res_c05_valid;
+  assign lr_sfu_cr02h[5*32 +: 32] = sfu_rcu_res_c05_payload.sfu_result;
   assign lr_sv_cr08h[5*NK +: NK] = lane_rcu_res_c05_payload.sec_valid;
   assign lr_spo_cr02h[5*NK +: NK] = lane_rcu_res_c05_payload.sec_pred_out;
   assign lr_v_cr00h[6] = lane_rcu_res_c06_valid;
   assign lr_res_cr02h[6*32 +: 32] = lane_rcu_res_c06_payload.result;
-  assign lr_sfu_cr02h[6*32 +: 32] = lane_rcu_res_c06_payload.sfu_result;
+  assign sf_v_cr00h[6] = sfu_rcu_res_c06_valid;
+  assign lr_sfu_cr02h[6*32 +: 32] = sfu_rcu_res_c06_payload.sfu_result;
   assign lr_sv_cr08h[6*NK +: NK] = lane_rcu_res_c06_payload.sec_valid;
   assign lr_spo_cr02h[6*NK +: NK] = lane_rcu_res_c06_payload.sec_pred_out;
   assign lr_v_cr00h[7] = lane_rcu_res_c07_valid;
   assign lr_res_cr02h[7*32 +: 32] = lane_rcu_res_c07_payload.result;
-  assign lr_sfu_cr02h[7*32 +: 32] = lane_rcu_res_c07_payload.sfu_result;
+  assign sf_v_cr00h[7] = sfu_rcu_res_c07_valid;
+  assign lr_sfu_cr02h[7*32 +: 32] = sfu_rcu_res_c07_payload.sfu_result;
   assign lr_sv_cr08h[7*NK +: NK] = lane_rcu_res_c07_payload.sec_valid;
   assign lr_spo_cr02h[7*NK +: NK] = lane_rcu_res_c07_payload.sec_pred_out;
   assign lr_v_cr00h[8] = lane_rcu_res_c08_valid;
   assign lr_res_cr02h[8*32 +: 32] = lane_rcu_res_c08_payload.result;
-  assign lr_sfu_cr02h[8*32 +: 32] = lane_rcu_res_c08_payload.sfu_result;
+  assign sf_v_cr00h[8] = sfu_rcu_res_c08_valid;
+  assign lr_sfu_cr02h[8*32 +: 32] = sfu_rcu_res_c08_payload.sfu_result;
   assign lr_sv_cr08h[8*NK +: NK] = lane_rcu_res_c08_payload.sec_valid;
   assign lr_spo_cr02h[8*NK +: NK] = lane_rcu_res_c08_payload.sec_pred_out;
   assign lr_v_cr00h[9] = lane_rcu_res_c09_valid;
   assign lr_res_cr02h[9*32 +: 32] = lane_rcu_res_c09_payload.result;
-  assign lr_sfu_cr02h[9*32 +: 32] = lane_rcu_res_c09_payload.sfu_result;
+  assign sf_v_cr00h[9] = sfu_rcu_res_c09_valid;
+  assign lr_sfu_cr02h[9*32 +: 32] = sfu_rcu_res_c09_payload.sfu_result;
   assign lr_sv_cr08h[9*NK +: NK] = lane_rcu_res_c09_payload.sec_valid;
   assign lr_spo_cr02h[9*NK +: NK] = lane_rcu_res_c09_payload.sec_pred_out;
   assign lr_v_cr00h[10] = lane_rcu_res_c10_valid;
   assign lr_res_cr02h[10*32 +: 32] = lane_rcu_res_c10_payload.result;
-  assign lr_sfu_cr02h[10*32 +: 32] = lane_rcu_res_c10_payload.sfu_result;
+  assign sf_v_cr00h[10] = sfu_rcu_res_c10_valid;
+  assign lr_sfu_cr02h[10*32 +: 32] = sfu_rcu_res_c10_payload.sfu_result;
   assign lr_sv_cr08h[10*NK +: NK] = lane_rcu_res_c10_payload.sec_valid;
   assign lr_spo_cr02h[10*NK +: NK] = lane_rcu_res_c10_payload.sec_pred_out;
   assign lr_v_cr00h[11] = lane_rcu_res_c11_valid;
   assign lr_res_cr02h[11*32 +: 32] = lane_rcu_res_c11_payload.result;
-  assign lr_sfu_cr02h[11*32 +: 32] = lane_rcu_res_c11_payload.sfu_result;
+  assign sf_v_cr00h[11] = sfu_rcu_res_c11_valid;
+  assign lr_sfu_cr02h[11*32 +: 32] = sfu_rcu_res_c11_payload.sfu_result;
   assign lr_sv_cr08h[11*NK +: NK] = lane_rcu_res_c11_payload.sec_valid;
   assign lr_spo_cr02h[11*NK +: NK] = lane_rcu_res_c11_payload.sec_pred_out;
   assign lr_v_cr00h[12] = lane_rcu_res_c12_valid;
   assign lr_res_cr02h[12*32 +: 32] = lane_rcu_res_c12_payload.result;
-  assign lr_sfu_cr02h[12*32 +: 32] = lane_rcu_res_c12_payload.sfu_result;
+  assign sf_v_cr00h[12] = sfu_rcu_res_c12_valid;
+  assign lr_sfu_cr02h[12*32 +: 32] = sfu_rcu_res_c12_payload.sfu_result;
   assign lr_sv_cr08h[12*NK +: NK] = lane_rcu_res_c12_payload.sec_valid;
   assign lr_spo_cr02h[12*NK +: NK] = lane_rcu_res_c12_payload.sec_pred_out;
   assign lr_v_cr00h[13] = lane_rcu_res_c13_valid;
   assign lr_res_cr02h[13*32 +: 32] = lane_rcu_res_c13_payload.result;
-  assign lr_sfu_cr02h[13*32 +: 32] = lane_rcu_res_c13_payload.sfu_result;
+  assign sf_v_cr00h[13] = sfu_rcu_res_c13_valid;
+  assign lr_sfu_cr02h[13*32 +: 32] = sfu_rcu_res_c13_payload.sfu_result;
   assign lr_sv_cr08h[13*NK +: NK] = lane_rcu_res_c13_payload.sec_valid;
   assign lr_spo_cr02h[13*NK +: NK] = lane_rcu_res_c13_payload.sec_pred_out;
   assign lr_v_cr00h[14] = lane_rcu_res_c14_valid;
   assign lr_res_cr02h[14*32 +: 32] = lane_rcu_res_c14_payload.result;
-  assign lr_sfu_cr02h[14*32 +: 32] = lane_rcu_res_c14_payload.sfu_result;
+  assign sf_v_cr00h[14] = sfu_rcu_res_c14_valid;
+  assign lr_sfu_cr02h[14*32 +: 32] = sfu_rcu_res_c14_payload.sfu_result;
   assign lr_sv_cr08h[14*NK +: NK] = lane_rcu_res_c14_payload.sec_valid;
   assign lr_spo_cr02h[14*NK +: NK] = lane_rcu_res_c14_payload.sec_pred_out;
   assign lr_v_cr00h[15] = lane_rcu_res_c15_valid;
   assign lr_res_cr02h[15*32 +: 32] = lane_rcu_res_c15_payload.result;
-  assign lr_sfu_cr02h[15*32 +: 32] = lane_rcu_res_c15_payload.sfu_result;
+  assign sf_v_cr00h[15] = sfu_rcu_res_c15_valid;
+  assign lr_sfu_cr02h[15*32 +: 32] = sfu_rcu_res_c15_payload.sfu_result;
   assign lr_sv_cr08h[15*NK +: NK] = lane_rcu_res_c15_payload.sec_valid;
   assign lr_spo_cr02h[15*NK +: NK] = lane_rcu_res_c15_payload.sec_pred_out;
   assign lr_v_cr00h[16] = lane_rcu_res_c16_valid;
   assign lr_res_cr02h[16*32 +: 32] = lane_rcu_res_c16_payload.result;
-  assign lr_sfu_cr02h[16*32 +: 32] = lane_rcu_res_c16_payload.sfu_result;
+  assign sf_v_cr00h[16] = sfu_rcu_res_c16_valid;
+  assign lr_sfu_cr02h[16*32 +: 32] = sfu_rcu_res_c16_payload.sfu_result;
   assign lr_sv_cr08h[16*NK +: NK] = lane_rcu_res_c16_payload.sec_valid;
   assign lr_spo_cr02h[16*NK +: NK] = lane_rcu_res_c16_payload.sec_pred_out;
   assign lr_v_cr00h[17] = lane_rcu_res_c17_valid;
   assign lr_res_cr02h[17*32 +: 32] = lane_rcu_res_c17_payload.result;
-  assign lr_sfu_cr02h[17*32 +: 32] = lane_rcu_res_c17_payload.sfu_result;
+  assign sf_v_cr00h[17] = sfu_rcu_res_c17_valid;
+  assign lr_sfu_cr02h[17*32 +: 32] = sfu_rcu_res_c17_payload.sfu_result;
   assign lr_sv_cr08h[17*NK +: NK] = lane_rcu_res_c17_payload.sec_valid;
   assign lr_spo_cr02h[17*NK +: NK] = lane_rcu_res_c17_payload.sec_pred_out;
   assign lr_v_cr00h[18] = lane_rcu_res_c18_valid;
   assign lr_res_cr02h[18*32 +: 32] = lane_rcu_res_c18_payload.result;
-  assign lr_sfu_cr02h[18*32 +: 32] = lane_rcu_res_c18_payload.sfu_result;
+  assign sf_v_cr00h[18] = sfu_rcu_res_c18_valid;
+  assign lr_sfu_cr02h[18*32 +: 32] = sfu_rcu_res_c18_payload.sfu_result;
   assign lr_sv_cr08h[18*NK +: NK] = lane_rcu_res_c18_payload.sec_valid;
   assign lr_spo_cr02h[18*NK +: NK] = lane_rcu_res_c18_payload.sec_pred_out;
   assign lr_v_cr00h[19] = lane_rcu_res_c19_valid;
   assign lr_res_cr02h[19*32 +: 32] = lane_rcu_res_c19_payload.result;
-  assign lr_sfu_cr02h[19*32 +: 32] = lane_rcu_res_c19_payload.sfu_result;
+  assign sf_v_cr00h[19] = sfu_rcu_res_c19_valid;
+  assign lr_sfu_cr02h[19*32 +: 32] = sfu_rcu_res_c19_payload.sfu_result;
   assign lr_sv_cr08h[19*NK +: NK] = lane_rcu_res_c19_payload.sec_valid;
   assign lr_spo_cr02h[19*NK +: NK] = lane_rcu_res_c19_payload.sec_pred_out;
   assign lr_v_cr00h[20] = lane_rcu_res_c20_valid;
   assign lr_res_cr02h[20*32 +: 32] = lane_rcu_res_c20_payload.result;
-  assign lr_sfu_cr02h[20*32 +: 32] = lane_rcu_res_c20_payload.sfu_result;
+  assign sf_v_cr00h[20] = sfu_rcu_res_c20_valid;
+  assign lr_sfu_cr02h[20*32 +: 32] = sfu_rcu_res_c20_payload.sfu_result;
   assign lr_sv_cr08h[20*NK +: NK] = lane_rcu_res_c20_payload.sec_valid;
   assign lr_spo_cr02h[20*NK +: NK] = lane_rcu_res_c20_payload.sec_pred_out;
   assign lr_v_cr00h[21] = lane_rcu_res_c21_valid;
   assign lr_res_cr02h[21*32 +: 32] = lane_rcu_res_c21_payload.result;
-  assign lr_sfu_cr02h[21*32 +: 32] = lane_rcu_res_c21_payload.sfu_result;
+  assign sf_v_cr00h[21] = sfu_rcu_res_c21_valid;
+  assign lr_sfu_cr02h[21*32 +: 32] = sfu_rcu_res_c21_payload.sfu_result;
   assign lr_sv_cr08h[21*NK +: NK] = lane_rcu_res_c21_payload.sec_valid;
   assign lr_spo_cr02h[21*NK +: NK] = lane_rcu_res_c21_payload.sec_pred_out;
   assign lr_v_cr00h[22] = lane_rcu_res_c22_valid;
   assign lr_res_cr02h[22*32 +: 32] = lane_rcu_res_c22_payload.result;
-  assign lr_sfu_cr02h[22*32 +: 32] = lane_rcu_res_c22_payload.sfu_result;
+  assign sf_v_cr00h[22] = sfu_rcu_res_c22_valid;
+  assign lr_sfu_cr02h[22*32 +: 32] = sfu_rcu_res_c22_payload.sfu_result;
   assign lr_sv_cr08h[22*NK +: NK] = lane_rcu_res_c22_payload.sec_valid;
   assign lr_spo_cr02h[22*NK +: NK] = lane_rcu_res_c22_payload.sec_pred_out;
   assign lr_v_cr00h[23] = lane_rcu_res_c23_valid;
   assign lr_res_cr02h[23*32 +: 32] = lane_rcu_res_c23_payload.result;
-  assign lr_sfu_cr02h[23*32 +: 32] = lane_rcu_res_c23_payload.sfu_result;
+  assign sf_v_cr00h[23] = sfu_rcu_res_c23_valid;
+  assign lr_sfu_cr02h[23*32 +: 32] = sfu_rcu_res_c23_payload.sfu_result;
   assign lr_sv_cr08h[23*NK +: NK] = lane_rcu_res_c23_payload.sec_valid;
   assign lr_spo_cr02h[23*NK +: NK] = lane_rcu_res_c23_payload.sec_pred_out;
   assign lr_v_cr00h[24] = lane_rcu_res_c24_valid;
   assign lr_res_cr02h[24*32 +: 32] = lane_rcu_res_c24_payload.result;
-  assign lr_sfu_cr02h[24*32 +: 32] = lane_rcu_res_c24_payload.sfu_result;
+  assign sf_v_cr00h[24] = sfu_rcu_res_c24_valid;
+  assign lr_sfu_cr02h[24*32 +: 32] = sfu_rcu_res_c24_payload.sfu_result;
   assign lr_sv_cr08h[24*NK +: NK] = lane_rcu_res_c24_payload.sec_valid;
   assign lr_spo_cr02h[24*NK +: NK] = lane_rcu_res_c24_payload.sec_pred_out;
   assign lr_v_cr00h[25] = lane_rcu_res_c25_valid;
   assign lr_res_cr02h[25*32 +: 32] = lane_rcu_res_c25_payload.result;
-  assign lr_sfu_cr02h[25*32 +: 32] = lane_rcu_res_c25_payload.sfu_result;
+  assign sf_v_cr00h[25] = sfu_rcu_res_c25_valid;
+  assign lr_sfu_cr02h[25*32 +: 32] = sfu_rcu_res_c25_payload.sfu_result;
   assign lr_sv_cr08h[25*NK +: NK] = lane_rcu_res_c25_payload.sec_valid;
   assign lr_spo_cr02h[25*NK +: NK] = lane_rcu_res_c25_payload.sec_pred_out;
   assign lr_v_cr00h[26] = lane_rcu_res_c26_valid;
   assign lr_res_cr02h[26*32 +: 32] = lane_rcu_res_c26_payload.result;
-  assign lr_sfu_cr02h[26*32 +: 32] = lane_rcu_res_c26_payload.sfu_result;
+  assign sf_v_cr00h[26] = sfu_rcu_res_c26_valid;
+  assign lr_sfu_cr02h[26*32 +: 32] = sfu_rcu_res_c26_payload.sfu_result;
   assign lr_sv_cr08h[26*NK +: NK] = lane_rcu_res_c26_payload.sec_valid;
   assign lr_spo_cr02h[26*NK +: NK] = lane_rcu_res_c26_payload.sec_pred_out;
   assign lr_v_cr00h[27] = lane_rcu_res_c27_valid;
   assign lr_res_cr02h[27*32 +: 32] = lane_rcu_res_c27_payload.result;
-  assign lr_sfu_cr02h[27*32 +: 32] = lane_rcu_res_c27_payload.sfu_result;
+  assign sf_v_cr00h[27] = sfu_rcu_res_c27_valid;
+  assign lr_sfu_cr02h[27*32 +: 32] = sfu_rcu_res_c27_payload.sfu_result;
   assign lr_sv_cr08h[27*NK +: NK] = lane_rcu_res_c27_payload.sec_valid;
   assign lr_spo_cr02h[27*NK +: NK] = lane_rcu_res_c27_payload.sec_pred_out;
   assign lr_v_cr00h[28] = lane_rcu_res_c28_valid;
   assign lr_res_cr02h[28*32 +: 32] = lane_rcu_res_c28_payload.result;
-  assign lr_sfu_cr02h[28*32 +: 32] = lane_rcu_res_c28_payload.sfu_result;
+  assign sf_v_cr00h[28] = sfu_rcu_res_c28_valid;
+  assign lr_sfu_cr02h[28*32 +: 32] = sfu_rcu_res_c28_payload.sfu_result;
   assign lr_sv_cr08h[28*NK +: NK] = lane_rcu_res_c28_payload.sec_valid;
   assign lr_spo_cr02h[28*NK +: NK] = lane_rcu_res_c28_payload.sec_pred_out;
   assign lr_v_cr00h[29] = lane_rcu_res_c29_valid;
   assign lr_res_cr02h[29*32 +: 32] = lane_rcu_res_c29_payload.result;
-  assign lr_sfu_cr02h[29*32 +: 32] = lane_rcu_res_c29_payload.sfu_result;
+  assign sf_v_cr00h[29] = sfu_rcu_res_c29_valid;
+  assign lr_sfu_cr02h[29*32 +: 32] = sfu_rcu_res_c29_payload.sfu_result;
   assign lr_sv_cr08h[29*NK +: NK] = lane_rcu_res_c29_payload.sec_valid;
   assign lr_spo_cr02h[29*NK +: NK] = lane_rcu_res_c29_payload.sec_pred_out;
   assign lr_v_cr00h[30] = lane_rcu_res_c30_valid;
   assign lr_res_cr02h[30*32 +: 32] = lane_rcu_res_c30_payload.result;
-  assign lr_sfu_cr02h[30*32 +: 32] = lane_rcu_res_c30_payload.sfu_result;
+  assign sf_v_cr00h[30] = sfu_rcu_res_c30_valid;
+  assign lr_sfu_cr02h[30*32 +: 32] = sfu_rcu_res_c30_payload.sfu_result;
   assign lr_sv_cr08h[30*NK +: NK] = lane_rcu_res_c30_payload.sec_valid;
   assign lr_spo_cr02h[30*NK +: NK] = lane_rcu_res_c30_payload.sec_pred_out;
   assign lr_v_cr00h[31] = lane_rcu_res_c31_valid;
   assign lr_res_cr02h[31*32 +: 32] = lane_rcu_res_c31_payload.result;
-  assign lr_sfu_cr02h[31*32 +: 32] = lane_rcu_res_c31_payload.sfu_result;
+  assign sf_v_cr00h[31] = sfu_rcu_res_c31_valid;
+  assign lr_sfu_cr02h[31*32 +: 32] = sfu_rcu_res_c31_payload.sfu_result;
   assign lr_sv_cr08h[31*NK +: NK] = lane_rcu_res_c31_payload.sec_valid;
   assign lr_spo_cr02h[31*NK +: NK] = lane_rcu_res_c31_payload.sec_pred_out;
   // PL k's new value: lane l's sec_pred_out[k] (a transpose).
@@ -668,7 +706,7 @@ module ccv_rcu (
   assign md_pp_cr01h[3*WP +: WP] = miu_rcu_data_s3_payload.phys_pred;
   assign md_dat_cr02h[3*N*32 +: N*32] = miu_rcu_data_s3_payload.load_data;
 
-  assign wake_cr01h = {kill_valid, pca_rcu_mig_wake, rau_rcu_mig_wake, ooe_rcu_map_wake, miu_rcu_data_wake, lane_rcu_res_c31_wake, lane_rcu_res_c30_wake, lane_rcu_res_c29_wake, lane_rcu_res_c28_wake, lane_rcu_res_c27_wake, lane_rcu_res_c26_wake, lane_rcu_res_c25_wake, lane_rcu_res_c24_wake, lane_rcu_res_c23_wake, lane_rcu_res_c22_wake, lane_rcu_res_c21_wake, lane_rcu_res_c20_wake, lane_rcu_res_c19_wake, lane_rcu_res_c18_wake, lane_rcu_res_c17_wake, lane_rcu_res_c16_wake, lane_rcu_res_c15_wake, lane_rcu_res_c14_wake, lane_rcu_res_c13_wake, lane_rcu_res_c12_wake, lane_rcu_res_c11_wake, lane_rcu_res_c10_wake, lane_rcu_res_c09_wake, lane_rcu_res_c08_wake, lane_rcu_res_c07_wake, lane_rcu_res_c06_wake, lane_rcu_res_c05_wake, lane_rcu_res_c04_wake, lane_rcu_res_c03_wake, lane_rcu_res_c02_wake, lane_rcu_res_c01_wake, lane_rcu_res_c00_wake, ooe_rcu_issue_wake};
+  assign wake_cr01h = {kill_valid, pca_rcu_mig_wake, rau_rcu_mig_wake, ooe_rcu_map_wake, miu_rcu_data_wake, sfu_rcu_res_c31_wake, sfu_rcu_res_c30_wake, sfu_rcu_res_c29_wake, sfu_rcu_res_c28_wake, sfu_rcu_res_c27_wake, sfu_rcu_res_c26_wake, sfu_rcu_res_c25_wake, sfu_rcu_res_c24_wake, sfu_rcu_res_c23_wake, sfu_rcu_res_c22_wake, sfu_rcu_res_c21_wake, sfu_rcu_res_c20_wake, sfu_rcu_res_c19_wake, sfu_rcu_res_c18_wake, sfu_rcu_res_c17_wake, sfu_rcu_res_c16_wake, sfu_rcu_res_c15_wake, sfu_rcu_res_c14_wake, sfu_rcu_res_c13_wake, sfu_rcu_res_c12_wake, sfu_rcu_res_c11_wake, sfu_rcu_res_c10_wake, sfu_rcu_res_c09_wake, sfu_rcu_res_c08_wake, sfu_rcu_res_c07_wake, sfu_rcu_res_c06_wake, sfu_rcu_res_c05_wake, sfu_rcu_res_c04_wake, sfu_rcu_res_c03_wake, sfu_rcu_res_c02_wake, sfu_rcu_res_c01_wake, sfu_rcu_res_c00_wake, lane_rcu_res_c31_wake, lane_rcu_res_c30_wake, lane_rcu_res_c29_wake, lane_rcu_res_c28_wake, lane_rcu_res_c27_wake, lane_rcu_res_c26_wake, lane_rcu_res_c25_wake, lane_rcu_res_c24_wake, lane_rcu_res_c23_wake, lane_rcu_res_c22_wake, lane_rcu_res_c21_wake, lane_rcu_res_c20_wake, lane_rcu_res_c19_wake, lane_rcu_res_c18_wake, lane_rcu_res_c17_wake, lane_rcu_res_c16_wake, lane_rcu_res_c15_wake, lane_rcu_res_c14_wake, lane_rcu_res_c13_wake, lane_rcu_res_c12_wake, lane_rcu_res_c11_wake, lane_rcu_res_c10_wake, lane_rcu_res_c09_wake, lane_rcu_res_c08_wake, lane_rcu_res_c07_wake, lane_rcu_res_c06_wake, lane_rcu_res_c05_wake, lane_rcu_res_c04_wake, lane_rcu_res_c03_wake, lane_rcu_res_c02_wake, lane_rcu_res_c01_wake, lane_rcu_res_c00_wake, ooe_rcu_issue_wake};
 
   // ---- Nets between the modules ---------------------------------------------
   // The bank slices: slice (K, J) is index K*NJ + J.
@@ -685,7 +723,7 @@ module ccv_rcu (
   // (LS) phys_src, phys_old_dst, old_dst_pos and src_pos for rcu_lanes. Their readers take the copies
   // from these flops in A in place of the payload, whose in-path from the
   // zero-cycle end was over 12.
-  localparam int CW = 27;    // = rcu_dec_pkg::CLS_W (as OW above: not that package here)
+  localparam int CW = 30;    // = rcu_dec_pkg::CLS_W (as OW above: not that package here)
   localparam int XS = 2 + 2*WR + WR + 2 + 6 + WR;   // an S slot's lead copies, 42
   logic [NS*CW-1:0] i_cls_cr02h;
   logic [NS-1:0]    k_cont_cr02h, k_ng_cr02h;   // every slot's cont and pred_neg, from its copies
@@ -740,6 +778,7 @@ module ccv_rcu (
   logic [NK*N-1:0] p_gv_cr03h, p_pst_cr03h;
   logic [N-1:0] p_rpa_cr03h, p_rpb_cr03h, p_low_cr03h, p_lbm_cr03h;
   logic [N*NK-1:0] p_spb_cr03h;
+  logic [N-1:0] p_sfa_cr03h;
   logic [NK*N-1:0] p_dq_cr02h;
   // rcu_r
   logic r_busy_cr03h, r_rwv_cr02h, r_prv_cr02h, r_prmrg_cr03h, r_dnbt_cr04h;
@@ -761,6 +800,11 @@ module ccv_rcu (
   logic l_busy_cr03h, l_dbusy_cr03h, l_swv_cr11h, l_sdv_cr13h;
   logic [N-1:0] l_v_cr03h;
   logic [N*NK-1:0] l_sen_cr03h, l_spd_cr04h;
+  logic [N-1:0] l_sfv_cr03h, l_swact_cr13h;
+  logic [N*3-1:0] l_sfsub_cr04h;
+  logic [N*2-1:0] l_sfpos_cr04h, l_sfwid_cr04h;
+  logic [N*32-1:0] l_sfopd_cr04h, l_swmrg_cr13h;
+  logic [1:0] l_swpos_cr12h, l_swwid_cr12h;
   logic [N*NK*WO-1:0] l_sop_cr04h;
   logic [N*NP*32-1:0] l_opd_cr04h;
   logic [N*NK*2-1:0] l_sown_cr04h, l_sdpos_cr04h, l_sdwid_cr04h;
@@ -797,10 +841,9 @@ module ccv_rcu (
   logic [NK*WP-1:0] g_drow_cr02h, g_grow_cr03h;
   logic [NK*32-1:0] g_gdat_cr04h;
   // rcu_kill
-  localparam int NCR = NS + N;   // rcu_kill NC: issue valids, then lane-result credits
+  localparam int NCR = NS + 2*N;   // rcu_kill NC: issue valids, lane-result credits, SFU-result credits
   logic [NCR-1:0] k_cr_cr01h;
-  logic k_dwake_cr01h, k_csr_done_cr01h, k_csr_cr_cr01h;
-  logic [31:0] k_csr_data_cr01h;
+  logic k_dwake_cr01h;
 
   // ---- 32 rcu_bank_slice: K the byte section, J the lane group --------------
   for (genvar K = 0; K < NK; K++) begin : g_k
@@ -812,7 +855,7 @@ module ccv_rcu (
       logic [31:0] gdat_cr02h;
       for (genvar i = 0; i < 4; i++) begin : g_i
         assign wdat_cr02h[0*32 + 8*i +: 8] = lr_res_cr02h[(4*J + i)*32 + 8*K +: 8];       // LW: the lanes' results
-        assign wdat_cr02h[1*32 + 8*i +: 8] = lr_sfu_cr02h[(4*J + i)*32 + 8*K +: 8];       // SW: sfu_result, never result (RA rev 120)
+        assign wdat_cr02h[1*32 + 8*i +: 8] = l_swmrg_cr13h[(4*J + i)*32 + 8*K +: 8];      // SW: the merge byte; the slice steers sfu_result (AR 550)
         assign wdat_cr02h[2*32 + 8*i +: 8] = r_rwdat_cr04h[(4*J + i)*32 + 8*K +: 8];      // RW
         assign gdat_cr02h[8*i +: 8] = g_rwdat_cr04h[(4*J + i)*32 + 8*K +: 8];
         for (genvar j = 0; j < NM; j++) begin : g_m
@@ -821,7 +864,7 @@ module ccv_rcu (
         end
       end
       assign wlm_cr02h = {4'hf, 4'hf, l_lwlm_cr08h[K*N + 4*J +: 4]};
-      rcu_bank_slice #(.K(K), .FULL_ROW(1)) u_slice (
+      rcu_bank_slice #(.K(K), .FULL_ROW(FULL_ROW)) u_slice (
         .rcu_core_clk(rcu_core_clk),
         .rst_n       (rst_n),
         .sv_cr00h    (i_iv_cr00h[0 +: NK]),
@@ -849,6 +892,10 @@ module ccv_rcu (
         .wr_sec_cr01h({r_rwsec_cr03h, l_swsec_cr12h, l_lwsec_cr07h[K*NK +: NK]}),
         .wr_dat_cr02h(wdat_cr02h),
         .wr_lm_cr02h (wlm_cr02h),
+        .sw_pos_cr01h(l_swpos_cr12h),
+        .sw_wid_cr01h(l_swwid_cr12h),
+        .sw_act_cr02h(l_swact_cr13h[4*J +: 4]),
+        .sw_res_cr02h(lr_sfu_cr02h[4*J*32 +: 4*32]),
         .mw_v_cr01h  (md_v_cr00h),
         .mw_row_cr01h(md_row_cr01h),
         .mw_wid_cr01h(md_wid_cr01h),
@@ -904,6 +951,7 @@ module ccv_rcu (
     .lbt_cr03h  (p_lbt_cr03h),
     .lbm_cr03h  (p_lbm_cr03h),
     .spb_cr03h  (p_spb_cr03h),
+    .sfa_cr03h  (p_sfa_cr03h),
     .mv_cr01h   (md_v_cr00h),
     .mwe_cr01h  (md_pwe_cr01h),
     .mp_cr01h   (md_pp_cr01h),
@@ -978,7 +1026,7 @@ module ccv_rcu (
   logic wake_detect_iw_cr01h;
 
   // ---- rcu_lanes: S slots to the lanes, their write-back and done -------------
-  rcu_lanes #(.COPIES(N)) u_lanes (
+  rcu_lanes #(.COPIES(N), .FULL_ROW(FULL_ROW)) u_lanes (
     .rcu_core_clk(rcu_core_clk),
     .rst_n       (rst_n),
     .iw_cr01h    (wake_detect_iw_cr01h),
@@ -1008,6 +1056,7 @@ module ccv_rcu (
     .ocl_cr02h   (i_cls_cr02h[0 +: NK*CW]),
     .acta_cr03h  (p_act_cr03h[0 +: NK*N]),
     .gv_cr03h    (p_gv_cr03h),
+    .sfa_cr03h   (p_sfa_cr03h),
     .rd_cr03h    (ln_rd_cr03h),
     .lrv_cr07h   (lr_v_cr00h),
     .lsv_cr08h   (lr_sv_cr08h),
@@ -1025,6 +1074,11 @@ module ccv_rcu (
     .sdpos_cr04h (l_sdpos_cr04h),
     .sdwid_cr04h (l_sdwid_cr04h),
     .sbyp_cr04h  (l_sbyp_cr04h),
+    .sfv_cr03h   (l_sfv_cr03h),
+    .sfsub_cr04h (l_sfsub_cr04h),
+    .sfpos_cr04h (l_sfpos_cr04h),
+    .sfwid_cr04h (l_sfwid_cr04h),
+    .sfopd_cr04h (l_sfopd_cr04h),
     .lwv_cr06h   (l_lwv_cr06h),
     .lwrow_cr07h (l_lwrow_cr07h),
     .lwsec_cr07h (l_lwsec_cr07h),
@@ -1041,6 +1095,10 @@ module ccv_rcu (
     .swv_cr11h   (l_swv_cr11h),
     .swrow_cr12h (l_swrow_cr12h),
     .swsec_cr12h (l_swsec_cr12h),
+    .swpos_cr12h (l_swpos_cr12h),
+    .swwid_cr12h (l_swwid_cr12h),
+    .swact_cr13h (l_swact_cr13h),
+    .swmrg_cr13h (l_swmrg_cr13h),
     .dnv_cr08h   (l_dnv_cr08h),
     .dntag_cr09h (l_dntag_cr09h),
     .dnrow_cr09h (l_dnrow_cr09h),
@@ -1145,7 +1203,8 @@ module ccv_rcu (
   // written every cycle, in the module's allowance (RA rev 127, RA rev 130).
   // The unit ccv_rcu (test/rcu/cg-units.json) measures these flops, the
   // block's children black boxes.
-  wire kd_en_cr01h = kill_detect_v_cr01h;   // the epoch and the mask of K
+  logic kd_en_cr01h;   // the epoch and the mask of K
+  assign kd_en_cr01h = kill_detect_v_cr01h;
   always_ff @(posedge core_clk) begin
     kill_detect_v_cr01h <= kill_valid;
   end
@@ -1186,20 +1245,49 @@ module ccv_rcu (
     .iv_cr00h      (i_iv_cr00h),
     .lv_cr00h      (lr_v_cr00h),
     .mv_cr00h      (md_v_cr00h),
+    .fv_cr00h      (sf_v_cr00h),
     .cr_cr01h      (k_cr_cr01h),
     .dbusy_cr00h   ({wake_detect_iw_cr01h, r_busy_cr03h, l_dbusy_cr03h}),
     .busy_cr00h    ({p_busy_cr03h, m_busy_cr03h, r_busy_cr03h, l_busy_cr03h, g_busy_cr02h}),
     .dwake_cr01h   (k_dwake_cr01h),
-    .idle_cr01h    (idle_cr01h),
-    .csr_v_cr00h   (1'b0),
-    .csr_done_cr01h(k_csr_done_cr01h),
-    .csr_data_cr01h(k_csr_data_cr01h),
-    .csr_cr_cr01h  (k_csr_cr_cr01h)
+    .idle_cr01h    (idle_cr01h)
+  );
+
+  // ---- The CSR slot: ccv_common_csr_hdr (TI-823, TI-826) -------------------
+  // RCU has no CSRs of its own (RA-26): words 0-3 are the header's, CG_CTRL
+  // not live (CG_LIVE 0), and every word past 3 errs (OWN 0). On the
+  // ungated clock, as the kill detector (AR 338): a request reaches it while
+  // the block sleeps, and nothing of it wakes the gate. It flops csr_valid
+  // at the port (the star input crosses no logic) and answers from its own
+  // flops. STATUS.idle is the block's idle_cr01h.
+  localparam int HDR_HW = ccv_csr_pkg::CSR_HDR_CG_CTRL_HYST_QUIESCE_W;
+  logic hdr_own_v_cr02h, hdr_cg_ovr_cr01h;
+  logic [ccv_prelim_pkg::CCV_L_W_CSR_WORD+ccv_params_pkg::CCV_W_CSR:0] hdr_own_req_cr02h;
+  logic [HDR_HW-1:0] hdr_hyst_q_cr01h, hdr_hyst_s_cr01h;
+  ccv_common_csr_hdr #(
+    .BLK_TYPE(ccv_csr_pkg::CSR_TYPE_RCU),
+    .INST    (0),
+    .CG_LIVE (1'b0),
+    .OWN     (1'b0)
+  ) u_csr_hdr (
+    .clk         (core_clk),
+    .rst_n       (rst_n),
+    .csr_valid   (csr_valid),
+    .csr_req     (csr_req),
+    .csr_rsp     (csr_rsp),
+    .csr_credit  (csr_credit),
+    .own_v       (hdr_own_v_cr02h),
+    .own_req     (hdr_own_req_cr02h),
+    .own_done    (1'b0),
+    .own_rdata   ('0),
+    .own_err     (1'b0),
+    .idle        (idle_cr01h),
+    .cg_override (hdr_cg_ovr_cr01h),
+    .hyst_quiesce(hdr_hyst_q_cr01h),
+    .hyst_stall  (hdr_hyst_s_cr01h)
   );
 
   // ---- The block's outputs: every one from a module's flop, or a constant ------
-  assign csr_rsp = {1'b0, k_csr_data_cr01h, k_csr_done_cr01h};  // {err, rdata, done}: RCU raises no err (TI-806, TI-809)
-  assign csr_credit = k_csr_cr_cr01h;
   assign ooe_rcu_map_credit = g_mcr_cr02h;
   assign rau_rcu_mig_credit = g_ccr_cr02h;
   assign pca_rcu_mig_credit = g_pcr_cr04h;
@@ -1248,6 +1336,15 @@ module ccv_rcu (
   assign rcu_lane_ops_c00_payload.operand_byp = l_sbyp_cr04h[0*NK*NP*WB +: NK*NP*WB];
   assign lane_rcu_res_c00_credit = k_cr_cr01h[NS + 0];
   assign lane_rcu_res_c00_stall = 1'b0;
+  assign rcu_sfu_ops_c00_valid = l_sfv_cr03h[0];
+  assign rcu_sfu_ops_c00_wake = l_wk_cr02h[0];
+  assign rcu_sfu_ops_c00_payload.sfu_active = p_sfa_cr03h[0];
+  assign rcu_sfu_ops_c00_payload.sfu_subop = l_sfsub_cr04h[0*3 +: 3];
+  assign rcu_sfu_ops_c00_payload.sfu_src_pos = l_sfpos_cr04h[0*2 +: 2];
+  assign rcu_sfu_ops_c00_payload.sfu_src_width = l_sfwid_cr04h[0*2 +: 2];
+  assign rcu_sfu_ops_c00_payload.sfu_operand = l_sfopd_cr04h[0*32 +: 32];
+  assign sfu_rcu_res_c00_credit = k_cr_cr01h[NS + N + 0];
+  assign sfu_rcu_res_c00_stall = 1'b0;
   assign rcu_lane_ops_c01_valid = l_v_cr03h[1];
   assign rcu_lane_ops_c01_wake = l_wk_cr02h[0];
   assign rcu_lane_ops_c01_payload.sec_opcode = l_sop_cr04h[1*NK*WO +: NK*WO];
@@ -1264,6 +1361,15 @@ module ccv_rcu (
   assign rcu_lane_ops_c01_payload.operand_byp = l_sbyp_cr04h[1*NK*NP*WB +: NK*NP*WB];
   assign lane_rcu_res_c01_credit = k_cr_cr01h[NS + 1];
   assign lane_rcu_res_c01_stall = 1'b0;
+  assign rcu_sfu_ops_c01_valid = l_sfv_cr03h[1];
+  assign rcu_sfu_ops_c01_wake = l_wk_cr02h[0];
+  assign rcu_sfu_ops_c01_payload.sfu_active = p_sfa_cr03h[1];
+  assign rcu_sfu_ops_c01_payload.sfu_subop = l_sfsub_cr04h[1*3 +: 3];
+  assign rcu_sfu_ops_c01_payload.sfu_src_pos = l_sfpos_cr04h[1*2 +: 2];
+  assign rcu_sfu_ops_c01_payload.sfu_src_width = l_sfwid_cr04h[1*2 +: 2];
+  assign rcu_sfu_ops_c01_payload.sfu_operand = l_sfopd_cr04h[1*32 +: 32];
+  assign sfu_rcu_res_c01_credit = k_cr_cr01h[NS + N + 1];
+  assign sfu_rcu_res_c01_stall = 1'b0;
   assign rcu_lane_ops_c02_valid = l_v_cr03h[2];
   assign rcu_lane_ops_c02_wake = l_wk_cr02h[0];
   assign rcu_lane_ops_c02_payload.sec_opcode = l_sop_cr04h[2*NK*WO +: NK*WO];
@@ -1280,6 +1386,15 @@ module ccv_rcu (
   assign rcu_lane_ops_c02_payload.operand_byp = l_sbyp_cr04h[2*NK*NP*WB +: NK*NP*WB];
   assign lane_rcu_res_c02_credit = k_cr_cr01h[NS + 2];
   assign lane_rcu_res_c02_stall = 1'b0;
+  assign rcu_sfu_ops_c02_valid = l_sfv_cr03h[2];
+  assign rcu_sfu_ops_c02_wake = l_wk_cr02h[0];
+  assign rcu_sfu_ops_c02_payload.sfu_active = p_sfa_cr03h[2];
+  assign rcu_sfu_ops_c02_payload.sfu_subop = l_sfsub_cr04h[2*3 +: 3];
+  assign rcu_sfu_ops_c02_payload.sfu_src_pos = l_sfpos_cr04h[2*2 +: 2];
+  assign rcu_sfu_ops_c02_payload.sfu_src_width = l_sfwid_cr04h[2*2 +: 2];
+  assign rcu_sfu_ops_c02_payload.sfu_operand = l_sfopd_cr04h[2*32 +: 32];
+  assign sfu_rcu_res_c02_credit = k_cr_cr01h[NS + N + 2];
+  assign sfu_rcu_res_c02_stall = 1'b0;
   assign rcu_lane_ops_c03_valid = l_v_cr03h[3];
   assign rcu_lane_ops_c03_wake = l_wk_cr02h[0];
   assign rcu_lane_ops_c03_payload.sec_opcode = l_sop_cr04h[3*NK*WO +: NK*WO];
@@ -1296,6 +1411,15 @@ module ccv_rcu (
   assign rcu_lane_ops_c03_payload.operand_byp = l_sbyp_cr04h[3*NK*NP*WB +: NK*NP*WB];
   assign lane_rcu_res_c03_credit = k_cr_cr01h[NS + 3];
   assign lane_rcu_res_c03_stall = 1'b0;
+  assign rcu_sfu_ops_c03_valid = l_sfv_cr03h[3];
+  assign rcu_sfu_ops_c03_wake = l_wk_cr02h[0];
+  assign rcu_sfu_ops_c03_payload.sfu_active = p_sfa_cr03h[3];
+  assign rcu_sfu_ops_c03_payload.sfu_subop = l_sfsub_cr04h[3*3 +: 3];
+  assign rcu_sfu_ops_c03_payload.sfu_src_pos = l_sfpos_cr04h[3*2 +: 2];
+  assign rcu_sfu_ops_c03_payload.sfu_src_width = l_sfwid_cr04h[3*2 +: 2];
+  assign rcu_sfu_ops_c03_payload.sfu_operand = l_sfopd_cr04h[3*32 +: 32];
+  assign sfu_rcu_res_c03_credit = k_cr_cr01h[NS + N + 3];
+  assign sfu_rcu_res_c03_stall = 1'b0;
   assign rcu_lane_ops_c04_valid = l_v_cr03h[4];
   assign rcu_lane_ops_c04_wake = l_wk_cr02h[0];
   assign rcu_lane_ops_c04_payload.sec_opcode = l_sop_cr04h[4*NK*WO +: NK*WO];
@@ -1312,6 +1436,15 @@ module ccv_rcu (
   assign rcu_lane_ops_c04_payload.operand_byp = l_sbyp_cr04h[4*NK*NP*WB +: NK*NP*WB];
   assign lane_rcu_res_c04_credit = k_cr_cr01h[NS + 4];
   assign lane_rcu_res_c04_stall = 1'b0;
+  assign rcu_sfu_ops_c04_valid = l_sfv_cr03h[4];
+  assign rcu_sfu_ops_c04_wake = l_wk_cr02h[0];
+  assign rcu_sfu_ops_c04_payload.sfu_active = p_sfa_cr03h[4];
+  assign rcu_sfu_ops_c04_payload.sfu_subop = l_sfsub_cr04h[4*3 +: 3];
+  assign rcu_sfu_ops_c04_payload.sfu_src_pos = l_sfpos_cr04h[4*2 +: 2];
+  assign rcu_sfu_ops_c04_payload.sfu_src_width = l_sfwid_cr04h[4*2 +: 2];
+  assign rcu_sfu_ops_c04_payload.sfu_operand = l_sfopd_cr04h[4*32 +: 32];
+  assign sfu_rcu_res_c04_credit = k_cr_cr01h[NS + N + 4];
+  assign sfu_rcu_res_c04_stall = 1'b0;
   assign rcu_lane_ops_c05_valid = l_v_cr03h[5];
   assign rcu_lane_ops_c05_wake = l_wk_cr02h[0];
   assign rcu_lane_ops_c05_payload.sec_opcode = l_sop_cr04h[5*NK*WO +: NK*WO];
@@ -1328,6 +1461,15 @@ module ccv_rcu (
   assign rcu_lane_ops_c05_payload.operand_byp = l_sbyp_cr04h[5*NK*NP*WB +: NK*NP*WB];
   assign lane_rcu_res_c05_credit = k_cr_cr01h[NS + 5];
   assign lane_rcu_res_c05_stall = 1'b0;
+  assign rcu_sfu_ops_c05_valid = l_sfv_cr03h[5];
+  assign rcu_sfu_ops_c05_wake = l_wk_cr02h[0];
+  assign rcu_sfu_ops_c05_payload.sfu_active = p_sfa_cr03h[5];
+  assign rcu_sfu_ops_c05_payload.sfu_subop = l_sfsub_cr04h[5*3 +: 3];
+  assign rcu_sfu_ops_c05_payload.sfu_src_pos = l_sfpos_cr04h[5*2 +: 2];
+  assign rcu_sfu_ops_c05_payload.sfu_src_width = l_sfwid_cr04h[5*2 +: 2];
+  assign rcu_sfu_ops_c05_payload.sfu_operand = l_sfopd_cr04h[5*32 +: 32];
+  assign sfu_rcu_res_c05_credit = k_cr_cr01h[NS + N + 5];
+  assign sfu_rcu_res_c05_stall = 1'b0;
   assign rcu_lane_ops_c06_valid = l_v_cr03h[6];
   assign rcu_lane_ops_c06_wake = l_wk_cr02h[0];
   assign rcu_lane_ops_c06_payload.sec_opcode = l_sop_cr04h[6*NK*WO +: NK*WO];
@@ -1344,6 +1486,15 @@ module ccv_rcu (
   assign rcu_lane_ops_c06_payload.operand_byp = l_sbyp_cr04h[6*NK*NP*WB +: NK*NP*WB];
   assign lane_rcu_res_c06_credit = k_cr_cr01h[NS + 6];
   assign lane_rcu_res_c06_stall = 1'b0;
+  assign rcu_sfu_ops_c06_valid = l_sfv_cr03h[6];
+  assign rcu_sfu_ops_c06_wake = l_wk_cr02h[0];
+  assign rcu_sfu_ops_c06_payload.sfu_active = p_sfa_cr03h[6];
+  assign rcu_sfu_ops_c06_payload.sfu_subop = l_sfsub_cr04h[6*3 +: 3];
+  assign rcu_sfu_ops_c06_payload.sfu_src_pos = l_sfpos_cr04h[6*2 +: 2];
+  assign rcu_sfu_ops_c06_payload.sfu_src_width = l_sfwid_cr04h[6*2 +: 2];
+  assign rcu_sfu_ops_c06_payload.sfu_operand = l_sfopd_cr04h[6*32 +: 32];
+  assign sfu_rcu_res_c06_credit = k_cr_cr01h[NS + N + 6];
+  assign sfu_rcu_res_c06_stall = 1'b0;
   assign rcu_lane_ops_c07_valid = l_v_cr03h[7];
   assign rcu_lane_ops_c07_wake = l_wk_cr02h[0];
   assign rcu_lane_ops_c07_payload.sec_opcode = l_sop_cr04h[7*NK*WO +: NK*WO];
@@ -1360,6 +1511,15 @@ module ccv_rcu (
   assign rcu_lane_ops_c07_payload.operand_byp = l_sbyp_cr04h[7*NK*NP*WB +: NK*NP*WB];
   assign lane_rcu_res_c07_credit = k_cr_cr01h[NS + 7];
   assign lane_rcu_res_c07_stall = 1'b0;
+  assign rcu_sfu_ops_c07_valid = l_sfv_cr03h[7];
+  assign rcu_sfu_ops_c07_wake = l_wk_cr02h[0];
+  assign rcu_sfu_ops_c07_payload.sfu_active = p_sfa_cr03h[7];
+  assign rcu_sfu_ops_c07_payload.sfu_subop = l_sfsub_cr04h[7*3 +: 3];
+  assign rcu_sfu_ops_c07_payload.sfu_src_pos = l_sfpos_cr04h[7*2 +: 2];
+  assign rcu_sfu_ops_c07_payload.sfu_src_width = l_sfwid_cr04h[7*2 +: 2];
+  assign rcu_sfu_ops_c07_payload.sfu_operand = l_sfopd_cr04h[7*32 +: 32];
+  assign sfu_rcu_res_c07_credit = k_cr_cr01h[NS + N + 7];
+  assign sfu_rcu_res_c07_stall = 1'b0;
   assign rcu_lane_ops_c08_valid = l_v_cr03h[8];
   assign rcu_lane_ops_c08_wake = l_wk_cr02h[1];
   assign rcu_lane_ops_c08_payload.sec_opcode = l_sop_cr04h[8*NK*WO +: NK*WO];
@@ -1376,6 +1536,15 @@ module ccv_rcu (
   assign rcu_lane_ops_c08_payload.operand_byp = l_sbyp_cr04h[8*NK*NP*WB +: NK*NP*WB];
   assign lane_rcu_res_c08_credit = k_cr_cr01h[NS + 8];
   assign lane_rcu_res_c08_stall = 1'b0;
+  assign rcu_sfu_ops_c08_valid = l_sfv_cr03h[8];
+  assign rcu_sfu_ops_c08_wake = l_wk_cr02h[0];
+  assign rcu_sfu_ops_c08_payload.sfu_active = p_sfa_cr03h[8];
+  assign rcu_sfu_ops_c08_payload.sfu_subop = l_sfsub_cr04h[8*3 +: 3];
+  assign rcu_sfu_ops_c08_payload.sfu_src_pos = l_sfpos_cr04h[8*2 +: 2];
+  assign rcu_sfu_ops_c08_payload.sfu_src_width = l_sfwid_cr04h[8*2 +: 2];
+  assign rcu_sfu_ops_c08_payload.sfu_operand = l_sfopd_cr04h[8*32 +: 32];
+  assign sfu_rcu_res_c08_credit = k_cr_cr01h[NS + N + 8];
+  assign sfu_rcu_res_c08_stall = 1'b0;
   assign rcu_lane_ops_c09_valid = l_v_cr03h[9];
   assign rcu_lane_ops_c09_wake = l_wk_cr02h[1];
   assign rcu_lane_ops_c09_payload.sec_opcode = l_sop_cr04h[9*NK*WO +: NK*WO];
@@ -1392,6 +1561,15 @@ module ccv_rcu (
   assign rcu_lane_ops_c09_payload.operand_byp = l_sbyp_cr04h[9*NK*NP*WB +: NK*NP*WB];
   assign lane_rcu_res_c09_credit = k_cr_cr01h[NS + 9];
   assign lane_rcu_res_c09_stall = 1'b0;
+  assign rcu_sfu_ops_c09_valid = l_sfv_cr03h[9];
+  assign rcu_sfu_ops_c09_wake = l_wk_cr02h[0];
+  assign rcu_sfu_ops_c09_payload.sfu_active = p_sfa_cr03h[9];
+  assign rcu_sfu_ops_c09_payload.sfu_subop = l_sfsub_cr04h[9*3 +: 3];
+  assign rcu_sfu_ops_c09_payload.sfu_src_pos = l_sfpos_cr04h[9*2 +: 2];
+  assign rcu_sfu_ops_c09_payload.sfu_src_width = l_sfwid_cr04h[9*2 +: 2];
+  assign rcu_sfu_ops_c09_payload.sfu_operand = l_sfopd_cr04h[9*32 +: 32];
+  assign sfu_rcu_res_c09_credit = k_cr_cr01h[NS + N + 9];
+  assign sfu_rcu_res_c09_stall = 1'b0;
   assign rcu_lane_ops_c10_valid = l_v_cr03h[10];
   assign rcu_lane_ops_c10_wake = l_wk_cr02h[1];
   assign rcu_lane_ops_c10_payload.sec_opcode = l_sop_cr04h[10*NK*WO +: NK*WO];
@@ -1408,6 +1586,15 @@ module ccv_rcu (
   assign rcu_lane_ops_c10_payload.operand_byp = l_sbyp_cr04h[10*NK*NP*WB +: NK*NP*WB];
   assign lane_rcu_res_c10_credit = k_cr_cr01h[NS + 10];
   assign lane_rcu_res_c10_stall = 1'b0;
+  assign rcu_sfu_ops_c10_valid = l_sfv_cr03h[10];
+  assign rcu_sfu_ops_c10_wake = l_wk_cr02h[0];
+  assign rcu_sfu_ops_c10_payload.sfu_active = p_sfa_cr03h[10];
+  assign rcu_sfu_ops_c10_payload.sfu_subop = l_sfsub_cr04h[10*3 +: 3];
+  assign rcu_sfu_ops_c10_payload.sfu_src_pos = l_sfpos_cr04h[10*2 +: 2];
+  assign rcu_sfu_ops_c10_payload.sfu_src_width = l_sfwid_cr04h[10*2 +: 2];
+  assign rcu_sfu_ops_c10_payload.sfu_operand = l_sfopd_cr04h[10*32 +: 32];
+  assign sfu_rcu_res_c10_credit = k_cr_cr01h[NS + N + 10];
+  assign sfu_rcu_res_c10_stall = 1'b0;
   assign rcu_lane_ops_c11_valid = l_v_cr03h[11];
   assign rcu_lane_ops_c11_wake = l_wk_cr02h[1];
   assign rcu_lane_ops_c11_payload.sec_opcode = l_sop_cr04h[11*NK*WO +: NK*WO];
@@ -1424,6 +1611,15 @@ module ccv_rcu (
   assign rcu_lane_ops_c11_payload.operand_byp = l_sbyp_cr04h[11*NK*NP*WB +: NK*NP*WB];
   assign lane_rcu_res_c11_credit = k_cr_cr01h[NS + 11];
   assign lane_rcu_res_c11_stall = 1'b0;
+  assign rcu_sfu_ops_c11_valid = l_sfv_cr03h[11];
+  assign rcu_sfu_ops_c11_wake = l_wk_cr02h[0];
+  assign rcu_sfu_ops_c11_payload.sfu_active = p_sfa_cr03h[11];
+  assign rcu_sfu_ops_c11_payload.sfu_subop = l_sfsub_cr04h[11*3 +: 3];
+  assign rcu_sfu_ops_c11_payload.sfu_src_pos = l_sfpos_cr04h[11*2 +: 2];
+  assign rcu_sfu_ops_c11_payload.sfu_src_width = l_sfwid_cr04h[11*2 +: 2];
+  assign rcu_sfu_ops_c11_payload.sfu_operand = l_sfopd_cr04h[11*32 +: 32];
+  assign sfu_rcu_res_c11_credit = k_cr_cr01h[NS + N + 11];
+  assign sfu_rcu_res_c11_stall = 1'b0;
   assign rcu_lane_ops_c12_valid = l_v_cr03h[12];
   assign rcu_lane_ops_c12_wake = l_wk_cr02h[1];
   assign rcu_lane_ops_c12_payload.sec_opcode = l_sop_cr04h[12*NK*WO +: NK*WO];
@@ -1440,6 +1636,15 @@ module ccv_rcu (
   assign rcu_lane_ops_c12_payload.operand_byp = l_sbyp_cr04h[12*NK*NP*WB +: NK*NP*WB];
   assign lane_rcu_res_c12_credit = k_cr_cr01h[NS + 12];
   assign lane_rcu_res_c12_stall = 1'b0;
+  assign rcu_sfu_ops_c12_valid = l_sfv_cr03h[12];
+  assign rcu_sfu_ops_c12_wake = l_wk_cr02h[0];
+  assign rcu_sfu_ops_c12_payload.sfu_active = p_sfa_cr03h[12];
+  assign rcu_sfu_ops_c12_payload.sfu_subop = l_sfsub_cr04h[12*3 +: 3];
+  assign rcu_sfu_ops_c12_payload.sfu_src_pos = l_sfpos_cr04h[12*2 +: 2];
+  assign rcu_sfu_ops_c12_payload.sfu_src_width = l_sfwid_cr04h[12*2 +: 2];
+  assign rcu_sfu_ops_c12_payload.sfu_operand = l_sfopd_cr04h[12*32 +: 32];
+  assign sfu_rcu_res_c12_credit = k_cr_cr01h[NS + N + 12];
+  assign sfu_rcu_res_c12_stall = 1'b0;
   assign rcu_lane_ops_c13_valid = l_v_cr03h[13];
   assign rcu_lane_ops_c13_wake = l_wk_cr02h[1];
   assign rcu_lane_ops_c13_payload.sec_opcode = l_sop_cr04h[13*NK*WO +: NK*WO];
@@ -1456,6 +1661,15 @@ module ccv_rcu (
   assign rcu_lane_ops_c13_payload.operand_byp = l_sbyp_cr04h[13*NK*NP*WB +: NK*NP*WB];
   assign lane_rcu_res_c13_credit = k_cr_cr01h[NS + 13];
   assign lane_rcu_res_c13_stall = 1'b0;
+  assign rcu_sfu_ops_c13_valid = l_sfv_cr03h[13];
+  assign rcu_sfu_ops_c13_wake = l_wk_cr02h[0];
+  assign rcu_sfu_ops_c13_payload.sfu_active = p_sfa_cr03h[13];
+  assign rcu_sfu_ops_c13_payload.sfu_subop = l_sfsub_cr04h[13*3 +: 3];
+  assign rcu_sfu_ops_c13_payload.sfu_src_pos = l_sfpos_cr04h[13*2 +: 2];
+  assign rcu_sfu_ops_c13_payload.sfu_src_width = l_sfwid_cr04h[13*2 +: 2];
+  assign rcu_sfu_ops_c13_payload.sfu_operand = l_sfopd_cr04h[13*32 +: 32];
+  assign sfu_rcu_res_c13_credit = k_cr_cr01h[NS + N + 13];
+  assign sfu_rcu_res_c13_stall = 1'b0;
   assign rcu_lane_ops_c14_valid = l_v_cr03h[14];
   assign rcu_lane_ops_c14_wake = l_wk_cr02h[1];
   assign rcu_lane_ops_c14_payload.sec_opcode = l_sop_cr04h[14*NK*WO +: NK*WO];
@@ -1472,6 +1686,15 @@ module ccv_rcu (
   assign rcu_lane_ops_c14_payload.operand_byp = l_sbyp_cr04h[14*NK*NP*WB +: NK*NP*WB];
   assign lane_rcu_res_c14_credit = k_cr_cr01h[NS + 14];
   assign lane_rcu_res_c14_stall = 1'b0;
+  assign rcu_sfu_ops_c14_valid = l_sfv_cr03h[14];
+  assign rcu_sfu_ops_c14_wake = l_wk_cr02h[0];
+  assign rcu_sfu_ops_c14_payload.sfu_active = p_sfa_cr03h[14];
+  assign rcu_sfu_ops_c14_payload.sfu_subop = l_sfsub_cr04h[14*3 +: 3];
+  assign rcu_sfu_ops_c14_payload.sfu_src_pos = l_sfpos_cr04h[14*2 +: 2];
+  assign rcu_sfu_ops_c14_payload.sfu_src_width = l_sfwid_cr04h[14*2 +: 2];
+  assign rcu_sfu_ops_c14_payload.sfu_operand = l_sfopd_cr04h[14*32 +: 32];
+  assign sfu_rcu_res_c14_credit = k_cr_cr01h[NS + N + 14];
+  assign sfu_rcu_res_c14_stall = 1'b0;
   assign rcu_lane_ops_c15_valid = l_v_cr03h[15];
   assign rcu_lane_ops_c15_wake = l_wk_cr02h[1];
   assign rcu_lane_ops_c15_payload.sec_opcode = l_sop_cr04h[15*NK*WO +: NK*WO];
@@ -1488,6 +1711,15 @@ module ccv_rcu (
   assign rcu_lane_ops_c15_payload.operand_byp = l_sbyp_cr04h[15*NK*NP*WB +: NK*NP*WB];
   assign lane_rcu_res_c15_credit = k_cr_cr01h[NS + 15];
   assign lane_rcu_res_c15_stall = 1'b0;
+  assign rcu_sfu_ops_c15_valid = l_sfv_cr03h[15];
+  assign rcu_sfu_ops_c15_wake = l_wk_cr02h[0];
+  assign rcu_sfu_ops_c15_payload.sfu_active = p_sfa_cr03h[15];
+  assign rcu_sfu_ops_c15_payload.sfu_subop = l_sfsub_cr04h[15*3 +: 3];
+  assign rcu_sfu_ops_c15_payload.sfu_src_pos = l_sfpos_cr04h[15*2 +: 2];
+  assign rcu_sfu_ops_c15_payload.sfu_src_width = l_sfwid_cr04h[15*2 +: 2];
+  assign rcu_sfu_ops_c15_payload.sfu_operand = l_sfopd_cr04h[15*32 +: 32];
+  assign sfu_rcu_res_c15_credit = k_cr_cr01h[NS + N + 15];
+  assign sfu_rcu_res_c15_stall = 1'b0;
   assign rcu_lane_ops_c16_valid = l_v_cr03h[16];
   assign rcu_lane_ops_c16_wake = l_wk_cr02h[2];
   assign rcu_lane_ops_c16_payload.sec_opcode = l_sop_cr04h[16*NK*WO +: NK*WO];
@@ -1504,6 +1736,15 @@ module ccv_rcu (
   assign rcu_lane_ops_c16_payload.operand_byp = l_sbyp_cr04h[16*NK*NP*WB +: NK*NP*WB];
   assign lane_rcu_res_c16_credit = k_cr_cr01h[NS + 16];
   assign lane_rcu_res_c16_stall = 1'b0;
+  assign rcu_sfu_ops_c16_valid = l_sfv_cr03h[16];
+  assign rcu_sfu_ops_c16_wake = l_wk_cr02h[0];
+  assign rcu_sfu_ops_c16_payload.sfu_active = p_sfa_cr03h[16];
+  assign rcu_sfu_ops_c16_payload.sfu_subop = l_sfsub_cr04h[16*3 +: 3];
+  assign rcu_sfu_ops_c16_payload.sfu_src_pos = l_sfpos_cr04h[16*2 +: 2];
+  assign rcu_sfu_ops_c16_payload.sfu_src_width = l_sfwid_cr04h[16*2 +: 2];
+  assign rcu_sfu_ops_c16_payload.sfu_operand = l_sfopd_cr04h[16*32 +: 32];
+  assign sfu_rcu_res_c16_credit = k_cr_cr01h[NS + N + 16];
+  assign sfu_rcu_res_c16_stall = 1'b0;
   assign rcu_lane_ops_c17_valid = l_v_cr03h[17];
   assign rcu_lane_ops_c17_wake = l_wk_cr02h[2];
   assign rcu_lane_ops_c17_payload.sec_opcode = l_sop_cr04h[17*NK*WO +: NK*WO];
@@ -1520,6 +1761,15 @@ module ccv_rcu (
   assign rcu_lane_ops_c17_payload.operand_byp = l_sbyp_cr04h[17*NK*NP*WB +: NK*NP*WB];
   assign lane_rcu_res_c17_credit = k_cr_cr01h[NS + 17];
   assign lane_rcu_res_c17_stall = 1'b0;
+  assign rcu_sfu_ops_c17_valid = l_sfv_cr03h[17];
+  assign rcu_sfu_ops_c17_wake = l_wk_cr02h[0];
+  assign rcu_sfu_ops_c17_payload.sfu_active = p_sfa_cr03h[17];
+  assign rcu_sfu_ops_c17_payload.sfu_subop = l_sfsub_cr04h[17*3 +: 3];
+  assign rcu_sfu_ops_c17_payload.sfu_src_pos = l_sfpos_cr04h[17*2 +: 2];
+  assign rcu_sfu_ops_c17_payload.sfu_src_width = l_sfwid_cr04h[17*2 +: 2];
+  assign rcu_sfu_ops_c17_payload.sfu_operand = l_sfopd_cr04h[17*32 +: 32];
+  assign sfu_rcu_res_c17_credit = k_cr_cr01h[NS + N + 17];
+  assign sfu_rcu_res_c17_stall = 1'b0;
   assign rcu_lane_ops_c18_valid = l_v_cr03h[18];
   assign rcu_lane_ops_c18_wake = l_wk_cr02h[2];
   assign rcu_lane_ops_c18_payload.sec_opcode = l_sop_cr04h[18*NK*WO +: NK*WO];
@@ -1536,6 +1786,15 @@ module ccv_rcu (
   assign rcu_lane_ops_c18_payload.operand_byp = l_sbyp_cr04h[18*NK*NP*WB +: NK*NP*WB];
   assign lane_rcu_res_c18_credit = k_cr_cr01h[NS + 18];
   assign lane_rcu_res_c18_stall = 1'b0;
+  assign rcu_sfu_ops_c18_valid = l_sfv_cr03h[18];
+  assign rcu_sfu_ops_c18_wake = l_wk_cr02h[0];
+  assign rcu_sfu_ops_c18_payload.sfu_active = p_sfa_cr03h[18];
+  assign rcu_sfu_ops_c18_payload.sfu_subop = l_sfsub_cr04h[18*3 +: 3];
+  assign rcu_sfu_ops_c18_payload.sfu_src_pos = l_sfpos_cr04h[18*2 +: 2];
+  assign rcu_sfu_ops_c18_payload.sfu_src_width = l_sfwid_cr04h[18*2 +: 2];
+  assign rcu_sfu_ops_c18_payload.sfu_operand = l_sfopd_cr04h[18*32 +: 32];
+  assign sfu_rcu_res_c18_credit = k_cr_cr01h[NS + N + 18];
+  assign sfu_rcu_res_c18_stall = 1'b0;
   assign rcu_lane_ops_c19_valid = l_v_cr03h[19];
   assign rcu_lane_ops_c19_wake = l_wk_cr02h[2];
   assign rcu_lane_ops_c19_payload.sec_opcode = l_sop_cr04h[19*NK*WO +: NK*WO];
@@ -1552,6 +1811,15 @@ module ccv_rcu (
   assign rcu_lane_ops_c19_payload.operand_byp = l_sbyp_cr04h[19*NK*NP*WB +: NK*NP*WB];
   assign lane_rcu_res_c19_credit = k_cr_cr01h[NS + 19];
   assign lane_rcu_res_c19_stall = 1'b0;
+  assign rcu_sfu_ops_c19_valid = l_sfv_cr03h[19];
+  assign rcu_sfu_ops_c19_wake = l_wk_cr02h[0];
+  assign rcu_sfu_ops_c19_payload.sfu_active = p_sfa_cr03h[19];
+  assign rcu_sfu_ops_c19_payload.sfu_subop = l_sfsub_cr04h[19*3 +: 3];
+  assign rcu_sfu_ops_c19_payload.sfu_src_pos = l_sfpos_cr04h[19*2 +: 2];
+  assign rcu_sfu_ops_c19_payload.sfu_src_width = l_sfwid_cr04h[19*2 +: 2];
+  assign rcu_sfu_ops_c19_payload.sfu_operand = l_sfopd_cr04h[19*32 +: 32];
+  assign sfu_rcu_res_c19_credit = k_cr_cr01h[NS + N + 19];
+  assign sfu_rcu_res_c19_stall = 1'b0;
   assign rcu_lane_ops_c20_valid = l_v_cr03h[20];
   assign rcu_lane_ops_c20_wake = l_wk_cr02h[2];
   assign rcu_lane_ops_c20_payload.sec_opcode = l_sop_cr04h[20*NK*WO +: NK*WO];
@@ -1568,6 +1836,15 @@ module ccv_rcu (
   assign rcu_lane_ops_c20_payload.operand_byp = l_sbyp_cr04h[20*NK*NP*WB +: NK*NP*WB];
   assign lane_rcu_res_c20_credit = k_cr_cr01h[NS + 20];
   assign lane_rcu_res_c20_stall = 1'b0;
+  assign rcu_sfu_ops_c20_valid = l_sfv_cr03h[20];
+  assign rcu_sfu_ops_c20_wake = l_wk_cr02h[0];
+  assign rcu_sfu_ops_c20_payload.sfu_active = p_sfa_cr03h[20];
+  assign rcu_sfu_ops_c20_payload.sfu_subop = l_sfsub_cr04h[20*3 +: 3];
+  assign rcu_sfu_ops_c20_payload.sfu_src_pos = l_sfpos_cr04h[20*2 +: 2];
+  assign rcu_sfu_ops_c20_payload.sfu_src_width = l_sfwid_cr04h[20*2 +: 2];
+  assign rcu_sfu_ops_c20_payload.sfu_operand = l_sfopd_cr04h[20*32 +: 32];
+  assign sfu_rcu_res_c20_credit = k_cr_cr01h[NS + N + 20];
+  assign sfu_rcu_res_c20_stall = 1'b0;
   assign rcu_lane_ops_c21_valid = l_v_cr03h[21];
   assign rcu_lane_ops_c21_wake = l_wk_cr02h[2];
   assign rcu_lane_ops_c21_payload.sec_opcode = l_sop_cr04h[21*NK*WO +: NK*WO];
@@ -1584,6 +1861,15 @@ module ccv_rcu (
   assign rcu_lane_ops_c21_payload.operand_byp = l_sbyp_cr04h[21*NK*NP*WB +: NK*NP*WB];
   assign lane_rcu_res_c21_credit = k_cr_cr01h[NS + 21];
   assign lane_rcu_res_c21_stall = 1'b0;
+  assign rcu_sfu_ops_c21_valid = l_sfv_cr03h[21];
+  assign rcu_sfu_ops_c21_wake = l_wk_cr02h[0];
+  assign rcu_sfu_ops_c21_payload.sfu_active = p_sfa_cr03h[21];
+  assign rcu_sfu_ops_c21_payload.sfu_subop = l_sfsub_cr04h[21*3 +: 3];
+  assign rcu_sfu_ops_c21_payload.sfu_src_pos = l_sfpos_cr04h[21*2 +: 2];
+  assign rcu_sfu_ops_c21_payload.sfu_src_width = l_sfwid_cr04h[21*2 +: 2];
+  assign rcu_sfu_ops_c21_payload.sfu_operand = l_sfopd_cr04h[21*32 +: 32];
+  assign sfu_rcu_res_c21_credit = k_cr_cr01h[NS + N + 21];
+  assign sfu_rcu_res_c21_stall = 1'b0;
   assign rcu_lane_ops_c22_valid = l_v_cr03h[22];
   assign rcu_lane_ops_c22_wake = l_wk_cr02h[2];
   assign rcu_lane_ops_c22_payload.sec_opcode = l_sop_cr04h[22*NK*WO +: NK*WO];
@@ -1600,6 +1886,15 @@ module ccv_rcu (
   assign rcu_lane_ops_c22_payload.operand_byp = l_sbyp_cr04h[22*NK*NP*WB +: NK*NP*WB];
   assign lane_rcu_res_c22_credit = k_cr_cr01h[NS + 22];
   assign lane_rcu_res_c22_stall = 1'b0;
+  assign rcu_sfu_ops_c22_valid = l_sfv_cr03h[22];
+  assign rcu_sfu_ops_c22_wake = l_wk_cr02h[0];
+  assign rcu_sfu_ops_c22_payload.sfu_active = p_sfa_cr03h[22];
+  assign rcu_sfu_ops_c22_payload.sfu_subop = l_sfsub_cr04h[22*3 +: 3];
+  assign rcu_sfu_ops_c22_payload.sfu_src_pos = l_sfpos_cr04h[22*2 +: 2];
+  assign rcu_sfu_ops_c22_payload.sfu_src_width = l_sfwid_cr04h[22*2 +: 2];
+  assign rcu_sfu_ops_c22_payload.sfu_operand = l_sfopd_cr04h[22*32 +: 32];
+  assign sfu_rcu_res_c22_credit = k_cr_cr01h[NS + N + 22];
+  assign sfu_rcu_res_c22_stall = 1'b0;
   assign rcu_lane_ops_c23_valid = l_v_cr03h[23];
   assign rcu_lane_ops_c23_wake = l_wk_cr02h[2];
   assign rcu_lane_ops_c23_payload.sec_opcode = l_sop_cr04h[23*NK*WO +: NK*WO];
@@ -1616,6 +1911,15 @@ module ccv_rcu (
   assign rcu_lane_ops_c23_payload.operand_byp = l_sbyp_cr04h[23*NK*NP*WB +: NK*NP*WB];
   assign lane_rcu_res_c23_credit = k_cr_cr01h[NS + 23];
   assign lane_rcu_res_c23_stall = 1'b0;
+  assign rcu_sfu_ops_c23_valid = l_sfv_cr03h[23];
+  assign rcu_sfu_ops_c23_wake = l_wk_cr02h[0];
+  assign rcu_sfu_ops_c23_payload.sfu_active = p_sfa_cr03h[23];
+  assign rcu_sfu_ops_c23_payload.sfu_subop = l_sfsub_cr04h[23*3 +: 3];
+  assign rcu_sfu_ops_c23_payload.sfu_src_pos = l_sfpos_cr04h[23*2 +: 2];
+  assign rcu_sfu_ops_c23_payload.sfu_src_width = l_sfwid_cr04h[23*2 +: 2];
+  assign rcu_sfu_ops_c23_payload.sfu_operand = l_sfopd_cr04h[23*32 +: 32];
+  assign sfu_rcu_res_c23_credit = k_cr_cr01h[NS + N + 23];
+  assign sfu_rcu_res_c23_stall = 1'b0;
   assign rcu_lane_ops_c24_valid = l_v_cr03h[24];
   assign rcu_lane_ops_c24_wake = l_wk_cr02h[3];
   assign rcu_lane_ops_c24_payload.sec_opcode = l_sop_cr04h[24*NK*WO +: NK*WO];
@@ -1632,6 +1936,15 @@ module ccv_rcu (
   assign rcu_lane_ops_c24_payload.operand_byp = l_sbyp_cr04h[24*NK*NP*WB +: NK*NP*WB];
   assign lane_rcu_res_c24_credit = k_cr_cr01h[NS + 24];
   assign lane_rcu_res_c24_stall = 1'b0;
+  assign rcu_sfu_ops_c24_valid = l_sfv_cr03h[24];
+  assign rcu_sfu_ops_c24_wake = l_wk_cr02h[0];
+  assign rcu_sfu_ops_c24_payload.sfu_active = p_sfa_cr03h[24];
+  assign rcu_sfu_ops_c24_payload.sfu_subop = l_sfsub_cr04h[24*3 +: 3];
+  assign rcu_sfu_ops_c24_payload.sfu_src_pos = l_sfpos_cr04h[24*2 +: 2];
+  assign rcu_sfu_ops_c24_payload.sfu_src_width = l_sfwid_cr04h[24*2 +: 2];
+  assign rcu_sfu_ops_c24_payload.sfu_operand = l_sfopd_cr04h[24*32 +: 32];
+  assign sfu_rcu_res_c24_credit = k_cr_cr01h[NS + N + 24];
+  assign sfu_rcu_res_c24_stall = 1'b0;
   assign rcu_lane_ops_c25_valid = l_v_cr03h[25];
   assign rcu_lane_ops_c25_wake = l_wk_cr02h[3];
   assign rcu_lane_ops_c25_payload.sec_opcode = l_sop_cr04h[25*NK*WO +: NK*WO];
@@ -1648,6 +1961,15 @@ module ccv_rcu (
   assign rcu_lane_ops_c25_payload.operand_byp = l_sbyp_cr04h[25*NK*NP*WB +: NK*NP*WB];
   assign lane_rcu_res_c25_credit = k_cr_cr01h[NS + 25];
   assign lane_rcu_res_c25_stall = 1'b0;
+  assign rcu_sfu_ops_c25_valid = l_sfv_cr03h[25];
+  assign rcu_sfu_ops_c25_wake = l_wk_cr02h[0];
+  assign rcu_sfu_ops_c25_payload.sfu_active = p_sfa_cr03h[25];
+  assign rcu_sfu_ops_c25_payload.sfu_subop = l_sfsub_cr04h[25*3 +: 3];
+  assign rcu_sfu_ops_c25_payload.sfu_src_pos = l_sfpos_cr04h[25*2 +: 2];
+  assign rcu_sfu_ops_c25_payload.sfu_src_width = l_sfwid_cr04h[25*2 +: 2];
+  assign rcu_sfu_ops_c25_payload.sfu_operand = l_sfopd_cr04h[25*32 +: 32];
+  assign sfu_rcu_res_c25_credit = k_cr_cr01h[NS + N + 25];
+  assign sfu_rcu_res_c25_stall = 1'b0;
   assign rcu_lane_ops_c26_valid = l_v_cr03h[26];
   assign rcu_lane_ops_c26_wake = l_wk_cr02h[3];
   assign rcu_lane_ops_c26_payload.sec_opcode = l_sop_cr04h[26*NK*WO +: NK*WO];
@@ -1664,6 +1986,15 @@ module ccv_rcu (
   assign rcu_lane_ops_c26_payload.operand_byp = l_sbyp_cr04h[26*NK*NP*WB +: NK*NP*WB];
   assign lane_rcu_res_c26_credit = k_cr_cr01h[NS + 26];
   assign lane_rcu_res_c26_stall = 1'b0;
+  assign rcu_sfu_ops_c26_valid = l_sfv_cr03h[26];
+  assign rcu_sfu_ops_c26_wake = l_wk_cr02h[0];
+  assign rcu_sfu_ops_c26_payload.sfu_active = p_sfa_cr03h[26];
+  assign rcu_sfu_ops_c26_payload.sfu_subop = l_sfsub_cr04h[26*3 +: 3];
+  assign rcu_sfu_ops_c26_payload.sfu_src_pos = l_sfpos_cr04h[26*2 +: 2];
+  assign rcu_sfu_ops_c26_payload.sfu_src_width = l_sfwid_cr04h[26*2 +: 2];
+  assign rcu_sfu_ops_c26_payload.sfu_operand = l_sfopd_cr04h[26*32 +: 32];
+  assign sfu_rcu_res_c26_credit = k_cr_cr01h[NS + N + 26];
+  assign sfu_rcu_res_c26_stall = 1'b0;
   assign rcu_lane_ops_c27_valid = l_v_cr03h[27];
   assign rcu_lane_ops_c27_wake = l_wk_cr02h[3];
   assign rcu_lane_ops_c27_payload.sec_opcode = l_sop_cr04h[27*NK*WO +: NK*WO];
@@ -1680,6 +2011,15 @@ module ccv_rcu (
   assign rcu_lane_ops_c27_payload.operand_byp = l_sbyp_cr04h[27*NK*NP*WB +: NK*NP*WB];
   assign lane_rcu_res_c27_credit = k_cr_cr01h[NS + 27];
   assign lane_rcu_res_c27_stall = 1'b0;
+  assign rcu_sfu_ops_c27_valid = l_sfv_cr03h[27];
+  assign rcu_sfu_ops_c27_wake = l_wk_cr02h[0];
+  assign rcu_sfu_ops_c27_payload.sfu_active = p_sfa_cr03h[27];
+  assign rcu_sfu_ops_c27_payload.sfu_subop = l_sfsub_cr04h[27*3 +: 3];
+  assign rcu_sfu_ops_c27_payload.sfu_src_pos = l_sfpos_cr04h[27*2 +: 2];
+  assign rcu_sfu_ops_c27_payload.sfu_src_width = l_sfwid_cr04h[27*2 +: 2];
+  assign rcu_sfu_ops_c27_payload.sfu_operand = l_sfopd_cr04h[27*32 +: 32];
+  assign sfu_rcu_res_c27_credit = k_cr_cr01h[NS + N + 27];
+  assign sfu_rcu_res_c27_stall = 1'b0;
   assign rcu_lane_ops_c28_valid = l_v_cr03h[28];
   assign rcu_lane_ops_c28_wake = l_wk_cr02h[3];
   assign rcu_lane_ops_c28_payload.sec_opcode = l_sop_cr04h[28*NK*WO +: NK*WO];
@@ -1696,6 +2036,15 @@ module ccv_rcu (
   assign rcu_lane_ops_c28_payload.operand_byp = l_sbyp_cr04h[28*NK*NP*WB +: NK*NP*WB];
   assign lane_rcu_res_c28_credit = k_cr_cr01h[NS + 28];
   assign lane_rcu_res_c28_stall = 1'b0;
+  assign rcu_sfu_ops_c28_valid = l_sfv_cr03h[28];
+  assign rcu_sfu_ops_c28_wake = l_wk_cr02h[0];
+  assign rcu_sfu_ops_c28_payload.sfu_active = p_sfa_cr03h[28];
+  assign rcu_sfu_ops_c28_payload.sfu_subop = l_sfsub_cr04h[28*3 +: 3];
+  assign rcu_sfu_ops_c28_payload.sfu_src_pos = l_sfpos_cr04h[28*2 +: 2];
+  assign rcu_sfu_ops_c28_payload.sfu_src_width = l_sfwid_cr04h[28*2 +: 2];
+  assign rcu_sfu_ops_c28_payload.sfu_operand = l_sfopd_cr04h[28*32 +: 32];
+  assign sfu_rcu_res_c28_credit = k_cr_cr01h[NS + N + 28];
+  assign sfu_rcu_res_c28_stall = 1'b0;
   assign rcu_lane_ops_c29_valid = l_v_cr03h[29];
   assign rcu_lane_ops_c29_wake = l_wk_cr02h[3];
   assign rcu_lane_ops_c29_payload.sec_opcode = l_sop_cr04h[29*NK*WO +: NK*WO];
@@ -1712,6 +2061,15 @@ module ccv_rcu (
   assign rcu_lane_ops_c29_payload.operand_byp = l_sbyp_cr04h[29*NK*NP*WB +: NK*NP*WB];
   assign lane_rcu_res_c29_credit = k_cr_cr01h[NS + 29];
   assign lane_rcu_res_c29_stall = 1'b0;
+  assign rcu_sfu_ops_c29_valid = l_sfv_cr03h[29];
+  assign rcu_sfu_ops_c29_wake = l_wk_cr02h[0];
+  assign rcu_sfu_ops_c29_payload.sfu_active = p_sfa_cr03h[29];
+  assign rcu_sfu_ops_c29_payload.sfu_subop = l_sfsub_cr04h[29*3 +: 3];
+  assign rcu_sfu_ops_c29_payload.sfu_src_pos = l_sfpos_cr04h[29*2 +: 2];
+  assign rcu_sfu_ops_c29_payload.sfu_src_width = l_sfwid_cr04h[29*2 +: 2];
+  assign rcu_sfu_ops_c29_payload.sfu_operand = l_sfopd_cr04h[29*32 +: 32];
+  assign sfu_rcu_res_c29_credit = k_cr_cr01h[NS + N + 29];
+  assign sfu_rcu_res_c29_stall = 1'b0;
   assign rcu_lane_ops_c30_valid = l_v_cr03h[30];
   assign rcu_lane_ops_c30_wake = l_wk_cr02h[3];
   assign rcu_lane_ops_c30_payload.sec_opcode = l_sop_cr04h[30*NK*WO +: NK*WO];
@@ -1728,6 +2086,15 @@ module ccv_rcu (
   assign rcu_lane_ops_c30_payload.operand_byp = l_sbyp_cr04h[30*NK*NP*WB +: NK*NP*WB];
   assign lane_rcu_res_c30_credit = k_cr_cr01h[NS + 30];
   assign lane_rcu_res_c30_stall = 1'b0;
+  assign rcu_sfu_ops_c30_valid = l_sfv_cr03h[30];
+  assign rcu_sfu_ops_c30_wake = l_wk_cr02h[0];
+  assign rcu_sfu_ops_c30_payload.sfu_active = p_sfa_cr03h[30];
+  assign rcu_sfu_ops_c30_payload.sfu_subop = l_sfsub_cr04h[30*3 +: 3];
+  assign rcu_sfu_ops_c30_payload.sfu_src_pos = l_sfpos_cr04h[30*2 +: 2];
+  assign rcu_sfu_ops_c30_payload.sfu_src_width = l_sfwid_cr04h[30*2 +: 2];
+  assign rcu_sfu_ops_c30_payload.sfu_operand = l_sfopd_cr04h[30*32 +: 32];
+  assign sfu_rcu_res_c30_credit = k_cr_cr01h[NS + N + 30];
+  assign sfu_rcu_res_c30_stall = 1'b0;
   assign rcu_lane_ops_c31_valid = l_v_cr03h[31];
   assign rcu_lane_ops_c31_wake = l_wk_cr02h[3];
   assign rcu_lane_ops_c31_payload.sec_opcode = l_sop_cr04h[31*NK*WO +: NK*WO];
@@ -1744,6 +2111,15 @@ module ccv_rcu (
   assign rcu_lane_ops_c31_payload.operand_byp = l_sbyp_cr04h[31*NK*NP*WB +: NK*NP*WB];
   assign lane_rcu_res_c31_credit = k_cr_cr01h[NS + 31];
   assign lane_rcu_res_c31_stall = 1'b0;
+  assign rcu_sfu_ops_c31_valid = l_sfv_cr03h[31];
+  assign rcu_sfu_ops_c31_wake = l_wk_cr02h[0];
+  assign rcu_sfu_ops_c31_payload.sfu_active = p_sfa_cr03h[31];
+  assign rcu_sfu_ops_c31_payload.sfu_subop = l_sfsub_cr04h[31*3 +: 3];
+  assign rcu_sfu_ops_c31_payload.sfu_src_pos = l_sfpos_cr04h[31*2 +: 2];
+  assign rcu_sfu_ops_c31_payload.sfu_src_width = l_sfwid_cr04h[31*2 +: 2];
+  assign rcu_sfu_ops_c31_payload.sfu_operand = l_sfopd_cr04h[31*32 +: 32];
+  assign sfu_rcu_res_c31_credit = k_cr_cr01h[NS + N + 31];
+  assign sfu_rcu_res_c31_stall = 1'b0;
   assign rcu_ooe_done_s0_valid = l_dnv_cr08h[0];
   assign rcu_ooe_done_s0_payload.rob_tag = l_dntag_cr09h[0*WT +: WT];
   assign rcu_ooe_done_s0_payload.done_row = l_dnrow_cr09h[0*2 +: 2];
@@ -1830,37 +2206,69 @@ module ccv_rcu (
   assign miu_rcu_data_s3_stall = 1'b0;
 `ifdef CCV_TRACE
   assign rcu_lane_ops_c00_tid = '0;
+  assign rcu_sfu_ops_c00_tid = '0;
   assign rcu_lane_ops_c01_tid = '0;
+  assign rcu_sfu_ops_c01_tid = '0;
   assign rcu_lane_ops_c02_tid = '0;
+  assign rcu_sfu_ops_c02_tid = '0;
   assign rcu_lane_ops_c03_tid = '0;
+  assign rcu_sfu_ops_c03_tid = '0;
   assign rcu_lane_ops_c04_tid = '0;
+  assign rcu_sfu_ops_c04_tid = '0;
   assign rcu_lane_ops_c05_tid = '0;
+  assign rcu_sfu_ops_c05_tid = '0;
   assign rcu_lane_ops_c06_tid = '0;
+  assign rcu_sfu_ops_c06_tid = '0;
   assign rcu_lane_ops_c07_tid = '0;
+  assign rcu_sfu_ops_c07_tid = '0;
   assign rcu_lane_ops_c08_tid = '0;
+  assign rcu_sfu_ops_c08_tid = '0;
   assign rcu_lane_ops_c09_tid = '0;
+  assign rcu_sfu_ops_c09_tid = '0;
   assign rcu_lane_ops_c10_tid = '0;
+  assign rcu_sfu_ops_c10_tid = '0;
   assign rcu_lane_ops_c11_tid = '0;
+  assign rcu_sfu_ops_c11_tid = '0;
   assign rcu_lane_ops_c12_tid = '0;
+  assign rcu_sfu_ops_c12_tid = '0;
   assign rcu_lane_ops_c13_tid = '0;
+  assign rcu_sfu_ops_c13_tid = '0;
   assign rcu_lane_ops_c14_tid = '0;
+  assign rcu_sfu_ops_c14_tid = '0;
   assign rcu_lane_ops_c15_tid = '0;
+  assign rcu_sfu_ops_c15_tid = '0;
   assign rcu_lane_ops_c16_tid = '0;
+  assign rcu_sfu_ops_c16_tid = '0;
   assign rcu_lane_ops_c17_tid = '0;
+  assign rcu_sfu_ops_c17_tid = '0;
   assign rcu_lane_ops_c18_tid = '0;
+  assign rcu_sfu_ops_c18_tid = '0;
   assign rcu_lane_ops_c19_tid = '0;
+  assign rcu_sfu_ops_c19_tid = '0;
   assign rcu_lane_ops_c20_tid = '0;
+  assign rcu_sfu_ops_c20_tid = '0;
   assign rcu_lane_ops_c21_tid = '0;
+  assign rcu_sfu_ops_c21_tid = '0;
   assign rcu_lane_ops_c22_tid = '0;
+  assign rcu_sfu_ops_c22_tid = '0;
   assign rcu_lane_ops_c23_tid = '0;
+  assign rcu_sfu_ops_c23_tid = '0;
   assign rcu_lane_ops_c24_tid = '0;
+  assign rcu_sfu_ops_c24_tid = '0;
   assign rcu_lane_ops_c25_tid = '0;
+  assign rcu_sfu_ops_c25_tid = '0;
   assign rcu_lane_ops_c26_tid = '0;
+  assign rcu_sfu_ops_c26_tid = '0;
   assign rcu_lane_ops_c27_tid = '0;
+  assign rcu_sfu_ops_c27_tid = '0;
   assign rcu_lane_ops_c28_tid = '0;
+  assign rcu_sfu_ops_c28_tid = '0;
   assign rcu_lane_ops_c29_tid = '0;
+  assign rcu_sfu_ops_c29_tid = '0;
   assign rcu_lane_ops_c30_tid = '0;
+  assign rcu_sfu_ops_c30_tid = '0;
   assign rcu_lane_ops_c31_tid = '0;
+  assign rcu_sfu_ops_c31_tid = '0;
   assign rcu_ooe_done_s0_tid = '0;
   assign rcu_ooe_done_s1_tid = '0;
   assign rcu_ooe_done_s2_tid = '0;

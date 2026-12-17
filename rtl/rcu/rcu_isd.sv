@@ -48,7 +48,7 @@ module rcu_isd #(
   parameter  int LS = 0,                                     // an S slot (S0-S3): the lanes' copies too
   localparam int OW = rcu_dec_pkg::OPC_W,                    // 9
   localparam int WR = ccv_prov_pkg::CCV_P_W_PHYS_REG,        // 8
-  localparam int CW = rcu_dec_pkg::CLS_W,                    // 27
+  localparam int CW = rcu_dec_pkg::CLS_W,                    // 30
   localparam int XW = 2 + (LS != 0 ? 2*WR + WR + 2 + 6 + WR : 0)  // the lead copies: 2, or 42 on S0-S3
 ) (
   input  logic          rcu_core_clk,
@@ -67,8 +67,10 @@ module rcu_isd #(
 
   localparam logic [WR-1:0] ZROW = WR'(ccv_prov_pkg::CCV_P_PHYS_ZERO);
 
-  wire cls_en_cr01h = iv_cr01h;
-  wire pc_cr01h = lpwe_cr01h && ldst_cr01h == ZROW;
+  logic cls_en_cr01h;
+  assign cls_en_cr01h = iv_cr01h;
+  logic pc_cr01h;
+  assign pc_cr01h = lpwe_cr01h && ldst_cr01h == ZROW;
   always_ff @(posedge rcu_core_clk) begin
     if (cls_en_cr01h) begin
       cls_cr02h <= rcu_dec_pkg::rcu_cls_a1(lop_cr01h, ldrw_cr01h, pc_cr01h);

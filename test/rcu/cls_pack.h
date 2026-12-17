@@ -21,7 +21,7 @@ struct Field { const char *name; unsigned w; };
 inline constexpr Field kFields[] = {{"UNIT", 3},  {"RK", 5},   {"MK", 3},    {"GUARDED", 1},
                                     {"PDATA", 1}, {"GDST", 1}, {"ISLOT", 2}, {"IMMU", 1},
                                     {"IREG", 1},  {"READS", 3}, {"BSRC", 2}, {"XSRC", 2},
-                                    {"DSRC", 2}};
+                                    {"DSRC", 2},  {"SUBOP", 3}};
 inline constexpr unsigned kNone = 7;   // UNIT of an opcode with no class (or an atomic on no step)
 inline constexpr unsigned kOpcW = 9;
 
@@ -36,7 +36,7 @@ inline unsigned src2(int s) { return s < 0 ? 3u : unsigned(s); }
 inline uint64_t pack(const R::OpClass &oc) {
   const unsigned v[] = {unsigned(oc.unit), unsigned(oc.rk), unsigned(oc.mk), oc.guarded, oc.pdata,
                         oc.gdst, src2(oc.imm_slot), oc.imm_used, oc.ireg, oc.reads & 7u,
-                        src2(oc.base_src), src2(oc.index_src), src2(oc.data_src)};
+                        src2(oc.base_src), src2(oc.index_src), src2(oc.data_src), oc.subop};
   uint64_t r = 0;
   unsigned at = 0, i = 0;
   for (const Field &f : kFields) {

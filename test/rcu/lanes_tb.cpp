@@ -39,7 +39,6 @@
 #include <map>
 #include <memory>
 #include <random>
-#include <set>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -50,6 +49,9 @@
 
 #ifndef LN_COPIES
 #define LN_COPIES 32
+#endif
+#ifndef LN_FULL_ROW
+#define LN_FULL_ROW 1   // rcu_lanes' FULL_ROW: 0, LW writes secmask(dst) alone (RA-236)
 #endif
 
 namespace {
@@ -96,7 +98,7 @@ struct Op {
   unsigned lsec = 0, lsrc = 0;
   bool limm = false, lmrg = false;
   bool gdst = false, immu = false, pdt = false, mrg = false, pwe = false, cont = false, pc = false;
-  unsigned rds = 0, isl = 3, opc = 0, tag = 0, drow = 0;
+  unsigned rds = 0, isl = 3, opc = 0, tag = 0, drow = 0, sub = 0;
   uint32_t imm = 0, act = 0, gv = 0;
   unsigned src[3]{}, spos[3]{}, swid[3]{};
   unsigned dst = kZero, odst = kZero, dpos = 0, dwid = 0, opos = 0, pd = 0, pod = 0;
@@ -113,10 +115,22 @@ struct Group {
   std::array<bool, kK> v{};
   std::array<Op, kK> op{};
   std::vector<uint8_t> rd;   // bank k port i lane l at (k*kP + i)*kN + l
+  uint32_t sfa = 0;          // rcu_pred's sfu_active_a at A+1 (junk without an SFU op)
   unsigned owner(unsigned k) const {   // the slot owning section k, or kK
     for (unsigned s = 0; s < kK; ++s)
       if (v[s] && op[s].cls != None && ((op[s].foot >> k) & 1u)) return s;
     return kK;
+  }
+  // The slot owning section k with a lane message (an SFU op owns its
+  // sections but sends rcu_sfu_ops instead, AR 550), or kK.
+  unsigned lowner(unsigned k) const {
+    const unsigned s = owner(k);
+    return s != kK && op[s].cls == Sfu ? kK : s;
+  }
+  const Op *sfu() const {
+    for (unsigned s = 0; s < kK; ++s)
+      if (v[s] && op[s].cls == Sfu) return &op[s];
+    return nullptr;
   }
 };
 
@@ -190,12 +204,10 @@ struct Bench {
         put(dut->cont_cr02h, s, 1, !x->v[s] || o.cont);
         put(dut->foot_cr02h, kK * s, kK, o.foot);
         put(dut->opc_cr02h, 9 * s, 9, o.opc);
-        // The class word rcu_isd holds from the lead (RA-43, RI-25).
-        // An SFU op: its lane opcode's class with UNIT SFU, as the model's
-        // decode will class it once RA-16 (b) lands.
-        put(dut->ocl_cr02h, 27 * s, 27,
-            o.cls == Sfu ? clspack::sfuWord(o.opc, o.drow)
-                         : clspack::clsWord(o.opc, o.drow, o.pwe && o.dst == dectb::R::kZero));
+        // The class word rcu_isd holds from the lead (RA-43, RI-25); an SFU
+        // op's is its own opcode's (UNIT SFU, its subop; AR 550).
+        put(dut->ocl_cr02h, clspack::clsWidth() * s, clspack::clsWidth(),
+            clspack::clsWord(o.opc, o.drow, o.pwe && o.dst == dectb::R::kZero));
         put(dut->imm_cr02h, 32 * s, 32, o.imm);
         for (unsigned i = 0; i < 3; ++i) {
           put(dut->src_cr02h, (s * 3 + i) * 8, 8, o.src[i]);
@@ -223,11 +235,11 @@ struct Bench {
         put(dut->gv_cr03h, kN * s, kN, x->op[s].gv);
       }
       for (unsigned j = 0; j < kK * kP * kN; ++j) put(dut->rd_cr03h, 8 * j, 8, x->rd[j]);
+      dut->sfa_cr03h = x->sfa & kLanes;
     }
     // A+6: the lanes' results, as due; their valid a cycle before (A+5).
-    // sec_valid holds the lane ops' sections only: an SFU result rides on
-    // sfu_valid (lane_rcu's contract, RA-16 (b); RI-51), but its message is
-    // valid all the same.
+    // Lane ops and copies only: an SFU result comes on sfu_rcu_res (AR 550;
+    // TI-850).
     auto dueAt = [&](uint64_t cc, bool sfu) {
       unsigned d = 0;
       if (const Group *x = g(cc - (kLat - 1)))
@@ -239,9 +251,10 @@ struct Bench {
             if (x->v[s] && x->op[s].cls == Sfu) d |= x->op[s].foot;
       return d;
     };
-    // sfusec: the SFU sections in sec_valid as well, which lanes_lockstep
-    // must refuse.
-    const unsigned due = dueAt(c, control == "sfusec"), due1 = dueAt(c + 1, true);
+    // sfusec: an SFU result on lane_rcu_res as well (the old contract, its
+    // sections and valid at kSfu), which lanes_lockstep must refuse.
+    const bool sfl = control == "sfusec";
+    const unsigned due = dueAt(c, sfl), due1 = dueAt(c + 1, sfl);
     for (unsigned l = 0; l < kN; ++l) {
       put(dut->lrv_cr07h, l, 1, due1 != 0);
       put(dut->lsv_cr08h, l * kK, kK, due);
@@ -257,18 +270,19 @@ struct Bench {
         unsigned sen = 0;
         if (x)
           for (unsigned k = 0; k < kK; ++k) {
-            const unsigned o = x->owner(k);
+            const unsigned o = x->lowner(k);
             if (o == kK) continue;
             sen |= 1u << k;
           }
         eq("valid", get(dut->lv_cr03h, l, 1), sen != 0, l);
         eq("section_en", get(dut->sen_cr03h, l * kK, kK), sen, l);
+        eq("sfu_valid", get(dut->sfv_cr03h, l, 1), x && x->sfu(), l);
       }
     }
     // A+2: the payload of every owned section.
     if (const Group *x = g(c - 2))
       for (unsigned k = 0; k < kK; ++k) {
-        const unsigned s = x->owner(k);
+        const unsigned s = x->lowner(k);
         if (s == kK) continue;
         const Op &o = x->op[s];
         for (unsigned l = 0; l < kN; ++l) {
@@ -292,12 +306,27 @@ struct Bench {
           }
         }
       }
+    // A+2: rcu_sfu_ops' payload, every lane: the subop, port 0's position
+    // and width, and port 0's word raw (no bypass, RA-253) in the footprint,
+    // zero when port 0 is not read (model issueSfu). sfpos: port 1's
+    // position expected; must fail.
+    if (const Group *x = g(c - 2))
+      if (const Op *o = x->sfu())
+        for (unsigned l = 0; l < kN; ++l) {
+          eq("sfu_subop", get(dut->sfsub_cr04h, 3 * l, 3), o->sub, l);
+          eq("sfu_src_pos", get(dut->sfpos_cr04h, 2 * l, 2), control == "sfpos" ? o->spos[1] : o->spos[0], l);
+          eq("sfu_src_width", get(dut->sfwid_cr04h, 2 * l, 2), o->swid[0], l);
+          for (unsigned k = 0; k < kK; ++k)
+            eq("sfu_operand", get(dut->sfopd_cr04h, 32 * l + 8 * k, 8),
+               o->rdp(0) && ((o->foot >> k) & 1u) ? x->rd[(k * kP + 0) * kN + l] : 0u, l, k);
+        }
     // LW and PL: valid A+4, rows A+5, write A+6; dones valid A+6, payload A+7.
     const uint64_t a4 = c - (kLat - 3), a5 = c - (kLat - 2), a6 = c - (kLat - 1), a7 = c - kLat;
     for (unsigned k = 0; k < kK; ++k) {
       auto wv = [&](const Group *x) {
         const unsigned o = x ? x->owner(k) : kK;
-        return o != kK && (x->op[o].cls == Copy || (x->op[o].cls == Lane && x->op[o].gdst));
+        return o != kK && (x->op[o].cls == Copy || (x->op[o].cls == Lane && x->op[o].gdst)) &&
+               (LN_FULL_ROW || ((secmask(x->op[o].dwid, x->op[o].dpos) >> k) & 1u));
       };
       auto lead = [&](const Group *x, auto f) { return x && x->v[k] && f(x->op[k]); };
       auto pv = [](const Op &o) { return o.cls == Lane && o.pwe; };
@@ -355,6 +384,29 @@ struct Bench {
       eq("sw_row", dut->swrow_cr12h, s10->dst);
       eq("sw_sec", dut->swsec_cr12h, secmask(s10->dwid, s10->dpos));
     }
+    // SW's steering (AR 550): the destination's position and width at A+10,
+    // the slice's select cycle; each lane's active bit and the old
+    // destination's element at the destination's position at A+11 (model
+    // landSfu: (merge & em) << 8*dst_pos; zero without a merge). swmrg: the
+    // element unsteered (at the old position); must fail.
+    if (s10) {
+      eq("sw_pos", dut->swpos_cr12h, s10->dpos);
+      eq("sw_wid", dut->swwid_cr12h, s10->dwid);
+    }
+    if (const Group *x = g(c - (kSfu - 1)); x && s11) {
+      eq("sw_act", get(dut->swact_cr13h, 0, kN), x->sfa & kLanes);
+      const unsigned in = secmask(s11->dwid, s11->dpos), at = control == "swmrg" ? s11->opos : s11->dpos;
+      for (unsigned l = 0; l < kN; ++l)
+        for (unsigned k = 0; k < kK; ++k) {
+          unsigned b = 0;
+          const int j = int(k) - int(at) + int(s11->opos);
+          if (((in >> k) & 1u) && s11->mrg && j >= 0 && j < int(kK)) {
+            b = x->rd[(unsigned(j) * kP + 3) * kN + l];
+            if (s11->dwid == 3) b &= 0x0fu;
+          }
+          eq("sw_merge", get(dut->swmrg_cr13h, 32 * l + 8 * k, 8), b, l, k);
+        }
+    }
     eq("sfu_done_v", dut->sdv_cr13h, s11 != nullptr);
     if (s12) {
       eq("sfu_done_tag", dut->sdtag_cr14h, s12->tag);
@@ -380,10 +432,11 @@ struct Gen {
   unsigned cov_atom = 0, cov_pcopy = 0, cov_byp[kNAge]{}, cov_imm_hi = 0, cov_copy = 0, cov_sfu = 0, cov_pdt = 0, cov_split = 0,
            cov_super = 0, cov_multi = 0, cov_pwe = 0, cov_sw = 0;
   // SFU ops (the random run only: the clock-gating scenarios keep their
-  // mix). An SFU result lands on the lane-result path kSfu - kLat cycles
-  // after a lane op issued with it would, so that later group issues nothing.
+  // mix). Their results come on sfu_rcu_res, so lane issues go on around
+  // them (AR 550). cov_sub: the subops seen; cov_steer: a merge from
+  // another position than the destination's.
   bool sfu = false;
-  std::set<uint64_t> noLane;
+  unsigned cov_sub = 0, cov_steer = 0, cov_nib = 0;
   explicit Gen(uint64_t seed) : r(seed) {}
   uint32_t u32() { return uint32_t(r()); }
   // The opcodes the model's decode makes lane ops at a done_row.
@@ -393,6 +446,15 @@ struct Gen {
     if (it == m.end())
       it = m.emplace(drow, dectb::OpPool("a lane op", drow, [](const dectb::R::OpClass &oc) {
              return oc.unit == dectb::R::Unit::Lane;
+           })).first;
+    return it->second;
+  }
+  static const dectb::OpPool &sfuPool(unsigned drow) {
+    static std::map<unsigned, dectb::OpPool> m;
+    auto it = m.find(drow);
+    if (it == m.end())
+      it = m.emplace(drow, dectb::OpPool("an SFU op", drow, [](const dectb::R::OpClass &oc) {
+             return oc.unit == dectb::R::Unit::Sfu;
            })).first;
     return it->second;
   }
@@ -445,6 +507,7 @@ struct Gen {
     Group x;
     x.rd.resize(kK * kP * kN);
     for (auto &b : x.rd) b = uint8_t(u32());
+    x.sfa = u32();
     unsigned taken = 0;
     hist.erase(std::remove_if(hist.begin(), hist.end(), [&](const Prod &h) { return a - h.a > kHi; }),
                hist.end());
@@ -454,8 +517,6 @@ struct Gen {
       if (!p(0.7)) continue;
       Op o;
       const unsigned roll = below(100);
-      // The model's decode classes SFU ops as lane ops (Unit Sfu awaits
-      // RA-16 (b)), so no opcode decodes to SFU yet: its share goes to lanes.
       o.cls = roll < 75 ? Lane : roll < 88 ? Copy : None;
       // RA rev 140 (3): SFU ops on slot 0, the whole group, one a group.
       if (sfu && s == 0 && roll >= 60 && roll < 75) o.cls = Sfu;
@@ -475,7 +536,10 @@ struct Gen {
       o.act = p(0.5) ? 0xffffffffu : u32();
       o.gv = u32();
       for (unsigned i = 0; i < 3; ++i) place(o.swid[i], o.spos[i]);
-      place(o.dwid, o.dpos);
+      // dst lies within the footprint (AR 544 (d)(i)); dstout breaks it,
+      // which lanes_dst_in_foot must refuse.
+      do place(o.dwid, o.dpos);
+      while (control != "dstout" && o.cls != Sfu && (secmask(o.dwid, o.dpos) & ~o.foot));
       o.opos = o.dpos;
       // The payload the module decodes (test/rcu/dec_tb.h): a lane op's
       // opcode (an atomic's A2 at done_row 2 among them), the copy's, or
@@ -492,16 +556,17 @@ struct Gen {
         if (pcopy) o.opc = ccv::skel::kOpCopy, o.pwe = true, o.pc = true, ++cov_pcopy;
         o.mrg = p(0.4);
       } else {
-        o.opc = lanePool(o.drow).pick(r);   // an SFU op: a lane opcode, UNIT SFU
+        o.opc = (o.cls == Sfu ? sfuPool(o.drow) : lanePool(o.drow)).pick(r);
         dectb::R::OpClass oc;
         dectb::classOf(o.opc, o.drow, false, oc);
+        o.sub = oc.subop;
         o.rds = oc.reads;
         o.isl = oc.imm_slot < 0 ? 3u : unsigned(oc.imm_slot);
         o.immu = oc.imm_used;
         o.pdt = oc.pdata;
         o.gdst = oc.gdst;
         o.mrg = p(0.4);
-        o.pwe = p(0.3);
+        o.pwe = o.cls != Sfu && p(0.3);   // the model refuses an SFU op's pred_we
         cov_atom += o.drow == 2 && ccv::skel::opByCode(o.opc)->cls == ccv::skel::kAtomic;
       }
       o.dst = pcopy ? kZero : (o.gdst || o.cls == Copy) ? below(10) : row();
@@ -537,7 +602,9 @@ struct Gen {
       if (o.cls == Sfu) {
         ++cov_sfu;
         cov_sw += o.gdst;
-        noLane.insert(a + (kSfu - kLat));
+        cov_sub |= 1u << o.sub;
+        cov_steer += o.mrg && o.opos != o.dpos;
+        cov_nib += o.mrg && o.dwid == 3;
       }
       if (o.pdt && o.cls != None) ++cov_pdt;
       if (o.isl != 3 && s > 0 && o.cls != None) ++cov_imm_hi;
@@ -571,7 +638,6 @@ int run(const std::string &scenario, const char *vcd, const std::string &control
     // (the forwarded ones) still occur; a fixed stride of 3 never forwards.
     if (scenario == "medium") go = gen.p(0.3);
     else if (scenario != "idle") go = gen.p(0.9);
-    if (go && gen.noLane.erase(a)) go = false;   // an SFU result lands in its lane-result cycle
     if (go) b.gs[a] = gen.make(a);
     else gen.hist.erase(std::remove_if(gen.hist.begin(), gen.hist.end(),
                                        [&](const Gen::Prod &h) { return a - h.a > kHi; }),
@@ -586,8 +652,9 @@ int run(const std::string &scenario, const char *vcd, const std::string &control
                      gen.cov_pcopy && gen.cov_pdt && gen.cov_split && gen.cov_super && gen.cov_multi && gen.cov_pwe;
     // sfu and sw are required in the random run (RA rev 140 (3)); the
     // clock-gating scenarios issue none.
-    if (gen.sfu && !(gen.cov_sfu && gen.cov_sw)) {
-      std::fprintf(stderr, "rcu_lanes: coverage: sfu %u sw %u\n", gen.cov_sfu, gen.cov_sw);
+    if (gen.sfu && !(gen.cov_sfu && gen.cov_sw && gen.cov_sub == 7 && gen.cov_steer && gen.cov_nib)) {
+      std::fprintf(stderr, "rcu_lanes: coverage: sfu %u sw %u subops %x steer %u nibble %u\n", gen.cov_sfu,
+                   gen.cov_sw, gen.cov_sub, gen.cov_steer, gen.cov_nib);
       ++b.fails;
     }
     if (!cov) {
