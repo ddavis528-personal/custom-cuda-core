@@ -16,8 +16,8 @@ approved). Wake only on notices or Daniel.
 - Merge only a SWEEP-n source commit, or a peer's pushed branch that bears
   on WI's work, with a merge commit. Newest: SWEEP aa073be25; TI's
   25383a7e1 (ccr-183cc441-doowtf, TI-818's 6-bit CSR word).
-- Register: WI tab rev 146; last minted WI row WI-85 (next WI-86).
-  Bookmarks: WA 207, RAU tab 189, TI 827, PI 65, IN 63 (rest as in Next item 4).
+- Register: WI tab rev 147; last minted WI row WI-86 (next WI-87).
+  Bookmarks: WA 207, RAU tab 189, TI 827, PI 65, IN 75, SW 40 (rest as in Next item 4).
 - A container restart kills a running gate: gate-wait exit 4, then rerun
   gate-push with CCV_RESUME=1. The gate's abc run can leave cecmiter.aig in
   the tree: delete it after the gate.
@@ -35,17 +35,27 @@ approved). Wake only on notices or Daniel.
   the stall.syu_alloc_credit model stat (WA re:SA-20 (d), WI-85), gated
   from w2 next. Scoped gates take 3-4 h; the first on 435f0aed4 ran out of
   disk in cg (WI-84 to IN): gate with >= 20 GB free (CCV_RECLAIM=1).
-- rau_ctx steps 128-133 in $S/wk (local, on w2's 8729c9c6c, not gated):
-  128 ct1/cpl under row_en, ifi under |live_dv; 129 sl halves (slr_en,
-  slc_en; sl_halves); 130 d1t/d1p under d1oh_en, fbrd/c1rw/c1rt exact
-  enable; 131-133 NGD-7 kept copies: clive, fsel, cslot (ccto), sfv
-  (sfvo), sfs (essfo, read only with sfv), rf (rfo_q from next values, WA
-  re:WI-81 (a); rf_copy + CCV_MUT_RF_COPY in run-rtl.sh). Bench clean on
-  all. NEXT: after the gate, `bash $S/unitchk.sh $S/wk 133`; then CG-4
-  allowance: the rest are input-captured pulses (stc/drc/mdc/syc/mrc,
-  e*v, hacd...) and cr_src children (u_*: 73 flops; precedent miu_out
-  cn_cm14h CG-4 waiver) -> allowance first, waivers with measured
-  max_flops for the rest; stw 16.5 fix or WA; u_dm/u_fl thr_q.
+- 8729c9c6c PUSHED (IN-29, WI-85 stat; WI-86 rev 147 to IN and WA: the
+  first gate's only failure was miu_rec_80's harness build OOM-killed with
+  CCV_JOBS=2; the CCV_JOBS=1 rerun passed, so gate with CCV_JOBS=1 until IN
+  answers). SWEEP-12 source a1c70b703 merged into wk (bb5ae3421).
+- rau_ctx steps 128-135 in $S/wk, on the SWEEP-12 merge, being gated:
+  128 ct1/cpl under row_en, ifi under |live_dv; 129 sl halves; 130 d1t/d1p
+  under d1oh_en, fbrd/c1rw/c1rt exact enable; 131-133 NGD-7 kept copies
+  (clive, fsel, cslot, sfv, sfs, rf: rf_copy + CCV_MUT_RF_COPY); 134 rf's
+  copy reads next values as "any bit" (a shared mux hid hac/hpk/km's
+  enables); 135 ct1/cpl as and-or load-or-keep under row_en (tcp_form +
+  CCV_MUT_TCP_FORM). Bench clean on all.
+  Step 135 measure ($S/cg135.log, $S/ngd135.log): 5590 flops, 5409 gated;
+  CG-4 107 flops (u_* cr_src children, input pulses, cnt bits, small
+  groups); CG-2 23 groups (c1p/c1q 17.1, sag_v_dv 17.1, sen 16.1, hbd
+  12.6, lpl/fbwoh 12.5, cnt[8] 12.3, dclr 10.8, pl/eqb/cnz 10.3, sag/sfc
+  9.6, srt/ssf 9.0, cxa 8.3); CG-3 (dvr_en _dv copies ~70%, sy_en 32%,
+  hfr 12%, hts 32%, sag 2%, row_en some rows). NGD: all NGD-7 gone;
+  NGD-3 left: stw 16.5 (allowed 16), adm_g/kend/kwait/gth within WA's
+  re:WI-81 budgets once written into the ngd.json at the move.
+  NEXT: CG-2 (flop or narrow the deep enables), CG-3, then allowance and
+  waivers; stw; then the move to rtl/rau.
 - rau_ctx at step 127 ($S/cg127.log, $S/ngd127.log via $S/unitchk.sh):
   5449 flops, 5001 gated (448 outside; allowance ~109); CG-1 79 (all
   "written every cycle": ifi, rst copies, h*/e* event flops), CG-2 22,
