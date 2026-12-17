@@ -59,12 +59,17 @@ History and older register notes: .claude/handoff/EI/history.md.
   EI-9 (ranges draft; TI (1)(2), FA (3)-(5)); EI-10 (decoder needs: operand
   roles in kOpEnc, the two breaks, ranges/masks; FA FYI). EI tab rev 11:
   the response to D12 (13)-(15) and TI-861 (notices sent to FA and TI).
-- TI-861: TI writes operand_ranges and emits kUnclaimedEnc; no commit named.
+- TI-861: TI writes operand_ranges and emits kUnclaimedEnc.
+- TI-862 (TI rev 851): the table is 375d20ebc (in TI's push gating now,
+  with FA-24's 102757d08, 454f2a368); operand roles 7d8ee1060 and unclaimed
+  19b928e18 ride TI's next push. None is on origin yet (checked
+  gate-scratch/TI-sfu2). TI notifies when each lands. Role data's shape
+  unseen: read the commit, then retire opnd-stopgap.py.
   Waiting on TI: EI-10 (1) roles/dec_opnd.h, (2) the --break names
   (dec-no-sext, dec-swap-src, weak-borrow), the table's commit.
 - FA D12 (16) (DEC rev 56, FA rev 68): take->send stays 2, change nothing;
   unread fields to CP as FA-29 (1), MONITOR's two sources to TI as FA-29 (2).
-- Bookmarks: EI 11, FA 68, TI 850, DEC tab 56.
+- Bookmarks: EI 11, FA 68, TI 851, DEC tab 56.
 
 ## Open work, most urgent first
 1. Gate result -> merge ei-dec-model -> gate-push (CCV_PUSH_BRANCHES=ccr-f0003c42-ae1cos).
