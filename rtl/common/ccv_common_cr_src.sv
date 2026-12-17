@@ -68,25 +68,35 @@ module ccv_common_cr_src #(
 
   localparam int SW = CW + NTHR + 1;
 
-  // The count's register, {ok, thr, count}, this module's own, so cr_go reads
-  // its flops (NGD-5's glue); its next value is ccv_common_cr_nxt's, as in
-  // ccv_common_cr_cnt. Written every cycle: a credit's arrival is an input,
-  // so no enable can come from this module's own flops (CG-5).
+  // The count's registers, {ok, count} and thr, this module's own, so cr_go
+  // reads its flops (NGD-5's glue); their next value is ccv_common_cr_nxt's
+  // ({ok, thr, count}), as in ccv_common_cr_cnt. The thresholds are a register
+  // of their own, which drives only thr_q, so a parent takes thr_q at 0 (NGD-7:
+  // {ok, count} also reaches go's flops; WI-80). Written every cycle: a
+  // credit's arrival is an input, so no enable can come from this module's own
+  // flops (CG-5).
   logic          spend, in_range;
-  logic [SW-1:0] cr_q, cr_d, cr_rst;
+  logic [SW-1:0] cr_d, cr_rst;
+  (* keep *) logic [CW:0] cr_q;  // {ok, count}, kept beside thr_r
+  (* keep *) logic [NTHR-1:0] thr_r;   // kept: at a THRESH it can equal a bit of cr_q
   logic           ok_q;
-  assign ok_q = cr_q[SW-1];
+  assign ok_q = cr_q[CW];
   ccv_common_cr_nxt #(.DEPTH(DEPTH), .SPEND_W(1), .CRED_W(CRED_W), .REFUND_W(REFUND_W),
                       .NTHR(NTHR), .THRESH(THRESH), .LATE_COUNT(LATE)) u_nxt (
     .count_q(cr_q[CW-1:0]), .ok_q(ok_q), .spend_n(spend), .credit_in(credit_in),
     .refund_n(refund_n), .d(cr_d), .rst_d(cr_rst), .in_range(in_range)
   );
   always_ff @(posedge clk) begin
-    if (!rst_n) cr_q <= cr_rst;
-    else        cr_q <= cr_d;
+    if (!rst_n) begin
+      cr_q  <= {cr_rst[SW-1], cr_rst[CW-1:0]};
+      thr_r <= cr_rst[CW +: NTHR];
+    end else begin
+      cr_q  <= {cr_d[SW-1], cr_d[CW-1:0]};
+      thr_r <= cr_d[CW +: NTHR];
+    end
   end
   assign count_q = cr_q[CW-1:0];
-  assign thr_q   = cr_q[CW +: NTHR];
+  assign thr_q   = thr_r;
 
   ccv_common_cr_go #(.AVAIL(AVAIL), .CW(CW), .CRED_W(CRED_W), .SPEND_W(1)) u_go (
     .want(want), .stall(stall), .count_q(count_q), .credit_in(credit_in), .ok_q(ok_q),
