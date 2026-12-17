@@ -168,6 +168,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   DPI no_flop), model reads derives. CRU tab rev 53.
   SA rev 12/15: AR 559 applied (SYU tab rev 54, per-kill 0s out), AR 560
   agreed ((a)(c) in S8, (d) 2-cycle links from derives in S1, rev 56).
+  OI-423 (OI rev 615) prices AR 558 (a): stall.bar_port on S1 = 16
+  cycles (lnorm1 12/3905, transp4 4/2425, 72 others 0); far under 0.2% of
+  S1, AR 558 (a) closed, no PF row, no reply. stall.bar_credit is OI-421.
   SA-17 CLOSED; nothing more asked. SA bookmark 15.
 - SA-19 (rev 18; stale bar report after drained, OI re:SA-16 (f)) -> AR 561
   (.919285, rev 571, SA+OA notified): no epoch; OOE holds drained/exit/kill
