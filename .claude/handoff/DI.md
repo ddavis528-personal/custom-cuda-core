@@ -51,8 +51,10 @@ A000000000000000000. EvictR (#49, DI-256, MA rev 591) in $S/wt580 (gate-scratch/
    tab rev 104's rule), then merge to main + one scoped gate; DI row to MA (bord flv/fbk direct, bdat evr
    suppression, gevb not needed, ewt outside the DI-72 bound) + notice. khd (5) deferred.
    MA rev 592 (DI-256 addendum): lag up to 2 allowed (S1 +7); build lag 2 UNLESS lag 1 fits without
-   the 8:1 mux (ours: dsl = vdr[sw_q[f]] IS that mux). Decide on NGD: if dsl's mux breaks the grant
-   cone, flop vdr and select a cycle later (lag 2, first access F+6), model default to match.
+   the 8:1 mux. BUILT lag 2 (4c319a05f): grant masks dpd (V+1), dx = sd_q (vdr's mux only into sd's
+   flop), assert bctl_ev_dpd_nogrant; model vdirty_lag=2 default, stale-relook tests start a cycle
+   later past lag 1; bench waiter wayAt+2*vv. Model tests pass; bench reseeds pending ($S/rescan.txt:
+   default 2, old 2, park flood 4 lose pf_head_left, nsd 17/20 lose bypass - all rare, not broken).
 A00000000000000000. PUSHED aeb9a638b (scoped gate green; gate-scratch/DI-main updated). Since 5532c5ba2:
    gl-cycle model, qhw/pkq_en/yd-in-fs, and the CG-1 fix: 9 pure copy flops (vs2r fl2 fl2p exv2 rg2 d3v)
    under exact-change gate cpy_en_cc04h (bctl 106 <= 109.7; NGD 26.6). fk/fw-into-fa tried and reverted
