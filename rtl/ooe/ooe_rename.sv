@@ -1167,6 +1167,7 @@ module ooe_rename #(
     .q_idx_cq01h(q_idx_cq03h), .q_galloc_cq01h(q_galloc_cq03h), .q_palloc_cq01h(q_palloc_cq03h),
     .q_g_cq01h(qo_gv_cq03h), .q_gl_cq01h(qo_gl_cq03h), .q_p_cq01h('0), .q_pl_cq01h('0),
     .q_gk_cq01h(qo_gk_cq03h), .q_pk_cq01h('0), .pn_gname_cq01h(pq_gname_cq04h), .pn_pname_cq01h('0),
+    .q_rs_cq01h(n_rs_cq03h), .q_rpos_cq01h(n_pos_cq03h),
     .q_gs_cq01h(qo_gs_cq03h),
     .q_slot_cq01h(n_slot_cq03h), .q_gwe_cq01h(n_gwe_cq03h), .q_na_cq01h(no_na_cq03h), .q_nw_cq01h(wq_cq03h),
     .q_nal_cq01h(nq_al_cq03h), .q_nhm_cq01h(nq_hm_cq03h), .q_nk_cq01h(nq_k_cq03h),
@@ -1180,27 +1181,30 @@ module ooe_rename #(
     .q_idx_cq01h(r_idx_cq03h), .q_galloc_cq01h(r_galloc_cq03h), .q_palloc_cq01h(r_palloc_cq03h),
     .q_g_cq01h(q_gv_cq03h), .q_gl_cq01h(q_gl_cq03h), .q_p_cq01h(q_pv_cq03h), .q_pl_cq01h(q_pl_cq03h),
     .q_gk_cq01h(q_gk_cq03h), .q_pk_cq01h(q_pk_cq03h), .pn_gname_cq01h(m_gname_cq04h), .pn_pname_cq01h(m_pname_cq04h),
+    .q_rs_cq01h(r_rs_cq03h), .q_rpos_cq01h(r_pos_cq03h),
     .q_gs_cq01h(q_gs_cq03h),
     .q_slot_cq01h(n_slot_cq03h), .q_gwe_cq01h(n_gwe_cq03h), .q_na_cq01h(na_cq03h), .q_nw_cq01h(w_cq03h),
     .q_nal_cq01h(nr_al_cq03h), .q_nhm_cq01h(nr_hm_cq03h), .q_nk_cq01h(nr_k_cq03h),
     .cand_v_cq01h(ncv_cq02h), .cand_row_cq01h(ncr_cq02h), .cand_same_cq01h(gcs_cq02h),
     .n_gname(e_rgname_cq03h), .n_pname(r_pname_cq03h), .n_g(r_g_cq03h), .n_p(r_p_cq03h),
     .n_sa_v(r_sav_cq03h), .n_sa_row(r_sar_cq03h), .n_sa_sec(r_sas_cq03h), .n_rt_v(r_rtv_cq03h), .n_rt_row(r_rtr_cq03h));
+  assign q_gname_cq03h = e_qgname_cq03h;
+  assign r_gname_cq03h = e_rgname_cq03h;
   if (NS > 0) begin : g_rsn
     always_comb
       for (int l = 0; l < R; l++) begin
-        q_gname_cq03h[l * GW +: GW] = n_rs_cq03h[l] ? {q_galloc_cq03h[l * GR +: GR], n_pos_cq03h[l * 2 +: 2]}
-                                                    : e_qgname_cq03h[l * GW +: GW];
-        r_gname_cq03h[l * GW +: GW] = r_rs_cq03h[l] ? {r_galloc_cq03h[l * GR +: GR], r_pos_cq03h[l * 2 +: 2]}
-                                                    : e_rgname_cq03h[l * GW +: GW];
         sa_v_cq03h[l]               = n_rs_cq03h[l] ? n_v_cq03h[l] && n_gwe_cq03h[l] : e_sav_cq03h[l];
         sa_row_cq03h[l * GR +: GR]  = n_rs_cq03h[l] ? q_galloc_cq03h[l * GR +: GR] : e_sar_cq03h[l * GR +: GR];
         sa_sec_cq03h[l * NSB +: NSB] = n_rs_cq03h[l] ? n_sec_cq03h[l * NSB +: NSB] : e_sas_cq03h[l * NSB +: NSB];
         rt_v_cq03h[l]               = e_rtv_cq03h[l] && !n_rs_cq03h[l];
       end
+    // ooe_ren1n names a restore's lanes itself (q_rs: no candidate, its own
+    // allocation, the parked position), so no select follows its names.
+    for (genvar l = 0; l < R; l++) begin : g_rsname
+      `CCV_ASSERT(restore_name, !n_rs_cq03h[l] || !n_gwe_cq03h[l] ||
+                  q_gname_cq03h[l * GW +: GW] == {q_galloc_cq03h[l * GR +: GR], n_pos_cq03h[l * 2 +: 2]})
+    end
   end else begin : g_rsw
-    assign q_gname_cq03h = e_qgname_cq03h;
-    assign r_gname_cq03h = e_rgname_cq03h;
     assign sa_v_cq03h    = e_sav_cq03h;
     assign sa_row_cq03h  = e_sar_cq03h;
     assign sa_sec_cq03h  = e_sas_cq03h;
