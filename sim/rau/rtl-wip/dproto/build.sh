@@ -22,4 +22,22 @@ sed -i 's/_D_ca02h/_dv_ca02h/g' ../rau_ctx.sv
 # CCV-L23: nets over stage-01 inputs only carry stage 01
 for n in cci_en s1on twh0 mwh0 tgwk tk_en tf_en fw_en; do sed -i "s/\\b${n}_ca02h\\b/${n}_ca01h/g" ../rau_ctx.sv; done
 python3 split.py ../rau_ctx.sv ../../../../test/rau/rau_ctx_fv.svh ../../../../test/rau/rau_ctx_in_chk.sv
+# checks only (sim and the formal harness), never the measured design: the
+# synthesis reads define FORMAL and leave SYNTHESIS undefined (tools/ccv_slang.py)
+python3 - ../rau_ctx.sv <<'PY'
+import sys
+p = sys.argv[1]; s = open(p).read()
+s = s.replace("`ifndef SYNTHESIS", "`ifdef RAU_CTX_CHK")
+a = "`define CCV_RST rst_r02h\n"
+assert s.count(a) == 1
+s = s.replace(a, a + "`ifdef VERILATOR\n`define RAU_CTX_CHK\n`elsif RAU_CTX_FV\n`define RAU_CTX_CHK\n`endif\n")
+s = s.replace("\n`undef CCV_CLK\n", "\n`undef RAU_CTX_CHK\n`undef CCV_CLK\n")
+# each check that reads a checks-only net goes inside its guard
+import re
+for name in ("pbq_one_min", "ifm_same", "pick_fresh", "fb_live"):
+    m = re.search(r"\n`endif\n((?:  //[^\n]*\n)*  `CCV_ASSERT\(%s,[^\n]*\n)" % name, s)
+    assert m, name
+    s = s[:m.start()] + "\n" + m.group(1) + "`endif\n" + s[m.end():]
+open(p, "w").write(s)
+PY
 rm -rf "$t"

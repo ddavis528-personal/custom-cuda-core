@@ -2461,11 +2461,205 @@ rep("      etmv_q_ca02h <= tmd_ca02h;", "      etmv_q_ca02h <= mdc_ca01h & !ue_c
 rep("  logic            tk4_q_ca02h, tpk_q_ca02h;",
     "  logic [NW-1:0]   tgo_q_ca02h;   // 1 << tgw_q, loaded with it\n  logic            tk4_q_ca02h, tpk_q_ca02h;")
 _o = "      tgwk_q_ca02h <= tgwk_ca02h;\n"
-rep(_o, _o + "      if (tgn_ca02h) tgo_q_ca02h <= NW'(1) << stw_ca01h;\n")
+rep(_o, _o + "      tgo_q_ca02h <= ({NW{tgn_ca02h}} & (NW'(1) << stw_ca01h)) | ({NW{!tgn_ca02h}} & tgo_q_ca02h);   // and-or: the gate is tf_en\n")
 assert s.count("NW'(1) << tgw_q_ca02h;") == 2, s.count("NW'(1) << tgw_q_ca02h;")
 s = s.replace("NW'(1) << tgw_q_ca02h;", "tgo_q_ca02h;")
 _o = "  wire [NW-1:0] tgsd_ca02h   = tgo_q_ca02h;\n"
 rep(_o, _o + "  `CCV_ASSERT(tgo_onehot, !tgv_q_ca02h || tgo_q_ca02h == (NW'(1) << tgw_q_ca02h))\n")
 # step 123 (the move, CCV-L23): the kpf reason carries tkp, which every reader ANDs with it
 rep("    if (kpf_ca01h)        dtp_ca02h[5] = 1'b1;", "    if (kpf_ca01h)        dtp_ca02h[5] = tkp_ca02h;   // readers AND tkp: tkp here only tags the stage")
+# step 124 (CG): the rows' enable as one vector, so the decision view's row
+# copies (mkd.py, g_dvr) load under the same enable as their rows
+rep("    wire row_en_ca02h = ", "    assign row_en_ca02h[c] = ")
+rep("  for (genvar c = 0; c < NW; c++) begin : g_ctx\n", "  logic [NW-1:0] row_en_ca02h;   // context c's row loads its V\n  for (genvar c = 0; c < NW; c++) begin : g_ctx\n")
+rep("      end else if (row_en_ca02h) begin", "      end else if (row_en_ca02h[c]) begin")
+rep("    always_ff @(posedge rau_core_clk) begin   // read only while live\n      if (row_en_ca02h) begin",
+    "    always_ff @(posedge rau_core_clk) begin   // read only while live\n      if (row_en_ca02h[c]) begin")
+# step 124 (CG): a register written every cycle gets an enable. A pulse
+# vector from a captured valid loads on that valid or to clear itself
+# (input-free, CG-5); one from the cycle's decisions loads when it changes.
+def G(stmt, en, expr):
+    global s
+    k = s.find("\n    " + stmt)
+    assert k >= 0 and s.count("\n    " + stmt) == 1, stmt
+    s = s[:k] + "\n    if (%s) " % en + s[k + 5:]
+    a = s.rfind("\n  always_ff", 0, k)
+    s = s[:a] + "\n  logic %s;\n  assign %s = %s;" % (en, en, expr) + s[a:]
+X = lambda q, d: "|((%s) ^ %s)" % (d, q)
+G("hdm_q_ca02h <= ", "hdm_en_ca02h", X("hdm_q_ca02h", "{NW{dmd_ca02h}} & dmx_ca02h"))
+G("hfr_q_ca02h <= ", "hfr_en_ca02h", X("hfr_q_ca02h", "fr1_ca02h"))
+G("hac_q_ca02h <= ", "hac_en_ca02h", X("hac_q_ca02h", "actx1_ca02h"))
+G("hpk_q_ca02h <= ", "hpk_en_ca02h", X("hpk_q_ca02h", "pick_ca02h"))
+G("hbd_q_ca02h <= ", "hbd_en_ca02h", X("hbd_q_ca02h", "{NW{bfnd_ca02h}} & bw1_ca02h"))
+G("hd0_q_ca02h <= ", "hd0_en_ca02h", X("hd0_q_ca02h", "{NW{!d1v_ca02h & mig3_ca02h}} & ~kin_ca02h & (bfnd_ca02h ? bw1_ca02h : d0w1_ca02h)"))
+G("for (int c = 0; c < NW; c++) htd_q_ca02h[c] <= ", "htd_en_ca02h", "drc_ca01h | (|htd_q_ca02h)")
+G("for (int c = 0; c < NW; c++) hts_q_ca02h[c] <= ", "hts_en_ca02h", "stc_ca01h | (|hts_q_ca02h)")
+G("for (int c = 0; c < NW; c++) htm_q_ca02h[c] <= ", "htm_en_ca02h", "mdc_ca01h | (|htm_q_ca02h)")
+G("for (int c = 0; c < NW; c++) hty_q_ca02h[c] <= ", "hty_en_ca02h", "syc_ca01h | twc_ca01h | mwc_ca01h | (|hty_q_ca02h)")
+G("for (int c = 0; c < NW; c++) htr_q_ca02h[c] <= ", "htr_en_ca02h", "mrc_ca01h | (|htr_q_ca02h)")
+G("d1oh_q_ca02h <= ", "d1oh_en_ca02h", X("d1oh_q_ca02h", "hpk_q_ca02h & ~qsq0_ca02h"))
+# the kill counts' prefix sums read km_q and the rows: they change only after
+# a row in the mask, or the mask, loaded (or reset), so they load then, and
+# the pairs added a cycle after
+rep("""  always_ff @(posedge rau_core_clk) begin
+    gkpl_q_ca02h <= pr16(kvpl_ca02h);
+    gkrs_q_ca02h <= pr16(kvrs_ca02h);
+    gkmg_q_ca02h <= pr16(kvmg_ca02h);
+    gend_q_ca02h <= pr16(kmq_ca02h);
+  end
+  always_ff @(posedge rau_core_clk) begin                                 // stage 2: the pairs added
+    nkpl_q_ca02h  <= add16x2(gkpl_q_ca02h);
+    nkprs_q_ca02h <= add16x2(gkrs_q_ca02h);
+    nkmg_q_ca02h  <= add16x2(gkmg_q_ca02h);
+    nend_q_ca02h  <= add16x2(gend_q_ca02h);
+  end""", """  logic kchg_q_ca02h, gkc_q_ca02h;   // a masked row or the mask loaded; the sums did
+  always_ff @(posedge rau_core_clk) begin
+    kchg_q_ca02h <= rst_r02h | km_en_ca02h | (|(row_en_ca02h & km_q_ca02h));
+    gkc_q_ca02h  <= kchg_q_ca02h;
+  end
+  logic gk_en_ca02h, nk_en_ca02h;
+  assign gk_en_ca02h = kchg_q_ca02h;
+  assign nk_en_ca02h = gkc_q_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    if (gk_en_ca02h) begin
+      gkpl_q_ca02h <= pr16(kvpl_ca02h);
+      gkrs_q_ca02h <= pr16(kvrs_ca02h);
+      gkmg_q_ca02h <= pr16(kvmg_ca02h);
+      gend_q_ca02h <= pr16(kmq_ca02h);
+    end
+  end
+  always_ff @(posedge rau_core_clk) begin                                 // stage 2: the pairs added
+    if (nk_en_ca02h) begin
+      nkpl_q_ca02h  <= add16x2(gkpl_q_ca02h);
+      nkprs_q_ca02h <= add16x2(gkrs_q_ca02h);
+      nkmg_q_ca02h  <= add16x2(gkmg_q_ca02h);
+      nend_q_ca02h  <= add16x2(gend_q_ca02h);
+    end
+  end""")
+# ifk_q is kendl & kmn a cycle on: ekev_q & km_q, with the same reset
+rep("  logic [NW-1:0] ifk_q_ca02h;\n", "  logic [NW-1:0] ifk_q_ca02h;   // kendl & kmn a cycle on, which is ekev_q & km_q\n  assign ifk_q_ca02h = {NW{ekev_q_ca02h}} & km_q_ca02h;\n")
+rep("    if (rst_r02h) begin ifv_q_ca02h <= '0; ifk_q_ca02h <= '0; end", "    if (rst_r02h) begin ifv_q_ca02h <= '0; end")
+rep("      ifk_q_ca02h <= {NW{kendl_ca01h}} & kmn_ca02h;\n", "")
+# the stage-1 candidate masks: load while either side is nonzero
+rep("      c1q_q_ca02h <= '0; c1p_q_ca02h <= '0; c1o_q_ca02h <= '0; c1s_q_ca02h <= '0;",
+    "      c1s_q_ca02h <= '0;")
+rep("      c1q_q_ca02h <= mq_ca02h; c1p_q_ca02h <= mp_ca02h; c1o_q_ca02h <= mo_ca02h;\n", "")
+rep("""    c1rw_q_ca02h <= fbrw_q_ca02h; c1rt_q_ca02h <= fbrt_q_ca02h;
+  end
+""", """    c1rw_q_ca02h <= fbrw_q_ca02h; c1rt_q_ca02h <= fbrt_q_ca02h;
+  end
+  logic c1m_en_ca02h;   // either side nonzero: a zero mask stays zero
+  assign c1m_en_ca02h = (|mq_ca02h) | (|mp_ca02h) | (|mo_ca02h) | (|c1q_q_ca02h) | (|c1p_q_ca02h) | (|c1o_q_ca02h);
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) begin
+      c1q_q_ca02h <= '0; c1p_q_ca02h <= '0; c1o_q_ca02h <= '0;
+    end else if (c1m_en_ca02h) begin
+      c1q_q_ca02h <= s1on_ca02h ? mq_ca02h : '0;
+      c1p_q_ca02h <= s1on_ca02h ? mp_ca02h : '0;
+      c1o_q_ca02h <= s1on_ca02h ? mo_ca02h : '0;
+    end
+  end
+""")
+G("xqk_q_ca02h <= ", "xqk_en_ca02h", X("xqk_q_ca02h", "c1q_q_ca02h | ({NW{c1r_q_ca02h & c1rq_q_ca02h}} & rws_ca02h)"))
+G("sfq_q_ca02h <= ", "sfq_en_ca02h", X("sfq_q_ca02h", "{NS{syfr_ca02h}} & sfs1x_ca02h"))
+G("lpl_q_ca02h <= ", "lpl_en_ca02h", X("lpl_q_ca02h", "{NP{bfnd_ca02h}} & bplr1_ca02h"))
+# the counters as rau_admit's: a clear of a zero counter changes nothing
+# (CG-3), so each keeps a nonzero bit; kept, so the enable stays whole
+rep("  logic [31:0] cnt_q_ca02h [NCN];", "  (* keep *) logic [31:0] cnt_q_ca02h [NCN];\n  logic [NCN-1:0] cnz_q_ca02h;   // each counter is nonzero")
+rep("""    wire        cn_en_ca02h = cclr_ca02h[i] | (cinc_ca02h[i] != '0);
+    always_ff @(posedge rau_core_clk) begin
+      if (o_rst_r02h) cnt_q_ca02h[i] <= '0;
+      else if (cn_en_ca02h) cnt_q_ca02h[i] <= cclr_ca02h[i] ? 32'(cinc_ca02h[i]) : sum_ca02h;
+    end
+""", """    wire        cn_en_ca02h = (cclr_ca02h[i] & cnz_q_ca02h[i]) | (cinc_ca02h[i] != '0);
+    always_ff @(posedge rau_core_clk) begin
+      if (o_rst_r02h) cnt_q_ca02h[i] <= '0;
+      else if (cn_en_ca02h) cnt_q_ca02h[i] <= cclr_ca02h[i] ? 32'(cinc_ca02h[i]) : sum_ca02h;
+    end
+    // and-or, not a hold mux (CG-4)
+    assign cnz_d_ca02h[i] = (cnz_q_ca02h[i] & !cclr_ca02h[i]) | (cinc_ca02h[i] != '0);
+""")
+rep("""  for (genvar i = 0; i < NCN; i++) begin : g_cnt
+""", """  logic [NCN-1:0] cnz_d_ca02h;
+  logic cz_en_ca02h;   // an increment, or a clear of a nonzero counter
+  always_comb begin
+    cz_en_ca02h = 1'b0;
+    for (int i = 0; i < NCN; i++) cz_en_ca02h |= (cinc_ca02h[i] != '0) | (cclr_ca02h[i] & cnz_q_ca02h[i]);
+  end
+  always_ff @(posedge rau_core_clk) begin
+    if (o_rst_r02h) cnz_q_ca02h <= '0;
+    else if (cz_en_ca02h) cnz_q_ca02h <= cnz_d_ca02h;
+  end
+  for (genvar i = 0; i < NCN; i++) begin : g_cnt
+""")
+# the admission's rows: and-or, not hold muxes, so the gate is ad_en alone
+# (a hold mux folds to a gate of its own, enabled by the input adm_m: CG-5)
+_AO = lambda sel, w, new, old: "({%s{%s}} & %s) | ({%s{!(%s)}} & %s)" % (w, sel, new, w, sel, old)
+rep("        ccta_q_ca02h[c] <= adm_m_ca01h[c] ? adm_s_ca01h  : ccta_q_ca02h[c];",
+    "        ccta_q_ca02h[c] <= " + _AO("adm_m_ca01h[c]", "WSL", "adm_s_ca01h", "ccta_q_ca02h[c]") + ";")
+rep("        cwic_q_ca02h[c] <= adm_m_ca01h[c] ? wk_ca01h[c]  : cwic_q_ca02h[c];",
+    "        cwic_q_ca02h[c] <= " + _AO("adm_m_ca01h[c]", "5", "wk_ca01h[c]", "cwic_q_ca02h[c]") + ";")
+rep("        cgr_q_ca02h[c]  <= adm_m_ca01h[c] ? adm_g_ca01h  : cgr_q_ca02h[c];",
+    "        cgr_q_ca02h[c]  <= " + _AO("adm_m_ca01h[c]", "WGE", "adm_g_ca01h", "cgr_q_ca02h[c]") + ";")
+rep("        sgr_q_ca02h[s] <= (adm_s_ca01h == WSL'(s)) ? adm_g_ca01h  : sgr_q_ca02h[s];",
+    "        sgr_q_ca02h[s] <= " + _AO("adm_s_ca01h == WSL'(s)", "WGE", "adm_g_ca01h", "sgr_q_ca02h[s]") + ";")
+rep("        sbb_q_ca02h[s] <= (adm_s_ca01h == WSL'(s)) ? adm_bb_ca01h : sbb_q_ca02h[s];",
+    "        sbb_q_ca02h[s] <= " + _AO("adm_s_ca01h == WSL'(s)", "WBB", "adm_bb_ca01h", "sbb_q_ca02h[s]") + ";")
+rep("        sbc_q_ca02h[s] <= (adm_s_ca01h == WSL'(s)) ? adm_bc_ca01h : sbc_q_ca02h[s];",
+    "        sbc_q_ca02h[s] <= " + _AO("adm_s_ca01h == WSL'(s)", "WBC", "adm_bc_ca01h", "sbc_q_ca02h[s]") + ";")
+rep("""          if (adm_m_ca01h[c]) ordm_q_ca02h[c][j] <= adm_m_ca01h[j] ? (j < c) : syg_ca01h[32'(ccta_q_ca02h[j]) * NS + 32'(adm_s_ca01h)];
+          else if (adm_m_ca01h[j]) ordm_q_ca02h[c][j] <= syg_ca01h[32'(adm_s_ca01h) * NS + 32'(ccta_q_ca02h[c])];""",
+"""          ordm_q_ca02h[c][j] <= (adm_m_ca01h[c] & (adm_m_ca01h[j] ? (j < c) : syg_ca01h[32'(ccta_q_ca02h[j]) * NS + 32'(adm_s_ca01h)])) |
+                                (!adm_m_ca01h[c] & adm_m_ca01h[j] & syg_ca01h[32'(adm_s_ca01h) * NS + 32'(ccta_q_ca02h[c])]) |
+                                (!adm_m_ca01h[c] & !adm_m_ca01h[j] & ordm_q_ca02h[c][j]);""")
+# the fallback count: an add, not a hold mux, so its gate is fb_en alone (the
+# kill inputs in fcnt stay data: CG-5)
+rep("        if (fcnt_ca02h) fbc_q_ca02h <= fbc_q_ca02h + WDT'(1);", "        fbc_q_ca02h <= fbc_q_ca02h + WDT'(fcnt_ca02h);")
+# the batch's seniors and the DCU clear beat: load when they change (DCGE)
+rep("  wire sen_en_ca02h = fb_en_ca02h | (|sen_q_ca02h);", "  wire sen_en_ca02h = |(sen_v_ca02h ^ sen_q_ca02h);")
+rep("  wire dclr_en_ca02h = (|dclr_q_ca02h) | (|hfr_q_ca02h) | ekev_q_ca02h;", "  wire dclr_en_ca02h = |(dclr_n_ca02h ^ dclr_q_ca02h);")
+# the send stage's payload registers: each want under an enable's name (CG-1)
+import re as _re
+_wants = {"eaov_s_ca02h": "pdao_en_ca02h", "edmv_q_ca02h": "pddm_en_ca02h", "esyv_q_ca02h": "pdsy_en_ca02h",
+          "mcv_q_ca02h": "pdmc_en_ca02h", "fl_w_ca02h": "pdfl_en_ca02h", "emgv_q_ca02h": "pdmg_en_ca02h"}
+_k = s.find("    if (eaov_s_ca02h) pdq_u_ao_ca02h <= ")
+assert _k > 0
+_a = s.rfind("\n  always_ff", 0, _k)
+_e = s.find("\n  end\n", _k)
+_blk = s[_a:_e]
+for w, en in _wants.items():
+    assert ("if (%s) pdq_" % w) in _blk, w
+    _blk = _blk.replace("if (%s) pdq_" % w, "if (%s) pdq_" % en)
+_decl = "".join("\n  logic %s;\n  assign %s = %s;" % (en, en, w) for w, en in _wants.items())
+s = s[:_a] + _decl + _blk + s[_e:]
+# CG-1's form: a reset if/else only, each enable a named net
+rep("""    if (rst_r02h | !fbwv_q_ca02h | fbf_q_ca02h) fbxf_q_ca02h <= 1'b0;
+    else if (|(fbvc_ca02h & fpn_ca02h)) fbxf_q_ca02h <= 1'b1;""",
+"""    if (rst_r02h) fbxf_q_ca02h <= 1'b0;
+    else if (fbxf_en_ca02h) fbxf_q_ca02h <= fbwv_q_ca02h & !fbf_q_ca02h;""")
+rep("  logic fbxf_q_ca02h;\n", "  logic fbxf_q_ca02h;\n  logic fbxf_en_ca02h;\n  assign fbxf_en_ca02h = !fbwv_q_ca02h | fbf_q_ca02h | (|(fbvc_ca02h & fpn_ca02h));\n")
+rep("""    if (rst_r02h | !s1on_ca02h) begin
+      c1s_q_ca02h <= '0;
+      c1r_q_ca02h <= 1'b0; c1rq_q_ca02h <= 1'b0; c1pbq_q_ca02h <= 1'b0;
+    end else begin
+      c1s_q_ca02h <= NT'(low32(32'(f1_ca02h)));
+      c1r_q_ca02h <= r1_ca02h; c1rq_q_ca02h <= |(fbrs_ca02h & sq_ca02h); c1pbq_q_ca02h <= pbq_ca02h;
+    end""",
+"""    if (rst_r02h) begin
+      c1s_q_ca02h <= '0;
+      c1r_q_ca02h <= 1'b0; c1rq_q_ca02h <= 1'b0; c1pbq_q_ca02h <= 1'b0;
+    end else begin
+      c1s_q_ca02h <= {NT{s1on_ca02h}} & NT'(low32(32'(f1_ca02h)));
+      c1r_q_ca02h <= s1on_ca02h & r1_ca02h; c1rq_q_ca02h <= s1on_ca02h & (|(fbrs_ca02h & sq_ca02h));
+      c1pbq_q_ca02h <= s1on_ca02h & pbq_ca02h;
+    end""")
+rep("""      ifv_q_ca02h <= {mgr_ca02h, bfnd_ca02h, hpkd_ca02h, actx_ca02h, afr_ca02h, dmd_ca02h};
+    end
+    ifi_q_ca02h[0] <= dmid_ca02h;""", """      ifv_q_ca02h <= {mgr_ca02h, bfnd_ca02h, hpkd_ca02h, actx_ca02h, afr_ca02h, dmd_ca02h};
+    end
+  end
+  always_ff @(posedge rau_core_clk) begin
+    ifi_q_ca02h[0] <= dmid_ca02h;""")
+rep("  always_ff @(posedge rau_core_clk) dclr_l_q_ca02h <= dclr_q_ca02h;",
+    "  logic dclrl_en_ca02h;\n  assign dclrl_en_ca02h = |(dclr_q_ca02h ^ dclr_l_q_ca02h);\n  always_ff @(posedge rau_core_clk) if (dclrl_en_ca02h) dclr_l_q_ca02h <= dclr_q_ca02h;")
 open(out, "w").write(s)
