@@ -256,6 +256,34 @@ rp("  assign rf_ca02h    = (eaov_s_ca02h & (eaop_s_ca02h == 2'd0)) | (|hke_ca02h
 rp("  `CCV_ASSERT(fsel_copy, rst_r02h || fselo_q_ca02h == fsel_q_ca02h)\n",
    "  `CCV_ASSERT(fsel_copy, rst_r02h || fselo_q_ca02h == fsel_q_ca02h)\n"
    "  `CCV_ASSERT(rf_copy, rst_r02h || rfo_q_ca02h == rf_x_ca02h)\n")
+# step 135: ct1 and cpl as load-or-keep terms under row_en. Read through
+# ct1_v/cpl_v's mux chain, whose leaf is the register itself, synthesis drew
+# each its own exact enable: per row a gate of 2 (ct1) and of 5 (cpl), 224
+# flops outside a gate of 8 at step 134's unit measure (CG-4). The and-or
+# leaves row_en the only enable; tcp_form holds the terms to ct1_v/cpl_v.
+rp("  // ======== the rows load their V when an event names them ===================\n",
+   """  // ======== the rows load their V when an event names them ===================
+  // ct1 and cpl load or keep as and-or terms, so they stay under row_en (CG-4)
+  logic [NW-1:0] t1ld_ca02h, t1kp_ca02h, plld_ca02h, plkp_ca02h;
+`ifdef CCV_MUT_TCP_FORM   // run-rtl.sh's mutant: ct1 never loads
+  assign t1ld_ca02h = '0;
+`else
+  assign t1ld_ca02h = hpk_ca02h & ~(hke_ca02h | had_ca02h);
+`endif
+  assign t1kp_ca02h = ~(hfrf_ca02h | hpk_ca02h | hke_ca02h | had_ca02h);
+  assign plld_ca02h = hbd_ca02h & ~(hke_ca02h | had_ca02h);
+  assign plkp_ca02h = ~(hfrf_ca02h | hbd_ca02h | hke_ca02h | had_ca02h);
+""")
+rp("        ct1_q_ca02h[c]  <= ct1_v_ca02h[c];   // read only while live\n        cpl_q_ca02h[c]  <= cpl_v_ca02h[c];\n",
+   "        ct1_q_ca02h[c]  <= ({WT1{t1ld_ca02h[c]}} & eaot_s_ca02h) | ({WT1{t1kp_ca02h[c]}} & ct1_q_ca02h[c]);   // read only while live\n"
+   "        cpl_q_ca02h[c]  <= ({WPL{plld_ca02h[c]}} & ebdp_q_ca02h) | ({WPL{plkp_ca02h[c]}} & cpl_q_ca02h[c]);\n")
+rp("  `CCV_ASSERT(rf_copy, rst_r02h || rfo_q_ca02h == rf_x_ca02h)\n",
+   "  `CCV_ASSERT(rf_copy, rst_r02h || rfo_q_ca02h == rf_x_ca02h)\n"
+   "  for (genvar c = 0; c < NW; c++) begin : g_tcp\n"
+   "    `CCV_ASSERT(tcp_form, rst_r02h || !row_en_ca02h[c] ||\n"
+   "      (((({WT1{t1ld_ca02h[c]}} & eaot_s_ca02h) | ({WT1{t1kp_ca02h[c]}} & ct1_q_ca02h[c])) == ct1_v_ca02h[c]) &&\n"
+   "       ((({WPL{plld_ca02h[c]}} & ebdp_q_ca02h) | ({WPL{plkp_ca02h[c]}} & cpl_q_ca02h[c])) == cpl_v_ca02h[c])))\n"
+   "  end\n")
 open(p, "w").write(s)
 PY
 rm -rf "$t"

@@ -2383,6 +2383,16 @@ module rau_ctx #(
   assign fbge_q_ca02h = !fgc_q_ca02h & (fgi_q_ca02h ? fg1_q_ca02h : fg0_q_ca02h);
 
   // ======== the rows load their V when an event names them ===================
+  // ct1 and cpl load or keep as and-or terms, so they stay under row_en (CG-4)
+  logic [NW-1:0] t1ld_ca02h, t1kp_ca02h, plld_ca02h, plkp_ca02h;
+`ifdef CCV_MUT_TCP_FORM   // run-rtl.sh's mutant: ct1 never loads
+  assign t1ld_ca02h = '0;
+`else
+  assign t1ld_ca02h = hpk_ca02h & ~(hke_ca02h | had_ca02h);
+`endif
+  assign t1kp_ca02h = ~(hfrf_ca02h | hpk_ca02h | hke_ca02h | had_ca02h);
+  assign plld_ca02h = hbd_ca02h & ~(hke_ca02h | had_ca02h);
+  assign plkp_ca02h = ~(hfrf_ca02h | hbd_ca02h | hke_ca02h | had_ca02h);
   for (genvar c = 0; c < NW; c++) begin : g_ctx
     assign row_en_ca02h[c] = hdm_ca02h[c] | hfr_ca02h[c] | hac_ca02h[c] | hpk_ca02h[c] | hbd_ca02h[c] |
                         hd0_ca02h[c] | htd_ca02h[c] | hts_ca02h[c] | htm_ca02h[c] | hty_ca02h[c] |
@@ -2413,8 +2423,8 @@ module rau_ctx #(
         cap_q_ca02h[c]  <= cap_v_ca02h[c];
         cbp_q_ca02h[c]  <= cbp_v_ca02h[c];
         cd0_q_ca02h[c]  <= cd0_v_ca02h[c];
-        ct1_q_ca02h[c]  <= ct1_v_ca02h[c];   // read only while live
-        cpl_q_ca02h[c]  <= cpl_v_ca02h[c];
+        ct1_q_ca02h[c]  <= ({WT1{t1ld_ca02h[c]}} & eaot_s_ca02h) | ({WT1{t1kp_ca02h[c]}} & ct1_q_ca02h[c]);   // read only while live
+        cpl_q_ca02h[c]  <= ({WPL{plld_ca02h[c]}} & ebdp_q_ca02h) | ({WPL{plkp_ca02h[c]}} & cpl_q_ca02h[c]);
       end
     end
   end
@@ -3080,6 +3090,11 @@ module rau_ctx #(
   `CCV_ASSERT(clive_copy, rst_r02h || clive_q_ca02h == live_dv_ca02h)
   `CCV_ASSERT(fsel_copy, rst_r02h || fselo_q_ca02h == fsel_q_ca02h)
   `CCV_ASSERT(rf_copy, rst_r02h || rfo_q_ca02h == rf_x_ca02h)
+  for (genvar c = 0; c < NW; c++) begin : g_tcp
+    `CCV_ASSERT(tcp_form, rst_r02h || !row_en_ca02h[c] ||
+      (((({WT1{t1ld_ca02h[c]}} & eaot_s_ca02h) | ({WT1{t1kp_ca02h[c]}} & ct1_q_ca02h[c])) == ct1_v_ca02h[c]) &&
+       ((({WPL{plld_ca02h[c]}} & ebdp_q_ca02h) | ({WPL{plkp_ca02h[c]}} & cpl_q_ca02h[c])) == cpl_v_ca02h[c])))
+  end
   `CCV_ASSERT(sfv_copy, rst_r02h || sfvo_q_ca02h == (esyv_q_ca02h & (esyo_q_ca02h == 2'd0)))
   `CCV_ASSERT(sfs_copy, rst_r02h || !sfvo_q_ca02h || (esk_q_ca02h == 4'b0100 && essfo_q_ca02h == esys_q_ca02h))
 `endif
