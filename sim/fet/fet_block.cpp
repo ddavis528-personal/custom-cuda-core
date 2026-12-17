@@ -1,0 +1,268 @@
+//===-- fet_block.cpp - the FET model at the swap boundary ----------------===//
+//
+// Unpacks FET's channels into fet::Core's In and packs its Out. The core
+// holds every structure, timing and decision; this file reads only FET's own
+// receivers and writes only its own senders (stub.h). The oracle is read for
+// checks only, never for a decision:
+//   - each instruction's identity: the skeleton names a uop by its warp's
+//     oracle record, so a per-warp cursor follows the records as FET fetches
+//     and stamps the uid. The record must agree with what FET fetched (PC,
+//     group, length, kind and decode-queue slots), else the run fails here;
+//   - a redirect's target and taken lanes against the branch's record, as
+//     the stub checks them.
+// Slice 1 (docs/fet-impl.md section 5): one group a slot. The core refuses
+// divergence, diverged and timed waits; this file refuses a kill, and the
+// migration channels are left to the base's "nothing consumes" check.
+//
+// Wrong-path fetch cannot run in the skeleton yet (FI-7): the stubs behind
+// FET decode from oracle records. Until TI's wrong-path identity class lands
+// (FI-7 (1), TI-860), FET F15 (13)'s interim mode, CCV_FET_HOLD=1 (the
+// default here), has D wait at each guarded branch for its free or redirect;
+// a jump never holds. CCV_FET_HOLD=0 runs F6 as written: the wrong path is
+// fetched freely, and TI's DEC stub turns a word whose row wrongPathRow
+// refuses into one F-ILLEGAL uop (TI-864, FET F15 (17)); figures from it are
+// named wp-fault. It becomes the default once TI's ti-fa24 push (encOfWord,
+// wrongPathRow, the conversion) is on a pushed branch; until then only a
+// kernel with no guarded branch survives it. CCV_FET_HOLD=rows is F15 (15)'s
+// narrower mode, kept for comparison only: past an unresolved guarded branch
+// only the rows wrongPathRow admits issue. It refuses to run until
+// encOfWord and wrongPathRow land. Every run names the mode: the bin
+// fet_mode_hold, fet_mode_rows or fet_mode_f6, and a FETMODE line on stderr.
+//
+// CCV_FET_IMPL=model selects this file (makeFet, kernel.cpp; FI-7 (3)).
+//===----------------------------------------------------------------------===//
+#include "stub.h"
+#include "fet_core.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <deque>
+#include <map>
+#include <memory>
+#include <string>
+
+namespace ccv {
+namespace skel {
+namespace {
+
+namespace F = ccv::fet;
+
+std::string envs(const char *n, const char *d) {
+  const char *v = std::getenv(n);
+  return v && *v ? std::string(v) : std::string(d);
+}
+
+class FetModel : public Stub {
+public:
+  FetModel(int inst, Kernel &k) : Stub(inst, k), core_(cfg(k)) {
+    core_.on_fail = [this](const std::string &m) { k_.fail("%s", m.c_str()); };
+    core_.on_bin = [this](const char *n, uint64_t v) { k_.hit(n, v); };
+  }
+  const char *kind() const override { return "fet"; }
+  ~FetModel() override {
+    std::fprintf(stderr, "FETMODE %s\n", mode_ == "rows" ? "rows (F15 (15) interim)"
+                                          : mode_ == "0" ? "f6 (wp-fault, F15 (17))"
+                                                         : "hold (F15 (13) interim)");
+  }
+
+private:
+  std::string mode_;   ///< CCV_FET_HOLD: 1 (F15 (13)), rows (F15 (15)) or 0 (F6)
+  F::Core core_;
+  /// A warp's oracle cursor (check side): the record FET's next fetch for
+  /// it must match, in the oracle the host bound to its context at launch.
+  struct Cursor { unsigned orc = ~0u; size_t next = 0; };
+  std::map<unsigned, Cursor> cur_;
+  std::deque<Q> itlbs_, fills_;
+
+  F::Cfg cfg(Kernel &k) {
+    const Ch &c = ch();
+    F::Cfg g;
+    g.per_warp = kChans[c.fet_dec].bind_group;
+    g.slots = kChans[c.fet_dec].rate / g.per_warp;
+    g.lanes = kLanes;
+    g.line = kLine;
+    g.ckpts = ccv::prov::kBrCkpts;
+    g.decq_max = int(ccv::prov::kDecqWarpMax);
+    g.held_ahead = ccv::prov::kHeldAhead;
+    g.fair_n = getenv("CCV_FAIR_N") ? unsigned(std::strtoul(getenv("CCV_FAIR_N"), nullptr, 0))
+                                    : ccv::prov::kFairN;
+    g.epoch_bits = ccv::prov::kWFetchEpoch;
+    g.page_shift = ccv::kLPageShift;
+    g.fill_ids = 1u << field(c.fet_mlc, "req_id").width;
+    g.warps = 32;
+    mode_ = envs("CCV_FET_HOLD", "1");
+    if (mode_ != "1" && mode_ != "rows" && mode_ != "0")
+      k.fail("fet model: CCV_FET_HOLD=%s: 1 (F15 (13)), rows (F15 (15)) or 0", mode_.c_str());
+    if (mode_ == "rows")
+      k.fail("fet model: CCV_FET_HOLD=rows needs TI's encOfWord and wrongPathRow (FA-24, TI-860)");
+    g.hold_at_branch = mode_ == "1";
+    k.hit(mode_ == "rows" ? "fet_mode_rows" : mode_ == "0" ? "fet_mode_f6" : "fet_mode_hold");
+    g.brk = k.brk;
+    if (envs("CCV_FET_PERFECT", "0") != "0" || envs("CCV_FET_ICACHE_BANKS", "1") != "1")
+      k.fail("fet model: CCV_FET_PERFECT and CCV_FET_ICACHE_BANKS are not in the model yet");
+    return g;
+  }
+
+  void onKill(uint32_t mask, unsigned) override {
+    k_.fail("fet model: a kill (mask %08x): kill is slice 3", mask);
+  }
+
+  bool busy() const override { return core_.busy() || !itlbs_.empty() || !fills_.empty(); }
+
+  /// The record FET's instruction must be, and its uid. Fails, naming the
+  /// difference, when FET fetched something ccv-sim never issued there.
+  uint64_t identify(const F::InstrOut &i) {
+    Cursor &w = cur_[i.warp];
+    if (w.orc >= k_.orcs.size()) {
+      k_.fail("fet model: warp %u fetches with no oracle bound", i.warp);
+      return makeUid(IdClass::kNone, 0);
+    }
+    const auto &recs = k_.orcs[w.orc].recs;
+    if (w.next >= recs.size()) {
+      k_.fail("fet model: warp %u fetches %llx past its last record", i.warp, (unsigned long long)i.pc);
+      return makeUid(IdClass::kNone, 0);
+    }
+    const Record &r = recs[w.next++];
+    const unsigned bytes = 2 * (i.len_code + 1);
+    F::Kind want = F::Kind::None;
+    if (r.kind == "branchpred") want = F::Kind::Branch;
+    else if (r.kind == "branch") want = F::Kind::Jump;
+    else if (r.kind == "return") want = F::Kind::Ret;
+    else if (r.kind == "exit") want = F::Kind::Exit;
+    const bool kind_ok = want == F::Kind::None ? i.kind != F::Kind::Branch && i.kind != F::Kind::Jump &&
+                                                     i.kind != F::Kind::Ret && i.kind != F::Kind::Exit
+                                               : i.kind == want;
+    if (r.pc != i.pc || r.mask != i.group || r.size != bytes || !kind_ok || r.uops() != i.slots)
+      k_.fail("fet model: warp %u fetched %llx for lanes %08x (%u bytes, %s, %u slots); ccv-sim's "
+              "seq %llu is %s at %llx for %08x (%u bytes, %s, %u slots)",
+              i.warp, (unsigned long long)i.pc, i.group, bytes, F::kindName(i.kind), i.slots,
+              (unsigned long long)r.seq, r.op.c_str(), (unsigned long long)r.pc, r.mask, r.size,
+              r.kind.c_str(), unsigned(r.uops()));
+    return instrUid(warpSeq(w.orc, r.seq));
+  }
+
+  void work() override {
+    const Ch &c = ch();
+    F::In in;
+    if (has(c.rau_fet, 0)) {
+      const Bits m = take(c.rau_fet, 0).payload;
+      F::LaunchIn l;
+      l.warp = unsigned(get(m, c.rau_fet, "warp_id"));
+      l.tier1 = unsigned(get(m, c.rau_fet, "tier1_id"));
+      l.asid = unsigned(get(m, c.rau_fet, "asid"));
+      l.start_pc = get(m, c.rau_fet, "start_pc");
+      l.code_bounds = get(m, c.rau_fet, "code_bounds");
+      l.live = uint32_t(get(m, c.rau_fet, "live_mask"));
+      // Check side: the cursor starts at the oracle the host bound.
+      Cursor &w = cur_[l.warp];
+      w.orc = k_.orcIdx(l.warp);
+      w.next = 0;
+      if (w.orc >= k_.orcs.size() || k_.orcs[w.orc].recs.empty() ||
+          k_.orcs[w.orc].recs[0].pc != l.start_pc)
+        k_.fail("fet model: warp %u launches at %llx, where ccv-sim never began it", l.warp,
+                (unsigned long long)l.start_pc);
+      in.launch = l;
+    }
+    if (has(c.ooe_fet, 0)) {
+      const Receiver::Msg m = take(c.ooe_fet, 0);
+      F::RedirectIn r;
+      r.warp = unsigned(get(m.payload, c.ooe_fet, "warp_id"));
+      r.tier1 = unsigned(get(m.payload, c.ooe_fet, "tier1_id"));
+      r.ckpt = unsigned(get(m.payload, c.ooe_fet, "checkpoint_id"));
+      r.epoch = unsigned(get(m.payload, c.ooe_fet, "fetch_epoch"));
+      r.taken = uint32_t(get(m.payload, c.ooe_fet, "taken_mask"));
+      r.target = get(m.payload, c.ooe_fet, "target_pc");
+      r.epoch_only = get(m.payload, c.ooe_fet, "epoch_only") != 0;
+      r.rewind = get(m.payload, c.ooe_fet, "rewind") != 0;
+      r.rewind_held = get(m.payload, c.ooe_fet, "rewind_held") != 0;
+      r.held_long = get(m.payload, c.ooe_fet, "held_long") != 0;
+      r.own_pc = get(m.payload, c.ooe_fet, "own_pc") != 0;
+      r.stay = get(m.payload, c.ooe_fet, "stay") != 0;
+      if (!r.epoch_only)
+        if (const Record *x = rec(m.tid, "fet"))
+          if (r.target != x->target || r.taken != x->taken)
+            k_.fail("fet model: seq %llu redirect to %llx for lanes %08x; ccv-sim %llx for %08x",
+                    (unsigned long long)x->seq, (unsigned long long)r.target, r.taken,
+                    (unsigned long long)x->target, x->taken);
+      in.redirect = r;
+    }
+    for (unsigned s = 0; s != kChans[c.ooe_cred].rate; ++s)
+      while (has(c.ooe_cred, s)) {
+        const Bits m = take(c.ooe_cred, s).payload;
+        const unsigned t = unsigned(get(m, c.ooe_cred, "tier1_id"));
+        if (t != s) k_.fail("fet model: a credit return names tier-1 slot %u on slot %u", t, s);
+        in.credits.push_back({t, unsigned(get(m, c.ooe_cred, "credit_count")),
+                              get(m, c.ooe_cred, "released") != 0});
+      }
+    if (has(c.ooe_free, 0)) in.ckpt_free = get(take(c.ooe_free, 0).payload, c.ooe_free, "free_mask");
+    if (has(c.miu_fet, 0)) in.itlb_refill = get(take(c.miu_fet, 0).payload, c.miu_fet, "itlb_refill");
+    if (has(c.mlc_fet, 0)) {
+      const Bits m = take(c.mlc_fet, 0).payload;
+      F::FillIn f;
+      f.req_id = unsigned(get(m, c.mlc_fet, "req_id"));
+      const Line l = getLine(m, field(c.mlc_fet, "line_data").lsb);
+      f.data.assign(l.begin(), l.end());
+      in.fill = f;
+    }
+    // The link's credits for D, net of what U sends this cycle.
+    const unsigned nchan = kChans[c.fet_dec].rate;
+    in.link_free.resize(nchan);
+    for (unsigned s = 0; s != nchan; ++s)
+      in.link_free[s] = credits(c.fet_dec, s) > (core_.sendPending(s) ? 1u : 0u);
+
+    F::Out out;
+    core_.step(now_, in, out);
+
+    for (const F::InstrOut &i : out.instrs) {
+      if (!can(c.fet_dec, i.chan)) {
+        k_.fail("fet model: warp %u's instruction at %llx on slot %u with no link credit", i.warp,
+                (unsigned long long)i.pc, i.chan);
+        continue;
+      }
+      Bits f = msgOf(c.fet_dec);
+      put(f, c.fet_dec, "warp_id", i.warp);
+      put(f, c.fet_dec, "tier1_id", i.tier1);
+      put(f, c.fet_dec, "pc", i.pc);
+      put(f, c.fet_dec, "instr", i.instr);
+      put(f, c.fet_dec, "length", i.len_code);
+      put(f, c.fet_dec, "group_mask", i.group);
+      put(f, c.fet_dec, "fetch_epoch", i.epoch);
+      put(f, c.fet_dec, "checkpoint_id", i.ckpt);
+      put(f, c.fet_dec, "pred_taken", i.pred_taken);
+      put(f, c.fet_dec, "fetch_fault", i.fault);
+      put(f, c.fet_dec, "final_exit", i.final_exit);
+      put(f, c.fet_dec, "all_waiting", i.all_waiting);
+      send(c.fet_dec, i.chan, f, identify(i));
+      if (!k_.fetched) { k_.fetched = true; k_.first_fetch = now_; }
+    }
+    if (out.itlb) {
+      Bits r = msgOf(c.fet_miu);
+      put(r, c.fet_miu, "virtual_page", out.itlb->vpage);
+      itlbs_.push_back({0, r, makeUid(IdClass::kTxn, g_unowned_txn++)});
+    }
+    if (out.ifill) {
+      Bits r = msgOf(c.fet_mlc);
+      put(r, c.fet_mlc, "req_id", out.ifill->req_id);
+      put(r, c.fet_mlc, "phys_addr", out.ifill->pa);
+      fills_.push_back({0, r, makeUid(IdClass::kTxn, g_unowned_txn++)});
+    }
+    if (!itlbs_.empty() && can(c.fet_miu, 0)) {
+      send(c.fet_miu, 0, itlbs_.front().msg, itlbs_.front().tid);
+      itlbs_.pop_front();
+    }
+    if (!fills_.empty() && can(c.fet_mlc, 0)) {
+      send(c.fet_mlc, 0, fills_.front().msg, fills_.front().tid);
+      fills_.pop_front();
+    }
+  }
+};
+
+} // namespace
+
+/// The model symbol makeFet (kernel.cpp) links weakly (FI-7 (3)).
+std::unique_ptr<Block> makeFetModel(int inst, Kernel &k) {
+  return std::make_unique<FetModel>(inst, k);
+}
+
+} // namespace skel
+} // namespace ccv

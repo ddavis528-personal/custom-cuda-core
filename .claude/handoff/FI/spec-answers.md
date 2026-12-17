@@ -50,6 +50,29 @@ F15 wins over older text, as F14 does. The numbers below are F15's items.
 11. Credits (FI-5 (3)): the counter moves only on issue (deduct at D) and on
     OOE's returns; it is set at launch, at a direction-1 restore, and to full
     at a kill's notice. TI-46's redirect-restore sentence is withdrawn.
+12. Parameter names (F15 (12), FET tab rev 112; re TI-854 (b)). The model's
+    provisional constants carry these names now: CCV_FET_ICACHE_SETS 32,
+    CCV_FET_ICACHE_WAYS 4, line = CCV_P_LINE_BYTES (128; equals the MLC
+    fill's data width / 8). 16 KiB is derived (sets x ways x line), never a
+    param of its own. CCV_FET_ITLB_ENTRIES 8 (require 4..8),
+    CCV_FET_CHUNK_BYTES 16, CCV_FET_BYTEQ_BYTES 48 (a multiple of CHUNK, at
+    least 3 x CHUNK); A requests a chunk when registered occupancy is at most
+    BYTEQ - CHUNK. CCV_L_W_ITLB_ENTRY stays (MA's refill width); the 75-bit
+    stored entry is FET-internal.
+13. Jumps (F15 (5) amended, FET tab rev 113, OA 702): a jump's checkpoint
+    with pred_taken 1 IS the contract. OOE has no always-taken jump path,
+    and DEC sets branch = 1 for a jump. The model keeps no drop-checkpoint
+    switch. branch = 0 jumps come back only through a PF row, if FA's
+    checkpoint measurement shows a gain.
+14. IN-88 (IN tab rev 74), the fet_unit contract: FI provides
+    sim/fet/run-tests.sh. It runs the unit tests and port-exact microtests,
+    reports each named negative control as caught, exits nonzero on any
+    failure, and ends with 'fet-test: all passed (N tests)'. IN adds
+    tools/check-fet-unit.sh (that line, and a minimum N set at the first
+    commit's count and never lowered) and the fet_unit job. Until then
+    sim/fet/ falls under gate-scope's sim/ catch-all (ALL: correct, slow).
+    FI rings IN (a row with IN in Needs, plus a notice) with the commit that
+    first carries run-tests.sh, and again with the first RTL commit.
 
 Also in the live tab since rev 105:
 - F4 step 3 (FI-5 (2)): a lane whose waiting bit ccv_syu_fet_rel already
@@ -62,3 +85,53 @@ Also in the live tab since rev 105:
   the warp left, it is dropped and binned (rel_after_demotion). PF-44's
   converged hold (all_waiting, at most CCV_P_HELD_AHEAD slots past it) stays
   in the model from M0.
+
+15. F15 (15), FET tab rev 119 (FI-9 (1), FA rev 73): a second interim mode,
+   narrower than (13). While a live checkpoint of an unresolved guarded
+   branch is older than D's head, D issues the head only if TI's
+   wrongPathRow admits its row (ALU and immediate-move rows today); any
+   other row holds until every such checkpoint frees or redirects. Jumps do
+   not count. The decision reads FET's state and the generated table, never
+   the oracle, so correct-path rows behind a branch hold too: the mode's
+   cost, and why it is named. Speculative I-cache misses go to MLC as usual;
+   if the MLC stub cannot serve an address, a row, no hold. Assertion plus a
+   --break control (wp-row-skip), bin wp_row_hold (cycles held). FA's S1
+   figures run in this mode, with (13)'s beside them, and are re-run when
+   TI's stage 4 admits every row; both modes retire then. FI-9 (2) (words
+   past a faulting instruction) is TI's; if they get the class, this mode
+   needs nothing more. F15 names no switch: FI's is CCV_FET_HOLD=rows
+   (model-local), refused until encOfWord and wrongPathRow reach a pushed
+   branch; the default stays 1 (F15 (13)) until then.
+
+16. F15 (16), FET tab rev 121 (FI-10, FA rev 76): past an execute fault
+   FET stays as (15) says (no hold, bin or assertion: nothing in FET's
+   state marks the fault). TI's DEC stub ends the wrong path at the first
+   wrong word wrongPathRow refuses and drops the warp's words until the
+   epoch changes, returning each credit and binning wrong_path_dropped.
+   For FI: dropped uops never reach OOE, so the warp's counter stays down
+   until the kill's notice sets it full ((11), FI-5 (3)); FET's
+   credit-conservation check (F13, slice 3) holds at the kill's notice and
+   must accept that. If it fires before the notice, report it; never
+   loosen it. FET still stops at its own F-FETCH (F7). The 8 fault kernels'
+   figures say "short downstream past the fault"; none is an S1 figure.
+
+17. F15 (17), FET tab rev 122 (re TI-864; FI-11, FA rev 78): (16) is
+   withdrawn. The wrong path is fetched freely; TI's DEC stub turns each
+   word whose row wrongPathRow refuses into one F-ILLEGAL uop with credits
+   as normal, so F13's credit check takes no allowance at the kill's
+   notice (strict). The model's default becomes CCV_FET_HOLD=0 once
+   ti-fa24 (encOfWord, wrongPathRow, the conversion) is on a pushed branch;
+   (13)'s hold stays the default until then. CCV_FET_HOLD=rows ((15)) is a
+   comparison mode only. (13)'s and (15)'s assertions stay under their
+   modes; nothing new for FET (the conversion carries TI's bin and
+   control). FA's S1 figures run at HOLD=0 and are named wp-fault (a
+   refused row does no downstream work; FET's own wrong-path traffic is
+   real); re-run when stage 4 admits every row. The FETMODE line names it.
+   DEC D12 (18) (the conversion in DEC's host wrapper) is EI's and TI's,
+   not FET's wrapper.
+
+18. F15 (18), FET tab rev 123 (FI-12, FA rev 79): TI-865's drop and
+   F15 (17) crossed; settled for TI-864 (1)'s conversion (one F-ILLEGAL uop
+   a refused wrong word, credits as normal) as the one rule. The default
+   becomes CCV_FET_HOLD=0 once ti-fa24 lands, with no mispredict hold.
+   Item 17 stands.

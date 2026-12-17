@@ -27,11 +27,35 @@ FET tab's F14 wins over older text). Pinned spec: `docs/design-snapshots/fet-spe
 
 - Session-home installed and checked (`tools/setup-session-home.py --check`
   matches).
-- Branch: merged FA's bb07035 (`30c5c2e`); roster line `c62b9d2`
-  (`register: FI is session_01QPk2jy4whnqUopUEDf9P7d`). Not pushed yet: the
-  first push goes through gate-push once the toolchain is built.
-- Toolchain: `./tools/setup-toolchain.sh` was running in this container
-  (log in the session scratchpad); rerun it in a fresh container.
+- Main checkout `ccr-d8c9ccc9-oxwyls`: FA's bb07035 merged (`30c5c2e`), the
+  roster line (`c62b9d2`), this handoff. The first push went through
+  gate-push from 6c7afca68 (job log `/root/ccv-logs/job-gate-push-20261217-113325-21888.log`).
+- Slice-1 work is in the worktree `/home/user/fi-slice1`, branch `fi-slice1`,
+  kept out of the main checkout while that gate ran. Merge it into
+  `ccr-d8c9ccc9-oxwyls` (merge commit), then push through gate-push:
+  - `sim/fet/fet_predecode.*`: FET's own decode from ISA v1.9 (FI-8 (f)).
+  - `sim/fet/fet_core.*`: the core at its ports, slice 1.
+  - `sim/fet/fet_test.cpp` and `run-tests.sh`: 16 tests and 11 controls,
+    `fet-test: all passed (27 tests)`. Ring IN (IN-88) with the commit.
+  - `sim/fet/fet_block.cpp`: the skeleton wrapper, with `makeFetModel`
+    for TI's hook. Not in blocks.list yet (waits on TI's hook reaching a
+    pushed branch).
+- Scratch run (worktree `/home/user/fi-try`, detached, never pushed):
+  fi-slice1 plus TI's 376a36f14 applied uncommitted plus sim/fet/*.cpp in
+  blocks.list. C++ host, all 74 oracles, hold mode on: 51 pass under
+  CCV_FET_IMPL=model (no violation, order ok, 0 check failures). 14 stop
+  on "divergence is slice 2", 1 (wait) on "timed waits are slice 2", 8
+  fault kernels (addrhigh, addrneg, predkill, roconst, rolaunch, rolimit,
+  rokill, rokilllane) on "fetches past its last record" (FI-9 (2)). Model
+  cycles run 0-13% over the stub's. Results: `/home/user/fi-try/build/try/`,
+  script `/tmp/claude-0/s/764571917612/scratchpad/runall.sh`. SV host
+  (`scratchpad/svh.sh`, binary `/home/user/fi-try/build/svh_vo/ccv-svh`):
+  all 51 identical to the C++ host (KERNEL/UNUSED/XFER/COVER lines and
+  event trace), with check-kernel's RAU pin (CCV_RAU_DEMOTE=off ...). Under
+  RAU's default policy 4 of them (atomkill, provswap, stream, swap) demote
+  and the model never answers rau_fet_mig in either host: migration is
+  slice 3. So slice 1's two-host gate holds before TI pushes the hook.
+- `sim/generated/` in the worktree was generated or copied there (gitignored).
 
 ## Spec answers in force (detail: .claude/handoff/FI/spec-answers.md)
 
@@ -41,26 +65,59 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 
 ## Open work, most urgent first
 
-1. Push the session's commits through gate-push once the toolchain is built.
-2. Slice 1 (fet-impl.md section 5), unblocked: makeFet hook and
-   `CCV_FET_IMPL`, one group a slot, line buffer (valid per half), I-cache,
-   ITLB, byte queue, issue gate, credits, miss path. Its gate: the kernels
-   that never diverge under `CCV_FET_IMPL=model` in both hosts, plus the
-   latency microtests slice 1 covers (FI-4). Name in FA-25 the commit that
-   first needs `fet_unit` and the gate-scope mapping (IN's).
-3. Waiting on others, nothing for FI to do:
+1. Merge `fi-slice1` and push through gate-push, then ring IN for
+   run-tests.sh (IN-88).
+2. FI-7: (2) approved as FET F15 (13) (FA rev 57; done in 76c1b32c8:
+   assertion, control hold-skip, bin hold_branch_cycles, the mode named).
+   The model becomes the default only after (1) lands and kernels pass with
+   CCV_FET_HOLD=0; then the mode is deleted. (3) TI's 376a36f14 (makeFet,
+   makeFetModel weak, CCV_FET_IMPL=stub|model) rides TI's next push: once
+   it is on a SWEEP or TI's branch, FI appends sim/fet/*.cpp to blocks.list
+   and runs the kernels that never diverge with CCV_FET_IMPL=model in both
+   hosts. (1) TI-860: written on gate-scratch/TI-main (859310205 class
+   wrong = 3, `wrongPath()`, rec() null; f6e89c9e6 FET stub wrong path,
+   uid `makeUid(IdClass::kWrong, warpSeq(orc, wrong_seq++))`), not pushed.
+   The stub's wrong path ends at a row wrongPathRow refuses: FI-9.
+2a. FI-9 (FI tab rev 15): (1) closed, FET F15 (15) (spec-answers 15),
+   in 372c2e2d4: Cfg::row_ok, bin wp_row_hold, control wp-row-skip,
+   CCV_FET_HOLD=rows (refused until encOfWord and wrongPathRow reach a
+   pushed branch; then the wrapper sets row_ok from them and the default
+   moves from 1 to rows, once TI-860 lands). (2) TI-863 (4): words past a
+   fault carry the wrong class; the wrapper may stamp it on every word its
+   cursor has no record for. encOfWord and wrongPathRow land with TI's
+   ti-fa24 push (TI rings FI). TI-863 (1) repins the compiler: every oracle
+   regenerates, so rerun the scratch kernels after that merge.
+2b. FI-10 (FI tab rev 17): TI-863 (4) also has the fetch
+   past a fault stop at a refused row, but nothing in FET's state marks a
+   fault, so that stop would be the oracle deciding. Closed: FA adopted
+   (a) as F15 (16), then withdrew (16) for TI-864's form in F15 (17)
+   (spec-answers 17): F13's credit check stays strict.
+2c. FI-11 closed (FA rev 78, FET F15 (17); spec-answers 17): follow
+   TI-864. When ti-fa24 lands on a pushed branch: merge it, set
+   CCV_FET_HOLD's default to 0 in fet_block.cpp, wire row_ok from
+   encOfWord + wrongPathRow for the rows comparison mode, rerun every
+   kernel in both hosts (oracles regenerate with TI-863's pin).
+2d. FI-12 closed (FA rev 79, F15 (18)): TI-864 (1)'s conversion is the one
+   rule; item 2c's plan stands.
+3. FI-8 answered (F15 (14), FET tab rev 118; applied in 76c1b32c8): credits
+   counted at t, ckpt_free at t+1, an empty chwidth.multi is 1 slot,
+   predecode moves to TI's encOfWord/encField over kOpEnc when FA-24's
+   table lands (the oracle check stays as a test of it). Report
+   lb_half_lost if it is over 1% of I-cache reads on any kernel. Close
+   FI-7 (2), (3) and FI-8 in the FI tab.
+4. Slice 2 (divergence), after slice 1's gate.
+5. Waiting on others, nothing for FI to do:
    - FA-24 (TI): slots/fet_kind (59caf4841) and the kill bounds
-     (a2db0e312) are only on gate-scratch/TI-sfu2. Until TI names a pushed
-     commit, FI reuses the stub's decode.
-   - FA-26 (1) (TI): I-cache, ITLB and byte-queue sizes as params.
-   - FA-26 (2), (3) (OA, OI, EI): the kill-notice contract; branch = 0
-     jumps. Until then a jump takes a checkpoint with pred_taken 1, behind
-     one model-local switch.
-   - FA-10 (OI): CCV_OOE_DRAIN_BOUND; until then the migration-wait
-     assertion waits, but its bin runs.
-4. EI-5 (D11): FI owns the cross-block redirect, demotion and credit
+     (a2db0e312) are only on gate-scratch/TI-sfu2. The wrapper checks
+     predecode against the oracle record instead.
+   - FA-26 (1) (TI): I-cache, ITLB and byte-queue sizes as params (names
+     in spec-answers 12).
+   - FA-26 (2) (OA, OI, EI): the kill-notice contract.
+   - FA-10 (OI): CCV_OOE_DRAIN_BOUND.
+6. EI-5 (D11): FI owns the cross-block redirect, demotion and credit
    conservation checks; DEC records what it sees.
 
 ## Register bookmarks
 
-FI 8, FA 51, TI 843, EI 1, SA 8. Other tabs not yet read since a bookmark.
+FI 22, FA 79, FET spec tab 123, IN 74, TI 856, EI 1, SA 8. Other tabs not
+yet read since a bookmark.
