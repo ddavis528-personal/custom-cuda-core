@@ -6,8 +6,8 @@ session_01QPk2jxMKvAaEL9GZtTCYRW, in the roster. Branch
 name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
-- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 119) and
-  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 57) of
+- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 122) and
+  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 58) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D12 then D11 then D10, win over older text in their tabs.** Pinned copies:
   `docs/design-snapshots/fet-spec.md`, `dec-spec.md`; refresh both together
@@ -39,7 +39,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 574, OA 703, TI 852, IS 240, CP 187, WA 203, SA 8, FA 75, FI 12, EI 11, OI 613, IN 74. Others as
+AR 574, OA 703, TI 853, IS 240, CP 187, WA 203, SA 8, FA 77, FI 16, EI 11, OI 613, IN 74. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 SWEEP-11, source aa073be25.
@@ -106,6 +106,12 @@ SWEEP-11, source aa073be25.
    TI-863: pinned 4612bc6 (carries b552bc9, e6a9217); operand_ranges in
    with the once-only quote check: FA-28 closed. DEC D12 (17): at that
    pin the O-100 and F-ILLEGAL checks run on kernels.
+   FI-10 / TI-864: past a fault FET has no state to stop on; TI's DEC
+   stub turns a refused wrong-path row into one F-ILLEGAL uop (never
+   retires), so FET fetches the wrong path freely (FET F15 (17), which
+   withdraws (16)); CCV_FET_HOLD=rows is a comparison mode only. FA's S1
+   figures run free, named wp-fault. DEC D12 (18): under the DEC model
+   the conversion sits in the host wrapper, not dec_core.
 1. FA-24 (TI): push 59caf4841 (ops.json slots/fet_kind) and a2db0e312
    (kill-ack bounds), now only on gate-scratch/TI-sfu2, so FI and EI can
    merge them. Then IN rows for the fet_unit/dec_unit sections and

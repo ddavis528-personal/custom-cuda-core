@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=119 exported=2026-12-17 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 119 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=122 exported=2026-12-17 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 122 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # FET — fetch
 
@@ -512,6 +512,30 @@ F15 wins over older text, as F14 does.
       - FA also reports S1 under (13) beside it, so the distortion’s trend shows.
       - The figures are re-run when stage 4 admits every row. The mode is retired then, with (13).
     - **Words past a faulting instruction** are TI’s (2). FET cannot know an execute fault in advance. If those words get the wrong-path class, this mode needs nothing more for them.
+16. **Past a fault, the DEC stub ends the wrong path, not FET** (*FI-10*; TI-863 (4)). FI is right. Nothing in FET’s state marks an execute fault ahead of D, so a FET hold there would be the oracle deciding FET’s timing. FET stays as (15) says. Option (a) is adopted, as a stub rule for TI until stage 4:
+    - **The drop.** The first wrong-class word whose row wrongPathRow refuses ends that warp’s wrong path at the DEC stub.
+      - The stub drops that word and every later word of the warp until its epoch changes, by the fault’s kill or a redirect.
+      - It returns each dropped word’s ccv\_fet\_dec\_instr credit as it lands, and bins each one as **wrong\_path\_dropped**.
+      - Dropping the rest, not only the refused word, keeps the warp’s uop stream gap-free behind the drop.
+    - **FET’s credits.** The dropped uops never reach OOE, so their decode-queue credits do not come back. The warp’s counter stays down until the kill’s notice sets it to full ((11), FI-5 (3)). The warp is dead by then, so this costs nothing.
+      - FET’s credit-conservation check (F13) must accept that. It holds at the kill’s notice, as for any killed warp.
+      - If the check fires before the notice, report it. Do not loosen it.
+    - **Controls.**
+      - The stub asserts that it drops only wrong-class words.
+      - A --break control that drops a correct-path word must fail.
+    - **Figures.** The 8 fault kernels (addrhigh, addrneg, predkill, roconst, rolaunch, rolimit, rokill, rokilllane) run with a short downstream stream after their fault, and say so. None is an S1 figure.
+    - **When it retires.** The rule goes when stage 4 admits every row, with (13) and (15).
+    - **(c) for FET’s own faults.** FET does stop where it can see the fault: an F-FETCH from its own bounds check (F7) ends the slot’s fetch there. That covers only FET-detected faults, not execute faults.
+17. **TI-864 replaces (16), and (15) becomes a comparison mode.** TI’s DEC stub takes a wrong-class word whose row wrongPathRow refuses as one F-ILLEGAL fault uop, the same form DEC D12 (10) gives an unknown wrong-path word.
+    - The uop flows to OOE like any other, so the warp’s stream has no gap and every credit comes back as usual.
+    - It never retires. A squash ends it behind a mispredict, and the kill ends it past a fault, since an older instruction always resolves first.
+    - So FET needs no stop, past a fault or past a mispredict. (16)’s drop is withdrawn, and with it the credit wait to the kill’s notice.
+    - **FET fetches the wrong path freely.** CCV\_FET\_HOLD=rows ((15)) stays as an optional mode for comparison only. It is no longer the default for FA’s figures.
+    - **FA’s S1 figures** (jump prediction, the checkpoint-write stall, sizing) run with free wrong-path fetch under TI-864’s conversion, and are named **wp-fault**. What that misses:
+      - a refused wrong-path row does no work downstream: no memory request and no execute latency;
+      - FET’s own wrong-path traffic (I-cache, ITLB, fills) is real.
+      - The figures are re-run when stage 4 admits every row.
+    - **Controls.** FI keeps (13)’s and (15)’s assertions under their modes. The stub’s conversion carries TI’s bin and control.
 
 **Contracts set before the block's session**: the demotion rewind (AR, 2026-10-21; register TI-24 (3), OA's choice at its rev 150).
 

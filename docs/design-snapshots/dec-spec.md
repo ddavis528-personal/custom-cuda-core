@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=57 exported=2026-12-17 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 57 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=58 exported=2026-12-17 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 58 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # DEC — decode
 
@@ -297,6 +297,11 @@ D12 wins over D11, D10 and D9.
       - the O-100 fields.
     - So a kernel’s expected cause comes from the oracle’s record again. The bench cases stay as unit tests.
     - Until EI’s branch carries the pin, (12), (14) and (16) stand as written.
+18. **Refused wrong-path rows under the DEC model** (*TI-864*; FET F15 (17)). TI’s DEC stub sends a wrong-class word whose row wrongPathRow refuses as one F-ILLEGAL fault uop, because the stubs downstream cannot carry that row yet.
+    - The DEC model must give the same downstream view, but the wrong class comes from the oracle. So the conversion may not live in dec\_core’s logic: that would be the oracle deciding DEC’s output.
+    - It lives in the model’s host wrapper, the hook TI provides. It is named on every figure, as the stub’s is, and is removed at stage 4.
+    - dec\_core itself decodes the word as it decodes any word.
+    - EI and TI agree where the hook sits. EI raises a row if the wrapper cannot do it without reaching into dec\_core.
 
 **Contracts set before the block's session (AR, 2026-10-23).**
 
