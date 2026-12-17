@@ -2453,7 +2453,8 @@ module dcu_bctl #(
   (* keep *) logic hvm_q_cc04h;
   (* keep *) logic vtd_q_cc04h;        // and again for the grant's cone (ch, NGD-1) and the no-park window's compares
   (* keep *) logic hvd_q_cc04h;
-  logic            vvl_q_cc04h;        // the snapshot's victim is a valid line (DI-256)
+  logic            vvl_cc04h;          // the snapshot's victim is a valid line (DI-256): no way
+                                       // both invalid and unreserved, from the snapshot's flops
   logic [NFW-1:0]  dpd_q_cc04h, sd_q_cc04h;   // (the EvictR's: below)
   logic [NFW-1:0]  snt_q_cc04h;        // the slot F+2 took, its payload without one
   (* keep *) logic [NFW-1:0] tsl_q_cc04h;      // for this slot
@@ -2473,6 +2474,7 @@ module dcu_bctl #(
   assign rsp_cc04h = rsv_q_cc04h;      // (the pins taken in at the snapshot)
   assign hv_cc04h  = hv_q_cc04h;
   assign inv_cc04h = ~fvr_q_cc04h & ~rsp_cc04h;
+  assign vvl_cc04h = !(|inv_cc04h);
   assign pvw_cc04h = victim(plr_q_cc04h);
   assign vw_cc04h  = |inv_cc04h ? enc(lowest(inv_cc04h)) :
                      !rsp_cc04h[pvw_cc04h] ? pvw_cc04h : enc(lowest(~rsp_cc04h));
@@ -3018,7 +3020,6 @@ module dcu_bctl #(
       hv_q_cc04h  <= !(&(rsv_cc04h | vpin_cc04h));
       hvm_q_cc04h <= !(&(rsv_cc04h | vpin_cc04h));
       hvd_q_cc04h <= !(&(rsv_cc04h | vpin_cc04h));
-      vvl_q_cc04h <= &(fvr_cc04h | rsv_cc04h | vpin_cc04h);
     end
   end
   // The slot's fields, one gate a slot: at F+3 the payload's (its stamp
@@ -3052,7 +3053,7 @@ module dcu_bctl #(
   // (a valid victim's slot waits for its dirty bit, V + 1, and a cycle more
   // for sd's flop of it: hw0 has it from V + 1, dpd holds it there; DI-256,
   // lag 2, MA rev 592: the grant reads no 8:1 mux of vdr)
-  assign fhwd_cc04h = (tsl_q_cc04h & {NFW{vtd_q_cc04h && hvd_q_cc04h && !vvl_q_cc04h}}) | hw0_q_cc04h;
+  assign fhwd_cc04h = (tsl_q_cc04h & {NFW{vtd_q_cc04h && hvd_q_cc04h && !vvl_cc04h}}) | hw0_q_cc04h;
   // The EvictR's (DI-256): a slot's victim is dirty (sd: its answer, V + 1,
   // flopped); its grant is the victim's read, once dcu_wb offers a buffer
   // (wof), and the slot stays for its fill's write.
@@ -3098,7 +3099,7 @@ module dcu_bctl #(
   assign ev_en_cc04h = rst_r01h || vt_q_cc04h || |dpd_q_cc04h || |sd_q_cc04h;
   always_ff @(posedge dcu_core_clk) begin
     if (ev_en_cc04h) begin
-      dpd_q_cc04h  <= rst_r01h ? '0 : vtn_cc04h & {NFW{hv_cc04h && vvl_q_cc04h}};
+      dpd_q_cc04h  <= rst_r01h ? '0 : vtn_cc04h & {NFW{hv_cc04h && vvl_cc04h}};
       sd_q_cc04h   <= rst_r01h ? '0 : sdn_cc04h;
       vent_q_cc04h <= vnt_cc04h;
     end

@@ -154,7 +154,11 @@ module dcu_wb #(
   logic [NWB-1:0]     rs_q_cc05h, fl_q_cc05h;
   logic [2:0]         ph_q_cc05h [NWB];
   logic [NBK-1:0]     bk_q_cc05h [NWB];
-  logic [NBK-1:0]     of_q_cc05h;            // the outstanding offer's bank
+  (* keep *) logic    ov_q_cc05h;            // an offer is out
+  (* keep *) logic [NBK-1:0] oh_q_cc05h;     //   its bank, kept from the offer
+  logic [NBK-1:0]     of_cc05h;              //   the two: a bank holds the offer
+  (* keep *) logic           ovo_q_cc05h;   // the two again, for the output alone (wof, NGD-7)
+  (* keep *) logic [NBK-1:0] oho_q_cc05h;
   logic [WNW-1:0]     ob_q_cc05h;            //   and its buffer
   logic [NBK-1:0]     hi_q_cc05h;            // the banks after the last offered
   logic [WNW-1:0]     old_q_cc05h;           // the older full buffer
@@ -186,12 +190,12 @@ module dcu_wb #(
     fb_cc05h = '0;
     for (int k = NWB - 1; k >= 0; k--)
       if (!rs_q_cc05h[k] && !fl_q_cc05h[k]) fb_cc05h = WNW'(k);
-    go_cc05h = !(&(rs_q_cc05h | fl_q_cc05h)) && !(|of_q_cc05h) && |ewt_q_cc04h;   // a pick iff a bank waits
+    go_cc05h = !(&(rs_q_cc05h | fl_q_cc05h)) && !ov_q_cc05h && |ewt_q_cc04h;   // a pick iff a bank waits
   end
 
   // The read (G): the offered bank's access, and the buffer it fills.
   logic            rg_cc04h;
-  assign rg_cc04h = |(vr_cc04h & of_q_cc05h);
+  assign rg_cc04h = |(vr_cc04h & of_cc05h);
   logic [WNW-1:0]  rb_cc04h;
   assign rb_cc04h = ob_q_cc05h;
 
@@ -443,10 +447,23 @@ module dcu_wb #(
   always_ff @(posedge dcu_core_clk) begin
     if (old_en_cc05h) old_q_cc05h <= rst_r01h ? '0 : oldn_cc04h;
   end
-  // The offer clears at its read: data, not a hold (no enable from vr, CG-5).
+  // The offer clears at its read: data, not a hold (no enable from vr, CG-5),
+  // so its valid is the one flop written every cycle; its bank, taken at the
+  // offer (go, from its own flops), is gated. wof is the two's AND, from
+  // copies of both kept for the output alone (NGD-7).
   always_ff @(posedge dcu_core_clk) begin
-    of_q_cc05h <= {NBK{!rst_r01h}} & (go_cc05h ? pk_cc04h : of_q_cc05h & ~{NBK{rg_cc04h}});
+    ov_q_cc05h <= !rst_r01h && (go_cc05h || (ov_q_cc05h && !rg_cc04h));
+    ovo_q_cc05h <= !rst_r01h && (go_cc05h || (ov_q_cc05h && !rg_cc04h));
   end
+  logic oh_en_cc05h;
+  assign oh_en_cc05h = go_cc05h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (oh_en_cc05h) begin
+      oh_q_cc05h  <= pk_cc04h;
+      oho_q_cc05h <= pk_cc04h;
+    end
+  end
+  assign of_cc05h = oh_q_cc05h & {NBK{ov_q_cc05h}};
   // The offered buffer and the round robin's mask, at the offer.
   logic ofr_en_cc04h;
   assign ofr_en_cc04h = rst_r01h || go_cc05h;
@@ -465,7 +482,7 @@ module dcu_wb #(
       if (k_en_cc04h) bk_q_cc05h[k] <= pk_cc04h;
     end
   end
-  assign wof_cc05h  = of_q_cc05h;
+  assign wof_cc05h  = oho_q_cc05h & {NBK{ovo_q_cc05h}};
 `ifdef CCV_CTL_WB_NOWAIT
   assign wv_cc10h   = fl_q_cc05h & ~ue_q_cc10h;
 `else
@@ -475,7 +492,8 @@ module dcu_wb #(
 
   // ---- The CHECKs -------------------------------------------------------------------
   // A victim read only on its bank's offer, and one bank at a time.
-  `CCV_ASSERT(wb_read_offered, (vr_cc04h & ~of_q_cc05h) == '0)
+  `CCV_ASSERT(wb_read_offered, (vr_cc04h & ~of_cc05h) == '0)
+  `CCV_ASSERT(wb_offer_copy, wof_cc05h == of_cc05h)
   // A send only from a buffer offered to the pick.
   `CCV_ASSERT(wb_send_full, (snt_cc04h & ~(fl_q_cc05h & lc_q_cc05h & ~ue_q_cc10h)) == '0)
   // The victim's line (DI-256 (4)): the pulse a buffer takes is a valid

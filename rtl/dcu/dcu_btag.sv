@@ -304,9 +304,11 @@ module dcu_btag #(
   // and the state and dirty select run after them, from the flopped one-hot
   // way and each way's flopped state and dirty (NGD-8, TI-628).
   logic [WAYS-1:0] eq_cc03h, vl_cc03h, dv_cc03h, wh_cc03h;
+  logic [WAYS*WT-1:0] xd_cc03h;    // each way's tag ^ the compare's (the victim's, below)
   always_comb begin
     for (int w = 0; w < WAYS; w++) begin
-      eq_cc03h[w] = rd_cc03h[w*WE +: WT] == tg_cc03h;
+      xd_cc03h[w*WT +: WT] = rd_cc03h[w*WE +: WT] ^ tg_cc03h;
+      eq_cc03h[w] = xd_cc03h[w*WT +: WT] == '0;
       vl_cc03h[w] = rd_cc03h[w*WE + WT +: 2] != 2'b00;
       dv_cc03h[w] = rd_cc03h[w*WE + WT + 2] && vl_cc03h[w];
       wh_cc03h[w] = eq_cc03h[w] && vl_cc03h[w];
@@ -496,27 +498,35 @@ module dcu_btag #(
   // under the write's own flop (a fill's W+1). The read word is late (the
   // macro's read mux), so its way is chosen by mwd, a flop, in one AND-OR
   // into flops alone (NGD-8). The pulse, vtv_q, sits in the gate above
-  // (open on the write and the cycle after, as evp's).
+  // (open on the write and the cycle after, as evp's). Its valid is evv's
+  // (the victim's valid, reduced once). Its tag takes no load of the read
+  // bits: their compare to the hit flops has no slack (NGD-8), and a fifth
+  // load would cost a fanout stage. It reads the compare's own differences
+  // instead (xd, above): mwd is one-hot, so the AND-OR is the victim's tag
+  // XOR the compare's tag, and that tag, flopped beside it, is XORed back
+  // after the flops.
   logic           vtl_q_cc04h;
-  logic [WT-1:0]  vtt_q_cc04h;
+  logic [WT-1:0]  vtx_q_cc04h;     // the victim's tag ^ vtg_q
+  logic [WT-1:0]  vtg_q_cc04h;     // the compare's tag
   logic [WR-1:0]  vts_q_cc04h;
-  logic [WE-1:0]  vte_cc03h;
+  logic [WT-1:0]  vte_cc03h;
   always_comb begin
     vte_cc03h = '0;
-    for (int w = 0; w < WAYS; w++) vte_cc03h = vte_cc03h | (rd_cc03h[w*WE +: WE] & {WE{mwd_q_cc03h[w]}});
+    for (int w = 0; w < WAYS; w++) vte_cc03h = vte_cc03h | (xd_cc03h[w*WT +: WT] & {WT{mwd_q_cc03h[w]}});
   end
   logic vt_en_cc03h;
   assign vt_en_cc03h = mwe_q_cc03h;
   always_ff @(posedge dcu_core_clk) begin
     if (vt_en_cc03h) begin
-      vtt_q_cc04h <= vte_cc03h[WT-1:0];
-      vtl_q_cc04h <= vte_cc03h[WT +: 2] != 2'b00;
+      vtx_q_cc04h <= vte_cc03h;
+      vtg_q_cc04h <= tg_cc03h;
+      vtl_q_cc04h <= evv_cc03h;
       vts_q_cc04h <= mwa_q_cc03h;
     end
   end
   assign vtv_cc04h = vtv_q_cc04h;
   assign vtl_cc04h = vtl_q_cc04h;
-  assign vtp_cc04h = {vtt_q_cc04h, vts_q_cc04h, NB'(BANK)};
+  assign vtp_cc04h = {vtx_q_cc04h ^ vtg_q_cc04h, vts_q_cc04h, NB'(BANK)};
 
   logic l2_en_cc04h;
   assign l2_en_cc04h = l1v_q_cc04h || l2v_q_cc04h;
