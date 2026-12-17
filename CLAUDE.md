@@ -16,6 +16,9 @@ until FA's spec for each is well defined.
 architecture session (SA) at `docs/syu-arch.md`** (DA rev 150; AR 531); each
 architect writes its start doc, and the implementers (LI, SI) are reserved
 until each spec is at model depth.
+**A LANE or sfu model session (LI) starts at `docs/lane-impl.md`** (DA rev
+154; RA-259); `CCV_LANE_IMPL`/`CCV_SFU_IMPL=model` select its models, and the
+stubs stay the default in both hosts until each passes M0.
 **An MIU and DCU architecture session (MA) starts at `docs/miu-arch.md`** (DA
 tab revs 117-118, 2026-11-10; MI and DI implement them); the skeleton's MIU and
 DCU stay the stubs until MA's Phase 1 resource model lands (miu-arch.md section 7).

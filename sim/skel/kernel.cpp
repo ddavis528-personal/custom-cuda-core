@@ -8818,6 +8818,12 @@ static std::unique_ptr<Block> makeRau(int inst, Kernel &k) {
 /// stops the run rather than run the stub in its place.
 std::unique_ptr<Block> makeFetModel(int inst, Kernel &k) __attribute__((weak));
 std::unique_ptr<Block> makeDecModel(int inst, Kernel &k) __attribute__((weak));
+/// LI's LANE and sfu models (sim/lane/, sim/sfu/; RA-259, DA rev 154):
+/// CCV_LANE_IMPL and CCV_SFU_IMPL select model or stub (the default) the same
+/// way, until each passes M0; weak until LI appends each block's files to
+/// blocks.list.
+std::unique_ptr<Block> makeLaneModel(int inst, Kernel &k) __attribute__((weak));
+std::unique_ptr<Block> makeSfuModel(int inst, Kernel &k) __attribute__((weak));
 
 template <class StubT>
 static std::unique_ptr<Block> makeImpl(const char *var, const char *dir,
@@ -8863,8 +8869,8 @@ std::unique_ptr<Block> makeKernelBlock(int inst, Kernel &k) {
   case Blk::DEC:  return makeImpl<Dec>("CCV_DEC_IMPL", "sim/dec/", makeDecModel, inst, k);
   case Blk::OOE:  return makeOoe(inst, k);          // ooe.cpp
   case Blk::RCU:  return makeRcu(inst, k);          // CCV_RCU_IMPL
-  case Blk::LANE: return std::make_unique<Lane>(inst, k);
-  case Blk::SFU:  return std::make_unique<Sfu>(inst, k);
+  case Blk::LANE: return makeImpl<Lane>("CCV_LANE_IMPL", "sim/lane/", makeLaneModel, inst, k);
+  case Blk::SFU:  return makeImpl<Sfu>("CCV_SFU_IMPL", "sim/sfu/", makeSfuModel, inst, k);
   case Blk::MIU:  return makeMiu(inst, k);          // CCV_MIU_IMPL
   case Blk::DCU:  return makeDcu(inst, k);          // CCV_DCU_IMPL
   case Blk::MLC:  return std::make_unique<Mlc>(inst, k);
