@@ -220,3 +220,6 @@ OI counts (synthesis, check-cg SYNTH): ooe_rs 322,987 on oi-ti808; at PW 1 237,9
 
 ## 2026-12-17 OA 686 (re FA-11, AR 539)
 (1) Guarded release arrive crack C_FENCE(CTA,release)+arrive accepted: in-order retire, fence retires on MIU release completion, so the arrive's SYU report follows it; closes AR 505 for OOE (OA 617 as built). (2) ooe_decrx drops stale-epoch arrivals and returns decq credit (OA 428/430, A-70): covers DEC's drain on demotion. (3) No new field: ccv_ooe_syu_bar guard_mask with kinds 4/5 waiting on issue_mask & guard_mask; guard lanes from RCU done branch_mask. OI owes the serial 6/7 model build (bar_guard capture, kind 4/5 report, assert + negative control). S1 0, structural.
+
+## 2026-12-17 OA 687 (re TI-843, FA-14)
+OOE's copy of timed_only agreed: FET sets it, DEC copies to crack siblings, OOE keeps it in the marked wait's ROB entry (1 bit, don't-care unless all_waiting) and drives it on ccv_ooe_rau_status in the same transfer as waiting; stale-epoch drop discards it with the mark. OI builds with TI-840's batch, with an assert. Structural: 1 flop per ROB entry + 1 wire, S1 0.
