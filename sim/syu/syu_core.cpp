@@ -408,6 +408,13 @@ void Core::mTimed(Stage &s) {
   toPending(c, s.r.issue & ~wl);   // guard-false lanes at once (FA-12 (2))
   s.phases = s.phases_done = 1;
   const bool wp = x.wake_pending && !brk("wake-pending-ignored");
+  if (!kn_.cru) {   // no CRU to time it: an early return (Knobs::cru)
+    toPending(c, wl);
+    x.wake_pending = false;
+    if (s.r.kind == kMwait) x.armed = false;
+    hit("syu_timed_no_cru");
+    return;
+  }
   if (s.r.kind == kNanowait) {
     if (s.r.aux == 0) { toPending(c, wl); hit("syu_nanowait_zero"); return; }
     if (wp) {
@@ -700,7 +707,7 @@ void Core::wakes(const Inputs &in) {
 // -------------------------------------------------------------------- D --
 
 bool Core::cruNeeds(const Report &r) const {
-  return (r.kind == kNanowait && r.aux != 0) || r.kind == kMwait;
+  return kn_.cru && ((r.kind == kNanowait && r.aux != 0) || r.kind == kMwait);
 }
 
 void Core::applyOp(const AllocOp &o) {

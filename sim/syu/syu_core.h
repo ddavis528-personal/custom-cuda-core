@@ -112,6 +112,11 @@ struct Knobs {
   std::string brk;           ///< CCV_BREAK: the negative control in force
   unsigned link_lat = 2;     ///< cycles an answer takes to land (S9's ack)
   unsigned answer_rate = 1;  ///< answers a cycle per channel (S6)
+  /// Whether a CRU takes ccv_syu_cru_wait and drives cru_twake. Without
+  /// one (the skeleton's CRU stub today; SI's row to TI), a nanowait or an
+  /// armed mwait is answered at once, as an early return the ISA allows
+  /// (S0, SA-27), and nothing is sent to CRU. Binned syu_timed_no_cru.
+  bool cru = true;
 };
 
 /// The hooks the block gives the core: the kernel's check bookkeeping and
