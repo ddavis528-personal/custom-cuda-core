@@ -107,6 +107,12 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   the flop ratio; FI/EI readiness once impl docs list open rows with
   defaults. NEXT: when FA advises, put FI/EI start to Daniel. FA-21
   (image-end straddle) is IS/CP's.
+- RA-239 (RA rev 226, LANE tab rev 46): SFU sharing k=2 1.17M GE (-19%),
+  k=4 1.04M GE (-28%); OI prices S1 with LAT 8. AR 550 (.899264, rev 560):
+  SFU becomes its own block, CCV_SFU_LANES=k param, ccv_sfu_rcu_res, B1
+  (RCU->sfu ops) preferred over B2; RA to price and raise TI rows. OWED:
+  partition spec update once RA picks B1/B2. Ask Daniel SFU impl owner
+  with LI.
 
 ## Open work, most urgent first
 0. **LANE to RA, SYU to SA (Daniel 12-17, DA row .153545).** AR wrote
