@@ -2,7 +2,7 @@
 
 EI builds DEC's cycle-accurate model (sim/dec/), later rtl/dec/, against
 FA's spec. Session session_01QPk2jxdcwgxmjTki7d4e5s; push branch
-`ccr-f0003c42-ae1cos` (custom-cuda-core). Spec: DEC tab D12 (rev 52) wins
+`ccr-f0003c42-ae1cos` (custom-cuda-core). Spec: DEC tab D12 (rev 55; (13)-(15) added) wins
 over D11, D10, D9; docs/dec-impl.md, docs/fet-impl.md (FA's branch).
 Register tab EI, node 91c71b6a-6a49; EI writes only there and mints EI-n.
 History and older register notes: .claude/handoff/EI/history.md.
@@ -26,7 +26,8 @@ History and older register notes: .claude/handoff/EI/history.md.
   /root/ccv-logs/job-gate-push-20261217-113321-21851.log; gate-wait task).
   On pass: merge `ei-dec-model`, then `notice.py fresh`, gate-push again.
 - worktree /home/user/ei-dec, `ei-dec-model`: the core (D10, D11 (4)-(13),
-  D12 (5)-(8), borrow bound), 12 unit tests (sim/dec/run-tests.sh, every
+  D12 (5)-(8), (13) empty masks, (15) borrow bound and the one-instruction
+  assertion, CCV_DEC_STATS=1 stderr line), 13 unit tests (sim/dec/run-tests.sh, every
   control fails), the adapter (dec_block.cpp, fault uops only), blocks.list
   with dec_core and dec_block, the decoder files (dec_decode.*,
   opnd-stopgap.py; not in blocks.list). Pushable: needs no TI change.
@@ -46,14 +47,23 @@ History and older register notes: .claude/handoff/EI/history.md.
   check failures = the stub's; controls dec-no-sext and dec-swap-src fail.
 - dec_opnd.h: `python3 sim/dec/opnd-stopgap.py <CCV.json> <ccv_ops.h> <out>`.
 - Not yet in: ranges/ccv_op_legal (D12 (3)), unclaimed-record assertion
-  (D12 (10)), serial 8/9 (D12 (11), FA-27). All wait on gen-ops/TI.
+  (D12 (10), kUnclaimedEnc per TI-861), serial 8/9 (D12 (11), FA-27). All
+  wait on gen-ops/TI. D12 (14) (O-100 spare/unread fields F-ILLEGAL): bench
+  only until the pin carries O-100; today 82 executed words in 14 kernels
+  have unread fields = copies of read sources (scratchpad unread/).
+- Kernel runs with DECSTATS: scratchpad kr3/ (summary.txt). Model is ~2
+  cycles slower per redirect (take->send 2 vs stub 0; atomkill +769).
 
 ## Register
 - Open rows: EI-1..EI-6 answered by D11/D12; EI-7, EI-8 closed for EI;
   EI-9 (ranges draft; TI (1)(2), FA (3)-(5)); EI-10 (decoder needs: operand
-  roles in kOpEnc, the two breaks, ranges/masks; FA FYI). EI tab rev 10.
-- Waiting on TI: isa as a list (bar.wait), who writes ranges, EI-10 (1)-(3).
-- Bookmarks: EI 10, FA 61, TI 849, DEC tab 52.
+  roles in kOpEnc, the two breaks, ranges/masks; FA FYI). EI tab rev 11:
+  the response to D12 (13)-(15) and TI-861 (notices sent to FA and TI).
+- TI-861: TI writes operand_ranges and emits kUnclaimedEnc; no commit named.
+  Waiting on TI: EI-10 (1) roles/dec_opnd.h, (2) the --break names
+  (dec-no-sext, dec-swap-src, weak-borrow), the table's commit.
+- Waiting on FA: a ruling on the redirect cost (D10 take->send 2).
+- Bookmarks: EI 11, FA 67, TI 850, DEC tab 55.
 
 ## Open work, most urgent first
 1. Gate result -> merge ei-dec-model -> gate-push (CCV_PUSH_BRANCHES=ccr-f0003c42-ae1cos).
