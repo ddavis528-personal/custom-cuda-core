@@ -397,3 +397,4 @@ ooe_rcu_issue/rcu_miu_addr stages, so moving either moves it (require >= 1). Mer
 RI closed RI-4..6 (RI rev 3); RI-3 closes when TI marks the migration channels backpressured.
 - 2026-12-15: RA 215 closes RA 214 for RA: RI-85 (20) split agreed (RCU gate on real wakes = RCU lock-step bench; PCA wake lead = PI bench); no gated svh run asked of TI.
 - 2026-12-15: IN-38 done with Daniel's go: daily task trig_01JZMJCYRH5T7SqDydL9Smps deleted; RA 216 answers IN-38 (no notice, close-out).
+- AR 530 (DA rev 150): RA takes LANE's block architecture. Owner line in the LANE tab (rev 26); RA 217 close-out (no notice); LANE added to the front page. LANE questions and the snapshot pin are next.

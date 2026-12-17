@@ -12,6 +12,14 @@ docs/rcu-arch.md (AR's handoff to RA) holds the role. This holds RA's own.
   9f16563e-9ee5, body eda9347a-feaa; AR wrote revs 1-20, stops at RA's first
   edit); internal budgets (`<module>.ngd.json`), PRF organisation,
   write-port / crossbar / migration plans; RCU's side of every contract.
+- RA also owns LANE's block architecture (DA tab rev 150; AR 530): the
+  per-block specs LANE tab (file 41bf8728-a5e3, body node ea1f36a7-0725;
+  owner line at tab rev 26, AR wrote revs 1-24 and stops editing).
+  AR's handoff is docs/lane-arch.md at 044b59fc3 on ccr-80102643-4n8bv4
+  (read with git show, not merged; arrives with a SWEEP-n source). LI (LANE
+  implementation) is reserved until the tab reaches model depth; RA then
+  writes docs/lane-impl.md, LI's tab and roster entry. The stub (class Lane,
+  sim/skel/kernel.cpp) is TI's. CLAUDE.md's start line is TI's (AR 531).
 - RA does NOT own implementation (Daniel, 2026-11-01: a separate session
   will implement once the arch spec is ready). RA does not edit schema/,
   params/, tools/, rtl/top/ or the stub: changes are RA rows with TI in
@@ -48,12 +56,22 @@ docs/rcu-arch.md (AR's handoff to RA) holds the role. This holds RA's own.
 - None.
 
 ## Open work, most urgent first (state: RA/open-work-log.md, RA/spec-doc.md)
+- LANE (AR 530, RA 217): raise LANE questions as RA rows, routed per
+  lane-arch.md section 6 (DA: latency move, when LI starts; AR: Q-42, SFU
+  arrays; OA/OI: latency classes, bypass, SFU footprint, CCV_LAT_SFU_BYP;
+  RI: rcu_lanes assumptions; IS/CP: semantics, FP8, SFU accuracy; TI:
+  preliminary bits, stub/CCV_LANE_IMPL, blocks.list, sim/lane; IN: gate
+  sections). Tab loose ends to reconcile: result 40 vs 73 bits, SFU A+11 vs
+  A+12, LW A+7 vs A+6, srd 2 opcodes vs 4 rows, kill drain 16 vs 15,
+  blocks.json 16/8/4-bit sections; Q-34 opcode bits; ECC (TI-483).
+- Pin a LANE snapshot in docs/design-snapshots/ (lane-arch section 8) and
+  refresh it whenever the tab changes.
 - Refresh all ten docs/design-snapshots/rcu-arch-*.md: Migration is at rev 27 (RA 213). Procedure: RA/spec-doc.md.
 - Bring the per-block specs RCU tab in line (RA 183 (21)).
 - Record Daniel's RCU sign-off when he gives it (RA rev 150 reconciliation in RA/open-work-log.md).
 
 ## Register bookmarks
-Bookmarks: OA 663 (rev), RA 216, RI 143 (rev), TI 784 (rev), AR 513, DA 144 (rev), OI rev 576, Conventions 24 (rev), WA 167 (rev), CP 169 (rev), IS 217 (rev), MA 550 (rev), MI 221 (rev), DI 275 (rev), WI 117 (rev), PI 53 (rev), SW 31 (rev), IN 37 (rev; tab ddfdb72b-bbc3, node a6dde2ca-33a6). SWEEP-8 source 86671343e merged as c300dab3. Older sweep log: RA/history.md.
+Bookmarks: OA 663 (rev), RA 217, RI 143 (rev), TI 784 (rev), AR 532, DA 150 (rev), OI rev 576, Conventions 24 (rev), WA 167 (rev), CP 169 (rev), IS 217 (rev), MA 550 (rev), MI 221 (rev), DI 275 (rev), WI 117 (rev), PI 53 (rev), SW 31 (rev), IN 37 (rev; tab ddfdb72b-bbc3, node a6dde2ca-33a6). SWEEP-8 source 86671343e merged as c300dab3. Older sweep log: RA/history.md.
 
 ## Index (tier 2/3, under .claude/handoff/RA/)
 - rulings.md: Daniel's instructions and first-pass answers; read when scope or depth of RA's work is in question.
