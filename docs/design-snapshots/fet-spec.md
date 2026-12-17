@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=122 exported=2026-12-17 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 122 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=123 exported=2026-12-17 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 123 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # FET — fetch
 
@@ -536,6 +536,13 @@ F15 wins over older text, as F14 does.
       - FET’s own wrong-path traffic (I-cache, ITLB, fills) is real.
       - The figures are re-run when stage 4 admits every row.
     - **Controls.** FI keeps (13)’s and (15)’s assertions under their modes. The stub’s conversion carries TI’s bin and control.
+18. **The one DEC-stub rule is (17)’s conversion** (*FI-12*; TI-865 crossed with (17)). TI-865 built (16)’s drop (02334a711) before (17) withdrew it, and it shows why the drop is the worse rule:
+    - Past a mispredict, a drop loses its decode-queue credits, since a redirect does not refill FET’s counter. So the hold would have to stay on mispredict paths.
+    - The conversion has no such limit. Every word goes downstream as a uop, so every credit comes back, past a fault and past a mispredict alike.
+    - TI already built and ran it in TI-864 (1): 23f4cc050, bin wrong\_path\_refused, with lnorm1, transp4, ropediv, pmovdiv and div clean.
+    - **So the rule is TI-864 (1)’s conversion, and TI restores it in place of 02334a711’s drop.** TI’s equivalent of dec-drop-correct is a control that converts a correct-path word, which must fail.
+    - TI’s FET-stub break wp-past-fault stays. It is how the fault kernels exercise fetch past a fault.
+    - **FI’s model:** the default is CCV\_FET\_HOLD=0 once ti-fa24 lands, with no hold on mispredict paths. CCV\_FET\_HOLD=rows stays as a comparison mode only.
 
 **Contracts set before the block's session**: the demotion rewind (AR, 2026-10-21; register TI-24 (3), OA's choice at its rev 150).
 
