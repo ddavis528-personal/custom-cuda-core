@@ -383,7 +383,7 @@ struct Kernel {
       "pred_xfer", "pred_merge", "pred_copy", "crack_split",
       // Fences and barriers (IS-11, TI-40).
       "fence", "fence_wait", "bar_wait", "bar_arrive", "bar_complete", "bar_release", "bar_ready",
-      "syu_ready", "bar_epoch_counted", "bar_wait_guard_false", "syu_timed_wake", "syu_mon_wake", "addr_fault", "narrow_arith", "chw_converged", "chw_diverged", "ret_pass",
+      "syu_ready", "bar_epoch_counted", "bar_wait_guard_false", "syu_timed_wake", "syu_mon_wake", "fet_timed_park", "fet_park_idle", "addr_fault", "narrow_arith", "chw_converged", "chw_diverged", "ret_pass",
       "fet_pred_partial",
       // .shared through SPM (TI's rev 230).
       "spm_pass", "spm_conflict", "spm_passes_peak", "spm_wait", "shared_fault",

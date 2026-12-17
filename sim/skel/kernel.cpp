@@ -6370,6 +6370,20 @@ private:
         if (k_.brk != "timed-wait-no-park") x.syu_parked |= r.mask;
         k_.hit("fet_timed_park");
       }
+      // The parked idle mark (FA-30, OA 711; FET F15 (21)): a parked wait
+      // that leaves no live lane runnable carries all_waiting and final_exit
+      // both, so OOE starts the demotion timer and holds nothing.
+      // park-idle-unmarked: no mark; park-idle-hold: all_waiting alone, the
+      // converged hold, which OOE answers on its own channel and FET never.
+      if (const OpInfo *op = opByName(r.op);
+          op && (op->cls == kBarWait || op->cls == kTimedWait || op->cls == kMonWait) &&
+          (r.mask & x.syu_parked) && !x.runnable()) {
+        if (k_.brk != "park-idle-unmarked") {
+          put(f, c.fet_dec, "all_waiting", 1);
+          put(f, c.fet_dec, "final_exit", k_.brk != "park-idle-hold");
+        }
+        k_.hit("fet_park_idle");
+      }
       // A chwidth's mark is its convergence (O-81; FET spec): set when its
       // group is every live lane, the wait's test. OOE faults an unmarked one
       // (F-WIDTH), and DEC copies the mark to each chwidth.multi sibling.
