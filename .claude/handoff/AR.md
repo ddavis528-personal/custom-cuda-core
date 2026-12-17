@@ -84,6 +84,11 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   WITH whether to create LI (narrow-FP kernels are LI's first deliverable;
   mixed-width kernel is RI's via RA-236); (c) M0 plus four. OA 688 agreed
   AR 543 (4) (no sched_attr bit); nothing owed.
+- FA round 2 closed (FET rev 85; FA-17 to OA, FA-18 to WA/SA/TI, FA-19
+  to TI). FA round 3 (FA-20, DEC) answered by AR 547 (.891948, rev 557),
+  FA/OA/TI notified: RR selection, FET sole decq owner, kill +4
+  provisional; fault uop to OA; srd clock = CRU COUNTER, OOE replica
+  recommended to TI, imm_kind 7 TI's. FA bookmark rev 40. Next: FA round 4.
 
 ## Open work, most urgent first
 0. **LANE to RA, SYU to SA (Daniel 12-17, DA row .153545).** AR wrote
