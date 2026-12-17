@@ -398,3 +398,5 @@ RI closed RI-4..6 (RI rev 3); RI-3 closes when TI marks the migration channels b
 - 2026-12-15: RA 215 closes RA 214 for RA: RI-85 (20) split agreed (RCU gate on real wakes = RCU lock-step bench; PCA wake lead = PI bench); no gated svh run asked of TI.
 - 2026-12-15: IN-38 done with Daniel's go: daily task trig_01JZMJCYRH5T7SqDydL9Smps deleted; RA 216 answers IN-38 (no notice, close-out).
 - AR 530 (DA rev 150): RA takes LANE's block architecture. Owner line in the LANE tab (rev 26); RA 217 close-out (no notice); LANE added to the front page. LANE questions and the snapshot pin are next.
+
+- LANE questions raised (Daniel: "go ahead and raise the LANE questions as RA rows"): RA 218 DA, 219 AR, 220 OA/OI, 221 RI, 222 IS/CP, 223-224 TI, 225 IN; tab rev 218; notices sent to all but DA.

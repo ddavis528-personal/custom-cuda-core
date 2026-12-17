@@ -56,14 +56,13 @@ docs/rcu-arch.md (AR's handoff to RA) holds the role. This holds RA's own.
 - None.
 
 ## Open work, most urgent first (state: RA/open-work-log.md, RA/spec-doc.md)
-- LANE (AR 530, RA 217): raise LANE questions as RA rows, routed per
-  lane-arch.md section 6 (DA: latency move, when LI starts; AR: Q-42, SFU
-  arrays; OA/OI: latency classes, bypass, SFU footprint, CCV_LAT_SFU_BYP;
-  RI: rcu_lanes assumptions; IS/CP: semantics, FP8, SFU accuracy; TI:
-  preliminary bits, stub/CCV_LANE_IMPL, blocks.list, sim/lane; IN: gate
-  sections). Tab loose ends to reconcile: result 40 vs 73 bits, SFU A+11 vs
-  A+12, LW A+7 vs A+6, srd 2 opcodes vs 4 rows, kill drain 16 vs 15,
-  blocks.json 16/8/4-bit sections; Q-34 opcode bits; ECC (TI-483).
+- LANE (AR 530): questions raised as RA 218-225 (tab rev 218), awaiting
+  answers: DA RA 218 (7/12 targets, when LI starts), AR 219, OA/OI 220,
+  RI 221, IS/CP 222, TI 223-224, IN 225; all noticed but DA (in report).
+  Fold answers into the LANE tab; tab loose ends still to reconcile:
+  result 40 vs 73 bits, SFU A+11 vs A+12, LW A+7 vs A+6, srd 2 opcodes vs
+  4 rows, kill drain 16 vs 15 (RA 223 asks TI to fix blocks.json's
+  16/8/4-bit sections); Q-34 opcode bits; ECC (TI-483, RA 219 (3)).
 - Pin a LANE snapshot in docs/design-snapshots/ (lane-arch section 8) and
   refresh it whenever the tab changes.
 - Refresh all ten docs/design-snapshots/rcu-arch-*.md: Migration is at rev 27 (RA 213). Procedure: RA/spec-doc.md.
@@ -71,7 +70,7 @@ docs/rcu-arch.md (AR's handoff to RA) holds the role. This holds RA's own.
 - Record Daniel's RCU sign-off when he gives it (RA rev 150 reconciliation in RA/open-work-log.md).
 
 ## Register bookmarks
-Bookmarks: OA 663 (rev), RA 217, RI 143 (rev), TI 784 (rev), AR 532, DA 150 (rev), OI rev 576, Conventions 24 (rev), WA 167 (rev), CP 169 (rev), IS 217 (rev), MA 550 (rev), MI 221 (rev), DI 275 (rev), WI 117 (rev), PI 53 (rev), SW 31 (rev), IN 37 (rev; tab ddfdb72b-bbc3, node a6dde2ca-33a6). SWEEP-9 source aa073be25 merged as 234932283 (docs/lane-arch.md is later, still only on AR's branch). Older sweep log: RA/history.md.
+Bookmarks: OA 663 (rev), RA 225, RI 143 (rev), TI 784 (rev), AR 532, DA 150 (rev), OI rev 576, Conventions 24 (rev), WA 167 (rev), CP 169 (rev), IS 217 (rev), MA 550 (rev), MI 221 (rev), DI 275 (rev), WI 117 (rev), PI 53 (rev), SW 31 (rev), IN 37 (rev; tab ddfdb72b-bbc3, node a6dde2ca-33a6). SWEEP-9 source aa073be25 merged as 234932283 (docs/lane-arch.md is later, still only on AR's branch). Older sweep log: RA/history.md.
 
 ## Index (tier 2/3, under .claude/handoff/RA/)
 - rulings.md: Daniel's instructions and first-pass answers; read when scope or depth of RA's work is in question.
