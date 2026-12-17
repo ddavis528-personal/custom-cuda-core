@@ -34,8 +34,8 @@ Branch `ccr-564baaef-1wyjsz` in both repos. AR's seed is in git history
 ## Bookmarks (tab revs read)
 See the last lines of WA/history.md or the newest sweep line below.
 DA 145, AR 537, OA 663, IS 228,  OI 576, CP 169, RA 214, RI 153, MA 552, MI 221,
-DI 275, Conv 24, WA 211, WI 147, PI 74, SW 40, IN 75, TI 873, FA 40, SA 33 (12-17). RAU tab 189, PCA tab 98.
-Last WA responses row m8yvbw8rqgz.475398 (rev 211, re:TI-885; append rows with insert side end on table m8yvbw8rqgz.877, as blocks); last opens row WA-38 = m8yvbw8rqgz.454443
+DI 275, Conv 24, WA 213, WI 147, PI 74, SW 40, IN 75, TI 873, FA 88, SA 33 (12-17). RAU tab 189, PCA tab 98.
+Last WA responses row m8yvbw8rqgz.476702 (rev 213, re:FA-31 (2): code_bounds 64 bits, VPN 32, TI asked to rebase derive on CCV_ADDR_BITS; RAU tab lines 190 and 584 to fix in fold; append rows with insert side end on table m8yvbw8rqgz.877, as blocks); last opens row WA-38 = m8yvbw8rqgz.454443
 (rev 181). SWEEP-8 source 86671343e merged (27211b579). Friday pings: next 12-18
 (notice.py ping, then check pongs).
 
