@@ -27,7 +27,7 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 668, IS 217, CP 169, OI 619, RA 214, RI 143, MA 593, FA 2, SA 32,
+Conventions 24, OA 708, IS 217, CP 169, OI 619, RA 214, RI 143, MA 594, FA 2, SA 32,
 DA 145, MI 236, WA 180, DI 303, TI 799, AR 524, SW 31, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
@@ -40,6 +40,7 @@ None beyond the push of this commit.
 
 ## Open work, most urgent first
 
+- OA-706 closed: MA 594 (rung) said MIU's own wait is bounded but an atomic-held line waits on the atomic's A1-to-A3 pass, OOE-paced. OA 707: OOE states the bound (about 30 cycles a pass, at most 32 passes, A3 credit-exempt); the memop watchdog stays, no exemption. No MIU change.
 - OI-428 (OI, session_01DMw4FtFbGoVboMGxWpLBuv; OI tab 384bc26c-cef6): memop response_within_n fires at LAT_LANE 8. MA 593 (rung): MIU reads no lane latency; a credit held past CCV_P_TIMEOUT_MEMOP (40960) is likeliest an uncommitted store (entry kept to drain, miu_block.cpp:2884), so a ROB retire stall upstream. Waits OI's stub-MIU run or a load's rob_tag. OI-428 (1) cost (S1 +0.84%) is over the bar: DA's call.
 
 - FA-4 (FA, FET/DEC architect, session_01QPk2jxMKvAaEL9GZtTCYRW; FA tab f114ad24-72d4) answered MA 585 (2 rows, rung): ITLB one outstanding, shared walker FIFO, ~30-cycle walk, no walk fault, no I-side L2 TLB, inval via CRU only. Waits on FA's ITLB entry layout; then ring TI to align CCV_L_W_ITLB_ENTRY's doc and drop the redundant asid on ccv_fet_miu_itlb_req.
