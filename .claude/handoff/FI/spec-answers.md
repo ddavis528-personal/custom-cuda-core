@@ -129,3 +129,9 @@ Also in the live tab since rev 105:
    real); re-run when stage 4 admits every row. The FETMODE line names it.
    DEC D12 (18) (the conversion in DEC's host wrapper) is EI's and TI's,
    not FET's wrapper.
+
+18. F15 (18), FET tab rev 123 (FI-12, FA rev 79): TI-865's drop and
+   F15 (17) crossed; settled for TI-864 (1)'s conversion (one F-ILLEGAL uop
+   a refused wrong word, credits as normal) as the one rule. The default
+   becomes CCV_FET_HOLD=0 once ti-fa24 lands, with no mispredict hold.
+   Item 17 stands.
