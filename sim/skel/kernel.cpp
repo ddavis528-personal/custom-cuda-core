@@ -1822,7 +1822,6 @@ private:
       Receiver::Msg m = take(c.fet_miu, 0);
       Bits r = msgOf(c.miu_fet);
       put(r, c.miu_fet, "itlb_refill", get(m.payload, c.fet_miu, "virtual_page"));
-      put(r, c.miu_fet, "itlb_exec", 1);   // every page executable (FI-17 (c))
       to_fet_.push_back({0, r, m.tid});
     }
     if (has(c.rau_miu, 0)) {

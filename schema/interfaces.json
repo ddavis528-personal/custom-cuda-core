@@ -1199,10 +1199,9 @@
       "rate": 1,
       "group": "memory",
       "payload_fields": [
-        "itlb_refill",
-        "itlb_exec"
+        "itlb_refill"
       ],
-      "doc": "Walker returning an ITLB entry. itlb_exec (FI-17 (c), MA's agreement to TI-885): the walker's copy of the PTE's X bit. A refill with itlb_exec clear is installed all the same, and FET raises F-FETCH (F7) on a fetch from that page; a warm fill and a stub return 1.",
+      "doc": "Walker returning an ITLB entry.",
       "id_classes": [
         "txn"
       ]
@@ -2183,7 +2182,6 @@
     "space": "CCV_L_W_SPACE",
     "ordering": "CCV_L_W_ORDERING",
     "itlb_refill": "CCV_L_W_ITLB_ENTRY",
-    "itlb_exec": "1",
     "code_bounds": "2*(CCV_W_VA-CCV_L_PAGE_SHIFT)",
     "launch_block_addr": "CCV_W_VA",
     "ctaid": "CCV_W_CTAID",

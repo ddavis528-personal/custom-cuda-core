@@ -820,7 +820,7 @@ module ccv_miu_w #(
   end
   // ccv_miu_fet_itlb, source end, no-flop (params/links.json no_flop)
   if (RPT_MIU_FET_ITLB > 0) begin : g_rpt_miu_fet_itlb
-    ccv_common_rpt #(.STAGES(RPT_MIU_FET_ITLB), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(65)) u_rpt_miu_fet_itlb (
+    ccv_common_rpt #(.STAGES(RPT_MIU_FET_ITLB), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(64)) u_rpt_miu_fet_itlb (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({b_miu_fet_itlb_valid}), .src_payload({b_miu_fet_itlb_payload}),
       .src_wake(b_miu_fet_itlb_wake), .src_credit({b_miu_fet_itlb_credit}), .src_stall({b_miu_fet_itlb_stall}),
