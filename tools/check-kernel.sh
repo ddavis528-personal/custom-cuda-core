@@ -1099,16 +1099,30 @@ fi
 # A widening reads its source at its own width and position (RI-109 (1),
 # RA 255), so the first two are caught where the result lands, not at the
 # widening: RCU refuses a result bit outside its destination's element
-# (AR 544 (d) (ii); RI-109 (2)). RCU's stub, until RI's model at FULL_ROW 0
-# refuses them too.
+# (AR 544 (d) (ii); RI-109 (2)). Both RCUs refuse them: the stub, and RI's
+# model at FULL_ROW 0, its default (RI-114), each in its own words.
 NA=build/oracle/narrowadd/oracle.jsonl
-for b in narrow-carry lane-unmasked; do
+for b in narrow-carry lane-unmasked sec-valid-foot; do
   CCV_RCU_IMPL=stub "$SKEL" --kernel "$NA" --break "$b" >"$B/kernel_$b.log" 2>&1
+  "$SKEL" --kernel "$NA" --break "$b" >"$B/kernel_${b}_model.log" 2>&1
 done
+# The model's refusal of each (RI-114).
+mpair() {   # break, the model's CHECK line, the claim
+  if grep -q "$2" "$B/kernel_$1_model.log" && [ "$(field "$B/kernel_$1_model.log" check_failures)" != 0 ]; then
+    say "--break $1 (model RCU): $3" "PASS ($(field "$B/kernel_$1_model.log" check_failures) checks)"
+  else
+    bad "--break $1 (model RCU)" "$3 went unnoticed: $(grep '^KERNEL' "$B/kernel_$1_model.log")"
+  fi
+}
+mpair narrow-carry "^CHECK rcu: lane 0's result bd5a01a0 for seq 6's 16-bit r4 at position 0 has bits outside the element$" \
+  "the carry refused where it lands"
+mpair lane-unmasked "^CHECK rcu: lane 0's result efcd0113 for seq 6's 16-bit r4 at position 0 has bits outside the element$" \
+  "old bits refused where they land"
+mpair sec-valid-foot "^CHECK rcu: lane 0's results hold sections 1111, not the 0011 in flight$" \
+  "sec_valid is the destination's"
 "$SKEL" --kernel "$NA" --break wide-xfer >"$B/kernel_wide-xfer.log" 2>&1
 # sec-valid-foot: the lane marks its whole footprint valid, not the
 # destination's sections, secmask(width, position) (AR 544 (e), RI-109 (3)).
-CCV_RCU_IMPL=stub "$SKEL" --kernel "$NA" --break sec-valid-foot >"$B/kernel_sec-valid-foot.log" 2>&1
 if grep -q "^CHECK rcu: lane 0's results hold sections f, not seq [0-9]*'s destination's 3 (AR 544 (e))$" "$B/kernel_sec-valid-foot.log" &&
    [ "$(field "$B/kernel_sec-valid-foot.log" check_failures)" != 0 ]; then
   say "--break sec-valid-foot (stub RCU): sec_valid is the destination's" "PASS ($(field "$B/kernel_sec-valid-foot.log" check_failures) checks)"
