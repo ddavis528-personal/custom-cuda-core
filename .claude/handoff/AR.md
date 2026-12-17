@@ -42,6 +42,16 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - No dated tasks. Never work around a permission refusal. User email private.
 
 ## Runs in flight
+- PUSH HOLD (Daniel, verbatim): "The reason that your gate is taking so
+  long is that the cache is broken on the GitHub side as result of a recent
+  infrastructure bug. We are fixing. Hold until that fix gets through and it
+  will be fast". No gate-push until Daniel says the fix is through or a SWEEP
+  shows CI publishing its cache again (IN-86: d1986ffac fixes check-sweep's
+  ccache controls; IN asked Daniel for an early release carrying it). Do not
+  clear the ccache (5.1 GB). Disk 12-17: 17 GB free, scoped gate needs 22.
+  Newest SWEEP source a1c70b703 merged locally as f2194c32c (12-17; carries
+  SWEEP-9/10/11 sources, release_check passes); IN-68 answered by AR 570
+  (.929915, rev 579), no notice.
 - Sweep source aa073be (release 1cad6fe9c, 12-16) merged locally as
   053518ab1, NOT pushed: gate-push's disk preflight refused (9.6 GB free,
   22 GB needed). Clearing AR's old Nov experiment worktrees
