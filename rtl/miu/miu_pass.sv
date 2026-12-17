@@ -183,6 +183,12 @@ module miu_pass #(
   // The miss a cycle on (MA-54, MA rev 588): tx leads miu_rec's failure port
   // and tt4 is its tag a cycle behind; te4 under tv4 is the pass's entry,
   // still a stage of miu_mq's free past A2 until miu_rec's fe holds it.
+  // The queue of picks at the TLB (MA-54): its entries, re-ask flags and
+  // pointers, for miu_mq's stages (slot q stands while (q - qr) mod NS < ni).
+  output logic [NS*EW-1:0]   qe_cm02h,
+  output logic [NS-1:0]      qx_cm02h,
+  output logic [SB-1:0]      qr_cm02h,
+  output logic [CW-1:0]      ni_cm02h,
   output logic               tv_cm04h,
   output logic [EW-1:0]      te_cm04h,
   output logic [TW-1:0]      tt_cm04h,
@@ -303,7 +309,7 @@ module miu_pass #(
   logic           bb_q_cm02h;                // and the entry's pick the cycle before too
   (* keep *) logic pv_q_cm02h;               // and its valid
   logic [EW-1:0]  pe_q_cm02h;                // its entry
-  logic [CW-1:0]  ni_q_cm02h;                // picks at the TLB: issued, no result yet
+  (* keep *) logic [CW-1:0] ni_q_cm02h;              // picks at the TLB: issued, no result yet
   logic           pg_q_cm02h;                // the TLB's grant: its result now
   logic [SB-1:0]  qw_q_cm02h, qr_q_cm02h;    // the queue of picks at the TLB, in order
   logic [NS*EW-1:0] qe_q_cm02h;
@@ -519,6 +525,7 @@ module miu_pass #(
   always_ff @(posedge miu_core_clk) begin
     if (pg_en_cm02h) pg_q_cm02h <= !rst_r01h && pg_cm01h;
   end
+  (* keep *) logic [CW-1:0] nio_q_cm02h;     // ni's copy out (miu_mq's hold, MA-54)
   logic qp_en_cm02h;
   assign qp_en_cm02h = pv_q_cm02h || pg_q_cm02h || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
@@ -526,6 +533,7 @@ module miu_pass #(
       qw_q_cm02h <= rst_r01h ? '0 : SB'(qw_q_cm02h + SB'(pv_q_cm02h));
       qr_q_cm02h <= rst_r01h ? '0 : SB'(qr_q_cm02h + SB'(pg_q_cm02h));
       ni_q_cm02h <= rst_r01h ? '0 : CW'(ni_q_cm02h + CW'(pv_q_cm02h) - CW'(pg_q_cm02h));
+      nio_q_cm02h <= rst_r01h ? '0 : CW'(ni_q_cm02h + CW'(pv_q_cm02h) - CW'(pg_q_cm02h));
     end
   end
 
@@ -565,6 +573,10 @@ module miu_pass #(
       tt_q_cm04h <= tt_q_cm03h;
     end
   end
+  assign qe_cm02h = qe_q_cm02h;
+  assign qx_cm02h = qx_q_cm02h;
+  assign qr_cm02h = qr_q_cm02h;
+  assign ni_cm02h = nio_q_cm02h;
   assign tv_cm04h = tv_q_cm04h;
   assign te_cm04h = te_q_cm04h;
   assign tt_cm04h = tt_q_cm04h;

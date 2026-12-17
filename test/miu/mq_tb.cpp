@@ -26,7 +26,11 @@
 // only with a memop. --control slot models a freed entry's credit returned
 // on the next slot, --control discard a bulk discard's credit kept as if
 // it took an entry, --control ilv an interleaved lane's word as its sum's,
-// and --control local a local lane's byte as its sum's; each must fail.
+// --control local a local lane's byte as its sum's, and --control held the
+// model blind to A2's dropped pass a cycle on (MA-54's stage); each must fail.
+// MA-54 (MA rev 588): the bench also plays miu_snd's done and the pass
+// pipe's stages, and an entry done and held by no stage frees, once; fq is
+// the free list's copy.
 //===----------------------------------------------------------------------===//
 #include "Vmiu_mq.h"
 #include "ccv_params.h"
@@ -115,6 +119,7 @@ struct Bench {
   unsigned fails = 0, checked = 0;
   unsigned cov_full = 0, cov_owed = 0, cov_discard = 0, cov_noise = 0, cov_four_free = 0;
   unsigned cov_ilv = 0, cov_loc = 0, cov_a2four = 0, cov_xslot = 0;
+  unsigned cov_early = 0, cov_held = 0;   // MA-54: frees past A2, done entries a stage held
   // A2's writes in flight (at 04, 05, 06), the entries scheduled, and the
   // lane maps landed.
   std::vector<A2w> a2_[3];
@@ -192,7 +197,8 @@ struct Bench {
   /// the payload of last cycle's memops on the wires; then the edge and
   /// the checks of what the module holds.
   void step(const std::vector<Memop> &now, const std::vector<unsigned> &frees,
-            const std::vector<A2w> &a2now, bool noise, std::mt19937_64 &r) {
+            const std::vector<A2w> &a2now, bool noise, std::mt19937_64 &r,
+            const std::vector<unsigned> &early = {}) {
     // me now names the entry each of last cycle's memops takes.
     for (const Memop &m : prev_m) {
       if (m.pay.discard()) continue;
@@ -289,6 +295,19 @@ struct Bench {
     edge();
     prev_m = now;
     prev_f = frees;
+    prev_f.insert(prev_f.end(), early.begin(), early.end());
+    // fq: the free list's copy (MA-54): every entry free, last cycle's frees
+    // in it (miu_snd's free, which ends its done).
+    {
+      uint64_t want = 0;
+      for (unsigned j = 0; j < kNS; ++j)
+        for (unsigned e : free_[j]) want |= uint64_t(1) << e;
+      ++checked;
+      if (uint64_t(dut->fq_cm01h) != want && ++fails <= 20)
+        std::fprintf(stderr, "mq: cycle %llu: fq %010llx, want %010llx\n", (unsigned long long)cyc,
+                     (unsigned long long)dut->fq_cm01h, (unsigned long long)want);
+      cov_early += !early.empty();
+    }
     for (const A2w &w : a2_[2]) lmap[w.entry] = formed(w);
     // Visible now: the credits, and every held entry's views.
     for (unsigned j = 0; j < kNS; ++j) {
@@ -322,6 +341,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
   const unsigned n = rnd ? 60000 : scenario == "idle" ? 3000 : 4000;
   unsigned cred[kNS];
   for (unsigned j = 0; j < kNS; ++j) cred[j] = kNC;
+  std::set<unsigned> done, drop;   // MA-54: entries the bench's snd calls done; freed, done falls next
   for (unsigned i = 0; i < n; ++i) {
     // Phases: random mode alternates a filling phase (few frees, slots run
     // out of credits) with a draining one (many frees, slot-heavy bursts).
@@ -351,13 +371,72 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     // Held, and not freed last cycle (the model takes that free now).
     const std::set<unsigned> pending(b.prev_f.begin(), b.prev_f.end());
     for (const auto &[e, p] : b.held)
-      if (!pending.count(e) && b.lmap.count(e)) cand.push_back(e);
+      if (!pending.count(e) && b.lmap.count(e) && !done.count(e)) cand.push_back(e);
     const unsigned pf = scenario == "idle" ? 0 : scenario == "medium" ? 2 : rnd ? (fill ? 1 : 6) : 5;
     if (!rnd || !fill || below(4) == 0) {
       const unsigned hot = below(kNS);
       for (unsigned e : cand)
         if (frees.size() < kNF && below(10) < pf && (!rnd || fill || e / kNC == hot || below(3) == 0))
           frees.push_back(e);
+    }
+    // MA-54 (MA rev 588): the bench plays miu_snd's done and the pass pipe's
+    // stages. A written entry may go done instead of to a port; it frees the
+    // first cycle no stage holds it (and not the cycle after its free, when
+    // its snd is still live); its done falls the cycle after the free.
+    for (unsigned e : drop) done.erase(e);
+    drop.clear();
+    {
+      const std::set<unsigned> fr(frees.begin(), frees.end());
+      const unsigned pd = scenario == "idle" ? 0 : scenario == "medium" ? 1 : rnd ? 2 : 3;
+      for (unsigned e : cand)
+        if (!fr.count(e) && !done.count(e) && below(20) < pd) done.insert(e);
+    }
+    const unsigned ps = scenario == "idle" ? 0 : scenario == "medium" ? 2 : rnd ? 5 : 7;
+    std::vector<unsigned> dl(done.begin(), done.end());
+    auto ent = [&]() { return !dl.empty() && below(2) ? dl[below(unsigned(dl.size()))] : below(kNE); };
+    auto bit = [&]() { return below(10) < ps; };
+    uint64_t hd = 0, dn = 0;
+    auto hold = [&](bool v, unsigned e) { if (v) hd |= uint64_t(1) << e; };
+    if (ps) {
+      auto *d = b.dut.get();
+      const bool pk = bit(); const unsigned pe = ent();
+      d->pk_cm00h = pk; d->pe_cm00h = pe; hold(pk, pe);
+      unsigned qe = 0, qx = 0, cv = 0, cr = 0, ck = 0, ce = 0, tq = 0, lv = 0, lr = 0, le = 0, dp = 0, de = 0, dv = 0, dd = 0;
+      const unsigned qr = below(kNS), ni = ps ? below(kNS + 1) : 0;
+      for (unsigned k = 0; k < kNS; ++k) {
+        const unsigned eq = ent(), ec = ent(), el = ent(), ep = ent(), ev = ent();
+        const bool x = below(4) == 0, c = bit(), rr = below(4) == 0, t = bit(), l = bit(), lrr = below(4) == 0;
+        const unsigned kk = below(8);
+        const bool p_ = bit(), v_ = bit();
+        qe |= eq << (k * kEW); qx |= unsigned(x) << k;
+        cv |= unsigned(c) << k; cr |= unsigned(rr) << k; ck |= kk << (k * 3); ce |= ec << (k * kEW); tq |= unsigned(t) << k;
+        lv |= unsigned(l) << k; lr |= unsigned(lrr) << k; le |= el << (k * kEW);
+        dp |= unsigned(p_) << k; de |= ep << (k * kEW); dv |= unsigned(v_) << k; dd |= ev << (k * kEW);
+        hold(((k - qr) & (kNS - 1)) < ni && !x, eq);
+        hold((c || t) && !rr && kk != 7, ec);
+        hold(l && !lrr, el);
+        hold(p_, ep);
+        hold(v_ && ctl != "held", ev);
+      }
+      d->qe_cm00h = qe; d->qx_cm00h = qx; d->qr_cm00h = qr; d->ni_cm00h = ni;
+      d->cv_cm00h = cv; d->cr_cm00h = cr; d->ck_cm00h = ck; d->ce_cm00h = ce; d->tq_cm00h = tq;
+      d->lv_cm00h = lv; d->lr_cm00h = lr; d->le_cm00h = le;
+      d->dp_cm00h = dp; d->de_cm00h = de; d->dv_cm00h = dv; d->dd_cm00h = dd;
+      const bool tx = bit(), tv = bit(); const unsigned te = ent(), tw = ent();
+      d->tx_cm00h = tx; d->te_cm00h = te; d->tv_cm00h = tv; d->tw_cm00h = tw;
+      hold(tx, te); hold(tv, tw);
+      uint64_t rf = 0;
+      for (unsigned e = 0; e < kNE; ++e) if (bit() && below(4) == 0) rf |= uint64_t(1) << e;
+      d->rf_cm00h = rf; hd |= rf;
+    }
+    for (unsigned e : done) dn |= uint64_t(1) << e;
+    b.dut->dn_cm00h = dn;
+    std::vector<unsigned> early;
+    for (unsigned e : done) {
+      if (pending.count(e)) continue;   // freed last cycle: its snd is still live
+      if (hd >> e & 1) { ++b.cov_held; continue; }
+      early.push_back(e);
+      drop.insert(e);
     }
     // A2's writes: held entries not yet written, at most one an address
     // slot, any slot for any entry.
@@ -378,12 +457,12 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       b.a2_sched.insert(e);
       a2.push_back(w);
     }
-    b.step(now, frees, a2, rnd, r);
+    b.step(now, frees, a2, rnd, r, early);
     for (unsigned j = 0; j < kNS; ++j)
       if ((b.dut->cr_cm02h >> j) & 1) ++cred[j];
   }
   if (rnd && (!b.cov_full || !b.cov_owed || !b.cov_discard || !b.cov_noise || !b.cov_four_free ||
-              !b.cov_ilv || !b.cov_loc || !b.cov_a2four || !b.cov_xslot)) {
+              !b.cov_ilv || !b.cov_loc || !b.cov_a2four || !b.cov_xslot || !b.cov_early || !b.cov_held)) {
     std::fprintf(stderr, "mq: coverage: slot full %u, credits owed %u, discards %u, noise %u, 3+ frees a slot %u, "
                  "A2 interleaved %u, local %u, four slots %u, another slot's entry %u\n",
                  b.cov_full, b.cov_owed, b.cov_discard, b.cov_noise, b.cov_four_free, b.cov_ilv, b.cov_loc,
@@ -406,7 +485,7 @@ int main(int argc, char **argv) {
   for (int i = 1; i + 1 < argc; ++i)
     if (!std::strcmp(argv[i], "--control")) {
       ctl = argv[i + 1];
-      if (ctl != "slot" && ctl != "discard" && ctl != "ilv" && ctl != "local") {
+      if (ctl != "slot" && ctl != "discard" && ctl != "ilv" && ctl != "local" && ctl != "held") {
         std::fprintf(stderr, "mq: unknown control %s\n", ctl.c_str());
         return 2;
       }

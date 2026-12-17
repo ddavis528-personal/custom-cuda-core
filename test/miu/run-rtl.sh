@@ -8,7 +8,8 @@
 #            arrival cycle and lead pipe, and its controls arrival (paired on
 #            the arrival slot) and lag (a cycle late), each of which must fail
 #   miu_mq: test/miu/mq_tb.cpp, the memop queue and its lane map, controls slot, discard,
-#     ilv (an interleaved lane's word as its sum's) and local (a local lane's byte as its sum's)
+#     ilv (an interleaved lane's word as its sum's), local (a local lane's byte as its sum's)
+#     and held (blind to A2's dropped pass a cycle on: MA-54's early free, MA rev 588)
 #   miu_agu8: test/miu/agu8_tb.cpp, one lane octet's A1 sums and F-ALIGN,
 #            O-83's decision (MI-25 (D)), controls xfer (O-80's size ignored),
 #            sext (disp unsigned), lane0 (lane d taken as 0), noshift (b
@@ -61,7 +62,8 @@
 #     markcount (a failure counting the mark on its way to the leaders),
 #     nofree (record 0 never freed: the liveness check fires) and ldkeep
 #     (the free leaves the leaders: a pick's L may not lead itself), presel
-#     and freelag (a free in the count a cycle on, not two: MI-105); and
+#     and freelag (a free in the count a cycle on, not two: MI-105) and
+#     dnfe (an entry's done blind to a failure in hand: MA-54); and
 #     miu_rec_r8, the same bench at 8 records, where every reservation can
 #     be out (at CCV_MIU_MEMOPS_INFLIGHT over the MQ's 40 entries it cannot
 #     while a record holds its entry), and miu_rec_80, the same bench
@@ -141,6 +143,7 @@ control miu_mq slot
 control miu_mq discard
 control miu_mq ilv
 control miu_mq local
+control miu_mq held
 bench miu_agu8 test/miu/cg-build.sh miu_agu8 "$B/miu_agu8" -- "$B/miu_agu8/tb"
 control miu_agu8 xfer
 control miu_agu8 sext
@@ -260,6 +263,7 @@ control miu_rec nofree
 control miu_rec ldkeep
 control miu_rec presel
 control miu_rec freelag
+control miu_rec dnfe
 bench miu_rec_r8 test/miu/cg-build.sh miu_rec_r8 "$B/miu_rec_r8" -- "$B/miu_rec_r8/tb"
 bench miu_rec_80 test/miu/cg-build.sh miu_rec_80 "$B/miu_rec_80" -- "$B/miu_rec_80/tb"
 control miu_tlb pl0

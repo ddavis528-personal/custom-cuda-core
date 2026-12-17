@@ -151,7 +151,10 @@ module miu_a2 #(
   // The dropped pass's entry still stands a cycle on (pdv names the slots
   // whose pde holds one): miu_mq's free past A2 (MA-54, MA rev 588) counts
   // it as a stage until miu_rec's fe takes the failure over.
-  output logic [NS-1:0]       pdv_cm08h
+  output logic [NS-1:0]       pdv_cm08h,
+  // Each slot's pass's entry at A2's next cycle, read under pd: the stage
+  // before pde (MA-54).
+  output logic [NS*EW-1:0]    ppe_cm07h
 );
 
   // rst_n flopped before any use (RST-1), inverted after the flop.
@@ -451,6 +454,7 @@ module miu_a2 #(
   assign pdt_cm08h = pdt_q_cm08h;
   assign pde_cm08h = pde_q_cm08h;
   assign pdv_cm08h = pdv_q_cm08h;
+  assign ppe_cm07h = ppe_q_cm07h;
 
   // A lookup launches only with a memop in A2.
   `CCV_ASSERT(rv_pay, (rv_cm06h == '0) || pay_en_cm06h)

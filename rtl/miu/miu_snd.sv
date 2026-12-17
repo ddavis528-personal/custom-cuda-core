@@ -32,9 +32,15 @@
 // Failures at A1 or A2 (a TLB miss, an A2 drop or bank loss) reach miu_rec's
 // failure ports, which find the lanes by the record's leaders and send them
 // here (fe a cycle ahead of fl): fl's lanes clear sent and are asked again.
-// Failures after DCU answered never reach here (MI-85, MA rev 314). The
-// entry frees with its record (miu_late's fr); MA-54's earlier free past A2
-// joins it with miu_out.
+// Failures after DCU answered never reach here (MI-85, MA rev 314).
+//
+// The entry frees with its record (miu_late's fr) or earlier, MA-54's free
+// (MA revs 315 and 588): dn says every active lane is sent with no failure
+// in hand, and miu_mq frees the entry once dn stands and no pipeline stage
+// holds it; the entry free there (fq, a level: miu_mq's free list) clears
+// a live entry as fr does. dn is
+// the one output not straight from a flop: dz (under un's gate) and the two
+// flops that end it in their own cycle, fe and fr.
 //
 // Stages (tags _cmNNh, this module's own count): the A1 spend at 00, the A2
 // write and every other input at 01, the state at 02. Inputs are other
@@ -92,8 +98,10 @@ module miu_snd #(
   //      MA rev 572 signs the NGD)
   input  logic               fe_cm01h,
   input  logic [NG*NL-1:0]   fl_cm02h,
-  // ---- the frees (miu_late's) -----------------------------------------------
-  input  logic [NR-1:0]      fr_cm01h
+  // ---- the frees (miu_late's), and MA-54's: done out, miu_mq's free back --
+  input  logic [NR-1:0]      fr_cm01h,
+  output logic               dn_cm02h,
+  input  logic               fq_cm01h       // miu_mq's free list: this entry is free
 );
 
   if ((1 << LW) != NL || NR > (1 << RW) || NE > (1 << EW)) begin : g_chk
@@ -134,7 +142,8 @@ module miu_snd #(
   logic rqv_q_cm02h, vnv_q_cm02h, na_q_cm02h;   // the stages hold one: rq, vn, nx
   logic tr_q_cm02h;                     // an event last cycle that may free a lane for S1
   logic pm_q_cm02h;                     // picked last cycle
-  logic fr_q_cm02h;                     // freed last cycle
+  logic fr_q_cm02h;                     // freed last cycle (the record's or miu_mq's)
+  logic dz_q_cm02h;                     // live with every active lane sent (un's gate)
   logic [NS-1:0] wa_q_cm02h;            // the slot whose load left last cycle
   logic fe_q_cm02h;                     // fl stands this cycle
   logic [NL-1:0] un_q_cm02h;            // the unsent lanes, act & ~snt, kept as flops
@@ -256,7 +265,7 @@ module miu_snd #(
       vnv_q_cm02h <= vnv_d_cm02h;
       na_q_cm02h  <= na_d_cm02h;
       pm_q_cm02h  <= pn_cm01h;
-      fr_q_cm02h  <= fn_cm01h;
+      fr_q_cm02h  <= fn_cm01h || (fq_cm01h && al_q_cm02h);
       wa_q_cm02h  <= we_q_cm01h & av_cm01h;
       fe_q_cm02h  <= fe_cm01h;
       // An event that may free a lane for S1: nx moving (its hash), a
@@ -307,10 +316,20 @@ module miu_snd #(
   assign snt_d_cm02h = clr_cm02h ? '0 : (snt_q_cm02h | mk_cm02h) & ~fk_cm02h;
   logic un_en_cm02h;
   assign un_en_cm02h = wr_en_cm01h || pm_q_cm02h || fe_q_cm02h || fr_q_cm02h || rst_r01h;
+  logic [NL-1:0] un_d_cm02h;
+  assign un_d_cm02h = wr_en_cm01h ? ad_cm01h : act_q_cm02h & ~snt_d_cm02h;
   always_ff @(posedge miu_core_clk) begin
-    if (un_en_cm02h)
-      un_q_cm02h <= wr_en_cm01h ? ad_cm01h : act_q_cm02h & ~snt_d_cm02h;
+    if (un_en_cm02h) begin
+      un_q_cm02h <= un_d_cm02h;
+      // al changes only on a write or a free, both in un's enable.
+      dz_q_cm02h <= !rst_r01h && !fr_q_cm02h && (al_q_cm02h || lv_cm01h) && !(|un_d_cm02h);
+    end
   end
+  // Done (MA-54): a failure in hand (fe, its lanes unsent a cycle on) or a
+  // free (fr, the entry clear a cycle on) ends it in its own cycle; a
+  // failure a cycle ahead is a stage miu_mq holds the entry for (miu_rec's
+  // fe), and so is the cycle of its own free (its rel_cm01h).
+  assign dn_cm02h = dz_q_cm02h && !fe_q_cm02h && !fr_q_cm02h;
   logic sn_en_cm02h;
   assign sn_en_cm02h = wr_en_cm01h || pm_q_cm02h || fe_q_cm02h || fr_q_cm02h || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
@@ -445,6 +464,9 @@ module miu_snd #(
   `CCV_ASSERT(fl_snt, rst_r01h || (fk_cm02h & ~snt_q_cm02h) == '0)
   `CCV_ASSERT(fl_mk, rst_r01h || (fk_cm02h & mk_cm02h) == '0)
   `CCV_ASSERT(pk_live, rst_r01h || !sel_cm01h || al_q_cm02h)
+  // Done: live with nothing unsent, and no request in the stages then.
+  `CCV_ASSERT(dz_as, rst_r01h || dz_q_cm02h == (al_q_cm02h && un_q_cm02h == '0))
+  `CCV_ASSERT(dz_stg, rst_r01h || !dz_q_cm02h || !(rqv_q_cm02h || vnv_q_cm02h || na_q_cm02h))
 
 endmodule
 `undef CCV_CLK
