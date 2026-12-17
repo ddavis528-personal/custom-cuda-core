@@ -50,7 +50,8 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
    reserved, not created until FA's spec is well defined. AR wrote
    docs/frontend-arch.md, seed .claude/handoff/FA.md, roster FA (session
    null, tab node f114ad24-72d4, register tab order a65), AR 528 (.850287)
-   to TI for CLAUDE.md's start line. Daniel starts the FA session. LANE and
+   to TI for CLAUDE.md's start line; TI-833 took it (line in TI's gated push;
+   FA owns the FET/DEC stub questions from its first row). Daniel starts the FA session. LANE and
    SYU implementers, SPM, CRU, MLC and EXB not started (AR's 12-16
    recommendation stands for later). When FA takes the FET/DEC tabs AR
    stops editing them and rows FA instead.
