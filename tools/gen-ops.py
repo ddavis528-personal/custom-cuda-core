@@ -27,6 +27,15 @@ immKindOf); ccv_ops.h is included where the table stood. ccv_op_attr()
 encodes what an RTL decode reads per opcode, sched_attr and imm_kind among
 them, computed here as stub.h computes them; --crosscheck holds the two to
 each other through the compiled C++ and the elaborated SV.
+
+Encodings (TI-855): a row stands for the TableGen record of its name, or the
+records its `isa` lists, in the pinned compiler's CCV.json. From each record
+this derives the size, the format (its Format* class), the fixed bits as a
+mask and value, and each operand field as the mask of the word bits that hold
+it (its bits in ascending order, so a parallel extract gives the field). An
+srd row adds its selector to the fixed bits. Two rows whose patterns can match
+one word are refused. ccv_ops.h's kOpEnc[] and ccv_ops_pkg's ccv_op_enc() and
+ccv_op_of() carry them; the DEC stub decodes every word ccv-sim ran with them.
 """
 import copy
 import json
@@ -53,15 +62,20 @@ REQUIRED = ["name", "cls", "nsrc", "gdst", "pread", "pwrite", "guard", "pdata",
 DEFAULTS = [("srd_sel", -1), ("or_lane", False), ("cross", False), ("byp", -1),
             ("slot_imm", -1), ("pxfer", False), ("local", False),
             ("old_dst_use", False), ("unread_fields", False), ("chw", 0),
-            ("ret", False), ("shared", False), ("release", False)]
+            ("ret", False), ("shared", False), ("release", False),
+            ("slots", "kSlotsOne"), ("fet_kind", "kFetNone")]
 FIELDS = REQUIRED + [f for f, _ in DEFAULTS]
 DEFAULT = dict(DEFAULTS)
 BOOLS = {"gdst", "pread", "pwrite", "guard", "pdata", "or_lane", "cross",
          "pxfer", "local", "old_dst_use", "unread_fields", "ret", "shared", "release"}
 INT8 = {"base_src", "index_src", "data_src", "disp_imm", "scale_imm",
         "alu_imm", "imm_slot", "srd_sel", "slot_imm"}
-ROW_EXTRA = {"note"}
+ROW_EXTRA = {"note", "isa"}
 TOP = {"doc", "pinned", "ops"}
+# The pinned compiler's TableGen records (tools/compiler.lock): each row's
+# encoding is derived from them (TI-855), never typed in.
+CCV_JSON = os.path.join("build", "generated", "CCV.json")
+W_INSN = 48  # the longest instruction, in bits (format F48)
 
 BANNER = """GENERATED FILE -- DO NOT EDIT.
 
@@ -71,7 +85,8 @@ Edit the source and regenerate; tools/verify.sh fails if this file is stale."""
 # ccv_op_attr()'s struct, MSB first: (field, width or the width's name).
 ATTR = [("cls", "W_CLS"), ("nsrc", 3), ("gdst", 1), ("pread", 1), ("pwrite", 1),
         ("guard", 1), ("pdata", 1), ("cross_lane", 1), ("pxfer", 1), ("ret", 1),
-        ("chw", 2), ("shared", 1), ("sched_attr", "W_SCHED_ATTR"),
+        ("chw", 2), ("shared", 1), ("slots", 2), ("fet_kind", 3),
+        ("sched_attr", "W_SCHED_ATTR"),
         ("imm_kind", "W_IMM_KIND")]
 
 
@@ -148,6 +163,17 @@ def validate(d, classes, E, P):
                 raise Refused("%s: byp %r is not a bypass group" % (where, b))
         elif isinstance(b, bool) or not isinstance(b, int) or b != -1:
             raise Refused("%s: byp must be a kByp* name" % where)
+        # slots and fet_kind (FA-5, TI-836): enumerators of stub.h's kSlots*
+        # and kFet*. MASK_POP needs a mask (chwidth.multi's, a predicate
+        # transfer's); TWO_IF_GUARDED only on a guarded barrier arrive (TI-839).
+        for f, pre in (("slots", "kSlots"), ("fet_kind", "kFet")):
+            if not isinstance(x[f], str) or not x[f].startswith(pre) or x[f] not in E:
+                raise Refused("%s: %s %r is not a %s* name" % (where, f, x[f], pre))
+        if x["slots"] == "kSlotsMaskPop" and not (x["chw"] == 2 or x["pxfer"]):
+            raise Refused("%s: slots MASK_POP needs a mask; %s has none" % (where, x["name"]))
+        if x["slots"] == "kSlotsTwoIfGuarded" and not (x["cls"] == "kBarArrive" and x["guard"]):
+            raise Refused("%s: slots TWO_IF_GUARDED is a guarded arrive's; %s is not one"
+                          % (where, x["name"]))
         # A release fence rides only on a barrier arrive (AR-505, MA-68).
         if x["release"] and x["cls"] != "kBarArrive":
             raise Refused("%s: release is a barrier arrive's fence; %s is not one" % (where, x["cls"]))
@@ -190,6 +216,112 @@ def validate(d, classes, E, P):
         if sched_attr(x, E) >> P["CCV_P_W_SCHED_ATTR"]:
             raise Refused("%s: sched_attr overflows CCV_P_W_SCHED_ATTR" % key(x))
     return rows
+
+
+# ---- encodings, from the pinned compiler's TableGen records (TI-855) ---------
+
+def snapshot_dir():
+    out = subprocess.run([os.path.join(ROOT, "tools", "fetch-compiler.sh")],
+                         capture_output=True, text=True)
+    if out.returncode != 0:
+        raise Refused("gen-ops: " + (out.stderr.strip() or "fetch-compiler failed"))
+    return os.path.join(ROOT, out.stdout.strip())
+
+
+def isa_db():
+    path = os.path.join(snapshot_dir(), CCV_JSON)
+    if not os.path.exists(path):
+        raise Refused("gen-ops: the compiler snapshot has no %s" % CCV_JSON)
+    return json.load(open(path))
+
+
+def record_enc(db, rec, where):
+    v = db.get(rec)
+    if not isinstance(v, dict) or "CCVInst" not in v.get("!superclasses", []):
+        raise Refused("%s: isa %s is not an instruction record in the pinned "
+                      "compiler's CCV.json" % (where, rec))
+    if v.get("isPseudo"):
+        raise Refused("%s: isa %s is a pseudo-instruction, which has no encoding" % (where, rec))
+    bits, size = v["Inst"], v["Size"]
+    if len(bits) != 8 * size or len(bits) > W_INSN:
+        raise Refused("%s: isa %s has %d bits for Size %d" % (where, rec, len(bits), size))
+    fmt = [c for c in v["!superclasses"] if c.startswith("Format")]
+    if len(fmt) != 1:
+        raise Refused("%s: isa %s has formats %s, not one" % (where, rec, fmt or "none"))
+    mask = value = 0
+    fields, order = {}, []
+    for pos, b in enumerate(bits):
+        if b in (0, 1):
+            mask |= 1 << pos
+            value |= b << pos
+        elif isinstance(b, dict) and b.get("kind") == "varbit":
+            var = b["var"]
+            if var not in fields:
+                fields[var] = []
+                order.append(var)
+            fields[var].append((pos, b["index"]))
+        else:
+            raise Refused("%s: isa %s bit %d is %r, neither fixed nor a field bit"
+                          % (where, rec, pos, b))
+    fm = []
+    for var in order:
+        idx = [i for _, i in fields[var]]
+        if idx != list(range(len(idx))):
+            raise Refused("%s: isa %s's field %s is not bits 0 up in ascending "
+                          "position (%s)" % (where, rec, var, idx))
+        fm.append((var, sum(1 << p for p, _ in fields[var])))
+    return {"rec": rec, "bytes": size, "format": fmt[0], "mask": mask, "value": value,
+            "fields": fm}
+
+
+def pext(word, mask):
+    out, k = 0, 0
+    for p in range(W_INSN):
+        if mask >> p & 1:
+            out |= (word >> p & 1) << k
+            k += 1
+    return out
+
+
+def pdep(val, mask):
+    out, k = 0, 0
+    for p in range(W_INSN):
+        if mask >> p & 1:
+            out |= (val >> k & 1) << p
+            k += 1
+    return out
+
+
+def encodings(rows, db):
+    """A row's encodings, one per record it stands for, in row order; refuse
+    two whose patterns can match one word."""
+    encs = []
+    for i, x in enumerate(rows):
+        where = "params/ops.json row %d (opcode %d, %s)" % (i, i + 1, key(x))
+        recs = x.get("isa", [x["name"]])
+        if (not isinstance(recs, list) or not recs or
+                not all(isinstance(r, str) for r in recs) or len(set(recs)) != len(recs)):
+            raise Refused("%s: isa must be a list of distinct TableGen record names" % where)
+        if recs == [x["name"]] and "isa" in x:
+            raise Refused("%s: isa spells out its default ([name]): omit it" % where)
+        for rec in recs:
+            e = dict(record_enc(db, rec, where), opcode=i + 1, key=key(x))
+            if x["srd_sel"] >= 0:
+                sel = [m for v, m in e["fields"] if v == "sel"]
+                if len(sel) != 1:
+                    raise Refused("%s: an srd row's record %s has no sel field" % (where, rec))
+                e["mask"] |= sel[0]
+                e["value"] |= pdep(x["srd_sel"], sel[0])
+            encs.append(e)
+    for a in range(len(encs)):
+        for b in range(a + 1, len(encs)):
+            p, q = encs[a], encs[b]
+            low = (1 << (8 * min(p["bytes"], q["bytes"]))) - 1
+            both = p["mask"] & q["mask"] & low
+            if (p["value"] ^ q["value"]) & both == 0:
+                raise Refused("params/ops.json: %s (%s) and %s (%s) encode alike: one word "
+                              "matches both" % (p["key"], p["rec"], q["key"], q["rec"]))
+    return encs
 
 
 # ---- stub.h's derivations, mirrored (--crosscheck holds them equal) ----------
@@ -248,11 +380,13 @@ def imm_kind(x, E):
 
 
 def attrs(x, classes, E):
-    a = {f: int(x[f]) for f, _ in ATTR if f in x and f != "cls"}
+    a = {f: int(x[f]) for f, _ in ATTR if f in x and f not in ("cls", "slots", "fet_kind")}
     a["cls"] = classes.index(x["cls"])
     a["cross_lane"] = int(x["cross"])  # `cross` is an SV keyword
     a["sched_attr"] = sched_attr(x, E)
     a["imm_kind"] = imm_kind(x, E)
+    a["slots"] = E[x["slots"]]
+    a["fet_kind"] = E[x["fet_kind"]]
     return a
 
 
@@ -262,7 +396,60 @@ def comment(prefix, text, width=78):
     return [prefix + l for l in textwrap.wrap(text, width - len(prefix))]
 
 
-def gen_h(rows):
+def enc_name(e, encs):
+    """An encoding's SV name: ENC_<KEY>, and __<RECORD> after a row's first."""
+    first = next(x for x in encs if x["opcode"] == e["opcode"])
+    return "ENC_" + e["key"] + ("" if e is first else "__" + e["rec"])
+
+
+def formats(encs):
+    return sorted({e["format"] for e in encs})
+
+
+def gen_h_enc(encs):
+    nf = max(len(e["fields"]) for e in encs)
+    L = ["",
+         "// kOpEnc[]: each opcode's encoding (TI-855), derived by tools/gen-ops.py",
+         "// from the pinned compiler's TableGen records (CCV.json): one entry per",
+         "// record a row stands for (its name, or its isa list). mask and value are",
+         "// the fixed bits, an srd row's selector among them; a field's mask is the",
+         "// word bits that hold it, its bit 0 lowest. No two entries match one word.",
+         "struct OpEncField { const char *var; uint64_t mask; };",
+         "inline constexpr unsigned kOpEncFieldsMax = %d;" % nf,
+         "struct OpEnc {",
+         "  unsigned opcode; const char *rec, *format; unsigned bytes;",
+         "  uint64_t mask, value; unsigned nfields; OpEncField fields[kOpEncFieldsMax];",
+         "};",
+         "inline constexpr OpEnc kOpEnc[] = {"]
+    for e in encs:
+        f = ", ".join('{"%s", 0x%012xull}' % (v, m) for v, m in e["fields"])
+        L.append('  {%d, "%s", "%s", %d, 0x%012xull, 0x%012xull, %d, {%s}},'
+                 % (e["opcode"], e["rec"], e["format"], e["bytes"], e["mask"], e["value"],
+                    len(e["fields"]), f))
+    L += ["};",
+          "/// The entry whose fixed bits a fetched word (its first byte lowest)",
+          "/// matches, or nullptr; bits past the instruction's length are ignored.",
+          "inline const OpEnc *encOfWord(uint64_t w) {",
+          "  for (const OpEnc &e : kOpEnc) if ((w & e.mask) == e.value) return &e;",
+          "  return nullptr;",
+          "}",
+          "/// A field's value: the word's bits under its mask, packed from bit 0.",
+          "inline uint64_t encField(const OpEnc &e, const char *var, uint64_t w, bool *ok = nullptr) {",
+          "  for (unsigned i = 0; i != e.nfields; ++i) {",
+          "    if (std::string_view(e.fields[i].var) != var) continue;",
+          "    uint64_t out = 0; unsigned k = 0;",
+          "    for (unsigned p = 0; p != %d; ++p)" % W_INSN,
+          "      if (e.fields[i].mask >> p & 1) out |= (w >> p & 1) << k++;",
+          "    if (ok) *ok = true;",
+          "    return out;",
+          "  }",
+          "  if (ok) *ok = false;",
+          "  return 0;",
+          "}"]
+    return L
+
+
+def gen_h(rows, encs):
     L = ["//===-- ccv_ops.h - the skeleton's opcode table ------------*- C++ -*-===//",
          "//"] + ["// " + l if l else "//" for l in BANNER.splitlines()] + [
          "//",
@@ -287,10 +474,12 @@ def gen_h(rows):
                 continue
             elif isinstance(v, bool):
                 vals.append("true" if v else "false")
+            elif f in ("slots", "fet_kind"):
+                vals.append(v)
             else:
                 vals.append(str(v))
         L.append("  {%s %s %s},  // %d" % (vals[0], vals[1].ljust(12), ", ".join(vals[2:]), i + 1))
-    L += ["};", "", "#endif  // CCV_OPS_H", ""]
+    L += ["};"] + gen_h_enc(encs) + ["", "#endif  // CCV_OPS_H", ""]
     return "\n".join(L)
 
 
@@ -303,7 +492,57 @@ def widths(classes, P):
             "W_SCHED_ATTR": P["CCV_P_W_SCHED_ATTR"], "W_IMM_KIND": 3}
 
 
-def gen_sv(rows, classes, E, P):
+def gen_sv_enc(encs, wop):
+    F = formats(encs)
+    wf = max(1, (len(F) - 1).bit_length())
+    L = ["", "  // Encodings (TI-855), from the pinned compiler's TableGen records: a word",
+         "  // is the instruction's bytes, its first byte lowest. ENC_<KEY>_MASK and",
+         "  // _VALUE are the fixed bits; ENC_<KEY>_F_<FIELD> the bits a field sits in,",
+         "  // its bit 0 lowest (ccv_pext extracts it). A row's second and later records",
+         "  // are ENC_<KEY>__<RECORD>. No two match one word.",
+         "  localparam int W_INSN = %d;" % W_INSN,
+         "  localparam int W_FMT = %d;" % wf]
+    for i, f in enumerate(F):
+        L.append("  localparam logic [W_FMT-1:0] FMT_%s = %d'd%d;" % (f[len("Format"):].upper(), wf, i))
+    for e in encs:
+        n = enc_name(e, encs)
+        L.append("  // %s: %s, %s, %d bytes" % (n[4:], e["rec"], e["format"], e["bytes"]))
+        L.append("  localparam logic [W_INSN-1:0] %s_MASK = %d'h%012x;" % (n, W_INSN, e["mask"]))
+        L.append("  localparam logic [W_INSN-1:0] %s_VALUE = %d'h%012x;" % (n, W_INSN, e["value"]))
+        for v, m in e["fields"]:
+            L.append("  localparam logic [W_INSN-1:0] %s_F_%s = %d'h%012x;" % (n, v.upper(), W_INSN, m))
+    L += ["", "  typedef struct packed {",
+          "    logic [2:0] bytes;", "    logic [W_FMT-1:0] format;",
+          "    logic [W_INSN-1:0] mask;", "    logic [W_INSN-1:0] value;",
+          "  } ccv_op_enc_t;", "",
+          "  // An opcode's encoding (its row's first record); zeros outside the table.",
+          "  function automatic ccv_op_enc_t ccv_op_enc(input logic [W_OPCODE-1:0] opc);",
+          "    ccv_op_enc_t e;", "    e = '0;", "    case (opc)"]
+    for e in encs:
+        n = enc_name(e, encs)
+        if n.count("__"):
+            continue
+        L.append("      OP_%s: e = {3'd%d, FMT_%s, %s_MASK, %s_VALUE};"
+                 % (e["key"], e["bytes"], e["format"][len("Format"):].upper(), n, n))
+    L += ["      default: e = '0;", "    endcase", "    ccv_op_enc = e;", "  endfunction", "",
+          "  // The opcode whose fixed bits a fetched word matches; 0 for none.",
+          "  function automatic logic [W_OPCODE-1:0] ccv_op_of(input logic [W_INSN-1:0] w);",
+          "    logic [W_OPCODE-1:0] o;", "    o = '0;"]
+    for e in encs:
+        n = enc_name(e, encs)
+        L.append("    if ((w & %s_MASK) == %s_VALUE) o = OP_%s;" % (n, n, e["key"]))
+    L += ["    ccv_op_of = o;", "  endfunction", "",
+          "  // A field's value: w's bits under m, packed from bit 0.",
+          "  function automatic logic [W_INSN-1:0] ccv_pext(input logic [W_INSN-1:0] w,",
+          "                                                  input logic [W_INSN-1:0] m);",
+          "    logic [W_INSN-1:0] o;", "    int k;", "    o = '0;", "    k = 0;",
+          "    for (int p = 0; p < W_INSN; p++)",
+          "      if (m[p]) begin", "        o[k[5:0]] = w[p];", "        k = k + 1;", "      end",
+          "    ccv_pext = o;", "  endfunction"]
+    return L
+
+
+def gen_sv(rows, classes, E, P, encs):
     W = widths(classes, P)
     wop = P["CCV_L_W_OPCODE"]
     L = ["// " + l if l else "//" for l in BANNER.splitlines()] + [
@@ -315,7 +554,9 @@ def gen_sv(rows, classes, E, P):
          "// every code, so the unused-parameter warning is off for this file only.",
          "/* verilator lint_off UNUSEDPARAM */",
          "package ccv_ops_pkg;", "",
-         "  localparam int W_OPCODE = ccv_prelim_pkg::CCV_L_W_OPCODE;  // %d" % wop,
+         "  // Widths as values, not ccv_prelim_pkg:: references, which Yosys does not",
+         "  // resolve inside a package; this file is regenerated when they change.",
+         "  localparam int W_OPCODE = %d;  // ccv_prelim_pkg::CCV_L_W_OPCODE" % wop,
          "  localparam int N_OPS = %d;" % len(rows), ""]
     L.append("  // Opcodes: a row's position in params/ops.json + 1; 0 is reserved and")
     L.append("  // ccv_prelim_pkg::CCV_OP_PRF_COPY, the all-ones code, is the copy-only op.")
@@ -330,7 +571,13 @@ def gen_sv(rows, classes, E, P):
     for k in sorted((k for k in E if k.startswith("kImm") and k != "kImm"), key=E.get):
         L.append("  localparam logic [W_IMM_KIND-1:0] IMM_%s = %d'd%d;"
                  % (sv_name("k" + k[4:]), W["W_IMM_KIND"], E[k]))
-    L += ["", "  localparam int W_SCHED_ATTR = ccv_prelim_pkg::CCV_P_W_SCHED_ATTR;  // %d"
+    for title, pre, svp, w in (("slots (FA-5, TI-836; kSlots* in sim/skel/stub.h)", "kSlots", "SLOTS_", 2),
+                               ("fet_kind (FA-5, TI-836; kFet* in sim/skel/stub.h)", "kFet", "FETK_", 3)):
+        L += ["", "  // %s." % title]
+        for k in sorted((k for k in E if k.startswith(pre)), key=E.get):
+            L.append("  localparam logic [%d:0] %s%s = %d'd%d;"
+                     % (w - 1, svp, sv_name("k" + k[len(pre):]), w, E[k]))
+    L += ["", "  localparam int W_SCHED_ATTR = %d;  // ccv_prelim_pkg::CCV_P_W_SCHED_ATTR"
           % W["W_SCHED_ATTR"], "",
           "  // An opcode's attributes, MSB first. sched_attr is schedAttrOf()'s",
           "  // value (its pair and commit_width bits, which DEC sets per slot, are",
@@ -341,7 +588,7 @@ def gen_sv(rows, classes, E, P):
         w = W[w] if isinstance(w, str) else w
         L.append("    logic %s%s;" % ("[%d:0] " % (w - 1) if w > 1 else "", f))
     L += ["  } ccv_op_attr_t;", "",
-          "  // Pure combinational; an opcode outside the table returns zeros.",
+          "  // Pure combinational; an opcode outside the table gives zeros. Each function\n  // assigns its name, not return, so Yosys reads it as Verilator does.",
           "  function automatic ccv_op_attr_t ccv_op_attr(input logic [W_OPCODE-1:0] opc);",
           "    ccv_op_attr_t a;",
           "    a = '0;",
@@ -354,7 +601,9 @@ def gen_sv(rows, classes, E, P):
             parts.append("%d'h%05x" % (w, a[f]) if w > 4 else
                          "%d'd%d" % (w, a[f]) if w > 1 else "1'b%d" % a[f])
         L.append("      OP_%s: a = {%s};" % (key(x), ", ".join(parts)))
-    L += ["      default: a = '0;", "    endcase", "    return a;", "  endfunction", "",
+    L += ["      default: a = '0;", "    endcase", "    ccv_op_attr = a;", "  endfunction"]
+    L += gen_sv_enc(encs, wop)
+    L += ["",
           "endpackage", "/* verilator lint_on UNUSEDPARAM */", "", "`endif  // CCV_OPS_PKG_SV", ""]
     return "\n".join(L)
 
@@ -363,7 +612,7 @@ def build(d):
     classes, E = stub_enums()
     P = params()
     rows = validate(d, classes, E, P)
-    return rows, classes, E, P
+    return rows, classes, E, P, encodings(rows, isa_db())
 
 
 # ---- negative controls ----------------------------------------------------------
@@ -421,6 +670,20 @@ def selftest(d):
             if r["name"] == "C_BAR_WAIT":
                 r["release"] = True
 
+    def badslots(m):
+        m["ops"][0]["slots"] = "kSlotsThree"
+
+    def badfet(m):
+        m["ops"][0]["fet_kind"] = "kSlotsTwo"
+
+    def maskless(m):
+        m["ops"][0]["slots"] = "kSlotsMaskPop"
+
+    def unguarded(m):
+        for r in m["ops"]:
+            if r["name"] == "C_BAR_ARRIVE":
+                r["slots"] = "kSlotsTwoIfGuarded"
+
     cases = [("a duplicated key", dup, "share the key"),
              ("a row inserted, its key appended", insert, "inserted"),
              ("a row removed", remove, "never removed"),
@@ -433,13 +696,43 @@ def selftest(d):
              ("a required field missing", missing, "does not default"),
              ("an unknown top-level key", topkey, "unknown top-level key"),
              ("pinned reordered", repin, "never move"),
-             ("release on a barrier wait", relwait, "not one")]
+             ("release on a barrier wait", relwait, "not one"),
+             ("an unknown slots kind", badslots, "not a kSlots* name"),
+             ("a slots name as fet_kind", badfet, "not a kFet* name"),
+             ("MASK_POP on a maskless row", maskless, "needs a mask"),
+             ("TWO_IF_GUARDED on an unguarded arrive", unguarded, "guarded arrive's")]
+    # The encodings' (TI-855): a record that is not one, a pseudo, the
+    # default spelled out, and two rows that one word matches.
+    def isa_unknown(m):
+        m["ops"][0]["isa"] = ["NO_SUCH_INST"]
+
+    def isa_pseudo(m):
+        m["ops"][0]["isa"] = [PSEUDO]
+
+    def isa_default(m):
+        m["ops"][0]["isa"] = [m["ops"][0]["name"]]
+
+    def isa_twice(m):
+        m["ops"][0]["isa"] = [m["ops"][0]["name"], m["ops"][1]["name"]]
+
+    def isa_alike(m):
+        m["ops"].append(dict(new_row("NEW_OP"), isa=[m["ops"][5]["name"]]))
+        m["pinned"].append("NEW_OP")
+
+    db = isa_db()
+    PSEUDO = next(k for k, v in sorted(db.items()) if isinstance(v, dict) and
+                  "CCVInst" in v.get("!superclasses", []) and v.get("isPseudo"))
+    cases += [("an isa that is no record", isa_unknown, "not an instruction record"),
+              ("an isa that is a pseudo", isa_pseudo, "pseudo-instruction"),
+              ("an isa that spells out the default", isa_default, "spells out its default"),
+              ("a record two rows stand for", isa_twice, "encode alike"),
+              ("an appended row encoded as an old one", isa_alike, "encode alike")]
     missed = []
     for what, mut, want in cases:
         m = copy.deepcopy(d)
         mut(m)
         try:
-            validate(m, classes, E, P)
+            encodings(validate(m, classes, E, P), db)
             missed.append("%s was accepted" % what)
         except Refused as e:
             if want not in str(e):
@@ -447,10 +740,14 @@ def selftest(d):
     # The positive control: an append with its key pinned is accepted, and
     # moves no opcode.
     m = copy.deepcopy(d)
-    m["ops"].append(new_row("NEW_OP"))
+    used = {r["name"] for r in d["ops"]}
+    spare = next(k for k, v in sorted(db.items()) if isinstance(v, dict) and k not in used and
+                 "CCVInst" in v.get("!superclasses", []) and not v.get("isPseudo"))
+    m["ops"].append(dict(new_row("NEW_OP"), isa=[spare]))
     m["pinned"].append("NEW_OP")
     try:
         rows = validate(m, classes, E, P)
+        encodings(rows, db)
         if [key(x) for x in rows[:-1]] != d["pinned"]:
             missed.append("an append moved an opcode")
     except Refused as e:
@@ -482,19 +779,28 @@ PROBE_CPP = r"""
 using namespace ccv::skel;
 int main() {
   for (const OpInfo &o : kOps)
-    std::printf("%u %s %u %u %u %u %u %u %u %u %u %u %u %u %u %u\n", opcodeOf(&o), o.name,
+    std::printf("%u %s %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u\n", opcodeOf(&o), o.name,
                 unsigned(o.cls), unsigned(o.nsrc), o.gdst, o.pread, o.pwrite, o.guard,
                 o.pdata, o.cross, o.pxfer, o.ret, unsigned(o.chw), o.shared,
-                schedAttrOf(&o), immKindOf(&o));
+                unsigned(o.slots), unsigned(o.fet_kind), schedAttrOf(&o), immKindOf(&o));
   std::printf("N %u\n", kNumOps);
 }
 """
+ENC_PROBE_CPP = r"""
+  for (const OpEnc &e : kOpEnc) {
+    std::printf("E %u %s %s %u %llu %llu %u", e.opcode, e.rec, e.format, e.bytes,
+                (unsigned long long)e.mask, (unsigned long long)e.value, e.nfields);
+    for (unsigned i = 0; i != e.nfields; ++i)
+      std::printf(" %s %llu", e.fields[i].var, (unsigned long long)e.fields[i].mask);
+    std::printf("\n");
+  }
+"""
 CPP_FIELDS = ["cls", "nsrc", "gdst", "pread", "pwrite", "guard", "pdata", "cross_lane",
-              "pxfer", "ret", "chw", "shared", "sched_attr", "imm_kind"]
+              "pxfer", "ret", "chw", "shared", "slots", "fet_kind", "sched_attr", "imm_kind"]
 
 
 def crosscheck(d):
-    rows, classes, E, P = build(d)
+    rows, classes, E, P, encs = build(d)
     for path in (OUT_H, OUT_SV):
         if not os.path.exists(path):
             sys.stderr.write("%s is missing: run tools/gen-ops.py\n" % os.path.relpath(path, ROOT))
@@ -503,7 +809,25 @@ def crosscheck(d):
     shutil.rmtree(b, ignore_errors=True)
     os.makedirs(b)
     # C++: the table through stub.h's own schedAttrOf and immKindOf.
-    open(os.path.join(b, "probe.cpp"), "w").write(PROBE_CPP)
+    # The encodings' probe words (TI-855): each entry's fixed bits alone and
+    # with every other bit set, and for each field a pattern deposited in it.
+    probes = []
+    full = (1 << W_INSN) - 1
+    for j, e in enumerate(encs):
+        probes.append(("W", j, e["value"], e["opcode"]))
+        probes.append(("W", j, e["value"] | (full & ~e["mask"]), e["opcode"]))
+        for v, m in e["fields"]:
+            pat = 0x5a5a5a5a5a5a & ((1 << bin(m).count("1")) - 1)
+            probes.append(("F", j, (e["value"] & ~m) | pdep(pat, m), (v, m, pat)))
+    cpp_words = "\n".join(
+        '  std::printf("W %d %%u\\n", (unsigned)(encOfWord(0x%xull) ? encOfWord(0x%xull)->opcode : 0));'
+        % (j, w, w) if t == "W" else
+        '  std::printf("F %d %s %%llu\\n", (unsigned long long)encField(kOpEnc[%d], "%s", 0x%xull));'
+        % (j, x[0], j, x[0], w)
+        for t, j, w, x in probes)
+    probe_cpp = PROBE_CPP.replace("  std::printf(\"N %u\\n\", kNumOps);",
+                                  "  std::printf(\"N %u\\n\", kNumOps);\n" + ENC_PROBE_CPP + cpp_words)
+    open(os.path.join(b, "probe.cpp"), "w").write(probe_cpp)
     inc = ["-I" + os.path.join(ROOT, p) for p in ("sim/include", "sim/generated", "sim/skel")]
     r = subprocess.run(["g++", "-std=c++17", "-O0", "-w"] + inc +
                        [os.path.join(b, "probe.cpp"), "-o", os.path.join(b, "probe")],
@@ -514,8 +838,15 @@ def crosscheck(d):
     out = subprocess.run([os.path.join(b, "probe")], capture_output=True, text=True,
                          check=True).stdout.split("\n")
     cpp = {}
+    cpp_enc, cpp_w = [], []
     for l in out:
         t = l.split()
+        if t and t[0] == "E":
+            cpp_enc.append(t[1:])
+            continue
+        if t and t[0] in ("W", "F"):
+            cpp_w.append(int(t[-1]))
+            continue
         if len(t) == 2 and t[0] == "N":
             ncpp = int(t[1])
         elif t:
@@ -531,6 +862,17 @@ def crosscheck(d):
                                                    ", ".join("a.%s" % f for f in CPP_FIELDS)),
           "    end",
           "    " + names,
+          "    " + " ".join(
+              "$display(\"V %d %%0d %%0d %%0d %%0d\", ccv_ops_pkg::ccv_op_enc(%d).bytes, "
+              "ccv_ops_pkg::ccv_op_enc(%d).format, ccv_ops_pkg::ccv_op_enc(%d).mask, "
+              "ccv_ops_pkg::ccv_op_enc(%d).value);" % ((i + 1,) + (i + 1,) * 4)
+              for i in range(len(rows))),
+          "    " + " ".join(
+              "$display(\"W %d %%0d\", ccv_ops_pkg::ccv_op_of(48'h%x));" % (j, w)
+              if t == "W" else
+              "$display(\"F %d %s %%0d\", ccv_ops_pkg::ccv_pext(48'h%x, 48'h%x));"
+              % (j, x[0], w, x[1])
+              for t, j, w, x in probes),
           "    $finish;", "  end", "endmodule", ""]
     open(os.path.join(b, "probe.sv"), "w").write("\n".join(tb))
     r = subprocess.run(["verilator", "--binary", "-Wno-fatal", "-Wno-WIDTHTRUNC",
@@ -543,9 +885,15 @@ def crosscheck(d):
         return 1
     sv = subprocess.run([os.path.join(b, "obj", "Vprobe")], capture_output=True, text=True,
                         check=True).stdout.split("\n")
-    attr, codes = {}, {}
+    attr, codes, sv_enc, sv_w = {}, {}, {}, []
     for l in sv:
         t = l.split()
+        if t and t[0] == "V":
+            sv_enc[int(t[1])] = [int(v) for v in t[2:]]
+            continue
+        if t and t[0] in "WF" and len(t[0]) == 1:
+            sv_w.append(int(t[-1]))
+            continue
         if t and t[0] == "A":
             attr[int(t[1])] = [int(v) for v in t[2:]]
         elif t and t[0] == "O":
@@ -566,6 +914,34 @@ def crosscheck(d):
         for f, cv, sv_v in zip(CPP_FIELDS, vals, attr.get(c, [None] * len(CPP_FIELDS))):
             if cv != sv_v:
                 bad.append("opcode %d (%s): %s is %s in C++, %s in SV" % (c, key(x), f, cv, sv_v))
+    # Encodings: C++'s table and SV's ccv_op_enc against this generator's,
+    # and both decoders and extractors on every probe word.
+    F = formats(encs)
+    if len(cpp_enc) != len(encs):
+        bad.append("C++ has %d encodings, the source %d" % (len(cpp_enc), len(encs)))
+    for e, t in zip(encs, cpp_enc):
+        want = [str(e["opcode"]), e["rec"], e["format"], str(e["bytes"]), str(e["mask"]),
+                str(e["value"]), str(len(e["fields"]))]
+        for v, m in e["fields"]:
+            want += [v, str(m)]
+        if t != want:
+            bad.append("encoding %s (%s): C++ %s, the source %s" % (e["key"], e["rec"], t, want))
+    for e in encs:
+        if enc_name(e, encs).count("__"):
+            continue
+        want = [e["bytes"], F.index(e["format"]), e["mask"], e["value"]]
+        if sv_enc.get(e["opcode"]) != want:
+            bad.append("encoding %s: SV ccv_op_enc %s, the source %s"
+                       % (e["key"], sv_enc.get(e["opcode"]), want))
+    want_w = [x if t == "W" else x[2] for t, j, w, x in probes]
+    for lang, got in (("C++", cpp_w), ("SV", sv_w)):
+        if len(got) != len(want_w):
+            bad.append("%s answered %d probe words of %d" % (lang, len(got), len(want_w)))
+        for (t, j, w, x), g, wv in zip(probes, got, want_w):
+            if g != wv:
+                bad.append("%s: %s of %012x for %s is %d, not %d"
+                           % (lang, "the opcode" if t == "W" else "field " + x[0], w,
+                              encs[j]["key"], g, wv))
     for c, v in attr.items():
         if not 1 <= c <= len(rows) and any(v):
             bad.append("SV code %d is outside the table but its attributes are not zero" % c)
@@ -577,6 +953,9 @@ def crosscheck(d):
     print("  opcode table: C++ (stub.h's schedAttrOf, immKindOf) and SV (ccv_op_attr) "
           "agree on %d opcodes, %d fields each; the other %d codes are zero"
           % (len(rows), len(CPP_FIELDS), len(attr) - len(rows)))
+    print("  encodings: C++ (kOpEnc, encOfWord, encField) and SV (ccv_op_enc, ccv_op_of, "
+          "ccv_pext) agree with CCV.json's records on %d entries and %d probe words"
+          % (len(encs), len(probes)))
     return 0
 
 
@@ -589,11 +968,11 @@ def main():
             return selftest(d)
         if "--crosscheck" in sys.argv:
             return crosscheck(d)
-        rows, classes, E, P = build(d)
+        rows, classes, E, P, encs = build(d)
     except Refused as e:
         sys.stderr.write("%s\n" % e)
         return 1
-    targets = [(OUT_H, gen_h(rows)), (OUT_SV, gen_sv(rows, classes, E, P))]
+    targets = [(OUT_H, gen_h(rows, encs)), (OUT_SV, gen_sv(rows, classes, E, P, encs))]
     stale = []
     for path, text in targets:
         os.makedirs(os.path.dirname(path), exist_ok=True)
