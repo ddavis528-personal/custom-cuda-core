@@ -28,12 +28,15 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   register-reader. Next new open PI-32.
 
 ## Runs in flight
-- None in main. The last push gate (00ea9e71b) went red only on logic
-  depth, from PI-29; IN's fix is 6a6a7ba0a on IN's branch
-  ccr-3b6f25a5-rzr9cy, not yet released: merging it needs the user's
-  go-ahead (or wait for the sweep that carries it).
+- None in main. 95b5e7be0 (IN's 6a6a7ba0a merged) and 4579a06b4 (pca_eng
+  ERR_CTRL error injection, $S/rinj.patch) are pushed, both SCOPED PASS.
+  PI-28 closed at PI rev 78.
 
 ## Open work, most urgent first (full state: PI/open-work.md)
+0. TI-857 (TI's gate on the gate-scratch/PI-pca merge 94f6d0bd5 went red):
+   (a)-(e) fixed in pca-top, uncommitted; state in PI/open-work.md item 0.
+   Next: push to gate-scratch/PI-pca (commit-tree, temp index), answer
+   re:TI-857 (draft $S/re-ti857.txt), ring TI and AR.
 1. Block top in /home/user/pca-top (uncommitted, scratch worktree):
    rtl/pca/ccv_pca.sv (5 children: pca_eng, pca_csr, ccv_common_err as
    unit pca_err, ccv_common_csr_hdr as pca_hdr, ccv_common_clk NWAKE 6 as
