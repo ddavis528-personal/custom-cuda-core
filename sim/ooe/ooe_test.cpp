@@ -82,7 +82,8 @@ uint32_t attr(bool miu, bool rcu, bool cross, bool wg, bool wp, unsigned memk, b
          uint32_t(wp) << 9 | memk << 7 | uint32_t(br) << 6 | ser << 3 | lat;
 }
 
-enum Kind { kLane, kRcuOp, kSetp, kPlogic, kLoad, kStore, kBranch, kExit, kBarrier, kChw, kSfu, kFp, kAtomic, kColl, kReconv };
+enum Kind { kLane, kRcuOp, kSetp, kPlogic, kLoad, kStore, kBranch, kExit, kBarrier, kChw, kSfu, kFp, kAtomic, kColl, kReconv,
+            kWait };
 
 /// A kind's unit (its lat_class) and its consumer group (Config::byp).
 unsigned unitOf(Kind k) { return k == kLane || k == kSetp || k == kFp || k == kAtomic ? 1 : k == kSfu ? 4 : k == kColl ? 5 : 0; }
@@ -148,6 +149,10 @@ struct Op {
   /// unguarded arrive or wait completes without issue.
   /// mark: all_waiting on any other kind (the barrier timer's start).
   bool arrive = false, phase = false, aw = true, mark = false;
+  /// kWait (TI-802, OI-386): nanowait (serial 6) or, with mwait, mwait
+  /// (serial 7), reading src[0]; lanes is its operand on its done's aux.
+  bool mwait = false;
+  uint32_t wguard = 0;   ///< kWait, guarded: its guard lanes on its done's branch_mask (OI-387)
   /// kChw: a chwidth.multi sibling (AR-24 (c)): serial 0 and commit_width.
   bool sibling = false;
   bool chw_writes = false;   ///< kChw: writes its register (DEC's gdst), so it renames a destination
@@ -253,6 +258,9 @@ Uop makeUop(const Op &o, unsigned warp, uint64_t tid, unsigned epoch, unsigned c
   case kChw:
     u.attr_raw = attr(0, 1, 0, o.chw_writes, 0, 0, 0, o.sibling ? 0 : 1, 0) | (o.sibling ? 1u << 20 : 0u);
     u.imm = o.chw;
+    break;
+  case kWait:     // nanowait / mwait (OI-386): RCU reads rs, no destination
+    u.attr_raw = attr(0, 1, 0, 0, 0, 0, 0, o.mwait ? kSerMWait : kSerTWait, 0);
     break;
   case kReconv:   // C_RECONV: serial 5, every other attribute bit 0 (OA rev 393)
     u.attr_raw = attr(0, 0, 0, 0, 0, 0, 0, kSerNop, 0);
@@ -863,6 +871,9 @@ struct Env {
     for (Warp &x : w) if (x.id == id) return &x;
     return nullptr;
   }
+  /// A uop FET fetches later: appended to the warp's program (TI-802's
+  /// wait test, a uop that reaches OOE after the wait retired).
+  void append(unsigned warp, const Op &o) { if (Warp *x = warpOf(warp)) x->prog.push_back(o); }
 
   /// A kill as FET and the test see it: OOE is told, and FET stops the
   /// killed warps' streams and frees their checkpoints at the notice.
@@ -1026,6 +1037,8 @@ struct Env {
       // phases on aux (TI-40, OA's rev 226).
       if (o.k == kBarrier && o.guard) d.branch_mask = o.lanes;
       if (o.k == kBarrier && o.phase) d.aux = o.lanes;
+      if (o.k == kWait) d.aux = o.lanes;   // the lowest executing lane's rs (OI-386)
+      if (o.k == kWait && o.guard) d.branch_mask = o.wguard;   // issue mask AND guard (OI-387)
       dones.insert({doneRoom(t + (rcu_fast ? 2 : bound)), d});
     }
   }
@@ -4318,6 +4331,67 @@ void testBarrierTimer() {
     const unsigned long long fired = e.core.counters["demote_trigger.barrier"];
     EXPECT(fired == (mode == 0 || mode == 2 ? 1u : 0u), "mode %u: %llu barrier triggers", mode, fired);
   }
+}
+
+/// Timed and monitored waits (TI-802; OA 665-666, OI-386): each reports at
+/// retire as bar_kind 4 or 5, its operand (RCU's aux) in phase_mask's
+/// wait_count / mwait_bound overlay, never held; the warp's waiting bit then
+/// rises, and with the ROB empty past demote_wait the WAIT trigger reports
+/// stalled and waiting once. A younger uop's arrival clears the bit first.
+/// Controls: wait-count-zero sends the report without its operand, and
+/// wait-bit-stuck keeps the bit past the arrival, so the trigger fires.
+void testWaitReport() {
+  bool caught[3] = {false, true, true};   // a control is caught when any of its runs misses a check
+  for (const unsigned control : {1u, 2u}) caught[control] = false;
+  for (const unsigned control : {0u, 1u, 2u}) {
+    for (const bool mw : {false, true}) {
+      for (const unsigned mode : {0u, 1u, 2u}) {
+        const bool moves = mode == 1, guarded = mode == 2;
+        g_test = control == 1 ? "wait report (wait-count-zero)" : control == 2 ? "wait report (wait-bit-stuck)" : "wait report";
+        Config c = baseConfig();
+        c.l1_spec = false;
+        c.demote_wait = 30;
+        c.inject_wait_count_zero = control == 1;
+        c.inject_wait_bit_stuck = control == 2;
+        Env e(c);
+        e.keep_log = true;
+        std::vector<Op> p;
+        Op a; a.k = kLane; a.dst = 1; a.nsrc = 1; p.push_back(a);
+        Op w; w.k = kWait; w.mwait = mw; w.src[0] = 1; w.nsrc = 1; w.lanes = 0x1234;
+        w.guard = guarded; w.wguard = 0x00ff00ff; p.push_back(w);
+        e.launch(0, 0, p);
+        unsigned waits = 0, held = 0, trig = 0, stalled_only = 0;
+        uint32_t opnd = ~0u, gmask = 0;
+        bool sent_late = false;
+        for (unsigned k = 0; k != 200; ++k) {
+          // The warp moves on: a younger uop reaches OOE well inside demote_wait.
+          if (moves && !sent_late && waits) { Op b; b.k = kLane; b.dst = 2; b.nsrc = 1; e.append(0, b); sent_late = true; }
+          e.step();
+          for (const Bar &x : e.log.back().bars)
+            if (x.kind == (mw ? kBarMWait : kBarTWait)) { ++waits; held += x.held; opnd = x.phase_mask; gmask = x.guard_mask; }
+          for (const Status &st : e.log.back().status) {
+            if (st.stalled && st.waiting) ++trig;
+            else if (st.stalled) ++stalled_only;
+          }
+        }
+        const unsigned want = moves ? 0u : 1u;
+        const uint32_t want_g = guarded ? 0x00ff00ffu : ~0u;
+        const bool ok = waits == 1 && !held && opnd == 0x1234 && gmask == want_g && trig == want && stalled_only == 0;
+        if (control) { caught[control] = caught[control] || !ok; continue; }
+        EXPECT(waits == 1 && !held, "%s: %u reports (%u held), want one unheld", mw ? "mwait" : "nanowait", waits, held);
+        EXPECT(opnd == 0x1234, "%s: operand %08x, want 00001234", mw ? "mwait" : "nanowait", opnd);
+        EXPECT(gmask == want_g, "%s: guard_mask %08x, want %08x", mw ? "mwait" : "nanowait", gmask, want_g);
+        EXPECT(trig == want, "%s, %s: %u WAIT triggers, want %u", mw ? "mwait" : "nanowait",
+               moves ? "moved on" : "idle", trig, want);
+        EXPECT(stalled_only == 0, "%u stalled reports without waiting", stalled_only);
+      }
+    }
+  }
+  g_test = "wait report (controls)";
+  std::printf("  %-24s %s\n", "control wait-count-zero", caught[1] ? "caught" : "MISSED");
+  EXPECT(caught[1], "a wait report without its operand should fail");
+  std::printf("  %-24s %s\n", "control wait-bit-stuck", caught[2] ? "caught" : "MISSED");
+  EXPECT(caught[2], "a wait bit kept past the next uop should fire the trigger");
 }
 
 /// F-BARRIER (IS-16, ISA v1.9 O-59): a barrier whose ID is at or above its
@@ -8230,6 +8304,7 @@ int ooeTestScenario(const std::string &scenario, unsigned seeds, unsigned idle_c
     testMlcTrigger();
     testRetCount();
     testBarrierTimer();
+    testWaitReport();
     testSlotRandom(seeds * 4);
   } else if (scenario == "ratmap") {
     // ooe_ratmap's bench (test/ooe/ratmap_tb.cpp): slot's, with the parked
@@ -8456,6 +8531,7 @@ int main(int argc, char **argv) {
   testBarBufDepth();
   testBarPend();
   testBarrierTimer();
+  testWaitReport();
   testBarrierFault();
   testMemFault();
   testMemFault(true);

@@ -9,6 +9,9 @@ The RTL and verification flow for the CCV GPU core. The process contract is
 **An RCU model session starts at `docs/rcu-impl.md`;** its model is the RCU
 in both hosts since M0 (RA, 2026-11-04), and `CCV_RCU_IMPL=stub` selects the stub.
 **An RAU architecture session (WA) starts at `docs/rau-arch.md`** (DA rev 139, AR 467).
+**A FET and DEC architecture session (FA) starts at `docs/frontend-arch.md`**
+(Daniel, 2026-12-17; AR 528); FET's and DEC's implementers (FI, EI) wait
+until FA's spec for each is well defined.
 **An MIU and DCU architecture session (MA) starts at `docs/miu-arch.md`** (DA
 tab revs 117-118, 2026-11-10; MI and DI implement them); the skeleton's MIU and
 DCU stay the stubs until MA's Phase 1 resource model lands (miu-arch.md section 7).
@@ -116,6 +119,11 @@ waiver, a budget or a ratchet.
   is copied, each copy `(* keep *)`. Fanout past 4 counts as an inverter
   tree. Block limits are a sum of parts, never a whole-block synthesis.
   `tools/check-ngd.py` measures it; `rtl/ngd-ratchet.json` only shrinks.
+- **Unit size** (Daniel, 2026-12-16): a unit's flattened generic netlist
+  holds at most 300,000 cells, warned past 240,000. Over it, check-cg and
+  check-ngd fail the unit unmeasured: no waiver, split it. Units over it
+  when it was made stand on `rtl/size-ratchet.json` (Daniel, 2026-12-17),
+  which only shrinks.
 - **Stage tags** (DA, 2026-10-23; CCV-L29): every net of a block's
   sequential module carries one. `rtl/stage-ratchet.json` only shrinks.
 

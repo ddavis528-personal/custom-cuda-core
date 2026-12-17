@@ -23,6 +23,16 @@
 //   --cg S V    one scenario for check-cg (idle, medium, high), VCD to V.
 //   --control C the bench breaks a rule the RTL must catch: ahead (a state
 //               before its command, E14), which must fail.
+//   --gate H    with the random or trace run: the block's clock gate
+//               (ccv_common_clk, hysteresis H) mirrored, its quiescent term
+//               pca_eng's as pca_div's outputs reach it (the leads, div_in,
+//               dbz, the epoch's compare); an edge the gate closes is not
+//               given. Every lead wakes the gate 4 cycles ahead (the least
+//               a sender gives), and kill_valid in its own cycle, so a kill
+//               may fall on a closed edge: pca_div takes it by its epoch an
+//               edge later, and the model takes its mask a cycle later. RAU
+//               holds the mask and the epoch between kills. The checks stay
+//               every cycle's; a run must close edges and miss a kill_valid.
 // Prints "pca_div: ..., N checks, M mismatches, ...: PASS|FAIL".
 #include <array>
 #include <cstdint>
@@ -71,7 +81,7 @@ Bits payload(unsigned w, const std::array<uint64_t, kWords> &d) {
 
 // What lands in one model cycle.
 struct Land {
-  bool kv = false;                     // kill_valid now (the mask lands next cycle)
+  bool kv = false;                     // kill_valid now (the mask lands next cycle; the epoch moves)
   bool km = false;                     // a mask lands now
   uint32_t mask = 0;
   bool cmd = false;
@@ -151,6 +161,16 @@ struct Bench {
   int64_t t0 = -1;                       // the model's cycle 0: the first after reset
   std::mt19937 noise{0x9d1u};
   bool quiet_inputs = false;             // cg: a payload holds still with no message
+  // --gate: ccv_common_clk's mirror (rtl/common/ccv_common_clk.sv): its
+  // flops of the reset and the quiescent level, the hysteresis count and
+  // the wake's hold; pca_eng's quiescent flop.
+  bool gate = false;
+  unsigned hyst = 1;
+  bool g_rnq = false, g_qq = false, g_full = false, g_qsc = false;
+  unsigned g_run = 0, g_hold = 0;
+  unsigned ke = 0;                       // RAU's kill_epoch, held
+  uint64_t gated = 0, gkills = 0;
+  std::set<uint64_t> skipv;              // model cycles whose model copy a gated kill moved
   // Q8's model copy by model cycle, to compare at t+2.
   std::map<uint64_t, std::tuple<uint32_t, uint32_t, std::array<unsigned, kNW>>> q8;
 
@@ -182,8 +202,10 @@ struct Bench {
                    (long long)(int64_t(cyc) - t0), what, (unsigned long long)got, (unsigned long long)want);
   }
 
-  // One RTL cycle. lead: what lands in the next model cycle; land: now.
-  void step(const Land &lead, const Land &land, bool rst) {
+  // One RTL cycle. lead: what lands in the next model cycle; land: now;
+  // wake: the gate's wake this cycle. Returns whether a kill_valid fell on
+  // an edge the gate closed.
+  bool step(const Land &lead, const Land &land, bool rst, bool wake = false) {
     dut->rst_n = !rst;
     dut->fv_cp00h = lead.st;
     dut->cv_cp00h = lead.cmd;
@@ -196,13 +218,45 @@ struct Bench {
     if (land.cmd) dut->cp_cp01h = (land.c.w << 6) | (land.c.dir << 5) | land.c.place;
     else if (!quiet_inputs) dut->cp_cp01h = noise() & 0x7ff;
     if (land.km) dut->km_cp01h = land.mask;
-    else if (!quiet_inputs) dut->km_cp01h = noise();
+    else if (!quiet_inputs && !gate) dut->km_cp01h = noise();
+    dut->ke_cp01h = ke;
     dut->pca_core_clk = 0;
     eval();
     if (t0 >= 0 && int64_t(cyc) >= t0) check(uint64_t(int64_t(cyc) - t0), land);
-    dut->pca_core_clk = 1;
-    eval();
+    bool en = true, missed = false;
+    if (gate) {
+      auto &r = *dut->rootp;
+      en = !(g_full && g_hold == 0) || !g_rnq;
+      // pca_eng's quiescent term, as far as pca_div reaches it.
+      const bool terms = dut->fv_cp00h || dut->cv_cp00h || dut->kv_cp00h || dut->dinv_cp03h ||
+                         dut->dbz_cp03h || dut->ke_cp01h != r.pca_div__DOT__kde_cp02h;
+      const bool qsc_d = r.pca_div__DOT__rstd_cr02h_n && !terms;
+      // The mirror's ungated flops.
+      const bool mv = g_qq ? !g_full : g_run != 0;
+      unsigned hold = wake ? 6 : g_hold - (g_hold != 0), run = g_run;
+      bool full = g_full;
+      if (mv) {
+        run = g_qq ? g_run + !g_full : 0;
+        full = g_qq && g_run + 1 >= hyst;
+      }
+      if (!g_rnq) { run = 0; full = false; hold = 0; }
+      g_rnq = !rst;
+      g_qq = g_qsc;
+      g_run = run; g_full = full; g_hold = hold;
+      if (en) g_qsc = qsc_d;
+      else {
+        ++gated;
+        if (land.kv) { ++gkills; missed = true; }
+      }
+    }
+    if (en) {
+      dut->pca_core_clk = 1;
+      eval();
+    }
+    if (rst) ke = 0;   // RAU's epoch resets with the block
+    else if (land.kv) ke = (ke + 1) & 3u;
     ++cyc;
+    return missed;
   }
 
   void check(uint64_t t, const Land &land) {
@@ -259,6 +313,7 @@ struct Bench {
         chk("model write place", w->second.second, mw->second.place);
       }
       chk("model drop", tx->d.count(t), m.drop.count(t + 1));
+      if (skipv.count(t)) return;
       auto v = tx->v.upper_bound(t);
       const uint32_t open = v == tx->v.begin() ? 0 : std::prev(v)->second.first;
       const uint32_t dead = v == tx->v.begin() ? 0 : std::prev(v)->second.second;
@@ -364,8 +419,26 @@ struct Gen {
   void credit(uint64_t t) { cred_back.push_back(t + 2); }
 };
 
+unsigned g_hyst = 0;   // --gate H: 0 off
+
+// A kill_valid on a closed edge: pca_div takes it an edge late, so the
+// model takes its mask (landing in t + 1) in t + 2, and its own copy is not
+// compared with the PCA model's in t + 1. Nothing else lands in t - 1 to
+// t + 4: a lead in those cycles would have held the edge open.
+template <class Get>
+void lateKill(Bench &b, uint64_t t, Get &&at) {
+  Land &a = at(t + 1), &c = at(t + 2);
+  c.km = true;
+  c.mask |= a.mask;   // a machine check's second kill: all ones
+  a.km = false;
+  a.mask = 0;
+  b.skipv.insert(t + 1);
+}
+
 int runRandom(const std::string &scenario, const char *vcd) {
   Bench b(vcd);
+  b.gate = g_hyst != 0;
+  b.hyst = g_hyst;
   const bool cg = !scenario.empty();
   b.quiet_inputs = cg;
   const double load = cg ? (scenario == "idle" ? 0.0 : scenario == "medium" ? 0.33 : 1.0) : 1.0;
@@ -376,15 +449,19 @@ int runRandom(const std::string &scenario, const char *vcd) {
     b.m = Model{};
     b.q8.clear();
     for (unsigned i = 0; i < 4; ++i) b.step(Land{}, Land{}, true);
-    for (unsigned i = 0; i < 3; ++i) b.step(Land{}, Land{}, false);   // rst_n's two stages
+    // rst_n's two stages; their wakes stand for the first leads' (t 0 to 3).
+    for (unsigned i = 0; i < 3; ++i) b.step(Land{}, Land{}, false, true);
     const unsigned n = cg ? (scenario == "idle" ? 1500 : 3000) : 3000;
     const double kill_p = cg ? (scenario == "high" ? 0.01 : scenario == "medium" ? 0.003 : 0) : 0.02;
+    // --gate: traffic in bursts, idle windows between, kills in both.
+    auto idle = [&](uint64_t t) { return b.gate && (t / 48) % 2 == 1; };
     bool mask_due = false;
     uint32_t mask_next = 0;
     auto gen = [&](uint64_t t) {
       const bool stim = t < n;
-      Land l = stim ? g.next(t, mask_due, mask_next) : Land{};
-      if (!stim && mask_due) { l.km = true; l.mask = mask_next; }
+      const bool kprev = mask_due;
+      Land l = stim && !idle(t) ? g.next(t, mask_due, mask_next) : Land{};
+      if ((!stim || idle(t)) && mask_due) { l.km = true; l.mask = mask_next; }
       mask_due = false;
       if (stim && g.coin(kill_p)) {   // kill_valid in t, its mask in t+1
         l.kv = true;
@@ -396,21 +473,30 @@ int runRandom(const std::string &scenario, const char *vcd) {
           if (g.st[w] == Gen::Waiting && g.coin(0.5)) { mask_next |= 1u << w; break; }
         // Or at the warp whose state lands now: the mask lands with its write.
         if (l.st && g.coin(0.3)) mask_next |= 1u << l.s.w;
+        // Two running only as a machine check's: the second all ones.
+        if (kprev && b.gate) mask_next = ~0u;
       }
       return l;
     };
-    b.t0 = int64_t(b.cyc) + 1;   // this RTL cycle carries model cycle 0's lead
-    Land cur, nxt = gen(0);
-    b.step(nxt, Land{}, false);
+    // The segment's traffic first, so the gate's wakes can lead it.
+    std::vector<Land> L;
+    L.push_back(gen(0));
     for (uint64_t t = 0; t < n + 8; ++t) {
-      cur = nxt;
-      b.model(t, cur);
+      const Land &cur = L[t];
       if (cur.st) g.credit(t + 1);
       // The model takes the kill before the command: a dir-0 command in the
       // mask's own cycle opens its warp afresh.
       if (cur.km) g.killed(t, cur.mask & ~(cur.cmd && cur.c.dir == 0 ? 1u << cur.c.w : 0u));
-      nxt = gen(t + 1);
-      b.step(nxt, cur, false);
+      L.push_back(gen(t + 1));
+    }
+    L.resize(L.size() + 8);
+    auto at = [&](uint64_t t) -> Land & { return L[t]; };
+    auto wk = [&](uint64_t t) { return L[t + 5].st || L[t + 5].cmd || L[t].kv; };
+    b.t0 = int64_t(b.cyc) + 1;   // this RTL cycle carries model cycle 0's lead
+    b.step(L[0], Land{}, false, L[4].st || L[4].cmd);
+    for (uint64_t t = 0; t < n + 8; ++t) {
+      b.model(t, L[t]);
+      if (b.step(L[t + 1], L[t], false, wk(t))) lateKill(b, t, at);
     }
   }
   static const char *const need[] = {"state_with_cmd", "state_after_cmd", "kill_with_state", "kill_after_state",
@@ -419,10 +505,19 @@ int runRandom(const std::string &scenario, const char *vcd) {
   if (!cg && g_ctl.empty())
     for (const char *k : need)
       if (!b.m.cov.count(k)) { std::fprintf(stderr, "pca_div: coverage %s not hit\n", k); ++miss; }
+  // --gate: the gate must close edges, and close one on a kill_valid.
+  if (b.gate && g_ctl.empty() && (b.gated == 0 || b.gkills == 0)) {
+    std::fprintf(stderr, "pca_div: gate closed %llu edges, %llu on a kill_valid\n", (unsigned long long)b.gated,
+                 (unsigned long long)b.gkills);
+    ++miss;
+  }
   const bool ok = b.fails == 0 && miss == 0 && b.checked > 0;
-  std::printf("pca_div%s%s: %s, %llu cycles, %u checks, %u mismatches, %u coverage points missed: %s\n",
+  char gs[96] = "";
+  if (b.gate) std::snprintf(gs, sizeof gs, ", gate %u: %llu edges closed, %llu kills late", b.hyst,
+                            (unsigned long long)b.gated, (unsigned long long)b.gkills);
+  std::printf("pca_div%s%s: %s, %llu cycles%s, %u checks, %u mismatches, %u coverage points missed: %s\n",
               g_ctl.empty() ? "" : ", control ", g_ctl.c_str(), cg ? scenario.c_str() : "random",
-              (unsigned long long)b.cyc, b.checked, b.fails, miss, ok ? "PASS" : "FAIL");
+              (unsigned long long)b.cyc, gs, b.checked, b.fails, miss, ok ? "PASS" : "FAIL");
   return ok ? 0 : 1;
 }
 
@@ -476,20 +571,28 @@ int runTrace(const char *path) {
   }
   Bench b(nullptr);
   b.tx = &tx;
+  b.gate = g_hyst != 0;
+  b.hyst = g_hyst;
   for (unsigned i = 0; i < 4; ++i) b.step(Land{}, Land{}, true);
-  for (unsigned i = 0; i < 3; ++i) b.step(Land{}, Land{}, false);   // rst_n's two stages
+  // rst_n's two stages; their wakes stand for the first leads' (t 0 to 3).
+  for (unsigned i = 0; i < 3; ++i) b.step(Land{}, Land{}, false, true);
   b.t0 = int64_t(b.cyc) + 1;
   const uint64_t end = (at.empty() ? 0 : at.rbegin()->first) + 8;
   auto get = [&](uint64_t t) { auto it = at.find(t); return it == at.end() ? Land{} : it->second; };
-  b.step(get(0), Land{}, false);
+  auto ref = [&](uint64_t t) -> Land & { return at[t]; };
+  auto wk = [&](uint64_t t) { const Land a = get(t + 5); return a.st || a.cmd || get(t).kv; };
+  b.step(get(0), Land{}, false, get(4).st || get(4).cmd);
   for (uint64_t t = 0; t <= end; ++t) {
     b.model(t, get(t));
-    b.step(get(t + 1), get(t), false);
+    if (b.step(get(t + 1), get(t), false, wk(t))) lateKill(b, t, ref);
   }
   if (!b.m.err.empty()) std::fprintf(stderr, "pca_div: trace breaks the protocol: %s\n", b.m.err.c_str());
   const bool ok = b.fails == 0 && b.checked > 0 && b.m.err.empty();
-  std::printf("pca_div: trace %s, %llu cycles, %u checks, %u mismatches: %s\n", path, (unsigned long long)b.cyc,
-              b.checked, b.fails, ok ? "PASS" : "FAIL");
+  char gs[96] = "";
+  if (b.gate) std::snprintf(gs, sizeof gs, ", gate %u: %llu edges closed, %llu kills late", b.hyst,
+                            (unsigned long long)b.gated, (unsigned long long)b.gkills);
+  std::printf("pca_div: trace %s, %llu cycles%s, %u checks, %u mismatches: %s\n", path, (unsigned long long)b.cyc,
+              gs, b.checked, b.fails, ok ? "PASS" : "FAIL");
   return ok ? 0 : 1;
 }
 
@@ -503,6 +606,7 @@ int main(int argc, char **argv) {
   for (int i = 1; i < argc; ++i) {
     if (!std::strcmp(argv[i], "--control") && i + 1 < argc) g_ctl = argv[++i];
     else if (!std::strcmp(argv[i], "--trace") && i + 1 < argc) trace = argv[++i];
+    else if (!std::strcmp(argv[i], "--gate") && i + 1 < argc) g_hyst = unsigned(std::atoi(argv[++i]));
     else if (!std::strcmp(argv[i], "--cg") && i + 2 < argc) {
       scenario = argv[++i];
       vcd = argv[++i];
