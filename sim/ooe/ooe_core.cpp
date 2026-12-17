@@ -1084,6 +1084,12 @@ unsigned Core::allocSlice(unsigned slot, unsigned w, unsigned pos, bool own_row)
     rowOwner_[row] = uint8_t(slot + 1);
     ++slot_[slot].held_gpr;
   }
+  // TI-851: a write into a row another live register of the warp holds
+  // sections of (narrow registers sharing a row; coverage bin row_shared).
+  if (rowSec_[row] & ~m & 0xFu) {
+    count("place.row_shared");
+    ev("row_shared", slot_[slot].warp, row);
+  }
   rowSec_[row] = uint8_t(rowSec_[row] | m);
   row_alloc_[row] = uint8_t(row_alloc_[row] | m);
   cyc_sa_.push_back({row, m, slot});
