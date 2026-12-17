@@ -54,7 +54,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
    answered by AR 529 (.851136); SYU tab rev 15 (nanowait rs=0 answered at
    once by SYU). PF-63/64 carry "Later" bullets (relative waits, sidebands,
    MONITOR its own op). TI-840 (a): AR 532 (.855142) ruled the fault pc 32-bit,
-   host joins the upper bits; CRU tab rev 48.
+   host joins the upper bits; CRU tab rev 48. IS-29 (2^24 code-image cap,
+   image-end straddle): AR 533 (.856233) gave AR's view (cap if one aligned
+   2^24 block; straddle sentence against code_bounds); awaits Daniel.
    **FET+DEC architect only (Daniel 12-17, DA row .152256).**
    One architect FA for FET and DEC; implementers FI (FET) and EI (DEC)
    reserved, not created until FA's spec is well defined. AR wrote

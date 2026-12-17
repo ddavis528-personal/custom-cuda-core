@@ -2,7 +2,7 @@
 
 ## Register (doc JApHYjaUESeq8tsGMGXMU5)
 - **AR tab:** node bc521c46-9710, responses table m8yvbw8rqgz.2139.
-  - Latest row: AR 532 .855142 (tab rev 533); the next row inserts after it.
+  - Latest row: AR 533 .856233 (tab rev 534); the next row inserts after it.
   - DA tab latest row .153545 (rev 150, LANE to RA and SYU to SA).
   - A find-replace through the Docs update tool failed with a JSON parse error
     four times on 11-21; clarify in the notice instead of retrying.
@@ -33,7 +33,7 @@
   | IN | a6dde2ca-33a6 |
 
 - **Bookmarks** (revs read through, full sweep 12-15: nothing for AR; SW route 12-15 answered by AR 518): AR 533, TI 829, OA 668,
-  OI 576, IS 220, RA 214, RI 143, CP 170, MA 554, DA 147, Conventions 24,
+  OI 576, IS 225, RA 214, RI 143, CP 170, MA 554, DA 147, Conventions 24,
   MI 221, DI 276, WA 180, WI 118, PI 53, SW 31, IN 37 (IN tab node a6dde2ca-33a6;
   IN is session_01QPk2jw3NtEVZmPabxMgFrF, roster entry still null) (WA tab node c7e32865-f040, made by AR 11-30; WA is session_01QPk2jwgezMjVsZNHdwoLwG)
   (full sweep read 12-02: nothing for AR, no dispute of AR 486-496. Watch:
