@@ -5057,6 +5057,15 @@ inline bool wrongPathRow(const OpInfo *op) {
   return op && (op->cls == kAlu || op->cls == kImm) && !op->cross && !op->chw && !op->ret && op->srd_sel < 0 &&
          !op->pxfer && op->slot_imm < 0 && op->slots == kSlotsOne && !collPred(op);
 }
+// FET F15 (17), DEC D12 (18) (FI-10, TI-864, EI re:TI-864): a wrong-class
+// word whose encoding is a row wrongPathRow refuses. DEC sends it on as one
+// F-ILLEGAL uop, bin wrong_path_refused: the stub here, and the DEC model's
+// adapter, which calls this before its decode, so the two cannot disagree.
+bool wrongPathRefused(uint64_t tid, uint64_t word) {
+  if (uidClass(tid) != IdClass::kWrong) return false;
+  const OpEnc *e = encOfWord(word);
+  return e && !wrongPathRow(&kOps[e->opcode - 1]);
+}
 inline int64_t encSigned(const OpEnc &e, const char *var, uint64_t w) {
   for (unsigned i = 0; i != e.nfields; ++i)
     if (std::string_view(e.fields[i].var) == var) {
@@ -5245,7 +5254,7 @@ private:
       // check, wrong-path-retire). DEC's model makes the same conversion in
       // its host wrapper, since the class is the oracle's (DEC D12 (18)).
       if (!encRecord(word, pc, uint32_t(get(f, c.fet_dec, "group_mask")), uidSeq(m.tid), wrong)) {
-        const bool refused = encOfWord(word) != nullptr;
+        const bool refused = wrongPathRefused(m.tid, word);
         Bits u = msgOf(c.dec_ooe);
         put(u, c.dec_ooe, "warp_id", get(f, c.fet_dec, "warp_id"));
         put(u, c.dec_ooe, "pc", pc);

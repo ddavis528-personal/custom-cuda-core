@@ -491,6 +491,11 @@ inline bool oneLaneSrc(const OpInfo *op) {
 // The table itself is generated from params/ops.json (RI-21 (4)): a row
 // per opcode, its opcode the row's position + 1, appended only.
 #include "ccv_ops.h"
+/// A wrong-class uid's word whose row wrongPathRow refuses (FET F15 (17),
+/// DEC D12 (18)): DEC sends it on as one F-ILLEGAL uop. Defined in
+/// kernel.cpp beside wrongPathRow; the DEC stub and the DEC model's adapter
+/// both call it (EI re:TI-864).
+bool wrongPathRefused(uint64_t tid, uint64_t word);
 /// The copy-only op (A-38): the all-ones opcode, outside the table.
 constexpr unsigned kOpCopy = ccv::prelim::kOpPrfCopy;
 
