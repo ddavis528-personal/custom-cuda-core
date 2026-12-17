@@ -616,6 +616,11 @@ struct Config {
   unsigned sfu_interval = 1;
   /// sfu_interval's control: the select ignores it (the bench's check must fail).
   bool inject_sfu_interval_off = false;
+  /// OI-427 (top piece (f)): cycles from a restore-allocate to its first
+  /// restore step, the RTL's path through ooe_slot and the parked read.
+  /// Until then rename runs the other warps; restores arriving together
+  /// queue lowest slot first. 0: the step starts at the allocation.
+  unsigned restore_lag = 0;
   /// load_retire_at_accept's control (OA 527): a name still pending a
   /// retired load's fill frees at once, not at the fill.
   bool inject_lra_free_early = false;
@@ -3062,6 +3067,9 @@ private:
   /// The front one drains the candidate buffers through rename's ports,
   /// and rename stalls for every warp until the queue is empty.
   std::deque<unsigned> restore_q_;
+  /// restore_lag: restores not yet due, {slot, the cycle they join restore_q_}.
+  std::deque<std::pair<unsigned, uint64_t>> restore_pend_;
+  void restoreDue();
   void restoreStep();
   bool gprReserved(unsigned slot, unsigned n) const;
   bool predReserved(unsigned slot, unsigned n) const;

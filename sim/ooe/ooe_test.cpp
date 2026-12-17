@@ -3889,10 +3889,11 @@ void testFinalExit() {
 /// rename stalls for every warp while it takes its registers, its map
 /// comes within V-64's bound, and a restore-activate before the map is
 /// refused (V-49).
-void testRestore() {
-  g_test = "restore";
+void testRestore(unsigned lag = 0) {
+  g_test = lag ? "restore lag" : "restore";
   Config c = baseConfig();
   c.l1_spec = false;
+  c.restore_lag = lag;   // OI-427: the RTL's path to the first step
   Env e(c);
   e.keep_log = true;
   std::mt19937 rng(3);
@@ -3905,7 +3906,7 @@ void testRestore() {
   unsigned took = 0;
   RatMap map{};
   bool got = false;
-  while (!got && took != 20) {
+  while (!got && took != 20 + lag) {
     e.step();
     ++took;
     for (const RatMap &m : e.log.back().maps)
@@ -3913,10 +3914,10 @@ void testRestore() {
   }
   const unsigned w = c.rename_width, least = (kArchGprs + w - 1) / w, bound = least + 1;
   EXPECT(got, "no restore map");
-  EXPECT(took >= least && took <= bound, "the map came %u cycles after acceptance; ports allow %u, V-64 %u",
-         took, least, bound);
-  EXPECT(e.core.counters["stall.restore"] - stalls == took, "rename stalled %llu cycles for a %u-cycle restore",
-         (unsigned long long)(e.core.counters["stall.restore"] - stalls), took);
+  EXPECT(took >= least + lag && took <= bound + lag, "the map came %u cycles after acceptance; ports allow %u, V-64 %u, lag %u",
+         took, least, bound, lag);
+  EXPECT(e.core.counters["stall.restore"] - stalls == took - lag, "rename stalled %llu cycles for a %u-cycle restore, lag %u",
+         (unsigned long long)(e.core.counters["stall.restore"] - stalls), took, lag);
   EXPECT(e.core.heldGprs(0) == kArchGprs, "restore allocated %u", e.core.heldGprs(0));
   // The CTA's barrier count rides restore-allocate too: the warp may land
   // in another slot than it launched in (OA's response IS-16).
@@ -3937,6 +3938,28 @@ void testRestore() {
   bool refused = false;
   for (const std::string &x : e.errors) refused = refused || x.find("before its map") != std::string::npos;
   EXPECT(refused, "a restore-activate before the map was accepted");
+  if (!lag) return;
+  // OI-427: restores arriving together start lowest slot first (the RTL's
+  // queue), whatever their order on the channel.
+  Config c2 = baseConfig();
+  c2.l1_spec = false;
+  c2.restore_lag = lag;
+  Env e2(c2);
+  e2.keep_log = true;
+  e2.step();
+  for (unsigned sl : {3u, 1u}) {
+    Alloc r; r.warp = 20 + sl; r.slot = sl; r.op = kAllocRestoreAlloc; r.cta_slot = Env::ctaSlotOf(20 + sl);
+    e2.core.alloc(r);
+  }
+  std::vector<unsigned> order;
+  for (unsigned k = 0; k != 40 && order.size() != 2; ++k) {
+    e2.step();
+    for (const RatMap &m : e2.log.back().maps)
+      if (m.direction == 1) order.push_back(m.warp);
+  }
+  EXPECT(order.size() == 2 && order[0] == 21 && order[1] == 23, "restores arriving together mapped %s",
+         order.size() == 2 ? (std::to_string(order[0]) + "," + std::to_string(order[1])).c_str() : "short");
+  for (const std::string &x : e2.errors) EXPECT(false, "pair: %s", x.c_str());
 }
 
 /// A demotion's map and a restore's in the same cycle, on two slots: warp 5
@@ -8862,6 +8885,7 @@ int main(int argc, char **argv) {
   testCeilingGo();
   testDemote();
   testRestore();
+  testRestore(3);   // OI-427
   testKill();
   testFault();
   testSectionFaults();

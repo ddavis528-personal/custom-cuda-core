@@ -41,7 +41,7 @@ std::string Config::apply(const std::string &spec) {
       {"resolve_lag_wrong_only", &resolve_lag_wrong_only}, {"resolve_lag_ret_only", &resolve_lag_ret_only}, {"ret_hold", &ret_hold}, {"branch_ends_window", &branch_ends_window},
       {"release_names_lag", &release_names_lag}, {"squash_act_lag", &squash_act_lag},
       {"held_room_lag", &held_room_lag}, {"kill_free_lag", &kill_free_lag}, {"slot_verdict_lag", &slot_verdict_lag},
-      {"squash_held_room_lag", &squash_held_room_lag}, {"rx_lag", &rx_lag}, {"cmpl_split", &cmpl_split}, {"sfu_interval", &sfu_interval}};
+      {"squash_held_room_lag", &squash_held_room_lag}, {"rx_lag", &rx_lag}, {"cmpl_split", &cmpl_split}, {"sfu_interval", &sfu_interval}, {"restore_lag", &restore_lag}};
   // `sectioned` itself is not a knob until the adapter places operands by
   // position (OI-32); place, loads_pass_loads and foot act only under it.
   std::map<std::string, bool *> b = {{"bypass", &bypass}, {"demote_walk", &demote_walk}, {"beat_merge", &beat_merge}, {"straggler_walk", &straggler_walk}, {"inject_straggler_early_credit", &inject_straggler_early_credit}, {"inject_due_epoch_lost", &inject_due_epoch_lost}, {"inject_no_rr_stepback", &inject_no_rr_stepback}, {"l1_spec", &l1_spec}, {"l1_nohit", &l1_nohit}, {"late_zero_old", &late_zero_old}, {"inject_late_zero_old", &inject_late_zero_old}, {"inject_late_narrow_old", &inject_late_narrow_old}, {"inject_late_masked", &inject_late_masked}, {"late_fill_steal", &late_fill_steal}, {"inject_late_fill_cap", &inject_late_fill_cap}, {"inject_late_ret_cap", &inject_late_ret_cap}, {"inject_late_steal", &inject_late_steal}, {"inject_late_issue_overdraw", &inject_late_issue_overdraw},
@@ -895,7 +895,7 @@ void Core::namePressureStats() {
 }
 
 bool Core::busy() const {
-  if (!decq_.empty() || !redirects_.empty() || free_mask_ || free_held_ || !restore_q_.empty() ||
+  if (!decq_.empty() || !redirects_.empty() || free_mask_ || free_held_ || !restore_q_.empty() || !restore_pend_.empty() ||
       !commits_.empty() || !discards_.empty() || !held_issues_.empty() ||
       !held_memops_.empty())
     return true;
@@ -3250,6 +3250,9 @@ void Core::releaseSlot(unsigned slot) {
   Slot &s = slot_[slot];
   // A restore still taking registers is abandoned with the slot.
   restore_q_.erase(std::remove(restore_q_.begin(), restore_q_.end(), slot), restore_q_.end());
+  restore_pend_.erase(std::remove_if(restore_pend_.begin(), restore_pend_.end(),
+                                     [&](const std::pair<unsigned, uint64_t> &x) { return x.first == slot; }),
+                      restore_pend_.end());
   for (unsigned i = 0; i != cfg_.rob_depth; ++i)
     if (s.rob[i].valid) err("V-28: slot %u released with rob entry %u", slot, i);
   // release_names_lag: a held release's names, due next cycle, free with
@@ -3483,7 +3486,15 @@ void Core::control() {
       s.restore_gpr = kArchGprs;
       s.restore_pred = kArchPreds;
       s.restore_at = now_;
-      restore_q_.push_back(a.slot);
+      if (cfg_.restore_lag) {
+        // OI-427: due restore_lag cycles on; those arriving together, by slot.
+        auto it = restore_pend_.end();
+        while (it != restore_pend_.begin() && std::prev(it)->second == now_ + cfg_.restore_lag &&
+               std::prev(it)->first > a.slot)
+          --it;
+        restore_pend_.insert(it, {a.slot, now_ + cfg_.restore_lag});
+      } else
+        restore_q_.push_back(a.slot);
       s.retired_since_restore = 0;
       break;
     }
@@ -5918,6 +5929,17 @@ bool Core::tryRename(unsigned si, const Uop &u) {
 /// restore takes up to rename_width GPRs and as many predicates from the
 /// candidate buffers, through rename's ports. When both are done its map
 /// goes to RCU, and V-64 holds it to ceil(16 / width) + 1 cycles.
+/// restore_lag (OI-427): the restores due now join the queue, in order.
+void Core::restoreDue() {
+  while (!restore_pend_.empty() && restore_pend_.front().second <= now_) {
+    const unsigned si = restore_pend_.front().first;
+    restore_pend_.pop_front();
+    // V-64 counts from the cycle a restore reaches the front (the RTL's).
+    if (restore_q_.empty()) slot_[si].restore_at = now_;
+    restore_q_.push_back(si);
+  }
+}
+
 void Core::restoreStep() {
   const unsigned si = restore_q_.front();
   Slot &s = slot_[si];
@@ -5974,9 +5996,11 @@ void Core::restoreStep() {
   out.maps.push_back(m);
   s.restoring = false;
   restore_q_.pop_front();
+  if (cfg_.restore_lag && !restore_q_.empty()) slot_[restore_q_.front()].restore_at = now_ + 1;
 }
 
 void Core::rename() {
+  restoreDue();   // restore_lag (OI-427)
   // The go's ceiling term (OI-73 (3)): last cycle's registered room and
   // names charged, and this cycle's room, registered now from held.
   {
