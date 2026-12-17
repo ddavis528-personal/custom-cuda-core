@@ -74,9 +74,8 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   rev 37. FA-16 (round 2: checkpoints, waits, migration, kill) answered by
   AR 545 (.885038, rev 555), FA and SA notified: per-slot checkpoint
   reserve; generation tag on fills/walks; CCV_FET_KILL_ACK_BOUND (TI) into
-  CCV_RAU_KILL_LIMIT. OWED: once SA confirms AR 545 (3), add to the CRU
-  tab (.20910) that a deadline stays live after its twake until SYU's 0,
-  with a fired flop per ctx so the twake goes once.
+  CCV_RAU_KILL_LIMIT. DONE (AR 559): SA's form taken instead, no fired
+  flop; CRU tab rev 52 (.20910) carries SYU's 0 rule (a)/(b).
 - RA round 4 (RA-237, RA bookmark rev 224) answered by AR 546 (.889378,
   rev 556), RA notified: (a) price separate vs shared arrays (FP4 in FP8,
   FP8 in INT8, FP16 pair from the FP32 array), INT32 mul, dp4 width;
@@ -156,8 +155,11 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   Q1 flops (RF 16,384 bits, break-even 2.3); Q3 kill per Common tab,
   twake/mwake ungated 32-bit accumulating masks (64 flops, 2% allowance);
   Q4 SYU sends CRU 0 per killed timer-live ctx, cancel-pending masks a
-  crossing twake. OWED: CRU tab text for Q4 with the .20910 text once SA
-  defines cancel-pending's clear.
+  crossing twake. Q4 REPLACED by AR 559 (.915995, rev 569, SA notified):
+  SA's op-1 0 covers a killed ctx; no per-kill 0, no cancel-pending mask.
+  CRU tab rev 51-52 written. RA 256 (RA rev 234): k=4 provisional (8 sfu,
+  53 inst), 2 if sfu4/sfu8 lose >=5% vs k=1 (TI kernels, OI/RH price);
+  partition spec rev 68 k row updated. LANE area at k=4 to Daniel.
 - IS (rev 231, IS-30): O-44 requires exact dp sums, one RN; ccv-sim's
   dp2.bf16 window is non-conformant, CP fixes it. AR 551 (.901409, rev
   561) reverses AR 548 Q2: LANE follows O-44, RA re-prices an exact dp2.
