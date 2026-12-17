@@ -33,12 +33,57 @@ Branch `ccr-564baaef-1wyjsz` in both repos. AR's seed is in git history
 
 ## Bookmarks (tab revs read)
 See the last lines of WA/history.md or the newest sweep line below.
-DA 145, AR 516, OA 663, IS 217, TI 786, OI 576, CP 169, RA 214, RI 143, MA 552, MI 221,
-DI 275, Conv 24, WA 170, WI 117, PI 53, SW 31, IN 37 (12-15). RAU tab 182, PCA tab 98.
-Last WA responses row m8yvbw8rqgz.442262 (rev 167). SWEEP-8 source 86671343e merged
-(27211b579). Friday pings: next 12-18 (notice.py ping, then check pongs).
+DA 145, AR 524, OA 663, IS 217,  OI 576, CP 169, RA 214, RI 153, MA 552, MI 221,
+DI 275, Conv 24, WA 198, WI 141, PI 74, SW 31, IN 37, TI 829, FA 2 (12-17). RAU tab 189, PCA tab 98.
+Last WA responses row m8yvbw8rqgz.465314 (rev 198, re:TI-840; append rows with insert side end on table m8yvbw8rqgz.877, as blocks); last opens row WA-38 = m8yvbw8rqgz.454443
+(rev 181). SWEEP-8 source 86671343e merged (27211b579). Friday pings: next 12-18
+(notice.py ping, then check pongs).
 
 ## Open work, most urgent first
+00. Threads (12-16), waiting on others:
+   - TI-840 (WA 198, notice sent): (c) resume_pc stays CCV_W_VA (RAU keeps no PC, AR 407; restore PC via
+     ccv_pca_fet_mig pc_upper); asked TI to apply TI-691 (15) (resume_pc/pc_kept/arch_state_ready to sideband).
+   - FA-3 (WA 197, notice sent): FA is the new FET architect (session_01QPk2jxMKvAaEL9GZtTCYRW, tab
+     f114ad24-72d4), not yet in WA's roster copy (send by session id). Ruled: PF-57 ends at fet_launch
+     landing; a FET prefetch hint (PC, ASID) needs FA's cold-launch figure, channel/fields, kill and
+     no-launch behaviour, ITLB-port use, then a TI row WA supports. No restore fetch-start term after
+     ccv_pca_fet_mig. AR 480/484/489-493 unchanged. Add FA to Friday pings once in the roster.
+   - WI-81 (WA 196, notice sent): rau_ctx not gate-clean (check-ngd 24.0 f2f; NGD-3 kv 21.3, kend/kwait 19.9,
+     gth 14.5, adm_g 12.4; NGD-7 16 output regs late, rf worst cst_q 19.4 vs 14; check-cg 371 findings).
+     Ruled: (a) rf narrow kept copy (not-free flag + km + ekev), equivalence assertion + mutation, same
+     enables, next-state from sources' next state within 25; (b) budgets check-ngd + 0.5 (kv 21.8, kend/kwait
+     20.4, gth 15.0, adm_g 12.9), drivers out <= 25 - in or cut, WI names gth/adm_g drivers; (c) u_ao thr_q
+     17.4 (TI out 0). CG-5 adm_m enable fix must not add an admission cycle without WA. WI remeasures, then moves.
+   - WI-80 (WA 194, accepted, no notice): drivers all out 0 (pt_q_ca02h in rau_intake; cr_src thr_q,
+     TI records 0 in ccv_common_cr_src.ngd.json); no fallback, no CSR-lag note. WI moves rau_ctx to
+     rtl/rau; then WA writes RAU tab option D.
+   - WI-79 (WA 193, notice sent): rau_ctx 24.2 (map -r) meets 24.5; wakes, WAIT demote, dcu_clr taken.
+     Inputs budgeted, not registered: pt 20.8, bb_u_sy_thr_q 19.0, bb_u_dm_thr_q 18.0, bb_u_ao_thr_q 15.6.
+     WI to name each driver flop and its out (<= 25 - in) and confirm pt's cone final at step 122.
+     Fallback: registered compare; one-cycle threshold-CSR lag OK -> note in RAU tab CSR section. Then move.
+   - re:PI-31 (WA 195, notice sent): PI rev 74 met (1)(2), ack 16 vs 28; asked whether restore v2c 80
+     (bound 80) was 80 before the change; if raised, PI names the gain and WA rules. Push after IN-71.
+   - PI-31/TI-829 (WA 192, notice sent): kv/ke/km flopped on entry (straight, as RCU); bubble
+     a cycle later, ack 11->12 vs bound 28. Conditions before PI pushes: (1) no-start rule at K+1,
+     row started at K for a killed warp dropped or landed before ack, assertion + mutation (start
+     only from K+2) that must fail; (2) epoch compare on flopped ke, keep machine-check preempt bin;
+     (3) worst ack and restore over 1000 seeds. Drop kill_* budgets from ccv_pca.ngd.json.
+     PCA tab partition section adds 'kill flopped on entry'. PI-30 (block top) asks TI/IN only.
+   - WA-37 (IN): SW's route should skip FYI/answered rows. WA-38 (IN): gate-scope maps
+     sim/rau to rcu_ls (WI-69; the failure itself fixed by RI 157e4ecf1).
+   - WI-74 (WA 190, notice sent): rau_ctx port budgets (in = measured + ~0.5, out rf 14,
+     others 12); drivers record out <= 25 - in, else cut and name to WA; WI reports the
+     flop-to-flop spread (24.9) before the move to rtl/rau. Then write RAU tab option D.
+     WI-75 (WA 191): spread is edit-to-edit ~0.3, none run to run; move at <=24.5 accepted.
+     WI to confirm check-ngd takes min(map, map -r); fallback: registered dmd with victim re-check.
+   - PI-28 (WA 189, MACRO-4): SRAMs in pca_eng OK, but DCGE 67% medium < 75: PI cites the
+     50% floor or tightens en. RFs option A: pca_div merged into pca_eng, one flat module.
+   - Closed: PI-24 (restore wake level, WI built, knob CCV_RAU_MIG_WAKE_LEAD), PI-25 (R11,
+     div_in 6.0/6.0), PI-26 (lazy kill drop, WA 185/187), PI-27 (arrival 6.0 on km/cp/mocr/kv;
+     remedy if km > 25: register mask, drop at K+3; WA 188), TI-808/811 waits (WI f6fa8c442,
+     controls 97782f5e6; dcu_clr beat in the cycle contexts go FREE, RAU tab 189),
+     CSR map (RAU tab 186-189; TI's csr_map.json, gen-csr.py). Later: check rau_kill errs
+     on reads past 0x88.
 0. AR 515/516 waits (PF-63/64): ruled AR 516; RAU tab rev 182 'Waiting warps' written
    (WA revs 168-170). Wake sources per owner (CRU deadline TI, DCU monitor MA, SYU), ORed in RAU.
    No disarm (TI-795 (c)). Params proposed: THRESHOLD_WAIT 128, WAKE_LEAD 40. WI model after

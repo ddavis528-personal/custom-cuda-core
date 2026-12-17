@@ -122,6 +122,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-66 | A host completion interrupt: CRU raises a line on a grid event, with mask and pending CSRs | CRU, top | decided (DA rev 146, 2026-12-15): build, CRU only, about 24 flops, ungated allowed (a cg-waiver if over the allowance); TI builds (TI-794); mask and pending CSRs in Q-59 |
 | PF-67 | Hardware spin-loop detection: fetch sees a tight backward loop whose loads see no new writes, and throttles or demotes the warp | FET, OOE, DCU, RAU | open, deferred (DA, 2026-12-15: on the register for general-purpose code) |
 | PF-68 | CPU-style interrupts and traps: timer preemption and faults that trap to a handler, in place of kill and latch | OOE, RAU, FET, CRU, MLC, ISA | open, deferred (DA, 2026-12-15: on the register for general-purpose code) |
+| PF-69 | A second lane issue port: full-width lane ops of different bypass groups co-issue | OOE, RCU, LANE, params | open, deferred (Daniel, 2026-12-16: gains small without new LANE logic) |
 
 ## Entries
 
@@ -2624,6 +2625,17 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   structural, for kernels without waits. The price for waiting kernels,
   and a re-price of the 128, come from OI's model run over the snapshot's
   wait kernels once IS gives the opcodes and deadline form.
+- **Later (AR 522, 529; TI-802, 804; IS O-97, 2026-12-15 to 12-17):** the
+  wait is relative, not an absolute deadline: ISA O-97 gives `nanowait`
+  (Format E 00101) a count in rs, and SYU sends ccv_syu_cru_wait
+  {context id, relative count; 0 cancels}, to which CRU adds its own
+  counter. The wakes are not channels but broadcast sidebands,
+  `cru_twake_*` (and PF-64's `dcu_mwake_*`), heard by both SYU and RAU.
+  `nanowait` with rs = 0 sends nothing to CRU; SYU answers it at once by
+  the wait's usual route, since FET parks a wait at fetch and cannot see
+  rs (FA-1 (3), AR 529). bar_kind is 3 bits (4 nanowait, 5 mwait);
+  CCV_W_WAIT_COUNT 32. The SYU tab (rev 15) holds the current text; the
+  Settled bullet above stands where this does not replace it.
 
 ### PF-64 A monitored wait (MWAIT style)
 
@@ -2671,6 +2683,14 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   ccv_dcu_rau_mwake to RAU for a demoted warp. No disarm channel (MA 554).
   MWAIT may carry PF-63's deadline. Open: IS's two opcodes and the arming
   load.
+- **Later (AR 522; TI-802, 804; IS O-97, 2026-12-15):** the arm is not a
+  load: `monitor` (Format E 00110) is its own op, carrying the ARM op
+  attribute to DCU, and `mwait` (00111) takes a relative bound in rs; with
+  rs = 0 SYU sends CCV_MWAIT_BOUND (65,536, preliminary) to CRU, so no
+  mwait sleeps forever. The wake is the broadcast sideband `dcu_mwake_*`,
+  heard by SYU and RAU, not two channels; the first of a twake or an
+  mwake releases. Open: what an mwait with nothing armed does, since no
+  channel tells SYU what DCU has armed (SA's, docs/syu-arch.md).
 
 ### PF-65 A cycle counter (`%clock`, `%globaltimer`)
 
@@ -2775,3 +2795,36 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   memop path (MIU, DCU), which today assume a fault is final.
 - **Signal:** a demand-paging kernel and a preemption test once the
   pieces exist. S1 is 0.00% with no trap taken. Deferred.
+
+### PF-69 A second lane issue port, split by bypass group
+
+- **Origin.** Daniel, 2026-12-16, before LANE's implementation starts: one
+  RCU-to-LANE port means one full-width lane op a cycle, which looks
+  over-constrained when the bypass groups (0 int, 1 FP, 3 SFU on the lane)
+  already separate the execution hardware. The aim was to use the logic
+  already built more fully, not to replicate it, which the 2026-10-08
+  ruling refused (PF-26).
+- **Now:** each lane block has four 32-bit operand ports in four 8-bit
+  sections; a full-width lane op takes every section, so one issues a
+  cycle (Daniel, 2026-10-08). Narrow ops co-issue in disjoint sections.
+- **Alternative:** a second port, so two full-width lane ops of different
+  bypass groups issue in one cycle (per-group sections in select). A lean
+  variant: a second integer-capable port of about 2048 read bits, since
+  general-purpose code is integer-heavy.
+- **What it buys (AR's bound, not measured):** on lane-bound stretches at
+  most (int + FP + SFU) / the largest group. Integer code (CoreMark, S1)
+  about 0%; FP compute roughly 1.1-1.25x on its lane-bound stretches
+  (Turing's 36 INT per 100 FP would cap it at 1.36x); SFU-heavy code up
+  to the sum over the max.
+- **What it costs:** the execution units exist, but operand delivery is
+  the binding resource and must double. Lane PRF reads 4096 to 8192 bits a
+  cycle (all PRF reads 10240 to 14336, +40%); GPR write ports 4 to 5 a
+  bank; a second RCU-to-LANE operand bus (128 wires a lane, 32 lanes);
+  per-group section resources in ooe_select, at 24.3 of 25 NGD today;
+  separate operand flops and a second bypass history in LANE. It reverses
+  the 2026-10-08 ruling.
+- **Signal:** an OOE select switch (per-group, or any two lane ops) and a
+  counter of lane ops blocked by another group's op; S1, coremark32 and
+  coremark128 on the standard recipe, plus sgemm, igemm and saxpy; RA
+  prices the ports. Deferred: the gain is small unless LANE gains logic,
+  against the goal of using what is built.
