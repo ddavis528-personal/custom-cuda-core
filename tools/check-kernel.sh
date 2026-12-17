@@ -2793,15 +2793,17 @@ fi
 # CCV_P_RAU_MO_THRESH (occmo3_declined). All end clean. Control
 # rau-mig-over-cap at CCV_RAU_MIG_MAX=1: RAU starts past the cap, and the
 # in-flight check refuses it.
-ocm="$B/kernel_vadd6_occmo3.log"; ocm1="$B/kernel_vadd6_migmax1.log"; ocmc="$B/kernel_vadd6_migmax1_brk.log"; ocs="$B/kernel_stream_occmo3.log"
+ocm="$B/kernel_vadd6_occmo3.log"; ocm1="$B/kernel_vadd6_migmax1.log"; ocmc="$B/kernel_vadd6_migmax1_brk.log"; ocs="$B/kernel_occmo3_declined.log"
 env -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX -u CCV_RAU_DEMOTE CCV_TB_LATENCY=1000 "$SKEL" --kernel build/oracle/vadd6/oracle.jsonl --cycles 400000 >"$ocm" 2>&1
 env -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX -u CCV_RAU_DEMOTE CCV_RAU_MIG_MAX=1 CCV_TB_LATENCY=1000 "$SKEL" --kernel build/oracle/vadd6/oracle.jsonl --cycles 400000 >"$ocm1" 2>&1
 env -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX -u CCV_RAU_DEMOTE CCV_RAU_MIG_MAX=1 CCV_TB_LATENCY=1000 "$SKEL" --kernel build/oracle/vadd6/oracle.jsonl --cycles 400000 --break rau-mig-over-cap >"$ocmc" 2>&1
-# stream's occmo3_declined is reached under the PCA stub's restore timing: the
-# model restores sooner and no CCV_TB_LATENCY reaches it (PI-13, TI-774), and
-# the bin is RAU's, so this one run pins the stub. Under the MIU model stream
-# never declines; lnorm1 does (IMPL_PINS, MI-186).
-ock=$(impl_pins occmo3-declined kernel=stream); ock=${ock#kernel=}
+# occmo3_declined is reached under the PCA stub's restore timing: the model
+# restores sooner and no CCV_TB_LATENCY reaches it (PI-13, TI-774), and the
+# bin is RAU's, so this one run pins the stub. lnorm1 declines under the stub
+# models (74) as under the MIU model (IMPL_PINS, MI-186); stream, the stub's
+# kernel until RI-107, lost its one decline under RCU's corrected demote pick
+# (re:OI-398).
+ock=$(impl_pins occmo3-declined kernel=lnorm1); ock=${ock#kernel=}
 env -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX -u CCV_RAU_DEMOTE CCV_PCA_IMPL=stub CCV_TB_LATENCY=1000 "$SKEL" --kernel "build/oracle/$ock/oracle.jsonl" --cycles 400000 >"$ocs" 2>&1
 w=$(ok "$ocm" occmo3_by_occupancy="$(cover "$ocm" occmo3_by_occupancy)" rau_mig_overlap="$(cover "$ocm" rau_mig_overlap)")
 w1=$(ok "$ocm1" rau_mig_cap="$(cover "$ocm1" rau_mig_cap)"); [ -n "$w1" ] && w="$w migmax1:$w1"
