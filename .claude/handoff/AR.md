@@ -139,6 +139,11 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   (.909755, rev 566, Needs -, no notice): accepted; fallback dropped; +77k
   goes to Daniel with the LANE area target. RA 251: lane-arch.md stays on
   this branch for SW's sweep.
+  RA 252 (RA rev 231): case (2) unreachable (exponent argument), 34-bit
+  compare dropped, 5.1k/lane net, +2.1k (+67k) over window. AR 557
+  (.910988, rev 567, RA notified): accepted; claim keeps a sim-only
+  assertion + injecting negative control in LI's model, and (5)'s edge
+  inputs stay as directed vectors. RA 253 (re OI-407) not AR's.
 - IS (rev 231, IS-30): O-44 requires exact dp sums, one RN; ccv-sim's
   dp2.bf16 window is non-conformant, CP fixes it. AR 551 (.901409, rev
   561) reverses AR 548 Q2: LANE follows O-44, RA re-prices an exact dp2.
