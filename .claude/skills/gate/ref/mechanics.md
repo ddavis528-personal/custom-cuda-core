@@ -149,8 +149,15 @@ container the session's remaining allowance, whatever Used says. A run of a
 mode needs the most any of its mode's last 10 recorded runs used, x 1.1,
 never under half the mode's default, plus `CCV_DISK_MARGIN_GB` (2); with no
 record, the default: full 25 GB (DA, 2026-11-09: a full gate's build/
-peaked near 25 GB), else 20. `CCV_DISK_NEED_GB` sets it outright (the
-fixtures' 0). Refused, it lists this repository's other worktrees' `build/`
+peaked near 25 GB), else 16 (AR 575, IN-99: it was 20, and refused a
+scoped gate seeded from CI's cache at 18.5 GB free, where seeded runs had
+used at most 15.1 GB). `CCV_DISK_NEED_GB` sets it outright (the
+fixtures' 0). A scoped push's preflight in gate-push adds the cache seed it
+is about to fetch (`cache-fetch.py --plan`: the newest asset unpacked,
+within the prune's cap; 0 when merged), so a seed that leaves too little
+room is refused before it is fetched. ccache's limit (push-lib's
+`ccache_size`) leaves the gate's own need free (`disk-preflight.py need`),
+not a fixed 10 GB, so the cache never grows into the gate's room. Refused, it lists this repository's other worktrees' `build/`
 (all but `compiler` and `compiler.git`) by size, each idle or in use (a
 live process's cwd inside it); `CCV_RECLAIM=1` (`--reclaim`) clears the
 idle ones and checks again. It never touches one in use, nor its own
@@ -162,7 +169,7 @@ A scoped run's mode is its scope's (WI-84, IN, 2026-12-17):
 says `synth` when the scope is ALL or holds cg or ngd, else `scoped`. WI's
 scoped gate synthesised miu_rec_80 in cg, used 14.2 GB against a need of
 12.9 GB that light scoped runs had set, and ran out with nothing to say so;
-the two kinds now keep separate records (synth's default is 20 GB, as
+the two kinds now keep separate records (synth's default is 16 GB, as
 scoped's).
 
 After the detach, `verify.sh` starts `disk-preflight.py watch`, which samples
