@@ -42,6 +42,8 @@ constexpr uint64_t kMergeBubble = 1;     // FI-6 (3): D at d, the merge PC's at 
 constexpr uint64_t kReleaseToP = 2;      // F14 (5): a release at t, P at t+2
 constexpr uint64_t kPToD = 2;            // F14 (4): P at d+1, its D at d+3 (line-buffer hit)
 constexpr uint64_t kStaleToP = 2;        // FI-16 (b): a stop at d, P at d+2 past the stale tree
+constexpr uint64_t kRestoreIcHit = 7;    // F13: ccv_pca_fet_mig to first fetch, I-cache hit
+constexpr unsigned kKillAckBound = 8;    // CCV_FET_KILL_ACK_BOUND (prov., FA-19; Cfg's default)
 
 // ---- Encodings (ISA v1.9, section 3) ----------------------------------------
 struct Asm {
@@ -96,12 +98,17 @@ struct Harness {
   unsigned walk_lat = 12, fill_lat = 20, credit_lat = 1;   // an OOE that drains at once
   bool auto_credits = true;
   int free_jumps = -1;   // >= 0: the toy OOE frees each jump's checkpoint this many cycles after it
+  uint32_t quiet = 0;    // tier-1 slots whose warp OOE has sent a notice for: it frees nothing more
   std::multimap<uint64_t, std::function<void(In &)>> sched;
   std::vector<Sent> sent;
   std::vector<std::pair<uint64_t, IfillOut>> ifills;
   std::vector<std::pair<uint64_t, ItlbOut>> walks;
   std::vector<std::string> fails;
   std::map<std::string, uint64_t> bins;
+  std::vector<std::pair<uint64_t, MigState>> pca;   // ccv_fet_pca_mig, by send cycle
+  uint64_t ack_at = UINT64_MAX;                     // the kill ack's last rise
+  bool ack_up = false;
+  std::vector<uint64_t> inval_done;
   uint64_t fill_free_at = 0;   // the toy MLC spaces fills two cycles apart
 
   explicit Harness(const Cfg &c) : cfg(c), core(c) {
@@ -141,6 +148,36 @@ struct Harness {
   void release(uint64_t t, unsigned warp, uint32_t lanes) {
     at(t, [=](In &in) { in.releases.push_back({warp, lanes}); });
   }
+  /// kill_valid at t: the mask and epoch land at t+1.
+  void kill(uint64_t t, uint32_t mask, unsigned epoch = 7) {
+    at(t + 1, [=](In &in) { in.kill = KillIn{mask, epoch}; });
+  }
+  /// An epoch notice (a kill's or a demotion's, by the held kill mask).
+  void notice(uint64_t t, unsigned warp, unsigned epoch) {
+    at(t, [=](In &in) {
+      RedirectIn r;
+      r.warp = warp; r.epoch = epoch; r.epoch_only = true;
+      in.redirect = r;
+    });
+  }
+  void beat(uint64_t t, unsigned warp, uint32_t lanes, uint64_t pc, bool held = false, bool hlong = false,
+            bool own = false) {
+    at(t, [=](In &in) {
+      RedirectIn r;
+      r.warp = warp; r.taken = lanes; r.target = pc; r.epoch_only = r.rewind = true;
+      r.rewind_held = held; r.held_long = hlong; r.own_pc = own;
+      in.redirect = r;
+    });
+  }
+  void mig(uint64_t t, unsigned warp, unsigned tier1, bool restore) {
+    at(t, [=](In &in) { in.mig_cmd = MigCmdIn{warp, tier1, restore}; });
+  }
+  void pcaIn(uint64_t t, const MigState &m) {
+    at(t, [=](In &in) { in.mig = m; });
+  }
+  void inval(uint64_t t) {
+    at(t, [](In &in) { in.inval = true; });
+  }
   /// Run until an instruction at pc is sent at or after t0 (or `limit`
   /// cycles pass); the instruction, or null.
   const Sent *runUntil(uint64_t pc, uint64_t t0, uint64_t limit = 400) {
@@ -160,11 +197,18 @@ struct Harness {
   }
   void step() {
     In in;
+    // Taken out before they run: one may schedule more, for this cycle on.
+    std::vector<std::function<void(In &)>> fs;
     auto r = sched.equal_range(now);
-    for (auto it = r.first; it != r.second; ++it) it->second(in);
+    for (auto it = r.first; it != r.second; ++it) fs.push_back(std::move(it->second));
     sched.erase(r.first, r.second);
+    for (auto &f : fs) f(in);
     Out out;
     core.step(now, in, out);
+    if (out.pca_mig) pca.push_back({now, *out.pca_mig});
+    if (out.kill_ack && !ack_up) ack_at = now;
+    ack_up = out.kill_ack;
+    if (out.inval_done) inval_done.push_back(now);
     for (const InstrOut &i : out.instrs) {
       sent.push_back({now, i});
       if (auto_credits) credit(now + credit_lat, i.tier1, i.slots);
@@ -172,7 +216,7 @@ struct Harness {
         // A redirect may have freed it first (a wrong-path jump): no free then.
         const unsigned t1 = i.tier1, ck = i.ckpt;
         at(now + unsigned(free_jumps), [this, t1, ck](In &in) {
-          if (core.ckptLive(t1) >> ck & 1u)
+          if ((core.ckptLive(t1) >> ck & 1u) && !(quiet >> t1 & 1u))
             in.ckpt_free = in.ckpt_free.value_or(0) | uint64_t(1) << (t1 * cfg.ckpts + ck);
         });
       }
@@ -259,9 +303,15 @@ uint64_t warm(Harness &h, uint64_t lo, uint64_t hi) {
       const uint64_t m = uint64_t(h.core.ckptLive(3)) << (3 * h.cfg.ckpts);
       if (m) in.ckpt_free = in.ckpt_free.value_or(0) | m;
     });
+    // A warp still live then (a loop) is killed, with its notice, so the
+    // slot is free for the next launch (slice 3 refuses a launch over it).
+    h.at(t + 180, [&h](In &) {
+      if (h.core.liveMask(3)) { h.kill(h.now, 1u << 31); h.notice(h.now + 4, 31, 1); }
+    });
     t += 200;
   }
   h.runTo(t);
+  h.ack_at = UINT64_MAX;
   return t;
 }
 
@@ -641,8 +691,11 @@ void tStaleGen(Ctx &c) {
   h.launch(0, 0, 0, a.base);
   h.runTo(20);   // walk and fill out
   c.expect(h.ifills.size() == 1, "%zu fills out", h.ifills.size());
-  // Relaunch slot 0 at the same line: it waits on the fill already out.
-  h.launch(h.now, 1, 0, a.base);
+  // Kill warp 0 and relaunch slot 0 at the same line: the new warp waits on
+  // the fill already out, which its generation refuses (the kill flipped
+  // it, and the relaunch keeps that one flip: FI-17).
+  h.kill(h.now, 1u);
+  h.launch(h.now + 4, 1, 0, a.base);
   h.run(200);
   c.clean(h);
   c.expect(h.bins["fill_stale_gen"] == 1, "the stale fill was not refused (%llu)",
@@ -972,6 +1025,310 @@ void tTimedWait(Ctx &c) {
            (unsigned long long)tr, (unsigned long long)(sa ? sa->i.d_cycle : 0));
 }
 
+/// A warp in a loop of `n` ALU ops and a jump back.
+uint64_t loop(Asm &a, unsigned n, unsigned tag) {
+  const uint64_t top = a.pc();
+  for (unsigned k = 0; k != n; ++k) a.alu(tag + k);
+  return a.bra(top);
+}
+
+/// The kill (F14 (1)): kill_valid at t, D issues in no slot at t+1, the
+/// unkilled slot issues again at t+2, the killed warp never again; the ack
+/// from its flop the cycle after the killed warp's notice, within
+/// CCV_FET_KILL_ACK_BOUND; and nothing from OOE for the warp after it.
+void tKill(Ctx &c) {
+  for (unsigned late = 0; late != 2; ++late) {
+    Harness h(c.cfg());
+    Asm a(0x200000);
+    loop(a, 12, 0x10);
+    Asm b(0x201000);
+    loop(b, 12, 0x40);
+    h.load(a);
+    h.load(b);
+    warm(h, a.base, a.pc());
+    const uint64_t t0 = warm(h, b.base, b.pc());
+    h.free_jumps = 40;   // a checkpoint live at the kill: the ack waits on the notice
+    h.launch(t0, 1, 1, a.base);
+    h.launch(t0 + 1, 2, 2, b.base);
+    h.runTo(t0 + 40);
+    const uint64_t tk = h.now;
+    h.kill(tk, 1u << 1);
+    // OOE's notice: at its bound, or past it.
+    const uint64_t tn = tk + (late ? kKillAckBound + 1 : 4);
+    h.at(tn, [&h](In &) { h.quiet |= 1u << 1; });
+    h.notice(tn, 1, 5);
+    h.run(30);
+    if (late) {
+      c.expect(!h.fails.empty() && h.fails.front().find("KILL_ACK_BOUND") != std::string::npos,
+               "a notice past the bound: %s", h.fails.empty() ? "no failure" : h.fails.front().c_str());
+      continue;
+    }
+    c.clean(h);
+    bool at1 = false, after = false, w2 = false;
+    for (const Sent &s : h.sent) {
+      at1 = at1 || s.i.d_cycle == tk + 1;
+      after = after || (s.i.warp == 1 && s.i.d_cycle > tk);
+      w2 = w2 || (s.i.warp == 2 && s.i.d_cycle == tk + 2);
+    }
+    c.expect(!at1, "D issued at t+1 of the kill (kill_valid's flop)");
+    c.expect(!after, "the killed warp issued after the kill");
+    c.expect(w2, "the unkilled warp did not issue again at t+2");
+    c.expect(h.ack_at == tn + 1, "kill at %llu, notice at %llu: the ack at %llu, expected %llu",
+             (unsigned long long)tk, (unsigned long long)tn, (unsigned long long)h.ack_at,
+             (unsigned long long)(tn + 1));
+    // Nothing after the kill's notice until relaunch (F13).
+    h.credit(h.now, 1, 1);
+    h.run(2);
+    c.expect(!h.fails.empty(), "a credit return after the kill's notice was taken");
+  }
+}
+
+/// A demotion (F4): the notice stops the stream before D; the beats set
+/// their lanes' PCs; direction 0 waits for the credits to be full, then
+/// ccv_fet_pca_mig leaves from its flop with the beats' PCs, every lane
+/// live, the counter at N.
+void tDemote(Ctx &c) {
+  Harness h(c.cfg());
+  Asm a(0x210000);
+  const uint64_t top = a.pc();
+  loop(a, 16, 0x20);
+  h.load(a);
+  const uint64_t t0 = warm(h, a.base, a.pc());
+  h.free_jumps = 3;
+  h.launch(t0, 1, 2, a.base);
+  h.at(t0 + 20, [&h](In &) { h.auto_credits = false; });   // OOE's walk holds the credits
+  h.runTo(t0 + 30);
+  const uint64_t tn = h.now;
+  h.quiet |= 1u << 2;
+  h.notice(tn, 1, 3);
+  const uint64_t p1 = top + 8, p2 = top + 4;
+  h.beat(tn + 3, 1, 0x0000ffffu, p1);
+  h.beat(tn + 4, 1, 0xffff0000u, p2);
+  h.mig(tn + 6, 1, 2, false);
+  h.runTo(tn + 2);
+  const int owed = int(h.cfg.decq_max) - h.core.credits(2);
+  c.expect(owed > 0, "no credits out at the demotion (%d)", owed);
+  const uint64_t tc = tn + 10;
+  h.credit(tc, 2, unsigned(owed));
+  h.run(20);
+  c.clean(h);
+  bool after = false;
+  for (const Sent &s : h.sent) after = after || s.i.d_cycle >= tn;
+  c.expect(!after, "D issued at or after the demotion's notice");
+  c.expect(h.pca.size() == 1, "%zu ccv_fet_pca_mig sent", h.pca.size());
+  if (h.pca.size() != 1) return;
+  const MigState &m = h.pca[0].second;
+  c.expect(h.pca[0].first == tc + 1, "credits full at %llu: the migration at %llu, expected %llu",
+           (unsigned long long)tc, (unsigned long long)h.pca[0].first, (unsigned long long)(tc + 1));
+  for (unsigned l = 0; l != 32; ++l)
+    c.expect(m.pc[l] == (l < 16 ? p1 : p2), "lane %u migrates at %llx", l, (unsigned long long)m.pc[l]);
+  c.expect(m.live == ~0u && m.cnt == h.cfg.fair_n && (m.live >> m.ptr & 1u), "live %08x cnt %u ptr %u",
+           m.live, m.cnt, m.ptr);
+  c.expect(!h.core.migsOwed(), "a direction 0 owes its migration");
+}
+
+/// The beats' forms (TI-40, OA 226): a held beat steps back over the wait;
+/// an own_pc beat takes FET's own PC less the wait and must name one group;
+/// no lane in two beats; no checkpoint free after the notice (F13).
+void tBeats(Ctx &c) {
+  for (unsigned v = 0; v != 4; ++v) {
+    Harness h(c.cfg());
+    Asm a(0x220000);
+    loop(a, 16, 0x30);
+    h.load(a);
+    const uint64_t t0 = warm(h, a.base, a.pc());
+    h.free_jumps = v == 3 ? 40 : 3;
+    h.launch(t0, 1, 2, a.base);
+    h.runTo(t0 + 30);
+    const uint64_t tn = h.now;
+    h.quiet |= 1u << 2;
+    h.notice(tn, 1, 3);
+    h.runTo(tn + 2);
+    const uint64_t own = h.core.lanePc(2, 0);
+    if (v == 3) {
+      const uint32_t live = h.core.ckptLive(2);
+      c.expect(live != 0, "no checkpoint live at the demotion");
+      h.at(h.now, [live, &h](In &in) { in.ckpt_free = uint64_t(live) << (2 * h.cfg.ckpts); });
+      h.run(4);
+      c.expect(!h.fails.empty() && h.fails.front().find("demotion notice") != std::string::npos,
+               "a free after the demotion's notice: %s", h.fails.empty() ? "taken" : h.fails.front().c_str());
+      continue;
+    }
+    const uint64_t tgt = a.base + 0x20;
+    if (v == 0) {
+      h.beat(tn + 3, 1, 0x000000ffu, tgt, true, true);   // held, 4 bytes
+      h.beat(tn + 4, 1, 0xffffff00u, 0, true, false, true);   // own_pc, 2 bytes: one group
+    } else if (v == 1) {
+      h.beat(tn + 3, 1, 0x1u, tgt);
+      h.beat(tn + 4, 1, 0x3u, tgt);   // lane 0 again
+    } else {
+      h.beat(tn + 3, 1, 0x1u, 0, true, false, true);   // own_pc naming part of a group
+    }
+    h.mig(tn + 6, 1, 2, false);
+    h.run(20);
+    if (v == 1) {
+      c.expect(!h.fails.empty() && h.fails.front().find("two beats") != std::string::npos,
+               "a lane in two beats: %s", h.fails.empty() ? "taken" : h.fails.front().c_str());
+      continue;
+    }
+    if (v == 2) {
+      c.expect(!h.fails.empty() && h.fails.front().find("not one group") != std::string::npos,
+               "an own_pc beat over part of a group: %s", h.fails.empty() ? "taken" : h.fails.front().c_str());
+      continue;
+    }
+    c.clean(h);
+    c.expect(h.pca.size() == 1, "%zu migrations", h.pca.size());
+    if (h.pca.empty()) return;
+    const MigState &m = h.pca[0].second;
+    c.expect(m.pc[0] == tgt - 4 && m.pc[7] == tgt - 4, "a held beat's lanes at %llx, expected %llx",
+             (unsigned long long)m.pc[0], (unsigned long long)(tgt - 4));
+    c.expect(m.pc[8] == own - 2 && m.pc[31] == own - 2, "an own_pc beat's lanes at %llx, expected %llx",
+             (unsigned long long)m.pc[8], (unsigned long long)(own - 2));
+  }
+}
+
+/// A timed waiter at a demotion goes back to its wait (F4 step 3); a SYU
+/// release after the warp left is dropped and binned.
+void tDemoteTimed(Ctx &c) {
+  Harness h(c.cfg());
+  Asm a(0x230000);
+  a.alu(1);
+  const uint64_t w = a.nanowait();
+  a.alu(2);
+  a.exit();
+  h.load(a);
+  const uint64_t t0 = warm(h, a.base, a.pc());
+  h.sent.clear();
+  h.launch(t0, 1, 2, a.base, 0x3u);
+  c.expect(h.runUntil(w, t0) != nullptr, "the wait was not fetched");
+  h.run(10);
+  const uint64_t tn = h.now;
+  h.notice(tn, 1, 3);
+  h.mig(tn + 4, 1, 2, false);
+  h.release(tn + 12, 1, 0x3u);
+  h.run(20);
+  c.clean(h);
+  c.expect(h.pca.size() == 1, "%zu migrations", h.pca.size());
+  if (h.pca.empty()) return;
+  const MigState &m = h.pca[0].second;
+  c.expect(m.pc[0] == w && m.pc[1] == w, "the timed waiters migrate at %llx, %llx; the wait is at %llx",
+           (unsigned long long)m.pc[0], (unsigned long long)m.pc[1], (unsigned long long)w);
+  c.expect(h.bins["rel_after_demotion"] == 1, "the late release was not dropped");
+}
+
+/// A restore: direction 1 names the slot, ccv_pca_fet_mig's PCs land, and
+/// the first instruction leaves at t+7 on an I-cache hit (F13), lane r's
+/// group first. Stray restores and PCs are dropped (AR 492).
+void tRestore(Ctx &c) {
+  Harness h(c.cfg());
+  Asm a(0x240000);
+  const uint64_t top = a.pc();
+  loop(a, 16, 0x50);
+  h.load(a);
+  const uint64_t t0 = warm(h, a.base, a.pc());
+  h.free_jumps = 3;
+  h.launch(t0, 1, 2, a.base);
+  h.runTo(t0 + 30);
+  const uint64_t tn = h.now;
+  h.quiet |= 1u << 2;
+  h.notice(tn, 1, 3);
+  h.beat(tn + 3, 1, 0x0000ffffu, top + 8);
+  h.beat(tn + 4, 1, 0xffff0000u, top + 4);
+  h.mig(tn + 6, 1, 2, false);
+  h.run(20);
+  c.expect(h.pca.size() == 1, "%zu migrations", h.pca.size());
+  if (h.pca.empty()) return;
+  MigState m = h.pca[0].second;
+  m.ptr = 20;   // r in the upper group
+  const uint64_t tr = h.now;
+  h.mig(tr, 9, 1, true);   // never parked: dropped
+  h.mig(tr + 1, 1, 0, true);
+  h.pcaIn(tr + 3, m);
+  MigState stray = m;
+  stray.warp = 9;
+  h.pcaIn(tr + 4, stray);
+  h.sent.clear();
+  h.quiet = 0;
+  h.run(30);
+  c.clean(h);
+  const Sent *s = h.sent.empty() ? nullptr : &h.sent.front();
+  c.expect(s && s->i.warp == 1 && s->at == tr + 3 + kRestoreIcHit,
+           "restored at %llu: the first instruction at %llu, expected %llu", (unsigned long long)(tr + 3),
+           (unsigned long long)(s ? s->at : 0), (unsigned long long)(tr + 3 + kRestoreIcHit));
+  c.expect(s && s->i.pc == top + 4 && (s->i.group >> 20 & 1u), "the first pick is %llx for %08x, not lane r's",
+           (unsigned long long)(s ? s->i.pc : 0), s ? s->i.group : 0u);
+  c.expect(h.bins["mig_restore_stray"] == 1 && h.bins["pca_stray"] == 1, "strays not dropped (%llu, %llu)",
+           (unsigned long long)h.bins["mig_restore_stray"], (unsigned long long)h.bins["pca_stray"]);
+}
+
+/// A kill overtakes a demotion waiting on its credits: no ccv_fet_pca_mig
+/// (AR 490), and the warp's later restore is dropped.
+void tKillDemoting(Ctx &c) {
+  Harness h(c.cfg());
+  Asm a(0x250000);
+  loop(a, 16, 0x60);
+  h.load(a);
+  const uint64_t t0 = warm(h, a.base, a.pc());
+  h.free_jumps = 3;
+  h.launch(t0, 1, 2, a.base);
+  h.at(t0 + 20, [&h](In &) { h.auto_credits = false; });
+  h.runTo(t0 + 30);
+  const uint64_t tn = h.now;
+  h.quiet |= 1u << 2;
+  h.notice(tn, 1, 3);
+  h.mig(tn + 4, 1, 2, false);
+  h.kill(tn + 8, 1u << 1);
+  h.notice(tn + 13, 1, 4);   // the kill's notice: the counter set full
+  h.mig(tn + 16, 1, 0, true);
+  h.run(30);
+  c.clean(h);
+  c.expect(h.pca.empty(), "a killed warp's demotion sent its migration");
+  c.expect(!h.core.migsOwed(), "the cancelled migration is still owed");
+  c.expect(h.ack_at == tn + 14, "the ack at %llu, expected %llu", (unsigned long long)h.ack_at,
+           (unsigned long long)(tn + 14));
+  c.expect(h.bins["mig_drop_killed"] == 1, "the killed warp's restore was taken");
+}
+
+/// The invalidate (F9): with nothing out, inval_done the cycle after; a
+/// fill out at the invalidate is poisoned, so inval_done waits for it and
+/// its line never installs.
+void tInval(Ctx &c) {
+  {
+    Harness h(c.cfg());
+    Asm a(0x260000);
+    for (unsigned k = 0; k != 6; ++k) a.alu(k);
+    a.exit();
+    h.load(a);
+    const uint64_t t0 = warm(h, a.base, a.pc());
+    h.inval(t0);
+    h.launch(t0 + 4, 1, 1, a.base);
+    const size_t f0 = h.ifills.size(), w0 = h.walks.size();
+    h.run(200);
+    c.clean(h);
+    c.expect(h.inval_done.size() == 1 && h.inval_done[0] == t0 + 1, "inval_done at %llu, expected %llu",
+             (unsigned long long)(h.inval_done.empty() ? 0 : h.inval_done[0]), (unsigned long long)(t0 + 1));
+    c.expect(h.ifills.size() > f0 && h.walks.size() > w0, "a warm line hit after the invalidate");
+  }
+  {
+    Harness h(c.cfg());
+    Asm a(0x270000);
+    for (unsigned k = 0; k != 6; ++k) a.alu(k);
+    a.exit();
+    h.load(a);
+    h.launch(0, 1, 0, a.base);
+    while (h.ifills.empty() && h.now < 100) h.step();
+    const uint64_t tl = h.ifills[0].first + h.fill_lat;   // the fill lands
+    h.kill(h.now, 1u << 1);
+    h.inval(h.now + 4);
+    h.launch(tl + 4, 2, 0, a.base);
+    h.run(200);
+    c.clean(h);
+    c.expect(h.inval_done.size() == 1 && h.inval_done[0] == tl + 1, "inval_done at %llu; the fill landed at %llu",
+             (unsigned long long)(h.inval_done.empty() ? 0 : h.inval_done[0]), (unsigned long long)tl);
+    c.expect(h.ifills.size() == 2, "%zu fills: the poisoned line installed", h.ifills.size());
+  }
+}
+
 struct Test { const char *name; void (*fn)(Ctx &); };
 const Test kTests[] = {
     {"predecode", tPredecode},       {"cold_launch", tColdLaunch}, {"launch_warm", tLaunchWarm},
@@ -982,6 +1339,10 @@ const Test kTests[] = {
     {"held_ahead", tHeldAhead},      {"pair_rule", tPairRule},
     {"switch", tSwitch},             {"merge", tMerge},            {"fair", tFair},
     {"ret_stop", tRetStop},          {"bar_park", tBarPark},       {"timed_wait", tTimedWait},
+    // Slice 3.
+    {"kill", tKill},                 {"demote", tDemote},          {"beats", tBeats},
+    {"demote_timed", tDemoteTimed},  {"restore", tRestore},        {"kill_demoting", tKillDemoting},
+    {"inval", tInval},
 };
 
 /// The negative controls (Cfg::brk), each with the test that must catch it.
@@ -991,6 +1352,9 @@ const char *const kControls[] = {
     // Slice 2.
     "switch-early",  "merge-free",     "fair-late", "fair-off",     "ret-nostop",    "stale-pick",
     "release-ckpt-skip", "idle-mark", "release-early", "redirect-target",
+    // Slice 3.
+    "kill-issue",    "kill-ack-early", "kill-gen-keep", "mig-before-credits", "beat-twice", "held-no-step",
+    "timed-no-back", "restore-early",  "inval-early",   "inval-no-poison",    "free-after-notice",
 };
 
 bool runAll(const std::string &brk, bool quiet, std::string *caught) {
