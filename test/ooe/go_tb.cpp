@@ -25,7 +25,8 @@
 // the next head's admission bits), no-write-bits (no head writes a GPR
 // or a predicate), no-room (no slot's room to its ceiling binds) and no-corr
 // (the pool register's correction never reaches the go), no-pair-bit (no
-// head marks a pair's first slot) and pair-rounds (the model takes a pair's
+// head marks a pair's first slot), no-stepback (the model keeps the rotation
+// where a restore drops a split that held an allowance, OA 652) and pair-rounds (the model takes a pair's
 // second in the warp's next round, OI-79 (b)'s form, against the go's
 // adjacent lanes, OI-84 (a)). GO_DEBUG=1 dumps the first
 // mismatching cycles: the heads, splits and the model's counter changes.
@@ -52,6 +53,7 @@ using ccv::ooe::Core;
 
 int ooeTestDirectedHookedWith(void (*hook)(const Core &), void (*cfg)(Config &));
 int ooeTestAtomicHookedWith(unsigned seeds, void (*hook)(const Core &), void (*cfg)(Config &));
+int ooeTestRestoreRotHookedWith(void (*hook)(const Core &), void (*cfg)(Config &));
 // GO_NAMES=rows,ceiling: the model with scarce names, as rename_tb's scarce
 // build (the go's pool binds).
 void goConfig(Config &c) {
@@ -61,6 +63,9 @@ void goConfig(Config &c) {
   // TI 360: floor-held-off runs the model splitting the floor term under a
   // registered allowance that holds one (the RTL gates it).
   if (const char *k = std::getenv("GO_CONTROL"); k && std::string(k) == "floor-held-off") c.floor_held_gate = 0;
+  // OA 652: no-stepback runs the model without the rotation's step-back
+  // when a restore drops a split that held an allowance (the RTL steps back).
+  if (const char *k = std::getenv("GO_CONTROL"); k && std::string(k) == "no-stepback") c.inject_no_rr_stepback = true;
   if (const char *n = std::getenv("GO_NAMES")) {
     unsigned rows = 0, ceil = 0;
     if (std::sscanf(n, "%u,%u", &rows, &ceil) == 2) { c.phys_regs = rows; c.ren_ceil = ceil; }
@@ -79,6 +84,7 @@ std::mt19937 split_rng(7);   // the pool registers' split (drive)
 uint64_t current = 0;
 bool live = false;
 unsigned long long cycles = 0, cores = 0, skipped = 0, takes = 0, writers = 0, restores = 0, mismatches = 0, pairs = 0;
+unsigned long long stepbacks = 0;   // the model's rotation step-backs over the cores (OA 652)
 
 template <typename T> void setBit(T &w, unsigned i, bool v) {
   if constexpr (sizeof(T) <= 8) {
@@ -285,9 +291,15 @@ void check(const Core::GoLog &g, const Core::GoLog &nx) {
 }
 
 std::map<std::string, uint64_t> c_last;   // GO_DEBUG: the checked cycle's counter changes
+unsigned long long current_sb = 0;
 void hook(const Core &c) {
   const Core::GoLog &g = c.goLog();
+  if (auto it = c.counters.find("rename.restore_stepback"); it != c.counters.end() && it->second != current_sb) {
+    if (c.serial() == current) stepbacks += it->second - current_sb;
+    current_sb = it->second;
+  }
   if (c.serial() != current) {
+    current_sb = 0;
     if (pending) ++skipped;          // the last core's last cycle: no next log for its leads
     pending = false;
     current = c.serial();
@@ -343,13 +355,14 @@ int main(int argc, char **argv) {
   // (d), OI-84 (a)): four warps of pairs at their heads, and the random
   // atomics at one warp and at four.
   const int model_fails = (cg.on() ? 0 : ooeTestDirectedHookedWith(hook, goConfig) +
-                                         ooeTestAtomicHookedWith(seeds ? 4 : 0, hook, goConfig)) +
+                                         ooeTestAtomicHookedWith(seeds ? 4 : 0, hook, goConfig) +
+                                         ooeTestRestoreRotHookedWith(hook, goConfig)) +
                           cg.run(seeds, nullptr, hook, goConfig);
   cg.close();
   dut->final();
   std::printf("go_tb control=%s seeds=%u cores=%llu cycles=%llu takes=%llu writers=%llu restore_cycles=%llu "
-              "pair-heads=%llu skipped=%llu mismatches=%llu model_failures=%d\n",
-              control.empty() ? "none" : control.c_str(), seeds, cores, cycles, takes, writers, restores, pairs, skipped,
+              "stepbacks=%llu pair-heads=%llu skipped=%llu mismatches=%llu model_failures=%d\n",
+              control.empty() ? "none" : control.c_str(), seeds, cores, cycles, takes, writers, restores, stepbacks, pairs, skipped,
               mismatches, model_fails);
   const int rc = mismatches || model_fails ? 1 : 0;
   dut.reset();

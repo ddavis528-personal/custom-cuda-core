@@ -143,9 +143,13 @@ for d in "${dumps[@]}"; do
 done
 [ -s "$D/vadd.vcd" ] ||
   env -u CCV_RCU_IMPL CCV_RCU_EVLOG="$D/vadd.ev" "$SKEL" --kernel build/oracle/vadd/oracle.jsonl --port-dump "rcu=$D/vadd.vcd" >"$D/vadd.skel.log" 2>&1
-# The kill mid-restore must pop a dead row (the checker's count).
-if [ $# -eq 0 ] && ! grep -qE "^$D/atomkill_kill.vcd \(q53\): rcr .* [1-9][0-9]* dead" "$B/lockstep.log"; then
-  say "lockstep atomkill_kill: a dead row popped" "FAIL (none; $B/lockstep.log)"; fail=1
+# The kill mid-restore must pop a dead row (the checker's count) in at
+# least one of the pair: which run's kill finds restore rows still queued
+# depends on PCA's restore timing, as for the control above (under RAU's
+# wake lead, WI-69, the model's pairs before its rows and finds none; the
+# stub's still finds them).
+if [ $# -eq 0 ] && ! grep -qE "^$D/atomkill_kill(_ps)?.vcd \(q53\): rcr .* [1-9][0-9]* dead" "$B/lockstep.log"; then
+  say "lockstep atomkill_kill: a dead row popped" "FAIL (none in atomkill_kill or atomkill_kill_ps; $B/lockstep.log)"; fail=1
 fi
 # A control carried by several runs is caught if any of them diverges,
 # on its ports (DIVERGES) or its events (EVENTS DIVERGE; PI-22).

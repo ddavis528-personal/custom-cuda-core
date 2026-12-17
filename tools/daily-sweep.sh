@@ -50,6 +50,10 @@ done
 # Without push branches the sweep would gate and then fail to push: say so
 # now, not after the gate.
 [ "$PUSH" = 1 ] && { branches >/dev/null || exit 2; }
+# Room for the run, before it detaches (tools/disk-preflight.py; Daniel,
+# 2026-12-16): refused at once, not hours in. verify.sh checks again, after
+# regen and the cache fetch.
+python3 tools/disk-preflight.py check --mode "full" || exit 1
 # A long run never runs under its caller (tools/detach.sh; DA, 2026-11-13):
 # it detaches and returns; tools/gate-wait.sh waits for it.
 . "$(dirname "$0")/detach.sh"; ccv_detach "$0" "$@"
@@ -152,6 +156,7 @@ summary() {   # $1: the release line
     echo "moved after the fetch (next sweep):${MOVED:- none}"
     echo "$1"; } >"$SUMMARY"
 }
+ccache_size
 regen_commit
 [ "$PUSH" = 1 ] && ancestry
 RLOG="$LOGDIR/release-$STAMP.log"
