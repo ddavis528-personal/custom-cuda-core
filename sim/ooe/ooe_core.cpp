@@ -41,7 +41,7 @@ std::string Config::apply(const std::string &spec) {
       {"resolve_lag_wrong_only", &resolve_lag_wrong_only}, {"resolve_lag_ret_only", &resolve_lag_ret_only}, {"ret_hold", &ret_hold}, {"branch_ends_window", &branch_ends_window},
       {"release_names_lag", &release_names_lag}, {"squash_act_lag", &squash_act_lag},
       {"held_room_lag", &held_room_lag}, {"kill_free_lag", &kill_free_lag}, {"slot_verdict_lag", &slot_verdict_lag},
-      {"squash_held_room_lag", &squash_held_room_lag}, {"rx_lag", &rx_lag}, {"cmpl_split", &cmpl_split}};
+      {"squash_held_room_lag", &squash_held_room_lag}, {"rx_lag", &rx_lag}, {"cmpl_split", &cmpl_split}, {"sfu_interval", &sfu_interval}};
   // `sectioned` itself is not a knob until the adapter places operands by
   // position (OI-32); place, loads_pass_loads and foot act only under it.
   std::map<std::string, bool *> b = {{"bypass", &bypass}, {"demote_walk", &demote_walk}, {"beat_merge", &beat_merge}, {"straggler_walk", &straggler_walk}, {"inject_straggler_early_credit", &inject_straggler_early_credit}, {"inject_due_epoch_lost", &inject_due_epoch_lost}, {"inject_no_rr_stepback", &inject_no_rr_stepback}, {"l1_spec", &l1_spec}, {"l1_nohit", &l1_nohit}, {"late_zero_old", &late_zero_old}, {"inject_late_zero_old", &inject_late_zero_old}, {"inject_late_narrow_old", &inject_late_narrow_old}, {"inject_late_masked", &inject_late_masked}, {"late_fill_steal", &late_fill_steal}, {"inject_late_fill_cap", &inject_late_fill_cap}, {"inject_late_ret_cap", &inject_late_ret_cap}, {"inject_late_steal", &inject_late_steal}, {"inject_late_issue_overdraw", &inject_late_issue_overdraw},
@@ -3186,14 +3186,23 @@ void Core::advanceEpoch(unsigned slot, bool notice) {
   (notice ? rxlog_.adn : rxlog_.adv).push_back(slot);
 }
 
-void Core::epochNotice(unsigned slot) {
+void Core::epochNotice(unsigned slot, bool kill) {
   Redirect n;
   n.warp = slot_[slot].warp;
   n.slot = slot;
-  n.epoch = epoch_[n.warp];
+  n.epoch = epoch_[n.warp % kWarpIds];
   n.epoch_only = true;
+  n.kill = kill;
   slot_[slot].notice_sent = false;
   redirects_.push_back(n);
+  if (cfg_.inject_old_redirect) {   // OA 692's control
+    Redirect o;
+    o.warp = n.warp;
+    o.slot = slot;
+    o.epoch = (n.epoch + cfg_.epochs - 1) % cfg_.epochs;
+    o.at = now_;
+    redirects_.push_back(o);
+  }
 }
 
 // ---- RAU, kill and barriers ----------------------------------------------------------------
@@ -3379,6 +3388,7 @@ void Core::control() {
       s.ctaid = a.ctaid;
       s.warp_in_cta = a.warp_in_cta;
       slot_of_[a.warp % kWarpIds] = int(a.slot);
+      after_notice_[a.warp % kWarpIds] = 0;   // OA 692: a relaunch or restore
       rxlog_.alloc.push_back({a.slot, a.warp});
       keep_now_.push_back(a.warp % kWarpIds);
       // The CTA's barrier count, at launch and at restore-allocate, since a
@@ -3674,7 +3684,7 @@ void Core::control() {
       rlog_.squash |= 1u << si;
       sl.ntc |= 1u << si;
       advanceEpoch(si, true);
-      epochNotice(si);
+      epochNotice(si, true);
       s.st = WarpState::kKilling;
       s.walk_open = false;   // a kill drops its stragglers by epoch
       s.kill_epoch = kill_epoch_;
@@ -4449,6 +4459,12 @@ void Core::selectSectioned() {
     const RsEntry &x = rs_[e];
     if (!x.valid || x.eligible_at > now_ || (x.res & busy)) return false;
     if (x.sq_pend && !cfg_.inject_sq_grant) return false;   // OA 633 (A)
+    // RA-239: SFU sharing, an SFU-class issue interval of sfu_interval.
+    if (cfg_.sfu_interval > 1 && !cfg_.inject_sfu_interval_off && now_ < sfu_next_ && !x.copy &&
+        robOf(x).u.attr.lat_class == kLatClsSfu) {
+      count("issue.sfu_interval");
+      return false;
+    }
     if (rowHeld(e)) { count("issue.row_hold"); return false; }   // OI-90
     // ret_hold 2 (OA's rev 319, sched (b)): the held branch still requests;
     // a win is cancelled after the pick and its resource loses the slot.
@@ -4618,6 +4634,7 @@ void Core::selectSectioned() {
     r_grants += (rs_[e].res >> kR) & 1;
     const RsEntry &x = rs_[e];
     const RobEntry &r = robOf(x);
+    if (!x.copy && r.u.attr.lat_class == kLatClsSfu) sfu_next_ = now_ + cfg_.sfu_interval;   // RA-239
     unsigned port = unsigned(__builtin_ctz(x.res));
     // An injected second memop takes MIU's next slot, its pipes still held.
     if (isExtra(e) && (x.res >> 5)) port = kP0 + 1;
@@ -6550,6 +6567,23 @@ void Core::sendRedirect() {
     const Redirect r = *pick;
     redirects_.erase(pick);
     out.redirects.push_back(r);
+    // OA 692: after a warp's epoch notice leaves, no redirect carries the
+    // old epoch. After a demotion's, only its rewind beats, with the new
+    // epoch; after a kill's, nothing until the warp takes a slot again.
+    // (A later notice, a kill's after a demotion's, is a notice.)
+    const unsigned nw = r.warp % kWarpIds;
+    const bool notice = r.epoch_only && !r.rewind;
+    if (after_notice_[nw] && !notice &&
+        (after_notice_[nw] == 2 || !r.epoch_only || !r.rewind || r.epoch != notice_epoch_[nw])) {
+      count("redirect.after_notice_bad");
+      err("OA 692: warp %u sent a %s redirect of epoch %u after its %s epoch notice (epoch %u)", r.warp,
+          r.rewind ? "rewind" : r.epoch_only ? "epoch-only" : "branch", r.epoch,
+          after_notice_[nw] == 2 ? "kill's" : "demotion's", notice_epoch_[nw]);
+    }
+    if (notice) {
+      after_notice_[nw] = r.kill ? 2 : 1;
+      notice_epoch_[nw] = r.epoch;
+    }
     const int si = slotOf(r.warp);
     if (r.epoch_only && si >= 0) {
       slot_[si].notice_sent = true;

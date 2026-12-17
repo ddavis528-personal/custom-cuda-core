@@ -599,6 +599,16 @@ struct Config {
   /// redirect_send_lag's control: the free mask a cycle later than the
   /// redirects, out of A-58's latency match (V-46 must see it).
   bool inject_send_free_late = false;
+  /// OA 692's control: each epoch notice is followed by a redirect for the
+  /// same warp carrying the epoch before it, which the redirect-send check
+  /// (no old-epoch redirect after the notice) must fail.
+  bool inject_old_redirect = false;
+  /// RA-239 (a price): SFU sharing, one SFU per k lanes, as an SFU-class
+  /// issue interval of k: an SFU op (lat_class 4) is granted no sooner than
+  /// k cycles after the last. 1: every cycle. The sectioned select only.
+  unsigned sfu_interval = 1;
+  /// sfu_interval's control: the select ignores it (the bench's check must fail).
+  bool inject_sfu_interval_off = false;
   /// load_retire_at_accept's control (OA 527): a name still pending a
   /// retired load's fill frees at once, not at the fill.
   bool inject_lra_free_early = false;
@@ -1035,7 +1045,7 @@ struct SchedAttr {
 };
 enum : unsigned { kMemKLoad = 0, kMemKStore = 1, kMemKAtomic = 2, kMemKFence = 3 };
 enum : unsigned { kLatClsRcu = 0, kLatClsLane = 1, kLatClsL1 = 2, kLatClsCompletion = 3,
-               kLatClsCollective = 5 };
+               kLatClsSfu = 4, kLatClsCollective = 5 };
 // kSerNop: a hint with no architectural effect (C_RECONV, reconv.hint), a
 // no-op complete at rename like exit and a dispatch fault (RA-16 (f), OA's
 // rev 393).
@@ -1262,6 +1272,7 @@ struct Redirect {       ///< ccv_ooe_fet_redirect
   uint32_t taken_mask = 0;
   uint64_t target_pc = 0;
   bool epoch_only = false;
+  bool kill = false;    ///< model only: a kill's epoch notice (OA 692)
   /// A ret's redirect (AR-24 (b), OA's rev 223): the branch's active lanes
   /// not in taken_mask stay at the ret, to re-issue with their own targets.
   bool stay = false;
@@ -2132,7 +2143,7 @@ private:
   void freeCkptsFrom(unsigned slot, unsigned idx);
   void withdrawFree(uint64_t m);   ///< drop frees not yet sent, held ones included
   void advanceEpoch(unsigned slot, bool notice);
-  void epochNotice(unsigned slot);
+  void epochNotice(unsigned slot, bool kill = false);
   void releaseSlot(unsigned slot);
   void ev(const char *name, unsigned warp = 0, uint64_t a = 0, uint64_t b = 0,
           uint64_t tid = 0);
@@ -2994,6 +3005,11 @@ private:
 
   // outbound queues on rate-limited channels
   std::deque<Redirect> redirects_;
+  /// OA 692: per warp, since its last epoch notice left (until the warp
+  /// next takes a slot): 0 none, 1 a demotion's, 2 a kill's; and its epoch.
+  std::array<uint8_t, kWarpIds> after_notice_{};
+  std::array<unsigned, kWarpIds> notice_epoch_{};
+  uint64_t sfu_next_ = 0;          ///< RA-239: the first cycle an SFU op may be granted
   uint64_t next_walk_id_ = 1;      ///< AR 395: rewind beat ids
   uint64_t decq_walk_free_ = 0;   ///< demote_walk: the cycle ooe_decq's walk port is free
   uint64_t free_mask_ = 0;

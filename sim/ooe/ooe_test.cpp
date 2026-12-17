@@ -402,6 +402,8 @@ struct Env {
   static unsigned ctaSlotOf(unsigned warp) { return warp % 7 + 1; }   // never 0, the control's
   std::vector<Warp> w;
   std::map<uint64_t, Op> op_of;                  ///< tid -> op
+  uint64_t last_sfu = 0;                         ///< RA-239: the last SFU issue's cycle
+  bool sfu_seen = false;
   uint64_t lane_ops = 0, lane_ops_one_section = 0;   ///< sectioned stats
   std::map<uint64_t, bool> correct;              ///< tid -> correct path
   std::map<uint64_t, size_t> idx_of;             ///< tid -> program index
@@ -1548,6 +1550,16 @@ struct Env {
         if (m && !(m & (m - 1))) ++lane_ops_one_section;
       }
     }
+    // RA-239: SFU issues at least sfu_interval cycles apart.
+    if (cfg.sfu_interval > 1)
+      for (const Issue &is : o.issues)
+        if (!is.copy && op_of[is.tid].k == kSfu) {
+          if (sfu_seen && t < last_sfu + cfg.sfu_interval)
+            errors.push_back("sfu_interval: cycle " + std::to_string(t) + ": an SFU issue " +
+                             std::to_string(t - last_sfu) + " cycles after the last");
+          sfu_seen = true;
+          last_sfu = t;
+        }
     for (const Redirect &r : o.redirects) redirects.insert({t + cfg.redirect_lat, r});
     if (o.free_mask) frees.insert({t + cfg.redirect_lat, o.free_mask});
     for (Warp &x : w) x.launched = true;
@@ -3596,6 +3608,89 @@ bool discardTail(bool control, bool kill_discard = false) {
     EXPECT(!bad, "%u of %u to-retirement discards name a branch other than the youngest", bad, seen);
   }
   return seen >= 1 && !bad;
+}
+
+/// OA 692: after a warp's epoch notice, OOE sends no redirect of the old
+/// epoch: after a demotion's only its rewind beats (the new epoch), after a
+/// kill's nothing until relaunch. The model checks it at the redirect send;
+/// each warp is demoted or killed with a mispredicting branch resolving
+/// around it. Control old-redirect queues an old-epoch redirect behind each
+/// notice.
+void testRedirectAfterNotice() {
+  bool caught = true;
+  for (const bool control : {false, true}) {
+    for (unsigned kill = 0; kill != 2; ++kill) {
+      for (unsigned at = 20; at != 32; at += 3) {
+        g_test = control ? "redirect after notice (control: old-redirect)" : "redirect after notice (OA 692)";
+        Config c = baseConfig();
+        c.l1_spec = false;
+        c.inject_old_redirect = control;
+        Env e(c, 31 + kill + at);
+        e.miss_extra = 40;
+        std::vector<Op> p;
+        for (unsigned i = 0; i != 3; ++i) { Op a; a.k = kLane; a.dst = 1 + i; a.nsrc = 1; p.push_back(a); }
+        Op br; br.k = kBranch; br.taken = true; br.src[0] = 1; br.nsrc = 1; p.push_back(br);
+        Op ld; ld.k = kLoad; ld.dst = 7; ld.nsrc = 1; p.push_back(ld);
+        for (unsigned i = 0; i != 4; ++i) { Op a; a.k = kLane; a.dst = 8 + i; a.src[0] = 7; a.nsrc = 1; p.push_back(a); }
+        Op ex; ex.k = kExit; p.push_back(ex);
+        e.launch(kill, kill, p);
+        for (unsigned k = 0; k != at; ++k) e.step();
+        if (kill) e.core.kill(1u << kill, 2); else e.core.demote(0);
+        for (unsigned k = 0; k != 200; ++k) e.step();
+        bool hit = false;
+        for (const std::string &x : e.errors) {
+          const bool mine = x.find("OA 692") != std::string::npos;
+          hit = hit || mine;
+          if (!control && mine) EXPECT(false, "%s", x.c_str());
+        }
+        if (control) caught = caught && hit;
+      }
+    }
+  }
+  std::printf("  %-24s %s\n", "control old-redirect", caught ? "caught" : "MISSED");
+  g_test = "redirect after notice (control: old-redirect)";
+  EXPECT(caught, "an old-epoch redirect after the notice should fail (OA 692)");
+}
+
+/// RA-239 (a price): SFU sharing as an SFU-class issue interval of k. Four
+/// warps of independent SFU ops, sectioned, at k = 1, 2, 4: every op
+/// retires, no two SFU issues closer than k (the bench's check), and the
+/// run slows with k. Control sfu-interval-off: the select ignores k.
+void testSfuInterval() {
+  uint64_t cyc[5] = {};
+  bool caught = false;
+  for (const unsigned k : {1u, 2u, 4u, 0u}) {
+    const bool control = k == 0;
+    g_test = control ? "SFU interval (control: sfu-interval-off)" : "SFU interval (RA-239)";
+    Config c = baseConfig();
+    c.sectioned = true;
+    c.sfu_interval = control ? 4 : k;
+    c.inject_sfu_interval_off = control;
+    Env e(c, 7);
+    for (unsigned w = 0; w != 4; ++w) {
+      std::vector<Op> p;
+      for (unsigned j = 0; j != 40; ++j) { Op o; o.k = kSfu; o.dst = j % 16; o.src[0] = 0; o.nsrc = 1; p.push_back(o); }
+      Op x; x.k = kExit; p.push_back(x);
+      e.launch(w, w, p);
+    }
+    if (control) {
+      while (!e.done() && e.t < 20000) e.step();
+      for (const std::string &x : e.errors) caught = caught || x.find("sfu_interval") != std::string::npos;
+      continue;
+    }
+    e.finish(100000);
+    for (const std::string &x : e.errors) EXPECT(false, "%s", x.c_str());
+    cyc[k] = e.t;
+    if (k > 1) EXPECT(e.core.counters["issue.sfu_interval"] > 0, "k=%u: no SFU op ever waited", k);
+  }
+  std::printf("      SFU interval: 160 SFU ops in %llu / %llu / %llu cycles at k = 1 / 2 / 4\n",
+              (unsigned long long)cyc[1], (unsigned long long)cyc[2], (unsigned long long)cyc[4]);
+  g_test = "SFU interval (RA-239)";
+  EXPECT(cyc[4] > cyc[2] && cyc[2] > cyc[1], "cycles do not grow with k");
+  EXPECT(cyc[4] >= 4 * 160, "k=4: %llu cycles for 160 SFU ops", (unsigned long long)cyc[4]);
+  std::printf("  %-24s %s\n", "control sfu-interval-off", caught ? "caught" : "MISSED");
+  g_test = "SFU interval (control: sfu-interval-off)";
+  EXPECT(caught, "SFU issues closer than k should fail the bench's check (RA-239)");
 }
 
 void testDiscardTail() {
@@ -8709,6 +8804,8 @@ int main(int argc, char **argv) {
   testSwap();
   testDemoteRefused();
   testDiscardTail();
+  testRedirectAfterNotice();
+  testSfuInterval();
   testParkedLayout();
   testFinalExit();
   testCtaSlot();
