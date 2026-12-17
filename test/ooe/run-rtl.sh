@@ -808,7 +808,7 @@ if out=$("$dir/ratmap_tb" "$seeds" 2>&1); then
 else
   say "ratmap == model, live" "FAIL"; echo "$out" | tail -8; fail=1
 fi
-for c in wrong-slot cw-shift no-read-lead restore-first read-at-write release-early kill-map-send; do
+for c in wrong-slot cw-shift no-read-lead no-rsl-lead restore-first read-at-write release-early kill-map-send; do
   if RATMAP_CONTROL=$c "$dir/ratmap_tb" 3 >/dev/null 2>&1; then
     say "  control $c (ratmap)" "MISSED"; fail=1
   else
@@ -859,7 +859,7 @@ done
 for cfg in "rename - 25 drop-free,no-lead,no-write-bits,no-hold,drop-restore,no-reads,no-grant,no-cw-write,no-spec,no-prv,pw-drop,pn-late,po-skip,pw-lost,fill-order,late-fill,drop-tgt-add,tg-rank,no-sq-l,restore-late,port-steer,slot-rot,drop-confirm,restore-slow" \
            "rename_ceil RENAME_FLOORS=4,8 0 -" \
            "rename_scarce RENAME_NAMES=144,24 25 no-take-q,no-take-q2,unmet-now,no-last-take,no-room-take,pool-en-short:8,no-tqa" \
-           "rename_sec RENAME_SECTIONS=1 25 drop-free,no-lead,no-reads,no-merge,no-cw-write,pend-follows,fill-order,port-steer,park-lost,restore-kept"; do
+           "rename_sec RENAME_SECTIONS=1 25 drop-free,no-lead,no-reads,no-merge,no-cw-write,pend-follows,fill-order,port-steer,park-lost,restore-kept,no-rsl-lead,no-pk-lead"; do
   set -- $cfg
   name=$1 env=$2 nseeds=$3 ctls=$4
   [ "$nseeds" = 25 ] && nseeds=$seeds

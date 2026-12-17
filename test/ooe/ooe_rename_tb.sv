@@ -103,6 +103,8 @@ module ooe_rename_tb #(
   // The restore-allocates: ooe_slot's restore load and release, ooe_ratmap's
   // parked layout (piece (f)); rename's rst lead and lanes go to ooe_rat.
   input  logic [S-1:0]      rsl_cq02h,
+  input  logic              rsl_l_cq01h,
+  input  logic [S-1:0]      pk_l_cq01h,
   input  logic [S-1:0]      rel_cq02h,
   input  logic              pk_v_cq02h,
   input  logic [LS-1:0]     pk_s_cq02h,
@@ -248,7 +250,7 @@ module ooe_rename_tb #(
     .q_pdst_cq03h, .q_pwe_cq03h, .q_pname_cq03h, .q_br_cq03h, .q_ckpt_cq03h, .q_w_cq03h, .req_l_cq03h, .req_cq04h,
     .row_prod_cq04h, .row_dep_cq04h, .row_code_cq04h, .akind_cq04h, .acls_cq04h, .grp_dep_cq04h, .grp_code_cq04h, .prv_dep_cq04h,
     .prv_code_cq04h, .tg_cq04h, .swarp_cq03h, .sctaid_cq03h, .swic_cq03h, .pay_cq05h,
-    .home_cq04h, .rsl_cq02h, .rel_cq02h, .pk_v_cq02h, .pk_s_cq02h, .pk_pos_cq02h, .pk_w_cq02h,
+    .home_cq04h, .rsl_cq02h, .rsl_l_cq01h, .rel_cq02h, .pk_l_cq01h, .pk_v_cq02h, .pk_s_cq02h, .pk_pos_cq02h, .pk_w_cq02h,
     .rstl_cq02h, .q_rst_cq03h, .rq_cq02h, .q_g_cq03h, .q_p_cq03h, .chk_cred_cq04h, .chk_unmet_g_cq04h,
     .chk_unmet_p_cq04h, .chk_room_g_cq04h, .chk_room_p_cq04h, .ctl_notq, .ctl_notq2, .ctl_unow, .ctl_nolt, .ctl_norq, .ctl_pels, .ctl_noprv, .ctl_pwd, .ctl_pnl, .ctl_posk, .ctl_pst, .ctl_rslw, .ctl_rpkl, .ctl_notqa, .ctl_rkep);
 endmodule

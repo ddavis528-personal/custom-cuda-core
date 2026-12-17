@@ -101,6 +101,8 @@ module ooe_ratmap #(
   // The parked layout's read: each slot a restore-allocate loads (ooe_slot's
   // rsl, OI-427), and the read's result: its valid, slot, positions, widths.
   input  logic [S-1:0]      rsl_cq02h,
+  input  logic              rsl_l_cq01h,    // rsl's lead (ooe_slot): the read queue's gate (CG-5)
+  output logic [S-1:0]      pk_l_cq03h,     // pk_v's lead, by slot: ooe_rename's layout table's gate
   output logic              pk_v_cq04h,
   output logic [LS-1:0]     pk_s_cq04h,
   output logic [NG*PB-1:0]  pk_pos_cq04h,
@@ -281,7 +283,14 @@ module ooe_ratmap #(
   // slot picked; its valid, slot and warp flopped, the read a cycle on.
   logic [S-1:0]  rpd_cq02h, rqa_cq02h, rpk_cq02h;
   logic [LS-1:0] rps_cq02h;
-  logic          rpd_en_cq02h;
+  logic          rpd_en_cq02h, rqv_cq02h;
+  // rsl's lead, flopped: the gate reads only this module's flops (CG-5).
+  logic          rsll_cq02h;
+  always_ff @(posedge ooe_core_clk) begin
+    if (rst_r01h) rsll_cq02h <= 1'b0;
+    else          rsll_cq02h <= rsl_l_cq01h;
+  end
+  `CCV_ASSERT(rsl_led, rsl_cq02h == '0 || rsll_cq02h)
   always_comb begin
     rqa_cq02h = rpd_cq02h | rsl_cq02h;
     rpk_cq02h = '0;
@@ -292,7 +301,8 @@ module ooe_ratmap #(
         rps_cq02h = LS'(i);
       end
   end
-  assign rpd_en_cq02h = rqa_cq02h != '0;
+  assign rqv_cq02h    = rqa_cq02h != '0;          // a read goes
+  assign rpd_en_cq02h = rpd_cq02h != '0 || rsll_cq02h;
   always_ff @(posedge ooe_core_clk) begin
     if (rst_r01h)          rpd_cq02h <= '0;
     else if (rpd_en_cq02h) rpd_cq02h <= rqa_cq02h & ~rpk_cq02h;
@@ -302,7 +312,7 @@ module ooe_ratmap #(
   logic [LS-1:0] prs_cq03h;
   always_ff @(posedge ooe_core_clk) begin
     if (rst_r01h) pkr_v_cq03h <= 1'b0;
-    else          pkr_v_cq03h <= rpd_en_cq02h;
+    else          pkr_v_cq03h <= rqv_cq02h;
   end
   always_ff @(posedge ooe_core_clk) begin
     if (rpd_en_cq02h) begin                // read only with pkr_v
@@ -312,6 +322,11 @@ module ooe_ratmap #(
   end
   logic [KW-1:0] rd_cq03h;
   assign rd_cq03h = pk_cq05h[prw_cq03h];
+  // pk_v's lead, exact: pk_v and pk_s are pkr_v and prs a cycle on.
+  always_comb begin
+    pk_l_cq03h = '0;
+    if (pkr_v_cq03h) pk_l_cq03h[prs_cq03h] = 1'b1;
+  end
   always_ff @(posedge ooe_core_clk) begin
     if (rst_r01h) pk_v_cq04h <= 1'b0;
     else          pk_v_cq04h <= pkr_v_cq03h;

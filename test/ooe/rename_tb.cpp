@@ -36,7 +36,8 @@
 // its rename's, allocations other than the renames' writers); each counted.
 //
 // Negative controls (RENAME_CONTROL=<name>) perturb the driving and must be
-// caught: drop-free (frees never reach the free lists), no-lead (nor their
+// caught: no-rsl-lead and no-pk-lead (ooe_slot's and ooe_ratmap's leads
+// dropped: rsl_led, pk_led), drop-free (frees never reach the free lists), no-lead (nor their
 // leads), no-write-bits (no head's admission bits say it writes, so the go
 // asks for no names), no-hold (the go's hold lead never reaches it),
 // restore-late (each restore 7 steps later: rename_after_restore must
@@ -620,6 +621,8 @@ void clearInputs() {
   clearAll(dut->gfree_sec_cq01h, RENAME_NS ? NG * RENAME_NS : NG);
   clearAll(dut->pfree_cq01h, NP);
   dut->rsl_cq02h = dut->rel_cq02h = 0;
+  dut->rsl_l_cq01h = 0;
+  dut->pk_l_cq01h = 0;
   dut->pk_v_cq02h = 0;
   dut->pk_s_cq02h = 0;
   dut->pk_pos_cq02h = dut->pk_w_cq02h = 0;
@@ -959,6 +962,12 @@ void step(const Cycle &P, const Cycle &N) {
       rsl_due |= 1u << x.first;
       rm_lay[x.first] = x.second;
     }
+    // The leads, a cycle ahead: rsl's (ooe_slot's), and pk_v's by slot
+    // (ooe_ratmap's). no-rsl-lead and no-pk-lead drop them: rename's gates
+    // never open, and rsl_led or pk_led fires.
+    if (control != "no-rsl-lead") dut->rsl_l_cq01h = rsl_due != 0;
+    if (control != "no-pk-lead" && !rm_q.empty() && rm_q.front().first == now + 1)
+      dut->pk_l_cq01h = 1u << rm_q.front().second;
   }
   // ooe_rs's frees (OA-644 (A)): this cycle's confirmations as ooe_rs and
   // ooe_wake give them, cn (confirms now) and cy with fin (confirms when

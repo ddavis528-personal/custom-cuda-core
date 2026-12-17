@@ -93,6 +93,7 @@ module ooe_slot #(
   output logic [S-1:0]     map_cq02h,      // the map to RCU goes
   output logic [S-1:0]     rel_cq02h,      // released
   output logic [S-1:0]     rsl_cq02h,      // loaded by a restore-allocate at this edge (OI-427: rename, ratmap)
+  output logic             rsl_l_cq01h,    // rsl's lead: a restore-allocate may load next cycle (its consumers' gates, CG-5)
   output logic [S-1:0]     drn_cq02h,      // ccv_ooe_rau_drained for slot s's warp
   output logic [S-1:0]     drn_ref_cq02h,  // ... refused
   output logic [S-1:0]     drn_kept_cq02h, // ... pc_kept: nothing retired since the allocation (AR 408)
@@ -115,15 +116,22 @@ module ooe_slot #(
   assign warp_cq02h = wo_cq02h;
   logic [S-1:0] dmhq_cq02h;
   logic ev_q_cq01h, kl_q_cq01h;
+  // rsl's lead out: the event lead's own copy, so the gate's flop drives
+  // nothing outside (NGD-7). rsl rises only under an allocation, and every
+  // allocation comes under ev_l (ev_led below).
+  (* keep *) logic evo_cq01h;
   always_ff @(posedge ooe_core_clk) begin
     if (rst_r01h) begin
       ev_q_cq01h <= 1'b0;
       kl_q_cq01h <= 1'b0;
+      evo_cq01h <= 1'b0;
     end else begin
       ev_q_cq01h <= ev_l_cq00h;
       kl_q_cq01h <= kill_l_cq00h;
+      evo_cq01h <= ev_l_cq00h;
     end
   end
+  assign rsl_l_cq01h = evo_cq01h;
 
   // The gate: a lead, a slot in progress, a held demote, or a pulse to drop.
   logic [S-1:0] busy_cq02h;
