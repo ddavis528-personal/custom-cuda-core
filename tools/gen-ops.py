@@ -430,7 +430,8 @@ def sched_attr(x, E):
     return (int(x["ret"]) << E["kAttrRetBit"] | byp_group(x, E) << 14 |
             int(mem) << 13 | int(exec_rcu(x) or ctl) << 12 | int(x["cross"]) << 11 |
             int(x["gdst"]) << 10 | int(x["pwrite"]) << 9 | (memk if mem else 0) << 7 |
-            int(c == "kBranch") << 6 | ser << 3 | lat)
+            int(c == "kBranch") << 6 | (ser & 7) << 3 |
+            (ser >> 3) << E["kAttrSerialHiBit"] | lat)
 
 
 def imm_kind(x, E):
