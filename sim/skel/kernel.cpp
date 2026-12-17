@@ -5225,9 +5225,42 @@ private:
       k_.hit("wrong_path_decode_checked");
   }
 
+  /// FET F15 (16) (FI-10, FA rev 120): a warp's wrong path ends at its
+  /// first wrong-class word whose row wrongPathRow refuses; that word and
+  /// every later one of the warp are dropped until its fetch epoch changes
+  /// (the fault's kill, or a redirect). The ccv_fet_dec_instr credit goes
+  /// back as the word is taken; the decode-queue credits come back at the
+  /// kill's notice, which fills FET's counter. Retires at stage 4.
+  ///   dec-drop-correct  DEC drops a correct-path word as if refused, which
+  ///                     the drop's own check must name
+  std::array<int, 32> wp_drop_epoch_ = [] { std::array<int, 32> a; a.fill(-1); return a; }();
+  bool drop_correct_done_ = false;
+  void dropWrong(const Receiver::Msg &m, unsigned w, unsigned epoch) {
+    if (!wrongPath(m.tid))
+      k_.fail("dec: dropped uid %016llx, which is not wrong-path (FET F15 (16))",
+              (unsigned long long)m.tid);
+    wp_drop_epoch_[w & 31] = int(epoch);
+    k_.hit("wrong_path_dropped");
+  }
+
   void decode(const Receiver::Msg &m) {
     const Ch &c = ch();
     const Bits &f = m.payload;
+    const unsigned dw = unsigned(get(f, c.fet_dec, "warp_id")) & 31;
+    const unsigned dep = unsigned(get(f, c.fet_dec, "fetch_epoch"));
+    if (wp_drop_epoch_[dw] >= 0 && unsigned(wp_drop_epoch_[dw]) != dep) wp_drop_epoch_[dw] = -1;
+    if (wp_drop_epoch_[dw] >= 0) {
+      if (!wrongPath(m.tid))
+        k_.fail("dec: warp %u's correct-path uid %016llx in epoch %u, behind its dropped wrong path",
+                dw, (unsigned long long)m.tid, dep);
+      dropWrong(m, dw, dep);
+      return;
+    }
+    if (k_.brk == "dec-drop-correct" && !drop_correct_done_ && !wrongPath(m.tid)) {
+      drop_correct_done_ = true;
+      dropWrong(m, dw, dep);
+      return;
+    }
     const unsigned len = 2 * (unsigned(get(f, c.fet_dec, "length")) + 1);
     const uint64_t pc = get(f, c.fet_dec, "pc");
     const uint64_t word = get(f, c.fet_dec, "instr");
@@ -5237,13 +5270,14 @@ private:
       // A wrong-path instruction: decoded from its bytes alone (encRecord).
       // A word no row claims is no instruction: F-ILLEGAL, one fault uop.
       // A row wrongPathRow refuses (memory, control, barrier, collective)
-      // is one too, until stage 4 lets those rows' stubs carry it (FI-10,
-      // TI-864): past a fault FET has nothing of its own to stop on, so DEC
-      // ends the decode there instead. The uop takes a decode-queue credit
-      // as any does, and like every wrong uop only a squash or the fault's
-      // kill may end it (retire's check, wrong-path-retire).
+      // ends the warp's wrong path, until stage 4 lets those rows' stubs
+      // carry it: past a fault FET has nothing of its own to stop on, so
+      // DEC drops it and the rest of the path (dropWrong; FET F15 (16)).
       if (!encRecord(word, pc, uint32_t(get(f, c.fet_dec, "group_mask")), uidSeq(m.tid), wrong)) {
-        const bool refused = encOfWord(word) != nullptr;
+        if (encOfWord(word)) {
+          dropWrong(m, dw, dep);
+          return;
+        }
         Bits u = msgOf(c.dec_ooe);
         put(u, c.dec_ooe, "warp_id", get(f, c.fet_dec, "warp_id"));
         put(u, c.dec_ooe, "pc", pc);
@@ -5252,8 +5286,7 @@ private:
         put(u, c.dec_ooe, "ilen", unsigned(get(f, c.fet_dec, "length")));
         put(u, c.dec_ooe, "cause", kFaultIllegal);
         q_.push_back({u, m.tid});
-        k_.hit(refused ? "wrong_path_refused" : unclaimedOfWord(word) ? "wrong_path_unclaimed"
-                                                                     : "wrong_path_illegal");
+        k_.hit(unclaimedOfWord(word) ? "wrong_path_unclaimed" : "wrong_path_illegal");
         return;
       }
       if (wrong.size != len)
@@ -6235,8 +6268,9 @@ private:
     // AR-24's front-end cost: cycles a warp's fetch waits on a redirect.
     if (x.launched && !x.stopped && x.await_redirect) k_.hit("redirect_wait");
     for (unsigned s = x.tier1 * bg; s != x.tier1 * bg + bg && x.launched && !x.stopped &&
-                                    (x.await_redirect ? x.wp_on : x.next != recs.size()); ++s) {
-      if (x.await_redirect) {
+                                    (x.await_redirect || x.next == recs.size() ? x.wp_on
+                                                                                : true); ++s) {
+      if (x.await_redirect || x.next == recs.size()) {
         if (!fetchWrong(w, x, s)) break;
         continue;
       }
@@ -6435,6 +6469,16 @@ private:
       if (x.held) x.ahead += slots(r);
       if (x.credits < 0) k_.hit("credit_borrow");
       ++x.next;
+      // wp-past-fault (FI-10, FET F15 (16)): past a warp's faulting last
+      // record, FET fetches on by the encoding, as a FET that cannot see the
+      // fault does, until the fault's kill; DEC drops the path at its first
+      // refused row.
+      if (k_.brk == "wp-past-fault" && x.next == recs.size() && r.kind == "fault") {
+        x.wp_on = true;
+        x.wp_pc = r.pc + r.size;
+        x.wp_mask = r.mask;
+        x.wp_n = 0;
+      }
       if (mispredict) {
         x.await_redirect = true;
         // The path FET predicted: the fall-through, or a partial taken
@@ -6490,10 +6534,10 @@ private:
     const unsigned bytes = e ? e->bytes : 2u;
     for (unsigned b = 2; b < bytes; ++b)
       if (!line_.count((x.wp_pc + b) / kLine * kLine)) { x.wp_on = false; k_.hit("wrong_path_line_end"); return false; }
-    // wp-past-stop: FET fetches on past a row wrongPathRow refuses, as a
-    // model past a fault does (FI-10), so DEC's refused-row decode is run.
+    // Past a fault (wp-past-fault) FET fetches on past a row wrongPathRow
+    // refuses, as a model there does (FI-10), so DEC's drop is run.
     const bool refused = e && !wrongPathRow(&kOps[e->opcode - 1]);
-    if (refused && k_.brk != "wp-past-stop") { x.wp_on = false; k_.hit("wrong_path_stop"); return false; }
+    if (refused && !(k_.brk == "wp-past-fault" && x.next == recsOf(x).size())) { x.wp_on = false; k_.hit("wrong_path_stop"); return false; }
     if (x.wp_n == ccv::prov::kDecqWarpMax) { x.wp_on = false; return false; }
     if (x.held ? x.ahead + 1 > ccv::prov::kHeldAhead || x.credits < 1 : x.credits < 1) {
       k_.hit("credit_wait");
@@ -6514,7 +6558,7 @@ private:
     ++x.wp_n;
     x.credits -= 1;
     if (x.held) x.ahead += 1;
-    if (!e || refused) x.wp_on = false;
+    if (!e) x.wp_on = false;
     return true;
   }
   uint64_t wrong_seq_ = 0;   ///< wrong-path instructions fetched, for their ids
