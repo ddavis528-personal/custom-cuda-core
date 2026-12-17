@@ -147,10 +147,33 @@ Build order, each slice gated before the next:
 
 ## 8. Getting the session set up (first hour)
 
-As in [`miu-impl.md`](miu-impl.md) section 8, with MI read as FI: the
-toolchain, the session-home skill, the handoff file
-`.claude/handoff/FI.md`, the roster entry, the register sweep for `FI` in
-Needs.
+EI follows the same steps with EI for FI.
+
+1. **Merge FA's branch** (Daniel allows FI and EI this merge, 2026-12-17):
+   `git fetch origin ccr-6ab7d45c-wdow9c` and
+   `tools/sweep-merge.sh FETCH_HEAD "merge FA's branch (FET and DEC handoffs)"`
+   (a merge commit; never a rebase). It carries
+   SWEEP-11's source, so your first gate-push passes the release check.
+   After that, merge only the newest SWEEP-n source, and TI's branch once
+   TI names the commit that carries ops.json's `slots`/`fet_kind` (FA-24).
+2. **Toolchain.** In a fresh container, `./tools/setup-toolchain.sh` once.
+   Then read CLAUDE.md, "The gate", and `.claude/skills/gate/SKILL.md`.
+   Never a bare `tools/regen.sh` or `tools/verify.sh` to push.
+3. **Session home.** The `session-home` skill, with Daniel's approval;
+   check it with `tools/setup-session-home.py --check`.
+4. **Roster.** Your entry, `FI` in `docs/register/roster.json` (FA added it
+   with `session: null` and your tab), gets your session id from
+   `get_session`, in a commit of its own (`register: FI is <session>`).
+5. **Handoff.** Create `.claude/handoff/FI.md` (`.claude/handoff/README.md`
+   says how), and keep it current at every task's end.
+6. **Register.** Read the Conventions tab and
+   `.claude/skills/register/SKILL.md`; run its session-start section.
+   Search every tab for `FI` in Needs. Arm no daily task: you wake on a
+   notice. Read rows through the `register-reader` subagent.
+7. **Push** with `CCV_PUSH_BRANCHES=<your branch> tools/gate-push.sh`, then
+   `tools/gate-wait.sh <log>` as a background task. Never write the working
+   tree while your gate runs. No model identifiers in anything pushed; no
+   dates on tasks.
 
 ## 9. Working beside the others
 

@@ -14,11 +14,11 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   with `tools/snapshot-doc.py` whenever either tab changes.
 - FA writes only its register tab (node f114ad24-72d4), minting FA-n.
   Interface and parameter changes: rows with TI in Needs; gate asks: IN.
-- FI (FET) and EI (DEC): both specs are at cycle-model depth;
-  `docs/fet-impl.md` and `docs/dec-impl.md` are their handoffs. FA advised
-  starting both once the impl docs land (AR concurs); **Daniel's call,
-  asked, unanswered.** On his yes: their register tabs, roster entries,
-  and IN rows for the fet_unit/dec_unit gate sections and gate-scope.
+- FI (FET) and EI (DEC): started by Daniel (2026-12-17) on FA's advice,
+  each allowed a merge of FA's branch. Register tabs made by FA: FI node
+  71a5a4de-1ecf (file 1ae777ec-ea2f), EI node 91c71b6a-6a49 (file
+  80eb71ed-2230); roster entries with session null, which they fill.
+  Handoffs `docs/fet-impl.md`, `docs/dec-impl.md`; FA answers their rows.
 
 ## Working rules beyond CLAUDE.md
 - No block flop or area budget; don't be wasteful; meet every timing and
@@ -39,7 +39,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 564, OA 696, TI 838, IS 235, CP 180, WA 203, SA 4, FA 48. Others as
+AR 564, OA 696, TI 838, IS 235, CP 180, WA 203, SA 7, FA 49. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 SWEEP-11, source aa073be25.
@@ -48,7 +48,11 @@ SWEEP-11, source aa073be25.
 - none at writing; the commit carrying the impl docs is gated next.
 
 ## Open work, most urgent first
-1. Daniel: start FI and EI? Then tabs, roster, IN rows (above).
+1. FA-24 (TI): push 59caf4841 (ops.json slots/fet_kind) and a2db0e312
+   (kill-ack bounds), now only on gate-scratch/TI-sfu2, so FI and EI can
+   merge them. Then IN rows for the fet_unit/dec_unit sections and
+   gate-scope once FI/EI have code. Check SA-8 (FA in Needs, open): FET's
+   side of the SYU release; answer it if FA-12/FA-16 have not.
 2. Waiting on others: SA on FA-12 (2)(3) and FA-18 (SA has no session);
    TI on the rest of FA-10, FA-14, FA-15; TI's compiler pin bump to
    e6a9217 (CP-104's page-granular F-FETCH; the straddle microtest waits).
