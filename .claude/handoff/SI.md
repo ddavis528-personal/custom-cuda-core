@@ -18,10 +18,13 @@ the live doc wins). Started by Daniel 2026-12-17. Session home installed and
 - Never edit a tree a gate uses; draft in the scratchpad.
 
 ## Register
-- SI tab node 9785b528-4b5f, rev 5. Last minted SI-4.
+- SI tab node 9785b528-4b5f, rev 7. Last minted SI-5.
   SI-1 agreed, SI-3 agreed (SA's S5a (c), (h) = O-102, (i), (j); SYU tab
-  rev 100, closed on SA's side, SA 41); both in the model. SI-2 closed by TI-877 (re:TI-877).
-  Open: SI-4 (IN-93 wrote syu_unit, 808cc0adb; IN's later row says pushed).
+  rev 100, closed on SA's side, SA 42); both in the model. SI-2 closed by
+  TI-877 (re:TI-877).
+  Open: SI-4 (IN-93 wrote syu_unit, 808cc0adb, not yet pushed; told IN the
+  counts are 29 tests / 22 controls). SI-5 (IN, FYI): a full-scope gate at
+  CCV_JOBS=4 OOM-killed check-cg (15 GB container); reran at CCV_JOBS=2.
 - Bookmarks (2026-12-17): AR 581, OA 709, IS 248, TI 865, SA 42, IN 79, OI 620, CP 189,
   RA 240, RI 166, MA 595, MI 236, DA 155, WA 210, WI 146, PI 83, 
   SW 39, FA 79, SI 1, Conventions 24. Newest SWEEP-12 (source a1c70b703;
@@ -33,19 +36,19 @@ the live doc wins). Started by Daniel 2026-12-17. Session home installed and
   later. Once the paths exist, raise an SI row with IN in Needs.
 
 ## Open work, most urgent first
-1. Push: the first gate-push (job-gate-push-20261217-180311-26539) ran the
-   full gate (sim/syu/ maps to ALL until SI-4). S5a's rulings and the X
-   check hold were drafted in the scratchpad worktree si-work and
-   cherry-picked after that gate; push them with the next gate-push.
-2. When the SWEEP with TI-872's batch (ti-fa24) lands: merge, append
+1. When the SWEEP with TI-872's batch (ti-fa24) lands: merge, append
    sim/syu/syu_core.cpp and syu_block.cpp to sim/skel/blocks.list, run the
-   kernels with CCV_SYU_IMPL=model on both hosts. When TI-cru's lands:
-   CCV_SYU_CRU default 1.
-3. IN-93's syu_unit counts: tell IN when tests or controls are added.
-4. Then bins against the spec's list, M0 cycles against the stub, Phase 1a.
+   kernels with CCV_SYU_IMPL=model on both hosts (syu_initover passes once
+   TI's pin reaches CP 7596190; until then known item O-102 (pin)). When
+   TI-cru's lands: CCV_SYU_CRU default 1.
+2. Until IN-93's syu_unit lands, a sim/syu/ change runs every section
+   (hours); push with CCV_JOBS=2 (SI-5). Tell IN when test or control
+   counts change.
+3. Then bins against the spec's list, M0 cycles against the stub, Phase 1a.
    State: core + 29 tests + 22 controls (initover replays CP 7596190's
-   syu_initover: barriers_end 0 0 3 1 1 matches); adapter compile-checked against
-   gate-scratch/TI-main d4723bc7a. Notes: SI/model.md.
+   syu_initover: barriers_end 0 0 3 1 1 matches); adapter compile-checked
+   against gate-scratch/TI-main d4723bc7a. Notes: SI/model.md.
+4. Pushed: 2057c23ec (SCOPED PASS 34/34).
 
 ## Index
 - SI/model.md: the model's cycle semantics, choices, gaps (read before
