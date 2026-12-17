@@ -20,9 +20,9 @@ the live doc wins). Started by Daniel 2026-12-17. Session home installed and
 ## Register
 - SI tab node 9785b528-4b5f, rev 5. Last minted SI-4.
   SI-1 agreed, SI-3 agreed (SA's S5a (c), (h) = O-102, (i), (j); SYU tab
-  rev 99); both in the model. SI-2 closed by TI-877 (re:TI-877).
+  rev 100, closed on SA's side, SA 41); both in the model. SI-2 closed by TI-877 (re:TI-877).
   Open: SI-4 (IN-93 wrote syu_unit, 808cc0adb; IN's later row says pushed).
-- Bookmarks (2026-12-17): AR 581, OA 709, IS 248, TI 865, SA 40, IN 79, OI 620, CP 189,
+- Bookmarks (2026-12-17): AR 581, OA 709, IS 248, TI 865, SA 41, IN 79, OI 620, CP 189,
   RA 240, RI 166, MA 595, MI 236, DA 155, WA 210, WI 146, PI 83, 
   SW 39, FA 79, SI 1, Conventions 24. Newest SWEEP-12 (source a1c70b703;
   carried via SA's merge). SWEEP-13 is the early exception sweep.
