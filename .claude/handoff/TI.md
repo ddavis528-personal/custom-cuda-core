@@ -45,6 +45,15 @@ kind 4/5 yet, no kernel has a guarded wait).
 ti-rs (branch ti-pca from PI's 55931b3d0): UNCOMMITTED AR 568 links.json
 pca no_flop entry + three port budgets + links_split.json; check-links had
 2 split FAILs (OOE-bypass kernels list, SV top cor-drop), in triage.
+Then a777c8dbe operand_ranges (11 rows, kOpRanges/opRangeBad, ISA-4
+once-only quotes + 3 controls, gen-ops 4 mutations; DEC enforcement is
+EI's), 54e7828d7 pin 4612bc6 (carries b552bc9 + e6a9217; all kernels clean),
+158b1a115 barriers_end (gen-oracle -bar-epochs; SYU stub counts by
+(ctaid,id) via Kernel::barCompleted; control syu-bar-uncounted). TI-863
+(rev 852) to FI (FI-9 (2) yes), EI, CP, FA. ti-rs dfdee7982 on
+gate-scratch/TI-pca (+ split credit_form fix); check-links rerunning.
+CCV_W_PC_WINDOW 24 (O-98) waits: it narrows lane_pcs on the pca mig
+channels (PI's sim/rtl pca, OI's ooe_rob_w), so it rides FA-8/TI-840.
 TI-862 (rev 851) answered RI-112/114, CP-108/109 (pin b552bc9, accept
 CP's .s for SA-23 (1)(2)(5)), FA-24/28/29(2), EI-10, PI/AR 568, SA;
 notified OI RI CP PI FA EI SA. OI asked to decode serial bit 21 + 8/9.
