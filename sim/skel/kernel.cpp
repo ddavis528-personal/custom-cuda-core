@@ -3973,9 +3973,9 @@ inline unsigned sfuSubop(const OpInfo *op) {
 /// k = CCV_SFU_LANES, taking an op on ccv_rcu_sfu_ops and answering pass p,
 /// lane k*g + p, on ccv_sfu_rcu_res at CCV_LAT_SFU - 1 + p after RCU took the
 /// issue: the lane's pipeline length less the lane, plus the SFU's extra.
-/// Each pass carries a result: the oracle's for an enabled lane, poison for
-/// a disabled one, which RCU writes from its own merge (the sfu sees no
-/// merge_data). No kill: its pipeline drains within RCU's kill drain.
+/// Each pass carries a result: the oracle's for an enabled lane, and for a
+/// disabled one its operand unchanged, which RCU sent as the old
+/// destination's element (RA 257). No kill: its pipeline drains within RCU's kill drain.
 class Sfu : public Stub {
 public:
   Sfu(int inst, Kernel &k) : Stub(inst, k), g_(kBlkInsts[inst].index) {}
@@ -4041,8 +4041,12 @@ private:
             k_.failHeld(at, m.tid, "sfu %u: seq %llu lane %u operand (R%u) %08x, oracle %08x", g_,
                         (unsigned long long)rc->seq, l, use->idx, got & em, use->v[l] & em);
         }
+        // An inactive lane's operand passes back unchanged (RA 257);
+        // sfu-poison-inactive sends poison for it instead.
+        const uint32_t opnd = uint32_t(m.payload.get(field(c.rcu_sfu, "sfu_operand").lsb + 32 * p, 32));
         Bits r = msgOf(c.sfu_rcu);
-        put(r, c.sfu_rcu, "sfu_result", on && d ? d->v[l] : 0xbad5f0u ^ l);
+        put(r, c.sfu_rcu, "sfu_result", on ? (d ? d->v[l] : 0u)
+                                       : k_.brk == "sfu-poison-inactive" ? 0xbad5f0u ^ l : opnd);
         q_.push_back({r, m.tid, now_ + pipe + p});
       }
     }
@@ -4403,15 +4407,20 @@ private:
     Alu a = lo.alu;
     a.merge_v.assign(kLanes, 0);
     const uint32_t olsb = field(c.rcu_lane, "operand").lsb;
+    // An inactive lane's operand is its old destination's element, right-
+    // aligned, which the sfu passes back unchanged (RA 257).
+    const unsigned dpos = a.emask ? unsigned(__builtin_ctz(a.emask)) / 8 : 0;
     for (unsigned g = 0; g != kSfus; ++g) {
       Bits o = msgOf(c.rcu_sfu);
       unsigned act = 0;
       for (unsigned p = 0; p != kSfuK; ++p) {
         const unsigned l = kSfuK * g + p;
         const Bits &lm = lo.lanes[l];
-        act |= (get(lm, c.rcu_lane, "sec_pred_bit") ? 1u : 0u) << p;
-        o.set(field(c.rcu_sfu, "sfu_operand").lsb + 32 * p, 32, lm.get(olsb, 32));
+        const bool on = get(lm, c.rcu_lane, "sec_pred_bit") != 0;
+        act |= (on ? 1u : 0u) << p;
         a.merge_v[l] = uint32_t(get(lm, c.rcu_lane, "merge_data"));
+        o.set(field(c.rcu_sfu, "sfu_operand").lsb + 32 * p, 32,
+              on ? lm.get(olsb, 32) : (a.merge_v[l] & a.emask) >> (8 * dpos));
       }
       put(o, c.rcu_sfu, "sfu_active", act);
       put(o, c.rcu_sfu, "sfu_subop", sfuSubop(a.op));
@@ -4456,8 +4465,19 @@ private:
       if (ms[g].tid != a.tid) k_.fail("rcu: sfu %u answered for another instruction", g);
       const unsigned l = kSfuK * g + p;
       const bool on = (a.active >> l) & 1u;
+      const uint32_t res = uint32_t(get(ms[g].payload, c.sfu_rcu, "sfu_result"));
+      if (!on) {
+        // RA 257: the sfu hands an inactive lane's operand, its old
+        // destination's element, back unchanged; RCU writes it with no merge.
+        const unsigned dpos = a.emask ? unsigned(__builtin_ctz(a.emask)) / 8 : 0;
+        const uint32_t sent = (a.merge_v[l] & a.emask) >> (8 * dpos);
+        if (res != sent)
+          k_.fail("rcu: sfu %u returned inactive lane %u's old destination as %08x for seq %llu, "
+                  "not the %08x RCU sent (RA 257)", g, l, res, (unsigned long long)uidSeq(a.tid), sent);
+        k_.hit("sfu_inactive_pass");
+      }
       if (a.op->gdst)
-        k_.gpr[a.pdst][l] = on ? uint32_t(get(ms[g].payload, c.sfu_rcu, "sfu_result")) : a.merge_v[l];
+        k_.gpr[a.pdst][l] = on ? res : a.merge_v[l];
     }
     if (++a.pass != kSfuK) return;
     const Alu done_a = a;
@@ -8789,6 +8809,35 @@ static std::unique_ptr<Block> makeRau(int inst, Kernel &k) {
   return std::make_unique<Rau>(inst, k);
 }
 
+/// FI's FET model (sim/fet/; FI-7 (3)) and EI's DEC model (sim/dec/; EI-7):
+/// CCV_FET_IMPL and CCV_DEC_IMPL select model or stub (the default), as
+/// CCV_RAU_IMPL does, until each passes M0. Weak until each block's files are
+/// in blocks.list (its implementer appends them): with none linked, =model
+/// stops the run rather than run the stub in its place.
+std::unique_ptr<Block> makeFetModel(int inst, Kernel &k) __attribute__((weak));
+std::unique_ptr<Block> makeDecModel(int inst, Kernel &k) __attribute__((weak));
+
+template <class StubT>
+static std::unique_ptr<Block> makeImpl(const char *var, const char *dir,
+                                       std::unique_ptr<Block> (*model)(int, Kernel &),
+                                       int inst, Kernel &k) {
+  const char *impl = std::getenv(var);
+  const std::string v = impl ? impl : "";
+  if (v == "model") {
+    if (!model) {
+      std::fprintf(stderr, "%s=model: no model is linked into this build "
+                           "(%s is not in sim/skel/blocks.list yet)\n", var, dir);
+      std::abort();
+    }
+    return model(inst, k);
+  }
+  if (!v.empty() && v != "stub") {
+    std::fprintf(stderr, "%s=%s: not stub or model\n", var, v.c_str());
+    std::abort();
+  }
+  return std::make_unique<StubT>(inst, k);
+}
+
 /// PI's PCA model (sim/pca/; PI-1, TI-749) is the default since it passed M0
 /// (PI-13, TI-774) and the skeleton's Sender honours COMB at rcu_pca_mig@rcu
 /// (RI-104); CCV_PCA_IMPL=stub selects the stub.
@@ -8808,8 +8857,8 @@ static std::unique_ptr<Block> makePca(int inst, Kernel &k) {
 std::unique_ptr<Block> makeKernelBlock(int inst, Kernel &k) {
   if (inst < 0) return std::make_unique<Testbench>(inst, k);
   switch (kBlkInsts[inst].type) {
-  case Blk::FET:  return std::make_unique<Fet>(inst, k);
-  case Blk::DEC:  return std::make_unique<Dec>(inst, k);
+  case Blk::FET:  return makeImpl<Fet>("CCV_FET_IMPL", "sim/fet/", makeFetModel, inst, k);
+  case Blk::DEC:  return makeImpl<Dec>("CCV_DEC_IMPL", "sim/dec/", makeDecModel, inst, k);
   case Blk::OOE:  return makeOoe(inst, k);          // ooe.cpp
   case Blk::RCU:  return makeRcu(inst, k);          // CCV_RCU_IMPL
   case Blk::LANE: return std::make_unique<Lane>(inst, k);
