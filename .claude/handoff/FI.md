@@ -52,14 +52,22 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 
 1. Merge `fi-slice1` and push through gate-push, then ring IN for
    run-tests.sh (IN-88).
-2. FI-7 (TI; FA (2)): wrong-path fetch against the stubs. Waiting on TI
-   for (1) the wrong-path identity class and (3) makeFet with
-   `CCV_FET_IMPL`, and on FA for (2) the interim hold (`CCV_FET_HOLD=1`,
-   `Cfg::hold_at_branch`). Once makeFet lands, append `sim/fet/*.cpp` to
-   blocks.list and run the kernels that never diverge with
-   `CCV_FET_IMPL=model` in both hosts (slice 1's gate, FI-4).
-3. FI-8 (FA): six readings the core runs as given in the row; change the
-   core if FA corrects any of them.
+2. FI-7: (2) approved as FET F15 (13) (FA rev 57; done in 76c1b32c8:
+   assertion, control hold-skip, bin hold_branch_cycles, the mode named).
+   The model becomes the default only after (1) lands and kernels pass with
+   CCV_FET_HOLD=0; then the mode is deleted. (3) TI's 376a36f14 (makeFet,
+   makeFetModel weak, CCV_FET_IMPL=stub|model) rides TI's next push: once
+   it is on a SWEEP or TI's branch, FI appends sim/fet/*.cpp to blocks.list
+   and runs the kernels that never diverge with CCV_FET_IMPL=model in both
+   hosts. (1) TI-860: TI builds the wrong-path class next (seq bit 63,
+   warp, wrong-path count; DEC decodes from kOpEnc). Then the wrapper
+   stamps that class past its cursor.
+3. FI-8 answered (F15 (14), FET tab rev 118; applied in 76c1b32c8): credits
+   counted at t, ckpt_free at t+1, an empty chwidth.multi is 1 slot,
+   predecode moves to TI's encOfWord/encField over kOpEnc when FA-24's
+   table lands (the oracle check stays as a test of it). Report
+   lb_half_lost if it is over 1% of I-cache reads on any kernel. Close
+   FI-7 (2), (3) and FI-8 in the FI tab.
 4. Slice 2 (divergence), after slice 1's gate.
 5. Waiting on others, nothing for FI to do:
    - FA-24 (TI): slots/fet_kind (59caf4841) and the kill bounds
@@ -74,5 +82,5 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 
 ## Register bookmarks
 
-FI 10, FA 54, IN 74, FET spec tab 113, TI 843, EI 1, SA 8. Other tabs not
+FI 10, FA 62, IN 74, FET spec tab 118, TI 849, EI 1, SA 8. Other tabs not
 yet read since a bookmark.
