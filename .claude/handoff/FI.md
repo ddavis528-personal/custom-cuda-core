@@ -92,6 +92,11 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
    fault, so that stop would be the oracle deciding. Closed: FA adopted
    (a) as F15 (16) (spec-answers 16); FET unchanged; F13's credit check
    (slice 3) holds at the kill's notice.
+2c. FI-11 (FI tab rev 18, rung FA): TI-864 (23f4cc050, ti-fa24's push)
+   sends refused wrong words on as F-ILLEGAL uops with normal credits,
+   which differs from F15 (16)'s drop. FA to pick; if TI-864's form, F13
+   needs no kill-notice allowance and the default may become
+   CCV_FET_HOLD=0 once ti-fa24 lands and the kernels pass with it.
 3. FI-8 answered (F15 (14), FET tab rev 118; applied in 76c1b32c8): credits
    counted at t, ckpt_free at t+1, an empty chwidth.multi is 1 slot,
    predecode moves to TI's encOfWord/encField over kOpEnc when FA-24's
@@ -112,5 +117,5 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 
 ## Register bookmarks
 
-FI 17, FA 76, FET spec tab 121, IN 74, TI 852, EI 1, SA 8. Other tabs not
+FI 18, FA 76, FET spec tab 121, IN 74, TI 853, EI 1, SA 8. Other tabs not
 yet read since a bookmark.
