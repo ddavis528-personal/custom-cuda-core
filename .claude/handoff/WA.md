@@ -34,13 +34,18 @@ Branch `ccr-564baaef-1wyjsz` in both repos. AR's seed is in git history
 ## Bookmarks (tab revs read)
 See the last lines of WA/history.md or the newest sweep line below.
 DA 145, AR 524, OA 663, IS 217,  OI 576, CP 169, RA 214, RI 153, MA 552, MI 221,
-DI 275, Conv 24, WA 196, WI 141, PI 74, SW 31, IN 37, TI 820 (12-16). RAU tab 189, PCA tab 98.
-Last WA responses row m8yvbw8rqgz.463745 (rev 196, re:WI-81; append rows with insert side end on table m8yvbw8rqgz.877, as blocks); last opens row WA-38 = m8yvbw8rqgz.454443
+DI 275, Conv 24, WA 197, WI 141, PI 74, SW 31, IN 37, TI 820, FA 2 (12-17). RAU tab 189, PCA tab 98.
+Last WA responses row m8yvbw8rqgz.464544 (rev 197, re:FA-3; append rows with insert side end on table m8yvbw8rqgz.877, as blocks); last opens row WA-38 = m8yvbw8rqgz.454443
 (rev 181). SWEEP-8 source 86671343e merged (27211b579). Friday pings: next 12-18
 (notice.py ping, then check pongs).
 
 ## Open work, most urgent first
 00. Threads (12-16), waiting on others:
+   - FA-3 (WA 197, notice sent): FA is the new FET architect (session_01QPk2jxMKvAaEL9GZtTCYRW, tab
+     f114ad24-72d4), not yet in WA's roster copy (send by session id). Ruled: PF-57 ends at fet_launch
+     landing; a FET prefetch hint (PC, ASID) needs FA's cold-launch figure, channel/fields, kill and
+     no-launch behaviour, ITLB-port use, then a TI row WA supports. No restore fetch-start term after
+     ccv_pca_fet_mig. AR 480/484/489-493 unchanged. Add FA to Friday pings once in the roster.
    - WI-81 (WA 196, notice sent): rau_ctx not gate-clean (check-ngd 24.0 f2f; NGD-3 kv 21.3, kend/kwait 19.9,
      gth 14.5, adm_g 12.4; NGD-7 16 output regs late, rf worst cst_q 19.4 vs 14; check-cg 371 findings).
      Ruled: (a) rf narrow kept copy (not-free flag + km + ekev), equivalence assertion + mutation, same
