@@ -9,7 +9,7 @@ points at the spec rather than restating it. Where the two disagree, the
 spec wins; raise the disagreement as a row.
 
 **Status.** The LANE tab of the per-block specs
-(https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35, tab LANE) is at rev 54.
+(https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35, tab LANE) is at rev 55.
 It is at model depth except for the three items in section 7 that are
 marked *open*. It carries:
 
@@ -21,13 +21,18 @@ marked *open*. It carries:
   exact dp2 (AR 551, AR 555, AR 557, RA 247-254) and the SFU issue rule (OA 693,
   RA 249, RA 253);
 - the sfu block at model depth (rev 54: RA 249, RA 256-258, RI-111, RI-112,
-  TI-857, OI-422), its own section in the tab.
+  TI-857, OI-422), its own section in the tab;
+- LAT\_LANE 7 re-vetted (rev 55, RA 260): Daniel (through MA on OI-428)
+  keeps LAT\_LANE 7 until the spec shows the cycle is needed. On paper 7
+  fits once the front end moves into the payload cycle A+2. That needs
+  Daniel's ruling on the lane's receive end, and the LAT 8 row is held.
 
 Daniel has created LI (DA tab rev 154) and asked RA for this handoff. His
 standing rulings for the work: LI starts only once the tab cleanly enables
 a cycle-accurate model (RA 218); LANE 7 and SFU 12 were starting latency
 targets to be sanity-checked as the microarchitecture is defined (DA tab rev
-152), and the check has made LANE 8 required (RA 230) while SFU 12 holds;
+152): SFU 12 holds, and LANE 7 stands pending RA 260 (RA 230's LAT 8 is
+held);
 area is estimated at 3x a flop's area per bit against an array's, while the
 choice between flops and an array stays with the bit-count thresholds
 (DA tab rev 153).
@@ -85,7 +90,7 @@ code, until they exist.
 | What | Where |
 |---|---|
 | Ports, fields, widths | [`schema/interfaces.json`](../schema/interfaces.json); [`payload-spec.md`](payload-spec.md): `ccv_rcu_lane_ops` (344 bits per lane), `ccv_lane_rcu_res` (73 today; 40 once RA 245 lands: `result` 32, `sec_valid` 4, `sec_pred_out` 4). The sfu block's `ccv_rcu_sfu_ops` and `ccv_sfu_rcu_res` (RA 242-244), applied by TI (TI-850); `sfu_result` is right-aligned at the destination's width (RA 258) |
-| Sizes and latencies | [`params/ccv_params.json`](../params/ccv_params.json): `CCV_LAT_LANE` (7; 8 is required, see section 7), `CCV_LAT_SFU` (12, pass 0's), `CCV_SFU_LANES` (k), `CCV_LAT_SFU_LAST` (12 + k − 1), `CCV_LAT_LANE_BYP` (4), `CCV_LAT_RCU_KILL_DRAIN` (15) |
+| Sizes and latencies | [`params/ccv_params.json`](../params/ccv_params.json): `CCV_LAT_LANE` (7; RA 260, see section 7), `CCV_LAT_SFU` (12, pass 0's), `CCV_SFU_LANES` (k), `CCV_LAT_SFU_LAST` (12 + k − 1), `CCV_LAT_LANE_BYP` (4), `CCV_LAT_RCU_KILL_DRAIN` (15) |
 | Opcodes | [`params/ops.json`](../params/ops.json) and the generated `ccv_op_attr(opcode)`. The lane's decode reads it (RI-21 (4)) |
 | **The LANE spec** | the LANE tab (link above). The live doc wins ([`design-snapshots/lane-spec.md`](design-snapshots/lane-spec.md), rev 52) |
 | RCU's side: capture, bypass history, write-back, done slots | *CCV RCU Architecture*, tab Lane and memory paths ([`design-snapshots/rcu-arch-lane-memory.md`](design-snapshots/rcu-arch-lane-memory.md)). The write mask is `secmask(new dst width, dst_pos)` (RA 236) |
@@ -131,10 +136,14 @@ code, until they exist.
     sim/sfu, which lands with LI's first test commit (IN-90).
 - **RTL: none yet.** RA's Phase 2 gives the module partition and port
   budgets. Three things will bind first:
-  - **E1 and E2:** the shared 32×32 Booth array's tree, cut after its first
-    4:2 level. E1 is about 25 NGD and has no slack.
-  - **The 96-bit FP back-end:** add and LZA in E3, then normalise, round,
-    saturate and merge in E4.
+  - **E1:** at LAT 7 (RA 260), Booth select and three 4:2 levels of the
+    shared 32×32 array's tree, about 24 NGD with no slack, after the front
+    end (bypass, swizzle, extension, Booth recode) has moved into A+2.
+    dp2's Pb shift there is about 26 and is the second risk.
+  - **The 96-bit FP back-end:** LZA and normalise-before-add on the
+    carry-save in E2, then a compound add-round, specials and merge in E3.
+    At LAT 8 (if Daniel declines RA 260) it is add and LZA in E3, then
+    normalise, round, saturate and merge in E4.
   - **The result flop's two copies,** port and forward ages, each
     `(* keep *)`.
 
@@ -266,8 +275,8 @@ Never weaken a control to get green.
 
 | Item | Owner | Row | Default | Meanwhile |
 |---|---|---|---|---|
-| *Open:* `CCV_LAT_LANE` 8. Neither datapath variant fits 7 | OI prices it (S1, cm32, cm128); Daniel decides if it costs over 0.2% | RA 230, RA 239, OA 685, AR 548 | 7 in the parameters | the model reads the parameter |
-| *Open:* `CCV_SFU_LANES` k: 4 provisionally (RA 256), 2 if OI's rerun of sfu4 and sfu8 loses 5% or more against k = 1 | OI reruns on its fix (OI-422); TI applies | RA 239-246, RA 249, RA 256, AR 550, OA 693, TI-853 | k = 1 in the parameters | the sfu model reads the parameter |
+| *Open:* `CCV_LAT_LANE` 7 or 8. LAT 8 costs S1 +0.84% and cm32 +2.06% (OI-428). Daniel keeps 7 pending vetting; RA 260 fits 7 with the front end in A+2 | Daniel rules on RA 260's receive end; AR reviews | RA 230, RA 260, OI-428, OA 685, AR 548 | 7 in the parameters | the model reads the parameter |
+| `CCV_SFU_LANES` k = 4: decided. On OI's rerun, sfu4 is -0.36% and sfu8 +2.42% against k = 1, both under RA 256's 5% (OI-429) | TI sets it in the parameters (RA 261) | RA 239-246, RA 249, RA 256, RA 261, AR 550, OA 693, TI-853, OI-429 | k = 1 until TI applies RA 261 | the sfu model reads the parameter |
 | *Open:* the area target, 1.65M GE and 52k flops for 32 lanes | Daniel | AR 548 (Q4) | a reference figure | report the model's structure counts |
 | ccv-sim's dp2.bf16 fixed to O-44, and the pin that carries it | CP, then TI | IS-30, AR 551, RA 247-248 | the pinned ccv-sim, wrong under cancellation | write the dp2 kernels with exact expected values |
 | RCU's write mask `secmask(new dst width, dst_pos)` in the model, and the mixed-width kernel | RI | RA 236 | the footprint, which is wrong for narrowing ops | the O-38 assert in the lane |

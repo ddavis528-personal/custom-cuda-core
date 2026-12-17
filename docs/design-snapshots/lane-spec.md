@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=LANE rev=54 exported=2026-12-17 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *LANE*, at revision 54 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=LANE rev=55 exported=2026-12-17 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *LANE*, at revision 55 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # LANE — execution lane
 
@@ -120,6 +120,30 @@ First pass, RA. A lane holds no register file (AR 536): its state is the lead-fi
 | **×32** | **2.0M** | **54k** | **1.44M** | **45k** |
 
 NGD per stage, E1/E2/E3/E4: (i) is 19/26/20/19 and (ii) is 21/28/22/21. The 32×32 tree sets E2 in both variants, and partitioning adds about 2 NGD per stage in (ii). E1+E2 is 45 in (i) and 49 in (ii), within 2×25, so the E1/E2 cut falls inside the tree, after the first 4:2 level: about 100 flops in (i) and 200 in (ii), already counted above. E3 and E4 fit in both. **Neither variant fits LAT\_LANE 7.** The FP32 FMA’s add-to-merge is about 35 NGD after E2 in (i), and about 92 NGD across three stages against 75 in (ii). Both fit LAT\_LANE 8 (RA 230), and (ii) fits with about 1 NGD of slack in E1/E2. Without the SFU, (ii) is 39% smaller than (i). RA takes (ii).
+
+**LAT\_LANE 7, re-vetted (RA 260; Daniel, through MA on OI-428: LAT\_LANE stays 7 until the spec shows the cycle is needed).** The paragraph above and RA 230 were conservative in two ways. They gave the lane only E1 to E3, 75 NGD, and treated A+2 as wire. They also took the back-end as add, then normalise, then round. Re-derived on paper (ngd.genlib units, fanout terms in, ±30%), variant (ii) fits 7:
+
+- **A+2, the payload cycle: about 14 of 22.** RCU’s `lop_*_a1` flops drive `rcu_lane_ops` straight, so after about 2 NGD of wire the lane has about 22 NGD before its capture flop. Today it spends none of it. The front end moves there:
+  - the `operand_byp` mux (2.5, plus 1.4 for the select’s fanout);
+  - the swizzle (2.6 + 1.4);
+  - extension and unpack (2);
+  - Booth recode (3);
+  - the exponent difference, in parallel.
+
+  Forwarding keeps its ages. A dependant at BYP 4 reaches this mux at A\_p+6, while the producer’s result flop drives the port. Age 4 reads the result flop and age 5 one age flop, so a lane holds 32 fewer flops. The capture register holds the recoded multiplier, about 20 more flops a lane. The lead flops (A+2) gate it, so CG-5 holds.
+- **E1 (A+3): about 24.** Booth select with its fanout (4.9), the partition kill (1), and three 4:2 levels, 17 → 9 → 5 → 3 rows (18). The cut holds 3 rows, about the 200 flops of today’s E1/E2 cut.
+- **E2 (A+4): about 23.** The last 3:2 and the addend’s 3:2 come first (4.8); the addend aligns beside the tree, off the path. Then the LZA on the carry-save pair (about 14), and the normalising shift of both vectors, started from the LZA’s leading count bits (normalise-before-add, Lang and Bruguera; about 4 past the LZA).
+- **E3 (A+5): about 22.** A compound adder gives sum and sum+1 at the round position (about 15 for 50 bits). Then the round select (2.5), the exponent adjust and specials (2.5), and the merge with `merge_data` and `sec_pred_out` (2).
+- **The result flop still drives the port at 0 NGD,** so RCU’s 10.4 in-side is untouched. The lane’s out-side 12 stays as reserve: the merge and the specials can move there if E3 grows.
+- **The integer multiply** is the tree in E1 and its 64-bit add in E2 (about 20). It fits.
+
+Risks, to measure first: E1 has no slack. dp2 (RA 247) must be re-placed: Pb’s radix-4 shift (9) after its 16×16 tap now lands in E1 at about 17 + 9 = 26. The fallbacks are to start Pb’s shift from the 11×11 tap earlier, or to give dp2’s 4:2 a place in E2 ahead of the LZA.
+
+Cost: the carry-save normaliser and the compound adder are about +2.2k GE a lane, about +70k for 32 (+5% on 1.44M, ±30%).
+
+What it needs is Daniel’s ruling (RA 260). The lane’s receive end of the payload has logic before its capture flop, which is not a clean boundary flop. DA 114 allows such an end only for IPC, and only where the module rules hold without the receiver flop. This one buys back LAT 8’s +0.84% on S1 and +2.06% on cm32. The lane’s in-side on the payload would be budgeted at about 22 in its ngd.json (RCU’s out-side 0, plus wire).
+
+Without it, the FMA is about 83 NGD across E1 to E3, or about 79 with the merge and specials moved to the out-side: over 75 either way, and LAT 8 stands. If the plan is approved, LAT\_LANE stays 7, RA 230’s LAT 8 row is withdrawn, and LI measures E1 and dp2 first.
 
 **Fixed in this pass.** The integer 32-bit multiply is one pass of the whole 32×32 array. AR 546 described four INT8 slices chaining an add to 32 bits, which covers neither mul.lo’s ten slice products nor mul.hi.s/u's sixteen. dp4.s8 sums the four 8×8 slice products and the 32-bit addend in the array’s tree, and wraps at 32 bits. The FP dp4’s exact sum is fixed point: E4M3 products span 2^-18 to 2^18, giving 39 bits with sign and carry; E5M2 products span 2^-32 to 2^32, giving 67 bits. That sum enters the back-end in the product’s place, against the FP32 accumulator, and is rounded once. This is why the back-end is 96 bits (67 + 24 + 3, about +1k GE and +1 NGD over the FMA’s 74). dp2 (BF16, F16) is exact under O-44 (AR 551, RA 247); its design is below, under Decided in round 5. Operand isolation: every unit’s input flops (in (i)), and each section of the array and back-end (in (ii)), load only when decode selects that class and the section’s section\_en and sec\_pred\_bit are set. Otherwise they hold, so an idle unit does not toggle. These are capture groups under the clock-gating rules.
 
