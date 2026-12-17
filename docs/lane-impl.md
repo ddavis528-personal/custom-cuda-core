@@ -119,13 +119,16 @@ code, until they exist.
 - **The kernels:** where TI's kernel tree puts them, with each control
   named in `check-kernel.sh` (TI matches each control to its failure
   message).
-- **The model:** sim/lane/, behind a `makeLane` hook in
-  `sim/skel/kernel.cpp` that TI adds, as `makeRcu` and `makePca` were added.
-  - `CCV_LANE_IMPL=stub` keeps the stub selectable in both hosts, and the
-    stub stays the default until the model passes M0.
-  - The model is listed in `sim/skel/blocks.list`.
+- **The model:** sim/lane/, behind the `makeLane` hook in
+  `sim/skel/kernel.cpp`, which TI added as `makeRcu` and `makePca` were
+  added (TI-870, with `makeSfu` and CLAUDE.md's start line for LI).
+  - `CCV_LANE_IMPL=stub` (and `CCV_SFU_IMPL=stub`) keeps the stub selectable
+    in both hosts. The hooks resolve weak model symbols, and the stub stays
+    the default until the model passes M0.
+  - LI appends its own files to `sim/skel/blocks.list` (TI-870).
   - IN maps sim/lane/ and sim/sfu/ in `tools/gate-scope.py`.
-  - Unit tests run in a `check-lane-unit` job, which IN adds.
+  - Unit tests run in IN's `lane_unit` gate section for sim/lane and
+    sim/sfu, which lands with LI's first test commit (IN-90).
 - **RTL: none yet.** RA's Phase 2 gives the module partition and port
   budgets. Three things will bind first:
   - **E1 and E2:** the shared 32×32 Booth array's tree, cut after its first
@@ -269,7 +272,7 @@ Never weaken a control to get green.
 | ccv-sim's dp2.bf16 fixed to O-44, and the pin that carries it | CP, then TI | IS-30, AR 551, RA 247-248 | the pinned ccv-sim, wrong under cancellation | write the dp2 kernels with exact expected values |
 | RCU's write mask `secmask(new dst width, dst_pos)` in the model, and the mixed-width kernel | RI | RA 236 | the footprint, which is wrong for narrowing ops | the O-38 assert in the lane |
 | `ccv_op_attr` attributes the lane decodes (function, format), the missing opcodes (sqrt, ex2, lg2, sin, cos, the cvt variants) and the stale parameter docs | TI | RA rows in TI-842's format, raised once the open items close | — | decode from the opcode name |
-| The `makeLane` and `makeSfu` hooks, blocks.list, gate-scope.py, `check-lane-unit`, and CLAUDE.md's start line for LI | TI; IN for gate-scope.py and the job | RA 259 | — | unit tests |
+| The `makeLane` and `makeSfu` hooks and CLAUDE.md's start line for LI (done, TI-870); gate-scope.py and the `lane_unit` section (IN-90, with LI's first test commit); blocks.list entries | TI; IN; LI | RA 259 | — | unit tests |
 | RA's Phase 2 (module partition, NGD budgets) | RA | — | — | the model |
 
 ## 8. Getting the session set up (first hour)
