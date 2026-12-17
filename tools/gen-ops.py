@@ -235,7 +235,7 @@ def isa_db():
     return json.load(open(path))
 
 
-def record_enc(db, rec, where):
+def record_enc(db, rec, where, opnds=True):
     v = db.get(rec)
     if not isinstance(v, dict) or "CCVInst" not in v.get("!superclasses", []):
         raise Refused("%s: isa %s is not an instruction record in the pinned "
@@ -271,7 +271,48 @@ def record_enc(db, rec, where):
                           "position (%s)" % (where, rec, var, idx))
         fm.append((var, sum(1 << p for p, _ in fields[var])))
     return {"rec": rec, "bytes": size, "format": fmt[0], "mask": mask, "value": value,
-            "fields": fm}
+            "fields": fm, "opnds": operands(v, rec, where, [x for x, _ in fm]) if opnds else []}
+
+
+# An operand's kind, by its TableGen operand type (EI-10 (1)): the C++ names
+# kOpnd*, in this order. Signed: simm*, brtarget* and calltarget*.
+OPND_KINDS = ["Gpr", "Pred", "Pqual", "Psrc", "Pmask4", "Imm", "BrTarget", "CallTarget", "SrdSel"]
+
+
+def opnd_kind(t):
+    for pat, k, sign in ((r"GPR(16)?$", "Gpr", False), (r"PR$", "Pred", False),
+                         (r"pqual$", "Pqual", False), (r"psrc$", "Psrc", False),
+                         (r"pmask4$", "Pmask4", False), (r"simm\d+$", "Imm", True),
+                         (r"uimm\d+$", "Imm", False), (r"brtarget\d+$", "BrTarget", True),
+                         (r"calltarget\d+$", "CallTarget", True), (r"srdsel$", "SrdSel", False)):
+        if re.match(pat, t):
+            return k, sign
+    return None, None
+
+
+def operands(v, rec, where, fields):
+    """A record's operands in its operand order, outs then ins (EI-10 (1)):
+    name, the encoding field that holds it (a tied input's is its tie's,
+    "$rd = $rd_in"), kind, written or read, and signed."""
+    ties = {}
+    for c in (v.get("Constraints") or "").split(","):
+        m = re.match(r"\s*\$(\w+)\s*=\s*\$(\w+)\s*$", c)
+        if m:
+            ties[m.group(2)] = m.group(1)
+        elif c.strip() and not c.strip().startswith("@earlyclobber"):
+            raise Refused("%s: isa %s has a constraint %r gen-ops does not read" % (where, rec, c))
+    out = []
+    for lst, w in (("OutOperandList", True), ("InOperandList", False)):
+        for t, n in v[lst]["args"]:
+            k, sign = opnd_kind(t["def"])
+            if k is None:
+                raise Refused("%s: isa %s's operand %s is a %s, a type gen-ops has no kind for"
+                              % (where, rec, n, t["def"]))
+            f = ties.get(n, n)
+            if f not in fields:
+                raise Refused("%s: isa %s's operand %s sits in no encoding field" % (where, rec, n))
+            out.append({"name": n, "field": f, "kind": k, "out": w, "sign": sign, "tied": n in ties})
+    return out
 
 
 def pext(word, mask):
@@ -342,7 +383,7 @@ def unclaimed(db, encs):
         if (not isinstance(v, dict) or "CCVInst" not in v.get("!superclasses", []) or
                 v.get("isPseudo") or rec in claimed):
             continue
-        u = record_enc(db, rec, "CCV.json's unclaimed record %s" % rec)
+        u = record_enc(db, rec, "CCV.json's unclaimed record %s" % rec, opnds=False)
         (alias if any(overlap(u, e) for e in encs) else un).append(u)
     return un, alias
 
@@ -431,6 +472,7 @@ def formats(encs):
 
 def gen_h_enc(encs):
     nf = max(len(e["fields"]) for e in encs)
+    no = max(len(e["opnds"]) for e in encs)
     L = ["",
          "// kOpEnc[]: each opcode's encoding (TI-855), derived by tools/gen-ops.py",
          "// from the pinned compiler's TableGen records (CCV.json): one entry per",
@@ -439,16 +481,26 @@ def gen_h_enc(encs):
          "// word bits that hold it, its bit 0 lowest. No two entries match one word.",
          "struct OpEncField { const char *var; uint64_t mask; };",
          "inline constexpr unsigned kOpEncFieldsMax = %d;" % nf,
+         "// An operand's role (EI-10 (1)), from the record's operand lists, outs",
+         "// then ins: its name, the field that holds it (a tied input's is its",
+         "// tie's: $rd = $rd_in), kind, written or read, signed, tied.",
+         "enum OpndKind : uint8_t { %s };" % ", ".join("kOpnd%s" % k for k in OPND_KINDS),
+         "struct OpEncOpnd { const char *name, *field; OpndKind kind; bool out, sign, tied; };",
+         "inline constexpr unsigned kOpEncOpndsMax = %d;" % no,
          "struct OpEnc {",
          "  unsigned opcode; const char *rec, *format; unsigned bytes;",
          "  uint64_t mask, value; unsigned nfields; OpEncField fields[kOpEncFieldsMax];",
+         "  unsigned nopnds; OpEncOpnd opnds[kOpEncOpndsMax];",
          "};",
          "inline constexpr OpEnc kOpEnc[] = {"]
     for e in encs:
         f = ", ".join('{"%s", 0x%012xull}' % (v, m) for v, m in e["fields"])
-        L.append('  {%d, "%s", "%s", %d, 0x%012xull, 0x%012xull, %d, {%s}},'
+        o = ", ".join('{"%s", "%s", kOpnd%s, %s, %s, %s}'
+                      % (x["name"], x["field"], x["kind"], str(x["out"]).lower(),
+                         str(x["sign"]).lower(), str(x["tied"]).lower()) for x in e["opnds"])
+        L.append('  {%d, "%s", "%s", %d, 0x%012xull, 0x%012xull, %d, {%s}, %d, {%s}},'
                  % (e["opcode"], e["rec"], e["format"], e["bytes"], e["mask"], e["value"],
-                    len(e["fields"]), f))
+                    len(e["fields"]), f, len(e["opnds"]), o))
     L += ["};",
           "/// The entry whose fixed bits a fetched word (its first byte lowest)",
           "/// matches, or nullptr; bits past the instruction's length are ignored.",
@@ -849,6 +901,9 @@ ENC_PROBE_CPP = r"""
                 (unsigned long long)e.mask, (unsigned long long)e.value, e.nfields);
     for (unsigned i = 0; i != e.nfields; ++i)
       std::printf(" %s %llu", e.fields[i].var, (unsigned long long)e.fields[i].mask);
+    for (unsigned i = 0; i != e.nopnds; ++i)
+      std::printf(" %s %s %u %d %d %d", e.opnds[i].name, e.opnds[i].field, unsigned(e.opnds[i].kind),
+                  int(e.opnds[i].out), int(e.opnds[i].sign), int(e.opnds[i].tied));
     std::printf("\n");
   }
 """
@@ -990,6 +1045,9 @@ def crosscheck(d):
                 str(e["value"]), str(len(e["fields"]))]
         for v, m in e["fields"]:
             want += [v, str(m)]
+        for x in e["opnds"]:
+            want += [x["name"], x["field"], str(OPND_KINDS.index(x["kind"])), str(int(x["out"])),
+                     str(int(x["sign"])), str(int(x["tied"]))]
         if t != want:
             bad.append("encoding %s (%s): C++ %s, the source %s" % (e["key"], e["rec"], t, want))
     for e in encs:
