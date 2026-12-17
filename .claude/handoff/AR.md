@@ -95,6 +95,12 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   pred_we 0; OI asserts it. Nothing owed.
   TI-844 (TI rev 833) ruled AR 547 (5)-(6) as recommended: OOE COUNTER
   replica, config at idle; imm_kind 7 = clock; uop_class column applied.
+- RA round 5 (RA-238, RA rev 225; LANE tab rev 44) answered by AR 548
+  (.894795, rev 558), RA and IS notified: shared-array variant (ii) at
+  45k GE/lane, 1.44M x32, needs LAT_LANE 8 (OA's S1 price decides; over
+  0.2% to Daniel). dp2.bf16 = ccv-sim's 128-bit window, IS to make it
+  normative. SFU (38% of lane) sharing 1:2 / 1:4 being priced by RA.
+  ASKED Daniel: LANE area target 1.65M GE / 52k flops; create LI.
 
 ## Open work, most urgent first
 0. **LANE to RA, SYU to SA (Daniel 12-17, DA row .153545).** AR wrote
