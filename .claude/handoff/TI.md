@@ -18,12 +18,18 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   SWEEP-n source before pushing.
 
 ## Runs in flight
-none. Last push: eca85782f (SCOPED PASS, 2026-12-17): PF-66 host irq
-(CSR map rev 3, host_irq pin, CRU stub irq), cr_src split withdrawn (re
-WI-80; THR_OUT parameter later, once WI's kv_ca01h margin arrives via a
-SWEEP and a parent reads thr_q), check-kernel occmo3_declined on lnorm1
-(RI-107), CLAUDE.md FA line. RI told it can push its CSR work.
-Backups: gate-scratch/TI-main; gate-scratch/TI stays at c0cbe0967.
+- ti-fa24 (/home/user/ti-fa24) gate-push rerun on 374152cbd:
+  job-gate-push-20261217-214035-12934.log. The first run failed only
+  because miu_rec_80's check-ngd ABC was OOM-killed (TI-882 to IN). Last
+  push was 849abef67. On PASS: ring FI (CCV_FET_HOLD), EI and RI; then
+  merge gate-scratch/TI-wait 6405250af (SWEEP-12 + kinds 4/5 fix) with
+  the main checkout's 556f041d9 (CRU twake) and 6dd69656b (FAIR_N doc)
+  and gate; then ti-ops (SFU batch, gate-scratch/TI-sfu2; ring OI,
+  OI-431); then ti-rs (ti-pca, gate-scratch/TI-pca; PI-32); then pin to
+  7596190+ (SA, CP-115).
+- FET merges (TI-881, FA F15 (19)/(20)): per-lane record cursor, uop tid
+  PC+mask, per-lane order_ok, fet_group_dependent bin; after the above.
+- Register: TI tab's last row is TI-882 at rev 870.
 
 ## Next, in order (session task list mirrors this)
 1. CLAUDE.md start lines: LANE (RA, docs/lane-arch.md) and SYU (SA,
