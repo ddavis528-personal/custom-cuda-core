@@ -664,6 +664,10 @@ struct Config {
   /// bar_pend's control: a full pending register is overwritten at retire
   /// (no stop), so a report is lost.
   bool inject_bar_pend_overwrite = false;
+  /// OA 700's control: retire sends a barrier report with no ccv_ooe_syu_bar
+  /// credit, queueing it in OOE, and the drained/exit/kill hold ignores that
+  /// queue, so a credit-starved SYU lets drained pass the warp's report.
+  bool inject_bar_credit_skip = false;
   /// ckpt_free_lag's control: a redirect or a due squash leaves a younger
   /// branch's held free in place, so it lands after the checkpoint died (V-46).
   bool inject_free_held_kept = false;
@@ -1757,6 +1761,9 @@ public:
   void kill(uint32_t warp_mask, unsigned epoch);
   /// OA 520: the block sent the first-fault register's record to CRU.
   void faultSent() { fault_reg_ = false; }
+  /// OA 700: ccv_ooe_syu_bar's credits as the cycle starts; retire sends a
+  /// barrier report only with one in hand (unlimited until a host sets it).
+  void barCredits(unsigned n) { bar_credit_in_ = n; }
   bool faultHeld() const { return fault_reg_; }
 
   /// One clock.
@@ -2692,6 +2699,12 @@ private:
   uint8_t cell(unsigned i, unsigned j) const { return cell_[i * n_ + j]; }
   uint64_t next_age_ = 0;
   unsigned rr_rename_ = 0, rr_select_ = 0, rr_bar_ = 0;
+  unsigned bar_credit_in_ = ~0u, bar_credit_ = ~0u;   ///< OA 700: the channel's credits, and this cycle's left
+  std::deque<unsigned> bar_deferred_;   ///< rob_retire_lag: reports picked, out next cycle
+  std::deque<Bar> bar_unsent_;   ///< inject_bar_credit_skip only: reports retired with no credit
+  /// OA 700/701: warp w has a barrier report retired and not yet on ccv_ooe_syu_bar.
+  bool barUnsent(unsigned w) const;
+  void checkBarSent(unsigned w, const char *what);
 
   // producers of each physical register still in the RS (up to two: a
   // masked load and its copy), and whether its value has landed

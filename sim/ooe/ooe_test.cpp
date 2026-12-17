@@ -3793,6 +3793,44 @@ void testJumpTaken() {
   EXPECT(caught, "a jump retired as sequential should fail the jump-target check (OA 688)");
 }
 
+/// OA 700/701/703: ccv_ooe_syu_bar's credits. SYU holds them for 200
+/// cycles while the warp's exit retires: retire stops at the exit's report
+/// (stall.bar_credit, and per slot), OOE queues none, and exited waits for
+/// the report to leave. The control queues the report with no credit and
+/// skips the hold, so exited passes it: the assertion at exited must fire.
+void testBarCredit() {
+  bool caught = false;
+  for (const bool control : {false, true}) {
+    g_test = control ? "bar credit (control: bar-credit-skip)" : "bar credit hold (OA 700)";
+    Config c = baseConfig();
+    c.inject_bar_credit_skip = control;
+    Env e(c, 1);
+    std::vector<Op> p;
+    for (unsigned i = 0; i != 3; ++i) { Op a; a.k = kLane; a.dst = i; a.nsrc = 1; p.push_back(a); }
+    Op x; x.k = kExit; p.push_back(x);
+    e.launch(0, 0, p);
+    e.core.barCredits(0);
+    while (!e.done() && e.t < 200) e.step();
+    e.core.barCredits(1);
+    if (control) {
+      while (e.t < 300) e.step();   // past the exit, to its exited
+      for (const std::string &m : e.errors) caught = caught || m.find("OA 700") != std::string::npos;
+      continue;
+    }
+    e.finish(20000);
+    for (const std::string &m : e.errors) EXPECT(false, "%s", m.c_str());
+    EXPECT(e.core.counters["stall.bar_credit"] > 0, "no credit stall with SYU's credits held");
+    EXPECT(e.core.counters["stall.bar_credit.s0"] == e.core.counters["stall.bar_credit"],
+           "per-slot stall %llu, total %llu", (unsigned long long)e.core.counters["stall.bar_credit.s0"],
+           (unsigned long long)e.core.counters["stall.bar_credit"]);
+    EXPECT(e.core.counters["bar.report.exit"] == 1, "%llu exit reports, 1 expected",
+           (unsigned long long)e.core.counters["bar.report.exit"]);
+  }
+  std::printf("  %-24s %s\n", "control bar-credit-skip", caught ? "caught" : "MISSED");
+  g_test = "bar credit (control: bar-credit-skip)";
+  EXPECT(caught, "an exited sent past an unsent barrier report should fail the OA 700 check");
+}
+
 void testDiscardTail() {
   discardTail(false);
   const bool held = discardTail(true);
@@ -8908,6 +8946,7 @@ int main(int argc, char **argv) {
   testKillNoticeFirst();
   testSfuInterval();
   testJumpTaken();
+  testBarCredit();
   testParkedLayout();
   testFinalExit();
   testCtaSlot();

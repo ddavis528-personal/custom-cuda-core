@@ -262,6 +262,8 @@ Core::Core(const Config &cfg) : cfg_(cfg) {
   ret_pend_.clear();
   free_defer_.clear();
   ret_defer_.clear();
+  bar_deferred_.clear();
+  bar_unsent_.clear();
   squash_at_.clear();
   squash_held_.clear();
   name_free_.clear();
@@ -513,6 +515,19 @@ void Core::kill(uint32_t mask, unsigned epoch) {
 }
 
 // ---- the clock --------------------------------------------------------------------------
+
+bool Core::barUnsent(unsigned w) const {
+  const int si = slotOf(w);
+  if (si >= 0 && slot_[si].bar_pv) return true;
+  if (std::find(bar_deferred_.begin(), bar_deferred_.end(), w) != bar_deferred_.end()) return true;
+  return std::any_of(bar_unsent_.begin(), bar_unsent_.end(), [&](const Bar &b) { return b.warp == w; });
+}
+
+// OA 700/701: no drained (refused included), exited or kill ack for a warp
+// leaves OOE while a barrier report of that warp has not.
+void Core::checkBarSent(unsigned w, const char *what) {
+  if (barUnsent(w)) err("OA 700: warp %u's %s leaves with a barrier report not yet sent", w, what);
+}
 
 void Core::cycle(uint64_t now) {
   now_ = now;
@@ -3514,9 +3529,17 @@ void Core::control() {
     if (cfg_.ath_obs_lag && atomAtHead(unsigned(si)) && !((s.ath_hist >> std::min(cfg_.ath_obs_lag, 63u)) & 1u))
       err("OI-354: demote of warp %u passes the slot with its atomic started under %u cycle(s) ago (demote_atomic_race)",
           w, cfg_.ath_obs_lag);
+    if (s.exit_retired && !cfg_.inject_no_refuse && s.bar_pv && !cfg_.inject_bar_credit_skip) {
+      // OA 699 (f): the exit's report waits in bar_pend's register, so the
+      // refused drained waits with it, as the drain path's hold does.
+      demotes_held_.push_back(w);
+      count("demote.refused_bar_hold");
+      continue;
+    }
     if (s.exit_retired && !cfg_.inject_no_refuse) {
       // Refused (OA's response TI-25 (2)): the exit has retired, so the warp
       // is finishing. No squash, no map, no rewind; exited frees the slot.
+      checkBarSent(s.warp, "refused drained");
       out.drained.push_back({s.warp, 0, true});
       sl.drained.push_back({s.warp, true});
       s.dp = false;
@@ -3809,6 +3832,7 @@ void Core::control() {
       x.warp = s.warp;
       x.retired_since_restore = s.retired_since_restore;
       x.exited = true;
+      checkBarSent(s.warp, "exited");
       out.status.push_back(x);
       s.exited_sent = true;
       count("exited");
@@ -3852,6 +3876,7 @@ void Core::control() {
                 (unsigned long long)s.resume_pc, (unsigned long long)s.first_pc);
           count(s.alloc_restore ? "drained.pc_kept_restore" : "drained.pc_kept_launch");
         }
+        checkBarSent(s.warp, "drained");
         out.drained.push_back({s.warp, s.resume_pc, false, kept});
         sl.drained.push_back({s.warp, false, kept});
         s.st = WarpState::kDrained;
@@ -3869,7 +3894,12 @@ void Core::control() {
       }
     }
   }
-  if (killing && kill_done) { out.kill_acks.push_back(kill_epoch_); sl.kill_ack = int(kill_epoch_); }
+  if (killing && kill_done) {
+    for (unsigned w = 0; w != 32; ++w)
+      if ((kill_mask_ >> w) & 1u) checkBarSent(w, "kill_ack");
+    out.kill_acks.push_back(kill_epoch_);
+    sl.kill_ack = int(kill_epoch_);
+  }
   for (unsigned si = 0; si != slot_.size() && si != 8; ++si) {
     const Slot &s = slot_[si];
     static const uint8_t code[] = {0, 1, 2, 3, 5, 6};
@@ -3935,12 +3965,22 @@ void Core::retire() {
   // A slot's register frees only after the cycle it is picked: ooe_rob_w
   // sees the picker's grant as an input, so the stop reads the register as
   // the cycle started (bar_pv0).
+  // OA 700: a report goes out only with a ccv_ooe_syu_bar credit; one
+  // already on out.bars this cycle (rob_retire_lag's) has taken one.
+  bar_credit_ = bar_credit_in_ > out.bars.size() ? bar_credit_in_ - unsigned(out.bars.size()) : 0;
+  while (bar_credit_ && !bar_unsent_.empty()) {   // inject_bar_credit_skip's queue drains
+    out.bars.push_back(bar_unsent_.front());
+    bar_unsent_.pop_front();
+    --bar_credit_;
+  }
   uint64_t bar_pv0 = 0;
   if (cfg_.bar_pend) {
     for (unsigned k = 0; k != slot_.size(); ++k) if (slot_[k].bar_pv) bar_pv0 |= uint64_t(1) << k;
     for (unsigned k = 0; k != slot_.size(); ++k) {
       const unsigned si = (rr_bar_ + k) % slot_.size();
       if (!slot_[si].bar_pv) continue;
+      if (!bar_credit_) { count("bar_pend.credit_wait"); break; }
+      --bar_credit_;
       const Bar b = slot_[si].bar_pb;
       slot_[si].bar_pv = false;
       act([this, b] { out.bars.push_back(b); });
@@ -4117,6 +4157,15 @@ void Core::retire() {
       if (cfg_.bar_pend) {
         if (bar_rep && ((((bar_pv0 >> si) & 1u) && !cfg_.inject_bar_pend_overwrite) || slot_bar)) { count("stall.bar_pend"); robStop("barrier pending"); break; }
       } else if (bar_rep && bars_picked) { count("stall.bar_port"); robStop("barrier port"); break; }
+      else if (bar_rep && !bar_credit_ && !cfg_.inject_bar_credit_skip) {
+        // OA 700/703: no credit, so this slot's retire stops at the report;
+        // OOE queues none. Counted per slot too, to tell SYU's hold from a
+        // slot's own report rate.
+        count("stall.bar_credit");
+        count("stall.bar_credit.s" + std::to_string(si));
+        robStop("barrier credit");
+        break;
+      }
       if (bar_rep) {
         Bar b;
         b.tid = r.u.tid;
@@ -4129,12 +4178,21 @@ void Core::retire() {
         b.barrier_id = r.u.shape.exit || wt ? 0 : r.u.imm;    // temporary: A-75 names the field
         b.issue_mask = r.u.group_mask;
         b.guard_mask = !r.u.shape.exit && r.u.shape.guard ? r.bar_guard : ~0u;
+        // OA 699 (a): DEC never marks an exit guarded (c_exit's guard is
+        // false), so an exit's lanes are issue_mask; a guarded one would
+        // need guard_mask = bar_guard and issue&guard exited lanes.
+        if (r.u.shape.exit && r.u.shape.guard) err("OA 699 (a): warp %u retires a guarded exit", s.warp);
         // wait.phase's phases, or a wait's wait_count / mwait_bound overlay.
         b.phase_mask = b.kind == kBarWaitPhase || (wt && !cfg_.inject_wait_count_zero) ? r.bar_phase : 0;
         b.held = (b.kind == kBarWait || b.kind == kBarWaitPhase) && s.bar_hold && !s.bar_retired && r.u.all_waiting;
         ++bars_picked;
         if (cfg_.bar_pend) { s.bar_pv = true; s.bar_pb = b; slot_bar = true; }
-        else act([this, b] { out.bars.push_back(b); });
+        else if (!bar_credit_) { bar_unsent_.push_back(b); count("bar.unsent_injected"); }   // the control
+        else {
+          --bar_credit_;
+          if (cfg_.rob_retire_lag) bar_deferred_.push_back(b.warp);   // unsent until the registered pick acts
+          act([this, b] { out.bars.push_back(b); if (!bar_deferred_.empty()) bar_deferred_.pop_front(); });
+        }
         count(b.kind == kBarExit ? "bar.report.exit" : b.kind == kBarArrive ? "bar.report.arrive"
               : b.kind == kBarTWait ? "bar.report.twait" : b.kind == kBarMWait ? "bar.report.mwait"
               : b.kind == kBarWaitPhase ? (b.held ? "bar.report.phase_held" : "bar.report.phase") : b.held ? "bar.report.wait_held" : "bar.report.wait");

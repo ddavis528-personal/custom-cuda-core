@@ -827,7 +827,12 @@ private:
       put(m, bc, "guard_mask", x.guard_mask);
       put(m, bc, "phase_mask", x.phase_mask);   // wait_count (kind 4) and mwait_bound (5) overlay it
       put(m, bc, "held", x.held);
-      held_.push_back({bc, m, x.tid});
+      // OA 700: no OOE queue; the core sent it only with a credit.
+      if (!can(bc, 0)) {
+        k_.fail("ooe: warp %u's barrier report with no ccv_ooe_syu_bar credit (OA 700)", x.warp);
+        continue;
+      }
+      send(bc, 0, m, x.tid ? x.tid : none);
     }
     // The model's kill ack (V-24): it has squashed and released the killed
     // warps, its epoch notice has landed in FET, and no memop is out at MIU.
@@ -983,6 +988,7 @@ private:
       for (unsigned p = 0; p != 4; ++p) mc[p] = Stub::credits(ch().ooe_miu, p);
       core_.memopCredits(mc);
     }
+    if (bar_ >= 0) core_.barCredits(Stub::credits(unsigned(bar_), 0));   // OA 700
     core_.cycle(now_);
     takeUops();
     sendOutputs();
