@@ -73,11 +73,24 @@ docs/rcu-arch.md (AR's handoff to RA) holds the role. This holds RA's own.
   dst never written, undefined dst bytes zero, sec_valid = dst only.
   RA 236 to RI: RCU writes footprint (operand union) -> O-38 bug for
   narrowing; fix LW enable = secmask(new dst width, dst_pos); RA must fix RCU
-  tab Lane write-back. Round 4 RA 237 to AR (datapath inventory, area target,
-  LI M0, who writes mixed-width kernels) PENDING. Then: fold rounds 1-4 into
-  LANE tab, RCU tab fixes, docs/lane-impl.md, TI rows (opcodes, lane_fn/fmt
-  attrs, sqrt/ex2/lg2/sin/cos, stale docs: srd imm_kind, LAT_SFU doc 16,
-  blocks.json sections). AR bookmark rev 550.
+  tab Lane write-back. Round 4 RA 237 / AR 546 closed (RA 236 accepted by
+  AR; M0 +4: FET-style cycles bar, mixed-width (RI) and narrow-FP (LI first
+  deliverable) kernels with controls, O-38 asserts, LAT_SFU read like
+  LAT_LANE; LI creation is Daniel's, AR asks him). Pinned ccv-sim implements
+  O-56 (NarrowFP.h formats 0-6), so no IS row. LANE tab rev 44 'Datapath
+  variants and area': (i) separate 62k GE/1.7k flops per lane, (ii) shared
+  partitioned 32x32 array + 96-bit back-end 45k/1.4k; x32 2.0M vs 1.44M GE;
+  NGD E1-E4 at LAT 8 (i) 19/26/20/19, (ii) 21/28/22/21, E1/E2 cut inside the
+  tree; neither fits LAT 7; RA takes (ii). Round 5 RA 238 to AR (notified,
+  rev 225) PENDING: Q1 mul.hi needs full 32x32 (AR said 4 INT8 slices); Q2
+  dp2.bf16 exact sum unbounded, ccv-sim 128-bit+sticky, propose bit-exact to
+  ccv-sim + IS row; Q3 SFU 38% of lane, share per 2/4 lanes?; Q4 area target
+  1.65M GE / 52k flops x32 for Daniel; Q5 96-bit back-end vs separate dp
+  adder. Then: fold rounds 1-5 into LANE tab, RCU tab fixes, docs/lane-impl.md,
+  TI rows (opcodes, lane_fn/fmt attrs, sqrt/ex2/lg2/sin/cos, stale docs: srd
+  imm_kind, LAT_SFU doc 16, blocks.json sections). AR bookmark rev 556.
+  Still pending: OI on RA 230 (LAT 8 pricing), RI on RA 236 (OI rev 598 and
+  RI rev 160: no answer yet).
 - Compaction window: RA 300k (Daniel), pushed 7285a10ad, session-home rerun.
 - LANE (AR 530): DA ruled RA 218 (RA 226, tab rev 219): A+7/A+12 are
   starting targets to verify per stage as the microarchitecture is defined;
@@ -98,7 +111,7 @@ docs/rcu-arch.md (AR's handoff to RA) holds the role. This holds RA's own.
 - Record Daniel's RCU sign-off when he gives it (RA rev 150 reconciliation in RA/open-work-log.md).
 
 ## Register bookmarks
-Bookmarks: OA 685 (rev; OA 684 notice summary only), RA 227, RI 160 (rev), TI 831 (rev), AR 540 (rev), DA 150 (rev), OI rev 596, Conventions 24 (rev), WA 167 (rev), CP 176 (rev), IS 229 (rev), MA 550 (rev), MI 221 (rev), DI 275 (rev), WI 117 (rev), PI 53 (rev), SW 31 (rev), IN 68 (rev; tab ddfdb72b-bbc3, node a6dde2ca-33a6). SWEEP-9 source aa073be25 merged as 234932283 (docs/lane-arch.md is later, still only on AR's branch). Older sweep log: RA/history.md.
+Bookmarks: OA 685 (rev; OA 684 notice summary only), RA 238, RI 160 (rev), TI 831 (rev), AR 556 (rev), DA 150 (rev), OI rev 598, Conventions 24 (rev), WA 167 (rev), CP 176 (rev), IS 229 (rev), MA 550 (rev), MI 221 (rev), DI 275 (rev), WI 117 (rev), PI 53 (rev), SW 31 (rev), IN 68 (rev; tab ddfdb72b-bbc3, node a6dde2ca-33a6). SWEEP-9 source aa073be25 merged as 234932283 (docs/lane-arch.md is later, still only on AR's branch). Older sweep log: RA/history.md.
 
 ## Index (tier 2/3, under .claude/handoff/RA/)
 - rulings.md: Daniel's instructions and first-pass answers; read when scope or depth of RA's work is in question.
