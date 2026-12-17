@@ -56,6 +56,18 @@ docs/rcu-arch.md (AR's handoff to RA) holds the role. This holds RA's own.
 - None.
 
 ## Open work, most urgent first (state: RA/open-work-log.md, RA/spec-doc.md)
+- LANE GRILLING (Daniel, 2026-12-17): first-pass LANE tab done (tab rev 38:
+  timing cycle table per RI-108, 73-bit result, srd 8 rows, narrow formats,
+  SFU, checks table per IN-82, Questions list of model-depth gaps). RA 227
+  (Needs AR, rev 220) asks AR to review; noticed. When AR answers: run >= 4
+  grilling rounds, each an RA row to AR (Needs AR) plus a notice, waiting for
+  each answer, covering RCU and LANE to cycle-accurate depth (per-stage
+  registers, muxes, per-op behaviour, FSMs, enables; sfu_valid at A+10 vs
+  A+11; FMA in 3 stages at 25 NGD; SFU stage split and table count; lane op
+  census for Q-34). Then elaborate the LANE tab, the RCU tab, docs/lane-impl.md
+  and TI rows (TI-842 format). IS answered RA 222 (IS rev 229): folded in;
+  sec_pred_out for narrow ops is RA's microarchitecture.
+- Compaction window: RA 300k (Daniel), pushed 7285a10ad, session-home rerun.
 - LANE (AR 530): DA ruled RA 218 (RA 226, tab rev 219): A+7/A+12 are
   starting targets to verify per stage as the microarchitecture is defined;
   LI waits until the tab cleanly enables the cycle-accurate model. Answers in
@@ -75,7 +87,7 @@ docs/rcu-arch.md (AR's handoff to RA) holds the role. This holds RA's own.
 - Record Daniel's RCU sign-off when he gives it (RA rev 150 reconciliation in RA/open-work-log.md).
 
 ## Register bookmarks
-Bookmarks: OA 685 (rev; OA 684 notice summary only), RA 226, RI 160 (rev), TI 831 (rev), AR 538 (rev), DA 150 (rev), OI rev 596, Conventions 24 (rev), WA 167 (rev), CP 176 (rev), IS 217 (rev), MA 550 (rev), MI 221 (rev), DI 275 (rev), WI 117 (rev), PI 53 (rev), SW 31 (rev), IN 68 (rev; tab ddfdb72b-bbc3, node a6dde2ca-33a6). SWEEP-9 source aa073be25 merged as 234932283 (docs/lane-arch.md is later, still only on AR's branch). Older sweep log: RA/history.md.
+Bookmarks: OA 685 (rev; OA 684 notice summary only), RA 227, RI 160 (rev), TI 831 (rev), AR 540 (rev), DA 150 (rev), OI rev 596, Conventions 24 (rev), WA 167 (rev), CP 176 (rev), IS 229 (rev), MA 550 (rev), MI 221 (rev), DI 275 (rev), WI 117 (rev), PI 53 (rev), SW 31 (rev), IN 68 (rev; tab ddfdb72b-bbc3, node a6dde2ca-33a6). SWEEP-9 source aa073be25 merged as 234932283 (docs/lane-arch.md is later, still only on AR's branch). Older sweep log: RA/history.md.
 
 ## Index (tier 2/3, under .claude/handoff/RA/)
 - rulings.md: Daniel's instructions and first-pass answers; read when scope or depth of RA's work is in question.
