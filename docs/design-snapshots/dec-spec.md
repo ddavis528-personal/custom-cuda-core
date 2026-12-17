@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=48 exported=2026-12-17 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 48 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=49 exported=2026-12-17 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 49 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # DEC — decode
 
@@ -235,6 +235,7 @@ D12 wins over D11, D10 and D9.
 5. **A waiting pair is never overtaken without bound** (*AR 563, on FA-26 (4)*). When the uop X would offer first (the oldest under CCV\_DEC\_SEL=oldest; slot p’s head under rr) is a pair’s first, and no two consecutive output slots both hold a credit, X sets a pair-wait flag on that decode slot. While a flag is set, X sends no other uop, single or pair: output credits only accumulate. The flagged pair sends in the first cycle two consecutive output slots hold credits; with two flags, the older flag goes first. OOE takes from each output slot’s queue independently, so the wait ends within OOE’s drain of two adjacent queues, and the hold costs throughput only while credits are short. The hold is a working path, never asserted against (AR 553 (3)); its liveness bound is asserted once CCV\_OOE\_DRAIN\_BOUND lands, as the migration wait is.
 6. **Bins and the test** (*AR 563*). Two bins: cycles a pair waits for two consecutive credited slots, and cycles singles are held behind a flagged pair. The four-warp full-share microtest gains a two-warp variant: one warp in a CAS loop, one sending singles, with OOE’s takes throttled so credits run short. It checks that the pair sends, and that each warp’s order holds.
 7. **Credits restated** (*TI-855; EI-2 (1)*). Per slot, as built. D11 (4) is the restatement of D9’s credit bullet and D10 (3); no pooled-credit channel form is needed. The stage table’s E row now points there. TI’s stub stops at the first output slot without a credit, where the model skips it; both keep OOE’s (arrival, slot) order, so the stub need not change.
+8. **The pair’s send cycle** (*EI on D12 (5)*). The flag clears as the pair sends, and in that cycle X fills the output slots after the pair’s two by the usual selection (D11 (4)). Credited slots below the pair stay empty that cycle, which keeps D11 (4)’s ascending placement and each warp’s order. A jump carries branch = 1 (OA 702; FET F15 (5)).
 
 **Contracts set before the block's session (AR, 2026-10-23).**
 
