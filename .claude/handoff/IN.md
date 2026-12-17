@@ -275,9 +275,10 @@ state and TI's handover list: search it, don't read it whole).
    check-ngd OOM 2c49df4b8, heavy-units note); job ...221932-20479, wait
    b77d04m07. On pass: short row pushed Re AR 575 (no ring).
    PUSHED 086f3551b (SCOPED PASS 6/36); IN-106 (rev 92, no ring) Re AR 575.
-   GATING b2a238340 (syu floor 29, 9516f6b34): job ...234521-26448. On
-   pass, nothing to write (IN-105 already says it goes in). Then dec_unit
-   once EI's 4c56adf8e + ef60cf547 are on ccr-f0003c42-ae1cos.
+   PUSHED b2a238340 (syu floor 29; SCOPED PASS 5/36). Origin tip is
+   b2a238340. Waiting: dec_unit once EI's 4c56adf8e + ef60cf547 are on
+   ccr-f0003c42-ae1cos (at dab1316de, 2026-12-17 late, the runner still
+   printed the old 'all pass, every control fails' line).
 -0.1 FI-14 (IN-96, rev 82; no ring): fet_unit c5b36c988 (check-fet-unit.sh,
    N = T + C >= 29, verify.sh job, gate-scope sim/fet/). FI-13 closed by FI.
    Full gate bundle now: syu_unit, fet_unit, PI-33, b266fd471. Next:
