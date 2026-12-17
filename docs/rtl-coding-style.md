@@ -1042,8 +1042,13 @@ warning: split it before it reaches the cap.
 
 A unit over the cap is not measured. check-cg reports it unmeasured, which
 fails the gate, before its netlist is parsed or its harness built; check-ngd
-stops at it before its mapping. There is no ratchet and no waiver: the fix
-is a smaller unit, which means a module split. Plan it with the block's
+stops at it before its mapping. There is no waiver: the fix is a smaller
+unit, which means a module split. The units that stood over the cap when it
+was made are on a ratchet, `rtl/size-ratchet.json` (Daniel, 2026-12-17),
+each at its cells then: a listed unit is measured while it holds no more
+cells than its entry and fails unmeasured past it, and the list only
+shrinks (check-cg refuses a new entry, a raised one, and one for a unit now
+within the cap or gone). Plan it with the block's
 architect, so it lands in the module hierarchy rather than as a test-only
 cut.
 
