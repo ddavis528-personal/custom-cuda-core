@@ -65,8 +65,10 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   agreed (CP-108: barriers_end from ccv-sim -bar-epochs, next CP release; per-wait
   and id<16 assertions; released barphase, barwait-unarrived, m0bar16, m0bar1024).
   GRILLING COMPLETE: SA-1..27 all agreed. TI notified for TI-859.
-  Next: pin a SYU tab snapshot, write docs/syu-impl.md (template pca-impl.md,
-  M0 bar AR 566), advise Daniel on starting SI.
+  Done: snapshot docs/design-snapshots/syu-spec.md (rev 95, README row) and
+  docs/syu-impl.md (SI's handoff). Next: Daniel starts SI on SA's advice; SA
+  then adds SI's register tab and roster entry. Refresh syu-spec.md whenever
+  the SYU tab changes.
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
   Q1 flops, Q3 ungated twake/mwake masks, Q4 SYU sends 0 per killed ctx),
@@ -85,8 +87,8 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
 ## Open work, most urgent first
 0. Daniel's ask: SYU tab first pass (done, rev 16) -> AR review (SA-14) ->
    grilling of AR and the architects, at least 4 rounds, toward cycle-model
-   depth: DONE (4 rounds, SA-14..27 agreed; SA/grilling.md). Now: snapshot,
-   docs/syu-impl.md, advise Daniel on SI.
+   depth: DONE (4 rounds, SA-14..27 agreed; SA/grilling.md). Snapshot and
+   docs/syu-impl.md written; waiting on Daniel to start SI.
 1. Answer SA-8 (FA) when it comes back; watch FA-13 (3) and FA-14 (timed_only).
 2. Reconcile the SYU tab's loose ends (docs/syu-arch.md, section 4 item 7)
    and pin a snapshot in docs/design-snapshots/.
