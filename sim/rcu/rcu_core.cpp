@@ -796,9 +796,17 @@ void Core::issueSfu(uint64_t t, unsigned s, const Issue &is, uint32_t active, bo
   op.d.old_pos = is.old_pos;
   op.d.gmerge = is.merge;
   // The merge slice as the lane's merge port reads it: old_dst at old_pos,
-  // dst_w wide, right-aligned (AR 544 (d)(iii)).
+  // dst_w wide, right-aligned (AR 544 (d)(iii)). An inactive lane sends it
+  // as its operand and the sfu passes it back unchanged (RA-257): RCU keeps
+  // no merge. Control sfu-no-merge sends the source there instead.
   if (is.merge) op.merge = rdReg(is.old_dst, is.old_pos, is.dst_w);
-  for (unsigned l = 0; l != kLanes; ++l) m.operand[l] = rd[0] && rows[0] != kZero ? rdGpr(rows[0], l) & bm : 0;
+  for (unsigned l = 0; l != kLanes; ++l) {
+    const bool on = (active >> l) & 1u;
+    if (on || cfg_.brk == "sfu-no-merge")
+      m.operand[l] = rd[0] && rows[0] != kZero ? rdGpr(rows[0], l) & bm : 0;
+    else
+      m.operand[l] = op.merge[l];
+  }
   out.sfu = m;
   sfu_.push_back(op);
   Done dn{kDoneSfu, is.tag, is.done_row};
@@ -808,12 +816,13 @@ void Core::issueSfu(uint64_t t, unsigned s, const Issue &is, uint32_t active, bo
 
 /// SW: pass p of the oldest SFU op, lane kSfuK*g + p of each instance g,
 /// lands at A + CCV_LAT_SFU - 1 + p, from every instance or it is not
-/// lockstep (AR 550, RA-244). RCU steers an enabled lane's result into the
-/// destination's element, (result & elemMask) << 8 * dst_pos, and writes a
-/// disabled lane from the old destination it kept, at the same place: the
-/// sfu sends poison there. It writes secmask(dst), all four sections under
-/// FULL_ROW. Controls: sfu-no-merge writes a disabled lane from the sfu's
-/// result; sfu-no-steer writes the result unsteered.
+/// lockstep (AR 550, RA-244). RCU steers every lane's result into the
+/// destination's element, (result & elemMask) << 8 * dst_pos: a disabled
+/// lane's is its operand, old_dst's element, passed back unchanged (RA-257),
+/// which RCU checks against the copy it keeps for that. It writes
+/// secmask(dst), all four sections under FULL_ROW. Controls: sfu-no-merge
+/// (issueSfu) sends a disabled lane the source; sfu-no-steer writes the
+/// result unsteered.
 void Core::landSfu(uint64_t t, const In &in, std::vector<GWrite> &gw) {
   const bool due = !sfu_.empty() && t == sfu_.front().d.a + kSfuW + sfu_.front().pass;
   if (!in.sres) {
@@ -851,10 +860,10 @@ void Core::landSfu(uint64_t t, const In &in, std::vector<GWrite> &gw) {
       const unsigned l = kSfuK * g + o.pass;
       w.lanes |= 1u << l;
       const bool on = (d.active >> l) & 1u;
-      if (on || cfg_.brk == "sfu-no-merge")
-        w.data[l] = steer ? (r.result[g] & em) << (8 * d.dst_pos) : r.result[g];
-      else
-        w.data[l] = (o.merge[l] & em) << (8 * d.dst_pos);
+      if (!on && cfg_.brk != "sfu-no-merge" && (r.result[g] & em) != (o.merge[l] & em))
+        fail("sfu %u: seq %llu's disabled lane %u returned %08x, not its operand, old_dst's %08x (RA-257)", g,
+             seqOf(d.tid), l, r.result[g] & em, o.merge[l] & em);
+      w.data[l] = steer ? (r.result[g] & em) << (8 * d.dst_pos) : r.result[g];
     }
     if (w.lanes) gw.push_back(w);
   }

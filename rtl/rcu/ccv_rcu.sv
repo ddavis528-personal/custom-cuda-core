@@ -800,10 +800,10 @@ module ccv_rcu (
   logic l_busy_cr03h, l_dbusy_cr03h, l_swv_cr11h, l_sdv_cr13h;
   logic [N-1:0] l_v_cr03h;
   logic [N*NK-1:0] l_sen_cr03h, l_spd_cr04h;
-  logic [N-1:0] l_sfv_cr03h, l_swact_cr13h;
+  logic [N-1:0] l_sfv_cr03h;
   logic [N*3-1:0] l_sfsub_cr04h;
   logic [N*2-1:0] l_sfpos_cr04h, l_sfwid_cr04h;
-  logic [N*32-1:0] l_sfopd_cr04h, l_swmrg_cr13h;
+  logic [N*32-1:0] l_sfopd_cr04h;
   logic [1:0] l_swpos_cr12h, l_swwid_cr12h;
   logic [N*NK*WO-1:0] l_sop_cr04h;
   logic [N*NP*32-1:0] l_opd_cr04h;
@@ -855,7 +855,7 @@ module ccv_rcu (
       logic [31:0] gdat_cr02h;
       for (genvar i = 0; i < 4; i++) begin : g_i
         assign wdat_cr02h[0*32 + 8*i +: 8] = lr_res_cr02h[(4*J + i)*32 + 8*K +: 8];       // LW: the lanes' results
-        assign wdat_cr02h[1*32 + 8*i +: 8] = l_swmrg_cr13h[(4*J + i)*32 + 8*K +: 8];      // SW: the merge byte; the slice steers sfu_result (AR 550)
+        assign wdat_cr02h[1*32 + 8*i +: 8] = 8'h00;                                         // SW: unused; the slice steers sfu_result (AR 550, RA-257)
         assign wdat_cr02h[2*32 + 8*i +: 8] = r_rwdat_cr04h[(4*J + i)*32 + 8*K +: 8];      // RW
         assign gdat_cr02h[8*i +: 8] = g_rwdat_cr04h[(4*J + i)*32 + 8*K +: 8];
         for (genvar j = 0; j < NM; j++) begin : g_m
@@ -894,7 +894,6 @@ module ccv_rcu (
         .wr_lm_cr02h (wlm_cr02h),
         .sw_pos_cr01h(l_swpos_cr12h),
         .sw_wid_cr01h(l_swwid_cr12h),
-        .sw_act_cr02h(l_swact_cr13h[4*J +: 4]),
         .sw_res_cr02h(lr_sfu_cr02h[4*J*32 +: 4*32]),
         .mw_v_cr01h  (md_v_cr00h),
         .mw_row_cr01h(md_row_cr01h),
@@ -1097,8 +1096,6 @@ module ccv_rcu (
     .swsec_cr12h (l_swsec_cr12h),
     .swpos_cr12h (l_swpos_cr12h),
     .swwid_cr12h (l_swwid_cr12h),
-    .swact_cr13h (l_swact_cr13h),
-    .swmrg_cr13h (l_swmrg_cr13h),
     .dnv_cr08h   (l_dnv_cr08h),
     .dntag_cr09h (l_dntag_cr09h),
     .dnrow_cr09h (l_dnrow_cr09h),

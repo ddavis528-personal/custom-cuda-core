@@ -307,18 +307,27 @@ struct Bench {
         }
       }
     // A+2: rcu_sfu_ops' payload, every lane: the subop, port 0's position
-    // and width, and port 0's word raw (no bypass, RA-253) in the footprint,
-    // zero when port 0 is not read (model issueSfu). sfpos: port 1's
-    // position expected; must fail.
+    // and width; an active lane's operand is port 0's word raw (no bypass,
+    // RA-253) in the footprint, an inactive lane's the old destination
+    // (port 3) at its position, right-aligned (RA-257); zero when the port
+    // is not read (model issueSfu). sfpos: port 1's position expected;
+    // opdmrg: an inactive lane's old destination unshifted; must fail.
     if (const Group *x = g(c - 2))
       if (const Op *o = x->sfu())
         for (unsigned l = 0; l < kN; ++l) {
           eq("sfu_subop", get(dut->sfsub_cr04h, 3 * l, 3), o->sub, l);
           eq("sfu_src_pos", get(dut->sfpos_cr04h, 2 * l, 2), control == "sfpos" ? o->spos[1] : o->spos[0], l);
           eq("sfu_src_width", get(dut->sfwid_cr04h, 2 * l, 2), o->swid[0], l);
-          for (unsigned k = 0; k < kK; ++k)
-            eq("sfu_operand", get(dut->sfopd_cr04h, 32 * l + 8 * k, 8),
-               o->rdp(0) && ((o->foot >> k) & 1u) ? x->rd[(k * kP + 0) * kN + l] : 0u, l, k);
+          for (unsigned k = 0; k < kK; ++k) {
+            unsigned b = 0;
+            if ((x->sfa >> l) & 1u) {
+              if (o->rdp(0) && ((o->foot >> k) & 1u)) b = x->rd[(k * kP + 0) * kN + l];
+            } else {
+              const unsigned j = k + (control == "opdmrg" ? 0u : o->opos);
+              if (j < kK && o->rdp(3) && ((o->foot >> j) & 1u)) b = x->rd[(j * kP + 3) * kN + l];
+            }
+            eq("sfu_operand", get(dut->sfopd_cr04h, 32 * l + 8 * k, 8), b, l, k);
+          }
         }
     // LW and PL: valid A+4, rows A+5, write A+6; dones valid A+6, payload A+7.
     const uint64_t a4 = c - (kLat - 3), a5 = c - (kLat - 2), a6 = c - (kLat - 1), a7 = c - kLat;
@@ -385,27 +394,10 @@ struct Bench {
       eq("sw_sec", dut->swsec_cr12h, secmask(s10->dwid, s10->dpos));
     }
     // SW's steering (AR 550): the destination's position and width at A+10,
-    // the slice's select cycle; each lane's active bit and the old
-    // destination's element at the destination's position at A+11 (model
-    // landSfu: (merge & em) << 8*dst_pos; zero without a merge). swmrg: the
-    // element unsteered (at the old position); must fail.
+    // the slice's select cycle. Every lane writes its result (RA-257).
     if (s10) {
       eq("sw_pos", dut->swpos_cr12h, s10->dpos);
       eq("sw_wid", dut->swwid_cr12h, s10->dwid);
-    }
-    if (const Group *x = g(c - (kSfu - 1)); x && s11) {
-      eq("sw_act", get(dut->swact_cr13h, 0, kN), x->sfa & kLanes);
-      const unsigned in = secmask(s11->dwid, s11->dpos), at = control == "swmrg" ? s11->opos : s11->dpos;
-      for (unsigned l = 0; l < kN; ++l)
-        for (unsigned k = 0; k < kK; ++k) {
-          unsigned b = 0;
-          const int j = int(k) - int(at) + int(s11->opos);
-          if (((in >> k) & 1u) && s11->mrg && j >= 0 && j < int(kK)) {
-            b = x->rd[(unsigned(j) * kP + 3) * kN + l];
-            if (s11->dwid == 3) b &= 0x0fu;
-          }
-          eq("sw_merge", get(dut->swmrg_cr13h, 32 * l + 8 * k, 8), b, l, k);
-        }
     }
     eq("sfu_done_v", dut->sdv_cr13h, s11 != nullptr);
     if (s12) {

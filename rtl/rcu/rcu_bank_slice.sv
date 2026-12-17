@@ -132,8 +132,7 @@ module rcu_bank_slice #(
   input  logic [NW*L-1:0]   wr_lm_cr02h,    //   in these lanes
   input  logic [1:0]        sw_pos_cr01h,   // SW: the destination's position
   input  logic [1:0]        sw_wid_cr01h,   //   and width
-  input  logic [L-1:0]      sw_act_cr02h,   //   each lane's active bit (else its merge byte, on wr_dat)
-  input  logic [L*32-1:0]   sw_res_cr02h,   //   each lane's SFU result word, right-aligned
+  input  logic [L*32-1:0]   sw_res_cr02h,   //   each lane's SFU result word, right-aligned (an inactive lane's: its old element, RA-257)
   // The load port: each MIU slot's lead and, a cycle on, its data.
   input  logic [NM-1:0]     mw_v_cr01h,     // slot j lands next cycle, its lead now
   input  logic [NM*WR-1:0]  mw_row_cr01h,   //   its destination row
@@ -453,14 +452,13 @@ module rcu_bank_slice #(
         pdat_cr02h[p*32 +: 32] = gw_dat_cr02h;
         plm_cr02h[p*L +: L]    = '1;
       end
-      if (p == 1) begin   // SW: an active lane's result byte, else its merge byte
+      if (p == 1) begin   // SW: each lane's result byte, steered (wr_dat unused)
         for (int l = 0; l < L; l++) begin
           logic [31:0] rw_cr02h;
           logic [7:0]  rb_cr02h;
           rw_cr02h = sw_res_cr02h[32*l +: 32];
           rb_cr02h = rw_cr02h[8*sw_b_cr02h +: 8] & {{4{~sw_nib_cr02h}}, 4'hf};
-          pdat_cr02h[p*32 + 8*l +: 8] = {8{wr_keep_cr02h[p]}} &
-                                        (sw_act_cr02h[l] ? rb_cr02h : wr_dat_cr02h[p*32 + 8*l +: 8]);
+          pdat_cr02h[p*32 + 8*l +: 8] = {8{wr_keep_cr02h[p]}} & rb_cr02h;
         end
       end
       phi_cr02h[p*NH +: NH]  = wr_hi_cr02h[p*NH +: NH];

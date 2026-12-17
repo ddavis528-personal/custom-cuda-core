@@ -839,12 +839,14 @@ void testSfuNarrow() {
   }
 }
 
-/// A merged SFU op: a disabled lane gets the sfu's poison, and RCU writes it
-/// from old_dst's slice, kept from A: ((old >> 8 * old_pos) & elemMask) <<
-/// 8 * dst_pos. Control: sfu-no-merge writes the poison.
+/// A merged SFU op (RA-257): a disabled lane's operand is old_dst's slice,
+/// right-aligned, ((old >> 8 * old_pos) & elemMask), the sfu passes it back
+/// unchanged, and RCU writes every lane's result << 8 * dst_pos. Controls:
+/// sfu-no-merge sends a disabled lane the source, which lands in its row;
+/// an sfu that sends poison for a disabled lane is refused by name.
 void testSfuMerge() {
-  for (int mode = 0; mode != 2; ++mode) {
-    g_test = mode == 0 ? "sfu-merge" : "sfu-merge:no-merge";
+  for (int mode = 0; mode != 3; ++mode) {   // 0 clean, 1 sfu-no-merge, 2 the sfu's poison
+    g_test = mode == 0 ? "sfu-merge" : mode == 1 ? "sfu-merge:no-merge" : "sfu-merge:poison";
     Env e(mode == 1 ? "sfu-no-merge" : "");
     e.t = 40;
     const uint64_t a = 40, w = a + kSfuW;
@@ -856,27 +858,38 @@ void testSfuMerge() {
     sf.issue_mask = 0x0000ffffu;
     sf.merge = true;
     sf.old_dst = 12;
-    sf.old_pos = 0;
+    sf.old_pos = 1;
     sf.lead.merge = true;
     const Word before = e.gpr[9], old = e.gpr[12];
     Word res{};
-    for (unsigned l = 0; l != kLanes; ++l) res[l] = l < 16 ? 0x0000beefu : 0xbad5f0u ^ l;
+    bool opnd_ok = true;
     for (uint64_t c = a; c != w + kSfuK; ++c) {
       In x = Env::idleIn();
       if (c == a) placeFoot(x, sf);
       if (c >= w) x.sres = sfuRes(res, unsigned(c - w), 2);
-      e.step(x);
+      Out o = e.step(x);
+      if (c == a && o.sfu)
+        for (unsigned l = 0; l != kLanes; ++l) {
+          // The sfu: an enabled lane's result, a disabled lane's operand.
+          res[l] = l < 16 ? 0x0000beefu : mode == 2 ? 0xbad5f0u ^ l : o.sfu->operand[l];
+          if (l >= 16 && mode == 0) opnd_ok = opnd_ok && o.sfu->operand[l] == ((old[l] >> 8) & 0xffffu);
+        }
     }
     bool ok = true;
     for (unsigned l = 0; l != kLanes; ++l) {
-      const uint32_t el = l < 16 ? 0xbeefu : old[l] & 0xffffu;
+      const uint32_t el = l < 16 ? 0xbeefu : (old[l] >> 8) & 0xffffu;
       ok = ok && e.gpr[9][l] == ((before[l] & 0x0000ffffu) | (el << 16));
     }
     if (mode == 0) {
+      EXPECT(opnd_ok, "a disabled lane's operand is not old_dst's slice");
       EXPECT(ok, "r9 lane 16 %08x: a disabled lane not old_dst's slice (r12 %08x)", e.gpr[9][16], old[16]);
       EXPECT(e.fails.empty(), "%s", e.fails.empty() ? "" : e.fails[0].c_str());
+    } else if (mode == 1) {
+      CONTROL("sfu-no-merge", !ok, "a disabled lane's row took the source");
     } else {
-      CONTROL("sfu-no-merge", !ok, "the sfu's poison reached a disabled lane's row");
+      bool named = false;
+      for (const std::string &f : e.fails) named = named || f.find("not its operand") != std::string::npos;
+      CONTROL("sfu-poison", named, "the sfu's poison for a disabled lane is refused by name");
     }
   }
 }
