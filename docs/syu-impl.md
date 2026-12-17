@@ -6,7 +6,7 @@ row of 2026-12-17). This file is SI's first read and its standing reference
 for who owns what. It points at the spec rather than restating it. Where the
 two disagree, the spec wins: raise the disagreement as a row.
 
-**Status.** The SYU tab of the per-block specs is at model depth, rev 96,
+**Status.** The SYU tab of the per-block specs is at model depth, rev 97,
 pinned as [`design-snapshots/syu-spec.md`](design-snapshots/syu-spec.md).
 It folds:
 
@@ -25,7 +25,8 @@ The tab covers:
 - S10, clock gating;
 - S11, where NGD bites;
 - S12, what the model holds and counts;
-- S13, M0.
+- S13, M0;
+- S5a, SA's rulings on SI-1's model choices (rev 97).
 
 The contract history at the end of the tab is the record of why.
 

@@ -74,6 +74,11 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   home, pin 40b24d4, barriers_end and TI's own SI CLAUDE.md line are on ti-fa24, so SA
   dropped its CLAUDE.md line; kernels pending BAR_INIT/wait.phase rows, OI's TI-873,
   and TI's demote/kill). SI can't be notified until it writes its roster id. Answer SI's rows (SI tab).
+  SI STARTED: session_01QPk2jzUf11xe4Q52fzmYta, branch ccr-7261ed1e-8hpg29 (its roster
+  commit 6caa6b6 there). SI-1 answered (SYU tab S5a, rev 97): (h) corrected, carried
+  lanes stay parked; (c) + final exit completes nothing; (i) assertion. SA-29 open
+  (IS, AR): init carry order across reports; interim ctx then lane ascending.
+  SI-2 is TI/DI's (CRU stub twake, mwake driver).
   CP-113: hand kernels barcount1/initover/partexit at compiler 40b24d4, read
   and accepted (re:CP-113, SA tab rev 34); SYU tab rev 96, snapshot refreshed. Refresh syu-spec.md whenever
   the SYU tab changes.
@@ -87,7 +92,7 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
 - Bookmarks: AR 575, OA 705, IS 239, TI 861, OI 611, CP 189, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 37,
-  FA 51, SA 36, DA 152, WA 209. 
+  FA 51, SA 37, SI 2, DA 152, WA 209. 
 - Newest SWEEP: SWEEP-11, source aa073be (merged here, c18a2de).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.

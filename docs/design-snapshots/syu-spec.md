@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=SYU rev=96 exported=2026-12-17 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *SYU*, at revision 96 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=SYU rev=97 exported=2026-12-17 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *SYU*, at revision 97 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # SYU — barrier synchronisation unit
 
@@ -129,6 +129,20 @@ Lanes: the arriving, waiting, init and exiting lanes are all issue\_mask & guard
 ### S5. The check set and exits
 
 An exit can make up to 16 ids completable at once, and an init with n = 0 one. Each sets its (slot, id) check bits, and C drains them one a cycle. An arrive’s own completion needs no check bit. M applies it (S4) and C moves its waiters the next cycle, so a barrier’s last arrival has its answers in the send flops at R + 5.
+
+### S5a. Rulings for the model (SI-1, SA)
+
+SI’s model choices where S1 to S8 were open, as SA ruled on them. Each is checked against ccv-sim 040a255 (Interp.cpp arrive, initBarrier and retireIfComplete; main.cpp’s exit re-check) and ISA v1.9 O-74 and O-59.
+
+- **(a) Count-rule forward.** X’s need = n − counter reads the counter as M leaves it, forwarded from M when M holds a report to the same entry, as arrived bits are forwarded (S1). Agreed.
+- **(b) A wait that meets a completion.** A wait recorded at M in the cycle C moves the waiters of an M completion read its arrived bits after that completion, through the forward, so D found it met at once. C excludes it, or it would be answered twice. A wait recorded at M in the cycle C applies a check-set completion read its bits before C’s clear, so C includes it (the C-to-M path), or it is never answered. Both follow from S6’s rule: one answer per lane per wait. Agreed.
+- **(c) Default completion needs an arrival.** Under the default rule a phase completes only if some lane arrived in it: the OR of row-valid at (slot, id) over the CTA’s contexts. An exit marks for checking only the ids where that OR is set. ccv-sim re-checks at an exit only ids some warp has arrived at, and only while some lane of the CTA is still live. So the CTA’s final exit, which leaves no live lane, completes nothing, even at an id with arrivals. Without both rules barriers\_end differs. Agreed, and the second rule is added.
+- **(d) A held wait’s answer.** ccv\_syu\_ooe\_rel releases the whole converged warp. So a held context is not eligible in A until no lane of it still waits, and its pending lanes accumulate until then. This is the case where some lanes are met at once (an arrival in an earlier phase of a counted report) and others at a completion. Agreed.
+- **(e) Op 0 and the timer.** Op 0 keeps timer-live and cancel-pending. Op 1’s 0 (S7) needs them, and a pending cancel still goes. Agreed.
+- **(f) Op 2’s ready.** Ready-pending is set when no lane waits at a barrier or phase AND (some lane is pending, or no lane waited on time or the monitor). Timed includes monitor. Otherwise the ready goes at the last barrier lane’s answer, or not at all for timed-only (S7). Agreed.
+- **(g) X held behind a counted report.** While D holds R behind a counted report, X keeps capturing M’s row write each cycle, so the next report sees every phase M applies. Agreed.
+- **(h) Init over carried arrivals. Corrected.** The carried lanes’ waits do not pass at once. An init that meets the count completes the first n arrivals. The arrivals past the nth are the next phase’s: their arrived bits stay set and their waits stay parked until a later completion (O-74; ccv-sim initBarrier re-arrives the carried lanes; syu\_initover’s lanes 24 to 31). The counter counts arrivals under the default rule too, newly arrived lanes only (a second arrival in a phase changes nothing), so an init can test it. ccv-sim’s Arrivals list does the same. Within one report the first n are the ascending lanes (S4). When the arrivals span several reports, which arrivals are the first n depends on retire order, which SYU’s state does not keep: SA-29 asks IS and AR. Until they answer, the model completes the first n by context ascending, then lane ascending, rewrites the carried lanes’ rows one per cycle with D held (binned syu\_d\_hold, cause init\_carry), and bins init\_carry\_multi\_report.
+- **(i) An id at or past the CTA’s barrier count.** Such an instruction faults F-BARRIER at dispatch (O-59; ccv-sim Interp.cpp), so it never reaches SYU. SYU asserts that every reported id is below barrier\_count, a never-happens check with an injecting control, beside the id < 16 one (S12). Agreed.
 
 ### S6. Answers
 
