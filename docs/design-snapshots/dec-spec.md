@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=55 exported=2026-12-17 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 55 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=56 exported=2026-12-17 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 56 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # DEC — decode
 
@@ -270,6 +270,23 @@ D12 wins over D11, D10 and D9.
     - **The per-warp bound under FET’s borrow** (D11 (6)). A warp’s uops in DEC’s buffer are at most the larger of CCV\_DECQ\_WARP\_MAX and the slots of the warp’s largest held instruction. This follows from F15 (14)(a): an oversize instruction issues only from full credits, which means nothing of that warp is in the queue. Its counter is then negative, and the warp issues nothing more until returns bring the counter back up to the next instruction’s count.
       - So DEC also asserts the stronger form. While a warp holds more than CCV\_DECQ\_WARP\_MAX uops, every one of them is a sibling of a single instruction.
       - Bin it as dec\_warp\_borrow.
+16. **Take to send stays 2; the unread fields wait for the assembler** (*EI on D12 (13)-(15)*, EI rev 11).
+    - **The redirect cost is the pipeline’s, and it stands.** Against the stub, which decodes and sends in one call (take to send 0), the model pays D9’s 2 cycles on each redirect refill:
+      - atomkill +6.3% and loop +5.0%, at 1.9 and 2.0 cycles a redirect;
+      - provswap +3.9% and rokilllane +2.8%, partly hidden;
+      - stream −2.0%, from D11 (4)’s skip of an uncredited slot.
+      - **S1 (vadd): +0.15%.** That is within the architect’s 0.2%, so FA decides it, and FA keeps 2.
+    - Why not 1:
+      - X is already about 18 NGD (D9). E’s mux and drive on top would put a one-stage DEC at or past 25 NGD with no margin.
+      - X’s selection reads registered credits, which needs X and E to be separate stages (AR 539 (9)).
+      - The stub’s 0 was never a design point.
+    - A branchy kernel’s cost is cut by redirecting less, not by a shorter DEC. That is FET’s jump-prediction measurement (FA’s open work), which will count DEC’s 2 cycles in each redirect.
+    - **Unread register fields at the pin.**
+      - Of 1,587 distinct words in the 74 kernels, 82 in 14 kernels have a nonzero unread register field. In every one, the pinned assembler copied a source the op reads into the field: ADD 45, ADD\_P 10, MUL\_LO 6, FNEG\_F0 5, and 9 opcodes with 1 to 3 each.
+      - So O-100’s check would fault all 14 kernels today. It stays on the dec\_unit bench until a pin whose assembler emits zeros (FA-29 to CP).
+      - pmov’s ps1 and every Format K spare bit are already zero in every word.
+    - **MONITOR’s row.** Its ops.json row is kNop with nsrc 0, yet monitor reads rbase and rindex. That is a row error for TI (FA-29 (2)), not a decode rule. DEC renames whatever the corrected row names.
+    - **Empty predicate masks (D12 (13)).** ccv-sim retires an empty ld.pred or st.pred as a no-op with a record, no access and no fault. So DEC’s one sibling carries pred\_we 0 and pred\_use 0, and OOE makes no access.
 
 **Contracts set before the block's session (AR, 2026-10-23).**
 
