@@ -145,7 +145,14 @@ control miu_mq discard
 control miu_mq ilv
 control miu_mq local
 control miu_mq held
-control miu_mq portfree
+# portfree (MI-212, MA rev 589): a port free kept beside the early free; the
+# module's mq_free_held assertion must fire (the bench stops there).
+if [ -x "$B/miu_mq/tb" ] && ! "$B/miu_mq/tb" --control portfree >"$B/miu_mq.portfree.log" 2>&1 &&
+   grep -q "Assertion failed in TOP.miu_mq.mq_free_held" "$B/miu_mq.portfree.log"; then
+  say "miu_mq control portfree" "caught"
+else
+  say "miu_mq control portfree" "NOT CAUGHT ($B/miu_mq.portfree.log)"; fail=1
+fi
 bench miu_agu8 test/miu/cg-build.sh miu_agu8 "$B/miu_agu8" -- "$B/miu_agu8/tb"
 control miu_agu8 xfer
 control miu_agu8 sext
