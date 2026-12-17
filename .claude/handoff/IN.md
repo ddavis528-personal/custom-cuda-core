@@ -101,11 +101,10 @@ state and TI's handover list: search it, don't read it whole).
   1,232,225) and check-cg SIZE_BASELINE: a listed unit is measured while
   <= its entry, fails unmeasured past it; the list only shrinks (refused:
   not in baseline, above it, unit within the cap, unit gone). Selftest
-  passes; mutant (no bound) caught. Merged into in-formal as bebf57f1d,
-  gate-pushing (log /root/ccv-logs/job-gate-push-20261217-001537-7527.log).
-  On pass: ff custom-cuda-core, IN-80 row (after node .66578) announcing
-  cap + ratchet, ring MI (drop the entry and heavy-units' miu_rec_80 when
-  the split lands; check-cg will demand it), report to Daniel.
+  passes; mutant (no bound) caught. PUSHED bebf57f1d (SCOPED PASS 25/34;
+  ratchet line: miu_rec_80 held at 1232225; warned ooe_rs, ooe_decq).
+  IN-80 (rev 66, Needs MI) announces it; MI rung. Left: when MI's split
+  lands, check miu_rec_80 leaves size-ratchet.json and heavy-units.json.
 - REPLAY (Daniel: not ready; parked). Both trials' code on local branch
   in-replay-wip (d206f4d74) and gate-scratch/IN-replay; results in
   scratchpad replay-trial-1/ and -2/. The requireds route does not move
