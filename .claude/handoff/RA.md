@@ -99,7 +99,7 @@ docs/rcu-arch.md (AR's handoff to RA) holds the role. This holds RA's own.
   adder. Then: fold rounds 1-5 into LANE tab, RCU tab fixes, docs/lane-impl.md,
   TI rows (opcodes, lane_fn/fmt attrs, sqrt/ex2/lg2/sin/cos, stale docs: srd
   imm_kind, LAT_SFU doc 16, blocks.json sections). AR bookmark rev 558; OA rev 692.
-  Still pending: OI on RA 230 (LAT 8 pricing), RI on RA 236 (OI rev 600 and
+  Still pending: OI on RA 230 (LAT 8 pricing), RI on RA 236 (OI rev 607 and
   RI rev 160: no answer yet).
 - Follow-ups after round 5 (LANE tab rev 48, snapshot rev 48, lane-impl.md
   updated): AR 550 made the SFU its own block `sfu` (32/k instances, no kill,
@@ -147,9 +147,11 @@ docs/rcu-arch.md (AR's handoff to RA) holds the role. This holds RA's own.
 - Record Daniel's RCU sign-off when he gives it (RA rev 150 reconciliation in RA/open-work-log.md).
 
 ## Register bookmarks
-RI-109 (secmask LW behind FULL_ROW) -> RA 255: agreed with RI's stub fixes (1)-(3); asked TI for core:test/kernels/rowshare (two 16-bit / four 8-bit registers sharing a row under OOE packing, a widening chwidth beside a live neighbour); control is a full-row RCU write under packing. TI-851 (TI rev 840): (1)-(3) done on gate-scratch/TI-sfu2; rowshare in but unpacked (OOE puts every register at position 0), so the full-row control waits on OI's placement knob and bin. No RA action; await OI.
+RI-109 (secmask LW behind FULL_ROW) -> RA 255: agreed with RI's stub fixes (1)-(3); asked TI for core:test/kernels/rowshare (two 16-bit / four 8-bit registers sharing a row under OOE packing, a widening chwidth beside a live neighbour); control is a full-row RCU write under packing. TI-851 (TI rev 840): (1)-(3) done on gate-scratch/TI-sfu2; rowshare in but unpacked (OOE puts every register at position 0), so the full-row control waits on OI's placement knob and bin. No RA action; OI-412 set rowshare to OOE_CONFIG=place=4,cand_home=0.
 
-Bookmarks: OA 694 (rev; OA 684 notice summary only), RA 255 (tab rev 233), RI 161 (rev), TI 851 (rev 840), AR 567 (rev), DA 150 (rev), OI rev 600, Conventions 24 (rev), WA 167 (rev), CP 176 (rev), IS 234 (rev), MA 550 (rev), MI 221 (rev), DI 275 (rev), WI 117 (rev), PI 53 (rev), SW 31 (rev), IN 68 (rev; tab ddfdb72b-bbc3, node a6dde2ca-33a6). SWEEP-9 source aa073be25 merged as 234932283 (docs/lane-arch.md is later, still only on AR's branch). Older sweep log: RA/history.md.
+OI-416 (SFU k on S1: k=2 +0.000%, k=4 +0.004%, only lnorm1/transp4 use SFU) -> RA 256: k=4 provisional; TI asked for sfu2/sfu4/sfu8 kernels, OI/RH to price at k=1/2/4; k=4 stands if sfu4/sfu8 lose <5%, else k=2. RA 230's LAT 8 S1 price still owed; then the LAT 8 TI row.
+
+Bookmarks: OA 694 (rev; OA 684 notice summary only), RA 256 (tab rev 234), RI 161 (rev), TI 851 (rev 840), AR 567 (rev), DA 150 (rev), OI rev 607, Conventions 24 (rev), WA 167 (rev), CP 176 (rev), IS 234 (rev), MA 550 (rev), MI 221 (rev), DI 275 (rev), WI 117 (rev), PI 53 (rev), SW 31 (rev), IN 68 (rev; tab ddfdb72b-bbc3, node a6dde2ca-33a6). SWEEP-9 source aa073be25 merged as 234932283 (docs/lane-arch.md is later, still only on AR's branch). Older sweep log: RA/history.md.
 
 ## Index (tier 2/3, under .claude/handoff/RA/)
 - rulings.md: Daniel's instructions and first-pass answers; read when scope or depth of RA's work is in question.
