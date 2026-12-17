@@ -80,8 +80,9 @@ private:
   }
 
   /// The fault uop (D11 (9)): warp_id, fetch_epoch, pc, group_mask, ilen and
-  /// cause kept, every other field zero (imm[15:0] on F-FETCH: OA 682, open
-  /// with FA). As many identical uops as FET counted slots for the word.
+  /// cause kept, every other field zero; on an F-FETCH imm[15:0] is
+  /// instr[15:0], FET's VA[47:32], which OOE joins to pc for the fault's
+  /// address (D12 (9), OA 682). As many identical uops as FET counted slots.
   std::vector<Bits> faultUops(const Bits &f, unsigned cause, unsigned slots, D::Shape &s) {
     const Ch &c = ch();
     Bits u = msgOf(c.dec_ooe);
@@ -91,6 +92,7 @@ private:
     put(u, c.dec_ooe, "group_mask", get(f, c.fet_dec, "group_mask"));
     put(u, c.dec_ooe, "ilen", get(f, c.fet_dec, "length"));
     put(u, c.dec_ooe, "cause", cause);
+    if (cause == kFaultFetch) put(u, c.dec_ooe, "imm", get(f, c.fet_dec, "instr") & 0xffffu);
     s = D::Shape{slots ? slots : 1, false, true};
     return std::vector<Bits>(s.n, u);
   }
