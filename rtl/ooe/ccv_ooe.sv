@@ -996,7 +996,7 @@ module ccv_ooe (
     .older_cq03h(age_miu_older_cq09h)
   );
 
-  ooe_wake #(.N(62), .LAT_SPEC(14), .LAT_MISS(17)) u_wake (
+  ooe_wake #(.N(62)) u_wake (   // latencies from ccv_prov_pkg, its defaults (OA 693 (1))
     .ooe_core_clk(ooe_core_clk),
     .ooe_rst_r00h(tp_ooe_rst_r00h),
     .grant_cq01h(sched_grant_w_cq09h),
