@@ -190,6 +190,10 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   (3) area reported in one unit (AR 565); (4) phase 1a with WI's RAU model;
   (5) TI flips makeSyu at M0, kinds 6-7 addendum after TI-802 B.
   SA-22/23 are TI/CP's (oracle epoch record, directed kernels).
+  SA rev 29: AR 566 written into SYU tab S13 (rev 86). Area 40,260 (13,420
+  flops x3) + 16,384 array bits = 56,644 RF-bit units; 896 B wait state stays
+  flops on access (C reads every ctx of a CTA a cycle), fits AR 565 (2).
+  AR's part of SA-24 CLOSED; (b) TI's.
 - FA-26 (4) (FA rev 51): DEC hold moves from E to the buffer wait (X selects
   only credited slots, per-slot credits stand). AR 563 (.921437, rev 572, FA
   notified): no objection; D11 to state pair forward progress + a pair-wait bin.
