@@ -35,11 +35,21 @@ FET tab's F14 wins over older text). Pinned spec: `docs/design-snapshots/fet-spe
   `ccr-d8c9ccc9-oxwyls` (merge commit), then push through gate-push:
   - `sim/fet/fet_predecode.*`: FET's own decode from ISA v1.9 (FI-8 (f)).
   - `sim/fet/fet_core.*`: the core at its ports, slice 1.
-  - `sim/fet/fet_test.cpp` and `run-tests.sh`: 16 tests and 10 controls,
-    `fet-test: all passed (26 tests)`. Ring IN (IN-88) with the commit.
+  - `sim/fet/fet_test.cpp` and `run-tests.sh`: 16 tests and 11 controls,
+    `fet-test: all passed (27 tests)`. Ring IN (IN-88) with the commit.
   - `sim/fet/fet_block.cpp`: the skeleton wrapper, with `makeFetModel`
-    for TI's hook. It is not in blocks.list and has never run in a host; it
-    waits on FI-7 (3).
+    for TI's hook. Not in blocks.list yet (waits on TI's hook reaching a
+    pushed branch).
+- Scratch run (worktree `/home/user/fi-try`, detached, never pushed):
+  fi-slice1 plus TI's 376a36f14 applied uncommitted plus sim/fet/*.cpp in
+  blocks.list. C++ host, all 74 oracles, hold mode on: 51 pass under
+  CCV_FET_IMPL=model (no violation, order ok, 0 check failures). 15 stop
+  on "divergence is slice 2", 1 (wait) on "timed waits are slice 2", 7
+  fault kernels (addrhigh, addrneg, predkill, roconst, rolaunch, rolimit,
+  rokill, rokilllane) on "fetches past its last record" (FI-9 (2)). Model
+  cycles run 0-13% over the stub's. Results: `/home/user/fi-try/build/try/`,
+  script `/tmp/claude-0/s/764571917612/scratchpad/runall.sh`. The SV host
+  is not run yet.
 - `sim/generated/` in the worktree was generated or copied there (gitignored).
 
 ## Spec answers in force (detail: .claude/handoff/FI/spec-answers.md)
@@ -59,9 +69,13 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
    makeFetModel weak, CCV_FET_IMPL=stub|model) rides TI's next push: once
    it is on a SWEEP or TI's branch, FI appends sim/fet/*.cpp to blocks.list
    and runs the kernels that never diverge with CCV_FET_IMPL=model in both
-   hosts. (1) TI-860: TI builds the wrong-path class next (seq bit 63,
-   warp, wrong-path count; DEC decodes from kOpEnc). Then the wrapper
-   stamps that class past its cursor.
+   hosts. (1) TI-860: written on gate-scratch/TI-main (859310205 class
+   wrong = 3, `wrongPath()`, rec() null; f6e89c9e6 FET stub wrong path,
+   uid `makeUid(IdClass::kWrong, warpSeq(orc, wrong_seq++))`), not pushed.
+   The stub's wrong path ends at a row wrongPathRow refuses: FI-9.
+2a. FI-9 (FI tab rev 12, rung FA and TI): (1) FA, may the model end its
+   wrong path where the stub does, as a second interim mode? (2) TI, is
+   the class also for words past a faulting instruction?
 3. FI-8 answered (F15 (14), FET tab rev 118; applied in 76c1b32c8): credits
    counted at t, ckpt_free at t+1, an empty chwidth.multi is 1 slot,
    predecode moves to TI's encOfWord/encField over kOpEnc when FA-24's
@@ -82,5 +96,5 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 
 ## Register bookmarks
 
-FI 10, FA 62, IN 74, FET spec tab 118, TI 849, EI 1, SA 8. Other tabs not
+FI 12, FA 62, IN 74, FET spec tab 118, TI 849, EI 1, SA 8. Other tabs not
 yet read since a bookmark.
