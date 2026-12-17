@@ -35,6 +35,17 @@ approved). Wake only on notices or Daniel.
   the stall.syu_alloc_credit model stat (WA re:SA-20 (d), WI-85), gated
   from w2 next. Scoped gates take 3-4 h; the first on 435f0aed4 ran out of
   disk in cg (WI-84 to IN): gate with >= 20 GB free (CCV_RECLAIM=1).
+- rau_ctx steps 128-133 in $S/wk (local, on w2's 8729c9c6c, not gated):
+  128 ct1/cpl under row_en, ifi under |live_dv; 129 sl halves (slr_en,
+  slc_en; sl_halves); 130 d1t/d1p under d1oh_en, fbrd/c1rw/c1rt exact
+  enable; 131-133 NGD-7 kept copies: clive, fsel, cslot (ccto), sfv
+  (sfvo), sfs (essfo, read only with sfv), rf (rfo_q from next values, WA
+  re:WI-81 (a); rf_copy + CCV_MUT_RF_COPY in run-rtl.sh). Bench clean on
+  all. NEXT: after the gate, `bash $S/unitchk.sh $S/wk 133`; then CG-4
+  allowance: the rest are input-captured pulses (stc/drc/mdc/syc/mrc,
+  e*v, hacd...) and cr_src children (u_*: 73 flops; precedent miu_out
+  cn_cm14h CG-4 waiver) -> allowance first, waivers with measured
+  max_flops for the rest; stw 16.5 fix or WA; u_dm/u_fl thr_q.
 - rau_ctx at step 127 ($S/cg127.log, $S/ngd127.log via $S/unitchk.sh):
   5449 flops, 5001 gated (448 outside; allowance ~109); CG-1 79 (all
   "written every cycle": ifi, rst copies, h*/e* event flops), CG-2 22,
