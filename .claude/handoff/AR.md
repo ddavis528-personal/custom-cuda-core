@@ -42,7 +42,18 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - No dated tasks. Never work around a permission refusal. User email private.
 
 ## Runs in flight
-- None. (SWEEP-8 merge gated and pushed 12-15 at 3feed28c7.)
+- Sweep source aa073be (release 1cad6fe9c, 12-16) merged locally as
+  053518ab1, NOT pushed: gate-push's disk preflight refused (9.6 GB free,
+  22 GB needed). Clearing AR's old Nov experiment worktrees
+  (ar-work/wt7, wt8, wt9, wtb7, wtw8) and ar-work/oracle (5.7 GB) needs
+  Daniel's approval; the core build/ (6.3 GB) may need clearing too. Then
+  gate-push and gate-wait. The handoff and lane-arch commits after
+  053518ab1 ride the same push.
+- New rule at the merge (CLAUDE.md, Daniel 12-15): merge the newest
+  SWEEP-n source before answering a notice (`notice.py fresh`).
+- RA-227 answered by AR 540 (.869970, rev 545): LANE review; lane-arch.md
+  bypass line fixed (the history and compare are RCU's). AR 539 corrected
+  at rev 544 (stale-epoch drop is a conflict for FA/OA, not a ruling).
 
 ## Open work, most urgent first
 0. **LANE to RA, SYU to SA (Daniel 12-17, DA row .153545).** AR wrote
