@@ -206,6 +206,11 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   AR 567 (.925999, rev 576; PI, TI notified): flop first (RTL defect), the
   fallback not pre-approved; PI rows an end that can't, WA prices, AR rules.
   (4) CCV_MACRO_AREA_FLOP_PCT 300 landed in TI's gating push: matches.
+  PI re:TI-857 (PI rev 79): (a)-(e) fixed on gate-scratch/PI-pca 55931b3d0;
+  payload/valid flopped first; 3 credit ends not (cr_* spends a credit on
+  arrival). AR 568 (.927302, rev 577; PI, TI notified): AR 567 corrected,
+  credit ends stay unflopped per AR 487; TI adds no_flop_port_budget
+  cru_err 10, rau_mig_done 10, fet_mig 12 NGD. Watch TI's links entry, PI push.
 - DANIEL 12-17: "LI also owns sfu. I'll have RA prepare the handoff" (DA
   row after .155691). LI = LANE + sfu implementation; RA (their architect)
   writes the LI handoff, not AR. Question CLOSED; nothing owed by AR.
