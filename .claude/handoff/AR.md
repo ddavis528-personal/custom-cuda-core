@@ -178,6 +178,11 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   first at a tie, assertion + late-report control (SYU tab rev 75). SA side
   CLOSED. OA 701 (OA rev 702) agreed: OA 700 form, no OOE bar queue, retire
   stalls on credit, so drained/exit/kill held; no stage or epoch. SA-19 CLOSED.
+- SA-20 (SA rev 21; SYU D holds back-pressure OOE retire/RAU): AR 564
+  (.922260, rev 573, SA notified): (b) accept 1 phase/cycle (counted n<32 up
+  to 31 cyc), bins syu_d_hold by cause + stall.bar_credit, n=1 barcount
+  control, PF row w/ k-phase apply if S1 >0.2%; (c) depth stays CREDIT_DEPTH.
+  (a) is OA's, (d) WA's: watch.
 - FA-26 (4) (FA rev 51): DEC hold moves from E to the buffer wait (X selects
   only credited slots, per-slot credits stand). AR 563 (.921437, rev 572, FA
   notified): no objection; D11 to state pair forward progress + a pair-wait bin.
