@@ -206,6 +206,14 @@ state and TI's handover list: search it, don't read it whole).
    Raised to Daniel, unanswered: a third scope base (a peer's gated tip:
    FA's branch was cut from TI's unreleased b53dddfd9, so its scope since
    both bases was near ALL). Sound only with a record of gated tips.
+   SWEEP-12 fetched bebf57f1d without d1986ffac (SW rev 38): expect its CI
+   red the same way; SW's early sweep after it carries the fix.
+-0.5 FA-25 answered (IN-88, rev 74; FA rung, hand-composed: FA not in this
+   roster). Build fet_unit/dec_unit (check-<blk>-unit.sh holding
+   '<blk>-test: all passed (N tests)' + MIN, verify.sh jobs, gate-scope
+   sim/<blk>/, test/<blk>/ -> skel kernel svh <blk>_unit, selftest claim +
+   control + mutant) when FI/EI ring with the commit; RTL later via
+   cg-units.json and formal list. Also queued: b266fd471 (rss-run map).
 
 0. CCV-L31 (Daniel, 2026-12-12: no wire or reg; declaration and
    assignment separate). 2e7bb0618: the rule, rtl/v95-ratchet.json (924
