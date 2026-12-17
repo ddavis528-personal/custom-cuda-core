@@ -224,9 +224,10 @@ control dcu_btag rmwrbw +ccv_assert_off=1
 # held clear's bit) must too.
 control dcu_btag pfnobyp
 control dcu_btag pfheld
-# Seeds 2, 5 and 7: under the store read's pin check (MA rev 578 (4); a
-# cycle's wait after ga loads) seeds 1 and 3 no longer meet a prefetch head
-# that left (pf_head_left); every bin is still required.
+# Seeds 2, 5 and 7. Under the store read's pin check (MA rev 578 (4); a
+# cycle's wait after ga loads) an idle bank with a prefetch head shown is
+# rarer, so the bench's head now leaves without a pop 1 cycle in 20, not 48,
+# to keep pf_head_left met in every run; every bin is still required.
 for seed in 2 5 7; do
   bench "dcu_bctl seed $seed" test/dcu/cg-build.sh dcu_bctl "$B/dcu_bctl" -- "$B/dcu_bctl/tb" --seed $seed
 done
@@ -288,9 +289,9 @@ control dcu_bctl_nrw narrow
 # empty (behind a queue the window's head check holds, the tag-stale marking
 # at the fill's W catches it), so --nsd aims a fill's lead at the set of a D2
 # hit that lost with the FIFO empty (MA rev 578 (6)); the unmutated RTL
-# passes the same runs, with np_d2_loser_empty required (seeds 2 and 4:
-# under the early store hold seed 1's meets no bypass).
-for seed in 2 4; do
+# passes the same runs, with np_d2_loser_empty required (seeds 5 and 6:
+# under the pin check's wait seeds 1 to 4 meet no bypass).
+for seed in 5 6; do
   bench "dcu_bctl nsd seed $seed" true -- "$B/dcu_bctl/tb" --seed $seed --nsd
 done
 test/dcu/cg-build.sh dcu_bctl_nsd "$B/dcu_bctl_nsd" >"$B/dcu_bctl_nsd.build.log" 2>&1

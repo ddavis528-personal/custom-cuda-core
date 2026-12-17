@@ -363,6 +363,16 @@
    "why": "The write-check pin answer (1): every cycle dcu_bctl asks whether a parked or staging entry pins the set and way a write would take (wck_set_cc08h, wck_way_cc08h, inputs), and the answer must be a flop that follows the question each cycle, so its only enable would be an input (CG-5). check-cg measures it at 0% idle activity. The module's allowance (7 of 222 flops at K+i = 6) holds rst_cr01h_n, s2v_cc08h, lsq_cc07h, ceq_cc09h, gq_q_cc09h, want_q_cc09h and wo_q_cc09h (its port copy, NGD-7), so this waiver and its siblings (avq_cc06h, s1v_cc07h, vpin_q_cc09h, wpin_q_cc09h) name the 11 left over. MA rev 460 puts pin answers in the module allowance first and a waiver only where they don't fit; these 9 (this and vpin_q_cc09h) don't. Its flop counts against the DCU block's per-instance 2%."
   },
   {
+   "module": "dcu_park",
+   "rule": "CG-1",
+   "target": "spin_q_cc09h",
+   "max_flops": 8,
+   "measured_flops": 8,
+   "by": "DI (MA's Phase 2b partition, DCU tab rev 219: dcu_park's row; DI-153 and MA rev 460: pin answers in the module allowance first, a waiver only if they don't fit; MA rev 578 (4): the store read's pin check)",
+   "date": "2026-12-17",
+   "why": "The store read's pin answer, one bit a way (8), as vpin_q_cc09h's: every cycle dcu_bctl asks which ways of ga's set a parked or staging entry pins (sck_set_cc08h, an input), and the answer must be a flop (outputs from flops) that follows the question each cycle, so its only enable would be the input (CG-5). check-cg measures it at 0% idle activity (21% medium, 28% high). The module's allowance (7 flops) is spent as vpin_q_cc09h's waiver says; these 8 don't fit. Its flops count against the DCU block's per-instance 2%."
+  },
+  {
    "module": "dcu_bctl",
    "rule": "CG-1",
    "target": "vck_q_cc04h",

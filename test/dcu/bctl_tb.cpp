@@ -748,7 +748,7 @@ struct Bench {
     else if (rnd && !phOn && pg.below(6) == 0) {
       phOn = true;
       phLine = (pg.bits() & ((uint64_t(1) << (kWl - kWS)) - 1)) << kWS | uint64_t(pg.below(g_nset)) << kNB | kBank;
-    } else if (phOn && pg.below(48) == 0) {
+    } else if (phOn && pg.below(20) == 0) {
       phOn = false;
       ++cov["pf_gone"];
     }
