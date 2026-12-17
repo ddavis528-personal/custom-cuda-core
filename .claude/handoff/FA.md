@@ -24,7 +24,9 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 - No dated tasks, no daily task: wake on a notice; at session start sweep
   the register through `register-reader` from the bookmarks below.
 - Never write the working tree while a gate runs; draft in the scratchpad.
-- Merge each new SWEEP-n source before a push (merge commits only).
+- Merge the newest SWEEP-n source before a push, and, woken by a notice,
+  before answering it (`notice.py fresh`; Daniel, 2026-12-15). Merge
+  commits only; `tools/sweep-merge.sh` for a criss-cross.
 - Session home (`tools/setup-session-home.py`) writes into /home/user:
   install only with Daniel's approval. Asked 2026-12-17; not yet installed,
   so `register-reader` etc. run as general-purpose agents with the file's
@@ -38,7 +40,8 @@ Ten tabs' "FA" searches were truncated (substring hits); read IS, OI, CP,
 RA, RI, MA, MI, DI, WI, PI by sinceRev at the next sweep.
 
 ## Runs in flight
-- None.
+- Toolchain install (fresh container), then the first gate-push of the
+  roster, handoff and SWEEP-11 merge.
 
 ## Open work, most urgent first
 1. Answers to FA-1 to FA-7 (FA tab rev 2): read each as it arrives;
