@@ -221,6 +221,18 @@
       }
     },
     {
+      "name": "host_irq",
+      "dir": "in",
+      "width": 1,
+      "doc": "PF-66 (DA rev 146; TI-830, AR 527; CRU tab rev 44): the host completion interrupt, a pin of the core alone. CRU drives it, level, active high, 0 from warm reset: the registered OR of IRQ_PENDING & ~IRQ_MASK (CSR map, CRU window). A broadcast that no block reads, marked pin: the top takes it out as its own output, and both hosts carry it as a fabric slot like any broadcast.",
+      "fabric": {
+        "kind": "broadcast",
+        "from": "cru",
+        "to": [],
+        "pin": true
+      }
+    },
+    {
       "name": "csr_valid",
       "dir": "in",
       "width": 1,

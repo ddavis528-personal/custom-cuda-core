@@ -18,6 +18,7 @@ module tb;
   /* verilator lint_off UNUSEDSIGNAL */
   logic [33:0] csr_rsp;
   logic csr_credit;
+  logic host_irq;
   /* verilator lint_on UNUSEDSIGNAL */
   logic exb_ext_out_valid;
   ccv_exb_ext_out_t exb_ext_out_payload;
@@ -43,6 +44,7 @@ module tb;
     .csr_req('0),
     .csr_rsp(csr_rsp),
     .csr_credit(csr_credit),
+    .host_irq(host_irq),
     .exb_ext_out_valid(exb_ext_out_valid),
     .exb_ext_out_payload(exb_ext_out_payload),
     .exb_ext_out_credit(exb_ext_out_credit),
