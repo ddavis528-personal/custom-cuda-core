@@ -994,6 +994,8 @@ private:
       if (r.exit) ++k_.exits;
       // Each warp's map for the final compare (rows), made at its first use.
       if (r.writes_gpr) k_.ratOf(r.warp)[r.dst] = core_.nameRow(r.pnew);
+      // Its position beside it, for a packed row (TI-852; OI-413, OI consenting).
+      if (r.writes_gpr) k_.ratPosOf(r.warp)[r.dst] = core_.namePos(r.pnew);
       // The predicate map likewise, while predicates are renamed (OI-3);
       // left empty, the final compare reads the fixed physPred windows.
       if (r.writes_pred && core_.config().rename_preds)
