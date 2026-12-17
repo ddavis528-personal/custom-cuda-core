@@ -946,6 +946,9 @@ struct Config {
   /// wait_count / mwait_bound 0, and the wait bit survives the warp's next
   /// uop, so the WAIT trigger fires on a warp that has moved on.
   bool inject_wait_count_zero = false, inject_wait_bit_stuck = false;
+  /// A guarded nanowait or mwait reports all lanes as guarded, its done's
+  /// branch_mask dropped (OA 686 control).
+  bool inject_wait_guard_drop = false;
   /// OA 451's control: rename takes (drops) a decode-queue uop the walk
   /// still holds, so the walk would pass an entry already gone.
   bool inject_walk_take_held = false;

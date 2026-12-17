@@ -4343,18 +4343,20 @@ void testBarrierTimer() {
 /// Controls: wait-count-zero sends the report without its operand, and
 /// wait-bit-stuck keeps the bit past the arrival, so the trigger fires.
 void testWaitReport() {
-  bool caught[3] = {false, true, true};   // a control is caught when any of its runs misses a check
-  for (const unsigned control : {1u, 2u}) caught[control] = false;
-  for (const unsigned control : {0u, 1u, 2u}) {
+  bool caught[4] = {false, true, true, true};   // a control is caught when any of its runs misses a check
+  for (const unsigned control : {1u, 2u, 3u}) caught[control] = false;
+  for (const unsigned control : {0u, 1u, 2u, 3u}) {
     for (const bool mw : {false, true}) {
       for (const unsigned mode : {0u, 1u, 2u}) {
         const bool moves = mode == 1, guarded = mode == 2;
-        g_test = control == 1 ? "wait report (wait-count-zero)" : control == 2 ? "wait report (wait-bit-stuck)" : "wait report";
+        g_test = control == 1 ? "wait report (wait-count-zero)" : control == 2 ? "wait report (wait-bit-stuck)"
+                 : control == 3 ? "wait report (wait-guard-drop)" : "wait report";
         Config c = baseConfig();
         c.l1_spec = false;
         c.demote_wait = 30;
         c.inject_wait_count_zero = control == 1;
         c.inject_wait_bit_stuck = control == 2;
+        c.inject_wait_guard_drop = control == 3;
         Env e(c);
         e.keep_log = true;
         std::vector<Op> p;
@@ -4394,6 +4396,8 @@ void testWaitReport() {
   EXPECT(caught[1], "a wait report without its operand should fail");
   std::printf("  %-24s %s\n", "control wait-bit-stuck", caught[2] ? "caught" : "MISSED");
   EXPECT(caught[2], "a wait bit kept past the next uop should fire the trigger");
+  std::printf("  %-24s %s\n", "control wait-guard-drop", caught[3] ? "caught" : "MISSED");
+  EXPECT(caught[3], "a guarded wait reporting all lanes should fail (OA 686)");
 }
 
 /// F-BARRIER (IS-16, ISA v1.9 O-59): a barrier whose ID is at or above its

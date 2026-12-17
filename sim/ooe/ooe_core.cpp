@@ -2500,7 +2500,7 @@ void Core::takeCompletions() {
     // A timed or monitored wait's operand, the lowest executing lane's rs,
     // and its guard lanes come back the same way (OI-386).
     if (isWaitSer(r->u.attr.serial)) {
-      if (r->u.shape.guard) r->bar_guard = d.branch_mask;
+      if (r->u.shape.guard && !cfg_.inject_wait_guard_drop) r->bar_guard = d.branch_mask;   // OA 686
       r->bar_phase = d.aux;
     }
     complete(s, idx);
