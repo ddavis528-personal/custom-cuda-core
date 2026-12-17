@@ -59,6 +59,10 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
    2^24 block; straddle sentence against code_bounds). Daniel approved both,
    cap width a parameter (DA .154302); AR 534 (.857671) asks IS (text), TI
    (param), WA (launch check), FA (FET side). Nothing owed by AR.
+   SA started (session_01QPk2jvevmidPpWNa6941w1, tab rev 2): AR 535 (.858826)
+   answered SA-3 (b) (CRU keeps the earlier deadline; CRU tab rev 49), SA-5
+   (option (a), second compare ~1.1k gates; WA to say), SA-9. SA-12 (SYU
+   budget) is Daniel's.
    **FET+DEC architect only (Daniel 12-17, DA row .152256).**
    One architect FA for FET and DEC; implementers FI (FET) and EI (DEC)
    reserved, not created until FA's spec is well defined. AR wrote
