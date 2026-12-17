@@ -44,8 +44,8 @@ for n in used:
 ROW = ["crst_v_ca02h", "cprv_v_ca02h", "cfp_v_ca02h", "cap_v_ca02h", "cbp_v_ca02h", "cd0_v_ca02h",
        "ct1_v_ca02h", "cpl_v_ca02h", "isf_ca02h", "isq_ca02h", "isa_ca02h", "live_ca02h",
        "epb_ca02h", "eob_ca02h", "rdy_v_ca02h"]   # rdy_v: step 127, rdy_q loads with the row
-EN = {"t1v_v_ca02h": "t1_en_ca02h", "srt_v_ca02h": "sl_en_ca02h",
-      "ssf_v_ca02h": "sl_en_ca02h",   # sag_v: its register keeps sat1(V), so XOR
+EN = {"t1v_v_ca02h": "t1_en_ca02h", "srt_v_ca02h": "slr_en_ca02h",
+      "ssf_v_ca02h": "slr_en_ca02h",   # sag_v: its register keeps sat1(V), so XOR
       # step 125 (CG-5: adm_s): sfc is of the slot rows' V alone; eqb also of a
       # row's V and of ccta_q, which aev_q (admc a cycle on) marks as loaded
       "sfc_ca02h": "sl_en_ca02h", "eqb_ca02h": "(|row_en_ca02h) | sl_en_ca02h | aev_q_ca02h"}
