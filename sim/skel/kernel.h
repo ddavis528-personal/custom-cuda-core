@@ -219,6 +219,14 @@ struct Kernel {
   /// A warp's maps, made at its first use: the zero register for every GPR,
   /// and the zero predicate for every predicate if `preds` (A-64).
   std::vector<unsigned> &ratOf(unsigned w);
+  /// The committed map's positions, beside rat: a narrow register packed
+  /// into a shared row is the row's bytes from its position up (RA 255,
+  /// TI-851). An OOE that packs sets it with rat at retirement; left at 0,
+  /// every register is read from its row's low bits, as before.
+  std::vector<std::vector<unsigned>> ratpos;
+  std::vector<unsigned> &ratPosOf(unsigned w);
+  /// Architectural register a of context w as the committed maps place it.
+  uint32_t archGpr(unsigned w, unsigned a, unsigned l);
   std::vector<unsigned> &pratOf(unsigned w, bool preds);
   uint64_t retired = 0;
   std::vector<uint64_t> retire_order;              ///< seq, as retired
@@ -383,7 +391,7 @@ struct Kernel {
       "pred_xfer", "pred_merge", "pred_copy", "crack_split",
       // Fences and barriers (IS-11, TI-40).
       "fence", "fence_wait", "bar_wait", "bar_arrive", "bar_complete", "bar_release", "bar_ready",
-      "syu_ready", "addr_fault", "narrow_arith", "chw_converged", "chw_diverged", "ret_pass",
+      "syu_ready", "addr_fault", "narrow_arith", "row_shared", "chw_converged", "chw_diverged", "ret_pass",
       "fet_pred_partial",
       // .shared through SPM (TI's rev 230).
       "spm_pass", "spm_conflict", "spm_passes_peak", "spm_wait", "shared_fault",
