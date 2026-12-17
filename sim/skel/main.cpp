@@ -88,6 +88,8 @@
 //   bar-own-warp   SYU completes a barrier on its own warp's lanes alone
 //   bar-no-exit    SYU ignores exit reports, so an exited lane is waited for
 //   bar-full-last  SYU takes the CTA's last warp as 32 lanes
+//   syu-wait-ignores-guard  SYU waits a bar.wait's guard-false lanes too (OI-402)
+//   syu-wait-never-wakes    SYU never answers a nanowait or mwait, so its lanes stay parked
 //   addr-wrap      MIU takes a .global address modulo 2^48, so F-ADDR never fires
 //   late-lead      the lane mask goes out with the operands, a cycle late
 //   cor-late       each credit-on-receipt slot's first message reaches its
@@ -309,6 +311,7 @@ int main(int argc, char **argv) {
                       // DEC model controls (EI-10 (2)): its decoder and its credit borrow.
                       brk == "dec-no-sext" || brk == "dec-swap-src" || brk == "weak-borrow" || brk == "wrong-path-retire" || brk == "no-wrong-path" || brk == "corrupt-ctaid" ||
                       brk == "cta-per-warp" || brk == "cta-shared" || brk == "no-wait-mark" || brk == "bar-own-warp" || brk == "bar-no-exit" ||
+                      brk == "syu-wait-ignores-guard" || brk == "syu-wait-never-wakes" ||
                       brk == "bar-full-last" || brk == "addr-wrap" ||
                       brk == "conflate-pred" || brk == "late-lead" || brk == "uop-late-lead" || brk == "cor-late" || brk == "cor-drop" || brk == "swap-prat0" || brk == "early-hit" || brk == "late-hit-data" || brk == "ce-close-first" || brk == "ue-no-track" || brk == "ue-dirty-recover" || brk == "mce-ignore" || brk == "mce-no-record" || brk == "mce-no-kill" || brk == "host-kill-no-prefix" || brk == "admit-per-warp" || brk == "mce-cause-0" || brk == "irq-early" || brk == "kill-drop-atomic" || brk == "kill-keeps-memops" || brk == "fet-reset-on-kill" || brk == "fet-kill-waits-exited" || brk == "pca-kill-keeps-late" || brk == "ue-answer" || brk == "ue-answer-merge" || brk == "ce-second-drop" || brk == "rs-echo" || brk == "corrupt-map" || brk == "mig-row-order" || brk == "resume-pc" || brk == "pca-place" || brk == "rewind-pc" || brk == "early-restore-done" || brk == "pca-row-order" || brk == "pca-early-done" || brk == "pca-ecc-off" || brk == "pca-kill-early-ack" || brk == "pca-interleave" || brk == "rau-pc-from-drained" || brk == "parked-full-width" || brk == "ue-close-first" || brk == "drop-replay" || brk == "replay-twice" || brk == "no-ready" || brk == "early-ready" || brk == "restore-share" || brk == "guard-at-restore" || brk == "demote-unwanted" || brk == "demote-no-place" || brk == "rau-mig-over-cap" || brk == "ignore-refused" || brk == "notice-wrong-id" || brk == "late-refill" || brk == "hint-wrong-tag" || brk == "safe-on-refill" || brk == "discard-after-safe" || brk == "hint-same-slot" || brk == "walk-no-dcu" || brk == "itlb-no-walk" || brk == "walk-before-faddr" || brk == "two-page-hit" || brk == "no-nohit" || brk == "late-cmpl" || brk == "no-rcu-bypass" || brk == "no-lane-bypass" || brk == "drop-src-valid" || brk == "arch-pred-srcs" ||
                       // WI-26 (1), TI-707: the host binds each context to an oracle

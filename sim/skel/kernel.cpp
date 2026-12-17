@@ -8521,20 +8521,36 @@ private:
         k_.hit("bar_arrive");
         tryComplete(w, id);
       } else if (kindv == kBarWaitK) {
+        // The waiting lanes are issue & guard (OI-402); a guard-false lane
+        // was met at retire, so a wait FET parked per lane has those
+        // released at once. A held wait is answered once, on OOE's channel.
         const bool held = get(m, c.ooe_syu, "held") != 0;
-        if (x.done[id]) {
+        const uint32_t wait = k_.brk == "syu-wait-ignores-guard" ? issue : issue & guard;
+        if (x.done[id] || !wait) {
           answerTo(w, issue, held);   // its arrival's phase has completed
         } else {
+          if (!held && (issue & ~wait)) {
+            answerTo(w, issue & ~wait, false);
+            k_.hit("bar_wait_guard_false");
+          }
           x.waiting = true;
           x.held = held;
           x.wait_id = id;
-          x.wait_lanes = issue;
+          x.wait_lanes = held ? issue : wait;
         }
       } else if (kindv == kBarExitK) {
         // Its lanes are waited for no more: any barrier of the CTA may now
         // be complete.
         if (k_.brk != "bar-no-exit") x.live &= ~issue;
         for (unsigned i = 0; i != kIds; ++i) tryComplete(w, i);
+      } else if (kindv == kTimedWaitK || kindv == kMonWaitK) {
+        // A timed or monitored wait (PF-63/64, O-97) is a hint: the stub
+        // wakes its lanes at once, as an mwait with no armed monitor is
+        // woken, so it sets no deadline on ccv_syu_cru_wait (SA's SYU batch,
+        // TI-862). Its waiting lanes are issue & guard; the rest were never
+        // parked but are answered too, one answer per lane of the wait.
+        if (k_.brk != "syu-wait-never-wakes") answerTo(w, issue, false);
+        k_.hit(kindv == kTimedWaitK ? "syu_timed_wake" : "syu_mon_wake");
       } else {
         k_.fail("syu: warp %u's bar.wait.phase, which no kernel here uses yet (IS-22)", w);
       }
