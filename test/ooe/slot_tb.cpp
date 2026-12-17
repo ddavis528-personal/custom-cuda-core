@@ -199,6 +199,13 @@ void drive(const Core::SlotLog &e, const Core::SlotLog *nx) {
   if (dut->ntc_cq02h != e.ntc) fail("squash and notice differ", 0, dut->ntc_cq02h, e.ntc);
   if (dut->map_cq02h != e.map) fail("maps differ", 0, dut->map_cq02h, e.map);
   if (dut->rel_cq02h != e.release) fail("releases differ", 0, dut->rel_cq02h, e.release);
+  // OI-427: rsl, each slot a restore-allocate loaded at this edge.
+  {
+    uint32_t rsl = 0;
+    for (const auto &a : e.alloc)
+      if (a.op == 2) rsl |= 1u << a.slot;
+    if (dut->rsl_cq02h != rsl) fail("restore-allocate loads differ", 0, dut->rsl_cq02h, rsl);
+  }
   if (dut->dmh_cq02h != e.dmh) fail("held demotes differ", 0, dut->dmh_cq02h, e.dmh);
   uint32_t drn = 0, ref = 0, kept = 0;
   for (const auto &d : e.drained) {

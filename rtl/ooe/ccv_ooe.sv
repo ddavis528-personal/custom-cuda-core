@@ -53,7 +53,6 @@ module ccv_ooe (
   input  logic [3:0] tp_rename_cwl_cq00h,
   input  logic [127:0] tp_rename_cwd_cq01h,
   input  logic [3:0] tp_rename_hold_l_cq00h,
-  input  logic [0:0] tp_rename_rbusy_l_cq00h,
   input  logic [3:0] tp_rename_dq_ev_cq01h,
   input  logic [3:0] tp_rename_occ_cq01h,
   input  logic [3:0] tp_rename_occ_l_cq00h,
@@ -64,15 +63,10 @@ module ccv_ooe (
   input  logic [47:0] tp_rename_pfree_cq01h,
   input  logic [15:0] tp_rat_hbr_cq00h,
   input  logic [31:0] tp_rat_hck_cq00h,
-  input  logic [3:0] tp_rat_rstl_cq00h,
-  input  logic [3:0] tp_rat_pw_rst_cq01h,
   input  logic [3:0] tp_rat_squash_cq00h,
   input  logic [3:0] tp_rat_release_cq00h,
   input  logic [3:0] tp_ratmap_mq_cq02h,
-  input  logic [3:0] tp_ratmap_rq_cq02h,
   input  logic [127:0] tp_ratmap_cw_cq02h,
-  input  logic [0:0] tp_ratmap_prl_cq00h,
-  input  logic [4:0] tp_ratmap_prw_cq00h,
   input  logic [61:0] tp_rs_sqf_cq01h,
   input  logic [3:0] tp_rs_cmpl_l_cq00h,
   input  logic [23:0] tp_rs_cmpl_idx_cq00h,
@@ -325,8 +319,17 @@ module ccv_ooe (
   logic [31:0] ratmap_map_pos_cq06h;
   logic [31:0] ratmap_map_w_cq06h;
   logic [23:0] ratmap_map_pred_cq06h;
-  logic [31:0] ratmap_pk_pos_cq04h;
-  logic [31:0] ratmap_pk_w_cq04h;
+  // The restore-allocate's (piece (f), OI-427): ooe_slot's load, rename's
+  // sequencer to ooe_rat (rstl, the rows' rst) and ooe_ratmap (rq), and
+  // ooe_ratmap's read of the parked layout back to rename.
+  logic [3:0] slot_rsl_cq02h;
+  logic [3:0] rename_rstl_cq04h;
+  logic [3:0] rename_q_rst_cq05h;
+  logic [3:0] rename_rq_cq04h;
+  logic [0:0] ratmap_pk_v_cq06h;
+  logic [1:0] ratmap_pk_s_cq06h;
+  logic [31:0] ratmap_pk_pos_cq06h;
+  logic [31:0] ratmap_pk_w_cq06h;
   logic [557:0] rs_hq_cq07h;
   logic [61:0] rs_lq_cq07h;
   logic [11283:0] rs_pq_cq07h;
@@ -723,6 +726,7 @@ module ccv_ooe (
     .ntc_cq02h(slot_ntc_cq02h),
     .map_cq02h(slot_map_cq02h),
     .rel_cq02h(slot_rel_cq02h),
+    .rsl_cq02h(slot_rsl_cq02h),
     .drn_cq02h(slot_drn_cq02h),
     .drn_ref_cq02h(slot_drn_ref_cq02h),
     .drn_kept_cq02h(slot_drn_kept_cq02h),
@@ -761,7 +765,6 @@ module ccv_ooe (
     .reach_cq01h({rob3_reach_cq06h, rob2_reach_cq06h, rob1_reach_cq06h, rob0_reach_cq06h}),
     .ret_cq01h({rob3_ret_cq06h, rob2_ret_cq06h, rob1_ret_cq06h, rob0_ret_cq06h}),
     .hold_l_cq00h(tp_rename_hold_l_cq00h),
-    .rbusy_l_cq00h(tp_rename_rbusy_l_cq00h),
     .sq_l_cq00h({rob3_sq_o_cq06h, rob2_sq_o_cq06h, rob1_sq_o_cq06h, rob0_sq_o_cq06h}),
     .dq_ev_cq01h(tp_rename_dq_ev_cq01h),
     .rob_en_cq01h({rob3_en_cq06h, rob2_en_cq06h, rob1_en_cq06h, rob0_en_cq06h}),
@@ -849,7 +852,17 @@ module ccv_ooe (
     .sctaid_cq03h(slot_ctaid_cq02h),
     .swic_cq03h(slot_wic_cq02h),
     .pay_cq05h(rename_pay_cq07h),
-    .home_cq04h(rename_home_cq06h)
+    .home_cq04h(rename_home_cq06h),
+    // The restore-allocate (piece (f), OI-427).
+    .rsl_cq02h(slot_rsl_cq02h),
+    .rel_cq02h(slot_rel_cq02h),
+    .pk_v_cq02h(ratmap_pk_v_cq06h),
+    .pk_s_cq02h(ratmap_pk_s_cq06h),
+    .pk_pos_cq02h(ratmap_pk_pos_cq06h),
+    .pk_w_cq02h(ratmap_pk_w_cq06h),
+    .rstl_cq02h(rename_rstl_cq04h),
+    .q_rst_cq03h(rename_q_rst_cq05h),
+    .rq_cq02h(rename_rq_cq04h)
   );
 
   ooe_rat #(.S(4), .A(4), .R(2), .C(4), .GW(10), .PW(6), .GZERO(10'd1020), .PZERO(6'd63)) u_rat (
@@ -858,10 +871,10 @@ module ccv_ooe (
     .tk_cq00h(rename_take_cq04h),
     .hbr_cq00h(tp_rat_hbr_cq00h),
     .hck_cq00h(tp_rat_hck_cq00h),
-    .rstl_cq00h(tp_rat_rstl_cq00h),
+    .rstl_cq00h(rename_rstl_cq04h),
     .pw_v_cq01h(rename_q_v_cq05h),
     .pw_slot_cq01h(rename_q_slot_cq05h),
-    .pw_rst_cq01h(tp_rat_pw_rst_cq01h),
+    .pw_rst_cq01h(rename_q_rst_cq05h),
     .pw_dst_cq01h(rename_q_dst_cq05h),
     .pw_gwe_cq01h(rename_q_gwe_cq05h),
     .pw_gname_cq01h(rename_q_gname_cq05h),
@@ -899,7 +912,7 @@ module ccv_ooe (
     .ooe_core_clk(ooe_core_clk),
     .ooe_rst_r00h(tp_ooe_rst_r00h),
     .mq_cq02h(tp_ratmap_mq_cq02h),
-    .rq_cq02h(tp_ratmap_rq_cq02h),
+    .rq_cq02h(rename_rq_cq04h),
     .sw_cq02h(decrx_sw_o_cq02h),
     .crat_cq02h(rat_crat_cq04h),
     .cw_cq02h(tp_ratmap_cw_cq02h),
@@ -913,10 +926,11 @@ module ccv_ooe (
     .map_pos_cq04h(ratmap_map_pos_cq06h),
     .map_w_cq04h(ratmap_map_w_cq06h),
     .map_pred_cq04h(ratmap_map_pred_cq06h),
-    .prl_cq00h(tp_ratmap_prl_cq00h),
-    .prw_cq00h(tp_ratmap_prw_cq00h),
-    .pk_pos_cq02h(ratmap_pk_pos_cq04h),
-    .pk_w_cq02h(ratmap_pk_w_cq04h)
+    .rsl_cq02h(slot_rsl_cq02h),
+    .pk_v_cq04h(ratmap_pk_v_cq06h),
+    .pk_s_cq04h(ratmap_pk_s_cq06h),
+    .pk_pos_cq04h(ratmap_pk_pos_cq06h),
+    .pk_w_cq04h(ratmap_pk_w_cq06h)
   );
 
   ooe_rs #(.N(62), .NR(30), .A(4), .PT(1)) u_rs (

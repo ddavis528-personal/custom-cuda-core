@@ -928,11 +928,12 @@ bool Core::gprAllowed(unsigned slot, unsigned n) const {
 
 /// The slot's ceiling, and every other slot's reservation, with n more
 /// taken: the floors (A-26, A-34), whatever the candidate buffer holds.
-bool Core::gprReserved(unsigned slot, unsigned n) const {
+bool Core::gprReserved(unsigned slot, unsigned n, bool in_flight) const {
   const Slot &s = slot_[slot];
   if (s.held_gpr + n > kArchGprs + cfg_.ren_ceil) return false;
+  const size_t ready = in_flight ? gfree_.size() : gfree_.ready();
   // Under fits_stale 6 rename's allowance holds the floors (OA's rev 138).
-  if (ren_floors_in_share_) return gfree_.ready() >= n;
+  if (ren_floors_in_share_) return ready >= n;
   // Every other tier-1 slot, occupied or not, keeps its architectural 16
   // plus its floor reserved: free registers must still cover them.
   unsigned owed = 0;
@@ -941,24 +942,25 @@ bool Core::gprReserved(unsigned slot, unsigned n) const {
       const unsigned want = kArchGprs + cfg_.ren_floor;
       owed += slot_[v].held_gpr < want ? want - slot_[v].held_gpr : 0;
     }
-  return gfree_.ready() >= n + owed;
+  return ready >= n + owed;
 }
 
 bool Core::predAllowed(unsigned slot, unsigned n) const {
   return pAvail() >= n && predReserved(slot, n);
 }
 
-bool Core::predReserved(unsigned slot, unsigned n) const {
+bool Core::predReserved(unsigned slot, unsigned n, bool in_flight) const {
   const Slot &s = slot_[slot];
   if (s.held_pred + n > kArchPreds + cfg_.pred_ren_ceil) return false;
-  if (ren_floors_in_share_) return pfree_.ready() >= n;
+  const size_t ready = in_flight ? pfree_.size() : pfree_.ready();
+  if (ren_floors_in_share_) return ready >= n;
   unsigned owed = 0;
   for (unsigned v = 0; v != slot_.size(); ++v)
     if (v != slot) {
       const unsigned want = kArchPreds + cfg_.pred_ren_floor;
       owed += slot_[v].held_pred < want ? want - slot_[v].held_pred : 0;
     }
-  return pfree_.ready() >= n + owed;
+  return ready >= n + owed;
 }
 
 /// A slot's floor still unspent (A-26, A-34): its architectural registers
@@ -3476,7 +3478,11 @@ void Core::control() {
       // Restore-allocate (A-64): 16 GPRs and 4 predicates from the slot's
       // reservation, which the floor guarantees (V-30), then the map so
       // PCA's rows land in them. The warp waits for restore-activate.
-      if (!gprReserved(a.slot, kArchGprs) || (cfg_.rename_preds && !predReserved(a.slot, kArchPreds)))
+      // RAU sends it with the slot's own free (kAllocFree, the same cycle),
+      // so the check counts the frees still in flight, every free register
+      // buffered or not (OI-428): they are allocatable before the first
+      // lane binds (restore_lag).
+      if (!gprReserved(a.slot, kArchGprs, true) || (cfg_.rename_preds && !predReserved(a.slot, kArchPreds, true)))
         err("V-30: restore-allocate for slot %u finds its reservation short", a.slot);
       // The registers come through the candidate buffers, up to a port's
       // worth a cycle, while rename stalls (OA's response OI-41): see

@@ -34,6 +34,7 @@
 
 using namespace ccv::ooe;
 
+
 namespace {
 
 int g_fail = 0;
@@ -2745,7 +2746,7 @@ void testDemoteRefused() {
 /// row (16 distinct rows) at its parked position and width, and the
 /// committed width table came back. The control restores at 32 bits,
 /// position 0, and loses the table.
-bool parkedLayout(bool control) {
+bool parkedLayout(bool control, unsigned settle = 0) {
   Config c = baseConfig();
   c.sectioned = true;
   c.place = 0;
@@ -2764,6 +2765,9 @@ bool parkedLayout(bool control) {
   Op ex; ex.k = kExit; p.push_back(ex);
   e.launch(5, 1, p);
   for (unsigned k = 0; k != 200 && e.warpOf(5)->retired.size() < 4; ++k) e.step();
+  // settle (the rename bench's): steps more before the demote, the warp's
+  // heads renamed and its load still missing, so the walk drops none.
+  for (unsigned k = 0; k != settle; ++k) e.step();
   e.core.demote(5);
   bool drained = false;
   for (unsigned k = 0; k != 600 && !drained; ++k) {
@@ -2805,6 +2809,59 @@ bool parkedLayout(bool control) {
     for (const std::string &x : e.errors) EXPECT(false, "%s", x.c_str());
   }
   return ok;
+}
+
+/// OA 705 (2): a slot released between its restore-allocate and its first
+/// lane leaves nothing behind: no restore registers, no map to RCU, and the
+/// slot restores again cleanly. The warp parks, its slot is freed, it is
+/// restored into slot 3 and killed (slot 3 freed) `gap` cycles later, then
+/// restored into slot 3 again. Run by the rename bench (restore_lag 3, so a
+/// gap of 1 lands in the lag).
+bool restoreCancel(unsigned gap = 1) {
+  g_test = "restore cancelled in its lag";
+  Config c = baseConfig();
+  c.l1_spec = false;
+  Env e(c);
+  e.keep_log = true;
+  e.miss_extra = 300;   // the load still missing at the demote
+  std::vector<Op> p;
+  Op a; a.k = kLane; a.dst = 4; p.push_back(a);
+  Op ld; ld.k = kLoad; ld.dst = 8; ld.nsrc = 1; p.push_back(ld);
+  Op u; u.k = kLane; u.dst = 9; u.src[0] = 8; u.nsrc = 1; p.push_back(u);
+  Op ex; ex.k = kExit; p.push_back(ex);
+  e.launch(5, 1, p);
+  for (unsigned k = 0; k != 200 && e.warpOf(5)->retired.size() < 1; ++k) e.step();
+  for (unsigned k = 0; k != 40; ++k) e.step();
+  e.core.demote(5);
+  bool drained = false;
+  for (unsigned k = 0; k != 600 && !drained; ++k) {
+    e.step();
+    for (const Drained &x : e.log.back().drained) drained = drained || (x.warp == 5 && !x.refused);
+  }
+  Alloc f; f.warp = 5; f.slot = 1; f.op = kAllocFree;
+  e.core.alloc(f);
+  e.step();
+  Alloc ra; ra.warp = 5; ra.slot = 3; ra.op = kAllocRestoreAlloc; ra.cta_slot = Env::ctaSlotOf(5);
+  e.core.alloc(ra);
+  for (unsigned k = 0; k != gap; ++k) e.step();
+  Alloc k3; k3.warp = 5; k3.slot = 3; k3.op = kAllocFree;
+  e.core.alloc(k3);
+  bool map_after = false;
+  for (unsigned k = 0; k != 30; ++k) {
+    e.step();
+    for (const RatMap &m : e.log.back().maps) map_after = map_after || m.direction == 1;
+  }
+  e.core.alloc(ra);
+  bool map2 = false;
+  for (unsigned k = 0; k != 30 && !map2; ++k) {
+    e.step();
+    for (const RatMap &m : e.log.back().maps) map2 = map2 || m.direction == 1;
+  }
+  EXPECT(drained, "the warp never drained");
+  EXPECT(!map_after, "a restore released in its lag still sent its map");
+  EXPECT(map2, "the slot's next restore sent no map");
+  for (const std::string &x : e.errors) EXPECT(false, "%s", x.c_str());
+  return drained && !map_after && map2 && e.errors.empty();
 }
 
 /// OA's rev 166: a destination's width is its committed width, read from
@@ -8595,6 +8652,32 @@ int ooeTestDirectedPrePostWith(void (*pre)(const Core &), void (*post)(const Cor
   const int f = ooeTestDirectedHookedWith(post, cfg);
   g_pre_cycle_hook = nullptr;
   return f;
+}
+/// The parked layout (TI-25: narrow registers parked off position 0, then
+/// restore-allocated) with both hooks, every core configured first by cfg:
+/// the sectioned rename bench's park-lost control needs it (piece (f)).
+int ooeTestParkedPrePostWith(void (*pre)(const Core &), void (*post)(const Core &), void (*cfg)(Config &)) {
+  g_pre_cycle_hook = pre;
+  g_cycle_hook = post;
+  g_config_hook = cfg;
+  parkedLayout(false, 40);
+  restoreCancel();
+  g_config_hook = nullptr;
+  g_cycle_hook = nullptr;
+  g_pre_cycle_hook = nullptr;
+  return g_fail;
+}
+/// The swap test (restore-allocates through rename's ports, piece (f)) with
+/// both hooks, every core configured first by cfg (test/ooe/rename_tb.cpp).
+int ooeTestSwapPrePostWith(void (*pre)(const Core &), void (*post)(const Core &), void (*cfg)(Config &)) {
+  g_pre_cycle_hook = pre;
+  g_cycle_hook = post;
+  g_config_hook = cfg;
+  testSwap();
+  g_config_hook = nullptr;
+  g_cycle_hook = nullptr;
+  g_pre_cycle_hook = nullptr;
+  return g_fail;
 }
 /// A bench's run in one of the clock-gating scenarios (docs/rtl-coding-
 /// style.md; test/ooe/cg_trace.h), each the model's own traffic, so a bench

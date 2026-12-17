@@ -42,7 +42,6 @@ tp_rename_c_wnew_cq01h
 tp_rename_cwl_cq00h
 tp_rename_cwd_cq01h
 tp_rename_hold_l_cq00h
-tp_rename_rbusy_l_cq00h
 tp_rename_dq_ev_cq01h
 tp_rename_occ_cq01h
 tp_rename_occ_l_cq00h
@@ -53,15 +52,10 @@ tp_rename_pfree_l_cq00h
 tp_rename_pfree_cq01h
 tp_rat_hbr_cq00h
 tp_rat_hck_cq00h
-tp_rat_rstl_cq00h
-tp_rat_pw_rst_cq01h
 tp_rat_squash_cq00h
 tp_rat_release_cq00h
 tp_ratmap_mq_cq02h
-tp_ratmap_rq_cq02h
 tp_ratmap_cw_cq02h
-tp_ratmap_prl_cq00h
-tp_ratmap_prw_cq00h
 tp_rs_sqf_cq01h
 tp_rs_cmpl_l_cq00h
 tp_rs_cmpl_idx_cq00h

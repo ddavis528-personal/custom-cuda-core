@@ -36,17 +36,20 @@
 // below CCV_MACRO_RF_MIN_BYTES, so flops, each warp's 64 behind its own
 // enable. A demotion's map writes it a cycle after its payload, from this
 // module's own register of the payload's position and width fields (the
-// zero register's position 0). A restore-allocate reads it through a
-// registered port: prl, a restore-allocate, with its warp prw, both
-// flopped here (the read's mux is too deep for an input's budget); pk_* a
-// cycle on.
+// zero register's position 0). A restore-allocate reads it (OI-427): each
+// slot ooe_slot loads by a restore-allocate (rsl) reads its warp's entry
+// (sw), reads arriving together lowest slot first, one a cycle, the rest
+// waiting in rpd; the pick, its slot and warp are flopped (the read's mux
+// is too deep beside an input's), and pk_v, pk_s and pk_* a cycle on, for
+// ooe_rename's restore-allocate sequencer.
 //
 // Reset line (decision 6): the queue's valids, the pick's valid and the
 // parked write's valid reset; the payload, the parked layout and the read
 // register are payload, read only through a valid. The reset is flopped
 // (RST-1). Local clock gating (docs/rtl-coding-style.md): the channel's
 // payload is one gate on mv, the parked write's register one on mv and a
-// demotion, each warp's parked entry one, the read register one on prl;
+// demotion, each warp's parked entry one, the read register one on its
+// valid; the read's waiting set (rpd) is clocked while a read is asked;
 // the queue's and the pick's flops, mpw and mpa among them, are outside any
 // gate, within the module's allowance.
 //
@@ -69,7 +72,8 @@ module ooe_ratmap #(
   localparam int NW = 1 << LW,           // warp_ids
   localparam int RW = GW - PB,           // a row
   localparam int MW = NG * GW + NP * PW, // one slot's maps, GPRs then predicates (ooe_rat's)
-  localparam int KW = NG * (PB + WB)     // a parked entry
+  localparam int KW = NG * (PB + WB),    // a parked entry
+  localparam int LS = (S > 1) ? $clog2(S) : 1
 ) (
   input  logic              ooe_core_clk,
   input  logic              ooe_rst_r00h,
@@ -94,11 +98,13 @@ module ooe_ratmap #(
   output logic [NG*PB-1:0]  map_pos_cq04h,
   output logic [NG*WB-1:0]  map_w_cq04h,
   output logic [NP*PW-1:0]  map_pred_cq04h,
-  // The parked layout's read: a restore-allocate and its warp.
-  input  logic              prl_cq00h,
-  input  logic [LW-1:0]     prw_cq00h,
-  output logic [NG*PB-1:0]  pk_pos_cq02h,
-  output logic [NG*WB-1:0]  pk_w_cq02h
+  // The parked layout's read: each slot a restore-allocate loads (ooe_slot's
+  // rsl, OI-427), and the read's result: its valid, slot, positions, widths.
+  input  logic [S-1:0]      rsl_cq02h,
+  output logic              pk_v_cq04h,
+  output logic [LS-1:0]     pk_s_cq04h,
+  output logic [NG*PB-1:0]  pk_pos_cq04h,
+  output logic [NG*WB-1:0]  pk_w_cq04h
 `ifdef CCV_CHECK_RATMAP
   ,
   // Read only by the bench (test/ooe/ratmap_tb.cpp): its view of the
@@ -119,7 +125,7 @@ module ooe_ratmap #(
 
   `CCV_ASSERT_KNOWN(mq_known, mq_cq02h)
   `CCV_ASSERT_KNOWN(rq_known, rq_cq02h)
-  `CCV_ASSERT_KNOWN(prl_known, prl_cq00h)
+  `CCV_ASSERT_KNOWN(rsl_known, rsl_cq02h)
 
   // -- the queue ---------------------------------------------------------------
   // pv: slot i's map waits; pd: its direction; ag[i * S + j]: i's request is
@@ -271,24 +277,55 @@ module ooe_ratmap #(
       if (pk_en_cq04h[w]) pk_cq05h[w] <= kw_d_cq04h;
     end
   end
-  // The read: prl's flop the enable, prw's the address.
-  logic          pkr_en_cq01h;
-  logic [LW-1:0] prw_cq01h;
-  always_ff @(posedge ooe_core_clk) begin
-    if (rst_r01h) pkr_en_cq01h <= 1'b0;
-    else          pkr_en_cq01h <= prl_cq00h;
-  end
-  always_ff @(posedge ooe_core_clk) begin
-    prw_cq01h <= prw_cq00h;                // read only with prl
-  end
-  logic [KW-1:0] rd_cq01h;
-  assign rd_cq01h = pk_cq05h[prw_cq01h];
-  always_ff @(posedge ooe_core_clk) begin
-    if (pkr_en_cq01h)
-      for (int a = 0; a < NG; a++) begin
-        pk_pos_cq02h[a * PB +: PB] <= rd_cq01h[a * (PB + WB) +: PB];
-        pk_w_cq02h[a * WB +: WB]   <= rd_cq01h[a * (PB + WB) + PB +: WB];
+  // The read (OI-427): the reads asked (rsl) and waiting (rpd), the lowest
+  // slot picked; its valid, slot and warp flopped, the read a cycle on.
+  logic [S-1:0]  rpd_cq02h, rqa_cq02h, rpk_cq02h;
+  logic [LS-1:0] rps_cq02h;
+  logic          rpd_en_cq02h;
+  always_comb begin
+    rqa_cq02h = rpd_cq02h | rsl_cq02h;
+    rpk_cq02h = '0;
+    rps_cq02h = '0;
+    for (int i = S - 1; i >= 0; i--)
+      if (rqa_cq02h[i]) begin
+        rpk_cq02h = S'(1) << i;
+        rps_cq02h = LS'(i);
       end
+  end
+  assign rpd_en_cq02h = rqa_cq02h != '0;
+  always_ff @(posedge ooe_core_clk) begin
+    if (rst_r01h)          rpd_cq02h <= '0;
+    else if (rpd_en_cq02h) rpd_cq02h <= rqa_cq02h & ~rpk_cq02h;
+  end
+  logic          pkr_v_cq03h;
+  logic [LW-1:0] prw_cq03h;
+  logic [LS-1:0] prs_cq03h;
+  always_ff @(posedge ooe_core_clk) begin
+    if (rst_r01h) pkr_v_cq03h <= 1'b0;
+    else          pkr_v_cq03h <= rpd_en_cq02h;
+  end
+  always_ff @(posedge ooe_core_clk) begin
+    if (rpd_en_cq02h) begin                // read only with pkr_v
+      prw_cq03h <= sw_cq02h[rps_cq02h * LW +: LW];
+      prs_cq03h <= rps_cq02h;
+    end
+  end
+  logic [KW-1:0] rd_cq03h;
+  assign rd_cq03h = pk_cq05h[prw_cq03h];
+  always_ff @(posedge ooe_core_clk) begin
+    if (rst_r01h) pk_v_cq04h <= 1'b0;
+    else          pk_v_cq04h <= pkr_v_cq03h;
+  end
+  logic pkr_en_cq03h;
+  assign pkr_en_cq03h = pkr_v_cq03h;
+  always_ff @(posedge ooe_core_clk) begin
+    if (pkr_en_cq03h) begin
+      pk_s_cq04h <= prs_cq03h;
+      for (int a = 0; a < NG; a++) begin
+        pk_pos_cq04h[a * PB +: PB] <= rd_cq03h[a * (PB + WB) +: PB];
+        pk_w_cq04h[a * WB +: WB]   <= rd_cq03h[a * (PB + WB) + PB +: WB];
+      end
+    end
   end
   // A restore reads its warp long after its demotion wrote it: never in the
   // cycle its word is written, nor the cycle after (the write is flopped).
@@ -307,8 +344,8 @@ module ooe_ratmap #(
   always_ff @(posedge ooe_core_clk) begin
     if (kw5_en_cq04h) kw_w_cq05h <= kw_w_cq04h;
   end
-  `CCV_ASSERT(read_not_written, !(pkr_en_cq01h && (pk_en_cq04h[prw_cq01h] ||
-                                                   (kv_cq05h && kw_w_cq05h == prw_cq01h))))
+  `CCV_ASSERT(read_not_written, !(pkr_v_cq03h && (pk_en_cq04h[prw_cq03h] ||
+                                                  (kv_cq05h && kw_w_cq05h == prw_cq03h))))
 `ifdef CCV_CHECK_RATMAP
   assign dbg_pk = pk_cq05h[dbg_w];
 `endif

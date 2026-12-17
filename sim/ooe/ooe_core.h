@@ -3071,8 +3071,10 @@ private:
   std::deque<std::pair<unsigned, uint64_t>> restore_pend_;
   void restoreDue();
   void restoreStep();
-  bool gprReserved(unsigned slot, unsigned n) const;
-  bool predReserved(unsigned slot, unsigned n) const;
+  /// in_flight: count this cycle's frees too (V-30 at a restore-allocate,
+  /// which RAU sends with the slot's own free: OI-428).
+  bool gprReserved(unsigned slot, unsigned n, bool in_flight = false) const;
+  bool predReserved(unsigned slot, unsigned n, bool in_flight = false) const;
   unsigned unmetFloor(unsigned slot, bool pred) const;
   unsigned heldSeen(unsigned slot, bool pred) const;
   unsigned floorsOwedLag(bool pred) const;

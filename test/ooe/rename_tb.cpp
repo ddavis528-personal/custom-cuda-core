@@ -28,7 +28,9 @@
 // checkpoints, pool sizes, floors and ceilings (run-rtl.sh builds the
 // ceiling test's too) or free-list buffer, or sectioned names: the
 // narrow allocator is slice 6). It is stopped, from that cycle on not driven
-// at all, at a restore-allocate or an atomic (slice 7's later steps), or
+// at all, at an atomic (slice 7's later steps), at a demote (the swap
+// test's: rename's counters past one are not the model's yet, OI-428), the
+// cycle before a demote's walk drops a slot's held heads (OI-428), or
 // where the go's inputs and rename's log disagree on what the RTL cannot
 // know (a lane order other than the go's, a head's write bits other than
 // its rename's, allocations other than the renames' writers); each counted.
@@ -72,6 +74,15 @@
 // GPR ceiling of 24, the model's set alike.
 // The sectioned build (RENAME_SECTIONS) adds no-merge (no head's attributes
 // say it reads its merge source, so a merge places by its sources).
+// Restore-allocates (piece (f), OI-427): the swap test's cores and, in the
+// sectioned build, the parked layout's (narrow registers off position 0,
+// demoted once its heads are renamed) drive ooe_slot's load (rsl, a step
+// after the model's allocation), ooe_rat's release and ooe_ratmap's read
+// (the lowest of the waiting slots, its layout two steps later); each
+// restore row is held to the model's (slot, destinations, names, positions)
+// and the restore's last lane to rq. Controls restore-slow (one GPR and one
+// predicate a cycle: restore_bound, V-64) and park-lost (the sectioned
+// build's: every GPR whole, at 0) must be caught.
 // With --cg <scenario> <vcd> it runs that scenario (test/ooe/cg_trace.h)
 // and dumps the VCD its clock-gating unit measures, checking as ever.
 // Usage: rename_tb [seeds] | rename_tb --cg <scenario> <vcd>
@@ -84,6 +95,7 @@
 #include "pl_fields.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -98,10 +110,13 @@ using ccv::ooe::Core;
 using ccv::ooe::kNoEntry;
 
 int ooeTestDirectedPrePostWith(void (*pre)(const Core &), void (*post)(const Core &), void (*cfg)(Config &));
+int ooeTestSwapPrePostWith(void (*pre)(const Core &), void (*post)(const Core &), void (*cfg)(Config &));
+int ooeTestParkedPrePostWith(void (*pre)(const Core &), void (*post)(const Core &), void (*cfg)(Config &));
 // go_tb's: a slot never holds more heads than the window. The scarce build's
 // names (RENAME_SCARCE): the RTL's rows and GPR ceiling.
 void renameConfig(Config &c) {
   c.decq_warp_max = 6;
+  c.restore_lag = 3;   // piece (f): ooe_slot's load, ooe_ratmap's read (OI-427)
   if (RENAME_SCARCE) {
     c.phys_regs = RENAME_NG;
     c.ren_ceil = RENAME_CLG;
@@ -119,6 +134,13 @@ bool g_cg_no_faults = false;
 // pend-follows: the model's placement sees the pending group's writes
 // (cand_indep_pend off), which the RTL's does not (#35).
 bool g_pend_follows = false;
+// The parked-layout core runs through its demote (see kDemote).
+bool g_demote_runs = false;
+void renameSectioned(Config &c);
+void renameParked(Config &c) {
+  g_demote_runs = true;
+  renameSectioned(c);
+}
 void renameSectioned(Config &c) {
   if (g_cg_no_faults)
     c.inject_no_width_fault = c.inject_no_sized_fault = c.inject_no_converged_fault = c.inject_no_format_fault = true;
@@ -135,6 +157,7 @@ void renameSectioned(Config &c) {
     c.cand_home = d.cand_home;
     c.ret_late = d.ret_late;
   }
+  c.restore_lag = 3;
 }
 
 namespace {
@@ -153,6 +176,9 @@ std::string control;
 // RENAME_DEBUG: each benched core, each stop and why, and a mismatch's lanes;
 // RENAME_NO_DIRECTED: the random tests alone. Debug aids, never in the gate.
 const bool g_debug = std::getenv("RENAME_DEBUG") != nullptr;
+const long long g_dbg_lo = std::getenv("RENAME_DBG_LO") ? std::atoll(std::getenv("RENAME_DBG_LO")) : 0,
+                g_dbg_hi = std::getenv("RENAME_DBG_HI") ? std::atoll(std::getenv("RENAME_DBG_HI")) : -1,
+                g_dbg_core = std::getenv("RENAME_DBG_CORE") ? std::atoll(std::getenv("RENAME_DBG_CORE")) : -1;
 std::mt19937 rng(11);
 uint64_t current = 0;
 bool skip = false;      // a core this RTL is not built for
@@ -164,6 +190,9 @@ unsigned long long cycles = 0, cores = 0, skipped = 0, stops = 0, takes = 0, lan
                    wlanes = 0;   // lanes with a narrow width code (AR-24 (d))
 std::vector<uint8_t> ct_rtl;
 unsigned long long core_steps = 0;
+bool dbgWindow() {
+  return (long long)cores == g_dbg_core && g_dbg_lo <= (long long)core_steps && (long long)core_steps <= g_dbg_hi;
+}
 // rename_after_restore (OA 636, re:OI-351): ooe_rob_w restores the RAT a
 // cycle after its squash (OA 633 (B)), so the bench drives each restore a
 // step after the model's (restore-late: 7 more, past the model's minimum
@@ -175,6 +204,25 @@ std::vector<long long> sq_from, sq_vis;   // per slot: window start, the step it
 unsigned long long sq_windows = 0, sq_closed = 0;
 long long sq_lo = -1;   // the least take step past its restore's drive
 unsigned long long fills = 0, brfills = 0;   // fills checked, branches among them
+// The restore-allocates (piece (f), OI-427): ooe_slot's load a cycle after
+// the model's (rsl), ooe_ratmap's read as it is built: the asked and the
+// waiting, the lowest picked, its layout two edges on (pk). Each slot's
+// registers taken so far, and the step its last were (rename's map request
+// two edges on).
+uint32_t rsl_due = 0, rm_pd = 0;
+std::array<std::array<uint8_t, 16>, 8> rm_lay{};
+std::vector<std::pair<long long, unsigned>> rm_q;   // {step due, slot}
+std::vector<unsigned> rs_g, rs_p;
+std::vector<long long> rs_fin;
+// OA 705's two conditions on the restore lag (from the slot's load to the
+// first lane): rename serves the other warps meanwhile (lag-served counts
+// the go's lanes in those cycles), and a slot released in it leaves nothing
+// behind: no lane, no map request (cancelled counts them, and a lane or
+// request for such a slot fails).
+std::vector<long long> rs_lag_from;
+std::vector<char> rs_cancelled;
+unsigned long long rst_lag_cycles = 0, rst_lag_served = 0, rst_cancel = 0;
+unsigned long long rst_rows = 0, rst_done = 0, rst_parked = 0;   // rst_parked: a layout not every GPR whole at 0
 unsigned long long pay_fields = 0;   // RS payload fields compared (piece (a))
 constexpr unsigned kEW = 182;        // OOE_PL_EW: an RS entry, ooe_ent_t (the packing is held to it)
 // A step's fills, due two edges after its take: the lanes' allocations (a
@@ -221,17 +269,27 @@ unsigned gname(unsigned n) { return RENAME_NS ? n : n * 4; }
 
 CgRun cg;   // --cg <scenario> <vcd>: a clock-gating unit's bench (cg_trace.h)
 
+// RENAME_VCD=<path> with RENAME_DEBUG: core RENAME_DBG_CORE's steps
+// RENAME_DBG_LO to RENAME_DBG_HI dumped (a debug aid).
+std::unique_ptr<VerilatedVcdC> g_dvcd;
+uint64_t g_dvt = 0;
+bool dbgWindow();
 void tick() {
+  const bool dv = g_dvcd && dbgWindow();
   dut->ooe_core_clk = 0;
   dut->eval();
   cg.dump();
+  if (dv) g_dvcd->dump(g_dvt);
+  g_dvt += 5;
   dut->ooe_core_clk = 1;
   dut->eval();
   cg.dump();
+  if (dv) { g_dvcd->dump(g_dvt); g_dvcd->flush(); }
+  g_dvt += 5;
 }
 void fail(const char *what, unsigned a, unsigned b, unsigned rtl, unsigned model) {
   if (++mismatches <= 8)
-    std::fprintf(stderr, "cycle %llu: %s (%u, %u: rtl %u, model %u)\n", cycles, what, a, b, rtl, model);
+    std::fprintf(stderr, "cycle %llu (core %llu step %llu): %s (%u, %u: rtl %u, model %u)\n", cycles, cores, core_steps, what, a, b, rtl, model);
 }
 
 // One model cycle: its logs (the post-cycle hook) and its free lists' whole
@@ -265,6 +323,10 @@ struct Cycle {
   std::vector<Core::SecEvent> gsf;   // RENAME_NS: the GPR section frees
   std::vector<Core::RobLog::Alloc> a;   // the ROB allocations, lane order (ooe_ren2's fills)
   std::vector<uint32_t> swarp, sctaid, swic;   // each slot's warp, ctaid and warp_in_cta after the cycle
+  // The cycle's restore-allocates (ooe_slot's loads, op 2), each with its
+  // warp's parked layout: {width, position} per GPR (piece (f)).
+  std::vector<std::pair<unsigned, std::array<uint8_t, 16>>> rsa;
+  bool demote = false;   // the cycle's new demotes (ooe_slot's)
   std::string stalls;                // RENAME_DEBUG: the model's stall counters that moved
 };
 std::vector<Grp> past;    // the groups stepped, oldest first: the last three
@@ -541,11 +603,14 @@ void clearInputs() {
   dut->ctl_posk = control == "po-skip";
   dut->ctl_pst = control == "port-steer";
   dut->ctl_pwl = control == "pw-lost";
+  dut->ctl_rslw = control == "restore-slow";
+  dut->ctl_rpkl = control == "park-lost";
+  dut->ctl_notqa = control == "no-tqa";
+  dut->ctl_rkep = control == "restore-kept";
   clearAll(dut->run_cq01h, S * LB);
   clearAll(dut->ret_cq01h, S * LT);
   dut->reach_cq01h = 0;
   dut->hold_l_cq00h = (1u << S) - 1;
-  dut->rbusy_l_cq00h = 0;
   dut->sq_l_cq00h = 0;
   dut->dq_ev_cq01h = 0;
   dut->rob_en_cq01h = 0;
@@ -554,7 +619,10 @@ void clearInputs() {
   clearAll(dut->gfree_cq01h, NG);
   clearAll(dut->gfree_sec_cq01h, RENAME_NS ? NG * RENAME_NS : NG);
   clearAll(dut->pfree_cq01h, NP);
-  clearAll(dut->rstl_cq00h, S);
+  dut->rsl_cq02h = dut->rel_cq02h = 0;
+  dut->pk_v_cq02h = 0;
+  dut->pk_s_cq02h = 0;
+  dut->pk_pos_cq02h = dut->pk_w_cq02h = 0;
   clearAll(dut->rgl_cq00h, S * RP);
   clearAll(dut->rpl_cq00h, S * RP);
   clearAll(dut->ret_gwe_cq01h, S * RP);
@@ -574,7 +642,6 @@ void clearInputs() {
 // ROB's registers from this cycle, the leads from the next.
 void driveGo(const Core::GoLog &g, const Core::GoLog &nx) {
   for (unsigned s = 0; s != S; ++s) setBit(dut->hold_l_cq00h, s, nx.hold[s] && control != "no-hold");
-  dut->rbusy_l_cq00h = nx.restore;
   dut->sq_l_cq00h = control == "no-sq-l" ? 0u : nx.flush & ((1u << S) - 1);
   for (unsigned s = 0; s != S; ++s)
     if ((nx.flush >> s) & 1u) { sq_from[s] = (long long)core_steps + 1; sq_vis[s] = -1; ++sq_windows; }
@@ -695,8 +762,8 @@ void driveRetire() {
 // Why a core stopped: the go's log missing, a restore-allocate or an
 // atomic, a rename-time fault's lane without a rename (no RTL yet), the lane order, a head's write
 // bits, the allocations, the takes.
-enum Why { kNoLog, kRstAtomic, kFault, kOrder, kBits, kAlloc, kTook, kWhys };
-const char *const kWhyName[kWhys] = {"no-log", "rst-atomic", "fault", "order", "write-bits", "allocs", "took"};
+enum Why { kNoLog, kRstAtomic, kFault, kOrder, kBits, kAlloc, kTook, kWalk, kDemote, kWhys };
+const char *const kWhyName[kWhys] = {"no-log", "rst-atomic", "fault", "order", "write-bits", "allocs", "took", "walk-drop", "demote"};
 unsigned long long why[kWhys] = {};
 void stop(Why w) {
   if (g_debug) std::fprintf(stderr, "  stop %s at cycle %llu\n", kWhyName[w], cycles);
@@ -770,7 +837,16 @@ void step(const Cycle &P, const Cycle &N) {
   const Core::RatLog &w = P.w;
   if (!g.valid || g.adm.size() != S || !N.g.valid || N.g.adm.size() != S) { stop(kNoLog); return; }
   for (const auto &r : w.ren)
-    if (r.rst || r.atomic) { stop(kRstAtomic); return; }
+    if (r.atomic) { stop(kRstAtomic); return; }
+  // A restore's rows (piece (f)): a cycle of them alone, the go stalled.
+  std::vector<const Core::RatLog::Ren *> rst;
+  for (const auto &r : w.ren)
+    if (r.rst) rst.push_back(&r);
+  if (!rst.empty() && (rst.size() != w.ren.size() || !g.lanes.empty() || rst.size() > R)) {
+    fail("a restore's rows beside a take", 0, 0, unsigned(rst.size()), unsigned(w.ren.size()));
+    stop(kOrder);
+    return;
+  }
   // An atomic at a head already moves the shares (OI-80's reserve), so the
   // core stops at its arrival there, not its rename.
   for (const auto &q : g.adm)
@@ -810,10 +886,23 @@ void step(const Cycle &P, const Cycle &N) {
     gw += r.gwe;
     pw += r.pwe;
   }
-  if (j != w.ren.size()) { stop(w.faults ? kFault : kOrder); return; }
+  if (j != w.ren.size() - rst.size()) { stop(w.faults ? kFault : kOrder); return; }
+  for (const auto *x : rst) { gw += x->gwe; pw += x->pwe; }
   if (P.gal.size() != gw || P.pal.size() != pw) { stop(kAlloc); return; }
   for (unsigned s = 0; s != S; ++s)
     if (head[s] != g.took[s]) { stop(kTook); return; }
+  // A demote (the swap test's): rename's counters past one are not yet the
+  // model's (OI-428), so the core stops at the first. The parked layout's
+  // one warp, alone in its core, runs through it (park-lost's stimulus).
+  if ((P.demote || N.demote) && !g_demote_runs) { stop(kDemote); return; }
+  // A demote's walk flush (OA 451) drops a slot's held heads with no squash
+  // lead, which ooe_go's held allowances (hhold) do not see: the core stops
+  // the cycle before (the swap tests', piece (f); raised in OI-428).
+  for (unsigned s = 0; s != S; ++s)
+    if (g.adm[s].size() - g.took[s] > N.g.adm[s].size() && !(((g.flush | N.g.flush | w.release) >> s) & 1u)) {
+      stop(kWalk);
+      return;
+    }
   for (const auto &r : w.ret)
     if (std::count_if(w.ret.begin(), w.ret.end(), [&](const auto &x) { return x.slot == r.slot; }) > RP) {
       fail("more retirements than ports", r.slot, 0, RP + 1, RP);
@@ -825,6 +914,52 @@ void step(const Cycle &P, const Cycle &N) {
   ++core_steps;
   clearInputs();
   driveGo(g, N.g);
+  // The restore-allocates: ooe_slot's load, its release (ooe_rat's), and
+  // ooe_ratmap's read of the parked layout.
+  const long long now = (long long)core_steps;
+  if (g_debug && (long long)cores == g_dbg_core && g_dbg_lo <= now && now <= g_dbg_hi) {
+    std::fprintf(stderr, "  step %lld lanes %zu ren %zu restore %d nxrestore %d flush %x nxflush %x cred %u %u %u %u pin %u %u %u %u\n", now, g.lanes.size(), w.ren.size(), int(g.restore), int(N.g.restore), g.flush, N.g.flush, g.cred[0], g.cred[1], g.cred[2], g.cred[3], g.pin[0], g.pin[1], g.pin[2], g.pin[3]);
+    for (const auto &x : g.lanes) std::fprintf(stderr, "    lane s%u h%u adm %x\n", x.first, x.second, unsigned(g.adm[x.first][x.second]));
+    for (const auto &x : w.ren) std::fprintf(stderr, "    ren s%u gwe %d pwe %d rst %d\n", x.slot, int(x.gwe), int(x.pwe), int(x.rst));
+    std::fprintf(stderr, "    squash %x release %x restores %zu rets %zu gal %zu pal %zu gfr %zu pfr %zu\n", w.squash, w.release, w.restore.size(), w.ret.size(), P.gal.size(), P.pal.size(), P.gfr.size(), P.pfr.size());
+    for (unsigned s = 0; s != S; ++s) std::fprintf(stderr, "    s%u adm %zu->%zu occ %d->%d hold %d->%d run %u reach %d ret %u\n", s, g.adm[s].size(), N.g.adm[s].size(), int(g.occ[s]), int(N.g.occ[s]), int(g.hold[s]), int(N.g.hold[s]), g.run[s], int(g.reach[s]), g.ret[s]);
+  }
+  dut->rsl_cq02h = rsl_due;
+  dut->rel_cq02h = w.release & ((1u << S) - 1);
+  for (unsigned s = 0; s != S; ++s) {
+    if ((rsl_due >> s) & 1u) { rs_lag_from[s] = now; rs_cancelled[s] = 0; }
+    if (((w.release >> s) & 1u) && rs_lag_from[s] >= 0) { rs_lag_from[s] = -1; rs_cancelled[s] = 1; ++rst_cancel; }
+  }
+  if (std::any_of(rs_lag_from.begin(), rs_lag_from.end(), [](long long x) { return x >= 0; })) {
+    ++rst_lag_cycles;
+    rst_lag_served += !g.lanes.empty();
+  }
+  {
+    const uint32_t qa = rm_pd | rsl_due;
+    if (qa) {
+      const unsigned s = unsigned(__builtin_ctz(qa));
+      rm_pd = qa & ~(1u << s);
+      rm_q.push_back({now + 2, s});
+    }
+    if (!rm_q.empty() && rm_q.front().first == now) {
+      const unsigned s = rm_q.front().second;
+      rm_q.erase(rm_q.begin());
+      dut->pk_v_cq02h = 1;
+      dut->pk_s_cq02h = s;
+      uint64_t pos = 0, wd = 0;
+      for (unsigned a = 0; a != 16; ++a) {
+        pos |= uint64_t(rm_lay[s][a] & 3u) << (a * 2);
+        wd |= uint64_t((rm_lay[s][a] >> 2) & 3u) << (a * 2);
+      }
+      dut->pk_pos_cq02h = uint32_t(pos);
+      dut->pk_w_cq02h = uint32_t(wd);
+    }
+    rsl_due = 0;
+    for (const auto &x : P.rsa) {
+      rsl_due |= 1u << x.first;
+      rm_lay[x.first] = x.second;
+    }
+  }
   // ooe_rs's frees (OA-644 (A)): this cycle's confirmations as ooe_rs and
   // ooe_wake give them, cn (confirms now) and cy with fin (confirms when
   // final), as many a class as the model's confirmation frees, uncapped, on
@@ -964,6 +1099,37 @@ void step(const Cycle &P, const Cycle &N) {
   dut->ooe_core_clk = 0;
   dut->eval();
 
+  // Before the edge: the restore's lead to ooe_rat (rstl), and its map
+  // request (rq) two edges after its last registers.
+  {
+    const unsigned want = rst.empty() ? 0u : 1u << rst[0]->slot;
+    if (dut->rstl_cq02h != want) fail("restore lead differs", 0, 0, dut->rstl_cq02h, want);
+    for (unsigned s = 0; s != S; ++s) {
+      const bool rq = (dut->rq_cq02h >> s) & 1u, wq = rs_fin[s] >= 0 && now == rs_fin[s] + 2;
+      if (rq != wq) fail("restore map request differs", s, 0, rq, wq);
+      if (rq && rs_cancelled[s]) fail("restore map request after its slot's release", s, 0, rq, 0);
+    }
+    for (unsigned s = 0; s != S; ++s)
+      if ((w.release >> s) & 1u) { rs_g[s] = rs_p[s] = 0; }
+    if (g_debug && !rst.empty()) std::fprintf(stderr, "  restore rows %zu slot %u at step %lld\n", rst.size(), rst[0]->slot, now);
+    if (!rst.empty()) {
+      if (rs_cancelled[rst[0]->slot]) fail("restore lane after its slot's release", rst[0]->slot, 0, 1, 0);
+      rs_lag_from[rst[0]->slot] = -1;
+    }
+    for (const auto *x : rst) {
+      rs_g[x->slot] += x->gwe;
+      rs_p[x->slot] += x->pwe;
+    }
+    if (!rst.empty() && rs_g[rst[0]->slot] == 16 && rs_p[rst[0]->slot] == 4) {
+      rs_fin[rst[0]->slot] = now;
+      rs_g[rst[0]->slot] = rs_p[rst[0]->slot] = 0;
+      ++rst_done;
+    }
+  }
+  if (g_debug && (g.restore || N.g.restore || dut->rsl_cq02h || dut->pk_v_cq02h || dut->rstl_cq02h || !rst.empty()))
+    std::fprintf(stderr, "  cycle %llu step %lld: restore %d->%d rsl %x pk %d/%u rstl %x rst %zu took %u %u %u %u lanes %zu\n", cycles, now,
+                 int(g.restore), int(N.g.restore), unsigned(dut->rsl_cq02h), int(dut->pk_v_cq02h), unsigned(dut->pk_s_cq02h),
+                 unsigned(dut->rstl_cq02h), rst.size(), g.took[0], g.took[1], g.took[2], g.took[3], g.lanes.size());
   // Before the edge: the go's takes, per slot a thermometer.
   for (unsigned s = 0; s != S; ++s) {
     unsigned t = 0;
@@ -1044,7 +1210,34 @@ void step(const Cycle &P, const Cycle &N) {
   past.push_back(P.y);
   if (past.size() > 3) past.erase(past.begin());
 
-  // After it: the Rename 1 register, lane by lane; a nop lane writes nothing.
+  // After it: the Rename 1 register, lane by lane; a nop lane writes nothing;
+  // a restore's lanes (q_rst) its fresh rows alone.
+  for (unsigned k = 0; k != R; ++k)
+    if (getBit(dut->q_rst_cq03h, k) != (k < rst.size())) fail("restore lane differs", k, 0, getBit(dut->q_rst_cq03h, k), k < rst.size());
+  if (!rst.empty()) {
+    for (unsigned k = 0; k != R; ++k) {
+      const bool v = getBit(dut->q_v_cq03h, k), want = k < rst.size();
+      if (v != want) { fail("restore lane valid differs", k, 0, v, want); continue; }
+      if (!v) continue;
+      const auto &r = *rst[k];
+      ++rst_rows;
+      auto eq = [&](const char *what, unsigned got, unsigned want) {
+        if (got != want) fail(what, k, 0, got, want);
+      };
+      eq("restore slot", getField(dut->q_slot_cq03h, k * LS, LS), r.slot);
+      eq("restore GPR write", getBit(dut->q_gwe_cq03h, k), r.gwe);
+      eq("restore predicate write", getBit(dut->q_pwe_cq03h, k), r.pwe);
+      if (r.gwe) {
+        eq("restore destination", getField(dut->q_dst_cq03h, k * 4, 4), r.dst);
+        eq("restore GPR name", getField(dut->q_gname_cq03h, k * GW, GW), gname(r.gname));
+      }
+      if (r.pwe) {
+        eq("restore predicate destination", getField(dut->q_pdst_cq03h, k * 2, 2), r.pdst);
+        eq("restore predicate name", getField(dut->q_pname_cq03h, k * PW, PW), r.pname);
+      }
+    }
+    return;
+  }
   for (unsigned k = 0; k != R; ++k) {
     const bool v = getBit(dut->q_v_cq03h, k), want = k < g.lanes.size();
     if (v != want) { fail("lane valid differs", k, 0, v, want); continue; }
@@ -1103,7 +1296,7 @@ void newCore(const Core &c) {
                         !cfg.cand_home || !cfg.ret_late)) || !cfg.rename_preds || gf.capacity() != NG || pf.capacity() != NP ||
          gf.bufferCap() != FB || gf.banks() != FK || pf.bufferCap() != FB || pf.banks() != FK || c.rsEntries() != N ||
          c.rsRcuEntries() != NR || cfg.ren_floor != FLG || cfg.ren_ceil != CLG || cfg.pred_ren_floor != FLP ||
-         cfg.pred_ren_ceil != CLP;
+         cfg.pred_ren_ceil != CLP || cfg.restore_lag != 3 || cfg.rename_one_warp != Config().rename_one_warp;
   // A core stopped mid-run may leave a group in flight, whose grant never
   // comes: the reset is raised first (its retirements unneeded).
   const bool was_stopped = stopped;
@@ -1136,6 +1329,13 @@ void newCore(const Core &c) {
   late_f.clear();
   core_steps = 0;
   rs_line.clear();
+  rsl_due = rm_pd = 0;
+  rm_q.clear();
+  rs_g.assign(S, 0);
+  rs_p.assign(S, 0);
+  rs_fin.assign(S, -1);
+  rs_lag_from.assign(S, -1);
+  rs_cancelled.assign(S, 0);
   sq_from.assign(S, -1);
   sq_vis.assign(S, -1);
   // The flopped reset (RST-1), as go_tb's: its last edge is the model's
@@ -1176,6 +1376,12 @@ void pre(const Core &c) {
 
 void post(const Core &c) {
   if (c.serial() != current) newCore(c);   // a core no pre-cycle hook saw: skipped below
+  if (g_debug)
+    for (const auto &a : c.slotLog().alloc)
+      if (a.op == ccv::ooe::kAllocRestoreAlloc && (skip || stopped)) {
+        const auto &f = c.config();
+        std::fprintf(stderr, "  unbenched restore: core %llu skip %d slots %u ckpts %u w %u preds %d ns %d NG %u N %u floor %u ceil %u lag %u\n", cores, int(skip), c.slots(), f.ckpts, f.rename_width, int(f.rename_preds), int(f.sectioned), c.gprFree().capacity(), c.rsEntries(), f.ren_floor, f.ren_ceil, f.restore_lag);
+      }
   if (skip) return;
   if (stopped) return;
   cur.g = c.goLog();
@@ -1186,6 +1392,16 @@ void post(const Core &c) {
   cur.swarp.assign(S, 0);
   cur.sctaid.assign(S, 0);
   cur.swic.assign(S, 0);
+  cur.rsa.clear();
+  cur.demote = !c.slotLog().demote.empty();
+  for (const auto &a : c.slotLog().alloc)
+    if (a.op == ccv::ooe::kAllocRestoreAlloc) {
+      std::array<uint8_t, 16> l{};
+      for (unsigned g = 0; g != 16; ++g) l[g] = uint8_t((c.parkedWidth(a.warp, g) << 2) | c.parkedPos(a.warp, g));
+      cur.rsa.push_back({a.slot, l});
+      rst_parked += std::any_of(l.begin(), l.end(), [](uint8_t x) { return x != 0; });
+      if (g_debug) std::fprintf(stderr, "  restore-allocate slot %u warp %u at core %llu step %llu\n", a.slot, a.warp, cores, core_steps);
+    }
   for (unsigned s = 0; s != S; ++s) {
     cur.swarp[s] = c.slotWarp(s);
     cur.sctaid[s] = c.slotCtaid(s);
@@ -1207,9 +1423,15 @@ int main(int argc, char **argv) {
   ctx = std::make_unique<VerilatedContext>();
   ctx->commandArgs(argc, argv);
   std::string vcd;
-  if (cg.parse(argc, argv, vcd)) CgRun::prepare(*ctx);
+  const char *dvcd = g_debug ? std::getenv("RENAME_VCD") : nullptr;
+  if (cg.parse(argc, argv, vcd) || dvcd) CgRun::prepare(*ctx);
   dut = std::make_unique<Vooe_rename_tb>(ctx.get());
   if (cg.on()) cg.open(*dut, vcd);
+  if (dvcd) {
+    g_dvcd = std::make_unique<VerilatedVcdC>();
+    dut->trace(g_dvcd.get(), 99);
+    g_dvcd->open(dvcd);
+  }
   // A reset before anything: a core's first tick (its retirements' leads)
   // comes before its own reset, and the registers start unknown.
   clearInputs();
@@ -1221,8 +1443,10 @@ int main(int argc, char **argv) {
   g_cg_no_faults = cg.on();
   if (RENAME_NS) ooeTestRandomOver(renameSectioned);
   const int model_fails =
-      (cg.on() || std::getenv("RENAME_NO_DIRECTED") ? 0 : ooeTestDirectedPrePostWith(pre, post, renameConfig)) + cg.run(seeds, pre, post, renameConfig);
+      (cg.on() || std::getenv("RENAME_NO_DIRECTED") ? 0 : ooeTestDirectedPrePostWith(pre, post, renameConfig) + ooeTestSwapPrePostWith(pre, post, RENAME_NS ? renameSectioned : renameConfig) +
+                (RENAME_NS ? ooeTestParkedPrePostWith(pre, post, renameParked) : 0)) + cg.run(seeds, pre, post, renameConfig);
   cg.close();
+  if (g_dvcd) { g_dvcd->close(); g_dvcd.reset(); }   // before the model it traces
   dut->final();
   std::printf("rename_after_restore: windows=%llu closed=%llu least-take-past-maps=%lld\n", sq_windows, sq_closed, sq_lo);
   std::printf("rename_tb control=%s seeds=%u cores=%llu cycles=%llu skipped=%llu stopped=%llu takes=%llu "
@@ -1230,6 +1454,8 @@ int main(int argc, char **argv) {
               "masked=%llu narrow-lanes=%llu fills=%llu branch-fills=%llu mismatches=%llu model_failures=%d\n",
               control.empty() ? "none" : control.c_str(), seeds, cores, cycles, skipped, stops, takes, lanes, nops, names,
               pnames, frees, rows, tags, pay_fields, cells, grp_cells, prv_cells, extra, wlanes, fills, brfills, mismatches, model_fails);
+  std::printf("rename_tb restores: rows=%llu done=%llu parked=%llu lag-cycles=%llu lag-served=%llu cancelled=%llu\n", rst_rows,
+              rst_done, rst_parked, rst_lag_cycles, rst_lag_served, rst_cancel);
   std::printf("rename_tb stops:");
   for (unsigned k = 0; k != kWhys; ++k) std::printf(" %s=%llu", kWhyName[k], why[k]);
   std::printf("\n");
