@@ -176,7 +176,8 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   asserts). Watch OA's answer to SA-19 (a); if (1) can't hold, AR rules
   stage vs epoch. SA rev 20 agreed: one ordered bar+alloc stream, report
   first at a tie, assertion + late-report control (SYU tab rev 75). SA side
-  CLOSED; only OA's (1) form outstanding.
+  CLOSED. OA 701 (OA rev 702) agreed: OA 700 form, no OOE bar queue, retire
+  stalls on credit, so drained/exit/kill held; no stage or epoch. SA-19 CLOSED.
 - FA-26 (4) (FA rev 51): DEC hold moves from E to the buffer wait (X selects
   only credited slots, per-slot credits stand). AR 563 (.921437, rev 572, FA
   notified): no objection; D11 to state pair forward progress + a pair-wait bin.
