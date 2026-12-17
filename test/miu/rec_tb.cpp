@@ -608,6 +608,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
   std::deque<std::pair<uint64_t, unsigned>> ent_back;   // (cycle, entry) an early free's entry is free again
   unsigned cov_early = 0;
   uint64_t failat[kNR] = {};                    // the cycle of a record's last failure tag
+  uint64_t earlyat[kNR] = {};                   // the cycle its entry's early free began
   uint64_t fqhi[kNE] = {};                      // an early-freed entry stands free in miu_mq's list to this cycle
   unsigned age[kNR] = {};                       // cycles allocated, unfreed
   int last_pk = -1;                             // last cycle's pick (the pass's pk_q)
@@ -741,7 +742,10 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     }
     // miu_late: free a complete record a few cycles on.
     for (unsigned r = 0; r < kNR; ++r)
-      if (rd(b.dut->dn_cm02h, r, 1) && !freeing.count(r) && !freed[r] && !(ctl == "nofree" && r == 0)) {
+      // Only once MA-54's free has cleared the record's entry (miu_snd's
+      // fr_gone): the early free is the entry's only free (MA rev 589).
+      if (rd(b.dut->dn_cm02h, r, 1) && !freeing.count(r) && !freed[r] && !(ctl == "nofree" && r == 0) &&
+          rec_early[r] && b.cyc >= earlyat[r] + 2) {
         freeing[r] = b.cyc + 1 + g.below(4);
         freed[r] = true;
       }
@@ -771,6 +775,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
         if (freed[r] || rec_early[r] || busy[r] || last_pk == int(e) || pick == int(e) || !g.pct(30)) continue;
         fqhi[e] = b.cyc + 3;
         rec_early[r] = true;
+        earlyat[r] = b.cyc;
         ent_back.push_back({b.cyc + 3, e});
         ++cov_early;
       }

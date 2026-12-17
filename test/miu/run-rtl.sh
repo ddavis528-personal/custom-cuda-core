@@ -9,7 +9,8 @@
 #            the arrival slot) and lag (a cycle late), each of which must fail
 #   miu_mq: test/miu/mq_tb.cpp, the memop queue and its lane map, controls slot, discard,
 #     ilv (an interleaved lane's word as its sum's), local (a local lane's byte as its sum's)
-#     and held (blind to A2's dropped pass a cycle on: MA-54's early free, MA rev 588)
+#     held (blind to A2's dropped pass a cycle on: MA-54's early free, MA rev 588)
+#     and portfree (a port free kept beside the early free: mq_free_held, MA rev 589)
 #   miu_agu8: test/miu/agu8_tb.cpp, one lane octet's A1 sums and F-ALIGN,
 #            O-83's decision (MI-25 (D)), controls xfer (O-80's size ignored),
 #            sext (disp unsigned), lane0 (lane d taken as 0), noshift (b
@@ -144,6 +145,7 @@ control miu_mq discard
 control miu_mq ilv
 control miu_mq local
 control miu_mq held
+control miu_mq portfree
 bench miu_agu8 test/miu/cg-build.sh miu_agu8 "$B/miu_agu8" -- "$B/miu_agu8/tb"
 control miu_agu8 xfer
 control miu_agu8 sext

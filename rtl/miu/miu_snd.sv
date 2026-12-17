@@ -465,6 +465,10 @@ module miu_snd #(
   `CCV_ASSERT(fl_mk, rst_r01h || (fk_cm02h & mk_cm02h) == '0)
   `CCV_ASSERT(pk_live, rst_r01h || !sel_cm01h || al_q_cm02h)
   // Done: live with nothing unsent, and no request in the stages then.
+  // A record frees only after MA-54's free took its entry (MI-212, MA rev
+  // 589): the early free is the entry's only free, so the record's never
+  // finds it live.
+  `CCV_ASSERT(fr_gone, rst_r01h || !(al_q_cm02h && !(|wa_q_cm02h) && fr_cm01h[rec_q_cm02h]))
   `CCV_ASSERT(dz_as, rst_r01h || dz_q_cm02h == (al_q_cm02h && un_q_cm02h == '0))
   `CCV_ASSERT(dz_stg, rst_r01h || !dz_q_cm02h || !(rqv_q_cm02h || vnv_q_cm02h || na_q_cm02h))
 

@@ -27,7 +27,9 @@
 // on the next slot, --control discard a bulk discard's credit kept as if
 // it took an entry, --control ilv an interleaved lane's word as its sum's,
 // --control local a local lane's byte as its sum's, and --control held the
-// model blind to A2's dropped pass a cycle on (MA-54's stage); each must fail.
+// model blind to A2's dropped pass a cycle on (MA-54's stage), --control
+// portfree a port free kept beside the early free (mq_free_held fires); each
+// must fail.
 // MA-54 (MA rev 588): the bench also plays miu_snd's done and the pass
 // pipe's stages, and an entry done and held by no stage frees, once; fq is
 // the free list's copy.
@@ -379,6 +381,12 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
         if (frees.size() < kNF && below(10) < pf && (!rnd || fill || e / kNC == hot || below(3) == 0))
           frees.push_back(e);
     }
+    // --control portfree: miu_late's port free of a record load's entry kept
+    // beside the early free (MI-212, MA rev 589): last cycle's early frees go
+    // to a port too, and mq_free_held must fire.
+    if (ctl == "portfree")
+      for (unsigned e : drop)
+        if (frees.size() < kNF) frees.push_back(e);
     // MA-54 (MA rev 588): the bench plays miu_snd's done and the pass pipe's
     // stages. A written entry may go done instead of to a port; it frees the
     // first cycle no stage holds it (and not the cycle after its free, when
@@ -485,7 +493,7 @@ int main(int argc, char **argv) {
   for (int i = 1; i + 1 < argc; ++i)
     if (!std::strcmp(argv[i], "--control")) {
       ctl = argv[i + 1];
-      if (ctl != "slot" && ctl != "discard" && ctl != "ilv" && ctl != "local" && ctl != "held") {
+      if (ctl != "slot" && ctl != "discard" && ctl != "ilv" && ctl != "local" && ctl != "held" && ctl != "portfree") {
         std::fprintf(stderr, "mq: unknown control %s\n", ctl.c_str());
         return 2;
       }
