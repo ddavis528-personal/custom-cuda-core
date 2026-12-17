@@ -118,15 +118,6 @@ private:
     return std::vector<decw::Uop>(s.n, decw::Uop{u, 0});
   }
 
-  /// The host's wrong-path conversion (D12 (18)): a wrong-class uid with no
-  /// record whose word matches a row wrongPathRow (stub.h) refuses.
-  bool hostRefusedWrongPath(const Receiver::Msg &m, unsigned len) {
-    if (!wrongPath(m.tid) || rec(m.tid, "dec")) return false;
-    const uint64_t w = get(m.payload, ch().fet_dec, "instr");
-    const OpEnc *e = encOfWord(len >= 8 ? w : w & ((1ull << (8 * len)) - 1));
-    return e && !wrongPathRow(&kOps[e->opcode - 1]);
-  }
-
   std::vector<decw::Uop> decode(const Receiver::Msg &m, D::Shape &s) {
     const Ch &c = ch();
     const Bits &f = m.payload;
@@ -134,12 +125,13 @@ private:
     // as one slot.
     if (get(f, c.fet_dec, "fetch_fault")) return faultUops(f, kFaultFetch, 1, s);
     const unsigned len = 2 * (unsigned(get(f, c.fet_dec, "length")) + 1);
-    // HOST WRAPPER, NOT DEC (D12 (18), TI-866): a wrong-path word whose row
-    // wrongPathRow refuses goes on as one F-ILLEGAL uop, as the stub sends
+    // HOST WRAPPER, NOT DEC (D12 (18), TI-867): a wrong-path word whose row
+    // wrongPathRow refuses (wrongPathRefused, stub.h, the test the stub
+    // calls) goes on as one F-ILLEGAL uop, as the stub sends
     // it, until stage 4 lets the rows' stubs carry it; then this goes. The
     // class is the oracle's (the uid), so it never reaches the decoder or
     // dec_core, which would decode the word as any other.
-    if (hostRefusedWrongPath(m, len)) {
+    if (!rec(m.tid, "dec") && wrongPathRefused(m.tid, get(f, c.fet_dec, "instr"))) {
       k_.hit("wrong_path_refused");
       return faultUops(f, kFaultIllegal, 1, s);
     }
