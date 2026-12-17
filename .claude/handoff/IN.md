@@ -227,8 +227,43 @@ state and TI's handover list: search it, don't read it whole).
    sections apart'. b07e8ff56: stand-in span file for the whole selftest,
    must stay empty (control); spans_aside no-op mutant caught. Goes out
    in the same full gate as SI-4 (1b9dbb790 floors 28/22; IN-94 rev 80).
-   Last IN row IN-96 (rev 82, node m8yvbw8rqgz.82009). Bookmarks: IN 82,
-   PI 84, FI 25.
+   Last IN row IN-102 (rev 88, node m8yvbw8rqgz.89009). Bookmarks: IN 88, EI 24,
+   PI 84, FI 25, SI 6, WI 147, AR 584, EI 22.
+   WI-86 (3) (IN-98, no ring): miu_rec_80 Verilator OOM at CCV_JOBS=2 on
+   8729c9c6c (pre-5f17dde17); same cause. Promised: if a gate carrying
+   5f17dde17 OOMs again, replace the hand list with admission by measured
+   peak in check-cg (not a global CCV_JOBS cap).
+-0.05 AR 575 (IN-99, rev 85; AR rung, Daniel's ask): disk. AR told to
+   rerun with CCV_DISK_NEED_GB=18 now. 802000430 (in-handoff): defaults
+   scoped/synth 20->16, gate-push counts the seed (cache-fetch --plan,
+   --extra-gb), ccache_size headroom = the gate's need. Gate it after
+   e21aceb74's full gate, then a short row pushed (no ring).
+-0.04 EI-14 (IN-100, rev 86; EI rung by hand, session_01QPk2jxdcwgxmjTki7d4e5s,
+   not in roster): dec_unit 87e2a59db (exact last line, RAU form). Asked EI
+   for a counts line to hold 14/14 floors. Check on EI's 4c56adf8e once on
+   origin (ccr-f0003c42-ae1cos). Next full gate bundle: 802000430 (disk),
+   87e2a59db (dec_unit), a601a4d31 (docs).
+   SI-5 (IN-97, no ring): cg OOM after miu_form on SI's 0bf782cf2, before
+   5f17dde17; very likely FI-13 again. If a gate carrying 5f17dde17 OOMs in
+   cg, measure again (cg + ngd + ooe_rtl overlap).
+   Full gate e21aceb74 (merge of in-handoff into in-formal) running: job
+   ...20261217-203906-16543, wait task brc1d1lxx. On pass: short row pushed.
+-0.03 TI-882 (IN-101, rev 87; TI rung): ngd ABC OOM-killed (6.2 GB) on
+   u_miu_rec_80 in TI's 374152cbd, which lacks MIU's split 5fda1b9c9 and
+   SWEEP-12 source a1c70b703: the pre-split unit. TI told to merge
+   a1c70b703. (3) de5039f00: check-ngd abc_failure() names -9/137 as a
+   kill, no depth result (claims + exit-1 control, mutant caught). Owed:
+   (1)/(2) after e21aceb74's gate, measure check-ngd's ABC peak on the
+   post-split miu_rec_80 units cold (no cache), put it in heavy-units'
+   note, list a unit heavy only if the measure says so; update IN-101.
+   Bookmarks now IN 87, TI 870. Next bundle adds de5039f00.
+-0.02 EI-14 floors (IN-102, rev 88, no ring): 8849a29c1 holds EI's counts
+   line (14/14). HOLD dec_unit (87e2a59db, 8849a29c1) out of the next push:
+   origin's EI runner still ends 'dec-test: N tests, all pass, every
+   control fails'. Push it once EI's 4c56adf8e + ef60cf547 are on
+   ccr-f0003c42-ae1cos and dec_unit passes on them; then a short row.
+   So task 49's bundle = 802000430, a601a4d31, de5039f00 (+ handoffs),
+   cherry-picked or with dec_unit reverted in in-formal.
 -0.1 FI-14 (IN-96, rev 82; no ring): fet_unit c5b36c988 (check-fet-unit.sh,
    N = T + C >= 29, verify.sh job, gate-scope sim/fet/). FI-13 closed by FI.
    Full gate bundle now: syu_unit, fet_unit, PI-33, b266fd471. Next:
