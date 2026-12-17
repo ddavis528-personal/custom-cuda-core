@@ -216,6 +216,8 @@ state and TI's handover list: search it, don't read it whole).
    RA-259 answered (IN-90, rev 76; RA rung): lane_unit covering sim/lane
    and sim/sfu, same contract, landed on LI's first test commit (LI has no
    session or roster line yet). Build fet/dec/lane as one pattern.
+   PI-32 (2) answered (IN-91, rev 77; PI rung): wrapper already mapped by
+   b49d6c9b3; PI's merge of TI's 2af160417 predates it; merge a1c70b703.
 
 0. CCV-L31 (Daniel, 2026-12-12: no wire or reg; declaration and
    assignment separate). 2e7bb0618: the rule, rtl/v95-ratchet.json (924
