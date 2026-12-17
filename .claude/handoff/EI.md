@@ -68,7 +68,9 @@ History and older register notes: .claude/handoff/EI/history.md.
   answered in EI rev 12; asked TI for dec-no-range in main.cpp).
 - FA D12 (16) (DEC rev 56, FA rev 68): take->send stays 2, change nothing;
   unread fields to CP as FA-29 (1), MONITOR's two sources to TI as FA-29 (2).
-- Bookmarks: EI 15, FA 78, TI 856, DEC tab 58.
+- Bookmarks: EI 15, FA 78, TI 857, DEC tab 58.
+- TI-868: wrongPathRow in stub.h (05cd1fc71, gate-scratch/TI-main); the
+  wrongPathRefused linkage (EI rev 15) is still unfixed there.
 
 ## Open work, most urgent first
 1. Gate result -> merge ei-dec-model -> gate-push (CCV_PUSH_BRANCHES=ccr-f0003c42-ae1cos).
