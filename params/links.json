@@ -103,21 +103,6 @@
       "end": "rcu_pca_mig@rcu",
       "port": "credit",
       "why": "AR 487 on AR 442 (i): rcu_mig's u_dm_src (cr_src, FLOPPED 0, AVAIL COMB) takes rcu_pca_mig_credit 9.1 NGD before a flop, held to ccv_rcu's input budget for the port (10 NGD), not straight into a flop (RI-86 (d))."
-    },
-    {
-      "end": "pca_cru_err@pca",
-      "port": "credit",
-      "why": "AR 568 (re PI re:TI-857, PI rev 79), on the rcu_pca_mig@rcu precedent (AR 442 (i), AR 487): PCA's ccv_common_cr_* sender spends this credit the cycle it arrives, so it cannot take a flop first; PI measures 8.7 at eocr_cp01h NGD, held to ccv_pca's input budget for the port (10 NGD; rtl/pca/ccv_pca.ngd.json, PI's)."
-    },
-    {
-      "end": "pca_rau_mig_done@pca",
-      "port": "credit",
-      "why": "AR 568 (re PI re:TI-857, PI rev 79), on the rcu_pca_mig@rcu precedent (AR 442 (i), AR 487): PCA's ccv_common_cr_* sender spends this credit the cycle it arrives, so it cannot take a flop first; PI measures 9.5 at docr_cp01h NGD, held to ccv_pca's input budget for the port (10 NGD; rtl/pca/ccv_pca.ngd.json, PI's)."
-    },
-    {
-      "end": "pca_fet_mig@pca",
-      "port": "credit",
-      "why": "AR 568 (re PI re:TI-857, PI rev 79), on the rcu_pca_mig@rcu precedent (AR 442 (i), AR 487): PCA's ccv_common_cr_* sender spends this credit the cycle it arrives, so it cannot take a flop first; PI measures 12.0 at focr_cp01h, no headroom: a later change past 12 comes back as a row, not a wider budget NGD, held to ccv_pca's input budget for the port (12 NGD; rtl/pca/ccv_pca.ngd.json, PI's)."
     }
   ],
   "credit_form": [
