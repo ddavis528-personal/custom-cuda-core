@@ -1616,7 +1616,8 @@
       "status": "tunable",
       "decided_at": "LANE per-block session (register OA-4)",
       "source": "Daniel's responses OA-4 (2026-10-08)",
-      "doc": "Bypass penalty from integer or FP to SFU and from SFU to integer or FP, in cycles after the producer's fastest bypass point, capped at the PRF read. With today's values a lane producer's wake for an SFU consumer lands at CCV_LAT_LANE_BYP + 3 = CCV_LAT_LANE, the PRF read (OA's response OI-16). SFU's own fastest bypass point is not yet named (OA proposes CCV_LAT_SFU_BYP, for DA); until it is, an SFU producer wakes every consumer at CCV_LAT_SFU."
+      "require": "CCV_LAT_LANE_BYP + CCV_LAT_BYP_PEN_SFU >= CCV_LAT_LANE - 1",
+      "doc": "Bypass penalty from integer or FP to SFU and from SFU to integer or FP, in cycles after the producer's fastest bypass point, capped at the PRF read. A lane producer's wake for an SFU consumer lands at CCV_LAT_LANE_BYP + CCV_LAT_BYP_PEN_SFU, held by the require to no earlier than CCV_LAT_LANE - 1, the cycle the PRF read's wake lands (RA-253; OA's response OI-16). The derive CCV_LAT_LANE - 1 - CCV_LAT_LANE_BYP comes with the CCV_LAT_LANE 8 row. SFU's own fastest bypass point is not yet named (OA proposes CCV_LAT_SFU_BYP, for DA); until it is, an SFU producer wakes every consumer at CCV_LAT_SFU."
     },
     {
       "name": "CCV_LAT_SFU_BASE",
