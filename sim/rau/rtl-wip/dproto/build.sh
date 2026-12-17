@@ -135,6 +135,39 @@ s = s.replace(a, """  logic ifi_en_ca02h;   // any context live: a pick names a 
               !(|{mgr_ca02h, bfnd_ca02h, hpkd_ca02h, actx_ca02h, afr_ca02h, dmd_ca02h}))
 `endif
 """)
+# step 130 (CG-4): the d1 trio's slot and place, read only under emgd_s
+# (|d1oh_q), load under d1oh's gate: they load in the cycle d1oh does.
+a = """    if (d1oh_en_ca02h) d1oh_q_ca02h <= hpk_q_ca02h & ~qsq0_ca02h;
+    mgb_q_ca02h  <= mgb_ca02h;
+    d1t_q_ca02h  <= eaot_s_ca02h;
+    d1p_q_ca02h  <= oscpl_ca02h;
+"""
+assert s.count(a) == 1
+s = s.replace(a, """    if (d1oh_en_ca02h) begin
+      d1oh_q_ca02h <= hpk_q_ca02h & ~qsq0_ca02h;
+      d1t_q_ca02h  <= eaot_s_ca02h;
+      d1p_q_ca02h  <= oscpl_ca02h;
+    end
+    mgb_q_ca02h  <= mgb_ca02h;
+""")
+# step 130 (CG-4): the fallback read's stage-1 copies change only when
+# what they copy does: an exact enable, from the module's own flops.
+a = """  always_ff @(posedge rau_core_clk) begin
+    fbrd_q_ca02h <= fbr_q_ca02h;
+    c1rw_q_ca02h <= fbrw_q_ca02h; c1rt_q_ca02h <= fbrt_q_ca02h;
+  end
+"""
+assert s.count(a) == 1
+s = s.replace(a, """  logic c1rc_en_ca02h;   // a copy differs from its source
+  assign c1rc_en_ca02h = (fbrd_q_ca02h ^ fbr_q_ca02h) | (c1rw_q_ca02h != fbrw_q_ca02h) |
+                         (c1rt_q_ca02h != fbrt_q_ca02h);
+  always_ff @(posedge rau_core_clk) begin
+    if (c1rc_en_ca02h) begin
+      fbrd_q_ca02h <= fbr_q_ca02h;
+      c1rw_q_ca02h <= fbrw_q_ca02h; c1rt_q_ca02h <= fbrt_q_ca02h;
+    end
+  end
+""")
 open(p, "w").write(s)
 PY
 rm -rf "$t"

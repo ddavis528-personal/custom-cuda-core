@@ -458,10 +458,12 @@ module rau_ctx #(
   logic [WT1-1:0] osct1_ca02h; logic [WPL-1:0] oscpl_ca02h; logic [WSL-1:0] oscta_ca02h;
   logic           mgb_ca02h;    // the bind's dir-0 trio
   always_ff @(posedge rau_core_clk) begin
-    if (d1oh_en_ca02h) d1oh_q_ca02h <= hpk_q_ca02h & ~qsq0_ca02h;
+    if (d1oh_en_ca02h) begin
+      d1oh_q_ca02h <= hpk_q_ca02h & ~qsq0_ca02h;
+      d1t_q_ca02h  <= eaot_s_ca02h;
+      d1p_q_ca02h  <= oscpl_ca02h;
+    end
     mgb_q_ca02h  <= mgb_ca02h;
-    d1t_q_ca02h  <= eaot_s_ca02h;
-    d1p_q_ca02h  <= oscpl_ca02h;
   end
   logic [WW-1:0]   emgw_s_ca02h;
   logic [WT1-1:0]  emgt_s_ca02h;
@@ -1830,9 +1832,14 @@ module rau_ctx #(
                              !(|(fbrs_ca02h & c1h_ca02h)) & (|(fbrs_ca02h & (sq_ca02h | sp_ca02h)));
   logic           s1on_ca01h;
   assign s1on_ca01h = !killing_ca01h & !dead_ca01h;
+  logic c1rc_en_ca02h;   // a copy differs from its source
+  assign c1rc_en_ca02h = (fbrd_q_ca02h ^ fbr_q_ca02h) | (c1rw_q_ca02h != fbrw_q_ca02h) |
+                         (c1rt_q_ca02h != fbrt_q_ca02h);
   always_ff @(posedge rau_core_clk) begin
-    fbrd_q_ca02h <= fbr_q_ca02h;
-    c1rw_q_ca02h <= fbrw_q_ca02h; c1rt_q_ca02h <= fbrt_q_ca02h;
+    if (c1rc_en_ca02h) begin
+      fbrd_q_ca02h <= fbr_q_ca02h;
+      c1rw_q_ca02h <= fbrw_q_ca02h; c1rt_q_ca02h <= fbrt_q_ca02h;
+    end
   end
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) begin
