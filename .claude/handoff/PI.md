@@ -25,11 +25,11 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
 - RTL in CCV-L31 style: no wire/reg; `logic` then `assign`.
   tools/split-decl-init.py only from the tree's own tools/.
 - Register: write only the PI tab; ring only for an ask; read via
-  register-reader. Next new open PI-34.
+  register-reader. Next new open PI-36.
 
 ## Runs in flight
-- None. 8e9f1b44c (the block top, TI's 7d1811e90 merged) passed the scoped
-  gate and is pushed; main carries this handoff commit on top, unpushed.
+- The svh harness commit (pca_block.cpp look-ahead + test/pca/svh.py,
+  ccv_pca_svh.sv, run-svh.sh): see the gate log under $CCV_LOGDIR.
 
 ## Open work, most urgent first (full state: PI/open-work.md)
 0. Block top done: ccv_pca (5 children, kill entry flops, rinj) is RTL on
@@ -41,8 +41,19 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
    b07e8ff56 (out with IN's next full gate). Until then a "heavy sections
    apart" failure naming only fx_h* units is not PI's: rerun the gate.
    AR 569 kept 5975249ea; re:AR-569 at PI rev 82.
-1. Next: the svh harness (TI-827 (c)); FA-8 RTL once TI's params/schema
-   land; pca-top's uncommitted copy is superseded by main (leave it).
+1. svh harness (TI-827 (c)) in: test/pca/run-svh.sh, 80 runs, pca=rtl
+   divergences=0, controls msg/shadow-late/flip caught. The skeleton's
+   block runs its core a cycle ahead (look-ahead on a copy, idle skip;
+   the outputs are on the RTL's wire cycle), R11 on in the block, cmds
+   credited at landing; the kill ack is the real core's quiet (a flop, as
+   ack_q), not the look-ahead's. Kernels that kill run under
+   CCV_RAU_IMPL=model: the RAU stub drops kill mask/epoch after its kill
+   (PI-34 (1) to TI; pca_eng's kd reads that as a gated-edge kill).
+   PI-34 (2) asks TI for the dpi-shadow pca_dpi.sv and the
+   check-sv-hosted CCV_PCA_RTL section; PI-35 asks WA to reword the
+   spec's "valid goes on, the Stub::send cycle". When TI's stub fix
+   lands, drop run-svh.sh's kills() switch. Next: FA-8 RTL once TI's
+   params/schema land; pca-top's uncommitted copy is superseded.
 2. PI-28 (WA ruling A): pca_div merged into pca_eng (13,075 flops; NGD
    24.3 after the t4wc kept copy). Closed at PI rev 78 with those
    figures (95b5e7be0's gate).

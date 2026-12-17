@@ -80,12 +80,14 @@ if python3 test/pca/pca_stats.py --vcd "$B/c2.vcd" --events "$B/transp4.ev" --st
 cp "$B/b2b.ev" "$B/c3.ev"
 python3 - "$B/c3.ev" <<'EOF'
 import sys
-# Every restore's row 0 read a cycle earlier: no bank turn before it.
+# Every restore read a cycle earlier: no bank turn before any. (Row 0's
+# alone no longer moves b2b's count: since the block decides a cycle ahead,
+# the turns it takes from row 0 come back as row 1's.)
 p = sys.argv[1]
 out = []
 for l in open(p).read().splitlines():
     f = l.split()
-    if f[1] == "PCA_READ" and f[3] == "0":
+    if f[1] == "PCA_READ":
         f[0] = str(int(f[0]) - 1)
     out.append(" ".join(f))
 open(p, "w").write("\n".join(out) + "\n")
