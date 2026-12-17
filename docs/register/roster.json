@@ -20,7 +20,7 @@
     "PI": {"session": "session_01QPk2jwn2SMZaq2ZEqkeg8m", "title": "PCA block implementation",      "tab": "a7a89d54-1290", "updated": "2026-12-02"},
     "IN": {"session": "session_01QPk2jw3NtEVZmPabxMgFrF", "title": "CCV gate and flow infrastructure", "tab": "a6dde2ca-33a6", "updated": "2026-12-06"},
     "SW": {"session": "session_01QPk2jvf6wULgurojSgKGjW", "title": "CCV sweep integrator",          "tab": "8e904ad0-1626", "updated": "2026-12-03"},
-    "FA": {"session": null,                               "title": "FET and DEC block architecture", "tab": "f114ad24-72d4", "updated": "2026-12-17"},
+    "FA": {"session": "session_01QPk2jxMKvAaEL9GZtTCYRW", "title": "FET and DEC block architecture", "tab": "f114ad24-72d4", "updated": "2026-12-17"},
     "DA": {"session": null,                               "title": "Daniel (a person, not a session)", "tab": "d5076b00-ef1b", "updated": "2026-10-19"}
   },
   "conventions_tab": "55232329-ff5c"
