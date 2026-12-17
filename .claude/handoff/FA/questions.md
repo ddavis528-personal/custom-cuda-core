@@ -28,7 +28,8 @@ can be read against it without the row:
 - FA-6 (IS): a code-image span bound (2^24 gives 23-bit lane PCs, 776 bits a
   warp against 1,008); tag 1111 lengths past 48 bits; straddling a page or
   code_bounds; opcode width and class.
-- FA-7 (DA): a flop or area budget for FET and DEC, or the S1 bar alone.
+- FA-7 (DA): settled 2026-12-17: no block flop or area budget; not
+  wasteful; meet every timing and power rule (DA tab rev 149).
 
 Facts checked while drafting (so they need no question):
 - ISA v1.9 (pinned compiler 040a255): length from bits [1:0] of the first
@@ -41,3 +42,23 @@ Facts checked while drafting (so they need no question):
 - ccv-sim records (sim/skel/oracle.h Record) carry pc, mask, taken, target
   per instruction, so FA can measure groups per warp at each branch and the
   code footprint itself; no CP measurement ask.
+
+TI's answers and rows (TI tab rev 828), FA's responses (FA tab rev 7):
+- TI-836 (re FA-5): homes fine; ops.json gains slots (ONE, TWO, MASK_POP)
+  and fet_kind (none, branch, jump, ret, bar_wait, timed_wait, exit,
+  chwidth). TWO = every Format M atomic and the guarded arrive. jump =
+  BRA, C_BRA, CALL (unguarded, predicted taken in FA's spec). timed_wait
+  (NANOWAIT, MWAIT) always parks; bar_wait holds when converged.
+  CCV_FET_MIG_WAIT_BOUND = CCV_OOE_DRAIN_BOUND + 2 x CCV_LAT_HOP, value
+  waits on OI's drain bound (WA-29).
+- TI-837: wrong-path stub mode with the stub's not-taken rule; bounded by
+  credits and checkpoints; off-map fetches ride fetch_fault and are
+  squashed.
+- TI-838: provisional invalidate: clear whole I-cache and ITLB, poison
+  outstanding fills, answer from a flop; no recall of fetched code
+  (pending FA-1 (4)).
+- TI-839: guarded arrive = C_FENCE then the arrive, two ROB entries, slots
+  TWO, under CCV_BAR_RELEASE=1.
+Found: ops.json marks NANOWAIT and MWAIT guardable. A guarded wait whose
+lanes all have a false guard returns aux 0, so it is the same release gap
+as FA-1 (3)'s rs=0. Raise it if AR's answer doesn't cover it.

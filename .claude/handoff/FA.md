@@ -17,6 +17,8 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   their tabs and roster entries; Daniel starts them on FA's advice.
 
 ## Working rules beyond CLAUDE.md
+- No block flop or area budget; don't be wasteful; meet every timing and
+  power rule (Daniel, DA tab 2026-12-17, re: FA-7).
 - Decisions are Daniel's; his S1 bar (DA rows at revs 114-115, 2026-11-06):
   a gain of 0.2% S1 or less the architect decides; 0.2-0.5% goes to Daniel;
   over 0.5% the architect may approve if the NGD rules hold; a receiving
@@ -33,9 +35,9 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   body as prompt if the type is missing.
 
 ## Register bookmarks (revs read 2026-12-17)
-Conventions 24, AR 530, OA 677, IS 222, TI 827, OI 593, CP 174, RA 216,
-RI 159, MA 584, MI 233, DI 300, WA 196, WI 142, PI 75, IN 66, SW 37, FA 2,
-DA 148. Newest sweep: SWEEP-11, source aa073be25 (ccr-b38c7f66-le34d0).
+Conventions 24, AR 530, OA 677, IS 222, TI 828, OI 593, CP 174, RA 216,
+RI 159, MA 584, MI 233, DI 300, WA 196, WI 142, PI 75, IN 66, SW 37, FA 7,
+DA 149. Newest sweep: SWEEP-11, source aa073be25 (ccr-b38c7f66-le34d0).
 Ten tabs' "FA" searches were truncated (substring hits); read IS, OI, CP,
 RA, RI, MA, MI, DI, WI, PI by sinceRev at the next sweep.
 
@@ -44,17 +46,23 @@ RA, RI, MA, MI, DI, WI, PI by sinceRev at the next sweep.
   roster, handoff and SWEEP-11 merge.
 
 ## Open work, most urgent first
-1. Answers to FA-1 to FA-7 (FA tab rev 2): read each as it arrives;
-   detail in `FA/questions.md`. TI will raise its three stub gaps (wrong
-   path, ccv_cru_fet_inval, the guarded arrive) as rows to FA.
-2. Take the FET and DEC tabs: owner lines, fix the stale virtual_page 52
+1. Answers to FA-1 to FA-6: read each as it arrives; detail in
+   `FA/questions.md`. FA-5 answered by TI-836; FA-7 settled by Daniel.
+   TI-836..839 answered (FA tab rev 7: ops.json slots/fet_kind, wrong-path
+   stub mode, provisional invalidate contract, guarded-arrive crack); wait
+   for TI's follow-up.
+2. Raise a row: predict unguarded direct branches (BRA, C_BRA, CALL) taken
+   at predecode. The stub predicts every branch not-taken, so each jump is
+   a mispredict today; measure the S1 gain first (CCV_FET_PERFECT bounds
+   it).
+3. Take the FET and DEC tabs: owner lines, fix the stale virtual_page 52
    (schema 48) and "decode queue of 13" (15); pin snapshots in
-   docs/design-snapshots/.
-3. Price a cheaper per-lane divergence state than 16,128 flops over 16
+   docs/design-snapshots/. Write TI-839's crack into the DEC tab.
+4. Price a cheaper per-lane divergence state than 16,128 flops over 16
    checkpoints; measure groups per warp at each branch from ccv-sim records
    (FA-1 (1), FA-2 (4), FA-6 (1)).
-4. Size the I-cache, ITLB and predictor, with ECC (TI-483; FA-1 (5)).
-5. The rest: docs/frontend-arch.md, section 4.
+5. Size the I-cache, ITLB and predictor, with ECC (TI-483; FA-1 (5)).
+6. The rest: docs/frontend-arch.md, section 4.
 
 ## Index
 - `FA/questions.md`: the first questions, what each turns on, and the
