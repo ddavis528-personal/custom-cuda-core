@@ -114,6 +114,9 @@ struct Op {
   unsigned w = 0;                ///< sectioned: the destination's width code
   bool backward = false;         ///< a backward branch (OA-14's rotation)
   unsigned cause = 0;            ///< a fault DEC found (1 F-FETCH, 2 F-ILLEGAL)
+  /// OA 690's control (cause-stray): a cause uop carrying one stray field,
+  /// 1 sched_attr, 2 src_valid, 3 pred_we, 4 mem_op (0: DEC's zeros).
+  unsigned stray = 0;
   unsigned pc_hi = 0;            ///< pc[47:32] (a warp's code window, CCV_W_PC_WINDOW)
   unsigned chw = 2;              ///< kChw: the width code it sets on dst
   unsigned fmt_rsv = 0, fmt_opnd = 0;   ///< F-FORMAT's decoded inputs
@@ -272,6 +275,17 @@ Uop makeUop(const Op &o, unsigned warp, uint64_t tid, unsigned epoch, unsigned c
   u.xfer_size = o.xfer;
   u.attr_raw |= pgroupOf(o.k) << 14;
   if (o.k == kLoad || o.k == kStore || o.k == kAtomic) u.attr_raw = (u.attr_raw & ~(7u << 14)) | Config::kGrpAddr << 14;
+  // OA 690: DEC zeroes every field of a fault uop but its identity.
+  if (o.cause) {
+    u.attr_raw = 0;
+    u.shape.gpr_reads = 0;
+    u.pred_we = false;
+    u.mem_op = 0;
+    if (o.stray == 1) u.attr_raw = 1u << 10;            // writes_gpr: a destination
+    if (o.stray == 2) u.shape.gpr_reads = 1;
+    if (o.stray == 3) u.pred_we = true;
+    if (o.stray == 4) u.mem_op = 1;
+  }
   u.attr = SchedAttr::decode(u.attr_raw);
   return u;
 }
@@ -3868,6 +3882,22 @@ void testFault() {
   e.core.kill(1u, 1);
   for (unsigned k = 0; k != 20; ++k) e.step();
   EXPECT(e.core.freeGprs() == c.phys_regs, "kill after a fault left %zu free", e.core.freeGprs());
+  for (const std::string &x : e.errors) EXPECT(false, "%s", x.c_str());
+  // OA 690's control, cause-stray: each stray field on the fault uop fails
+  // the input assertion.
+  bool caught = true;
+  for (unsigned stray = 1; stray != 5; ++stray) {
+    Env f(c);
+    std::vector<Op> q = p;
+    q[1].stray = stray;
+    f.launch(0, 0, q);
+    for (unsigned k = 0; k != 100; ++k) f.step();
+    bool hit = false;
+    for (const std::string &x : f.errors) hit = hit || x.find("OA 690") != std::string::npos;
+    caught = caught && hit;
+  }
+  std::printf("  %-24s %s\n", "control cause-stray", caught ? "caught" : "MISSED");
+  EXPECT(caught, "a fault uop with a stray field should fail (OA 690)");
 }
 
 /// ROB slice 4 (OI-125): rename-time faults in four sectioned warps, one a

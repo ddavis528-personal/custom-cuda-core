@@ -455,6 +455,12 @@ void Core::uop(const Uop &u) {
   if (si >= 0 && met_rel)
     err("keep_no_stale (OA 623 (1)): warp %u's uop of epoch %u was kept as its slot's release landed", u.warp, u.fetch_epoch);
   if (si < 0) { err("uop for warp %u, which holds no tier-1 slot", u.warp); return; }
+  // OA 690, an input assumption: a fault uop (nonzero cause) is DEC's no-op;
+  // OOE keys on cause alone, and DEC promises the rest is zero.
+  if (u.cause && (u.attr_raw || u.shape.gpr_reads || u.pred_we || u.mem_op))
+    err("OA 690: warp %u's fault uop (seq %u, cause %u) carries sched_attr %x, src_valid %x, pred_we %u, mem_op %u; "
+        "all must be 0", u.warp, uint32_t(u.tid), u.cause, u.attr_raw, unsigned(u.shape.gpr_reads), unsigned(u.pred_we),
+        u.mem_op);
   // V-36, an input assumption: only a fence (mem_op 0xE) carries an
   // ordering; DEC's output refuses any other (TI's a4fa218).
   if (u.ordering && u.mem_op != kMemOpFence)
