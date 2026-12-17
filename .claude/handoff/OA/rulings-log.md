@@ -250,3 +250,4 @@ OOE's copy of timed_only agreed: FET sets it, DEC copies to crack siblings, OOE 
 - OA 704 (2026-12-17, re SA-26 c): per-warp report stream in program order covers kinds 4-7; MONITOR cannot report after a younger mwait. OI ask: bar_rep set must cover kinds 4-6 + negative control. S1 0, structural.
 - 2026-12-17 OA 705: OI-427 (f) restore-allocate sequencer signed (+ lag-time other-warps and release-during-lag conditions); restore_lag 3 structural, priced by RH S1 0 vs 3; <=0.2% OA, >0.2% DA.
 - OA 706 (2026-12-17, rev 707): OI-428 (2) cm128 LANE-8 hang = deadlock; no watchdog/credit rise; OI bisect stub vs model MIU; MA asked latency independence; DA cost waits for fix + cm128 price.
+- OA 707 (rev 708): A1->A3 bound stated by OOE; watchdog keeps atomic_hold_wait; OI to assert per-pass A2/A3 grant and report first fire (OI-428).
