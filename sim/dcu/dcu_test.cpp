@@ -1370,7 +1370,7 @@ int main(int argc, char **argv) {
     own(b, bank0(1), 61);
     const uint64_t P = b.t;
     b.reqs[P] = {st(0, 1, bank0(1), 0, 0x5a)};
-    b.reqs[P + 1] = {rd(0, 2, bank0(1))};
+    b.reqs[P + 2] = {rd(0, 2, bank0(1))};   // a cycle behind: the store's head holds one (store_hold 3)
     b.run(P + 60);
     EXPECT(b.h.bins["dcu_order_late_waste"] >= 1, "the held lead's cycle wasted (%llu)",
            (unsigned long long)b.h.bins["dcu_order_late_waste"]);

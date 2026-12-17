@@ -234,19 +234,21 @@ for seed in 1 3; do
 done
 # dcu_park's old bit (MA rev 569 (4c)) in runs of its own: it holds store
 # reads on the bank, so the seeded controls keep the stimulus they were
-# picked against.
-for seed in 1 2; do
+# picked against. Seeds 2 and 3: under the early store hold (MA rev 578
+# (3)) seed 1's stimulus never shows the prefetcher a head that leaves.
+for seed in 2 3; do
   bench "dcu_bctl old seed $seed" true -- "$B/dcu_bctl/tb" --seed $seed --old
 done
 # Seed 2: under the store-read hold, seed 1's meets no margin re-read.
 bench "dcu_bctl old flood" true -- "$B/dcu_bctl/tb" --seed 2 --old --flood
 # The park's re-read (MA revs 565-579): dcu_park's want, rarb's go, the bank
 # held free for it and bkw and fhq withholding the go, in runs of their own
-# (the park bins are required under --park).
-for seed in 1 2; do
+# (the park bins are required under --park). Seeds 2 and 3, and 3 under
+# the flood: under the early store hold seed 1's meets no pf_head_left.
+for seed in 2 3; do
   bench "dcu_bctl park seed $seed" true -- "$B/dcu_bctl/tb" --seed $seed --park
 done
-bench "dcu_bctl park flood" true -- "$B/dcu_bctl/tb" --seed 1 --park --flood
+bench "dcu_bctl park flood" true -- "$B/dcu_bctl/tb" --seed 3 --park --flood
 # One set, two and four (MA rev 566, DI-243): every fill's victim pick
 # contends for the same sets, where the bound 4(NFW-1)+2 = 14 from F+2 holds
 # only if a payload yields its snapshot to an older same-set waiter (the
@@ -283,19 +285,20 @@ control dcu_bctl_nrw narrow
 # empty (behind a queue the window's head check holds, the tag-stale marking
 # at the fill's W catches it), so --nsd aims a fill's lead at the set of a D2
 # hit that lost with the FIFO empty (MA rev 578 (6)); the unmutated RTL
-# passes the same runs, with np_d2_loser_empty required.
-for seed in 1 2; do
+# passes the same runs, with np_d2_loser_empty required (seeds 2 and 4:
+# under the early store hold seed 1's meets no bypass).
+for seed in 2 4; do
   bench "dcu_bctl nsd seed $seed" true -- "$B/dcu_bctl/tb" --seed $seed --nsd
 done
 test/dcu/cg-build.sh dcu_bctl_nsd "$B/dcu_bctl_nsd" >"$B/dcu_bctl_nsd.build.log" 2>&1
 control dcu_bctl_nsd no_nsd --nsd --seed 1 +ccv_assert_off=1
 # A payload that snapshots past an older same-set waiter, in the RTL and
 # the model (MA rev 566, DI-243): the waiter's checks go to newer slots, and
-# on one set it waits past 14 (seed 7), which the model's bound and
+# on one set it waits past 14 (seed 18), which the model's bound and
 # bctl_snap_wait must each catch.
 test/dcu/cg-build.sh dcu_bctl_pnh "$B/dcu_bctl_pnh" >"$B/dcu_bctl_pnh.build.log" 2>&1
-control dcu_bctl_pnh pay_nohold --sets 1 --seed 8 +ccv_assert_off=1   # seed 7 before the store hold (MA rev 575)
-asserts pay_nohold dcu_bctl_pnh bctl_snap_wait --control pay_nohold --sets 1 --seed 8
+control dcu_bctl_pnh pay_nohold --sets 1 --seed 18 +ccv_assert_off=1   # seed 7 before MA rev 575's hold, 8 before rev 578 (3)'s
+asserts pay_nohold dcu_bctl_pnh bctl_snap_wait --control pay_nohold --sets 1 --seed 18
 # Stale marks on the offer, not the confirmed grant (DI-73, MA rev 240): a
 # spare read marks its set, and the extra relooks must show against the model
 # (under flood, where spare reads are many; the assertions off, as
@@ -362,7 +365,7 @@ asserts wf_other_mwq dcu_bctl_wfo bctl_wf_held_mwq --seed 1
 # sets, seed 3) the pick takes the held re-read's way, which the bench's
 # victim pick keeps out: its fill write's {set, way} check catches it.
 test/dcu/cg-build.sh dcu_bctl_exh "$B/dcu_bctl_exh" >"$B/dcu_bctl_exh.build.log" 2>&1
-control dcu_bctl_exh exm_held --sets 8 --seed 9   # four sets, seed 6, before the store hold (MA rev 575)
+control dcu_bctl_exh exm_held --sets 4 --seed 6   # eight sets, seed 9, under MA rev 575's hold; four, 6, again under rev 578 (3)'s
 # The lead's same-set order (DI-189 (1), MA rev 513 (iii)): the compare
 # skips the hit FIFO (bord-lead-bypass), so a lead takes the bank past an
 # older store of its set: the bench's model (the assertions off) and
@@ -391,8 +394,9 @@ asserts rel_at_grant dcu_bctl_rel bctl_one_fill_per_way --seed 1
 asserts port_nowait dcu_bctl_pnw bctl_ft_one_writer --seed 1
 # (under the flood: without it the bench's model, which never yields twice,
 # hands a slot back before the held bound, and another assertion fires
-# first; seed 1 at gap 6, where seed 3 meets bctl_outcome_stray first)
-asserts always_yield dcu_bctl_ayl bctl_fill_held_wait --seed 1 --flood
+# first; seed 1 at gap 6, where seed 3 meets bctl_outcome_stray first;
+# seed 3 under the early store hold, where seed 1 meets bctl_fill_slot first)
+asserts always_yield dcu_bctl_ayl bctl_fill_held_wait --seed 3 --flood
 asserts credit_plus dcu_bctl bctl_port_overflow --seed 1 --flood --control credit_plus
 asserts rmw_rbw dcu_btag btag_rmw_rbw --control rmwrbw
 # A fill's write takes the next buffer's line (DI-88): the arrays' model

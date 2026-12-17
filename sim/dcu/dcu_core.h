@@ -222,14 +222,15 @@ struct Config {
   /// an older lookup of its line is between its read (D0) and its park
   /// decision, so a younger store never writes a line an older load's
   /// parked answer re-reads. dcu-store-nohold, the control, grants it.
-  /// 2: the RTL's form, address-free: any older late answer of the bank
-  /// (a waiter or a re-read) in that window holds it.
+  /// 2: the earlier RTL form, address-free: any older late answer of the
+  /// bank (a waiter or a re-read) in that window holds it (pricing only).
   /// 3: MA rev 578 (3) (b), the exact early form: the bank's head store
   /// read's set compared a cycle early, from the cycle's end state, against
   /// the older late answers of the bank (a hold flop), and a store that was
   /// not the head then holds a cycle (a head change holds, never a miss).
-  /// 2 is the default, with the RTL's hold (dcu_bctl's hz); 0 is off.
-  unsigned store_hold = 2;
+  /// 3 is the default, with the RTL's hold (dcu_bctl's hz = sh_q || wnd);
+  /// 0 is off.
+  unsigned store_hold = 3;
   bool park_age = false;         ///< MA rev 416: banks' re-reads in the age order of their oldest parked answers, not bank order (measured)
   unsigned park_w = ccv::prov::kDcuParkW;   ///< CCV_DCU_PARK_W, the slot-guarantee level's wait (MA rev 410: 8, final)
   bool park_resv = false;        ///< the cap counts a bank's reads in flight as well as its parked answers (a park entry reserved at read issue)

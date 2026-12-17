@@ -121,8 +121,10 @@
 // The store-read hold (MA rev 575): a younger store never writes a line an
 // older load's parked answer re-reads. A store read waits while any late
 // answer of this bank (a load waiter or a re-read) is between its access
-// and its rarb decision (hz: G+1 to D3, from flops, address-free, a
-// superset of the same line; the model's CCV_DCU_STORE_HOLD=2).
+// and its rarb decision on the store's set (hz: G+1 to D3; MA rev 578 (3):
+// the set compared a cycle early into a hold flop, a head being written
+// held a cycle; a superset of the same line; the model's
+// CCV_DCU_STORE_HOLD=3).
 // bctl_store_hold asserts none goes, and CCV_CTL_BCTL_STORE_NOHOLD lets it
 // go (the model's dcu-store-nohold): the assertion catches it, and with
 // assertions off the bench's value model does.
@@ -867,6 +869,10 @@ module dcu_bctl #(
   logic [NSP-1:0]  npd_q_cc04h;         // the lookup's set at D2, predecoded (nsd)
   logic            nsd_cc04h;           // that set in the window at D2 (a loser's)
   logic hn_q_cc04h;   // the waiter changed and is not yet written
+  logic sh_q_cc04h;   // the store-read hold, a cycle early (MA rev 578 (3))
+  logic shn_cc04h;
+  logic [WR-1:0] shs_cc04h;
+  logic [WR-1:0] oset_q_cc04h, aset_q_cc04h;   // the late answer's set at G+1 and from av
   logic lb_cc04h, wnd_cc04h, ga_en_cc04h;
   logic x4h_cc04h, x4m_cc04h;
   logic [WL-1:0]   epa_q_cc04h  [QD];
@@ -1113,8 +1119,13 @@ module dcu_bctl #(
   // than any waiter granted now) is between its access and its rarb decision
   // (MA rev 575): its parked answer would re-read a line the store wrote. The
   // window is address-free, from flops only: a superset of the same line.
+  // The window's set is compared a cycle early (MA rev 578 (3), the model's
+  // CCV_DCU_STORE_HOLD=3): sh_q holds when the {set, way} the next grant
+  // reads (ga, as written this cycle) shares its set with a late answer
+  // that will be in the window then. A head being written (wnd) holds a
+  // cycle: its set is compared the next.
   logic hz_cc04h;
-  assign hz_cc04h = (gq_q_cc04h && !gwk_q_cc04h) || gr_q_cc04h || (oq_q_cc04h && !op_q_cc04h) || (avz_q_cc04h && alatez_q_cc04h);
+  assign hz_cc04h = sh_q_cc04h || wnd_cc04h;
   logic kb_cc04h;                     // the waiter may go as far as the store's book goes
   assign kb_cc04h = !kw_cc04h || (bkq_q_cc04h && (POS || !(pold_cc04h || pkw_cc04h)) && (SNH || !hz_cc04h));
   assign wv_cc04h = (qne_cc04h ? !hsk_cc04h && !hnw_q_cc04h : pq_q_cc04h ? !ps_q_cc04h : lh_cc04h) &&
@@ -1450,6 +1461,7 @@ module dcu_bctl #(
       aown_q_cc04h <= 1'b0;
       pu_q_cc04h <= 1'b0;
       hn_q_cc04h <= 1'b0;
+      sh_q_cc04h <= 1'b1;
     end else begin
       gn_q_cc04h <= tn_cc04h;
       lbk_q_cc04h <= lblk_cc04h;
@@ -1508,6 +1520,7 @@ module dcu_bctl #(
       aown_q_cc04h <= gn_q_cc04h && !drop_q_cc03h && (SANS || !st_cc03h) && !lbk_q_cc04h;
       pu_q_cc04h <= (wn_q_cc04h || lq_q_cc04h) && hit_cc04h;
       hn_q_cc04h <= popq_cc04h || popp_cc04h || x4_q_cc04h || (wnd_cc04h && !ga_en_cc04h);
+      sh_q_cc04h <= shn_cc04h;
     end
   end
 
@@ -1532,6 +1545,15 @@ module dcu_bctl #(
   assign lb_cc04h    = lq_q_cc04h && !qne_cc04h && !pq_q_cc04h;   // the D2 loser may be next
   assign wnd_cc04h    = hn_q_cc04h || lb_cc04h;
   assign ga_en_cc04h = !(gq_q_cc04h || gr_q_cc04h || gx_q_cc04h) && wnd_cc04h;
+  // The store-read hold's next (from flops): the set ga holds next cycle
+  // against each late answer that will be between its access and its rarb
+  // decision then (a load waiter's or a re-read's access now, one at G+1
+  // now, one at av now; the park's answer is on its slot, never held).
+  assign shs_cc04h = ga_en_cc04h ? wa_cc04h[WWY +: WR] : ga_q_cc04h[WWY +: WR];
+  assign shn_cc04h = (gq_q_cc04h && !gwk_q_cc04h && shs_cc04h == ga_q_cc04h[WWY +: WR]) ||
+                     (gr_q_cc04h && shs_cc04h == ra_q_cc04h[WWY +: WR]) ||
+                     (oq_q_cc04h && !op_q_cc04h && shs_cc04h == oset_q_cc04h) ||
+                     (avz_q_cc04h && alatez_q_cc04h && shs_cc04h == aset_q_cc04h);
   logic [WQ-1:0] wae_cc04h;           // the waiter's queue entry
   assign wae_cc04h = qne_cc04h ? qe_q_cc04h[qh_q_cc04h] : pq_q_cc04h ? pe_q_cc04h : ei_q_cc04h;
   always_ff @(posedge dcu_core_clk) begin
@@ -1587,6 +1609,7 @@ module dcu_bctl #(
       orid_q_cc04h  <= gp_q_cc04h ? kid_q_cc04h : gr_q_cc04h ? rrid_q_cc04h : grid_q_cc04h;
       oslot_q_cc04h <= gp_q_cc04h ? kslot_q_cc04h : gr_q_cc04h ? rslot_q_cc04h : gslot_q_cc04h;
       op_q_cc04h    <= gp_q_cc04h;
+      oset_q_cc04h  <= gr_q_cc04h ? ra_q_cc04h[WWY +: WR] : ga_q_cc04h[WWY +: WR];
       // A waiter's answer launches two cycles on; the model ranks it aged
       // when CCV_DCU_BANK_AGE has passed from its lookup's D by then
       // (sim/dcu/dcu_core.cpp, the late answers' rank): its deadline less
@@ -1607,6 +1630,7 @@ module dcu_bctl #(
       // (the park's answer is on its slot: alate clear, rarb's own lane)
       alate_q_cc04h <= oq_q_cc04h && !op_q_cc04h;
       alatez_q_cc04h <= oq_q_cc04h && !op_q_cc04h;
+      aset_q_cc04h  <= oset_q_cc04h;
       aage_q_cc04h  <= oq_q_cc04h && oage_q_cc04h;
     end
   end

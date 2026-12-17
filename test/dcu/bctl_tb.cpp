@@ -358,6 +358,12 @@ struct Bench {
   }
   bool prevWR = false;   // last cycle's access was a waiter's or a re-read's
   bool prev2WR = false;  // the cycle before's (its answer at av now)
+  // The store-read hold a cycle early (MA rev 578 (3)): the set the
+  // waiter's preload (ga) holds, the late answers' sets at G+1 and av, the
+  // waiter not yet written (hn) and the hold flop as dcu_bctl keeps them.
+  unsigned prevWRset = 0, prev2WRset = 0, gaSetB = 0;
+  bool hnB = false, shB = true, relX4 = false;
+  uint64_t relX4At = ~uint64_t(0);
   std::map<uint64_t, Ans> wantAv;
   // Part 3's stores (DI-189): dcu_bord as the bench plays it (bk, and the
   // bookings live from G + 2 to W = G + kGap), the store read's fields a cycle
@@ -1168,7 +1174,12 @@ struct Bench {
     // holds no old entry (MA rev 569 (4c)).
     // Nor while a late answer (a waiter's or a re-read's access, now or
     // its next two cycles to av) is before its rarb decision (MA rev 575).
-    const bool hzNow = (G.k == GK::Wait && !G.st) || G.k == GK::RR || prevWR || prev2WR;
+    // MA rev 578 (3): on the store's set, compared a cycle early; a waiter
+    // being written (a new head, or the D2 loser with none queued) holds.
+    const bool lbB = lq2 && Q.empty();
+    const bool wndB = hnB || lbB;
+    const unsigned waSet = !Q.empty() ? Q.front().addr >> kWWY : l2.set;
+    const bool hzNow = shB || wndB;
     const bool skNow = bkNow && !oldNow && !pkWant && !hzNow;
     const bool aged = !Q.empty() && !Q.front().stale && !npH && c - Q.front().d2 >= kAge - 2 &&
                       (!Q.front().st || skNow);
@@ -1393,6 +1404,7 @@ struct Bench {
       // a fill wrote it since the read), a miss leaves for the miss-wait FIFO.
       bool x4m = false;
       if (rel.on && c == rel.a + 4) {
+        relX4 = true, relX4At = c;
         if (Q.empty() || Q.front().line != rel.line) fail("model: a relook's head left");
         else if (rel.hit) {
           Ent &h = Q.front();
@@ -1507,6 +1519,17 @@ struct Bench {
     // re-read acks at D3 beside that access's answer, each on its own lane.
     if (lq2 && st2 && l2.hit && (prevWR || wn2)) ++cov["store_ack_beside_answer"];
     if (wn2) chk("aoslot", dut->aoslot_cc04h, l2.slot);
+    {
+      const bool busyB = G.k == GK::Wait || G.k == GK::RR || G.k == GK::Fix;
+      const bool gaEnB = !busyB && wndB;
+      const unsigned shs = gaEnB ? waSet : gaSetB;
+      const unsigned gs = unsigned(G.addr >> kWWY);
+      shB = (gWR && shs == gs) || (prevWR && shs == prevWRset) || (prev2WR && shs == prev2WRset);
+      hnB = (n.k == GK::Wait && !popped) || (relX4 && relX4At == c) || (wndB && busyB);
+      if (gaEnB) gaSetB = waSet;
+      prev2WRset = prevWRset;
+      prevWRset = gs;
+    }
     prev2WR = prevWR;
     prevWR = gWR;
     prevPk = G.k == GK::Park;
