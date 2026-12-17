@@ -113,6 +113,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   (RCU->sfu ops) preferred over B2; RA to price and raise TI rows. OWED:
   partition spec update once RA picks B1/B2. Ask Daniel SFU impl owner
   with LI.
+- IS (rev 231, IS-30): O-44 requires exact dp sums, one RN; ccv-sim's
+  dp2.bf16 window is non-conformant, CP fixes it. AR 551 (.901409, rev
+  561) reverses AR 548 Q2: LANE follows O-44, RA re-prices an exact dp2.
 
 ## Open work, most urgent first
 0. **LANE to RA, SYU to SA (Daniel 12-17, DA row .153545).** AR wrote
