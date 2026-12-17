@@ -162,6 +162,13 @@ state and TI's handover list: search it, don't read it whole).
   netlists (task 36: -fno-gate/-fno-dfg/-O0, CXXRTL, coarse netlist; one at
   a time, after the gate); if nothing helps, propose a per-unit gate-count
   cap rule to Daniel (check-cg/check-ngd, ratchet, must-fail control).
+- Daily read 2026-12-17 (11:00): only WI-84 for IN (being answered).
+  SWEEP-11 newest (source aa073be25, carried); its CI gate red (IN-86).
+  IN-87 (rev 73, OI rung): OI stale two reports. TI, RI stale-release
+  first seen; AR no-release third (IN-68). Map gap tools/rss-run.py fixed
+  in b266fd471 (unpushed). Handoffs untiered: RI 53.8, MI 15.3, DI 14.5,
+  OI 13.3 (TI now tiered). SA tab not in IN's roster yet; FA tab read by
+  search only (bookmark 48). session-home matches. Bookmarks IN 73.
 - Daily read 2026-12-16 (11:00): nothing for IN; SWEEP-10 still newest
   (source fe58036b0, carried). IN-68 (Needs WA, AR: merge fe58036b0
   before the next push; no-release two reports running; no ring, the
