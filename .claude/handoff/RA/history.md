@@ -400,3 +400,4 @@ RI closed RI-4..6 (RI rev 3); RI-3 closes when TI marks the migration channels b
 - AR 530 (DA rev 150): RA takes LANE's block architecture. Owner line in the LANE tab (rev 26); RA 217 close-out (no notice); LANE added to the front page. LANE questions and the snapshot pin are next.
 
 - LANE questions raised (Daniel: "go ahead and raise the LANE questions as RA rows"): RA 218 DA, 219 AR, 220 OA/OI, 221 RI, 222 IS/CP, 223-224 TI, 225 IN; tab rev 218; notices sent to all but DA.
+- LANE answers: OI-401 (OI rev 596), IN-82 (IN rev 68), TI-842 (TI rev 831), RI-108 (RI rev 160), CP-99 (CP rev 176), AR 536 (AR rev 538), OA 684 (OA rev 685). Daniel ruled RA 218 (targets are starting points to verify; LI waits for model depth); recorded as RA 226, tab rev 219, FYI, no ring.
