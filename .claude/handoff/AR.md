@@ -54,6 +54,11 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - RA-227 answered by AR 540 (.869970, rev 545): LANE review; lane-arch.md
   bypass line fixed (the history and compare are RCU's). AR 539 corrected
   at rev 544 (stale-epoch drop is a conflict for FA/OA, not a ruling).
+- RA-229 (round 1, LANE datapath) answered by AR 541 (.873471, rev 546),
+  RA notified: decode via ccv_op_attr; FMA split E1/E2/E3 with an NGD
+  estimate, a miss priced as uniform LAT_LANE 8 (PF row, S1); five SFU
+  table sets; A2 fadd reuses FP32 fadd if IS confirms; gate the leads from
+  the wake. Rounds 2-4 to come.
 
 ## Open work, most urgent first
 0. **LANE to RA, SYU to SA (Daniel 12-17, DA row .153545).** AR wrote
