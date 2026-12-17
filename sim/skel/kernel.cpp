@@ -5122,6 +5122,7 @@ private:
       const char *v = std::getenv("CCV_DEC_POR_COPY_AS_PMOV");
       return v && std::string(v) == "1";
     }();
+    const OpInfo *named = op;   // before the run mode's substitution
     if (por_copy_as_pmov && op && !std::strcmp(op->name, "POR") && r->quals.size() >= 2 &&
         r->quals[0] == r->quals[1])
       op = opByName("PMOV");
@@ -5144,6 +5145,20 @@ private:
         q_.push_back({u, m.tid});
         return;
       }
+    }
+    // TI-855: the table's own encoding (kOpEnc, from the pinned compiler's
+    // TableGen records) decodes the word ccv-sim ran to the row its record
+    // names, an srd's by its selector, and to the length FETCH gave it.
+    if (named) {
+      if (named->srd_sel >= 0) named = op;
+      const uint64_t w = (len >= 8 ? word : word & ((1ull << (8 * len)) - 1)) ^
+                         (k_.brk == "enc-word" ? 1ull : 0ull);
+      const OpEnc *e = encOfWord(w);
+      if (!e || e->opcode != opcodeOf(named) || e->bytes != len)
+        k_.fail("dec: seq %llu's word %012llx decodes to %s (%u bytes) by the opcode "
+                "table's encoding, but ccv-sim ran %s (%u bytes) (TI-855)",
+                (unsigned long long)r->seq, (unsigned long long)w,
+                e ? kOps[e->opcode - 1].name : "nothing", e ? e->bytes : 0u, named->name, len);
     }
     Bits u = msgOf(c.dec_ooe);
     put(u, c.dec_ooe, "warp_id", get(f, c.fet_dec, "warp_id"));

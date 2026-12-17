@@ -41,6 +41,8 @@
 #                                                in one slot
 #   an unallocated srd selector faults        srd-selector: DEC's range check
 #                                                names it; nothing retires it
+#   DEC's table decodes the word ccv-sim ran  enc-word: a word one bit off
+#     to the row its record names (TI-855)       decodes to nothing
 #   the lane mask is on the wire with valid,  late-lead: every lane takes a
 #     a cycle ahead of the operands (Q-40)       stale mask
 #   a uop's warp and epoch lead it (AR 380)  uop-late-lead (lanectx): a uop
@@ -682,6 +684,16 @@ else
   bad "--break srd-selector" "an unallocated selector decoded"
 fi
 
+# TI-855: DEC decodes every word ccv-sim ran by the opcode table's own
+# encoding (kOpEnc, from the pinned compiler's TableGen records), to the row
+# the record names and its length. A word one bit off must be named.
+run enc-word
+if grep -q "^CHECK dec: seq 0's word [0-9a-f]* decodes to nothing (0 bytes) by the opcode table's encoding, but ccv-sim ran POR (2 bytes) (TI-855)$" "$B/kernel_enc-word.log"; then
+  say "--break enc-word: DEC's table decode names it" "PASS"
+else
+  bad "--break enc-word" "a word that is not what ccv-sim ran decoded unnoticed"
+fi
+
 # -- sel: a predicate read as DATA by the lane ------------------------------
 # pred_bit is the lane's enable; sel's selector rides separately as
 # pred_data, and half the lanes must choose rs1 for it to be observable.
@@ -780,6 +792,8 @@ fi
 
 #   an unallocated srd selector faults        srd-selector: DEC's range check
 #                                                names it; nothing retires it
+#   DEC's table decodes the word ccv-sim ran  enc-word: a word one bit off
+#     to the row its record names (TI-855)       decodes to nothing
 #   the lane mask is on the wire with valid,  late-lead: every lane takes a
 #     a cycle ahead of the operands (Q-40)       stale mask
 #   a uop's warp and epoch lead it (AR 380)  uop-late-lead (lanectx): a uop
