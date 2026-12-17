@@ -222,6 +222,12 @@ state and TI's handover list: search it, don't read it whole).
    job, gate-scope sim/syu/). After FI-13's gate: merge in-handoff into
    in-formal, full gate (with b266fd471), then short rows pushed for FI-13
    and SI-4 (no ring). Same pattern next for fet/dec/lane.
+-0.2 PI-33 (IN-95, rev 81; PI rung): check-cg's heavy selftest leaked
+   fx_h1/fx_h2 holds into the gate's CCV_HEAVY_SPANS, failing 'heavy
+   sections apart'. b07e8ff56: stand-in span file for the whole selftest,
+   must stay empty (control); spans_aside no-op mutant caught. Goes out
+   in the same full gate as SI-4 (1b9dbb790 floors 28/22; IN-94 rev 80).
+   Last IN row IN-95 (rev 81). Bookmarks: IN 81, PI 84.
 
 0. CCV-L31 (Daniel, 2026-12-12: no wire or reg; declaration and
    assignment separate). 2e7bb0618: the rule, rtl/v95-ratchet.json (924
