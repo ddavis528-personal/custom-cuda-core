@@ -7,9 +7,8 @@ The open-work text before step 3b is kept word for word in history.md,
 The text of items 1-2 for steps 3b-1 and 3b-2 (landed) is in history.md,
 "Open work items 1-2 before the kill".
 
-1. The pca_eng kill (task 23), built in the scratch tree /home/user/pca-kill,
-   copied into main and gate-pushed (the job log is under Runs in flight on
-   the front page). Files: rtl/pca/pca_eng.sv, pca_eng.ngd.json; sim/pca/
+1. Landed, SCOPED PASS, pushed as a2acbe1b8; PI-27 closed (PI rev 66).
+   The pca_eng kill (task 23), built in the scratch tree /home/user/pca-kill. Files: rtl/pca/pca_eng.sv, pca_eng.ngd.json; sim/pca/
    pca_core.cpp, pca_core.h, pca_test.cpp; test/pca/eng_tb.cpp, run-rtl.sh,
    run-formal.sh, fv_eng.sv; tools/check-pca-unit.sh (MIN 58);
    docs/pca-rtl-partition.md (Step 3b-3). The model half (lazy drop,
@@ -35,7 +34,8 @@ The text of items 1-2 for steps 3b-1 and 3b-2 (landed) is in history.md,
    - Model control pca-dead-clears-at-ack (WA re:PI-26 (4)); model tests
      58/58.
    - After the push: close PI-27 in the PI tab.
-2. PI-26 close-out (task 24), built in pca-kill. WA confirmed (ii) at
+2. Landed, pushed as 8db136b0f; PI-26 closed (PI rev 66).
+   PI-26 close-out (task 24), built in pca-kill. WA confirmed (ii) at
    re:PI-26 (2), WA rev 187: the dead bit clears at the warp's next
    direction-0 command. Done: the Bench's dead-lifetime assertion
    (deadLandCheck: lifetimes counted per warp's direction-0 command as
@@ -47,8 +47,23 @@ The text of items 1-2 for steps 3b-1 and 3b-2 (landed) is in history.md,
    partition doc updated. pca_div: NGD clean, CG 15 of 27.4 auto-waived, 0
    open. Committed in main on the kill and gated with it; close PI-26 once
    pushed.
-3. pca_eng: the done and cru_err wakes (the map and tail terms) and the
-   clock enable.
+3. The done and cru_err wakes (0a873336e) and the clock enable (task 25),
+   landed as 35f87747d, SCOPED PASS (the first run failed lint on a
+   one-line always_ff in test/pca/fv_div.sv: lint test/pca too).
+   - qsc_q_cp03h, pca_eng's quiesced flop to ccv_common_clk: the NOR of
+     every work valid, the leads, the kill's pends and an epoch not taken,
+     credits not home (qcr: no credit input carries a wake), the alert
+     terms and pca_div's dbz. New ports: fv_cp00h, dbz_cp01h, ke_cp01h,
+     qsc_cp03h (eng); ke_cp01h, dbz_cp03h (div). Kill epoch kme/kde.
+   - Lesson: `if (rst) q <= 0; else q <= ...` split by `ifdef gave check-cg
+     an open (non-budgetable) CG-1 "enable rst_r02h is not named _en";
+     the mutant goes on a separate assign, the flop in begin/end.
+   - eng_tb --gate H and --cr-lag N, the lost-input check on a closed
+     edge; mutants QSC_STUCK, QSC_NO_CREDIT (needs --gate 1 --cr-lag 6),
+     KILL_NO_EPOCH (gated); div_tb gated and DIV_KILL_NO_EPOCH.
+   - CG: pca_eng 235 of 236.1 auto-waived (1.1 left: the next ungated flop
+     needs a gate or a trade); pca_div 16 of 27.4. NGD 24.3 flop to flop.
+   - Not yet: the block top rtl/pca/ccv_pca.sv with ccv_common_clk itself.
 4. Watch IN: run-stats in the gate (re:IN-21), and the SECDED proof
    e93106e7 via a SWEEP (PI-8 (6)).
 5. Remove the pca-di, pca-rx2, pca-rd and pca-kill worktrees, and delete
