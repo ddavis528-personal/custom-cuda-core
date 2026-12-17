@@ -942,8 +942,9 @@ void tBarPark(Ctx &c) {
   c.expect(h.sent.back().i.final_exit, "the warp did not finish");
 }
 
-/// A timed wait always parks, with the idle mark when every live lane is
-/// waiting (F8); its release at t is P's at t+2 (F14 (5)).
+/// A timed wait always parks (F8). A park that leaves every live lane
+/// waiting is idle, unmarked until FA-30 and counted (F15 (21) (a)); its
+/// release at t is P's at t+2 (F14 (5)).
 void tTimedWait(Ctx &c) {
   Harness h(c.cfg());
   Asm a(0x180000);
@@ -954,9 +955,12 @@ void tTimedWait(Ctx &c) {
   h.load(a);
   const uint64_t t0 = warm(h, a.base, a.pc());
   h.sent.clear();
+  h.bins.clear();   // the warming warp parked at the wait too
   h.launch(t0, 1, 2, a.base, 0x3u);
   const Sent *sw = h.runUntil(w, t0);
-  c.expect(sw && sw->i.all_waiting, "the timed wait is %s", sw ? "not marked idle" : "not fetched");
+  c.expect(sw && !sw->i.all_waiting, "the timed wait is %s", sw ? "marked (FA-30 not landed)" : "not fetched");
+  c.expect(h.bins["fet_idle_park_unmarked"] == 1, "%llu idle parks counted, expected 1",
+           (unsigned long long)h.bins["fet_idle_park_unmarked"]);
   h.run(30);
   c.expect(!h.firstAt(after, t0), "the warp ran past its timed wait");
   const uint64_t tr = h.now;
@@ -986,7 +990,7 @@ const char *const kControls[] = {
     "ckpt-over",     "stale-gen-load", "fill-dup", "half-early",   "epoch-early",   "hold-skip",     "wp-row-skip",
     // Slice 2.
     "switch-early",  "merge-free",     "fair-late", "fair-off",     "ret-nostop",    "stale-pick",
-    "release-ckpt-skip", "timed-nomark", "release-early", "redirect-target",
+    "release-ckpt-skip", "idle-mark", "release-early", "redirect-target",
 };
 
 bool runAll(const std::string &brk, bool quiet, std::string *caught) {

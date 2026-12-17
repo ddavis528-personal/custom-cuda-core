@@ -169,7 +169,7 @@ void Core::step(uint64_t now, const In &in, Out &out) {
            cfg_.decq_max);
     if (c.released) {
       // The held wait released: held-ahead clears, in the live checkpoints
-      // too (FI-16 (d)), so no redirect restores a hold already let go.
+      // too (F15 (21) (d)), so no redirect restores a hold already let go.
       x.held = false;
       for (unsigned k = 0; k != cfg_.ckpts; ++k) x.ck[k].held = false;
     }
@@ -375,8 +375,8 @@ unsigned Core::laneR(const Slot &x) const {
 
 unsigned Core::fairAt() const {
   if (!cfg_.fair_n || brk("fair-off")) return UINT32_MAX;
-  // ccv-sim's count until FA rules (FI-15 (2)): the N-th pick without r is
-  // r's, after N - 1 others; F1 as written, after N.
+  // ccv-sim's count (F15 (19)): the pick that would bring the counter to N
+  // is r's, after N - 1 picks without r.
   return cfg_.fair_ccv_sim ? cfg_.fair_n - 1 : cfg_.fair_n;
 }
 
@@ -407,7 +407,7 @@ void Core::startAt(Slot &x, uint64_t pc, uint32_t g) {
 /// limit; else the group of the lane the registered tree names. A launch
 /// needs no tree: every lane is at start_pc (F12). A tree lane no longer
 /// eligible (a ret's stop or a park since it registered) is stale: P waits
-/// a cycle for the tree to catch up (FI-16 (b)). No eligible lane: P
+/// a cycle for the tree to catch up (F15 (21) (b)). No eligible lane: P
 /// re-evaluates every cycle.
 bool Core::pickGroup(Slot &x) {
   const uint32_t el = eligible(x);
@@ -522,9 +522,9 @@ void Core::decode(unsigned s, Out &) {
     return done();
   }
   // The min-PC trigger (F1, F14 (4)), from the registered tree: its lane is
-  // outside the group. D at d still issues; P runs at d+1. It acts in a
-  // cycle D issues (FI-16 (e)), so a stream the override started issues
-  // before the tree takes the warp back.
+  // outside the group. D at d still issues; P runs at d+1. It acts only in
+  // a cycle this stream's D issues (F15 (21) (e)), so every stream P starts
+  // issues before the tree can take the warp back.
   const bool sw = x.tree_lane >= 0 && !(x.group >> unsigned(x.tree_lane) & 1u) && !brk("switch-off");
   bool ended = false;   // the stream stopped in the loop (ret, exit, a park)
   for (unsigned i = 0; i != cfg_.per_warp; ++i) {
@@ -668,15 +668,13 @@ void Core::decode(unsigned s, Out &) {
         break;
       }
       // Diverged: the group parks until SYU's release (F8), its PCs past
-      // the wait, the long bit kept for a rewind. Not marked: all_waiting
-      // on a barrier wait means held (FI-16 (a)).
+      // the wait, the long bit kept for a rewind.
       park = true;
       bin("park_bar");
       break;
     }
     case Kind::TimedWait:
-      // Always parked, with the timed bit; the idle mark when every live
-      // lane is then waiting (F8, FA-14).
+      // Always parked, with the timed bit (F8).
       park = true;
       x.timed |= x.group;
       bin("park_timed");
@@ -690,13 +688,20 @@ void Core::decode(unsigned s, Out &) {
     if (park) {
       x.waiting |= x.group;
       x.longw = (x.longw & ~x.group) | (len == 4 ? x.group : 0u);
-      if (p.kind == Kind::TimedWait && !brk("timed-nomark")) o.all_waiting = (x.live & ~x.waiting) == 0;
+      // A park that leaves every live lane waiting is idle (F15 (21) (a)),
+      // but all_waiting on a wait means the converged hold, which only
+      // ccv_syu_ooe_rel lifts: unmarked until FA-30 gives the idle park its
+      // encoding, and counted. brk idle-mark: marked anyway.
+      if ((x.live & ~x.waiting) == 0) {
+        bin("fet_idle_park_unmarked");
+        if (brk("idle-mark")) o.all_waiting = true;
+      }
     }
     // Credits are deducted at D, into the flop (F14 (2)).
     x.credits -= n;
     if (x.credits < 0) bin("credit_borrow");
     if (x.held && p.kind != Kind::BarWait) x.ahead += unsigned(n);
-    // Held-ahead as of the branch, its own slots counted (FI-16 (c)).
+    // Held-ahead as of the branch, its own slots counted (F15 (21) (c)).
     if (k) { k->held = x.held; k->ahead = x.ahead; }
     // The group's lanes move with the stream (U writes them).
     for (unsigned l = 0; l != cfg_.lanes; ++l)

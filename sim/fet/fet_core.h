@@ -62,9 +62,10 @@ struct Cfg {
   unsigned page_shift = 16;      ///< CCV_L_PAGE_SHIFT
   unsigned fill_ids = 4;         ///< 2^CCV_P_W_REQ_FET_MLC
   unsigned warps = 32;           ///< warp contexts (epochs are per warp_id)
-  /// The fairness count (FI-15, FA to rule): true, ccv-sim's (pick(): the
-  /// N-th pick without lane r is r's group, after N - 1 others); false,
-  /// F1's (the pick after the counter reaches N, after N others).
+  /// The fairness count, ruled ccv-sim's (FET F15 (19), FI-15): the pick
+  /// that would bring the counter to N is r's group, after N - 1 picks
+  /// without r. false: N picks without r, kept only to show what the rule
+  /// costs; never in a reported run.
   bool fair_ccv_sim = true;
   // Knobs (fet-impl.md section 4): model only, out of reported runs.
   bool perfect = false;          ///< CCV_FET_PERFECT: no I-cache or ITLB miss, no port loss
