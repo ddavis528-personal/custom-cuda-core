@@ -1691,6 +1691,14 @@
       "derive": "CCV_LAT_SFU_BASE + link_n('rcu_lane_ops') + bnd_rx('rcu_lane_ops') + link_n('lane_rcu_res') + bnd_rx('lane_rcu_res')"
     },
     {
+      "name": "CCV_SFU_ISSUE_INTERVAL",
+      "value": 1,
+      "status": "arch",
+      "decided_at": "preliminary: CCV_SFU_LANES once the sfu block batch lands (TI-845)",
+      "source": "OI-430, OI-431 (TI-874; RA-249 (b))",
+      "doc": "The fewest cycles between two SFU-class issues to one sfu instance's lanes: each SFU op takes CCV_SFU_LANES passes, a cycle apart (RA-240), so OOE issues the next no sooner than this after the last (RA-249 (b)), and RCU checks it (issueSfu). OOE's select reads it (OI-430). 1 today, the machine with one lane per SFU; it becomes derived from CCV_SFU_LANES when the sfu block batch (TI-845, gate-scratch/TI-sfu2's 609d9e66c) lands, landed alone ahead of it for OI-431 (a)."
+    },
+    {
       "name": "CCV_LAT_RCU_KILL_DRAIN",
       "value": 15,
       "status": "tunable",
