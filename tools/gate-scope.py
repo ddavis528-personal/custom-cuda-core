@@ -253,6 +253,11 @@ MAP = [
     # rcu_ls too (WA-38, WI-69): run-lockstep.sh runs the RAU model
     # (CCV_RAU_IMPL=model), and OOE's and PCA's are the skeleton's defaults, so
     # each model it runs sets what the RCU's ports see (rcu_ls_models()).
+    # WI's RAU RTL in progress (WI-77): test/rau/cg-build.sh builds rau_ctx's
+    # bench from sim/rau/rtl-wip/, and run-rtl.sh runs it with its mutant
+    # controls, so a change there reaches rau_rtl as well as sim/rau/'s own.
+    ("sim/rau/rtl-wip/", ["skel", "kernel", "rau_unit", "svh", "links", "top", "pca_stats", "rcu_ls",
+                          "rau_rtl"]),
     ("sim/rau/", ["skel", "kernel", "rau_unit", "svh", "links", "top", "pca_stats", "rcu_ls"]),
     # PI's PCA model (PI-1, TI-749), the same way: selected by CCV_PCA_IMPL.
     # pca_rtl too: test/pca/run-rtl.sh builds pca-test from it (--div-trace).
@@ -496,6 +501,15 @@ def selftest():
                "an RCU RTL change skips a section that reads %s: %s" % (x, s))
     s, _ = scope(["test/rcu/r_tb.cpp"])
     expect(s != ALL and "rcu_rtl" in s, "an RCU bench change skips the benches: %s" % s)
+    # Every RTL file a RAU bench build names reaches rau_rtl (WI-77: a
+    # rau_ctx change in sim/rau/rtl-wip/ skipped its benches and controls).
+    built = re.findall(r"\$PWD/((?:sim|rtl)/[^\s\"]+\.sv)",
+                       open(os.path.join(ROOT, "test", "rau", "cg-build.sh")).read())
+    expect(any(f.startswith("sim/rau/") for f in built),
+           "test/rau/cg-build.sh names no RTL under sim/rau/: the rau_rtl claim tests nothing: %s" % built)
+    for f in built:
+        s, _ = scope([f])
+        expect(s == ALL or "rau_rtl" in s, "%s, which a RAU bench builds, skips rau_rtl: %s" % (f, s))
     s, _ = scope(["sim/rau/run-tests.sh"])
     expect(s != ALL and "rau_unit" in s, "an RAU model change skips its unit job: %s" % s)
     s, _ = scope(["sim/pca/pca_core.cpp"])

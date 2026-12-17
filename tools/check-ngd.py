@@ -1217,6 +1217,7 @@ class Unit:
         self.spec, self.src = spec, src
         self.name, self.module = spec["name"], spec["module"]
         self.t, self.h, self.cr, self.cr_ret = None, [], {}, set()
+        self.cells = None
 
     def measure(self, lib=LIB, budgets=None, modules=None):
         """Flattened, the module's ports; and, if it instantiates a design
@@ -1228,6 +1229,15 @@ class Unit:
         work, jf = synth("u_" + self.name, self.module, s["files"],
                          bbfiles, s.get("params"), s.get("defines", []))
         self.jf = jf
+        # The unit size cap (Daniel, 2026-12-16; cg.UNIT_CELLS_MAX), on the
+        # netlist check-cg's unit reads too, before the mapping, whose ABC
+        # took a unit over it to 10 GB: check-cg names the unit unmeasured,
+        # and this check stops at it.
+        self.cells = cg.net_cells(jf)
+        over = cg.size_fail(self.name, self.cells)
+        if over:
+            cg.clean_unit_build(work)
+            raise SystemExit("check-ngd: unit %s: %s" % (self.name, over))
         self.t = map_and_time(work, jf, bbs.keys(), lib, s.get("reset"))
         self.cr, self.cr_ret = cr_go_paths("u_" + self.name, self.module, s["files"],
                                            s.get("params"), s.get("defines", []), bbfiles)
@@ -3260,6 +3270,8 @@ def main_check(only=None, seed=False):
     for u in cg.measured(units, lambda u: u.measure(budgets=budgets, modules=modules),
                          times=cg.last_times("check-ngd")):
         report(u, verbose=bool(only))
+    for l in cg.size_lines({u.name: u.cells for u in units if u.cells is not None}):
+        print("  " + l)
     if only:
         for _, msg in findings(units[0], budgets, parents):
             print("    " + msg)
@@ -3639,6 +3651,37 @@ def selftest():
         got = "failed: %s" % str(e)[-300:]
     expect(got == "credit",
            "a cr_go beside hard macros: the credit path was not read (%s)" % got)
+    # The unit size cap (Daniel, 2026-12-16): a unit over it stops the
+    # check, named, before its mapping; one at it is mapped (the control).
+    real_map, mapped = globals()["map_and_time"], []
+
+    def counting_map(*a, **k):
+        mapped.append(1)
+        return real_map(*a, **k)
+    globals()["map_and_time"] = counting_map
+    saved_cap = cg.UNIT_CELLS_MAX
+    try:
+        size = fixture("fx_size", "ngd_fx_xor3")
+        size.measure()
+        n = size.cells
+        expect(isinstance(n, int) and n > 0 and mapped,
+               "the size cap's fixture was not measured (%r cells)" % n)
+        del mapped[:]
+        cg.UNIT_CELLS_MAX = n - 1
+        try:
+            fixture("fx_size", "ngd_fx_xor3").measure()
+            got = "measured"
+        except SystemExit as e:
+            got = str(e)
+        expect("over the unit size cap of %d" % (n - 1) in got and not mapped,
+               "a unit of %d cells under a cap of %d was not stopped before its mapping "
+               "(%s; mapped %d times)" % (n, n - 1, got[-200:], len(mapped)))
+        cg.UNIT_CELLS_MAX = n
+        fixture("fx_size", "ngd_fx_xor3").measure()
+        expect(mapped, "a unit at the size cap was not mapped")
+    finally:
+        cg.UNIT_CELLS_MAX = saved_cap
+        globals()["map_and_time"] = real_map
     sig5 = {"by": "selftest", "date": "2026-11-28", "why": "control"}
     b = Budgets(extra={("ngd_fx_crgo", "a_valid"): dict(sig5, required=0.5)})
     expect("NGD-5 a_credit>a_valid" in keys(cok, b),
