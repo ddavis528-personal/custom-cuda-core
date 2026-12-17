@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=LANE rev=46 exported=2026-12-17 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *LANE*, at revision 46 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=LANE rev=48 exported=2026-12-17 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *LANE*, at revision 48 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # LANE — execution lane
 
@@ -122,7 +122,7 @@ First pass, RA. A lane holds no register file (AR 536): its state is the lead-fi
 
 NGD per stage, E1/E2/E3/E4: (i) is 19/26/20/19 and (ii) is 21/28/22/21. The 32×32 tree sets E2 in both variants, and partitioning adds about 2 NGD per stage in (ii). E1+E2 is 45 in (i) and 49 in (ii), within 2×25, so the E1/E2 cut falls inside the tree, after the first 4:2 level: about 100 flops in (i) and 200 in (ii), already counted above. E3 and E4 fit in both. **Neither variant fits LAT\_LANE 7.** The FP32 FMA’s add-to-merge is about 35 NGD after E2 in (i), and about 92 NGD across three stages against 75 in (ii). Both fit LAT\_LANE 8 (RA 230), and (ii) fits with about 1 NGD of slack in E1/E2. Without the SFU, (ii) is 39% smaller than (i). RA takes (ii).
 
-**Fixed in this pass.** The integer 32-bit multiply is one pass of the whole 32×32 array. AR 546 described four INT8 slices chaining an add to 32 bits, which covers neither mul.lo’s ten slice products nor mul.hi.s/u's sixteen. dp4.s8 sums the four 8×8 slice products and the 32-bit addend in the array’s tree, and wraps at 32 bits. The FP dp4’s exact sum is fixed point: E4M3 products span 2^-18 to 2^18, giving 39 bits with sign and carry; E5M2 products span 2^-32 to 2^32, giving 67 bits. That sum enters the back-end in the product’s place, against the FP32 accumulator, and is rounded once. This is why the back-end is 96 bits (67 + 24 + 3, about +1k GE and +1 NGD over the FMA’s 74). dp2 (BF16, F16) is open (RA 238 Q2). Operand isolation: every unit’s input flops (in (i)), and each section of the array and back-end (in (ii)), load only when decode selects that class and the section’s section\_en and sec\_pred\_bit are set. Otherwise they hold, so an idle unit does not toggle. These are capture groups under the clock-gating rules.
+**Fixed in this pass.** The integer 32-bit multiply is one pass of the whole 32×32 array. AR 546 described four INT8 slices chaining an add to 32 bits, which covers neither mul.lo’s ten slice products nor mul.hi.s/u's sixteen. dp4.s8 sums the four 8×8 slice products and the 32-bit addend in the array’s tree, and wraps at 32 bits. The FP dp4’s exact sum is fixed point: E4M3 products span 2^-18 to 2^18, giving 39 bits with sign and carry; E5M2 products span 2^-32 to 2^32, giving 67 bits. That sum enters the back-end in the product’s place, against the FP32 accumulator, and is rounded once. This is why the back-end is 96 bits (67 + 24 + 3, about +1k GE and +1 NGD over the FMA’s 74). dp2 (BF16, F16) is exact under O-44 (AR 551, RA 247); its design is below, under Decided in round 5. Operand isolation: every unit’s input flops (in (i)), and each section of the array and back-end (in (ii)), load only when decode selects that class and the section’s section\_en and sec\_pred\_bit are set. Otherwise they hold, so an idle unit does not toggle. These are capture groups under the clock-gating rules.
 
 **Basis of the GE figures (AR 548).** Each figure is a cell count times a cell cost:
 
@@ -142,7 +142,7 @@ Flops are counted separately; a flop with enable is about 6 GE if a total is wan
 
 - Variant (ii), at `CCV_LAT_LANE` 8. OI’s S1 price decides it, and over 0.2% it goes to Daniel (RA 230).
 - mul.hi uses the whole 32×32 array in one pass.
-- dp2.bf16 and dp2.f16 are bit-exact to ccv-sim. The sum is held in a 128-bit window anchored at the largest term, the bits below it are folded into a sticky bit, and the result is rounded once to FP32 (about +3k GE per lane, inside the back-end; AR asks IS to make this normative).
+- dp2.bf16 and dp2.f16 follow O-44: the exact sum of both products and acc, rounded once to FP32 (AR 551 reverses AR 548 Q2; ccv-sim’s 128-bit window is the non-conformant one, IS-30, which CP fixes). Design (RA 247): the FMA’s 96-bit window is anchored at the larger product Pa. acc aligns beside the tree as the addend. The smaller product Pb shifts in carry-save after a 16×16 tap of the tree (0 to 54), and the three enter the back-end through a 5:2. Bits below the window are sticky. If the in-window pair cancels exactly and the third term is not wholly in the window (V’s leading one within 26 bits of the bottom, with sticky set), a lone-term path rounds that term and E4 selects it. A 34-bit magnitude compare gives the sticky’s sign when two terms straddle the bottom with opposite signs. The cost is about +5.2k GE and +60 flops gross per lane, about +4k net against the window’s +3k. E3 is unchanged and E4 goes from 21 to 23 NGD. E2 is 26 NGD against 25; the fallback is two dedicated 12×12 multipliers (24 NGD, +2k GE), and RI’s synthesis decides. The directed tests and their controls are RA 248.
 - The back-end is 96 bits.
 - The area target of 1.65M GE and 52k flops for 32 lanes is with Daniel, as a reference figure until he sets it.
 
@@ -169,6 +169,19 @@ What else changes:
 - A packed op is never an SFU op (RA 233), so passes never meet a packed lane op.
 
 The S1, cm32 and cm128 cost is OI’s to measure, as a PF row (RA 239). The choice of k then follows the S1 bar.
+
+**The SFU becomes its own block (AR 550).** The block is `sfu`, with 32/k instances, where k = `CCV_SFU_LANES` (1, 2 or 4). Each instance sits in the middle of its k lanes, on their RCU side, and takes no kill. Instance g serves lanes kg to kg+k−1, with pass p serving lane kg+p. The lane loses the SFU and its five table sets. `ccv_lane_rcu_res` drops `sfu_valid` and `sfu_result` and goes back to 40 bits. Results return on a new `ccv_sfu_rcu_res`: per instance, `sfu_valid` (1) and `sfu_result` (32), one served lane a cycle. RCU knows p from `swb_d`. RA priced the two operand routes:
+
+|  | B1: RCU → sfu on `ccv_rcu_sfu_ops` | B2: lane capture flop → sfu on `ccv_lane_sfu_ops` |
+| --- | --- | --- |
+| Wires | per instance: valid 1, SFU subop 3, src position and width 4; per served lane: active 1, operand 32. That is 33 per lane, about 1,060 for 32 lanes (plus 8 × 32/k) | the same 33 per lane, plus about 8 per lane for the op fields the lane holds, about 1,300 |
+| Added flops | RCU: a copy of each lane’s operand payload flop for the new port, `(* keep *)`, enabled only on SFU ops, about 1,150. sfu: hold registers for passes 1 to k−1, 0, 512 or 768 | lane: a copy of the capture flop for the new port, about 1,150. sfu: the same hold registers |
+| RCU send logic | the SFU class (U\_SFU, already decoded) steers the valid: +1 NGD on A+1’s valid, within `rcu_lanes`’ 14.1 | none |
+| Repeater stages | the lane channels’, since the sfu sits by its lanes on the RCU side | lane to sfu is adjacent: 0 |
+| Operand at the sfu | A+2, from the payload | A+3, from the capture flop |
+| What passes through a lane | nothing; the lane never sees an SFU op (`section_en` 0) | the SFU op’s capture, a pass-through the coding rules discourage |
+
+**RA takes B1.** It costs the same flops and wires as B2. It delivers the operand a cycle earlier, which gives the SFU’s own E1 (swizzle, extension) a spare stage inside `CCV_LAT_SFU` 12. It keeps the lane free of SFU ops. The SFU needs no forward: OA 685’s wake to the SFU group is `CCV_LAT_LANE` − 1 at LAT 8, and the PRF read serves it. Under B1 an SFU op and a lane op could be issued in the same cycle, since the channels are separate. Whether OOE uses that is OA’s question and is not assumed. `CCV_LAT_SFU` takes its links from the sfu’s channels, and the warp’s last write is at `CCV_LAT_SFU` + k − 1. The rows are RA 240 (AR) and RA 241 to RA 246 (TI).
 
 **Checks (IN-82; the template is `docs/pca-impl.md`).** Each check gives its script and PASS line, the named controls and what each prints, its inputs, and its kind. LI names the scripts in `docs/lane-impl.md`, and IN wraps them.
 
@@ -209,7 +222,7 @@ The S1, cm32 and cm128 cost is OI’s to measure, as a PF row (RA 239). The choi
   - LI’s M0 (AR 546 (c)): (1) results plus invariants, with cycles against ccv-sim reported and a PF row over 1%; (2) the mixed-width kernel (RI’s) and the narrow-FP kernels (LI’s first deliverable), each green with its control; (3) the O-38 asserts; (4) `CCV_LAT_SFU` read the same way as `CCV_LAT_LANE`.
 - Open, round 5 (RA 238):
   - Q1: the full 32×32 array for mul.hi.
-  - Q2: dp2.bf16’s exact sum against ccv-sim’s 128-bit window.
+  - Q2: dp2’s sum. Closed: exact under O-44 (AR 551, RA 247, RA 248). Open only on E2’s 26 NGD, for RI’s synthesis.
   - Q3: sharing the SFU between lanes.
   - Q4: the area target for Daniel.
   - Q5: the 96-bit back-end.

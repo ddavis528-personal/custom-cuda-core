@@ -7,14 +7,16 @@ points at the spec rather than restating it. Where the two disagree, the
 spec wins; raise the disagreement as a row.
 
 **Status.** The LANE tab of the per-block specs
-(https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35, tab LANE) is at rev 46.
+(https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35, tab LANE) is at rev 48.
 It is at model depth except for the three items in section 7 that are
 marked *open*. It carries:
 
 - the first pass (RA 227);
 - AR's review (AR 540, RA 228);
 - five rounds of RA's grilling of AR (RA 229-239; AR 541, 542, 544, 546,
-  548).
+  548);
+- the follow-ups: the SFU as its own block, `sfu` (AR 550, RA 240-246),
+  exact dp2 (AR 551, RA 247-248) and the SFU issue rule (OA 693, RA 249).
 
 LI is not created yet. Creating it is Daniel's call, and AR puts it to him
 with the area target (AR 546 (d), AR 548 (4)). Daniel ruled (RA 218) that LI
@@ -68,10 +70,10 @@ code, until they exist.
 
 | What | Where |
 |---|---|
-| Ports, fields, widths | [`schema/interfaces.json`](../schema/interfaces.json); [`payload-spec.md`](payload-spec.md): `ccv_rcu_lane_ops` (344 bits per lane), `ccv_lane_rcu_res` (73: `result` 32, `sec_valid` 4, `sec_pred_out` 4, `sfu_valid` 1, `sfu_result` 32) |
+| Ports, fields, widths | [`schema/interfaces.json`](../schema/interfaces.json); [`payload-spec.md`](payload-spec.md): `ccv_rcu_lane_ops` (344 bits per lane), `ccv_lane_rcu_res` (73 today; 40 once RA 245 lands: `result` 32, `sec_valid` 4, `sec_pred_out` 4). The sfu block's `ccv_rcu_sfu_ops` and `ccv_sfu_rcu_res` arrive with RA 242-244 |
 | Sizes and latencies | [`params/ccv_params.json`](../params/ccv_params.json): `CCV_LAT_LANE` (7; 8 is required, see section 7), `CCV_LAT_SFU` (12), `CCV_LAT_LANE_BYP` (4), `CCV_LAT_RCU_KILL_DRAIN` (15) |
 | Opcodes | [`params/ops.json`](../params/ops.json) and the generated `ccv_op_attr(opcode)`. The lane's decode reads it (RI-21 (4)) |
-| **The LANE spec** | the LANE tab (link above). The live doc wins ([`design-snapshots/lane-spec.md`](design-snapshots/lane-spec.md), rev 46) |
+| **The LANE spec** | the LANE tab (link above). The live doc wins ([`design-snapshots/lane-spec.md`](design-snapshots/lane-spec.md), rev 48) |
 | RCU's side: capture, bypass history, write-back, done slots | *CCV RCU Architecture*, tab Lane and memory paths ([`design-snapshots/rcu-arch-lane-memory.md`](design-snapshots/rcu-arch-lane-memory.md)). The write mask is `secmask(new dst width, dst_pos)` (RA 236) |
 | What each op computes | ISA v1.9 at the pinned compiler (its operation map and encoding document): O-38, O-40 (sections), O-44 (dot products), O-53, O-56 and O-66 (narrow FP), O-70 (SFU error). ccv-sim's `NarrowFP.h`, `SfuMath.cpp` and `Interp.cpp`'s `dpLane` at the same pin |
 | Why each decision is what it is | the register's RA and AR tabs (RA 218, RA 227-239, AR 530-548), CP-99, IS's answer to RA 222, and Daniel's rulings in the DA tab |
@@ -121,8 +123,14 @@ code, until they exist.
 
   Report each one's depth from the model's structure as soon as you have
   it.
-- **The SFU tables** are constant logic, not macros (AR 536). There are five
-  sets: rcp, rsqrt (sqrt is derived from rsqrt), ex2, lg2, sincos.
+- **The SFU is its own block, `sfu`** (AR 550, RA 240-246), not part of the
+  lane: 32 / `CCV_SFU_LANES` instances on RCU's side, with no kill. RCU
+  sends the operands on `ccv_rcu_sfu_ops` (B1, RA 240), and the results go
+  back on `ccv_sfu_rcu_res`, one served lane a cycle. Its tables are
+  constant logic, not macros (AR 536): rcp, rsqrt (sqrt is derived from
+  rsqrt), ex2, lg2, sincos. Who builds it is settled with LI's creation.
+- **dp2's E2** is 26 NGD against 25 on RA's estimate (RA 247): measure it
+  first. The fallback is two dedicated 12×12 multipliers.
 
 ## 5. The model, and how the RTL is verified against it
 
@@ -143,8 +151,9 @@ code. The tab's timing table is authoritative. At L = `CCV_LAT_LANE`:
 - **Last E stage, A+L−2:** the merge, per section, with `merge_data`.
   `result` is at the port at A+L−1, where RCU's LW writes it, and it is
   readable at A+L.
-- **SFU:** `sfu_valid` at A+10, `sfu_result` at A+11, readable at A+12. With
-  shared SFUs (section 7), pass p is p cycles later.
+- **SFU:** none in the lane (AR 550). The sfu block's pass p gives
+  `sfu_valid` at A+10+p and `sfu_result` at A+11+p (RA 244), with one done
+  per op at the last pass (RA 249).
 - **Forwarding:** the lane holds results of ages 4 to L−2 and forwards them
   before the swizzle. The bypass history and its compares are RCU's, and
   `operand_byp` says which age and lead.
@@ -156,8 +165,10 @@ internal opcode of 9 bits.
 
 - FP8 and FP4 are arithmetic per section (O-56).
 - FP4 is rounded once to E2M1, never through E4M3 (AR 546).
-- dp2 is bit-exact to ccv-sim's 128-bit window anchored at the largest term,
-  with a sticky bit (AR 548).
+- dp2 (BF16 and F16) is O-44's exact sum of both products and acc, rounded
+  once (AR 551, RA 247). ccv-sim's 128-bit window is wrong for dp2.bf16
+  until CP's fix (IS-30) reaches the pin; compute the exact value, never the
+  window's.
 - dp4 sums exactly in fixed point (39 bits for E4M3, 67 for E5M2) and
   rounds once.
 - Integer dp4.s8 wraps at 32 bits.
@@ -180,8 +191,8 @@ internal opcode of 9 bits.
 
 - no byte outside dst written;
 - `sec_valid` equal to the dst mask;
-- `result` and `sfu_result` at their fixed latencies;
-- packed ops sharing one latency class, and an SFU op never packed;
+- `result` at its fixed latency;
+- packed ops sharing one latency class, and no SFU op reaching the lane;
 - a section with `sec_pred_bit` clear returning `merge_data`;
 - an idle unit's inputs held (operand isolation).
 
@@ -194,7 +205,8 @@ internal opcode of 9 bits.
 
 The tab's Checks table lists them. The narrow-FP kernels' controls include a
 lane that flushes subnormals, one that does not saturate, one that rounds
-FP4 through E4M3, and one that sums dp2 in a window wider than ccv-sim's.
+FP4 through E4M3, one that sums dp2 in ccv-sim's 128-bit window, and one
+without dp2's magnitude compare (RA 248).
 The O-38 check's control is a lane that writes its footprint (RA 236).
 Never weaken a control to get green.
 
@@ -209,7 +221,7 @@ Never weaken a control to get green.
    - the mixed-width kernel (RI's) and LI's narrow-FP kernels green with
      their controls;
    - the O-38 asserts;
-   - `CCV_LAT_SFU` read the same way as `CCV_LAT_LANE`.
+   - no `CCV_LAT_SFU` in the lane: it is the sfu block's.
 3. **Module benches.**
 4. **Block lock-step** at the ports.
 5. **SV-hosted equivalence.**
@@ -220,7 +232,7 @@ Never weaken a control to get green.
 |---|---|---|
 | 0, setup | section 8 | roster, session home, handoff; check that TI's `makeLane` hook and job exist, and raise an `LI-n` row only for what they lack |
 | 0a, kernels | the narrow-FP kernels and controls | each kernel green against the pinned ccv-sim, each control failing, every RNE tie, subnormal and saturation case hit. **RA reads it** |
-| 1, the model (M0) | sim/lane/ at the lane's ports: capture groups, forwarding, the E stages, merge, the SFU tail, the assertions | section 5's M0 list on both hosts; TI flips `makeLane`'s default. **RA reads it** |
+| 1, the model (M0) | sim/lane/ at the lane's ports: capture groups, forwarding, the E stages, merge, the assertions | section 5's M0 list on both hosts; TI flips `makeLane`'s default. **RA reads it** |
 | 2 onward, the RTL | each module RA's Phase 2 lands | per module, a bench against the model, then check-cg and check-ngd at RA's budgets; then the block, lock-stepped in the SV top. **RA reads it** |
 
 ## 7. What LI waits on
@@ -228,9 +240,9 @@ Never weaken a control to get green.
 | Item | Owner | Row | Default | Meanwhile |
 |---|---|---|---|---|
 | *Open:* `CCV_LAT_LANE` 8. Neither datapath variant fits 7 | OI prices it (S1, cm32, cm128); Daniel decides if it costs over 0.2% | RA 230, RA 239, OA 685, AR 548 | 7 in the parameters | the model reads the parameter |
-| *Open:* SFU sharing, one SFU per k = 1, 2 or 4 lanes | OI prices it, OA confirms the issue rule, AR rules on the partition | RA 239, AR 548 (Q3) | k = 1 | write the SFU with pass p = 0 and keep the pass offset a parameter |
+| *Open:* `CCV_SFU_LANES` k = 1, 2 or 4, the sfu block and its two channels | OI prices k (S1); AR and Daniel choose; TI applies; OOE's SFU-busy countdown is OI's | RA 239-246, RA 249, AR 550, OA 693 | k = 1 | the lane drops its SFU path |
 | *Open:* the area target, 1.65M GE and 52k flops for 32 lanes | Daniel | AR 548 (Q4) | a reference figure | report the model's structure counts |
-| dp2's 128-bit window made normative in the ISA | IS | AR 548 (Q2) | ccv-sim's behaviour | match ccv-sim |
+| ccv-sim's dp2.bf16 fixed to O-44, and the pin that carries it | CP, then TI | IS-30, AR 551, RA 247-248 | the pinned ccv-sim, wrong under cancellation | write the dp2 kernels with exact expected values |
 | RCU's write mask `secmask(new dst width, dst_pos)` in the model, and the mixed-width kernel | RI | RA 236 | the footprint, which is wrong for narrowing ops | the O-38 assert in the lane |
 | `ccv_op_attr` attributes the lane decodes (function, format), the missing opcodes (sqrt, ex2, lg2, sin, cos, the cvt variants) and the stale parameter docs | TI | RA rows in TI-842's format, raised once the open items close | — | decode from the opcode name |
 | The `makeLane` hook, blocks.list, gate-scope.py, `check-lane-unit` | TI | raised with LI's creation | — | unit tests |
