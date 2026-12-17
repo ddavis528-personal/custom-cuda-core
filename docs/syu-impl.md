@@ -6,7 +6,7 @@ row of 2026-12-17). This file is SI's first read and its standing reference
 for who owns what. It points at the spec rather than restating it. Where the
 two disagree, the spec wins: raise the disagreement as a row.
 
-**Status.** The SYU tab of the per-block specs is at model depth, rev 98,
+**Status.** The SYU tab of the per-block specs is at model depth, rev 99,
 pinned as [`design-snapshots/syu-spec.md`](design-snapshots/syu-spec.md).
 It folds:
 
@@ -26,10 +26,11 @@ The tab covers:
 - S11, where NGD bites;
 - S12, what the model holds and counts;
 - S13, M0;
-- S5a, SA's rulings on SI-1's model choices (rev 97). Rev 98 adds to (h):
-  a run that reaches `init_carry_multi_report` reports a model/oracle
-  mismatch as the known open item SA-29, not a pass, until Daniel rules
-  O-102 (SA recommends option (C): no carry across reports).
+- S5a, SA's rulings on SI-1's model choices (rev 97). Rev 99: (h) is
+  O-102 (an init at or below the arrivals made completes with all, carrying
+  none; the carry interim is withdrawn, and syu_initover's mismatch is the
+  known item O-102 (pin) until TI's pin carries CP's ccv-sim); (j) rules
+  SI-3: D holds every report of a slot while its check set is non-empty.
 
 The contract history at the end of the tab is the record of why.
 

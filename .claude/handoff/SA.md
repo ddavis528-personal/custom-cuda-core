@@ -82,13 +82,13 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   CP-113: hand kernels barcount1/initover/partexit at compiler 40b24d4, read
   and accepted (re:CP-113, SA tab rev 34); SYU tab rev 96, snapshot refreshed. Refresh syu-spec.md whenever
   the SYU tab changes.
-  SA-29: IS-32 gave options (A) unspecified, (B) happens-before (needs an arrival
-  sequence), (C) init at/below arrivals made completes with all, carries none. AR, IS
-  favour (C); CP-114: no compiled kernel reaches it, only syu_initover changes under (C).
-  SA recommends (C) (SA tab rev 38); WAITS ON DANIEL'S O-102 RULING, put to him in chat.
-  Interim: S5a (h) order; a run hitting init_carry_multi_report reports mismatch as
-  SA-29, not pass (SYU tab rev 98, snapshot rev 98). On the ruling: update S5a (h),
-  tell SI, CP, IS.
+  SA-29 DECIDED as O-102 (C) (Daniel in IS's session; IS re:AR-573): init at/below arrivals
+  made completes with all, carries none. SYU tab rev 99 S5a (h) rewritten, interim withdrawn,
+  bin init_completes_all; syu_initover mismatch = known item O-102 (pin) until TI's pin carries
+  CP's ccv-sim (no ISA commit naming O-102 on the compiler remote yet). SI-3 ruled, widened
+  (S5a (j)): D holds every report of a slot while its check set is non-empty (re-arrive race too);
+  test check-drain-rearrive. SA tab rev 40 (SA-29 decided; re:IS-32, re:SI-3). Notified SI, CP,
+  TI, IS. SI-4 (IN: syu gate section) is not SA's.
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
   Q1 flops, Q3 ungated twake/mwake masks, Q4 SYU sends 0 per killed ctx),
@@ -97,9 +97,9 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   re:AR-545/FA-18, re:CP-101, re:TI-846 answered. SA-1..7, 9..13 agreed; SA-8 open (FA; FA writes rows but
   has no roster session, so no notice reaches it). FA-12 answered at rev 6.
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
-- Bookmarks: AR 582, OA 705, IS 249, TI 861, OI 611, CP 190, RA 217,
+- Bookmarks: AR 582, OA 705, IS 250, TI 861, OI 611, CP 190, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 37,
-  FA 51, SA 38, SI 2, DA 152, WA 209. 
+  FA 51, SA 40, SI 4, DA 155, WA 209. 
 - Newest SWEEP: SWEEP-11, source aa073be (merged here, c18a2de).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
