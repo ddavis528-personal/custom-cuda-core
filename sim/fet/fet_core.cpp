@@ -31,7 +31,7 @@ const char *stallName(Stall s) {
   static const char *const n[] = {"issued", "idle", "kill_mig", "redirect", "switch", "jump",
                                   "no_group", "held_ahead", "port_lost", "ic_read", "ic_miss",
                                   "itlb_walk", "decq_credits", "link_credits", "ckpt_full",
-                                  "fault_stop", "branch_hold"};
+                                  "fault_stop", "branch_hold", "row_hold"};
   return n[unsigned(s)];
 }
 
@@ -307,6 +307,12 @@ void Core::freeCkpt(Slot &x, unsigned c) {
   if (x.hold_ck == int(c)) x.hold_ck = -1;
 }
 
+bool Core::branchLive(const Slot &x) const {
+  for (unsigned k = 0; k != cfg_.ckpts; ++k)
+    if (x.ck[k].live && x.ck[k].kind == Kind::Branch) return true;
+  return false;
+}
+
 void Core::decode(unsigned s, Out &) {
   Slot &x = slot_[s];
   Stall why = Stall::Idle;
@@ -341,6 +347,11 @@ void Core::decode(unsigned s, Out &) {
     uint64_t w = 0;
     for (unsigned k = 0; k != len; ++k) w |= uint64_t(x.q[k].b) << (8 * k);
     const Pre p = predecode(w, cfg_.brk.c_str());
+    // F15 (15)'s interim mode: past a live unresolved guarded branch, only
+    // the rows the stubs carry issue; any other holds. brk wp-row-skip: no
+    // hold (the assertion below must catch it).
+    const bool row_held = cfg_.row_ok && branchLive(x) && !cfg_.row_ok(w, len);
+    if (row_held && !brk("wp-row-skip")) { bin("wp_row_hold"); why = Stall::RowHold; break; }
     // The issue gate (F1), every term registered.
     // (1) Credits cover the slots (TI-46 (b)); an oversize instruction
     // borrows only from full credits; a held warp goes at most r past its
@@ -367,6 +378,11 @@ void Core::decode(unsigned s, Out &) {
                (unsigned long long)x.dpc, (unsigned long long)x.ck[k].br_pc);
           break;
         }
+    // F15 (15)'s assertion: no refused row past a live unresolved guarded
+    // branch.
+    if (row_held)
+      fail("fet: warp %u issues %llx, a row the wrong path may not hold, past an unresolved branch "
+           "(interim row mode)", x.warp, (unsigned long long)x.dpc);
     // Issue.
     InstrOut o;
     o.chan = chan;

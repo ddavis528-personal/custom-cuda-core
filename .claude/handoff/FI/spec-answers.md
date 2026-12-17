@@ -85,3 +85,20 @@ Also in the live tab since rev 105:
   the warp left, it is dropped and binned (rel_after_demotion). PF-44's
   converged hold (all_waiting, at most CCV_P_HELD_AHEAD slots past it) stays
   in the model from M0.
+
+15. F15 (15), FET tab rev 119 (FI-9 (1), FA rev 73): a second interim mode,
+   narrower than (13). While a live checkpoint of an unresolved guarded
+   branch is older than D's head, D issues the head only if TI's
+   wrongPathRow admits its row (ALU and immediate-move rows today); any
+   other row holds until every such checkpoint frees or redirects. Jumps do
+   not count. The decision reads FET's state and the generated table, never
+   the oracle, so correct-path rows behind a branch hold too: the mode's
+   cost, and why it is named. Speculative I-cache misses go to MLC as usual;
+   if the MLC stub cannot serve an address, a row, no hold. Assertion plus a
+   --break control (wp-row-skip), bin wp_row_hold (cycles held). FA's S1
+   figures run in this mode, with (13)'s beside them, and are re-run when
+   TI's stage 4 admits every row; both modes retire then. FI-9 (2) (words
+   past a faulting instruction) is TI's; if they get the class, this mode
+   needs nothing more. F15 names no switch: FI's is CCV_FET_HOLD=rows
+   (model-local), refused until encOfWord and wrongPathRow reach a pushed
+   branch; the default stays 1 (F15 (13)) until then.

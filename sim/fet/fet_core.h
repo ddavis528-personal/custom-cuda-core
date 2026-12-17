@@ -61,10 +61,17 @@ struct Cfg {
   // Knobs (fet-impl.md section 4): model only, out of reported runs.
   bool perfect = false;          ///< CCV_FET_PERFECT: no I-cache or ITLB miss, no port loss
   unsigned banks = 1;            ///< CCV_FET_ICACHE_BANKS (1 or 2)
-  /// FI-7 (2), proposed: D issues nothing past an unresolved guarded branch
-  /// until its ckpt_free or redirect, so no wrong path reaches the skeleton's
-  /// stubs, which decode from oracle records. Off for the spec's timing.
+  /// FET F15 (13), FI-7 (2): D issues nothing past an unresolved guarded
+  /// branch until its ckpt_free or redirect, so no wrong path reaches the
+  /// skeleton's stubs. Off for the spec's timing.
   bool hold_at_branch = false;
+  /// FET F15 (15), FI-9 (1): the narrower interim mode. While a live
+  /// checkpoint of an unresolved guarded branch is older than D's head, D
+  /// issues the head only if row_ok admits its row (TI's wrongPathRow, by
+  /// the generated table); any other row holds until every such checkpoint
+  /// frees or redirects. Set row_ok to select it; it reads the word and its
+  /// length only, never the oracle. Never with hold_at_branch.
+  std::function<bool(uint64_t word, unsigned len)> row_ok;
   std::string brk;               ///< a negative control's name, or empty
 };
 
@@ -116,7 +123,7 @@ struct Out {
 /// F12's stall reasons, the first that holds, one per slot a cycle.
 enum class Stall : uint8_t {
   Issued, Idle, KillMig, Redirect, Switch, Jump, NoGroup, HeldAhead, PortLost, IcRead,
-  IcMiss, ItlbWalk, DecqCredits, LinkCredits, CkptFull, FaultStop, BranchHold, kN
+  IcMiss, ItlbWalk, DecqCredits, LinkCredits, CkptFull, FaultStop, BranchHold, RowHold, kN
 };
 const char *stallName(Stall s);
 
@@ -248,6 +255,7 @@ private:
   void applyRedirect(unsigned s);
   void startStream(Slot &x, uint64_t p_cycle, Stall cause);
   bool pickGroup(Slot &x);
+  bool branchLive(const Slot &x) const;   ///< a live unresolved guarded branch
   void decode(unsigned s, Out &out);
   void access(unsigned s, size_t occ);
   void arbitrate();

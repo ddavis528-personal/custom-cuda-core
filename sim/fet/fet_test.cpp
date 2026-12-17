@@ -560,6 +560,36 @@ void tHoldAtBranch(Ctx &c) {
   c.clean(h);
 }
 
+/// F15 (15)'s interim mode: past a live guarded branch only admitted rows
+/// issue; a refused one holds until the checkpoint frees. The test's
+/// admitted rows stand in for TI's wrongPathRow: every word but alu(7).
+void tRowHold(Ctx &c) {
+  Cfg cfg = c.cfg();
+  cfg.row_ok = [](uint64_t w, unsigned len) { return !(len == 4 && (w >> 6 & 0x3ffffff) == 7); };
+  Harness h(cfg);
+  Asm a(0xb8000);
+  const uint64_t before = a.alu(7);   // refused, but no branch is live yet
+  const uint64_t br = a.braPred(0xb8400);
+  const uint64_t ok = a.alu(2);
+  const uint64_t bad = a.alu(7);
+  a.exit();
+  h.load(a);
+  h.launch(0, 0, 0, a.base);
+  h.run(200);
+  c.expect(h.firstAt(before) && h.firstAt(br) && h.firstAt(ok), "an admitted row did not issue");
+  // The core's assertion first, so wp-row-skip is caught by it.
+  c.expect(h.fails.empty(), "core: %s", h.fails.empty() ? "" : h.fails.front().c_str());
+  c.expect(!h.firstAt(bad), "a refused row issued past the live branch");
+  c.expect(h.bins["wp_row_hold"] > 0, "the row hold was not binned");
+  const uint64_t t = h.now;
+  h.freeCk(t, 0, h.firstAt(br)->i.ckpt);
+  h.runTo(t + 6);
+  const Sent *s = h.firstAt(bad);
+  c.expect(s && s->at == t + 2, "free at %llu: refused row at %llu", (unsigned long long)t,
+           (unsigned long long)(s ? s->at : 0));
+  c.clean(h);
+}
+
 /// A relaunch while the slot's fill is out: the stale fill installs but
 /// never loads the slot, which asks again and hits (F2's generation bit).
 void tStaleGen(Ctx &c) {
@@ -668,7 +698,7 @@ const Test kTests[] = {
     {"predecode", tPredecode},       {"cold_launch", tColdLaunch}, {"launch_warm", tLaunchWarm},
     {"straight", tStraight},         {"jump", tJump},              {"jump_forms", tJumpForms},
     {"redirect", tRedirect},         {"credits", tCredits},        {"ckpt_full", tCkptFull},
-    {"age_matrix", tAgeMatrix},      {"hold_at_branch", tHoldAtBranch},
+    {"age_matrix", tAgeMatrix},      {"hold_at_branch", tHoldAtBranch}, {"row_hold", tRowHold},
     {"stale_gen", tStaleGen},        {"shared_fill", tSharedFill}, {"one_walk", tOneWalk},
     {"held_ahead", tHeldAhead},      {"pair_rule", tPairRule},
 };
@@ -676,7 +706,7 @@ const Test kTests[] = {
 /// The negative controls (Cfg::brk), each with the test that must catch it.
 const char *const kControls[] = {
     "predecode-len", "redirect-early", "jump-free", "lb-miss-free", "credit-over",
-    "ckpt-over",     "stale-gen-load", "fill-dup", "half-early",   "epoch-early",   "hold-skip",
+    "ckpt-over",     "stale-gen-load", "fill-dup", "half-early",   "epoch-early",   "hold-skip",     "wp-row-skip",
 };
 
 bool runAll(const std::string &brk, bool quiet, std::string *caught) {
