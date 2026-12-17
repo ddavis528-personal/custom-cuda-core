@@ -133,6 +133,12 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   RA-248 (1)(2)(4), (3) in principle; asks RA for hex of (2)(3)(5)(6);
   zero sum +0 unless all addends -0 (RA/CP to object); timing RI's. Nothing
   for AR, no row.
+  RA 250/251 (RA rev 230): E2 closes at 24 NGD in the shared form (16x16
+  tap, radix-4 Pb shifter, 5:2 split into FMA 3:2 + dp2 4:2), no fallback;
+  price 5.4k/lane net (x32 173k), +2.4k/lane (+77k) over window. AR 556
+  (.909755, rev 566, Needs -, no notice): accepted; fallback dropped; +77k
+  goes to Daniel with the LANE area target. RA 251: lane-arch.md stays on
+  this branch for SW's sweep.
 - IS (rev 231, IS-30): O-44 requires exact dp sums, one RN; ccv-sim's
   dp2.bf16 window is non-conformant, CP fixes it. AR 551 (.901409, rev
   561) reverses AR 548 Q2: LANE follows O-44, RA re-prices an exact dp2.
