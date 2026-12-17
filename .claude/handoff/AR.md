@@ -129,6 +129,10 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   notified): shared form accepted; price restate asked (+32k read as +1k/lane
   over window); E2 26 NGD must close at 25 within shared form, no waiver;
   dedicated 12x12 fallback goes to Daniel via AR. RA-249 SFU done noted.
+  IS rev 233 (re RA-247/248): IS accepts the O-44-exact design, confirms
+  RA-248 (1)(2)(4), (3) in principle; asks RA for hex of (2)(3)(5)(6);
+  zero sum +0 unless all addends -0 (RA/CP to object); timing RI's. Nothing
+  for AR, no row.
 - IS (rev 231, IS-30): O-44 requires exact dp sums, one RN; ccv-sim's
   dp2.bf16 window is non-conformant, CP fixes it. AR 551 (.901409, rev
   561) reverses AR 548 Q2: LANE follows O-44, RA re-prices an exact dp2.
