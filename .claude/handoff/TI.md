@@ -18,18 +18,19 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   SWEEP-n source before pushing.
 
 ## Runs in flight
-gate-push of the header's !CG_LIVE generate (TI-828 (4a)); log in
-~/ccv-logs/gp-launch.log. Last landed: 638013403 (SCOPED PASS 34/34): CSR
-map rev 2 with PCA's window (PI-30 (a), TI-827), TI-813 reword done, bench
-takes the map revision. Before: 3f55b8427, every stub but CRU answers its
-CSR slot with ccv_common_csr_hdr. RI adopted the header in RCU (3c1c317d6);
-TI-828: RI drops its CG_LIVE-0 bench start values once it merges this push;
-OWN-0 traffic is words 0-3. PCA landing waits on PI (gate-scratch/PI-pca,
-end kinds, cp/mocr; IN's b49d6c9b3 on gate-scratch/IN-pca rides with it).
+none. Last push: b53dddfd9 (SCOPED PASS): csr_hdr has no CG_CTRL flops at
+CG_LIVE 0 (TI-828 (4a), for RI). Before: 638013403, CSR map rev 2 with
+PCA's window (PI-30 (a)), TI-813 done. TI-829: PCA's kill inputs go
+straight into flops (corrects TI-827 (b)); WA rules the extra cycle. PCA
+landing waits on PI pushing gate-scratch/PI-pca (needs Daniel's go-ahead);
+then TI adds pca's named no_flop entries (rcu/rau_pca_mig payload and the
+pca_rcu_mig credit at arrival 6) and lands with IN's b49d6c9b3
+(gate-scratch/IN-pca). TI-830 to AR: PF-66 fields and a host_irq top pin
+(top_pins list); build once AR answers.
 Backups: gate-scratch/TI-main; gate-scratch/TI stays at c0cbe0967.
 
 ## Next, in order
-1. CRU: AR 526 OR of BLK_ID[15:8] on a word-0 read, with PF-66 (~24 flops);
+1. CRU: PF-66 once AR answers TI-830; AR 526 OR of BLK_ID[15:8] on a word-0 read;
    then a top sim that reads a stub's header through CRU (none sends yet).
 2. SYU stub answers parked lanes once FET parks on serial 6/7 (after OI).
 3. imm_kind 7 clocks (with OI); monitor via MIU + monitoraddr kernel; SYU

@@ -27,19 +27,24 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 
 - Open SW rows: SW-13 (IN: notice.py route rings tab-less RH; drop RH
   from needs by hand until it lands). Closed: SW-3 to SW-12.
-- Routes: 1 to 3 ran 12-15 (state /home/user/sw-route.json, 71 rows waiting;
-  bookmarks as of route 3).
+- Routes: 1 to 3 ran 12-15, route 4 on 12-16 after SWEEP-11 (state
+  /home/user/sw-route.json, 52 rows waiting; bookmarks as of route 4).
+  The ring check (IN-56) is in use from route 4: register-reader "ring
+  check" on the dry run, saved as routeN-check.jsonl, then `--check`.
 - Daily task `trig_01Bvs9snaTufH7eTeS1PJdEu`, 01:13 Pacific. Bookmarks in
-  `/home/user/sw-register-bookmarks.json`; route state in `/home/user/sw-route.json`.
-- **Last: SWEEP-10** (regular, 12-15): release f8b483e25 from fe58036b0.
-  Left out: TI x2 and RI (rtl/v95-ratchet.json); they merge origin/release.
-- WI-69 settled (WI rev 124): WI's tip 55cca8f65 carries RI's fix
-  157e4ecf1 (run-lockstep.sh dead-row grep) and fe58036b0; WI's SCOPED
-  PASS 34/34 with rcu_ls. Merge WI normally in the next sweep; if rcu_ls
-  goes red anyway, gate-triage and `--skip` as usual.
-- Ring check (IN-56): procedure step 7, from the first route whose HEAD
-  carries 7ad2bbf4b. Answered at SW rev 36. Bookmarks left at route 3.
-- Compaction window 150k (Daniel, 12-15; installed, --check passes).
+  `/home/user/sw-register-bookmarks.json` (under `revs`); route state in
+  `/home/user/sw-route.json`.
+- **Last: SWEEP-11** (regular, 12-16): release 1cad6fe9c from aa073be25.
+  Left out on conflicts: MI (rtl/v95-ratchet.json), DI (rtl/cg-waivers.json),
+  RI (rcu RTL/model, v95-ratchet); each merges origin/release. Pushed
+  during the gate, for SWEEP-12: TI, IN, OI, PI, MA, DI.
+- Stuck 3+ routes (no action from SW; the owners have the rows): mostly
+  rows needing TI (DI-197/200/206/224, IN-43, MI-193, OI-372), PI, WA, WI;
+  see the route's `stuck:` lines.
+- Disk preflight (IN-67): every long entry point checks the disk; refused,
+  clear an idle worktree's build/ or CCV_RECLAIM=1, never CCV_DISK_NEED_GB.
+- Compaction window 150k (Daniel, 12-15): re-applied as 80a50a732 on top of
+  IN's compact-windows change (IN 300k kept); --check passes.
 
 ## Index
 

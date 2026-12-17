@@ -12,8 +12,9 @@
 // bits, its warp binary and one-hot), the command and kill captures, a
 // direction-0 place table (a valid and a place per warp, its own copy of
 // pca_eng's map) and a dead mask (its own copy). It drives every RF's write
-// port, fet_pca_mig's credit, div_in to pca_eng and two busy flops for
-// pca_eng's kill ack.
+// port, fet_pca_mig's credit and div_in to pca_eng; pca_eng mirrors the
+// command and kill captures itself; its busy flop (dbz) covers only this
+// module's own work, for pca_eng's quiescent term.
 //
 // Timing, in the state's cycles: its valid leads at L-1 (stage 00), its
 // payload lands at L (01) and is captured at L's edge (02). In L+1 the
@@ -84,6 +85,7 @@ module pca_div #(
   // The kill by wire: kill_valid, then the mask a cycle after.
   input  logic                 kv_cp00h,
   input  logic [NW-1:0]        km_cp01h,
+  input  logic [1:0]           ke_cp01h,     // kill_epoch, held by RAU until the next kill
   // ccv_fet_pca_mig's credit, a flop.
   output logic                 fcr_cp02h,
   // Every RF's write port, sampled at L+1's edge by the RF.
@@ -93,7 +95,9 @@ module pca_div #(
   // div_in to pca_eng: the warp written at L+1, high in L+2.
   output logic                 dinv_cp03h,
   output logic [WW-1:0]        dinw_cp03h,
-  output logic [NW-1:0]        dinh_cp03h    // dinw one-hot (pca_eng's same-cycle pick)
+  output logic [NW-1:0]        dinh_cp03h,   // dinw one-hot (pca_eng's same-cycle pick)
+  // Busy, to pca_eng's quiescent term: this module's work a cycle on.
+  output logic                 dbz_cp03h
 );
 
   // ---- Reset (RST-1: two stages) ----------------------------------------
@@ -108,6 +112,7 @@ module pca_div #(
 
   // ---- Lead captures (ungated, D from the wire) --------------------------
   logic fl_cp01h, cl_cp01h, kl_cp01h;
+  logic kd_cp01h;                    // a kill seen by its epoch (below)
   always_ff @(posedge pca_core_clk) begin
     if (rst_r02h) begin
       fl_cp01h  <= 1'b0;
@@ -116,7 +121,7 @@ module pca_div #(
     end else begin
       fl_cp01h  <= fv_cp00h;
       cl_cp01h  <= cv_cp00h;
-      kl_cp01h  <= kv_cp00h;
+      kl_cp01h  <= kv_cp00h | kd_cp01h;
     end
   end
 
@@ -183,6 +188,23 @@ module pca_div #(
   always_ff @(posedge pca_core_clk) begin
     if (kmm_en_cp01h) kmm_cp02h <= km_cp01h;
   end
+
+  // ---- The kill's epoch: a kill_valid the gated clock missed --------------
+  // The spec's gated receiver: a kill is taken by kill_epoch differing from
+  // the last one taken. RAU holds the mask and the epoch from kill_valid's
+  // next cycle to the next kill, and PCA's wake ORs kill_valid, so a
+  // kill_valid on a gated edge is taken at the first edge after, its lead a
+  // cycle late (pca_eng does the same with its own copy).
+  logic [1:0] kde_cp02h;
+  always_ff @(posedge pca_core_clk) begin
+    if (rst_r02h)          kde_cp02h <= 2'd0;
+    else if (kmm_en_cp01h) kde_cp02h <= ke_cp01h;
+  end
+`ifdef CCV_MUT_DIV_KILL_NO_EPOCH
+  assign kd_cp01h = 1'b0;
+`else
+  assign kd_cp01h = (ke_cp01h != kde_cp02h) & !kl_cp01h;
+`endif
 
   // ---- The decision at L+1 ----------------------------------------------
   logic [NW-1:0]    tv_cp02h;        // the table's valids: an open demotion
@@ -315,6 +337,20 @@ module pca_div #(
   always_ff @(posedge pca_core_clk) begin
     if (dinh_en_cp02h) dinh_cp03h <= coh_cp02h;
   end
+
+  // ---- Busy, to pca_eng's quiescent term ---------------------------------
+  // High a cycle after any of this module's work: a lead on the wire, a
+  // capture, the decision, the epoch's missed kill. pca_eng ORs it with the
+  // leads themselves and div_in, which carries the write on, so the level
+  // runs unbroken from a lead to the last flop it moves; the table and the
+  // dead mask move only with these.
+  (* keep *) logic dbz_q_cp03h;   // drives a block output (NGD-7)
+  always_ff @(posedge pca_core_clk) begin
+    if (rst_r02h) dbz_q_cp03h <= 1'b0;
+    else          dbz_q_cp03h <= fv_cp00h | cv_cp00h | kv_cp00h | fl_cp01h | cl_cp01h | kl_cp01h |
+                                 kd_cp01h | cs_cp02h | cmv_cp02h | kmv_cp02h;
+  end
+  assign dbz_cp03h = dbz_q_cp03h;
 
   // ---- Assertions --------------------------------------------------------
   logic ddh_cp02h;

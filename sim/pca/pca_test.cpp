@@ -346,10 +346,15 @@ struct Bench : Hooks {
   // <t> <level> ce_alert's change; Q <t> <ue> <alert> <warp> a
   // ccv_pca_cru_err send; P <t> <warp> <row> a dead row dropped from its
   // slot, its credit back; Y <t> <epoch> kill_ack high on the wire from t,
-  // until the next kill's mask.
+  // until the next kill's mask. G <t> <warp> a divergence state landing on
+  // ccv_pca_fet_div (t its payload cycle, as R's; the lead at t - 1); I <t>
+  // <idle> the clock enable's change at the end of t (1: off from t + 1, 0:
+  // on again), for the bench's clock gate.
   void rowTraceCycle(const In &in, const Out &out) {
     const auto T = (unsigned long long)t;
     if (in.kill_valid) std::fprintf(rtrace, "K %llu %08x %u\n", T, kills[t].mask, kills[t].epoch);
+    for (auto &[at, d] : rx_div)
+      if (at == t) std::fprintf(rtrace, "G %llu %u\n", T, d.warp);
     for (auto &[at, r] : rx_row)
       if (at == t) {
         std::fprintf(rtrace, "R %llu %u %u", T, r.warp, r.row);
@@ -374,6 +379,7 @@ struct Bench : Hooks {
         }
       }
       if (e.ev == Ev::Read) std::fprintf(rtrace, "B %llu %u %u %u\n", E, e.a, e.b, e.c);
+      if (e.ev == Ev::Idle) std::fprintf(rtrace, "I %llu %u\n", E, e.a);
       if (e.ev == Ev::Ecc) std::fprintf(rtrace, "E %llu %u %u %u\n", E, e.a, e.b, e.c);
       if (e.ev == Ev::Div && in.div && in.div->warp == e.a) {
         std::fprintf(rtrace, "D %llu %u %u", E, e.a, core.mapPlace(e.a));
@@ -1159,12 +1165,33 @@ TEST(ecc_one_bit_corrected) {
   EXPECT(b.bins.count("ecc_corrected"), "bin ecc_corrected");
   EXPECT(b.core.stats().ce == 1 && b.core.stats().ue == 0, "one ce");
   // The knob at 1: a ccv_pca_cru_err send, ue 0 and warp 0, ce_alert up,
-  // kCeCountLag + kAlertLag after the check at row 5's s + 4 (F5; option A).
+  // kCeCountLag + kAlertLag after the check at row 5's s + 4 (F5; option A),
+  // and held kAlertHold - 1 more, so its wake leads it (the wake contract).
   EXPECT(b.errs_out.size() == 1, "one cru_err message");
   const auto &[et, e] = b.errs_out[0];
   EXPECT(!e.ue && e.ce_alert && e.warp == 0, "cru_err fields");
   const auto rd = b.evTimes(Ev::Read, 4);
-  EXPECT(et == rd[5] + kRowLat + kCeCountLag + kAlertLag, "ce_alert's cycle");
+  EXPECT(et == rd[5] + kRowLat + kCeCountLag + kAlertLag + kAlertHold - 1, "ce_alert's cycle");
+  return "";
+}
+
+TEST(alert_change_idle_held) {
+  // A CSR write raises the threshold past the count with PCA idle: ce_alert
+  // falls a cycle later, and its message, ue 0, goes once the level has
+  // differed from the last sent kAlertHold cycles, so its wake leads it.
+  Config c;
+  c.inject_park = 0;
+  c.inject_row = 5;
+  c.inject_bit = 300;
+  c.ce_threshold = 1;
+  c.thr_write_at = 200;
+  c.thr_write = 2;
+  Bench b = demoteRestore(c, 4, 8, 40);
+  if (!b.clean()) return firstFail(b);
+  EXPECT(b.errs_out.size() == 2, "two cru_err messages");
+  const auto &[et, e] = b.errs_out[1];
+  EXPECT(!e.ue && !e.ce_alert && e.warp == 0, "the fall's fields");
+  EXPECT(et == c.thr_write_at + kAlertLag + kAlertHold - 1, "the fall's cycle");
   return "";
 }
 
@@ -1947,14 +1974,22 @@ int main(int argc, char **argv) {
         if (!b.clean()) { std::printf("lead %u: %s\n", lead, firstFail(b).c_str()); return 1; }
       }
       // Restores: one with each kind of flip (one slice corrected, two
-      // slices, a ue at rows 0, 6 and 16), at K = 1 and at idle-R's K = 4;
-      // then four back to back (a queue of 3 behind the reader) from places
-      // of both banks' parities.
-      struct Inj { const char *name; unsigned row, bit, bit2; bool two; unsigned spacing; };
+      // slices, a ue at rows 0, 6 and 16, a ce at rows 1 and 3), at K = 1
+      // and at idle-R's K = 4; then four back to back (a queue of 3 behind
+      // the reader) from places of both banks' parities.
+      // rr_csr: rr_ce's, then a CSR write raises the threshold past the
+      // count with PCA idle, so ce_alert falls and its message goes alone,
+      // led by its wake (pca_cru_err's alert term).
+      struct Inj { const char *name; unsigned row, bit, bit2; bool two; unsigned spacing; uint64_t thr_at = 0; };
       const Inj injs[] = {{"rr_plain", 0, 0, 0, false, 1},  {"rr_ce", 5, 300, 0, false, 1},
+                          {"rr_csr", 5, 300, 0, false, 1, 200},
                           {"rr_ce_k4", 5, 300, 0, false, 4}, {"rr_ce2", 16, 3, 900, true, 1},
                           {"rr_ue0", 0, 130, 131, true, 1},  {"rr_ue6", 6, 130, 131, true, 1},
-                          {"rr_ue16", 16, 1000, 1023, true, 1}};
+                          {"rr_ue16", 16, 1000, 1023, true, 1},
+                          // A ce on rows 1 and 3, each read with the next
+                          // row right behind it: the ECC event's row is its
+                          // own (CCV_MUT_ENG_ECC_ROW).
+                          {"rr_ce_r1", 1, 300, 0, false, 1}, {"rr_ce_r3", 3, 700, 0, false, 1}};
       for (const Inj &j : injs) {
         if (!rst) break;
         open(j.name);
@@ -1971,6 +2006,8 @@ int main(int argc, char **argv) {
           // trace carries pca_cru_err's change message, and the ue runs
           // their pulse (step 3b-2).
           c.ce_threshold = 1;
+          c.thr_write_at = j.thr_at;
+          c.thr_write = 2;
         }
         Bench b(c);
         b.rtrace = g_rtrace;
