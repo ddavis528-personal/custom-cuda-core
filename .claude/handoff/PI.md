@@ -28,8 +28,8 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   register-reader. Next new open PI-32.
 
 ## Runs in flight
-- None in main; 5b666c051 (handoff) pushed, SCOPED PASS; this handoff
-  commit is local, to push with the next gate-push. 4579a06b4
+- None in main; f1c0a3fe5 (handoff) pushed, SCOPED PASS. A later local
+  handoff commit goes out with the next gate-push. 4579a06b4
   (pca_eng ERR_CTRL error injection, $S/rinj.patch) pushed earlier.
 
 ## Open work, most urgent first (full state: PI/open-work.md)
@@ -63,8 +63,8 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
    Then: apply $S/rinj.patch in main (error injection, cm-rinj.txt), and
    bring the ccv_pca work over in its own commit.
 2. PI-28 (WA ruling A): pca_div merged into pca_eng (13,075 flops; NGD
-   24.3 after the t4wc kept copy). Close with the figures once a gate
-   passes.
+   24.3 after the t4wc kept copy). Closed at PI rev 78 with those
+   figures (95b5e7be0's gate).
 3. PI-29 (IN): answered by IN-71 with 6a6a7ba0a (see above). PI-30 (TI,
    IN): answered by TI-827 and IN-75/76.
 4. Scratch worktrees: pca-comb, pca-dq, pca-m0, pca-try and pca-rd hold
