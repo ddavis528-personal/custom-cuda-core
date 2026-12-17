@@ -28,7 +28,7 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   register-reader. Next new open PI-32.
 
 ## Runs in flight
-- None in main; f1c0a3fe5 (handoff) pushed, SCOPED PASS. A later local
+- None in main; 04d597d00 (handoff) pushed, SCOPED PASS. A later local
   handoff commit goes out with the next gate-push. 4579a06b4
   (pca_eng ERR_CTRL error injection, $S/rinj.patch) pushed earlier.
 
@@ -42,7 +42,13 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
    FAILs). run-rtl, formal, lint, block NGD (every end, no budget) pass;
    cg 257 of 275.7. re:TI-857 (2) at PI rev 80 corrects (1)(d); TI rung.
    The scratch tree carries 4579a06b4's rinj content, not the commit.
-   Waits on TI's merge and links entries.
+   AR 568 (AR rev 577) crossed rev 80 (it ruled the credits unflopped on
+   10/10/12); re:AR-568 at PI rev 81 asks AR to keep 5975249ea or revert
+   to 55931b3d0; AR rung. TI-864 (TI rev 853) took rev 80: budgets
+   dropped, named no_flop entry, on gate-scratch/TI-pca 2af160417 (merge
+   of 5975249ea + links); check-links was running. Next: on TI's pass
+   (and AR's ruling), merge 2af160417 into main as the block top's commit,
+   gate-push, close PI-31.
 1. Block top in /home/user/pca-top (uncommitted, scratch worktree):
    rtl/pca/ccv_pca.sv (5 children: pca_eng, pca_csr, ccv_common_err as
    unit pca_err, ccv_common_csr_hdr as pca_hdr, ccv_common_clk NWAKE 6 as
