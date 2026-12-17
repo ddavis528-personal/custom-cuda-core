@@ -27,11 +27,20 @@ FET tab's F14 wins over older text). Pinned spec: `docs/design-snapshots/fet-spe
 
 - Session-home installed and checked (`tools/setup-session-home.py --check`
   matches).
-- Branch: merged FA's bb07035 (`30c5c2e`); roster line `c62b9d2`
-  (`register: FI is session_01QPk2jy4whnqUopUEDf9P7d`). Not pushed yet: the
-  first push goes through gate-push once the toolchain is built.
-- Toolchain: `./tools/setup-toolchain.sh` was running in this container
-  (log in the session scratchpad); rerun it in a fresh container.
+- Main checkout `ccr-d8c9ccc9-oxwyls`: FA's bb07035 merged (`30c5c2e`), the
+  roster line (`c62b9d2`), this handoff. The first push went through
+  gate-push from 6c7afca68 (job log `/root/ccv-logs/job-gate-push-20261217-113325-21888.log`).
+- Slice-1 work is in the worktree `/home/user/fi-slice1`, branch `fi-slice1`,
+  kept out of the main checkout while that gate ran. Merge it into
+  `ccr-d8c9ccc9-oxwyls` (merge commit), then push through gate-push:
+  - `sim/fet/fet_predecode.*`: FET's own decode from ISA v1.9 (FI-8 (f)).
+  - `sim/fet/fet_core.*`: the core at its ports, slice 1.
+  - `sim/fet/fet_test.cpp` and `run-tests.sh`: 16 tests and 10 controls,
+    `fet-test: all passed (26 tests)`. Ring IN (IN-88) with the commit.
+  - `sim/fet/fet_block.cpp`: the skeleton wrapper, with `makeFetModel`
+    for TI's hook. It is not in blocks.list and has never run in a host; it
+    waits on FI-7 (3).
+- `sim/generated/` in the worktree was generated or copied there (gitignored).
 
 ## Spec answers in force (detail: .claude/handoff/FI/spec-answers.md)
 
@@ -41,26 +50,29 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 
 ## Open work, most urgent first
 
-1. Push the session's commits through gate-push once the toolchain is built.
-2. Slice 1 (fet-impl.md section 5), unblocked: makeFet hook and
-   `CCV_FET_IMPL`, one group a slot, line buffer (valid per half), I-cache,
-   ITLB, byte queue, issue gate, credits, miss path. Its gate: the kernels
-   that never diverge under `CCV_FET_IMPL=model` in both hosts, plus the
-   latency microtests slice 1 covers (FI-4). Name in FA-25 the commit that
-   first needs `fet_unit` and the gate-scope mapping (IN's).
-3. Waiting on others, nothing for FI to do:
+1. Merge `fi-slice1` and push through gate-push, then ring IN for
+   run-tests.sh (IN-88).
+2. FI-7 (TI; FA (2)): wrong-path fetch against the stubs. Waiting on TI
+   for (1) the wrong-path identity class and (3) makeFet with
+   `CCV_FET_IMPL`, and on FA for (2) the interim hold (`CCV_FET_HOLD=1`,
+   `Cfg::hold_at_branch`). Once makeFet lands, append `sim/fet/*.cpp` to
+   blocks.list and run the kernels that never diverge with
+   `CCV_FET_IMPL=model` in both hosts (slice 1's gate, FI-4).
+3. FI-8 (FA): six readings the core runs as given in the row; change the
+   core if FA corrects any of them.
+4. Slice 2 (divergence), after slice 1's gate.
+5. Waiting on others, nothing for FI to do:
    - FA-24 (TI): slots/fet_kind (59caf4841) and the kill bounds
-     (a2db0e312) are only on gate-scratch/TI-sfu2. Until TI names a pushed
-     commit, FI reuses the stub's decode.
-   - FA-26 (1) (TI): I-cache, ITLB and byte-queue sizes as params.
-   - FA-26 (2), (3) (OA, OI, EI): the kill-notice contract; branch = 0
-     jumps. Until then a jump takes a checkpoint with pred_taken 1, behind
-     one model-local switch.
-   - FA-10 (OI): CCV_OOE_DRAIN_BOUND; until then the migration-wait
-     assertion waits, but its bin runs.
-4. EI-5 (D11): FI owns the cross-block redirect, demotion and credit
+     (a2db0e312) are only on gate-scratch/TI-sfu2. The wrapper checks
+     predecode against the oracle record instead.
+   - FA-26 (1) (TI): I-cache, ITLB and byte-queue sizes as params (names
+     in spec-answers 12).
+   - FA-26 (2) (OA, OI, EI): the kill-notice contract.
+   - FA-10 (OI): CCV_OOE_DRAIN_BOUND.
+6. EI-5 (D11): FI owns the cross-block redirect, demotion and credit
    conservation checks; DEC records what it sees.
 
 ## Register bookmarks
 
-FI 8, FA 51, TI 843, EI 1, SA 8. Other tabs not yet read since a bookmark.
+FI 10, FA 54, IN 74, FET spec tab 113, TI 843, EI 1, SA 8. Other tabs not
+yet read since a bookmark.

@@ -50,6 +50,29 @@ F15 wins over older text, as F14 does. The numbers below are F15's items.
 11. Credits (FI-5 (3)): the counter moves only on issue (deduct at D) and on
     OOE's returns; it is set at launch, at a direction-1 restore, and to full
     at a kill's notice. TI-46's redirect-restore sentence is withdrawn.
+12. Parameter names (F15 (12), FET tab rev 112; re TI-854 (b)). The model's
+    provisional constants carry these names now: CCV_FET_ICACHE_SETS 32,
+    CCV_FET_ICACHE_WAYS 4, line = CCV_P_LINE_BYTES (128; equals the MLC
+    fill's data width / 8). 16 KiB is derived (sets x ways x line), never a
+    param of its own. CCV_FET_ITLB_ENTRIES 8 (require 4..8),
+    CCV_FET_CHUNK_BYTES 16, CCV_FET_BYTEQ_BYTES 48 (a multiple of CHUNK, at
+    least 3 x CHUNK); A requests a chunk when registered occupancy is at most
+    BYTEQ - CHUNK. CCV_L_W_ITLB_ENTRY stays (MA's refill width); the 75-bit
+    stored entry is FET-internal.
+13. Jumps (F15 (5) amended, FET tab rev 113, OA 702): a jump's checkpoint
+    with pred_taken 1 IS the contract. OOE has no always-taken jump path,
+    and DEC sets branch = 1 for a jump. The model keeps no drop-checkpoint
+    switch. branch = 0 jumps come back only through a PF row, if FA's
+    checkpoint measurement shows a gain.
+14. IN-88 (IN tab rev 74), the fet_unit contract: FI provides
+    sim/fet/run-tests.sh. It runs the unit tests and port-exact microtests,
+    reports each named negative control as caught, exits nonzero on any
+    failure, and ends with 'fet-test: all passed (N tests)'. IN adds
+    tools/check-fet-unit.sh (that line, and a minimum N set at the first
+    commit's count and never lowered) and the fet_unit job. Until then
+    sim/fet/ falls under gate-scope's sim/ catch-all (ALL: correct, slow).
+    FI rings IN (a row with IN in Needs, plus a notice) with the commit that
+    first carries run-tests.sh, and again with the first RTL commit.
 
 Also in the live tab since rev 105:
 - F4 step 3 (FI-5 (2)): a lane whose waiting bit ccv_syu_fet_rel already
