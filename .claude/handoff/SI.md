@@ -18,7 +18,7 @@ the live doc wins). Started by Daniel 2026-12-17. Session home installed and
 - Never edit a tree a gate uses; draft in the scratchpad.
 
 ## Register
-- SI tab node 9785b528-4b5f, rev 6. Last minted SI-4.
+- SI tab node 9785b528-4b5f, rev 5. Last minted SI-4.
   SI-1 agreed, SI-3 agreed (SA's S5a (c), (h) = O-102, (i), (j); SYU tab
   rev 99); both in the model. SI-2 closed by TI-877 (re:TI-877).
   Open: SI-4 (IN-93 wrote syu_unit, 808cc0adb; IN's later row says pushed).
