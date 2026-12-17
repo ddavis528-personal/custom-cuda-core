@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=126 exported=2026-12-17 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 126 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=127 exported=2026-12-17 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 127 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # FET — fetch
 
@@ -553,6 +553,16 @@ F15 wins over older text, as F14 does.
     - After such a difference, ccv-sim’s trace no longer describes that lane, so the per-lane check cannot follow it. FA’s rule for the check (TI’s to build): a grouping-dependent instruction is checked against the group FET actually issued. If that group equals ccv-sim’s record group, the record’s result holds as usual. If it differs and the result differs, the run stops with a named diagnostic (bin fet\_group\_dependent: the warp, the pc, both masks). It is neither a pass nor a FET failure: the kernel depends on reconvergence that the ISA does not guarantee. FA raises any such kernel to CP and IS.
     - It is never fixed by making FET follow ccv-sim’s order. FI and TI report how many of the 74 kernels reach the diagnostic once slice 2 runs on kernels. If the number is not zero, FA rules then.
     - **The fairness count is ccv-sim’s** (*FI-15*; within the architect’s S1 bar). The override is the N-th pick counted since a pick last included lane r: the counter starts at 0 when r is served, adds 1 at each pick without r, and the pick that brings it to N goes to r’s group. That is N − 1 picks without r, then r. It is the rule CP measured CCV\_FAIR\_N = 48 under (ccv-sim -fairness), and the stub’s fair-late control (N + 1) assumes it. F1’s bullet ‘When the counter reaches CCV\_FAIR\_N, the next pick is r’s group’ now reads: the pick that would bring the counter to CCV\_FAIR\_N is r’s group instead, and it restarts the counter. D’s pair stops after the first instruction when that instruction brings the counter to CCV\_FAIR\_N − 1. The bound in CCV\_FAIR\_N’s doc (every eligible group issues within CCV\_WARP\_LANES × N picks) still holds. TI rewords that doc’s ‘once N picks have gone by without a pick including lane r’ to ‘at the N-th pick since one last included lane r’. The counter’s width, clog2(N) = 6 bits, is unchanged.
+20. **FET can merge lanes that ccv-sim issued in separate records at one PC** (*TI-879*, on (19)). Splits are the common case, but merges happen too, so the skeleton’s uop must allow both.
+    - **Splits** come from the stream being sticky and the tree a cycle late. FET issues a few instructions for part of what ccv-sim issued as one record.
+    - **Merges** come from FET holding a lane back where ccv-sim moves it at once:
+      - a ret’s lanes stopped until the redirect (F5);
+      - a parked wait released on SYU’s answer, later than ccv-sim’s release (F8);
+      - a fairness override that fires at another pick, because the picks before it differ.
+    - While a lane is held back, another group can arrive at its PC, usually through a backward branch, and FET then issues them as one group. Example: lanes A return to 300 while lanes B run a loop at 350 whose back edge is 300. ccv-sim runs A from 300 at once and issues B at 300 later, in a second record. FET runs B while A’s redirect is in flight, and can issue A and B at 300 together.
+    - FET cannot avoid this. Merging at a common PC is its reconvergence duty (A-32, A-36), and knowing ccv-sim’s records would be the oracle deciding.
+    - **So the skeleton’s form** (TI’s): a uop is one PC and one issue mask, and each lane in the mask names its own next record. All those records are at the same PC, so they hold the same instruction word, and the DEC and OOE stubs may decode from any one of them. Each lane’s results and order are checked against its own records.
+    - A group that spans records is also a different group from ccv-sim’s, so (19)’s fet\_group\_dependent check applies to it.
 
 **Contracts set before the block's session**: the demotion rewind (AR, 2026-10-21; register TI-24 (3), OA's choice at its rev 150).
 
