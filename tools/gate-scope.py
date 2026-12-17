@@ -194,6 +194,7 @@ MAP = [
     ("tools/check-pca-unit.sh", ["pca_unit"]),
     ("tools/check-syu-unit.sh", ["syu_unit"]),
     ("tools/check-fet-unit.sh", ["fet_unit"]),
+    ("tools/check-dec-unit.sh", ["dec_unit"]),
     # TI's top wiring check: check-top.sh runs it, and check-links runs
     # check-top on its split tree. gen-top.py only names it in a comment.
     ("tools/check-top-wiring.py", ["top", "links"]),
@@ -273,6 +274,11 @@ MAP = [
     # kernels and SV-hosted run once fet_block.cpp joins blocks.list
     # (TI's makeFet hook, 376a36f14).
     ("sim/fet/", ["skel", "kernel", "svh", "fet_unit"]),
+    # DEC's model (FA-25, EI-14; dec-impl.md section 6): its unit tests, and
+    # the skeleton, kernels, SV-hosted run, links and top it reaches; its
+    # benches under test/dec/ reach only its unit tests. rtl/dec/ joins
+    # lint, cg, ngd, stage and formal with FA's RTL partition.
+    ("sim/dec/", ["skel", "kernel", "svh", "links", "top", "dec_unit"]),
     # The skeleton writes rcu_ls's port dumps (sim/skel/portdump.cpp).
     # The skeleton and every model run PCA's L7 statistics runs (pca_stats,
     # PI re:IN-21): the kernels, the RAU, DCU and MIU models, a kill sweep.
@@ -320,6 +326,7 @@ MAP = [
     ("test/dcu/", ["dcu_rtl", "cg", "ngd"]),
     # WI's RAU RTL benches (WI-45, rau_rtl) and units, and the model's
     # harness if it keeps fixtures there.
+    ("test/dec/", ["dec_unit"]),
     ("test/rau/", ["rau_rtl", "rau_unit", "cg", "ngd"]),
     # PI's PCA proofs and plan, and its units once its RTL comes.
     ("test/pca/", ["pca_unit", "pca_formal", "pca_stats", "pca_rtl", "cg", "ngd"]),
@@ -534,6 +541,15 @@ def selftest():
     s, _ = scope(["tools/check-fet-unit.sh"])
     expect(s != ALL and "fet_unit" in s and not {"cg", "ngd", "kernel"} & set(s),
            "check-fet-unit.sh does not reach fet_unit alone: %s" % s)
+    s, _ = scope(["sim/dec/run-tests.sh"])
+    expect(s != ALL and {"dec_unit", "skel", "kernel", "svh", "links", "top"} <= set(s),
+           "a DEC model change skips its jobs: %s" % s)
+    s, _ = scope(["test/dec/bench.cpp"])
+    expect(s != ALL and "dec_unit" in s and not {"cg", "ngd", "kernel"} & set(s),
+           "a DEC bench does not reach dec_unit alone: %s" % s)
+    s, _ = scope(["tools/check-dec-unit.sh"])
+    expect(s != ALL and "dec_unit" in s and not {"cg", "ngd", "kernel"} & set(s),
+           "check-dec-unit.sh does not reach dec_unit alone: %s" % s)
     s, _ = scope(["sim/pca/pca_core.cpp"])
     expect(s != ALL and {"pca_unit", "skel", "kernel"} <= set(s), "a PCA model change skips its jobs: %s" % s)
     s, _ = scope(["test/pca/run-stats.sh"])
