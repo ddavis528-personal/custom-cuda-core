@@ -31,7 +31,10 @@
 #endif
 
 namespace {
-constexpr unsigned BLK_TYPE = 7, INST = 38, REVISION = 1;   // ccv_csr_pkg::CSR_MAP_REVISION
+#ifndef HDR_REVISION
+#error "HDR_REVISION: params/csr_map.json's revision (tools/check-skel.sh passes it)"
+#endif
+constexpr unsigned BLK_TYPE = 7, INST = 38, REVISION = HDR_REVISION;   // ccv_csr_pkg::CSR_MAP_REVISION
 constexpr uint32_t CG_RESET = 0x00100800;                   // CSR_HDR_CG_CTRL_RESET
 constexpr uint32_t CG_MASK = 0x003f3f01;                    // its three fields
 constexpr bool OWN = HDR_OWN, CG_LIVE = HDR_CG_LIVE;
