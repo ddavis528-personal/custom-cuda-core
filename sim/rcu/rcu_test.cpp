@@ -622,6 +622,75 @@ void testNarrowWrite() {
   }
 }
 
+/// LW writes secmask(dst), never the rest of the footprint (AR 544 (d),
+/// RA-236). A 16-bit op at position 0 under a full footprint keeps bytes 2-3,
+/// another register's; a 4-bit result leaves bits 7:4 of its byte clear; a
+/// merged op's inactive lanes carry old_dst's slice. Controls: lw-footprint
+/// writes the footprint over the neighbour; a dirty upper nibble and a wrong
+/// inactive slice are refused.
+void testNarrowLane() {
+  // 0 16-bit pos 0, 1 lw-footprint, 2 4-bit pos 1, 3 4-bit dirty, 4 merge pos 2, 5 merge wrong,
+  // 6 an atomic's step merging with that slice (pd's merge, not the GPR's), 7 FULL_ROW
+  for (int mode = 0; mode != 8; ++mode) {
+    static const char *const names[] = {"narrow-lane", "narrow-lane:lw-footprint", "narrow-lane:4bit",
+                                        "narrow-lane:4bit-dirty", "narrow-lane:merge", "narrow-lane:merge-wrong",
+                                        "narrow-lane:atom-merge", "narrow-lane:full-row"};
+    g_test = names[mode];
+    Env e(mode == 1 ? "lw-footprint" : "", mode == 7);
+    e.t = 30;
+    const uint64_t a = 30, w = a + kLaneW;
+    Issue is = laneOp(9, 3, 4, 2);
+    const bool nib = mode == 2 || mode == 3, mrg = mode >= 4 && mode <= 6;
+    is.dst_w = nib ? 3 : 1;
+    is.dst_pos = nib ? 1 : mrg ? 2 : 0;
+    if (mrg) {
+      is.issue_mask = 0x0000ffffu;
+      is.merge = true;
+      is.old_dst = 12;
+      is.old_pos = 0;
+      is.lead.merge = true;
+      is.atom = mode == 6;
+    }
+    const Word before = e.gpr[9];
+    LaneRes r = laneRes(0);
+    for (unsigned l = 0; l != kLanes; ++l) {
+      if (nib) r.result[l] = mode == 3 ? 0x0000f500u : 0x00000500u;
+      else if (!mrg) r.result[l] = 0x55551234u;
+      else if (l < 16) r.result[l] = 0xbeef0000u;
+      else r.result[l] = mode >= 5 ? 0xdead0000u : (e.gpr[12][l] & 0xffffu) << 16;
+    }
+    for (uint64_t c = a; c != w + 1; ++c) {
+      In x = Env::idleIn();
+      if (c == a) placeLane(x, is);
+      if (c == w) x.lres = r;
+      e.step(x);
+    }
+    bool ok = true;
+    for (unsigned l = 0; l != kLanes; ++l) {
+      uint32_t want = before[l];
+      if (nib) want = (before[l] & 0xffff00ffu) | 0x00000500u;
+      else if (!mrg) want = (before[l] & 0xffff0000u) | 0x1234u;
+      else want = (before[l] & 0x0000ffffu) | (r.result[l] & 0xffff0000u);
+      ok = ok && e.gpr[9][l] == want;
+    }
+    if (mode == 0 || mode == 2 || mode == 4) {
+      EXPECT(ok, "r9 lane 0 %08x (was %08x): written outside secmask(dst)", e.gpr[9][0], before[0]);
+      EXPECT(e.fails.empty(), "%s", e.fails.empty() ? "" : e.fails[0].c_str());
+    } else if (mode == 1) {
+      CONTROL("lw-footprint", !ok, "the footprint write kept r9's neighbour");
+    } else if (mode == 6) {
+      EXPECT(e.fails.empty(), "an atomic's step held to a GPR merge: %s", e.fails.empty() ? "" : e.fails[0].c_str());
+    } else if (mode == 7) {
+      EXPECT(!ok && e.fails.empty(), "FULL_ROW's LW kept r9's neighbour (the AR-24 interim writes the footprint)%s",
+             e.fails.empty() ? "" : e.fails[0].c_str());
+    } else if (mode == 3) {
+      CONTROL("lw-dirty-nibble", e.failed("above the element"), "a 4-bit result with bits 7:4 set passed");
+    } else {
+      CONTROL("lw-merge-wrong", e.failed("AR 544 (d)(iii)"), "an inactive lane with a wrong slice passed");
+    }
+  }
+}
+
 /// SW (A + CCV_LAT_SFU - 1) writes sfu_result, never result, which is LW's
 /// (RA rev 120). An SFU op issued kSfuW - kLaneW cycles before a lane op
 /// lands in the same cycle on every lane: SW takes sfu_result into its row,
@@ -792,6 +861,7 @@ int main(int argc, char **argv) {
   testMigration("", true);
   testRestoreZero();
   testNarrowWrite();
+  testNarrowLane();
   testSfuWrite();
   testSfuNarrow();
   testIdle();

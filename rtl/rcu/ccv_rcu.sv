@@ -50,6 +50,9 @@ module ccv_rcu (
   `include "ccv_rcu_ports.svh"
 );
   localparam int N  = 32;                                   // lanes, lane copies
+  // AR-24's interim: SW, MW and RW write the whole row, LW the footprint;
+  // 0 is secmask everywhere (AR 544 (d)(i), RA-236), once the lane stub is.
+  localparam int FULL_ROW = 1;
   localparam int NK = ccv_params_pkg::CCV_SECTIONS;          // S slots, P slots, sections, banks
   localparam int NS = ccv_params_pkg::CCV_ISSUE_RESOURCES;   // issue slots, 9
   localparam int NJ = N / 4;                                 // lane groups a bank: slices J
@@ -821,7 +824,7 @@ module ccv_rcu (
         end
       end
       assign wlm_cr02h = {4'hf, 4'hf, l_lwlm_cr08h[K*N + 4*J +: 4]};
-      rcu_bank_slice #(.K(K), .FULL_ROW(1)) u_slice (
+      rcu_bank_slice #(.K(K), .FULL_ROW(FULL_ROW)) u_slice (
         .rcu_core_clk(rcu_core_clk),
         .rst_n       (rst_n),
         .sv_cr00h    (i_iv_cr00h[0 +: NK]),
@@ -978,7 +981,7 @@ module ccv_rcu (
   logic wake_detect_iw_cr01h;
 
   // ---- rcu_lanes: S slots to the lanes, their write-back and done -------------
-  rcu_lanes #(.COPIES(N)) u_lanes (
+  rcu_lanes #(.COPIES(N), .FULL_ROW(FULL_ROW)) u_lanes (
     .rcu_core_clk(rcu_core_clk),
     .rst_n       (rst_n),
     .iw_cr01h    (wake_detect_iw_cr01h),

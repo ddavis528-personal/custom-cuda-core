@@ -71,6 +71,7 @@
 `define CCV_RST rst_r01h
 module rcu_lanes #(
   parameter  int COPIES = 32,                                // lane copies (lanes)
+  parameter  int FULL_ROW = 1,                               // LW writes the footprint (AR-24's interim)
   localparam int N  = COPIES,
   localparam int NK = ccv_params_pkg::CCV_SECTIONS,          // S slots, sections, banks: 4
   localparam int NP = ccv_prelim_pkg::CCV_L_OPERANDS_PER_LANE + 1,   // ports: src0-2, merge
@@ -552,6 +553,14 @@ module rcu_lanes #(
   logic [NK-1:0] ov_n_cr02h, wv_n_cr02h, cp_n_cr02h;
   logic [NK*WS-1:0] oi_n_cr02h;
   logic [NK*WR-1:0] row_n_cr02h;
+  // LW writes secmask(dst) of lead slot s, never the rest of its footprint,
+  // which can hold other registers' sections (AR 544 (d)(i), RA-236).
+  // dst_width is the width the op writes, a chwidth's new one. FULL_ROW
+  // (AR-24's interim, the bank slices' too) writes the footprint.
+  logic [NK*NK-1:0] dmask_cr02h;
+  always_comb begin
+    for (int s = 0; s < NK; s++) dmask_cr02h[s*NK +: NK] = secmask(dwid_cr02h[2*s +: 2], dpos_cr02h[2*s +: 2]);
+  end
   always_comb begin
     for (int k = 0; k < NK; k++) begin
       ov_n_cr02h[k] = 1'b0;
@@ -562,7 +571,8 @@ module rcu_lanes #(
         logic o_cr02h;
         o_cr02h = own_cr02h[k*NK + s];
         ov_n_cr02h[k] |= o_cr02h & ~sfu_cr02h[s];
-        wv_n_cr02h[k] |= o_cr02h & ~sfu_cr02h[s] & (gdst_cr02h[s] | cpy_cr02h[s]);
+        wv_n_cr02h[k] |= o_cr02h & ~sfu_cr02h[s] & (gdst_cr02h[s] | cpy_cr02h[s]) &
+                         (FULL_ROW != 0 || dmask_cr02h[s*NK + k]);
         cp_n_cr02h[k] |= o_cr02h & cpy_cr02h[s];
         row_n_cr02h[k*WR +: WR] |= {WR{o_cr02h}} & dst_cr02h[s*WR +: WR];
       end
@@ -827,7 +837,15 @@ module rcu_lanes #(
   // ---- Checks --------------------------------------------------------------
   // At most one owner a section (footprints are disjoint), and a lane op's
   // lead section is its slot: no section below it.
-  logic own_bad_cr02h, lead_bad_cr02h, foot_bad_cr02h, cpy_bad_cr02h;
+  // A lane op's dst lies within its footprint (AR 544 (d)(i)): LW writes
+  // only sections the op owns.
+  logic own_bad_cr02h, lead_bad_cr02h, foot_bad_cr02h, cpy_bad_cr02h, dst_bad_cr02h;
+  always_comb begin
+    dst_bad_cr02h = 1'b0;
+    for (int s = 0; s < NK; s++)
+      dst_bad_cr02h |= lmsg_cr02h[s] & ~sfu_cr02h[s] & (gdst_cr02h[s] | cpy_cr02h[s]) &
+                       |(dmask_cr02h[s*NK +: NK] & ~foot_cr02h[s*NK +: NK]);
+  end
   always_comb begin
     own_bad_cr02h = 1'b0;
     lead_bad_cr02h = 1'b0;
@@ -855,6 +873,7 @@ module rcu_lanes #(
   `CCV_ASSERT(lanes_lead_promise, !lead_bad_cr02h)
   `CCV_ASSERT(lanes_foot, !foot_bad_cr02h)
   `CCV_ASSERT(lanes_copy, !cpy_bad_cr02h)
+  `CCV_ASSERT(lanes_dst_in_foot, !dst_bad_cr02h)
   // A source a lane producer younger than CCV_LAT_LANE_BYP has yet to
   // write: the scheduler never issues it (A-59). Never two producers.
   `CCV_ASSERT(lanes_byp_young, young_cr02h == '0)

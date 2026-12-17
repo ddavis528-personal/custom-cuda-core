@@ -43,7 +43,10 @@
 #                   bypage (a forward's age one more), immpos (the immediate
 #                   at position 0), pcrow (a PC row from every issue) and
 #                   swlate (SW a cycle late), sfusec (an SFU result in
-#                   sec_valid as well), each of which must fail
+#                   sec_valid as well), dstout (a dst outside its footprint,
+#                   lanes_dst_in_foot's), each of which must fail; and
+#                   rcu_lanes_sm, 4 copies at FULL_ROW 0 (LW writes
+#                   secmask(dst) alone, AR 544 (d)(i), RA-236)
 #   rcu_mem:        test/rcu/mem_tb.cpp, 4 lanes (--full adds 32), and its
 #                   controls align (operands not right-aligned) and pstlane
 #                   (a predicate store's word in lane 1), each of which must fail
@@ -217,14 +220,15 @@ for cw in "nold:demotion row of a warp with no demotion" "nokd:quiet rises with 
   fi
 done
 for m in lanes mem; do
-  us="rcu_${m}_c4"; [ "${1:-}" = --full ] && us="$us rcu_$m"
+  us="rcu_${m}_c4"; [ $m = lanes ] && us="$us rcu_lanes_sm"; [ "${1:-}" = --full ] && us="$us rcu_$m"
   for u in $us; do bench "$u" test/rcu/cg-build.sh "$u" "$B/$u" -- "$B/$u/tb"; done
-  case $m in lanes) cs="bypage immpos pcrow swlate sfusec" ;; mem) cs="align pstlane" ;; esac
+  case $m in lanes) cs="bypage immpos pcrow swlate sfusec dstout" ;; mem) cs="align pstlane" ;; esac
   for c in $cs; do
     # A control is caught by the bench's own compare, or, for sfusec, by the
     # RTL's lanes_lockstep assertion, which stops the run before it reports.
     want="control $c: .* [1-9][0-9]* mismatches: FAIL$"
     [ "$c" = sfusec ] && want="Assertion failed in TOP\.rcu_lanes\.lanes_lockstep"
+    [ "$c" = dstout ] && want="Assertion failed in TOP\.rcu_lanes\.lanes_dst_in_foot"
     if [ -x "$B/rcu_${m}_c4/tb" ] && ! "$B/rcu_${m}_c4/tb" --control "$c" >"$B/rcu_$m.$c.log" 2>&1 &&
        grep -q "$want" "$B/rcu_$m.$c.log"; then
       say "rcu_$m control $c" "caught"

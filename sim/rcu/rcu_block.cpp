@@ -116,7 +116,9 @@ private:
       cfg.brk = b;
     }
     // AR-24's interim (no narrowing in this build); CCV_RCU_FULL_ROW=0 runs
-    // the Register file tab's secmask writes instead.
+    // the Register file tab's secmask writes instead, every port's (AR 544
+    // (d)(i), RA-236), once the lane stub reads a widening chwidth's source
+    // at its own width (RI-109).
     const char *fr = std::getenv("CCV_RCU_FULL_ROW");
     cfg.full_row = !(fr && std::string(fr) == "0");
     if (const char *kc = std::getenv("CCV_RCU_KILL_DRAIN_CUT")) cfg.kill_drain_cut = unsigned(std::atoi(kc));
@@ -301,6 +303,7 @@ private:
         return is;
       }
       op = step;
+      is.atom = true;
     }
     // A guarded or masked CAS's copy (A-38) names its pd as well as rd. A2
     // merges pd's inactive lanes from the same old name on every pass

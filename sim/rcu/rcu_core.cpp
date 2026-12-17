@@ -175,13 +175,46 @@ void Core::gatherWrites(uint64_t t, const In &in, std::vector<GWrite> &gw, std::
           }
           continue;
         }
-        // LW writes every bank the op owns (Register file tab, LW's enable):
-        // a chwidth widening names its old width in dst_width (AR-24) and
-        // its footprint covers the new one. The Lane and memory tab's
-        // descriptor says secmask(dst) instead (RI row to RA).
-        const unsigned ws = d.secs;
+        // LW writes secmask(dst) and nothing else of the op's footprint
+        // (AR 544 (d)(i), RA-236): the footprint can hold sections of other
+        // registers in the row. dst_width is the width the op writes, a
+        // chwidth's new one (OOE's dstWidth), so it covers a chwidth too.
+        // FULL_ROW (the AR-24 interim, RI-5) writes the footprint, as
+        // does the lw-footprint control without it.
+        const unsigned dm = secMask(d.dst_w, d.dst_pos) & kAllSecs;
+        const unsigned ws = cfg_.full_row || cfg_.brk == "lw-footprint" ? d.secs : dm;
+        if (d.gdst && (ws & ~d.secs))
+          fail("seq %llu's r%u (%u-bit at position %u) lies outside its footprint %s",
+               seqOf(d.tid), d.dst, 32u >> d.dst_w, d.dst_pos, secBits(d.secs).c_str());
         if (d.gdst && ws) {
-          GWrite g{kLW, d.dst, ws, d.copy ? ~d.active : kAll, r.result};
+          const uint32_t wl = d.copy ? ~d.active : kAll;
+          // (d)(ii): the bytes of dst above the element are zero (a 4-bit
+          // result leaves bits 7:4 clear).
+          const uint32_t hi = byteMask(dm) & ~(elemMask(d.dst_w) << (8 * d.dst_pos));
+          for (unsigned l = 0; l != kLanes; ++l)
+            if (((wl >> l) & 1u) && (r.result[l] & hi)) {
+              fail("lane %u's result %08x for seq %llu's %u-bit r%u at position %u has bits above the element",
+                   l, r.result[l], seqOf(d.tid), 32u >> d.dst_w, d.dst, d.dst_pos);
+              break;
+            }
+          // (d)(iii): a merged op's inactive lanes carry old_dst's slice,
+          // which is still in the PRF (old_dst is freed at the op's commit,
+          // after this write; a bypassed producer has written by now). A
+          // CAS's A2 merges for pd and takes N's from row 0: N's inactive
+          // lanes are never stored (OOE's issue, OI-127), so it is no GPR
+          // merge to hold.
+          if (d.gmerge && !d.copy) {
+            const Word old = rdReg(d.old_dst, d.old_pos, d.dst_w);
+            for (unsigned l = 0; l != kLanes; ++l)
+              if (!((d.active >> l) & 1u) &&
+                  ((r.result[l] >> (8 * d.dst_pos)) & elemMask(d.dst_w)) != old[l]) {
+                fail("inactive lane %u of seq %llu writes %08x into r%u, not old r%u's %08x (AR 544 (d)(iii))",
+                     l, seqOf(d.tid), (r.result[l] >> (8 * d.dst_pos)) & elemMask(d.dst_w), d.dst,
+                     d.old_dst, old[l]);
+                break;
+              }
+          }
+          GWrite g{kLW, d.dst, ws, wl, r.result};
           gw.push_back(g);
         }
         if (d.pwe) {
@@ -613,6 +646,9 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
     }
     LaneDesc d{lead, is.foot, copy || is.oc.gdst, copy, is.pwe && !copy, is.merge, is.oc.unit == Unit::Sfu,
                is.dst, is.dst_pos, is.dst_w, is.pdst, is.pold, x.active, is.tag, is.done_row, is.tid, t, t};
+    d.old_dst = is.old_dst;
+    d.old_pos = is.old_pos;
+    d.gmerge = is.merge && !is.atom;
     // late-copy: the copy waits CCV_LAT_LANE cycles, landing after the
     // contract OOE wakes the load's readers on.
     own.tid = is.tid;
