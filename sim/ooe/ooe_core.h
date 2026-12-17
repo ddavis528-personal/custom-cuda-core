@@ -191,8 +191,11 @@ struct Config {
     return w < unitLat(unit) ? w : 0;
   }
   /// A unit's full latency: when any reader may issue on its result through
-  /// the register file; 0 if it wakes on its done.
+  /// the register file; 0 if it wakes on its done. The SFU's is its last
+  /// pass's (RA-246): CCV_LAT_SFU_LAST = CCV_LAT_SFU + CCV_SFU_LANES - 1,
+  /// the lanes sfu_interval stands for, since pass p lands p cycles later.
   unsigned unitLat(unsigned unit) const {
+    if (unit == 4 && unit_lat[4] && sfu_interval > 1) return unit_lat[4] + sfu_interval - 1;
     return unit == 0 ? lat_rcu : unit == 1 ? lat_lane : unit >= 4 ? unit_lat[unit] : 0;
   }
   /// Speculative wake of L1-load dependants at CCV_LAT_L1_WAKE, cancelled on
