@@ -144,6 +144,8 @@ struct Stats {
   uint64_t epoch_change = 0;      ///< D11 (10): a landing in another epoch than w's held uops
   uint64_t held_drops = 0;        ///< arrivals dropped under the held mask
   uint64_t kill_drops = 0;        ///< instructions a kill's clear dropped
+  uint64_t kill_pair_half = 0;    ///< D9 (4): a kill took a flagged pair, picked and unsent
+  uint64_t kill_mid_crack = 0;    ///< D9 (4): a kill took a crack with its cursor inside it
   uint64_t bypass = 0;            ///< an instruction sent the cycle after its decode, buffer empty
   unsigned max_occ = 0;           ///< the largest fet_dec slot occupancy seen
   unsigned max_warp_uops = 0;     ///< the largest per-warp held uop count seen

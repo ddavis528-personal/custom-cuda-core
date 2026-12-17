@@ -456,6 +456,53 @@ Result pairWait(const std::string &brk) {
   return {true, ""};
 }
 
+// M0's kill bins (D9 (4)): a kill that takes a crack with its cursor inside
+// it, and one that takes a pair X has flagged and not sent (half-selected).
+// The crack's rest never goes; the flag goes with its pair, so the single X
+// held behind it goes once the clear is done.
+Result killMid(const std::string &brk) {
+  {
+    Bench b({}, brk);
+    b.ooe = {1, 1, 1, 0, 0, 0};
+    b.ooe_lat = 8;                          // no credit back before the clear
+    b.run(3);
+    const uint64_t c = b.land(0, 0, 4);     // X at 4 takes 3 of 4, they go at 5
+    b.run(2);
+    b.step(true);                           // t=5: kill_valid
+    b.step(false, Kill{1u, 1});             // t=6: the mask, warp 0
+    b.step();                               // t=7: the clear, cursor at 3 of 4
+    b.run(16);
+    CLEAN(b);
+    EXPECT(b.sendsOf(c).size() == 3, "the killed crack's rest never goes (" +
+                                         std::to_string(b.sendsOf(c).size()) + " sent)");
+    EXPECT(b.released.count(c) && b.released[c] == 7, "its credit returns at the clear");
+    EXPECT(b.core.stats().kill_mid_crack == 1, "the kill-mid-crack bin");
+  }
+  {
+    Bench b({}, brk);
+    b.ooe = {1, 0, 1, 0, 1, 0};             // no two adjacent credits: a pair waits
+    b.ooe_hold = true;
+    b.run(3);
+    const uint64_t p = b.land(0, 0, 2, true);
+    for (unsigned i = 0; i != 8 && b.core.stats().pair_wait == 0; ++i) b.step();
+    EXPECT(b.core.stats().pair_wait > 0, "X flags the pair");
+    const uint64_t x = b.land(2, 1);        // warp 1's single, held behind the flag
+    b.run(4);
+    EXPECT(b.sendsOf(x).empty(), "the single waits behind the flagged pair");
+    const uint64_t kv = b.t;
+    b.step(true);
+    b.step(false, Kill{1u, 1});
+    b.step();                               // the clear takes the flagged pair
+    b.run(6);
+    CLEAN(b);
+    EXPECT(b.sendsOf(p).empty(), "the killed pair never goes");
+    EXPECT(b.sendsOf(x).size() == 1 && b.sendsOf(x)[0].t > kv + 2,
+           "the single goes once the kill took the flag");
+    EXPECT(b.core.stats().kill_pair_half == 1, "the kill-pair-half bin");
+  }
+  return {true, ""};
+}
+
 struct Test {
   const char *name;
   std::function<Result(const std::string &)> fn;
@@ -479,6 +526,7 @@ int main(int argc, char **argv) {
       {"oldest", oldest, {"rr"}},
       {"launch-epoch", launchAndEpoch, {}},
       {"pair-wait", pairWait, {"no-pair-wait"}},
+      {"kill-mid", killMid, {"kill-keeps-flag", "kill-spares-buffer"}},
   };
   const std::string only = argc > 1 ? argv[1] : "";
   unsigned bad = 0, n = 0;

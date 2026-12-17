@@ -58,13 +58,16 @@ public:
     std::fprintf(stderr,
                  "DECSTATS cycles=%llu uops=%llu instrs=%llu no_credit_head=%llu wait_beside=%llu "
                  "pair_wait=%llu singles_held=%llu crack_split=%llu bypass=%llu max_occ=%u "
-                 "max_warp_uops=%u warp_borrow=%llu zero_credit=",
+                 "max_warp_uops=%u warp_borrow=%llu kill_pair_half=%llu kill_mid_crack=%llu epoch_change=%llu held_drops=%llu "
+                 "kill_drops=%llu zero_credit=",
                  (unsigned long long)st.cycles, (unsigned long long)st.uops,
                  (unsigned long long)st.instrs, (unsigned long long)st.no_credit_head,
                  (unsigned long long)st.wait_beside, (unsigned long long)st.pair_wait,
                  (unsigned long long)st.singles_held, (unsigned long long)st.crack_split,
                  (unsigned long long)st.bypass, unsigned(st.max_occ), unsigned(st.max_warp_uops),
-                 (unsigned long long)st.warp_borrow);
+                 (unsigned long long)st.warp_borrow, (unsigned long long)st.kill_pair_half,
+                 (unsigned long long)st.kill_mid_crack, (unsigned long long)st.epoch_change,
+                 (unsigned long long)st.held_drops, (unsigned long long)st.kill_drops);
     for (unsigned s = 0; s != D::kOut; ++s)
       std::fprintf(stderr, "%s%llu", s ? "," : "", (unsigned long long)zero_cred_[s]);
     std::fprintf(stderr, "\n");
@@ -196,6 +199,8 @@ private:
     bin(st.epoch_change, seen_.epoch_change, "dec_epoch_change");
     bin(st.held_drops, seen_.held_drops, "dec_held_drop");
     bin(st.kill_drops, seen_.kill_drops, "dec_kill_drop");
+    bin(st.kill_pair_half, seen_.kill_pair_half, "dec_kill_pair_half");
+    bin(st.kill_mid_crack, seen_.kill_mid_crack, "dec_kill_mid_crack");
     bin(st.warp_borrow, seen_.warp_borrow, "dec_warp_borrow");
   }
 
