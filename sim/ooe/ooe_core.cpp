@@ -61,6 +61,7 @@ std::string Config::apply(const std::string &spec) {
                                      {"inject_keep_no_rel_bypass", &inject_keep_no_rel_bypass},
                                      {"inject_kill_free_kept", &inject_kill_free_kept},
                                      {"inject_kill_discard", &inject_kill_discard},
+                                     {"inject_kill_keep_queue", &inject_kill_keep_queue},
                                      {"inject_bar_nop_release", &inject_bar_nop_release},
                                      {"inject_held_resume_past", &inject_held_resume_past},
                                      {"inject_no_memop_credit", &inject_no_memop_credit}, {"a3_credit_free", &a3_credit_free}, {"inject_a3_credit", &inject_a3_credit},
@@ -3194,7 +3195,24 @@ void Core::epochNotice(unsigned slot, bool kill) {
   n.epoch_only = true;
   n.kill = kill;
   slot_[slot].notice_sent = false;
-  redirects_.push_back(n);
+  // OA 696 (2): at most one notice of a slot queued at a time, which the
+  // kill notice's bound rests on.
+  for (const Redirect &q : redirects_)
+    if (q.slot == slot && q.epoch_only && !q.rewind) {
+      count("redirect.notice_twice");
+      err("OA 696: slot %u queues a %s epoch notice with its %s one still queued", slot, kill ? "kill's" : "demotion's",
+          q.kill ? "kill's" : "demotion's");
+      break;
+    }
+  if (kill && !cfg_.inject_kill_keep_queue) {
+    // OA 696 (1): a kill notice goes ahead of every other entry, behind the
+    // same kill's notices of lower slots (slot order).
+    auto pos = redirects_.begin();
+    while (pos != redirects_.end() && pos->kill && pos->epoch_only && !pos->rewind) ++pos;
+    redirects_.insert(pos, n);
+  } else {
+    redirects_.push_back(n);
+  }
   if (cfg_.inject_old_redirect) {   // OA 692's control
     Redirect o;
     o.warp = n.warp;
@@ -3389,6 +3407,10 @@ void Core::control() {
       s.warp_in_cta = a.warp_in_cta;
       slot_of_[a.warp % kWarpIds] = int(a.slot);
       after_notice_[a.warp % kWarpIds] = 0;   // OA 692: a relaunch or restore
+      // OA 696 (2): a slot is not relaunched while its notice is queued.
+      for (const Redirect &q : redirects_)
+        if (q.slot == a.slot && q.epoch_only && !q.rewind)
+          err("OA 696: slot %u taken by warp %u with an epoch notice still queued", a.slot, a.warp);
       rxlog_.alloc.push_back({a.slot, a.warp});
       keep_now_.push_back(a.warp % kWarpIds);
       // The CTA's barrier count, at launch and at restore-allocate, since a
@@ -3683,6 +3705,20 @@ void Core::control() {
       s.prat = s.cprat;
       rlog_.squash |= 1u << si;
       sl.ntc |= 1u << si;
+      // OA 696 (1): the warp's queued redirects and rewind beats are dropped
+      // (FET ends the warp at the notice and frees its checkpoints). A
+      // dropped beat's held decode-queue uops go free as if it had left.
+      if (!cfg_.inject_kill_keep_queue) {
+        size_t dropped = 0;
+        for (auto it = redirects_.begin(); it != redirects_.end();)
+          if (it->slot == si) {
+            if (it->walk_id) s.walk_sent[it->walk_id] = now_;
+            it = redirects_.erase(it);
+            ++dropped;
+          } else ++it;
+        s.rewind_pending = 0;
+        count("kill.redirect_dropped", dropped);
+      }
       advanceEpoch(si, true);
       epochNotice(si, true);
       s.st = WarpState::kKilling;
@@ -6579,6 +6615,18 @@ void Core::sendRedirect() {
       err("OA 692: warp %u sent a %s redirect of epoch %u after its %s epoch notice (epoch %u)", r.warp,
           r.rewind ? "rewind" : r.epoch_only ? "epoch-only" : "branch", r.epoch,
           after_notice_[nw] == 2 ? "kill's" : "demotion's", notice_epoch_[nw]);
+    }
+    // OA 696 (3): a kill notice leaves within S - 1 cycles of its kill
+    // (CCV_OOE_KILL_NOTICE_BOUND less the RTL's two send stages).
+    if (notice && r.kill) {
+      const uint64_t wait = now_ - killed_at_[nw];
+      uint64_t &wmax = counters["kill.notice_wait_max"];
+      wmax = std::max(wmax, wait);
+      if (wait + 1 > slot_.size()) {
+        count("kill.notice_late");
+        err("OA 696: warp %u's kill notice left %llu cycles after its kill, over %zu", r.warp,
+            (unsigned long long)wait, slot_.size() - 1);
+      }
     }
     if (notice) {
       after_notice_[nw] = r.kill ? 2 : 1;

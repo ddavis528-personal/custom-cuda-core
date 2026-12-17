@@ -603,6 +603,10 @@ struct Config {
   /// same warp carrying the epoch before it, which the redirect-send check
   /// (no old-epoch redirect after the notice) must fail.
   bool inject_old_redirect = false;
+  /// OA 696's control (kill-keep-queue): a kill keeps its warps' queued
+  /// redirects and rewind beats and queues its notices last, as before
+  /// OA 696; the one-notice-per-slot and kill-notice-bound checks must fail.
+  bool inject_kill_keep_queue = false;
   /// RA-239 (a price): SFU sharing, one SFU per k lanes, as an SFU-class
   /// issue interval of k: an SFU op (lat_class 4) is granted no sooner than
   /// k cycles after the last. 1: every cycle. The sectioned select only.

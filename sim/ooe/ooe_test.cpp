@@ -3652,6 +3652,69 @@ void testRedirectAfterNotice() {
   EXPECT(caught, "an old-epoch redirect after the notice should fail (OA 692)");
 }
 
+/// OA 696: a kill drops its warps' queued redirects and rewind beats, and
+/// its notices go first, in slot order, so each leaves within S - 1 cycles
+/// of the kill; at most one notice of a slot is queued at a time. Case A:
+/// warp 0 demoted, its rewind beats waiting on the walk, then killed a few
+/// cycles later. Case B: four warps with mispredicting branches resolving,
+/// all killed at once. Control kill-keep-queue: the queue as before OA 696.
+void testKillNoticeFirst() {
+  bool caught = false;
+  uint64_t wmax = 0;
+  unsigned dropped = 0;
+  for (const bool control : {false, true}) {
+    for (unsigned cs = 0; cs != 2; ++cs) {
+      for (unsigned at = 18; at < 34; at += 3) {
+        for (unsigned d = 1; d != (cs ? 2u : 6u); ++d) {
+          g_test = control ? "kill notice first (control: kill-keep-queue)" : "kill notice first (OA 696)";
+          Config c = baseConfig();
+          c.l1_spec = false;
+          c.inject_kill_keep_queue = control;
+          Env e(c, 77 + cs * 13 + at + d);
+          e.miss_extra = 40;
+          std::vector<Op> p;
+          for (unsigned i = 0; i != 3; ++i) { Op a; a.k = kLane; a.dst = 1 + i; a.nsrc = 1; p.push_back(a); }
+          Op br; br.k = kBranch; br.taken = true; br.src[0] = 1; br.nsrc = 1; p.push_back(br);
+          Op ld; ld.k = kLoad; ld.dst = 7; ld.nsrc = 1; p.push_back(ld);
+          for (unsigned i = 0; i != 4; ++i) { Op a; a.k = kLane; a.dst = 8 + i; a.src[0] = 7; a.nsrc = 1; p.push_back(a); }
+          Op ex; ex.k = kExit; p.push_back(ex);
+          const unsigned nw = cs ? 4 : 1;
+          for (unsigned w = 0; w != nw; ++w) e.launch(w, w, p);
+          for (unsigned k = 0; k != at; ++k) e.step();
+          if (!cs) {
+            e.core.demote(0);
+            for (unsigned k = 0; k != d; ++k) e.step();
+            e.core.kill(1u, 2);
+          } else {
+            e.core.kill(0xFu, 2);
+          }
+          for (unsigned k = 0; k != 300; ++k) e.step();
+          bool hit = false;
+          for (const std::string &x : e.errors) {
+            const bool mine = x.find("OA 696") != std::string::npos;
+            hit = hit || mine;
+            if (!control) EXPECT(false, "%s", x.c_str());
+          }
+          if (control) caught = caught || hit;
+          else {
+            wmax = std::max(wmax, e.core.counters["kill.notice_wait_max"]);
+            dropped += unsigned(e.core.counters["kill.redirect_dropped"]);
+            EXPECT(e.core.counters["kill"] == nw, "%llu kills, want %u", (unsigned long long)e.core.counters["kill"], nw);
+          }
+        }
+      }
+    }
+  }
+  std::printf("  kill notice first: worst wait %llu cycles, %u queued entries dropped\n", (unsigned long long)wmax,
+              dropped);
+  g_test = "kill notice first (OA 696)";
+  EXPECT(wmax <= 3, "a kill notice waited %llu cycles, over S - 1 = 3", (unsigned long long)wmax);
+  EXPECT(dropped > 0, "no kill dropped a queued entry: the cases test nothing");
+  std::printf("  %-24s %s\n", "control kill-keep-queue", caught ? "caught" : "MISSED");
+  g_test = "kill notice first (control: kill-keep-queue)";
+  EXPECT(caught, "a kill keeping its queue should fail OA 696's checks");
+}
+
 /// RA-239 (a price): SFU sharing as an SFU-class issue interval of k. Four
 /// warps of independent SFU ops, sectioned, at k = 1, 2, 4: every op
 /// retires, no two SFU issues closer than k (the bench's check), and the
@@ -8805,6 +8868,7 @@ int main(int argc, char **argv) {
   testDemoteRefused();
   testDiscardTail();
   testRedirectAfterNotice();
+  testKillNoticeFirst();
   testSfuInterval();
   testParkedLayout();
   testFinalExit();
