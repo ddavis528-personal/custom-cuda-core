@@ -68,6 +68,13 @@ module fv_div #(
   logic                 dinv;
   logic [WW-1:0]        dinw;
   logic [NW-1:0]        dinh;
+  // The kill epoch as RAU sends it: a count of the kill_valids before this
+  // cycle. Ungated, every kill_valid lands on its own edge, so the epoch
+  // never differs from pca_div's copy and the late-kill path stays idle.
+  logic [1:0]           ep = 2'd0;
+  always_ff @(posedge clk) begin
+    ep <= ep + 2'(kv);
+  end
   pca_div dut (
     .pca_core_clk (clk),
     .rst_n        (rst_n),
@@ -77,13 +84,15 @@ module fv_div #(
     .cp_cp01h     (cp),
     .kv_cp00h     (kv),
     .km_cp01h     (km),
+    .ke_cp01h     (ep),
     .fcr_cp02h    (fcr),
     .rwe_cp02h    (rwe),
     .rwa_cp02h    (rwa),
     .rwd_cp02h    (rwd),
     .dinv_cp03h   (dinv),
     .dinw_cp03h   (dinw),
-    .dinh_cp03h   (dinh)
+    .dinh_cp03h   (dinh),
+    .dbz_cp03h    ()
   );
 
   // ---- The shadow -----------------------------------------------------------
