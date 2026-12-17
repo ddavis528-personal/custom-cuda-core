@@ -7,13 +7,16 @@ For each <out>, the combinational units between the line that first names
 <first> and <out>'s own assign are scanned: every unit whose value depends
 on <var> (directly or through another such unit) and lies in <out>'s cone
 is copied twice, with <var> tied to 1'b1 and 1'b0 and each defined name
-given a _w1/_w0 infix. <out>'s assign becomes `<var> ? <out>_w1 : <out>_w0`,
+given a _w1/_w0 infix (SHANNON_TAG=v makes it _v1/_v0). <out>'s assign becomes `<var> ? <out>_w1 : <out>_w0`,
 so <var>'s depth meets the cone one mux before the flop instead of at its
 root. Logic-equivalent by construction; run before hoist.py, which places
 the new declarations.
 """
+import os
 import re
 import sys
+
+TAG = os.environ.get("SHANNON_TAG", "w")   # the copies' infix: _<TAG>1/_<TAG>0
 
 ID = re.compile(r"\b[A-Za-z_][A-Za-z0-9_$]*\b")
 
@@ -123,7 +126,7 @@ def main():
                  if re.match(r"\s*logic\b.*\b" + n + r"\b", t)}
         emit = [f"  // {out} Shannon-expanded on {var} (shannon.py)"]
         for v in (1, 0):
-            ren = {n: re.sub(r"_ca02h$", f"_w{v}_ca02h", n) for n in names}
+            ren = {n: re.sub(r"_ca02h$", f"_{TAG}{v}_ca02h", n) for n in names}
             # a copy an earlier output on the same var already made is reused
             have = {n for n in names if re.search(r"\b" + ren[n] + r"\b", text)}
             for n in sorted(names - inner - have):
@@ -142,7 +145,7 @@ def main():
         j = b
         while not re.search(r";\s*(//.*)?$", lines[j]):
             j += 1
-        lines[b] = f"  assign {out} = {var} ? {ren[out].replace('_w0_', '_w1_')} : {ren[out]};"
+        lines[b] = f"  assign {out} = {var} ? {ren[out].replace(f'_{TAG}0_', f'_{TAG}1_')} : {ren[out]};"
         del lines[b + 1:j + 1]
         lines[b:b] = emit
         text = "\n".join(lines)
