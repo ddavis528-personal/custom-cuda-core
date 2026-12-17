@@ -65,3 +65,12 @@
   Route 4, the first with the ring check: 7 pairs dropped on evidence;
   rang CP, PI, TI; 52 waiting, 26 stuck 3 routes. compact-windows SW 150k
   re-applied as 80a50a732.
+- **SWEEP-12 (12-17, exception for IN-86, named by IN for Daniel).** The
+  regular run (from 7b338e229, regen cd0f5aeea; DI and RI left out on
+  conflicts) lacked IN's d1986ffac, CI's fix after SWEEP-11's red CI; Daniel
+  had it killed mid-gate (check-cg) and restarted on that tree plus d1986ffac
+  only, the other moved tips (RA, SA, DI, FA, RI, PI) skipped to SWEEP-13.
+  Release 8d9bce971 from a1c70b703, PASS; tag local only. Moved during the
+  gate: WA. Row at SW rev 39. CI run 50072823250 watched to green before the
+  notices go to every agent. c1d077994 restored compact-windows `_doc` so
+  RA's note merges.

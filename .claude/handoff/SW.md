@@ -11,6 +11,7 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 
 - Push only through `tools/daily-sweep.sh`; never ungated, never force, no PR, no branch deletes.
 - Never resolve a conflict in others' work; a tool bug is a row to IN.
+- A sweep is complete only when CI's run on `release` is green and its synth-cache asset is published; a red CI run is triaged at once (Daniel, 12-17; SW/procedure.md step 3).
 - A red gate: `gate-triage`, then `--skip=<branch>` plus an SW-n row. Two design reds in a day: release nothing, tell Daniel.
 - Pre-check lint and pca_stats on the fetched tips right before launching (SW/procedure.md step 8).
 - One heavy job per container; never commit on the branch while a sweep's gate runs.
@@ -21,7 +22,11 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 
 ## Runs in flight
 
-(none recorded; update when a sweep is launched)
+- CI run 50072823250 on release 8d9bce9711fa84f07ab7ba3b5bc775aa3644762a
+  (SWEEP-12), started 14:13 UTC 12-17; watch until green with the asset
+  `synth-cache-8d9bce9711fa84f07ab7ba3b5bc775aa3644762a.tgz`. Then notify
+  every agent (exception sweep; SA and FA ids in SW/sessions.md), tell IN
+  that IN-86 is done, and run route 5.
 
 ## Open work
 
@@ -34,10 +39,12 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 - Daily task `trig_01Bvs9snaTufH7eTeS1PJdEu`, 01:13 Pacific. Bookmarks in
   `/home/user/sw-register-bookmarks.json` (under `revs`); route state in
   `/home/user/sw-route.json`.
-- **Last: SWEEP-11** (regular, 12-16): release 1cad6fe9c from aa073be25.
-  Left out on conflicts: MI (rtl/v95-ratchet.json), DI (rtl/cg-waivers.json),
-  RI (rcu RTL/model, v95-ratchet); each merges origin/release. Pushed
-  during the gate, for SWEEP-12: TI, IN, OI, PI, MA, DI.
+- **Last: SWEEP-12** (exception for IN-86, 12-17): release 8d9bce971 from
+  a1c70b703, carrying IN's d1986ffac (CI's ccache_size fix). The first
+  attempt was killed at Daniel's request and restarted with the fix. Left
+  out on conflicts: DI, RI. Skipped to SWEEP-13: RA, SA, DI, FA, RI, PI
+  tips pushed after the first fetch; WA moved during the gate. SWEEP-11's
+  CI was red, so its cache never published.
 - Stuck 3+ routes (no action from SW; the owners have the rows): mostly
   rows needing TI (DI-197/200/206/224, IN-43, MI-193, OI-372), PI, WA, WI;
   see the route's `stuck:` lines.

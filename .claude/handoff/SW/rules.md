@@ -21,6 +21,13 @@
 - Commits end with the Co-Authored-By and Claude-Session lines of your
   session's attribution reminder. No model ids in commits or rows.
 - No dates on rows or tasks (Daniel, 2026-11-16).
+- **A sweep is complete only when GitHub CI's release run is green
+  (Daniel, 2026-12-17).** After the push, watch CI's run on `release` for
+  the release commit until it is green and `synth-cache-<full sha>.tgz` is
+  on the `synth-cache` GitHub release: the agents' scoped gates seed from
+  that cache. A red or cancelled run, or a green one with no asset, is
+  triaged at once (gate-triage on the run's log; a row to the owner, IN for
+  tools). SWEEP-11's CI went red (IN-86) and published no cache.
 - After a usage-limit outage, run your next scheduled sweep as normal; do
   not run extra catch-up sweeps. If IN's tab holds a fallback claim newer
   than your last SWEEP-n, do not start: wait for IN's result
