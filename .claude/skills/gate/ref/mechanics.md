@@ -32,6 +32,11 @@ from ever running side by side, every other section keeping `CCV_JOBS`
 (SW-7; Daniel, for sweeps: serialize the jobs with a history of memory or
 disk trouble); `tools/gate-apart.py` checks the gate's own spans after its
 pool and fails it if two overlapped.
+A heavy unit is a large one under the unit size cap (Daniel, 2026-12-16;
+`docs/rtl-coding-style.md`, Unit size): no unit is over 300,000 cells but
+those on `rtl/size-ratchet.json` (Daniel, 2026-12-17: miu_rec_80, measured
+alone as before), and both checks stop at any other before its harness or
+mapping, so it cannot take the container's memory while it fails.
 Both queue their heavy units first, then the rest slowest first by the last
 clean gate's unit times (DA, 2026-11-03), a record in
 `$CCV_LOGDIR/unit-times/` that only a clean gate writes.
@@ -164,3 +169,14 @@ below as the disk's first" when it ran out. `disk-preflight.py --selftest`
 only, compiler kept), the report, gate-summary's line and the four entry
 points' wiring, each against a mutant that fails it.
 
+
+A hang after the disk ran out held one gate for three hours (2026-12-16):
+check-cg's selftest fixture bench waited on a futex, with nothing to end
+it. So every check-cg simulation (a bench scenario, a harness replay, the
+selftest fixture bench) runs under a wall-clock limit, `CCV_CG_SIM_LIMIT`
+(1800 s by default), through `tools/rss-run.py --limit`: the command runs in
+its own session; past the limit its whole group gets SIGTERM, then SIGKILL
+5 s later, and it exits 124 with `still running after S s: killed`. A hang
+is a failure with a name, not a stuck gate. check-cg's selftest holds it
+(a command that ignores SIGTERM is ended within 20 s; one inside its limit
+finishes), and fails if rss-run ignores the limit or check-cg passes none.

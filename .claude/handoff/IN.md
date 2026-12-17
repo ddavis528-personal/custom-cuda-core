@@ -78,29 +78,121 @@ state and TI's handover list: search it, don't read it whole).
   and map -r only on a finding saves 19% of map -r (miu_rec_80 alone 955
   s). ooe_rs flipped (this tree map 26.2, map -r 28.4; OI's 29.0/24.0).
   Recommended keeping both; Daniel decides.
-- OI-385 + MI-201 + cecmiter: full gate-push on in-formal f486dd433, job
-  log /root/ccv-logs/job-gate-push-20261216-022202-23209.log. It carries
-  OI-385's NGD-1 = min(map, map -r) (8ac3c9bbc, d57aac3c4; IN-63, OI
-  rung), MI's 11 commits, the cecmiter fix (65130b94b: ABC runs in each
-  proof's dir in test/pca/run-formal.sh, ignored anywhere; Daniel asked,
-  2026-12-16) and MI-201 (7ba489915: cg_obs added by a child, check-cg
-  2.65 GB not 5.7; bb94f6ca2: verilate, then make, so verilator_bin's 8 GB
-  never sits under clang++). miu_rec_80 alone: 1011 s, peak 10.7 GB of
-  the 14.3 GB cgroup (was OOM-killed alone at 0f57b5315). Selftest 337
-  controls pass; mutants (no port, no make) fail. On PASS: ff
-  custom-cuda-core; ring MI (IN-64 promised; MI-202 urgent); IN row FYI
-  to PI about its run-formal.sh (no ring); tell Daniel.
-- Disk preflight (Daniel, 2026-12-16, after a gate started at 6.9 GB
-  free; I cleared in-meas, in-slang and in-dilegacy build/, 21 GB):
-  39d71b1e0 in in-handoff, after the handoff commit cf9eeae46. Not yet
-  in in-formal. tools/disk-preflight.py check/watch/report/record, wired
-  before the detach in verify.sh, gate-push, daily-sweep, make-release;
-  OUT OF DISK under the result; gate-summary shows it; records in
-  $CCV_LOGDIR/disk-use.jsonl. Selftest 26 claims, 10 mutants caught,
-  check-sweep passes, a one-section verify ran it end to end. Scope ALL.
-  Next, once the gate above ends: merge in-handoff into in-formal,
-  gate-push; on PASS an IN row FYI to all (SW named, no ring), tell
-  Daniel.
+- PUSHED a6f932531 (SCOPED PASS 34/34; cg 3523 s): OI-385 NGD-1 =
+  min(map, map -r), MI's 11, cecmiter (65130b94b), MI-201 (7ba489915,
+  bb94f6ca2), the disk preflight (39d71b1e0). First disk record: scoped
+  11.2 GB used, low point 29.5 GB, so the scoped need is now 14.4 GB.
+  custom-cuda-core ff'd. Rows IN-65 (MI, rung), IN-66 (FYI PI), IN-67
+  (FYI all, disk preflight), rev 53. The earlier f486dd433 gate was lost
+  to a full disk (logs in /root/ccv-logs/verify-f486dd433-20261216-0222.d).
+- IN PROGRESS (in-handoff, uncommitted until its selftest passes): a
+  wall-clock limit on check-cg's sims. rss-run.py --limit S (own session;
+  SIGTERM the group, SIGKILL 5 s later, exit 124, named); check-cg run(...,
+  limit=SIM_LIMIT) on bench scenarios, harness replays and the selftest
+  fixture bench; CCV_CG_SIM_LIMIT default 1800 s; selftest claim (a
+  TERM-ignoring sleep, limit 1 s: 124 in under 20 s; one inside its limit
+  finishes). Then a mutant (rss-run ignores --limit) must fail it. Push
+  with 46a2fe8cc (scope map gaps) in one gate (scope ALL).
+- UNIT SIZE CAP (Daniel, 2026-12-16: 300k cells a unit, warned past 240k,
+  no allowance for miu_rec_80). Built and committed f4f056062 on in-handoff
+  (on top of 6a6a7ba0a; backup gate-scratch/IN-cap): cg.net_cells (byte
+  count, 1.2 s on miu_rec_80's 687 MB netlist), size_fail/size_lines,
+  check-cg fails unmeasured before parsing, check-ngd raises before
+  mapping; docs rtl-coding-style (Unit size), rules-brief, CLAUDE.md,
+  mechanics. Selftests pass (cg 339, ngd 255); mutants caught (no cap, a
+  miscount, a warning at the line, ngd no cap). HOLD THE PUSH until MI's
+  miu_rec split is in a SWEEP source: miu_rec_80 (1,232,225 cells) is in
+  release and would fail every gate that synthesises it. Daniel
+  (2026-12-16): DON'T WAIT FOR A SWEEP. As soon as MI's split is pushed
+  through its gate (MI rings IN per IN-73, rev 59), merge MI's branch
+  (ccr-58815650-0ch1hh) and newest SWEEP source, drop heavy-units'
+  miu_rec_80 (list a new unit only if over light_rss_max_mib), confirm
+  no unit is over 300k, then gate-push (cg+ngd sections).
+  IN-70 (rev 56) records it; OI rung (ooe_rs 296,807, ooe_decq 285,640).
+- REPLAY TRIAL (Daniel 2026-12-16: "build the replay switch and run the
+  trial"). Committed 0e27880d1 on in-handoff (unpushed, on top of the cap):
+  check-ngd CCV_NGD_REPLAY=report, a third map constrained to the budgets
+  (cut at flops, read_blif -n, relatch; ports relaxed only where they
+  stick out past map -r's ff critical, to its slack; FO4 timer judges
+  every pass; each start's own term is its ABC arrival, each endpoint's
+  remaining term comes off its required, monotone, up to 6 passes;
+  CCV_NGD_REPLAY_SRC=0 drops the start terms). Report-only: per-unit
+  "replay (trial)" line + build/ngd/replay/<unit>.json. Selftest 265
+  controls, mutants caught. Samples: ooe_go 26.4 vs today 25.9 (NGD-2
+  worst +3.4 vs +8.1, area +17%); ooe_rs 25.7 vs 26.2 (447 D over vs 1012,
+  area +2%, ABC 276 s). FULL TRIAL DONE (in-replay deleted, in-formal back
+  on its branch). Results: scratchpad replay-trial-1/ (table.txt + json;
+  scratchpad may be cleared). Of 9 over 25: err fixed, dcu_bctl (94->6 D
+  over) and ooe_rs (1012->447) better; ooe_go, ooe_sched, rob_w x4 worse
+  (rob_w D over 7 -> 58..2219), rcu_r pushed over (24.8->25.6). Output-port
+  overages 49 -> 106. Area +0.9%, ABC +4918 s (+53% of unit time), max 517 s.
+  ccv_rcu/rcu_top: relatch error (0 of 83200 outputs), a cut bug. Cause:
+  requireds at 25-minus-last-pass-term give ABC more slack than today's own
+  target; term misses push filled paths over. Proposed to Daniel: cap each
+  required at today's unconstrained target (only stick-out ports change),
+  select passes by (ff, D over), fix the rcu cut; then rerun.
+  TRIAL 2 DONE (508133630; in-replay2 deleted; results scratchpad
+  replay-trial-2/). Cap did not help: over 25 now 10 (err fixed; pca_eng,
+  rcu_r pushed over), area +7.8%, ABC +4549 s, ports NGD-2 5->11, NGD-3
+  49->71. Passes trade bulk for worst (rob_w_3 2234 over at 28.66 -> 105 at
+  29.58); rcu_r/ooe_sched identical every pass: the term is structural and
+  requireds cannot move it (cap 17.2 on ooe_rs/rcu_r, term 8-9 NGD).
+  Recommended to Daniel: stop the requireds route; next is a fanout-aware
+  map (ABC buffering/SC flow) if he wants FO4 inside synthesis; asked
+  whether to drop 0e27880d1+508133630 from the cap push. Awaiting him.
+- IN-79 (rev 65, node .66578) Re PI-31: kill ports stay straight, check-ngd unchanged (agrees TI rev 820); PI rung.
+- IN-78 (rev 64, node .65415) Re MI-207/MA rev 574: no gate change; MI
+  writes "block": true + "ruling" waivers on miu_rec (DI-238 form); block
+  2% summed only once ccv_miu is assembled (gap stated; new check only on
+  a row). MI rung. Next on IN-73: MI's pushed commit -> cap push.
+- Pushed 8e9417995 (b49d6c9b3 PCA scope + WI-77 rtl-wip scope; SCOPED PASS
+  34/34). custom-cuda-core ff'd. IN-77 Re WI-77 (rev 63, node .64787), WI
+  rung; it tells TI to merge the branch, not gate-scratch/IN-pca.
+- PORT CONSTRAINTS (Daniel 2026-12-16, asked; answered, awaiting his go):
+  check-ngd's maps are unconstrained; map's area recovery relaxes every
+  path to the unit's critical delay (toy: an unrelated late path moved an
+  output 17.0 -> 26.0). genlib is in NGD, so budgets go straight in, but
+  only via `read_blif -n` (default read_blif drops .input_arrival). One
+  infeasible port relaxes everything again (ooe_go con map: area 88.8k ->
+  86.4k, ff 25.9 -> 27.8); fix = clamp required to max(budget, map -r's
+  arrival) (toy: held 20.3 vs 20). Offered: a switch + all-unit table,
+  no measurement change without Daniel. Scratch: pc/exp.py, t*.blif.
+- IN-74 (rev 60, node .61041) Re WI-72: NGD-1 already min(map, map -r)
+  since 8ac3c9bbc; WI's branch lacks it; no third map. WI rung.
+- IN-76 (rev 62, node .63459) Re TI-827/PI-30: IN-75's "land now" was
+  wrong (rtl_tops counts any rtl/**/ccv_pca). Scope change b49d6c9b3
+  (gate-scope PCA_RTL += top/svh/links, readers ccv_pca_w.sv and
+  check-sv-hosted.sh) is on in-formal and gate-scratch/IN-pca for TI's
+  landing push; it also rides IN's next gate-push. TI and PI rung.
+- MI-206 (rev 230, IN cc only): record split built (slices 232k/55k cells,
+  NGD within 25, no unit heavy), blocked on the module 2% CG allowance;
+  MA to rule d/e/f (MI recommends d, an RTL change). Push waits on that;
+  then drop miu_rec_80 from heavy-units and push the cap (IN-73).
+- MI-205 (rev 229, IN cc only): lane split measured (slice 234k cells,
+  rest 94k, peaks under 1.6 GB) but CG fails in slices; MI recommends a
+  record split (c); MA to rule. MI names the new units in its commit row.
+- Pushed 6a6a7ba0a (PI-29 cr_go_paths blackbox + SWEEP aa073be25 merge;
+  SCOPED PASS 34/34, cg 4021 s, ngd 3487 s); custom-cuda-core ff'd.
+  IN-71 Re PI-29 (PI rung, rev 57); IN-72 Re MI-203 (closed by the split,
+  no ring, rev 58). Bookmarks: IN 58, PI 68, MI 229.
+- IN-69 (rev 55, MA and MI rung): Daniel asks miu_rec_80 under 300k
+  cells a unit. MI-204 (FYI to IN, MA to rule): lane-group split, G=4,
+  ~190k a slice + ~140k miu_rec, no added cycle. MA ruled (MA rev 570):
+  lane split, G=4. IN owes: once MI measures the new units, replace
+  heavy-units.json's miu_rec_80 entry (list a unit only if its reading is
+  over light_rss_max_mib).
+  IN's part (Daniel): experiment on cutting Verilator's peak for large
+  netlists (task 36: -fno-gate/-fno-dfg/-O0, CXXRTL, coarse netlist; one at
+  a time, after the gate); if nothing helps, propose a per-unit gate-count
+  cap rule to Daniel (check-cg/check-ngd, ratchet, must-fail control).
+- Daily read 2026-12-16 (11:00): nothing for IN; SWEEP-10 still newest
+  (source fe58036b0, carried). IN-68 (Needs WA, AR: merge fe58036b0
+  before the next push; no-release two reports running; no ring, the
+  route rings). OI no-release and OA stale-release first seen today.
+  Map gaps fixed in 46a2fe8cc: check-top-pure.py top+links, gate-apart.py
+  iface, regen.sh, .github/, .gitignore, disk-preflight.py. Handoffs not
+  tiered three days after the README: RI 53.8 KB, MI 15.3, DI 14.5, TI
+  9.7, OI 5.7. session-home matches. Bookmarks to IN 54.
 - A stray file in a gate tree widens gate-scope to ALL (untracked counts):
   ABC's dprove in PI's test/pca/run-formal.sh leaves cecmiter.aig in the
   repo root; now ignored. Check `git status -uall` before a push.
