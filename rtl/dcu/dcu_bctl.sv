@@ -3085,7 +3085,10 @@ module dcu_bctl #(
   // dpd: the slot whose valid victim was picked last cycle (V), whose dirty
   // bit (vdr) lands now (V + 1); sd: a slot whose victim is dirty and not yet
   // read, from V + 2 (lag 2). Both, and vent (the head's entry, for the read's G + 1),
-  // share one gate, open from flops alone (CG-5) whenever one may change.
+  // share one gate, open from flops alone (CG-5) whenever one may change:
+  // dpd's on vt and while it is set; sd's clear is te's, on the head's slot,
+  // and te needs the bank free (bfg: !acc, flops alone) and no relook (tpf:
+  // !xv), so a waiting sd opens the gate only then (vent is read at te + 1).
   logic [NFW-1:0] sdn_cc04h;
   logic [WEB-1:0] vent_q_cc04h;
   logic           ewt_q_cc04h;
@@ -3096,7 +3099,9 @@ module dcu_bctl #(
   end
   assign sdn_cc04h = (sd_q_cc04h | (dpd_q_cc04h & dsl_cc04h)) & ~(che_cc04h & {NFW{te_cc04h}});
   `CCV_ASSERT(bctl_ev_dpd_nogrant, !(|(ch_cc04h & dpd_q_cc04h)))
-  assign ev_en_cc04h = rst_r01h || vt_q_cc04h || |dpd_q_cc04h || |sd_q_cc04h;
+  assign ev_en_cc04h = rst_r01h || vt_q_cc04h || |dpd_q_cc04h ||
+                       (|(sd_q_cc04h & hp_q_cc04h & sv_q_cc04h) && !xv_q_cc04h && !acc_cc04h);
+  `CCV_ASSERT(bctl_ev_en_te, !te_cc04h || ev_en_cc04h)
   always_ff @(posedge dcu_core_clk) begin
     if (ev_en_cc04h) begin
       dpd_q_cc04h  <= rst_r01h ? '0 : vtn_cc04h & {NFW{hv_cc04h && vvl_cc04h}};
@@ -3305,7 +3310,7 @@ module dcu_bctl #(
                      |(sn_cc04h & ~hp_q_cc04h & (mwq_q_cc04h ^ {NFW{mwn_q_cc04h}}));
 `endif
   always_ff @(posedge dcu_core_clk)
-    wfh_q_cc04h <= !rst_r01h && !tf_cc04h && !gfa_q_cc04h &&
+    wfh_q_cc04h <= !rst_r01h && !tfw_cc04h && !gfa_q_cc04h &&
                    (wfg_en_cc04h || (wfh_q_cc04h && !wfx_cc04h));
   assign wfg_en_cc04h = wf_en_cc04h && !(wfh_q_cc04h && !wfx_cc04h);
   // Whether the head's fold-table write would change its entry, a cycle
