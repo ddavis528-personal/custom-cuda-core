@@ -2625,6 +2625,17 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   structural, for kernels without waits. The price for waiting kernels,
   and a re-price of the 128, come from OI's model run over the snapshot's
   wait kernels once IS gives the opcodes and deadline form.
+- **Later (AR 522, 529; TI-802, 804; IS O-97, 2026-12-15 to 12-17):** the
+  wait is relative, not an absolute deadline: ISA O-97 gives `nanowait`
+  (Format E 00101) a count in rs, and SYU sends ccv_syu_cru_wait
+  {context id, relative count; 0 cancels}, to which CRU adds its own
+  counter. The wakes are not channels but broadcast sidebands,
+  `cru_twake_*` (and PF-64's `dcu_mwake_*`), heard by both SYU and RAU.
+  `nanowait` with rs = 0 sends nothing to CRU; SYU answers it at once by
+  the wait's usual route, since FET parks a wait at fetch and cannot see
+  rs (FA-1 (3), AR 529). bar_kind is 3 bits (4 nanowait, 5 mwait);
+  CCV_W_WAIT_COUNT 32. The SYU tab (rev 15) holds the current text; the
+  Settled bullet above stands where this does not replace it.
 
 ### PF-64 A monitored wait (MWAIT style)
 
@@ -2672,6 +2683,14 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   ccv_dcu_rau_mwake to RAU for a demoted warp. No disarm channel (MA 554).
   MWAIT may carry PF-63's deadline. Open: IS's two opcodes and the arming
   load.
+- **Later (AR 522; TI-802, 804; IS O-97, 2026-12-15):** the arm is not a
+  load: `monitor` (Format E 00110) is its own op, carrying the ARM op
+  attribute to DCU, and `mwait` (00111) takes a relative bound in rs; with
+  rs = 0 SYU sends CCV_MWAIT_BOUND (65,536, preliminary) to CRU, so no
+  mwait sleeps forever. The wake is the broadcast sideband `dcu_mwake_*`,
+  heard by SYU and RAU, not two channels; the first of a twake or an
+  mwake releases. Open: what an mwait with nothing armed does, since no
+  channel tells SYU what DCU has armed (SA's, docs/syu-arch.md).
 
 ### PF-65 A cycle counter (`%clock`, `%globaltimer`)
 
