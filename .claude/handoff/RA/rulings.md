@@ -20,3 +20,8 @@ Moved word for word from RA.md on 2026-12-15 (IN-35).
    must be implementable from the spec alone. So: every stage, every
    register (name, width, enable), every mux select source, every channel
    field's cycle, every op's per-cycle behaviour, every FSM/counter.
+
+- Daniel, on RA 218 (RA 226): "The two timing targets are good starting
+  points, but they should be verified as we fully define the lane
+  micro-architecture." And: "LI should not start until the spec reaches a
+  level of detail that cleanly enables work on the cycle accurate simulator".

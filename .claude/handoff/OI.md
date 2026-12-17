@@ -5,6 +5,54 @@ Trimmed 12-12 (Sat). The old 168 kB file is in git history (last commit touching
 S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
 
 ## Now (most urgent first)
+-7a. TI-808 SPLIT: oi-ti808 (wt-ti808, cc39b937e) went red on 3 oa655-merge findings, not TI-808: ooe_rs NGD-1 29.04
+   (IN's 8ac3c9bbc/d57aac3c4 are NOT on origin yet: IN-63 says 'from IN's push now gating'; my watcher false-fired),
+   ooe_rs CG-3 ps_en 48% medium, rcu_ls stream_at300 diverges at 1391 (+ RI-87 ue rows 0), both from oi-ti786 (ad223e111
+   red the same; oi-ti786a cd2ed3a3d passed). Also sdep_cq03h ooe_sched NGD-3 'now meets the rule' (remove on that push).
+   TI-808 alone: wt-ti808b branch oi-ti808b = origin tip 2491b2f74 + TI's doowtf (0627f82d5) + eddfbe689 + f29e8aff5
+   (control count 105). check-ooe-unit PASS. Gate-push job /root/ccv-logs/job-gate-push-20261216-055210-10413.log.
+   oi-ti808b gate (verify-f29e8aff5-20261216-0552) red ONLY on TI's SYU stub failing bar_kind 4/5 (wait kernel).
+   Patch committed separately on oi-ti808b (drop it if TI lands its own). OI-388 (rev 584, TI rung): may OI carry it?
+   On TI's yes: gate-push oi-ti808b, then answer TI-808/TI-820 in the OI tab. Next OI id OI-389, tab rev 584.
+   rcu_ls on oi-ti786 (for RI later): stream_at300 RTL sends warp 3's demotion row where model sends warp 1 (cycle 1391);
+   RI-87 ue test: stream under RAU model now demotes nothing (demote=0), so no ue row. Both from oa655 timing.
+   Repro of rcu_ls on wt-ti808: bg-run rlsw ($S/rls.sh, logs $S/rls-*.log).
+-7. TI-808 (DA: "Go ahead"): wt $S/wt-ti808, branch oi-ti808 = oi-ti786 (814b4eb68) + TI's ccr-183cc441-doowtf
+   merge (3753c77db, clean) + cccb2206b: model serial 6/7 -> bar_kind 4/5 (phase_mask = done aux), wait bit,
+   WAIT trigger (demote_wait, stalled+waiting), testWaitReport + controls wait-count-zero/wait-bit-stuck
+   (check-ooe-unit 106 controls, PASS). RTL ties syu_bar to 0, so nothing in RTL yet. OI-386 (rev 582, notified
+   TI, RI): ops.json rows 147/149 -> serial 6/7, exec_rcu, nsrc 1 (rs); RCU aux = lowest executing lane's rs.
+   Push oi-ti808 (it carries task 34's oi-ti786) once OI-385 settles; then answer TI-808 in the OI tab.
+   OI-385 ACCEPTED (IN-63, DA): NGD-1 = min(map, map -r); 8ac3c9bbc + d57aac3c4 on IN's ccr-3b6f25a5-rzr9cy,
+   gating. d57aac3c4 merged (112db0705); scoped gate-push running, job log
+   /root/ccv-logs/job-gate-push-20261216-015536-1019.log (gate-wait it; exit 4 -> CCV_RESUME=1).
+   First run died: disk full (freed 35G of stale worktree builds); relaunched.
+   Drop any ratchet entry the gate says 'now meets the rule'.
+   TI-815 (re:OI-386) and RI 151 accepted: TI's side bd9398132 on gate-scratch/TI-wait, gated with RI's. OI-387 (rev 583,
+   notified RI, TI; TI-agreed, 9b4cf500f): guarded wait done carries branch_mask = issue&guard; test covers it.
+-6. oa655 MERGE FIXES (task 34), wt-ti786 branch oi-ti786 (unpushed), tip 115213339. Batch logs
+   /root/ccv-logs/mrg{q,r,s}*.log ($S/mrg?.sh). mrgs measuring 115213339 (ren2/rename/rs builds kept).
+   Done: rs sqc class split registered with sqd (CG-2 8.3 cleared); ren2 kept gmo (NGD-7 gone); ren2 imm
+   lane part (kinds 1-5: q, swic, sctaid, CID/swarp, PRV) moved to stage 3 from registered lik/lq/lwi/lct/lwa,
+   fill part (DEC imm, link pc, sel bits) picked per candidate (fil); fill budget 14.5 all four json (decq
+   measures 14.3, not 12.1); ren2 gname/gold/src arrivals 9.5 (rename passed at 9.5 in mrgr).
+   f2041a96f: ren2 imm wholly at stage 3; mrgt: ren2 fill 11.6 (needs 10.5) only via mrg -> ppold
+   (fix: ppold raw in e_m, masked by merge_en at stage 3 and in e_r). rs NGD-1 is map area-recovery
+   spread (26.6-30.6, no-fanout 22.6 always; pick alone 16.7; map -r 24.0): OI-385 to IN (notified),
+   NGD-1 from map -r when take_map_r holds; else DA cap rise ~31. rob_w within caps.
+   DA APPROVED (in chat): CG-3 waiver for rename ur_en_cq04h[1] (target ur_g_cq05h, enable ur_en_cq04h[1],
+   floors medium 95 high 72, measured 97/74.9). d9b1fbd53 ren2 ppold fix + link_pc_held on rq_r; mrgu rtl PASS; d8edfdb90 fl_pold keep + waiver, mrgv: ren2 ngd clean. Only rs NGD-1 (OI-385) blocks the push.
+   Old: rs NGD-1 29.0 > cap 27.05 in mrgr (trace build/ngd/u_ooe_rs, $S/trace_in.py / trace_end.py);
+   rename CG: ur_en[1] 74.9% high with allowance full (CG-1s 35 + fq 9 = 44 of 46.6; pxn waived): tried
+   "frees only under nonzero unmet" -> rename_scarce FAIL (unmet differs), REVERTED. Ideas: share one gate
+   for two slots' ur (hold mux), or cut CG-1 flops (ur_fg/ur_fp split back to ur_f saves 4).
+   Then run-rtl, cg; rcu_ls stream_at300 (RI-87) still unexamined; then gate-push scoped (IN-18).
+-5. Split push retry: first gate on cd2ed3a3d red only on ooe_go NGD-3 run_cq01h now meeting the rule;
+   entry removed (2491b2f74). gate-push job-gate-push-20261215-104649-13236. On green: send $S/oi383.json
+   (already updated: sched caps settled by OA 667/IN 18eb991e5, TI-808 answered as item (8)).
+-3.5 TI-808 (PF-63/64/65 part A, TI 2d8d7acc1 on ccr-183cc441-doowtf): OOE side is OI's: ccv_ooe_syu_bar
+   bar_kind 3 bits (4 nanowait w/ wait_count overlay, 5 mwait w/ mwait_bound overlay), ccv_ooe_rau_status
+   gains waiting (last). Model + RTL, after the oa655 merge (priority: top, ratchet, then this).
 -4. SPLIT PUSH (the merged push went red): oi-ti786a (wt-ti786a) = ea87f65c5 (ti786 side: SWEEP-8, IN 0cc67f544,
    ooe_go caps 66e455fe2, step-back) + restore-rot hook moved to go_tb only (ooeTestRestoreRotHookedWith)
    + check-ooe-unit 103 controls (due-epoch-lost, pc-kept-lost-rst). Locally: ooe_unit, ooe_rtl, skel pass;
@@ -80,8 +128,8 @@ S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
    Merged-tree numbers came from $S/wt-mb (oi-merged-b = pf55 + SWEEP-7 + oa640 + rau fix).
 5. Then pieces (f), (i), (h), (j), (l), (m), (k), (e); then the ratchet.
 6. OI-354 remaining; OA 640/641 BLOCKED on atomics in OOE RTL as a whole.
-   Bookmarks: OA 663, IN 37, TI 784, AR 513, MA 550, DA 144, RA 214, MI 221, DI 271, WA 167, OI 576, WI 117, RI 143, SW 26, PI 50.
-   Next OI id OI-382. OI tab rev 577.
+   Bookmarks: OA 668, IN 45, TI 799, AR 513, MA 551, DA 144, RA 214, MI 221, DI 271, WA 167, OI 579, WI 117, RI 143, SW 31, PI 50.
+   Next OI id OI-388 (OI-383 drafted in $S/oi383.json, send after the split push). OI tab rev 583.
 8. OA 652 = OI-371 option (b), BUILT in $S/wt-ti786 (oi-ti786): 0ff3c04c2 + b894516dd + b24b4c9b9.
    Model: restore branch steps rr_rename_ back when share_reg_ nonzero (inject_no_rr_stepback control,
    settable by CCV_OOE_CONFIG); case testRestoreRotation (+control caught), also in go_tb's directed list.
@@ -104,39 +152,15 @@ S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
    (drained.pc_kept_restore, pc-kept-lost on it). Model-only; ride the next push.
 
 ## Working rules
-- User is DA (Daniel). Continue OOE RTL until blocked; ask only at key decisions. Long perf runs
-  -> RH (session_01QPk2jvfKM1V5rRfip8FC86). OA owns microarchitecture and budgets; DA waivers.
-  Approvals in force: interim waivers ooe_rob_w CG; interim NGD caps ooe_go (pl 27.3, ha 28.1).
-- PUSH (IN-18): commit in the worktree, then from it, output redirected, `< /dev/null`:
-  `CCV_JOBS=2 CCV_PUSH_BRANCHES=ccr-57eff422-5tdecg tools/gate-push.sh` (SCOPED; no --full).
-  Exit 5 -> `tools/gate-wait.sh <job log> 2>&1 | tail -6` run_in_background, timeout 7200000;
-  "waiting" -> rerun; exit 4 -> relaunch with CCV_RESUME=1; red -> gate-summary.py / gate-triage.
-  Never regen + bare verify.sh; never verify.sh --changed by hand; never push manually or red;
-  no PRs. gate-push refuses unless the branch carries one of the last 2 releases' source trees.
-  `git merge origin/release` is refused (unrelated histories): never merge release.
-- One gate or heavy job (check-ngd, check-cg, depth.sh) at a time; light benches beside it OK,
-  never two runs sharing a build dir. Never edit a worktree a gate/bg-run reads.
-  bg-run: `cd /home/user/custom-cuda-core && tools/bg-run.sh <name> <script> < /dev/null`
-  (chmod +x; log /root/ccv-logs/<name>.log ends CCV-JOB-EXIT n). Waits: timeout 110 bash -c
-  'until grep -q X log; do sleep 5; done' in a for loop. Never pgrep/pkill -f; never TaskStop
-  bg-run or gate-wait.
-- NGD tracing: $S/ngdpath.py <build/ngd/u_<unit>/map.blif> rr | in:<port>; DETAIL='<flop>' per
-  gate; units kept with CCV_KEEP_UNIT_BUILD=1 (scripts $S/ngdp.sh family). A kept copy register
-  with the same D and reset is merged back: invert it or change its reset.
-- Ownership: TI schema/params/rtl/top/common/clk/macro, generators, check-kernel/skel/sv-hosted;
-  IN rest of tools/ (verify, check-cg/ngd, heavy-units, lint, gate tools); OI sim/ooe, rtl/ooe,
-  test/ooe. Schema change = TI row; gate request = IN row. ccv_ooe.tp.txt only shrinks. Ratchets
-  and caps only fall. Never weaken a negative control.
-- Handoff: edit only this mirror (custom-cuda-core), cp to a worktree to commit; never commit in
-  /home/user/custom-cuda-core. No dates on rows or handoff items. Commits end with
-  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com> and the Claude-Session line; no model
-  ids pushed. Run `python3 tools/lint-rtl.py -q` before any gate-push.
-- Register: write only the OI tab: cells json [title, Re, summary ending "Needs: X", details] ->
-  `python3 $S/row.py f.json > payload.json` -> mcp__Claude_Docs__update ref node 384bc26c-cef6,
-  container project JApHYjaUESeq8tsGMGXMU5, engine prose. Notice via notice.py compose, send_message
-  priority later, only for an ask. OA session_01TbX2MyX6quhjarDR7J2bMR (tab 4c6a3151-83eb).
+The full list is in .claude/handoff/OI/working-rules.md: read it after every compaction. One line each:
+IN-18 gate-push only (scoped, CCV_JOBS=2, gate-wait in background); never push by hand or red; one heavy
+job at a time; never edit a worktree a job reads; commit only in a worktree, never in /home/user/custom-cuda-core.
 
-## Daily sweep (scheduled task trig_01RHTzEomNoTP7mgfQxaNkmm)
+## Index (tier 2 and 3)
+- OI/working-rules.md: every working rule with its reason. Read after compaction.
+- OI/history.md: the 166.7 kB pre-trim page (64475b28a) word for word; grep it when something old is asked.
+
+## Daily sweep (none: trig_01RHTzEomNoTP7mgfQxaNkmm deleted on Daniel's approval, IN-38; notices and the route carry OI)
 Read tabs since bookmarks (register-reader), answer OI Needs, merge the newest SWEEP-n source,
 gate-push + gate-wait; `python3 tools/setup-session-home.py --check`; pings Friday, pong check
 Saturday. 12-12 (Sat): Friday's 15 pongs all checked ok. Sweep 12-12 done: no SWEEP-8; settings check ok;

@@ -33,14 +33,38 @@ Branch `ccr-564baaef-1wyjsz` in both repos. AR's seed is in git history
 
 ## Bookmarks (tab revs read)
 See the last lines of WA/history.md or the newest sweep line below.
-DA 145, AR 524, OA 663, IS 217,  OI 576, CP 169, RA 214, RI 153, MA 552, MI 221,
-DI 275, Conv 24, WA 198, WI 141, PI 74, SW 31, IN 37, TI 829, FA 2 (12-17). RAU tab 189, PCA tab 98.
-Last WA responses row m8yvbw8rqgz.465314 (rev 198, re:TI-840; append rows with insert side end on table m8yvbw8rqgz.877, as blocks); last opens row WA-38 = m8yvbw8rqgz.454443
+DA 145, AR 537, OA 663, IS 228,  OI 576, CP 169, RA 214, RI 153, MA 552, MI 221,
+DI 275, Conv 24, WA 205, WI 143, PI 74, SW 31, IN 37, TI 832, FA 40, SA 6 (12-17). RAU tab 189, PCA tab 98.
+Last WA responses row m8yvbw8rqgz.470641 (rev 204, re:TI-843; append rows with insert side end on table m8yvbw8rqgz.877, as blocks); last opens row WA-38 = m8yvbw8rqgz.454443
 (rev 181). SWEEP-8 source 86671343e merged (27211b579). Friday pings: next 12-18
 (notice.py ping, then check pongs).
 
 ## Open work, most urgent first
 00. Threads (12-16), waiting on others:
+   - re:SA-13 (SA 6, Needs —): SA confirms mixed warp: ready only when no lane waits at a barrier; timed-only gets no SYU
+     ready; op 2 drops timed/monitored lanes without cancel (CRU deadline, RAU lead stand), keeps armed/wake-pending. Fold.
+   - re:FA-18 (WA 205, Needs —): FA withdrew the timed mask (AR 545 (3): timed lanes re-run their wait from the PC); fet_pca_mig stays
+     808 bits. RAU needs only timed_only (TI-843) and the wake-pending latch. Fold into the RAU tab Waiting warps with SA-13/TI-843.
+   - TI-843 (WA 204, notice TI): agreed timed_only on fet_dec_instr/dec_ooe_uop/ooe_rau_status; RAU latches it
+     at demote (set: lead/mwake; clear: SYU ready), clears at restore/free/kill. TI lands with TI-840 batch;
+     WI builds latch + assertion/mutation; WA folds into RAU tab Waiting warps.
+   - FA-12 (WA 203, notice FA): (1) accepted: 32-bit per-lane timed mask in the migration payload (808->840,
+     still four 212-bit beats; FA-8 count stands); restored timed lanes re-run the wait. The payload goes to PCA,
+     so RAU needs a per-warp timed-only bit on the idle mark, latched at demote: FA raises the TI row. (2)(3) SA's.
+   - SA-13 (WA 202, notices SA, FA): accepted. Wait-kind demotion (idle-mark wait kind latched at demote) restores on
+     CRU lead or mwake alone; barrier lanes need SYU ready (mixed warp: SYU ready alone); PCA done + tier-1 slot
+     still; lead/mwake in flight latched as wake-pending. SA confirms mixed warp, FA the wait-kind bit to RAU.
+     WA folds into RAU tab Waiting warps.
+   - SA-5/SA-6 (WA 201, notices SA, AR): SA (SYU architect, session_01QPk2jvevmidPpWNa6941w1, tab ea4f0c49-fdb1,
+     not in roster; send by id). SA-5: RAU needs (a) two twake sidebands (lead to RAU only); AR rules CRU's
+     second compare, TI applies; never (c). SA-6 answered: restore order/cap, deadlock closed, op 0 at kill, no lost rel.
+   - AR-534/IS-29 (WA 200; WI-83 accepted, waits on TI param; FA 30: beats 5->4 if derived, consistent with WA 199): 16 MiB code image; RAU intake check on code_bounds VPN bits
+     [15:CCV_W_CODE_IMAGE-16] + first<=last, grid_evt error grid_cause 5, no admission cycle. TI param
+     (16 <= W <= PC_WINDOW), schema doc, kernel line error 5; WI model/RTL + assertion/mutation.
+     WA folds into RAU tab intake list (.99291) and grid_cause table.
+   - FA-8 (WA 199, notices TI/PI/FA): accepted five 212-bit beats on ccv_fet_pca_mig/ccv_pca_fet_mig, fixed
+     order + 3-bit beat index, one credit each; TI derived beat-count param (require <= MIGRATION_CYCLES) +
+     schema; PI: beats overlap the 17 rows, restore v2c <= 80, ack <= 28 over 1000 seeds, else names cost.
    - TI-840 (WA 198, notice sent): (c) resume_pc stays CCV_W_VA (RAU keeps no PC, AR 407; restore PC via
      ccv_pca_fet_mig pc_upper); asked TI to apply TI-691 (15) (resume_pc/pc_kept/arch_state_ready to sideband).
    - FA-3 (WA 197, notice sent): FA is the new FET architect (session_01QPk2jxMKvAaEL9GZtTCYRW, tab

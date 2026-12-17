@@ -88,8 +88,11 @@ LI's tab and roster entry when the LANE spec is at model depth, as RA's
   at 0 NGD (no-flop end enabled by `section_en`), executes A+3 to A+5,
   result valid at A+5, readable at A+7 = `CCV_LAT_LANE`; SFU readable at
   A+12. A masked lane never clocks its capture or datapath (Q-40 leads).
-- The lane-local bypass: ages 4-5 forwarded, the PRF from age 6; history 5
-  deep, an 8-entry compare of 10-bit equalities; the age field 2 bits.
+- The lane-local bypass: ages 4-5 forwarded, the PRF from age 6; the age
+  field 2 bits. The 5-deep {valid, row, pos} history and the 8-entry
+  compare of 10-bit equalities are RCU's tracker (stage I); the lane holds
+  only its two forwardable result ages and muxes on `operand_byp` (AR 540,
+  correcting this file's first text).
 - LANE is not a kill recipient: RCU's drain covers lane ops (RA-14,
   RA-23). One inbound wake, `CCV_WAKE_LAT` 4 ahead of valid. A credited CSR
   port from CRU (Q-47).
@@ -112,8 +115,9 @@ LI's tab and roster entry when the LANE spec is at model depth, as RA's
    three operands a lane.
 4. **Narrow and multi-op sections**: the stub never runs them; the model
    must, with coverage.
-5. **ECC on the lane's arrays**, if any (TI-483; AR's open SECDED choice
-   names a "LANE RF").
+5. **ECC**: none. The lane holds no register file or array: bypass history
+   is flops, the PRF slice is RCU's, and the SFU tables are constant logic
+   (AR 536, correcting this file's first text, which named a "LANE RF").
 6. **The tab's loose ends**: it still says `lane_rcu_res` is 40 bits and
    the SFU field waits on TI (the schema has 73); SFU write A+12 in one
    place, A+11 in two (RCU's spec: SW at A+11, readable A+12); LW at A+7
