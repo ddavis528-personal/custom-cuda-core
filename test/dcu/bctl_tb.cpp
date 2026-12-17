@@ -107,6 +107,7 @@ bool g_pos = false;   // --control park_old_stores (a label, against dcu_bctl_po
 bool g_khd0 = false;  // --control khd0 (a label, against dcu_bctl_khd0: khd tied to 0, the model unchanged)
 bool g_snh = false;   // --control store_nohold (a label, against dcu_bctl_snh: the RTL never holds a store read, the model unchanged)
 bool g_wcki = false;  // --control wckignored (a label, against dcu_bctl_wcki: wck tied to 0, the model unchanged)
+bool g_snp = false;   // --control store_nopin (a label, against dcu_bctl_snp: spin ignored, the model unchanged)
 bool g_nsdAim = false;   // --nsd: a fill leads on the set of a D2 hit that lost with the FIFO empty (no_nsd's reach)
 bool g_park = false;  // --park: drive dcu_park's re-read want and dcu_rarb's go (runs of its own, as --old)
 bool g_pgu = false;   // --control park_unheld (a label, against dcu_bctl_pgu: the want holds nothing, the model unchanged)
@@ -320,6 +321,13 @@ struct Bench {
   // answer to the set dcu_bctl checks comes a cycle on (park's flop).
   std::array<uint8_t, kSets> pinM{};
   std::array<std::array<uint64_t, 8>, kSets> pinAt{};   // when each pin was set
+  std::array<std::array<uint64_t, 8>, kSets> pinOn{};   // when each pin last went from clear to set
+  std::array<uint8_t, kSets> pinPrev{};
+  // The store read's pin check (MA rev 578 (4)): dcu_bctl's sck (the set ga
+  // holds next cycle), dcu_park's answer a cycle on (spin, a way mask),
+  // picked by ga's way.
+  uint8_t spinNext = 0, spinDrv = 0;
+  unsigned gaWayB = 0;
   uint8_t vpinNext = 0, vpinDrv = 0;
   int vpinSetNext = -1, vpinSetDrv = -1;   // the set each answer is for
   uint64_t predPick = ~uint64_t(0);   // the slot checked next cycle (named now: its pick)
@@ -389,6 +397,7 @@ struct Bench {
   // its line is pinned, so the bench never pins a write's own way at W
   // (bctl_wpin_store would fire).
   unsigned bhaN = 0, wckPrev = 0;
+  uint64_t bwGN = 0, bwGPrev = 0;   // the booked write's G
   bool bwPrev = false;
   DWord bmdN{}, bmdG{};
   Gen bg{0xb00c};
@@ -868,6 +877,13 @@ struct Bench {
         if ((pinM[st] >> w & 1) && c - pinAt[st][w] > kPinLife) pinM[st] &= uint8_t(~(1u << w));
     // The park's entry stays pinned from its want to past its access.
     if (c <= pkPinTill) pinM[pkSet] |= uint8_t(1u << pkWay), pinAt[pkSet][pkWay] = c;
+    for (unsigned st = 0; st < kSets; ++st)
+      if (uint8_t nw = uint8_t(pinM[st] & ~pinPrev[st]))
+        for (unsigned w = 0; w < kWays; ++w)
+          if (nw >> w & 1) pinOn[st][w] = c;
+    pinPrev = pinM;
+    dut->spin_cc04h = spinNext;
+    spinDrv = spinNext;
     dut->vpin_cc04h = vpinNext;
     vpinDrv = vpinNext, vpinSetDrv = vpinSetNext;
     // The write port's other user (part 4's invalidations; DI-45): in the
@@ -935,6 +951,7 @@ struct Bench {
         if (b.first + kGap - 1 == c) {
           bwN = true;
           bwaN = b.second;
+          bwGN = b.first;
           bmdN = randWord(bg);
           bmueN = rnd && bg.below(8) == 0;
         }
@@ -950,11 +967,16 @@ struct Bench {
         ++cov["wck_write"];
         if (wck != bwaN) fail("wck: got " + std::to_string(wck) + " want " + std::to_string(bwaN));
       }
-      // park's answer to last cycle's wck, never on the write's own way at W.
-      const bool wp = !bwPrev && (pinM[(wckPrev >> kWWY) & (kSets - 1)] >> (wckPrev & (kWays - 1)) & 1);
-      if (wp) ++cov["wpin_idle"];
+      // park's answer to last cycle's wck. On the write's own way at W only
+      // a pin its store read saw (set by G - 2, as its grant was decided at G - 1: spin held
+      // it, so only store-nopin's read meets one, MA rev 578 (4)); a later pin is
+      // masked (same-line order keeps one from coming).
+      const unsigned wst = (wckPrev >> kWWY) & (kSets - 1), wwy = wckPrev & (kWays - 1);
+      const bool wpm = pinM[wst] >> wwy & 1;
+      const bool wp = wpm && (!bwPrev || pinOn[wst][wwy] + 2 <= bwGPrev);
+      if (wp) ++cov[bwPrev ? "wpin_store" : "wpin_idle"];
       dut->wpin_cc04h = wp;
-      wckPrev = wck, bwPrev = bwN;
+      wckPrev = wck, bwPrev = bwN, bwGPrev = bwGN;
       dut->mue_cc04h = bmueN;
       for (unsigned w = 0; w < kDW; ++w) dut->bmd_cc04h[w] = bmdN[w];
     }
@@ -1179,8 +1201,11 @@ struct Bench {
     const bool lbB = lq2 && Q.empty();
     const bool wndB = hnB || lbB;
     const unsigned waSet = !Q.empty() ? Q.front().addr >> kWWY : l2.set;
+    const unsigned waWay = (!Q.empty() ? Q.front().addr : a2) & (kWays - 1);
+    const bool waReal = !Q.empty() || l2.valid;
     const bool hzNow = shB || wndB;
-    const bool skNow = bkNow && !oldNow && !pkWant && !hzNow;
+    const bool spNow = spinDrv >> gaWayB & 1;   // MA rev 578 (4): ga's line pinned
+    const bool skNow = bkNow && !oldNow && !pkWant && !hzNow && !spNow;
     const bool aged = !Q.empty() && !Q.front().stale && !npH && c - Q.front().d2 >= kAge - 2 &&
                       (!Q.front().st || skNow);
     const bool l2wait = (lq2 && l2.hit) || (wn2 && dst);
@@ -1194,7 +1219,7 @@ struct Bench {
     if (npH && !Q.front().stale) ++cov["np_head"];
     // A store waits for dcu_bord's bk.
     if (candOk && candE.st && !skNow)
-      candOk = false, ++cov[!bkNow ? "store_bk_wait" : oldNow ? "store_old_wait" : pkWant ? "store_park_wait" : "store_hold"];
+      candOk = false, ++cov[!bkNow ? "store_bk_wait" : oldNow ? "store_old_wait" : pkWant ? "store_park_wait" : hzNow ? "store_hold" : "store_pin_wait"];
     // The lead's same-set order (DI-189 (1)): behind every older store-like
     // lookup of its set (the FIFO, D2, D1, the read at G and G + 1, the
     // bookings).
@@ -1522,11 +1547,17 @@ struct Bench {
     {
       const bool busyB = G.k == GK::Wait || G.k == GK::RR || G.k == GK::Fix;
       const bool gaEnB = !busyB && wndB;
-      const unsigned shs = gaEnB ? waSet : gaSetB;
+      unsigned shs = gaEnB ? waSet : gaSetB;
+      // With no waiter (none queued, no D2 loser) the RTL's wa is a stale
+      // register, and what ga takes is a don't-care: the next waiter is
+      // written (wnd holds the store) before its set is checked. Followed.
+      if (gaEnB && !waReal) gaSetB = unsigned(dut->sck_set_cc04h), shs = gaSetB;
+      else chk("sck", dut->sck_set_cc04h, shs);
+      spinNext = pinM[shs & (kSets - 1)];
       const unsigned gs = unsigned(G.addr >> kWWY);
       shB = (gWR && shs == gs) || (prevWR && shs == prevWRset) || (prev2WR && shs == prev2WRset);
       hnB = (n.k == GK::Wait && !popped) || (relX4 && relX4At == c) || (wndB && busyB);
-      if (gaEnB) gaSetB = waSet;
+      if (gaEnB) gaSetB = shs, gaWayB = waWay;
       prev2WRset = prevWRset;
       prevWRset = gs;
     }
@@ -1886,7 +1917,7 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
                             "store_read", "store_wait", "store_bk_wait", "store_ack", "store_ack_beside_answer",
                             "lead_order_block", "pf_ask", "pf_check", "pf_check_held", "pf_check_wb", "pf_busy",
                             "pf_head_left", "pf_gone", "book_write", "book_ue", "dat_write_book",
-                            "reread_book_hold", "fill_held_waiter", "fill_held_handoff", "wck_write", "wpin_idle", "store_hold"})
+                            "reread_book_hold", "fill_held_waiter", "fill_held_handoff", "wck_write", "wpin_idle", "store_hold", "store_pin_wait"})
         if (!b.cov[k] && !(nostale && std::strncmp(k, "stale", 5) == 0) && !(nostale && std::strncmp(k, "relook", 6) == 0)) {
           std::fprintf(stderr, "bctl: coverage: %s never happened\n", k);
           ++b.fails;
@@ -1950,6 +1981,7 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
                     : g_wcki ? " control wckignored:"
                     : g_pgu ? " control park_unheld:"
                     : g_snh ? " control store_nohold:"
+                    : g_snp ? " control store_nopin:"
                     : g_pos ? " control park_old_stores:"
                              : ":";
   std::printf("bctl%s %s: %llu cycles, %u values checked, %u mismatches: %s\n", ctl,
@@ -1997,6 +2029,7 @@ int main(int argc, char **argv) {
       else if (!std::strcmp(argv[i + 1], "khd0")) g_khd0 = true;   // (against dcu_bctl_khd0: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "wckignored")) g_wcki = true;   // (against dcu_bctl_wcki: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "park_unheld")) g_pgu = true;   // (against dcu_bctl_pgu, with --park: the model unchanged)
+      else if (!std::strcmp(argv[i + 1], "store_nopin")) g_snp = true;   // (against dcu_bctl_snp: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "store_nohold")) g_snh = true;   // (against dcu_bctl_snh: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "fixnokill")) g_fnk = true;   // (against dcu_bctl_fnk: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "victim_hit_parks")) g_vhp = true;   // (against dcu_bctl_vhp)      // (against dcu_bctl_wds: the model unchanged)

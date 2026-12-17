@@ -328,6 +328,12 @@ control dcu_bctl_wcki wckignored
 # assertions off the bench's value model (which holds) catches it.
 asserts store_nohold dcu_bctl_snh bctl_store_hold --seed 1
 control dcu_bctl_snh store_nohold --seed 1 +ccv_assert_off=1
+# The store read's pin check (MA rev 578 (4)): a store read granted while
+# dcu_park pins its own line (spin ignored) meets the pin at its write, W.
+# bctl_wpin_store names it, and with the assertions off the bench's model
+# (which holds the read, store_pin_wait) catches it.
+asserts store_nopin dcu_bctl_snp bctl_wpin_store --control store_nopin --seed 1
+control dcu_bctl_snp store_nopin --seed 1 +ccv_assert_off=1
 # The park's want holding the bank free (MA revs 576-579): without it a
 # grant meets the go at the bank. bctl_park_go_free names it, and with the
 # assertions off the bench's model (which yields to the go) catches it.

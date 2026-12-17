@@ -144,6 +144,13 @@
 // model holds a store on a parked line, dcu_pin_wait_store; the probe's
 // half, dcu_pin_wait_prb, comes with dcu_prb). CCV_CTL_BCTL_WCK_IGNORED
 // sends a fixed check, so the write's line is never the one checked.
+// The store read's pin check (MA rev 578 (4)): the set ga holds next cycle
+// (sck, the early hold's mux, from flops) goes to dcu_park, whose answer
+// (spin, its flop) names the ways of that set a parked or staging answer
+// pins as the read would go; a store read waits while ga's way is one
+// (picked by ga's way, a flop), so its write never meets a pinned line
+// (bctl_wpin_store). CCV_CTL_BCTL_STORE_NOPIN ignores
+// spin (store-nopin): the write's own way pinned, the assertion fires.
 //
 // The reference is the DCU model's bank (sim/dcu/dcu_core.cpp, schedule()
 // and serveLook()), and test/dcu/bctl_tb.cpp holds this module to a value
@@ -369,6 +376,11 @@ module dcu_bctl #(
   output logic [WR-1:0]          wck_set_cc04h,
   output logic [WWY-1:0]         wck_way_cc04h,
   input  logic                   wpin_cc04h,
+  // The store read's pin check (MA rev 578 (4)): the set the next grant
+  // reads (sck, from flops through the head's mux) and dcu_park's answer a
+  // cycle on (spin, its flop: the set's pinned ways).
+  output logic [WR-1:0]          sck_set_cc04h,
+  input  logic [WAYS-1:0]        spin_cc04h,
   // The park re-read (MA rev 571, 576-579): dcu_park's want (pkw, its
   // flop), dcu_rarb's go for this bank a cycle after its decision (pkg) with
   // the slot it promised (pks), and the request (pkr_*, park's flops, held
@@ -433,6 +445,11 @@ module dcu_bctl #(
   localparam bit WCKI = 1'b1;      // the control build: the write's line never checked (wck ignored)
 `else
   localparam bit WCKI = 1'b0;
+`endif
+`ifdef CCV_CTL_BCTL_STORE_NOPIN
+  localparam bit SPI = 1'b1;       // the control build: a store read never held for a pinned line (store-nopin)
+`else
+  localparam bit SPI = 1'b0;
 `endif
 `ifdef CCV_CTL_BCTL_STORE_NOHOLD
   localparam bit SNH = 1'b1;       // the control build: a store read never held (store-nohold)
@@ -1123,11 +1140,15 @@ module dcu_bctl #(
   // CCV_DCU_STORE_HOLD=3): sh_q holds when the {set, way} the next grant
   // reads (ga, as written this cycle) shares its set with a late answer
   // that will be in the window then. A head being written (wnd) holds a
-  // cycle: its set is compared the next.
+  // cycle: its set is compared the next. Nor while dcu_park pins its line
+  // (spin, MA rev 578 (4): the answer to last cycle's sck, ga's set, at
+  // ga's way).
+  logic sp_cc04h;
+  assign sp_cc04h = spin_cc04h[ga_q_cc04h[WWY-1:0]];
   logic hz_cc04h;
   assign hz_cc04h = sh_q_cc04h || wnd_cc04h;
   logic kb_cc04h;                     // the waiter may go as far as the store's book goes
-  assign kb_cc04h = !kw_cc04h || (bkq_q_cc04h && (POS || !(pold_cc04h || pkw_cc04h)) && (SNH || !hz_cc04h));
+  assign kb_cc04h = !kw_cc04h || (bkq_q_cc04h && (POS || !(pold_cc04h || pkw_cc04h)) && (SNH || !hz_cc04h) && (SPI || !sp_cc04h));
   assign wv_cc04h = (qne_cc04h ? !hsk_cc04h && !hnw_q_cc04h : pq_q_cc04h ? !ps_q_cc04h : lh_cc04h) &&
                     kb_cc04h;
   logic wvf_cc04h;                    // the same from flops (the fill's fields' enable)
@@ -3364,6 +3385,7 @@ module dcu_bctl #(
   assign vck_set_cc04h = vck_q_cc04h;
   assign wck_set_cc04h = wck_q_cc04h[WWY +: WR];
   assign wck_way_cc04h = wck_q_cc04h[WWY-1:0];
+  assign sck_set_cc04h = shs_cc04h;
   assign ds_set_cc06h  = arow_q_cc06h[WWY +: WR];
   assign ds_way_cc06h  = arow_q_cc06h[WWY-1:0];
   assign ds_rid_cc04h  = arid_q_cc04h;   // (held through D4: the next answer's D2 is D4 at the earliest)

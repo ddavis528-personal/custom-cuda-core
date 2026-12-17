@@ -141,6 +141,8 @@ case "$unit" in
     vl dcu_bctl "+define+CCV_CTL_BCTL_PARK_UNHELD" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bctl_snh)  # the control build: a store read never held for a late answer before its rarb decision (MA rev 575)
     vl dcu_bctl "+define+CCV_CTL_BCTL_STORE_NOHOLD" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_snp)  # the control build: a store read never held for a pinned line (store-nopin, MA rev 578 (4))
+    vl dcu_bctl "+define+CCV_CTL_BCTL_STORE_NOPIN" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bstd|dcu_bstd_hi|dcu_bstd_dw)   # the store data; its controls: the highest free entry, a dropped store's entry
     case "$unit" in dcu_bstd_hi) d="+define+CCV_CTL_BSTD_HIGHEST" ;; dcu_bstd_dw) d="+define+CCV_CTL_BSTD_DROPWRITE" ;; *) d="" ;; esac
     vl dcu_bstd "--trace-max-width 16384 $d" "" "$PWD/rtl/common/ccv_common_array_scan.sv" "$PWD/rtl/macro/ccv_common_rf_1r1w.sv" \
