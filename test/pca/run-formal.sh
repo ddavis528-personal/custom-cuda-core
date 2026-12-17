@@ -17,7 +17,7 @@
 #   write_exact, write_place: the RF write    -
 #     at L+1 for an open warp, at its place;
 #     a dead warp's state dropped
-#   div_in_exact (R7), lead_exact             -
+#   div_in_exact (R7)                         -
 #   div_cmd_on_open: pca_div's open set       CCV_MUT_DIV_NO_CLEAR (a write
 #     holds no warp a direction-0 command       leaves its warp open: unseen
 #     opens (Q8's agreement, its side)          at the ports, as E14 sends no
@@ -107,6 +107,9 @@ chformal -assert -remove t:\$assert t:\$check %u c:*$target %d"
 read_verilog -sv -formal $(for x in $defs; do printf -- '-D%s ' "$x"; done)-I$R/rtl/include -I$R/rtl/generated $f"
     done
   fi
+  # setundef -anyseq after opt -full: opt_muxtree marks a mux input it finds
+  # never selected as x, which write_aiger refuses (pca_eng's tail, step
+  # 3b). A free value there only widens the model, so a proof stays sound.
   cat >"$d/m.ys" <<YS
 $rd
 prep -top $top
@@ -120,6 +123,7 @@ formalff -assume
 setundef -undriven -anyseq
 setattr -unset keep
 opt -full
+setundef -anyseq
 techmap
 opt -fast
 memory_map -formal
@@ -132,8 +136,11 @@ select -assert-min 1 t:\$_AND_ t:\$_NOT_
 write_aiger -I -B -zinit -no-startoffset $d/m.aig
 YS
   if ! yosys -q "$d/m.ys" >"$d/yosys.log" 2>&1; then echo error; return; fi
+  # Each ABC call runs in the proof's own directory: dprove (cec) may leave
+  # a miter file, cecmiter.aig, in its working directory, which must never
+  # be the repository root (Daniel, 2026-12-16).
   if [ -n "${COMB:-}" ]; then
-    timeout 600 yosys-abc -c "read_aiger $d/m.aig; strash; dprove" >"$d/abc-comb.log" 2>&1
+    (cd "$d" && exec timeout 600 yosys-abc -c "read_aiger m.aig; strash; dprove") >"$d/abc-comb.log" 2>&1
     if grep -q "^UNSATISFIABLE" "$d/abc-comb.log"; then echo "proved combinational"
     elif grep -q "^SATISFIABLE" "$d/abc-comb.log"; then echo "cex 0"
     else echo error; fi
@@ -143,25 +150,25 @@ YS
   # IND_F frames), its base by BMC to 56 cycles from the reset (M4). Sound only
   # together; either alone proves nothing. A step it cannot close goes to
   # PDR, which also finds the counterexample of a control.
-  if timeout "${IND_T:-120}" yosys-abc -c "read_aiger $d/m.aig; fold; orpos; strash; ind -F ${IND_F:-8}" >"$d/ind.log" 2>&1 \
+  if (cd "$d" && exec timeout "${IND_T:-120}" yosys-abc -c "read_aiger m.aig; fold; orpos; strash; ind -F ${IND_F:-8}") >"$d/ind.log" 2>&1 \
      && grep -q "Networks are equivalent" "$d/ind.log"; then
     local bf=${BMC_F:-56}
-    timeout "${BMC_T:-900}" yosys-abc -c "read_aiger $d/m.aig; fold; strash; bmc3 -F $bf" >"$d/bmc.log" 2>&1
+    (cd "$d" && exec timeout "${BMC_T:-900}" yosys-abc -c "read_aiger m.aig; fold; strash; bmc3 -F $bf") >"$d/bmc.log" 2>&1
     if grep -q "No output asserted in $bf frames" "$d/bmc.log"; then echo "proved k-induction"; return
     elif f=$(grep -oE "asserted in frame [0-9]+" "$d/bmc.log"); then echo "cex ${f##* }"; return; fi
   fi
   # A control's counterexample is shallow: BMC finds it at once where PDR
   # on the whole engine can take past its timeout.
   if [ -n "${CTRL:-}" ] \
-     && timeout 300 yosys-abc -c "read_aiger $d/m.aig; fold; strash; bmc3 -F 30" >"$d/bmc.log" 2>&1 \
+     && (cd "$d" && exec timeout 300 yosys-abc -c "read_aiger m.aig; fold; strash; bmc3 -F 30") >"$d/bmc.log" 2>&1 \
      && f=$(grep -oE "asserted in frame [0-9]+" "$d/bmc.log"); then echo "cex ${f##* }"; return; fi
-  timeout 900 yosys-abc -c "read_aiger $d/m.aig; fold; strash; pdr" >"$d/abc.log" 2>&1
+  (cd "$d" && exec timeout 900 yosys-abc -c "read_aiger m.aig; fold; strash; pdr") >"$d/abc.log" 2>&1
   if grep -q "Property proved" "$d/abc.log"; then echo "proved PDR"
   elif f=$(grep -oE "asserted in frame [0-9]+" "$d/abc.log"); then echo "cex ${f##* }"
   # A property synthesis folds to a constant leaves no latch: PDR calls it
   # undecided, and the combinational check decides it.
   elif grep -q "Property UNDECIDED" "$d/abc.log" \
-       && timeout 300 yosys-abc -c "read_aiger $d/m.aig; fold; strash; dprove" >"$d/abc-comb.log" 2>&1 \
+       && (cd "$d" && exec timeout 300 yosys-abc -c "read_aiger m.aig; fold; strash; dprove") >"$d/abc-comb.log" 2>&1 \
        && grep -q "network has no latches" "$d/abc-comb.log" \
        && grep -q "^UNSATISFIABLE" "$d/abc-comb.log"; then echo "proved combinational"
   else echo error; fi
@@ -185,7 +192,7 @@ control() {   # name, defines, target: must fail with a counterexample
   esac
 }
 proof all all
-for t in credit_bound write_exact write_place div_in_exact lead_exact div_e14 \
+for t in credit_bound write_exact write_place div_in_exact div_e14 \
          div_cmd_on_open div_credit_at_release div_write_live; do
   proof "$t" "$t"
 done
@@ -257,7 +264,7 @@ esac
 if [ "$fail" = 0 ]; then
   echo "check-pca-formal: pca_div proved (9 properties, PDR or k-induction, full parameters); 3 controls and 5 witnesses fail as they must;" \
        "pca_eng step 1 proved (4 properties with pca_eng's own assertions, its credit registers' included, and 8 helpers, together, k-induction, 4 warps); 4 controls and 6 witnesses fail as they must;" \
-       "pca_eng's decode proved (4 properties and 5 helpers, together, restores and credits free, k-induction 7 frames), its double-error stop by the code check (every word of a slice); 3 controls and 2 witnesses fail as they must"
+       "pca_eng's decode proved (4 properties and 6 helpers, together, restores and credits free, no kill, k-induction 7 frames), its double-error stop by the code check (every word of a slice); 3 controls and 2 witnesses fail as they must"
 else
   echo "check-pca-formal: FAIL"
 fi

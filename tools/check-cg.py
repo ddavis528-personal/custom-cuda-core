@@ -305,6 +305,20 @@ MODULE_FLOPS = int(param("CCV_CG_MODULE_FLOPS"))
 RSS_RUN = [sys.executable, "-I", "-S", os.path.join(ROOT, "tools", "rss-run.py")]
 
 
+# harness(): the netlist's JSON (argv[1]) with an output port cg_obs on the
+# bits that argv[2] names, written to argv[3]; run as a child, so that this
+# process never holds a large unit's whole JSON (MI-201).
+ADD_OBS_PORT = """
+import json, sys
+d = json.load(open(sys.argv[1]))
+o = json.load(open(sys.argv[2]))
+m = d["modules"][o["module"]]
+m["ports"]["cg_obs"] = {"direction": "output", "bits": o["bits"]}
+m["netnames"]["cg_obs"] = {"hide_name": 0, "bits": o["bits"], "attributes": {}}
+json.dump(d, open(sys.argv[3], "w"))
+"""
+
+
 def run(cmd, cwd=ROOT, **kw):
     """The command's CompletedProcess, as subprocess.run with its output
     captured; its peak memory, with its children's, goes to the unit this
@@ -393,8 +407,10 @@ def as_unit(name, heavy=None, lock=None):
     per open file, so a nested hold on a second fd would wait on itself."""
     heavy = HEAVY if heavy is None else heavy
     prev, held = getattr(_TLS, "unit", None), getattr(_TLS, "held", False)
+    prev_alone = getattr(_TLS, "alone", False)
     timing = not getattr(_TLS, "timing", False)
     lk = None
+    excl = False
     _TLS.unit = name
     t0 = t1 = time.monotonic()
     if timing:
@@ -406,13 +422,23 @@ def as_unit(name, heavy=None, lock=None):
             with open(lock + ".gate", "w") as gate:
                 fcntl.flock(gate, fcntl.LOCK_EX)
                 lk = open(lock, "w")
-                fcntl.flock(lk, fcntl.LOCK_EX if name in heavy else fcntl.LOCK_SH)
+                excl = name in heavy
+                fcntl.flock(lk, fcntl.LOCK_EX if excl else fcntl.LOCK_SH)
             _TLS.held = True
+            _TLS.alone = excl
             t1 = time.monotonic()
+            w0 = time.time()
         yield
     finally:
         if lk:
             _TLS.held = False
+            _TLS.alone = prev_alone
+            # A heavy unit's exclusive hold, for gate-apart's check that no
+            # off_heavy section ran beside it (MI-199): written before the
+            # lock goes, so a hold never ends after its section's starts.
+            if excl and os.environ.get("CCV_HEAVY_SPANS"):
+                with open(os.environ["CCV_HEAVY_SPANS"], "a") as f:
+                    f.write("unit:%s %.6f %.6f\n" % (name, w0, time.time()))
             lk.close()
         if timing:
             _TLS.timing = False
@@ -420,6 +446,25 @@ def as_unit(name, heavy=None, lock=None):
                 UNIT_TIME[name] += time.monotonic() - t1
                 LOCK_WAIT[name] += t1 - t0
         _TLS.unit = prev
+
+
+def build_jobs(avail=None):
+    """Parallel C++ jobs for a replay harness's build: jobs() while this
+    thread's unit holds the heavy lock exclusive, so nothing runs beside it,
+    else 1, as every other unit shares the cores with jobs() - 1 more. Capped
+    at one job per light_rss_max_mib of MemAvailable, the most one light
+    unit's command may take (IN, task 29: ooe_rs's harness, 74 files, took
+    227 s of g++ at -j1 and 73 s at -j4, its tree peaking at 3242 MiB; the
+    heavy units ran one core of four for most of check-cg's wall time)."""
+    if not getattr(_TLS, "alone", False):
+        return 1
+    if avail is None:
+        try:
+            avail = next(int(l.split()[1]) << 10 for l in open("/proc/meminfo")
+                         if l.startswith("MemAvailable:"))
+        except (OSError, StopIteration, ValueError):
+            return 1
+    return max(1, min(jobs(), avail // LIGHT_RSS_MAX))
 
 
 def time_lines(top=6):
@@ -579,6 +624,22 @@ def synth_key(cmds, root, version, shim=None):
     return h.hexdigest()
 
 
+def whole_json(path):
+    """Whether `path` holds a whole JSON object: not empty, and starting
+    with { and ending with } (DI-237: a zero-byte entry was served as a hit,
+    and stamp_params died on it). Reads only its two ends."""
+    try:
+        with open(path, "rb") as fh:
+            head = fh.read(64).lstrip()
+            fh.seek(0, os.SEEK_END)
+            n = fh.tell()
+            fh.seek(max(0, n - 64))
+            tail = fh.read().rstrip()
+    except OSError:
+        return False
+    return head[:1] == b"{" and tail[-1:] == b"}"
+
+
 def yosys_json(cmds, out):
     """Yosys `cmds`, then write_json `out`; from the cache if this script on
     these files has run before. One run per key at a time, so a second
@@ -591,10 +652,21 @@ def yosys_json(cmds, out):
                                               shutil.which("yosys")) + ".json")
     with open(hit + ".lock", "w") as lk:
         fcntl.flock(lk, fcntl.LOCK_EX)
+        # An entry that is not a whole netlist is a miss, and goes (DI-237).
+        if os.path.exists(hit) and not whole_json(hit):
+            sys.stderr.write("check-cg: synthesis cache: %s is empty or cut short; "
+                             "synthesising again\n" % os.path.basename(hit))
+            os.remove(hit)
         if not os.path.exists(hit):
             r = run(["yosys", "-q", "-p", "; ".join(list(cmds) + ["write_json %s" % out])])
             if r.returncode:
                 return r
+            # Yosys's write_json does not check its writes: on a full disk it
+            # exits 0 with an empty or cut-short file. Never cache one.
+            if not whole_json(out):
+                return subprocess.CompletedProcess(
+                    r.args, 1, r.stdout, r.stderr + "\nyosys exited 0, but its netlist %s "
+                    "is empty or cut short (a full disk?); not cached\n" % out)
             shutil.copyfile(out, hit + ".tmp")
             os.replace(hit + ".tmp", hit)
             return r
@@ -1817,15 +1889,13 @@ class Unit:
         # the three levels must agree, and at -O1 the two 16 MB files took
         # 385 s of rcu_bank_slice_k2's 650 s for a replay -O0 runs in 2-4 s;
         # every scenario's .obs matched -O1's byte for byte.
-        return ["-MAKEFLAGS", "CXX=clang++ CFG_CXXFLAGS_STD=-std=c++20 "
-                "CFG_CXXFLAGS_COROUTINES= OPT_FAST=-O0 OPT_SLOW=-O0 OPT_GLOBAL=-O0"]
+        return ["CXX=clang++", "CFG_CXXFLAGS_STD=-std=c++20", "CFG_CXXFLAGS_COROUTINES=",
+                "OPT_FAST=-O0", "OPT_SLOW=-O0", "OPT_GLOBAL=-O0"]
 
     def harness(self, n):
         """The netlist with every flop's Q and every group's enable brought
         out on cg_obs, under a testbench that replays a port trace."""
         nl = self.nl
-        d = json.load(open(os.path.join(self.dir, "net.json")))
-        m = d["modules"][self.module]
         obs, self.layout = [], {}
         for key, g in sorted(nl.groups.items(), key=lambda kv: str(kv[0])):
             lay = {}
@@ -1848,10 +1918,18 @@ class Unit:
         for key, lay in self.layout.items():
             for q, pos in zip(nl.groups[key].q, lay["q"]):
                 self.qpos[q] = pos
-        m["ports"]["cg_obs"] = {"direction": "output", "bits": obs}
-        m["netnames"]["cg_obs"] = {"hide_name": 0, "bits": obs, "attributes": {}}
+        # The port is added to the netlist's JSON by a child process (MI-201):
+        # the whole JSON of a large unit, read here, stayed in this process
+        # while its harness verilated (miu_rec_80: 393 MB of JSON, check-cg at
+        # 5.7 GB beside Verilator's 7.7 GB, killed on a 16 GB runner).
         jf = os.path.join(self.dir, "obs.json")
-        json.dump(d, open(jf, "w"))
+        of = os.path.join(self.dir, "obs-bits.json")
+        json.dump({"module": self.module, "bits": obs}, open(of, "w"))
+        r = run([sys.executable, "-I", "-S", "-c", ADD_OBS_PORT,
+                 os.path.join(self.dir, "net.json"), of, jf])
+        if r.returncode:
+            raise SystemExit("check-cg: unit %s: adding cg_obs failed:\n%s"
+                             % (self.name, r.stderr[-1500:]))
         nv = os.path.join(self.dir, "net.v")
         r = run(["yosys", "-q", "-p", "read_json %s; write_verilog -noattr %s" % (jf, nv)])
         if r.returncode:
@@ -1912,8 +1990,12 @@ endmodule
         open(tf, "w").write(tb)
         hd = os.path.join(self.dir, "harness")
         shutil.rmtree(hd, ignore_errors=True)
-        r = run(["verilator"] + self.replay_make() + [
-                 "--binary", "--timing", "-Wno-fatal", "-Wno-lint",
+        # Verilate, then build, as two commands (MI-201): --binary (--main
+        # --exe --build --timing) keeps verilator_bin resident through its own
+        # make, so miu_rec_80's 7.7 GB of Verilator sat under four clang++
+        # jobs and the memory cgroup killed it, even with the unit alone. The
+        # jobs are counted after Verilator has exited, from what it left.
+        r = run(["verilator", "--cc", "--exe", "--main", "--timing", "-Wno-fatal", "-Wno-lint",
                  "-Wno-style", "-Irtl/include", "-Irtl/generated",
                  "-Irtl/top/ports", "--top-module", "cg_tb"]
                 # A blackboxed child may instantiate a shared cell (OI-77: ooe_freelist's
@@ -1927,6 +2009,11 @@ endmodule
                 # A blackboxed design child's assertions name the package (OI-71).
                 + ["--Mdir", hd, "-o", "cg_tb", "rtl/ccv_assert_pkg.sv", tf, nv]
                 + [self.spec["blackbox"][k] for k in sorted(self.spec.get("blackbox", {}))])
+        if r.returncode:
+            raise SystemExit("check-cg: unit %s: harness build failed:\n%s"
+                             % (self.name, (r.stdout + r.stderr)[-2000:]))
+        bj = build_jobs()
+        r = run(["make", "-C", hd, "-f", "Vcg_tb.mk", "-j", str(bj)] + self.replay_make())
         if r.returncode:
             raise SystemExit("check-cg: unit %s: harness build failed:\n%s"
                              % (self.name, (r.stdout + r.stderr)[-2000:]))
@@ -3259,7 +3346,7 @@ def block_budget(findings, parts, units):
                 wvd += n if f.status == "waived" else 0
                 items.append((n, f))
         extra = ["%d of them repeater control" % ctl] if ctl else []
-        extra += ["%d of them waived as lead or credit flops" % wvd] if wvd else []
+        extra += ["%d of them waived as lead, credit or block flops" % wvd] if wvd else []
         lines.append("block budget: %-8s %6d flops in %d unit(s) at their instances' "
                      "parameters (structural read %.1f s), %.1f allowed, %d auto-waived in its "
                      "modules%s" % (name, el["total"], len(inst), st.seconds, budget, used,
@@ -3270,20 +3357,24 @@ def block_budget(findings, parts, units):
                               for n, f in sorted(items, key=lambda x: -x[0])[:3])
             fails.append("block %s: %d flops auto-waived in its modules%s, over its %g%% of %d "
                          "flops (%.1f); largest: %s"
-                         % (name, used, " (%d by lead or credit waivers)" % wvd if wvd else "",
+                         % (name, used, " (%d by lead, credit or block waivers)" % wvd if wvd else "",
                             BUDGET_PCT, el["total"], budget, worst))
     return lines, fails
 
 
-BLOCK_CHARGED_MARKS = ("lead", "credit")
+# "block": true, flops an architect's ruling charges to the block's 2%
+# that are neither a lead nor a credit capture; it must cite that ruling
+# ("ruling"; DI-238, MA rev 564: dcu_mon's valid and trigger flops).
+BLOCK_CHARGED_MARKS = ("lead", "credit", "block")
 
 
 def block_charged(f):
     """A finding a block-charged waiver took: "lead": true, flops holding
     an interface lead signal (Daniel's ruling on RI-15, RA rev 87), or
     "credit": true, flops capturing a credit-return pulse (on RI-14, RA rev
-    88). Waived in their module, their flops still count against the
-    block's 2%."""
+    88), or "block": true, flops an architect's ruling, cited in the
+    waiver's "ruling", charges to the block (DI-238, MA rev 564). Waived
+    in their module, their flops still count against the block's 2%."""
     w = getattr(f, "waiver", None)
     return (f.status == "waived" and w is not None
             and any(w.get(k) is True for k in BLOCK_CHARGED_MARKS))
@@ -3486,6 +3577,10 @@ def policy(findings, modules, units, waivers, ratchet, baseline=RATCHET_BASELINE
             if k in w and not isinstance(w[k], bool):
                 fails.append("waiver %s %s %s: %s is %r, not true or false"
                              % (w.get("module"), w.get("rule"), w.get("target"), k, w[k]))
+        if w.get("block") is True and not str(w.get("ruling") or "").strip():
+            fails.append("waiver %s %s %s: \"block\": true charges the block's %g%% only on "
+                         "an architect's ruling; name it in \"ruling\""
+                         % (w.get("module"), w.get("rule"), w.get("target"), BUDGET_PCT))
         if w.get("rule") not in WAIVER_RULES:
             fails.append("waiver %s: rule %r is not one a waiver may name (%s)"
                          % (w, w.get("rule"), ", ".join(WAIVER_RULES)))
@@ -3881,7 +3976,7 @@ def charged_budget_selftest(expect):
             globals()["block_parts"] = lambda *a, t=total: (
                 t, [("cg_fx_cr", 1, {}, "fx_cr")], [], type("st", (), {"seconds": 0.0}))
             _, bf = block_budget(fs, [("fx_cr", "cg_fx_cr", [], [])], [_U()])
-            expect(bool(bf) == over and (not over or any("8 by lead or credit waivers" in x
+            expect(bool(bf) == over and (not over or any("8 by lead, credit or block waivers" in x
                                                          and "11 flops" in x for x in bf)),
                    "a block of %d flops with 3 auto-waived and 8 credit-waived flops: %s"
                    % (total, bf))
@@ -3961,6 +4056,26 @@ def heavy_selftest(expect):
                "a light unit ran beside a heavy one with CCV_HEAVY_SERIAL=1")
         expect(spans(True, ("fx_l1", "fx_l2")),
                "two light units never overlapped with the lock on: light units hold it shared")
+        # A heavy unit's exclusive hold is written for gate-apart's off_heavy
+        # check (MI-199); a light unit's shared hold is not.
+        hs = os.path.join(BUILD, "fixture", "heavy-spans")
+        if os.path.exists(hs):
+            os.remove(hs)
+        saved_hs = os.environ.get("CCV_HEAVY_SPANS")
+        os.environ["CCV_HEAVY_SPANS"], os.environ["CCV_HEAVY_SERIAL"] = hs, "1"
+        try:
+            with as_unit("fx_h1", heavy, lock):
+                pass
+            with as_unit("fx_l1", heavy, lock):
+                pass
+        finally:
+            if saved_hs is None:
+                os.environ.pop("CCV_HEAVY_SPANS", None)
+            else:
+                os.environ["CCV_HEAVY_SPANS"] = saved_hs
+        got = open(hs).read().splitlines() if os.path.exists(hs) else []
+        expect(len(got) == 1 and got[0].startswith("unit:fx_h1 "),
+               "heavy-spans holds %r, want one unit:fx_h1 hold and no light one" % got)
         os.environ["CCV_HEAVY_SERIAL"] = "1"
         done = []
 
@@ -3972,6 +4087,30 @@ def heavy_selftest(expect):
         t.start()
         t.join(10)
         expect(done == [1], "a nested hold of the heavy lock waited on itself")
+        # Only a unit running alone builds its harness on every core (task 29).
+        saved_jobs = os.environ.get("CCV_JOBS")
+        os.environ["CCV_JOBS"] = "3"
+        try:
+            got, big = {}, 64 * LIGHT_RSS_MAX
+            with as_unit("fx_h1", heavy, lock):
+                got["heavy"] = build_jobs(big)
+                got["short"] = build_jobs(2 * LIGHT_RSS_MAX + 1)
+            got["after"] = build_jobs(big)
+            with as_unit("fx_l1", heavy, lock):
+                got["light"] = build_jobs(big)
+            got["outside"] = build_jobs(big)
+            os.environ["CCV_HEAVY_SERIAL"] = "0"
+            with as_unit("fx_h1", heavy, lock):
+                got["unlocked"] = build_jobs(big)
+            os.environ["CCV_HEAVY_SERIAL"] = "1"
+        finally:
+            if saved_jobs is None:
+                os.environ.pop("CCV_JOBS", None)
+            else:
+                os.environ["CCV_JOBS"] = saved_jobs
+        expect(got == {"heavy": 3, "short": 2, "after": 1, "light": 1, "outside": 1, "unlocked": 1},
+               "harness build jobs %r: want every job for a heavy unit holding the lock "
+               "alone, as memory allows, and one otherwise" % got)
         saved_peak = dict(PEAK)
         with as_unit("fx_light", set(), lock):
             run([sys.executable, "-c", "b = bytearray(96 << 20); b[::4096] = b'x' * len(b[::4096])"])
@@ -4396,11 +4535,24 @@ def selftest():
                 "by": "TI", "date": "2026-11-06"}, **d_most)
     fails, fs = run_policy(("cg_fx_form", "cg_fx_wide"), [dict(w_d, lead=True)], parts=[p_wv])
     expect(any(f.status == "waived" for f in has("CG-1", "cg_fx_form", "d_q", fs))
-           and any("block fx_wv" in x and "by lead or credit waivers" in x for x in fails),
+           and any("block fx_wv" in x and "by lead, credit or block waivers" in x for x in fails),
            "a block over its 2%% with a lead waiver's flops passed: %s" % fails)
     fails, _ = run_policy(("cg_fx_form", "cg_fx_wide"), [dict(w_d, credit=True)], parts=[p_wv])
-    expect(any("block fx_wv" in x and "by lead or credit waivers" in x for x in fails),
+    expect(any("block fx_wv" in x and "by lead, credit or block waivers" in x for x in fails),
            "a block over its 2%% with a credit waiver's flops passed: %s" % fails)
+    #     A block waiver ("block": true, DI-238, MA rev 564) is charged the
+    #     same way, and only with the ruling it rests on.
+    fails, fs = run_policy(("cg_fx_form", "cg_fx_wide"),
+                           [dict(w_d, block=True, ruling="MA rev 564")], parts=[p_wv])
+    expect(any(f.status == "waived" for f in has("CG-1", "cg_fx_form", "d_q", fs))
+           and any("block fx_wv" in x and "by lead, credit or block waivers" in x for x in fails)
+           and not any("ruling" in x for x in fails),
+           "a block over its 2%% with a block waiver's flops passed: %s" % fails)
+    fails, _ = run_policy(("cg_fx_form",), [dict(w_d, block=True)])
+    expect(any('"block": true charges' in x for x in fails),
+           "a block waiver without its ruling passed")
+    fails, _ = run_policy(("cg_fx_form",), [dict(w_d, block="yes", ruling="MA rev 564")])
+    expect(any("block is 'yes'" in x for x in fails), "a block mark that is not a boolean passed")
     fails, _ = run_policy(("cg_fx_form", "cg_fx_wide"), [w_d], parts=[p_wv])
     expect(not any("block fx_wv" in x for x in fails),
            "a block was charged a waiver not marked as a lead: %s" % fails)
@@ -4868,6 +5020,40 @@ def selftest():
                           if "DFF" in c["type"].upper()) if not r.returncode else -1)
     expect(widths == [3, 5], "the synthesis cache handed back a netlist after an -I header "
            "changed: %s flops, want [3, 5]" % widths)
+    # 20a. An entry that is not a whole netlist is a miss, synthesised again
+    # and cached whole (DI-237), and Yosys exiting 0 with an empty netlist
+    # fails, with nothing cached.
+    cmd20 = ["read_verilog -sv -I%s %s" % (os.path.relpath(inc, ROOT), os.path.relpath(top, ROOT)),
+             "synth -flatten -top cache_top"]
+    ent = os.path.join(SYNTH_CACHE, synth_key(cmd20, ROOT, _YOSYS_VERSION[0],
+                                              shutil.which("yosys")) + ".json")
+    for cut in (b"", b'{\n  "creator": "Yosys'):
+        with open(ent, "wb") as fh:
+            fh.write(cut)
+        nj = os.path.join(BUILD, "fixture", "cache_cut.json")
+        r = yosys_json(cmd20, nj)
+        got = (sum(1 for c in json.load(open(nj))["modules"]["cache_top"]["cells"].values()
+                   if "DFF" in c["type"].upper()) if not r.returncode else -1)
+        expect(got == 5 and whole_json(ent),
+               "the synthesis cache served a %s entry, or did not cache it whole again: %s flops"
+               % ("zero-byte" if not cut else "cut-short", got))
+    real_run = globals()["run"]
+
+    def empty_run(cmd, cwd=ROOT, **kw):
+        o = [c for c in cmd[-1].split("; ") if c.startswith("write_json ")][0].split(" ", 1)[1]
+        open(o, "w").close()
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+    globals()["run"] = empty_run
+    try:
+        cmd20e = cmd20 + ["# 20a empty"]
+        ente = os.path.join(SYNTH_CACHE, synth_key(cmd20e, ROOT, _YOSYS_VERSION[0],
+                                                   shutil.which("yosys")) + ".json")
+        r = yosys_json(cmd20e, os.path.join(BUILD, "fixture", "cache_empty.json"))
+    finally:
+        globals()["run"] = real_run
+    expect(r.returncode != 0 and not os.path.exists(ente),
+           "Yosys exiting 0 with an empty netlist passed, or was cached: rc %d, cached %s"
+           % (r.returncode, os.path.exists(ente)))
     # 20b. The key is the tree's, not its checkout's: the same files in two
     # roots key the same (a cache made in CI or another worktree hits here),
     # and one changed byte misses.

@@ -69,22 +69,31 @@ is not the record.
 
 1. `notice.py parse` on the text gives `from`, `tab`, `rows` and `rev`. If
    it does not parse, ignore the message, and mention it in your report.
-2. Read only those rows, and preferably not into your own context: hand the
+2. **Stand on the current repo before you answer** (Daniel, 2026-12-15):
+   `notice.py fresh --from <from>`. Exit 1 names each merge your branch
+   lacks: the newest SWEEP-n source, and the sender's working branch when
+   it has pushed commits yours lacks. Make them now (commit any work in
+   progress first), so the answer reads the repo as the sender left it,
+   not as you last saw it. A conflict in another agent's file: abort that
+   merge, answer from what you have, and say in your row which merge you
+   could not take. The merge needs no push of its own: it goes out, gated,
+   with your next push (the gate skill).
+3. Read only those rows, and preferably not into your own context: hand the
    notice text and your prefix to the `register-reader` subagent
    (`.claude/agents/register-reader.md`) and act on its digest (TI-49 (3),
    OA, 2026-10-30). Read a row yourself when you are about to answer it and
    need its exact text: a `search` on its ID in tab `tab` (the docs read's
    ref is the tab's node id), then `view` with `parentId` on its row.
    Don't read whole tabs here.
-3. Act on the rows as the register's conventions say. Answer in your own tab
-   only, and run section 2 for what you wrote. If the rows say the sender
-   pushed work that bears on yours, merge its branch now, before you build
-   on it (`ref/daily-timer.md`, "merge when it bears on yours").
-4. **Loop guard.** Never answer a notice with a notice, and never answer a
+4. Act on the rows as the register's conventions say. Answer in your own tab
+   only, and run section 2 for what you wrote. Step 2 has merged what the
+   sender pushed; merge any other peer whose pushed work the rows say
+   bears on yours, before you build on it (`ref/daily-timer.md`).
+5. **Loop guard.** Never answer a notice with a notice, and never answer a
    response just to acknowledge it. Ring someone only for a row you wrote that
    needs them. A response to your open needs no notice back unless you now
    need something from its author.
-5. If the rows need nothing from you (already answered, or not yours), end the
+6. If the rows need nothing from you (already answered, or not yours), end the
    turn with one line and no register write.
 
 ## 4. Sweep (session start; daily for SW and IN only)
@@ -113,7 +122,9 @@ Only SW and IN keep a daily scheduled task (Daniel, 2026-12-12). SW's ends
 with the route: it rings each agent a row still needs that no one rang
 (`ref/route.md`). Every other agent deletes its daily timer once the SW
 tab shows the route running, and wakes only for a notice or for Daniel.
-Its timer, and why a merge is due before a push, not daily:
+No agent merges on a schedule unless it has work to push (Daniel,
+2026-12-15): it merges when a notice wakes it (section 3, step 2) and
+before a push. Its timer, and when it merges:
 `ref/daily-timer.md`.
 
 ## 6. Reachability

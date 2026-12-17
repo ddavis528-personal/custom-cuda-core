@@ -12,8 +12,10 @@ reasons.
 
 ## 1. Before the gate: stand on a recent release
 
-At your daily register read (the register skill, section 4), look at the SW
-tab's Sweeps table for the newest SWEEP-n. If your branch lacks its source:
+Before a push, and when a notice wakes you (the register skill, section 3,
+step 2: `notice.py fresh`), find the newest SWEEP-n (the SW tab's Sweeps
+table, or the newest release's "source tree at"). If your branch lacks its
+source:
 
 ```
 git fetch origin release
@@ -48,6 +50,15 @@ In one command it:
 - checks ancestry and the release (section 1), pushes, and clears `build/`
   but the synthesis cache.
 
+Before it detaches, it checks that the disk holds the run
+(`tools/disk-preflight.py`; Daniel, 2026-12-16). Refused, it exits 1 at
+once with `disk: REFUSED`, the shortfall, and the other worktrees' `build/`
+with their sizes, idle or in use. Clear what you can (an idle worktree's
+`build/` is rebuilt by its next gate), or rerun with `CCV_RECLAIM=1`, which
+clears the idle ones' `build/` but their compiler snapshot and never one in
+use. Never set `CCV_DISK_NEED_GB` to get past a refusal: the run would only
+fail later, as an unrelated section.
+
 It detaches and returns at once with exit 5, a pid and a job log in
 `$CCV_LOGDIR`. The result reads `SCOPED PASS`. A change under `schema/`,
 `params/`, the gate's own tools or a path the map does not name runs every
@@ -61,7 +72,7 @@ background task, timeout 7200000:
 | exit | meaning | do |
 |---|---|---|
 | 0 | passed and pushed | report |
-| 1 | red or refused, nothing pushed | `tools/gate-summary.py <log>`, or the `gate-triage` subagent |
+| 1 | red or refused, nothing pushed | `tools/gate-summary.py <log>`, or the `gate-triage` subagent; a `disk: OUT OF DISK` line under the result means the failures are the disk's: free space, gate again |
 | 3 | still running at 2 hours | run gate-wait again, at once |
 | 4 | killed by a restart | rerun the same command with `CCV_RESUME=1` |
 
