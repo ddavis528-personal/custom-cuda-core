@@ -1,5 +1,6 @@
 # OA rulings and events log, newest first (moved word for word from OA.md, 2026-12-15)
 
+2026-12-17 OA 677 (re FA-2): stale-epoch drop confirmed (DEC no redirect input; DEC discards return credits); no fixed mispredict penalty; 32-bit pc on fet_dec/dec_ooe accepted, TI row + IS; no rewind beats on redirect. Notices FA, TI, IS.
 - 2026-12-15 OA 668 (SW route rev 3): AR-515 already answered by OA's re AR-515 row; TI-794 had no OA Re, now cited; route rows all point to OA 664-666, doc rev 419. No ask, no notice.
 
 Each line: the row answered, OA n, what was ruled. Search for an OA n or a row id.
