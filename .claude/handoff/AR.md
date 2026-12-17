@@ -71,7 +71,12 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   TI, FA-11 to OA, FA-12 to WA/SA). Fairness held to CCV_FAIR_N's doc;
   I-cache port occupancy queried (80% vs 40%); checkpoints in flops for v1.
   Owed: ask Daniel for a flop-to-macro-bit area parameter. FA bookmark
-  rev 35.
+  rev 37. FA-16 (round 2: checkpoints, waits, migration, kill) answered by
+  AR 545 (.885038, rev 555), FA and SA notified: per-slot checkpoint
+  reserve; generation tag on fills/walks; CCV_FET_KILL_ACK_BOUND (TI) into
+  CCV_RAU_KILL_LIMIT. OWED: once SA confirms AR 545 (3), add to the CRU
+  tab (.20910) that a deadline stays live after its twake until SYU's 0,
+  with a fired flop per ctx so the twake goes once.
 
 ## Open work, most urgent first
 0. **LANE to RA, SYU to SA (Daniel 12-17, DA row .153545).** AR wrote
