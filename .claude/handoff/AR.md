@@ -77,6 +77,13 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   CCV_RAU_KILL_LIMIT. OWED: once SA confirms AR 545 (3), add to the CRU
   tab (.20910) that a deadline stays live after its twake until SYU's 0,
   with a fired flop per ctx so the twake goes once.
+- RA round 4 (RA-237, RA bookmark rev 224) answered by AR 546 (.889378,
+  rev 556), RA notified: (a) price separate vs shared arrays (FP4 in FP8,
+  FP8 in INT8, FP16 pair from the FP32 array), INT32 mul, dp4 width;
+  (b) no LANE area target exists: RA proposes one, AR takes it to Daniel
+  WITH whether to create LI (narrow-FP kernels are LI's first deliverable;
+  mixed-width kernel is RI's via RA-236); (c) M0 plus four. OA 688 agreed
+  AR 543 (4) (no sched_attr bit); nothing owed.
 
 ## Open work, most urgent first
 0. **LANE to RA, SYU to SA (Daniel 12-17, DA row .153545).** AR wrote
