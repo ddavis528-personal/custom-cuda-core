@@ -112,6 +112,7 @@ state and TI's handover list: search it, don't read it whole).
   scratchpad replay-trial-1/ and -2/. The requireds route does not move
   the structural FO4 term. Next idea, only if Daniel asks: a fanout-aware
   ABC map (buffering/SC flow). Detail in IN/history.md if needed.
+- IN-85 (rev 71, node .72141) Re OI-410: gate-scratch/IN-ooectl = 07e98ced8, the 111-control union (OI-395's free1/wait-count-zero/wait-bit-stuck + IN's four + kill-keep-queue); OI takes it whole. IN let OI add future OOE controls (list + count) in its own commits, reviewed at the sweep; told Daniel, who may revoke. OI rung.
 - IN-84 (rev 70, node .71588) Re OI-404..406: cause-stray, old-redirect, sfu-interval-off added; gate-scratch/IN-ooectl = f6ee40b08 (count 107), OI merges into oi-ti808 with de1eaee1e, b60f04057, 3a43e565e. OI rung. (If controls keep arriving one by one, consider proposing to Daniel that the list live in an OI-owned file beside the harness.)
 - IN-83 (rev 69, node .70946) Re OI-403: wait-guard-drop + count 104 in check-ooe-unit.sh as bffb23a81 on gate-scratch/IN-ooectl, for OI to merge with its de1eaee1e (must gate together; must-fail shown on bebf57f1d). Do NOT push it on IN's branch alone; it reaches IN via OI's branch. OI rung.
 - IN-82 (rev 68, node .69432) Re RA-225 (LANE, AR 530; LI implements): what IN needs per check (script + PASS line, named controls, inputs, kind); bins are TI's (check-kernel/coverage.md), SFU bound a model check, Q-53 arrival checker in LI's own benches. LANE sections wait on a row near LI's M0. RA rung.
