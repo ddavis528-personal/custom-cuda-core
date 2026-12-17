@@ -488,7 +488,6 @@ module ooe_rename #(
       if (pok) np_cq02h = 3'(k + 1);
     end
   end
-  assign fin_cq02h = act_cq02h && rgc_cq02h == ng_cq02h && rpc_cq02h == np_cq02h;
   // rstl, ooe_rat's lead, from copies of the queue's flops (NGD-7: the
   // originals reach the go's rbusy deeper than the output's budget). Lanes
   // come while either list offers port 0 and has a name left (gl and pl
@@ -569,6 +568,22 @@ module ooe_rename #(
   logic [3:0]       rp1h_cq02h, rp1s_cq02h;
   assign rd1h_cq02h = rd1s_cq02h ^ RD0;
   assign rp1h_cq02h = rp1s_cq02h ^ RP0;
+  // fin without a count's compare: gl and pl are prefixes (gok ripples from
+  // port 0 and stops at the count), so every name left is granted exactly
+  // when none is left or the lane at count - 1 is granted; count == k + 1 is
+  // the one-hot's bit AG - 1 - k, told from a count of 0 by rgnz (rpnz).
+  (* keep *) logic rgnz_cq02h, rpnz_cq02h;   // rg != 0, rp != 0: fin's own copies
+  logic fg_cq02h, fp_cq02h;
+  always_comb begin
+    fg_cq02h = !rgnz_cq02h;
+    fp_cq02h = !rpnz_cq02h;
+    for (int k = 0; k < R; k++) begin
+      if (rgnz_cq02h && rd1h_cq02h[(AG + 15 - k) % 16] && gl_cq02h[k]) fg_cq02h = 1'b1;
+      if (rpnz_cq02h && rp1h_cq02h[(AP + 3 - k) % 4] && pl_cq02h[k]) fp_cq02h = 1'b1;
+    end
+  end
+  assign fin_cq02h = act_cq02h && fg_cq02h && fp_cq02h;
+  `CCV_ASSERT(fin_by_onehot, fin_cq02h == (act_cq02h && rgc_cq02h == ng_cq02h && rpc_cq02h == np_cq02h))
   logic [R*16-1:0]  rdk_cq02h;
   logic [R*4-1:0]   rpk_cq02h;
   function automatic logic [15:0] rot16(input logic [15:0] x, input int k);
@@ -712,6 +727,8 @@ module ooe_rename #(
       vt_cq02h <= '0;
       rgz_o_cq02h <= AG != 0;
       rpz_o_cq02h <= AP != 0;
+      rgnz_cq02h <= AG != 0;
+      rpnz_cq02h <= AP != 0;
     end else if (rf_en_cq02h) begin
       rg_cq02h <= rg_nx_cq02h;
       rp_cq02h <= rp_nx_cq02h;
@@ -722,9 +739,12 @@ module ooe_rename #(
       vt_cq02h <= (fin_cq02h || frl_cq02h) ? '0 : vt_cq02h + 4'd1;
       rgz_o_cq02h <= rg_nx_cq02h != '0;
       rpz_o_cq02h <= rp_nx_cq02h != '0;
+      rgnz_cq02h <= rg_nx_cq02h != '0;
+      rpnz_cq02h <= rp_nx_cq02h != '0;
     end
   end
   `CCV_ASSERT(count_copies, rgz_o_cq02h == (rg_cq02h != '0) && rpz_o_cq02h == (rp_cq02h != '0) &&
+                            rgnz_cq02h == (rg_cq02h != '0) && rpnz_cq02h == (rp_cq02h != '0) &&
                             rgc_cq02h == rg_cq02h && rpc_cq02h == rp_cq02h &&
                             rd1h_cq02h == 16'(1) << 4'(AG - 32'(rg_cq02h)) && rp1h_cq02h == 4'(1) << 2'(AP - 32'(rp_cq02h)))
   `CCV_ASSERT(restore_bound, !fin_cq02h || 32'(vt_cq02h) + 1 <= BND)   // V-64
@@ -1194,15 +1214,17 @@ module ooe_rename #(
     always_comb
       for (int l = 0; l < R; l++) begin
         sa_v_cq03h[l]               = n_rs_cq03h[l] ? n_v_cq03h[l] && n_gwe_cq03h[l] : e_sav_cq03h[l];
-        sa_row_cq03h[l * GR +: GR]  = n_rs_cq03h[l] ? q_galloc_cq03h[l * GR +: GR] : e_sar_cq03h[l * GR +: GR];
+        sa_row_cq03h[l * GR +: GR]  = e_sar_cq03h[l * GR +: GR];   // a restore lane's own allocation (ooe_ren1n, q_rs)
         sa_sec_cq03h[l * NSB +: NSB] = n_rs_cq03h[l] ? n_sec_cq03h[l * NSB +: NSB] : e_sas_cq03h[l * NSB +: NSB];
-        rt_v_cq03h[l]               = e_rtv_cq03h[l] && !n_rs_cq03h[l];
+        rt_v_cq03h[l]               = e_rtv_cq03h[l];              // none on a restore lane (ooe_ren1n, q_rs)
       end
     // ooe_ren1n names a restore's lanes itself (q_rs: no candidate, its own
     // allocation, the parked position), so no select follows its names.
     for (genvar l = 0; l < R; l++) begin : g_rsname
       `CCV_ASSERT(restore_name, !n_rs_cq03h[l] || !n_gwe_cq03h[l] ||
-                  q_gname_cq03h[l * GW +: GW] == {q_galloc_cq03h[l * GR +: GR], n_pos_cq03h[l * 2 +: 2]})
+                  q_gname_cq03h[l * GW +: GW] == {q_galloc_cq03h[l * GR +: GR], n_pos_cq03h[l * 2 +: 2]} &&
+                  e_sar_cq03h[l * GR +: GR] == q_galloc_cq03h[l * GR +: GR])
+      `CCV_ASSERT(restore_no_rt, !n_rs_cq03h[l] || !e_rtv_cq03h[l])
     end
   end else begin : g_rsw
     assign sa_v_cq03h    = e_sav_cq03h;
