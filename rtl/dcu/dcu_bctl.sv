@@ -3043,11 +3043,13 @@ module dcu_bctl #(
   assign yev_cc04h   = bfg_cc04h && !mpa_cc04h && hf_cc04h && ywf_cc04h;
   // (yd is in the payload pointer's gate, fs_en below: alone its 4 flops
   // were a small group, CG-4. Its own term there, bf && hf && ywf, is a
-  // superset of yev from the module's own flops only (CG-5): yev needs hf,
-  // and hf needs a held fill, |hc (sv && hd). nw needs fl_q, so the flags
+  // superset of yev from the module's own flops only (CG-5): yev needs bf,
+  // mph clear, ywf's pwn, and hf, a held fill (|hc) and a match in ch without
+  // ch's tpf, the one term from the inputs. nw needs fl_q, so the flags
   // change only when fs_en opens.)
   logic yd_ey_cc04h;
-  assign yd_ey_cc04h = |hc_cc04h;
+  assign yd_ey_cc04h = bf_cc04h && !mph_q_cc04h && pwn_cc02h && |hc_cc04h &&
+                       |(hp_q_cc04h & sv_q_cc04h & fhwd_cc04h);
   logic [WTS-1:0] sdt_cc04h [NFW];
   always_comb begin
     for (int f = 0; f < NFW; f++) sdt_cc04h[f] = ts_q_cc04h[WTS-1:0] - st_q_cc04h[f];
