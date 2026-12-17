@@ -61,7 +61,10 @@ Backups: gate-scratch/TI-main; gate-scratch/TI stays at c0cbe0967.
 5. TI-840 pc narrowing + timed_only; TI-844 imm_kind 7 clock (OOE COUNTER
    replica, config at idle, skel compare + late-start control), uop_class
    ops.json column + CCV_L_W_CLASS (with TI-842); OA-691 agreed.
-6. FA-8 mig beats (4 of 212), FA-10 rest (fet_dec_instr doc, DEC guarded-
+6. TI-854 (FI-1/FI-3): FET params (I-cache size/ways/line, ITLB, 48-B
+   byte queue) once FA gives F13 values; DEC stub sched_attr.branch=0 for
+   fet_kind jump once OI confirms OA 688; MIG_WAIT_BOUND after OI's drain
+   bound. FA-8 mig beats (4 of 212), FA-10 rest (fet_dec_instr doc, DEC guarded-
    arrive crack, MIG_WAIT_BOUND, ITLB 64->75, FA-17 all_waiting line),
    FET stub wrong-path + inval.
 7. CRU: AR 526 BLK_ID OR; SYU parked lanes; monitor via MIU.
