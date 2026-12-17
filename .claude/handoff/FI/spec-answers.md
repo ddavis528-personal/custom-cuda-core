@@ -102,3 +102,15 @@ Also in the live tab since rev 105:
    needs nothing more. F15 names no switch: FI's is CCV_FET_HOLD=rows
    (model-local), refused until encOfWord and wrongPathRow reach a pushed
    branch; the default stays 1 (F15 (13)) until then.
+
+16. F15 (16), FET tab rev 121 (FI-10, FA rev 76): past an execute fault
+   FET stays as (15) says (no hold, bin or assertion: nothing in FET's
+   state marks the fault). TI's DEC stub ends the wrong path at the first
+   wrong word wrongPathRow refuses and drops the warp's words until the
+   epoch changes, returning each credit and binning wrong_path_dropped.
+   For FI: dropped uops never reach OOE, so the warp's counter stays down
+   until the kill's notice sets it full ((11), FI-5 (3)); FET's
+   credit-conservation check (F13, slice 3) holds at the kill's notice and
+   must accept that. If it fires before the notice, report it; never
+   loosen it. FET still stops at its own F-FETCH (F7). The 8 fault kernels'
+   figures say "short downstream past the fault"; none is an S1 figure.

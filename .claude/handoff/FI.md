@@ -87,10 +87,11 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
    cursor has no record for. encOfWord and wrongPathRow land with TI's
    ti-fa24 push (TI rings FI). TI-863 (1) repins the compiler: every oracle
    regenerates, so rerun the scratch kernels after that merge.
-2b. FI-10 (FI tab rev 16, rung TI and FA): TI-863 (4) also has the fetch
+2b. FI-10 (FI tab rev 17): TI-863 (4) also has the fetch
    past a fault stop at a refused row, but nothing in FET's state marks a
-   fault, so that stop would be the oracle deciding. FI proposes (a) the
-   DEC stub drops such a wrong word (credit back, binned) until stage 4.
+   fault, so that stop would be the oracle deciding. Closed: FA adopted
+   (a) as F15 (16) (spec-answers 16); FET unchanged; F13's credit check
+   (slice 3) holds at the kill's notice.
 3. FI-8 answered (F15 (14), FET tab rev 118; applied in 76c1b32c8): credits
    counted at t, ckpt_free at t+1, an empty chwidth.multi is 1 slot,
    predecode moves to TI's encOfWord/encField over kOpEnc when FA-24's
@@ -111,5 +112,5 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 
 ## Register bookmarks
 
-FI 16, FA 73, FET spec tab 119, IN 74, TI 852, EI 1, SA 8. Other tabs not
+FI 17, FA 76, FET spec tab 121, IN 74, TI 852, EI 1, SA 8. Other tabs not
 yet read since a bookmark.
