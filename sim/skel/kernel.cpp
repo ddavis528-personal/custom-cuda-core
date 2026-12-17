@@ -5061,6 +5061,11 @@ private:
 // adapter, which calls this before its decode, so the two cannot disagree.
 // Defined past the anonymous namespace (below), so the DEC model's adapter
 // links to it (EI re:TI-867).
+inline bool shiftImmRow(std::string_view rec) {
+  for (const char *s : {"C_SHLI", "SHLI", "C_SHRI", "SHRI", "SRAI", "SHLI_P", "SHRI_P"})
+    if (rec == s) return true;
+  return false;
+}
 inline int64_t encSigned(const OpEnc &e, const char *var, uint64_t w) {
   for (unsigned i = 0; i != e.nfields; ++i)
     if (std::string_view(e.fields[i].var) == var) {
@@ -5132,7 +5137,10 @@ inline bool encRecord(uint64_t word, uint64_t pc, uint32_t mask, uint64_t seq, R
     out.defs.push_back(d);
   }
   // The one immediate: imm, signed; pmov's lanemask, a mask.
-  if (encHas(*e, "imm")) out.imms.push_back(encSigned(*e, "imm", w));
+  // A shift's amount is unsigned (C_SHLI's 4-bit 8-15 are shifts of 8-15,
+  // as ccv-sim's record says); every other immediate is sign-extended.
+  if (encHas(*e, "imm"))
+    out.imms.push_back(shiftImmRow(e->rec) ? int64_t(encField(*e, "imm", w)) : encSigned(*e, "imm", w));
   else if (encHas(*e, "lanemask")) out.imms.push_back(int64_t(encField(*e, "lanemask", w)));
   return true;
 }
@@ -9321,7 +9329,7 @@ void printKernelReport(Kernel &k, Machine &m, const KernelEnd &e,
     std::fprintf(stderr, "kernel %s: stopped at the cycle cap before it finished; "
                  "raise --cycles (the default 20000 is short at a high CCV_TB_LATENCY)\n",
                  k.name.c_str());
-  if (!k.cut_short) k.checkBarEnd();
+  if (!k.cut_short && !k.mce_done) k.checkBarEnd();  // a machine-check kill ends the CTA mid-phase
   const KernelReport r = compareFinal(k);
   const uint64_t from_fetch =
       k.fetched && e.finish >= k.first_fetch ? e.finish - k.first_fetch : 0;
