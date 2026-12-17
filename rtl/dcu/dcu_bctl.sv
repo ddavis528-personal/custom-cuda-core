@@ -144,12 +144,13 @@
 // model holds a store on a parked line, dcu_pin_wait_store; the probe's
 // half, dcu_pin_wait_prb, comes with dcu_prb). CCV_CTL_BCTL_WCK_IGNORED
 // sends a fixed check, so the write's line is never the one checked.
-// The store read's pin check (MA rev 578 (4)): the set ga holds next cycle
-// (sck, the early hold's mux, from flops) goes to dcu_park, whose answer
-// (spin, its flop) names the ways of that set a parked or staging answer
-// pins as the read would go; a store read waits while ga's way is one
-// (picked by ga's way, a flop), so its write never meets a pinned line
-// (bctl_wpin_store). CCV_CTL_BCTL_STORE_NOPIN ignores
+// The store read's pin check (MA rev 578 (4)): ga's set (sck, a keep copy
+// of ga's) goes to dcu_park, whose answer a cycle on (spin, its flop) names
+// the ways of that set a parked or staging answer pins; a store read waits
+// while ga's way is one (picked by ga's way, a flop), and the cycle after ga
+// loads (gl: the answer is still the old set's), so its write never meets a
+// pinned line (bctl_wpin_store). sck leaves from a flop: the early hold's
+// mux (shs) is 18.7 NGD from flops, over a port's 12. CCV_CTL_BCTL_STORE_NOPIN ignores
 // spin (store-nopin): the write's own way pinned, the assertion fires.
 //
 // The reference is the DCU model's bank (sim/dcu/dcu_core.cpp, schedule()
@@ -376,9 +377,9 @@ module dcu_bctl #(
   output logic [WR-1:0]          wck_set_cc04h,
   output logic [WWY-1:0]         wck_way_cc04h,
   input  logic                   wpin_cc04h,
-  // The store read's pin check (MA rev 578 (4)): the set the next grant
-  // reads (sck, from flops through the head's mux) and dcu_park's answer a
-  // cycle on (spin, its flop: the set's pinned ways).
+  // The store read's pin check (MA rev 578 (4)): ga's set (sck, a keep
+  // copy) and dcu_park's answer a cycle on (spin, its flop: the set's
+  // pinned ways).
   output logic [WR-1:0]          sck_set_cc04h,
   input  logic [WAYS-1:0]        spin_cc04h,
   // The park re-read (MA rev 571, 576-579): dcu_park's want (pkw, its
@@ -993,6 +994,8 @@ module dcu_bctl #(
   logic            aged_q_cc04h;
   (* keep *) logic [WR+WWY-1:0] ga_q_cc04h, ra_q_cc04h;   // (kept apart from gax, rax)
   (* keep *) logic [WR+WWY-1:0] gao_q_cc04h;              // ga's copy for sa (NGD-7)
+  (* keep *) logic [WR-1:0]     gas_q_cc04h;              // ga's set's copy for sck (NGD-7)
+  logic gl_q_cc04h;                                       // ga loaded last cycle: spin is the old set's
   logic [WI-1:0]   grid_q_cc04h, rrid_q_cc04h;
   logic [WSL-1:0]  gslot_q_cc04h, rslot_q_cc04h;
   // The lookup at D2: granted and not dropped (wn), or a loser not dropped (lq).
@@ -1142,9 +1145,10 @@ module dcu_bctl #(
   // that will be in the window then. A head being written (wnd) holds a
   // cycle: its set is compared the next. Nor while dcu_park pins its line
   // (spin, MA rev 578 (4): the answer to last cycle's sck, ga's set, at
-  // ga's way).
+  // ga's way), nor the cycle after ga loads (gl: that answer is the old
+  // set's).
   logic sp_cc04h;
-  assign sp_cc04h = spin_cc04h[ga_q_cc04h[WWY-1:0]];
+  assign sp_cc04h = gl_q_cc04h || spin_cc04h[ga_q_cc04h[WWY-1:0]];
   logic hz_cc04h;
   assign hz_cc04h = sh_q_cc04h || wnd_cc04h;
   logic kb_cc04h;                     // the waiter may go as far as the store's book goes
@@ -1483,6 +1487,7 @@ module dcu_bctl #(
       pu_q_cc04h <= 1'b0;
       hn_q_cc04h <= 1'b0;
       sh_q_cc04h <= 1'b1;
+      gl_q_cc04h <= 1'b1;
     end else begin
       gn_q_cc04h <= tn_cc04h;
       lbk_q_cc04h <= lblk_cc04h;
@@ -1542,6 +1547,7 @@ module dcu_bctl #(
       pu_q_cc04h <= (wn_q_cc04h || lq_q_cc04h) && hit_cc04h;
       hn_q_cc04h <= popq_cc04h || popp_cc04h || x4_q_cc04h || (wnd_cc04h && !ga_en_cc04h);
       sh_q_cc04h <= shn_cc04h;
+      gl_q_cc04h <= ga_en_cc04h;
     end
   end
 
@@ -1582,6 +1588,7 @@ module dcu_bctl #(
       gae_q_cc04h   <= wae_cc04h;
       ga_q_cc04h    <= wa_cc04h;
       gao_q_cc04h   <= wa_cc04h;
+      gas_q_cc04h   <= wa_cc04h[WWY +: WR];
       gaxd_q_cc04h  <= pdec(wa_cc04h[WWY +: WR]);
       gaxo_q_cc04h  <= WAYS'(1) << wa_cc04h[WWY-1:0];
       grid_q_cc04h  <= wrid_cc04h;
@@ -3385,7 +3392,7 @@ module dcu_bctl #(
   assign vck_set_cc04h = vck_q_cc04h;
   assign wck_set_cc04h = wck_q_cc04h[WWY +: WR];
   assign wck_way_cc04h = wck_q_cc04h[WWY-1:0];
-  assign sck_set_cc04h = shs_cc04h;
+  assign sck_set_cc04h = gas_q_cc04h;
   assign ds_set_cc06h  = arow_q_cc06h[WWY +: WR];
   assign ds_way_cc06h  = arow_q_cc06h[WWY-1:0];
   assign ds_rid_cc04h  = arid_q_cc04h;   // (held through D4: the next answer's D2 is D4 at the earliest)

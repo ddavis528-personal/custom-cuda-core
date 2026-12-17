@@ -224,7 +224,10 @@ control dcu_btag rmwrbw +ccv_assert_off=1
 # held clear's bit) must too.
 control dcu_btag pfnobyp
 control dcu_btag pfheld
-for seed in 1 2 3; do
+# Seeds 2, 5 and 7: under the store read's pin check (MA rev 578 (4); a
+# cycle's wait after ga loads) seeds 1 and 3 no longer meet a prefetch head
+# that left (pf_head_left); every bin is still required.
+for seed in 2 5 7; do
   bench "dcu_bctl seed $seed" test/dcu/cg-build.sh dcu_bctl "$B/dcu_bctl" -- "$B/dcu_bctl/tb" --seed $seed
 done
 # Flood seeds 1 and 3: under the store-read hold (MA rev 575) seed 2's

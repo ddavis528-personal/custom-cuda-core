@@ -323,11 +323,12 @@ struct Bench {
   std::array<std::array<uint64_t, 8>, kSets> pinAt{};   // when each pin was set
   std::array<std::array<uint64_t, 8>, kSets> pinOn{};   // when each pin last went from clear to set
   std::array<uint8_t, kSets> pinPrev{};
-  // The store read's pin check (MA rev 578 (4)): dcu_bctl's sck (the set ga
-  // holds next cycle), dcu_park's answer a cycle on (spin, a way mask),
-  // picked by ga's way.
+  // The store read's pin check (MA rev 578 (4)): dcu_bctl's sck (ga's set,
+  // a keep copy), dcu_park's answer a cycle on (spin, a way mask), picked by
+  // ga's way; the cycle after ga loads (glB) the answer is the old set's.
   uint8_t spinNext = 0, spinDrv = 0;
   unsigned gaWayB = 0;
+  bool glB = true, gaUnk = false;
   uint8_t vpinNext = 0, vpinDrv = 0;
   int vpinSetNext = -1, vpinSetDrv = -1;   // the set each answer is for
   uint64_t predPick = ~uint64_t(0);   // the slot checked next cycle (named now: its pick)
@@ -1204,7 +1205,7 @@ struct Bench {
     const unsigned waWay = (!Q.empty() ? Q.front().addr : a2) & (kWays - 1);
     const bool waReal = !Q.empty() || l2.valid;
     const bool hzNow = shB || wndB;
-    const bool spNow = spinDrv >> gaWayB & 1;   // MA rev 578 (4): ga's line pinned
+    const bool spNow = glB || (spinDrv >> gaWayB & 1);   // MA rev 578 (4): ga's line pinned
     const bool skNow = bkNow && !oldNow && !pkWant && !hzNow && !spNow;
     const bool aged = !Q.empty() && !Q.front().stale && !npH && c - Q.front().d2 >= kAge - 2 &&
                       (!Q.front().st || skNow);
@@ -1547,17 +1548,20 @@ struct Bench {
     {
       const bool busyB = G.k == GK::Wait || G.k == GK::RR || G.k == GK::Fix;
       const bool gaEnB = !busyB && wndB;
-      unsigned shs = gaEnB ? waSet : gaSetB;
       // With no waiter (none queued, no D2 loser) the RTL's wa is a stale
       // register, and what ga takes is a don't-care: the next waiter is
-      // written (wnd holds the store) before its set is checked. Followed.
-      if (gaEnB && !waReal) gaSetB = unsigned(dut->sck_set_cc04h), shs = gaSetB;
-      else chk("sck", dut->sck_set_cc04h, shs);
-      spinNext = pinM[shs & (kSets - 1)];
+      // written (wnd holds the store) before its set is checked. Followed
+      // from sck a cycle on (gaUnk); the hold computed from it then (shB) is
+      // a don't-care too, under wnd.
+      if (gaUnk) gaSetB = unsigned(dut->sck_set_cc04h), gaUnk = false;
+      else chk("sck", dut->sck_set_cc04h, gaSetB);
+      spinNext = pinM[gaSetB & (kSets - 1)];
+      unsigned shs = gaEnB ? waSet : gaSetB;
       const unsigned gs = unsigned(G.addr >> kWWY);
       shB = (gWR && shs == gs) || (prevWR && shs == prevWRset) || (prev2WR && shs == prev2WRset);
       hnB = (n.k == GK::Wait && !popped) || (relX4 && relX4At == c) || (wndB && busyB);
-      if (gaEnB) gaSetB = shs, gaWayB = waWay;
+      if (gaEnB) gaSetB = shs, gaWayB = waWay, gaUnk = !waReal;
+      glB = gaEnB;
       prev2WRset = prevWRset;
       prevWRset = gs;
     }
