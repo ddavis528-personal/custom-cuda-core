@@ -147,6 +147,7 @@ struct Stats {
   uint64_t bypass = 0;            ///< an instruction sent the cycle after its decode, buffer empty
   unsigned max_occ = 0;           ///< the largest fet_dec slot occupancy seen
   unsigned max_warp_uops = 0;     ///< the largest per-warp held uop count seen
+  uint64_t warp_borrow = 0;       ///< cycles a warp held past the share on a borrow
   unsigned max_ack = 0;           ///< the longest kill_valid to ack
 };
 

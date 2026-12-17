@@ -367,13 +367,20 @@ Out Core::cycle(uint64_t t, const In &in) {
   out.ack = ack_;
   out.ack_epoch = ack_epoch_;
 
-  // The queue assertion, per warp (D11 (6)).
+  // The queue assertion, per warp (D11 (6)). FET fetches an instruction
+  // of more slots than the share only from full credits, borrowing into a
+  // negative count, and nothing more until the count covers the next one
+  // (CCV_P_DECQ_WARP_MAX's doc, OA's rev 263): so a warp holds at most the
+  // share or its largest held instruction's uops, whichever is more.
   for (unsigned k = 0; k != kTier1; ++k) {
     const unsigned h = heldUops(k);
+    unsigned bound = cfg_.warp_max;
+    for (const Entry &e : buf_[k]) bound = std::max(bound, e.sh.n);
     st_.max_warp_uops = std::max(st_.max_warp_uops, h);
-    if (h > cfg_.warp_max)
-      fail("dec: DEC holds %u uops for warp %u, past CCV_P_DECQ_WARP_MAX = %u (D11 (6))", h,
-           warp_[k], cfg_.warp_max);
+    if (h > cfg_.warp_max && h <= bound) ++st_.warp_borrow;
+    if (h > bound)
+      fail("dec: DEC holds %u uops for warp %u, past CCV_P_DECQ_WARP_MAX = %u and its largest "
+           "instruction's %u (D11 (6))", h, warp_[k], cfg_.warp_max, bound);
   }
 
   ptr_ = (ptr_ + 1) % kTier1;

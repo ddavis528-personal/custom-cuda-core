@@ -48,7 +48,10 @@ struct Decoded {
 
 /// The word's low `len` bytes, first byte lowest, against kOpEnc. A word
 /// that matches no row, or a row of another length, is F-ILLEGAL.
-Decoded decodeWord(uint64_t word, unsigned len);
+/// `brk` names a negative control (the kernel's --break): dec-no-sext reads
+/// every immediate unsigned, dec-swap-src swaps the first two GPRs read.
+/// checkAgainst() must name each.
+Decoded decodeWord(uint64_t word, unsigned len, const std::string &brk = {});
 
 /// A uop and its sub-id (a crack's k, kUidSubLsb; 0 otherwise).
 struct Uop {

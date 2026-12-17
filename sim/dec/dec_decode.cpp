@@ -15,6 +15,7 @@
 #include <cstring>
 #include <iterator>
 #include <string_view>
+#include <utility>
 
 namespace ccv {
 namespace skel {
@@ -90,7 +91,9 @@ void sources(Decoded &d) {
     // tied input (rd = rd_in) is.
     if (op->old_dst_use && d.gdst >= 0 && g.size() > op->nsrc && g[0] == unsigned(d.gdst))
       g.erase(g.begin());
-    if (op->unread_fields && g.size() > op->nsrc) g.resize(op->nsrc);
+    // Format A names rs2 (and rs1) whether the op reads it or not, and
+    // CCV.json lists every field: the first nsrc are the op's sources.
+    if (op->cls != kAtomic && g.size() > op->nsrc) g.resize(op->nsrc);
   }
   d.src = g;
   d.src_ok = g.size() == op->nsrc || op->cls == kAtomic;
@@ -98,7 +101,7 @@ void sources(Decoded &d) {
 
 }  // namespace
 
-Decoded decodeWord(uint64_t word, unsigned len) {
+Decoded decodeWord(uint64_t word, unsigned len, const std::string &brk) {
   Decoded d;
   d.len = len;
   const uint64_t w = len >= 8 ? word : word & ((1ull << (8 * len)) - 1);
@@ -128,9 +131,12 @@ Decoded decodeWord(uint64_t word, unsigned len) {
       else d.quals.push_back(unsigned(v));
       break;
     case dec::kOQual: d.quals.push_back(unsigned(v)); break;
-    case dec::kOImm: d.imms.push_back(o.sgn ? sext(v, width) : int64_t(v)); break;
+    case dec::kOImm:
+      d.imms.push_back(o.sgn && brk != "dec-no-sext" ? sext(v, width) : int64_t(v));
+      break;
     }
   }
+  if (brk == "dec-swap-src" && d.gin.size() >= 2) std::swap(d.gin[0], d.gin[1]);
   d.op = &kOps[e->opcode - 1];
   if (porCopyAsPmov() && !std::strcmp(d.op->name, "POR") && d.quals.size() >= 2 &&
       d.quals[0] == d.quals[1])
