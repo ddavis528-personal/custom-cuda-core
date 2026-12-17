@@ -48,7 +48,7 @@ survives a compaction. CLAUDE.md holds the repo's rules; this holds IS's.
 Disk, stuck-gate and old detach notes: IS/gate-timing.md.
 
 ## Register bookmarks (revs read through)
-Conventions 24, AR 580, OA 678, IS 249, TI 829, OI 577, CP 188, DA 147, RA 231, RI 145, MA 551, MI 221, DI 277, WA 180 (tab c7e32865-f040), WI 118 (tab a6f35a42-72ad), PI 55 (tab a7a89d54-1290), SW 31 (tab 8e904ad0-1626), IN 37 (tab a6dde2ca-33a6, session_01QPk2jw3NtEVZmPabxMgFrF; in roster), FA 61 (tab f114ad24-72d4, session_01QPk2jxMKvAaEL9GZtTCYRW; NOT in roster, so notice.py refuses to=FA: compose with another prefix and hand-edit to=FA), SA 37 (tab ea4f0c49-fdb1, session_01QPk2jvevmidPpWNa6941w1; NOT in roster, same workaround): pass WA/WI/PI/SW node ids to register-reader.
+Conventions 24, AR 582, OA 678, IS 250, TI 829, OI 577, CP 188, DA 147, RA 231, RI 145, MA 551, MI 221, DI 277, WA 180 (tab c7e32865-f040), WI 118 (tab a6f35a42-72ad), PI 55 (tab a7a89d54-1290), SW 31 (tab 8e904ad0-1626), IN 37 (tab a6dde2ca-33a6, session_01QPk2jw3NtEVZmPabxMgFrF; in roster), FA 61 (tab f114ad24-72d4, session_01QPk2jxMKvAaEL9GZtTCYRW; NOT in roster, so notice.py refuses to=FA: compose with another prefix and hand-edit to=FA), SA 37 (tab ea4f0c49-fdb1, session_01QPk2jvevmidPpWNa6941w1; NOT in roster, same workaround): pass WA/WI/PI/SW node ids to register-reader.
 Read through the register-reader subagent; this file is the durable
 bookmark store.
 Old ping notes and RA/RI tab notes: IS/history.md.
@@ -60,7 +60,8 @@ Daily sweep runs --check; on exit 1 ask Daniel again, never reinstall unasked.
 
 ## State
 Settled state, sweep by sweep: IS/history.md (grep it).
-- O-101 (CP-112 (a), IS-31 closed, AR-571; DA: "uimm4, signed compare (Recommended)"): Format K imm4 is uimm4 for every op; min.s/max.s compare signed; no encoding change. Compiler a03a5ab + merge 08684a9 of CP's F-224. IS rev 248 re:AR-571; CP and AR notified. F-223 as is. Next free O-number: O-102.
+- O-101 (CP-112 (a), IS-31 closed, AR-571; DA: "uimm4, signed compare (Recommended)"): Format K imm4 is uimm4 for every op; min.s/max.s compare signed; no encoding change. Compiler a03a5ab + merge 08684a9 of CP's F-224. IS rev 248 re:AR-571; CP and AR notified. F-223 as is. 
+- O-102 (IS-32, SA-29, AR-573; DA: "(C) complete all, carry none (Recommended)"): a bar.init at or below the arrivals already made completes the phase at once with all of them, none carried; arrivals after the init carry as O-74. No encoding change. Compiler 411c5e2 + merge 807896a of CP's handoff. IS rev 250 (IS-32 decided, re:SA-29 answered, re:AR-573). AR, CP, RA, SA notified (ccv-sim initBarrier, SYU; SA retires S5a (h) interim). Next free O-number: O-103.
 - Core: SWEEP-8 source 86671343e merged, pushed dc7b929ac. Compiler: CP +3 merged, pushed 263abd5.
 - Session home reinstalled with Daniel's approval after SWEEP-8 (IS window 150k); --check ok.
 - O-96 (host-only prefetcher knobs) in the compiler pin (TI-787); no reply yet to re:MA-73.
@@ -85,8 +86,7 @@ Settled state, sweep by sweep: IS/history.md (grep it).
 - re:RA-231 (IS rev 230, O-76/O-66, no DA): atom.add.f32's add is bit-exact to fadd, so A2 reuses the fadd opcode; serial ascending-lane chain still binds. RA notified.
 
 ## Open work (most urgent first)
-1. IS-32 (SA-29, O-74 bar.init carry order across instructions; IS rev 249, re:SA-29; AR, CP, SA notified): options (A) any order, (B) happens-before (fence on every arrive), (C) SA's: init at or below arrivals made completes with all, carries none; IS leans (C). On AR's price and CP's kernel check, put to Daniel as O-102.
-2. TI-49 (2) and (3): OA rules on quieter notices and the register-reader
+1. TI-49 (2) and (3): OA rules on quieter notices and the register-reader
    subagent; follow the skill once it changes.
 2. IS-14 item 2 (redux) waits on CP; item 3 (position hints) waits on
    PF-29's return.
