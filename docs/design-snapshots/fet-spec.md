@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=113 exported=2026-12-17 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 113 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=114 exported=2026-12-17 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 114 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # FET — fetch
 
@@ -407,7 +407,7 @@ Reported, not gated: cycles against ccv-sim, and S1 against the stub. Over 1% op
 **Checkpoints** (AR 549 (7)). The full form, 16 × 911 = 14,576 bits in flops, stands for v1.
 
 - FA measures, from ccv-sim records, how many lanes change between a checkpoint and its restore. A delta form goes to a PF row only if it saves over half those flops at no latency cost.
-- FA also prices the same bits as an RF macro, once Daniel sets the flop-to-SRAM-bit ratio AR asked him for. Until then the flop form stands.
+- FA also prices the same bits as an RF macro, once Daniel sets the flop-to-SRAM-bit ratio AR asked him for. Until then the flop form stands. Priced (AR 565: a flop is 3 register-file bits). Four per-slot register files do not fit MACRO-1: a slot’s 4 × 911 bits is 456 B, under the 512 B least, and the 256-bit width cap splits it four ways. The form that fits is one shared array of four ccv\_common\_rf\_1r1w instances, 16 words × 256 bits each, 512 B apiece, with 113 bits of padding a word: 16,384 register-file bits, against 14,576 flops, which are 43,728 at the ratio, about 37% of the flop form’s area. The read fits: the redirect’s checkpoint\_id, one redirect a cycle, addresses the file at t from its receiver flop, and the word is on rdata at t+1, where the flop form’s 4:1 mux delivers it, so no cycle is added if rdata’s path into the lane-PC write meets its NGD budget. The waiting bits stay in flops (SYU’s release clears them in every checkpoint at once). Access does not fit: the file has one write port, and each of the four slots may write a checkpoint at U in the same cycle, so arbitrating to one write a cycle stalls a losing branch at D. So the flop form stands for v1 until FA measures that stall on S1 with FI’s model (a model knob, one checkpoint write a cycle) against Daniel’s S1 bar. The register file goes to a PF row only if the loss is within the bar and rdata’s path meets the NGD rules.
 
 ### F14. Cycle-model rules (FA’s gap check, FA-23)
 

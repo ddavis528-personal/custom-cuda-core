@@ -6,7 +6,7 @@ session_01QPk2jxMKvAaEL9GZtTCYRW, in the roster. Branch
 name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
-- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 113) and
+- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 114) and
   the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 48) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D12 then D11 then D10, win over older text in their tabs.** Pinned copies:
@@ -39,7 +39,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 572, OA 703, TI 844, IS 235, CP 180, WA 203, SA 8, FA 54, FI 2, EI 3, IN 74. Others as
+AR 574, OA 703, TI 844, IS 235, CP 180, WA 203, SA 8, FA 55, FI 2, EI 3, IN 74. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 SWEEP-11, source aa073be25.
@@ -74,6 +74,11 @@ SWEEP-11, source aa073be25.
    e6a9217 (CP-104's page-granular F-FETCH; the straddle microtest waits).
 3. Measure the S1 gain of predicting unguarded direct branches taken
    (CCV_FET_PERFECT bounds it), and the checkpoint delta.
+   Also, with FI's model, the S1 stall of one checkpoint write a cycle
+   across the four slots (a model knob): AR 565 let FA price the
+   checkpoints as a shared 4 x (16 x 256) register file, about 37% of the
+   flops' area, reads in time; flops stand unless that stall is within
+   Daniel's S1 bar (FET F13, Checkpoints; FA rev 55).
 4. Size the I-cache, ITLB and predictor, with ECC, against the S1 bar on
    S1, cm32, cm128 and a >32 KiB stress kernel.
 5. Rows owed: the prefetch hint to WA after sizing; Q-42's area and wire
