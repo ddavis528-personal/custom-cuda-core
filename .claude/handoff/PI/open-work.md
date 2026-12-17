@@ -1,0 +1,58 @@
+# PI open work in full (the front page points here)
+
+The open-work text before step 3b is kept word for word in history.md,
+"Open work before step 3b".
+
+## Open work, most urgent first
+The text of items 1-2 for steps 3b-1 and 3b-2 (landed) is in history.md,
+"Open work items 1-2 before the kill".
+
+1. The pca_eng kill (task 23), built in the scratch tree /home/user/pca-kill,
+   copied into main and gate-pushed (the job log is under Runs in flight on
+   the front page). Files: rtl/pca/pca_eng.sv, pca_eng.ngd.json; sim/pca/
+   pca_core.cpp, pca_core.h, pca_test.cpp; test/pca/eng_tb.cpp, run-rtl.sh,
+   run-formal.sh, fv_eng.sv; tools/check-pca-unit.sh (MIN 58);
+   docs/pca-rtl-partition.md (Step 3b-3). The model half (lazy drop,
+   quiet_q_, dead_pop_) went out as 0e55743d0.
+   - RTL: lazy drop. A dead row is read and dropped at s+4 or in the skid.
+     b1l counts live skid pops only; b1n adds dpp (a dead s+4 pop). The ack
+     comes from kqa -> kqq -> kq -> kqf -> kfin -> ack_q, on the model's
+     cycle. Mutants: KILL_EARLY_ACK, KILL_SENDS_DEAD, KILL_NO_RESTART.
+   - The tail at the kill: a killed row's ue at K+1 loads B as a live one
+     (ldb = ue_now & !d4, no kill on the path; NGD-1 was 27.6 through
+     klm -> d4k -> uek_now -> ldb); its entry leaves at K+2 (tkd).
+   - CG: pkh on |pd | |dqh | w16v | |trd; twl_en for twh/tu (eng_t_twl);
+     w16h on hk & hr[WR-1]; dm on kl | (cl & |dm). 231 of 236.0.
+   - NGD: 24.0 flop to flop; km 17.0, cp 17.4, mocr 13.3, kv 12.0 in, under
+     WA's signed arrival 6.0 (re:PI-27, WA rev 188). km has 0.6 of slack
+     at WA's 24.4; past 25 the pre-ruled remedy is to register the decoded
+     mask and drop at K+3 (the worst ack, 14 of 28, absorbs it), then rerun
+     the kill benches; the R4b bubble moves with it.
+   - run-rtl: 112 traces (35 restore, 77 kill), bins kills 56, acks 55,
+     dropped 154; all 18 mutants caught.
+   - fv_eng assumes no kill (`assume (!kv)`), with h_nokill as the
+     induction helper. Proving the kill is future work.
+   - Model control pca-dead-clears-at-ack (WA re:PI-26 (4)); model tests
+     58/58.
+   - After the push: close PI-27 in the PI tab.
+2. PI-26 close-out (task 24), built in pca-kill. WA confirmed (ii) at
+   re:PI-26 (2), WA rev 187: the dead bit clears at the warp's next
+   direction-0 command. Done: the Bench's dead-lifetime assertion
+   (deadLandCheck: lifetimes counted per warp's direction-0 command as
+   demote() queues them; a killed lifetime's row or state landing once a
+   later command is taken fails) and its control pca-dead-state-past-cmd
+   (relaunchAfterKill's `late`: the killed state held at FET 3 cycles past
+   the command); MIN 59. pca_div's dlead/dcap ports and their flops gone,
+   with fv_div lead_exact, div_tb's dlead check and run-formal's entry;
+   partition doc updated. pca_div: NGD clean, CG 15 of 27.4 auto-waived, 0
+   open. Committed in main on the kill and gated with it; close PI-26 once
+   pushed.
+3. pca_eng: the done and cru_err wakes (the map and tail terms) and the
+   clock enable.
+4. Watch IN: run-stats in the gate (re:IN-21), and the SECDED proof
+   e93106e7 via a SWEEP (PI-8 (6)).
+5. Remove the pca-di, pca-rx2, pca-rd and pca-kill worktrees, and delete
+   build/pca-rtl/orig. The other scratch trees (pca-try, pca-m0, pca-a4,
+   pca-dq, pca-comb, pca-rd) are never committed from.
+6. Q3/Q9/Q15 scratch, for reuse: see history.md, "Open work before step
+   3b", item 1.

@@ -146,11 +146,11 @@ module ccv_common_rpt #(
   // Node k is the end after k stages: node 0 is the sender's side, node
   // NST the receiver's. Flat vectors with part-selects (CCV-L26), node
   // major, slot minor; each stage drives its own node by continuous assign.
-  wire [(NST+1)*S-1:0]   v, cr, st;
-  wire [NST:0]           wk;
-  wire [(NST+1)*S*W-1:0] p;
+  logic [(NST+1)*S-1:0]   v, cr, st;
+  logic [NST:0]           wk;
+  logic [(NST+1)*S*W-1:0] p;
 `ifdef CCV_TRACE
-  wire [(NST+1)*S*64-1:0] t;
+  logic [(NST+1)*S*64-1:0] t;
 `endif
 
   assign v[0 +: S]          = src_valid;
@@ -172,11 +172,13 @@ module ccv_common_rpt #(
     logic         wake_q;
     // The payload's clock enable, named as one (docs/rtl-coding-style.md,
     // "Local clock gating"): this stage's own valid flop.
-    wire  [S-1:0] pay_en = valid_q;
+    logic  [S-1:0] pay_en;
+    assign pay_en = valid_q;
     // The credit this stage takes: the next node's, or, at the boundary stage
     // of a credit-on-receipt end, its own valid flop.
     localparam bit COR_HERE = CREDIT_ON_RECEIPT && (k == NST - 1);
-    wire  [S-1:0] credit_d = COR_HERE ? valid_q : cr[(k+1)*S +: S];
+    logic  [S-1:0] credit_d;
+    assign credit_d = COR_HERE ? valid_q : cr[(k+1)*S +: S];
 
     always_ff @(posedge clk) begin
       if (!rst_n_q) begin
@@ -222,7 +224,8 @@ module ccv_common_rpt #(
         end else begin : g_flop
           // Its valid is the previous stage's valid flop: a clock enable.
           logic [W-1:0] lead_q;
-          wire lead_en = v[k*S+j];
+          logic lead_en;
+          assign lead_en = v[k*S+j];
           always_ff @(posedge clk) begin
             if (lead_en) lead_q <= p[(k*S+j)*W +: W] & LEAD_MASK;
           end

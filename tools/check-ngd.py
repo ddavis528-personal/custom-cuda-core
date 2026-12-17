@@ -238,10 +238,10 @@ INTERIM_BASELINE = {
     "ooe_rob_w": {"NGD-1": 31.75, "NGD-3 cm_tag_cq02h": 27.85, "NGD-3 fl_m_cq02h": 29.35,
                   "NGD-7 rsv_cq02h": 20.55},
     "ooe_rs": {"NGD-1": 27.55, "NGD-3 grp_dep_cq01h": 25.55, "NGD-7 dep2_cq02h": 13.15},
-    "ooe_sched": {"NGD-3 block_cq03h": 27.4, "NGD-3 busy_cq03h": 25.8,
+    "ooe_sched": {"NGD-3 block_cq03h": 27.4, "NGD-3 busy_cq03h": 25.85,
                   "NGD-3 cidx_cq03h": 26.75, "NGD-3 older_m_cq03h": 25.45,
                   "NGD-3 sdep_cq03h": 25.85, "NGD-3 siss_cq03h": 27.05,
-                  "NGD-3 sslot_cq03h": 28.25, "NGD-3 wake_cq02h": 26.5},
+                  "NGD-3 sslot_cq03h": 28.25, "NGD-3 wake_cq02h": 26.55},
 }
 
 
@@ -1048,7 +1048,18 @@ def map_and_time(work, jsonfile, blackbox=(), lib=LIB, reset=None, keep=False, w
     # ooe_go's wb reads 18.7 on map, 11.2 on map -r, flop to flop 21.6
     # against 21.1).
     t.ro_area, t.ro_r = t.ro, tr.ro
-    if take_map_r(t.rr, tr.rr):
+    rbetter = take_map_r(t.rr, tr.rr)
+    # NGD-1's flop to flop from the better of the two maps too (OI-385:
+    # ooe_rs's registered pick reads 29.0 on map, whose area recovery grows
+    # it toward the module's 22.6 before the fanout term, and map -r's whole
+    # netlist reads 24.02). Wherever map -r's is the lower, take_map_r holds
+    # (it is no worse than map's), so its netlist also stands for NGD-2 and
+    # NGD-7: one netlist meets all three. The no-fanout figure, report-only,
+    # follows the netlist taken.
+    t.rr_area = t.rr
+    if tr.rr < t.rr:
+        t.rr, t.p_rr = tr.rr, tr.p_rr
+    if rbetter:
         t.ro = {p: min(v, tr.ro.get(p, v)) for p, v in t.ro.items()}
         t.p_ro = {p: min(v, tr.p_ro.get(p, v)) for p, v in t.p_ro.items()}
         t.q_flop = {q: min(v, tr.q_flop.get(q, v)) for q, v in t.q_flop.items()}
@@ -2387,14 +2398,13 @@ FLOW_BASELINE = {
     "miu_out": {"NGD-3 rd_cm13h": 25.95},
     "miu_pair": {"NGD-3 mqa_cm02h": 25.75},
     "ooe_decq": {"NGD-3 deq_t_cq01h": 25.65},
-    "ooe_freelist": {"NGD-1": 25.35, "NGD-3 free_sec_cq01h": 25.85},
+    "ooe_freelist": {"NGD-3 free_sec_cq01h": 25.85},
     "ooe_go": {"NGD-2 take_cq02h": 21.3, "NGD-2 wb_cq02h": 25.65, "NGD-3 pl_cq02h": 27.75, "NGD-3 ret_cq01h": 25.25, "NGD-3 run_cq01h": 25.25, "NGD-3 unmet_g_cq01h": 25.6},  # take, unmet_g: OA-660
     "ooe_rendep": {"NGD-3 psn_cq01h": 29.15},
     "ooe_rob_w": {"NGD-3 al_n_cq02h": 26.65, "NGD-7 br_cq02h": 22.15, "NGD-7 cmp_q_cq02h": 22.15, "NGD-7 rsv_cq02h": 22.85},
     "ooe_rs": {"NGD-3 grp_dep_cq01h": 25.85, "NGD-7 dep2_cq02h": 13.55},
     "ooe_sched": {"NGD-1": 27.15, "NGD-3 cidx_cq03h": 27.75, "NGD-3 res_cq03h": 30.65, "NGD-3 siss_cq03h": 27.85, "NGD-3 vel_cq03h": 28.75},
     "rau_admit": {"NGD-3 dead_ca01h": 27.65},
-    "rcu_r": {"NGD-1": 25.45},
 }
 
 def ooe_module(mod):
@@ -3533,7 +3543,7 @@ def selftest():
     wrong = []
     for u in fx.values():
         t = u.t
-        rbetter = take_map_r(t.rr, t.rr_r)
+        rbetter = take_map_r(t.rr_area, t.rr_r)
         for q, v in t.q_flop.items():
             a, r = t.q_flop_area[q], t.q_flop_r.get(q, t.q_flop_area[q])
             if v != (min(a, r) if rbetter else a):
@@ -3544,13 +3554,22 @@ def selftest():
     wrong = []
     for u in fx.values():
         t = u.t
-        rbetter = take_map_r(t.rr, t.rr_r)
+        rbetter = take_map_r(t.rr_area, t.rr_r)
         for o, v in t.ro.items():
             a, r = t.ro_area[o], t.ro_r.get(o, t.ro_area[o])
             if v != (min(a, r) if rbetter else a):
                 wrong.append("%s %s: %.2f (area %.2f, -r %.2f%s)" % (
                     u.name, o, v, a, r, "" if rbetter else ", -r over both map's flop to flop and the stage"))
     expect(not wrong, "an output's NGD-2 ready time is not the rule's: %s" % "; ".join(wrong[:3]))
+    #     NGD-1 the same, the unit's flop to flop (OI-385): the lower map's,
+    #     and wherever that is map -r's, take_map_r takes map -r for NGD-2
+    #     and NGD-7 too, so one netlist meets all three.
+    wrong = [u.name for u in fx.values()
+             if u.t.rr != min(u.t.rr_area, u.t.rr_r)
+             or (u.t.rr_r < u.t.rr_area and not take_map_r(u.t.rr_area, u.t.rr_r))]
+    expect(not wrong, "a unit's NGD-1 flop to flop is not the lower map's: %s" % wrong[:3])
+    #     (Every fixture here reads map's flop to flop no higher than map -r's;
+    #     macro_selftest's flop array is the one that tests the choice.)
     # 2. Within every default: nothing. An input wired straight to an
     #    output, timed as a wire, is still NGD-5 (Daniel, 2026-10-18).
     ok = fx["ngd_fx_ok"]
@@ -4426,10 +4445,11 @@ def macro_selftest(expect):
     found, its depths counted. Its controls: the index through a multiply
     (an input pin is an endpoint), the read data through one (what follows
     rdata counts), the pins' own times (macro_pin_selftest), and the same
-    arrays inferred as
-    flops, which fail the stage (NGD-1: the read mux behind tens-of-thousands-load
-    index nets, the fanout term's). A macro has no unit: it is no design
-    module."""
+    arrays inferred as flops, which test NGD-1's choice of the lower map
+    (OI-385): map's area recovery puts their read mux over the stage, and
+    map -r's netlist meets it, so NGD-1 reads map -r's. In the design an
+    array is a macro, a black box to every synthesis; the flop array exists
+    only here. A macro has no unit: it is no design module."""
     none = Budgets()
     ok = macro_unit("fx_sram")
     ok.measure()
@@ -4461,14 +4481,20 @@ def macro_selftest(expect):
            "passed: %s" % findings(rdeep, none))
     # The flop array keeps the wide shape (512 bits x 128 words, the same
     # 64 Kibit): the shape limits are a macro's (MACRO-1), and its index
-    # fanout over 512 columns is what overruns the stage; 128 x 512 as
-    # flops lands at 24.7 NGD, too close to prove anything.
+    # fanout over 512 columns is what takes map's netlist over the stage.
     flops = macro_unit("fx_sram_flops", MACRO=0, W=512, D=128)
     flops.measure()
     k = {x for x, _ in findings(flops, none)}
-    expect(flops.t.nflops >= 512 * 128 + 64 * 128 and "NGD-1" in k,
-           "the macros' arrays inferred as %d flops passed the stage (%.1f NGD): %s"
-           % (flops.t.nflops, flops.t.rr, findings(flops, none)))
+    # Measured (OI-385): map 27.01, map -r 24.10; 128 Kibit reads 30.08 and
+    # 24.36, so under the lower map no practical flop array fails the stage,
+    # and this fixture no longer shows that one does.
+    expect(flops.t.nflops >= 512 * 128 + 64 * 128 and flops.t.rr_area > STAGE + EPS
+           and flops.t.rr_r < STAGE - EPS and abs(flops.t.rr - flops.t.rr_r) < EPS
+           and "NGD-1" not in k,
+           "the macros' arrays inferred as %d flops do not test NGD-1's choice of the "
+           "lower map (map %.2f, map -r %.2f, NGD-1 reads %.2f): %s"
+           % (flops.t.nflops, flops.t.rr_area, flops.t.rr_r, flops.t.rr,
+              findings(flops, none)))
     MACRO_NUMBERS.update(flops=flops.t, deep_idx=deep.t.ro.get(addr),
                          deep_rd=rdeep.t.ir.get(rd))
     # The block's array efficiency (Daniel, 2026-11-17): a block of two

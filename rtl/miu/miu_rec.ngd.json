@@ -30,6 +30,12 @@
       "by": "MA",
       "date": "2026-12-02",
       "why": "The A1/A2 failure tags, miu_pass's tt_q_cm03h and miu_a2's pdt_q_cm08h flops out as they stand (MA rev 396, re:MI-130; drivers confirmed by MI)."
+    },
+    "ae_cm01h": {
+      "arrival": 2.0,
+      "by": "MA",
+      "date": "2026-12-11",
+      "why": "From flops (MA rev 511, re:MI-188): the A2 entry that picks each record's copy sources (MI-187 (a)); 16.2 measured at 8 records and 19.6 at 80, so 18.2 and 21.6 at arrival 2.0, within the 23.0 MA set; growth goes to MA first."
     }
   }
 }

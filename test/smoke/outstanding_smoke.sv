@@ -19,8 +19,10 @@ module outstanding_smoke (
   input logic want_rsp
 );
   logic busy_q;
-  wire  req = want_req && !busy_q;
-  wire  rsp = want_rsp && busy_q;
+  logic  req;
+  assign req = want_req && !busy_q;
+  logic  rsp;
+  assign rsp = want_rsp && busy_q;
   always_ff @(posedge clk) begin
     if (!rst_n)   busy_q <= 1'b0;
     else if (req) busy_q <= 1'b1;

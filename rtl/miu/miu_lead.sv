@@ -178,7 +178,8 @@ module miu_lead #(
   always_ff @(posedge miu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- The valids, a cycle on: an address in A1 (CG-5) -------------------
   // And which pass candidates stood at H-1: a take is possible now.
@@ -193,7 +194,8 @@ module miu_lead #(
       cq_q_cm05h <= cv_cm04h;
     end
   end
-  wire c_q_cm05h = |cq_q_cm05h;
+  logic c_q_cm05h;
+  assign c_q_cm05h = |cq_q_cm05h;
 
   function automatic logic [15:0] ks16(input logic [15:0] a, input logic [15:0] b);
     logic [15:0] g, p, gn, pn;
@@ -395,12 +397,14 @@ module miu_lead #(
   (* keep *) logic [NS-1:0]    ruo_q_cm06h, puo_q_cm06h;
   (* keep *) logic [NS*BW-1:0] bko_q_cm06h, pbo_q_cm06h;
   logic [NS-1:0] it_q_cm06h, pv_q_cm06h;
-  wire pay_en_cm05h = |v_q_cm05h;
+  logic pay_en_cm05h;
+  assign pay_en_cm05h = |v_q_cm05h;
   // cq a cycle on (cs): a register's fields hold from its candidate's first
   // cycle to the cycle after its take, and it reloads only while free (no
   // candidate), so they load here once, on cq's first cycle.
   logic [NS-1:0] cs_q_cm05h;
-  wire rv_en_cm05h  = pay_en_cm05h || c_q_cm05h || (|ru_q_cm05h) || (|pu_q_cm05h) || (|cs_q_cm05h) ||
+  logic rv_en_cm05h;
+  assign rv_en_cm05h = pay_en_cm05h || c_q_cm05h || (|ru_q_cm05h) || (|pu_q_cm05h) || (|cs_q_cm05h) ||
                       rst_r01h;
   always_ff @(posedge miu_core_clk) begin
     if (rv_en_cm05h) begin
