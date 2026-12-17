@@ -5453,6 +5453,21 @@ public:
   const char *kind() const override { return "fet"; }
 
 private:
+  /// An instruction's decode slots, from the generated table's `slots`
+  /// (slotsOf; FA-5, TI-836), held to the oracle's own count, Record::uops,
+  /// which DEC's crack follows: a row whose slots drift from the crack fails
+  /// here. slots-one: every row reads as ONE, which an atomic must catch.
+  unsigned slots(const Record &r) {
+    const OpInfo *op = opByName(r.op);
+    if (!op) return r.uops();
+    const unsigned n = k_.brk == "slots-one" ? 1u : slotsOf(op, r);
+    if (n != r.uops())
+      k_.fail("fet: %s's slots %u, the crack's %u (ops.json slots, TI-836)", r.op.c_str(), n,
+              r.uops());
+    else if (n > 1)
+      k_.hit("fet_slots_multi");
+    return n;
+  }
   static constexpr uint64_t kPage = uint64_t(1) << ccv::kLPageShift;   // CCV_L_PAGE_SHIFT (64 KiB; MA-15)
   std::map<uint64_t, uint64_t> page_;       ///< virtual page -> physical page
   std::set<uint64_t> itlb_wait_;
@@ -6066,7 +6081,7 @@ private:
       // held-over-r: a held warp fetches on past r.
       // borrow-partial: an oversize instruction borrows from any credits.
       {
-        const int n = int(recs[x.next].uops());
+        const int n = int(slots(recs[x.next]));
         const int share = int(ccv::prov::kDecqWarpMax);
         const bool full = x.credits >= share || (k_.brk == "borrow-partial" && x.credits > 0);
         const bool ok = x.held ? (k_.brk == "held-over-r" || x.ahead + unsigned(n) <= ccv::prov::kHeldAhead) &&
@@ -6219,8 +6234,8 @@ private:
           if (r.mask >> l & 1u) x.pc[l] = r.pc + r.size;
         if (groups(x) < before) k_.hit("reconverge");
       }
-      x.credits -= int(r.uops());
-      if (x.held) x.ahead += r.uops();
+      x.credits -= int(slots(r));
+      if (x.held) x.ahead += slots(r);
       if (x.credits < 0) k_.hit("credit_borrow");
       ++x.next;
       if (mispredict) { x.await_redirect = true; break; }

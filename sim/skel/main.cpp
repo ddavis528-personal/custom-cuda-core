@@ -334,7 +334,7 @@ int main(int argc, char **argv) {
                       // .shared and SPM (TI's rev 230); FET's barrier parking (TI-40)
                       brk == "spm-one-pass" || brk == "spm-no-wait" || brk == "spm-shared-region" ||
                       brk == "spm-rmw-uncharged" || brk == "spm-rmw-no-merge" ||
-                      brk == "bar-park-off" || brk == "held-over-r" || brk == "held-no-clear" ||
+                      brk == "bar-park-off" || brk == "held-over-r" || brk == "slots-one" || brk == "held-no-clear" ||
                       brk == "borrow-partial" ||
                       // the SFU result on ccv_lane_rcu_res (RA-16 (b))
                       brk == "sfu-valid-stray" || brk == "sfu-at-lane-lat" ||
