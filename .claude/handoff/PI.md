@@ -41,8 +41,8 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
    credit lack their no_flop_port_budget entries in params/links.json
    (WA 149/188, arrival 6; $S/links-ti857.json had them; re:TI-857 (2)'s
    "every end, no budget" was wrong for these). TI adds them.
-   (2) gate-scope selftest: rtl/top/wrap/ccv_pca_w.sv reads rtl/pca; IN
-   maps it in PCA_READERS (top, svh, links), as RCU's.
+   (2) gate-scope selftest: done by IN's b49d6c9b3, in SWEEP source
+   a1c70b703, merged as ac686bc6a (re:PI-32 at IN rev 77); selftest passes.
    Next: merge TI's and IN's fixes (TI-871: TI gates ca154a05e =
    2af160417 + CSR map rev 3; merge that once pushed), gate-push, then
    close PI-31 (status .139784, ifHash 2348f998; Closed after .140305).
