@@ -39,10 +39,10 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 574, OA 703, TI 856, IS 240, CP 187, WA 203, SA 8, FA 79, FI 21, EI 13, OI 613, IN 74. Others as
+AR 574, OA 703, TI 864, IS 240, CP 187, WA 203, SA 8, FA 79, FI 21, EI 13, OI 613, IN 74. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
-SWEEP-11, source aa073be25.
+source a1c70b703 (merged 83e12b252).
 
 ## Runs in flight
 - none at writing.
@@ -122,9 +122,11 @@ SWEEP-11, source aa073be25.
    wrongPathRefused hook in stub.h, fb9ef7c34, shared by stub and DEC
    adapter), riding ti-fa24's push. No dedicated correct-path control:
    retire's check (wrong-path-retire) and CRU's cause check cover it.
-1. FA-24 (TI): push 59caf4841 (ops.json slots/fet_kind) and a2db0e312
-   (kill-ack bounds), now only on gate-scratch/TI-sfu2, so FI and EI can
-   merge them. Then IN rows for the fet_unit/dec_unit sections and
+1. FA-24 (TI): landed in 849abef67 (TI-876, on ccr-183cc441-doowtf,
+   34/34); FI and EI merge it. ti-fa24 (ce9338167: FET/DEC model hooks,
+   wrong-path F15 (17)/(18) and D12 (18), serial 4 bits, operand_ranges,
+   pin 40b24d4) is gating; when it lands FA's S1 measurements start
+   (item 3). Then IN rows for the fet_unit/dec_unit sections and
    gate-scope once FI/EI have code. SA-8 answered (FA rev 50, FET F8 rev
    106); SA has no session, so it waits for SA's sweep.
 2. Waiting on others: SA on FA-12 (2)(3) and FA-18 (SA has no session);
