@@ -100,6 +100,11 @@ A00000000000. PUSHED 5b36db48c (SCOPED PASS; gate-scratch/DI-main): MA rev 571 b
    asks (a) free bit back or (b) bctl hold on park want + no store read while want + bkw bit to rarb.
    #24 go hookup WAITS on DI-249. NOW: bctl EvictR (task #49): bctl has NO victim read yet (no ewt/wof/
    vr/vpa/vent ports to dcu_wb); the 'victim flop' of MA rev 569 belongs in that build.
+   DI-256 (row .476303, rev 302, MA notified): dirty bit via dcu_bord row read lands F+4, a cycle
+   after the way; model knob CCV_DCU_VDIRTY_LAG (3a27e0b30) priced S1 +5 (0.003%), cm128 equal.
+   Proposed: (1) VDIRTY_LAG=1 default, (2) bctl leads bord rv/rs at F+2, (3) EvictR = head fill slot's
+   first grant when dirty+wof, write on next grant >=2 later, (4) victim PA from btag RMW W+1 into
+   dcu_wb, (5) khd victim flop + CHECK. MA to rule (1),(4); build (2),(3),(5) meanwhile.
    S1 recipe: tools/gen-oracle.sh (build/oracle), then $S/s1-248b.sh; cm128 oracle $S/cmst/o.
 A000000000. MA rev 569 ruled DI-246: (1)(2) accepted; (3) wb live ends at send, add CHECK 'wb live OR
    mshr wb entry == wb_lines_' when dcu_mshr's wb entry exists; bctl victim flop with EvictR (todo).
