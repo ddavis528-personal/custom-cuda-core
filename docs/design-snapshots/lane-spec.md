@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=LANE rev=55 exported=2026-12-17 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *LANE*, at revision 55 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=LANE rev=56 exported=2026-12-17 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *LANE*, at revision 56 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # LANE — execution lane
 
@@ -144,6 +144,15 @@ Cost: the carry-save normaliser and the compound adder are about +2.2k GE a lane
 What it needs is Daniel’s ruling (RA 260). The lane’s receive end of the payload has logic before its capture flop, which is not a clean boundary flop. DA 114 allows such an end only for IPC, and only where the module rules hold without the receiver flop. This one buys back LAT 8’s +0.84% on S1 and +2.06% on cm32. The lane’s in-side on the payload would be budgeted at about 22 in its ngd.json (RCU’s out-side 0, plus wire).
 
 Without it, the FMA is about 83 NGD across E1 to E3, or about 79 with the merge and specials moved to the out-side: over 75 either way, and LAT 8 stands. If the plan is approved, LAT\_LANE stays 7, RA 230’s LAT 8 row is withdrawn, and LI measures E1 and dp2 first.
+
+AR’s review (AR 572, RA 262) accepts the cut in principle, on four conditions:
+
+- **The end’s form.** `rcu_lane_ops@lane` becomes a second-kind `no_flop` end, the twin of `lane_rcu_res@rcu`: a `no_flop` entry and a `no_flop_port_budget` entry, with the sending end still RCU’s flop at 0 NGD. The receive budget is over 12, so Daniel sets it, from the synthesised number rather than the paper 14 (±30% allows up to 18).
+- **No repeater stage.** The link takes none, as for `lane_rcu_res`. `params/links.json` routes nothing today; copy 7’s `lane_06` route is only physical.md’s test example. A floorplan that repeated `rcu_lane_ops` would break both ends together (Q-42).
+- **Evidence first.** LAT\_LANE stays 7, and RA 230’s LAT 8 stays the fallback until check-ngd numbers for A+2 and E1 to E3 come from a synthesised sketch. That is LI’s first measurement.
+- **dp2’s placement.** Its shift selects are flopped, decoded in A+2 from the exponent difference, so the buffering leaves E1. Pb shifts from the 11×11 tap, at about 15 + 9 = 24 in E1. dp2’s 4:2 takes the place of E2’s two 3:2s, gated on its operands rather than muxed, so E2 is about 24.
+
+Ages, BYP, the out-side reserve and the capture enable from the A+2 lead flops are unchanged.
 
 **Fixed in this pass.** The integer 32-bit multiply is one pass of the whole 32×32 array. AR 546 described four INT8 slices chaining an add to 32 bits, which covers neither mul.lo’s ten slice products nor mul.hi.s/u's sixteen. dp4.s8 sums the four 8×8 slice products and the 32-bit addend in the array’s tree, and wraps at 32 bits. The FP dp4’s exact sum is fixed point: E4M3 products span 2^-18 to 2^18, giving 39 bits with sign and carry; E5M2 products span 2^-32 to 2^32, giving 67 bits. That sum enters the back-end in the product’s place, against the FP32 accumulator, and is rounded once. This is why the back-end is 96 bits (67 + 24 + 3, about +1k GE and +1 NGD over the FMA’s 74). dp2 (BF16, F16) is exact under O-44 (AR 551, RA 247); its design is below, under Decided in round 5. Operand isolation: every unit’s input flops (in (i)), and each section of the array and back-end (in (ii)), load only when decode selects that class and the section’s section\_en and sec\_pred\_bit are set. Otherwise they hold, so an idle unit does not toggle. These are capture groups under the clock-gating rules.
 

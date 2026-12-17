@@ -9,7 +9,7 @@ points at the spec rather than restating it. Where the two disagree, the
 spec wins; raise the disagreement as a row.
 
 **Status.** The LANE tab of the per-block specs
-(https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35, tab LANE) is at rev 55.
+(https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35, tab LANE) is at rev 56.
 It is at model depth except for the three items in section 7 that are
 marked *open*. It carries:
 
@@ -26,6 +26,8 @@ marked *open*. It carries:
   keeps LAT\_LANE 7 until the spec shows the cycle is needed. On paper 7
   fits once the front end moves into the payload cycle A+2. That needs
   Daniel's ruling on the lane's receive end, and the LAT 8 row is held.
+  AR accepts it in principle (AR 572, RA 262; rev 56) once phase 0b's
+  synthesised numbers are in.
 
 Daniel has created LI (DA tab rev 154) and asked RA for this handoff. His
 standing rulings for the work: LI starts only once the tab cleanly enables
@@ -267,6 +269,7 @@ Never weaken a control to get green.
 |---|---|---|
 | 0, setup | section 8 | roster, session home, handoff; check that TI's `makeLane` hook and job exist, and raise an `LI-n` row only for what they lack |
 | 0a, kernels | the narrow-FP kernels and controls | each kernel green against the pinned ccv-sim, each control failing, every RNE tie, subnormal and saturation case hit. **RA reads it** |
+| 0b, the LAT 7 sketch (RA 260, AR 572) | a synthesised RTL sketch of the FMA datapath's A+2 front end and E1 to E3 at LAT 7, dp2's path included, to the LANE tab's rev 55-56 cut; it is a measurement, not the RTL | check-ngd depth for A+2 (the receive budget Daniel sets from it), E1, E2 and E3, each against 25, and dp2's Pb shift. Until it is in, LAT\_LANE stays 7 and RA 230's LAT 8 is the fallback. **RA and AR read it; Daniel sets the budget** |
 | 1, the model (M0) | sim/lane/ at the lane's ports: capture groups, forwarding, the E stages, merge, the assertions | section 5's M0 list on both hosts; TI flips `makeLane`'s default. **RA reads it** |
 | 1b, the sfu model (M0) | sim/sfu/ at its ports, to the tab's sfu section: the pass counter and hold registers, S1 to S8, the inactive pass-through, the one-op-in-k assertion, the O-70 bound check | every SFU kernel (lnorm1, transp4, sfu2, sfu4, sfu8) on both hosts at k = 1, 2 and 4 against ccv-sim; TI's controls `sfu-poison-inactive` and a back-to-back issue failing; TI flips `makeSfu`'s default. **RA reads it** |
 | 2 onward, the RTL | each module RA's Phase 2 lands | per module, a bench against the model, then check-cg and check-ngd at RA's budgets; then the block, lock-stepped in the SV top. **RA reads it** |
