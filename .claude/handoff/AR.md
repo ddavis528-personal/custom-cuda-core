@@ -169,6 +169,15 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   SA rev 12/15: AR 559 applied (SYU tab rev 54, per-kill 0s out), AR 560
   agreed ((a)(c) in S8, (d) 2-cycle links from derives in S1, rev 56).
   SA-17 CLOSED; nothing more asked. SA bookmark 15.
+- SA-19 (rev 18; stale bar report after drained, OI re:SA-16 (f)) -> AR 561
+  (.919285, rev 571, SA+OA notified): no epoch; OOE holds drained/exit/kill
+  while a warp's report is queued (OA picks form, OI asserts); AR 470 require
+  on send times; SYU applies received report before op 0 (SA picks form,
+  asserts). Watch OA's answer to SA-19 (a); if (1) can't hold, AR rules
+  stage vs epoch.
+- DANIEL 12-17: "Let's wait until we have some data to decide on SFU
+  sharing" -> AR 562 (.921015): k=4 planning only; LANE area target waits
+  for the sfu4/sfu8 pricing at k=1/2/4; bring both to Daniel together.
 - IS (rev 231, IS-30): O-44 requires exact dp sums, one RN; ccv-sim's
   dp2.bf16 window is non-conformant, CP fixes it. AR 551 (.901409, rev
   561) reverses AR 548 Q2: LANE follows O-44, RA re-prices an exact dp2.
