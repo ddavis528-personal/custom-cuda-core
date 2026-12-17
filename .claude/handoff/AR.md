@@ -299,6 +299,11 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   then it is fast. Worktrees wt7/wt8/wt9/wtb7/wtw8 and ar-work/oracle
   deleted with Daniel's approval (17.9 GB free; scoped needs 22.0).
   ccache (5.1 GB) NOT cleared: don't, unless Daniel asks again.
+  HOLD LIFTED (Daniel 12-17, after SWEEP-12 8d9bce971 published the cache):
+  gate-push of cca046c7b refused at verify preflight, 18.5 of 22 GB after
+  the seed (local synth-cache pruned to 0.5 GB first). AR 575 (.937355,
+  rev 584; IN notified): Daniel asks IN for clear disk recommendations.
+  Rerun gate-push once IN answers.
 0. **LANE to RA, SYU to SA (Daniel 12-17, DA row .153545).** AR wrote
    docs/lane-arch.md (to RA, AR 530 .853402, notified) and docs/syu-arch.md
    with seed .claude/handoff/SA.md, roster SA (session null), SA register
