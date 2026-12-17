@@ -381,6 +381,17 @@ Out Core::cycle(uint64_t t, const In &in) {
     if (h > bound)
       fail("dec: DEC holds %u uops for warp %u, past CCV_P_DECQ_WARP_MAX = %u and its largest "
            "instruction's %u (D11 (6))", h, warp_[k], cfg_.warp_max, bound);
+    // D12 (15): past the share, every uop held is a sibling of one
+    // instruction (FET borrows only from full credits, so nothing of the
+    // warp was queued, and fetches nothing more until returns cover it).
+    if (h > cfg_.warp_max && brk != "weak-borrow") {
+      unsigned owners = 0;
+      for (const Entry &e : buf_[k]) owners += e.sh.n > e.sent;
+      if (owners > 1)
+        fail("dec: warp %u holds %u uops, past CCV_P_DECQ_WARP_MAX = %u, from %u instructions; "
+             "past the share they are one instruction's (D12 (15))", warp_[k], h, cfg_.warp_max,
+             owners);
+    }
   }
 
   ptr_ = (ptr_ + 1) % kTier1;

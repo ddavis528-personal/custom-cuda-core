@@ -256,6 +256,14 @@ Built buildUops(const Decoded &d, const Bits &f, const Ch &c) {
       Bits v = u;
       put(v, c.dec_ooe, "src_arch", reg << 4);
       put(v, c.dec_ooe, "dst_arch", reg);
+      if (!m) {
+        // An empty mask (D12 (13)): one sibling naming no register, the
+        // converged mark (all_waiting) as every sibling's; OOE raises F-WIDTH
+        // in a diverged warp, and in a converged one it changes no width.
+        put(v, c.dec_ooe, "src_valid", 0);
+        put(v, c.dec_ooe, "sched_attr",
+            uint64_t(get(v, c.dec_ooe, "sched_attr")) & ~(1u << 10));
+      }
       if (k + 1 != n)
         put(v, c.dec_ooe, "sched_attr",
             (sa & ~(7u << 3)) | (kSerNone << 3) | 1u << kAttrCommitWidthBit);
@@ -298,7 +306,14 @@ Built buildUops(const Decoded &d, const Bits &f, const Ch &c) {
       const unsigned p = nthBit(m, k);
       Bits v = u;
       put(v, c.dec_ooe, "imm", uint32_t(disp + 4 * int64_t(p)));
-      if (op->cls == kLoad) {
+      if (!m) {
+        // An empty mask (D12 (13)): one sibling naming no predicate. ccv-sim
+        // retires it moving nothing, with no access and no fault.
+        put(v, c.dec_ooe, "pred_we", 0);
+        put(v, c.dec_ooe, "pred_use", 0);
+        put(v, c.dec_ooe, "sched_attr",
+            uint64_t(get(v, c.dec_ooe, "sched_attr")) & ~(1u << 9));
+      } else if (op->cls == kLoad) {
         put(v, c.dec_ooe, "pred_dst", p);
         put(v, c.dec_ooe, "pred_we", 1);
       } else {
