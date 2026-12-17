@@ -60,8 +60,13 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   (IS: early wakes legal?). SA-26, SA-27 agreed (MA: DCU arms at execute and
   may wake at the arm, so mwake sets wake-pending regardless of arm; OA 704:
   MONITOR before younger mwait; IS: early returns legal, no lower bound),
-  SYU tab rev 88, SA tab rev 32. Open: SA-25 (WA), SA-22/23 (CP parts). Next: apply round 4, then pin a
-  SYU tab snapshot and write docs/syu-impl.md (template pca-impl.md).
+  SYU tab rev 88, SA tab rev 32. Round 4 closed (SA tab rev 33, SYU tab rev 95):
+  SA-25 agreed (WA rev 209: kill scope/ops-after-kill/no op-queue squash), SA-22/23
+  agreed (CP-108: barriers_end from ccv-sim -bar-epochs, next CP release; per-wait
+  and id<16 assertions; released barphase, barwait-unarrived, m0bar16, m0bar1024).
+  GRILLING COMPLETE: SA-1..27 all agreed. TI notified for TI-859.
+  Next: pin a SYU tab snapshot, write docs/syu-impl.md (template pca-impl.md,
+  M0 bar AR 566), advise Daniel on starting SI.
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
   Q1 flops, Q3 ungated twake/mwake masks, Q4 SYU sends 0 per killed ctx),
@@ -70,9 +75,9 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   re:AR-545/FA-18, re:CP-101, re:TI-846 answered. SA-1..7, 9..13 agreed; SA-8 open (FA; FA writes rows but
   has no roster session, so no notice reaches it). FA-12 answered at rev 6.
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
-- Bookmarks: AR 575, OA 705, IS 239, TI 848, OI 611, CP 183, RA 217,
+- Bookmarks: AR 575, OA 705, IS 239, TI 848, OI 611, CP 184, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 37,
-  FA 51, SA 32, DA 152, WA 208.
+  FA 51, SA 33, DA 152, WA 209. 
 - Newest SWEEP: SWEEP-11, source aa073be (merged here, c18a2de).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
@@ -80,8 +85,8 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
 ## Open work, most urgent first
 0. Daniel's ask: SYU tab first pass (done, rev 16) -> AR review (SA-14) ->
    grilling of AR and the architects, at least 4 rounds, toward cycle-model
-   depth. Its open questions are SYU-Q1..Q5 in the tab. Round 1 is out (SA-15..18); round 2 starts when its answers are in.
-   Plan in SA/grilling.md.
+   depth: DONE (4 rounds, SA-14..27 agreed; SA/grilling.md). Now: snapshot,
+   docs/syu-impl.md, advise Daniel on SI.
 1. Answer SA-8 (FA) when it comes back; watch FA-13 (3) and FA-14 (timed_only).
 2. Reconcile the SYU tab's loose ends (docs/syu-arch.md, section 4 item 7)
    and pin a snapshot in docs/design-snapshots/.

@@ -16,3 +16,8 @@ SA-24 M0. R4 next: corner cases (kill mid-completion; op same cycle as report; i
 arrivals (O-74 settles); wait.phase after demotion; mwake before arm; twake after restore;
 op 0 before kill ack (WA re:SA-18 (c))).
 R3 closed but CP's SA-22 (b)(c), SA-23 (b)(c). R4 out at SA tab rev 31: SA-25..27.
+R4 closed, SA tab rev 33: SA-25 agreed (WA rev 209: whole-CTA kill asserted, unheld-context
+bits ignored (machine check), op 2/3 after kill a binned no-op, op queue never squashed, late
+op 1 for a FREE-at-kill context applied); SA-22/23 agreed (CP-108: barriers_end from ccv-sim
+-bar-epochs, per-wait default-rule assertion, id < 16 assertion, released kernels barphase,
+barwait-unarrived, m0bar16, m0bar1024). SYU tab rev 95. GRILLING COMPLETE: SA-14..27 agreed.
