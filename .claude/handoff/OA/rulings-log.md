@@ -229,3 +229,5 @@ OOE's copy of timed_only agreed: FET sets it, DEC copies to crack siblings, OOE 
 - OA 691 (TI-844, AR 547 (5)): OOE COUNTER replica, 64 flops, on the warp_base imm mux (imm_kind 7, selector imm[1:0]), config at idle; 56-bit prefix incrementer within 25 NGD; lo/hi tear is PF-65's. OI models. S1 0, structural.
 
 - OA 692 (FA-22): after a demotion's epoch notice only new-epoch rewind beats; no old-epoch redirect (FIFO order, slot-order insert never passes epoch_only); after a kill's notice none until relaunch. FET asserts; OI adds OOE-side check. FA-22 (2) confirmed.
+
+- OA 693 (RA-230, RA-239): LAT_LANE 8 needs no OOE logic, only binding ooe_wake's params to the package. An SFU issue interval k is OOE logic: an SFU-busy countdown in the select, owned by OOE (not RCU backpressure). Asked RA: one done per op or per pass; no pass interleave.

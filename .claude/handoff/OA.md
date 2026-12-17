@@ -20,6 +20,7 @@ Tiered 2026-12-15 (IN-35). Updated 2026-12-15.
 - (see git status; gate logs in /root/ccv-logs/job-gate-push-*.log)
 
 ## Open work (most urgent first)
+- OA 693 (re RA-230/239): LAT_LANE 8 = no OOE logic; OI binds ooe_wake's literal LAT/FAST/PEN/LAT_COPY (ccv_ooe.sv:910) to ccv_params_pkg. SFU sharing k NOT parameter-only: clog2(k)-flop SFU-busy counter in select (OOE-owned), model knob, neg control; wake 12+k-1 and kill drain via CCV_LAT_SFU. Waiting on RA (a) done per op vs per pass, (b) no interleave; OI prices NGD+S1. Doc: wake section LAT 8; SFU interval if adopted.
 - OA 692 (re FA-22 (1),(2)): demotion rewind beats carry the NEW epoch and follow the notice; no OLD-epoch redirect after it (by queue order), none after a kill's notice until relaunch. OI adds the send-side check + negative control. (2) confirmed (OA 686). Doc: add to the epoch-notice para.
 - OA 691 (re TI-844/AR 547 (5)): OOE clock replica accepted; OI models it in sim/ooe after TI applies (64 flops, [63:8] on carry of [7:0], on the warp_base imm mux, config latched at idle, late-start negative control). Doc: add replica para.
 - OA 690 (FA-20 (4)/AR 547 (4)): DEC fault uop = cause 1/2 only, sched_attr/src_valid/pred_we 0, no dst/memop; OOE keys on cause; OI adds assert + negative control. Doc: fault uop no-op note.
