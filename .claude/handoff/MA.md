@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 708, IS 217, CP 169, OI 620, RA 238, RI 143, MA 598, FA 2, SA 32,
-DA 145, MI 237, WA 180, DI 306, TI 865, AR 524, SW 40, IN 55. MA 556
+Conventions 24, OA 708, IS 217, CP 169, OI 620, RA 238, RI 143, MA 599, FA 2, SA 32,
+DA 145, MI 237, WA 180, DI 306, TI 873, AR 524, SW 40, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -96,6 +96,7 @@ None beyond the push of this commit.
    (execute), before its kind 6 report; a miss or changed line wakes at
    the arm; MA backs SYU keeping wake-pending regardless of arm. Closed
    (SA 32: SA-26/27 applied, SYU tab rev 88; OA 704 answered (c)).
+   TI-885 (TI 873): MA 599 (rung): (c) agreed, 1-bit execute field on ccv_miu_fet_itlb beside itlb_refill, set from the PTE X bit; exec=0 installed, FET faults at F7; warm/stub exec=1. TI applies; FA keeps no second X bit in its entry layout.
    DI-259 (DI 306): MA 598 (rung): ruled (a), keep qh_q_cc04h CG-3 waiver (high, floor 61); (b) predictor rejected (0.54% wrong ta/tw blocks). Revisit with DI-239.
    DI-256 (DI 303): MA 591 + 592 (rung): victim dirty-bit lag up to 2
    accepted (CCV_DCU_VDIRTY_LAG, S1 +5/+7); W+1 victim PA with a CHECK;
