@@ -68,7 +68,7 @@ History and older register notes: .claude/handoff/EI/history.md.
   answered in EI rev 12; asked TI for dec-no-range in main.cpp).
 - FA D12 (16) (DEC rev 56, FA rev 68): take->send stays 2, change nothing;
   unread fields to CP as FA-29 (1), MONITOR's two sources to TI as FA-29 (2).
-- Bookmarks: EI 15, FA 78, TI 864, DEC tab 58.
+- Bookmarks: EI 16, FA 78, TI 864, DEC tab 58.
 - TI-868: wrongPathRow in stub.h (05cd1fc71, gate-scratch/TI-main).
 - TI-869: wrongPathRefused exported outside kernel.cpp's anonymous namespace
   (1b6efda98, gate-scratch/TI-main; checked). ti3's local move drops on merge.
@@ -80,10 +80,10 @@ History and older register notes: .claude/handoff/EI/history.md.
   TI rows a further notice when it lands. TI-870..875 name no EI.
 
 ## Open work, most urgent first
-1. Gate of f05c7c049 (ei-dec-model + SWEEP a1c70b70 merged; first try OOM-killed
-   in check-cg, rerun) -> then merge 849abef67 (TI-876), regenerate walkthrough,
-   gate-push. If check-cg is OOM-killed again: IN row (miu_rec_80 left
-   heavy-units in 504854bac).
+1. Pushed: f05c7c049 (ei-dec-model + SWEEP a1c70b70), then 383df4ef2 (+ TI's
+   849abef67, TI-876; EI rev 16 answers it). The first f05c7c049 gate had
+   check-cg OOM-killed (memcg, 2.3 GB python); the rerun passed. If it recurs:
+   IN row (miu_rec_80 left heavy-units in 504854bac).
 2. TI's push with 375d20ebc..1b6efda98 (gate-scratch/TI-main) lands (TI notifies) ->
    merge it (per the rules above) and ei-dec-decoder; run check-kernel and
    run-decode-test.sh with CCV_DEC_IMPL=model; gate-push.
