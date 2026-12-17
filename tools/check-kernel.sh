@@ -714,12 +714,18 @@ log="$B/kernel_wrong-path.log"
 "$SKEL" --kernel build/oracle/lnorm1/oracle.jsonl >"$log" 2>&1
 "$SKEL" --kernel build/oracle/lnorm1/oracle.jsonl --break wp-decode-swap >"$B/kernel_wp-decode-swap.log" 2>&1
 "$SKEL" --kernel build/oracle/lnorm1/oracle.jsonl --break wrong-path-retire >"$B/kernel_wrong-path-retire.log" 2>&1
+# wp-past-stop (FI-10, TI-864): FET fetches on past a row wrongPathRow
+# refuses, as a model past a fault does; DEC sends each such word on as an
+# F-ILLEGAL uop, which the redirect squashes like any wrong uop.
+"$SKEL" --kernel build/oracle/lnorm1/oracle.jsonl --break wp-past-stop >"$B/kernel_wp-past-stop.log" 2>&1
 if [ "$(field "$log" check_failures)" = 0 ] && [ "$(wpcover "$log" wrong_path_fetched)" -gt 0 ] 2>/dev/null &&
    [ "$(wpcover "$log" wrong_path_decoded)" = "$(wpcover "$log" wrong_path_fetched)" ] &&
    [ "$(wpcover "$log" wrong_path_decode_checked)" -gt 0 ] 2>/dev/null &&
+   [ "$(field "$B/kernel_wp-past-stop.log" check_failures)" = 0 ] && [ "$(field "$B/kernel_wp-past-stop.log" finished)" = 1 ] &&
+   [ "$(wpcover "$B/kernel_wp-past-stop.log" wrong_path_refused)" -gt 0 ] 2>/dev/null &&
    grep -q "^CHECK dec: seq [0-9]* [A-Z_0-9]*'s sources by its encoding are not its record's (wrong-path decode, TI-860)$" "$B/kernel_wp-decode-swap.log" &&
    grep -q "^CHECK retire: wrong-path uop [0-9a-f]* retired; only its redirect's squash may end it (TI-860)$" "$B/kernel_wrong-path-retire.log"; then
-  say "wrong path fetched, decoded by encoding, squashed (TI-860)" "PASS (fetched=$(wpcover "$log" wrong_path_fetched), checked=$(wpcover "$log" wrong_path_decode_checked); wp-decode-swap and wrong-path-retire refused)"
+  say "wrong path fetched, decoded by encoding, squashed (TI-860)" "PASS (fetched=$(wpcover "$log" wrong_path_fetched), checked=$(wpcover "$log" wrong_path_decode_checked), past-stop refused rows=$(wpcover "$B/kernel_wp-past-stop.log" wrong_path_refused); wp-decode-swap and wrong-path-retire refused)"
 else
   bad "wrong path fetched, decoded by encoding, squashed (TI-860)" "clean: $(grep '^KERNEL' "$log" | cut -c1-160); swap: $(grep -c 'TI-860' "$B/kernel_wp-decode-swap.log"); retire: $(grep -c 'TI-860' "$B/kernel_wrong-path-retire.log")"
 fi

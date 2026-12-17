@@ -460,7 +460,7 @@ struct Kernel {
       // The wrong path (FI-7 (1), TI-860): FET's fetches past a mispredict,
       // DEC's decodes of them from the encoding, the words no row claims
       // (F-ILLEGAL), and the correct-path decodes held to their records.
-      "wrong_path_fetched", "wrong_path_decoded", "wrong_path_illegal", "wrong_path_unclaimed",
+      "wrong_path_fetched", "wrong_path_decoded", "wrong_path_illegal", "wrong_path_unclaimed", "wrong_path_refused",
       "wrong_path_stop",
       "wrong_path_decode_checked"};
   std::map<std::string, uint64_t> cover;

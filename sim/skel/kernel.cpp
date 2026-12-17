@@ -5236,10 +5236,14 @@ private:
     if (!r && wrongPath(m.tid)) {
       // A wrong-path instruction: decoded from its bytes alone (encRecord).
       // A word no row claims is no instruction: F-ILLEGAL, one fault uop.
+      // A row wrongPathRow refuses (memory, control, barrier, collective)
+      // is one too, until stage 4 lets those rows' stubs carry it (FI-10,
+      // TI-864): past a fault FET has nothing of its own to stop on, so DEC
+      // ends the decode there instead. The uop takes a decode-queue credit
+      // as any does, and like every wrong uop only a squash or the fault's
+      // kill may end it (retire's check, wrong-path-retire).
       if (!encRecord(word, pc, uint32_t(get(f, c.fet_dec, "group_mask")), uidSeq(m.tid), wrong)) {
-        if (encOfWord(word))
-          k_.fail("dec: wrong-path word %012llx at %llx is a row FET does not fetch on a wrong path",
-                  (unsigned long long)word, (unsigned long long)pc);
+        const bool refused = encOfWord(word) != nullptr;
         Bits u = msgOf(c.dec_ooe);
         put(u, c.dec_ooe, "warp_id", get(f, c.fet_dec, "warp_id"));
         put(u, c.dec_ooe, "pc", pc);
@@ -5248,7 +5252,8 @@ private:
         put(u, c.dec_ooe, "ilen", unsigned(get(f, c.fet_dec, "length")));
         put(u, c.dec_ooe, "cause", kFaultIllegal);
         q_.push_back({u, m.tid});
-        k_.hit(unclaimedOfWord(word) ? "wrong_path_unclaimed" : "wrong_path_illegal");
+        k_.hit(refused ? "wrong_path_refused" : unclaimedOfWord(word) ? "wrong_path_unclaimed"
+                                                                     : "wrong_path_illegal");
         return;
       }
       if (wrong.size != len)
@@ -6485,7 +6490,10 @@ private:
     const unsigned bytes = e ? e->bytes : 2u;
     for (unsigned b = 2; b < bytes; ++b)
       if (!line_.count((x.wp_pc + b) / kLine * kLine)) { x.wp_on = false; k_.hit("wrong_path_line_end"); return false; }
-    if (e && !wrongPathRow(&kOps[e->opcode - 1])) { x.wp_on = false; k_.hit("wrong_path_stop"); return false; }
+    // wp-past-stop: FET fetches on past a row wrongPathRow refuses, as a
+    // model past a fault does (FI-10), so DEC's refused-row decode is run.
+    const bool refused = e && !wrongPathRow(&kOps[e->opcode - 1]);
+    if (refused && k_.brk != "wp-past-stop") { x.wp_on = false; k_.hit("wrong_path_stop"); return false; }
     if (x.wp_n == ccv::prov::kDecqWarpMax) { x.wp_on = false; return false; }
     if (x.held ? x.ahead + 1 > ccv::prov::kHeldAhead || x.credits < 1 : x.credits < 1) {
       k_.hit("credit_wait");
@@ -6506,7 +6514,7 @@ private:
     ++x.wp_n;
     x.credits -= 1;
     if (x.held) x.ahead += 1;
-    if (!e) x.wp_on = false;
+    if (!e || refused) x.wp_on = false;
     return true;
   }
   uint64_t wrong_seq_ = 0;   ///< wrong-path instructions fetched, for their ids
