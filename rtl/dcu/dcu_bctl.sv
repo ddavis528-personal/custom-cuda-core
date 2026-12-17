@@ -2163,16 +2163,12 @@ module dcu_bctl #(
     if (rst_r01h) begin
       dv_q_cc04h  <= 1'b0;
       dvo_q_cc04h <= 1'b0;
-      d3v_q_cc04h <= 1'b0;
       rg1_q_cc04h <= 1'b0;
-      rg2_q_cc04h <= 1'b0;
       rov_q_cc04h <= 1'b0;
     end else begin
       dv_q_cc04h  <= dvn_cc04h;
       dvo_q_cc04h <= dvn_cc04h;
-      d3v_q_cc04h <= wn_q_cc04h || lq_q_cc04h;
       rg1_q_cc04h <= gnt_cc04h;
-      rg2_q_cc04h <= rg1_q_cc04h;
       rov_q_cc04h <= mnn_cc04h != '0 && !gnt_cc04h && !rg1_q_cc04h;
     end
   end
@@ -2569,9 +2565,10 @@ module dcu_bctl #(
         ocd_cc04h[f][t] = t != f && (pnv_q_cc04h[f] ? (!pnv_q_cc04h[t] || old_cc04h[f][t])
                                                     : (!pnv_q_cc04h[t] && old_cc04h[f][t]));
   // (the pick, from the candidates cdn, is below the slots' next state svn)
-  // vck is the lead's slice (ungated, a lead: the block's 2%). vs and its
-  // copy a cycle on, vs2r, are written every cycle too (8 flops, in the
-  // module's 2% allowance, not rtl/cg-waivers.json): the candidate moves with a payload (F+2, F+3), a
+  // vck is the lead's slice (ungated, a lead: the block's 2%). vs is written
+  // every cycle too (4 flops, in the module's 2% allowance, not
+  // rtl/cg-waivers.json; its copy a cycle on, vs2r, rides the copies' gate
+  // below the exception path): the candidate moves with a payload (F+2, F+3), a
   // snapshot (pa), its victim (vt) and the ring's head (gfa), a gate on those
   // was enabled 1600-3500 cycles a scenario and changed on under 1% of them
   // (CG-3), and the exact change is past CG-2's 8 NGD.
@@ -2583,7 +2580,6 @@ module dcu_bctl #(
     vck_q_cc04h  <= vck_nx_cc04h;
     fln_q_cc04h  <= fln_cc03h;
     vs_q_cc04h   <= rst_r01h ? '0 : vsn_nx_cc04h;
-    vs2r_q_cc04h <= rst_r01h ? '0 : vs_q_cc04h;
   end
   assign vs2_q_cc04h = vs2r_q_cc04h & {NFW{!fln_q_cc04h}};
 
@@ -2890,7 +2886,25 @@ module dcu_bctl #(
   end
   always_ff @(posedge dcu_core_clk) begin
     exv1_q_cc04h <= !rst_r01h && rdx_cc04h;
-    exv2_q_cc04h <= !rst_r01h && exv1_q_cc04h;
+  end
+  // The one-cycle copies of this module's own flops share one gate, open
+  // only in a cycle one of them changes (9 flops; each alone was under no
+  // enable, CG-1): vs2r (vs a cycle on), fl2 and its copy fl2p (fl), exv2
+  // (exv1), rg2 (rg1) and d3v (a D2 lookup held back, wn or lq). Each takes
+  // its source every cycle the gate opens, so the exact change is its enable.
+  logic cpy_en_cc04h;
+  assign cpy_en_cc04h = rst_r01h || |(vs_q_cc04h ^ vs2r_q_cc04h) ||
+                        (fl_q_cc04h ^ fl2_q_cc04h) || (exv1_q_cc04h ^ exv2_q_cc04h) ||
+                        (rg1_q_cc04h ^ rg2_q_cc04h) || ((wn_q_cc04h || lq_q_cc04h) ^ d3v_q_cc04h);
+  always_ff @(posedge dcu_core_clk) begin
+    if (cpy_en_cc04h) begin
+      vs2r_q_cc04h <= rst_r01h ? '0 : vs_q_cc04h;
+      fl2_q_cc04h  <= !rst_r01h && fl_q_cc04h;
+      fl2p_q_cc04h <= !rst_r01h && fl_q_cc04h;
+      exv2_q_cc04h <= !rst_r01h && exv1_q_cc04h;
+      rg2_q_cc04h  <= !rst_r01h && rg1_q_cc04h;
+      d3v_q_cc04h  <= !rst_r01h && (wn_q_cc04h || lq_q_cc04h);
+    end
   end
   always_comb begin
     logic [NSP-1:0]    xd1_cc04h, xd0_cc04h;
@@ -3067,8 +3081,6 @@ module dcu_bctl #(
       svm_q_cc04h  <= '0;
       hd_q_cc04h   <= '0;
       fhqo_q_cc04h <= 1'b0;
-      fl2_q_cc04h  <= 1'b0;
-      fl2p_q_cc04h <= 1'b0;
       vt_q_cc04h   <= 1'b0;
       vtm_q_cc04h  <= 1'b0;
       vtd_q_cc04h  <= 1'b0;
@@ -3083,8 +3095,6 @@ module dcu_bctl #(
       // (the slot F+3 writes is 1 old: its stamp is not yet written)
       hd_q_cc04h   <= hdn_cc04h;
       fhqo_q_cc04h <= |(svn_cc04h & hdn_cc04h);
-      fl2_q_cc04h  <= fl_q_cc04h;
-      fl2p_q_cc04h <= fl_q_cc04h;
       vt_q_cc04h   <= tk_cc04h;
       vtm_q_cc04h  <= tk_cc04h;
       vtd_q_cc04h  <= tk_cc04h;
@@ -3266,28 +3276,27 @@ module dcu_bctl #(
   // merged word carries fresh check bits; DI-188)
   assign fkn_cc04h = (gfa_q_cc04h && {wfs_q_cc04h, wfw_q_cc04h} == fa_q_cc04h) || (gb_q_cc04h && ba_q_cc04h == fa_q_cc04h);
   assign fkc_cc04h = gx_q_cc04h && !fw_q_cc04h;   // the next read's grant clears it
-  logic fkk_cc04h;
+  assign fk_en_cc04h = rst_r01h || fkc_cc04h || fkn_cc04h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (fk_en_cc04h) fk_q_cc04h <= !rst_r01h && !fkc_cc04h;
+  end
+  logic f_en_cc04h, fw_en_cc04h, fkk_cc04h;
+  assign f_en_cc04h = fxv_q_cc04h;
 `ifdef CCV_CTL_BCTL_FIX_NOKILL
   // The control: the cancel ignored, a replaced line's old data written.
   assign fkk_cc04h = 1'b0;
 `else
   assign fkk_cc04h = fk_q_cc04h || fkn_cc04h;
 `endif
-  // fk and fw ride fa's gate (alone each was a 1-flop group, CG-4). Its
-  // enable opens on a payload (fxv), a cancel (fkn: fk sets, fw clears) and
-  // fk's clear (fkc while fk is set; fw, set, clears on fk), every term this
-  // module's own flops; fa holds unless fxv, fk and fw hold unless they change.
-  assign fk_en_cc04h = rst_r01h || fxv_q_cc04h || fkn_cc04h ||
-                       (fk_q_cc04h && (fkc_cc04h || fw_q_cc04h));
+  assign fw_en_cc04h = fxv_q_cc04h || fkk_cc04h;
   always_ff @(posedge dcu_core_clk) begin
-    if (fk_en_cc04h) begin
-      fk_q_cc04h  <= !rst_r01h && !fkc_cc04h && (fk_q_cc04h || fkn_cc04h);
-      fw_q_cc04h  <= !rst_r01h && (fxv_q_cc04h ? fxw_cc04h : fw_q_cc04h) && !fkk_cc04h;
-      if (fxv_q_cc04h) begin
-        fa_q_cc04h  <= fxa_cc04h;
-        fao_q_cc04h <= fxa_cc04h;
-      end
-    end
+    if (fw_en_cc04h) fw_q_cc04h <= fxv_q_cc04h && fxw_cc04h && !fkk_cc04h;
+  end
+  always_ff @(posedge dcu_core_clk) begin
+    if (f_en_cc04h) fa_q_cc04h <= fxa_cc04h;
+  end
+  always_ff @(posedge dcu_core_clk) begin
+    if (f_en_cc04h) fao_q_cc04h <= fxa_cc04h;
   end
   logic ba_en_cc04h;
   assign ba_en_cc04h = bhq_q_cc04h;
