@@ -227,8 +227,8 @@ state and TI's handover list: search it, don't read it whole).
    sections apart'. b07e8ff56: stand-in span file for the whole selftest,
    must stay empty (control); spans_aside no-op mutant caught. Goes out
    in the same full gate as SI-4 (1b9dbb790 floors 28/22; IN-94 rev 80).
-   Last IN row IN-99 (rev 85, node m8yvbw8rqgz.84701). Bookmarks: IN 85,
-   PI 84, FI 25, SI 6, WI 147, AR 584.
+   Last IN row IN-100 (rev 86, node m8yvbw8rqgz.86706). Bookmarks: IN 86,
+   PI 84, FI 25, SI 6, WI 147, AR 584, EI 22.
    WI-86 (3) (IN-98, no ring): miu_rec_80 Verilator OOM at CCV_JOBS=2 on
    8729c9c6c (pre-5f17dde17); same cause. Promised: if a gate carrying
    5f17dde17 OOMs again, replace the hand list with admission by measured
@@ -238,6 +238,11 @@ state and TI's handover list: search it, don't read it whole).
    scoped/synth 20->16, gate-push counts the seed (cache-fetch --plan,
    --extra-gb), ccache_size headroom = the gate's need. Gate it after
    e21aceb74's full gate, then a short row pushed (no ring).
+-0.04 EI-14 (IN-100, rev 86; EI rung by hand, session_01QPk2jxdcwgxmjTki7d4e5s,
+   not in roster): dec_unit 87e2a59db (exact last line, RAU form). Asked EI
+   for a counts line to hold 14/14 floors. Check on EI's 4c56adf8e once on
+   origin (ccr-f0003c42-ae1cos). Next full gate bundle: 802000430 (disk),
+   87e2a59db (dec_unit), a601a4d31 (docs).
    SI-5 (IN-97, no ring): cg OOM after miu_form on SI's 0bf782cf2, before
    5f17dde17; very likely FI-13 again. If a gate carrying 5f17dde17 OOMs in
    cg, measure again (cg + ngd + ooe_rtl overlap).
