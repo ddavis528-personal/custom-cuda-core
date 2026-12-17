@@ -174,7 +174,11 @@ fi
 # 4. ccache_size raises ccache's limit so a full gate's compiles fit
 # (Daniel, 2026-12-15), never lowers it, and never past the disk's room.
 if command -v ccache >/dev/null 2>&1; then
-  csz() { ( export CCACHE_CONFIGPATH=$T/cc-$1.conf CCACHE_DIR=$T/cc-$1; shift
+  # CCACHE_MAXSIZE overrides every config file, and CI sets it (3G): the
+  # three cases read its value, not their own, and SWEEP-11's release gate
+  # failed on it (IN, 2026-12-17). Each case is its own ccache.
+  csz() { ( unset CCACHE_MAXSIZE
+            export CCACHE_CONFIGPATH=$T/cc-$1.conf CCACHE_DIR=$T/cc-$1; shift
             [ $# -gt 0 ] && ccache --max-size "$1" >/dev/null
             ME=check-sweep; . tools/push-lib.sh; ccache_size >/dev/null
             ccache --print-stats | awk '$1=="max_cache_size_kibibyte"{print $2}' ); }
