@@ -439,7 +439,7 @@
     "high": 63
    },
    "why": "The waiter queue's pop flops (qh, qha, qhk, qhs, qhw, qn1, qn, qne, qt; 28 flops) under qp_en_cc04h, open from flops alone (CG-5) when the head may go: a queued waiter, the bank free (bf) and no hold, store, gap or relook. The head loses only to what this cycle's arbitration grants first: in the high scenario 1177 of 1189 wasted enabled cycles are a held fill's grant (hf with th), and the held fill's readiness needs nm (a lead naming the bank) and wof, both inputs this cycle, so CG-5 keeps them out. In high 63% of 3211 enabled cycles change; medium (87%) and idle at 75% or over. A gate that closes on a ready held fill from flops alone changes the arbitration (the held fill would also block ta and tw, 38 cycles in 7025 in high): MA's policy, raised in DI-259. Floor 2 under.",
-   "by": "DI, pending MA's confirmation in DI-259 (dcu_bctl's allowance is full, 108 of 110.6 flops auto-waived)",
+   "by": "DI; MA ruled (a), keep it, in DI-259 (MA rev 598) (dcu_bctl's allowance is full, 108 of 110.6 flops auto-waived)",
    "date": "2026-12-17"
   },
   {
