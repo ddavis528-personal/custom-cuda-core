@@ -80,7 +80,8 @@ public:
         "admit_wait_dirty", "admit_hold_head", "admit_hold_kill_req", "demotions", "decline_occmo3", "decline_P", "decline_cmd_credit", "decline_place",
         "decline_mig_cap", "decline_kill", "restores", "fallbacks", "kills_host", "kills_fault", "kills_machine",
         "drain_wait", "mig_done_max", "pf57_max", "pf58_max", "first_beat", "reset_zero_done", "first_launch", "sticky_out", "sticky_origin", "fault_valid", "fault_tag", "fault_ctaid",
-        "fault_warp_in_cta", "fault_warp_id", "fault_writes", "lat_wait_slot", "lat_wait_pick", "lat_wait_free", "lat_wait_activate", "lat_wait_bind", "lat_trig_delayed", "grant_lost"};
+        "fault_warp_in_cta", "fault_warp_id", "fault_writes", "lat_wait_slot", "lat_wait_pick", "lat_wait_free", "lat_wait_activate", "lat_wait_bind", "lat_trig_delayed", "grant_lost",
+        "stall.syu_alloc_credit.peak", "stall.syu_alloc_credit.sum"};
     const auto st = core_.stats();
     std::fprintf(stderr, "RAUSTATS");
     for (const char *n : kJ4) {
