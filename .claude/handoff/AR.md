@@ -197,6 +197,12 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - FA-26 (4) (FA rev 51): DEC hold moves from E to the buffer wait (X selects
   only credited slots, per-slot credits stand). AR 563 (.921437, rev 572, FA
   notified): no objection; D11 to state pair forward progress + a pair-wait bin.
+- TI-857 (TI rev 846-848): PI's PCA top failed TI's gate (CG-1, RST-2, CG
+  budget, 5 no_flop ends with logic 4.9-12 NGD, a kill control, links
+  fixture); TI asked AR re dropping the ends from no_flop at a cycle each.
+  AR 567 (.925999, rev 576; PI, TI notified): flop first (RTL defect), the
+  fallback not pre-approved; PI rows an end that can't, WA prices, AR rules.
+  (4) CCV_MACRO_AREA_FLOP_PCT 300 landed in TI's gating push: matches.
 - DANIEL 12-17: "LI also owns sfu. I'll have RA prepare the handoff" (DA
   row after .155691). LI = LANE + sfu implementation; RA (their architect)
   writes the LI handoff, not AR. Question CLOSED; nothing owed by AR.
