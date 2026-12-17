@@ -164,3 +164,14 @@ below as the disk's first" when it ran out. `disk-preflight.py --selftest`
 only, compiler kept), the report, gate-summary's line and the four entry
 points' wiring, each against a mutant that fails it.
 
+
+A hang after the disk ran out held one gate for three hours (2026-12-16):
+check-cg's selftest fixture bench waited on a futex, with nothing to end
+it. So every check-cg simulation (a bench scenario, a harness replay, the
+selftest fixture bench) runs under a wall-clock limit, `CCV_CG_SIM_LIMIT`
+(1800 s by default), through `tools/rss-run.py --limit`: the command runs in
+its own session; past the limit its whole group gets SIGTERM, then SIGKILL
+5 s later, and it exits 124 with `still running after S s: killed`. A hang
+is a failure with a name, not a stuck gate. check-cg's selftest holds it
+(a command that ignores SIGTERM is ended within 20 s; one inside its limit
+finishes), and fails if rss-run ignores the limit or check-cg passes none.
