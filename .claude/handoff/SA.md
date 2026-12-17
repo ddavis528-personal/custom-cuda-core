@@ -42,10 +42,18 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   op 1 (SYU tab rev 75). SA-8 agreed (FET tab F8) and SA-18 agreed (WA
   re:SA-18: op 3 at PCA done+1, ready to ACTIVE dropped, op 1 >= 10 after
   last ack, one op/cycle demote>free>restore>alloc); both in SYU tab rev 78.
-  Round 1 done but SA-15 (b) (DA). Round 2 out, SA tab rev 21: SA-20
-  (OA, AR, WA: D holds up to 31 cycles back-pressure OOE retire and RAU's
-  alloc credit) and SA-21 (IS, CP: wait.phase final parity, init over
-  arrived/parked lanes, exit at a counted barrier). All notified.
+  Round 1 closed: SA-15 agreed on O-99 (Daniel via IS; ISA 1.9 db5ba07,
+  no DA-tab row): a never-arrived bar.wait passes at once, as modelled.
+  Round 2: SA-21 agreed (IS/CP: level parity mod 2, init over arrived and
+  parked lanes applies at once (O-74, no assert), exits count for nothing
+  under a count). SA-20 (a)(b)(c) agreed (OA 703: hold backs up only the
+  reporting slot; AR 564: one phase/cycle, bin syu_d_hold by cause, n=1
+  barcount control, PF row if S1 >0.2%); open only for WA's (d) (RAU op on
+  credit up to ~31 cycles). SYU tab rev 85. Oracle: ccv-sim 040a255
+  (= 22aaece for barriers, CP-107).
+  Round 3 out, SA tab rev 28: SA-22 (TI, CP: oracle checks, final Epoch
+  per (CTA, id)), SA-23 (TI, CP: 7 directed kernels), SA-24 (AR, TI: M0).
+  All notified.
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
   Q1 flops, Q3 ungated twake/mwake masks, Q4 SYU sends 0 per killed ctx),
@@ -54,9 +62,9 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   re:AR-545/FA-18, re:CP-101, re:TI-846 answered. SA-1..7, 9..13 agreed; SA-8 open (FA; FA writes rows but
   has no roster session, so no notice reaches it). FA-12 answered at rev 6.
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
-- Bookmarks: AR 571, OA 702, IS 236, TI 841, OI 611, CP 181, RA 217,
+- Bookmarks: AR 573, OA 704, IS 238, TI 841, OI 611, CP 183, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 37,
-  FA 51, SA 21, DA 152, WA 206.
+  FA 51, SA 28, DA 152, WA 206.
 - Newest SWEEP: SWEEP-11, source aa073be (merged here, c18a2de).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.

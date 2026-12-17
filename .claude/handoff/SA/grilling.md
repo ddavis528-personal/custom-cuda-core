@@ -11,3 +11,7 @@ R2 out at SA tab rev 21: SA-20 (back-pressure: OA all-retire?, AR accept 31-cycl
 hold?, WA RAU op on credit?), SA-21 (IS/CP: wait.phase parity, init, counted exit).
 R3 next once R2 lands: oracle events SYU checks, model-depth stage count, kernels per
 bin (barcount.cu, barphase bc3e555, split-phase), SI's M0 bar (TI, CP, IN).
+R2 closed but SA-20 (d) (WA). R3 out at SA tab rev 28: SA-22 oracle checks, SA-23 kernels,
+SA-24 M0. R4 next: corner cases (kill mid-completion; op same cycle as report; init during
+arrivals (O-74 settles); wait.phase after demotion; mwake before arm; twake after restore;
+op 0 before kill ack (WA re:SA-18 (c))).
