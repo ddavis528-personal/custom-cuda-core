@@ -623,6 +623,9 @@ inline void issueSrcRows(const Bits &m, unsigned chan, unsigned slot, unsigned s
 /// chwidth's codes, and the sections (or pipes) a register of each spans.
 enum : unsigned { kChw32 = 0, kChw16 = 1, kChw8 = 2, kChw4 = 3 };
 inline unsigned spanOf(unsigned chw) { return chw == kChw32 ? 4u : chw == kChw16 ? 2u : 1u; }
+/// The sections a register at width code chw and position pos holds:
+/// its write enables and its result's sec_valid (AR 544 (d), (e); RA-236).
+inline unsigned secmask(unsigned chw, unsigned pos) { return ((1u << spanOf(chw)) - 1u) << pos; }
 /// A width code's element bits: what a register of that width holds. A
 /// narrow write zero-extends to the row (O-38), and a value is compared
 /// with ccv-sim's only within it, since ccv-sim keeps the slice's old bits.

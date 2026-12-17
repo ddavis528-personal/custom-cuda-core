@@ -3521,6 +3521,13 @@ private:
   unsigned lane_;
   std::deque<Out> q_;
   std::deque<Res> hist_;
+  unsigned secv_ = 0;   ///< this op's sec_valid, set by execute (AR 544 (e))
+  /// A chwidth's new width code: the instruction's immediate as the record
+  /// has it, not OOE's dst_width, which names the old one (OI, AR-24).
+  static unsigned chwNew(const OpInfo *op, const Record &rc) {
+    const size_t wi = op->chw == 2 ? 1 : 0;
+    return wi < rc.imms.size() ? unsigned(rc.imms[wi]) & 3u : kChw32;
+  }
 
   /// Port i, or merge_data for kBypMerge, section by section: the byte RCU
   /// read or, with that section's operand_byp select set, the byte this lane
@@ -3567,10 +3574,14 @@ private:
                 "stubs", lane_, en, own);
       } else {
         h.lead.fill(0);
+        secv_ = en;
         execute(m, r);
-        // Every section the op held has its result here; a full-width op's
-        // predicate out rides on its lead section.
-        put(r, c.lane_rcu, "sec_valid", en);
+        // sec_valid covers the destination's sections only, secmask(its
+        // width, its position), the new width for a chwidth (AR 544 (e),
+        // RI-109 (3)); an op with no GPR destination keeps its footprint,
+        // its predicate out riding on its lead section. sec-valid-foot: the
+        // whole footprint, as before AR 544 (e).
+        put(r, c.lane_rcu, "sec_valid", k_.brk == "sec-valid-foot" ? en : secv_);
       }
       const unsigned opc = getSec(m.payload, c.rcu_lane, "sec_opcode", 0, ccv::prelim::kWOpcode);
       const OpInfo *op = opByCode(opc);
@@ -3634,7 +3645,11 @@ private:
     // -- modelled as poison on its outputs, so a receiver that wrote back a
     // masked-off lane would be caught by the final compare.
     const bool on = pb != 0;
+    // sec_valid: the destination's sections, active lane or not (AR 544 (e)).
+    const unsigned dpos = getSec(m.payload, c.rcu_lane, "sec_dst_pos", 0, ccv::kWPhysPos);
+    const unsigned dwc = getSec(m.payload, c.rcu_lane, "sec_dst_width", 0, ccv::kWChwidth);
     if (opc == kOpCopy) {
+      secv_ = secmask(dwc, dpos);
       copy(m, r, on);
       return;
     }
@@ -3643,6 +3658,9 @@ private:
     const std::string at = "lane " + std::to_string(lane_);
     k_.executing(at, m.tid);
     const OpInfo *op = opByCode(opc);
+    // A chwidth's destination is at its new width, the instruction's.
+    if (op && op->gdst)
+      secv_ = secmask(op->chw ? chwNew(op, *rc) : dwc, dpos);
     if (op && execRcu(op))
       k_.fail("lane %u: %s reached a lane; it executes in RCU", lane_, op->name);
     if (op && !perLaneInput(op, *rc))
@@ -3730,15 +3748,18 @@ private:
       if (const RegVal *d = rc->predDef())
         put(r, c.lane_rcu, "sec_pred_out", ((d->p >> lane_) & 1u) ^ 1u);
     } else if (op && op->chw) {
-      // A chwidth: the register's row as read, kept within its new width.
-      // A widening must find the row already zero above the old element,
-      // since every narrow write zero-extends (O-38): ccv-sim's widened
-      // value is zero there, so a bit left behind fails here.
-      // The new width is the instruction's (its immediate, as the record
-      // has it), not OOE's dst_width, which names the old one (OI, AR-24).
-      const size_t wi = op->chw == 2 ? 1 : 0;
-      const unsigned nw = wi < rc->imms.size() ? unsigned(rc->imms[wi]) & 3u : kChw32;
-      const uint32_t v = operand(m, 0, rc->seq) & elemMask(nw);
+      // A chwidth: its source read at its own width and position, zero-
+      // extended, then kept within its new width (RI-109 (1), RA 255). The
+      // row's other bytes may be another register's (secmask writes, AR 544
+      // (d)), so a widening never takes them: ccv-sim's widened value is
+      // zero above the old element. chw-row-as-read: the row as read, as
+      // before, which a live neighbour in the row must catch.
+      const unsigned nw = chwNew(op, *rc);
+      const unsigned sw = getSec(m.payload, c.rcu_lane, "sec_opnd_width", 0, ccv::kWChwidth);
+      const unsigned sp = getSec(m.payload, c.rcu_lane, "sec_opnd_pos", 0, ccv::kWPhysPos);
+      const uint32_t row = operand(m, 0, rc->seq);
+      const uint32_t src = k_.brk == "chw-row-as-read" ? row : (row >> (8u * sp)) & elemMask(sw);
+      const uint32_t v = src & elemMask(nw);
       if (const RegVal *d = gdef)
         if (v != (d->v[lane_] & elemMask(nw)))
           k_.failHeld(at, m.tid, "lane %u: seq %llu chwidth R%u to width code %u reads %08x, oracle %08x",
@@ -4036,6 +4057,8 @@ private:
     uint64_t accepted = 0;        ///< the cycle RCU took the issue
     uint64_t serial = 0;          ///< its key in wr_
     unsigned foot = kAllSecs;     ///< the sections it holds
+    unsigned vmask = kAllSecs;    ///< its results' sec_valid: dst's sections (AR 544 (e))
+    uint32_t emask = ~0u;         ///< the destination's element, in place (AR 544 (d))
     std::vector<uint32_t> merge_v;  ///< an SFU op's old destination, per lane (AR 550)
     unsigned pass = 0;              ///< an SFU op's passes landed
   };
@@ -4419,11 +4442,17 @@ private:
     for (unsigned l = 0; l != kLanes; ++l) {
       const Receiver::Msg &m = ms[l];
       if (m.tid != a.tid) k_.fail("rcu: lane %u answered for another instruction", l);
-      if (get(m.payload, c.lane_rcu, "sec_valid") != a.foot)
-        k_.fail("rcu: lane %u's results hold sections %x, not seq %llu's %x", l,
+      if (get(m.payload, c.lane_rcu, "sec_valid") != a.vmask)
+        k_.fail("rcu: lane %u's results hold sections %x, not seq %llu's destination's %x (AR 544 (e))", l,
                 unsigned(get(m.payload, c.lane_rcu, "sec_valid")),
-                (unsigned long long)uidSeq(a.tid), a.foot);
+                (unsigned long long)uidSeq(a.tid), a.vmask);
       const uint32_t v = uint32_t(get(m.payload, c.lane_rcu, "result"));
+      // Within its destination, a result's bits above the element are zero,
+      // never a carry or the slice's old bits (AR 544 (d) (ii), RI-109 (2));
+      // a copy's enabled lanes are don't-care (A-44).
+      if ((a.copy ? !((a.active >> l) & 1u) : a.op->gdst) && (v & ~a.emask))
+        k_.fail("rcu: lane %u's result %08x for seq %llu has bits outside its destination's element %08x "
+                "(AR 544 (d))", l, v, (unsigned long long)uidSeq(a.tid), a.emask);
       if (a.copy) {
         // The copy writes only the load's inactive lanes (A-38, A-44).
         if (!((a.active >> l) & 1u)) k_.gpr[a.pdst][l] = v;
@@ -5102,6 +5131,14 @@ private:
     if (merge) reads[kBypMerge] = int(k_.brk == "wrong-merge" ? src[1] : pold);
     Alu a{tag, op, pd, ppd, pwe, active, m.tid, merge, ppold};
     a.accepted = now_;
+    // sec_valid covers the destination's sections, secmask(width, position),
+    // a chwidth's at its new width, DEC's immediate (AR 544 (e), RI-109 (3));
+    // an op with no GPR destination answers on its footprint.
+    if (op->gdst) {
+      const unsigned nw = op->chw ? (imm0 & 3u) : dw, dp = unsigned(get(m.payload, c.ooe_rcu, "dst_pos"));
+      a.vmask = secmask(nw, dp);
+      a.emask = elemMask(nw) << (8u * dp);
+    }
     LaneOp lo(std::move(lanes), a);
     inFlight(lo, groupOf(s) == kSlotS0 ? s - kSlotS0 : 0, reads, op->gdst ? int(pd) : -1);
     lane_q_.push_back(std::move(lo));
@@ -5165,6 +5202,12 @@ private:
     // lanes, so it is never a producer itself (A-38).
     Alu a{tag, nullptr, pd, 0, false, active, m.tid, true, 0};
     a.copy = true;
+    {
+      const unsigned dw = unsigned(get(m.payload, c.ooe_rcu, "dst_width")),
+                     dp = unsigned(get(m.payload, c.ooe_rcu, "dst_pos"));
+      a.vmask = secmask(dw, dp);
+      a.emask = elemMask(dw) << (8u * dp);
+    }
     a.accepted = now_;
     LaneOp lo(std::move(lanes), a, k_.brk == "late-copy" ? now_ + ccv::prov::kLatLane : 0);
     std::array<int, kBypOperands> reads;
