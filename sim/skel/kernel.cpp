@@ -6361,6 +6361,15 @@ private:
         if (!conv) x.syu_parked |= r.mask;
         k_.hit(conv ? "bar_wait" : "bar_diverged");
       }
+      // A timed or monitored wait (nanowait, mwait; PF-63/64, OI-386): no
+      // rename hold, and FET parks its lanes as a diverged wait's, converged
+      // or not, until SYU answers them on ccv_syu_fet_rel (ops.json's notes;
+      // FET F8, FI-16). timed-wait-no-park: its lanes run on unparked.
+      if (const OpInfo *op = opByName(r.op);
+          op && (op->cls == kTimedWait || op->cls == kMonWait)) {
+        if (k_.brk != "timed-wait-no-park") x.syu_parked |= r.mask;
+        k_.hit("fet_timed_park");
+      }
       // A chwidth's mark is its convergence (O-81; FET spec): set when its
       // group is every live lane, the wait's test. OOE faults an unmarked one
       // (F-WIDTH), and DEC copies the mark to each chwidth.multi sibling.
@@ -8612,12 +8621,12 @@ private:
       } else if (kindv == kTimedWaitK || kindv == kMonWaitK) {
         // A timed or monitored wait's report (PF-63/64, O-97; TI-808: bar_kind
         // 4 nanowait, 5 mwait) is a hint the ISA lets end at once (section
-        // 5.12). FET parks no lanes for it (no FET does yet: F8's timed waits
-        // are slice 2's), so SYU answers FET nothing; OOE, if it holds the
-        // warp for the wait, is released at once on its own channel. SYU sets
-        // no deadline on ccv_syu_cru_wait (OI-388, EI-12; SA's SYU batch).
+        // 5.12). FET parks its issue lanes (F8, FI-16), so SYU answers them on
+        // ccv_syu_fet_rel at once; OOE, if it holds the warp, is answered on
+        // its own channel instead (OI-388, EI-12). SYU sets no deadline on
+        // ccv_syu_cru_wait (SA's SYU batch).
         const bool held = get(m, c.ooe_syu, "held") != 0;
-        if (held && k_.brk != "syu-wait-never-wakes") answerTo(w, issue, true);
+        if (issue && k_.brk != "syu-wait-never-wakes") answerTo(w, issue, held);
         k_.hit(kindv == kTimedWaitK ? "syu_timed_wake" : "syu_mon_wake");
       } else {
         k_.fail("syu: warp %u's bar.wait.phase, which no kernel here uses yet (IS-22)", w);
