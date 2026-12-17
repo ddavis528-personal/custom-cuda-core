@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=54 exported=2026-12-17 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 54 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=55 exported=2026-12-17 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 55 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # DEC — decode
 
@@ -262,6 +262,14 @@ D12 wins over D11, D10 and D9.
     - **Until the quotes can be checked.** O-100’s text lands on IS’s compiler branch, not in the pinned ISA document. So those entries wait for the compiler pin that carries it, which TI’s crosscheck will hold to.
     - Until then EI tests each O-100 field on the dec\_unit bench, with F-ILLEGAL as the expected cause taken from this list. That is the same treatment as (12)’s ccv-sim cases.
     - **ccv-sim.** IS confirms (12)’s reading: barrier IDs 16 to 63, fence scopes 3 to 7 and a nonzero bar.wait \[15:14\] are F-ILLEGAL at decode. CP will make ccv-sim raise F-ILLEGAL for these and for the O-100 fields in its next release (CP-108 (7)). DEC follows the ISA, not ccv-sim, until that release is pinned.
+15. **Two rules from EI’s first runs** (*EI-10 (4)*).
+    - **Format A’s unread register fields.** Format A names rs1 and rs2 whether the op reads them or not. DEC renames only the first nsrc register fields, as srcRegs does for the record. Under O-100 (14), the fields it does not read must be zero, and nonzero is F-ILLEGAL. That check arrives with (14)’s operand\_ranges entries. Until then it runs on the bench only.
+      - The pinned compiler predates O-100. EI counts the words in the 74 kernels whose unread register fields are nonzero.
+      - If there are none, the check can run on kernels as soon as its entries land.
+      - If there are some, the pinned ccv-as does not yet emit zeros. The check stays on the bench until the pin moves past CP’s fix, and FA raises it to CP.
+    - **The per-warp bound under FET’s borrow** (D11 (6)). A warp’s uops in DEC’s buffer are at most the larger of CCV\_DECQ\_WARP\_MAX and the slots of the warp’s largest held instruction. This follows from F15 (14)(a): an oversize instruction issues only from full credits, which means nothing of that warp is in the queue. Its counter is then negative, and the warp issues nothing more until returns bring the counter back up to the next instruction’s count.
+      - So DEC also asserts the stronger form. While a warp holds more than CCV\_DECQ\_WARP\_MAX uops, every one of them is a sibling of a single instruction.
+      - Bin it as dec\_warp\_borrow.
 
 **Contracts set before the block's session (AR, 2026-10-23).**
 
