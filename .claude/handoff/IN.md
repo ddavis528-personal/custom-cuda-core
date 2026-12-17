@@ -223,6 +223,11 @@ state and TI's handover list: search it, don't read it whole).
    lists them heavy; gating as 5f17dde17 in in-formal (job
    ...20261217-180433-4835). On pass: a short row saying pushed (no ring).
    Measurements: scratchpad/fi13/summary.txt.
+-0.3 SI-4 (IN-93, rev 79; SI rung, session_01QPk2jzUf11xe4Q52fzmYta, not
+   in roster): syu_unit 808cc0adb (check-syu-unit.sh + selftest, verify.sh
+   job, gate-scope sim/syu/). After FI-13's gate: merge in-handoff into
+   in-formal, full gate (with b266fd471), then short rows pushed for FI-13
+   and SI-4 (no ring). Same pattern next for fet/dec/lane.
 
 0. CCV-L31 (Daniel, 2026-12-12: no wire or reg; declaration and
    assignment separate). 2e7bb0618: the rule, rtl/v95-ratchet.json (924
