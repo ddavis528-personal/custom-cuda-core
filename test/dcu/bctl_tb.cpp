@@ -166,6 +166,7 @@ struct FSlot {
   bool yd = false;                          // held, it yielded to the port once (DI-46)
   bool pw = false;                          // it found every way reserved or pinned once
   bool pf = false;                          // a prefetch's fill (INSERT_LRU skips its touch)
+  bool vv = false;                          // its victim is a valid line: its grant waits for the dirty bit (DI-256)
   uint64_t pwAt = 0;                        // the cycle it first found that
 };
 constexpr unsigned kNfw = 4, kKh = ccv::prov::kDcuFillAge;   // CCV_DCU_FILL_AGE (DI-37)
@@ -1303,7 +1304,9 @@ struct Bench {
         if (!unheld && c - f.pick >= kKh + 1 && (fh < 0 || f.pick < FS[size_t(fh)].pick)) fh = int(k);
       }
       // The head (the oldest) is a waiter once it has its way (DI-43).
-      if (fa >= 0 && FS[size_t(fa)].wayAt > c) fa = -1, fh = -1;
+      // A valid victim's slot waits a cycle more, for its dirty bit (V + 1,
+      // lag 1: DI-256).
+      if (fa >= 0 && FS[size_t(fa)].wayAt + FS[size_t(fa)].vv > c) fa = -1, fh = -1;
       // dcu_btag's port is free (no lead names the bank, no relook asks):
       // else the fills do not compete (DI-72).
       pfree = !(xvM || ls >= 0);
@@ -1691,6 +1694,8 @@ struct Bench {
         } else {
           f.way = unsigned(vw);
           f.wayAt = c + 1;
+          f.vv = tags[f.set][vw] >= 0;
+          ++cov[f.vv ? "victim_valid_wait" : "victim_invalid_now"];
           const uint64_t wt = c - f.pick;
           ++cov["snap_wait_" + std::to_string(wt)];
           if (!f.pw && wt > 4 * (kNfw - 1) + 2) fail("model: a fill waited past its snapshot bound");

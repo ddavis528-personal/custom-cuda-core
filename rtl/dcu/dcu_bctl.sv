@@ -929,7 +929,7 @@ module dcu_bctl #(
   logic [WAYS-1:0] exn_cc04h;           // the payload's, as rsn
   logic [WAYS-1:0] exc_cc04h [NFW];     // each slot's, as rsc
   logic hf_cc04h, af_cc04h, hf0_cc04h, af0_cc04h;
-  logic hfw_cc04h, afw_cc04h, hfe_cc04h, afe_cc04h;   // (by the victim: DI-256)
+  logic hgw_cc04h, afw_cc04h, hge_cc04h, afe_cc04h;   // (by the victim: DI-256)
   logic [NFW-1:0] gf_cc04h, svn_cc04h;
   logic wfg_en_cc04h;
   logic           chg_cc04h;
@@ -1361,11 +1361,11 @@ module dcu_bctl #(
   // neither is a level below tf (NGD-1).
   logic tfw_cc04h, te_cc04h, thw_cc04h, the_cc04h;
 `ifdef CCV_CTL_BCTL_REREAD_HELD
-  assign thw_cc04h = bfg_cc04h && hfw_cc04h && !ywf_cc04h && !mpa_cc04h;
-  assign the_cc04h = bfg_cc04h && hfe_cc04h && !ywf_cc04h && !mpa_cc04h;
+  assign thw_cc04h = bfg_cc04h && hgw_cc04h && !ywf_cc04h && !mpa_cc04h;
+  assign the_cc04h = bfg_cc04h && hge_cc04h && !ywf_cc04h && !mpa_cc04h;
 `else
-  assign thw_cc04h = bfg_cc04h && hfw_cc04h && !ywf_cc04h;
-  assign the_cc04h = bfg_cc04h && hfe_cc04h && !ywf_cc04h;
+  assign thw_cc04h = bfg_cc04h && hgw_cc04h && !ywf_cc04h;
+  assign the_cc04h = bfg_cc04h && hge_cc04h && !ywf_cc04h;
 `endif
   assign tfw_cc04h = thw_cc04h || (bfg_cc04h && !mpa_cc04h && !agc_cc04h && !fp_q_cc04h &&
                                    !lvc_cc04h && !wvc_cc04h && afw_cc04h && !ywf_cc04h);
@@ -3063,8 +3063,8 @@ module dcu_bctl #(
   assign af_cc04h = |ch_cc04h;
   assign hc_cc04h = sv_q_cc04h & hd_q_cc04h;
   assign hf_cc04h = |hc_cc04h && af_cc04h;
-  assign hfw_cc04h = |hc_cc04h && afw_cc04h;
-  assign hfe_cc04h = |hc_cc04h && afe_cc04h;
+  assign hgw_cc04h = |hc_cc04h && afw_cc04h;
+  assign hge_cc04h = |hc_cc04h && afe_cc04h;
   // A fill held past its hold (DI-37's KH): rarb withholds the go. To rarb
   // from a flop of its own (fhqo, the slots' next state's), so neither sv nor
   // hd drives the port (NGD-7); the want hold reads the same term (fhi) here.
