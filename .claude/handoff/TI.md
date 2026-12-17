@@ -18,100 +18,38 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   SWEEP-n source before pushing.
 
 ## Runs in flight
-Main checkout ti-sw4 = ti-fa24's f36f218de (b6f680f93 + IN b49d6c9b3 merge
-+ FA-24 three + TI-855 375d20ebc + FET F15 params d90c6b130 + AR-565);
-gate-push job /root/ccv-logs/job-gate-push-20261217-114604-24588.log
-(scope ALL), waited on in the background. On PASS: ls-remote both
-branches, rm cecmiter.aig, back up gate-scratch/TI-main, tell EI and FA.
-78eae0efd FAILED on PI's pca top RTL; kept as branch ti-sw4-pca; PI asked
-(TI-857); AR-567: links_split.json's pca no_flop entry stays until PI
-flops the ends.
-Next push, ti-fa24 past f36f218de (backed up to gate-scratch/TI-main):
-376a36f14 FET/DEC model hooks (FI-7 (3)); 859310205 wrong-path id class
-(stage 1); f6e89c9e6 wrong path stage 2-3 (FET fetchWrong past a
-mispredict, ALU/kImm rows only; DEC encRecord decode, F-ILLEGAL for a word
-no row claims, checkEncDecode on every correct-path record; retire names a
-wrong uop; controls wp-decode-swap, wrong-path-retire; CCV_WRONG_PATH=0);
-5th: skeleton-slots.md regen. Every kernel clean on the model RCU (rowshare
-known); lnorm1/ropediv/transp4/pmovdiv clean on the stub RCU. SV-hosted
-check was running. Plan and later stages: TI/wrong-path.md.
-ti-fa24 since: 7d8ee1060 EI-10 operand roles, 19b928e18 unclaimed
-records, 90a1a8ecd sched_attr serial 4 bits (serial[3] at bit 21, W 22;
-codes 8 monitor/9 bar init reserved, no row uses them until OI's
-SchedAttr::decode reads bit 21), c7e6d3afd SYU stub (kind 1 waits issue &
-guard, guard-false lanes answered at once; kinds 4/5 woken at once; breaks
-syu-wait-ignores-guard/-never-wakes not yet wired: OOE model reports no
-kind 4/5 yet, no kernel has a guarded wait).
-ti-rs (branch ti-pca from PI's 55931b3d0): UNCOMMITTED AR 568 links.json
-pca no_flop entry + three port budgets + links_split.json; check-links had
-2 split FAILs (OOE-bypass kernels list, SV top cor-drop), in triage.
-Then a777c8dbe operand_ranges (11 rows, kOpRanges/opRangeBad, ISA-4
-once-only quotes + 3 controls, gen-ops 4 mutations; DEC enforcement is
-EI's), 54e7828d7 pin 4612bc6 (carries b552bc9 + e6a9217; all kernels clean),
-158b1a115 barriers_end (gen-oracle -bar-epochs; SYU stub counts by
-(ctaid,id) via Kernel::barCompleted; control syu-bar-uncounted). TI-863
-(rev 852) to FI (FI-9 (2) yes), EI, CP, FA. ti-rs dfdee7982 on
-gate-scratch/TI-pca (+ split credit_form fix); check-links rerunning.
-CCV_W_PC_WINDOW 24 (O-98) waits: it narrows lane_pcs on the pca mig
-channels (PI's sim/rtl pca, OI's ooe_rob_w), so it rides FA-8/TI-840.
-TI-862 (rev 851) answered RI-112/114, CP-108/109 (pin b552bc9, accept
-CP's .s for SA-23 (1)(2)(5)), FA-24/28/29(2), EI-10, PI/AR 568, SA;
-notified OI RI CP PI FA EI SA. OI asked to decode serial bit 21 + 8/9.
-SA open: WAKE_LEAD (a)/(b)/(c) waits AR/WA; blocks.json:74 already fixed.
-Rows: TI-856..861 (revs 845-850), all notified. TI-861 promised:
-operand_ranges column (TI writes it from EI's draft; isa one quote or a
-list; each quote exactly once in the ISA doc, FA-28), unclaimed records'
-masks emitted (kUnclaimedEnc + SV, D12 (10)), serial 4 bits (8 monitor, 9
-bar init) and SA's S12 seven kernels in the SYU batch.
-
-## Worktrees
-- /home/user/ti-ops (branch ti-ops; tip c0bb6c42b RA-258 sfu_rcu_res
-  right-aligned + stub RCU slice-steers; RI's gate-scratch/RI-sfu merged,
-  model RCU runs; narrowadd waits on AR 544 (e), RI's half), pushed as
-  gate-scratch/TI-sfu2 (the old gate-scratch/TI-sfu is November's, kept):
-  59caf4841 ops slots/fet_kind (tested: atom fet_slots_multi 22,
-  slots-one caught), 870ec080f RA-253 require, a2db0e312 kill-ack bounds,
-  e27cb85fe SFU block (TI-850), d1c3938fc RI-109 (1)-(3), 5d814d4ec lane
-  stub any footprint + rowshare (TI-851), cd8022240 ratpos + MIU store
-  position (TI-852). RI's RCU model aborts on this
-  branch until RI's half (sfu channels + sec_valid secmask, (e)); RI
-  merges it and gives back gate-scratch/RI-sfu; TI merges and gates both.
-  Test with CCV_RCU_IMPL=stub meanwhile. wait kernel fails on the stub
-  RCU (NANOWAIT): pre-existing.
-- /home/user/ti-rs (branch ti-rs, on 78eae0efd): RI-109 work tested on
-  RI's model (CCV_RCU_FULL_ROW=0/1; --break sec-valid-foot stands in for
-  the old sec_valid). Scratch only; delete once ti-ops lands.
+- ti-fa24 (/home/user/ti-fa24) gate-push rerun on 374152cbd:
+  job-gate-push-20261217-214035-12934.log. The first run failed only
+  because miu_rec_80's check-ngd ABC was OOM-killed (TI-882 to IN). Last
+  push was 849abef67. On PASS: ring FI (CCV_FET_HOLD), EI and RI; then
+  merge gate-scratch/TI-wait 6405250af (SWEEP-12 + kinds 4/5 fix) with
+  the main checkout's 556f041d9 (CRU twake) and 6dd69656b (FAIR_N doc)
+  and gate; then ti-ops (SFU batch, gate-scratch/TI-sfu2; ring OI,
+  OI-431); then ti-rs (ti-pca, gate-scratch/TI-pca; PI-32); then pin to
+  7596190+ (SA, CP-115).
+- FET merges (TI-881, FA F15 (19)/(20)): per-lane record cursor, uop tid
+  PC+mask, per-lane order_ok, fet_group_dependent bin; after the above.
+- Register: TI tab's last row is TI-882 at rev 870.
 
 ## Next, in order (session task list mirrors this)
-1. Land: the main gate; then merge ti-ops + RI's gate-scratch/RI-sfu, gate.
-   If RI is slow, the non-SFU commits (59caf, 870ec, a2db0) can gate alone.
-2. rowshare (TI-852): ratPosOf line committed (86f7689ff, OI-413 consent).
-   Waits on RI flipping CCV_RCU_FULL_ROW's default to 0 (packed rowshare
-   fails at 1, by design) and OI's 176783b90 (row_shared; unpushed, rides
-   OI's next push). Then kernel.cfg OOE_CONFIG=place=4,
-   cand_home=0; check-kernel: rowshare row_shared>0, controls
-   CCV_RCU_FULL_ROW=1 (gpr_mismatch), chw-row-as-read (miu store data),
-   ratpos-ignored (FINAL). All verified locally in ti-rs.
-3. SYU stub/schema (SA-10/4/5, OI-402, bar_kind 6 arm/7 init, ops rows,
-   AR-537 twake lead; ooe_syu_bar links require vs SA-7(c) unsettled;
-   SA-15 (c) moot: IS re SA-15 rules count 1024 is count 0, no 11th bit;
-   counted n<32 arrive completes several phases; double arrival counts once).
-4. Code image: pin compiler e6a9217 (CP-103; carries bc3e555, O-98),
+1. CLAUDE.md start lines: LANE (RA, docs/lane-arch.md) and SYU (SA,
+   docs/syu-arch.md); LI/SI reserved (DA rev 150); answer AR-531.
+   blocks.json lines for lane (RA-223) and syu (SA-10 d).
+2. TI-845 sfu block batch (RA-241..246): on gate-scratch/TI-sfu, RI's RCU
+   SW-port change lands in the same push. gen-top parameter-count copies.
+3. PCA landing (gate-scratch/PI-pca 94f6d0bd5 + IN b49d6c9b3; pca no_flop
+   entries at arrival 6).
+4. SYU stub/schema (SA-10/4/5, OI-402, bar_kind 6 arm/7 init, ops rows,
+   AR-537 twake lead; ooe_syu_bar links require vs SA-7(c) unsettled).
+5. Code image: pin compiler bc3e555 (CP-101 barphase; carries O-98),
    CCV_W_PC_WINDOW 24 isa, derives, RAU grid_cause 5 line.
-5. TI-840 pc narrowing + timed_only; TI-844 imm_kind 7 clock (OOE COUNTER
+6. TI-840 pc narrowing + timed_only; TI-844 imm_kind 7 clock (OOE COUNTER
    replica, config at idle, skel compare + late-start control), uop_class
    ops.json column + CCV_L_W_CLASS (with TI-842); OA-691 agreed.
-6. TI-855 BUILT (0ffe5d1f9 on TI-sfu2; TI-856 rev 845 to EI): isa column,
-   kOpEnc/ccv_op_of/ccv_op_enc/ccv_pext, DEC stub decode check, enc-word
-   control. Ride it with the FA-24 three (cherry-pick onto ti-sw4). Pooled-
-   credit channel form for dec_ooe_uop only if FA rules D10's shared counter.
-7. TI-854 (FI-1/FI-3): FET params (I-cache size/ways/line, ITLB, 48-B
-   byte queue) once FA gives F13 values; DEC stub sched_attr.branch=0 for
-   fet_kind jump once OI confirms OA 688; MIG_WAIT_BOUND after OI's drain
-   bound. FA-8 mig beats (4 of 212), FA-10 rest (fet_dec_instr doc, DEC guarded-
-   arrive crack, MIG_WAIT_BOUND, ITLB 64->75, FA-17 all_waiting line),
-   FET stub wrong-path + inval.
-7. CRU: AR 526 BLK_ID OR; SYU parked lanes; monitor via MIU.
+7. FA-8 mig beats (4 of 212), ops.json slots/fet_kind (FA-15), FA-10 batch
+   (incl. FA-17 all_waiting line, FA-19 KILL_ACK_BOUND), FET stub
+   wrong-path + inval.
+8. CRU: AR 526 BLK_ID OR; SYU parked lanes; monitor via MIU.
 
 ## PF-63/64/65/66 plan of record (TI-794..798; AR 515/516, DA rev 145)
 - Wakes: two broadcast channels ccv_dcu_mwake and ccv_cru_twake (each to SYU
