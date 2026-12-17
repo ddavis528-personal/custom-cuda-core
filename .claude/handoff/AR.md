@@ -91,6 +91,8 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   recommended to TI, imm_kind 7 TI's. FA bookmark rev 40. Next: FA round 4.
   OA 689 (rev 690) ruled FA-17 as AR proposed: no rename hold, no late
   ckpt_free. Nothing owed.
+  OA 690 (rev 691) confirmed AR 547 (4): fault uop as FA proposed, plus
+  pred_we 0; OI asserts it. Nothing owed.
 
 ## Open work, most urgent first
 0. **LANE to RA, SYU to SA (Daniel 12-17, DA row .153545).** AR wrote
