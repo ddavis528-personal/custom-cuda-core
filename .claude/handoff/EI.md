@@ -1,82 +1,65 @@
 # EI handoff (DEC implementation)
 
-EI builds DEC's cycle-accurate model (sim/dec/, test/dec/), later rtl/dec/,
-against FA's spec. Session session_01QPk2jxdcwgxmjTki7d4e5s; branch
-`ccr-f0003c42-ae1cos` (custom-cuda-core). Start: `docs/dec-impl.md` (on FA's
-branch until merged), then `docs/fet-impl.md`; the DEC tab's D10 wins, then D9.
-Register tab EI, node 91c71b6a-6a49; EI writes only there.
+EI builds DEC's cycle-accurate model (sim/dec/), later rtl/dec/, against
+FA's spec. Session session_01QPk2jxdcwgxmjTki7d4e5s; push branch
+`ccr-f0003c42-ae1cos` (custom-cuda-core). Spec: DEC tab D12 (rev 52) wins
+over D11, D10, D9; docs/dec-impl.md, docs/fet-impl.md (FA's branch).
+Register tab EI, node 91c71b6a-6a49; EI writes only there and mints EI-n.
+History and older register notes: .claude/handoff/EI/history.md.
 
 ## Working rules beyond CLAUDE.md (Daniel, 2026-12-17)
-- Merge FA's branch `ccr-6ab7d45c-wdow9c` once it carries the commit
-  `register: FI and EI entries` (`tools/sweep-merge.sh`, merge commits only).
-  After that, merge only the newest SWEEP-n source, plus TI's branch once
-  TI names the commit carrying ops.json slots/fet_kind (FA-24). Never rebase.
-- DEC D11 (DEC tab rev 46) wins over D10 and D9. Decode code waits on the
-  encoding table's form (EI rev 3, open with FA and TI); the rest may start.
-- Never `git fetch origin` (all branches) and then read FETCH_HEAD: fetch by
-  name, or read `origin/<branch>`.
+- Merge FA's `ccr-6ab7d45c-wdow9c` once it carries `register: FI and EI
+  entries` (tools/sweep-merge.sh). After that only the newest SWEEP-n source,
+  plus TI's branch once TI names the FA-24 commit (ops.json slots/fet_kind).
+  Merge commits only, never a rebase.
+- EI raises register rows without asking (standing permission).
+- Never `git fetch origin` (all) then read FETCH_HEAD: fetch by name.
+- Never write the main checkout while its gate runs: work in the worktree
+  /home/user/ei-dec.
+- notice.py has no FA prefix on this branch: FA is
+  session_01QPk2jxMKvAaEL9GZtTCYRW (hand-format FA's notice as TI's);
+  TI is session_01J4Yp3xeV6DJtgCtcoqVsAq.
 
-## State
-- Session-home installed and checked (window 350000, default).
-- Roster: EI entry committed alone (d2912ebce), not pushed (push = gate-push).
-  SWEEP-11 source aa073be25 merged (67c9829cb). Push next with
-  `CCV_PUSH_BRANCHES=ccr-f0003c42-ae1cos tools/gate-push.sh` once the
-  toolchain is built.
-  FA's roster entry is only on FA's branch, so `notice.py session FA` fails
-  here: FA is session_01QPk2jxMKvAaEL9GZtTCYRW. Until EI's roster line
-  reaches the others, their `notice.py parse` refuses notices from EI.
-- Toolchain: `tools/setup-toolchain.sh` started 2026-12-17; log in the
-  scratchpad (setup.log).
+## Branches (all local, nothing pushed yet)
+- main checkout `ccr-f0003c42-ae1cos`: 843150d54 (SWEEP-11 merged, roster EI
+  line, handoff). Gated push started 11:33 (job
+  /root/ccv-logs/job-gate-push-20261217-113321-21851.log; gate-wait task).
+  On pass: merge `ei-dec-model`, then `notice.py fresh`, gate-push again.
+- worktree /home/user/ei-dec, `ei-dec-model`: the core (D10, D11 (4)-(13),
+  D12 (5)-(8), borrow bound), 12 unit tests (sim/dec/run-tests.sh, every
+  control fails), the adapter (dec_block.cpp, fault uops only), blocks.list
+  with dec_core and dec_block, the decoder files (dec_decode.*,
+  opnd-stopgap.py; not in blocks.list). Pushable: needs no TI change.
+- `ei-dec-decoder` (on ei-dec-model): the adapter decodes with the decoder,
+  blocks.list adds dec_decode.cpp. Needs TI's kOpEnc (gate-scratch/TI-sfu2
+  48b2e0d93, not yet pushed by TI) and dec_opnd.h. Merge into the push
+  branch only after TI's push lands, and after EI-10 (1) says who generates
+  dec_opnd.h.
+
+## Decoder state (task: "start the decoder against TI's table")
+- Tested in a scratch worktree of 48b2e0d93
+  (/tmp/claude-0/s/964075557204/scratchpad/ti-wt: gen-* run, dec_opnd.h in
+  sim/generated, main.cpp patched with the two dec-* breaks, built at
+  build/skel-ei). Oracles: main checkout build/oracle (same pin).
+  Remove with `git worktree remove --force` when done.
+- Result: 74/74 kernels finish under CCV_DEC_IMPL=model, 0 mismatches,
+  check failures = the stub's; controls dec-no-sext and dec-swap-src fail.
+- dec_opnd.h: `python3 sim/dec/opnd-stopgap.py <CCV.json> <ccv_ops.h> <out>`.
+- Not yet in: ranges/ccv_op_legal (D12 (3)), unclaimed-record assertion
+  (D12 (10)), serial 8/9 (D12 (11), FA-27). All wait on gen-ops/TI.
 
 ## Register
-- Raised EI-1 to EI-6 (EI tab rev 2). Notices delivered to FA (all six) and
-  TI (EI-1, EI-2).
-  - EI-1: decode source; there is no ISA encoding-to-row map in ops.json; what F-ILLEGAL covers.
-  - EI-2: the build has per-slot dec_ooe credits (6 x 4), but D10 says one counter of 15; when E can hold; the total assertion.
-  - EI-3: buffer d or 2d; when the fet_dec credit returns; latency edges.
-  - EI-4: fault uop fields; a fault against FET's slot count and checkpoint.
-  - EI-5: M0 bins DEC cannot see at its ports; microtest form; guarded arrive.
-  - EI-6: model defaults (kill bound param, imm_kind 7, CCV_DEC_SEL, uop_class).
-- Bookmarks: EI 3, FA 51, TI 844, DEC tab 46, AR 569, OA 698 (read 2026-12-17 via the reader).
-
-- TI-855 (TI rev 844) answers EI-1 (2): TI adds an ops.json `isa` column
-  (the TableGen record(s) a row stands for); gen-ops.py derives each row's
-  fixed mask/value, operand field positions and format from the snapshot's
-  CCV.json into ccv_ops.h and ccv_ops_pkg, with a crosscheck at the pin.
-  Reserved-zero bits are fixed-0 in TableGen, so the mask carries them
-  (FA to confirm, EI-1 (3)). EI writes decode against that shape (mask,
-  value, fields); TI names the generated fields when it lands. EI-2 (1):
-  per slot confirmed. The stub fills slots from 0, takes the next free slot, stops
-  at the first slot without a credit; a pair needs s and s+1; a held uop keeps the
-  queue head, not a slot. Shared counter vs per slot is FA's ruling (TI adds
-  a pooled-credit channel form if shared). No reply owed.
-
-- FA answered EI-1 to EI-6 in DEC D11 (rev 46; FA tab rev 51). The model's rules:
-  - decode instr itself; a legal instruction with no row = model failure; ISA-reserved = F-ILLEGAL.
-  - per-slot dec_ooe credits stand: place selected uops on credited slots
-    ascending, skip uncredited; pair = two consecutive credited slots; X selects
-    only against credited slots, so E never holds; uops wait in the buffer
-    (bins: ready head with no credited slot, wait beside another's send, wait
-    across a demotion's drain is FI's). Pointer assertion: >= 2 credited slots
-    -> the pointer slot with a head sends. AR asked to object (FA-26 (4)).
-  - queue assertion per warp only (<= CCV_P_DECQ_WARP_MAX or borrowed count).
-  - buffer 2d per tier-1 slot; credit returns when the entry frees (last uop
-    into E); assert each channel slot's occupancy <= d. take->send = 2.
-  - fault uop keeps warp_id, fetch_epoch, pc, group_mask, ilen, cause,
-    imm[15:0] on F-FETCH; zero all else; send as many fault uops as FET's
-    slots count (unknown opcode = 1); crack-count assertion exempts faults.
-  - FI records conservation, the redirect and demotion bins; EI records the
-    epoch-change proxy. Port tests on a dec_unit bench (IN: FA-25); full-share
-    and both-host runs as kernels. Guarded arrive: bench case for now.
-  - EI-6 defaults agreed.
-- EI rev 3 (response): D11 taken; asked FA and TI to agree on one form for the
-  encoding table (TI-855's generated form, not D11 (2)'s hand draft), on
-  reserved masks (TableGen fixed-0 bits), and an F-ILLEGAL case for an
-  operand outside its allocated range (srd 8-15). Notices delivered to both.
+- Open rows: EI-1..EI-6 answered by D11/D12; EI-7, EI-8 closed for EI;
+  EI-9 (ranges draft; TI (1)(2), FA (3)-(5)); EI-10 (decoder needs: operand
+  roles in kOpEnc, the two breaks, ranges/masks; FA FYI). EI tab rev 10.
+- Waiting on TI: isa as a list (bar.wait), who writes ranges, EI-10 (1)-(3).
+- Bookmarks: EI 10, FA 61, TI 849, DEC tab 52.
 
 ## Open work, most urgent first
-1. FA and TI: settle the encoding table's form (EI rev 3); then the decoder.
-2. Model skeleton that needs no decode: buffers, selection, credits, kill
-   (D11 (4)-(8), D10 (5)), behind makeDec / CCV_DEC_IMPL (TI or EI adds the hook).
-3. Merge FA's branch when the FI/EI register commit lands.
-4. IN rows for dec_unit and gate-scope: FA-25 raised; name the commit that first needs dec_unit.
+1. Gate result -> merge ei-dec-model -> gate-push (CCV_PUSH_BRANCHES=ccr-f0003c42-ae1cos).
+2. TI's push with kOpEnc lands -> merge it (per the rules above) and
+   ei-dec-decoder; settle dec_opnd.h per EI-10 (1); run check-kernel with
+   CCV_DEC_IMPL=model.
+3. Ranges and the unclaimed assertion once gen-ops emits them; dec_unit
+   bench cases for D12 (12) (IN: FA-25).
+4. Merge FA's branch when the FI/EI register commit lands.
