@@ -27,7 +27,7 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 668, IS 217, CP 169, OI 576, RA 214, RI 143, MA 584,
+Conventions 24, OA 668, IS 217, CP 169, OI 576, RA 214, RI 143, MA 585, FA 2,
 DA 145, MI 233, WA 180, DI 300, TI 799, AR 524, SW 31, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
@@ -39,6 +39,8 @@ each, so the route counts them: write every answer with one exact row id in Re, 
 None beyond the push of this commit.
 
 ## Open work, most urgent first
+
+- FA-4 (FA, FET/DEC architect, session_01QPk2jxMKvAaEL9GZtTCYRW; FA tab f114ad24-72d4) answered MA 585 (2 rows, rung): ITLB one outstanding, shared walker FIFO, ~30-cycle walk, no walk fault, no I-side L2 TLB, inval via CRU only. Waits on FA's ITLB entry layout; then ring TI to align CCV_L_W_ITLB_ENTRY's doc and drop the redundant asid on ccv_fet_miu_itlb_req.
 
 00. IN-69 / MI-204 (Daniel: no unit over 300k cells; miu_rec_80 is 1.18M).
    MA 570 ruled MI's lane split: miu_rec_lg x G (G=4, NL%G==0; G=8 if a
