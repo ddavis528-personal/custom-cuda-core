@@ -61,6 +61,8 @@
 // (an own word is answered at once, without the block).
 //===----------------------------------------------------------------------===//
 `include "ccv_assert.svh"
+`include "ccv_params_pkg.sv"
+`include "ccv_csr_pkg.sv"
 `define CCV_CLK clk
 `define CCV_RST rst_r
 
@@ -92,14 +94,13 @@ module ccv_common_csr_hdr #(
   output logic [HW-1:0]  hyst_quiesce,
   output logic [HW-1:0]  hyst_stall
 );
-  import ccv_csr_pkg::*;
-  localparam logic [DW-1:0] BLK_ID_VAL = csr_blk_id(BLK_TYPE, INST);
-  localparam int OL = CSR_HDR_CG_CTRL_CG_OVERRIDE_LSB;
-  localparam int QL = CSR_HDR_CG_CTRL_HYST_QUIESCE_LSB;
-  localparam int SL = CSR_HDR_CG_CTRL_HYST_STALL_LSB;
-  localparam logic          OVR_RST = CSR_HDR_CG_CTRL_RESET[OL];
-  localparam logic [HW-1:0] HQ_RST = CSR_HDR_CG_CTRL_RESET[QL +: HW];
-  localparam logic [HW-1:0] HS_RST = CSR_HDR_CG_CTRL_RESET[SL +: HW];
+  localparam logic [DW-1:0] BLK_ID_VAL = ccv_csr_pkg::csr_blk_id(BLK_TYPE, INST);
+  localparam int OL = ccv_csr_pkg::CSR_HDR_CG_CTRL_CG_OVERRIDE_LSB;
+  localparam int QL = ccv_csr_pkg::CSR_HDR_CG_CTRL_HYST_QUIESCE_LSB;
+  localparam int SL = ccv_csr_pkg::CSR_HDR_CG_CTRL_HYST_STALL_LSB;
+  localparam logic          OVR_RST = ccv_csr_pkg::CSR_HDR_CG_CTRL_RESET[OL];
+  localparam logic [HW-1:0] HQ_RST = ccv_csr_pkg::CSR_HDR_CG_CTRL_RESET[QL +: HW];
+  localparam logic [HW-1:0] HS_RST = ccv_csr_pkg::CSR_HDR_CG_CTRL_RESET[SL +: HW];
 
   // rst_n flopped before any use (RST-1).
   logic rst_q_n;
@@ -147,52 +148,75 @@ module ccv_common_csr_hdr #(
   // outputs.
   logic wr_cg;
 `ifdef CCV_CTL_HDR_RO_WRITE
-  assign wr_cg = go_q & cwe & (cw == CSR_HDR_CG_CTRL || cw == CSR_HDR_STATUS) & CG_LIVE;
+  assign wr_cg = go_q & cwe & (cw == ccv_csr_pkg::CSR_HDR_CG_CTRL || cw == ccv_csr_pkg::CSR_HDR_STATUS) & CG_LIVE;
 `else
-  assign wr_cg = go_q & cwe & (cw == CSR_HDR_CG_CTRL) & CG_LIVE;
+  assign wr_cg = go_q & cwe & (cw == ccv_csr_pkg::CSR_HDR_CG_CTRL) & CG_LIVE;
 `endif
-  (* keep *) logic          cg_ovr_q, cgo_ovr_q;
-  (* keep *) logic [HW-1:0] cg_hq_q, cgo_hq_q, cg_hs_q, cgo_hs_q;
-  logic cg_en;
-  assign cg_en = wr_cg;
-  always_ff @(posedge clk) begin
-    if (rst_r) begin
-      cg_ovr_q  <= OVR_RST;
-      cg_hq_q   <= HQ_RST;
-      cg_hs_q   <= HS_RST;
-      cgo_ovr_q <= OVR_RST;
-      cgo_hq_q  <= HQ_RST;
-      cgo_hs_q  <= HS_RST;
-    end else if (cg_en) begin
-      cg_ovr_q  <= cwd[OL];
-      cg_hq_q   <= cwd[QL +: HW];
-      cg_hs_q   <= cwd[SL +: HW];
-      cgo_ovr_q <= cwd[OL];
-      cgo_hq_q  <= cwd[QL +: HW];
-      cgo_hs_q  <= cwd[SL +: HW];
+  // At CG_LIVE = 0 (TI-828) there are no CG_CTRL flops: the outputs are
+  // the reset values and a CG_CTRL read is 0, so a netlist (which folds a
+  // never-enabled flop to its reset constant) and the RTL agree from cycle 0.
+  logic          cg_ovr_q;
+  logic [HW-1:0] cg_hq_q, cg_hs_q;
+  generate
+    if (CG_LIVE) begin : g_cg
+      (* keep *) logic          cgo_ovr_q;
+      (* keep *) logic [HW-1:0] cgo_hq_q, cgo_hs_q;
+      (* keep *) logic          cgr_ovr_q;
+      (* keep *) logic [HW-1:0] cgr_hq_q, cgr_hs_q;
+      logic cg_en;
+      assign cg_en = wr_cg;
+      always_ff @(posedge clk) begin
+        if (rst_r) begin
+          cgr_ovr_q <= OVR_RST;
+          cgr_hq_q  <= HQ_RST;
+          cgr_hs_q  <= HS_RST;
+          cgo_ovr_q <= OVR_RST;
+          cgo_hq_q  <= HQ_RST;
+          cgo_hs_q  <= HS_RST;
+        end else if (cg_en) begin
+          cgr_ovr_q <= cwd[OL];
+          cgr_hq_q  <= cwd[QL +: HW];
+          cgr_hs_q  <= cwd[SL +: HW];
+          cgo_ovr_q <= cwd[OL];
+          cgo_hq_q  <= cwd[QL +: HW];
+          cgo_hs_q  <= cwd[SL +: HW];
+        end
+      end
+      assign cg_ovr_q     = cgr_ovr_q;
+      assign cg_hq_q      = cgr_hq_q;
+      assign cg_hs_q      = cgr_hs_q;
+      assign cg_override  = cgo_ovr_q;
+      assign hyst_quiesce = cgo_hq_q;
+      assign hyst_stall   = cgo_hs_q;
+    end else begin : g_nocg
+      logic unused_nocg;  // the write data only ever reaches CG_CTRL
+      assign unused_nocg = ^{wr_cg, cwd};
+      assign cg_ovr_q     = 1'b0;
+      assign cg_hq_q      = '0;
+      assign cg_hs_q      = '0;
+      assign cg_override  = OVR_RST;
+      assign hyst_quiesce = HQ_RST;
+      assign hyst_stall   = HS_RST;
     end
-  end
-  assign cg_override  = cgo_ovr_q;
-  assign hyst_quiesce = cgo_hq_q;
-  assign hyst_stall   = cgo_hs_q;
+  endgenerate
 
   // ---- The header's answer ----------------------------------------------
   logic [DW-1:0] hrd;
   always_comb begin
     hrd = '0;
-    if (cw == CSR_HDR_BLK_ID) hrd = BLK_ID_VAL;
-    if (cw == CSR_HDR_CG_CTRL && CG_LIVE) begin
+    if (cw == ccv_csr_pkg::CSR_HDR_BLK_ID) hrd = BLK_ID_VAL;
+    if (cw == ccv_csr_pkg::CSR_HDR_CG_CTRL && CG_LIVE) begin
       hrd[OL]       = cg_ovr_q;
       hrd[QL +: HW] = cg_hq_q;
       hrd[SL +: HW] = cg_hs_q;
     end
-    if (cw == CSR_HDR_STATUS) hrd[CSR_HDR_STATUS_IDLE_LSB] = idle;
+    if (cw == ccv_csr_pkg::CSR_HDR_STATUS) hrd[ccv_csr_pkg::CSR_HDR_STATUS_IDLE_LSB] = idle;
   end
   logic hbad;
 `ifdef CCV_CTL_HDR_NOERR
   assign hbad = 1'b0;
 `else
-  assign hbad = (cwe & (cw == CSR_HDR_BLK_ID || cw == CSR_HDR_STATUS)) |
+  assign hbad = (cwe & (cw == ccv_csr_pkg::CSR_HDR_BLK_ID || cw == ccv_csr_pkg::CSR_HDR_STATUS)) |
                 (cw == AW'(3)) | (is_own & !OWN);
 `endif
 
