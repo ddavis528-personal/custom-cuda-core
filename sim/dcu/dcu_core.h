@@ -231,6 +231,11 @@ struct Config {
   /// 3 is the default, with the RTL's hold (dcu_bctl's hz = sh_q || wnd);
   /// 0 is off.
   unsigned store_hold = 3;
+  /// CCV_DCU_STORE_GL (MA rev 581 (a)): the pin check's cycle (dcu_bctl's
+  /// gl_q, MA rev 578 (4)): a store read is granted no earlier than the
+  /// second cycle after it became its bank's head store read, since ga's
+  /// spin is the old set's the cycle after ga loads. 0 (pricing only) drops it.
+  bool store_gl = true;
   bool park_age = false;         ///< MA rev 416: banks' re-reads in the age order of their oldest parked answers, not bank order (measured)
   unsigned park_w = ccv::prov::kDcuParkW;   ///< CCV_DCU_PARK_W, the slot-guarantee level's wait (MA rev 410: 8, final)
   bool park_resv = false;        ///< the cap counts a bank's reads in flight as well as its parked answers (a park entry reserved at read issue)
@@ -564,6 +569,7 @@ private:
   };
   std::vector<uint64_t> bfree_;            ///< the first cycle each bank is free
   std::vector<uint64_t> shh_seq_;          ///< store_hold 3: each bank's head store read's seq at the last cycle's end (0: none)
+  std::vector<uint64_t> gl_seq_;           ///< store_gl: each bank's head store read's seq a cycle before shh_seq_'s (0: none)
   std::vector<bool> shh_q_;                ///< store_hold 3: the hold flop, its set's compare then
   /// MA rev 462-463: the cycles a bank's park re-read may go (its free bit
   /// was set two cycles before), and the cycles its arbitration is held idle

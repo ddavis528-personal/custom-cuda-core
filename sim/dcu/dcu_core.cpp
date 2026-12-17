@@ -45,6 +45,7 @@ Core::Core(const Config &c, Hooks &h) : c_(c), h_(h) {
   plru_.assign(size_t(c_.sets) * (c_.ways > 1 ? c_.ways - 1 : 0), 0);
   bfree_.assign(c_.banks, 0);
   shh_seq_.assign(c_.banks, 0);
+  gl_seq_.assign(c_.banks, 0);
   shh_q_.assign(c_.banks, false);
   go_.assign(c_.banks, {});
   hold_.assign(c_.banks, {});
@@ -866,6 +867,12 @@ bool Core::eligible(unsigned b, size_t i) const {
         (c_.store_hold == 3 ? shh_seq_[b] != a.req.seq || shh_q_[b] : storeHold(b, a.line, a.req.seq))) {
       h_.hit("dcu_store_hold");
       if (c_.brk != "dcu-store-nohold") return false;
+    }
+    // MA rev 581 (a): dcu_bctl's gl_q, the cycle after ga loads: the pin
+    // check reads the old set's spin, so the store read waits.
+    if (a.k == Acc::StoreR && c_.store_gl && (shh_seq_[b] != a.req.seq || gl_seq_[b] != a.req.seq)) {
+      h_.hit("dcu_store_gl");
+      return false;
     }
     // CCV_DCU_ST_CONFLICT (AR 484 (4)): a store hit loses its bank for k
     // cycles, as to a conflict, so the done hold's control has a late ue.
@@ -1845,7 +1852,7 @@ void Core::schedule() {
       }
     }
     parkFree(b, bfree_[b] == now_ + 2);
-    if (c_.store_hold == 3) shhRecord(b);
+    if (c_.store_hold == 3 || c_.store_gl) shhRecord(b);
   }
 }
 
@@ -1854,6 +1861,7 @@ void Core::schedule() {
 /// the older lookups read and not yet at their park decision, from this
 /// cycle's end state; a head that changes by the grant holds a cycle.
 void Core::shhRecord(unsigned b) {
+  gl_seq_[b] = shh_seq_[b];
   shh_seq_[b] = 0;
   shh_q_[b] = false;
   for (const Acc &x : bq_[b])

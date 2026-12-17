@@ -117,6 +117,7 @@ private:
     c.park_free = envU("CCV_DCU_PARK_FREE", c.park_free) != 0;   // MA rev 462 (4); off until DI-156
     c.park_want = envU("CCV_DCU_PARK_WANT", c.park_want);   // DI-249 (b), MA rev 576: priced first
     c.store_hold = envU("CCV_DCU_STORE_HOLD", c.store_hold);   // MA rev 575
+    c.store_gl = envU("CCV_DCU_STORE_GL", c.store_gl) != 0;    // MA rev 581 (a)
     c.park_age = envU("CCV_DCU_PARK_AGE", c.park_age) != 0;   // MA rev 416 tie-break, measured
     // The response stage's bound CHECKs hold wherever MIU yields to slot_guar
     // (TI-721/722; the stub MIU and MI's model, MI-148), so on by default;

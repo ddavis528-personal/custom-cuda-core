@@ -1370,12 +1370,41 @@ int main(int argc, char **argv) {
     own(b, bank0(1), 61);
     const uint64_t P = b.t;
     b.reqs[P] = {st(0, 1, bank0(1), 0, 0x5a)};
-    b.reqs[P + 2] = {rd(0, 2, bank0(1))};   // a cycle behind: the store's head holds one (store_hold 3)
+    b.reqs[P + 3] = {rd(0, 2, bank0(1))};   // two cycles behind: the store's head holds one (store_hold 3) and gl_q one (MA rev 581 (a))
     b.run(P + 60);
     EXPECT(b.h.bins["dcu_order_late_waste"] >= 1, "the held lead's cycle wasted (%llu)",
            (unsigned long long)b.h.bins["dcu_order_late_waste"]);
     EXPECT(b.rsp(2) && b.rsp(2)->data && b.rsp(2)->line[0] == 0x5a, "the load sees the store");
     EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+  });
+
+  // MA rev 581 (a): dcu_bctl's gl_q, the pin check's cycle. A store hit's
+  // read is granted a cycle later than without it (CCV_DCU_STORE_GL=0,
+  // pricing only): its ack (at its lookup) stays, and a younger load of its
+  // line, ordered behind the write, moves by one.
+  test("store-gl", [&] {
+    uint64_t ack[2] = {0, 0}, ld[2] = {0, 0}, gl[2] = {0, 0};
+    for (int on : {0, 1}) {
+      Config c = cfg(9);
+      c.store_gl = on;
+      Bench b(c);
+      own(b, bank0(1), 61);
+      const uint64_t P = b.t;
+      b.reqs[P] = {st(0, 1, bank0(1), 0, 0x5a)};
+      b.reqs[P + 1] = {rd(1, 2, bank0(1))};
+      b.run(P + 60);
+      ack[on] = b.at(1) - P;
+      ld[on] = b.at(2) - P;
+      gl[on] = b.h.bins["dcu_store_gl"];
+      EXPECT(b.rsp(2) && b.rsp(2)->data && b.rsp(2)->line[0] == 0x5a, "gl %d: the load sees the store", on);
+      EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+    }
+    std::printf("  store-gl: ack +%llu/+%llu, load +%llu/+%llu (off/on), gl holds %llu\n",
+                (unsigned long long)ack[0], (unsigned long long)ack[1], (unsigned long long)ld[0],
+                (unsigned long long)ld[1], (unsigned long long)gl[1]);
+    EXPECT(gl[0] == 0 && gl[1] >= 1, "the hold only with gl");
+    EXPECT(ack[1] == ack[0], "the ack at its lookup either way");
+    EXPECT(ld[1] == ld[0] + 1, "the load behind the write a cycle later (%llu vs %llu)", (unsigned long long)ld[1], (unsigned long long)ld[0]);
   });
 
   // A store miss with a load and a store merged behind it (part 3): the
