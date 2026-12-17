@@ -328,6 +328,41 @@ json.dump(d, open(sys.argv[3], "w"))
 SIM_LIMIT = float(os.environ.get("CCV_CG_SIM_LIMIT", "1800"))
 
 
+# A failed command names how it ended and the disk it left (WI-84, IN,
+# 2026-12-17): a scoped gate's write_verilog of miu_rec_80 failed with an
+# empty message (yosys -q), and nothing said the disk had filled. Under
+# LOW_DISK_GB free, the note carries DISK_LOW_TEXT, which
+# tools/disk-preflight.py's report reads in a section's log as the disk's.
+LOW_DISK_GB = 1.0
+DISK_LOW_TEXT = "disk nearly full when it failed"
+
+
+def child_note(rc, free):
+    """The line run() adds to a failed command's stderr: its exit or
+    signal, and free bytes on build/'s disk."""
+    if rc == 124:
+        why = "exit 124, past its time limit"
+    elif rc in (-9, 137):
+        why = "SIGKILL (the memory killer, or a limit)"
+    elif rc < 0:
+        why = "signal %d" % -rc
+    else:
+        why = "exit %d" % rc
+    note = "check-cg: the command ended with %s; %.1f GB free on build/'s disk" % (why, free / 1e9)
+    if free < LOW_DISK_GB * 1e9:
+        note += "; " + DISK_LOW_TEXT
+    return note
+
+
+def disk_free(path=None):
+    path = path or (BUILD if os.path.isdir(BUILD) else ROOT)
+    try:
+        st = os.statvfs(path)
+        return st.f_bavail * st.f_frsize
+    except OSError:
+        return -1
+
+
 def run(cmd, cwd=ROOT, limit=None, **kw):
     """The command's CompletedProcess, as subprocess.run with its output
     captured; its peak memory, with its children's, goes to the unit this
@@ -362,7 +397,10 @@ def run(cmd, cwd=ROOT, limit=None, **kw):
     with os.fdopen(rfd) as f:
         told = f.read().strip()
     note_rss((int(told) if told else ru.ru_maxrss) << 10)
-    return subprocess.CompletedProcess(cmd, p.returncode, got["out"], got["err"])
+    err = got["err"]
+    if p.returncode:
+        err = err + ("" if not err or err.endswith("\n") else "\n") + child_note(p.returncode, disk_free()) + "\n"
+    return subprocess.CompletedProcess(cmd, p.returncode, got["out"], err)
 
 
 # == Heavy units, one at a time (DA, 2026-11-01) ===============================
@@ -3936,6 +3974,27 @@ def main_check(only=None, verbose=False):
 FIXTURE_DIR = os.path.join(ROOT, "test", "cg", "fixtures")
 
 
+def child_note_claims():
+    """WI-84: a failed command's stderr ends with how it ended and the free
+    disk, the low-disk marker under LOW_DISK_GB; a command that passed
+    carries no note (the control)."""
+    bad = []
+    r = run(["/bin/sh", "-c", "exit 3"])
+    if not (r.returncode == 3 and "ended with exit 3;" in r.stderr and "GB free on build/'s disk" in r.stderr):
+        bad.append("child note: a command that exited 3 with no message said %r" % r.stderr[-200:])
+    r = run(["/bin/sh", "-c", "echo fine >&2"])
+    if r.returncode or r.stderr != "fine\n":
+        bad.append("child note: a command that passed carries %r" % r.stderr[-200:])
+    r = run(["/bin/sh", "-c", "kill -9 $$"])
+    if "SIGKILL" not in r.stderr:
+        bad.append("child note: a killed command was not named SIGKILL: %r" % r.stderr[-200:])
+    if DISK_LOW_TEXT not in child_note(1, int(0.2e9)) or DISK_LOW_TEXT in child_note(1, int(5e9)):
+        bad.append("child note: the low-disk marker is not set under %g GB only" % LOW_DISK_GB)
+    if "past its time limit" not in child_note(124, int(5e9)):
+        bad.append("child note: exit 124 is not named the time limit")
+    return bad
+
+
 def size_claims():
     """The unit size cap (Daniel, 2026-12-16): the bytes' count is the
     parsed netlist's, at any read size; a unit over the cap is a failure
@@ -4551,6 +4610,7 @@ def selftest():
     if not unmeasured([failing]):
         bad.append("a unit whose bench fails was not reported")
     bad += size_claims()
+    bad += child_note_claims()
 
     def findings():
         out = []

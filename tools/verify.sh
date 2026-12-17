@@ -99,7 +99,9 @@ done
 # worktrees whose build/ could go (CCV_RECLAIM=1 clears the idle ones).
 DISKMODE=full
 [ "$CACHED" = 1 ] && DISKMODE=cached
-[ -n "$BASE" ] && DISKMODE=scoped
+# A scoped run that synthesises (cg, ngd, or ALL) keeps its own records:
+# its need is not a light scoped run's (WI-84).
+[ -n "$BASE" ] && { DISKMODE=$(python3 tools/disk-preflight.py mode --base "$BASE") || DISKMODE=synth; }
 [ -n "$ONLY$SKIP" ] && DISKMODE=partial
 python3 tools/disk-preflight.py check --mode "$DISKMODE" || exit 1
 # A long run never runs under its caller (tools/detach.sh; DA, 2026-11-13):
@@ -886,7 +888,8 @@ else
   echo "  FAIL"
 fi
 # After the result line, which the parsers read as the next after "== result ==".
-python3 tools/disk-preflight.py report --watch "$DISKW" --logs "$LOGS"
+python3 tools/disk-preflight.py report --watch "$DISKW" --logs "$LOGS" \
+  --result "$([ "$fail" = 0 ] && echo pass || echo fail)"
 python3 tools/disk-preflight.py record --mode "$DISKMODE" --watch "$DISKW" \
   --result "$([ "$fail" = 0 ] && echo pass || echo fail)"
 rm -f "$DISKW"
