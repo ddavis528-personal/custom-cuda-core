@@ -118,7 +118,9 @@ waiver, a budget or a ratchet.
   `tools/check-ngd.py` measures it; `rtl/ngd-ratchet.json` only shrinks.
 - **Unit size** (Daniel, 2026-12-16): a unit's flattened generic netlist
   holds at most 300,000 cells, warned past 240,000. Over it, check-cg and
-  check-ngd fail the unit unmeasured: no ratchet, no waiver, split it.
+  check-ngd fail the unit unmeasured: no waiver, split it. Units over it
+  when it was made stand on `rtl/size-ratchet.json` (Daniel, 2026-12-17),
+  which only shrinks.
 - **Stage tags** (DA, 2026-10-23; CCV-L29): every net of a block's
   sequential module carries one. `rtl/stage-ratchet.json` only shrinks.
 

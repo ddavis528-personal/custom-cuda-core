@@ -33,9 +33,10 @@ from ever running side by side, every other section keeping `CCV_JOBS`
 disk trouble); `tools/gate-apart.py` checks the gate's own spans after its
 pool and fails it if two overlapped.
 A heavy unit is a large one under the unit size cap (Daniel, 2026-12-16;
-`docs/rtl-coding-style.md`, Unit size): no unit is over 300,000 cells, and
-both checks stop at one that is before its harness or mapping, so it cannot
-take the container's memory while it fails.
+`docs/rtl-coding-style.md`, Unit size): no unit is over 300,000 cells but
+those on `rtl/size-ratchet.json` (Daniel, 2026-12-17: miu_rec_80, measured
+alone as before), and both checks stop at any other before its harness or
+mapping, so it cannot take the container's memory while it fails.
 Both queue their heavy units first, then the rest slowest first by the last
 clean gate's unit times (DA, 2026-11-03), a record in
 `$CCV_LOGDIR/unit-times/` that only a clean gate writes.
