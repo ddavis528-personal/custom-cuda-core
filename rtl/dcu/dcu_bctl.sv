@@ -3184,8 +3184,12 @@ module dcu_bctl #(
   // ch's tpf, the one term from the inputs. nw needs fl_q, so the flags
   // change only when fs_en opens.)
   logic yd_ey_cc04h;
+  // fhwd without its !vvl term (vvl is a reduction of fvr and rsp, past
+  // CG-2's 8 NGD here): a superset of fhwd, so still a superset of yev.
+  logic [NFW-1:0] fhwe_cc04h;
+  assign fhwe_cc04h  = (tsl_q_cc04h & {NFW{vtd_q_cc04h && hvd_q_cc04h}}) | hw0_q_cc04h;
   assign yd_ey_cc04h = bf_cc04h && !mph_q_cc04h && pwn_cc02h && |hc_cc04h &&
-                       |(hp_q_cc04h & sv_q_cc04h & fhwd_cc04h);
+                       |(hp_q_cc04h & sv_q_cc04h & fhwe_cc04h);
   logic [WTS-1:0] sdt_cc04h [NFW];
   always_comb begin
     for (int f = 0; f < NFW; f++) sdt_cc04h[f] = ts_q_cc04h[WTS-1:0] - st_q_cc04h[f];
