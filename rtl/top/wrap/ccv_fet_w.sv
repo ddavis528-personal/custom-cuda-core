@@ -471,7 +471,7 @@ module ccv_fet_w #(
   end
   // ccv_miu_fet_itlb, destination end, no-flop (params/links.json no_flop)
   if (RPT_MIU_FET_ITLB > 0) begin : g_rpt_miu_fet_itlb
-    ccv_common_rpt #(.STAGES(RPT_MIU_FET_ITLB), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(64)) u_rpt_miu_fet_itlb (
+    ccv_common_rpt #(.STAGES(RPT_MIU_FET_ITLB), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(65)) u_rpt_miu_fet_itlb (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({miu_fet_itlb_valid}), .src_payload({miu_fet_itlb_payload}),
       .src_wake(miu_fet_itlb_wake), .src_credit({miu_fet_itlb_credit}), .src_stall({miu_fet_itlb_stall}),
