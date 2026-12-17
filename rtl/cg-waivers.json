@@ -656,7 +656,7 @@
    "ruling": "MA rev 574 (MI-207)",
    "by": "MI (MA rev 574)",
    "date": "2026-12-16",
-   "why": "The records freed this cycle, one flop a record (80 at 80, 8 at 8). The rest of miu_rec after the record split (MA revs 572-574): this register's D is the same cycle's spend requests or frees (rq, fr inputs), so no flop of miu_rec's own leads it and any enable would be an input (CG-5); a count straight from fr without the quarter flops was 34.1 NGD at 80. MA ruled the rest's overage onto MIU's block 2% (MA rev 574, ruling MI-207: 269 flops over at 80, 63 at 8; block sums 874 of 1039 at 80, 124 of 125 at 8, so MIU growth outside the rules goes to MA first). Registers are whole, so the set that fits both units waives 299 flops at 80 and 68 at 8; the module allowance takes the rest (cp, tgxb, rrc, spn, frs, the reset)."
+   "why": "The records freed this cycle, one flop a record (80 at 80, 8 at 8). The rest of miu_rec after the record split (MA revs 572-574): this register's D is the same cycle's spend requests or frees (rq, fr inputs), so no flop of miu_rec's own leads it and any enable would be an input (CG-5); a count straight from fr without the quarter flops was 34.1 NGD at 80. MA ruled the rest's overage onto MIU's block 2% (MA rev 574, ruling MI-207: 269 flops over at 80, 63 at 8; block sums 874 of 1039 at 80, 124 of 125 at 8, so MIU growth outside the rules goes to MA first). Registers are whole, so the set that fits both units waives 295 flops at 80 and 64 at 8; the module allowance takes the rest (cp, tgxb, rrc, spn, frs, rge, the reset: 123 of 145 at 80, 15 of 16.3 at 8)."
   },
   {
    "module": "miu_rec",
@@ -668,7 +668,7 @@
    "ruling": "MA rev 574 (MI-207)",
    "by": "MI (MA rev 574)",
    "date": "2026-12-16",
-   "why": "The frees' quarter counts at 80 (g_frq; 20 flops), which keep the spend count within 25 NGD. The rest of miu_rec after the record split (MA revs 572-574): this register's D is the same cycle's spend requests or frees (rq, fr inputs), so no flop of miu_rec's own leads it and any enable would be an input (CG-5); a count straight from fr without the quarter flops was 34.1 NGD at 80. MA ruled the rest's overage onto MIU's block 2% (MA rev 574, ruling MI-207: 269 flops over at 80, 63 at 8; block sums 874 of 1039 at 80, 124 of 125 at 8, so MIU growth outside the rules goes to MA first). Registers are whole, so the set that fits both units waives 299 flops at 80 and 68 at 8; the module allowance takes the rest (cp, tgxb, rrc, spn, frs, the reset)."
+   "why": "The frees' quarter counts at 80 (g_frq; 20 flops), which keep the spend count within 25 NGD. The rest of miu_rec after the record split (MA revs 572-574): this register's D is the same cycle's spend requests or frees (rq, fr inputs), so no flop of miu_rec's own leads it and any enable would be an input (CG-5); a count straight from fr without the quarter flops was 34.1 NGD at 80. MA ruled the rest's overage onto MIU's block 2% (MA rev 574, ruling MI-207: 269 flops over at 80, 63 at 8; block sums 874 of 1039 at 80, 124 of 125 at 8, so MIU growth outside the rules goes to MA first). Registers are whole, so the set that fits both units waives 295 flops at 80 and 64 at 8; the module allowance takes the rest (cp, tgxb, rrc, spn, frs, rge, the reset: 123 of 145 at 80, 15 of 16.3 at 8)."
   },
   {
    "module": "miu_rec",
@@ -680,7 +680,7 @@
    "ruling": "MA rev 574 (MI-207)",
    "by": "MI (MA rev 574)",
    "date": "2026-12-16",
-   "why": "Each record group's (* keep *) copy of the preselected records (g_psg, NS x QI: 20 a group, 80 in all at 80; 4 at 8), one finding over the groups, the groups' ps_cm00h at arrival 0.0 (MA rev 574). The rest of miu_rec after the record split (MA revs 572-574): this register's D is the same cycle's spend requests or frees (rq, fr inputs), so no flop of miu_rec's own leads it and any enable would be an input (CG-5); a count straight from fr without the quarter flops was 34.1 NGD at 80. MA ruled the rest's overage onto MIU's block 2% (MA rev 574, ruling MI-207: 269 flops over at 80, 63 at 8; block sums 874 of 1039 at 80, 124 of 125 at 8, so MIU growth outside the rules goes to MA first). Registers are whole, so the set that fits both units waives 299 flops at 80 and 68 at 8; the module allowance takes the rest (cp, tgxb, rrc, spn, frs, the reset)."
+   "why": "Each record group's (* keep *) copy of the preselected records (g_psg, NS x QI: 20 a group, 80 in all at 80; 4 at 8), one finding over the groups, the groups' ps_cm00h at arrival 0.0 (MA rev 574). The rest of miu_rec after the record split (MA revs 572-574): this register's D is the same cycle's spend requests or frees (rq, fr inputs), so no flop of miu_rec's own leads it and any enable would be an input (CG-5); a count straight from fr without the quarter flops was 34.1 NGD at 80. MA ruled the rest's overage onto MIU's block 2% (MA rev 574, ruling MI-207: 269 flops over at 80, 63 at 8; block sums 874 of 1039 at 80, 124 of 125 at 8, so MIU growth outside the rules goes to MA first). Registers are whole, so the set that fits both units waives 295 flops at 80 and 64 at 8; the module allowance takes the rest (cp, tgxb, rrc, spn, frs, rge, the reset: 123 of 145 at 80, 15 of 16.3 at 8)."
   },
   {
    "module": "miu_rec",
@@ -692,7 +692,7 @@
    "ruling": "MA rev 574 (MI-207)",
    "by": "MI (MA rev 574)",
    "date": "2026-12-16",
-   "why": "Each record group's (* keep *) copy of the preselection valids (g_psg, 4 a group, 16 in all at 80), one finding over the groups, the groups' pv_cm00h at arrival 0.0 (MA rev 574). The rest of miu_rec after the record split (MA revs 572-574): this register's D is the same cycle's spend requests or frees (rq, fr inputs), so no flop of miu_rec's own leads it and any enable would be an input (CG-5); a count straight from fr without the quarter flops was 34.1 NGD at 80. MA ruled the rest's overage onto MIU's block 2% (MA rev 574, ruling MI-207: 269 flops over at 80, 63 at 8; block sums 874 of 1039 at 80, 124 of 125 at 8, so MIU growth outside the rules goes to MA first). Registers are whole, so the set that fits both units waives 299 flops at 80 and 68 at 8; the module allowance takes the rest (cp, tgxb, rrc, spn, frs, the reset)."
+   "why": "Each record group's (* keep *) copy of the preselection valids (g_psg, 4 a group, 16 in all at 80), one finding over the groups, the groups' pv_cm00h at arrival 0.0 (MA rev 574). The rest of miu_rec after the record split (MA revs 572-574): this register's D is the same cycle's spend requests or frees (rq, fr inputs), so no flop of miu_rec's own leads it and any enable would be an input (CG-5); a count straight from fr without the quarter flops was 34.1 NGD at 80. MA ruled the rest's overage onto MIU's block 2% (MA rev 574, ruling MI-207: 269 flops over at 80, 63 at 8; block sums 874 of 1039 at 80, 124 of 125 at 8, so MIU growth outside the rules goes to MA first). Registers are whole, so the set that fits both units waives 295 flops at 80 and 64 at 8; the module allowance takes the rest (cp, tgxb, rrc, spn, frs, rge, the reset: 123 of 145 at 80, 15 of 16.3 at 8)."
   },
   {
    "module": "miu_rec",
@@ -704,7 +704,7 @@
    "ruling": "MA rev 574 (MI-207)",
    "by": "MI (MA rev 574)",
    "date": "2026-12-16",
-   "why": "The preselected record of each slot (20 at 80, 4 at 8), refilled from the free records as they are spent or freed. The rest of miu_rec after the record split (MA revs 572-574): this register's D is the same cycle's spend requests or frees (rq, fr inputs), so no flop of miu_rec's own leads it and any enable would be an input (CG-5); a count straight from fr without the quarter flops was 34.1 NGD at 80. MA ruled the rest's overage onto MIU's block 2% (MA rev 574, ruling MI-207: 269 flops over at 80, 63 at 8; block sums 874 of 1039 at 80, 124 of 125 at 8, so MIU growth outside the rules goes to MA first). Registers are whole, so the set that fits both units waives 299 flops at 80 and 68 at 8; the module allowance takes the rest (cp, tgxb, rrc, spn, frs, the reset)."
+   "why": "The preselected record of each slot (20 at 80, 4 at 8), refilled from the free records as they are spent or freed. The rest of miu_rec after the record split (MA revs 572-574): this register's D is the same cycle's spend requests or frees (rq, fr inputs), so no flop of miu_rec's own leads it and any enable would be an input (CG-5); a count straight from fr without the quarter flops was 34.1 NGD at 80. MA ruled the rest's overage onto MIU's block 2% (MA rev 574, ruling MI-207: 269 flops over at 80, 63 at 8; block sums 874 of 1039 at 80, 124 of 125 at 8, so MIU growth outside the rules goes to MA first). Registers are whole, so the set that fits both units waives 295 flops at 80 and 64 at 8; the module allowance takes the rest (cp, tgxb, rrc, spn, frs, rge, the reset: 123 of 145 at 80, 15 of 16.3 at 8)."
   },
   {
    "module": "miu_rec",
@@ -716,7 +716,7 @@
    "ruling": "MA rev 574 (MI-207)",
    "by": "MI (MA rev 574)",
    "date": "2026-12-16",
-   "why": "Each slot's preselection valid (4). The rest of miu_rec after the record split (MA revs 572-574): this register's D is the same cycle's spend requests or frees (rq, fr inputs), so no flop of miu_rec's own leads it and any enable would be an input (CG-5); a count straight from fr without the quarter flops was 34.1 NGD at 80. MA ruled the rest's overage onto MIU's block 2% (MA rev 574, ruling MI-207: 269 flops over at 80, 63 at 8; block sums 874 of 1039 at 80, 124 of 125 at 8, so MIU growth outside the rules goes to MA first). Registers are whole, so the set that fits both units waives 299 flops at 80 and 68 at 8; the module allowance takes the rest (cp, tgxb, rrc, spn, frs, the reset)."
+   "why": "Each slot's preselection valid (4). The rest of miu_rec after the record split (MA revs 572-574): this register's D is the same cycle's spend requests or frees (rq, fr inputs), so no flop of miu_rec's own leads it and any enable would be an input (CG-5); a count straight from fr without the quarter flops was 34.1 NGD at 80. MA ruled the rest's overage onto MIU's block 2% (MA rev 574, ruling MI-207: 269 flops over at 80, 63 at 8; block sums 874 of 1039 at 80, 124 of 125 at 8, so MIU growth outside the rules goes to MA first). Registers are whole, so the set that fits both units waives 295 flops at 80 and 64 at 8; the module allowance takes the rest (cp, tgxb, rrc, spn, frs, rge, the reset: 123 of 145 at 80, 15 of 16.3 at 8)."
   },
   {
    "module": "miu_rec",
@@ -728,7 +728,7 @@
    "ruling": "MA rev 574 (MI-207)",
    "by": "MI (MA rev 574)",
    "date": "2026-12-16",
-   "why": "Each slot's target record at A1 (NS x RW: 28 at 80, 12 at 8), the spend's choice of preselection. The rest of miu_rec after the record split (MA revs 572-574): this register's D is the same cycle's spend requests or frees (rq, fr inputs), so no flop of miu_rec's own leads it and any enable would be an input (CG-5); a count straight from fr without the quarter flops was 34.1 NGD at 80. MA ruled the rest's overage onto MIU's block 2% (MA rev 574, ruling MI-207: 269 flops over at 80, 63 at 8; block sums 874 of 1039 at 80, 124 of 125 at 8, so MIU growth outside the rules goes to MA first). Registers are whole, so the set that fits both units waives 299 flops at 80 and 68 at 8; the module allowance takes the rest (cp, tgxb, rrc, spn, frs, the reset)."
+   "why": "Each slot's target record at A1 (NS x RW: 28 at 80, 12 at 8), the spend's choice of preselection. The rest of miu_rec after the record split (MA revs 572-574): this register's D is the same cycle's spend requests or frees (rq, fr inputs), so no flop of miu_rec's own leads it and any enable would be an input (CG-5); a count straight from fr without the quarter flops was 34.1 NGD at 80. MA ruled the rest's overage onto MIU's block 2% (MA rev 574, ruling MI-207: 269 flops over at 80, 63 at 8; block sums 874 of 1039 at 80, 124 of 125 at 8, so MIU growth outside the rules goes to MA first). Registers are whole, so the set that fits both units waives 295 flops at 80 and 64 at 8; the module allowance takes the rest (cp, tgxb, rrc, spn, frs, rge, the reset: 123 of 145 at 80, 15 of 16.3 at 8)."
   },
   {
    "module": "miu_rec",
@@ -740,7 +740,7 @@
    "ruling": "MA rev 574 (MI-207)",
    "by": "MI (MA rev 574)",
    "date": "2026-12-16",
-   "why": "The targets' copy for the in-flight count (28 at 80, 12 at 8). The rest of miu_rec after the record split (MA revs 572-574): this register's D is the same cycle's spend requests or frees (rq, fr inputs), so no flop of miu_rec's own leads it and any enable would be an input (CG-5); a count straight from fr without the quarter flops was 34.1 NGD at 80. MA ruled the rest's overage onto MIU's block 2% (MA rev 574, ruling MI-207: 269 flops over at 80, 63 at 8; block sums 874 of 1039 at 80, 124 of 125 at 8, so MIU growth outside the rules goes to MA first). Registers are whole, so the set that fits both units waives 299 flops at 80 and 68 at 8; the module allowance takes the rest (cp, tgxb, rrc, spn, frs, the reset)."
+   "why": "The targets' copy for the in-flight count (28 at 80, 12 at 8). The rest of miu_rec after the record split (MA revs 572-574): this register's D is the same cycle's spend requests or frees (rq, fr inputs), so no flop of miu_rec's own leads it and any enable would be an input (CG-5); a count straight from fr without the quarter flops was 34.1 NGD at 80. MA ruled the rest's overage onto MIU's block 2% (MA rev 574, ruling MI-207: 269 flops over at 80, 63 at 8; block sums 874 of 1039 at 80, 124 of 125 at 8, so MIU growth outside the rules goes to MA first). Registers are whole, so the set that fits both units waives 295 flops at 80 and 64 at 8; the module allowance takes the rest (cp, tgxb, rrc, spn, frs, rge, the reset: 123 of 145 at 80, 15 of 16.3 at 8)."
   },
   {
    "module": "miu_rec",
@@ -752,7 +752,7 @@
    "ruling": "MA rev 574 (MI-207)",
    "by": "MI (MA rev 574)",
    "date": "2026-12-16",
-   "why": "Each slot's target valid at A1 (4), the spend request flopped. The rest of miu_rec after the record split (MA revs 572-574): this register's D is the same cycle's spend requests or frees (rq, fr inputs), so no flop of miu_rec's own leads it and any enable would be an input (CG-5); a count straight from fr without the quarter flops was 34.1 NGD at 80. MA ruled the rest's overage onto MIU's block 2% (MA rev 574, ruling MI-207: 269 flops over at 80, 63 at 8; block sums 874 of 1039 at 80, 124 of 125 at 8, so MIU growth outside the rules goes to MA first). Registers are whole, so the set that fits both units waives 299 flops at 80 and 68 at 8; the module allowance takes the rest (cp, tgxb, rrc, spn, frs, the reset)."
+   "why": "Each slot's target valid at A1 (4), the spend request flopped. The rest of miu_rec after the record split (MA revs 572-574): this register's D is the same cycle's spend requests or frees (rq, fr inputs), so no flop of miu_rec's own leads it and any enable would be an input (CG-5); a count straight from fr without the quarter flops was 34.1 NGD at 80. MA ruled the rest's overage onto MIU's block 2% (MA rev 574, ruling MI-207: 269 flops over at 80, 63 at 8; block sums 874 of 1039 at 80, 124 of 125 at 8, so MIU growth outside the rules goes to MA first). Registers are whole, so the set that fits both units waives 295 flops at 80 and 64 at 8; the module allowance takes the rest (cp, tgxb, rrc, spn, frs, rge, the reset: 123 of 145 at 80, 15 of 16.3 at 8)."
   },
   {
    "module": "miu_rec",
@@ -764,7 +764,7 @@
    "ruling": "MA rev 574 (MI-207)",
    "by": "MI (MA rev 574)",
    "date": "2026-12-16",
-   "why": "The free valids flopped (8). The rest of miu_rec after the record split (MA revs 572-574): this register's D is the same cycle's spend requests or frees (rq, fr inputs), so no flop of miu_rec's own leads it and any enable would be an input (CG-5); a count straight from fr without the quarter flops was 34.1 NGD at 80. MA ruled the rest's overage onto MIU's block 2% (MA rev 574, ruling MI-207: 269 flops over at 80, 63 at 8; block sums 874 of 1039 at 80, 124 of 125 at 8, so MIU growth outside the rules goes to MA first). Registers are whole, so the set that fits both units waives 299 flops at 80 and 68 at 8; the module allowance takes the rest (cp, tgxb, rrc, spn, frs, the reset)."
+   "why": "The free valids flopped (8). The rest of miu_rec after the record split (MA revs 572-574): this register's D is the same cycle's spend requests or frees (rq, fr inputs), so no flop of miu_rec's own leads it and any enable would be an input (CG-5); a count straight from fr without the quarter flops was 34.1 NGD at 80. MA ruled the rest's overage onto MIU's block 2% (MA rev 574, ruling MI-207: 269 flops over at 80, 63 at 8; block sums 874 of 1039 at 80, 124 of 125 at 8, so MIU growth outside the rules goes to MA first). Registers are whole, so the set that fits both units waives 295 flops at 80 and 64 at 8; the module allowance takes the rest (cp, tgxb, rrc, spn, frs, rge, the reset: 123 of 145 at 80, 15 of 16.3 at 8)."
   },
   {
    "module": "miu_rec",
@@ -776,19 +776,7 @@
    "ruling": "MA rev 574 (MI-207)",
    "by": "MI (MA rev 574)",
    "date": "2026-12-16",
-   "why": "The free-record count (7 at 80, 4 at 8), up a free and down a spend each cycle. The rest of miu_rec after the record split (MA revs 572-574): this register's D is the same cycle's spend requests or frees (rq, fr inputs), so no flop of miu_rec's own leads it and any enable would be an input (CG-5); a count straight from fr without the quarter flops was 34.1 NGD at 80. MA ruled the rest's overage onto MIU's block 2% (MA rev 574, ruling MI-207: 269 flops over at 80, 63 at 8; block sums 874 of 1039 at 80, 124 of 125 at 8, so MIU growth outside the rules goes to MA first). Registers are whole, so the set that fits both units waives 299 flops at 80 and 68 at 8; the module allowance takes the rest (cp, tgxb, rrc, spn, frs, the reset)."
-  },
-  {
-   "module": "miu_rec",
-   "rule": "CG-1",
-   "target": "rge_q_cm02h",
-   "max_flops": 4,
-   "measured_flops": 4,
-   "block": true,
-   "ruling": "MA rev 574 (MI-207)",
-   "by": "MI (MA rev 574)",
-   "date": "2026-12-16",
-   "why": "The spend-range flags (4), written beside the free-record count each cycle. The rest of miu_rec after the record split (MA revs 572-574): this register's D is the same cycle's spend requests or frees (rq, fr inputs), so no flop of miu_rec's own leads it and any enable would be an input (CG-5); a count straight from fr without the quarter flops was 34.1 NGD at 80. MA ruled the rest's overage onto MIU's block 2% (MA rev 574, ruling MI-207: 269 flops over at 80, 63 at 8; block sums 874 of 1039 at 80, 124 of 125 at 8, so MIU growth outside the rules goes to MA first). Registers are whole, so the set that fits both units waives 299 flops at 80 and 68 at 8; the module allowance takes the rest (cp, tgxb, rrc, spn, frs, the reset)."
+   "why": "The free-record count (7 at 80, 4 at 8), up a free and down a spend each cycle. The rest of miu_rec after the record split (MA revs 572-574): this register's D is the same cycle's spend requests or frees (rq, fr inputs), so no flop of miu_rec's own leads it and any enable would be an input (CG-5); a count straight from fr without the quarter flops was 34.1 NGD at 80. MA ruled the rest's overage onto MIU's block 2% (MA rev 574, ruling MI-207: 269 flops over at 80, 63 at 8; block sums 874 of 1039 at 80, 124 of 125 at 8, so MIU growth outside the rules goes to MA first). Registers are whole, so the set that fits both units waives 295 flops at 80 and 64 at 8; the module allowance takes the rest (cp, tgxb, rrc, spn, frs, rge, the reset: 123 of 145 at 80, 15 of 16.3 at 8)."
   }
  ]
 }
