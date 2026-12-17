@@ -53,7 +53,9 @@ Backups: gate-scratch/TI-main; gate-scratch/TI stays at c0cbe0967.
    CCV_RCU_FULL_ROW=1 (gpr_mismatch), chw-row-as-read (miu store data),
    ratpos-ignored (FINAL). All verified locally in ti-rs.
 3. SYU stub/schema (SA-10/4/5, OI-402, bar_kind 6 arm/7 init, ops rows,
-   AR-537 twake lead; ooe_syu_bar links require vs SA-7(c) unsettled).
+   AR-537 twake lead; ooe_syu_bar links require vs SA-7(c) unsettled;
+   SA-15 (c): init_count overlay to 11 bits if IS rules a count of 1,024
+   legal, AR 558 H3).
 4. Code image: pin compiler e6a9217 (CP-103; carries bc3e555, O-98),
    CCV_W_PC_WINDOW 24 isa, derives, RAU grid_cause 5 line.
 5. TI-840 pc narrowing + timed_only; TI-844 imm_kind 7 clock (OOE COUNTER
