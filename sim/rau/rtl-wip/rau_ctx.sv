@@ -439,7 +439,8 @@ module rau_ctx #(
   logic [WT1-1:0]  tslq_q_ca02h;
   logic            prov_q_ca02h;
   logic            esyv_q_ca02h, esyd_q_ca02h;            // syu_alloc; a deferred admission's
-  logic [1:0]      esyo_q_ca02h;
+  (* keep *) logic [1:0]      esyo_q_ca02h;
+  (* keep *) logic            sfvo_q_ca02h;   // sfv's copy (NGD-7)
   logic [WW-1:0]   esyw_q_ca02h;
   logic [WSL-1:0]  esys_q_ca02h;
   logic            emgv_q_ca02h, emgd_q_ca02h;            // the migration trio
@@ -2187,6 +2188,7 @@ module rau_ctx #(
   // cycle, which no flop of this module foresees
   always_ff @(posedge rau_core_clk) begin
     esyo_q_ca02h <= sy_op_ca02h;
+    sfvo_q_ca02h <= !rst_r02h & sy_w_ca02h & (sy_op_ca02h == 2'd0);
     esyd_q_ca02h <= mcw_ca02h & !adm_v_ca01h & !admc_q_ca02h;
     aes_q_ca02h  <= mcq_q_ca02h | mcw_ca02h;
     ekem_q_ca02h <= krk_ca01h == 2'd2;
@@ -2210,7 +2212,9 @@ module rau_ctx #(
     if (dmdt_ca02h) sdm_ca02h = ccta_q_ca02h[tgw_q_ca02h];
     else for (int u = 0; u < NT; u++) if (fbv1_ca02h[u]) sdm_ca02h = sdm_ca02h | ctu_ca02h[u];
   end
-  logic [WSL-1:0] esdm_q_ca02h, esac_q_ca02h, essf_q_ca02h, esad_q_ca02h;
+  logic [WSL-1:0] esdm_q_ca02h, esac_q_ca02h, esad_q_ca02h;
+  (* keep *) logic [WSL-1:0] essf_q_ca02h;
+  (* keep *) logic [WSL-1:0] essfo_q_ca02h;   // sfs's copy (NGD-7)
   logic [WW-1:0]  ewdm_q_ca02h, ewac_q_ca02h;
   logic [3:0]     esk_q_ca02h;   // the sy grant: demote, free, activate, admission
   logic [3:0]      eskn_ca02h;   // its next
@@ -2239,6 +2243,7 @@ module rau_ctx #(
       esdm_q_ca02h <= sdm_ca02h;
       esac_q_ca02h <= sac_ca02h;
       essf_q_ca02h <= WSL'(enc32(32'(sfs1x_ca02h)));
+      essfo_q_ca02h <= WSL'(enc32(32'(sfs1x_ca02h)));
       esad_q_ca02h <= adm_s_ca01h;
       ewdm_q_ca02h <= dm_wp_ca02h;
       ewac_q_ca02h <= enc32(apk1_ca02h);
@@ -2855,8 +2860,8 @@ module rau_ctx #(
     for (int s = 0; s < NS; s++) crd_v_ca02h[s] = srt_v_dv_ca02h[s] & !ssf_v_dv_ca02h[s] & (sag_v_dv_ca02h[s] == 2'(DRR));
   assign cfree_ca02h = isf_dv_ca02h;
   assign clive_ca02h = clive_q_ca02h;
-  assign sfv_ca02h   = esyv_q_ca02h & (esyo_q_ca02h == 2'd0);
-  assign sfs_ca02h   = esys_q_ca02h;
+  assign sfv_ca02h   = sfvo_q_ca02h;
+  assign sfs_ca02h   = essfo_q_ca02h;   // read only with sfv
   assign rf_ca02h    = (eaov_s_ca02h & (eaop_s_ca02h == 2'd0)) | (|hke_ca02h);   // D:now
   // rau_dcu_clr (PF-63/64): one beat in the free's send cycle, from flops:
   // the ooe_alloc free's context going FREE (hfrf: not a PARKING warp's
@@ -3054,6 +3059,8 @@ module rau_ctx #(
   end
   `CCV_ASSERT(clive_copy, rst_r02h || clive_q_ca02h == live_dv_ca02h)
   `CCV_ASSERT(fsel_copy, rst_r02h || fselo_q_ca02h == fsel_q_ca02h)
+  `CCV_ASSERT(sfv_copy, rst_r02h || sfvo_q_ca02h == (esyv_q_ca02h & (esyo_q_ca02h == 2'd0)))
+  `CCV_ASSERT(sfs_copy, rst_r02h || !sfvo_q_ca02h || (esk_q_ca02h == 4'b0100 && essfo_q_ca02h == esys_q_ca02h))
 `endif
 `undef RAU_CTX_IN_CHK
 endmodule

@@ -207,6 +207,23 @@ rp("\n`undef RAU_CTX_IN_CHK\nendmodule\n", """
 `undef RAU_CTX_IN_CHK
 endmodule
 """)
+# step 132 (NGD-7): sfv and sfs each from a kept register. sfv's copy loads
+# beside esyv and esyo; sfs is read only with sfv (rau_admit's sfsc), when
+# the grant is the free's (esk[2]), so it is essf's kept copy.
+rp("  logic [1:0]      esyo_q_ca02h;\n",
+   "  (* keep *) logic [1:0]      esyo_q_ca02h;\n  (* keep *) logic            sfvo_q_ca02h;   // sfv's copy (NGD-7)\n")
+rp("    esyo_q_ca02h <= sy_op_ca02h;\n",
+   "    esyo_q_ca02h <= sy_op_ca02h;\n    sfvo_q_ca02h <= !rst_r02h & sy_w_ca02h & (sy_op_ca02h == 2'd0);\n")
+rp("  logic [WSL-1:0] esdm_q_ca02h, esac_q_ca02h, essf_q_ca02h, esad_q_ca02h;\n",
+   "  logic [WSL-1:0] esdm_q_ca02h, esac_q_ca02h, esad_q_ca02h;\n  (* keep *) logic [WSL-1:0] essf_q_ca02h;\n  (* keep *) logic [WSL-1:0] essfo_q_ca02h;   // sfs's copy (NGD-7)\n")
+rp("      essf_q_ca02h <= WSL'(enc32(32'(sfs1x_ca02h)));\n",
+   "      essf_q_ca02h <= WSL'(enc32(32'(sfs1x_ca02h)));\n      essfo_q_ca02h <= WSL'(enc32(32'(sfs1x_ca02h)));\n")
+rp("  assign sfv_ca02h   = esyv_q_ca02h & (esyo_q_ca02h == 2'd0);", "  assign sfv_ca02h   = sfvo_q_ca02h;")
+rp("  assign sfs_ca02h   = esys_q_ca02h;", "  assign sfs_ca02h   = essfo_q_ca02h;   // read only with sfv")
+rp("  `CCV_ASSERT(fsel_copy, rst_r02h || fselo_q_ca02h == fsel_q_ca02h)\n",
+   "  `CCV_ASSERT(fsel_copy, rst_r02h || fselo_q_ca02h == fsel_q_ca02h)\n"
+   "  `CCV_ASSERT(sfv_copy, rst_r02h || sfvo_q_ca02h == (esyv_q_ca02h & (esyo_q_ca02h == 2'd0)))\n"
+   "  `CCV_ASSERT(sfs_copy, rst_r02h || !sfvo_q_ca02h || (esk_q_ca02h == 4'b0100 && essfo_q_ca02h == esys_q_ca02h))\n")
 open(p, "w").write(s)
 PY
 rm -rf "$t"
