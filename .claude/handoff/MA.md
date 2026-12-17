@@ -27,7 +27,7 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 668, IS 217, CP 169, OI 576, RA 214, RI 143, MA 589, FA 2, SA 2,
+Conventions 24, OA 668, IS 217, CP 169, OI 576, RA 214, RI 143, MA 590, FA 2, SA 31,
 DA 145, MI 236, WA 180, DI 301, TI 799, AR 524, SW 31, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
@@ -89,6 +89,9 @@ None beyond the push of this commit.
    + early and never-done controls; 4 flops @8: one 28-flop gate first,
    else an offset per MA-584, never over 125; port budgets: MI measures,
    MA signs. Waits: MI.
+   SA-26 (SA 31): MA 590 (rung): DCU arms at the MONITOR's lookup
+   (execute), before its kind 6 report; a miss or changed line wakes at
+   the arm; MA backs SYU keeping wake-pending regardless of arm. Waits: SA, OA (c).
    MI-212 (329a2ce3f, gate-scratch/MI-ma54): MA 589 (rung): signed
    arrival 11.0 on 12 miu_mq inputs (13.2 inside, 24.2 total; senders'
    outs held to 11.0); miu_late's record port free removed in the same
