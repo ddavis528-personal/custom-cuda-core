@@ -6,7 +6,7 @@ session_01QPk2jxMKvAaEL9GZtTCYRW, in the roster. Branch
 name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
-- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 130) and
+- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 131) and
   the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 59) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D12 then D11 then D10, win over older text in their tabs.** Pinned copies:
@@ -39,7 +39,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 574, OA 712, TI 869, IS 240, CP 187, WA 203, SA 8, FA 84, FI 29, EI 21, OI 613, IN 74. Others as
+AR 574, OA 712, TI 869, IS 240, CP 187, WA 203, SA 8, FA 86, FI 32, EI 21, OI 613, IN 74. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -148,6 +148,13 @@ source a1c70b703 (merged 83e12b252).
    every live checkpoint; (e) a stream issues once before the min-PC
    trigger can end it. FA-30 agreed by OA (OA 711; F15 (21) (a), rev 130);
    waits on TI's stub/schema doc and OI's OOE reads, then FI marks.
+   FI-17 (FA rev 86, FET F15 (22), rev 131): slice 3 (kill, demotion,
+   restore, invalidate) built. (b) changed: the generation flips only at
+   a launch/restore, the kill's flip is withdrawn, assert fet_gen_wrap;
+   (d)-(g) confirmed (f: held bit clears at the warp_id's next launch or
+   restore; g: pca_fet_mig still taken, PCs dropped, quiet ack). FA-31
+   to TI (+WA (1), MA (2)): asid/code_bounds on rau_fet_mig dir 1, F7's
+   VPN code_bounds, ITLB execute bit, DEC stub fetch_fault, inval handles.
 1. FA-24 (TI): landed in 849abef67 (TI-876, on ccr-183cc441-doowtf,
    34/34); FI and EI merge it. ti-fa24 (ce9338167: FET/DEC model hooks,
    wrong-path F15 (17)/(18) and D12 (18), serial 4 bits, operand_ranges,
