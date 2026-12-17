@@ -42,12 +42,9 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
-A0000000000000000000. GATE the EvictR bundle (main dfd6205cf = gate-scratch/DI-wip): 4919e7349's gate
-   (job-gate-push-20261217-193430-3190) went red on CG only. Fixed since: wfg head hold clears on tfw (100%),
-   ev_en narrowed to the head's sd when te can fire (+ assert bctl_ev_en_te; 85/95%), dcu_wb en -> G+4 with bd
-   (went_cc09h; CG-4), rsq_q lead waiver, qp CG-3 high waiver (floor 61) pending MA in DI-259 (rev 306, MA
-   notified). bctl NGD 25.9, benches bctl/wb PASS. Next: check-cg wb + cgbudget bctl ($S/cg_wb.txt, $S/cgb4.txt),
-   run-rtl in a worktree, then gate-push. After push: DI-main backup, DI-257 notice to MA, close #49.
+A0000000000000000000. DONE: the CG/EvictR bundle passed its scoped gate and is pushed (3f3df5593; DI-main).
+   MA ruled (a) on DI-259 (MA rev 598): qh_q CG-3 waiver stays; its text now cites 598 (committed, not yet
+   pushed: goes with the next bundle). DI-260 (rev 307, .482636) closes DI-259. #49 done. khd (5) deferred.
 A000000000000000000. EvictR (#49, DI-256, MA rev 591) in $S/wt580 (gate-scratch/DI-wip 726dcf2d2, on
    main 09e98990f whose scoped gate job-gate-push-20261217-121658-6666 was in flight): bctl EvictR grant/
    ports (vdr wof fwent ewt vr evr vent rvp rvs), gevb dropped (the read is an access), clean_victim
@@ -315,8 +312,8 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 (IN-18; the gate skill).
 
 ## Register bookmarks
-Now: MI 224, MA 580, AR 513, OA 663, TI 799, OI 576, DA 144, RA 214, RI 144, WA 167, IS 217, CP 169,
-WI 117, PI 53, SW 31, IN 50, Conventions 24, DI 300. DI tab last row DI-254 (rev 300, after m8yvbw8rqgz.469154; confirm by read).
+Now: MI 224, MA 598, AR 513, OA 663, TI 865, OI 576, DA 144, RA 214, RI 144, WA 167, IS 217, CP 169,
+WI 117, PI 53, SW 40, IN 50, Conventions 24, DI 307. DI tab last row DI-260 (rev 307, m8yvbw8rqgz.482636; confirm by read).
 Sweep 12-15 (read since): MI 221, MA 557, AR 513, OA 663, TI 784, OI 576, DA 144, RA 214, RI 143,
 WA 167, IS 217, CP 169, WI 117, PI 53, SW 31 (SWEEP-8 src 86671343e merged on main; DI rides SWEEP-9),
 IN 37 (node a6dde2ca-33a6), Conventions 24, DI 277. DI tab last row DI-229 (.421305): answers all 19 SW-route rows (MA 530-550, PI 48/50/51, RI 139 (4), TI 781); DI-228 (.420928) re:IN-38. 9036400fa SCOPED PASS, pushed.
