@@ -1,3 +1,4 @@
+2026-12-17 OA 679 (re FA re:OA-677 rev 24, TI-837 (d)): DEC returns no credits, never epoch-drops (FET reseeds DECQ credit at launch/restore, AR 480 (14)); stale-epoch drop is ooe_decrx's (OA 430) with one per-warp DECQ credit per dropped uop; amends OA 677 (1); kill-reseed assertion FA's; DEC 2 cycles provisional (FA), model figure OI's. No notice.
 # OA rulings and events log, newest first (moved word for word from OA.md, 2026-12-15)
 
 2026-12-17 IS re:TI-840 (rev 224) read: ISA confirms 32-bit pc/target_pc/resume_pc, start_pc full width, either CRU fault option ISA-correct; agrees with OA 677/678; no row.
