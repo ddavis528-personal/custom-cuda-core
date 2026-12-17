@@ -214,7 +214,11 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   (5975249ea) flopped all 3 credits first (entry flop ORed into go, no loop
   cycle; done-credit go COMB->REG inside REG_LATE). AR 569 (.928750, rev 578;
   PI, TI notified): keep it, no budgets; PI shows cycles unchanged (S1,
-  cm32, cm128) + done-credit full rate + added flops. Watch PI's push row.
+  cm32, cm128) + done-credit full rate + added flops. PI rev 82: cycles
+  unchanged by construction (only pca_eng.sv; kernels run the model), done
+  loop full rate at slack 0 (REG at 4+2N=4), +4 flops (13786; 257/275.7
+  waived). AR 569 CLOSED, no reply. Slack 0: any added stage on the done
+  loop costs rate (row it). PI merges 2af160417 next.
 - DANIEL 12-17: "LI also owns sfu. I'll have RA prepare the handoff" (DA
   row after .155691). LI = LANE + sfu implementation; RA (their architect)
   writes the LI handoff, not AR. Question CLOSED; nothing owed by AR.
