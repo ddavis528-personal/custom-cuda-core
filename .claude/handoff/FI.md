@@ -119,5 +119,5 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 
 ## Register bookmarks
 
-FI 22, FA 79, FET spec tab 123, IN 74, TI 854, EI 1, SA 8. Other tabs not
+FI 22, FA 79, FET spec tab 123, IN 74, TI 856, EI 1, SA 8. Other tabs not
 yet read since a bookmark.
