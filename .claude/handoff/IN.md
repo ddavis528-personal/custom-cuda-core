@@ -193,20 +193,14 @@ state and TI's handover list: search it, don't read it whole).
 
 ## Open work, most urgent first
 
--2. SWEEP-11 cache (12-17). CI's release gate on 1cad6fe9c (run
-   49807630117) was red only on check-sweep's ccache_size controls (CI sets
-   CCACHE_MAXSIZE=3G); no synth cache published, scoped gates seed from
-   SWEEP-10's. Fix d1986ffac pushed (SCOPED PASS). IN-86 (rev 72) asks SW
-   for an early release carrying it (Daniel's word); SW rung. Watch CI on
-   that release go green and publish synth-cache-<commit>.tgz.
+-2. SWEEP-11 cache: done. SWEEP-12 (release 8d9bce971, source a1c70b703)
+   carries d1986ffac; CI 50072823250 green in 4h42m, synth-cache-8d9bce97
+   published (SW rev 40). IN-86 closed.
 -1. WI-84 done: 247fb2c57 pushed (SCOPED PASS 34/34; cg 4514 s), IN-89
    (rev 75), WI rung.
    Raised to Daniel, unanswered: a third scope base (a peer's gated tip:
    FA's branch was cut from TI's unreleased b53dddfd9, so its scope since
    both bases was near ALL). Sound only with a record of gated tips.
-   Newest release 8d9bce971 (source a1c70b703, merged into in-handoff as
-   0477a5b73) carries d1986ffac; its CI run 50072823250 is in progress:
-   confirm green and synth-cache-<commit>.tgz published.
 -0.5 FA-25 answered (IN-88, rev 74; FA rung, hand-composed: FA not in this
    roster). Build fet_unit/dec_unit (check-<blk>-unit.sh holding
    '<blk>-test: all passed (N tests)' + MIN, verify.sh jobs, gate-scope
