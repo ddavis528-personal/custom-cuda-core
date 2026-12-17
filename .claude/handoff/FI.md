@@ -97,6 +97,10 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
    CCV_FET_HOLD's default to 0 in fet_block.cpp, wire row_ok from
    encOfWord + wrongPathRow for the rows comparison mode, rerun every
    kernel in both hosts (oracles regenerate with TI-863's pin).
+2d. FI-12 (FI tab rev 21, rung TI and FA): TI-865 (02334a711) implemented
+   F15 (16)'s drop after F15 (17) withdrew it. FI follows F15 as it stands
+   ((17)) and changes nothing until TI and FA agree; today's default (13)
+   is right under both.
 3. FI-8 answered (F15 (14), FET tab rev 118; applied in 76c1b32c8): credits
    counted at t, ckpt_free at t+1, an empty chwidth.multi is 1 slot,
    predecode moves to TI's encOfWord/encField over kOpEnc when FA-24's
@@ -117,5 +121,5 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 
 ## Register bookmarks
 
-FI 19, FA 78, FET spec tab 122, IN 74, TI 853, EI 1, SA 8. Other tabs not
+FI 21, FA 78, FET spec tab 122, IN 74, TI 854, EI 1, SA 8. Other tabs not
 yet read since a bookmark.
