@@ -3266,27 +3266,28 @@ module dcu_bctl #(
   // merged word carries fresh check bits; DI-188)
   assign fkn_cc04h = (gfa_q_cc04h && {wfs_q_cc04h, wfw_q_cc04h} == fa_q_cc04h) || (gb_q_cc04h && ba_q_cc04h == fa_q_cc04h);
   assign fkc_cc04h = gx_q_cc04h && !fw_q_cc04h;   // the next read's grant clears it
-  assign fk_en_cc04h = rst_r01h || fkc_cc04h || fkn_cc04h;
-  always_ff @(posedge dcu_core_clk) begin
-    if (fk_en_cc04h) fk_q_cc04h <= !rst_r01h && !fkc_cc04h;
-  end
-  logic f_en_cc04h, fw_en_cc04h, fkk_cc04h;
-  assign f_en_cc04h = fxv_q_cc04h;
+  logic fkk_cc04h;
 `ifdef CCV_CTL_BCTL_FIX_NOKILL
   // The control: the cancel ignored, a replaced line's old data written.
   assign fkk_cc04h = 1'b0;
 `else
   assign fkk_cc04h = fk_q_cc04h || fkn_cc04h;
 `endif
-  assign fw_en_cc04h = fxv_q_cc04h || fkk_cc04h;
+  // fk and fw ride fa's gate (alone each was a 1-flop group, CG-4). Its
+  // enable opens on a payload (fxv), a cancel (fkn: fk sets, fw clears) and
+  // fk's clear (fkc while fk is set; fw, set, clears on fk), every term this
+  // module's own flops; fa holds unless fxv, fk and fw hold unless they change.
+  assign fk_en_cc04h = rst_r01h || fxv_q_cc04h || fkn_cc04h ||
+                       (fk_q_cc04h && (fkc_cc04h || fw_q_cc04h));
   always_ff @(posedge dcu_core_clk) begin
-    if (fw_en_cc04h) fw_q_cc04h <= fxv_q_cc04h && fxw_cc04h && !fkk_cc04h;
-  end
-  always_ff @(posedge dcu_core_clk) begin
-    if (f_en_cc04h) fa_q_cc04h <= fxa_cc04h;
-  end
-  always_ff @(posedge dcu_core_clk) begin
-    if (f_en_cc04h) fao_q_cc04h <= fxa_cc04h;
+    if (fk_en_cc04h) begin
+      fk_q_cc04h  <= !rst_r01h && !fkc_cc04h && (fk_q_cc04h || fkn_cc04h);
+      fw_q_cc04h  <= !rst_r01h && (fxv_q_cc04h ? fxw_cc04h : fw_q_cc04h) && !fkk_cc04h;
+      if (fxv_q_cc04h) begin
+        fa_q_cc04h  <= fxa_cc04h;
+        fao_q_cc04h <= fxa_cc04h;
+      end
+    end
   end
   logic ba_en_cc04h;
   assign ba_en_cc04h = bhq_q_cc04h;
