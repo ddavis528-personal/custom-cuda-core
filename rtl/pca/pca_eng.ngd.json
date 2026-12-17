@@ -6,6 +6,18 @@
       "by": "WA (WA rev 149, R1 and Q1)",
       "date": "2026-12-12",
       "why": "R1, the encode at landing: ccv_rcu_pca_mig's payload is in 19 at PCA's end, RCU's out at most 6 (WA rev 148); rcu_pca_mig is abutted and RCU drives it from cr_src's pay_o flop at 0, inside the 6 (WA rev 149, Q1)."
+    },
+    "cp_cp01h": {
+      "arrival": 6.0,
+      "by": "WA (WA rev 188, re:PI-27)",
+      "date": "2026-12-15",
+      "why": "PI-27, re:PI-27 (WA rev 188), signed paired: ccv_rau_pca_mig's payload, flop-driven (out 0, WI records out <= 6 on RAU's port); its path to the tail reads 17.4 in, 23.4 with arrival 6."
+    },
+    "mocr_cp01h": {
+      "arrival": 6.0,
+      "by": "WA (WA rev 188, re:PI-27)",
+      "date": "2026-12-15",
+      "why": "PI-27, re:PI-27 (WA rev 188), signed paired: ccv_pca_rcu_mig's credit from RCU (RI records out <= 6 on its port); reads 13.3 in."
     }
   }
 }

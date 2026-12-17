@@ -125,7 +125,8 @@ module miu_form #(
   always_ff @(posedge miu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- The A1 view's fields (LSB first: xfer_signed, xfer_size,
   // local_form, arg_slot, slot_form, ordering, space, scale_en, disp,
@@ -158,7 +159,8 @@ module miu_form #(
       fv_q_cm03h  <= fv_q_cm02h;
     end
   end
-  wire ctf_en_cm02h = ctv_q_cm02h;
+  logic ctf_en_cm02h;
+  assign ctf_en_cm02h = ctv_q_cm02h;
   always_ff @(posedge miu_core_clk) begin
     if (ctf_en_cm02h) begin
       cth_q_cm03h <= NC'(1) << ctc_cm02h;
@@ -166,7 +168,8 @@ module miu_form #(
       ctp_q_cm03h <= ctl_cm02h;
     end
   end
-  wire ff_en_cm02h = fv_q_cm02h;
+  logic ff_en_cm02h;
+  assign ff_en_cm02h = fv_q_cm02h;
   always_ff @(posedge miu_core_clk) begin
     if (ff_en_cm02h) begin
       fch_q_cm03h <= NC'(1) << fc_cm02h;
@@ -222,7 +225,8 @@ module miu_form #(
   logic [NC*RB-1:0]  rb_q_cm04h;
   logic [NC*WHW-1:0] whq_q_cm04h;
   for (genvar c = 0; c < NC; c++) begin : g_cta
-    wire ct_en_cm03h = ctv_q_cm03h && cth_q_cm03h[c];
+    logic ct_en_cm03h;
+    assign ct_en_cm03h = ctv_q_cm03h && cth_q_cm03h[c];
     always_ff @(posedge miu_core_clk) begin
       if (ct_en_cm03h) begin
         cl_q_cm04h[c]             <= (w_cm03h >> 32) == '0;
@@ -239,8 +243,10 @@ module miu_form #(
   logic [NC*NWN-1:0]    tv_q_cm04h;
   logic [NC*NWN*32-1:0] tw_q_cm04h;
   for (genvar c = 0; c < NC; c++) begin : g_tab
-    wire ctw_cm03h = ctv_q_cm03h && cth_q_cm03h[c];
-    wire fcs_cm03h = fv_q_cm03h && fch_q_cm03h[c];
+    logic ctw_cm03h;
+    assign ctw_cm03h = ctv_q_cm03h && cth_q_cm03h[c];
+    logic fcs_cm03h;
+    assign fcs_cm03h = fv_q_cm03h && fch_q_cm03h[c];
     // Clocked only when a write changes a bit: a CTA's arrival over a set
     // valid, or a fill of a window not yet valid (CG-3).
     logic tv_en_cm03h;
@@ -252,7 +258,8 @@ module miu_form #(
           ({NWN{!ctw_cm03h}} & tv_q_cm04h[c*NWN +: NWN]) | ({NWN{fcs_cm03h}} & fm_q_cm03h);
     end
     for (genvar j = 0; j < NWN; j++) begin : g_w
-      wire tw_en_cm03h = fcs_cm03h && fm_q_cm03h[j];
+      logic tw_en_cm03h;
+      assign tw_en_cm03h = fcs_cm03h && fm_q_cm03h[j];
       always_ff @(posedge miu_core_clk) begin
         if (tw_en_cm03h) tw_q_cm04h[(c*NWN + j)*32 +: 32] <= fw_cm03h[j*32 +: 32];
       end
@@ -350,7 +357,8 @@ module miu_form #(
   end
 
   // ---- H: the slots' forms ------------------------------------------------
-  wire h_en_cm04h = pnew_q_cm04h;
+  logic h_en_cm04h;
+  assign h_en_cm04h = pnew_q_cm04h;
   logic [NS-1:0]     wv_q_cm05h;
   logic [NS*3-1:0]   fs_q_cm05h;
   (* keep *) logic [NS*WHW-1:0] wh_q_cm05h;   // never merged with cx_q (NGD-7)
@@ -398,7 +406,8 @@ module miu_form #(
       c_d_cm05h[k*VW +: VW] = {t[8] ? x[BL + 8 + HH +: HH] : x[BL + 8 +: HH], t[7:0], lo[NN-1:0]};
     end
   end
-  wire c_en_cm05h = pnew_q_cm05h;
+  logic c_en_cm05h;
+  assign c_en_cm05h = pnew_q_cm05h;
   logic [NS*VW-1:0] c_q_cm06h;
   always_ff @(posedge miu_core_clk) begin
     if (c_en_cm05h) c_q_cm06h <= c_d_cm05h;

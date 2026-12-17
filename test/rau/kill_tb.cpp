@@ -31,6 +31,8 @@
 // Exit 0 only with no mismatch and every coverage point hit (outside --cg).
 //===----------------------------------------------------------------------===//
 #include "Vrau_kill.h"
+#include "ccv_csr.h"
+#include "ccv_params.h"
 #include "verilated.h"
 #include "verilated_vcd_c.h"
 
@@ -49,7 +51,65 @@ namespace {
 
 constexpr unsigned kNW = 32, kNS = 8, kNG = 8, kNK = 8, kMiu = 4, kNOC = 16;
 constexpr unsigned kLimit0 = 8250;          // CCV_RAU_KILL_LIMIT
-constexpr unsigned kHq0 = 8, kHs0 = 16;     // CCV_CG_HYST_QUIESCE, CCV_CG_HYST_STALL
+
+// The CSR map (TI-811): every offset and field position from ccv_csr.h,
+// never a literal. The old map's KILL_LIMIT offset, 0x00, is BLK_ID now.
+const ccv_csr::Word &csrWord(const char *n) {
+  for (const auto &w : ccv_csr::kHeader)
+    if (!std::strcmp(w.name, n)) return w;
+  for (const auto &w : ccv_csr::kWindow_rau)
+    if (!std::strcmp(w.name, n)) return w;
+  std::fprintf(stderr, "kill_tb: no CSR word %s\n", n);
+  std::abort();
+}
+unsigned csrLo(const char *n, const char *f) {
+  const ccv_csr::Word &w = csrWord(n);
+  for (unsigned i = 0; i < w.nfields; ++i)
+    if (!std::strcmp(w.fields[i].name, f)) return w.fields[i].lo;
+  std::fprintf(stderr, "kill_tb: no field %s.%s\n", n, f);
+  std::abort();
+}
+const unsigned oBlk = csrWord("BLK_ID").offset, oCg = csrWord("CG_CTRL").offset,
+               oStat = csrWord("STATUS").offset, oLim = csrWord("KILL_LIMIT").offset,
+               oKst = csrWord("KILL_STATUS").offset, oFid = csrWord("FAULT_ID").offset,
+               oFcta = csrWord("FAULT_CTAID").offset, oDsl = csrWord("DEBUG_SEL").offset,
+               oBu = csrWord("BRINGUP").offset, oOc0 = csrWord("CNT_LAUNCHES").offset,
+               oKh = csrWord("CNT_KILLS_HOST").offset;
+const unsigned cgoL = csrLo("CG_CTRL", "cg_override"), cgqL = csrLo("CG_CTRL", "hyst_quiesce"),
+               cgsL = csrLo("CG_CTRL", "hyst_stall");
+const uint32_t kCgRst = csrWord("CG_CTRL").reset;   // the map's reset (WA re:WI-128: override 0)
+const unsigned idlL = csrLo("STATUS", "idle");
+// A write names a writable word (not RO, not reserved, not past the
+// window's end); anything else errs and changes nothing (WA re:WI-128).
+bool csrWritable(unsigned off) {
+  for (const auto &w : ccv_csr::kHeader)
+    if (w.offset == off) return w.access != ccv_csr::kRo;
+  for (const auto &w : ccv_csr::kWindow_rau)
+    if (w.offset == off) return w.access != ccv_csr::kRo;
+  return false;
+}
+bool csrRo(unsigned off) {
+  for (const auto &w : ccv_csr::kHeader)
+    if (w.offset == off) return w.access == ccv_csr::kRo;
+  for (const auto &w : ccv_csr::kWindow_rau)
+    if (w.offset == off) return w.access == ccv_csr::kRo;
+  return false;
+}
+unsigned csrEnd() {
+  unsigned e = 0;
+  for (const auto &w : ccv_csr::kWindow_rau) e = w.offset > e ? w.offset : e;
+  return e;
+}
+const unsigned kEnd = csrEnd();   // 0x88
+// A slot sees the word alone, the host address's [7:2] (TI-801 (2), TI-818):
+// csr_req is {word, data, we}. The value model keeps byte offsets.
+constexpr unsigned kWW = ccv::prelim::kWCsrWord, kWMask = (1u << kWW) - 1;
+uint64_t csrReq(unsigned off, uint32_t d, bool we) {
+  return (uint64_t((off >> 2) & kWMask) << 33) | (uint64_t(d) << 1) | uint64_t(we);
+}
+unsigned csrOff(uint64_t rq) { return (unsigned(rq >> 33) & kWMask) << 2; }
+const uint32_t kBlkId = (ccv_csr::kMapRevision << 16) | (ccv_csr::kInst_rau << 8) | ccv_csr::kType_rau;
+constexpr unsigned kOldLim = 0x00;   // the old map's KILL_LIMIT
 std::string g_ctl;
 int g_argc;
 char **g_argv;
@@ -85,6 +145,7 @@ struct Tables {
   std::array<unsigned, kNG> gtag{};
   bool sgv = false;
   unsigned sgtag = 0;
+  bool qsc = false;   // the parent's registered quiesced term (STATUS.idle)
 };
 
 // One cycle's requests: as lead valids, driven now; as payloads, landing
@@ -93,7 +154,7 @@ struct Req {
   bool host = false, fault = false, ue = false, csr = false, stend = false;
   bool cfgo = false, sto = false, mdo = false;   // a cfg, status or mig_done with no kill in it
   unsigned grid = 0, warp = 0;   // the kill's tag (0xff: CRU's machine check), the status warp
-  uint64_t csrq = 0;             // {addr16, data32, we}
+  uint64_t csrq = 0;             // {word6, data32, we}
 };
 
 // Kinds as the RTL's kkind: 0 host, 1 fault, 4 | origin a machine check
@@ -119,7 +180,8 @@ struct State {
   unsigned fpv = 0;              // pending entries gone free, captured while a kill runs (kc's group)
   bool pf = false, fl = false;   // fl: a fault registered in the cycle before
   // CSRs.
-  unsigned limit = kLimit0, sticky = 0, dbg = 0, bu = 0, cgo = 1, cghq = kHq0, cghs = kHs0;
+  unsigned limit = kLimit0, sticky = 0, dbg = 0, bu = 0, cgo = (kCgRst >> cgoL) & 1u, cghq = (kCgRst >> cgqL) & 0x3fu,
+           cghs = (kCgRst >> cgsL) & 0x3fu;
   bool fv = false, f2 = false;   // f2: the identity's second stage is due
   unsigned fwarp = 0, fwic = 0, ftag = 0, fslot = 0;
   uint32_t fcta = 0;
@@ -127,7 +189,7 @@ struct State {
   bool rq_v = false;             // a request landed in the cycle before
   uint64_t rq = 0;
   uint32_t ocs = 0;              // the outside counter the request named, where it landed
-  bool done = false, cclr_v = false;
+  bool done = false, cclr_v = false, err = false;
   uint32_t rdata = 0;
   unsigned cclr_i = 0;
 };
@@ -276,7 +338,7 @@ struct Model {
     }
 
     // CSRs: the request that landed in the cycle before is answered now.
-    const unsigned off = unsigned(c.rq >> 33) & 0xffu;
+    const unsigned off = csrOff(c.rq);
     const uint32_t d = uint32_t(c.rq >> 1);
     const bool wr = c.rq_v && (c.rq & 1u);
     auto w = [&](unsigned o) { return wr && off == o; };
@@ -288,14 +350,15 @@ struct Model {
       ++cov[c.kv ? "watchdog_at_kv" : "watchdog"];
     } else if (mco) {
       n.sticky = (c.kind & 3u) << 8;
-    } else if (w(0x04)) {
+    } else if (w(oKst)) {
       n.sticky = c.sticky & ~(d & 0x3ffu);
       if (c.sticky & d & 0x3ffu) ++cov["sticky_clear"];
     }
-    if (w(0x00)) n.limit = d & 0xffffu;
-    if (w(0x10)) n.dbg = d & 0x7fu;
-    if (w(0x24)) n.bu = d & 3u;
-    if (w(0x28)) n.cgo = d & 1u, n.cghq = (d >> 1) & 0x3fu, n.cghs = (d >> 7) & 0x3fu;
+    if (w(oLim)) n.limit = d & 0xffffu;
+    if (w(kOldLim) && (d & 0xffffu) != c.limit) ++cov["old_limit_write"];   // lands on BLK_ID: nothing
+    if (w(oDsl)) n.dbg = d & 0x7fu;
+    if (w(oBu)) n.bu = d & 3u;
+    if (w(oCg)) n.cgo = (d >> cgoL) & 1u, n.cghq = (d >> cgqL) & 0x3fu, n.cghs = (d >> cgsL) & 0x3fu;
     // latchFault(): a cycle after the fault, by the registered status warp,
     // the warp's fields; a cycle on, its CTA's.
     const bool flat = c.fl && (!c.fv || g_ctl == "fidover");
@@ -310,7 +373,7 @@ struct Model {
       n.fwic = tb.wic[fw];
       n.fslot = tb.slot[fw];
       ++cov["fid_latch"];
-    } else if (w(0x08)) {
+    } else if (w(oFid)) {
       n.fv = false;
       if (c.fv) ++cov["fid_clear"];
     }
@@ -318,7 +381,7 @@ struct Model {
     // The kill counters, at kill_valid (a host kill also at hk0).
     const bool inc[3] = {(c.kv || c.hk0) && c.kind == kHost, c.kv && c.kind == kFault, c.kv && isMc(c.kind)};
     for (unsigned i = 0; i < 3; ++i) {
-      if (w(0x80 + 4 * i)) {
+      if (w(oKh + 4 * i)) {
         n.cnt[i] = inc[i] ? 1 : 0;
         ++cov["count_clear"];
       } else if (inc[i] && c.cnt[i] != ~0u) {
@@ -328,32 +391,37 @@ struct Model {
     // The responder.
     n.done = c.rq_v;
     n.cclr_v = false;
+    n.err = c.rq_v && ((wr && !csrWritable(off)) || off > kEnd);
+    if (n.err) {
+      if (off > kEnd) ++cov["err_past_end"];
+      else if (csrRo(off)) ++cov["err_ro_write"];
+      else ++cov["err_reserved_write"];
+    }
     if (c.rq_v) {
       uint32_t r = 0;
-      switch (off) {
-      case 0x00: r = c.limit; break;
-      case 0x04: r = c.sticky; break;
-      case 0x08: r = c.fv && !c.f2 ? (1u << 18) | (c.fwarp << 13) | (c.fwic << 8) | c.ftag : 0; break;
-      case 0x0c: r = c.fv && !c.f2 ? c.fcta : 0; break;
-      case 0x10: r = c.dbg; break;
-      case 0x24: r = c.bu; break;
-      case 0x28: r = c.cgo | (c.cghq << 1) | (c.cghs << 7); break;
-      case 0x80: case 0x84: case 0x88: r = c.cnt[(off - 0x80) / 4]; break;
-      default:
-        r = c.ocs;
-      }
-      if (off == 0x08 && c.fv && !c.f2) ++cov["fid_read"];
+      if (off == oBlk) r = kBlkId, ++cov["blk_id_read"];
+      else if (off == oCg) r = (c.cgo << cgoL) | (c.cghq << cgqL) | (c.cghs << cgsL);
+      else if (off == oStat) r = uint32_t(tb.qsc) << idlL, cov["status_idle_read"] += tb.qsc;
+      else if (off == oLim) r = c.limit;
+      else if (off == oKst) r = c.sticky;
+      else if (off == oFid) r = c.fv && !c.f2 ? (1u << 18) | (c.fwarp << 13) | (c.fwic << 8) | c.ftag : 0;
+      else if (off == oFcta) r = c.fv && !c.f2 ? c.fcta : 0;
+      else if (off == oDsl) r = c.dbg;
+      else if (off == oBu) r = c.bu;
+      else if (off >= oKh && off < oKh + 12 && !(off & 3)) r = c.cnt[(off - oKh) / 4];
+      else r = c.ocs;
+      if (off == oFid && c.fv && !c.f2) ++cov["fid_read"];
       n.rdata = r;
-      n.cclr_i = (off >> 2) & 0xfu;
-      n.cclr_v = wr && off >= 0x40 && off < 0x80 && !(off & 3);
+      n.cclr_i = ((off - oOc0) >> 2) & 0xfu;
+      n.cclr_v = wr && off >= oOc0 && off < oOc0 + 4 * kNOC && !(off & 3);
       if (n.cclr_v) ++cov["outside_clear"];
       ++cov[wr ? "csr_write" : "csr_read"];
     }
     n.rq_v = rq.csr;
     if (rq.csr) {
       n.rq = rq.csrq;
-      const unsigned o = unsigned(rq.csrq >> 33) & 0xffu;
-      n.ocs = o >= 0x40 && o < 0x80 && !(o & 3) ? ocnt[(o - 0x40) / 4] : 0;
+      const unsigned o = csrOff(rq.csrq);
+      n.ocs = o >= oOc0 && o < oOc0 + 4 * kNOC && !(o & 3) ? ocnt[(o - oOc0) / 4] : 0;
     }
     return n;
   }
@@ -422,7 +490,7 @@ struct Bench {
     dut->ft_ca01h = land.fault ? 1 : land.sto ? 0 : g() & 1;
     dut->stw_ca01h = land.fault || land.sto ? land.warp : g() & 31;
     dut->ue_ca01h = land.ue ? 1 : land.mdo ? 0 : g() & 1;
-    const uint64_t noise = (uint64_t(g()) << 32 | g()) & ((1ull << 49) - 1);
+    const uint64_t noise = (uint64_t(g()) << 32 | g()) & ((1ull << (kWW + 33)) - 1);
     dut->csrq_ca01h = land.csr ? land.csrq : noise;
     unsigned ka = 0;
     uint32_t ke = 0;
@@ -458,6 +526,7 @@ struct Bench {
     dut->gtag_ca01h = gt;
     dut->sgv_ca01h = tb.sgv;
     dut->sgtag_ca01h = tb.sgtag;
+    dut->qsc_ca02h = tb.qsc;
     for (unsigned i = 0; i < kNOC; ++i) put(dut->ocnt_ca01h, i * 32, 32, ocnt[i]);
   }
 
@@ -482,6 +551,7 @@ struct Bench {
     chk("hyst_stall", dut->cghs_ca02h, s.cghs);
     chk("csr done", get(dut->csr_rsp_ca02h, 0, 1), s.done);
     if (s.done) chk("csr data", get(dut->csr_rsp_ca02h, 1, 32), s.rdata);
+    chk("csr err", get(dut->csr_rsp_ca02h, 33, 1), s.err);
     chk("counter clear", dut->cclr_v_ca02h, s.cclr_v);
     if (s.cclr_v) chk("counter clear index", dut->cclr_i_ca02h, s.cclr_i);
   }
@@ -626,15 +696,19 @@ struct Gen {
     return pick(255);
   }
   uint64_t csr(bool small_limit) {
-    static const unsigned offs[] = {0x00, 0x04, 0x08, 0x0c, 0x10, 0x14, 0x24, 0x28, 0x2c, 0x40, 0x44,
-                                    0x5c, 0x7c, 0x80, 0x84, 0x88, 0x08, 0x08, 0x04, 0x41, 0xf0};
+    // The map's words (the header, RAU's own, both ends of the counters),
+    // the old map's offsets (0x00 KILL_LIMIT, 0x0c, 0x28, 0x2c), reserved
+    // 0x38 and three past the end (0x8c, 0xf0, and 0xfc, the last word).
+    const unsigned offs[] = {oBlk, oCg, oStat, oLim, oKst, oFid, oFcta, oDsl, oBu, oBu + 4, oOc0,
+                             oOc0 + 4, oOc0 + 0x1c, oOc0 + 0x3c, oKh, oKh + 4, oKh + 8, oFid, oFid,
+                             oKst, oLim, oLim, kOldLim, 0x0c, 0x28, 0x2c, 0xfc, 0xf0,
+                             oStat, 0x38, 0x8c};
     const unsigned off = offs[pick(sizeof offs / sizeof offs[0])];
     const bool we = coin(0.35);
     uint32_t d = rng();
-    if (off == 0x00) d = small_limit ? (coin(0.5) ? pick(40) : pick(4)) : 150 + pick(400);
-    if (off == 0x04 && coin(0.7)) d = 0x3ff;
-    const uint64_t addr = 0x1200u | off;
-    return (addr << 33) | (uint64_t(d) << 1) | uint64_t(we);
+    if (off == oLim || off == kOldLim) d = small_limit ? (coin(0.5) ? pick(40) : pick(4)) : 150 + pick(400);
+    if (off == oKst && coin(0.7)) d = 0x3ff;
+    return csrReq(off, d, we);
   }
   // One cycle's requests. load: 0 nothing, 1 busy.
   Req cycle(const Tables &tb, double load, double mc_p, double csr_p, bool small_limit) {
@@ -690,8 +764,9 @@ int run(const std::string &scenario, const char *vcd) {
     for (unsigned i = 0; i < n; ++i) {
       g.tables(b.tb, b.taken, cg ? load : 1.0);
       if (g.coin(0.01)) b.ocnt[g.pick(kNOC)] = g.rng();
+      if (g.coin(0.05)) b.tb.qsc = !b.tb.qsc;
       Req r = g.cycle(b.tb, load, mc_p, csr_p, wd);
-      if (wd && i == 3) r = Req{}, r.csr = true, r.csrq = (uint64_t(0x1200) << 33) | (uint64_t(seg % 10 == 0 ? 0 : g.pick(30)) << 1) | 1u;
+      if (wd && i == 3) r = Req{}, r.csr = true, r.csrq = csrReq(oLim, seg % 10 == 0 ? 0 : g.pick(30), true);
       b.step(r, false, g.rng);
     }
   }
@@ -700,7 +775,8 @@ int run(const std::string &scenario, const char *vcd) {
       "host_multi_grid", "host_staged", "host_stale", "host_in_kill", "host_pending_freed", "fault_queued", "fault_in_mask",
       "fault_dead", "fault_takes_host", "ack_stale", "watchdog", "watchdog_at_kv", "mc_preempt",
       "kill_end", "kill_end_mc", "fid_latch", "fid_kept", "fid_clear", "fid_read", "sticky_clear",
-      "count_clear", "outside_clear", "csr_read", "csr_write", "kend_kv3"};
+      "count_clear", "outside_clear", "csr_read", "csr_write", "kend_kv3", "old_limit_write", "blk_id_read",
+      "err_ro_write", "err_reserved_write", "err_past_end", "status_idle_read"};
   unsigned miss = 0;
   if (!cg)
     for (const char *k : need)

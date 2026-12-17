@@ -62,7 +62,7 @@ constexpr unsigned kRows = ccv::kMigrationCycles;    ///< 16 GPR rows + the pred
 constexpr unsigned kLastRow = kRows - 1;
 constexpr unsigned kPlaces = ccv::kPcaPlaces;
 constexpr unsigned kDepth = ccv::kCreditDepth;       ///< credit depth of every PCA channel
-constexpr unsigned kQueue = 3;                       ///< restore queue (Structures)
+constexpr unsigned kQueue = ccv::kPcaRestoreQueue;   ///< restore queue (Structures; WA re:PI-19)
 constexpr unsigned kSkid = 2;                        ///< restore skid (Structures)
 /// From a row's read (ce) to its valid: rdata at s+2 into its flop, the
 /// syndrome at s+3, the fix at s+4 (option A; WA re:PI-16, revs 149-150).
@@ -71,10 +71,9 @@ constexpr unsigned kRowLat = 4;
 constexpr unsigned kFetLat = 2;
 constexpr unsigned kSlices = 8;                      ///< SECDED slices a row, 128 data bits each
 constexpr unsigned kSliceBits = kLanes * 32 / kSlices;
-/// CCV_RAU_MIG_MAX (RA-28): not a parameter yet; the bound RAU keeps, which
-/// PCA refuses past, counted from a command's landing to its done's send
-/// (WA re PI-2 B7).
-constexpr unsigned kMigMax = 4;
+/// CCV_RAU_MIG_MAX (RA-28, TI-784): the bound RAU keeps, which PCA refuses
+/// past, counted from a command's landing to its done's send (WA re PI-2 B7).
+constexpr unsigned kMigMax = ccv::kRauMigMax;
 /// The most cycles a writable demotion row waits for a bank (WA re PI-2 D2):
 /// written by its writable cycle + 6.
 constexpr unsigned kWriteWaitMax = 6;
@@ -90,8 +89,14 @@ constexpr unsigned kRestoreBound = ccv::prov::kPcaRestoreBound;   // provisional
 /// after the event (PIPELINE), and ce_alert rises a cycle after the count
 /// (alert_q) (WA re PI-2 F2, F5).
 constexpr unsigned kCeCountLag = 2, kAlertLag = 1;
+/// An alert-only ccv_pca_cru_err message waits until the level has
+/// differed from the last sent for this many cycles, its own included: the
+/// wake, a flop on that difference, then leads the valid by
+/// CCV_WAKE_LAT (the wake contract; a ue done's message carries the level
+/// without waiting).
+constexpr unsigned kAlertHold = ccv::kWakeLat + 1;
 static_assert(kRows * kPlaces <= 2 * 264, "the places fit the two banks' 264 rows");
-static_assert(kQueue + 1 == kMigMax, "one restore sending and three queued fill RAU's bound");
+static_assert(kQueue + 1 >= kMigMax, "the queue and the landing register hold every command RAU may send");
 
 using Row = std::array<uint32_t, kLanes>;
 /// The divergence state: ccv_fet_pca_mig's payload as the block packs it,
@@ -157,6 +162,13 @@ struct Config {
   /// the cycle after it lands. On by default since WA re:PI-23 (1);
   /// CCV_PCA_RX=0 turns it off.
   bool rx = true;
+  /// R11 (PI's proposal to WA, PI-25): the RTL's row-16 write decision is
+  /// made in its own cycle and drives the SRAM, so the done's valid, which
+  /// reads only flops (WI-65), sees it a cycle later: a demotion whose
+  /// row 16 is written at t has its done's valid at t + 2, not t + 1. One
+  /// closed by its divergence state (div_in, a flop) stays at + 1. Off by
+  /// default until WA rules; CCV_PCA_R11=1 turns it on.
+  bool r11 = false;
   /// CCV_PCA_ECC_INJECT=<nth park>:<row>:<bit>[:<bit2>] (pca-impl.md; TI-704):
   /// park counts the demotion commands PCA takes, from 0; the flips land in
   /// the stored row at its write.
@@ -164,6 +176,10 @@ struct Config {
   unsigned inject_row = 0, inject_bit = 0, inject_bit2 = 0;
   bool inject_two = false;
   unsigned ce_threshold = 0;        ///< CCV_PCA_CE_THRESHOLD, 0 off (ERR_CTRL's reset)
+  /// A CSR write of ERR_CTRL's threshold: from cycle thr_write_at (0 none)
+  /// the threshold is thr_write, so ce_alert can change with PCA idle.
+  uint64_t thr_write_at = 0;
+  unsigned thr_write = 0;
   unsigned ack_lat = 1;             ///< cycles from quiet to kill_ack high on the wire
   /// The read-ahead: read row k when c + read_ahead > p + q, with a skid of
   /// read_ahead rows. WA keeps 2 with the row at s+4 (option A; re:PI-16
@@ -213,7 +229,7 @@ class Core {
 public:
   Core(const Config &cfg, Hooks &h) : cfg_(cfg), h_(h) {}
 
-  void cycle(uint64_t t, const In &in, Out &out);
+  void cycle(uint64_t t, const In &in_port, Out &out);
 
   /// Quiet for the pending kill: every row sent for a killed warp has its
   /// credit home, and none of theirs is left in a receiver. False with no
@@ -232,6 +248,8 @@ public:
     uint64_t max_div_wait = 0;      ///< R10: longest a divergence state waited in its slot for its command
     /// The demotion row stream's longest gap: cycles with a credit at RCU and no row (kRowGapK).
     unsigned max_row_gap = 0;
+    /// A demotion's row-16 write to its done's cycle (WA re:PI-25 (c), R11).
+    unsigned max_r16_done = 0;
     /// Per restore: command landing to done send; first valid to last credit in count.
     std::vector<unsigned> cmd_to_done, valid_to_credit;
   };
@@ -241,6 +259,8 @@ public:
   /// (pca_div's valid), the dead mask, and a warp's place.
   uint32_t divOpen() const;
   uint32_t deadMask() const { return dead_; }
+  /// ce_alert's level this cycle: ccv_common_err's alert_q, an input of pca_eng.
+  bool ceAlert() const { return alert_; }
   unsigned mapPlace(unsigned w) const { return map_[w].place; }
   /// What a place holds now, for the tests: its owner (-1 none) and rows.
   int placeOwner(unsigned p) const { return places_[p].owner; }
@@ -261,6 +281,7 @@ private:
     bool div = false;
     uint64_t t_cmd = 0;
     bool inject = false;            ///< this park is CCV_PCA_ECC_INJECT's
+    uint64_t t_row16 = ~uint64_t(0); ///< row 16's write cycle (R11)
   };
   struct Restore {
     unsigned warp = 0, place = 0, next = 0;   ///< next row to read
@@ -273,6 +294,7 @@ private:
     uint64_t s = 0;
     Row data{};
     bool ue = false;
+    bool dead = false;              ///< its warp killed: popped at its send turn, never sent
   };
 
   void takeKill(uint64_t t, const Kill &k);
@@ -284,6 +306,7 @@ private:
   void writeRow(uint64_t t, const In &in, Out &out, bool used[2]);
   void takeDiv(uint64_t t, const In &in, Out &out);
   void rowStream(uint64_t t, const In &in);
+  void alerts(uint64_t t);
   void dones(uint64_t t, const In &in, Out &out);
   void errs(uint64_t t, const In &in, Out &out);
   void closeDemotion(uint64_t t, unsigned w);
@@ -303,6 +326,8 @@ private:
   /// Control pca-kill-keeps-late: killed warps whose late row was kept, which
   /// holds the kill's ack back as a filed context would.
   uint32_t kept_late_ = 0;
+  bool quiet_q_ = false;
+  bool dead_pop_ = false;    ///< a killed row left the skid this cycle (B1 counts it)     ///< the union was quiet last cycle: the kill clears now (the ack)
   long parks_ = 0;                  ///< demotion commands taken, for the inject
 
   // Demotion.
@@ -356,7 +381,12 @@ private:
   unsigned acked_epoch_ = 0;        ///< the last epoch acked (0 at reset)
   uint64_t kill_target_ = 0, kill_valid_t_ = 0;
   bool kv_prev_ = false;
+  bool kvd_ = false;                ///< the port's kill_valid last cycle (the entry flop)
+  std::optional<Kill> killd_;       ///< the port's mask and epoch last cycle (the entry flops)
   bool kv_q_ = false;               ///< kill_valid last cycle: the read decision's own flop (R4b)
+  bool kv_q2_ = false, kv_q3_ = false;   ///< kill_valid two and three cycles ago (the kill's bubbles)
+  /// The kill's bubble: K+1 to K+n (kill_valid at K).
+  bool killBubble(unsigned n) const { return kv_q_ || (n >= 2 && kv_q2_) || (n >= 3 && kv_q3_); }
   std::optional<Restore> kv_late_;  ///< control pca-read-after-kv's late read
 
   // The row stream's check (RA 202 (2)): what PCA saw land and took, from
@@ -372,6 +402,7 @@ private:
   std::deque<std::pair<uint64_t, unsigned>> ce_pipe_;   ///< (cycle it counts, slices)
   uint64_t ce_count_ = 0;
   bool alert_ = false, alert_cand_ = false, alert_sent_ = false;
+  unsigned alert_run_ = 0;          ///< cycles the level has differed from the last sent
 
   bool en_ = false;
   bool started_ = false;
