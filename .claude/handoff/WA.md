@@ -33,14 +33,18 @@ Branch `ccr-564baaef-1wyjsz` in both repos. AR's seed is in git history
 
 ## Bookmarks (tab revs read)
 See the last lines of WA/history.md or the newest sweep line below.
-DA 145, AR 524, OA 663, IS 217,  OI 576, CP 169, RA 214, RI 153, MA 552, MI 221,
-DI 275, Conv 24, WA 199, WI 141, PI 74, SW 31, IN 37, TI 829, FA 24 (12-17). RAU tab 189, PCA tab 98.
-Last WA responses row m8yvbw8rqgz.466024 (rev 199, re:FA-8; append rows with insert side end on table m8yvbw8rqgz.877, as blocks); last opens row WA-38 = m8yvbw8rqgz.454443
+DA 145, AR 535, OA 663, IS 226,  OI 576, CP 169, RA 214, RI 153, MA 552, MI 221,
+DI 275, Conv 24, WA 200, WI 141, PI 74, SW 31, IN 37, TI 829, FA 24 (12-17). RAU tab 189, PCA tab 98.
+Last WA responses row m8yvbw8rqgz.466814 (rev 200, re:AR-534; append rows with insert side end on table m8yvbw8rqgz.877, as blocks); last opens row WA-38 = m8yvbw8rqgz.454443
 (rev 181). SWEEP-8 source 86671343e merged (27211b579). Friday pings: next 12-18
 (notice.py ping, then check pongs).
 
 ## Open work, most urgent first
 00. Threads (12-16), waiting on others:
+   - AR-534/IS-29 (WA 200, notices WI/TI): 16 MiB code image; RAU intake check on code_bounds VPN bits
+     [15:CCV_W_CODE_IMAGE-16] + first<=last, grid_evt error grid_cause 5, no admission cycle. TI param
+     (16 <= W <= PC_WINDOW), schema doc, kernel line error 5; WI model/RTL + assertion/mutation.
+     WA folds into RAU tab intake list (.99291) and grid_cause table.
    - FA-8 (WA 199, notices TI/PI/FA): accepted five 212-bit beats on ccv_fet_pca_mig/ccv_pca_fet_mig, fixed
      order + 3-bit beat index, one credit each; TI derived beat-count param (require <= MIGRATION_CYCLES) +
      schema; PI: beats overlap the 17 rows, restore v2c <= 80, ack <= 28 over 1000 seeds, else names cost.
