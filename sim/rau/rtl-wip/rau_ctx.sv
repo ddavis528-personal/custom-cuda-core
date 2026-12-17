@@ -2291,14 +2291,22 @@ module rau_ctx #(
       ifv_q_ca02h <= {mgr_ca02h, bfnd_ca02h, hpkd_ca02h, actx_ca02h, afr_ca02h, dmd_ca02h};
     end
   end
+  logic ifi_en_ca02h;   // any context live: a pick names a live one
+  assign ifi_en_ca02h = |live_dv_ca02h;
   always_ff @(posedge rau_core_clk) begin
-    ifi_q_ca02h[0] <= dmid_ca02h;
-    ifi_q_ca02h[1] <= enc32(32'(fpk1_ca02h));
-    ifi_q_ca02h[2] <= enc32(32'(apk1_ca02h));
-    ifi_q_ca02h[3] <= idpk_ca02h;
-    ifi_q_ca02h[4] <= enc32(32'(bw1_ca02h));
-    ifi_q_ca02h[5] <= enc32(32'(d0w1_ca02h));
+    if (ifi_en_ca02h) begin
+      ifi_q_ca02h[0] <= dmid_ca02h;
+      ifi_q_ca02h[1] <= enc32(32'(fpk1_ca02h));
+      ifi_q_ca02h[2] <= enc32(32'(apk1_ca02h));
+      ifi_q_ca02h[3] <= idpk_ca02h;
+      ifi_q_ca02h[4] <= enc32(32'(bw1_ca02h));
+      ifi_q_ca02h[5] <= enc32(32'(d0w1_ca02h));
+    end
   end
+`ifdef RAU_CTX_CHK
+  `CCV_ASSERT(ifi_in_live, rst_r02h || ifi_en_ca02h ||
+              !(|{mgr_ca02h, bfnd_ca02h, hpkd_ca02h, actx_ca02h, afr_ca02h, dmd_ca02h}))
+`endif
 `ifdef RAU_CTX_CHK
   logic [NW-1:0] ifmo_q_ca02h;   // the old registered mask
   always_ff @(posedge rau_core_clk) ifmo_q_ca02h <= rst_r02h ? '0 : ifmn_ca02h;
@@ -2374,6 +2382,8 @@ module rau_ctx #(
         cap_q_ca02h[c]  <= 1'b0;
         cbp_q_ca02h[c]  <= 1'b0;
         cd0_q_ca02h[c]  <= 1'b0;
+        ct1_q_ca02h[c]  <= '0;
+        cpl_q_ca02h[c]  <= '0;
       end else if (row_en_ca02h[c]) begin
         cst_q_ca02h[c]  <= cst_v_ca02h[c];
         crm_q_ca02h[c]  <= crm_v_ca02h[c];
@@ -2385,12 +2395,8 @@ module rau_ctx #(
         cap_q_ca02h[c]  <= cap_v_ca02h[c];
         cbp_q_ca02h[c]  <= cbp_v_ca02h[c];
         cd0_q_ca02h[c]  <= cd0_v_ca02h[c];
-      end
-    end
-    always_ff @(posedge rau_core_clk) begin   // read only while live
-      if (row_en_ca02h[c]) begin
-        ct1_q_ca02h[c] <= ct1_v_ca02h[c];
-        cpl_q_ca02h[c] <= cpl_v_ca02h[c];
+        ct1_q_ca02h[c]  <= ct1_v_ca02h[c];   // read only while live
+        cpl_q_ca02h[c]  <= cpl_v_ca02h[c];
       end
     end
   end

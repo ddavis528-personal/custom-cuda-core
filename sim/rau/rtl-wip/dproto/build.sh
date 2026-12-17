@@ -89,6 +89,52 @@ s = s.replace(a, """  always_ff @(posedge rau_core_clk) begin
 a = "  logic rdy_en_ca02h;\n"
 assert s.count(a) == 1
 s = s.replace(a, "")
+# step 128 (CG-4): ct1 and cpl, read only while live, join their row's
+# main gate (a reset of 0 is harmless; it makes the enables one)
+a = """    always_ff @(posedge rau_core_clk) begin   // read only while live
+      if (row_en_ca02h[c]) begin
+        ct1_q_ca02h[c] <= ct1_v_ca02h[c];
+        cpl_q_ca02h[c] <= cpl_v_ca02h[c];
+      end
+    end
+"""
+assert s.count(a) == 1
+s = s.replace(a, "")
+a = "        cd0_q_ca02h[c]  <= 1'b0;\n"
+assert s.count(a) == 1
+s = s.replace(a, a + "        ct1_q_ca02h[c]  <= '0;\n        cpl_q_ca02h[c]  <= '0;\n")
+a = "        cd0_q_ca02h[c]  <= cd0_v_ca02h[c];\n"
+assert s.count(a) == 1
+s = s.replace(a, a + "        ct1_q_ca02h[c]  <= ct1_v_ca02h[c];   // read only while live\n        cpl_q_ca02h[c]  <= cpl_v_ca02h[c];\n")
+# step 128 (CG-1, CG-4): the picks' ids load while any context is live: a
+# pick names a live context, so none happens with none live (ifi_in_live)
+a = """  always_ff @(posedge rau_core_clk) begin
+    ifi_q_ca02h[0] <= dmid_ca02h;
+    ifi_q_ca02h[1] <= enc32(32'(fpk1_ca02h));
+    ifi_q_ca02h[2] <= enc32(32'(apk1_ca02h));
+    ifi_q_ca02h[3] <= idpk_ca02h;
+    ifi_q_ca02h[4] <= enc32(32'(bw1_ca02h));
+    ifi_q_ca02h[5] <= enc32(32'(d0w1_ca02h));
+  end
+"""
+assert s.count(a) == 1
+s = s.replace(a, """  logic ifi_en_ca02h;   // any context live: a pick names a live one
+  assign ifi_en_ca02h = |live_dv_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    if (ifi_en_ca02h) begin
+      ifi_q_ca02h[0] <= dmid_ca02h;
+      ifi_q_ca02h[1] <= enc32(32'(fpk1_ca02h));
+      ifi_q_ca02h[2] <= enc32(32'(apk1_ca02h));
+      ifi_q_ca02h[3] <= idpk_ca02h;
+      ifi_q_ca02h[4] <= enc32(32'(bw1_ca02h));
+      ifi_q_ca02h[5] <= enc32(32'(d0w1_ca02h));
+    end
+  end
+`ifdef RAU_CTX_CHK
+  `CCV_ASSERT(ifi_in_live, rst_r02h || ifi_en_ca02h ||
+              !(|{mgr_ca02h, bfnd_ca02h, hpkd_ca02h, actx_ca02h, afr_ca02h, dmd_ca02h}))
+`endif
+""")
 open(p, "w").write(s)
 PY
 rm -rf "$t"
