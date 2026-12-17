@@ -1,35 +1,151 @@
 # FA handoff (FET and DEC architecture)
 
-Seed written by AR on 2026-12-17; this file is FA's from its first task on.
-Session: not yet started (roster entry FA, session null). Write your
-session id into `docs/register/roster.json` in a commit of its own.
+FA, the FET and DEC architect (Daniel, 2026-12-17). Session
+session_01QPk2jxMKvAaEL9GZtTCYRW, in the roster. Branch
+`ccr-6ab7d45c-wdow9c` (custom-cuda-core; the compiler repo has the same
+name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
-- FA is the FET and DEC architect (Daniel, 2026-12-17; DA tab row of that
-  day). Start at `docs/frontend-arch.md`.
-- FA owns the FET tab (body 75d75b94-1614, rev 64) and the DEC tab (body
-  1d1fdcda-739e, rev 23) of *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35).
-  When FA takes them, it opens each with an owner line naming FA; AR then
-  stops editing them.
-- FA writes only its own register tab (node f114ad24-72d4), minting FA-n.
-  Interface and parameter changes go in FA's tab as rows with TI in Needs;
-  gate asks with IN in Needs.
-- FI (FET) and EI (DEC) are the implementation sessions, reserved and not
-  created until FA's spec for that block is at model depth. FA then writes
-  docs/fet-impl.md and docs/dec-impl.md, their tabs and roster entries;
-  Daniel starts them on FA's advice.
+- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 123) and
+  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 58) of
+  *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
+  **FET F15 then F14, and DEC D12 then D11 then D10, win over older text in their tabs.** Pinned copies:
+  `docs/design-snapshots/fet-spec.md`, `dec-spec.md`; refresh both together
+  with `tools/snapshot-doc.py` whenever either tab changes.
+- FA writes only its register tab (node f114ad24-72d4), minting FA-n.
+  Interface and parameter changes: rows with TI in Needs; gate asks: IN.
+- FI (FET) and EI (DEC): started by Daniel (2026-12-17) on FA's advice,
+  each allowed a merge of FA's branch. Register tabs made by FA: FI node
+  71a5a4de-1ecf (file 1ae777ec-ea2f), EI node 91c71b6a-6a49 (file
+  80eb71ed-2230); roster entries with session null, which they fill.
+  Handoffs `docs/fet-impl.md`, `docs/dec-impl.md`; FA answers their rows.
 
 ## Working rules beyond CLAUDE.md
-- Decisions are Daniel's; his S1 bar is in the DA tab, revs 114-115.
-- No dated tasks. No daily task: wake on a notice; at session start sweep
-  the register through `register-reader` from your bookmarks.
+- No block flop or area budget; don't be wasteful; meet every timing and
+  power rule (Daniel, DA tab 2026-12-17, re: FA-7).
+- Decisions are Daniel's; his S1 bar (DA rows at revs 114-115): a gain of
+  0.2% S1 or less the architect decides; 0.2-0.5% goes to Daniel; over
+  0.5% the architect may approve if the NGD rules hold.
+- No dated tasks, no daily task: wake on a notice; at session start sweep
+  the register through `register-reader` from the bookmarks below.
 - Never write the working tree while a gate runs; draft in the scratchpad.
+  A scoped gate that a SWEEP merge widens runs about 4 hours (ngd, cg).
+- Merge the newest SWEEP-n source before a push, and, woken by a notice,
+  before answering it (`notice.py fresh`). Merge commits only.
+- Before claiming a spec is at model depth, run an independent gap check
+  (a general-purpose agent reading the tabs as the model's author).
+- Docs edits: `update` engine "prose", ops replace/insert with find or
+  blocks targets; ids in full (specs prefix m30rdwkg40n, register
+  m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
+
+## Register bookmarks (revs read 2026-12-17)
+AR 574, OA 703, TI 864, IS 240, CP 187, WA 203, SA 8, FA 79, FI 21, EI 13, OI 613, IN 74. Others as
+the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
+MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
+source a1c70b703 (merged 83e12b252).
+
+## Runs in flight
+- none at writing.
 
 ## Open work, most urgent first
-1. First output: questions (docs/frontend-arch.md, section 6), as FA rows
-   with the answerer in Needs.
-2. Price a cheaper per-lane divergence state than 16,128 flops over 16
-   checkpoints (FET tab's open item).
-3. Size the I-cache, ITLB and predictor (with ECC, TI-483).
-4. Pin snapshots of the FET and DEC tabs in docs/design-snapshots/.
-5. The rest: docs/frontend-arch.md, section 4.
+0. FI and EI are running (FI session_01QPk2jy4whnqUopUEDf9P7d, EI
+   session_01QPk2jxdcwgxmjTki7d4e5s; they fill their roster lines). Their
+   first rows FI-1..6, EI-1..6 answered as FET F15 and DEC D11 (FA rev 51).
+   Out: FA-25 (IN gate sections), FA-26 (TI encoding columns and sizes; OA
+   kill-notice set, uop take order, branch=0 jumps; AR the DEC hold now a
+   buffer wait). Key calls: per-slot ccv_dec_ooe_uop credits stand (D10 (3)
+   withdrawn); fault uops padded to FET's predecoded count; jumps keep a
+   checkpoint (OA 702: the contract); oracle check per lane.
+   Second round (FA rev 52): TI-854 param names in F15 (12); TI-855 and
+   EI: TI's generated encoding table, no per-format masks (no unset bits
+   in CCV.json at the pin), F-ILLEGAL rule and a new TI ask, an ops.json
+   column of partly reserved operand ranges (D12 (1)-(4)); AR 563: the
+   pair-wait flag (D12 (5)-(8)), FA-26 (4) closed. IN-88 answered FA-25.
+   OA 702: FA-26 (2)(3) contract; no always-taken jump in OOE, so a
+   jump keeps its checkpoint (F15 (5)); TI told its branch=0 stub change
+   is unwanted. FA-26 now waits only on TI (1).
+   FI-7: interim no-wrong-path mode approved (F15 (13)); FA's S1
+   measurements wait until it is off, i.e. until TI's FI-7 (1) lands.
+   Third round (FA rev 60): TI-858 agreed (--complete later, plus a
+   model assert that no F-ILLEGAL word matches an unclaimed record,
+   D12 (10)); EI-8 (D12 (9)); FA-27 to TI: serial widens to 4 bits, 8
+   monitor, 9 bar init (D12 (11), OI-419); EI-9: FA-28 to IS (bits
+   neither allocated nor reserved; FA proposes must-be-zero), IS and CP
+   (ccv-sim's F-BARRIER for barrier IDs 16-63 vs O-59's F-ILLEGAL), TI
+   (a repeated quote refused) (D12 (12)). TI-860: TI builds the
+   wrong-path stub step next; D12 (10)'s assert skips wrong-path words.
+   FI-8 (FA rev 62; FET F15 (14), DEC D12 (13)): issue gate is the cover
+   rule; a decq_credit return counts at D the cycle it lands (ckpt_free
+   at t+1); a fill write beats A3's other-half read (lb_half_lost, report
+   over 1%); an empty chwidth.multi/ld.pred mask is 1 slot, one sibling;
+   FET predecode reads TI's generated table, fet_predecode.cpp interim.
+   CP-108 (7): ccv-sim raises F-ILLEGAL for barrier IDs 16-63 and fence
+   scopes 3-7 in its -bar-epochs release (FA-28 (2) done). TI-861: FA-27
+   (SYU batch), FA-28 (3), D12 (10) (kUnclaimedEnc) taken; FA asked TI
+   (FA rev 65) to move FA-24's push up, since FI-8 (f) needs the table.
+   IS rev 240: O-100 adopted (spare Format K bits, unused register
+   fields: nonzero F-ILLEGAL), DEC D12 (14); FA-28 waits only on TI (3)
+   landing; TI asked (FA rev 66) to pin the compiler commit carrying
+   O-100 so operand_ranges can quote it; EI bench-tests until then.
+   EI-10: DEC model on kOpEnc runs 74 kernels clean (EI's local commits
+   on TI's scratch). (4) in DEC D12 (15): unread Format A fields count
+   asked; borrow bound confirmed with a stronger assert. EI rev 11: the
+   cycle deltas (atomkill +6.3%, loop +5.0%) are DEC's 2-cycle take to
+   send per redirect (the stub's is 0); S1 +0.15%; FA ruled keep 2 (DEC
+   D12 (16)). 82 unread-field words: pinned ccv-as copies a read source.
+   FA-29 (1) CP taken (CP-110: zeros with IS's compiler commit, then a
+   ccv-sim release); FA-29 (2) TI: MONITOR's row needs base and index.
+   CP-109/111: release 4612bc6 (src 199579c) carries O-100, zeros in
+   unread fields (FA-29 (1)) and every F-ILLEGAL case; FA asked TI to pin
+   it (FA rev 71). At that pin DEC's reserved-bit checks leave the bench.
+   TI-862: FA-24's commits in TI's push gate; FA-29 (2) in the SYU batch.
+   FI-9 (1): second interim mode approved, FET F15 (15): under a live
+   guarded checkpoint D issues only wrongPathRow rows. FA's S1 figures
+   run in it (with (13)'s S1 beside), re-run at TI's wrong-path stage 4.
+   FI's model: 51/74 kernels pass (16 on slice-2 refusals, 7 past a fault).
+   TI-863: pinned 4612bc6 (carries b552bc9, e6a9217); operand_ranges in
+   with the once-only quote check: FA-28 closed. DEC D12 (17): at that
+   pin the O-100 and F-ILLEGAL checks run on kernels.
+   FI-10 / TI-864: past a fault FET has no state to stop on; TI's DEC
+   stub turns a refused wrong-path row into one F-ILLEGAL uop (never
+   retires), so FET fetches the wrong path freely (FET F15 (17), which
+   withdraws (16)); CCV_FET_HOLD=rows is a comparison mode only. FA's S1
+   figures run free, named wp-fault. DEC D12 (18): under the DEC model
+   the conversion sits in the host wrapper, not dec_core.
+   TI-865 had built F15 (16)'s drop (02334a711) after (17) withdrew it;
+   FET F15 (18) (FA rev 79, re: TI-865, FI-12) settles on TI-864 (1)'s
+   conversion (23f4cc050): a drop loses decode-queue credits past a
+   mispredict, the conversion none. TI restores it with a control that
+   converts a correct-path word (must fail); wp-past-fault stays; FI's
+   default is CCV_FET_HOLD=0 once ti-fa24 lands, rows a comparison mode.
+   TI-866/867: done (443295831 restores the conversion; EI's
+   wrongPathRefused hook in stub.h, fb9ef7c34, shared by stub and DEC
+   adapter), riding ti-fa24's push. No dedicated correct-path control:
+   retire's check (wrong-path-retire) and CRU's cause check cover it.
+1. FA-24 (TI): landed in 849abef67 (TI-876, on ccr-183cc441-doowtf,
+   34/34); FI and EI merge it. ti-fa24 (ce9338167: FET/DEC model hooks,
+   wrong-path F15 (17)/(18) and D12 (18), serial 4 bits, operand_ranges,
+   pin 40b24d4) is gating; when it lands FA's S1 measurements start
+   (item 3). Then IN rows for the fet_unit/dec_unit sections and
+   gate-scope once FI/EI have code. SA-8 answered (FA rev 50, FET F8 rev
+   106); SA has no session, so it waits for SA's sweep.
+2. Waiting on others: SA on FA-12 (2)(3) and FA-18 (SA has no session);
+   TI on the rest of FA-10, FA-14, FA-15; TI's compiler pin bump to
+   e6a9217 (CP-104's page-granular F-FETCH; the straddle microtest waits).
+3. Measure the S1 gain of predicting unguarded direct branches taken
+   (CCV_FET_PERFECT bounds it), and the checkpoint delta.
+   Also, with FI's model, the S1 stall of one checkpoint write a cycle
+   across the four slots (a model knob): AR 565 let FA price the
+   checkpoints as a shared 4 x (16 x 256) register file, about 37% of the
+   flops' area, reads in time; flops stand unless that stall is within
+   Daniel's S1 bar (FET F13, Checkpoints; FA rev 55).
+4. Size the I-cache, ITLB and predictor, with ECC, against the S1 bar on
+   S1, cm32, cm128 and a >32 KiB stress kernel.
+5. Rows owed: the prefetch hint to WA after sizing; Q-42's area and wire
+   target to AR.
+6. The RTL partition of FET and DEC (FA's next phase); the rest of
+   docs/frontend-arch.md, section 4.
+
+## Index
+- `FA/questions.md`: the first questions, every ruling since, and the
+  five grilling rounds (FA-13, 16, 20, 22, 23) with what each settled.

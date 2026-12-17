@@ -1,0 +1,607 @@
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=123 exported=2026-12-17 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 123 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+
+# FET — fetch
+
+**Owner: FA**, the FET and DEC block architect (Daniel, 2026-12-17). AR no longer edits this tab; a change comes to FA as a register row. FA’s first pass (2026-12-17) is under *Internals, mechanisms, risks*, for AR’s review. The interface changes it rests on (32-bit pc, TI-840; the 2^24 code-image cap, IS-29; four-beat migration, FA-8) wait on TI’s schema, so the port tables below still show today’s schema.
+
+Block F, `ccv_fet`, one instance. Fetch, L1 I-cache, ITLB, length decode and align, and the core's **divergence manager**. FET owns all PC-group state for every warp and does four things with it:
+
+- predicts branches (uniform-only first);
+- holds 4 checkpoints of PC-group state per warp, one per unresolved branch;
+- after a mispredict, rebuilds the groups from `checkpoint_id` plus `taken_mask` on the redirect;
+- merges groups whose PCs coincide under min-PC scheduling, so reconvergence is FET's obligation (A-32, A-36).
+
+Applied to the schema on 2026-10-02 (custom-cuda-core `3543276`): the port and payload tables below follow it, rechecked against the schema on 2026-11-04 (AR). One gap came out of applying it: a correctly predicted branch had no way to free its checkpoint, since FET heard only of mispredicts (Q-52, OOE review A-56). `ccv_ooe_fet_ckpt_free` closed it (A-56, A-58).
+
+Drafted 2026-09-27 from the repository at Stage 3. Everything under **Scope and ports** is generated from `schema/interfaces.json` and the parameter packages, so it is settled; **Internals** is not drafted and belongs to the block's Stage 4 session.
+
+## Scope and ports
+
+**In**
+
+| Channel | From | Rate | Bits per slot | Wires | What it carries |
+| --- | --- | --- | --- | --- | --- |
+| `ccv_ooe_fet_redirect` | OOE | 1 | 114 | 118 | A mispredicted branch: the warp, its tier-1 stream, the branch's checkpoint, the lanes that took it, the target PC, and a fetch epoch so FET can discard in-flight fetches from the wrong path. The same channel carries OOE's epoch-only notices and rewind beats, marked by six one-bit fields (`epoch_only`, `rewind`, `rewind_held`, `held_long`, `own_pc`, `stay`). Fixed latency: FET applies it the cycle it lands (A-58, A-60). |
+| `ccv_ooe_fet_ckpt_free` | OOE | 1 | 16 | 20 | Checkpoints freed by a correct branch resolution, one bit per tier-1 slot per checkpoint (A-56). Latency-matched with the redirect, which FET applies first in the same cycle (A-58). |
+| `ccv_mlc_fet_ifill_rsp` | MLC | 1 | 1026 | 1,030 | Instruction line fill. |
+| `ccv_miu_fet_itlb` | MIU | 1 | 64 | 68 | Walker returning an ITLB entry. |
+| `ccv_rau_fet_launch` | RAU | 1 | 210 | 214 | A warp becoming resident: where to start, what code it may touch, which address space, which CTA slot, which tier-1 slot RAU placed it in (A-65), and its live lanes, live\_mask (TI-27 (a)). |
+| `ccv_pca_fet_mig` | PCA | 1 | 1056 | 1,060 | A restored warp's divergence state back to FET: per-lane PCs, the shared upper bits, the fairness pointer and counter, and the live lanes. FET resumes fetch from them. |
+| `ccv_rau_fet_mig` | RAU | 1 | 8 | 12 | The migration command to FET, the same command `ccv_rau_rcu_mig` gives RCU: which warp, which direction, and the warp's tier-1 slot (A-65). |
+| `ccv_ooe_fet_decq_credit` | OOE | 4 | 7 | 41 | Decode-queue credits back to FET per tier-1 warp: tier1\_id, credit\_count (the warp's slots that left the decode queue this cycle), and released, which clears held-ahead (TI-46). Slots bound by tier1\_id. |
+| `ccv_syu_fet_rel` | SYU | 1 | 37 | 41 | SYU's answer to a retired wait FET parked: warp\_id and the lanes released, whose waiting bits FET clears in the current state and every live checkpoint (TI-40). |
+
+**Out**
+
+| Channel | To | Rate | Bits per slot | Wires | What it carries |
+| --- | --- | --- | --- | --- | --- |
+| `ccv_fet_dec_instr` | DEC | 8 | 162 | 1,321 | Fetched, length-decoded, aligned instruction words, two per warp across all four tier-1 warps. |
+| `ccv_fet_mlc_ifill` | MLC | 1 | 50 | 54 | Instruction cache miss straight to MLC, bypassing the D-cache. |
+| `ccv_fet_miu_itlb_req` | MIU | 1 | 60 | 64 | Fetch asking the walker for a translation on an ITLB miss: the virtual page number (`CCV_W_VA` − `CCV_L_PAGE_SHIFT` bits), so no meaningless low bits can disagree with the TLB tag (A-4). |
+| `ccv_fet_pca_mig` | PCA | 1 | 1056 | 1,060 | A demoted warp's divergence state, out to the parked array: each lane's PC within the warp's window, the shared upper PC bits, the fairness pointer and counter, and the live mask, sent once OOE's rewind beats have set the PCs (TI-24 (3), TI-27). |
+
+Wires count each slot's valid, credit and stall with its payload, times the rate, plus the channel instance's wake; the trace sideband is excluded.
+
+**Sidebands**
+
+- **Kill:** receives the broadcast from RAU, `kill_valid` a cycle ahead of `kill_warp_mask` and `kill_epoch`, outside credits. It acks once quiesced, not merely stopped: it holds no state for the killed warps, and its last message on their behalf, on `ccv_fet_dec_instr` or `ccv_fet_pca_mig`, has landed (RA-14). `kill_ack` is a level, held with `kill_ack_epoch` equal to the `kill_epoch` it answers until the next kill clears it; a kill during the wait is answered once, with the new epoch (RA-23).
+- **CSR:** a credited request/response port from CRU; the clock gate's override and thresholds are among its CSRs (Q-47).
+- **Wake:** 9 inbound channel wakes, ORed into its clock gate's registered wake; it drives the wake of each channel it sends on, at least `CCV_WAKE_LAT` = 4 cycles before valid.
+- **Clock:** `core_clk` ungated, gated inside by its `ccv_clk_gate`; `clk_gated` out to the checker bank under `CCV_CHECK` only.
+
+## Payloads it drives
+
+Each width comes from its parameter; the tier says whether it is fixed (settled), a placeholder the session sets (provisional), or an encoding never decided (preliminary).
+
+**`ccv_fet_dec_instr`** to DEC, rate 8, 162 bits per slot (slot binding bound, binding group 2, ordering slot\_group). Fetched, length-decoded, aligned instruction words, two per warp across all four tier-1 warps. Fetch faults ride here rather than a separate path. Each carries its PC group's lane mask (`group_mask`) and FET's `fetch_epoch`, and the `final_exit` and `all_waiting` marks. On a branch, `checkpoint_id` names the checkpoint FET took for it and `pred_taken` FET's predicted direction (uniform-only first; A-42); both are don't-care on other instructions. A predicted mask replaces `pred_taken` when divergent prediction lands.
+
+| Field | Bits | Width from |
+| --- | --- | --- |
+| `warp_id` | 5 | `CCV_W_WARP_ID` (settled) |
+| `tier1_id` | 2 | `CCV_W_TIER1_ID` (settled) |
+| `pc` | 64 | `CCV_W_VA` (settled) |
+| `group_mask` | 32 | `CCV_W_LANE_MASK` (settled) |
+| `fetch_epoch` | 3 | `CCV_P_W_FETCH_EPOCH` (provisional) |
+| `instr` | 48 | `CCV_W_INSTR` (settled) |
+| `length` | 2 | `CCV_W_ILEN` (settled) |
+| `checkpoint_id` | 2 | `CCV_P_W_CKPT_ID` (provisional) |
+| `pred_taken` | 1 | literal |
+| `fetch_fault` | 1 | literal |
+| `final_exit` | 1 | literal |
+| `all_waiting` | 1 | literal |
+
+**`ccv_fet_mlc_ifill`** to MLC, rate 1, 50 bits per slot. Instruction cache miss straight to MLC, bypassing the D-cache. Physically addressed, so no ASID (A-5).
+
+| Field | Bits | Width from |
+| --- | --- | --- |
+| `req_id` | 2 | `CCV_P_W_REQ_FET_MLC` (provisional) |
+| `phys_addr` | 48 | `CCV_P_W_PA` (provisional) |
+
+**`ccv_fet_miu_itlb_req`** to MIU, rate 1, 60 bits per slot. Fetch asking the walker for a translation on an ITLB miss: the virtual page number (`CCV_W_VA` − `CCV_L_PAGE_SHIFT` bits), so no meaningless low bits can disagree with the TLB tag (A-4).
+
+| Field | Bits | Width from |
+| --- | --- | --- |
+| `virtual_page` | 48 | `CCV_W_VA` (settled), `CCV_L_PAGE_SHIFT` (preliminary) |
+| `asid` | 8 | `CCV_W_ASID` (settled) |
+
+**`ccv_fet_pca_mig`** to PCA, rate 1, 1056 bits per slot. A demoted warp's divergence state, out to the parked array: each lane's PC within the warp's window, the shared upper PC bits, the fairness pointer and counter, and the live mask, sent once OOE's rewind beats have set the PCs (IS-17, TI-24 (3), TI-27). FET owns the PCs and their update logic, so they migrate from FET directly, not through RCU, which would cross two blocks and hold state it has no other reason to touch. RAU sequences this and the RCU→PCA transfer; PCA acks both halves at once on `ccv_pca_rau_mig_done`. Checkpoints never migrate: demotion squashes to the retirement boundary, so a demoted warp has no unresolved branch.
+
+| Field | Bits | Width from |
+| --- | --- | --- |
+| `warp_id` | 5 | `CCV_W_WARP_ID` (settled) |
+| `lane_pcs` | 992 | `CCV_WARP_LANES` × `CCV_W_LANE_PC` (settled) |
+| `pc_upper` | 16 | `CCV_W_PC_UPPER` (settled) |
+| `fair_ptr` | 5 | `CCV_W_FAIR_PTR` (settled) |
+| `fair_cnt` | 6 | `CCV_W_FAIR_CNT` (provisional) |
+| `live_mask` | 32 | `CCV_W_LANE_MASK` (settled) |
+
+## What the S1 model does today
+
+Trace-driven in what it fetches, not in its order: FET holds each lane's PC, the live lanes and the fairness pointer and counter, and picks by min-PC and the fairness rule; each pick is checked against ccv-sim's record, made by the same rule at `CCV_FAIR_N`. The oracle still decides whether FET mispredicts, and FET fetches no wrong path. The bytes are real: fetched through its ITLB and the ifill path through MLC. A warp fetches in the binding group of the tier-1 slot RAU names on `ccv_rau_fet_launch` (A-65). This is the C++ functional stub behind the same ports (`sim/skel/kernel.cpp`); its timing is a placeholder, and the RTL replaces it at Stage 4.
+
+**Checkpoints** (custom-cuda-core `7e841d5`, A-56 and A-58). FET holds four real checkpoints for the warp's tier-1 slot, which RAU names on ccv\_rau\_fet\_launch (A-65), and stalls fetch when all four are live. A correct resolution frees one through `ccv_ooe_fet_ckpt_free`. A redirect frees the checkpoint it restores and every younger one, and FET applies the redirect before any free that lands in the same cycle. A free for a checkpoint that is not live is refused (V-46), with no exception. On a kill (OA 436, AR 384, on TI-485's ropediv race), FET stops fetching for the killed warps at RAU's kill\_valid but keeps their slots' checkpoints. It clears a slot's checkpoints (live, taken\_order and ckpt\_of) only when OOE's epoch\_only notice for that warp lands on ccv\_ooe\_fet\_redirect. A-58 and A-60's latency-matched pairing of that channel with ccv\_ooe\_fet\_ckpt\_free lands every free OOE sent earlier first, and each applies normally. OOE sends no free for the warp after the notice (ooe\_redir masks its bits from the notice's cycle). FET holds the slot's checkpoints until the notice, so its kill\_ack follows it. The control: a FET that clears on RAU's kill must fail on the late free; `--break stale-free` is the control. The stub has no wrong path to fetch, so after a branch it will mispredict it fetches nothing until the redirect arrives.
+
+## Internals, mechanisms, risks
+
+**First pass, FA (2026-12-17), for AR’s review.** F1 to F12 are FA’s proposal except where a ruling is cited; a figure marked *prov.* is a placeholder FA sets and may move once measured. The contracts set before the block’s session follow F12 unchanged and bind it. Cycles are core\_clk. A *slot* is a tier-1 slot (4); FET fetches a slot’s warp in that slot’s binding group of ccv\_fet\_dec\_instr (A-65), two instructions a cycle at most.
+
+### F1. Pipeline: a decoupled stream per slot (revised on AR 539 (1))
+
+Each slot runs a **stream**: the group FET is fetching for, its stream PC, and a byte queue of 48 bytes *prov.* (three 16-byte chunks). Fetch is decoupled from length decode, so no loop runs through more than one stage. The four slots work side by side and share the I-cache port, the ITLB, and the MLC and MIU request ports.
+
+| Stage | Work |
+| --- | --- |
+| P, pick | Only to start a stream: after a redirect (F6), a launch or restore, or a switch. P chooses lane r’s group if the fairness counter has reached CCV\_FAIR\_N, else the registered min-PC group (IS-17). The group is every live lane that is not waiting and not stopped and whose PC equals the chosen PC. P loads the stream PC and the group mask. |
+| A, access | Each cycle that the queue has room for a chunk (registered occupancy 32 bytes or fewer), A reads the stream’s next 16-byte aligned chunk from the slot’s line buffer. The next chunk is the last one + 16, so A never waits on a length. A line-buffer miss goes to the I-cache (F2). |
+| D, length, predecode, issue | From the queue head, D takes up to two instructions. Bits \[1:0\] of each head halfword give the length (00 32-bit; 01, 10 16-bit; 11 48-bit). The second is taken only if the first is fet\_kind none. The head advances by their bytes in the same cycle; this is the only length loop. Predecode reads the generated ops table (slots, fet\_kind; TI-836). D also does the bounds checks (F7) and a jump’s target add (F5). **Issue gate, every term registered:** (1) the slot’s decode-queue credits, with a return landing this cycle added, cover the slots D would issue; an oversize instruction issues only from full credits and borrows (TI-46’s signed counter), and a held-ahead warp never borrows (F15 (14)(a), (b)); (2) a link credit is held for the slot’s binding group of ccv\_fet\_dec\_instr; (3) a checkpoint is free if D holds a branch (if none is, D issues up to the branch and holds it); (4) the stream is not held (F8). |
+| U, update and send | The group’s lanes take the new stream PC, or the jump target. A branch writes its checkpoint (F4). U sets the marks: final\_exit; hold or idle; the converged chwidth; on a fault, the VA bits (F7). Credits were deducted at D, the issue cycle (F14 (2)). ccv\_fet\_dec\_instr leaves from flops at the end of U. |
+
+**Sticky group.** A stream keeps running until one of these happens: (1) the registered min-PC lane, or the fairness override, names a lane outside the group (a forward jump past another group does this); (2) the group stops (ret, exit, a wait, a fault). **Merge:** D compares each instruction’s start PC with the registered *merge PC*, the minimum PC over live lanes outside the group, which comes from the same tree with the group’s lanes masked. D ends its issue at a match, and in the next cycle U widens the group mask to take those lanes. A stale merge PC can only miss a merge, which costs reconvergence, not correctness: the passed lanes become the min-PC group and catch up.
+
+**Fairness (AR 543 (1); CCV\_FAIR\_N; ccv-sim’s -fairness at the pinned snapshot, which FET follows).**
+
+- A *pick* is one issued instruction, so D’s pair is two picks.
+- Lane r is the first lane at or after the pointer that is live, not waiting and not stopped.
+- A pick whose group includes r restarts the counter (CCV\_W\_FAIR\_CNT), and the pointer (CCV\_W\_FAIR\_PTR) moves to r + 1, mod 32. r is recomputed at each pick as the first live, not-waiting, not-stopped lane at or after the pointer, which is IS-17’s “next live lane that is not waiting” and ccv-sim’s rule (F14 (6)). Any path counts: min-PC, a merge, a redirect pick or the override.
+- Any other pick adds one to the counter. When the counter reaches CCV\_FAIR\_N, the next pick is r’s group, and that pick restarts it.
+- A switch never clears the counter. Otherwise min-PC switches among groups without r could starve r.
+- D stops its pair after the first instruction when that instruction brings the counter to CCV\_FAIR\_N, so the next pick can go to r’s group.
+- After the override, the min-PC lane lies outside r’s group, so the stream switches back, as ccv-sim returns to min-PC at the next pick.
+- The counter and pointer migrate with the warp.
+- **Assertion (M0, AR 543 (2)):** every eligible lane’s group issues within CCV\_WARP\_LANES x CCV\_FAIR\_N of the warp’s picks.
+
+**Rates.** A stream issues every cycle in which its queue holds its next instructions. That is up to two instructions a cycle (CCV\_FETCH\_PER\_WARP), about 8 to 12 bytes, against A’s 16. Costs, all *prov.*:
+
+- A switch costs two cycles (P and A) before the new group’s first D. When the trigger is registered a cycle early (the fairness count), FA overlaps P with the old stream’s last D, so that switch costs one.
+- A taken jump costs one cycle: the target goes from D’s flop into A’s address the next cycle.
+- A line-buffer miss that hits the I-cache costs two more (F2).
+- A new stream’s first instruction leaves at the end of P + 3 on a line-buffer hit (A at P+1, D at P+2, U at P+3), and at the end of P + 5 on an I-cache hit (A1 to A3 at P+1 to P+3, D at P+4, U at P+5). A redirect’s P is t+1, a launch’s t+1 and a restore’s t+2, which gives F12’s t+4, t+6 and t+7 (F14 (4)).
+
+**Port load (AR 543 (7)).** Measured on the 74 oracle kernels at the pinned snapshot (5,532 warp instructions):
+
+- An instruction averages 3.25 bytes.
+- 14.3% of instructions are taken jumps or branches, and only 4% of their targets leave the line (10% leave the half-line).
+
+A slot streaming two instructions a cycle uses 6.5 bytes a cycle. That is a new line every 19.7 cycles in sequence, plus 0.011 lines a cycle for targets off the line: 0.062 lines a cycle. Four slots at two cycles a line hold the port 4 x 2 x 0.062 = **50%** at FET’s peak of 8 instructions a cycle. DEC emits at most 6 uops a cycle, which caps sustained fetch at 6 instructions a cycle and the port at about **37%**. FA’s 40% in FA-13 stands, but its “a line every 10 cycles” did not, and AR’s 80% assumes that figure. Fills add 2 cycles a miss, and a switch adds a line read when its group’s line is not the buffer’s.
+
+The corpus is small kernels, so real code leaves the line more often. FET keeps one port in v1. The model counts port-lost cycles and carries a knob for two banks interleaved by line address, each 1RW, within MACRO-1. FA prices the knob against those stalls on the larger kernels before RTL.
+
+### F2. I-cache, line buffers and fills (revised on AR 539 (2), within MACRO-1)
+
+- **Array.** 16 KiB *prov.*, 4-way, 128-byte lines (the MLC fill’s 1,024 data bits), 32 sets. It is virtually indexed and physically tagged; the index, VA\[11:7\], lies inside the 64 KiB page offset, so there is no alias.
+  - Data: four ccv\_common\_sram\_1rw instances of 4 KiB, each 256 words of 128 data bits plus 9 SECDED check bits (MACRO-1’s widest word, 137 bits), with one port each. A way’s line is eight 128-bit words, two in each bank, at word address {set 5, way 2, half 1}. Reading half a line takes all four banks: 512 bits.
+  - Tags: 32 sets x 4 ways x (PA\[47:12\] 36, valid, parity) = 32 words of 152 bits, 608 B, in a ccv\_common\_rf\_1r1w *prov.* This is near MACRO-1’s 512 B minimum, so it carries the 20% size penalty; 4,864 flops are the alternative.
+  - Tree pseudo-LRU: 3 bits a set, in flops.
+  - SRAM carries SECDED, so the per-64-bit parity is dropped.
+- **Read, tag then data, the ITLB beside the tags.**
+  - A1: the slot’s line-buffer miss wins the port; the tag RF read and the ITLB lookup.
+  - A2: tag compare and the hit way; the SRAM read of the half that holds the chunk, from flopped addresses; rdata is flopped at the end of A2 (style guide, SRAM pipeline).
+  - A3: the chunk goes from the rdata flop into the byte queue, and the half into the line buffer, speculatively. The syndrome is computed beside this and flopped. The SRAM reads the other half.
+  - A4: the second half enters the line buffer.
+  - D runs the cycle after A3, so a line-buffer miss that hits the I-cache costs two cycles more than a line-buffer hit.
+  - A nonzero syndrome, single or double, drops the line buffer and the queue bytes taken from it, rewinds the stream to that chunk, and invalidates the line, which is refetched from MLC as a miss. There is no correction in the read path. It is never a fault.
+  - The SRAM is busy two cycles a request, so the port serves a line every two cycles; the next request’s A1 overlaps A3.
+- **Arbitration, in order:** (1) a fill’s write; (2) a redirected slot’s first request; (3) round-robin over the slots. A read that loses the SRAM to a fill retries the next cycle.
+- **Fill.** One fill is outstanding a slot (CCV\_P\_W\_REQ\_FET\_MLC; 4 in all) on ccv\_fet\_mlc\_ifill, carrying the line’s PA. A miss to a line already being filled for another slot waits for that fill; it is one compare against the four fill tags, with no second request.
+  - The fill lands in a receiver flop at t. At t+1 it writes half 0 to all four banks and the tag RF; at t+2 it writes half 1. The SECDED encode runs from the receiver flop.
+  - The requesting slot’s line buffer and queue load straight from the receiver flop at t+1, so the slot’s D is at t+2 (fill to use: 2 cycles).
+  - The slot waits for its fill; the other slots go on. Generation (AR 545 (4)(i)): each slot has a generation bit that flips at every launch or restore into the slot, and FET’s fill and walk tracking flops hold the requesting slot and its generation, so no channel field is needed. A return with a stale generation still installs in the I-cache (physically tagged) or the ITLB (ASID-tagged), but it never loads the slot’s line buffer or queue.
+- **Line buffer, per slot.** 1,024 data bits, the line’s VA tag (VA\[23:7\], 17 bits inside the warp’s image block) and a valid bit.
+  - A hit needs no ITLB lookup: a line lies in one page, whose execute right was checked when the line loaded. code\_bounds is still checked per instruction (F7).
+  - On a redirect the line buffer is kept, and the target hits if its line matches the tag.
+  - On its slot’s fill it is overwritten from the fill.
+  - On a launch, a restore or an invalidate it is cleared.
+  - An instruction across a line end needs no straddle hold: the old line’s last chunk is already in the byte queue when the next line loads.
+- **Prefetch.** No next-line prefetch in v1 *prov.*; FA measures miss stalls first.
+
+### F3. ITLB (revised on AR 539 (9))
+
+- 8 entries *prov.*, within the schema’s 4 to 8, fully associative.
+  - Tag: {ASID 8, VPN VA\[47:16\] 32}.
+  - Entry: {PPN 32, execute 1} (FA to MA, FA-4).
+  - With valid and parity, 75 bits.
+  - CCV\_L\_W\_ITLB\_ENTRY is 64 (preliminary); TI is asked in FA-10.
+  - Under the cap an image spans at most 256 pages. FA sizes the ITLB from the kernels’ code footprints.
+- The ITLB is looked up in A1, and only on a line-buffer miss.
+- One walk is outstanding (MA, FA-4) on ccv\_fet\_miu\_itlb\_req. The slot that missed waits; others that hit go on. A walk takes about 30 cycles from the walker’s cache and about 110 from MLC (MA).
+- execute = 0 is F-FETCH at the instruction’s PC (F7); MA’s walker returns no fault of its own.
+- Replacement is round-robin *prov.* A parity error invalidates the entry and walks again.
+
+### F4. Divergence state and checkpoints (revised on AR 539 (3), (4))
+
+**Per slot, in flops:** 937 bits, 3,748 over four slots, plus the stream (F10):
+
+- lane PCs: 32 x CCV\_W\_LANE\_PC (23 under the cap), 736
+- the warp’s block: CCV\_W\_PC\_UPPER, 24
+- live 32, waiting 32, long 32, timed 32 (F8), stopped 32 (F5)
+- fairness: pointer 5 and counter 6
+- held-ahead 1
+- credit counter 5, signed
+
+**Per warp\_id, in flops:**
+
+- the fetch epoch, 3 bits (F6)
+- the parked bit, 1
+
+**Checkpoints.** 4 a slot, 16 in all, partitioned by slot (checkpoint\_id is per tier-1 slot, and ckpt\_free’s bit is tier1\_id x 4 + id), so no slot’s branches can take another slot’s (AR 545 (1)), in flops (AR 375’s baseline), restored bit for bit (AR 529 (1)).
+
+- A checkpoint holds the slot’s state as of the branch’s fetch, before its group advances: 911 bits a checkpoint, 14,576 in all.
+  - lane PCs 736, live 32, fairness 11, long 32, timed 32
+  - **stopped 32 and held-ahead 1** (AR 539 (4))
+  - the branch’s group mask 32, its ilen 2, and the relative bit 1 (F7)
+- Its waiting bits (16 x 32) are flops apart from it, because a SYU release clears them in every live checkpoint at once.
+- **Why not a register file.**
+  - In one cycle each of the four slots’ D can issue a branch (one a slot: the second instruction follows only a fet\_kind none). A ccv\_common\_rf\_1r1w takes one write a cycle.
+  - Per-slot register files (4 words) fall below MACRO-1’s 512 B minimum.
+  - A 911-bit word is over the 256-bit limit, so it would take four instances anyway.
+  - Flops restore a cycle sooner.
+  - Each checkpoint is written as one unit under one enable, so its clock gate is wide and idle most cycles.
+- A cheaper per-lane form, such as storing only what changed since the branch, is open: FA measures groups per warp at each branch first. That is a grilling question to AR.
+
+**A redirect for checkpoint c with taken\_mask t:**
+
+- lanes in c’s group and t go to target\_pc;
+- lanes in the group and not t go to the branch’s PC + bytes(ilen), or to the branch’s own PC under stay (a ret, AR-24 (b));
+- every other lane takes c’s PC.
+
+live, fairness, long, timed, stopped and held-ahead come from c; waiting comes from c’s flops, as releases have cleared them since. The epoch is the redirect’s fetch\_epoch (F6). c and every younger checkpoint free (A-58).
+
+A stopped bit set by a younger ret is lost with the wrong path, which is right because that ret was not on the path. One set by an older ret is kept, because its redirect is still to come.
+
+**Demotion, in order (AR 545 (3), (4); the REWIND rules on ccv\_ooe\_fet\_redirect):**
+
+1. On the demotion’s epoch notice, the slot’s stream stops. A and D empty. No credit is restored: A holds none, and what D issued leaves through U with the old epoch, and OOE walks or drops it (F14 (2), (3)).
+2. Each rewind beat sets its lanes’ PCs. A rewind\_held lane takes its PC less held\_long’s length.
+3. Once direction 0 of ccv\_rau\_fet\_mig has landed and the warp’s credits are full, FET moves every lane that waits on a nanowait or mwait back to its wait: the PC less 2 or 4, by its long bit. The restored lane then re-runs the wait, and CRU keeps the earlier deadline (AR 535). FET holds no deadline: a lane whose waiting bit ccv\_syu\_fet\_rel has already cleared is not moved back (F8, SYU’s release at FET; FI-5 (2)), and otherwise the re-run wait finds the fired deadline and is released at once (AR 545 (3), SA to confirm). A barrier waiter is left as it is, because RAU restores it only after SYU’s ready.
+4. FET clears the warp’s stopped, held-ahead, waiting, long and timed bits. A stopped lane is live and still behind its ret, so its rewind beat brings it back to the ret, which is fetched again. An exited lane leaves through live, which is in the payload, so nothing is lost.
+5. FET frees the slot’s four checkpoints. No ckpt\_free for the old warp may land after this (OA 689 confirms; FET asserts it, so no epoch field rides ckpt\_free).
+6. FET sends ccv\_fet\_pca\_mig’s beats, one a cycle as credits allow. The payload holds lane\_pcs, pc\_upper, fair\_ptr, fair\_cnt and live\_mask, 808 bits in four beats; the timed mask of FA-12 is withdrawn (FA-18).
+7. The slot then takes a launch, and its generation flips.
+
+### F5. Prediction, v1
+
+- jump (unguarded BRA, C\_BRA, CALL; TI-836): predicted taken at D. Target = PC + bytes(ilen) + 2 x offset in the lane-PC width; a carry out is F-FETCH at the target (F7). An unguarded jump cannot mispredict. A jump with an immediate target (BRA, C\_BRA, CALL) takes no checkpoint, and DEC sends it with sched\_attr.branch = 0, so OOE never resolves it (AR 543 (4); OA 688: OOE takes a jump as always taken, pc + 2 x imm, from its own ccv\_op\_attr decode, and CALL’s link is independent of it; TI makes the ops.json attribute, FA-15). A register target or a ret takes one. Nothing after a jump issues in its cycle, and the target reaches A the next cycle: a one-cycle bubble.
+- branch (guarded direct): predicted not-taken, uniform (A-42). The group goes on at the fall-through, on the wrong path if the prediction is wrong.
+- ret: pred\_taken 0, and the group’s lanes are marked *stopped*. They leave the pick until the redirect for that ret lands, so FET fetches nothing behind a ret; other groups go on.
+- exit: the group’s lanes leave the live mask (existing).
+- The stub predicts every branch not-taken, so each jump mispredicts there today. FA owes the S1 gain of F5 against the stub (CCV\_FET\_PERFECT bounds it).
+
+### F6. Redirect, epochs and the wrong path (revised on AR 539 (5))
+
+- **Epoch (A-70, A-74).** OOE alone advances a warp’s fetch epoch. FET keeps 3 bits per warp\_id (32 x 3 flops), which it:
+  - takes from each redirect’s fetch\_epoch and from each epoch notice (epoch\_only = 1, sent on a demotion or a kill);
+  - stamps on every instruction it fetches;
+  - never resets, at a launch or anywhere else.
+
+  An epoch notice changes only that flop: it restores nothing and frees nothing, because the demotion and kill paths do that.
+- **Timeline.** ccv\_ooe\_fet\_redirect lands at cycle t in a receiver flop (fixed latency, at most one a cycle, A-6, A-58).
+  - t+1: the 8-bit block compare on target\_pc (F7). Checkpoint c is read (a 4:1 mux of flops) and the new lane PCs are formed.
+  - t+1, the redirect pick: the lower of target\_pc and the fall-through, of whichever sides have lanes (one 23-bit compare). The registered min-PC tree is two cycles stale here, so the pick does not use it.
+  - t+2: the state is written; the stream starts at the picked PC (this cycle is P) and A reads the line buffer.
+  - t+3: D. t+4: U.
+
+  So the first corrected instruction leaves FET at the end of t+4 on a line-buffer hit, and at the end of t+6 on an I-cache hit *prov.* A ckpt\_free landing with the redirect applies after it (A-58).
+- **The wrong path.** FET fetches past a guarded branch on the not-taken path.
+  - At t+1 the redirect empties the slot’s queue and its A and D stages, and D does not issue at t+1. The instruction in U at t+1, issued at t under the old epoch, still leaves, and OOE drops it and returns its credit (F13). No counter is restored (F14 (2), (3)).
+  - What U has already sent carries the old epoch; OOE drops it and returns its credits (OA 677).
+
+### F7. Faults and bounds (IS-29 approved, AR 534; OA 681-682)
+
+- **Image block.** PC\[47:CCV\_W\_CODE\_IMAGE\] is loaded from start\_pc at launch. Every address FET will fetch stays in it, checked two ways:
+  - an 8-bit compare of a redirect address in the cycle after its receiver flop;
+  - the carry out of the 23-bit lane-PC adder at D, for FET’s own adds.
+
+  An address out of the block is F-FETCH at that address. OOE keeps no carry flag.
+- **code\_bounds.** Each issued instruction’s start page and end page (start + bytes(ilen) - 1) are checked against its two VPNs, an 8-bit page-index compare each under the cap. Out of bounds is F-FETCH at the instruction’s PC, a straddle included (AR 534 (2)).
+- **ITLB.** execute = 0 is F-FETCH.
+- **How a fault travels.** The fault rides the slot: fetch\_fault set, pc = VA\[31:0\], instr\[15:0\] = VA\[47:32\], zero above bit 47. On a wrapped relative target, FET corrects the window by one from the checkpoint’s relative bit (OA 682). The group fetches nothing after its fault. The host reads the full address from the fault’s address field, CCV\_W\_VA wide (AR 539 (9)).
+
+### F8. Waits (TI-40, TI-46, TI-836; AR 529 (3), AR 539 (8))
+
+- **bar\_wait.**
+  - A converged wait holds: the hold mark, held-ahead, r = 2.
+  - A diverged one parks (existing).
+- **timed\_wait (nanowait, mwait).**
+  - It always parks and never holds. It sets waiting and **timed** for the group’s lanes.
+  - It is released only by ccv\_syu\_fet\_rel. SYU answers a nanowait with rs = 0 at once. An mwait with rs = 0 waits up to CCV\_MWAIT\_BOUND, 65,536 cycles (AR 539 (8)).
+- **The timed bit** is per lane. It is in the slot’s state and in the checkpoints. It is not in the migration payload: at a demotion FET moves timed waiters back to their wait instead, and the payload stays 808 bits (F4, Demotion; AR 545 (3); FA-18 withdraws FA-12’s mask). RAU keys its restore on a per-warp timed-only bit (no lane waits at a barrier) on the idle mark at demotion, which FET computes as waiting & \~timed = 0 over the live lanes, at the wait that leaves every live lane waiting (WA 202-203; SA-13). Set, RAU restores on CRU’s lead or an mwake alone; clear, on SYU’s ready. FA-14 asks TI for the field. A timed wait carries the idle mark like any wait; OOE starts the demotion timer at its retire, with no rename hold (OA 689, FA-17 (1)).
+- **A guarded timed wait.** FET cannot see the guard, because predicates resolve in RCU, so it parks the whole group. SYU receives the retired wait with guard\_mask on ccv\_ooe\_syu\_bar, which already covers kinds 4 and 5 (OA 686), and releases the guard-false lanes at once; when the guard is false on every lane, that is the whole group. SA to confirm (FA-12).
+- **The long bit** gives the demotion rewind a wait’s length (existing).
+- **Direction 0’s credit wait** is bounded by CCV\_FET\_MIG\_WAIT\_BOUND, which belongs in params (FA-10 to TI).
+- **SYU’s release at FET (re:SA-8, FA).**
+  - *Several waits a warp.* Waiting is a bit per lane, so one warp may have diverged groups parked at different barrier ids, and at a barrier and a timed wait, at once. FET keeps no barrier id or wait kind beyond the timed bit (for the demotion rewind): those are SYU’s.
+  - *Every cycle, never refused.* FET takes one ccv\_syu\_fet\_rel a cycle with no backpressure. From its receiver flop it clears the named lanes’ waiting bits in the current state of the slot holding warp\_id and in every live checkpoint of that slot (a checkpoint older than the wait already has them clear).
+  - *No release before the park.* SYU answers only a retired wait, and FET set the waiting bit when it fetched that wait, so the park always precedes its release. A held (converged) wait is never parked and is answered on ccv\_syu\_ooe\_rel, not here. FET asserts that a release names only waiting lanes of a resident warp not in a demotion (the stub’s check, kernel.cpp class Fet).
+  - *During a demotion.* FET applies a release that lands before step 3 of the demotion (F4), so a timed lane SYU has answered is not rewound. One that lands after step 3, or after the warp has left, is dropped and binned (rel\_after\_demotion). Nothing is lost: no waiting state migrates (step 4 clears it), a barrier waiter’s PC is already past its wait and RAU restores it only on SYU’s ready (op 2 on ccv\_syu\_rau\_ready, SA-13), and SYU has already counted a lane it released. The only cost is a timed lane answered in that window: it is rewound and re-runs its wait once, a late wake the ISA allows (SA-3).
+  - *PF-44’s converged hold* is built in both hosts today: FET marks all\_waiting and fetches at most CCV\_P\_HELD\_AHEAD slots past it; OOE holds rename, reports the retired wait with held set on ccv\_ooe\_syu\_bar, and lifts the hold on ccv\_syu\_ooe\_rel. FI’s model keeps it from M0, so SYU sees held from its first model run.
+
+### F9. Invalidate (Q-60; TI-838, final by AR 529 (4))
+
+On ccv\_cru\_fet\_inval, with launch closed, FET:
+
+- flash-clears every I-cache valid bit (the tag RF’s valid column, rewritten over 32 cycles *prov.*, or kept in flops) and every ITLB entry;
+- clears the four line buffers and byte queues;
+- poisons every fill and walk outstanding, whose responses are dropped on landing.
+
+FET answers on ccv\_fet\_cru\_inval\_done, from a flop, once no fill or walk issued before the clear can install. Instructions already sent need not drain; nothing is squashed.
+
+**Kill (AR 480; AR 545 (6), (7)).** kill\_valid lands in a receiver flop at t.
+
+- kill\_valid lands at t and kill\_warp\_mask a cycle later, at t+1 (schema), and FET flops both before use. At t+1, on the kill\_valid flop alone, D issues nothing in any slot. At t+2, with the mask flopped, FET empties the killed warps’ streams (U suppressed for them), clears their parked bits, and flips the generation of each slot they held. Unkilled slots issue again at t+2. FET keeps a killed slot’s checkpoints until OOE’s epoch\_only notice for that warp lands, and clears them then (the Checkpoints contract: OA 436, AR 384, control stale-free). FA withdraws the earlier free at t+1 (F14 (1)).
+- The ack leaves from a flop the cycle after both the stream clear (t+2) and every killed warp’s epoch notice have happened, so it follows OOE’s notice as the Checkpoints contract requires. FET’s bound is CCV\_FET\_KILL\_ACK\_BOUND, which TI publishes (FA-19); it joins CCV\_RAU\_KILL\_LIMIT’s maximum as OOE’s does.
+- Fills and walks in flight finish after the ack. The generation bit keeps them out of any relaunched slot, so the ack never waits on a miss.
+
+**Slot reuse after an exit (AR 545 (7)).** A launch names the slot only after RAU has seen the exit retire. FET asserts CCV\_LAT\_FET\_SLOT\_SLACK’s promise, that the old warp’s last ckpt\_free and credit have landed. The fairness counter and pointer take the launch’s values, and the per-warp\_id epoch is untouched (A-70).
+
+### F10. Structures (no budget, FA-7)
+
+| Structure | Size | Form |
+| --- | --- | --- |
+| Divergence state | 4 x 937 | flops |
+| Stream: stream PC 23, group mask 32, merge PC 23, byte queue 48 B with head and count | 4 x about 470 | flops |
+| Epoch and parked bit, per warp\_id | 32 x 4 | flops |
+| Checkpoints | 16 x 911 | flops |
+| Checkpoint waiting bits | 16 x 32 | flops |
+| Line buffers | 4 x (1,024 + VA tag 17 + valid) | flops |
+| Fill receiver | 1,024 + PA tag + slot | flops |
+| I-cache data | 4 x 256 x 137 (4 KiB data each) | ccv\_common\_sram\_1rw |
+| I-cache tags | 32 x 152 | ccv\_common\_rf\_1r1w *prov.* |
+| Pseudo-LRU | 32 x 3 | flops |
+| ITLB | 8 x 75 | flops (CAM) |
+| Fill and walk tracking | 4 fills, 1 walk | flops |
+
+### F11. Where NGD bites
+
+- **Min-PC** over 32 lanes of 23 bits: about 40 NGD, registered over two stages (IS-17). The first stage takes the minimum of each 8 lanes, about 20 NGD. The second takes the last 4:1 and the argmin’s lane, about 20. The merge PC comes from the same tree, with the group’s lanes masked.
+- **The group mask:** 32 equality compares of 23 bits, about 7 NGD, then a fanout of 32 (an inverter tree).
+- **D:** the head’s 16:1 halfword select from the queue (about 5 NGD), two lengths (about 6) and the head advance (about 4): about 15 in all. The jump’s 23-bit target add runs beside the length logic, about 10 after the select. The issue gate is a few NGD of registered terms.
+- **A1:** the ITLB CAM (8 entries) and the tag RF’s read data meet in the tag compare and way select, about 14 NGD *prov.*
+- **A2:** the SRAM read alone, from flopped addresses to the rdata flop. That is under the style guide’s 18.1 NGD at 128 x 512, since these are 256-word arrays.
+- **A3:** the SECDED syndrome on the rdata flop, 15.4 NGD, flopped; the chunk is used speculatively beside it.
+
+### F12. What the cycle model counts
+
+**Per slot, each cycle, one stall reason, the first that holds:**
+
+1. kill or migration
+2. redirect bubble
+3. switch bubble
+4. taken-jump bubble
+5. no group (every live lane waiting, stopped or parked)
+6. held-ahead
+7. queue empty, by cause: I-cache port lost, I-cache read, I-cache miss with the fill outstanding, ITLB walk
+8. decode-queue credits
+9. link credits (DEC backpressure)
+10. checkpoint full
+11. fault stop
+
+**Per kernel:**
+
+- line-buffer hit rate; I-cache and ITLB miss rates
+- mispredicts by fet\_kind
+- instructions per issuing cycle
+- stream length between switches; merges; fairness overrides
+- **Restore to first instruction sent** (FET’s term of the restore path, AR 545 (5), not PF-57’s figure, which ends at a grid’s first launch): the last beat of ccv\_pca\_fet\_mig lands at t; the state is written at t+1; the restored counter is CCV\_FAIR\_N (ccv\_fet\_pca\_mig’s doc), so the first pick is lane r’s group and needs no tree, and P runs at t+2; the first instruction leaves at the end of t+7 on an I-cache hit *prov.*
+- **Launch to first fetch** (PF-57): ccv\_rau\_fet\_launch lands at t; P runs at t+1, since every lane is at start\_pc and needs no tree; A1 to A3 run at t+2 to t+4; D at t+5; the first instruction leaves at the end of t+6 on an I-cache hit *prov.*
+
+* miss-stall cycles in which another group of the slot’s warp could have issued: over 1% opens AR’s PF row for switch-on-miss (AR 543 (5))
+* the kernel’s cycles against ccv-sim’s, reported but not gated: over 1% on any kernel is a PF row (AR 543 (2))
+* I-cache port-lost cycles, with the two-bank knob on and off (AR 543 (7))
+
+### F13. Same-cycle rules, credits and the M0 bar (grilling round 4: FA-22, AR 549)
+
+**Same-cycle priority in a slot** (FA-22 (1), OA 692; the order is *prov.*, FA’s, until M0’s pairing tests confirm it): kill, then demotion, then redirect, then launch or restore, then fill return, then issue. A redirect in a kill’s cycle is dropped, since the kill bumps the epoch. After a demotion’s epoch notice OOE sends no redirect with the old epoch; the rewind beats, which carry the new epoch, do follow the notice. After a kill’s notice OOE sends nothing for the warp until it is relaunched (OA 692). FET asserts both.
+
+**Credits at a redirect** (AR 549 (2)). A pair issued in the cycle a redirect lands carries the old epoch. OOE drops every stale uop **and returns its credit** (OA 686); a drop that returned none would leak a decode-queue entry for good. FET restores no counter at a redirect. Its counters move only on issue and on OOE’s credit return, and DEC returns nothing.
+
+- **Credit conservation (assertion):** every warp’s counters are back at full whenever the warp is idle with nothing in flight. This is the same condition the demotion uses to send ccv\_fet\_pca\_mig (F4).
+
+**The M0 bar for FI** (AR 543, AR 549 (3)). Every item is gated, and every assertion and microtest has a negative control that must fail.
+
+1. Every kernel passes in both hosts, the SV-hosted top included, with the oracle’s per-lane checks and its coverage bins.
+2. Directed microtests check each stated latency exactly: taken jump 1, switch 2, line-buffer miss +2, redirect t+4 (line-buffer hit) and t+6 (I-cache hit), restore t+7, launch t+6, and the kill ack against CCV\_FET\_KILL\_ACK\_BOUND. Each reads its expected value from params, so a change to LAT or HOP moves it with no edit. Each runs in the SV-hosted top too.
+3. The assertions:
+   - the fairness bound (F2);
+   - credit conservation;
+   - no lane in two beats of one demotion;
+   - no ckpt\_free, and no old-epoch redirect, after a warp’s epoch notice, and nothing at all after a kill’s notice until relaunch;
+   - a stale-generation fill never loads a slot.
+4. Every pairing in the priority list that can share a cycle is hit by a directed test or a coverage bin: a kill with each of the others, a redirect with a launch, and a fill return with a relaunch under the generation bit.
+
+Reported, not gated: cycles against ccv-sim, and S1 against the stub. Over 1% opens a PF row.
+
+**Knobs and params** (AR 549 (4)).
+
+- Model-only knobs, set by environment: CCV\_FET\_PERFECT (no I-cache or ITLB miss, no port loss) and CCV\_FET\_ICACHE\_BANKS (1 or 2). Each defaults to the built design and stays out of every reported run but its own experiment. A knob that wins becomes a param through a PF row; it never stays a knob.
+- Params, TI’s: the I-cache’s size, ways and line; ITLB entries; checkpoints a slot (4); CCV\_FAIR\_N; the 48-byte byte queue.
+
+**Latency from MIU** (AR 549 (5)). FET assumes no fill or walk latency. The model takes whatever its MIU returns. Every reported figure names that MIU, the stub or MI’s model, and sizing is redone on MI’s model once it passes M0.
+
+**Sizing** (AR 549 (6)). There is no separate miss-rate target; the bar is the S1 bar (DA 114/115).
+
+- Reported for S1, cm32 and cm128, with misses per kilo-instruction and port-lost cycles beside it.
+- Run on the 74 oracle kernels, the GEMM sweep, S1 and both coremarks.
+- One synthetic stress kernel, with a loop body over 32 KiB, shows the miss path’s behaviour. It does not size anything. Daniel wants the core credible for general-purpose code, whose footprints the GPU kernels never reach.
+
+**Checkpoints** (AR 549 (7)). The full form, 16 × 911 = 14,576 bits in flops, stands for v1.
+
+- FA measures, from ccv-sim records, how many lanes change between a checkpoint and its restore. A delta form goes to a PF row only if it saves over half those flops at no latency cost.
+- FA also prices the same bits as an RF macro, once Daniel sets the flop-to-SRAM-bit ratio AR asked him for. Until then the flop form stands. Priced (AR 565: a flop is 3 register-file bits). Four per-slot register files do not fit MACRO-1: a slot’s 4 × 911 bits is 456 B, under the 512 B least, and the 256-bit width cap splits it four ways. The form that fits is one shared array of four ccv\_common\_rf\_1r1w instances, 16 words × 256 bits each, 512 B apiece, with 113 bits of padding a word: 16,384 register-file bits, against 14,576 flops, which are 43,728 at the ratio, about 37% of the flop form’s area. The read fits: the redirect’s checkpoint\_id, one redirect a cycle, addresses the file at t from its receiver flop, and the word is on rdata at t+1, where the flop form’s 4:1 mux delivers it, so no cycle is added if rdata’s path into the lane-PC write meets its NGD budget. The waiting bits stay in flops (SYU’s release clears them in every checkpoint at once). Access does not fit: the file has one write port, and each of the four slots may write a checkpoint at U in the same cycle, so arbitrating to one write a cycle stalls a losing branch at D. So the flop form stands for v1 until FA measures that stall on S1 with FI’s model (a model knob, one checkpoint write a cycle) against Daniel’s S1 bar. The register file goes to a PF row only if the loss is within the bar and rdata’s path meets the NGD rules.
+
+### F14. Cycle-model rules (FA’s gap check, FA-23)
+
+An independent read of this tab, as the model’s author would make it, found where a model would have to guess. FA settles the FET internals here. Items marked *FA-23* also touch another block and are in round 5 with AR, OA and TI. Where earlier text disagrees, this section wins.
+
+1. **Kill** (*FA-23 (1)*). kill\_valid lands at t and kill\_warp\_mask at t+1.
+   - t+1: on the kill\_valid flop, D issues in no slot.
+   - t+2: on the mask flop, the killed warps’ streams empty and U is suppressed for them. Their parked bits clear and their slots’ generations flip. Unkilled slots issue again.
+   - Checkpoints stay until OOE’s epoch\_only notice for the warp lands, as the Checkpoints contract (OA 436, AR 384) has it. A ckpt\_free that lands before the notice applies normally; it was sent earlier, and the channels are latency-matched.
+   - At the notice FET clears the slot’s checkpoints, and sets the warp’s decode-queue counter to full. No credit returns for the warp after its kill notice (OA 694 confirms), and FET asserts it.
+   - The ack is a flop, set the cycle after both the t+2 clear and the last killed warp’s notice. CCV\_FET\_KILL\_ACK\_BOUND becomes OOE’s notice bound + lat(ccv\_ooe\_fet\_redirect) + 1, replacing FA-19’s form (AR 553 (1)). OA 694 has asked TI to name the notice bound; TI publishes both.
+   - FET tells a kill’s notice from a demotion’s by its held kill mask: a notice for a warp in the mask is the kill’s.
+2. **Credits are deducted at D**, the issue cycle, into the counter flop, which D reads the next cycle. So D never sees a stale count. Nothing ahead of D holds credit, and everything D issued is sent: U is never squashed. No path restores a counter. Credits come back only on OOE’s return, and FET asserts conservation (F13).
+3. **Epoch.** fetch\_epoch is stamped at D from the warp’s epoch flop, which a redirect or a notice writes the cycle it lands (t). An instruction D issued at t carries the old epoch, leaves from U at t+1, and OOE drops it and returns its credit. D issues nothing at t+1. A wrong-path instruction can never carry the new epoch. (*FA-23 (2)*: OA 694 confirms the one stale instruction per redirect against its model, and AR 553 has no objection.)
+4. **Stages.** P is one cycle. Then A, a line-buffer read, takes one cycle, or A1 to A3 take three on an I-cache read. Then D, then U, which leaves from flops at its end.
+   - A switch: the trigger is evaluated at D in cycle d, from flops. P runs at d+1, and the new stream’s D at d+3 on a line-buffer hit, so 2 cycles issue nothing.
+   - A taken jump: D at d sends the target to A at d+1, and D at d+2 (1 bubble).
+   - Rates are counted from D to D.
+5. **Switch mechanics.**
+   - The min-PC tree is combinational over the lane-PC flops of cycle c and registered at the end of c. P at c+1 uses it, so it misses D’s update at c. Round 1’s rule (AR 543 (1)) handles a stale minimum.
+   - At P the old stream’s queue bytes and its in-flight A chunk are discarded, and the new stream starts empty.
+   - With no eligible group, P re-evaluates every cycle. A SYU release or a ret’s stop clearing lands at t and is flopped at the end of t. The tree reads it at t+1, and P runs at t+2.
+6. **Fairness against the redirect pick.** When the restored or running counter is at CCV\_FAIR\_N, the override wins: the pick is lane r’s group, whatever the redirect pick says. ccv-sim has no redirects, and its fairness pick there also precedes min-PC. The pointer rule is in F1 (r + 1; r is the first live, not-waiting, not-stopped lane at or after it).
+7. **Checkpoints.**
+   - A ckpt\_free landing at t clears its live bit at the end of t, so D can allocate that checkpoint at t+1. A redirect’s frees are written at the end of t+1.
+   - Allocation takes the lowest-indexed free checkpoint of the slot.
+   - taken\_order is a per-slot age matrix: 6 bits, one per pair of the 4 checkpoints, set on allocation. A redirect to c frees c and every checkpoint the matrix marks younger than c.
+8. **Miss path.**
+   - Hit or miss on the tags and the ITLB is known at the end of A1. ifill leaves from a flop at the end of A2. The fill-tracking entry records the slot, its generation and the line.
+   - A fill landing at t loads every slot whose pending line matches, all from the receiver flop at t+1.
+   - The victim is chosen when the fill lands. Pseudo-LRU updates on each A1 hit and on each fill.
+   - An ITLB miss drops the slot’s A1 request. When the walk lands at t the entry is written at t+1, and the slot asks again at A1 with priority (2), beside a redirected slot’s first request.
+   - The round-robin pointer moves to the slot after the one granted, and only on a grant.
+   - A1 never grants a read whose A2 would meet a fill’s write. A granted read is never cancelled.
+   - During a walk the other slots go on.
+9. **Byte queue.**
+   - A requests a chunk when the registered occupancy, plus 16 for each chunk in flight in A1 to A3, is at most 32. So the 48-byte queue never overflows.
+   - A taken jump discards, at D, the bytes after the jump and A’s in-flight chunks. A starts at the target’s aligned chunk with a head offset of target\[3:0\].
+   - **ECC timing.** The syndrome is computed in A3 from the rdata flop and registered with the data at the end of A3. D at the next cycle gates its issue on it. A nonzero syndrome blocks that issue and starts the replay (F2), so no instruction issues from a bad chunk. D’s issue condition gains one gate.
+
+### F15. Answers to FI’s first questions (FI-1 to FI-6; FA, 2026-12-17)
+
+F15 wins over older text, as F14 does.
+
+1. **Ports and widths today** (*FI-1 (1)*). The model builds to the schema and params as they stand, every width from params: today’s 31-bit lane PC, 16-bit upper, 64-bit pc and target\_pc, one 1,056-bit migration beat. The window check is the carry out of the lane-PC add plus a compare of target\_pc’s bits above the lane PC on a redirect, and code\_bounds per instruction (F7). A fault’s VA rides pc as it is. The 2^24 cap, the 32-bit pc and FA-8’s four beats arrive with TI’s schema as a width and beat-count change; nothing in the model may hard-code 23, 24, 31 or 16.
+2. **Sizes not yet in params** (*FI-1 (2)*). Model-local constants, marked provisional, with these values: I-cache 16 KiB, 4 ways, 128-byte lines, 32 sets; ITLB 8 entries; byte queue 48 B; CCV\_OOE\_KILL\_NOTICE\_BOUND 5, CCV\_FET\_KILL\_ACK\_BOUND 8 (TI-849). The kill-ack microtest reads the params once TI’s commit lands (FA-24). CCV\_OOE\_DRAIN\_BOUND has no value yet (FA-10): the migration-wait assertion waits for it, and its bin runs now.
+3. **The oracle check is per lane** (*FI-2 (a)*). FET is trace-driven in what it fetches, not in its order (Scope). The model checks each lane’s fetched and retired sequence against ccv-sim’s; it never compares pick order or the fairness counter. Fairness is held by F13’s bound assertion. If another block’s oracle check assumes ccv-sim’s group order, FI raises it as a row to that block’s owner, with FA in Needs.
+4. **The fairness pointer** (*FI-2 (b)*). F1 binds: the pointer moves to r + 1 mod 32. It picks the same r as ccv-sim’s next live lane after r, because the next pick searches from the pointer for the first live, not-waiting, not-stopped lane. Only fair\_ptr’s bits in the payload differ from ccv-sim’s, and nothing checks them against it.
+5. **Jumps before DEC and OOE are ready** (*FI-3*). OOE drops stale-epoch uops and returns their credits today (schema, ccv\_ooe\_fet\_decq\_credit), so wrong-path fetch needs nothing more. A jump with branch = 0 needs DEC’s fet\_kind and OOE’s always-taken jump (FA-15, OA 688). Until both are confirmed, the model predicts a jump taken and still takes a checkpoint, with pred\_taken 1: OOE resolves it taken, frees the checkpoint and never redirects. One model-local switch drops the checkpoint once OI and EI confirm; FI’s slice 1 does not wait. Settled by OA 702: OOE has no always-taken jump path (its branch attribute is uop class kBranch), so a jump’s checkpoint with pred\_taken 1 is the contract. The switch stays off, DEC sets branch = 1 for a jump, and the DEC stub keeps doing so. A branch = 0 jump comes back only through a PF row, if FA’s checkpoint measurement shows a gain.
+6. **The fault stop is the stopped bit** (*FI-6 (2)*). A faulting instruction sets stopped for its group’s lanes, which is in the state and the checkpoints, so a redirect to an older checkpoint undoes a wrong-path fault. At a demotion it clears with the rest (F4 step 4), and the rewind beat brings the lane back to the faulting instruction, which faults again.
+7. **A merge** (*FI-6 (3)*). D does not issue the instruction at the merge PC: it ends its issue before it. U widens the group mask at d+1, and D issues that instruction under the widened mask at d+2. A merge costs one cycle; it is binned.
+8. **The line buffer’s halves** (*FI-6 (4)*). The line buffer has a valid bit per half. On an I-cache hit the half holding the chunk is valid from A3+1 and the other half from A4+1. A chunk request into a half still loading waits for it: no second port request. A redirect, launch, restore, invalidate or fill clears or overwrites both halves as before.
+9. **Kill notices** (*FI-6 (1)*). OOE sends an epoch\_only notice for each killed warp that holds an OOE slot, a warp mid-demotion included, and none for a parked warp (OOE’s model; OA to confirm as the contract, FA-26). FET’s ack waits, per killed warp holding a FET slot at t+2, for its notice, or for no live checkpoint and a full counter, whichever comes first. A notice for a warp FET no longer holds is ignored. A second kill before the ack ORs its mask into the held mask, restarts the bound from its kill\_valid, and the one ack carries the newest kill\_epoch. A migration message for a killed warp landing at t or t+1 is applied as usual, and t+2’s clear removes it; from t+2 until the ack FET drops any message for a warp in the held mask.
+10. **Barrier waiters at a demotion** (*FI-5 (1)*). F4 binds over the older barrier-waits contract: the waiter keeps its PC past the wait, step 4 clears its waiting bit, and RAU restores it only on SYU’s ready. A ccv\_syu\_fet\_rel for the warp after it has left is the stray release F8 drops.
+11. **Credits** (*FI-5 (3)*). The counter moves only on issue (deduct at D) and OOE’s returns. It is set at launch, at a direction-1 restore, and to full at a kill’s notice. The TI-46 sentence that FET restores a redirect’s discarded credits is withdrawn.
+12. **Parameter names** (*TI-854 (b)*). FI’s model-local constants take these names now, so TI’s params are a rename. All are provisional, pending FA’s sizing (I-cache, ITLB and predictor against the S1 bar):
+    - CCV\_FET\_ICACHE\_SETS 32 and CCV\_FET\_ICACHE\_WAYS 4, as CCV\_DCU\_SETS and CCV\_DCU\_WAYS are; the line is CCV\_P\_LINE\_BYTES (128), which must equal the MLC fill’s data width over 8. The 16 KiB is derived, never a param of its own: sets × ways × line.
+    - CCV\_FET\_ITLB\_ENTRIES 8, required between 4 and 8 (F3).
+    - CCV\_FET\_CHUNK\_BYTES 16 and CCV\_FET\_BYTEQ\_BYTES 48, with BYTEQ\_BYTES a multiple of CHUNK\_BYTES and at least 3 × CHUNK\_BYTES. A requests a chunk when the registered occupancy is BYTEQ\_BYTES − CHUNK\_BYTES or less (F1).
+    - CCV\_L\_W\_ITLB\_ENTRY stays as it is: it is the refill channel’s width, MA’s, decided with the page-table format. F3’s 75 bits are FET’s stored entry (tag, PPN, execute, valid and parity), internal to FET and not a param. FA asks no change to it.
+13. **Wrong-path fetch in the skeleton; an interim mode** (*FI-7 (2)*; corrects (5)). (5)’s “wrong-path fetch needs nothing more” is withdrawn. OOE’s epoch drop covers only uops that land after the redirect. A wrong-path uop sent before it carries the current epoch, renames, and may execute, and the stubs look each uop up by its oracle identity. So wrong-path fetch needs the stubs’ wrong-path identity class first (docs/coverage.md item 1; TI’s, FI-7 (1)). Until that lands, FA approves FI’s interim mode:
+    - **What it does.** D issues nothing past an unresolved guarded branch of its stream until that branch’s ckpt\_free or redirect lands. A jump, which never mispredicts (OA 702), does not hold. The decision reads only FET’s state (the checkpoint’s live bit), never the oracle, so the swap boundary holds.
+    - **Where.** A model-local switch, on by default only for kernel runs under CCV\_FET\_IMPL=model. FET’s core implements F6 as written, and the wrong-path microtests run at FET’s ports with the mode off.
+    - **Its marks.** The model asserts, with the mode on, that no instruction issues past an unresolved guarded branch of its stream, with a negative control that issues one. A bin counts the cycles it holds. Every reported figure names the mode, and FA’s S1 measurements (jump prediction, checkpoint deltas, the checkpoint write stall) wait until it is off.
+    - **Its end.** The kernels may show the model’s correctness with the mode on. The model becomes the default in either host only once (1) lands and the kernels pass with the mode off. The mode is then deleted.
+14. **Slice 1’s readings** (*FI-8*). (a), (c) and (d) are confirmed as FI read them. (b) is corrected for credits, (e) is corrected, and (f) is redirected.
+    - **(a) Issue gate.** Term (1) is the cover rule, not “positive”: D issues n slots only if n ≤ credits. An instruction over CCV\_DECQ\_WARP\_MAX issues only when credits are full. A held-ahead warp issues at most r slots past its wait and never borrows. This is the Decode-queue credits text; F1’s table is reworded to match.
+    - **(b) Credit returns are counted in the cycle they land; ckpt\_free is not.**
+      - A ccv\_ooe\_fet\_decq\_credit landing at t is counted by D at t. D’s cover test reads counter + credit\_count, both from flops, so the term stays registered. The 5-bit add runs beside length and predecode, which are deeper, so it is off D’s critical path. The released bit lifts held-ahead at t the same way.
+      - So an instruction the return covers issues at t, and U sends it at t+1. This is what the stub does (“FET adds the return before it picks”). The share of 7 was set as the smallest that clears TI’s out-of-order floors on that loop, so a cycle more would put a lone warp at risk.
+      - The counter itself is written at the end of t (return minus deduction).
+      - ckpt\_free stays as item 7 of F14 says: its live bit clears at the end of t, and D can allocate that checkpoint from t+1. Four checkpoints rarely bind, and the free’s per-slot decode is not worth a bypass.
+    - **(c) ITLB refill.** Confirmed. A walk landing at t writes the entry at t+1. A1 reads it from t+2, and the waiting slot’s retry is granted from t+2 at priority (2).
+    - **(d) A fill write against A3’s other-half read.**
+      - A fill’s two write cycles (t+1 and t+2 after it lands at t) always take the SRAM. The receiver flop is one deep, so a fill never waits.
+      - A1 is not granted where its A2 read would meet a fill write. With the fill in the receiver flop at t, no A1 is granted at t or t+1.
+      - Only A3’s other-half read can meet a write it did not see: an A1 granted at t−1 reaches A3 at t+1. That read is dropped. The chunk’s own half is already in hand. The other half’s valid bit stays clear, and a later chunk in it misses the line buffer and asks the port again as an ordinary I-cache read. Bin it as **lb\_half\_lost**.
+      - FA prefers this to the two alternatives. Holding A1 for two free cycles costs every read for a rare event. A retry adds a request path for the same rare event. If lb\_half\_lost exceeds 1% of I-cache reads on any kernel, report it.
+    - **(e) chwidth.multi with an empty register mask counts 1 slot, not 0.**
+      - The ISA does not forbid an empty mask. The compiler never emits one: CCVInsertChwidth merges only runs of 2 or more.
+      - ccv-sim gives it two behaviours, and both need a uop:
+        - in a diverged warp it raises F-WIDTH, with no width test (Interp.cpp, O-81);
+        - in a converged warp it retires, changing no width.
+      - So FET predecodes max(popcount, 1). TI’s slotsOf already does this for every kSlotsMaskPop row: an empty mask counts 1, which covers ld.pred and st.pred too.
+      - DEC cracks it into one sibling that names no register and carries the converged mark (DEC D12 (13)). It is not a decode fault.
+    - **(f) FET’s predecode reads the generated table; FET owns no ISA field decode.**
+      - FET’s own logic is the length from bits \[1:0\] of each halfword, and the bounds checks and target add.
+      - Opcode, fet\_kind, slots and the mask operand come from TI’s generated encoding table, the one DEC and the RTL use (DEC D12 (1); TI-855). That is encOfWord and encField over kOpEnc in the skeleton, and ccv\_op\_attr in RTL.
+      - So ops.json’s slots and fet\_kind columns are FET’s source, through gen-ops, not a reference to check against. One table cannot drift from itself; DEC’s assertion that its crack equals FET’s count stays as the control.
+      - sim/fet/fet\_predecode.cpp is an interim until TI’s table reaches FI’s branch: it is on gate-scratch/TI-sfu2 now, and FA-24 asks TI to push it. Keep the wrapper’s check against the oracle’s opcode row until then. Once the table lands, replace the hand decode with the table’s lookup, and keep the check as a test of the table.
+15. **A second interim mode: wrong path limited to the rows the stubs carry** (*FI-9 (1)*). This narrows (13) and is approved. FA’s S1 figures should not wait for TI’s wrong-path stage 4, and this mode is much closer to a real FET than (13)’s hold.
+    - **What it does.** It is (13) with the hold narrowed to rows.
+      - While the slot holds a live checkpoint of an unresolved guarded branch older than D’s head, D issues the head only if its row is one TI’s wrongPathRow admits. Today those are the ALU and immediate-move rows.
+      - Any other row holds at D until every such checkpoint has freed or redirected.
+      - A jump’s checkpoint does not count, since a jump never mispredicts (OA 702), as in (13).
+    - **Swap boundary.** The decision reads only FET’s state (the live and guarded bits) and the row’s class from the generated table, never the oracle. So the model also holds correct-path rows behind an unresolved branch. That is the mode’s cost, and it is why the mode carries a name.
+    - **I-cache misses on the speculative path** go to MLC as usual. If the MLC stub cannot serve an address, report it in a row; do not add a hold for it.
+    - **Controls.**
+      - An assertion that D never issues a refused row past a live older guarded checkpoint. Its --break control issues one, and the downstream stubs must then fail.
+      - A bin, wp\_row\_hold, counting cycles held.
+    - **Its name on every figure.** FA’s S1 measurements (jump prediction, the checkpoint-write stall, sizing) run in this mode and say so.
+      - FA also reports S1 under (13) beside it, so the distortion’s trend shows.
+      - The figures are re-run when stage 4 admits every row. The mode is retired then, with (13).
+    - **Words past a faulting instruction** are TI’s (2). FET cannot know an execute fault in advance. If those words get the wrong-path class, this mode needs nothing more for them.
+16. **Past a fault, the DEC stub ends the wrong path, not FET** (*FI-10*; TI-863 (4)). FI is right. Nothing in FET’s state marks an execute fault ahead of D, so a FET hold there would be the oracle deciding FET’s timing. FET stays as (15) says. Option (a) is adopted, as a stub rule for TI until stage 4:
+    - **The drop.** The first wrong-class word whose row wrongPathRow refuses ends that warp’s wrong path at the DEC stub.
+      - The stub drops that word and every later word of the warp until its epoch changes, by the fault’s kill or a redirect.
+      - It returns each dropped word’s ccv\_fet\_dec\_instr credit as it lands, and bins each one as **wrong\_path\_dropped**.
+      - Dropping the rest, not only the refused word, keeps the warp’s uop stream gap-free behind the drop.
+    - **FET’s credits.** The dropped uops never reach OOE, so their decode-queue credits do not come back. The warp’s counter stays down until the kill’s notice sets it to full ((11), FI-5 (3)). The warp is dead by then, so this costs nothing.
+      - FET’s credit-conservation check (F13) must accept that. It holds at the kill’s notice, as for any killed warp.
+      - If the check fires before the notice, report it. Do not loosen it.
+    - **Controls.**
+      - The stub asserts that it drops only wrong-class words.
+      - A --break control that drops a correct-path word must fail.
+    - **Figures.** The 8 fault kernels (addrhigh, addrneg, predkill, roconst, rolaunch, rolimit, rokill, rokilllane) run with a short downstream stream after their fault, and say so. None is an S1 figure.
+    - **When it retires.** The rule goes when stage 4 admits every row, with (13) and (15).
+    - **(c) for FET’s own faults.** FET does stop where it can see the fault: an F-FETCH from its own bounds check (F7) ends the slot’s fetch there. That covers only FET-detected faults, not execute faults.
+17. **TI-864 replaces (16), and (15) becomes a comparison mode.** TI’s DEC stub takes a wrong-class word whose row wrongPathRow refuses as one F-ILLEGAL fault uop, the same form DEC D12 (10) gives an unknown wrong-path word.
+    - The uop flows to OOE like any other, so the warp’s stream has no gap and every credit comes back as usual.
+    - It never retires. A squash ends it behind a mispredict, and the kill ends it past a fault, since an older instruction always resolves first.
+    - So FET needs no stop, past a fault or past a mispredict. (16)’s drop is withdrawn, and with it the credit wait to the kill’s notice.
+    - **FET fetches the wrong path freely.** CCV\_FET\_HOLD=rows ((15)) stays as an optional mode for comparison only. It is no longer the default for FA’s figures.
+    - **FA’s S1 figures** (jump prediction, the checkpoint-write stall, sizing) run with free wrong-path fetch under TI-864’s conversion, and are named **wp-fault**. What that misses:
+      - a refused wrong-path row does no work downstream: no memory request and no execute latency;
+      - FET’s own wrong-path traffic (I-cache, ITLB, fills) is real.
+      - The figures are re-run when stage 4 admits every row.
+    - **Controls.** FI keeps (13)’s and (15)’s assertions under their modes. The stub’s conversion carries TI’s bin and control.
+18. **The one DEC-stub rule is (17)’s conversion** (*FI-12*; TI-865 crossed with (17)). TI-865 built (16)’s drop (02334a711) before (17) withdrew it, and it shows why the drop is the worse rule:
+    - Past a mispredict, a drop loses its decode-queue credits, since a redirect does not refill FET’s counter. So the hold would have to stay on mispredict paths.
+    - The conversion has no such limit. Every word goes downstream as a uop, so every credit comes back, past a fault and past a mispredict alike.
+    - TI already built and ran it in TI-864 (1): 23f4cc050, bin wrong\_path\_refused, with lnorm1, transp4, ropediv, pmovdiv and div clean.
+    - **So the rule is TI-864 (1)’s conversion, and TI restores it in place of 02334a711’s drop.** TI’s equivalent of dec-drop-correct is a control that converts a correct-path word, which must fail.
+    - TI’s FET-stub break wp-past-fault stays. It is how the fault kernels exercise fetch past a fault.
+    - **FI’s model:** the default is CCV\_FET\_HOLD=0 once ti-fa24 lands, with no hold on mispredict paths. CCV\_FET\_HOLD=rows stays as a comparison mode only.
+
+**Contracts set before the block's session**: the demotion rewind (AR, 2026-10-21; register TI-24 (3), OA's choice at its rev 150).
+
+- **Why.** On a demotion FET's PC groups have run ahead of retirement. OOE's epoch notice changes no PC (A-74), so the groups FET would migrate are not the warp's architectural divergence state.
+- **The order.** The demotion's stall drains the links first (`CCV_DRAIN_WAIT`). That does not empty DEC, which holds a uop under credit backpressure for as long as rename stalls (OA 455), so the rewind rests on conservation instead (AR 395): OOE's walk covers every uop FET sent the warp, and one that reaches OOE after the walk began is walked on arrival, then dropped with its credit; each walked uop's credit lands at FET no earlier than its beat. OOE sends rewind beats, at most one per ROB or decode-queue entry with new lanes (AR 393, OA 451, OI-186). Each beat is a lane mask and a PC: walking from the ROB head and then into the decode queue, the first entry that covers a lane names it, at that entry's PC. No lane is in two beats of one demotion, and FET asserts it. Two beats may name one PC (two groups a squashed branch split, both in flight there); FET writes each beat's PC into its lanes, so the lane-PC vector is the one a merged beat would give, and min-PC merges the groups. The beats stream, one a cycle at most, and FET applies each the cycle it lands. The last has landed when ccv\_rau\_fet\_mig has arrived and the warp's credit count is back to full (sent less returned is zero), so FET sends ccv\_fet\_pca\_mig, and decides anything for a lane named in no beat, only then, never on a beat (AR 395, amending AR 393). The beats go on the demotion's epoch notice, extended, or on a channel of their own (TI's choice).
+- **What FET does.** For each beat, FET sets the PC of the lanes in its mask. A lane in no beat keeps FET's PC, which is exact because the drain left nothing of that lane in flight. Groups now at the same PC merge by FET's min-PC reconvergence, which undoes a split made by a squashed branch.
+- **Then FET migrates** the rewound groups on `ccv_fet_pca_mig` as before. PCA and the restore are unchanged.
+- **Restore, reuse and kill (AR 480, on WA-21 (13) to (21)).** A restore's fetch starts when ccv\_pca\_fet\_mig lands. FET takes it in that cycle, waiting on nothing, during a kill too, so its credit returns at the fixed turnaround and is never withheld, which FET asserts (AR 489). OOE holds the warp's rename until RAU's activate. RAU sends ccv\_rau\_fet\_mig and ccv\_rau\_pca\_mig in one cycle. params/links.json requires lat(rau\_fet\_mig) <= lat(rau\_pca\_mig) + PCA's turn + lat(pca\_fet\_mig), so the slot is named before the PCs land. A tier-1 slot that an exit frees may take a launch at once: CCV\_LAT\_FET\_SLOT\_SLACK >= 0, a params require with a gen-params mutation, says the old warp's last ooe\_fet\_ckpt\_free and decode-queue credit land before the new launch. FET takes ccv\_rau\_fet\_launch and ccv\_rau\_fet\_mig on landing, during a kill too, and orders a launch that lands with kill\_valid before the kill, so its ack waits for OOE's epoch notice for that warp. FET drops every migration message for a warp in the held kill mask, even after its own ack, a mask landing with kill\_valid applying to a message that lands in the same cycle. FET keeps a parked bit per warp context (32 flops): set when it takes a direction-0 ccv\_rau\_fet\_mig, cleared when it takes a direction-1 one, or when a kill mask names the warp. A direction-1 command for a warp without the bit, RAU's forced one for a killed warp included, returns its credit and does nothing, whenever it lands, before or after FET's ack and across a relaunch: no slot named, no fetch. A ccv\_pca\_fet\_mig for a warp with no direction-1 command taken and pending is dropped likewise, its credit returned on landing. Both directions share ccv\_rau\_fet\_mig, in order, so a stale direction-1 always lands before the warp's next direction-0, and the bit cannot take it as that demotion's restore (AR 492, AR 493). FET sends no ccv\_fet\_pca\_mig for such a warp, and its ack waits on none of them. FET sends exactly one ccv\_fet\_pca\_mig per direction-0 ccv\_rau\_fet\_mig, none for a warp whose kill mask lands first, and never one without that command. FET asserts both, the one-per-demotion and the credit taken on landing (AR 490, for PCA's formal assumes). FET drops a stray SYU release for lanes that are not waiting. Direction 0's wait for the warp's credits is bounded by OOE freeing one decode-queue entry for DEC's held uop: CCV\_FET\_MIG\_WAIT\_BOUND = CCV\_OOE\_DRAIN\_BOUND + 2 x CCV\_LAT\_HOP, an assertion bound, with WI's bin of waits over 64 cycles as the performance watch (AR 484 (2); OA confirms the term). DEC never drops a demoting warp's uop: it may carry the only beat for its lanes. The migration channels carry 212-bit beats, one credit each, in fixed order 0 up, each with warp\_id and a beat index, checked, not used to steer (FA-8, WA rev 199): ceil(payload / 212) beats, five at today’s 1,056 bits and four at 808 under the code-image cap (FA rev 30, TI to derive the count). This replaces the one-beat form; the old option was priced against Q-42's floorplan (AR 529 (2)). Parked PCs carry no ECC in v1 (PF-48): a flip goes unseen or ends as F-FETCH. code\_bounds is checked per issued instruction in its two-VPN form, and the FET stub gains that check in TI's task 118.
+- **A replayable fault** (IS-4) uses the same beats, so one mechanism serves both.
+
+**Forward progress between diverged lanes** (Daniel, 2026-10-21; DA's response IS-17, priced in AR's response IS-17). A contract on FET:
+
+- **The guarantee.** Every diverged group of a warp that is not waiting on a barrier or a sleep eventually issues, as in CUDA since Volta. A kernel whose lanes spin on each other, a lock and its holder or a producer and its consumer, must not hang.
+- **The divergence state: per-lane PCs.** Every PC of a warp lies in one aligned 2^32 window (ISA §3 Format E, F-FETCH), and bit 0 is always 0. So FET holds 32 lanes × 31 bits plus the shared upper bits: 1,008 bits a warp, against the 384 of four groups. Groups are the lanes with equal PCs, derived by comparison. A divergent branch never waits for a free group. This replaces `CCV_L_PC_GROUPS` and the reconvergence stack in `CCV_L_W_PRED_STATE`, which min-PC over per-lane PCs does not need.
+- **The fairness rule.** A counter counts the warp's picks since the group holding lane r last issued. It resets whenever a pick includes lane r, and when it reaches N (CCV\_FAIR\_N = 48), the next pick goes to lane r's group. After lane r's group issues, by either path, r advances to the next live lane that is not waiting. So every eligible lane issues within 32 × N picks, and no override fires while lane r's group keeps issuing (register IS-17: AR's rev 121, CP's measurement at rev 65). The pointer (5 bits) and the counter (6 bits), with lane r's bit of the picked mask as the reset, migrate with the PCs, so a swap does not reset them.
+- **Min-PC is a heuristic.** It chooses for reconvergence between fair picks, and it may be a cycle stale. The exact minimum over 32 low PCs, about 45 NGD, is registered over two stages.
+- **Migration.** `ccv_fet_pca_mig` and `ccv_pca_fet_mig` carry the 1,008 bits, the pointer and the counter. The rewind beats below set the PCs of the lanes in each beat's mask, unchanged.
+
+**Live lanes and the fairness state at a squash (AR, 2026-10-22; register TI-27).** Three pieces of divergence state are restored together: the PCs, the live mask, and the fairness pointer and counter.
+
+- The live mask is 32 bits a warp. Launch loads it from ccv\_rau\_fet\_launch's live\_mask, RAU's lanes \[0, n), and a restore loads it from ccv\_pca\_fet\_mig. Fetching an exit clears its group's lanes. Every lane a rewind beat names is live.
+- A mispredict restores the PCs, the live mask, and (pointer, counter) from the branch's checkpoint, since it squashes the warp's whole suffix of the ROB. That is 43 bits a checkpoint beyond the PCs, 688 flops over 16 checkpoints. So wrong-path picks are never counted, which O-60 needs: a squashed pick that included lane r would otherwise reset the counter without r's group having issued.
+- A demotion: after the beats the live mask is exact, and FET migrates it with the PCs. FET keeps the pointer, moving it to the next live lane if its lane is not live. It sets the counter to N before migrating, so lane r's group takes the first pick after the restore. The state at the retirement boundary is not kept; that would cost 1,551 flops of per-entry state in OOE. So the pick order after a diverged warp's demotion differs from ccv-sim's, and checks there are per lane.
+- The final exit (OA's choice at its rev 170). FET marks the exit whose fetch clears the warp's last live lanes, one bit a slot on ccv\_fet\_dec\_instr, which DEC passes on ccv\_dec\_ooe\_uop: 8 + 6 = 14 wires. OOE holds no live mask, and the warp is done when the marked uop retires. This is exact because exit is never predicated (ISA v1.9 §1, Format K), and because a squash takes back every younger fetch with the mark. FET and OI's model assert that when a marked exit retires, every lane of the warp has retired an exit.
+- Open, FA's: with per-lane PCs a checkpoint holding every lane's PC is 1,008 bits, and 16,128 flops over 16 checkpoints, which is unpriced. AR 375 does not bind the per-lane form (AR 529): FA’s first pricing is F4 under Internals.
+
+**Barrier waits, proposed (AR, 2026-10-23; register TI-40: OA's rev 195 as amended at AR's rev 160; DA to decide).** Under OOE's whole-warp rename hold, a diverged warp deadlocks at a barrier: the group that has not arrived sits behind the waiting group in the warp's one stream. So the wait moves to FET, per lane.
+
+- Park at fetch. FET predecodes bar.wait and bar.wait.phase, whose barrier id is an immediate. Fetching one sets a waiting bit for each lane of the group and advances their PCs as usual. Waiting lanes leave the pick. The fairness rule already skips them.
+- Release only by the answer. A lane's waiting bit clears only on ccv\_syu\_fet\_rel {warp\_id, lane\_mask}, SYU's answer to that lane's own retired wait. FET clears it in the current state and in every live checkpoint of the slot.
+- Speculation. Each checkpoint holds the 32 waiting bits, so a mispredict undoes a wrong-path wait. A squashed wait never reaches SYU.
+- Demotion (superseded for barrier waiters by F4, Demotion, in order, step 3: a barrier waiter keeps its PC past the wait and RAU restores it only after SYU’s ready; FI-5 (1)). After OOE's rewind beats (AR's rev 164), three cases. A waiting lane named in no beat has a retired wait and nothing younger, so FET sets its PC back by its wait's length, using a long bit per lane (2 or 4 bytes). A lane named in a beat takes the beat's PC, because its wait is unretired and the beat names the wait itself. A lane in a beat that OOE flags held, a converged warp held at rename, takes the beat's PC less the held wait's length. If that beat also carries own\_pc, OOE has no unretired uop of the warp to take a PC from, so FET sets those lanes to its own PC less the held wait's length and ignores target\_pc. This is exact: after the drain FET has fetched nothing past the wait, and FET asserts that the lanes form one group (AR's rev 176, OA's rev 226). FET clears the waiting bits in every case. No waiting state migrates. The restored lanes fetch the wait again, and it asks again. The invariant below, that a lane's PC moves only by a fetch or a rewind, still holds, because this is a rewind by the wait's length. The rewind leaves a waiting lane one wait behind the retirement boundary, which is exact, since a wait has no side effect.
+- The idle mark. FET marks the instruction whose fetch leaves every live lane waiting: a wait, or an exit by the last group that is not waiting. It is a second bit beside the final exit's on ccv\_fet\_dec\_instr, 14 wires through DEC. OOE times barrier demotion from it, and only from a marked wait or exit. The same bit marks a converged chwidth (O-81), which must not start the timer (TI's rev 187, AR's rev 186).
+- Cost: 2 bits a lane over 4 slots, 256 flops, and 32 bits a checkpoint, 512: 768 flops. A release refills fetch, decode and rename, about 10 cycles a barrier against the old hold (PF-44).
+
+**Decided, with the converged hold (Daniel, 2026-10-23; DA tab rev 71; AR's rev 163).** The list above is adopted, with one variant. A wait whose group is every live lane of the warp, with no lane waiting, is converged. FET does not park it. FET marks it hold and fetches on past it, and OOE holds rename after it until SYU's answer, as before. On a wait, ccv\_fet\_dec\_instr's two mark bits mean hold and idle. On an exit they mean final and idle. A diverged wait parks as above. This is PF-44, adopted.
+
+**Decode-queue credits, adopted (Daniel, 2026-10-26; DA tab rev 96; TI-46; AR's revs 229-235, OA's revs 262-268), with r = 2.** The decided text above said FET fetches on past a converged wait, and dropped PF-44's bound, "up to the warp's decode-queue share". Without it a held warp's uops fill its share and are refused, and a refused uop at a ccv\_dec\_ooe\_uop slot's head blocks every other warp behind it (TI-46). Under (b) the bound is flow control:
+
+- **Counters.** FET holds a credit counter per tier-1 slot, in decode-queue slots, reset to CCV\_DECQ\_WARP\_MAX at launch and at a restore's ccv\_rau\_fet\_mig (direction 1) (AR 480 (14)). OOE returns {warp, count} as a warp's slots leave the decode queue at rename, and again for slots a flush or rewind drops (OA's rev 262). FET adds the return before it picks.
+- **Exact counts, not a worst case.** A worst case cannot work: chwidth.multi cracks into one uop per register it names, up to 16, so two in one fetch would be 32 slots against a decode queue of 15. FET predecodes each fetched instruction's slot count: chwidth.multi's register-mask popcount, ld.pred or st.pred's predicate-mask popcount (at most 4), 2 for an atomic (OI-80 (d)), and 1 otherwise. (Withdrawn, F14 (2) and FI-5 (3): no path restores a counter. A redirect's discarded fetches either never issued, so never deducted, or left U under the old epoch and come back as OOE’s returns.) DEC asserts its crack equals FET's count, which is the control against the two tables drifting.
+- **Pick gate.** FET picks a warp only if its credits cover the slots of what it would fetch this cycle. If two instructions do not fit, it fetches one. It deducts at D, the cycle it issues (F14 (2)). So ccv\_dec\_ooe\_uop never carries a uop OOE would refuse, which OA asserts (rule (1)).
+- **Oversize instructions and held warps (OA's revs 263, 265):** one instruction must never need more than CCV\_DECQ\_WARP\_MAX slots, or its warp can never be picked. chwidth.multi naming more registers than the share breaks that. Ruled by OA (rev 263): chwidth.multi stays one sibling per register, since each widening is a lane op that writes its register (O-38's clear). Instead an oversize instruction borrows. FET may pick an instruction whose slot count exceeds CCV\_DECQ\_WARP\_MAX only when its warp's credits are full, with nothing of that warp in the decode queue. The counter then goes negative, by at most 16 − 7 = 9 at a share of 7, and the warp is not picked again until the returns bring it back above its next count. Each counter is 5 bits, signed. TI's negative control picks an oversize instruction from partial credits, and must fail. Per-warp credits alone are not enough (AR's rev 232): four warps' credits sum to 28 at a share of 7 against CCV\_P\_DECQ = 13, so held warps could fill the shared queue and the late warp's arrive would meet it full. So the held-ahead limit, ruled by OA (rev 265). FET sets a warp's held-ahead bit when it fetches a converged wait that it marks for OOE's hold. While the bit is set, the warp fetches at most r slots past the wait, counted in slots, and may not borrow. The bit clears on the released bit OOE sets on the warp's credit return in the cycle SYU's answer arrives. It also clears on a rewind beat that squashes the wait or demotes the warp, with the squashed slots returned as credits in the same cycle (on a demotion's first beat; later beats of that demotion find the bit clear and no slot left, so nothing is returned twice, AR 393); otherwise a demoted warp would stay held-ahead forever. The wait and everything older rename before the hold, so three held warps hold at most 3r slots, and liveness needs only that they cannot fill the queue: params requires CCV\_P\_DECQ > (warps − 1) × r (OA's rev 271), since the working warp needs one free slot and unheld warps clear a full queue on their own renames. The share is a performance term, not a liveness one. r = 2, adopted with (b): best or tied on all four barrier kernels (TI's rev 238), and 13 > 3 × 2. The share (CCV\_P\_DECQ\_WARP\_MAX, FET's credits) must cover the credit loop, slots in flight from FET to rename included. 6 does not, and drops a lone warp below the gate's out-of-order floors (TI's rev 240). It is 7 at CCV\_P\_DECQ = 13 (TI's rev 242, under OA's rev 274 rule). Every share from 7 to 10 passes the floors, with S1 within +0.05% of no credits (TI's rev 241). But TI-21's even-stall sweep grows with the share, as a stalled warp holds more of the queue: 901 cycles at 7, 921 at 8, 967 at 10. So 7, the smallest share that clears the floors, is also the largest within 0.5% on the sweep. Against 10 it costs S1 0.02% and mlp 3.3%, on the same hardware. The queue stayed at 13 then, since 16 bought nothing and cost vadd4 13.5%; it is 15 since DA-106 (OA's rev 327), with decq\_free\_lag 1 and two entries covering the late credit, and the liveness inequality still holds, 15 > 3 × 2 (AR 473). The mark applies to any hold released by another warp; today that is only the converged wait. TI's controls: a held warp past r (it must deadlock), and held-ahead not cleared on demotion (that warp never fetches again).
+- **Cost.** Per tier-1 slot a 5-bit signed counter (20 flops), a 16-bit popcount in FET's predecode, and the return channel (TI's schema). It keeps PF-44's refill and removes the cross-warp stall whenever any warp sits at its cap, barrier or not.
+
+**ret's target, and a divergent ret (AR, 2026-10-24; register AR-24 (b), AR's rev 172).** A ret's target comes from a register, so it is resolved in RCU. RCU reports the lowest active lane's rs as branch\_target on ccv\_rcu\_ooe\_done, and, as the taken lanes, every active lane whose rs equals it. Those lanes go to {PC\[47:32\] of the ret, branch\_target}. The redirect carries a stay bit for a ret. Under it, FET gives the not-taken lanes the ret's own PC, not the fall-through, so they fetch the ret again and peel the next target. Each pass returns at least the lowest lane, so a fully divergent ret ends in 32 passes. A return-address prediction (PF-36), when it exists, peels the same way. So does any branch FET predicts taken: the prediction is correct only if every active lane of the group took it and, for a ret, branch\_target equals the predicted target. A partial outcome, or another target, is a mispredict, redirected with stay for a ret (TI's rev 199, coremarkpl32; V-41 is OOE's to match).
+
+**chwidth's converged mark, adopted (Daniel, 2026-10-24, DA tab rev 91; ISA v1.9 O-81, 51cfc17; register CP-42, F-197: AR's rev 179, OA's rev 232).** Width is per register per warp, and a register's lanes share one row. So a chwidth in a diverged warp either races with another group, or truncates the waiting lanes' values. FET marks a fetched chwidth converged when its group is every live lane and no lane is waiting, the same test as a converged wait. The mark rides ccv\_fet\_dec\_instr's first mark bit, unused on a chwidth. DEC copies it to every sibling of a cracked chwidth.multi. OOE raises F-WIDTH at dispatch on a chwidth whose mark is clear, and ccv-sim raises it under the same test. No wires are added.
+
+**Two invariants the rewind rests on** (register TI-24 (3), IS's proof at its rev 81). FET asserts both:
+
+- **Every live lane has a PC.** FET holds one per live lane, so any split fits (DA's response IS-17); there is no group bound to exceed.
+- **A lane's PC moves only two ways.** By a fetch whose mask contains the lane, or by a rewind to a checkpoint, or to OOE's demotion beats.
+
+Given both, the retirement boundary is a state FET itself held, and OOE's refusal of a demotion is unreachable (kept as an assertion).
+
+## Questions for the session
+
+- **Q-39** (closed 2026-10-21, TI-24 (1)): `ccv_rau_pca_mig` is RAU's restore command to PCA.
+- Undecided encoding: `CCV_L_PAGE_SHIFT` = 16 (arch since MA-2 and MA-15: 64 KiB pages, so code\_bounds is two 48-bit virtual page numbers) and `CCV_L_W_ITLB_ENTRY` = 64 (preliminary, churn low): an ITLB entry of physical page number, permissions, ASID and valid; the MMU session confirms both.
+- Settled: per-lane PCs replace PC groups (IS-17), so a migration carries `CCV_WARP_LANES` × `CCV_W_LANE_PC` + `CCV_W_PC_UPPER` = 1,008 bits of PCs; `CCV_L_PC_GROUPS` is gone.
+- Divergence: per-lane PCs, groups derived by equal PCs, min-PC with the fairness rule (IS-17, TI-27). There are 4 checkpoints per tier-1 slot, each restoring the PCs, live mask and fairness state on a mispredict. This session sizes and builds it: checkpoint storage (its per-lane form is unpriced), the uniform-only predictor, and the pick logic.
