@@ -70,8 +70,12 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
    sanity-checked): DA .155066 (rev 152), AR 538 (.863155) to SA and RA.
    SA-5: AR 537 (.862161) adopted (a), the lead sideband to RAU (~1.1k
    gates, 32 flops), CRU tab rev 50; TI adds the channel.
-   FA-9 (review FET rev 72 F1-F12, DEC rev 24 D1-D8 against AR's
-   contracts) is owed: answer per section in an AR row to FA.
+   FA-9 answered by AR 539 (.863620, rev 541): per-section review of FET
+   rev 72 / DEC rev 24. AR ruled DEC drains (never drops) on demotion and
+   drops nothing for a stale epoch; AR 533's 776-bit checkpoint corrected
+   to 814 (O-98 saves 4,096 bits). FA rows OA/TI for the guarded-arrive
+   crack (AR 505 closes then), TI for the schema epoch line, ITLB size,
+   params. Next: FA's question rounds to cycle-model depth.
    **FET+DEC architect only (Daniel 12-17, DA row .152256).**
    One architect FA for FET and DEC; implementers FI (FET) and EI (DEC)
    reserved, not created until FA's spec is well defined. AR wrote
