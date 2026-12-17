@@ -265,7 +265,7 @@ module miu_snd #(
       vnv_q_cm02h <= vnv_d_cm02h;
       na_q_cm02h  <= na_d_cm02h;
       pm_q_cm02h  <= pn_cm01h;
-      fr_q_cm02h  <= fq_cm01h && al_q_cm02h;
+      fr_q_cm02h  <= fq_cm01h && al_q_cm02h && !fr_q_cm02h;   // once: fq is a level, al clears a cycle on
       wa_q_cm02h  <= we_q_cm01h & av_cm01h;
       fe_q_cm02h  <= fe_cm01h;
       // An event that may free a lane for S1: nx moving (its hash), a
