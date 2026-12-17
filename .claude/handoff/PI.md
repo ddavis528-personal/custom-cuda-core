@@ -25,49 +25,24 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
 - RTL in CCV-L31 style: no wire/reg; `logic` then `assign`.
   tools/split-decl-init.py only from the tree's own tools/.
 - Register: write only the PI tab; ring only for an ask; read via
-  register-reader. Next new open PI-33.
+  register-reader. Next new open PI-34.
 
 ## Runs in flight
-- None. Main is at f52d053f9 plus this handoff commit, unpushed: the gate
-  of 41a060068 failed (PI-32). b789a4565 was the last push.
+- None. 8e9f1b44c (the block top, TI's 7d1811e90 merged) passed the scoped
+  gate and is pushed; main carries this handoff commit on top, unpushed.
 
 ## Open work, most urgent first (full state: PI/open-work.md)
-0. PI-32 (PI rev 83; TI, IN rung): the block top is merged in main,
-   unpushed. 41a060068 merges TI's 2af160417; its four conflicts with
-   4579a06b4 take TI's side, which already carries rinj. rtl/pca, test/pca
-   and sim/pca equal 2af160417's. f52d053f9 is gate-push's regen on top.
-   The gate went red, so nothing was pushed: (1) logic depth, ccv_pca's
-   block check: rcu_pca_mig@pca, rau_pca_mig@pca and pca_rcu_mig@pca
-   credit lack their no_flop_port_budget entries in params/links.json
-   (WA 149/188, arrival 6; $S/links-ti857.json had them; re:TI-857 (2)'s
-   "every end, no budget" was wrong for these). TI adds them.
-   (2) gate-scope selftest: done by IN's b49d6c9b3, in SWEEP source
-   a1c70b703, merged as ac686bc6a (re:PI-32 at IN rev 77); selftest passes.
-   Next: merge TI's and IN's fixes (TI-871: TI gates ca154a05e =
-   2af160417 + CSR map rev 3; merge that once pushed), gate-push, then
-   close PI-31 (status .139784, ifHash 2348f998; Closed after .140305).
-   AR 569 ruled 5975249ea kept; re:AR-569 at PI rev 82 gave the figures
-   (kernel cycles unchanged by construction, done loop REG at 4+2N, +4
-   flops); AR rung.
-1. Block top in /home/user/pca-top (uncommitted, scratch worktree):
-   rtl/pca/ccv_pca.sv (5 children: pca_eng, pca_csr, ccv_common_err as
-   unit pca_err, ccv_common_csr_hdr as pca_hdr, ccv_common_clk NWAKE 6 as
-   pca_clk; the ce_alert change detector), pca_csr.sv (counters, quiesced
-   flop), ccv_pca.ngd.json (arrival 6 on rcu/rau_pca_mig_payload,
-   pca_rcu_mig_credit, kill_warp_mask, kill_valid), the benches
-   tb_cg_pca*.sv, csr_tb.cpp, fv_csr.sv, fv_top.sv, and units pca_cr_dst_rcr
-   and pca_cr_dst_ccr (cr_dst at u_rcr's and u_ccr's parameters). run-rtl
-   passes; lint 0; cgbudget clean. Block check ($S/blk.py with
-   $S/links-pca.json, pca's no_flop entries): 8 of 8 instances timed, every
-   channel end passes; only kill_valid 11.0, kill_warp_mask 17.0 and
-   kill_epoch 8.0 fail "straight into a flop": check-ngd reads no
-   ngd.json budget for a non-channel input. PI-31 (IN, TI) asks budget or
-   flop-on-entry (the latter: drop at K+3, needs WA for kv and ke).
-   TI-827: no interim top; push ccv_pca to gate-scratch/PI-pca (needs the
-   user's go-ahead), TI writes the links entries on top. Answered at
-   re:TI-827 (PI rev 73). The svh harness (TI-827 (c)) follows later.
-   Then: apply $S/rinj.patch in main (error injection, cm-rinj.txt), and
-   bring the ccv_pca work over in its own commit.
+0. Block top done: ccv_pca (5 children, kill entry flops, rinj) is RTL on
+   the working branch since 8e9f1b44c, with TI's three second-kind port
+   budgets (rcu_pca_mig@pca, rau_pca_mig@pca, pca_rcu_mig@pca credit; TI-875)
+   and IN's scope map (b49d6c9b3, SWEEP-12 source a1c70b703). PI-31, PI-32
+   and PI-33 closed at PI rev 85 (no ring). PI-33: check-cg's selftest
+   leaked fx_h1/fx_h2 into the real heavy-spans; IN-95 fixed it in
+   b07e8ff56 (out with IN's next full gate). Until then a "heavy sections
+   apart" failure naming only fx_h* units is not PI's: rerun the gate.
+   AR 569 kept 5975249ea; re:AR-569 at PI rev 82.
+1. Next: the svh harness (TI-827 (c)); FA-8 RTL once TI's params/schema
+   land; pca-top's uncommitted copy is superseded by main (leave it).
 2. PI-28 (WA ruling A): pca_div merged into pca_eng (13,075 flops; NGD
    24.3 after the t4wc kept copy). Closed at PI rev 78 with those
    figures (95b5e7be0's gate).
