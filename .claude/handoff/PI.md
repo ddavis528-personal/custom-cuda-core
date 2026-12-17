@@ -28,17 +28,21 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   register-reader. Next new open PI-32.
 
 ## Runs in flight
-- None in main. 95b5e7be0 (IN's 6a6a7ba0a merged) and 4579a06b4 (pca_eng
-  ERR_CTRL error injection, $S/rinj.patch) are pushed, both SCOPED PASS.
-  PI-28 closed at PI rev 78.
+- None in main; 5b666c051 (handoff) pushed, SCOPED PASS; this handoff
+  commit is local, to push with the next gate-push. 4579a06b4
+  (pca_eng ERR_CTRL error injection, $S/rinj.patch) pushed earlier.
 
 ## Open work, most urgent first (full state: PI/open-work.md)
-0. TI-857 (TI's gate on the gate-scratch/PI-pca merge 94f6d0bd5 went red):
-   (a)-(e) fixed in pca-top, uncommitted; state in PI/open-work.md item 0.
-   Pushed to gate-scratch/PI-pca as 55931b3d0 (fast-forward from
-   94f6d0bd5; it lacks 4579a06b4's rinj, merge both when the top comes to
-   main). Answered re:TI-857 (PI rev 79, Needs TI, AR), rang both. Waits on
-   TI's merge and links entries, and the three credit budgets (TI/AR).
+0. AR 567 (AR rev 576) on re:TI-857: all five no-flop ends take a flop
+   first. Done and on gate-scratch/PI-pca at 5975249ea (fast-forward of
+   55931b3d0): focr_q/docr_q/eocr_q entry flops; u_fnxt in the d/e scheme
+   (THRESH 2, spend fvq, u_fgo gone); each go ORs its credit's flop (f and
+   e keep their timing, the done's goes COMB to REG); qcr counts a credit
+   in its flop as home (without it quiesced rose a cycle late, 328 bench
+   FAILs). run-rtl, formal, lint, block NGD (every end, no budget) pass;
+   cg 257 of 275.7. re:TI-857 (2) at PI rev 80 corrects (1)(d); TI rung.
+   The scratch tree carries 4579a06b4's rinj content, not the commit.
+   Waits on TI's merge and links entries.
 1. Block top in /home/user/pca-top (uncommitted, scratch worktree):
    rtl/pca/ccv_pca.sv (5 children: pca_eng, pca_csr, ccv_common_err as
    unit pca_err, ccv_common_csr_hdr as pca_hdr, ccv_common_clk NWAKE 6 as
