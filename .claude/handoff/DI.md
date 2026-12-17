@@ -42,6 +42,12 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
+A0000000000000000000. GATE the EvictR bundle (main dfd6205cf = gate-scratch/DI-wip): 4919e7349's gate
+   (job-gate-push-20261217-193430-3190) went red on CG only. Fixed since: wfg head hold clears on tfw (100%),
+   ev_en narrowed to the head's sd when te can fire (+ assert bctl_ev_en_te; 85/95%), dcu_wb en -> G+4 with bd
+   (went_cc09h; CG-4), rsq_q lead waiver, qp CG-3 high waiver (floor 61) pending MA in DI-259 (rev 306, MA
+   notified). bctl NGD 25.9, benches bctl/wb PASS. Next: check-cg wb + cgbudget bctl ($S/cg_wb.txt, $S/cgb4.txt),
+   run-rtl in a worktree, then gate-push. After push: DI-main backup, DI-257 notice to MA, close #49.
 A000000000000000000. EvictR (#49, DI-256, MA rev 591) in $S/wt580 (gate-scratch/DI-wip 726dcf2d2, on
    main 09e98990f whose scoped gate job-gate-push-20261217-121658-6666 was in flight): bctl EvictR grant/
    ports (vdr wof fwent ewt vr evr vent rvp rvs), gevb dropped (the read is an access), clean_victim
