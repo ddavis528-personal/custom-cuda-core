@@ -184,6 +184,12 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   control, PF row w/ k-phase apply if S1 >0.2%; (c) depth stays CREDIT_DEPTH.
   (a) OA-703 (OA rev 704): stall is per slot, not all retire; OA agrees AR 564.
   SA rev 27: AR 564 applied (SYU tab rev 85). AR's part CLOSED; (d) WA's.
+- SA-24 (SA rev 28; SYU M0 for docs/syu-impl.md): AR 566 (.924616, rev 575,
+  SA notified): accepted + (1) S1/cm32/cm128 cycles vs stub, 0.2% bar;
+  (2) never-happens checks w/ injecting controls (AR 561/559/560, kill-ack 8);
+  (3) area reported in one unit (AR 565); (4) phase 1a with WI's RAU model;
+  (5) TI flips makeSyu at M0, kinds 6-7 addendum after TI-802 B.
+  SA-22/23 are TI/CP's (oracle epoch record, directed kernels).
 - FA-26 (4) (FA rev 51): DEC hold moves from E to the buffer wait (X selects
   only credited slots, per-slot credits stand). AR 563 (.921437, rev 572, FA
   notified): no objection; D11 to state pair forward progress + a pair-wait bin.
