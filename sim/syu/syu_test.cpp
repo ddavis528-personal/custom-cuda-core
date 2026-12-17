@@ -284,6 +284,34 @@ void tInitAllMulti(Rig &t, Result &res) {
   EXPECT(t.bin("syu_init_over") == 0);
 }
 
+// syu_initover (CP's compiler 7596190, O-74 with O-102), its two warps'
+// barrier reports in a legal order: barriers_end #0 0, #1 0, #2 3, #3 1,
+// #4 1, and every lane of warp 1 released by the first init.
+void tInitOver(Rig &t, Result &res) {
+  t.op(kAlloc, 0, 1, 0x3u, 0, 5); t.step();   // barrier_count 5
+  t.report(1, kArrive, 2, ~0u); t.step(3);     // 32 arrivals under count 0
+  t.report(0, kArrive, 3, ~0u); t.step();
+  t.report(0, kWait, 3, ~0u); t.step();
+  t.report(1, kArrive, 3, ~0u); t.step();      // #3 completes: warp 0 goes on
+  t.report(1, kWait, 2, ~0u); t.step(8);       // parked: warp 0 never arrives in phase 0
+  EXPECT(t.core.waitingLanes(1) == ~0u);
+  t.report(0, kInit, 2, ~0u, ~0u, 24); t.step(8);   // 32 meet 24: phase 0, all 32
+  const auto r1 = t.on(kFetRel, 1);
+  EXPECT(r1.size() == 1 && r1[0].s.value == ~0u);
+  t.report(0, kArrive, 4, ~0u); t.step();
+  t.report(0, kWait, 4, ~0u); t.step();
+  t.report(1, kArrive, 4, ~0u); t.step();
+  t.report(1, kExit, 0, ~0u); t.step(8);
+  t.report(0, kArrive, 2, ~0u); t.step(4);     // count 24: phase 1 with 0-23, 24-31 carry
+  EXPECT(t.core.counter(2) == 8);
+  t.report(0, kInit, 2, ~0u, ~0u, 4); t.step(4);    // 8 meet 4: phase 2, all 8
+  t.report(0, kExit, 0, ~0u); t.step(12);
+  const unsigned want[5] = {0, 0, 3, 1, 1};
+  for (unsigned id = 0; id != 5; ++id) EXPECT(t.core.completionsAt(0, id) == want[id]);
+  EXPECT(t.core.counter(2) == 0);
+  EXPECT(t.fails.empty());
+}
+
 // S4: count rule at n = 1 with 32 lanes in one report: 32 phases, one a
 // cycle, D holding the reports behind it (AR 564's worst case).
 void tCount1(Rig &t, Result &res) {
@@ -526,6 +554,7 @@ const std::vector<std::pair<const char *, Test>> kTests = {
     {"last-lanes", tLastLanes}, {"kill-pending", tKillPending}, {"part-exit", tPartExit}, {"final-exit", tFinalExit},
     {"cta-final-exit", tCtaFinalExit}, {"check-drain", tCheckDrain},
     {"check-drain-rearrive", tCheckDrainRearrive}, {"init-all", tInitAll}, {"init-all-multi", tInitAllMulti},
+    {"initover", tInitOver},
     {"count-1", tCount1}, {"count-10", tCount10}, {"forwards", tForwards},
     {"bypass", tBypass}, {"phase", tPhase}, {"nanowait", tNanowait}, {"mwait", tMwait},
     {"demote", tDemote}, {"kill", tKill}, {"late-report", tLateReport}, {"order", tOrder},

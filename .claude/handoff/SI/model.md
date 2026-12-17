@@ -67,7 +67,7 @@ kill mask, A, M, C, X, wakes, D, then the array write commits and W loads.
   after ti-fa24. On its SWEEP: CCV_SYU_CRU's default becomes 1. dcu_mwake
   is DI/MA's and reads 0 until driven; monitored waits return at once.
 - IN-93 (SI-4): syu_unit section (808cc0adb, not yet pushed) holds the
-  run-tests.sh lines; counts are 28 tests / 22 controls now.
+  run-tests.sh lines; counts are 29 tests / 22 controls now (tell IN on push).
 - TI-872's batch (makeSyu, barriers_end, kernels): merge with its SWEEP.
 - No kernel-end hook calls Core::finish() yet (open waits at the end).
 
