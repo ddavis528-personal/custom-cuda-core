@@ -1,0 +1,188 @@
+//===-- dec_block.cpp - DEC's model at the skeleton's ports ---------------===//
+//
+// Unpacks DEC's channels into dec::Core's structs and packs its outputs
+// back, and nothing else: the core holds the pipeline, the buffers, the
+// selection, the credits and the kill (dec_core.h). The block's other part
+// is decode, which turns an instruction's bytes into the core's Shape and
+// its uops' payloads; it lives in decode() below.
+//
+//   ccv_fet_dec_instr  every slot taken the cycle it lands; its credit
+//                      returns when the core frees the instruction's entry
+//                      (creditAtRelease; DEC D11 (7)) or drops it (a kill,
+//                      the held mask);
+//   ccv_dec_ooe_uop    the core's sends, each on the slot it chose; the core
+//                      chose only slots that hold a credit (D11 (5)), so a
+//                      refused send is a failure here, never a hold;
+//   kill               the mask to the core on its cycle (onKill), kill_valid
+//                      as the block sees it, and the ack from the core's level
+//                      (killQuiet).
+//
+// DECODE. D11 (1): the model decodes instr itself; ccv-sim's record is used
+// only to check (CLAUDE.md, the swap boundary). D12 (1): from TI's generated
+// table (TI-856: kOpEnc, encOfWord, encField), which reaches this branch with
+// TI's next gated push. Until then decode() builds only the fault uop
+// (D11 (9)), and any other instruction is a failure: the model is not
+// selectable (EI-7) before its decoder lands.
+//
+// makeDecModel is the factory kernel.cpp's makeDec selects with
+// CCV_DEC_IMPL=model (EI-7); the stub stays the default until M0.
+//===----------------------------------------------------------------------===//
+#include "stub.h"
+#include "dec_core.h"
+
+#include <cstdlib>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace ccv {
+namespace skel {
+namespace {
+
+namespace D = ccv::dec;
+
+class DecModel : public Stub {
+public:
+  DecModel(int inst, Kernel &k)
+      : Stub(inst, k), core_(config(), [this](const D::Arrival &a) { return shape(a); }) {}
+  const char *kind() const override { return "dec"; }
+
+private:
+  /// An instruction from its landing to its entry's free: what it landed
+  /// with, and its uops once decoded.
+  struct Held {
+    Receiver::Msg msg;
+    std::vector<Bits> uops;
+  };
+
+  static D::Config config() {
+    D::Config c;
+    if (const char *v = std::getenv("CCV_DEC_SEL"))
+      c.sel = std::string(v) == "oldest" ? D::Sel::Oldest : D::Sel::RR;
+    return c;
+  }
+
+  // ---- the kill ------------------------------------------------------------
+  void onKill(uint32_t mask, unsigned epoch) override { kill_ = D::Kill{mask, epoch}; }
+  bool killQuiet(uint32_t) const override { return ack_; }
+  bool busy() const override { return !core_.idle(); }
+
+  // ---- decode --------------------------------------------------------------
+  /// X: the core asks for an instruction's shape the cycle it decodes it.
+  D::Shape shape(const D::Arrival &a) {
+    Held &h = held_.at(a.tag);
+    D::Shape s;
+    h.uops = decode(h.msg, s);
+    if (h.uops.size() != s.n)
+      k_.fail("dec: decode made %zu uops for a shape of %u", h.uops.size(), s.n);
+    return s;
+  }
+
+  /// The fault uop (D11 (9)): warp_id, fetch_epoch, pc, group_mask, ilen and
+  /// cause kept, every other field zero (imm[15:0] on F-FETCH: OA 682, open
+  /// with FA). As many identical uops as FET counted slots for the word.
+  std::vector<Bits> faultUops(const Bits &f, unsigned cause, unsigned slots, D::Shape &s) {
+    const Ch &c = ch();
+    Bits u = msgOf(c.dec_ooe);
+    put(u, c.dec_ooe, "warp_id", get(f, c.fet_dec, "warp_id"));
+    put(u, c.dec_ooe, "fetch_epoch", get(f, c.fet_dec, "fetch_epoch"));
+    put(u, c.dec_ooe, "pc", get(f, c.fet_dec, "pc"));
+    put(u, c.dec_ooe, "group_mask", get(f, c.fet_dec, "group_mask"));
+    put(u, c.dec_ooe, "ilen", get(f, c.fet_dec, "length"));
+    put(u, c.dec_ooe, "cause", cause);
+    s = D::Shape{slots ? slots : 1, false, true};
+    return std::vector<Bits>(s.n, u);
+  }
+
+  std::vector<Bits> decode(const Receiver::Msg &m, D::Shape &s) {
+    const Ch &c = ch();
+    const Bits &f = m.payload;
+    // Fetch beats illegal (D11 (9)). FET counts a word it could not fetch
+    // as one slot.
+    if (get(f, c.fet_dec, "fetch_fault")) return faultUops(f, kFaultFetch, 1, s);
+    k_.fail("dec model: no decoder yet for the word at pc %llx (DEC D12 (1): TI-856's "
+            "table reaches this branch with TI's next push)",
+            (unsigned long long)get(f, c.fet_dec, "pc"));
+    return faultUops(f, kFaultIllegal, 1, s);
+  }
+
+  // ---- the cycle -----------------------------------------------------------
+  void work() override {
+    const Ch &c = ch();
+    if (!armed_) {
+      armed_ = true;
+      creditAtRelease(c.fet_dec);   // D11 (7): the credit is the buffer entry
+    }
+    D::In in;
+    in.kill_valid = member(fab("kill_valid")) && fabIn("kill_valid") != 0;
+    in.kill = kill_;
+    kill_.reset();
+    // Every slot taken as it lands, in slot order: a stream's two slots are
+    // program-ordered (slot_attrs ordering slot_group).
+    for (unsigned s = 0; s != kChans[c.fet_dec].rate; ++s)
+      while (has(c.fet_dec, s)) {
+        Receiver::Msg m = take(c.fet_dec, s);
+        D::Arrival a;
+        a.slot = s;
+        a.tier1 = unsigned(get(m.payload, c.fet_dec, "tier1_id"));
+        a.warp = unsigned(get(m.payload, c.fet_dec, "warp_id"));
+        a.epoch = unsigned(get(m.payload, c.fet_dec, "fetch_epoch"));
+        a.tag = next_++;
+        held_[a.tag] = Held{m, {}};
+        in.arrivals.push_back(a);
+      }
+    for (unsigned s = 0; s != D::kOut; ++s) in.cred[s] = credits(c.dec_ooe, s);
+
+    const D::Out out = core_.cycle(now_, in);
+    for (; reported_ < core_.failures().size(); ++reported_)
+      k_.fail("%s", core_.failures()[reported_].c_str());
+
+    for (const D::Send &s : out.sends) {
+      const Held &h = held_.at(s.tag);
+      if (!can(c.dec_ooe, s.slot)) {
+        k_.fail("dec: the core sent on ccv_dec_ooe_uop slot %u, which cannot take it "
+                "(E never holds: D11 (5))", s.slot);
+        continue;
+      }
+      send(c.dec_ooe, s.slot, h.uops.at(s.uop), h.msg.tid);
+    }
+    for (unsigned k = 0; k != D::kIn; ++k)
+      for (unsigned r = 0; r != out.release[k]; ++r) release(c.fet_dec, k);
+    for (uint64_t t : out.freed) held_.erase(t);
+    for (uint64_t t : out.dropped) held_.erase(t);
+    ack_ = out.ack;
+    hits(core_.stats());
+  }
+
+  /// The core's bins, as the kernel's coverage counts them: each counter's
+  /// growth this cycle is one hit.
+  void hits(const D::Stats &st) {
+    auto bin = [&](uint64_t now, uint64_t &was, const char *name) {
+      for (; was < now; ++was) k_.hit(name);
+    };
+    bin(st.no_credit_head, seen_.no_credit_head, "dec_no_credit_head");
+    bin(st.wait_beside, seen_.wait_beside, "dec_wait_beside");
+    bin(st.pair_wait, seen_.pair_wait, "dec_pair_wait");
+    bin(st.singles_held, seen_.singles_held, "dec_singles_held");
+    bin(st.crack_split, seen_.crack_split, "dec_crack_split");
+    bin(st.epoch_change, seen_.epoch_change, "dec_epoch_change");
+    bin(st.held_drops, seen_.held_drops, "dec_held_drop");
+    bin(st.kill_drops, seen_.kill_drops, "dec_kill_drop");
+  }
+
+  D::Core core_;
+  std::map<uint64_t, Held> held_;
+  std::optional<D::Kill> kill_;
+  uint64_t next_ = 1;
+  bool armed_ = false, ack_ = false;
+  size_t reported_ = 0;
+  D::Stats seen_;
+};
+
+}  // namespace
+
+std::unique_ptr<Block> makeDecModel(int inst, Kernel &k) { return std::make_unique<DecModel>(inst, k); }
+
+}  // namespace skel
+}  // namespace ccv
