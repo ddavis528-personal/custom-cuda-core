@@ -112,8 +112,9 @@ LI's tab and roster entry when the LANE spec is at model depth, as RA's
    three operands a lane.
 4. **Narrow and multi-op sections**: the stub never runs them; the model
    must, with coverage.
-5. **ECC on the lane's arrays**, if any (TI-483; AR's open SECDED choice
-   names a "LANE RF").
+5. **ECC**: none. The lane holds no register file or array: bypass history
+   is flops, the PRF slice is RCU's, and the SFU tables are constant logic
+   (AR 536, correcting this file's first text, which named a "LANE RF").
 6. **The tab's loose ends**: it still says `lane_rcu_res` is 40 bits and
    the SFU field waits on TI (the schema has 73); SFU write A+12 in one
    place, A+11 in two (RCU's spec: SW at A+11, readable A+12); LW at A+7
