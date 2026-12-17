@@ -27,7 +27,14 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   branch merges the SWEEP that carries it; read the schema there.
 
 ## Register state
-- SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
+- SA tab rev 15. SA-17 agreed (AR 559, 560: no 0 at a kill, op 1's 0 covers
+  it; CRU one wait a cycle, twake at max(c,1)+1; every SYU link 2 cycles from
+  the derives). SYU tab rev 66. SA-15: IS answered (a) multi-phase, (c) no 11th bit,
+  (d) counts once; (b) never-arrived wait is with DA (modelled pass-at-once,
+  flagged; CP agrees, ccv-sim's block is an init artifact). CP-105: multi-phase
+  report -> bar.wait waiters at first completion, wait.phase at final parity
+  (SYU tab rev 68). Round 1 still open: SA-15 (b, DA), SA-16, SA-18.
+- Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
   Q1 flops, Q3 ungated twake/mwake masks, Q4 SYU sends 0 per killed ctx),
   all applied in the SYU tab, rev 44. Grilling round 1 open and notified:
@@ -35,9 +42,9 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   re:AR-545/FA-18, re:CP-101, re:TI-846 answered. SA-1..7, 9..13 agreed; SA-8 open (FA; FA writes rows but
   has no roster session, so no notice reaches it). FA-12 answered at rev 6.
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
-- Bookmarks: AR 568, OA 685, IS 229, TI 841, OI 597, CP 180, RA 217,
+- Bookmarks: AR 570, OA 685, IS 236, TI 841, OI 597, CP 181, RA 217,
   RI 159, MA 586, MI 233, DI 300, WA 201, WI 143, PI 75, IN 68, SW 37,
-  FA 48, SA 11, DA 152, WA 204.
+  FA 48, SA 17, DA 152, WA 204.
 - Newest SWEEP: SWEEP-11, source aa073be (merged here, c18a2de).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
