@@ -7,7 +7,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
 - FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 115) and
-  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 51) of
+  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 52) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D12 then D11 then D10, win over older text in their tabs.** Pinned copies:
   `docs/design-snapshots/fet-spec.md`, `dec-spec.md`; refresh both together
@@ -39,7 +39,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 574, OA 703, TI 848, IS 235, CP 180, WA 203, SA 8, FA 60, FI 9, EI 7, OI 613, IN 74. Others as
+AR 574, OA 703, TI 849, IS 235, CP 180, WA 203, SA 8, FA 61, FI 9, EI 9, OI 613, IN 74. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 SWEEP-11, source aa073be25.
@@ -72,7 +72,8 @@ SWEEP-11, source aa073be25.
    monitor, 9 bar init (D12 (11), OI-419); EI-9: FA-28 to IS (bits
    neither allocated nor reserved; FA proposes must-be-zero), IS and CP
    (ccv-sim's F-BARRIER for barrier IDs 16-63 vs O-59's F-ILLEGAL), TI
-   (a repeated quote refused) (D12 (12)).
+   (a repeated quote refused) (D12 (12)). TI-860: TI builds the
+   wrong-path stub step next; D12 (10)'s assert skips wrong-path words.
 1. FA-24 (TI): push 59caf4841 (ops.json slots/fet_kind) and a2db0e312
    (kill-ack bounds), now only on gate-scratch/TI-sfu2, so FI and EI can
    merge them. Then IN rows for the fet_unit/dec_unit sections and
