@@ -70,8 +70,10 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   then adds SI's register tab and roster entry. TI-862 (FYI, rev 851): kinds
   6/7 wait on OI's serial-8/9 decode; CP's kernels join TI's SYU batch.
   SI set up for Daniel's start: SI tab (body 9785b528-4b5f), roster SI (session
-  null until SI writes it), CLAUDE.md pointer. SA-28 (TI, open): move up makeSyu,
-  pin >= 40b24d4, the other 4 directed kernels. Answer SI's rows (SI tab).
+  null until SI writes it). SA-28 agreed (TI-872: makeSyu, CCV_SYU_IMPL, sim/syu
+  home, pin 40b24d4, barriers_end and TI's own SI CLAUDE.md line are on ti-fa24, so SA
+  dropped its CLAUDE.md line; kernels pending BAR_INIT/wait.phase rows, OI's TI-873,
+  and TI's demote/kill). SI can't be notified until it writes its roster id. Answer SI's rows (SI tab).
   CP-113: hand kernels barcount1/initover/partexit at compiler 40b24d4, read
   and accepted (re:CP-113, SA tab rev 34); SYU tab rev 96, snapshot refreshed. Refresh syu-spec.md whenever
   the SYU tab changes.
@@ -83,9 +85,9 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   re:AR-545/FA-18, re:CP-101, re:TI-846 answered. SA-1..7, 9..13 agreed; SA-8 open (FA; FA writes rows but
   has no roster session, so no notice reaches it). FA-12 answered at rev 6.
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
-- Bookmarks: AR 575, OA 705, IS 239, TI 851, OI 611, CP 189, RA 217,
+- Bookmarks: AR 575, OA 705, IS 239, TI 861, OI 611, CP 189, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 37,
-  FA 51, SA 35, DA 152, WA 209. 
+  FA 51, SA 36, DA 152, WA 209. 
 - Newest SWEEP: SWEEP-11, source aa073be (merged here, c18a2de).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.

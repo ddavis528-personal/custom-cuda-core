@@ -15,9 +15,6 @@ until FA's spec for each is well defined.
 **An MIU and DCU architecture session (MA) starts at `docs/miu-arch.md`** (DA
 tab revs 117-118, 2026-11-10; MI and DI implement them); the skeleton's MIU and
 DCU stay the stubs until MA's Phase 1 resource model lands (miu-arch.md section 7).
-**An SYU architecture session (SA) starts at `docs/syu-arch.md`; an SYU model
-session (SI) at `docs/syu-impl.md`** (Daniel, 2026-12-17); the SYU stub stays
-the default in both hosts until SI's model passes M0.
 **The infrastructure agent (IN) starts at `.claude/handoff/IN.md`** (Daniel,
 2026-12-06).
 **The sweep integrator (SW) starts at `docs/sweep-integrator.md` and
