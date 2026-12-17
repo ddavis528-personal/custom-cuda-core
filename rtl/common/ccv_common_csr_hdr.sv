@@ -152,30 +152,53 @@ module ccv_common_csr_hdr #(
 `else
   assign wr_cg = go_q & cwe & (cw == ccv_csr_pkg::CSR_HDR_CG_CTRL) & CG_LIVE;
 `endif
-  (* keep *) logic          cg_ovr_q, cgo_ovr_q;
-  (* keep *) logic [HW-1:0] cg_hq_q, cgo_hq_q, cg_hs_q, cgo_hs_q;
-  logic cg_en;
-  assign cg_en = wr_cg;
-  always_ff @(posedge clk) begin
-    if (rst_r) begin
-      cg_ovr_q  <= OVR_RST;
-      cg_hq_q   <= HQ_RST;
-      cg_hs_q   <= HS_RST;
-      cgo_ovr_q <= OVR_RST;
-      cgo_hq_q  <= HQ_RST;
-      cgo_hs_q  <= HS_RST;
-    end else if (cg_en) begin
-      cg_ovr_q  <= cwd[OL];
-      cg_hq_q   <= cwd[QL +: HW];
-      cg_hs_q   <= cwd[SL +: HW];
-      cgo_ovr_q <= cwd[OL];
-      cgo_hq_q  <= cwd[QL +: HW];
-      cgo_hs_q  <= cwd[SL +: HW];
+  // At CG_LIVE = 0 (TI-828) there are no CG_CTRL flops: the outputs are
+  // the reset values and a CG_CTRL read is 0, so a netlist (which folds a
+  // never-enabled flop to its reset constant) and the RTL agree from cycle 0.
+  logic          cg_ovr_q;
+  logic [HW-1:0] cg_hq_q, cg_hs_q;
+  generate
+    if (CG_LIVE) begin : g_cg
+      (* keep *) logic          cgo_ovr_q;
+      (* keep *) logic [HW-1:0] cgo_hq_q, cgo_hs_q;
+      (* keep *) logic          cgr_ovr_q;
+      (* keep *) logic [HW-1:0] cgr_hq_q, cgr_hs_q;
+      logic cg_en;
+      assign cg_en = wr_cg;
+      always_ff @(posedge clk) begin
+        if (rst_r) begin
+          cgr_ovr_q <= OVR_RST;
+          cgr_hq_q  <= HQ_RST;
+          cgr_hs_q  <= HS_RST;
+          cgo_ovr_q <= OVR_RST;
+          cgo_hq_q  <= HQ_RST;
+          cgo_hs_q  <= HS_RST;
+        end else if (cg_en) begin
+          cgr_ovr_q <= cwd[OL];
+          cgr_hq_q  <= cwd[QL +: HW];
+          cgr_hs_q  <= cwd[SL +: HW];
+          cgo_ovr_q <= cwd[OL];
+          cgo_hq_q  <= cwd[QL +: HW];
+          cgo_hs_q  <= cwd[SL +: HW];
+        end
+      end
+      assign cg_ovr_q     = cgr_ovr_q;
+      assign cg_hq_q      = cgr_hq_q;
+      assign cg_hs_q      = cgr_hs_q;
+      assign cg_override  = cgo_ovr_q;
+      assign hyst_quiesce = cgo_hq_q;
+      assign hyst_stall   = cgo_hs_q;
+    end else begin : g_nocg
+      logic unused_nocg;  // the write data only ever reaches CG_CTRL
+      assign unused_nocg = ^{wr_cg, cwd};
+      assign cg_ovr_q     = 1'b0;
+      assign cg_hq_q      = '0;
+      assign cg_hs_q      = '0;
+      assign cg_override  = OVR_RST;
+      assign hyst_quiesce = HQ_RST;
+      assign hyst_stall   = HS_RST;
     end
-  end
-  assign cg_override  = cgo_ovr_q;
-  assign hyst_quiesce = cgo_hq_q;
-  assign hyst_stall   = cgo_hs_q;
+  endgenerate
 
   // ---- The header's answer ----------------------------------------------
   logic [DW-1:0] hrd;
