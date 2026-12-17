@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 668, IS 217, CP 169, OI 576, RA 214, RI 143, MA 566,
-DA 145, MI 224, WA 180, DI 289, TI 799, AR 524, SW 31, IN 37. MA 556
+Conventions 24, OA 668, IS 217, CP 169, OI 576, RA 214, RI 143, MA 589, FA 2, SA 2,
+DA 145, MI 236, WA 180, DI 301, TI 799, AR 524, SW 31, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -40,6 +40,60 @@ None beyond the push of this commit.
 
 ## Open work, most urgent first
 
+- FA-4 (FA, FET/DEC architect, session_01QPk2jxMKvAaEL9GZtTCYRW; FA tab f114ad24-72d4) answered MA 585 (2 rows, rung): ITLB one outstanding, shared walker FIFO, ~30-cycle walk, no walk fault, no I-side L2 TLB, inval via CRU only. Waits on FA's ITLB entry layout; then ring TI to align CCV_L_W_ITLB_ENTRY's doc and drop the redundant asid on ccv_fet_miu_itlb_req.
+
+- SA-4 (SA, SYU architect, session_01QPk2jvevmidPpWNa6941w1; SA tab ea4f0c49-fdb1) answered MA 586 (2 rows, rung): MA backs (a), a bar_kind 6 arm report, with no DCU change; SYU must never clear wake-pending on an arm (the miss or changed-line wake precedes the retire). Closed from MA's side unless SA asks again.
+
+00. IN-69 / MI-204 (Daniel: no unit over 300k cells; miu_rec_80 is 1.18M).
+   MA 570 ruled MI's lane split: miu_rec_lg x G (G=4, NL%G==0; G=8 if a
+   slice measures >250k), each with its lanes' leaders, back, active, copy
+   lane addresses and the failure/back/query matches; the rest unit keeps
+   the reservations, allocation, mark decode, eh/fpe/fe and the A1/echo copy,
+   and broadcasts fpe/fe_q/mm/mll (arrival budgets signed by MA at MI's
+   figures); tag L copies are keep-copied per slice; dn is ANDed at
+   miu_late's input; no latency change. The record split (8x10, OR flops in
+   a central child) was rejected: about 704 combinational partial bits per
+   slice. Waits: MI's prototype cells and Verilator peak, and IN's
+   heavy-units change.
+   MI-205 (lane split built: 234k/slice, NGD 23.0, 1.6 GB, but CG fails,
+   ~22% of slice flops under 75% DCGE: per-record enables gate 1/4 lanes)
+   ruled in MA 572: (c) record split 4x20, all lanes (reverses 570); fl/qm
+   OR of 4 in consumers (+1 NGD signed, miu_snd fl, query reader), dn/cl
+   concatenated; rest unit 24.5 pre-existing, accepted. Waits: MI's
+   cells/NGD/CG/peak/bench before commit; IN drops miu_rec_80 heavy unit.
+   MI-206 (record split built: 232k/slice, CG gates fine, but module 2%
+   fails: slice 259/226 at 80, 97/52 at 8, rest 318/143 - repeated target
+   choice per slice) ruled in MA 573: (d) targets once in miu_rec, a keep
+   copy of tgv/tgb per slice at 0.0; G=1 at 8 records; (f) rejected
+   (latency); rest gates fr/frq/ps/tgb on own event flops, residual over
+   143 comes as a sized (e) row (MIU block 2%, IN). Waits: MI's remeasure.
+   MI-207: (d) broke CG-5 (rw_en from inputs); MI built (d'): groups flop
+   own tgb/tgv from keep ps/pv copies. Ruled in MA 574: (d') accepted,
+   ps_cm00h/pv_cm00h signed at 0.0 (own keep flop per group); rest
+   overage ruled (e), a cg-waivers entry 269@80/63@8 charged to MIU block
+   2% (874/1039 at 80, 124/125 at 8: 1 flop headroom, growth comes back
+   to MA). Waits: IN's block-2% accounting (IN-73), MI's push.
+   MI-208: split pushed 5fda1b9c9 (all units under cap), miu_rec_80 off
+   ratchet/heavy (504854bac), tgb/tgb_in/tgxb all needed: accepted MA 582.
+   MA 583 (rung): block-charged waivers grew 269->299 @80, 63->68 @8;
+   @8 looks 129/125, over; asked MI for block totals and the 5-flop split.
+   MI-209: packing (rge 4 + 1 slack); rge to module allowance (315865444).
+   MA 584 (rung): accepted 900/1039 @80, 125/125 @8; MI's option (2)
+   (outputs from ps_q/pv_q at NG 1) declined, breaks the output-copy rule;
+   new block-charged flops @8 come with an offset. MI-210: 315865444 gated
+   (be38fd7f1, SCOPED PASS); MI-208/209 closed, no row. IN-73 replaces
+   the hand count.
+   MI-211 (MA-54's record free in RTL): MA 588 (2 rows, rung): (B)
+   accepted with the free level-sensitive (done(e) and no stage holds e,
+   notice flops as a stage; else late-done hangs), exactly-once assert
+   + early and never-done controls; 4 flops @8: one 28-flop gate first,
+   else an offset per MA-584, never over 125; port budgets: MI measures,
+   MA signs. Waits: MI.
+   MI-212 (329a2ce3f, gate-scratch/MI-ma54): MA 589 (rung): signed
+   arrival 11.0 on 12 miu_mq inputs (13.2 inside, 24.2 total; senders'
+   outs held to 11.0); miu_late's record port free removed in the same
+   change; miu_snd live-at-free assert + keep-port-free control (must
+   fail on mq_free_held). MA-54 closes on MI's push. Waits: MI.
 0. PF-64 MWAIT monitor (AR-515, DA rev 145): MA 551-552 placed it in DCU
    (dcu_mon, 32 x (set, way, trig), compared at each bank write and the
    probe port, ~9 NGD own cycle, +0 store latency; disarm on id loss).
@@ -88,6 +142,61 @@ None beyond the push of this commit.
    older slot needing a way waits on the same set (margin or not); DI adds
    the --sets 1 run-rtl line, CHECK 14, bin, control (payload ignores the
    hold), NGD and S1/cm128. DCU spec tab rev 281 restates the bound.
+   DI-244 (99b228d54, ccr-5e4d6c70-n6402z): done; hand-off (the held
+   payload's snapshot goes to the oldest same-set waiter, never the slot
+   picking now; none without a waiter) confirmed in MA 567; DCU spec tab
+   rev 282 names it. Waits seen 11 <= 14; NGD 25.9; S1/cm128 0.0%. Closed.
+   DI-245 (khd tied 0 in dcu_bctl) ruled in MA 568: kdp 'held' (MA 557)
+   is the writeback buffer alone (store-held is a tag hit, a pending fill
+   is dcu_mshr's entry); compare stays in dcu_bctl at k2, wpa/live of
+   NWB=2 at arrival 0.0 from dcu_wb keep copies (signed); live window =
+   wb_lines_ exactly (bctl adds its victim flop if the copy lags). Asked:
+   bin (pf dropped on wb hit), khd=0 control, NGD, S1/cm128.
+   DI-246 (c355c5201): khd built, all asks met (bctl NGD 26.3); MA 569
+   accepted; live bit ends at send (model CHECK wb live | mshr wb entry
+   == wb_lines_ once mshr's wb entry is built); park hookup ruled: free
+   tied 0 (withdrawn MA 468), wck from bctl keep copy (store write or
+   probe inval set/way, W-1, never same cycle) at 0.0, old_cc09h formed
+   in dcu_park, bctl input at 0.0; DI builds it + delayed mispredict.
+   DI-247 (a98f007db: pold_cc04h built, 4c done) ruled in MA 571: 569's
+   'free tied 0' was wrong polarity - the free term is removed (MA 468;
+   grant = want && slot && spare credit && !go_q; go wins, bctl yields in
+   the model's PARK_FREE-off order); wck by (i): bord W-2 way port, keep
+   copy at 0.0, bank write stays W; wpin store half in bctl now, probe
+   half with dcu_prb. Asks: bins, controls, NGD, S1/cm128 0.0%.
+   DI-248 (5b36db48c: 571 built; S1 74/74, coremark 15561) ruled in
+   MA 575: build accepted; store read held from D0 until an older
+   same-line lookup's park decision (correctness), same hold in the
+   model; bin dcu_store_hold + no-hold control; S1 over 0.2% or any
+   coremark change back to MA before push. Waits: DI's build.
+   DI-249 (go-vs-bctl hole: bctl's grant at G cannot see rarb's go;
+   go slot fixed at L, so others yield) ruled in MA 576: (a) free bit
+   rejected (+6.5% cm128); (b) in principle (bctl holds on want, store
+   reads held on want, bkw data bit to rarb), priced first in the model
+   with MA 575's hold, S1/cm128 vs off; build if <=0.2%/0.5%, else back
+   to MA by term. Asks rarb NGD with bkw (24.7 now), DI-108 fill bound.
+   DI-250 (priced: store hold 0/0, want hold S1 0, cm128 -0.135%;
+   building) ruled in MA 577: fill bound (b), go && !fhq (bctl fill-hold
+   data bit), bin dcu_fill_aged_yield + control fill-aged-nohold, re-read
+   bound with CHECK, cm128/S1 with fhq, rarb NGD with bkw+fhq.
+   DI-251 (RTL store hold bank-wide -0.89% cm128; same-set +0.49%) ruled
+   in MA 578: (a) rejected over bar; (b) same-set early compare into a
+   hold flop, model =3 mirrors exact form, price RTL S1/cm128 + bctl NGD;
+   store-read pin check at grant in dcu_park sharing (b)'s head flops,
+   bench case firing bctl_wpin_store; no_nsd needs a directed load-path
+   value case, else DI argues in a row and MA rules. DI-252 (fhq in the
+   model, yields <=2 a fill, CHECK, controls; w1+fhq S1 0, cm128 -0.135%)
+   accepted in MA 579, no ring. DI-253 (RTL want/go hookup) answered in
+   MA 580: four arrival-0 budgets signed (bctl pkw/pkg, rarb bkw/fhq),
+   bkw_q to keep; CE unmerged drop: stimulus or argued unreachable with
+   assertion+CHECK, MA rules. DI-254 (hz=sh_q||wnd, STORE_HOLD 3 default;
+   pin check via gas_q/spin_q/gl_q; spin_q CG-1 waiver; CE reachable, 33
+   drops) accepted in MA 581, rung: asks the gl cycle charged in the model
+   and S1/cm128 repriced (>0.5% over mode 1's 15540 returns to MA), mode 2
+   (15467) vs 3 (15557) attributed, and a default-mode CE directed case.
+   DI-255 answered it (aeb9a638b: gl charged, default +0.11% vs mode 1,
+   mode 2 0.58% worse than 3, CE case + controls, bctl CG 106/109.7);
+   accepted in MA 588, no ring. Closed.
 1. PF-62 prefetcher: RTL form ruled and priced (MA 543-550; DI-220 S1
    +0.001% with SEQ_TRIGS 4, FIRST_MUL 2, OFFER_GAP 3; DI-227 pushed
    dcu_pf_st). DI-231 (pf bit) ruled (c) in MA 557: 64x8 rf_1r1w per

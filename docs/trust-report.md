@@ -52,6 +52,7 @@ so this is a build artifact rather than something to remember.
 | `rtl/miu/miu_pass.sv` | — | `CCV_DCU_SETS`, `CCV_MEMOP_CREDITS`, `CCV_P_LINE_BYTES`, `CCV_P_W_REQ_MIU_DCU`, `CCV_W_PA_FOLD` |
 | `rtl/miu/miu_rcap.sv` | — | `CCV_P_W_REQ_MIU_DCU` |
 | `rtl/miu/miu_rec.sv` | — | `CCV_MEMOP_CREDITS`, `CCV_P_W_PHYS_PRED`, `CCV_P_W_PHYS_REG`, `CCV_P_W_ROB_TAG`, `CCV_P_W_RS_IDX` |
+| `rtl/miu/miu_rec_rg.sv` | — | `CCV_MEMOP_CREDITS` |
 | `rtl/miu/miu_rsp.sv` | `CCV_L_W_MEM_OP` | `CCV_MEMOP_CREDITS`, `CCV_P_W_CTA_SLOT`, `CCV_P_W_PHYS_PRED`, `CCV_P_W_PHYS_REG`, `CCV_P_W_ROB_TAG`, `CCV_P_W_RS_IDX` |
 | `rtl/miu/miu_snd.sv` | — | `CCV_MEMOP_CREDITS` |
 | `rtl/miu/miu_tlb.sv` | — | `CCV_W_PA_FOLD` |
@@ -92,19 +93,19 @@ so this is a build artifact rather than something to remember.
 | `rtl/top/ports/ccv_miu_cr.svh` | — | `CCV_MEMOP_CREDITS` |
 | `rtl/top/ports/ccv_ooe_cr.svh` | — | `CCV_MEMOP_CREDITS` |
 | `rtl/top/stubs/ccv_cru.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
-| `rtl/top/stubs/ccv_dcu.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
-| `rtl/top/stubs/ccv_dec.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
-| `rtl/top/stubs/ccv_exb.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
-| `rtl/top/stubs/ccv_fet.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
-| `rtl/top/stubs/ccv_lane.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
-| `rtl/top/stubs/ccv_miu.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
-| `rtl/top/stubs/ccv_mlc.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
-| `rtl/top/stubs/ccv_ooe.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
-| `rtl/top/stubs/ccv_pca.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
-| `rtl/top/stubs/ccv_rau.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
-| `rtl/top/stubs/ccv_rcu.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
-| `rtl/top/stubs/ccv_spm.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
-| `rtl/top/stubs/ccv_syu.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
+| `rtl/top/stubs/ccv_dcu.sv` | `CCV_L_W_CSR_WORD` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
+| `rtl/top/stubs/ccv_dec.sv` | `CCV_L_W_CSR_WORD` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
+| `rtl/top/stubs/ccv_exb.sv` | `CCV_L_W_CSR_WORD` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
+| `rtl/top/stubs/ccv_fet.sv` | `CCV_L_W_CSR_WORD` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
+| `rtl/top/stubs/ccv_lane.sv` | `CCV_L_W_CSR_WORD` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
+| `rtl/top/stubs/ccv_miu.sv` | `CCV_L_W_CSR_WORD` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
+| `rtl/top/stubs/ccv_mlc.sv` | `CCV_L_W_CSR_WORD` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
+| `rtl/top/stubs/ccv_ooe.sv` | `CCV_L_W_CSR_WORD` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
+| `rtl/top/stubs/ccv_pca.sv` | `CCV_L_W_CSR_WORD` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
+| `rtl/top/stubs/ccv_rau.sv` | `CCV_L_W_CSR_WORD` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
+| `rtl/top/stubs/ccv_rcu.sv` | `CCV_L_W_CSR_WORD` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
+| `rtl/top/stubs/ccv_spm.sv` | `CCV_L_W_CSR_WORD` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
+| `rtl/top/stubs/ccv_syu.sv` | `CCV_L_W_CSR_WORD` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
 | `sim/dcu/dcu_block.cpp` | — | `CCV_DCU_BANK_AGE`, `CCV_DCU_BANK_QDEPTH`, `CCV_DCU_BANK_STDATA`, `CCV_DCU_FILL_HOLD`, `CCV_DCU_PARK`, `CCV_DCU_PARK_BANK`, `CCV_DCU_PARK_INFLIGHT`, `CCV_DCU_PARK_W`, `CCV_DCU_PARK_W_FILL`, `CCV_DCU_SETS`, `CCV_DCU_UE_TRACK`, `CCV_DCU_WAYPRED_BITS`, `CCV_DCU_WAYPRED_SEL`, `CCV_DCU_WAYS` |
 | `sim/dcu/dcu_core.cpp` | — | `CCV_DCU_LOAD_QUEUE_BOUND`, `CCV_DCU_WAYPRED_BITS`, `CCV_LAT_L1_HIT` |
 | `sim/dcu/dcu_core.h` | — | — |

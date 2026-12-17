@@ -382,6 +382,120 @@ HEAVY_LOCK = os.path.join(ROOT, "build", "heavy-unit.lock")
 _HEAVY = json.load(open(HEAVY_FILE))
 HEAVY = set(_HEAVY["units"])
 LIGHT_RSS_MAX = int(_HEAVY["light_rss_max_mib"]) << 20
+
+# The unit size cap (Daniel, 2026-12-16): a unit's netlist, flattened at its
+# parameters in SYNTH's generic cells (gates, flops and macro shells alike,
+# the netlist every check of the unit starts from), holds at most
+# UNIT_CELLS_MAX cells, and one past UNIT_CELLS_WARN is named in the report.
+# Verilator's memory for a unit's netlist harness grows with its cells,
+# about 6.6 KB a gate (IN-69): miu_rec_80's 1,232,225 cells took 7.7 GB to
+# verilate, over half the container's 15 GB, and no Verilator option or
+# coarser netlist cut it (IN, 2026-12-16). The cap puts a unit's size on
+# its owners, as a design rule, before it is the gate's memory problem. A
+# unit over it is not measured: the check stops before its harness, and
+# check-ngd before its mapping, so the run that fails it does not also
+# exhaust the container. It has no waiver: split the unit.
+#
+# The size ratchet (Daniel, 2026-12-17), rtl/size-ratchet.json, holds the
+# units that stood over the cap when it was made, each at its cells then:
+# a listed unit is measured as before while it holds no more cells than its
+# entry, and failed unmeasured past it. The list only shrinks: an entry not
+# in SIZE_BASELINE, or above its baseline, is refused, and so is an entry
+# for a unit now within the cap or no longer a unit (remove it). Never add
+# to SIZE_BASELINE.
+UNIT_CELLS_MAX = 300000
+UNIT_CELLS_WARN = 240000
+SIZE_RATCHET = os.path.join(ROOT, "rtl", "size-ratchet.json")
+SIZE_BASELINE = {"miu_rec_80": 1232225}
+_CELL_KEY = b'"type": "'
+
+
+def net_cells(path, chunk=1 << 24):
+    """The cells of a flattened Yosys JSON netlist, counted in its bytes, not
+    parsed: a netlist past the cap is GBs of Python objects parsed. Every
+    cell carries one "type" key, and write_json writes that key nowhere
+    else (a string holding it would have its quotes escaped); the selftest
+    holds the count to the parsed netlist's."""
+    n, tail = 0, b""
+    with open(path, "rb") as fh:
+        while True:
+            got = fh.read(chunk)
+            if not got:
+                return n
+            buf = tail + got
+            n += buf.count(_CELL_KEY)
+            # A key cut at the read's end is counted whole in the next; the
+            # bytes carried over are one short of a key, so none counts twice.
+            tail = buf[-(len(_CELL_KEY) - 1):]
+
+
+def size_ratchet(path=None):
+    """rtl/size-ratchet.json's entries, {unit: cells}."""
+    path = SIZE_RATCHET if path is None else path
+    return dict(json.load(open(path)).get("units", {})) if os.path.exists(path) else {}
+
+
+def size_fail(name, cells, cap=None, ratchet=None):
+    """The failure for a unit of `cells` cells over the cap, or None: a unit
+    on the size ratchet passes at no more cells than its entry."""
+    cap = UNIT_CELLS_MAX if cap is None else cap
+    if cells <= cap:
+        return None
+    held = (size_ratchet() if ratchet is None else ratchet).get(name)
+    if held is not None and cells <= held:
+        return None
+    if held is not None:
+        return ("%d cells, over the unit size cap of %d and past its size ratchet entry, %d "
+                "(rtl/size-ratchet.json, which only shrinks): not measured; split the unit"
+                % (cells, cap, held))
+    return ("%d cells, over the unit size cap of %d (Daniel, 2026-12-16): not measured; "
+            "split the unit (docs/rtl-coding-style.md, Unit size)" % (cells, cap))
+
+
+def size_ratchet_check(sizes, names, ratchet=None, baseline=None, cap=None):
+    """The size ratchet's own claims, on a whole run: `sizes` {unit: cells}
+    measured, `names` every unit. Returns (failures, report lines)."""
+    ratchet = size_ratchet() if ratchet is None else ratchet
+    baseline = SIZE_BASELINE if baseline is None else baseline
+    cap = UNIT_CELLS_MAX if cap is None else cap
+    fails, lines, rel = [], [], os.path.relpath(SIZE_RATCHET, ROOT)
+    for u, held in sorted(ratchet.items()):
+        if u not in baseline:
+            fails.append("size ratchet: %s was not over the cap when the ratchet was made "
+                         "(Daniel, 2026-12-17); the list only shrinks" % u)
+        elif held > baseline[u]:
+            fails.append("size ratchet: %s's entry, %d cells, is above its baseline, %d; "
+                         "the list only shrinks" % (u, held, baseline[u]))
+        elif u not in names:
+            fails.append("size ratchet: %s is no longer a unit: remove it from %s" % (u, rel))
+        elif u in sizes and sizes[u] <= cap:
+            fails.append("size ratchet: %s, %d cells, is within the cap now: remove it from %s"
+                         % (u, sizes[u], rel))
+        elif u in sizes and sizes[u] <= held:
+            lines.append("size ratchet: %s %d cells, over the cap, held at %d (Daniel, "
+                         "2026-12-17); split it%s" % (u, sizes[u], held,
+                                                     "; its entry may come down to %d" % sizes[u]
+                                                     if sizes[u] < held else ""))
+    return fails, lines
+
+
+def size_lines(sizes, warn=None, cap=None):
+    """The report's line on unit sizes: {unit: cells} -> lines."""
+    warn = UNIT_CELLS_WARN if warn is None else warn
+    cap = UNIT_CELLS_MAX if cap is None else cap
+    if not sizes:
+        return []
+    top = max(sizes, key=sizes.get)
+    near = sorted((u for u, n in sizes.items() if warn < n <= cap), key=lambda u: -sizes[u])
+    over = sorted((u for u, n in sizes.items() if n > cap), key=lambda u: -sizes[u])
+    out = ["unit size: at most %d cells a unit, warned past %d (Daniel, 2026-12-16); "
+           "largest %s, %d" % (cap, warn, top, sizes[top])]
+    if near:
+        out.append("unit size WARNING: %s past %d cells, within %d: split before the cap"
+                   % (", ".join("%s %d" % (u, sizes[u]) for u in near), warn, cap))
+    if over:
+        out.append("unit size: %s over the cap" % ", ".join("%s %d" % (u, sizes[u]) for u in over))
+    return out
 _TLS = threading.local()
 PEAK = {}
 _PEAK_MU = threading.Lock()
@@ -1827,6 +1941,8 @@ class Unit:
         # "chg", the counted cycles' changes, by value.
         self.keep_obs = False
         self.counted = {}    # scenario -> the counted cycles (keep_obs only)
+        self.cells = None    # the netlist's cells (the size cap)
+        self.icg_depth = {}
 
     # -- synthesis ----------------------------------------------------------
     def synth(self):
@@ -1839,6 +1955,12 @@ class Unit:
         if r.returncode:
             raise SystemExit("check-cg: unit %s: yosys failed:\n%s"
                              % (self.name, (r.stdout + r.stderr)[-2000:]))
+        self.cells = net_cells(jf)
+        over = size_fail(self.name, self.cells)
+        if over:
+            # Not parsed, not built, not run: the unit's size is the finding.
+            self.errors.append(over)
+            return
         self.nl = Netlist(os.path.join(self.dir, "net.json"), self.module, s.get("reset"))
 
     # -- CG-2 -----------------------------------------------------------------
@@ -2180,6 +2302,9 @@ endmodule
 
     def measure(self, vcds=None):
         self.synth()
+        if self.errors:
+            clean_unit_build(self.dir)
+            return
         self.measure_depth()
         vcds = self.bench(vcds=vcds)
         if self.errors:
@@ -3663,14 +3788,19 @@ def load_units(files=None):
 
 
 def report(u, verbose):
+    if u.nl is None:
+        print("  unit %-14s %-16s %s cells" % (u.name, u.module, u.cells))
+        for e in u.errors:
+            print("    not measured: %s" % e.splitlines()[0])
+        return
     gates = [g for g in u.nl.groups.values() if g.gated]
     small = [g for g in u.nl.groups.values() if g.kind != "ungated" and not g.gated]
     worst = max([g.depth for g in gates] + list(u.icg_depth.values()) + [0.0])
     flops = len(u.nl.flops)
     gflops = sum(len(g.q) for g in gates)
     print("  unit %-14s %-16s %4d flops, %4d in %2d clock gates (%d groups under %d), "
-          "worst enable %4.1f NGD" % (u.name, u.module, flops, gflops, len(gates), len(small),
-                                      MIN_FLOPS, worst))
+          "worst enable %4.1f NGD, %d cells" % (u.name, u.module, flops, gflops, len(gates),
+                                                len(small), MIN_FLOPS, worst, u.cells))
     if u.errors:
         for e in u.errors:
             print("    not measured: %s" % e.splitlines()[0])
@@ -3768,6 +3898,11 @@ def main_check(only=None, verbose=False):
     fails += afails + mfails
     lines += alines + mlines
     fails += unmeasured(units)
+    lines += size_lines({u.name: u.cells for u in units if u.cells is not None})
+    sfails, slines = size_ratchet_check({u.name: u.cells for u in units if u.cells is not None},
+                                        {u.name for u in units})
+    fails += sfails
+    lines += slines
     more, over = heavy_check("check-cg")
     lines += more + time_lines()
     save_times("check-cg")
@@ -3799,6 +3934,91 @@ def main_check(only=None, verbose=False):
 # == The negative controls =====================================================
 
 FIXTURE_DIR = os.path.join(ROOT, "test", "cg", "fixtures")
+
+
+def size_claims():
+    """The unit size cap (Daniel, 2026-12-16): the bytes' count is the
+    parsed netlist's, at any read size; a unit over the cap is a failure
+    before its netlist is parsed or its bench run; one at the cap is
+    measured as before (the control); the report warns past the warning
+    line and names a unit over the cap."""
+    bad = []
+    jf = os.path.join(BUILD, "fixture", "size.json")
+    r = unit_json("cg_fx_big", ["test/cg/fixtures/cg_fx_big.sv"], [], None, [],
+                  [SYNTH % "cg_fx_big"], jf)
+    if r.returncode:
+        return ["size: cg_fx_big did not synthesise"]
+    want = len(json.load(open(jf))["modules"]["cg_fx_big"]["cells"])
+    for chunk in (1, 7, 8, 9, 13, 1 << 24):
+        got = net_cells(jf, chunk)
+        if got != want:
+            bad.append("size: cells counted in %d-byte reads %d, the parsed netlist has %d"
+                       % (chunk, got, want))
+    ran = os.path.join(BUILD, "fixture", "size-bench-ran")
+    saved = UNIT_CELLS_MAX
+
+    def sized(cap, ratchet=None):
+        if os.path.exists(ran):
+            os.remove(ran)
+        globals()["UNIT_CELLS_MAX"] = cap
+        saved_rp = globals()["SIZE_RATCHET"]
+        rp = os.path.join(BUILD, "fixture", "size-ratchet.json")
+        with open(rp, "w") as fh:
+            json.dump({"units": ratchet or {}}, fh)
+        globals()["SIZE_RATCHET"] = rp
+        try:
+            u = Unit({"name": "fx_size", "module": "cg_fx_big",
+                      "files": ["test/cg/fixtures/cg_fx_big.sv"], "clock": "clk", "reset": "rst",
+                      "bench": {"run": "touch %s; exit 1" % ran,
+                                "scope": "tb_cg_fixture.u_big"}}, "selftest")
+            u.measure()
+        finally:
+            globals()["UNIT_CELLS_MAX"] = saved
+            globals()["SIZE_RATCHET"] = saved_rp
+        return u
+    over = sized(want - 1)
+    if not (over.nl is None and over.cells == want and not os.path.exists(ran)
+            and any("over the unit size cap of %d" % (want - 1) in e for e in over.errors)
+            and unmeasured([over])):
+        bad.append("size: a unit of %d cells under a cap of %d was not failed before its "
+                   "bench (netlist %s, bench %s, errors %r)"
+                   % (want, want - 1, "parsed" if over.nl else "not parsed",
+                      "ran" if os.path.exists(ran) else "did not run", over.errors[:1]))
+    at = sized(want)
+    if not (at.nl is not None and os.path.exists(ran)
+            and not any("size cap" in e for e in at.errors)):
+        bad.append("size: a unit at the cap (%d cells) was not measured as before (errors %r)"
+                   % (want, at.errors[:1]))
+    lines = size_lines({"fx_a": 10, "fx_b": 25, "fx_c": 31}, warn=20, cap=30)
+    if not (len(lines) == 3 and "largest fx_c, 31" in lines[0]
+            and "WARNING: fx_b 25 past 20" in lines[1] and "fx_c 31 over the cap" in lines[2]):
+        bad.append("size: the report's lines were %r" % lines)
+    # The size ratchet (Daniel, 2026-12-17): a listed unit over the cap is
+    # measured at no more cells than its entry and failed past it; the
+    # list's claims each fail a mutant entry, and pass a sound one (the
+    # control).
+    held = sized(want - 1, {"fx_size": want})
+    if not (held.nl is not None and not any("size" in e for e in held.errors)):
+        bad.append("size: a unit at its size ratchet entry was not measured (errors %r)"
+                   % held.errors[:1])
+    past = sized(want - 1, {"fx_size": want - 1})
+    if not (past.nl is None and any("past its size ratchet entry" in e for e in past.errors)):
+        bad.append("size: a unit past its size ratchet entry was measured")
+    bl = {"fx_r": 50}
+    for name, rat, sizes, units_, want_ in (
+            ("a sound entry", {"fx_r": 50}, {"fx_r": 45}, {"fx_r"}, None),
+            ("an entry not in the baseline", {"fx_n": 50}, {"fx_n": 45}, {"fx_n"}, "only shrinks"),
+            ("an entry above its baseline", {"fx_r": 51}, {"fx_r": 45}, {"fx_r"}, "above its baseline"),
+            ("an entry for a unit within the cap", {"fx_r": 50}, {"fx_r": 30}, {"fx_r"}, "within the cap"),
+            ("an entry for no unit", {"fx_r": 50}, {}, set(), "no longer a unit")):
+        f, _ = size_ratchet_check(sizes, units_, ratchet=rat, baseline=bl, cap=40)
+        if (want_ is None) != (not f) or (want_ and not any(want_ in x for x in f)):
+            bad.append("size: the size ratchet's claims on %s gave %r" % (name, f))
+    if size_lines({"fx_a": 20}, warn=20, cap=30) != [
+            "unit size: at most 30 cells a unit, warned past 20 (Daniel, 2026-12-16); "
+            "largest fx_a, 20"]:
+        bad.append("size: a unit at the warning line was warned")
+    return bad
 
 
 def fixture_unit(name, module, scope=None):
@@ -4330,6 +4550,7 @@ def selftest():
     failing.measure()
     if not unmeasured([failing]):
         bad.append("a unit whose bench fails was not reported")
+    bad += size_claims()
 
     def findings():
         out = []

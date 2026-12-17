@@ -96,6 +96,7 @@ module ccv_top (
   input  logic [48:0] csr_req,
   output logic [33:0] csr_rsp,
   output logic csr_credit,
+  output logic host_irq,
   output logic exb_ext_out_valid,
   output ccv_exb_ext_out_t exb_ext_out_payload,
   input  logic exb_ext_out_credit,
@@ -124,6 +125,7 @@ module ccv_top (
   logic cru_twake_valid;   // from cru
   logic [4:0] cru_twake_id;   // from cru
   logic [31:0] rau_dcu_clr;   // from rau
+  // host_irq: from cru, the top's own output
   logic [43:0] csr_valids;   // csr_valid, star from cru, its own omitted
   logic [1715:0] csr_reqs;   // csr_req, star from cru, its own omitted
   logic [1495:0] csr_rsps;   // csr_rsp, star from cru, its own omitted
@@ -4228,6 +4230,7 @@ module ccv_top (
     .rst_n(rst_n),
     .cru_twake_valid(cru_twake_valid),
     .cru_twake_id(cru_twake_id),
+    .host_irq(host_irq),
     .csr_valid(csr_valid),
     .csr_valids(csr_valids),
     .csr_req(csr_req),

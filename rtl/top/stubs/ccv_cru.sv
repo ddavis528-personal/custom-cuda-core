@@ -8,7 +8,8 @@
 // That is protocol-legal on every channel -- no valid means no
 // credit is owed -- so the top elaborates and simulates with every
 // checker quiet. Common-port handshakes (kill, CSR) have no
-// specified semantics yet, so outputs sit at their inactive value.
+// specified semantics yet, so outputs sit at their inactive value;
+// the CSR slot alone is answered, by the common header (TI-823).
 // It has its clock gate all the same, tied open, and clk_gated is
 // that gate's own report (docs/clock-gate.md).
 //
@@ -47,6 +48,7 @@ module ccv_cru (
 `endif
   assign cru_twake_valid = '0;
   assign cru_twake_id = '0;
+  assign host_irq = '0;
   assign csr_valids = '0;
   assign csr_reqs = '0;
   assign csr_rsp = '0;
