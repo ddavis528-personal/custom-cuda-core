@@ -24,7 +24,7 @@ Four layers, deliberately not one:
 | `tools/lint-rtl.py` | CCV-L01 … CCV-L31 below | Project rules. The central one (CCV-L08) is a *relationship* between a case selector and an assertion elsewhere in the file, which no stock rule set expresses. |
 | `verilator --lint-only` | width mismatches, inferred latches, unused and undriven signals, unsupported constructs | Already excellent at these. Reimplementing them would be strictly worse. |
 | The three tools themselves | anything that fails to parse | The tool-support intersection is narrow (Stage 1a), so "it compiles everywhere" is a real check, not a formality. |
-| `tools/check-cg.py` | CG-1 … CG-3, local clock gating (below), and MACRO-4, the array clock gates | Two of the three are measurements, not syntax: an enable's depth in a synthesised netlist and its efficiency in simulation. Lint sees neither. |
+| `tools/check-cg.py` | CG-1 … CG-3, local clock gating (below), MACRO-4, the array clock gates, and the unit size cap (with check-ngd) | Two of the three are measurements, not syntax: an enable's depth in a synthesised netlist and its efficiency in simulation. Lint sees neither. |
 | `tools/check-ngd.py` | NGD-1 … NGD-8, logic depth and hard macros (below) | A measurement of the mapped netlist: the stage, each module port against its budget, and the assembled block as a sum of parts. |
 
 **On Verible.** §6 adds it as a fourth tool and says "lint enforces it" is
@@ -1030,6 +1030,31 @@ forms give the same enable flop, but only one of them says so.
 
 `` `CCV_XHOLD `` is the sanctioned escape, for an enable that genuinely cannot
 be proven X-free.
+
+### Unit size: at most 300,000 cells a unit (Daniel, 2026-12-16)
+
+A unit (`test/**/cg-units.json`, `test/**/ngd-units.json`) is a module at
+its parameters, and every check of it starts from one netlist: the module
+flattened in Yosys's generic cells (gates, flops and macro shells alike;
+`tools/check-cg.py`'s `SYNTH`). That netlist holds **at most 300,000
+cells**. A unit past **240,000** is named in both checks' reports as a
+warning: split it before it reaches the cap.
+
+A unit over the cap is not measured. check-cg reports it unmeasured, which
+fails the gate, before its netlist is parsed or its harness built; check-ngd
+stops at it before its mapping. There is no ratchet and no waiver: the fix
+is a smaller unit, which means a module split. Plan it with the block's
+architect, so it lands in the module hierarchy rather than as a test-only
+cut.
+
+Why. Each check simulates or maps a unit's whole netlist, and the tools'
+memory grows with its cells: Verilator took about 6.6 KB a gate to build a
+unit's harness, so 300,000 cells is about 2 GiB, the most a light unit may
+take beside other work (`tools/heavy-units.json`). miu_rec at 80 records
+(1,232,225 cells) took 7.7 GB to verilate and 6 to 10 GB to map, over half
+of a 15 GB container. No Verilator option and no coarser netlist cut that
+(IN, 2026-12-16). The cap puts a module's size on its owners as a design
+rule, before it becomes the gate's memory problem.
 
 ### Local clock gating: CG-1 … CG-5, and the reset (RST-1)
 
