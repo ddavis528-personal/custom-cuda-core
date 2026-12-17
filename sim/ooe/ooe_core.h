@@ -613,6 +613,9 @@ struct Config {
   unsigned sfu_interval = 1;
   /// sfu_interval's control: the select ignores it (the bench's check must fail).
   bool inject_sfu_interval_off = false;
+  /// OA 688 control jump-seq: a jump retires as sequential (the model's
+  /// next_pc before OA 688); the jump-target check must catch it.
+  bool inject_jump_seq = false;
   /// load_retire_at_accept's control (OA 527): a name still pending a
   /// retired load's fill frees at once, not at the fill.
   bool inject_lra_free_early = false;
@@ -1081,6 +1084,11 @@ struct UopShape {
   /// call's link (RA-18, imm_kind 6): OOE puts pc + bytes(ilen), the next
   /// instruction's address, in imm.
   bool call_link = false;
+  /// OA 688 (FA-15, AR 543 (4)): a jump (BRA, C_BRA, CALL) DEC sends with
+  /// sched_attr.branch 0 and no checkpoint. OOE takes it as always taken,
+  /// to the target a taken branch has, from its own decode of the opcode's
+  /// class (ccv_op_attr, RI-21 (4)): kBranch with branch clear.
+  bool jump = false;
 };
 
 struct Uop {

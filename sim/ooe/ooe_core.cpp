@@ -4171,7 +4171,18 @@ void Core::retire() {
         }
       }
       const uint64_t next = r.u.pc + 2 * (r.u.ilen + 1);
-      s.next_pc = r.u.attr.branch && r.taken ? next + uint64_t(2 * int64_t(int32_t(r.u.imm))) : next;
+      const uint64_t target = next + uint64_t(2 * int64_t(int32_t(r.u.imm)));
+      // OA 688: a jump (branch 0, no checkpoint) is always taken. Its retired
+      // next PC feeds the empty-ROB resume, the barrier wait_pc and the
+      // release PC, so a sequential one would resume on the wrong path.
+      const bool jtaken = r.u.shape.jump && !cfg_.inject_jump_seq;
+      s.next_pc = (r.u.attr.branch && r.taken) || jtaken ? target : next;
+      if (r.u.shape.jump) {
+        count("retire.jump");
+        if (s.next_pc != target)
+          err("OA 688: warp %u's jump at pc %llx retired to %llx, not its target %llx", s.warp,
+              (unsigned long long)r.u.pc, (unsigned long long)s.next_pc, (unsigned long long)target);
+      }
       if (!cfg_.inject_pc_kept_lost) s.rsa = true;
       if (si < 8) slotlog_.ret |= 1u << si;
       Retired rt;
@@ -5748,7 +5759,8 @@ bool Core::tryRename(unsigned si, const Uop &u) {
     }
     // OA-14: the rotating home advances at each taken backward branch. It is
     // a hint, not state: nothing checkpoints or restores it.
-    if (a.branch && u.pred_taken && u.backward) s.home_ctr = (s.home_ctr + 1) & 3u;
+    // OA 688 (c): a jump counts too (always taken), a hint, never restored.
+    if (((a.branch && u.pred_taken) || u.shape.jump) && u.backward) s.home_ctr = (s.home_ctr + 1) & 3u;
     // This uop is now the producer of its destinations.
     if (wgpr) gprod_[r.pnew] = {atomic ? r.rs_a3 : r.rs_main, copy ? r.rs_copy : kNoEntry};
     // An atomic's pd, as its rd, wakes its consumers once, on A3's last

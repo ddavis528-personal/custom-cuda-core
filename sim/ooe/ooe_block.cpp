@@ -310,6 +310,14 @@ private:
       u.shape.pdata = pu == kPredUseData;
       u.shape.pred_logic = ik == kImmPredSrcs;
       u.shape.exit = u.attr.serial == kSerExit;
+      // OA 688: a jump is a kBranch-class opcode DEC sends with branch 0. Its
+      // direction (OA-14's rotation) is the offset's sign; a checkpointed
+      // branch's too, which the adapter never set before.
+      {
+        const OpInfo *op = opByCode(u.opcode);
+        u.shape.jump = op && op->cls == kBranch && !u.attr.branch;
+        u.backward = (u.attr.branch || u.shape.jump) && int32_t(u.imm) < 0;
+      }
       // TI-27's final-exit bit (OA's rev 170): FET marks the exit that
       // clears the warp's last live lanes.
       u.shape.final_exit = u.shape.exit && get(p, c.dec_ooe, "final_exit") != 0;
