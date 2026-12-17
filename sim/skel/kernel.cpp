@@ -43,7 +43,14 @@ void Kernel::fail(const char *fmt, ...) {
   ++failures;
 }
 
-bool Kernel::lastUop(uint64_t tid) const {
+bool Kernel::lastUop(uint64_t tid) {
+  // A wrong-path uop (FI-7 (1), TI-860) is squashed at its redirect and
+  // never retires; both OOEs call this at retirement, so it is named here.
+  if (uidClass(tid) == IdClass::kWrong) {
+    fail("retire: wrong-path uop %016llx retired; only its redirect's squash may end it (TI-860)",
+         (unsigned long long)tid);
+    return false;
+  }
   const Record *r = bySeq(uidSeq(tid));
   // An atomic's pair shares one id (TI-39): it retires once, as one uop.
   return !r || r->atomic() || uidSub(tid) + 1u >= r->uops();
@@ -5034,6 +5041,99 @@ private:
 
 // ---- DEC ---------------------------------------------------------------------------
 
+// A wrong-path instruction (FI-7 (1), TI-860): one FET fetched past a branch
+// it mispredicts, which ccv-sim never ran, so no record names it. DEC
+// decodes it from its bytes alone, by the opcode table's encoding (TI-855):
+// the row, and the register, predicate and immediate fields by their
+// TableGen names, into a record of the shape ccv-sim's would have, which the
+// ordinary decode then reads. Only the rows wrongPathRow() admits: the plain
+// ALU and immediate-move classes, one slot, no cross-lane, chwidth, srd or return form; FET
+// stops a wrong path at any other. A word no row's encoding claims is no
+// instruction (FA re:TI-860, D12 (10)): DEC sends it as F-ILLEGAL.
+// Every correct-path instruction of an admitted row is decoded this way
+// too and held to its record (Dec::checkEncDecode), so this decode is the
+// one the oracle checks wherever it can.
+inline bool wrongPathRow(const OpInfo *op) {
+  return op && (op->cls == kAlu || op->cls == kImm) && !op->cross && !op->chw && !op->ret && op->srd_sel < 0 &&
+         !op->pxfer && op->slot_imm < 0 && op->slots == kSlotsOne && !collPred(op);
+}
+inline int64_t encSigned(const OpEnc &e, const char *var, uint64_t w) {
+  for (unsigned i = 0; i != e.nfields; ++i)
+    if (std::string_view(e.fields[i].var) == var) {
+      const unsigned n = unsigned(__builtin_popcountll(e.fields[i].mask));
+      const uint64_t v = encField(e, var, w);
+      return n && n < 64 && (v >> (n - 1) & 1) ? int64_t(v | ~((uint64_t(1) << n) - 1)) : int64_t(v);
+    }
+  return 0;
+}
+inline bool encHas(const OpEnc &e, const char *var) {
+  for (unsigned i = 0; i != e.nfields; ++i)
+    if (std::string_view(e.fields[i].var) == var) return true;
+  return false;
+}
+/// The record a word decodes to, for an admitted row; false otherwise.
+/// wp-decode-swap: rs0 and rs1 trade places, which checkEncDecode must catch.
+inline bool encRecord(uint64_t word, uint64_t pc, uint32_t mask, uint64_t seq, Record &out,
+                      bool swap = false) {
+  const OpEnc *e = encOfWord(word);
+  if (!e) return false;
+  const OpInfo *op = &kOps[e->opcode - 1];
+  if (!wrongPathRow(op)) return false;
+  const uint64_t w = word & (e->bytes >= 8 ? ~0ull : (1ull << (8 * e->bytes)) - 1);
+  out = Record{};
+  out.seq = seq;
+  out.pc = pc;
+  out.size = e->bytes;
+  for (unsigned b = 0; b != e->bytes; ++b) out.bytes.push_back(uint8_t(w >> (8 * b)));
+  out.mask = mask;
+  out.op = op->name;
+  out.kind = "advance";
+  // The GPR sources, in src_arch order: the row's nsrc of rs0, rs1, rs2 and
+  // a compact form's rs, as many as the encoding has; a form with fewer
+  // source fields than the op reads (compact rd op= rs, Format J's
+  // accumulate) reads rd as well, first. checkEncDecode holds this to
+  // every record.
+  std::vector<unsigned> g;
+  const char *srcs[] = {swap ? "rs1" : "rs0", swap ? "rs0" : "rs1", "rs2", "rs"};
+  for (const char *v : srcs)
+    if (g.size() < op->nsrc && encHas(*e, v)) g.push_back(unsigned(encField(*e, v, w)));
+  if (g.size() < op->nsrc && encHas(*e, "rd")) {
+    const unsigned rd = unsigned(encField(*e, "rd", w));
+    g.insert(g.begin(), rd);
+  }
+  for (unsigned i : g) {
+    RegVal u;
+    u.idx = i;
+    out.uses.push_back(u);
+  }
+  if (encHas(*e, "pq")) {
+    const unsigned q = unsigned(encField(*e, "pq", w));
+    out.quals.push_back(q);
+    if (op->pread) {
+      RegVal u;
+      u.pred = true;
+      u.idx = q & 3u;
+      out.uses.push_back(u);
+    }
+  }
+  if (op->gdst && encHas(*e, "rd")) {
+    RegVal d;
+    d.idx = unsigned(encField(*e, "rd", w));
+    out.defs.push_back(d);
+  }
+  if (op->pwrite && encHas(*e, "pd")) {
+    RegVal d;
+    d.pred = true;
+    d.idx = unsigned(encField(*e, "pd", w));
+    out.defs.push_back(d);
+  }
+  // The one immediate: imm, signed; pmov's lanemask, a mask.
+  if (encHas(*e, "imm")) out.imms.push_back(encSigned(*e, "imm", w));
+  else if (encHas(*e, "lanemask")) out.imms.push_back(int64_t(encField(*e, "lanemask", w)));
+  return true;
+}
+
+
 class Dec : public Stub {
 public:
   using Stub::Stub;
@@ -5093,14 +5193,71 @@ private:
     }
   }
 
+  /// The wrong-path decode (encRecord) of a correct-path instruction, held
+  /// to its record wherever the row is one a wrong path may hold: the same
+  /// sources, destinations, guard and immediate. wp-decode-swap: the
+  /// decode trades rs0 and rs1, which a two-source op must expose.
+  void checkEncDecode(const OpInfo *op, const Record &r, uint64_t word) {
+    if (!wrongPathRow(op)) return;
+    Record e;
+    if (!encRecord(word, r.pc, r.mask, r.seq, e, k_.brk == "wp-decode-swap")) {
+      k_.fail("dec: seq %llu %s has no wrong-path decode from its word %012llx (TI-860)",
+              (unsigned long long)r.seq, op->name, (unsigned long long)word);
+      return;
+    }
+    bool ok_r = true, ok_e = true;
+    const std::vector<unsigned> gr = srcRegs(op, r, 0, ok_r), ge = srcRegs(op, e, 0, ok_e);
+    auto idx = [](const RegVal *v) { return v ? int(v->idx) : -1; };
+    const char *what = nullptr;
+    if (ok_r && (!ok_e || gr != ge)) what = "sources";
+    else if (idx(r.gprDef()) != idx(e.gprDef()) && r.kind != "fault") what = "destination";
+    else if (idx(r.predDef()) != idx(e.predDef()) && r.kind != "fault") what = "predicate destination";
+    else if (idx(r.predUse()) != idx(e.predUse())) what = "predicate source";
+    else if ((op->guard || op->pdata) && (r.quals.empty() || e.quals.empty() || r.quals[0] != e.quals[0]))
+      what = "guard";
+    else if (op->alu_imm >= 0 && size_t(op->alu_imm) < r.imms.size() &&
+             (size_t(op->alu_imm) >= e.imms.size() || r.imms[op->alu_imm] != e.imms[op->alu_imm]))
+      what = "immediate";
+    if (what)
+      k_.fail("dec: seq %llu %s's %s by its encoding are not its record's (wrong-path decode, TI-860)",
+              (unsigned long long)r.seq, op->name, what);
+    else
+      k_.hit("wrong_path_decode_checked");
+  }
+
   void decode(const Receiver::Msg &m) {
     const Ch &c = ch();
     const Bits &f = m.payload;
-    const Record *r = rec(m.tid, "dec");
-    if (!r) return;
     const unsigned len = 2 * (unsigned(get(f, c.fet_dec, "length")) + 1);
     const uint64_t pc = get(f, c.fet_dec, "pc");
     const uint64_t word = get(f, c.fet_dec, "instr");
+    const Record *r = rec(m.tid, "dec");
+    Record wrong;
+    if (!r && wrongPath(m.tid)) {
+      // A wrong-path instruction: decoded from its bytes alone (encRecord).
+      // A word no row claims is no instruction: F-ILLEGAL, one fault uop.
+      if (!encRecord(word, pc, uint32_t(get(f, c.fet_dec, "group_mask")), uidSeq(m.tid), wrong)) {
+        if (encOfWord(word))
+          k_.fail("dec: wrong-path word %012llx at %llx is a row FET does not fetch on a wrong path",
+                  (unsigned long long)word, (unsigned long long)pc);
+        Bits u = msgOf(c.dec_ooe);
+        put(u, c.dec_ooe, "warp_id", get(f, c.fet_dec, "warp_id"));
+        put(u, c.dec_ooe, "pc", pc);
+        put(u, c.dec_ooe, "group_mask", get(f, c.fet_dec, "group_mask"));
+        put(u, c.dec_ooe, "fetch_epoch", get(f, c.fet_dec, "fetch_epoch"));
+        put(u, c.dec_ooe, "ilen", unsigned(get(f, c.fet_dec, "length")));
+        put(u, c.dec_ooe, "cause", kFaultIllegal);
+        q_.push_back({u, m.tid});
+        k_.hit("wrong_path_illegal");
+        return;
+      }
+      if (wrong.size != len)
+        k_.fail("dec: wrong-path word at %llx is %u bytes by its encoding, FET sent %u",
+                (unsigned long long)pc, wrong.size, len);
+      k_.hit("wrong_path_decoded");
+      r = &wrong;
+    }
+    if (!r) return;
     // The bytes FETCH delivered -- fetched from testbench memory through the
     // ifill path -- against the bytes ccv-sim executed.
     bool same = len == r->size && pc == r->pc;
@@ -5160,6 +5317,7 @@ private:
                 (unsigned long long)r->seq, (unsigned long long)w,
                 e ? kOps[e->opcode - 1].name : "nothing", e ? e->bytes : 0u, named->name, len);
     }
+    if (r != &wrong) checkEncDecode(op, *r, word);
     Bits u = msgOf(c.dec_ooe);
     put(u, c.dec_ooe, "warp_id", get(f, c.fet_dec, "warp_id"));
     put(u, c.dec_ooe, "pc", pc);
@@ -5458,8 +5616,9 @@ private:
 // is checked against ccv-sim's record, whose order is the same rule at
 // CCV_FAIR_N (gen-oracle passes it), so the oracle checks the pick and
 // never makes it. What the oracle still decides is whether FET will
-// mispredict a branch: FET fetches no wrong path, since it has no record
-// for one (docs/coverage.md, item 1). The BYTES are read out of lines
+// mispredict a branch. Past one it does, FET fetches the wrong path its
+// prediction names, by the encoding alone (fetchWrong; TI-860), until the
+// redirect (docs/coverage.md, item 1). The BYTES are read out of lines
 // fetched through ITLB and the ifill path.
 
 class Fet : public Stub {
@@ -5510,6 +5669,12 @@ private:
     std::map<uint64_t, unsigned> ckpt_of;   ///< checkpoint, by branch seq
     uint64_t ckpt_at[64] = {};              ///< cycle each checkpoint was taken (AR-24)
     bool await_redirect = false;            ///< fetched a branch it mispredicts
+    /// Its wrong path (FI-7 (1), TI-860): until the redirect, FET fetches on
+    /// at the path it predicted, from lines it holds, by the encoding alone.
+    bool wp_on = false;
+    uint64_t wp_pc = 0;
+    uint32_t wp_mask = 0;
+    unsigned wp_n = 0;                      ///< instructions on it so far
     /// Lanes at a barrier wait (TI-40), out of the pick: bar_parked, those
     /// ccv-sim blocked before the wait is fetched, until their passing wait;
     /// syu_parked, a diverged wait's, fetched, until SYU answers it.
@@ -5571,7 +5736,7 @@ private:
         // the RAU model, WI re:MI-150). Restoring warps still wait.
         const bool demoted = w.second.stopped && !w.second.restoring;
         w.second.stopped = true;
-        w.second.await_redirect = false;
+        w.second.await_redirect = w.second.wp_on = false;
         if (k_.brk == "fet-reset-on-kill" || w.second.tier1 == kNoSlot) w.second.tier1 = kNoSlot;
         else if (k_.brk == "fet-kill-waits-exited") kill_wait_ |= 1u << (w.first & 31);
         else if (demoted) { w.second.tier1 = kNoSlot; w.second.live = 0; k_.hit("fet_kill_demoted"); }
@@ -5807,7 +5972,7 @@ private:
             x.taken_order.erase(it, x.taken_order.end());
             break;
           }
-        x.await_redirect = false;
+        x.await_redirect = x.wp_on = false;
         // A redirect squashes the held wait only if its branch is older.
         if (k_.brk != "held-no-clear" && x.held && seqIndex(uidSeq(m.tid)) < x.held_seq) x.held = false;
         // The split (IS-17 (b)): the branch's lanes OOE names as taken go to
@@ -5965,7 +6130,7 @@ private:
         if (k_.brk != "held-no-clear") x.held = false;
         x.next = at;
         x.launched = true;
-        x.stopped = x.restoring = x.await_redirect = false;
+        x.stopped = x.restoring = x.await_redirect = x.wp_on = false;
         x.live = 0;
         x.taken_order.clear();
         x.ckpt_of.clear();
@@ -6061,8 +6226,11 @@ private:
     // AR-24's front-end cost: cycles a warp's fetch waits on a redirect.
     if (x.launched && !x.stopped && x.await_redirect) k_.hit("redirect_wait");
     for (unsigned s = x.tier1 * bg; s != x.tier1 * bg + bg && x.launched && !x.stopped &&
-                                    !x.await_redirect &&
-                                    x.next != recs.size(); ++s) {
+                                    (x.await_redirect ? x.wp_on : x.next != recs.size()); ++s) {
+      if (x.await_redirect) {
+        if (!fetchWrong(w, x, s)) break;
+        continue;
+      }
       // FET's own pick, checked against the record ccv-sim issued next.
       // After a restore the saturated counter may pick a group ccv-sim did
       // not (AR's response TI-27 (c)). Checking that order per lane needs
@@ -6185,11 +6353,11 @@ private:
       // A branch takes a checkpoint of the PC groups, and FET predicts it.
       // The prediction is static not-taken (uniform-only prediction is the
       // FET session's). With all CCV_P_BR_CKPTS live, fetch stalls until
-      // ccv_ooe_fet_ckpt_free or a redirect frees one (A-56). FET cannot
-      // fetch a wrong path it has no oracle for, so after a branch it will
-      // mispredict it fetches nothing until the redirect: the redirect then
-      // frees only the branch's own checkpoint, and no free is ever owed for
-      // a squashed branch.
+      // ccv_ooe_fet_ckpt_free or a redirect frees one (A-56). After a branch
+      // it will mispredict, FET fetches only its wrong path (fetchWrong),
+      // which holds no branch, until the redirect: the redirect then frees
+      // only the branch's own checkpoint, and no free is ever owed for a
+      // squashed branch.
       bool mispredict = false, pred_taken = false;
       if (const OpInfo *op = opByName(r.op); op && op->cls == kBranch) {
         unsigned ck = 0;
@@ -6204,8 +6372,8 @@ private:
         put(f, c.fet_dec, "checkpoint_id", ck);
         // pred-taken-any (OI's rev 210): predict taken when any lane takes
         // it, so V-41 must find the partial outcome a mispredict and redirect
-        // the lanes that took it. FET fetches no wrong path, so it awaits
-        // that redirect as for any mispredict.
+        // the lanes that took it. FET fetches the wrong path past it, as
+        // past any mispredict, until that redirect.
         const bool any = k_.brk == "pred-taken-any";
         pred_taken = perfect_ && r.taken != 0 && (r.taken == r.mask || any);
         put(f, c.fet_dec, "pred_taken", pred_taken);
@@ -6221,7 +6389,12 @@ private:
       if (warps_[w].stopped || warps_[w].restoring)
         k_.fail("fet: warp %u sent seq %llu between its epoch notice and its restore", w,
                 (unsigned long long)r.seq);
-      send(c.fet_dec, s, f, instrUid(warpSeq(x.orc, r.seq)));
+      // wrong-path-retire: one correct-path instruction of a row a wrong
+      // path may hold goes as class wrong, so it retires as one.
+      const bool as_wrong = k_.brk == "wrong-path-retire" && !as_wrong_done_ && r.kind == "advance" &&
+                            wrongPathRow(opByName(r.op));
+      as_wrong_done_ = as_wrong_done_ || as_wrong;
+      send(c.fet_dec, s, f, as_wrong ? makeUid(IdClass::kWrong, warpSeq(x.orc, r.seq)) : instrUid(warpSeq(x.orc, r.seq)));
       if (!k_.fetched) { k_.fetched = true; k_.first_fetch = now_; }
       if (r.kind == "return") k_.hit("ret");
       else if (r.op == "CALL") k_.hit("call");
@@ -6253,7 +6426,16 @@ private:
       if (x.held) x.ahead += slots(r);
       if (x.credits < 0) k_.hit("credit_borrow");
       ++x.next;
-      if (mispredict) { x.await_redirect = true; break; }
+      if (mispredict) {
+        x.await_redirect = true;
+        // The path FET predicted: the fall-through, or a partial taken
+        // prediction's target. no-wrong-path: FET waits as it used to.
+        x.wp_on = k_.brk != "no-wrong-path" && !wrongPathOff();
+        x.wp_pc = pred_taken ? r.target : r.pc + r.size;
+        x.wp_mask = r.mask;
+        x.wp_n = 0;
+        if (!x.wp_on) break;
+      }
     }
     }
     if (!itlbs_.empty() && can(c.fet_miu, 0)) {
@@ -6265,6 +6447,66 @@ private:
       fills_.pop_front();
     }
   }
+
+  /// CCV_WRONG_PATH=0: FET fetches no wrong path, awaiting each redirect as
+  /// it did before TI-860 (FA F15 (13)'s interim mode, for comparison runs).
+  static bool wrongPathOff() {
+    static const bool off = [] {
+      const char *v = std::getenv("CCV_WRONG_PATH");
+      return v && std::string(v) == "0";
+    }();
+    return off;
+  }
+  /// One wrong-path fetch into slot s (FI-7 (1), TI-860): the next word on
+  /// the predicted path, from lines FET already holds (it asks for none), its
+  /// length by the opcode table's encoding, and class wrong, so no record
+  /// is looked up for it anywhere. The path ends at a row a wrong path may
+  /// not hold (wrongPathRow: memory, control, barriers, collectives...), at
+  /// a line FET does not hold, after CCV_P_DECQ_WARP_MAX instructions, or
+  /// at a word no row claims, which goes once, for DEC's F-ILLEGAL. Each
+  /// takes a decode-queue credit, as any fetch does. False: nothing sent.
+  bool fetchWrong(unsigned w, Warp &x, unsigned s) {
+    const Ch &c = ch();
+    uint64_t word = 0;
+    for (unsigned b = 0; b != 6; ++b) {
+      const uint64_t a = x.wp_pc + b;
+      auto ln = line_.find(a / kLine * kLine);
+      if (ln == line_.end()) {
+        if (b < 2) { x.wp_on = false; k_.hit("wrong_path_line_end"); return false; }
+        break;
+      }
+      word |= uint64_t(ln->second[a % kLine]) << (8 * b);
+    }
+    const OpEnc *e = encOfWord(word);
+    const unsigned bytes = e ? e->bytes : 2u;
+    for (unsigned b = 2; b < bytes; ++b)
+      if (!line_.count((x.wp_pc + b) / kLine * kLine)) { x.wp_on = false; k_.hit("wrong_path_line_end"); return false; }
+    if (e && !wrongPathRow(&kOps[e->opcode - 1])) { x.wp_on = false; k_.hit("wrong_path_stop"); return false; }
+    if (x.wp_n == ccv::prov::kDecqWarpMax) { x.wp_on = false; return false; }
+    if (x.held ? x.ahead + 1 > ccv::prov::kHeldAhead || x.credits < 1 : x.credits < 1) {
+      k_.hit("credit_wait");
+      return false;
+    }
+    if (!can(c.fet_dec, s)) return false;
+    Bits f = msgOf(c.fet_dec);
+    put(f, c.fet_dec, "warp_id", w);
+    put(f, c.fet_dec, "tier1_id", s / kChans[c.fet_dec].bind_group);
+    put(f, c.fet_dec, "pc", x.wp_pc);
+    put(f, c.fet_dec, "instr", word & ((1ull << (8 * bytes)) - 1));
+    put(f, c.fet_dec, "length", bytes / 2 - 1);
+    put(f, c.fet_dec, "group_mask", x.wp_mask);
+    put(f, c.fet_dec, "fetch_epoch", epoch_[w & 31]);
+    send(c.fet_dec, s, f, makeUid(IdClass::kWrong, uint32_t(warpSeq(x.orc, wrong_seq_++))));
+    k_.hit(e ? "wrong_path_fetched" : "wrong_path_fetched_illegal");
+    x.wp_pc += bytes;
+    ++x.wp_n;
+    x.credits -= 1;
+    if (x.held) x.ahead += 1;
+    if (!e) x.wp_on = false;
+    return true;
+  }
+  uint64_t wrong_seq_ = 0;   ///< wrong-path instructions fetched, for their ids
+  bool as_wrong_done_ = false;   ///< wrong-path-retire's one instruction sent
 
   /// Ask for a line: translate its page first, then fill it. Each once.
   void want(uint64_t vline) {

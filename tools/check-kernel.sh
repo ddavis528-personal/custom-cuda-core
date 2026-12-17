@@ -43,6 +43,12 @@
 #                                                names it; nothing retires it
 #   DEC's table decodes the word ccv-sim ran  enc-word: a word one bit off
 #     to the row its record names (TI-855)       decodes to nothing
+#   FET fetches past a mispredict; DEC      wp-decode-swap (lnorm1): the
+#     decodes the wrong path by encoding,      encoding decode trades rs0 and
+#     held to every record it can be;          rs1, which DEC names;
+#     nothing on it retires (TI-860)           wrong-path-retire: one real
+#                                                instruction goes as wrong and
+#                                                retires; retire names it
 #   the lane mask is on the wire with valid,  late-lead: every lane takes a
 #     a cycle ahead of the operands (Q-40)       stale mask
 #   a uop's warp and epoch lead it (AR 380)  uop-late-lead (lanectx): a uop
@@ -693,6 +699,27 @@ if grep -q "^CHECK dec: seq 0's word [0-9a-f]* decodes to nothing (0 bytes) by t
 else
   bad "--break enc-word" "a word that is not what ccv-sim ran decoded unnoticed"
 fi
+# The wrong path (FI-7 (1), TI-860): FET fetches on past a branch it
+# mispredicts, ALU and immediate-move rows only, from lines it holds; DEC
+# decodes them from the encoding alone (no record), the same decode it holds
+# to every correct-path instruction of those rows; the redirect squashes
+# them all. lnorm1 reaches it (the bins). wp-decode-swap: the encoding decode
+# trades rs0 and rs1, which DEC's cross-check names. wrong-path-retire: one
+# real instruction goes as class wrong and retires, which retire names.
+wpcover() { sed -n 's/^COVER //p' "$1" | tr ' ' '\n' | sed -n "s/^$2=//p"; }
+log="$B/kernel_wrong-path.log"
+"$SKEL" --kernel build/oracle/lnorm1/oracle.jsonl >"$log" 2>&1
+"$SKEL" --kernel build/oracle/lnorm1/oracle.jsonl --break wp-decode-swap >"$B/kernel_wp-decode-swap.log" 2>&1
+"$SKEL" --kernel build/oracle/lnorm1/oracle.jsonl --break wrong-path-retire >"$B/kernel_wrong-path-retire.log" 2>&1
+if [ "$(field "$log" check_failures)" = 0 ] && [ "$(wpcover "$log" wrong_path_fetched)" -gt 0 ] 2>/dev/null &&
+   [ "$(wpcover "$log" wrong_path_decoded)" = "$(wpcover "$log" wrong_path_fetched)" ] &&
+   [ "$(wpcover "$log" wrong_path_decode_checked)" -gt 0 ] 2>/dev/null &&
+   grep -q "^CHECK dec: seq [0-9]* [A-Z_0-9]*'s sources by its encoding are not its record's (wrong-path decode, TI-860)$" "$B/kernel_wp-decode-swap.log" &&
+   grep -q "^CHECK retire: wrong-path uop [0-9a-f]* retired; only its redirect's squash may end it (TI-860)$" "$B/kernel_wrong-path-retire.log"; then
+  say "wrong path fetched, decoded by encoding, squashed (TI-860)" "PASS (fetched=$(wpcover "$log" wrong_path_fetched), checked=$(wpcover "$log" wrong_path_decode_checked); wp-decode-swap and wrong-path-retire refused)"
+else
+  bad "wrong path fetched, decoded by encoding, squashed (TI-860)" "clean: $(grep '^KERNEL' "$log" | cut -c1-160); swap: $(grep -c 'TI-860' "$B/kernel_wp-decode-swap.log"); retire: $(grep -c 'TI-860' "$B/kernel_wrong-path-retire.log")"
+fi
 
 # -- sel: a predicate read as DATA by the lane ------------------------------
 # pred_bit is the lane's enable; sel's selector rides separately as
@@ -794,6 +821,12 @@ fi
 #                                                names it; nothing retires it
 #   DEC's table decodes the word ccv-sim ran  enc-word: a word one bit off
 #     to the row its record names (TI-855)       decodes to nothing
+#   FET fetches past a mispredict; DEC      wp-decode-swap (lnorm1): the
+#     decodes the wrong path by encoding,      encoding decode trades rs0 and
+#     held to every record it can be;          rs1, which DEC names;
+#     nothing on it retires (TI-860)           wrong-path-retire: one real
+#                                                instruction goes as wrong and
+#                                                retires; retire names it
 #   the lane mask is on the wire with valid,  late-lead: every lane takes a
 #     a cycle ahead of the operands (Q-40)       stale mask
 #   a uop's warp and epoch lead it (AR 380)  uop-late-lead (lanectx): a uop

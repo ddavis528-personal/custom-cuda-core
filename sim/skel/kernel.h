@@ -95,7 +95,7 @@ struct Kernel {
   }
   /// Whether tid is its instruction's last uop: a cracked predicate
   /// transfer retires, as an instruction, with its last uop (TI-36).
-  bool lastUop(uint64_t tid) const;
+  bool lastUop(uint64_t tid);   ///< at retirement: false for a wrong-path uop, named
   std::string name;
   /// Negative controls. Each must make the run FAIL, and say where:
   ///   corrupt-fetch  one instruction byte flipped on its way FET -> DEC
@@ -456,7 +456,12 @@ struct Kernel {
       "ready_dropped", "ready_stale", "ready_on_parking",
       "kill_host_partial", "kill_host_stale", "cru_script_kill", "cru_cfg_write", "cru_cfg_readback", "kill_mid_migration", "kill_machine_check",
       "kill_watchdog", "kill_stale_ack", "kill_pca_ue", "mc_skips_drain", "mc_after_drain",
-      "cta_wider_than_tier1"};
+      "cta_wider_than_tier1",
+      // The wrong path (FI-7 (1), TI-860): FET's fetches past a mispredict,
+      // DEC's decodes of them from the encoding, the words no row claims
+      // (F-ILLEGAL), and the correct-path decodes held to their records.
+      "wrong_path_fetched", "wrong_path_decoded", "wrong_path_illegal", "wrong_path_stop",
+      "wrong_path_decode_checked"};
   std::map<std::string, uint64_t> cover;
   /// DCU's dirty lines (DCU spec rev 8: write-back), by line address: what
   /// memory holds that the testbench does not yet. For the final memory
