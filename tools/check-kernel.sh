@@ -49,9 +49,6 @@
 #     nothing on it retires (TI-860)           wrong-path-retire: one real
 #                                                instruction goes as wrong and
 #                                                retires; retire names it
-#   past a fault DEC drops a warp's wrong     dec-drop-correct (lnorm1): DEC
-#     path from its first refused row to       drops a correct-path word,
-#     the epoch change (FET F15 (16))          which the drop names
 #   SYU completes each CTA's barrier as     syu-bar-uncounted (lnorm1): SYU's
 #     often as ccv-sim (barriers_end,          completions go uncounted, so
 #     CP-108/109, TI-862)                      both CTAs' barrier 0 falls short
@@ -717,23 +714,21 @@ log="$B/kernel_wrong-path.log"
 "$SKEL" --kernel build/oracle/lnorm1/oracle.jsonl >"$log" 2>&1
 "$SKEL" --kernel build/oracle/lnorm1/oracle.jsonl --break wp-decode-swap >"$B/kernel_wp-decode-swap.log" 2>&1
 "$SKEL" --kernel build/oracle/lnorm1/oracle.jsonl --break wrong-path-retire >"$B/kernel_wrong-path-retire.log" 2>&1
-# Past a fault (FI-10, FET F15 (16), TI-865): wp-past-fault has FET fetch on
-# past rokill's faulting instruction, as a FET that cannot see the fault
-# does, until the kill; DEC drops the warp's path from its first refused
-# row to the epoch change. dec-drop-correct: DEC drops a correct-path word,
-# which the drop's own check names.
+# Free wrong-path fetch (FI-10, FET F15 (17), TI-866): wp-past-fault has FET
+# fetch the wrong path past every refused row, and on past rokill's faulting
+# instruction until the kill, as a FET that cannot see the fault does; DEC
+# sends each refused row on as an F-ILLEGAL uop, which a squash or the kill
+# ends (retire's check holds it; wrong-path-retire is its control).
 "$SKEL" --kernel build/oracle/rokill/oracle.jsonl --break wp-past-fault >"$B/kernel_wp-past-fault.log" 2>&1
-"$SKEL" --kernel build/oracle/lnorm1/oracle.jsonl --break dec-drop-correct >"$B/kernel_dec-drop-correct.log" 2>&1
 if [ "$(field "$log" check_failures)" = 0 ] && [ "$(wpcover "$log" wrong_path_fetched)" -gt 0 ] 2>/dev/null &&
    [ "$(wpcover "$log" wrong_path_decoded)" = "$(wpcover "$log" wrong_path_fetched)" ] &&
    [ "$(wpcover "$log" wrong_path_decode_checked)" -gt 0 ] 2>/dev/null &&
    [ "$(field "$B/kernel_wp-past-fault.log" check_failures)" = 0 ] && [ "$(field "$B/kernel_wp-past-fault.log" finished)" = 1 ] &&
-   [ "$(wpcover "$B/kernel_wp-past-fault.log" wrong_path_dropped)" -gt 0 ] 2>/dev/null &&
+   [ "$(wpcover "$B/kernel_wp-past-fault.log" wrong_path_refused)" -gt 0 ] 2>/dev/null &&
    [ "$(wpcover "$B/kernel_wp-past-fault.log" wrong_path_decoded)" -gt 0 ] 2>/dev/null &&
-   grep -q "^CHECK dec: dropped uid [0-9a-f]*, which is not wrong-path (FET F15 (16))$" "$B/kernel_dec-drop-correct.log" &&
    grep -q "^CHECK dec: seq [0-9]* [A-Z_0-9]*'s sources by its encoding are not its record's (wrong-path decode, TI-860)$" "$B/kernel_wp-decode-swap.log" &&
    grep -q "^CHECK retire: wrong-path uop [0-9a-f]* retired; only its redirect's squash may end it (TI-860)$" "$B/kernel_wrong-path-retire.log"; then
-  say "wrong path fetched, decoded by encoding, squashed (TI-860)" "PASS (fetched=$(wpcover "$log" wrong_path_fetched), checked=$(wpcover "$log" wrong_path_decode_checked), past rokill's fault decoded=$(wpcover "$B/kernel_wp-past-fault.log" wrong_path_decoded) dropped=$(wpcover "$B/kernel_wp-past-fault.log" wrong_path_dropped); wp-decode-swap, wrong-path-retire and dec-drop-correct refused)"
+  say "wrong path fetched, decoded by encoding, squashed (TI-860)" "PASS (fetched=$(wpcover "$log" wrong_path_fetched), checked=$(wpcover "$log" wrong_path_decode_checked), free past rokill's fault decoded=$(wpcover "$B/kernel_wp-past-fault.log" wrong_path_decoded) refused rows=$(wpcover "$B/kernel_wp-past-fault.log" wrong_path_refused); wp-decode-swap and wrong-path-retire refused)"
 else
   bad "wrong path fetched, decoded by encoding, squashed (TI-860)" "clean: $(grep '^KERNEL' "$log" | cut -c1-160); swap: $(grep -c 'TI-860' "$B/kernel_wp-decode-swap.log"); retire: $(grep -c 'TI-860' "$B/kernel_wrong-path-retire.log")"
 fi
@@ -857,9 +852,6 @@ fi
 #     nothing on it retires (TI-860)           wrong-path-retire: one real
 #                                                instruction goes as wrong and
 #                                                retires; retire names it
-#   past a fault DEC drops a warp's wrong     dec-drop-correct (lnorm1): DEC
-#     path from its first refused row to       drops a correct-path word,
-#     the epoch change (FET F15 (16))          which the drop names
 #   SYU completes each CTA's barrier as     syu-bar-uncounted (lnorm1): SYU's
 #     often as ccv-sim (barriers_end,          completions go uncounted, so
 #     CP-108/109, TI-862)                      both CTAs' barrier 0 falls short

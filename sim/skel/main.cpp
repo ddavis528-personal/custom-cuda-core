@@ -308,7 +308,7 @@ int main(int argc, char **argv) {
                       brk == "no-kill" || brk == "withheld-ack" || brk == "stale-ack" ||
                       brk == "stale-epoch" ||
                       brk == "corrupt-echo" || brk == "movi-in-lane" ||
-                      brk == "srd-selector" || brk == "enc-word" || brk == "wp-decode-swap" || brk == "wp-past-fault" || brk == "dec-drop-correct" ||
+                      brk == "srd-selector" || brk == "enc-word" || brk == "wp-decode-swap" || brk == "wp-past-fault" || brk == "dec-no-range" ||
                       // DEC model controls (EI-10 (2)): its decoder and its credit borrow.
                       brk == "dec-no-sext" || brk == "dec-swap-src" || brk == "weak-borrow" || brk == "wrong-path-retire" || brk == "no-wrong-path" || brk == "corrupt-ctaid" ||
                       brk == "cta-per-warp" || brk == "cta-shared" || brk == "no-wait-mark" || brk == "bar-own-warp" || brk == "bar-no-exit" ||
