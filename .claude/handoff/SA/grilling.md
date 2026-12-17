@@ -5,3 +5,9 @@ R1: SYU-Q1..Q5 plus whatever AR's review raises.
 R2: timing and ordering. OOE retire-report cadence (several a cycle?); link stages each way; FET's acceptance of fet_rel (SA-8); RAU restore-op timing vs a pending answer; credit depths (CCV_CREDIT_DEPTH 4) on each SYU output.
 R3: the cycle model's interfaces to ccv-sim checks. Which oracle events SYU checks; a model-depth stage count; kernels for the bins (barcount.cu, split-phase).
 R4: corner cases. Kill mid-completion; an alloc op the same cycle as a report; init during arrivals; wait.phase after a demotion; mwake before the arm; twake after the restore.
+
+Status: R1 (SA-14..18) done except SA-15 (b), Daniel's. SA-19 (an R2 extra) agreed.
+R2 out at SA tab rev 21: SA-20 (back-pressure: OA all-retire?, AR accept 31-cycle
+hold?, WA RAU op on credit?), SA-21 (IS/CP: wait.phase parity, init, counted exit).
+R3 next once R2 lands: oracle events SYU checks, model-depth stage count, kernels per
+bin (barcount.cu, barphase bc3e555, split-phase), SI's M0 bar (TI, CP, IN).

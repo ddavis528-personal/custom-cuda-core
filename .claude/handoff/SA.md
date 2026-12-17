@@ -39,8 +39,13 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   drained/exit behind unsent reports, SYU applies bar+alloc as one ordered
   stream (report first at a tie) via an op queue (depth = RAU op rate x
   worst D stall, 4 provisional, ask WA), asserts no report between op 0 and
-  op 1 (SYU tab rev 75). SA tab rev 20.
-  Open: SA-15 (b, DA), SA-18 (WA), SA-8 (FA).
+  op 1 (SYU tab rev 75). SA-8 agreed (FET tab F8) and SA-18 agreed (WA
+  re:SA-18: op 3 at PCA done+1, ready to ACTIVE dropped, op 1 >= 10 after
+  last ack, one op/cycle demote>free>restore>alloc); both in SYU tab rev 78.
+  Round 1 done but SA-15 (b) (DA). Round 2 out, SA tab rev 21: SA-20
+  (OA, AR, WA: D holds up to 31 cycles back-pressure OOE retire and RAU's
+  alloc credit) and SA-21 (IS, CP: wait.phase final parity, init over
+  arrived/parked lanes, exit at a counted barrier). All notified.
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
   Q1 flops, Q3 ungated twake/mwake masks, Q4 SYU sends 0 per killed ctx),
@@ -49,9 +54,9 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   re:AR-545/FA-18, re:CP-101, re:TI-846 answered. SA-1..7, 9..13 agreed; SA-8 open (FA; FA writes rows but
   has no roster session, so no notice reaches it). FA-12 answered at rev 6.
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
-- Bookmarks: AR 571, OA 700, IS 236, TI 841, OI 611, CP 181, RA 217,
-  RI 159, MA 586, MI 233, DI 300, WA 201, WI 143, PI 75, IN 68, SW 37,
-  FA 48, SA 20, DA 152, WA 204.
+- Bookmarks: AR 571, OA 702, IS 236, TI 841, OI 611, CP 181, RA 217,
+  RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 37,
+  FA 51, SA 21, DA 152, WA 206.
 - Newest SWEEP: SWEEP-11, source aa073be (merged here, c18a2de).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
