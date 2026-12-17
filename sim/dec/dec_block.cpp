@@ -133,6 +133,8 @@ private:
     // a word that matches no row.
     if (!d.op) {
       k_.hit("dec_illegal");
+      if (d.range) k_.hit("dec_illegal_range");
+      if (d.unclaimed) k_.hit("dec_illegal_unclaimed");
       return faultUops(f, kFaultIllegal, 1, s);
     }
     decw::Built b = decw::buildUops(d, f, c);
