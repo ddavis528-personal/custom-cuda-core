@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=114 exported=2026-12-17 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 114 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=115 exported=2026-12-17 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 115 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # FET — fetch
 
@@ -468,6 +468,11 @@ F15 wins over older text, as F14 does.
     - CCV\_FET\_ITLB\_ENTRIES 8, required between 4 and 8 (F3).
     - CCV\_FET\_CHUNK\_BYTES 16 and CCV\_FET\_BYTEQ\_BYTES 48, with BYTEQ\_BYTES a multiple of CHUNK\_BYTES and at least 3 × CHUNK\_BYTES. A requests a chunk when the registered occupancy is BYTEQ\_BYTES − CHUNK\_BYTES or less (F1).
     - CCV\_L\_W\_ITLB\_ENTRY stays as it is: it is the refill channel’s width, MA’s, decided with the page-table format. F3’s 75 bits are FET’s stored entry (tag, PPN, execute, valid and parity), internal to FET and not a param. FA asks no change to it.
+13. **Wrong-path fetch in the skeleton; an interim mode** (*FI-7 (2)*; corrects (5)). (5)’s “wrong-path fetch needs nothing more” is withdrawn. OOE’s epoch drop covers only uops that land after the redirect. A wrong-path uop sent before it carries the current epoch, renames, and may execute, and the stubs look each uop up by its oracle identity. So wrong-path fetch needs the stubs’ wrong-path identity class first (docs/coverage.md item 1; TI’s, FI-7 (1)). Until that lands, FA approves FI’s interim mode:
+    - **What it does.** D issues nothing past an unresolved guarded branch of its stream until that branch’s ckpt\_free or redirect lands. A jump, which never mispredicts (OA 702), does not hold. The decision reads only FET’s state (the checkpoint’s live bit), never the oracle, so the swap boundary holds.
+    - **Where.** A model-local switch, on by default only for kernel runs under CCV\_FET\_IMPL=model. FET’s core implements F6 as written, and the wrong-path microtests run at FET’s ports with the mode off.
+    - **Its marks.** The model asserts, with the mode on, that no instruction issues past an unresolved guarded branch of its stream, with a negative control that issues one. A bin counts the cycles it holds. Every reported figure names the mode, and FA’s S1 measurements (jump prediction, checkpoint deltas, the checkpoint write stall) wait until it is off.
+    - **Its end.** The kernels may show the model’s correctness with the mode on. The model becomes the default in either host only once (1) lands and the kernels pass with the mode off. The mode is then deleted.
 
 **Contracts set before the block's session**: the demotion rewind (AR, 2026-10-21; register TI-24 (3), OA's choice at its rev 150).
 
