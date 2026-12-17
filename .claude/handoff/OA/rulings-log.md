@@ -231,3 +231,5 @@ OOE's copy of timed_only agreed: FET sets it, DEC copies to crack siblings, OOE 
 - OA 692 (FA-22): after a demotion's epoch notice only new-epoch rewind beats; no old-epoch redirect (FIFO order, slot-order insert never passes epoch_only); after a kill's notice none until relaunch. FET asserts; OI adds OOE-side check. FA-22 (2) confirmed.
 
 - OA 693 (RA-230, RA-239): LAT_LANE 8 needs no OOE logic, only binding ooe_wake's params to the package. An SFU issue interval k is OOE logic: an SFU-busy countdown in the select, owned by OOE (not RCU backpressure). Asked RA: one done per op or per pass; no pass interleave.
+
+- OA 694 (FA-23): no decq credit reaches FET after a warp's kill notice (flush credit rides the notice's pulse; needs lat(decq_credit) <= lat(redirect), asked of TI). A stale-epoch drop at arrival returns its credit (one credit per uop consumed, OA 455 A); RTL must add decrx drops to the credit when the channel is wired. DEC's depth-15 link counter can't run short: OOE occupancy <= DECQ; the borrow never raises the total.
