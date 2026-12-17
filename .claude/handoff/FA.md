@@ -6,10 +6,10 @@ session_01QPk2jxMKvAaEL9GZtTCYRW, in the roster. Branch
 name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
-- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 106) and
-  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 45) of
+- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 111) and
+  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 46) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
-  **FET F14 and DEC D10 win over older text in their tabs.** Pinned copies:
+  **FET F15 then F14, and DEC D11 then D10, win over older text in their tabs.** Pinned copies:
   `docs/design-snapshots/fet-spec.md`, `dec-spec.md`; refresh both together
   with `tools/snapshot-doc.py` whenever either tab changes.
 - FA writes only its register tab (node f114ad24-72d4), minting FA-n.
@@ -39,7 +39,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 564, OA 696, TI 838, IS 235, CP 180, WA 203, SA 8, FA 50. Others as
+AR 564, OA 696, TI 838, IS 235, CP 180, WA 203, SA 8, FA 51, FI 2, EI 2. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 SWEEP-11, source aa073be25.
@@ -48,6 +48,14 @@ SWEEP-11, source aa073be25.
 - none at writing; the commit carrying the impl docs is gated next.
 
 ## Open work, most urgent first
+0. FI and EI are running (FI session_01QPk2jy4whnqUopUEDf9P7d, EI
+   session_01QPk2jxdcwgxmjTki7d4e5s; they fill their roster lines). Their
+   first rows FI-1..6, EI-1..6 answered as FET F15 and DEC D11 (FA rev 51).
+   Out: FA-25 (IN gate sections), FA-26 (TI encoding columns and sizes; OA
+   kill-notice set, uop take order, branch=0 jumps; AR the DEC hold now a
+   buffer wait). Key calls: per-slot ccv_dec_ooe_uop credits stand (D10 (3)
+   withdrawn); fault uops padded to FET's predecoded count; jumps keep a
+   checkpoint until OI/EI confirm branch=0; oracle check per lane.
 1. FA-24 (TI): push 59caf4841 (ops.json slots/fet_kind) and a2db0e312
    (kill-ack bounds), now only on gate-scratch/TI-sfu2, so FI and EI can
    merge them. Then IN rows for the fet_unit/dec_unit sections and
