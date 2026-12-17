@@ -449,15 +449,21 @@ module ooe_rename #(
     for (int i = S - 1; i >= 0; i--)
       if (mqa_cq02h[i]) mpk_cq02h = S'(1) << i;
   end
-  // The front: the queued slot no other queued one arrived before.
+  // The front: the queued slot no other queued one arrived before. fo is a
+  // flop, written beside the queue from its next state (below); front_of
+  // gives the same from the queue's flops, which front_flopped holds it to.
+  function automatic logic [S-1:0] front_of(input logic [S-1:0] q, input logic [S*S-1:0] a);
+    for (int i = 0; i < S; i++) begin
+      front_of[i] = q[i];
+      for (int j = 0; j < S; j++)
+        if (j != i && q[j] && a[j * S + i]) front_of[i] = 1'b0;
+    end
+  endfunction
+  `CCV_ASSERT(front_flopped, fo_cq02h == front_of(rq_s_cq02h, ra_cq02h))
   always_comb begin
     fs_cq02h = '0;
-    for (int i = 0; i < S; i++) begin
-      fo_cq02h[i] = rq_s_cq02h[i];
-      for (int j = 0; j < S; j++)
-        if (j != i && rq_s_cq02h[j] && ra_cq02h[j * S + i]) fo_cq02h[i] = 1'b0;
+    for (int i = 0; i < S; i++)
       rdy_cq02h[i] = ph_cq02h[i * 2 +: 2] == 2'd2;
-    end
     for (int i = S - 1; i >= 0; i--)
       if (fo_cq02h[i]) fs_cq02h = LS'(i);
   end
@@ -649,6 +655,12 @@ module ooe_rename #(
     end
   end
   `CCV_ASSERT(restore_arrives_once, (rsl_cq02h & rq_s_cq02h) == '0)
+  // The next front, both ways the front may finish (fin is deep, so it
+  // picks last): rq_nx without the front's own finish, and with it.
+  logic [S-1:0] fo_nx_cq02h, rqn0_cq02h, rqn1_cq02h;
+  assign rqn0_cq02h  = (rq_s_cq02h | rsl_cq02h) & ~rlq_cq02h;
+  assign rqn1_cq02h  = rqn0_cq02h & ~fo_cq02h;
+  assign fo_nx_cq02h = fin_cq02h ? front_of(rqn1_cq02h, ra_nx_cq02h) : front_of(rqn0_cq02h, ra_nx_cq02h);
   // The go's lead: a queued slot ready next cycle.
   logic [S-1:0] rdy_nx_cq02h;
   always_comb begin
@@ -670,6 +682,7 @@ module ooe_rename #(
       ph_cq02h   <= '0;
       rc_cq02h   <= '0;
       ra_cq02h   <= '0;
+      fo_cq02h   <= '0;
       rb_cq02h   <= 1'b0;
       rq_o_cq02h <= '0;
       rdy_o_cq02h <= '0;
@@ -680,6 +693,7 @@ module ooe_rename #(
       ph_cq02h   <= ph_nx_cq02h;
       rc_cq02h   <= rc_nx_cq02h;
       ra_cq02h   <= ra_nx_cq02h;
+      fo_cq02h   <= fo_nx_cq02h;
       rb_cq02h   <= rbusy_l_cq02h;
       rq_o_cq02h <= rq_nx_cq02h;
       rdy_o_cq02h <= rdy_nx_cq02h;
