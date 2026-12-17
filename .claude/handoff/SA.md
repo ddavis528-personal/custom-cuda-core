@@ -1,8 +1,9 @@
 # SA handoff (SYU architecture)
 
-Seed written by AR on 2026-12-17; this file is SA's from its first task on.
-Session: not yet started (roster entry SA, session null). Write your
-session id into `docs/register/roster.json` in a commit of its own.
+Seed written by AR on 2026-12-17; SA's own from its first session on.
+Session: session_01QPk2jvevmidPpWNa6941w1 (roster commit b25477d).
+Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
+5f34cd7 and release source aa073be, so the wait schema is here.
 
 ## Who and what
 - SA is the SYU architect (Daniel, 2026-12-17; DA tab row of that day).
@@ -25,9 +26,30 @@ session id into `docs/register/roster.json` in a commit of its own.
 - The wait work (TI-802 part A) is on origin/release 1cad6fe9c until your
   branch merges the SWEEP that carries it; read the schema there.
 
+## Register state
+- SA tab rev 2: SA-1 to SA-12 open (text in `SA/first-questions.md`).
+  Notified: IS, CP, AR, MA, OA, OI, WA, TI, IN. FA has no roster session,
+  so SA-8 waits for FA's own sweep; DA (SA-12) is told in the report.
+- Bookmarks (first sweep): AR 535, OA 683, IS 226, TI 829, OI 594, CP 174,
+  RA 217, RI 159, MA 585, MI 233, DI 300, WA 200, WI 143, PI 75, IN 66,
+  SW 37, FA 30, SA 2, DA 151.
+- Nothing in any tab had SA in Needs at the first sweep.
+
+## Facts found at ramp (not in syu-arch.md)
+- ISA v1.9 is on the compiler's ccr-ea1c4e17-tem30u, not in the local
+  compiler checkout (v1.7, 2026-10-19). Read it with `gh api`.
+- bar.init (Format E 00011) and bar.wait.phase (00100) are in ISA v1.9, and
+  the compiler emits bar.init for nonzero counts (CCVBarrierInit), but
+  ops.json has no row for either (SA-10). Counted barriers need a per-lane
+  phase (SA-1); the tab's per-(context, id) phase-done bit is not enough.
+- The stub fails on bar_kind 2, 4 and 5, and takes issue_mask, not
+  issue & guard, as a wait's lanes. OOE's model does not send kinds 4/5 yet.
+- One cru_twake sideband cannot be both early for RAU and on time for SYU
+  (SA-5). CCV_TIER1_WARPS is 4, so most of a big CTA answers on rau_ready.
+- The SYU tab is exported at rev 15 to the scratchpad only; not yet pinned.
+
 ## Open work, most urgent first
-1. First output: questions (docs/syu-arch.md, section 6), as SA rows with
-   the answerer in Needs.
+1. Answer what comes back on SA-1 to SA-12.
 2. Reconcile the SYU tab's loose ends (docs/syu-arch.md, section 4 item 7)
    and pin a snapshot in docs/design-snapshots/.
 3. Structure to model depth: answer queueing, the arrays' read port, NGD,
