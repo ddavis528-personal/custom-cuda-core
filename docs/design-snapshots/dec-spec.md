@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=52 exported=2026-12-17 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 52 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=53 exported=2026-12-17 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 53 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # DEC — decode
 
@@ -243,6 +243,11 @@ D12 wins over D11, D10 and D9.
     - **Quotes.** Each quote in the `ranges` column is the ISA document’s source text, backticks included, and occurs in it exactly once; a phrase that occurs twice takes its whole table row (barrier IDs: row 51, “| 51 | \`bar.arrive #id\` | \`\[13:8\]\` = 6-bit barrier ID; 0–15 valid, 16–63 reserved (O-59) |”). FA asks TI’s crosscheck to refuse a quote that occurs more than once. The same F-ILLEGAL paragraph also names “the meaningless-rounding points of the conversion product”: EI checks whether they are rows’ fixed bits or need an entry.
     - **Bits the ISA neither allocates nor reserves** (C\_BAR\_ARRIVE payload\[7:6\], C\_FENCE payload\[7:5\], C\_RET payload\[3:0\], exit’s “unused” payload, register fields an instruction does not read). FA’s view is must-be-zero, by the ISA’s own principle (“Must-be-zero rather than ignored: an ignored field can never be given meaning”), and FA asks IS to mark each one reserved or don’t-care in the text (FA-28 (1)). Until IS answers, DEC follows the generated mask: a bit TableGen fixes is checked, and a bit inside an operand field is ignored, since the column can carry no entry without a quote. Once IS marks one reserved, its entry (allocated 0) makes it F-ILLEGAL.
     - **ccv-sim against the ISA.** O-59 makes barrier IDs 16 to 63 F-ILLEGAL at decode, leaving F-BARRIER at dispatch for an ID from 0 to 15 at or past the CTA’s count. ccv-sim raises F-BARRIER for every ID past the count, and nothing for fence scopes 3 to 7 or bar.wait’s \[15:14\]. DEC follows the ISA. FA raises it to CP through IS (FA-28 (2)). Until the corrected ccv-sim is pinned, these cases are tested at DEC’s ports on the dec\_unit bench, with the expected cause from the table, not from ccv-sim, and no kernel carries them.
+13. **An empty mask cracks into one sibling** (*FI-8 (e)*; FET F15 (14)(e)).
+    - **chwidth.multi with an empty register mask** is legal and is not a decode fault. The compiler never emits one, but the ISA does not forbid it.
+    - DEC sends one uop that names no register and carries the converged mark like every chwidth sibling. So OOE raises F-WIDTH at dispatch in a diverged warp, as ccv-sim does with no width test. In a converged warp it retires and changes no width.
+    - FET deducts 1 slot for it: slotsOf counts an empty kSlotsMaskPop mask as 1. DEC’s crack-equals-count assertion holds at 1.
+    - **ld.pred or st.pred with an empty predicate mask** is also one sibling, naming no predicate, by the same slotsOf rule. What it does at execute follows the oracle’s record: EI checks that ccv-sim has one, and raises a row if it has none.
 
 **Contracts set before the block's session (AR, 2026-10-23).**
 
