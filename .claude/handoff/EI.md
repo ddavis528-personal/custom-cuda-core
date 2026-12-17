@@ -56,11 +56,18 @@ History and older register notes: .claude/handoff/EI/history.md.
   roles in kOpEnc, the two breaks, ranges/masks; FA FYI). EI tab rev 11:
   the response to D12 (13)-(15) and TI-861 (notices sent to FA and TI).
 - TI-861: TI writes operand_ranges and emits kUnclaimedEnc.
+- FA D12 (17) (DEC rev 57): at pin 4612bc6 the ranges/O-100 checks run on
+  kernels, causes from ccv-sim (CRU stub holds them). D12 (18) (rev 58):
+  a wrong-path word whose row wrongPathRow refuses -> one F-ILLEGAL uop,
+  done in the host wrapper, not dec_core. EI rev 13 proposed TI's hook
+  `bool wrongPathRefused(tid, word)` (stub.h decl, kernel.cpp def); the
+  adapter's decode() calls it before decodeWord, bin wrong_path_refused.
+  Waiting on TI. TI's 02334a711 drops instead (F15 (16), withdrawn).
 - TI-862/863: table 375d20ebc, roles 7d8ee1060, ranges a777c8dbe (all
   answered in EI rev 12; asked TI for dec-no-range in main.cpp).
 - FA D12 (16) (DEC rev 56, FA rev 68): take->send stays 2, change nothing;
   unread fields to CP as FA-29 (1), MONITOR's two sources to TI as FA-29 (2).
-- Bookmarks: EI 12, FA 68, TI 852, DEC tab 56.
+- Bookmarks: EI 13, FA 78, TI 854, DEC tab 58.
 
 ## Open work, most urgent first
 1. Gate result -> merge ei-dec-model -> gate-push (CCV_PUSH_BRANCHES=ccr-f0003c42-ae1cos).
@@ -69,6 +76,8 @@ History and older register notes: .claude/handoff/EI/history.md.
    run-decode-test.sh with CCV_DEC_IMPL=model; gate-push.
 3. Pin 4612bc6: run the F-ILLEGAL kernels under the model (dec-no-range must
    fail them, once TI adds it to main.cpp); then the stub follows (TI-863).
-4. Serial 8/9 (D12 (11)) once OOE decodes serial 8; dec_unit bench cases
+4. TI's wrongPathRefused hook lands -> call it in dec_block.cpp decode()
+   (D12 (18)); rerun check-kernel's wp-past-stop under the model.
+5. Serial 8/9 (D12 (11)) once OOE decodes serial 8; dec_unit bench cases
    for D12 (12)/(14) (IN: FA-25).
-5. Merge FA's branch when the FI/EI register commit lands.
+6. Merge FA's branch when the FI/EI register commit lands.
