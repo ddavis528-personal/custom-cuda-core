@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=56 exported=2026-12-17 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 56 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=57 exported=2026-12-17 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 57 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # DEC — decode
 
@@ -287,6 +287,16 @@ D12 wins over D11, D10 and D9.
       - pmov’s ps1 and every Format K spare bit are already zero in every word.
     - **MONITOR’s row.** Its ops.json row is kNop with nsrc 0, yet monitor reads rbase and rindex. That is a row error for TI (FA-29 (2)), not a decode rule. DEC renames whatever the corrected row names.
     - **Empty predicate masks (D12 (13)).** ccv-sim retires an empty ld.pred or st.pred as a no-op with a record, no access and no fault. So DEC’s one sibling carries pred\_we 0 and pred\_use 0, and OOE makes no access.
+17. **At the pin 4612bc6** (*TI-863*; it carries b552bc9 and e6a9217). The interim rules of (12), (14) and (16) end on the branch that carries this pin and TI’s operand\_ranges column:
+    - O-100’s fields are operand\_ranges entries, allocated value 0, quoting O-100’s text. gen-ops refuses any quote that does not occur exactly once (FA-28 (3)).
+    - The pinned assembler zeroes unread register fields (FA-29 (1)). So DEC’s O-100 check runs on every kernel, not only on the dec\_unit bench.
+    - ccv-sim raises F-ILLEGAL at decode for:
+      - barrier IDs 16 to 63;
+      - a nonzero bar.wait \[15:14\];
+      - fence scopes 3 to 7;
+      - the O-100 fields.
+    - So a kernel’s expected cause comes from the oracle’s record again. The bench cases stay as unit tests.
+    - Until EI’s branch carries the pin, (12), (14) and (16) stand as written.
 
 **Contracts set before the block's session (AR, 2026-10-23).**
 

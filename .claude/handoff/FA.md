@@ -7,7 +7,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
 - FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 119) and
-  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 56) of
+  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 57) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D12 then D11 then D10, win over older text in their tabs.** Pinned copies:
   `docs/design-snapshots/fet-spec.md`, `dec-spec.md`; refresh both together
@@ -39,7 +39,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 574, OA 703, TI 850, IS 240, CP 187, WA 203, SA 8, FA 73, FI 12, EI 11, OI 613, IN 74. Others as
+AR 574, OA 703, TI 852, IS 240, CP 187, WA 203, SA 8, FA 75, FI 12, EI 11, OI 613, IN 74. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 SWEEP-11, source aa073be25.
@@ -103,6 +103,9 @@ SWEEP-11, source aa073be25.
    guarded checkpoint D issues only wrongPathRow rows. FA's S1 figures
    run in it (with (13)'s S1 beside), re-run at TI's wrong-path stage 4.
    FI's model: 51/74 kernels pass (16 on slice-2 refusals, 7 past a fault).
+   TI-863: pinned 4612bc6 (carries b552bc9, e6a9217); operand_ranges in
+   with the once-only quote check: FA-28 closed. DEC D12 (17): at that
+   pin the O-100 and F-ILLEGAL checks run on kernels.
 1. FA-24 (TI): push 59caf4841 (ops.json slots/fet_kind) and a2db0e312
    (kill-ack bounds), now only on gate-scratch/TI-sfu2, so FI and EI can
    merge them. Then IN rows for the fet_unit/dec_unit sections and
