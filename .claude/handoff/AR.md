@@ -62,7 +62,10 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   rev 547): co-issue one latency class; three ages only if LAT_LANE 8 is
   adopted (RA-230, priced by OI/OA, >0.2% Daniel's); per-section predicate
   write enable; merge at A+LAT-1; SFU descriptor depth LAT_SFU-1. RA
-  bookmark rev 222.
+  bookmark rev 223. Round 3 (RA-234, what a lane computes) answered by AR
+  544 (.881738, rev 550): FP8/FP4 arithmetic is in ISA v1.9 (O-56); bytes
+  outside dst are never written (O-38), sec_valid covers dst only; opcode
+  expansion only if the count fits.
 - FA-13 (FET/DEC round 1) answered by AR 543 (.878063, rev 549), FA
   notified; FA-9 closed by FA's response (FET rev 73, DEC rev 31; FA-10 to
   TI, FA-11 to OA, FA-12 to WA/SA). Fairness held to CCV_FAIR_N's doc;
