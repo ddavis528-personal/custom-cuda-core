@@ -227,7 +227,7 @@ state and TI's handover list: search it, don't read it whole).
    sections apart'. b07e8ff56: stand-in span file for the whole selftest,
    must stay empty (control); spans_aside no-op mutant caught. Goes out
    in the same full gate as SI-4 (1b9dbb790 floors 28/22; IN-94 rev 80).
-   Last IN row IN-100 (rev 86, node m8yvbw8rqgz.86706). Bookmarks: IN 86,
+   Last IN row IN-101 (rev 87, node m8yvbw8rqgz.87921). Bookmarks: IN 87,
    PI 84, FI 25, SI 6, WI 147, AR 584, EI 22.
    WI-86 (3) (IN-98, no ring): miu_rec_80 Verilator OOM at CCV_JOBS=2 on
    8729c9c6c (pre-5f17dde17); same cause. Promised: if a gate carrying
@@ -248,6 +248,15 @@ state and TI's handover list: search it, don't read it whole).
    cg, measure again (cg + ngd + ooe_rtl overlap).
    Full gate e21aceb74 (merge of in-handoff into in-formal) running: job
    ...20261217-203906-16543, wait task brc1d1lxx. On pass: short row pushed.
+-0.03 TI-882 (IN-101, rev 87; TI rung): ngd ABC OOM-killed (6.2 GB) on
+   u_miu_rec_80 in TI's 374152cbd, which lacks MIU's split 5fda1b9c9 and
+   SWEEP-12 source a1c70b703: the pre-split unit. TI told to merge
+   a1c70b703. (3) de5039f00: check-ngd abc_failure() names -9/137 as a
+   kill, no depth result (claims + exit-1 control, mutant caught). Owed:
+   (1)/(2) after e21aceb74's gate, measure check-ngd's ABC peak on the
+   post-split miu_rec_80 units cold (no cache), put it in heavy-units'
+   note, list a unit heavy only if the measure says so; update IN-101.
+   Bookmarks now IN 87, TI 870. Next bundle adds de5039f00.
 -0.1 FI-14 (IN-96, rev 82; no ring): fet_unit c5b36c988 (check-fet-unit.sh,
    N = T + C >= 29, verify.sh job, gate-scope sim/fet/). FI-13 closed by FI.
    Full gate bundle now: syu_unit, fet_unit, PI-33, b266fd471. Next:
