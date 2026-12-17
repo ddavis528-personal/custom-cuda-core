@@ -93,6 +93,8 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   ckpt_free. Nothing owed.
   OA 690 (rev 691) confirmed AR 547 (4): fault uop as FA proposed, plus
   pred_we 0; OI asserts it. Nothing owed.
+  TI-844 (TI rev 833) ruled AR 547 (5)-(6) as recommended: OOE COUNTER
+  replica, config at idle; imm_kind 7 = clock; uop_class column applied.
 
 ## Open work, most urgent first
 0. **LANE to RA, SYU to SA (Daniel 12-17, DA row .153545).** AR wrote
