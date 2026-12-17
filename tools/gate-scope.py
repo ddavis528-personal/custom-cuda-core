@@ -192,6 +192,7 @@ MAP = [
     ("tools/check-pca-rtl.sh", ["pca_rtl"]),
     # Map gaps the scope report found (2026-12-12), each on the catch-all:
     ("tools/check-pca-unit.sh", ["pca_unit"]),
+    ("tools/check-syu-unit.sh", ["syu_unit"]),
     # TI's top wiring check: check-top.sh runs it, and check-links runs
     # check-top on its split tree. gen-top.py only names it in a comment.
     ("tools/check-top-wiring.py", ["top", "links"]),
@@ -264,6 +265,9 @@ MAP = [
     # pca_rtl too: test/pca/run-rtl.sh builds pca-test from it (--div-trace).
     ("sim/pca/", ["skel", "kernel", "pca_unit", "svh", "links", "top", "pca_stats", "pca_rtl",
                   "rcu_ls"]),
+    # SI's SYU model (SI-4, IN-81): its unit tests, and the skeleton, kernels
+    # and SV-hosted run once syu_block.cpp joins blocks.list (TI-872).
+    ("sim/syu/", ["skel", "kernel", "svh", "syu_unit"]),
     # The skeleton writes rcu_ls's port dumps (sim/skel/portdump.cpp).
     # The skeleton and every model run PCA's L7 statistics runs (pca_stats,
     # PI re:IN-21): the kernels, the RAU, DCU and MIU models, a kill sweep.
@@ -513,6 +517,12 @@ def selftest():
         expect(s == ALL or "rau_rtl" in s, "%s, which a RAU bench builds, skips rau_rtl: %s" % (f, s))
     s, _ = scope(["sim/rau/run-tests.sh"])
     expect(s != ALL and "rau_unit" in s, "an RAU model change skips its unit job: %s" % s)
+    s, _ = scope(["sim/syu/run-tests.sh"])
+    expect(s != ALL and {"syu_unit", "skel", "kernel", "svh"} <= set(s),
+           "an SYU model change skips its jobs: %s" % s)
+    s, _ = scope(["tools/check-syu-unit.sh"])
+    expect(s != ALL and "syu_unit" in s and not {"cg", "ngd", "kernel"} & set(s),
+           "check-syu-unit.sh does not reach syu_unit alone: %s" % s)
     s, _ = scope(["sim/pca/pca_core.cpp"])
     expect(s != ALL and {"pca_unit", "skel", "kernel"} <= set(s), "a PCA model change skips its jobs: %s" % s)
     s, _ = scope(["test/pca/run-stats.sh"])
