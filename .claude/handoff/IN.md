@@ -93,53 +93,30 @@ state and TI's handover list: search it, don't read it whole).
   TERM-ignoring sleep, limit 1 s: 124 in under 20 s; one inside its limit
   finishes). Then a mutant (rss-run ignores --limit) must fail it. Push
   with 46a2fe8cc (scope map gaps) in one gate (scope ALL).
-- UNIT SIZE CAP (Daniel, 2026-12-16: 300k cells a unit, warned past 240k,
-  no allowance for miu_rec_80). Built and committed f4f056062 on in-handoff
-  (on top of 6a6a7ba0a; backup gate-scratch/IN-cap): cg.net_cells (byte
-  count, 1.2 s on miu_rec_80's 687 MB netlist), size_fail/size_lines,
-  check-cg fails unmeasured before parsing, check-ngd raises before
-  mapping; docs rtl-coding-style (Unit size), rules-brief, CLAUDE.md,
-  mechanics. Selftests pass (cg 339, ngd 255); mutants caught (no cap, a
-  miscount, a warning at the line, ngd no cap). HOLD THE PUSH until MI's
-  miu_rec split is in a SWEEP source: miu_rec_80 (1,232,225 cells) is in
-  release and would fail every gate that synthesises it. Daniel
-  (2026-12-16): DON'T WAIT FOR A SWEEP. As soon as MI's split is pushed
-  through its gate (MI rings IN per IN-73, rev 59), merge MI's branch
-  (ccr-58815650-0ch1hh) and newest SWEEP source, drop heavy-units'
-  miu_rec_80 (list a new unit only if over light_rss_max_mib), confirm
-  no unit is over 300k, then gate-push (cg+ngd sections).
-  IN-70 (rev 56) records it; OI rung (ooe_rs 296,807, ooe_decq 285,640).
-- REPLAY TRIAL (Daniel 2026-12-16: "build the replay switch and run the
-  trial"). Committed 0e27880d1 on in-handoff (unpushed, on top of the cap):
-  check-ngd CCV_NGD_REPLAY=report, a third map constrained to the budgets
-  (cut at flops, read_blif -n, relatch; ports relaxed only where they
-  stick out past map -r's ff critical, to its slack; FO4 timer judges
-  every pass; each start's own term is its ABC arrival, each endpoint's
-  remaining term comes off its required, monotone, up to 6 passes;
-  CCV_NGD_REPLAY_SRC=0 drops the start terms). Report-only: per-unit
-  "replay (trial)" line + build/ngd/replay/<unit>.json. Selftest 265
-  controls, mutants caught. Samples: ooe_go 26.4 vs today 25.9 (NGD-2
-  worst +3.4 vs +8.1, area +17%); ooe_rs 25.7 vs 26.2 (447 D over vs 1012,
-  area +2%, ABC 276 s). FULL TRIAL DONE (in-replay deleted, in-formal back
-  on its branch). Results: scratchpad replay-trial-1/ (table.txt + json;
-  scratchpad may be cleared). Of 9 over 25: err fixed, dcu_bctl (94->6 D
-  over) and ooe_rs (1012->447) better; ooe_go, ooe_sched, rob_w x4 worse
-  (rob_w D over 7 -> 58..2219), rcu_r pushed over (24.8->25.6). Output-port
-  overages 49 -> 106. Area +0.9%, ABC +4918 s (+53% of unit time), max 517 s.
-  ccv_rcu/rcu_top: relatch error (0 of 83200 outputs), a cut bug. Cause:
-  requireds at 25-minus-last-pass-term give ABC more slack than today's own
-  target; term misses push filled paths over. Proposed to Daniel: cap each
-  required at today's unconstrained target (only stick-out ports change),
-  select passes by (ff, D over), fix the rcu cut; then rerun.
-  TRIAL 2 DONE (508133630; in-replay2 deleted; results scratchpad
-  replay-trial-2/). Cap did not help: over 25 now 10 (err fixed; pca_eng,
-  rcu_r pushed over), area +7.8%, ABC +4549 s, ports NGD-2 5->11, NGD-3
-  49->71. Passes trade bulk for worst (rob_w_3 2234 over at 28.66 -> 105 at
-  29.58); rcu_r/ooe_sched identical every pass: the term is structural and
-  requireds cannot move it (cap 17.2 on ooe_rs/rcu_r, term 8-9 NGD).
-  Recommended to Daniel: stop the requireds route; next is a fanout-aware
-  map (ABC buffering/SC flow) if he wants FO4 inside synthesis; asked
-  whether to drop 0e27880d1+508133630 from the cap push. Awaiting him.
+- UNIT SIZE CAP + SIZE RATCHET (Daniel, 2026-12-16/17): 300k cells a
+  unit, warned past 240k. Daniel 2026-12-17: "push the gate count caps
+  first without any of these changes" (no replay) and, for miu_rec_80,
+  "Let's create a ratchet". in-handoff rebuilt from f4f056062 (cap) +
+  handoff commits only; 7119fb905 adds rtl/size-ratchet.json (miu_rec_80
+  1,232,225) and check-cg SIZE_BASELINE: a listed unit is measured while
+  <= its entry, fails unmeasured past it; the list only shrinks (refused:
+  not in baseline, above it, unit within the cap, unit gone). Selftest
+  passes; mutant (no bound) caught. PUSHED bebf57f1d (SCOPED PASS 25/34;
+  ratchet line: miu_rec_80 held at 1232225; warned ooe_rs, ooe_decq).
+  IN-80 (rev 66, Needs MI) announces it; MI rung. MI-208 (MI rev 232):
+  split 5fda1b9c9 pushed on ccr-58815650-0ch1hh (verified); 504854bac
+  (ratchet empty, miu_rec_80 off heavy-units) gating, MI names the tip.
+  Left: see it in a SWEEP source; no IN row needed.
+- REPLAY (Daniel: not ready; parked). Both trials' code on local branch
+  in-replay-wip (d206f4d74) and gate-scratch/IN-replay; results in
+  scratchpad replay-trial-1/ and -2/. The requireds route does not move
+  the structural FO4 term. Next idea, only if Daniel asks: a fanout-aware
+  ABC map (buffering/SC flow). Detail in IN/history.md if needed.
+- IN-85 (rev 71, node .72141) Re OI-410: gate-scratch/IN-ooectl = 07e98ced8, the 111-control union (OI-395's free1/wait-count-zero/wait-bit-stuck + IN's four + kill-keep-queue); OI takes it whole. IN let OI add future OOE controls (list + count) in its own commits, reviewed at the sweep; told Daniel, who may revoke. OI rung.
+- IN-84 (rev 70, node .71588) Re OI-404..406: cause-stray, old-redirect, sfu-interval-off added; gate-scratch/IN-ooectl = f6ee40b08 (count 107), OI merges into oi-ti808 with de1eaee1e, b60f04057, 3a43e565e. OI rung. (If controls keep arriving one by one, consider proposing to Daniel that the list live in an OI-owned file beside the harness.)
+- IN-83 (rev 69, node .70946) Re OI-403: wait-guard-drop + count 104 in check-ooe-unit.sh as bffb23a81 on gate-scratch/IN-ooectl, for OI to merge with its de1eaee1e (must gate together; must-fail shown on bebf57f1d). Do NOT push it on IN's branch alone; it reaches IN via OI's branch. OI rung.
+- IN-82 (rev 68, node .69432) Re RA-225 (LANE, AR 530; LI implements): what IN needs per check (script + PASS line, named controls, inputs, kind); bins are TI's (check-kernel/coverage.md), SFU bound a model check, Q-53 arrival checker in LI's own benches. LANE sections wait on a row near LI's M0. RA rung.
+- IN-81 (rev 67, node .68196) Re SA-11 (SA = SYU architect, new; tab ea4f0c49-fdb1; roster line only on ccr-80102643-4n8bv4, so notice.py can't find SA until it merges: SA's session session_01QPk2jvevmidPpWNa6941w1, notice hand-composed): template docs/pca-impl.md; SYU sections wait on a row naming SI's paths. SA rung.
 - IN-79 (rev 65, node .66578) Re PI-31: kill ports stay straight, check-ngd unchanged (agrees TI rev 820); PI rung.
 - IN-78 (rev 64, node .65415) Re MI-207/MA rev 574: no gate change; MI
   writes "block": true + "ruling" waivers on miu_rec (DI-238 form); block
@@ -167,7 +144,7 @@ state and TI's handover list: search it, don't read it whole).
 - MI-206 (rev 230, IN cc only): record split built (slices 232k/55k cells,
   NGD within 25, no unit heavy), blocked on the module 2% CG allowance;
   MA to rule d/e/f (MI recommends d, an RTL change). Push waits on that;
-  then drop miu_rec_80 from heavy-units and push the cap (IN-73).
+  then drop miu_rec_80 from heavy-units and rtl/size-ratchet.json (IN-73).
 - MI-205 (rev 229, IN cc only): lane split measured (slice 234k cells,
   rest 94k, peaks under 1.6 GB) but CG fails in slices; MI recommends a
   record split (c); MA to rule. MI names the new units in its commit row.
