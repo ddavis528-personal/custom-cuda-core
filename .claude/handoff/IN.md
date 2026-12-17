@@ -103,8 +103,10 @@ state and TI's handover list: search it, don't read it whole).
   not in baseline, above it, unit within the cap, unit gone). Selftest
   passes; mutant (no bound) caught. PUSHED bebf57f1d (SCOPED PASS 25/34;
   ratchet line: miu_rec_80 held at 1232225; warned ooe_rs, ooe_decq).
-  IN-80 (rev 66, Needs MI) announces it; MI rung. Left: when MI's split
-  lands, check miu_rec_80 leaves size-ratchet.json and heavy-units.json.
+  IN-80 (rev 66, Needs MI) announces it; MI rung. MI-208 (MI rev 232):
+  split 5fda1b9c9 pushed on ccr-58815650-0ch1hh (verified); 504854bac
+  (ratchet empty, miu_rec_80 off heavy-units) gating, MI names the tip.
+  Left: see it in a SWEEP source; no IN row needed.
 - REPLAY (Daniel: not ready; parked). Both trials' code on local branch
   in-replay-wip (d206f4d74) and gate-scratch/IN-replay; results in
   scratchpad replay-trial-1/ and -2/. The requireds route does not move
