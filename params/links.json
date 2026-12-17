@@ -103,6 +103,19 @@
       "end": "rcu_pca_mig@rcu",
       "port": "credit",
       "why": "AR 487 on AR 442 (i): rcu_mig's u_dm_src (cr_src, FLOPPED 0, AVAIL COMB) takes rcu_pca_mig_credit 9.1 NGD before a flop, held to ccv_rcu's input budget for the port (10 NGD), not straight into a flop (RI-86 (d))."
+    },
+    {
+      "end": "rcu_pca_mig@pca",
+      "why": "WA revs 149 and 188 (PI-32): PCA's R1, the encode at landing, reads ccv_rcu_pca_mig's payload (18.7 NGD) and valid (7.8) before its first flop, a zero-cycle receiving end of the second kind, held to ccv_pca's input budget for the port (arrival 6; rtl/pca/ccv_pca.ngd.json rcu_pca_mig_payload, PI's). RCU drives it from cr_src's pay_o flop at 0 (WA rev 148)."
+    },
+    {
+      "end": "rau_pca_mig@pca",
+      "why": "WA revs 149 and 188 (PI-32): ccv_rau_pca_mig's payload (17.5 NGD) and valid (8.7) reach PCA's tail before its first flop, a zero-cycle receiving end of the second kind, held to ccv_pca's input budget for the port (arrival 6; rtl/pca/ccv_pca.ngd.json rau_pca_mig_payload, PI's). RAU drives it from a flop (WI records out <= 6)."
+    },
+    {
+      "end": "pca_rcu_mig@pca",
+      "port": "credit",
+      "why": "WA revs 149 and 188 (PI-32), on the rcu_pca_mig@rcu precedent (AR 442 (i), AR 487): PCA spends ccv_pca_rcu_mig's credit the cycle it returns (credit_form COMB), 12.4 NGD before a flop, held to ccv_pca's input budget for the port (arrival 6; rtl/pca/ccv_pca.ngd.json pca_rcu_mig_credit, PI's). RI records out <= 6 on RCU's port."
     }
   ],
   "credit_form": [
