@@ -227,7 +227,12 @@ state and TI's handover list: search it, don't read it whole).
    sections apart'. b07e8ff56: stand-in span file for the whole selftest,
    must stay empty (control); spans_aside no-op mutant caught. Goes out
    in the same full gate as SI-4 (1b9dbb790 floors 28/22; IN-94 rev 80).
-   Last IN row IN-95 (rev 81). Bookmarks: IN 81, PI 84.
+   Last IN row IN-96 (rev 82, node m8yvbw8rqgz.82009). Bookmarks: IN 82,
+   PI 84, FI 25.
+-0.1 FI-14 (IN-96, rev 82; no ring): fet_unit c5b36c988 (check-fet-unit.sh,
+   N = T + C >= 29, verify.sh job, gate-scope sim/fet/). FI-13 closed by FI.
+   Full gate bundle now: syu_unit, fet_unit, PI-33, b266fd471. Next:
+   dec_unit (EI) and lane_unit (LI) on the same pattern when they name a commit.
 
 0. CCV-L31 (Daniel, 2026-12-12: no wire or reg; declaration and
    assignment separate). 2e7bb0618: the rule, rtl/v95-ratchet.json (924
