@@ -78,9 +78,12 @@ module ccv_common_cr_dst #(
     localparam int OW = $clog2(DEPTH + 1);
     localparam int TW = ((OW > RLW) ? OW : RLW) + 2;
     logic [OW-1:0] owed_q;
-    wire  [TW-1:0] total = TW'(owed_q) + TW'(land_rel) + TW'(rel_n);
-    wire  [TW-1:0] ret   = (total > TW'(RET_MAX)) ? TW'(RET_MAX) : total;
-    wire  [TW-1:0] owed_d = total - ret;
+    logic  [TW-1:0] total;
+    assign total = TW'(owed_q) + TW'(land_rel) + TW'(rel_n);
+    logic  [TW-1:0] ret;
+    assign ret = (total > TW'(RET_MAX)) ? TW'(RET_MAX) : total;
+    logic  [TW-1:0] owed_d;
+    assign owed_d = total - ret;
     always_ff @(posedge clk) begin
       if (!rst_n) owed_q <= '0;
       else        owed_q <= owed_d[OW-1:0];

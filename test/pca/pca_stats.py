@@ -39,8 +39,10 @@ The definitions, as the PCA tab and the model have them:
                    credit is in the count, less its row 0's send (B5).
   bank_stall       per demotion write: the cycles it waited for its bank
                    since its row was the receiver's head with its command
-                   taken (D3); summed over the run.
-  max_write_wait   the largest of those waits.
+                   taken (D3), less a kill's K+1 and K+2, which write
+                   nothing (PI-26); summed over the run.
+  max_write_wait   the largest of those waits, each counted from the end
+                   of the last kill bubble inside it.
   restore_bank_turn  a cycle in which a restore's read waits only because
                    its bank was accessed the cycle before (B8): the read is
                    the restore's next, the reader may read (credits held
@@ -282,6 +284,20 @@ def compute(samples, events, lay, comb=False, r5=False, rx=False):
     for tc, w, d, _ in taken:
         if d == 0:
             dem_cmd.setdefault(w, []).append(tc)
+    # K+1 and K+2 of every kill write and drop nothing, and restart the
+    # head's wait (PI-26): neither cycle is a stall, and a wait across them
+    # counts from K+3.
+    bubble = set()
+    for c, smp in enumerate(samples):
+        if smp["kill_valid"]:
+            bubble.update((c + 1, c + 2))
+
+    def waited(start, take):   # (stall cycles, the wait the model measures)
+        if take <= start:
+            return 0, 0
+        cut = [b for b in bubble if start <= b < take]
+        return take - start - len(cut), take - max([start] + [b + 1 for b in cut])
+
     stall = 0
     max_wait = 0
     prev_take = -1
@@ -302,7 +318,7 @@ def compute(samples, events, lay, comb=False, r5=False, rx=False):
             # for it, not for a bank).
             cmd = max((tc for tc in dem_cmd.get(w, []) if tc <= take), default=None)
             if cmd is not None and not any(dw == w and dd == 0 and cmd <= td <= take for td, dw, dd, _ in dones):
-                stall += max(0, take - max(head, cmd + rx))
+                stall += waited(max(head, cmd + rx), take)[0]
             continue
         matched += 1
         cmd = max((tc for tc in dem_cmd.get(w, []) if tc <= take), default=None)
@@ -311,8 +327,8 @@ def compute(samples, events, lay, comb=False, r5=False, rx=False):
         # Under the receive stage (Config::rx) a row is writable from the
         # cycle after it lands, and one that landed by its command's cycle
         # from the cycle after the command (Q2).
-        wait = take - max(head, cmd + rx)
-        stall += wait
+        cyc, wait = waited(max(head, cmd + rx), take)
+        stall += cyc
         max_wait = max(max_wait, wait)
     if matched != len(writes):
         sys.exit("pca_stats: %d PCA_WRITE events, %d demotion rows taken and written"

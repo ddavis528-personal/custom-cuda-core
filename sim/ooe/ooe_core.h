@@ -652,6 +652,13 @@ struct Config {
   /// has cleared (predkill's RAU check, ready for a FREE warp); the OOE
   /// assertion is skipped so the RAU check is what catches it.
   bool inject_kill_discard = false;
+  /// OA 633 (A): ooe_rs's squash decode is registered, so a branch
+  /// squash's RS entries free a cycle later; until then select skips them
+  /// (ooe_rs masks their valid bits to ooe_sched with the decode's register).
+  bool sq_free_late = true;
+  /// Its control: select may take an entry waiting on that free, whose
+  /// grant ooe_rs's squash_no_grant assertion must name.
+  bool inject_sq_grant = false;
   bool inject_bar_nop_release = false;  ///< barNop ignores rs_miu: a release arrive completes at allocation, sending no fence (OA 617)
   /// OI-321's control (AR-506): a held drain's resume_pc is the PC past
   /// the wait (the old encoding), so a pc_kept drain after the held restore
@@ -753,6 +760,10 @@ struct Config {
   /// its map still waits in ooe_ratmap's queue, so RAU may free and reload
   /// the slot before the map's payload is read.
   bool inject_release_early = false;
+  /// OA 623's control: u_keep loses its release bypass, so an arrival that
+  /// meets its warp's release reads the row that release writes; the
+  /// release then counts for keep_row_settled as an allocation does.
+  bool inject_keep_no_rel_bypass = false;
   /// OA 604 (2)'s control kill-map-send: a kill does not drop its slot's
   /// waiting map, which then leaves after the kill.
   bool inject_kill_map_send = false;
@@ -830,6 +841,19 @@ struct Config {
   unsigned rs_warp_cap_rcu = 0, rs_warp_cap_miu = 0;
   bool inject_atom_early_wake = false;
   bool inject_atom_demote_mid = false;
+  /// OA 640 control: dp gates every A1, a started atomic's next pass too, so
+  /// the demote's hold on it never ends (the warp never drains).
+  bool inject_dp_no_exempt = false;
+  /// OI-354: the cycles late ooe_slot sees rob_w's exit-retired (xr) and
+  /// atomic-at-head (ath) state, from flops past it in ccv_ooe's frame. A
+  /// demote decided on a stale view is an error (demote_xr_race,
+  /// demote_atomic_race); the model still acts on the true state. 0: now.
+  unsigned xr_obs_lag = 0, ath_obs_lag = 0;
+  /// OA 640 (re:OI-355): the demote's squash in rob_w's frame. The slot's
+  /// decision sets dp; the squash leaves rob_w demote_hold_lag cycles on, held
+  /// while the head's atomic runs, and no atomic starts (A1) while dp is set.
+  /// 0: the slot holds on the exact state (the reference).
+  unsigned demote_hold_lag = 0;
   /// TI-39's controls: A1 takes rbase alone, not rindex (O-72's base+index);
   /// rename takes a CAS's first slot without its second (the pair is one
   /// admission unit, OA's rev 189).
@@ -848,6 +872,10 @@ struct Config {
   /// OI-80's liveness rule's control (OA's rev 244): the split gives the
   /// warp first in rotation no part of the pool for its head's need first.
   bool inject_no_first_need = false;
+  /// OA 652's control (OI-371): a restore that drops a split holding an
+  /// allowance leaves the rotation where it was, so the rotation's slot
+  /// loses its turn.
+  bool inject_no_rr_stepback = false;
   /// OI-114's control (OA's rev 334): the split's floor term keeps the
   /// names the slot's own take in the split cycle wrote.
   bool inject_floor_pre_take = false;
@@ -944,6 +972,10 @@ struct Config {
   /// RI-12's control: a released slot keeps its warp's queued uops, which
   /// the warp's next slot then takes against a count that never held them.
   bool inject_keep_released_uops = false;
+  /// OA 636's control sq-gap-1: the squash's flush is lost (its slot's
+  /// queued uops stay and pass rename's epoch check), so rename takes one a
+  /// cycle after the act; sq_rename_gap must name it.
+  bool inject_sq_keep_decq = false;
   /// TI-36 (b)'s control: a predicate-only masked load (ld.pred) makes no
   /// copy, so its inactive lanes' bits are lost.
   bool inject_pred_copy_lost = false;
@@ -1854,6 +1886,7 @@ private:
     uint64_t eligible_at = 0;      ///< first cycle select may take it (rename's stages)
     unsigned res = 0;              ///< sectioned: the resources it needs (resOf)
     uint8_t atom = 0;              ///< an atomic's step: 1 A1, 2 A2, 3 A3 (AR-21); 0 none
+    bool sq_pend = false;          ///< sq_free_late: a branch squash frees it next cycle; select skips it
   };
 
   struct Ckpt {
@@ -1933,6 +1966,8 @@ private:
     uint32_t walk_covered = 0;                ///< lanes the walk's beats name
     std::map<uint64_t, uint64_t> walk_sent;   ///< beat id -> the cycle it leaves OOE
     bool exit_retired = false, exited_sent = false;   ///< OA's rev 149
+    bool dp = false; uint64_t dp_due = 0;  ///< OA 640: a demote past the slot, its squash not left rob_w
+    uint64_t xr_hist = 0, ath_hist = 0;   ///< OI-354: bit k, the state k cycles ago
     unsigned kill_epoch = 0;
     uint64_t resume_pc = 0;
     /// Restore-allocate in progress (OI-41): registers still to take, and
@@ -1956,6 +1991,10 @@ private:
   RobEntry *byTag(unsigned tag, unsigned *slot = nullptr);
   /// The ROB entry an RS entry belongs to: lra_rob_'s copy once its load
   /// retired at acceptance (OA 527).
+  std::vector<unsigned> sq_free_due_;   ///< sq_free_late: entries a branch squash frees next cycle
+  std::vector<int64_t> sq_act_at_;       ///< OA 635 (1): each slot's last branch squash act, until its next rename take (-1: none)
+  void sqActNote(unsigned si);
+  void sqTakeNote(unsigned si);
   RobEntry &robOf(const RsEntry &x) { return x.lra ? lra_rob_[size_t(&x - rs_.data())] : slot_[x.slot].rob[x.rob]; }
   const RobEntry &robOf(const RsEntry &x) const { return x.lra ? lra_rob_[size_t(&x - rs_.data())] : slot_[x.slot].rob[x.rob]; }
   /// A completion's ROB entry: a retired-at-acceptance load's by its RS entry.
@@ -2163,6 +2202,7 @@ public:
       /// Its main entry's wake is speculative: an L1-contracted global load
       /// under l1_spec (wakeKindClass's kWakeSpec), for the RS row's kind.
       bool spec = false;
+      bool fx = false;     ///< the uop's final_exit (OI-354 (2)): Rename 2's c_x bit 21
       /// Width codes at rename (AR-24 (d)): src0..2's and the destination's.
       uint8_t wsrc[3] = {}, wdst = 0;
       bool wset = false;   ///< a chwidth or sibling: wdst is the width it sets
@@ -2203,6 +2243,7 @@ public:
       // prediction, its group's lanes, the fall-through and taken targets.
       unsigned gnsec = 0;         ///< the sections gname holds (sectionsOf)
       bool store = false, br = false, ptaken = false, ret = false;
+      bool fx = false;            ///< final_exit (OI-354 (2)): rob_w's xr sets when it retires
       unsigned ckpt = 0;
       uint32_t gmask = 0;
       uint64_t pcn = 0, tgt = 0;
@@ -2308,6 +2349,12 @@ public:
   unsigned ckptGpr(unsigned s, unsigned c, unsigned a) const { return slot_[s].ckpt[c].gpr[a]; }
   unsigned ckptPred(unsigned s, unsigned c, unsigned a) const { return slot_[s].ckpt[c].pred[a]; }
   unsigned slots() const { return unsigned(slot_.size()); }
+  /// Rename's rotation, and slot si's OI-80 wait so far (unit cases).
+  unsigned rrRename() const { return rr_rename_; }
+  unsigned shareWait(unsigned si) const { return si < share_wait_.size() ? share_wait_[si] : 0; }
+  unsigned splitPool(unsigned r) const { return r < 4 ? split_pool_[r] : 0; }
+  /// The split registered for the next cycle (fits_stale 6), slot si's allowance of credit r.
+  unsigned shareReg(unsigned si, unsigned r) const { return si < share_reg_.size() && r < 4 ? share_reg_[si][r] : 0; }
   /// The producer map, for test/ooe/prodmap_tb.cpp: name n's RS entries
   /// (k 0 the main one, 1 a masked load's copy) or kNoEntry, and the
   /// GPR names there are (rows by positions).
@@ -2398,6 +2445,10 @@ public:
 private:
   WakeLog wlog_;
   RatLog rlog_;
+  /// OA 629: the last cycle's squash mask, and the squashes that met a
+  /// retirement of their slot in its cycle or the next (CCV_OOE_RAR=1 prints each).
+  unsigned rar_sq_ = 0;
+  uint64_t rar_meets_ = 0;
   RobLog roblog_;
   void robStop(const char *why) { if (!roblog_.stop) roblog_.stop = why; }
   bool demote_squash_ = false;              ///< squashAfter from a demotion (OA 610: its discard may spare)
@@ -2651,6 +2702,7 @@ public:
   const FreeVec &predFree() const { return pfree_; }
   unsigned rsEntries() const { return n_; }
   bool rsValid(unsigned e) const { return rs_[e].valid; }
+  bool rsSqPend(unsigned e) const { return rs_[e].sq_pend; }   ///< waiting on its branch squash's free (OA 633 (A))
   bool rsIssued(unsigned e) const { return rs_[e].valid && rs_[e].issued; }
   /// ooe_wake's age saturation (its AW of 5): a replay must come before it.
   static constexpr unsigned kWakeAgeMax = 31;
@@ -2707,6 +2759,10 @@ public:
     std::vector<unsigned> demote;          ///< new demotes, in order (held ones retry from the slot)
     bool kill = false; uint32_t kill_mask = 0; unsigned kill_epoch = 0;
     uint32_t held = 0, landed = 0, ath = 0, xr = 0;
+    uint32_t hrob = 0;                     ///< OI-354: slots with a valid ROB entry (held's ROB part)
+    uint32_t hwalk = 0;                    ///< OI-354 (4): slots whose decode-queue walk holds uops (held's walk part)
+    uint32_t hnw = 0;                      ///< held but for the walk (ooe_slot's held_rob input)
+    uint8_t nrob[8] = {};                  ///< and how many, this cycle's allocations included
     uint32_t ret = 0;                      ///< slots that retired this cycle (after control: ooe_slot's ret)
     uint32_t ntc = 0, map = 0, release = 0;
     std::vector<SlotDrained> drained;
@@ -2731,12 +2787,13 @@ public:
   unsigned walkEpoch(unsigned s) const { return s < slot_.size() ? slot_[s].walk_epoch : 0; }
 private:
   RxLog rxlog_;
-  /// keep_row_settled (OA 513 (3); ooe_decrx's assertion of u_keep's
-  /// table): the warps whose slot this cycle's control allocated or
-  /// released, and last cycle's. A uop that arrives the cycle after its
-  /// warp's slot was written would have u_keep read the row that write
-  /// lands in.
-  std::vector<unsigned> keep_now_, keep_prev_;
+  /// keep_row_settled (OA 513 (3), OA 623; ooe_decrx's assertion of
+  /// u_keep's table): the warps whose slot this cycle's control allocated,
+  /// and last cycle's. A uop that arrives the cycle after its warp's slot
+  /// was allocated would have u_keep read the row that write lands in. A
+  /// release u_keep bypasses (OA 623): its warps are rel_now_/rel_prev_,
+  /// and an arrival that meets one finds no slot (keep_no_stale).
+  std::vector<unsigned> keep_now_, keep_prev_, rel_now_, rel_prev_;
   SlotLog slotlog_;
 public:
   /// The first RCU-class entry index past the last; MIU entries follow.
@@ -2751,6 +2808,7 @@ public:
   /// next.
   bool wakeLineChanges(unsigned j, unsigned k) const { return lineAt(j, k, now_ + 2) != lineAt(j, k, now_ + 1); }
   unsigned rsSlot(unsigned e) const { return rs_[e].slot; }
+  unsigned rsRob(unsigned e) const { return rs_[e].rob; }
   unsigned rsRes(unsigned e) const { return rs_[e].res; }   ///< the entry's footprint (S0-S3, R, P0-P3; ooe_select's res)
   bool rsCopy(unsigned e) const { return rs_[e].copy; }
   bool rsEligibleNext(unsigned e) const { return rs_[e].eligible_at <= now_ + 1; }

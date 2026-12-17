@@ -1959,6 +1959,189 @@ void testMaskedLoad() {
   EXPECT(e.core.counters["errors"] == 0, "errors");
 }
 
+/// TI-786 (1), OA 460: a demotion lands while a mispredicted branch's
+/// squash is still due (squash_act_lag), the branch behind a long load so
+/// it has not retired. The squash to retirement takes the due squash and
+/// its epoch advance (squash.due_epoch_taken), so the demotion's notice
+/// moves past the epoch the redirect left with. No kernel reaches it; this
+/// is its home. The control (due-epoch-lost) drops the advance, so the
+/// notice repeats the redirect's epoch. Returns whether the case held.
+struct DueEpochRun { int resolve_step = -1, redirect_epoch = -1; uint64_t taken = 0; std::vector<int> later; std::vector<std::string> errors; };
+/// demote_before: the step before which the demotion is queued (-1: none),
+/// so it acts in that step, after the branch resolves and before the next
+/// step's squashDue takes the due squash.
+DueEpochRun dueEpochRun(bool control, int demote_before) {
+  Config c = baseConfig();
+  c.l1_spec = false;
+  c.inject_due_epoch_lost = control;
+  Env e(c);
+  e.keep_log = true;
+  e.miss_add = 300;               // the load holds the head: the branch cannot retire
+  std::vector<Op> p;
+  Op ld; ld.k = kLoad; ld.dst = 2; ld.nsrc = 1; p.push_back(ld);
+  Op s; s.k = kSetp; s.pdst = 1; s.nsrc = 2; p.push_back(s);
+  Op b; b.k = kBranch; b.pguard = 1; b.taken = true; b.pred_taken = false; p.push_back(b);
+  for (unsigned i = 0; i != 4; ++i) { Op a; a.k = kLane; a.dst = 3 + i; a.src[0] = 2; a.nsrc = 1; p.push_back(a); }
+  Op ex; ex.k = kExit; p.push_back(ex);
+  e.launch(0, 0, p);
+  DueEpochRun r;
+  bool demoted = false;
+  for (int k = 0; k != 200; ++k) {
+    if (k == demote_before) {
+      e.warpOf(0)->demoting = true;   // as the environment's own demotions: FET stops at the notice
+      e.core.demote(0);
+      demoted = true;
+    }
+    e.step();
+    if (r.resolve_step < 0 && e.core.counters["branch.mispredict"] == 1) r.resolve_step = k;
+    for (const Redirect &x : e.log.back().redirects) {
+      if (!x.epoch_only && r.redirect_epoch < 0) r.redirect_epoch = int(x.epoch);
+      else if (demoted && x.epoch_only) r.later.push_back(int(x.epoch));
+    }
+  }
+  r.taken = e.core.counters["squash.due_epoch_taken"];
+  r.errors = e.errors;
+  return r;
+}
+
+/// Returns whether the case held: the due squash taken with its advance,
+
+/// OA 652 (OI-371): a restore-allocate owns the ports and drops the split
+/// registered for the next cycle; when that split held an allowance, the
+/// rotation steps back one, so the slot that was first in the dropped split
+/// is first again when rename resumes and OI-80's bound (slots + 1 counted
+/// steps) holds through the restores. Warps on slots 0-2 contend for a few
+/// RCU rows; k restores into slot 3, one after another (RAU frees each
+/// restored warp's slot two cycles after its activate), are each accepted
+/// right after a step whose split gave slot 0 an allowance while slot 0's
+/// head waited, so each drops it. The case holds, per restore, that the
+/// rotation rename resumes with is the dropped split's, and slot 0's wait
+/// within the bound. The wait past the bound itself needs a memory-bound
+/// pool (MA's streamw32 with the DCU prefetcher, OI-371's trace), which the
+/// unit environment does not reach: the resumed rotation is what the
+/// control (no step-back) breaks.
+struct RestoreRotRun {
+  unsigned restores = 0, max_wait = 0, resumed_first = 0, resumed_other = 0;
+  bool oi80 = false;
+  unsigned long long stepbacks = 0;
+  std::vector<std::string> errs;
+};
+RestoreRotRun restoreRotRun(bool control, unsigned k, unsigned rs_rcu, unsigned steps) {
+  RestoreRotRun r;
+  Config c = baseConfig();
+  c.l1_spec = false;
+  c.rs_rcu = rs_rcu;
+  c.inject_no_rr_stepback = c.inject_no_rr_stepback || control;   // or a bench's (go_tb no-stepback)
+  Env e(c);
+  e.keep_log = true;
+  const unsigned ns = ccv::kTier1Warps, nc = ns - 1;   // contenders on slots 0.., each restore into the last
+  for (unsigned s = 0; s != nc; ++s) {
+    std::vector<Op> p;
+    for (unsigned i = 0; i != 120; ++i) {
+      Op x; x.k = kSfu; x.dst = 1 + i % 8; x.src[0] = 1 + (i + 7) % 8; x.nsrc = 1; p.push_back(x);
+    }
+    Op ex; ex.k = kExit; p.push_back(ex);
+    e.launch(s, s, p);
+  }
+  bool pending = false, first_step = false;
+  unsigned pw = 0, granted = 0, free_at = ~0u;
+  for (unsigned t = 0; t != steps; ++t) {
+    if (t == free_at) {
+      // RAU frees the restored warp's slot (it holds nothing in flight), so
+      // the next restore can take it.
+      Alloc f; f.warp = pw; f.slot = nc; f.op = kAllocFree;
+      e.core.alloc(f);
+    }
+    if (!pending && e.core.warpOfSlot(nc) < 0 && r.restores != k && e.core.shareReg(0, 0) > 0 &&
+        e.core.shareWait(0) > 0) {
+      pw = 20 + r.restores;
+      granted = (e.core.rrRename() + ns - 1) % ns;   // the last step's rotation, first in its split
+      Alloc ra; ra.warp = pw; ra.slot = nc; ra.op = kAllocRestoreAlloc; ra.cta_slot = Env::ctaSlotOf(pw);
+      ra.barrier_count = 16;
+      e.core.alloc(ra);
+      pending = first_step = true;
+    }
+    e.step();
+    if (first_step) {
+      // The restore's first cycle dropped the split; the rotation it leaves
+      // is the one rename resumes with (held while the restore owns the ports).
+      (e.core.rrRename() == granted ? r.resumed_first : r.resumed_other) += 1;
+      first_step = false;
+    }
+    r.max_wait = std::max(r.max_wait, e.core.shareWait(0));
+    bool mapped = false;
+    for (const RatMap &m : e.log.back().maps) mapped = mapped || (m.direction == 1 && m.warp == pw);
+    e.log.clear();
+    if (pending && mapped) {
+      Alloc ac; ac.warp = pw; ac.slot = nc; ac.op = kAllocRestoreActivate;
+      e.core.alloc(ac);
+      free_at = t + 2;
+      pending = false;
+      ++r.restores;
+    }
+  }
+  r.stepbacks = e.core.counters["rename.restore_stepback"];
+  for (const std::string &x : e.errors) {
+    r.oi80 = r.oi80 || x.find("OI-80") != std::string::npos;
+    r.errs.push_back(x);
+  }
+  return r;
+}
+
+// control: restore-stepback-lost (inject_no_rr_stepback), which must fail:
+// rename resumes a restore with the rotation one past the dropped split's.
+void testRestoreRotation(bool control = false) {
+  g_test = control ? "restore rotation (control)" : "restore rotation";
+  const unsigned k = 3, bound = ccv::kTier1Warps + 1;
+  const RestoreRotRun r = restoreRotRun(control, k, 4, 600);
+  if (getenv("OOE_RR_PROBE") || control)
+    std::fprintf(stderr, "restore rotation%s: restores %u step-backs %llu resumed first %u other %u max wait %u (bound %u)\n",
+                 control ? " (control)" : "", r.restores, r.stepbacks, r.resumed_first, r.resumed_other, r.max_wait, bound);
+  if (control) {
+    EXPECT(r.restores == k && (r.resumed_other != 0 || r.oi80), "restore-stepback-lost MISSED: %u of %u restores resumed first",
+           r.resumed_first, r.restores);
+    return;
+  }
+  EXPECT(r.restores == k, "%u of %u restores done", r.restores, k);
+  EXPECT(r.stepbacks == k, "%llu step-backs for %u restores that each dropped an allowance", r.stepbacks, k);
+  EXPECT(r.resumed_first == k && r.resumed_other == 0, "%u of %u restores resumed with the dropped split's rotation",
+         r.resumed_first, k);
+  EXPECT(r.max_wait <= bound, "slot 0's head waited %u, bound %u", r.max_wait, bound);
+  for (const std::string &x : r.errs) EXPECT(false, "%s", x.c_str());
+}
+
+/// and every notice after it past the redirect's epoch, no errors.
+bool dueEpoch(bool control) {
+  const int at = dueEpochRun(false, -1).resolve_step;
+  g_quiet = control;
+  const DueEpochRun r = dueEpochRun(control, at);
+  g_quiet = false;
+  bool moved = !r.later.empty();
+  for (int x : r.later) moved = moved && x != r.redirect_epoch;
+  if (std::getenv("OOE_DUE_EPOCH_PROBE")) {
+    std::printf("due-epoch probe control=%d resolve=%d redirect=%d taken=%llu errors=%zu notices:", control, at,
+                r.redirect_epoch, (unsigned long long)r.taken, r.errors.size());
+    for (int x : r.later) std::printf(" %d", x);
+    std::printf("%s%s\n", r.errors.empty() ? "" : " first: ", r.errors.empty() ? "" : r.errors[0].c_str());
+  }
+  const bool ok = at >= 0 && r.redirect_epoch >= 0 && r.taken == 1 && moved && r.errors.empty();
+  if (!control) {
+    g_test = "due squash's epoch at a demotion (OA 460)";
+    EXPECT(ok, "resolve step %d, redirect epoch %d, due_epoch_taken %llu, %zu notices, moved %d, %zu errors%s%s", at,
+           r.redirect_epoch, (unsigned long long)r.taken, r.later.size(), moved, r.errors.size(),
+           r.errors.empty() ? "" : ", first: ", r.errors.empty() ? "" : r.errors[0].c_str());
+  }
+  return ok;
+}
+
+void testDueEpoch() {
+  dueEpoch(false);
+  const bool held = dueEpoch(true);
+  std::printf("  %-24s %s\n", "control due-epoch-lost", held ? "MISSED" : "caught");
+  g_test = "due squash's epoch (control)";
+  EXPECT(!held, "a demotion dropping a due squash's epoch advance must repeat the redirect's epoch");
+}
+
 void testSquash() {
   g_test = "squash";
   Config c = baseConfig();
@@ -1990,6 +2173,47 @@ void testSquash() {
   // Wrong-path stores that reached MIU went with one bulk discard each squash.
   EXPECT(discards <= 1, "%u bulk discards", discards);
   EXPECT(e.core.freeGprs() + e.core.heldGprs(0) == c.phys_regs, "register leak");
+}
+
+/// sq_rename_gap (OA 636, re:OI-351): a slot renames no sooner than 2
+/// cycles after its squash acts, since ooe_rob_w restores the RAT a cycle
+/// after the squash (OA 633 (B)). Random mispredicting programs on four
+/// warps hold it; the control (sq-gap-1) loses the squash's flush (its
+/// queued uops stay and pass rename's epoch check) under the unregistered
+/// go, so rename takes one a cycle after the act; the assertion must name it.
+void testSqRenameGap() {
+  for (const bool control : {false, true}) {
+    g_test = control ? "squash-rename gap (control)" : "squash-rename gap";
+    unsigned named = 0, other = 0, squashes = 0, lo = ~0u;
+    const int saved = g_fail;
+    const bool quiet = g_quiet;
+    g_quiet = control;   // the lost flush breaks the run in other ways too
+    for (unsigned seed = 1; seed != 4; ++seed) {
+      Config c = baseConfig();
+      c.inject_sq_keep_decq = control;
+      // The registered go (go_static) holds a squashed slot two cycles on
+      // its ROB room, which alone floors the gap at 3; the control turns it
+      // off so the lost flush reaches rename at gap 1.
+      if (control) c.go_static = false;
+      std::mt19937 rng(seed);
+      Env e(c, seed);
+      e.core.on_error = [&](const std::string &m) { (m.find("sq_rename_gap") != std::string::npos ? named : other)++; };
+      for (unsigned i = 0; i != 4; ++i) e.launch(i, i, randomProgram(rng, 300, true));
+      e.finish(20000);
+      for (const auto &[g, n] : e.core.histograms["squash.rename_gap"]) { squashes += unsigned(n); lo = std::min(lo, unsigned(g)); }
+      if (!control) EXPECT(e.core.counters["errors"] == 0, "errors");
+    }
+    g_quiet = quiet;
+    if (control) {
+      g_fail = saved;
+      std::printf("  %-24s %s\n", "control sq-gap-1", named ? "caught" : "MISSED");
+      std::printf("    (inject_sq_keep_decq, go_static=0: %u named, min gap %u)\n", named, lo);
+      EXPECT(named > 0, "a rename under 2 cycles after its squash, unnamed");
+      continue;
+    }
+    std::printf("  squash-rename gap: %u squashes, min gap %u\n", squashes, lo);
+    EXPECT(squashes > 0 && lo >= 2, "%u squashes, min gap %u", squashes, lo);
+  }
 }
 
 /// resolve_lag 1 under retire_lag 0 (OI-87): a branch completes and could
@@ -2769,7 +2993,9 @@ void testMlcSplit() {
 /// uop's); one demoted after a retirement does not. The control
 /// (pc-kept-lost) loses the retirement's set of rsa, so the second drains
 /// with pc_kept and its PC moved on, which the drain's check catches.
-bool pcKept(bool retire_first, bool control) {
+/// restored: the warp is restored into its slot (TI-786 (2)), its drain
+/// counted as drained.pc_kept_restore, the PC RAU's record's.
+bool pcKept(bool retire_first, bool control, bool restored = false) {
   Config c = baseConfig();
   c.l1_spec = false;
   c.inject_pc_kept_lost = control;
@@ -2782,7 +3008,29 @@ bool pcKept(bool retire_first, bool control) {
   Op ld; ld.k = kLoad; ld.dst = 8; ld.nsrc = 1; p.push_back(ld);
   Op u; u.k = kLane; u.dst = 9; u.src[0] = 8; u.nsrc = 1; p.push_back(u);
   Op ex; ex.k = kExit; p.push_back(ex);
-  e.launch(0, 0, p);
+  if (restored) {
+    // As retCount: warp 0 restored into slot 0, mapped, then activated.
+    Env::Warp x;
+    x.id = 0; x.slot = 0; x.prog = p;
+    e.markExits(x.prog);
+    x.cta_slot = Env::ctaSlotOf(0);
+    x.restoring = true;
+    e.w.push_back(x);
+    e.slot_owner[0] = 0;
+    for (unsigned k = 0; k != 6; ++k) e.step();
+    Alloc ra; ra.warp = 0; ra.slot = 0; ra.op = kAllocRestoreAlloc; ra.cta_slot = Env::ctaSlotOf(0);
+    e.core.alloc(ra);
+    bool mapped = false;
+    for (unsigned k = 0; k != 30 && !mapped; ++k) {
+      e.step();
+      for (const RatMap &m : e.log.back().maps) mapped = mapped || m.direction == 1;
+    }
+    Alloc act; act.warp = 0; act.slot = 0; act.op = kAllocRestoreActivate;
+    e.core.alloc(act);
+    e.warpOf(0)->restoring = false;
+  } else {
+    e.launch(0, 0, p);
+  }
   for (unsigned k = 0; k != 60; ++k) e.step();
   const size_t from = e.log.size();
   e.core.demote(0);
@@ -2790,10 +3038,11 @@ bool pcKept(bool retire_first, bool control) {
   unsigned drained = 0, kept = 0;
   for (size_t i = from; i != e.log.size(); ++i)
     for (const Drained &d : e.log[i].drained) { ++drained; kept += d.pc_kept; }
-  const uint64_t bin = e.core.counters["drained.pc_kept_launch"];
+  const uint64_t bin = e.core.counters[restored ? "drained.pc_kept_restore" : "drained.pc_kept_launch"];
   const bool ok = drained == 1 && kept == (retire_first ? 0u : 1u) && bin == kept && e.errors.empty();
   if (!control) {
-    g_test = retire_first ? "pc_kept: retired before the demote" : "pc_kept: nothing retired";
+    g_test = retire_first ? (restored ? "pc_kept: restored, retired before the demote" : "pc_kept: retired before the demote")
+                          : (restored ? "pc_kept: restored, nothing retired" : "pc_kept: nothing retired");
     EXPECT(ok, "%u drained, %u with pc_kept, bin %llu, %zu errors%s%s", drained, kept, (unsigned long long)bin,
            e.errors.size(), e.errors.empty() ? "" : ", first: ", e.errors.empty() ? "" : e.errors[0].c_str());
   }
@@ -2840,6 +3089,14 @@ void testPcKept() {
   std::printf("  %-24s %s\n", "control pc-kept-lost", held ? "MISSED" : "caught");
   g_test = "pc_kept (control)";
   EXPECT(!held, "a drain claiming pc_kept after a retirement should fail the PC check");
+  // The restored side (TI-786 (2): no kernel drains a restored warp before
+  // it retires; this is that bin's home).
+  pcKept(false, false, true);
+  pcKept(true, false, true);
+  const bool rheld = pcKept(true, true, true);
+  std::printf("  %-24s %s\n", "control pc-kept-lost-rst", rheld ? "MISSED" : "caught");
+  g_test = "pc_kept restored (control)";
+  EXPECT(!rheld, "a restored warp's drain claiming pc_kept after a retirement should fail the PC check");
 }
 
 /// TI-34 (OA's revs 176-177): every memop, barrier and fault carries the
@@ -5082,7 +5339,8 @@ uint64_t g_map_waits = 0, g_map_kill_waiting = 0;
 /// OA 604 (A): the slot random seeds that reach what the few seeds a control
 /// runs do not: a demoting slot's drained held while its map arrives in
 /// ooe_ratmap's queue behind a lower slot's (drained.map_wait, seed 26), and a kill dropping a
-/// waiting map (map.kill_dropped_waiting, sectioned seed 395; arriving maps
+/// waiting map (map.kill_dropped_waiting, seed 91 since OA 633 (A)'s late
+/// squash free moved it off sectioned seed 395; arriving maps
 /// a kill drops never reach a bench). So ooe_ratmap's release-early and
 /// kill-map-send controls are caught at a control's few seeds. A model
 /// change that moves them off these seeds fails here: rescan with
@@ -5090,10 +5348,10 @@ uint64_t g_map_waits = 0, g_map_kill_waiting = 0;
 [[maybe_unused]] void testMapWait() {
   const uint64_t w0 = g_map_waits, k0 = g_map_kill_waiting;
   testSlotRandom(1, false, 26);
-  testSlotRandom(1, true, 395);
+  testSlotRandom(1, false, 91);
   g_test = "map wait";
   EXPECT(g_map_waits > w0, "slot random seed 26 no longer holds a drained behind its map");
-  EXPECT(g_map_kill_waiting > k0, "sectioned slot random seed 395 no longer drops a waiting map at a kill");
+  EXPECT(g_map_kill_waiting > k0, "slot random seed 91 no longer drops a waiting map at a kill");
 }
 
 void testFixedWindowPreds() {
@@ -5292,6 +5550,54 @@ void testAtomicKill() {
   for (const std::string &x : e.errors) EXPECT(false, "%s", x.c_str());
 }
 
+/// OI-354: ooe_slot sees rob_w's atomic-at-head ath_obs_lag cycles late.
+/// A demote arriving d cycles after the atomic's first A1 leaves is decided
+/// on that stale view; the model names it (demote_atomic_race) and still
+/// holds the demote. Sweeps d over 0..11: at lag 0 no race is named, at
+/// lag 8 each d < 8 is. Returns the races named per d as a bit mask.
+static uint32_t obsLagSweep(unsigned lag) {
+  uint32_t mask = 0;
+  for (unsigned d = 0; d != 12; ++d) {
+    Config c = baseConfig();
+    c.ath_obs_lag = lag;
+    c.demote_mlc_miss = 0;
+    Env e(c);
+    e.keep_log = true;
+    e.miss_extra = 40;
+    std::vector<Op> p;
+    for (unsigned i = 0; i != 3; ++i) { Op o; o.k = kRcuOp; o.dst = i; p.push_back(o); }
+    Op at; at.k = kAtomic; at.dst = 3; at.src[0] = 1; at.src[1] = 2; at.src[2] = 0; at.nsrc = 3; at.passes = 3;
+    p.push_back(at);
+    Op ex; ex.k = kExit; p.push_back(ex);
+    unsigned races = 0;
+    e.core.on_error = [&](const std::string &x) { races += x.find("demote_atomic_race") != std::string::npos; };
+    e.launch(0, 0, p);
+    int sent_at = -1;
+    bool drained = false;
+    for (unsigned k = 0; k != 1500 && !drained; ++k) {
+      e.step();
+      const Outputs &o = e.log.back();
+      for (const Memop &m : o.memops)
+        if (m.mem_op == kMemOpAtomicRead && sent_at < 0) sent_at = int(k);
+      if (sent_at >= 0 && int(k) == sent_at + int(d)) e.core.demote(0);
+      drained = drained || !o.drained.empty();
+    }
+    if (races) mask |= 1u << d;
+  }
+  return mask;
+}
+
+void testObsLag() {
+  g_test = "obs lag (OI-354)";
+  const uint32_t none = obsLagSweep(0), late = obsLagSweep(8);
+  std::printf("  obs lag: races named per demote offset, lag 0 0x%03x, lag 8 0x%03x\n", none, late);
+  EXPECT(none == 0, "lag 0 named a race (0x%x)", none);
+  std::printf("  %-24s %s\n", "control ath-late", late ? "caught" : "MISSED");
+  std::printf("    (lag 8)\n");
+  EXPECT(late != 0, "a demote at the A1's send with lag 8 should name demote_atomic_race");
+  EXPECT((late & ~0xffu) == 0, "a race named at an offset of 8 or more (0x%x)", late);
+}
+
 /// No demotion mid-atomic (V-70): no trigger while it is at the head in
 /// progress, and a demote that arrives then waits for its last pass, so
 /// none of its passes is applied twice when the warp resumes. With the
@@ -5351,6 +5657,66 @@ void testAtomicDemote() {
       EXPECT(caught, "a demote mid-atomic should leave it partly applied (V-70)");
     }
   }
+}
+
+/// OA 640: the demote held in rob_w's frame (demote_hold_lag 4: dp set at
+/// the slot, the squash 4 cycles on, then held while the head's atomic runs
+/// to its last pass; dp gates any atomic not yet started). A demote at every
+/// cycle across the atomic's life: the warp drains, every pass applied once,
+/// no error. Control dp-no-exempt (dp gates a started atomic's next pass
+/// too): the hold never ends, the warp never drains.
+void testDemoteHold() {
+  auto run = [](unsigned when, bool control, unsigned &held, unsigned &gated) {
+    Config c = baseConfig();
+    c.demote_hold_lag = 4;
+    c.inject_dp_no_exempt = control;
+    c.demote_mlc_miss = 5;
+    c.demote_fallback = 30;
+    Env e(c);
+    e.keep_log = true;
+    e.miss_extra = 40;
+    e.atom_mlc_pct = 100;
+    std::vector<Op> p;
+    for (unsigned i = 0; i != 3; ++i) { Op o; o.k = kRcuOp; o.dst = i; p.push_back(o); }
+    Op at; at.k = kAtomic; at.dst = 3; at.src[0] = 1; at.src[1] = 2; at.src[2] = 0; at.nsrc = 3; at.passes = 5;
+    p.push_back(at);
+    for (unsigned i = 0; i != 4; ++i) { Op o; o.k = kLane; o.dst = 4; o.src[0] = 3; o.nsrc = 1; p.push_back(o); }
+    Op ex; ex.k = kExit; p.push_back(ex);
+    e.launch(0, 0, p);
+    bool drained = false;
+    for (unsigned k = 0; k != 3000 && !drained; ++k) {
+      if (k == when) e.core.demote(0);
+      e.step();
+      drained = drained || !e.log.back().drained.empty();
+    }
+    uint64_t tid = 0;
+    for (const auto &kv : e.idx_of) if (kv.second == 3) tid = kv.first;
+    const Env::Atom &a = e.atom[tid];
+    held += e.core.counters["demote.held_atomic"] > 0;
+    gated += e.core.counters["demote.dp"] > 0;
+    std::string why;
+    if (!drained) why = "the warp never drained";
+    else if (a.passes && !(a.final && a.passes == 5 && !a.hold)) why = "the atomic left partly applied";
+    else if (!e.errors.empty()) why = e.errors.front();
+    return why;
+  };
+  g_test = "demote hold (OA 640)";
+  unsigned held = 0, gated = 0, n = 0;
+  for (unsigned at = 0; at != 160; ++at, ++n) {
+    const std::string why = run(at, false, held, gated);
+    EXPECT(why.empty(), "demote at cycle %u: %s", at, why.c_str());
+  }
+  std::printf("  demote hold: %u demote points, %u past the slot, %u held on a started atomic\n", n, gated, held);
+  EXPECT(held > 0, "no demote met a started atomic");
+  unsigned cheld = 0, cgated = 0, caught = 0;
+  const int before = g_fail;
+  g_quiet = true;
+  for (unsigned at = 0; at != 160; ++at) caught += !run(at, true, cheld, cgated).empty();
+  g_quiet = false;
+  g_fail = before;
+  std::printf("  %-24s %s\n", "control dp-no-exempt", caught ? "caught" : "MISSED");
+  std::printf("    (%u of 160)\n", caught);
+  EXPECT(caught > 0, "gating a started atomic's next pass on dp should deadlock the demote's hold");
 }
 
 /// Random programs with atomics, several warps, every select form: the
@@ -6073,6 +6439,11 @@ void testLateNames() {
       c.ren_ceil = 12;
       c.demote_mlc_miss = 15;
       c.late_watchdog = 20000;
+      // The squash's prompt RS free these were tuned under. OA 633 (A)'s
+      // free a cycle later only moves the schedule, but onto fits_stale 6
+      // dips N-b has without it (40 seeds at the prompt free show them;
+      // raised to OA in OI-350): kept off until N-b is settled.
+      c.sq_free_late = false;
       c.inject_late_reserve_seen = ctl == 1;
       c.inject_late_room_no_floor = ctl == 2;
       c.inject_late_unfilled_now = ctl == 3;
@@ -6668,6 +7039,9 @@ void testCogrant() {
     c.rs_rcu = 30;
     c.rs_miu = 15;
     c.rob_depth = 32;
+    // And the squash's prompt RS free they were found under (OA 633 (A)'s
+    // free a cycle later moves both off the edge, as the geometry did).
+    c.sq_free_late = false;
     c.inject_no_cogrant = no_cogrant;
   };
   for (const bool control : {false, true}) {
@@ -7756,6 +8130,18 @@ int ooeTestAtomicHookedWith(unsigned seeds, void (*hook)(const Core &), void (*c
   g_cycle_hook = nullptr;
   return g_fail;
 }
+/// OA 652's restore-rotation case (testRestoreRotation), hooked and
+/// configured by cfg: ooe_go's step-back in test/ooe/go_tb.cpp. Not in
+/// ooeTestDirectedHooked, since it runs a 4-entry RCU RS that the other
+/// benches' RTL is not built for.
+int ooeTestRestoreRotHookedWith(void (*hook)(const Core &), void (*cfg)(Config &)) {
+  g_cycle_hook = hook;
+  g_config_hook = cfg;
+  testRestoreRotation();
+  g_config_hook = nullptr;
+  g_cycle_hook = nullptr;
+  return g_fail;
+}
 int ooeTestDirectedHookedWith(void (*hook)(const Core &), void (*cfg)(Config &)) {
   g_config_hook = cfg;
   const int f = ooeTestDirectedHooked(hook);
@@ -7901,6 +8287,27 @@ int main(int argc, char **argv) {
     sweepSections();
     return g_fail ? 1 : 0;
   }
+  if (argc > 1 && std::string(argv[1]) == "--obs-lag") {   // OI-354's knob alone
+    testObsLag();
+    std::printf("ooe-test --obs-lag: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
+    return g_fail ? 1 : 0;
+  }
+  if (argc > 1 && std::string(argv[1]) == "--demote-hold") {   // OA 640's hold alone
+    testDemoteHold();
+    std::printf("ooe-test --demote-hold: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
+    return g_fail ? 1 : 0;
+  }
+  if (argc > 1 && std::string(argv[1]) == "--sq-gap") {   // OA 636's assertion alone
+    testSqRenameGap();
+    std::printf("ooe-test --sq-gap: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
+    return g_fail ? 1 : 0;
+  }
+  if (argc > 1 && std::string(argv[1]) == "--restore-rotation") {   // OA 652's test alone
+    testRestoreRotation();
+    testRestoreRotation(true);
+    std::printf("ooe-test: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
+    return g_fail ? 1 : 0;
+  }
   if (argc > 1 && std::string(argv[1]) == "--cogrant") {   // OI-133's test alone
     testCogrant();
     std::printf("ooe-test: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
@@ -8019,6 +8426,9 @@ int main(int argc, char **argv) {
   testFinalBeforeProducer();
   testFloorCeiling();
   testResolveLagRetire();
+  testSqRenameGap();
+  testObsLag();
+  testDemoteHold();
   testRobAllocLag();
   testLoadRetireAtAccept();
   testLraConsumerTrigger();
@@ -8092,6 +8502,9 @@ int main(int argc, char **argv) {
   testRetCount();
   testMlcSplit();
   testPcKept();
+  testDueEpoch();
+  testRestoreRotation();
+  testRestoreRotation(true);
   testKeepRowSettled();
   {
     // OI-90 (OA's rev 286): the hold, on the atom-early-wake storm.

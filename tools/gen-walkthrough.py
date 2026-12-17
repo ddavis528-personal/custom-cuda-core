@@ -255,7 +255,7 @@ def build():
     gate = lines_between(rd("rtl", "top", "stubs", "ccv_dcu.sv"),
                          r"localparam int CG_HW", r"^`endif")
     en_line = next(l.strip() for l in rd("rtl", "clk", "ccv_common_clk.sv").splitlines()
-                   if re.search(r"wire\s+en\s*=", l))
+                   if re.search(r"(?:wire|assign)\s+en\s*=", l))  # CCV-L31: assign
     links = json.loads(rd("params", "links.json"))
 
     # -- names the prose uses, checked against where they are defined -------
