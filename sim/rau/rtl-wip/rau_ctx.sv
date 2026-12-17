@@ -1069,6 +1069,7 @@ module rau_ctx #(
         cap_v_dv_ca02h[c] <= cap_v_ca02h[c];
         cbp_v_dv_ca02h[c] <= cbp_v_ca02h[c];
         cd0_v_dv_ca02h[c] <= cd0_v_ca02h[c];
+        rdy_v_dv_ca02h[c] <= rdy_v_ca02h[c];
         isf_dv_ca02h[c] <= isf_ca02h[c];
         isq_dv_ca02h[c] <= isq_ca02h[c];
         isa_dv_ca02h[c] <= isa_ca02h[c];
@@ -1147,12 +1148,6 @@ module rau_ctx #(
   assign rdldv_en_ca02h = |(rdl_ca02h ^ rdl_dv_ca02h);
   always_ff @(posedge rau_core_clk) begin
     if (rdldv_en_ca02h) rdl_dv_ca02h <= rdl_ca02h;
-  end
-  logic rdyvdv_en_ca02h;   // with its register, and through reset
-  logic rdy_en_ca02h;
-  assign rdyvdv_en_ca02h = rst_r02h | rdy_en_ca02h;
-  always_ff @(posedge rau_core_clk) begin
-    if (rdyvdv_en_ca02h) rdy_v_dv_ca02h <= rdy_v_ca02h;
   end
   logic t1vvdv_en_ca02h;   // with its register, and through reset
   logic t1_en_ca02h;
@@ -2411,13 +2406,13 @@ module rau_ctx #(
       else if (xa_en_ca02h) for (int i = 0; i < 4; i++) cxa_q_ca02h[4 * g + i] <= sat1(cxa_v_ca02h[4 * g + i]);
     end
   end
-  assign rdy_en_ca02h = (eaov_s_ca02h & ((eaop_s_ca02h[0] ^ eaop_s_ca02h[1]) |
-                                       ((eaop_s_ca02h == 2'd0) & (|(ao1h_ca02h & qspk_ca02h))))) |
-                      ekev_q_ca02h | etyv_q_ca02h | etrv_q_ca02h | aev_q_ca02h;
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) rdy_q_ca02h <= '0;
-    else if (rdy_en_ca02h) rdy_q_ca02h <= rdy_v_ca02h;
+    else for (int c = 0; c < NW; c++) if (row_en_ca02h[c]) rdy_q_ca02h[c] <= rdy_v_ca02h[c];
   end
+`ifdef RAU_CTX_CHK
+  `CCV_ASSERT(rdy_in_row, rst_r02h || ((rdy_v_ca02h ^ rdy_q_ca02h) & ~row_en_ca02h) == '0)
+`endif
   assign t1_en_ca02h = eaov_s_ca02h | ekev_q_ca02h;
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) begin

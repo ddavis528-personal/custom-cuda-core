@@ -66,6 +66,29 @@ s = s.replace(a, """    if (rst_r02h) fbl_q_ca02h <= '0;
 a = "  logic [15:0] fbl_q_ca02h;\n"
 assert s.count(a) == 1
 s = s.replace(a, a + "  logic fbl_en_ca02h;   // counting, or to clear\n  assign fbl_en_ca02h = !fbwt_ca02h | (fbl_q_ca02h != '1);\n")
+# step 127 (CG-2, CG-3): a ready bit changes only with its context's row
+# (lv and jn are set under the row's events alone), so rdy_q[c] loads with
+# row_en[c] in the row's clock gate; rdy_in_row checks it every cycle
+a = """  assign rdy_en_ca02h = (eaov_s_ca02h & ((eaop_s_ca02h[0] ^ eaop_s_ca02h[1]) |
+                                       ((eaop_s_ca02h == 2'd0) & (|(ao1h_ca02h & qspk_ca02h))))) |
+                      ekev_q_ca02h | etyv_q_ca02h | etrv_q_ca02h | aev_q_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) rdy_q_ca02h <= '0;
+    else if (rdy_en_ca02h) rdy_q_ca02h <= rdy_v_ca02h;
+  end
+"""
+assert s.count(a) == 1
+s = s.replace(a, """  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) rdy_q_ca02h <= '0;
+    else for (int c = 0; c < NW; c++) if (row_en_ca02h[c]) rdy_q_ca02h[c] <= rdy_v_ca02h[c];
+  end
+`ifdef RAU_CTX_CHK
+  `CCV_ASSERT(rdy_in_row, rst_r02h || ((rdy_v_ca02h ^ rdy_q_ca02h) & ~row_en_ca02h) == '0)
+`endif
+""")
+a = "  logic rdy_en_ca02h;\n"
+assert s.count(a) == 1
+s = s.replace(a, "")
 open(p, "w").write(s)
 PY
 rm -rf "$t"
