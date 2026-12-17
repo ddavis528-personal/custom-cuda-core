@@ -3,7 +3,7 @@
 ## Register (doc JApHYjaUESeq8tsGMGXMU5)
 - **AR tab:** node bc521c46-9710, responses table m8yvbw8rqgz.2139.
   - Latest row: AR 566 .924616 (tab rev 575); the next row inserts after it.
-  - DA tab latest row .155691 (rev 153, flop = 3x RF bit, AR 565).
+  - DA tab latest row .156107 (rev 154, LI owns LANE + sfu, RA writes handoff).
   - A find-replace through the Docs update tool failed with a JSON parse error
     four times on 11-21; clarify in the notice instead of retrying.
   - A whole row can't be replaced; replace its last cell's paragraph
