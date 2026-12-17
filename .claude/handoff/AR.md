@@ -121,6 +121,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   short routinely (4x7=28 > P_DECQ 15), so D2 hold is functional, M0 bins;
   (4) TI's. TI-846 (TI rev 835) closed AR 531 (FYI). NEXT: when FA's
   fet-impl.md/dec-impl.md land, put FI/EI start to Daniel.
+  OA 694 (OA rev 695) claimed the link counter cannot run short; AR 554
+  (.905829, rev 564, OA+FA notified) disagrees with a counterexample
+  (shared rename stall, 4x7 > 15). WATCH: OA's reply.
 - IS (rev 231, IS-30): O-44 requires exact dp sums, one RN; ccv-sim's
   dp2.bf16 window is non-conformant, CP fixes it. AR 551 (.901409, rev
   561) reverses AR 548 Q2: LANE follows O-44, RA re-prices an exact dp2.
