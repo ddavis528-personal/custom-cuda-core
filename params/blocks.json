@@ -60,7 +60,7 @@
       "doc": "Physical register file (flop array), predicate file, predicate ALU, collective crossbar." },
     { "letter": "l", "name": "lane", "module": "ccv_lane",   "instances": 32,
       "doc": "32-bit lane of four 8-bit sections (CCV_SECTIONS 4), combining to 16- and 32-bit ops; SFU, cvt. The only multi-instance block; anything crossing lanes is tested in RCU, which holds the crossbar." },
-    { "letter": "u", "name": "sfu",  "module": "ccv_sfu",    "instances": 8, "instances_param": "CCV_SFU_COUNT",
+    { "letter": "u", "name": "sfu",  "module": "ccv_sfu",    "instances": 32, "instances_param": "CCV_SFU_COUNT",
       "doc": "Special function unit, one per CCV_SFU_LANES adjacent lanes (AR 550): rcp, rsqrt, sqrt, ex2, lg2, sin, cos, rcp.u32, a pass a served lane, a cycle apart. Placed mid-group on its lanes' RCU side, its channels at the lane channels' stages; no kill, it drains within RCU's kill drain. instances is CCV_SFU_COUNT's value (instances_param), which tools/gen-top.py holds it to." },
     { "letter": "m", "name": "miu",  "module": "ccv_miu",    "instances": 1,
       "doc": "4 AGU pipes, load and store buffers, disambiguation, TLB, page-table walker, exclusive ownership." },
