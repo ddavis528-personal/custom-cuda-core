@@ -3973,9 +3973,9 @@ inline unsigned sfuSubop(const OpInfo *op) {
 /// k = CCV_SFU_LANES, taking an op on ccv_rcu_sfu_ops and answering pass p,
 /// lane k*g + p, on ccv_sfu_rcu_res at CCV_LAT_SFU - 1 + p after RCU took the
 /// issue: the lane's pipeline length less the lane, plus the SFU's extra.
-/// Each pass carries a result: the oracle's for an enabled lane, poison for
-/// a disabled one, which RCU writes from its own merge (the sfu sees no
-/// merge_data). No kill: its pipeline drains within RCU's kill drain.
+/// Each pass carries a result: the oracle's for an enabled lane, and for a
+/// disabled one its operand unchanged, which RCU sent as the old
+/// destination's element (RA 257). No kill: its pipeline drains within RCU's kill drain.
 class Sfu : public Stub {
 public:
   Sfu(int inst, Kernel &k) : Stub(inst, k), g_(kBlkInsts[inst].index) {}
@@ -4041,8 +4041,12 @@ private:
             k_.failHeld(at, m.tid, "sfu %u: seq %llu lane %u operand (R%u) %08x, oracle %08x", g_,
                         (unsigned long long)rc->seq, l, use->idx, got & em, use->v[l] & em);
         }
+        // An inactive lane's operand passes back unchanged (RA 257);
+        // sfu-poison-inactive sends poison for it instead.
+        const uint32_t opnd = uint32_t(m.payload.get(field(c.rcu_sfu, "sfu_operand").lsb + 32 * p, 32));
         Bits r = msgOf(c.sfu_rcu);
-        put(r, c.sfu_rcu, "sfu_result", on && d ? d->v[l] : 0xbad5f0u ^ l);
+        put(r, c.sfu_rcu, "sfu_result", on ? (d ? d->v[l] : 0u)
+                                       : k_.brk == "sfu-poison-inactive" ? 0xbad5f0u ^ l : opnd);
         q_.push_back({r, m.tid, now_ + pipe + p});
       }
     }
@@ -4403,15 +4407,20 @@ private:
     Alu a = lo.alu;
     a.merge_v.assign(kLanes, 0);
     const uint32_t olsb = field(c.rcu_lane, "operand").lsb;
+    // An inactive lane's operand is its old destination's element, right-
+    // aligned, which the sfu passes back unchanged (RA 257).
+    const unsigned dpos = a.emask ? unsigned(__builtin_ctz(a.emask)) / 8 : 0;
     for (unsigned g = 0; g != kSfus; ++g) {
       Bits o = msgOf(c.rcu_sfu);
       unsigned act = 0;
       for (unsigned p = 0; p != kSfuK; ++p) {
         const unsigned l = kSfuK * g + p;
         const Bits &lm = lo.lanes[l];
-        act |= (get(lm, c.rcu_lane, "sec_pred_bit") ? 1u : 0u) << p;
-        o.set(field(c.rcu_sfu, "sfu_operand").lsb + 32 * p, 32, lm.get(olsb, 32));
+        const bool on = get(lm, c.rcu_lane, "sec_pred_bit") != 0;
+        act |= (on ? 1u : 0u) << p;
         a.merge_v[l] = uint32_t(get(lm, c.rcu_lane, "merge_data"));
+        o.set(field(c.rcu_sfu, "sfu_operand").lsb + 32 * p, 32,
+              on ? lm.get(olsb, 32) : (a.merge_v[l] & a.emask) >> (8 * dpos));
       }
       put(o, c.rcu_sfu, "sfu_active", act);
       put(o, c.rcu_sfu, "sfu_subop", sfuSubop(a.op));
@@ -4456,8 +4465,19 @@ private:
       if (ms[g].tid != a.tid) k_.fail("rcu: sfu %u answered for another instruction", g);
       const unsigned l = kSfuK * g + p;
       const bool on = (a.active >> l) & 1u;
+      const uint32_t res = uint32_t(get(ms[g].payload, c.sfu_rcu, "sfu_result"));
+      if (!on) {
+        // RA 257: the sfu hands an inactive lane's operand, its old
+        // destination's element, back unchanged; RCU writes it with no merge.
+        const unsigned dpos = a.emask ? unsigned(__builtin_ctz(a.emask)) / 8 : 0;
+        const uint32_t sent = (a.merge_v[l] & a.emask) >> (8 * dpos);
+        if (res != sent)
+          k_.fail("rcu: sfu %u returned inactive lane %u's old destination as %08x for seq %llu, "
+                  "not the %08x RCU sent (RA 257)", g, l, res, (unsigned long long)uidSeq(a.tid), sent);
+        k_.hit("sfu_inactive_pass");
+      }
       if (a.op->gdst)
-        k_.gpr[a.pdst][l] = on ? uint32_t(get(ms[g].payload, c.sfu_rcu, "sfu_result")) : a.merge_v[l];
+        k_.gpr[a.pdst][l] = on ? res : a.merge_v[l];
     }
     if (++a.pass != kSfuK) return;
     const Alu done_a = a;

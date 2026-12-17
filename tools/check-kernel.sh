@@ -195,6 +195,8 @@
 #   each sfu pass lands at CCV_LAT_SFU - 1  sfu-at-lane-lat (lnorm1, both
 #     + p (AR 550, RA-242)                     RCUs): passes at the lane's
 #                                                latency, refused
+#   an inactive sfu lane passes through     sfu-poison-inactive (lnorm1, stub
+#     unchanged (RA 257)                       RCU): RCU names the poison
 #   serial 5 is C_RECONV's no-op, complete  nop-real-op (vadd, model OOE):
 #     at rename (RA-16 (f), OA rev 393)        the add never runs; MIU
 #                                                refuses its stored sum
@@ -2589,6 +2591,21 @@ for impl in model stub; do
     bad "--break sfu-at-lane-lat ($impl RCU)" "$n refused: $(grep '^KERNEL' "$log")"
   fi
 done
+# RA 257: an inactive lane rides the sfu as pass-through, its operand the
+# old destination's element, which the sfu hands back unchanged and RCU
+# writes with no merge. lnorm1's SFU ops have inactive lanes (the bin);
+# sfu-poison-inactive returns poison for them, which the stub RCU refuses
+# by name. The model RCU's half is RI's (RI-111 (1), RA 257).
+log="$B/kernel_sfu-inactive.log"
+CCV_RCU_IMPL=stub "$SKEL" --kernel build/oracle/lnorm1/oracle.jsonl >"$log" 2>&1
+log_b="$B/kernel_sfu-poison-inactive.log"
+CCV_RCU_IMPL=stub "$SKEL" --kernel build/oracle/lnorm1/oracle.jsonl --break sfu-poison-inactive >"$log_b" 2>&1
+if [ "$(field "$log" check_failures)" = 0 ] && [ "$(cover "$log" sfu_inactive_pass)" -gt 0 ] 2>/dev/null &&
+   grep -q "^CHECK rcu: sfu [0-9]* returned inactive lane [0-9]*'s old destination as 00bad5f[0-9a-f] for seq [0-9]*, not the [0-9a-f]* RCU sent (RA 257)$" "$log_b"; then
+  say "sfu inactive lanes pass through (RA 257)" "PASS (sfu_inactive_pass=$(cover "$log" sfu_inactive_pass); --break sfu-poison-inactive refused)"
+else
+  bad "sfu inactive lanes pass through (RA 257)" "clean: $(grep '^KERNEL' "$log" | cut -c1-160); control: $(grep -c 'RA 257' "$log_b") refusals"
+fi
 # serial 5 (RA-16 (f), OA's rev 393): C_RECONV, a hint, completes at rename
 # with no rename and no issue. ccv-sim at the pin has no semantics for it,
 # so no kernel runs one; nop-real-op has DEC give vadd's C_ADD serial 5
