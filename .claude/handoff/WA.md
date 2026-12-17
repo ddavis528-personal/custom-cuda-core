@@ -34,13 +34,16 @@ Branch `ccr-564baaef-1wyjsz` in both repos. AR's seed is in git history
 ## Bookmarks (tab revs read)
 See the last lines of WA/history.md or the newest sweep line below.
 DA 145, AR 537, OA 663, IS 228,  OI 576, CP 169, RA 214, RI 153, MA 552, MI 221,
-DI 275, Conv 24, WA 202, WI 143, PI 74, SW 31, IN 37, TI 829, FA 30, SA 4 (12-17). RAU tab 189, PCA tab 98.
-Last WA responses row m8yvbw8rqgz.469271 (rev 202, re:SA-13; append rows with insert side end on table m8yvbw8rqgz.877, as blocks); last opens row WA-38 = m8yvbw8rqgz.454443
+DI 275, Conv 24, WA 203, WI 143, PI 74, SW 31, IN 37, TI 829, FA 35, SA 4 (12-17). RAU tab 189, PCA tab 98.
+Last WA responses row m8yvbw8rqgz.470040 (rev 203, re:FA-12; append rows with insert side end on table m8yvbw8rqgz.877, as blocks); last opens row WA-38 = m8yvbw8rqgz.454443
 (rev 181). SWEEP-8 source 86671343e merged (27211b579). Friday pings: next 12-18
 (notice.py ping, then check pongs).
 
 ## Open work, most urgent first
 00. Threads (12-16), waiting on others:
+   - FA-12 (WA 203, notice FA): (1) accepted: 32-bit per-lane timed mask in the migration payload (808->840,
+     still four 212-bit beats; FA-8 count stands); restored timed lanes re-run the wait. The payload goes to PCA,
+     so RAU needs a per-warp timed-only bit on the idle mark, latched at demote: FA raises the TI row. (2)(3) SA's.
    - SA-13 (WA 202, notices SA, FA): accepted. Wait-kind demotion (idle-mark wait kind latched at demote) restores on
      CRU lead or mwake alone; barrier lanes need SYU ready (mixed warp: SYU ready alone); PCA done + tier-1 slot
      still; lead/mwake in flight latched as wake-pending. SA confirms mixed warp, FA the wait-kind bit to RAU.
