@@ -49,6 +49,9 @@
 #     nothing on it retires (TI-860)           wrong-path-retire: one real
 #                                                instruction goes as wrong and
 #                                                retires; retire names it
+#   SYU completes each CTA's barrier as     syu-bar-uncounted (lnorm1): SYU's
+#     often as ccv-sim (barriers_end,          completions go uncounted, so
+#     CP-108/109, TI-862)                      both CTAs' barrier 0 falls short
 #   the lane mask is on the wire with valid,  late-lead: every lane takes a
 #     a cycle ahead of the operands (Q-40)       stale mask
 #   a uop's warp and epoch lead it (AR 380)  uop-late-lead (lanectx): a uop
@@ -720,6 +723,19 @@ if [ "$(field "$log" check_failures)" = 0 ] && [ "$(wpcover "$log" wrong_path_fe
 else
   bad "wrong path fetched, decoded by encoding, squashed (TI-860)" "clean: $(grep '^KERNEL' "$log" | cut -c1-160); swap: $(grep -c 'TI-860' "$B/kernel_wp-decode-swap.log"); retire: $(grep -c 'TI-860' "$B/kernel_wrong-path-retire.log")"
 fi
+# barriers_end (CP-108/109, TI-862): every finished kernel's SYU completions,
+# by (ctaid, id), equal ccv-sim's final epochs, which gen-oracle writes beside
+# the records; every kernel run here holds it (checkBarEnd). lnorm1's two
+# CTAs complete barrier 0 six times each. syu-bar-uncounted: SYU counts none.
+log="$B/kernel_syu-bar-uncounted.log"
+"$SKEL" --kernel build/oracle/lnorm1/oracle.jsonl --break syu-bar-uncounted >"$log" 2>&1
+if [ -s build/oracle/lnorm1/barriers_end ] && [ "$(wpcover "$B/kernel_wrong-path.log" bar_epoch_counted)" = 12 ] &&
+   grep -q "^CHECK syu: CTA 0's barrier 0 completed 0 times; ccv-sim's barriers_end says 6$" "$log" &&
+   grep -q "^CHECK syu: CTA 1's barrier 0 completed 0 times; ccv-sim's barriers_end says 6$" "$log"; then
+  say "SYU's barrier completions == barriers_end" "PASS (lnorm1: 12 completions, 2 CTAs; syu-bar-uncounted refused)"
+else
+  bad "SYU's barrier completions == barriers_end" "counted=$(wpcover "$B/kernel_wrong-path.log" bar_epoch_counted); control: $(grep -c 'barriers_end' "$log")"
+fi
 
 # -- sel: a predicate read as DATA by the lane ------------------------------
 # pred_bit is the lane's enable; sel's selector rides separately as
@@ -827,6 +843,9 @@ fi
 #     nothing on it retires (TI-860)           wrong-path-retire: one real
 #                                                instruction goes as wrong and
 #                                                retires; retire names it
+#   SYU completes each CTA's barrier as     syu-bar-uncounted (lnorm1): SYU's
+#     often as ccv-sim (barriers_end,          completions go uncounted, so
+#     CP-108/109, TI-862)                      both CTAs' barrier 0 falls short
 #   the lane mask is on the wire with valid,  late-lead: every lane takes a
 #     a cycle ahead of the operands (Q-40)       stale mask
 #   a uop's warp and epoch lead it (AR 380)  uop-late-lead (lanectx): a uop

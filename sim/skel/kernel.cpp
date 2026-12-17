@@ -8454,6 +8454,7 @@ private:
   void tryComplete(unsigned w, unsigned id) {
     if (!complete(w, id)) return;
     k_.hit("bar_complete");
+    k_.barCompleted(w, id);
     for (unsigned v = 0; v != 32; ++v) {
       Ctx &x = ctx_[v];
       if (!x.valid || x.cta != ctx_[w].cta || !x.arrived[id]) continue;
@@ -9117,6 +9118,10 @@ std::string Kernel::loadOracles(const std::string &path) {
     std::ifstream bf((sl == std::string::npos ? std::string(".") : path.substr(0, sl)) + "/barriers");
     std::string t;
     barriers = bf >> t ? unsigned(std::strtoul(t.c_str(), nullptr, 0)) : 1u << ccv::kWBarId;
+    std::ifstream be((sl == std::string::npos ? std::string(".") : path.substr(0, sl)) + "/barriers_end");
+    uint64_t cta, id, ep;
+    have_bar_end = bool(be);
+    while (be >> cta >> id >> ep) bar_end[{uint32_t(cta), unsigned(id)}] = ep;
   }
   // The OOE model's settings a kernel runs under (kernel.cfg's OOE_CONFIG,
   // which gen-oracle writes beside the records: narrowadd's full_rows, AR-24's
@@ -9213,6 +9218,27 @@ bool KernelEnd::after(uint64_t c, Kernel &k, Machine &m) {
   return quiet == kTail;
 }
 
+void Kernel::barCompleted(unsigned hw, unsigned id) {
+  if (brk == "syu-bar-uncounted") return;
+  ++bar_done[{orcs[orcIdx(hw)].ctaid, id}];
+  hit("bar_epoch_counted");
+}
+
+void Kernel::checkBarEnd() {
+  if (!have_bar_end) return;
+  for (const auto &x : bar_end) {
+    auto it = bar_done.find(x.first);
+    const uint64_t got = it == bar_done.end() ? 0 : it->second;
+    if (got != x.second)
+      fail("syu: CTA %u's barrier %u completed %llu times; ccv-sim's barriers_end says %llu",
+           x.first.first, x.first.second, (unsigned long long)got, (unsigned long long)x.second);
+  }
+  for (const auto &x : bar_done)
+    if (!bar_end.count(x.first))
+      fail("syu: CTA %u's barrier %u completed %llu times; barriers_end has no such barrier",
+           x.first.first, x.first.second, (unsigned long long)x.second);
+}
+
 void printKernelReport(Kernel &k, Machine &m, const KernelEnd &e,
                        int violations) {
   uint64_t overflows = 0, leaks = 0, cor_late = 0;
@@ -9258,6 +9284,7 @@ void printKernelReport(Kernel &k, Machine &m, const KernelEnd &e,
     std::fprintf(stderr, "kernel %s: stopped at the cycle cap before it finished; "
                  "raise --cycles (the default 20000 is short at a high CCV_TB_LATENCY)\n",
                  k.name.c_str());
+  if (!k.cut_short) k.checkBarEnd();
   const KernelReport r = compareFinal(k);
   const uint64_t from_fetch =
       k.fetched && e.finish >= k.first_fetch ? e.finish - k.first_fetch : 0;

@@ -383,7 +383,7 @@ struct Kernel {
       "pred_xfer", "pred_merge", "pred_copy", "crack_split",
       // Fences and barriers (IS-11, TI-40).
       "fence", "fence_wait", "bar_wait", "bar_arrive", "bar_complete", "bar_release", "bar_ready",
-      "syu_ready", "bar_wait_guard_false", "syu_timed_wake", "syu_mon_wake", "addr_fault", "narrow_arith", "chw_converged", "chw_diverged", "ret_pass",
+      "syu_ready", "bar_epoch_counted", "bar_wait_guard_false", "syu_timed_wake", "syu_mon_wake", "addr_fault", "narrow_arith", "chw_converged", "chw_diverged", "ret_pass",
       "fet_pred_partial",
       // .shared through SPM (TI's rev 230).
       "spm_pass", "spm_conflict", "spm_passes_peak", "spm_wait", "shared_fault",
@@ -476,6 +476,17 @@ struct Kernel {
   /// CTA one slot, and MIU checks a slot names one CTA (oracle, for checks).
   std::vector<unsigned> cta_of;
   unsigned ctas = 0;
+  /// barriers_end (CP-108/109; SA's SYU batch, TI-862): ccv-sim's final
+  /// epoch of each CTA's barrier, by (ctaid, id), gen-oracle's file beside
+  /// the records; and the completions SYU counted, by the same key, through
+  /// barCompleted(). A finished kernel's two must agree (checkBarEnd), a
+  /// check on SYU's count rule, never a decision.
+  ///   syu-bar-uncounted  SYU's completions go uncounted, so a kernel with
+  ///                      a barrier fails barriers_end
+  std::map<std::pair<uint32_t, unsigned>, uint64_t> bar_end, bar_done;
+  bool have_bar_end = false;
+  void barCompleted(unsigned hw, unsigned id);
+  void checkBarEnd();
   /// The kernel's .shared bytes a CTA, rounded to 128 (a release kernel's
   /// launch.txt `shared`, CP-86; gen-oracle writes it beside the records):
   /// the host's launch description, which CRU's grid descriptor carries.
