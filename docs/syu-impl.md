@@ -43,8 +43,8 @@ until they exist.
 
 - **SI = SYU implementation.** It mints `SI-n` in its own register tab and
   writes nowhere else in the register
-  (https://claude.ai/artifact/JApHYjaUESeq8tsGMGXMU5). SA adds the tab, and
-  the roster entry with its node id, when Daniel starts SI.
+  (https://claude.ai/artifact/JApHYjaUESeq8tsGMGXMU5). SA created the SI tab
+  (body node 9785b528-4b5f) and the roster entry `SI` with that node id.
 - **SI owns:**
   - the SYU's cycle-accurate C++ model, sim/syu/, behind the swap boundary,
     and its lock-step with the RTL;
@@ -227,8 +227,8 @@ become SVA once the RTL exists.
 ## 8. Getting the session set up (first hour)
 
 1. **Roster.** Write your session id into `docs/register/roster.json`, entry
-   `SI` (SA adds it, with your tab's node id, when Daniel starts you), in a
-   commit of its own.
+   `SI` (SA added it with your tab's node id, 9785b528-4b5f), in a commit of
+   its own.
 2. **Session home.** Run the `session-home` skill, which needs Daniel's
    approval. Check it with `tools/setup-session-home.py --check`.
 3. **Handoff.** Create `.claude/handoff/SI.md` (`.claude/handoff/README.md`
