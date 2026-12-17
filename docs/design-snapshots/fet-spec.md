@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=118 exported=2026-12-17 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 118 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=119 exported=2026-12-17 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 119 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # FET — fetch
 
@@ -498,6 +498,20 @@ F15 wins over older text, as F14 does.
       - Opcode, fet\_kind, slots and the mask operand come from TI’s generated encoding table, the one DEC and the RTL use (DEC D12 (1); TI-855). That is encOfWord and encField over kOpEnc in the skeleton, and ccv\_op\_attr in RTL.
       - So ops.json’s slots and fet\_kind columns are FET’s source, through gen-ops, not a reference to check against. One table cannot drift from itself; DEC’s assertion that its crack equals FET’s count stays as the control.
       - sim/fet/fet\_predecode.cpp is an interim until TI’s table reaches FI’s branch: it is on gate-scratch/TI-sfu2 now, and FA-24 asks TI to push it. Keep the wrapper’s check against the oracle’s opcode row until then. Once the table lands, replace the hand decode with the table’s lookup, and keep the check as a test of the table.
+15. **A second interim mode: wrong path limited to the rows the stubs carry** (*FI-9 (1)*). This narrows (13) and is approved. FA’s S1 figures should not wait for TI’s wrong-path stage 4, and this mode is much closer to a real FET than (13)’s hold.
+    - **What it does.** It is (13) with the hold narrowed to rows.
+      - While the slot holds a live checkpoint of an unresolved guarded branch older than D’s head, D issues the head only if its row is one TI’s wrongPathRow admits. Today those are the ALU and immediate-move rows.
+      - Any other row holds at D until every such checkpoint has freed or redirected.
+      - A jump’s checkpoint does not count, since a jump never mispredicts (OA 702), as in (13).
+    - **Swap boundary.** The decision reads only FET’s state (the live and guarded bits) and the row’s class from the generated table, never the oracle. So the model also holds correct-path rows behind an unresolved branch. That is the mode’s cost, and it is why the mode carries a name.
+    - **I-cache misses on the speculative path** go to MLC as usual. If the MLC stub cannot serve an address, report it in a row; do not add a hold for it.
+    - **Controls.**
+      - An assertion that D never issues a refused row past a live older guarded checkpoint. Its --break control issues one, and the downstream stubs must then fail.
+      - A bin, wp\_row\_hold, counting cycles held.
+    - **Its name on every figure.** FA’s S1 measurements (jump prediction, the checkpoint-write stall, sizing) run in this mode and say so.
+      - FA also reports S1 under (13) beside it, so the distortion’s trend shows.
+      - The figures are re-run when stage 4 admits every row. The mode is retired then, with (13).
+    - **Words past a faulting instruction** are TI’s (2). FET cannot know an execute fault in advance. If those words get the wrong-path class, this mode needs nothing more for them.
 
 **Contracts set before the block's session**: the demotion rewind (AR, 2026-10-21; register TI-24 (3), OA's choice at its rev 150).
 
