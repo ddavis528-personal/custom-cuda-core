@@ -25,6 +25,15 @@ repository (its register skill), until Daniel says otherwise.
 
 ## When an agent merges, without a daily timer
 
+Never on a schedule unless it has work to push (Daniel, 2026-12-15): a
+merge for its own sake would wake an agent with nothing to do. It merges:
+
+- **When a notice wakes it, before it answers** (Daniel, 2026-12-15;
+  the skill's section 3, step 2). `notice.py fresh --from <sender>` exits
+  1 naming each merge: the newest SWEEP-n source its branch lacks, and the
+  sender's working branch when that has pushed commits it lacks. An answer
+  read from a stale branch can describe code that has since changed; the
+  merge is local, and goes out gated with the agent's next push.
 - **The SWEEP-n source, before a push.** `tools/gate-push.sh` refuses a
   branch that carries neither of the last two releases' source trees
   (`release_check`), so an agent that pushes merges the newest SWEEP

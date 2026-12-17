@@ -27,10 +27,11 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 667, IS 217, CP 169, OI 576, RA 214, RI 143, MA 557,
-DA 145, MI 221, WA 169, DI 279, TI 789, AR 516, SW 31, IN 37. MA 556
-answered SW's route (11 rows) with one single-Re row each, so the route
-counts them: write every answer with one exact row id in Re, never
+Conventions 24, OA 668, IS 217, CP 169, OI 576, RA 214, RI 143, MA 566,
+DA 145, MI 224, WA 180, DI 289, TI 799, AR 524, SW 31, IN 37. MA 556
+and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
+TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
+each, so the route counts them: write every answer with one exact row id in Re, never
 "DI-209, DI-210" (notice.py route() reads one `re` per row).
 
 ## Runs in flight
@@ -49,8 +50,44 @@ None beyond the push of this commit.
    TI-798 shaped it, MA 555 agreed: ccv_dcu_mwake broadcast to SYU and
    RAU (5-bit context id, one beat/cycle via find-first over trig bits,
    no credit); ccv_rau_dcu_clr context mask at exit/kill. SYU holds the
-   wake-pending bit (OA 665). Owed: DCU spec-tab text once IS names the
-   opcode.
+   wake-pending bit (OA 665). TI-808 part A landed (2d8d7acc1: arm on
+   miu_dcu_req mem_op 6, dcu_mwake, rau_dcu_clr). MA wrote the DCU spec
+   tab section 'Monitor for MWAIT (PF-64)' (DCU tab rev 279) and answered
+   TI-808 in MA 558. DI built dcu_mon (gate-scratch/DI-mon a2dd90af7);
+   DI-233's four choices confirmed in MA 559, and the spec's Arming
+   paragraph now states the software re-check contract (DCU tab rev 280).
+   DI-234: dcu_mon RTL done (gate-scratch/DI-mon 8ca98eb6c), wake at t+2;
+   MA 560 asked that the model wake at t+2 too; DI-235 (4) did it
+   (d332e927a). DI-235 (2): MA 563 signed dcu_btag budgets me_cc03h and
+   twa_cc03h at arrival 0.0 (twa only if DI-188 drives it from a
+   keep-copied bctl flop). DI-236 answered in MA 564: dcu_mon.ngd.json arrivals 0
+   (wv/wset/wway keep copies, clr bnd_rx) signed; CG ruled (b), a
+   waiver of the 64 valid/trig flops to the DCU block's 2% (DI shows
+   the room), (a) write lead only if none; W+2 unchanged. DI-239 (FYI):
+   dcu_mon RTL back with the rev 564 arrivals and two block-charged
+   waivers (CG-3 t_q, CG-4 v_q; abeacac06); the DCU block's flop count
+   and 2% use are unmeasured until SW's next sweep gate, and DI adds them
+   to the waivers' why - check then that the block has room, else (a).
+   dcu_bctl NGD 26.1 (under its 26.81 ratchet), pnv_q CG-4 waived as yd_q.
+   Waits: TI's part B row (compiler pin, wait kernel).
+   DI-240 (dcu_bctl re-read has no wait) answered in MA 565: (a1) one-entry
+   mispredict hold accepted (also behind park go/hold); order stays booked
+   write, held fill, re-read (ccv_mlc_dcu_rsp's 32 is exact); DI drops the
+   model's rf exception (dcu_core.cpp:1685), adds a re-read wait CHECK
+   (2 + 2 MSHR_PER_BANK accesses) and prices S1/coremark128. DI-241 (FYI):
+   done with DI-188's store path; S1 0.0%, coremark128 identical; CHECK 68
+   cycles (control dcu-reread-yields); bctl NGD 25.8; controls no_g2/no_nsd
+   moved to bctl_book_seen/bctl_snap_wait - MA accepts (no row); a directed
+   data-hazard case is DI's, not needed before its push.
+   DI-242 (FYI, 9f1733aa8): bctl bench at gap 6; held re-read now out of
+   the victim pick (assert bctl_exm_held; it kept a fill out of DI-158's
+   no-park window); write-group hold DCGE 100%; hw0/pnv/fpw share a gate,
+   pnv_q waiver removed; NGD 25.9 - MA accepts (no row).
+   DI-243 (--sets 1 breach: wait 15 vs 14) ruled in MA 566: bound stays
+   4(NFW-1)+2 = 14 from F+2; a new payload is not snapshotted while an
+   older slot needing a way waits on the same set (margin or not); DI adds
+   the --sets 1 run-rtl line, CHECK 14, bin, control (payload ignores the
+   hold), NGD and S1/cm128. DCU spec tab rev 281 restates the bound.
 1. PF-62 prefetcher: RTL form ruled and priced (MA 543-550; DI-220 S1
    +0.001% with SEQ_TRIGS 4, FIRST_MUL 2, OFFER_GAP 3; DI-227 pushed
    dcu_pf_st). DI-231 (pf bit) ruled (c) in MA 557: 64x8 rf_1r1w per
@@ -58,11 +95,21 @@ None beyond the push of this commit.
    whole-row writes bypassing the last write and pending clear, one
    pending (set, way) clear per bank (fill drops it, D0 read sees 0, a
    second clear holds the hit, never dropped); DI gives the RF area.
-   Owed by MA once TI's 6659ebfdd (MA-72) reaches this branch
-   via a sweep: dcu_pf.h takes STREAMS/QUEUE from the generated params;
-   dcu_p1.cpp gets a ccv_cru_dcu_cfg receiver answering cfg_rsp. State:
-   `MA/pf62.md`.
-2. Waits: OI on MA-74. (MI-196 CG accepted in MA 556; miu_rec_80 closed.)
+   DI-232 (bctl pf check) answered in MA 559: 1,2,4,5 confirmed,
+   NGD budgets signed; (3) a clear dropped at kb is accepted only if the
+   model drops exactly the RTL's, with a drop bin; S1 >0.2% against
+   never-drop restores MA 557's hold.
+   DI-234 (MA 560 accepted): model matches, S1 0.0000%, 0 lost today;
+   re-measure when btag's write port gets a writer (DI-188). MA-72 done
+   (after SWEEP merge fe58036b0): dcu_pf.h takes STREAMS/QUEUE from the
+   generated params; dcu_p1.cpp answers ccv_cru_dcu_cfg (registers held,
+   clamped as DI's cfgAccess, counters read 0), so CRU's write/read-back
+   passes under CCV_DCU_IMPL=p1 (vadd: 4/4). kernel.cpp's "(MA's dcu_p1
+   has no config port)" is now stale (TI's file). p1 shows 5
+   check_failures on vadd with or without config (pre-existing). State: `MA/pf62.md`.
+2. Waits: OI on MA-74. MI-200 (FYI): miu_rec_80 pushed at 24.2 NGD,
+   bench clean; ld_q_cm02h CG-3 waiver floor lowered to 65 (sample
+   size at 80 records) - MA accepts, no row. (MI-196 CG accepted in MA 556; miu_rec_80 closed.)
 3. Older: DI-158 CE-miss bound; DI-148 credit-short price.
 6. Standing: Daniel's bar is 0.2% on S1 (0.5% elsewhere), never 1%.
 
