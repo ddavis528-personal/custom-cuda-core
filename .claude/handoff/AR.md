@@ -45,6 +45,19 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - None. (SWEEP-8 merge gated and pushed 12-15 at 3feed28c7.)
 
 ## Open work, most urgent first
+0. **Next blocks: FET+DEC architect only (Daniel 12-17, DA row .152256).**
+   One architect FA for FET and DEC; implementers FI (FET) and EI (DEC)
+   reserved, not created until FA's spec is well defined. AR wrote
+   docs/frontend-arch.md, seed .claude/handoff/FA.md, roster FA (session
+   null, tab node f114ad24-72d4, register tab order a65), AR 528 (.850287)
+   to TI for CLAUDE.md's start line; TI-833 took it (line in TI's gated push;
+   FA owns the FET/DEC stub questions from its first row). Daniel starts the FA session. LANE and
+   SYU implementers, SPM, CRU, MLC and EXB not started (AR's 12-16
+   recommendation stands for later). When FA takes the FET/DEC tabs AR
+   stops editing them and rows FA instead.
+   Lane ports by bypass group: Daniel deferred it 12-16 (small gains
+   without new LANE logic); PF-69 written in perf-register. LANE keeps one
+   full-width lane op a cycle; its start no longer waits on a measurement.
 1. **CSR map (Q-59, AR with TI): settled 12-15, AR 521 (.842680).** CRU
    spec tab rev 27 takes TI-800/801: DESC_0..17 at 0x30-0x74, CRU words to
    0xA8 (43/64, 0x84 gap), 6-bit slot / 16-bit host, err bit with no holds,
@@ -68,6 +81,22 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
      FAULT_ID/CTAID (grid tag, ctaid), joined by the host on warp_id.
    - MACHINE_CHECK is [0] only; the origin lives in RAU KILL_STATUS[9:8].
    Asked WA to fix 'CRU's fault record reads it' in the RAU tab.
+   TI-811: params/csr_map.json and tools/gen-csr.py landed at 3f927ab8c
+   (SCOPED PASS); its CRU window checked against rev 39, matches. The map
+   is now the source and the CRU tab its copy. Nothing owed.
+   TI-821: the CSR star had no request valid; AR 525 (.847226) agreed to
+   a common csr_valid port (leads csr_req a cycle, 0 from reset, the
+   responder's capture enabled from its registered valid, CG-5). CRU tab
+   rev 42 carries it. TI applies it with gen-top.
+   TI-822: BLK_ID[15:8] (the window index) is ORed in by CRU on a read at
+   0x00; blocks return 0, no strap. AR 526 (.848180), CRU tab rev 43.
+   csr_map.json lives at TI's 3f927ab8c, not yet on this branch.
+   TI-830 (PF-66 fields, host_irq pin): AR 527 (.849248) confirmed, adding
+   pulse-set, set-wins-over-W1C, and DONE_TAG at 0xC8 (last done/killed
+   host tag, [8] more than one); ~19 of 24 flops. CRU tab rev 44.
+   TI-832: built (037b1151e, 139f67f37; CSR map rev 3); IRQ_MASK resets
+   0xF, host_irq is a common_ports broadcast with pin: true. CRU tab rev 47
+   follows. Set-wins-over-W1C waits for CRU's RTL (no CSR star model yet).
 2. **PF-62 (DCU prefetcher, decided DA rev 144).** Signed off on the model
    (MA-71, S1 -2.18%); move to adopted when DI's dcu_pf_st RTL (DI-227:
    3f824e796) reaches a SWEEP (SW takes it for SWEEP-9). State: AR/recent.md.
