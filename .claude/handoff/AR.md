@@ -155,6 +155,11 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   select (0 at k=1), wake/drain follow CCV_LAT_SFU; fits AR 550.
 
 ## Open work, most urgent first
+- **PUSH HELD (Daniel 12-17):** CI's GitHub-side synthesis cache is broken
+  by an infrastructure bug being fixed; hold gate-push until that fix lands,
+  then it is fast. Worktrees wt7/wt8/wt9/wtb7/wtw8 and ar-work/oracle
+  deleted with Daniel's approval (17.9 GB free; scoped needs 22.0).
+  ccache (5.1 GB) NOT cleared: don't, unless Daniel asks again.
 0. **LANE to RA, SYU to SA (Daniel 12-17, DA row .153545).** AR wrote
    docs/lane-arch.md (to RA, AR 530 .853402, notified) and docs/syu-arch.md
    with seed .claude/handoff/SA.md, roster SA (session null), SA register
