@@ -82,6 +82,13 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   CP-113: hand kernels barcount1/initover/partexit at compiler 40b24d4, read
   and accepted (re:CP-113, SA tab rev 34); SYU tab rev 96, snapshot refreshed. Refresh syu-spec.md whenever
   the SYU tab changes.
+  SA-29: IS-32 gave options (A) unspecified, (B) happens-before (needs an arrival
+  sequence), (C) init at/below arrivals made completes with all, carries none. AR, IS
+  favour (C); CP-114: no compiled kernel reaches it, only syu_initover changes under (C).
+  SA recommends (C) (SA tab rev 38); WAITS ON DANIEL'S O-102 RULING, put to him in chat.
+  Interim: S5a (h) order; a run hitting init_carry_multi_report reports mismatch as
+  SA-29, not pass (SYU tab rev 98, snapshot rev 98). On the ruling: update S5a (h),
+  tell SI, CP, IS.
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
   Q1 flops, Q3 ungated twake/mwake masks, Q4 SYU sends 0 per killed ctx),
@@ -90,9 +97,9 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   re:AR-545/FA-18, re:CP-101, re:TI-846 answered. SA-1..7, 9..13 agreed; SA-8 open (FA; FA writes rows but
   has no roster session, so no notice reaches it). FA-12 answered at rev 6.
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
-- Bookmarks: AR 575, OA 705, IS 239, TI 861, OI 611, CP 189, RA 217,
+- Bookmarks: AR 582, OA 705, IS 249, TI 861, OI 611, CP 190, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 37,
-  FA 51, SA 37, SI 2, DA 152, WA 209. 
+  FA 51, SA 38, SI 2, DA 152, WA 209. 
 - Newest SWEEP: SWEEP-11, source aa073be (merged here, c18a2de).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
