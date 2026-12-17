@@ -311,11 +311,15 @@ test/dcu/cg-build.sh dcu_bctl_nsd "$B/dcu_bctl_nsd" >"$B/dcu_bctl_nsd.build.log"
 control dcu_bctl_nsd no_nsd --nsd --seed 2 +ccv_assert_off=1   # seed 1 before the pin check's stimulus change (MA rev 578 (4))
 # A payload that snapshots past an older same-set waiter, in the RTL and
 # the model (MA rev 566, DI-243): the waiter's checks go to newer slots, and
-# on one set it waits past 14 (seed 18), which the model's bound and
-# bctl_snap_wait must each catch.
+# on one set it waits past 14, which the model's bound and bctl_snap_wait
+# must each catch. Seed 84 since the EvictR's lag 2 (MA rev 592): its ways
+# stay reserved a cycle longer, and the skipped waiter mostly finds every
+# way reserved first, a pin wait (MA rev 408) the bound excuses; 84 is the
+# only one of seeds 1 to 200 on one set (and 1 to 12 on 2, 4 and 8) where
+# it waits past 14 without one.
 test/dcu/cg-build.sh dcu_bctl_pnh "$B/dcu_bctl_pnh" >"$B/dcu_bctl_pnh.build.log" 2>&1
-control dcu_bctl_pnh pay_nohold --sets 1 --seed 6 +ccv_assert_off=1   # seed 7 before MA rev 575's hold, 8 before rev 578 (3)'s, 18 before (4)'s
-asserts pay_nohold dcu_bctl_pnh bctl_snap_wait --control pay_nohold --sets 1 --seed 6
+control dcu_bctl_pnh pay_nohold --sets 1 --seed 84 +ccv_assert_off=1   # seed 6 before lag 2, 7 before MA rev 575's hold, 8 before rev 578 (3)'s, 18 before (4)'s
+asserts pay_nohold dcu_bctl_pnh bctl_snap_wait --control pay_nohold --sets 1 --seed 84
 # Stale marks on the offer, not the confirmed grant (DI-73, MA rev 240): a
 # spare read marks its set, and the extra relooks must show against the model
 # (under flood, where spare reads are many; the assertions off, as
