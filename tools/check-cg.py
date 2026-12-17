@@ -4307,6 +4307,12 @@ def bench_selftest(expect):
                "bench was: %s" % refused)
 
 
+def spans_aside():
+    """Stop as_unit writing holds to the gate's heavy-spans: a selftest's
+    fixture units are not the gate's (PI-33)."""
+    os.environ.pop("CCV_HEAVY_SPANS", None)
+
+
 def heavy_selftest(expect):
     """The heavy-unit lock and the light limit, each a control: two heavy
     units never overlap with the lock on and do without it; a light unit
@@ -4321,6 +4327,16 @@ def heavy_selftest(expect):
     heavy = {"fx_h1", "fx_h2"}
     saved = os.environ.get("CCV_HEAVY_SERIAL")
     saved_times = (UNIT_TIME.copy(), LOCK_WAIT.copy())
+    # The fixture units' holds never reach the gate's heavy-spans (PI-33: a
+    # gate's selftest wrote fx_h1 and fx_h2 there, and gate-apart failed
+    # miu_rtl beside them). The gate's file is set aside for the whole
+    # selftest; a stand-in takes its place, and must stay empty.
+    saved_spans = os.environ.get("CCV_HEAVY_SPANS")
+    stand_in = os.path.join(BUILD, "fixture", "gate-heavy-spans")
+    if os.path.exists(stand_in):
+        os.remove(stand_in)
+    os.environ["CCV_HEAVY_SPANS"] = stand_in
+    spans_aside()
 
     def spans(on, names=("fx_h1", "fx_h2")):
         os.environ["CCV_HEAVY_SERIAL"] = "1" if on else "0"
@@ -4521,6 +4537,14 @@ def heavy_selftest(expect):
             os.environ.pop("CCV_HEAVY_SERIAL", None)
         else:
             os.environ["CCV_HEAVY_SERIAL"] = saved
+        leaked = open(stand_in).read().splitlines() if os.path.exists(stand_in) else []
+        if saved_spans is None:
+            os.environ.pop("CCV_HEAVY_SPANS", None)
+        else:
+            os.environ["CCV_HEAVY_SPANS"] = saved_spans
+        expect(not leaked, "check-cg's selftest wrote %d fixture holds into the gate's "
+               "heavy-spans (%s): gate-apart fails a section beside them (PI-33)"
+               % (len(leaked), ", ".join(l.split()[0] for l in leaked[:3])))
 
 
 def late_reads(u, mods):

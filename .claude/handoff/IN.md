@@ -162,6 +162,13 @@ state and TI's handover list: search it, don't read it whole).
   netlists (task 36: -fno-gate/-fno-dfg/-O0, CXXRTL, coarse netlist; one at
   a time, after the gate); if nothing helps, propose a per-unit gate-count
   cap rule to Daniel (check-cg/check-ngd, ratchet, must-fail control).
+- Daily read 2026-12-17 (11:00): only WI-84 for IN (being answered).
+  SWEEP-11 newest (source aa073be25, carried); its CI gate red (IN-86).
+  IN-87 (rev 73, OI rung): OI stale two reports. TI, RI stale-release
+  first seen; AR no-release third (IN-68). Map gap tools/rss-run.py fixed
+  in b266fd471 (unpushed). Handoffs untiered: RI 53.8, MI 15.3, DI 14.5,
+  OI 13.3 (TI now tiered). SA tab not in IN's roster yet; FA tab read by
+  search only (bookmark 48). session-home matches. Bookmarks IN 73.
 - Daily read 2026-12-16 (11:00): nothing for IN; SWEEP-10 still newest
   (source fe58036b0, carried). IN-68 (Needs WA, AR: merge fe58036b0
   before the next push; no-release two reports running; no ring, the
@@ -185,6 +192,47 @@ state and TI's handover list: search it, don't read it whole).
   task (IN-52, Daniel approved, PI rung).
 
 ## Open work, most urgent first
+
+-2. SWEEP-11 cache: done. SWEEP-12 (release 8d9bce971, source a1c70b703)
+   carries d1986ffac; CI 50072823250 green in 4h42m, synth-cache-8d9bce97
+   published (SW rev 40). IN-86 closed.
+-1. WI-84 done: 247fb2c57 pushed (SCOPED PASS 34/34; cg 4514 s), IN-89
+   (rev 75), WI rung.
+   Raised to Daniel, unanswered: a third scope base (a peer's gated tip:
+   FA's branch was cut from TI's unreleased b53dddfd9, so its scope since
+   both bases was near ALL). Sound only with a record of gated tips.
+-0.5 FA-25 answered (IN-88, rev 74; FA rung, hand-composed: FA not in this
+   roster). Build fet_unit/dec_unit (check-<blk>-unit.sh holding
+   '<blk>-test: all passed (N tests)' + MIN, verify.sh jobs, gate-scope
+   sim/<blk>/, test/<blk>/ -> skel kernel svh <blk>_unit, selftest claim +
+   control + mutant) when FI/EI ring with the commit; RTL later via
+   cg-units.json and formal list. Also queued: b266fd471 (rss-run map).
+   RA-259 answered (IN-90, rev 76; RA rung): lane_unit covering sim/lane
+   and sim/sfu, same contract, landed on LI's first test commit (LI has no
+   session or roster line yet). Build fet/dec/lane as one pattern.
+   PI-32 (2) answered (IN-91, rev 77; PI rung): wrapper already mapped by
+   b49d6c9b3; PI's merge of TI's 2af160417 predates it; merge a1c70b703.
+-0.4 FI-13 (IN-92, rev 78; FI rung, session_01QPk2jy4whnqUopUEDf9P7d, not
+   in roster): miu_rec_rg_80_g0-g3 side by side OOM check-cg. 582863147
+   lists them heavy; gating as 5f17dde17 in in-formal (job
+   ...20261217-180433-4835). On pass: a short row saying pushed (no ring).
+   Measurements: scratchpad/fi13/summary.txt.
+-0.3 SI-4 (IN-93, rev 79; SI rung, session_01QPk2jzUf11xe4Q52fzmYta, not
+   in roster): syu_unit 808cc0adb (check-syu-unit.sh + selftest, verify.sh
+   job, gate-scope sim/syu/). After FI-13's gate: merge in-handoff into
+   in-formal, full gate (with b266fd471), then short rows pushed for FI-13
+   and SI-4 (no ring). Same pattern next for fet/dec/lane.
+-0.2 PI-33 (IN-95, rev 81; PI rung): check-cg's heavy selftest leaked
+   fx_h1/fx_h2 holds into the gate's CCV_HEAVY_SPANS, failing 'heavy
+   sections apart'. b07e8ff56: stand-in span file for the whole selftest,
+   must stay empty (control); spans_aside no-op mutant caught. Goes out
+   in the same full gate as SI-4 (1b9dbb790 floors 28/22; IN-94 rev 80).
+   Last IN row IN-96 (rev 82, node m8yvbw8rqgz.82009). Bookmarks: IN 82,
+   PI 84, FI 25.
+-0.1 FI-14 (IN-96, rev 82; no ring): fet_unit c5b36c988 (check-fet-unit.sh,
+   N = T + C >= 29, verify.sh job, gate-scope sim/fet/). FI-13 closed by FI.
+   Full gate bundle now: syu_unit, fet_unit, PI-33, b266fd471. Next:
+   dec_unit (EI) and lane_unit (LI) on the same pattern when they name a commit.
 
 0. CCV-L31 (Daniel, 2026-12-12: no wire or reg; declaration and
    assignment separate). 2e7bb0618: the rule, rtl/v95-ratchet.json (924
