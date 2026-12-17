@@ -210,7 +210,11 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   payload/valid flopped first; 3 credit ends not (cr_* spends a credit on
   arrival). AR 568 (.927302, rev 577; PI, TI notified): AR 567 corrected,
   credit ends stay unflopped per AR 487; TI adds no_flop_port_budget
-  cru_err 10, rau_mig_done 10, fet_mig 12 NGD. Watch TI's links entry, PI push.
+  cru_err 10, rau_mig_done 10, fet_mig 12 NGD. SUPERSEDED: PI rev 80
+  (5975249ea) flopped all 3 credits first (entry flop ORed into go, no loop
+  cycle; done-credit go COMB->REG inside REG_LATE). AR 569 (.928750, rev 578;
+  PI, TI notified): keep it, no budgets; PI shows cycles unchanged (S1,
+  cm32, cm128) + done-credit full rate + added flops. Watch PI's push row.
 - DANIEL 12-17: "LI also owns sfu. I'll have RA prepare the handoff" (DA
   row after .155691). LI = LANE + sfu implementation; RA (their architect)
   writes the LI handoff, not AR. Question CLOSED; nothing owed by AR.
