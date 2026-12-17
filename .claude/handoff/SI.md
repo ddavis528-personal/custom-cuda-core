@@ -18,16 +18,17 @@ the live doc wins). Started by Daniel 2026-12-17. Session home installed and
 - Never edit a tree a gate uses; draft in the scratchpad.
 
 ## Register
-- SI tab node 9785b528-4b5f, rev 3. Last minted SI-2. Open: SI-1 (Needs SA,
-  gaps (a)-(i) of SI/model.md), SI-2 (Needs TI: CRU stub takes
-  ccv_syu_cru_wait, drives cru_twake; a dcu_mwake driver). Answered TI-872
-  (merge with its SWEEP). Notices sent to SA and TI.
-- TI-877 (TI rev 865) answered SI-2's CRU half: gate-scratch/TI-cru 556f041d9,
-  lands after ti-fa24. On that SWEEP: CCV_SYU_CRU default 1, run kernels.
-  dcu_mwake is DI/MA's (stays 0). Agreed in re:TI-877 (SI rev 3).
-- Bookmarks (2026-12-17): AR 581, OA 709, IS 248, TI 865, OI 620, CP 189,
+- SI tab node 9785b528-4b5f, rev 4. Last minted SI-4.
+  SI-1 agreed (SA's S5a, SYU tab rev 97: (c) final exit completes nothing,
+  (h) CORRECTED carried lanes stay parked + default-rule counter, (i)
+  assertion); in the model. SI-2 answered by TI-877 (agreed, re:TI-877).
+  Open: SI-3 (Needs SA: the check-set race at the final exit; interim X
+  hold), SI-4 (Needs IN: a syu gate section for sim/syu/run-tests.sh).
+  SA-29 (IS, AR): init carry order over several reports; interim context,
+  then lane, ascending.
+- Bookmarks (2026-12-17): AR 581, OA 709, IS 248, TI 865, SA 37, OI 620, CP 189,
   RA 240, RI 166, MA 595, MI 236, DA 155, WA 210, WI 146, PI 83, IN 77,
-  SW 39, FA 79, SA 36, SI 1, Conventions 24. Newest SWEEP-12 (source a1c70b703;
+  SW 39, FA 79, SI 1, Conventions 24. Newest SWEEP-12 (source a1c70b703;
   carried via SA's merge). SWEEP-13 is the early exception sweep.
 - TI-872 (Needs SA, SI, CP): makeSyu/CCV_SYU_IMPL/barriers_end on TI's ti-fa24
   (backup gate-scratch/TI-main d4723bc7a), not yet in a SWEEP. Merge when it is.
@@ -36,18 +37,18 @@ the live doc wins). Started by Daniel 2026-12-17. Session home installed and
   later. Once the paths exist, raise an SI row with IN in Needs.
 
 ## Open work, most urgent first
-1. Phase 1 model (sim/syu/): core `syu_core.{h,cpp}` (pure C++, no skeleton
-   deps, S1/S2 transcription) + unit tests `syu_test.cpp` + `run-tests.sh`;
-   block adapter `syu_block.cpp` (makeSyuModel, k_.barCompleted) builds only
-   against TI's batch: compile-check in a scratch worktree of
-   gate-scratch/TI-main, list in blocks.list after the SWEEP lands.
-   Done: core + 23 tests + 16 controls (e6645a2), adapter (348968a).
-   Design notes and the gaps raised as SI-1: SI/model.md.
-2. First push: wait for setup-toolchain.sh (yosys build), merge the newest
-   SWEEP-n source, then gate-push. Commits e6645a2, 348968a unpushed.
-3. Answers to SI-1/SI-2: fold into syu_core and SI/model.md. When TI-cru's
-   SWEEP lands, the default CCV_SYU_CRU flips to 1.
-4. Then IN row for sim/syu/run-tests.sh (IN's contract); bins; M0 cycles.
+1. Push: the first gate-push (job-gate-push-20261217-180311-26539) ran the
+   full gate (sim/syu/ maps to ALL until SI-4). S5a's rulings and the X
+   check hold were drafted in the scratchpad worktree si-work and
+   cherry-picked after that gate; push them with the next gate-push.
+2. When the SWEEP with TI-872's batch (ti-fa24) lands: merge, append
+   sim/syu/syu_core.cpp and syu_block.cpp to sim/skel/blocks.list, run the
+   kernels with CCV_SYU_IMPL=model on both hosts. When TI-cru's lands:
+   CCV_SYU_CRU default 1.
+3. Answers to SI-3 (SA), SI-4 (IN), SA-29 (IS/AR): fold into the model.
+4. Then bins against the spec's list, M0 cycles against the stub, Phase 1a.
+   State: core + 27 tests + 21 controls; adapter compile-checked against
+   gate-scratch/TI-main d4723bc7a. Notes: SI/model.md.
 
 ## Index
 - SI/model.md: the model's cycle semantics, choices, gaps (read before

@@ -1,7 +1,7 @@
 //===-- syu_test.cpp - the SYU model's unit tests ---------------------------===//
 //
 // Directed stimulus at the core's decoded interface: S1's cycles, S3 to S9's
-// rules and S12's assertions, each test against the SYU tab (rev 96).
+// rules and S12's assertions, each test against the SYU tab (rev 96; S5a, rev 97).
 //
 //   syu-test              every test; exit 1 on any failure
 //   syu-test --controls   every negative control the core reads (CCV_BREAK),
@@ -203,6 +203,86 @@ void tFinalExit(Rig &t, Result &res) {
   EXPECT(t.on(kFetRel, 0).size() == 1);
   EXPECT(t.core.completionsAt(0, 0) == 1);
   for (unsigned id = 1; id != kIds; ++id) EXPECT(t.core.completionsAt(0, id) == 0);
+}
+
+// S5a (c): the CTA's final exit leaves no live lane and completes nothing,
+// even at an id with arrivals; an exit checks only ids some context used.
+void tCtaFinalExit(Rig &t, Result &res) {
+  t.op(kAlloc, 0, 1, 0x3u, 0, 4); t.step();   // barrier_count 4
+
+  t.report(0, kArrive, 0, ~0u); t.step();
+  t.report(0, kExit, 0, ~0u); t.step(12);      // warp 1 is live and not arrived
+  EXPECT(t.core.completionsAt(0, 0) == 0);
+  EXPECT(t.bin("syu_check_tested") == 1);      // id 0 only: no other id was used
+  t.report(1, kExit, 0, ~0u); t.step(12);      // the CTA's final exit
+  EXPECT(t.core.completionsAt(0, 0) == 0);
+  EXPECT(t.bin("syu_exit_final_cta") == 1);
+  EXPECT(t.done.empty());
+}
+
+// S5a (c), SI-3: an exit that makes six ids complete marks six check bits,
+// drained one a cycle; the CTA's final exit right behind it waits at D, so
+// all six complete, as at ccv-sim's re-check while a lane was live.
+void tCheckDrain(Rig &t, Result &res) {
+  t.cta(2);
+  for (unsigned id = 0; id != 6; ++id) { t.report(0, kArrive, id, ~0u); t.step(); }
+  t.step(4);
+  t.report(1, kExit, 0, ~0u); t.step();
+  t.report(0, kExit, 0, ~0u); t.step(20);
+  for (unsigned id = 0; id != 6; ++id) EXPECT(t.core.completionsAt(0, id) == 1);
+  EXPECT(t.core.stats().d_hold_check >= 1);
+  EXPECT(t.bin("syu_check_cta_dead") == 0);
+}
+
+// S5a (h): under the default rule the counter counts newly arrived lanes;
+// an init that meets the count completes the first n, and the lanes past
+// the nth keep their arrived bits and their parked waits (syu_initover).
+void tInitCarry(Rig &t, Result &res) {
+  t.cta(2);
+  t.report(0, kArrive, 3, ~0u); t.step();
+  t.report(0, kArrive, 3, 0xFFFFu); t.step();  // a second arrival changes nothing
+  t.report(0, kWait, 3, ~0u); t.step(8);
+  EXPECT(t.core.counter(3) == 32);
+  EXPECT(t.on(kFetRel, 0).empty());
+  t.report(1, kInit, 3, ~0u, ~0u, 24); t.step(10);
+  EXPECT(t.core.completionsAt(0, 3) == 1);
+  EXPECT(t.core.counter(3) == 8);
+  EXPECT(t.core.arrivedLanes(0, 3) == 0xFF000000u);
+  const auto a = t.on(kFetRel, 0);
+  EXPECT(a.size() == 1 && a[0].s.value == 0x00FFFFFFu);
+  EXPECT(t.core.waitingLanes(0) == 0xFF000000u);
+  EXPECT(t.bin("syu_init_carry") == 1 && t.bin("syu_init_carry_multi_report") == 0);
+  t.report(1, kArrive, 3, 0xFFFFu); t.step(10);   // 8 + 16: the next phase
+  const auto b = t.on(kFetRel, 0);
+  EXPECT(b.size() == 2 && b[1].s.value == 0xFF000000u);
+  EXPECT(t.core.completionsAt(0, 3) == 2);
+  EXPECT(t.core.counter(3) == 0);
+}
+
+// S5a (h), SA-29's interim: arrivals over several reports complete the
+// first n by context, then lane, ascending; the carried rows are rewritten
+// one context a cycle with D held.
+void tInitCarryMulti(Rig &t, Result &res) {
+  t.cta(3);
+  t.report(0, kArrive, 5, 0xFFFFu); t.step();
+  t.report(1, kArrive, 5, 0xFFFFu); t.step();
+  t.report(2, kArrive, 5, 0x3u); t.step(6);
+  t.report(2, kInit, 5, ~0u, ~0u, 20); t.step();
+  t.report(0, kWait, 5, 0xFFFFu); t.step(12);   // behind the rewrites: met
+  EXPECT(t.core.completionsAt(0, 5) == 1);
+  EXPECT(t.core.counter(5) == 14);
+  EXPECT(t.core.arrivedLanes(0, 5) == 0);
+  EXPECT(t.core.arrivedLanes(1, 5) == 0xFFF0u);
+  EXPECT(t.core.arrivedLanes(2, 5) == 0x3u);
+  EXPECT(t.bin("syu_init_carry_multi_report") == 1);
+  EXPECT(t.bin("syu_init_carry_rewrite") == 2);
+  EXPECT(t.core.stats().d_hold_init_carry >= 1);
+  const auto a = t.on(kFetRel, 0);
+  EXPECT(a.size() == 1 && a[0].s.value == 0xFFFFu);
+  t.report(1, kWait, 5, 0xFFFFu); t.step(8);    // lanes 0-3 pass, 4-15 park
+  const auto b = t.on(kFetRel, 1);
+  EXPECT(b.size() == 1 && b[0].s.value == 0xFu);
+  EXPECT(t.core.waitingLanes(1) == 0xFFF0u);
 }
 
 // S4: count rule at n = 1 with 32 lanes in one report: 32 phases, one a
@@ -445,6 +525,7 @@ const std::vector<std::pair<const char *, Test>> kTests = {
     {"basic", tBasic}, {"held", tHeld}, {"never-arrived", tNeverArrived},
     {"guard-false", tGuardFalse}, {"guard-false-arrived", tGuardFalseArrived},
     {"last-lanes", tLastLanes}, {"kill-pending", tKillPending}, {"part-exit", tPartExit}, {"final-exit", tFinalExit},
+    {"cta-final-exit", tCtaFinalExit}, {"check-drain", tCheckDrain}, {"init-carry", tInitCarry}, {"init-carry-multi", tInitCarryMulti},
     {"count-1", tCount1}, {"count-10", tCount10}, {"forwards", tForwards},
     {"bypass", tBypass}, {"phase", tPhase}, {"nanowait", tNanowait}, {"mwait", tMwait},
     {"demote", tDemote}, {"kill", tKill}, {"late-report", tLateReport}, {"order", tOrder},
@@ -457,7 +538,8 @@ const char *const kControls[] = {
     "wake-pending-ignored", "armed-ignored", "guard-false-waits", "ready-for-timed-only",
     "no-completion-bypass", "no-W-forward", "C-clear-erases-overflow",
     "syu-wait-unarrived-parks", "syu-kill-keeps-pending", "syu-no-op1-cancel",
-    "syu-kill-ack-late",
+    "syu-kill-ack-late", "syu-final-exit-checks", "syu-init-carry-released",
+    "syu-inject-id-16", "syu-inject-id-count", "syu-exit-skips-check-hold",
 };
 
 /// Runs the suite; returns the failures.

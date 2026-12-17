@@ -1,6 +1,6 @@
 //===-- syu_core.h - the SYU model's core: S1's pipeline over S2's state ---===//
 //
-// The barrier and wait unit as the SYU tab (per-block specs, rev 96; pinned
+// The barrier and wait unit as the SYU tab (per-block specs, rev 96 and S5a of rev 97; pinned
 // in docs/design-snapshots/syu-spec.md) has it, cycle by cycle, at SYU's
 // decoded interface. The core holds every structure, timing and decision;
 // sim/syu/syu_block.cpp packs and unpacks the channels. Nothing here reads
@@ -130,7 +130,7 @@ struct Hooks {
 /// S12's reported (not pass or fail) figures.
 struct Stats {
   uint64_t reports = 0, ops = 0, completions = 0;
-  uint64_t d_hold_counted = 0, d_hold_op = 0, d_hold_check = 0, d_hold_cru = 0;
+  uint64_t d_hold_counted = 0, d_hold_op = 0, d_hold_check = 0, d_hold_cru = 0, d_hold_init_carry = 0;
   uint64_t d_hold_peak = 0;            ///< the longest one hold, any cause
   uint64_t pending_peak = 0;           ///< contexts with pending lanes, peak
   uint64_t pending_lanes_peak = 0;     ///< pending lanes over all contexts, peak
@@ -204,7 +204,7 @@ private:
     uint8_t id = 0;         ///< the barrier id, or 0 timed / 1 monitor
     uint8_t expect = 0;     ///< wait.phase's expected parity
   };
-  struct Entry { unsigned n = 0, counter = 0, parity = 0; };
+  struct Entry { unsigned n = 0, counter = 0, parity = 0, reports = 0; };
   struct Slot { bool valid = false; unsigned base = 0, count = 0; uint32_t warp_mask = 0; };
   using Row = std::array<uint32_t, kIdsPerArray>;   ///< one array row: 8 segments
 
@@ -232,6 +232,8 @@ private:
     uint32_t seg_new = 0;          ///< what M writes at the id
     unsigned phases = 0;           ///< phases a counted arrive completes (S4)
     unsigned phases_done = 0;
+    unsigned init_ph = 0;          ///< an init's completing phases; its later M cycles rewrite carried rows
+    std::array<uint32_t, kCtx> keep{};   ///< an init's carried lanes, a mask per context (S5a (h))
     uint32_t met = 0;              ///< a wait's lanes met at once
     uint32_t new_live = 0;
     std::array<Row, 2> exit_rows{};
@@ -246,6 +248,7 @@ private:
     uint64_t from = 0;                 ///< the completing report's R cycle (the release tail)
     unsigned warp = 0;
     bool check = false;                ///< C's own, from the check set
+    std::array<uint32_t, kCtx> keep{}; ///< carried lanes, whose waits stay parked (S5a (h))
   };
   Completion c_, c_next_;
   /// The lanes M recorded waiting this cycle, and their context.
@@ -312,6 +315,7 @@ private:
 
   // Completion (S4).
   bool defaultComplete(unsigned slot, unsigned id, unsigned own) const;
+  bool ctaLive(unsigned slot) const;   ///< some lane of the CTA is live (S5a (c))
   void complete(unsigned slot, unsigned id, unsigned warp, bool clear);
   void moveWaiters(const Completion &c);
 

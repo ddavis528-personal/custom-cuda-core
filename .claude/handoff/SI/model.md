@@ -1,6 +1,6 @@
 # SI: the SYU model's cycle semantics, choices and gaps
 
-Read before changing sim/syu/. Spec: SYU tab rev 96 (syu-spec.md).
+Read before changing sim/syu/. Spec: SYU tab rev 96 (syu-spec.md), and S5a of rev 97 (SA's rulings on SI-1).
 
 ## Files
 - sim/syu/syu_core.{h,cpp}: the core, no skeleton dependence.
@@ -29,33 +29,43 @@ kill mask, A, M, C, X, wakes, D, then the array write commits and W loads.
 - C excludes the wait lanes M recorded this cycle for an M-origin
   completion (X already saw it) and includes them for a check-set one.
 
-## Choices the spec leaves open (raised to SA as SI-1)
+## SI-1's gaps, as SA ruled them (SYU tab S5a, rev 97)
 (a) Count rule: X's need = n - counter reads the counter (and n) after the
-    same-entry report in M this cycle: an M-to-X forward of the entry.
-(b) C and M's same-cycle wait write: exclude for an M completion, include
-    for a check-set completion (a C-to-M path in the RTL).
-(c) Default-rule completion also needs one arrival in the phase (any
-    row-valid of the CTA's contexts at id); otherwise an exit's check of
-    every id, and the final exits, complete ids no warp used, and
-    barriers_end differs.
-(d) A held wait's ooe_rel goes only when no lane of the context waits at a
-    barrier or phase, so guard-false lanes of a held wait do not answer it
-    early (one answer per held wait).
-(e) Op 0 keeps timer-live and cancel-pending: S7 says op 0 clears "its
-    contexts", but S9 needs timer-live to survive to op 1's 0.
-(f) Op 2 with pending lanes and dropped timed lanes: ready-pending =
-    no barrier/phase lane waits AND (pending != 0 OR no timed lane waited).
-(g) A report X holds behind a counted report captures M's write to its row.
-(h) Init completing with a carried counter (counter >= 2n or a remainder):
-    the carried arrivals' lanes are cleared with the phase, so their waits
-    pass at once. M0 addendum; check against ccv-sim's syu_initover.
-(i) A report naming an id at or past its CTA's barrier_count fails.
+    same-entry report in M this cycle (an M-to-X forward). Agreed.
+(b) C and M's same-cycle wait: excluded for an M completion, included for
+    a check-set one (a C-to-M path). Agreed.
+(c) Default-rule completion needs some arrival in the phase (the OR of
+    row-valid over the CTA's contexts); an exit checks only those ids; the
+    CTA's final exit (no live lane left) completes nothing. Agreed, plus:
+    an exit waits in X while its CTA's check set is not empty
+    (syu_d_hold_check), so a pending check is never tested after a later,
+    final exit; a check-set test that finds no live lane completes nothing
+    (syu_check_cta_dead, a guard). SI-3 asks SA to confirm. Controls
+    syu-final-exit-checks, syu-exit-skips-check-hold.
+(d) A held context is not eligible in A until no lane of it waits; its
+    pending lanes accumulate. Agreed.
+(e) Op 0 keeps timer-live and cancel-pending for op 1's 0. Agreed.
+(f) Op 2: ready = no barrier/phase lane waits AND (pending, or no timed
+    lane waited). Agreed.
+(g) X held behind a counted report captures M's row write. Agreed.
+(h) CORRECTED. The counter counts newly arrived lanes under the default
+    rule too. An init meeting the count completes the first ph * n
+    arrivals (interim order SA-29: context, then lane, ascending); the rest
+    keep their arrived bits and their waits stay parked (Completion.keep).
+    M then rewrites each carried context's row, one a cycle, D held
+    (syu_d_hold_init_carry), bins syu_init_carry_rewrite and
+    syu_init_carry_multi_report. The init asserts sum(arrived) == counter.
+    Control syu-init-carry-released.
+(i) An id at or past barrier_count faults F-BARRIER at dispatch; SYU
+    asserts it, with the id < 16 one, and drops the report. Injecting
+    controls syu-inject-id-16 and syu-inject-id-count.
 
 ## Waiting on others
-- TI (SI-2): the CRU stub takes ccv_syu_cru_wait (one a cycle, twake at
-  max(c,1)+1, 0 cancels, AR 560) and drives cru_twake; dcu_mwake has no
-  driver in the skeleton (DI's DCU model). Until then CCV_SYU_CRU=0 (the
-  default): timed and monitored waits return at once, bin syu_timed_no_cru.
+- TI-877 (SI-2): the CRU stub's side is on gate-scratch/TI-cru 556f041d9,
+  after ti-fa24. On its SWEEP: CCV_SYU_CRU's default becomes 1. dcu_mwake
+  is DI/MA's and reads 0 until driven; monitored waits return at once.
+- SA-29 (IS, AR): the retire order of an init's arrivals over several
+  reports. Interim: context, then lane, ascending.
 - TI-872's batch (makeSyu, barriers_end, kernels): merge with its SWEEP.
 - No kernel-end hook calls Core::finish() yet (open waits at the end).
 

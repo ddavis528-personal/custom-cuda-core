@@ -1,7 +1,7 @@
 //===-- syu_core.cpp - the SYU model's core ---------------------------------===//
 //
 // syu_core.h says what this is. Section numbers (S1 to S13) are the SYU
-// tab's, rev 96.
+// tab's, rev 96, with S5a's rulings (rev 97).
 //===----------------------------------------------------------------------===//
 #include "syu_core.h"
 
@@ -262,9 +262,13 @@ void Core::mArrive(Stage &s) {
   if (s.phases_done == 0) {
     ever_arrived_[c][id] |= lanes;
     hit("syu_arrive");
+    if (lanes & ~s.seg_old) ++en.reports;
   }
   if (en.n == 0) {
-    // Default rule: OR in, recompute covered, and test the CTA (S4).
+    // Default rule: OR in, recompute covered, and test the CTA (S4). The
+    // counter counts the newly arrived lanes, so an init can test it
+    // (S5a (h)); a second arrival in a phase changes nothing.
+    en.counter += pop(lanes & ~s.seg_old);
     writeRow(s);
     if (s.seg_new) row_valid_[c] |= uint16_t(1u << id);
     setCovered(c, id, s.seg_new);
@@ -382,9 +386,20 @@ void Core::mExit(Stage &s) {
     const uint32_t sg = (row_valid_[c] >> id & 1u) ? s.exit_rows[a][id % kIdsPerArray] : 0u;
     setCovered(c, id, sg);
   }
-  // Every id of the CTA under the default rule may now be complete (S5).
-  for (unsigned id = 0; id != slot_[sl].count && id != kIds; ++id)
-    if (ent_[entryOf(sl, id)].n == 0) check_[sl] |= uint16_t(1u << id);
+  // An id of the CTA under the default rule that some context arrived at
+  // may now be complete (S5). The CTA's final exit, which leaves no live
+  // lane, completes nothing (S5a (c); ccv-sim re-checks only while some
+  // lane of the CTA is live).
+  if (!ctaLive(sl) && !brk("syu-final-exit-checks")) {
+    hit("syu_exit_final_cta");
+  } else {
+    uint16_t used = 0;
+    const Slot &st = slot_[sl];
+    for (unsigned v = 0; v != kCtx; ++v)
+      if ((st.warp_mask >> v & 1u) && ctx_[v].valid && ctx_[v].slot == sl) used |= row_valid_[v];
+    for (unsigned id = 0; id != slot_[sl].count && id != kIds; ++id)
+      if (ent_[entryOf(sl, id)].n == 0 && (used >> id & 1u)) check_[sl] |= uint16_t(1u << id);
+  }
   s.phases = s.phases_done = 1;
 }
 
@@ -455,19 +470,65 @@ void Core::mInit(Stage &s) {
       s.phases = s.phases_done = 1;
       return;
     }
-    s.phases = en.counter / en.n;
-    if (s.phases == 0) { s.phases = s.phases_done = 1; return; }
+    const unsigned ph = en.counter / en.n;
+    if (ph == 0) { s.phases = s.phases_done = 1; return; }
     hit("syu_init_completes");
-    if (s.phases > 1) hit("syu_init_multiphase");
-    en.counter -= s.phases * en.n;
-    if (en.counter) hit("syu_init_carry");
+    if (ph > 1) hit("syu_init_multiphase");
+    // S5a (h): the first ph * n arrivals complete; the rest are the next
+    // phase's, their arrived bits kept and their waits parked. Interim
+    // order across reports (SA-29): context ascending, then lane ascending.
+    const Slot &st = slot_[sl];
+    unsigned left = ph * en.n, total = 0, rewrites = 0;
+    for (unsigned v = 0; v != kCtx; ++v) {
+      if (!(st.warp_mask >> v & 1u) || !ctx_[v].valid || ctx_[v].slot != sl) continue;
+      const uint32_t sg = seg(v, id);
+      const unsigned p = pop(sg);
+      total += p;
+      const unsigned take = std::min(left, p);
+      left -= take;
+      s.keep[v] = take == p ? 0u : above(sg, take);
+      if (s.keep[v]) ++rewrites;
+    }
+    if (total != en.counter)
+      fail("CTA slot %u barrier %u: counter %u, but %u lanes have arrived", sl, id, en.counter, total);
+    s.init_ph = ph;
+    s.phases = ph + rewrites;
+    en.counter -= ph * en.n;   // the carry; complete() zeroes it, so it is restored below
+    const unsigned carry = en.counter;
+    if (carry) {
+      hit("syu_init_carry");
+      if (en.reports > 1) hit("syu_init_carry_multi_report");
+    }
   }
   ++s.phases_done;
-  const bool first = s.phases_done == 1, final = s.phases_done == s.phases;
-  const unsigned carry = en.counter;
-  complete(sl, id, s.r.warp, true);
-  en.counter = carry;
-  c_next_ = {true, sl, id, en.parity, first, final, s.r.arrived, s.r.warp, false};
+  if (s.phases_done <= s.init_ph) {
+    const bool first = s.phases_done == 1, final = s.phases_done == s.init_ph;
+    const unsigned carry = en.counter;
+    unsigned rep = 0;
+    for (unsigned v = 0; v != kCtx; ++v) rep += s.keep[v] != 0;
+    complete(sl, id, s.r.warp, true);
+    en.counter = carry;
+    en.reports = rep;
+    Completion cm{true, sl, id, en.parity, first, final, s.r.arrived, s.r.warp, false};
+    cm.keep = s.keep;
+    c_next_ = cm;
+    return;
+  }
+  // The carried lanes' rows, one context a cycle, D held (S5a (h)).
+  for (unsigned v = 0; v != kCtx; ++v) {
+    if (!s.keep[v]) continue;
+    const unsigned a = id / kIdsPerArray;
+    wr_.valid = true;
+    wr_.row = v;
+    wr_.arr = a;
+    wr_.data = arr_[a][v];
+    wr_.data[id % kIdsPerArray] = s.keep[v];
+    row_valid_[v] |= uint16_t(1u << id);
+    setCovered(v, id, s.keep[v]);
+    s.keep[v] = 0;
+    hit("syu_init_carry_rewrite");
+    break;
+  }
 }
 
 // ---------------------------------------------------------- completion --
@@ -483,6 +544,13 @@ bool Core::defaultComplete(unsigned sl, unsigned id, unsigned own) const {
     any = any || (row_valid_[v] >> id & 1u);
   }
   return all && any;
+}
+
+bool Core::ctaLive(unsigned sl) const {
+  const Slot &st = slot_[sl];
+  for (unsigned v = 0; v != kCtx; ++v)
+    if ((st.warp_mask >> v & 1u) && ctx_[v].valid && ctx_[v].slot == sl && ctx_[v].live) return true;
+  return false;
 }
 
 void Core::complete(unsigned sl, unsigned id, unsigned warp, bool clear) {
@@ -504,6 +572,7 @@ void Core::complete(unsigned sl, unsigned id, unsigned warp, bool clear) {
       row_valid_[v] &= uint16_t(~(1u << id));
       setCovered(v, id, 0);
     }
+  if (clear) ent_[e].counter = ent_[e].reports = 0;
   ent_[e].parity ^= 1u;
   ++done_[sl][id];
   ++st_.completions;
@@ -517,7 +586,8 @@ void Core::moveWaiters(const Completion &cm) {
     // C reads the wait flops as the cycle starts: a wait M records now saw
     // M's own completion already, at X. A check-set completion's clear is
     // C's, this cycle, so M's same-cycle wait is matched against it too.
-    const uint32_t excl = (!cm.check && v == rec_now_ctx_) ? rec_now_ : 0u;
+    uint32_t excl = (!cm.check && v == rec_now_ctx_) ? rec_now_ : 0u;
+    if (!brk("syu-init-carry-released")) excl |= cm.keep[v];   // carried lanes stay parked (S5a (h))
     uint32_t m = 0;
     for (unsigned l = 0; l != kLanes; ++l) {
       if (excl >> l & 1u) continue;
@@ -548,7 +618,9 @@ void Core::stageC() {
       const unsigned id = unsigned(__builtin_ctz(check_[s]));
       check_[s] &= uint16_t(~(1u << id));
       hit("syu_check_tested");
-      if (slot_[s].valid && ent_[entryOf(s, id)].n == 0) {
+      if (slot_[s].valid && !ctaLive(s) && !brk("syu-final-exit-checks")) {
+        hit("syu_check_cta_dead");   // the final exit came first: nothing completes (S5a (c))
+      } else if (slot_[s].valid && ent_[entryOf(s, id)].n == 0) {
         unsigned w = 0;
         for (unsigned v = 0; v != kCtx; ++v)
           if (slot_[s].warp_mask >> v & 1u) { w = v; break; }
@@ -570,12 +642,28 @@ void Core::stageC() {
 void Core::stageX() {
   if (x_.valid && m_.valid) {   // M holds a counted report: X, D and R hold too (S4)
     held_ = true;
-    ++st_.d_hold_counted;
-    hit("syu_d_hold_counted");
+    if (m_.r.kind == kInit && m_.phases_done >= m_.init_ph) {
+      ++st_.d_hold_init_carry;
+      hit("syu_d_hold_init_carry");
+    } else {
+      ++st_.d_hold_counted;
+      hit("syu_d_hold_counted");
+    }
     st_.d_hold_peak = std::max(st_.d_hold_peak, ++hold_run_);
     return;
   }
   if (!x_.valid) return;
+  // An exit waits in X while its CTA's check set drains (M marked it this
+  // cycle or before; C has drained this cycle's), so each check is tested
+  // against the exits before it, never a later, final one (S5a (c); SI-3;
+  // the C-stage check cause of syu_d_hold).
+  if (x_.r.kind == kExit && check_[x_.r.slot % kSlots] && !brk("syu-exit-skips-check-hold")) {
+    held_ = true;
+    ++st_.d_hold_check;
+    hit("syu_d_hold_check");
+    st_.d_hold_peak = std::max(st_.d_hold_peak, ++hold_run_);
+    return;
+  }
   Stage &s = x_;
   const unsigned c = s.r.warp, id = s.r.id;
   auto rowOf = [&](unsigned a) {
@@ -820,12 +908,25 @@ void Core::dIssue(const Report &r) {
     hit("syu_report_dead_slot");
     return;
   }
-  if (r.id >= kIds) fail("barrier id %u is 16 or more; DEC faults it (FA-28 (2))", r.id);
-  if ((r.kind <= kWaitPhase || r.kind == kInit) && r.id >= slot_[r.slot].count)
-    fail("context %u names barrier %u; its CTA allocated %u", c, r.id, slot_[r.slot].count);
+  Report in = r;
+  // S12's never-happens checks, each with a control that injects the case.
+  if (in.kind == kArrive && brk("syu-inject-id-16")) in.id = kIds;
+  if (in.kind == kArrive && brk("syu-inject-id-count") && slot_[in.slot].count < kIds)
+    in.id = slot_[in.slot].count;
+  if (in.id >= kIds) {
+    fail("barrier id %u is 16 or more; DEC faults it (FA-28 (2))", in.id);
+    return;
+  }
+  // S5a (i): an id at or past barrier_count faults F-BARRIER at dispatch
+  // (O-59), so it never reaches SYU.
+  if ((in.kind <= kWaitPhase || in.kind == kInit) && in.id >= slot_[in.slot].count) {
+    fail("context %u names barrier %u; its CTA allocated %u (F-BARRIER at dispatch)", c, in.id,
+         slot_[in.slot].count);
+    return;
+  }
   Stage s;
   s.valid = true;
-  s.r = r;
+  s.r = in;
   s.r.warp = c;
   s.rd[0] = arr_[0][c];   // the old word: M's write this cycle lands at its end
   s.rd[1] = arr_[1][c];
