@@ -110,9 +110,11 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - RA-239 (RA rev 226, LANE tab rev 46): SFU sharing k=2 1.17M GE (-19%),
   k=4 1.04M GE (-28%); OI prices S1 with LAT 8. AR 550 (.899264, rev 560):
   SFU becomes its own block, CCV_SFU_LANES=k param, ccv_sfu_rcu_res, B1
-  (RCU->sfu ops) preferred over B2; RA to price and raise TI rows. OWED:
-  partition spec update once RA picks B1/B2. Ask Daniel SFU impl owner
-  with LI.
+  (RCU->sfu ops) preferred over B2; RA to price and raise TI rows.
+  RA-240 (RA rev 227) chose B1; TI rows RA-241..246. DONE: partition
+  spec updated (Partitioning rev 67: letter U, ccv_sfu, 32/k inst, 15
+  types; Ports rev 36), AR 552 (.902586, rev 562, no notice). Ask Daniel
+  SFU impl owner with LI.
 - IS (rev 231, IS-30): O-44 requires exact dp sums, one RN; ccv-sim's
   dp2.bf16 window is non-conformant, CP fixes it. AR 551 (.901409, rev
   561) reverses AR 548 Q2: LANE follows O-44, RA re-prices an exact dp2.
