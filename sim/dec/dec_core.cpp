@@ -52,14 +52,22 @@ void Core::clearKilled(uint32_t mask, Out &out) {
     ++st_.kill_drops;
     it = rx_.erase(it);
   }
-  for (auto &b : buf_)
+  for (unsigned k = 0; k != kTier1; ++k) {
+    if (brk == "kill-spares-buffer") break;
+    auto &b = buf_[k];
     for (auto it = b.begin(); it != b.end();) {
       if (!killed(it->a.warp)) { ++it; continue; }
+      // M0's kill bins (D9 (4)): a pair X flagged and has not sent (the pair
+      // half-selected: picked, waiting for two adjacent credits), and a crack
+      // with its cursor inside it.
+      if (flag_[k].on && flag_[k].tag == it->a.tag) ++st_.kill_pair_half;
+      if (it->sel > 0 && it->sel < it->sh.n) ++st_.kill_mid_crack;
       release(it->a, out);
       out.dropped.push_back(it->a.tag);
       ++st_.kill_drops;
       it = b.erase(it);
     }
+  }
   if (brk != "keep-killed-e")
     e_.erase(std::remove_if(e_.begin(), e_.end(),
                             [&](const Send &s) { return killed(s.warp); }),
@@ -184,7 +192,7 @@ void Core::select(uint64_t t, const In &in, const std::array<unsigned, kOut> &se
   // oldest head under oldest) is a pair's first and no two consecutive
   // output slots hold a credit, X flags that slot.
   for (unsigned k = 0; k != kTier1; ++k)
-    if (flag_[k].on && !entryOf(k, flag_[k].tag)) flag_[k].on = false;
+    if (flag_[k].on && !entryOf(k, flag_[k].tag) && brk != "kill-keeps-flag") flag_[k].on = false;
   bool flags0 = false;
   for (const Flag &f : flag_) flags0 |= f.on;
   bool set_now = false;
