@@ -99,7 +99,7 @@ docs/rcu-arch.md (AR's handoff to RA) holds the role. This holds RA's own.
   adder. Then: fold rounds 1-5 into LANE tab, RCU tab fixes, docs/lane-impl.md,
   TI rows (opcodes, lane_fn/fmt attrs, sqrt/ex2/lg2/sin/cos, stale docs: srd
   imm_kind, LAT_SFU doc 16, blocks.json sections). AR bookmark rev 558; OA rev 692.
-  Still pending: OI on RA 230 (LAT 8 pricing), RI on RA 236 (OI rev 598 and
+  Still pending: OI on RA 230 (LAT 8 pricing), RI on RA 236 (OI rev 600 and
   RI rev 160: no answer yet).
 - Follow-ups after round 5 (LANE tab rev 48, snapshot rev 48, lane-impl.md
   updated): AR 550 made the SFU its own block `sfu` (32/k instances, no kill,
@@ -116,6 +116,13 @@ docs/rcu-arch.md (AR's handoff to RA) holds the role. This holds RA's own.
   the last pass; no interleaving; OOE's SFU-busy countdown accepted.
   Waiting: OI S1 price (LAT 8, k), TI on 241-246/249, RI on 236/245, AR/IS
   on 247-248. Then the CCV_LAT_LANE 8 TI row.
+  Later: AR 555 accepted the shared form; RA 250 closed E2 at 24 (16x16 tap,
+  radix-4 shifter, split merge; ~5.4k net). RA 252 (IS accepted the design):
+  hex for the tests, compare dropped (case (2) impossible) -> ~5.1k net/lane,
+  +2.1k over window. RA 251: lane-arch.md is AR's (on its branch, 9a7b8e2de).
+  RA 253 re OI-407: no lane->SFU forward; wake LANE-1 exact (PRF read Ac+1);
+  TI: require now, derive PEN_SFU = LANE-1-BYP with the LAT 8 row. TI-845
+  accepted RA 241-246 (gate-scratch/TI-sfu). LANE tab rev 51.
 - Compaction window: RA 300k (Daniel), pushed 7285a10ad, session-home rerun.
 - LANE (AR 530): DA ruled RA 218 (RA 226, tab rev 219): A+7/A+12 are
   starting targets to verify per stage as the microarchitecture is defined;
@@ -136,7 +143,7 @@ docs/rcu-arch.md (AR's handoff to RA) holds the role. This holds RA's own.
 - Record Daniel's RCU sign-off when he gives it (RA rev 150 reconciliation in RA/open-work-log.md).
 
 ## Register bookmarks
-Bookmarks: OA 694 (rev; OA 684 notice summary only), RA 249 (tab rev 228), RI 160 (rev), TI 831 (rev), AR 561 (rev), DA 150 (rev), OI rev 598, Conventions 24 (rev), WA 167 (rev), CP 176 (rev), IS 232 (rev), MA 550 (rev), MI 221 (rev), DI 275 (rev), WI 117 (rev), PI 53 (rev), SW 31 (rev), IN 68 (rev; tab ddfdb72b-bbc3, node a6dde2ca-33a6). SWEEP-9 source aa073be25 merged as 234932283 (docs/lane-arch.md is later, still only on AR's branch). Older sweep log: RA/history.md.
+Bookmarks: OA 694 (rev; OA 684 notice summary only), RA 253 (tab rev 231), RI 160 (rev), TI 835 (rev), AR 565 (rev), DA 150 (rev), OI rev 600, Conventions 24 (rev), WA 167 (rev), CP 176 (rev), IS 233 (rev), MA 550 (rev), MI 221 (rev), DI 275 (rev), WI 117 (rev), PI 53 (rev), SW 31 (rev), IN 68 (rev; tab ddfdb72b-bbc3, node a6dde2ca-33a6). SWEEP-9 source aa073be25 merged as 234932283 (docs/lane-arch.md is later, still only on AR's branch). Older sweep log: RA/history.md.
 
 ## Index (tier 2/3, under .claude/handoff/RA/)
 - rulings.md: Daniel's instructions and first-pass answers; read when scope or depth of RA's work is in question.

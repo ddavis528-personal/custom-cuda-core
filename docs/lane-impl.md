@@ -7,7 +7,7 @@ points at the spec rather than restating it. Where the two disagree, the
 spec wins; raise the disagreement as a row.
 
 **Status.** The LANE tab of the per-block specs
-(https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35, tab LANE) is at rev 48.
+(https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35, tab LANE) is at rev 51.
 It is at model depth except for the three items in section 7 that are
 marked *open*. It carries:
 
@@ -16,7 +16,8 @@ marked *open*. It carries:
 - five rounds of RA's grilling of AR (RA 229-239; AR 541, 542, 544, 546,
   548);
 - the follow-ups: the SFU as its own block, `sfu` (AR 550, RA 240-246),
-  exact dp2 (AR 551, RA 247-248) and the SFU issue rule (OA 693, RA 249).
+  exact dp2 (AR 551, AR 555, RA 247-252) and the SFU issue rule (OA 693,
+  RA 249, RA 253).
 
 LI is not created yet. Creating it is Daniel's call, and AR puts it to him
 with the area target (AR 546 (d), AR 548 (4)). Daniel ruled (RA 218) that LI
@@ -73,7 +74,7 @@ code, until they exist.
 | Ports, fields, widths | [`schema/interfaces.json`](../schema/interfaces.json); [`payload-spec.md`](payload-spec.md): `ccv_rcu_lane_ops` (344 bits per lane), `ccv_lane_rcu_res` (73 today; 40 once RA 245 lands: `result` 32, `sec_valid` 4, `sec_pred_out` 4). The sfu block's `ccv_rcu_sfu_ops` and `ccv_sfu_rcu_res` arrive with RA 242-244 |
 | Sizes and latencies | [`params/ccv_params.json`](../params/ccv_params.json): `CCV_LAT_LANE` (7; 8 is required, see section 7), `CCV_LAT_SFU` (12), `CCV_LAT_LANE_BYP` (4), `CCV_LAT_RCU_KILL_DRAIN` (15) |
 | Opcodes | [`params/ops.json`](../params/ops.json) and the generated `ccv_op_attr(opcode)`. The lane's decode reads it (RI-21 (4)) |
-| **The LANE spec** | the LANE tab (link above). The live doc wins ([`design-snapshots/lane-spec.md`](design-snapshots/lane-spec.md), rev 48) |
+| **The LANE spec** | the LANE tab (link above). The live doc wins ([`design-snapshots/lane-spec.md`](design-snapshots/lane-spec.md), rev 51) |
 | RCU's side: capture, bypass history, write-back, done slots | *CCV RCU Architecture*, tab Lane and memory paths ([`design-snapshots/rcu-arch-lane-memory.md`](design-snapshots/rcu-arch-lane-memory.md)). The write mask is `secmask(new dst width, dst_pos)` (RA 236) |
 | What each op computes | ISA v1.9 at the pinned compiler (its operation map and encoding document): O-38, O-40 (sections), O-44 (dot products), O-53, O-56 and O-66 (narrow FP), O-70 (SFU error). ccv-sim's `NarrowFP.h`, `SfuMath.cpp` and `Interp.cpp`'s `dpLane` at the same pin |
 | Why each decision is what it is | the register's RA and AR tabs (RA 218, RA 227-239, AR 530-548), CP-99, IS's answer to RA 222, and Daniel's rulings in the DA tab |
@@ -129,8 +130,9 @@ code, until they exist.
   back on `ccv_sfu_rcu_res`, one served lane a cycle. Its tables are
   constant logic, not macros (AR 536): rcp, rsqrt (sqrt is derived from
   rsqrt), ex2, lg2, sincos. Who builds it is settled with LI's creation.
-- **dp2's E2** is 26 NGD against 25 on RA's estimate (RA 247): measure it
-  first. The fallback is two dedicated 12×12 multipliers.
+- **dp2's E2** is 24 NGD on RA's estimate (RA 250): both products leave at
+  the 16×16 tap, Pb shifts in a radix-4 shifter, and the merge is split.
+  Measure it first; there is no fallback by default (AR 555).
 
 ## 5. The model, and how the RTL is verified against it
 
@@ -205,8 +207,8 @@ internal opcode of 9 bits.
 
 The tab's Checks table lists them. The narrow-FP kernels' controls include a
 lane that flushes subnormals, one that does not saturate, one that rounds
-FP4 through E4M3, one that sums dp2 in ccv-sim's 128-bit window, and one
-without dp2's magnitude compare (RA 248).
+FP4 through E4M3, and one that sums dp2 in ccv-sim's 128-bit window
+(RA 248; the hex values are RA 252).
 The O-38 check's control is a lane that writes its footprint (RA 236).
 Never weaken a control to get green.
 

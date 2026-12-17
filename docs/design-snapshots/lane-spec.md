@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=LANE rev=48 exported=2026-12-17 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *LANE*, at revision 48 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=LANE rev=51 exported=2026-12-17 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *LANE*, at revision 51 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # LANE — execution lane
 
@@ -142,7 +142,7 @@ Flops are counted separately; a flop with enable is about 6 GE if a total is wan
 
 - Variant (ii), at `CCV_LAT_LANE` 8. OI’s S1 price decides it, and over 0.2% it goes to Daniel (RA 230).
 - mul.hi uses the whole 32×32 array in one pass.
-- dp2.bf16 and dp2.f16 follow O-44: the exact sum of both products and acc, rounded once to FP32 (AR 551 reverses AR 548 Q2; ccv-sim’s 128-bit window is the non-conformant one, IS-30, which CP fixes). Design (RA 247): the FMA’s 96-bit window is anchored at the larger product Pa. acc aligns beside the tree as the addend. The smaller product Pb shifts in carry-save after a 16×16 tap of the tree (0 to 54), and the three enter the back-end through a 5:2. Bits below the window are sticky. If the in-window pair cancels exactly and the third term is not wholly in the window (V’s leading one within 26 bits of the bottom, with sticky set), a lone-term path rounds that term and E4 selects it. A 34-bit magnitude compare gives the sticky’s sign when two terms straddle the bottom with opposite signs. The cost is about +5.2k GE and +60 flops gross per lane, about +4k net against the window’s +3k. E3 is unchanged and E4 goes from 21 to 23 NGD. E2 is 26 NGD against 25; the fallback is two dedicated 12×12 multipliers (24 NGD, +2k GE), and RI’s synthesis decides. The directed tests and their controls are RA 248.
+- dp2.bf16 and dp2.f16 follow O-44: the exact sum of both products and acc, rounded once to FP32 (AR 551 reverses AR 548 Q2; ccv-sim’s 128-bit window is the non-conformant one, IS-30, which CP fixes). Design (RA 247, RA 250, RA 252; AR 555 and IS accept it). The FMA’s 96-bit window is anchored at the larger product Pa, and acc aligns beside the tree as the addend. Both products leave at the tree’s 16×16 tap, about 7 NGD into E2. Pa joins the aligned acc in the FMA’s own 3:2 (a 24-bit leg on dp4’s mux) by about 16 NGD. Meanwhile Pb shifts in carry-save (0 to 54) through a radix-4 shifter: three 4:1 levels, 9 NGD, with one-hot selects decoded from E1’s shift-amount flops and buffered while Pb is still in the tree. A dp2-only 4:2 (about 80 bits) then merges the two pairs, and a mux feeds E3’s flops: 16 + 6 + 2 = 24 NGD in E2, with the FMA path unchanged. Bits below the window are sticky. If the in-window pair cancels exactly and the third term is not wholly in the window (V’s leading one within 26 bits of the bottom, with sticky set), a lone-term path rounds that term and E4 selects it. Otherwise one sticky source decides, or none matters: two terms are below the window only when acc is, so Pa ≥ 2^-83 and V is never on a tie (RA 252). E3 is unchanged and E4 goes from 21 to 23 NGD. The cost is about 6.3k GE and +70 flops gross per lane, about 5.1k net (×32 ≈ 163k): +2.1k a lane over the window’s +3k (about +67k, 4.7% of the 1.44M), ±30%. The directed tests are RA 248 with RA 252’s hex; RA 248’s case (5) is dropped.
 - The back-end is 96 bits.
 - The area target of 1.65M GE and 52k flops for 32 lanes is with Daniel, as a reference figure until he sets it.
 
@@ -222,7 +222,7 @@ The S1, cm32 and cm128 cost is OI’s to measure, as a PF row (RA 239). The choi
   - LI’s M0 (AR 546 (c)): (1) results plus invariants, with cycles against ccv-sim reported and a PF row over 1%; (2) the mixed-width kernel (RI’s) and the narrow-FP kernels (LI’s first deliverable), each green with its control; (3) the O-38 asserts; (4) `CCV_LAT_SFU` read the same way as `CCV_LAT_LANE`.
 - Open, round 5 (RA 238):
   - Q1: the full 32×32 array for mul.hi.
-  - Q2: dp2’s sum. Closed: exact under O-44 (AR 551, RA 247, RA 248). Open only on E2’s 26 NGD, for RI’s synthesis.
+  - Q2: dp2’s sum. Closed: exact under O-44, in the shared form, with E2 at 24 NGD (AR 551, AR 555, RA 247, RA 248, RA 250).
   - Q3: sharing the SFU between lanes.
   - Q4: the area target for Daniel.
   - Q5: the 96-bit back-end.
