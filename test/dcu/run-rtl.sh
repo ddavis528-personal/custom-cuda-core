@@ -231,7 +231,9 @@ control dcu_btag pfheld
 # cycle's wait after ga loads) an idle bank with a prefetch head shown is
 # rarer, so the bench's head now leaves without a pop 1 cycle in 20, not 48,
 # to keep pf_head_left met in every run; every bin is still required.
-for seed in 2 5 7; do
+# Seed 3 for 2 since the EvictR's lag 2 (MA rev 592), under which seed 2's
+# meets no pf_head_left.
+for seed in 3 5 7; do
   bench "dcu_bctl seed $seed" test/dcu/cg-build.sh dcu_bctl "$B/dcu_bctl" -- "$B/dcu_bctl/tb" --seed $seed
 done
 # Flood seeds 1 and 3: under the store-read hold (MA rev 575) seed 2's
@@ -243,7 +245,8 @@ done
 # reads on the bank, so the seeded controls keep the stimulus they were
 # picked against. Seeds 2 and 3: under the early store hold (MA rev 578
 # (3)) seed 1's stimulus never shows the prefetcher a head that leaves.
-for seed in 2 3; do
+# Seed 6 for 2 since the EvictR's lag 2, under which seed 2's meets none.
+for seed in 3 6; do
   bench "dcu_bctl old seed $seed" true -- "$B/dcu_bctl/tb" --seed $seed --old
 done
 # Seed 2: under the store-read hold, seed 1's meets no margin re-read.
@@ -254,11 +257,12 @@ bench "dcu_bctl old flood" true -- "$B/dcu_bctl/tb" --seed 2 --old --flood
 # the flood: under the early store hold seed 1's meets no pf_head_left.
 # Seeds 3 and 5, flood seed 4, since the EvictR's stimulus (DI-256: a dirty
 # victim's read and dcu_wb's offer), under which seed 2's meets no bypass
-# and flood seed 3's no pf_head_left.
+# and flood seed 3's no pf_head_left. Flood seed 6 since the lag 2, under
+# which seed 4's meets no pf_head_left.
 for seed in 3 5; do
   bench "dcu_bctl park seed $seed" true -- "$B/dcu_bctl/tb" --seed $seed --park
 done
-bench "dcu_bctl park flood" true -- "$B/dcu_bctl/tb" --seed 4 --park --flood
+bench "dcu_bctl park flood" true -- "$B/dcu_bctl/tb" --seed 6 --park --flood
 # One set, two and four (MA rev 566, DI-243): every fill's victim pick
 # contends for the same sets, where the bound 4(NFW-1)+2 = 14 from F+2 holds
 # only if a payload yields its snapshot to an older same-set waiter (the
@@ -297,8 +301,10 @@ control dcu_bctl_nrw narrow
 # hit that lost with the FIFO empty (MA rev 578 (6)); the unmutated RTL
 # passes the same runs, with np_d2_loser_empty required (seeds 5 and 6:
 # under the pin check's wait seeds 1 to 4 meet no bypass; 17 and 20 since
-# the EvictR's stimulus, under which 1 to 16 meet none).
-for seed in 17 20; do
+# the EvictR's stimulus, under which 1 to 16 meet none; 18 and 22 since its
+# lag 2, under which 5, 11, 15, 18, 22 and 28 are the first of 1 to 30 to
+# meet one: bypass under --nsd is a few in 80000 cycles).
+for seed in 18 22; do
   bench "dcu_bctl nsd seed $seed" true -- "$B/dcu_bctl/tb" --seed $seed --nsd
 done
 test/dcu/cg-build.sh dcu_bctl_nsd "$B/dcu_bctl_nsd" >"$B/dcu_bctl_nsd.build.log" 2>&1
@@ -346,8 +352,10 @@ control dcu_bctl_snh store_nohold --seed 1 +ccv_assert_off=1
 # The store read's pin check (MA rev 578 (4)): a store read granted while
 # dcu_park pins its own line (spin ignored) meets the pin at its write, W.
 # bctl_wpin_store names it, and with the assertions off the bench's model
-# (which holds the read, store_pin_wait) catches it.
-asserts store_nopin dcu_bctl_snp bctl_wpin_store --control store_nopin --seed 1
+# (which holds the read, store_pin_wait) catches it. The assertion on seed
+# 2 since the EvictR's lag 2 (MA rev 592), under which seed 1's mutation
+# trips bctl_fill_slot first; the model catches it on seeds 1 to 16.
+asserts store_nopin dcu_bctl_snp bctl_wpin_store --control store_nopin --seed 2
 control dcu_bctl_snp store_nopin --seed 1 +ccv_assert_off=1
 # The park's want holding the bank free (MA revs 576-579): without it a
 # grant meets the go at the bank. bctl_park_go_free names it, and with the
@@ -386,7 +394,7 @@ asserts wf_other_mwq dcu_bctl_wfo bctl_wf_held_mwq --seed 1
 # sets, seed 3) the pick takes the held re-read's way, which the bench's
 # victim pick keeps out: its fill write's {set, way} check catches it.
 test/dcu/cg-build.sh dcu_bctl_exh "$B/dcu_bctl_exh" >"$B/dcu_bctl_exh.build.log" 2>&1
-control dcu_bctl_exh exm_held --sets 8 --seed 1   # eight sets, seed 9, under MA rev 575's hold; four, 6, under rev 578 (3)'s; eight, 1, under (4)'s
+control dcu_bctl_exh exm_held --sets 4 --seed 11   # eight sets, seed 9, under MA rev 575's hold; four, 6, under rev 578 (3)'s; eight, 1, under (4)'s; four, 11, under the EvictR's lag 2 (the only one of sets 1, 2, 4, 8 by seeds 1-12)
 # The lead's same-set order (DI-189 (1), MA rev 513 (iii)): the compare
 # skips the hit FIFO (bord-lead-bypass), so a lead takes the bank past an
 # older store of its set: the bench's model (the assertions off) and
