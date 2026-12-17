@@ -42,6 +42,14 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
+A000000000000000000. EvictR (#49, DI-256, MA rev 591) in $S/wt580 (gate-scratch/DI-wip 726dcf2d2, on
+   main 09e98990f whose scoped gate job-gate-push-20261217-121658-6666 was in flight): bctl EvictR grant/
+   ports (vdr wof fwent ewt vr evr vent rvp rvs), gevb dropped (the read is an access), clean_victim
+   control, bdat evr suppression, held-fill bound restarts on ewt, bench EvictR stimulus + bins required
+   (wof 3 in 4), reseeds (nsd 17 20, park 3 5, park flood 4), model vdirty_lag=1 default. run-rtl green
+   but park 2 (since reseeded; dirtl580). TODO: NGD+CG dcu_bctl/dcu_bdat (vdr/wof budgets if >12, by DI,
+   tab rev 104's rule), then merge to main + one scoped gate; DI row to MA (bord flv/fbk direct, bdat evr
+   suppression, gevb not needed, ewt outside the DI-72 bound) + notice. khd (5) deferred.
 A00000000000000000. PUSHED aeb9a638b (scoped gate green; gate-scratch/DI-main updated). Since 5532c5ba2:
    gl-cycle model, qhw/pkq_en/yd-in-fs, and the CG-1 fix: 9 pure copy flops (vs2r fl2 fl2p exv2 rg2 d3v)
    under exact-change gate cpy_en_cc04h (bctl 106 <= 109.7; NGD 26.6). fk/fw-into-fa tried and reverted
