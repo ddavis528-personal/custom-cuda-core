@@ -113,16 +113,23 @@ History and older register notes: .claude/handoff/EI/history.md.
   count beside its bench count.
 - TI-880 (TI rev 868) answers EI-12: 6405250af (gate-scratch/TI-wait;
   ti-fa24 + SWEEP-12): the SYU stub answers OOE if it holds the warp, FET
-  nothing. Lands in TI's push after ti-fa24. EI verifies wait in ti4 with its
-  kernel.cpp, then answers TI-880 and closes EI-12.
-- Bookmarks: EI 22, FA 82, TI 868, DEC tab 59.
+  nothing. Lands in TI's push after ti-fa24. Verified in ti4 (kernel.cpp from
+  6405250af; runs in scratchpad/kr9): wait clean (0 cf, 1261 cycles), 74/74
+  clean with cycles equal to kr6; SV-hosted under the model passes (u_dec
+  late control caught). EI rev 24: TI-880 answered, EI-12 'settled; closes
+  when TI's push carries 6405250af'. Notice sent to TI.
+- IN-100 (IN rev 86) on EI-14: dec_unit and gate-scope in IN's 87e2a59db (out
+  with IN's next full gate). IN asked for a counts line: done in ef60cf547,
+  'dec-test: 14 tests, 14 controls caught' just before 'dec-test: all passed';
+  IN holds 14/14 as floors, EI raises them in its own commits and rows IN.
+  EI rev 23 answered; close EI-14 once 87e2a59db lands.
+- Bookmarks: EI 24, FA 82, TI 868, IN 86, DEC tab 59.
 
 ## Open work, most urgent first
 1. Main branch: the kill bins merge gating (job-gate-push-20261217-213542-18532.log).
    On pass: merge ei-dec-model (run-tests.sh, this handoff), notice.py fresh,
    gate-push.
-2. ti4: SV-hosted under the model (build/svh-model.out); then 6405250af's
-   kernel.cpp into ti4, rebuild, rerun wait and all kernels; answer TI-880.
+2. (done) ti4 SV-hosted and TI-880 verified.
 3. TI lands ti-fa24 + 6405250af -> merge it (rules above) and ei-dec-decoder;
    check-kernel (wp-past-fault) and run-decode-test.sh under the model;
    gate-push.
