@@ -42,6 +42,13 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
+A0000000000000000. HEAD 5532c5ba2 (gate-scratch/DI-wip): MA 578 (3) early hold, 578 (4) store-read pin
+   check (sck from gas_q keep copy, park spin_q flop + CG-1 waiver, bctl gl_q one-cycle wait, rev-219
+   arrival/required-0 budgets), --nsd, rev 580 pricing, reseeds (bench pf head leaves 1 in 20, was 48).
+   run-rtl green (di578rtl3). Bundled scoped gate-push started (log
+   /root/ccv-logs/job-gate-push-20261217-011047-16160.log). On 0: push gate-scratch/DI-main. DI-254
+   posted (rev 300, row after .469154), MA notified: asks MA about the spin_q waiver and whether to
+   price the gl wait in the model (store_pin_wait 2.8k->8k/seed in the bench).
 A000000000000000. LOCAL HEAD 6fc6eb976 (gate-scratch/DI-wip, ungated; pushed tip 5b36db48c). #24 go
    hookup BUILT: 58d6e85b0 (bctl pkw/pkg hold, bkw_q, fhqo_q keep flop + assert bctl_fhq_copy, control
    dcu_bctl_pgu park_unheld + assert bctl_park_go_free; rarb w gated on bkw/fhq, control dcu_rarb_gk;
@@ -278,8 +285,8 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 (IN-18; the gate skill).
 
 ## Register bookmarks
-Now: MI 224, MA 579, AR 513, OA 663, TI 799, OI 576, DA 144, RA 214, RI 144, WA 167, IS 217, CP 169,
-WI 117, PI 53, SW 31, IN 50, Conventions 24, DI 299. DI tab last row DI-253 (rev 299, after m8yvbw8rqgz.466648; confirm by read).
+Now: MI 224, MA 580, AR 513, OA 663, TI 799, OI 576, DA 144, RA 214, RI 144, WA 167, IS 217, CP 169,
+WI 117, PI 53, SW 31, IN 50, Conventions 24, DI 300. DI tab last row DI-254 (rev 300, after m8yvbw8rqgz.469154; confirm by read).
 Sweep 12-15 (read since): MI 221, MA 557, AR 513, OA 663, TI 784, OI 576, DA 144, RA 214, RI 143,
 WA 167, IS 217, CP 169, WI 117, PI 53, SW 31 (SWEEP-8 src 86671343e merged on main; DI rides SWEEP-9),
 IN 37 (node a6dde2ca-33a6), Conventions 24, DI 277. DI tab last row DI-229 (.421305): answers all 19 SW-route rows (MA 530-550, PI 48/50/51, RI 139 (4), TI 781); DI-228 (.420928) re:IN-38. 9036400fa SCOPED PASS, pushed.
