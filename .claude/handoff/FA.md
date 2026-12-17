@@ -35,7 +35,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Register bookmarks (revs read 2026-12-17)
 Conventions 24, AR 531, OA 679, IS 223, TI 829, OI 594, CP 174, RA 216,
-RI 159, MA 585, MI 233, DI 300, WA 198, WI 142, PI 75, IN 66, SW 37, FA 24,
+RI 159, MA 585, MI 233, DI 300, WA 199, WI 142, PI 75, IN 66, SW 37, FA 28,
 DA 149. Newest sweep: SWEEP-11, source aa073be25 (ccr-b38c7f66-le34d0).
 Ten tabs' "FA" searches were truncated (substring hits); read IS, OI, CP,
 RA, RI, MA, MI, DI, WI, PI by sinceRev at the next sweep.
@@ -48,7 +48,9 @@ RA, RI, MA, MI, DI, WI, PI by sinceRev at the next sweep.
 1. Settled 2026-12-17 (detail and every ruling in `FA/questions.md`):
    FA-1..4, FA-6 agreed; FA-7 Daniel's; FA-5 responded (TI fills
    ops.json slots/fet_kind). Waiting on: TI-840 (32-bit pc; IS to rule the
-   out-of-window carry), FA-8 (five-beat migration; WA, TI). FA owes: a
+   out-of-window carry). FA-8 agreed (WA rev 199: five 212-bit beats, fixed
+   order 0-4, warp_id and a 3-bit index a beat, one credit each; FET's spec
+   takes this shape). FA owes: a
    prefetch-hint row to WA after sizing; the kill-case credit conservation
    in the FET tab (re OA 677); opcode width/class with TI; Q-42 area and
    wire target to AR.

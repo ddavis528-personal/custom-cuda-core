@@ -91,3 +91,4 @@ Answers (2026-12-17; FA's responses at FA tab rev 24):
   width and class are TI's and DEC's.
 - TI-840: FA confirmed (a) and (b); asked IS whether a relative target
   leaving the window is F-FETCH (then OOE flags the carry) or a wrap.
+- FA-8 agreed, WA rev 199 (2026-12-17): five 212-bit beats, order 0-4, one credit each; warp_id + 3-bit beat index (checked, not steering); beat b = bits 212b+211:212b, last zero-padded; killed warp's beats drop with its rows (PI-31); demotion ack waits for all rows and beats; restore's last beat no later than the last of 17 RCU rows (PI checks v2c 80, ack 28). TI: beat-count param, require <= CCV_MIGRATION_CYCLES, then schema.
