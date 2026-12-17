@@ -6,7 +6,7 @@ session_01QPk2jxMKvAaEL9GZtTCYRW, in the roster. Branch
 name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
-- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 123) and
+- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 126) and
   the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 58) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D12 then D11 then D10, win over older text in their tabs.** Pinned copies:
@@ -39,7 +39,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 574, OA 703, TI 864, IS 240, CP 187, WA 203, SA 8, FA 79, FI 21, EI 13, OI 613, IN 74. Others as
+AR 574, OA 703, TI 864, IS 240, CP 187, WA 203, SA 8, FA 80, FI 26, EI 17, OI 613, IN 74. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -122,6 +122,15 @@ source a1c70b703 (merged 83e12b252).
    wrongPathRefused hook in stub.h, fb9ef7c34, shared by stub and DEC
    adapter), riding ti-fa24's push. No dedicated correct-path control:
    retire's check (wrong-path-retire) and CRU's cause check cover it.
+   FI-15 (FA rev 80, FET F15 (19), F1 edited): FET's pick order is its own
+   (ISA O-60/O-33: reconvergence opportunistic); oracle check per lane,
+   order_ok per lane (TI's). Grouping-dependent results (vote/ballot/
+   unballot/shfl O-85, chwidth F-WIDTH O-81, intra-warp memory without a
+   barrier) are checked against FET's issued group; a differing group and
+   result stops the run, bin fet_group_dependent; FA raises such kernels
+   to CP/IS and rules once FI/TI count them. Fairness count = ccv-sim's
+   (N-1 picks without r, then r); TI rewords CCV_FAIR_N's doc.
+   EI-11: dec-impl.md refreshed to D11/D12 (c851d04b3).
 1. FA-24 (TI): landed in 849abef67 (TI-876, on ccr-183cc441-doowtf,
    34/34); FI and EI merge it. ti-fa24 (ce9338167: FET/DEC model hooks,
    wrong-path F15 (17)/(18) and D12 (18), serial 4 bits, operand_ranges,

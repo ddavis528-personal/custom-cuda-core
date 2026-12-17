@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=123 exported=2026-12-17 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 123 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=126 exported=2026-12-17 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 126 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # FET — fetch
 
@@ -124,9 +124,9 @@ Each slot runs a **stream**: the group FET is fetching for, its stream PC, and a
 - A *pick* is one issued instruction, so D’s pair is two picks.
 - Lane r is the first lane at or after the pointer that is live, not waiting and not stopped.
 - A pick whose group includes r restarts the counter (CCV\_W\_FAIR\_CNT), and the pointer (CCV\_W\_FAIR\_PTR) moves to r + 1, mod 32. r is recomputed at each pick as the first live, not-waiting, not-stopped lane at or after the pointer, which is IS-17’s “next live lane that is not waiting” and ccv-sim’s rule (F14 (6)). Any path counts: min-PC, a merge, a redirect pick or the override.
-- Any other pick adds one to the counter. When the counter reaches CCV\_FAIR\_N, the next pick is r’s group, and that pick restarts it.
+- Any other pick adds one to the counter. The pick that would bring the counter to CCV\_FAIR\_N is r’s group instead, and it restarts the counter: N − 1 picks without r, then r, as ccv-sim counts (F15 (19)).
 - A switch never clears the counter. Otherwise min-PC switches among groups without r could starve r.
-- D stops its pair after the first instruction when that instruction brings the counter to CCV\_FAIR\_N, so the next pick can go to r’s group.
+- D stops its pair after the first instruction when that instruction brings the counter to CCV\_FAIR\_N − 1, so the next pick can go to r’s group (F15 (19)).
 - After the override, the min-PC lane lies outside r’s group, so the stream switches back, as ccv-sim returns to min-PC at the next pick.
 - The counter and pointer migrate with the warp.
 - **Assertion (M0, AR 543 (2)):** every eligible lane’s group issues within CCV\_WARP\_LANES x CCV\_FAIR\_N of the warp’s picks.
@@ -543,6 +543,16 @@ F15 wins over older text, as F14 does.
     - **So the rule is TI-864 (1)’s conversion, and TI restores it in place of 02334a711’s drop.** TI’s equivalent of dec-drop-correct is a control that converts a correct-path word, which must fail.
     - TI’s FET-stub break wp-past-fault stays. It is how the fault kernels exercise fetch past a fault.
     - **FI’s model:** the default is CCV\_FET\_HOLD=0 once ti-fa24 lands, with no hold on mispredict paths. CCV\_FET\_HOLD=rows stays as a comparison mode only.
+19. **FET’s pick order is its own, and the oracle follows lanes, not groups** (*FI-15*; FI-2 (a), (13)).
+    - **Confirmed.** Nothing in F1 or F14 makes FET’s order ccv-sim’s, and no exact-order mode is wanted. FI’s slice 2 is built to F1, F14 (4)-(5), F5 and F8 as written: the sticky stream, the min-PC tree a cycle late, a ret’s lanes stopped until the redirect, and SYU’s releases. The ISA allows each of these. Reconvergence is opportunistic and never guaranteed (ISA v1.9, O-60 and O-33 as amended): only forward progress between groups is normative. An exact-order FET would need the oracle to decide when SYU releases a parked wait and where a ret goes before its redirect, which the swap boundary forbids.
+    - **So a FET group need not be a ccv-sim record.** The check is per lane, as (13) and FI-2 (a) set it: each lane’s sequence against ccv-sim’s for that lane. How the skeleton names such a uop, and what the trace-driven DEC and OOE stubs do with it, is TI’s (FI-15’s ask to TI). FA’s one requirement is that order\_ok becomes per lane: each lane’s retire order equals its records’ order.
+    - **Results that depend on the grouping.** Some instructions’ per-lane results depend on which lanes issue together. Under FET’s order such a result can legally differ from ccv-sim’s:
+      - collectives (vote.any, vote.all, ballot, unballot, every shfl), whose participating lanes are the issue mask AND the guard (O-85);
+      - chwidth and chwidth.multi, which raise F-WIDTH when the issue mask is short of every live lane (O-81);
+      - a lane reading what another lane of its warp wrote, with no barrier between them.
+    - After such a difference, ccv-sim’s trace no longer describes that lane, so the per-lane check cannot follow it. FA’s rule for the check (TI’s to build): a grouping-dependent instruction is checked against the group FET actually issued. If that group equals ccv-sim’s record group, the record’s result holds as usual. If it differs and the result differs, the run stops with a named diagnostic (bin fet\_group\_dependent: the warp, the pc, both masks). It is neither a pass nor a FET failure: the kernel depends on reconvergence that the ISA does not guarantee. FA raises any such kernel to CP and IS.
+    - It is never fixed by making FET follow ccv-sim’s order. FI and TI report how many of the 74 kernels reach the diagnostic once slice 2 runs on kernels. If the number is not zero, FA rules then.
+    - **The fairness count is ccv-sim’s** (*FI-15*; within the architect’s S1 bar). The override is the N-th pick counted since a pick last included lane r: the counter starts at 0 when r is served, adds 1 at each pick without r, and the pick that brings it to N goes to r’s group. That is N − 1 picks without r, then r. It is the rule CP measured CCV\_FAIR\_N = 48 under (ccv-sim -fairness), and the stub’s fair-late control (N + 1) assumes it. F1’s bullet ‘When the counter reaches CCV\_FAIR\_N, the next pick is r’s group’ now reads: the pick that would bring the counter to CCV\_FAIR\_N is r’s group instead, and it restarts the counter. D’s pair stops after the first instruction when that instruction brings the counter to CCV\_FAIR\_N − 1. The bound in CCV\_FAIR\_N’s doc (every eligible group issues within CCV\_WARP\_LANES × N picks) still holds. TI rewords that doc’s ‘once N picks have gone by without a pick including lane r’ to ‘at the N-th pick since one last included lane r’. The counter’s width, clog2(N) = 6 bits, is unchanged.
 
 **Contracts set before the block's session**: the demotion rewind (AR, 2026-10-21; register TI-24 (3), OA's choice at its rev 150).
 
