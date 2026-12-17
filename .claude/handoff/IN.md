@@ -186,6 +186,20 @@ state and TI's handover list: search it, don't read it whole).
 
 ## Open work, most urgent first
 
+-2. SWEEP-11 cache (12-17). CI's release gate on 1cad6fe9c (run
+   49807630117) was red only on check-sweep's ccache_size controls (CI sets
+   CCACHE_MAXSIZE=3G); no synth cache published, scoped gates seed from
+   SWEEP-10's. Fix d1986ffac pushed (SCOPED PASS). IN-86 (rev 72) asks SW
+   for an early release carrying it (Daniel's word); SW rung. Watch CI on
+   that release go green and publish synth-cache-<commit>.tgz.
+-1. WI-84: 8afb75c9e (check-cg failed-child note + DISK_LOW_TEXT;
+   disk-preflight `mode`/synth, 2 s watcher, disk: LOW) gating as
+   247fb2c57 (job-gate-push-20261217-110007-17910.log). Then an IN row Re
+   WI-84, ring WI; bookmark WI 144.
+   Raised to Daniel, unanswered: a third scope base (a peer's gated tip:
+   FA's branch was cut from TI's unreleased b53dddfd9, so its scope since
+   both bases was near ALL). Sound only with a record of gated tips.
+
 0. CCV-L31 (Daniel, 2026-12-12: no wire or reg; declaration and
    assignment separate). 2e7bb0618: the rule, rtl/v95-ratchet.json (924
    entries, shrink-only), tools/split-decl-init.py, check-1d controls,
