@@ -25,30 +25,30 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
 - RTL in CCV-L31 style: no wire/reg; `logic` then `assign`.
   tools/split-decl-init.py only from the tree's own tools/.
 - Register: write only the PI tab; ring only for an ask; read via
-  register-reader. Next new open PI-32.
+  register-reader. Next new open PI-33.
 
 ## Runs in flight
-- None in main; 04d597d00 (handoff) pushed, SCOPED PASS. A later local
-  handoff commit goes out with the next gate-push. 4579a06b4
-  (pca_eng ERR_CTRL error injection, $S/rinj.patch) pushed earlier.
+- None. Main is at f52d053f9 plus this handoff commit, unpushed: the gate
+  of 41a060068 failed (PI-32). b789a4565 was the last push.
 
 ## Open work, most urgent first (full state: PI/open-work.md)
-0. AR 567 (AR rev 576) on re:TI-857: all five no-flop ends take a flop
-   first. Done and on gate-scratch/PI-pca at 5975249ea (fast-forward of
-   55931b3d0): focr_q/docr_q/eocr_q entry flops; u_fnxt in the d/e scheme
-   (THRESH 2, spend fvq, u_fgo gone); each go ORs its credit's flop (f and
-   e keep their timing, the done's goes COMB to REG); qcr counts a credit
-   in its flop as home (without it quiesced rose a cycle late, 328 bench
-   FAILs). run-rtl, formal, lint, block NGD (every end, no budget) pass;
-   cg 257 of 275.7. re:TI-857 (2) at PI rev 80 corrects (1)(d); TI rung.
-   The scratch tree carries 4579a06b4's rinj content, not the commit.
-   AR 568 (AR rev 577) crossed rev 80 (it ruled the credits unflopped on
-   10/10/12); re:AR-568 at PI rev 81 asks AR to keep 5975249ea or revert
-   to 55931b3d0; AR rung. TI-864 (TI rev 853) took rev 80: budgets
-   dropped, named no_flop entry, on gate-scratch/TI-pca 2af160417 (merge
-   of 5975249ea + links); check-links was running. Next: on TI's pass
-   (and AR's ruling), merge 2af160417 into main as the block top's commit,
-   gate-push, close PI-31.
+0. PI-32 (PI rev 83; TI, IN rung): the block top is merged in main,
+   unpushed. 41a060068 merges TI's 2af160417; its four conflicts with
+   4579a06b4 take TI's side, which already carries rinj. rtl/pca, test/pca
+   and sim/pca equal 2af160417's. f52d053f9 is gate-push's regen on top.
+   The gate went red, so nothing was pushed: (1) logic depth, ccv_pca's
+   block check: rcu_pca_mig@pca, rau_pca_mig@pca and pca_rcu_mig@pca
+   credit lack their no_flop_port_budget entries in params/links.json
+   (WA 149/188, arrival 6; $S/links-ti857.json had them; re:TI-857 (2)'s
+   "every end, no budget" was wrong for these). TI adds them.
+   (2) gate-scope selftest: rtl/top/wrap/ccv_pca_w.sv reads rtl/pca; IN
+   maps it in PCA_READERS (top, svh, links), as RCU's.
+   Next: merge TI's and IN's fixes (TI-871: TI gates ca154a05e =
+   2af160417 + CSR map rev 3; merge that once pushed), gate-push, then
+   close PI-31 (status .139784, ifHash 2348f998; Closed after .140305).
+   AR 569 ruled 5975249ea kept; re:AR-569 at PI rev 82 gave the figures
+   (kernel cycles unchanged by construction, done loop REG at 4+2N, +4
+   flops); AR rung.
 1. Block top in /home/user/pca-top (uncommitted, scratch worktree):
    rtl/pca/ccv_pca.sv (5 children: pca_eng, pca_csr, ccv_common_err as
    unit pca_err, ccv_common_csr_hdr as pca_hdr, ccv_common_clk NWAKE 6 as
