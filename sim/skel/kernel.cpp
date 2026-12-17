@@ -8090,11 +8090,38 @@ private:
       if (n == names[i]) return i;
     return 0;
   }
+  /// PF-63 timed waits (SI-2; AR 559, 560): one ccv_syu_cru_wait a cycle,
+  /// a deadline per warp context, max(count, 1) + 1 cycles after CRU takes
+  /// it; a count of 0 cancels it, never answered. On the deadline CRU
+  /// raises cru_twake_valid/id for one context a cycle, lowest first, and
+  /// clears it. Break cru-twake-never keeps every deadline unanswered.
+  std::array<uint64_t, 32> twake_due_{};   // 0: no deadline
+  const unsigned syu_wait_ = chanId("ccv_syu_cru_wait");
+  void twake() {
+    if (has(syu_wait_, 0)) {
+      const Bits m = take(syu_wait_, 0).payload;
+      const unsigned w = unsigned(get(m, syu_wait_, "warp_id")) & 31u;
+      const uint64_t n = get(m, syu_wait_, "wait_count");
+      twake_due_[w] = n ? now_ + std::max<uint64_t>(n, 1) + 1 : 0;
+      k_.hit(n ? "cru_twait" : "cru_twait_cancel");
+    }
+    unsigned w = 32;
+    if (k_.brk != "cru-twake-never")
+      for (unsigned i = 0; i != 32 && w == 32; ++i)
+        if (twake_due_[i] && now_ >= twake_due_[i]) w = i;
+    fabOut("cru_twake_valid", w != 32 ? 1 : 0);
+    fabOut("cru_twake_id", w != 32 ? w : 0);
+    if (w != 32) {
+      twake_due_[w] = 0;
+      k_.hit("cru_twake");
+    }
+  }
   void work() override {
     launch();
     machineCheck();
     dcuCfg();
     irqTick();
+    twake();
     if (!has(chan_, 0)) return;
     const Bits m = take(chan_, 0).payload;
     Kernel::FaultSeen f;
