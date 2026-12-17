@@ -218,6 +218,11 @@ state and TI's handover list: search it, don't read it whole).
    session or roster line yet). Build fet/dec/lane as one pattern.
    PI-32 (2) answered (IN-91, rev 77; PI rung): wrapper already mapped by
    b49d6c9b3; PI's merge of TI's 2af160417 predates it; merge a1c70b703.
+-0.4 FI-13 (IN-92, rev 78; FI rung, session_01QPk2jy4whnqUopUEDf9P7d, not
+   in roster): miu_rec_rg_80_g0-g3 side by side OOM check-cg. 582863147
+   lists them heavy; gating as 5f17dde17 in in-formal (job
+   ...20261217-180433-4835). On pass: a short row saying pushed (no ring).
+   Measurements: scratchpad/fi13/summary.txt.
 
 0. CCV-L31 (Daniel, 2026-12-12: no wire or reg; declaration and
    assignment separate). 2e7bb0618: the rule, rtl/v95-ratchet.json (924
