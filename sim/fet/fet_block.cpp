@@ -10,9 +10,14 @@
 //     group, length, kind and decode-queue slots), else the run fails here;
 //   - a redirect's target and taken lanes against the branch's record, as
 //     the stub checks them.
-// Slice 1 (docs/fet-impl.md section 5): one group a slot. The core refuses
-// divergence, diverged and timed waits; this file refuses a kill, and the
-// migration channels are left to the base's "nothing consumes" check.
+// Slices 1 and 2 (docs/fet-impl.md section 5): the core diverges to FET's
+// spec (the registered tree, sticky streams, merges, the fairness override,
+// parked waits and SYU's releases on ccv_syu_fet_rel). The skeleton names
+// each uop by ccv-sim's record order, so a divergent kernel whose spec
+// order departs from ccv-sim's fails here at the first departure, naming
+// it (FI-15: per-lane identity is TI's to give). This file refuses a kill,
+// and the migration channels are left to the base's "nothing consumes"
+// check.
 //
 // Wrong-path fetch cannot run in the skeleton yet (FI-7): the stubs behind
 // FET decode from oracle records. Until TI's wrong-path identity class lands
@@ -134,10 +139,11 @@ private:
                                                : i.kind == want;
     if (r.pc != i.pc || r.mask != i.group || r.size != bytes || !kind_ok || r.uops() != i.slots)
       k_.fail("fet model: warp %u fetched %llx for lanes %08x (%u bytes, %s, %u slots); ccv-sim's "
-              "seq %llu is %s at %llx for %08x (%u bytes, %s, %u slots)",
+              "seq %llu is %s at %llx for %08x (%u bytes, %s, %u slots)%s",
               i.warp, (unsigned long long)i.pc, i.group, bytes, F::kindName(i.kind), i.slots,
               (unsigned long long)r.seq, r.op.c_str(), (unsigned long long)r.pc, r.mask, r.size,
-              r.kind.c_str(), unsigned(r.uops()));
+              r.kind.c_str(), unsigned(r.uops()),
+              r.mask != i.group || r.pc != i.pc ? " (FI-15: FET's pick order is not ccv-sim's)" : "");
     return instrUid(warpSeq(w.orc, r.seq));
   }
 
@@ -193,6 +199,12 @@ private:
         if (t != s) k_.fail("fet model: a credit return names tier-1 slot %u on slot %u", t, s);
         in.credits.push_back({t, unsigned(get(m, c.ooe_cred, "credit_count")),
                               get(m, c.ooe_cred, "released") != 0});
+      }
+    for (unsigned s = 0; s != kChans[c.syu_fet].rate; ++s)
+      while (has(c.syu_fet, s)) {
+        const Bits m = take(c.syu_fet, s).payload;
+        in.releases.push_back({unsigned(get(m, c.syu_fet, "warp_id")),
+                               uint32_t(get(m, c.syu_fet, "lane_mask"))});
       }
     if (has(c.ooe_free, 0)) in.ckpt_free = get(take(c.ooe_free, 0).payload, c.ooe_free, "free_mask");
     if (has(c.miu_fet, 0)) in.itlb_refill = get(take(c.miu_fet, 0).payload, c.miu_fet, "itlb_refill");

@@ -15,6 +15,7 @@
 //===----------------------------------------------------------------------===//
 #include "fet_core.h"
 
+#include <algorithm>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -35,6 +36,12 @@ constexpr uint64_t kLaunchIcHit = 6;     // F12: launch to first fetch, I-cache 
 constexpr uint64_t kJumpBubble = 1;      // F1, F14 (4): D at d, the target's D at d+2
 constexpr uint64_t kLbMissExtra = 2;     // F2: a line-buffer miss that hits the I-cache
 constexpr uint64_t kFillToUse = 2;       // F2: fill lands at t, D at t+2
+constexpr uint64_t kSwitchEmpty = 2;     // F14 (4): a min-PC switch, D at d then d+3
+constexpr uint64_t kFairEmpty = 1;       // F14 (4): the override's switch, P overlapped
+constexpr uint64_t kMergeBubble = 1;     // FI-6 (3): D at d, the merge PC's at d+2
+constexpr uint64_t kReleaseToP = 2;      // F14 (5): a release at t, P at t+2
+constexpr uint64_t kPToD = 2;            // F14 (4): P at d+1, its D at d+3 (line-buffer hit)
+constexpr uint64_t kStaleToP = 2;        // FI-16 (b): a stop at d, P at d+2 past the stale tree
 
 // ---- Encodings (ISA v1.9, section 3) ----------------------------------------
 struct Asm {
@@ -70,6 +77,7 @@ struct Asm {
   uint64_t exit() { return k16(54); }
   uint64_t ret(unsigned rs = 14) { return k16(53, rs << 4); }
   uint64_t barWait(unsigned id = 0) { return k16(52, id); }
+  uint64_t nanowait() { return put((5u << 6) | (0xAu << 2), 4); }
   void padTo(uint64_t to) {
     while (pc() < to && pc() % 4) k16(0);
     while (pc() < to) alu(0x55);
@@ -87,6 +95,7 @@ struct Harness {
   static constexpr uint64_t kPpnOff = 0x40;   // PA page = VA page + this
   unsigned walk_lat = 12, fill_lat = 20, credit_lat = 1;   // an OOE that drains at once
   bool auto_credits = true;
+  int free_jumps = -1;   // >= 0: the toy OOE frees each jump's checkpoint this many cycles after it
   std::multimap<uint64_t, std::function<void(In &)>> sched;
   std::vector<Sent> sent;
   std::vector<std::pair<uint64_t, IfillOut>> ifills;
@@ -129,6 +138,26 @@ struct Harness {
   void credit(uint64_t t, unsigned tier1, unsigned n, bool released = false) {
     at(t, [=](In &in) { in.credits.push_back({tier1, n, released}); });
   }
+  void release(uint64_t t, unsigned warp, uint32_t lanes) {
+    at(t, [=](In &in) { in.releases.push_back({warp, lanes}); });
+  }
+  /// Run until an instruction at pc is sent at or after t0 (or `limit`
+  /// cycles pass); the instruction, or null.
+  const Sent *runUntil(uint64_t pc, uint64_t t0, uint64_t limit = 400) {
+    const uint64_t end = now + limit;
+    while (now < end) {
+      if (const Sent *s = firstAt(pc, t0)) return s;
+      step();
+    }
+    return firstAt(pc, t0);
+  }
+  /// The last D cycle of lanes `g` before cycle t.
+  uint64_t lastD(uint32_t g, uint64_t t) const {
+    uint64_t d = 0;
+    for (const Sent &s : sent)
+      if (s.i.group == g && s.i.d_cycle < t) d = std::max(d, s.i.d_cycle);
+    return d;
+  }
   void step() {
     In in;
     auto r = sched.equal_range(now);
@@ -139,6 +168,14 @@ struct Harness {
     for (const InstrOut &i : out.instrs) {
       sent.push_back({now, i});
       if (auto_credits) credit(now + credit_lat, i.tier1, i.slots);
+      if (free_jumps >= 0 && i.kind == Kind::Jump) {
+        // A redirect may have freed it first (a wrong-path jump): no free then.
+        const unsigned t1 = i.tier1, ck = i.ckpt;
+        at(now + unsigned(free_jumps), [this, t1, ck](In &in) {
+          if (core.ckptLive(t1) >> ck & 1u)
+            in.ckpt_free = in.ckpt_free.value_or(0) | uint64_t(1) << (t1 * cfg.ckpts + ck);
+        });
+      }
     }
     if (out.ifill) {
       ifills.push_back({now, *out.ifill});
@@ -693,6 +730,244 @@ void tPairRule(Ctx &c) {
   c.expect(h.bins["pair"] > 0, "never two in a cycle");
 }
 
+
+// ---- Slice 2: divergence ------------------------------------------------------
+
+/// Launch lanes 0 and 1 at a.base, whose second instruction is a guarded
+/// branch to `taken_to`; redirect it with lane 1 taken. Returns the redirect's
+/// cycle, or 0 when the branch never left.
+uint64_t splitAt(Ctx &c, Harness &h, const Asm &a, uint64_t br, uint64_t taken_to) {
+  const int fj = h.free_jumps;
+  h.free_jumps = -1;
+  const uint64_t t0 = warm(h, a.base, a.pc());
+  h.free_jumps = fj;
+  h.sent.clear();
+  h.launch(t0, 1, 2, a.base, 0x3u);
+  const Sent *sb = h.runUntil(br, t0);
+  c.expect(sb && sb->i.kind == Kind::Branch && sb->i.group == 0x3u, "the splitting branch was not fetched");
+  if (!c.ok) return 0;
+  const uint64_t t = h.now;
+  h.redirect(t, 1, 2, sb->i.ckpt, taken_to, 1, 0x2u);
+  return t;
+}
+
+/// A redirect splits the group: the pick at t+1 is the lower of target and
+/// fall-through (F6). The fall-through's lane jumps above the other: the
+/// registered tree names lane 1, D issues once more, and lane 1's group is
+/// at D three cycles on, two empty (F1, F14 (4)).
+void tSwitch(Ctx &c) {
+  Harness h(c.cfg());
+  h.free_jumps = 4;
+  Asm a(0x130000);
+  a.alu(1);
+  const uint64_t br = a.braPred(0x130010);
+  a.alu(10);                         // 0x08: lane 0's path
+  const uint64_t jx = a.bra(0x130020);
+  const uint64_t T = a.alu(20);      // 0x10: lane 1's path
+  a.alu(21);
+  a.exit();
+  a.padTo(0x130020);
+  const uint64_t X = a.alu(30);      // lane 0, past lane 1
+  a.alu(31);
+  a.alu(32);
+  a.exit();
+  h.load(a);
+  const uint64_t t = splitAt(c, h, a, br, T);
+  if (!t) return;
+  h.run(80);
+  c.clean(h);
+  const Sent *f = nullptr;
+  for (const Sent &s : h.sent)
+    if (s.i.d_cycle > t && !f) f = &s;
+  c.expect(f && f->i.pc == br + 4 && f->i.group == 0x1u,
+           "the redirect pick issued %llx for %08x first, not the fall-through (the lower) for lane 0",
+           (unsigned long long)(f ? f->i.pc : 0), f ? f->i.group : 0);
+  const Sent *sx = h.firstAt(X, t + 2), *st = h.firstAt(T, t + 2), *sj = h.firstAt(jx, t + 2);
+  c.expect(sx && st && sj && sx->i.group == 0x1u && st->i.group == 0x2u, "the groups did not split");
+  if (!c.ok) return;
+  c.expect(sx->i.d_cycle == sj->i.d_cycle + 1 + kJumpBubble, "X at D %llu after the jump at %llu",
+           (unsigned long long)sx->i.d_cycle, (unsigned long long)sj->i.d_cycle);
+  const uint64_t d = h.lastD(0x1u, st->i.d_cycle);
+  c.expect(st->i.d_cycle == d + 1 + kSwitchEmpty,
+           "lane 0's group last at D %llu, lane 1's at %llu: expected %llu empty cycles",
+           (unsigned long long)d, (unsigned long long)st->i.d_cycle, (unsigned long long)kSwitchEmpty);
+  c.expect(h.bins["switch"] >= 1, "no switch binned");
+  c.expect(h.sent.back().i.final_exit, "the warp did not finish");
+}
+
+/// The fall-through runs into the other lane's PC: D ends before it, U
+/// widens the group, D issues it for both lanes at d+2 (FI-6 (3)).
+void tMerge(Ctx &c) {
+  Harness h(c.cfg());
+  Asm a(0x140000);
+  a.alu(1);
+  const uint64_t br = a.braPred(0x140010);
+  a.alu(10);
+  const uint64_t last = a.alu(11);
+  const uint64_t T = a.alu(20);      // 0x10: the merge PC
+  a.alu(21);
+  a.exit();
+  h.load(a);
+  const uint64_t t = splitAt(c, h, a, br, T);
+  if (!t) return;
+  h.run(60);
+  c.clean(h);
+  const Sent *sl = h.firstAt(last, t + 2), *st = h.firstAt(T, t + 2);
+  c.expect(sl && st, "the paths were not fetched");
+  if (!c.ok) return;
+  c.expect(sl->i.group == 0x1u && st->i.group == 0x3u, "merged group %08x at the merge PC", st->i.group);
+  c.expect(st->i.d_cycle == sl->i.d_cycle + 1 + kMergeBubble, "the merge PC at D %llu, the last before at %llu",
+           (unsigned long long)st->i.d_cycle, (unsigned long long)sl->i.d_cycle);
+  unsigned n = 0;
+  for (const Sent &s : h.sent) n += s.i.pc == T && s.at > t + 1;
+  c.expect(n == 1, "the merge PC issued %u times", n);
+  c.expect(h.bins["merge"] == 1, "%llu merges", (unsigned long long)h.bins["merge"]);
+}
+
+/// Lane 0 spins below lane 1. The override hands lane 1's group a pick
+/// after the count (ccv-sim's N - 1, or F1's N), P overlapping the last D
+/// (one empty cycle, F14 (4)); F13's bound holds throughout.
+void tFair(Ctx &c) {
+  Harness h(c.cfg());
+  h.free_jumps = 3;
+  Asm a(0x150000);
+  a.alu(1);
+  const uint64_t br = a.braPred(0x150040);
+  const uint64_t L = a.alu(10);      // lane 0 spins here
+  a.bra(L);
+  a.padTo(0x150040);
+  const uint64_t H = a.alu(50);      // lane 1
+  a.alu(51);
+  a.exit();
+  h.load(a);
+  const uint64_t t = splitAt(c, h, a, br, H);
+  if (!t) return;
+  h.run(h.cfg.lanes * h.cfg.fair_n + 200);
+  c.clean(h);
+  const Sent *sh = h.firstAt(H, t + 2);
+  c.expect(sh && sh->i.group == 0x2u, "lane 1 never issued past the spin");
+  if (!c.ok) return;
+  unsigned picks = 0;
+  for (const Sent &s : h.sent) picks += s.i.d_cycle > t && s.i.d_cycle < sh->i.d_cycle && s.i.group == 0x1u;
+  // The checkpoint's pointer is past lane 1, so r wraps to lane 0: its
+  // first pick holds r and restarts the count; then the count's picks.
+  const unsigned want = 1 + (h.cfg.fair_ccv_sim ? h.cfg.fair_n - 1 : h.cfg.fair_n);
+  c.expect(picks == want, "%u of lane 0's picks before lane 1's, expected %u", picks, want);
+  const uint64_t d = h.lastD(0x1u, sh->i.d_cycle);
+  c.expect(sh->i.d_cycle == d + 1 + kFairEmpty, "lane 0 last at D %llu, lane 1 at %llu",
+           (unsigned long long)d, (unsigned long long)sh->i.d_cycle);
+  c.expect(h.bins["fair_switch"] >= 1, "no override binned");
+}
+
+/// A ret stops its group until its redirect (F5); the other group issues
+/// meanwhile, P waiting a cycle past the stale tree (FI-16 (b)). The
+/// redirect restores the checkpoint: lane 0 at the return address.
+void tRetStop(Ctx &c) {
+  Harness h(c.cfg());
+  Asm a(0x160000);
+  a.alu(1);
+  const uint64_t br = a.braPred(0x160020);
+  a.alu(10);
+  const uint64_t rt = a.ret();
+  a.alu(11);                         // past the ret: never for lane 0
+  a.exit();
+  a.padTo(0x160020);
+  const uint64_t B = a.alu(20);      // lane 1
+  for (unsigned k = 0; k != 6; ++k) a.alu(21 + k);
+  a.exit();
+  a.padTo(0x160060);
+  const uint64_t C = a.alu(70);      // the return address
+  a.exit();
+  h.load(a);
+  const uint64_t t = splitAt(c, h, a, br, B);
+  if (!t) return;
+  const Sent *sr = h.runUntil(rt, t + 2);
+  c.expect(sr && sr->i.kind == Kind::Ret && sr->i.group == 0x1u, "lane 0's ret was not fetched");
+  if (!c.ok) return;
+  const Sent *sb = h.runUntil(B, t + 2);
+  c.expect(sb && sb->i.group == 0x2u, "lane 1 did not issue behind the ret");
+  if (!c.ok) return;
+  c.expect(sb->i.d_cycle == sr->i.d_cycle + kStaleToP + kPToD, "the ret at D %llu, lane 1 at %llu",
+           (unsigned long long)sr->i.d_cycle, (unsigned long long)sb->i.d_cycle);
+  const uint64_t tr = h.now + 2;
+  h.redirect(tr, 1, 2, sr->i.ckpt, C, 2, 0x1u);
+  h.run(80);
+  c.clean(h);
+  for (const Sent &s : h.sent)
+    if (s.at > sr->at && s.at <= tr + 1 && (s.i.group & 0x1u))
+      c.expect(false, "lane 0 issued %llx before its ret's redirect", (unsigned long long)s.i.pc);
+  const Sent *sc = h.firstAt(C, tr + 2);
+  c.expect(sc && sc->i.group == 0x1u, "lane 0 did not resume at the return address");
+  c.expect(h.sent.back().i.final_exit, "the warp did not finish");
+}
+
+/// A diverged barrier wait parks its group (F8), unmarked; a SYU release
+/// clears it in the current state and the live checkpoints, so a later
+/// redirect does not park it again; a stray release is dropped.
+void tBarPark(Ctx &c) {
+  Harness h(c.cfg());
+  Asm a(0x170000);
+  a.alu(1);
+  const uint64_t br = a.braPred(0x170020);
+  const uint64_t w = a.barWait();    // lane 0
+  const uint64_t after = a.alu(10);
+  a.exit();
+  a.padTo(0x170020);
+  a.alu(20);                         // lane 1
+  const uint64_t br2 = a.braPred(0x170040);
+  for (unsigned k = 0; k != 4; ++k) a.alu(21 + k);
+  a.exit();
+  a.padTo(0x170040);
+  const uint64_t Z = a.alu(40);
+  a.exit();
+  h.load(a);
+  const uint64_t t = splitAt(c, h, a, br, 0x170020);
+  if (!t) return;
+  const Sent *sw = h.runUntil(w, t + 2);
+  c.expect(sw && sw->i.group == 0x1u && !sw->i.all_waiting, "the diverged wait is %s",
+           sw ? "marked" : "not fetched");
+  const Sent *sb = h.runUntil(br2, t + 2);
+  c.expect(sb && sb->i.group == 0x2u, "lane 1's branch was not fetched");
+  if (!c.ok) return;
+  c.expect(!h.firstAt(after, t + 2), "lane 0 ran past its parked wait");
+  const uint64_t tr = h.now;
+  h.release(tr, 1, 0x2u);            // stray: lane 1 is not waiting
+  h.release(tr + 1, 1, 0x1u);
+  h.redirect(tr + 3, 1, 2, sb->i.ckpt, Z, 2, 0x2u);
+  h.run(80);
+  c.clean(h);
+  c.expect(h.bins["release_stray"] == 1, "the stray release was not dropped");
+  const Sent *sa = h.firstAt(after, tr + 2);
+  c.expect(sa && sa->i.group == 0x1u, "lane 0 never ran after its release and the redirect");
+  c.expect(h.sent.back().i.final_exit, "the warp did not finish");
+}
+
+/// A timed wait always parks, with the idle mark when every live lane is
+/// waiting (F8); its release at t is P's at t+2 (F14 (5)).
+void tTimedWait(Ctx &c) {
+  Harness h(c.cfg());
+  Asm a(0x180000);
+  a.alu(1);
+  const uint64_t w = a.nanowait();
+  const uint64_t after = a.alu(2);
+  a.exit();
+  h.load(a);
+  const uint64_t t0 = warm(h, a.base, a.pc());
+  h.sent.clear();
+  h.launch(t0, 1, 2, a.base, 0x3u);
+  const Sent *sw = h.runUntil(w, t0);
+  c.expect(sw && sw->i.all_waiting, "the timed wait is %s", sw ? "not marked idle" : "not fetched");
+  h.run(30);
+  c.expect(!h.firstAt(after, t0), "the warp ran past its timed wait");
+  const uint64_t tr = h.now;
+  h.release(tr, 1, 0x3u);
+  h.run(30);
+  c.clean(h);
+  const Sent *sa = h.firstAt(after, tr + 2);
+  c.expect(sa && sa->i.d_cycle == tr + kReleaseToP + kPToD, "released at %llu, the next at D %llu",
+           (unsigned long long)tr, (unsigned long long)(sa ? sa->i.d_cycle : 0));
+}
+
 struct Test { const char *name; void (*fn)(Ctx &); };
 const Test kTests[] = {
     {"predecode", tPredecode},       {"cold_launch", tColdLaunch}, {"launch_warm", tLaunchWarm},
@@ -701,12 +976,17 @@ const Test kTests[] = {
     {"age_matrix", tAgeMatrix},      {"hold_at_branch", tHoldAtBranch}, {"row_hold", tRowHold},
     {"stale_gen", tStaleGen},        {"shared_fill", tSharedFill}, {"one_walk", tOneWalk},
     {"held_ahead", tHeldAhead},      {"pair_rule", tPairRule},
+    {"switch", tSwitch},             {"merge", tMerge},            {"fair", tFair},
+    {"ret_stop", tRetStop},          {"bar_park", tBarPark},       {"timed_wait", tTimedWait},
 };
 
 /// The negative controls (Cfg::brk), each with the test that must catch it.
 const char *const kControls[] = {
     "predecode-len", "redirect-early", "jump-free", "lb-miss-free", "credit-over",
     "ckpt-over",     "stale-gen-load", "fill-dup", "half-early",   "epoch-early",   "hold-skip",     "wp-row-skip",
+    // Slice 2.
+    "switch-early",  "merge-free",     "fair-late", "fair-off",     "ret-nostop",    "stale-pick",
+    "release-ckpt-skip", "timed-nomark", "release-early", "redirect-target",
 };
 
 bool runAll(const std::string &brk, bool quiet, std::string *caught) {

@@ -5,15 +5,19 @@
 // FET's receivers and says only what leaves its senders, a cycle at a time.
 // fet_block.cpp unpacks the skeleton's channels into In and packs Out.
 //
-// Slice 1 (fet-impl.md section 5): one group a slot. The stream (P, A, A1 to
-// A3, D, U), the byte queue, the line buffer with a valid bit per half
-// (F15 (8)), the I-cache and its one 1RW port (F2), the ITLB (F3), fills
-// with the generation bit, the issue gate and the decode-queue counters
-// (F14 (2)), checkpoints with the age matrix (F14 (7)), jumps (F15 (5): a
-// checkpoint, pred_taken 1), redirects and epochs (F6, F14 (3)), launch.
-// Divergence (min-PC tree, switches, merges, fairness override), migration,
-// kill, waits' parking, faults and invalidate are slices 2 and 3: a message
-// that needs them is refused with a note, never guessed.
+// Slice 1 (fet-impl.md section 5): the stream (P, A, A1 to A3, D, U), the
+// byte queue, the line buffer with a valid bit per half (F15 (8)), the
+// I-cache and its one 1RW port (F2), the ITLB (F3), fills with the
+// generation bit, the issue gate and the decode-queue counters (F14 (2)),
+// checkpoints with the age matrix (F14 (7)), jumps (F15 (5): a checkpoint,
+// pred_taken 1), redirects and epochs (F6, F14 (3)), launch.
+// Slice 2: divergence. Per-lane PCs, the min-PC tree registered a cycle
+// late (F14 (5)), sticky streams and switches (F1, F14 (4)), merges
+// (FI-6 (3)), the fairness override and its bound assertion (F1, F13),
+// checkpoints of the full F4 state, the redirect pick (F6, F14 (6)), ret
+// stops (F5), diverged and timed waits parked until SYU's answer (F8).
+// Migration, kill, faults and invalidate are slice 3: a message that needs
+// them is refused with a note, never guessed.
 //
 // Time: step(now) is one cycle. A message in In landed at now ("t" in the
 // spec); an instruction in Out leaves at the end of now (the end of U).
@@ -58,6 +62,10 @@ struct Cfg {
   unsigned page_shift = 16;      ///< CCV_L_PAGE_SHIFT
   unsigned fill_ids = 4;         ///< 2^CCV_P_W_REQ_FET_MLC
   unsigned warps = 32;           ///< warp contexts (epochs are per warp_id)
+  /// The fairness count (FI-15, FA to rule): true, ccv-sim's (pick(): the
+  /// N-th pick without lane r is r's group, after N - 1 others); false,
+  /// F1's (the pick after the counter reaches N, after N others).
+  bool fair_ccv_sim = true;
   // Knobs (fet-impl.md section 4): model only, out of reported runs.
   bool perfect = false;          ///< CCV_FET_PERFECT: no I-cache or ITLB miss, no port loss
   unsigned banks = 1;            ///< CCV_FET_ICACHE_BANKS (1 or 2)
@@ -90,6 +98,7 @@ struct RedirectIn {
 };
 struct CreditIn { unsigned tier1 = 0, count = 0; bool released = false; };
 struct FillIn { unsigned req_id = 0; std::vector<uint8_t> data; };
+struct ReleaseIn { unsigned warp = 0; uint32_t lanes = 0; };   ///< ccv_syu_fet_rel
 struct In {
   std::optional<LaunchIn> launch;
   std::optional<RedirectIn> redirect;
@@ -97,6 +106,7 @@ struct In {
   std::vector<CreditIn> credits;
   std::optional<FillIn> fill;
   std::optional<uint64_t> itlb_refill;   ///< the walked entry: PPN in its low bits
+  std::vector<ReleaseIn> releases;       ///< SYU's answers to parked waits (F8)
   /// Link credits of ccv_fet_dec_instr, per channel slot (tier1 x per_warp
   /// + i), as the sender holds them after this cycle's sends. Empty: all.
   std::vector<bool> link_free;
@@ -163,8 +173,14 @@ private:
   struct Ckpt {
     bool live = false;
     std::array<uint64_t, kMaxLanes> pc{};
-    uint32_t live_mask = 0, waiting = 0, stopped = 0;
+    uint32_t live_mask = 0, stopped = 0, longw = 0, timed = 0;
+    /// F4: kept apart from the rest, since a SYU release clears it in every
+    /// live checkpoint at once.
+    uint32_t waiting = 0;
     unsigned ptr = 0, cnt = 0;
+    bool held = false;       ///< held-ahead (F4, AR 539 (4))
+    unsigned ahead = 0;      ///< model-local: slots past the held wait, the branch's own included
+    std::array<uint32_t, kMaxLanes> since{};   ///< the fairness assertion's counts (check only)
     uint32_t group = 0;      ///< the branch's group
     uint64_t br_pc = 0, br_next = 0;
     Kind kind = Kind::None;
@@ -177,10 +193,24 @@ private:
     bool active = false;
     unsigned warp = 0;
     bool gen = false;                  ///< flips at every launch or restore
-    // The warp's divergence state (one group in slice 1, held per lane).
+    // The warp's divergence state, per lane (F4).
     std::array<uint64_t, kMaxLanes> pc{};
     uint32_t live = 0, waiting = 0, stopped = 0;
+    uint32_t longw = 0;                ///< a parked wait was 4 bytes (the rewind's length)
+    uint32_t timed = 0;                ///< parked on a timed wait (F8)
     unsigned ptr = 0, cnt = 0;
+    // The min-PC tree (F14 (5)): combinational over this cycle's flops and
+    // registered at its end, so D and P read last cycle's.
+    int tree_lane = -1;                ///< the lowest-PC eligible lane (lowest index on a tie)
+    uint64_t tree_merge = UINT64_MAX;  ///< the merge PC: the lowest over eligible lanes outside the group
+    bool pick_all = false;             ///< a launch: every lane at start_pc, no tree (F12)
+    bool merge_wait = false;           ///< D ended at the merge PC: U widens the group (FI-6 (3))
+    bool merge_bubble = false;         ///< the widening cycle: D issues nothing
+    uint64_t merge_pc = 0;
+    uint64_t stream_len = 0;           ///< instructions since the stream started
+    /// The fairness bound (F13, check only): picks of the warp since each
+    /// eligible lane's group last issued.
+    std::array<uint32_t, kMaxLanes> since{};
     unsigned asid = 0;
     uint64_t code_bounds = 0;
     // The stream.
@@ -253,8 +283,18 @@ private:
 
   void launch(const LaunchIn &l);
   void applyRedirect(unsigned s);
-  void startStream(Slot &x, uint64_t p_cycle, Stall cause);
   bool pickGroup(Slot &x);
+  void startAt(Slot &x, uint64_t pc, uint32_t group);
+  uint32_t eligible(const Slot &x) const { return x.live & ~x.waiting & ~x.stopped; }
+  unsigned laneR(const Slot &x) const;     ///< F1's lane r
+  unsigned fairAt() const;                 ///< the count at which the next pick is r's
+  bool fairNow(const Slot &x) const;       ///< the fairness counter is at its limit
+  bool fairDue(const Slot &x) const;       ///< ... and r is outside the stream's group
+  struct Tree { int lane = -1; uint64_t merge = UINT64_MAX; };
+  Tree tree(const Slot &x) const;          ///< the tree over this cycle's flops
+  void endStream(Slot &x);
+  void countPick(Slot &x);                 ///< F1's counter and pointer, and F13's bound, for one issue
+  void release(const ReleaseIn &r);
   bool branchLive(const Slot &x) const;   ///< a live unresolved guarded branch
   void decode(unsigned s, Out &out);
   void access(unsigned s, size_t occ);

@@ -1,10 +1,13 @@
-//===-- fet_core.cpp - FET's cycle model, slice 1 -------------------------===//
+//===-- fet_core.cpp - FET's cycle model, slices 1 and 2 ------------------===//
 //
 // One step is one cycle, in this order, each stage reading the flops of the
 // cycle before (deferred writes land at the end of the step):
 //   U      sends what D issued last cycle (ccv_fet_dec_instr leaves from U's
 //          flops at its end), and the ifill and walk requests flopped last
 //          cycle.
+//   merge  U widens a group whose D stopped at the merge PC last cycle.
+//   tree   the min-PC tree over this cycle's flops, registered at its end
+//          (F14 (5)): P and D read last cycle's.
 //   fill   a fill in its receiver flop: half 0 and the tags at t+1 (the
 //          requesting slots load their line buffer and queue then), half 1
 //          at t+2 (F2, F14 (8)).
@@ -16,7 +19,8 @@
 //   D      up to two instructions from the queue head, through the gate.
 //   A      a chunk from the line buffer, or a line-buffer miss to A1.
 //   A1     one grant of the I-cache port: tags and ITLB.
-//   end    the epoch, credit and checkpoint-free flops take what landed.
+//   end    the epoch, credit, checkpoint-free and release flops take what
+//          landed; the tree registers.
 //===----------------------------------------------------------------------===//
 #include "fet_core.h"
 
@@ -89,6 +93,33 @@ void Core::step(uint64_t now, const In &in, Out &out) {
 
   fillWrite();
 
+  // U at d+1 of a merge (FI-6 (3)): the group widens to the eligible lanes
+  // at the merge PC; D issues its instruction at d+2.
+  for (Slot &x : slot_) {
+    if (!x.active || !x.merge_wait) continue;
+    x.merge_wait = false;
+    if (!x.stream) continue;
+    const uint32_t el = eligible(x);
+    uint32_t add = 0;
+    for (unsigned l = 0; l != cfg_.lanes; ++l)
+      if ((el >> l & 1u) && !(x.group >> l & 1u) && x.pc[l] == x.merge_pc) add |= 1u << l;
+    if (!add) { bin("merge_none"); continue; }   // the lanes left meanwhile: no bubble
+    x.group |= add;
+    x.merge_bubble = true;
+    if (brk("merge-free")) {   // the control: D issues the merge PC now, the register ignored
+      x.merge_bubble = false;
+      x.tree_merge = UINT64_MAX;
+    }
+    bin("merge");
+    bin("merge_lanes", unsigned(__builtin_popcount(add)));
+  }
+  // brk release-early: a release seen by this cycle's tree, a cycle early.
+  if (brk("release-early"))
+    for (const ReleaseIn &r : in.releases) release(r);
+  // The tree over this cycle's flops, registered at the end of the cycle.
+  std::vector<Tree> trees(cfg_.slots);
+  for (unsigned s = 0; s != cfg_.slots; ++s) trees[s] = tree(slot_[s]);
+
   // What landed now (F13's same-cycle order: redirect before launch).
   if (in.redirect) {
     const RedirectIn &r = *in.redirect;
@@ -136,7 +167,12 @@ void Core::step(uint64_t now, const In &in, Out &out) {
     if (x.credits > cfg_.decq_max)
       fail("fet: tier-1 slot %u's credits return to %d, over its share %d", c.tier1, x.credits,
            cfg_.decq_max);
-    if (c.released) x.held = false;
+    if (c.released) {
+      // The held wait released: held-ahead clears, in the live checkpoints
+      // too (FI-16 (d)), so no redirect restores a hold already let go.
+      x.held = false;
+      for (unsigned k = 0; k != cfg_.ckpts; ++k) x.ck[k].held = false;
+    }
   }
   pending_link_ = in.link_free;
   free_in_ = in.ckpt_free.value_or(0);
@@ -184,6 +220,49 @@ void Core::step(uint64_t now, const In &in, Out &out) {
     freeCkpt(x, c);
     bin("ckpt_free");
   }
+  // SYU's releases, flopped at the end of t: the tree reads them at t+1 and
+  // P can pick their lanes at t+2 (F14 (5)).
+  if (!brk("release-early"))
+    for (const ReleaseIn &r : in.releases) release(r);
+  for (unsigned s = 0; s != cfg_.slots; ++s) {
+    slot_[s].tree_lane = trees[s].lane;
+    slot_[s].tree_merge = trees[s].merge;
+  }
+}
+
+Core::Tree Core::tree(const Slot &x) const {
+  Tree t;
+  if (!x.active) return t;
+  const uint32_t el = eligible(x);
+  uint64_t lo = UINT64_MAX;
+  for (unsigned l = 0; l != cfg_.lanes; ++l) {
+    if (!(el >> l & 1u)) continue;
+    if (x.pc[l] < lo) { lo = x.pc[l]; t.lane = int(l); }
+    if (x.stream && !(x.group >> l & 1u)) t.merge = std::min(t.merge, x.pc[l]);
+  }
+  return t;
+}
+
+void Core::release(const ReleaseIn &r) {
+  int s = -1;
+  for (unsigned k = 0; k != cfg_.slots; ++k)
+    if (slot_[k].active && slot_[k].warp == r.warp) s = int(k);
+  if (s < 0) {
+    fail("fet: a SYU release for warp %u, which holds no tier-1 slot: migration is slice 3", r.warp);
+    return;
+  }
+  Slot &x = slot_[unsigned(s)];
+  // A release for lanes not waiting is dropped (F8).
+  if (r.lanes & ~x.waiting) bin("release_stray");
+  const uint32_t m = r.lanes & x.waiting;
+  if (!m) return;
+  x.waiting &= ~m;
+  x.timed &= ~m;
+  // Every live checkpoint too, so no later redirect parks them again.
+  if (!brk("release-ckpt-skip"))
+    for (unsigned c = 0; c != cfg_.ckpts; ++c)
+      if (x.ck[c].live) { x.ck[c].waiting &= ~m; x.ck[c].timed &= ~m; }
+  bin("release");
 }
 
 // ---- Launch and redirect ------------------------------------------------------
@@ -209,6 +288,7 @@ void Core::launch(const LaunchIn &l) {
   x.credits = cfg_.decq_max;   // F8: reset at launch
   // Every lane is at start_pc, so P needs no tree: it runs at t+1 (F12).
   x.pick_at = now_ + 1;
+  x.pick_all = true;
   x.start_cause = Stall::Redirect;   // counted with the redirect's bubble
   bin("launch");
 }
@@ -225,55 +305,91 @@ void Core::applyRedirect(unsigned s) {
   if (r.taken & ~c.group)
     fail("fet: warp %u's redirect takes lanes %08x outside its branch's group %08x", r.warp,
          r.taken, c.group);
-  // The checkpoint restores the PCs, the live mask, the waiting and stopped
-  // bits and the fairness state (TI-27); the branch's lanes split by taken.
+  // The checkpoint restores the full F4 state as of the branch: lane PCs,
+  // live, waiting (as releases since have cleared it), timed, long,
+  // stopped, the fairness state, held-ahead (TI-27). The branch's group
+  // splits by taken; every other lane keeps its checkpointed PC.
   x.pc = c.pc;
   x.live = c.live_mask;
   x.waiting = c.waiting;
+  x.timed = c.timed;
+  x.longw = c.longw;
   x.stopped = c.stopped;
   x.ptr = c.ptr;
   x.cnt = c.cnt;
+  x.since = c.since;
+  x.held = c.held;
+  x.ahead = c.ahead;
+  const uint64_t fall = r.stay ? c.br_pc : c.br_next;
   for (unsigned l = 0; l != cfg_.lanes; ++l)
-    if (c.group >> l & 1u) x.pc[l] = r.taken >> l & 1u ? r.target : r.stay ? c.br_pc : c.br_next;
+    if (c.group >> l & 1u) x.pc[l] = r.taken >> l & 1u ? r.target : fall;
   bin("br_resolve_cycles", now_ - c.taken_at);
   bin(c.kind == Kind::Ret ? "redirect_ret" : c.kind == Kind::Jump ? "redirect_jump" : "redirect_branch");
   // A redirect to c frees c and every checkpoint younger (F14 (7)), written
   // at the end of t+1, which this cycle's D cannot see: it issues nothing.
   const uint8_t y = x.younger[r.ckpt];
+  const uint32_t bgroup = c.group;
   freeCkpt(x, r.ckpt);
   for (unsigned k = 0; k != cfg_.ckpts; ++k)
     if (y >> k & 1u) freeCkpt(x, k);
   // The queue, A and D empty; what U sends now left anyway (F6).
+  if (x.stream) bin("stream_len", x.stream_len);
   discardStream(x);
+  x.merge_wait = x.merge_bubble = false;
+  x.pick_all = false;
   x.hold_ck = -1;
-  x.held = false;
   x.miss = Miss::None;
   x.prio = true;   // the redirected slot's first request: priority (2)
-  // The redirect pick is at t+1, without the tree; P is now and A at t+2.
-  if (brk("redirect-early")) {
-    if (pickGroup(x)) x.a_go = now_;
-  } else if (pickGroup(x)) {
-    x.a_go = now_ + 1;
-  }
   x.start_cause = Stall::Redirect;
+  // The redirect pick at t+1, without the tree (F6): the lower of the target
+  // and the fall-through (or the stay PC), of the sides that have lanes;
+  // the fairness override at its limit beats it (F14 (6)). P is now, A at
+  // t+2.
+  const uint32_t el = eligible(x);
+  const bool has_t = (bgroup & r.taken & el) != 0, has_f = (bgroup & ~r.taken & el) != 0;
+  bool picked = false;
+  if (fairNow(x)) {
+    picked = pickGroup(x);   // P's own rule, the override first
+  } else if (has_t || has_f) {
+    uint64_t pc = has_t && has_f ? std::min(r.target, fall) : has_t ? r.target : fall;
+    if (brk("redirect-target") && has_t) pc = r.target;
+    uint32_t g = 0;
+    for (unsigned l = 0; l != cfg_.lanes; ++l)
+      if ((el >> l & 1u) && x.pc[l] == pc) g |= 1u << l;
+    startAt(x, pc, g);
+    picked = true;
+  }
+  if (!picked) {
+    x.pick_at = now_ + 1;   // nothing to pick now: P re-evaluates from the tree
+  } else {
+    x.a_go = brk("redirect-early") ? now_ : now_ + 1;
+  }
 }
 
-/// Slice 1's pick: the eligible lanes' minimum PC (exact; the stale tree and
-/// the fairness override's switch are slice 2). A pick whose group is not
-/// every eligible lane is divergence, which this slice refuses.
-bool Core::pickGroup(Slot &x) {
-  const uint32_t elig = x.live & ~x.waiting & ~x.stopped;
-  if (!elig) return false;
-  uint64_t pc = UINT64_MAX;
-  for (unsigned l = 0; l != cfg_.lanes; ++l)
-    if (elig >> l & 1u) pc = std::min(pc, x.pc[l]);
-  uint32_t g = 0;
-  for (unsigned l = 0; l != cfg_.lanes; ++l)
-    if ((elig >> l & 1u) && x.pc[l] == pc) g |= 1u << l;
-  if (g != elig) {
-    fail("fet: warp %u diverged (group %08x of eligible %08x): divergence is slice 2", x.warp, g, elig);
-    return false;
-  }
+unsigned Core::laneR(const Slot &x) const {
+  const uint32_t el = eligible(x);
+  unsigned r = x.ptr % cfg_.lanes;
+  for (unsigned k = 0; k != cfg_.lanes && !(el >> r & 1u); ++k) r = (r + 1) % cfg_.lanes;
+  return r;
+}
+
+unsigned Core::fairAt() const {
+  if (!cfg_.fair_n || brk("fair-off")) return UINT32_MAX;
+  // ccv-sim's count until FA rules (FI-15 (2)): the N-th pick without r is
+  // r's, after N - 1 others; F1 as written, after N.
+  return cfg_.fair_ccv_sim ? cfg_.fair_n - 1 : cfg_.fair_n;
+}
+
+bool Core::fairNow(const Slot &x) const {
+  return eligible(x) && x.cnt >= fairAt();
+}
+
+bool Core::fairDue(const Slot &x) const {
+  return fairNow(x) && !(x.group >> laneR(x) & 1u);
+}
+
+void Core::startAt(Slot &x, uint64_t pc, uint32_t g) {
+  if (!g) fail("fet: warp %u's pick at %llx names no lane", x.warp, (unsigned long long)pc);
   x.stream = true;
   x.group = g;
   x.dpc = pc;
@@ -282,7 +398,49 @@ bool Core::pickGroup(Slot &x) {
   x.q.clear();
   x.inflight.clear();
   x.miss = Miss::None;
+  x.stream_len = 0;
+  x.merge_wait = x.merge_bubble = false;
+  bin("stream");
+}
+
+/// P (F1, F14 (5)): lane r's group once the fairness counter is at its
+/// limit; else the group of the lane the registered tree names. A launch
+/// needs no tree: every lane is at start_pc (F12). A tree lane no longer
+/// eligible (a ret's stop or a park since it registered) is stale: P waits
+/// a cycle for the tree to catch up (FI-16 (b)). No eligible lane: P
+/// re-evaluates every cycle.
+bool Core::pickGroup(Slot &x) {
+  const uint32_t el = eligible(x);
+  if (!el) return false;
+  uint64_t pc = UINT64_MAX;
+  uint32_t from = el;
+  if (fairNow(x)) {
+    pc = x.pc[laneR(x)];
+    bin("fair_pick");
+  } else if (x.pick_all) {
+    for (unsigned l = 0; l != cfg_.lanes; ++l)
+      if (el >> l & 1u) pc = std::min(pc, x.pc[l]);
+  } else {
+    const int t = x.tree_lane;
+    if (t < 0) return false;
+    if (!(el >> t & 1u)) {
+      bin("p_stale");
+      if (!brk("stale-pick")) return false;
+      from = x.live;   // the control: the stale lane's group, eligible or not
+    }
+    pc = x.pc[unsigned(t)];
+  }
+  uint32_t g = 0;
+  for (unsigned l = 0; l != cfg_.lanes; ++l)
+    if ((from >> l & 1u) && x.pc[l] == pc) g |= 1u << l;
+  x.pick_all = false;
+  startAt(x, pc, g);
   return true;
+}
+
+void Core::endStream(Slot &x) {
+  bin("stream_len", x.stream_len);
+  discardStream(x);
 }
 
 void Core::discardStream(Slot &x) {
@@ -313,6 +471,30 @@ bool Core::branchLive(const Slot &x) const {
   return false;
 }
 
+/// F1's pick bookkeeping for one issued instruction (a pick): lane r is
+/// the first eligible lane at or after the pointer; a pick holding r
+/// restarts the counter and moves the pointer past r, any other counts one.
+/// F13's bound, checked here: every eligible lane's group issues within
+/// lanes x N of the warp's picks.
+void Core::countPick(Slot &x) {
+  const uint32_t el = eligible(x);
+  if (!el) return;
+  const unsigned r = laneR(x);
+  if (x.group >> r & 1u) {
+    x.cnt = 0;
+    x.ptr = (r + 1) % cfg_.lanes;
+  } else if (x.cnt < cfg_.fair_n) {
+    ++x.cnt;   // saturates at N (CCV_W_FAIR_CNT)
+  }
+  const uint32_t bound = cfg_.lanes * cfg_.fair_n;
+  for (unsigned l = 0; l != cfg_.lanes; ++l) {
+    if (!(el >> l & 1u) || (x.group >> l & 1u)) { x.since[l] = 0; continue; }
+    if (++x.since[l] == bound + 1 && cfg_.fair_n)
+      fail("fet: warp %u's lane %u has gone %u picks without its group issuing (bound %u = lanes x N)",
+           x.warp, l, bound + 1, bound);
+  }
+}
+
 void Core::decode(unsigned s, Out &) {
   Slot &x = slot_[s];
   Stall why = Stall::Idle;
@@ -328,12 +510,26 @@ void Core::decode(unsigned s, Out &) {
     why = x.live ? Stall::NoGroup : Stall::Idle;
     return done();
   }
+  if (x.merge_bubble) {   // U widens the group this cycle (FI-6 (3))
+    x.merge_bubble = false;
+    bin("merge_bubble");
+    why = Stall::Switch;
+    return done();
+  }
   if (x.hold_ck >= 0) {
     bin("hold_branch_cycles");
     why = Stall::BranchHold;
     return done();
   }
+  // The min-PC trigger (F1, F14 (4)), from the registered tree: its lane is
+  // outside the group. D at d still issues; P runs at d+1. It acts in a
+  // cycle D issues (FI-16 (e)), so a stream the override started issues
+  // before the tree takes the warp back.
+  const bool sw = x.tree_lane >= 0 && !(x.group >> unsigned(x.tree_lane) & 1u) && !brk("switch-off");
+  bool ended = false;   // the stream stopped in the loop (ret, exit, a park)
   for (unsigned i = 0; i != cfg_.per_warp; ++i) {
+    // The fairness override at its limit, r outside the group: D stops.
+    if (fairDue(x)) { why = Stall::Switch; break; }
     // The instruction at the head must be in the queue, every byte visible.
     auto vis = [&](size_t n) {
       if (x.q.size() < n) return false;
@@ -344,6 +540,14 @@ void Core::decode(unsigned s, Out &) {
     if (!vis(2)) { why = x.start_cause != Stall::Idle ? x.start_cause : missStall(x); break; }
     const unsigned len = lengthOf(uint16_t(x.q[0].b | x.q[1].b << 8));
     if (!vis(len)) { why = x.start_cause != Stall::Idle ? x.start_cause : missStall(x); break; }
+    // A merge (FI-6 (3)): D ends issue before the instruction at the
+    // registered merge PC; U widens the group at d+1.
+    if (x.dpc == x.tree_merge) {
+      x.merge_wait = true;
+      x.merge_pc = x.dpc;
+      why = Stall::Switch;
+      break;
+    }
     uint64_t w = 0;
     for (unsigned k = 0; k != len; ++k) w |= uint64_t(x.q[k].b) << (8 * k);
     const Pre p = predecode(w, cfg_.brk.c_str());
@@ -383,6 +587,11 @@ void Core::decode(unsigned s, Out &) {
     if (row_held)
       fail("fet: warp %u issues %llx, a row the wrong path may not hold, past an unresolved branch "
            "(interim row mode)", x.warp, (unsigned long long)x.dpc);
+    // F13: a group issues only lanes live, not waiting, not stopped.
+    if (!x.group || (x.group & ~eligible(x)))
+      fail("fet: warp %u issues %llx for lanes %08x, of which %08x are not eligible (live %08x, waiting "
+           "%08x, stopped %08x)", x.warp, (unsigned long long)x.dpc, x.group, x.group & ~eligible(x),
+           x.live, x.waiting, x.stopped);
     // Issue.
     InstrOut o;
     o.chan = chan;
@@ -398,36 +607,33 @@ void Core::decode(unsigned s, Out &) {
     o.d_cycle = now_;
     const uint64_t next = x.dpc + p.bytes;
     uint64_t target = next;
-    // The pick (F1): r is the first live, not-waiting, not-stopped lane at
-    // or after the pointer; a pick holding r restarts the counter.
-    {
-      const uint32_t elig = x.live & ~x.waiting & ~x.stopped;
-      unsigned r = x.ptr;
-      for (unsigned k = 0; k != cfg_.lanes && !(elig >> r & 1u); ++k) r = (r + 1) % cfg_.lanes;
-      if (x.group >> r & 1u) { x.cnt = 0; x.ptr = (r + 1) % cfg_.lanes; }
-      else ++x.cnt;
-    }
+    countPick(x);
+    Ckpt *k = nullptr;
     if (takes) {
-      Ckpt &k = x.ck[unsigned(c)];
-      k = Ckpt();
-      k.live = true;
-      k.pc = x.pc;
-      k.live_mask = x.live;
-      k.waiting = x.waiting;
-      k.stopped = x.stopped;
-      k.ptr = x.ptr;
-      k.cnt = x.cnt;
-      k.group = x.group;
-      k.br_pc = x.dpc;
-      k.br_next = next;
-      k.kind = p.kind;
-      k.taken_at = now_;
+      k = &x.ck[unsigned(c)];
+      *k = Ckpt();
+      k->live = true;
+      k->pc = x.pc;
+      k->live_mask = x.live;
+      k->waiting = x.waiting;
+      k->timed = x.timed;
+      k->longw = x.longw;
+      k->stopped = x.stopped;
+      k->ptr = x.ptr;
+      k->cnt = x.cnt;
+      k->since = x.since;
+      k->group = x.group;
+      k->br_pc = x.dpc;
+      k->br_next = next;
+      k->kind = p.kind;
+      k->taken_at = now_;
       for (unsigned j = 0; j != cfg_.ckpts; ++j)
         if (x.ck[j].live && j != unsigned(c)) x.younger[j] |= uint8_t(1u << c);
       x.younger[c] = 0;
       o.ckpt = unsigned(c);
       bin("ckpt_take");
     }
+    bool park = false;
     switch (p.kind) {
     case Kind::Jump:
       // Predicted taken at D (F5), with its checkpoint and pred_taken 1
@@ -439,7 +645,8 @@ void Core::decode(unsigned s, Out &) {
       break;
     case Kind::Branch: bin("branch"); break;
     case Kind::Ret:
-      x.stopped |= x.group;   // F5: out of the pick until its redirect
+      // F5: out of the pick until its redirect; other groups go on.
+      if (!brk("ret-nostop")) x.stopped |= x.group;
       bin("ret");
       break;
     case Kind::Exit: {
@@ -451,22 +658,28 @@ void Core::decode(unsigned s, Out &) {
     }
     case Kind::BarWait: {
       const bool conv = x.group == x.live && x.waiting == 0;
-      if (!conv) {
-        fail("fet: warp %u's diverged barrier wait at %llx: parking is slice 2", x.warp,
-             (unsigned long long)x.dpc);
+      if (conv) {
+        // Converged: marked, not parked; OOE holds rename behind it, and
+        // FET fetches at most r slots on (TI-46 (b), PF-44).
+        o.all_waiting = true;
+        x.held = true;
+        x.ahead = 0;
+        bin("bar_wait");
         break;
       }
-      // Converged: marked, not parked; OOE holds rename behind it, and FET
-      // fetches at most r slots on (TI-46 (b), PF-44).
-      o.all_waiting = true;
-      x.held = true;
-      x.ahead = 0;
-      bin("bar_wait");
+      // Diverged: the group parks until SYU's release (F8), its PCs past
+      // the wait, the long bit kept for a rewind. Not marked: all_waiting
+      // on a barrier wait means held (FI-16 (a)).
+      park = true;
+      bin("park_bar");
       break;
     }
     case Kind::TimedWait:
-      fail("fet: warp %u's timed wait at %llx: timed waits are slice 2", x.warp,
-           (unsigned long long)x.dpc);
+      // Always parked, with the timed bit; the idle mark when every live
+      // lane is then waiting (F8, FA-14).
+      park = true;
+      x.timed |= x.group;
+      bin("park_timed");
       break;
     case Kind::Chwidth:
       o.all_waiting = x.group == x.live && x.waiting == 0;   // O-81's convergence
@@ -474,18 +687,25 @@ void Core::decode(unsigned s, Out &) {
       break;
     case Kind::None: break;
     }
+    if (park) {
+      x.waiting |= x.group;
+      x.longw = (x.longw & ~x.group) | (len == 4 ? x.group : 0u);
+      if (p.kind == Kind::TimedWait && !brk("timed-nomark")) o.all_waiting = (x.live & ~x.waiting) == 0;
+    }
     // Credits are deducted at D, into the flop (F14 (2)).
     x.credits -= n;
     if (x.credits < 0) bin("credit_borrow");
     if (x.held && p.kind != Kind::BarWait) x.ahead += unsigned(n);
-    // The group's lanes move with the stream (U writes them; nothing reads
-    // them before then in slice 1).
+    // Held-ahead as of the branch, its own slots counted (FI-16 (c)).
+    if (k) { k->held = x.held; k->ahead = x.ahead; }
+    // The group's lanes move with the stream (U writes them).
     for (unsigned l = 0; l != cfg_.lanes; ++l)
       if (x.group >> l & 1u) x.pc[l] = target;
     x.q.erase(x.q.begin(), x.q.begin() + len);
     x.dpc = target;
     x.u.push_back(o);
     ++issued;
+    ++x.stream_len;
     x.start_cause = Stall::Idle;
     if (p.kind == Kind::Jump) {
       // Nothing after a jump issues in its cycle; the bytes after it and A's
@@ -500,19 +720,46 @@ void Core::decode(unsigned s, Out &) {
       x.start_cause = Stall::Jump;
       break;
     }
-    if (p.kind == Kind::Ret || p.kind == Kind::Exit) {
-      // The group stops: P re-evaluates from next cycle.
-      discardStream(x);
+    if (p.kind == Kind::Ret || p.kind == Kind::Exit || park) {
+      // The group stops: P re-evaluates from next cycle, from the tree.
+      endStream(x);
       x.pick_at = now_ + 1;
+      x.start_cause = Stall::Switch;
+      ended = true;
       break;
     }
     // F15 (13)'s interim mode: hold past a guarded branch until its free or
     // redirect (a jump never holds). brk hold-skip: no hold.
     if (p.kind == Kind::Branch && cfg_.hold_at_branch && !brk("hold-skip")) { x.hold_ck = c; break; }
     if (p.kind != Kind::None) break;   // the second only after a none
-    if (x.cnt >= cfg_.fair_n) break;   // the next pick may be r's group
   }
   if (issued == 2) bin("pair");
+  // The start PC after this cycle's issue at the merge PC: D ends here, so
+  // U widens at d+1 and D issues it at d+2 (FI-6 (3)'s one bubble).
+  if (!ended && !x.merge_wait && issued && x.stream && x.dpc == x.tree_merge) {
+    x.merge_wait = true;
+    x.merge_pc = x.dpc;
+  }
+  if (!ended && !x.merge_wait) {
+    if (fairDue(x)) {
+      // The override's switch: P overlaps this, the old stream's last D,
+      // and picks r's group; A at d+1, D at d+2 (F14 (4)).
+      endStream(x);
+      bin("fair_switch");
+      x.start_cause = Stall::Switch;
+      if (brk("fair-late") || !pickGroup(x)) {
+        x.pick_at = now_ + 1;
+      } else {
+        x.a_go = now_ + 1;
+      }
+    } else if (sw && issued) {
+      endStream(x);
+      bin("switch");
+      x.start_cause = Stall::Switch;
+      if (brk("switch-early") && pickGroup(x)) x.a_go = now_ + 1;
+      else x.pick_at = now_ + 1;
+    }
+  }
   done();
 }
 
