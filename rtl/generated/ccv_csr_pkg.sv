@@ -6,9 +6,11 @@
 `ifndef CCV_CSR_PKG_SV
 `define CCV_CSR_PKG_SV
 
+// Every user takes a few of these; the rest are unused by design.
+/* verilator lint_off UNUSEDPARAM */
 package ccv_csr_pkg;
 
-  localparam int CSR_MAP_REVISION = 1;
+  localparam int CSR_MAP_REVISION = 3;
   localparam int CSR_INSTANCES = 45;
   localparam int CSR_WORD_W = 6;   // [7:2], a slot's csr_req address (CCV_L_W_CSR_WORD)
   localparam int CSR_HOST_ADDR_W = 16;   // [15:8] instance, [7:2] word (CCV_L_W_CSR_ADDR)
@@ -167,10 +169,16 @@ package ccv_csr_pkg;
   localparam int CSR_CRU_TICK_LOG2_TICK_LOG2_LSB = 0, CSR_CRU_TICK_LOG2_TICK_LOG2_W = 32;
   localparam logic [5:0] CSR_CRU_IRQ_PENDING = 6'd40;   // 0xA0, w1c
   localparam logic [31:0] CSR_CRU_IRQ_PENDING_RESET = 32'h00000000;
-  localparam int CSR_CRU_IRQ_PENDING_IRQ_PENDING_LSB = 0, CSR_CRU_IRQ_PENDING_IRQ_PENDING_W = 32;
+  localparam int CSR_CRU_IRQ_PENDING_GRID_DONE_LSB = 0, CSR_CRU_IRQ_PENDING_GRID_DONE_W = 1;
+  localparam int CSR_CRU_IRQ_PENDING_GRID_KILLED_LSB = 1, CSR_CRU_IRQ_PENDING_GRID_KILLED_W = 1;
+  localparam int CSR_CRU_IRQ_PENDING_GRID_LAUNCH_ERROR_LSB = 2, CSR_CRU_IRQ_PENDING_GRID_LAUNCH_ERROR_W = 1;
+  localparam int CSR_CRU_IRQ_PENDING_MACHINE_CHECK_LSB = 3, CSR_CRU_IRQ_PENDING_MACHINE_CHECK_W = 1;
   localparam logic [5:0] CSR_CRU_IRQ_MASK = 6'd41;   // 0xA4, rw
-  localparam logic [31:0] CSR_CRU_IRQ_MASK_RESET = 32'hFFFFFFFF;
-  localparam int CSR_CRU_IRQ_MASK_IRQ_MASK_LSB = 0, CSR_CRU_IRQ_MASK_IRQ_MASK_W = 32;
+  localparam logic [31:0] CSR_CRU_IRQ_MASK_RESET = 32'h0000000F;
+  localparam int CSR_CRU_IRQ_MASK_GRID_DONE_LSB = 0, CSR_CRU_IRQ_MASK_GRID_DONE_W = 1;
+  localparam int CSR_CRU_IRQ_MASK_GRID_KILLED_LSB = 1, CSR_CRU_IRQ_MASK_GRID_KILLED_W = 1;
+  localparam int CSR_CRU_IRQ_MASK_GRID_LAUNCH_ERROR_LSB = 2, CSR_CRU_IRQ_MASK_GRID_LAUNCH_ERROR_W = 1;
+  localparam int CSR_CRU_IRQ_MASK_MACHINE_CHECK_LSB = 3, CSR_CRU_IRQ_MASK_MACHINE_CHECK_W = 1;
   localparam logic [5:0] CSR_CRU_DCU_PF_SEL = 6'd42;   // 0xA8, rw
   localparam logic [31:0] CSR_CRU_DCU_PF_SEL_RESET = 32'h00000000;
   localparam int CSR_CRU_DCU_PF_SEL_DCU_PF_SEL_LSB = 0, CSR_CRU_DCU_PF_SEL_DCU_PF_SEL_W = 32;
@@ -198,6 +206,47 @@ package ccv_csr_pkg;
   localparam logic [5:0] CSR_CRU_PROGRESS_THRESHOLD = 6'd49;   // 0xC4, rw
   localparam logic [31:0] CSR_CRU_PROGRESS_THRESHOLD_RESET = 32'h00000008;
   localparam int CSR_CRU_PROGRESS_THRESHOLD_PROGRESS_THRESHOLD_LSB = 0, CSR_CRU_PROGRESS_THRESHOLD_PROGRESS_THRESHOLD_W = 8;
+  localparam logic [5:0] CSR_CRU_DONE_TAG = 6'd50;   // 0xC8, ro
+  localparam logic [31:0] CSR_CRU_DONE_TAG_RESET = 32'h00000000;
+  localparam int CSR_CRU_DONE_TAG_HOST_TAG_LSB = 0, CSR_CRU_DONE_TAG_HOST_TAG_W = 8;
+  localparam int CSR_CRU_DONE_TAG_MORE_LSB = 8, CSR_CRU_DONE_TAG_MORE_W = 1;
+
+  // PCA's own words.
+  localparam logic [5:0] CSR_PCA_CE_COUNT = 6'd4;   // 0x10, wc
+  localparam logic [31:0] CSR_PCA_CE_COUNT_RESET = 32'h00000000;
+  localparam int CSR_PCA_CE_COUNT_CE_COUNT_LSB = 0, CSR_PCA_CE_COUNT_CE_COUNT_W = 32;
+  localparam logic [5:0] CSR_PCA_UE_COUNT = 6'd5;   // 0x14, wc
+  localparam logic [31:0] CSR_PCA_UE_COUNT_RESET = 32'h00000000;
+  localparam int CSR_PCA_UE_COUNT_UE_COUNT_LSB = 0, CSR_PCA_UE_COUNT_UE_COUNT_W = 32;
+  localparam logic [5:0] CSR_PCA_ERR_LOG = 6'd6;   // 0x18, wc
+  localparam logic [31:0] CSR_PCA_ERR_LOG_RESET = 32'h00000000;
+  localparam int CSR_PCA_ERR_LOG_SYNDROME_LSB = 0, CSR_PCA_ERR_LOG_SYNDROME_W = 9;
+  localparam int CSR_PCA_ERR_LOG_ARRAY_LSB = 24, CSR_PCA_ERR_LOG_ARRAY_W = 4;
+  localparam int CSR_PCA_ERR_LOG_RT_HIT_LSB = 28, CSR_PCA_ERR_LOG_RT_HIT_W = 1;
+  localparam int CSR_PCA_ERR_LOG_UE_LSB = 29, CSR_PCA_ERR_LOG_UE_W = 1;
+  localparam int CSR_PCA_ERR_LOG_OVERFLOW_LSB = 30, CSR_PCA_ERR_LOG_OVERFLOW_W = 1;
+  localparam int CSR_PCA_ERR_LOG_VALID_LSB = 31, CSR_PCA_ERR_LOG_VALID_W = 1;
+  localparam logic [5:0] CSR_PCA_ERR_ROW = 6'd7;   // 0x1C, ro
+  localparam logic [31:0] CSR_PCA_ERR_ROW_RESET = 32'h00000000;
+  localparam int CSR_PCA_ERR_ROW_ROW_LSB = 0, CSR_PCA_ERR_ROW_ROW_W = 9;
+  localparam logic [5:0] CSR_PCA_ERR_CTRL = 6'd8;   // 0x20, rw
+  localparam logic [31:0] CSR_PCA_ERR_CTRL_RESET = 32'h00000000;
+  localparam int CSR_PCA_ERR_CTRL_CE_THRESHOLD_LSB = 0, CSR_PCA_ERR_CTRL_CE_THRESHOLD_W = 16;
+  localparam int CSR_PCA_ERR_CTRL_INJECT_LSB = 16, CSR_PCA_ERR_CTRL_INJECT_W = 1;
+  localparam int CSR_PCA_ERR_CTRL_INJECT_TWO_LSB = 17, CSR_PCA_ERR_CTRL_INJECT_TWO_W = 1;
+  localparam int CSR_PCA_ERR_CTRL_INJECT_ARRAY_LSB = 20, CSR_PCA_ERR_CTRL_INJECT_ARRAY_W = 4;
+  localparam logic [5:0] CSR_PCA_CNT_SAVES = 6'd9;   // 0x24, wc
+  localparam logic [31:0] CSR_PCA_CNT_SAVES_RESET = 32'h00000000;
+  localparam int CSR_PCA_CNT_SAVES_CNT_SAVES_LSB = 0, CSR_PCA_CNT_SAVES_CNT_SAVES_W = 32;
+  localparam logic [5:0] CSR_PCA_CNT_RESTORES = 6'd10;   // 0x28, wc
+  localparam logic [31:0] CSR_PCA_CNT_RESTORES_RESET = 32'h00000000;
+  localparam int CSR_PCA_CNT_RESTORES_CNT_RESTORES_LSB = 0, CSR_PCA_CNT_RESTORES_CNT_RESTORES_W = 32;
+  localparam logic [5:0] CSR_PCA_CNT_CE = 6'd11;   // 0x2C, wc
+  localparam logic [31:0] CSR_PCA_CNT_CE_RESET = 32'h00000000;
+  localparam int CSR_PCA_CNT_CE_CNT_CE_LSB = 0, CSR_PCA_CNT_CE_CNT_CE_W = 32;
+  localparam logic [5:0] CSR_PCA_CNT_UE = 6'd12;   // 0x30, wc
+  localparam logic [31:0] CSR_PCA_CNT_UE_RESET = 32'h00000000;
+  localparam int CSR_PCA_CNT_UE_CNT_UE_LSB = 0, CSR_PCA_CNT_UE_CNT_UE_W = 32;
 
   // RAU's own words.
   localparam logic [5:0] CSR_RAU_KILL_LIMIT = 6'd4;   // 0x10, rw_idle
@@ -296,9 +345,10 @@ package ccv_csr_pkg;
 
   // BLK_ID's value for an instance (block type, instance, revision).
   function automatic logic [31:0] csr_blk_id(input int block_type, input int inst);
-    return {16'(CSR_MAP_REVISION), 8'(inst), 8'(block_type)};
+    csr_blk_id = (CSR_MAP_REVISION % 65536) * 65536 + (inst % 256) * 256 + block_type % 256;
   endfunction
 
 endpackage
+/* verilator lint_on UNUSEDPARAM */
 
 `endif  // CCV_CSR_PKG_SV

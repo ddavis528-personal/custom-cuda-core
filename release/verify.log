@@ -1,4 +1,4 @@
-disk: 53.4 GB free, a full run needs 27.0 GB (the full default, no run recorded yet, + 2 GB margin)
+disk: 48.7 GB free, a full run needs 14.5 GB (the most of the last 1 full runs used, 6.0 GB, x 1.1, + 2 GB margin)
 
 == toolchain ==
   verilator    present
@@ -75,8 +75,8 @@ disk-preflight selftest: 26 of 26 claims hold
   generated the opcode table from params/ops.json (153 opcodes)
   opcode table up to date (153 opcodes)
   opcode table: 13 mutation(s), each refused by name; an append accepted
-  generated the CSR map from params/csr_map.json (77 words)
-  csr map up to date (77 words)
+  generated the CSR map from params/csr_map.json (87 words)
+  csr map up to date (87 words)
   csr map refuses each of 14 mutations
   20 ISA-sourced parameters against isa-v1.9-operation-map-and-encoding.md
   6 controls
@@ -87,8 +87,8 @@ disk-preflight selftest: 26 of 26 claims hold
   timeouts refuse a tighter watchdog with no stated hold (3 kinds; ccv_mlc_dcu_probe)
   level holds refuse a malformed declaration or a staged level (14 kinds; ccv_miu_dcu_req)
   payload spec up to date (27 settled, 29 prov, 14 prelim)
-  generated docs/trust-report.md (154 files reference an undecided width)
-  trust report up to date (154 files, 14/70 channels tainted)
+  generated docs/trust-report.md (155 files reference an undecided width)
+  trust report up to date (155 files, 14/70 channels tainted)
   generated skeleton wiring (45 block instances, 132 channel instances, 194 slots, 71821 payload bits)
   skeleton wiring up to date (45 block instances, 132 channel instances, 194 slots, 71821 payload bits)
   opcode table: C++ (stub.h's schedAttrOf, immKindOf) and SV (ccv_op_attr) agree on 153 opcodes, 14 fields each; the other 359 codes are zero
@@ -113,7 +113,7 @@ disk-preflight selftest: 26 of 26 claims hold
   killed: no exit status, exit 4                 PASS
   bg-run: job outlives its killed tree           PASS
   summary: a job log reads as its gate and push  PASS (control: unfollowed, no result)
-  [s1a: 14s]
+  [s1a: 15s]
 
 == Stage 1b -- assertion primitive library ==
   icarus: compiles, fires, silences, quiet       PASS
@@ -125,7 +125,7 @@ disk-preflight selftest: 26 of 26 claims hold
   icarus: t_resp fires on a violation            PASS
   verilator: t_resp fires on a violation         PASS
   sby: library elaborates and property bites     PASS (label not in report)
-  [s1b: 8s]
+  [s1b: 3s]
 
 == Stage 1c -- event schema mechanism ==
   schema headers current and versioned           PASS
@@ -134,7 +134,7 @@ disk-preflight selftest: 26 of 26 claims hold
   stub stream round-trips into Perfetto JSON     PASS
   emitted cycles match the paper reference       PASS
   trace identity view: nesting, replay, none     PASS
-  [s1c: 16s]
+  [s1c: 3s]
 
 == Stage 1d -- coding style and lint ==
   style guide present                            PASS
@@ -224,7 +224,7 @@ disk-preflight selftest: 26 of 26 claims hold
   lint clean across rtl/, test/, spike/          PASS
   generated parameter files current              PASS
   C++ and RTL parameter values agree with source PASS
-  [s1d: 109s]
+  [s1d: 102s]
 
 == Interface checker convention ==
   payload structs generated                      70 of 70 channels, 0 field(s) open
@@ -306,7 +306,7 @@ sweep-merge selftest: PASS
   control: a fetched tip the release lacks still stops it    PASS (bad(1) unmerged)
   release_check passes a commit carrying the release's source PASS (origin/good)
   control: release_check refuses one that carries none       PASS (refused)
-  release_source names the release source a commit carries   PASS (7851147)
+  release_source names the release source a commit carries   PASS (f121daf)
   control: release_source names none for one that carries none PASS (none)
   control: a toolchain off its pins stops the push before regen PASS (setup-toolchain named)
   the pinned toolchain goes on to regen                      PASS (regen ran)
@@ -319,7 +319,7 @@ notice.py selftest: 4 IDs compose and parse, 6 refused; control caught (compose 
 notice.py route selftest: 4 routes ring as they should, 22 mutants caught
 notice.py reach selftest: 7 losses named, the clean account passes, 9 mutants caught, branches read from git
 notice.py fresh selftest: stale names both merges (control), merged is fresh, a sender with no branch is a note
-  [iface: 34s]
+  [iface: 23s]
 
 == X-propagation ==
   optimistic if-chain: definite, arbitrary answer PASS (=1101, the last branch)
@@ -343,453 +343,477 @@ notice.py fresh selftest: stale names both merges (control), merged is fresh, a 
   verilator: sim view, enable in either phase    PASS (cycles=2000 edges=1039 mid_high_changes=2563 ref_samples=0)
     ...an ICG with no latch: caught              PASS (both simulators)
     ...a latch open on the high phase: caught    PASS (both simulators)
-  [ctech: 6s]
+  [ctech: 2s]
 
 == Local clock gating -- CG-1 to CG-5, RST-1 ==
-  unit rpt            ccv_common_rpt    697 flops,  688 in  2 clock gates (0 groups under 8), worst enable  0.0 NGD
+  unit rpt            ccv_common_rpt    697 flops,  688 in  2 clock gates (0 groups under 8), worst enable  0.0 NGD, 697 cells
     idle    2998 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  2998 cycles, activity 0.149,  2 gates enabled, lowest DCGE 100%
     high    2998 cycles, activity 0.496,  2 gates enabled, lowest DCGE 100%
-  unit clk            ccv_common_clk     21 flops,   14 in  1 clock gates (0 groups under 8), worst enable  4.8 NGD
+  unit clk            ccv_common_clk     21 flops,   14 in  1 clock gates (0 groups under 8), worst enable  4.8 NGD, 208 cells
     idle    2998 cycles, activity 0.000,  1 gates enabled, lowest DCGE 100%
     medium  2998 cycles, activity 0.007,  1 gates enabled, lowest DCGE 100%
     high    2998 cycles, activity 0.060,  1 gates enabled, lowest DCGE 100%
-  unit err            ccv_common_err    284 flops,  277 in  9 clock gates (3 groups under 8), worst enable  6.9 NGD
+  unit err            ccv_common_err    284 flops,  277 in  9 clock gates (3 groups under 8), worst enable  6.9 NGD, 1590 cells
     idle    2998 cycles, activity 0.397,  0 gates enabled, lowest DCGE -
     medium  2998 cycles, activity 0.399,  8 gates enabled, lowest DCGE 91%
     high    2998 cycles, activity 0.411,  9 gates enabled, lowest DCGE 96%
-  unit csr_hdr        ccv_common_csr_hdr  144 flops,  137 in  3 clock gates (3 groups under 8), worst enable  3.8 NGD
+  unit csr_hdr        ccv_common_csr_hdr  144 flops,  137 in  3 clock gates (3 groups under 8), worst enable  3.8 NGD, 227 cells
     idle    2998 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  2998 cycles, activity 0.006,  3 gates enabled, lowest DCGE 98%
     high    2998 cycles, activity 0.046,  3 gates enabled, lowest DCGE 97%
-  unit cr_src_ooe     ccv_common_cr_src    7 flops,    0 in  0 clock gates (0 groups under 8), worst enable  0.0 NGD
+  unit cr_src_ooe     ccv_common_cr_src    7 flops,    0 in  0 clock gates (0 groups under 8), worst enable  0.0 NGD, 84 cells
     idle    3003 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3003 cycles, activity 0.129,  0 gates enabled, lowest DCGE -
     high    3003 cycles, activity 0.164,  0 gates enabled, lowest DCGE -
-  unit cr_src_lead    ccv_common_cr_src    7 flops,    0 in  0 clock gates (0 groups under 8), worst enable  0.0 NGD
+  unit cr_src_lead    ccv_common_cr_src    7 flops,    0 in  0 clock gates (0 groups under 8), worst enable  0.0 NGD, 92 cells
     idle    3003 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3003 cycles, activity 0.065,  0 gates enabled, lowest DCGE -
     high    3003 cycles, activity 0.082,  0 gates enabled, lowest DCGE -
-  unit cr_dst_ooe     ccv_common_cr_dst    4 flops,    0 in  0 clock gates (0 groups under 8), worst enable  0.0 NGD
+  unit cr_dst_ooe     ccv_common_cr_dst    4 flops,    0 in  0 clock gates (0 groups under 8), worst enable  0.0 NGD, 65 cells
     idle    3003 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3003 cycles, activity 0.110,  0 gates enabled, lowest DCGE -
     high    3003 cycles, activity 0.240,  0 gates enabled, lowest DCGE -
-  unit cr_cnt_miu     ccv_common_cr_cnt    8 flops,    0 in  0 clock gates (0 groups under 8), worst enable  0.0 NGD
+  unit cr_cnt_miu     ccv_common_cr_cnt    8 flops,    0 in  0 clock gates (0 groups under 8), worst enable  0.0 NGD, 105 cells
     idle    3003 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3003 cycles, activity 0.133,  0 gates enabled, lowest DCGE -
     high    3003 cycles, activity 0.136,  0 gates enabled, lowest DCGE -
-  unit cr_cnt_miu_out ccv_common_cr_cnt    5 flops,    0 in  0 clock gates (0 groups under 8), worst enable  0.0 NGD
+  unit cr_cnt_miu_out ccv_common_cr_cnt    5 flops,    0 in  0 clock gates (0 groups under 8), worst enable  0.0 NGD, 69 cells
     idle    3003 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3003 cycles, activity 0.200,  0 gates enabled, lowest DCGE -
     high    3003 cycles, activity 0.246,  0 gates enabled, lowest DCGE -
-  unit cr_dst_miu     ccv_common_cr_dst    4 flops,    0 in  0 clock gates (0 groups under 8), worst enable  0.0 NGD
+  unit cr_dst_miu     ccv_common_cr_dst    4 flops,    0 in  0 clock gates (0 groups under 8), worst enable  0.0 NGD, 64 cells
     idle    3003 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3003 cycles, activity 0.133,  0 gates enabled, lowest DCGE -
     high    3003 cycles, activity 0.278,  0 gates enabled, lowest DCGE -
-  unit cr_src_rcu     ccv_common_cr_src 1039 flops, 1034 in  1 clock gates (0 groups under 8), worst enable  0.0 NGD
+  unit cr_src_rcu     ccv_common_cr_src 1039 flops, 1034 in  1 clock gates (0 groups under 8), worst enable  0.0 NGD, 1086 cells
     idle    3003 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3003 cycles, activity 0.067,  1 gates enabled, lowest DCGE 100%
     high    3003 cycles, activity 0.208,  1 gates enabled, lowest DCGE 100%
-  unit cr_dst_rcu_pulse ccv_common_cr_dst    1 flops,    0 in  0 clock gates (0 groups under 8), worst enable  0.0 NGD
+  unit cr_dst_rcu_pulse ccv_common_cr_dst    1 flops,    0 in  0 clock gates (0 groups under 8), worst enable  0.0 NGD, 1 cells
     idle    3003 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3003 cycles, activity 0.057,  0 gates enabled, lowest DCGE -
     high    3003 cycles, activity 0.066,  0 gates enabled, lowest DCGE -
-  unit cr_dst_rcu_rel ccv_common_cr_dst    4 flops,    0 in  0 clock gates (0 groups under 8), worst enable  0.0 NGD
+  unit cr_dst_rcu_rel ccv_common_cr_dst    4 flops,    0 in  0 clock gates (0 groups under 8), worst enable  0.0 NGD, 49 cells
     idle    3003 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3003 cycles, activity 0.130,  0 gates enabled, lowest DCGE -
     high    3003 cycles, activity 0.272,  0 gates enabled, lowest DCGE -
-  unit cr_src_rcu_mig ccv_common_cr_src   15 flops,   10 in  1 clock gates (0 groups under 8), worst enable  0.0 NGD
+  unit cr_src_rcu_mig ccv_common_cr_src   15 flops,   10 in  1 clock gates (0 groups under 8), worst enable  0.0 NGD, 65 cells
     idle    3003 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3003 cycles, activity 0.099,  1 gates enabled, lowest DCGE 100%
     high    3003 cycles, activity 0.180,  1 gates enabled, lowest DCGE 100%
-  unit cr_dst_rcu_rel6 ccv_common_cr_dst    4 flops,    0 in  0 clock gates (0 groups under 8), worst enable  0.0 NGD
+  unit cr_dst_rcu_rel6 ccv_common_cr_dst    4 flops,    0 in  0 clock gates (0 groups under 8), worst enable  0.0 NGD, 52 cells
     idle    3003 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3003 cycles, activity 0.111,  0 gates enabled, lowest DCGE -
     high    3003 cycles, activity 0.240,  0 gates enabled, lowest DCGE -
-  unit cr_src_dcu     ccv_common_cr_src    6 flops,    0 in  0 clock gates (0 groups under 8), worst enable  0.0 NGD
+  unit cr_src_dcu     ccv_common_cr_src    6 flops,    0 in  0 clock gates (0 groups under 8), worst enable  0.0 NGD, 71 cells
     idle    3003 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3003 cycles, activity 0.129,  0 gates enabled, lowest DCGE -
     high    3003 cycles, activity 0.164,  0 gates enabled, lowest DCGE -
-  unit cr_dst_dcu     ccv_common_cr_dst    3 flops,    0 in  0 clock gates (0 groups under 8), worst enable  0.0 NGD
+  unit cr_dst_dcu     ccv_common_cr_dst    3 flops,    0 in  0 clock gates (0 groups under 8), worst enable  0.0 NGD, 45 cells
     idle    3003 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3003 cycles, activity 0.160,  0 gates enabled, lowest DCGE -
     high    3003 cycles, activity 0.293,  0 gates enabled, lowest DCGE -
-  unit array_scan     ccv_common_array_scan   28 flops,   28 in  1 clock gates (0 groups under 8), worst enable  0.0 NGD
+  unit array_scan     ccv_common_array_scan   28 flops,   28 in  1 clock gates (0 groups under 8), worst enable  0.0 NGD, 28 cells
     idle    2999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  2999 cycles, activity 0.138,  0 gates enabled, lowest DCGE -
     high    2999 cycles, activity 0.483,  0 gates enabled, lowest DCGE -
-  unit dcu_cap        dcu_cap            70 flops,   58 in  1 clock gates (0 groups under 8), worst enable  0.0 NGD
+  unit dcu_cap        dcu_cap            70 flops,   58 in  1 clock gates (0 groups under 8), worst enable  0.0 NGD, 71 cells
     idle    2999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.132,  1 gates enabled, lowest DCGE 100%
     high    3999 cycles, activity 0.428,  1 gates enabled, lowest DCGE 100%
-  unit dcu_btag       dcu_btag           71 flops,   56 in  2 clock gates (0 groups under 8), worst enable  3.3 NGD
+  unit dcu_btag       dcu_btag           71 flops,   56 in  2 clock gates (0 groups under 8), worst enable  3.3 NGD, 2517 cells
     idle    2999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  4064 cycles, activity 0.031,  2 gates enabled, lowest DCGE 96%
     high    4064 cycles, activity 0.065,  2 gates enabled, lowest DCGE 94%
     array gate  3.3 NGD      -  100%  100%  u_acg, clocking g_rf[0].u_rf, g_rf[1].u_rf
-  unit dcu_bctl       dcu_bctl         5245 flops, 5093 in 186 clock gates (6 groups under 8), worst enable  6.9 NGD
+  unit dcu_bctl       dcu_bctl         5245 flops, 5093 in 186 clock gates (6 groups under 8), worst enable  6.9 NGD, 65338 cells
     idle    2999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  7025 cycles, activity 0.035, 181 gates enabled, lowest DCGE 76%
     high    7025 cycles, activity 0.202, 184 gates enabled, lowest DCGE 75%
     array gate  3.0 NGD      -   93%   84%  u_dcg, clocking g_dat[0].u_dat, g_dat[1].u_dat, g_dat[2].u_dat, g_dat[3].u_dat, g_dat[4].u_dat, g_dat[5].u_dat, g_dat[6].u_dat, g_dat[7].u_dat
-  unit dcu_bdat       dcu_bdat         2476 flops, 2456 in 12 clock gates (0 groups under 8), worst enable  6.5 NGD
+  unit dcu_bdat       dcu_bdat         2476 flops, 2456 in 12 clock gates (0 groups under 8), worst enable  6.5 NGD, 11088 cells
     idle    3006 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  4006 cycles, activity 0.127,  3 gates enabled, lowest DCGE 100%
     high    4006 cycles, activity 0.250,  3 gates enabled, lowest DCGE 100%
-  unit dcu_mshr       dcu_mshr         2539 flops, 2504 in 75 clock gates (2 groups under 8), worst enable  4.8 NGD
+  unit dcu_mshr       dcu_mshr         2539 flops, 2504 in 75 clock gates (2 groups under 8), worst enable  4.8 NGD, 10975 cells
     idle    2999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.187, 20 gates enabled, lowest DCGE 74%
     high    3999 cycles, activity 0.349, 31 gates enabled, lowest DCGE 78%
-  unit dcu_fill_mpick dcu_fill         5875 flops, 5795 in 11 clock gates (2 groups under 8), worst enable  1.7 NGD
+  unit dcu_fill_mpick dcu_fill         5875 flops, 5795 in 11 clock gates (2 groups under 8), worst enable  1.7 NGD, 14770 cells
     idle    2999 cycles, activity 0.165,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.177,  2 gates enabled, lowest DCGE 100%
     high    3999 cycles, activity 0.182,  2 gates enabled, lowest DCGE 100%
-  unit dcu_fill       dcu_fill         5875 flops, 5795 in 11 clock gates (2 groups under 8), worst enable  1.7 NGD
+  unit dcu_fill       dcu_fill         5875 flops, 5795 in 11 clock gates (2 groups under 8), worst enable  1.7 NGD, 14770 cells
     idle    2999 cycles, activity 0.026,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.150,  9 gates enabled, lowest DCGE 100%
     high    3999 cycles, activity 0.155,  9 gates enabled, lowest DCGE 100%
-  unit dcu_rarb       dcu_rarb          365 flops,  349 in  6 clock gates (0 groups under 8), worst enable  5.5 NGD
+  unit dcu_rarb       dcu_rarb          365 flops,  349 in  6 clock gates (0 groups under 8), worst enable  5.5 NGD, 8243 cells
     idle    3999 cycles, activity 0.012,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.080,  6 gates enabled, lowest DCGE 83%
     high    3999 cycles, activity 0.133,  6 gates enabled, lowest DCGE 45%
-  unit dcu_rslot      dcu_rslot        1108 flops, 1106 in  1 clock gates (0 groups under 8), worst enable  0.0 NGD
+  unit dcu_rslot      dcu_rslot        1108 flops, 1106 in  1 clock gates (0 groups under 8), worst enable  0.0 NGD, 43876 cells
     idle    2999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.006,  1 gates enabled, lowest DCGE 99%
     high    3999 cycles, activity 0.018,  1 gates enabled, lowest DCGE 100%
-  unit dcu_park       dcu_park          299 flops,  281 in 12 clock gates (0 groups under 8), worst enable  7.5 NGD
+  unit dcu_park       dcu_park          299 flops,  281 in 12 clock gates (0 groups under 8), worst enable  7.5 NGD, 2465 cells
     idle    3000 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  4000 cycles, activity 0.103, 10 gates enabled, lowest DCGE 99%
     high    4000 cycles, activity 0.132, 10 gates enabled, lowest DCGE 98%
-  unit dcu_fix        dcu_fix          2356 flops, 2326 in  9 clock gates (0 groups under 8), worst enable  5.0 NGD
+  unit dcu_fix        dcu_fix          2356 flops, 2326 in  9 clock gates (0 groups under 8), worst enable  5.0 NGD, 31181 cells
     idle    2999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.004,  9 gates enabled, lowest DCGE 87%
     high    3999 cycles, activity 0.006,  9 gates enabled, lowest DCGE 88%
-  unit dcu_bstd       dcu_bstd         1834 flops, 1800 in 14 clock gates (14 groups under 8), worst enable  5.9 NGD
+  unit dcu_bstd       dcu_bstd         1834 flops, 1800 in 14 clock gates (14 groups under 8), worst enable  5.9 NGD, 11846 cells
     idle    2999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.080, 11 gates enabled, lowest DCGE 100%
     high    3999 cycles, activity 0.216, 14 gates enabled, lowest DCGE 100%
     array gate  2.5 NGD      -  100%  100%  u_acg, clocking g_rf[0].u_rf, g_rf[1].u_rf, g_rf[2].u_rf, g_rf[3].u_rf
-  unit dcu_bord       dcu_bord          642 flops,  635 in 71 clock gates (0 groups under 8), worst enable  7.5 NGD
+  unit dcu_bord       dcu_bord          642 flops,  635 in 71 clock gates (0 groups under 8), worst enable  7.5 NGD, 9263 cells
     idle    2999 cycles, activity 0.091,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.130, 70 gates enabled, lowest DCGE 91%
     high    3999 cycles, activity 0.148, 70 gates enabled, lowest DCGE 91%
-  unit dcu_bstm       dcu_bstm         2134 flops, 2120 in  2 clock gates (0 groups under 8), worst enable  1.7 NGD
+  unit dcu_bstm       dcu_bstm         2134 flops, 2120 in  2 clock gates (0 groups under 8), worst enable  1.7 NGD, 14840 cells
     idle    3999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.158,  2 gates enabled, lowest DCGE 100%
     high    3999 cycles, activity 0.421,  2 gates enabled, lowest DCGE 100%
-  unit dcu_wake       dcu_wake            2 flops,    0 in  0 clock gates (0 groups under 8), worst enable  0.0 NGD
+  unit dcu_wake       dcu_wake            2 flops,    0 in  0 clock gates (0 groups under 8), worst enable  0.0 NGD, 34 cells
     idle    3999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.010,  0 gates enabled, lowest DCGE -
     high    3999 cycles, activity 0.053,  0 gates enabled, lowest DCGE -
-  unit dcu_prb        dcu_prb          1361 flops, 1344 in  8 clock gates (0 groups under 8), worst enable  6.8 NGD
+  unit dcu_prb        dcu_prb          1361 flops, 1344 in  8 clock gates (0 groups under 8), worst enable  6.8 NGD, 5575 cells
     idle    4000 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  4006 cycles, activity 0.005,  8 gates enabled, lowest DCGE 89%
     high    4028 cycles, activity 0.018,  8 gates enabled, lowest DCGE 96%
-  unit dcu_wb         dcu_wb           2322 flops, 2280 in 10 clock gates (7 groups under 8), worst enable  5.5 NGD
+  unit dcu_wb         dcu_wb           2322 flops, 2280 in 10 clock gates (7 groups under 8), worst enable  5.5 NGD, 27393 cells
     idle    3999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.126, 10 gates enabled, lowest DCGE 83%
     high    3999 cycles, activity 0.492, 10 gates enabled, lowest DCGE 100%
-  unit dcu_pf_tin     dcu_pf_tin        413 flops,  403 in 10 clock gates (0 groups under 8), worst enable  4.7 NGD
+  unit dcu_pf_tin     dcu_pf_tin        413 flops,  403 in 10 clock gates (0 groups under 8), worst enable  4.7 NGD, 1198 cells
     idle    2999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.021, 10 gates enabled, lowest DCGE 100%
     high    3999 cycles, activity 0.127, 10 gates enabled, lowest DCGE 100%
-  unit dcu_pf_bq      dcu_pf_bq        1769 flops, 1756 in 49 clock gates (0 groups under 8), worst enable  3.9 NGD
+  unit dcu_pf_bq      dcu_pf_bq        1769 flops, 1756 in 49 clock gates (0 groups under 8), worst enable  3.9 NGD, 9478 cells
     idle    2999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.246, 49 gates enabled, lowest DCGE 97%
     high    3999 cycles, activity 0.435, 49 gates enabled, lowest DCGE 100%
-  unit dcu_pf_seq     dcu_pf_seq        395 flops,  388 in  8 clock gates (3 groups under 8), worst enable  4.3 NGD
+  unit dcu_pf_seq     dcu_pf_seq        395 flops,  388 in  8 clock gates (3 groups under 8), worst enable  4.3 NGD, 1247 cells
     idle    2999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.169,  8 gates enabled, lowest DCGE 100%
     high    3999 cycles, activity 0.447,  8 gates enabled, lowest DCGE 100%
-  unit dcu_pfcfg      dcu_pfcfg         347 flops,  340 in  8 clock gates (0 groups under 8), worst enable  3.8 NGD
+  unit dcu_pfcfg      dcu_pfcfg         347 flops,  340 in  8 clock gates (0 groups under 8), worst enable  3.8 NGD, 1825 cells
     idle    2999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.119,  7 gates enabled, lowest DCGE 84%
     high    3999 cycles, activity 0.234,  8 gates enabled, lowest DCGE 76%
-  unit dcu_pf_st      dcu_pf_st        3157 flops, 3142 in 102 clock gates (8 groups under 8), worst enable  7.5 NGD
+  unit dcu_pf_st      dcu_pf_st        3157 flops, 3142 in 102 clock gates (8 groups under 8), worst enable  7.5 NGD, 28477 cells
     idle    2999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.190, 101 gates enabled, lowest DCGE 79%
     high    3999 cycles, activity 0.272, 101 gates enabled, lowest DCGE 87%
-  unit miu_cap        miu_cap          2083 flops, 2080 in  1 clock gates (0 groups under 8), worst enable  0.0 NGD
+  unit miu_cap        miu_cap          2083 flops, 2080 in  1 clock gates (0 groups under 8), worst enable  0.0 NGD, 2084 cells
     idle    2999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.132,  1 gates enabled, lowest DCGE 100%
     high    3999 cycles, activity 0.452,  1 gates enabled, lowest DCGE 100%
-  unit miu_pair       miu_pair          758 flops,  743 in 17 clock gates (1 groups under 8), worst enable  5.0 NGD
+  unit miu_pair       miu_pair          758 flops,  743 in 17 clock gates (1 groups under 8), worst enable  5.0 NGD, 21615 cells
     idle    2999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.001,  9 gates enabled, lowest DCGE 99%
     high    3999 cycles, activity 0.003, 17 gates enabled, lowest DCGE 87%
-  unit miu_mq         miu_mq           14241 flops, 14164 in 85 clock gates (0 groups under 8), worst enable  5.1 NGD
+  unit miu_mq         miu_mq           14241 flops, 14164 in 85 clock gates (0 groups under 8), worst enable  5.1 NGD, 81394 cells
     idle    2999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.098, 55 gates enabled, lowest DCGE 95%
     high    3999 cycles, activity 0.408, 85 gates enabled, lowest DCGE 98%
-  unit miu_agu8       miu_agu8          421 flops,  419 in  1 clock gates (0 groups under 8), worst enable  0.0 NGD
+  unit miu_agu8       miu_agu8          421 flops,  419 in  1 clock gates (0 groups under 8), worst enable  0.0 NGD, 14356 cells
     idle    2999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.126,  1 gates enabled, lowest DCGE 100%
     high    3999 cycles, activity 0.427,  1 gates enabled, lowest DCGE 100%
-  unit miu_agu8_lc    miu_agu8          462 flops,  460 in  1 clock gates (0 groups under 8), worst enable  0.0 NGD
+  unit miu_agu8_lc    miu_agu8          462 flops,  460 in  1 clock gates (0 groups under 8), worst enable  0.0 NGD, 14397 cells
     idle    2999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.126,  1 gates enabled, lowest DCGE 100%
     high    3999 cycles, activity 0.427,  1 gates enabled, lowest DCGE 100%
-  unit miu_cred       miu_cred           69 flops,   64 in  2 clock gates (0 groups under 8), worst enable  1.7 NGD
+  unit miu_cred       miu_cred           69 flops,   64 in  2 clock gates (0 groups under 8), worst enable  1.7 NGD, 1146 cells
     idle    2999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.168,  2 gates enabled, lowest DCGE 89%
     high    3999 cycles, activity 0.264,  2 gates enabled, lowest DCGE 99%
-  unit miu_form       miu_form         6851 flops, 6844 in 148 clock gates (0 groups under 8), worst enable  7.8 NGD
+  unit miu_form       miu_form         6851 flops, 6844 in 148 clock gates (0 groups under 8), worst enable  7.8 NGD, 80162 cells
     idle    2999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  4009 cycles, activity 0.002, 148 gates enabled, lowest DCGE 95%
     high    4009 cycles, activity 0.004, 148 gates enabled, lowest DCGE 94%
-  unit miu_ids        miu_ids          15544 flops, 15512 in 23 clock gates (4 groups under 8), worst enable  4.3 NGD
+  unit miu_ids        miu_ids          15544 flops, 15512 in 23 clock gates (4 groups under 8), worst enable  4.3 NGD, 200361 cells
     idle    3000 cycles, activity 0.001,  1 gates enabled, lowest DCGE 100%
     medium  4000 cycles, activity 0.170, 23 gates enabled, lowest DCGE 88%
     high    4000 cycles, activity 0.362, 23 gates enabled, lowest DCGE 99%
-  unit miu_rcap       miu_rcap         1111 flops, 1107 in  1 clock gates (0 groups under 8), worst enable  0.0 NGD
+  unit miu_rcap       miu_rcap         1111 flops, 1107 in  1 clock gates (0 groups under 8), worst enable  0.0 NGD, 1112 cells
     idle    2999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.131,  1 gates enabled, lowest DCGE 100%
     high    3999 cycles, activity 0.446,  1 gates enabled, lowest DCGE 100%
-  unit miu_ext        miu_ext           258 flops,  256 in  1 clock gates (0 groups under 8), worst enable  0.0 NGD
+  unit miu_ext        miu_ext           258 flops,  256 in  1 clock gates (0 groups under 8), worst enable  0.0 NGD, 68845 cells
     idle    2999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.131,  1 gates enabled, lowest DCGE 100%
     high    3999 cycles, activity 0.448,  1 gates enabled, lowest DCGE 100%
-  unit miu_out        miu_out           423 flops,  404 in  3 clock gates (0 groups under 8), worst enable  4.2 NGD
+  unit miu_out        miu_out           423 flops,  404 in  3 clock gates (0 groups under 8), worst enable  4.2 NGD, 15093 cells
     idle    3000 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  4000 cycles, activity 0.125,  3 gates enabled, lowest DCGE 97%
     high    4000 cycles, activity 0.368,  3 gates enabled, lowest DCGE 87%
-  unit miu_hitq       miu_hitq          673 flops,  664 in 22 clock gates (0 groups under 8), worst enable  4.7 NGD
+  unit miu_hitq       miu_hitq          673 flops,  664 in 22 clock gates (0 groups under 8), worst enable  4.7 NGD, 1805 cells
     idle    2999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.055, 22 gates enabled, lowest DCGE 100%
     high    3999 cycles, activity 0.126, 22 gates enabled, lowest DCGE 99%
-  unit miu_rsp        miu_rsp          1538 flops, 1520 in  5 clock gates (2 groups under 8), worst enable  0.0 NGD
+  unit miu_rsp        miu_rsp          1538 flops, 1520 in  5 clock gates (2 groups under 8), worst enable  0.0 NGD, 125347 cells
     idle    2999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.010,  5 gates enabled, lowest DCGE 99%
     high    3999 cycles, activity 0.031,  5 gates enabled, lowest DCGE 99%
-  unit miu_late       miu_late          286 flops,  280 in  7 clock gates (0 groups under 8), worst enable  4.8 NGD
+  unit miu_late       miu_late          286 flops,  280 in  7 clock gates (0 groups under 8), worst enable  4.8 NGD, 4087 cells
     idle    2999 cycles, activity 0.006,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.011,  7 gates enabled, lowest DCGE 81%
     high    3999 cycles, activity 0.014,  7 gates enabled, lowest DCGE 86%
-  unit miu_pass       miu_pass         1591 flops, 1569 in 14 clock gates (4 groups under 8), worst enable  7.0 NGD
+  unit miu_pass       miu_pass         1591 flops, 1569 in 14 clock gates (4 groups under 8), worst enable  7.0 NGD, 40580 cells
     idle    2999 cycles, activity 0.022,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.028, 14 gates enabled, lowest DCGE 80%
     high    3999 cycles, activity 0.115, 14 gates enabled, lowest DCGE 80%
-  unit miu_lead       miu_lead          680 flops,  671 in  6 clock gates (0 groups under 8), worst enable  4.7 NGD
+  unit miu_lead       miu_lead          680 flops,  671 in  6 clock gates (0 groups under 8), worst enable  4.7 NGD, 28558 cells
     idle    3000 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  4000 cycles, activity 0.076,  6 gates enabled, lowest DCGE 96%
     high    4000 cycles, activity 0.233,  6 gates enabled, lowest DCGE 87%
-  unit miu_tlb        miu_tlb          4341 flops, 4294 in 67 clock gates (12 groups under 8), worst enable  3.8 NGD
+  unit miu_tlb        miu_tlb          4341 flops, 4294 in 67 clock gates (12 groups under 8), worst enable  3.8 NGD, 10976 cells
     idle    2999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.013, 67 gates enabled, lowest DCGE 95%
     high    3999 cycles, activity 0.049, 67 gates enabled, lowest DCGE 96%
-  unit miu_a2         miu_a2            478 flops,  472 in  4 clock gates (0 groups under 8), worst enable  4.2 NGD
+  unit miu_a2         miu_a2            478 flops,  472 in  4 clock gates (0 groups under 8), worst enable  4.2 NGD, 29613 cells
     idle    3001 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  4001 cycles, activity 0.190,  4 gates enabled, lowest DCGE 99%
     high    4001 cycles, activity 0.409,  4 gates enabled, lowest DCGE 99%
-  unit miu_rec_80     miu_rec          50581 flops, 50320 in 368 clock gates (4 groups under 8), worst enable  6.1 NGD
-    idle    2999 cycles, activity 0.024, 77 gates enabled, lowest DCGE 82%
-    medium  3999 cycles, activity 0.037, 231 gates enabled, lowest DCGE 62%
-    high    3999 cycles, activity 0.039, 267 gates enabled, lowest DCGE 57%
-  unit miu_rec        miu_rec          6587 flops, 6504 in 80 clock gates (4 groups under 8), worst enable  6.1 NGD
-    idle    2999 cycles, activity 0.026, 67 gates enabled, lowest DCGE 74%
-    medium  3999 cycles, activity 0.035, 80 gates enabled, lowest DCGE 82%
+  unit miu_rec_80     miu_rec          7269 flops, 6928 in 162 clock gates (0 groups under 8), worst enable  6.1 NGD, 94322 cells
+    idle    2999 cycles, activity 0.034, 24 gates enabled, lowest DCGE 95%
+    medium  3999 cycles, activity 0.035, 52 gates enabled, lowest DCGE 80%
+    high    3999 cycles, activity 0.036, 112 gates enabled, lowest DCGE 50%
+  unit miu_rec_rg_80_g0 miu_rec_rg       11171 flops, 11096 in 128 clock gates (0 groups under 8), worst enable  6.9 NGD, 229038 cells
+    idle    2999 cycles, activity 0.013, 66 gates enabled, lowest DCGE 82%
+    medium  3999 cycles, activity 0.025, 115 gates enabled, lowest DCGE 67%
+    high    3999 cycles, activity 0.042, 127 gates enabled, lowest DCGE 53%
+  unit miu_rec_rg_80_g1 miu_rec_rg       11171 flops, 11096 in 128 clock gates (0 groups under 8), worst enable  6.9 NGD, 229126 cells
+    idle    2999 cycles, activity 0.013, 18 gates enabled, lowest DCGE 6%
+    medium  3999 cycles, activity 0.025, 37 gates enabled, lowest DCGE 13%
+    high    3999 cycles, activity 0.042, 127 gates enabled, lowest DCGE 47%
+  unit miu_rec_rg_80_g2 miu_rec_rg       11171 flops, 11096 in 128 clock gates (0 groups under 8), worst enable  6.9 NGD, 229122 cells
+    idle    2999 cycles, activity 0.013,  4 gates enabled, lowest DCGE 0%
+    medium  3999 cycles, activity 0.025,  8 gates enabled, lowest DCGE 0%
+    high    3999 cycles, activity 0.042, 70 gates enabled, lowest DCGE 8%
+  unit miu_rec_rg_80_g3 miu_rec_rg       11171 flops, 11096 in 128 clock gates (0 groups under 8), worst enable  6.9 NGD, 229122 cells
+    idle    2999 cycles, activity 0.013,  4 gates enabled, lowest DCGE 0%
+    medium  3999 cycles, activity 0.025,  4 gates enabled, lowest DCGE 0%
+    high    3999 cycles, activity 0.042, 27 gates enabled, lowest DCGE 0%
+  unit miu_rec        miu_rec           815 flops,  736 in 18 clock gates (0 groups under 8), worst enable  6.1 NGD, 32271 cells
+    idle    2999 cycles, activity 0.036, 18 gates enabled, lowest DCGE 80%
+    medium  3999 cycles, activity 0.036, 18 gates enabled, lowest DCGE 94%
+    high    3999 cycles, activity 0.037, 18 gates enabled, lowest DCGE 91%
+  unit miu_rec_rg_g0  miu_rec_rg       5461 flops, 5416 in 80 clock gates (0 groups under 8), worst enable  6.9 NGD, 112719 cells
+    idle    2999 cycles, activity 0.014, 67 gates enabled, lowest DCGE 74%
+    medium  3999 cycles, activity 0.033, 80 gates enabled, lowest DCGE 82%
     high    3999 cycles, activity 0.036, 79 gates enabled, lowest DCGE 80%
-  unit miu_snd        miu_snd          1732 flops, 1711 in  6 clock gates (0 groups under 8), worst enable  6.9 NGD
+  unit miu_snd        miu_snd          1732 flops, 1711 in  6 clock gates (0 groups under 8), worst enable  6.9 NGD, 20068 cells
     idle    2999 cycles, activity 0.032,  6 gates enabled, lowest DCGE 71%
     medium  3999 cycles, activity 0.069,  6 gates enabled, lowest DCGE 80%
     high    3999 cycles, activity 0.072,  6 gates enabled, lowest DCGE 77%
-  unit ooe_wake       ooe_wake         2271 flops, 2260 in 64 clock gates (0 groups under 8), worst enable  6.1 NGD
+  unit miu_snd_80     miu_snd          1744 flops, 1723 in  6 clock gates (0 groups under 8), worst enable  6.9 NGD, 20278 cells
+    idle    2999 cycles, activity 0.031,  6 gates enabled, lowest DCGE 87%
+    medium  3999 cycles, activity 0.056,  6 gates enabled, lowest DCGE 81%
+    high    3999 cycles, activity 0.084,  6 gates enabled, lowest DCGE 84%
+  unit ooe_wake       ooe_wake         2271 flops, 2260 in 64 clock gates (0 groups under 8), worst enable  6.1 NGD, 74752 cells
     idle   23975 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium 16068 cycles, activity 0.000, 64 gates enabled, lowest DCGE 100%
     high    3213 cycles, activity 0.003, 64 gates enabled, lowest DCGE 99%
-  unit ooe_age_rcu    ooe_age           902 flops,  900 in  1 clock gates (0 groups under 8), worst enable  0.0 NGD
+  unit ooe_age_rcu    ooe_age           902 flops,  900 in  1 clock gates (0 groups under 8), worst enable  0.0 NGD, 6118 cells
     idle   23991 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium 26979 cycles, activity 0.028,  1 gates enabled, lowest DCGE 98%
     high    6188 cycles, activity 0.111,  1 gates enabled, lowest DCGE 100%
-  unit ooe_age_miu    ooe_age          1026 flops, 1024 in  1 clock gates (0 groups under 8), worst enable  0.0 NGD
+  unit ooe_age_miu    ooe_age          1026 flops, 1024 in  1 clock gates (0 groups under 8), worst enable  0.0 NGD, 6902 cells
     idle   23991 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium 26979 cycles, activity 0.007,  1 gates enabled, lowest DCGE 77%
     high    6188 cycles, activity 0.043,  1 gates enabled, lowest DCGE 100%
-  unit ooe_rs         ooe_rs           27361 flops, 27030 in 78 clock gates (0 groups under 8), worst enable  8.0 NGD
+  unit ooe_rs         ooe_rs           27361 flops, 27030 in 78 clock gates (0 groups under 8), worst enable  8.0 NGD, 296807 cells
     idle   23999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium 26995 cycles, activity 0.020, 27 gates enabled, lowest DCGE 63%
     high    6204 cycles, activity 0.061, 74 gates enabled, lowest DCGE 66%
-  unit ooe_decq       ooe_decq         7199 flops, 7181 in 12 clock gates (0 groups under 8), worst enable  4.2 NGD
+  unit ooe_decq       ooe_decq         7199 flops, 7181 in 12 clock gates (0 groups under 8), worst enable  4.2 NGD, 285640 cells
     idle   23991 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium 26979 cycles, activity 0.021, 10 gates enabled, lowest DCGE 97%
     high    6188 cycles, activity 0.106, 10 gates enabled, lowest DCGE 92%
-  unit ooe_decrx      ooe_decrx         228 flops,  208 in  1 clock gates (0 groups under 8), worst enable  1.7 NGD
+  unit ooe_decrx      ooe_decrx         228 flops,  208 in  1 clock gates (0 groups under 8), worst enable  1.7 NGD, 4072 cells
     idle   24007 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium 27011 cycles, activity 0.008,  1 gates enabled, lowest DCGE 100%
     high    6220 cycles, activity 0.037,  1 gates enabled, lowest DCGE 100%
-  unit ooe_slot       ooe_slot          282 flops,  275 in  1 clock gates (0 groups under 8), worst enable  5.6 NGD
+  unit ooe_slot       ooe_slot          282 flops,  275 in  1 clock gates (0 groups under 8), worst enable  5.6 NGD, 3880 cells
     idle   24007 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium 27011 cycles, activity 0.001,  1 gates enabled, lowest DCGE 100%
     high    6220 cycles, activity 0.002,  1 gates enabled, lowest DCGE 100%
-  unit ooe_rcupl      ooe_rcupl        2220 flops, 2217 in  3 clock gates (0 groups under 8), worst enable  2.0 NGD
+  unit ooe_rcupl      ooe_rcupl        2220 flops, 2217 in  3 clock gates (0 groups under 8), worst enable  2.0 NGD, 102891 cells
     idle   12007 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium 13305 cycles, activity 0.001,  3 gates enabled, lowest DCGE 99%
     high    3143 cycles, activity 0.004,  3 gates enabled, lowest DCGE 77%
-  unit ooe_mempl      ooe_mempl         565 flops,  561 in  5 clock gates (0 groups under 8), worst enable  2.2 NGD
+  unit ooe_mempl      ooe_mempl         565 flops,  561 in  5 clock gates (0 groups under 8), worst enable  2.2 NGD, 17482 cells
     idle   12007 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium 13305 cycles, activity 0.001,  5 gates enabled, lowest DCGE 100%
     high    3143 cycles, activity 0.004,  5 gates enabled, lowest DCGE 100%
-  unit ooe_freelist_gpr ooe_freelist     1500 flops, 1101 in 11 clock gates (192 groups under 8), worst enable  6.2 NGD
+  unit ooe_freelist_gpr ooe_freelist     1500 flops, 1101 in 11 clock gates (192 groups under 8), worst enable  6.2 NGD, 27157 cells
     idle   23983 cycles, activity 0.002,  7 gates enabled, lowest DCGE 100%
     medium 26963 cycles, activity 0.003, 11 gates enabled, lowest DCGE 94%
     high    6172 cycles, activity 0.004, 11 gates enabled, lowest DCGE 87%
-  unit ooe_freelist_gsec ooe_freelist     2822 flops, 2409 in 23 clock gates (193 groups under 8), worst enable  7.8 NGD
+  unit ooe_freelist_gsec ooe_freelist     2822 flops, 2409 in 23 clock gates (193 groups under 8), worst enable  7.8 NGD, 75173 cells
     idle   11991 cycles, activity 0.001,  7 gates enabled, lowest DCGE 100%
     medium 13273 cycles, activity 0.002, 19 gates enabled, lowest DCGE 6%
     high    3111 cycles, activity 0.004, 23 gates enabled, lowest DCGE 12%
-  unit ooe_freelist_pred ooe_freelist      516 flops,  405 in 11 clock gates (48 groups under 8), worst enable  6.2 NGD
+  unit ooe_freelist_pred ooe_freelist      516 flops,  405 in 11 clock gates (48 groups under 8), worst enable  6.2 NGD, 8773 cells
     idle   23983 cycles, activity 0.009,  7 gates enabled, lowest DCGE 100%
     medium 26963 cycles, activity 0.009, 11 gates enabled, lowest DCGE 97%
     high    6172 cycles, activity 0.010, 11 gates enabled, lowest DCGE 95%
-  unit ooe_freelist_gsec_fs1 ooe_freelist     2822 flops, 2409 in 23 clock gates (193 groups under 8), worst enable  7.8 NGD
+  unit ooe_freelist_gsec_fs1 ooe_freelist     2822 flops, 2409 in 23 clock gates (193 groups under 8), worst enable  7.8 NGD, 72866 cells
     idle   11991 cycles, activity 0.004,  7 gates enabled, lowest DCGE 100%
     medium 13273 cycles, activity 0.007, 19 gates enabled, lowest DCGE 6%
     high    3111 cycles, activity 0.014, 23 gates enabled, lowest DCGE 12%
-  unit ooe_freelist_pred_fs1 ooe_freelist      516 flops,  405 in 11 clock gates (48 groups under 8), worst enable  6.2 NGD
+  unit ooe_freelist_pred_fs1 ooe_freelist      516 flops,  405 in 11 clock gates (48 groups under 8), worst enable  6.2 NGD, 8626 cells
     idle   23983 cycles, activity 0.022,  7 gates enabled, lowest DCGE 100%
     medium 26963 cycles, activity 0.023, 11 gates enabled, lowest DCGE 97%
     high    6172 cycles, activity 0.025, 11 gates enabled, lowest DCGE 95%
-  unit ooe_rat        ooe_rat          5469 flops, 5376 in 29 clock gates (0 groups under 8), worst enable  2.9 NGD
+  unit ooe_rat        ooe_rat          5469 flops, 5376 in 29 clock gates (0 groups under 8), worst enable  2.9 NGD, 51654 cells
     idle   24005 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium 27009 cycles, activity 0.011, 22 gates enabled, lowest DCGE 81%
     high    6218 cycles, activity 0.046, 22 gates enabled, lowest DCGE 90%
-  unit ooe_sched      ooe_sched         474 flops,  463 in  4 clock gates (0 groups under 8), worst enable  7.5 NGD
+  unit ooe_sched      ooe_sched         474 flops,  463 in  4 clock gates (0 groups under 8), worst enable  7.5 NGD, 164289 cells
     idle   11995 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  7648 cycles, activity 0.000,  4 gates enabled, lowest DCGE 80%
     high    1635 cycles, activity 0.005,  4 gates enabled, lowest DCGE 90%
-  unit ooe_prodmap    ooe_prodmap      2393 flops, 2390 in  3 clock gates (0 groups under 8), worst enable  4.0 NGD
+  unit ooe_prodmap    ooe_prodmap      2393 flops, 2390 in  3 clock gates (0 groups under 8), worst enable  4.0 NGD, 37632 cells
     idle   23999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium 26995 cycles, activity 0.019,  3 gates enabled, lowest DCGE 81%
     high    6204 cycles, activity 0.070,  3 gates enabled, lowest DCGE 84%
-  unit ooe_rendep     ooe_rendep       2292 flops, 2288 in  2 clock gates (0 groups under 8), worst enable  1.7 NGD
+  unit ooe_rendep     ooe_rendep       2292 flops, 2288 in  2 clock gates (0 groups under 8), worst enable  1.7 NGD, 143343 cells
     idle   23999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium 26995 cycles, activity 0.008,  2 gates enabled, lowest DCGE 100%
     high    6204 cycles, activity 0.027,  2 gates enabled, lowest DCGE 100%
-  unit ooe_go         ooe_go           1325 flops, 1300 in  7 clock gates (0 groups under 8), worst enable  5.9 NGD
+  unit ooe_go         ooe_go           1325 flops, 1300 in  7 clock gates (0 groups under 8), worst enable  5.9 NGD, 35631 cells
     idle   23991 cycles, activity 0.006,  1 gates enabled, lowest DCGE 100%
     medium 26979 cycles, activity 0.017,  6 gates enabled, lowest DCGE 66%
     high    6207 cycles, activity 0.047,  6 gates enabled, lowest DCGE 52%
-  unit ooe_rename     ooe_rename       2314 flops, 2286 in 14 clock gates (0 groups under 8), worst enable  7.2 NGD
+  unit ooe_rename     ooe_rename       2314 flops, 2286 in 14 clock gates (0 groups under 8), worst enable  7.2 NGD, 98654 cells
     idle   23990 cycles, activity 0.075,  4 gates enabled, lowest DCGE 100%
     medium 26970 cycles, activity 0.083, 13 gates enabled, lowest DCGE 11%
     high    6336 cycles, activity 0.100, 13 gates enabled, lowest DCGE 23%
-  unit ooe_ren2       ooe_ren2         1305 flops, 1292 in  5 clock gates (2 groups under 8), worst enable  3.3 NGD
+  unit ooe_ren2       ooe_ren2         1305 flops, 1292 in  5 clock gates (2 groups under 8), worst enable  3.3 NGD, 18547 cells
     idle   23990 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium 26970 cycles, activity 0.018,  5 gates enabled, lowest DCGE 100%
     high    6336 cycles, activity 0.057,  5 gates enabled, lowest DCGE 86%
-  unit ooe_cmcap      ooe_cmcap         473 flops,  464 in  5 clock gates (0 groups under 8), worst enable  2.2 NGD
+  unit ooe_cmcap      ooe_cmcap         473 flops,  464 in  5 clock gates (0 groups under 8), worst enable  2.2 NGD, 476 cells
     idle   23991 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium 26979 cycles, activity 0.001,  1 gates enabled, lowest DCGE 100%
     high    6188 cycles, activity 0.004,  1 gates enabled, lowest DCGE 100%
-  unit ooe_rob_w      ooe_rob_w        8714 flops, 8651 in 105 clock gates (10 groups under 8), worst enable  9.1 NGD
+  unit ooe_rob_w      ooe_rob_w        8714 flops, 8651 in 105 clock gates (10 groups under 8), worst enable  9.1 NGD, 217258 cells
     idle   12003 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  9712 cycles, activity 0.014, 93 gates enabled, lowest DCGE 0%
     high    2504 cycles, activity 0.034, 93 gates enabled, lowest DCGE 0%
-  unit ooe_rob_w_1    ooe_rob_w        8715 flops, 8652 in 105 clock gates (10 groups under 8), worst enable  9.1 NGD
+  unit ooe_rob_w_1    ooe_rob_w        8715 flops, 8652 in 105 clock gates (10 groups under 8), worst enable  9.1 NGD, 217271 cells
     idle   12003 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  9712 cycles, activity 0.014, 93 gates enabled, lowest DCGE 0%
     high    2504 cycles, activity 0.034, 93 gates enabled, lowest DCGE 0%
-  unit ooe_rob_w_2    ooe_rob_w        8715 flops, 8652 in 105 clock gates (10 groups under 8), worst enable  9.1 NGD
+  unit ooe_rob_w_2    ooe_rob_w        8715 flops, 8652 in 105 clock gates (10 groups under 8), worst enable  9.1 NGD, 217271 cells
     idle   12003 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  9712 cycles, activity 0.011, 93 gates enabled, lowest DCGE 0%
     high    2504 cycles, activity 0.030, 93 gates enabled, lowest DCGE 0%
-  unit ooe_rob_w_3    ooe_rob_w        8715 flops, 8652 in 105 clock gates (10 groups under 8), worst enable  9.1 NGD
+  unit ooe_rob_w_3    ooe_rob_w        8715 flops, 8652 in 105 clock gates (10 groups under 8), worst enable  9.1 NGD, 217284 cells
     idle   12003 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  9712 cycles, activity 0.009,  2 gates enabled, lowest DCGE 89%
     high    2504 cycles, activity 0.023,  2 gates enabled, lowest DCGE 95%
-  unit ooe_redir      ooe_redir         185 flops,  179 in  8 clock gates (0 groups under 8), worst enable  4.2 NGD
+  unit ooe_redir      ooe_redir         185 flops,  179 in  8 clock gates (0 groups under 8), worst enable  4.2 NGD, 968 cells
     idle   12003 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  9712 cycles, activity 0.000,  2 gates enabled, lowest DCGE 99%
     high    2504 cycles, activity 0.001,  2 gates enabled, lowest DCGE 100%
-  unit ooe_ratmap     ooe_ratmap       2443 flops, 2403 in 35 clock gates (0 groups under 8), worst enable  3.4 NGD
+  unit ooe_ratmap     ooe_ratmap       2443 flops, 2403 in 35 clock gates (0 groups under 8), worst enable  3.4 NGD, 6417 cells
     idle   23991 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium 26979 cycles, activity 0.001,  0 gates enabled, lowest DCGE -
     high    6188 cycles, activity 0.004,  0 gates enabled, lowest DCGE -
-  unit pca_div        pca_div          1368 flops, 1354 in  8 clock gates (0 groups under 8), worst enable  6.3 NGD
+  unit pca_div        pca_div          1371 flops, 1356 in  8 clock gates (0 groups under 8), worst enable  6.3 NGD, 2952 cells
     idle    1509 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3009 cycles, activity 0.042,  8 gates enabled, lowest DCGE 99%
     high    3009 cycles, activity 0.123,  8 gates enabled, lowest DCGE 99%
-  unit pca_eng        pca_eng          11799 flops, 11594 in 37 clock gates (14 groups under 8), worst enable  9.9 NGD
+  unit pca_eng        pca_eng          11920 flops, 11706 in 38 clock gates (14 groups under 8), worst enable  9.9 NGD, 51936 cells
     idle    3000 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
-    medium  3000 cycles, activity 0.032, 32 gates enabled, lowest DCGE 77%
-    high    3000 cycles, activity 0.121, 32 gates enabled, lowest DCGE 82%
-  unit rau_kill       rau_kill          540 flops,  530 in 13 clock gates (0 groups under 8), worst enable  6.9 NGD
+    medium  3000 cycles, activity 0.032, 33 gates enabled, lowest DCGE 77%
+    high    3000 cycles, activity 0.121, 33 gates enabled, lowest DCGE 82%
+  unit rau_kill       rau_kill          540 flops,  530 in 13 clock gates (0 groups under 8), worst enable  6.9 NGD, 5479 cells
     idle    2997 cycles, activity 0.022,  0 gates enabled, lowest DCGE -
     medium  5997 cycles, activity 0.024, 11 gates enabled, lowest DCGE 0%
     high    5997 cycles, activity 0.027, 11 gates enabled, lowest DCGE 1%
-  unit rau_intake     rau_intake       4442 flops, 4358 in 73 clock gates (5 groups under 8), worst enable  7.0 NGD
+  unit rau_intake     rau_intake       4442 flops, 4358 in 73 clock gates (5 groups under 8), worst enable  7.0 NGD, 12045 cells
     idle    3001 cycles, activity 0.000,  1 gates enabled, lowest DCGE 100%
     medium  6001 cycles, activity 0.039, 65 gates enabled, lowest DCGE 80%
     high    6001 cycles, activity 0.075, 57 gates enabled, lowest DCGE 75%
-  unit rau_admit      rau_admit        2949 flops, 2906 in 70 clock gates (7 groups under 8), worst enable  7.6 NGD
+  unit rau_admit      rau_admit        2949 flops, 2906 in 70 clock gates (7 groups under 8), worst enable  7.6 NGD, 25046 cells
     idle    3999 cycles, activity 0.001,  5 gates enabled, lowest DCGE 86%
     medium  3999 cycles, activity 0.011, 70 gates enabled, lowest DCGE 26%
     high    3999 cycles, activity 0.014, 70 gates enabled, lowest DCGE 28%
-  unit ccv_rcu        ccv_rcu            36 flops,   34 in  1 clock gates (0 groups under 8), worst enable  0.0 NGD
+  unit ccv_rcu        ccv_rcu            36 flops,   34 in  1 clock gates (0 groups under 8), worst enable  0.0 NGD, 84 cells
     idle    2999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.000,  1 gates enabled, lowest DCGE 100%
     high    3999 cycles, activity 0.000,  1 gates enabled, lowest DCGE 100%
-  unit rcu_bank_slice rcu_bank_slice   6556 flops, 6519 in 199 clock gates (0 groups under 8), worst enable  8.0 NGD
+  unit rcu_bank_slice rcu_bank_slice   6556 flops, 6519 in 199 clock gates (0 groups under 8), worst enable  8.0 NGD, 208133 cells
     idle    3001 cycles, activity 0.073,  2 gates enabled, lowest DCGE 98%
     medium  4001 cycles, activity 0.125, 199 gates enabled, lowest DCGE 90%
     high    4001 cycles, activity 0.214, 199 gates enabled, lowest DCGE 98%
-  unit rcu_bank_slice_k0 rcu_bank_slice   6553 flops, 6519 in 199 clock gates (0 groups under 8), worst enable  8.0 NGD
+  unit rcu_bank_slice_k0 rcu_bank_slice   6553 flops, 6519 in 199 clock gates (0 groups under 8), worst enable  8.0 NGD, 207922 cells
     idle    3001 cycles, activity 0.072,  2 gates enabled, lowest DCGE 100%
     medium  4001 cycles, activity 0.125, 199 gates enabled, lowest DCGE 89%
     high    4001 cycles, activity 0.211, 199 gates enabled, lowest DCGE 96%
-  unit rcu_bank_slice_k2 rcu_bank_slice   6559 flops, 6519 in 199 clock gates (0 groups under 8), worst enable  8.0 NGD
+  unit rcu_bank_slice_k2 rcu_bank_slice   6559 flops, 6519 in 199 clock gates (0 groups under 8), worst enable  8.0 NGD, 208392 cells
     idle    3001 cycles, activity 0.073,  2 gates enabled, lowest DCGE 98%
     medium  4001 cycles, activity 0.126, 199 gates enabled, lowest DCGE 90%
     high    4001 cycles, activity 0.216, 199 gates enabled, lowest DCGE 96%
-  unit rcu_bank_slice_k3 rcu_bank_slice   6562 flops, 6519 in 199 clock gates (0 groups under 8), worst enable  8.0 NGD
+  unit rcu_bank_slice_k3 rcu_bank_slice   6562 flops, 6519 in 199 clock gates (0 groups under 8), worst enable  8.0 NGD, 208563 cells
     idle    3001 cycles, activity 0.074,  2 gates enabled, lowest DCGE 93%
     medium  4001 cycles, activity 0.125, 199 gates enabled, lowest DCGE 92%
     high    4001 cycles, activity 0.217, 199 gates enabled, lowest DCGE 97%
-  unit rcu_r          rcu_r            2686 flops, 2681 in  7 clock gates (0 groups under 8), worst enable  5.0 NGD
+  unit rcu_r          rcu_r            2686 flops, 2681 in  7 clock gates (0 groups under 8), worst enable  5.0 NGD, 100931 cells
     idle    3005 cycles, activity 0.007,  0 gates enabled, lowest DCGE -
     medium  6005 cycles, activity 0.155,  7 gates enabled, lowest DCGE 99%
     high    6005 cycles, activity 0.438,  7 gates enabled, lowest DCGE 99%
-  unit rcu_pred       rcu_pred         3127 flops, 3081 in 88 clock gates (0 groups under 8), worst enable  5.5 NGD
+  unit rcu_pred       rcu_pred         3127 flops, 3081 in 88 clock gates (0 groups under 8), worst enable  5.5 NGD, 215461 cells
     idle    3001 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  4015 cycles, activity 0.067, 88 gates enabled, lowest DCGE 89%
     high    4015 cycles, activity 0.211, 88 gates enabled, lowest DCGE 92%
-  unit rcu_isd        rcu_isd            28 flops,   28 in  1 clock gates (0 groups under 8), worst enable  0.0 NGD
+  unit rcu_isd        rcu_isd            28 flops,   28 in  1 clock gates (0 groups under 8), worst enable  0.0 NGD, 760 cells
     idle    2999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.140,  1 gates enabled, lowest DCGE 99%
     high    3999 cycles, activity 0.411,  1 gates enabled, lowest DCGE 99%
-  unit rcu_isd_s      rcu_isd            68 flops,   68 in  1 clock gates (0 groups under 8), worst enable  0.0 NGD
+  unit rcu_isd_s      rcu_isd            68 flops,   68 in  1 clock gates (0 groups under 8), worst enable  0.0 NGD, 800 cells
     idle    2999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.135,  1 gates enabled, lowest DCGE 100%
     high    3999 cycles, activity 0.436,  1 gates enabled, lowest DCGE 100%
-  unit rcu_kill       rcu_kill           54 flops,    0 in  0 clock gates (3 groups under 8), worst enable  0.0 NGD
+  unit rcu_kill       rcu_kill           54 flops,    0 in  0 clock gates (3 groups under 8), worst enable  0.0 NGD, 140 cells
     idle    2999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.162,  0 gates enabled, lowest DCGE -
     high    3999 cycles, activity 0.353,  0 gates enabled, lowest DCGE -
-  unit rcu_mig        rcu_mig          7458 flops, 7337 in 19 clock gates (14 groups under 8), worst enable  7.2 NGD
+  unit rcu_mig        rcu_mig          7458 flops, 7337 in 19 clock gates (14 groups under 8), worst enable  7.2 NGD, 21216 cells
     idle    3007 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  4117 cycles, activity 0.164, 18 gates enabled, lowest DCGE 91%
     high    4078 cycles, activity 0.251, 18 gates enabled, lowest DCGE 91%
-  unit rcu_lanes      rcu_lanes        6927 flops, 6850 in 106 clock gates (5 groups under 8), worst enable  7.2 NGD
+  unit rcu_lanes      rcu_lanes        6927 flops, 6850 in 106 clock gates (5 groups under 8), worst enable  7.2 NGD, 22149 cells
     idle    3015 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  6015 cycles, activity 0.151, 94 gates enabled, lowest DCGE 67%
     high    6015 cycles, activity 0.422, 94 gates enabled, lowest DCGE 69%
-  unit rcu_mem        rcu_mem          12566 flops, 12548 in 20 clock gates (4 groups under 8), worst enable  2.9 NGD
+  unit rcu_mem        rcu_mem          12566 flops, 12548 in 20 clock gates (4 groups under 8), worst enable  2.9 NGD, 63181 cells
     idle    3005 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  6005 cycles, activity 0.136, 20 gates enabled, lowest DCGE 95%
     high    6005 cycles, activity 0.441, 20 gates enabled, lowest DCGE 94%
-  unit rcu_clk        ccv_common_clk     21 flops,   14 in  1 clock gates (0 groups under 8), worst enable  4.8 NGD
+  unit rcu_clk        ccv_common_clk     21 flops,   14 in  1 clock gates (0 groups under 8), worst enable  4.8 NGD, 246 cells
     idle    2998 cycles, activity 0.000,  1 gates enabled, lowest DCGE 100%
     medium  2998 cycles, activity 0.003,  1 gates enabled, lowest DCGE 100%
     high    2998 cycles, activity 0.021,  1 gates enabled, lowest DCGE 100%
-  unit cr_dst_rcu_mig_rel ccv_common_cr_dst    4 flops,    0 in  0 clock gates (0 groups under 8), worst enable  0.0 NGD
+  unit cr_dst_rcu_mig_rel ccv_common_cr_dst    4 flops,    0 in  0 clock gates (0 groups under 8), worst enable  0.0 NGD, 52 cells
     idle    3003 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3003 cycles, activity 0.111,  0 gates enabled, lowest DCGE -
     high    3003 cycles, activity 0.240,  0 gates enabled, lowest DCGE -
-  unit cr_dst_rcu_mig_pca ccv_common_cr_dst    4 flops,    0 in  0 clock gates (0 groups under 8), worst enable  0.0 NGD
+  unit cr_dst_rcu_mig_pca ccv_common_cr_dst    4 flops,    0 in  0 clock gates (0 groups under 8), worst enable  0.0 NGD, 46 cells
     idle    3003 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3003 cycles, activity 0.084,  0 gates enabled, lowest DCGE -
     high    3003 cycles, activity 0.200,  0 gates enabled, lowest DCGE -
-  unit rpt_s0_b1_dst_cor_n4_w1115_lh8b1fbf9f64 ccv_common_rpt   4474 flops, 4256 in  4 clock gates (0 groups under 8), worst enable  0.0 NGD
+  unit rpt_s0_b1_dst_cor_n4_w1115_lh8b1fbf9f64 ccv_common_rpt   4474 flops, 4256 in  4 clock gates (0 groups under 8), worst enable  0.0 NGD, 4474 cells
     idle    2998 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  2998 cycles, activity 0.147,  4 gates enabled, lowest DCGE 100%
     high    2998 cycles, activity 0.499,  4 gates enabled, lowest DCGE 100%
@@ -848,9 +872,15 @@ notice.py fresh selftest: stale names both merges (control), merged is fresh, a 
   module budget: unit miu_lead       680 flops, 13.6 allowed, 9 auto-waived in 3 finding(s)
   module budget: unit miu_tlb       4341 flops, 86.8 allowed, 47 auto-waived in 21 finding(s)
   module budget: unit miu_a2         478 flops,  9.6 allowed, 6 auto-waived in 6 finding(s)
-  module budget: unit miu_rec_80   50581 flops, 1011.6 allowed, 905 auto-waived in 24 finding(s)
-  module budget: unit miu_rec       6587 flops, 131.7 allowed, 83 auto-waived in 20 finding(s)
+  module budget: unit miu_rec_80    7269 flops, 145.4 allowed, 123 auto-waived in 8 finding(s)
+  module budget: unit miu_rec_rg_80_g0 11171 flops, 223.4 allowed, 115 auto-waived in 10 finding(s)
+  module budget: unit miu_rec_rg_80_g1 11171 flops, 223.4 allowed, 195 auto-waived in 12 finding(s)
+  module budget: unit miu_rec_rg_80_g2 11171 flops, 223.4 allowed, 195 auto-waived in 12 finding(s)
+  module budget: unit miu_rec_rg_80_g3 11171 flops, 223.4 allowed, 195 auto-waived in 12 finding(s)
+  module budget: unit miu_rec        815 flops, 16.3 allowed, 15 auto-waived in 7 finding(s)
+  module budget: unit miu_rec_rg_g0  5461 flops, 109.2 allowed, 45 auto-waived in 9 finding(s)
   module budget: unit miu_snd       1732 flops, 34.6 allowed, 34 auto-waived in 17 finding(s)
+  module budget: unit miu_snd_80    1744 flops, 34.9 allowed, 25 auto-waived in 16 finding(s)
   module budget: unit ooe_wake      2271 flops, 45.4 allowed, 11 auto-waived in 5 finding(s)
   module budget: unit ooe_age_rcu    902 flops, 18.0 allowed, 2 auto-waived in 2 finding(s)
   module budget: unit ooe_age_miu   1026 flops, 20.5 allowed, 2 auto-waived in 2 finding(s)
@@ -879,8 +909,8 @@ notice.py fresh selftest: stale names both merges (control), merged is fresh, a 
   module budget: unit ooe_rob_w_3   8715 flops, 174.3 allowed, 133 auto-waived in 42 finding(s)
   module budget: unit ooe_redir      185 flops,  7.0 allowed, 6 auto-waived in 3 finding(s)
   module budget: unit ooe_ratmap    2443 flops, 48.9 allowed, 40 auto-waived in 14 finding(s)
-  module budget: unit pca_div       1368 flops, 27.4 allowed, 15 auto-waived in 11 finding(s)
-  module budget: unit pca_eng      11799 flops, 236.0 allowed, 231 auto-waived in 102 finding(s)
+  module budget: unit pca_div       1371 flops, 27.4 allowed, 16 auto-waived in 12 finding(s)
+  module budget: unit pca_eng      11920 flops, 238.4 allowed, 238 auto-waived in 107 finding(s)
   module budget: unit rau_kill       540 flops, 10.8 allowed, 10 auto-waived in 10 finding(s)
   module budget: unit rau_intake    4442 flops, 88.8 allowed, 85 auto-waived in 34 finding(s)
   module budget: unit rau_admit     2949 flops, 59.0 allowed, 52 auto-waived in 35 finding(s)
@@ -903,7 +933,10 @@ notice.py fresh selftest: stale names both merges (control), merged is fresh, a 
   RST-2 global: repeater rpt                             reset arrives at cycle 1
   RST-2 global: repeater rpt_s0_b1_dst_cor_n4_w1115_lh8b1fbf9f64 reset arrives at cycle 1
   RST-2 global: spread 0 cycle(s), 1 to 1 over 3 block(s) and repeater(s); report-only, not failed, until the reset tree is modelled (Q-37)
-    waiver: miu_rec CG-3 ld_q_cm02h measures 71.4% in high, over the 67% it records; its floor may tighten
+    waiver: miu_rec_rg CG-3 ld_q_cm02h measures 71.4% in high, over the 57% it records; its floor may tighten
+    waiver: miu_rec_rg CG-3 ld_q_cm02h measures 73.8% in high, over the 57% it records; its floor may tighten
+    waiver: miu_rec_rg CG-3 ld_q_cm02h measures 66.7% in high, over the 57% it records; its floor may tighten
+    waiver: miu_rec_rg CG-3 ld_q_cm02h measures 66.7% in high, over the 57% it records; its floor may tighten
     waiver: ooe_go CG-3 he_cq02h measures 52.1% in high, over the 50% it records; its floor may tighten
     waiver: ooe_rob_w CG-3 w_cq02h measures 42.8% in high, over the 41% it records; its floor may tighten
     waiver: rau_admit CG-3 cne_q_ca02h measures 50.5% in medium, over the 47% it records; its floor may tighten
@@ -913,16 +946,18 @@ notice.py fresh selftest: stale names both merges (control), merged is fresh, a 
     waiver: rcu_lanes CG-3 pcm_n_cr04h measures 67.2% in medium, over the 51% it records; its floor may tighten
     waiver: rcu_lanes CG-3 pcm_n_cr04h measures 69.1% in high, over the 67% it records; its floor may tighten
     waiver: rcu_lanes CG-3 pcm_n_cr04h measures 70.4% in high, over the 67% it records; its floor may tighten
-  block budget: rcu      247601 flops in 15 unit(s) at their instances' parameters (structural read 11.1 s), 4952.0 allowed, 2710 auto-waived in its modules (218 of them repeater control; 826 of them waived as lead, credit or block flops)
+  block budget: rcu      247601 flops in 15 unit(s) at their instances' parameters (structural read 18.0 s), 4952.0 allowed, 2710 auto-waived in its modules (218 of them repeater control; 826 of them waived as lead, credit or block flops)
   arrays: dcu    14 array(s), 3 array gate(s), 4.7 per gate (max 8), 0 ungated; ungated clock load (gates + ungated) / arrays 0.21; activity A 0.114 (c 0.10, a placeholder)
-  heavy units one at a time (CCV_HEAVY_SERIAL): dcu_bctl 3016 MiB, miu_rec 3560 MiB, miu_rec_80 8017 MiB, ooe_decq 3797 MiB, ooe_rob_w 1451 MiB, ooe_rob_w_1 1452 MiB, ooe_rob_w_2 1452 MiB, ooe_rob_w_3 1452 MiB, ooe_rs 1967 MiB, ooe_sched 1157 MiB, rcu_bank_slice 1396 MiB, rcu_bank_slice_k0 1394 MiB, rcu_bank_slice_k2 1397 MiB, rcu_bank_slice_k3 1398 MiB; every other unit's commands within 2048 MiB (largest rcu_r, 1822 MiB)
-  unit wall time (report-only): miu_rec_80 1219s, ooe_rename 515s, ccv_rcu 507s, ooe_rs 390s, miu_ids 309s, ooe_rob_w 307s; 111 unit(s) in all, 9000s summed
-  heavy-lock wait (report-only): 13585s summed, most miu_rec 1922s
-  82 module(s), 111 unit(s), 1040 finding(s) auto-waived by a module budget, 201 waiver(s) in use, 0 on the ratchet
+  unit size: at most 300000 cells a unit, warned past 240000 (Daniel, 2026-12-16); largest ooe_rs, 296807
+  unit size WARNING: ooe_rs 296807, ooe_decq 285640 past 240000 cells, within 300000: split before the cap
+  heavy units one at a time (CCV_HEAVY_SERIAL): dcu_bctl 447 MiB, miu_rec 743 MiB, ooe_decq 1762 MiB, ooe_rob_w 1451 MiB, ooe_rob_w_1 1451 MiB, ooe_rob_w_2 1452 MiB, ooe_rob_w_3 1452 MiB, ooe_rs 1967 MiB, ooe_sched 1157 MiB, rcu_bank_slice 1396 MiB, rcu_bank_slice_k0 1394 MiB, rcu_bank_slice_k2 1397 MiB, rcu_bank_slice_k3 1398 MiB; every other unit's commands within 2048 MiB (largest miu_rec_rg_80_g1, 1477 MiB)
+  unit wall time (report-only): ooe_rs 390s, miu_rec_rg_80_g0 385s, ooe_sched 342s, pca_eng 338s, ooe_rename 304s, miu_rec_rg_80_g1 298s; 117 unit(s) in all, 8275s summed
+  heavy-lock wait (report-only): 8907s summed, most rcu_bank_slice 1327s
+  83 module(s), 117 unit(s), 1049 finding(s) auto-waived by a module budget, 214 waiver(s) in use, 0 on the ratchet
 check-cg: synthesis cache: 659ad299e303a80f21bd218f06e1cf96b3624cef48992e78e00bf4b3a20154ab.json is empty or cut short; synthesising again
 check-cg: synthesis cache: 659ad299e303a80f21bd218f06e1cf96b3624cef48992e78e00bf4b3a20154ab.json is empty or cut short; synthesising again
-  form, names, enable depth, DCGE, small groups, replay, scenarios, waivers, ratchet, coverage, module and block budgets as a sum of parts, lead and credit waivers outside the module budget, enable sources and the reset, the reset's balance (RST-2), repeater instantiations, kept copies, the synthesis cache, heavy units one at a time, hard macros, compacted netlists (337 controls)
-  [cg: 5741s]
+  form, names, enable depth, DCGE, small groups, replay, scenarios, waivers, ratchet, coverage, module and block budgets as a sum of parts, lead and credit waivers outside the module budget, enable sources and the reset, the reset's balance (RST-2), repeater instantiations, kept copies, the synthesis cache, heavy units one at a time, hard macros, compacted netlists (339 controls)
+  [cg: 4436s]
 
 == Logic depth -- NGD-1 to NGD-7 ==
   unit rpt              ccv_common_rpt flop-flop   2.4  in-flop   1.7  flop-out   0.0  in-out   0.0
@@ -932,7 +967,7 @@ check-cg: synthesis cache: 659ad299e303a80f21bd218f06e1cf96b3624cef48992e78e00bf
   unit err              ccv_common_err flop-flop  25.2  in-flop   6.9  flop-out   0.0  in-out   0.0
     without the fanout term flop-flop  23.1  in-flop   5.0  flop-out   0.0; widest net 49 loads
   unit csr_hdr          ccv_common_csr_hdr flop-flop   7.4  in-flop   5.2  flop-out   0.0  in-out   0.0
-    without the fanout term flop-flop   5.3  in-flop   5.2  flop-out   0.0; widest net 41 loads
+    without the fanout term flop-flop   5.3  in-flop   5.2  flop-out   0.0; widest net 42 loads
   unit cr_src_ooe       ccv_common_cr_src flop-flop  10.3  in-flop  10.3  flop-out   2.2  in-out   2.2
     without the fanout term flop-flop   9.0  in-flop   9.0  flop-out   2.2; widest net 5 loads
   unit cr_src_lead      ccv_common_cr_src flop-flop  10.3  in-flop  10.3  flop-out   3.4  in-out   4.7
@@ -1034,12 +1069,24 @@ check-cg: synthesis cache: 659ad299e303a80f21bd218f06e1cf96b3624cef48992e78e00bf
     without the fanout term flop-flop  17.5  in-flop  16.4  flop-out   0.0; widest net 64 loads
   unit miu_a2           miu_a2         flop-flop   5.9  in-flop  25.5  flop-out   2.4  in-out   0.0
     without the fanout term flop-flop   4.5  in-flop  22.7  flop-out   1.7; widest net 99 loads
-  unit miu_rec_80       miu_rec        flop-flop  23.5  in-flop  22.7  flop-out   0.0  in-out   0.0
-    without the fanout term flop-flop  21.0  in-flop  20.9  flop-out   0.0; widest net 2886 loads
-  unit miu_rec          miu_rec        flop-flop  20.9  in-flop  18.0  flop-out   0.0  in-out   0.0
-    without the fanout term flop-flop  17.6  in-flop  17.5  flop-out   0.0; widest net 330 loads
+  unit miu_rec_80       miu_rec        flop-flop  23.6  in-flop  22.5  flop-out   0.0  in-out   0.0
+    without the fanout term flop-flop  21.1  in-flop  21.1  flop-out   0.0; widest net 254 loads
+  unit miu_rec_rg_80_g0 miu_rec_rg     flop-flop  22.5  in-flop  18.2  flop-out   0.0  in-out   0.0
+    without the fanout term flop-flop  18.7  in-flop  18.7  flop-out   0.0; widest net 640 loads
+  unit miu_rec_rg_80_g1 miu_rec_rg     flop-flop  23.2  in-flop  17.2  flop-out   0.0  in-out   0.0
+    without the fanout term flop-flop  18.7  in-flop  18.7  flop-out   0.0; widest net 640 loads
+  unit miu_rec_rg_80_g2 miu_rec_rg     flop-flop  22.5  in-flop  17.8  flop-out   0.0  in-out   0.0
+    without the fanout term flop-flop  18.7  in-flop  18.7  flop-out   0.0; widest net 640 loads
+  unit miu_rec_rg_80_g3 miu_rec_rg     flop-flop  22.5  in-flop  17.9  flop-out   0.0  in-out   0.0
+    without the fanout term flop-flop  18.7  in-flop  18.7  flop-out   0.0; widest net 640 loads
+  unit miu_rec          miu_rec        flop-flop  19.4  in-flop  19.0  flop-out   0.0  in-out   0.0
+    without the fanout term flop-flop  17.5  in-flop  17.5  flop-out   0.0; widest net 84 loads
+  unit miu_rec_rg_g0    miu_rec_rg     flop-flop  20.0  in-flop  13.7  flop-out   0.0  in-out   0.0
+    without the fanout term flop-flop  17.2  in-flop  16.4  flop-out   0.0; widest net 263 loads
   unit miu_snd          miu_snd        flop-flop  22.8  in-flop  11.5  flop-out   0.0  in-out   0.0
-    without the fanout term flop-flop  15.3  in-flop  13.5  flop-out   0.0; widest net 1350 loads
+    without the fanout term flop-flop  15.3  in-flop  13.7  flop-out   0.0; widest net 1350 loads
+  unit miu_snd_80       miu_snd        flop-flop  22.8  in-flop  12.5  flop-out   0.0  in-out   0.0
+    without the fanout term flop-flop  15.3  in-flop  14.7  flop-out   0.0; widest net 1354 loads
   unit ooe_wake         ooe_wake       flop-flop  21.7  in-flop  21.3  flop-out   0.0  in-out   0.0
     without the fanout term flop-flop  17.8  in-flop  17.8  flop-out   0.0; widest net 1252 loads
   unit ooe_age_rcu      ooe_age        flop-flop   8.5  in-flop  17.5  flop-out   0.0  in-out   0.0
@@ -1098,7 +1145,7 @@ check-cg: synthesis cache: 659ad299e303a80f21bd218f06e1cf96b3624cef48992e78e00bf
   unit pca_div          pca_div        flop-flop  13.2  in-flop   9.0  flop-out  11.2  in-out   0.0
     without the fanout term flop-flop   9.5  in-flop   9.1  flop-out   8.8; widest net 224 loads
   unit pca_eng          pca_eng        flop-flop  24.0  in-flop  18.7  flop-out  11.9  in-out   0.0
-    without the fanout term flop-flop  19.7  in-flop  19.7  flop-out   9.1; widest net 2192 loads
+    without the fanout term flop-flop  19.7  in-flop  19.7  flop-out   9.1; widest net 2193 loads
   unit rau_kill         rau_kill       flop-flop  19.5  in-flop  19.1  flop-out   0.0  in-out   0.0
     without the fanout term flop-flop  16.4  in-flop  17.1  flop-out   0.0; widest net 162 loads
   unit rau_intake       rau_intake     flop-flop  16.2  in-flop  12.8  flop-out   5.3  in-out   0.0
@@ -1161,6 +1208,8 @@ check-cg: synthesis cache: 659ad299e303a80f21bd218f06e1cf96b3624cef48992e78e00bf
   unit rcu_top          ccv_rcu        flop-flop   0.0  in-flop   0.0  flop-out   0.0  in-out   0.0
   unit rpt_s0_b1_dst_cor_n4_w1115_lh8b1fbf9f64 ccv_common_rpt flop-flop   2.4  in-flop   1.7  flop-out   0.0  in-out   0.0
     without the fanout term flop-flop   1.7  in-flop   1.7  flop-out   0.0; widest net 13 loads
+  unit size: at most 300000 cells a unit, warned past 240000 (Daniel, 2026-12-16); largest ooe_rs, 296807
+  unit size WARNING: ooe_rs 296807, ooe_decq 285640 past 240000 cells, within 300000: split before the cap
   macro dcu_bctl.g_dat[0].u_dat: ccv_common_sram_1rw 512 x 137 bits (128 data, SECDED per 128), 8192 bytes, 17.1% over its type's best per bit, 76771 SRAM-bit equivalents
   macro dcu_bctl.g_dat[1].u_dat: ccv_common_sram_1rw 512 x 137 bits (128 data, SECDED per 128), 8192 bytes, 17.1% over its type's best per bit, 76771 SRAM-bit equivalents
   macro dcu_bctl.g_dat[2].u_dat: ccv_common_sram_1rw 512 x 137 bits (128 data, SECDED per 128), 8192 bytes, 17.1% over its type's best per bit, 76771 SRAM-bit equivalents
@@ -1181,7 +1230,7 @@ check-cg: synthesis cache: 659ad299e303a80f21bd218f06e1cf96b3624cef48992e78e00bf
   fanout ratchet: ooe_rendep      1 path(s) over the stage with the fanout term, capped: NGD-3 gsn_cq01h 28.5
   fanout ratchet: ooe_rob_w       2 path(s) over the stage with the fanout term, capped: NGD-1 28.5, NGD-3 fl_m_cq02h 28.8
   inner helpers: ccv_common_cr_go inside its parent, ccv_common_cr_nxt inside its parent, ccv_common_csa inside its parent, ccv_common_secded_enc inside its parent, ccv_common_secded_fix inside its parent, ccv_common_secded_syn inside its parent, ccv_common_wayfold alone, within 16 (no module instantiates it yet), miu_ecc inside its parent, miu_grp inside its parent, ooe_confirm inside its parent, ooe_decrx_keep inside its parent, ooe_headrd inside its parent, ooe_pick inside its parent, ooe_ready inside its parent, ooe_ren1 inside its parent, ooe_ren1n inside its parent, ooe_rencred alone, within 16 (no module instantiates it yet), ooe_rsread inside its parent, ooe_select inside its parent, rcu_xbar inside its parent
-  block rcu      sum of parts: 4 level(s) timed alone for convergence, 95 of 95 instance(s) on units at their parameters, the boundary held by its parts (structural read 15.4 s); arrays: none
+  block rcu      sum of parts: 4 level(s) timed alone for convergence, 95 of 95 instance(s) on units at their parameters, the boundary held by its parts (structural read 21.7 s); arrays: none
   pending: lead field lead_done_row of ooe_rcu_issue: ccv_ooe's sending side declares no budget for it, so its default (required 12) stands; DA tab rev 116 has both sides declared (not both tops RTL yet)
   lead budgets: ooe_rcu_issue.lead_done_row across the zero-cycle end, 0 sending and 10 receiving declaration(s), worst required + in 25 of 25
   pending: lead field lead_opcode of ooe_rcu_issue: ccv_ooe's sending side declares no budget for it, so its default (required 12) stands; DA tab rev 116 has both sides declared (not both tops RTL yet)
@@ -1190,18 +1239,18 @@ check-cg: synthesis cache: 659ad299e303a80f21bd218f06e1cf96b3624cef48992e78e00bf
   lead budgets: ooe_rcu_issue.lead_phys_dst across the zero-cycle end, 0 sending and 10 receiving declaration(s), worst required + in 25 of 25
   pending: lead field lead_pred_we of ooe_rcu_issue: ccv_ooe's sending side declares no budget for it, so its default (required 12) stands; DA tab rev 116 has both sides declared (not both tops RTL yet)
   lead budgets: ooe_rcu_issue.lead_pred_we across the zero-cycle end, 0 sending and 10 receiving declaration(s), worst required + in 25 of 25
-  heavy units one at a time (CCV_HEAVY_SERIAL): dcu_bctl 599 MiB, miu_rec 1193 MiB, miu_rec_80 8110 MiB, ooe_decq 1767 MiB, ooe_rob_w 2023 MiB, ooe_rob_w_1 2014 MiB, ooe_rob_w_2 2013 MiB, ooe_rob_w_3 1997 MiB, ooe_rs 2425 MiB, ooe_sched 1163 MiB, rcu_bank_slice 1331 MiB, rcu_bank_slice_k0 1333 MiB, rcu_bank_slice_k2 1334 MiB, rcu_bank_slice_k3 1336 MiB; every other unit's commands within 2048 MiB (largest ooe_rendep, 1812 MiB)
-  unit wall time (report-only): miu_rec_80 3240s, ooe_rob_w_1 438s, ooe_rob_w 363s, ooe_rob_w_2 341s, ooe_rob_w_3 316s, ooe_rendep 312s; 135 unit(s) in all, 9367s summed
-  heavy-lock wait (report-only): 22522s summed, most ooe_decq 3649s
-  135 unit(s), 1048 port budget(s) in 81 module file(s), stage 25 NGD, ports 12 by default
-  timing pass against ABC, outputs, inputs, the stage, paths straight through, inner helpers alone and inside a parent, registers shared by an output and the rest, observation ports, budget files, ratchet, coverage, glue, the assembled block as a sum of parts, ABC's cache, the fanout term, one-cell captures, second-kind no-flop ends, per-field lead budgets on both sides, wake taps, hard macros' pins (251 controls)
-  [ngd: 8369s]
+  heavy units one at a time (CCV_HEAVY_SERIAL): dcu_bctl 599 MiB, miu_rec 225 MiB, ooe_decq 1768 MiB, ooe_rob_w 2024 MiB, ooe_rob_w_1 2015 MiB, ooe_rob_w_2 2013 MiB, ooe_rob_w_3 1998 MiB, ooe_rs 2426 MiB, ooe_sched 1165 MiB, rcu_bank_slice 1331 MiB, rcu_bank_slice_k0 1334 MiB, rcu_bank_slice_k2 1333 MiB, rcu_bank_slice_k3 1334 MiB; every other unit's commands within 2048 MiB (largest ooe_rendep, 1814 MiB)
+  unit wall time (report-only): ooe_rendep 618s, ccv_rcu 461s, rcu_top 441s, miu_rec_rg_80_g1 438s, miu_rec_rg_80_g2 437s, miu_rec_rg_80_g0 434s; 141 unit(s) in all, 10466s summed
+  heavy-lock wait (report-only): 9496s summed, most rcu_bank_slice_k0 1270s
+  141 unit(s), 1056 port budget(s) in 82 module file(s), stage 25 NGD, ports 12 by default
+  timing pass against ABC, outputs, inputs, the stage, paths straight through, inner helpers alone and inside a parent, registers shared by an output and the rest, observation ports, budget files, ratchet, coverage, glue, the assembled block as a sum of parts, ABC's cache, the fanout term, one-cell captures, second-kind no-flop ends, per-field lead budgets on both sides, wake taps, hard macros' pins (255 controls)
+  [ngd: 5513s]
 
 == Clock gating (exploratory) ==
   enable inferred from the if-enable form        PASS
   one ICG shared across all 8 flops              PASS
   yosys still has no clockgate pass              as expected (F-17)
-  [clockgate: 0s]
+  [clockgate: 1s]
 
 == Stage 3 -- skeleton (S0: plumbing) ==
   skeleton builds (checker bank Verilated in)    PASS
@@ -1237,7 +1286,7 @@ check-cg: synthesis cache: 659ad299e303a80f21bd218f06e1cf96b3624cef48992e78e00bf
   --break wrong-class: every channel's set enforced PASS (70 channels)
   trace -> Perfetto JSON, one track per channel  PASS (70)
   port dumps == rtl/top/ports, every block       PASS (14 types; controls refused)
-  [skel: 45s]
+  [skel: 41s]
 
 == Stage 3 -- skeleton (S1: vadd) ==
   oracle addrhigh from the pinned ccv-sim        PASS (9 records)
@@ -1528,6 +1577,7 @@ check-cg: synthesis cache: 659ad299e303a80f21bd218f06e1cf96b3624cef48992e78e00bf
   a UE that finds DCU's track table full is core-fatal PASS (provswap, CCV_DCU_UE_TRACK=1, fourth hit)
   a kill ends its warps' memops in the stub MIU (OA-618) PASS (ropediv UE 3; control kill-keeps-memops caught)
   --break ue-no-track, ue-dirty-recover, mce-*, kill-drop-atomic, ue-answer(-merge): the machine check PASS (10 controls caught)
+  CRU's host_irq: after a grid done, a machine check; never masked (PF-66) PASS (vadd, predswap UE 1; control irq-early caught)
   --break rs-echo: OOE refuses the wrong entry   PASS (8 completions)
   --break done-row: OOE refuses the wrong row    PASS (10 dones)
   --break rcu-done-pool: OOE refuses an RCU-only done off its slot PASS (18 dones, 37 slot fields)
@@ -1594,7 +1644,7 @@ check-cg: synthesis cache: 659ad299e303a80f21bd218f06e1cf96b3624cef48992e78e00bf
 READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed), 513 lines in 65550 cycles after warm-up; queue peaks memop=10/10 miu_ids=8/160 dcu_ids=8/128 mlc_ids=8/256 tb_inflight=8; longest hold 1019 of CCV_P_TIMEOUT_MEM 2048 (dcu 1019, tb 1007)
   read class: stream at latency 1000, measured   PASS (reported above; control with MLC warm: broken: stream answered 0 lines (first 0, last 0): nothing to measure)
   RA-164: vadd6 at 3 and 2 places, a place reserved at demote PASS (demote_spare=6 at 3, demote_no_place=95 at 2; demote-no-place: PCA full at drained)
-  AR 457/DA rev 139: concurrent RAU, occmo3      PASS (vadd6: by_occupancy=21 overlap=246; MIG_MAX=1: cap=48; stream: declined=26; rau-mig-over-cap caught)
+  AR 457/DA rev 139: concurrent RAU, occmo3      PASS (vadd6: by_occupancy=21 overlap=246; MIG_MAX=1: cap=48; lnorm1: declined=74; rau-mig-over-cap caught)
   --break pca-interleave: RCU refuses the row    PASS (9764 rows; clean run none)
   OA 463: a migration waits on its credits       PASS (lnorm1 parked=6; lag 512 waits=1301; mig-before-credits: 2 CHECKs)
   stream, prefetcher on: its in-flight count     PASS (dcu-pf-late-keeps-count: 9971 CHECKs)
@@ -1741,7 +1791,7 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
   kernels issue out of order                     PASS (ahead=7115 depth=30 kernels=54 of 74)
   --break dcu-one-miss: the stall bound fails    PASS (warp 1 finished at 1634, within 300 of stalled warp 0's 1602)
   --in-order: the same traces in program order   PASS (fails the floor: nothing reordered)
-  [kernel: 2000s]
+  [kernel: 1910s]
 
 == Stage 4b -- OOE model unit tests (sim/ooe/) ==
   OOE unit tests                                       PASS
@@ -1848,12 +1898,14 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
   control sq-gap-1                                     caught
   control due-epoch-lost                               caught
   control pc-kept-lost-rst                             caught
-  [ooe_unit: 198s]
+  control wait-count-zero                              caught
+  control wait-bit-stuck                               caught
+  [ooe_unit: 259s]
 
 == RCU model unit tests (sim/rcu/; RI-2) ==
   RCU unit tests                                       PASS
   RCU unit-test controls caught                        PASS (8)
-  [rcu_unit: 9s]
+  [rcu_unit: 6s]
 
 == MIU model unit tests (sim/miu/; MI-1) ==
   MIU unit tests                                       PASS
@@ -1861,20 +1913,20 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
 
 == DCU model unit tests (sim/dcu/; DI-1) ==
   DCU unit tests                                       PASS
-  [dcu_unit: 22s]
+  [dcu_unit: 26s]
 
 == RAU model unit tests (sim/rau/; WI-1) ==
   RAU unit tests                                       PASS
-  [rau_unit: 21s]
+  [rau_unit: 19s]
 
 == PCA model unit tests (sim/pca/; PI-1) ==
-  PCA unit tests                                       PASS (59 tests)
-  [pca_unit: 16s]
+  PCA unit tests                                       PASS (60 tests)
+  [pca_unit: 17s]
 
 == PCA statistics (test/pca/run-stats.sh; WA rev 81 L7, IN-22) ==
   PCA stats selftest                                   PASS (5 controls refused)
   PCA stats (L7, STEP 7)                               PASS (48 runs match, 3 controls caught)
-  [pca_stats: 51s]
+  [pca_stats: 68s]
 
 == Stage 4c -- OOE RTL (rtl/ooe/) ==
   pick rcu (30 entries, 5 resources) == model          PASS (200000 issued=288854 lost=144063 multi-issue=80523 fails=0)
@@ -1972,7 +2024,7 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
     control row-early (decrx, keep_row_settled assertion) caught
     control row-early (decrx, keep_ep_settled assertion) caught
     control no-rel-bypass (decrx, keep_no_stale assertion) caught
-  slot (4 slots) == model, live                        PASS (25 cores=399 (skipped: other slots or a model control=2) cycles=452067 allocs=3912/6387/1076/1075 (free/launch/ralloc/ract, max 4 a cycle) demotes=4229 (max 1) refused=170 held-at-atomic=251 kills=2204 acks=2202 (naming none=395) notices=7287 maps=3869 drained=3840 releases=7136 pc_kept=2497 map-waits=0 protocol-error cores left=1 mismatches=0 model_failures=0)
+  slot (4 slots) == model, live                        PASS (25 cores=417 (skipped: other slots or a model control=2) cycles=455685 allocs=3912/6405/1076/1075 (free/launch/ralloc/ract, max 4 a cycle) demotes=4229 (max 1) refused=170 held-at-atomic=251 kills=2204 acks=2202 (naming none=395) notices=7287 maps=3869 drained=3840 releases=7136 pc_kept=2497 map-waits=0 protocol-error cores left=1 mismatches=0 model_failures=0)
     control no-ath (slot)                              caught
     control no-xr (slot)                               caught
     control no-held (slot)                             caught
@@ -2188,7 +2240,7 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
   ccv_ooe loops: ahead = lag + offset                  PASS
     control offset-edit (ccv_ooe loops)                caught
     controls writer-drop, writer-swap, writer-lag (several-writer loops) caught
-  [ooe_rtl: 3967s]
+  [ooe_rtl: 3163s]
 
 == RCU RTL benches (RI's test/rcu/run-rtl.sh) ==
   rcu_dec_pkg current with the model's decode          PASS
@@ -2257,8 +2309,8 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
   rcu_mem_c4                                           PASS (320700 values checked)
   rcu_mem control align                                caught
   rcu_mem control pstlane                              caught
-  [rcu_rtl: 302s]
-  [miu_rtl: off heavy units (MI-199): 2347s waiting for the heavy-unit lock]
+  [rcu_rtl: 44s]
+  [miu_rtl: off heavy units (MI-199): 1269s waiting for the heavy-unit lock]
 
 == MIU RTL benches (MI's test/miu/run-rtl.sh; MI-16) ==
   miu_cap                                              PASS (99996 values checked)
@@ -2379,7 +2431,7 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
   miu_a2_s64 control lofold                            caught
   miu_a2 control align                                 caught
   miu_a2 control passbank                              caught
-  [miu_rtl: 3352s]
+  [miu_rtl: 1552s]
 
 == DCU RTL benches (DI's test/dcu/run-rtl.sh; DI-24 (4), DI-27) ==
   dcu_cap                                              PASS (128865 values checked)
@@ -2528,7 +2580,7 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
   dcu_prb_fx control fixed                             caught
   dcu_prb_nf control nofw                              caught
   dcu_prb control untaken                              caught
-  [dcu_rtl: 710s]
+  [dcu_rtl: 364s]
 
 == RAU RTL benches (WI's test/rau/run-rtl.sh; WI-45) ==
   control: RAU RTL with no bench script fails          caught
@@ -2566,7 +2618,7 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
   rau_admit control cntnow                             caught
   rau_admit mutant CCV_MUT_STAGE_LATE                  caught
   rau_admit mutant CCV_MUT_COPY1                       caught
-  rau_ctx                                              PASS (7884852 checks)
+  rau_ctx                                              PASS (8256493 checks)
   rau_ctx control kendlate                             caught
   rau_ctx control kvopen                               caught
   rau_ctx control norank                               caught
@@ -2592,22 +2644,31 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
   rau_ctx mutant CCV_MUT_JOIN_YOUNGEST                 caught by fallback head
   rau_ctx mutant CCV_MUT_FB_VIEW77                     caught by fallback head
   rau_ctx mutant CCV_MUT_BIND_IN_KILL                  caught by rcu_mig valid
-  rau_ctx_conc0                                        PASS (8550231 checks)
+  rau_ctx mutant CCV_MUT_WAIT_NO_COMP                  caught by ooe_demote valid
+  rau_ctx mutant CCV_MUT_P_ON_WAIT_OFF                 caught by ooe_demote valid
+  rau_ctx mutant CCV_MUT_WAKE_OR_DROP                  caught
+  rau_ctx mutant CCV_MUT_WOKEN_LOST                    caught
+  rau_ctx mutant CCV_MUT_DCU_CLR_LATE                  caught by rau_dcu_clr
+  rau_ctx mutant CCV_MUT_DCU_CLR_SKIP_KILL             caught by rau_dcu_clr
+  rau_ctx_conc0                                        PASS (7756882 checks)
   rau_ctx_conc0 mutant CCV_MUT_CAP_NO_DEMOTE           caught by mig_cap
-  rau_ctx_conc0 mutant CCV_MUT_CAP_NO_DEMOTE (seeds 1 4 5 7 8) caught by cr_bound
-  [rau_rtl: 1232s]
+  rau_ctx_conc0 mutant CCV_MUT_CAP_NO_DEMOTE (seeds 3 4 5 6 8) caught by cr_bound
+  [rau_rtl: 276s]
 
 == PCA RTL benches (PI's test/pca/run-rtl.sh; PI-20) ==
   control: PCA RTL with no bench script fails          caught
   pca-test --div-trace                                 32 traces
   pca_div random                                       PASS (835395 checks)
+  pca_div random, gated                                PASS (49201 edges closed, 958 kills late)
   pca_div traces                                       PASS (32 traces, 741349 checks)
+  pca_div traces, gated                                PASS (32 traces, 741341 checks)
   pca_div control ahead                                caught (div_e14)
   pca_div mutant CCV_MUT_DIV_NO_CLEAR                  caught
   pca_div mutant CCV_MUT_DIV_DROP_KEEPS_CREDIT         caught
-  pca-test --row-trace restore                         35 traces
-  pca-test --row-trace kill                            77 traces
-  pca_eng traces                                       PASS (112 traces, 3389785 checks; with_cmd 5, sends 26949, states 1600, ce 6, ue 6, wakes 28549, lapses 2539, dones 4027, restore_dones 1584, ue_errs 6, alert_errs 6, kills 56, acks 55, dropped 154)
+  pca_div mutant CCV_MUT_DIV_KILL_NO_EPOCH, gated      caught
+  pca-test --row-trace restore                         38 traces
+  pca-test --row-trace kill                            80 traces
+  pca_eng traces                                       PASS (118 traces, 3559702 checks; with_cmd 5, sends 27051, states 1606, ce 12, ue 6, wakes 32716, lapses 2752, dones 4039, restore_dones 1590, ue_errs 6, alert_errs 14, kills 56, acks 55, dropped 154)
   pca_eng mutant CCV_MUT_ENG_NO_BUSY                   caught (done_order)
   pca_eng mutant CCV_MUT_ENG_Q2_LATE                   caught (before_cmd_1)
   pca_eng mutant CCV_MUT_ENG_Q2_EARLY                  caught (with_cmd)
@@ -2623,7 +2684,18 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
   pca_eng mutant CCV_MUT_ENG_KILL_EARLY_ACK            caught (k2_relaunch)
   pca_eng mutant CCV_MUT_ENG_KILL_SENDS_DEAD           caught (k2_close)
   pca_eng mutant CCV_MUT_ENG_KILL_NO_RESTART           caught (k2_close)
-  [pca_rtl: 394s]
+  pca_eng mutant CCV_MUT_ENG_DWAKE_NO_MAP              caught (before_cmd_1)
+  pca_eng mutant CCV_MUT_ENG_EWAKE_NO_ALERT            caught (rr_csr)
+  pca_eng mutant CCV_MUT_ENG_ALERT_NO_HOLD             caught (rr_ce)
+  pca_eng mutant CCV_MUT_ENG_ECC_BANK                  caught (rr_ce)
+  pca_eng mutant CCV_MUT_ENG_ECC_ROW                   caught (rr_ce_r1)
+  pca_eng mutant CCV_MUT_ENG_CCR_RL                    caught (before_cmd_1)
+  pca_eng traces, --gate 1                             PASS (118 traces; 5147 edges closed, 2 kills late)
+  pca_eng traces, --gate 1 --cr-lag 6                  PASS (118 traces; 4262 edges closed, 1 kills late)
+  pca_eng mutant CCV_MUT_ENG_QSC_STUCK                 caught (before_cmd_1)
+  pca_eng mutant CCV_MUT_ENG_KILL_NO_EPOCH, --gate 1   caught (kdead_cmd)
+  pca_eng mutant CCV_MUT_ENG_QSC_NO_CREDIT, --gate 1 --cr-lag 6 caught (before_cmd_1)
+  [pca_rtl: 365s]
 
 == RCU block -- ccv_rcu in lock-step with the model (RI's test/rcu/run-lockstep.sh) ==
   lockstep addrhigh                                    PASS (218 outputs over 1266 cycles, 14 events)
@@ -2739,7 +2811,7 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
   round trip skips a ue row (RI-87), stream            PASS (1 ue row)
   lockstep control ue-noskip                           caught
 control corrupt-output (vadd.vcd, rcu_ooe_done_s5_valid at cycle 1085): caught
-  [rcu_ls: 1212s]
+  [rcu_ls: 1327s]
 
 == SV top -- rtl/top/ (generated, tracked) ==
   verilator -Wall: top (synthesis view)          PASS
@@ -2754,7 +2826,7 @@ control corrupt-output (vadd.vcd, rcu_ooe_done_s5_valid at cycle 1085): caught
     ...and refuses 14 impure copies: top, wrapper, reuse, gate, units, credit on receipt PASS
   SV top wiring == C++ skeleton wiring           PASS (72535 bits)
     ...and rejects a lane swapped in a copy      PASS
-  [top: 238s]
+  [top: 215s]
 
 == Formal proofs -- one credited link, and the block clock gate ==
   safety, N=0: every property, for all time      PASS (proved)
@@ -2851,12 +2923,12 @@ control corrupt-output (vadd.vcd, rcu_ooe_done_s5_valid at cycle 1085): caught
     ...weight-3 columns only, too few for K: single fails PASS (cex 0)
     ...ded on an odd syndrome only: double fails PASS (cex 0)
     ...three flips, past the code: not all ded   PASS (cex 0)
-  [formal: 756s]
+  [formal: 641s]
 
 == PCA formal (test/pca/run-formal.sh; TI-711 (4)) ==
 tail: cannot open 'build/pca-formal/run-formal.log' for reading: No such file or directory
   PCA formal                                           PASS ()
-  [pca_formal: 1393s]
+  [pca_formal: 1903s]
 
 == Physical primitives -- sequential repeater ==
   repeater: verilator -Wall, ten shapes          PASS
@@ -2870,7 +2942,7 @@ tail: cannot open 'build/pca-formal/run-formal.log' for reading: No such file or
     ...lead-gated: invisible in sim, refused by netlist PASS
     ...bnd-gated: invisible in sim, refused by netlist PASS
     ...raw-reset: invisible in sim, refused by netlist PASS
-  [phys: 22s]
+  [phys: 16s]
 
 == SV-hosted C++ -- the skeleton's blocks inside the SV top ==
   verilator -Wall: shims, top, testbench         PASS
@@ -3020,7 +3092,7 @@ cycles=313)
 cycles=389)
   vaddslow: SV-hosted == C++-hosted              PASS (803 events, cycles=1726
 cycles=74)
-  wait: SV-hosted == C++-hosted                  PASS (873 events, cycles=1257
+  wait: SV-hosted == C++-hosted                  PASS (875 events, cycles=1257
 cycles=0)
   waypred: SV-hosted == C++-hosted               PASS (983 events, cycles=1414
 cycles=0)
@@ -3039,7 +3111,7 @@ cycles=0)
     ...u_lane_05 one cycle late: caught          PASS (differing_cycles=53)
   RCU RTL in the SV top: == C++, == model        PASS (74 kernels, rcu=rtl divergences=0)
     ...controls: ev, gate, row, shadow late, flip PASS (each caught)
-  [svh: 982s]
+  [svh: 1112s]
 
 == Hardening wrappers -- params/links.json ==
   links.json: malformed configurations refused   PASS (12 cases, each by name)
@@ -3057,19 +3129,19 @@ cycles=0)
   split: every S1 kernel == ccv-sim              PASS (vadd 1379 cycles)
   split: every kernel with OOE's bypass          PASS (CCV_LAT_LANE 11, still forwarded at 4; byp's 3)
   split: SV repeaters == C++ link model          PASS (74 kernels, 46 controls, skew caught)
-  [links: 1386s]
+  [links: 1290s]
 
 == Walkthrough -- docs/walkthrough.md ==
   walkthrough current
-  [walkthrough: 2s]
+  [walkthrough: 3s]
 
 == Verilator lint ==
   clean
-  [vlint: 3s]
+  [vlint: 6s]
 
 == heavy sections apart (SW-7, MI-199) ==
   heavy sections apart (cg ngd): PASS (cg ngd ran, never side by side)
-  off heavy units (miu_rtl): PASS (miu_rtl held, 33 heavy-unit holds, never beside one)
+  off heavy units (miu_rtl): PASS (miu_rtl held, 31 heavy-unit holds, never beside one)
 
 == pending stages ==
   Stage 2  partition CLOSED (14 blocks, 45 instances, 48 channels); topology,
@@ -3093,4 +3165,4 @@ cycles=0)
 
 == result ==
   PASS
-  disk: used 6.0 GB at peak, 47.4 GB free at the low point
+  disk: used 5.3 GB at peak, 43.5 GB free at the low point

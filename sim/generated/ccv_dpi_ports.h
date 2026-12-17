@@ -1634,6 +1634,7 @@ inline constexpr DpiPort kDpiPorts_pca[] = {
 inline constexpr DpiPort kDpiPorts_cru[] = {
   {8, -1, 0, DpiSig::FABRIC, 1, true},  // cru_twake_valid
   {9, -1, 0, DpiSig::FABRIC, 5, true},  // cru_twake_id
+  {11, -1, 0, DpiSig::FABRIC, 1, true},  // host_irq
   {49, -1, 0, DpiSig::VALID, 1, false},  // syu_cru_wait_valid
   {49, -1, 0, DpiSig::PAYLOAD, 37, false},  // syu_cru_wait_payload
   {49, -1, 0, DpiSig::CREDIT, 1, true},  // syu_cru_wait_credit
@@ -1748,7 +1749,7 @@ inline constexpr DpiType kDpiTypes[] = {
   {"rau", kDpiPorts_rau, 105, 2298, 1412},
   {"syu", kDpiPorts_syu, 39, 706, 351},
   {"pca", kDpiPorts_pca, 40, 4712, 2373},
-  {"cru", kDpiPorts_cru, 67, 1294, 499},
+  {"cru", kDpiPorts_cru, 68, 1295, 500},
   {"exb", kDpiPorts_exb, 20, 4853, 2447},
   {"ext", kDpiPorts_ext, 10, 2543, 1247},
 };

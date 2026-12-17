@@ -34,6 +34,7 @@
 //   cru_twake_valid  in   broadcast PF-63/64 (AR 515-517, DA rev 145; TI-797, TI-798, TI-802; MA rev 555, OA 665): a timed wait's deadline reached, CRU to SYU and RAU, one beat a cycle, no credit.
 //   cru_twake_id     in   broadcast PF-63/64 (AR 515-517, DA rev 145; TI-797, TI-798, TI-802; MA rev 555, OA 665): the warp context cru_twake_valid wakes; don't-care while valid is low.
 //   rau_dcu_clr      in   broadcast PF-64 (TI-798, WA rev 172, MA rev 555): clears dcu_mon's entries of the masked warp contexts, one beat the cycle after they become FREE: an exit's bit, a kill's mask at the kill's end, all ones at a machine check's end.
+//   host_irq         in   broadcast PF-66 (DA rev 146; TI-830, AR 527; CRU tab rev 44): the host completion interrupt, a pin of the core alone.
 //   csr_valid        in   star      The CSR request's valid, from CRU, a cycle ahead of csr_req, as every channel's valid leads its payload (TI-821, AR 525; CRU spec tab rev 42).
 //   csr_req          in   star      {word, write data, write enable}, from CRU, which owns the CSR fabric.
 //   csr_rsp          out  star      {err, read data, done}: done in bit 0, the read data above it, err on top (TI-806; the CSR map, params/csr_map.

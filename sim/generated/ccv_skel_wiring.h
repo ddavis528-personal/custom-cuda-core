@@ -952,9 +952,10 @@ inline constexpr FabDesc kFabs[] = {
   {"cru_twake_valid", "cru_twake_valid", 1, FabKind::BROADCAST, Blk::CRU, kFabBlks_cru_twake_valid, 2, 22},
   {"cru_twake_id", "cru_twake_id", 5, FabKind::BROADCAST, Blk::CRU, kFabBlks_cru_twake_id, 2, 23},
   {"rau_dcu_clr", "rau_dcu_clr", 32, FabKind::BROADCAST, Blk::RAU, kFabBlks_rau_dcu_clr, 1, 24},
+  {"host_irq", "host_irq", 1, FabKind::BROADCAST, Blk::CRU, nullptr, 0, 25},
 };
-constexpr unsigned kNumFabs = 11;
-constexpr unsigned kNumFabSlots = 25;
+constexpr unsigned kNumFabs = 12;
+constexpr unsigned kNumFabSlots = 26;
 
 /// Level holds (schema level_hold; AR 497, MI-141, TI-718): per hold,
 /// the fabric slot whose bit 0 drives the checker bank's hold_lvl[i].

@@ -33,7 +33,9 @@ WRAP="rtl/phys/ccv_common_rpt.sv $(ls rtl/top/wrap/*.sv | tr '\n' ' ')"
 # Every block's clock gate, and the ctech view its ICG resolves to
 # ($CCV_CTECH, default the simulation view; tools/ccv_ctech.py).
 GATE="rtl/clk/ccv_common_clk.sv $(python3 tools/ccv_ctech.py | tr '\n' ' ')"
-TOP="$GATE $STUBS $WRAP rtl/top/ccv_top.sv"
+# The CSR header every stub but CRU's answers its slot with (TI-823).
+HDR="rtl/common/ccv_common_csr_hdr.sv"
+TOP="$GATE $HDR $STUBS $WRAP rtl/top/ccv_top.sv"
 INC="-Irtl/include -Irtl/generated -Irtl/top/ports"
 
 # -- Verilator -Wall, three builds people will actually run -----------------

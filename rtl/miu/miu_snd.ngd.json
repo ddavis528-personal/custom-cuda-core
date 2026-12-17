@@ -6,6 +6,12 @@
       "by": "MA",
       "date": "2026-12-02",
       "why": "miu_rec's tgb_q_cm01h, out as it stands (MA rev 381, re:MI-117): arrival at its budget, 20 (tgb_q's inside paths, 19.1 at 8 records, 23.0 at 80, capped at 20); rc's AND-OR under the spend's own flop takes the rest of 25."
+    },
+    "fl_cm02h": {
+      "arrival": 12.0,
+      "by": "MA",
+      "date": "2026-12-16",
+      "why": "The record groups' failed lanes, miu_rec_rg's fl_q_cm03h flops out as they stand, ORed of 4 here (MA rev 572, ruling MI-205: the record split, the OR in its consumer, +1 NGD signed on this input): 12.5 measured inside, 13 allowed."
     }
   }
 }

@@ -12,7 +12,7 @@ struct Field { const char *name; uint8_t hi, lo; Access access; uint32_t reset; 
 struct Word { const char *name; uint8_t offset; Access access; uint32_t reset;
               const Field *fields; uint8_t nfields; bool constant; };
 
-constexpr unsigned kMapRevision = 1;
+constexpr unsigned kMapRevision = 3;
 constexpr unsigned kInstances = 45;
 
 constexpr unsigned kType_fet = 0, kInst_fet = 0;
@@ -74,8 +74,8 @@ constexpr Field kWindow_cru_GLOBALTIMER_BASE_LO_f[] = {{"globaltimer_base_lo", 3
 constexpr Field kWindow_cru_GLOBALTIMER_BASE_HI_f[] = {{"globaltimer_base_hi", 31, 0, kRwIdle, 0x0u}};
 constexpr Field kWindow_cru_COUNTER_CLR_f[] = {{"counter_clr", 31, 0, kWo, 0x0u}};
 constexpr Field kWindow_cru_TICK_LOG2_f[] = {{"tick_log2", 31, 0, kRwIdle, 0x0u}};
-constexpr Field kWindow_cru_IRQ_PENDING_f[] = {{"irq_pending", 31, 0, kW1C, 0x0u}};
-constexpr Field kWindow_cru_IRQ_MASK_f[] = {{"irq_mask", 31, 0, kRw, 0xFFFFFFFFu}};
+constexpr Field kWindow_cru_IRQ_PENDING_f[] = {{"grid_done", 0, 0, kW1C, 0x0u}, {"grid_killed", 1, 1, kW1C, 0x0u}, {"grid_launch_error", 2, 2, kW1C, 0x0u}, {"machine_check", 3, 3, kW1C, 0x0u}};
+constexpr Field kWindow_cru_IRQ_MASK_f[] = {{"grid_done", 0, 0, kRw, 0x1u}, {"grid_killed", 1, 1, kRw, 0x1u}, {"grid_launch_error", 2, 2, kRw, 0x1u}, {"machine_check", 3, 3, kRw, 0x1u}};
 constexpr Field kWindow_cru_DCU_PF_SEL_f[] = {{"dcu_pf_sel", 31, 0, kRw, 0x0u}};
 constexpr Field kWindow_cru_DCU_PF_DATA_f[] = {{"dcu_pf_data", 31, 0, kRw, 0x0u}};
 constexpr Field kWindow_cru_MACHINE_CHECK_f[] = {{"latched", 0, 0, kW1C, 0x0u}};
@@ -84,6 +84,7 @@ constexpr Field kWindow_cru_FAULT_SEL_f[] = {{"record_word", 2, 0, kRw, 0x0u}, {
 constexpr Field kWindow_cru_FAULT_DATA_f[] = {{"fault_data", 31, 0, kRo, 0x0u}};
 constexpr Field kWindow_cru_DEMOTION_THRESHOLD_f[] = {{"demotion_threshold", 15, 0, kRw, 0x32u}};
 constexpr Field kWindow_cru_PROGRESS_THRESHOLD_f[] = {{"progress_threshold", 7, 0, kRw, 0x8u}};
+constexpr Field kWindow_cru_DONE_TAG_f[] = {{"host_tag", 7, 0, kRo, 0x0u}, {"more", 8, 8, kRo, 0x0u}};
 constexpr Word kWindow_cru[] = {
   {"CFG_MODE", 0x10, kRw, 0x00000000u, kWindow_cru_CFG_MODE_f, 2, false},
   {"CG_BCAST", 0x14, kWo, 0x00000000u, kWindow_cru_CG_BCAST_f, 1, false},
@@ -120,8 +121,8 @@ constexpr Word kWindow_cru[] = {
   {"GLOBALTIMER_BASE_HI", 0x94, kRwIdle, 0x00000000u, kWindow_cru_GLOBALTIMER_BASE_HI_f, 1, false},
   {"COUNTER_CLR", 0x98, kWo, 0x00000000u, kWindow_cru_COUNTER_CLR_f, 1, false},
   {"TICK_LOG2", 0x9C, kRwIdle, 0x00000000u, kWindow_cru_TICK_LOG2_f, 1, false},
-  {"IRQ_PENDING", 0xA0, kW1C, 0x00000000u, kWindow_cru_IRQ_PENDING_f, 1, false},
-  {"IRQ_MASK", 0xA4, kRw, 0xFFFFFFFFu, kWindow_cru_IRQ_MASK_f, 1, false},
+  {"IRQ_PENDING", 0xA0, kW1C, 0x00000000u, kWindow_cru_IRQ_PENDING_f, 4, false},
+  {"IRQ_MASK", 0xA4, kRw, 0x0000000Fu, kWindow_cru_IRQ_MASK_f, 4, false},
   {"DCU_PF_SEL", 0xA8, kRw, 0x00000000u, kWindow_cru_DCU_PF_SEL_f, 1, false},
   {"DCU_PF_DATA", 0xAC, kRw, 0x00000000u, kWindow_cru_DCU_PF_DATA_f, 1, false},
   {"MACHINE_CHECK", 0xB0, kW1C, 0x00000000u, kWindow_cru_MACHINE_CHECK_f, 1, false},
@@ -130,6 +131,28 @@ constexpr Word kWindow_cru[] = {
   {"FAULT_DATA", 0xBC, kRo, 0x00000000u, kWindow_cru_FAULT_DATA_f, 1, false},
   {"DEMOTION_THRESHOLD", 0xC0, kRw, 0x00000032u, kWindow_cru_DEMOTION_THRESHOLD_f, 1, false},
   {"PROGRESS_THRESHOLD", 0xC4, kRw, 0x00000008u, kWindow_cru_PROGRESS_THRESHOLD_f, 1, false},
+  {"DONE_TAG", 0xC8, kRo, 0x00000000u, kWindow_cru_DONE_TAG_f, 2, false},
+};
+
+constexpr Field kWindow_pca_CE_COUNT_f[] = {{"ce_count", 31, 0, kWc, 0x0u}};
+constexpr Field kWindow_pca_UE_COUNT_f[] = {{"ue_count", 31, 0, kWc, 0x0u}};
+constexpr Field kWindow_pca_ERR_LOG_f[] = {{"syndrome", 8, 0, kWc, 0x0u}, {"array", 27, 24, kWc, 0x0u}, {"rt_hit", 28, 28, kWc, 0x0u}, {"ue", 29, 29, kWc, 0x0u}, {"overflow", 30, 30, kWc, 0x0u}, {"valid", 31, 31, kWc, 0x0u}};
+constexpr Field kWindow_pca_ERR_ROW_f[] = {{"row", 8, 0, kRo, 0x0u}};
+constexpr Field kWindow_pca_ERR_CTRL_f[] = {{"ce_threshold", 15, 0, kRw, 0x0u}, {"inject", 16, 16, kWo, 0x0u}, {"inject_two", 17, 17, kRw, 0x0u}, {"inject_array", 23, 20, kRw, 0x0u}};
+constexpr Field kWindow_pca_CNT_SAVES_f[] = {{"cnt_saves", 31, 0, kWc, 0x0u}};
+constexpr Field kWindow_pca_CNT_RESTORES_f[] = {{"cnt_restores", 31, 0, kWc, 0x0u}};
+constexpr Field kWindow_pca_CNT_CE_f[] = {{"cnt_ce", 31, 0, kWc, 0x0u}};
+constexpr Field kWindow_pca_CNT_UE_f[] = {{"cnt_ue", 31, 0, kWc, 0x0u}};
+constexpr Word kWindow_pca[] = {
+  {"CE_COUNT", 0x10, kWc, 0x00000000u, kWindow_pca_CE_COUNT_f, 1, false},
+  {"UE_COUNT", 0x14, kWc, 0x00000000u, kWindow_pca_UE_COUNT_f, 1, false},
+  {"ERR_LOG", 0x18, kWc, 0x00000000u, kWindow_pca_ERR_LOG_f, 6, false},
+  {"ERR_ROW", 0x1C, kRo, 0x00000000u, kWindow_pca_ERR_ROW_f, 1, false},
+  {"ERR_CTRL", 0x20, kRw, 0x00000000u, kWindow_pca_ERR_CTRL_f, 4, false},
+  {"CNT_SAVES", 0x24, kWc, 0x00000000u, kWindow_pca_CNT_SAVES_f, 1, false},
+  {"CNT_RESTORES", 0x28, kWc, 0x00000000u, kWindow_pca_CNT_RESTORES_f, 1, false},
+  {"CNT_CE", 0x2C, kWc, 0x00000000u, kWindow_pca_CNT_CE_f, 1, false},
+  {"CNT_UE", 0x30, kWc, 0x00000000u, kWindow_pca_CNT_UE_f, 1, false},
 };
 
 constexpr Field kWindow_rau_KILL_LIMIT_f[] = {{"kill_limit", 15, 0, kRwIdle, 0x203Au}};
