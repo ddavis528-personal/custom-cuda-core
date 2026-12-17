@@ -18,13 +18,13 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   SWEEP-n source before pushing.
 
 ## Runs in flight
-Main checkout (ti-sw4) gate-push of 78eae0efd (PCA links, PI-pca merge,
-IN gate-scope, CLAUDE.md LANE/SYU lines): job log
-/root/ccv-logs/job-gate-push-20261217-074435-25591.log; wait task re-armed
-on exit 3. On PASS: ls-remote both branches, rm cecmiter.aig, back up to
-gate-scratch/TI-main, tell PI/WA the pca links landed.
-Last push before it: eca85782f (SCOPED PASS): PF-66, cr_src revert, RI-107.
-Backups: gate-scratch/TI-main; gate-scratch/TI stays at c0cbe0967.
+Main checkout ti-sw4 = b6f680f93 + IN b49d6c9b3 merge + FA-24 three +
+TI-855 (375d20ebc) + FET F15 params (d90c6b130) + AR-565 (f36f218de);
+gate-push job /root/ccv-logs/job-gate-push-20261217-114604-24588.log.
+78eae0efd FAILED (PI's pca top RTL: CG-1, RST-2, CG budget, no_flop NGD,
+pca-kill-keeps-late acks): kept as branch ti-sw4-pca; PI asked (TI-857).
+links_split.json fixture still lists pca no_flop all: fix when top lands.
+Rows this turn: TI-856..859 (revs 845-848), all notified.
 
 ## Worktrees
 - /home/user/ti-ops (branch ti-ops, on 78eae0efd), pushed as
