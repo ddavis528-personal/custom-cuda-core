@@ -139,6 +139,10 @@ private:
     // Checks only: a wrong-path word has no record (D12 (10)).
     if (const Record *r = rec(m.tid, "dec"))
       for (const std::string &e : decw::checkAgainst(d, *r)) k_.fail("%s", e.c_str());
+    else if (wrongPath(m.tid))
+      // The host's coverage, the stub's bins (TI-860): what DEC made of a
+      // wrong-path word. Counted only; the class decides nothing.
+      k_.hit(d.op ? "wrong_path_decoded" : d.unclaimed ? "wrong_path_unclaimed" : "wrong_path_illegal");
     // F-ILLEGAL (D12 (2)): as many fault uops as FET counted slots, one for
     // a word that matches no row.
     if (!d.op) {
