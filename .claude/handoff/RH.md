@@ -64,6 +64,7 @@ survives a compaction. CLAUDE.md holds the repo's rules; this holds RH's.
 
 ## Jobs in flight
 - RA-230 for OI (RA rev 222, AR 541): lane-latency pricing on origin/release 1cad6fe9c, local only. Arms A base / B LANE_BASE+LANE 7->8 / C as B + BYP 4->5 (worktrees /home/user/rh-ra230{,b,c}; no require fixes needed). Runs: rh-jobs/ra230-run.sh via bg-run (resumable), logs ~/ccv-logs/ra230/{A,B,C}/*.full. S1 done and clean (A 161045, B +0.836%, C +1.565%). CoreMark rerun in flight: rh-jobs/ra230-cm.sh (CCV_MLC_WARM=1, --cycles 2e9; without --cycles the skeleton stops at 200000 and every arm reads order=bad), log ~/ccv-logs/ra230-cm.log, fallback trig_01BrZ6awg1GiC8Tt8Si7N3sC. Report S1/cm32/cm128 totals, % vs A, top-5 movers, violations to OI (later). Then delete the worktrees and oracles.
+- OI-415 for OI (RA-239): S1 at CCV_OOE_CONFIG=sfu_interval=1/2/4 on gate-scratch/OI-sfu 176783b90 (worktree /home/user/rh-sfu, binary ~/ccv-logs/oi415/skel; oracles from rh-ra230, same pin and kernel set). rh-jobs/oi415-run.sh via bg-run (resumable), logs ~/ccv-logs/oi415/k{1,2,4}/. Report per-kernel delta vs k=1, SFU-heavy kernels called out. Keep rh-ra230 oracles until this is done.
 - Last done: OA-648/649 and OA-652 (RH/history.md).
 
 ## Index
