@@ -94,10 +94,16 @@ inline R::OpClass classOf(const OpInfo *op, bool copy, bool pred_copy) {
     return oc;
   }
   // The SFU class (RA rev 140 (3), RA rev 146): the op table's kBypSfu rows,
-  // RCP_U32, RSQRT_F32 and RCP_F32_P, go to a lane's SFU (unit 4), their
-  // result on sfu_result into SW. Every other ALU op, C_FADD's FP included,
+  // RCP_U32, RSQRT_F32 and RCP_F32_P, go to the sfu block (AR 550), their
+  // result on ccv_sfu_rcu_res into SW. Every other ALU op, C_FADD's FP included,
   // stays a lane op.
   oc.unit = op->byp == int(kBypSfu) ? R::Unit::Sfu : R::Unit::Lane;
+  // sfu_subop (RA-243): the op's index among the op table's SFU rows.
+  if (oc.unit == R::Unit::Sfu)
+    for (const OpInfo &o : kOps) {
+      if (&o == op) break;
+      if (o.byp == int(kBypSfu)) ++oc.subop;
+    }
   oc.imm_slot = op->alu_imm >= 0 ? op->imm_slot : -1;
   return oc;
 }

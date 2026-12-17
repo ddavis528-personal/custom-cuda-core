@@ -135,6 +135,7 @@ module rcu_pred #(
   output logic               lbt_cr03h,     // lead_br_taken_a
   output logic [N-1:0]       lbm_cr03h,     // lead_br_mask_a
   output logic [N*NK-1:0]    spb_cr03h,     // sec_pred_bit_a: lane l, section k at l*NK + k (rcu_lane_ops lead)
+  output logic [N-1:0]       sfa_cr03h,     // sfu_active_a: the SFU op's issue mask AND guard (rcu_sfu_ops lead, AR 550)
   // MIU: each slot's lead in T-1, its pred_result in T.
   input  logic [NM-1:0]      mv_cr01h,      // slot j lands next cycle
   input  logic [NM-1:0]      mwe_cr01h,     //   pred_we
@@ -171,11 +172,12 @@ module rcu_pred #(
   // predicate-only copy, which is pwe and the zero GPR). A continuation has
   // no class.
   logic [NS-1:0] gt_cr02h, pdt_cr02h;
-  logic [NK-1:0] lm_cr02h;
+  logic [NK-1:0] lm_cr02h, sf_cr02h;
   logic          br_cr02h;
   always_comb begin
     logic [rcu_dec_pkg::CLS_W-1:0] c_cr02h;
     lm_cr02h = '0;
+    sf_cr02h = '0;
     br_cr02h = 1'b0;
     for (int s = 0; s < NS; s++) begin
       c_cr02h = ocl_cr02h[s*rcu_dec_pkg::CLS_W +: rcu_dec_pkg::CLS_W];
@@ -184,8 +186,9 @@ module rcu_pred #(
       if (s < NK)
         lm_cr02h[s % NK] = !cont_cr02h[s] &&
           (c_cr02h[rcu_dec_pkg::CLS_UNIT +: 3] == rcu_dec_pkg::U_LANE ||
-           c_cr02h[rcu_dec_pkg::CLS_UNIT +: 3] == rcu_dec_pkg::U_SFU ||
-           c_cr02h[rcu_dec_pkg::CLS_UNIT +: 3] == rcu_dec_pkg::U_COPY);
+           c_cr02h[rcu_dec_pkg::CLS_UNIT +: 3] == rcu_dec_pkg::U_COPY);   // an SFU op's guard goes on rcu_sfu_ops (AR 550)
+      if (s < NK)
+        sf_cr02h[s % NK] = !cont_cr02h[s] && c_cr02h[rcu_dec_pkg::CLS_UNIT +: 3] == rcu_dec_pkg::U_SFU;
       if (s == SR)
         br_cr02h = !cont_cr02h[s] &&
           (c_cr02h[rcu_dec_pkg::CLS_RK +: 5] == rcu_dec_pkg::RK_BRA ||
@@ -447,6 +450,28 @@ module rcu_pred #(
       spb_cr03h   <= spb_d_cr02h;
       spbnz_cr03h <= |spb_d_cr02h;
     end
+  end
+
+  // sfu_active_a: the SFU slot's active mask (at most one SFU op a cycle,
+  // RA-249 (b); rcu_lanes checks it). A lead field, read only under
+  // sfu_valid: it loads on an SFU issue and holds otherwise. The gate is any
+  // S issue (the class is an input, never an enable: CG-5); an issue with no
+  // SFU op keeps the value through D.
+  logic [N-1:0] sfa_d_cr02h;
+  logic         sfo_cr02h;
+  always_comb begin
+    sfa_d_cr02h = '0;
+    sfo_cr02h = 1'b0;
+    for (int s = 0; s < NK; s++) begin
+      sfa_d_cr02h |= {N{iv_cr02h[s] & sf_cr02h[s]}} & act_d_cr02h[s*N +: N];
+      sfo_cr02h |= iv_cr02h[s] & sf_cr02h[s];
+    end
+    if (!sfo_cr02h) sfa_d_cr02h = sfa_cr03h;
+  end
+  logic sfa_en_cr02h;
+  assign sfa_en_cr02h = |iv_cr02h[NK-1:0];
+  always_ff @(posedge rcu_core_clk) begin
+    if (sfa_en_cr02h) sfa_cr03h <= sfa_d_cr02h;
   end
 
   // ---- Merge write ports: selects, old destination, data ---------------

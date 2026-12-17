@@ -35,7 +35,7 @@ namespace {
 #ifndef ISD_LS
 #define ISD_LS 0
 #endif
-constexpr unsigned kNS = 1, kOW = 9, kWR = 8, kCW = 27, kXW = ISD_LS ? 42 : 2;
+constexpr unsigned kNS = 1, kOW = 9, kWR = 8, kCW = 30, kXW = ISD_LS ? 42 : 2;
 
 template <typename T> void put(T &s, unsigned lsb, unsigned w, uint64_t v) {
   for (unsigned i = 0; i < w; ++i) {

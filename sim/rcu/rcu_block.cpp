@@ -359,6 +359,7 @@ private:
       armed_ = true;
       creditAtLanding(c.ooe_rcu);
       creditAtLanding(c.lane_rcu);
+      creditAtLanding(c.sfu_rcu);
     }
     R::In in;
     for (unsigned s = 0; s != R::kRes; ++s)
@@ -369,25 +370,32 @@ private:
     if (n != 0 && n != R::kLanes) k_.fail("rcu: %u of 32 lanes answered", n);
     if (n == R::kLanes) {
       R::LaneRes r;
-      // A message with lane results carries the lane op's tid, shared with an
-      // SFU result or not; an SFU result alone carries its own op's (TI-479).
-      const auto lw = lane_tid_.find(now_), sw = sfu_tid_.find(now_);
+      const auto lw = lane_tid_.find(now_);
       for (unsigned l = 0; l != R::kLanes; ++l) {
         Receiver::Msg m = take(c.lane_rcu, 0, l);
-        const bool sfu_only = !get(m.payload, c.lane_rcu, "sec_valid") && get(m.payload, c.lane_rcu, "sfu_valid");
-        const auto want = sfu_only ? sw : lw;
-        if (want != (sfu_only ? sfu_tid_.end() : lane_tid_.end()) && m.tid != want->second)
+        if (lw != lane_tid_.end() && m.tid != lw->second)
           k_.fail("rcu: lane %u answered for another instruction", l);
         r.result[l] = uint32_t(get(m.payload, c.lane_rcu, "result"));
         r.sec_valid[l] = uint8_t(get(m.payload, c.lane_rcu, "sec_valid"));
         r.sec_pred_out[l] = uint8_t(get(m.payload, c.lane_rcu, "sec_pred_out"));
-        r.sfu_valid[l] = uint8_t(get(m.payload, c.lane_rcu, "sfu_valid"));
-        r.sfu_result[l] = uint32_t(get(m.payload, c.lane_rcu, "sfu_result"));
       }
       in.lres = r;
     }
     lane_tid_.erase(now_);
-    sfu_tid_.erase(now_);
+    // SFU results (AR 550): one pass from each sfu instance that sent; the
+    // core holds them to every instance, the pass due and its instruction.
+    {
+      R::SfuRes r;
+      bool any = false;
+      for (unsigned g = 0; g != R::kSfus; ++g) {
+        if (!has(c.sfu_rcu, 0, g)) continue;
+        Receiver::Msg m = take(c.sfu_rcu, 0, g);
+        r.v[g] = any = true;
+        r.result[g] = uint32_t(get(m.payload, c.sfu_rcu, "sfu_result"));
+        r.tid[g] = m.tid;
+      }
+      if (any) in.sres = r;
+    }
     for (unsigned j = 0; j != R::kPipes; ++j) {
       if (!has(c.miu_rcu, j)) continue;
       Receiver::Msg m = take(c.miu_rcu, j);
@@ -432,14 +440,29 @@ private:
     for (unsigned s = 0; s != R::kDoneSlots; ++s) in.done_can[s] = can(c.rcu_ooe, s);
     for (unsigned j = 0; j != R::kPipes; ++j) in.addr_can[j] = can(c.rcu_miu, j);
     for (unsigned l = 0; l != R::kLanes; ++l) in.lane_can = in.lane_can && can(c.rcu_lane, 0, l);
+    for (unsigned g = 0; g != R::kSfus; ++g) in.sfu_can = in.sfu_can && can(c.rcu_sfu, 0, g);
 
     R::Out out;
     core_.cycle(now_, in, out);
 
     if (out.lane && in.lane_can) {
       for (unsigned l = 0; l != R::kLanes; ++l) send(c.rcu_lane, 0, laneMsg(*out.lane, l), out.lane->tid, l);
-      if (out.lane->lane) lane_tid_[now_ + R::kLaneW] = out.lane->tid;
-      if (out.lane->sfu) sfu_tid_[now_ + R::kSfuW] = out.lane->tid;
+      lane_tid_[now_ + R::kLaneW] = out.lane->tid;
+    }
+    // ccv_rcu_sfu_ops (AR 550, RA-243): instance g takes lanes kSfuK*g to
+    // kSfuK*g + kSfuK - 1 of the enables and port 0's raw words.
+    if (out.sfu && in.sfu_can) {
+      const R::SfuMsg &o = *out.sfu;
+      const unsigned olsb = field(c.rcu_sfu, "sfu_operand").lsb;
+      for (unsigned g = 0; g != R::kSfus; ++g) {
+        Bits m = msgOf(c.rcu_sfu);
+        put(m, c.rcu_sfu, "sfu_active", (o.active >> (R::kSfuK * g)) & ((1u << R::kSfuK) - 1u));
+        put(m, c.rcu_sfu, "sfu_subop", o.subop);
+        put(m, c.rcu_sfu, "sfu_src_pos", o.src_pos);
+        put(m, c.rcu_sfu, "sfu_src_width", o.src_w);
+        for (unsigned p = 0; p != R::kSfuK; ++p) m.set(olsb + 32 * p, 32, o.operand[R::kSfuK * g + p]);
+        send(c.rcu_sfu, 0, m, o.tid, g);
+      }
     }
     for (const R::Done &d : out.dones) {
       if (d.slot >= R::kDoneSlots || !can(c.rcu_ooe, d.slot)) continue;
@@ -514,7 +537,6 @@ private:
   unsigned seen_map_ = 0, seen_cmd_ = 0, seen_pca_ = 0;
   bool armed_ = false;
   std::map<uint64_t, uint64_t> lane_tid_;   ///< the lane message's tid, by its results' cycle
-  std::map<uint64_t, uint64_t> sfu_tid_;    ///< the same for its SFU result, at kSfuW (TI-479)
 };
 
 } // namespace

@@ -66,8 +66,9 @@ module rcu_kill #(
   parameter int ND = 3,          // done-wake terms: rcu_lanes' descriptor stages, R's pipe, the issue wake a cycle on
   localparam int NS = ccv_params_pkg::CCV_ISSUE_RESOURCES,   // issue slots, 9
   localparam int NL = 32,        // lane-result copies
+  localparam int NF = 32,        // SFU-result copies (AR 550)
   localparam int NM = 4,         // MIU data slots (idle only: no credit, RA-41)
-  localparam int NC = NS + NL,
+  localparam int NC = NS + NL + NF,
   localparam int WE = ccv_prov_pkg::CCV_P_W_KILL_EPOCH,
   localparam int KILL_DRAIN = ccv_prov_pkg::CCV_LAT_RCU_KILL_DRAIN,
   localparam int WD = $clog2(KILL_DRAIN + 1)
@@ -84,8 +85,9 @@ module rcu_kill #(
   // Inbound valids on the wire, each a cycle ahead of its payload.
   input  logic [NS-1:0] iv_cr00h,     // ooe_rcu_issue_s*_valid
   input  logic [NL-1:0] lv_cr00h,     // lane_rcu_res_c*_valid
+  input  logic [NF-1:0] fv_cr00h,     // sfu_rcu_res_c*_valid
   input  logic [NM-1:0] mv_cr00h,     // miu_rcu_data_s*_valid (idle)
-  output logic [NC-1:0] cr_cr01h,     // credits: issue at [8:0], lane copies [40:9]
+  output logic [NC-1:0] cr_cr01h,     // credits: issue at [8:0], lane copies [40:9], SFU copies [72:41]
   // Wake and idle.
   input  logic [ND-1:0] dbusy_cr00h,  // a lane or SFU descriptor stage valid, R's pipe valid (each module's OR), the issue wake a cycle on
   input  logic [NB-1:0] busy_cr00h,   // each module's busy OR, from its flops
@@ -153,7 +155,7 @@ module rcu_kill #(
   // no-flop receiver that credits at landing, so each is a cr_dst at
   // FLOPPED 0, its one flop the wire's valid a cycle on. One instance per
   // wire: the 9 issue slots are 9 channels, and the 32 lane-result copies
-  // each arrive on their own wire, so each keeps its own flop (fanout 1, as
+  // and the 32 SFU-result copies each arrive on their own wire, so each keeps its own flop (fanout 1, as
   // before). The flops sit under the module's credit waiver (credit: true)
   // and count in RCU's 2%.
   logic [NC-1:0] cr_q_cr01h;
@@ -166,7 +168,7 @@ module rcu_kill #(
     ) u_cr (
       .clk       (rcu_core_clk),
       .rst_n     (rst_cr01h_n),
-      .valid_in  (i < NS ? iv_cr00h[i % NS] : lv_cr00h[(i - NS) % NL]),
+      .valid_in  (i < NS ? iv_cr00h[i % NS] : i < NS + NL ? lv_cr00h[(i - NS) % NL] : fv_cr00h[(i - NS - NL) % NF]),
       .land_rel  (1'b0),
       .land_hold (1'b0),
       .rel_n     ('0),
@@ -188,7 +190,7 @@ module rcu_kill #(
       // into a flop (AR rev 285 (5)), so idle reads their captures, a cycle
       // on; the clock gate's quiesce hysteresis (8) and each channel's wake
       // cover the cycle.
-      idle_q_cr01h  <= ~|busy_cr00h & ~|dbusy_cr00h & ~|iv_cr00h & ~|cr_q_cr01h[NS +: NL] &
+      idle_q_cr01h  <= ~|busy_cr00h & ~|dbusy_cr00h & ~|iv_cr00h & ~|cr_q_cr01h[NS +: NL + NF] &
                        ~|mv_cr00h & ~kv_cr01h & (kd_cr02h == '0) & ~dwake_q_cr01h;
     end
   end

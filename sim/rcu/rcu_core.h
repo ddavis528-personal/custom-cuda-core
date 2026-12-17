@@ -66,6 +66,13 @@ static_assert(kDoneColl < kDoneSlots, "the collective done slot is a slot");
 /// W = A + LAT - 1 for the fixed-latency write-backs (Pipeline tab).
 constexpr unsigned kLaneW = ccv::prov::kLatLane - 1;
 constexpr unsigned kSfuW = ccv::prov::kLatSfu - 1;
+/// The sfu block (AR 550): kSfus instances of kSfuK lanes each. Pass p of an
+/// SFU op serves lane kSfuK*g + p of every instance g and lands at kSfuW + p;
+/// its done follows the last pass, CCV_LAT_SFU_LAST (RA-246, RA-249).
+constexpr unsigned kSfuK = ccv::kSfuLanes, kSfus = ccv::kSfuCount;
+static_assert(kSfuK * kSfus == kLanes, "the sfu instances serve every lane once");
+constexpr unsigned kSfuLastW = ccv::prov::kLatSfuLast - 1;
+static_assert(kSfuLastW == kSfuW + kSfuK - 1, "CCV_LAT_SFU_LAST is CCV_LAT_SFU + CCV_SFU_LANES - 1");
 /// An address launches at A + CCV_LAT_RCU_ADDR - 1, valid at A + CCV_LAT_RCU_ADDR
 /// (RA rev 148, re:TI-440): at 1 it launches in A, as the RTL's structural pipe
 /// does, which is correct only there.
@@ -74,7 +81,7 @@ constexpr unsigned kRW = 2;   ///< R's write, A+2: the A+2 rule (RA-29 (a))
 static_assert(kRW + 1 == ccv::prov::kLatRcu, "R writes at A+2, readable at A + CCV_LAT_RCU");
 /// The lane bypass window (Lane and memory tab): ages LAT_LANE_BYP to LAT_LANE - 2.
 constexpr unsigned kBypLo = ccv::prov::kLatLaneByp, kBypHi = ccv::prov::kLatLane - 2;
-/// KILL_DRAIN = 2 + link(issue) + bnd_rx(issue) + CCV_LAT_SFU + 1 + link(done)
+/// KILL_DRAIN = 2 + link(issue) + bnd_rx(issue) + CCV_LAT_SFU_LAST + 1 + link(done)
 /// + bnd_rx(done) (Done tab; RA-42). The base cites the params' derived
 /// CCV_LAT_RCU_KILL_DRAIN (RA rev 125), 15 at the defaults, where every link
 /// and boundary term is 0 since RA-43 made the issue end zero-cycle; the
@@ -83,7 +90,7 @@ constexpr unsigned kBypLo = ccv::prov::kLatLaneByp, kBypHi = ccv::prov::kLatLane
 /// default ever gain a stage, the assert below fails rather than the hosts
 /// counting it twice.
 constexpr unsigned kKillDrainBase = ccv::prov::kLatRcuKillDrain;
-static_assert(kKillDrainBase == 2 + ccv::prov::kLatSfu + 1,
+static_assert(kKillDrainBase == 2 + ccv::prov::kLatSfuLast + 1,
               "CCV_LAT_RCU_KILL_DRAIN carries a default link or boundary stage: the hosts would add it twice");
 
 using Word = std::array<uint32_t, kLanes>;   ///< one 32-bit element a lane
@@ -122,6 +129,7 @@ struct OpClass {
   bool imm_used = false;  ///< the payload's imm is read (the lead's imm promise)
   bool ireg = false;      ///< shfl.up/down/bfly: c per lane from source port 1 (O-85's _R forms)
   unsigned reads = 0;     ///< GPR source ports 0-2 read
+  unsigned subop = 0;     ///< an SFU op's sfu_subop: its index among the op table's SFU rows (RA-243)
   int base_src = -1, index_src = -1, data_src = -1;   ///< memop operand map
 };
 
@@ -155,10 +163,13 @@ struct Issue {
 struct LaneRes {
   Word result{};
   std::array<uint8_t, kLanes> sec_valid{}, sec_pred_out{};
-  // The SFU result (RA-16 (b), RA's rev 115): written from RCU's own SFU
-  // descriptor through the SW port at A+11, beside the lane result.
-  std::array<uint8_t, kLanes> sfu_valid{};
-  Word sfu_result{};
+};
+/// ccv_sfu_rcu_res, one pass (AR 550, RA-244): every instance answers each
+/// pass, or it is not lockstep. Instance g's result is lane kSfuK*g + p's.
+struct SfuRes {
+  std::array<bool, kSfus> v{};
+  std::array<uint32_t, kSfus> result{};
+  std::array<uint64_t, kSfus> tid{};   ///< trace identity, for the checks only
 };
 struct MiuData {
   uint32_t active = 0, pred_result = 0;
@@ -178,6 +189,7 @@ struct MigRow { unsigned warp = 0, row = 0; Word data{}; };
 struct In {
   std::array<std::optional<Issue>, kRes> iss;
   std::optional<LaneRes> lres;
+  std::optional<SfuRes> sres;   ///< present when any instance sent this cycle
   std::array<std::optional<MiuData>, kPipes> mdat;
   std::optional<MapMsg> map;
   std::optional<CmdMsg> cmd;
@@ -188,6 +200,7 @@ struct In {
   std::array<bool, kDoneSlots> done_can{};
   std::array<bool, kPipes> addr_can{};
   bool lane_can = true;
+  bool sfu_can = true;   ///< every ccv_rcu_sfu_ops instance has a credit
 };
 
 // ---- outputs --------------------------------------------------------------------
@@ -205,9 +218,15 @@ struct LaneMsg {
   std::array<std::array<uint32_t, kPorts>, kLanes> opnd{};   ///< ports 0-2, then merge_data
   std::array<uint8_t, kLanes> pred_bit{}, pred_data{};       ///< per lane, a bit per section
   uint64_t tid = 0;                                          ///< the lowest slot's op
-  /// What it holds, for the host's tid check (TI-479): lane results land at
-  /// kLaneW, an SFU op's alone at kSfuW, each with this message's tid.
-  bool lane = false, sfu = false;
+};
+/// ccv_rcu_sfu_ops (AR 550, RA-243): an SFU op to every sfu instance, never
+/// to a lane. The block cuts it per instance: instance g takes lanes
+/// kSfuK*g to kSfuK*g + kSfuK - 1 of active and operand.
+struct SfuMsg {
+  uint32_t active = 0;   ///< issue mask AND guard, a lane's sec_pred_bit
+  unsigned subop = 0, src_pos = 0, src_w = 0;
+  Word operand{};        ///< port 0's raw PRF word, from the lane read (no bypass)
+  uint64_t tid = 0;
 };
 struct Done {
   unsigned slot = 0, tag = 0, row = 0;
@@ -225,6 +244,7 @@ struct Addr {
 
 struct Out {
   std::optional<LaneMsg> lane;
+  std::optional<SfuMsg> sfu;
   std::vector<Done> dones;
   std::vector<Addr> addrs;
   std::optional<MigRow> pca;
@@ -336,7 +356,7 @@ public:
 
   /// Statistics for the M5 report and the sweep.
   struct Stats {
-    uint64_t lane_ops = 0, r_ops = 0, memops = 0, dones = 0, gpr_writes = 0, pred_writes = 0;
+    uint64_t lane_ops = 0, sfu_ops = 0, r_ops = 0, memops = 0, dones = 0, gpr_writes = 0, pred_writes = 0;
     uint64_t byp_sels = 0, demote_rows = 0, restore_rows = 0, mig_r_waits = 0,
              mig_credit_waits = 0, restore_holds = 0, max_demote_cycles = 0, max_restore_cycles = 0;
     uint64_t rsrc_fwd = 0;                      ///< operand reads forwarded from MW in A
@@ -368,7 +388,7 @@ private:
   /// A lane op in flight, from its issue to its write-back.
   struct LaneDesc {
     unsigned lead, secs;   ///< lead section and owned sections
-    bool gdst, copy, pwe, merge, sfu;
+    bool gdst, copy, pwe, merge;
     unsigned dst, dst_pos, dst_w, pdst, pold;
     uint32_t active;
     unsigned tag, done_row;
@@ -391,6 +411,7 @@ private:
   /// A register's value on every lane, right-aligned and zero-extended.
   Word rdReg(unsigned row, unsigned pos, unsigned w) const;
   void gatherWrites(uint64_t t, const In &in, std::vector<GWrite> &gw, std::vector<PWrite> &pw);
+  void landSfu(uint64_t t, const In &in, std::vector<GWrite> &gw);
   void commit(const std::vector<GWrite> &gw, const std::vector<PWrite> &pw, bool miu);
   bool hazardG(unsigned row, unsigned secs = kAllSecs) const;   ///< a non-MIU GPR write in t
   bool hazardP(unsigned row) const;                             ///< a non-MIU predicate write in t
@@ -398,6 +419,7 @@ private:
   void issueR(uint64_t t, const Issue &is, uint32_t active, const Word &r0, const Word &r1,
               uint32_t rpa, uint32_t rpb, Out &out);
   void issueMem(const Issue &is, unsigned slot, uint32_t active, uint32_t pstore, Out &out);
+  void issueSfu(uint64_t t, unsigned s, const Issue &is, uint32_t active, bool can, Out &out);
   void migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &out);
   void stopEngines(uint32_t mask);
   /// Kills whose engine stop is still to come: n cycles' tops to go.
@@ -415,7 +437,13 @@ private:
   std::map<uint64_t, std::vector<PWrite>> psched_;
   std::vector<GWrite> gnow_;   ///< this cycle's landing writes (for the hazard checks)
   std::vector<PWrite> pnow_;
-  std::map<uint64_t, std::vector<LaneDesc>> lanes_;   ///< by W (A+6), then SFU at A+11
+  std::map<uint64_t, std::vector<LaneDesc>> lanes_;   ///< by W (A+6)
+  /// An SFU op in flight (AR 550): its descriptor, the old destination RCU
+  /// slice RCU merges a disabled lane from (right-aligned at dst_w, read in A;
+  /// the sfu never sees it), and passes landed.
+  struct SfuOp { LaneDesc d; Word merge{}; unsigned pass = 0; };
+  std::deque<SfuOp> sfu_;   ///< oldest first; pass p due at d.a + kSfuW + p
+  uint64_t sfu_next_ = 0;   ///< the first cycle another SFU op may issue (RA-249 (b))
   std::map<uint64_t, std::vector<Done>> dsched_;      ///< dones by launch cycle
   std::map<uint64_t, std::vector<Addr>> asched_;      ///< addresses by launch cycle
   std::deque<Producer> hist_;

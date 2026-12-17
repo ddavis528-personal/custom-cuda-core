@@ -48,7 +48,7 @@ module rcu_isd #(
   parameter  int LS = 0,                                     // an S slot (S0-S3): the lanes' copies too
   localparam int OW = rcu_dec_pkg::OPC_W,                    // 9
   localparam int WR = ccv_prov_pkg::CCV_P_W_PHYS_REG,        // 8
-  localparam int CW = rcu_dec_pkg::CLS_W,                    // 27
+  localparam int CW = rcu_dec_pkg::CLS_W,                    // 30
   localparam int XW = 2 + (LS != 0 ? 2*WR + WR + 2 + 6 + WR : 0)  // the lead copies: 2, or 42 on S0-S3
 ) (
   input  logic          rcu_core_clk,

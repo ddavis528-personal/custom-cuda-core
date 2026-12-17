@@ -57,6 +57,12 @@
 //   - SW and RW write bank K when K is in the destination's secmask, or,
 //     under FULL_ROW, always, the byte forced to zero when K is outside it
 //     (AR-24's interim: the row zero above the register).
+// SW steers its own data (AR 550; TI-850; the model's landSfu): it takes
+// the 4 lanes' SFU result words, their active bits and the destination's
+// position and width, and on the data port each lane's byte K of the old
+// destination's element, already at the destination's position (zero with
+// no merge). An active lane writes byte K - pos of its result (a 4-bit
+// register's low nibble), any other lane that merge byte.
 // The load port MW takes, per MIU slot j, its lead (row, width, position,
 // the 4 lanes' active bits) and in the write cycle the slot's 4 lane words.
 // Bank K takes the one slot whose secmask covers K (under FULL_ROW, any
@@ -124,6 +130,10 @@ module rcu_bank_slice #(
   input  logic [NW*4-1:0]   wr_sec_cr01h,   //   covering these sections (LW: owned; SW, RW: secmask)
   input  logic [NW*32-1:0]  wr_dat_cr02h,   //   with this data, lane l's byte K at p*32 + 8l
   input  logic [NW*L-1:0]   wr_lm_cr02h,    //   in these lanes
+  input  logic [1:0]        sw_pos_cr01h,   // SW: the destination's position
+  input  logic [1:0]        sw_wid_cr01h,   //   and width
+  input  logic [L-1:0]      sw_act_cr02h,   //   each lane's active bit (else its merge byte, on wr_dat)
+  input  logic [L*32-1:0]   sw_res_cr02h,   //   each lane's SFU result word, right-aligned
   // The load port: each MIU slot's lead and, a cycle on, its data.
   input  logic [NM-1:0]     mw_v_cr01h,     // slot j lands next cycle, its lead now
   input  logic [NM*WR-1:0]  mw_row_cr01h,   //   its destination row
@@ -343,6 +353,17 @@ module rcu_bank_slice #(
       end
     end
   end
+  // SW's byte of the result, and a 4-bit register's nibble mask.
+  logic [1:0] sw_b_cr02h;
+  logic       sw_nib_cr02h;
+  logic       swb_en_cr01h;
+  assign swb_en_cr01h = wr_en_cr01h[1];
+  always_ff @(posedge rcu_core_clk) begin
+    if (swb_en_cr01h) begin
+      sw_b_cr02h   <= 2'(K - 32'(sw_pos_cr01h));
+      sw_nib_cr02h <= sw_wid_cr01h == 2'd3;
+    end
+  end
   // RW acts for the restore under migration's lead alone, else for the R
   // op under its own (migration's lead with no restore write is no write).
   logic gws_cr02h;
@@ -431,6 +452,16 @@ module rcu_bank_slice #(
       if (p == NW - 1 && gws_cr02h) begin   // the restore's row: every lane
         pdat_cr02h[p*32 +: 32] = gw_dat_cr02h;
         plm_cr02h[p*L +: L]    = '1;
+      end
+      if (p == 1) begin   // SW: an active lane's result byte, else its merge byte
+        for (int l = 0; l < L; l++) begin
+          logic [31:0] rw_cr02h;
+          logic [7:0]  rb_cr02h;
+          rw_cr02h = sw_res_cr02h[32*l +: 32];
+          rb_cr02h = rw_cr02h[8*sw_b_cr02h +: 8] & {{4{~sw_nib_cr02h}}, 4'hf};
+          pdat_cr02h[p*32 + 8*l +: 8] = {8{wr_keep_cr02h[p]}} &
+                                        (sw_act_cr02h[l] ? rb_cr02h : wr_dat_cr02h[p*32 + 8*l +: 8]);
+        end
       end
       phi_cr02h[p*NH +: NH]  = wr_hi_cr02h[p*NH +: NH];
       plo_cr02h[p*16 +: 16]  = wr_lo_cr02h[p*16 +: 16];

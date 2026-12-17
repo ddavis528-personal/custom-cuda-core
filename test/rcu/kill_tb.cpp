@@ -30,7 +30,7 @@
 
 namespace {
 
-constexpr unsigned kNS = 9, kNL = 32, kNM = 4, kNB = 5;
+constexpr unsigned kNS = 9, kNL = 32, kNF = 32, kNM = 4, kNB = 5;
 unsigned g_drain = ccv::prov::kLatRcuKillDrain;   // links and bnd_rx in (RA-42)
 
 template <typename T> void put(T &s, unsigned lsb, unsigned w, uint64_t v) {
@@ -60,7 +60,7 @@ struct In {   // one cycle's inputs
   bool kv = false, mq = true;
   unsigned dbusy = 0;   // ND = 3 terms
   unsigned kep = 0, busy = 0, mv = 0;
-  uint32_t iv = 0, lv = 0;
+  uint32_t iv = 0, lv = 0, fv = 0;   // fv: sfu_rcu_res valids (AR 550)
 };
 
 extern int g_argc;
@@ -76,6 +76,7 @@ struct Bench {
   bool kv_q = false, kvd = false, ack = false, pend = false, dwake = false, idle = false;
   unsigned kep = 0, kep_q = 0, aep = 0, drain = 0;   // kep_q: the detector's epoch flop (no reset)
   uint64_t cr = 0;
+  uint32_t fcr = 0;   // the SFU-result credits, cr_cr01h[NS+NL +: NF]
   bool rst_q = true;    // the module's flopped reset (RST-1): unknown, so held, until the first edge
 
   explicit Bench(const char *vcd_path) {
@@ -113,6 +114,7 @@ struct Bench {
     dut->iv_cr00h = in.iv;
     dut->lv_cr00h = in.lv;
     dut->mv_cr00h = in.mv;
+    dut->fv_cr00h = in.fv;
     dut->dbusy_cr00h = in.dbusy;
     dut->busy_cr00h = in.busy;
     dut->rcu_core_clk = 0;
@@ -125,6 +127,7 @@ struct Bench {
       kv_q = kvd = ack = pend = dwake = idle = false;
       aep = drain = 0;
       cr = 0;
+      fcr = 0;
     } else {
       const bool rdy = pend && drain == 0 && in.mq;
       const bool en = kv_q || pend;
@@ -152,12 +155,13 @@ struct Bench {
       // The ack epoch takes the detector's epoch at K+1 (kvd, kill_v_q a
       // cycle on; AR 338): the ack is low from K's edge until ack-ready.
       if (kvd) naep = kep_q;
-      const bool lv_q = ((cr >> kNS) & ((uint64_t(1) << kNL) - 1)) != 0;
+      const bool lv_q = ((cr >> kNS) & ((uint64_t(1) << kNL) - 1)) != 0 || fcr != 0;
       const bool nidle = !in.busy && !in.dbusy && !in.iv && !lv_q && !in.mv && !kv1 &&
                          drain == 0 && !dwake;
       dwake = in.iv || in.dbusy;
       idle = nidle;
       cr = uint64_t(in.iv) | uint64_t(in.lv) << kNS;   // no MIU credit (RA-41)
+      fcr = in.fv;
       kvd = kv_q;
       kv_q = in.kv;
       ack = nack;
@@ -173,6 +177,7 @@ struct Bench {
       chk("kill_ack", dut->kack_cr02h, ack);
       chk("kill_ack_epoch", dut->kaep_cr03h, aep);
       chk("credits", get(dut->cr_cr01h, 0, kNS + kNL), cr);
+      chk("sfu credits", get(dut->cr_cr01h, kNS + kNL, kNF), fcr);
       chk("done wake", dut->dwake_cr01h, dwake);
       chk("idle", dut->idle_cr01h, idle);
     }
@@ -195,6 +200,7 @@ struct Gen {
     if (in.kv) ep = (ep + 1) & 3;
     for (unsigned s = 0; s < kNS; ++s) if (coin(p * 0.4)) in.iv |= 1u << s;
     for (unsigned c = 0; c < kNL; ++c) if (coin(p * 0.3)) in.lv |= 1u << c;
+    for (unsigned c = 0; c < kNF; ++c) if (coin(p * 0.1)) in.fv |= 1u << c;
     for (unsigned j = 0; j < kNM; ++j) if (coin(p * 0.3)) in.mv |= 1u << j;
     in.dbusy = (coin(p * 0.5) ? 1u : 0u) | (coin(p * 0.2) ? 2u : 0u) | (coin(p * 0.1) ? 4u : 0u);
     for (unsigned b = 0; b < kNB; ++b) if (coin(p * 0.2)) in.busy |= 1u << b;

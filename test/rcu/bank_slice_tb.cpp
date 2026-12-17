@@ -132,6 +132,11 @@ struct Write {
   unsigned lm;
   bool rlead = true, mig = false, gsel = false;
   unsigned other = 0;
+  // SW only (AR 550): the destination's width and position, each lane's
+  // active bit and SFU result word (right-aligned); an inactive lane writes
+  // its merge byte, dat.
+  unsigned wd = 0, pos = 0, act = 0;
+  std::array<uint32_t, kL> res{};
 };
 struct Load { unsigned slot, row, w, pos, lm; std::array<uint32_t, kL> word; };
 // An S or P slot of the issue channel as the slice reads it (P2): valid,
@@ -190,7 +195,9 @@ extern int g_argc;
 extern char **g_argv;
 extern bool g_nowt;   // --control nowt: expect no write-through (the run must fail)
 extern bool g_rfirst; // --control rfirst: expect migration's row on R2 beside the R op's (must fail)
-extern std::string g_ctl;   // --control lown|msrc|lsecK|psecX: the L rows on slot 0, the M rows by port (must fail)
+extern std::string g_ctl;
+// --control swunsteer: expect SW's result byte K unsteered, byte K of the
+// word rather than byte K - pos (must fail where K > 0).   // --control lown|msrc|lsecK|psecX: the L rows on slot 0, the M rows by port (must fail)
 
 struct Bench {
   std::unique_ptr<VerilatedContext> ctx;
@@ -204,7 +211,8 @@ struct Bench {
   // Coverage of the rules the random traffic must reach.
   unsigned cov_wt = 0;
   unsigned cov_read = 0, cov_zero = 0, cov_lw = 0, cov_lw_skip = 0, cov_zfill = 0, cov_mw = 0,
-           cov_mw_nib = 0, cov_mw_shift = 0, cov_hold = 0, cov_same = 0;
+           cov_mw_nib = 0, cov_mw_shift = 0, cov_hold = 0, cov_same = 0,
+           cov_swres = 0, cov_swshift = 0, cov_swnib = 0;
   unsigned cov_m2 = 0, cov_m2r = 0, cov_m2n = 0, cov_mrw = 0, cov_mrwr = 0, cov_mrwn = 0;
   unsigned cov_lown[4]{}, cov_mown[4]{}, cov_stale = 0, cov_cont = 0;
   std::mt19937 erng{0x5107u + kK};
@@ -385,7 +393,7 @@ struct Bench {
         put(dut->pfoot_cr01h, 4 * j, 4, y.foot);
         for (unsigned i = 0; i < 3; ++i) put(dut->psrc_cr01h, (j * 3 + i) * 8, 8, y.src[i]);
         // The class word rcu_isd holds from the lead (RA-43, RI-25).
-        put(dut->pcls_cr01h, 27 * j, 27, clspack::clsWord(y.opc, y.drw, false));
+        put(dut->pcls_cr01h, clspack::clsWidth() * j, clspack::clsWidth(), clspack::clsWord(y.opc, y.drw, false));
       }
     }
     for (const Write &w : next.wr) {
@@ -417,6 +425,10 @@ struct Bench {
       put(dut->wr_row_cr01h, w.port * 8, 8, w.row);
       put(dut->wr_sec_cr01h, w.port * 4, 4, w.sec);
       if (w.mig) dut->gw_row_cr01h = w.other;
+      if (w.port == kSW) {
+        dut->sw_pos_cr01h = w.pos;
+        dut->sw_wid_cr01h = w.wd;
+      }
     }
     for (const Load &l : s1.ld) {
       put(dut->mw_row_cr01h, l.slot * 8, 8, l.row);
@@ -434,6 +446,10 @@ struct Bench {
       }
       for (unsigned l = 0; l < kL; ++l) put(dut->wr_dat_cr02h, w.port * 32 + 8 * l, 8, w.dat[l]);
       put(dut->wr_lm_cr02h, w.port * kL, kL, w.lm);
+      if (w.port == kSW) {
+        dut->sw_act_cr02h = w.act;
+        for (unsigned l = 0; l < kL; ++l) put(dut->sw_res_cr02h, 32 * l, 32, w.res[l]);
+      }
       if (w.mig)
         for (unsigned l = 0; l < kL; ++l) put(dut->gw_dat_cr02h, 8 * l, 8, uint8_t(~w.dat[l]));
     }
@@ -508,6 +524,19 @@ struct Bench {
     return b;
   }
 
+  /// A write's byte K on lane l: SW's active lane takes its result's byte
+  /// K - pos, a nibble for a 4-bit destination; every other its data.
+  uint8_t swByte(const Write &w, unsigned l) {
+    if (w.port != kSW || !((w.act >> l) & 1u)) return w.dat[l];
+    const unsigned b = g_ctl == "swunsteer" ? kK : (kK - w.pos) & 3u;
+    ++cov_swres;
+    if (b != 0) ++cov_swshift;
+    if (w.wd == 3) ++cov_swnib;
+    uint8_t v = uint8_t(w.res[l] >> (8 * b));
+    if (w.wd == 3) v &= 0x0f;
+    return v;
+  }
+
   /// The write rules, at the edge ending a write's data cycle.
   void apply(const Cycle &c) {
     for (const Write &w : c.wr) {
@@ -528,7 +557,7 @@ struct Bench {
       if (!act) continue;
       if (!mine) ++cov_zfill;
       for (unsigned l = 0; l < kL; ++l)
-        if ((w.lm >> l) & 1u) row[w.row][l] = mine ? w.dat[l] : 0;
+        if ((w.lm >> l) & 1u) row[w.row][l] = mine ? swByte(w, l) : 0;
         else ++cov_hold;
       known[w.row] = known[w.row] || w.lm == 0xf;
     }
@@ -597,6 +626,12 @@ struct Gen {
       reg(wd, pos);
       w.sec = q == kLW && coin(0.5) ? 0xfu : secmask(wd, pos);
       for (auto &b : w.dat) b = uint8_t(rng());
+      if (q == kSW) {   // an SFU op's write: its lanes active, or a merge
+        w.wd = wd;
+        w.pos = pos;
+        w.act = coin(0.2) ? 0u : coin(0.5) ? 0xfu : rnd(16);
+        for (auto &x : w.res) x = uint32_t(rng());
+      }
       if (q == kLW && coin(0.2)) w.lm = rnd(16);   // the copy: inactive lanes only
       if (q == kRW && coin(0.6)) {   // migration on RW
         const unsigned k = rnd(4);
@@ -659,6 +694,21 @@ void directed(Bench &b) {
   // zero under FULL_ROW.
   run(Cycle{{}, {{kSW, r2, 0xc, d1, 0xf}}, {}});
   run(Cycle{{{2, r2}}, {}, {}});
+  // The SFU result steered in the slice (AR 550): a 16-bit result at
+  // position 2 on lanes 0 and 2, the merge on 1 and 3; then a 4-bit one at
+  // K, every lane, the nibble alone.
+  {
+    Write w{kSW, r2, 0xc, d2, 0xf};
+    w.wd = 1, w.pos = 2, w.act = 0x5;
+    w.res = {0x1234abcdu, 0x55667788u, 0x0badf00du, 0xdeadbeefu};
+    run(Cycle{{}, {w}, {}});
+    run(Cycle{{{2, r2}}, {}, {}});
+    Write n{kSW, r3, 1u << kK, d1, 0xf};
+    n.wd = 3, n.pos = kK, n.act = 0xf;
+    n.res = {0xffu, 0xa7u, 0x3cu, 0x81u};
+    run(Cycle{{}, {n}, {}});
+    run(Cycle{{{3, r3}}, {}, {}});
+  }
   // The zero register reads 0.
   run(Cycle{{{3, kZero}}, {}, {}});
   // Loads: a 16-bit and a 4-bit one at positions covering K, and a slot
@@ -702,10 +752,12 @@ int run(const std::string &scenario, const char *vcd) {
   b.step(none);
   b.step(none);
   if (scenario != "idle" && (!b.cov_read || !b.cov_zero || !b.cov_lw || !b.cov_lw_skip || !b.cov_mw ||
-                             !b.cov_mw_nib || (kK > 0 && !b.cov_mw_shift) || !b.cov_hold || (kFullRow && !b.cov_zfill))) {
-    std::fprintf(stderr, "bank_slice: coverage: read %u zero %u lw %u lw_skip %u zfill %u mw %u nib %u shift %u hold %u\n",
+                             !b.cov_mw_nib || (kK > 0 && !b.cov_mw_shift) || !b.cov_hold || (kFullRow && !b.cov_zfill) ||
+                             !b.cov_swres || !b.cov_swnib || (kK > 0 && !b.cov_swshift))) {
+    std::fprintf(stderr, "bank_slice: coverage: read %u zero %u lw %u lw_skip %u zfill %u mw %u nib %u shift %u hold %u"
+                 " sw result %u shifted %u nibble %u\n",
                  b.cov_read, b.cov_zero, b.cov_lw, b.cov_lw_skip, b.cov_zfill, b.cov_mw, b.cov_mw_nib,
-                 b.cov_mw_shift, b.cov_hold);
+                 b.cov_mw_shift, b.cov_hold, b.cov_swres, b.cov_swshift, b.cov_swnib);
     ++b.fails;
   }
   if (scenario != "idle" && (!b.cov_m2 || !b.cov_m2r || !b.cov_m2n || !b.cov_mrw || !b.cov_mrwr || !b.cov_mrwn)) {

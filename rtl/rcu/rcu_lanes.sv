@@ -40,8 +40,16 @@
 //          new-value mask (active). The lanes' results land now (their data
 //          goes straight to the slices and to rcu_pred). Lane done slots
 //          0-3: valid now, payload in A+7 (cr09h).
+//   cr03h  also rcu_sfu_ops' valid (A+1; its active is rcu_pred's), and
+//          cr04h its payload: subop, port 0's position and width, and each
+//          lane's port 0 word, raw (no bypass, RA-253) and zero outside the
+//          op's footprint (AR 550).
 //   cr11h  A+9, cr12h A+10, cr13h A+11: SW's valid, row and sections, write
 //          cycle; SFU done (slot 4) valid in A+11, payload in A+12 (cr14h).
+//          SW's steering at cr12h, into the slices: the destination's
+//          position and width, each lane's active bit, and the old
+//          destination's element placed at the destination's position (the
+//          slices write a disabled lane from it, AR 550).
 //
 // The issue lead slice (RA-31). Every field group of the message loads
 // only when its op uses it, from the lead bits a cycle ahead, carried with
@@ -58,8 +66,8 @@
 // Departures, each for RA (RI tab):
 //   - The descriptors carry rows binary (the slices predecode their write
 //     ports), and active from rcu_pred's active_a at A+1, not from A.
-//   - SW's data (RA-3's field) and its lane mask (all ones) are wired at
-//     assembly; this module drives SW's valid, row and sections.
+//   - SW's data (sfu_result) and its lane mask (all ones) are wired at
+//     assembly; this module drives SW's valid, row, sections and steering.
 //
 // The reference is the RCU model (sim/rcu/rcu_core.cpp: cycle()'s lane
 // message, the bypass and the descriptors; gatherWrites for the lane
@@ -119,6 +127,7 @@ module rcu_lanes #(
   input  logic [NK*rcu_dec_pkg::CLS_W-1:0] ocl_cr02h, // op class (rcu_isd's flops from the lead)
   // A+1.
   input  logic [NK*N-1:0]         acta_cr03h,      // rcu_pred: active_a
+  input  logic [N-1:0]            sfa_cr03h,       // rcu_pred: sfu_active_a
   input  logic [NK*N-1:0]         gv_cr03h,        // rcu_pred: gv_a, the guard, negated
   input  logic [NK*NP*N*8-1:0]    rd_cr03h,        // bank k port i lane l: ((k*NP + i)*N + l)*8
   // The lanes' results, in their write cycle (A+6): the lockstep checks.
@@ -159,10 +168,20 @@ module rcu_lanes #(
   output logic [NK*WP-1:0]        pcrow_cr03h,
   output logic [NK*WP-1:0]        pcorow_cr03h,
   output logic [NK*N-1:0]         pcm_cr04h,
-  // SW, the SFU's write port.
+  // ccv_rcu_sfu_ops, instance c (lane c): valid; active is rcu_pred's.
+  output logic [N-1:0]            sfv_cr03h,       // sfu_valid
+  output logic [N*3-1:0]          sfsub_cr04h,     // sfu_subop
+  output logic [N*2-1:0]          sfpos_cr04h,     // sfu_src_pos
+  output logic [N*2-1:0]          sfwid_cr04h,     // sfu_src_width
+  output logic [N*32-1:0]         sfopd_cr04h,     // sfu_operand
+  // SW, the SFU's write port, and its steering (the slices').
   output logic                    swv_cr11h,
   output logic [WR-1:0]           swrow_cr12h,
   output logic [NK-1:0]           swsec_cr12h,
+  output logic [1:0]              swpos_cr12h,     // the destination's position
+  output logic [1:0]              swwid_cr12h,     //   and width
+  output logic [N-1:0]            swact_cr13h,     // each lane's active bit, in the write cycle
+  output logic [N*32-1:0]         swmrg_cr13h,     // the old destination's element at the destination's position (0: no merge)
   // Done slots 0-3 (a lane op's lead section) and 4 (SFU).
   output logic [NK-1:0]           dnv_cr08h,
   output logic [NK*WT-1:0]        dntag_cr09h,
@@ -189,12 +208,13 @@ module rcu_lanes #(
   // done_row, and a copy's pred_we and phys_dst (RA-43, RI-25):
   // cls 0 nothing to the lanes (a continuation, a predicate-only copy), 1 a
   // lane op, 2 SFU, 3 a GPR copy; writes a GPR; GPR source ports read; the
-  // immediate's port (3 none) and whether it is read; pdata. The model
-  // classes SFU ops as lane ops (Unit Sfu awaits RA-16 (b)), so cls 2 is
-  // never decoded yet.
+  // immediate's port (3 none) and whether it is read; pdata; an SFU op's
+  // subop. An SFU op (cls 2) owns its footprint's sections, whose ports
+  // read its rows, but sends no lane message: it goes on rcu_sfu_ops
+  // (AR 550).
   logic [NK*2-1:0] cls_cr02h, isl_cr02h;
   logic [NK-1:0]   gdst_cr02h, immu_cr02h, pdt_cr02h, pcp_cr02h;
-  logic [NK*3-1:0] rds_cr02h;
+  logic [NK*3-1:0] rds_cr02h, sub_cr02h;
   always_comb begin
     logic [rcu_dec_pkg::CLS_W-1:0] c_cr02h;
     logic [2:0]                    u_cr02h;
@@ -211,6 +231,7 @@ module rcu_lanes #(
       isl_cr02h[2*s +: 2] = c_cr02h[rcu_dec_pkg::CLS_ISLOT +: 2];
       immu_cr02h[s]       = c_cr02h[rcu_dec_pkg::CLS_IMMU];
       pdt_cr02h[s]        = c_cr02h[rcu_dec_pkg::CLS_PDATA];
+      sub_cr02h[3*s +: 3] = c_cr02h[rcu_dec_pkg::CLS_SUBOP +: rcu_dec_pkg::CLS_SUBOP_W];
     end
   end
 
@@ -260,7 +281,7 @@ module rcu_lanes #(
   // ---- A: ownership ----------------------------------------------------
   logic [NK-1:0]    lmsg_cr02h, lane_cr02h, sfu_cr02h, cpy_cr02h;
   logic [NK*NK-1:0] own_cr02h;    // own[k*NK + s]: slot s owns section k
-  logic [NK-1:0]    sen_cr02h;
+  logic [NK-1:0]    sen_cr02h, lsen_cr02h;   // owned; owned by a lane message (not SFU)
   always_comb begin
     for (int s = 0; s < NK; s++) begin
       lmsg_cr02h[s] = v_cr02h[s] & (cls_cr02h[2*s +: 2] != 2'd0);
@@ -271,6 +292,7 @@ module rcu_lanes #(
     for (int k = 0; k < NK; k++) begin
       for (int s = 0; s < NK; s++) own_cr02h[k*NK + s] = lmsg_cr02h[s] & foot_cr02h[s*NK + k];
       sen_cr02h[k] = |own_cr02h[k*NK +: NK];
+      lsen_cr02h[k] = |(own_cr02h[k*NK +: NK] & ~sfu_cr02h);
     end
   end
   // A section's group loads when a lead claims it (the lead's mask is the
@@ -341,6 +363,7 @@ module rcu_lanes #(
   logic [NK*WO-1:0]  opc_s_cr02h;
   logic [NK*NP*2-1:0] opos_s_cr02h, owid_s_cr02h;
   logic [NK*2-1:0]   dpos_s_cr02h, dwid_s_cr02h, isl_s_cr02h;
+  logic [NK*3-1:0]   sub_s_cr02h;
   logic [NK*8-1:0]   immb_s_cr02h;
   logic [NK*NP-1:0]  rdm_s_cr02h, use_s_cr02h;
   logic [NK-1:0]     pdt_s_cr02h;
@@ -353,6 +376,7 @@ module rcu_lanes #(
       dpos_s_cr02h[2*k +: 2] = '0;
       dwid_s_cr02h[2*k +: 2] = '0;
       isl_s_cr02h[2*k +: 2] = '0;
+      sub_s_cr02h[3*k +: 3] = '0;
       immb_s_cr02h[8*k +: 8] = '0;
       rdm_s_cr02h[k*NP +: NP] = '0;
       use_s_cr02h[k*NP +: NP] = '0;
@@ -379,6 +403,7 @@ module rcu_lanes #(
         dpos_s_cr02h[2*k +: 2] |= {2{o_cr02h}} & dpos_cr02h[2*s +: 2];
         dwid_s_cr02h[2*k +: 2] |= {2{o_cr02h}} & dwid_cr02h[2*s +: 2];
         isl_s_cr02h[2*k +: 2]  |= {2{o_cr02h}} & isl_cr02h[2*s +: 2];
+        sub_s_cr02h[3*k +: 3]  |= {3{o_cr02h}} & sub_cr02h[3*s +: 3];
         immb_s_cr02h[8*k +: 8] |= {8{o_cr02h}} & ish_cr02h[8*k +: 8];
         rdm_s_cr02h[k*NP +: NP] |= {NP{o_cr02h}} & rdp_cr02h[s*NP +: NP];
         use_s_cr02h[k*NP +: NP] |= {NP{o_cr02h}} & u_cr02h;
@@ -394,13 +419,14 @@ module rcu_lanes #(
   logic [NK-1:0] sv_cr03h;
   always_ff @(posedge rcu_core_clk) begin
     if (rst_r01h) sv_cr03h <= '0;
-    else          sv_cr03h <= sen_cr02h;
+    else          sv_cr03h <= lsen_cr02h;
   end
   // sec_a1, one group a section, loaded when a lead claims it.
   logic [NK*NK-1:0]    own_cr03h;
   logic [NK*WO-1:0]    opc_cr03h;
   logic [NK*NP*2-1:0]  opos_cr03h, owid_cr03h;
   logic [NK*2-1:0]     dpos_cr03h, dwid_cr03h, isl_cr03h;
+  logic [NK*3-1:0]     sub_cr03h;
   logic [NK*8-1:0]     immb_cr03h;
   logic [NK*NP-1:0]    rdm_cr03h, use_cr03h;
   logic [NK-1:0]       pdt_cr03h;
@@ -417,6 +443,7 @@ module rcu_lanes #(
         dpos_cr03h[2*k +: 2]        <= dpos_s_cr02h[2*k +: 2];
         dwid_cr03h[2*k +: 2]        <= dwid_s_cr02h[2*k +: 2];
         isl_cr03h[2*k +: 2]         <= isl_s_cr02h[2*k +: 2];
+        sub_cr03h[3*k +: 3]         <= sub_s_cr02h[3*k +: 3];
         immb_cr03h[8*k +: 8]        <= immb_s_cr02h[8*k +: 8];
         rdm_cr03h[k*NP +: NP]       <= rdm_s_cr02h[k*NP +: NP];
         use_cr03h[k*NP +: NP]       <= use_s_cr02h[k*NP +: NP];
@@ -440,9 +467,9 @@ module rcu_lanes #(
       lv_cr03h  <= '0;
       sen_cr03h <= '0;
     end else if (ld_en_cr02h) begin
-      lvh_cr03h <= |sen_cr02h;
-      lv_cr03h  <= {N{|sen_cr02h}};
-      sen_cr03h <= {N{sen_cr02h}};
+      lvh_cr03h <= |lsen_cr02h;
+      lv_cr03h  <= {N{|lsen_cr02h}};
+      sen_cr03h <= {N{lsen_cr02h}};
     end
   end
 
@@ -729,13 +756,9 @@ module rcu_lanes #(
   // Stage 1: the valids and the SFU's slot; its fields come from lwb_d's
   // stage 1 at stage 2. Stage DS+1 holds the done payload.
   logic [DS-1:0]    ssv_cr03h, sdv_cr03h;    // SW writes; a done on slot 4
-  // Sections the lanes return: stage 1 (ungated) and stages 2 on (shifted)
-  // are separate registers, so check-cg charges the ungated allowance with
-  // stage 1's NK flops only.
-  logic [NK-1:0]        sov1_cr03h;
-  logic [(DS-1)*NK-1:0] sovs_cr03h;
-  logic  [DS*NK-1:0]     sov_cr03h;
-  assign sov_cr03h = {sovs_cr03h, sov1_cr03h};
+  // The SFU's footprint (stage 1 only, ungated): which sections its operand
+  // and merge read.
+  logic [NK-1:0]    sov1_cr03h;
   logic [NK-1:0]    ssl_cr03h;               // stage 1: the SFU's slot
   logic any_sfu_cr02h;
   assign any_sfu_cr02h = |sfu_cr02h;
@@ -744,11 +767,11 @@ module rcu_lanes #(
     sfo_cr02h = '0;
     for (int s = 0; s < NK; s++) sfo_cr02h |= {NK{sfu_cr02h[s]}} & foot_cr02h[s*NK +: NK];
   end
-  // Stage 1 loads every cycle (10 flops, the ungated allowance): its only
+  // Stage 1 loads every cycle (11 flops, the ungated allowance): its only
   // enable would be an SFU issue, which is an input. Stages 2 on shift while
   // anything is in flight.
   logic sv_en_cr02h;
-  assign sv_en_cr02h = (|ssv_cr03h) | (|sdv_cr03h) | (|sov_cr03h);
+  assign sv_en_cr02h = (|ssv_cr03h) | (|sdv_cr03h);
   always_ff @(posedge rcu_core_clk) begin
     if (rst_r01h) begin
       ssv_cr03h[0]       <= 1'b0;
@@ -766,11 +789,9 @@ module rcu_lanes #(
     if (rst_r01h) begin
       ssv_cr03h[DS-1:1]       <= '0;
       sdv_cr03h[DS-1:1]       <= '0;
-      sovs_cr03h              <= '0;
     end else if (sv_en_cr02h) begin
       ssv_cr03h[DS-1:1]       <= ssv_cr03h[DS-2:0];
       sdv_cr03h[DS-1:1]       <= sdv_cr03h[DS-2:0];
-      sovs_cr03h              <= sov_cr03h[(DS-1)*NK-1:0];
     end
   end
   logic [(DS-2)*WR-1:0] srow_cr03h;    // stages 2 .. DS-1 (SW's row and sections), stage d at d-2
@@ -834,6 +855,132 @@ module rcu_lanes #(
   assign swsec_cr12h = ssec_cr03h[(DS-3)*NK +: NK];
   assign sdv_cr13h   = sdv_cr03h[DS-1];
 
+  // ---- The SFU message: rcu_sfu_ops (AR 550; TI-850) ---------------------
+  // valid at A+1, every copy, with a held copy for the gate (as lv); its
+  // sfu_active is rcu_pred's, in the same cycle. The payload at A+2: the
+  // subop and port 0's position and width from the SFU's lead section
+  // (its slot), and port 0's bytes in its footprint.
+  (* keep *) logic sfvh_cr03h;
+  logic sfl_en_cr02h;
+  assign sfl_en_cr02h = any_v_cr02h | sfvh_cr03h;
+  always_ff @(posedge rcu_core_clk) begin
+    if (rst_r01h) begin
+      sfvh_cr03h <= 1'b0;
+      sfv_cr03h  <= '0;
+    end else if (sfl_en_cr02h) begin
+      sfvh_cr03h <= any_sfu_cr02h;
+      sfv_cr03h  <= {N{any_sfu_cr02h}};
+    end
+  end
+  logic [2:0] sfs_n_cr03h;
+  logic [1:0] sfp_n_cr03h, sfw_n_cr03h, smo_n_cr03h, smp_n_cr03h, smw_n_cr03h;
+  always_comb begin
+    sfs_n_cr03h = '0;
+    sfp_n_cr03h = '0;
+    sfw_n_cr03h = '0;
+    smo_n_cr03h = '0;
+    smp_n_cr03h = '0;
+    smw_n_cr03h = '0;
+    for (int s = 0; s < NK; s++) begin
+      sfs_n_cr03h |= {3{ssl_cr03h[s]}} & sub_cr03h[3*s +: 3];
+      sfp_n_cr03h |= {2{ssl_cr03h[s]}} & opos_cr03h[(s*NP + 0)*2 +: 2];
+      sfw_n_cr03h |= {2{ssl_cr03h[s]}} & owid_cr03h[(s*NP + 0)*2 +: 2];
+      smo_n_cr03h |= {2{ssl_cr03h[s]}} & opos_cr03h[(s*NP + NP-1)*2 +: 2];
+      smp_n_cr03h |= {2{ssl_cr03h[s]}} & ldpos_cr03h[2*s +: 2];
+      smw_n_cr03h |= {2{ssl_cr03h[s]}} & ldwid_cr03h[2*s +: 2];
+    end
+  end
+  // Each lane's operand and raw merge (the old destination, port NP-1),
+  // bytes in the SFU's footprint; a port not read gives zero.
+  logic [N*32-1:0] sfo_n_cr03h, smr_n_cr03h;
+  always_comb begin
+    for (int c = 0; c < N; c++)
+      for (int k = 0; k < NK; k++) begin
+        sfo_n_cr03h[32*c + 8*k +: 8] = rd_cr03h[((k*NP + 0)*N + c)*8 +: 8] &
+                                       {8{rdm_cr03h[k*NP + 0] & sov1_cr03h[k]}};
+        smr_n_cr03h[32*c + 8*k +: 8] = rd_cr03h[((k*NP + NP-1)*N + c)*8 +: 8] &
+                                       {8{rdm_cr03h[k*NP + NP-1] & sov1_cr03h[k]}};
+      end
+  end
+  logic sf_en_cr03h;
+  assign sf_en_cr03h = sdv_cr03h[0];
+  for (genvar c = 0; c < N; c++) begin : g_sfp
+    always_ff @(posedge rcu_core_clk) begin
+      if (sf_en_cr03h) begin
+        sfsub_cr04h[3*c +: 3]  <= sfs_n_cr03h;
+        sfpos_cr04h[2*c +: 2]  <= sfp_n_cr03h;
+        sfwid_cr04h[2*c +: 2]  <= sfw_n_cr03h;
+        sfopd_cr04h[32*c +: 32] <= sfo_n_cr03h[32*c +: 32];
+      end
+    end
+  end
+
+  // ---- SW's steering: each lane's active bit and merge -------------------
+  // Stage 2 holds the raw merge (the old destination's word), its position
+  // and the destination's; stage 3 places the old element at the
+  // destination's position (model landSfu: (merge & em) << 8*dst_pos);
+  // stages on shift it to the write, DS. The destination's position and
+  // width end at DS-1, the slice's select cycle.
+  logic [N*32-1:0]          smr_cr04h;
+  logic [1:0]               smo_cr04h;
+  logic [(DS-2)*2-1:0]      smp_cr03h, smw_cr03h;   // stages 2 .. DS-1, stage d at d-2
+  logic [(DS-1)*N-1:0]      sma_cr03h;              // stages 2 .. DS
+  logic [(DS-2)*N*32-1:0]   smg_cr03h;              // stages 3 .. DS, stage d at d-3
+  always_ff @(posedge rcu_core_clk) begin
+    if (sf_en_cr03h) begin
+      smr_cr04h            <= smr_n_cr03h;
+      smo_cr04h            <= smo_n_cr03h;
+      smp_cr03h[0 +: 2]    <= smp_n_cr03h;
+      smw_cr03h[0 +: 2]    <= smw_n_cr03h;
+      sma_cr03h[0 +: N]    <= sfa_cr03h;
+    end
+  end
+  // Stage 3's input: out byte K of lane c is source byte K - dst_pos +
+  // old_pos, inside the destination's element (and a nibble's low half).
+  logic [N*32-1:0] smg_n_cr04h;
+  always_comb begin
+    logic [NK-1:0] in_cr04h;
+    in_cr04h = secmask(smw_cr03h[0 +: 2], smp_cr03h[0 +: 2]);
+    for (int c = 0; c < N; c++)
+      for (int k = 0; k < NK; k++) begin
+        logic [2:0] j_cr04h;
+        logic [7:0] b_cr04h;
+        j_cr04h = 3'(k) - 3'(smp_cr03h[0 +: 2]) + 3'(smo_cr04h);
+        b_cr04h = '0;
+        for (int j = 0; j < NK; j++) if (j_cr04h == 3'(j)) b_cr04h = smr_cr04h[32*c + 8*j +: 8];
+        if (smw_cr03h[0 +: 2] == 2'd3) b_cr04h &= 8'h0f;
+        smg_n_cr04h[32*c + 8*k +: 8] = in_cr04h[k] ? b_cr04h : 8'h00;
+      end
+  end
+  for (genvar d = 3; d < DS + 1; d++) begin : g_smg
+    logic sm_en_cr03h;
+    assign sm_en_cr03h = sdv_cr03h[d-2];
+    if (d < DS) begin : g_pw
+      always_ff @(posedge rcu_core_clk) begin
+        if (sm_en_cr03h) begin
+          smp_cr03h[(d-2)*2 +: 2] <= smp_cr03h[(d-3)*2 +: 2];
+          smw_cr03h[(d-2)*2 +: 2] <= smw_cr03h[(d-3)*2 +: 2];
+        end
+      end
+    end
+    if (d == 3) begin : g_rot
+      always_ff @(posedge rcu_core_clk) begin
+        if (sm_en_cr03h) smg_cr03h[0 +: N*32] <= smg_n_cr04h;
+      end
+    end else begin : g_sh
+      always_ff @(posedge rcu_core_clk) begin
+        if (sm_en_cr03h) smg_cr03h[(d-3)*N*32 +: N*32] <= smg_cr03h[(d-4)*N*32 +: N*32];
+      end
+    end
+    always_ff @(posedge rcu_core_clk) begin
+      if (sm_en_cr03h) sma_cr03h[(d-2)*N +: N] <= sma_cr03h[(d-3)*N +: N];
+    end
+  end
+  assign swpos_cr12h = smp_cr03h[(DS-3)*2 +: 2];
+  assign swwid_cr12h = smw_cr03h[(DS-3)*2 +: 2];
+  assign swact_cr13h = sma_cr03h[(DS-2)*N +: N];
+  assign swmrg_cr13h = smg_cr03h[(DS-3)*N*32 +: N*32];
+
   // ---- Checks --------------------------------------------------------------
   // At most one owner a section (footprints are disjoint), and a lane op's
   // lead section is its slot: no section below it.
@@ -881,14 +1028,13 @@ module rcu_lanes #(
   // One SFU op a cycle (swb_d has one entry a stage).
   `CCV_ASSERT(lanes_sfu_one, $countones(sfu_cr02h) < 2)
   // The lanes' results: every copy in the same cycle (lockstep), a message
-  // exactly when a lane or an SFU result is due, its sec_valid exactly the
-  // lane ops' sections due: an SFU result rides on sfu_valid, never
-  // sec_valid (lane_rcu's contract, RA-16 (b); RI-51). CG-5: never an
-  // enable, only checked.
+  // exactly when a lane result is due, its sec_valid exactly the lane ops'
+  // sections due. An SFU result comes on sfu_rcu_res, never lane_rcu_res
+  // (AR 550; TI-850). CG-5: never an enable, only checked.
   logic [NK-1:0] due_cr07h;
-  assign due_cr07h = ov_cr03h[(DL-2)*NK +: NK] | sov_cr03h[(DS-2)*NK +: NK];
+  assign due_cr07h = ov_cr03h[(DL-2)*NK +: NK];
   logic [NK-1:0] due_cr08h;
-  assign due_cr08h = ov_cr03h[(DL-1)*NK +: NK] | sov_cr03h[(DS-1)*NK +: NK];
+  assign due_cr08h = ov_cr03h[(DL-1)*NK +: NK];
   logic [NK-1:0] ldue_cr08h;
   assign ldue_cr08h = ov_cr03h[(DL-1)*NK +: NK];
   logic lres_bad_cr08h;

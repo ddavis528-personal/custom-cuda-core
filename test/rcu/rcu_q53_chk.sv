@@ -66,7 +66,7 @@
 module rcu_q53_chk #(
   parameter int NS = 9,                                   // issue slots
   parameter int ND = 7,                                   // done slots
-  parameter int CW = 27,                                  // rcu_dec_pkg::CLS_W
+  parameter int CW = 30,                                  // rcu_dec_pkg::CLS_W
   parameter logic [8:0] PL = 9'h0ff,                      // slots whose sources are payload fields (else leads)
   localparam int TW = ccv_prov_pkg::CCV_P_W_ROB_TAG,
   localparam int WW = ccv_params_pkg::CCV_W_WARP_ID,
