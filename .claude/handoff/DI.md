@@ -42,6 +42,14 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
+A00000000000000000. HEAD bc09b832b (gate-scratch/DI-wip, ungated; pushed tip 5b36db48c). Chain since
+   5532c5ba2: 6f5b4ebee gl-cycle model, 86fd2e3a1 qhw/pkq_en/yd-in-fs, cf37abdbb+dc9ec80f1 yd's fs term
+   (yev's terms less tpf: CG-5/CG-3 clean), bc09b832b fk/fw into fa's gate. Gate-push of dc9ec80f1 RED:
+   CG-1 vs_q (4 flops) over the module's 2% (107+4 > 109.7). bc09b832b frees 2 (fk, fw CG-4); bench 9/9,
+   lint 0. cgbudget -> $S/cgb7.txt (check unwaived <= 109.7 incl vs_q, new gate NGD<=8, >=75%). Then NGD,
+   ff main, notice fresh, gate-push. Then #51 DI-255: cm128 pricing (CM=1 $S/p581.sh via bg-run, bar 0.5%
+   vs 15540; S1 unchanged 162261), mode 2 vs 3 attribution (mode 2 -0.58%: store_hold 1818 vs 45),
+   (c) = park-ce-unmerged-want-drop + 2 controls; notify MA.
 A0000000000000000. HEAD 5532c5ba2 (gate-scratch/DI-wip): MA 578 (3) early hold, 578 (4) store-read pin
    check (sck from gas_q keep copy, park spin_q flop + CG-1 waiver, bctl gl_q one-cycle wait, rev-219
    arrival/required-0 budgets), --nsd, rev 580 pricing, reseeds (bench pf head leaves 1 in 20, was 48).
