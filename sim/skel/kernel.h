@@ -439,6 +439,8 @@ struct Kernel {
       // that held an allowance (OA 652, OA-653; OI-372).
       "restore_stepback", "admit_keyed", "cru_script_grid", "cru_script_refused",
       "cru_script_launch_off", "cru_script_launch_on",
+      // PF-66 (TI-830, AR 527): host_irq high a cycle, under CCV_CRU_IRQ_MASK.
+      "host_irq",
       // RAU's own paths, the RAU model's (WI-19, RAU spec rev 122; WA rev 62
       // (f)): declared, never required, as the MIU model's are. The model
       // hits them by name; the stub reaches few of them. Which a kernel must
