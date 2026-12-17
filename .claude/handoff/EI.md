@@ -103,18 +103,29 @@ History and older register notes: .claude/handoff/EI/history.md.
 - SV-hosted under the model running in ti4 (build/svh-model.out; build/skel
   -> skel-ei, CCV_SVH_RCU_RTL=0).
 
+## Since the kill bins (EI rev 22)
+- FA D12 (19) on EI-13 (FA rev 82): bench bins count once dec_test runs gated
+  (dec_unit, FA-25). Done: run-tests.sh is the gated runner (4c56adf8e; min 14
+  tests / 14 controls, last line exactly 'dec-test: all passed'). EI rev 22:
+  the response, and EI-14 to IN (dec_unit + gate-scope). Notices sent to IN
+  (session_01QPk2jw3NtEVZmPabxMgFrF) and FA. Owed: epoch_change's kernel count
+  once FI's model runs at CCV_FET_HOLD=0; M0's report gives each bin's kernel
+  count beside its bench count.
+- TI-880 (TI rev 868) answers EI-12: 6405250af (gate-scratch/TI-wait;
+  ti-fa24 + SWEEP-12): the SYU stub answers OOE if it holds the warp, FET
+  nothing. Lands in TI's push after ti-fa24. EI verifies wait in ti4 with its
+  kernel.cpp, then answers TI-880 and closes EI-12.
+- Bookmarks: EI 22, FA 82, TI 868, DEC tab 59.
+
 ## Open work, most urgent first
-1. Pushed: f05c7c049 (ei-dec-model + SWEEP a1c70b70), then 383df4ef2 (+ TI's
-   849abef67, TI-876; EI rev 16 answers it). The first f05c7c049 gate had
-   check-cg OOM-killed (memcg, 2.3 GB python); the rerun passed. If it recurs:
-   IN row (miu_rec_80 left heavy-units in 504854bac).
-2. TI's push with 375d20ebc..1b6efda98 (gate-scratch/TI-main) lands (TI notifies) ->
-   merge it (per the rules above) and ei-dec-decoder; run check-kernel and
-   run-decode-test.sh with CCV_DEC_IMPL=model; gate-push.
-3. Pin 4612bc6: run the F-ILLEGAL kernels under the model (dec-no-range must
-   fail them, once TI adds it to main.cpp); then the stub follows (TI-863).
-4. check-kernel's wp-past-fault under the model on the merged branch
-   (linkage fixed in 1b6efda98, TI-869).
-5. Serial 8/9 (D12 (11)) once OOE decodes serial 8; dec_unit bench cases
-   for D12 (12)/(14) (IN: FA-25).
-6. Merge FA's branch when the FI/EI register commit lands.
+1. Main branch: the kill bins merge gating (job-gate-push-20261217-213542-18532.log).
+   On pass: merge ei-dec-model (run-tests.sh, this handoff), notice.py fresh,
+   gate-push.
+2. ti4: SV-hosted under the model (build/svh-model.out); then 6405250af's
+   kernel.cpp into ti4, rebuild, rerun wait and all kernels; answer TI-880.
+3. TI lands ti-fa24 + 6405250af -> merge it (rules above) and ei-dec-decoder;
+   check-kernel (wp-past-fault) and run-decode-test.sh under the model;
+   gate-push.
+4. O-100 ranges and F-ILLEGAL kernels when they land (dec-no-range must fail).
+5. Serial 8/9 (D12 (11)) once OOE decodes serial 8.
+6. DEC RTL after FA's partition. Remove scratch ti4 when done.
