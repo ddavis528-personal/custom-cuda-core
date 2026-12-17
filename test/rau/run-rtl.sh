@@ -163,9 +163,16 @@ mutant_assert rau_ctx CCV_MUT_TB_KMASK_DRIFT in_kmask_held
 mutant_first rau_ctx CCV_MUT_JOIN_YOUNGEST "fallback head"   # re:WI-65 (16): the newest senior heads; the bench's join order fails it
 mutant_first rau_ctx CCV_MUT_FB_VIEW77 "fallback head"   # re:WI-65 (19): 77b, the head's order less those in flight; step 77's order lags it
 mutant_first rau_ctx CCV_MUT_BIND_IN_KILL "rcu_mig valid"   # re:WI-65 (19): no bind when the lowest binder is in the kill (step 76)
+# PF-63/64 (WA re:TI-808; RAU tab rev 182): the WAIT trigger, the wakes and rau_dcu_clr
+mutant_first rau_ctx CCV_MUT_WAIT_NO_COMP "ooe_demote valid"   # control wait-no-competitor-demotes
+mutant_first rau_ctx CCV_MUT_P_ON_WAIT_OFF "ooe_demote valid"  # control P-on-wait-off
+mutant rau_ctx CCV_MUT_WAKE_OR_DROP                             # control wake-or-drop: CRU's wake not ORed
+mutant rau_ctx CCV_MUT_WOKEN_LOST                               # a wake with its WAIT trigger lost at the demote
+mutant_first rau_ctx CCV_MUT_DCU_CLR_LATE "rau_dcu_clr"         # control dcu-clr-late
+mutant_first rau_ctx CCV_MUT_DCU_CLR_SKIP_KILL "rau_dcu_clr"    # control dcu-clr-skip-kill
 bench rau_ctx_conc0 test/rau/cg-build.sh rau_ctx_conc0 "$B/rau_ctx_conc0" -- "$B/rau_ctx_conc0/tb"
 # re:WI-65 (4): the demote counts first. Since the wake lead (re:PI-24) the mutant's
-# double send trips cr_bound first on some seeds (1, 4, 5, 7, 8) and mig_cap on others (2, 3, 6).
+# double send trips cr_bound first on some seeds (3, 4, 5, 6, 8 since PF-63/64's stimulus) and mig_cap on others (1, 2, 7).
 mutant_assert rau_ctx_conc0 CCV_MUT_CAP_NO_DEMOTE mig_cap --seed 2
-mutant_seeds rau_ctx_conc0 CCV_MUT_CAP_NO_DEMOTE cr_bound 1 4 5 7 8   # WA re:WI-121: the other seeds
+mutant_seeds rau_ctx_conc0 CCV_MUT_CAP_NO_DEMOTE cr_bound 3 4 5 6 8   # WA re:WI-121: the other seeds (3, 6 for 1, 7 at PF-63/64's stimulus, where 1 and 7 fail by mig_cap first)
 exit $fail
