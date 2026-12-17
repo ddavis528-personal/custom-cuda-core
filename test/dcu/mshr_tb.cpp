@@ -138,6 +138,7 @@ struct Out {
   unsigned hstp = 0;
   std::optional<Offer> offer;   // what the bank offered (its payload a cycle on)
   std::optional<Entry> snap;    // the fill's read
+  unsigned snapEnt = 0;         // its entry
 };
 
 unsigned cohOf(unsigned op) { return op == 0 ? 0 : 2; }   // the coh_op the bank sends
@@ -265,6 +266,7 @@ struct Model {
     // The fill's read, from the cycle's start.
     if (fill) {
       o.snap = e[*fill];
+      o.snapEnt = *fill;
       ++reads;
       pfFills += e[*fill].pf;
     }
@@ -502,6 +504,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
   std::optional<unsigned> fillLead, freeLead;
   bool otherLead = false;
   std::optional<Entry> snapPrev;
+  unsigned snapEntPrev = 0;
   std::array<bool, kNe> fillPend{}, freePend{};
   unsigned cov_retry_placed = 0, cov_ord = 0, cov_passed = 0, cov_other_fill = 0, cov_drop = 0,
            cov_head_sent = 0;
@@ -767,8 +770,10 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
       b.expect(uint64_t(d.fwpa_cc06h) == snapPrev->pa, "fill write: line");
       b.expect(d.fwfold_cc06h == snapPrev->fold, "fill write: fold");
       b.expect(bool(d.fwpf_cc06h) == snapPrev->pf, "fill write: a prefetch's line");
+      b.expect(d.fwent_cc06h == snapEntPrev, "fill write: entry");
     }
     snapPrev = o.snap;
+    snapEntPrev = o.snapEnt;
     if (o.snap) {
       const Entry &x = *o.snap;
       b.expect(uint64_t(d.fpa_cc05h) == x.pa, "fill read: line");

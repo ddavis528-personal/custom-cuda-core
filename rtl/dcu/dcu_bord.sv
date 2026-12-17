@@ -72,7 +72,8 @@ module dcu_bord #(
   parameter  int WS   = ccv_prov_pkg::CCV_W_DCU_SET,                 // set index, 9
   parameter  int WAYS = ccv_prov_pkg::CCV_DCU_WAYS,                  // 8
   parameter  int WST  = 4,                                           // store-data index
-  localparam int NB   = $clog2(ccv_params_pkg::CCV_DCU_BANKS),       // bank bits, 3
+  localparam int NBK  = ccv_params_pkg::CCV_DCU_BANKS,               // 8
+  localparam int NB   = $clog2(NBK),                                 // bank bits, 3
   localparam int WR   = WS - NB,                                     // set in the bank, 6
   localparam int NSET = 1 << WR,                                     // 64
   localparam int WWY  = WAYS > 1 ? $clog2(WAYS) : 1,                 // 3
@@ -90,8 +91,14 @@ module dcu_bord #(
   input  logic                   fw_cc04h,
   input  logic [WA-1:0]          fa_cc05h,
   input  logic                   fd_cc05h,
-  // A dirty-row read: the lead, and a cycle on its set.
+  // A dirty-row read: the lead, and a cycle on its set. The lead is
+  // dcu_bctl's check (a slot's re-read) or a fill's lead itself, which this
+  // module takes from dcu_mshr's flops (flv, fbk) as dcu_bctl does, so the
+  // read starts with the fill's snapshot (DI-256 (3): the victim's dirty bit
+  // at V+1, the lag 1 MA ruled at rev 591); dcu_bctl sends the set for both.
   input  logic                   rv_cc04h,
+  input  logic                   flv_cc04h,
+  input  logic [NBK-1:0]         fbk_cc04h,
   input  logic [WR-1:0]          rs_cc05h,
   // To dcu_bctl: a store read may take the access after next, a cycle
   // ahead from this module's flops (DI-190 (C), MA rev 516): bk0 with no
@@ -341,7 +348,7 @@ module dcu_bord #(
   // to the 512 bits' select), then the rows are read by an AND-OR select.
   logic rv_q_cc05h, rd_v_q_cc06h;
   always_ff @(posedge dcu_core_clk) begin
-    rv_q_cc05h   <= !rst_r01h && rv_cc04h;
+    rv_q_cc05h   <= !rst_r01h && (rv_cc04h || (flv_cc04h && fbk_cc04h[BANK]));
     rd_v_q_cc06h <= !rst_r01h && rv_q_cc05h;
   end
   logic rs_en_cc05h;

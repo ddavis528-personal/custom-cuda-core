@@ -179,6 +179,7 @@ module dcu_mshr #(
   output logic [WL-1:0]          fwpa_cc06h,
   output logic [WF-1:0]          fwfold_cc06h,
   output logic                   fwpf_cc06h,    // the line is a prefetch's (btag, insert_lru)
+  output logic [WEB-1:0]         fwent_cc06h,   // its entry (dcu_bctl's slot, for the EvictR; DI-256 (5))
   // dcu_fill: an entry's line is written and its answers have left.
   input  logic                   xv_cc04h,
   input  logic [WE-1:0]          xid_cc04h
@@ -874,6 +875,7 @@ module dcu_mshr #(
   logic [WLC-1:0]    fcnt_q_cc05h;
   logic [LD*WLE-1:0] flist_q_cc05h;
   logic              fpf_q_cc05h;
+  logic [WEB-1:0]    fee_q_cc05h;
   logic              fr_en_cc04h;
   logic [WLE-1:0]    mitx_cc04h;
   assign fr_en_cc04h = fv_q_cc04h;
@@ -885,6 +887,7 @@ module dcu_mshr #(
       fcoh_q_cc05h  <= fmine_cc04h ? ecoh_q_cc05h[fe_cc04h] : '0;
       fcnt_q_cc05h  <= fmine_cc04h ? ecnt_q_cc05h[fe_cc04h] + WLC'(pdm_cc05h[fe_cc04h]) : '0;
       fpf_q_cc05h   <= fmine_cc04h && epf_q_cc05h[fe_cc04h] && !pdm_cc05h[fe_cc04h];
+      fee_q_cc05h   <= fe_cc04h;
       for (int k = 0; k < LD; k++)
         flist_q_cc05h[k*WLE +: WLE] <= !fmine_cc04h ? '0 :
             (pdm_cc05h[fe_cc04h] && ecnt_q_cc05h[fe_cc04h] == WLC'(k))
@@ -897,6 +900,7 @@ module dcu_mshr #(
   logic [WL-1:0]     fwpa_q_cc06h;
   logic [WF-1:0]     fwfold_q_cc06h;
   logic              fwpf_q_cc06h;
+  logic [WEB-1:0]    fwent_q_cc06h;
   always_ff @(posedge dcu_core_clk) begin
     flv_q_cc05h <= !rst_r01h && fv_q_cc04h && fmine_cc04h;
   end
@@ -910,6 +914,7 @@ module dcu_mshr #(
       fwpa_q_cc06h   <= fpa_q_cc05h;
       fwfold_q_cc06h <= ffold_q_cc05h;
       fwpf_q_cc06h   <= fpf_q_cc05h;
+      fwent_q_cc06h  <= fee_q_cc05h;
     end
   end
   assign flv_cc05h    = flv_q_cc05h;
@@ -917,6 +922,7 @@ module dcu_mshr #(
   assign fwpa_cc06h   = fwpa_q_cc06h;
   assign fwfold_cc06h = fwfold_q_cc06h;
   assign fwpf_cc06h   = fwpf_q_cc06h;
+  assign fwent_cc06h  = fwent_q_cc06h;
   assign fpa_cc05h    = fpa_q_cc05h;
   assign ffold_cc05h  = ffold_q_cc05h;
   assign fcoh_cc05h   = fcoh_q_cc05h;
