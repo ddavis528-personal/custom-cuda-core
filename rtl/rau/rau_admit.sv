@@ -522,10 +522,11 @@ module rau_admit #(
   assign spm_ok_ca02h = (hgr_q_ca02h == '0) | fsv_q_ca02h;
   // WI-50 (b): any kill that may start at this cycle's end, or launch_enable
   // falling with this cycle's cfg.
-  logic abort_ca01h;
-  assign abort_ca01h = killing_ca01h | dead_ca01h | kmay_ca01h |
+  logic abort_nd_ca01h, abort_ca01h;   // abort_nd: all but dead
+  assign abort_nd_ca01h = killing_ca01h | kmay_ca01h |
                      (cfgc_ca01h & (kreq_ca01h | !le_ca01h)) |
                      (stc_ca01h & ft_ca01h) | (mdc_ca01h & ue_ca01h);
+  assign abort_ca01h = abort_nd_ca01h | dead_ca01h;
   // A cfg kill_req taken in the cycle before named the search's grid: the
   // model aborted it then (takeCfg).
   logic kabort_ca02h;
@@ -542,6 +543,11 @@ module rau_admit #(
   assign fail_ca02h = jl_ca02h & !abort_ca01h & !kabort_ca02h & !allok_ca02h;
   logic exh_now_ca02h;
   assign exh_now_ca02h = succ_ca02h & hl1_q_ca02h;
+  // the exhaust were dead low: the order's next value is split on dead,
+  // which only selects (IN-29, NGD-3); dead forces abort, so no exhaust
+  logic exh_nd_ca02h;
+  assign exh_nd_ca02h = jl_ca02h & !abort_nd_ca01h & !kabort_ca02h & allok_ca02h & !apend_ca02h &
+                        hl1_q_ca02h;
 
   // The new CTA's slot: the lowest FREE.
   logic [NS-1:0]  sp_ca02h;
@@ -635,11 +641,11 @@ module rau_admit #(
   assign krm_ca02h = (kfc_q_ca02h ? {NG{1'b1}} : NG'(0)) |
                             kphc_q_ca02h;
   logic [NG-1:0] xrm_ca02h;
-  assign xrm_ca02h = exh_now_ca02h ? hs_q_ca02h : NG'(0);
+  assign xrm_ca02h = exh_nd_ca02h ? hs_q_ca02h : NG'(0);
   logic [NG-1:0] base_ca02h;           // the order less the kill's removals
   assign base_ca02h = in_q_ca02h & ~krm_ca02h;
   logic [NG-1:0] ind_ca02h;
-  assign ind_ca02h = (base_ca02h & ~xrm_ca02h) | ins1h_ca01h;
+  assign ind_ca02h = dead_ca01h ? (base_ca02h | ins1h_ca01h) : ((base_ca02h & ~xrm_ca02h) | ins1h_ca01h);
   // The next head: order[1] after an exhaust (the head was the search's
   // grid), else the head of what stays; the push is the youngest. Both
   // candidates are of this module's flops; the exhaust and the push select.
@@ -649,8 +655,8 @@ module rau_admit #(
       hb_ca02h[e]  = base_ca02h[e] & ~|(old_q_ca02h[e] & base_ca02h);
       hn1_ca02h[e] = base_ca02h[e] & ~hs_q_ca02h[e] & ~|(old_q_ca02h[e] & base_ca02h & ~hs_q_ca02h);
     end
-    if (exh_now_ca02h) hsd_ca02h = (|hn1_ca02h) ? hn1_ca02h : ins1h_ca01h;
-    else               hsd_ca02h = (|hb_ca02h)  ? hb_ca02h  : ins1h_ca01h;
+    if (exh_nd_ca02h & !dead_ca01h) hsd_ca02h = (|hn1_ca02h) ? hn1_ca02h : ins1h_ca01h;
+    else                            hsd_ca02h = (|hb_ca02h)  ? hb_ca02h  : ins1h_ca01h;
   end
   logic ord_en_ca02h;
   assign ord_en_ca02h = aldc_ca01h | kpc_q_ca02h | kfc_q_ca02h | (jl_ca02h & hl1_q_ca02h & allok_ca02h);
@@ -857,9 +863,9 @@ module rau_admit #(
   // dr1 joins the flops' side, not the late inputs' (NGD-3: crd)
   logic          drg_ca02h;
   assign drg_ca02h = rzd_q_ca02h & dr1_q_ca02h;
-  logic [NS-1:0] drn_ca02h;
-  assign drn_ca02h = (drg_ca02h & !dead_ca01h) ?
-                            (sbusy_ca02h & crd_ca01h & ~admo_ca02h & dlv_ca02h) : NS'(0);
+  logic [NS-1:0] drn0_ca02h, drn_ca02h;   // drn0: the drain were dead low
+  assign drn0_ca02h = drg_ca02h ? (sbusy_ca02h & crd_ca01h & ~admo_ca02h & dlv_ca02h) : NS'(0);
+  assign drn_ca02h  = dead_ca01h ? NS'(0) : drn0_ca02h;
   logic [NS-1:0] drz_ca02h;      // to ZEROING
   assign drz_ca02h = drn_ca02h & snz_ca02h;
   assign drain_free_ca02h = |(drn_ca02h & ~snz_ca02h);  // straight to FREE
@@ -1131,8 +1137,10 @@ module rau_admit #(
       exhd_ca02h[e] = !eacc_ca01h[e] & (exh_q_ca02h[e] | (exh_now_ca02h & hs_q_ca02h[e]));
       // No live CTA: no slot of the grid stays BUSY and none is admitted (the
       // live count is the grid's BUSY slots; an entry is re-accepted only free).
-      nold_ca02h[e] = eacc_ca01h[e] |
-                      (!(succ_ca02h & hs_q_ca02h[e]) & ((sbusy_ca02h & ~drn_ca02h & sgm_ca02h[e]) == '0));
+      // dead (arriving late) only selects: drn is 0 under it (IN-29, NGD-3)
+      nold_ca02h[e] = eacc_ca01h[e] | (!(succ_ca02h & hs_q_ca02h[e]) &
+                      (dead_ca01h ? ((sbusy_ca02h & sgm_ca02h[e]) == '0)
+                                  : ((sbusy_ca02h & ~drn0_ca02h & sgm_ca02h[e]) == '0)));
     end
   end
   always_ff @(posedge rau_core_clk) begin
