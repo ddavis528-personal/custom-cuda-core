@@ -19,14 +19,22 @@ container the session's remaining allowance, whatever Used says) against
 what a run of this mode needs: the most any of the last runs of the mode
 used (record, below) times 1.1, plus CCV_DISK_MARGIN_GB (default 2), and
 the mode's default until a run has been recorded (full 25 GB, DA,
-2026-11-09: a full gate's build/ peaked near 25 GB; else 20). CCV_DISK_NEED_GB
-sets the need outright. Short, it exits 1 naming the shortfall and the
+2026-11-09: a full gate's build/ peaked near 25 GB; else 16: AR 575, IN-99,
+scoped runs seeded from CI's cache used 8.9 to 14.2 GB and synth ones 11.4
+and 15.1 GB; it was 20, and refused a seeded scoped gate at 18.5 GB free).
+--extra-gb X adds X to the need: gate-push's, for the cache seed it is
+about to fetch (tools/cache-fetch.py --plan), so a seed that would leave
+too little room is refused before it is fetched, not after. CCV_DISK_NEED_GB
+sets the need outright, the seed's room included. Short, it exits 1 naming the shortfall and the
 build/ directories of this repository's other worktrees that could go,
 each with its size, idle or in use (a process's cwd in it). It deletes
 nothing unless --reclaim (CCV_RECLAIM=1): then the idle ones' build/
 goes, all but the compiler snapshot (compiler, compiler.git), and the
 check runs again. A worktree in use is never touched. In CI (CI or
 GITHUB_ACTIONS set) it reports and passes: the runner's disk is CI's.
+
+need: prints the need in whole GB, rounded up, for push-lib's ccache_size:
+ccache's limit keeps that much of the disk free (AR 575, IN-99).
 
 mode (WI-84, IN, 2026-12-17): a scoped run's mode by what it builds.
 "synth" when its scope (tools/gate-scope.py against B, or against the
@@ -55,7 +63,7 @@ import time
 from pathlib import Path
 
 GB = 1_000_000_000
-DEFAULT_NEED = {"full": 25.0, "scoped": 20.0, "synth": 20.0, "cached": 20.0, "partial": 20.0}
+DEFAULT_NEED = {"full": 25.0, "scoped": 16.0, "synth": 16.0, "cached": 16.0, "partial": 16.0}
 KEEP_IN_BUILD = {"compiler", "compiler.git"}
 RECENT = 10
 OUT_OF_DISK_GB = 0.5
@@ -122,10 +130,10 @@ def need_gb(mode, recs, env=os.environ):
     margin = float(env.get("CCV_DISK_MARGIN_GB", "2"))
     used = [r["used_gb"] for r in recs if r.get("mode") == mode and "used_gb" in r][-RECENT:]
     if not used:
-        return DEFAULT_NEED.get(mode, 20.0) + margin, f"the {mode} default, no run recorded yet, + {margin:g} GB margin"
+        return DEFAULT_NEED.get(mode, 16.0) + margin, f"the {mode} default, no run recorded yet, + {margin:g} GB margin"
     peak = max(used)
     # Never under half the default: one small scoped run must not set the bar.
-    base = max(peak * 1.1, DEFAULT_NEED.get(mode, 20.0) / 2)
+    base = max(peak * 1.1, DEFAULT_NEED.get(mode, 16.0) / 2)
     return base + margin, (f"the most of the last {len(used)} {mode} runs used, {peak:.1f} GB, "
                            f"x 1.1, + {margin:g} GB margin")
 
@@ -197,8 +205,11 @@ def reclaim(cands):
 
 
 def check(mode, do_reclaim, here=Path("."), env=os.environ, free=free_bytes,
-          trees=None, cwds=None, size=du_bytes, out=print):
+          trees=None, cwds=None, size=du_bytes, out=print, extra=0.0):
     need, why = need_gb(mode, records(logdir() / "disk-use.jsonl"), env)
+    if extra > 0 and not env.get("CCV_DISK_NEED_GB"):
+        need += extra
+        why += f", + {extra:.1f} GB for the cache seed"
     have = free(str(here)) / GB
     if have >= need:
         out(f"disk: {have:.1f} GB free, a {mode} run needs {need:.1f} GB ({why})")
@@ -307,8 +318,16 @@ def main(argv):
             return 2
         i += 1
     if cmd == "check":
+        try:
+            extra = float(opt.get("extra-gb", "0") or 0)
+        except ValueError:
+            extra = 0.0
         return check(opt.get("mode", "full"),
-                     opt.get("reclaim") or os.environ.get("CCV_RECLAIM") == "1")
+                     opt.get("reclaim") or os.environ.get("CCV_RECLAIM") == "1", extra=extra)
+    if cmd == "need":
+        import math
+        print(math.ceil(need_gb(opt.get("mode", "full"), records(logdir() / "disk-use.jsonl"))[0]))
+        return 0
     if cmd == "mode":
         print(mode_for(opt.get("base"), opt.get("branches")))
         return 0
@@ -396,8 +415,8 @@ def selftest():
               check("full", False, here, env0, lambda _p: 30 * GB, trees, cwds, size, quiet) == 1)
         lf.write_text(json.dumps({"mode": "scoped", "used_gb": 1.0}) + "\n")
         nd, _ = need_gb("scoped", records(lf), env0)
-        claim("one 1 GB scoped run never sets the bar under half the default (12 GB)",
-              abs(nd - 12.0) < 1e-6)
+        claim("one 1 GB scoped run never sets the bar under half the default (10 GB)",
+              abs(nd - 10.0) < 1e-6)
         lf.unlink()
 
         # Reclaim: the idle tree's build/ goes but its compiler; the busy one stays.
@@ -456,7 +475,19 @@ def selftest():
               abs(nd_y - 17.62) < 1e-6 and abs(nd_s - 12.89) < 1e-6)
         lf.unlink()
         nd, _ = need_gb("synth", [], env0)
-        claim("synth's default with nothing recorded: 22 GB", abs(nd - 22.0) < 1e-6)
+        claim("synth's default with nothing recorded: 18 GB (AR 575)", abs(nd - 18.0) < 1e-6)
+        # AR 575: the seed's room, before it is fetched.
+        claim("18.5 GB free, a synth run's 18 GB: passes",
+              check("synth", False, here, env0, lambda _p: 18.5 * GB, trees, cwds, size, quiet) == 0)
+        claim("(control) the same with a 4.7 GB seed to come: refused",
+              check("synth", False, here, env0, lambda _p: 18.5 * GB, trees, cwds, size, quiet,
+                    extra=4.7) == 1)
+        lines = []
+        check("synth", False, here, env0, lambda _p: 18.5 * GB, trees, cwds, size, lines.append, extra=4.7)
+        claim("...and the refusal names the seed", "for the cache seed" in "\n".join(lines))
+        claim("CCV_DISK_NEED_GB sets the need outright, the seed's room included",
+              check("synth", False, here, {"CCV_DISK_NEED_GB": "18"}, lambda _p: 18.5 * GB,
+                    trees, cwds, size, quiet, extra=4.7) == 0)
         import inspect
         claim("the watcher samples every 2 s or faster",
               inspect.signature(watch).parameters["interval"].default <= 2.0)

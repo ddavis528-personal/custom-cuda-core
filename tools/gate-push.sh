@@ -45,7 +45,11 @@ done
 # it holds cg or ngd (WI-84), against the target branches as fetched.
 if [ "$FULLGATE" = 1 ] || [ "$PUSH" = 0 ]; then DISKMODE=full
 else DISKMODE=$(python3 tools/disk-preflight.py mode --branches "${CCV_PUSH_BRANCHES:-}") || DISKMODE=synth; fi
-python3 tools/disk-preflight.py check --mode "$DISKMODE" || exit 1
+# A scoped push seeds build/synth-cache from CI's cache before its gate:
+# count the seed's room now, before the fetch (AR 575, IN-99).
+SEED_GB=0
+[ "$DISKMODE" != full ] && SEED_GB=$(python3 tools/cache-fetch.py --plan 2>/dev/null) || true
+python3 tools/disk-preflight.py check --mode "$DISKMODE" --extra-gb "${SEED_GB:-0}" || exit 1
 # A long run never runs under its caller (tools/detach.sh; DA, 2026-11-13):
 # it detaches and returns; tools/gate-wait.sh waits for it.
 . "$(dirname "$0")/detach.sh"; ccv_detach "$0" "$@"
