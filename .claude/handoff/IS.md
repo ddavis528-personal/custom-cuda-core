@@ -48,7 +48,7 @@ survives a compaction. CLAUDE.md holds the repo's rules; this holds IS's.
 Disk, stuck-gate and old detach notes: IS/gate-timing.md.
 
 ## Register bookmarks (revs read through)
-Conventions 24, AR 558, OA 678, IS 232, TI 829, OI 577, CP 177, DA 147, RA 222, RI 145, MA 551, MI 221, DI 277, WA 180 (tab c7e32865-f040), WI 118 (tab a6f35a42-72ad), PI 55 (tab a7a89d54-1290), SW 31 (tab 8e904ad0-1626), IN 37 (tab a6dde2ca-33a6, session_01QPk2jw3NtEVZmPabxMgFrF; in roster), FA 43 (tab f114ad24-72d4, session_01QPk2jxMKvAaEL9GZtTCYRW; NOT in roster, so notice.py refuses to=FA: compose with another prefix and hand-edit to=FA), SA (tab ea4f0c49-fdb1, session_01QPk2jvevmidPpWNa6941w1; NOT in roster, same workaround): pass WA/WI/PI/SW node ids to register-reader.
+Conventions 24, AR 558, OA 678, IS 233, TI 829, OI 577, CP 177, DA 147, RA 228, RI 145, MA 551, MI 221, DI 277, WA 180 (tab c7e32865-f040), WI 118 (tab a6f35a42-72ad), PI 55 (tab a7a89d54-1290), SW 31 (tab 8e904ad0-1626), IN 37 (tab a6dde2ca-33a6, session_01QPk2jw3NtEVZmPabxMgFrF; in roster), FA 43 (tab f114ad24-72d4, session_01QPk2jxMKvAaEL9GZtTCYRW; NOT in roster, so notice.py refuses to=FA: compose with another prefix and hand-edit to=FA), SA (tab ea4f0c49-fdb1, session_01QPk2jvevmidPpWNa6941w1; NOT in roster, same workaround): pass WA/WI/PI/SW node ids to register-reader.
 Read through the register-reader subagent; this file is the durable
 bookmark store.
 Old ping notes and RA/RI tab notes: IS/history.md.
@@ -74,6 +74,7 @@ Settled state, sweep by sweep: IS/history.md (grep it).
 - re:SA-1..4 and re:RA 222 (IS rev 229, existing text and O-74/O-97, no DA): per-lane arrival bit exact; ps compares completion parity per (CTA,id), inverse of PTX try_wait.parity (CP asked to confirm); early wake legal; SA-4 (b) non-conformant, (a) or (c), else IS takes it to Daniel. SA, RA, CP notified. notice.py rejects a row id with a space: hand-edit rows=. CP-100 confirmed the parity (SA-1/2); FA rev 33 confirmed the [31:24] compare.
 - re:AR-548 (2) (IS rev 231, O-44, no DA): ISA's exact/one-RN dp rule stands; ccv-sim dp2.bf16 non-conformant (cancellation after sticky jam; x=y=0x0D803F80 acc=0xBF800000 -> sim 0x00800000, exact 0; 2548/20000 random), dp2.f16/dp4 exact. IS-30 (CP) asks the ccv-sim fix. AR, CP notified. Harness was in the scratchpad (dp/t.cpp, ref.py), not kept.
 - re:FA-21 (IS rev 232, O-98 existing text, no DA): image-end straddle is F-FETCH only when the end PAGE is outside code_bounds (page-granular); FA proposed any-byte-outside, CP-102 agreed, IS corrected both; ccv-sim end-page check replaces F-ILLEGAL. FA, CP notified.
+- re:RA-247/248 (IS rev 233, O-44 existing text, no DA): RA's 96-bit-window dp2 FMA accepted as exact; RA-248 (1),(2),(4) confirmed, (3) in principle; asked hex for (2),(3),(5),(6) to run through a rational reference; exact-zero sum read as +0 unless all addends -0 (ISA silent; write it into dp2 text if RA/CP read otherwise); timing is RI's. RA, AR notified.
 - re:RA-231 (IS rev 230, O-76/O-66, no DA): atom.add.f32's add is bit-exact to fadd, so A2 reuses the fadd opcode; serial ascending-lane chain still binds. RA notified.
 
 ## Open work (most urgent first)
