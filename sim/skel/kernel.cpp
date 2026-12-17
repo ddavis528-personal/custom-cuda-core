@@ -5059,11 +5059,8 @@ private:
 // word whose encoding is a row wrongPathRow refuses. DEC sends it on as one
 // F-ILLEGAL uop, bin wrong_path_refused: the stub here, and the DEC model's
 // adapter, which calls this before its decode, so the two cannot disagree.
-bool wrongPathRefused(uint64_t tid, uint64_t word) {
-  if (uidClass(tid) != IdClass::kWrong) return false;
-  const OpEnc *e = encOfWord(word);
-  return e && !wrongPathRow(&kOps[e->opcode - 1]);
-}
+// Defined past the anonymous namespace (below), so the DEC model's adapter
+// links to it (EI re:TI-867).
 inline int64_t encSigned(const OpEnc &e, const char *var, uint64_t w) {
   for (unsigned i = 0; i != e.nfields; ++i)
     if (std::string_view(e.fields[i].var) == var) {
@@ -8795,6 +8792,14 @@ private:
 };
 
 } // namespace
+
+// Declared in stub.h (FET F15 (17), DEC D12 (18)); outside the anonymous
+// namespace so the DEC model links to it (EI re:TI-867).
+bool wrongPathRefused(uint64_t tid, uint64_t word) {
+  if (uidClass(tid) != IdClass::kWrong) return false;
+  const OpEnc *e = encOfWord(word);
+  return e && !wrongPathRow(&kOps[e->opcode - 1]);
+}
 
 /// The RCU model (sim/rcu/rcu_block.cpp; RI-2, RA-38), and the stub here
 /// beside it, in both hosts. The model is the default since RI's M0 (RI-8,
