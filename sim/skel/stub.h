@@ -1019,7 +1019,13 @@ protected:
   /// take them: its credit backpressure, as OOE's decode queue full is
   /// DEC's (OOE doc, Decode queue).
   void holdsBack(unsigned chan) { holds_.insert(chan); }
+  /// The oracle record of an instruction's identity. A wrong-path one
+  /// (IdClass::kWrong; FI-7, TI-860) has none, by construction: rec()
+  /// returns nullptr for it without failing, and a site that must act on it
+  /// tests wrongPath() first.
+  static bool wrongPath(uint64_t tid) { return uidClass(tid) == IdClass::kWrong; }
   const Record *rec(uint64_t tid, const char *where) {
+    if (wrongPath(tid)) return nullptr;
     const Record *r = uidClass(tid) == IdClass::kNone
                           ? nullptr : k_.bySeq(uidSeq(tid));
     if (!r) k_.fail("%s: no oracle record for identity %016llx", where,
