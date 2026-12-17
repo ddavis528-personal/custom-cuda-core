@@ -29,10 +29,9 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 - Merge the newest SWEEP-n source before a push, and, woken by a notice,
   before answering it (`notice.py fresh`; Daniel, 2026-12-15). Merge
   commits only; `tools/sweep-merge.sh` for a criss-cross.
-- Session home (`tools/setup-session-home.py`) writes into /home/user:
-  install only with Daniel's approval. Asked 2026-12-17; not yet installed,
-  so `register-reader` etc. run as general-purpose agents with the file's
-  body as prompt if the type is missing.
+- Session home installed with Daniel's approval (2026-12-17); check it
+  with `tools/setup-session-home.py --check` after a merge that touches
+  .claude/.
 
 ## Register bookmarks (revs read 2026-12-17)
 Conventions 24, AR 531, OA 679, IS 223, TI 829, OI 594, CP 174, RA 216,
