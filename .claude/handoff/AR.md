@@ -124,6 +124,10 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   OA 694 (OA rev 695) claimed the link counter cannot run short; AR 554
   (.905829, rev 564, OA+FA notified) disagrees with a counterexample
   (shared rename stall, 4x7 > 15). WATCH: OA's reply.
+- RA-247/248 (RA rev 228, exact dp2 priced): AR 555 (.907949, rev 565, RA
+  notified): shared form accepted; price restate asked (+32k read as +1k/lane
+  over window); E2 26 NGD must close at 25 within shared form, no waiver;
+  dedicated 12x12 fallback goes to Daniel via AR. RA-249 SFU done noted.
 - IS (rev 231, IS-30): O-44 requires exact dp sums, one RN; ccv-sim's
   dp2.bf16 window is non-conformant, CP fixes it. AR 551 (.901409, rev
   561) reverses AR 548 Q2: LANE follows O-44, RA re-prices an exact dp2.
