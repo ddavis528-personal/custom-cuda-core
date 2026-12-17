@@ -1,0 +1,64 @@
+# FI: the answers the model builds to (FET F15, FET tab rev 111; TI-854)
+
+F15 wins over older text, as F14 does. The numbers below are F15's items.
+
+1. Ports and widths (FI-1 (1)): build to today's schema and params, every
+   width from params (31-bit lane PC, 16-bit upper, 64-bit pc and target_pc,
+   one 1,056-bit migration beat). Window check: the carry out of the lane-PC
+   add, plus a compare of target_pc's bits above the lane PC on a redirect,
+   plus code_bounds per instruction (F7). A fault's VA rides pc as it is.
+   Never hard-code 23, 24, 31 or 16: the cap, the 32-bit pc and four beats
+   arrive as a width and beat-count change.
+2. Sizes not in params (FI-1 (2)): model-local provisional constants, named
+   exactly as the params will be (TI-854): I-cache 16 KiB, 4 ways, 128-byte
+   lines, 32 sets; ITLB 8 entries; byte queue 48 B;
+   CCV_OOE_KILL_NOTICE_BOUND 5; CCV_FET_KILL_ACK_BOUND 8. The kill-ack
+   microtest reads params once TI's commit lands (FA-24). The migration-wait
+   assertion waits for CCV_OOE_DRAIN_BOUND; its bin runs now.
+3. Oracle check (FI-2 (a)): per lane, each lane's fetched and retired
+   sequence against ccv-sim's; never pick order or the fairness counter.
+   Fairness is held by F13's bound assertion. If another block's check
+   assumes ccv-sim's group order, raise a row to its owner, with FA in Needs.
+4. Fairness pointer (FI-2 (b)): F1 binds, r + 1 mod 32. fair_ptr's bits
+   differ from ccv-sim's; nothing checks them.
+5. Jumps (FI-3): wrong-path fetch needs nothing more (OOE drops stale epochs
+   and returns their credits). Until OI and EI confirm branch = 0 jumps
+   (FA-26 (3)), a jump is predicted taken and still takes a checkpoint, with
+   pred_taken 1: OOE resolves it taken and frees the checkpoint. One
+   model-local switch drops the checkpoint later.
+6. Fault stop (FI-6 (2)): the stopped bit for the group's lanes, so a
+   redirect undoes a wrong-path fault; at a demotion it clears in step 4, and
+   the rewind brings the lane back to the faulting instruction.
+7. Merge (FI-6 (3)): D ends its issue before the instruction at the merge
+   PC; U widens the mask at d+1; D issues it at d+2. One cycle, binned.
+8. Line buffer (FI-6 (4)): a valid bit per half. On an I-cache hit the
+   chunk's half is valid from A3+1, the other from A4+1. A request into a
+   loading half waits: no second port request. Redirect, launch, restore,
+   invalidate and fill clear or overwrite both halves.
+9. Kill notices (FI-6 (1); OA to confirm, FA-26 (2)): OOE notifies each
+   killed warp holding an OOE slot (mid-demotion included), none for a parked
+   one. The ack waits, per killed warp holding a FET slot at t+2, for its
+   notice, or for no live checkpoint and a full counter, whichever comes
+   first. A notice for a warp FET no longer holds is ignored. A second kill
+   before the ack ORs its mask, restarts the bound from its kill_valid, and
+   the one ack carries the newest kill_epoch. A migration message for a
+   killed warp landing at t or t+1 applies as usual and t+2's clear removes
+   it; from t+2 until the ack, drop any message for a warp in the held mask.
+10. Barrier waiters at a demotion (FI-5 (1)): F4 binds; the waiter keeps its
+    PC past the wait, step 4 clears waiting, RAU restores on SYU's ready. A
+    ccv_syu_fet_rel after the warp has left is dropped.
+11. Credits (FI-5 (3)): the counter moves only on issue (deduct at D) and on
+    OOE's returns; it is set at launch, at a direction-1 restore, and to full
+    at a kill's notice. TI-46's redirect-restore sentence is withdrawn.
+
+Also in the live tab since rev 105:
+- F4 step 3 (FI-5 (2)): a lane whose waiting bit ccv_syu_fet_rel already
+  cleared is not moved back; otherwise the re-run wait finds the fired
+  deadline and is released at once.
+- F8, SYU's release at FET (re SA-8): one ccv_syu_fet_rel a cycle, never
+  refused, clearing waiting in the slot's state and every live checkpoint.
+  Assert that a release names only waiting lanes of a resident warp not in a
+  demotion. A release before demotion step 3 applies; after step 3, or after
+  the warp left, it is dropped and binned (rel_after_demotion). PF-44's
+  converged hold (all_waiting, at most CCV_P_HELD_AHEAD slots past it) stays
+  in the model from M0.
