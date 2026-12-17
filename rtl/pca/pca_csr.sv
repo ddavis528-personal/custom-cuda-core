@@ -55,13 +55,13 @@
 // leaves its counter), CCV_MUT_CSR_QSC_LATE (quiesced ignores the inputs
 // landing now).
 //
-// Reset: rst_n flopped twice (RST-1), as pca_eng on the same clock (RST-2).
+// Reset: rst_n flopped once (RST-1), as pca_eng and ccv_pca's other children (RST-2).
 // Not reset: the response's data, err and clear one-hot, read only under
 // done.
 //===----------------------------------------------------------------------===//
 `include "ccv_assert.svh"
 `define CCV_CLK pca_core_clk
-`define CCV_RST rst_r02h
+`define CCV_RST rst_r01h
 
 module pca_csr #(
   parameter int N = 16,                                   // ECC instances
@@ -94,8 +94,8 @@ module pca_csr #(
   input  logic           cv_cp00h,      // rau_pca_mig_valid
   input  logic           cw_cp00h,      // rau_pca_mig_wake
   input  logic           kv_cp00h,      // kill_valid
-  input  logic           fv_cp00h,      // fet_pca_mig_valid
-  input  logic [1:0]     ke_cp00h,      // kill_epoch
+  input  logic           fvc_cp01h,     // pca_eng's fvo: fet_pca_mig_valid's entry flop
+  input  logic [1:0]     kec_cp01h,     // pca_eng's keo: kill_epoch's entry flop
   input  logic           cea_cp01h,     // u_err's ce_alert
   output logic           qsc_cp06h      // to ccv_common_clk and the header
 );
@@ -103,20 +103,16 @@ module pca_csr #(
   // The own words (params/csr_map.json, PCA, rev 2: 0x24 to 0x30).
   localparam logic [AW-1:0] W_SAVES = AW'(9);
 
-  // ---- Reset (RST-1: two stages) -------------------------------------------
-  logic rst_cr01h_n;
-  (* keep *) logic rstd_cr02h_n;
-  always_ff @(posedge pca_core_clk) begin
-    rst_cr01h_n  <= rst_n;
-    rstd_cr02h_n <= rst_cr01h_n;
-  end
-  logic rst_r02h;
-  assign rst_r02h = !rstd_cr02h_n;
+  // ---- Reset (RST-1: one stage, as the block's common children; RST-2) -------------------------------------------
+  (* keep *) logic rst_cr01h_n;
+  always_ff @(posedge pca_core_clk) rst_cr01h_n <= rst_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- Lead captures (ungated, D from the wire) ----------------------------
   logic any_cp04h, dvq_cp04h, erd_cp04h, done_cp05h;
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       any_cp04h  <= 1'b0;
       dvq_cp04h  <= 1'b0;
       erd_cp04h  <= 1'b0;
@@ -140,7 +136,7 @@ module pca_csr #(
   logic pay_en_cp04h;
   assign pay_en_cp04h = any_cp04h | dvq_cp04h | (|cev_cp04h) | (|uev_cp04h) | (|dsq_cp05h);
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       cev_cp04h <= '0;
       uev_cp04h <= '0;
       dsq_cp05h <= '0;
@@ -158,7 +154,7 @@ module pca_csr #(
   logic pc_en_cp05h;
   assign pc_en_cp05h = (|cev_cp04h) | (|uev_cp04h) | (|pce_cp05h) | (|pue_cp05h);
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       pce_cp05h <= '0;
       pue_cp05h <= '0;
     end else if (pc_en_cp05h) begin
@@ -244,21 +240,21 @@ module pca_csr #(
     logic [CW-1:0] nxt_cp05h;
     assign nxt_cp05h = clr_cp05h[k] ? '0 : add_sat(cnt_cp06h[k*CW +: CW], inc_cp05h[k*PW +: PW]);
     always_ff @(posedge pca_core_clk) begin
-      if (rst_r02h) cnt_cp06h[k*CW +: CW] <= CNT_RST;
+      if (rst_r01h) cnt_cp06h[k*CW +: CW] <= CNT_RST;
       else if (cnt_en_cp05h[k]) cnt_cp06h[k*CW +: CW] <= nxt_cp05h;
     end
   end
 
-  // ---- The kill's entry flops (WA re:PI-31, TI-829, IN-79) ----------------
-  // kill_valid and kill_epoch are RAU's broadcast, outside links.json: each
-  // goes straight into a flop, as in pca_eng (kvi, kei) and ccv_rcu. Both
-  // are written every cycle the clock runs (the epoch compare needs ke
-  // whenever kill_valid met a gated edge).
+  // ---- The kill's entry flop (WA re:PI-31, TI-829, IN-79) -----------------
+  // kill_valid is RAU's broadcast, outside links.json: it goes straight into
+  // a flop, as in pca_eng (kvi) and ccv_rcu, written every cycle the clock
+  // runs. kill_epoch's entry flop is pca_eng's (kec, its kept copy keo):
+  // the epoch compare needs it whenever kill_valid met a gated edge, and one
+  // ungated epoch flop in pca_eng's allowance serves both (TI-857 (a)).
   logic       kvc_cp01h;
-  logic [1:0] kec_cp01h;
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin kvc_cp01h <= 1'b0; kec_cp01h <= 2'd0; end
-    else begin kvc_cp01h <= kv_cp00h; kec_cp01h <= ke_cp00h; end
+    if (rst_r01h) kvc_cp01h <= 1'b0;
+    else          kvc_cp01h <= kv_cp00h;
   end
 
   // ---- Quiesced ------------------------------------------------------------
@@ -268,14 +264,15 @@ module pca_csr #(
   // module's inputs landing or stages holding work (each stage's capture is
   // covered from the next cycle by the stage before it). An input at t is
   // caught here at t and in qs from t + 1, by which time pca_eng holds it.
-  // The kill is the exception: its entry flops (kvc, kec here; kvi, kei in
-  // pca_eng) catch a kill_valid at t from t + 1, and qs from t + 2, so qe
-  // misses the port's own cycle. kill_valid wakes ccv_common_clk directly
-  // and holds it six edges, so the clock is not lost; the level reads
+  // The kill and fet_pca_mig's valid are the exceptions (TI-857): their
+  // entry flops (kvc here; kec and fvc from pca_eng, copies of kei and
+  // div_fl) catch an input at t from t + 1, and qs from t + 2, so qe
+  // misses the port's own cycle. Both wake ccv_common_clk directly, which
+  // holds it six edges, so the clock is not lost; the level reads
   // quiesced at most a cycle late. At the end it falls a cycle after
   // pca_eng's.
   logic qe_cp03h;
-  assign qe_cp03h = qs_cp03h & !(rv_cp00h | cv_cp00h | cw_cp00h | kvc_cp01h | fv_cp00h) &
+  assign qe_cp03h = qs_cp03h & !(rv_cp00h | cv_cp00h | cw_cp00h | kvc_cp01h | fvc_cp01h) &
                     (kec_cp01h == kmo_cp02h) & (cea_cp01h == aso_cp02h);
   logic bzi_cp03h, bzs_cp05h;
 `ifdef CCV_MUT_CSR_QSC_LATE
@@ -287,7 +284,7 @@ module pca_csr #(
                      (|dsq_cp05h) | dvq_cp04h | erd_cp04h | done_cp05h;
   (* keep *) logic qsc_q_cp06h;   // drives a module output (NGD-7)
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) qsc_q_cp06h <= 1'b0;
+    if (rst_r01h) qsc_q_cp06h <= 1'b0;
     else          qsc_q_cp06h <= qe_cp03h & !bzi_cp03h & !bzs_cp05h;
   end
   assign qsc_cp06h = qsc_q_cp06h;

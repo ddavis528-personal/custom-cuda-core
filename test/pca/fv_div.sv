@@ -255,7 +255,7 @@ module fv_div #(
   // less that one and the kill whose mask lands now).
   `CCV_ASSERT(fvh_leads, dut.div_fl_cp01h == fq && dut.cl_cp01h == cq && dut.kl_cp01h == kq &&
                          dut.kvi_cp01h == kvd && (!kq || dut.kmi_cp01h == kmd) &&
-                         !dut.rl_cp01h && dut.rst_cr01h_n && dut.rstd_cr02h_n &&
+                         !dut.rl_cp01h && dut.rst_cr01h_n &&
                          dut.kei_cp01h == ep - 2'(kvd) && dut.kme_cp02h == ep - 2'(kvd) - 2'(kq))
   // L's captures: the kill's mask, the command, the state's warp.
   `CCV_ASSERT(fvh_kill, dut.kmv_cp02h == k2 && (!k2 || dut.kmm_cp02h == km2))

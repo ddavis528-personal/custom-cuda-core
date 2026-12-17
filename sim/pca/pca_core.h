@@ -233,8 +233,11 @@ public:
 
   /// Quiet for the pending kill: every row sent for a killed warp has its
   /// credit home, and none of theirs is left in a receiver. False with no
-  /// kill pending is never asked.
-  bool killQuiet() const { return !kill_pending_; }
+  /// kill pending is never asked. A kill in the entry flops (killd_, the
+  /// port's mask a cycle before the design takes it) is pending: the stub
+  /// asks in the port's mask cycle, and quiet there acked every kill at
+  /// once (TI-857 (e)).
+  bool killQuiet() const { return !kill_pending_ && !killd_; }
   /// Anything in flight or held: the stub's busy(), the clock enable's terms.
   bool busy() const;
   /// The clock enable as the tab's Clock gating list defines it, last cycle.

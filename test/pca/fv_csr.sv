@@ -93,8 +93,8 @@ module fv_csr (
     .cv_cp00h     (cv),
     .cw_cp00h     (cw),
     .kv_cp00h     (kv),
-    .fv_cp00h     (fv),
-    .ke_cp00h     (ke),
+    .fvc_cp01h    (fv),
+    .kec_cp01h    (ke),
     .cea_cp01h    (cea),
     .qsc_cp06h    (qsc)
   );

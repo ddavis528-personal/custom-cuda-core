@@ -189,6 +189,8 @@ module ccv_pca (
   // ---- pca_eng ---------------------------------------------------------------
   logic eowk_cp03h, qse_cp03h, aso_cp02h;
   logic [1:0] kmo_cp02h;
+  logic [1:0] keo_cp01h;              // pca_eng's kill_epoch entry flop, kept copy
+  logic       fvo_cp01h;              // pca_eng's fet_pca_mig_valid entry flop, kept copy
   assign pca_cru_err_wake = eowk_cp03h;
   /* verilator lint_off PINCONNECTEMPTY */
   pca_eng u_eng (
@@ -234,6 +236,8 @@ module ccv_pca (
     .qsc_cp03h           (qse_cp03h),
     .kmo_cp02h           (kmo_cp02h),
     .aso_cp02h           (aso_cp02h),
+    .keo_cp01h           (keo_cp01h),
+    .fvo_cp01h           (fvo_cp01h),
     .igo_cp01h           (igo_cp01h),
     .ito_cp01h           (ito_cp01h)
   );
@@ -263,8 +267,8 @@ module ccv_pca (
     .cv_cp00h    (rau_pca_mig_valid),
     .cw_cp00h    (rau_pca_mig_wake),
     .kv_cp00h    (kill_valid),
-    .fv_cp00h    (fet_pca_mig_valid),
-    .ke_cp00h    (kill_epoch),
+    .fvc_cp01h   (fvo_cp01h),
+    .kec_cp01h   (keo_cp01h),
     .cea_cp01h   (ce_alert_cp01h),
     .qsc_cp06h   (qsc_cp06h)
   );

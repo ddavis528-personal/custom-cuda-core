@@ -410,7 +410,7 @@ module fv_eng #(
   `CCV_ASSERT(h_held, dut.sv_cp02h == qv && dut.bz_cp02h == busy)
   `CCV_ASSERT(h_slots, slots_ok)
   `CCV_ASSERT(h_table, tbl_ok)
-  `CCV_ASSERT(h_leads, dut.rl_cp01h == rq && dut.cl_cp01h == cq && dut.rst_cr01h_n && dut.rstd_cr02h_n)
+  `CCV_ASSERT(h_leads, dut.rl_cp01h == rq && dut.cl_cp01h == cq && dut.rst_cr01h_n)
   `CCV_ASSERT(h_noread, dut.qv_cp02h == '0 && !dut.v1_cp02h && !dut.v2_cp02h && !dut.v3_cp02h && !dut.v4_cp02h)
   // No kill (kv held low): its lead, capture and bubble idle, no warp dead,
   // and no held row's slot marked dead.

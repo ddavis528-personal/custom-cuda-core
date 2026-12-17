@@ -90,6 +90,7 @@ struct Bench {
   bool qe_prev = false, busy_prev = false;
   bool kv_prev = false;          // the port's kill_valid last cycle (pca_csr's kvc)
   unsigned ke_prev = 0;          // and kill_epoch (kec)
+  bool fv_prev = false;          // and fet_pca_mig_valid (fvc)
 
   explicit Bench(unsigned seed, const char *vcd_path) : g(seed) {
     ctx = std::make_unique<VerilatedContext>();
@@ -191,15 +192,18 @@ struct Bench {
     dut->cv_cp00h = pv && (g() & 1u);
     dut->cw_cp00h = pv && (g() & 1u);
     dut->kv_cp00h = pv && (g() & 1u);
-    dut->fv_cp00h = pv && (g() & 1u);
-    dut->ke_cp00h = qhi ? kmo : (g() & 3u);
+    const bool fv_now = pv && (g() & 1u);              // fet_pca_mig_valid on the port
+    dut->fvc_cp01h = fv_prev;                          // pca_eng's entry flop of it
+    const unsigned ke_now = qhi ? kmo : (g() & 3u);   // kill_epoch on the port
+    dut->kec_cp01h = ke_prev;                          // pca_eng's entry flop of it
     dut->cea_cp01h = qhi ? aso : (g() & 1u);
     // The kill's terms through pca_csr's entry flops: last cycle's port.
     const bool qe = dut->qs_cp03h && !(dut->rv_cp00h | dut->cv_cp00h | dut->cw_cp00h | kv_prev |
-                                        dut->fv_cp00h) &&
+                                        fv_prev) &&
                     ke_prev == kmo && dut->cea_cp01h == aso;
     kv_prev = dut->kv_cp00h;
-    ke_prev = dut->ke_cp00h;
+    ke_prev = ke_now;
+    fv_prev = fv_now;
 
     // A preload near the top, now and then, in a quiet cycle.
     if (active && pm(rt.pre)) {

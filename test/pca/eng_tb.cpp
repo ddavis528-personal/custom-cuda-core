@@ -842,7 +842,7 @@ int finish(Bench &b, const char *what) {
 
 void reset(Bench &b) {
   for (unsigned i = 0; i < 4; ++i) b.step(Land{}, Land{}, true);
-  for (unsigned i = 0; i < 3; ++i) b.step(Land{}, Land{}, false);   // rst_n's two stages
+  for (unsigned i = 0; i < 3; ++i) b.step(Land{}, Land{}, false);   // rst_n's stage, and settle
   b.t0 = int64_t(b.cyc) + 1;   // this RTL cycle carries model cycle 0's lead
 }
 

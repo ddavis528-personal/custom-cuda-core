@@ -126,7 +126,7 @@
 // CCV_MUT_ENG_DWAKE_NO_MAP drops the map's term from the dones' wake;
 // CCV_MUT_ENG_EWAKE_NO_ALERT drops the alert's term from cru_err's.
 //
-// Reset: rst_n is flopped twice (RST-1). Not reset: the slots' data, warp,
+// Reset: rst_n is flopped once (RST-1), as ccv_pca's other children (RST-2). Not reset: the slots' data, warp,
 // row and place, the table's places, the command capture's fields, the
 // queue's warps and places, the pipe's tags and words, the syndrome, the
 // skid's rows and the send's data, read only under their valids; and R9's
@@ -135,7 +135,7 @@
 `include "ccv_assert.svh"
 `include "ccv_interfaces.svh"
 `define CCV_CLK pca_core_clk
-`define CCV_RST rst_r02h
+`define CCV_RST rst_r01h
 module pca_eng #(
   localparam int NW   = ccv_params_pkg::CCV_WARP_CONTEXTS,       // warps, 32
   localparam int WW   = ccv_params_pkg::CCV_W_WARP_ID,           // 5
@@ -229,11 +229,18 @@ module pca_eng #(
   input  logic                 fv_cp00h,
   output logic                 qsc_cp03h,
   // Kept copies of the two flops quiesced compares with input levels (kme
-  // against pca_csr's flop of kill_epoch, as against cea_cp01h), so that the block's quiesced
+  // against kei's copy keo, as aso against cea_cp01h), so that the block's quiesced
   // flop (pca_csr's, behind qsc_cp03h) compares the inputs landing now from
   // the ports, not through this module
   output logic [1:0]           kmo_cp02h,
   output logic                 aso_cp02h,
+  // A kept copy of kei, kill_epoch's entry flop, for pca_csr's quiesced
+  // compare (TI-857 (a): one entry flop per input, in this module's
+  // allowance, and pca_csr keeps no ungated epoch flop of its own)
+  output logic [1:0]           keo_cp01h,
+  // A kept copy of div_fl, fet_pca_mig_valid's entry flop, for the same
+  // compare (TI-857 (d): the valid goes straight into a flop)
+  output logic                 fvo_cp01h,
   // ccv_common_err's INJECT (ERR_CTRL [16]; pca-spec, CSR): inj_go, a
   // one-cycle pulse naming the instance (bank b's slice i at b*NSL + i),
   // and inj_two, a level from its flop (two bits, else one)
@@ -241,15 +248,11 @@ module pca_eng #(
   input  logic                 ito_cp01h
 );
 
-  // ---- Reset (RST-1: two stages) ----------------------------------------
-  logic rst_cr01h_n;
-  (* keep *) logic rstd_cr02h_n;
-  always_ff @(posedge pca_core_clk) begin
-    rst_cr01h_n  <= rst_n;
-    rstd_cr02h_n <= rst_cr01h_n;
-  end
-  logic rst_r02h;
-  assign rst_r02h = !rstd_cr02h_n;
+  // ---- Reset (RST-1: one stage, as the block's common children; RST-2) ----------------------------------------
+  (* keep *) logic rst_cr01h_n;
+  always_ff @(posedge pca_core_clk) rst_cr01h_n <= rst_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- Lead captures (ungated, D from the wire) --------------------------
   logic rl_cp01h, kl_cp01h, div_fl_cp01h;
@@ -260,16 +263,20 @@ module pca_eng #(
   // The kill's entry flops (below).
   logic          kvi_cp01h;
   logic [1:0]    kei_cp01h;
+  (* keep *) logic [1:0] keo_q_cp01h;   // kei's copy, out to pca_csr (NGD-7)
+  (* keep *) logic       fvo_q_cp01h;   // div_fl's copy, out to pca_csr (NGD-7)
   logic [NW-1:0] kmi_cp01h;
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       rl_cp01h     <= 1'b0;
       kl_cp01h     <= 1'b0;
       div_fl_cp01h <= 1'b0;
+      fvo_q_cp01h  <= 1'b0;
     end else begin
       rl_cp01h     <= rv_cp00h;
       kl_cp01h     <= kvi_cp01h | kd_cp01h;
       div_fl_cp01h <= fv_cp00h;
+      fvo_q_cp01h  <= fv_cp00h;
     end
   end
 
@@ -286,14 +293,18 @@ module pca_eng #(
   // each sit a cycle later from the port than before the entry flops (the
   // model's Core takes its kill inputs through the same register).
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       kvi_cp01h <= 1'b0;
       kei_cp01h <= 2'd0;
+      keo_q_cp01h <= 2'd0;
     end else begin
       kvi_cp01h <= kv_cp00h;
       kei_cp01h <= ke_cp00h;
+      keo_q_cp01h <= ke_cp00h;
     end
   end
+  assign keo_cp01h = keo_q_cp01h;
+  assign fvo_cp01h = fvo_q_cp01h;
 
   // ---- The kill's epoch (rau-spec, Kill; pca-spec, Clock gating) ----------
   // A kill whose kill_valid met a gated edge is seen by its epoch: RAU
@@ -329,7 +340,7 @@ module pca_eng #(
   logic          kmv_cp02h;
   logic [NW-1:0] kmm_cp02h;
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) kmv_cp02h <= 1'b0;
+    if (rst_r01h) kmv_cp02h <= 1'b0;
     else          kmv_cp02h <= kl_cp01h;
   end
   logic kmm_en_cp01h;
@@ -339,7 +350,7 @@ module pca_eng #(
   end
   (* keep *) logic [1:0] kmo_q_cp02h;   // kme's copy to the output (NGD-7)
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       kme_cp02h   <= 2'd0;
       kmo_q_cp02h <= 2'd0;
     end else if (kmm_en_cp01h) begin
@@ -357,7 +368,7 @@ module pca_eng #(
   (* keep *) logic kbb_cp02h;
   (* keep *) logic kbbo_cp02h;
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       kbb_cp02h  <= 1'b0;
       kbbo_cp02h <= 1'b0;
     end else begin
@@ -379,7 +390,7 @@ module pca_eng #(
   logic [WW-1:0] cmw_cp02h;
   logic [WP-1:0] cmp_cp02h;
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) cmv_cp02h <= 1'b0;
+    if (rst_r01h) cmv_cp02h <= 1'b0;
     else          cmv_cp02h <= c0_cp01h;
   end
   logic cm_en_cp01h;
@@ -404,7 +415,7 @@ module pca_eng #(
   logic dm_en_cp01h;
   assign dm_en_cp01h = kl_cp01h | (cl_cp01h & (|dm_cp02h));
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h)         dm_cp02h <= '0;
+    if (rst_r01h)         dm_cp02h <= '0;
     else if (dm_en_cp01h) dm_cp02h <= dn_cp02h;
   end
 
@@ -453,7 +464,7 @@ module pca_eng #(
                                 ({WP{!sg_cp02h[i] & !cg_cp02h[i]}} & tp_cp02h[(g*GW + i)*WP +: WP]);
     end
     always_ff @(posedge pca_core_clk) begin
-      if (rst_r02h)        tp_cp02h[g*GW*WP +: GW*WP] <= '1;
+      if (rst_r01h)        tp_cp02h[g*GW*WP +: GW*WP] <= '1;
       else if (t_en_cp02h) tp_cp02h[g*GW*WP +: GW*WP] <= tpn_cp02h;
     end
   end
@@ -490,13 +501,15 @@ module pca_eng #(
     if (div_cap_en_cp01h) begin
       div_cd_cp02h  <= fdp_cp01h;
       div_cw_cp02h  <= div_fpw_cp01h;
-      div_coh_cp02h <= NW'(1) << div_fpw_cp01h;
     end
   end
+  // The warp's one-hot decodes after the flop: fet_pca_mig's payload goes
+  // straight into it (TI-857 (d)).
+  assign div_coh_cp02h = NW'(1) << div_cw_cp02h;
   logic div_cs_cp02h;
   (* keep *) logic div_csh_cp02h;    // div_cs's copy for div_in's enable (its own fanout tree)
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       div_cs_cp02h  <= 1'b0;
       div_csh_cp02h <= 1'b0;
     end else begin
@@ -553,7 +566,7 @@ module pca_eng #(
     logic t_en_cp02h;
     assign t_en_cp02h = (|sg_cp02h) | (|cg_cp02h) | (|(kmg_cp02h & tvg_cp02h));
     always_ff @(posedge pca_core_clk) begin
-      if (rst_r02h)        div_tv_cp02h[g*GW +: GW] <= '0;
+      if (rst_r01h)        div_tv_cp02h[g*GW +: GW] <= '0;
       else if (t_en_cp02h) div_tv_cp02h[g*GW +: GW] <= ((tvg_cp02h & ~kmg_cp02h) | sg_cp02h) & ~cg_cp02h;
     end
   end
@@ -567,7 +580,7 @@ module pca_eng #(
     .PULSE   (1)
   ) u_fdcr (
     .clk       (pca_core_clk),
-    .rst_n     (rstd_cr02h_n),
+    .rst_n     (rst_cr01h_n),
     .valid_in  (div_fl_cp01h),
     .land_rel  (1'b0),
     .land_hold (1'b0),
@@ -590,7 +603,7 @@ module pca_eng #(
   logic [WW-1:0] div_dinw_cp02h;
   logic [NW-1:0] div_dinh_cp02h;
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) div_dinv_cp02h <= 1'b0;
+    if (rst_r01h) div_dinv_cp02h <= 1'b0;
     else          div_dinv_cp02h <= div_we_cp02h & !div_kwr_cp02h;
   end
   logic div_din_en_cp02h;
@@ -900,7 +913,7 @@ module pca_eng #(
   logic [NB-1:0] gob_cp02h;          // the bank written now
   assign gob_cp02h = dgob_cp02h[0 +: NB];
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       bz_cp02h  <= '0;
       bzo_cp02h <= '0;
     end else begin
@@ -958,7 +971,7 @@ module pca_eng #(
   logic          igv_cp02h;          // a pulse caught
   logic [IW-1:0] igi_cp02h;          // its instance
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       igv_cp02h <= 1'b0;
       igi_cp02h <= '0;
     end else begin
@@ -980,7 +993,7 @@ module pca_eng #(
   logic pnd_en_cp02h;
   assign pnd_en_cp02h = igv_cp02h | (|pnd_cp02h);
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       pnd_cp02h <= '0;
       pnt_cp02h <= '0;
     end else if (pnd_en_cp02h) begin
@@ -1079,7 +1092,7 @@ module pca_eng #(
   assign wp_en_cp01h = rl_cp01h & !ee_cp02h;
   assign hp_en_cp02h = go_cp02h | hd_cp02h;
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       sv_cp02h <= '0;
       skr_cp02h <= '0;
       skro_cp02h <= '0;
@@ -1098,11 +1111,11 @@ module pca_eng #(
     pbo_cp02h <= pbn_cp02h;
   end
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h)         wp_cp02h <= NS'(1);
+    if (rst_r01h)         wp_cp02h <= NS'(1);
     else if (wp_en_cp01h) wp_cp02h <= {wp_cp02h[NS-2:0], wp_cp02h[NS-1]};
   end
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       hp_cp02h   <= NS'(1);
       hpo_cp02h  <= NS'(1);
       hpb0_cp02h <= NS'(1);
@@ -1129,7 +1142,7 @@ module pca_eng #(
     logic sdk_en_cp02h;
     assign sdk_en_cp02h = ld_cp02h[j] | kl_cp01h;
     always_ff @(posedge pca_core_clk) begin
-      if (rst_r02h)          sdk_cp02h[j] <= 1'b0;
+      if (rst_r01h)          sdk_cp02h[j] <= 1'b0;
       else if (sdk_en_cp02h) sdk_cp02h[j] <= ld_cp02h[j] ? ldd_cp02h :
                                                            sdk_cp02h[j] | |(klm_cp01h & (NW'(1) << sw_cp02h[j*WW +: WW]));
     end
@@ -1248,7 +1261,7 @@ module pca_eng #(
   // The RF read's place, entry 0's: copies, one an RF.
   (* keep *) logic [NRF*WP-1:0] rra_q_cp03h;
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       qv_cp02h  <= '0;
       qvo_cp02h <= 1'b0;
     end else if (q_en_cp02h) begin
@@ -1276,7 +1289,7 @@ module pca_eng #(
   assign rnz_cp02h = qpop_cp02h | kd0_cp02h;
 `endif
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       rn_cp02h  <= '0;
       rno_cp02h <= '0;
       rz_cp02h  <= 1'b1;
@@ -1290,7 +1303,7 @@ module pca_eng #(
   // enables every RF a cycle later; a copy an RF.
   (* keep *) logic [NRF-1:0] rre_q_cp03h;
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) rre_q_cp03h <= '0;
+    if (rst_r01h) rre_q_cp03h <= '0;
     else          rre_q_cp03h <= {NRF{rd_cp02h & rz_cp02h}};
   end
 
@@ -1327,7 +1340,7 @@ module pca_eng #(
   // R9's count: the cycles the receive head has been writable and not
   // written, to 5; and its bank.
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       wc_cp02h  <= '0;
       wc5_cp02h <= 1'b0;
       wc5o_cp02h <= 1'b0;
@@ -1352,7 +1365,7 @@ module pca_eng #(
   logic [WP-1:0] t1p_cp02h, t2p_cp02h, t3p_cp02h, t4p_cp02h;
   logic          t1b_cp02h, t2b_cp02h, t3b_cp02h;
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       v1_cp02h <= 1'b0;
       v2_cp02h <= 1'b0;
       v3_cp02h <= 1'b0;
@@ -1399,7 +1412,7 @@ module pca_eng #(
   // source. d3k and d4k are the s+3 and s+4 reads' bits with this cycle's klm.
   logic d2_cp02h, d3_cp02h, d3k_cp02h, d4k_cp02h;
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       d2_cp02h <= 1'b0;
       d3_cp02h <= 1'b0;
       d4_cp02h <= 1'b0;
@@ -1484,7 +1497,7 @@ module pca_eng #(
   // matches) the fix calls ded too; it stops a cycle later, its row and
   // the next sent (no model case: the model flips at most two a slice).
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       ue_stop_cp02h <= 1'b0;
       ueso_cp02h    <= 1'b0;
     end else begin
@@ -1516,7 +1529,7 @@ module pca_eng #(
   logic ev_en_cp02h;
   assign ev_en_cp02h = v3_cp02h | (|el_cp02h) | (|ev_q_cp03h);
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       el_cp02h   <= '0;
       elo_cp03h  <= '0;
       ev_q_cp03h <= '0;
@@ -1576,7 +1589,7 @@ module pca_eng #(
   assign e1n_cp02h  = skin_cp02h & (posn_cp02h == 2'd1);
   (* keep *) logic e0q_cp02h, e1q_cp02h, shq_cp02h;
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       e0q_cp02h <= 1'b0;
       e1q_cp02h <= 1'b0;
       shq_cp02h <= 1'b0;
@@ -1612,7 +1625,7 @@ module pca_eng #(
                       e0_en_cp02h ? d4k_cp02h :
                                     (ed0_cp02h | (|(klm_cp01h & (NW'(1) << e0w_cp02h))));
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       ed0_cp02h <= 1'b0;
       ed1_cp02h <= 1'b0;
     end else begin
@@ -1624,7 +1637,7 @@ module pca_eng #(
   // its copy for the payload's mux.
   (* keep *) logic selp_cp02h;
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       scq_cp02h  <= '0;
       sel_cp02h  <= 1'b1;
       selp_cp02h <= 1'b1;
@@ -1665,7 +1678,7 @@ module pca_eng #(
     .in_range  (m_inr_cp02h)
   );
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) mcr_cp02h <= mcr_rst_cp02h;
+    if (rst_r01h) mcr_cp02h <= mcr_rst_cp02h;
     else          mcr_cp02h <= mcd_cp02h;
   end
   assign mcnt_cp02h = 3'(mcr_cp02h[MCW-1:0]);
@@ -1692,7 +1705,7 @@ module pca_eng #(
   (* keep *) logic mov_q_cp03h;
   (* keep *) logic mpe_cp02h;   // the payload's enable, its own copy
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       mov_q_cp03h <= 1'b0;
       mpo_cp02h   <= 1'b0;
       mvq_cp02h   <= 1'b0;
@@ -1755,7 +1768,7 @@ module pca_eng #(
   assign b1y_cp02h = rd_cp02h ? g1_cp02h : g0_cp02h;
   assign b1n_cp02h = b1a_cp02h | (y_cp02h & b1y_cp02h);
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       b1ok_cp02h  <= 1'b1;
       b1oko_cp02h <= 1'b1;
     end else begin
@@ -1783,7 +1796,7 @@ module pca_eng #(
     .in_range  (f_inr_cp02h)
   );
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       fcr_cp02h <= fcr_rst_cp02h;
       fnz_cp02h <= 1'b1;
     end else begin
@@ -1810,7 +1823,7 @@ module pca_eng #(
   );
   (* keep *) logic fov_q_cp03h;
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       fp_cp02h    <= 1'b0;
       rzf_cp02h   <= 1'b1;
       fvq_cp02h   <= 1'b0;
@@ -1885,7 +1898,7 @@ module pca_eng #(
   // div_in's capture (a lead capture: ungated, D from the wire), one-hot
   logic          dqv_cp02h;
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       w16v_cp02h <= 1'b0;
       dqv_cp02h  <= 1'b0;
     end else begin
@@ -1902,8 +1915,13 @@ module pca_eng #(
   always_ff @(posedge pca_core_clk) begin
     if (w16h_en_cp02h) w16h_cp02h <= NW'(1) << hw_cp02h;
   end
+  // dqh changes only with a capture now (div_dinv) or one last cycle (dqv,
+  // to clear it): idle, its gate is shut (TI-857 (c), CG-1).
+  logic dqh_en_cp02h;
+  assign dqh_en_cp02h = div_dinv_cp02h | dqv_cp02h;
   always_ff @(posedge pca_core_clk) begin
-    dqh_cp02h  <= {NW{div_dinv_cp02h}} & div_dinh_cp02h & ~dn_cp02h;   // a dead warp's: dropped
+    if (rst_r01h)          dqh_cp02h <= '0;
+    else if (dqh_en_cp02h) dqh_cp02h <= {NW{div_dinv_cp02h}} & div_dinh_cp02h & ~dn_cp02h;   // a dead warp's: dropped
   end
 
   // The map's demotion half: row 16 written (r16) and the state in (dv),
@@ -1927,7 +1945,7 @@ module pca_eng #(
   logic m_en_cp02h;
   assign m_en_cp02h = w16v_cp02h | dqv_cp02h | kmv_cp02h;
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       r16_cp02h <= '0;
       dv_cp02h  <= '0;
     end else if (m_en_cp02h) begin
@@ -2015,7 +2033,7 @@ module pca_eng #(
     end
   end
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       tv_cp02h  <= '0;
       trd_cp02h <= '0;
     end else if (t_en_cp02h) begin
@@ -2072,7 +2090,7 @@ module pca_eng #(
   logic pd_en_cp02h;
   assign pd_en_cp02h = m_en_cp02h | pkv_cp02h | (|trd_cp02h);   // m_en has kmv
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       pd_cp02h  <= '0;
       pdu_cp02h <= '0;
     end else if (pd_en_cp02h) begin
@@ -2168,7 +2186,7 @@ module pca_eng #(
     .in_range  (d_inr_cp02h)
   );
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) dcr_cp02h <= dcr_rst_cp02h;
+    if (rst_r01h) dcr_cp02h <= dcr_rst_cp02h;
     else          dcr_cp02h <= dcd_cp02h;
   end
   logic d_av_cp02h;                  // a done credit free now
@@ -2183,7 +2201,7 @@ module pca_eng #(
   (* keep *) logic dov_q_cp03h;
   (* keep *) logic dpe_cp02h;
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       pkv_cp02h   <= 1'b0;
       dov_q_cp03h <= 1'b0;
       dpe_cp02h   <= 1'b0;
@@ -2270,7 +2288,7 @@ module pca_eng #(
     .in_range  (e_inr_cp02h)
   );
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) ecr_cp02h <= ecr_rst_cp02h;
+    if (rst_r01h) ecr_cp02h <= ecr_rst_cp02h;
     else          ecr_cp02h <= ecd_cp02h;
   end
   assign eok_cp02h = ecr_cp02h[ECW] | (ecr_cp02h[ECW+1] & !egs_cp02h);
@@ -2280,7 +2298,7 @@ module pca_eng #(
   (* keep *) logic eov_q_cp03h;
   (* keep *) logic epe_cp02h;
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       eov_q_cp03h <= 1'b0;
       epe_cp02h   <= 1'b0;
       egs_cp02h   <= 1'b0;
@@ -2294,7 +2312,7 @@ module pca_eng #(
   assign as_en_cp02h = e_go_cp02h;
   (* keep *) logic aso_q_cp02h;   // as's copy to the output (NGD-7)
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       as_cp02h    <= 1'b0;
       aso_q_cp02h <= 1'b0;
     end else if (as_en_cp02h) begin
@@ -2308,7 +2326,7 @@ module pca_eng #(
     eaq_cp02h <= cea_cp01h;
   end
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) ag_cp02h <= 2'd0;
+    if (rst_r01h) ag_cp02h <= 2'd0;
     else          ag_cp02h <= !agp_cp02h ? 2'd0 : ag_cp02h == 2'd3 ? 2'd3 : ag_cp02h + 2'd1;
   end
   // The level the payload carries.
@@ -2416,7 +2434,7 @@ module pca_eng #(
   assign kfin_cp02h = kp_cp02h & kqf_cp02h & !kl_cp01h & !kvi_cp01h;
   (* keep *) logic ack_q_cp03h, ackm_cp03h;   // the ack, and the module's own copy (NGD-7)
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       kc_cp02h    <= 3'd0;
       kp_cp02h    <= 1'b0;
       kfq_cp02h   <= 1'b0;
@@ -2461,7 +2479,7 @@ module pca_eng #(
                      mvq_cp02h | fp_cp02h | fvq_cp02h;
   (* keep *) logic mowk_q_cp03h, fowk_q_cp03h;   // each drives a block output (NGD-7)
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       mowk_q_cp03h <= 1'b0;
       fowk_q_cp03h <= 1'b0;
     end else begin
@@ -2501,7 +2519,7 @@ module pca_eng #(
 `endif
   (* keep *) logic dowk_q_cp03h, eowk_q_cp03h;   // each drives a block output (NGD-7)
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       dowk_q_cp03h <= 1'b0;
       eowk_q_cp03h <= 1'b0;
     end else begin
@@ -2526,7 +2544,10 @@ module pca_eng #(
   // its decision and credit (div_cs) and div_in (div_dinv); its table and
   // the RFs move only with those.
   logic qin_cp00h, qwk_cp02h, qrd_cp02h, qsd_cp02h, qkc_cp02h, qcr_cp02h, qbz_cp02h;
-  assign qin_cp00h = rv_cp00h | cv_cp00h | cw_cp00h | fv_cp00h;
+  // fv is not here: fet_pca_mig's valid goes straight into div_fl, which
+  // qwk holds a cycle on, and the wake and hysteresis cover the gap, as the
+  // RCU's no-flop valids (TI-857 (d)).
+  assign qin_cp00h = rv_cp00h | cv_cp00h | cw_cp00h;
   assign qwk_cp02h = rl_cp01h | cl_cp01h | kvi_cp01h | kl_cp01h | div_fl_cp01h | div_cs_cp02h | div_dinv_cp02h | (|sv_cp02h) | (|qv_cp02h) | cmv_cp02h |
                      (|tk_cp02h) | (|tv_cp02h) | (|pd_cp02h) | (|pdu_cp02h) | pkv_cp02h;
   assign qrd_cp02h = v1_cp02h | v2_cp02h | v3_cp02h | v4_cp02h | (scq_cp02h != 2'd0) | (|bz_cp02h) |
@@ -2555,7 +2576,7 @@ module pca_eng #(
   assign qsn_cp02h = qsf_cp02h & !qin_cp00h & !qkc_cp02h & !qbz_cp02h;
   (* keep *) logic qsc_q_cp03h;   // drives a block output (NGD-7)
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h) begin
+    if (rst_r01h) begin
       qsc_q_cp03h <= 1'b0;
     end else begin
       qsc_q_cp03h <= qsn_cp02h;
@@ -2573,7 +2594,7 @@ module pca_eng #(
     .REL_MAX (1)
   ) u_rcr (
     .clk       (pca_core_clk),
-    .rst_n     (rstd_cr02h_n),
+    .rst_n     (rst_cr01h_n),
     .valid_in  (1'b0),
 `ifdef CCV_MUT_ENG_CREDIT_AT_LAND
     .land_rel  (rl_cp01h),
@@ -2599,7 +2620,7 @@ module pca_eng #(
     .WIDTH   (1)
   ) u_ccr (
     .clk       (pca_core_clk),
-    .rst_n     (rstd_cr02h_n),
+    .rst_n     (rst_cr01h_n),
     .valid_in  (cv_cp00h),
     .land_rel  (1'b0),
     .land_hold (1'b0),
