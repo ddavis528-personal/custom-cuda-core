@@ -26,14 +26,18 @@ Tiered per `.claude/handoff/README.md` (IN-35).
   (SWEEP-12), started 14:13 UTC 12-17; watch until green with the asset
   `synth-cache-8d9bce9711fa84f07ab7ba3b5bc775aa3644762a.tgz`. Then notify
   every agent (exception sweep; SA and FA ids in SW/sessions.md), tell IN
-  that IN-86 is done, and run route 5.
+  that IN-86 is done. Route 5 already ran (12-17).
 
 ## Open work
 
 - Open SW rows: SW-13 (IN: notice.py route rings tab-less RH; drop RH
   from needs by hand until it lands). Closed: SW-3 to SW-12.
-- Routes: 1 to 3 ran 12-15, route 4 on 12-16 after SWEEP-11 (state
-  /home/user/sw-route.json, 52 rows waiting; bookmarks as of route 4).
+- Routes: 1 to 3 ran 12-15, route 4 on 12-16, route 5 on 12-17 after
+  SWEEP-12 (rang AR, WA for IN-68; OI for IN-63; RA for DA rev 154;
+  77 rows waiting; state /home/user/sw-route.json; bookmarks as of route 5,
+  SA and FA included). The route-read digest repeats ids for id-less rows
+  (FA rev 79 x51): suffix b..z, then zN, before --digest. Ring-check lines
+  use "answered_by" (null or where), not "answered".
   The ring check (IN-56) is in use from route 4: register-reader "ring
   check" on the dry run, saved as routeN-check.jsonl, then `--check`.
 - Daily task `trig_01Bvs9snaTufH7eTeS1PJdEu`, 01:13 Pacific. Bookmarks in
