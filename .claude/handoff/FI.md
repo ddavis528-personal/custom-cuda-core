@@ -34,9 +34,23 @@ FET tab's F14 wins over older text). Pinned spec: `docs/design-snapshots/fet-spe
   is merged and idle; work in the main checkout from now on.
   - `sim/fet/fet_predecode.*`: FET's own decode from ISA v1.9 (FI-8 (f)).
   - `sim/fet/fet_core.*`: the core at its ports, slice 1.
-  - `sim/fet/fet_test.cpp` and `run-tests.sh` (first in 48302ba9f): 17
-    tests and 12 controls, `fet-test: all passed (29 tests)`. FI-14 rang IN
-    for IN-88 (fet_unit section, minimum 29).
+  - `sim/fet/fet_test.cpp` and `run-tests.sh` (first in 48302ba9f): 23
+    tests and 22 controls since slice 2, `fet-test: all passed (45 tests)`.
+    FI-14 rang IN for IN-88 (fet_unit section, minimum 29; the count only
+    grows).
+- Slice 2 (divergence) in e453aa121 (worktree `/home/user/fi-slice2`,
+  merged by fast-forward): the registered tree and merge PC, sticky
+  streams, the min-PC switch (2 empty) and the override's switch (1, P
+  overlapped), merges (1 bubble), the redirect pick, full F4 checkpoints,
+  ret stops, parked bar and timed waits, SYU releases (the wrapper takes
+  ccv_syu_fet_rel), the F13 fairness bound. Fairness count is ccv-sim's
+  (`Cfg::fair_ccv_sim`) until FA rules on FI-15 (2). FI-16's (a)-(e) are
+  built as the row says, pending FA.
+- Scratch kernels with slice 2 (fi-try, oracles regenerated in
+  `/home/user/fi-try/build/oracle`; results in `scratchpad/try2.txt`):
+  54 of 74 pass. 9 are FI-15 order departures, 10 fetch past their last
+  record (FI-9 (2), TI-863 (4)), and `wait` hangs because the SYU stub
+  answers no timed wait (FI-16, for TI).
   - `sim/fet/fet_block.cpp`: the skeleton wrapper, with `makeFetModel`
     for TI's hook. Not in blocks.list yet (waits on TI's hook reaching a
     pushed branch).
@@ -109,7 +123,11 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
    table lands (the oracle check stays as a test of it). Report
    lb_half_lost if it is over 1% of I-cache reads on any kernel. Close
    FI-7 (2), (3) and FI-8 in the FI tab.
-4. Slice 2 (divergence), after slice 1's gate.
+4. Slice 2: built and pushed with this handoff. Its kernel gate waits on
+   FI-15 (TI: per-lane identity; FA: order and the count) and FI-16 (FA:
+   (a)-(e); TI: the SYU stub's timed-wait answer). Apply FA's rulings.
+   Slice 3 (migration, kill, faults, invalidate) is next and unblocked in
+   its core: start it in a new worktree from this branch.
 5. Waiting on others, nothing for FI to do:
    - FA-24 (TI): slots/fet_kind (59caf4841) and the kill bounds
      (a2db0e312) are only on gate-scratch/TI-sfu2. The wrapper checks
@@ -123,5 +141,5 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 
 ## Register bookmarks
 
-FI 25, FA 79, FET spec tab 123, IN 81, TI 856, EI 1, SA 8. Other tabs not
+FI 29, FA 79, FET spec tab 123, IN 81, TI 856, EI 1, SA 8. Other tabs not
 yet read since a bookmark.
