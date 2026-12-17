@@ -17,18 +17,17 @@
 //                      as the block sees it, and the ack from the core's level
 //                      (killQuiet).
 //
-// DECODE. D11 (1): the model decodes instr itself; ccv-sim's record is used
-// only to check (CLAUDE.md, the swap boundary). D12 (1): from TI's generated
-// table (TI-856: kOpEnc, encOfWord, encField), which reaches this branch with
-// TI's next gated push. Until then decode() builds only the fault uop
-// (D11 (9)), and any other instruction is a failure: the model is not
-// selectable (EI-7) before its decoder lands.
+// DECODE. D11 (1): the model decodes instr itself (dec_decode.h), from TI's
+// generated table (D12 (1): kOpEnc, encOfWord, encField); ccv-sim's record
+// is used only to check (CLAUDE.md, the swap boundary), and a wrong-path
+// word, which has no record, is decoded the same way and not checked.
 //
 // makeDecModel is the factory kernel.cpp's makeDec selects with
 // CCV_DEC_IMPL=model (EI-7); the stub stays the default until M0.
 //===----------------------------------------------------------------------===//
 #include "stub.h"
 #include "dec_core.h"
+#include "dec_decode.h"
 
 #include <cstdlib>
 #include <map>
@@ -53,7 +52,7 @@ private:
   /// with, and its uops once decoded.
   struct Held {
     Receiver::Msg msg;
-    std::vector<Bits> uops;
+    std::vector<decw::Uop> uops;
   };
 
   static D::Config config() {
@@ -83,7 +82,7 @@ private:
   /// cause kept, every other field zero; on an F-FETCH imm[15:0] is
   /// instr[15:0], FET's VA[47:32], which OOE joins to pc for the fault's
   /// address (D12 (9), OA 682). As many identical uops as FET counted slots.
-  std::vector<Bits> faultUops(const Bits &f, unsigned cause, unsigned slots, D::Shape &s) {
+  std::vector<decw::Uop> faultUops(const Bits &f, unsigned cause, unsigned slots, D::Shape &s) {
     const Ch &c = ch();
     Bits u = msgOf(c.dec_ooe);
     put(u, c.dec_ooe, "warp_id", get(f, c.fet_dec, "warp_id"));
@@ -94,19 +93,30 @@ private:
     put(u, c.dec_ooe, "cause", cause);
     if (cause == kFaultFetch) put(u, c.dec_ooe, "imm", get(f, c.fet_dec, "instr") & 0xffffu);
     s = D::Shape{slots ? slots : 1, false, true};
-    return std::vector<Bits>(s.n, u);
+    return std::vector<decw::Uop>(s.n, decw::Uop{u, 0});
   }
 
-  std::vector<Bits> decode(const Receiver::Msg &m, D::Shape &s) {
+  std::vector<decw::Uop> decode(const Receiver::Msg &m, D::Shape &s) {
     const Ch &c = ch();
     const Bits &f = m.payload;
     // Fetch beats illegal (D11 (9)). FET counts a word it could not fetch
     // as one slot.
     if (get(f, c.fet_dec, "fetch_fault")) return faultUops(f, kFaultFetch, 1, s);
-    k_.fail("dec model: no decoder yet for the word at pc %llx (DEC D12 (1): TI-856's "
-            "table reaches this branch with TI's next push)",
-            (unsigned long long)get(f, c.fet_dec, "pc"));
-    return faultUops(f, kFaultIllegal, 1, s);
+    const unsigned len = 2 * (unsigned(get(f, c.fet_dec, "length")) + 1);
+    const decw::Decoded d = decw::decodeWord(get(f, c.fet_dec, "instr"), len, k_.brk);
+    // Checks only: a wrong-path word has no record (D12 (10)).
+    if (const Record *r = rec(m.tid, "dec"))
+      for (const std::string &e : decw::checkAgainst(d, *r)) k_.fail("%s", e.c_str());
+    // F-ILLEGAL (D12 (2)): as many fault uops as FET counted slots, one for
+    // a word that matches no row.
+    if (!d.op) {
+      k_.hit("dec_illegal");
+      return faultUops(f, kFaultIllegal, 1, s);
+    }
+    decw::Built b = decw::buildUops(d, f, c);
+    for (const std::string &e : b.errs) k_.fail("%s", e.c_str());
+    s = D::Shape{unsigned(b.uops.size()), b.pair, false};
+    return std::move(b.uops);
   }
 
   // ---- the cycle -----------------------------------------------------------
@@ -147,7 +157,8 @@ private:
                 "(E never holds: D11 (5))", s.slot);
         continue;
       }
-      send(c.dec_ooe, s.slot, h.uops.at(s.uop), h.msg.tid);
+      const decw::Uop &u = h.uops.at(s.uop);
+      send(c.dec_ooe, s.slot, u.bits, h.msg.tid | uint64_t(u.sub) << kUidSubLsb);
     }
     for (unsigned k = 0; k != D::kIn; ++k)
       for (unsigned r = 0; r != out.release[k]; ++r) release(c.fet_dec, k);
@@ -171,6 +182,7 @@ private:
     bin(st.epoch_change, seen_.epoch_change, "dec_epoch_change");
     bin(st.held_drops, seen_.held_drops, "dec_held_drop");
     bin(st.kill_drops, seen_.kill_drops, "dec_kill_drop");
+    bin(st.warp_borrow, seen_.warp_borrow, "dec_warp_borrow");
   }
 
   D::Core core_;
