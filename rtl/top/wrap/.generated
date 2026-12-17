@@ -12,6 +12,7 @@
   "ccv_pca_w.sv",
   "ccv_rau_w.sv",
   "ccv_rcu_w.sv",
+  "ccv_sfu_w.sv",
   "ccv_spm_w.sv",
   "ccv_syu_w.sv"
  ]

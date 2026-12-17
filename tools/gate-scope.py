@@ -47,15 +47,20 @@ RCU_READERS = {
     "tools/check-sv-hosted.sh": ["svh", "links"],
 }
 # PI's PCA RTL (PI-20): check-cg and check-ngd (their rtl/** globs and
-# test/pca/cg-units.json), PI's benches (pca_rtl) and proofs (pca_formal).
-# Nothing else reads rtl/pca/ while PCA is not an RTL top; the selftest
-# fails when anything else does (PCA_READERS, as RCU_READERS).
-PCA_RTL = ["cg", "ngd", "pca_rtl", "pca_formal"]
+# test/pca/cg-units.json), PI's benches (pca_rtl) and proofs (pca_formal),
+# and, as RCU_RTL, the sections that read the block top once ccv_pca is an
+# RTL top (PI-30, TI-827): its wrapper (top, svh, links) and check-sv-hosted's
+# CCV_PCA_RTL flow (svh, links). They are mapped before the top lands, so the
+# push that lands it, TI's, is scoped to them. Nothing else reads rtl/pca/;
+# the selftest fails when anything else does (PCA_READERS, as RCU_READERS).
+PCA_RTL = ["cg", "ngd", "pca_rtl", "pca_formal", "top", "svh", "links"]
 PCA_READERS = {
     "tools/check-pca-formal.sh": ["pca_formal"],
     "tools/check-pca-rtl.sh": ["pca_rtl"],
     # Its pca_formal and pca_rtl jobs' comments; a verify.sh change runs ALL.
     "tools/verify.sh": ["pca_rtl", "pca_formal"],
+    "rtl/top/wrap/ccv_pca_w.sv": ["top", "svh", "links"],
+    "tools/check-sv-hosted.sh": ["svh", "links"],
 }
 # Readers that name rtl/rcu/ but run in every gate, scoped or not, each with
 # the ALWAYS sections that run it: lint-rtl.py's signer table (DA-135; also
@@ -214,6 +219,21 @@ MAP = [
     ("tools/check-sweep.sh", ["iface"]),
     ("tools/make-release.sh", []),
     ("tools/setup-session-home.py", []),
+    # Map gaps the scope report found (2026-12-16), each on the catch-all:
+    # check-top.sh runs TI's no-logic check, and check-links runs check-top
+    # on its split tree (as check-top-wiring.py).
+    ("tools/check-top-pure.py", ["top", "links"]),
+    # The heavy-section scheduler: its selftest runs in iface (ALWAYS), and
+    # verify.sh's own use runs in every gate.
+    ("tools/gate-apart.py", ["iface"]),
+    # The disk preflight: its selftest runs in the toolchain prelude, which
+    # every gate runs (Daniel, 2026-12-16).
+    ("tools/disk-preflight.py", []),
+    # regen.sh runs the generators, whose staleness every gate checks.
+    ("tools/regen.sh", []),
+    # CI's own workflow, and the ignore list: no section reads either.
+    (".github/", []),
+    (".gitignore", []),
 ] + [(g, gen_scope(g)) for g in sorted(GEN_READERS)] + [
     ("tools/", ALL),
     # The OOE model is the reference the OOE RTL is compared against.
@@ -488,6 +508,12 @@ def selftest():
     expect(s != ALL and "pca_formal" in s, "a PCA proof change skips check-pca-formal: %s" % s)
     s, _ = scope(["rtl/pca/pca_x.sv"])
     expect(s != ALL and "pca_formal" in s, "PCA RTL skips its proofs: %s" % s)
+    # PCA's block top (PI-30, TI-827): a change to it reaches every section
+    # that reads its wrapper, as RCU's does.
+    s, _ = scope(["rtl/pca/ccv_pca.sv"])
+    for x, js in PCA_READERS.items():
+        expect(s != ALL and set(js) <= set(s),
+               "a PCA RTL change skips a section that reads %s: %s" % (x, s))
     s, _ = scope(["test/rau/cg-units.json"])
     expect(s != ALL and {"rau_unit", "cg", "ngd"} <= set(s),
            "test/rau/ skips the RAU unit job or check-cg/check-ngd: %s" % s)
@@ -548,9 +574,10 @@ def selftest():
         if x not in PCA_READERS and x not in ALWAYS_READERS:
             bad.append("rtl/pca/ is read by %s, outside PCA_RTL's sections: map it there" % x)
     s, _ = scope(["rtl/pca/pca_div.sv"])
-    expect(s != ALL and {"cg", "ngd", "pca_rtl", "pca_formal"} <= set(s)
-           and "ooe_rtl" not in s and "top" not in s,
-           "PCA RTL is not scoped to check-cg, check-ngd, its benches and proofs: %s" % s)
+    expect(s != ALL and {"cg", "ngd", "pca_rtl", "pca_formal", "top", "svh", "links"} <= set(s)
+           and "ooe_rtl" not in s and "rcu_rtl" not in s,
+           "PCA RTL is not scoped to check-cg, check-ngd, its benches and proofs and "
+           "the sections that read its wrapper: %s" % s)
     for p in ("test/pca/run-rtl.sh", "test/pca/div_tb.cpp", "sim/pca/pca_test.cpp",
               "tools/check-pca-rtl.sh", "rtl/common/ccv_common_x.sv"):
         s, _ = scope([p])

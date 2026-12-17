@@ -89,6 +89,12 @@ constexpr unsigned kRestoreBound = ccv::prov::kPcaRestoreBound;   // provisional
 /// after the event (PIPELINE), and ce_alert rises a cycle after the count
 /// (alert_q) (WA re PI-2 F2, F5).
 constexpr unsigned kCeCountLag = 2, kAlertLag = 1;
+/// An alert-only ccv_pca_cru_err message waits until the level has
+/// differed from the last sent for this many cycles, its own included: the
+/// wake, a flop on that difference, then leads the valid by
+/// CCV_WAKE_LAT (the wake contract; a ue done's message carries the level
+/// without waiting).
+constexpr unsigned kAlertHold = ccv::kWakeLat + 1;
 static_assert(kRows * kPlaces <= 2 * 264, "the places fit the two banks' 264 rows");
 static_assert(kQueue + 1 >= kMigMax, "the queue and the landing register hold every command RAU may send");
 
@@ -170,6 +176,10 @@ struct Config {
   unsigned inject_row = 0, inject_bit = 0, inject_bit2 = 0;
   bool inject_two = false;
   unsigned ce_threshold = 0;        ///< CCV_PCA_CE_THRESHOLD, 0 off (ERR_CTRL's reset)
+  /// A CSR write of ERR_CTRL's threshold: from cycle thr_write_at (0 none)
+  /// the threshold is thr_write, so ce_alert can change with PCA idle.
+  uint64_t thr_write_at = 0;
+  unsigned thr_write = 0;
   unsigned ack_lat = 1;             ///< cycles from quiet to kill_ack high on the wire
   /// The read-ahead: read row k when c + read_ahead > p + q, with a skid of
   /// read_ahead rows. WA keeps 2 with the row at s+4 (option A; re:PI-16
@@ -219,7 +229,7 @@ class Core {
 public:
   Core(const Config &cfg, Hooks &h) : cfg_(cfg), h_(h) {}
 
-  void cycle(uint64_t t, const In &in, Out &out);
+  void cycle(uint64_t t, const In &in_port, Out &out);
 
   /// Quiet for the pending kill: every row sent for a killed warp has its
   /// credit home, and none of theirs is left in a receiver. False with no
@@ -371,6 +381,8 @@ private:
   unsigned acked_epoch_ = 0;        ///< the last epoch acked (0 at reset)
   uint64_t kill_target_ = 0, kill_valid_t_ = 0;
   bool kv_prev_ = false;
+  bool kvd_ = false;                ///< the port's kill_valid last cycle (the entry flop)
+  std::optional<Kill> killd_;       ///< the port's mask and epoch last cycle (the entry flops)
   bool kv_q_ = false;               ///< kill_valid last cycle: the read decision's own flop (R4b)
   bool kv_q2_ = false, kv_q3_ = false;   ///< kill_valid two and three cycles ago (the kill's bubbles)
   /// The kill's bubble: K+1 to K+n (kill_valid at K).
@@ -390,6 +402,7 @@ private:
   std::deque<std::pair<uint64_t, unsigned>> ce_pipe_;   ///< (cycle it counts, slices)
   uint64_t ce_count_ = 0;
   bool alert_ = false, alert_cand_ = false, alert_sent_ = false;
+  unsigned alert_run_ = 0;          ///< cycles the level has differed from the last sent
 
   bool en_ = false;
   bool started_ = false;

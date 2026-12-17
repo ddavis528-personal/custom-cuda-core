@@ -60,7 +60,17 @@ bool Core::busy() const {
 
 // ---- the cycle ------------------------------------------------------------------
 
-void Core::cycle(uint64_t t, const In &in, Out &out) {
+void Core::cycle(uint64_t t, const In &in_port, Out &out) {
+  // The kill's entry flops (WA re:PI-31, TI-829, IN-79): kill_valid, its
+  // mask and its epoch reach the design a cycle after the port, as RCU's
+  // do. From here on, K names the cycle the flopped kill_valid is high (the
+  // port's kill_valid + 1); RCU's row stream (a check of RCU, below) and the
+  // clock enable still see the port.
+  In in = in_port;
+  in.kill_valid = kvd_;
+  in.kill = killd_;
+  kvd_ = in_port.kill_valid;
+  killd_ = in_port.kill;
   // What reset leaves (WA rev 81, K5): valid bits, kill state, counters and
   // the enable; data, addresses and the arrays are payload.
   if (!started_) {
@@ -68,7 +78,10 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
     if (dead_ || acked_epoch_ || kill_pending_ || ue_stop_ || busy() || en_)
       fail(t, "state not at its reset value in the first cycle");
   }
-  const bool inputs = in.kill_valid || in.kill || in.cmd || in.row || in.div;
+  // A CSR write of ERR_CTRL's threshold lands like an input: ccv_common_err
+  // is ungated, and its ce_alert reaches the enable's D (the error term).
+  const bool csr = cfg_.thr_write_at && t == cfg_.thr_write_at;
+  const bool inputs = in_port.kill_valid || in_port.kill || in.kill_valid || in.kill || in.cmd || in.row || in.div || csr;
   const bool idle_in = !busy() && !inputs;
 
   // kill_valid at K (PI-26): the RTL decides each output a cycle before it
@@ -77,8 +90,10 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
   // drop at the K+2 edge); no divergence state and no done at K+1 to K+3
   // (E1, E7 moved a cycle later and held to the drop). It ends a ue's stop
   // from K+1 (Flows, SECDED).
+  // CCV_PCA_KILL_ACK_BOUND counts from the port's kill_valid, a cycle
+  // before the flopped one's lead.
   const bool kv_lead = in.kill_valid && !kv_prev_;
-  if (kv_lead) kill_valid_t_ = t;
+  if (kv_lead) kill_valid_t_ = t - 1;
   kv_prev_ = in.kill_valid;
   // The ack decided last cycle (quiet_q_, below): the kill clears now,
   // unless a kill_valid lands now (the RTL's ack waits on !kill_valid).
@@ -104,7 +119,7 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
                     " credit loop");
   }
   if (in.kill) takeKill(t, *in.kill);
-  rowStream(t, in);
+  rowStream(t, in_port);
 
   // A ue known at s+4: from the cycle after, nothing is read or sent, and the
   // rows read ahead are dropped, the next restore's too (WA re PI-2 F4).
@@ -322,7 +337,9 @@ void Core::takeCmd(uint64_t t, const In &in, Out &out) {
   }
   if (c.dir == 1 && queue_.size() >= kQueue) return;
   out.take_cmd = true;
-  if (c.dir == 0 && kill_pending_ && bit(kill_union_, w))
+  // RAU's rule holds from the port's mask (killd_ holds it now, a cycle
+  // before the design takes it): a check, not a decision.
+  if (c.dir == 0 && ((kill_pending_ && bit(kill_union_, w)) || (killd_ && bit(killd_->mask, w))))
     fail(t, "a demotion command for warp " + std::to_string(w) + ", killed by a kill PCA has not acked");
   if (c.dir == 0) dead_ &= ~(1u << w);
   Ctx &x = map_[w];
@@ -599,7 +616,9 @@ void Core::rowStream(uint64_t t, const In &in) {
       st_.max_row_gap = std::max(st_.max_row_gap, stream_gap_);
       if (stream_gap_ == kRowGapK - 1) h_.hit("row_gap_k");
     }
-    stream_open_ = !in.kill_valid && (next || (l.row == 0 && !bit(dead_, l.warp))) && l.row != kLastRow;
+    // in is the port's: its mask reaches dead_ only next cycle (the entry flop).
+    const uint32_t dead_now = dead_ | (in.kill ? in.kill->mask : 0u);
+    stream_open_ = !in.kill_valid && (next || (l.row == 0 && !bit(dead_now, l.warp))) && l.row != kLastRow;
     stream_next_ = RowLand{l.warp, l.row + 1};
     stream_gap_ = 0;
     return;
@@ -841,12 +860,16 @@ void Core::alerts(uint64_t t) {
     ce_count_ += ce_pipe_.front().second;
     ce_pipe_.pop_front();
   }
-  alert_cand_ = cfg_.ce_threshold && ce_count_ >= cfg_.ce_threshold;
+  const unsigned thr = cfg_.thr_write_at && t >= cfg_.thr_write_at ? cfg_.thr_write : cfg_.ce_threshold;
+  alert_cand_ = thr && ce_count_ >= thr;
 }
 
 void Core::errs(uint64_t, const In &in, Out &out) {
-  // A change of the level is a message, ue 0 and warp_id 0 (F5).
-  if (alert_ != alert_sent_ && !out.err && in.err_can) {
+  // A change of the level is a message, ue 0 and warp_id 0 (F5), once
+  // the change has stood kAlertHold cycles, so the receiver's wake leads it
+  // (the wake contract). A ue done's message this cycle carried the level.
+  alert_run_ = alert_ != alert_sent_ ? alert_run_ + 1 : 0;
+  if (alert_run_ >= kAlertHold && !out.err && in.err_can) {
     out.err = Err{false, alert_, 0};
     alert_sent_ = alert_;
   }

@@ -53,7 +53,8 @@ REQUIRED = ["name", "cls", "nsrc", "gdst", "pread", "pwrite", "guard", "pdata",
 DEFAULTS = [("srd_sel", -1), ("or_lane", False), ("cross", False), ("byp", -1),
             ("slot_imm", -1), ("pxfer", False), ("local", False),
             ("old_dst_use", False), ("unread_fields", False), ("chw", 0),
-            ("ret", False), ("shared", False), ("release", False)]
+            ("ret", False), ("shared", False), ("release", False),
+            ("slots", "kSlotsOne"), ("fet_kind", "kFetNone")]
 FIELDS = REQUIRED + [f for f, _ in DEFAULTS]
 DEFAULT = dict(DEFAULTS)
 BOOLS = {"gdst", "pread", "pwrite", "guard", "pdata", "or_lane", "cross",
@@ -71,7 +72,8 @@ Edit the source and regenerate; tools/verify.sh fails if this file is stale."""
 # ccv_op_attr()'s struct, MSB first: (field, width or the width's name).
 ATTR = [("cls", "W_CLS"), ("nsrc", 3), ("gdst", 1), ("pread", 1), ("pwrite", 1),
         ("guard", 1), ("pdata", 1), ("cross_lane", 1), ("pxfer", 1), ("ret", 1),
-        ("chw", 2), ("shared", 1), ("sched_attr", "W_SCHED_ATTR"),
+        ("chw", 2), ("shared", 1), ("slots", 2), ("fet_kind", 3),
+        ("sched_attr", "W_SCHED_ATTR"),
         ("imm_kind", "W_IMM_KIND")]
 
 
@@ -148,6 +150,17 @@ def validate(d, classes, E, P):
                 raise Refused("%s: byp %r is not a bypass group" % (where, b))
         elif isinstance(b, bool) or not isinstance(b, int) or b != -1:
             raise Refused("%s: byp must be a kByp* name" % where)
+        # slots and fet_kind (FA-5, TI-836): enumerators of stub.h's kSlots*
+        # and kFet*. MASK_POP needs a mask (chwidth.multi's, a predicate
+        # transfer's); TWO_IF_GUARDED only on a guarded barrier arrive (TI-839).
+        for f, pre in (("slots", "kSlots"), ("fet_kind", "kFet")):
+            if not isinstance(x[f], str) or not x[f].startswith(pre) or x[f] not in E:
+                raise Refused("%s: %s %r is not a %s* name" % (where, f, x[f], pre))
+        if x["slots"] == "kSlotsMaskPop" and not (x["chw"] == 2 or x["pxfer"]):
+            raise Refused("%s: slots MASK_POP needs a mask; %s has none" % (where, x["name"]))
+        if x["slots"] == "kSlotsTwoIfGuarded" and not (x["cls"] == "kBarArrive" and x["guard"]):
+            raise Refused("%s: slots TWO_IF_GUARDED is a guarded arrive's; %s is not one"
+                          % (where, x["name"]))
         # A release fence rides only on a barrier arrive (AR-505, MA-68).
         if x["release"] and x["cls"] != "kBarArrive":
             raise Refused("%s: release is a barrier arrive's fence; %s is not one" % (where, x["cls"]))
@@ -248,11 +261,13 @@ def imm_kind(x, E):
 
 
 def attrs(x, classes, E):
-    a = {f: int(x[f]) for f, _ in ATTR if f in x and f != "cls"}
+    a = {f: int(x[f]) for f, _ in ATTR if f in x and f not in ("cls", "slots", "fet_kind")}
     a["cls"] = classes.index(x["cls"])
     a["cross_lane"] = int(x["cross"])  # `cross` is an SV keyword
     a["sched_attr"] = sched_attr(x, E)
     a["imm_kind"] = imm_kind(x, E)
+    a["slots"] = E[x["slots"]]
+    a["fet_kind"] = E[x["fet_kind"]]
     return a
 
 
@@ -287,6 +302,8 @@ def gen_h(rows):
                 continue
             elif isinstance(v, bool):
                 vals.append("true" if v else "false")
+            elif f in ("slots", "fet_kind"):
+                vals.append(v)
             else:
                 vals.append(str(v))
         L.append("  {%s %s %s},  // %d" % (vals[0], vals[1].ljust(12), ", ".join(vals[2:]), i + 1))
@@ -330,6 +347,12 @@ def gen_sv(rows, classes, E, P):
     for k in sorted((k for k in E if k.startswith("kImm") and k != "kImm"), key=E.get):
         L.append("  localparam logic [W_IMM_KIND-1:0] IMM_%s = %d'd%d;"
                  % (sv_name("k" + k[4:]), W["W_IMM_KIND"], E[k]))
+    for title, pre, svp, w in (("slots (FA-5, TI-836; kSlots* in sim/skel/stub.h)", "kSlots", "SLOTS_", 2),
+                               ("fet_kind (FA-5, TI-836; kFet* in sim/skel/stub.h)", "kFet", "FETK_", 3)):
+        L += ["", "  // %s." % title]
+        for k in sorted((k for k in E if k.startswith(pre)), key=E.get):
+            L.append("  localparam logic [%d:0] %s%s = %d'd%d;"
+                     % (w - 1, svp, sv_name("k" + k[len(pre):]), w, E[k]))
     L += ["", "  localparam int W_SCHED_ATTR = ccv_prelim_pkg::CCV_P_W_SCHED_ATTR;  // %d"
           % W["W_SCHED_ATTR"], "",
           "  // An opcode's attributes, MSB first. sched_attr is schedAttrOf()'s",
@@ -421,6 +444,20 @@ def selftest(d):
             if r["name"] == "C_BAR_WAIT":
                 r["release"] = True
 
+    def badslots(m):
+        m["ops"][0]["slots"] = "kSlotsThree"
+
+    def badfet(m):
+        m["ops"][0]["fet_kind"] = "kSlotsTwo"
+
+    def maskless(m):
+        m["ops"][0]["slots"] = "kSlotsMaskPop"
+
+    def unguarded(m):
+        for r in m["ops"]:
+            if r["name"] == "C_BAR_ARRIVE":
+                r["slots"] = "kSlotsTwoIfGuarded"
+
     cases = [("a duplicated key", dup, "share the key"),
              ("a row inserted, its key appended", insert, "inserted"),
              ("a row removed", remove, "never removed"),
@@ -433,7 +470,11 @@ def selftest(d):
              ("a required field missing", missing, "does not default"),
              ("an unknown top-level key", topkey, "unknown top-level key"),
              ("pinned reordered", repin, "never move"),
-             ("release on a barrier wait", relwait, "not one")]
+             ("release on a barrier wait", relwait, "not one"),
+             ("an unknown slots kind", badslots, "not a kSlots* name"),
+             ("a slots name as fet_kind", badfet, "not a kFet* name"),
+             ("MASK_POP on a maskless row", maskless, "needs a mask"),
+             ("TWO_IF_GUARDED on an unguarded arrive", unguarded, "guarded arrive's")]
     missed = []
     for what, mut, want in cases:
         m = copy.deepcopy(d)
@@ -482,15 +523,15 @@ PROBE_CPP = r"""
 using namespace ccv::skel;
 int main() {
   for (const OpInfo &o : kOps)
-    std::printf("%u %s %u %u %u %u %u %u %u %u %u %u %u %u %u %u\n", opcodeOf(&o), o.name,
+    std::printf("%u %s %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u\n", opcodeOf(&o), o.name,
                 unsigned(o.cls), unsigned(o.nsrc), o.gdst, o.pread, o.pwrite, o.guard,
                 o.pdata, o.cross, o.pxfer, o.ret, unsigned(o.chw), o.shared,
-                schedAttrOf(&o), immKindOf(&o));
+                unsigned(o.slots), unsigned(o.fet_kind), schedAttrOf(&o), immKindOf(&o));
   std::printf("N %u\n", kNumOps);
 }
 """
 CPP_FIELDS = ["cls", "nsrc", "gdst", "pread", "pwrite", "guard", "pdata", "cross_lane",
-              "pxfer", "ret", "chw", "shared", "sched_attr", "imm_kind"]
+              "pxfer", "ret", "chw", "shared", "slots", "fet_kind", "sched_attr", "imm_kind"]
 
 
 def crosscheck(d):

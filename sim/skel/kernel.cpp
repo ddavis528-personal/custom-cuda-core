@@ -3511,10 +3511,6 @@ private:
   static_assert(ccv::prov::kLatLaneBase >= 1 + 2 * kLatHop, "no room for the lane pipeline");
   static_assert(ccv::prov::kLatLaneByp >= kPipe,
                 "a dependant at CCV_LAT_LANE_BYP would arrive before its producer's result");
-  /// An SFU op's pipeline: CCV_LAT_SFU - CCV_LAT_LANE cycles longer, the
-  /// link terms the same on both (RA's rev 95: LANE 7, SFU 12).
-  static constexpr unsigned kPipeSfu = kPipe + ccv::prov::kLatSfu - ccv::prov::kLatLane;
-  static_assert(ccv::prov::kLatSfu >= ccv::prov::kLatLane, "SFU is no faster than a lane op");
 
   struct Out { Bits msg; uint64_t tid, at; };
   /// This lane's results by arrival cycle, with the lead section of the op
@@ -3525,7 +3521,6 @@ private:
   unsigned lane_;
   std::deque<Out> q_;
   std::deque<Res> hist_;
-  bool sfu_stray_ = false;   ///< sfu-valid-stray: sent its one stray SFU result
 
   /// Port i, or merge_data for kBypMerge, section by section: the byte RCU
   /// read or, with that section's operand_byp select set, the byte this lane
@@ -3579,29 +3574,14 @@ private:
       }
       const unsigned opc = getSec(m.payload, c.rcu_lane, "sec_opcode", 0, ccv::prelim::kWOpcode);
       const OpInfo *op = opByCode(opc);
-      // An SFU op (lat_class 4; OI-145 (3), RI-51): its value rides out as
-      // sfu_result, with sfu_valid, at CCV_LAT_SFU - 1 after RCU took the
-      // issue, never as a lane result: no sec_valid, no lane bypass from it
-      // (RCU's model, rcu_core.cpp). sfu-at-lane-lat sends it at the lane's
-      // latency instead, which RCU must refuse.
-      if (op && op->byp == int(kBypSfu) && opc != kOpCopy) {
-        Bits sr = msgOf(c.lane_rcu);
-        put(sr, c.lane_rcu, "sfu_valid", 1u);
-        put(sr, c.lane_rcu, "sfu_result", uint32_t(get(r, c.lane_rcu, "result")));
-        put(sr, c.lane_rcu, "sec_valid", 0u);
-        enqueue(sr, m.tid, now_ + (k_.brk == "sfu-at-lane-lat" ? kPipe : kPipeSfu), true);
-        continue;
-      }
-      // sfu-valid-stray: lane 3's first lane message carries an SFU result
-      // for no SFU op in flight.
-      const bool stray = k_.brk == "sfu-valid-stray" && lane_ == 3 && !sfu_stray_;
-      put(r, c.lane_rcu, "sfu_valid", stray ? 1u : 0u);
-      put(r, c.lane_rcu, "sfu_result", stray ? 0x5f0e5f0eu : 0u);
-      sfu_stray_ = sfu_stray_ || stray;
+      // An SFU op (lat_class 4) goes to the sfu block on ccv_rcu_sfu_ops,
+      // never to a lane (AR 550, RA-245): the lane has no SFU.
+      if (op && op->byp == int(kBypSfu) && opc != kOpCopy)
+        k_.fail("lane %u: %s reached a lane; the sfu executes it (AR 550)", lane_, op->name);
       h.v = uint32_t(get(r, c.lane_rcu, "result"));
       // The copy-only op writes only inactive lanes and is never a producer.
       if (opc != kOpCopy) hist_.push_back(h);
-      enqueue(r, m.tid, now_ + kPipe, false);
+      enqueue(r, m.tid, now_ + kPipe);
     }
     if (!q_.empty() && q_.front().at <= now_ && can(c.lane_rcu, 0, lane_)) {
       send(c.lane_rcu, 0, q_.front().msg, q_.front().tid, lane_);
@@ -3616,24 +3596,13 @@ private:
     counted_[par] = q_.size();
   }
   size_t counted_[2] = {0, 0};   ///< this lane's share of each parity slot
-  /// One message per cycle at most: an SFU result due the cycle a lane
-  /// result is rides in the same message (RCU takes both from it).
-  void enqueue(Bits msg, uint64_t tid, uint64_t at, bool sfu) {
-    const Ch &c = ch();
+  /// One message per cycle: each op's results leave kPipe after its
+  /// operands arrived, and the operands arrive one message a cycle.
+  void enqueue(Bits msg, uint64_t tid, uint64_t at) {
     auto it = q_.begin();
     while (it != q_.end() && it->at < at) ++it;
-    if (it != q_.end() && it->at == at) {
-      if (sfu) {
-        put(it->msg, c.lane_rcu, "sfu_valid", 1u);
-        put(it->msg, c.lane_rcu, "sfu_result", uint32_t(get(msg, c.lane_rcu, "sfu_result")));
-      } else {
-        put(msg, c.lane_rcu, "sfu_valid", 1u);
-        put(msg, c.lane_rcu, "sfu_result", uint32_t(get(it->msg, c.lane_rcu, "sfu_result")));
-        it->msg = msg;
-        it->tid = tid;
-      }
-      return;
-    }
+    if (it != q_.end() && it->at == at)
+      k_.fail("lane %u: two results due in cycle %llu", lane_, (unsigned long long)at);
     q_.insert(it, {msg, tid, at});
   }
   bool busy() const override { return !q_.empty(); }
@@ -3931,6 +3900,113 @@ private:
   }
 };
 
+// ---- SFU: the special function unit (AR 550) -------------------------------------------
+
+/// An SFU op's sfu_subop: its row's place among the SFU-class rows of
+/// params/ops.json (kBypSfu), 0 first. Provisional: RA-243 has it the ISA
+/// opcode less 256, which the table carries once RA 235's rows land.
+inline unsigned sfuSubop(const OpInfo *op) {
+  unsigned n = 0;
+  for (const OpInfo &o : kOps) {
+    if (&o == op) return n;
+    if (o.byp == int(kBypSfu)) ++n;
+  }
+  return 0;
+}
+
+/// One sfu instance (AR 550, RA-242): it serves lanes k*g to k*g + k - 1,
+/// k = CCV_SFU_LANES, taking an op on ccv_rcu_sfu_ops and answering pass p,
+/// lane k*g + p, on ccv_sfu_rcu_res at CCV_LAT_SFU - 1 + p after RCU took the
+/// issue: the lane's pipeline length less the lane, plus the SFU's extra.
+/// Each pass carries a result: the oracle's for an enabled lane, poison for
+/// a disabled one, which RCU writes from its own merge (the sfu sees no
+/// merge_data). No kill: its pipeline drains within RCU's kill drain.
+class Sfu : public Stub {
+public:
+  Sfu(int inst, Kernel &k) : Stub(inst, k), g_(kBlkInsts[inst].index) {}
+  const char *kind() const override { return "sfu"; }
+
+private:
+  static constexpr unsigned kK = ccv::kSfuLanes;
+  /// Its pipeline: pass 0's result leaves this many cycles after its
+  /// operands arrive, landing in RCU's PRF CCV_LAT_SFU - 1 after RCU took
+  /// the issue, as the lane's kPipe does at CCV_LAT_LANE - 1.
+  static constexpr unsigned kPipe = ccv::prov::kLatSfuBase - 1 - 2 * kLatHop;
+  static_assert(ccv::prov::kLatSfuBase >= 1 + 2 * kLatHop, "no room for the sfu pipeline");
+  static constexpr unsigned kLaneLat = ccv::prov::kLatLaneBase - 1 - 2 * kLatHop;
+  struct Out { Bits msg; uint64_t tid, at; };
+  unsigned g_;
+  std::deque<Out> q_;
+  bool stray_ = false;   ///< sfu-valid-stray: sent its one stray result
+
+  void work() override {
+    const Ch &c = ch();
+    while (has(c.rcu_sfu, 0, g_)) {
+      Receiver::Msg m = take(c.rcu_sfu, 0, g_);
+      const unsigned act = unsigned(get(m.payload, c.rcu_sfu, "sfu_active"));
+      const Record *rc = rec(m.tid, "sfu");
+      if (!rc) continue;
+      const OpInfo *op = opByName(rc->op);
+      const std::string at = "sfu " + std::to_string(g_);
+      if (!op || op->byp != int(kBypSfu)) {
+        k_.fail("sfu %u: seq %llu (%s) is not an SFU op", g_, (unsigned long long)rc->seq,
+                rc->op.c_str());
+        continue;
+      }
+      if (unsigned(get(m.payload, c.rcu_sfu, "sfu_subop")) != sfuSubop(op))
+        k_.fail("sfu %u: seq %llu's sfu_subop %u, not %s's %u", g_, (unsigned long long)rc->seq,
+                unsigned(get(m.payload, c.rcu_sfu, "sfu_subop")), op->name, sfuSubop(op));
+      k_.executing(at, m.tid);
+      bool g_ok = true;
+      const std::vector<unsigned> g = srcRegs(op, *rc, 0, g_ok);
+      const RegVal *use = nullptr;
+      for (const RegVal *u : rc->gprUses()) if (!g.empty() && u->idx == g[0]) use = u;
+      const RegVal *d = rc->gprDef();
+      // sfu-at-lane-lat: every pass leaves at the lane's latency, which RCU
+      // must refuse against CCV_LAT_SFU.
+      const unsigned pipe = k_.brk == "sfu-at-lane-lat" ? kLaneLat : kPipe;
+      for (unsigned p = 0; p != kK; ++p) {
+        const unsigned l = kK * g_ + p;
+        const bool on = (act >> p) & 1u;
+        // The enable: issue mask AND guard, as a lane's sec_pred_bit.
+        bool want = (rc->mask >> l) & 1u;
+        if (op->guard)
+          if (const RegVal *pu = rc->predUse()) {
+            const bool neg = !rc->quals.empty() && ((rc->quals[0] >> 2) & 1);
+            want = want && ((((pu->p >> l) & 1u) != 0) != neg);
+          }
+        if (on != want)
+          k_.failHeld(at, m.tid, "sfu %u: seq %llu lane %u's sfu_active is not issue mask AND guard",
+                      g_, (unsigned long long)rc->seq, l);
+        if (on && use) {
+          const unsigned w = rc->widthOf(use->idx);
+          const uint32_t em = elemMask(w);
+          const uint32_t got = uint32_t(m.payload.get(field(c.rcu_sfu, "sfu_operand").lsb + 32 * p, 32));
+          if ((got & em) != (use->v[l] & em))
+            k_.failHeld(at, m.tid, "sfu %u: seq %llu lane %u operand (R%u) %08x, oracle %08x", g_,
+                        (unsigned long long)rc->seq, l, use->idx, got & em, use->v[l] & em);
+        }
+        Bits r = msgOf(c.sfu_rcu);
+        put(r, c.sfu_rcu, "sfu_result", on && d ? d->v[l] : 0xbad5f0u ^ l);
+        q_.push_back({r, m.tid, now_ + pipe + p});
+      }
+    }
+    // sfu-valid-stray: sfu 3 sends one result for no SFU op in flight, which
+    // RCU must refuse by name.
+    if (k_.brk == "sfu-valid-stray" && g_ == 3 && !stray_ && now_ > 50 && q_.empty()) {
+      Bits r = msgOf(c.sfu_rcu);
+      put(r, c.sfu_rcu, "sfu_result", 0x5f0e5f0eu);
+      q_.push_back({r, 0, now_});
+      stray_ = true;
+    }
+    if (!q_.empty() && q_.front().at <= now_ && can(c.sfu_rcu, 0, g_)) {
+      send(c.sfu_rcu, 0, q_.front().msg, q_.front().tid, g_);
+      q_.pop_front();
+    }
+  }
+  bool busy() const override { return !q_.empty(); }
+};
+
 // ---- RCU: the register file ----------------------------------------------------------
 
 class Rcu : public Stub {
@@ -3960,6 +4036,8 @@ private:
     uint64_t accepted = 0;        ///< the cycle RCU took the issue
     uint64_t serial = 0;          ///< its key in wr_
     unsigned foot = kAllSecs;     ///< the sections it holds
+    std::vector<uint32_t> merge_v;  ///< an SFU op's old destination, per lane (AR 550)
+    unsigned pass = 0;              ///< an SFU op's passes landed
   };
   /// One op's 32 lane messages, held until every lane has a credit, and
   /// which of its operands were read from a register a lane op in flight
@@ -3980,6 +4058,7 @@ private:
 
   std::deque<LaneOp> lane_q_;   ///< accepted, not yet sent to the lanes
   std::deque<Alu> alu_;         ///< sent to the lanes, in the order they answer
+  std::deque<Alu> sfu_;         ///< sent to the sfu instances, oldest first (AR 550)
   std::deque<Q> to_ooe_, to_miu_;
   std::map<unsigned, Writer> wr_;
   uint64_t serial_ = 0;
@@ -4135,43 +4214,24 @@ private:
     if (k_.brk == "no-rcu-bypass") issues();
 
     // Lane results, one message a cycle: all 32 lanes, or it is not lockstep.
-    // A message holds a lane op's results (sec_valid), an SFU op's
-    // (sfu_valid, at CCV_LAT_SFU; OI-145 (3)), or both: each lands on the
-    // oldest op of its kind in flight, since an SFU op answers after lane
-    // ops RCU took later.
+    // Each lands on the oldest lane op in flight.
     unsigned n = 0;
     for (unsigned l = 0; l != kLanes; ++l) n += has(c.lane_rcu, 0, l);
     if (n != 0 && n != kLanes) k_.fail("rcu: %u of 32 lanes answered", n);
     else if (n != 0) {
       std::vector<Receiver::Msg> ms;
       for (unsigned l = 0; l != kLanes; ++l) ms.push_back(take(c.lane_rcu, 0, l));
-      bool lane_part = false, sfu_part = false;
-      for (const Receiver::Msg &m : ms) {
-        lane_part = lane_part || get(m.payload, c.lane_rcu, "sec_valid") != 0;
-        sfu_part = sfu_part || get(m.payload, c.lane_rcu, "sfu_valid") != 0;
-      }
-      auto oldest = [&](bool sfu) {
-        for (auto it = alu_.begin(); it != alu_.end(); ++it)
-          if (isSfu(*it) == sfu) return it;
-        return alu_.end();
-      };
-      if (!lane_part && !sfu_part) k_.fail("rcu: a lane message with no result in it");
-      for (int sfu = 0; sfu != 2; ++sfu) {
-        if (!(sfu ? sfu_part : lane_part)) continue;
-        auto it = oldest(sfu);
-        if (it == alu_.end()) {
-          if (!sfu) k_.fail("rcu: lane results for nothing");
-          else
-            for (unsigned l = 0; l != kLanes; ++l)
-              if (get(ms[l].payload, c.lane_rcu, "sfu_valid"))
-                k_.fail("rcu: lane %u sfu_valid with no SFU op in flight (RA-16 (b))", l);
-          continue;
-        }
-        const Alu a = *it;
-        alu_.erase(it);
+      bool part = false;
+      for (const Receiver::Msg &m : ms) part = part || get(m.payload, c.lane_rcu, "sec_valid") != 0;
+      if (!part) k_.fail("rcu: a lane message with no result in it");
+      else if (alu_.empty()) k_.fail("rcu: lane results for nothing");
+      else {
+        const Alu a = alu_.front();
+        alu_.pop_front();
         land(a, ms);
       }
     }
+    sfuResults();
 
     for (unsigned s = 0; s != kChans[c.miu_rcu].rate; ++s)
       while (has(c.miu_rcu, s)) {
@@ -4209,11 +4269,22 @@ private:
     // One lane message a cycle, every lane or none (lockstep): the oldest
     // op whose hold has passed. Only late-copy holds one, and the ops behind
     // it go first, as their contract requires.
-    bool all = true;
+    bool all = true, sfu_all = true;
     for (unsigned l = 0; l != kLanes; ++l) all = all && can(c.rcu_lane, 0, l);
+    for (unsigned g = 0; g != kSfus; ++g) sfu_all = sfu_all && can(c.rcu_sfu, 0, g);
     for (auto it = lane_q_.begin(); all && it != lane_q_.end(); ++it) {
       if (it->not_before > now_) continue;
       forward(*it);
+      if (isSfu(it->alu)) {
+        // An SFU op leaves for the sfu instances, never the lanes (AR 550),
+        // on the cycle it would have left for them, every instance or none.
+        if (!sfu_all) break;
+        toSfu(*it);
+        for (auto &w : wr_)
+          if (w.second.serial == it->alu.serial) w.second.sent = now_;
+        lane_q_.erase(it);
+        break;
+      }
       for (unsigned l = 0; l != kLanes; ++l) send(c.rcu_lane, 0, it->lanes[l], it->alu.tid, l);
       for (auto &w : wr_)
         if (w.second.serial == it->alu.serial) w.second.sent = now_;
@@ -4253,29 +4324,106 @@ private:
   }
 
   static bool isSfu(const Alu &a) { return !a.copy && a.op && a.op->byp == int(kBypSfu); }
-  /// A lane op's results: every section it held, from all 32 lanes; an SFU
-  /// op's, its sfu_result (RA-16 (b): RCU writes it from its own SFU
-  /// descriptor, at CCV_LAT_SFU).
+  static constexpr unsigned kSfuK = ccv::kSfuLanes;
+  static constexpr unsigned kSfus = ccv::kSfuCount;
+  static_assert(kSfuK * kSfus == kLanes, "the sfu instances serve every lane once");
+
+  /// An SFU op to the sfu instances (AR 550, RA-243): instance g's lanes'
+  /// enables and raw words, from the lane messages RCU built, with the
+  /// source's position and width; the old destination stays here, since
+  /// RCU merges a disabled lane itself. The sfu has no bypass: an operand
+  /// still in a lane op's flight is a fault (RA-253 holds the wake past
+  /// the write).
+  void toSfu(LaneOp &lo) {
+    const Ch &c = ch();
+    for (unsigned i = 0; i != kBypOperands; ++i)
+      if (lo.from_reg[i] >= 0) {
+        auto w = wr_.find(unsigned(lo.from_reg[i]));
+        if (w != wr_.end() && w->second.serial == lo.from[i])
+          k_.fail("rcu: seq %llu, an SFU op, reads operand %u before its lane producer wrote "
+                  "it; the sfu has no bypass", (unsigned long long)uidSeq(lo.alu.tid), i);
+      }
+    Alu a = lo.alu;
+    a.merge_v.assign(kLanes, 0);
+    const uint32_t olsb = field(c.rcu_lane, "operand").lsb;
+    for (unsigned g = 0; g != kSfus; ++g) {
+      Bits o = msgOf(c.rcu_sfu);
+      unsigned act = 0;
+      for (unsigned p = 0; p != kSfuK; ++p) {
+        const unsigned l = kSfuK * g + p;
+        const Bits &lm = lo.lanes[l];
+        act |= (get(lm, c.rcu_lane, "sec_pred_bit") ? 1u : 0u) << p;
+        o.set(field(c.rcu_sfu, "sfu_operand").lsb + 32 * p, 32, lm.get(olsb, 32));
+        a.merge_v[l] = uint32_t(get(lm, c.rcu_lane, "merge_data"));
+      }
+      put(o, c.rcu_sfu, "sfu_active", act);
+      put(o, c.rcu_sfu, "sfu_subop", sfuSubop(a.op));
+      put(o, c.rcu_sfu, "sfu_src_pos",
+          getSec(lo.lanes[0], c.rcu_lane, "sec_opnd_pos", 0, ccv::kWPhysPos) & 3u);
+      put(o, c.rcu_sfu, "sfu_src_width",
+          getSec(lo.lanes[0], c.rcu_lane, "sec_opnd_width", 0, ccv::kWChwidth) & 3u);
+      send(c.rcu_sfu, 0, o, a.tid, g);
+    }
+    sfu_.push_back(a);
+  }
+
+  /// The sfu instances' results, one pass a cycle from every instance, or
+  /// it is not lockstep (AR 550, RA-244): pass p of the oldest SFU op in
+  /// flight, lane k*g + p of instance g, CCV_LAT_SFU - 1 + p after RCU took
+  /// it. A disabled lane keeps its old destination, which RCU merges from
+  /// its own copy. The op's done leaves at its last pass (RA-249).
+  void sfuResults() {
+    const Ch &c = ch();
+    unsigned n = 0;
+    for (unsigned g = 0; g != kSfus; ++g) n += has(c.sfu_rcu, 0, g);
+    if (n == 0) return;
+    std::vector<Receiver::Msg> ms;
+    std::vector<bool> got(kSfus, false);
+    for (unsigned g = 0; g != kSfus; ++g)
+      if ((got[g] = has(c.sfu_rcu, 0, g))) ms.push_back(take(c.sfu_rcu, 0, g));
+      else ms.emplace_back();
+    if (sfu_.empty()) {
+      for (unsigned g = 0; g != kSfus; ++g)
+        if (got[g]) k_.fail("rcu: sfu %u sfu_valid with no SFU op in flight (AR 550)", g);
+      return;
+    }
+    if (n != kSfus) k_.fail("rcu: %u of %u sfu instances answered", n, kSfus);
+    Alu &a = sfu_.front();
+    const unsigned p = a.pass;
+    if (now_ - a.accepted != ccv::prov::kLatSfu - 1 + p)
+      k_.fail("rcu: seq %llu's SFU pass %u reached the PRF %llu cycles after RCU took it, "
+              "not CCV_LAT_SFU - 1 + %u = %u", (unsigned long long)uidSeq(a.tid), p,
+              (unsigned long long)(now_ - a.accepted), p, ccv::prov::kLatSfu - 1 + p);
+    for (unsigned g = 0; g != kSfus; ++g) {
+      if (!got[g]) continue;
+      if (ms[g].tid != a.tid) k_.fail("rcu: sfu %u answered for another instruction", g);
+      const unsigned l = kSfuK * g + p;
+      const bool on = (a.active >> l) & 1u;
+      if (a.op->gdst)
+        k_.gpr[a.pdst][l] = on ? uint32_t(get(ms[g].payload, c.sfu_rcu, "sfu_result")) : a.merge_v[l];
+    }
+    if (++a.pass != kSfuK) return;
+    const Alu done_a = a;
+    sfu_.pop_front();
+    if (done_a.op->gdst) {
+      auto w = wr_.find(done_a.pdst);
+      if (w != wr_.end() && w->second.serial == done_a.serial) wr_.erase(w);
+    }
+    to_ooe_.push_back({rcuOnlyDone(done_a.op) ? kRcuOnlyDone : kPoolDone, done(done_a.tag), done_a.tid});
+  }
+
+  /// A lane op's results: every section it held, from all 32 lanes.
   void land(const Alu &a, const std::vector<Receiver::Msg> &ms) {
     const Ch &c = ch();
-    const bool sfu = isSfu(a);
     uint32_t po_mask = 0;
     for (unsigned l = 0; l != kLanes; ++l) {
       const Receiver::Msg &m = ms[l];
-      // A shared message carries the lane op's tid; the SFU part is matched
-      // by kind and age, not by it.
-      if (!sfu && m.tid != a.tid) k_.fail("rcu: lane %u answered for another instruction", l);
-      if (!sfu && get(m.payload, c.lane_rcu, "sec_valid") != a.foot)
+      if (m.tid != a.tid) k_.fail("rcu: lane %u answered for another instruction", l);
+      if (get(m.payload, c.lane_rcu, "sec_valid") != a.foot)
         k_.fail("rcu: lane %u's results hold sections %x, not seq %llu's %x", l,
                 unsigned(get(m.payload, c.lane_rcu, "sec_valid")),
                 (unsigned long long)uidSeq(a.tid), a.foot);
-      if (sfu && !get(m.payload, c.lane_rcu, "sfu_valid"))
-        k_.fail("rcu: lane %u has no SFU result for seq %llu", l, (unsigned long long)uidSeq(a.tid));
-      if (sfu && now_ - a.accepted != ccv::prov::kLatSfu - 1)
-        k_.fail("rcu: seq %llu's SFU result reached the PRF %llu cycles after RCU took it, "
-                "not CCV_LAT_SFU - 1 = %u", (unsigned long long)uidSeq(a.tid),
-                (unsigned long long)(now_ - a.accepted), ccv::prov::kLatSfu - 1);
-      const uint32_t v = uint32_t(get(m.payload, c.lane_rcu, sfu ? "sfu_result" : "result"));
+      const uint32_t v = uint32_t(get(m.payload, c.lane_rcu, "result"));
       if (a.copy) {
         // The copy writes only the load's inactive lanes (A-38, A-44).
         if (!((a.active >> l) & 1u)) k_.gpr[a.pdst][l] = v;
@@ -5027,7 +5175,7 @@ private:
   }
 
   bool busy() const override {
-    return !alu_.empty() || !lane_q_.empty() || !to_ooe_.empty() || !to_miu_.empty() ||
+    return !alu_.empty() || !sfu_.empty() || !lane_q_.empty() || !to_ooe_.empty() || !to_miu_.empty() ||
            !mig_.empty() || !rows_out_.empty();
   }
 };
@@ -5453,6 +5601,21 @@ public:
   const char *kind() const override { return "fet"; }
 
 private:
+  /// An instruction's decode slots, from the generated table's `slots`
+  /// (slotsOf; FA-5, TI-836), held to the oracle's own count, Record::uops,
+  /// which DEC's crack follows: a row whose slots drift from the crack fails
+  /// here. slots-one: every row reads as ONE, which an atomic must catch.
+  unsigned slots(const Record &r) {
+    const OpInfo *op = opByName(r.op);
+    if (!op) return r.uops();
+    const unsigned n = k_.brk == "slots-one" ? 1u : slotsOf(op, r);
+    if (n != r.uops())
+      k_.fail("fet: %s's slots %u, the crack's %u (ops.json slots, TI-836)", r.op.c_str(), n,
+              r.uops());
+    else if (n > 1)
+      k_.hit("fet_slots_multi");
+    return n;
+  }
   static constexpr uint64_t kPage = uint64_t(1) << ccv::kLPageShift;   // CCV_L_PAGE_SHIFT (64 KiB; MA-15)
   std::map<uint64_t, uint64_t> page_;       ///< virtual page -> physical page
   std::set<uint64_t> itlb_wait_;
@@ -6066,7 +6229,7 @@ private:
       // held-over-r: a held warp fetches on past r.
       // borrow-partial: an oversize instruction borrows from any credits.
       {
-        const int n = int(recs[x.next].uops());
+        const int n = int(slots(recs[x.next]));
         const int share = int(ccv::prov::kDecqWarpMax);
         const bool full = x.credits >= share || (k_.brk == "borrow-partial" && x.credits > 0);
         const bool ok = x.held ? (k_.brk == "held-over-r" || x.ahead + unsigned(n) <= ccv::prov::kHeldAhead) &&
@@ -6219,8 +6382,8 @@ private:
           if (r.mask >> l & 1u) x.pc[l] = r.pc + r.size;
         if (groups(x) < before) k_.hit("reconverge");
       }
-      x.credits -= int(r.uops());
-      if (x.held) x.ahead += r.uops();
+      x.credits -= int(slots(r));
+      if (x.held) x.ahead += slots(r);
       if (x.credits < 0) k_.hit("credit_borrow");
       ++x.next;
       if (mispredict) { x.await_redirect = true; break; }
@@ -8558,6 +8721,7 @@ std::unique_ptr<Block> makeKernelBlock(int inst, Kernel &k) {
   case Blk::OOE:  return makeOoe(inst, k);          // ooe.cpp
   case Blk::RCU:  return makeRcu(inst, k);          // CCV_RCU_IMPL
   case Blk::LANE: return std::make_unique<Lane>(inst, k);
+  case Blk::SFU:  return std::make_unique<Sfu>(inst, k);
   case Blk::MIU:  return makeMiu(inst, k);          // CCV_MIU_IMPL
   case Blk::DCU:  return makeDcu(inst, k);          // CCV_DCU_IMPL
   case Blk::MLC:  return std::make_unique<Mlc>(inst, k);

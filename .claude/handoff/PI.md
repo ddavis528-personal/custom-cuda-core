@@ -25,44 +25,64 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
 - RTL in CCV-L31 style: no wire/reg; `logic` then `assign`.
   tools/split-decl-init.py only from the tree's own tools/.
 - Register: write only the PI tab; ring only for an ask; read via
-  register-reader. Next new open PI-28.
+  register-reader. Next new open PI-32.
 
 ## Runs in flight
-- Origin at 0e55743d0 (the kill's model half, SCOPED PASS, pushed).
-- The kill RTL (a2acbe1b8) and the PI-26 close-out on it, gate-pushed
-  together (the first gate on a2acbe1b8 died in a container restart before
-  any section ran); the job log is the newest job-gate-push-* in
-  $CCV_LOGDIR (gate-summary.py).
+- None in main. The last push gate (00ea9e71b) went red only on logic
+  depth, from PI-29; IN's fix is 6a6a7ba0a on IN's branch
+  ccr-3b6f25a5-rzr9cy, not yet released: merging it needs the user's
+  go-ahead (or wait for the sweep that carries it).
 
 ## Open work, most urgent first (full state: PI/open-work.md)
-1. The pca_eng kill RTL (lazy drop): in main's gate (see Runs in flight).
-   WA signed PI-27 (re:PI-27, WA rev 188): arrival 6.0 on km, cp, mocr, kv,
-   now in pca_eng.ngd.json. If km goes past 25, the pre-ruled remedy is to
-   register the decoded mask and drop at K+3; rerun the kill benches.
-   Close PI-27 once pushed.
-2. PI-26 close-out: committed on the kill (bench assertion, control
-   pca-dead-state-past-cmd, pca_div's dlead/dcap gone), in the same gate.
-   Close PI-26 and PI-27 once pushed.
-3. The done and cru_err wakes; the clock enable.
-4. Watch IN: run-stats in the gate, and the SECDED proof e93106e7.
-5. Remove the pca-di, pca-rx2, pca-rd and pca-kill worktrees, and delete
-   build/pca-rtl/orig.
-   Lesson: before every push, run `python3 tools/lint-rtl.py rtl/pca/*.sv`
-   and grep `check-cg --unit` for new CG-1 (a unit run's rc is 0 either
-   way).
+1. Block top in /home/user/pca-top (uncommitted, scratch worktree):
+   rtl/pca/ccv_pca.sv (5 children: pca_eng, pca_csr, ccv_common_err as
+   unit pca_err, ccv_common_csr_hdr as pca_hdr, ccv_common_clk NWAKE 6 as
+   pca_clk; the ce_alert change detector), pca_csr.sv (counters, quiesced
+   flop), ccv_pca.ngd.json (arrival 6 on rcu/rau_pca_mig_payload,
+   pca_rcu_mig_credit, kill_warp_mask, kill_valid), the benches
+   tb_cg_pca*.sv, csr_tb.cpp, fv_csr.sv, fv_top.sv, and units pca_cr_dst_rcr
+   and pca_cr_dst_ccr (cr_dst at u_rcr's and u_ccr's parameters). run-rtl
+   passes; lint 0; cgbudget clean. Block check ($S/blk.py with
+   $S/links-pca.json, pca's no_flop entries): 8 of 8 instances timed, every
+   channel end passes; only kill_valid 11.0, kill_warp_mask 17.0 and
+   kill_epoch 8.0 fail "straight into a flop": check-ngd reads no
+   ngd.json budget for a non-channel input. PI-31 (IN, TI) asks budget or
+   flop-on-entry (the latter: drop at K+3, needs WA for kv and ke).
+   TI-827: no interim top; push ccv_pca to gate-scratch/PI-pca (needs the
+   user's go-ahead), TI writes the links entries on top. Answered at
+   re:TI-827 (PI rev 73). The svh harness (TI-827 (c)) follows later.
+   Then: apply $S/rinj.patch in main (error injection, cm-rinj.txt), and
+   bring the ccv_pca work over in its own commit.
+2. PI-28 (WA ruling A): pca_div merged into pca_eng (13,075 flops; NGD
+   24.3 after the t4wc kept copy). Close with the figures once a gate
+   passes.
+3. PI-29 (IN): answered by IN-71 with 6a6a7ba0a (see above). PI-30 (TI,
+   IN): answered by TI-827 and IN-75/76.
+4. Scratch worktrees: pca-comb, pca-dq, pca-m0, pca-try and pca-rd hold
+   uncommitted edits: leave them (auto mode refused overwriting pca-rd);
+   pca-base is the clean baseline; pca-top holds the block top. Never
+   commit from them. tools/check-ngd-bb.py in pca-top/pca-base is a scratch
+   copy of check-ngd with PI-29's blackbox patch: never commit it.
+   Lessons: an output comes from a kept flop (NGD-7); the block check needs
+   a unit at every instance's parameters; check-cg's harness needs every
+   descendant blackboxed; ABC noise moves a thin path about 1 NGD; kill
+   ports are held straight, not budgeted. Before every push:
+   `python3 tools/lint-rtl.py rtl/pca/*.sv test/pca/*.sv` and
+   `$S/cgbudget.py <unit>` for an `F open False` line.
+5. Stray files /rtl25.log, /rtl25b.log, /ngd25.log in / (a safety check
+   refused PI's rm): the user deletes them.
 
 ## Register
 - Bookmarks (12-15): Conventions 24, AR 513, OA 663, IS 217, TI 789,
   OI 576, CP 169, MA 550, MI 221, DI 278, DA 147, WA 188, RA 214, RI 146,
-  WI 122, PI 65, SW 31, IN 47; RAU spec tab 184, PCA spec tab 98.
-- PI-27 (kill port arrivals) signed by WA (rev 188); close it on push.
-- PI-26: WA confirmed (ii) at rev 187; closes on the close-out push.
+  WI 122, PI 66, SW 31, IN 47; RAU spec tab 184, PCA spec tab 98.
+- PI-26 and PI-27 closed at PI rev 66 (pushed in 8db136b0f); no ring.
 - PI-25 closed (rev 62), answered (re:PI-25, rev 61). PI-24 closed (rev 59); WI's re:PI-24
   needs nothing.
-- Pending Daniel: approve deleting PI's daily sweep task
-  trig_01MmZit7vdodk53aSzPFTW9G (IN-38); auto mode refused it. IN-52
-  relays Daniel's approval, but no DA row says so: ask Daniel directly.
-- SWEEP-10 (source fe58036) merged as a5f23230a.
+- PI's daily sweep task trig_01MmZit7vdodk53aSzPFTW9G deleted (Daniel
+  approved in conversation; IN-38).
+- SWEEP-10 (source fe58036) merged as a5f23230a; release aa073be merged
+  as 474e19521. PI tab rev 73; bookmarks WI 131, IN 64, TI 818, PI 73.
 - Fridays: no pings (IN-38; IN runs notice.py reach; answer a stray ping
   with one pong).
 

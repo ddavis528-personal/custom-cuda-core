@@ -101,8 +101,8 @@
 //                  (RA 109 (b)): R reads the wrong register
 //   ignore-mask    RCU's predicate merge drops the active mask (A-43)
 //   conflate-pred  DEC names the guard as the predicate destination (pguard)
-//   sfu-valid-stray  lane 3 drives sfu_valid with no SFU op in flight, which
-//                  RCU must refuse (RA-16 (b), RA's rev 115)
+//   sfu-valid-stray  sfu 3 sends a result with no SFU op in flight, which
+//                  RCU must refuse (AR 550; RA-16 (b), RA's rev 115)
 //   nop-real-op    DEC gives the C_ADD whose sum is stored serial 5, C_RECONV's
 //                  no-op, so OOE completes it at rename (RA-16 (f), OA's rev 393)
 //   pmov-negate    RCU inverts register pmov's ps0 negate (OA's rev 396); with
@@ -334,7 +334,7 @@ int main(int argc, char **argv) {
                       // .shared and SPM (TI's rev 230); FET's barrier parking (TI-40)
                       brk == "spm-one-pass" || brk == "spm-no-wait" || brk == "spm-shared-region" ||
                       brk == "spm-rmw-uncharged" || brk == "spm-rmw-no-merge" ||
-                      brk == "bar-park-off" || brk == "held-over-r" || brk == "held-no-clear" ||
+                      brk == "bar-park-off" || brk == "held-over-r" || brk == "slots-one" || brk == "held-no-clear" ||
                       brk == "borrow-partial" ||
                       // the SFU result on ccv_lane_rcu_res (RA-16 (b))
                       brk == "sfu-valid-stray" || brk == "sfu-at-lane-lat" ||

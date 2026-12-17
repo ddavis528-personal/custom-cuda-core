@@ -18,6 +18,13 @@
   // ccv_lane_rcu_res, receiving end (lane -> rcu)
   localparam bit CR_LANE_RCU_RES_FLOPPED = 1'b0;
   localparam int CR_LANE_RCU_RES_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
+  // ccv_rcu_sfu_ops, sending end (rcu -> sfu)
+  localparam bit CR_RCU_SFU_OPS_FLOPPED = 1'b0;
+  localparam int CR_RCU_SFU_OPS_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
+  localparam CR_RCU_SFU_OPS_AVAIL = "REG_LATE";
+  // ccv_sfu_rcu_res, receiving end (sfu -> rcu)
+  localparam bit CR_SFU_RCU_RES_FLOPPED = 1'b0;
+  localparam int CR_SFU_RCU_RES_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
   // ccv_rcu_ooe_done, sending end (rcu -> ooe)
   localparam bit CR_RCU_OOE_DONE_FLOPPED = 1'b0;
   localparam int CR_RCU_OOE_DONE_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;

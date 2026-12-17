@@ -14,14 +14,19 @@
 //                free constant per warp from cycle 1, below CCV_PCA_PLACES
 //                (in step 1 a warp is demoted once; step 4 brings the done
 //                that frees its place).
+//   commands     a warp's direction-0 command comes once: its demotion
+//                never closes (no div_in, no kill), and RAU opens one
+//                demotion a warp (eng_div_cmd_on_open).
 //   no restore   no direction-1 command: this harness is the write side
 //                alone, and step 2's read side, in pca_eng since, stays
 //                idle under it (h_noread). The read side's rdata inputs
 //                (SRAM and RF) are free; its two senders send nothing, so
 //                neither credit comes back (no credit is owed).
-//   no div_in    pca_div's div_in is held low (assumed, never tied: a
+//   no div_in    fet_pca_mig's lead is held low (assumed, never tied: a
 //                constant would let Yosys fold the flops it enables into
-//                their undefined init), so no demotion closes, and RAU
+//                their undefined init), so pca_eng's own landing stays
+//                idle and no demotion closes (fv_div.sv proves the
+//                landing), and RAU
 //                returns no done credit, nor CRU an error credit
 //                (ce_alert is free: its changes spend the four and stop).
 //                Step 3b's dones (the map, the
@@ -69,6 +74,10 @@ module fv_eng #(
   parameter int NPL  = ccv_params_pkg::CCV_PCA_PLACES,
   parameter int WRP  = WW + WR + WDAT,
   parameter int WC   = WW + 1 + WP,
+  parameter int WD   = ccv_params_pkg::CCV_W_WARP_ID
+                      + ccv_params_pkg::CCV_WARP_LANES * ccv_params_pkg::CCV_W_LANE_PC
+                      + ccv_params_pkg::CCV_W_PC_UPPER + ccv_params_pkg::CCV_W_FAIR_PTR
+                      + ccv_prov_pkg::CCV_W_FAIR_CNT + ccv_params_pkg::CCV_W_LANE_MASK,
   parameter int FV_WARPS = 4
 ) (
   input logic clk,
@@ -78,18 +87,18 @@ module fv_eng #(
   input logic [WRP-1:0]   rp,
   input logic [WC-1:0]    cp,
   input logic [NW*WP-1:0] pl_in,   // the places, taken once at cycle 0
-  input logic [2*8*137-1:0] srd,   // the read side's inputs, free
-  input logic [5*212-1:0] rfd,
   input logic             mocr, focr,
-  input logic             dinv, docr,  // pca_div's div_in and RAU's done credit, held low
+  input logic             docr,        // RAU's done credit, held low
   input logic             eocr,        // CRU's pca_cru_err credit, held low
   input logic             cea,         // ce_alert's level, free
   input logic             kv,          // the kill's valid, held low
   input logic [NW-1:0]    km,          // the kill's mask and epoch, free
   input logic [1:0]       ke,
-  input logic [WW-1:0]    dinw,
-  input logic [NW-1:0]    dinh,
-  input logic             rwk         // RAU's wake: no proved property reads the wakes
+  input logic             rwk,        // RAU's wake: no proved property reads the wakes
+  input logic             fv,          // fet_pca_mig's lead, held low (no div_in)
+  input logic [WD-1:0]    fdp,         // its payload, free
+  input logic [15:0]      igo,         // ccv_common_err's inj_go (NI): free, no property reads swd
+  input logic             ito          // its inj_two, free
 );
   localparam int NSL = 8, SW = 137, NB = 2, NI = NB * NSL, AW = 9, K = 128, R = SW - K;
   localparam int WN  = $clog2(NS + 1);
@@ -110,7 +119,19 @@ module fv_eng #(
   logic [NI-1:0] sce, swe;
   logic [NI*AW-1:0] sad;
   logic [NI*SW-1:0] swd;
-  logic [NSL-1:0] ece, eue;
+  // The SRAMs are pca_eng's own (MACRO-4, PI-28): run-formal reads them as
+  // shells and deletes their cells, so their rdata, srd, is free in every
+  // cycle as the port was; their pins are read inside pca_eng.
+  logic [NI*SW-1:0] srd;
+  assign sce = dut.sce_cp02h;
+  assign swe = dut.swe_cp02h;
+  assign sad = dut.sad_cp02h;
+  assign swd = dut.swd_cp02h;
+  assign srd = dut.srd_cp01h;
+  logic [NB-1:0]    ecl;
+  logic [NI-1:0]    ecv;
+  logic [NSL-1:0]   ecu;
+  logic [NSL*R-1:0] ecs;
   pca_eng dut (
     .pca_core_clk (clk),
     .rst_n        (rst_n),
@@ -119,14 +140,6 @@ module fv_eng #(
     .rcr_cp03h    (rcr),
     .cv_cp00h     (cv),
     .cp_cp01h     (cp),
-    .sce_cp02h    (sce),
-    .swe_cp02h    (swe),
-    .sad_cp02h    (sad),
-    .swd_cp02h    (swd),
-    .srd_cp01h    (srd),
-    .rre_cp03h    (),
-    .rra_cp03h    (),
-    .rfd_cp01h    (rfd),
     .mov_cp03h    (),
     .mop_cp03h    (),
     .mocr_cp01h   (mocr),
@@ -136,11 +149,13 @@ module fv_eng #(
     .cw_cp00h     (rwk),
     .mowk_cp03h   (),
     .fowk_cp03h   (),
-    .ece_cp03h    (ece),
-    .eue_cp03h    (eue),
-    .dinv_cp01h   (dinv),
-    .dinw_cp01h   (dinw),
-    .dinh_cp01h   (dinh),
+    .dowk_cp03h   (),
+    .eowk_cp03h   (),
+    .ecl_cp03h    (ecl),
+    .ecv_cp03h    (ecv),
+    .ecu_cp03h    (ecu),
+    .eca_cp03h    (),
+    .ecs_cp03h    (ecs),
     .dov_cp03h    (),
     .dop_cp03h    (),
     .docr_cp01h   (docr),
@@ -149,10 +164,19 @@ module fv_eng #(
     .eocr_cp01h   (eocr),
     .cea_cp01h    (cea),
     .kv_cp00h     (kv),
-    .km_cp01h     (km),
-    .ke_cp01h     (ke),
+    .km_cp00h     (km),
+    .ke_cp00h     (ke),
     .kill_ack_cp03h       (),
-    .kill_ack_epoch_cp03h ()
+    .kill_ack_epoch_cp03h (),
+    .fv_cp00h     (fv),
+    .fdp_cp01h    (fdp),
+    .fdcr_cp02h   (),
+    .ccr_cp01h    (),
+    .qsc_cp03h    (),
+    .kmo_cp02h    (),
+    .aso_cp02h    (),
+    .igo_cp01h    (igo),
+    .ito_cp01h    (ito)
   );
 
   // ---- The environment -------------------------------------------------------
@@ -186,7 +210,7 @@ module fv_eng #(
 `ifndef FV_READ
   always @(posedge clk) if (cq) assume (!cd);                     // no restore
   always @(posedge clk) assume (!mocr && !focr);                  // nothing sent, nothing owed
-  always @(posedge clk) assume (!dinv && !docr);                  // no div_in, no done credit
+  always @(posedge clk) assume (!fv && !docr);                    // no state lands (no div_in), no done credit
   always @(posedge clk) assume (!eocr);                           // no pca_cru_err credit back
 `endif
   // No kill, in the decode miter too: a kill only bubbles the read decision
@@ -194,6 +218,7 @@ module fv_eng #(
   // not inductive with it free. The kill is the RTL bench's (run-rtl.sh,
   // lock-step with the model, the KILL_* mutants).
   always @(posedge clk) assume (!kv);                             // no kill
+  always @(posedge clk) assume (ke == 2'd0);                      // nor a late one (the epoch)
   always @(posedge clk) if (rq) assume (rr <= WR'(16));            // rows
   // A warp's row 16 lands once: step 1 demotes a warp once, and with div_in
   // low its demotion never closes, so RCU never starts a second.
@@ -381,7 +406,7 @@ module fv_eng #(
   end
   `CCV_ASSERT(h_shadow, shadow_ok)
   `CCV_ASSERT(h_ptr, dut.hp_cp02h == onehot_h && dut.hpb0_cp02h == onehot_h && dut.hpb1_cp02h == onehot_h &&
-                     dut.hpa_cp02h == onehot_h && dut.wp_cp02h == onehot_t)
+                     dut.hpa_cp02h == onehot_h && dut.hpl_cp02h == onehot_h && dut.wp_cp02h == onehot_t)
   `CCV_ASSERT(h_held, dut.sv_cp02h == qv && dut.bz_cp02h == busy)
   `CCV_ASSERT(h_slots, slots_ok)
   `CCV_ASSERT(h_table, tbl_ok)
@@ -412,6 +437,12 @@ module fv_eng #(
                      dut.pd_cp02h == '0 && dut.pdu_cp02h == '0 && dut.tv_cp02h == '0 &&
                      dut.trd_cp02h == '0 && !dut.pkv_cp02h && !dut.dov_q_cp03h && !dut.dpe_cp02h &&
                      dut.dcr_cp02h == dut.dcr_rst_cp02h && !dut.dgs_cp02h)
+  // With no div_in, no kill and no restore, a demotion never closes, so RCU
+  // commands a warp once (one open demotion a warp: eng_div_cmd_on_open).
+  always @(posedge clk) if (c0) assume (!seen[cw]);               // a warp commanded once
+  // Its open demotion: set two cycles after the command (L+1), so within
+  // seen2; and the command at L+1 finds its warp not yet in seen2.
+  `CCV_ASSERT(h_div, (dut.div_tv_cp02h & ~seen2) == '0 && !(c0q && seen2[cwq]))
 `endif
 
 `ifdef FV_READ
@@ -432,7 +463,7 @@ module fv_eng #(
   // The shadow's pipe: valids, the bank, the word at s+2 (X3) and at s+3
   // to s+4 (X4), and the one-stage reference decode of X4.
   logic rv1 = 1'b0, rv2 = 1'b0, rv3 = 1'b0, rv4 = 1'b0;
-  logic rb1 = 1'b0, rb2 = 1'b0;
+  logic rb1 = 1'b0, rb2 = 1'b0, rb3 = 1'b0, rb4 = 1'b0;
   logic [NSL*SW-1:0] x3 = '0, x4 = '0;
   logic [NSL*R-1:0]  xsyn;
   logic [NSL*K-1:0]  xq;
@@ -456,21 +487,30 @@ module fv_eng #(
   end
   logic sue;                    // the shadow's ue at s+4: every read in flight dropped (F4)
   assign sue = rv4 & (|xpde);
-  logic [NSL-1:0] xece = '0, xeue = '0;   // the ECC events, a cycle after s+4
+  // The ECC events, a cycle after s+4 (ccv_common_err's payload): each
+  // instance's flag, and per slice the ue and the syndrome.
+  logic [NI-1:0]    xev = '0;
+  logic [NSL-1:0]   xeu = '0;
+  logic [NSL*R-1:0] xes = '0;
   always_ff @(posedge clk) begin
     if (!up) begin
       rv1 <= 1'b0; rv2 <= 1'b0; rv3 <= 1'b0; rv4 <= 1'b0;
-      xece <= '0;  xeue <= '0;
+      xev <= '0;
     end else begin
       rv1 <= prd & !sue;
       rv2 <= rv1 & !sue;
       rv3 <= rv2 & !sue;
       rv4 <= rv3 & !sue;
-      xece <= rv4 ? xsec : '0;
-      xeue <= rv4 ? xded : '0;
+      xev <= {(rv4 & rb4) ? (xsec | xded) : '0, (rv4 & !rb4) ? (xsec | xded) : '0};
     end
     rb1 <= rpb[1];
     rb2 <= rb1;
+    rb3 <= rb2;
+    rb4 <= rb3;
+    if (rv4) begin
+      xeu <= xded;
+      xes <= xsyn;
+    end
     if (rv2) x3 <= rb2 ? srd[NSL*SW +: NSL*SW] : srd[0 +: NSL*SW];
     if (rv3) x4 <= x3;
   end
@@ -478,7 +518,8 @@ module fv_eng #(
   `CCV_ASSERT(pipe_dec, dut.v1_cp02h == rv1 && dut.v2_cp02h == rv2 && dut.v3_cp02h == rv3 && dut.v4_cp02h == rv4)
   `CCV_ASSERT(fix_dec, !rv4 || (dut.q4_cp02h == xq && dut.sec_cp02h == xsec && dut.ded_cp02h == xded))
   `CCV_ASSERT(ue_dec, !rv4 || dut.ue_now_cp02h == (|xpde))
-  `CCV_ASSERT(ecc_dec, ece == xece && eue == xeue)
+  `CCV_ASSERT(ecc_lead, ecl == {rv4 & rb4, rv4 & !rb4})
+  `CCV_ASSERT(ecc_dec, ecv == xev && (xev == '0 || (ecu == xeu && ecs == xes)))
   // The code's side of the stop, that a double error (xpde) is one the fix
   // calls ded, is a fact of the code alone: test/pca/fv_ded.sv proves it for
   // every word, combinationally, where here it would cost the induction an
@@ -489,12 +530,12 @@ module fv_eng #(
                             dut.hbqo_cp02h == dut.hbq_cp02h &&
                             // the read port's copies (3b-2: rdxo, its own enable term)
                             dut.qvo_cp02h == dut.qv_cp02h[0] && dut.ueso_cp02h == dut.ue_stop_cp02h &&
-                            dut.b1oko_cp02h == dut.b1ok_cp02h && dut.rzo_cp02h == dut.rz_cp02h &&
-                            dut.fpo_cp02h == dut.fp_cp02h && dut.fvqo_cp02h == dut.fvq_cp02h &&
-                            dut.fnzo_cp02h == dut.fnz_cp02h)
+                            dut.b1oko_cp02h == dut.b1ok_cp02h &&
+                            dut.rzf_cp02h == (!dut.rz_cp02h || (!dut.fp_cp02h && !dut.fvq_cp02h && dut.fnz_cp02h)))
   // No kill (kv held low): its lead, capture and the read's bubble idle.
   `CCV_ASSERT(h_nokill_dec, !dut.kl_cp01h && !dut.kmv_cp02h && !dut.kbb_cp02h && !dut.kbbo_cp02h)
-  `CCV_ASSERT(h_bank_dec, (!rv1 || dut.t1b_cp02h == rb1) && (!rv2 || dut.t2b_cp02h == rb2))
+  `CCV_ASSERT(h_bank_dec, (!rv1 || dut.t1b_cp02h == rb1) && (!rv2 || dut.t2b_cp02h == rb2) &&
+                         (!rv3 || dut.t3b_cp02h == rb3) && dut.el_cp02h == {rv4 & rb4, rv4 & !rb4})
   `CCV_ASSERT(h_word_dec, (!rv3 || dut.w3_cp02h == x3) && (!rv4 || dut.w4_cp02h == x4))
   `CCV_ASSERT(h_syn_dec, !rv4 || (dut.syn_cp02h == xsyn && dut.pde_cp02h == (|xpde)))
 `ifdef FV_REACH

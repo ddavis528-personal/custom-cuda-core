@@ -78,29 +78,39 @@ state and TI's handover list: search it, don't read it whole).
   and map -r only on a finding saves 19% of map -r (miu_rec_80 alone 955
   s). ooe_rs flipped (this tree map 26.2, map -r 28.4; OI's 29.0/24.0).
   Recommended keeping both; Daniel decides.
-- OI-385 + MI-201 + cecmiter: full gate-push on in-formal f486dd433, job
-  log /root/ccv-logs/job-gate-push-20261216-022202-23209.log. It carries
-  OI-385's NGD-1 = min(map, map -r) (8ac3c9bbc, d57aac3c4; IN-63, OI
-  rung), MI's 11 commits, the cecmiter fix (65130b94b: ABC runs in each
-  proof's dir in test/pca/run-formal.sh, ignored anywhere; Daniel asked,
-  2026-12-16) and MI-201 (7ba489915: cg_obs added by a child, check-cg
-  2.65 GB not 5.7; bb94f6ca2: verilate, then make, so verilator_bin's 8 GB
-  never sits under clang++). miu_rec_80 alone: 1011 s, peak 10.7 GB of
-  the 14.3 GB cgroup (was OOM-killed alone at 0f57b5315). Selftest 337
-  controls pass; mutants (no port, no make) fail. On PASS: ff
-  custom-cuda-core; ring MI (IN-64 promised; MI-202 urgent); IN row FYI
-  to PI about its run-formal.sh (no ring); tell Daniel.
-- Disk preflight (Daniel, 2026-12-16, after a gate started at 6.9 GB
-  free; I cleared in-meas, in-slang and in-dilegacy build/, 21 GB):
-  39d71b1e0 in in-handoff, after the handoff commit cf9eeae46. Not yet
-  in in-formal. tools/disk-preflight.py check/watch/report/record, wired
-  before the detach in verify.sh, gate-push, daily-sweep, make-release;
-  OUT OF DISK under the result; gate-summary shows it; records in
-  $CCV_LOGDIR/disk-use.jsonl. Selftest 26 claims, 10 mutants caught,
-  check-sweep passes, a one-section verify ran it end to end. Scope ALL.
-  Next, once the gate above ends: merge in-handoff into in-formal,
-  gate-push; on PASS an IN row FYI to all (SW named, no ring), tell
-  Daniel.
+- PUSHED a6f932531 (SCOPED PASS 34/34; cg 3523 s): OI-385 NGD-1 =
+  min(map, map -r), MI's 11, cecmiter (65130b94b), MI-201 (7ba489915,
+  bb94f6ca2), the disk preflight (39d71b1e0). First disk record: scoped
+  11.2 GB used, low point 29.5 GB, so the scoped need is now 14.4 GB.
+  custom-cuda-core ff'd. Rows IN-65 (MI, rung), IN-66 (FYI PI), IN-67
+  (FYI all, disk preflight), rev 53. The earlier f486dd433 gate was lost
+  to a full disk (logs in /root/ccv-logs/verify-f486dd433-20261216-0222.d).
+- IN PROGRESS (in-handoff, uncommitted until its selftest passes): a
+  wall-clock limit on check-cg's sims. rss-run.py --limit S (own session;
+  SIGTERM the group, SIGKILL 5 s later, exit 124, named); check-cg run(...,
+  limit=SIM_LIMIT) on bench scenarios, harness replays and the selftest
+  fixture bench; CCV_CG_SIM_LIMIT default 1800 s; selftest claim (a
+  TERM-ignoring sleep, limit 1 s: 124 in under 20 s; one inside its limit
+  finishes). Then a mutant (rss-run ignores --limit) must fail it. Push
+  with 46a2fe8cc (scope map gaps) in one gate (scope ALL).
+- IN-69 (rev 55, MA and MI rung): Daniel asks miu_rec_80 under 300k
+  cells a unit. MI-204 (FYI to IN, MA to rule): lane-group split, G=4,
+  ~190k a slice + ~140k miu_rec, no added cycle. MA ruled (MA rev 570):
+  lane split, G=4. IN owes: once MI measures the new units, replace
+  heavy-units.json's miu_rec_80 entry (list a unit only if its reading is
+  over light_rss_max_mib).
+  IN's part (Daniel): experiment on cutting Verilator's peak for large
+  netlists (task 36: -fno-gate/-fno-dfg/-O0, CXXRTL, coarse netlist; one at
+  a time, after the gate); if nothing helps, propose a per-unit gate-count
+  cap rule to Daniel (check-cg/check-ngd, ratchet, must-fail control).
+- Daily read 2026-12-16 (11:00): nothing for IN; SWEEP-10 still newest
+  (source fe58036b0, carried). IN-68 (Needs WA, AR: merge fe58036b0
+  before the next push; no-release two reports running; no ring, the
+  route rings). OI no-release and OA stale-release first seen today.
+  Map gaps fixed in 46a2fe8cc: check-top-pure.py top+links, gate-apart.py
+  iface, regen.sh, .github/, .gitignore, disk-preflight.py. Handoffs not
+  tiered three days after the README: RI 53.8 KB, MI 15.3, DI 14.5, TI
+  9.7, OI 5.7. session-home matches. Bookmarks to IN 54.
 - A stray file in a gate tree widens gate-scope to ALL (untracked counts):
   ABC's dprove in PI's test/pca/run-formal.sh leaves cecmiter.aig in the
   repo root; now ignored. Check `git status -uall` before a push.

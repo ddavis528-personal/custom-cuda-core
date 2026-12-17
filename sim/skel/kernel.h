@@ -394,6 +394,9 @@ struct Kernel {
       "bar_park", "bar_diverged", "bar_unpark", "bar_syu_wait",
       // Decode-queue credits at FET (TI-46 (b)).
       "credit_wait", "credit_borrow", "held_ahead_wait",
+      // An instruction of more than one decode slot, its count from ops.json's
+      // slots and held to the crack (TI-836).
+      "fet_slots_multi",
       // O-83's private run through MIU (option W; DA tab rev 95).
       "priv_form", "priv_fault",
       // O-72's atomics (IS-21; AR-21): the decode pair, the three steps,
