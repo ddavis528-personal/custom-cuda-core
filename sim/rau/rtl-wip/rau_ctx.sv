@@ -2862,7 +2862,23 @@ module rau_ctx #(
   assign clive_ca02h = clive_q_ca02h;
   assign sfv_ca02h   = sfvo_q_ca02h;
   assign sfs_ca02h   = essfo_q_ca02h;   // read only with sfv
-  assign rf_ca02h    = (eaov_s_ca02h & (eaop_s_ca02h == 2'd0)) | (|hke_ca02h);   // D:now
+  logic rf_x_ca02h;   // rf's own expression, which rfo_q copies
+  assign rf_x_ca02h  = (eaov_s_ca02h & (eaop_s_ca02h == 2'd0)) | (|hke_ca02h);
+  logic [NW-1:0] rfhac_n_ca02h, rfhpk_n_ca02h, rfkm_n_ca02h, rflv_n_ca02h;   // next values
+  assign rfhac_n_ca02h = (hac_en_ca02h ? actx1_ca02h : hac_q_ca02h) & ~{NW{dmd_ca02h}};
+`ifdef CCV_MUT_RF_COPY   // run-rtl.sh's mutant: a free alone, less the next pick
+  assign rfhpk_n_ca02h = '0;
+`else
+  assign rfhpk_n_ca02h = hpk_en_ca02h ? pick_ca02h : hpk_q_ca02h;
+`endif
+  assign rfkm_n_ca02h  = km_en_ca02h ? kmask_c_ca01h : km_q_ca02h;
+  assign rflv_n_ca02h  = (dvr_en_ca02h & live_ca02h) | (~dvr_en_ca02h & live_dv_ca02h);
+  (* keep *) logic rfo_q_ca02h;   // rf's copy (NGD-7)
+  always_ff @(posedge rau_core_clk) begin
+    rfo_q_ca02h <= !rst_r02h & (((afr_ca02h | act_ca02h | hpkd_ca02h) & !(|rfhac_n_ca02h) & !(|rfhpk_n_ca02h)) |
+                                (kendl_ca01h & (|(rfkm_n_ca02h & rflv_n_ca02h))));
+  end
+  assign rf_ca02h    = rfo_q_ca02h;   // D:now
   // rau_dcu_clr (PF-63/64): one beat in the free's send cycle, from flops:
   // the ooe_alloc free's context going FREE (hfrf: not a PARKING warp's
   // free), a kill end's (hke: its mask's live contexts), all ones at a
@@ -3059,6 +3075,7 @@ module rau_ctx #(
   end
   `CCV_ASSERT(clive_copy, rst_r02h || clive_q_ca02h == live_dv_ca02h)
   `CCV_ASSERT(fsel_copy, rst_r02h || fselo_q_ca02h == fsel_q_ca02h)
+  `CCV_ASSERT(rf_copy, rst_r02h || rfo_q_ca02h == rf_x_ca02h)
   `CCV_ASSERT(sfv_copy, rst_r02h || sfvo_q_ca02h == (esyv_q_ca02h & (esyo_q_ca02h == 2'd0)))
   `CCV_ASSERT(sfs_copy, rst_r02h || !sfvo_q_ca02h || (esk_q_ca02h == 4'b0100 && essfo_q_ca02h == esys_q_ca02h))
 `endif

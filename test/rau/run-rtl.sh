@@ -147,6 +147,7 @@ mutant rau_ctx CCV_MUT_CWIC_INDEX
 mutant rau_ctx CCV_MUT_WAKE_NOLEAD   # re:PI-24: a restore-allocate before the trio's wake is CCV_WAKE_LAT - 1 old
 mutant_assert rau_ctx CCV_MUT_PCA_LATE pca_mig_order   # re:PI-14 (2): pca_mig 3 cycles after rcu_mig
 mutant_assert rau_ctx CCV_MUT_NO_RESERVE rsv_rows      # re:WI-65 (4): a demotion reserves its place
+mutant_assert rau_ctx CCV_MUT_RF_COPY rf_copy           # re:WI-81 (a): rf's kept copy from its sources' next values
 mutant_assert rau_ctx CCV_MUT_FB_EXIT_FOREVER fb_live   # re:WI-65 (14) (2): a fallback never waits on its victim for good
 mutant_assert rau_ctx CCV_MUT_BATCH_REBUILD head_stable   # re:WI-65 (16): a new batch every cycle moves a waiting head
 mutant_assert rau_ctx CCV_MUT_AC_ON_FREE ifp_cap   # re:WI-67 (2): the activate set meets a free in flight; the pruned decode is caught
