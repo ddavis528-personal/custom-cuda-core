@@ -6,7 +6,7 @@ row of 2026-12-17). This file is SI's first read and its standing reference
 for who owns what. It points at the spec rather than restating it. Where the
 two disagree, the spec wins: raise the disagreement as a row.
 
-**Status.** The SYU tab of the per-block specs is at model depth, rev 95,
+**Status.** The SYU tab of the per-block specs is at model depth, rev 96,
 pinned as [`design-snapshots/syu-spec.md`](design-snapshots/syu-spec.md).
 It folds:
 
@@ -216,7 +216,7 @@ become SVA once the RTL exists.
 | `makeSyu`, `CCV_SYU_IMPL`, blocks.list, the home sim/syu | TI | TI-859, SA-24 | build against the stub's ports |
 | `bar_kind` 6 and 7 with `init_count`, the ops.json rows, BAR_INIT | TI, TI-802 part B; first OI's decode of serial codes 8 (MONITOR) and 9 (BAR_INIT), a 4-bit serial with its top bit at `sched_attr` bit 21 | SA-4, SA-10; TI-862 (9) | M0 on kinds 0 to 5 |
 | `barriers_end` from ccv-sim's `-bar-epochs` | CP's next release, then TI's gen-oracle | CP-108 (3), TI-859 | check SYU's own assertions only |
-| The seven directed kernels of S12: `syu_barcount1`, `syu_initover`, `syu_barphase`, `syu_neverarrived`, `syu_partexit`, `syu_demote`, `syu_kill` | TI, in its SYU batch, with CP's hand .s for (1), (2) and (5) (TI-862 (3)) and CP's barphase, barwait-unarrived, m0bar16 and m0bar1024 added (TI-862 (10)) | SA-23, CP-108 (5), TI-861 (8) | the released compiled kernels (cta-reduce-128, transpose-128, sgemm-128, m0bar16, m0bar1024, spinwarp) and CP's barphase and barwait-unarrived |
+| The seven directed kernels of S12: `syu_barcount1`, `syu_initover`, `syu_barphase`, `syu_neverarrived`, `syu_partexit`, `syu_demote`, `syu_kill` | TI, in its SYU batch, with CP's hand .s for (1), (2) and (5), released in compiler 40b24d4 (CP-113; TI-862 (3)) and CP's barphase, barwait-unarrived, m0bar16 and m0bar1024 added (TI-862 (10)) | SA-23, CP-108 (5), TI-861 (8) | the released compiled kernels (cta-reduce-128, transpose-128, sgemm-128, m0bar16, m0bar1024, spinwarp) and CP's barphase and barwait-unarrived |
 | The split-phase kernel | CP | re:SA-1 | — |
 | The SYU gate paths | IN | IN-81 | — |
 | Kinds 4 to 7 sent by the OOE model | OA, OI | SA-16 | the stub OOE's reports |
