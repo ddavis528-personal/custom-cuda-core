@@ -115,6 +115,12 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   spec updated (Partitioning rev 67: letter U, ccv_sfu, 32/k inst, 15
   types; Ports rev 36), AR 552 (.902586, rev 562, no notice). Ask Daniel
   SFU impl owner with LI.
+- FA round 5 (FA-23, FA rev 45): AR 553 (.903349, rev 563, FA notified):
+  (1) kill checkpoints-until-notice stands, F9 free withdrawn; (2) OA's;
+  (3) DEC's only credit state = ccv_dec_ooe_uop link counter, but it runs
+  short routinely (4x7=28 > P_DECQ 15), so D2 hold is functional, M0 bins;
+  (4) TI's. TI-846 (TI rev 835) closed AR 531 (FYI). NEXT: when FA's
+  fet-impl.md/dec-impl.md land, put FI/EI start to Daniel.
 - IS (rev 231, IS-30): O-44 requires exact dp sums, one RN; ccv-sim's
   dp2.bf16 window is non-conformant, CP fixes it. AR 551 (.901409, rev
   561) reverses AR 548 Q2: LANE follows O-44, RA re-prices an exact dp2.
