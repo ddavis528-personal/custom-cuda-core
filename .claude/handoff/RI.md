@@ -26,6 +26,8 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
 - (update when a gate is running: job log and background wait id)
 
 ## Open work, most urgent first
+- Done: re:RA-221 (LANE timing) answered RI-108 (RI rev 160), RA notified: capture A+3; result valid A+5, payload A+6; LW A+6/A+7, SW A+11/A+12.
+- Waiting: TI's eca85782f (occmo3 pin lnorm1, TI-835) is only on gate-scratch/TI-main; check-in trig_01Nukw23GkALQXVpxcaeHjdK, else TI's notice.
 - OI-395/OI-398 (re:OI-398 + RI-107, RI rev 159; TI and OI notified): stream_at300 at 1391 was the model's demote
   pick (by age; rcu_mig/spec take the lowest map entry). Fixed in the model: eb0359971 (entry slots, ghosts for
   kill/late drops, pick-oldest control on stream_at300_po + stream_at140) and 08d244127 (restore pick stays by age:
@@ -47,7 +49,7 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
 - Done: re:TI-810 (rcu_dec_pkg for ops 147..153, 31abfd07e on gate-scratch/RI-partb), RI rev 149; release merge pushed ea922b759 (SCOPED PASS).
 
 ## Register
-Bookmarks (12-15): Conventions 24, AR 513, OA 663, IS 217, TI 828, OI 593, CP 169, DA 144, RA 214, RI 159, MA 550, MI 221, DI 277, WA 188, WI 126 (a6f35a42-72ad), PI 65 (a7a89d54-1290), SW 26 (8e904ad0-1626), IN 37 (a6dde2ca-33a6; session_01QPk2jw3NtEVZmPabxMgFrF). Newest merged: SWEEP-8 (source 86671343e on ccr-b38c7f66-le34d0).
+Bookmarks (12-15): Conventions 24, AR 513, OA 663, IS 217, TI 828, OI 593, CP 169, DA 144, RA 218, RI 160, MA 550, MI 221, DI 277, WA 188, WI 126 (a6f35a42-72ad), PI 65 (a7a89d54-1290), SW 26 (8e904ad0-1626), IN 37 (a6dde2ca-33a6; session_01QPk2jw3NtEVZmPabxMgFrF). Newest merged: SWEEP-8 (source 86671343e on ccr-b38c7f66-le34d0).
 
 ## Index
 - RI/rules.md: working rules beyond CLAUDE.md, rulings, DA's zero-cycle bar, dates, who to ask. Read before a split gate, a waiver, or a zero-cycle end.
