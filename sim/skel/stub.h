@@ -218,6 +218,7 @@ enum : unsigned { kCohRead = 0, kCohWrite = 1, kCohAcquireData = 2, kCohAcquireP
 enum : unsigned { kStatusComplete = 0, kStatusFault = 1, kStatusReplay = 2 };   // miu_ooe_cmpl.status
 enum : unsigned { kMemLoad = 0, kMemStore = 1, kMemPredLoad = 4, kMemPredStore = 5,   // ooe_miu_memop.mem_op
                   kMemAtomicRead = 2, kMemAtomicWrite = 3, // OOE's (AR-21, V-72)
+                  kMemMonitor = 6,         // monitor (PF-64, TI-802): arm on ccv_miu_dcu_req
                   kMemFence = 0xE, kMemBulkDiscard = 0xF };
 enum : unsigned { kAllocFree = 0, kAllocLaunch = 1,      // rau_ooe_alloc.alloc_op
                   kAllocRestoreAlloc = 2, kAllocRestoreActivate = 3 };
@@ -244,8 +245,14 @@ enum : unsigned { kSizeLine = 7 };                      // size: 2^7 bytes
 // kNop: a hint with no architectural effect (C_RECONV, reconv.hint; RA-16
 // (f), OA's rev 393), serial 5: OOE completes it at rename, and it runs
 // nowhere.
+// kTimedWait, kMonWait: nanowait rs and mwait rs (O-97; OI-386, TI-815),
+// serial 6 and 7. RCU executes them, writing nothing, and returns the
+// lowest executing lane's rs in aux, as a ret's, and issue mask AND guard in
+// branch_mask, as a barrier's (OI-387); OOE reports them at retire
+// as ccv_ooe_syu_bar kind 4 (wait_count) and 5 (mwait_bound).
 enum UopClass : uint8_t { kAlu, kLoad, kStore, kBranch, kExit, kPredLogic, kImm,
-                          kFence, kBarArrive, kBarWait, kAtomic, kNop };
+                          kFence, kBarArrive, kBarWait, kAtomic, kNop,
+                          kTimedWait, kMonWait };
 struct OpInfo {
   const char *name;
   UopClass cls;
@@ -317,7 +324,9 @@ struct OpInfo {
 // whole: selector 1 is warp-uniform, but splitting one opcode across two
 // blocks to save an operand trip on a prologue instruction is a bad trade.
 // Memory ops go to MIU.
-inline bool inRcu(UopClass c) { return c == kPredLogic || c == kBranch || c == kImm; }
+inline bool inRcu(UopClass c) {
+  return c == kPredLogic || c == kBranch || c == kImm || c == kTimedWait || c == kMonWait;
+}
 inline bool execRcu(const OpInfo *op) { return inRcu(op->cls) || op->cross; }
 
 // sched_attr on ccv_dec_ooe_uop (A-66): what OOE schedules on, decoded by DEC
@@ -329,8 +338,10 @@ enum : unsigned { kMemKLoad = 0, kMemKStore = 1, kMemKAtomic = 2, kMemKFence = 3
 enum : unsigned { kLatRcu = 0, kLatLane = 1, kLatL1 = 2, kLatCompletion = 3,
                   kLatSfu = 4, kLatCollective = 5 };
 // serial 5, no-op: complete at rename (C_RECONV; RA-16 (f), OA's rev 393).
+// serial 6 timed wait (nanowait), 7 monitored wait (mwait): no rename hold,
+// reported at retire (OI-386, TI-815).
 enum : unsigned { kSerNone = 0, kSerChwidth = 1, kSerBarrier = 2, kSerExit = 3, kSerArrive = 4,
-                  kSerNop = 5 };
+                  kSerNop = 5, kSerTimedWait = 6, kSerMonWait = 7 };
 // Above bypass_group (CCV_P_W_SCHED_ATTR 21): the CAS pair's first and second
 // slots (17, 18; TI-39, OA's rev 189), ret (19: OOE takes its target from
 // ccv_rcu_ooe_done.aux and sets stay; AR-24 (b)), and commit_width
@@ -384,6 +395,7 @@ inline uint32_t schedAttrOf(const OpInfo *op) {
   const bool ctl = op->cls == kExit || (isBarrier(op) && !rel);
   const unsigned ser = op->cls == kExit ? kSerExit : op->cls == kBarWait ? kSerBarrier
                      : op->cls == kBarArrive ? kSerArrive : op->cls == kNop ? kSerNop
+                     : op->cls == kTimedWait ? kSerTimedWait : op->cls == kMonWait ? kSerMonWait
                      : op->chw ? kSerChwidth : kSerNone;
   // A cross-lane op (shfl) is RCU's but warp-collective: lat_class 5 at
   // CCV_LAT_COLLECTIVE (Daniel's responses OA-4; AR's rev 259, TI's rev
@@ -439,6 +451,12 @@ inline unsigned attrSerial(uint32_t a) { return (a >> 3) & 7u; }
 /// A per-lane input: a GPR source, or the lane's own index.
 inline bool perLaneInput(const OpInfo *op, const Record &r) {
   return !r.gprUses().empty() || op->srd_sel >= 0 || op->chw;
+}
+/// A timed or monitored wait reads one lane's rs, the lowest lane of issue
+/// AND guard (TI-815, OI-387): a scalar RCU picks out, not per-lane work, so
+/// it is the one RCU class Q-32's per-lane-input check lets read a GPR.
+inline bool oneLaneSrc(const OpInfo *op) {
+  return op->cls == kTimedWait || op->cls == kMonWait;
 }
 // The table itself is generated from params/ops.json (RI-21 (4)): a row
 // per opcode, its opcode the row's position + 1, appended only.

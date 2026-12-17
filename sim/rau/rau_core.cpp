@@ -197,6 +197,7 @@ void Core::freeContext(unsigned w) {
   }
   if (h_.note) h_.note("free", w);
   c = Context{};
+  freed_now_ |= 1u << w;
   resourceFree();
 }
 
@@ -233,6 +234,12 @@ Out Core::cycle(const In &in) {
   if (pf58_at_ != ~0ull && !zero_fifo_.empty() && k_.brk != "pf58-count-zero") ++pf58_excl_;
   demoted_now_ = -1;
   ended_now_ = false;
+  freed_now_ = 0;
+  mc_freed_ = false;
+  live_at_start_ = 0;
+  for (unsigned w = 0; w != kCtx; ++w)
+    if (ctx_[w].st != W::Free) live_at_start_ |= 1u << w;
+  mc_end_obs_ = false;
   kend_now_ = kend_pend_;   // kend: the cycle after the kill closed
   kend_pend_ = false;
   kedge_prev_ = kedge_now_;   // a kill started or ended at the cycle before's end
@@ -245,7 +252,9 @@ Out Core::cycle(const In &in) {
     trigq_.pop_front();
     ++stat_["lat_trig_delayed"];
   }
+  wakeStep();
   decide(in, o);
+  wakeCheck(o);
   checkPcaGuarantees(o);
   // kend's cycle counts as a kill for rau_ctx (WA, re:WI-61 Q3(b)): no send
   // names a context its frees take at this cycle's end. kend-unmasked must
@@ -300,12 +309,23 @@ Out Core::cycle(const In &in) {
   if (in.status) takeStatus(*in.status);
   if (in.mig_done) takeMigDone(*in.mig_done);
   if (in.syu_ready) takeReady(*in.syu_ready, true);
+  // PF-63/64: CRU's deadline and DCU's monitor, ORed with SYU's ready inside
+  // RAU (RAU tab rev 182). wake-or-drop: CRU's wake not ORed in.
+  if (in.twake && k_.brk != "wake-or-drop") takeWake(*in.twake, true);
+  if (in.mwake) takeWake(*in.mwake, false);
   if (in.miu_ready) takeReady(*in.miu_ready, false);
   if (in.zero_done) takeZeroDone(*in.zero_done);
   selfZero();
   takeDrain(in.drain_level);
   takeAcks(in);
-  if (kend_now_) endKillFree();
+  if (kend_now_) {
+    mc_end_obs_ = kend_mc_;
+    const uint32_t f0 = freed_now_;
+    endKillFree();
+    // dcu-clr-skip-kill: a kill's end sends no clear for the contexts it
+    // freed (re:WI-125 (2)); the rau_dcu_clr observer must catch it.
+    if (k_.brk == "dcu-clr-skip-kill") freed_now_ = f0;
+  }
   if (fault_now_ >= 0) {
     if (!pend_mc_) {
       latchFault(unsigned(fault_now_));
@@ -362,6 +382,30 @@ Out Core::cycle(const In &in) {
     head_prev_ = head;
     pushed_ = -1;
   }
+  // ccv_rau_dcu_clr: one beat the cycle after the contexts went FREE, from
+  // the record of that change (RAU tab, Clearing the monitor).
+  o.dcu_clr = mc_freed_ ? ~0u : freed_now_;
+  // dcu-clr-late: the beat a cycle late (re:WI-125 (2)).
+  if (k_.brk == "dcu-clr-late") o.dcu_clr = freed_prev_;
+  freed_prev_ = mc_freed_ ? ~0u : freed_now_;
+  {
+    // re:WI-125 (2), the observer: rau_dcu_clr names exactly the contexts
+    // that went FREE this cycle (not FREE at its start, FREE at its end), by
+    // any path, and all ones at a machine check's end; read from the context
+    // states, not from the record that drives the port. The beat is in the
+    // cycle the free takes effect at the end of (the ooe_alloc free's send,
+    // H1; kend's cycle), the model's reading of "the cycle after they become
+    // FREE" until WA rules (re:WI-125).
+    uint32_t went = 0;
+    for (unsigned w = 0; w != kCtx; ++w)
+      if (((live_at_start_ >> w) & 1u) && ctx_[w].st == W::Free) went |= 1u << w;
+    const uint32_t want = mc_end_obs_ ? ~0u : went;
+    if (o.dcu_clr != want) fail("rau_dcu_clr %08x, want %08x (contexts gone FREE this cycle)", o.dcu_clr, want);
+  }
+  if (o.dcu_clr) {
+    h_.hit("dcu_clr_sent");
+    stat_["dcu_clr_contexts"] += pop(o.dcu_clr);
+  }
   checkInvariants(in);
   ++now_;
   return o;
@@ -398,6 +442,41 @@ void Core::decide(const In &in, Out &o) {
   decideMig(in, o);
   decideGridEvt(in, o);
   decideZero(in, o);
+}
+
+/// The trio's wake (re:PI-24; RAU tab rev 184): one level from registered
+/// state, high while a PARKED context holds what a restore-allocate needs
+/// (its latched ready, or under CCV_RAU_READY=0 a provisional restore's) and
+/// through the direction-1 send it leads. It may lapse: a kill or P takes
+/// the warp first, and the level drops the cycle after with no command.
+void Core::wakeStep() {
+  bool pend = dir1_next_.has_value();
+  if (restoreOn())
+    for (unsigned w = 0; w != kCtx && !pend; ++w) {
+      const Context &c = ctx_[w];
+      pend = c.st == W::Parked && (isReady(w) || (k_.provisional && c.ready_syu && ready_owed_[w] == 0));
+    }
+  if (pend && wake_) {
+    ++wake_age_;
+  } else if (pend) {
+    wake_age_ = 0;
+    wake_rise_ = now_;
+    wake_sent_ = false;
+  } else if (wake_) {
+    if (!wake_sent_) h_.hit("wake_lapsed");
+    wake_age_ = 0;
+  }
+  wake_ = pend;
+}
+
+/// Every direction-1 command trails its wake's rise by CCV_WAKE_LAT, the
+/// level still high (re:PI-24 (1)); CCV_RAU_MIG_WAKE_LEAD=0 must trip it.
+void Core::wakeCheck(const Out &o) {
+  if (!o.mig || o.mig->direction != 1) return;
+  if (!wake_ || now_ - wake_rise_ < ccv::kWakeLat)
+    fail("rau: warp %u's restore command %llu cycles after the trio's wake rose; CCV_WAKE_LAT is %u (re:PI-24)",
+         o.mig->warp, (unsigned long long)(wake_ ? now_ - wake_rise_ : 0), ccv::kWakeLat);
+  wake_sent_ = true;
 }
 
 // ---- the kill fabric's outputs ---------------------------------------------
@@ -493,12 +572,19 @@ bool Core::tryDemote(unsigned w, unsigned kind, const Status *s, const In &in, O
       return decline("decline_occmo3", "decline_occmo3");
     }
   }
+  // The WAIT trigger demotes only while the ready order is non-empty: with
+  // no warp wanting a slot the waiter stays resident (RAU tab rev 182).
+  // wait-no-competitor-demotes: demote it anyway.
+  if (kind == 4 && ready_.empty() && k_.brk != "wait-no-competitor-demotes")
+    return decline("wait_no_competitor", "decline_wait_no_competitor");
   // 5. The residency guard: on an MLC trigger, a restored warp needs P
   // retirements since its restore (WA-22 (a), (c)); the count is the
   // trigger's own (WA's E1). The barrier trigger and the fallback are exempt.
   // A provisionally restored warp waits for no P (Restore).
   if (s && c.restored && (!c.provisional || k_.brk == "guard-at-restore") && P_ > 0 && s->retired < P_) {
     if (kind == 0 && k_.brk != "no-P") return decline("decline_P", "decline_P");
+    // P applies to the WAIT trigger too (RAU tab rev 182); P-on-wait-off: not.
+    if (kind == 4 && k_.brk != "P-on-wait-off") return decline("wait_p_declined", "decline_P");
     if (kind == 1) {
       if (k_.brk == "P-on-barrier") return decline("decline_P", "decline_P");
       h_.hit("barrier_exempt_P");
@@ -527,13 +613,17 @@ bool Core::tryDemote(unsigned w, unsigned kind, const Status *s, const In &in, O
   y.cta_slot = k_.brk == "cta-shared" ? 0 : c.cta;
   o.syu = y;
   demoted_now_ = int(w);
-  post_.push_back([this, w] {
+  const bool woken = kind == 4 && s && s->woken;
+  if (kind == 4) h_.hit("wait_demoted");
+  post_.push_back([this, w, woken] {
     Context &x = ctx_[w];
     x.st = W::Demoting;
     // Both ready bits clear at the demote send, and a ready landing in this
     // cycle is cleared too (WA-21 (a); G1). latch-stale-ready keeps one.
     x.ready_miu = latched_stale_ & (1u << w) ? true : false;
-    x.ready_syu = false;
+    // A wake that landed with its WAIT trigger latches, so the warp
+    // restores once demoted (RAU tab rev 182).
+    x.ready_syu = woken;
     latched_stale_ &= ~(1u << w);
     if (k_.brk != "place-at-drained") ++place_reserved_;
     ++migs_;
@@ -567,7 +657,9 @@ bool Core::decideDemote(const In &in, Out &o) {
     h_.hit("trigger_stale");
     return false;
   }
-  const unsigned kind = s.mlc_miss_seen || k_.demote == "fallback" ? 0 : 1;
+  // 4: the WAIT trigger (PF-63/64; RAU tab rev 182), a stalled report with
+  // waiting set.
+  const unsigned kind = s.mlc_miss_seen || k_.demote == "fallback" ? 0 : s.waiting ? 4 : 1;
   return tryDemote(w, kind, &s, in, o);
 }
 
@@ -943,6 +1035,12 @@ void Core::decideSlot(const In &in, Out &o) {
         in.credits[kChPcaMig] < 1 + mig_used)
       return false;
     (void)w;
+    // re:PI-24: the trio's wake has led by CCV_WAKE_LAT - 1 cycles.
+    // wake-no-lead: the control of the lead check (wakeCheck).
+    if (wake_age_ < (k_.brk == "wake-no-lead" ? 0u : k_.mig_wake_lead)) {
+      h_.hit("wake_lead_wait");
+      return false;
+    }
     return true;
   };
   const unsigned fet_used = o.fet_launch ? 1u : 0u;
@@ -1874,6 +1972,33 @@ void Core::takeReady(unsigned w, bool syu) {
   if (c.st == W::Parked && isReady(w)) readyJoin(w);
 }
 
+/// PF-63/64 (RAU tab rev 182): a timed (CRU) or monitored (DCU) wake sets the
+/// warp's event ready, the bit SYU's ready sets, under SYU's rules: latched
+/// for a DEMOTING, PARKING or PARKED warp, or one whose WAIT trigger landed
+/// with it; dropped for any other state or under a kill; a set bit is kept.
+/// RAU never learns which source woke it.
+void Core::takeWake(unsigned w, bool timed) {
+  (void)timed;
+  if (dead_ || w >= kCtx) return;
+  Context &c = ctx_[w];
+  // Its WAIT trigger, registered this cycle or queued for the decision.
+  Status *t = trig_ && trig_->warp == w ? &*trig_ : nullptr;
+  if (!t && !trigq_.empty() && trigq_.back().second.warp == w) t = &trigq_.back().second;
+  if (!ctxInKill(w) && int(w) != demoted_now_ && c.st == W::Active && !c.free_pend && t && t->waiting) {
+    t->woken = true;
+    h_.hit("wake_with_trigger");
+    return;
+  }
+  const bool ok = c.st == W::Demoting || c.st == W::DemotingExited || c.st == W::Parking || c.st == W::Parked;
+  if (int(w) == demoted_now_ || ctxInKill(w) || !ok) {
+    h_.hit("wake_dropped");
+    return;
+  }
+  if (c.ready_syu) return;
+  c.ready_syu = true;
+  if (c.st == W::Parked && isReady(w)) readyJoin(w);
+}
+
 void Core::takeZeroDone(unsigned base) {
   if (zero_fifo_.empty()) {
     fail("zero_done at %u with no zero outstanding", base);
@@ -2171,6 +2296,7 @@ void Core::endKill() {
 /// counting its drain read from now (H2); then each grid the kill held ends.
 void Core::endKillFree() {
   const bool mc = kend_mc_;
+  if (mc) mc_freed_ = true;
   for (unsigned w = 0; w != kCtx; ++w) {
     if (!((kend_mask_ >> w) & 1u)) continue;
     Context &c = ctx_[w];
@@ -2207,6 +2333,7 @@ void Core::endKillFree() {
       readyLeave(w);
       if (unexited_) --unexited_;
       c = Context{};
+      freed_now_ |= 1u << w;
       continue;
     }
     freeContext(w);

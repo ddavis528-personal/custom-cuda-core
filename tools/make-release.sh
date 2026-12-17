@@ -48,6 +48,10 @@ for a in "$@"; do
     *) echo "usage: $0 [--branch=<name>] [--push] [--allow-unmerged=<b>,...] [--fetched=<file>]" >&2; exit 2 ;;
   esac
 done
+# Room for the run, before it detaches (tools/disk-preflight.py; Daniel,
+# 2026-12-16): refused at once, not hours in. verify.sh checks again, after
+# regen and the cache fetch.
+python3 tools/disk-preflight.py check --mode "full" || exit 1
 # A long run never runs under its caller (tools/detach.sh; DA, 2026-11-13):
 # it detaches and returns; tools/gate-wait.sh waits for it.
 . "$(dirname "$0")/detach.sh"; ccv_detach "$0" "$@"

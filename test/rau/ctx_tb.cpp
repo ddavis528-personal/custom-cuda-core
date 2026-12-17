@@ -36,13 +36,14 @@
 //   norank    a tier-1 release leaves the ranks above it
 //   fbkill    the fallback count runs during a kill
 //   ageorder  the free-slot pick takes the lowest context, not the oldest CTA
-//   nobu      CSR 0x24 (demote off, restore off) not read (WA re:WI-61 Q4)
+//   nobu      CSR BRINGUP (0x34) (demote off, restore off) not read (WA re:WI-61 Q4)
 // Exit 0 only with no mismatch and every coverage point hit (outside --cg).
 //===----------------------------------------------------------------------===//
 #include "Vrau_ctx.h"
 #include "Vrau_ctx___024root.h"
 #include "verilated.h"
 #include "verilated_vcd_c.h"
+#include "ccv_params.h"
 
 #include <algorithm>
 #include <array>
@@ -128,7 +129,7 @@ struct In {
   unsigned dt = 0, pt = 0, asid = 0;
   // rau_kill
   bool kv = false, kwait = false, kend = false, dead = false, kpf = false, cclr = false;
-  unsigned bu = 0;   // rau_kill's CSR 0x24: bit 0 demote off, bit 1 restore off
+  unsigned bu = 0;   // rau_kill's CSR BRINGUP (0x34): bit 0 demote off, bit 1 restore off
   unsigned kkind = 0, kph = 0, krk = 0, cclri = 0;
   uint32_t kmask = 0;
 };
@@ -180,6 +181,8 @@ struct Model {
   int fbw = -1;
   unsigned fbrw = 0, fbrt = 0;
   bool fnv = false, d1v = false, apq = false;
+  bool wk = false, wsent = false;   // the trio's wake level last cycle, and a dir-1 send since it rose (re:PI-24)
+  unsigned wage = 0;                // its age then
   bool admc = false, mcq = false;   // X2: adm_v captured; miu_cta went with it
   unsigned fnw = 0, fnt = 0, d1w = 0, d1t = 0, d1p = 0;
   std::array<unsigned, 6> dcq{};
@@ -486,8 +489,19 @@ struct Model {
     // possible one (a trigger or the fallback armed), as the RTL's infl
     const bool dpot = tgv || (kFallback && kDemote != 2 && fbw >= 0 && !fbf0);
     const unsigned minfl = mgn + (dpot ? 1 : 0);
-    const bool rok = kRestore && !(bu & 2u) && !dir0 && !cap(minfl) &&
+    // re:PI-24 (WA rev 174): the trio's wake, one level from the view: a
+    // PARKED context with both readies, or the direction-1 send's cycle; a
+    // restore-allocate waits until it is CCV_WAKE_LAT - 1 cycles old.
+    bool wpnd = d1v;
+    if (kRestore && !(bu & 2u))
+      for (unsigned w = 0; w < kNW; ++w) wpnd = wpnd || (V.c[w].st == PD && V.c[w].rm && V.c[w].rs);
+    const unsigned wage_n = wpnd && wk ? std::min(wage + 1, 3u) : 0u;
+    const bool wlead = wpnd && wage_n >= ccv::kWakeLat - 1;
+    if (wk && !wpnd && !wsent) hit("wake_lapsed");
+    const bool rok0 = kRestore && !(bu & 2u) && !dir0 && !cap(minfl) &&
                      (d1v ? cr2(kCrRm) && cr2(kCrFm) && cr2(kCrPm) : cr1(kCrRm) && cr1(kCrFm) && cr1(kCrPm));
+    const bool rok = rok0 && wlead;
+    if (rok0 && !wlead && cand.p >= 0) hit("wake_lead_wait");
     const bool lcr = fnv ? cr2(kCrFl) : cr1(kCrFl);
     // each kind's state now: V, less the last cycle's events
     auto sq = [&](unsigned w) { return V.c[w].st == Q && V.s[V.c[w].cta].cs && !ifl(w); };
@@ -827,6 +841,9 @@ struct Model {
     tgv = tgv_n;
     if (tgv_n) tgw = in.stw, tgl = in.mlc, tgr = in.ret, tgm = in.mo;
     fnv = fnv_n; d1v = d1v_n;
+    if (wpnd && !wk) wsent = false;
+    if (d1v_n) wsent = true;
+    wk = wpnd; wage = wage_n;
     if (d0w >= 0) ifm_n |= 1u << unsigned(d0w);
     lifm = ifm_n;
     ldmd = dmd;
@@ -948,7 +965,12 @@ struct Bench {
     auto &d = *dut;
     // the fallback's head (re:WI-65 (16)): the RTL's against the join order
     if (kFallback && kDemote != 2)
-      chk("fallback head", d.rootp->rau_ctx__DOT__fbwv_q_ca02h ? uint64_t(d.rootp->rau_ctx__DOT__fbw_q_ca02h) : ~uint64_t(0),
+      // the waiter is held one-hot (step 102): its bit's index, or a value no
+      // index has when more or fewer than one bit is set
+      chk("fallback head", d.rootp->rau_ctx__DOT__fbwv_q_ca02h ?
+            (__builtin_popcount(uint32_t(d.rootp->rau_ctx__DOT__fbwh_q_ca02h)) == 1 ?
+               uint64_t(__builtin_ctz(uint32_t(d.rootp->rau_ctx__DOT__fbwh_q_ca02h))) : uint64_t(0xdead))
+            : ~uint64_t(0),
           M.fbw >= 0 ? uint64_t(M.fbw) : ~uint64_t(0));
     // the channels: valid in t + 1, payload in t + 2
     chk("ooe_alloc valid", d.aov_ca02h, v1.ao);
@@ -1063,12 +1085,12 @@ struct Bench {
       std::fprintf(stderr, "c%llu dm3: tb lifm=%x fbw=%d fbf=%d fbc=%u dt=%u | rtl fbvc=%x t1k=%x hdm=%x hpk=%x hfr=%x hac=%x fbf=%u fbwv=%u fbge=%u\n", (unsigned long long)cyc,
         m.lifm, m.fbw, m.fbf, m.fbc, in.dt, unsigned(r->rau_ctx__DOT__fbvc_ca02h), unsigned(r->rau_ctx__DOT__t1k_q_ca02h),
         unsigned(r->rau_ctx__DOT__hdm_q_ca02h), unsigned(r->rau_ctx__DOT__hpk_q_ca02h), unsigned(r->rau_ctx__DOT__hfr_q_ca02h),
-        unsigned(r->rau_ctx__DOT__hac_q_ca02h), unsigned(r->rau_ctx__DOT__fbf_q_ca02h), unsigned(r->rau_ctx__DOT__fbwv_q_ca02h), unsigned(r->rau_ctx__DOT__fg0_q_ca02h)); std::fprintf(stderr, "c%llu dm4: fbc_q=%u fbw_q=%u\n", (unsigned long long)cyc, unsigned(r->rau_ctx__DOT__fbc_q_ca02h), unsigned(r->rau_ctx__DOT__fbw_q_ca02h)); { std::string os; for (unsigned w : m.ord) os += std::to_string(w) + "/" + std::to_string(int(m.c[w].st)) + " ";
+        unsigned(r->rau_ctx__DOT__hac_q_ca02h), unsigned(r->rau_ctx__DOT__fbf_q_ca02h), unsigned(r->rau_ctx__DOT__fbwv_q_ca02h), unsigned(r->rau_ctx__DOT__fg0_q_ca02h)); std::fprintf(stderr, "c%llu dm4: fbc_q=%u fbwh_q=%08x\n", (unsigned long long)cyc, unsigned(r->rau_ctx__DOT__fbc_q_ca02h), unsigned(r->rau_ctx__DOT__fbwh_q_ca02h)); { std::string os; for (unsigned w : m.ord) os += std::to_string(w) + "/" + std::to_string(int(m.c[w].st)) + " ";
       std::fprintf(stderr, "c%llu dm5: ord=%s | rtl rdy=%x\n", (unsigned long long)cyc, os.c_str(), unsigned(r->rau_ctx__DOT__rdy_q_ca02h)); }
     }
     if (std::getenv("CTX_TB_FBL") && !rst && dut->rootp->rau_ctx__DOT__fbl_q_ca02h > unsigned(std::atoi(std::getenv("CTX_TB_FBL")))) { auto *r = dut->rootp;
       std::fprintf(stderr, "c%llu fbl=%u fbw=%u fbvc=%x t1k=%x lifm=%x fbf=%u mfbw=%d mfbc=%u\n", (unsigned long long)cyc, unsigned(r->rau_ctx__DOT__fbl_q_ca02h),
-        unsigned(r->rau_ctx__DOT__fbw_q_ca02h), unsigned(r->rau_ctx__DOT__fbvc_ca02h), unsigned(r->rau_ctx__DOT__t1k_q_ca02h), m.lifm,
+        unsigned(r->rau_ctx__DOT__fbwh_q_ca02h), unsigned(r->rau_ctx__DOT__fbvc_ca02h), unsigned(r->rau_ctx__DOT__t1k_q_ca02h), m.lifm,
         unsigned(r->rau_ctx__DOT__fbf_q_ca02h), m.fbw, m.fbc); }
     if (!rst) st = m.step(in);
     static const char *tr = std::getenv("CTX_TB_TRACE");
@@ -1130,7 +1152,7 @@ struct World {
   unsigned load = 50, kills = 3;
   uint32_t kmask = 0;
   bool slow = false;     // OOE drains slowly: the migrations reach their cap
-  bool bu_seg = false;   // CSR 0x24 moves now and then (WA re:WI-61 Q4)
+  bool bu_seg = false;   // CSR BRINGUP (0x34) moves now and then (WA re:WI-61 Q4)
   uint32_t exited = 0;   // OOE sends nothing more for a warp after its exit
 
   void reset(std::array<Grid, kNG> &grids, bool cg) {
@@ -1274,7 +1296,7 @@ struct World {
 #endif
     takes(m, c, in);
     if (p(1)) in.cclr = true, in.cclri = pick(16);
-    // CSR 0x24: restore off for long stretches (the parked pile up and the
+    // CSR BRINGUP (0x34): restore off for long stretches (the parked pile up and the
     // places run short), then any value now and then
     if (bu_seg && pick(200) == 0) hold.bu = in.bu = p(50) ? 2u : pick(4);
     if (dead) return in;
@@ -1416,7 +1438,7 @@ int run(const std::string &scenario, const char *vcd) {
                         "dx_refused", "exit_demoting", "ready_stale", "kill_host", "kill_fault", "kill_mc",
                         "kill_end_D", "kill_end_PK", "kill_end_PD", "kill_end_R", "kill_retire",
                         "fb_reservation_taken", "bind_low_in_kill", "pick_both_classes", "bu_demote_off",
-                        "bu_restore_off", "cwic_after_exit"};
+                        "bu_restore_off", "cwic_after_exit", "wake_lead_wait", "wake_lapsed"};
   // the CONC = 0 build holds the cap and the core flow; the rest is the default's
   const char *need0[] = {"decline_cap", "decline_place", "launch", "demote_trigger", "demote_fallback", "restore_alloc",
                          "activate", "free_pk", "free_exit", "kill_host", "kill_fault"};

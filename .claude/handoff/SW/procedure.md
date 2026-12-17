@@ -62,9 +62,21 @@
    last step (docs/sweep-integrator.md step 4, register skill
    `ref/route.md`): `register-reader` with "route read" and the bookmarks,
    save its JSON lines, `python3 .claude/skills/register/notice.py route
-   --digest <file>` (dry run), send each notice it prints (send_message,
-   priority "later"), then the same command with `--write` (state in
-   `/home/user/sw-route.json`). Report who was rung and the `stuck:` rows.
+   --digest <file>` (dry run), then the ring check (below), send each
+   notice it prints (send_message, priority "later"), then the same
+   command, `--check` included, with `--write` (state in
+   `/home/user/sw-route.json`). Report who was rung for which rows, the
+   pairs the check dropped (`checked:`) and the `stuck:` rows.
+   **The ring check** (Daniel, 2026-12-15; IN-56, 7ad2bbf4b; route.md
+   step 3): hand the dry run's output to `register-reader` with "ring
+   check"; it returns a line per (agent, row) pair saying whether the
+   agent already answered or acted on the row, or the row asks nothing
+   of it. Save the lines as routeN-check.jsonl in the scratchpad and rerun
+   the dry run with `--check <that file>`: a pair is dropped only on clear
+   evidence; one the check cannot settle still rings. It applies once
+   7ad2bbf4b is in the HEAD the route runs from (the first sweep that
+   merges IN's branch; `notice.py route --help` shows `--check`); before
+   that, run the route without it.
 8. Pre-check right before launching (SWEEP-8's lesson): in a scratch
    worktree, merge the fetched tips the sweep will use, settle
    generated-only conflicts with ours as the sweep does, then
@@ -72,3 +84,9 @@
    ./tools/regen.sh`, `./tools/check-skel.sh`, `./tools/gen-oracle.sh`,
    `./tools/check-pca-stats.sh`. Re-fetch and compare the tips just before
    the launch; `git worktree remove --force` after.
+9. The route's digest is register-reader's lines as they come (SW-12
+   fixed in 81759a8ff, released in SWEEP-10: no replay, every line has
+   "by", id-less rows are '<TAB> rev N'; make a repeated id unique, e.g.
+   "MA rev 556b"). Until SW-13 lands, drop prefixes with no tab (RH,
+   roster "tab": null) from needs: they answer by message, not rows.
+   Digests are kept in the scratchpad as routeN.jsonl.
