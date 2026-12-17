@@ -14,6 +14,7 @@ module tb;
   // The CSR owner's host side, idle.
   logic [33:0] csr_rsp;
   logic csr_credit;
+  logic host_irq;
   logic exb_ext_out_valid;
   logic [1228:0] exb_ext_out_payload;
   logic exb_ext_out_credit = '0;
@@ -30,6 +31,7 @@ module tb;
     .csr_req('0),
     .csr_rsp(csr_rsp),
     .csr_credit(csr_credit),
+    .host_irq(host_irq),
     .exb_ext_out_valid(exb_ext_out_valid),
     .exb_ext_out_payload(exb_ext_out_payload),
     .exb_ext_out_credit(exb_ext_out_credit),
