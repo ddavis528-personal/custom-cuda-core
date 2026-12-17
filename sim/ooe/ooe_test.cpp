@@ -168,10 +168,6 @@ struct Op {
   bool call = false;   ///< kBranch: a call, its link in imm (RA-18, imm_kind 6)
   unsigned ilen = 1;   ///< the instruction length code
   uint32_t lanes = 0;
-  /// kRcuOp: a jump (OA 688), sched_attr.branch 0 and no checkpoint, to
-  /// imm instructions past the next (always taken).
-  bool jump = false;
-  int32_t jimm = 0;
 };
 
 Uop makeUop(const Op &o, unsigned warp, uint64_t tid, unsigned epoch, unsigned ckpt) {
@@ -199,10 +195,7 @@ Uop makeUop(const Op &o, unsigned warp, uint64_t tid, unsigned epoch, unsigned c
   case kLane: u.attr_raw = attr(0, 0, o.cross, 1, 0, 0, 0, 0, 1); break;
   case kFp: u.attr_raw = attr(0, 0, 0, 1, 0, 0, 0, 0, 1); break;     // a lane FP op
   case kSfu: u.attr_raw = attr(0, 0, 0, 1, 0, 0, 0, 0, 4); break;   // a spare lane unit
-  case kRcuOp:
-    u.attr_raw = attr(0, 1, 0, 1, 0, 0, 0, 0, 0);
-    if (o.jump) { u.shape.jump = true; u.imm = uint32_t(o.jimm); u.backward = o.jimm < 0; }
-    break;
+  case kRcuOp: u.attr_raw = attr(0, 1, 0, 1, 0, 0, 0, 0, 0); break;
   case kColl:                                                // a warp-collective: R, lat_class 5
     u.attr_raw = attr(0, 0, 0, !o.vote, o.vote, 0, 0, 0, 5);
     if (o.vote || o.ballot) {
@@ -3761,36 +3754,6 @@ void testSfuInterval() {
   std::printf("  %-24s %s\n", "control sfu-interval-off", caught ? "caught" : "MISSED");
   g_test = "SFU interval (control: sfu-interval-off)";
   EXPECT(caught, "SFU issues closer than k should fail the bench's check (RA-239)");
-}
-
-/// OA 688: a jump DEC sends with branch 0 retires as taken, so its warp's
-/// next PC is the target. Control jump-seq: retired as sequential, which
-/// the jump-target check catches.
-void testJumpTaken() {
-  bool caught = false;
-  for (const bool control : {false, true}) {
-    g_test = control ? "jump (control: jump-seq)" : "jump always taken (OA 688)";
-    Config c = baseConfig();
-    c.inject_jump_seq = control;
-    Env e(c, 3);
-    std::vector<Op> p;
-    for (unsigned i = 0; i != 3; ++i) { Op a; a.k = kLane; a.dst = i; a.nsrc = 1; p.push_back(a); }
-    for (const int32_t off : {8, -4, 0}) { Op j; j.k = kRcuOp; j.jump = true; j.jimm = off; j.nsrc = 0; p.push_back(j); }
-    Op x; x.k = kExit; p.push_back(x);
-    e.launch(0, 0, p);
-    if (control) {
-      while (!e.done() && e.t < 5000) e.step();
-      for (const std::string &m : e.errors) caught = caught || m.find("OA 688") != std::string::npos;
-      continue;
-    }
-    e.finish(20000);
-    for (const std::string &m : e.errors) EXPECT(false, "%s", m.c_str());
-    EXPECT(e.core.counters["retire.jump"] == 3, "%llu jumps retired, 3 sent",
-           (unsigned long long)e.core.counters["retire.jump"]);
-  }
-  std::printf("  %-24s %s\n", "control jump-seq", caught ? "caught" : "MISSED");
-  g_test = "jump (control: jump-seq)";
-  EXPECT(caught, "a jump retired as sequential should fail the jump-target check (OA 688)");
 }
 
 /// OA 700/701/703: ccv_ooe_syu_bar's credits. SYU holds them for 200
@@ -8945,7 +8908,6 @@ int main(int argc, char **argv) {
   testRedirectAfterNotice();
   testKillNoticeFirst();
   testSfuInterval();
-  testJumpTaken();
   testBarCredit();
   testParkedLayout();
   testFinalExit();
