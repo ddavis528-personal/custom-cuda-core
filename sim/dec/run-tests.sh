@@ -6,8 +6,10 @@
 # The last line, 'dec-test: all passed', comes only when every test passes,
 # every control fails, and the run has at least DEC_MIN_TESTS tests and
 # DEC_MIN_CONTROLS controls, so a test or control deleted or filtered out
-# cannot pass unseen. The minimums only rise. A gate section can hold the
-# line exactly, as check-rau-unit does RAU's (FA-25, IN's).
+# cannot pass unseen. The line before it, 'dec-test: N tests, M controls
+# caught', gives the counts, which IN's check-dec-unit holds as floors
+# (IN-100), so lowering the minimums here cannot pass unseen either. The
+# minimums and floors only rise (FA-25, EI-14).
 # Usage: sim/dec/run-tests.sh           (CCV_BUILD names the build root, default build)
 #        sim/dec/run-tests.sh <test>    one test and its controls, a local loop: no pass line
 set -euo pipefail
@@ -27,4 +29,6 @@ if (( BASH_REMATCH[1] < DEC_MIN_TESTS || BASH_REMATCH[2] < DEC_MIN_CONTROLS )); 
   echo "dec-test: FAILED (${BASH_REMATCH[1]} tests, ${BASH_REMATCH[2]} controls; at least $DEC_MIN_TESTS and $DEC_MIN_CONTROLS)"
   exit 1
 fi
+# IN holds this line at its floors (IN-100, EI-14): EI raises them only.
+echo "dec-test: ${BASH_REMATCH[1]} tests, ${BASH_REMATCH[2]} controls caught"
 echo 'dec-test: all passed'
