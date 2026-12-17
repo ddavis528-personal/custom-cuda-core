@@ -15,3 +15,4 @@ R2 closed but SA-20 (d) (WA). R3 out at SA tab rev 28: SA-22 oracle checks, SA-2
 SA-24 M0. R4 next: corner cases (kill mid-completion; op same cycle as report; init during
 arrivals (O-74 settles); wait.phase after demotion; mwake before arm; twake after restore;
 op 0 before kill ack (WA re:SA-18 (c))).
+R3 closed but CP's SA-22 (b)(c), SA-23 (b)(c). R4 out at SA tab rev 31: SA-25..27.

@@ -51,9 +51,14 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   barcount control, PF row if S1 >0.2%); open only for WA's (d) (RAU op on
   credit up to ~31 cycles). SYU tab rev 85. Oracle: ccv-sim 040a255
   (= 22aaece for barriers, CP-107).
-  Round 3 out, SA tab rev 28: SA-22 (TI, CP: oracle checks, final Epoch
-  per (CTA, id)), SA-23 (TI, CP: 7 directed kernels), SA-24 (AR, TI: M0).
-  All notified.
+  SA-20 agreed (WA re:SA-20 (d): RAU waits on alloc credit, no 2nd path).
+  Round 3: SA-24 agreed (AR 566 five additions + AR 565 area unit; TI-859:
+  SA-10's part in TI's next batch). SA-22/SA-23 open for CP only; TI-859
+  writes barriers_end and the 7 directed kernels (intent/bins/controls in
+  SYU tab S12, rev 87). Round 4 out, SA tab rev 31: SA-25 (WA: kill scope,
+  ops after kill, squash/ack plan), SA-26 (MA, OA: mwake vs arm), SA-27
+  (IS: early wakes legal?). All notified. Next: apply round 4, then pin a
+  SYU tab snapshot and write docs/syu-impl.md (template pca-impl.md).
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
   Q1 flops, Q3 ungated twake/mwake masks, Q4 SYU sends 0 per killed ctx),
@@ -62,9 +67,9 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   re:AR-545/FA-18, re:CP-101, re:TI-846 answered. SA-1..7, 9..13 agreed; SA-8 open (FA; FA writes rows but
   has no roster session, so no notice reaches it). FA-12 answered at rev 6.
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
-- Bookmarks: AR 573, OA 704, IS 238, TI 841, OI 611, CP 183, RA 217,
+- Bookmarks: AR 575, OA 704, IS 238, TI 848, OI 611, CP 183, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 37,
-  FA 51, SA 28, DA 152, WA 206.
+  FA 51, SA 31, DA 152, WA 208.
 - Newest SWEEP: SWEEP-11, source aa073be (merged here, c18a2de).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
