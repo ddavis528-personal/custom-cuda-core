@@ -48,8 +48,13 @@ FET tab's F14 wins over older text). Pinned spec: `docs/design-snapshots/fet-spe
   fault kernels (addrhigh, addrneg, predkill, roconst, rolaunch, rolimit,
   rokill, rokilllane) on "fetches past its last record" (FI-9 (2)). Model
   cycles run 0-13% over the stub's. Results: `/home/user/fi-try/build/try/`,
-  script `/tmp/claude-0/s/764571917612/scratchpad/runall.sh`. The SV host
-  is not run yet.
+  script `/tmp/claude-0/s/764571917612/scratchpad/runall.sh`. SV host
+  (`scratchpad/svh.sh`, binary `/home/user/fi-try/build/svh_vo/ccv-svh`):
+  all 51 identical to the C++ host (KERNEL/UNUSED/XFER/COVER lines and
+  event trace), with check-kernel's RAU pin (CCV_RAU_DEMOTE=off ...). Under
+  RAU's default policy 4 of them (atomkill, provswap, stream, swap) demote
+  and the model never answers rau_fet_mig in either host: migration is
+  slice 3. So slice 1's two-host gate holds before TI pushes the hook.
 - `sim/generated/` in the worktree was generated or copied there (gitignored).
 
 ## Spec answers in force (detail: .claude/handoff/FI/spec-answers.md)
@@ -73,9 +78,12 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
    wrong = 3, `wrongPath()`, rec() null; f6e89c9e6 FET stub wrong path,
    uid `makeUid(IdClass::kWrong, warpSeq(orc, wrong_seq++))`), not pushed.
    The stub's wrong path ends at a row wrongPathRow refuses: FI-9.
-2a. FI-9 (FI tab rev 12, rung FA and TI): (1) FA, may the model end its
-   wrong path where the stub does, as a second interim mode? (2) TI, is
-   the class also for words past a faulting instruction?
+2a. FI-9 (FI tab rev 15): (1) closed, FET F15 (15) (spec-answers 15),
+   in 372c2e2d4: Cfg::row_ok, bin wp_row_hold, control wp-row-skip,
+   CCV_FET_HOLD=rows (refused until encOfWord and wrongPathRow reach a
+   pushed branch; then the wrapper sets row_ok from them and the default
+   moves from 1 to rows, once TI-860 lands). (2) open on TI: the class for
+   words past a faulting instruction.
 3. FI-8 answered (F15 (14), FET tab rev 118; applied in 76c1b32c8): credits
    counted at t, ckpt_free at t+1, an empty chwidth.multi is 1 slot,
    predecode moves to TI's encOfWord/encField over kOpEnc when FA-24's
@@ -96,5 +104,5 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 
 ## Register bookmarks
 
-FI 14, FA 62, IN 74, FET spec tab 118, TI 849, EI 1, SA 8. Other tabs not
+FI 15, FA 73, FET spec tab 119, IN 74, TI 849, EI 1, SA 8. Other tabs not
 yet read since a bookmark.
