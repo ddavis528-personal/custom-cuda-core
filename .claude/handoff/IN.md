@@ -227,8 +227,13 @@ state and TI's handover list: search it, don't read it whole).
    sections apart'. b07e8ff56: stand-in span file for the whole selftest,
    must stay empty (control); spans_aside no-op mutant caught. Goes out
    in the same full gate as SI-4 (1b9dbb790 floors 28/22; IN-94 rev 80).
-   Last IN row IN-96 (rev 82, node m8yvbw8rqgz.82009). Bookmarks: IN 82,
-   PI 84, FI 25.
+   Last IN row IN-97 (rev 83, node m8yvbw8rqgz.82873). Bookmarks: IN 83,
+   PI 84, FI 25, SI 6.
+   SI-5 (IN-97, no ring): cg OOM after miu_form on SI's 0bf782cf2, before
+   5f17dde17; very likely FI-13 again. If a gate carrying 5f17dde17 OOMs in
+   cg, measure again (cg + ngd + ooe_rtl overlap).
+   Full gate e21aceb74 (merge of in-handoff into in-formal) running: job
+   ...20261217-203906-16543, wait task brc1d1lxx. On pass: short row pushed.
 -0.1 FI-14 (IN-96, rev 82; no ring): fet_unit c5b36c988 (check-fet-unit.sh,
    N = T + C >= 29, verify.sh job, gate-scope sim/fet/). FI-13 closed by FI.
    Full gate bundle now: syu_unit, fet_unit, PI-33, b266fd471. Next:
