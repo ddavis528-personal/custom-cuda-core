@@ -850,6 +850,14 @@
       "doc": "A register-file macro's area per bit (ccv_common_rf_1r1w, ccv_common_rf_1r1w_be), in percent of a 1RW SRAM's (ccv_common_sram_1rw), each at its most efficient, largest legal size (CCV_MACRO_RF_MAX_BYTES, CCV_MACRO_SRAM_MAX_BYTES; Daniel, 2026-11-17): the weight any area count of the arrays gives it, before CCV_MACRO_SIZE_PENALTY_PCT's size penalty. docs/rtl-coding-style.md, \"Hard macros\"."
     },
     {
+      "name": "CCV_MACRO_AREA_FLOP_PCT",
+      "value": 300,
+      "status": "target",
+      "source": "Daniel (DA tab; AR-565): a flop is 3 times a register-file bit",
+      "require": "CCV_MACRO_AREA_FLOP_PCT >= 100",
+      "doc": "A flop's area, in percent of a register-file macro's per bit (ccv_common_rf_1r1w, at its most efficient size; CCV_MACRO_AREA_RF_PCT prices that bit against an SRAM's): the weight any area count of the arrays gives a flop. It prices the choice between flops and a register file; the choice itself stays with CCV_MACRO_RF_MIN_BYTES (AR-565)."
+    },
+    {
       "name": "CCV_MACRO_AREA_BYTE_EN_PCT",
       "value": 150,
       "status": "target",
