@@ -395,6 +395,15 @@ job_syu_unit() {
   run "SYU unit tests" ./tools/check-syu-unit.sh
 }
 
+job_fet_unit() {
+  section "FET model unit tests (sim/fet/; FA-25, IN-88, FI-14)"
+  # FI's own harness: its tests line, its controls line (each control
+  # caught) and its last line held, N = tests + controls at FI's count
+  # (tools/check-fet-unit.sh); the judge's own selftest first.
+  run "FET unit selftest" ./tools/check-fet-unit.sh --selftest
+  run "FET unit tests" ./tools/check-fet-unit.sh
+}
+
 job_pca_stats() {
   section "PCA statistics (test/pca/run-stats.sh; WA rev 81 L7, IN-22)"
   # PI's L7 check: the model's counters against its ports and events on the
@@ -590,11 +599,11 @@ job_vlint() {
 JOBS="${CCV_JOBS:-$(nproc 2>/dev/null || echo 1)}"
 case "$JOBS" in ''|*[!0-9]*|0) echo "verify: CCV_JOBS must be a positive count"; exit 2 ;; esac
 # Print order. Each section's own comment says what it reads from.
-ORDER="s1a s1b s1c s1d iface xprop ctech cg ngd clockgate skel kernel ooe_unit rcu_unit miu_unit dcu_unit rau_unit pca_unit syu_unit pca_stats ooe_rtl
+ORDER="s1a s1b s1c s1d iface xprop ctech cg ngd clockgate skel kernel ooe_unit rcu_unit miu_unit dcu_unit rau_unit pca_unit syu_unit fet_unit pca_stats ooe_rtl
        rcu_rtl miu_rtl dcu_rtl rau_rtl pca_rtl rcu_ls top formal pca_formal phys svh links walkthrough vlint"
 # Start order: the longest chain first, then the longest jobs, then the rest.
 START="skel ngd cg ooe_rtl formal kernel pca_stats links svh top ctech phys rcu_rtl rcu_ls dcu_rtl miu_rtl rau_rtl pca_rtl iface xprop s1c s1b
-       s1d ooe_unit rcu_unit miu_unit dcu_unit rau_unit pca_unit syu_unit pca_formal s1a clockgate walkthrough vlint"
+       s1d ooe_unit rcu_unit miu_unit dcu_unit rau_unit pca_unit syu_unit fet_unit pca_formal s1a clockgate walkthrough vlint"
 declare -A after=(
   [kernel]="skel"          # the binary check-skel builds
   [top]="skel"             # its wiring dump
