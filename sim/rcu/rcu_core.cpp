@@ -1174,13 +1174,15 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
   if (in.pca) fifo_in_ = FifoEnt{*in.pca, false};
   if (fifo_.size() >= kFifoDepth) ++st_.fifo_full;
 
-  // The picks for the next cycle: the lowest map entry (rcu_mig's entry,
-  // not the oldest: an entry freed is taken again by a later land) with a
-  // matching command, and that command's lowest entry, per direction, from
-  // entries landed before this cycle. pick-oldest (lockstep's control): by
-  // age, as the model was (OI-395).
-  const bool by_age = cfg_.brk == "pick-oldest";
+  // The picks for the next cycle, from entries landed before this cycle.
+  // Demote: the lowest map entry (rcu_mig's entry, not the oldest: an entry
+  // freed is taken again by a later land) with a matching command, and that
+  // command's lowest entry (mig_dpick). Restore: by age, the pair its launch
+  // finds of the FIFO head's warp (mig_rpick; PCA's rows come in restore
+  // order). pick-oldest (lockstep's control): the demote by age, as the
+  // model was (OI-395).
   for (unsigned dir = 0; dir != 2; ++dir) {
+    const bool by_age = dir == 1 || cfg_.brk == "pick-oldest";
     Pick pk;
     unsigned pms = kPairDepth;
     for (const MapEnt &m : mq_) {
