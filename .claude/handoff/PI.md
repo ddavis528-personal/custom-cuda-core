@@ -35,8 +35,10 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
 ## Open work, most urgent first (full state: PI/open-work.md)
 0. TI-857 (TI's gate on the gate-scratch/PI-pca merge 94f6d0bd5 went red):
    (a)-(e) fixed in pca-top, uncommitted; state in PI/open-work.md item 0.
-   Next: push to gate-scratch/PI-pca (commit-tree, temp index), answer
-   re:TI-857 (draft $S/re-ti857.txt), ring TI and AR.
+   Pushed to gate-scratch/PI-pca as 55931b3d0 (fast-forward from
+   94f6d0bd5; it lacks 4579a06b4's rinj, merge both when the top comes to
+   main). Answered re:TI-857 (PI rev 79, Needs TI, AR), rang both. Waits on
+   TI's merge and links entries, and the three credit budgets (TI/AR).
 1. Block top in /home/user/pca-top (uncommitted, scratch worktree):
    rtl/pca/ccv_pca.sv (5 children: pca_eng, pca_csr, ccv_common_err as
    unit pca_err, ccv_common_csr_hdr as pca_hdr, ccv_common_clk NWAKE 6 as
