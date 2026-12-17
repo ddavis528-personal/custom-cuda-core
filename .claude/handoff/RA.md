@@ -71,7 +71,7 @@ docs/rcu-arch.md (AR's handoff to RA) holds the role. This holds RA's own.
 - Record Daniel's RCU sign-off when he gives it (RA rev 150 reconciliation in RA/open-work-log.md).
 
 ## Register bookmarks
-Bookmarks: OA 663 (rev), RA 217, RI 143 (rev), TI 784 (rev), AR 532, DA 150 (rev), OI rev 576, Conventions 24 (rev), WA 167 (rev), CP 169 (rev), IS 217 (rev), MA 550 (rev), MI 221 (rev), DI 275 (rev), WI 117 (rev), PI 53 (rev), SW 31 (rev), IN 37 (rev; tab ddfdb72b-bbc3, node a6dde2ca-33a6). SWEEP-8 source 86671343e merged as c300dab3. Older sweep log: RA/history.md.
+Bookmarks: OA 663 (rev), RA 217, RI 143 (rev), TI 784 (rev), AR 532, DA 150 (rev), OI rev 576, Conventions 24 (rev), WA 167 (rev), CP 169 (rev), IS 217 (rev), MA 550 (rev), MI 221 (rev), DI 275 (rev), WI 117 (rev), PI 53 (rev), SW 31 (rev), IN 37 (rev; tab ddfdb72b-bbc3, node a6dde2ca-33a6). SWEEP-9 source aa073be25 merged as 234932283 (docs/lane-arch.md is later, still only on AR's branch). Older sweep log: RA/history.md.
 
 ## Index (tier 2/3, under .claude/handoff/RA/)
 - rulings.md: Daniel's instructions and first-pass answers; read when scope or depth of RA's work is in question.
