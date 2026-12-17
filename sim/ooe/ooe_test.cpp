@@ -3875,6 +3875,7 @@ void testParkedLayout() {
   std::printf("  %-24s %s\n", "control park-layout-lost", held ? "MISSED" : "caught");
   g_test = "parked layout (control)";
   EXPECT(!held, "a restore without the layout should break the parked-layout checks");
+  restoreCancel();   // OA 705 (2), at the model's own restore lag
 }
 
 /// TI-27 (OA's rev 170): the final-exit bit. Lanes 0-15 exit (a partial
