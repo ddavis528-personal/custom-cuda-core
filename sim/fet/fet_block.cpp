@@ -18,13 +18,16 @@
 // FET decode from oracle records. Until TI's wrong-path identity class lands
 // (FI-7 (1), TI-860), FET F15 (13)'s interim mode, CCV_FET_HOLD=1 (the
 // default here), has D wait at each guarded branch for its free or redirect;
-// a jump never holds. CCV_FET_HOLD=rows is F15 (15)'s narrower mode (FI-9
-// (1)): past an unresolved guarded branch only the rows TI's wrongPathRow
-// admits issue. It needs TI's encOfWord and wrongPathRow on this branch
-// (FA-24, TI-860), so it refuses to run until they land. Every run names
-// the mode: the bin fet_mode_hold, fet_mode_rows or fet_mode_f6, and a
-// FETMODE line on stderr. CCV_FET_HOLD=0 runs F6 as written, which only a
-// kernel with no guarded branch survives until FI-7 (1) lands.
+// a jump never holds. CCV_FET_HOLD=0 runs F6 as written: the wrong path is
+// fetched freely, and TI's DEC stub turns a word whose row wrongPathRow
+// refuses into one F-ILLEGAL uop (TI-864, FET F15 (17)); figures from it are
+// named wp-fault. It becomes the default once TI's ti-fa24 push (encOfWord,
+// wrongPathRow, the conversion) is on a pushed branch; until then only a
+// kernel with no guarded branch survives it. CCV_FET_HOLD=rows is F15 (15)'s
+// narrower mode, kept for comparison only: past an unresolved guarded branch
+// only the rows wrongPathRow admits issue. It refuses to run until
+// encOfWord and wrongPathRow land. Every run names the mode: the bin
+// fet_mode_hold, fet_mode_rows or fet_mode_f6, and a FETMODE line on stderr.
 //
 // CCV_FET_IMPL=model selects this file (makeFet, kernel.cpp; FI-7 (3)).
 //===----------------------------------------------------------------------===//
@@ -58,7 +61,8 @@ public:
   const char *kind() const override { return "fet"; }
   ~FetModel() override {
     std::fprintf(stderr, "FETMODE %s\n", mode_ == "rows" ? "rows (F15 (15) interim)"
-                                          : mode_ == "0" ? "f6" : "hold (F15 (13) interim)");
+                                          : mode_ == "0" ? "f6 (wp-fault, F15 (17))"
+                                                         : "hold (F15 (13) interim)");
   }
 
 private:

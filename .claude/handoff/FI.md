@@ -90,13 +90,13 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 2b. FI-10 (FI tab rev 17): TI-863 (4) also has the fetch
    past a fault stop at a refused row, but nothing in FET's state marks a
    fault, so that stop would be the oracle deciding. Closed: FA adopted
-   (a) as F15 (16) (spec-answers 16); FET unchanged; F13's credit check
-   (slice 3) holds at the kill's notice.
-2c. FI-11 (FI tab rev 18, rung FA): TI-864 (23f4cc050, ti-fa24's push)
-   sends refused wrong words on as F-ILLEGAL uops with normal credits,
-   which differs from F15 (16)'s drop. FA to pick; if TI-864's form, F13
-   needs no kill-notice allowance and the default may become
-   CCV_FET_HOLD=0 once ti-fa24 lands and the kernels pass with it.
+   (a) as F15 (16), then withdrew (16) for TI-864's form in F15 (17)
+   (spec-answers 17): F13's credit check stays strict.
+2c. FI-11 closed (FA rev 78, FET F15 (17); spec-answers 17): follow
+   TI-864. When ti-fa24 lands on a pushed branch: merge it, set
+   CCV_FET_HOLD's default to 0 in fet_block.cpp, wire row_ok from
+   encOfWord + wrongPathRow for the rows comparison mode, rerun every
+   kernel in both hosts (oracles regenerate with TI-863's pin).
 3. FI-8 answered (F15 (14), FET tab rev 118; applied in 76c1b32c8): credits
    counted at t, ckpt_free at t+1, an empty chwidth.multi is 1 slot,
    predecode moves to TI's encOfWord/encField over kOpEnc when FA-24's
@@ -117,5 +117,5 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 
 ## Register bookmarks
 
-FI 18, FA 76, FET spec tab 121, IN 74, TI 853, EI 1, SA 8. Other tabs not
+FI 19, FA 78, FET spec tab 122, IN 74, TI 853, EI 1, SA 8. Other tabs not
 yet read since a bookmark.

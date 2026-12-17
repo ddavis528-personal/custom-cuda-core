@@ -114,3 +114,18 @@ Also in the live tab since rev 105:
    must accept that. If it fires before the notice, report it; never
    loosen it. FET still stops at its own F-FETCH (F7). The 8 fault kernels'
    figures say "short downstream past the fault"; none is an S1 figure.
+
+17. F15 (17), FET tab rev 122 (re TI-864; FI-11, FA rev 78): (16) is
+   withdrawn. The wrong path is fetched freely; TI's DEC stub turns each
+   word whose row wrongPathRow refuses into one F-ILLEGAL uop with credits
+   as normal, so F13's credit check takes no allowance at the kill's
+   notice (strict). The model's default becomes CCV_FET_HOLD=0 once
+   ti-fa24 (encOfWord, wrongPathRow, the conversion) is on a pushed branch;
+   (13)'s hold stays the default until then. CCV_FET_HOLD=rows ((15)) is a
+   comparison mode only. (13)'s and (15)'s assertions stay under their
+   modes; nothing new for FET (the conversion carries TI's bin and
+   control). FA's S1 figures run at HOLD=0 and are named wp-fault (a
+   refused row does no downstream work; FET's own wrong-path traffic is
+   real); re-run when stage 4 admits every row. The FETMODE line names it.
+   DEC D12 (18) (the conversion in DEC's host wrapper) is EI's and TI's,
+   not FET's wrapper.
