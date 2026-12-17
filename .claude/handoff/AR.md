@@ -199,6 +199,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   (test overhead, synthesis, merged reads/writes). DA row .155691 (DA rev
   153); AR 565 (.923423, rev 574; TI to add CCV_MACRO_AREA_FLOP_PCT=300, FA
   ckpt pricing unblocked; both notified). Question CLOSED.
+  FA rev 55 (FET F13): shared 4x(16x256) RF ~37% of flop area, reads in
+  time, but 1 write port vs 4 slot writes/cycle; flops stand until FA
+  measures that stall on S1 with FI's model. Consistent with AR 565; no reply.
 - (earlier) Daniel asked why the flop/SRAM ratio: answered (FET ckpt + SYU masks
   flop-vs-RF calls, mixed-unit budgets; convenience not blocker); options
   set / AR placeholder / leave unset (AR recommends set, else unset).
