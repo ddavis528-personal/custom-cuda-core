@@ -328,6 +328,10 @@ control dcu_bctl_fnk fixnokill
 # bench's model of k2's compare must catch it.
 test/dcu/cg-build.sh dcu_bctl_khd0 "$B/dcu_bctl_khd0" >"$B/dcu_bctl_khd0.build.log" 2>&1
 control dcu_bctl_khd0 khd0
+# Every victim taken as clean (DI-256): a dirty victim's fill writes with no
+# EvictR read before it, which the model's grants and vr/evr must catch.
+test/dcu/cg-build.sh dcu_bctl_clv "$B/dcu_bctl_clv" >"$B/dcu_bctl_clv.build.log" 2>&1
+control dcu_bctl_clv clean_victim +ccv_assert_off=1   # (the assertions off: the stream diverges past the first fill)
 test/dcu/cg-build.sh dcu_bctl_wcki "$B/dcu_bctl_wcki" >"$B/dcu_bctl_wcki.build.log" 2>&1
 control dcu_bctl_wcki wckignored --seed 1 +ccv_assert_off=1   # assertions off: since MA rev 578 (4)'s stimulus bctl_wpin_store fires first
 # The store-read hold (MA rev 575): a store read granted while a late

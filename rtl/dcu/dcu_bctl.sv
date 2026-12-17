@@ -446,7 +446,9 @@ module dcu_bctl #(
   // offer, held until the read; the read (vr, the grant flop, G) and its
   // entry a cycle on ({bank, entry}: vent, from flops; the slot's entry,
   // fwent beside fwfold). evr tells dcu_bdat the read is the EvictR's,
-  // whose CE and UE are dcu_wb's to raise.
+  // whose CE and UE are dcu_wb's to raise. CCV_CTL_BCTL_CLEAN_VICTIM
+  // takes every victim as clean (clean_victim: a dirty victim's fill writes
+  // with no read before it).
   input  logic [WAYS-1:0]        vdr_cc04h,
   input  logic                   wof_cc04h,
   input  logic [WEB-1:0]         fwent_cc03h,
@@ -477,6 +479,11 @@ module dcu_bctl #(
   localparam bit SNH = 1'b1;       // the control build: a store read never held (store-nohold)
 `else
   localparam bit SNH = 1'b0;
+`endif
+`ifdef CCV_CTL_BCTL_CLEAN_VICTIM
+  localparam bit CLV = 1'b1;       // the control build: every victim taken as clean (clean_victim)
+`else
+  localparam bit CLV = 1'b0;
 `endif
 `ifdef CCV_CTL_BCTL_KHD0
   localparam bit KHD0 = 1'b1;      // the control build: khd tied to 0 (khd0)
@@ -601,7 +608,7 @@ module dcu_bctl #(
   logic [WF-1:0]   pef_q_cc02h [PD];
   (* keep *) logic gfa_q_cc04h;      // the fill's write (W), below
   // The EvictR's read (G, DI-256): acc's, mc's, and the ports' (vr, evr)
-  (* keep *) logic gev_q_cc04h, gevm_q_cc04h, gevo_q_cc04h, gevr_q_cc04h, gevb_q_cc04h;
+  (* keep *) logic gev_q_cc04h, gevm_q_cc04h, gevo_q_cc04h, gevr_q_cc04h;
   (* keep *) logic gfam_q_cc04h;     // its copy for mc's cone (NGD-7)
   (* keep *) logic gfs_q_cc04h;      // the same, for tag-stale marking (DI-70)
   (* keep *) logic [WQ-1:0] qhs_q_cc04h;   // the queue's head, the same, for its stale flag
@@ -3038,9 +3045,9 @@ module dcu_bctl #(
   // A fill's write waits for dcu_btag's port (DI-72): no lead names the
   // bank and no relook asks, the take dcu_btag makes of the grant.
   logic tpf_cc04h;
-  // (nor the cycle after an EvictR's read, G + 1: its fill writes at G + 2
-  // at the earliest, dcu_wb's contract; DI-256)
-  assign tpf_cc04h = !xv_q_cc04h && !(|nm_cc01h) && !gevb_q_cc04h;
+  // (An EvictR's read at G is an access, so nothing is granted at G and its
+  // fill writes at G + 2 at the earliest, dcu_wb's contract; DI-256.)
+  assign tpf_cc04h = !xv_q_cc04h && !(|nm_cc01h);
   logic [NFW-1:0] fhwd_cc04h;          // fhw from vt's and hv's grant copies
   // (a valid victim's slot waits a cycle for its dirty bit, V + 1: hw0 has it
   // from then on; DI-256, lag 1)
@@ -3050,7 +3057,7 @@ module dcu_bctl #(
   // a buffer (wof), and the slot stays for its fill's write.
   logic [NFW-1:0] dsl_cc04h, dx_cc04h, chw_cc04h, che_cc04h;
   always_comb
-    for (int f = 0; f < NFW; f++) dsl_cc04h[f] = vdr_cc04h[sw_q_cc04h[f]];
+    for (int f = 0; f < NFW; f++) dsl_cc04h[f] = vdr_cc04h[sw_q_cc04h[f]] && !CLV;
   assign dx_cc04h  = sd_q_cc04h | (dpd_q_cc04h & dsl_cc04h);
   assign ch_cc04h  = hp_q_cc04h & sv_q_cc04h & fhwd_cc04h & {NFW{tpf_cc04h}} &
                      (~dx_cc04h | {NFW{wof_cc04h}});
@@ -3203,7 +3210,6 @@ module dcu_bctl #(
       gevm_q_cc04h <= 1'b0;
       gevo_q_cc04h <= 1'b0;
       gevr_q_cc04h <= 1'b0;
-      gevb_q_cc04h <= 1'b0;
       gfs_q_cc04h  <= 1'b0;
       ftfe_q_cc04h <= 1'b0;
     end else begin
@@ -3224,7 +3230,6 @@ module dcu_bctl #(
       gevm_q_cc04h <= te_cc04h;
       gevo_q_cc04h <= te_cc04h;
       gevr_q_cc04h <= te_cc04h;
-      gevb_q_cc04h <= te_cc04h;
       // (stale marks on the confirmed grant alone, never the offer: a spare
       // read marks nothing; DI-73, MA rev 240)
       gfs_q_cc04h  <= MCMARK ? wf_en_cc04h && tpf_cc04h : tfw_cc04h;

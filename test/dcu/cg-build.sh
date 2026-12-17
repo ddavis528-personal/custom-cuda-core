@@ -133,6 +133,8 @@ case "$unit" in
     vl dcu_bctl "+define+CCV_CTL_BCTL_FIX_NOKILL" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bctl_pos)   # the control build: dcu_park's old bit ignored, store reads go past an old entry (MA rev 569 (4c))
     vl dcu_bctl "+define+CCV_CTL_BCTL_PARK_OLD_STORES" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_clv)   # the control build: every victim taken as clean (a dirty victim's fill writes unread: DI-256)
+    vl dcu_bctl "+define+CCV_CTL_BCTL_CLEAN_VICTIM" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bctl_khd0)  # the control build: khd tied to 0 (a check's line live in a writeback buffer not held: DI-245)
     vl dcu_bctl "+define+CCV_CTL_BCTL_KHD0" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bctl_wcki)  # the control build: wck tied to 0 (dcu_park checks the wrong way for the booked write: MA rev 571 (4b))

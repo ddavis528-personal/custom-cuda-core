@@ -104,6 +104,7 @@ bool g_wfo = false;   // --control wf_other (a label, against dcu_bctl_wfo: the 
 bool g_fnk = false;   // --control fixnokill (against dcu_bctl_fnk: the rewrite's cancel ignored)
 bool g_old = false;   // --old: drive dcu_park's old bit (runs of its own: the seeded controls keep their stimulus)
 bool g_pos = false;   // --control park_old_stores (a label, against dcu_bctl_pos: park's old ignored, the model unchanged)
+bool g_clv = false;   // --control clean_victim (a label, against dcu_bctl_clv: vdr ignored, the model unchanged)
 bool g_khd0 = false;  // --control khd0 (a label, against dcu_bctl_khd0: khd tied to 0, the model unchanged)
 bool g_snh = false;   // --control store_nohold (a label, against dcu_bctl_snh: the RTL never holds a store read, the model unchanged)
 bool g_wcki = false;  // --control wckignored (a label, against dcu_bctl_wcki: wck tied to 0, the model unchanged)
@@ -146,7 +147,7 @@ struct Look {
   unsigned sti = 0;             // its store-data entry (dcu_bstd's, driven at D1)
 };
 
-enum class GK { None, New, Wait, RR, Fix, Fill, Book, Park };
+enum class GK { None, New, Wait, RR, Fix, Fill, Book, Park, Evict };
 struct Grant {
   GK k = GK::None;
   unsigned addr = 0, rid = 0, slot = 0;
@@ -168,6 +169,9 @@ struct FSlot {
   bool pf = false;                          // a prefetch's fill (INSERT_LRU skips its touch)
   bool vv = false;                          // its victim is a valid line: its grant waits for the dirty bit (DI-256)
   uint64_t pwAt = 0;                        // the cycle it first found that
+  bool dty = false;                         // its valid victim is dirty (vdr at V + 1)
+  bool evd = false;                         // and has been read into dcu_wb (the EvictR)
+  unsigned ent = 0;                         // its dcu_wb entry (fwent with the payload)
 };
 constexpr unsigned kNfw = 4, kKh = ccv::prov::kDcuFillAge;   // CCV_DCU_FILL_AGE (DI-37)
 // dcu_bord's read to write, CCV_DCU_GAP: a store read granted at G is written
@@ -215,6 +219,15 @@ struct Bench {
   // (a way pinned 8 cycles or more, no fill's, held pinned past its access).
   // A stream of its own: the other runs keep their stimulus.
   Gen kpg{0x9a2c};
+  // The EvictR (DI-256): dcu_btag's dirty bits at V + 1 (vdr), dcu_wb's
+  // buffer offer (wof, a level dropped the cycle after the read's vr), the
+  // read's grant cycle and entry (vent at G and G + 1) and ewt's next value.
+  // A stream of its own. (Its read at G is an access, so nothing is granted
+  // at G: its fill writes at G + 2 at the earliest, dcu_wb's contract.)
+  Gen evg{0x5e1d};
+  bool wofL = false, ewtExp = false;
+  uint64_t evG = ~uint64_t(0);
+  unsigned evEnt = 0;
   bool pkWant = false, pkGo = false, prevPk = false;
   unsigned pkSet = 0, pkWay = 0, pkRid = 0, pkSlot = 0;
   int pkLine = -1;
@@ -786,6 +799,23 @@ struct Bench {
       dut->fwpf_cc03h = rnd ? pg.below(2) : 0;
       dut->fwb_cc03h = rnd ? g.below(kNfw) : lastFbuf;
     }
+    dut->fwent_cc03h = fPay ? fNext.ent : rnd ? evg.below(16) : 0;
+    {
+      // vdr: the set's dirty bits for the slot whose valid victim was picked
+      // last cycle (V + 1); noise otherwise. wof: on at random, off from the
+      // cycle after an EvictR's read.
+      unsigned v = rnd ? evg.below(256) : 0;
+      for (FSlot &f : FS)
+        if (f.vv && f.wayAt + 1 == c && f.gone > c) {
+          v = evg.below(256);
+          f.dty = v >> f.way & 1;
+          ++cov[f.dty ? "victim_dirty" : "victim_clean"];
+        }
+      dut->vdr_cc04h = uint8_t(v);
+      if (evG != ~uint64_t(0) && c == evG + 1) wofL = false;
+      else if (!wofL && evg.below(3) == 0) wofL = true;
+      dut->wof_cc04h = wofL;
+    }
     lastFset = dut->fwset_cc03h;
     lastFfold = dut->fwfold_cc03h;
     lastFbuf = dut->fwb_cc03h;
@@ -828,6 +858,7 @@ struct Bench {
         for (unsigned l : free)
           if (int(l) == back) fNew.line = l;
         while (busyBuf >> fNew.buf & 1) ++fNew.buf;
+        fNew.ent = evg.below(16);
         fLead = true;
         dut->flv_cc03h = 1;
         dut->fbk_cc03h = 1u << kBank;
@@ -1034,6 +1065,13 @@ struct Bench {
     const bool busy = nofree ? G.k != GK::None : realAcc;
     if (realAcc) chk("sa", dut->sa_cc04h, wsa);
     chk("fxg", dut->fxg_cc04h, G.k == GK::Fix);
+    // The EvictR's read (DI-256): vr and evr with its access, its entry on
+    // vent at G and G + 1; ewt from last cycle's slots and offer.
+    chk("vr", dut->vr_cc04h, G.k == GK::Evict);
+    chk("evr", dut->evr_cc04h, G.k == GK::Evict);
+    if (evG != ~uint64_t(0) && (c == evG || c == evG + 1)) chk("vent", dut->vent_cc04h, kBank << 4 | evEnt);
+    chk("ewt", dut->ewt_cc04h, ewtExp);
+    if (ewtExp) ++cov["evict_wait_wb"];
     chk("we", dut->we_cc04h, ((G.k == GK::Fix || G.k == GK::Book) && G.w) || G.k == GK::Fill);
     chk("wdv", dut->wdv_cc04h, G.k == GK::Fill);
     if (G.k == GK::Fill) chk("wdb", dut->wdb_cc04h, G.slot);
@@ -1307,6 +1345,11 @@ struct Bench {
       // A valid victim's slot waits a cycle more, for its dirty bit (V + 1,
       // lag 1: DI-256).
       if (fa >= 0 && FS[size_t(fa)].wayAt + FS[size_t(fa)].vv > c) fa = -1, fh = -1;
+      // Its dirty victim not yet read waits for dcu_wb's offer (DI-256).
+      if (fa >= 0 && FS[size_t(fa)].dty && !FS[size_t(fa)].evd && !wofL) {
+        fa = -1, fh = -1;
+        ++cov["evict_no_offer"];
+      }
       // dcu_btag's port is free (no lead names the bank, no relook asks):
       // else the fills do not compete (DI-72).
       pfree = !(xvM || ls >= 0);
@@ -1335,6 +1378,14 @@ struct Bench {
       }
       auto fillGrant = [&](int k, const char *bin) {
         FSlot &f = FS[size_t(k)];
+        if (f.dty && !f.evd) {
+          // The victim's read into dcu_wb: the slot stays for its write.
+          n = Grant{GK::Evict, f.set << kWWY | f.way, 0, f.buf, false};
+          f.evd = true;
+          evEnt = f.ent;
+          ++cov[std::string(bin) + "_evict"];
+          return;
+        }
         n = Grant{GK::Fill, f.set << kWWY | f.way, 0, f.buf, true, int(f.line),
                   c == f.pick + 1 || c == f.wayAt};
         f.gone = c + 1;
@@ -1828,6 +1879,10 @@ struct Bench {
       pkWant = wantN;
       pkGo = goN;
     }
+    if (n.k == GK::Evict) evG = c + 1;
+    ewtExp = false;
+    for (const FSlot &f : FS) ewtExp = ewtExp || (f.dty && !f.evd && f.gone > c);
+    ewtExp = ewtExp && !wofL;
     G = n;
     edge();
   }
@@ -1987,6 +2042,7 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
                     : g_wfo ? " control wf_other:"
                     : g_fnk ? " control fixnokill:"
                     : g_khd0 ? " control khd0:"
+                    : g_clv ? " control clean_victim:"
                     : g_wcki ? " control wckignored:"
                     : g_pgu ? " control park_unheld:"
                     : g_snh ? " control store_nohold:"
@@ -2036,6 +2092,7 @@ int main(int argc, char **argv) {
       else if (!std::strcmp(argv[i + 1], "wf_other")) g_wfo = true;   // (against dcu_bctl_wfo: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "park_old_stores")) g_pos = true;   // (against dcu_bctl_pos: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "khd0")) g_khd0 = true;   // (against dcu_bctl_khd0: the model unchanged)
+      else if (!std::strcmp(argv[i + 1], "clean_victim")) g_clv = true;   // (against dcu_bctl_clv: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "wckignored")) g_wcki = true;   // (against dcu_bctl_wcki: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "park_unheld")) g_pgu = true;   // (against dcu_bctl_pgu, with --park: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "store_nopin")) g_snp = true;   // (against dcu_bctl_snp: the model unchanged)
