@@ -16,8 +16,8 @@ approved). Wake only on notices or Daniel.
 - Merge only a SWEEP-n source commit, or a peer's pushed branch that bears
   on WI's work, with a merge commit. Newest: SWEEP aa073be25; TI's
   25383a7e1 (ccr-183cc441-doowtf, TI-818's 6-bit CSR word).
-- Register: WI tab rev 139; last minted WI row WI-79 (next WI-80).
-  Bookmarks: WA 191, RAU tab 189, TI 809, PI 65 (rest as in Next item 4).
+- Register: WI tab rev 140; last minted WI row WI-80 (next WI-81).
+  Bookmarks: WA 193, RAU tab 189, TI 823, PI 65 (rest as in Next item 4).
 - A container restart kills a running gate: gate-wait exit 4, then rerun
   gate-push with CCV_RESUME=1. The gate's abc run can leave cecmiter.aig in
   the tree: delete it after the gate.
@@ -29,6 +29,13 @@ approved). Wake only on notices or Daniel.
 - WI/history.md: Earlier, Older, Register state (grep only).
 
 ## Next, in order (newest first)
+- Pushed 4662b4160 (SCOPED PASS, resumed after a restart): steps 121-122.
+  WA rev 193 re:WI-79 budgeted pt 20.8, bb_u_sy_thr_q 19.0, bb_u_dm_thr_q
+  18.0, bb_u_ao_thr_q 15.6 (drivers record out <= 25 - in). WI-80 (WA, TI
+  notified) answered: all four drivers out 0 (rau_intake pt_q; cr_src thr_q,
+  TI-831 records it in 5e2adf354); pt's cone final. NEXT: move rau_ctx to
+  rtl/rau, rau_ctx.ngd.json on re:WI-74 + re:WI-79 + the OWED pm* lines;
+  rau_intake.ngd.json gets pt out 0 citing re:WI-79.
 - Task #28 (PF-63/64 RTL) done, steps 121-122 (see WI/rtl-state.md): wakes,
   WAIT demotion (kind 4), rau_dcu_clr in rau_ctx, bench bins, six run-rtl.sh
   controls, all caught. Gate NGD-1 24.2 (map -r), within the 24.5 move target.
