@@ -4466,10 +4466,12 @@ private:
       const unsigned l = kSfuK * g + p;
       const bool on = (a.active >> l) & 1u;
       const uint32_t res = uint32_t(get(ms[g].payload, c.sfu_rcu, "sfu_result"));
+      // The result is right-aligned at the destination's width; RCU's own
+      // slice steers it to the destination's position (RA-258).
+      const unsigned dpos = a.emask ? unsigned(__builtin_ctz(a.emask)) / 8 : 0;
       if (!on) {
         // RA 257: the sfu hands an inactive lane's operand, its old
         // destination's element, back unchanged; RCU writes it with no merge.
-        const unsigned dpos = a.emask ? unsigned(__builtin_ctz(a.emask)) / 8 : 0;
         const uint32_t sent = (a.merge_v[l] & a.emask) >> (8 * dpos);
         if (res != sent)
           k_.fail("rcu: sfu %u returned inactive lane %u's old destination as %08x for seq %llu, "
@@ -4477,7 +4479,7 @@ private:
         k_.hit("sfu_inactive_pass");
       }
       if (a.op->gdst)
-        k_.gpr[a.pdst][l] = on ? res : a.merge_v[l];
+        k_.gpr[a.pdst][l] = (a.merge_v[l] & ~a.emask) | ((uint32_t(uint64_t(res) << (8 * dpos))) & a.emask);
     }
     if (++a.pass != kSfuK) return;
     const Alu done_a = a;
