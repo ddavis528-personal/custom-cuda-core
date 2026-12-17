@@ -57,7 +57,10 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   writes barriers_end and the 7 directed kernels (intent/bins/controls in
   SYU tab S12, rev 87). Round 4 out, SA tab rev 31: SA-25 (WA: kill scope,
   ops after kill, squash/ack plan), SA-26 (MA, OA: mwake vs arm), SA-27
-  (IS: early wakes legal?). All notified. Next: apply round 4, then pin a
+  (IS: early wakes legal?). SA-26, SA-27 agreed (MA: DCU arms at execute and
+  may wake at the arm, so mwake sets wake-pending regardless of arm; OA 704:
+  MONITOR before younger mwait; IS: early returns legal, no lower bound),
+  SYU tab rev 88, SA tab rev 32. Open: SA-25 (WA), SA-22/23 (CP parts). Next: apply round 4, then pin a
   SYU tab snapshot and write docs/syu-impl.md (template pca-impl.md).
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
@@ -67,9 +70,9 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   re:AR-545/FA-18, re:CP-101, re:TI-846 answered. SA-1..7, 9..13 agreed; SA-8 open (FA; FA writes rows but
   has no roster session, so no notice reaches it). FA-12 answered at rev 6.
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
-- Bookmarks: AR 575, OA 704, IS 238, TI 848, OI 611, CP 183, RA 217,
+- Bookmarks: AR 575, OA 705, IS 239, TI 848, OI 611, CP 183, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 37,
-  FA 51, SA 31, DA 152, WA 208.
+  FA 51, SA 32, DA 152, WA 208.
 - Newest SWEEP: SWEEP-11, source aa073be (merged here, c18a2de).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
