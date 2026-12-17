@@ -153,10 +153,10 @@ struct Harness {
     at(t + 1, [=](In &in) { in.kill = KillIn{mask, epoch}; });
   }
   /// An epoch notice (a kill's or a demotion's, by the held kill mask).
-  void notice(uint64_t t, unsigned warp, unsigned epoch) {
+  void notice(uint64_t t, unsigned warp, unsigned epoch, unsigned tier1 = 0) {
     at(t, [=](In &in) {
       RedirectIn r;
-      r.warp = warp; r.epoch = epoch; r.epoch_only = true;
+      r.warp = warp; r.tier1 = tier1; r.epoch = epoch; r.epoch_only = true;
       in.redirect = r;
     });
   }
@@ -692,8 +692,8 @@ void tStaleGen(Ctx &c) {
   h.runTo(20);   // walk and fill out
   c.expect(h.ifills.size() == 1, "%zu fills out", h.ifills.size());
   // Kill warp 0 and relaunch slot 0 at the same line: the new warp waits on
-  // the fill already out, which its generation refuses (the kill flipped
-  // it, and the relaunch keeps that one flip: FI-17).
+  // the fill already out, which its generation refuses (the relaunch
+  // flipped it; the kill does not: F15 (22) (b)).
   h.kill(h.now, 1u);
   h.launch(h.now + 4, 1, 0, a.base);
   h.run(200);
@@ -703,6 +703,57 @@ void tStaleGen(Ctx &c) {
   const Sent *s = h.firstAt(a.base);
   c.expect(s && s->i.warp == 1, "the first instruction was not the new warp's");
   (void)pc2;
+}
+
+/// F15 (22) (b)'s assertion fet_gen_wrap: a slot that takes two new
+/// occupants while a fill it asked for is out has the asker's generation
+/// again, so the return fails rather than load the third warp.
+void tGenWrap(Ctx &c) {
+  Harness h(c.cfg());
+  h.fill_lat = 120;   // longer than two kills and relaunches
+  Asm a(0xc8000);
+  for (unsigned k = 0; k != 4; ++k) a.alu(k);
+  a.exit();
+  h.load(a);
+  h.launch(0, 0, 0, a.base);
+  h.runTo(20);
+  c.expect(h.ifills.size() == 1, "%zu fills out", h.ifills.size());
+  h.kill(h.now, 1u);
+  h.launch(h.now + 4, 1, 0, a.base);
+  h.kill(h.now + 8, 1u << 1);
+  h.launch(h.now + 12, 2, 0, a.base);
+  h.run(200);
+  c.expect(h.bins["fet_gen_wrap"] >= 1 && !h.fails.empty() &&
+               h.fails.front().find("fet_gen_wrap") != std::string::npos,
+           "two occupants under one fill: %s", h.fails.empty() ? "no failure" : h.fails.front().c_str());
+}
+
+/// F15 (22) (f)'s assertion: a quiet kill's notice may not land after the
+/// launch that cleared the warp's held bit. Naming the killed slot while the
+/// warp is relaunched elsewhere fails; naming the slot it was relaunched
+/// into is counted (FET cannot tell it from the new occupant's).
+void tKillLate(Ctx &c) {
+  for (unsigned same = 0; same != 2; ++same) {
+    Harness h(c.cfg());
+    Asm a(0xc9000);
+    for (unsigned k = 0; k != 4; ++k) a.alu(k);
+    a.exit();
+    h.load(a);
+    h.launch(0, 0, 0, a.base);
+    h.runTo(20);
+    h.kill(h.now, 1u);   // quiet: no checkpoint, credits full
+    h.run(10);
+    c.expect(h.ack_up, "the quiet kill was not acked");
+    h.launch(h.now, 0, same ? 0 : 1, a.base);
+    h.notice(h.now + 3, 0, 5, 0);
+    h.run(10);
+    if (same) {
+      c.expect(h.bins["kill_notice_after_relaunch"] == 1, "the ambiguous notice was not counted");
+    } else {
+      c.expect(!h.fails.empty() && h.fails.front().find("after its relaunch") != std::string::npos,
+               "a kill notice after the relaunch: %s", h.fails.empty() ? "no failure" : h.fails.front().c_str());
+    }
+  }
 }
 
 /// Two slots missing one line share its fill: one request (F2).
@@ -1336,6 +1387,7 @@ const Test kTests[] = {
     {"redirect", tRedirect},         {"credits", tCredits},        {"ckpt_full", tCkptFull},
     {"age_matrix", tAgeMatrix},      {"hold_at_branch", tHoldAtBranch}, {"row_hold", tRowHold},
     {"stale_gen", tStaleGen},        {"shared_fill", tSharedFill}, {"one_walk", tOneWalk},
+    {"gen_wrap", tGenWrap},          {"kill_late", tKillLate},
     {"held_ahead", tHeldAhead},      {"pair_rule", tPairRule},
     {"switch", tSwitch},             {"merge", tMerge},            {"fair", tFair},
     {"ret_stop", tRetStop},          {"bar_park", tBarPark},       {"timed_wait", tTimedWait},
@@ -1353,7 +1405,7 @@ const char *const kControls[] = {
     "switch-early",  "merge-free",     "fair-late", "fair-off",     "ret-nostop",    "stale-pick",
     "release-ckpt-skip", "idle-mark", "release-early", "redirect-target",
     // Slice 3.
-    "kill-issue",    "kill-ack-early", "kill-gen-keep", "mig-before-credits", "beat-twice", "held-no-step",
+    "kill-issue",    "kill-ack-early", "launch-gen-keep", "gen-wrap-skip", "kill-late-skip", "mig-before-credits", "beat-twice", "held-no-step",
     "timed-no-back", "restore-early",  "inval-early",   "inval-no-poison",    "free-after-notice",
 };
 

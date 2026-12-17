@@ -20,8 +20,8 @@
 // demotion with its rewind beats and ccv_fet_pca_mig (F4, steps 1 to 7),
 // the restore (ccv_rau_fet_mig direction 1, then ccv_pca_fet_mig), the
 // parked bit per warp, slot reuse under the generation bit, and the
-// invalidate (F9). Faults (F7) wait on FI-17: a fault is refused with a
-// note, never guessed.
+// invalidate (F9). Faults (F7) wait on FA-31's fields (F15 (22) (c)): a
+// fault is refused with a note, never guessed.
 //
 // Time: step(now) is one cycle. A message in In landed at now ("t" in the
 // spec); an instruction in Out leaves at the end of now (the end of U).
@@ -270,7 +270,9 @@ private:
     bool killed = false;               ///< the kill's t+2 clear: no stream until its notice
     bool kill_noticed = false;         ///< the slot's last warp had its kill notice: OOE sends nothing more
     bool restoring = false;            ///< direction 1 named the slot: PCA's PCs to come
-    bool flipped = false;              ///< a kill flipped the generation since the last occupant (FI-17)
+    /// Occupants the slot has taken: the model's count, not a flop, for
+    /// the assertion fet_gen_wrap (F15 (22) (b)).
+    uint64_t occ = 0;
     // The stream.
     bool stream = false;
     uint32_t group = 0;
@@ -306,13 +308,18 @@ private:
   };
   std::vector<Slot> slot_;
   std::vector<unsigned> epoch_;
-  // Per warp_id (F4): the parked bit, and the launch's ASID and code bounds,
-  // model-local until FI-17 says where a restore takes them from.
+  // Per warp_id (F4): the parked bit, and the launch's ASID and code bounds.
+  // The two tables are a model-local stand-in, not priced, for the fields
+  // FA-31 (1) puts on ccv_rau_fet_mig direction 1 (F15 (22) (a)); they go
+  // when those land.
   std::vector<uint8_t> parked_;
   std::vector<unsigned> warp_asid_;
   std::vector<uint64_t> warp_bounds_;
   // The kill (F14 (1), FI-6 (1)).
   uint32_t kill_held_ = 0;             ///< every killed warp, until its relaunch
+  /// Per warp_id, 1 + the slot a quiet kill left unnoticed when a launch
+  /// cleared its held bit; 0 otherwise (F15 (22) (f)'s assertion).
+  std::array<uint8_t, 32> kill_late_{};
   std::optional<KillIn> kill_flop_;    ///< the mask, flopped: cleared at t+2
   uint64_t kill_t_ = 0;                ///< kill_valid's cycle, for the bound
   bool kill_pending_ = false;          ///< not yet acked
@@ -339,12 +346,12 @@ private:
   struct Tlb { bool valid = false; unsigned asid = 0; uint64_t vpn = 0, ppn = 0; };
   std::vector<Tlb> itlb_;
   unsigned itlb_rr_ = 0;
-  struct Walk { bool busy = false; unsigned slot = 0; bool gen = false; uint64_t vpn = 0; unsigned asid = 0; bool poison = false; };
+  struct Walk { bool busy = false; unsigned slot = 0; bool gen = false; uint64_t vpn = 0; unsigned asid = 0; bool poison = false; uint64_t occ = 0; };
   Walk walk_;
   uint64_t walk_done_at_ = 0;          ///< a walk's entry is readable from
   std::optional<ItlbOut> itlb_out_next_;
   // Fills: one a slot; tracking holds the slot, its generation and the line.
-  struct FillT { bool busy = false; unsigned slot = 0; bool gen = false; uint64_t pa_line = 0, va_line = 0; bool poison = false; };
+  struct FillT { bool busy = false; unsigned slot = 0; bool gen = false; uint64_t pa_line = 0, va_line = 0; bool poison = false; uint64_t occ = 0; };
   std::vector<FillT> fill_;
   std::optional<IfillOut> ifill_out_next_;
   struct Land { std::vector<uint8_t> data; uint64_t pa_line = 0, at = 0; unsigned id = 0, set = 0, way = 0; };
@@ -363,7 +370,7 @@ private:
 
   void launch(const LaunchIn &l);
   // Slice 3.
-  int slotOf(unsigned warp) const;     ///< the slot holding the warp (active, demoting or killed), or -1
+  int slotOf(unsigned warp, bool killed = false) const;   ///< the active slot holding the warp, killed or not as asked, or -1
   void notice(const RedirectIn &r);    ///< an epoch notice: a kill's or a demotion's
   void beat(const RedirectIn &r);      ///< a demotion's rewind beat (F4 step 2)
   void migCmd(const MigCmdIn &m);
@@ -373,6 +380,7 @@ private:
   void killAck();                      ///< the ack's conditions, each cycle
   void invalidate();
   void resetSlot(Slot &x);             ///< a new occupant: the generation flips
+  void genWrap(unsigned slot, uint64_t occ, const char *what);   ///< F15 (22) (b)
   void applyRedirect(unsigned s);
   bool pickGroup(Slot &x);
   void startAt(Slot &x, uint64_t pc, uint32_t group);

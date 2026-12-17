@@ -87,9 +87,11 @@ bool Core::busy() const {
 
 bool Core::migsOwed() const { return migs_owed_ != 0; }
 
-int Core::slotOf(unsigned warp) const {
+int Core::slotOf(unsigned warp, bool killed) const {
+  // A quietly killed slot stays active, unnoticed, after its warp_id is
+  // relaunched into another slot: name which one is meant.
   for (unsigned k = 0; k != cfg_.slots; ++k)
-    if (slot_[k].active && slot_[k].warp == warp) return int(k);
+    if (slot_[k].active && slot_[k].warp == warp && slot_[k].killed == killed) return int(k);
   return -1;
 }
 
@@ -204,6 +206,7 @@ void Core::step(uint64_t now, const In &in, Out &out) {
       walk_.busy = false;   // asked before an invalidate: dropped on landing (F9)
       bin("walk_poisoned");
     } else {
+      genWrap(walk_.slot, walk_.occ, "walk");
       // Written at t+1, so an A1 reads it from t+2 (F14 (8)); round-robin.
       Tlb &e = itlb_[itlb_rr_];
       itlb_rr_ = (itlb_rr_ + 1) % cfg_.itlb_entries;
@@ -373,6 +376,11 @@ void Core::launch(const LaunchIn &l) {
          l.tier1, ckptLive(l.tier1), x.warp);
   if ((x.active && !x.killed && (x.demoting || x.live)) || x.restoring)
     fail("fet: warp %u launches into slot %u, which still holds warp %u", l.warp, l.tier1, x.warp);
+  // F15 (22) (f): a quiet kill's notice may still be due. Name its slot, so
+  // a notice that lands for it after this launch fails.
+  if (kill_held_ >> (l.warp % 32) & 1u)
+    for (unsigned k = 0; k != cfg_.slots; ++k)
+      if (slot_[k].active && slot_[k].killed && slot_[k].warp == l.warp) kill_late_[l.warp % 32] = uint8_t(k + 1);
   resetSlot(x);
   x.active = true;
   x.warp = l.warp;
@@ -740,13 +748,14 @@ void Core::decode(unsigned s, Out &) {
       bin("ckpt_take");
     }
     bool park = false;
-    // F7: a fetch out of the warp's PC window is F-FETCH. Its form waits on
-    // FI-17 (code_bounds and the ITLB's execute bit too), so the model
+    // F7: a fetch out of the warp's PC window is F-FETCH. F7 waits on
+    // FA-31's fields (F15 (22) (c): code_bounds as two VPNs, the ITLB's
+    // execute bit, the DEC stub's fault uop), so until they land the model
     // stops the run there rather than fetch on.
     {
       const uint64_t to = p.kind == Kind::Jump ? next + uint64_t(2 * p.off) : next;
       if (cfg_.pc_window < 64 && ((to ^ x.dpc) >> cfg_.pc_window))
-        fail("fet: warp %u at %llx fetches on at %llx, out of its PC window: F-FETCH waits on FI-17",
+        fail("fet: warp %u at %llx fetches on at %llx, out of its PC window: F-FETCH waits on FA-31",
              x.warp, (unsigned long long)x.dpc, (unsigned long long)to);
     }
     switch (p.kind) {
@@ -886,22 +895,47 @@ void Core::decode(unsigned s, Out &) {
 // ---- Slice 3: migration, kill, invalidate -----------------------------------
 
 void Core::resetSlot(Slot &x) {
-  // A new occupant: the generation flips (F2, AR 545 (4)(i)), so a fill or
-  // walk the old one asked for never loads it. Once a slot's flip a change
-  // of occupant: a kill's flip stands for the relaunch's, since a one-bit
-  // generation flipped twice is the old warp's again (FI-17).
-  const bool gen = x.flipped ? x.gen : !x.gen;
+  // A new occupant, at a launch or a restore and only there: the generation
+  // flips (F3's fill paragraph; F15 (22) (b)), so a fill or walk the old one
+  // asked for never loads it. A kill does not flip it: its t+2 cleared the
+  // slot's stream and its fill and walk waits, so until the next occupant
+  // a return for it installs and wakes nothing.
+  const bool gen = brk("launch-gen-keep") ? x.gen : !x.gen;
+  const uint64_t occ = x.occ + 1;
   std::vector<uint8_t> lb = std::move(x.lb);
   x = Slot();
   x.lb = std::move(lb);
   x.gen = gen;
+  x.occ = occ;
+}
+
+/// Assertion fet_gen_wrap (F15 (22) (b)): one generation bit is enough only
+/// if a slot cannot take two new occupants while a fill or walk it asked for
+/// is out; past that, the bit is the asker's again. If a kernel reaches it,
+/// FA widens the generation.
+void Core::genWrap(unsigned slot, uint64_t occ, const char *what) {
+  if (slot >= cfg_.slots || slot_[slot].occ < occ + 2 || brk("gen-wrap-skip")) return;
+  bin("fet_gen_wrap");
+  fail("fet: a %s for slot %u returns after %llu new occupants (fet_gen_wrap, F15 (22) (b))", what,
+       slot, (unsigned long long)(slot_[slot].occ - occ));
 }
 
 /// An epoch notice (A-74): FET takes the epoch (at the end of t) and tells a
 /// kill's from a demotion's by its held kill mask (F14 (1)).
 void Core::notice(const RedirectIn &r) {
   const unsigned w = r.warp % 32;
-  const int s = slotOf(r.warp);
+  const int s = slotOf(r.warp, kill_held_ >> w & 1u);
+  // Assertion (F15 (22) (f)): no kill notice lands for a warp_id after the
+  // launch that cleared its held bit. One naming the killed slot while the
+  // warp now holds another is the kill's; one naming the slot the warp was
+  // relaunched into cannot be told from the new occupant's and is counted.
+  if (!(kill_held_ >> w & 1u) && kill_late_[w] && r.tier1 == kill_late_[w] - 1u) {
+    if (s != int(r.tier1) && !brk("kill-late-skip")) {
+      fail("fet: warp %u's kill notice for slot %u lands after its relaunch (F15 (22) (f))", r.warp, r.tier1);
+      return;
+    }
+    bin("kill_notice_after_relaunch");
+  }
   if (kill_held_ >> w & 1u) {
     if (s < 0) { bin("notice_unheld"); return; }   // parked at the kill, or gone
     // The kill's notice: the slot's checkpoints clear, its counter is set
@@ -941,7 +975,7 @@ void Core::notice(const RedirectIn &r) {
 /// A rewind beat (F4 step 2, TI-24 (3), TI-40): its lanes' PCs, applied the
 /// cycle it lands.
 void Core::beat(const RedirectIn &r) {
-  const int s = slotOf(r.warp);
+  const int s = slotOf(r.warp, kill_held_ >> (r.warp % 32) & 1u);
   if (kill_held_ >> (r.warp % 32) & 1u) {
     if (s < 0) fail("fet: a rewind beat for warp %u after its kill's notice (F13)", r.warp);
     else bin("beat_dropped_kill");
@@ -1013,7 +1047,7 @@ void Core::migCmd(const MigCmdIn &m) {
   resetSlot(x);
   x.restoring = true;
   x.warp = m.warp;
-  x.asid = warp_asid_[w];          // FI-17: model-local until FA says
+  x.asid = warp_asid_[w];          // model-local stand-in until FA-31 (1) lands
   x.code_bounds = warp_bounds_[w];
   x.credits = cfg_.decq_max;       // reset at direction 1 (AR 480 (14))
   bin("mig_restore");
@@ -1084,6 +1118,8 @@ void Core::demote(unsigned s) {
 void Core::killClear() {
   const uint32_t mask = kill_flop_->mask;
   kill_held_ |= mask;
+  for (unsigned w = 0; w != 32; ++w)
+    if (mask >> w & 1u) kill_late_[w] = 0;
   for (unsigned w = 0; w != cfg_.warps && w != 32; ++w)
     if (mask >> w & 1u) parked_[w] = 0;
   for (auto it = pca_q_.begin(); it != pca_q_.end();)
@@ -1098,8 +1134,6 @@ void Core::killClear() {
     if (!(mask >> (x.warp % 32) & 1u)) continue;
     if (x.restoring) {   // PCA's PCs will be dropped on landing
       x.restoring = false;
-      if (!x.flipped) x.gen = !x.gen;
-      x.flipped = true;
       bin("kill_restoring");
       continue;
     }
@@ -1114,9 +1148,7 @@ void Core::killClear() {
     x.miss = Miss::None;
     x.prio = false;
     x.demoting = x.mig0 = false;
-    x.killed = true;
-    if (!brk("kill-gen-keep")) x.gen = !x.gen;
-    x.flipped = true;
+    x.killed = true;   // the generation stays: the next occupant flips it
     kill_wait_ |= 1u << (x.warp % 32);
     bin("kill_slot");
   }
@@ -1289,7 +1321,7 @@ void Core::icRead(unsigned s) {
     bin("itlb_miss");
     x.miss = Miss::Itlb;
     if (!walk_.busy) {
-      walk_ = {true, s, x.gen, va >> cfg_.page_shift, x.asid};
+      walk_ = {true, s, x.gen, va >> cfg_.page_shift, x.asid, false, x.occ};
       itlb_out_next_ = ItlbOut{va >> cfg_.page_shift, x.asid};
     }
     return;
@@ -1332,7 +1364,7 @@ void Core::icRead(unsigned s) {
     if (f.busy && f.pa_line == pa_line && !brk("fill-dup")) { bin("fill_shared"); return; }
   for (unsigned id = 0; id != cfg_.fill_ids; ++id)
     if (!fill_[id].busy) {
-      fill_[id] = {true, s, x.gen, pa_line, line};
+      fill_[id] = {true, s, x.gen, pa_line, line, false, x.occ};
       ifill_out_next_ = IfillOut{id, pa_line};
       return;
     }
@@ -1399,6 +1431,7 @@ void Core::fillWrite() {
     w.data = l.data;
     plruTouch(l.set, l.way);
     const FillT t = fill_[l.id];
+    genWrap(t.slot, t.occ, "fill");
     for (unsigned s = 0; s != cfg_.slots; ++s) {
       Slot &x = slot_[s];
       if (!x.active) continue;
