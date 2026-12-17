@@ -39,7 +39,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 574, OA 703, TI 850, IS 240, CP 184, WA 203, SA 8, FA 68, FI 10, EI 11, OI 613, IN 74. Others as
+AR 574, OA 703, TI 850, IS 240, CP 186, WA 203, SA 8, FA 70, FI 10, EI 11, OI 613, IN 74. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 SWEEP-11, source aa073be25.
@@ -89,10 +89,13 @@ SWEEP-11, source aa073be25.
    O-100 so operand_ranges can quote it; EI bench-tests until then.
    EI-10: DEC model on kOpEnc runs 74 kernels clean (EI's local commits
    on TI's scratch). (4) in DEC D12 (15): unread Format A fields count
-   asked; borrow bound confirmed with a stronger assert. FA owes a
-   judgement on the selection's cycle deltas (atomkill +769, loop +202,
-   provswap +133, rokilllane +79, stream -86) once EI gives base cycles,
-   %, bins and S1's delta (FA rev 67).
+   asked; borrow bound confirmed with a stronger assert. EI rev 11: the
+   cycle deltas (atomkill +6.3%, loop +5.0%) are DEC's 2-cycle take to
+   send per redirect (the stub's is 0); S1 +0.15%; FA ruled keep 2 (DEC
+   D12 (16)). 82 unread-field words: pinned ccv-as copies a read source.
+   FA-29 (1) CP taken (CP-110: zeros with IS's compiler commit, then a
+   ccv-sim release); FA-29 (2) TI: MONITOR's row needs base and index.
+   CP-109: ccv-sim b552bc9 released FA-28 (2)'s F-ILLEGAL cases; TI to pin.
 1. FA-24 (TI): push 59caf4841 (ops.json slots/fet_kind) and a2db0e312
    (kill-ack bounds), now only on gate-scratch/TI-sfu2, so FI and EI can
    merge them. Then IN rows for the fet_unit/dec_unit sections and
