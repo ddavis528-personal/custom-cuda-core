@@ -160,9 +160,11 @@ struct Bench : Hooks {
   }
   void restore(unsigned w, unsigned place, uint64_t at) { cmd(at, w, 1, place); }
   void kill(uint64_t kv, uint32_t mask, unsigned epoch) { kills[kv] = Kill{mask, epoch}; }
-  /// t is K+1 to K+3 of some kill_valid at K (PI-26).
+  /// t is K+1 to K+3 of some kill_valid at K (PI-26), K the cycle PCA's
+  /// entry flop of kill_valid is high: the port's kill_valid + 1 (WA
+  /// re:PI-31).
   bool inKillBubble(uint64_t at) const {
-    for (uint64_t d = 1; d <= 3; ++d)
+    for (uint64_t d = 2; d <= 4; ++d)
       if (at >= d && kills.count(at - d)) return true;
     return false;
   }
@@ -219,6 +221,10 @@ struct Bench : Hooks {
 
     Out out;
     core.cycle(t, in, out);
+    // The kill as PCA's design sees it, through its entry flops: the mask a
+    // cycle after the port's (WA re:PI-31). RCU's own view stays the port's.
+    std::optional<Kill> kin;
+    if (t >= 2 && kills.count(t - 2)) kin = kills[t - 2];
 
     if (trace) traceCycle(in, out);
     if (rtrace) rowTraceCycle(in, out);
@@ -235,15 +241,15 @@ struct Bench : Hooks {
     // is checked: the model drops the killed rows in the mask's cycle, so a
     // row sent then is another restore's. From the mask on, no row of a
     // killed warp goes until a command for it is taken (R4b).
-    if (in.kill) {
-      if (in.kill->mask >> rx_warp_ & 1u) rx_next_ = 0;
-      masked |= in.kill->mask;
+    if (kin) {
+      if (kin->mask >> rx_warp_ & 1u) rx_next_ = 0;
+      masked |= kin->mask;
     }
     if (out.take_cmd) masked &= ~(1u << in.cmd->warp);
     if (out.take_cmd && in.cmd->dir == 0) ++taken0[in.cmd->warp];
-    if (in.kill)
+    if (kin)
       for (unsigned w = 0; w != kWarps; ++w)
-        if (in.kill->mask >> w & 1u) dead_life[w] = std::max(dead_life[w], taken0[w]);
+        if (kin->mask >> w & 1u) dead_life[w] = std::max(dead_life[w], taken0[w]);
     deadLandCheck();
     if (out.row && (masked >> out.row->warp & 1u))
       benchFail("a row of warp " + std::to_string(out.row->warp) + " sent after its kill's mask");
@@ -290,13 +296,13 @@ struct Bench : Hooks {
     if (out.err) errs_out.push_back({t, *out.err});
 
     // The ack, as the stub raises it: quiet after work(), high on the wire a cycle later.
-    if (in.kill) {
-      rcu_dead |= in.kill->mask;
+    if (in.kill) rcu_dead |= in.kill->mask;
+    if (kin) {
       ack = false;
-      killed |= in.kill->mask;
-      ack_epoch = in.kill->epoch;
+      killed |= kin->mask;
+      ack_epoch = kin->epoch;
     }
-    if (!ack && core.killQuiet() && !kills.empty() && t > kills.begin()->first) {
+    if (!ack && core.killQuiet() && !kills.empty() && t >= kills.begin()->first + 2) {   // the first mask in the design
       ack = true;
       ack_t = t + 1;
       if (rtrace) std::fprintf(rtrace, "Y %llu %u\n", (unsigned long long)ack_t, ack_epoch);
@@ -617,7 +623,7 @@ TEST(control_pca_dead_clears_at_ack) {
 Bench killAroundState(uint64_t mask_at) {
   Bench b;
   b.demote(5, 1, 10, 12, 12);    // the state lands at L = 12, its command at 10
-  b.kill(mask_at - 1, 1u << 5, 1);
+  b.kill(mask_at - 2, 1u << 5, 1);   // the mask reaches the design at the port's kill_valid + 2
   b.run(200);
   return b;
 }
@@ -854,7 +860,7 @@ TEST(kill_valid_next_cycle_starts_nothing) {
     Bench b;
     b.demote(1, 3, 0, 0, 3);
     b.restore(1, 3, 40);
-    b.kill(kv, 1u << 20, 1);   // another warp's kill
+    b.kill(kv - 1, 1u << 20, 1);   // another warp's kill: kill_valid's flop high at kv
     b.run(150);
     if (!b.clean()) return firstFail(b);
     const std::vector<uint64_t> rd = b.evTimes(Ev::Read, 1);
@@ -892,7 +898,7 @@ TEST(kill_mid_restore_pipe_dropped) {
   Bench b;
   b.demote(3, 2, 0, 0, 3);
   b.restore(3, 2, 40);
-  b.kill(43, 1u << 3, 1);
+  b.kill(42, 1u << 3, 1);   // kill_valid's flop high at 43
   b.run(150);
   if (!b.clean()) return firstFail(b);
   const std::vector<uint64_t> rd = b.evTimes(Ev::Read, 3);
@@ -935,7 +941,7 @@ TEST(dead_restore_cmd_at_mask) {
   Bench b;
   b.demote(3, 5, 10, 10, 13);
   b.kill(100, 1u << 3, 1);
-  b.restore(3, 5, 101);
+  b.restore(3, 5, 102);   // the mask reaches the design at 102
   b.run(160);
   if (!b.clean()) return firstFail(b);
   EXPECT(b.bins.count("dead_cmd"), "bin dead_cmd");
@@ -1419,7 +1425,7 @@ TEST(control_pca_fet_early) {
     Bench b(c);
     b.demote(1, 3, 0, 0, 3);
     b.restore(1, 3, 40);
-    b.kill(41, 1u << 20, 1);   // another warp's kill at s (row 0 reads at s = 41, R5): its bubble 42 to 44
+    b.kill(40, 1u << 20, 1);   // another warp's kill, its flop high at s (row 0 reads at s = 41, R5): its bubble 42 to 44
     b.run(150);
     if (!*brk) {
       if (!b.clean()) return firstFail(b);
@@ -2168,6 +2174,18 @@ int main(int argc, char **argv) {
           b.kill(64, 1u << 3, 1);
           b.kill(67, 1u << 5, 2);
         }, 200);
+        // The machine check's preempt (WA's ruling on PI-31, (2)): a kill
+        // pending, then the all-ones mask with a new epoch, its kill_valid
+        // a cycle to six after the first's; one ack, the second epoch's.
+        for (uint64_t d = 1; d <= 6; ++d)
+          keep("kmc_" + std::to_string(d), [&](Bench &b) {
+            b.demote(3, 2, 0, 0, 3);
+            b.demote(5, 9, 20, 20, 23);
+            b.restore(3, 2, 60);
+            b.restore(5, 9, 61);
+            b.kill(64, 1u << 5, 1);
+            b.kill(64 + d, ~0u, 2);
+          }, 200);
         keep("k2_relaunch", [&](Bench &b) {
           b.demote(3, 5, 10, 10, 13);
           b.kill(16, 1u << 3, 3);

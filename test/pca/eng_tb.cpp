@@ -235,12 +235,13 @@ struct Bench {
   std::map<uint64_t, std::array<unsigned, 3>> eq, eq_pay;
   unsigned neq = 0, neu = 0;
   // The kill (PI-26): kill_valid on the wire in model cycle K (kv_cp00h),
-  // its mask the cycle after (km_cp01h), noise otherwise (held under
-  // --gate, as RAU holds it to the next kill). kill_epoch (ke_cp01h) is
+  // its mask the cycle after (km_cp00h), noise otherwise (held under
+  // --gate, as RAU holds it to the next kill). kill_epoch (ke_cp00h) is
   // RAU's, held from K+1 to the next kill's: the bench's own count, 0 from
   // reset, the first kill 1 (the model's epochs are its own). kill_ack is
-  // low from K+1 (the mask's cycle) until a Y record's cycle, then high
-  // with that kill's epoch, until the next kill's mask.
+  // low from K+2 (the cycle after the entry flop kvi takes kill_valid)
+  // until a Y record's cycle, then high with that kill's epoch, until the
+  // next kill's.
   std::map<uint64_t, std::pair<uint32_t, unsigned>> kills;   // K -> {mask, the bench's epoch}
   unsigned ke = 0;
   uint32_t km = 0;
@@ -259,21 +260,83 @@ struct Bench {
   // By model cycle: qsc_cp03h (bit 0) and RAU's wake cw_cp00h (bit 1).
   std::vector<uint8_t> qv;
   void lateKill(uint64_t k) {
-    // kill_ack low from K+2, not K+1; its Y (the next high) a cycle on.
-    auto lo = ackv.find(k + 1);
+    // kill_ack low from K+3, not K+2; its Y (the next high) a cycle on.
+    auto lo = ackv.find(k + 2);
     if (lo == ackv.end() || lo->second.first) return;
     const auto v = lo->second;
     ackv.erase(lo);
-    auto hi = ackv.upper_bound(k + 1);
+    auto hi = ackv.upper_bound(k + 2);
     if (hi != ackv.end() && hi->second.first) {
       const auto y = *hi;
       ackv.erase(hi);
       ackv.emplace(y.first + 1, y.second);
     }
-    ackv.emplace(k + 2, v);
+    ackv.emplace(k + 3, v);
   }
   std::map<uint64_t, std::pair<bool, unsigned>> ackv;   // model cycle -> {level, epoch}
   unsigned nkill = 0, nack = 0, ndrop = 0;
+  // WA's ruling on the kill's entry flops, (1): no killed warp's row lands
+  // after its ack. From the ports alone: the rows sent on pca_rcu_mig and
+  // not yet credited (RCU's credit is the landing), in order, each its warp
+  // (-1 until its payload, a cycle after the valid); the union of the masks
+  // since the last ack. At each ack (a rise, or a new epoch) no row in
+  // flight may be the union's, and the union is dead from then: a send of
+  // a dead warp fails until a direction-0 command for it lands. kf_acks
+  // counts the acks checked with a union, kf_late the union's rows sent
+  // after a mask and home before its ack, kf_pre the machine check's
+  // preempts (an all-ones kill_valid while a kill pends, (2)).
+  std::deque<int> kf_q;
+  bool kf_pay = false, kf_clk = false, kf_ack = false, kf_pend = false;
+  unsigned kf_ep = 0, kf_acks = 0, kf_late = 0, kf_pre = 0;
+  uint32_t kf_u = 0, kf_dead = 0;
+  void killFlight(int64_t mt, const Land &land, bool rst) {
+    if (rst) {
+      kf_q.clear(); kf_pay = kf_ack = kf_pend = false; kf_u = kf_dead = 0;
+      return;
+    }
+    if (kf_pay && kf_clk) {
+      const int w = int(getBits(dut->mop_cp03h, 1029, 5));
+      for (auto &e : kf_q)
+        if (e < 0) { e = w; break; }
+      if (kf_dead >> w & 1u) {
+        std::fprintf(stderr, "pca_eng: cycle %llu (t %lld): a row of warp %d sent after its kill's ack\n",
+                     (unsigned long long)cyc, (long long)mt, w);
+        ++fails;
+      }
+      kf_late += kf_u >> w & 1u;
+      kf_pay = false;
+    }
+    if (kf_clk && dut->mov_cp03h) {
+      kf_q.push_back(-1);
+      kf_pay = true;
+    }
+    if (dut->mocr_cp01h && !kf_q.empty()) kf_q.pop_front();
+    const bool ack = dut->kill_ack_cp03h;
+    const unsigned ep = dut->kill_ack_epoch_cp03h;
+    if (ack && (!kf_ack || ep != kf_ep)) {
+      for (const int w : kf_q)
+        if (w >= 0 && (kf_u >> w & 1u)) {
+          std::fprintf(stderr, "pca_eng: cycle %llu (t %lld): a row of killed warp %d in flight at the ack\n",
+                       (unsigned long long)cyc, (long long)mt, w);
+          ++fails;
+        }
+      kf_acks += kf_u != 0;
+      kf_dead |= kf_u;
+      kf_u = 0;
+      kf_pend = false;
+    }
+    kf_ack = ack;
+    kf_ep = ep;
+    // A kill counts from its entry flop (K+1), after this cycle's ack: an
+    // ack at K+1 is still the older kill's, and a preempt is a kill whose
+    // entry finds the older one unacked.
+    if (auto ki = mt >= 1 ? kills.find(uint64_t(mt - 1)) : kills.end(); !cg && ki != kills.end()) {
+      kf_pre += kf_pend && ki->second.first == ~0u;
+      kf_pend = true;
+      kf_u |= ki->second.first;
+    }
+    if (land.cmd && land.c.dir == 0) kf_dead &= ~(1u << land.c.w);
+  }
   std::pair<bool, unsigned> ackAt(uint64_t m) const {
     auto it = ackv.upper_bound(m);
     return it == ackv.begin() ? std::pair<bool, unsigned>{false, 0} : std::prev(it)->second;
@@ -420,16 +483,17 @@ struct Bench {
     if (auto ki = mt >= 1 ? kills.find(uint64_t(mt - 1)) : kills.end(); !cg && ki != kills.end()) {
       km = ki->second.first;
       ke = ki->second.second;
-      dut->km_cp01h = km;
+      dut->km_cp00h = km;
     } else if (gate) {
-      dut->km_cp01h = km;
+      dut->km_cp00h = km;
     } else if (!quiet_inputs) {
-      dut->km_cp01h = noise();
+      dut->km_cp00h = noise();
     }
-    dut->ke_cp01h = ke;
+    dut->ke_cp00h = ke;
     dut->pca_core_clk = 0;
     eval();
     macrosOut(mt);
+    killFlight(mt, land, rst);
     if (!rst && !rx_on) {
       rx_on = true;
       for (auto &r : rx) r.last = cyc - 1;
@@ -492,6 +556,7 @@ struct Bench {
       dut->pca_core_clk = 1;
       eval();
     }
+    kf_clk = en;
     ++cyc;
   }
 
@@ -705,15 +770,15 @@ struct Bench {
   }
   // The state landed at G = t - 1 (pca_eng's div_ section): the decision
   // and the credit at G+1; div_in at G+2 for a written warp, unless its
-  // kill's mask landed at G+1 (K = G, or G-1 for a kill taken late under
-  // --gate); the open set's bit clear at G+2 after a write, unless a new
-  // demotion of the warp landed about then.
-  bool killedAt(unsigned w, uint64_t m) const {   // a mask for w landing in model cycle m
-    for (uint64_t k : {m - 1, m - 2}) {
-      if (m < 2 && k > m) continue;
+  // kill's mask landed in its entry flop kmi at G+1 (K = G-1, or G-2 for a
+  // kill taken late under --gate); the open set's bit clear at G+2 after a
+  // write, unless a new demotion of the warp landed about then.
+  bool killedAt(unsigned w, uint64_t m) const {   // a mask for w in kmi in model cycle m
+    for (uint64_t k : {m - 2, m - 3}) {
+      if (k > m) continue;
       auto ki = kills.find(k);
       if (ki == kills.end() || !(ki->second.first >> w & 1u)) continue;
-      if ((k == m - 1) != (glate.count(k) != 0)) return true;
+      if ((k == m - 2) != (glate.count(k) != 0)) return true;
     }
     return false;
   }
@@ -767,17 +832,17 @@ int finish(Bench &b, const char *what) {
                  b.ev.size(), b.dn.size() + b.dn_pay.size() + b.eq.size() + b.eq_pay.size(),
                  b.dg.size() + b.rfw.size() + b.din.size());
   std::printf("pca_eng: %s, %llu cycles, sends %u, states %u, ce %u, ue %u, wakes %u, lapses %u, dones %u, "
-              "restore_dones %u, ue_dones %u, errs %u, ue_errs %u, kills %u, acks %u, dropped %u, rf_writes %u, div_drops %u, "
+              "restore_dones %u, ue_dones %u, errs %u, ue_errs %u, kills %u, acks %u, dropped %u, kill_acks_checked %u, killed_rows_home %u, kill_preempts %u, rf_writes %u, div_drops %u, "
               "div_ins %u, %u checks, %u mismatches: %s\n",
               what, (unsigned long long)b.cyc, b.nsnd, b.nfs, b.nce, b.nue, b.nwk, b.nlapse, b.ndn, b.ndr, b.ndu, b.neq, b.neu,
-              b.nkill, b.nack, b.ndrop, b.nrfw, b.ndd, b.ndin, b.checked,
+              b.nkill, b.nack, b.ndrop, b.kf_acks, b.kf_late, b.kf_pre, b.nrfw, b.ndd, b.ndin, b.checked,
               b.fails, ok ? "PASS" : "FAIL");
   return ok ? 0 : 1;
 }
 
 void reset(Bench &b) {
   for (unsigned i = 0; i < 4; ++i) b.step(Land{}, Land{}, true);
-  for (unsigned i = 0; i < 3; ++i) b.step(Land{}, Land{}, false);   // rst_n's two stages
+  for (unsigned i = 0; i < 3; ++i) b.step(Land{}, Land{}, false);   // rst_n's stage, and settle
   b.t0 = int64_t(b.cyc) + 1;   // this RTL cycle carries model cycle 0's lead
 }
 
@@ -880,15 +945,15 @@ int runTrace(const char *path, const char *vcd = nullptr) {
       unsigned e;
       s >> std::hex >> m >> std::dec >> e;
       b.kills[t] = {uint32_t(m), e & 3u};
-      b.ackv[t + 1] = {false, 0};
+      b.ackv[t + 2] = {false, 0};   // the ack flop clears on kvi (K+1)
     } else if (k == 'P') {
       b.cr.insert(t + 1);   // a dead row dropped from its slot: its credit back
       ++b.ndrop;
     } else if (k == 'Y') {
       unsigned e;
       s >> e;
-      // A kill's mask in the ack's own cycle wins: the RTL's ack flop clears
-      // on kill_valid, so the older kill's ack never shows.
+      // A kill clears the ack flop from K+2 (its kvi at K+1): an older
+      // kill's ack at K+1 still shows, one at K+2 or later never does.
       if (!b.ackv.count(t)) b.ackv[t] = {true, e & 3u};
     }
     last = std::max<uint64_t>(last, t);
@@ -918,7 +983,8 @@ int runTrace(const char *path, const char *vcd = nullptr) {
     b.dg[t] = w;
   }
   // kill_epoch: the bench's own, a count from 1; each Y record's ack is
-  // its latest kill's, whose model epoch it must carry.
+  // the latest kill's whose entry flop (K+1) precedes it, whose model epoch
+  // it must carry: an ack at K+1 is still the older kill's.
   {
     std::map<uint64_t, unsigned> me;   // K -> the model's epoch
     unsigned n = 0;
@@ -928,7 +994,7 @@ int runTrace(const char *path, const char *vcd = nullptr) {
     }
     for (auto &[t, a] : b.ackv) {
       if (!a.first) continue;
-      auto ki = b.kills.lower_bound(t);
+      auto ki = b.kills.lower_bound(t - 1);
       if (ki == b.kills.begin()) { std::fprintf(stderr, "pca_eng: an ack at %llu with no kill\n", (unsigned long long)t); return 2; }
       --ki;
       if (me[ki->first] != a.second) {

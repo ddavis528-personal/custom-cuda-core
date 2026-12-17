@@ -7,12 +7,6 @@
       "date": "2026-12-12",
       "why": "R1, the encode at landing: ccv_rcu_pca_mig's payload is in 19 at PCA's end, RCU's out at most 6 (WA rev 148); rcu_pca_mig is abutted and RCU drives it from cr_src's pay_o flop at 0, inside the 6 (WA rev 149, Q1)."
     },
-    "km_cp01h": {
-      "arrival": 6.0,
-      "by": "WA (WA rev 188, re:PI-27)",
-      "date": "2026-12-15",
-      "why": "PI-27, re:PI-27 (WA rev 188), signed paired: kill_warp_mask from RAU, flop-driven (out 0, WI records out <= 6 on its port); the mask's decode to the dead rows reads 17.0 in (WA takes 24.4 as its worst, 0.6 of slack). If a run puts it past 25, WA's pre-ruled remedy is to register the decoded mask here and drop at K+3."
-    },
     "cp_cp01h": {
       "arrival": 6.0,
       "by": "WA (WA rev 188, re:PI-27)",
@@ -24,12 +18,6 @@
       "by": "WA (WA rev 188, re:PI-27)",
       "date": "2026-12-15",
       "why": "PI-27, re:PI-27 (WA rev 188), signed paired: ccv_pca_rcu_mig's credit from RCU (RI records out <= 6 on its port); reads 13.3 in."
-    },
-    "kv_cp00h": {
-      "arrival": 6.0,
-      "by": "WA (WA rev 188, re:PI-27)",
-      "date": "2026-12-15",
-      "why": "PI-27, re:PI-27 (WA rev 188), signed paired: kill_valid from RAU, flop-driven (out 0, WI records out <= 6 on its port); reads 12.0 in."
     }
   }
 }

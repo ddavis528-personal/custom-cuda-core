@@ -164,8 +164,8 @@ module fv_eng #(
     .eocr_cp01h   (eocr),
     .cea_cp01h    (cea),
     .kv_cp00h     (kv),
-    .km_cp01h     (km),
-    .ke_cp01h     (ke),
+    .km_cp00h     (km),
+    .ke_cp00h     (ke),
     .kill_ack_cp03h       (),
     .kill_ack_epoch_cp03h (),
     .fv_cp00h     (fv),
@@ -173,6 +173,8 @@ module fv_eng #(
     .fdcr_cp02h   (),
     .ccr_cp01h    (),
     .qsc_cp03h    (),
+    .kmo_cp02h    (),
+    .aso_cp02h    (),
     .igo_cp01h    (igo),
     .ito_cp01h    (ito)
   );
@@ -408,7 +410,7 @@ module fv_eng #(
   `CCV_ASSERT(h_held, dut.sv_cp02h == qv && dut.bz_cp02h == busy)
   `CCV_ASSERT(h_slots, slots_ok)
   `CCV_ASSERT(h_table, tbl_ok)
-  `CCV_ASSERT(h_leads, dut.rl_cp01h == rq && dut.cl_cp01h == cq && dut.rst_cr01h_n && dut.rstd_cr02h_n)
+  `CCV_ASSERT(h_leads, dut.rl_cp01h == rq && dut.cl_cp01h == cq && dut.rst_cr01h_n)
   `CCV_ASSERT(h_noread, dut.qv_cp02h == '0 && !dut.v1_cp02h && !dut.v2_cp02h && !dut.v3_cp02h && !dut.v4_cp02h)
   // No kill (kv held low): its lead, capture and bubble idle, no warp dead,
   // and no held row's slot marked dead.

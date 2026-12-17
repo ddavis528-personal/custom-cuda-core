@@ -72,7 +72,7 @@ fi
 rm -rf "$B" && mkdir -p "$B"
 
 # The modules proved here; any other in rtl/pca/ fails the job.
-PROVED="pca_eng"
+PROVED="pca_eng pca_csr ccv_pca"
 for f in rtl/pca/*.sv; do
   m=$(basename "$f" .sv)
   case " $PROVED " in *" $m "*) ;; *) say "$m" "FAIL -- no proofs written"; fail=1 ;; esac
@@ -123,6 +123,9 @@ $rd
 prep -top $top$cut
 hierarchy -smtcheck
 flatten
+# A harness's own outputs are no properties: write_aiger writes them as
+# POs, which ABC reads as bad states (fv_top re-exports ccv_pca's ports).
+delete -port $top/o:*
 $skip
 $keep
 chformal -cover -remove
@@ -275,10 +278,90 @@ case "$r" in
   *)    say "pca_eng control ded_no_parity" "NOT CAUGHT -- $r ($B/ded_np)"; fail=1 ;;
 esac
 
+# pca_csr (test/pca/fv_csr.sv): the event counters, the answer and the
+# quiesce, against a record of the inputs in the harness. Every flop starts
+# anywhere; the harness holds rst_n low for cycles 0 and 1 and gives no
+# event before cycle 4, and each assertion counts from three cycles after
+# the flopped reset clears (warm). Proved together, k-induction, N = 16:
+#   csr_count: each counter is the saturating sum of its   CCV_MUT_CSR_NOSAT,
+#     events (directions 0 and 1 of a done, ce, ue), or 0   CCV_MUT_CSR_NO_CLEAR
+#     after a write to its own word
+#   csr_answer: an own word answers its counter, no err;   CCV_MUT_CSR_PASS
+#     any other word as u_err gave it
+#   csr_quiet: quiesced only with no event in flight        CCV_MUT_CSR_QSC_LATE
+#   non-vacuity (FV_REACH; each must fail): a counter saturated and still
+#     counting, a clear of a nonzero counter, quiesced.
+#   NOSAT and the saturation witness run with FV_CNT_NEAR_MAX: the
+#     counters reset three below 2^32-1, in reach of the BMC.
+CSR=("$R/test/pca/fv_csr.sv" "$R/rtl/generated/ccv_csr_pkg.sv" "$R/rtl/pca/pca_csr.sv")
+cproof() {    # name, target: must prove
+  local r; r=$(prove "csr_$1" fv_csr "" "$2" "${CSR[@]}")
+  if [ "${r%% *}" = proved ]; then say "pca_csr $1" "$r"; else say "pca_csr $1" "FAIL -- $r ($B/csr_$1)"; fail=1; fi
+}
+ccontrol() {  # name, defines, target: must fail with a counterexample
+  local r; r=$(CTRL=1 prove "csr_$1" fv_csr "$2" "$3" "${CSR[@]}")
+  case "$r" in
+    cex*) say "pca_csr control $1" "caught ($3, frame ${r#cex })" ;;
+    *)    say "pca_csr control $1" "NOT CAUGHT -- $r ($B/csr_$1)"; fail=1 ;;
+  esac
+}
+cproof all all
+ccontrol nosat "CCV_MUT_CSR_NOSAT FV_CNT_NEAR_MAX" csr_count
+ccontrol no_clear CCV_MUT_CSR_NO_CLEAR csr_count
+ccontrol pass CCV_MUT_CSR_PASS csr_answer
+ccontrol qsc_late CCV_MUT_CSR_QSC_LATE csr_quiet
+ccontrol reach_saturate "FV_REACH FV_CNT_NEAR_MAX" reach_saturate
+for t in reach_clear reach_quiet; do
+  ccontrol "$t" FV_REACH "$t"
+done
+
+# ccv_pca (test/pca/fv_top.sv): the block top's wake wiring, that every
+# event which needs a sub-block's clock lands on an edge ccv_common_clk
+# delivers. pca_eng, pca_csr and the ICG are blackboxes (their outputs
+# free), so the gated clock never reaches a flop the proof counts; the
+# gate's state (u_cg), the CSR header, u_err and the alert's change
+# detector run on core_clk. Every flop starts anywhere; the harness holds
+# rst_n low for cycles 0 and 1, gives no wake before the flopped reset
+# clears, and counts from three cycles after (warm). A channel's valid
+# comes only CCV_WAKE_LAT cycles after its wake. The top_* assertions are
+# proved together, k-induction; the common modules' own assertions are
+# contracts on the blackboxes' free outputs, theirs to prove (TI's):
+#   top_rcu_lands, top_fet_lands, top_rau_lands: a        CCV_MUT_PCA_NO_FET_WAKE
+#     request lands on a delivered edge and the next
+#   top_csr_turn: u_err's answer to an own word, and the  CCV_MUT_PCA_NO_OWN_WAKE
+#     two cycles pca_csr takes it in, on delivered edges
+#   top_alert: a change of ce_alert reaches pca_csr on    CCV_MUT_PCA_ALERT_MISWIRED
+#     a delivered edge
+#   non-vacuity (FV_REACH; each must fail): each of the five events lands
+#     after the gate had closed.
+TOP=("$R/test/pca/fv_top.sv" "$R/rtl/generated/ccv_csr_pkg.sv" "$R/rtl/clk/ccv_common_clk.sv"
+     "$R/rtl/common/ccv_common_csr_hdr.sv" "$R/rtl/common/ccv_common_err.sv" "$R/rtl/pca/ccv_pca.sv")
+TOP_BB="$R/rtl/pca/pca_eng.sv $R/rtl/pca/pca_csr.sv $R/rtl/ctech/sim/ccv_common_ctech_icg.sv"
+tproof() {    # name, target: must prove
+  local r; r=$(BBOX="$TOP_BB" prove "top_$1" fv_top "" "$2" "${TOP[@]}")
+  if [ "${r%% *}" = proved ]; then say "ccv_pca $1" "$r"; else say "ccv_pca $1" "FAIL -- $r ($B/top_$1)"; fail=1; fi
+}
+tcontrol() {  # name, defines, target: must fail with a counterexample
+  local r; r=$(CTRL=1 BBOX="$TOP_BB" prove "top_$1" fv_top "$2" "$3" "${TOP[@]}")
+  case "$r" in
+    cex*) say "ccv_pca control $1" "caught ($3, frame ${r#cex })" ;;
+    *)    say "ccv_pca control $1" "NOT CAUGHT -- $r ($B/top_$1)"; fail=1 ;;
+  esac
+}
+tproof all "top_*"
+tcontrol no_fet_wake CCV_MUT_PCA_NO_FET_WAKE top_fet_lands
+tcontrol no_own_wake CCV_MUT_PCA_NO_OWN_WAKE top_csr_turn
+tcontrol alert_miswired CCV_MUT_PCA_ALERT_MISWIRED top_alert
+for t in reach_rcu_wake reach_fet_wake reach_rau_wake reach_csr_wake reach_alert_wake; do
+  tcontrol "$t" FV_REACH "$t"
+done
+
 if [ "$fail" = 0 ]; then
   echo "check-pca-formal: pca_eng's landing proved (10 properties, a proof each with 8 helpers, PDR or k-induction, full parameters); 3 controls and 5 witnesses fail as they must;" \
        "pca_eng step 1 proved (4 properties with pca_eng's own assertions, its credit registers' included, and 11 helpers, together, k-induction, 4 warps); 4 controls and 6 witnesses fail as they must;" \
-       "pca_eng's decode proved (4 properties and 6 helpers, together, restores and credits free, no kill, k-induction 7 frames), its double-error stop by the code check (every word of a slice); 3 controls and 2 witnesses fail as they must"
+       "pca_eng's decode proved (4 properties and 6 helpers, together, restores and credits free, no kill, k-induction 7 frames), its double-error stop by the code check (every word of a slice); 3 controls and 2 witnesses fail as they must;" \
+       "pca_csr proved (3 properties, together, k-induction, 16 instances); 4 controls and 3 witnesses fail as they must;" \
+       "ccv_pca's wake wiring proved (5 properties, together, k-induction, sub-blocks blackboxed); 3 controls and 5 witnesses fail as they must"
 else
   echo "check-pca-formal: FAIL"
 fi
