@@ -45,14 +45,15 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - None. (SWEEP-8 merge gated and pushed 12-15 at 3feed28c7.)
 
 ## Open work, most urgent first
-0. **Next blocks to start (asked by Daniel 12-16; recommendation given,
-   awaiting his answer).** AR recommends: LANE and SYU implementation
-   sessions now; a front-end architect for FET+DEC (first task: price a
-   cheaper per-lane checkpoint than 16,128 flops); then SPM, then CRU
-   after PF-63..66 land; MLC and EXB last (MLC cache organization and
-   Q-36 undecided; MLC could go to MA). If he agrees: write
-   docs/lane-impl.md, docs/syu-impl.md, docs/frontend-arch.md and AR rows
-   to TI (roster) and IN (gate sections).
+0. **Next blocks: FET+DEC architect only (Daniel 12-17, DA row .152256).**
+   One architect FA for FET and DEC; implementers FI (FET) and EI (DEC)
+   reserved, not created until FA's spec is well defined. AR wrote
+   docs/frontend-arch.md, seed .claude/handoff/FA.md, roster FA (session
+   null, tab node f114ad24-72d4, register tab order a65), AR 528 (.850287)
+   to TI for CLAUDE.md's start line. Daniel starts the FA session. LANE and
+   SYU implementers, SPM, CRU, MLC and EXB not started (AR's 12-16
+   recommendation stands for later). When FA takes the FET/DEC tabs AR
+   stops editing them and rows FA instead.
    Lane ports by bypass group: Daniel deferred it 12-16 (small gains
    without new LANE logic); PF-69 written in perf-register. LANE keeps one
    full-width lane op a cycle; its start no longer waits on a measurement.
