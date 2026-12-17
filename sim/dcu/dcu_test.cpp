@@ -1178,7 +1178,7 @@ int main(int argc, char **argv) {
   for (bool ctl : {false, true})
     test(ctl ? "dcu-wb-store-control" : "wb-store-waits", [&] {
       Evict e(ctl ? "dcu-wb-store" : nullptr);
-      e.b.run(e.F + 3);   // after the victim's read (F+3), before W (F+5)
+      e.b.run(e.F + 3 + e.c.vdirty_lag);   // after the victim's read (F+3, later by the dirty bit's lag), before W
       e.b.reqs[e.b.t] = {st(0, 3, 0x6000, 1, 0x22)};
       e.b.run(e.b.t + 200);
       if (ctl) {
@@ -1196,7 +1196,7 @@ int main(int argc, char **argv) {
   for (bool ctl : {false, true})
     test(ctl ? "dcu-st-rsv-noorder-control" : "load-after-rsv-store", [&] {
       Evict e(ctl ? "dcu-st-rsv-noorder" : nullptr);
-      e.b.run(e.F + 3);   // after the victim's read (F+3), before W (F+5)
+      e.b.run(e.F + 3 + e.c.vdirty_lag);   // after the victim's read (F+3, later by the dirty bit's lag), before W
       const uint64_t P = e.b.t;
       e.b.reqs[P] = {st(0, 3, 0x6000, 1, 0x22)};
       e.b.reqs[P + 1] = {rd(1, 4, 0x6000)};
