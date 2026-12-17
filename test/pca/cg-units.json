@@ -1,6 +1,41 @@
 {
- "_comment": "Clock-gating and logic-depth units for PI's PCA RTL (tools/check-cg.py, tools/check-ngd.py; docs/rtl-coding-style.md, 'Local clock gating' and 'Logic depth'), one per module of docs/pca-rtl-partition.md. Each bench is the module's value-model bench (test/pca/*_tb.cpp) in its --cg mode, built by test/pca/cg-build.sh at the unit's parameters: idle is reset and then no work, medium demotions, restores and states at about a third of high's rate, high a command and a state most cycles with a kill every hundred. pca_eng is the engine (docs/pca-rtl-partition.md, pca_eng), built a step at a time: step 1 is the demotion's write side (the receive slots, encoded at landing (R1), the direction-0 places, Q2's placement, the write decision and the rcu_pca_mig credit), step 2 the restore's read side (the restore queue, the read decision with B1, B3 and R9, the pipe to s+4 with the decode, the skid, and the pca_rcu_mig and pca_fet_mig senders); its medium and high are demotions and restores, with no kill until step 3. Since PI-28 (WA's ruling A) pca_eng also holds the divergence landing (C), which was pca_div: the 1,056-flop capture, the write to the five RFs or the drop at G+1, the fet_pca_mig credit and div_in at G+2; its benches land a state a few dozen cycles after each demotion. The SRAMs, the array gates and the RFs are hard macros, read as blackboxes.",
+ "_comment": "Clock-gating and logic-depth units for PI's PCA RTL (tools/check-cg.py, tools/check-ngd.py; docs/rtl-coding-style.md, 'Local clock gating' and 'Logic depth'), one per module of docs/pca-rtl-partition.md. Each bench is the module's value-model bench (test/pca/*_tb.cpp) in its --cg mode, built by test/pca/cg-build.sh at the unit's parameters: idle is reset and then no work, medium demotions, restores and states at about a third of high's rate, high a command and a state most cycles with a kill every hundred. pca_eng is the engine (docs/pca-rtl-partition.md, pca_eng), built a step at a time: step 1 is the demotion's write side (the receive slots, encoded at landing (R1), the direction-0 places, Q2's placement, the write decision and the rcu_pca_mig credit), step 2 the restore's read side (the restore queue, the read decision with B1, B3 and R9, the pipe to s+4 with the decode, the skid, and the pca_rcu_mig and pca_fet_mig senders); its medium and high are demotions and restores, with no kill until step 3. Since PI-28 (WA's ruling A) pca_eng also holds the divergence landing (C), which was pca_div: the 1,056-flop capture, the write to the five RFs or the drop at G+1, the fet_pca_mig credit and div_in at G+2; its benches land a state a few dozen cycles after each demotion. The SRAMs, the array gates and the RFs are hard macros, read as blackboxes. pca_csr is PCA's own CSR words and the block's quiesced flop (docs/pca-rtl-partition.md, pca_csr): the four 32-bit counters, the answer to the header's own_req after ccv_common_err, and quiesced; its bench (test/pca/csr_tb.cpp) drives the done, the ECC events and CSR turns at random, idle none, medium about a third of high's rate. ccv_pca is the block top (docs/pca-rtl-partition.md, ccv_pca): pca_eng, pca_csr, the CSR header, ccv_common_err and ccv_common_clk as blackboxes (every module below the top, grandchildren included, since the harness compiles the blackbox files), and its own two wake-detect flops; its SV bench (test/pca/tb_cg_pca.sv) drives the senders' forms at random through the block's ports. pca_clk, pca_hdr and pca_err are the common modules at PCA's parameters, so the block's sum of parts finds a unit for each instance: the clock with NWAKE 6 (the wakes named in test/pca/tb_cg_pca_clk.sv), the header as CSR_TYPE_PCA instance 0 with CG_LIVE and OWN, and the error words at BASE 4; their benches are TI's and RCU's, with the parameters and header rewritten. pca_cr_dst_rcr and pca_cr_dst_ccr are TI's credit end, ccv_common_cr_dst, at pca_eng's two instances' parameters, on TI's bench test/common/tb_cg_cr_dst.sv, so the block check times each instance by a unit at its parameters: u_rcr, rcu_pca_mig's credit released at the write (DEPTH NS 4, REL_MAX 1, land_hold at landing); u_ccr, rau_pca_mig's credit pulse at landing (DEPTH 1, PULSE 1), its one flop also the command's lead capture.",
  "units": [
+  {
+   "name": "ccv_pca",
+   "module": "ccv_pca",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/generated/ccv_csr_pkg.sv",
+    "rtl/pca/ccv_pca.sv"
+   ],
+   "blackbox": {
+    "ccv_common_clk": "rtl/clk/ccv_common_clk.sv",
+    "ccv_common_csr_hdr": "rtl/common/ccv_common_csr_hdr.sv",
+    "ccv_common_err": "rtl/common/ccv_common_err.sv",
+    "pca_eng": "rtl/pca/pca_eng.sv",
+    "pca_csr": "rtl/pca/pca_csr.sv",
+    "ccv_common_ctech_icg": "rtl/ctech/sim/ccv_common_ctech_icg.sv",
+    "ccv_common_cr_dst": "rtl/common/ccv_common_cr_dst.sv",
+    "ccv_common_cr_go": "rtl/common/ccv_common_cr_go.sv",
+    "ccv_common_cr_nxt": "rtl/common/ccv_common_cr_nxt.sv",
+    "ccv_common_secded_enc": "rtl/common/ccv_common_secded_enc.sv",
+    "ccv_common_secded_syn": "rtl/common/ccv_common_secded_syn.sv",
+    "ccv_common_secded_fix": "rtl/common/ccv_common_secded_fix.sv",
+    "ccv_common_array_scan": "rtl/common/ccv_common_array_scan.sv",
+    "ccv_common_sram_1rw": "rtl/macro/ccv_common_sram_1rw.sv",
+    "ccv_common_rf_1r1w": "rtl/macro/ccv_common_rf_1r1w.sv",
+    "ccv_common_array_cg": "rtl/clk/ccv_common_array_cg.sv"
+   },
+   "params": {},
+   "clock": "core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/pca/cg-build.sh ccv_pca {dir}",
+    "run": "{dir}/tb +scenario={scenario} +vcd={vcd}",
+    "scope": "tb_cg_pca.dut"
+   }
+  },
   {
    "name": "pca_eng",
    "module": "pca_eng",
@@ -26,6 +61,126 @@
     "ccv_common_sram_1rw": "rtl/macro/ccv_common_sram_1rw.sv",
     "ccv_common_array_cg": "rtl/clk/ccv_common_array_cg.sv",
     "ccv_common_rf_1r1w": "rtl/macro/ccv_common_rf_1r1w.sv"
+   }
+  },
+  {
+   "name": "pca_csr",
+   "module": "pca_csr",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/generated/ccv_csr_pkg.sv",
+    "rtl/pca/pca_csr.sv"
+   ],
+   "params": {},
+   "clock": "pca_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/pca/cg-build.sh pca_csr {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "pca_csr"
+   }
+  },
+  {
+   "name": "pca_clk",
+   "module": "ccv_common_clk",
+   "files": [
+    "rtl/clk/ccv_common_clk.sv"
+   ],
+   "params": {
+    "NWAKE": 6
+   },
+   "blackbox": {
+    "ccv_common_ctech_icg": "rtl/ctech/sim/ccv_common_ctech_icg.sv"
+   },
+   "clock": "clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/pca/cg-build.sh pca_clk {dir}",
+    "run": "{dir}/tb +scenario={scenario} +vcd={vcd}",
+    "scope": "tb_cg_pca_clk.dut"
+   }
+  },
+  {
+   "name": "pca_hdr",
+   "module": "ccv_common_csr_hdr",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/generated/ccv_csr_pkg.sv",
+    "rtl/common/ccv_common_csr_hdr.sv"
+   ],
+   "params": {
+    "BLK_TYPE": 11,
+    "INST": 0,
+    "CG_LIVE": 1,
+    "OWN": 1
+   },
+   "clock": "clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/pca/cg-build.sh pca_hdr {dir}",
+    "run": "{dir}/tb +scenario={scenario} +vcd={vcd}",
+    "scope": "tb_cg_pca_hdr.dut"
+   }
+  },
+  {
+   "name": "pca_err",
+   "module": "ccv_common_err",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/common/ccv_common_err.sv"
+   ],
+   "params": {
+    "N": 16,
+    "ROW_W": 9,
+    "SYN_W": 9,
+    "CNT_W": 16,
+    "BASE": 4
+   },
+   "clock": "clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/pca/cg-build.sh pca_err {dir}",
+    "run": "{dir}/tb +scenario={scenario} +vcd={vcd}",
+    "scope": "tb_cg_pca_err.dut"
+   }
+  },
+  {
+   "name": "pca_cr_dst_rcr",
+   "module": "ccv_common_cr_dst",
+   "files": [
+    "rtl/common/ccv_common_cr_dst.sv"
+   ],
+   "params": {
+    "FLOPPED": 0,
+    "PULSE": 0,
+    "DEPTH": 4,
+    "WIDTH": 1,
+    "REL_MAX": 1
+   },
+   "clock": "clk",
+   "bench": {
+    "build": "verilator --binary --timing --trace -Wno-fatal -Wno-lint -Wno-style -Irtl/include -Irtl/generated --top-module tb_cg_cr_dst \"-GFLOPPED=0\" \"-GPULSE=0\" \"-GDEPTH=4\" \"-GWIDTH=1\" \"-GREL_MAX=1\" --Mdir {dir} -o tb rtl/ccv_assert_pkg.sv rtl/common/ccv_common_cr_dst.sv test/common/tb_cg_cr_dst.sv",
+    "run": "{dir}/tb +scenario={scenario} +vcd={vcd}",
+    "scope": "tb_cg_cr_dst.dut"
+   }
+  },
+  {
+   "name": "pca_cr_dst_ccr",
+   "module": "ccv_common_cr_dst",
+   "files": [
+    "rtl/common/ccv_common_cr_dst.sv"
+   ],
+   "params": {
+    "FLOPPED": 0,
+    "PULSE": 1,
+    "DEPTH": 1,
+    "WIDTH": 1
+   },
+   "clock": "clk",
+   "bench": {
+    "build": "verilator --binary --timing --trace -Wno-fatal -Wno-lint -Wno-style -Irtl/include -Irtl/generated --top-module tb_cg_cr_dst \"-GFLOPPED=0\" \"-GPULSE=1\" \"-GDEPTH=1\" \"-GWIDTH=1\" --Mdir {dir} -o tb rtl/ccv_assert_pkg.sv rtl/common/ccv_common_cr_dst.sv test/common/tb_cg_cr_dst.sv",
+    "run": "{dir}/tb +scenario={scenario} +vcd={vcd}",
+    "scope": "tb_cg_cr_dst.dut"
    }
   }
  ]

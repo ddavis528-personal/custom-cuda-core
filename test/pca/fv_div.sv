@@ -127,12 +127,16 @@ module fv_div #(
     .eocr_cp01h   (eocr),
     .cea_cp01h    (cea),
     .kv_cp00h     (kv),
-    .km_cp01h     (km),
-    .ke_cp01h     (ep),
+    .km_cp00h     (km),
+    .ke_cp00h     (ep),
     .kill_ack_cp03h       (),
     .kill_ack_epoch_cp03h (),
     .fv_cp00h     (fv),
-    .qsc_cp03h    ()
+    .qsc_cp03h    (),
+    .kmo_cp02h    (),
+    .aso_cp02h    (),
+    .igo_cp01h    ('0),      // no injection: the landing does not read it
+    .ito_cp01h    (1'b0)
   );
   // The landing's outputs, inside pca_eng since the merge: the RFs' write
   // pins and div_in, as the RFs and the done pick read them.
@@ -152,12 +156,20 @@ module fv_div #(
   always @(posedge clk) assume (!mocr && !focr && !docr && !eocr); // nothing owed
 
   // ---- The shadow -----------------------------------------------------------
+  // The kill's entry flops (WA's ruling on PI-31): the kill's valid and its
+  // mask a cycle late, so its lead and L come a cycle after a state's.
+  logic          kvd = 1'b0;
+  logic [NW-1:0] kmd = '0;
+  always_ff @(posedge clk) begin
+    kvd <= kv;
+    kmd <= km;
+  end
   // The leads, a cycle later: the payloads' cycle L.
   logic fq = 1'b0, cq = 1'b0, kq = 1'b0;
   always_ff @(posedge clk) begin
     fq <= fv;
     cq <= cv;
-    kq <= kv;
+    kq <= kvd;
   end
   always @(posedge clk) if (cq) assume (!cp[WP]);                  // no restore
   always @(posedge clk) if (cq) assume (cp[WP-1:0] < WP'(NPL));    // places
@@ -175,7 +187,7 @@ module fv_div #(
     ws2  <= fp[WD-1 -: WW];
     cw2  <= cp[WC-1 -: WW];
     cpl2 <= cp[WP-1:0];
-    km2  <= km;
+    km2  <= kmd;
   end
   logic [NW-1:0]    open = '0, dead = '0;
   logic [NW*WP-1:0] plc = '0;
@@ -238,11 +250,13 @@ module fv_div #(
   // so that the step closes on any state that satisfies them all: together
   // they are the landing's invariant. run-formal.sh keeps them beside each
   // target (HELP=fvh_), so a proof claims them too.
-  // The leads and the reset's stages, and the kill's epoch copy (kme is the
-  // epoch less the kill whose mask lands now).
+  // The leads and the reset's stages, the kill's entry flops, and its
+  // epoch copies (kei is the epoch less the kill in its entry flop, kme
+  // less that one and the kill whose mask lands now).
   `CCV_ASSERT(fvh_leads, dut.div_fl_cp01h == fq && dut.cl_cp01h == cq && dut.kl_cp01h == kq &&
+                         dut.kvi_cp01h == kvd && (!kq || dut.kmi_cp01h == kmd) &&
                          !dut.rl_cp01h && dut.rst_cr01h_n && dut.rstd_cr02h_n &&
-                         dut.kme_cp02h == ep - 2'(kq))
+                         dut.kei_cp01h == ep - 2'(kvd) && dut.kme_cp02h == ep - 2'(kvd) - 2'(kq))
   // L's captures: the kill's mask, the command, the state's warp.
   `CCV_ASSERT(fvh_kill, dut.kmv_cp02h == k2 && (!k2 || dut.kmm_cp02h == km2))
   `CCV_ASSERT(fvh_cmd, dut.cmv_cp02h == c2 && (!c2 || (dut.cmw_cp02h == cw2 && dut.cmp_cp02h == cpl2)))

@@ -229,7 +229,7 @@ class Core {
 public:
   Core(const Config &cfg, Hooks &h) : cfg_(cfg), h_(h) {}
 
-  void cycle(uint64_t t, const In &in, Out &out);
+  void cycle(uint64_t t, const In &in_port, Out &out);
 
   /// Quiet for the pending kill: every row sent for a killed warp has its
   /// credit home, and none of theirs is left in a receiver. False with no
@@ -381,6 +381,8 @@ private:
   unsigned acked_epoch_ = 0;        ///< the last epoch acked (0 at reset)
   uint64_t kill_target_ = 0, kill_valid_t_ = 0;
   bool kv_prev_ = false;
+  bool kvd_ = false;                ///< the port's kill_valid last cycle (the entry flop)
+  std::optional<Kill> killd_;       ///< the port's mask and epoch last cycle (the entry flops)
   bool kv_q_ = false;               ///< kill_valid last cycle: the read decision's own flop (R4b)
   bool kv_q2_ = false, kv_q3_ = false;   ///< kill_valid two and three cycles ago (the kill's bubbles)
   /// The kill's bubble: K+1 to K+n (kill_valid at K).

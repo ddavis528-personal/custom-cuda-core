@@ -218,8 +218,8 @@ module pca_eng #(
   // after it; the ack (a level, high once the union is quiet) and its epoch,
   // each from its own copy (NGD-7)
   input  logic                 kv_cp00h,
-  input  logic [NW-1:0]        km_cp01h,
-  input  logic [1:0]           ke_cp01h,
+  input  logic [NW-1:0]        km_cp00h,
+  input  logic [1:0]           ke_cp00h,
   output logic                 kill_ack_cp03h,
   output logic [1:0]           kill_ack_epoch_cp03h,
   // ccv_fet_pca_mig's lead valid (the state's landing, below; also a term
@@ -227,7 +227,18 @@ module pca_eng #(
   // flop: high when nothing is in flight and no input lands (pca-spec,
   // Clock gating)
   input  logic                 fv_cp00h,
-  output logic                 qsc_cp03h
+  output logic                 qsc_cp03h,
+  // Kept copies of the two flops quiesced compares with input levels (kme
+  // against pca_csr's flop of kill_epoch, as against cea_cp01h), so that the block's quiesced
+  // flop (pca_csr's, behind qsc_cp03h) compares the inputs landing now from
+  // the ports, not through this module
+  output logic [1:0]           kmo_cp02h,
+  output logic                 aso_cp02h,
+  // ccv_common_err's INJECT (ERR_CTRL [16]; pca-spec, CSR): inj_go, a
+  // one-cycle pulse naming the instance (bank b's slice i at b*NSL + i),
+  // and inj_two, a level from its flop (two bits, else one)
+  input  logic [NI-1:0]        igo_cp01h,
+  input  logic                 ito_cp01h
 );
 
   // ---- Reset (RST-1: two stages) ----------------------------------------
@@ -246,6 +257,10 @@ module pca_eng #(
   // flop, as RAU's CSR credit is its request's lead capture.
   logic cl_cp01h;
   logic kd_cp01h;                    // a kill seen by its epoch (below)
+  // The kill's entry flops (below).
+  logic          kvi_cp01h;
+  logic [1:0]    kei_cp01h;
+  logic [NW-1:0] kmi_cp01h;
   always_ff @(posedge pca_core_clk) begin
     if (rst_r02h) begin
       rl_cp01h     <= 1'b0;
@@ -253,8 +268,30 @@ module pca_eng #(
       div_fl_cp01h <= 1'b0;
     end else begin
       rl_cp01h     <= rv_cp00h;
-      kl_cp01h     <= kv_cp00h | kd_cp01h;
+      kl_cp01h     <= kvi_cp01h | kd_cp01h;
       div_fl_cp01h <= fv_cp00h;
+    end
+  end
+
+  // ---- The kill's entry flops (WA re:PI-31, TI-829, IN-79) ------------------
+  // The kill is RAU's broadcast, outside links.json, so its three inputs go
+  // straight into flops, as ccv_rcu's kill_detect: kvi takes kill_valid
+  // every cycle; kei takes kill_epoch every cycle (the epoch compare, kd,
+  // must see a kill whose kill_valid met a gated edge); kmi takes
+  // kill_warp_mask when kvi or kd says its mask is on the wire (RAU holds it
+  // from kill_valid + 1 to the next kill_valid). Everything below reads the
+  // kill a cycle late: from here on K names the cycle kvi is high (the
+  // port's kill_valid + 1), "kill_valid" means kvi, and the mask and the
+  // epoch are kmi's and kei's at K+1, so the bubble, the drop and the ack
+  // each sit a cycle later from the port than before the entry flops (the
+  // model's Core takes its kill inputs through the same register).
+  always_ff @(posedge pca_core_clk) begin
+    if (rst_r02h) begin
+      kvi_cp01h <= 1'b0;
+      kei_cp01h <= 2'd0;
+    end else begin
+      kvi_cp01h <= kv_cp00h;
+      kei_cp01h <= ke_cp00h;
     end
   end
 
@@ -262,21 +299,33 @@ module pca_eng #(
   // A kill whose kill_valid met a gated edge is seen by its epoch: RAU
   // holds the mask and epoch from kill_valid + 1 until the next kill's
   // kill_valid, and kme keeps the last one taken (0 from reset, the epoch
-  // RAU starts at). kd: the epoch on the wire differs, no mask landing now;
-  // it takes the kill a cycle late, as if its kill_valid were now.
+  // RAU starts at). kd: the epoch's flop kei differs, no mask landing now;
+  // it takes the kill a cycle late, as if kvi were now.
   logic [1:0] kme_cp02h;
 `ifdef CCV_MUT_ENG_KILL_NO_EPOCH
   assign kd_cp01h = 1'b0;
 `else
-  assign kd_cp01h = (ke_cp01h != kme_cp02h) & !kl_cp01h;
+  assign kd_cp01h = (kei_cp01h != kme_cp02h) & !kl_cp01h;
 `endif
+  // kmi's enable: kvi, or kd's own term (written again here so that kd and
+  // kmi_en each stay a stage-01 net read only by flops; CCV-L23's D-side
+  // feedback exemption).
+  logic kmi_en_cp01h;
+`ifdef CCV_MUT_ENG_KILL_NO_EPOCH
+  assign kmi_en_cp01h = kvi_cp01h;
+`else
+  assign kmi_en_cp01h = kvi_cp01h | ((kei_cp01h != kme_cp02h) & !kl_cp01h);
+`endif
+  always_ff @(posedge pca_core_clk) begin
+    if (kmi_en_cp01h) kmi_cp01h <= km_cp00h;
+  end
 
   // ---- The kill's capture (WA-27; E14) --------------------------------------
-  // kl: the kill's mask is on the wire (K+1). kmv: the mask captured (K+2),
-  // when the queue, the table, the pending demotions and the fetch's want
-  // drop the mask's warps from the flop kmm, off the port's side. The kill
-  // takes a bubble at K..K+2 in the decisions it would race (the read, the
-  // write, the sends, the dones), as the model's killBubble.
+  // kl: the kill's mask is in its entry flop kmi (K+1). kmv: the mask
+  // captured (K+2), when the queue, the table, the pending demotions and
+  // the fetch's want drop the mask's warps from the flop kmm. The kill
+  // takes a bubble at K..K+2 in the decisions it would race (the read,
+  // the write, the sends, the dones), as the model's killBubble.
   logic          kmv_cp02h;
   logic [NW-1:0] kmm_cp02h;
   always_ff @(posedge pca_core_clk) begin
@@ -286,14 +335,21 @@ module pca_eng #(
   logic kmm_en_cp01h;
   assign kmm_en_cp01h = kl_cp01h;
   always_ff @(posedge pca_core_clk) begin
-    if (kmm_en_cp01h) kmm_cp02h <= km_cp01h;
+    if (kmm_en_cp01h) kmm_cp02h <= kmi_cp01h;
   end
+  (* keep *) logic [1:0] kmo_q_cp02h;   // kme's copy to the output (NGD-7)
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h)          kme_cp02h <= 2'd0;
-    else if (kmm_en_cp01h) kme_cp02h <= ke_cp01h;
+    if (rst_r02h) begin
+      kme_cp02h   <= 2'd0;
+      kmo_q_cp02h <= 2'd0;
+    end else if (kmm_en_cp01h) begin
+      kme_cp02h   <= kei_cp01h;
+      kmo_q_cp02h <= kei_cp01h;
+    end
   end
+  assign kmo_cp02h = kmo_q_cp02h;
   logic [NW-1:0] klm_cp01h;                // the mask landing now, 0 if none
-  assign klm_cp01h = {NW{kl_cp01h}} & km_cp01h;
+  assign klm_cp01h = {NW{kl_cp01h}} & kmi_cp01h;
   logic [NW-1:0] kdm_cp02h;                // the mask at K+2, 0 otherwise (the drops)
   assign kdm_cp02h = kmm_cp02h & {NW{kmv_cp02h}};
   // The bubble at K+1 and K+2 in the read and the write (the model's
@@ -305,8 +361,8 @@ module pca_eng #(
       kbb_cp02h  <= 1'b0;
       kbbo_cp02h <= 1'b0;
     end else begin
-      kbb_cp02h  <= kv_cp00h | kl_cp01h;
-      kbbo_cp02h <= kv_cp00h | kl_cp01h;
+      kbb_cp02h  <= kvi_cp01h | kl_cp01h;
+      kbbo_cp02h <= kvi_cp01h | kl_cp01h;
     end
   end
 
@@ -611,7 +667,7 @@ module pca_eng #(
   // the one that selects the address.
   (* keep *) logic [NS-1:0] hpb0_cp02h;
   (* keep *) logic [NS-1:0] hpb1_cp02h;
-  (* keep *) logic [NS-1:0] hpa_cp02h;
+  (* keep *) logic [NS-1:0] hpa_cp02h, hpl_cp02h;   // hpl: the head's address alone
   // The SRAM ports' own copies of the decision's registers (NGD-7): the
   // ports' cone (below) reads these, the module's flops the originals.
   (* keep *) logic [NS-1:0] hpo_cp02h, pmo_cp02h, pbo_cp02h, sbo_cp02h;
@@ -711,10 +767,10 @@ module pca_eng #(
   assign rdx_cp02h = qv_cp02h[0] & !ue_stop_cp02h & rok_cp02h & b1ok_cp02h & !kbb_cp02h;
   // The same from the flops' copies, for the SRAM ports (NGD-7): their
   // select fans out to every instance, so its cone reads nothing else.
-  (* keep *) logic qvo_cp02h, ueso_cp02h, b1oko_cp02h, rzo_cp02h, fpo_cp02h, fvqo_cp02h, fnzo_cp02h;
+  (* keep *) logic qvo_cp02h, ueso_cp02h, b1oko_cp02h, rzf_cp02h;
   logic rdxo_cp02h;
   assign rdxo_cp02h = qvo_cp02h & !ueso_cp02h & b1oko_cp02h & !kbbo_cp02h &
-                      (!rzo_cp02h | (!fpo_cp02h & !fvqo_cp02h & fnzo_cp02h));
+                      rzf_cp02h;
   // Per bank: not accessed the cycle before, and R9's guard not holding it
   // for the write (g_dec, below, with the write's).
   logic [2*NB-1:0] drdb_cp02h, dgob_cp02h;   // g_dec's, below: [k*NB +: NB]
@@ -740,7 +796,7 @@ module pca_eng #(
     hsl_cp02h = '0;
     for (int j = 0; j < NS; j++) begin
       hr_cp02h  = hr_cp02h  | ({WR{hpa_cp02h[j]}} & sr_cp02h[j*WR +: WR]);
-      hsl_cp02h = hsl_cp02h | ({AW{hpa_cp02h[j]}} & sa_cp02h[j*AW +: AW]);
+      hsl_cp02h = hsl_cp02h | ({AW{hpl_cp02h[j]}} & sa_cp02h[j*AW +: AW]);
     end
   end
   assign hpm_cp02h = |(hpa_cp02h & pmo_cp02h);
@@ -882,6 +938,69 @@ module pca_eng #(
   for (genvar b = 0; b < NB; b++) begin : g_bad
     assign bad_cp02h[b*AW +: AW] = rdxo_cp02h ? sqa_cp02h[b*AW +: AW] : ha_cp02h;
   end
+  // ECC injection (ccv_common_err's INJECT): inj_go[k] asks instance k to
+  // flip bit 0 (inj_two 0) or bits 0 and 1 of the next word it writes,
+  // after the encode, so its read takes a ce corrected exactly or a ue.
+  // The pulse is an input, never an enable (CG-5), so it is caught raw: its
+  // valid and the instance's index, 5 flops of the module's 2%. The cycle
+  // after, the instance's pending bit and its two are set, under one gate
+  // that the caught valid or a pending bit opens (32 flops). The
+  // instance's write clears its bit; a set in that cycle wins, so a request
+  // flips the first write of its instance after the cycle its pulse is
+  // caught (inj_go at c: a write at c + 2 or later). inj_two is read as the
+  // bit is set: ccv_common_err holds it from its ERR_CTRL write on.
+  localparam int IW = $clog2(NI);
+  logic [IW-1:0] ige_cp01h;          // inj_go's index
+  always_comb begin
+    ige_cp01h = '0;
+    for (int k = 0; k < NI; k++) ige_cp01h = ige_cp01h | (igo_cp01h[k] ? IW'(k) : '0);
+  end
+  logic          igv_cp02h;          // a pulse caught
+  logic [IW-1:0] igi_cp02h;          // its instance
+  always_ff @(posedge pca_core_clk) begin
+    if (rst_r02h) begin
+      igv_cp02h <= 1'b0;
+      igi_cp02h <= '0;
+    end else begin
+      igv_cp02h <= |igo_cp01h;
+      igi_cp02h <= ige_cp01h;
+    end
+  end
+  logic [NI-1:0] pnd_cp02h, pnt_cp02h;   // each instance's request pending, and its two
+  logic [NI-1:0] pns_cp02h;          // the request set now
+  for (genvar k = 0; k < NI; k++) begin : g_pns
+    assign pns_cp02h[k] = igv_cp02h & (igi_cp02h == IW'(k));
+  end
+  // The clear reads the own copy of the write go (gob), never the SRAM
+  // pins' (swe): those carry only the macro's loads (NGD-8, eng_go_copy).
+  logic [NI-1:0] pwr_cp02h;          // each instance written now
+  for (genvar k = 0; k < NI; k++) begin : g_pwr
+    assign pwr_cp02h[k] = gob_cp02h[k / NSL];
+  end
+  logic pnd_en_cp02h;
+  assign pnd_en_cp02h = igv_cp02h | (|pnd_cp02h);
+  always_ff @(posedge pca_core_clk) begin
+    if (rst_r02h) begin
+      pnd_cp02h <= '0;
+      pnt_cp02h <= '0;
+    end else if (pnd_en_cp02h) begin
+`ifdef CCV_MUT_ENG_INJ_HOLD
+      pnd_cp02h <= pnd_cp02h | pns_cp02h;
+`else
+      pnd_cp02h <= pns_cp02h | (pnd_cp02h & ~pwr_cp02h);
+`endif
+      pnt_cp02h <= (pns_cp02h & {NI{ito_cp01h}}) | (~pns_cp02h & pnt_cp02h);
+    end
+  end
+  // Each instance's flip: bit 0, and bit 1 with its two.
+  logic [NI*SW-1:0] sfl_cp02h;
+  for (genvar k = 0; k < NI; k++) begin : g_sfl
+`ifdef CCV_MUT_ENG_INJ_ONE
+    assign sfl_cp02h[k*SW +: SW] = SW'(pnd_cp02h[k]);
+`else
+    assign sfl_cp02h[k*SW +: SW] = SW'({pnd_cp02h[k] & pnt_cp02h[k], pnd_cp02h[k]});
+`endif
+  end
   for (genvar b = 0; b < NB; b++) begin : g_bank
     for (genvar i = 0; i < NSL; i++) begin : g_inst
       // go | rd, with go's !rd absorbed: the shorter cone (NGD-8).
@@ -894,8 +1013,9 @@ module pca_eng #(
 `endif
       assign swe_cp02h[b*NSL + i] = dgob_cp02h[NB + b];
       assign sad_cp02h[(b*NSL + i)*AW +: AW] = bad_cp02h[b*AW +: AW];
-      assign swd_cp02h[(b*NSL + i)*SW +: SW] = ee_cp02h ? enc_cp01h[i*SW +: SW] :
-                                               (b == 0) ? wd0_cp02h[i*SW +: SW] : wd1_cp02h[i*SW +: SW];
+      assign swd_cp02h[(b*NSL + i)*SW +: SW] = sfl_cp02h[(b*NSL + i)*SW +: SW] ^
+                                               (ee_cp02h ? enc_cp01h[i*SW +: SW] :
+                                                (b == 0) ? wd0_cp02h[i*SW +: SW] : wd1_cp02h[i*SW +: SW]);
     end
   end
   // The SRAMs (MACRO-4; PI-28): one array gate a bank, clocking its NSL
@@ -988,12 +1108,14 @@ module pca_eng #(
       hpb0_cp02h <= NS'(1);
       hpb1_cp02h <= NS'(1);
       hpa_cp02h  <= NS'(1);
+      hpl_cp02h  <= NS'(1);
     end else if (hp_en_cp02h) begin
       hp_cp02h   <= {hp_cp02h[NS-2:0], hp_cp02h[NS-1]};
       hpo_cp02h  <= {hpo_cp02h[NS-2:0], hpo_cp02h[NS-1]};
       hpb0_cp02h <= {hpb0_cp02h[NS-2:0], hpb0_cp02h[NS-1]};
       hpb1_cp02h <= {hpb1_cp02h[NS-2:0], hpb1_cp02h[NS-1]};
       hpa_cp02h  <= {hpa_cp02h[NS-2:0], hpa_cp02h[NS-1]};
+      hpl_cp02h  <= {hpl_cp02h[NS-2:0], hpl_cp02h[NS-1]};
     end
   end
   // The landing row's dead bit, |(rpo & dn), with c0 (the credit pulse's
@@ -1049,7 +1171,11 @@ module pca_eng #(
   logic d4_cp02h;                    // the s+4 read is dead, from K+2 (below)
   logic qpop_cp02h;                  // the reader leaves the queue
   logic qpu_cp02h;                   // ... on its ue
-  assign qpu_cp02h  = ue_now_cp02h & !d4_cp02h & qv_cp02h[0] & (q0w_cp02h == t4w_cp02h);
+  // The compare reads its own copy of the s+4 warp (t4wc, kept): t4w's
+  // fanout would sit at the head of the compaction's path to the RF's
+  // read address (NGD-1).
+  (* keep *) logic [WW-1:0] t4wc_cp02h;
+  assign qpu_cp02h  = ue_now_cp02h & !d4_cp02h & qv_cp02h[0] & (q0w_cp02h == t4wc_cp02h);
   assign qpop_cp02h = (rd_cp02h & rn_cp02h[WR-1]) | qpu_cp02h;
   logic [NQ-1:0]    qvn_cp02h;
   logic [NQ*WW-1:0] qwn_cp02h;
@@ -1154,12 +1280,10 @@ module pca_eng #(
       rn_cp02h  <= '0;
       rno_cp02h <= '0;
       rz_cp02h  <= 1'b1;
-      rzo_cp02h <= 1'b1;
     end else if (rn_en_cp02h) begin
       rn_cp02h  <= rnz_cp02h ? '0 : rn_cp02h + WR'(rd_cp02h);
       rno_cp02h <= rnz_cp02h ? '0 : rn_cp02h + WR'(rd_cp02h);
       rz_cp02h  <= rnz_cp02h | (rz_cp02h & !rd_cp02h);   // rn + 1 is never 0: only the pop wraps it
-      rzo_cp02h <= rnz_cp02h | (rz_cp02h & !rd_cp02h);
     end
   end
   // The RF read (RF read at s+1, its word held from s+2): row 0's read
@@ -1255,7 +1379,7 @@ module pca_eng #(
     if (t3_en_cp02h) {t3w_cp02h, t3r_cp02h, t3b_cp02h, t3p_cp02h} <= {t2w_cp02h, t2r_cp02h, t2b_cp02h, t2p_cp02h};
   end
   always_ff @(posedge pca_core_clk) begin
-    if (t4_en_cp02h) {t4w_cp02h, t4r_cp02h, t4p_cp02h} <= {t3w_cp02h, t3r_cp02h, t3p_cp02h};
+    if (t4_en_cp02h) {t4w_cp02h, t4wc_cp02h, t4r_cp02h, t4p_cp02h} <= {t3w_cp02h, t3w_cp02h, t3r_cp02h, t3p_cp02h};
   end
   // The s+3 and s+4 reads' warps, one-hot, so the kill's mask landing at
   // s+3 or s+4 is an AND-OR, not a mux on the warp (the mask arrives late:
@@ -1545,8 +1669,14 @@ module pca_eng #(
     else          mcr_cp02h <= mcd_cp02h;
   end
   assign mcnt_cp02h = 3'(mcr_cp02h[MCW-1:0]);
-  assign go_m_cp02h = m_want_cp02h & !(ue_stop_cp02h | uek_now_cp02h) & !kv_cp00h &
+`ifdef CCV_MUT_ENG_KILL_LATE_STOP
+  // mutant: a kill stops the sends from K+2 (kl), not from kvi's cycle
+  assign go_m_cp02h = m_want_cp02h & !(ue_stop_cp02h | uek_now_cp02h) & !kl_cp01h &
                       (mcr_cp02h[MCW] | (mcr_cp02h[MCW+1] & !mgs_cp02h) | mocr_cp01h);
+`else
+  assign go_m_cp02h = m_want_cp02h & !(ue_stop_cp02h | uek_now_cp02h) & !kvi_cp01h &
+                      (mcr_cp02h[MCW] | (mcr_cp02h[MCW+1] & !mgs_cp02h) | mocr_cp01h);
+`endif
   // The row going next cycle is dead (the skid's head after this cycle, or
   // the s+3 read): it pops, with a credit there as a send would (the
   // model's avail), but sends nothing and spends none (gl, the live go).
@@ -1656,11 +1786,9 @@ module pca_eng #(
     if (rst_r02h) begin
       fcr_cp02h <= fcr_rst_cp02h;
       fnz_cp02h <= 1'b1;
-      fnzo_cp02h <= 1'b1;
     end else begin
       fcr_cp02h <= fcd_cp02h;
       fnz_cp02h <= fcd_cp02h[MCW-1:0] != '0;
-      fnzo_cp02h <= fcd_cp02h[MCW-1:0] != '0;
     end
   end
   // The state's warp, for the kill's drop at K+2; nothing goes at K .. K+2.
@@ -1671,7 +1799,7 @@ module pca_eng #(
     if (fpw_en_cp02h) fpw_cp02h <= q0w_cp02h;
   end
   assign fkd_cp02h    = |(kdm_cp02h & (NW'(1) << fpw_cp02h));
-  assign f_want_cp02h = fp_cp02h & !(kv_cp00h | kl_cp01h | kmv_cp02h);
+  assign f_want_cp02h = fp_cp02h & !(kvi_cp01h | kl_cp01h | kmv_cp02h);
   ccv_common_cr_go #(.AVAIL("REG_LATE"), .CW(MCW), .CRED_W(1), .SPEND_W(1)) u_fgo (
     .want      (f_want_cp02h),
     .stall     (1'b0),
@@ -1684,15 +1812,17 @@ module pca_eng #(
   always_ff @(posedge pca_core_clk) begin
     if (rst_r02h) begin
       fp_cp02h    <= 1'b0;
-      fpo_cp02h   <= 1'b0;
+      rzf_cp02h   <= 1'b1;
       fvq_cp02h   <= 1'b0;
-      fvqo_cp02h  <= 1'b0;
       fov_q_cp03h <= 1'b0;
     end else begin
       fp_cp02h    <= (fp_cp02h & !f_go_cp02h & !fkd_cp02h) | (rd_cp02h & rz_cp02h);
-      fpo_cp02h   <= (fp_cp02h & !f_go_cp02h & !fkd_cp02h) | (rd_cp02h & rz_cp02h);
+      // rzf: the copy of !rz | (!fp & !fvq & fnz), folded in one flop so
+      // rdxo is one AND of flops (NGD-8 at the SRAMs' addr).
+      rzf_cp02h   <= !(rn_en_cp02h ? (rnz_cp02h | (rz_cp02h & !rd_cp02h)) : rz_cp02h) |
+                     (!((fp_cp02h & !f_go_cp02h & !fkd_cp02h) | (rd_cp02h & rz_cp02h)) & !f_go_cp02h &
+                      (fcd_cp02h[MCW-1:0] != '0));
       fvq_cp02h   <= f_go_cp02h;
-      fvqo_cp02h  <= f_go_cp02h;
       fov_q_cp03h <= f_go_cp02h;
     end
   end
@@ -2046,7 +2176,7 @@ module pca_eng #(
   // No done goes at K .. K+2 (the model's none at K+1 .. K+3): the drops
   // land at K+2's edge.
   logic dkb_n_cp02h;
-  assign dkb_n_cp02h = !(kv_cp00h | kl_cp01h | kmv_cp02h);
+  assign dkb_n_cp02h = !(kvi_cp01h | kl_cp01h | kmv_cp02h);
   assign go_d_cp02h = d_want_cp02h & d_av_cp02h & dkb_n_cp02h;
   // The pick's register (ungated: its D reads div_in) and the valid's
   // copies: the module's (pkv), the wire's and the payload's enable.
@@ -2162,10 +2292,17 @@ module pca_eng #(
   end
   logic as_en_cp02h;
   assign as_en_cp02h = e_go_cp02h;
+  (* keep *) logic aso_q_cp02h;   // as's copy to the output (NGD-7)
   always_ff @(posedge pca_core_clk) begin
-    if (rst_r02h)         as_cp02h <= 1'b0;
-    else if (as_en_cp02h) as_cp02h <= cea_cp01h;
+    if (rst_r02h) begin
+      as_cp02h    <= 1'b0;
+      aso_q_cp02h <= 1'b0;
+    end else if (as_en_cp02h) begin
+      as_cp02h    <= cea_cp01h;
+      aso_q_cp02h <= cea_cp01h;
+    end
   end
+  assign aso_cp02h = aso_q_cp02h;
   always_ff @(posedge pca_core_clk) begin
     euq_cp02h <= ue_go_cp02h;
     eaq_cp02h <= cea_cp01h;
@@ -2276,7 +2413,7 @@ module pca_eng #(
                                   (kc_cp02h == 3'd0) | ((kc_cp02h == 3'd1) & mocr_cp01h)) & kqc_cp02h;
 `endif
   assign kq_cp02h = kqq_cp02h & kqb_cp02h;
-  assign kfin_cp02h = kp_cp02h & kqf_cp02h & !kl_cp01h & !kv_cp00h;
+  assign kfin_cp02h = kp_cp02h & kqf_cp02h & !kl_cp01h & !kvi_cp01h;
   (* keep *) logic ack_q_cp03h, ackm_cp03h;   // the ack, and the module's own copy (NGD-7)
   always_ff @(posedge pca_core_clk) begin
     if (rst_r02h) begin
@@ -2292,9 +2429,9 @@ module pca_eng #(
       kp_cp02h    <= (kp_cp02h & !kfin_cp02h) | kl_cp01h;
       kfq_cp02h   <= kfin_cp02h;
       kqq_cp02h   <= kqa_cp02h & !kl_cp01h;
-      kqf_cp02h   <= kp_cp02h & kq_cp02h & !kl_cp01h & !kmv_cp02h & !kv_cp00h & !kfin_cp02h;
-      ack_q_cp03h <= (ackm_cp03h | kfin_cp02h) & !kv_cp00h & !kl_cp01h;
-      ackm_cp03h  <= (ackm_cp03h | kfin_cp02h) & !kv_cp00h & !kl_cp01h;
+      kqf_cp02h   <= kp_cp02h & kq_cp02h & !kl_cp01h & !kmv_cp02h & !kvi_cp01h & !kfin_cp02h;
+      ack_q_cp03h <= (ackm_cp03h | kfin_cp02h) & !kvi_cp01h & !kl_cp01h;
+      ackm_cp03h  <= (ackm_cp03h | kfin_cp02h) & !kvi_cp01h & !kl_cp01h;
     end
   end
   assign kill_ack_cp03h = ack_q_cp03h;
@@ -2389,25 +2526,33 @@ module pca_eng #(
   // its decision and credit (div_cs) and div_in (div_dinv); its table and
   // the RFs move only with those.
   logic qin_cp00h, qwk_cp02h, qrd_cp02h, qsd_cp02h, qkc_cp02h, qcr_cp02h, qbz_cp02h;
-  assign qin_cp00h = rv_cp00h | cv_cp00h | cw_cp00h | kv_cp00h | fv_cp00h;
-  assign qwk_cp02h = rl_cp01h | cl_cp01h | kl_cp01h | div_fl_cp01h | div_cs_cp02h | div_dinv_cp02h | (|sv_cp02h) | (|qv_cp02h) | cmv_cp02h |
+  assign qin_cp00h = rv_cp00h | cv_cp00h | cw_cp00h | fv_cp00h;
+  assign qwk_cp02h = rl_cp01h | cl_cp01h | kvi_cp01h | kl_cp01h | div_fl_cp01h | div_cs_cp02h | div_dinv_cp02h | (|sv_cp02h) | (|qv_cp02h) | cmv_cp02h |
                      (|tk_cp02h) | (|tv_cp02h) | (|pd_cp02h) | (|pdu_cp02h) | pkv_cp02h;
   assign qrd_cp02h = v1_cp02h | v2_cp02h | v3_cp02h | v4_cp02h | (scq_cp02h != 2'd0) | (|bz_cp02h) |
                      w16v_cp02h | dqv_cp02h;
   assign qsd_cp02h = mvq_cp02h | mpo_cp02h | mgs_cp02h | lns_cp02h | fp_cp02h | fvq_cp02h |
                      dgs_cp02h | dpe_cp02h | egs_cp02h | epe_cp02h;
-  assign qkc_cp02h = kmv_cp02h | kbb_cp02h | kp_cp02h | kfq_cp02h | (ke_cp01h != kme_cp02h);
+  // qkf and qbf: qkc's and qbz's flop-only terms (in qsf).
+  logic qkf_cp02h, qbf_cp02h;
+  assign qkf_cp02h = kmv_cp02h | kbb_cp02h | kp_cp02h | kfq_cp02h;
+  assign qkc_cp02h = qkf_cp02h | (kei_cp01h != kme_cp02h);
   assign qcr_cp02h = (mcr_cp02h[MCW-1:0] != MCW'(NS)) | (fcr_cp02h[MCW-1:0] != MCW'(NS)) |
                      (dcr_cp02h[DCW-1:0] != DCW'(NS)) | (ecr_cp02h[ECW-1:0] != ECW'(NS));
-  assign qbz_cp02h = (cea_cp01h != as_cp02h) | agp_cp02h | (ag_cp02h != 2'd0);
-  logic qsn_cp02h;
+  assign qbf_cp02h = agp_cp02h | (ag_cp02h != 2'd0);
+  assign qbz_cp02h = (cea_cp01h != as_cp02h) | qbf_cp02h;
+  // qsf: no flop holds work; qsn adds the inputs. The same function as
+  // !(qin | qwk | qrd | qsd | qkc | qcr | qbz), split at the inputs.
+  logic qsf_cp02h;
 `ifdef CCV_MUT_ENG_QSC_STUCK
-  assign qsn_cp02h = 1'b0;
+  assign qsf_cp02h = 1'b0;
 `elsif CCV_MUT_ENG_QSC_NO_CREDIT
-  assign qsn_cp02h = !(qin_cp00h | qwk_cp02h | qrd_cp02h | qsd_cp02h | qkc_cp02h | qbz_cp02h);
+  assign qsf_cp02h = !(qwk_cp02h | qrd_cp02h | qsd_cp02h | qkf_cp02h | qbf_cp02h);
 `else
-  assign qsn_cp02h = !(qin_cp00h | qwk_cp02h | qrd_cp02h | qsd_cp02h | qkc_cp02h | qcr_cp02h | qbz_cp02h);
+  assign qsf_cp02h = !(qwk_cp02h | qrd_cp02h | qsd_cp02h | qkf_cp02h | qcr_cp02h | qbf_cp02h);
 `endif
+  logic qsn_cp02h;
+  assign qsn_cp02h = qsf_cp02h & !qin_cp00h & !qkc_cp02h & !qbz_cp02h;
   (* keep *) logic qsc_q_cp03h;   // drives a block output (NGD-7)
   always_ff @(posedge pca_core_clk) begin
     if (rst_r02h) begin
@@ -2501,10 +2646,11 @@ module pca_eng #(
   `CCV_ASSERT(eng_wc5, wc5_cp02h == (wc_cp02h == 3'd5))
   // The ports' copies with a reset agree with their registers (the rest
   // load with theirs and are read only behind a valid that has a reset).
-  `CCV_ASSERT(eng_copies, (hpo_cp02h == hp_cp02h) && (pmo_cp02h == pm_cp02h) && (rno_cp02h == rn_cp02h))
+  `CCV_ASSERT(eng_copies, (hpo_cp02h == hp_cp02h) && (hpl_cp02h == hpa_cp02h) && (pmo_cp02h == pm_cp02h) &&
+                          (rno_cp02h == rn_cp02h))
   `CCV_ASSERT(eng_copies_rd, (qvo_cp02h == qv_cp02h[0]) && (ueso_cp02h == ue_stop_cp02h) &&
-                             (b1oko_cp02h == b1ok_cp02h) && (rzo_cp02h == rz_cp02h) && (fpo_cp02h == fp_cp02h) &&
-                             (fvqo_cp02h == fvq_cp02h) && (fnzo_cp02h == fnz_cp02h))
+                             (b1oko_cp02h == b1ok_cp02h) && 
+                             (rzf_cp02h == (!rz_cp02h | (!fp_cp02h & !fvq_cp02h & fnz_cp02h))))
   // Q2 marks only a slot not placed (ml: !rph; ms: !sk), so a mark and skr
   // are never both set (the SRAM ports' bank match leans on it).
   `CCV_ASSERT(eng_pm_skr, (pm_cp02h & skr_cp02h) == '0)

@@ -96,7 +96,9 @@ module fv_eng #(
   input logic [1:0]       ke,
   input logic             rwk,        // RAU's wake: no proved property reads the wakes
   input logic             fv,          // fet_pca_mig's lead, held low (no div_in)
-  input logic [WD-1:0]    fdp          // its payload, free
+  input logic [WD-1:0]    fdp,         // its payload, free
+  input logic [15:0]      igo,         // ccv_common_err's inj_go (NI): free, no property reads swd
+  input logic             ito          // its inj_two, free
 );
   localparam int NSL = 8, SW = 137, NB = 2, NI = NB * NSL, AW = 9, K = 128, R = SW - K;
   localparam int WN  = $clog2(NS + 1);
@@ -162,15 +164,19 @@ module fv_eng #(
     .eocr_cp01h   (eocr),
     .cea_cp01h    (cea),
     .kv_cp00h     (kv),
-    .km_cp01h     (km),
-    .ke_cp01h     (ke),
+    .km_cp00h     (km),
+    .ke_cp00h     (ke),
     .kill_ack_cp03h       (),
     .kill_ack_epoch_cp03h (),
     .fv_cp00h     (fv),
     .fdp_cp01h    (fdp),
     .fdcr_cp02h   (),
     .ccr_cp01h    (),
-    .qsc_cp03h    ()
+    .qsc_cp03h    (),
+    .kmo_cp02h    (),
+    .aso_cp02h    (),
+    .igo_cp01h    (igo),
+    .ito_cp01h    (ito)
   );
 
   // ---- The environment -------------------------------------------------------
@@ -400,7 +406,7 @@ module fv_eng #(
   end
   `CCV_ASSERT(h_shadow, shadow_ok)
   `CCV_ASSERT(h_ptr, dut.hp_cp02h == onehot_h && dut.hpb0_cp02h == onehot_h && dut.hpb1_cp02h == onehot_h &&
-                     dut.hpa_cp02h == onehot_h && dut.wp_cp02h == onehot_t)
+                     dut.hpa_cp02h == onehot_h && dut.hpl_cp02h == onehot_h && dut.wp_cp02h == onehot_t)
   `CCV_ASSERT(h_held, dut.sv_cp02h == qv && dut.bz_cp02h == busy)
   `CCV_ASSERT(h_slots, slots_ok)
   `CCV_ASSERT(h_table, tbl_ok)
@@ -524,9 +530,8 @@ module fv_eng #(
                             dut.hbqo_cp02h == dut.hbq_cp02h &&
                             // the read port's copies (3b-2: rdxo, its own enable term)
                             dut.qvo_cp02h == dut.qv_cp02h[0] && dut.ueso_cp02h == dut.ue_stop_cp02h &&
-                            dut.b1oko_cp02h == dut.b1ok_cp02h && dut.rzo_cp02h == dut.rz_cp02h &&
-                            dut.fpo_cp02h == dut.fp_cp02h && dut.fvqo_cp02h == dut.fvq_cp02h &&
-                            dut.fnzo_cp02h == dut.fnz_cp02h)
+                            dut.b1oko_cp02h == dut.b1ok_cp02h &&
+                            dut.rzf_cp02h == (!dut.rz_cp02h || (!dut.fp_cp02h && !dut.fvq_cp02h && dut.fnz_cp02h)))
   // No kill (kv held low): its lead, capture and the read's bubble idle.
   `CCV_ASSERT(h_nokill_dec, !dut.kl_cp01h && !dut.kmv_cp02h && !dut.kbb_cp02h && !dut.kbbo_cp02h)
   `CCV_ASSERT(h_bank_dec, (!rv1 || dut.t1b_cp02h == rb1) && (!rv2 || dut.t2b_cp02h == rb2) &&
