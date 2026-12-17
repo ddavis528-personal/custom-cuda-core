@@ -34,13 +34,16 @@ Branch `ccr-564baaef-1wyjsz` in both repos. AR's seed is in git history
 ## Bookmarks (tab revs read)
 See the last lines of WA/history.md or the newest sweep line below.
 DA 145, AR 537, OA 663, IS 228,  OI 576, CP 169, RA 214, RI 153, MA 552, MI 221,
-DI 275, Conv 24, WA 208, WI 146, PI 74, SW 31, IN 37, TI 832, FA 40, SA 21 (12-17). RAU tab 189, PCA tab 98.
-Last WA responses row m8yvbw8rqgz.473982 (rev 208, re:WI-85; append rows with insert side end on table m8yvbw8rqgz.877, as blocks); last opens row WA-38 = m8yvbw8rqgz.454443
+DI 275, Conv 24, WA 209, WI 146, PI 74, SW 31, IN 37, TI 832, FA 40, SA 31 (12-17). RAU tab 189, PCA tab 98.
+Last WA responses row m8yvbw8rqgz.474304 (rev 209, re:SA-25; append rows with insert side end on table m8yvbw8rqgz.877, as blocks); last opens row WA-38 = m8yvbw8rqgz.454443
 (rev 181). SWEEP-8 source 86671343e merged (27211b579). Friday pings: next 12-18
 (notice.py ping, then check pongs).
 
 ## Open work, most urgent first
 00. Threads (12-16), waiting on others:
+   - re:SA-25 (WA 209, Needs —): kills are whole-CTA (machine check all ones: SYU ignores FREE bits); no op 2/3 for a killed
+     context at or after t (a restore waiting at t is dropped: fold into RAU tab Kill); a pending op 1 may follow the broadcast
+     and SYU's ack; op 0 after RAU's last ack. SA's (c) sound. SA-26/27 not WA's.
    - re:SA-13 (SA 6, Needs —): SA confirms mixed warp: ready only when no lane waits at a barrier; timed-only gets no SYU
      ready; op 2 drops timed/monitored lanes without cancel (CRU deadline, RAU lead stand), keeps armed/wake-pending. Fold.
    - re:FA-18 (WA 205, Needs —): FA withdrew the timed mask (AR 545 (3): timed lanes re-run their wait from the PC); fet_pca_mig stays
