@@ -7,7 +7,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
 - FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 115) and
-  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 49) of
+  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 51) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D12 then D11 then D10, win over older text in their tabs.** Pinned copies:
   `docs/design-snapshots/fet-spec.md`, `dec-spec.md`; refresh both together
@@ -39,7 +39,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 574, OA 703, TI 844, IS 235, CP 180, WA 203, SA 8, FA 57, FI 9, EI 4, IN 74. Others as
+AR 574, OA 703, TI 848, IS 235, CP 180, WA 203, SA 8, FA 60, FI 9, EI 7, OI 613, IN 74. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 SWEEP-11, source aa073be25.
@@ -60,12 +60,19 @@ SWEEP-11, source aa073be25.
    EI: TI's generated encoding table, no per-format masks (no unset bits
    in CCV.json at the pin), F-ILLEGAL rule and a new TI ask, an ops.json
    column of partly reserved operand ranges (D12 (1)-(4)); AR 563: the
-   pair-wait flag (D12 (5)(6)), FA-26 (4) closed. IN-88 answered FA-25.
+   pair-wait flag (D12 (5)-(8)), FA-26 (4) closed. IN-88 answered FA-25.
    OA 702: FA-26 (2)(3) contract; no always-taken jump in OOE, so a
    jump keeps its checkpoint (F15 (5)); TI told its branch=0 stub change
    is unwanted. FA-26 now waits only on TI (1).
    FI-7: interim no-wrong-path mode approved (F15 (13)); FA's S1
    measurements wait until it is off, i.e. until TI's FI-7 (1) lands.
+   Third round (FA rev 60): TI-858 agreed (--complete later, plus a
+   model assert that no F-ILLEGAL word matches an unclaimed record,
+   D12 (10)); EI-8 (D12 (9)); FA-27 to TI: serial widens to 4 bits, 8
+   monitor, 9 bar init (D12 (11), OI-419); EI-9: FA-28 to IS (bits
+   neither allocated nor reserved; FA proposes must-be-zero), IS and CP
+   (ccv-sim's F-BARRIER for barrier IDs 16-63 vs O-59's F-ILLEGAL), TI
+   (a repeated quote refused) (D12 (12)).
 1. FA-24 (TI): push 59caf4841 (ops.json slots/fet_kind) and a2db0e312
    (kill-ack bounds), now only on gate-scratch/TI-sfu2, so FI and EI can
    merge them. Then IN rows for the fet_unit/dec_unit sections and
