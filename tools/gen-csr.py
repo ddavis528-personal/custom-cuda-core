@@ -198,6 +198,8 @@ def gen_sv(rev, inst, blocks, hdr, wins):
     # Guarded like ccv_ops_pkg: a module includes it above itself, and two
     # such modules in one compilation unit must not redeclare it (WI-70).
     L += ["", "`ifndef CCV_CSR_PKG_SV", "`define CCV_CSR_PKG_SV", "",
+          "// Every user takes a few of these; the rest are unused by design.",
+          "/* verilator lint_off UNUSEDPARAM */",
           "package ccv_csr_pkg;", "",
           "  localparam int CSR_MAP_REVISION = %d;" % rev,
           "  localparam int CSR_INSTANCES = %d;" % len(inst),
@@ -232,9 +234,11 @@ def gen_sv(rev, inst, blocks, hdr, wins):
         words("CSR_%s" % sv_name(b), ws)
     L.append("  // BLK_ID's value for an instance (block type, instance, revision).")
     L.append("  function automatic logic [31:0] csr_blk_id(input int block_type, input int inst);")
-    L.append("    return {16'(CSR_MAP_REVISION), 8'(inst), 8'(block_type)};")
+    # Arithmetic, not size casts: Yosys's own parser reads this package too.
+    L.append("    csr_blk_id = (CSR_MAP_REVISION % 65536) * 65536 + (inst % 256) * 256 + block_type % 256;")
     L.append("  endfunction")
-    L += ["", "endpackage", "", "`endif  // CCV_CSR_PKG_SV", ""]
+    L += ["", "endpackage", "/* verilator lint_on UNUSEDPARAM */", "",
+          "`endif  // CCV_CSR_PKG_SV", ""]
     return "\n".join(L)
 
 
