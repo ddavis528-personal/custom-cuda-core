@@ -25,16 +25,16 @@
   output logic host_irq,
   input  logic csr_valid,
   // csr_valid of every other block instance, by instance index, cru's own omitted
-  output logic [75:0] csr_valids,
+  output logic [51:0] csr_valids,
   input  logic [48:0] csr_req,
   // csr_req of every other block instance, by instance index, cru's own omitted
-  output logic [2963:0] csr_reqs,
+  output logic [2027:0] csr_reqs,
   output logic [33:0] csr_rsp,
   // csr_rsp of every other block instance, by instance index, cru's own omitted
-  input  logic [2583:0] csr_rsps,
+  input  logic [1767:0] csr_rsps,
   output logic csr_credit,
   // csr_credit of every other block instance, by instance index, cru's own omitted
-  input  logic [75:0] csr_credits,
+  input  logic [51:0] csr_credits,
   // syu -> cru
   input  logic syu_cru_wait_valid,
   input  ccv_syu_cru_wait_t syu_cru_wait_payload,

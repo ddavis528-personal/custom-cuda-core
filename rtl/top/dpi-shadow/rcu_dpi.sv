@@ -10,9 +10,9 @@
 // three is a file-list change; tools/check-sv-hosted.sh builds the top
 // from these alone and requires the run the C++ skeleton produces.
 //
-// At each edge of its clock: sample every channel signal (47657 bits,
+// At each edge of its clock: sample every channel signal (43505 bits,
 // first port at the LSB), let the C++ block run its cycle, register
-// what it drove (31625 bits). Common-port outputs sit inactive, as in
+// what it drove (29849 bits). Common-port outputs sit inactive, as in
 // the stub. Simulation only, and only with the trace sideband: the
 // C++ blocks carry trace identity on every message.
 `include "ccv_interfaces.svh"
@@ -53,7 +53,7 @@ module rcu_dpi (
   import "DPI-C" function bit ccv_dpi_skew(input int h);
   import "DPI-C" context function void ccv_dpi_cycle_rcu(
     input int h, input longint cyc, input bit rst,
-    input bit [47656:0] sample, output bit [31624:0] drive);
+    input bit [43504:0] sample, output bit [29848:0] drive);
 
   int h;
   // The wrapper's path: this instance's, its last name dropped.
@@ -63,7 +63,7 @@ module rcu_dpi (
   endfunction
   bit skew;              // negative control: one extra register
   longint cyc;
-  bit [31624:0] drv, q, q2;
+  bit [29848:0] drv, q, q2;
   initial begin
     cyc = 0;
     h = ccv_dpi_register(parent_path($sformatf("%m")));
@@ -104,49 +104,9 @@ module rcu_dpi (
       rcu_ooe_done_s2_payload, rcu_ooe_done_s2_valid, rcu_ooe_done_s1_stall,
       rcu_ooe_done_s1_credit, rcu_ooe_done_s1_payload, rcu_ooe_done_s1_valid,
       rcu_ooe_done_s0_stall, rcu_ooe_done_s0_credit, rcu_ooe_done_s0_payload,
-      rcu_ooe_done_s0_valid, sfu_rcu_res_c31_tid, sfu_rcu_res_c30_tid,
-      sfu_rcu_res_c29_tid, sfu_rcu_res_c28_tid, sfu_rcu_res_c27_tid,
-      sfu_rcu_res_c26_tid, sfu_rcu_res_c25_tid, sfu_rcu_res_c24_tid,
-      sfu_rcu_res_c23_tid, sfu_rcu_res_c22_tid, sfu_rcu_res_c21_tid,
-      sfu_rcu_res_c20_tid, sfu_rcu_res_c19_tid, sfu_rcu_res_c18_tid,
-      sfu_rcu_res_c17_tid, sfu_rcu_res_c16_tid, sfu_rcu_res_c15_tid,
-      sfu_rcu_res_c14_tid, sfu_rcu_res_c13_tid, sfu_rcu_res_c12_tid,
-      sfu_rcu_res_c11_tid, sfu_rcu_res_c10_tid, sfu_rcu_res_c09_tid,
-      sfu_rcu_res_c08_tid, sfu_rcu_res_c07_tid, sfu_rcu_res_c06_tid,
+      rcu_ooe_done_s0_valid, sfu_rcu_res_c07_tid, sfu_rcu_res_c06_tid,
       sfu_rcu_res_c05_tid, sfu_rcu_res_c04_tid, sfu_rcu_res_c03_tid,
       sfu_rcu_res_c02_tid, sfu_rcu_res_c01_tid, sfu_rcu_res_c00_tid,
-      sfu_rcu_res_c31_stall, sfu_rcu_res_c31_credit, sfu_rcu_res_c31_payload,
-      sfu_rcu_res_c31_valid, sfu_rcu_res_c30_stall, sfu_rcu_res_c30_credit,
-      sfu_rcu_res_c30_payload, sfu_rcu_res_c30_valid, sfu_rcu_res_c29_stall,
-      sfu_rcu_res_c29_credit, sfu_rcu_res_c29_payload, sfu_rcu_res_c29_valid,
-      sfu_rcu_res_c28_stall, sfu_rcu_res_c28_credit, sfu_rcu_res_c28_payload,
-      sfu_rcu_res_c28_valid, sfu_rcu_res_c27_stall, sfu_rcu_res_c27_credit,
-      sfu_rcu_res_c27_payload, sfu_rcu_res_c27_valid, sfu_rcu_res_c26_stall,
-      sfu_rcu_res_c26_credit, sfu_rcu_res_c26_payload, sfu_rcu_res_c26_valid,
-      sfu_rcu_res_c25_stall, sfu_rcu_res_c25_credit, sfu_rcu_res_c25_payload,
-      sfu_rcu_res_c25_valid, sfu_rcu_res_c24_stall, sfu_rcu_res_c24_credit,
-      sfu_rcu_res_c24_payload, sfu_rcu_res_c24_valid, sfu_rcu_res_c23_stall,
-      sfu_rcu_res_c23_credit, sfu_rcu_res_c23_payload, sfu_rcu_res_c23_valid,
-      sfu_rcu_res_c22_stall, sfu_rcu_res_c22_credit, sfu_rcu_res_c22_payload,
-      sfu_rcu_res_c22_valid, sfu_rcu_res_c21_stall, sfu_rcu_res_c21_credit,
-      sfu_rcu_res_c21_payload, sfu_rcu_res_c21_valid, sfu_rcu_res_c20_stall,
-      sfu_rcu_res_c20_credit, sfu_rcu_res_c20_payload, sfu_rcu_res_c20_valid,
-      sfu_rcu_res_c19_stall, sfu_rcu_res_c19_credit, sfu_rcu_res_c19_payload,
-      sfu_rcu_res_c19_valid, sfu_rcu_res_c18_stall, sfu_rcu_res_c18_credit,
-      sfu_rcu_res_c18_payload, sfu_rcu_res_c18_valid, sfu_rcu_res_c17_stall,
-      sfu_rcu_res_c17_credit, sfu_rcu_res_c17_payload, sfu_rcu_res_c17_valid,
-      sfu_rcu_res_c16_stall, sfu_rcu_res_c16_credit, sfu_rcu_res_c16_payload,
-      sfu_rcu_res_c16_valid, sfu_rcu_res_c15_stall, sfu_rcu_res_c15_credit,
-      sfu_rcu_res_c15_payload, sfu_rcu_res_c15_valid, sfu_rcu_res_c14_stall,
-      sfu_rcu_res_c14_credit, sfu_rcu_res_c14_payload, sfu_rcu_res_c14_valid,
-      sfu_rcu_res_c13_stall, sfu_rcu_res_c13_credit, sfu_rcu_res_c13_payload,
-      sfu_rcu_res_c13_valid, sfu_rcu_res_c12_stall, sfu_rcu_res_c12_credit,
-      sfu_rcu_res_c12_payload, sfu_rcu_res_c12_valid, sfu_rcu_res_c11_stall,
-      sfu_rcu_res_c11_credit, sfu_rcu_res_c11_payload, sfu_rcu_res_c11_valid,
-      sfu_rcu_res_c10_stall, sfu_rcu_res_c10_credit, sfu_rcu_res_c10_payload,
-      sfu_rcu_res_c10_valid, sfu_rcu_res_c09_stall, sfu_rcu_res_c09_credit,
-      sfu_rcu_res_c09_payload, sfu_rcu_res_c09_valid, sfu_rcu_res_c08_stall,
-      sfu_rcu_res_c08_credit, sfu_rcu_res_c08_payload, sfu_rcu_res_c08_valid,
       sfu_rcu_res_c07_stall, sfu_rcu_res_c07_credit, sfu_rcu_res_c07_payload,
       sfu_rcu_res_c07_valid, sfu_rcu_res_c06_stall, sfu_rcu_res_c06_credit,
       sfu_rcu_res_c06_payload, sfu_rcu_res_c06_valid, sfu_rcu_res_c05_stall,
@@ -157,50 +117,10 @@ module rcu_dpi (
       sfu_rcu_res_c02_credit, sfu_rcu_res_c02_payload, sfu_rcu_res_c02_valid,
       sfu_rcu_res_c01_stall, sfu_rcu_res_c01_credit, sfu_rcu_res_c01_payload,
       sfu_rcu_res_c01_valid, sfu_rcu_res_c00_stall, sfu_rcu_res_c00_credit,
-      sfu_rcu_res_c00_payload, sfu_rcu_res_c00_valid, rcu_sfu_ops_c31_tid,
-      rcu_sfu_ops_c30_tid, rcu_sfu_ops_c29_tid, rcu_sfu_ops_c28_tid,
-      rcu_sfu_ops_c27_tid, rcu_sfu_ops_c26_tid, rcu_sfu_ops_c25_tid,
-      rcu_sfu_ops_c24_tid, rcu_sfu_ops_c23_tid, rcu_sfu_ops_c22_tid,
-      rcu_sfu_ops_c21_tid, rcu_sfu_ops_c20_tid, rcu_sfu_ops_c19_tid,
-      rcu_sfu_ops_c18_tid, rcu_sfu_ops_c17_tid, rcu_sfu_ops_c16_tid,
-      rcu_sfu_ops_c15_tid, rcu_sfu_ops_c14_tid, rcu_sfu_ops_c13_tid,
-      rcu_sfu_ops_c12_tid, rcu_sfu_ops_c11_tid, rcu_sfu_ops_c10_tid,
-      rcu_sfu_ops_c09_tid, rcu_sfu_ops_c08_tid, rcu_sfu_ops_c07_tid,
+      sfu_rcu_res_c00_payload, sfu_rcu_res_c00_valid, rcu_sfu_ops_c07_tid,
       rcu_sfu_ops_c06_tid, rcu_sfu_ops_c05_tid, rcu_sfu_ops_c04_tid,
       rcu_sfu_ops_c03_tid, rcu_sfu_ops_c02_tid, rcu_sfu_ops_c01_tid,
-      rcu_sfu_ops_c00_tid, rcu_sfu_ops_c31_stall, rcu_sfu_ops_c31_credit,
-      rcu_sfu_ops_c31_payload, rcu_sfu_ops_c31_valid, rcu_sfu_ops_c30_stall,
-      rcu_sfu_ops_c30_credit, rcu_sfu_ops_c30_payload, rcu_sfu_ops_c30_valid,
-      rcu_sfu_ops_c29_stall, rcu_sfu_ops_c29_credit, rcu_sfu_ops_c29_payload,
-      rcu_sfu_ops_c29_valid, rcu_sfu_ops_c28_stall, rcu_sfu_ops_c28_credit,
-      rcu_sfu_ops_c28_payload, rcu_sfu_ops_c28_valid, rcu_sfu_ops_c27_stall,
-      rcu_sfu_ops_c27_credit, rcu_sfu_ops_c27_payload, rcu_sfu_ops_c27_valid,
-      rcu_sfu_ops_c26_stall, rcu_sfu_ops_c26_credit, rcu_sfu_ops_c26_payload,
-      rcu_sfu_ops_c26_valid, rcu_sfu_ops_c25_stall, rcu_sfu_ops_c25_credit,
-      rcu_sfu_ops_c25_payload, rcu_sfu_ops_c25_valid, rcu_sfu_ops_c24_stall,
-      rcu_sfu_ops_c24_credit, rcu_sfu_ops_c24_payload, rcu_sfu_ops_c24_valid,
-      rcu_sfu_ops_c23_stall, rcu_sfu_ops_c23_credit, rcu_sfu_ops_c23_payload,
-      rcu_sfu_ops_c23_valid, rcu_sfu_ops_c22_stall, rcu_sfu_ops_c22_credit,
-      rcu_sfu_ops_c22_payload, rcu_sfu_ops_c22_valid, rcu_sfu_ops_c21_stall,
-      rcu_sfu_ops_c21_credit, rcu_sfu_ops_c21_payload, rcu_sfu_ops_c21_valid,
-      rcu_sfu_ops_c20_stall, rcu_sfu_ops_c20_credit, rcu_sfu_ops_c20_payload,
-      rcu_sfu_ops_c20_valid, rcu_sfu_ops_c19_stall, rcu_sfu_ops_c19_credit,
-      rcu_sfu_ops_c19_payload, rcu_sfu_ops_c19_valid, rcu_sfu_ops_c18_stall,
-      rcu_sfu_ops_c18_credit, rcu_sfu_ops_c18_payload, rcu_sfu_ops_c18_valid,
-      rcu_sfu_ops_c17_stall, rcu_sfu_ops_c17_credit, rcu_sfu_ops_c17_payload,
-      rcu_sfu_ops_c17_valid, rcu_sfu_ops_c16_stall, rcu_sfu_ops_c16_credit,
-      rcu_sfu_ops_c16_payload, rcu_sfu_ops_c16_valid, rcu_sfu_ops_c15_stall,
-      rcu_sfu_ops_c15_credit, rcu_sfu_ops_c15_payload, rcu_sfu_ops_c15_valid,
-      rcu_sfu_ops_c14_stall, rcu_sfu_ops_c14_credit, rcu_sfu_ops_c14_payload,
-      rcu_sfu_ops_c14_valid, rcu_sfu_ops_c13_stall, rcu_sfu_ops_c13_credit,
-      rcu_sfu_ops_c13_payload, rcu_sfu_ops_c13_valid, rcu_sfu_ops_c12_stall,
-      rcu_sfu_ops_c12_credit, rcu_sfu_ops_c12_payload, rcu_sfu_ops_c12_valid,
-      rcu_sfu_ops_c11_stall, rcu_sfu_ops_c11_credit, rcu_sfu_ops_c11_payload,
-      rcu_sfu_ops_c11_valid, rcu_sfu_ops_c10_stall, rcu_sfu_ops_c10_credit,
-      rcu_sfu_ops_c10_payload, rcu_sfu_ops_c10_valid, rcu_sfu_ops_c09_stall,
-      rcu_sfu_ops_c09_credit, rcu_sfu_ops_c09_payload, rcu_sfu_ops_c09_valid,
-      rcu_sfu_ops_c08_stall, rcu_sfu_ops_c08_credit, rcu_sfu_ops_c08_payload,
-      rcu_sfu_ops_c08_valid, rcu_sfu_ops_c07_stall, rcu_sfu_ops_c07_credit,
+      rcu_sfu_ops_c00_tid, rcu_sfu_ops_c07_stall, rcu_sfu_ops_c07_credit,
       rcu_sfu_ops_c07_payload, rcu_sfu_ops_c07_valid, rcu_sfu_ops_c06_stall,
       rcu_sfu_ops_c06_credit, rcu_sfu_ops_c06_payload, rcu_sfu_ops_c06_valid,
       rcu_sfu_ops_c05_stall, rcu_sfu_ops_c05_credit, rcu_sfu_ops_c05_payload,
@@ -356,55 +276,15 @@ module rcu_dpi (
     rcu_ooe_done_s4_payload, rcu_ooe_done_s4_valid, rcu_ooe_done_s3_payload,
     rcu_ooe_done_s3_valid, rcu_ooe_done_s2_payload, rcu_ooe_done_s2_valid,
     rcu_ooe_done_s1_payload, rcu_ooe_done_s1_valid, rcu_ooe_done_s0_payload,
-    rcu_ooe_done_s0_valid, sfu_rcu_res_c31_stall, sfu_rcu_res_c31_credit,
-    sfu_rcu_res_c30_stall, sfu_rcu_res_c30_credit, sfu_rcu_res_c29_stall,
-    sfu_rcu_res_c29_credit, sfu_rcu_res_c28_stall, sfu_rcu_res_c28_credit,
-    sfu_rcu_res_c27_stall, sfu_rcu_res_c27_credit, sfu_rcu_res_c26_stall,
-    sfu_rcu_res_c26_credit, sfu_rcu_res_c25_stall, sfu_rcu_res_c25_credit,
-    sfu_rcu_res_c24_stall, sfu_rcu_res_c24_credit, sfu_rcu_res_c23_stall,
-    sfu_rcu_res_c23_credit, sfu_rcu_res_c22_stall, sfu_rcu_res_c22_credit,
-    sfu_rcu_res_c21_stall, sfu_rcu_res_c21_credit, sfu_rcu_res_c20_stall,
-    sfu_rcu_res_c20_credit, sfu_rcu_res_c19_stall, sfu_rcu_res_c19_credit,
-    sfu_rcu_res_c18_stall, sfu_rcu_res_c18_credit, sfu_rcu_res_c17_stall,
-    sfu_rcu_res_c17_credit, sfu_rcu_res_c16_stall, sfu_rcu_res_c16_credit,
-    sfu_rcu_res_c15_stall, sfu_rcu_res_c15_credit, sfu_rcu_res_c14_stall,
-    sfu_rcu_res_c14_credit, sfu_rcu_res_c13_stall, sfu_rcu_res_c13_credit,
-    sfu_rcu_res_c12_stall, sfu_rcu_res_c12_credit, sfu_rcu_res_c11_stall,
-    sfu_rcu_res_c11_credit, sfu_rcu_res_c10_stall, sfu_rcu_res_c10_credit,
-    sfu_rcu_res_c09_stall, sfu_rcu_res_c09_credit, sfu_rcu_res_c08_stall,
-    sfu_rcu_res_c08_credit, sfu_rcu_res_c07_stall, sfu_rcu_res_c07_credit,
+    rcu_ooe_done_s0_valid, sfu_rcu_res_c07_stall, sfu_rcu_res_c07_credit,
     sfu_rcu_res_c06_stall, sfu_rcu_res_c06_credit, sfu_rcu_res_c05_stall,
     sfu_rcu_res_c05_credit, sfu_rcu_res_c04_stall, sfu_rcu_res_c04_credit,
     sfu_rcu_res_c03_stall, sfu_rcu_res_c03_credit, sfu_rcu_res_c02_stall,
     sfu_rcu_res_c02_credit, sfu_rcu_res_c01_stall, sfu_rcu_res_c01_credit,
-    sfu_rcu_res_c00_stall, sfu_rcu_res_c00_credit, rcu_sfu_ops_c31_tid,
-    rcu_sfu_ops_c30_tid, rcu_sfu_ops_c29_tid, rcu_sfu_ops_c28_tid,
-    rcu_sfu_ops_c27_tid, rcu_sfu_ops_c26_tid, rcu_sfu_ops_c25_tid,
-    rcu_sfu_ops_c24_tid, rcu_sfu_ops_c23_tid, rcu_sfu_ops_c22_tid,
-    rcu_sfu_ops_c21_tid, rcu_sfu_ops_c20_tid, rcu_sfu_ops_c19_tid,
-    rcu_sfu_ops_c18_tid, rcu_sfu_ops_c17_tid, rcu_sfu_ops_c16_tid,
-    rcu_sfu_ops_c15_tid, rcu_sfu_ops_c14_tid, rcu_sfu_ops_c13_tid,
-    rcu_sfu_ops_c12_tid, rcu_sfu_ops_c11_tid, rcu_sfu_ops_c10_tid,
-    rcu_sfu_ops_c09_tid, rcu_sfu_ops_c08_tid, rcu_sfu_ops_c07_tid,
+    sfu_rcu_res_c00_stall, sfu_rcu_res_c00_credit, rcu_sfu_ops_c07_tid,
     rcu_sfu_ops_c06_tid, rcu_sfu_ops_c05_tid, rcu_sfu_ops_c04_tid,
     rcu_sfu_ops_c03_tid, rcu_sfu_ops_c02_tid, rcu_sfu_ops_c01_tid,
-    rcu_sfu_ops_c00_tid, rcu_sfu_ops_c31_payload, rcu_sfu_ops_c31_valid,
-    rcu_sfu_ops_c30_payload, rcu_sfu_ops_c30_valid, rcu_sfu_ops_c29_payload,
-    rcu_sfu_ops_c29_valid, rcu_sfu_ops_c28_payload, rcu_sfu_ops_c28_valid,
-    rcu_sfu_ops_c27_payload, rcu_sfu_ops_c27_valid, rcu_sfu_ops_c26_payload,
-    rcu_sfu_ops_c26_valid, rcu_sfu_ops_c25_payload, rcu_sfu_ops_c25_valid,
-    rcu_sfu_ops_c24_payload, rcu_sfu_ops_c24_valid, rcu_sfu_ops_c23_payload,
-    rcu_sfu_ops_c23_valid, rcu_sfu_ops_c22_payload, rcu_sfu_ops_c22_valid,
-    rcu_sfu_ops_c21_payload, rcu_sfu_ops_c21_valid, rcu_sfu_ops_c20_payload,
-    rcu_sfu_ops_c20_valid, rcu_sfu_ops_c19_payload, rcu_sfu_ops_c19_valid,
-    rcu_sfu_ops_c18_payload, rcu_sfu_ops_c18_valid, rcu_sfu_ops_c17_payload,
-    rcu_sfu_ops_c17_valid, rcu_sfu_ops_c16_payload, rcu_sfu_ops_c16_valid,
-    rcu_sfu_ops_c15_payload, rcu_sfu_ops_c15_valid, rcu_sfu_ops_c14_payload,
-    rcu_sfu_ops_c14_valid, rcu_sfu_ops_c13_payload, rcu_sfu_ops_c13_valid,
-    rcu_sfu_ops_c12_payload, rcu_sfu_ops_c12_valid, rcu_sfu_ops_c11_payload,
-    rcu_sfu_ops_c11_valid, rcu_sfu_ops_c10_payload, rcu_sfu_ops_c10_valid,
-    rcu_sfu_ops_c09_payload, rcu_sfu_ops_c09_valid, rcu_sfu_ops_c08_payload,
-    rcu_sfu_ops_c08_valid, rcu_sfu_ops_c07_payload, rcu_sfu_ops_c07_valid,
+    rcu_sfu_ops_c00_tid, rcu_sfu_ops_c07_payload, rcu_sfu_ops_c07_valid,
     rcu_sfu_ops_c06_payload, rcu_sfu_ops_c06_valid, rcu_sfu_ops_c05_payload,
     rcu_sfu_ops_c05_valid, rcu_sfu_ops_c04_payload, rcu_sfu_ops_c04_valid,
     rcu_sfu_ops_c03_payload, rcu_sfu_ops_c03_valid, rcu_sfu_ops_c02_payload,
@@ -514,30 +394,6 @@ module rcu_dpi (
   assign rcu_sfu_ops_c05_wake = '0;
   assign rcu_sfu_ops_c06_wake = '0;
   assign rcu_sfu_ops_c07_wake = '0;
-  assign rcu_sfu_ops_c08_wake = '0;
-  assign rcu_sfu_ops_c09_wake = '0;
-  assign rcu_sfu_ops_c10_wake = '0;
-  assign rcu_sfu_ops_c11_wake = '0;
-  assign rcu_sfu_ops_c12_wake = '0;
-  assign rcu_sfu_ops_c13_wake = '0;
-  assign rcu_sfu_ops_c14_wake = '0;
-  assign rcu_sfu_ops_c15_wake = '0;
-  assign rcu_sfu_ops_c16_wake = '0;
-  assign rcu_sfu_ops_c17_wake = '0;
-  assign rcu_sfu_ops_c18_wake = '0;
-  assign rcu_sfu_ops_c19_wake = '0;
-  assign rcu_sfu_ops_c20_wake = '0;
-  assign rcu_sfu_ops_c21_wake = '0;
-  assign rcu_sfu_ops_c22_wake = '0;
-  assign rcu_sfu_ops_c23_wake = '0;
-  assign rcu_sfu_ops_c24_wake = '0;
-  assign rcu_sfu_ops_c25_wake = '0;
-  assign rcu_sfu_ops_c26_wake = '0;
-  assign rcu_sfu_ops_c27_wake = '0;
-  assign rcu_sfu_ops_c28_wake = '0;
-  assign rcu_sfu_ops_c29_wake = '0;
-  assign rcu_sfu_ops_c30_wake = '0;
-  assign rcu_sfu_ops_c31_wake = '0;
   assign rcu_ooe_done_wake = '0;
   assign rcu_miu_addr_wake = '0;
   assign rcu_pca_mig_wake = '0;

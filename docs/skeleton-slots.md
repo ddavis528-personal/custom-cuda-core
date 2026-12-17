@@ -13,15 +13,16 @@ multi-instance endpoint (LANE has 32).
 | Channel types | Rate | Instances each | Slots |
 |---|---|---|---|
 | 52 | 1 | 1 | 52 |
-| 4 | 1 | 32 | 128 |
+| 2 | 1 | 8 | 16 |
+| 2 | 1 | 32 | 64 |
 | 12 | 4 | 1 | 48 |
 | 1 | 6 | 1 | 6 |
 | 1 | 7 | 1 | 7 |
 | 1 | 8 | 1 | 8 |
 | 1 | 9 | 1 | 9 |
-| **72** | | | **258** |
+| **72** | | | **210** |
 
-72 channel types; **196 channel instances** (68 types at one instance, plus 4 at 32 each); **258 slots**, one `ccv_common_chk_credit` each.
+72 channel types; **148 channel instances** (68 types at one instance, plus 4 at 32 each); **210 slots**, one `ccv_common_chk_credit` each.
 
 The terms that matter most are the ones multiplied by 32: a rate wrong by one on either lane channel moves the total by 32 and every run stays clean.
 
@@ -37,8 +38,8 @@ Slot attributes apply to rate > 1 only; lockstep to channels replicated across a
 | 3 | `ccv_ooe_rcu_issue` | 9 × 1 | 9 | *partial* | **bound, groups of 1** — slot k is select resource k, CCV_ISSUE_RESOURCES in all: the lane sections S0-S3, the MIU pipes P0-P3, then the RCU unit R. An op sits in its lowest resource's slot and marks every other resource of its footprint continuation, so RCU sees which sections and pipes each cycle's ops hold; free slots would hide that | *none* | — | **true** — once RCU accepts an issue, the result lands exactly at its contracted latency; OOE schedules wakeup from that and has no grant or late signal to learn otherwise (A-47, Q-51) | instr |
 | 4 | `ccv_rcu_lane_ops` | 1 × 32 | 32 | — | — | — | **true** — the 32 lanes are one SIMD datapath: they advance together, with no per-lane flow control | **true** — the lane pipeline is part of the contracted lane latency; a lane that stalled would slip every dependant OOE has already scheduled (A-47) | instr |
 | 5 | `ccv_lane_rcu_res` | 1 × 32 | 32 | — | — | — | **true** — the 32 lanes are one SIMD datapath: they advance together, with no per-lane flow control | **true** — lane results land in the PRF at the contracted cycle; RCU never holds one (A-47) | instr |
-| 6 | `ccv_rcu_sfu_ops` | 1 × 32 | 32 | — | — | — | **true** — the sfu instances advance with the lanes, one SIMD datapath, with no per-instance flow control | **true** — pass p's result lands in the PRF at the contracted cycle, CCV_LAT_SFU + p; RCU never holds one | instr |
-| 7 | `ccv_sfu_rcu_res` | 1 × 32 | 32 | — | — | — | **true** — the sfu instances advance together, with no per-instance flow control | **true** — each pass's result lands in the PRF at its contracted cycle; RCU never holds one (A-47) | instr |
+| 6 | `ccv_rcu_sfu_ops` | 1 × 8 | 8 | — | — | — | **true** — the sfu instances advance with the lanes, one SIMD datapath, with no per-instance flow control | **true** — pass p's result lands in the PRF at the contracted cycle, CCV_LAT_SFU + p; RCU never holds one | instr |
+| 7 | `ccv_sfu_rcu_res` | 1 × 8 | 8 | — | — | — | **true** — the sfu instances advance together, with no per-instance flow control | **true** — each pass's result lands in the PRF at its contracted cycle; RCU never holds one (A-47) | instr |
 | 8 | `ccv_rcu_ooe_done` | 7 × 1 | 7 | *partial* | *free* | *none* | — | **true** — completion at the contracted cycle is what OOE retires against; no late or cancel bit exists (A-47) | instr |
 | 9 | `ccv_rcu_miu_addr` | 4 × 1 | 4 | *partial* | **bound, groups of 1** — slot k is MIU pipe Pk, the memop's lead pipe (RA-21, AR's rev 279, MIU spec): MIU's AGU for pipe k reads slot k, and a fence, which holds no pipe, takes slot 0 | *none* | — | **true** — every memop sends exactly one address message, a fence included (rob_tag and active_mask only, the rest don't-care) and a bulk discard none, and MIU never stalls it: no stall path, so RCU sends on its contracted cycle and asserts the slot free rather than queueing (RA-21, RA-30) | instr |
 | 10 | `ccv_miu_rcu_data` | 4 × 1 | 4 | *partial* | *free* | *none* | — | **true** — L1-hit data must be in the PRF at the contracted cycle, since dependants woken at hit latency read it (A-47) | instr |

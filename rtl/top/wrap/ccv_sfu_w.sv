@@ -65,7 +65,7 @@ module ccv_sfu_w #(
 
   // ccv_rcu_sfu_ops, destination end, no-flop (params/links.json no_flop)
   if (RPT_RCU_SFU_OPS > 0) begin : g_rpt_rcu_sfu_ops
-    ccv_common_rpt #(.STAGES(RPT_RCU_SFU_OPS), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(40), .LEAD_MASK(40'h8000000000)) u_rpt_rcu_sfu_ops (
+    ccv_common_rpt #(.STAGES(RPT_RCU_SFU_OPS), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(139), .LEAD_MASK(139'h78000000000000000000000000000000000)) u_rpt_rcu_sfu_ops (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({rcu_sfu_ops_valid}), .src_payload({rcu_sfu_ops_payload}),
       .src_wake(rcu_sfu_ops_wake), .src_credit({rcu_sfu_ops_credit}), .src_stall({rcu_sfu_ops_stall}),

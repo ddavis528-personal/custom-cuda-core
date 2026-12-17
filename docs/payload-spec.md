@@ -188,12 +188,12 @@ rcu → sfu · rate 1 · execution
 
 | Field | Width expression | Bits | Source |
 |---|---|---|---|
-| `sfu_active` | `CCV_SFU_LANES` | 1 | CCV_SFU_LANES (arch) |
+| `sfu_active` | `CCV_SFU_LANES` | 4 | CCV_SFU_LANES (arch) |
 | `sfu_subop` | `3` | 3 | literal |
 | `sfu_src_pos` | `2` | 2 | literal |
 | `sfu_src_width` | `2` | 2 | literal |
-| `sfu_operand` | `CCV_SFU_LANES*CCV_W_LANE_DATA` | 32 | CCV_SFU_LANES (arch); CCV_W_LANE_DATA (isa) |
-| **total** | | **40** | |
+| `sfu_operand` | `CCV_SFU_LANES*CCV_W_LANE_DATA` | 128 | CCV_SFU_LANES (arch); CCV_W_LANE_DATA (isa) |
+| **total** | | **139** | |
 
 Lead fields (driven with valid, a cycle ahead of the rest): `sfu_active`.
 
