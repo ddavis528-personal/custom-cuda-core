@@ -42,6 +42,13 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - No dated tasks. Never work around a permission refusal. User email private.
 
 ## Runs in flight
+- SA-29 (SA rev 37, Needs IS, AR): O-74 bar.init carry over arrivals from
+  several instructions needs an order SYU doesn't keep; SA asks IS for (1)
+  any legal interleaving or (2) complete-all-carry-none. Interim: ctx then
+  lane ascending, bin init_carry_multi_report. AR 573 (.934074, rev 582; IS,
+  SA notified): no order list; favours (2), since the interim can invert a
+  happens-before so (1) doesn't save it; the oracle must match; a hit is a
+  known mismatch, not a pass. Watch IS's O-74 ruling and CP's kernel answer.
 - RA-260 (RA rev 238, LANE tab rev 55): LAT_LANE 7 kept by moving the lane
   front end (byp, swizzle, unpack, Booth recode ~14 NGD) into payload cycle
   A+2, before capture. Daniel (relayed by MA in OI-428, confirmed to RA):
