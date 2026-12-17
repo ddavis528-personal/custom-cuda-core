@@ -18,11 +18,14 @@ the live doc wins). Started by Daniel 2026-12-17. Session home installed and
 - Never edit a tree a gate uses; draft in the scratchpad.
 
 ## Register
-- SI tab node 9785b528-4b5f, rev 2. Last minted SI-2. Open: SI-1 (Needs SA,
+- SI tab node 9785b528-4b5f, rev 3. Last minted SI-2. Open: SI-1 (Needs SA,
   gaps (a)-(i) of SI/model.md), SI-2 (Needs TI: CRU stub takes
   ccv_syu_cru_wait, drives cru_twake; a dcu_mwake driver). Answered TI-872
   (merge with its SWEEP). Notices sent to SA and TI.
-- Bookmarks (2026-12-17): AR 581, OA 709, IS 248, TI 863, OI 620, CP 189,
+- TI-877 (TI rev 865) answered SI-2's CRU half: gate-scratch/TI-cru 556f041d9,
+  lands after ti-fa24. On that SWEEP: CCV_SYU_CRU default 1, run kernels.
+  dcu_mwake is DI/MA's (stays 0). Agreed in re:TI-877 (SI rev 3).
+- Bookmarks (2026-12-17): AR 581, OA 709, IS 248, TI 865, OI 620, CP 189,
   RA 240, RI 166, MA 595, MI 236, DA 155, WA 210, WI 146, PI 83, IN 77,
   SW 39, FA 79, SA 36, SI 1, Conventions 24. Newest SWEEP-12 (source a1c70b703;
   carried via SA's merge). SWEEP-13 is the early exception sweep.
@@ -42,8 +45,8 @@ the live doc wins). Started by Daniel 2026-12-17. Session home installed and
    Design notes and the gaps raised as SI-1: SI/model.md.
 2. First push: wait for setup-toolchain.sh (yosys build), merge the newest
    SWEEP-n source, then gate-push. Commits e6645a2, 348968a unpushed.
-3. Answers to SI-1/SI-2: fold into syu_core and SI/model.md. When SI-2
-   lands, the default CCV_SYU_CRU flips to 1.
+3. Answers to SI-1/SI-2: fold into syu_core and SI/model.md. When TI-cru's
+   SWEEP lands, the default CCV_SYU_CRU flips to 1.
 4. Then IN row for sim/syu/run-tests.sh (IN's contract); bins; M0 cycles.
 
 ## Index
