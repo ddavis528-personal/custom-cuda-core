@@ -158,7 +158,6 @@ module rcu_lanes #(
   output logic [NK-1:0]           pcv_cr02h,
   output logic [NK*WP-1:0]        pcrow_cr03h,
   output logic [NK*WP-1:0]        pcorow_cr03h,
-  output logic [NK*N-1:0]         pcm_cr04h,
   // SW, the SFU's write port.
   output logic                    swv_cr11h,
   output logic [WR-1:0]           swrow_cr12h,
@@ -609,34 +608,19 @@ module rcu_lanes #(
   logic [DL*NK-1:0]    lmrg_cr03h;
   logic [NK*2-1:0]     ldpos_cr03h, ldwid_cr03h;    // stage 1 only
   logic [(DL-1)*NK*N-1:0] lact_cr03h;               // stages 2 .. DL, stage d at d-2
-  // PC at A+1: the copy's valid, which loads ~active for A+2, and its row
-  // (the zero predicate if the issue is no predicate-only copy); its old
-  // row is lwb_d's stage 1.
-  logic [NK-1:0]    pcq_cr03h;
+  // PC at A+1: the copy's row (the zero predicate if the issue is no
+  // predicate-only copy); its old row is lwb_d's stage 1. The merge mask,
+  // ~active_a, is rcu_pred's own (g_pcm): it skips a copy with every lane
+  // active.
   logic [NK*WP-1:0] pcr_cr03h;
-  // ~active for PC's merge mask, a gate a slot under the PC's valid. Like any
-  // mask, it changes on about 1 - 0.5^2 of its loads under the bench's draw
-  // (all ones half the time), at CG-3's 75%: waived (rtl/cg-waivers.json).
-  // Sharing lact's stage-2 gate took lact under 75% with it.
-  logic [NK*N-1:0]  pcm_n_cr04h;
-  always_ff @(posedge rcu_core_clk) begin
-    if (rst_r01h) pcq_cr03h <= '0;
-    else          pcq_cr03h <= v_cr02h & pcp_cr02h;
-  end
   for (genvar k = 0; k < NK; k++) begin : g_pc
     logic pr_en_cr02h;
     assign pr_en_cr02h = v_cr02h[k];
-    logic pm_en_cr03h;
-    assign pm_en_cr03h = pcq_cr03h[k];
     always_ff @(posedge rcu_core_clk) begin
       if (pr_en_cr02h) pcr_cr03h[k*WP +: WP] <= pcp_cr02h[k] ? pd_cr02h[k*WP +: WP] : ZPRD;
     end
-    always_ff @(posedge rcu_core_clk) begin
-      if (pm_en_cr03h) pcm_n_cr04h[k*N +: N] <= ~acta_cr03h[k*N +: N];
-    end
   end
   assign pcrow_cr03h = pcr_cr03h;
-  assign pcm_cr04h   = pcm_n_cr04h;
   for (genvar k = 0; k < NK; k++) begin : g_lwb
     // Stage 1, from the payload.
     logic l1s_en_cr02h;
@@ -902,7 +886,7 @@ module rcu_lanes #(
   // Busy, from flops only (P10, RI-21): rcu_kill's idle and done wake.
   assign dbusy_cr03h = (|v_cr02h) | (|lv_cr03h) | (|ov_cr03h) | (|wv_cr03h) | (|dv_cr03h) | (|pv_cr03h) |
                        (|ssv_cr03h) | (|sdv_cr03h);
-  assign busy_cr03h  = dbusy_cr03h | (|hv_cr03h) | (|pcq_cr03h);
+  assign busy_cr03h  = dbusy_cr03h | (|hv_cr03h);
 
 endmodule
 `undef CCV_CLK

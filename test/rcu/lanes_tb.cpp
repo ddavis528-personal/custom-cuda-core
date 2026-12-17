@@ -340,8 +340,6 @@ struct Bench {
         eq("pc_row", get(dut->pcrow_cr03h, 6 * k, 6), o.pc || control == "pcrow" ? o.pd : 63u, k);
         eq("pc_orow", get(dut->pcorow_cr03h, 6 * k, 6), o.pod, k);
       }
-      if (x2 && x2->v[k] && x2->op[k].pc)
-        eq("pc_m", get(dut->pcm_cr04h, kN * k, kN), ~x2->op[k].act & kLanes, k);
     }
     // SW: valid A+9, row A+10, write A+11; SFU done valid A+11, payload A+12.
     auto sfu = [](const Group *x) -> const Op * {

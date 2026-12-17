@@ -16,7 +16,7 @@
 #                   retlow, pmovneg, noireg), each of which must fail, and twohot,
 #                   which the one-hot select assertion must stop
 #   rcu_pred:       test/rcu/pred_tb.cpp, and its negative controls (spbown, nofwd,
-#                   nomerge, lgcorrupt), each of which must fail
+#                   nomerge, lgcorrupt, pcnone), each of which must fail
 #   rcu_isd(_s):    test/rcu/isd_tb.cpp (each slot's class from its lead, RA-43,
 #                   RI-25; _s: an S slot's lead copies too, RA 131 (1)), and
 #                   its controls pcopy (the copy without its predicate-only
@@ -137,7 +137,7 @@ else
   say "rcu_r control twohot" "NOT CAUGHT ($B/rcu_r.twohot.log)"; fail=1
 fi
 bench rcu_pred test/rcu/cg-build.sh rcu_pred "$B/rcu_pred" -- "$B/rcu_pred/tb"
-for c in nofwd nomerge spbown lgcorrupt; do
+for c in nofwd nomerge spbown lgcorrupt pcnone; do
   if [ -x "$B/rcu_pred/tb" ] && ! "$B/rcu_pred/tb" --control "$c" >"$B/rcu_pred.$c.log" 2>&1 &&
      grep -q "control $c: .* [1-9][0-9]* mismatches: FAIL$" "$B/rcu_pred.$c.log"; then
     say "rcu_pred control $c" "caught"
