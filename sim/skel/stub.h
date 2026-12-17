@@ -465,6 +465,15 @@ inline unsigned predUseOf(const OpInfo *op) {
 inline bool collPred(const OpInfo *op) {
   return op->cross && op->nsrc == 0;
 }
+/// The rows a wrong-path word may decode as (FI-7 (1), TI-860, F15 (17),
+/// D12 (18)): the plain ALU and immediate-move classes, one slot, no
+/// cross-lane, chwidth, srd, predicate-transfer or return form. A wrong-class
+/// word of any other row is one F-ILLEGAL uop (wrongPathRefused). Here, not
+/// in kernel.cpp, so the DEC model's decode reads the same rule (EI re:TI-866).
+inline bool wrongPathRow(const OpInfo *op) {
+  return op && (op->cls == kAlu || op->cls == kImm) && !op->cross && !op->chw && !op->ret && op->srd_sel < 0 &&
+         !op->pxfer && op->slot_imm < 0 && op->slots == kSlotsOne && !collPred(op);
+}
 inline unsigned immKindOf(const OpInfo *op) {
   return op->cls == kPredLogic || collPred(op) ? kImmPredSrcs
          : isCall(op)           ? kImmCallLink

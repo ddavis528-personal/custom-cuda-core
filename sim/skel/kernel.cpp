@@ -5053,10 +5053,8 @@ private:
 // Every correct-path instruction of an admitted row is decoded this way
 // too and held to its record (Dec::checkEncDecode), so this decode is the
 // one the oracle checks wherever it can.
-inline bool wrongPathRow(const OpInfo *op) {
-  return op && (op->cls == kAlu || op->cls == kImm) && !op->cross && !op->chw && !op->ret && op->srd_sel < 0 &&
-         !op->pxfer && op->slot_imm < 0 && op->slots == kSlotsOne && !collPred(op);
-}
+// wrongPathRow() is in stub.h, beside collPred, where the DEC model's own
+// decode reads it too (EI re:TI-866).
 // FET F15 (17), DEC D12 (18) (FI-10, TI-864, EI re:TI-864): a wrong-class
 // word whose encoding is a row wrongPathRow refuses. DEC sends it on as one
 // F-ILLEGAL uop, bin wrong_path_refused: the stub here, and the DEC model's
