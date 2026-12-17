@@ -56,8 +56,13 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   routes (links []), copy 7's lane_06 route is only the _doc example, and
   ccv_links refuses a no_flop_port_budget end whose link takes a repeater.
   dp2 shift from the 11x11 tap, gated 4:2 in E2, ~24. Synthesised numbers
-  come from LI's first measurement; then Daniel sets the budget (asked
-  12-17). No reply needed.
+  come from LI's first measurement. No reply needed.
+  DANIEL 12-17 (DA row .156235, DA rev 155), on the over-12 budget: "This
+  budget may be ok for logic that is very close to RCU, but it will be a
+  problem for logic that is further away. This is one place where we will
+  have to start thinking about the floorplan to some extent. I will need to
+  settle this with RA". NOT ruled; Daniel and RA settle it. AR's part if
+  asked: Q-42 floorplan reach (RCU-to-lane wire per lane copy).
 - IS-31 (IS rev 246, CP-112 (a)): Format K min.s/max.s imm4 signedness
   (O-101). AR 571 (.930490, rev 580, IS notified): AR favours option 1,
   uimm4 0..15 + signed compare (F-223 as is). Daniel took option 1 in IS's
