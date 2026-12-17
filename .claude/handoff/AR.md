@@ -187,7 +187,13 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - FA-26 (4) (FA rev 51): DEC hold moves from E to the buffer wait (X selects
   only credited slots, per-slot credits stand). AR 563 (.921437, rev 572, FA
   notified): no objection; D11 to state pair forward progress + a pair-wait bin.
-- Daniel asked why the flop/SRAM ratio: answered (FET ckpt + SYU masks
+- DANIEL 12-17 RULED flop area: "Use 3x area per bit as the ratio between
+  flops and RF" (flop = 3x RF bit = 9x SRAM bit at RF 300%); choice stays on
+  bit-count thresholds (CCV_MACRO_RF_MIN_BYTES 512); area not the only factor
+  (test overhead, synthesis, merged reads/writes). DA row .155691 (DA rev
+  153); AR 565 (.923423, rev 574; TI to add CCV_MACRO_AREA_FLOP_PCT=300, FA
+  ckpt pricing unblocked; both notified). Question CLOSED.
+- (earlier) Daniel asked why the flop/SRAM ratio: answered (FET ckpt + SYU masks
   flop-vs-RF calls, mixed-unit budgets; convenience not blocker); options
   set / AR placeholder / leave unset (AR recommends set, else unset).
 - DANIEL 12-17: "Let's wait until we have some data to decide on SFU

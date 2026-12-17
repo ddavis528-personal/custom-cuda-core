@@ -2,8 +2,8 @@
 
 ## Register (doc JApHYjaUESeq8tsGMGXMU5)
 - **AR tab:** node bc521c46-9710, responses table m8yvbw8rqgz.2139.
-  - Latest row: AR 564 .922260 (tab rev 573); the next row inserts after it.
-  - DA tab latest row .155066 (rev 152, SA-12 no SYU budget, LANE 7 / SFU 12 starting targets).
+  - Latest row: AR 565 .923423 (tab rev 574); the next row inserts after it.
+  - DA tab latest row .155691 (rev 153, flop = 3x RF bit, AR 565).
   - A find-replace through the Docs update tool failed with a JSON parse error
     four times on 11-21; clarify in the notice instead of retrying.
   - A whole row can't be replaced; replace its last cell's paragraph
