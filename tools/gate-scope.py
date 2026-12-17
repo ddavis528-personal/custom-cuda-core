@@ -168,6 +168,7 @@ MAP = [
     ("tools/check-ngd.py", ["ngd"]),
     ("tools/check-cg.py", ["cg", "ngd"]),   # check-ngd imports it
     ("tools/heavy-units.json", ["cg", "ngd"]),     # both read it, through check-cg
+    ("tools/rss-run.py", ["cg", "ngd"]),     # check-cg runs every command under it
     ("tools/check-kernel.sh", ["kernel", "svh", "pca_stats"]),
     ("tools/check-sv-hosted.sh", ["svh"]),
     ("tools/check-skel.sh", ["skel", "kernel", "svh", "top", "pca_stats"]),
