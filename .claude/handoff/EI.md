@@ -68,7 +68,7 @@ History and older register notes: .claude/handoff/EI/history.md.
   answered in EI rev 12; asked TI for dec-no-range in main.cpp).
 - FA D12 (16) (DEC rev 56, FA rev 68): take->send stays 2, change nothing;
   unread fields to CP as FA-29 (1), MONITOR's two sources to TI as FA-29 (2).
-- Bookmarks: EI 19, FA 78, TI 864, DEC tab 58.
+- Bookmarks: EI 20, FA 80, TI 864, DEC tab 58.
 - TI-868: wrongPathRow in stub.h (05cd1fc71, gate-scratch/TI-main).
 - TI-869: wrongPathRefused exported outside kernel.cpp's anonymous namespace
   (1b6efda98, gate-scratch/TI-main; checked). ti3's local move drops on merge.
@@ -83,7 +83,7 @@ History and older register notes: .claude/handoff/EI/history.md.
   'register: FI and EI entries'); gate-push of it started 21:24
   (job-gate-push-20261217-212445-566.log). Standing merges now: newest SWEEP-n
   source and TI's branch only. docs/dec-impl.md now in the tree; it predates
-  D11/D12 -> EI-11 to FA (low; the spec wins).
+  D11/D12 -> EI-11; FA refreshed it (c851d04b3, FA rev 80), EI-11 closed.
 - Scratch ti4 (scratchpad/ti4, detached): ce9338167 (ti-fa24) + ei-dec-decoder
   (bafb0d80a; kernel.cpp's SYU hunk taken from TI). ti4-build.sh builds
   build/skel-ei and the pin-40b24d4 oracles (done). Results (kr6/): 73/74
