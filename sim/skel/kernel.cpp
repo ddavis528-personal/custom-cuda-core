@@ -8510,16 +8510,6 @@ static std::unique_ptr<Block> makeMiu(int inst, Kernel &k) {
   return std::make_unique<Miu>(inst, k);
 }
 
-/// EI's DEC model (sim/dec/dec_block.cpp; EI-7, TI-858). CCV_DEC_IMPL=model
-/// selects it; the stub stays the default and the reference until EI's M0.
-std::unique_ptr<Block> makeDecModel(int inst, Kernel &k);
-
-static std::unique_ptr<Block> makeDec(int inst, Kernel &k) {
-  const char *impl = std::getenv("CCV_DEC_IMPL");
-  if (impl && std::string(impl) == "model") return makeDecModel(inst, k);
-  return std::make_unique<Dec>(inst, k);
-}
-
 /// WI's RAU model (sim/rau/; WI-1, task 118): CCV_RAU_IMPL=model selects it,
 /// CCV_RAU_IMPL=stub (the default) the stub, until the model passes M0. No
 /// sim/rau/ file is in blocks.list yet, so the symbol is weak: with none
@@ -8564,7 +8554,7 @@ std::unique_ptr<Block> makeKernelBlock(int inst, Kernel &k) {
   if (inst < 0) return std::make_unique<Testbench>(inst, k);
   switch (kBlkInsts[inst].type) {
   case Blk::FET:  return std::make_unique<Fet>(inst, k);
-  case Blk::DEC:  return makeDec(inst, k);          // CCV_DEC_IMPL
+  case Blk::DEC:  return std::make_unique<Dec>(inst, k);
   case Blk::OOE:  return makeOoe(inst, k);          // ooe.cpp
   case Blk::RCU:  return makeRcu(inst, k);          // CCV_RCU_IMPL
   case Blk::LANE: return std::make_unique<Lane>(inst, k);
