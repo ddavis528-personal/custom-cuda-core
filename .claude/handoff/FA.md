@@ -39,7 +39,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 574, OA 703, TI 849, IS 235, CP 180, WA 203, SA 8, FA 62, FI 10, EI 9, OI 613, IN 74. Others as
+AR 574, OA 703, TI 850, IS 235, CP 184, WA 203, SA 8, FA 65, FI 10, EI 9, OI 613, IN 74. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 SWEEP-11, source aa073be25.
@@ -79,6 +79,10 @@ SWEEP-11, source aa073be25.
    at t+1); a fill write beats A3's other-half read (lb_half_lost, report
    over 1%); an empty chwidth.multi/ld.pred mask is 1 slot, one sibling;
    FET predecode reads TI's generated table, fet_predecode.cpp interim.
+   CP-108 (7): ccv-sim raises F-ILLEGAL for barrier IDs 16-63 and fence
+   scopes 3-7 in its -bar-epochs release (FA-28 (2) done). TI-861: FA-27
+   (SYU batch), FA-28 (3), D12 (10) (kUnclaimedEnc) taken; FA asked TI
+   (FA rev 65) to move FA-24's push up, since FI-8 (f) needs the table.
 1. FA-24 (TI): push 59caf4841 (ops.json slots/fet_kind) and a2db0e312
    (kill-ack bounds), now only on gate-scratch/TI-sfu2, so FI and EI can
    merge them. Then IN rows for the fet_unit/dec_unit sections and
