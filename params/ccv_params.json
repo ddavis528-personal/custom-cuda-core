@@ -1655,6 +1655,15 @@
       "doc": "sfu instances, one per CCV_SFU_LANES adjacent lanes (AR 550). params/blocks.json's sfu instances is this value, which tools/gen-top.py holds it to."
     },
     {
+      "name": "CCV_SFU_ISSUE_INTERVAL",
+      "value": 1,
+      "status": "arch",
+      "decided_at": "generated",
+      "source": "OI-430 (TI-874; RA-249 (b))",
+      "derive": "CCV_SFU_LANES",
+      "doc": "The fewest cycles between two SFU-class issues to one sfu instance's lanes: each SFU op takes CCV_SFU_LANES passes, a cycle apart (RA-240), so OOE issues the next no sooner than this after the last (RA-249 (b)), and RCU checks it (issueSfu). OOE's select reads it (OI-430)."
+    },
+    {
       "name": "CCV_LAT_SFU_LAST",
       "value": 12,
       "status": "tunable",
