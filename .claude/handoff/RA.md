@@ -123,6 +123,10 @@ docs/rcu-arch.md (AR's handoff to RA) holds the role. This holds RA's own.
   RA 253 re OI-407: no lane->SFU forward; wake LANE-1 exact (PRF read Ac+1);
   TI: require now, derive PEN_SFU = LANE-1-BYP with the LAT 8 row. TI-845
   accepted RA 241-246 (gate-scratch/TI-sfu). LANE tab rev 51.
+  AR 557 accepted the compare drop -> RA 254: sim-only assertion (sticky sign
+  never decides with two terms below) + injecting control, 4 edge vectors.
+  IS confirmed all 11 vectors; keeps (3) as a control. TI-848 (870ec080f)
+  did RA 253's require + doc. LANE tab rev 52.
 - Compaction window: RA 300k (Daniel), pushed 7285a10ad, session-home rerun.
 - LANE (AR 530): DA ruled RA 218 (RA 226, tab rev 219): A+7/A+12 are
   starting targets to verify per stage as the microarchitecture is defined;
@@ -143,7 +147,7 @@ docs/rcu-arch.md (AR's handoff to RA) holds the role. This holds RA's own.
 - Record Daniel's RCU sign-off when he gives it (RA rev 150 reconciliation in RA/open-work-log.md).
 
 ## Register bookmarks
-Bookmarks: OA 694 (rev; OA 684 notice summary only), RA 253 (tab rev 231), RI 160 (rev), TI 835 (rev), AR 565 (rev), DA 150 (rev), OI rev 600, Conventions 24 (rev), WA 167 (rev), CP 176 (rev), IS 233 (rev), MA 550 (rev), MI 221 (rev), DI 275 (rev), WI 117 (rev), PI 53 (rev), SW 31 (rev), IN 68 (rev; tab ddfdb72b-bbc3, node a6dde2ca-33a6). SWEEP-9 source aa073be25 merged as 234932283 (docs/lane-arch.md is later, still only on AR's branch). Older sweep log: RA/history.md.
+Bookmarks: OA 694 (rev; OA 684 notice summary only), RA 254 (tab rev 232), RI 160 (rev), TI 837 (rev), AR 567 (rev), DA 150 (rev), OI rev 600, Conventions 24 (rev), WA 167 (rev), CP 176 (rev), IS 234 (rev), MA 550 (rev), MI 221 (rev), DI 275 (rev), WI 117 (rev), PI 53 (rev), SW 31 (rev), IN 68 (rev; tab ddfdb72b-bbc3, node a6dde2ca-33a6). SWEEP-9 source aa073be25 merged as 234932283 (docs/lane-arch.md is later, still only on AR's branch). Older sweep log: RA/history.md.
 
 ## Index (tier 2/3, under .claude/handoff/RA/)
 - rulings.md: Daniel's instructions and first-pass answers; read when scope or depth of RA's work is in question.
