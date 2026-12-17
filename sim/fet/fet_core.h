@@ -141,6 +141,13 @@ public:
   /// per-lane checks, and the tests).
   uint64_t lanePc(unsigned slot, unsigned lane) const { return slot_[slot].pc[lane]; }
   uint32_t liveMask(unsigned slot) const { return slot_[slot].live; }
+  /// U holds an instruction for this channel slot, which leaves next
+  /// cycle: the wrapper counts it against the link's credits (In::link_free).
+  bool sendPending(unsigned chan) const {
+    for (const InstrOut &i : slot_[chan / cfg_.per_warp].u)
+      if (i.chan == chan) return true;
+    return false;
+  }
 
 private:
   const Cfg cfg_;
