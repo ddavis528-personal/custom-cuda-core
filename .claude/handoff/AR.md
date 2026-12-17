@@ -42,6 +42,16 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - No dated tasks. Never work around a permission refusal. User email private.
 
 ## Runs in flight
+- RA-260 (RA rev 238, LANE tab rev 55): LAT_LANE 7 kept by moving the lane
+  front end (byp, swizzle, unpack, Booth recode ~14 NGD) into payload cycle
+  A+2, before capture. Daniel (relayed by MA in OI-428, confirmed to RA):
+  LAT stays 7, LAT 8 row waits on vetting; cm128 hang at LANE 8 fixed
+  regardless. OI-428: LAT 8 costs S1 +0.836%, cm32 +2.06%. AR 572 (.931774,
+  rev 581; RA, TI notified): OK in principle as a second-kind no_flop end
+  (lane_rcu_res@rcu twin, AR rev 326); 14 > 12 so the budget is Daniel's,
+  from synthesis; copy 7 route src:1 > lane_06:1 > dst:0 breaks the
+  no-repeater condition, RA/TI must close; check-ngd for A+2/E1-E3, dp2 Pb
+  shift 26 (decode shift in A+2) before RA-230 is withdrawn. Watch RA.
 - IS-31 (IS rev 246, CP-112 (a)): Format K min.s/max.s imm4 signedness
   (O-101). AR 571 (.930490, rev 580, IS notified): AR favours option 1,
   uimm4 0..15 + signed compare (F-223 as is). Daniel took option 1 in IS's
