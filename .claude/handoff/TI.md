@@ -32,7 +32,8 @@ Backups: gate-scratch/TI-main; gate-scratch/TI stays at c0cbe0967.
   59caf4841 ops slots/fet_kind (tested: atom fet_slots_multi 22,
   slots-one caught), 870ec080f RA-253 require, a2db0e312 kill-ack bounds,
   e27cb85fe SFU block (TI-850), d1c3938fc RI-109 (1)-(3), 5d814d4ec lane
-  stub any footprint + rowshare (TI-851). RI's RCU model aborts on this
+  stub any footprint + rowshare (TI-851), cd8022240 ratpos + MIU store
+  position (TI-852). RI's RCU model aborts on this
   branch until RI's half (sfu channels + sec_valid secmask, (e)); RI
   merges it and gives back gate-scratch/RI-sfu; TI merges and gates both.
   Test with CCV_RCU_IMPL=stub meanwhile. wait kernel fails on the stub
@@ -44,9 +45,11 @@ Backups: gate-scratch/TI-main; gate-scratch/TI stays at c0cbe0967.
 ## Next, in order (session task list mirrors this)
 1. Land: the main gate; then merge ti-ops + RI's gate-scratch/RI-sfu, gate.
    If RI is slow, the non-SFU commits (59caf, 870ec, a2db0) can gate alone.
-2. rowshare: OI's placement (TI-851) -> coverage bin + RA's control
-   (FULL_ROW 1 with packing must fail, gpr_mismatch) + chw-row-as-read
-   control; check-kernel line for rowshare.
+2. rowshare (TI-852): waits on OI's ratPosOf line in ooe_block.cpp and
+   its 176783b90 (row_shared). Then kernel.cfg OOE_CONFIG=place=4,
+   cand_home=0; check-kernel: rowshare row_shared>0, controls
+   CCV_RCU_FULL_ROW=1 (gpr_mismatch), chw-row-as-read (miu store data),
+   ratpos-ignored (FINAL). All verified locally in ti-rs.
 3. SYU stub/schema (SA-10/4/5, OI-402, bar_kind 6 arm/7 init, ops rows,
    AR-537 twake lead; ooe_syu_bar links require vs SA-7(c) unsettled).
 4. Code image: pin compiler e6a9217 (CP-103; carries bc3e555, O-98),
