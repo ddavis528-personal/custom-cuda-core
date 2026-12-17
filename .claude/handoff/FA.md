@@ -6,7 +6,7 @@ session_01QPk2jxMKvAaEL9GZtTCYRW, in the roster. Branch
 name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
-- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 127) and
+- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 128) and
   the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 59) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D12 then D11 then D10, win over older text in their tabs.** Pinned copies:
@@ -39,7 +39,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 574, OA 703, TI 869, IS 240, CP 187, WA 203, SA 8, FA 82, FI 26, EI 21, OI 613, IN 74. Others as
+AR 574, OA 703, TI 869, IS 240, CP 187, WA 203, SA 8, FA 83, FI 29, EI 21, OI 613, IN 74. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -139,6 +139,14 @@ source a1c70b703 (merged 83e12b252).
    hosts or a gated port-level test with a negative control; the five
    cycle-exact bins count on the bench; epoch_change's kernel count is
    rechecked once FI runs at CCV_FET_HOLD=0.
+   FI-16 (FA rev 83, FET F15 (21)): slice 2 built, 54/74 kernels in
+   FI's scratch run. (a) a diverged/timed wait parking the last live
+   lanes is idle: FA-30 to OA/TI/OI proposes all_waiting=1+final_exit=1
+   on a wait = parked idle (all_waiting alone means converged hold in
+   OOE); FI keeps it unmarked meanwhile. (b) stale P waits a cycle; (c)
+   held-ahead = flag + 2-bit count, in checkpoints; (d) released clears
+   every live checkpoint; (e) a stream issues once before the min-PC
+   trigger can end it.
 1. FA-24 (TI): landed in 849abef67 (TI-876, on ccr-183cc441-doowtf,
    34/34); FI and EI merge it. ti-fa24 (ce9338167: FET/DEC model hooks,
    wrong-path F15 (17)/(18) and D12 (18), serial 4 bits, operand_ranges,
