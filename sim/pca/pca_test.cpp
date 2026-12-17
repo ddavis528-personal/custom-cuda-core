@@ -1989,7 +1989,12 @@ int main(int argc, char **argv) {
                           // A ce on rows 1 and 3, each read with the next
                           // row right behind it: the ECC event's row is its
                           // own (CCV_MUT_ENG_ECC_ROW).
-                          {"rr_ce_r1", 1, 300, 0, false, 1}, {"rr_ce_r3", 3, 700, 0, false, 1}};
+                          {"rr_ce_r1", 1, 300, 0, false, 1}, {"rr_ce_r3", 3, 700, 0, false, 1},
+                          // Flips pca_eng's own injection can make (ERR_CTRL's
+                          // INJECT: data bit 0 of one slice, and bit 1 with
+                          // two), for test/pca/run-rtl.sh's --rtl-inj runs: a
+                          // ce in slice 3, a ue in slice 4.
+                          {"rr_rinj_ce", 5, 384, 0, false, 1}, {"rr_rinj_ue", 6, 512, 513, true, 1}};
       for (const Inj &j : injs) {
         if (!rst) break;
         open(j.name);

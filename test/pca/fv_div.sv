@@ -132,7 +132,9 @@ module fv_div #(
     .kill_ack_cp03h       (),
     .kill_ack_epoch_cp03h (),
     .fv_cp00h     (fv),
-    .qsc_cp03h    ()
+    .qsc_cp03h    (),
+    .igo_cp01h    ('0),      // no injection: the landing does not read it
+    .ito_cp01h    (1'b0)
   );
   // The landing's outputs, inside pca_eng since the merge: the RFs' write
   // pins and div_in, as the RFs and the done pick read them.

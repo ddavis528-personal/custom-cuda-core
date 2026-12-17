@@ -63,6 +63,15 @@
 #     (--cr-lag 6). Mutants CCV_MUT_ENG_QSC_STUCK (ungated),
 #     CCV_MUT_ENG_KILL_NO_EPOCH (gated) and CCV_MUT_ENG_QSC_NO_CREDIT
 #     (gated, credits late) must each fail on some trace.
+#     The error injection (ccv_common_err's INJECT, ERR_CTRL [16]): the
+#     model's rr_rinj_ce and rr_rinj_ue traces under --rtl-inj, their flips
+#     (one slice's data bit 0, and bit 1 with two) made by pca_eng's own
+#     pending set from inj_go two cycles ahead of the write, not put into
+#     the macro's array: the write's data carry them, its check bits are
+#     the clean word's, and the read's ce and ue follow. Mutants
+#     CCV_MUT_ENG_INJ_HOLD (the pending bit never cleared: the instance's
+#     next write flipped too) and CCV_MUT_ENG_INJ_ONE (inj_two ignored)
+#     must each fail on one of them.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 B=build/pca-rtl; mkdir -p "$B"
@@ -193,5 +202,35 @@ for mo in "CCV_MUT_ENG_QSC_STUCK||$u: t [0-9]+: not quiesced" \
   fi
   if [ -n "$caught" ]; then say "$u mutant $m${o:+, $o}" "caught ($caught)"
   else say "$u mutant $m${o:+, $o}" "NOT CAUGHT"; fail=1; fi
+done
+# The error injection through pca_eng (--rtl-inj): both traces pass, each
+# with its injection checked; then its mutants, each caught on one.
+n=0 bad=0 ni=0
+for f in "$R"/rr_rinj_*.trace; do
+  [ -e "$f" ] || continue
+  n=$((n + 1)); l="$B/$u.rtlinj.$(basename "$f" .trace).log"
+  if "$B/$u/tb" --rtl-inj --trace "$f" >"$l" 2>&1 && ok "$l"; then
+    ni=$((ni + $(cnt "rtl inj" "$l")))
+  else
+    bad=$((bad + 1)); say "$u trace $(basename "$f"), --rtl-inj" "FAIL ($l)"; fail=1
+  fi
+done
+if [ "$n" -ge 2 ] && [ "$bad" = 0 ] && [ "$ni" -ge 2 ]; then
+  say "$u traces, --rtl-inj" "PASS ($n traces; $ni injections)"
+else
+  say "$u traces, --rtl-inj" "FAIL ($bad of $n failed; $ni injections)"; fail=1
+fi
+for m in CCV_MUT_ENG_INJ_HOLD CCV_MUT_ENG_INJ_ONE; do
+  caught=""
+  if test/pca/cg-build.sh $u "$B/$u.$m" "$m" >"$B/$u.$m.build.log" 2>&1; then
+    for f in "$R"/rr_rinj_*.trace; do
+      l="$B/$u.$m.$(basename "$f" .trace).log"
+      if ! "$B/$u.$m/tb" --rtl-inj --trace "$f" >"$l" 2>&1 && head -1 "$l" | grep -qE "^$u: cycle [0-9]+ \(t [0-9]+\): "; then
+        caught=$(basename "$f" .trace); break
+      fi
+    done
+  fi
+  if [ -n "$caught" ]; then say "$u mutant $m, --rtl-inj" "caught ($caught)"
+  else say "$u mutant $m, --rtl-inj" "NOT CAUGHT"; fail=1; fi
 done
 exit $fail
