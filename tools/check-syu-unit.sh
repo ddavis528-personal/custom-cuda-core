@@ -15,7 +15,7 @@
 #                                       passes, each broken one must fail
 set -uo pipefail
 cd "$(dirname "$0")/.."
-MIN_TESTS=28
+MIN_TESTS=29
 MIN_CONTROLS=22
 say() { printf '  %-52s %s\n' "$1" "$2"; }
 
