@@ -39,7 +39,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 574, OA 703, TI 854, IS 240, CP 187, WA 203, SA 8, FA 79, FI 21, EI 11, OI 613, IN 74. Others as
+AR 574, OA 703, TI 856, IS 240, CP 187, WA 203, SA 8, FA 79, FI 21, EI 13, OI 613, IN 74. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 SWEEP-11, source aa073be25.
@@ -118,6 +118,10 @@ SWEEP-11, source aa073be25.
    mispredict, the conversion none. TI restores it with a control that
    converts a correct-path word (must fail); wp-past-fault stays; FI's
    default is CCV_FET_HOLD=0 once ti-fa24 lands, rows a comparison mode.
+   TI-866/867: done (443295831 restores the conversion; EI's
+   wrongPathRefused hook in stub.h, fb9ef7c34, shared by stub and DEC
+   adapter), riding ti-fa24's push. No dedicated correct-path control:
+   retire's check (wrong-path-retire) and CRU's cause check cover it.
 1. FA-24 (TI): push 59caf4841 (ops.json slots/fet_kind) and a2db0e312
    (kill-ack bounds), now only on gate-scratch/TI-sfu2, so FI and EI can
    merge them. Then IN rows for the fet_unit/dec_unit sections and
