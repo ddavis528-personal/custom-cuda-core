@@ -43,8 +43,8 @@ FET tab's F14 wins over older text). Pinned spec: `docs/design-snapshots/fet-spe
 - Scratch run (worktree `/home/user/fi-try`, detached, never pushed):
   fi-slice1 plus TI's 376a36f14 applied uncommitted plus sim/fet/*.cpp in
   blocks.list. C++ host, all 74 oracles, hold mode on: 51 pass under
-  CCV_FET_IMPL=model (no violation, order ok, 0 check failures). 15 stop
-  on "divergence is slice 2", 1 (wait) on "timed waits are slice 2", 7
+  CCV_FET_IMPL=model (no violation, order ok, 0 check failures). 14 stop
+  on "divergence is slice 2", 1 (wait) on "timed waits are slice 2", 8
   fault kernels (addrhigh, addrneg, predkill, roconst, rolaunch, rolimit,
   rokill, rokilllane) on "fetches past its last record" (FI-9 (2)). Model
   cycles run 0-13% over the stub's. Results: `/home/user/fi-try/build/try/`,
@@ -96,5 +96,5 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 
 ## Register bookmarks
 
-FI 12, FA 62, IN 74, FET spec tab 118, TI 849, EI 1, SA 8. Other tabs not
+FI 14, FA 62, IN 74, FET spec tab 118, TI 849, EI 1, SA 8. Other tabs not
 yet read since a bookmark.
