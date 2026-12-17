@@ -63,6 +63,16 @@ only shrinks. Every depth counts fanout past 4 as a tree of inverters
 (RA-33; enforced, DA, 2026-11-04); the paths that put over 25 are capped
 in that file's `fanout`, each cap only falling.
 
+Unit size (Daniel, 2026-12-16; `docs/rtl-coding-style.md`, Unit size): a
+unit's netlist, flattened in Yosys's generic cells, holds at most 300,000
+cells, and check-cg and check-ngd warn past 240,000. A unit over the cap is
+not measured and fails the gate: no waiver, split it. Daniel set
+it after miu_rec at 80 records (1.23M cells) took 7.7 GB to verilate, so
+that a module's size is its owners' to fix before it is the gate's. The
+units over it when it was made (miu_rec_80) stand on `rtl/size-ratchet.json`
+at their cells then, measured as before while they grow no larger; the list
+only shrinks (Daniel, 2026-12-17, so the cap could land before MI's split).
+
 Stage tags (DA, 2026-10-23; CCV-L29 in `docs/rtl-coding-style.md`): every
 net of a block's sequential module carries one, since CCV-L21 and CCV-L23
 skip a net without. The untagged nets that stood then sit on
