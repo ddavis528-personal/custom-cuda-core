@@ -168,6 +168,45 @@ s = s.replace(a, """  logic c1rc_en_ca02h;   // a copy differs from its source
     end
   end
 """)
+# step 131 (NGD-7): a register that drives an output and reaches a flop
+# deeper than 25 less the output's budget gets a copy for the output, each
+# (* keep *): clive (live_dv), fsel, cslot (ccta).
+def rp(a, b):
+    global s
+    assert s.count(a) == 1, a
+    s = s.replace(a, b)
+rp("  logic [NW-1:0] live_dv_ca02h ;\n",
+   "  (* keep *) logic [NW-1:0] live_dv_ca02h ;\n  (* keep *) logic [NW-1:0] clive_q_ca02h;   // clive's copy (NGD-7)\n")
+rp("        live_dv_ca02h[c] <= live_ca02h[c];\n",
+   "        live_dv_ca02h[c] <= live_ca02h[c];\n        clive_q_ca02h[c] <= live_ca02h[c];\n")
+rp("  assign clive_ca02h = live_dv_ca02h;", "  assign clive_ca02h = clive_q_ca02h;")
+rp("  logic [NG-1:0]  fsel_q_ca02h;\n",
+   "  (* keep *) logic [NG-1:0]  fsel_q_ca02h;\n  (* keep *) logic [NG-1:0]  fselo_q_ca02h;   // fsel's copy (NGD-7)\n")
+rp("""    if (rst_r02h) fsel_q_ca02h <= '0;
+    else if (fl_en_ca02h) fsel_q_ca02h <= fseln_ca02h;
+""", """    if (rst_r02h) begin fsel_q_ca02h <= '0; fselo_q_ca02h <= '0; end
+    else if (fl_en_ca02h) begin fsel_q_ca02h <= fseln_ca02h; fselo_q_ca02h <= fseln_ca02h; end
+""")
+rp("  assign fsel_ca02h  = fsel_v_ca02h;", "  assign fsel_ca02h  = fselo_q_ca02h;")
+rp("  logic [WSL-1:0]  ccta_q_ca02h [NW];",
+   "  (* keep *) logic [WSL-1:0]  ccta_q_ca02h [NW];\n  (* keep *) logic [WSL-1:0]  ccto_q_ca02h [NW];   // cslot's copy (NGD-7)\n ")
+rp("""        ccta_q_ca02h[c] <= ({WSL{adm_m_ca01h[c]}} & adm_s_ca01h) | ({WSL{!(adm_m_ca01h[c])}} & ccta_q_ca02h[c]);
+""", """        ccta_q_ca02h[c] <= ({WSL{adm_m_ca01h[c]}} & adm_s_ca01h) | ({WSL{!(adm_m_ca01h[c])}} & ccta_q_ca02h[c]);
+        ccto_q_ca02h[c] <= ({WSL{adm_m_ca01h[c]}} & adm_s_ca01h) | ({WSL{!(adm_m_ca01h[c])}} & ccto_q_ca02h[c]);
+""")
+rp("      cslot_ca02h[c * WSL +: WSL] = ccta_q_ca02h[c];", "      cslot_ca02h[c * WSL +: WSL] = ccto_q_ca02h[c];")
+rp("\n`undef RAU_CTX_IN_CHK\nendmodule\n", """
+`ifdef RAU_CTX_CHK
+  // each output's copy holds its register's value (NGD-7)
+  for (genvar c = 0; c < NW; c++) begin : g_cpy
+    `CCV_ASSERT(cslot_copy, rst_r02h || ccto_q_ca02h[c] == ccta_q_ca02h[c])
+  end
+  `CCV_ASSERT(clive_copy, rst_r02h || clive_q_ca02h == live_dv_ca02h)
+  `CCV_ASSERT(fsel_copy, rst_r02h || fselo_q_ca02h == fsel_q_ca02h)
+`endif
+`undef RAU_CTX_IN_CHK
+endmodule
+""")
 open(p, "w").write(s)
 PY
 rm -rf "$t"

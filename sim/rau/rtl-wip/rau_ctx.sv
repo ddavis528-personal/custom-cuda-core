@@ -380,7 +380,9 @@ module rau_ctx #(
   (* fsm_encoding = "none" *) logic [2:0] cst_q_ca02h [NW];   // 3 bits a row: no FSM recode (re:WI-65 G6)
   logic [WT1-1:0]  ct1_q_ca02h  [NW];
   logic [WPL-1:0]  cpl_q_ca02h  [NW];
-  logic [WSL-1:0]  ccta_q_ca02h [NW];      // written at admc (X2)
+  (* keep *) logic [WSL-1:0]  ccta_q_ca02h [NW];
+  (* keep *) logic [WSL-1:0]  ccto_q_ca02h [NW];   // cslot's copy (NGD-7)
+       // written at admc (X2)
   logic [4:0]      cwic_q_ca02h [NW];      // written at admc (X2)
   logic [1:0]      cxa_q_ca02h  [NW];      // the exit age a cycle on (see apply)
   logic [NW-1:0]   crm_q_ca02h, crs_q_ca02h, crst_q_ca02h, cprv_q_ca02h, cow_q_ca02h;
@@ -1051,7 +1053,8 @@ module rau_ctx #(
   logic [NW-1:0] isf_dv_ca02h ;
   logic [NW-1:0] isq_dv_ca02h ;
   logic [NW-1:0] isa_dv_ca02h ;
-  logic [NW-1:0] live_dv_ca02h ;
+  (* keep *) logic [NW-1:0] live_dv_ca02h ;
+  (* keep *) logic [NW-1:0] clive_q_ca02h;   // clive's copy (NGD-7)
   logic  wanted_dv_ca02h ;
   logic [NS-1:0] sfc_dv_ca02h ;
   logic  dir0_dv_ca02h ;
@@ -1076,6 +1079,7 @@ module rau_ctx #(
         isq_dv_ca02h[c] <= isq_ca02h[c];
         isa_dv_ca02h[c] <= isa_ca02h[c];
         live_dv_ca02h[c] <= live_ca02h[c];
+        clive_q_ca02h[c] <= live_ca02h[c];
         epb_dv_ca02h[c] <= epb_ca02h[c];
         eob_dv_ca02h[c] <= eob_ca02h[c];
       end
@@ -2342,6 +2346,7 @@ module rau_ctx #(
       am_q_ca02h <= adm_m_ca01h;
       for (int c = 0; c < NW; c++) begin
         ccta_q_ca02h[c] <= ({WSL{adm_m_ca01h[c]}} & adm_s_ca01h) | ({WSL{!(adm_m_ca01h[c])}} & ccta_q_ca02h[c]);
+        ccto_q_ca02h[c] <= ({WSL{adm_m_ca01h[c]}} & adm_s_ca01h) | ({WSL{!(adm_m_ca01h[c])}} & ccto_q_ca02h[c]);
         cwic_q_ca02h[c] <= ({5{adm_m_ca01h[c]}} & wk_ca01h[c]) | ({5{!(adm_m_ca01h[c])}} & cwic_q_ca02h[c]);
         cgr_q_ca02h[c]  <= ({WGE{adm_m_ca01h[c]}} & adm_g_ca01h) | ({WGE{!(adm_m_ca01h[c])}} & cgr_q_ca02h[c]);
       end
@@ -2640,7 +2645,8 @@ module rau_ctx #(
   // launched warp's grid, held to the next launch
   logic [WW-1:0]  flw_q_ca02h;
   logic [WT1-1:0] flt_q_ca02h;
-  logic [NG-1:0]  fsel_q_ca02h;
+  (* keep *) logic [NG-1:0]  fsel_q_ca02h;
+  (* keep *) logic [NG-1:0]  fselo_q_ca02h;   // fsel's copy (NGD-7)
   logic [NG-1:0]  fseln_ca02h; logic [WSL-1:0] fctn_ca02h; logic [4:0] fwin_ca02h;
   always_comb begin
     fseln_ca02h = '0; fctn_ca02h = '0; fwin_ca02h = '0;
@@ -2659,8 +2665,8 @@ module rau_ctx #(
     if (fl_en_ca02h) begin flw_q_ca02h <= eaow_s_ca02h; flt_q_ca02h <= eaot_s_ca02h; fct_q_ca02h <= fctn_ca02h; fwi_q_ca02h <= fwin_ca02h; end
   end
   always_ff @(posedge rau_core_clk) begin
-    if (rst_r02h) fsel_q_ca02h <= '0;
-    else if (fl_en_ca02h) fsel_q_ca02h <= fseln_ca02h;
+    if (rst_r02h) begin fsel_q_ca02h <= '0; fselo_q_ca02h <= '0; end
+    else if (fl_en_ca02h) begin fsel_q_ca02h <= fseln_ca02h; fselo_q_ca02h <= fseln_ca02h; end
   end
   // syu_alloc's slot: an admission's is rau_admit's held payload
   logic [WSL-1:0] psys_ca02h;
@@ -2848,7 +2854,7 @@ module rau_ctx #(
   always_comb
     for (int s = 0; s < NS; s++) crd_v_ca02h[s] = srt_v_dv_ca02h[s] & !ssf_v_dv_ca02h[s] & (sag_v_dv_ca02h[s] == 2'(DRR));
   assign cfree_ca02h = isf_dv_ca02h;
-  assign clive_ca02h = live_dv_ca02h;
+  assign clive_ca02h = clive_q_ca02h;
   assign sfv_ca02h   = esyv_q_ca02h & (esyo_q_ca02h == 2'd0);
   assign sfs_ca02h   = esys_q_ca02h;
   assign rf_ca02h    = (eaov_s_ca02h & (eaop_s_ca02h == 2'd0)) | (|hke_ca02h);   // D:now
@@ -2883,11 +2889,11 @@ module rau_ctx #(
   assign apend_ca02h = apq_q_ca02h;
   assign sret_ca02h  = srt_v_dv_ca02h;
   assign crd_ca02h   = crd_v_ca02h;
-  assign fsel_ca02h  = fsel_v_ca02h;
+  assign fsel_ca02h  = fselo_q_ca02h;
   assign fw_ca02h    = fwo_q_ca02h;
   always_comb begin
     for (int c = 0; c < NW; c++) begin
-      cslot_ca02h[c * WSL +: WSL] = ccta_q_ca02h[c];
+      cslot_ca02h[c * WSL +: WSL] = ccto_q_ca02h[c];
       cwic_ca02h[c * 5 +: 5]      = cwic_q_ca02h[c];
     end
     for (int i = 0; i < NS; i++) sgrid_ca02h[i * WGE +: WGE] = sgr_q_ca02h[i];
@@ -3040,6 +3046,14 @@ module rau_ctx #(
     .adm_v_ca01h(adm_v_ca01h), .adm_m_ca01h(adm_m_ca01h), .cfree_ca02h(cfree_ca02h),
     .kv_ca01h(kv_ca01h), .kwait_ca01h(kwait_ca01h), .kend_ca01h(kend_ca01h), .dead_ca01h(dead_ca01h),
     .kmask_c_ca01h(kmask_c_ca01h));
+`endif
+`ifdef RAU_CTX_CHK
+  // each output's copy holds its register's value (NGD-7)
+  for (genvar c = 0; c < NW; c++) begin : g_cpy
+    `CCV_ASSERT(cslot_copy, rst_r02h || ccto_q_ca02h[c] == ccta_q_ca02h[c])
+  end
+  `CCV_ASSERT(clive_copy, rst_r02h || clive_q_ca02h == live_dv_ca02h)
+  `CCV_ASSERT(fsel_copy, rst_r02h || fselo_q_ca02h == fsel_q_ca02h)
 `endif
 `undef RAU_CTX_IN_CHK
 endmodule
