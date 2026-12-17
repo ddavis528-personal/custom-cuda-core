@@ -18,15 +18,14 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   SWEEP-n source before pushing.
 
 ## Runs in flight
-- ti-fa24 (/home/user/ti-fa24) gate-push rerun on 374152cbd:
-  job-gate-push-20261217-214035-12934.log. The first run failed only
-  because miu_rec_80's check-ngd ABC was OOM-killed (TI-882 to IN). Last
-  push was 849abef67. On PASS: ring FI (CCV_FET_HOLD), EI and RI; then
-  merge gate-scratch/TI-wait 6405250af (SWEEP-12 + kinds 4/5 fix) with
-  the main checkout's 556f041d9 (CRU twake) and 6dd69656b (FAIR_N doc)
-  and gate; then ti-ops (SFU batch, gate-scratch/TI-sfu2; ring OI,
-  OI-431); then ti-rs (ti-pca, gate-scratch/TI-pca; PI-32); then pin to
-  7596190+ (SA, CP-115).
+- ti-fa24 (/home/user/ti-fa24) gate-push on b214352fb+: ti-fa24 + SWEEP-12
+  source (via 6405250af, the kinds 4/5 fix, EI-12) + ti-sw4 (556f041d9 CRU
+  twake, 6dd69656b FAIR_N doc). The run on 374152cbd lacked SWEEP-12's MIU
+  split, so miu_rec_80's ngd OOMed (IN re:TI-882). On PASS: ring FI
+  (CCV_FET_HOLD), EI (EI-12, merge), SI (CRU twake: CCV_SYU_CRU=1), RI;
+  then ti-ops (SFU batch, gate-scratch/TI-sfu2; ring OI, OI-431); then
+  ti-rs (ti-pca, gate-scratch/TI-pca; PI-32); then pin to 7596190+ (SA,
+  CP-115). Remove the wt-wait scratch worktree.
 - FET merges (TI-881, FA F15 (19)/(20)): per-lane record cursor, uop tid
   PC+mask, per-lane order_ok, fet_group_dependent bin; after the above.
 - Register: TI tab's last row is TI-882 at rev 870.
