@@ -1941,6 +1941,49 @@
       "doc": "The most cycles from kill_valid landing at FET to FET's kill_ack (FA-23 (1), replacing FA-19's 2 x CCV_LAT_HOP + 2): FET keeps a killed slot's checkpoints until OOE's epoch_only notice (the Checkpoints contract, OA 436, AR 384), clears them at the notice and acks a cycle on, so OOE's notice bound plus the redirect's crossing plus 1. OOE and FET land the broadcast in the same cycle. FET's term in CCV_RAU_KILL_LIMIT."
     },
     {
+      "name": "CCV_FET_ICACHE_SETS",
+      "value": 32,
+      "status": "provisional",
+      "source": "FA re:TI-854 (b) (FET F15 (12)), TI-857",
+      "decided_at": "FET and DEC architecture session",
+      "require": "2 ** clog2(CCV_FET_ICACHE_SETS) == CCV_FET_ICACHE_SETS",
+      "doc": "I-cache sets, a power of two (FET F15 (12)): with CCV_FET_ICACHE_WAYS 4 and CCV_P_LINE_BYTES 128, 16 KiB, a derived size and no param of its own. Named as CCV_DCU_SETS is. A line is filled by ccv_mlc_fet_ifill_rsp, whose line_data is 8 * CCV_P_LINE_BYTES bits by its width rule, so the line and the fill are one figure."
+    },
+    {
+      "name": "CCV_FET_ICACHE_WAYS",
+      "value": 4,
+      "status": "provisional",
+      "source": "FA re:TI-854 (b) (FET F15 (12)), TI-857",
+      "decided_at": "FET and DEC architecture session",
+      "doc": "I-cache ways (FET F15 (12)), named as CCV_DCU_WAYS is."
+    },
+    {
+      "name": "CCV_FET_ITLB_ENTRIES",
+      "value": 8,
+      "status": "provisional",
+      "source": "FA re:TI-854 (b) (FET F15 (12)), TI-857",
+      "decided_at": "FET and DEC architecture session",
+      "require": "(CCV_FET_ITLB_ENTRIES >= 4) * (CCV_FET_ITLB_ENTRIES <= 8) == 1",
+      "doc": "FET's ITLB entries (FET F15 (12)). An entry is refilled over ccv_fet_mlc and stored as FET keeps it; CCV_L_W_ITLB_ENTRY, the refill's width, is MA's and stays 64."
+    },
+    {
+      "name": "CCV_FET_CHUNK_BYTES",
+      "value": 16,
+      "status": "provisional",
+      "source": "FA re:TI-854 (b) (FET F15 (12)), TI-857",
+      "decided_at": "FET and DEC architecture session",
+      "doc": "Bytes FET moves from the I-cache into its byte queue at once (FET F15 (12))."
+    },
+    {
+      "name": "CCV_FET_BYTEQ_BYTES",
+      "value": 48,
+      "status": "provisional",
+      "source": "FA re:TI-854 (b) (FET F15 (12)), TI-857",
+      "decided_at": "FET and DEC architecture session",
+      "require": "((CCV_FET_BYTEQ_BYTES // CCV_FET_CHUNK_BYTES) * CCV_FET_CHUNK_BYTES == CCV_FET_BYTEQ_BYTES) * (CCV_FET_BYTEQ_BYTES >= 3 * CCV_FET_CHUNK_BYTES) == 1",
+      "doc": "FET's byte queue, the bytes between the I-cache and the length decoder (FET F15 (12)): whole chunks, at least three."
+    },
+    {
       "name": "CCV_SYU_KILL_ACK_BOUND",
       "value": 8,
       "status": "provisional",
