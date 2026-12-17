@@ -174,7 +174,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   while a warp's report is queued (OA picks form, OI asserts); AR 470 require
   on send times; SYU applies received report before op 0 (SA picks form,
   asserts). Watch OA's answer to SA-19 (a); if (1) can't hold, AR rules
-  stage vs epoch.
+  stage vs epoch. SA rev 20 agreed: one ordered bar+alloc stream, report
+  first at a tie, assertion + late-report control (SYU tab rev 75). SA side
+  CLOSED; only OA's (1) form outstanding.
 - DANIEL 12-17: "Let's wait until we have some data to decide on SFU
   sharing" -> AR 562 (.921015): k=4 planning only; LANE area target waits
   for the sfu4/sfu8 pricing at k=1/2/4; bring both to Daniel together.
