@@ -62,8 +62,9 @@ History and older register notes: .claude/handoff/EI/history.md.
 - TI-861: TI writes operand_ranges and emits kUnclaimedEnc; no commit named.
   Waiting on TI: EI-10 (1) roles/dec_opnd.h, (2) the --break names
   (dec-no-sext, dec-swap-src, weak-borrow), the table's commit.
-- Waiting on FA: a ruling on the redirect cost (D10 take->send 2).
-- Bookmarks: EI 11, FA 67, TI 850, DEC tab 55.
+- FA D12 (16) (DEC rev 56, FA rev 68): take->send stays 2, change nothing;
+  unread fields to CP as FA-29 (1), MONITOR's two sources to TI as FA-29 (2).
+- Bookmarks: EI 11, FA 68, TI 850, DEC tab 56.
 
 ## Open work, most urgent first
 1. Gate result -> merge ei-dec-model -> gate-push (CCV_PUSH_BRANCHES=ccr-f0003c42-ae1cos).
