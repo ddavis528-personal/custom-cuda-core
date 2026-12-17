@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 668, IS 217, CP 169, OI 576, RA 214, RI 143, MA 588, FA 2, SA 2,
-DA 145, MI 235, WA 180, DI 301, TI 799, AR 524, SW 31, IN 55. MA 556
+Conventions 24, OA 668, IS 217, CP 169, OI 576, RA 214, RI 143, MA 589, FA 2, SA 2,
+DA 145, MI 236, WA 180, DI 301, TI 799, AR 524, SW 31, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -89,6 +89,11 @@ None beyond the push of this commit.
    + early and never-done controls; 4 flops @8: one 28-flop gate first,
    else an offset per MA-584, never over 125; port budgets: MI measures,
    MA signs. Waits: MI.
+   MI-212 (329a2ce3f, gate-scratch/MI-ma54): MA 589 (rung): signed
+   arrival 11.0 on 12 miu_mq inputs (13.2 inside, 24.2 total; senders'
+   outs held to 11.0); miu_late's record port free removed in the same
+   change; miu_snd live-at-free assert + keep-port-free control (must
+   fail on mq_free_held). MA-54 closes on MI's push. Waits: MI.
 0. PF-64 MWAIT monitor (AR-515, DA rev 145): MA 551-552 placed it in DCU
    (dcu_mon, 32 x (set, way, trig), compared at each bank write and the
    probe port, ~9 NGD own cycle, +0 store latency; disarm on id loss).
