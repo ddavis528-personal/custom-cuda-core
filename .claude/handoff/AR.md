@@ -305,7 +305,7 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   rev 584; IN notified): Daniel asks IN for clear disk recommendations.
   IN-99 (IN rev 85): rerun with CCV_DISK_NEED_GB=18 (seeded scoped runs
   peak 15.1 GB); leave ccache; IN lowers defaults to 16+2 and counts the
-  seed before the fetch. Rerun started 12-17.
+  seed before the fetch. DONE: SCOPED PASS, pushed c765eea26 (peak 0.2 GB).
 0. **LANE to RA, SYU to SA (Daniel 12-17, DA row .153545).** AR wrote
    docs/lane-arch.md (to RA, AR 530 .853402, notified) and docs/syu-arch.md
    with seed .claude/handoff/SA.md, roster SA (session null), SA register
