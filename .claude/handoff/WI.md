@@ -16,8 +16,8 @@ approved). Wake only on notices or Daniel.
 - Merge only a SWEEP-n source commit, or a peer's pushed branch that bears
   on WI's work, with a merge commit. Newest: SWEEP aa073be25; TI's
   25383a7e1 (ccr-183cc441-doowtf, TI-818's 6-bit CSR word).
-- Register: WI tab rev 142; last minted WI row WI-82 (next WI-83).
-  Bookmarks: WA 193, RAU tab 189, TI 823, PI 65 (rest as in Next item 4).
+- Register: WI tab rev 146; last minted WI row WI-85 (next WI-86).
+  Bookmarks: WA 207, RAU tab 189, TI 827, PI 65, IN 63 (rest as in Next item 4).
 - A container restart kills a running gate: gate-wait exit 4, then rerun
   gate-push with CCV_RESUME=1. The gate's abc run can leave cecmiter.aig in
   the tree: delete it after the gate.
@@ -29,10 +29,24 @@ approved). Wake only on notices or Daniel.
 - WI/history.md: Earlier, Older, Register state (grep only).
 
 ## Next, in order (newest first)
-- TI-834 answered by WI-82 (WI tab rev 142, TI notified; bookmark TI 827):
-  rau_admit commit 3dbc469ba in $S/dc (on d401d8675, NOT pushed): the order's
-  insert (inso) drops the kill term; kv 13.7 -> 11.9. Push it (gate-push from
-  dc, or merged into wk), then add "pushed" to WI-82. Next WI row: WI-83.
+- STATE (scratch worktrees under $S = the session scratchpad): pushed
+  435f0aed4 (TI-834 kv margin; WI-82 updated). w2 holds steps 126-127,
+  IN-29 (rau_admit dead 16.3 -> 12.1, its flow ratchet entry removed) and
+  the stall.syu_alloc_credit model stat (WA re:SA-20 (d), WI-85), gated
+  from w2 next. Scoped gates take 3-4 h; the first on 435f0aed4 ran out of
+  disk in cg (WI-84 to IN): gate with >= 20 GB free (CCV_RECLAIM=1).
+- rau_ctx at step 127 ($S/cg127.log, $S/ngd127.log via $S/unitchk.sh):
+  5449 flops, 5001 gated (448 outside; allowance ~109); CG-1 79 (all
+  "written every cycle": ifi, rst copies, h*/e* event flops), CG-2 22,
+  CG-3 69, CG-4 59. NGD: flop-flop 24.9; NGD-3 kend/kwait 19.7, gth 13.7,
+  adm_g 12.4 (within WA's re:WI-81 budgets once in rau_ctx.ngd.json), stw
+  16.5 (no budget: fix or ask WA), u_dm/u_fl thr_q 17.1/16.7 from 12; NGD-7
+  x14 (rf: ekev hac hacd hpk km; sfs/sfv/fsel/clive copies). sl group
+  analysis: srt/ssf DCGE 8-17% even narrowed, scp/scs 75%/35% (adm_s is an
+  input); dcge.py takes a+b groups.
+- Waiting on others: WI-83 (re:AR-534, code-image straddle, grid_cause 5;
+  task #32) on TI's CCV_W_CODE_IMAGE; WI-85 (2) timed_only latch (task
+  #33) on TI's bit in TI-840's batch.
 - WA re:WI-81 (WA tab rev 196; bookmark WA 196): plan accepted. Figures only
   from check-ngd/check-cg. (a) narrow kept rf copy: next value from sources'
   next values within 25, under the sources' enables, an assertion copy ==
