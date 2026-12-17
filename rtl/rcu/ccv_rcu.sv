@@ -14,14 +14,14 @@
 //
 // Instances (Partition tab): 32 rcu_bank_slice (K section 0..3, J lane
 // group 0..7, 192 rows, FULL_ROW 1), rcu_pred, rcu_r (rcu_xbar inside),
-// rcu_lanes and rcu_mem (32 copies), rcu_mig, rcu_kill, and ccv_common_clk,
+// rcu_lanes and rcu_mem (32 copies), rcu_mig, rcu_kill, ccv_common_csr_hdr
+// (the CSR slot, on the ungated clock) and ccv_common_clk,
 // whose rcu_core_clk clocks them all. Every module flops rst_n itself (RST-1).
 //
 // Ties, each for a reason:
 //   - every _stall output 0: RCU never stalls an inbound channel;
 //   - done slots 0-4 and 6: branch_taken, branch_mask, aux and the lead
 //     branch fields 0 (the Done tab: only slot 5, R's, carries a branch);
-//   - rcu_kill's CSR request marker 0 until Q-59 defines one;
 //   - the predicate file's unused merge fields (PL, PR, PG lanes all ones;
 //     PC takes none of the new value; PG merges nothing);
 //   - the gate's stalled 0 and override 0: the block's idle_cr01h (rcu_kill)
@@ -43,6 +43,7 @@
 // lead_guard_pred of every slot go to rcu_pred, which predecodes them.
 //===----------------------------------------------------------------------===//
 `include "ccv_interfaces.svh"
+`include "ccv_csr_pkg.sv"
 
 /* verilator lint_off UNUSEDSIGNAL */
 module ccv_rcu (
@@ -799,8 +800,7 @@ module ccv_rcu (
   // rcu_kill
   localparam int NCR = NS + N;   // rcu_kill NC: issue valids, then lane-result credits
   logic [NCR-1:0] k_cr_cr01h;
-  logic k_dwake_cr01h, k_csr_done_cr01h, k_csr_cr_cr01h;
-  logic [31:0] k_csr_data_cr01h;
+  logic k_dwake_cr01h;
 
   // ---- 32 rcu_bank_slice: K the byte section, J the lane group --------------
   for (genvar K = 0; K < NK; K++) begin : g_k
@@ -1191,16 +1191,44 @@ module ccv_rcu (
     .dbusy_cr00h   ({wake_detect_iw_cr01h, r_busy_cr03h, l_dbusy_cr03h}),
     .busy_cr00h    ({p_busy_cr03h, m_busy_cr03h, r_busy_cr03h, l_busy_cr03h, g_busy_cr02h}),
     .dwake_cr01h   (k_dwake_cr01h),
-    .idle_cr01h    (idle_cr01h),
-    .csr_v_cr00h   (1'b0),  // csr_valid arrives with ccv_common_csr_hdr, which flops it at the port (TI-823)
-    .csr_done_cr01h(k_csr_done_cr01h),
-    .csr_data_cr01h(k_csr_data_cr01h),
-    .csr_cr_cr01h  (k_csr_cr_cr01h)
+    .idle_cr01h    (idle_cr01h)
+  );
+
+  // ---- The CSR slot: ccv_common_csr_hdr (TI-823, TI-826) -------------------
+  // RCU has no CSRs of its own (RA-26): words 0-3 are the header's, CG_CTRL
+  // not live (CG_LIVE 0), and every word past 3 errs (OWN 0). On the
+  // ungated clock, as the kill detector (AR 338): a request reaches it while
+  // the block sleeps, and nothing of it wakes the gate. It flops csr_valid
+  // at the port (the star input crosses no logic) and answers from its own
+  // flops. STATUS.idle is the block's idle_cr01h.
+  localparam int HDR_HW = ccv_csr_pkg::CSR_HDR_CG_CTRL_HYST_QUIESCE_W;
+  logic hdr_own_v_cr02h, hdr_cg_ovr_cr01h;
+  logic [ccv_prelim_pkg::CCV_L_W_CSR_WORD+ccv_params_pkg::CCV_W_CSR:0] hdr_own_req_cr02h;
+  logic [HDR_HW-1:0] hdr_hyst_q_cr01h, hdr_hyst_s_cr01h;
+  ccv_common_csr_hdr #(
+    .BLK_TYPE(ccv_csr_pkg::CSR_TYPE_RCU),
+    .INST    (0),
+    .CG_LIVE (1'b0),
+    .OWN     (1'b0)
+  ) u_csr_hdr (
+    .clk         (core_clk),
+    .rst_n       (rst_n),
+    .csr_valid   (csr_valid),
+    .csr_req     (csr_req),
+    .csr_rsp     (csr_rsp),
+    .csr_credit  (csr_credit),
+    .own_v       (hdr_own_v_cr02h),
+    .own_req     (hdr_own_req_cr02h),
+    .own_done    (1'b0),
+    .own_rdata   ('0),
+    .own_err     (1'b0),
+    .idle        (idle_cr01h),
+    .cg_override (hdr_cg_ovr_cr01h),
+    .hyst_quiesce(hdr_hyst_q_cr01h),
+    .hyst_stall  (hdr_hyst_s_cr01h)
   );
 
   // ---- The block's outputs: every one from a module's flop, or a constant ------
-  assign csr_rsp = {1'b0, k_csr_data_cr01h, k_csr_done_cr01h};  // {err, rdata, done}: RCU raises no err (TI-806, TI-809)
-  assign csr_credit = k_csr_cr_cr01h;
   assign ooe_rcu_map_credit = g_mcr_cr02h;
   assign rau_rcu_mig_credit = g_ccr_cr02h;
   assign pca_rcu_mig_credit = g_pcr_cr04h;

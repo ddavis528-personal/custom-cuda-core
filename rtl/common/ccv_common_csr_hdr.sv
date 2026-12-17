@@ -61,6 +61,8 @@
 // (an own word is answered at once, without the block).
 //===----------------------------------------------------------------------===//
 `include "ccv_assert.svh"
+`include "ccv_params_pkg.sv"
+`include "ccv_csr_pkg.sv"
 `define CCV_CLK clk
 `define CCV_RST rst_r
 
@@ -92,14 +94,13 @@ module ccv_common_csr_hdr #(
   output logic [HW-1:0]  hyst_quiesce,
   output logic [HW-1:0]  hyst_stall
 );
-  import ccv_csr_pkg::*;
-  localparam logic [DW-1:0] BLK_ID_VAL = csr_blk_id(BLK_TYPE, INST);
-  localparam int OL = CSR_HDR_CG_CTRL_CG_OVERRIDE_LSB;
-  localparam int QL = CSR_HDR_CG_CTRL_HYST_QUIESCE_LSB;
-  localparam int SL = CSR_HDR_CG_CTRL_HYST_STALL_LSB;
-  localparam logic          OVR_RST = CSR_HDR_CG_CTRL_RESET[OL];
-  localparam logic [HW-1:0] HQ_RST = CSR_HDR_CG_CTRL_RESET[QL +: HW];
-  localparam logic [HW-1:0] HS_RST = CSR_HDR_CG_CTRL_RESET[SL +: HW];
+  localparam logic [DW-1:0] BLK_ID_VAL = ccv_csr_pkg::csr_blk_id(BLK_TYPE, INST);
+  localparam int OL = ccv_csr_pkg::CSR_HDR_CG_CTRL_CG_OVERRIDE_LSB;
+  localparam int QL = ccv_csr_pkg::CSR_HDR_CG_CTRL_HYST_QUIESCE_LSB;
+  localparam int SL = ccv_csr_pkg::CSR_HDR_CG_CTRL_HYST_STALL_LSB;
+  localparam logic          OVR_RST = ccv_csr_pkg::CSR_HDR_CG_CTRL_RESET[OL];
+  localparam logic [HW-1:0] HQ_RST = ccv_csr_pkg::CSR_HDR_CG_CTRL_RESET[QL +: HW];
+  localparam logic [HW-1:0] HS_RST = ccv_csr_pkg::CSR_HDR_CG_CTRL_RESET[SL +: HW];
 
   // rst_n flopped before any use (RST-1).
   logic rst_q_n;
@@ -147,9 +148,9 @@ module ccv_common_csr_hdr #(
   // outputs.
   logic wr_cg;
 `ifdef CCV_CTL_HDR_RO_WRITE
-  assign wr_cg = go_q & cwe & (cw == CSR_HDR_CG_CTRL || cw == CSR_HDR_STATUS) & CG_LIVE;
+  assign wr_cg = go_q & cwe & (cw == ccv_csr_pkg::CSR_HDR_CG_CTRL || cw == ccv_csr_pkg::CSR_HDR_STATUS) & CG_LIVE;
 `else
-  assign wr_cg = go_q & cwe & (cw == CSR_HDR_CG_CTRL) & CG_LIVE;
+  assign wr_cg = go_q & cwe & (cw == ccv_csr_pkg::CSR_HDR_CG_CTRL) & CG_LIVE;
 `endif
   (* keep *) logic          cg_ovr_q, cgo_ovr_q;
   (* keep *) logic [HW-1:0] cg_hq_q, cgo_hq_q, cg_hs_q, cgo_hs_q;
@@ -180,19 +181,19 @@ module ccv_common_csr_hdr #(
   logic [DW-1:0] hrd;
   always_comb begin
     hrd = '0;
-    if (cw == CSR_HDR_BLK_ID) hrd = BLK_ID_VAL;
-    if (cw == CSR_HDR_CG_CTRL && CG_LIVE) begin
+    if (cw == ccv_csr_pkg::CSR_HDR_BLK_ID) hrd = BLK_ID_VAL;
+    if (cw == ccv_csr_pkg::CSR_HDR_CG_CTRL && CG_LIVE) begin
       hrd[OL]       = cg_ovr_q;
       hrd[QL +: HW] = cg_hq_q;
       hrd[SL +: HW] = cg_hs_q;
     end
-    if (cw == CSR_HDR_STATUS) hrd[CSR_HDR_STATUS_IDLE_LSB] = idle;
+    if (cw == ccv_csr_pkg::CSR_HDR_STATUS) hrd[ccv_csr_pkg::CSR_HDR_STATUS_IDLE_LSB] = idle;
   end
   logic hbad;
 `ifdef CCV_CTL_HDR_NOERR
   assign hbad = 1'b0;
 `else
-  assign hbad = (cwe & (cw == CSR_HDR_BLK_ID || cw == CSR_HDR_STATUS)) |
+  assign hbad = (cwe & (cw == ccv_csr_pkg::CSR_HDR_BLK_ID || cw == ccv_csr_pkg::CSR_HDR_STATUS)) |
                 (cw == AW'(3)) | (is_own & !OWN);
 `endif
 

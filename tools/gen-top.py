@@ -417,19 +417,61 @@ def gate_lines(quiesced, why):
     ]
 
 
+def hdr_lines(btype):
+    """The block's CSR header (rtl/common/ccv_common_csr_hdr.sv): words 0-3
+    of its slot (BLK_ID, CG_CTRL, STATUS, reserved), every other word an
+    err, since a stub decodes none of its own (OWN = 0). BLK_ID's instance
+    field is 0; CRU fills it on the read (AR 526). CRU, the star's owner,
+    has none: it answers its own words (TI-822). The CG_CTRL outputs are
+    unused while the gate is tied open; RCU's reads 0 (RA-26)."""
+    T = btype.upper()
+    return [
+        "  // The CSR header: words 0-3 of the slot, the rest an err (OWN = 0).",
+        "  localparam int HDR_HW = ccv_csr_pkg::CSR_HDR_CG_CTRL_HYST_QUIESCE_W;",
+        "  logic hdr_own_v, hdr_cg_override;",
+        "  logic [ccv_prelim_pkg::CCV_L_W_CSR_WORD+ccv_params_pkg::CCV_W_CSR:0] hdr_own_req;",
+        "  logic [HDR_HW-1:0] hdr_hyst_quiesce, hdr_hyst_stall;",
+        "  ccv_common_csr_hdr #(",
+        "    .BLK_TYPE(ccv_csr_pkg::CSR_TYPE_%s)," % T,
+        "    .INST    (0),",
+        "    .CG_LIVE (1'b%d)," % (0 if btype == "rcu" else 1),
+        "    .OWN     (1'b0)",
+        "  ) u_csr_hdr (",
+        "    .clk         (gclk),",
+        "    .rst_n       (rst_n),",
+        "    .csr_valid   (csr_valid),",
+        "    .csr_req     (csr_req),",
+        "    .csr_rsp     (csr_rsp),",
+        "    .csr_credit  (csr_credit),",
+        "    .own_v       (hdr_own_v),",
+        "    .own_req     (hdr_own_req),",
+        "    .own_done    (1'b0),",
+        "    .own_rdata   ('0),",
+        "    .own_err     (1'b0),",
+        "    .idle        (1'b1),",
+        "    .cg_override (hdr_cg_override),",
+        "    .hyst_quiesce(hdr_hyst_quiesce),",
+        "    .hyst_stall  (hdr_hyst_stall)",
+        "  );",
+    ]
+
+
 def gen_stub(btype, P):
     L = [BANNER]
     L.append("// STUB for ccv_%s: never sends, never consumes, never stalls." % btype)
     L.append("// That is protocol-legal on every channel -- no valid means no")
     L.append("// credit is owed -- so the top elaborates and simulates with every")
     L.append("// checker quiet. Common-port handshakes (kill, CSR) have no")
-    L.append("// specified semantics yet, so outputs sit at their inactive value.")
+    L.append("// specified semantics yet, so outputs sit at their inactive value;")
+    L.append("// the CSR slot alone is answered, by the common header (TI-823).")
     L.append("// It has its clock gate all the same, tied open, and clk_gated is")
     L.append("// that gate's own report (docs/clock-gate.md).")
     L.append("//")
     L.append("// Replaced at 4c by real RTL with the SAME module name, including")
     L.append("// the same generated port list; the swap is a file-list change.")
     L.append("`include \"ccv_interfaces.svh\"")
+    if btype != "cru":
+        L.append("`include \"ccv_csr_pkg.sv\"")
     L.append("")
     L.append("// A stub reads none of its inputs, by definition.")
     L.append("/* verilator lint_off UNUSEDSIGNAL */")
@@ -438,8 +480,13 @@ def gen_stub(btype, P):
     L += bist_include(btype)
     L.append(");")
     L += gate_lines("1'b1", "a stub holds nothing, so it is always quiesced")
+    hdr = btype != "cru"
+    if hdr:
+        L += hdr_lines(btype)
     for dr, w, name, tr, _, _t, _m in P:
         if dr != "output" or name == "clk_gated":
+            continue
+        if hdr and name in ("csr_rsp", "csr_credit"):
             continue
         if tr:
             L.append("`ifdef %s" % tr)
