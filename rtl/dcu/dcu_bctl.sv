@@ -1387,10 +1387,18 @@ module dcu_bctl #(
   assign qt_nx_cc04h  = qt_q_cc04h + WQ'(pq_q_cc04h && !(tq_cc04h && !qne_cc04h));
   assign qn_nx_cc04h  = tq_cc04h ? (qne_cc04h ? qnb_cc04h - 1'b1 : '0) : qnb_cc04h;
   logic qp_en_cc04h;   // (a lead held by its order lets a waiter go)
+  // (Nor a store head the store-read hold (sh, or hn: wnd with the queue not
+  // empty) or the pin check's gl cycle keeps (kb), all from flops: with
+  // them the group changed on 70% of its enabled cycles in high, CG-3. The
+  // head's kind is qhw_q, in this gate: kq at qh, as kq[qhk] past CG-2's 8.)
+  logic qhw_q_cc04h;
+  logic qps_cc04h;
+  assign qps_cc04h = qhw_q_cc04h &&
+                     ((!SNH && (sh_q_cc04h || hn_q_cc04h)) || (!SPI && gl_q_cc04h));
   assign qp_en_cc04h = rst_r01h || pq_q_cc04h || (x4_q_cc04h && !xh_q_cc04h) ||
                      (qne_cc04h && bf_cc04h && !hs_q_cc04h && !hnw_q_cc04h &&
                       !sgd_q_cc04h[GAP-5] && !bhq_q_cc04h &&
-                      (aged_q_cc04h || !fp_q_cc04h));
+                      (aged_q_cc04h || !fp_q_cc04h) && !qps_cc04h);
   always_ff @(posedge dcu_core_clk) begin
     if (qp_en_cc04h) begin
       if (rst_r01h) begin
@@ -1402,6 +1410,7 @@ module dcu_bctl #(
         qn_q_cc04h  <= '0;
         qne_q_cc04h <= 1'b0;
         qn1_q_cc04h <= 1'b0;
+        qhw_q_cc04h <= 1'b0;
       end else begin
         qh_q_cc04h  <= qh_nx_cc04h;
         qhs_q_cc04h <= qhs_nx_cc04h;
@@ -1411,6 +1420,8 @@ module dcu_bctl #(
         qn_q_cc04h  <= qn_nx_cc04h;
         qne_q_cc04h <= qn_nx_cc04h != '0;
         qn1_q_cc04h <= qn_nx_cc04h > (WQ+1)'(1);
+        // (with the gate shut nothing pushes and the head stays: kq[qh] holds)
+        qhw_q_cc04h <= pq_q_cc04h && qt_q_cc04h == qh_nx_cc04h ? kp_q_cc04h : kq_q_cc04h[qh_nx_cc04h];
       end
     end
   end
@@ -1432,6 +1443,7 @@ module dcu_bctl #(
   `CCV_ASSERT(bctl_old_store, POS || !((pold_cc04h || pkw_cc04h) && tq_cc04h && kw_cc04h))
   // No store read is granted while a late answer is before its rarb decision (MA rev 575).
   `CCV_ASSERT(bctl_store_hold, !(hz_cc04h && tq_cc04h && kw_cc04h))
+  `CCV_ASSERT(bctl_qhw, !qne_cc04h || qhw_q_cc04h == kq_q_cc04h[qhk_q_cc04h])
   `CCV_ASSERT(bctl_qp_gated, qp_en_cc04h || (qh_nx_cc04h == qh_q_cc04h && qhs_nx_cc04h == qhs_q_cc04h &&
               qha_nx_cc04h == qha_q_cc04h && qhk_nx_cc04h == qhk_q_cc04h && qt_nx_cc04h == qt_q_cc04h && qn_nx_cc04h == qn_q_cc04h))
 
@@ -1619,8 +1631,10 @@ module dcu_bctl #(
 
   // The park's request, captured while it wants (a cycle on: at G + 1 the
   // go's slot is valid, and the request holds until want drops at G + 2).
+  logic pkq_en_cc04h;
+  assign pkq_en_cc04h = rst_r01h || pkq_q_cc04h;
   always_ff @(posedge dcu_core_clk) begin
-    if (pkq_q_cc04h) begin
+    if (pkq_en_cc04h) begin
       prs_q_cc04h   <= pkr_set_cc04h;
       prw_q_cc04h   <= pkr_way_cc04h;
       kid_q_cc04h  <= pkr_rid_cc04h;
@@ -3027,15 +3041,12 @@ module dcu_bctl #(
   // A held fill that yields marks its slot (cleared by the slot's next fill).
   logic yev_cc04h;
   assign yev_cc04h   = bfg_cc04h && !mpa_cc04h && hf_cc04h && ywf_cc04h;
-  logic yd_en_cc04h;
-  // (A superset of yev: with mp, mph or a booking, nothing yields and the
-  // flags hold.)
-  assign yd_en_cc04h = rst_r01h || (bf_cc04h && hf_cc04h && ywf_cc04h) || fl_q_cc04h;
-  always_ff @(posedge dcu_core_clk) begin
-    if (yd_en_cc04h)
-      for (int f = 0; f < NFW; f++)
-        yd_q_cc04h[f] <= !rst_r01h && !nw_cc04h[f] && (yd_q_cc04h[f] || (yev_cc04h && ch_cc04h[f]));
-  end
+  // (yd is in the payload pointer's gate, fs_en below: alone its 4 flops
+  // were a small group, CG-4. Its own term there, bf && hf && ywf, is a
+  // superset of yev (with mp, mph or a booking nothing yields and the flags
+  // hold), and nw needs fl_q, so the flags change only when fs_en opens.)
+  logic yd_ey_cc04h;
+  assign yd_ey_cc04h = bf_cc04h && hf_cc04h && ywf_cc04h;
   logic [WTS-1:0] sdt_cc04h [NFW];
   always_comb begin
     for (int f = 0; f < NFW; f++) sdt_cc04h[f] = ts_q_cc04h[WTS-1:0] - st_q_cc04h[f];
@@ -3093,9 +3104,11 @@ module dcu_bctl #(
   // bank is busy (acc holds gfa), so nothing grants or captures on the
   // stale head; the ring's order (hpm) reads it rotated.
   logic fs_en_cc04h;
-  assign fs_en_cc04h = rst_r01h || fl_q_cc04h || |snt_q_cc04h;
+  assign fs_en_cc04h = rst_r01h || fl_q_cc04h || |snt_q_cc04h || yd_ey_cc04h;
   always_ff @(posedge dcu_core_clk) begin
     if (fs_en_cc04h) begin
+      for (int f = 0; f < NFW; f++)
+        yd_q_cc04h[f] <= !rst_r01h && !nw_cc04h[f] && (yd_q_cc04h[f] || (yev_cc04h && ch_cc04h[f]));
       fsel_q_cc04h <= rst_r01h ? NFW'(1) :
                       ({fsel_q_cc04h[NFW-2:0], fsel_q_cc04h[NFW-1]} & {NFW{fl_q_cc04h}}) |
                       (fsel_q_cc04h & {NFW{!fl_q_cc04h}});
