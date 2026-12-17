@@ -54,6 +54,7 @@ module miu_snd #(
   parameter  int NR = ccv_params_pkg::CCV_MIU_MEMOPS_INFLIGHT,                         // records, 8
   parameter  int NL = ccv_params_pkg::CCV_WARP_LANES,                                  // lanes, 32
   parameter  int NE = ccv_params_pkg::CCV_MIU_PIPES * ccv_prov_pkg::CCV_MEMOP_CREDITS, // MQ entries, 40
+  parameter  int NG = 4,                                                               // miu_rec's record groups (MA rev 572)
   parameter  int AW = 41,                                                              // a VA line, VA[47:7]
   localparam int LW = $clog2(NL),
   localparam int RW = $clog2(NR),
@@ -86,9 +87,11 @@ module miu_snd #(
   output logic               mv_cm02h,
   output logic [TW-1:0]      mt_cm02h,
   output logic [NL-1:0]      ml_cm02h,
-  // ---- failures, from miu_rec: a cycle ahead, then the lanes ---------------
+  // ---- failures, from miu_rec: a cycle ahead, then the lanes, from each of
+  //      miu_rec's record groups (zero but the failed record's; ORed here,
+  //      MA rev 572 signs the NGD)
   input  logic               fe_cm01h,
-  input  logic [NL-1:0]      fl_cm02h,
+  input  logic [NG*NL-1:0]   fl_cm02h,
   // ---- the frees (miu_late's) -----------------------------------------------
   input  logic [NR-1:0]      fr_cm01h
 );
@@ -164,7 +167,12 @@ module miu_snd #(
   logic          rqv_d_cm02h, vnv_d_cm02h, na_d_cm02h;
   logic [NL-1:0] mk_cm02h;              // the lanes the pick marks
   logic  [NL-1:0] fk_cm02h;   // lanes failed
-  assign fk_cm02h = {NL{fe_q_cm02h}} & fl_cm02h;
+  logic  [NL-1:0] flo_cm02h;  //   the groups' ORed
+  always_comb begin
+    flo_cm02h = '0;
+    for (int g = 0; g < NG; g++) flo_cm02h |= fl_cm02h[g*NL +: NL];
+  end
+  assign fk_cm02h = {NL{fe_q_cm02h}} & flo_cm02h;
   always_comb begin
     // The pick pm names is rq's: its line's unsent lanes take sent.
     mk_cm02h = pm_q_cm02h ? un_q_cm02h & eq_q_cm02h : '0;
