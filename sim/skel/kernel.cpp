@@ -8562,6 +8562,11 @@ private:
         const uint32_t wait = k_.brk == "syu-wait-ignores-guard" ? issue : issue & guard;
         if (x.done[id] || !wait) {
           answerTo(w, issue, held);   // its arrival's phase has completed
+        } else if (!(x.arrived[id] & wait) && k_.brk != "syu-wait-unarrived-parks") {
+          // None of the waiting lanes arrived at id in its open phase: the
+          // wait passes at once (O-99, SA-23 (4): ccv-sim's barwait-unarrived).
+          answerTo(w, issue, held);
+          k_.hit("bar_wait_unarrived");
         } else {
           if (!held && (issue & ~wait)) {
             answerTo(w, issue & ~wait, false);
