@@ -6,7 +6,7 @@
 // decideMig(), sendFree(), freeContext(), sendActivate(), sendAdmission(),
 // takeDrained(), takeStatus(), takeMigDone(), takeReady(), the kill's start
 // and end, flushJoins(), fallbackCount()), at the RTL's documented timing
-// (sim/rau/rtl-wip/rau_ctx.sv (rtl/rau/ once it meets the gate)'s header; sim/rau/notes/ctx-design.md) and the model
+// (sim/rau/rtl-wip/rau_ctx.sv's header; sim/rau/notes/ctx-design.md) and the model
 // alignments WA ruled: the admission's contexts, its slot's row and
 // unexited written at the end of the cycle after adm_v (X2, re:WI-62); the
 // kill's end applied at the end of kend's cycle, which counts as a kill
@@ -1114,12 +1114,12 @@ struct Bench {
       const auto &V = m.pvv ? m.pv : m.pv;
       std::fprintf(stderr, "c%llu dm: tb tgv=%d tgw=%u tgl=%d mig=%u Vpf=%x Vprs=%u Vunx=%u tgm=%u | rtl tgv=%u tgl=%u ta=%u capx=%u pfc=%u prs=%u unx=%u tgm=%u tc1=%u tnw=%u bu=%u\n",
         (unsigned long long)cyc, m.tgv, m.tgw, m.tgl, m.mig, V.pf, V.prs, V.unx, m.tgm,
-        unsigned(r->rau_ctx__DOT__tgv_q_ca02h), unsigned(r->rau_ctx__DOT__tgl_q_ca02h), unsigned(r->rau_ctx__DOT__isa_D_ca02h),
+        unsigned(r->rau_ctx__DOT__tgv_q_ca02h), unsigned(r->rau_ctx__DOT__tgl_q_ca02h), unsigned(r->rau_ctx__DOT__isa_dv_ca02h),
         unsigned(r->rau_ctx__DOT__capn_ca02h), unsigned(r->rau_ctx__DOT__pfc_q_ca02h), unsigned(r->rau_ctx__DOT__prs_q_ca02h),
         unsigned(r->rau_ctx__DOT__unx_q_ca02h), unsigned(r->rau_ctx__DOT__tgm_q_ca02h), unsigned(r->rau_ctx__DOT__tgw_q_ca02h),
         unsigned(r->rau_ctx__DOT__tgr_q_ca02h), unsigned(r->rau_ctx__DOT__bu_q_ca02h));
       std::fprintf(stderr, "c%llu dm2: tb Vrst=%d Vprv=%d tgr=%u pt=%u | rtl crst=%x cprv=%x\n", (unsigned long long)cyc,
-        V.c[m.tgw].rst, V.c[m.tgw].prv, m.tgr, in.pt, unsigned(r->rau_ctx__DOT__crst_v_D_ca02h), unsigned(r->rau_ctx__DOT__cprv_v_D_ca02h));
+        V.c[m.tgw].rst, V.c[m.tgw].prv, m.tgr, in.pt, unsigned(r->rau_ctx__DOT__crst_v_dv_ca02h), unsigned(r->rau_ctx__DOT__cprv_v_dv_ca02h));
       std::fprintf(stderr, "c%llu dm3: tb lifm=%x fbw=%d fbf=%d fbc=%u dt=%u | rtl fbvc=%x t1k=%x hdm=%x hpk=%x hfr=%x hac=%x fbf=%u fbwv=%u fbge=%u\n", (unsigned long long)cyc,
         m.lifm, m.fbw, m.fbf, m.fbc, in.dt, unsigned(r->rau_ctx__DOT__fbvc_ca02h), unsigned(r->rau_ctx__DOT__t1k_q_ca02h),
         unsigned(r->rau_ctx__DOT__hdm_q_ca02h), unsigned(r->rau_ctx__DOT__hpk_q_ca02h), unsigned(r->rau_ctx__DOT__hfr_q_ca02h),
@@ -1150,8 +1150,8 @@ struct Bench {
     if (std::getenv("CTX_TB_PICK"))
       std::fprintf(stderr, "c%llu rtl: hpk_q=%x c1q=%x c1s=%x\n", (unsigned long long)cyc, unsigned(dut->rootp->rau_ctx__DOT__hpk_q_ca02h),
                    unsigned(dut->rootp->rau_ctx__DOT__c1q_q_ca02h), unsigned(dut->rootp->rau_ctx__DOT__c1s_q_ca02h)); if (std::getenv("CTX_TB_PICK")) std::fprintf(stderr, "c%llu rtl2: c1p=%x pbq=%u dir0D=%u migxD=%u mig=%u mgc0D=%u mgc1D=%u\n", (unsigned long long)cyc,
-      unsigned(dut->rootp->rau_ctx__DOT__c1p_q_ca02h), unsigned(dut->rootp->rau_ctx__DOT__c1pbq_q_ca02h), unsigned(dut->rootp->rau_ctx__DOT__dir0_D_ca02h),
-      unsigned(dut->rootp->rau_ctx__DOT__migx_D_ca02h), unsigned(dut->rootp->rau_ctx__DOT__mig_q_ca02h), unsigned(dut->rootp->rau_ctx__DOT__mgc0_D_ca02h), unsigned(dut->rootp->rau_ctx__DOT__mgc1_D_ca02h)); if (std::getenv("CTX_TB_PICK")) std::fprintf(stderr, "c%llu rtl3: edmv=%u tgv=%u fbwv=%u fbf=%u\n", (unsigned long long)cyc,
+      unsigned(dut->rootp->rau_ctx__DOT__c1p_q_ca02h), unsigned(dut->rootp->rau_ctx__DOT__c1pbq_q_ca02h), unsigned(dut->rootp->rau_ctx__DOT__dir0_dv_ca02h),
+      unsigned(dut->rootp->rau_ctx__DOT__migx_dv_ca02h), unsigned(dut->rootp->rau_ctx__DOT__mig_q_ca02h), unsigned(dut->rootp->rau_ctx__DOT__mgc0_dv_ca02h), unsigned(dut->rootp->rau_ctx__DOT__mgc1_dv_ca02h)); if (std::getenv("CTX_TB_PICK")) std::fprintf(stderr, "c%llu rtl3: edmv=%u tgv=%u fbwv=%u fbf=%u\n", (unsigned long long)cyc,
       unsigned(dut->rootp->rau_ctx__DOT__edmv_q_ca02h), unsigned(dut->rootp->rau_ctx__DOT__tgv_q_ca02h), unsigned(dut->rootp->rau_ctx__DOT__fbwv_q_ca02h), unsigned(dut->rootp->rau_ctx__DOT__fbf_q_ca02h)); if (std::getenv("CTX_TB_PICK")) std::fprintf(stderr, "c%llu rtl4: rm%u fm%u pm%u d1v=%u\n", (unsigned long long)cyc, unsigned(dut->rootp->rau_ctx__DOT__rmcr_q_ca02h), unsigned(dut->rootp->rau_ctx__DOT__fmcr_q_ca02h), unsigned(dut->rootp->rau_ctx__DOT__pmcr_q_ca02h), unsigned(dut->rootp->rau_ctx__DOT__d1v_q_ca02h));
     const unsigned fsel_now = dut->fsel_ca02h;
     dut->rau_core_clk = 1;

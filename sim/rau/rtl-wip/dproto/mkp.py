@@ -2461,9 +2461,11 @@ rep("      etmv_q_ca02h <= tmd_ca02h;", "      etmv_q_ca02h <= mdc_ca01h & !ue_c
 rep("  logic            tk4_q_ca02h, tpk_q_ca02h;",
     "  logic [NW-1:0]   tgo_q_ca02h;   // 1 << tgw_q, loaded with it\n  logic            tk4_q_ca02h, tpk_q_ca02h;")
 _o = "      tgwk_q_ca02h <= tgwk_ca02h;\n"
-rep(_o, _o + "      tgo_q_ca02h <= tgn_ca02h ? (NW'(1) << stw_ca01h) : tgo_q_ca02h;\n")
+rep(_o, _o + "      if (tgn_ca02h) tgo_q_ca02h <= NW'(1) << stw_ca01h;\n")
 assert s.count("NW'(1) << tgw_q_ca02h;") == 2, s.count("NW'(1) << tgw_q_ca02h;")
 s = s.replace("NW'(1) << tgw_q_ca02h;", "tgo_q_ca02h;")
 _o = "  wire [NW-1:0] tgsd_ca02h   = tgo_q_ca02h;\n"
 rep(_o, _o + "  `CCV_ASSERT(tgo_onehot, !tgv_q_ca02h || tgo_q_ca02h == (NW'(1) << tgw_q_ca02h))\n")
+# step 123 (the move, CCV-L23): the kpf reason carries tkp, which every reader ANDs with it
+rep("    if (kpf_ca01h)        dtp_ca02h[5] = 1'b1;", "    if (kpf_ca01h)        dtp_ca02h[5] = tkp_ca02h;   // readers AND tkp: tkp here only tags the stage")
 open(out, "w").write(s)

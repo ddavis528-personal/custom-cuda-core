@@ -16,7 +16,7 @@ approved). Wake only on notices or Daniel.
 - Merge only a SWEEP-n source commit, or a peer's pushed branch that bears
   on WI's work, with a merge commit. Newest: SWEEP aa073be25; TI's
   25383a7e1 (ccr-183cc441-doowtf, TI-818's 6-bit CSR word).
-- Register: WI tab rev 140; last minted WI row WI-80 (next WI-81).
+- Register: WI tab rev 141; last minted WI row WI-81 (next WI-82).
   Bookmarks: WA 193, RAU tab 189, TI 823, PI 65 (rest as in Next item 4).
 - A container restart kills a running gate: gate-wait exit 4, then rerun
   gate-push with CCV_RESUME=1. The gate's abc run can leave cecmiter.aig in
@@ -29,6 +29,16 @@ approved). Wake only on notices or Daniel.
 - WI/history.md: Earlier, Older, Register state (grep only).
 
 ## Next, in order (newest first)
+- rau_ctx move ATTEMPTED (step 123), not gate-clean, so it stays in rtl-wip
+  (WI-81, WA notified): lint-clean (harness and checker in test/rau, x_dv_
+  names, stage tags; split.py), rau_ctx.ngd.json waits beside it. Gate's own
+  unit checks (move it to rtl/rau + cg-units entry to rerun): check-ngd
+  flop-flop 24.0 but NGD-7 x16 (rf: cst/km/hpk/hac/hacd/ekev; cslot, clive,
+  fsel, sfs, sfv), NGD-3 kv 21.3 kend/kwait 19.9 gth 14.5 adm_g 12.4 (the
+  prototype under-read inputs: no fanout term); check-cg 371 findings (151
+  CG-1, 16 CG-2, 66 CG-3, 96 CG-4, 42 CG-5), --cg scenarios move too little.
+  Logs $S/ngd123.log, $S/cg123.log. NEXT: the CG restructure and --cg
+  scenarios, then NGD-7 copies; WA rules rf copy vs registered, input budgets.
 - Pushed 4662b4160 (SCOPED PASS, resumed after a restart): steps 121-122.
   WA rev 193 re:WI-79 budgeted pt 20.8, bb_u_sy_thr_q 19.0, bb_u_dm_thr_q
   18.0, bb_u_ao_thr_q 15.6 (drivers record out <= 25 - in). WI-80 (WA, TI
