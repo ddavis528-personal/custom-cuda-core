@@ -35,6 +35,20 @@ wrong uop; controls wp-decode-swap, wrong-path-retire; CCV_WRONG_PATH=0);
 5th: skeleton-slots.md regen. Every kernel clean on the model RCU (rowshare
 known); lnorm1/ropediv/transp4/pmovdiv clean on the stub RCU. SV-hosted
 check was running. Plan and later stages: TI/wrong-path.md.
+ti-fa24 since: 7d8ee1060 EI-10 operand roles, 19b928e18 unclaimed
+records, 90a1a8ecd sched_attr serial 4 bits (serial[3] at bit 21, W 22;
+codes 8 monitor/9 bar init reserved, no row uses them until OI's
+SchedAttr::decode reads bit 21), c7e6d3afd SYU stub (kind 1 waits issue &
+guard, guard-false lanes answered at once; kinds 4/5 woken at once; breaks
+syu-wait-ignores-guard/-never-wakes not yet wired: OOE model reports no
+kind 4/5 yet, no kernel has a guarded wait).
+ti-rs (branch ti-pca from PI's 55931b3d0): UNCOMMITTED AR 568 links.json
+pca no_flop entry + three port budgets + links_split.json; check-links had
+2 split FAILs (OOE-bypass kernels list, SV top cor-drop), in triage.
+TI-862 (rev 851) answered RI-112/114, CP-108/109 (pin b552bc9, accept
+CP's .s for SA-23 (1)(2)(5)), FA-24/28/29(2), EI-10, PI/AR 568, SA;
+notified OI RI CP PI FA EI SA. OI asked to decode serial bit 21 + 8/9.
+SA open: WAKE_LEAD (a)/(b)/(c) waits AR/WA; blocks.json:74 already fixed.
 Rows: TI-856..861 (revs 845-850), all notified. TI-861 promised:
 operand_ranges column (TI writes it from EI's draft; isa one quote or a
 list; each quote exactly once in the ISA doc, FA-28), unclaimed records'
