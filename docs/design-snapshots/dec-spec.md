@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=53 exported=2026-12-17 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 53 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=54 exported=2026-12-17 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 54 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # DEC — decode
 
@@ -248,6 +248,20 @@ D12 wins over D11, D10 and D9.
     - DEC sends one uop that names no register and carries the converged mark like every chwidth sibling. So OOE raises F-WIDTH at dispatch in a diverged warp, as ccv-sim does with no width test. In a converged warp it retires and changes no width.
     - FET deducts 1 slot for it: slotsOf counts an empty kSlotsMaskPop mask as 1. DEC’s crack-equals-count assertion holds at 1.
     - **ld.pred or st.pred with an empty predicate mask** is also one sibling, naming no predicate, by the same slotsOf rule. What it does at execute follows the oracle’s record: EI checks that ccv-sim has one, and raises a row if it has none.
+14. **O-100: the spare bits are reserved** (*IS re:FA-28*, IS rev 240; Daniel’s decision in IS’s session). This replaces (12)’s interim rule for bits the ISA neither allocated nor reserved.
+    - **Which bits must be zero.** Every Format K \[15:8\] bit that a row leaves unallocated:
+      - chwidth’s and bar.arrive’s \[15:14\];
+      - ret’s \[11:8\];
+      - all of exit’s \[15:8\];
+      - fence’s \[15:13\];
+      - vote.any’s and vote.all’s \[15:13\];
+      - bar.wait’s two spare bits, which its row already reserved.
+    - Also every register field the instruction neither reads nor writes, such as an rs2 with no second source and pmov’s ps1.
+    - Any of these bits nonzero is F-ILLEGAL at decode, with no don’t-care exceptions. The compiler emits zeros, so no kernel changes.
+    - **Where the check comes from.** A bit TableGen already fixes is checked through the generated mask, as before. A bit inside an operand field becomes an entry in TI’s operand\_ranges column, with allocated value 0 and O-100’s text as its quote.
+    - **Until the quotes can be checked.** O-100’s text lands on IS’s compiler branch, not in the pinned ISA document. So those entries wait for the compiler pin that carries it, which TI’s crosscheck will hold to.
+    - Until then EI tests each O-100 field on the dec\_unit bench, with F-ILLEGAL as the expected cause taken from this list. That is the same treatment as (12)’s ccv-sim cases.
+    - **ccv-sim.** IS confirms (12)’s reading: barrier IDs 16 to 63, fence scopes 3 to 7 and a nonzero bar.wait \[15:14\] are F-ILLEGAL at decode. CP will make ccv-sim raise F-ILLEGAL for these and for the O-100 fields in its next release (CP-108 (7)). DEC follows the ISA, not ccv-sim, until that release is pinned.
 
 **Contracts set before the block's session (AR, 2026-10-23).**
 
