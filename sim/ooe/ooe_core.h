@@ -430,8 +430,9 @@ struct Config {
   unsigned branch_ends_group = 0;
   /// KNOB (OA's responses OI-63): rename takes a prefix from each of up to
   /// this many warps a cycle, in the rotating order, each warp's before the
-  /// next's (the RTL's go over rename's registered per-slot fits: 1, or 2
-  /// with a second pick). 0: uop by uop, warps interleaved round robin.
+  /// next's. 0: uop by uop, warps interleaved round robin. 1 and 2 are
+  /// model-only (OA 710, OI-435): ooe_go builds 0 alone, and the RTL
+  /// benches skip any core configured otherwise.
   unsigned rename_one_warp = 0;
   /// CCV_FOOT_MIN[bypass_group] in sections, from the generated
   /// CCV_P_FOOT_MIN_* (TI's response IS-7), so a change to a parameter
@@ -1005,6 +1006,10 @@ struct Config {
   /// drained warp claims pc_kept with its PC moved on.
   bool inject_pc_kept_lost = false;
   bool inject_park_layout_lost = false;
+  /// OA 709 (A)(2)'s control restore-count-extra: a restore's first bind
+  /// counts the frees still in flight as allocatable (a free too many), so
+  /// at lag 0 it binds without waiting for them, and its check must fire.
+  bool inject_restore_count_extra = false;
   /// TI-34's control: the memops, barriers and faults carry CTA slot 0.
   bool inject_cta_slot_zero = false;
   /// OA 588's control discard-head: a to-retirement discard names the entry
@@ -2037,6 +2042,9 @@ private:
     bool restoring = false;
     unsigned restore_gpr = 0, restore_pred = 0;
     uint64_t restore_at = 0;
+    /// OA 709 (A)(2): the restore's first bind not yet made, and whether it
+    /// already waited a cycle for the frees its decision counted (lag 0).
+    bool restore_first = false, restore_waited = false;
   };
 
   // -- pipeline steps (cycle() calls them in this order) ------------------------

@@ -2864,6 +2864,83 @@ bool restoreCancel(unsigned gap = 1) {
   return drained && !map_after && map2 && e.errors.empty();
 }
 
+/// OA 709 (A)(2): a restore's first bind against the frees its decision
+/// counted. The warp parks from slot 1 and slot 1 is freed. Warp 6 runs in
+/// slot 3, writes all 16 registers and exits; slot 3's free and the parked
+/// warp's restore-allocate into slot 3 then go in the same cycle (RAU's,
+/// OI-428), so the decision counts warp 6's 16 registers still in flight.
+/// No floor and no ceiling over the 16, in a pool of 4 x 16: the restore's
+/// need is exactly every register, warp 6's included. Returns the checks
+/// that fired: the decision's (bit 0), the first bind's (bit 1), any other
+/// error (bit 2), no map sent (bit 3); waits, the first bind's.
+unsigned restoreTight(unsigned lag, bool control, unsigned &waits) {
+  Config c = baseConfig();
+  c.l1_spec = false;
+  c.ren_floor = 0;
+  c.ren_ceil = 0;
+  c.phys_regs = c.slots * kArchGprs;
+  c.restore_lag = lag;
+  c.inject_restore_count_extra = control;
+  Env e(c);
+  e.keep_log = true;
+  e.miss_extra = 300;
+  std::vector<Op> p;
+  Op a; a.k = kLane; a.dst = 4; p.push_back(a);
+  Op ld; ld.k = kLoad; ld.dst = 8; ld.nsrc = 1; p.push_back(ld);
+  Op u; u.k = kLane; u.dst = 9; u.src[0] = 8; u.nsrc = 1; p.push_back(u);
+  Op ex; ex.k = kExit; p.push_back(ex);
+  e.launch(5, 1, p);
+  for (unsigned k = 0; k != 200 && e.warpOf(5)->retired.size() < 1; ++k) e.step();
+  for (unsigned k = 0; k != 40; ++k) e.step();
+  e.core.demote(5);
+  bool drained = false;
+  for (unsigned k = 0; k != 600 && !drained; ++k) {
+    e.step();
+    for (const Drained &x : e.log.back().drained) drained = drained || (x.warp == 5 && !x.refused);
+  }
+  if (!drained) return 16;
+  Alloc f; f.warp = 5; f.slot = 1; f.op = kAllocFree;
+  e.core.alloc(f);
+  e.step();
+  std::vector<Op> q;
+  for (unsigned r = 0; r != kArchGprs; ++r) { Op w; w.k = kLane; w.dst = r; q.push_back(w); }
+  q.push_back(ex);
+  e.launch(6, 3, q);
+  for (unsigned k = 0; k != 400 && e.warpOf(6)->retired.size() < q.size(); ++k) e.step();
+  for (unsigned k = 0; k != 20; ++k) e.step();
+  if (e.core.heldGprs(3) != kArchGprs) return 32;
+  Alloc f3; f3.warp = 6; f3.slot = 3; f3.op = kAllocFree;
+  e.core.alloc(f3);
+  Alloc ra; ra.warp = 5; ra.slot = 3; ra.op = kAllocRestoreAlloc; ra.cta_slot = Env::ctaSlotOf(5);
+  e.core.alloc(ra);
+  bool map = false;
+  for (unsigned k = 0; k != 30; ++k) {
+    e.step();
+    for (const RatMap &m : e.log.back().maps) map = map || m.direction == 1;
+  }
+  waits = unsigned(e.core.counters["restore.first_bind_wait"]);
+  unsigned r = map ? 0u : 8u;
+  for (const std::string &x : e.errors)
+    r |= x.find("finds its reservation short") != std::string::npos ? 1u
+       : x.find("fewer allocatable names than its need") != std::string::npos ? 2u : 4u;
+  return r;
+}
+
+/// At lag 0 the first bind meets warp 6's registers in flight: it waits a
+/// cycle and binds clean. At lag 3 they landed: no wait. The control
+/// (restore-count-extra) counts them at the bind, so it binds at once, one
+/// free (and more) too many, and the first bind's check must fire.
+bool restoreFirstBind() {
+  g_test = "restore first bind (OA 709 (A)(2))";
+  unsigned w0 = 0, w3 = 0, wc = 0;
+  const unsigned r0 = restoreTight(0, false, w0), r3 = restoreTight(3, false, w3), rc = restoreTight(0, true, wc);
+  EXPECT(r0 == 0u && w0 == 1u, "lag 0: checks %u, waits %u (want 0, 1)", r0, w0);
+  EXPECT(r3 == 0u && w3 == 0u, "lag 3: checks %u, waits %u (want 0, 0)", r3, w3);
+  std::printf("  %-24s %s\n", "control restore-count-extra", (rc & 2u) ? "caught" : "MISSED");
+  EXPECT(rc & 2u, "counting the frees in flight at the first bind should fire its check (checks %u, waits %u)", rc, wc);
+  return r0 == 0u && w0 == 1u && r3 == 0u && w3 == 0u && (rc & 2u);
+}
+
 /// OA's rev 166: a destination's width is its committed width, read from
 /// the table at rename, not DEC's (no channel carries one). A warp whose
 /// table says 32 bits writes R4 and R5 with a test's narrow hint, then
@@ -3876,6 +3953,7 @@ void testParkedLayout() {
   g_test = "parked layout (control)";
   EXPECT(!held, "a restore without the layout should break the parked-layout checks");
   restoreCancel();   // OA 705 (2), at the model's own restore lag
+  restoreFirstBind();   // OA 709 (A)(2)
 }
 
 /// TI-27 (OA's rev 170): the final-exit bit. Lanes 0-15 exit (a partial
@@ -7930,12 +8008,14 @@ void swapSweep(unsigned seeds) {
 /// warps; every warp retires its whole program, through swaps.
 void testSwap() {
   // The policy, evict (DA), under every go form; swap, the knob, beside it.
+  // Go forms 1 and 2 (rename_one_warp) are model-only (OA 710, OI-435): the
+  // RTL builds form 0 alone.
   uint64_t abandoned = 0;
   for (unsigned mode : {Env::kEvict, Env::kSwap})
     for (unsigned one : {0u, 1u, 2u})
       for (unsigned seed = 1; seed <= 6; ++seed) {
         if (mode == Env::kSwap && one != 0) continue;
-        g_test = std::string(mode == Env::kEvict ? "evict" : "swap") + " go " + std::to_string(one) + " seed " +
+        g_test = std::string(mode == Env::kEvict ? "evict" : "swap") + " go " + std::to_string(one) + (one ? " (model-only)" : "") + " seed " +
                  std::to_string(seed);
         Config c = baseConfig();
         c.decq = 13;
@@ -8817,6 +8897,11 @@ int main(int argc, char **argv) {
   if (argc > 1 && std::string(argv[1]) == "--demote-hold") {   // OA 640's hold alone
     testDemoteHold();
     std::printf("ooe-test --demote-hold: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
+    return g_fail ? 1 : 0;
+  }
+  if (argc > 1 && std::string(argv[1]) == "--first-bind") {   // OA 709 (A)(2)'s check alone
+    restoreFirstBind();
+    std::printf("ooe-test --first-bind: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
     return g_fail ? 1 : 0;
   }
   if (argc > 1 && std::string(argv[1]) == "--sq-gap") {   // OA 636's assertion alone

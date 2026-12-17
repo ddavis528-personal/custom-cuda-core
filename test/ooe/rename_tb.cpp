@@ -608,6 +608,12 @@ void clearInputs() {
   dut->ctl_rpkl = control == "park-lost";
   dut->ctl_notqa = control == "no-tqa";
   dut->ctl_rkep = control == "restore-kept";
+  dut->ctl_rbl = control == "rbusy-late";
+  dut->ctl_nopb = control == "no-pk-byp";
+  dut->ctl_rscd = control == "restore-cand";
+  dut->ctl_rstd = control == "rstl-drop";
+  dut->ctl_rsrt = control == "restore-rt";
+  dut->ctl_rqlt = control == "rq-late";
   clearAll(dut->run_cq01h, S * LB);
   clearAll(dut->ret_cq01h, S * LT);
   dut->reach_cq01h = 0;
@@ -1305,7 +1311,9 @@ void newCore(const Core &c) {
                         !cfg.cand_home || !cfg.ret_late)) || !cfg.rename_preds || gf.capacity() != NG || pf.capacity() != NP ||
          gf.bufferCap() != FB || gf.banks() != FK || pf.bufferCap() != FB || pf.banks() != FK || c.rsEntries() != N ||
          c.rsRcuEntries() != NR || cfg.ren_floor != FLG || cfg.ren_ceil != CLG || cfg.pred_ren_floor != FLP ||
-         cfg.pred_ren_ceil != CLP || cfg.restore_lag != 3 || cfg.rename_one_warp != Config().rename_one_warp;
+         cfg.pred_ren_ceil != CLP || cfg.restore_lag != 3 ||
+         // rename_one_warp 1 and 2 are model-only (OA 710, OI-435): ooe_go builds 0.
+         cfg.rename_one_warp != Config().rename_one_warp;
   // A core stopped mid-run may leave a group in flight, whose grant never
   // comes: the reset is raised first (its retirements unneeded).
   const bool was_stopped = stopped;

@@ -3479,10 +3479,13 @@ void Core::control() {
       // reservation, which the floor guarantees (V-30), then the map so
       // PCA's rows land in them. The warp waits for restore-activate.
       // RAU sends it with the slot's own free (kAllocFree, the same cycle),
-      // so the check counts the frees still in flight, every free register
-      // buffered or not (OI-428): they are allocatable before the first
-      // lane binds (restore_lag).
-      if (!gprReserved(a.slot, kArchGprs, true) || (cfg_.rename_preds && !predReserved(a.slot, kArchPreds, true)))
+      // so the check counts the frees in flight, every free register
+      // buffered or not (OI-428; OA 709 (A)): only frees already sent when
+      // the restore-allocate is decided, those this cycle's earlier allocs
+      // and steps made, never a later one. They are allocatable by the
+      // first bind, which checks it (restoreStep).
+      if (!gprReserved(a.slot, kArchGprs, true) ||
+          (cfg_.rename_preds && !predReserved(a.slot, kArchPreds, true)))
         err("V-30: restore-allocate for slot %u finds its reservation short", a.slot);
       // The registers come through the candidate buffers, up to a port's
       // worth a cycle, while rename stalls (OA's response OI-41): see
@@ -3492,6 +3495,8 @@ void Core::control() {
       s.restore_gpr = kArchGprs;
       s.restore_pred = kArchPreds;
       s.restore_at = now_;
+      s.restore_first = true;
+      s.restore_waited = false;
       if (cfg_.restore_lag) {
         // OI-427: due restore_lag cycles on; those arriving together, by slot.
         auto it = restore_pend_.end();
@@ -5961,6 +5966,23 @@ void Core::restoreStep() {
     }
     return rlog_.ren[base + k];
   };
+  // OA 709 (A)(2): the first bind finds the whole need allocatable, every
+  // free the decision counted landed. At lag 0 the restore may meet a free
+  // still in flight: it waits a cycle for it, never borrows. A need still
+  // short then (or at any lag over 0) is a free counted that lands after
+  // the bind, or one counted that was never sent.
+  if (s.restore_first) {
+    const bool ok = gprReserved(si, kArchGprs) && (!cfg_.rename_preds || predReserved(si, kArchPreds));
+    const bool seen = !cfg_.inject_restore_count_extra ? ok
+                      : gprReserved(si, kArchGprs, true) && (!cfg_.rename_preds || predReserved(si, kArchPreds, true));
+    if (!seen && !cfg_.restore_lag && !s.restore_waited) {
+      s.restore_waited = true;
+      count("restore.first_bind_wait");
+      return;
+    }
+    if (!ok) err("V-30: restore for slot %u finds fewer allocatable names than its need at its first bind", si);
+    s.restore_first = false;
+  }
   // restore.alloc_wait (TI 361, AR 315): a cycle the restore has registers
   // left to allocate and the free pool gives it none.
   if ((s.restore_gpr && !gprAllowed(si, 1)) || (s.restore_pred && cfg_.rename_preds && !predAllowed(si, 1)))

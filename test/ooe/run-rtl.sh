@@ -788,6 +788,14 @@ for c in port-reverse drop-restore drop-retire drop-squash no-pending no-lead pe
     say "  control $c (rat)" "caught"
   fi
 done
+# OA 709 (B)(v): ret-late must fire rat_restore_after_retire itself (OA
+# 629), the assertion CCV-L23's pw_rst read (piece (f)) is bound to.
+a_out=$(RAT_CONTROL=ret-late "$dir/rat_tb" 3 +verilator+error+limit+1000000 2>&1)
+if grep -q "CCV rat_restore_after_retire failed" <<<"$a_out"; then
+  say "  control ret-late (rat, rat_restore_after_retire assertion)" "caught"
+else
+  say "  control ret-late (rat, rat_restore_after_retire assertion)" "MISSED"; fail=1
+fi
 
 # ooe_ratmap (OA 435 (8)): ccv_ooe_rcu_map and the parked layout, against
 # the model's maps as the adapter queues them and its parked layout,
@@ -815,6 +823,14 @@ for c in wrong-slot cw-shift no-read-lead no-rsl-lead restore-first read-at-writ
     say "  control $c (ratmap)" "caught"
   fi
 done
+# OA 709 (B)(iv): read-at-write must fire read_not_written itself, the
+# assertion CCV-L23's pk_cq05h read by rd_cq03h is bound to.
+a_out=$(RATMAP_CONTROL=read-at-write "$dir/ratmap_tb" 3 +verilator+error+limit+1000000 2>&1)
+if grep -q "CCV read_not_written failed" <<<"$a_out"; then
+  say "  control read-at-write (ratmap, read_not_written assertion)" "caught"
+else
+  say "  control read-at-write (ratmap, read_not_written assertion)" "MISSED"; fail=1
+fi
 
 # Rename 1 (OI-67): ooe_headrd per slot, ooe_ren1, the Rename 1 register and
 # ooe_ren1n beside ooe_rat (test/ooe/ooe_ren1_tb.sv), driven from the
@@ -856,10 +872,10 @@ done
 # sectioned rows (NS 4, slice 6: the narrow allocator), its random cores
 # held to the decided form (its directed cores, timed for whole rows, are
 # the first build's).
-for cfg in "rename - 25 drop-free,no-lead,no-write-bits,no-hold,drop-restore,no-reads,no-grant,no-cw-write,no-spec,no-prv,pw-drop,pn-late,po-skip,pw-lost,fill-order,late-fill,drop-tgt-add,tg-rank,no-sq-l,restore-late,port-steer,slot-rot,drop-confirm,restore-slow" \
+for cfg in "rename - 25 drop-free,no-lead,no-write-bits,no-hold,drop-restore,no-reads,no-grant,no-cw-write,no-spec,no-prv,pw-drop,pn-late,po-skip,pw-lost,fill-order,late-fill,drop-tgt-add,tg-rank,no-sq-l,restore-late,port-steer,slot-rot,drop-confirm,restore-slow,rbusy-late,no-pk-byp,rstl-drop,rq-late" \
            "rename_ceil RENAME_FLOORS=4,8 0 -" \
            "rename_scarce RENAME_NAMES=144,24 25 no-take-q,no-take-q2,unmet-now,no-last-take,no-room-take,pool-en-short:8,no-tqa" \
-           "rename_sec RENAME_SECTIONS=1 25 drop-free,no-lead,no-reads,no-merge,no-cw-write,pend-follows,fill-order,port-steer,park-lost,restore-kept,no-rsl-lead,no-pk-lead"; do
+           "rename_sec RENAME_SECTIONS=1 25 drop-free,no-lead,no-reads,no-merge,no-cw-write,pend-follows,fill-order,port-steer,park-lost,restore-kept,no-rsl-lead,no-pk-lead,no-pk-byp,restore-cand,restore-rt,rq-late"; do
   set -- $cfg
   name=$1 env=$2 nseeds=$3 ctls=$4
   [ "$nseeds" = 25 ] && nseeds=$seeds
@@ -916,14 +932,24 @@ for cfg in "rename - 25 drop-free,no-lead,no-write-bits,no-hold,drop-restore,no-
   # OA 636: restore-late must fire the bench's rename_after_restore (a take
   # of a squashed slot before its restore reaches ooe_rat). OI-427:
   # restore-slow must fire restore_bound (V-64's ceil(16/R)+1).
-  for ca in po-skip:po_seen pw-lost:pw_conserve restore-late:rename_after_restore restore-slow:restore_bound; do
+  # OA 709 (B): each read lint's CCV-L23 names in piece (f) is bound to an
+  # assertion and a control that fires it: (i) rbusy-late, rbusy_no_take;
+  # (ii) no-pk-byp, pks_not_read_written; (iii) restore-cand, restore_name,
+  # and restore-rt, restore_no_rt; (v) rstl-drop, rstl_exact; no-pk-lead,
+  # pk_led; no-rsl-lead, rsl_led; and rq-late, the bench's own check of
+  # the map request (a bench line, not an assertion: "=" marks it).
+  for ca in po-skip:po_seen pw-lost:pw_conserve restore-late:rename_after_restore restore-slow:restore_bound \
+            rbusy-late:rbusy_no_take no-pk-byp:pks_not_read_written restore-cand:restore_name \
+            restore-rt:restore_no_rt rstl-drop:rstl_exact no-pk-lead:pk_led no-rsl-lead:rsl_led \
+            "rq-late:=restore map request differs"; do
     c=${ca%%:*} a=${ca#*:}
     case ",$ctls," in *,$c,*) ;; *) continue;; esac
     a_out=$(RENAME_CONTROL=$c "$dir/rename_tb" 3 +verilator+error+limit+1000000 2>&1)
-    if grep -q "CCV $a failed" <<<"$a_out"; then
-      say "  control $c ($name, $a assertion)" "caught"
+    case $a in =*) a_pat=${a#=} a_lbl="bench check: ${a#=}";; *) a_pat="CCV $a failed" a_lbl="$a assertion";; esac
+    if grep -q "$a_pat" <<<"$a_out"; then
+      say "  control $c ($name, $a_lbl)" "caught"
     else
-      say "  control $c ($name, $a assertion)" "MISSED"; fail=1
+      say "  control $c ($name, $a_lbl)" "MISSED"; fail=1
     fi
   done
 done
