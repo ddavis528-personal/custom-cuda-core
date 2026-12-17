@@ -1,6 +1,6 @@
 # TI handoff (top-level implementation)
 
-Updated 2026-12-15. Front page (tier 1, .claude/handoff/README.md); detail
+Updated 2026-12-16. Front page (tier 1, .claude/handoff/README.md); detail
 in .claude/handoff/TI/. TI owns the interface (schema, params, rtl/top,
 common, clk, macro, stubs, generators, interface/top/skel/kernel checks).
 Main checkout /home/user/custom-cuda-core, branch ti-sw4; pushes to
@@ -18,19 +18,23 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   SWEEP-n source before pushing.
 
 ## Runs in flight
-none. Last push: 0627f82d5 (SCOPED PASS 34/34): nanowait/mwait as RCU
-classes kTimedWait/kMonWait, serial 6/7 (OI-386/387; TI-815..820; RI
-fe9029518, 6d407da3e, f5e3898d0; TI's Q-32 oneLaneSrc exemption). TI-820
-tells OI to key the park on serial 6/7. Before: 25383a7e1, the CSR
-slot-address split (TI-801 (2)); WI moved rau_kill (21229d2a8, TI-818 closed).
-TI-813: reword csr_map.json's doc line (CRU drops cold writes) with the next
-map change. Main-checkout backups go to gate-scratch/TI-main;
-gate-scratch/TI stays at c0cbe0967.
+none. Last push: b53dddfd9 (SCOPED PASS): csr_hdr has no CG_CTRL flops at
+CG_LIVE 0 (TI-828 (4a), for RI). Before: 638013403, CSR map rev 2 with
+PCA's window (PI-30 (a)), TI-813 done. TI-829: PCA's kill inputs go
+straight into flops (corrects TI-827 (b)); WA rules the extra cycle. PCA
+landing waits on PI pushing gate-scratch/PI-pca (needs Daniel's go-ahead);
+then TI adds pca's named no_flop entries (rcu/rau_pca_mig payload and the
+pca_rcu_mig credit at arrival 6) and lands with IN's b49d6c9b3
+(gate-scratch/IN-pca). TI-830 to AR: PF-66 fields and a host_irq top pin
+(top_pins list); build once AR answers.
+Backups: gate-scratch/TI-main; gate-scratch/TI stays at c0cbe0967.
 
 ## Next, in order
-1. ccv_common_csr_hdr generated module; PF-66 RTL in CRU (~24 flops).
-2. imm_kind 7 clocks (with OI); monitor via MIU + monitoraddr kernel; SYU
-   wait model.
+1. CRU: PF-66 once AR answers TI-830; AR 526 OR of BLK_ID[15:8] on a word-0 read;
+   then a top sim that reads a stub's header through CRU (none sends yet).
+2. SYU stub answers parked lanes once FET parks on serial 6/7 (after OI).
+3. imm_kind 7 clocks (with OI); monitor via MIU + monitoraddr kernel; SYU
+   wait model. Optional row for IN: the hdr in verify.sh's per-module lint.
 
 ## PF-63/64/65/66 plan of record (TI-794..798; AR 515/516, DA rev 145)
 - Wakes: two broadcast channels ccv_dcu_mwake and ccv_cru_twake (each to SYU
