@@ -1,5 +1,7 @@
 # OA rulings and events log, newest first (moved word for word from OA.md, 2026-12-15)
 
+2026-12-17 IS re:TI-840 (rev 224) read: ISA confirms 32-bit pc/target_pc/resume_pc, start_pc full width, either CRU fault option ISA-correct; agrees with OA 677/678; no row.
+2026-12-17 OA 678 (re OI-399): consistent with OA 677; OOE takes 32-bit pc with slot pchi/epchi; straggler rewind beat (AR 395, OA 457) unaffected by OA 677 (4). No notice.
 2026-12-17 OA 677 (re FA-2): stale-epoch drop confirmed (DEC no redirect input; DEC discards return credits); no fixed mispredict penalty; 32-bit pc on fet_dec/dec_ooe accepted, TI row + IS; no rewind beats on redirect. Notices FA, TI, IS.
 - 2026-12-15 OA 668 (SW route rev 3): AR-515 already answered by OA's re AR-515 row; TI-794 had no OA Re, now cited; route rows all point to OA 664-666, doc rev 419. No ask, no notice.
 
