@@ -48,7 +48,7 @@ survives a compaction. CLAUDE.md holds the repo's rules; this holds IS's.
 Disk, stuck-gate and old detach notes: IS/gate-timing.md.
 
 ## Register bookmarks (revs read through)
-Conventions 24, AR 524, OA 678, IS 224, TI 829, OI 577, CP 172, DA 147, RA 216, RI 145, MA 551, MI 221, DI 277, WA 180 (tab c7e32865-f040), WI 118 (tab a6f35a42-72ad), PI 55 (tab a7a89d54-1290), SW 31 (tab 8e904ad0-1626), IN 37 (tab a6dde2ca-33a6, session_01QPk2jw3NtEVZmPabxMgFrF; in roster), FA 7 (tab f114ad24-72d4, session_01QPk2jxMKvAaEL9GZtTCYRW; NOT in roster, so notice.py refuses to=FA: compose with another prefix and hand-edit to=FA): pass WA/WI/PI/SW node ids to register-reader.
+Conventions 24, AR 524, OA 678, IS 226, TI 829, OI 577, CP 172, DA 147, RA 216, RI 145, MA 551, MI 221, DI 277, WA 180 (tab c7e32865-f040), WI 118 (tab a6f35a42-72ad), PI 55 (tab a7a89d54-1290), SW 31 (tab 8e904ad0-1626), IN 37 (tab a6dde2ca-33a6, session_01QPk2jw3NtEVZmPabxMgFrF; in roster), FA 24 (tab f114ad24-72d4, session_01QPk2jxMKvAaEL9GZtTCYRW; NOT in roster, so notice.py refuses to=FA: compose with another prefix and hand-edit to=FA): pass WA/WI/PI/SW node ids to register-reader.
 Read through the register-reader subagent; this file is the durable
 bookmark store.
 Old ping notes and RA/RI tab notes: IS/history.md.
@@ -69,6 +69,8 @@ Settled state, sweep by sweep: IS/history.md (grep it).
 - re:CP-96 (IS rev 222): invariant 8 now says Format E conforms by slot (compiler e497475, pushed b1dc681 with CP edd95a0 merged); monitor's checker warnings are naming; alias override offered to CP. CP notified.
 - re:FA-6 (IS rev 223; FA owns FET/DEC): 31-bit lane PCs (only the 4 GiB window binds); no form past 48 bits; image-end straddle read as F-FETCH at its PC; opcode width is ops.json's (TI). FA notified. Two DA questions put to Daniel: a 2^24 code-image bound (F-FETCH check at ret and indirect targets), and a normative §12.3 sentence for an image-end straddle.
 - re:TI-840 / OA-677 (3) (IS rev 224): ISA confirms pc/target_pc/resume_pc fit CCV_W_PC_WINDOW (ret concatenates PC[47:32]; indirect call is call-to-ret-stub); start_pc full width; either CRU fault-pc option ISA-correct; A-18 area only. TI, OA notified. Handoff edit pushed with this commit.
+- IS-29 (IS rev 225, Needs AR; Daniel asked AR first): FA-6's two DA questions, a 2^24 code-image cap (F-FETCH at ret/indirect targets) and a normative §12.3 image-end straddle sentence. When AR answers, take AR's view with them to Daniel.
+- re:TI-840 FA condition (IS rev 226; FA rev 24): relative targets and fall-through are full adds, a target past the window edge is F-FETCH, so OOE flags carry/borrow out of bit 31 on the redirect (existing text, no DA). FA, TI, OA notified.
 
 ## Open work (most urgent first)
 1. TI-49 (2) and (3): OA rules on quieter notices and the register-reader
