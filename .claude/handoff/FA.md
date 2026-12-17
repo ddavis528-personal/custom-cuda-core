@@ -35,8 +35,8 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   body as prompt if the type is missing.
 
 ## Register bookmarks (revs read 2026-12-17)
-Conventions 24, AR 530, OA 677, IS 222, TI 828, OI 593, CP 174, RA 216,
-RI 159, MA 584, MI 233, DI 300, WA 196, WI 142, PI 75, IN 66, SW 37, FA 7,
+Conventions 24, AR 531, OA 679, IS 223, TI 829, OI 594, CP 174, RA 216,
+RI 159, MA 585, MI 233, DI 300, WA 198, WI 142, PI 75, IN 66, SW 37, FA 24,
 DA 149. Newest sweep: SWEEP-11, source aa073be25 (ccr-b38c7f66-le34d0).
 Ten tabs' "FA" searches were truncated (substring hits); read IS, OI, CP,
 RA, RI, MA, MI, DI, WI, PI by sinceRev at the next sweep.
@@ -46,11 +46,13 @@ RA, RI, MA, MI, DI, WI, PI by sinceRev at the next sweep.
   roster, handoff and SWEEP-11 merge.
 
 ## Open work, most urgent first
-1. Answers to FA-1 to FA-6: read each as it arrives; detail in
-   `FA/questions.md`. FA-5 answered by TI-836; FA-7 settled by Daniel.
-   TI-836..839 answered (FA tab rev 7: ops.json slots/fet_kind, wrong-path
-   stub mode, provisional invalidate contract, guarded-arrive crack); wait
-   for TI's follow-up.
+1. Settled 2026-12-17 (detail and every ruling in `FA/questions.md`):
+   FA-1..4, FA-6 agreed; FA-7 Daniel's; FA-5 responded (TI fills
+   ops.json slots/fet_kind). Waiting on: TI-840 (32-bit pc; IS to rule the
+   out-of-window carry), FA-8 (five-beat migration; WA, TI). FA owes: a
+   prefetch-hint row to WA after sizing; the kill-case credit conservation
+   in the FET tab (re OA 677); opcode width/class with TI; Q-42 area and
+   wire target to AR.
 2. Raise a row: predict unguarded direct branches (BRA, C_BRA, CALL) taken
    at predecode. The stub predicts every branch not-taken, so each jump is
    a mispredict today; measure the S1 gain first (CCV_FET_PERFECT bounds

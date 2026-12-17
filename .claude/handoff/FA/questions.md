@@ -62,3 +62,32 @@ TI's answers and rows (TI tab rev 828), FA's responses (FA tab rev 7):
 Found: ops.json marks NANOWAIT and MWAIT guardable. A guarded wait whose
 lanes all have a false guard returns aux 0, so it is the same release gap
 as FA-1 (3)'s rs=0. Raise it if AR's answer doesn't cover it.
+
+Answers (2026-12-17; FA's responses at FA tab rev 24):
+- AR 529 (FA-1): AR 375 does not bind the per-lane form; price a
+  ccv_common_rf_1r1w and encodings. Any form restores bit for bit (PCs,
+  live mask, waiting bits, fairness), reuses only after ckpt_free (V-46),
+  keeps redirect-to-fetch latency or prices the loss, migrates whole, keeps
+  V-56/57 and IS-17's bound. Neighbours: MLC, PCA, DEC abut; dec_ooe_uop
+  runs over MIU. No area target: FA proposes one (Q-42). Five-beat
+  migration live -> FA-8. nanowait rs=0: SYU answers at once (SYU tab rev
+  15). No idle mark for waits (OOE times WAIT itself). Invalidate: whole
+  arrays, launch closed, no squash; ack when no fill can install stale
+  (TI-838 final). Sizing is FA's from the snapshot kernels; arrays at or
+  over the macro minimum are SRAM; parity + refetch accepted (I-cache and
+  ITLB).
+- OA 677, OI-399 (FA-2): OOE drops stale epochs and returns credits; no
+  fixed penalty (FA gave DEC 2 cycles); 32-bit pc accepted (TI-840); no
+  rewind beats on a redirect: recovery is FET-local. OI's end-to-end squash
+  proof waits on FA's models in lockstep.
+- WA (FA-3): PF-57 ends at fet_launch landing; hint needs FA's figure and
+  design (FA gave ~60 cycles cold); contracts unchanged.
+- MA (FA-4): one ITLB miss outstanding; shared 8-deep walker FIFO, no
+  priority; walk ~30 cycles (3 PTE reads), ~110 from MLC; no walk fault;
+  no I-side L2 (MA can add a data-TLB lookup if FA asks); invalidate only
+  via CRU. FA named the entry: ppn[31:0] + execute[32], 33 bits.
+- IS (FA-6): plan 31-bit lane PCs (2^24 bound put to DA); nothing past 48
+  bits; page straddle ordinary, past code_bounds F-FETCH at the PC; opcode
+  width and class are TI's and DEC's.
+- TI-840: FA confirmed (a) and (b); asked IS whether a relative target
+  leaving the window is F-FETCH (then OOE flags the carry) or a wrap.
