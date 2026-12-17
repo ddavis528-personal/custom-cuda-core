@@ -34,13 +34,16 @@ Branch `ccr-564baaef-1wyjsz` in both repos. AR's seed is in git history
 ## Bookmarks (tab revs read)
 See the last lines of WA/history.md or the newest sweep line below.
 DA 145, AR 535, OA 663, IS 226,  OI 576, CP 169, RA 214, RI 153, MA 552, MI 221,
-DI 275, Conv 24, WA 200, WI 143, PI 74, SW 31, IN 37, TI 829, FA 30 (12-17). RAU tab 189, PCA tab 98.
-Last WA responses row m8yvbw8rqgz.466814 (rev 200, re:AR-534; append rows with insert side end on table m8yvbw8rqgz.877, as blocks); last opens row WA-38 = m8yvbw8rqgz.454443
+DI 275, Conv 24, WA 201, WI 143, PI 74, SW 31, IN 37, TI 829, FA 30, SA 2 (12-17). RAU tab 189, PCA tab 98.
+Last WA responses row m8yvbw8rqgz.468265 (rev 201, re:SA-6; append rows with insert side end on table m8yvbw8rqgz.877, as blocks); last opens row WA-38 = m8yvbw8rqgz.454443
 (rev 181). SWEEP-8 source 86671343e merged (27211b579). Friday pings: next 12-18
 (notice.py ping, then check pongs).
 
 ## Open work, most urgent first
 00. Threads (12-16), waiting on others:
+   - SA-5/SA-6 (WA 201, notices SA, AR): SA (SYU architect, session_01QPk2jvevmidPpWNa6941w1, tab ea4f0c49-fdb1,
+     not in roster; send by id). SA-5: RAU needs (a) two twake sidebands (lead to RAU only); AR rules CRU's
+     second compare, TI applies; never (c). SA-6 answered: restore order/cap, deadlock closed, op 0 at kill, no lost rel.
    - AR-534/IS-29 (WA 200; WI-83 accepted, waits on TI param; FA 30: beats 5->4 if derived, consistent with WA 199): 16 MiB code image; RAU intake check on code_bounds VPN bits
      [15:CCV_W_CODE_IMAGE-16] + first<=last, grid_evt error grid_cause 5, no admission cycle. TI param
      (16 <= W <= PC_WINDOW), schema doc, kernel line error 5; WI model/RTL + assertion/mutation.
