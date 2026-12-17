@@ -39,13 +39,16 @@ History and older register notes: .claude/handoff/EI/history.md.
   after the one gating at 13:30). Merge into the push branch once that lands.
 
 ## Decoder state
-- Scratch worktrees (remove with `git worktree remove --force` when done):
-  /tmp/claude-0/s/964075557204/scratchpad/ti2 = TI's a777c8dbe + EI's
-  sim/dec, blocks.list, main.cpp patched for dec-no-range; build/skel-ei.
-  ti-wt (48b2e0d93) is superseded. Runs: scratchpad kr4/run.sh <oracle>
-  <outdir> [break]; oracles in main checkout build/oracle/<k>/oracle.jsonl.
-- At a777c8dbe: 74/74 kernels pass under CCV_DEC_IMPL=model, 0 decfail,
-  0 cf (kr4/summary.txt); dec-no-sext, dec-swap-src controls fail.
+- Scratch worktree (remove with `git worktree remove --force` when done):
+  /tmp/claude-0/s/964075557204/scratchpad/ti3 = TI's fb9ef7c34 (pin
+  4612bc6, oracles built in its build/oracle) + EI's sim/dec, blocks.list,
+  and wrongPathRefused moved out of kernel.cpp's anonymous namespace (TI's
+  link bug, EI rev 15); build/skel-ei. Runs: scratchpad kr5/run.sh
+  <oracle> <outdir> [break].
+- At fb9ef7c34: 74/74 kernels pass under CCV_DEC_IMPL=model (kr5/
+  summary.txt); rokill wp-past-fault clean (refused 23, decoded 26);
+  dec_decode_test and dec_test pass, every control fails. No oracle ends in
+  F-ILLEGAL yet; O-100's ranges not in ops.json yet.
 - Not yet in: serial 8/9 (D12 (11); TI's 90a1a8ecd widens serial to 4 bits),
   MONITOR nsrc 2 (FA-29 (2), TI). D12 (14) O-100 checks: with pin 4612bc6
   (TI's 54e7828d7) as operand_ranges entries; F-ILLEGAL kernels arrive then.
@@ -56,18 +59,16 @@ History and older register notes: .claude/handoff/EI/history.md.
   roles in kOpEnc, the two breaks, ranges/masks; FA FYI). EI tab rev 11:
   the response to D12 (13)-(15) and TI-861 (notices sent to FA and TI).
 - TI-861: TI writes operand_ranges and emits kUnclaimedEnc.
-- FA D12 (17) (DEC rev 57): at pin 4612bc6 the ranges/O-100 checks run on
-  kernels, causes from ccv-sim (CRU stub holds them). D12 (18) (rev 58):
-  a wrong-path word whose row wrongPathRow refuses -> one F-ILLEGAL uop,
-  done in the host wrapper, not dec_core. EI rev 13 proposed TI's hook
-  `bool wrongPathRefused(tid, word)` (stub.h decl, kernel.cpp def); the
-  adapter's decode() calls it before decodeWord, bin wrong_path_refused.
-  Waiting on TI. TI's 02334a711 drops instead (F15 (16), withdrawn).
+- FA D12 (17)-(18): D12 (18)'s conversion is in the adapter (c92c5e7f1),
+  calling TI's wrongPathRefused(tid, word) (TI-867, fb9ef7c34), plus the
+  stub's wrong_path_* bins (750e38eb9). TI must move its definition out of
+  the anonymous namespace (EI rev 15). D12 (17): causes held by
+  checkAgainst + CRU; run F-ILLEGAL kernels and O-100 ranges when they land.
 - TI-862/863: table 375d20ebc, roles 7d8ee1060, ranges a777c8dbe (all
   answered in EI rev 12; asked TI for dec-no-range in main.cpp).
 - FA D12 (16) (DEC rev 56, FA rev 68): take->send stays 2, change nothing;
   unread fields to CP as FA-29 (1), MONITOR's two sources to TI as FA-29 (2).
-- Bookmarks: EI 13, FA 78, TI 854, DEC tab 58.
+- Bookmarks: EI 15, FA 78, TI 856, DEC tab 58.
 
 ## Open work, most urgent first
 1. Gate result -> merge ei-dec-model -> gate-push (CCV_PUSH_BRANCHES=ccr-f0003c42-ae1cos).
@@ -76,8 +77,8 @@ History and older register notes: .claude/handoff/EI/history.md.
    run-decode-test.sh with CCV_DEC_IMPL=model; gate-push.
 3. Pin 4612bc6: run the F-ILLEGAL kernels under the model (dec-no-range must
    fail them, once TI adds it to main.cpp); then the stub follows (TI-863).
-4. TI's wrongPathRefused hook lands -> call it in dec_block.cpp decode()
-   (D12 (18)); rerun check-kernel's wp-past-stop under the model.
+4. TI fixes wrongPathRefused's linkage -> check-kernel's wp-past-fault
+   under the model on the merged branch.
 5. Serial 8/9 (D12 (11)) once OOE decodes serial 8; dec_unit bench cases
    for D12 (12)/(14) (IN: FA-25).
 6. Merge FA's branch when the FI/EI register commit lands.
