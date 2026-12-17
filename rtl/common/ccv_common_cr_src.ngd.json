@@ -12,12 +12,6 @@
       "by": "TI",
       "date": "2026-11-28",
       "why": "AR 434 (2): at FLOPPED 1 lead_o = lead_d & go, the same channel's lead under the sending exception, timed as the pair of port budgets: lead_d from the block's flops at 10, one AND to lead_o, required at 12; credit_in and stall reach lead_o at 0."
-    },
-    "thr_q": {
-      "required": 0.0,
-      "by": "TI",
-      "date": "2026-12-16",
-      "why": "re:WI-74, re:WI-79 (WI-80): thr_q is the count register's own bits (assign thr_q = cr_q[CW +: NTHR]), which nothing else in cr_src reads (cr_nxt takes count_q and ok_q), so it leaves at 0 and a parent may take it at 0, as RAU's u_sy, u_dm and u_ao do (their shares 6.0, 7.0 and 9.4). As ccv_common_cr_cnt's thr_q (MI-159)."
     }
   }
 }
