@@ -135,3 +135,21 @@ Also in the live tab since rev 105:
    a refused wrong word, credits as normal) as the one rule. The default
    becomes CCV_FET_HOLD=0 once ti-fa24 lands, with no mispredict hold.
    Item 17 stands.
+
+## F15 (22) (FI-17; FA rev 86, FET tab rev 132)
+
+(a) A restore's asid and code_bounds ride ccv_rau_fet_mig direction 1 in
+the launch's form (FA-31 (1)); FI's per-warp table is a named, unpriced
+stand-in until then. (b) The generation flips only at a launch or restore;
+assert fet_gen_wrap (two new occupants under one fill or walk); if a
+kernel reaches it, FA widens the generation. (c) code_bounds is the first
+and last code page's VPNs, 32 bits each (VA[47:16]); itlb_refill carries
+execute at bit 32; the DEC stub takes fetch_fault as D12's fault uop; then
+F7 is built as written, an F-FETCH test per check. (d) An epoch-only
+notice stops the warp's stream the cycle it lands, before D. (e) A timed
+waiter in a rewind beat takes the beat's PC; step 3 moves back only
+waiting, timed lanes in no beat. (f) The held kill bit lasts until a launch
+or restore names the warp_id; a notice after a quiet ack is the kill's;
+assert none lands after the relaunch. (g) Killed mid-restore: take
+pca_fet_mig, return its credit, drop the PCs (pca_drop_killed), ack quiet.
+(h) The inval handles are TI's (TI-885).
