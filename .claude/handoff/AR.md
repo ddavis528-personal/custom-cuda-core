@@ -63,6 +63,12 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   adopted (RA-230, priced by OI/OA, >0.2% Daniel's); per-section predicate
   write enable; merge at A+LAT-1; SFU descriptor depth LAT_SFU-1. RA
   bookmark rev 222.
+- FA-13 (FET/DEC round 1) answered by AR 543 (.878063, rev 549), FA
+  notified; FA-9 closed by FA's response (FET rev 73, DEC rev 31; FA-10 to
+  TI, FA-11 to OA, FA-12 to WA/SA). Fairness held to CCV_FAIR_N's doc;
+  I-cache port occupancy queried (80% vs 40%); checkpoints in flops for v1.
+  Owed: ask Daniel for a flop-to-macro-bit area parameter. FA bookmark
+  rev 35.
 
 ## Open work, most urgent first
 0. **LANE to RA, SYU to SA (Daniel 12-17, DA row .153545).** AR wrote
