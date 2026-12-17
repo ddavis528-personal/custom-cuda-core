@@ -58,7 +58,11 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   RA notified: decode via ccv_op_attr; FMA split E1/E2/E3 with an NGD
   estimate, a miss priced as uniform LAT_LANE 8 (PF row, S1); five SFU
   table sets; A2 fadd reuses FP32 fadd if IS confirms; gate the leads from
-  the wake. Rounds 2-4 to come.
+  the wake. Round 2 (RA-232, RCU-LANE seam) answered by AR 542 (.875740,
+  rev 547): co-issue one latency class; three ages only if LAT_LANE 8 is
+  adopted (RA-230, priced by OI/OA, >0.2% Daniel's); per-section predicate
+  write enable; merge at A+LAT-1; SFU descriptor depth LAT_SFU-1. RA
+  bookmark rev 222.
 
 ## Open work, most urgent first
 0. **LANE to RA, SYU to SA (Daniel 12-17, DA row .153545).** AR wrote
