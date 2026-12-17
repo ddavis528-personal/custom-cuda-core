@@ -316,12 +316,35 @@ def encodings(rows, db):
     for a in range(len(encs)):
         for b in range(a + 1, len(encs)):
             p, q = encs[a], encs[b]
-            low = (1 << (8 * min(p["bytes"], q["bytes"]))) - 1
-            both = p["mask"] & q["mask"] & low
-            if (p["value"] ^ q["value"]) & both == 0:
+            if overlap(p, q):
                 raise Refused("params/ops.json: %s (%s) and %s (%s) encode alike: one word "
                               "matches both" % (p["key"], p["rec"], q["key"], q["rec"]))
     return encs
+
+
+def overlap(p, q):
+    low = (1 << (8 * min(p["bytes"], q["bytes"]))) - 1
+    both = p["mask"] & q["mask"] & low
+    return (p["value"] ^ q["value"]) & both == 0
+
+
+def unclaimed(db, encs):
+    """The pinned compiler's instruction records no row stands for (FA
+    re:TI-858, D12 (10)): what DEC must read as no row of the table, so a word
+    that matches one is told from noise, and none an oracle records may match
+    one. A record that encodes alike a row's (an assembler alias such as
+    ADD_W16, whose width is register state, not encoding) is the row's word,
+    not unclaimed, and is left out: (unclaimed, aliases), each sorted."""
+    claimed = {e["rec"] for e in encs}
+    un, alias = [], []
+    for rec in sorted(db):
+        v = db[rec]
+        if (not isinstance(v, dict) or "CCVInst" not in v.get("!superclasses", []) or
+                v.get("isPseudo") or rec in claimed):
+            continue
+        u = record_enc(db, rec, "CCV.json's unclaimed record %s" % rec)
+        (alias if any(overlap(u, e) for e in encs) else un).append(u)
+    return un, alias
 
 
 # ---- stub.h's derivations, mirrored (--crosscheck holds them equal) ----------
@@ -446,6 +469,24 @@ def gen_h_enc(encs):
           "  if (ok) *ok = false;",
           "  return 0;",
           "}"]
+    un, alias = UNCLAIMED
+    L += ["",
+          "// kOpUnclaimed[]: the pinned compiler's instruction records no row stands",
+          "// for (FA re:TI-858, D12 (10)), %d of them; the %d that encode alike a row's"
+          % (len(un), len(alias)),
+          "// (assembler aliases) are the row's words and are left out. DEC reads a",
+          "// word that matches one as no row (F-ILLEGAL); an oracle's never does.",
+          "struct OpUnclaimed { const char *rec, *format; unsigned bytes; uint64_t mask, value; };",
+          "inline constexpr OpUnclaimed kOpUnclaimed[] = {"]
+    for u in un:
+        L.append('  {"%s", "%s", %d, 0x%012xull, 0x%012xull},'
+                 % (u["rec"], u["format"], u["bytes"], u["mask"], u["value"]))
+    L += ["};",
+          "/// The unclaimed record a word matches, or nullptr (never one a row matches).",
+          "inline const OpUnclaimed *unclaimedOfWord(uint64_t w) {",
+          "  for (const OpUnclaimed &u : kOpUnclaimed) if ((w & u.mask) == u.value) return &u;",
+          "  return nullptr;",
+          "}"]
     return L
 
 
@@ -531,7 +572,16 @@ def gen_sv_enc(encs, wop):
     for e in encs:
         n = enc_name(e, encs)
         L.append("    if ((w & %s_MASK) == %s_VALUE) o = OP_%s;" % (n, n, e["key"]))
+    un, alias = UNCLAIMED
     L += ["    ccv_op_of = o;", "  endfunction", "",
+          "  // 1 when a word matches one of the pinned compiler's %d instruction" % len(un),
+          "  // records no row stands for (D12 (10)); aliases of a row are left out.",
+          "  function automatic logic ccv_op_unclaimed(input logic [W_INSN-1:0] w);",
+          "    logic u;", "    u = 1'b0;"]
+    for x in un:
+        L.append("    if ((w & %d'h%012x) == %d'h%012x) u = 1'b1;  // %s"
+                 % (W_INSN, x["mask"], W_INSN, x["value"], x["rec"]))
+    L += ["    ccv_op_unclaimed = u;", "  endfunction", "",
           "  // A field's value: w's bits under m, packed from bit 0.",
           "  function automatic logic [W_INSN-1:0] ccv_pext(input logic [W_INSN-1:0] w,",
           "                                                  input logic [W_INSN-1:0] m);",
@@ -608,11 +658,18 @@ def gen_sv(rows, classes, E, P, encs):
     return "\n".join(L)
 
 
+UNCLAIMED = ([], [])   # (unclaimed, aliases) of the last build()
+
+
 def build(d):
+    global UNCLAIMED
     classes, E = stub_enums()
     P = params()
     rows = validate(d, classes, E, P)
-    return rows, classes, E, P, encodings(rows, isa_db())
+    db = isa_db()
+    encs = encodings(rows, db)
+    UNCLAIMED = unclaimed(db, encs)
+    return rows, classes, E, P, encs
 
 
 # ---- negative controls ----------------------------------------------------------
@@ -819,9 +876,15 @@ def crosscheck(d):
         for v, m in e["fields"]:
             pat = 0x5a5a5a5a5a5a & ((1 << bin(m).count("1")) - 1)
             probes.append(("F", j, (e["value"] & ~m) | pdep(pat, m), (v, m, pat)))
+    for u in UNCLAIMED[0]:
+        probes.append(("U", 0, u["value"], 1))
+    for e in encs:
+        probes.append(("U", 0, e["value"], 0))
     cpp_words = "\n".join(
         '  std::printf("W %d %%u\\n", (unsigned)(encOfWord(0x%xull) ? encOfWord(0x%xull)->opcode : 0));'
         % (j, w, w) if t == "W" else
+        '  std::printf("U 0 %%u\\n", (unsigned)(unclaimedOfWord(0x%xull) != nullptr && !encOfWord(0x%xull)));'
+        % (w, w) if t == "U" else
         '  std::printf("F %d %s %%llu\\n", (unsigned long long)encField(kOpEnc[%d], "%s", 0x%xull));'
         % (j, x[0], j, x[0], w)
         for t, j, w, x in probes)
@@ -844,7 +907,7 @@ def crosscheck(d):
         if t and t[0] == "E":
             cpp_enc.append(t[1:])
             continue
-        if t and t[0] in ("W", "F"):
+        if t and t[0] in ("W", "F", "U"):
             cpp_w.append(int(t[-1]))
             continue
         if len(t) == 2 and t[0] == "N":
@@ -870,6 +933,9 @@ def crosscheck(d):
           "    " + " ".join(
               "$display(\"W %d %%0d\", ccv_ops_pkg::ccv_op_of(48'h%x));" % (j, w)
               if t == "W" else
+              "$display(\"U 0 %%0d\", ccv_ops_pkg::ccv_op_unclaimed(48'h%x) && "
+              "ccv_ops_pkg::ccv_op_of(48'h%x) == 0);" % (w, w)
+              if t == "U" else
               "$display(\"F %d %s %%0d\", ccv_ops_pkg::ccv_pext(48'h%x, 48'h%x));"
               % (j, x[0], w, x[1])
               for t, j, w, x in probes),
@@ -891,7 +957,7 @@ def crosscheck(d):
         if t and t[0] == "V":
             sv_enc[int(t[1])] = [int(v) for v in t[2:]]
             continue
-        if t and t[0] in "WF" and len(t[0]) == 1:
+        if t and t[0] in "WFU" and len(t[0]) == 1:
             sv_w.append(int(t[-1]))
             continue
         if t and t[0] == "A":
@@ -933,15 +999,16 @@ def crosscheck(d):
         if sv_enc.get(e["opcode"]) != want:
             bad.append("encoding %s: SV ccv_op_enc %s, the source %s"
                        % (e["key"], sv_enc.get(e["opcode"]), want))
-    want_w = [x if t == "W" else x[2] for t, j, w, x in probes]
+    want_w = [x if t in "WU" else x[2] for t, j, w, x in probes]
     for lang, got in (("C++", cpp_w), ("SV", sv_w)):
         if len(got) != len(want_w):
             bad.append("%s answered %d probe words of %d" % (lang, len(got), len(want_w)))
         for (t, j, w, x), g, wv in zip(probes, got, want_w):
             if g != wv:
                 bad.append("%s: %s of %012x for %s is %d, not %d"
-                           % (lang, "the opcode" if t == "W" else "field " + x[0], w,
-                              encs[j]["key"], g, wv))
+                           % (lang, {"W": "the opcode", "U": "unclaimed"}.get(t, "field " + x[0]
+                                                                              if t == "F" else ""),
+                              w, encs[j]["key"] if t != "U" else "-", g, wv))
     for c, v in attr.items():
         if not 1 <= c <= len(rows) and any(v):
             bad.append("SV code %d is outside the table but its attributes are not zero" % c)
@@ -954,8 +1021,9 @@ def crosscheck(d):
           "agree on %d opcodes, %d fields each; the other %d codes are zero"
           % (len(rows), len(CPP_FIELDS), len(attr) - len(rows)))
     print("  encodings: C++ (kOpEnc, encOfWord, encField) and SV (ccv_op_enc, ccv_op_of, "
-          "ccv_pext) agree with CCV.json's records on %d entries and %d probe words"
-          % (len(encs), len(probes)))
+          "ccv_pext, ccv_op_unclaimed) agree with CCV.json's records on %d entries, %d "
+          "unclaimed records (%d aliases left out) and %d probe words"
+          % (len(encs), len(UNCLAIMED[0]), len(UNCLAIMED[1]), len(probes)))
     return 0
 
 

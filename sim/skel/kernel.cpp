@@ -5248,7 +5248,7 @@ private:
         put(u, c.dec_ooe, "ilen", unsigned(get(f, c.fet_dec, "length")));
         put(u, c.dec_ooe, "cause", kFaultIllegal);
         q_.push_back({u, m.tid});
-        k_.hit("wrong_path_illegal");
+        k_.hit(unclaimedOfWord(word) ? "wrong_path_unclaimed" : "wrong_path_illegal");
         return;
       }
       if (wrong.size != len)
@@ -5311,11 +5311,15 @@ private:
       const uint64_t w = (len >= 8 ? word : word & ((1ull << (8 * len)) - 1)) ^
                          (k_.brk == "enc-word" ? 1ull : 0ull);
       const OpEnc *e = encOfWord(w);
+      // A word no row claims may still be one of the compiler's records no
+      // row stands for (kOpUnclaimed, D12 (10)): named, as ccv-sim ran it.
+      const OpUnclaimed *un = e ? nullptr : unclaimedOfWord(w);
       if (!e || e->opcode != opcodeOf(named) || e->bytes != len)
         k_.fail("dec: seq %llu's word %012llx decodes to %s (%u bytes) by the opcode "
                 "table's encoding, but ccv-sim ran %s (%u bytes) (TI-855)",
                 (unsigned long long)r->seq, (unsigned long long)w,
-                e ? kOps[e->opcode - 1].name : "nothing", e ? e->bytes : 0u, named->name, len);
+                e ? kOps[e->opcode - 1].name : un ? un->rec : "nothing",
+                e ? e->bytes : un ? un->bytes : 0u, named->name, len);
     }
     if (r != &wrong) checkEncDecode(op, *r, word);
     Bits u = msgOf(c.dec_ooe);
