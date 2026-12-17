@@ -251,3 +251,4 @@ OOE's copy of timed_only agreed: FET sets it, DEC copies to crack siblings, OOE 
 - 2026-12-17 OA 705: OI-427 (f) restore-allocate sequencer signed (+ lag-time other-warps and release-during-lag conditions); restore_lag 3 structural, priced by RH S1 0 vs 3; <=0.2% OA, >0.2% DA.
 - OA 706 (2026-12-17, rev 707): OI-428 (2) cm128 LANE-8 hang = deadlock; no watchdog/credit rise; OI bisect stub vs model MIU; MA asked latency independence; DA cost waits for fix + cm128 price.
 - OA 707 (rev 708): A1->A3 bound stated by OOE; watchdog keeps atomic_hold_wait; OI to assert per-pass A2/A3 grant and report first fire (OI-428).
+- OA 708 (rev 709): ack DA ruling on OI-428 (LAT_LANE 7; LANE 8 hang fix proceeds under OA signing, latency-independent; OA 706 (d) moot).
