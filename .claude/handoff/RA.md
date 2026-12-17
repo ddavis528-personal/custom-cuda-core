@@ -56,17 +56,28 @@ docs/rcu-arch.md (AR's handoff to RA) holds the role. This holds RA's own.
 - None.
 
 ## Open work, most urgent first (state: RA/open-work-log.md, RA/spec-doc.md)
-- LANE GRILLING (Daniel, 2026-12-17): first-pass LANE tab done (tab rev 38:
-  timing cycle table per RI-108, 73-bit result, srd 8 rows, narrow formats,
-  SFU, checks table per IN-82, Questions list of model-depth gaps). RA 227
-  (Needs AR, rev 220) asks AR to review; noticed. When AR answers: run >= 4
-  grilling rounds, each an RA row to AR (Needs AR) plus a notice, waiting for
-  each answer, covering RCU and LANE to cycle-accurate depth (per-stage
-  registers, muxes, per-op behaviour, FSMs, enables; sfu_valid at A+10 vs
-  A+11; FMA in 3 stages at 25 NGD; SFU stage split and table count; lane op
-  census for Q-34). Then elaborate the LANE tab, the RCU tab, docs/lane-impl.md
-  and TI rows (TI-842 format). IS answered RA 222 (IS rev 229): folded in;
-  sec_pred_out for narrow ops is RA's microarchitecture.
+- LANE GRILLING (Daniel, 2026-12-17; >= 4 rounds with AR, RCU+LANE to
+  cycle-model depth). LANE tab rev 43 (AR 540 review taken, RA 228).
+  Round 1 RA 229 / AR 541 closed: decode via ccv_op_attr; E1 bypass+swizzle+
+  Booth+exp diff, E2 PP tree+align, E3 add/LZA/norm/round/merge; RA's NGD est
+  E3 ~35 > 25, so FMA misses 7 -> RA 230 asks OI to price LAT_LANE 8 (OA
+  agreed, parameter-only; >0.2% is DA's); forwarding before swizzle; 5 SFU
+  table sets (rcp, rsqrt, ex2, lg2, sincos); A2 reuses fadd (IS confirmed,
+  RA 231); leads gated from wake. Round 2 RA 232 / AR 542, closed RA 233:
+  packed ops one latency class, no SFU with lane ops; 3 ages and 12 compares
+  if LAT 8; narrow sec_pred_out = lead bit, merge per-op lead enable; pred
+  merge A+LAT-1, no forward; swb_d depth LAT_SFU-1, RCU-side ~253 flops.
+  Round 3 RA 234 / AR 544, closed RA 235: compute once at E1 from captured
+  operands (ccv-sim functions, no oracle); format code -> internal opcodes
+  (~300 of 0x1FF); FP8/FP4 ARITHMETIC per section (O-56), dp4; bytes outside
+  dst never written, undefined dst bytes zero, sec_valid = dst only.
+  RA 236 to RI: RCU writes footprint (operand union) -> O-38 bug for
+  narrowing; fix LW enable = secmask(new dst width, dst_pos); RA must fix RCU
+  tab Lane write-back. Round 4 RA 237 to AR (datapath inventory, area target,
+  LI M0, who writes mixed-width kernels) PENDING. Then: fold rounds 1-4 into
+  LANE tab, RCU tab fixes, docs/lane-impl.md, TI rows (opcodes, lane_fn/fmt
+  attrs, sqrt/ex2/lg2/sin/cos, stale docs: srd imm_kind, LAT_SFU doc 16,
+  blocks.json sections). AR bookmark rev 550.
 - Compaction window: RA 300k (Daniel), pushed 7285a10ad, session-home rerun.
 - LANE (AR 530): DA ruled RA 218 (RA 226, tab rev 219): A+7/A+12 are
   starting targets to verify per stage as the microarchitecture is defined;
