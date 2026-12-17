@@ -56,7 +56,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
    MONITOR its own op). TI-840 (a): AR 532 (.855142) ruled the fault pc 32-bit,
    host joins the upper bits; CRU tab rev 48. IS-29 (2^24 code-image cap,
    image-end straddle): AR 533 (.856233) gave AR's view (cap if one aligned
-   2^24 block; straddle sentence against code_bounds); awaits Daniel.
+   2^24 block; straddle sentence against code_bounds). Daniel approved both,
+   cap width a parameter (DA .154302); AR 534 (.857671) asks IS (text), TI
+   (param), WA (launch check), FA (FET side). Nothing owed by AR.
    **FET+DEC architect only (Daniel 12-17, DA row .152256).**
    One architect FA for FET and DEC; implementers FI (FET) and EI (DEC)
    reserved, not created until FA's spec is well defined. AR wrote
