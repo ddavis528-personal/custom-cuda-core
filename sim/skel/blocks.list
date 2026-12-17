@@ -17,3 +17,5 @@ sim/rau/rau_core.cpp
 sim/rau/rau_block.cpp
 sim/pca/pca_core.cpp
 sim/pca/pca_block.cpp
+sim/dec/dec_core.cpp
+sim/dec/dec_block.cpp
