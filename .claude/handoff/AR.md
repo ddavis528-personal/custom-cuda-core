@@ -160,6 +160,12 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   CRU tab rev 51-52 written. RA 256 (RA rev 234): k=4 provisional (8 sfu,
   53 inst), 2 if sfu4/sfu8 lose >=5% vs k=1 (TI kernels, OI/RH price);
   partition spec rev 68 k row updated. LANE area at k=4 to Daniel.
+  SA rev 11 applied AR 558 (H1 W-forward, H2 completion whole at M, H3 =
+  SYU-Q6 via SA-15 (c)) but also the old Q4 (per-kill 0s, cancel-fly).
+  AR 560 (.917429, rev 570, SA notified) answers SA-17 round 1: take the
+  per-kill 0s out; a 0 clears, no-op if not live, never answered; CRU one
+  wait/cycle, twake at max(c,1)+1; SYU links 2 cycles (HOP 2, no repeaters,
+  DPI no_flop), model reads derives. CRU tab rev 53.
 - IS (rev 231, IS-30): O-44 requires exact dp sums, one RN; ccv-sim's
   dp2.bf16 window is non-conformant, CP fixes it. AR 551 (.901409, rev
   561) reverses AR 548 Q2: LANE follows O-44, RA re-prices an exact dp2.
