@@ -68,7 +68,7 @@ History and older register notes: .claude/handoff/EI/history.md.
   answered in EI rev 12; asked TI for dec-no-range in main.cpp).
 - FA D12 (16) (DEC rev 56, FA rev 68): take->send stays 2, change nothing;
   unread fields to CP as FA-29 (1), MONITOR's two sources to TI as FA-29 (2).
-- Bookmarks: EI 20, FA 80, TI 864, DEC tab 58.
+- Bookmarks: EI 21, FA 80, TI 864, DEC tab 58.
 - TI-868: wrongPathRow in stub.h (05cd1fc71, gate-scratch/TI-main).
 - TI-869: wrongPathRefused exported outside kernel.cpp's anonymous namespace
   (1b6efda98, gate-scratch/TI-main; checked). ti3's local move drops on merge.
@@ -93,6 +93,15 @@ History and older register notes: .claude/handoff/EI/history.md.
   O-100), no F-ILLEGAL oracle. wait: 2 check failures from TI's c7e6d3afd SYU
   wake + OI's eddfbe689 (clean with CCV_OOE_IMPL=stub) -> EI-12 to TI (OI FYI).
   The real ti-fa24 merge waits on TI's answer to EI-12.
+
+- M0 kill bins added (9de9e589e on ei-dec-model; dec_kill_pair_half,
+  dec_kill_mid_crack; test kill-mid, controls kill-keeps-flag and
+  kill-spares-buffer; DECSTATS prints all counters). Merged into
+  ccr-f0003c42-ae1cos; gate-push started 21:35
+  (job-gate-push-20261217-213542-18532.log). Kernel coverage (scratchpad
+  kr8/stats2.txt): five M0 bins only in dec_test -> EI-13 to FA (rule).
+- SV-hosted under the model running in ti4 (build/svh-model.out; build/skel
+  -> skel-ei, CCV_SVH_RCU_RTL=0).
 
 ## Open work, most urgent first
 1. Pushed: f05c7c049 (ei-dec-model + SWEEP a1c70b70), then 383df4ef2 (+ TI's
