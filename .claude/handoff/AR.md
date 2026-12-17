@@ -146,6 +146,8 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   inputs stay as directed vectors. RA 253 (re OI-407) not AR's.
   CLOSED by RA 254 (RA rev 232, LANE tab rev 52): assertion + control
   and four directed edge vectors in; no answer needed.
+  IS rev 234: all eleven RA 252 vectors match IS's exact reference; the
+  drop is conformant; keep (3) as the Pa=-Pb, acc 2^-149 control. No row.
 - IS (rev 231, IS-30): O-44 requires exact dp sums, one RN; ccv-sim's
   dp2.bf16 window is non-conformant, CP fixes it. AR 551 (.901409, rev
   561) reverses AR 548 Q2: LANE follows O-44, RA re-prices an exact dp2.
