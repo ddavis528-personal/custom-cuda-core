@@ -49,6 +49,12 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   SA notified): no order list; favours (2), since the interim can invert a
   happens-before so (1) doesn't save it; the oracle must match; a hit is a
   known mismatch, not a pass. Watch IS's O-74 ruling and CP's kernel answer.
+  IS-32 (IS rev 249) recast it as (A) unspecified / (B) happens-before /
+  (C) complete-all, asking AR to price (B). AR 574 (.935441, rev 583; IS
+  notified): ordering free (arrive reported at retire after its release
+  fence, stores commit at retire, one in-order ooe_syu_bar channel; an
+  invariant for OA/MA), but keeping the order is 655,360 bits of rank plus
+  an n-lowest select; recommends (C). Daniel rules O-102 once CP answers.
 - RA-260 (RA rev 238, LANE tab rev 55): LAT_LANE 7 kept by moving the lane
   front end (byp, swizzle, unpack, Booth recode ~14 NGD) into payload cycle
   A+2, before capture. Daniel (relayed by MA in OI-428, confirmed to RA):
