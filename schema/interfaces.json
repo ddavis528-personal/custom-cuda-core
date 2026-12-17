@@ -1201,7 +1201,7 @@
       "payload_fields": [
         "itlb_refill"
       ],
-      "doc": "Walker returning an ITLB entry.",
+      "doc": "Walker returning an ITLB entry. itlb_refill (FA-31 (2), MA 600; CCV_L_W_ITLB_ENTRY 64): ppn [31:0], PA[47:16]; execute [32], the PTE's X bit (F3, FA-4); [63:33] reserved zero. FET asserts execute on every refill it takes (an execute-0 refill is a walker or page-table error, not F7's fault); a warm fill and a stub set it.",
       "id_classes": [
         "txn"
       ]
@@ -1303,7 +1303,7 @@
         "cta_slot",
         "live_mask"
       ],
-      "doc": "A warp becoming resident: where to start, what code it may touch, which address space, which CTA slot. tier1_id is the tier-1 slot RAU placed the warp in (A-65): FET fetches it in that slot's binding group on ccv_fet_dec_instr and indexes its checkpoints by it, as OOE does from ccv_rau_ooe_alloc. live_mask (AR's response TI-27 (a)) is the warp's lanes, which FET picks among: lanes [0, n) with n = min(32, T - 32 x warp_in_cta), T the CTA's thread count from the grid descriptor (Q-50). A partial warp is always the low lanes (ISA section 5.3). 32 bits rather than a count, since a restore's mask on ccv_pca_fet_mig is arbitrary and FET loads one register from either.",
+      "doc": "A warp becoming resident: where to start, what code it may touch, which address space, which CTA slot. tier1_id is the tier-1 slot RAU placed the warp in (A-65): FET fetches it in that slot's binding group on ccv_fet_dec_instr and indexes its checkpoints by it, as OOE does from ccv_rau_ooe_alloc. live_mask (AR's response TI-27 (a)) is the warp's lanes, which FET picks among: lanes [0, n) with n = min(32, T - 32 x warp_in_cta), T the CTA's thread count from the grid descriptor (Q-50). A partial warp is always the low lanes (ISA section 5.3). code_bounds (F7, FA-31 (2)): the first [31:0] and last [63:32] code page's VPN, VA[47:16] each (CCV_ADDR_BITS - CCV_L_PAGE_SHIFT bits), which RAU forms from the grid descriptor's beats 3 and 4; FET faults a fetch outside them (F-FETCH). 32 bits rather than a count, since a restore's mask on ccv_pca_fet_mig is arbitrary and FET loads one register from either.",
       "id_classes": [
         "none"
       ]
@@ -1501,9 +1501,11 @@
       "payload_fields": [
         "warp_id",
         "tier1_id",
-        "direction"
+        "direction",
+        "asid",
+        "code_bounds"
       ],
-      "doc": "The migration command to FET, the same command ccv_rau_rcu_mig gives RCU: which warp, which direction. On demotion FET sends the warp's PC groups on ccv_fet_pca_mig. RAU sequences both halves of a migration, so both halves need the command. tier1_id is the warp's tier-1 slot (A-65): on a restore, the slot RAU is placing it in, which FET needs before PCA's PC groups arrive; on a demotion, the slot being vacated.",
+      "doc": "The migration command to FET, the same command ccv_rau_rcu_mig gives RCU: which warp, which direction. On demotion FET sends the warp's PC groups on ccv_fet_pca_mig. RAU sequences both halves of a migration, so both halves need the command. tier1_id is the warp's tier-1 slot (A-65): on a restore, the slot RAU is placing it in, which FET needs before PCA's PC groups arrive; on a demotion, the slot being vacated. asid and code_bounds (FA-31 (1), WA re:TI-885): valid on direction 1 only, in ccv_rau_fet_launch's form, from the grid entry RAU keeps for the parked warp (via its cta_slot) and cfg's current asid; zero on direction 0. A restored warp's slot was freed at its demotion, so FET takes both again here.",
       "id_classes": [
         "none"
       ]
@@ -1812,7 +1814,7 @@
         "grid_beat_data"
       ],
       "credit_on_receipt": "CREDIT ON RECEIPT (WA rev 62 re TI-698; AR's rev 322, RA-41, as ccv_miu_rcu_data's): a promise RAU makes at its end of this channel. RAU takes every grid beat in the cycle it is presented from its wrapper's boundary flop (that flop's valid; the payload follows a cycle later), under kill, flush and reset included: a beat landing during a kill, or while RAU is dead after a machine check, is taken (dropped while dead), its credit returned with it, never left or refused. One credit per beat, never one held mid-grid (WA-27 (3)). RAU has no skid of its own on this end: any storage a grid beat needs is RAU's own, sized from its own flops, and never borrowed from the credit. So the wrapper returns the credit itself, its boundary stage's credit flop loaded from that boundary valid flop, a cycle after the grid beat is presented, and RAU has no credit port on this channel. params/links.json lists the end once RAU's RTL top exists (WA rev 62: RAU's end is DPI until then); meanwhile both hosts' RAU block returns the credit the cycle the grid beat lands (CreditAt::Landing), so a block that takes one a cycle late, or drops one, fails the run (cor_late).",
-      "doc": "The host launch path (Q-50; WA-1, WA-7, AR 468): one grid descriptor at a time, in beats. The host writes the descriptor into CRU's CSRs in any order; a write to the launch CSR closes it and CRU sends it here, grid_beat_idx ascending from 0, the last beat marked grid_beat_last. RAU takes it into its staging entry and answers on ccv_rau_cru_grid_evt: accepted once the grid holds a table entry, or a launch error, decided at intake. CRU sends no new descriptor while one is staged; a launch write then, or with no entry free, sets a CRU error status and sends nothing (AR 468). Beats, each grid_beat_data's bits from 0: 0, host tag [7:0] (CCV_L_W_GRID_SEL, never all ones), asid [15:8], T, threads per CTA, 1 to 1024 [26:16], barrier_count [31:27] (CCV_L_W_BAR_COUNT), scratchpad in 128-byte granules [42:32] (to 128 KiB, CP-85's rounding), the rest zero; 1, the grid's CTA count, flat [31:0] (CCV_W_CTAID); 2, the entry PC; 3 and 4, code_bounds' low and high 48 bits, as ccv_rau_fet_launch carries it; 5, launch_block_addr, one per grid (WA-1 (a)), which ccv_rau_miu_cta repeats for each CTA slot; 6, const_base; 7, const_limit; 8, local_base [47:0]. Nine beats; launches are rare. Credited at CCV_CREDIT_DEPTH (4), as every channel (WA-9 (15), AR 474), and never held mid-grid (WA-27 (3)). The frame size rides the launch as host software state and never reaches RAU (WA-1 (c)). CONTRACT (WA-27 (3), WA-20 (4)(5)(13), AR 479): RAU matches the staged entry's tag from beat 0, returns a credit per beat and never holds one mid-grid. CRU sends all nine beats of a grid it has started, and never host-kills a tag whose beat 0 it has not sent. A staged grid that a kill names ends as killed, with that kill's cause, at its last beat, with no accepted; so does one staged during a fault or machine-check kill; a staged grid a host kill does not name goes on. Intake checks causes 0 to 4 in that order, and an all-ones tag is refused. first_ctaid is beat 1 [63:32]: RAU's first ctaid, the grid's CTAs running first_ctaid to first_ctaid + count − 1 (WA re WI-26, replacing WA-20 (13) and WA-27's zero); the stride (log2, 4 bits) beat 0 [46:43] is reserved, the v1 RTL ignores it and the model asserts it zero; CRU never sends first_ctaid + count past 2^32, asserted as CRU's contract, not a cause.",
+      "doc": "The host launch path (Q-50; WA-1, WA-7, AR 468): one grid descriptor at a time, in beats. The host writes the descriptor into CRU's CSRs in any order; a write to the launch CSR closes it and CRU sends it here, grid_beat_idx ascending from 0, the last beat marked grid_beat_last. RAU takes it into its staging entry and answers on ccv_rau_cru_grid_evt: accepted once the grid holds a table entry, or a launch error, decided at intake. CRU sends no new descriptor while one is staged; a launch write then, or with no entry free, sets a CRU error status and sends nothing (AR 468). Beats, each grid_beat_data's bits from 0: 0, host tag [7:0] (CCV_L_W_GRID_SEL, never all ones), asid [15:8], T, threads per CTA, 1 to 1024 [26:16], barrier_count [31:27] (CCV_L_W_BAR_COUNT), scratchpad in 128-byte granules [42:32] (to 128 KiB, CP-85's rounding), the rest zero; 1, the grid's CTA count, flat [31:0] (CCV_W_CTAID); 2, the entry PC; 3 and 4, the code image's first and last byte addresses, whose bits [47:16] RAU sends as code_bounds' first and last VPN (FA-31 (2), WA re:FA-31); 5, launch_block_addr, one per grid (WA-1 (a)), which ccv_rau_miu_cta repeats for each CTA slot; 6, const_base; 7, const_limit; 8, local_base [47:0]. Nine beats; launches are rare. Credited at CCV_CREDIT_DEPTH (4), as every channel (WA-9 (15), AR 474), and never held mid-grid (WA-27 (3)). The frame size rides the launch as host software state and never reaches RAU (WA-1 (c)). CONTRACT (WA-27 (3), WA-20 (4)(5)(13), AR 479): RAU matches the staged entry's tag from beat 0, returns a credit per beat and never holds one mid-grid. CRU sends all nine beats of a grid it has started, and never host-kills a tag whose beat 0 it has not sent. A staged grid that a kill names ends as killed, with that kill's cause, at its last beat, with no accepted; so does one staged during a fault or machine-check kill; a staged grid a host kill does not name goes on. Intake checks causes 0 to 4 in that order, and an all-ones tag is refused. first_ctaid is beat 1 [63:32]: RAU's first ctaid, the grid's CTAs running first_ctaid to first_ctaid + count − 1 (WA re WI-26, replacing WA-20 (13) and WA-27's zero); the stride (log2, 4 bits) beat 0 [46:43] is reserved, the v1 RTL ignores it and the model asserts it zero; CRU never sends first_ctaid + count past 2^32, asserted as CRU's contract, not a cause.",
       "id_classes": [
         "none"
       ]
@@ -2182,7 +2184,7 @@
     "space": "CCV_L_W_SPACE",
     "ordering": "CCV_L_W_ORDERING",
     "itlb_refill": "CCV_L_W_ITLB_ENTRY",
-    "code_bounds": "2*(CCV_W_VA-CCV_L_PAGE_SHIFT)",
+    "code_bounds": "2*(CCV_ADDR_BITS-CCV_L_PAGE_SHIFT)",
     "launch_block_addr": "CCV_W_VA",
     "ctaid": "CCV_W_CTAID",
     "warp_in_cta": "CCV_W_WARP_IN_CTA",

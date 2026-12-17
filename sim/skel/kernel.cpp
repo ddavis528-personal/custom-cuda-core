@@ -1821,7 +1821,10 @@ private:
       // Identity translation: the page table is not modelled yet.
       Receiver::Msg m = take(c.fet_miu, 0);
       Bits r = msgOf(c.miu_fet);
-      put(r, c.miu_fet, "itlb_refill", get(m.payload, c.fet_miu, "virtual_page"));
+      // ppn [31:0] and execute [32] (FA-31 (2), MA 600): every page
+      // executable. refill-no-exec: execute clear.
+      put(r, c.miu_fet, "itlb_refill", get(m.payload, c.fet_miu, "virtual_page") |
+                                            (k_.brk == "refill-no-exec" ? 0 : uint64_t(1) << 32));
       to_fet_.push_back({0, r, m.tid});
     }
     if (has(c.rau_miu, 0)) {
@@ -5667,6 +5670,23 @@ private:
   }
   static constexpr uint64_t kPage = uint64_t(1) << ccv::kLPageShift;   // CCV_L_PAGE_SHIFT (64 KiB; MA-15)
   std::map<uint64_t, uint64_t> page_;       ///< virtual page -> physical page
+  /// A check, not a decision: code_bounds on a launch or a restore names the
+  /// first and last page of the code ccv-sim ran (F7, FA-31 (1)-(2)).
+  void checkBounds(unsigned w, const Bits &m, unsigned ch, const char *what) {
+    const unsigned o = k_.orcIdx(w);
+    if (o >= k_.orcs.size()) return;
+    const Oracle &r = k_.orcs[o];
+    const FieldDesc &cb = field(ch, "code_bounds");
+    const unsigned vw = cb.width / 2, sh = ccv::kAddrBits - vw;
+    const uint64_t mk = (uint64_t(1) << vw) - 1;
+    const uint64_t lo = m.get(cb.lsb, vw), hi = m.get(cb.lsb + vw, vw);
+    const uint64_t elo = (r.code_base >> sh) & mk,
+                   ehi = ((r.code_base + (r.code.empty() ? 0 : r.code.size() - 1)) >> sh) & mk;
+    if (lo != elo || hi != ehi)
+      k_.fail("fet: warp %u's %s names code pages %llx..%llx; its code is on %llx..%llx (F7)", w, what,
+              (unsigned long long)lo, (unsigned long long)hi, (unsigned long long)elo, (unsigned long long)ehi);
+    else k_.hit("fet_code_bounds");
+  }
   std::set<uint64_t> itlb_wait_;
   std::map<uint64_t, Line> line_;           ///< by virtual line address
   IdPool ids_;
@@ -5873,6 +5893,7 @@ private:
       const unsigned w = unsigned(get(m.payload, c.rau_fet, "warp_id"));
       const uint64_t start = get(m.payload, c.rau_fet, "start_pc");
       const unsigned o = k_.orcIdx(w);
+      checkBounds(w, m.payload, c.rau_fet, "launch");
       if (o >= k_.orcs.size()) {
         k_.fail("fet: a launch of warp %u, which ccv-sim never ran", w);
       } else {
@@ -6036,6 +6057,7 @@ private:
         Warp &x = warps_[w];
         take_slot(x, unsigned(get(m, c.rau_fet_mig, "tier1_id")));
         x.restoring = true;
+        checkBounds(w, m, c.rau_fet_mig, "restore");
       } else {
         // A demotion's migration (AR 395): FET sends its PCs to PCA, and
         // decides the lanes no beat named, only once the warp's credits are
@@ -6221,7 +6243,11 @@ private:
       // One miss outstanding, so the refill answers the one page waiting.
       if (itlb_wait_.empty()) { k_.fail("fet: an ITLB refill it did not ask for"); }
       else {
-        page_[*itlb_wait_.begin()] = get(m.payload, c.miu_fet, "itlb_refill");
+        // ppn [31:0], execute [32] (FA-31 (2)): FET asserts execute.
+        const uint64_t e = get(m.payload, c.miu_fet, "itlb_refill");
+        if (!(e >> 32 & 1)) k_.fail("fet: ITLB refill of page %llx without execute (FA-31 (2))",
+                                    (unsigned long long)*itlb_wait_.begin());
+        page_[*itlb_wait_.begin()] = e & 0xffffffffull;
         itlb_wait_.erase(itlb_wait_.begin());
       }
     }
@@ -6672,6 +6698,15 @@ private:
   uint64_t demotion_threshold_ = ccv::prov::kDemotionThreshold;
   bool launch_enable_ = false;   ///< cfg's launch_enable, 0 until the first cfg
   uint64_t asid_ = 0;            ///< cfg's asid, the core's current ASID (WA-18 (2))
+  /// code_bounds (F7, FA-31 (2)): the first and last code page's VPN,
+  /// VA[47:16] of the grid descriptor's beats 3 and 4.
+  void putCodeBounds(Bits &f, unsigned ch) const {
+    const FieldDesc &cb = field(ch, "code_bounds");
+    const unsigned vw = cb.width / 2, sh = ccv::kAddrBits - vw;
+    const uint64_t m = (uint64_t(1) << vw) - 1;
+    f.set(cb.lsb, vw, (grid_[3] >> sh) & m);
+    f.set(cb.lsb + vw, vw, (grid_[4] >> sh) & m);
+  }
   /// kill_limit's reset (AR 469 (18)): CCV_RAU_KILL_LIMIT, or the knob
   /// CCV_RAU_KILL_LIMIT_OVR for a short watchdog run (TI-691 (6)).
   const uint64_t kill_limit_ = [] {
@@ -7559,6 +7594,18 @@ private:
         put(f, c.rau_fet_mig, "warp_id", g.w);
         put(f, c.rau_fet_mig, "tier1_id", g.slot);
         put(f, c.rau_fet_mig, "direction", g.dir);
+        // A restore carries the warp's asid and code_bounds again (FA-31
+        // (1)): the one grid's, and cfg's asid. mig-bad-bounds: the last
+        // page one past the code's.
+        if (g.dir == 1) {
+          put(f, c.rau_fet_mig, "asid", asid_);
+          putCodeBounds(f, c.rau_fet_mig);
+          if (k_.brk == "mig-bad-bounds") {
+            const FieldDesc &cb = field(c.rau_fet_mig, "code_bounds");
+            const unsigned vw = cb.width / 2;
+            f.set(cb.lsb + vw, vw, f.get(cb.lsb + vw, vw) + 1);
+          }
+        }
         send(c.rau_fet_mig, 0, f, none);
         ++g.sent;
       } else if (g.sent == 2 && can(c.rau_pca_mig, 0)) {
@@ -7688,11 +7735,7 @@ private:
         const unsigned first = k_.brk == "whole-cta-mask" ? 0 : 32 * o.warp_in_cta;
         const unsigned n = !o.threads ? kLanes : o.threads <= first ? 0 : std::min(o.threads - first, kLanes);
         put(f, c.rau_fet, "live_mask", n == kLanes ? ~0u : (1u << n) - 1);
-        // code_bounds: the descriptor's beats 3 and 4, its low and high
-        // 48 bits ([63:0] base, the rest length: CRU's placeholder split).
-        const FieldDesc &cb = field(c.rau_fet, "code_bounds");
-        f.set(cb.lsb, 48, grid_[3]);
-        f.set(cb.lsb + 48, cb.width - 48, grid_[4]);
+        putCodeBounds(f, c.rau_fet);
         send(c.rau_fet, 0, f, none);
         launch_q_.pop_front();
       }
@@ -8258,14 +8301,10 @@ private:
     beats_[0] = uint64_t(kTag) | 0ull << 8 | T << 16 | uint64_t(k_.barriers) << 27 | gran << 32;
     beats_[1] = uint64_t(k_.ctas) | uint64_t(first_cta) << 32;
     beats_[2] = o.code_base + o.entry;
-    // code_bounds as ccv_rau_fet_launch carries it ([63:0] base, the rest
-    // length, the stub's placeholder split): its low and high 48 bits.
-    const FieldDesc &cb = field(c.rau_fet, "code_bounds");
-    Bits b(cb.width);
-    b.set(0, 64, o.code_base);
-    b.set(64, cb.width - 64, o.code.size());
-    beats_[3] = b.get(0, 48);
-    beats_[4] = b.get(48, cb.width - 48);
+    // The code image's first and last byte addresses, whose bits [47:16]
+    // RAU sends as code_bounds' first and last VPN (FA-31 (2)).
+    beats_[3] = o.code_base;
+    beats_[4] = o.code_base + (o.code.empty() ? 0 : o.code.size() - 1);
     beats_[5] = o.launch_block;
     beats_[6] = o.const_base;
     beats_[7] = o.const_limit;

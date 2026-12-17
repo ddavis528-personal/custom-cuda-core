@@ -517,6 +517,22 @@ if grep -q "^CHECK fet: a free for tier-1 slot 0 checkpoint [0-9]*, which is not
 else
   bad "--break stale-free" "a free for a restored checkpoint went unnoticed"
 fi
+# F7's fields (FA-31 (1)-(2)): a launch and a restore name the code's first
+# and last page, and every ITLB refill carries execute [32]. FET checks both
+# against what ccv-sim ran. refill-no-exec has MIU's stub clear execute;
+# mig-bad-bounds has RAU's stub restore swap's warp with its last page one on.
+run refill-no-exec
+if grep -q "^CHECK fet: ITLB refill of page [0-9a-f]* without execute" "$B/kernel_refill-no-exec.log"; then
+  say "--break refill-no-exec: FET asserts execute" "PASS"
+else
+  bad "--break refill-no-exec" "a refill without execute went unnoticed"
+fi
+"$SKEL" --kernel build/oracle/swap/oracle.jsonl --break mig-bad-bounds >"$B/kernel_mig-bad-bounds.log" 2>&1
+if grep -q "^CHECK fet: warp [0-9]*'s restore names code pages" "$B/kernel_mig-bad-bounds.log"; then
+  say "--break mig-bad-bounds: FET checks a restore's bounds" "PASS"
+else
+  bad "--break mig-bad-bounds" "a restore's wrong code_bounds went unnoticed"
+fi
 # OOE decides memory kind from DEC's decoded sched_attr, not from opcode
 # (A-66): attr-store-as-load marks the store a load in sched_attr alone.
 # mem_op still says store (A-68), so MIU buffers it, but OOE never sends the
