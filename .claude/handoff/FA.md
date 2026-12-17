@@ -1,35 +1,58 @@
 # FA handoff (FET and DEC architecture)
 
-Seed written by AR on 2026-12-17; this file is FA's from its first task on.
-Session: not yet started (roster entry FA, session null). Write your
-session id into `docs/register/roster.json` in a commit of its own.
+FA, the FET and DEC architect (Daniel, 2026-12-17). Session
+session_01QPk2jxMKvAaEL9GZtTCYRW, in the roster. Branch
+`ccr-6ab7d45c-wdow9c` (custom-cuda-core; the compiler repo has the same
+name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
-- FA is the FET and DEC architect (Daniel, 2026-12-17; DA tab row of that
-  day). Start at `docs/frontend-arch.md`.
-- FA owns the FET tab (body 75d75b94-1614, rev 64) and the DEC tab (body
-  1d1fdcda-739e, rev 23) of *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35).
-  When FA takes them, it opens each with an owner line naming FA; AR then
-  stops editing them.
-- FA writes only its own register tab (node f114ad24-72d4), minting FA-n.
-  Interface and parameter changes go in FA's tab as rows with TI in Needs;
-  gate asks with IN in Needs.
-- FI (FET) and EI (DEC) are the implementation sessions, reserved and not
-  created until FA's spec for that block is at model depth. FA then writes
-  docs/fet-impl.md and docs/dec-impl.md, their tabs and roster entries;
-  Daniel starts them on FA's advice.
+- FA owns the FET tab (body 75d75b94-1614, rev 64 read) and the DEC tab
+  (body 1d1fdcda-739e, rev 23 read) of *Per-block specs*
+  (DJeg9Hh8rkPDecq4hrAz35). Not yet taken: open each with an owner line
+  naming FA; AR then stops editing them.
+- FA writes only its register tab (node f114ad24-72d4), minting FA-n.
+  Interface and parameter changes: rows with TI in Needs; gate asks: IN.
+- FI (FET) and EI (DEC) are reserved, not created until FA's spec for that
+  block is at model depth; FA then writes docs/fet-impl.md, docs/dec-impl.md,
+  their tabs and roster entries; Daniel starts them on FA's advice.
 
 ## Working rules beyond CLAUDE.md
-- Decisions are Daniel's; his S1 bar is in the DA tab, revs 114-115.
-- No dated tasks. No daily task: wake on a notice; at session start sweep
-  the register through `register-reader` from your bookmarks.
+- Decisions are Daniel's; his S1 bar (DA rows at revs 114-115, 2026-11-06):
+  a gain of 0.2% S1 or less the architect decides; 0.2-0.5% goes to Daniel;
+  over 0.5% the architect may approve if the NGD rules hold; a receiving
+  end that misses 12 NGD a side without its receiver flop goes to Daniel.
+- No dated tasks, no daily task: wake on a notice; at session start sweep
+  the register through `register-reader` from the bookmarks below.
 - Never write the working tree while a gate runs; draft in the scratchpad.
+- Merge each new SWEEP-n source before a push (merge commits only).
+- Session home (`tools/setup-session-home.py`) writes into /home/user:
+  install only with Daniel's approval. Asked 2026-12-17; not yet installed,
+  so `register-reader` etc. run as general-purpose agents with the file's
+  body as prompt if the type is missing.
+
+## Register bookmarks (revs read 2026-12-17)
+Conventions 24, AR 530, OA 677, IS 222, TI 827, OI 593, CP 174, RA 216,
+RI 159, MA 584, MI 233, DI 300, WA 196, WI 142, PI 75, IN 66, SW 37, FA 2,
+DA 148. Newest sweep: SWEEP-11, source aa073be25 (ccr-b38c7f66-le34d0).
+Ten tabs' "FA" searches were truncated (substring hits); read IS, OI, CP,
+RA, RI, MA, MI, DI, WI, PI by sinceRev at the next sweep.
+
+## Runs in flight
+- None.
 
 ## Open work, most urgent first
-1. First output: questions (docs/frontend-arch.md, section 6), as FA rows
-   with the answerer in Needs.
-2. Price a cheaper per-lane divergence state than 16,128 flops over 16
-   checkpoints (FET tab's open item).
-3. Size the I-cache, ITLB and predictor (with ECC, TI-483).
-4. Pin snapshots of the FET and DEC tabs in docs/design-snapshots/.
+1. Answers to FA-1 to FA-7 (FA tab rev 2): read each as it arrives;
+   detail in `FA/questions.md`. TI will raise its three stub gaps (wrong
+   path, ccv_cru_fet_inval, the guarded arrive) as rows to FA.
+2. Take the FET and DEC tabs: owner lines, fix the stale virtual_page 52
+   (schema 48) and "decode queue of 13" (15); pin snapshots in
+   docs/design-snapshots/.
+3. Price a cheaper per-lane divergence state than 16,128 flops over 16
+   checkpoints; measure groups per warp at each branch from ccv-sim records
+   (FA-1 (1), FA-2 (4), FA-6 (1)).
+4. Size the I-cache, ITLB and predictor, with ECC (TI-483; FA-1 (5)).
 5. The rest: docs/frontend-arch.md, section 4.
+
+## Index
+- `FA/questions.md`: the first questions, what each turns on, and the
+  facts checked while drafting them. Read when an answer to FA-1..7 lands.
