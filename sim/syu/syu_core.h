@@ -1,0 +1,331 @@
+//===-- syu_core.h - the SYU model's core: S1's pipeline over S2's state ---===//
+//
+// The barrier and wait unit as the SYU tab (per-block specs, rev 96; pinned
+// in docs/design-snapshots/syu-spec.md) has it, cycle by cycle, at SYU's
+// decoded interface. The core holds every structure, timing and decision;
+// sim/syu/syu_block.cpp packs and unpacks the channels. Nothing here reads
+// the skeleton, so the unit tests (syu_test.cpp) drive it alone.
+//
+// State is S2's, by S2's names, so the RTL is a transcription:
+//   - the arrived lanes in two ccv_common_rf_1r1w of 32 x 256 (A0: ids 0-7,
+//     A1: ids 8-15), modelled by their ports: a read in cycle n returns the
+//     row as it stood before cycle n's write (the old word on a same-cycle
+//     read and write, AR 558 (H1));
+//   - row-valid, covered, the context flops, the per-lane wait state,
+//     pending, the barrier entries, the CTA slots and the check set, flops;
+//   - the pipeline R, D, X, M, C, A and W, and the twake and mwake masks.
+//
+// Within a cycle the core evaluates A, then M, then C, then X, then D, then
+// R. That order is the forwarding S1 and S4 name, made explicit where the
+// RTL needs a path (SI/model.md in the handoff lists each):
+//   - X takes its row from M's register, else W, else the array (S1);
+//   - X zeroes a segment whose row-valid is clear now (the completion
+//     bypass, S4);
+//   - C's clear in a cycle wins over M's arrive in the same cycle (S4), and
+//     C moves a wait M records in the same cycle.
+//
+// Negative controls are CCV_BREAK names the core reads through Knobs::brk.
+//===----------------------------------------------------------------------===//
+#ifndef CCV_SIM_SYU_CORE_H
+#define CCV_SIM_SYU_CORE_H
+
+#include "ccv_params.h"
+
+#include <array>
+#include <cstdint>
+#include <deque>
+#include <functional>
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace ccv {
+namespace syu {
+
+constexpr unsigned kCtx = ccv::kWarpContexts;        ///< 32 warp contexts (rows)
+constexpr unsigned kLanes = ccv::kWarpLanes;         ///< 32 lanes a context
+constexpr unsigned kIds = 1u << ccv::kWBarId;        ///< 16 barrier ids a CTA
+constexpr unsigned kIdsPerArray = kIds / 2;          ///< A0: 0-7, A1: 8-15
+constexpr unsigned kEntries = ccv::kBarrierEntries;  ///< 64 barrier entries
+constexpr unsigned kSlots = ccv::prov::kMaxCta;      ///< 8 CTA slots
+constexpr unsigned kOpQueue = ccv::kCreditDepth;     ///< the alloc receiver's entries (SA-20 (d))
+constexpr unsigned kBarQueue = ccv::kCreditDepth;    ///< the bar receiver's entries
+constexpr unsigned kKillAckBound = ccv::prov::kSyuKillAckBound;
+constexpr uint32_t kMwaitBound = ccv::prelim::kMwaitBound;
+constexpr unsigned kCountMax = 1023;                 ///< a count is 10 bits (S3 kind 7)
+
+static_assert(kCtx == 32 && kLanes == 32, "masks are 32-bit words");
+static_assert(kIds == 16, "two arrays of eight 32-bit segments (AR 375)");
+
+/// bar_kind (S3; 6 and 7 are SA-4's, agreed, not yet in the schema).
+enum Kind : unsigned {
+  kArrive = 0, kWait = 1, kWaitPhase = 2, kExit = 3,
+  kNanowait = 4, kMwait = 5, kArm = 6, kInit = 7,
+};
+/// syu_alloc_op (S7).
+enum Op : unsigned { kFree = 0, kAlloc = 1, kDemote = 2, kRestore = 3 };
+/// The per-lane wait's kind (S2: 2 bits).
+enum WaitKind : uint8_t { kWNone = 0, kWBarrier = 1, kWPhase = 2, kWTimed = 3 };
+/// The answer channels and CRU's (A's four send slots).
+enum Chan : unsigned { kOoeRel = 0, kFetRel = 1, kRauReady = 2, kCruWait = 3, kChans = 4 };
+
+/// A report on ccv_ooe_syu_bar, decoded. `aux` is phase_mask: the expected
+/// phases (kind 2), wait_count (4), mwait_bound (5), init_count[9:0] (7).
+struct Report {
+  unsigned warp = 0, slot = 0, id = 0, kind = 0;
+  uint32_t issue = 0, guard = 0, aux = 0;
+  bool held = false;
+  uint64_t arrived = 0;   ///< the cycle it landed in R
+};
+/// An op on ccv_rau_syu_alloc, decoded.
+struct AllocOp {
+  unsigned op = 0, slot = 0, base = 0, count = 0, warp = 0, last_lanes = 0;
+  uint32_t warp_mask = 0;
+  uint64_t arrived = 0;
+};
+/// One message A sends: the channel, the context, the lanes (fet_rel) or
+/// the count (cru_wait).
+struct Send {
+  Chan chan;
+  unsigned warp;
+  uint32_t value;
+};
+
+/// What the core is given each cycle beyond its queues.
+struct Inputs {
+  bool twake = false, mwake = false;
+  unsigned twake_id = 0, mwake_id = 0;
+  /// The kill mask's cycle: kill_valid was high last cycle (the skeleton's
+  /// onKill), so the mask and epoch are here now.
+  bool kill = false;
+  uint32_t kill_mask = 0;
+  unsigned kill_epoch = 0;
+  /// Whether each send slot may launch this cycle (a credit and no stall).
+  std::array<bool, kChans> can{};
+  /// ccv_syu_cru_wait's credits now, for D's reservation (S7: D stalls while
+  /// the channel has none).
+  unsigned cru_credits = 0;
+};
+
+struct Knobs {
+  std::string brk;           ///< CCV_BREAK: the negative control in force
+  unsigned link_lat = 2;     ///< cycles an answer takes to land (S9's ack)
+  unsigned answer_rate = 1;  ///< answers a cycle per channel (S6)
+};
+
+/// The hooks the block gives the core: the kernel's check bookkeeping and
+/// bins, never a decision.
+struct Hooks {
+  std::function<void(const char *)> hit;                          ///< a coverage bin
+  std::function<void(const std::string &)> fail;                  ///< an assertion
+  std::function<void(unsigned warp, unsigned id)> completed;      ///< a completion of warp's CTA at id
+};
+
+/// S12's reported (not pass or fail) figures.
+struct Stats {
+  uint64_t reports = 0, ops = 0, completions = 0;
+  uint64_t d_hold_counted = 0, d_hold_op = 0, d_hold_check = 0, d_hold_cru = 0;
+  uint64_t d_hold_peak = 0;            ///< the longest one hold, any cause
+  uint64_t pending_peak = 0;           ///< contexts with pending lanes, peak
+  uint64_t pending_lanes_peak = 0;     ///< pending lanes over all contexts, peak
+  uint64_t answer_lat_sum = 0, answer_lat_n = 0, answer_lat_max = 0;  ///< report to answer
+  uint64_t tail_max = 0, tail_sum = 0, tail_n = 0;   ///< completion's report to its last answer
+  uint64_t kill_ack_max = 0;
+  std::array<uint64_t, kChans> sent{}, credit_stall{};
+  uint64_t idle_cycles = 0, cycles = 0;
+};
+
+class Core {
+public:
+  Core(const Knobs &k, const Hooks &h);
+
+  /// The receivers' queues: the block pushes every message the cycle it
+  /// lands, and pops the ones consumed() names (their credits return then).
+  bool barRoom() const { return barq_.size() < kBarQueue; }
+  bool opRoom() const { return opq_.size() < kOpQueue; }
+  void pushReport(const Report &r);
+  void pushOp(const AllocOp &o);
+
+  /// One cycle. Returns the messages A launches this cycle.
+  std::vector<Send> cycle(uint64_t now, const Inputs &in);
+  /// What this cycle took from each queue (the credits to release).
+  unsigned barTaken() const { return bar_taken_; }
+  unsigned opTaken() const { return op_taken_; }
+
+  /// kill_ack: the epoch it answers, once quiesced (S9).
+  bool killAcked() const { return kill_acked_; }
+  unsigned killAckEpoch() const { return kill_epoch_; }
+
+  /// Nothing in flight and nothing to send: the block's busy().
+  bool busy() const;
+  /// The checks at kernel end (S12): waits never answered.
+  void finish();
+
+  const Stats &stats() const { return st_; }
+  /// S2's flop count and the area in RF-bit units (AR 565): reported at M0.
+  static unsigned flopCount();
+  static unsigned areaRfBits();
+
+  // --- read-only views, for the unit tests and the block's checks -------
+  uint32_t pending(unsigned c) const { return ctx_[c].pending; }
+  uint32_t live(unsigned c) const { return ctx_[c].live; }
+  bool resident(unsigned c) const { return ctx_[c].resident; }
+  bool timerLive(unsigned c) const { return ctx_[c].timer_live; }
+  bool wakePending(unsigned c) const { return ctx_[c].wake_pending; }
+  bool armed(unsigned c) const { return ctx_[c].armed; }
+  unsigned parity(unsigned e) const { return ent_[e].parity; }
+  unsigned counter(unsigned e) const { return ent_[e].counter; }
+  uint32_t arrivedLanes(unsigned c, unsigned id) const;   ///< row-valid masked
+  uint32_t waitingLanes(unsigned c) const;
+  uint64_t completionsAt(unsigned slot, unsigned id) const { return done_[slot][id]; }
+
+private:
+  // ------------------------------------------------------------------ S2
+  /// The context flops (S2: 43 bits a context).
+  struct Ctx {
+    bool valid = false, resident = false, held = false, armed = false,
+         wake_pending = false, timer_live = false, ready_pending = false,
+         cancel_pending = false;
+    unsigned slot = 0;
+    uint32_t live = 0;
+    uint32_t pending = 0;   ///< S2's pending answers
+    // Not S2 state: the model's own bookkeeping, never a decision.
+    bool killed = false;    ///< killed, not yet reused by an op 1 (S9's bins)
+  };
+  /// The per-lane wait (S2: 7 bits a lane).
+  struct LaneWait {
+    uint8_t kind = kWNone;
+    uint8_t id = 0;         ///< the barrier id, or 0 timed / 1 monitor
+    uint8_t expect = 0;     ///< wait.phase's expected parity
+  };
+  struct Entry { unsigned n = 0, counter = 0, parity = 0; };
+  struct Slot { bool valid = false; unsigned base = 0, count = 0; uint32_t warp_mask = 0; };
+  using Row = std::array<uint32_t, kIdsPerArray>;   ///< one array row: 8 segments
+
+  std::array<Ctx, kCtx> ctx_{};
+  std::array<std::array<LaneWait, kLanes>, kCtx> lw_{};
+  std::array<uint16_t, kCtx> row_valid_{}, covered_{};   ///< a bit per id
+  std::array<Entry, kEntries> ent_{};
+  std::array<Slot, kSlots> slot_{};
+  std::array<uint16_t, kSlots> check_{};                  ///< S5's check set
+  std::array<std::array<Row, kCtx>, 2> arr_{};             ///< A0, A1
+  uint32_t twake_mask_ = 0, mwake_mask_ = 0;               ///< S10, ungated
+
+  // ------------------------------------------------------------ pipeline
+  /// A report in flight, D to M, with what X computed.
+  struct Stage {
+    bool valid = false;
+    Report r;
+    // D: the array rows read (the old word), A0 and A1.
+    std::array<Row, 2> rd{};
+    uint16_t rv_at_d = 0;          ///< row-valid as D read it (no-completion-bypass)
+    // X's results.
+    Row row{};                     ///< the row M writes (its array: r.id / 8)
+    unsigned arr = 0;
+    uint32_t seg_old = 0;          ///< the segment before this report
+    uint32_t seg_new = 0;          ///< what M writes at the id
+    unsigned phases = 0;           ///< phases a counted arrive completes (S4)
+    unsigned phases_done = 0;
+    uint32_t met = 0;              ///< a wait's lanes met at once
+    uint32_t new_live = 0;
+    std::array<Row, 2> exit_rows{};
+    bool fwd_m = false, fwd_w = false;
+  };
+  Stage x_, m_;   ///< the report doing X, and the one doing M, this cycle
+  /// C's input: a completion M applied last cycle.
+  struct Completion {
+    bool valid = false;
+    unsigned slot = 0, id = 0, parity = 0;
+    bool first = true, final = true;   ///< bar.wait at the first, wait.phase at the final (S4)
+    uint64_t from = 0;                 ///< the completing report's R cycle (the release tail)
+    unsigned warp = 0;
+    bool check = false;                ///< C's own, from the check set
+  };
+  Completion c_, c_next_;
+  /// The lanes M recorded waiting this cycle, and their context.
+  uint32_t rec_now_ = 0;
+  unsigned rec_now_ctx_ = ~0u;
+  uint64_t s_arrived_ = 0;   ///< the report M is applying: its R cycle
+  /// W, the write-done register (AR 558 (H1)): the row M wrote last cycle.
+  struct W { bool valid = false; unsigned row = 0, arr = 0; Row data{}; } w_, w_next_;
+  /// The array write M issues this cycle, committed at the cycle's end.
+  struct Wr { bool valid = false; unsigned row = 0, arr = 0; Row data{}; } wr_;
+
+  std::deque<Report> barq_;
+  std::deque<AllocOp> opq_;
+  unsigned bar_taken_ = 0, op_taken_ = 0;
+  std::deque<Send> cru_q_;          ///< A's cru slot: counts and 0s, in order
+  unsigned cru_reserved_ = 0;       ///< cru messages D has promised a credit
+  uint64_t hold_run_ = 0;           ///< cycles the current D hold has lasted
+  bool held_ = false;               ///< X held this cycle behind a counted report
+
+  // Kill (S9).
+  bool kill_pending_ = false, kill_acked_ = false;
+  unsigned kill_epoch_ = 0;
+  uint32_t kill_mask_ = 0;
+  uint64_t kill_at_ = 0, kill_quiet_at_ = 0;
+  std::array<uint64_t, kCtx> last_land_{};   ///< when the last answer for a context lands
+
+  // ------------------------------------------------------------- checks
+  /// S12's shadow, never a decision: each lane's open wait (the report's
+  /// cycle), and whether the lane ever arrived at an id (the O-99 bin).
+  std::array<std::array<uint64_t, kLanes>, kCtx> open_wait_{};
+  std::array<uint32_t, kCtx> open_mask_{};
+  std::array<std::array<uint32_t, kIds>, kCtx> ever_arrived_{};
+  std::array<uint64_t, kCtx> pend_since_{};   ///< when a context's oldest pending lane entered
+  std::array<std::array<uint64_t, kIds>, kSlots> done_{};
+  struct Tail { uint64_t from = 0; bool open = false; };
+  std::array<Tail, kCtx> tail_{};
+
+  Knobs kn_;
+  Hooks h_;
+  Stats st_{};
+  uint64_t now_ = 0;
+
+  // -------------------------------------------------------------- stages
+  void stageA(const Inputs &in, std::vector<Send> &out);
+  void stageM();
+  void stageC();
+  void stageX();
+  void stageD(const Inputs &in);
+  void wakes(const Inputs &in);
+  void kill(uint32_t mask, unsigned epoch);
+  void killCheck();
+
+  void applyOp(const AllocOp &o);
+  void dIssue(const Report &r);
+  bool cruNeeds(const Report &r) const;
+
+  // M's pieces.
+  void mArrive(Stage &s);
+  void mWait(Stage &s);
+  void mExit(Stage &s);
+  void mTimed(Stage &s);
+  void mInit(Stage &s);
+  void writeRow(const Stage &s);
+
+  // Completion (S4).
+  bool defaultComplete(unsigned slot, unsigned id, unsigned own) const;
+  void complete(unsigned slot, unsigned id, unsigned warp, bool clear);
+  void moveWaiters(const Completion &c);
+
+  // Helpers.
+  unsigned entryOf(unsigned slot, unsigned id) const { return (slot_[slot].base + id) % kEntries; }
+  uint32_t seg(unsigned c, unsigned id) const;
+  void setCovered(unsigned c, unsigned id, uint32_t seg_now);
+  void toPending(unsigned c, uint32_t lanes);
+  void readyCheck(unsigned c);
+  void recordWait(unsigned c, uint32_t lanes, WaitKind k, unsigned id, uint32_t expect_mask);
+  void openWait(unsigned c, uint32_t lanes);
+  void cruSend(unsigned c, uint32_t count);
+  bool brk(const char *n) const { return kn_.brk == n; }
+  void hit(const char *b) { if (h_.hit) h_.hit(b); }
+  void fail(const char *fmt, ...) __attribute__((format(printf, 2, 3)));
+  bool holdsCtx(uint32_t mask) const;
+};
+
+} // namespace syu
+} // namespace ccv
+
+#endif

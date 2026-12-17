@@ -1,0 +1,497 @@
+//===-- syu_test.cpp - the SYU model's unit tests ---------------------------===//
+//
+// Directed stimulus at the core's decoded interface: S1's cycles, S3 to S9's
+// rules and S12's assertions, each test against the SYU tab (rev 96).
+//
+//   syu-test              every test; exit 1 on any failure
+//   syu-test --controls   every negative control the core reads (CCV_BREAK),
+//                         the suite under each: each must be caught by some
+//                         test, or the control is unproven
+//===----------------------------------------------------------------------===//
+#include "syu_core.h"
+
+#include <cstdio>
+#include <cstring>
+#include <functional>
+#include <map>
+#include <string>
+#include <vector>
+
+using namespace ccv::syu;
+
+namespace {
+
+struct Rig {
+  std::map<std::string, uint64_t> bins;
+  std::vector<std::string> fails;
+  std::map<std::pair<unsigned, unsigned>, unsigned> done;   ///< (warp, id) completions
+  Core core;
+  uint64_t now = 0;
+  struct Out { uint64_t at; Send s; };
+  std::vector<Out> sent;
+  Inputs in;
+  explicit Rig(const std::string &brk)
+      : core(Knobs{brk, 2, 1},
+             Hooks{[this](const char *b) { ++bins[b]; },
+                   [this](const std::string &f) { fails.push_back(f); },
+                   [this](unsigned w, unsigned id) { ++done[{w, id}]; }}) {
+    clearIn();
+  }
+  void clearIn() {
+    in = Inputs();
+    in.can.fill(true);
+    in.cru_credits = 4;
+  }
+  void step(unsigned n = 1) {
+    for (unsigned i = 0; i != n; ++i) {
+      for (const Send &s : core.cycle(now, in)) sent.push_back({now, s});
+      const auto keep = in.can;
+      const unsigned cc = in.cru_credits;
+      clearIn();
+      in.can = keep;
+      in.cru_credits = cc;
+      ++now;
+    }
+  }
+  /// A report landing in R this cycle.
+  void report(unsigned w, unsigned kind, unsigned id, uint32_t issue, uint32_t guard = ~0u,
+              uint32_t aux = 0, bool held = false, unsigned slot = 0) {
+    Report r;
+    r.warp = w; r.slot = slot; r.id = id; r.kind = kind;
+    r.issue = issue; r.guard = guard; r.aux = aux; r.held = held; r.arrived = now;
+    core.pushReport(r);
+  }
+  void op(unsigned o, unsigned slot, unsigned w = 0, uint32_t mask = 0, unsigned base = 0,
+          unsigned count = 16, unsigned last = 31) {
+    AllocOp a;
+    a.op = o; a.slot = slot; a.warp = w; a.warp_mask = mask; a.base = base;
+    a.count = count; a.last_lanes = last; a.arrived = now;
+    core.pushOp(a);
+  }
+  /// One CTA in slot 0: contexts 0..n-1, every lane live.
+  void cta(unsigned n, unsigned slot = 0, unsigned first = 0, unsigned base = 0) {
+    op(kAlloc, slot, first + n - 1, ((n == 32 ? 0u : (1u << n)) - 1) << first, base);
+    step();
+  }
+  std::vector<Out> on(Chan c, unsigned w) const {
+    std::vector<Out> r;
+    for (const Out &o : sent)
+      if (o.s.chan == c && o.s.warp == w) r.push_back(o);
+    return r;
+  }
+  uint64_t bin(const char *b) const {
+    auto it = bins.find(b);
+    return it == bins.end() ? 0 : it->second;
+  }
+};
+
+struct Result { bool ok = true; std::string why; };
+#define EXPECT(cond)                                                       \
+  do {                                                                     \
+    if (!(cond) && res.ok) { res.ok = false; res.why = #cond; }            \
+  } while (0)
+
+using Test = std::function<void(Rig &, Result &)>;
+
+// S1: the barrier's last arrive has its answer in the send flops at R + 5;
+// a wait already met is answered at R + 4 (pending at M, A the next cycle).
+void tBasic(Rig &t, Result &res) {
+  t.cta(2);
+  t.report(0, kArrive, 0, ~0u); t.step();
+  t.report(0, kWait, 0, ~0u); t.step();
+  t.step(3);
+  EXPECT(t.on(kFetRel, 0).empty());
+  const uint64_t r = t.now;
+  t.report(1, kArrive, 0, ~0u); t.step();
+  t.report(1, kWait, 0, ~0u); t.step();
+  t.step(8);
+  const auto a0 = t.on(kFetRel, 0), a1 = t.on(kFetRel, 1);
+  EXPECT(a0.size() == 1 && a0[0].at == r + 5 && a0[0].s.value == ~0u);
+  // Warp 1's wait is met at R + 4, a cycle after warp 0's answer is due on
+  // the same channel: find-first sends warp 0 first (S6).
+  EXPECT(a1.size() == 1 && a1[0].at == r + 1 + 5);
+  EXPECT((t.done[{1, 0}]) == 1);
+  EXPECT(t.core.parity(0) == 1);
+  EXPECT(t.bin("syu_wait_parked") == 1);
+}
+
+// S6: a held wait is answered once on ccv_syu_ooe_rel, {warp_id}.
+void tHeld(Rig &t, Result &res) {
+  t.cta(2);
+  t.report(0, kArrive, 0, ~0u); t.step();
+  t.report(0, kWait, 0, ~0u, ~0u, 0, true); t.step();
+  t.report(1, kArrive, 0, ~0u); t.step(10);
+  EXPECT(t.on(kOoeRel, 0).size() == 1);
+  EXPECT(t.on(kFetRel, 0).empty());
+}
+
+// O-99: a bar.wait whose lanes never arrived passes at once.
+void tNeverArrived(Rig &t, Result &res) {
+  t.cta(2);
+  t.report(0, kWait, 3, ~0u); t.step(8);
+  EXPECT(t.on(kFetRel, 0).size() == 1);
+  EXPECT(t.bin("syu_wait_never_arrived") == 1);
+}
+
+// FA-12 (2): guard-false lanes are answered at once, the rest park.
+void tGuardFalse(Rig &t, Result &res) {
+  t.cta(2);
+  t.report(0, kArrive, 0, ~0u, 0x0000FFFFu); t.step();
+  t.report(0, kWait, 0, ~0u, 0x0000FFFFu); t.step(8);
+  const auto a = t.on(kFetRel, 0);
+  EXPECT(a.size() == 1 && a[0].s.value == 0xFFFF0000u);
+  t.report(1, kArrive, 0, ~0u); t.step(8);
+  // Lanes 16-31 never arrived but stay live: the barrier waits for them.
+  EXPECT(t.on(kFetRel, 0).size() == 1);
+  t.report(0, kArrive, 0, 0xFFFF0000u); t.step(8);
+  const auto b = t.on(kFetRel, 0);
+  EXPECT(b.size() == 2 && b[1].s.value == 0x0000FFFFu);
+}
+
+// A guard-false lane is answered at once even if it arrived in the phase.
+void tGuardFalseArrived(Rig &t, Result &res) {
+  t.cta(2);
+  t.report(0, kArrive, 0, ~0u); t.step();
+  t.report(0, kWait, 0, ~0u, 0x0000FFFFu); t.step(8);
+  const auto a = t.on(kFetRel, 0);
+  EXPECT(a.size() == 1 && a[0].s.value == 0xFFFF0000u);
+}
+
+// S7 op 1: the CTA's last warp has last_lanes + 1 live lanes.
+void tLastLanes(Rig &t, Result &res) {
+  t.op(kAlloc, 0, 1, 0x3, 0, 16, 7); t.step(2);
+  EXPECT(t.core.live(1) == 0xFFu && t.core.live(0) == ~0u);
+  t.report(0, kArrive, 0, ~0u); t.step();
+  t.report(0, kWait, 0, ~0u); t.step();
+  t.report(1, kArrive, 0, 0xFFu); t.step(10);
+  EXPECT(t.on(kFetRel, 0).size() == 1);
+}
+
+// S9: a kill drops answers not yet sent: no stale release, and the ack.
+void tKillPending(Rig &t, Result &res) {
+  t.cta(2);
+  t.in.can[kFetRel] = false;
+  t.report(0, kWait, 0, ~0u); t.step(8);
+  EXPECT(t.core.pending(0) == ~0u);
+  t.in.kill = true; t.in.kill_mask = 0x3; t.in.kill_epoch = 2; t.step();
+  t.in.can[kFetRel] = true; t.step(9);
+  EXPECT(t.on(kFetRel, 0).empty());
+  EXPECT(t.core.killAcked() && t.core.killAckEpoch() == 2);
+}
+
+// S5: a partial exit's coverage completes the phase through the check set.
+void tPartExit(Rig &t, Result &res) {
+  t.cta(2);
+  t.report(0, kArrive, 0, 0xFFFF0000u); t.step();
+  t.report(0, kWait, 0, 0xFFFF0000u); t.step();
+  t.report(1, kArrive, 0, ~0u); t.step();
+  t.report(1, kWait, 0, ~0u); t.step(6);
+  EXPECT(t.on(kFetRel, 0).empty() && t.on(kFetRel, 1).empty());
+  t.report(0, kExit, 0, 0x0000FFFFu); t.step(10);
+  EXPECT(t.on(kFetRel, 0).size() == 1 && t.on(kFetRel, 1).size() == 1);
+  EXPECT(t.bin("syu_complete_by_exit") == 1 && t.bin("syu_exit_partial") == 1);
+  EXPECT((t.done[{0, 0}]) == 1);
+}
+
+// The final exit of the only waiting warp's peer releases it; an id nobody
+// arrived at does not complete (no arrival in the phase).
+void tFinalExit(Rig &t, Result &res) {
+  t.cta(2);
+  t.report(0, kArrive, 0, ~0u); t.step();
+  t.report(0, kWait, 0, ~0u); t.step();
+  t.report(1, kExit, 0, ~0u); t.step(24);
+  EXPECT(t.on(kFetRel, 0).size() == 1);
+  EXPECT(t.core.completionsAt(0, 0) == 1);
+  for (unsigned id = 1; id != kIds; ++id) EXPECT(t.core.completionsAt(0, id) == 0);
+}
+
+// S4: count rule at n = 1 with 32 lanes in one report: 32 phases, one a
+// cycle, D holding the reports behind it (AR 564's worst case).
+void tCount1(Rig &t, Result &res) {
+  t.cta(4);
+  t.report(0, kInit, 1, ~0u, ~0u, 1); t.step();
+  t.report(0, kArrive, 1, ~0u); t.step();
+  t.report(1, kWait, 1, ~0u); t.step();   // never arrived: passes
+  t.report(1, kArrive, 1, 0x1u); t.step(60);
+  EXPECT(t.core.completionsAt(0, 1) == 33);
+  EXPECT(t.core.parity(1) == 1);
+  EXPECT(t.core.counter(1) == 0);
+  EXPECT(t.bin("syu_report_multiphase") == 1);
+  EXPECT(t.core.stats().d_hold_peak >= 30);
+}
+
+// S4: n = 10, 32 lanes: three phases, and lanes 30 and 31 open the fourth.
+void tCount10(Rig &t, Result &res) {
+  t.cta(4);
+  t.report(0, kInit, 2, ~0u, ~0u, 10); t.step();
+  t.report(0, kArrive, 2, ~0u); t.step(12);
+  EXPECT(t.core.completionsAt(0, 2) == 3);
+  EXPECT(t.core.counter(2) == 2);
+  EXPECT(t.core.arrivedLanes(0, 2) == 0xC0000000u);
+  EXPECT(t.core.parity(2) == 1);
+  // A wait by lanes 0-29 passes; lanes 30-31 wait for the fourth phase.
+  t.report(0, kWait, 2, ~0u); t.step(8);
+  const auto a = t.on(kFetRel, 0);
+  EXPECT(a.size() == 1 && a[0].s.value == 0x3FFFFFFFu);
+  t.report(1, kArrive, 2, 0xFFu); t.step(8);
+  const auto b = t.on(kFetRel, 0);
+  EXPECT(b.size() == 2 && b[1].s.value == 0xC0000000u);
+  EXPECT(t.core.completionsAt(0, 2) == 4);
+}
+
+// S1: same-row reports at distances 1, 2 and 3 take their row from M, W
+// and the array; every lane counts.
+void tForwards(Rig &t, Result &res) {
+  for (unsigned d = 1; d <= 3; ++d) {
+    Rig r("");
+    r.cta(2);
+    r.report(0, kArrive, 0, 0x0000000Fu); r.step(d);
+    r.report(0, kArrive, 0, 0x000000F0u); r.step(8);
+    if (r.core.arrivedLanes(0, 0) != 0xFFu) { res.ok = false; res.why = "forward at distance " + std::to_string(d); }
+  }
+  // The same, in the rig under test (its control in force).
+  t.cta(2);
+  t.report(0, kArrive, 0, 0x0000000Fu); t.step();
+  t.report(0, kArrive, 0, 0x000000F0u); t.step();
+  t.report(0, kArrive, 0, 0x00000F00u); t.step();
+  t.report(0, kArrive, 0, 0x0000F000u); t.step(2);
+  t.report(0, kArrive, 0, 0x000F0000u); t.step(3);
+  t.report(0, kArrive, 0, 0x00F00000u); t.step(8);
+  EXPECT(t.core.arrivedLanes(0, 0) == 0x00FFFFFFu);
+  EXPECT(t.bin("syu_fwd_m") >= 1 && t.bin("syu_fwd_w") >= 1);
+}
+
+// S4: the completion bypass: a report read before the completion cleared
+// its row writes back only its own lanes.
+void tBypass(Rig &t, Result &res) {
+  t.cta(2);
+  t.report(0, kArrive, 0, ~0u); t.step();
+  t.report(1, kArrive, 0, ~0u); t.step();   // completes at M, R + 3
+  t.step(2);
+  t.report(0, kArrive, 0, 0xFu); t.step(8);   // D before the clear lands? no: after; next phase
+  EXPECT(t.core.arrivedLanes(0, 0) == 0xFu);
+  // The tight case: D reads the row the cycle before M's completion clears it.
+  t.report(1, kArrive, 1, ~0u); t.step();
+  t.report(0, kArrive, 1, ~0u); t.step();   // completes id 1 at its M
+  t.report(1, kArrive, 1, 0x3u); t.step(8); // read at D while row 1 holds phase-1 lanes
+  EXPECT(t.core.arrivedLanes(1, 1) == 0x3u);
+  EXPECT(t.core.completionsAt(0, 1) == 1);
+  EXPECT(t.bin("syu_completion_bypass") >= 1);
+}
+
+// S3 kind 2: wait.phase compares with the parity, as a level.
+void tPhase(Rig &t, Result &res) {
+  t.cta(2);
+  t.report(0, kWaitPhase, 4, ~0u, ~0u, 0u); t.step(8);     // parity 0, expects 0: met
+  EXPECT(t.on(kFetRel, 0).size() == 1);
+  t.report(0, kWaitPhase, 4, ~0u, ~0u, ~0u); t.step(8);    // expects 1: parks
+  EXPECT(t.on(kFetRel, 0).size() == 1);
+  t.report(0, kArrive, 4, ~0u); t.step();
+  t.report(1, kArrive, 4, ~0u); t.step(10);
+  EXPECT(t.on(kFetRel, 0).size() == 2);
+  EXPECT(t.bin("syu_phase_parked_0") == 1 && t.bin("syu_phase_met_0") == 1);
+}
+
+// S3 kind 4, S8: a nanowait sends its count, a twake releases it; a twake
+// before the wait sets wake-pending, and the wait passes at once.
+void tNanowait(Rig &t, Result &res) {
+  t.cta(1);
+  t.report(0, kNanowait, 0, ~0u, ~0u, 100); t.step(6);
+  const auto c = t.on(kCruWait, 0);
+  EXPECT(c.size() == 1 && c[0].s.value == 100);
+  EXPECT(t.core.timerLive(0));
+  EXPECT(t.on(kFetRel, 0).empty());
+  t.in.twake = true; t.in.twake_id = 0; t.step(4);
+  EXPECT(t.on(kFetRel, 0).size() == 1);
+  EXPECT(!t.core.timerLive(0));
+  t.in.twake = true; t.in.twake_id = 0; t.step(3);
+  EXPECT(t.core.wakePending(0));
+  t.report(0, kNanowait, 0, ~0u, ~0u, 100); t.step(6);
+  EXPECT(t.on(kFetRel, 0).size() == 2);
+  EXPECT(t.on(kCruWait, 0).size() == 1);
+  t.report(0, kNanowait, 0, ~0u, ~0u, 0); t.step(6);   // rs = 0: at once
+  EXPECT(t.on(kFetRel, 0).size() == 3);
+}
+
+// S3 kinds 5 and 6, S8: mwait with nothing armed passes; armed, it sends
+// the bound and an mwake releases it, then cancels the timer with a 0.
+void tMwait(Rig &t, Result &res) {
+  t.cta(1);
+  t.report(0, kMwait, 0, ~0u); t.step(6);
+  EXPECT(t.on(kFetRel, 0).size() == 1 && t.bin("syu_mwait_unarmed") == 1);
+  t.report(0, kArm, 0, ~0u); t.step();
+  t.report(0, kMwait, 0, ~0u, ~0u, 0); t.step(6);
+  EXPECT(t.on(kFetRel, 0).size() == 1);
+  const auto c = t.on(kCruWait, 0);
+  EXPECT(c.size() == 1 && c[0].s.value == kMwaitBound);
+  t.in.mwake = true; t.in.mwake_id = 0; t.step(5);
+  EXPECT(t.on(kFetRel, 0).size() == 2);
+  const auto c2 = t.on(kCruWait, 0);
+  EXPECT(c2.size() == 2 && c2[1].s.value == 0);
+  EXPECT(!t.core.armed(0) && !t.core.timerLive(0));
+  // An mwake before the arm's mwait (SA-26): wake-pending, the mwait passes.
+  t.report(0, kArm, 0, ~0u); t.step();
+  t.in.mwake = true; t.in.mwake_id = 0; t.step(5);
+  t.report(0, kMwait, 0, ~0u, ~0u, 50); t.step(6);
+  EXPECT(t.on(kFetRel, 0).size() == 3);
+}
+
+// S7 op 2: a demote with a barrier waiter readies the warp when the last
+// barrier lane is met; with no waiter at once; timed-only never.
+void tDemote(Rig &t, Result &res) {
+  t.cta(3);
+  t.report(0, kArrive, 0, ~0u); t.step();
+  t.report(0, kWait, 0, ~0u); t.step(6);
+  t.op(kDemote, 0, 0); t.step(3);
+  EXPECT(t.on(kRauReady, 0).empty());
+  t.op(kDemote, 0, 1); t.step(4);
+  EXPECT(t.on(kRauReady, 1).size() == 1);       // nothing waits: at once
+  t.report(1, kArrive, 0, ~0u); t.step();
+  t.report(2, kArrive, 0, ~0u); t.step(8);
+  EXPECT(t.on(kRauReady, 0).size() == 1 && t.on(kFetRel, 0).empty());
+  // Timed only: no ready (SA-13).
+  t.report(2, kNanowait, 0, ~0u, ~0u, 1000); t.step(6);
+  t.op(kDemote, 0, 2); t.step(6);
+  EXPECT(t.on(kRauReady, 2).empty());
+  t.op(kRestore, 0, 2); t.step(2);
+  EXPECT(t.core.resident(2) && t.core.pending(2) == 0);
+}
+
+// S9: a kill with waiters and a live timer; ack within the bound; op 1's 0
+// clears the deadline before the new CTA's first wait.
+void tKill(Rig &t, Result &res) {
+  t.cta(2);
+  t.report(0, kArrive, 0, ~0u); t.step();
+  t.report(0, kWait, 0, ~0u); t.step();
+  t.report(1, kNanowait, 0, ~0u, ~0u, 5000); t.step(6);
+  EXPECT(t.core.timerLive(1));
+  t.in.kill = true; t.in.kill_mask = 0x3; t.in.kill_epoch = 1;
+  const uint64_t k = t.now;
+  uint64_t ack = 0;
+  for (unsigned i = 0; i != 12 && !ack; ++i) {
+    t.step();
+    if (t.core.killAcked()) ack = t.now - k;
+  }
+  EXPECT(ack && ack <= kKillAckBound);
+  EXPECT(t.core.killAckEpoch() == 1);
+  t.step(4);
+  EXPECT(t.on(kFetRel, 0).empty());
+  EXPECT(t.core.timerLive(1));
+  t.op(kDemote, 0, 0); t.step(2);          // after the kill: a no-op
+  EXPECT(t.bin("syu_op2_after_kill") == 1);
+  t.op(kFree, 0); t.step(2);
+  t.op(kAlloc, 0, 1, 0x3); t.step(2);
+  t.report(1, kNanowait, 0, ~0u, ~0u, 77); t.step(8);
+  const auto c = t.on(kCruWait, 1);
+  EXPECT(c.size() == 3 && c[1].s.value == 0 && c[2].s.value == 77);
+  EXPECT(t.bin("syu_kill_with_waiters") == 1 && t.bin("syu_kill_timer_live") == 1);
+}
+
+// AR 561 (3): a report for a context between its op 0 and the next op 1
+// is never-happens (the late-report control injects one).
+void tLateReport(Rig &t, Result &res) {
+  t.cta(2);
+  t.op(kFree, 0); t.step(2);
+  t.report(0, kArrive, 0, ~0u); t.step(4);
+  EXPECT(t.fails.size() == 1);
+  t.fails.clear();
+}
+
+// S7: one ordered stream; a report and an op landing together, the report
+// first; an op behind a counted report waits in the op queue.
+void tOrder(Rig &t, Result &res) {
+  t.cta(2);
+  t.report(0, kInit, 0, ~0u, ~0u, 1); t.step();
+  t.report(0, kArrive, 0, 0xFFu); t.step();      // 8 phases at M, D held
+  t.op(kDemote, 0, 1); t.step();
+  t.report(1, kWait, 0, ~0u); t.step(20);
+  // The demote applied before warp 1's wait: the answer is a ready.
+  EXPECT(t.on(kRauReady, 1).size() >= 1);
+  EXPECT(t.on(kFetRel, 1).empty());
+  EXPECT(t.core.stats().d_hold_counted >= 6);
+  EXPECT(t.core.completionsAt(0, 0) == 8);
+}
+
+// S6: answers wait for a credit, and none is lost.
+void tCredit(Rig &t, Result &res) {
+  t.cta(2);
+  t.in.can[kFetRel] = false;
+  t.report(0, kWait, 0, ~0u); t.step();
+  t.in.can[kFetRel] = false; t.report(1, kWait, 0, ~0u); t.step(8);
+  t.in.can[kFetRel] = false;
+  EXPECT(t.on(kFetRel, 0).empty());
+  t.in.can[kFetRel] = true; t.step(4);
+  EXPECT(t.on(kFetRel, 0).size() == 1 && t.on(kFetRel, 1).size() == 1);
+  EXPECT(t.core.stats().credit_stall[kFetRel] > 0);
+}
+
+// S12: one answer per lane per wait across the suite's end.
+void tFinish(Rig &t, Result &res) {
+  t.cta(2);
+  t.report(0, kArrive, 0, ~0u); t.step();
+  t.report(0, kWait, 0, ~0u); t.step(6);
+  t.core.finish();
+  EXPECT(t.fails.size() == 1);   // the wait never answered is named
+  t.fails.clear();
+}
+
+// S2: the area figure, in one unit.
+void tArea(Rig &, Result &res) {
+  EXPECT(Core::flopCount() > 13000 && Core::flopCount() < 14000);
+  EXPECT(Core::areaRfBits() == Core::flopCount() * 3 + 16384);
+}
+
+const std::vector<std::pair<const char *, Test>> kTests = {
+    {"basic", tBasic}, {"held", tHeld}, {"never-arrived", tNeverArrived},
+    {"guard-false", tGuardFalse}, {"guard-false-arrived", tGuardFalseArrived},
+    {"last-lanes", tLastLanes}, {"kill-pending", tKillPending}, {"part-exit", tPartExit}, {"final-exit", tFinalExit},
+    {"count-1", tCount1}, {"count-10", tCount10}, {"forwards", tForwards},
+    {"bypass", tBypass}, {"phase", tPhase}, {"nanowait", tNanowait}, {"mwait", tMwait},
+    {"demote", tDemote}, {"kill", tKill}, {"late-report", tLateReport}, {"order", tOrder},
+    {"credit", tCredit}, {"finish", tFinish}, {"area", tArea},
+};
+
+/// Every CCV_BREAK the core reads.
+const char *const kControls[] = {
+    "bar-own-warp", "bar-no-exit", "bar-full-last", "count-no-split", "phase-parity-invert",
+    "wake-pending-ignored", "armed-ignored", "guard-false-waits", "ready-for-timed-only",
+    "no-completion-bypass", "no-W-forward", "C-clear-erases-overflow",
+    "syu-wait-unarrived-parks", "syu-kill-keeps-pending", "syu-no-op1-cancel",
+    "syu-kill-ack-late",
+};
+
+/// Runs the suite; returns the failures.
+unsigned runAll(const std::string &brk, bool verbose) {
+  unsigned bad = 0;
+  for (const auto &tc : kTests) {
+    Rig r(brk);
+    Result res;
+    tc.second(r, res);
+    if (res.ok && !r.fails.empty()) { res.ok = false; res.why = r.fails.front(); }
+    if (!res.ok) {
+      ++bad;
+      if (verbose) std::printf("FAIL %s: %s\n", tc.first, res.why.c_str());
+    }
+  }
+  return bad;
+}
+
+} // namespace
+
+int main(int argc, char **argv) {
+  if (argc > 1 && !std::strcmp(argv[1], "--controls")) {
+    unsigned unproven = 0;
+    for (const char *c : kControls) {
+      const unsigned caught = runAll(c, false);
+      std::printf("control %-26s %s (%u tests fail)\n", c, caught ? "caught" : "NOT CAUGHT", caught);
+      if (!caught) ++unproven;
+    }
+    if (unproven) { std::printf("syu-test --controls: %u controls not caught\n", unproven); return 1; }
+    std::printf("syu-test --controls: all %zu caught\n", sizeof kControls / sizeof *kControls);
+    return 0;
+  }
+  const unsigned bad = runAll("", true);
+  if (bad) { std::printf("syu-test: %u of %zu failed\n", bad, kTests.size()); return 1; }
+  std::printf("syu-test: PASS %zu tests\n", kTests.size());
+  return 0;
+}
