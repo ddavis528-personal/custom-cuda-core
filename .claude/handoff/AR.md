@@ -101,6 +101,12 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   0.2% to Daniel). dp2.bf16 = ccv-sim's 128-bit window, IS to make it
   normative. SFU (38% of lane) sharing 1:2 / 1:4 being priced by RA.
   ASKED Daniel: LANE area target 1.65M GE / 52k flops; create LI.
+- FA round 4 (FA-22, FA rev 42) answered by AR 549 (.896677, rev 559),
+  FA notified: credit conservation, M0 additions, knobs->params via PF,
+  S1 bar for sizing + >32 KiB stress kernel, ckpt RF-macro pricing after
+  the flop ratio; FI/EI readiness once impl docs list open rows with
+  defaults. NEXT: when FA advises, put FI/EI start to Daniel. FA-21
+  (image-end straddle) is IS/CP's.
 
 ## Open work, most urgent first
 0. **LANE to RA, SYU to SA (Daniel 12-17, DA row .153545).** AR wrote
