@@ -6,10 +6,10 @@ session_01QPk2jxMKvAaEL9GZtTCYRW, in the roster. Branch
 name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
-- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 111) and
-  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 46) of
+- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 112) and
+  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 48) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
-  **FET F15 then F14, and DEC D11 then D10, win over older text in their tabs.** Pinned copies:
+  **FET F15 then F14, and DEC D12 then D11 then D10, win over older text in their tabs.** Pinned copies:
   `docs/design-snapshots/fet-spec.md`, `dec-spec.md`; refresh both together
   with `tools/snapshot-doc.py` whenever either tab changes.
 - FA writes only its register tab (node f114ad24-72d4), minting FA-n.
@@ -39,13 +39,13 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 564, OA 696, TI 838, IS 235, CP 180, WA 203, SA 8, FA 51, FI 2, EI 2. Others as
+AR 572, OA 696, TI 844, IS 235, CP 180, WA 203, SA 8, FA 52, FI 2, EI 3, IN 74. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 SWEEP-11, source aa073be25.
 
 ## Runs in flight
-- none at writing; the commit carrying the impl docs is gated next.
+- none at writing.
 
 ## Open work, most urgent first
 0. FI and EI are running (FI session_01QPk2jy4whnqUopUEDf9P7d, EI
@@ -56,6 +56,11 @@ SWEEP-11, source aa073be25.
    buffer wait). Key calls: per-slot ccv_dec_ooe_uop credits stand (D10 (3)
    withdrawn); fault uops padded to FET's predecoded count; jumps keep a
    checkpoint until OI/EI confirm branch=0; oracle check per lane.
+   Second round (FA rev 52): TI-854 param names in F15 (12); TI-855 and
+   EI: TI's generated encoding table, no per-format masks (no unset bits
+   in CCV.json at the pin), F-ILLEGAL rule and a new TI ask, an ops.json
+   column of partly reserved operand ranges (D12 (1)-(4)); AR 563: the
+   pair-wait flag (D12 (5)(6)), FA-26 (4) closed. IN-88 answered FA-25.
 1. FA-24 (TI): push 59caf4841 (ops.json slots/fet_kind) and a2db0e312
    (kill-ack bounds), now only on gate-scratch/TI-sfu2, so FI and EI can
    merge them. Then IN rows for the fet_unit/dec_unit sections and

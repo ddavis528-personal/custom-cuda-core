@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=111 exported=2026-12-17 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 111 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=112 exported=2026-12-17 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 112 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # FET — fetch
 
@@ -463,6 +463,11 @@ F15 wins over older text, as F14 does.
 9. **Kill notices** (*FI-6 (1)*). OOE sends an epoch\_only notice for each killed warp that holds an OOE slot, a warp mid-demotion included, and none for a parked warp (OOE’s model; OA to confirm as the contract, FA-26). FET’s ack waits, per killed warp holding a FET slot at t+2, for its notice, or for no live checkpoint and a full counter, whichever comes first. A notice for a warp FET no longer holds is ignored. A second kill before the ack ORs its mask into the held mask, restarts the bound from its kill\_valid, and the one ack carries the newest kill\_epoch. A migration message for a killed warp landing at t or t+1 is applied as usual, and t+2’s clear removes it; from t+2 until the ack FET drops any message for a warp in the held mask.
 10. **Barrier waiters at a demotion** (*FI-5 (1)*). F4 binds over the older barrier-waits contract: the waiter keeps its PC past the wait, step 4 clears its waiting bit, and RAU restores it only on SYU’s ready. A ccv\_syu\_fet\_rel for the warp after it has left is the stray release F8 drops.
 11. **Credits** (*FI-5 (3)*). The counter moves only on issue (deduct at D) and OOE’s returns. It is set at launch, at a direction-1 restore, and to full at a kill’s notice. The TI-46 sentence that FET restores a redirect’s discarded credits is withdrawn.
+12. **Parameter names** (*TI-854 (b)*). FI’s model-local constants take these names now, so TI’s params are a rename. All are provisional, pending FA’s sizing (I-cache, ITLB and predictor against the S1 bar):
+    - CCV\_FET\_ICACHE\_SETS 32 and CCV\_FET\_ICACHE\_WAYS 4, as CCV\_DCU\_SETS and CCV\_DCU\_WAYS are; the line is CCV\_P\_LINE\_BYTES (128), which must equal the MLC fill’s data width over 8. The 16 KiB is derived, never a param of its own: sets × ways × line.
+    - CCV\_FET\_ITLB\_ENTRIES 8, required between 4 and 8 (F3).
+    - CCV\_FET\_CHUNK\_BYTES 16 and CCV\_FET\_BYTEQ\_BYTES 48, with BYTEQ\_BYTES a multiple of CHUNK\_BYTES and at least 3 × CHUNK\_BYTES. A requests a chunk when the registered occupancy is BYTEQ\_BYTES − CHUNK\_BYTES or less (F1).
+    - CCV\_L\_W\_ITLB\_ENTRY stays as it is: it is the refill channel’s width, MA’s, decided with the page-table format. F3’s 75 bits are FET’s stored entry (tag, PPN, execute, valid and parity), internal to FET and not a param. FA asks no change to it.
 
 **Contracts set before the block's session**: the demotion rewind (AR, 2026-10-21; register TI-24 (3), OA's choice at its rev 150).
 
