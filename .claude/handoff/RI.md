@@ -1,6 +1,6 @@
 # RI handoff (RCU implementation)
 
-Updated 2026-12-16. Front page (tier 1, `.claude/handoff/README.md`); detail in `.claude/handoff/RI/`.
+Updated 2026-12-17. Front page (tier 1, `.claude/handoff/README.md`); detail in `.claude/handoff/RI/`.
 Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/design-snapshots/rcu-arch-*.md
 (live doc https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB wins).
 
@@ -26,6 +26,13 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
 - (update when a gate is running: job log and background wait id)
 
 ## Open work, most urgent first
+- Waiting on TI (RI-109, RI rev 161; RA and TI notified): RA-236's LW secmask is done (0b8ac6732, local + gate-scratch/RI-oi395):
+  model and RTL write secmask at FULL_ROW 0, refusing (d)(i)-(iii); a CAS's A2 is exempt from (iii). Unit controls:
+  lw-footprint, lw-dirty-nibble, lw-merge-wrong. RTL: unit rcu_lanes_sm, control dstout. FULL_ROW stays 1 (ccv_rcu localparam,
+  rcu_block default) until TI (1) makes the lane stub read a widening chwidth's source at src_w/pos (sized and divchw fail at 0),
+  (2) re-aims narrow-carry and (3) makes sec_valid secmask(dst). Then flip both to 0 and make the model's sec_valid check
+  secmask, then rerun the kernels, lock-step and run-rtl. All green at FULL_ROW 1 except the occmo3 pin.
+- Unpushed on ccr-888218a3-20cauz: eb0359971, 08d244127, a315657eb, 34247b289, 0b8ac6732; they push with eca85782f's merge.
 - Done: re:RA-221 (LANE timing) answered RI-108 (RI rev 160), RA notified: capture A+3; result valid A+5, payload A+6; LW A+6/A+7, SW A+11/A+12.
 - Waiting: TI's eca85782f (occmo3 pin lnorm1, TI-835) is only on gate-scratch/TI-main; check-in trig_01Nukw23GkALQXVpxcaeHjdK, else TI's notice.
 - OI-395/OI-398 (re:OI-398 + RI-107, RI rev 159; TI and OI notified): stream_at300 at 1391 was the model's demote
