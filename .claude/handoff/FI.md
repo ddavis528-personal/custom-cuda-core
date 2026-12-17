@@ -27,19 +27,23 @@ FET tab's F14 wins over older text). Pinned spec: `docs/design-snapshots/fet-spe
 
 - Session-home installed and checked (`tools/setup-session-home.py --check`
   matches).
-- Main checkout `ccr-d8c9ccc9-oxwyls`: FA's bb07035 merged (`30c5c2e`), the
-  roster line (`c62b9d2`), this handoff. The first push went through
-  gate-push from 6c7afca68 (job log `/root/ccv-logs/job-gate-push-20261217-113325-21888.log`).
-- Slice-1 work is in the worktree `/home/user/fi-slice1`, branch `fi-slice1`,
-  kept out of the main checkout while that gate ran. Merge it into
-  `ccr-d8c9ccc9-oxwyls` (merge commit), then push through gate-push:
+- Pushed: `ccr-d8c9ccc9-oxwyls` at b1175e85b (SCOPED PASS, 34 of 34):
+  SWEEP source a1c70b703 merged (2396caf3c; docs/design-snapshots/README.md
+  settled by hand as the union of FA's FET/DEC row and the sweep's LANE row)
+  and `fi-slice1` merged (6432a4457). The worktree `/home/user/fi-slice1`
+  is merged and idle; work in the main checkout from now on.
   - `sim/fet/fet_predecode.*`: FET's own decode from ISA v1.9 (FI-8 (f)).
   - `sim/fet/fet_core.*`: the core at its ports, slice 1.
-  - `sim/fet/fet_test.cpp` and `run-tests.sh`: 16 tests and 11 controls,
-    `fet-test: all passed (27 tests)`. Ring IN (IN-88) with the commit.
+  - `sim/fet/fet_test.cpp` and `run-tests.sh` (first in 48302ba9f): 17
+    tests and 12 controls, `fet-test: all passed (29 tests)`. FI-14 rang IN
+    for IN-88 (fet_unit section, minimum 29).
   - `sim/fet/fet_block.cpp`: the skeleton wrapper, with `makeFetModel`
     for TI's hook. Not in blocks.list yet (waits on TI's hook reaching a
     pushed branch).
+- Gate memory (FI-13, IN-92): until IN's 582863147 (gating as 5f17dde17;
+  the four miu_rec_rg_80_g* units listed heavy) is on a SWEEP source, push
+  with `CCV_JOBS=2 CCV_PUSH_BRANCHES=ccr-d8c9ccc9-oxwyls tools/gate-push.sh`;
+  at the default CCV_JOBS check-cg is OOM-killed after miu_a2.
 - Scratch run (worktree `/home/user/fi-try`, detached, never pushed):
   fi-slice1 plus TI's 376a36f14 applied uncommitted plus sim/fet/*.cpp in
   blocks.list. C++ host, all 74 oracles, hold mode on: 51 pass under
@@ -65,8 +69,8 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 
 ## Open work, most urgent first
 
-1. Merge `fi-slice1` and push through gate-push, then ring IN for
-   run-tests.sh (IN-88).
+1. Done: slice 1 pushed (b1175e85b); FI-13 closed; FI-14 (IN-88) waits
+   on IN's fet_unit section, nothing for FI to do.
 2. FI-7: (2) approved as FET F15 (13) (FA rev 57; done in 76c1b32c8:
    assertion, control hold-skip, bin hold_branch_cycles, the mode named).
    The model becomes the default only after (1) lands and kernels pass with
@@ -119,5 +123,5 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 
 ## Register bookmarks
 
-FI 22, FA 79, FET spec tab 123, IN 74, TI 856, EI 1, SA 8. Other tabs not
+FI 25, FA 79, FET spec tab 123, IN 81, TI 856, EI 1, SA 8. Other tabs not
 yet read since a bookmark.
