@@ -280,6 +280,24 @@ module pca_eng #(
     end
   end
 
+  // ---- The three credits in, each a flop first (AR 567) --------------------
+  // ccv_pca_fet_mig's, ccv_pca_rau_mig_done's and ccv_pca_cru_err's credits
+  // land straight in a flop (links.json no_flop), and the counters and the
+  // gos read the flop: a credit is free the cycle after it lands, as the
+  // REG form's, the loop within REG_LATE's 4 + 2N + 1 (each channel's form).
+  logic focr_q_cp02h, docr_q_cp02h, eocr_q_cp02h;
+  always_ff @(posedge pca_core_clk) begin
+    if (rst_r01h) begin
+      focr_q_cp02h <= 1'b0;
+      docr_q_cp02h <= 1'b0;
+      eocr_q_cp02h <= 1'b0;
+    end else begin
+      focr_q_cp02h <= focr_cp01h;
+      docr_q_cp02h <= docr_cp01h;
+      eocr_q_cp02h <= eocr_cp01h;
+    end
+  end
+
   // ---- The kill's entry flops (WA re:PI-31, TI-829, IN-79) ------------------
   // The kill is RAU's broadcast, outside links.json, so its three inputs go
   // straight into flops, as ccv_rcu's kill_detect: kvi takes kill_valid
@@ -1777,19 +1795,21 @@ module pca_eng #(
     end
   end
 
-  // ---- ccv_pca_fet_mig: the divergence state (REG_LATE, a no-flop end) ----
+  // ---- ccv_pca_fet_mig: the divergence state (the credit a flop first) ----
   // Row 0's read reads the RFs at s+1; the state goes from s+2, its word
-  // held. The count spends at the send's valid (LATE_COUNT), so ok reads
-  // as REG_LATE's.
+  // held. The count spends at the send's valid (fvq, last cycle's go), so
+  // the go reaches no adder; what is free now is the count less that send
+  // (its thr, at 2, or its ok and no send), or the credit's flop (focr_q),
+  // as the done's and cru_err's (AR 567).
   logic f_go_cp02h;
-  logic [MCW+1:0] fcr_cp02h, fcd_cp02h, fcr_rst_cp02h;   // {ok, thr, count}
+  logic [MCW+1:0] fcr_cp02h, fcd_cp02h, fcr_rst_cp02h;   // {ok, thr (two), count}
   logic           f_inr_cp02h;
   ccv_common_cr_nxt #(.DEPTH(NS), .SPEND_W(1), .CRED_W(1), .REFUND_W(0), .NTHR(1),
-                      .THRESH(16'd1), .LATE_COUNT(1'b1)) u_fnxt (
+                      .THRESH(16'd2), .LATE_COUNT(1'b0)) u_fnxt (
     .count_q   (fcr_cp02h[MCW-1:0]),
     .ok_q      (fcr_cp02h[MCW+1]),
     .spend_n   (fvq_cp02h),
-    .credit_in (focr_cp01h),
+    .credit_in (focr_q_cp02h),
     .refund_n  (1'b0),
     .d         (fcd_cp02h),
     .rst_d     (fcr_rst_cp02h),
@@ -1813,14 +1833,9 @@ module pca_eng #(
   end
   assign fkd_cp02h    = |(kdm_cp02h & (NW'(1) << fpw_cp02h));
   assign f_want_cp02h = fp_cp02h & !(kvi_cp01h | kl_cp01h | kmv_cp02h);
-  ccv_common_cr_go #(.AVAIL("REG_LATE"), .CW(MCW), .CRED_W(1), .SPEND_W(1)) u_fgo (
-    .want      (f_want_cp02h),
-    .stall     (1'b0),
-    .count_q   (fcr_cp02h[MCW-1:0]),
-    .credit_in (focr_cp01h),
-    .ok_q      (fcr_cp02h[MCW+1]),
-    .go        (f_go_cp02h)
-  );
+  logic f_av_cp02h;                  // a ccv_pca_fet_mig credit free now
+  assign f_av_cp02h = fcr_cp02h[MCW] | (fcr_cp02h[MCW+1] & !fvq_cp02h) | focr_q_cp02h;
+  assign f_go_cp02h = f_want_cp02h & f_av_cp02h;
   (* keep *) logic fov_q_cp03h;
   always_ff @(posedge pca_core_clk) begin
     if (rst_r01h) begin
@@ -2170,7 +2185,7 @@ module pca_eng #(
   // The credit spends last cycle's go (dgs, a copy of the valid), so the
   // go (div_in's late OR) reaches no adder: the count is one send late,
   // and the credit is there while the count less that send is not 0
-  // (its thr, at 2, or its ok and no send), or one comes back now (COMB).
+  // (its thr, at 2, or its ok and no send), or the credit's flop (docr_q).
   logic [DCW+1:0] dcr_cp02h, dcd_cp02h, dcr_rst_cp02h;   // {ok, thr (two), count}
   logic           d_inr_cp02h;
   (* keep *) logic dgs_cp02h;        // last cycle's go, the count's copy
@@ -2179,7 +2194,7 @@ module pca_eng #(
     .count_q   (dcr_cp02h[DCW-1:0]),
     .ok_q      (dcr_cp02h[DCW+1]),
     .spend_n   (dgs_cp02h),
-    .credit_in (docr_cp01h),
+    .credit_in (docr_q_cp02h),
     .refund_n  (1'b0),
     .d         (dcd_cp02h),
     .rst_d     (dcr_rst_cp02h),
@@ -2190,7 +2205,7 @@ module pca_eng #(
     else          dcr_cp02h <= dcd_cp02h;
   end
   logic d_av_cp02h;                  // a done credit free now
-  assign d_av_cp02h = dcr_cp02h[DCW] | (dcr_cp02h[DCW+1] & !dgs_cp02h) | docr_cp01h;
+  assign d_av_cp02h = dcr_cp02h[DCW] | (dcr_cp02h[DCW+1] & !dgs_cp02h) | docr_q_cp02h;
   // No done goes at K .. K+2 (the model's none at K+1 .. K+3): the drops
   // land at K+2's edge.
   logic dkb_n_cp02h;
@@ -2272,7 +2287,8 @@ module pca_eng #(
   // The credit spends last cycle's send (egs, a copy of the valid), so
   // neither the ue's go, late from the pick's encoder (rpu), nor ce_alert
   // runs through the adder; what is free now is the count less that send,
-  // from flops: two or more, or one with nothing sent last cycle.
+  // from flops: two or more, or one with nothing sent last cycle, or the
+  // credit's flop (eocr_q).
   logic [ECW+1:0] ecr_cp02h, ecd_cp02h, ecr_rst_cp02h;   // {ok, thr (two), count}
   logic           e_inr_cp02h;
   (* keep *) logic egs_cp02h;        // last cycle's send, the count's copy
@@ -2281,7 +2297,7 @@ module pca_eng #(
     .count_q   (ecr_cp02h[ECW-1:0]),
     .ok_q      (ecr_cp02h[ECW+1]),
     .spend_n   (egs_cp02h),
-    .credit_in (eocr_cp01h),
+    .credit_in (eocr_q_cp02h),
     .refund_n  (1'b0),
     .d         (ecd_cp02h),
     .rst_d     (ecr_rst_cp02h),
@@ -2291,7 +2307,7 @@ module pca_eng #(
     if (rst_r01h) ecr_cp02h <= ecr_rst_cp02h;
     else          ecr_cp02h <= ecd_cp02h;
   end
-  assign eok_cp02h = ecr_cp02h[ECW] | (ecr_cp02h[ECW+1] & !egs_cp02h);
+  assign eok_cp02h = ecr_cp02h[ECW] | (ecr_cp02h[ECW+1] & !egs_cp02h) | eocr_q_cp02h;
   // The valid, its payload's enable copy, and what the payload loads a
   // cycle on: the ue bit and the level sent (ungated: their D reads the
   // inputs); the warp is the done's (pkw), the cycle after its go.
@@ -2558,8 +2574,14 @@ module pca_eng #(
   logic qkf_cp02h, qbf_cp02h;
   assign qkf_cp02h = kmv_cp02h | kbb_cp02h | kp_cp02h | kfq_cp02h;
   assign qkc_cp02h = qkf_cp02h | (kei_cp01h != kme_cp02h);
-  assign qcr_cp02h = (mcr_cp02h[MCW-1:0] != MCW'(NS)) | (fcr_cp02h[MCW-1:0] != MCW'(NS)) |
-                     (dcr_cp02h[DCW-1:0] != DCW'(NS)) | (ecr_cp02h[ECW-1:0] != ECW'(NS));
+  // A credit in its entry flop (focr_q, docr_q, eocr_q) is home: the
+  // counter takes it at the next edge, so the level falls when it lands,
+  // as it did when the counter took the credit straight (AR 567).
+  logic qfh_cp02h, qdh_cp02h, qeh_cp02h;
+  assign qfh_cp02h = (fcr_cp02h[MCW-1:0] == MCW'(NS)) | ((fcr_cp02h[MCW-1:0] == MCW'(NS - 1)) & focr_q_cp02h);
+  assign qdh_cp02h = (dcr_cp02h[DCW-1:0] == DCW'(NS)) | ((dcr_cp02h[DCW-1:0] == DCW'(NS - 1)) & docr_q_cp02h);
+  assign qeh_cp02h = (ecr_cp02h[ECW-1:0] == ECW'(NS)) | ((ecr_cp02h[ECW-1:0] == ECW'(NS - 1)) & eocr_q_cp02h);
+  assign qcr_cp02h = (mcr_cp02h[MCW-1:0] != MCW'(NS)) | !qfh_cp02h | !qdh_cp02h | !qeh_cp02h;
   assign qbf_cp02h = agp_cp02h | (ag_cp02h != 2'd0);
   assign qbz_cp02h = (cea_cp01h != as_cp02h) | qbf_cp02h;
   // qsf: no flop holds work; qsn adds the inputs. The same function as
