@@ -147,7 +147,9 @@ docs/rcu-arch.md (AR's handoff to RA) holds the role. This holds RA's own.
 - Record Daniel's RCU sign-off when he gives it (RA rev 150 reconciliation in RA/open-work-log.md).
 
 ## Register bookmarks
-Bookmarks: OA 694 (rev; OA 684 notice summary only), RA 254 (tab rev 232), RI 160 (rev), TI 837 (rev), AR 567 (rev), DA 150 (rev), OI rev 600, Conventions 24 (rev), WA 167 (rev), CP 176 (rev), IS 234 (rev), MA 550 (rev), MI 221 (rev), DI 275 (rev), WI 117 (rev), PI 53 (rev), SW 31 (rev), IN 68 (rev; tab ddfdb72b-bbc3, node a6dde2ca-33a6). SWEEP-9 source aa073be25 merged as 234932283 (docs/lane-arch.md is later, still only on AR's branch). Older sweep log: RA/history.md.
+RI-109 (secmask LW behind FULL_ROW) -> RA 255: agreed with RI's stub fixes (1)-(3); asked TI for core:test/kernels/rowshare (two 16-bit / four 8-bit registers sharing a row under OOE packing, a widening chwidth beside a live neighbour); control is a full-row RCU write under packing. Await TI and RI.
+
+Bookmarks: OA 694 (rev; OA 684 notice summary only), RA 255 (tab rev 233), RI 161 (rev), TI 837 (rev), AR 567 (rev), DA 150 (rev), OI rev 600, Conventions 24 (rev), WA 167 (rev), CP 176 (rev), IS 234 (rev), MA 550 (rev), MI 221 (rev), DI 275 (rev), WI 117 (rev), PI 53 (rev), SW 31 (rev), IN 68 (rev; tab ddfdb72b-bbc3, node a6dde2ca-33a6). SWEEP-9 source aa073be25 merged as 234932283 (docs/lane-arch.md is later, still only on AR's branch). Older sweep log: RA/history.md.
 
 ## Index (tier 2/3, under .claude/handoff/RA/)
 - rulings.md: Daniel's instructions and first-pass answers; read when scope or depth of RA's work is in question.
