@@ -34,8 +34,8 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   .claude/.
 
 ## Register bookmarks (revs read 2026-12-17)
-Conventions 24, AR 535, OA 682, IS 226, TI 829, OI 594, CP 174, RA 216,
-RI 159, MA 585, MI 233, DI 300, WA 199, WI 142, PI 75, IN 66, SW 37, FA 30,
+Conventions 24, AR 535, OA 683, IS 226, TI 829, OI 594, CP 174, RA 216,
+RI 159, MA 585, MI 233, DI 300, WA 199, WI 142, PI 75, IN 66, SW 37, FA 31,
 DA 149. Newest sweep: SWEEP-11, source aa073be25 (ccr-b38c7f66-le34d0).
 Ten tabs' "FA" searches were truncated (substring hits); read IS, OI, CP,
 RA, RI, MA, MI, DI, WI, PI by sinceRev at the next sweep.
@@ -50,7 +50,8 @@ RA, RI, MA, MI, DI, WI, PI by sinceRev at the next sweep.
    ops.json slots/fet_kind). Daniel approved the 2^24 image cap
    (AR 534; OA 681: no OOE flag). FA answered at FA rev 30: widths derive
    via CCV_W_LANE_PC = CODE_IMAGE-1 (23), CCV_W_PC_UPPER (24); migration
-   808 bits, 4 beats if derived; F-FETCH exact VA in instr (TI, OA call).
+   808 bits, 4 beats if derived; F-FETCH exact VA: instr[15:0]=VA[47:32], DEC to imm[15:0], zero above
+   47 (OA 682, FA rev 31).
    FA owes the FET tab text for all of it. FA-8 agreed (WA rev 199: five 212-bit beats, fixed
    order 0-4, warp_id and a 3-bit index a beat, one credit each; FET's spec
    takes this shape). FA owes: a
