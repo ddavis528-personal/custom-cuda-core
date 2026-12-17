@@ -126,7 +126,7 @@ struct Bench {
   unsigned cov_xtaken = 0, cov_xbusy = 0, cov_xhit = 0;
   unsigned cov_mgrant = 0, cov_mspare = 0, cov_mlead = 0, cov_mrelook = 0, cov_mb2b = 0, cov_mlook = 0;
   unsigned cov_pfhit = 0, cov_pfbyp = 0, cov_pfclr = 0, cov_pfheld = 0, cov_pflost = 0, cov_pumiss = 0, cov_pfmerge = 0, cov_pfpend = 0,
-           cov_eu = 0, pfchecked = 0;
+           cov_eu = 0, cov_vt = 0, pfchecked = 0;
   std::array<unsigned, kWays> cov_way{};
   bool highest = false, wbr = false, xbusy = false, rmwrbw = false, pfnobyp = false, pfheld = false;
   // The prefetch bits: each set's, a bit a way, as of now; the word the last
@@ -289,6 +289,21 @@ struct Bench {
     edge();
     if (bool(dut->eu_cc04h) != euw) fail("eu differs");
     cov_eu += euw;
+    // The victim entry (DI-256 (4)), a cycle after the fill's write: the
+    // way's old tag and whether it was valid, its set and this bank.
+    if (bool(dut->vtv_cc04h) != fw) fail("vtv differs");
+    if (fw) {
+      const Ent &v = mem[mset][mway];
+      const uint64_t vp = uint64_t(v.tag) << kWS | uint64_t(mset) << kNB | kBank;
+      if (bool(dut->vtl_cc04h) != (v.st != 0)) fail("vtl differs");
+      if (v.st && uint64_t(dut->vtp_cc04h) != vp) {
+        char m[120];
+        std::snprintf(m, sizeof m, "vtp differs: set %d way %u got %llx want %llx", mset, mway,
+                      (unsigned long long)dut->vtp_cc04h, (unsigned long long)vp);
+        fail(m);
+      }
+      cov_vt += v.st != 0;
+    }
     const std::vector<unsigned> pfnow = pfm;
     // The bits at this edge: the fill's way, the write port's zero word, the
     // clear (held when pending can't write: --control pfheld clears anyway).
@@ -577,14 +592,14 @@ int run(const std::string &scenario, const char *vcd, bool hi, bool wb, bool xb,
   if (rnd && (!b.cov_multi || !b.cov_miss_inv || !b.cov_same_edge || !b.cov_b2b || !b.cov_hold || !cov_ways ||
               !b.cov_xtaken || !b.cov_xbusy || !b.cov_xhit || !b.cov_mgrant || !b.cov_mspare ||
               !b.cov_mlead || !b.cov_mrelook || !b.cov_mb2b || !b.cov_mlook || !b.cov_pfhit || !b.cov_pfbyp ||
-              !b.cov_pfclr || !b.cov_pfheld || !b.cov_pflost || !b.cov_pumiss || !b.cov_pfmerge || !b.cov_pfpend || !b.cov_eu)) {
+              !b.cov_pfclr || !b.cov_pfheld || !b.cov_pflost || !b.cov_pumiss || !b.cov_pfmerge || !b.cov_pfpend || !b.cov_eu || !b.cov_vt)) {
     std::fprintf(stderr, "btag: coverage: several slots %u, invalid-way tag matches %u, same-edge writes %u, back to back %u, holds %u, every way hit %d, relooks taken %u, held off by a lead %u, hit %u\n",
                  b.cov_multi, b.cov_miss_inv, b.cov_same_edge, b.cov_b2b, b.cov_hold, cov_ways,
                  b.cov_xtaken, b.cov_xbusy, b.cov_xhit);
     std::fprintf(stderr, "btag: coverage: RMWs %u, spare reads %u, waiting on a lead %u, on a relook %u, same set back to back %u, beside a lookup of the set %u\n",
                  b.cov_mgrant, b.cov_mspare, b.cov_mlead, b.cov_mrelook, b.cov_mb2b, b.cov_mlook);
-    std::fprintf(stderr, "btag: coverage: prefetch hits %u, bits a bypass changed %u, clears %u, held %u, lost %u, demand misses %u, merged %u, lookups of the pending set %u, evicted unused %u\n",
-                 b.cov_pfhit, b.cov_pfbyp, b.cov_pfclr, b.cov_pfheld, b.cov_pflost, b.cov_pumiss, b.cov_pfmerge, b.cov_pfpend, b.cov_eu);
+    std::fprintf(stderr, "btag: coverage: prefetch hits %u, bits a bypass changed %u, clears %u, held %u, lost %u, demand misses %u, merged %u, lookups of the pending set %u, evicted unused %u, valid victims %u\n",
+                 b.cov_pfhit, b.cov_pfbyp, b.cov_pfclr, b.cov_pfheld, b.cov_pflost, b.cov_pumiss, b.cov_pfmerge, b.cov_pfpend, b.cov_eu, b.cov_vt);
     ++b.fails;
   }
   const char *ctl = hi ? " control highest:" : wb ? " control wbr:" : xb ? " control xbusy:"

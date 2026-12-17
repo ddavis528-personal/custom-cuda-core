@@ -144,7 +144,14 @@ module dcu_btag #(
   output logic                   pf_cc04h,
   input  logic                   pu_cc04h,
   output logic                   kb_cc04h,
-  output logic                   eu_cc04h
+  output logic                   eu_cc04h,
+  // The fill's victim (DI-256 (4), MA rev 591): the way's old entry from
+  // the RMW's read word at W+1, flopped: at W+2 a pulse (vtv), the victim's
+  // line ({tag, set, bank}) and whether it was valid, for dcu_wb's
+  // writeback (a dirty victim's line, read by dcu_bctl's EvictR before W).
+  output logic                   vtv_cc04h,
+  output logic                   vtl_cc04h,
+  output logic [WL-1:0]          vtp_cc04h
 );
 
   // rst_n flopped before any use (RST-1), inverted after the flop.
@@ -438,6 +445,7 @@ module dcu_btag #(
                       || (ev2_cc04h && fl2_cc04h) || (evc_cc04h && fpc_cc04h));
   logic           evp_q_cc04h;
   logic [WAYS-1:0] exw_q_cc04h;
+  logic            vtv_q_cc04h;     // the victim's pulse (DI-256 (4), below)
   // (Flopped under the write history's gate, below: a fill opens it, and
   // the cycle after, which drops evp.)
   assign eu_cc04h = evp_q_cc04h && |exw_q_cc04h;
@@ -467,8 +475,10 @@ module dcu_btag #(
       pcv_q_cc04h <= 1'b0;
       kb_q_cc04h  <= 1'b0;
       evp_q_cc04h <= 1'b0;
+      vtv_q_cc04h <= 1'b0;
     end else if (hs_en_cc04h) begin
       evp_q_cc04h <= evp_cc04h;
+      vtv_q_cc04h <= mwe_q_cc03h;
       l1v_q_cc04h <= pwe_cc04h;
       pcv_q_cc04h <= pcvn_cc04h;
       kb_q_cc04h  <= kbn_cc04h;
@@ -482,6 +492,32 @@ module dcu_btag #(
       l1ro_q_cc04h <= pwd_cc04h;
     end
   end
+  // The victim's entry (DI-256 (4)): the fill's way of the RMW's read word,
+  // under the write's own flop (a fill's W+1). The read word is late (the
+  // macro's read mux), so its way is chosen by mwd, a flop, in one AND-OR
+  // into flops alone (NGD-8). The pulse, vtv_q, sits in the gate above
+  // (open on the write and the cycle after, as evp's).
+  logic           vtl_q_cc04h;
+  logic [WT-1:0]  vtt_q_cc04h;
+  logic [WR-1:0]  vts_q_cc04h;
+  logic [WE-1:0]  vte_cc03h;
+  always_comb begin
+    vte_cc03h = '0;
+    for (int w = 0; w < WAYS; w++) vte_cc03h = vte_cc03h | (rd_cc03h[w*WE +: WE] & {WE{mwd_q_cc03h[w]}});
+  end
+  logic vt_en_cc03h;
+  assign vt_en_cc03h = mwe_q_cc03h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (vt_en_cc03h) begin
+      vtt_q_cc04h <= vte_cc03h[WT-1:0];
+      vtl_q_cc04h <= vte_cc03h[WT +: 2] != 2'b00;
+      vts_q_cc04h <= mwa_q_cc03h;
+    end
+  end
+  assign vtv_cc04h = vtv_q_cc04h;
+  assign vtl_cc04h = vtl_q_cc04h;
+  assign vtp_cc04h = {vtt_q_cc04h, vts_q_cc04h, NB'(BANK)};
+
   logic l2_en_cc04h;
   assign l2_en_cc04h = l1v_q_cc04h || l2v_q_cc04h;
   always_ff @(posedge dcu_core_clk) begin
