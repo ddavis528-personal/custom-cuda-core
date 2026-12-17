@@ -45,8 +45,10 @@ Backups: gate-scratch/TI-main; gate-scratch/TI stays at c0cbe0967.
 ## Next, in order (session task list mirrors this)
 1. Land: the main gate; then merge ti-ops + RI's gate-scratch/RI-sfu, gate.
    If RI is slow, the non-SFU commits (59caf, 870ec, a2db0) can gate alone.
-2. rowshare (TI-852): waits on OI's ratPosOf line in ooe_block.cpp and
-   its 176783b90 (row_shared). Then kernel.cfg OOE_CONFIG=place=4,
+2. rowshare (TI-852): ratPosOf line committed (86f7689ff, OI-413 consent).
+   Waits on RI flipping CCV_RCU_FULL_ROW's default to 0 (packed rowshare
+   fails at 1, by design) and OI's 176783b90 (row_shared; unpushed, rides
+   OI's next push). Then kernel.cfg OOE_CONFIG=place=4,
    cand_home=0; check-kernel: rowshare row_shared>0, controls
    CCV_RCU_FULL_ROW=1 (gpr_mismatch), chw-row-as-read (miu store data),
    ratpos-ignored (FINAL). All verified locally in ti-rs.
