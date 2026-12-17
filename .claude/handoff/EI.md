@@ -68,19 +68,20 @@ History and older register notes: .claude/handoff/EI/history.md.
   answered in EI rev 12; asked TI for dec-no-range in main.cpp).
 - FA D12 (16) (DEC rev 56, FA rev 68): take->send stays 2, change nothing;
   unread fields to CP as FA-29 (1), MONITOR's two sources to TI as FA-29 (2).
-- Bookmarks: EI 15, FA 78, TI 857, DEC tab 58.
-- TI-868: wrongPathRow in stub.h (05cd1fc71, gate-scratch/TI-main); the
-  wrongPathRefused linkage (EI rev 15) is still unfixed there.
+- Bookmarks: EI 15, FA 78, TI 858, DEC tab 58.
+- TI-868: wrongPathRow in stub.h (05cd1fc71, gate-scratch/TI-main).
+- TI-869: wrongPathRefused exported outside kernel.cpp's anonymous namespace
+  (1b6efda98, gate-scratch/TI-main; checked). ti3's local move drops on merge.
 
 ## Open work, most urgent first
 1. Gate result -> merge ei-dec-model -> gate-push (CCV_PUSH_BRANCHES=ccr-f0003c42-ae1cos).
-2. TI's push with 375d20ebc/7d8ee1060/a777c8dbe lands (TI notifies) ->
+2. TI's push with 375d20ebc..1b6efda98 (gate-scratch/TI-main) lands (TI notifies) ->
    merge it (per the rules above) and ei-dec-decoder; run check-kernel and
    run-decode-test.sh with CCV_DEC_IMPL=model; gate-push.
 3. Pin 4612bc6: run the F-ILLEGAL kernels under the model (dec-no-range must
    fail them, once TI adds it to main.cpp); then the stub follows (TI-863).
-4. TI fixes wrongPathRefused's linkage -> check-kernel's wp-past-fault
-   under the model on the merged branch.
+4. check-kernel's wp-past-fault under the model on the merged branch
+   (linkage fixed in 1b6efda98, TI-869).
 5. Serial 8/9 (D12 (11)) once OOE decodes serial 8; dec_unit bench cases
    for D12 (12)/(14) (IN: FA-25).
 6. Merge FA's branch when the FI/EI register commit lands.
