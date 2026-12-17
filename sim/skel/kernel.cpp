@@ -116,6 +116,7 @@ void Kernel::bindCtx(unsigned hw, uint32_t ctaid, uint32_t wic) {
   auto prev = ctx_last_.find(hw);
   if (prev != ctx_last_.end() && prev->second != unsigned(pick)) {
     if (hw < rat.size()) rat[hw].clear();
+    if (hw < ratpos.size()) ratpos[hw].clear();
     if (hw < prat.size()) prat[hw].clear();
   }
   ctx_last_[hw] = unsigned(pick);
@@ -142,9 +143,8 @@ void Kernel::snapshotFinal(unsigned hw) {
   // Read through context hw's maps, kept for the oracle it runs.
   const unsigned w = hw;
   Final &f = finals[orcIdx(hw)];
-  const std::vector<unsigned> &r = ratOf(w);
   for (unsigned a = 0; a != kArchGprs; ++a)
-    for (unsigned l = 0; l != kLanes; ++l) f.gpr[a][l] = gprAt(r[a], l);
+    for (unsigned l = 0; l != kLanes; ++l) f.gpr[a][l] = archGpr(w, a, l);
   std::vector<unsigned> pmap = w < prat.size() ? prat[w] : std::vector<unsigned>();
   if (pmap.empty())
     for (unsigned p = 0; p != kArchPreds; ++p) pmap.push_back(physPred(w, p));
@@ -1846,9 +1846,19 @@ private:
         // its data position. MIU sizes its per-pipe work by it. A bulk
         // discard's fields are reserved zero (A-41), pipes among them.
         const unsigned chw = unsigned(get(m.payload, c.ooe_miu, "chwidth"));
-        const unsigned pos = unsigned(get(m.payload, c.ooe_miu, "dst_pos"));
+        // A load's data position is its destination's, dst_pos; a store's
+        // is its data register's, which the channel carries only as the
+        // pipes, at a position aligned to its width (packed rows, RA 255).
+        const unsigned mop0 = unsigned(get(m.payload, c.ooe_miu, "mem_op"));
+        const bool st0 = mop0 == kMemStore || mop0 == kMemPredStore;
         const unsigned pipes = unsigned(get(m.payload, c.ooe_miu, "pipes"));
-        if (get(m.payload, c.ooe_miu, "mem_op") != kMemBulkDiscard && pipes != maskOf(chw, pos))
+        unsigned pos = unsigned(get(m.payload, c.ooe_miu, "dst_pos"));
+        if (st0 && pipes) {
+          pos = 0;
+          while (!((pipes >> pos) & 1u)) ++pos;
+          if (pos % spanOf(chw)) pos = 0;   // unaligned: refused below at 0
+        }
+        if (mop0 != kMemBulkDiscard && pipes != maskOf(chw, pos))
           k_.fail("miu: rob tag %u has pipes %x, but a %u-bit memop at position %u takes %x",
                   tag, pipes, 32u >> chw, pos, maskOf(chw, pos));
         // Only a fence carries an ordering (IS-11; AR's response, 0xE).
@@ -8863,7 +8873,6 @@ KernelReport compareFinal(Kernel &k) {
     // A warp that never exited is read through the maps of the context it
     // last ran in (WI-26 (1)); with the RAU stub, its own.
     const unsigned cx = k.ctxOf(w);
-    const std::vector<unsigned> &rat = k.ratOf(cx);
     const char *who = k.orcs.size() == 1 ? "" : "warp ";
     const std::string wn = k.orcs.size() == 1 ? "" : std::to_string(w) + " ";
     // As it exited, if RAU saw it exit; else the registers as they are now.
@@ -8873,7 +8882,7 @@ KernelReport compareFinal(Kernel &k) {
         // Within the register's final width: ccv-sim keeps the bits above
         // a narrow element as the slice last held them (AR-24).
         const uint32_t em = elemMask(o.final_widths >> 2 * a & 3u);
-        const uint32_t got = fin != k.finals.end() ? fin->second.gpr[a][l] : k.gprAt(rat[a], l);
+        const uint32_t got = fin != k.finals.end() ? fin->second.gpr[a][l] : k.archGpr(cx, a, l);
         if ((got & em) != (o.final_gpr[a][l] & em)) {
           if (r.gpr_mismatch++ < 4)
             std::fprintf(stderr, "FINAL %s%sR%u lane %u: machine %08x, ccv-sim %08x\n", who,
@@ -8992,6 +9001,17 @@ std::vector<unsigned> &Kernel::ratOf(unsigned w) {
   if (rat.size() <= w) rat.resize(w + 1);
   if (rat[w].empty()) rat[w].assign(kArchGprs, ccv::prov::kPhysZero);
   return rat[w];
+}
+
+std::vector<unsigned> &Kernel::ratPosOf(unsigned w) {
+  if (ratpos.size() <= w) ratpos.resize(w + 1);
+  if (ratpos[w].empty()) ratpos[w].assign(kArchGprs, 0);
+  return ratpos[w];
+}
+
+uint32_t Kernel::archGpr(unsigned w, unsigned a, unsigned l) {
+  const unsigned pos = brk == "ratpos-ignored" ? 0 : ratPosOf(w)[a];
+  return gprAt(ratOf(w)[a], l) >> (8u * pos);
 }
 
 std::vector<unsigned> &Kernel::pratOf(unsigned w, bool preds) {
