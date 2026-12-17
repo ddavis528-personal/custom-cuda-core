@@ -135,7 +135,7 @@ struct Write {
   // SW only (AR 550): the destination's width and position, each lane's
   // active bit and SFU result word (right-aligned); an inactive lane writes
   // its merge byte, dat.
-  unsigned wd = 0, pos = 0, act = 0;
+  unsigned wd = 0, pos = 0;
   std::array<uint32_t, kL> res{};
 };
 struct Load { unsigned slot, row, w, pos, lm; std::array<uint32_t, kL> word; };
@@ -447,7 +447,6 @@ struct Bench {
       for (unsigned l = 0; l < kL; ++l) put(dut->wr_dat_cr02h, w.port * 32 + 8 * l, 8, w.dat[l]);
       put(dut->wr_lm_cr02h, w.port * kL, kL, w.lm);
       if (w.port == kSW) {
-        dut->sw_act_cr02h = w.act;
         for (unsigned l = 0; l < kL; ++l) put(dut->sw_res_cr02h, 32 * l, 32, w.res[l]);
       }
       if (w.mig)
@@ -524,10 +523,11 @@ struct Bench {
     return b;
   }
 
-  /// A write's byte K on lane l: SW's active lane takes its result's byte
-  /// K - pos, a nibble for a 4-bit destination; every other its data.
+  /// A write's byte K on lane l: SW's every lane takes its result's byte
+  /// K - pos, a nibble for a 4-bit destination (an inactive lane's result is
+  /// its old element, RA-257); every other port its data.
   uint8_t swByte(const Write &w, unsigned l) {
-    if (w.port != kSW || !((w.act >> l) & 1u)) return w.dat[l];
+    if (w.port != kSW) return w.dat[l];
     const unsigned b = g_ctl == "swunsteer" ? kK : (kK - w.pos) & 3u;
     ++cov_swres;
     if (b != 0) ++cov_swshift;
@@ -626,10 +626,9 @@ struct Gen {
       reg(wd, pos);
       w.sec = q == kLW && coin(0.5) ? 0xfu : secmask(wd, pos);
       for (auto &b : w.dat) b = uint8_t(rng());
-      if (q == kSW) {   // an SFU op's write: its lanes active, or a merge
+      if (q == kSW) {   // an SFU op's write: every lane's result, steered
         w.wd = wd;
         w.pos = pos;
-        w.act = coin(0.2) ? 0u : coin(0.5) ? 0xfu : rnd(16);
         for (auto &x : w.res) x = uint32_t(rng());
       }
       if (q == kLW && coin(0.2)) w.lm = rnd(16);   // the copy: inactive lanes only
@@ -695,16 +694,15 @@ void directed(Bench &b) {
   run(Cycle{{}, {{kSW, r2, 0xc, d1, 0xf}}, {}});
   run(Cycle{{{2, r2}}, {}, {}});
   // The SFU result steered in the slice (AR 550): a 16-bit result at
-  // position 2 on lanes 0 and 2, the merge on 1 and 3; then a 4-bit one at
-  // K, every lane, the nibble alone.
+  // position 2; then a 4-bit one at K, the nibble alone.
   {
     Write w{kSW, r2, 0xc, d2, 0xf};
-    w.wd = 1, w.pos = 2, w.act = 0x5;
+    w.wd = 1, w.pos = 2;
     w.res = {0x1234abcdu, 0x55667788u, 0x0badf00du, 0xdeadbeefu};
     run(Cycle{{}, {w}, {}});
     run(Cycle{{{2, r2}}, {}, {}});
     Write n{kSW, r3, 1u << kK, d1, 0xf};
-    n.wd = 3, n.pos = kK, n.act = 0xf;
+    n.wd = 3, n.pos = kK;
     n.res = {0xffu, 0xa7u, 0x3cu, 0x81u};
     run(Cycle{{}, {n}, {}});
     run(Cycle{{{3, r3}}, {}, {}});

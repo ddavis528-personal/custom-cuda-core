@@ -46,7 +46,7 @@
 #                   swlate (SW a cycle late), sfusec (an SFU result on
 #                   lane_rcu_res as well, AR 550), dstout (a dst outside its
 #                   footprint, lanes_dst_in_foot's), sfpos (rcu_sfu_ops'
-#                   src_pos from port 1) and swmrg (SW's merge unsteered),
+#                   src_pos from port 1) and opdmrg (an inactive lane's SFU operand, the old destination, unshifted; RA-257),
 #                   each of which must fail; and
 #                   rcu_lanes_sm, 4 copies at FULL_ROW 0 (LW writes
 #                   secmask(dst) alone, AR 544 (d)(i), RA-236)
@@ -225,7 +225,7 @@ done
 for m in lanes mem; do
   us="rcu_${m}_c4"; [ $m = lanes ] && us="$us rcu_lanes_sm"; [ "${1:-}" = --full ] && us="$us rcu_$m"
   for u in $us; do bench "$u" test/rcu/cg-build.sh "$u" "$B/$u" -- "$B/$u/tb"; done
-  case $m in lanes) cs="bypage immpos pcrow swlate sfusec dstout sfpos swmrg" ;; mem) cs="align pstlane" ;; esac
+  case $m in lanes) cs="bypage immpos pcrow swlate sfusec dstout sfpos opdmrg" ;; mem) cs="align pstlane" ;; esac
   for c in $cs; do
     # A control is caught by the bench's own compare, or, for sfusec, by the
     # RTL's lanes_lockstep assertion, which stops the run before it reports.

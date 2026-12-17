@@ -180,8 +180,6 @@ module rcu_lanes #(
   output logic [NK-1:0]           swsec_cr12h,
   output logic [1:0]              swpos_cr12h,     // the destination's position
   output logic [1:0]              swwid_cr12h,     //   and width
-  output logic [N-1:0]            swact_cr13h,     // each lane's active bit, in the write cycle
-  output logic [N*32-1:0]         swmrg_cr13h,     // the old destination's element at the destination's position (0: no merge)
   // Done slots 0-3 (a lane op's lead section) and 4 (SFU).
   output logic [NK-1:0]           dnv_cr08h,
   output logic [NK*WT-1:0]        dntag_cr09h,
@@ -890,16 +888,22 @@ module rcu_lanes #(
       smw_n_cr03h |= {2{ssl_cr03h[s]}} & ldwid_cr03h[2*s +: 2];
     end
   end
-  // Each lane's operand and raw merge (the old destination, port NP-1),
-  // bytes in the SFU's footprint; a port not read gives zero.
-  logic [N*32-1:0] sfo_n_cr03h, smr_n_cr03h;
+  // Each lane's operand: an active lane's source (port 0), bytes in the
+  // SFU's footprint; an inactive lane's old destination (port NP-1) at its
+  // position, right-aligned, which the sfu passes back unchanged (RA-257).
+  // A port not read gives zero.
+  logic [N*32-1:0] sfo_n_cr03h;
   always_comb begin
     for (int c = 0; c < N; c++)
       for (int k = 0; k < NK; k++) begin
-        sfo_n_cr03h[32*c + 8*k +: 8] = rd_cr03h[((k*NP + 0)*N + c)*8 +: 8] &
-                                       {8{rdm_cr03h[k*NP + 0] & sov1_cr03h[k]}};
-        smr_n_cr03h[32*c + 8*k +: 8] = rd_cr03h[((k*NP + NP-1)*N + c)*8 +: 8] &
-                                       {8{rdm_cr03h[k*NP + NP-1] & sov1_cr03h[k]}};
+        logic [7:0] ob_cr03h;
+        ob_cr03h = '0;
+        for (int j = k; j < NK; j++)
+          if (3'(j) == 3'(k) + 3'(smo_n_cr03h))
+            ob_cr03h = rd_cr03h[((j*NP + NP-1)*N + c)*8 +: 8] & {8{rdm_cr03h[j*NP + NP-1] & sov1_cr03h[j]}};
+        sfo_n_cr03h[32*c + 8*k +: 8] = sfa_cr03h[c] ?
+                                       rd_cr03h[((k*NP + 0)*N + c)*8 +: 8] &
+                                       {8{rdm_cr03h[k*NP + 0] & sov1_cr03h[k]}} : ob_cr03h;
       end
   end
   logic sf_en_cr03h;
@@ -915,71 +919,29 @@ module rcu_lanes #(
     end
   end
 
-  // ---- SW's steering: each lane's active bit and merge -------------------
-  // Stage 2 holds the raw merge (the old destination's word), its position
-  // and the destination's; stage 3 places the old element at the
-  // destination's position (model landSfu: (merge & em) << 8*dst_pos);
-  // stages on shift it to the write, DS. The destination's position and
-  // width end at DS-1, the slice's select cycle.
-  logic [N*32-1:0]          smr_cr04h;
-  logic [1:0]               smo_cr04h;
+  // ---- SW's steering: the destination's position and width ---------------
+  // Stage 2 on to DS-1, the slice's select cycle (model landSfu: result <<
+  // 8*dst_pos). Every lane writes its result: an inactive lane's is its
+  // operand, the old destination's element (RA-257).
   logic [(DS-2)*2-1:0]      smp_cr03h, smw_cr03h;   // stages 2 .. DS-1, stage d at d-2
-  logic [(DS-1)*N-1:0]      sma_cr03h;              // stages 2 .. DS
-  logic [(DS-2)*N*32-1:0]   smg_cr03h;              // stages 3 .. DS, stage d at d-3
   always_ff @(posedge rcu_core_clk) begin
     if (sf_en_cr03h) begin
-      smr_cr04h            <= smr_n_cr03h;
-      smo_cr04h            <= smo_n_cr03h;
       smp_cr03h[0 +: 2]    <= smp_n_cr03h;
       smw_cr03h[0 +: 2]    <= smw_n_cr03h;
-      sma_cr03h[0 +: N]    <= sfa_cr03h;
     end
   end
-  // Stage 3's input: out byte K of lane c is source byte K - dst_pos +
-  // old_pos, inside the destination's element (and a nibble's low half).
-  logic [N*32-1:0] smg_n_cr04h;
-  always_comb begin
-    logic [NK-1:0] in_cr04h;
-    in_cr04h = secmask(smw_cr03h[0 +: 2], smp_cr03h[0 +: 2]);
-    for (int c = 0; c < N; c++)
-      for (int k = 0; k < NK; k++) begin
-        logic [2:0] j_cr04h;
-        logic [7:0] b_cr04h;
-        j_cr04h = 3'(k) - 3'(smp_cr03h[0 +: 2]) + 3'(smo_cr04h);
-        b_cr04h = '0;
-        for (int j = 0; j < NK; j++) if (j_cr04h == 3'(j)) b_cr04h = smr_cr04h[32*c + 8*j +: 8];
-        if (smw_cr03h[0 +: 2] == 2'd3) b_cr04h &= 8'h0f;
-        smg_n_cr04h[32*c + 8*k +: 8] = in_cr04h[k] ? b_cr04h : 8'h00;
-      end
-  end
-  for (genvar d = 3; d < DS + 1; d++) begin : g_smg
+  for (genvar d = 3; d < DS; d++) begin : g_smp
     logic sm_en_cr03h;
     assign sm_en_cr03h = sdv_cr03h[d-2];
-    if (d < DS) begin : g_pw
-      always_ff @(posedge rcu_core_clk) begin
-        if (sm_en_cr03h) begin
-          smp_cr03h[(d-2)*2 +: 2] <= smp_cr03h[(d-3)*2 +: 2];
-          smw_cr03h[(d-2)*2 +: 2] <= smw_cr03h[(d-3)*2 +: 2];
-        end
-      end
-    end
-    if (d == 3) begin : g_rot
-      always_ff @(posedge rcu_core_clk) begin
-        if (sm_en_cr03h) smg_cr03h[0 +: N*32] <= smg_n_cr04h;
-      end
-    end else begin : g_sh
-      always_ff @(posedge rcu_core_clk) begin
-        if (sm_en_cr03h) smg_cr03h[(d-3)*N*32 +: N*32] <= smg_cr03h[(d-4)*N*32 +: N*32];
-      end
-    end
     always_ff @(posedge rcu_core_clk) begin
-      if (sm_en_cr03h) sma_cr03h[(d-2)*N +: N] <= sma_cr03h[(d-3)*N +: N];
+      if (sm_en_cr03h) begin
+        smp_cr03h[(d-2)*2 +: 2] <= smp_cr03h[(d-3)*2 +: 2];
+        smw_cr03h[(d-2)*2 +: 2] <= smw_cr03h[(d-3)*2 +: 2];
+      end
     end
   end
   assign swpos_cr12h = smp_cr03h[(DS-3)*2 +: 2];
   assign swwid_cr12h = smw_cr03h[(DS-3)*2 +: 2];
-  assign swact_cr13h = sma_cr03h[(DS-2)*N +: N];
-  assign swmrg_cr13h = smg_cr03h[(DS-3)*N*32 +: N*32];
 
   // ---- Checks --------------------------------------------------------------
   // At most one owner a section (footprints are disjoint), and a lane op's

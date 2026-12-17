@@ -13,7 +13,7 @@
 // their valid and lead slice arrive here a cycle before their payload.
 //
 // Instances (Partition tab): 32 rcu_bank_slice (K section 0..3, J lane
-// group 0..7, 192 rows, FULL_ROW 1), rcu_pred, rcu_r (rcu_xbar inside),
+// group 0..7, 192 rows, FULL_ROW 0), rcu_pred, rcu_r (rcu_xbar inside),
 // rcu_lanes and rcu_mem (32 copies), rcu_mig, rcu_kill, ccv_common_csr_hdr
 // (the CSR slot, on the ungated clock) and ccv_common_clk,
 // whose rcu_core_clk clocks them all. Every module flops rst_n itself (RST-1).
@@ -51,9 +51,9 @@ module ccv_rcu (
   `include "ccv_rcu_ports.svh"
 );
   localparam int N  = 32;                                   // lanes, lane copies
-  // AR-24's interim: SW, MW and RW write the whole row, LW the footprint;
-  // 0 is secmask everywhere (AR 544 (d)(i), RA-236), once the lane stub is.
-  localparam int FULL_ROW = 1;
+  // 0: every port writes secmask(dst) (AR 544 (d)(i), RA-236; TI-851). 1 is
+  // AR-24's interim (SW, MW and RW the whole row, LW the footprint).
+  localparam int FULL_ROW = 0;
   localparam int NK = ccv_params_pkg::CCV_SECTIONS;          // S slots, P slots, sections, banks
   localparam int NS = ccv_params_pkg::CCV_ISSUE_RESOURCES;   // issue slots, 9
   localparam int NJ = N / 4;                                 // lane groups a bank: slices J
@@ -800,10 +800,10 @@ module ccv_rcu (
   logic l_busy_cr03h, l_dbusy_cr03h, l_swv_cr11h, l_sdv_cr13h;
   logic [N-1:0] l_v_cr03h;
   logic [N*NK-1:0] l_sen_cr03h, l_spd_cr04h;
-  logic [N-1:0] l_sfv_cr03h, l_swact_cr13h;
+  logic [N-1:0] l_sfv_cr03h;
   logic [N*3-1:0] l_sfsub_cr04h;
   logic [N*2-1:0] l_sfpos_cr04h, l_sfwid_cr04h;
-  logic [N*32-1:0] l_sfopd_cr04h, l_swmrg_cr13h;
+  logic [N*32-1:0] l_sfopd_cr04h;
   logic [1:0] l_swpos_cr12h, l_swwid_cr12h;
   logic [N*NK*WO-1:0] l_sop_cr04h;
   logic [N*NP*32-1:0] l_opd_cr04h;
@@ -855,7 +855,7 @@ module ccv_rcu (
       logic [31:0] gdat_cr02h;
       for (genvar i = 0; i < 4; i++) begin : g_i
         assign wdat_cr02h[0*32 + 8*i +: 8] = lr_res_cr02h[(4*J + i)*32 + 8*K +: 8];       // LW: the lanes' results
-        assign wdat_cr02h[1*32 + 8*i +: 8] = l_swmrg_cr13h[(4*J + i)*32 + 8*K +: 8];      // SW: the merge byte; the slice steers sfu_result (AR 550)
+        assign wdat_cr02h[1*32 + 8*i +: 8] = 8'h00;                                         // SW: unused; the slice steers sfu_result (AR 550, RA-257)
         assign wdat_cr02h[2*32 + 8*i +: 8] = r_rwdat_cr04h[(4*J + i)*32 + 8*K +: 8];      // RW
         assign gdat_cr02h[8*i +: 8] = g_rwdat_cr04h[(4*J + i)*32 + 8*K +: 8];
         for (genvar j = 0; j < NM; j++) begin : g_m
@@ -894,7 +894,6 @@ module ccv_rcu (
         .wr_lm_cr02h (wlm_cr02h),
         .sw_pos_cr01h(l_swpos_cr12h),
         .sw_wid_cr01h(l_swwid_cr12h),
-        .sw_act_cr02h(l_swact_cr13h[4*J +: 4]),
         .sw_res_cr02h(lr_sfu_cr02h[4*J*32 +: 4*32]),
         .mw_v_cr01h  (md_v_cr00h),
         .mw_row_cr01h(md_row_cr01h),
@@ -1097,8 +1096,6 @@ module ccv_rcu (
     .swsec_cr12h (l_swsec_cr12h),
     .swpos_cr12h (l_swpos_cr12h),
     .swwid_cr12h (l_swwid_cr12h),
-    .swact_cr13h (l_swact_cr13h),
-    .swmrg_cr13h (l_swmrg_cr13h),
     .dnv_cr08h   (l_dnv_cr08h),
     .dntag_cr09h (l_dntag_cr09h),
     .dnrow_cr09h (l_dnrow_cr09h),
