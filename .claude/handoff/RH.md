@@ -63,7 +63,8 @@ survives a compaction. CLAUDE.md holds the repo's rules; this holds RH's.
 - Pongs: this branch's docs/register/roster.json is stale (it has no MI). Compose pongs with origin/release's notice.py and roster, copied into the scratchpad. The 12-04 weekly pings (AR, OA, TI, OI, CP, IS, RA, RI, MA, MI) were all answered.
 
 ## Jobs in flight
-- None. Last done: OA-648/649 (04aee8be3, rh-oa648) and OA-652 (b24b4c9b9, rh-oa652), sent to OI and OA; logs ~/ccv-logs/oa648, oa652.
+- RA-230 for OI (RA rev 222, AR 541): lane-latency pricing on origin/release 1cad6fe9c, local only. Arms A base / B LANE_BASE+LANE 7->8 / C as B + BYP 4->5 (worktrees /home/user/rh-ra230{,b,c}; no require fixes needed). Runs: rh-jobs/ra230-run.sh via bg-run (resumable), logs ~/ccv-logs/ra230/{A,B,C}/*.full. Report S1/cm32/cm128 totals, % vs A, top-5 movers, violations to OI (later). Then delete the worktrees and oracles.
+- Last done: OA-648/649 and OA-652 (RH/history.md).
 
 ## Index
 - `RH/history.md`: every settled job (worktrees, scripts, results) up to 2026-12-15. Grep it when a sender asks about an old run.
