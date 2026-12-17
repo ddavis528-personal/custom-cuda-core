@@ -8583,12 +8583,14 @@ private:
         if (k_.brk != "bar-no-exit") x.live &= ~issue;
         for (unsigned i = 0; i != kIds; ++i) tryComplete(w, i);
       } else if (kindv == kTimedWaitK || kindv == kMonWaitK) {
-        // A timed or monitored wait (PF-63/64, O-97) is a hint: the stub
-        // wakes its lanes at once, as an mwait with no armed monitor is
-        // woken, so it sets no deadline on ccv_syu_cru_wait (SA's SYU batch,
-        // TI-862). Its waiting lanes are issue & guard; the rest were never
-        // parked but are answered too, one answer per lane of the wait.
-        if (k_.brk != "syu-wait-never-wakes") answerTo(w, issue, false);
+        // A timed or monitored wait's report (PF-63/64, O-97; TI-808: bar_kind
+        // 4 nanowait, 5 mwait) is a hint the ISA lets end at once (section
+        // 5.12). FET parks no lanes for it (no FET does yet: F8's timed waits
+        // are slice 2's), so SYU answers FET nothing; OOE, if it holds the
+        // warp for the wait, is released at once on its own channel. SYU sets
+        // no deadline on ccv_syu_cru_wait (OI-388, EI-12; SA's SYU batch).
+        const bool held = get(m, c.ooe_syu, "held") != 0;
+        if (held && k_.brk != "syu-wait-never-wakes") answerTo(w, issue, true);
         k_.hit(kindv == kTimedWaitK ? "syu_timed_wake" : "syu_mon_wake");
       } else {
         k_.fail("syu: warp %u's bar.wait.phase, which no kernel here uses yet (IS-22)", w);

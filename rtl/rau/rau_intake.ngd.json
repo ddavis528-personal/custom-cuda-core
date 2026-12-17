@@ -156,6 +156,12 @@
       "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
       "date": "2026-12-05",
       "why": "The grid table to rau_kill from intake's flops, for the host-kill mask: out 0, in 20 (WA rev 103, re:WI-44; the RAU tab's port budgets)."
+    },
+    "pt_ca02h": {
+      "required": 4.2,
+      "by": "WI tab re:WI-79 (WA rev 193)",
+      "date": "2026-12-17",
+      "why": "progress_threshold to rau_ctx straight from the cfg image's flop (pt_q_ca02h): out 0; rau_ctx takes it at in 20.8 (re:WI-79), so out stays at most 4.2 (WI-80)."
     }
   }
 }
