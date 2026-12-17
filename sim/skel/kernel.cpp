@@ -3522,6 +3522,7 @@ private:
   std::deque<Out> q_;
   std::deque<Res> hist_;
   unsigned secv_ = 0;   ///< this op's sec_valid, set by execute (AR 544 (e))
+  unsigned en_ = kAllSecs, k0_ = 0;   ///< the op's sections and its lead (work)
   /// A chwidth's new width code: the instruction's immediate as the record
   /// has it, not OOE's dst_width, which names the old one (OI, AR-24).
   static unsigned chwNew(const OpInfo *op, const Record &rc) {
@@ -3533,6 +3534,14 @@ private:
   /// read or, with that section's operand_byp select set, the byte this lane
   /// computed for the op the select names by lead section, `age` cycles
   /// before this message arrived.
+  /// Port i's entry in the per-port, per-section fields, on the lead.
+  unsigned port(unsigned i) const { return k0_ * kBypOperands + i; }
+  /// Port i's register: its row's bytes from its position up, so its
+  /// element at the low bits (a full row at position 0 is the row).
+  uint32_t elem(const Receiver::Msg &m, unsigned i, uint64_t seq) {
+    const unsigned pos = getSec(m.payload, ch().rcu_lane, "sec_opnd_pos", port(i), ccv::kWPhysPos);
+    return operand(m, i, seq) >> (8u * pos);
+  }
   uint32_t operand(const Receiver::Msg &m, unsigned i, uint64_t seq) {
     const Ch &c = ch();
     uint32_t v = i == kBypMerge
@@ -3569,11 +3578,22 @@ private:
       const unsigned own = unsigned(get(m.payload, c.rcu_lane, "sec_owner"));
       Res h{now_, {}, 0};
       h.lead.fill(-1);
-      if (en != kAllSecs || own != 0) {
-        k_.fail("lane %u: sections %x owned %02x; only a full-width op is modelled in the S1 "
-                "stubs", lane_, en, own);
+      // One op a message: every section it holds owned by its lowest, its
+      // lead. A packed narrow op holds only its own sections (RA 255).
+      // Co-issued ops (two owners) carry one tid, the lowest's (RCU's
+      // model), so the stub cannot name the others' records: refused.
+      unsigned k0 = 0;
+      while (k0 != kSecs && !((en >> k0) & 1u)) ++k0;
+      bool one = k0 != kSecs;
+      for (unsigned k = 0; one && k != kSecs; ++k)
+        if ((en >> k) & 1u) one = ((own >> (k * ccv::kWPhysPos)) & ((1u << ccv::kWPhysPos) - 1u)) == k0;
+      if (!one) {
+        k_.fail("lane %u: sections %x owned %02x; the stub models one op a message", lane_, en, own);
       } else {
-        h.lead.fill(0);
+        for (unsigned k = 0; k != kSecs; ++k)
+          if ((en >> k) & 1u) h.lead[k] = int(k0);
+        en_ = en;
+        k0_ = k0;
         secv_ = en;
         execute(m, r);
         // sec_valid covers the destination's sections only, secmask(its
@@ -3583,7 +3603,7 @@ private:
         // whole footprint, as before AR 544 (e).
         put(r, c.lane_rcu, "sec_valid", k_.brk == "sec-valid-foot" ? en : secv_);
       }
-      const unsigned opc = getSec(m.payload, c.rcu_lane, "sec_opcode", 0, ccv::prelim::kWOpcode);
+      const unsigned opc = getSec(m.payload, c.rcu_lane, "sec_opcode", k0_, ccv::prelim::kWOpcode);
       const OpInfo *op = opByCode(opc);
       // An SFU op (lat_class 4) goes to the sfu block on ccv_rcu_sfu_ops,
       // never to a lane (AR 550, RA-245): the lane has no SFU.
@@ -3622,21 +3642,20 @@ private:
   /// same in every section, and each operand a 32-bit register at position 0.
   void execute(const Receiver::Msg &m, Bits &r) {
     const Ch &c = ch();
-    const unsigned opc = getSec(m.payload, c.rcu_lane, "sec_opcode", 0, ccv::prelim::kWOpcode);
-    const unsigned pb = unsigned(get(m.payload, c.rcu_lane, "sec_pred_bit"));
-    const unsigned pdv = unsigned(get(m.payload, c.rcu_lane, "sec_pred_data"));
-    bool uniform = (pb == 0 || pb == kAllSecs) && (pdv == 0 || pdv == kAllSecs);
-    for (unsigned k = 1; k != kSecs; ++k)
-      uniform = uniform &&
-                getSec(m.payload, c.rcu_lane, "sec_opcode", k, ccv::prelim::kWOpcode) == opc;
-    // A narrow operand or destination is a full row at position 0 (AR-24's
-    // interim): its width code is semantics, and the result ccv-sim's.
-    for (unsigned i = 0; i != kBypOperands; ++i)
-      uniform = uniform && getSec(m.payload, c.rcu_lane, "sec_opnd_pos", i, ccv::kWPhysPos) == 0;
-    uniform = uniform && getSec(m.payload, c.rcu_lane, "sec_dst_pos", 0, ccv::kWPhysPos) == 0;
+    // One op holds sections en_, led by k0_ (work): its per-section fields
+    // agree over them, and its lead carries each port's and the
+    // destination's position and width. A narrow register sits at its
+    // position in its row (packed, full_rows 0; RA 255), or at 0 on a full
+    // row (AR-24's interim).
+    const unsigned opc = getSec(m.payload, c.rcu_lane, "sec_opcode", k0_, ccv::prelim::kWOpcode);
+    const unsigned pb = unsigned(get(m.payload, c.rcu_lane, "sec_pred_bit")) & en_;
+    const unsigned pdv = unsigned(get(m.payload, c.rcu_lane, "sec_pred_data")) & en_;
+    bool uniform = (pb == 0 || pb == en_) && (pdv == 0 || pdv == en_);
+    for (unsigned k = 0; k != kSecs; ++k)
+      uniform = uniform && (!((en_ >> k) & 1u) ||
+                            getSec(m.payload, c.rcu_lane, "sec_opcode", k, ccv::prelim::kWOpcode) == opc);
     if (!uniform) {
-      k_.fail("lane %u: a full-width op whose sections, operands or destination disagree",
-              lane_);
+      k_.fail("lane %u: an op whose sections %x disagree on opcode or enable", lane_, en_);
       return;
     }
     // The enable arrived with valid, a cycle ahead of the operands (the
@@ -3646,8 +3665,8 @@ private:
     // masked-off lane would be caught by the final compare.
     const bool on = pb != 0;
     // sec_valid: the destination's sections, active lane or not (AR 544 (e)).
-    const unsigned dpos = getSec(m.payload, c.rcu_lane, "sec_dst_pos", 0, ccv::kWPhysPos);
-    const unsigned dwc = getSec(m.payload, c.rcu_lane, "sec_dst_width", 0, ccv::kWChwidth);
+    const unsigned dpos = getSec(m.payload, c.rcu_lane, "sec_dst_pos", k0_, ccv::kWPhysPos);
+    const unsigned dwc = getSec(m.payload, c.rcu_lane, "sec_dst_width", k0_, ccv::kWChwidth);
     if (opc == kOpCopy) {
       secv_ = secmask(dwc, dpos);
       copy(m, r, on);
@@ -3694,12 +3713,12 @@ private:
       const RegVal *u = useOf(g[i]);
       if (!u) continue;
       const unsigned w = rc->widthOf(u->idx);
-      const unsigned ow = getSec(m.payload, c.rcu_lane, "sec_opnd_width", unsigned(i), ccv::kWChwidth);
+      const unsigned ow = getSec(m.payload, c.rcu_lane, "sec_opnd_width", port(i), ccv::kWChwidth);
       if (ow != w)
         k_.failHeld(at, m.tid, "lane %u: seq %llu operand %zu (R%u) at width code %u, the record's %u",
                     lane_, (unsigned long long)rc->seq, i, u->idx, ow, w);
       const uint32_t em = elemMask(w);
-      const uint32_t got = operand(m, unsigned(i), rc->seq);
+      const uint32_t got = elem(m, unsigned(i), rc->seq);
       if ((got & em) != (u->v[lane_] & em))
         k_.failHeld(at, m.tid, "lane %u: seq %llu operand %zu (R%u) %08x, oracle %08x", lane_,
                     (unsigned long long)rc->seq, i, u->idx, got & em, u->v[lane_] & em);
@@ -3736,8 +3755,10 @@ private:
       // Switched off: no compute; the result is the old destination RCU
       // carried here (A-33, A-44). The oracle's post-state for an inactive
       // lane IS its old value, so the merge is checked here.
-      const uint32_t md = operand(m, kBypMerge, rc->seq);
-      put(r, c.lane_rcu, "result", md);
+      // The old destination's slice, zero-extended to dst's width and
+      // steered to its position (AR 544 (d) (iii)).
+      const uint32_t md = elem(m, kBypMerge, rc->seq) & elemMask(dwc);
+      put(r, c.lane_rcu, "result", md << (8u * dpos));
       if (const RegVal *d = gdef) {
         const uint32_t em = elemMask(rc->widthOf(d->idx));
         if ((md & em) != (d->v[lane_] & em))
@@ -3746,7 +3767,7 @@ private:
       }
       // sec_pred_out is don't-care here (RCU merges predicates): poison.
       if (const RegVal *d = rc->predDef())
-        put(r, c.lane_rcu, "sec_pred_out", ((d->p >> lane_) & 1u) ^ 1u);
+        put(r, c.lane_rcu, "sec_pred_out", (((d->p >> lane_) & 1u) ^ 1u) << k0_);
     } else if (op && op->chw) {
       // A chwidth: its source read at its own width and position, zero-
       // extended, then kept within its new width (RI-109 (1), RA 255). The
@@ -3755,8 +3776,8 @@ private:
       // zero above the old element. chw-row-as-read: the row as read, as
       // before, which a live neighbour in the row must catch.
       const unsigned nw = chwNew(op, *rc);
-      const unsigned sw = getSec(m.payload, c.rcu_lane, "sec_opnd_width", 0, ccv::kWChwidth);
-      const unsigned sp = getSec(m.payload, c.rcu_lane, "sec_opnd_pos", 0, ccv::kWPhysPos);
+      const unsigned sw = getSec(m.payload, c.rcu_lane, "sec_opnd_width", port(0), ccv::kWChwidth);
+      const unsigned sp = getSec(m.payload, c.rcu_lane, "sec_opnd_pos", port(0), ccv::kWPhysPos);
       const uint32_t row = operand(m, 0, rc->seq);
       const uint32_t src = k_.brk == "chw-row-as-read" ? row : (row >> (8u * sp)) & elemMask(sw);
       const uint32_t v = src & elemMask(nw);
@@ -3764,13 +3785,13 @@ private:
         if (v != (d->v[lane_] & elemMask(nw)))
           k_.failHeld(at, m.tid, "lane %u: seq %llu chwidth R%u to width code %u reads %08x, oracle %08x",
                       lane_, (unsigned long long)rc->seq, d->idx, nw, v, d->v[lane_] & elemMask(nw));
-      put(r, c.lane_rcu, "result", v);
+      put(r, c.lane_rcu, "result", v << (8u * dpos));
     } else if (const RegVal *d = gdef) {
       // A narrow destination is written zero-extended at its width code
       // (AR-24's interim on a full row), held to the record's width.
       // sec_dst_width is per section (RI-1): the op's own, its lowest
       // section's, section 0 for the full-width ops the S1 stubs model.
-      const unsigned dw = getSec(m.payload, c.rcu_lane, "sec_dst_width", 0, ccv::kWChwidth);
+      const unsigned dw = getSec(m.payload, c.rcu_lane, "sec_dst_width", k0_, ccv::kWChwidth);
       if (dw != rc->widthOf(d->idx))
         k_.failHeld(at, m.tid, "lane %u: seq %llu R%u written at width code %u, the record's %u", lane_,
                     (unsigned long long)rc->seq, d->idx, dw, rc->widthOf(d->idx));
@@ -3783,7 +3804,7 @@ private:
       // lane's, held to ccv-sim's. narrow-carry: the sum not wrapped, its
       // carry left above the element, for the widening to find.
       if (dm != ~0u && op && arithSign(op)) {
-        const uint32_t a0 = operand(m, 0, rc->seq), a1 = operand(m, 1, rc->seq);
+        const uint32_t a0 = elem(m, 0, rc->seq), a1 = elem(m, 1, rc->seq);
         const uint32_t full = arithSign(op) > 0 ? a0 + a1 : a0 - a1;
         if ((full & dm) != v)
           k_.failHeld(at, m.tid, "lane %u: seq %llu %s at width code %u gives %08x, oracle %08x", lane_,
@@ -3792,17 +3813,17 @@ private:
         k_.hit("narrow_arith");
       }
       if (op && op->srd_sel >= 0) {
-        const uint32_t o0 = operand(m, 0, rc->seq);
+        const uint32_t o0 = elem(m, 0, rc->seq);
         v = op->or_lane ? (o0 | lane_) : o0;
         if (v != d->v[lane_])
           k_.fail("lane %u: seq %llu srd %u, oracle %u", lane_, (unsigned long long)rc->seq, v,
                   d->v[lane_]);
       }
-      put(r, c.lane_rcu, "result", v);
+      put(r, c.lane_rcu, "result", v << (8u * dpos));
     }
     if (on)
       if (const RegVal *d = rc->predDef())
-        put(r, c.lane_rcu, "sec_pred_out", (d->p >> lane_) & 1u);
+        put(r, c.lane_rcu, "sec_pred_out", ((d->p >> lane_) & 1u) << k0_);
     // A predicate read as DATA (sel's selector), negate applied.
     if (on && op && op->pdata)
       if (const RegVal *p = rc->predUse()) {
@@ -3911,13 +3932,16 @@ private:
     if (on != want)
       k_.fail("lane %u: seq %llu's copy has pred_bit %u, not the load's enable", lane_,
               (unsigned long long)rc->seq, unsigned(on));
-    const uint32_t md = operand(m, kBypMerge, rc->seq);
+    // The old destination at its position, steered to the load's (AR 544 (d)).
+    const unsigned dw = getSec(m.payload, c.rcu_lane, "sec_dst_width", k0_, ccv::kWChwidth);
+    const unsigned dp = getSec(m.payload, c.rcu_lane, "sec_dst_pos", k0_, ccv::kWPhysPos);
+    const uint32_t em = elemMask(dw), md = elem(m, kBypMerge, rc->seq) & em;
     if (!on)
       if (const RegVal *d = rc->gprDef())
-        if (md != d->v[lane_])
+        if (md != (d->v[lane_] & em))
           k_.fail("lane %u: seq %llu's copy carries %08x, but R%u keeps %08x", lane_,
-                  (unsigned long long)rc->seq, md, d->idx, d->v[lane_]);
-    put(r, c.lane_rcu, "result", on ? 0xbad0c0deu ^ lane_ : md);
+                  (unsigned long long)rc->seq, md, d->idx, d->v[lane_] & em);
+    put(r, c.lane_rcu, "result", on ? 0xbad0c0deu ^ lane_ : md << (8u * dp));
   }
 };
 
