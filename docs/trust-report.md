@@ -60,7 +60,7 @@ so this is a build artifact rather than something to remember.
 | `rtl/ooe/ooe_mempl.sv` | `CCV_L_W_MEM_OP` | `CCV_P_W_CTA_SLOT`, `CCV_P_W_ROB_IDX`, `CCV_P_W_RS_IDX` |
 | `rtl/ooe/ooe_ren2.sv` | `CCV_OP_PRF_COPY` | `CCV_LANE_CONTEXTS`, `CCV_P_CORE_ID`, `CCV_P_FOOT_MIN_ADDR`, `CCV_P_FOOT_MIN_COLLECTIVE`, `CCV_P_FOOT_MIN_FP`, `CCV_P_FOOT_MIN_INT`, `CCV_P_FOOT_MIN_PRED`, `CCV_P_FOOT_MIN_SFU` |
 | `rtl/ooe/ooe_sched.sv` | — | `CCV_MEMOP_CREDITS` |
-| `rtl/ooe/ooe_wake.sv` | — | `CCV_LAT_L1_CMPL`, `CCV_LAT_L1_WAKE` |
+| `rtl/ooe/ooe_wake.sv` | — | `CCV_LAT_BYP_PEN_INT_FP`, `CCV_LAT_BYP_PEN_SAME`, `CCV_LAT_BYP_PEN_SFU`, `CCV_LAT_COLLECTIVE`, `CCV_LAT_L1_CMPL`, `CCV_LAT_L1_WAKE`, `CCV_LAT_LANE`, `CCV_LAT_LANE_BYP`, `CCV_LAT_RCU`, `CCV_LAT_SFU` |
 | `rtl/pca/pca_div.sv` | — | `CCV_W_FAIR_CNT` |
 | `rtl/pca/pca_eng.sv` | — | `CCV_W_FAIR_CNT` |
 | `rtl/rau/rau_admit.sv` | — | `CCV_P_GRID_ENTRIES`, `CCV_P_MAX_CTA`, `CCV_P_RAU_SEARCH_LEN` |
