@@ -49,13 +49,30 @@ FET tab's F14 wins over older text). Pinned spec: `docs/design-snapshots/fet-spe
      deadline", credit restore at a redirect).
    - FI-6: four gaps (kill notices, fault stop bit, merge timing, half-line
      validity in the line buffer).
+   **TI-854 (TI tab rev 843) answers FI-1 and FI-3; FI builds to it now:**
+   - FI-1 (1): build to today's ports, every width from params. The pc
+     narrowing and the code-image cap (TI-840) arrive later as a params and
+     schema change.
+   - FI-1 (2): model-local provisional constants spelled exactly as the
+     params will be, so the switch is a rename. CCV_OOE_KILL_NOTICE_BOUND 5,
+     CCV_FET_KILL_ACK_BOUND 8 and CCV_DEC_KILL_ACK_BOUND 5 ride TI's next
+     gated push, with ops.json slots/fet_kind. The I-cache, ITLB and byte
+     queue params wait on FA's names and values (TI asked FA). Hold the
+     migration-wait assertion until OI sets CCV_OOE_DRAIN_BOUND.
+   - FI-3: predict jumps taken, but keep a checkpoint per kBranch until
+     TI's DEC-stub change (branch = 0 on fet_kind jump) lands after OI
+     confirms OA 688. OI's OOE already drops stale epochs (`epoch_drop`) with
+     their credits; OI is asked to confirm under the stub DEC. Slice 1 does
+     not wait.
+   - Still open with FA: FI-1 (2)'s F13 values, FI-2, FI-4, FI-5, FI-6.
 2. FA-24 (TI): 59caf4841 (slots/fet_kind) and a2db0e312 (the kill-ack
    bounds) are only on gate-scratch/TI-sfu2. Until TI names a pushed
    commit, FI reuses the stub's decode.
 3. Slice 1 (fet-impl.md section 5): makeFet hook and `CCV_FET_IMPL`, one group
    per slot, line buffer, I-cache, ITLB, byte queue, issue gate, credits,
-   miss path. Start once FI-1, FI-3 and FI-4 are answered.
+   miss path. FI-1 (1) and FI-3 are settled (TI-854); start once FI-4 is
+   answered, or sooner on the model code the gate does not yet run.
 
 ## Register bookmarks
 
-FI 2, FA 50, TI 842, EI 1, SA 8. Other tabs not yet read since a bookmark.
+FI 2, FA 50, TI 843, EI 1, SA 8. Other tabs not yet read since a bookmark.
