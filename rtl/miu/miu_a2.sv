@@ -147,7 +147,11 @@ module miu_a2 #(
   output logic [NS-1:0]       xd_cm07h,
   output logic [NS-1:0]       pd_cm07h,
   output logic [NS*TW-1:0]    pdt_cm08h,
-  output logic [NS*EW-1:0]    pde_cm08h
+  output logic [NS*EW-1:0]    pde_cm08h,
+  // The dropped pass's entry still stands a cycle on (pdv names the slots
+  // whose pde holds one): miu_mq's free past A2 (MA-54, MA rev 588) counts
+  // it as a stage until miu_rec's fe takes the failure over.
+  output logic [NS-1:0]       pdv_cm08h
 );
 
   // rst_n flopped before any use (RST-1), inverted after the flop.
@@ -404,6 +408,7 @@ module miu_a2 #(
   logic             lk_q_cm07h;
   logic [NS*TW-1:0] pdt_q_cm08h;
   logic [NS*EW-1:0] pde_q_cm08h;
+  logic [NS-1:0]    pdv_q_cm08h;
   logic [NS*TW-1:0] ppt_q_cm07h;
   logic [NS*EW-1:0] ppe_q_cm07h;
   always_ff @(posedge miu_core_clk) begin
@@ -429,12 +434,15 @@ module miu_a2 #(
       ppe_q_cm07h <= ppe_cm06h;
     end
   end
+  // One gate for the tag, the entry and their valid (MA rev 588): opened by a
+  // drop and by the valid it set, which it clears.
   logic pd_en_cm07h;
-  assign pd_en_cm07h = |pdi_cm07h;
+  assign pd_en_cm07h = (|pdi_cm07h) || (|pdv_q_cm08h) || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
     if (pd_en_cm07h) begin
       pdt_q_cm08h <= ppt_q_cm07h;
       pde_q_cm08h <= ppe_q_cm07h;
+      pdv_q_cm08h <= rst_r01h ? '0 : pdi_cm07h;
     end
   end
   assign xc_cm07h  = xc_q_cm07h & {NS{lk_q_cm07h}};
@@ -442,6 +450,7 @@ module miu_a2 #(
   assign pd_cm07h  = pdi_cm07h;
   assign pdt_cm08h = pdt_q_cm08h;
   assign pde_cm08h = pde_q_cm08h;
+  assign pdv_cm08h = pdv_q_cm08h;
 
   // A lookup launches only with a memop in A2.
   `CCV_ASSERT(rv_pay, (rv_cm06h == '0) || pay_en_cm06h)
