@@ -248,3 +248,4 @@ OOE's copy of timed_only agreed: FET sets it, DEC copies to crack siblings, OOE 
 - 2026-12-17 OA 702 (re FA-26): one epoch_only notice per killed OOE-slot warp (mid-demotion incl., parked none) and (arrival, slot) take order are contract; jumps carry branch=1 and need a checkpoint today.
 - 2026-12-17 OA 703 (re SA-20 a): bar-credit stall is per slot (reporting warp only), not all of retire; held set waits globally; S1 0 structural; OI counts stall.bar_credit per slot.
 - OA 704 (2026-12-17, re SA-26 c): per-warp report stream in program order covers kinds 4-7; MONITOR cannot report after a younger mwait. OI ask: bar_rep set must cover kinds 4-6 + negative control. S1 0, structural.
+- 2026-12-17 OA 705: OI-427 (f) restore-allocate sequencer signed (+ lag-time other-warps and release-during-lag conditions); restore_lag 3 structural, priced by RH S1 0 vs 3; <=0.2% OA, >0.2% DA.
