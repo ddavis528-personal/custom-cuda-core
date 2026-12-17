@@ -28,7 +28,10 @@
 // SELECTION (D10, D11 (4)-(5)). The pointer moves one tier-1 slot a cycle.
 // Under CCV_DEC_SEL=rr the pointer's slot fills first, then the next slots
 // in order; under oldest the slot whose head landed earliest, ties in
-// pointer order (D11 (13)). A slot sends its instructions in order: a crack
+// pointer order (D11 (13)). PAIR WAIT (D12 (5), AR 563): when the uop X
+// would offer first is a pair's first and no two consecutive output slots
+// hold a credit, X flags that slot and sends nothing else until the flagged
+// pairs go, older flag first. A slot sends its instructions in order: a crack
 // may go in part (its cursor stays), an atomic pair only whole, on two
 // consecutive credited output slots, and a slot stops at the first
 // instruction it cannot finish. Uops are placed in selection order on the
@@ -135,7 +138,8 @@ struct Stats {
   uint64_t cycles = 0, uops = 0, instrs = 0;
   uint64_t no_credit_head = 0;    ///< a ready head with no credited output slot left (D11 (5))
   uint64_t wait_beside = 0;       ///< a slot with a head waits while another slot sends
-  uint64_t pair_gap = 0;          ///< a pair head with credits, but none two adjacent
+  uint64_t pair_wait = 0;         ///< D12 (6): cycles a flagged pair waits for two adjacent credits
+  uint64_t singles_held = 0;      ///< D12 (6): cycles other uops are held behind a flagged pair
   uint64_t crack_split = 0;       ///< a crack that went across cycles
   uint64_t epoch_change = 0;      ///< D11 (10): a landing in another epoch than w's held uops
   uint64_t held_drops = 0;        ///< arrivals dropped under the held mask
@@ -190,6 +194,9 @@ private:
   std::array<unsigned, kIn> occ_{};             ///< each fet_dec slot's credits out
   std::array<unsigned, kTier1> warp_{};           ///< each tier-1 slot's warp
   unsigned ptr_ = 0;
+  /// The pair-wait flag on each tier-1 slot (D12 (5)): its pair, and since when.
+  struct Flag { bool on = false; uint64_t tag = 0, since = 0; };
+  std::array<Flag, kTier1> flag_{};
 
   // The kill.
   std::optional<uint64_t> kv_;          ///< the last kill_valid's cycle

@@ -124,7 +124,6 @@ void Core::decode(uint64_t t) {
 
 /// X's selection for E (D10, D11 (4)-(5)).
 void Core::select(uint64_t t, const In &in, const std::array<unsigned, kOut> &sent_now) {
-  (void)t;
   // The credits E will hold next cycle: this cycle's, less E's sends now.
   std::array<bool, kOut> cred{};
   unsigned ncred = 0;
@@ -155,10 +154,16 @@ void Core::select(uint64_t t, const In &in, const std::array<unsigned, kOut> &se
     });
 
   std::array<bool, kTier1> head{}, sent{};
+  for (unsigned k = 0; k != kTier1; ++k) head[k] = headOf(k) != nullptr;
   unsigned pos = 0;
   auto nextCred = [&](unsigned from) -> int {
     for (unsigned s = from; s < kOut; ++s)
       if (cred[s]) return int(s);
+    return -1;
+  };
+  auto nextPair = [&](unsigned from) -> int {
+    for (unsigned s = from; s + 1 < kOut; ++s)
+      if (cred[s] && cred[s + 1]) return int(s);
     return -1;
   };
   auto place = [&](Entry &e, unsigned s) {
@@ -168,19 +173,60 @@ void Core::select(uint64_t t, const In &in, const std::array<unsigned, kOut> &se
     ++e.sel;
     pos = s + 1;
   };
+  auto entryOf = [&](unsigned k, uint64_t tag) -> Entry * {
+    for (Entry &e : buf_[k])
+      if (e.a.tag == tag) return &e;
+    return nullptr;
+  };
+
+  // THE PAIR-WAIT FLAG (D12 (5), AR 563). A flag whose pair a kill took is
+  // gone. When the uop X would offer first (slot p's head under rr, the
+  // oldest head under oldest) is a pair's first and no two consecutive
+  // output slots hold a credit, X flags that slot.
+  for (unsigned k = 0; k != kTier1; ++k)
+    if (flag_[k].on && !entryOf(k, flag_[k].tag)) flag_[k].on = false;
+  bool flags0 = false;
+  for (const Flag &f : flag_) flags0 |= f.on;
+  bool set_now = false;
+  if (head[order[0]] && brk != "no-pair-wait") {
+    const unsigned k = order[0];
+    const Entry *h = headOf(k);
+    if (!flag_[k].on && h->sh.pair && h->sel == 0 && !adjacent0) {
+      flag_[k] = {true, h->a.tag, t};
+      set_now = true;
+    }
+  }
+  // While a flag is set X sends no other uop; the flagged pairs go, older
+  // flag first, each in the first cycle two consecutive slots hold credits.
+  std::vector<unsigned> flagged;
+  for (unsigned k : order)
+    if (flag_[k].on) flagged.push_back(k);
+  std::stable_sort(flagged.begin(), flagged.end(),
+                   [&](unsigned a, unsigned b) { return flag_[a].since < flag_[b].since; });
+  bool hold = false;
+  for (unsigned k : flagged) {
+    const int a = nextPair(pos);
+    if (a < 0) { hold = true; break; }
+    Entry *e = entryOf(k, flag_[k].tag);
+    place(*e, unsigned(a));
+    place(*e, unsigned(a) + 1);
+    sent[k] = true;
+    flag_[k].on = false;
+  }
+  if (hold) {
+    for (const Flag &f : flag_) st_.pair_wait += f.on;
+    for (unsigned k = 0; k != kTier1; ++k)
+      if (head[k] && !flag_[k].on) { ++st_.singles_held; break; }
+  }
 
   for (unsigned k : order) {
-    head[k] = headOf(k) != nullptr;
+    if (hold) break;
     for (Entry &e : buf_[k]) {
       if (e.sel == e.sh.n) continue;
       if (e.sh.pair && e.sel == 0 && brk != "split-pair") {
-        int a = -1;
-        for (unsigned s = pos; s + 1 < kOut && a < 0; ++s)
-          if (cred[s] && cred[s + 1]) a = int(s);
-        if (a < 0) {
-          if (ncred >= 2) ++st_.pair_gap;
-          break;
-        }
+        // A pair that is not offered first waits for its turn without a flag.
+        const int a = nextPair(pos);
+        if (a < 0) break;
         place(e, unsigned(a));
         place(e, unsigned(a) + 1);
         sent[k] = true;
@@ -214,14 +260,11 @@ void Core::select(uint64_t t, const In &in, const std::array<unsigned, kOut> &se
   }
 
   // The pointer assertion (D11 (5)): with two credited output slots, the
-  // pointer's slot sends if it has a head. A pair head with no two of them
-  // adjacent cannot (a bin, pair_gap; raised with FA).
-  if (cfg_.sel == Sel::RR && ncred0 >= 2 && head[ptr_] && !sent[ptr_]) {
-    const Entry *h = headOf(ptr_);
-    if (!(h && h->sh.pair && h->sel == 0 && !adjacent0))
-      fail("dec: the pointer's tier-1 slot %u holds a head and sends nothing with %u "
-           "credited output slots (D11 (5))", ptr_, ncred0);
-  }
+  // pointer's slot sends if it has a head. The pair-wait hold is a working
+  // path, never asserted against (D12 (5)): a cycle with a flag is exempt.
+  if (cfg_.sel == Sel::RR && ncred0 >= 2 && head[ptr_] && !sent[ptr_] && !flags0 && !set_now)
+    fail("dec: the pointer's tier-1 slot %u holds a head and sends nothing with %u "
+         "credited output slots (D11 (5))", ptr_, ncred0);
 }
 
 /// The receiver flop: this cycle's arrivals.

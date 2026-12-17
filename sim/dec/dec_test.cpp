@@ -36,10 +36,12 @@ struct Bench {
   std::vector<std::pair<uint64_t, unsigned>> ret;   // (cycle, slot) a credit lands back
   unsigned ooe_lat = 4;                      // OOE takes a uop and its credit is back this later
   bool ooe_hold = false;                     // OOE takes nothing: no credit returns
+  std::array<unsigned, kOut> lat_add{};      // more latency on some slots' returns
   std::array<unsigned, kIn> fet{};           // FET's fet_dec credits
   bool fet_overrun = false;                  // FET sends without a credit (a negative input)
   uint64_t next_tag = 1;
   std::vector<Sent> log;
+  std::map<unsigned, unsigned> owed;         // warp -> uops landed and not yet sent (FET's count)
   std::map<uint64_t, uint64_t> released;     // tag -> cycle its credit came back
   std::vector<Arrival> pending;              // landing this cycle
   std::map<unsigned, std::pair<uint64_t, unsigned>> last;  // warp -> (tag, uop) last sent
@@ -65,6 +67,7 @@ struct Bench {
     const uint64_t tag = next_tag++;
     shapes[tag] = Shape{n, pair, fault};
     landed[tag] = t;
+    owed[warp] += n;
     pending.push_back({slot, slot / kBind, warp, epoch, tag});
     return tag;
   }
@@ -82,8 +85,9 @@ struct Bench {
     for (const Send &s : out.sends) {
       if (ooe[s.slot] == 0) fail("send on slot " + std::to_string(s.slot) + " without a credit");
       else --ooe[s.slot];
-      if (!ooe_hold) ret.push_back({t + ooe_lat, s.slot});
+      if (!ooe_hold) ret.push_back({t + ooe_lat + lat_add[s.slot], s.slot});
       log.push_back({t, s});
+      --owed[s.warp];
       auto l = last.find(s.warp);
       if (s.uop == 0) {
         if (l != last.end() && (l->second.first >= s.tag ||
@@ -394,6 +398,36 @@ Result launchAndEpoch(const std::string &brk) {
   return {true, ""};
 }
 
+// D12 (5)-(6), AR 563: one warp in a CAS loop (pairs back to back), one
+// sending singles, OOE's credit returns throttled so credits run short and
+// two adjacent credited slots are rare. The pair-wait flag makes every pair
+// go; each warp's order holds (the bench checks it).
+Result pairWait(const std::string &brk) {
+  Bench b({}, brk);
+  b.ooe.fill(1);
+  b.ooe_lat = 3;
+  b.lat_add = {0, 1, 0, 1, 0, 1};           // adjacent credits come back apart
+  std::vector<uint64_t> pairs, singles;
+  for (unsigned c = 0; c != 400; ++c) {
+    if (c < 300) {
+      if (b.owed[0] == 0 && b.fet[0]) pairs.push_back(b.land(0, 0, 2, true));
+      for (unsigned s = 2; s != 4; ++s)
+        if (b.fet[s] && b.owed[1] + 1 <= ccv::prov::kDecqWarpMax)
+          singles.push_back(b.land(s, 1));
+    }
+    b.step();
+  }
+  unsigned done = 0;
+  for (uint64_t p : pairs) done += b.sendsOf(p).size() == 2;
+  EXPECT(pairs.size() >= 20 && done == pairs.size(),
+         "every pair goes (" + std::to_string(done) + " of " + std::to_string(pairs.size()) + ")");
+  CLEAN(b);
+  for (uint64_t x : singles) EXPECT(b.sendsOf(x).size() == 1, "every single goes");
+  EXPECT(b.core.stats().pair_wait > 0, "the pair-wait bin");
+  EXPECT(b.core.stats().singles_held > 0, "the singles-held bin");
+  return {true, ""};
+}
+
 struct Test {
   const char *name;
   std::function<Result(const std::string &)> fn;
@@ -415,6 +449,7 @@ int main(int argc, char **argv) {
       {"occupancy", occupancy, {"late-release"}},
       {"oldest", oldest, {"rr"}},
       {"launch-epoch", launchAndEpoch, {}},
+      {"pair-wait", pairWait, {"no-pair-wait"}},
   };
   const std::string only = argc > 1 ? argv[1] : "";
   unsigned bad = 0, n = 0;
