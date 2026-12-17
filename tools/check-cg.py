@@ -305,17 +305,42 @@ MODULE_FLOPS = int(param("CCV_CG_MODULE_FLOPS"))
 RSS_RUN = [sys.executable, "-I", "-S", os.path.join(ROOT, "tools", "rss-run.py")]
 
 
-def run(cmd, cwd=ROOT, **kw):
+# harness(): the netlist's JSON (argv[1]) with an output port cg_obs on the
+# bits that argv[2] names, written to argv[3]; run as a child, so that this
+# process never holds a large unit's whole JSON (MI-201).
+ADD_OBS_PORT = """
+import json, sys
+d = json.load(open(sys.argv[1]))
+o = json.load(open(sys.argv[2]))
+m = d["modules"][o["module"]]
+m["ports"]["cg_obs"] = {"direction": "output", "bits": o["bits"]}
+m["netnames"]["cg_obs"] = {"hide_name": 0, "bits": o["bits"], "attributes": {}}
+json.dump(d, open(sys.argv[3], "w"))
+"""
+
+
+# A simulation's wall-clock limit, in seconds (IN, 2026-12-16): after the
+# disk filled, a fixture bench blocked on a futex for 3 hours and held the
+# gate. Every bench scenario and harness replay runs under it, through
+# tools/rss-run.py --limit; past it, the run fails with exit 124. The
+# longest measured replay is minutes (ooe_rs: 94 s), so 30 minutes ends only
+# a hang.
+SIM_LIMIT = float(os.environ.get("CCV_CG_SIM_LIMIT", "1800"))
+
+
+def run(cmd, cwd=ROOT, limit=None, **kw):
     """The command's CompletedProcess, as subprocess.run with its output
     captured; its peak memory, with its children's, goes to the unit this
-    thread is measuring (as_unit)."""
+    thread is measuring (as_unit). limit: seconds, past which the command's
+    whole group is killed and it exits 124 (tools/rss-run.py --limit)."""
     if isinstance(cmd, str):
         cmd = ["/bin/sh", "-c", cmd]
     # Through tools/rss-run.py, so the peak is the command's own, not this
     # process's size carried across fork and exec (RSS_RUN says why).
     rfd, wfd = os.pipe()
     try:
-        p = subprocess.Popen(RSS_RUN + [str(wfd)] + list(cmd) if RSS_RUN else cmd, cwd=cwd,
+        lim = ["--limit", "%g" % limit] if limit and RSS_RUN else []
+        p = subprocess.Popen(RSS_RUN + lim + [str(wfd)] + list(cmd) if RSS_RUN else cmd, cwd=cwd,
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                              pass_fds=(wfd,), **kw)
     finally:
@@ -357,6 +382,120 @@ HEAVY_LOCK = os.path.join(ROOT, "build", "heavy-unit.lock")
 _HEAVY = json.load(open(HEAVY_FILE))
 HEAVY = set(_HEAVY["units"])
 LIGHT_RSS_MAX = int(_HEAVY["light_rss_max_mib"]) << 20
+
+# The unit size cap (Daniel, 2026-12-16): a unit's netlist, flattened at its
+# parameters in SYNTH's generic cells (gates, flops and macro shells alike,
+# the netlist every check of the unit starts from), holds at most
+# UNIT_CELLS_MAX cells, and one past UNIT_CELLS_WARN is named in the report.
+# Verilator's memory for a unit's netlist harness grows with its cells,
+# about 6.6 KB a gate (IN-69): miu_rec_80's 1,232,225 cells took 7.7 GB to
+# verilate, over half the container's 15 GB, and no Verilator option or
+# coarser netlist cut it (IN, 2026-12-16). The cap puts a unit's size on
+# its owners, as a design rule, before it is the gate's memory problem. A
+# unit over it is not measured: the check stops before its harness, and
+# check-ngd before its mapping, so the run that fails it does not also
+# exhaust the container. It has no waiver: split the unit.
+#
+# The size ratchet (Daniel, 2026-12-17), rtl/size-ratchet.json, holds the
+# units that stood over the cap when it was made, each at its cells then:
+# a listed unit is measured as before while it holds no more cells than its
+# entry, and failed unmeasured past it. The list only shrinks: an entry not
+# in SIZE_BASELINE, or above its baseline, is refused, and so is an entry
+# for a unit now within the cap or no longer a unit (remove it). Never add
+# to SIZE_BASELINE.
+UNIT_CELLS_MAX = 300000
+UNIT_CELLS_WARN = 240000
+SIZE_RATCHET = os.path.join(ROOT, "rtl", "size-ratchet.json")
+SIZE_BASELINE = {"miu_rec_80": 1232225}
+_CELL_KEY = b'"type": "'
+
+
+def net_cells(path, chunk=1 << 24):
+    """The cells of a flattened Yosys JSON netlist, counted in its bytes, not
+    parsed: a netlist past the cap is GBs of Python objects parsed. Every
+    cell carries one "type" key, and write_json writes that key nowhere
+    else (a string holding it would have its quotes escaped); the selftest
+    holds the count to the parsed netlist's."""
+    n, tail = 0, b""
+    with open(path, "rb") as fh:
+        while True:
+            got = fh.read(chunk)
+            if not got:
+                return n
+            buf = tail + got
+            n += buf.count(_CELL_KEY)
+            # A key cut at the read's end is counted whole in the next; the
+            # bytes carried over are one short of a key, so none counts twice.
+            tail = buf[-(len(_CELL_KEY) - 1):]
+
+
+def size_ratchet(path=None):
+    """rtl/size-ratchet.json's entries, {unit: cells}."""
+    path = SIZE_RATCHET if path is None else path
+    return dict(json.load(open(path)).get("units", {})) if os.path.exists(path) else {}
+
+
+def size_fail(name, cells, cap=None, ratchet=None):
+    """The failure for a unit of `cells` cells over the cap, or None: a unit
+    on the size ratchet passes at no more cells than its entry."""
+    cap = UNIT_CELLS_MAX if cap is None else cap
+    if cells <= cap:
+        return None
+    held = (size_ratchet() if ratchet is None else ratchet).get(name)
+    if held is not None and cells <= held:
+        return None
+    if held is not None:
+        return ("%d cells, over the unit size cap of %d and past its size ratchet entry, %d "
+                "(rtl/size-ratchet.json, which only shrinks): not measured; split the unit"
+                % (cells, cap, held))
+    return ("%d cells, over the unit size cap of %d (Daniel, 2026-12-16): not measured; "
+            "split the unit (docs/rtl-coding-style.md, Unit size)" % (cells, cap))
+
+
+def size_ratchet_check(sizes, names, ratchet=None, baseline=None, cap=None):
+    """The size ratchet's own claims, on a whole run: `sizes` {unit: cells}
+    measured, `names` every unit. Returns (failures, report lines)."""
+    ratchet = size_ratchet() if ratchet is None else ratchet
+    baseline = SIZE_BASELINE if baseline is None else baseline
+    cap = UNIT_CELLS_MAX if cap is None else cap
+    fails, lines, rel = [], [], os.path.relpath(SIZE_RATCHET, ROOT)
+    for u, held in sorted(ratchet.items()):
+        if u not in baseline:
+            fails.append("size ratchet: %s was not over the cap when the ratchet was made "
+                         "(Daniel, 2026-12-17); the list only shrinks" % u)
+        elif held > baseline[u]:
+            fails.append("size ratchet: %s's entry, %d cells, is above its baseline, %d; "
+                         "the list only shrinks" % (u, held, baseline[u]))
+        elif u not in names:
+            fails.append("size ratchet: %s is no longer a unit: remove it from %s" % (u, rel))
+        elif u in sizes and sizes[u] <= cap:
+            fails.append("size ratchet: %s, %d cells, is within the cap now: remove it from %s"
+                         % (u, sizes[u], rel))
+        elif u in sizes and sizes[u] <= held:
+            lines.append("size ratchet: %s %d cells, over the cap, held at %d (Daniel, "
+                         "2026-12-17); split it%s" % (u, sizes[u], held,
+                                                     "; its entry may come down to %d" % sizes[u]
+                                                     if sizes[u] < held else ""))
+    return fails, lines
+
+
+def size_lines(sizes, warn=None, cap=None):
+    """The report's line on unit sizes: {unit: cells} -> lines."""
+    warn = UNIT_CELLS_WARN if warn is None else warn
+    cap = UNIT_CELLS_MAX if cap is None else cap
+    if not sizes:
+        return []
+    top = max(sizes, key=sizes.get)
+    near = sorted((u for u, n in sizes.items() if warn < n <= cap), key=lambda u: -sizes[u])
+    over = sorted((u for u, n in sizes.items() if n > cap), key=lambda u: -sizes[u])
+    out = ["unit size: at most %d cells a unit, warned past %d (Daniel, 2026-12-16); "
+           "largest %s, %d" % (cap, warn, top, sizes[top])]
+    if near:
+        out.append("unit size WARNING: %s past %d cells, within %d: split before the cap"
+                   % (", ".join("%s %d" % (u, sizes[u]) for u in near), warn, cap))
+    if over:
+        out.append("unit size: %s over the cap" % ", ".join("%s %d" % (u, sizes[u]) for u in over))
+    return out
 _TLS = threading.local()
 PEAK = {}
 _PEAK_MU = threading.Lock()
@@ -393,8 +532,10 @@ def as_unit(name, heavy=None, lock=None):
     per open file, so a nested hold on a second fd would wait on itself."""
     heavy = HEAVY if heavy is None else heavy
     prev, held = getattr(_TLS, "unit", None), getattr(_TLS, "held", False)
+    prev_alone = getattr(_TLS, "alone", False)
     timing = not getattr(_TLS, "timing", False)
     lk = None
+    excl = False
     _TLS.unit = name
     t0 = t1 = time.monotonic()
     if timing:
@@ -406,13 +547,23 @@ def as_unit(name, heavy=None, lock=None):
             with open(lock + ".gate", "w") as gate:
                 fcntl.flock(gate, fcntl.LOCK_EX)
                 lk = open(lock, "w")
-                fcntl.flock(lk, fcntl.LOCK_EX if name in heavy else fcntl.LOCK_SH)
+                excl = name in heavy
+                fcntl.flock(lk, fcntl.LOCK_EX if excl else fcntl.LOCK_SH)
             _TLS.held = True
+            _TLS.alone = excl
             t1 = time.monotonic()
+            w0 = time.time()
         yield
     finally:
         if lk:
             _TLS.held = False
+            _TLS.alone = prev_alone
+            # A heavy unit's exclusive hold, for gate-apart's check that no
+            # off_heavy section ran beside it (MI-199): written before the
+            # lock goes, so a hold never ends after its section's starts.
+            if excl and os.environ.get("CCV_HEAVY_SPANS"):
+                with open(os.environ["CCV_HEAVY_SPANS"], "a") as f:
+                    f.write("unit:%s %.6f %.6f\n" % (name, w0, time.time()))
             lk.close()
         if timing:
             _TLS.timing = False
@@ -420,6 +571,25 @@ def as_unit(name, heavy=None, lock=None):
                 UNIT_TIME[name] += time.monotonic() - t1
                 LOCK_WAIT[name] += t1 - t0
         _TLS.unit = prev
+
+
+def build_jobs(avail=None):
+    """Parallel C++ jobs for a replay harness's build: jobs() while this
+    thread's unit holds the heavy lock exclusive, so nothing runs beside it,
+    else 1, as every other unit shares the cores with jobs() - 1 more. Capped
+    at one job per light_rss_max_mib of MemAvailable, the most one light
+    unit's command may take (IN, task 29: ooe_rs's harness, 74 files, took
+    227 s of g++ at -j1 and 73 s at -j4, its tree peaking at 3242 MiB; the
+    heavy units ran one core of four for most of check-cg's wall time)."""
+    if not getattr(_TLS, "alone", False):
+        return 1
+    if avail is None:
+        try:
+            avail = next(int(l.split()[1]) << 10 for l in open("/proc/meminfo")
+                         if l.startswith("MemAvailable:"))
+        except (OSError, StopIteration, ValueError):
+            return 1
+    return max(1, min(jobs(), avail // LIGHT_RSS_MAX))
 
 
 def time_lines(top=6):
@@ -579,6 +749,22 @@ def synth_key(cmds, root, version, shim=None):
     return h.hexdigest()
 
 
+def whole_json(path):
+    """Whether `path` holds a whole JSON object: not empty, and starting
+    with { and ending with } (DI-237: a zero-byte entry was served as a hit,
+    and stamp_params died on it). Reads only its two ends."""
+    try:
+        with open(path, "rb") as fh:
+            head = fh.read(64).lstrip()
+            fh.seek(0, os.SEEK_END)
+            n = fh.tell()
+            fh.seek(max(0, n - 64))
+            tail = fh.read().rstrip()
+    except OSError:
+        return False
+    return head[:1] == b"{" and tail[-1:] == b"}"
+
+
 def yosys_json(cmds, out):
     """Yosys `cmds`, then write_json `out`; from the cache if this script on
     these files has run before. One run per key at a time, so a second
@@ -591,10 +777,21 @@ def yosys_json(cmds, out):
                                               shutil.which("yosys")) + ".json")
     with open(hit + ".lock", "w") as lk:
         fcntl.flock(lk, fcntl.LOCK_EX)
+        # An entry that is not a whole netlist is a miss, and goes (DI-237).
+        if os.path.exists(hit) and not whole_json(hit):
+            sys.stderr.write("check-cg: synthesis cache: %s is empty or cut short; "
+                             "synthesising again\n" % os.path.basename(hit))
+            os.remove(hit)
         if not os.path.exists(hit):
             r = run(["yosys", "-q", "-p", "; ".join(list(cmds) + ["write_json %s" % out])])
             if r.returncode:
                 return r
+            # Yosys's write_json does not check its writes: on a full disk it
+            # exits 0 with an empty or cut-short file. Never cache one.
+            if not whole_json(out):
+                return subprocess.CompletedProcess(
+                    r.args, 1, r.stdout, r.stderr + "\nyosys exited 0, but its netlist %s "
+                    "is empty or cut short (a full disk?); not cached\n" % out)
             shutil.copyfile(out, hit + ".tmp")
             os.replace(hit + ".tmp", hit)
             return r
@@ -1744,6 +1941,8 @@ class Unit:
         # "chg", the counted cycles' changes, by value.
         self.keep_obs = False
         self.counted = {}    # scenario -> the counted cycles (keep_obs only)
+        self.cells = None    # the netlist's cells (the size cap)
+        self.icg_depth = {}
 
     # -- synthesis ----------------------------------------------------------
     def synth(self):
@@ -1756,6 +1955,12 @@ class Unit:
         if r.returncode:
             raise SystemExit("check-cg: unit %s: yosys failed:\n%s"
                              % (self.name, (r.stdout + r.stderr)[-2000:]))
+        self.cells = net_cells(jf)
+        over = size_fail(self.name, self.cells)
+        if over:
+            # Not parsed, not built, not run: the unit's size is the finding.
+            self.errors.append(over)
+            return
         self.nl = Netlist(os.path.join(self.dir, "net.json"), self.module, s.get("reset"))
 
     # -- CG-2 -----------------------------------------------------------------
@@ -1791,7 +1996,7 @@ class Unit:
                 return vcds
         for sc in todo:
             vcd = os.path.join(self.dir, "%s.vcd" % sc)
-            r = run(b["run"].format(scenario=sc, vcd=vcd, **fill))
+            r = run(b["run"].format(scenario=sc, vcd=vcd, **fill), limit=SIM_LIMIT)
             if r.returncode or not os.path.exists(vcd):
                 self.errors.append("bench scenario %s failed:\n%s"
                                    % (sc, (r.stdout + r.stderr)[-1500:]))
@@ -1817,15 +2022,13 @@ class Unit:
         # the three levels must agree, and at -O1 the two 16 MB files took
         # 385 s of rcu_bank_slice_k2's 650 s for a replay -O0 runs in 2-4 s;
         # every scenario's .obs matched -O1's byte for byte.
-        return ["-MAKEFLAGS", "CXX=clang++ CFG_CXXFLAGS_STD=-std=c++20 "
-                "CFG_CXXFLAGS_COROUTINES= OPT_FAST=-O0 OPT_SLOW=-O0 OPT_GLOBAL=-O0"]
+        return ["CXX=clang++", "CFG_CXXFLAGS_STD=-std=c++20", "CFG_CXXFLAGS_COROUTINES=",
+                "OPT_FAST=-O0", "OPT_SLOW=-O0", "OPT_GLOBAL=-O0"]
 
     def harness(self, n):
         """The netlist with every flop's Q and every group's enable brought
         out on cg_obs, under a testbench that replays a port trace."""
         nl = self.nl
-        d = json.load(open(os.path.join(self.dir, "net.json")))
-        m = d["modules"][self.module]
         obs, self.layout = [], {}
         for key, g in sorted(nl.groups.items(), key=lambda kv: str(kv[0])):
             lay = {}
@@ -1848,10 +2051,18 @@ class Unit:
         for key, lay in self.layout.items():
             for q, pos in zip(nl.groups[key].q, lay["q"]):
                 self.qpos[q] = pos
-        m["ports"]["cg_obs"] = {"direction": "output", "bits": obs}
-        m["netnames"]["cg_obs"] = {"hide_name": 0, "bits": obs, "attributes": {}}
+        # The port is added to the netlist's JSON by a child process (MI-201):
+        # the whole JSON of a large unit, read here, stayed in this process
+        # while its harness verilated (miu_rec_80: 393 MB of JSON, check-cg at
+        # 5.7 GB beside Verilator's 7.7 GB, killed on a 16 GB runner).
         jf = os.path.join(self.dir, "obs.json")
-        json.dump(d, open(jf, "w"))
+        of = os.path.join(self.dir, "obs-bits.json")
+        json.dump({"module": self.module, "bits": obs}, open(of, "w"))
+        r = run([sys.executable, "-I", "-S", "-c", ADD_OBS_PORT,
+                 os.path.join(self.dir, "net.json"), of, jf])
+        if r.returncode:
+            raise SystemExit("check-cg: unit %s: adding cg_obs failed:\n%s"
+                             % (self.name, r.stderr[-1500:]))
         nv = os.path.join(self.dir, "net.v")
         r = run(["yosys", "-q", "-p", "read_json %s; write_verilog -noattr %s" % (jf, nv)])
         if r.returncode:
@@ -1912,8 +2123,12 @@ endmodule
         open(tf, "w").write(tb)
         hd = os.path.join(self.dir, "harness")
         shutil.rmtree(hd, ignore_errors=True)
-        r = run(["verilator"] + self.replay_make() + [
-                 "--binary", "--timing", "-Wno-fatal", "-Wno-lint",
+        # Verilate, then build, as two commands (MI-201): --binary (--main
+        # --exe --build --timing) keeps verilator_bin resident through its own
+        # make, so miu_rec_80's 7.7 GB of Verilator sat under four clang++
+        # jobs and the memory cgroup killed it, even with the unit alone. The
+        # jobs are counted after Verilator has exited, from what it left.
+        r = run(["verilator", "--cc", "--exe", "--main", "--timing", "-Wno-fatal", "-Wno-lint",
                  "-Wno-style", "-Irtl/include", "-Irtl/generated",
                  "-Irtl/top/ports", "--top-module", "cg_tb"]
                 # A blackboxed child may instantiate a shared cell (OI-77: ooe_freelist's
@@ -1927,6 +2142,11 @@ endmodule
                 # A blackboxed design child's assertions name the package (OI-71).
                 + ["--Mdir", hd, "-o", "cg_tb", "rtl/ccv_assert_pkg.sv", tf, nv]
                 + [self.spec["blackbox"][k] for k in sorted(self.spec.get("blackbox", {}))])
+        if r.returncode:
+            raise SystemExit("check-cg: unit %s: harness build failed:\n%s"
+                             % (self.name, (r.stdout + r.stderr)[-2000:]))
+        bj = build_jobs()
+        r = run(["make", "-C", hd, "-f", "Vcg_tb.mk", "-j", str(bj)] + self.replay_make())
         if r.returncode:
             raise SystemExit("check-cg: unit %s: harness build failed:\n%s"
                              % (self.name, (r.stdout + r.stderr)[-2000:]))
@@ -1952,7 +2172,7 @@ endmodule
                 for snap in snaps:
                     fi.write("%x\n" % pack(snap, self.ins, self.widths))
                     fo.write("%x\n" % pack(snap, self.outs, self.widths))
-            r = run([self.harness_bin, "+n=%d" % len(snaps), "+base=%s" % base])
+            r = run([self.harness_bin, "+n=%d" % len(snaps), "+base=%s" % base], limit=SIM_LIMIT)
             m = re.search(r"CG-REPLAY done (\d+) (\d+)", r.stdout)
             if r.returncode or not m:
                 self.errors.append("replay of %s did not finish:\n%s"
@@ -2082,6 +2302,9 @@ endmodule
 
     def measure(self, vcds=None):
         self.synth()
+        if self.errors:
+            clean_unit_build(self.dir)
+            return
         self.measure_depth()
         vcds = self.bench(vcds=vcds)
         if self.errors:
@@ -3259,7 +3482,7 @@ def block_budget(findings, parts, units):
                 wvd += n if f.status == "waived" else 0
                 items.append((n, f))
         extra = ["%d of them repeater control" % ctl] if ctl else []
-        extra += ["%d of them waived as lead or credit flops" % wvd] if wvd else []
+        extra += ["%d of them waived as lead, credit or block flops" % wvd] if wvd else []
         lines.append("block budget: %-8s %6d flops in %d unit(s) at their instances' "
                      "parameters (structural read %.1f s), %.1f allowed, %d auto-waived in its "
                      "modules%s" % (name, el["total"], len(inst), st.seconds, budget, used,
@@ -3270,20 +3493,24 @@ def block_budget(findings, parts, units):
                               for n, f in sorted(items, key=lambda x: -x[0])[:3])
             fails.append("block %s: %d flops auto-waived in its modules%s, over its %g%% of %d "
                          "flops (%.1f); largest: %s"
-                         % (name, used, " (%d by lead or credit waivers)" % wvd if wvd else "",
+                         % (name, used, " (%d by lead, credit or block waivers)" % wvd if wvd else "",
                             BUDGET_PCT, el["total"], budget, worst))
     return lines, fails
 
 
-BLOCK_CHARGED_MARKS = ("lead", "credit")
+# "block": true, flops an architect's ruling charges to the block's 2%
+# that are neither a lead nor a credit capture; it must cite that ruling
+# ("ruling"; DI-238, MA rev 564: dcu_mon's valid and trigger flops).
+BLOCK_CHARGED_MARKS = ("lead", "credit", "block")
 
 
 def block_charged(f):
     """A finding a block-charged waiver took: "lead": true, flops holding
     an interface lead signal (Daniel's ruling on RI-15, RA rev 87), or
     "credit": true, flops capturing a credit-return pulse (on RI-14, RA rev
-    88). Waived in their module, their flops still count against the
-    block's 2%."""
+    88), or "block": true, flops an architect's ruling, cited in the
+    waiver's "ruling", charges to the block (DI-238, MA rev 564). Waived
+    in their module, their flops still count against the block's 2%."""
     w = getattr(f, "waiver", None)
     return (f.status == "waived" and w is not None
             and any(w.get(k) is True for k in BLOCK_CHARGED_MARKS))
@@ -3486,6 +3713,10 @@ def policy(findings, modules, units, waivers, ratchet, baseline=RATCHET_BASELINE
             if k in w and not isinstance(w[k], bool):
                 fails.append("waiver %s %s %s: %s is %r, not true or false"
                              % (w.get("module"), w.get("rule"), w.get("target"), k, w[k]))
+        if w.get("block") is True and not str(w.get("ruling") or "").strip():
+            fails.append("waiver %s %s %s: \"block\": true charges the block's %g%% only on "
+                         "an architect's ruling; name it in \"ruling\""
+                         % (w.get("module"), w.get("rule"), w.get("target"), BUDGET_PCT))
         if w.get("rule") not in WAIVER_RULES:
             fails.append("waiver %s: rule %r is not one a waiver may name (%s)"
                          % (w, w.get("rule"), ", ".join(WAIVER_RULES)))
@@ -3557,14 +3788,19 @@ def load_units(files=None):
 
 
 def report(u, verbose):
+    if u.nl is None:
+        print("  unit %-14s %-16s %s cells" % (u.name, u.module, u.cells))
+        for e in u.errors:
+            print("    not measured: %s" % e.splitlines()[0])
+        return
     gates = [g for g in u.nl.groups.values() if g.gated]
     small = [g for g in u.nl.groups.values() if g.kind != "ungated" and not g.gated]
     worst = max([g.depth for g in gates] + list(u.icg_depth.values()) + [0.0])
     flops = len(u.nl.flops)
     gflops = sum(len(g.q) for g in gates)
     print("  unit %-14s %-16s %4d flops, %4d in %2d clock gates (%d groups under %d), "
-          "worst enable %4.1f NGD" % (u.name, u.module, flops, gflops, len(gates), len(small),
-                                      MIN_FLOPS, worst))
+          "worst enable %4.1f NGD, %d cells" % (u.name, u.module, flops, gflops, len(gates),
+                                                len(small), MIN_FLOPS, worst, u.cells))
     if u.errors:
         for e in u.errors:
             print("    not measured: %s" % e.splitlines()[0])
@@ -3662,6 +3898,11 @@ def main_check(only=None, verbose=False):
     fails += afails + mfails
     lines += alines + mlines
     fails += unmeasured(units)
+    lines += size_lines({u.name: u.cells for u in units if u.cells is not None})
+    sfails, slines = size_ratchet_check({u.name: u.cells for u in units if u.cells is not None},
+                                        {u.name for u in units})
+    fails += sfails
+    lines += slines
     more, over = heavy_check("check-cg")
     lines += more + time_lines()
     save_times("check-cg")
@@ -3693,6 +3934,91 @@ def main_check(only=None, verbose=False):
 # == The negative controls =====================================================
 
 FIXTURE_DIR = os.path.join(ROOT, "test", "cg", "fixtures")
+
+
+def size_claims():
+    """The unit size cap (Daniel, 2026-12-16): the bytes' count is the
+    parsed netlist's, at any read size; a unit over the cap is a failure
+    before its netlist is parsed or its bench run; one at the cap is
+    measured as before (the control); the report warns past the warning
+    line and names a unit over the cap."""
+    bad = []
+    jf = os.path.join(BUILD, "fixture", "size.json")
+    r = unit_json("cg_fx_big", ["test/cg/fixtures/cg_fx_big.sv"], [], None, [],
+                  [SYNTH % "cg_fx_big"], jf)
+    if r.returncode:
+        return ["size: cg_fx_big did not synthesise"]
+    want = len(json.load(open(jf))["modules"]["cg_fx_big"]["cells"])
+    for chunk in (1, 7, 8, 9, 13, 1 << 24):
+        got = net_cells(jf, chunk)
+        if got != want:
+            bad.append("size: cells counted in %d-byte reads %d, the parsed netlist has %d"
+                       % (chunk, got, want))
+    ran = os.path.join(BUILD, "fixture", "size-bench-ran")
+    saved = UNIT_CELLS_MAX
+
+    def sized(cap, ratchet=None):
+        if os.path.exists(ran):
+            os.remove(ran)
+        globals()["UNIT_CELLS_MAX"] = cap
+        saved_rp = globals()["SIZE_RATCHET"]
+        rp = os.path.join(BUILD, "fixture", "size-ratchet.json")
+        with open(rp, "w") as fh:
+            json.dump({"units": ratchet or {}}, fh)
+        globals()["SIZE_RATCHET"] = rp
+        try:
+            u = Unit({"name": "fx_size", "module": "cg_fx_big",
+                      "files": ["test/cg/fixtures/cg_fx_big.sv"], "clock": "clk", "reset": "rst",
+                      "bench": {"run": "touch %s; exit 1" % ran,
+                                "scope": "tb_cg_fixture.u_big"}}, "selftest")
+            u.measure()
+        finally:
+            globals()["UNIT_CELLS_MAX"] = saved
+            globals()["SIZE_RATCHET"] = saved_rp
+        return u
+    over = sized(want - 1)
+    if not (over.nl is None and over.cells == want and not os.path.exists(ran)
+            and any("over the unit size cap of %d" % (want - 1) in e for e in over.errors)
+            and unmeasured([over])):
+        bad.append("size: a unit of %d cells under a cap of %d was not failed before its "
+                   "bench (netlist %s, bench %s, errors %r)"
+                   % (want, want - 1, "parsed" if over.nl else "not parsed",
+                      "ran" if os.path.exists(ran) else "did not run", over.errors[:1]))
+    at = sized(want)
+    if not (at.nl is not None and os.path.exists(ran)
+            and not any("size cap" in e for e in at.errors)):
+        bad.append("size: a unit at the cap (%d cells) was not measured as before (errors %r)"
+                   % (want, at.errors[:1]))
+    lines = size_lines({"fx_a": 10, "fx_b": 25, "fx_c": 31}, warn=20, cap=30)
+    if not (len(lines) == 3 and "largest fx_c, 31" in lines[0]
+            and "WARNING: fx_b 25 past 20" in lines[1] and "fx_c 31 over the cap" in lines[2]):
+        bad.append("size: the report's lines were %r" % lines)
+    # The size ratchet (Daniel, 2026-12-17): a listed unit over the cap is
+    # measured at no more cells than its entry and failed past it; the
+    # list's claims each fail a mutant entry, and pass a sound one (the
+    # control).
+    held = sized(want - 1, {"fx_size": want})
+    if not (held.nl is not None and not any("size" in e for e in held.errors)):
+        bad.append("size: a unit at its size ratchet entry was not measured (errors %r)"
+                   % held.errors[:1])
+    past = sized(want - 1, {"fx_size": want - 1})
+    if not (past.nl is None and any("past its size ratchet entry" in e for e in past.errors)):
+        bad.append("size: a unit past its size ratchet entry was measured")
+    bl = {"fx_r": 50}
+    for name, rat, sizes, units_, want_ in (
+            ("a sound entry", {"fx_r": 50}, {"fx_r": 45}, {"fx_r"}, None),
+            ("an entry not in the baseline", {"fx_n": 50}, {"fx_n": 45}, {"fx_n"}, "only shrinks"),
+            ("an entry above its baseline", {"fx_r": 51}, {"fx_r": 45}, {"fx_r"}, "above its baseline"),
+            ("an entry for a unit within the cap", {"fx_r": 50}, {"fx_r": 30}, {"fx_r"}, "within the cap"),
+            ("an entry for no unit", {"fx_r": 50}, {}, set(), "no longer a unit")):
+        f, _ = size_ratchet_check(sizes, units_, ratchet=rat, baseline=bl, cap=40)
+        if (want_ is None) != (not f) or (want_ and not any(want_ in x for x in f)):
+            bad.append("size: the size ratchet's claims on %s gave %r" % (name, f))
+    if size_lines({"fx_a": 20}, warn=20, cap=30) != [
+            "unit size: at most 30 cells a unit, warned past 20 (Daniel, 2026-12-16); "
+            "largest fx_a, 20"]:
+        bad.append("size: a unit at the warning line was warned")
+    return bad
 
 
 def fixture_unit(name, module, scope=None):
@@ -3881,7 +4207,7 @@ def charged_budget_selftest(expect):
             globals()["block_parts"] = lambda *a, t=total: (
                 t, [("cg_fx_cr", 1, {}, "fx_cr")], [], type("st", (), {"seconds": 0.0}))
             _, bf = block_budget(fs, [("fx_cr", "cg_fx_cr", [], [])], [_U()])
-            expect(bool(bf) == over and (not over or any("8 by lead or credit waivers" in x
+            expect(bool(bf) == over and (not over or any("8 by lead, credit or block waivers" in x
                                                          and "11 flops" in x for x in bf)),
                    "a block of %d flops with 3 auto-waived and 8 credit-waived flops: %s"
                    % (total, bf))
@@ -3961,6 +4287,26 @@ def heavy_selftest(expect):
                "a light unit ran beside a heavy one with CCV_HEAVY_SERIAL=1")
         expect(spans(True, ("fx_l1", "fx_l2")),
                "two light units never overlapped with the lock on: light units hold it shared")
+        # A heavy unit's exclusive hold is written for gate-apart's off_heavy
+        # check (MI-199); a light unit's shared hold is not.
+        hs = os.path.join(BUILD, "fixture", "heavy-spans")
+        if os.path.exists(hs):
+            os.remove(hs)
+        saved_hs = os.environ.get("CCV_HEAVY_SPANS")
+        os.environ["CCV_HEAVY_SPANS"], os.environ["CCV_HEAVY_SERIAL"] = hs, "1"
+        try:
+            with as_unit("fx_h1", heavy, lock):
+                pass
+            with as_unit("fx_l1", heavy, lock):
+                pass
+        finally:
+            if saved_hs is None:
+                os.environ.pop("CCV_HEAVY_SPANS", None)
+            else:
+                os.environ["CCV_HEAVY_SPANS"] = saved_hs
+        got = open(hs).read().splitlines() if os.path.exists(hs) else []
+        expect(len(got) == 1 and got[0].startswith("unit:fx_h1 "),
+               "heavy-spans holds %r, want one unit:fx_h1 hold and no light one" % got)
         os.environ["CCV_HEAVY_SERIAL"] = "1"
         done = []
 
@@ -3972,6 +4318,30 @@ def heavy_selftest(expect):
         t.start()
         t.join(10)
         expect(done == [1], "a nested hold of the heavy lock waited on itself")
+        # Only a unit running alone builds its harness on every core (task 29).
+        saved_jobs = os.environ.get("CCV_JOBS")
+        os.environ["CCV_JOBS"] = "3"
+        try:
+            got, big = {}, 64 * LIGHT_RSS_MAX
+            with as_unit("fx_h1", heavy, lock):
+                got["heavy"] = build_jobs(big)
+                got["short"] = build_jobs(2 * LIGHT_RSS_MAX + 1)
+            got["after"] = build_jobs(big)
+            with as_unit("fx_l1", heavy, lock):
+                got["light"] = build_jobs(big)
+            got["outside"] = build_jobs(big)
+            os.environ["CCV_HEAVY_SERIAL"] = "0"
+            with as_unit("fx_h1", heavy, lock):
+                got["unlocked"] = build_jobs(big)
+            os.environ["CCV_HEAVY_SERIAL"] = "1"
+        finally:
+            if saved_jobs is None:
+                os.environ.pop("CCV_JOBS", None)
+            else:
+                os.environ["CCV_JOBS"] = saved_jobs
+        expect(got == {"heavy": 3, "short": 2, "after": 1, "light": 1, "outside": 1, "unlocked": 1},
+               "harness build jobs %r: want every job for a heavy unit holding the lock "
+               "alone, as memory allows, and one otherwise" % got)
         saved_peak = dict(PEAK)
         with as_unit("fx_light", set(), lock):
             run([sys.executable, "-c", "b = bytearray(96 << 20); b[::4096] = b'x' * len(b[::4096])"])
@@ -4000,6 +4370,22 @@ def heavy_selftest(expect):
         expect(peak["fx_ballast_bare"] >= 512 << 20, "without tools/rss-run.py, `true` read "
                "%d MiB under 512 MiB of check-cg: the control cannot see a parent's size"
                % (peak["fx_ballast_bare"] >> 20))
+        # A hung simulation ends as a failure (IN, 2026-12-16): a command
+        # that sleeps past its limit is killed with its whole group, exit
+        # 124, named; one inside it runs to its end.
+        t0 = time.time()
+        with as_unit("fx_hang", set(), lock):
+            # SIGTERM ignored, as a deadlocked bench may: SIGKILL follows.
+            hung = run(["/bin/sh", "-c", "trap '' TERM; sleep 60 & sleep 60"], limit=1)
+        took = time.time() - t0
+        expect(hung.returncode == 124 and took < 20 and "still running after 1 s" in hung.stderr,
+               "a command past its limit was not ended: exit %d after %.0f s, %r"
+               % (hung.returncode, took, hung.stderr[-200:]))
+        with as_unit("fx_hang", set(), lock):
+            quick = run(["/bin/sh", "-c", "sleep 0.2; echo done"], limit=30)
+        expect(quick.returncode == 0 and quick.stdout.strip() == "done",
+               "a command inside its limit did not finish: exit %d" % quick.returncode)
+        PEAK.pop("fx_hang", None)
         peak = {u: peak[u] for u in ("fx_light", "fx_small")}
         expect(peak["fx_light"] >= 96 << 20, "a command's peak memory was not measured: "
                "%d MiB, want 96 or more" % (peak["fx_light"] >> 20))
@@ -4140,7 +4526,8 @@ def selftest():
     vcds = {}
     for sc in SCENARIOS:
         vcds[sc] = os.path.join(BUILD, "fixture", "%s.vcd" % sc)
-        r = run([os.path.join(bench, "tb"), "+scenario=" + sc, "+vcd=" + vcds[sc], "+n=1500"])
+        r = run([os.path.join(bench, "tb"), "+scenario=" + sc, "+vcd=" + vcds[sc], "+n=1500"],
+                limit=SIM_LIMIT)
         if r.returncode:
             sys.stderr.write(r.stdout + r.stderr)
             return 1
@@ -4163,6 +4550,7 @@ def selftest():
     failing.measure()
     if not unmeasured([failing]):
         bad.append("a unit whose bench fails was not reported")
+    bad += size_claims()
 
     def findings():
         out = []
@@ -4396,11 +4784,24 @@ def selftest():
                 "by": "TI", "date": "2026-11-06"}, **d_most)
     fails, fs = run_policy(("cg_fx_form", "cg_fx_wide"), [dict(w_d, lead=True)], parts=[p_wv])
     expect(any(f.status == "waived" for f in has("CG-1", "cg_fx_form", "d_q", fs))
-           and any("block fx_wv" in x and "by lead or credit waivers" in x for x in fails),
+           and any("block fx_wv" in x and "by lead, credit or block waivers" in x for x in fails),
            "a block over its 2%% with a lead waiver's flops passed: %s" % fails)
     fails, _ = run_policy(("cg_fx_form", "cg_fx_wide"), [dict(w_d, credit=True)], parts=[p_wv])
-    expect(any("block fx_wv" in x and "by lead or credit waivers" in x for x in fails),
+    expect(any("block fx_wv" in x and "by lead, credit or block waivers" in x for x in fails),
            "a block over its 2%% with a credit waiver's flops passed: %s" % fails)
+    #     A block waiver ("block": true, DI-238, MA rev 564) is charged the
+    #     same way, and only with the ruling it rests on.
+    fails, fs = run_policy(("cg_fx_form", "cg_fx_wide"),
+                           [dict(w_d, block=True, ruling="MA rev 564")], parts=[p_wv])
+    expect(any(f.status == "waived" for f in has("CG-1", "cg_fx_form", "d_q", fs))
+           and any("block fx_wv" in x and "by lead, credit or block waivers" in x for x in fails)
+           and not any("ruling" in x for x in fails),
+           "a block over its 2%% with a block waiver's flops passed: %s" % fails)
+    fails, _ = run_policy(("cg_fx_form",), [dict(w_d, block=True)])
+    expect(any('"block": true charges' in x for x in fails),
+           "a block waiver without its ruling passed")
+    fails, _ = run_policy(("cg_fx_form",), [dict(w_d, block="yes", ruling="MA rev 564")])
+    expect(any("block is 'yes'" in x for x in fails), "a block mark that is not a boolean passed")
     fails, _ = run_policy(("cg_fx_form", "cg_fx_wide"), [w_d], parts=[p_wv])
     expect(not any("block fx_wv" in x for x in fails),
            "a block was charged a waiver not marked as a lead: %s" % fails)
@@ -4868,6 +5269,40 @@ def selftest():
                           if "DFF" in c["type"].upper()) if not r.returncode else -1)
     expect(widths == [3, 5], "the synthesis cache handed back a netlist after an -I header "
            "changed: %s flops, want [3, 5]" % widths)
+    # 20a. An entry that is not a whole netlist is a miss, synthesised again
+    # and cached whole (DI-237), and Yosys exiting 0 with an empty netlist
+    # fails, with nothing cached.
+    cmd20 = ["read_verilog -sv -I%s %s" % (os.path.relpath(inc, ROOT), os.path.relpath(top, ROOT)),
+             "synth -flatten -top cache_top"]
+    ent = os.path.join(SYNTH_CACHE, synth_key(cmd20, ROOT, _YOSYS_VERSION[0],
+                                              shutil.which("yosys")) + ".json")
+    for cut in (b"", b'{\n  "creator": "Yosys'):
+        with open(ent, "wb") as fh:
+            fh.write(cut)
+        nj = os.path.join(BUILD, "fixture", "cache_cut.json")
+        r = yosys_json(cmd20, nj)
+        got = (sum(1 for c in json.load(open(nj))["modules"]["cache_top"]["cells"].values()
+                   if "DFF" in c["type"].upper()) if not r.returncode else -1)
+        expect(got == 5 and whole_json(ent),
+               "the synthesis cache served a %s entry, or did not cache it whole again: %s flops"
+               % ("zero-byte" if not cut else "cut-short", got))
+    real_run = globals()["run"]
+
+    def empty_run(cmd, cwd=ROOT, **kw):
+        o = [c for c in cmd[-1].split("; ") if c.startswith("write_json ")][0].split(" ", 1)[1]
+        open(o, "w").close()
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+    globals()["run"] = empty_run
+    try:
+        cmd20e = cmd20 + ["# 20a empty"]
+        ente = os.path.join(SYNTH_CACHE, synth_key(cmd20e, ROOT, _YOSYS_VERSION[0],
+                                                   shutil.which("yosys")) + ".json")
+        r = yosys_json(cmd20e, os.path.join(BUILD, "fixture", "cache_empty.json"))
+    finally:
+        globals()["run"] = real_run
+    expect(r.returncode != 0 and not os.path.exists(ente),
+           "Yosys exiting 0 with an empty netlist passed, or was cached: rc %d, cached %s"
+           % (r.returncode, os.path.exists(ente)))
     # 20b. The key is the tree's, not its checkout's: the same files in two
     # roots key the same (a cache made in CI or another worktree hits here),
     # and one changed byte misses.

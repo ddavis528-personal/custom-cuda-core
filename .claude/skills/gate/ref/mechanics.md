@@ -32,6 +32,11 @@ from ever running side by side, every other section keeping `CCV_JOBS`
 (SW-7; Daniel, for sweeps: serialize the jobs with a history of memory or
 disk trouble); `tools/gate-apart.py` checks the gate's own spans after its
 pool and fails it if two overlapped.
+A heavy unit is a large one under the unit size cap (Daniel, 2026-12-16;
+`docs/rtl-coding-style.md`, Unit size): no unit is over 300,000 cells but
+those on `rtl/size-ratchet.json` (Daniel, 2026-12-17: miu_rec_80, measured
+alone as before), and both checks stop at any other before its harness or
+mapping, so it cannot take the container's memory while it fails.
 Both queue their heavy units first, then the rest slowest first by the last
 clean gate's unit times (DA, 2026-11-03), a record in
 `$CCV_LOGDIR/unit-times/` that only a clean gate writes.
@@ -125,3 +130,53 @@ that moved to the next sweep, as `--skip` would. While it
 waits the session is active, so the container stays. Calls between these
 tools, CI, and `CCV_FOREGROUND=1` run in place; `tools/check-detach.sh`
 holds it, with controls.
+
+## Disk: the preflight, the watch and the record (Daniel, 2026-12-16)
+
+Gates ran out of disk partway, again and again, and each failure read as
+whichever section hit it first ("likely memory or disk"). Nothing asked
+before a run whether the disk held it: `cache-fetch.py` skips a fetch it has
+no room for and `ccache_size()` keeps headroom when it raises ccache's
+limit, but each protects only itself. On 2026-12-16 a push gate started
+with 6.9 GB free beside 21 GB of stale worktrees' `build/`.
+
+`tools/disk-preflight.py check --mode <full|scoped|cached|partial>` runs
+first in `verify.sh`, `gate-push.sh`, `daily-sweep.sh` and
+`make-release.sh`, before each detaches, so a refusal reaches the caller
+at once, exit 1; `verify.sh` checks again inside gate-push, after regen and
+the cache fetch. Free space is statvfs's `f_bavail`, df's Avail: in a cloud
+container the session's remaining allowance, whatever Used says. A run of a
+mode needs the most any of its mode's last 10 recorded runs used, x 1.1,
+never under half the mode's default, plus `CCV_DISK_MARGIN_GB` (2); with no
+record, the default: full 25 GB (DA, 2026-11-09: a full gate's build/
+peaked near 25 GB), else 20. `CCV_DISK_NEED_GB` sets it outright (the
+fixtures' 0). Refused, it lists this repository's other worktrees' `build/`
+(all but `compiler` and `compiler.git`) by size, each idle or in use (a
+live process's cwd inside it); `CCV_RECLAIM=1` (`--reclaim`) clears the
+idle ones and checks again. It never touches one in use, nor its own
+worktree's `build/`. In CI it reports and passes.
+
+After the detach, `verify.sh` starts `disk-preflight.py watch`, which samples
+free space every 10 s until the run's shell exits. Under the result line
+(never on it: the parsers read the line after `== result ==`) the run prints
+`disk: used N GB at peak, M GB free at the low point`, and `OUT OF DISK`
+when the low point fell under 0.5 GB or a section's log says `No space left
+on device`; then it appends the run to `$CCV_LOGDIR/disk-use.jsonl` (mode,
+GB used, low point, result), which the next check reads. `gate-summary.py`
+prints the disk line second, after the result, with "read the failures
+below as the disk's first" when it ran out. `disk-preflight.py --selftest`
+(in the toolchain section) holds the refusal, the record, the reclaim (idle
+only, compiler kept), the report, gate-summary's line and the four entry
+points' wiring, each against a mutant that fails it.
+
+
+A hang after the disk ran out held one gate for three hours (2026-12-16):
+check-cg's selftest fixture bench waited on a futex, with nothing to end
+it. So every check-cg simulation (a bench scenario, a harness replay, the
+selftest fixture bench) runs under a wall-clock limit, `CCV_CG_SIM_LIMIT`
+(1800 s by default), through `tools/rss-run.py --limit`: the command runs in
+its own session; past the limit its whole group gets SIGTERM, then SIGKILL
+5 s later, and it exits 124 with `still running after S s: killed`. A hang
+is a failure with a name, not a stuck gate. check-cg's selftest holds it
+(a command that ignores SIGTERM is ended within 20 s; one inside its limit
+finishes), and fails if rss-run ignores the limit or check-cg passes none.

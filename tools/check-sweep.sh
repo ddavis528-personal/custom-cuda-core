@@ -38,7 +38,10 @@ cd "$T/w" || die "cd into the clone failed"
   die "not in the throwaway clone: $(pwd)"
 git config user.email sweep@test; git config user.name sweep-test
 mkdir tools
-cp "$ROOT"/tools/{daily-sweep.sh,push-lib.sh,detach.sh,sweep-merge.sh} tools/
+cp "$ROOT"/tools/{daily-sweep.sh,push-lib.sh,detach.sh,sweep-merge.sh,disk-preflight.py} tools/
+# The sweep's disk preflight is held by its own selftest; here it asks for
+# nothing, so a full disk never reads as a merge failure.
+export CCV_DISK_NEED_GB=0
 printf '#!/bin/sh\nexit 0\n' > tools/regen.sh
 printf '#!/bin/sh\nexit 0\n' > tools/check-toolchain.sh
 printf '#!/bin/sh\necho "make-release: stub $*"\n' > tools/make-release.sh
@@ -166,5 +169,31 @@ if [ -e regen-ran ]; then
   ok "the pinned toolchain goes on to regen" "regen ran"
 else
   bad "the pinned toolchain goes on to regen" "regen did not run"
+fi
+
+# 4. ccache_size raises ccache's limit so a full gate's compiles fit
+# (Daniel, 2026-12-15), never lowers it, and never past the disk's room.
+if command -v ccache >/dev/null 2>&1; then
+  # CCACHE_MAXSIZE overrides every config file, and CI sets it (3G): the
+  # three cases read its value, not their own, and SWEEP-11's release gate
+  # failed on it (IN, 2026-12-17). Each case is its own ccache.
+  csz() { ( unset CCACHE_MAXSIZE
+            export CCACHE_CONFIGPATH=$T/cc-$1.conf CCACHE_DIR=$T/cc-$1; shift
+            [ $# -gt 0 ] && ccache --max-size "$1" >/dev/null
+            ME=check-sweep; . tools/push-lib.sh; ccache_size >/dev/null
+            ccache --print-stats | awk '$1=="max_cache_size_kibibyte"{print $2}' ); }
+  # 3 GB target, 0 headroom: the room is any disk's.
+  got=$(CCV_CCACHE_MAX_GB=3 CCV_CCACHE_HEADROOM_GB=0 csz a 1G)
+  if [ "$got" -ge 2800000 ] && [ "$got" -le 2929688 ]; then
+    ok "ccache_size raises the limit to its target" "${got} KiB"
+  else bad "ccache_size raises the limit to its target" "${got:-none} KiB"; fi
+  got=$(CCV_CCACHE_MAX_GB=2 CCV_CCACHE_HEADROOM_GB=0 csz b 5G)
+  if [ "$got" -ge 4800000 ]; then
+    ok "control: ccache_size never lowers a larger limit" "${got} KiB"
+  else bad "control: ccache_size never lowers a larger limit" "${got:-none} KiB"; fi
+  got=$(CCV_CCACHE_MAX_GB=3 CCV_CCACHE_HEADROOM_GB=100000 csz c 1G)
+  if [ "$got" -le 1000000 ]; then
+    ok "control: ccache_size leaves the disk's headroom" "${got} KiB"
+  else bad "control: ccache_size leaves the disk's headroom" "${got:-none} KiB"; fi
 fi
 exit $fail

@@ -33,7 +33,7 @@ std::string Config::apply(const std::string &spec) {
       {"pred_ren_ceil", &pred_ren_ceil}, {"lat_rcu", &lat_rcu}, {"lat_lane", &lat_lane},
       {"lat_lane_byp", &lat_lane_byp}, {"lat_l1_wake", &lat_l1_wake},
       {"lat_l1_cmpl", &lat_l1_cmpl}, {"cmpl_wake_delay", &cmpl_wake_delay}, {"payload_stages", &payload_stages}, {"rename_stages", &rename_stages}, {"branch_ends_group", &branch_ends_group}, {"rename_one_warp", &rename_one_warp}, {"demote_fallback", &demote_fallback}, {"idle_r_k", &idle_r_k},
-      {"demote_mlc_miss", &demote_mlc_miss}, {"demote_barrier", &demote_barrier}, {"place", &place}, {"cand", &cand}, {"cand_lag", &cand_lag},
+      {"demote_mlc_miss", &demote_mlc_miss}, {"demote_barrier", &demote_barrier}, {"demote_wait", &demote_wait}, {"place", &place}, {"cand", &cand}, {"cand_lag", &cand_lag},
       {"ren_credit", &ren_credit}, {"ren_free_cap", &ren_free_cap},
       {"fits_conservative", &fits_conservative}, {"fits_stale", &fits_stale}, {"unmet_reg", &unmet_reg}, {"floor_take_lag", &floor_take_lag}, {"floor_held_gate", &floor_held_gate}, {"fault_head_only", &fault_head_only}, {"fault_one_reg", &fault_one_reg}, {"share_return", &share_return},
       {"held_late", &held_late}, {"retire_lag", &retire_lag}, {"rob_retire_lag", &rob_retire_lag}, {"load_retire_at_accept", &load_retire_at_accept}, {"lra_accept_lag", &lra_accept_lag}, {"late_names", &late_names}, {"name_budget", &name_budget}, {"late_reserve", &late_reserve}, {"late_watchdog", &late_watchdog}, {"late_fill_cap", &late_fill_cap}, {"late_ret_cap", &late_ret_cap}, {"late_pass_lat", &late_pass_lat}, {"late_pass_rule", &late_pass_rule}, {"late_pass_named", &late_pass_named}, {"late_pass_name", &late_pass_name}, {"opt_b", &opt_b}, {"rob_alloc_lag", &rob_alloc_lag}, {"xr_obs_lag", &xr_obs_lag}, {"ath_obs_lag", &ath_obs_lag}, {"demote_hold_lag", &demote_hold_lag}, {"ckpt_free_lag", &ckpt_free_lag}, {"redirect_send_lag", &redirect_send_lag}, {"bar_buf_depth", &bar_buf_depth}, {"bar_pend", &bar_pend}, {"resolve_lag", &resolve_lag},
@@ -44,7 +44,7 @@ std::string Config::apply(const std::string &spec) {
       {"squash_held_room_lag", &squash_held_room_lag}, {"rx_lag", &rx_lag}, {"cmpl_split", &cmpl_split}};
   // `sectioned` itself is not a knob until the adapter places operands by
   // position (OI-32); place, loads_pass_loads and foot act only under it.
-  std::map<std::string, bool *> b = {{"bypass", &bypass}, {"demote_walk", &demote_walk}, {"beat_merge", &beat_merge}, {"straggler_walk", &straggler_walk}, {"inject_straggler_early_credit", &inject_straggler_early_credit}, {"inject_due_epoch_lost", &inject_due_epoch_lost}, {"l1_spec", &l1_spec}, {"l1_nohit", &l1_nohit}, {"late_zero_old", &late_zero_old}, {"inject_late_zero_old", &inject_late_zero_old}, {"inject_late_narrow_old", &inject_late_narrow_old}, {"inject_late_masked", &inject_late_masked}, {"late_fill_steal", &late_fill_steal}, {"inject_late_fill_cap", &inject_late_fill_cap}, {"inject_late_ret_cap", &inject_late_ret_cap}, {"inject_late_steal", &inject_late_steal}, {"inject_late_issue_overdraw", &inject_late_issue_overdraw},
+  std::map<std::string, bool *> b = {{"bypass", &bypass}, {"demote_walk", &demote_walk}, {"beat_merge", &beat_merge}, {"straggler_walk", &straggler_walk}, {"inject_straggler_early_credit", &inject_straggler_early_credit}, {"inject_due_epoch_lost", &inject_due_epoch_lost}, {"inject_no_rr_stepback", &inject_no_rr_stepback}, {"l1_spec", &l1_spec}, {"l1_nohit", &l1_nohit}, {"late_zero_old", &late_zero_old}, {"inject_late_zero_old", &inject_late_zero_old}, {"inject_late_narrow_old", &inject_late_narrow_old}, {"inject_late_masked", &inject_late_masked}, {"late_fill_steal", &late_fill_steal}, {"inject_late_fill_cap", &inject_late_fill_cap}, {"inject_late_ret_cap", &inject_late_ret_cap}, {"inject_late_steal", &inject_late_steal}, {"inject_late_issue_overdraw", &inject_late_issue_overdraw},
                                      {"rename_preds", &rename_preds}, {"loads_pass_loads", &loads_pass_loads},
                                      {"decq_late_credit", &decq_late_credit},
                                      {"decq_flush_late", &decq_flush_late}, {"sq_free_late", &sq_free_late},
@@ -481,6 +481,8 @@ void Core::uop(const Uop &u) {
         uint32_t(u.tid), u.fetch_epoch);
   // A uop behind no hold stops the barrier timer: the warp is moving.
   if (!slot_[si].bar_hold) slot_[si].bar_idle = false;
+  // ... and ends a timed or monitored wait's waiting bit (OA 666 (2)).
+  if (!cfg_.inject_wait_bit_stuck) slot_[si].wait_bit = false;
   if (!slot_[si].first_pc_valid) {
     slot_[si].first_pc_valid = true;
     slot_[si].first_pc = u.pc;
@@ -2465,6 +2467,12 @@ void Core::takeCompletions() {
       if (r->u.shape.guard) r->bar_guard = d.branch_mask;
       if (r->u.shape.pdata) r->bar_phase = d.aux;
     }
+    // A timed or monitored wait's operand, the lowest executing lane's rs,
+    // and its guard lanes come back the same way (OI-386).
+    if (isWaitSer(r->u.attr.serial)) {
+      if (r->u.shape.guard) r->bar_guard = d.branch_mask;
+      r->bar_phase = d.aux;
+    }
     complete(s, idx);
   }
   dones_.clear();
@@ -3562,6 +3570,7 @@ void Core::control() {
     sl.ntc |= 1u << si;
     s.chwidth_hold = s.bar_hold = false;
     s.bar_retired = s.bar_long = s.bar_idle = false;
+    s.wait_bit = false;   // the restored warp re-executes the wait (OA 666 (4))
     advanceEpoch(unsigned(si), true);
     epochNotice(unsigned(si));
     for (const auto &b : beats) {
@@ -4014,7 +4023,8 @@ void Core::retire() {
       // Barrier reports at retire (TI-40, AR's revs 161-164): every arrive,
       // wait and exit, one a cycle (ccv_ooe_syu_bar is rate 1). Nothing
       // leaves before it retires, so no report is recalled.
-      const bool bar_rep = (r.u.attr.serial == kSerBarrier || r.u.attr.serial == kSerArrive || r.u.shape.exit) &&
+      const bool bar_rep = (r.u.attr.serial == kSerBarrier || r.u.attr.serial == kSerArrive || r.u.shape.exit ||
+                            isWaitSer(r.u.attr.serial)) &&
                            !r.fault && !r.u.cause;
       if (cfg_.bar_pend) {
         if (bar_rep && ((((bar_pv0 >> si) & 1u) && !cfg_.inject_bar_pend_overwrite) || slot_bar)) { count("stall.bar_pend"); robStop("barrier pending"); break; }
@@ -4024,18 +4034,24 @@ void Core::retire() {
         b.tid = r.u.tid;
         b.warp = s.warp;
         b.cta_slot = cfg_.inject_cta_slot_zero ? 0 : s.cta_slot;
+        const bool wt = isWaitSer(r.u.attr.serial);
         b.kind = r.u.shape.exit ? kBarExit : r.u.attr.serial == kSerArrive ? kBarArrive
+                 : r.u.attr.serial == kSerTWait ? kBarTWait : r.u.attr.serial == kSerMWait ? kBarMWait
                  : r.u.shape.pdata ? kBarWaitPhase : kBarWait;
-        b.barrier_id = r.u.shape.exit ? 0 : r.u.imm;    // temporary: A-75 names the field
+        b.barrier_id = r.u.shape.exit || wt ? 0 : r.u.imm;    // temporary: A-75 names the field
         b.issue_mask = r.u.group_mask;
         b.guard_mask = !r.u.shape.exit && r.u.shape.guard ? r.bar_guard : ~0u;
-        b.phase_mask = b.kind == kBarWaitPhase ? r.bar_phase : 0;
+        // wait.phase's phases, or a wait's wait_count / mwait_bound overlay.
+        b.phase_mask = b.kind == kBarWaitPhase || (wt && !cfg_.inject_wait_count_zero) ? r.bar_phase : 0;
         b.held = (b.kind == kBarWait || b.kind == kBarWaitPhase) && s.bar_hold && !s.bar_retired && r.u.all_waiting;
         ++bars_picked;
         if (cfg_.bar_pend) { s.bar_pv = true; s.bar_pb = b; slot_bar = true; }
         else act([this, b] { out.bars.push_back(b); });
         count(b.kind == kBarExit ? "bar.report.exit" : b.kind == kBarArrive ? "bar.report.arrive"
+              : b.kind == kBarTWait ? "bar.report.twait" : b.kind == kBarMWait ? "bar.report.mwait"
               : b.kind == kBarWaitPhase ? (b.held ? "bar.report.phase_held" : "bar.report.phase") : b.held ? "bar.report.wait_held" : "bar.report.wait");
+        // The wait bit rises with the report (OA 666 (2)).
+        if (wt) { s.wait_bit = true; s.wait_reported = false; s.wait_since = now_; }
         if (b.held) {
           // The hold stays until SYU's answer (ccv_syu_ooe_rel).
           s.bar_retired = true;
@@ -4192,6 +4208,17 @@ void Core::retire() {
       s.bar_idle_reported = true;
       count("demote_trigger.barrier");
       oev(OoeEv::kDemoteTrigger, s.warp, 1, now_ - s.bar_idle_since, 0);
+    }
+    // The WAIT trigger (OA 666 (2), TI-802): the barrier's timer, restarted
+    // while the ROB holds anything (the warp's other lanes are moving), and
+    // past demote_wait reported once with stalled and waiting.
+    if (s.wait_bit && s.count) s.wait_since = now_;
+    if (!s.count && s.wait_bit && !s.wait_reported && now_ - s.wait_since > cfg_.demote_wait) {
+      out.status.push_back({s.warp, false, true, false, s.retired_since_restore});
+      out.status.back().waiting = true;
+      s.wait_reported = true;
+      count("demote_trigger.wait");
+      oev(OoeEv::kDemoteTrigger, s.warp, 3, now_ - s.wait_since, 0);
     }
   }
 }
@@ -5425,7 +5452,9 @@ bool Core::tryRename(unsigned si, const Uop &u) {
 
   // ROB slice 5: the barrier side buffer (bar_buf_depth). Every barrier op
   // takes a place at rename, a faulting one too (the buffer cannot know).
-  auto barOp = [](const Uop &x) { return x.attr.serial == kSerBarrier || x.attr.serial == kSerArrive || x.shape.exit; };
+  auto barOp = [](const Uop &x) {
+    return x.attr.serial == kSerBarrier || x.attr.serial == kSerArrive || x.shape.exit || isWaitSer(x.attr.serial);
+  };
   if (cfg_.bar_buf_depth && barOp(u)) {
     unsigned held = 0;
     for (unsigned k = 0; k < s.count; ++k) {
@@ -5877,6 +5906,16 @@ void Core::rename() {
   // renames until it is done (OA's response OI-41).
   if (!restore_q_.empty()) {
     // fits_stale 6: no split is registered while a restore owns the ports.
+    // A split it drops that held an allowance costs the rotation's slot its
+    // turn unless the rotation steps back one, so that slot is first again
+    // when rename resumes (OA 652, OI-371): OI-80's bound holds through it.
+    bool dropped = false;
+    for (const auto &x : share_reg_) dropped = dropped || x[0] || x[1] || x[2] || x[3];
+    if (dropped && !slot_.empty() && !cfg_.inject_no_rr_stepback) {
+      rr_rename_ = (rr_rename_ + unsigned(slot_.size()) - 1) % unsigned(slot_.size());
+      count("rename.restore_stepback");
+      ev("restore_stepback", slot_[rr_rename_].warp);   // a coverage bin (OA-653)
+    }
     for (auto &x : share_reg_) x = {0, 0, 0, 0};
     for (auto &x : share_hold_) x = {0, 0, 0, 0};
     for (auto &x : floor_held_) x = {0, 0};

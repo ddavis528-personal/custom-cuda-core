@@ -20,39 +20,45 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   handoff. Rows to TI (schema/params/stubs/skel), IN (gate/lint/formal
   flow), WA (architecture, budgets, partition).
 - Never commit from scratch worktrees (pca-try, pca-m0, pca-a4, pca-dq,
-  pca-comb); never restore rtl/top/g; never TaskStop a bg-run.sh task.
+  pca-comb, pca-rx2, pca-di, pca-rd, pca-kill); never restore rtl/top/g; never
+  TaskStop a bg-run.sh task. cecmiter.aig is gate scratch: never commit it.
 - RTL in CCV-L31 style: no wire/reg; `logic` then `assign`.
   tools/split-decl-init.py only from the tree's own tools/.
 - Register: write only the PI tab; ring only for an ask; read via
-  register-reader. Next new open PI-24.
+  register-reader. Next new open PI-28.
 
 ## Runs in flight
-- None. Work in progress sits uncommitted in the scratch worktree
-  /home/user/pca-rd (never commit there; copy into main, then gate-push).
+- None. Origin at 35f87747d (the clock enable), SCOPED PASS.
 
 ## Open work, most urgent first (full state: PI/open-work.md)
-1. pca_eng NGD/CG restructure (task 18), in pca-rd: word pipeline w3/w4,
-   own credit sender from cr_nxt+cr_go (cr_src gone), NGD-7 output copies,
-   sk = skr | pm (cp NGD-3 fixed). NGD clean, run-rtl PASS, formal PASS,
-   check-cg PASS; cg bench now randomizes the RF word and flips one bit in
-   8 writes. Next: copy pca_core.cpp/.h, pca_test.cpp, pca_eng.sv,
-   pca_eng.ngd.json, eng_tb.cpp, cg-build.sh, cg-units.json, run-rtl.sh,
-   fv_eng.sv, run-formal.sh into main, commit, gate-push; then a WA FYI
-   row (own sender, word pipeline, sk/pm split); delete test/pca/.rf-eng.sh
-   in pca-rd (never commit it).
-2. The wake lead check (item 12) and the fv_eng step-2 read harness.
-3. TI-784's params (kRauMigMax, kPcaRestoreQueue): use them in pca_core.h
-   once a SWEEP carries them (PI/open-work.md item 3).
-4. Watch IN: run-stats in the gate, the SECDED proof e93106e7.
-5. Remove the pca-di and pca-rx2 worktrees.
+1. Landed: the kill RTL and the PI-26 close-out (8db136b0f); PI-26 and
+   PI-27 closed (PI tab rev 66). km has 0.6 NGD slack: past 25, the
+   pre-ruled remedy is to register the decoded mask and drop at K+3.
+   fv_eng still assumes no kill; proving the kill is future work.
+2. Landed: the done and cru_err wakes and the clock enable, 35f87747d,
+   SCOPED PASS (job-gate-push-20261216-085726-8805). CG headroom in
+   pca_eng is 1.1 flops. Next: the block top rtl/pca/ccv_pca.sv with
+   ccv_common_clk (PI/open-work.md item 3).
+3. Watch IN: run-stats in the gate, and the SECDED proof e93106e7.
+4. Scratch worktrees: pca-di, pca-rx2, pca-kill and build/pca-rtl/orig are
+   gone. pca-comb, pca-dq, pca-m0, pca-try and pca-rd hold uncommitted
+   edits: leave them; pca-base is clean, the baseline tree.
+   Lesson: before every push, run `python3 tools/lint-rtl.py rtl/pca/*.sv test/pca/*.sv`
+   and `$S/cgbudget.py <unit>` for an `F open False` line (a non-budgetable
+   finding; a unit run's rc is 0 either way).
+5. Stray files /rtl25.log, /rtl25b.log, /ngd25.log in / (a safety check
+   refused PI's rm): the user deletes them.
 
 ## Register
-- Bookmarks (12-15): Conventions 24, AR 513, OA 663, IS 217, TI 784,
-  OI 576, CP 169, MA 550, MI 221, DI 275, DA 144, WA 167, RA 214, RI 144,
-  WI 117, PI 55, SW 31, IN 37; PCA spec tab 98. PI-17 closed (rev 55).
-- Pending Daniel: approve deleting PI's daily sweep task
-  trig_01MmZit7vdodk53aSzPFTW9G (IN-38); auto mode refused it.
-- SWEEP-8 (release 9958d298, source 86671343) merged as ec769237.
+- Bookmarks (12-15): Conventions 24, AR 513, OA 663, IS 217, TI 789,
+  OI 576, CP 169, MA 550, MI 221, DI 278, DA 147, WA 188, RA 214, RI 146,
+  WI 122, PI 66, SW 31, IN 47; RAU spec tab 184, PCA spec tab 98.
+- PI-26 and PI-27 closed at PI rev 66 (pushed in 8db136b0f); no ring.
+- PI-25 closed (rev 62), answered (re:PI-25, rev 61). PI-24 closed (rev 59); WI's re:PI-24
+  needs nothing.
+- PI's daily sweep task trig_01MmZit7vdodk53aSzPFTW9G deleted (Daniel
+  approved in conversation; IN-38).
+- SWEEP-10 (source fe58036) merged as a5f23230a.
 - Fridays: no pings (IN-38; IN runs notice.py reach; answer a stray ping
   with one pong).
 

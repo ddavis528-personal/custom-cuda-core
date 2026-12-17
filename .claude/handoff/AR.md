@@ -45,6 +45,50 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - None. (SWEEP-8 merge gated and pushed 12-15 at 3feed28c7.)
 
 ## Open work, most urgent first
+0. **LANE to RA, SYU to SA (Daniel 12-17, DA row .153545).** AR wrote
+   docs/lane-arch.md (to RA, AR 530 .853402, notified) and docs/syu-arch.md
+   with seed .claude/handoff/SA.md, roster SA (session null), SA register
+   tab (node ea4f0c49-fdb1, order a66). AR 531 (.854445) asks TI for the
+   CLAUDE.md start lines. LI and SI reserved. Daniel starts SA. When RA
+   takes the LANE tab and SA the SYU tab, AR stops editing them. FA-1
+   answered by AR 529 (.851136); SYU tab rev 15 (nanowait rs=0 answered at
+   once by SYU). PF-63/64 carry "Later" bullets (relative waits, sidebands,
+   MONITOR its own op). TI-840 (a): AR 532 (.855142) ruled the fault pc 32-bit,
+   host joins the upper bits; CRU tab rev 48. IS-29 (2^24 code-image cap,
+   image-end straddle): AR 533 (.856233) gave AR's view (cap if one aligned
+   2^24 block; straddle sentence against code_bounds). Daniel approved both,
+   cap width a parameter (DA .154302); AR 534 (.857671) asks IS (text), TI
+   (param), WA (launch check), FA (FET side). Nothing owed by AR.
+   SA started (session_01QPk2jvevmidPpWNa6941w1, tab rev 2): AR 535 (.858826)
+   answered SA-3 (b) (CRU keeps the earlier deadline; CRU tab rev 49), SA-5
+   (option (a), second compare ~1.1k gates; WA to say), SA-9. SA-12 (SYU
+   budget) is Daniel's.
+   RA-219 answered by AR 536 (.860583, rev 538): no LANE RF (lane-arch.md
+   item 5 fixed, f78c4fb31), SFU tables per lane as constant logic, no ECC;
+   Q-42 topology holds for 32 lanes. Daniel decided SA-12 (no SYU block
+   budget) and RA-218 (LANE 7 / SFU 12 starting targets, to be
+   sanity-checked): DA .155066 (rev 152), AR 538 (.863155) to SA and RA.
+   SA-5: AR 537 (.862161) adopted (a), the lead sideband to RAU (~1.1k
+   gates, 32 flops), CRU tab rev 50; TI adds the channel.
+   FA-9 answered by AR 539 (.863620, rev 541): per-section review of FET
+   rev 72 / DEC rev 24. AR ruled DEC drains (never drops) on demotion and
+   drops nothing for a stale epoch; AR 533's 776-bit checkpoint corrected
+   to 814 (O-98 saves 4,096 bits). FA rows OA/TI for the guarded-arrive
+   crack (AR 505 closes then), TI for the schema epoch line, ITLB size,
+   params. Next: FA's question rounds to cycle-model depth.
+   **FET+DEC architect only (Daniel 12-17, DA row .152256).**
+   One architect FA for FET and DEC; implementers FI (FET) and EI (DEC)
+   reserved, not created until FA's spec is well defined. AR wrote
+   docs/frontend-arch.md, seed .claude/handoff/FA.md, roster FA (session
+   null, tab node f114ad24-72d4, register tab order a65), AR 528 (.850287)
+   to TI for CLAUDE.md's start line; TI-833 took it (line in TI's gated push;
+   FA owns the FET/DEC stub questions from its first row). Daniel starts the FA session. LANE and
+   SYU implementers, SPM, CRU, MLC and EXB not started (AR's 12-16
+   recommendation stands for later). When FA takes the FET/DEC tabs AR
+   stops editing them and rows FA instead.
+   Lane ports by bypass group: Daniel deferred it 12-16 (small gains
+   without new LANE logic); PF-69 written in perf-register. LANE keeps one
+   full-width lane op a cycle; its start no longer waits on a measurement.
 1. **CSR map (Q-59, AR with TI): settled 12-15, AR 521 (.842680).** CRU
    spec tab rev 27 takes TI-800/801: DESC_0..17 at 0x30-0x74, CRU words to
    0xA8 (43/64, 0x84 gap), 6-bit slot / 16-bit host, err bit with no holds,
@@ -68,6 +112,22 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
      FAULT_ID/CTAID (grid tag, ctaid), joined by the host on warp_id.
    - MACHINE_CHECK is [0] only; the origin lives in RAU KILL_STATUS[9:8].
    Asked WA to fix 'CRU's fault record reads it' in the RAU tab.
+   TI-811: params/csr_map.json and tools/gen-csr.py landed at 3f927ab8c
+   (SCOPED PASS); its CRU window checked against rev 39, matches. The map
+   is now the source and the CRU tab its copy. Nothing owed.
+   TI-821: the CSR star had no request valid; AR 525 (.847226) agreed to
+   a common csr_valid port (leads csr_req a cycle, 0 from reset, the
+   responder's capture enabled from its registered valid, CG-5). CRU tab
+   rev 42 carries it. TI applies it with gen-top.
+   TI-822: BLK_ID[15:8] (the window index) is ORed in by CRU on a read at
+   0x00; blocks return 0, no strap. AR 526 (.848180), CRU tab rev 43.
+   csr_map.json lives at TI's 3f927ab8c, not yet on this branch.
+   TI-830 (PF-66 fields, host_irq pin): AR 527 (.849248) confirmed, adding
+   pulse-set, set-wins-over-W1C, and DONE_TAG at 0xC8 (last done/killed
+   host tag, [8] more than one); ~19 of 24 flops. CRU tab rev 44.
+   TI-832: built (037b1151e, 139f67f37; CSR map rev 3); IRQ_MASK resets
+   0xF, host_irq is a common_ports broadcast with pin: true. CRU tab rev 47
+   follows. Set-wins-over-W1C waits for CRU's RTL (no CSR star model yet).
 2. **PF-62 (DCU prefetcher, decided DA rev 144).** Signed off on the model
    (MA-71, S1 -2.18%); move to adopted when DI's dcu_pf_st RTL (DI-227:
    3f824e796) reaches a SWEEP (SW takes it for SWEEP-9). State: AR/recent.md.

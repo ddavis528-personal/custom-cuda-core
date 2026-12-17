@@ -1048,7 +1048,18 @@ def map_and_time(work, jsonfile, blackbox=(), lib=LIB, reset=None, keep=False, w
     # ooe_go's wb reads 18.7 on map, 11.2 on map -r, flop to flop 21.6
     # against 21.1).
     t.ro_area, t.ro_r = t.ro, tr.ro
-    if take_map_r(t.rr, tr.rr):
+    rbetter = take_map_r(t.rr, tr.rr)
+    # NGD-1's flop to flop from the better of the two maps too (OI-385:
+    # ooe_rs's registered pick reads 29.0 on map, whose area recovery grows
+    # it toward the module's 22.6 before the fanout term, and map -r's whole
+    # netlist reads 24.02). Wherever map -r's is the lower, take_map_r holds
+    # (it is no worse than map's), so its netlist also stands for NGD-2 and
+    # NGD-7: one netlist meets all three. The no-fanout figure, report-only,
+    # follows the netlist taken.
+    t.rr_area = t.rr
+    if tr.rr < t.rr:
+        t.rr, t.p_rr = tr.rr, tr.p_rr
+    if rbetter:
         t.ro = {p: min(v, tr.ro.get(p, v)) for p, v in t.ro.items()}
         t.p_ro = {p: min(v, tr.p_ro.get(p, v)) for p, v in t.p_ro.items()}
         t.q_flop = {q: min(v, tr.q_flop.get(q, v)) for q, v in t.q_flop.items()}
@@ -1125,7 +1136,7 @@ def cr_channel(port, sig):
     return m.group(1) if m else None
 
 
-def cr_go_paths(name, top, files, params=None, defines=()):
+def cr_go_paths(name, top, files, params=None, defines=(), bbfiles=()):
     """The named exceptions' structure in `top` at its parameters, as
     ({(input port, output port): kind}, {output ports that return a
     credit}): an input wired, every bit and by wire alone, to a cr_go
@@ -1138,7 +1149,9 @@ def cr_go_paths(name, top, files, params=None, defines=()):
     hierarchy and proc, nothing flattened), so a path that leaves the
     instance's output through logic, or enters it other than at those pins,
     is not one: it stays NGD-5. Empty unless the unit's files hold one of
-    the three modules."""
+    the three modules. `bbfiles`: the unit's blackbox (its hard macros), read
+    as leaves as synth reads them (PI-29: pca_eng's SRAMs beside its cr_dst
+    and cr_go failed the read as unknown modules)."""
     texts = [open(os.path.join(ROOT, f)).read() for f in files]
     if not any(re.search(r"\bmodule\s+(%s|%s|%s)\b" % (CR_GO, CR_SRC, CR_DST), t)
                for t in texts):
@@ -1146,7 +1159,7 @@ def cr_go_paths(name, top, files, params=None, defines=()):
     # Structurally, level by level (cg.Structure), every module read whole
     # (keep: none is a leaf read for its ports), with opt_clean so a port
     # wired to a pin is the pin's own bits.
-    st = cg.Structure("crgo_" + name, top, files, (), params, defines,
+    st = cg.Structure("crgo_" + name, top, files, bbfiles, params, defines,
                       keep=cg.slang_modules(files), build=BUILD, extra=["opt_clean"])
     mods = st.mods
     memo = {}
@@ -1204,6 +1217,7 @@ class Unit:
         self.spec, self.src = spec, src
         self.name, self.module = spec["name"], spec["module"]
         self.t, self.h, self.cr, self.cr_ret = None, [], {}, set()
+        self.cells = None
 
     def measure(self, lib=LIB, budgets=None, modules=None):
         """Flattened, the module's ports; and, if it instantiates a design
@@ -1215,10 +1229,18 @@ class Unit:
         work, jf = synth("u_" + self.name, self.module, s["files"],
                          bbfiles, s.get("params"), s.get("defines", []))
         self.jf = jf
+        # The unit size cap (Daniel, 2026-12-16; cg.UNIT_CELLS_MAX), on the
+        # netlist check-cg's unit reads too, before the mapping, whose ABC
+        # took a unit over it to 10 GB: check-cg names the unit unmeasured,
+        # and this check stops at it.
+        self.cells = cg.net_cells(jf)
+        over = cg.size_fail(self.name, self.cells)
+        if over:
+            cg.clean_unit_build(work)
+            raise SystemExit("check-ngd: unit %s: %s" % (self.name, over))
         self.t = map_and_time(work, jf, bbs.keys(), lib, s.get("reset"))
         self.cr, self.cr_ret = cr_go_paths("u_" + self.name, self.module, s["files"],
-                                           s.get("params"),
-                              s.get("defines", []))
+                                           s.get("params"), s.get("defines", []), bbfiles)
         if budgets is not None and children(self.module, s["files"], modules or {}) - set(
                 budgets.inner):
             self.h = converge("u_" + self.name, self.module, s["files"], bbfiles, budgets, lib,
@@ -2387,14 +2409,13 @@ FLOW_BASELINE = {
     "miu_out": {"NGD-3 rd_cm13h": 25.95},
     "miu_pair": {"NGD-3 mqa_cm02h": 25.75},
     "ooe_decq": {"NGD-3 deq_t_cq01h": 25.65},
-    "ooe_freelist": {"NGD-1": 25.35, "NGD-3 free_sec_cq01h": 25.85},
+    "ooe_freelist": {"NGD-3 free_sec_cq01h": 25.85},
     "ooe_go": {"NGD-2 take_cq02h": 21.3, "NGD-2 wb_cq02h": 25.65, "NGD-3 pl_cq02h": 27.75, "NGD-3 ret_cq01h": 25.25, "NGD-3 run_cq01h": 25.25, "NGD-3 unmet_g_cq01h": 25.6},  # take, unmet_g: OA-660
     "ooe_rendep": {"NGD-3 psn_cq01h": 29.15},
     "ooe_rob_w": {"NGD-3 al_n_cq02h": 26.65, "NGD-7 br_cq02h": 22.15, "NGD-7 cmp_q_cq02h": 22.15, "NGD-7 rsv_cq02h": 22.85},
     "ooe_rs": {"NGD-3 grp_dep_cq01h": 25.85, "NGD-7 dep2_cq02h": 13.55},
     "ooe_sched": {"NGD-1": 27.15, "NGD-3 cidx_cq03h": 27.75, "NGD-3 res_cq03h": 30.65, "NGD-3 siss_cq03h": 27.85, "NGD-3 vel_cq03h": 28.75},
     "rau_admit": {"NGD-3 dead_ca01h": 27.65},
-    "rcu_r": {"NGD-1": 25.45},
 }
 
 def ooe_module(mod):
@@ -3249,6 +3270,8 @@ def main_check(only=None, seed=False):
     for u in cg.measured(units, lambda u: u.measure(budgets=budgets, modules=modules),
                          times=cg.last_times("check-ngd")):
         report(u, verbose=bool(only))
+    for l in cg.size_lines({u.name: u.cells for u in units if u.cells is not None}):
+        print("  " + l)
     if only:
         for _, msg in findings(units[0], budgets, parents):
             print("    " + msg)
@@ -3533,7 +3556,7 @@ def selftest():
     wrong = []
     for u in fx.values():
         t = u.t
-        rbetter = take_map_r(t.rr, t.rr_r)
+        rbetter = take_map_r(t.rr_area, t.rr_r)
         for q, v in t.q_flop.items():
             a, r = t.q_flop_area[q], t.q_flop_r.get(q, t.q_flop_area[q])
             if v != (min(a, r) if rbetter else a):
@@ -3544,13 +3567,22 @@ def selftest():
     wrong = []
     for u in fx.values():
         t = u.t
-        rbetter = take_map_r(t.rr, t.rr_r)
+        rbetter = take_map_r(t.rr_area, t.rr_r)
         for o, v in t.ro.items():
             a, r = t.ro_area[o], t.ro_r.get(o, t.ro_area[o])
             if v != (min(a, r) if rbetter else a):
                 wrong.append("%s %s: %.2f (area %.2f, -r %.2f%s)" % (
                     u.name, o, v, a, r, "" if rbetter else ", -r over both map's flop to flop and the stage"))
     expect(not wrong, "an output's NGD-2 ready time is not the rule's: %s" % "; ".join(wrong[:3]))
+    #     NGD-1 the same, the unit's flop to flop (OI-385): the lower map's,
+    #     and wherever that is map -r's, take_map_r takes map -r for NGD-2
+    #     and NGD-7 too, so one netlist meets all three.
+    wrong = [u.name for u in fx.values()
+             if u.t.rr != min(u.t.rr_area, u.t.rr_r)
+             or (u.t.rr_r < u.t.rr_area and not take_map_r(u.t.rr_area, u.t.rr_r))]
+    expect(not wrong, "a unit's NGD-1 flop to flop is not the lower map's: %s" % wrong[:3])
+    #     (Every fixture here reads map's flop to flop no higher than map -r's;
+    #     macro_selftest's flop array is the one that tests the choice.)
     # 2. Within every default: nothing. An input wired straight to an
     #    output, timed as a wire, is still NGD-5 (Daniel, 2026-10-18).
     ok = fx["ngd_fx_ok"]
@@ -3606,6 +3638,50 @@ def selftest():
     k5 = {k for k in keys(cr["ngd_fx_crgo_bypass"]) if k.startswith("NGD-5")}
     expect("NGD-5 a_credit>a_valid" in k5,
            "a credit reaching its valid around cr_go passed: %s" % k5)
+    # A cr_go beside hard macros (PI-29): the read is given the unit's
+    # blackbox, so it finds the credit path; without it the read fails.
+    mfx = Unit({"name": "fx_crgo_macro", "module": "ngd_fx_crgo_macro",
+                "files": crf + ["%s/ngd_fx_crgo_macro.sv" % FIX, MACRO_FX], "reset": "rst",
+                "blackbox": {os.path.basename(f)[:-3]: f
+                             for f in cg.macro_files() + [cg.ARRAY_CG_FILE]}}, "selftest")
+    try:
+        mfx.measure()
+        got = mfx.cr.get(("a_credit", "a_valid"))
+    except (SystemExit, Exception) as e:
+        got = "failed: %s" % str(e)[-300:]
+    expect(got == "credit",
+           "a cr_go beside hard macros: the credit path was not read (%s)" % got)
+    # The unit size cap (Daniel, 2026-12-16): a unit over it stops the
+    # check, named, before its mapping; one at it is mapped (the control).
+    real_map, mapped = globals()["map_and_time"], []
+
+    def counting_map(*a, **k):
+        mapped.append(1)
+        return real_map(*a, **k)
+    globals()["map_and_time"] = counting_map
+    saved_cap = cg.UNIT_CELLS_MAX
+    try:
+        size = fixture("fx_size", "ngd_fx_xor3")
+        size.measure()
+        n = size.cells
+        expect(isinstance(n, int) and n > 0 and mapped,
+               "the size cap's fixture was not measured (%r cells)" % n)
+        del mapped[:]
+        cg.UNIT_CELLS_MAX = n - 1
+        try:
+            fixture("fx_size", "ngd_fx_xor3").measure()
+            got = "measured"
+        except SystemExit as e:
+            got = str(e)
+        expect("over the unit size cap of %d" % (n - 1) in got and not mapped,
+               "a unit of %d cells under a cap of %d was not stopped before its mapping "
+               "(%s; mapped %d times)" % (n, n - 1, got[-200:], len(mapped)))
+        cg.UNIT_CELLS_MAX = n
+        fixture("fx_size", "ngd_fx_xor3").measure()
+        expect(mapped, "a unit at the size cap was not mapped")
+    finally:
+        cg.UNIT_CELLS_MAX = saved_cap
+        globals()["map_and_time"] = real_map
     sig5 = {"by": "selftest", "date": "2026-11-28", "why": "control"}
     b = Budgets(extra={("ngd_fx_crgo", "a_valid"): dict(sig5, required=0.5)})
     expect("NGD-5 a_credit>a_valid" in keys(cok, b),
@@ -4426,10 +4502,11 @@ def macro_selftest(expect):
     found, its depths counted. Its controls: the index through a multiply
     (an input pin is an endpoint), the read data through one (what follows
     rdata counts), the pins' own times (macro_pin_selftest), and the same
-    arrays inferred as
-    flops, which fail the stage (NGD-1: the read mux behind tens-of-thousands-load
-    index nets, the fanout term's). A macro has no unit: it is no design
-    module."""
+    arrays inferred as flops, which test NGD-1's choice of the lower map
+    (OI-385): map's area recovery puts their read mux over the stage, and
+    map -r's netlist meets it, so NGD-1 reads map -r's. In the design an
+    array is a macro, a black box to every synthesis; the flop array exists
+    only here. A macro has no unit: it is no design module."""
     none = Budgets()
     ok = macro_unit("fx_sram")
     ok.measure()
@@ -4461,14 +4538,20 @@ def macro_selftest(expect):
            "passed: %s" % findings(rdeep, none))
     # The flop array keeps the wide shape (512 bits x 128 words, the same
     # 64 Kibit): the shape limits are a macro's (MACRO-1), and its index
-    # fanout over 512 columns is what overruns the stage; 128 x 512 as
-    # flops lands at 24.7 NGD, too close to prove anything.
+    # fanout over 512 columns is what takes map's netlist over the stage.
     flops = macro_unit("fx_sram_flops", MACRO=0, W=512, D=128)
     flops.measure()
     k = {x for x, _ in findings(flops, none)}
-    expect(flops.t.nflops >= 512 * 128 + 64 * 128 and "NGD-1" in k,
-           "the macros' arrays inferred as %d flops passed the stage (%.1f NGD): %s"
-           % (flops.t.nflops, flops.t.rr, findings(flops, none)))
+    # Measured (OI-385): map 27.01, map -r 24.10; 128 Kibit reads 30.08 and
+    # 24.36, so under the lower map no practical flop array fails the stage,
+    # and this fixture no longer shows that one does.
+    expect(flops.t.nflops >= 512 * 128 + 64 * 128 and flops.t.rr_area > STAGE + EPS
+           and flops.t.rr_r < STAGE - EPS and abs(flops.t.rr - flops.t.rr_r) < EPS
+           and "NGD-1" not in k,
+           "the macros' arrays inferred as %d flops do not test NGD-1's choice of the "
+           "lower map (map %.2f, map -r %.2f, NGD-1 reads %.2f): %s"
+           % (flops.t.nflops, flops.t.rr_area, flops.t.rr_r, flops.t.rr,
+              findings(flops, none)))
     MACRO_NUMBERS.update(flops=flops.t, deep_idx=deep.t.ro.get(addr),
                          deep_rd=rdeep.t.ir.get(rd))
     # The block's array efficiency (Daniel, 2026-11-17): a block of two

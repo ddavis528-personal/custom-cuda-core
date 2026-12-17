@@ -140,6 +140,7 @@ struct Config {
   unsigned demote_fallback = 0;
   unsigned demote_mlc_miss = ccv::prov::kDemotionThresholdMlc;
   unsigned demote_barrier = ccv::prov::kDemotionThresholdBarrier;
+  unsigned demote_wait = ccv::prov::kDemotionThresholdWait;   ///< TI-802, OA 666
 
   // -- what the neighbours can do today (docs/ooe-model.md, "S1 modes") -------
   /// Bypass groups (docs/ooe-model.md, "Bypass groups"; OI-16, Daniel's
@@ -872,6 +873,10 @@ struct Config {
   /// OI-80's liveness rule's control (OA's rev 244): the split gives the
   /// warp first in rotation no part of the pool for its head's need first.
   bool inject_no_first_need = false;
+  /// OA 652's control (OI-371): a restore that drops a split holding an
+  /// allowance leaves the rotation where it was, so the rotation's slot
+  /// loses its turn.
+  bool inject_no_rr_stepback = false;
   /// OI-114's control (OA's rev 334): the split's floor term keeps the
   /// names the slot's own take in the split cycle wrote.
   bool inject_floor_pre_take = false;
@@ -930,6 +935,10 @@ struct Config {
   /// wait.
   bool inject_bar_no_hold = false;
   bool inject_beat_unheld = false;
+  /// TI-802's controls: a timed or monitored wait's report goes out with
+  /// wait_count / mwait_bound 0, and the wait bit survives the warp's next
+  /// uop, so the WAIT trigger fires on a warp that has moved on.
+  bool inject_wait_count_zero = false, inject_wait_bit_stuck = false;
   /// OA 451's control: rename takes (drops) a decode-queue uop the walk
   /// still holds, so the walk would pass an entry already gone.
   bool inject_walk_take_held = false;
@@ -1020,9 +1029,16 @@ enum : unsigned { kLatClsRcu = 0, kLatClsLane = 1, kLatClsL1 = 2, kLatClsComplet
 // kSerNop: a hint with no architectural effect (C_RECONV, reconv.hint), a
 // no-op complete at rename like exit and a dispatch fault (RA-16 (f), OA's
 // rev 393).
+// kSerTWait, kSerMWait: a timed wait (nanowait) and a monitored wait
+// (mwait), the two spare codes as OI-386 proposes them (TI-808; PF-63/64,
+// OA 665-666). Each executes on RCU, which returns its operand (the lowest
+// executing lane's rs) on its done's aux; OOE reports it at retire as
+// bar_kind 4 or 5, holds no rename behind it, and keeps the warp's waiting
+// bit. Nothing emits them until TI's ops.json rows do.
 enum : unsigned { kSerNone = 0, kSerChwidth = 1, kSerBarrier = 2, kSerExit = 3, kSerArrive = 4,
-                  kSerNop = 5 };
+                  kSerNop = 5, kSerTWait = 6, kSerMWait = 7 };
 inline bool isBarrierSer(unsigned s) { return s == kSerBarrier || s == kSerArrive; }
+inline bool isWaitSer(unsigned s) { return s == kSerTWait || s == kSerMWait; }
 
 /// What A-75 has yet to put on ccv_dec_ooe_uop. Until it does, the adapter
 /// derives these from the skeleton's opcode table -- the one place OOE still
@@ -1264,6 +1280,9 @@ struct Status {         ///< ccv_ooe_rau_status
   /// yet completed, saturating at CCV_P_RAU_MO_THRESH, set only on the
   /// report that carries the MLC trigger and 0 on every other (OA 585 (4)).
   unsigned memops_out = 0;
+  /// waiting (TI-802; OA 666): with stalled, the WAIT demotion trigger, from
+  /// a timed or monitored wait's retire until the warp's next uop arrives.
+  bool waiting = false;
 };
 struct Fault {          ///< ccv_ooe_cru_fault
   uint64_t tid = 0;      ///< the faulting instruction (trace identity; TI-26)
@@ -1286,12 +1305,14 @@ struct RatMap {         ///< ccv_ooe_rcu_map
 };
 struct Bar {            ///< ccv_ooe_syu_bar (TI-40): a report at retire
   unsigned warp = 0, cta_slot = 0, barrier_id = 0;
-  unsigned kind = 1;             ///< bar_kind: 0 arrive, 1 wait, 2 wait.phase, 3 exit
+  unsigned kind = 1;             ///< bar_kind: 0 arrive, 1 wait, 2 wait.phase, 3 exit, 4 nanowait, 5 mwait
+  /// phase_mask carries wait_count (kind 4) and mwait_bound (kind 5), its
+  /// overlays (TI-802): the wait's operand, the lowest executing lane's rs.
   uint32_t issue_mask = 0, guard_mask = ~0u, phase_mask = 0;
   bool held = false;             ///< a converged wait OOE holds rename behind
   uint64_t tid = 0;
 };
-enum : unsigned { kBarArrive = 0, kBarWait = 1, kBarWaitPhase = 2, kBarExit = 3 };
+enum : unsigned { kBarArrive = 0, kBarWait = 1, kBarWaitPhase = 2, kBarExit = 3, kBarTWait = 4, kBarMWait = 5 };
 
 /// Everything the core sends in one cycle. The adapter drains it.
 struct Outputs {
@@ -1819,7 +1840,7 @@ private:
     uint32_t taken_mask = 0;
     uint32_t ret_aux = 0;              ///< a ret's target offset, its done's aux (AR-24 (b))
     uint32_t bar_guard = ~0u;          ///< a guarded barrier's guard lanes, from its done (TI-40)
-    uint32_t bar_phase = 0;            ///< wait.phase's expected phases, from its done's aux
+    uint32_t bar_phase = 0;            ///< wait.phase's expected phases, or a wait's operand, from its done's aux
     /// Width codes at rename (AR-24 (d)): each source's, a CAS's two, the
     /// destination's, from the committed table. A register read before any
     /// write is the zero name, so the table, not the name, holds its width.
@@ -1932,6 +1953,11 @@ private:
     bool bar_pv = false;   ///< bar_pend: the pending report register is full
     Bar bar_pb{};          ///< bar_pend: its report
     uint64_t bar_idle_since = 0;
+    /// The wait bit (OA 666 (2), TI-802): from a timed or monitored wait's
+    /// retire (its report to SYU) until the warp's next uop arrives. Its
+    /// timer counts while the ROB is empty and fires once, past demote_wait.
+    bool wait_bit = false, wait_reported = false;
+    uint64_t wait_since = 0;
     unsigned home_ctr = 0;                    ///< OA-14's rotating home position
     unsigned chwidth_rob = 0;                 ///< the holding instruction
     bool fault_stop = false;                  ///< V-24
@@ -2345,6 +2371,12 @@ public:
   unsigned ckptGpr(unsigned s, unsigned c, unsigned a) const { return slot_[s].ckpt[c].gpr[a]; }
   unsigned ckptPred(unsigned s, unsigned c, unsigned a) const { return slot_[s].ckpt[c].pred[a]; }
   unsigned slots() const { return unsigned(slot_.size()); }
+  /// Rename's rotation, and slot si's OI-80 wait so far (unit cases).
+  unsigned rrRename() const { return rr_rename_; }
+  unsigned shareWait(unsigned si) const { return si < share_wait_.size() ? share_wait_[si] : 0; }
+  unsigned splitPool(unsigned r) const { return r < 4 ? split_pool_[r] : 0; }
+  /// The split registered for the next cycle (fits_stale 6), slot si's allowance of credit r.
+  unsigned shareReg(unsigned si, unsigned r) const { return si < share_reg_.size() && r < 4 ? share_reg_[si][r] : 0; }
   /// The producer map, for test/ooe/prodmap_tb.cpp: name n's RS entries
   /// (k 0 the main one, 1 a masked load's copy) or kNoEntry, and the
   /// GPR names there are (rows by positions).

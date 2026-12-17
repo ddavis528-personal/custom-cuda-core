@@ -53,7 +53,8 @@ module miu_cap #(
   always_ff @(posedge miu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- The valid, captured every cycle (CG-5) ----------------------------
   // Two copies, each (* keep *): one is the payload's enable inside, the
@@ -75,7 +76,8 @@ module miu_cap #(
   // ---- The payload, under the valid a cycle on ---------------------------
   // A guarded payload: read only through the memop that owns it, so it is
   // written whenever its group is clocked and holds nothing of its own.
-  wire pay_en_cm04h = v_q_cm04h;
+  logic pay_en_cm04h;
+  assign pay_en_cm04h = v_q_cm04h;
   logic [NL-1:0] am_q_cm05h;
   logic [WD-1:0] base_q_cm05h, idx_q_cm05h;
   always_ff @(posedge miu_core_clk) begin

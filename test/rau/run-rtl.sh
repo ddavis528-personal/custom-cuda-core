@@ -42,7 +42,7 @@
 #     controls kendlate (the kill's end a cycle late), kvopen (kv's cycle
 #     unmasked), norank (a release leaves the ranks), fbkill (the fallback
 #     counting through a kill), ageorder (the pick by context, not CTA
-#     age) and nobu (CSR 0x24 not read), each of which must fail; and a
+#     age) and nobu (CSR BRINGUP (0x34) not read), each of which must fail; and a
 #     mutant CCV_MUT_CWIC_POPCNT (cwic counting every live same-CTA
 #     context, exited ones too), which must fail; a mutant CCV_MUT_PCA_LATE
 #     (pca_mig 3 cycles after rcu_mig and fet_mig), which assertion
@@ -91,14 +91,24 @@ mutant() {   # unit, CCV_MUT_ name: the bench built with the mutation must fail,
     say "$u mutant $m" "NOT CAUGHT ($B/$u.$m.log)"; fail=1
   fi
 }
-mutant_assert() {   # unit, CCV_MUT_ name, assertion: the mutated bench must fail by that assertion
-  local u=$1 m=$2 n=$3
+mutant_assert() {   # unit, CCV_MUT_ name, assertion[, bench args]: the mutated bench must fail by that assertion
+  local u=$1 m=$2 n=$3; shift 3
   if test/rau/cg-build.sh "$u" "$B/$u.$m" "$m" >"$B/$u.$m.build.log" 2>&1 &&
-     ! "$B/$u.$m/tb" >"$B/$u.$m.log" 2>&1 && grep -q "CCV $n failed" "$B/$u.$m.log"; then
+     ! "$B/$u.$m/tb" "$@" >"$B/$u.$m.log" 2>&1 && grep -q "CCV $n failed" "$B/$u.$m.log"; then
     say "$u mutant $m" "caught by $n"
   else
     say "$u mutant $m" "NOT CAUGHT by $n ($B/$u.$m.log)"; fail=1
   fi
+}
+mutant_seeds() {   # unit, CCV_MUT_ name, assertion, seeds...: built once, each seed must fail by that assertion
+  local u=$1 m=$2 n=$3 sd miss=; shift 3
+  if test/rau/cg-build.sh "$u" "$B/$u.$m" "$m" >"$B/$u.$m.build.log" 2>&1; then
+    for sd in "$@"; do
+      if "$B/$u.$m/tb" --seed "$sd" >"$B/$u.$m.s$sd.log" 2>&1 || ! grep -q "CCV $n failed" "$B/$u.$m.s$sd.log"; then miss="$miss $sd"; fi
+    done
+  else miss=build; fi
+  if [ -z "$miss" ]; then say "$u mutant $m (seeds $*)" "caught by $n"
+  else say "$u mutant $m (seeds $*)" "NOT CAUGHT by $n:$miss ($B/$u.$m.*.log)"; fail=1; fi
 }
 mutant_first() {   # unit, CCV_MUT_ name, bench check: the mutated bench's first failure is that check's mismatch
   local u=$1 m=$2 n=$3
@@ -117,6 +127,8 @@ control rau_kill fidover
 control rau_kill merge
 control rau_kill keepph
 mutant_assert rau_kill CCV_MUT_KEND_EARLY kend_min_gap
+mutant rau_kill CCV_MUT_CSR_OLD_LIMIT   # TI-811: a write to the old map's KILL_LIMIT (0x00, BLK_ID now) must not land
+mutant rau_kill CCV_MUT_CSR_NO_ERR      # WA re:WI-128: err tied 0; RO, reserved and past-the-end accesses must flag it
 bench rau_intake test/rau/cg-build.sh rau_intake "$B/rau_intake" -- "$B/rau_intake/tb"
 control rau_intake prio
 control rau_intake conv
@@ -132,6 +144,7 @@ mutant rau_admit CCV_MUT_COPY1
 bench rau_ctx test/rau/cg-build.sh rau_ctx "$B/rau_ctx" -- "$B/rau_ctx/tb"
 for c in kendlate kvopen norank fbkill ageorder nobu; do control rau_ctx $c; done
 mutant rau_ctx CCV_MUT_CWIC_INDEX
+mutant rau_ctx CCV_MUT_WAKE_NOLEAD   # re:PI-24: a restore-allocate before the trio's wake is CCV_WAKE_LAT - 1 old
 mutant_assert rau_ctx CCV_MUT_PCA_LATE pca_mig_order   # re:PI-14 (2): pca_mig 3 cycles after rcu_mig
 mutant_assert rau_ctx CCV_MUT_NO_RESERVE rsv_rows      # re:WI-65 (4): a demotion reserves its place
 mutant_assert rau_ctx CCV_MUT_FB_EXIT_FOREVER fb_live   # re:WI-65 (14) (2): a fallback never waits on its victim for good
@@ -150,6 +163,16 @@ mutant_assert rau_ctx CCV_MUT_TB_KMASK_DRIFT in_kmask_held
 mutant_first rau_ctx CCV_MUT_JOIN_YOUNGEST "fallback head"   # re:WI-65 (16): the newest senior heads; the bench's join order fails it
 mutant_first rau_ctx CCV_MUT_FB_VIEW77 "fallback head"   # re:WI-65 (19): 77b, the head's order less those in flight; step 77's order lags it
 mutant_first rau_ctx CCV_MUT_BIND_IN_KILL "rcu_mig valid"   # re:WI-65 (19): no bind when the lowest binder is in the kill (step 76)
+# PF-63/64 (WA re:TI-808; RAU tab rev 182): the WAIT trigger, the wakes and rau_dcu_clr
+mutant_first rau_ctx CCV_MUT_WAIT_NO_COMP "ooe_demote valid"   # control wait-no-competitor-demotes
+mutant_first rau_ctx CCV_MUT_P_ON_WAIT_OFF "ooe_demote valid"  # control P-on-wait-off
+mutant rau_ctx CCV_MUT_WAKE_OR_DROP                             # control wake-or-drop: CRU's wake not ORed
+mutant rau_ctx CCV_MUT_WOKEN_LOST                               # a wake with its WAIT trigger lost at the demote
+mutant_first rau_ctx CCV_MUT_DCU_CLR_LATE "rau_dcu_clr"         # control dcu-clr-late
+mutant_first rau_ctx CCV_MUT_DCU_CLR_SKIP_KILL "rau_dcu_clr"    # control dcu-clr-skip-kill
 bench rau_ctx_conc0 test/rau/cg-build.sh rau_ctx_conc0 "$B/rau_ctx_conc0" -- "$B/rau_ctx_conc0/tb"
-mutant_assert rau_ctx_conc0 CCV_MUT_CAP_NO_DEMOTE mig_cap   # re:WI-65 (4): the demote counts first
+# re:WI-65 (4): the demote counts first. Since the wake lead (re:PI-24) the mutant's
+# double send trips cr_bound first on some seeds (3, 4, 5, 6, 8 since PF-63/64's stimulus) and mig_cap on others (1, 2, 7).
+mutant_assert rau_ctx_conc0 CCV_MUT_CAP_NO_DEMOTE mig_cap --seed 2
+mutant_seeds rau_ctx_conc0 CCV_MUT_CAP_NO_DEMOTE cr_bound 3 4 5 6 8   # WA re:WI-121: the other seeds (3, 6 for 1, 7 at PF-63/64's stimulus, where 1 and 7 fail by mig_cap first)
 exit $fail

@@ -6,7 +6,7 @@
 // decideMig(), sendFree(), freeContext(), sendActivate(), sendAdmission(),
 // takeDrained(), takeStatus(), takeMigDone(), takeReady(), the kill's start
 // and end, flushJoins(), fallbackCount()), at the RTL's documented timing
-// (sim/rau/rtl-wip/rau_ctx.sv (rtl/rau/ once it meets the gate)'s header; sim/rau/notes/ctx-design.md) and the model
+// (sim/rau/rtl-wip/rau_ctx.sv's header; sim/rau/notes/ctx-design.md) and the model
 // alignments WA ruled: the admission's contexts, its slot's row and
 // unexited written at the end of the cycle after adm_v (X2, re:WI-62); the
 // kill's end applied at the end of kend's cycle, which counts as a kill
@@ -36,13 +36,14 @@
 //   norank    a tier-1 release leaves the ranks above it
 //   fbkill    the fallback count runs during a kill
 //   ageorder  the free-slot pick takes the lowest context, not the oldest CTA
-//   nobu      CSR 0x24 (demote off, restore off) not read (WA re:WI-61 Q4)
+//   nobu      CSR BRINGUP (0x34) (demote off, restore off) not read (WA re:WI-61 Q4)
 // Exit 0 only with no mismatch and every coverage point hit (outside --cg).
 //===----------------------------------------------------------------------===//
 #include "Vrau_ctx.h"
 #include "Vrau_ctx___024root.h"
 #include "verilated.h"
 #include "verilated_vcd_c.h"
+#include "ccv_params.h"
 
 #include <algorithm>
 #include <array>
@@ -117,6 +118,9 @@ struct In {
   unsigned mdw = 0;
   bool sy = false, mr = false;
   unsigned syw = 0, mrw = 0;
+  // PF-63/64: status's waiting; CRU's timed and DCU's monitored wake (lead, then the take)
+  bool wt = false, twv = false, mwv = false, tw = false, mw = false;
+  unsigned tww = 0, mww = 0;
   std::array<bool, kNCr> cr{};
   // rau_admit (the payload held from one adm_v to the next)
   bool av = false;
@@ -128,7 +132,7 @@ struct In {
   unsigned dt = 0, pt = 0, asid = 0;
   // rau_kill
   bool kv = false, kwait = false, kend = false, dead = false, kpf = false, cclr = false;
-  unsigned bu = 0;   // rau_kill's CSR 0x24: bit 0 demote off, bit 1 restore off
+  unsigned bu = 0;   // rau_kill's CSR BRINGUP (0x34): bit 0 demote off, bit 1 restore off
   unsigned kkind = 0, kph = 0, krk = 0, cclri = 0;
   uint32_t kmask = 0;
 };
@@ -147,6 +151,8 @@ struct Sends {
   uint32_t fl_m = 0;
   unsigned mg_w = 0, mg_t = 0, mg_p = 0;
   bool mg_d = false;
+  uint32_t clr = 0;   // rau_dcu_clr (PF-63/64)
+  bool dm_wait = false, dm_woken = false;   // the bench's: a WAIT trigger's demote (CRU or DCU readies it, not SYU), and woken with it
 };
 
 struct Ctx {
@@ -173,6 +179,7 @@ struct Model {
   uint32_t pf = (kPlaces >= 32 ? ~0u : ((1u << kPlaces) - 1));
   unsigned prs = 0, mig = 0, unx = 0;
   bool tgv = false, tgl = false;
+  bool tgwt = false, tgwk = false;   // the trigger's waiting, and a wake that landed with it (PF-63/64)
   unsigned tgw = 0, tgr = 0, tgm = 0;
   unsigned fbc = 0;
   bool fbf = false, fbr = false;
@@ -180,6 +187,8 @@ struct Model {
   int fbw = -1;
   unsigned fbrw = 0, fbrt = 0;
   bool fnv = false, d1v = false, apq = false;
+  bool wk = false, wsent = false;   // the trio's wake level last cycle, and a dir-1 send since it rose (re:PI-24)
+  unsigned wage = 0;                // its age then
   bool admc = false, mcq = false;   // X2: adm_v captured; miu_cta went with it
   unsigned fnw = 0, fnt = 0, d1w = 0, d1t = 0, d1p = 0;
   std::array<unsigned, 6> dcq{};
@@ -348,7 +357,7 @@ struct Model {
 
     // ---- 2. demotion
     const bool fbf0 = fbf;   // the RTL's fbf_q: this cycle's fallback sets fbf after
-    bool dmd = false;
+    bool dmd = false, dmw = false;   // dmw: a woken WAIT trigger's demote (ready_syu set)
     unsigned v = 0;
     const bool wanted = !V.ord.empty();
     auto cap = [&](unsigned m) { return kConc ? m >= kMigMax : m > 0; };
@@ -363,8 +372,11 @@ struct Model {
         if (!occ && !mo) { ++dc[0]; hit("decline_occmo3"); return false; }
         hit(occ ? "occmo3_occ" : "occmo3_count");
       }
+      // PF-63/64: the WAIT trigger demotes only while a warp waits in the ready order
+      if (kind == 4 && !wanted) { hit("wait_no_competitor"); return false; }
       if (st && V.c[w].rst && !V.c[w].prv && in.pt > 0 && tgr < in.pt) {
         if (kind == 0) { ++dc[1]; hit("decline_P"); return false; }
+        if (kind == 4) { ++dc[1]; hit("wait_p_declined"); return false; }
         hit("barrier_exempt_P");
       }
       if ((kSwap || V.c[w].prv) && !wanted && kind != 2) return false;
@@ -376,7 +388,11 @@ struct Model {
       const unsigned w = tgw;
       if (killing || dead) { ++dc[5]; hit("decline_kill"); }
       else if (V.c[w].st == A && !ifl(w) && !c[w].fp) {   // decided last cycle, or exited now: not ACTIVE
-        if (tryDemote(w, tgl || kDemote == 1 ? 0 : 1, true)) { dmd = true; v = w; hit("demote_trigger"); }
+        const unsigned kind = tgl || kDemote == 1 ? 0 : tgwt ? 4 : 1;
+        if (tryDemote(w, kind, true)) {
+          dmd = true; v = w; hit("demote_trigger");
+          if (kind == 4) { hit("wait_demoted"); dmw = tgwk; if (dmw) hit("wait_demoted_woken"); o.dm_wait = true; o.dm_woken = dmw; }
+        }
       } else hit("trigger_stale");
     }
 #ifdef CCV_MUT_FB_EXIT_FOREVER
@@ -486,8 +502,19 @@ struct Model {
     // possible one (a trigger or the fallback armed), as the RTL's infl
     const bool dpot = tgv || (kFallback && kDemote != 2 && fbw >= 0 && !fbf0);
     const unsigned minfl = mgn + (dpot ? 1 : 0);
-    const bool rok = kRestore && !(bu & 2u) && !dir0 && !cap(minfl) &&
+    // re:PI-24 (WA rev 174): the trio's wake, one level from the view: a
+    // PARKED context with both readies, or the direction-1 send's cycle; a
+    // restore-allocate waits until it is CCV_WAKE_LAT - 1 cycles old.
+    bool wpnd = d1v;
+    if (kRestore && !(bu & 2u))
+      for (unsigned w = 0; w < kNW; ++w) wpnd = wpnd || (V.c[w].st == PD && V.c[w].rm && V.c[w].rs);
+    const unsigned wage_n = wpnd && wk ? std::min(wage + 1, 3u) : 0u;
+    const bool wlead = wpnd && wage_n >= ccv::kWakeLat - 1;
+    if (wk && !wpnd && !wsent) hit("wake_lapsed");
+    const bool rok0 = kRestore && !(bu & 2u) && !dir0 && !cap(minfl) &&
                      (d1v ? cr2(kCrRm) && cr2(kCrFm) && cr2(kCrPm) : cr1(kCrRm) && cr1(kCrFm) && cr1(kCrPm));
+    const bool rok = rok0 && wlead;
+    if (rok0 && !wlead && cand.p >= 0) hit("wake_lead_wait");
     const bool lcr = fnv ? cr2(kCrFl) : cr1(kCrFl);
     // each kind's state now: V, less the last cycle's events
     auto sq = [&](unsigned w) { return V.c[w].st == Q && V.s[V.c[w].cta].cs && !ifl(w); };
@@ -617,13 +644,14 @@ struct Model {
     bool rf_n = false;
     if (dmd) {
       Ctx &x = c[v];
-      x.st = D; x.rm = x.rs = false; x.prv = false;
+      x.st = D; x.rm = false; x.rs = dmw; x.prv = false;
       ++prs; ++mig;
       ev[1] = true;
     }
     if (freew >= 0) {
       const unsigned w = unsigned(freew);
       Ctx &x = c[w];
+      if (x.st != PK) o.clr |= 1u << w;   // goes FREE
       x.fp = false;
       rf_n = true;
       if (x.st == PK) {
@@ -739,6 +767,25 @@ struct Model {
       if (r == 1) x.prv = false;
       if (x.st == PD && x.rs && x.rm) join(w);
     }
+    // PF-63/64: CRU's and DCU's wakes, SYU's ready under its rules; one that
+    // lands with its warp's WAIT trigger latches into the trigger
+    bool tgwk_n = false;
+    for (unsigned r = 0; r < 2; ++r) {
+      if (!(r == 0 ? in.tw : in.mw) || dead) continue;
+      const unsigned w = r == 0 ? in.tww : in.mww;
+      Ctx &x = c[w];
+      if (!inkill(w) && !(dmd && v == w) && x.st == A && !x.fp && tgv_n && in.stw == w && in.wt) {
+        tgwk_n = true;
+        hit("wake_with_trigger");
+        continue;
+      }
+      const bool ok = x.st == D || x.st == DX || x.st == PK || x.st == PD;
+      if ((dmd && v == w) || inkill(w) || !ok) { hit("wake_dropped"); continue; }
+      if (x.rs) continue;
+      x.rs = true;
+      if (x.st == PD && x.rm) join(w);
+      hit("wake_ready");
+    }
 
     // ---- the kill's start: the pends drop (a cycle after kv)
     if (kvq)
@@ -766,6 +813,7 @@ struct Model {
           default: break;
         }
         x.ow = false;
+        o.clr |= 1u << w;
         release(w);
         leave(w); unjoin(w);
         --unx;
@@ -775,6 +823,7 @@ struct Model {
         x.xa = c[w].xa;
         rf_n = true;
       }
+      if (mce) o.clr = ~0u;   // all ones at a machine check's end
       if (!mce)
         for (unsigned i = 0; i < kNS; ++i) {
           bool any = false;
@@ -825,8 +874,12 @@ struct Model {
 
     // ---- registers
     tgv = tgv_n;
-    if (tgv_n) tgw = in.stw, tgl = in.mlc, tgr = in.ret, tgm = in.mo;
+    if (tgv_n) tgw = in.stw, tgl = in.mlc, tgr = in.ret, tgm = in.mo, tgwt = in.wt, tgwk = tgwk_n;
+    if (o.clr) { hit("dcu_clr_sent"); hits["dcu_clr_contexts"] += pop(o.clr); }
     fnv = fnv_n; d1v = d1v_n;
+    if (wpnd && !wk) wsent = false;
+    if (d1v_n) wsent = true;
+    wk = wpnd; wage = wage_n;
     if (d0w >= 0) ifm_n |= 1u << unsigned(d0w);
     lifm = ifm_n;
     ldmd = dmd;
@@ -911,7 +964,8 @@ struct Bench {
   void drive(const In &in) {
     auto &d = *dut;
     d.stv_ca00h = in.stv; d.stw_ca01h = in.stw; d.ft_ca01h = in.ft; d.stl_ca01h = in.stl; d.mlc_ca01h = in.mlc;
-    d.ret_ca01h = in.ret; d.ex_ca01h = in.ex; d.mo_ca01h = in.mo;
+    d.ret_ca01h = in.ret; d.ex_ca01h = in.ex; d.mo_ca01h = in.mo; d.wt_ca01h = in.wt;
+    d.twv_ca00h = in.twv; d.tww_ca01h = in.tww; d.mwv_ca00h = in.mwv; d.mww_ca01h = in.mww;
     d.drv_ca00h = in.drv; d.drw_ca01h = in.drw; d.dref_ca01h = in.dref;
     d.mdv_ca00h = in.mdv; d.mdw_ca01h = in.mdw; d.mdd_ca01h = in.mdd; d.ue_ca01h = in.ue;
     d.syv_ca00h = in.syv; d.syw_ca01h = in.syw; d.mrv_ca00h = in.mrv; d.mrw_ca01h = in.mrw;
@@ -948,7 +1002,12 @@ struct Bench {
     auto &d = *dut;
     // the fallback's head (re:WI-65 (16)): the RTL's against the join order
     if (kFallback && kDemote != 2)
-      chk("fallback head", d.rootp->rau_ctx__DOT__fbwv_q_ca02h ? uint64_t(d.rootp->rau_ctx__DOT__fbw_q_ca02h) : ~uint64_t(0),
+      // the waiter is held one-hot (step 102): its bit's index, or a value no
+      // index has when more or fewer than one bit is set
+      chk("fallback head", d.rootp->rau_ctx__DOT__fbwv_q_ca02h ?
+            (__builtin_popcount(uint32_t(d.rootp->rau_ctx__DOT__fbwh_q_ca02h)) == 1 ?
+               uint64_t(__builtin_ctz(uint32_t(d.rootp->rau_ctx__DOT__fbwh_q_ca02h))) : uint64_t(0xdead))
+            : ~uint64_t(0),
           M.fbw >= 0 ? uint64_t(M.fbw) : ~uint64_t(0));
     // the channels: valid in t + 1, payload in t + 2
     chk("ooe_alloc valid", d.aov_ca02h, v1.ao);
@@ -959,6 +1018,7 @@ struct Bench {
     chk("rcu_mig valid", d.rmv_ca02h, v1.mg);
     chk("fet_mig valid", d.fmv_ca02h, v1.mg);
     chk("pca_mig valid", d.pmv_ca02h, v1.mg);
+    chk("rau_dcu_clr", d.dclr_ca02h, v1.clr);
     const Sends &p = p2;
     if (p.ao) {
       chk("ooe_alloc op", d.aop_ca03h, p.ao_op);
@@ -1054,21 +1114,21 @@ struct Bench {
       const auto &V = m.pvv ? m.pv : m.pv;
       std::fprintf(stderr, "c%llu dm: tb tgv=%d tgw=%u tgl=%d mig=%u Vpf=%x Vprs=%u Vunx=%u tgm=%u | rtl tgv=%u tgl=%u ta=%u capx=%u pfc=%u prs=%u unx=%u tgm=%u tc1=%u tnw=%u bu=%u\n",
         (unsigned long long)cyc, m.tgv, m.tgw, m.tgl, m.mig, V.pf, V.prs, V.unx, m.tgm,
-        unsigned(r->rau_ctx__DOT__tgv_q_ca02h), unsigned(r->rau_ctx__DOT__tgl_q_ca02h), unsigned(r->rau_ctx__DOT__isa_D_ca02h),
+        unsigned(r->rau_ctx__DOT__tgv_q_ca02h), unsigned(r->rau_ctx__DOT__tgl_q_ca02h), unsigned(r->rau_ctx__DOT__isa_dv_ca02h),
         unsigned(r->rau_ctx__DOT__capn_ca02h), unsigned(r->rau_ctx__DOT__pfc_q_ca02h), unsigned(r->rau_ctx__DOT__prs_q_ca02h),
         unsigned(r->rau_ctx__DOT__unx_q_ca02h), unsigned(r->rau_ctx__DOT__tgm_q_ca02h), unsigned(r->rau_ctx__DOT__tgw_q_ca02h),
         unsigned(r->rau_ctx__DOT__tgr_q_ca02h), unsigned(r->rau_ctx__DOT__bu_q_ca02h));
       std::fprintf(stderr, "c%llu dm2: tb Vrst=%d Vprv=%d tgr=%u pt=%u | rtl crst=%x cprv=%x\n", (unsigned long long)cyc,
-        V.c[m.tgw].rst, V.c[m.tgw].prv, m.tgr, in.pt, unsigned(r->rau_ctx__DOT__crst_v_D_ca02h), unsigned(r->rau_ctx__DOT__cprv_v_D_ca02h));
+        V.c[m.tgw].rst, V.c[m.tgw].prv, m.tgr, in.pt, unsigned(r->rau_ctx__DOT__crst_v_dv_ca02h), unsigned(r->rau_ctx__DOT__cprv_v_dv_ca02h));
       std::fprintf(stderr, "c%llu dm3: tb lifm=%x fbw=%d fbf=%d fbc=%u dt=%u | rtl fbvc=%x t1k=%x hdm=%x hpk=%x hfr=%x hac=%x fbf=%u fbwv=%u fbge=%u\n", (unsigned long long)cyc,
         m.lifm, m.fbw, m.fbf, m.fbc, in.dt, unsigned(r->rau_ctx__DOT__fbvc_ca02h), unsigned(r->rau_ctx__DOT__t1k_q_ca02h),
         unsigned(r->rau_ctx__DOT__hdm_q_ca02h), unsigned(r->rau_ctx__DOT__hpk_q_ca02h), unsigned(r->rau_ctx__DOT__hfr_q_ca02h),
-        unsigned(r->rau_ctx__DOT__hac_q_ca02h), unsigned(r->rau_ctx__DOT__fbf_q_ca02h), unsigned(r->rau_ctx__DOT__fbwv_q_ca02h), unsigned(r->rau_ctx__DOT__fg0_q_ca02h)); std::fprintf(stderr, "c%llu dm4: fbc_q=%u fbw_q=%u\n", (unsigned long long)cyc, unsigned(r->rau_ctx__DOT__fbc_q_ca02h), unsigned(r->rau_ctx__DOT__fbw_q_ca02h)); { std::string os; for (unsigned w : m.ord) os += std::to_string(w) + "/" + std::to_string(int(m.c[w].st)) + " ";
+        unsigned(r->rau_ctx__DOT__hac_q_ca02h), unsigned(r->rau_ctx__DOT__fbf_q_ca02h), unsigned(r->rau_ctx__DOT__fbwv_q_ca02h), unsigned(r->rau_ctx__DOT__fg0_q_ca02h)); std::fprintf(stderr, "c%llu dm4: fbc_q=%u fbwh_q=%08x\n", (unsigned long long)cyc, unsigned(r->rau_ctx__DOT__fbc_q_ca02h), unsigned(r->rau_ctx__DOT__fbwh_q_ca02h)); { std::string os; for (unsigned w : m.ord) os += std::to_string(w) + "/" + std::to_string(int(m.c[w].st)) + " ";
       std::fprintf(stderr, "c%llu dm5: ord=%s | rtl rdy=%x\n", (unsigned long long)cyc, os.c_str(), unsigned(r->rau_ctx__DOT__rdy_q_ca02h)); }
     }
     if (std::getenv("CTX_TB_FBL") && !rst && dut->rootp->rau_ctx__DOT__fbl_q_ca02h > unsigned(std::atoi(std::getenv("CTX_TB_FBL")))) { auto *r = dut->rootp;
       std::fprintf(stderr, "c%llu fbl=%u fbw=%u fbvc=%x t1k=%x lifm=%x fbf=%u mfbw=%d mfbc=%u\n", (unsigned long long)cyc, unsigned(r->rau_ctx__DOT__fbl_q_ca02h),
-        unsigned(r->rau_ctx__DOT__fbw_q_ca02h), unsigned(r->rau_ctx__DOT__fbvc_ca02h), unsigned(r->rau_ctx__DOT__t1k_q_ca02h), m.lifm,
+        unsigned(r->rau_ctx__DOT__fbwh_q_ca02h), unsigned(r->rau_ctx__DOT__fbvc_ca02h), unsigned(r->rau_ctx__DOT__t1k_q_ca02h), m.lifm,
         unsigned(r->rau_ctx__DOT__fbf_q_ca02h), m.fbw, m.fbc); }
     if (!rst) st = m.step(in);
     static const char *tr = std::getenv("CTX_TB_TRACE");
@@ -1090,8 +1150,8 @@ struct Bench {
     if (std::getenv("CTX_TB_PICK"))
       std::fprintf(stderr, "c%llu rtl: hpk_q=%x c1q=%x c1s=%x\n", (unsigned long long)cyc, unsigned(dut->rootp->rau_ctx__DOT__hpk_q_ca02h),
                    unsigned(dut->rootp->rau_ctx__DOT__c1q_q_ca02h), unsigned(dut->rootp->rau_ctx__DOT__c1s_q_ca02h)); if (std::getenv("CTX_TB_PICK")) std::fprintf(stderr, "c%llu rtl2: c1p=%x pbq=%u dir0D=%u migxD=%u mig=%u mgc0D=%u mgc1D=%u\n", (unsigned long long)cyc,
-      unsigned(dut->rootp->rau_ctx__DOT__c1p_q_ca02h), unsigned(dut->rootp->rau_ctx__DOT__c1pbq_q_ca02h), unsigned(dut->rootp->rau_ctx__DOT__dir0_D_ca02h),
-      unsigned(dut->rootp->rau_ctx__DOT__migx_D_ca02h), unsigned(dut->rootp->rau_ctx__DOT__mig_q_ca02h), unsigned(dut->rootp->rau_ctx__DOT__mgc0_D_ca02h), unsigned(dut->rootp->rau_ctx__DOT__mgc1_D_ca02h)); if (std::getenv("CTX_TB_PICK")) std::fprintf(stderr, "c%llu rtl3: edmv=%u tgv=%u fbwv=%u fbf=%u\n", (unsigned long long)cyc,
+      unsigned(dut->rootp->rau_ctx__DOT__c1p_q_ca02h), unsigned(dut->rootp->rau_ctx__DOT__c1pbq_q_ca02h), unsigned(dut->rootp->rau_ctx__DOT__dir0_dv_ca02h),
+      unsigned(dut->rootp->rau_ctx__DOT__migx_dv_ca02h), unsigned(dut->rootp->rau_ctx__DOT__mig_q_ca02h), unsigned(dut->rootp->rau_ctx__DOT__mgc0_dv_ca02h), unsigned(dut->rootp->rau_ctx__DOT__mgc1_dv_ca02h)); if (std::getenv("CTX_TB_PICK")) std::fprintf(stderr, "c%llu rtl3: edmv=%u tgv=%u fbwv=%u fbf=%u\n", (unsigned long long)cyc,
       unsigned(dut->rootp->rau_ctx__DOT__edmv_q_ca02h), unsigned(dut->rootp->rau_ctx__DOT__tgv_q_ca02h), unsigned(dut->rootp->rau_ctx__DOT__fbwv_q_ca02h), unsigned(dut->rootp->rau_ctx__DOT__fbf_q_ca02h)); if (std::getenv("CTX_TB_PICK")) std::fprintf(stderr, "c%llu rtl4: rm%u fm%u pm%u d1v=%u\n", (unsigned long long)cyc, unsigned(dut->rootp->rau_ctx__DOT__rmcr_q_ca02h), unsigned(dut->rootp->rau_ctx__DOT__fmcr_q_ca02h), unsigned(dut->rootp->rau_ctx__DOT__pmcr_q_ca02h), unsigned(dut->rootp->rau_ctx__DOT__d1v_q_ca02h));
     const unsigned fsel_now = dut->fsel_ca02h;
     dut->rau_core_clk = 1;
@@ -1108,9 +1168,28 @@ struct Bench {
 // The world: the bench's neighbours, scheduled at absolute cycles.
 struct World {
   std::mt19937_64 rng;
-  explicit World(uint64_t seed) : rng(seed) {}
+  std::mt19937_64 rng2;   // PF-63/64's stimulus (waiting, the wakes): a stream of its own
+  explicit World(uint64_t seed) : rng(seed), rng2(seed ^ 0x9e3779b97f4a7c15ull) {}
   unsigned pick(unsigned n) { return n ? unsigned(rng() % n) : 0; }
   bool p(unsigned pct) { return pick(100) < pct; }
+  unsigned pick2(unsigned n) { return n ? unsigned(rng2() % n) : 0; }
+  bool p2(unsigned pct) { return pick2(100) < pct; }
+  std::map<uint64_t, bool> wbusy[2];   // CRU's twake, DCU's mwake: one take a cycle each
+  // a wake take at c + 1 (its lead now)
+  void wake(In &in, uint64_t c, unsigned w) {
+    const unsigned k = p2(50) ? 0 : 1;
+    if (wbusy[k].count(c + 1)) return;
+    wbusy[k][c + 1] = true;
+    (k == 0 ? in.twv : in.mwv) = true;
+    sched(c + 1, [k, w](In &i) { if (k == 0) i.tw = true, i.tww = w; else i.mw = true, i.mww = w; });
+  }
+  // a wake take at d or the next free cycle on its channel, its lead the cycle before (d > c + 1)
+  void wakeAt(uint64_t d, unsigned w) {
+    const unsigned k = p2(50) ? 0 : 1;
+    d = slot_at(wbusy[k], d);
+    sched(d - 1, [k](In &i) { (k == 0 ? i.twv : i.mwv) = true; });
+    sched(d, [k, w](In &i) { if (k == 0) i.tw = true, i.tww = w; else i.mw = true, i.mww = w; });
+  }
   std::map<uint64_t, std::vector<std::function<void(In &)>>> at;
   void sched(uint64_t c, std::function<void(In &)> f) { at[c].push_back(std::move(f)); }
   // one take per channel a cycle: the next free cycle at or after c
@@ -1130,12 +1209,13 @@ struct World {
   unsigned load = 50, kills = 3;
   uint32_t kmask = 0;
   bool slow = false;     // OOE drains slowly: the migrations reach their cap
-  bool bu_seg = false;   // CSR 0x24 moves now and then (WA re:WI-61 Q4)
+  bool bu_seg = false;   // CSR BRINGUP (0x34) moves now and then (WA re:WI-61 Q4)
   uint32_t exited = 0;   // OOE sends nothing more for a warp after its exit
 
   void reset(std::array<Grid, kNG> &grids, bool cg) {
     at.clear();
     for (auto &b : busy) b.clear();
+    for (auto &b : wbusy) b.clear();
     for (auto &b : crbusy) b.clear();
     for (auto &x : q) x.clear();
     hold = In{};
@@ -1173,7 +1253,10 @@ struct World {
 #ifdef CCV_MUT_TB_DRAINED_TWICE   // control for in_drained_owed (C1): a second drained, unasked
       q[0][slot_at(busy[1], c + 20 + pick(12))] = {w, p(12)};
 #endif
-      q[2][slot_at(busy[3], c + 2 + pick(14))] = {w, false};
+      // a WAIT trigger's warp is readied by its wake (CRU's deadline or DCU's
+      // monitor), not by SYU; now and then never (it stays parked)
+      if (!o.dm_wait) q[2][slot_at(busy[3], c + 2 + pick(14))] = {w, false};
+      else if (!o.dm_woken && p2(90)) wakeAt(c + 2 + pick2(40), w);   // a woken one is ready already
       q[3][slot_at(busy[4], c + 2 + pick(24))] = {w, false};
     }
     if (o.mg) q[1][slot_at(busy[2], c + 4 + pick(12))] = {o.mg_w, o.mg_d};
@@ -1274,7 +1357,7 @@ struct World {
 #endif
     takes(m, c, in);
     if (p(1)) in.cclr = true, in.cclri = pick(16);
-    // CSR 0x24: restore off for long stretches (the parked pile up and the
+    // CSR BRINGUP (0x34): restore off for long stretches (the parked pile up and the
     // places run short), then any value now and then
     if (bu_seg && pick(200) == 0) hold.bu = in.bu = p(50) ? 2u : pick(4);
     if (dead) return in;
@@ -1294,12 +1377,22 @@ struct World {
         const bool ft = !ex && !killing && !allow_mc && kills && c > kill_to + 4 && p(3);
         const bool mlc = p(50), stl = !ex;
         const unsigned ret = pick(20), mo = pick(4);
+        const bool wt = stl && p2(cgm ? 0 : 40);   // PF-63/64: waiting
         in.stv = true;
-        sched(c + 1, [w, ex, ft, mlc, stl, ret, mo](In &i) {
-          i.st = true; i.stw = w; i.ex = ex; i.ft = ft; i.mlc = mlc; i.stl = stl; i.ret = ret; i.mo = mo;
+        sched(c + 1, [w, ex, ft, mlc, stl, ret, mo, wt](In &i) {
+          i.st = true; i.stw = w; i.ex = ex; i.ft = ft; i.mlc = mlc; i.stl = stl; i.ret = ret; i.mo = mo; i.wt = wt;
         });
+        if (wt && p2(25)) wake(in, c, w);   // a wake with its WAIT trigger
         if (ft) { --kills; kill(c + 4, 1, 0); }
       }
+    }
+    // PF-63/64: a wake for a demoted or parked warp, or any warp (dropped
+    // unless it is one)
+    if (!cgm && p2(3)) {
+      std::vector<unsigned> cand;
+      for (unsigned w = 0; w < kNW; ++w)
+        if (m.c[w].st == D || m.c[w].st == DX || m.c[w].st == PK || m.c[w].st == PD) cand.push_back(w);
+      wake(in, c, !cand.empty() && p2(70) ? cand[pick2(unsigned(cand.size()))] : pick2(kNW));
     }
     // a stale ready now and then
     if (p(2) && !busy[3].count(c + 2)) {
@@ -1416,7 +1509,10 @@ int run(const std::string &scenario, const char *vcd) {
                         "dx_refused", "exit_demoting", "ready_stale", "kill_host", "kill_fault", "kill_mc",
                         "kill_end_D", "kill_end_PK", "kill_end_PD", "kill_end_R", "kill_retire",
                         "fb_reservation_taken", "bind_low_in_kill", "pick_both_classes", "bu_demote_off",
-                        "bu_restore_off", "cwic_after_exit"};
+                        "bu_restore_off", "cwic_after_exit", "wake_lead_wait", "wake_lapsed",
+                        // PF-63/64 (RAU tab rev 182)
+                        "wait_demoted", "wait_no_competitor", "wait_p_declined", "wake_dropped",
+                        "wake_with_trigger", "wait_demoted_woken", "wake_ready", "dcu_clr_sent"};
   // the CONC = 0 build holds the cap and the core flow; the rest is the default's
   const char *need0[] = {"decline_cap", "decline_place", "launch", "demote_trigger", "demote_fallback", "restore_alloc",
                          "activate", "free_pk", "free_exit", "kill_host", "kill_fault"};

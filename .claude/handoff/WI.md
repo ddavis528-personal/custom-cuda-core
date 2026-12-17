@@ -13,9 +13,14 @@ approved). Wake only on notices or Daniel.
 - Own sim/rau/, test/rau/, rtl/rau/, the WI tab only. Rows: TI (schema,
   params, stubs), IN (gate, lint, formal flow, ratchets), WA (architecture,
   budgets). Never pick an NGD budget. No dates on tasks.
-- Merge only a SWEEP-n source commit, with a merge commit. SWEEP-8 source
-  86671343e merged 2026-12-15 (CCV-L31: declare, then assign).
-- Register: bookmarks below are current; WI tab rev 117.
+- Merge only a SWEEP-n source commit, or a peer's pushed branch that bears
+  on WI's work, with a merge commit. Newest: SWEEP aa073be25; TI's
+  25383a7e1 (ccr-183cc441-doowtf, TI-818's 6-bit CSR word).
+- Register: WI tab rev 141; last minted WI row WI-81 (next WI-82).
+  Bookmarks: WA 193, RAU tab 189, TI 823, PI 65 (rest as in Next item 4).
+- A container restart kills a running gate: gate-wait exit 4, then rerun
+  gate-push with CCV_RESUME=1. The gate's abc run can leave cecmiter.aig in
+  the tree: delete it after the gate.
 
 ## Index (tier 2 and 3)
 - WI/rules.md: working rules in full.
@@ -23,7 +28,82 @@ approved). Wake only on notices or Daniel.
 - WI/open-work.md: open work, most urgent first.
 - WI/history.md: Earlier, Older, Register state (grep only).
 
-## Next, in order (newest first; WI tab rev 117, WA rev 165, IN rev 36)
+## Next, in order (newest first)
+- rau_ctx move ATTEMPTED (step 123), not gate-clean, so it stays in rtl-wip
+  (WI-81, WA notified): lint-clean (harness and checker in test/rau, x_dv_
+  names, stage tags; split.py), rau_ctx.ngd.json waits beside it. Gate's own
+  unit checks (move it to rtl/rau + cg-units entry to rerun): check-ngd
+  flop-flop 24.0 but NGD-7 x16 (rf: cst/km/hpk/hac/hacd/ekev; cslot, clive,
+  fsel, sfs, sfv), NGD-3 kv 21.3 kend/kwait 19.9 gth 14.5 adm_g 12.4 (the
+  prototype under-read inputs: no fanout term); check-cg 371 findings (151
+  CG-1, 16 CG-2, 66 CG-3, 96 CG-4, 42 CG-5), --cg scenarios move too little.
+  Logs $S/ngd123.log, $S/cg123.log. NEXT: the CG restructure and --cg
+  scenarios, then NGD-7 copies; WA rules rf copy vs registered, input budgets.
+- Pushed 4662b4160 (SCOPED PASS, resumed after a restart): steps 121-122.
+  WA rev 193 re:WI-79 budgeted pt 20.8, bb_u_sy_thr_q 19.0, bb_u_dm_thr_q
+  18.0, bb_u_ao_thr_q 15.6 (drivers record out <= 25 - in). WI-80 (WA, TI
+  notified) answered: all four drivers out 0 (rau_intake pt_q; cr_src thr_q,
+  TI-831 records it in 5e2adf354); pt's cone final. NEXT: move rau_ctx to
+  rtl/rau, rau_ctx.ngd.json on re:WI-74 + re:WI-79 + the OWED pm* lines;
+  rau_intake.ngd.json gets pt out 0 citing re:WI-79.
+- Task #28 (PF-63/64 RTL) done, steps 121-122 (see WI/rtl-state.md): wakes,
+  WAIT demotion (kind 4), rau_dcu_clr in rau_ctx, bench bins, six run-rtl.sh
+  controls, all caught. Gate NGD-1 24.2 (map -r), within the 24.5 move target.
+  WI-79 (WA notified) reports pt 20.3, bb_u_sy 18.5, bb_u_dm 17.5 and bb_u_ao
+  15.1 over re:WI-74 budgets and asks a ruling. Next: on that ruling, move
+  rau_ctx to rtl/rau (.ngd.json per re:WI-74 + the OWED pm* lines), then #5
+  (ccv_rau parent, WI-71 CSR, dcu_clr and wake ports), IN-29, #25.
+- WI-77 fixed by IN (8e9417995, IN's branch; verified, WI-78 closed): it
+  reaches WI with the next SWEEP source. Until then a rau_ctx-only change
+  still skips rau_rtl: run the benches and every run-rtl.sh rau_ctx control
+  by hand before push.
+- rau_ctx step 119 (c25e30a1d, pushed in e72adac9c): gate 24.9, map 26.7; top now
+  sy_want via dmd's timer side (dmdt). See WI/rtl-state.md.
+- WI-74 answered: WA rev 190 re:WI-74 set rau_ctx's port budgets
+  (measured + ~0.5; out rf 14, others 12; drivers record out <= 25 - in in
+  their .ngd.json citing re:WI-74, else cut and name to WA; rf's receiver
+  in <= 11). WI-75 (rev 135, WA notified): spread report (deterministic per
+  source; edit-to-edit ~0.3), and WI moves rau_ctx only at gate <= 24.5
+  (WA rev 191 accepted; WI-76 confirmed check-ngd's min). If cutting dmd
+  stalls above 24.5, WA allows a registered demote (previous cycle's dmd, the
+  act re-checks the victim RESIDENT, not killed or freed): name its cost in
+  wait-demote bins in a row first. Next: make dmd earlier (tried and worse:
+  mkp-tried117.py apq split 25.2, mkp-tried118.py victim row first 29.2).
+- rau_ctx step 113: gate NGD-1 24.9 (within 25; the lower map since
+  OI-385, merged with SWEEP aa073be25; WI-72/73 closed), map 27.7. Detail in WI/rtl-state.md. Judge steps with
+  time2.py.
+- rau_ctx steps 98-105 (85b1057c0; gate-push pending or done, check the
+  log): flop-flop 28.0 -> 25.9. Detail in WI/rtl-state.md. Pushed before it:
+  a17b9aec6 (SCOPED PASS), rau_ctx in CCV-L30/L31 form (build.sh, hoist.py).
+  Next for #23: hpk/esdm/fm_want/ifv paths, then the move to rtl/rau.
+- Pushed 21229d2a8 (SCOPED PASS; tip of ccr-5f99894c-6m6fgl): TI-818, the
+  6-bit CSR word in rau_kill + kill_tb (csr_req {word, data, we}, word
+  compares, err past word 34), merging TI's 25383a7e1; re:PI-27 citations in
+  rau_kill.ngd.json (kv out 3, kmask out 0; pca_eng arrival 6.0). Rows
+  re:TI-818 + re:PI-27 at WI tab rev 130 (TI, WA, PI notified).
+  OWED: when rau_ctx moves to rtl/rau, its .ngd.json gets pmw/pmd/pmp
+  (the pca_mig payload) out <= 6 (WA rev 188, re:PI-27).
+- Pushed c3a6f06a5 (SCOPED PASS): WA's CSR rulings (RAU tab rev 189):
+  CG_CTRL reset from the map, STATUS.idle = new input qsc_ca02h (the parent,
+  task #5, drives it from the block's registered quiesced term), err on
+  non-writable writes and any access past 0x88, mutant CCV_MUT_CSR_NO_ERR.
+  Row re:WI-128 at WI tab rev 129 (WA, TI). WI-70 closed (TI's d92f8544c
+  guard). Before: 97782f5e6 dcu_clr observer; 2648c43d5 CSR map (TI-811);
+  55cca8f65 merged RI's WI-69 fix + SWEEP fe58036b0 + TI-809.
+- Open, in order: task #5 the RAU parent (drives qsc, the wake port and the
+  chk_wake control); RTL side of PF-63/64 (task #28, dcu_clr port); the
+  waiting-warp bins as counters at 0x8C-0xA0 once the model lands them (WA;
+  TI adds the map words); PROV=1 wake coverage; #25's smaller formal
+  harness; IN-29 rau_admit; #23 rau_ctx NGD.
+- RESOLVED (RI's fix merged at 55cca8f65), was BLOCKED on WI-69 (WI tab rev 123; RI, SW, WA notified): rcu_ls's
+  "atomkill_kill: a dead row popped" fails since 154db0fda (the wake lead
+  moves the restore past atomkill's machine check; UE_INJECT 1-8 all 0
+  dead). Gate on 0a46b6631 (TI merge + f6fa8c442) FAILED on it; its CRU
+  script controls failed only because a stray regen ran in this tree
+  mid-gate. Nothing pushed since d341b06f6. Wait for RI's fix, merge it,
+  then gate-push. Queued behind it: rau_kill csr_rsp err bit 2deb7177a
+  (worktree $S/csr, on 0a46b6631; TI-809, answer TI naming it), and the
+  re:TI-808 + re:WA rev 170 (AR 516) row.
 - Pushed b775471ce (SCOPED PASS): WA's TI-791 ruling (all-ones tag = cause
   3, model + rau_intake + benches + CCV_MUT_TAG_ACCEPT); rau_ctx steps 89-94
   (FV harness, C4b in_admit_held, C5 kill contracts in_kill_wait/end/
@@ -35,6 +115,29 @@ approved). Wake only on notices or Daniel.
   Current bookmarks: Conv 24, AR 513, OA 663, IS 217, TI 784, OI 576,
   CP 169, RA 214, RI 143, MA 550, MI 221, DI 275, WA 167, DA 144, WI 117,
   PI 53, SW 31, IN 37.
+- re:PI-24 (WA rev 174; RAU tab rev 184; task #27): the trio's wake as one
+  level, a restore-allocate only once it is CCV_WAKE_LAT - 1 = 3 cycles old.
+  Model 154db0fda (wakeStep/wakeCheck, knob CCV_RAU_WAKE_LEAD may only lower,
+  control wake-no-lead, bins wake_lapsed + wake_lead_wait). rau_ctx step 97
+  in mkp.py (wpnd from rdl & qspd undelayed + d1v; wk_q/wag_q; mutant
+  CCV_MUT_WAKE_NOLEAD caught); bench value model matches (0 mismatches).
+  conc0's CAP_NO_DEMOTE now pinned to --seed 2 (other seeds trip cr_bound
+  first). Measured base 9de868223 vs new: S1 (10 kernels) and cm32 equal
+  (no demotions); cm128 2,329,820 -> 2,329,005 (-0.035%, 2 demotions, 2
+  restores). Pushed 41037ffaf (SCOPED PASS); row re:PI-24 WI tab rev 121,
+  WA+PI notified. Left: the block-level wake port (task #5).
+  WA re:WI-121 (WA rev 178): knob renamed CCV_RAU_MIG_WAKE_LEAD (negative
+  control only), conc0 cr_bound line on seeds 3 4 5 6 8 (mutant_seeds; 1 and 7 hit mig_cap first since step 121's stimulus).
+  ccv_common_chk_wake cannot fire yet: every host ties *_wake to 0 and the
+  trio's shims never gate; add the lowered-lead chk_wake control with task #5.
+  RTL wake level must cover PROV=1 before model-vs-RTL PROV runs.
+- WA re:TI-808 (WA rev 179; RAU tab rev 182-183; task #28): merged TI's
+  2d8d7acc1 (wait ports; ratchet conflict = intersection). Model f6fa8c442:
+  twake/mwake -> ready_syu (wake_dropped, wake_with_trigger), WAIT trigger
+  kind 4 (wait_no_competitor, wait_p_declined, wait_demoted), rau_dcu_clr
+  (dcu_clr_sent), controls wait-no-competitor-demotes / P-on-wait-off /
+  wake-or-drop caught. Kernel controls wait on TI's wait kernel (part B)
+  and OI driving waiting. RTL side not started. PROV=1 RTL path not covered by the wake (model includes it).
 - Pushed f8bd06bfa (SCOPED PASS): step 95 (fvl_pk global, as fva_pk), step
   96 (C5 in_kmask_held + kmq_q, tb mutant CCV_MUT_TB_KMASK_DRIFT, run-rtl
   line; rtl22 rc=0). Scripts $S/f2/add89..96.py (rebuild: git checkout

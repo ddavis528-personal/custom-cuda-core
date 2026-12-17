@@ -25,16 +25,26 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 
 ## Open work
 
-- Session home differs (12-13: compact-windows.json sets SW at 120k):
-  needs Daniel's approval for `python3 tools/setup-session-home.py`.
-- Open SW rows: SW-12 (IN fixed it in 81759a8ff; close it, and drop the
-  workarounds in SW/procedure.md step 9, once a release carries it; check
-  whether it also skips tab-less prefixes such as RH, else add that to SW-12). Closed: SW-3 to SW-11.
-- Routes: 1 and 2 ran 12-15 (state /home/user/sw-route.json, 70 rows waiting).
+- Open SW rows: SW-13 (IN: notice.py route rings tab-less RH; drop RH
+  from needs by hand until it lands). Closed: SW-3 to SW-12.
+- Routes: 1 to 3 ran 12-15, route 4 on 12-16 after SWEEP-11 (state
+  /home/user/sw-route.json, 52 rows waiting; bookmarks as of route 4).
+  The ring check (IN-56) is in use from route 4: register-reader "ring
+  check" on the dry run, saved as routeN-check.jsonl, then `--check`.
 - Daily task `trig_01Bvs9snaTufH7eTeS1PJdEu`, 01:13 Pacific. Bookmarks in
-  `/home/user/sw-register-bookmarks.json`; route state in `/home/user/sw-route.json`.
-- **Last: SWEEP-9** (regular, 12-14's run late on 12-15): release 888801274 from
-  bd1167210. Next: SWEEP-10 carries WI, RH, RA, IS, DI (9036400fa), OA (SW/history.md).
+  `/home/user/sw-register-bookmarks.json` (under `revs`); route state in
+  `/home/user/sw-route.json`.
+- **Last: SWEEP-11** (regular, 12-16): release 1cad6fe9c from aa073be25.
+  Left out on conflicts: MI (rtl/v95-ratchet.json), DI (rtl/cg-waivers.json),
+  RI (rcu RTL/model, v95-ratchet); each merges origin/release. Pushed
+  during the gate, for SWEEP-12: TI, IN, OI, PI, MA, DI.
+- Stuck 3+ routes (no action from SW; the owners have the rows): mostly
+  rows needing TI (DI-197/200/206/224, IN-43, MI-193, OI-372), PI, WA, WI;
+  see the route's `stuck:` lines.
+- Disk preflight (IN-67): every long entry point checks the disk; refused,
+  clear an idle worktree's build/ or CCV_RECLAIM=1, never CCV_DISK_NEED_GB.
+- Compaction window 150k (Daniel, 12-15): re-applied as 80a50a732 on top of
+  IN's compact-windows change (IN 300k kept); --check passes.
 
 ## Index
 

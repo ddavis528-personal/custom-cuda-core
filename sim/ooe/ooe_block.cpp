@@ -238,7 +238,7 @@ private:
     else if (s == "retire") emit(now_, tid, EV_RETIRE, UNIT_OOE, w, uint32_t(a), 0xffffffffu);
     // Coverage bins (docs/coverage.md), counted where the path is taken.
     else if (s == "redirect" || s == "merge" || s == "copy" || s == "zero_read" ||
-             s == "reg_reuse" || s == "epoch_drop")
+             s == "reg_reuse" || s == "epoch_drop" || s == "restore_stepback")
       k_.hit(n);
   }
 
@@ -733,6 +733,7 @@ private:
       put(m, unsigned(status_), "retired_since_restore", x.retired_since_restore);
       put(m, unsigned(status_), "exited", x.exited);   // OA's rev 149
       put(m, unsigned(status_), "memops_out", k_.brk == "memops-out-zero" ? 0u : x.memops_out);   // OA 582
+      if (hasField(unsigned(status_), "waiting")) put(m, unsigned(status_), "waiting", x.waiting);   // TI-802
       held_.push_back({unsigned(status_), m});
     }
     for (const ooe::RatMap &x : o.maps) {
@@ -816,7 +817,7 @@ private:
       put(m, bc, "bar_kind", x.kind);
       put(m, bc, "issue_mask", x.issue_mask);
       put(m, bc, "guard_mask", x.guard_mask);
-      put(m, bc, "phase_mask", x.phase_mask);
+      put(m, bc, "phase_mask", x.phase_mask);   // wait_count (kind 4) and mwait_bound (5) overlay it
       put(m, bc, "held", x.held);
       held_.push_back({bc, m, x.tid});
     }
