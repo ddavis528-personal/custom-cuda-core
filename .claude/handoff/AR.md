@@ -123,7 +123,8 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   fet-impl.md/dec-impl.md land, put FI/EI start to Daniel.
   OA 694 (OA rev 695) claimed the link counter cannot run short; AR 554
   (.905829, rev 564, OA+FA notified) disagrees with a counterexample
-  (shared rename stall, 4x7 > 15). WATCH: OA's reply.
+  (shared rename stall, 4x7 > 15). CLOSED: OA 695 (OA rev 696) withdrew
+  OA 694 (3); D2 hold is reachable backpressure, no new require/assert.
 - RA-247/248 (RA rev 228, exact dp2 priced): AR 555 (.907949, rev 565, RA
   notified): shared form accepted; price restate asked (+32k read as +1k/lane
   over window); E2 26 NGD must close at 25 within shared form, no waiver;
