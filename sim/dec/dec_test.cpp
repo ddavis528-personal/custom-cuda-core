@@ -529,7 +529,7 @@ int main(int argc, char **argv) {
       {"kill-mid", killMid, {"kill-keeps-flag", "kill-spares-buffer"}},
   };
   const std::string only = argc > 1 ? argv[1] : "";
-  unsigned bad = 0, n = 0;
+  unsigned bad = 0, n = 0, nc = 0;
   for (const Test &t : tests) {
     if (!only.empty() && only != t.name) continue;
     ++n;
@@ -538,12 +538,14 @@ int main(int argc, char **argv) {
                 r.why.c_str());
     bad += !r.pass;
     for (const std::string &c : t.controls) {
+      ++nc;
       const Result rc = t.fn(c);
       std::printf("  control %-14s %s%s%s\n", c.c_str(), rc.pass ? "PASSED (must fail)" : "fails",
                   rc.pass ? "" : ": ", rc.why.c_str());
       bad += rc.pass;
     }
   }
-  std::printf("dec-test: %u tests, %s\n", n, bad ? "FAILED" : "all pass, every control fails");
+  std::printf("dec-test: %u tests, %u controls, %s\n", n, nc,
+              bad ? "FAILED" : "all pass, every control fails");
   return bad ? 1 : 0;
 }
