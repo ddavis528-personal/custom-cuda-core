@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=105 exported=2026-12-17 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 105 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=106 exported=2026-12-17 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 106 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # FET — fetch
 
@@ -289,6 +289,12 @@ A stopped bit set by a younger ret is lost with the wrong path, which is right b
 - **A guarded timed wait.** FET cannot see the guard, because predicates resolve in RCU, so it parks the whole group. SYU receives the retired wait with guard\_mask on ccv\_ooe\_syu\_bar, which already covers kinds 4 and 5 (OA 686), and releases the guard-false lanes at once; when the guard is false on every lane, that is the whole group. SA to confirm (FA-12).
 - **The long bit** gives the demotion rewind a wait’s length (existing).
 - **Direction 0’s credit wait** is bounded by CCV\_FET\_MIG\_WAIT\_BOUND, which belongs in params (FA-10 to TI).
+- **SYU’s release at FET (re:SA-8, FA).**
+  - *Several waits a warp.* Waiting is a bit per lane, so one warp may have diverged groups parked at different barrier ids, and at a barrier and a timed wait, at once. FET keeps no barrier id or wait kind beyond the timed bit (for the demotion rewind): those are SYU’s.
+  - *Every cycle, never refused.* FET takes one ccv\_syu\_fet\_rel a cycle with no backpressure. From its receiver flop it clears the named lanes’ waiting bits in the current state of the slot holding warp\_id and in every live checkpoint of that slot (a checkpoint older than the wait already has them clear).
+  - *No release before the park.* SYU answers only a retired wait, and FET set the waiting bit when it fetched that wait, so the park always precedes its release. A held (converged) wait is never parked and is answered on ccv\_syu\_ooe\_rel, not here. FET asserts that a release names only waiting lanes of a resident warp not in a demotion (the stub’s check, kernel.cpp class Fet).
+  - *During a demotion.* FET applies a release that lands before step 3 of the demotion (F4), so a timed lane SYU has answered is not rewound. One that lands after step 3, or after the warp has left, is dropped and binned (rel\_after\_demotion). Nothing is lost: no waiting state migrates (step 4 clears it), a barrier waiter’s PC is already past its wait and RAU restores it only on SYU’s ready (op 2 on ccv\_syu\_rau\_ready, SA-13), and SYU has already counted a lane it released. The only cost is a timed lane answered in that window: it is rewound and re-runs its wait once, a late wake the ISA allows (SA-3).
+  - *PF-44’s converged hold* is built in both hosts today: FET marks all\_waiting and fetches at most CCV\_P\_HELD\_AHEAD slots past it; OOE holds rename, reports the retired wait with held set on ccv\_ooe\_syu\_bar, and lifts the hold on ccv\_syu\_ooe\_rel. FI’s model keeps it from M0, so SYU sees held from its first model run.
 
 ### F9. Invalidate (Q-60; TI-838, final by AR 529 (4))
 

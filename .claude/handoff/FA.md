@@ -6,7 +6,7 @@ session_01QPk2jxMKvAaEL9GZtTCYRW, in the roster. Branch
 name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
-- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 105) and
+- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 106) and
   the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 45) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F14 and DEC D10 win over older text in their tabs.** Pinned copies:
@@ -39,7 +39,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 564, OA 696, TI 838, IS 235, CP 180, WA 203, SA 7, FA 49. Others as
+AR 564, OA 696, TI 838, IS 235, CP 180, WA 203, SA 8, FA 50. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 SWEEP-11, source aa073be25.
@@ -51,8 +51,8 @@ SWEEP-11, source aa073be25.
 1. FA-24 (TI): push 59caf4841 (ops.json slots/fet_kind) and a2db0e312
    (kill-ack bounds), now only on gate-scratch/TI-sfu2, so FI and EI can
    merge them. Then IN rows for the fet_unit/dec_unit sections and
-   gate-scope once FI/EI have code. Check SA-8 (FA in Needs, open): FET's
-   side of the SYU release; answer it if FA-12/FA-16 have not.
+   gate-scope once FI/EI have code. SA-8 answered (FA rev 50, FET F8 rev
+   106); SA has no session, so it waits for SA's sweep.
 2. Waiting on others: SA on FA-12 (2)(3) and FA-18 (SA has no session);
    TI on the rest of FA-10, FA-14, FA-15; TI's compiler pin bump to
    e6a9217 (CP-104's page-granular F-FETCH; the straddle microtest waits).
