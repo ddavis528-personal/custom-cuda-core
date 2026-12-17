@@ -187,6 +187,9 @@ case "$unit" in
   dcu_bdat_fc)   # the control build: dcu_fix's read raises the CE it rewrites again (MA rev 498 (1)(f))
     vl dcu_bdat "+define+CCV_CTL_BDAT_FIXCE" "" "$PWD/rtl/common/ccv_common_secded_enc.sv" \
       "$PWD/rtl/common/ccv_common_secded_fix.sv" "$PWD/rtl/dcu/dcu_bdat.sv" "$PWD/test/dcu/bdat_tb.cpp" ;;
+  dcu_bdat_er)   # the control build: the EvictR's read raises its errors here too (DI-256)
+    vl dcu_bdat "+define+CCV_CTL_BDAT_EVRAISE" "" "$PWD/rtl/common/ccv_common_secded_enc.sv" \
+      "$PWD/rtl/common/ccv_common_secded_fix.sv" "$PWD/rtl/dcu/dcu_bdat.sv" "$PWD/test/dcu/bdat_tb.cpp" ;;
   dcu_bdat_c2)   # the control build: the second-answer flop set on any nonzero code word, UE too
     vl dcu_bdat "+define+CCV_CTL_BDAT_CE2_ANY" "" "$PWD/rtl/common/ccv_common_secded_enc.sv" \
       "$PWD/rtl/common/ccv_common_secded_fix.sv" "$PWD/rtl/dcu/dcu_bdat.sv" "$PWD/test/dcu/bdat_tb.cpp" ;;

@@ -429,6 +429,8 @@ test/dcu/cg-build.sh dcu_bdat_c2 "$B/dcu_bdat_c2" >"$B/dcu_bdat_c2.build.log" 2>
 control dcu_bdat_c2 ce2any
 test/dcu/cg-build.sh dcu_bdat_fc "$B/dcu_bdat_fc" >"$B/dcu_bdat_fc.build.log" 2>&1
 control dcu_bdat_fc fixce
+test/dcu/cg-build.sh dcu_bdat_er "$B/dcu_bdat_er" >"$B/dcu_bdat_er.build.log" 2>&1
+control dcu_bdat_er evraise
 for seed in 1 2 3; do
   bench "dcu_mshr seed $seed" test/dcu/cg-build.sh dcu_mshr "$B/dcu_mshr" -- "$B/dcu_mshr/tb" --seed $seed
 done
