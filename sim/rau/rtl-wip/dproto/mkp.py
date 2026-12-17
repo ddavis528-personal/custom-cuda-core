@@ -2478,6 +2478,8 @@ rep("    always_ff @(posedge rau_core_clk) begin   // read only while live\n    
 # step 124 (CG): a register written every cycle gets an enable. A pulse
 # vector from a captured valid loads on that valid or to clear itself
 # (input-free, CG-5); one from the cycle's decisions loads when it changes.
+# step 125: the decisions' pulses too load on an own-flop valid that every
+# set bit needs, or to clear (the kill and threshold inputs only in the data).
 def G(stmt, en, expr):
     global s
     k = s.find("\n    " + stmt)
@@ -2486,18 +2488,18 @@ def G(stmt, en, expr):
     a = s.rfind("\n  always_ff", 0, k)
     s = s[:a] + "\n  logic %s;\n  assign %s = %s;" % (en, en, expr) + s[a:]
 X = lambda q, d: "|((%s) ^ %s)" % (d, q)
-G("hdm_q_ca02h <= ", "hdm_en_ca02h", X("hdm_q_ca02h", "{NW{dmd_ca02h}} & dmx_ca02h"))
-G("hfr_q_ca02h <= ", "hfr_en_ca02h", X("hfr_q_ca02h", "fr1_ca02h"))
-G("hac_q_ca02h <= ", "hac_en_ca02h", X("hac_q_ca02h", "actx1_ca02h"))
-G("hpk_q_ca02h <= ", "hpk_en_ca02h", X("hpk_q_ca02h", "pick_ca02h"))
-G("hbd_q_ca02h <= ", "hbd_en_ca02h", X("hbd_q_ca02h", "{NW{bfnd_ca02h}} & bw1_ca02h"))
-G("hd0_q_ca02h <= ", "hd0_en_ca02h", X("hd0_q_ca02h", "{NW{!d1v_ca02h & mig3_ca02h}} & ~kin_ca02h & (bfnd_ca02h ? bw1_ca02h : d0w1_ca02h)"))
+G("hdm_q_ca02h <= ", "hdm_en_ca02h", "trig_ca02h | fbpot_ca02h | (|hdm_q_ca02h)")
+G("hfr_q_ca02h <= ", "hfr_en_ca02h", "aocr_q_ca02h[0] | (|hfr_q_ca02h)")
+G("hac_q_ca02h <= ", "hac_en_ca02h", "aocr_q_ca02h[0] | (|hac_q_ca02h)")
+G("hpk_q_ca02h <= ", "hpk_en_ca02h", "aocr_q_ca02h[0] | (|hpk_q_ca02h)")
+G("hbd_q_ca02h <= ", "hbd_en_ca02h", "(|bw1_ca02h) | (|hbd_q_ca02h)")
+G("hd0_q_ca02h <= ", "hd0_en_ca02h", "mig3_ca02h | (|hd0_q_ca02h)")
 G("for (int c = 0; c < NW; c++) htd_q_ca02h[c] <= ", "htd_en_ca02h", "drc_ca01h | (|htd_q_ca02h)")
 G("for (int c = 0; c < NW; c++) hts_q_ca02h[c] <= ", "hts_en_ca02h", "stc_ca01h | (|hts_q_ca02h)")
 G("for (int c = 0; c < NW; c++) htm_q_ca02h[c] <= ", "htm_en_ca02h", "mdc_ca01h | (|htm_q_ca02h)")
 G("for (int c = 0; c < NW; c++) hty_q_ca02h[c] <= ", "hty_en_ca02h", "syc_ca01h | twc_ca01h | mwc_ca01h | (|hty_q_ca02h)")
 G("for (int c = 0; c < NW; c++) htr_q_ca02h[c] <= ", "htr_en_ca02h", "mrc_ca01h | (|htr_q_ca02h)")
-G("d1oh_q_ca02h <= ", "d1oh_en_ca02h", X("d1oh_q_ca02h", "hpk_q_ca02h & ~qsq0_ca02h"))
+G("d1oh_q_ca02h <= ", "d1oh_en_ca02h", "(|hpk_q_ca02h) | (|d1oh_q_ca02h)")
 # the kill counts' prefix sums read km_q and the rows: they change only after
 # a row in the mask, or the mask, loaded (or reset), so they load then, and
 # the pairs added a cycle after
@@ -2560,9 +2562,9 @@ rep("""    c1rw_q_ca02h <= fbrw_q_ca02h; c1rt_q_ca02h <= fbrt_q_ca02h;
     end
   end
 """)
-G("xqk_q_ca02h <= ", "xqk_en_ca02h", X("xqk_q_ca02h", "c1q_q_ca02h | ({NW{c1r_q_ca02h & c1rq_q_ca02h}} & rws_ca02h)"))
-G("sfq_q_ca02h <= ", "sfq_en_ca02h", X("sfq_q_ca02h", "{NS{syfr_ca02h}} & sfs1x_ca02h"))
-G("lpl_q_ca02h <= ", "lpl_en_ca02h", X("lpl_q_ca02h", "{NP{bfnd_ca02h}} & bplr1_ca02h"))
+G("xqk_q_ca02h <= ", "xqk_en_ca02h", "(|c1q_q_ca02h) | (c1r_q_ca02h & c1rq_q_ca02h) | (|xqk_q_ca02h)")
+G("sfq_q_ca02h <= ", "sfq_en_ca02h", "syl_ca02h | (|sfq_q_ca02h)")
+G("lpl_q_ca02h <= ", "lpl_en_ca02h", "(|bw1_ca02h) | (|lpl_q_ca02h)")
 # the counters as rau_admit's: a clear of a zero counter changes nothing
 # (CG-3), so each keeps a nonzero bit; kept, so the enable stays whole
 rep("  logic [31:0] cnt_q_ca02h [NCN];", "  (* keep *) logic [31:0] cnt_q_ca02h [NCN];\n  logic [NCN-1:0] cnz_q_ca02h;   // each counter is nonzero")

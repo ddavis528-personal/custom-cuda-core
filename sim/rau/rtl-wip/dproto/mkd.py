@@ -45,10 +45,13 @@ ROW = ["crst_v_ca02h", "cprv_v_ca02h", "cfp_v_ca02h", "cap_v_ca02h", "cbp_v_ca02
        "ct1_v_ca02h", "cpl_v_ca02h", "isf_ca02h", "isq_ca02h", "isa_ca02h", "live_ca02h",
        "epb_ca02h", "eob_ca02h"]
 EN = {"rdy_v_ca02h": "rdy_en_ca02h", "t1v_v_ca02h": "t1_en_ca02h", "srt_v_ca02h": "sl_en_ca02h",
-      "ssf_v_ca02h": "sl_en_ca02h"}   # sag_v: its register keeps sat1(V), so XOR
+      "ssf_v_ca02h": "sl_en_ca02h",   # sag_v: its register keeps sat1(V), so XOR
+      # step 125 (CG-5: adm_s): sfc is of the slot rows' V alone; eqb also of a
+      # row's V and of ccta_q, which aev_q (admc a cycle on) marks as loaded
+      "sfc_ca02h": "sl_en_ca02h", "eqb_ca02h": "(|row_en_ca02h) | sl_en_ca02h | aev_q_ca02h"}
 XOR = ["qsf_ca02h", "qspk_ca02h", "qspd_ca02h", "qsr_ca02h", "qsd_ca02h", "qsdx_ca02h",
        "htd_ca02h", "hts_ca02h", "htm_ca02h", "hkd_ca02h", "hke_ca02h", "had_ca02h", "hfrf_ca02h",
-       "rdl_ca02h", "eqb_ca02h", "sfc_ca02h", "sag_v_ca02h"]
+       "rdl_ca02h", "sag_v_ca02h"]
 import os
 _off = os.environ.get("CGOFF", "").split(",")
 if "ROW" in _off: ROW = []

@@ -38,6 +38,34 @@ for name in ("pbq_one_min", "ifm_same", "pick_fresh", "fb_live"):
     m = re.search(r"\n`endif\n((?:  //[^\n]*\n)*  `CCV_ASSERT\(%s,[^\n]*\n)" % name, s)
     assert m, name
     s = s[:m.start()] + "\n" + m.group(1) + "`endif\n" + s[m.end():]
+# step 125 (CG-1's form): the c1 slot captures in a reset-or-write block of
+# their own, the copies beside them in another; fb_live's count under a named enable
+a = """  always_ff @(posedge rau_core_clk) begin
+    fbrd_q_ca02h <= fbr_q_ca02h;
+    if (rst_r02h) begin"""
+assert s.count(a) == 1
+s = s.replace(a, """  always_ff @(posedge rau_core_clk) begin
+    fbrd_q_ca02h <= fbr_q_ca02h;
+    c1rw_q_ca02h <= fbrw_q_ca02h; c1rt_q_ca02h <= fbrt_q_ca02h;
+  end
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) begin""")
+a = """      c1pbq_q_ca02h <= s1on_ca01h & pbq_ca02h;
+    end
+    c1rw_q_ca02h <= fbrw_q_ca02h; c1rt_q_ca02h <= fbrt_q_ca02h;
+  end"""
+assert s.count(a) == 1
+s = s.replace(a, """      c1pbq_q_ca02h <= s1on_ca01h & pbq_ca02h;
+    end
+  end""")
+a = """    if (rst_r02h | !fbwt_ca02h) fbl_q_ca02h <= '0;
+    else if (fbl_q_ca02h != '1) fbl_q_ca02h <= fbl_q_ca02h + 16'd1;"""
+assert s.count(a) == 1
+s = s.replace(a, """    if (rst_r02h) fbl_q_ca02h <= '0;
+    else if (fbl_en_ca02h) fbl_q_ca02h <= {16{fbwt_ca02h}} & (fbl_q_ca02h + 16'd1);""")
+a = "  logic [15:0] fbl_q_ca02h;\n"
+assert s.count(a) == 1
+s = s.replace(a, a + "  logic fbl_en_ca02h;   // counting, or to clear\n  assign fbl_en_ca02h = !fbwt_ca02h | (fbl_q_ca02h != '1);\n")
 open(p, "w").write(s)
 PY
 rm -rf "$t"
