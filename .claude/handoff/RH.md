@@ -63,7 +63,7 @@ survives a compaction. CLAUDE.md holds the repo's rules; this holds RH's.
 - Pongs: this branch's docs/register/roster.json is stale (it has no MI). Compose pongs with origin/release's notice.py and roster, copied into the scratchpad. The 12-04 weekly pings (AR, OA, TI, OI, CP, IS, RA, RI, MA, MI) were all answered.
 
 ## Jobs in flight
-- RA-230 for OI (RA rev 222, AR 541): lane-latency pricing on origin/release 1cad6fe9c, local only. Arms A base / B LANE_BASE+LANE 7->8 / C as B + BYP 4->5 (worktrees /home/user/rh-ra230{,b,c}; no require fixes needed). Runs: rh-jobs/ra230-run.sh via bg-run (resumable), logs ~/ccv-logs/ra230/{A,B,C}/*.full. Report S1/cm32/cm128 totals, % vs A, top-5 movers, violations to OI (later). Then delete the worktrees and oracles.
+- RA-230 for OI (RA rev 222, AR 541): lane-latency pricing on origin/release 1cad6fe9c, local only. Arms A base / B LANE_BASE+LANE 7->8 / C as B + BYP 4->5 (worktrees /home/user/rh-ra230{,b,c}; no require fixes needed). Runs: rh-jobs/ra230-run.sh via bg-run (resumable), logs ~/ccv-logs/ra230/{A,B,C}/*.full. S1 done and clean (A 161045, B +0.836%, C +1.565%). CoreMark rerun in flight: rh-jobs/ra230-cm.sh (CCV_MLC_WARM=1, --cycles 2e9; without --cycles the skeleton stops at 200000 and every arm reads order=bad), log ~/ccv-logs/ra230-cm.log, fallback trig_01BrZ6awg1GiC8Tt8Si7N3sC. Report S1/cm32/cm128 totals, % vs A, top-5 movers, violations to OI (later). Then delete the worktrees and oracles.
 - Last done: OA-648/649 and OA-652 (RH/history.md).
 
 ## Index
