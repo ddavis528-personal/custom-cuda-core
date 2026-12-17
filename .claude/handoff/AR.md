@@ -42,6 +42,10 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - No dated tasks. Never work around a permission refusal. User email private.
 
 ## Runs in flight
+- IS-31 (IS rev 246, CP-112 (a)): Format K min.s/max.s imm4 signedness
+  (O-101). AR 571 (.930490, rev 580, IS notified): AR favours option 1,
+  uimm4 0..15 + signed compare (F-223 as is). PENDING DANIEL'S RULING: put
+  to him 12-17; on his answer write a DA row (his words) and notify IS.
 - PUSH HOLD (Daniel, verbatim): "The reason that your gate is taking so
   long is that the cache is broken on the GitHub side as result of a recent
   infrastructure bug. We are fixing. Hold until that fix gets through and it
