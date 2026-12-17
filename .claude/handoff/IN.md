@@ -227,7 +227,7 @@ state and TI's handover list: search it, don't read it whole).
    sections apart'. b07e8ff56: stand-in span file for the whole selftest,
    must stay empty (control); spans_aside no-op mutant caught. Goes out
    in the same full gate as SI-4 (1b9dbb790 floors 28/22; IN-94 rev 80).
-   Last IN row IN-102 (rev 88, node m8yvbw8rqgz.89009). Bookmarks: IN 88, EI 24,
+   Last IN row IN-104 (rev 90, node m8yvbw8rqgz.90196). Bookmarks: IN 90, EI 24,
    PI 84, FI 25, SI 6, WI 147, AR 584, EI 22.
    WI-86 (3) (IN-98, no ring): miu_rec_80 Verilator OOM at CCV_JOBS=2 on
    8729c9c6c (pre-5f17dde17); same cause. Promised: if a gate carrying
@@ -262,8 +262,18 @@ state and TI's handover list: search it, don't read it whole).
    origin's EI runner still ends 'dec-test: N tests, all pass, every
    control fails'. Push it once EI's 4c56adf8e + ef60cf547 are on
    ccr-f0003c42-ae1cos and dec_unit passes on them; then a short row.
-   So task 49's bundle = 802000430, a601a4d31, de5039f00 (+ handoffs),
-   cherry-picked or with dec_unit reverted in in-formal.
+   dec_unit lives on local branch in-handoff-dec (backup of the old
+   in-handoff tip 23b12ed4e: 87e2a59db + 8849a29c1 over the rest);
+   in-handoff was rebuilt without them (cherry-picks, unpushed only).
+   When EI's runner lands: cherry-pick 87e2a59db and 8849a29c1 onto
+   in-handoff, run check-dec-unit on EI's branch, gate, push, short row.
+-0.01 Pushed c3b971703 (SCOPED PASS 36/36): syu, fet, PI-33, rss-run map;
+   IN-103 (rev 89, no ring). TI-882 (1)/(2) measured (IN-104, rev 90, no
+   ring): cold check-ngd miu_rec_80 876 MiB/69 s, rg_80_g0 1488 MiB/149 s,
+   ABC <= 1068 MiB; no ngd listing; notes in heavy-units (6a8370ef1).
+   GATING in in-formal: 086f3551b (disk 802000430 as c929bb18f, docs,
+   check-ngd OOM 2c49df4b8, heavy-units note); job ...221932-20479, wait
+   b77d04m07. On pass: short row pushed Re AR 575 (no ring).
 -0.1 FI-14 (IN-96, rev 82; no ring): fet_unit c5b36c988 (check-fet-unit.sh,
    N = T + C >= 29, verify.sh job, gate-scope sim/fet/). FI-13 closed by FI.
    Full gate bundle now: syu_unit, fet_unit, PI-33, b266fd471. Next:
