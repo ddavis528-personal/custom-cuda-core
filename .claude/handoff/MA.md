@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 668, IS 217, CP 169, OI 576, RA 214, RI 143, MA 586, FA 2, SA 2,
-DA 145, MI 233, WA 180, DI 300, TI 799, AR 524, SW 31, IN 55. MA 556
+Conventions 24, OA 668, IS 217, CP 169, OI 576, RA 214, RI 143, MA 587, FA 2, SA 2,
+DA 145, MI 233, WA 180, DI 301, TI 799, AR 524, SW 31, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -182,7 +182,9 @@ None beyond the push of this commit.
    drops) accepted in MA 581, rung: asks the gl cycle charged in the model
    and S1/cm128 repriced (>0.5% over mode 1's 15540 returns to MA), mode 2
    (15467) vs 3 (15557) attributed, and a default-mode CE directed case.
-   Waits: DI's reprice, gate and branch move.
+   DI-255 answered it (aeb9a638b: gl charged, default +0.11% vs mode 1,
+   mode 2 0.58% worse than 3, CE case + controls, bctl CG 106/109.7);
+   accepted in MA 587, no ring. Closed.
 1. PF-62 prefetcher: RTL form ruled and priced (MA 543-550; DI-220 S1
    +0.001% with SEQ_TRIGS 4, FIRST_MUL 2, OFFER_GAP 3; DI-227 pushed
    dcu_pf_st). DI-231 (pf bit) ruled (c) in MA 557: 64x8 rf_1r1w per
