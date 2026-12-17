@@ -891,6 +891,10 @@ bool Core::eligible(unsigned b, size_t i) const {
     // (the RTL's form: its way is known a cycle after its snapshot, the
     // write a cycle on, however late the snapshot; DI-43)
     if (c_.victim_at >= 2 && a.fb != ~0u && now_ < a.born + 2) return false;
+    if (c_.vdirty_lag && a.vval && now_ < a.born + 2 + c_.vdirty_lag) {
+      h_.hit("dcu_vdirty_lag_wait");
+      return false;
+    }
     // No pin on its victim holds it (DI-158, MA rev 465 (b), which drops
     // MA rev 408's hold): the pick skipped pinned ways, and no answer on a
     // reserved victim parks after it (victimHit()); fillWrite() CHECKs it.
@@ -902,6 +906,7 @@ bool Core::eligible(unsigned b, size_t i) const {
       if (bq_[b][j].k == Acc::EvictR && bq_[b][j].fb == a.fb) return false;
     return true;
   case Acc::EvictR:
+    if (c_.vdirty_lag && now_ < a.born + 2 + c_.vdirty_lag) return false;
     return wb_used_ < c_.wb;   // DI-21: waits for a writeback buffer
   case Acc::StoreW:
   case Acc::EccR:
@@ -2554,11 +2559,13 @@ bool Core::pickVictim(unsigned id) {
       m.vdirty = true;
       m.vline = w->line;
       bq_[b].push_back(Acc{Acc::EvictR, now_, ready, w->line, Req{}, id, {}});
+      bq_[b].back().vval = true;
     } else {
       h_.hit("dcu_evict_clean");
     }
   }
   bq_[b].push_back(Acc{Acc::FillW, now_, ready, m.line, Req{}, id, {}});
+  bq_[b].back().vval = w->valid && w->line != m.line;
   if (m.vdirty) bq_[b].back().r0 = ready;
   // dcu-wb-early, the control: the fill's write ahead of its victim's read.
   if (c_.brk == "dcu-wb-early" && m.vdirty) std::swap(bq_[b][bq_[b].size() - 1], bq_[b][bq_[b].size() - 2]);

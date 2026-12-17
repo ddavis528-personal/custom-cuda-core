@@ -88,6 +88,7 @@ private:
     // closes and the control goes unnoticed; 0 is the RTL's timing.
     c.wb_ack_delay = envU("CCV_DCU_WB_ACK_DELAY", 8);
     c.victim_at = envU("CCV_DCU_VICTIM_AT", c.victim_at);
+    c.vdirty_lag = envU("CCV_DCU_VDIRTY_LAG", c.vdirty_lag);
     c.qdepth = envU("CCV_DCU_BANK_QDEPTH", c.qdepth);
     if (const char *v = std::getenv("CCV_DCU_FORCE_SLOT_GUAR"); v && *v && std::string(v) != "0") {
       char *e = nullptr;

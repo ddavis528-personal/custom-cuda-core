@@ -182,6 +182,11 @@ struct Config {
   /// the payload at F+2), its write waiter a cycle later too
   /// (CCV_DCU_VICTIM_AT; priced once TI's tblat lands).
   unsigned victim_at = 1;
+  /// Cycles after the way that a valid victim's dirty bit reaches dcu_bctl
+  /// (dcu_bord's row read; DI's pricing for the EvictR build, task 49): a
+  /// fill with a valid victim, and its EvictR, wait that much longer (0: the
+  /// spec's form).
+  unsigned vdirty_lag = 0;
   unsigned lat_notice = ccv::prov::kLatFillNotice;   ///< CCV_LAT_FILL_NOTICE
   bool notice = false;           ///< refill notices: off by default, CCV_DCU_NOTICE=1 on (DI-4, MA rev 130)
   unsigned park = ccv::prov::kDcuPark;   ///< CCV_DCU_PARK, descriptor park entries (MA-66; MA rev 423: banks x (k + i) = 32, never full), shared; 0: none (a late answer holds its bank)
@@ -555,6 +560,7 @@ private:
     uint64_t born, ready, line;
     Req req;           ///< Look, StoreR
     unsigned fb = 0;   ///< FillW: its fill buffer
+    bool vval = false; ///< FillW/EvictR: its victim was a valid line (vdirty_lag)
     Line data{};       ///< EvictR: the victim
     int tway = -1;     ///< Look: the way its tag result named, a hit (tag-stale marking)
     bool stale = false;   ///< Look: a fill wrote that way since: it reads its tags again
