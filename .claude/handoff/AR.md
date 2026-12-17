@@ -63,6 +63,10 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
    answered SA-3 (b) (CRU keeps the earlier deadline; CRU tab rev 49), SA-5
    (option (a), second compare ~1.1k gates; WA to say), SA-9. SA-12 (SYU
    budget) is Daniel's.
+   RA-219 answered by AR 536 (.860583, rev 538): no LANE RF (lane-arch.md
+   item 5 fixed, f78c4fb31), SFU tables per lane as constant logic, no ECC;
+   Q-42 topology holds for 32 lanes. RA-218 (LANE 7 / SFU 12 latency, LI
+   start) is Daniel's.
    **FET+DEC architect only (Daniel 12-17, DA row .152256).**
    One architect FA for FET and DEC; implementers FI (FET) and EI (DEC)
    reserved, not created until FA's spec is well defined. AR wrote
