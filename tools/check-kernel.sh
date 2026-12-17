@@ -41,6 +41,8 @@
 #                                                in one slot
 #   an unallocated srd selector faults        srd-selector: DEC's range check
 #                                                names it; nothing retires it
+#   DEC's table decodes the word ccv-sim ran  enc-word: a word one bit off
+#     to the row its record names (TI-855)       decodes to nothing
 #   the lane mask is on the wire with valid,  late-lead: every lane takes a
 #     a cycle ahead of the operands (Q-40)       stale mask
 #   a uop's warp and epoch lead it (AR 380)  uop-late-lead (lanectx): a uop
@@ -682,6 +684,16 @@ else
   bad "--break srd-selector" "an unallocated selector decoded"
 fi
 
+# TI-855: DEC decodes every word ccv-sim ran by the opcode table's own
+# encoding (kOpEnc, from the pinned compiler's TableGen records), to the row
+# the record names and its length. A word one bit off must be named.
+run enc-word
+if grep -q "^CHECK dec: seq 0's word [0-9a-f]* decodes to nothing (0 bytes) by the opcode table's encoding, but ccv-sim ran POR (2 bytes) (TI-855)$" "$B/kernel_enc-word.log"; then
+  say "--break enc-word: DEC's table decode names it" "PASS"
+else
+  bad "--break enc-word" "a word that is not what ccv-sim ran decoded unnoticed"
+fi
+
 # -- sel: a predicate read as DATA by the lane ------------------------------
 # pred_bit is the lane's enable; sel's selector rides separately as
 # pred_data, and half the lanes must choose rs1 for it to be observable.
@@ -780,6 +792,8 @@ fi
 
 #   an unallocated srd selector faults        srd-selector: DEC's range check
 #                                                names it; nothing retires it
+#   DEC's table decodes the word ccv-sim ran  enc-word: a word one bit off
+#     to the row its record names (TI-855)       decodes to nothing
 #   the lane mask is on the wire with valid,  late-lead: every lane takes a
 #     a cycle ahead of the operands (Q-40)       stale mask
 #   a uop's warp and epoch lead it (AR 380)  uop-late-lead (lanectx): a uop
@@ -1172,7 +1186,9 @@ fi
 #   held-over-r: a held warp fetches on past r (transp4: three held warps)
 #   borrow-partial: borrow's eight-slot chwidth.multi borrows from partial credits
 #   decq_warp_max=4: a per-warp cap under FET's credits, which must be caught as a refusal
-for kb in transp4:held-over-r borrow:borrow-partial; do
+#   slots-one: FET reads every ops.json row's slots as ONE (TI-836), which
+#     atom's pairs must catch against the crack's count
+for kb in transp4:held-over-r borrow:borrow-partial atom:slots-one; do
   k=${kb%%:*}; b=${kb#*:}
   "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" --break "$b" --cycles 20000 2>&1 | head -c 2000000 >"$B/kernel_$b.log"
 done
@@ -1186,6 +1202,7 @@ CCV_OOE_CONFIG=decq_warp_max=4 "$SKEL" --kernel build/oracle/transp4/oracle.json
 ctl held-over-r "^CHECK ooe: warp [0-9]* holds [0-9][0-9]* slots past its held wait, over r = 2 (TI-46 (b))"
 ctl borrow-partial "^CHECK ooe: warp 0 holds 8 decode-queue slots, over its share outside a borrow (TI-46 (b))"
 ctl warp-cap "^CHECK ooe: warp [0-9]*'s uop refused for a per-warp reason"
+ctl slots-one "^CHECK fet: ATOM_[A-Z_]*'s slots 1, the crack's 2 (ops.json slots, TI-836)"
 # A demotion's rewind beat clears held-ahead (OA's revs 265, 270): every
 # warp of transp4 demoted at cycle 760, three of them held at the converged
 # wait, then restored. held-no-clear keeps it set, and the restored warps,

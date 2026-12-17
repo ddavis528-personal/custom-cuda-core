@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB tab=Register_file rev=37 exported=2026-12-05 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV RCU Architecture*, tab *Register file*, at revision 37 on 2026-12-05 ([live doc](https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB tab=Register_file rev=38 exported=2026-12-17 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV RCU Architecture*, tab *Register file*, at revision 38 on 2026-12-17 ([live doc](https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # Register file
 
@@ -74,7 +74,7 @@ The owner of section k is the lead (cont = 0) S slot j ≤ k whose `footprint` h
 
 **The full-row interim (AR-24; RI-5, 2026-11-04).** Today OOE allocates every register as a whole row at position 0, charged four sections, while the width codes stay the registers' own (`full_rows`, AR-24's interim; OOE's RTL keeps rows whole until its slice 6). The lanes then do no swizzle, and narrow-carry and lane-unmasked ops read the row whole, so the row must be zero above the register's width. The slice therefore takes a parameter `FULL_ROW`, the only module that uses it (`rcu_r` and `rcu_mem` take none: the slices apply every write's width), **hard-coded as `.FULL_ROW(1)` at the slice's instance**; `ccv_rcu` has no parameter of its own (RA rev 140, phase 5):
 
-- `FULL_ROW` = 1: SW, MW and RW write all four banks of the row; the data above `dst_width` is forced to zero (an AND per byte from the width code, in the write data's own stage). LW needs nothing: it writes the op's owned sections, which OOE makes the whole row.
+- `FULL_ROW` = 1: SW, MW and RW write all four banks of the row, and the data above `dst_width` is forced to zero (an AND per byte from the width code, in the write data's own stage). LW’s write mask is `secmask(new dst width, dst_pos)` in both settings (Lane and memory paths tab, RA-236). Under `FULL_ROW` = 1, OOE places every register at dst\_pos 0 with the whole row as its footprint, so LW writes all four banks too. The lane drives zero in `result` above the new dst width (a LANE contract, asserted at RCU’s capture), so LW needs no AND.
 - `FULL_ROW` = 0: the enables are the `secmask` terms in the table above, the spec's sectioned build.
 
 It flips to 0 only when both have landed: OOE allocating narrow registers at their positions (the footprint build, AR-24's end) and the lanes' swizzle. Every kernel without `full_rows` today has only 32-bit registers, for which the two settings write the same banks. The RCU model's `Config::full_row` (`CCV_RCU_FULL_ROW`) is the same switch; RTL and model run lock-step at the same setting.

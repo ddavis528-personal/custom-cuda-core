@@ -253,6 +253,25 @@ enum : unsigned { kSizeLine = 7 };                      // size: 2^7 bytes
 enum UopClass : uint8_t { kAlu, kLoad, kStore, kBranch, kExit, kPredLogic, kImm,
                           kFence, kBarArrive, kBarWait, kAtomic, kNop,
                           kTimedWait, kMonWait };
+// slots: the decode slots an instruction takes, which FET counts against
+// its decode-queue credit and DEC's crack must equal (FA-5, TI-836; FA's
+// answer). One; two for a pair (every Format M atomic, ATOM_* and CAS_*);
+// the popcount of the op's mask, an empty mask counting 1 (CHWIDTH_MULTI's
+// register mask, LD/ST_PRED_*'s predicate mask, as oracle.h's
+// Record::uops); two if guarded, else one (bar.arrive under
+// CCV_BAR_RELEASE=1, cracked into C_FENCE then the arrive; TI-839, FA-11
+// (3)). slotsOf() reads the knob, for FET's count and DEC's crack alike.
+enum : unsigned { kSlotsOne = 0, kSlotsTwo = 1, kSlotsMaskPop = 2, kSlotsTwoIfGuarded = 3 };
+// fet_kind: what FET's predecode does with an instruction (FA-5, TI-836).
+// branch (BRA_PRED): predicted not-taken, a checkpoint. jump (BRA, C_BRA,
+// CALL): unguarded, immediate target, predicted taken, no checkpoint
+// (FA-15, OA 688: OOE takes it as always taken from its own decode of
+// ccv_op_attr). ret (C_RET): register target resolved in RCU (AR-24 (b)).
+// bar_wait (C_BAR_WAIT): holds, fetching past when converged, parks when
+// diverged (PF-44). timed_wait (NANOWAIT, MWAIT): always parks. exit
+// (C_EXIT). chwidth (C_CHWIDTH, CHWIDTH_MULTI): the converged mark (O-81).
+enum : unsigned { kFetNone = 0, kFetBranch = 1, kFetJump = 2, kFetRet = 3,
+                  kFetBarWait = 4, kFetTimedWait = 5, kFetExit = 6, kFetChwidth = 7 };
 struct OpInfo {
   const char *name;
   UopClass cls;
@@ -314,6 +333,10 @@ struct OpInfo {
   /// reporting the arrive to SYU at retire. Under CCV_BAR_RELEASE=0
   /// (barRelease()) the row reads as today's control-class arrive.
   bool release = false;
+  /// Decode slots (kSlots*): FET's count, DEC's crack (FA-5, TI-836).
+  uint8_t slots = kSlotsOne;
+  /// FET's predecode kind (kFet*; FA-5, FA-15, TI-836).
+  uint8_t fet_kind = kFetNone;
 };
 // Where each executes (Q-32, Q-38): the lane executes any opcode with a
 // per-lane input -- a GPR, or its own hardwired index (srd #0). RCU executes
@@ -711,6 +734,23 @@ inline const OpInfo *srdBySel(int64_t sel) {
 }
 inline const OpInfo *opByCode(unsigned c) {
   return c >= 1 && c <= kNumOps ? &kOps[c - 1] : nullptr;
+}
+/// An instruction's decode slots from its row's `slots` (FA-5, TI-836):
+/// FET's credit count and DEC's crack read this one helper. MASK_POP takes
+/// the record's mask (chwidth.multi's registers, a predicate transfer's
+/// predicates), an empty one counting 1; TWO_IF_GUARDED is two under
+/// CCV_BAR_RELEASE=1 on a guarded row (C_FENCE then the arrive; TI-839),
+/// else one.
+inline unsigned slotsOf(const OpInfo *op, const Record &r) {
+  switch (op->slots) {
+  case kSlotsTwo: return 2;
+  case kSlotsMaskPop: {
+    const uint32_t m = op->chw == 2 ? r.chwMask() : r.predMask();
+    return m ? unsigned(__builtin_popcount(m)) : 1u;
+  }
+  case kSlotsTwoIfGuarded: return op->guard && barRelease() ? 2u : 1u;
+  default: return 1;
+  }
 }
 
 /// req_id allocation on one hop: the lowest free id below 2^width, where the

@@ -1,6 +1,6 @@
 # TI handoff (top-level implementation)
 
-Updated 2026-12-16. Front page (tier 1, .claude/handoff/README.md); detail
+Updated 2026-12-17. Front page (tier 1, .claude/handoff/README.md); detail
 in .claude/handoff/TI/. TI owns the interface (schema, params, rtl/top,
 common, clk, macro, stubs, generators, interface/top/skel/kernel checks).
 Main checkout /home/user/custom-cuda-core, branch ti-sw4; pushes to
@@ -18,23 +18,32 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   SWEEP-n source before pushing.
 
 ## Runs in flight
-none. Last push: b53dddfd9 (SCOPED PASS): csr_hdr has no CG_CTRL flops at
-CG_LIVE 0 (TI-828 (4a), for RI). Before: 638013403, CSR map rev 2 with
-PCA's window (PI-30 (a)), TI-813 done. TI-829: PCA's kill inputs go
-straight into flops (corrects TI-827 (b)); WA rules the extra cycle. PCA
-landing waits on PI pushing gate-scratch/PI-pca (needs Daniel's go-ahead);
-then TI adds pca's named no_flop entries (rcu/rau_pca_mig payload and the
-pca_rcu_mig credit at arrival 6) and lands with IN's b49d6c9b3
-(gate-scratch/IN-pca). TI-830 to AR: PF-66 fields and a host_irq top pin
-(top_pins list); build once AR answers.
+none. Last push: eca85782f (SCOPED PASS, 2026-12-17): PF-66 host irq
+(CSR map rev 3, host_irq pin, CRU stub irq), cr_src split withdrawn (re
+WI-80; THR_OUT parameter later, once WI's kv_ca01h margin arrives via a
+SWEEP and a parent reads thr_q), check-kernel occmo3_declined on lnorm1
+(RI-107), CLAUDE.md FA line. RI told it can push its CSR work.
 Backups: gate-scratch/TI-main; gate-scratch/TI stays at c0cbe0967.
 
-## Next, in order
-1. CRU: PF-66 once AR answers TI-830; AR 526 OR of BLK_ID[15:8] on a word-0 read;
-   then a top sim that reads a stub's header through CRU (none sends yet).
-2. SYU stub answers parked lanes once FET parks on serial 6/7 (after OI).
-3. imm_kind 7 clocks (with OI); monitor via MIU + monitoraddr kernel; SYU
-   wait model. Optional row for IN: the hdr in verify.sh's per-module lint.
+## Next, in order (session task list mirrors this)
+1. CLAUDE.md start lines: LANE (RA, docs/lane-arch.md) and SYU (SA,
+   docs/syu-arch.md); LI/SI reserved (DA rev 150); answer AR-531.
+   blocks.json lines for lane (RA-223) and syu (SA-10 d).
+2. TI-845 sfu block batch (RA-241..246): on gate-scratch/TI-sfu, RI's RCU
+   SW-port change lands in the same push. gen-top parameter-count copies.
+3. PCA landing (gate-scratch/PI-pca 94f6d0bd5 + IN b49d6c9b3; pca no_flop
+   entries at arrival 6).
+4. SYU stub/schema (SA-10/4/5, OI-402, bar_kind 6 arm/7 init, ops rows,
+   AR-537 twake lead; ooe_syu_bar links require vs SA-7(c) unsettled).
+5. Code image: pin compiler bc3e555 (CP-101 barphase; carries O-98),
+   CCV_W_PC_WINDOW 24 isa, derives, RAU grid_cause 5 line.
+6. TI-840 pc narrowing + timed_only; TI-844 imm_kind 7 clock (OOE COUNTER
+   replica, config at idle, skel compare + late-start control), uop_class
+   ops.json column + CCV_L_W_CLASS (with TI-842); OA-691 agreed.
+7. FA-8 mig beats (4 of 212), ops.json slots/fet_kind (FA-15), FA-10 batch
+   (incl. FA-17 all_waiting line, FA-19 KILL_ACK_BOUND), FET stub
+   wrong-path + inval.
+8. CRU: AR 526 BLK_ID OR; SYU parked lanes; monitor via MIU.
 
 ## PF-63/64/65/66 plan of record (TI-794..798; AR 515/516, DA rev 145)
 - Wakes: two broadcast channels ccv_dcu_mwake and ccv_cru_twake (each to SYU

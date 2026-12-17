@@ -5122,6 +5122,7 @@ private:
       const char *v = std::getenv("CCV_DEC_POR_COPY_AS_PMOV");
       return v && std::string(v) == "1";
     }();
+    const OpInfo *named = op;   // before the run mode's substitution
     if (por_copy_as_pmov && op && !std::strcmp(op->name, "POR") && r->quals.size() >= 2 &&
         r->quals[0] == r->quals[1])
       op = opByName("PMOV");
@@ -5144,6 +5145,20 @@ private:
         q_.push_back({u, m.tid});
         return;
       }
+    }
+    // TI-855: the table's own encoding (kOpEnc, from the pinned compiler's
+    // TableGen records) decodes the word ccv-sim ran to the row its record
+    // names, an srd's by its selector, and to the length FETCH gave it.
+    if (named) {
+      if (named->srd_sel >= 0) named = op;
+      const uint64_t w = (len >= 8 ? word : word & ((1ull << (8 * len)) - 1)) ^
+                         (k_.brk == "enc-word" ? 1ull : 0ull);
+      const OpEnc *e = encOfWord(w);
+      if (!e || e->opcode != opcodeOf(named) || e->bytes != len)
+        k_.fail("dec: seq %llu's word %012llx decodes to %s (%u bytes) by the opcode "
+                "table's encoding, but ccv-sim ran %s (%u bytes) (TI-855)",
+                (unsigned long long)r->seq, (unsigned long long)w,
+                e ? kOps[e->opcode - 1].name : "nothing", e ? e->bytes : 0u, named->name, len);
     }
     Bits u = msgOf(c.dec_ooe);
     put(u, c.dec_ooe, "warp_id", get(f, c.fet_dec, "warp_id"));
@@ -5453,6 +5468,21 @@ public:
   const char *kind() const override { return "fet"; }
 
 private:
+  /// An instruction's decode slots, from the generated table's `slots`
+  /// (slotsOf; FA-5, TI-836), held to the oracle's own count, Record::uops,
+  /// which DEC's crack follows: a row whose slots drift from the crack fails
+  /// here. slots-one: every row reads as ONE, which an atomic must catch.
+  unsigned slots(const Record &r) {
+    const OpInfo *op = opByName(r.op);
+    if (!op) return r.uops();
+    const unsigned n = k_.brk == "slots-one" ? 1u : slotsOf(op, r);
+    if (n != r.uops())
+      k_.fail("fet: %s's slots %u, the crack's %u (ops.json slots, TI-836)", r.op.c_str(), n,
+              r.uops());
+    else if (n > 1)
+      k_.hit("fet_slots_multi");
+    return n;
+  }
   static constexpr uint64_t kPage = uint64_t(1) << ccv::kLPageShift;   // CCV_L_PAGE_SHIFT (64 KiB; MA-15)
   std::map<uint64_t, uint64_t> page_;       ///< virtual page -> physical page
   std::set<uint64_t> itlb_wait_;
@@ -6066,7 +6096,7 @@ private:
       // held-over-r: a held warp fetches on past r.
       // borrow-partial: an oversize instruction borrows from any credits.
       {
-        const int n = int(recs[x.next].uops());
+        const int n = int(slots(recs[x.next]));
         const int share = int(ccv::prov::kDecqWarpMax);
         const bool full = x.credits >= share || (k_.brk == "borrow-partial" && x.credits > 0);
         const bool ok = x.held ? (k_.brk == "held-over-r" || x.ahead + unsigned(n) <= ccv::prov::kHeldAhead) &&
@@ -6219,8 +6249,8 @@ private:
           if (r.mask >> l & 1u) x.pc[l] = r.pc + r.size;
         if (groups(x) < before) k_.hit("reconverge");
       }
-      x.credits -= int(r.uops());
-      if (x.held) x.ahead += r.uops();
+      x.credits -= int(slots(r));
+      if (x.held) x.ahead += slots(r);
       if (x.credits < 0) k_.hit("credit_borrow");
       ++x.next;
       if (mispredict) { x.await_redirect = true; break; }
@@ -8259,6 +8289,11 @@ private:
         // be complete.
         if (k_.brk != "bar-no-exit") x.live &= ~issue;
         for (unsigned i = 0; i != kIds; ++i) tryComplete(w, i);
+      } else if (kindv == 4 || kindv == 5) {
+        // A timed or monitored wait's report (TI-808: bar_kind 4 nanowait,
+        // 5 mwait, its wait_count or mwait_bound over phase_mask). FET does
+        // not park its lanes yet, so there is nothing to release: SYU takes
+        // it as the no-op hint the ISA allows (section 5.12).
       } else {
         k_.fail("syu: warp %u's bar.wait.phase, which no kernel here uses yet (IS-22)", w);
       }
