@@ -252,10 +252,12 @@ bench "dcu_bctl old flood" true -- "$B/dcu_bctl/tb" --seed 2 --old --flood
 # held free for it and bkw and fhq withholding the go, in runs of their own
 # (the park bins are required under --park). Seeds 2 and 3, and 3 under
 # the flood: under the early store hold seed 1's meets no pf_head_left.
+# Flood seed 4 since the EvictR's stimulus (DI-256: a dirty victim's read
+# and dcu_wb's offer), under which seed 3's meets no pf_head_left.
 for seed in 2 3; do
   bench "dcu_bctl park seed $seed" true -- "$B/dcu_bctl/tb" --seed $seed --park
 done
-bench "dcu_bctl park flood" true -- "$B/dcu_bctl/tb" --seed 3 --park --flood
+bench "dcu_bctl park flood" true -- "$B/dcu_bctl/tb" --seed 4 --park --flood
 # One set, two and four (MA rev 566, DI-243): every fill's victim pick
 # contends for the same sets, where the bound 4(NFW-1)+2 = 14 from F+2 holds
 # only if a payload yields its snapshot to an older same-set waiter (the
@@ -293,8 +295,9 @@ control dcu_bctl_nrw narrow
 # at the fill's W catches it), so --nsd aims a fill's lead at the set of a D2
 # hit that lost with the FIFO empty (MA rev 578 (6)); the unmutated RTL
 # passes the same runs, with np_d2_loser_empty required (seeds 5 and 6:
-# under the pin check's wait seeds 1 to 4 meet no bypass).
-for seed in 5 6; do
+# under the pin check's wait seeds 1 to 4 meet no bypass; 17 and 20 since
+# the EvictR's stimulus, under which 1 to 16 meet none).
+for seed in 17 20; do
   bench "dcu_bctl nsd seed $seed" true -- "$B/dcu_bctl/tb" --seed $seed --nsd
 done
 test/dcu/cg-build.sh dcu_bctl_nsd "$B/dcu_bctl_nsd" >"$B/dcu_bctl_nsd.build.log" 2>&1

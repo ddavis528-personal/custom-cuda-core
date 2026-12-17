@@ -813,7 +813,7 @@ struct Bench {
         }
       dut->vdr_cc04h = uint8_t(v);
       if (evG != ~uint64_t(0) && c == evG + 1) wofL = false;
-      else if (!wofL && evg.below(3) == 0) wofL = true;
+      else if (!wofL && evg.below(4) != 0) wofL = true;
       dut->wof_cc04h = wofL;
     }
     lastFset = dut->fwset_cc03h;
@@ -1981,7 +1981,8 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
                             "store_read", "store_wait", "store_bk_wait", "store_ack", "store_ack_beside_answer",
                             "lead_order_block", "pf_ask", "pf_check", "pf_check_held", "pf_check_wb", "pf_busy",
                             "pf_head_left", "pf_gone", "book_write", "book_ue", "dat_write_book",
-                            "reread_book_hold", "fill_held_waiter", "fill_held_handoff", "wck_write", "wpin_idle", "store_hold", "store_pin_wait"})
+                            "reread_book_hold", "fill_held_waiter", "fill_held_handoff", "wck_write", "wpin_idle", "store_hold", "store_pin_wait",
+                            "victim_dirty", "victim_clean", "evict_no_offer", "evict_wait_wb", "fill_held_evict", "fill_unheld_evict"})
         if (!b.cov[k] && !(nostale && std::strncmp(k, "stale", 5) == 0) && !(nostale && std::strncmp(k, "relook", 6) == 0)) {
           std::fprintf(stderr, "bctl: coverage: %s never happened\n", k);
           ++b.fails;

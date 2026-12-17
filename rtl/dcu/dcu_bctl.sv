@@ -3631,10 +3631,12 @@ module dcu_bctl #(
   end
   // (a slot that found its set pinned out waits for the re-read, and the
   // fills behind it in order with it: the bound restarts when no slot is
-  // pin-waiting; pns counts the cycles since one was)
+  // pin-waiting; pns counts the cycles since one was. A dirty victim's
+  // EvictR waiting for dcu_wb's offer (ewt) restarts it the same way: that
+  // wait is dcu_wb's, outside this bound; DI-256)
   logic [5:0] pns_q_cc04h;
   always_ff @(posedge dcu_core_clk) begin
-    pns_q_cc04h <= (rst_r01h || |(sv_q_cc04h & pnv_q_cc04h))
+    pns_q_cc04h <= (rst_r01h || |(sv_q_cc04h & pnv_q_cc04h) || ewt_q_cc04h)
                  ? 6'd0 : pns_q_cc04h + 6'(pns_q_cc04h != 6'h3f);
   end
   always_comb begin
