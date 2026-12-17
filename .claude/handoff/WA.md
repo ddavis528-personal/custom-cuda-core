@@ -34,13 +34,15 @@ Branch `ccr-564baaef-1wyjsz` in both repos. AR's seed is in git history
 ## Bookmarks (tab revs read)
 See the last lines of WA/history.md or the newest sweep line below.
 DA 145, AR 524, OA 663, IS 217,  OI 576, CP 169, RA 214, RI 153, MA 552, MI 221,
-DI 275, Conv 24, WA 197, WI 141, PI 74, SW 31, IN 37, TI 820, FA 2 (12-17). RAU tab 189, PCA tab 98.
-Last WA responses row m8yvbw8rqgz.464544 (rev 197, re:FA-3; append rows with insert side end on table m8yvbw8rqgz.877, as blocks); last opens row WA-38 = m8yvbw8rqgz.454443
+DI 275, Conv 24, WA 198, WI 141, PI 74, SW 31, IN 37, TI 829, FA 2 (12-17). RAU tab 189, PCA tab 98.
+Last WA responses row m8yvbw8rqgz.465314 (rev 198, re:TI-840; append rows with insert side end on table m8yvbw8rqgz.877, as blocks); last opens row WA-38 = m8yvbw8rqgz.454443
 (rev 181). SWEEP-8 source 86671343e merged (27211b579). Friday pings: next 12-18
 (notice.py ping, then check pongs).
 
 ## Open work, most urgent first
 00. Threads (12-16), waiting on others:
+   - TI-840 (WA 198, notice sent): (c) resume_pc stays CCV_W_VA (RAU keeps no PC, AR 407; restore PC via
+     ccv_pca_fet_mig pc_upper); asked TI to apply TI-691 (15) (resume_pc/pc_kept/arch_state_ready to sideband).
    - FA-3 (WA 197, notice sent): FA is the new FET architect (session_01QPk2jxMKvAaEL9GZtTCYRW, tab
      f114ad24-72d4), not yet in WA's roster copy (send by session id). Ruled: PF-57 ends at fet_launch
      landing; a FET prefetch hint (PC, ASID) needs FA's cold-launch figure, channel/fields, kill and
