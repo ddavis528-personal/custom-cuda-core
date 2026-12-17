@@ -67,7 +67,8 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   GRILLING COMPLETE: SA-1..27 all agreed. TI notified for TI-859.
   Done: snapshot docs/design-snapshots/syu-spec.md (rev 95, README row) and
   docs/syu-impl.md (SI's handoff). Next: Daniel starts SI on SA's advice; SA
-  then adds SI's register tab and roster entry. Refresh syu-spec.md whenever
+  then adds SI's register tab and roster entry. TI-862 (FYI, rev 851): kinds
+  6/7 wait on OI's serial-8/9 decode; CP's kernels join TI's SYU batch. Refresh syu-spec.md whenever
   the SYU tab changes.
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
@@ -77,7 +78,7 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   re:AR-545/FA-18, re:CP-101, re:TI-846 answered. SA-1..7, 9..13 agreed; SA-8 open (FA; FA writes rows but
   has no roster session, so no notice reaches it). FA-12 answered at rev 6.
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
-- Bookmarks: AR 575, OA 705, IS 239, TI 848, OI 611, CP 184, RA 217,
+- Bookmarks: AR 575, OA 705, IS 239, TI 851, OI 611, CP 184, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 37,
   FA 51, SA 33, DA 152, WA 209. 
 - Newest SWEEP: SWEEP-11, source aa073be (merged here, c18a2de).
