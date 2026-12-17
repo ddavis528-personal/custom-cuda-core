@@ -34,11 +34,12 @@
 // here (fe a cycle ahead of fl): fl's lanes clear sent and are asked again.
 // Failures after DCU answered never reach here (MI-85, MA rev 314).
 //
-// The entry frees with its record (miu_late's fr) or earlier, MA-54's free
-// (MA revs 315 and 588): dn says every active lane is sent with no failure
-// in hand, and miu_mq frees the entry once dn stands and no pipeline stage
-// holds it; the entry free there (fq, a level: miu_mq's free list) clears
-// a live entry as fr does. dn is
+// The entry frees by MA-54's free alone (MA revs 315, 588 and 589): dn says
+// every active lane is sent with no failure in hand, and miu_mq frees the
+// entry once dn stands and no pipeline stage holds it; the entry free there
+// (fq, a level: miu_mq's free list) clears a live entry. The record's free
+// (miu_late's fr) comes only after it, so it never finds the entry live: fr
+// is read by the assert fr_gone alone (MI-212, MA rev 589). dn is
 // the one output not straight from a flop: dz (under un's gate) and the two
 // flops that end it in their own cycle, fe and fr.
 //
@@ -98,7 +99,8 @@ module miu_snd #(
   //      MA rev 572 signs the NGD)
   input  logic               fe_cm01h,
   input  logic [NG*NL-1:0]   fl_cm02h,
-  // ---- the frees (miu_late's), and MA-54's: done out, miu_mq's free back --
+  // ---- the frees: miu_late's (the assert's only), and MA-54's: done out,
+  //      miu_mq's free back ------------------------------------------------
   input  logic [NR-1:0]      fr_cm01h,
   output logic               dn_cm02h,
   input  logic               fq_cm01h       // miu_mq's free list: this entry is free
@@ -246,8 +248,6 @@ module miu_snd #(
   // the cycle ar loads it).
   logic pn_cm01h;
   assign pn_cm01h = pk_cm01h && al_q_cm02h && pe_cm01h == ix_cm00h;
-  logic fn_cm01h;
-  assign fn_cm01h = al_q_cm02h && !(|wa_q_cm02h) && fr_cm01h[rec_q_cm02h];
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) begin
       al_q_cm02h  <= 1'b0;
@@ -265,7 +265,7 @@ module miu_snd #(
       vnv_q_cm02h <= vnv_d_cm02h;
       na_q_cm02h  <= na_d_cm02h;
       pm_q_cm02h  <= pn_cm01h;
-      fr_q_cm02h  <= fn_cm01h || (fq_cm01h && al_q_cm02h);
+      fr_q_cm02h  <= fq_cm01h && al_q_cm02h;
       wa_q_cm02h  <= we_q_cm01h & av_cm01h;
       fe_q_cm02h  <= fe_cm01h;
       // An event that may free a lane for S1: nx moving (its hash), a

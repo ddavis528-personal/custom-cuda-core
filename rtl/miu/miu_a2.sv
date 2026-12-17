@@ -440,12 +440,12 @@ module miu_a2 #(
   // One gate for the tag, the entry and their valid (MA rev 588): opened by a
   // drop and by the valid it set, which it clears.
   logic pd_en_cm07h;
-  assign pd_en_cm07h = (|pdi_cm07h) || (|pdv_q_cm08h) || rst_r01h;
+  assign pd_en_cm07h = (|(pdi_cm07h | pdv_q_cm08h)) || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
     if (pd_en_cm07h) begin
       pdt_q_cm08h <= ppt_q_cm07h;
       pde_q_cm08h <= ppe_q_cm07h;
-      pdv_q_cm08h <= rst_r01h ? '0 : pdi_cm07h;
+      pdv_q_cm08h <= pd_q_cm07h & {NS{lk_q_cm07h && !rst_r01h}};
     end
   end
   assign xc_cm07h  = xc_q_cm07h & {NS{lk_q_cm07h}};

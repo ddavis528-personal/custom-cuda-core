@@ -617,6 +617,10 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
   std::map<std::pair<unsigned, uint64_t>, Cv> stand;   // (record, line): passes standing
   unsigned leave_k[kNS] = {};
   for (unsigned i = 0; i < n; ++i) {
+    // A control has shown its mismatch: stop, since the bench drives the DUT
+    // off the (broken) model, and MA-54's early free then hands it picks of
+    // entries already freed (pk_live) before the summary could print.
+    if (!ctl.empty() && b.fails) break;
     if (scenario == "idle") { pload = 3; pleave = 30; ppick = 50; pstep = 40; }
     else if (scenario == "medium") {
       // At 80 records miu_snd's input activity saturates by a 10% spend rate
