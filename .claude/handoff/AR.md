@@ -303,7 +303,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   gate-push of cca046c7b refused at verify preflight, 18.5 of 22 GB after
   the seed (local synth-cache pruned to 0.5 GB first). AR 575 (.937355,
   rev 584; IN notified): Daniel asks IN for clear disk recommendations.
-  Rerun gate-push once IN answers.
+  IN-99 (IN rev 85): rerun with CCV_DISK_NEED_GB=18 (seeded scoped runs
+  peak 15.1 GB); leave ccache; IN lowers defaults to 16+2 and counts the
+  seed before the fetch. Rerun started 12-17.
 0. **LANE to RA, SYU to SA (Daniel 12-17, DA row .153545).** AR wrote
    docs/lane-arch.md (to RA, AR 530 .853402, notified) and docs/syu-arch.md
    with seed .claude/handoff/SA.md, roster SA (session null), SA register
