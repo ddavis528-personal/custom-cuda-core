@@ -161,8 +161,9 @@ case "$unit" in
     case "$unit" in dcu_prb_nd) d="+define+CCV_CTL_PRB_NODIRTY" ;; dcu_prb_fx) d="+define+CCV_CTL_PRB_FIXED" ;;
                     dcu_prb_nf) d="+define+CCV_CTL_PRB_NOFW" ;; *) d="" ;; esac
     vl dcu_prb "--trace-max-width 16384 $d" "" "$PWD/rtl/dcu/dcu_prb.sv" "$PWD/test/dcu/prb_tb.cpp" ;;
-  dcu_wb|dcu_wb_nf|dcu_wb_fx)   # the writeback buffers; its controls: no correction, fixed-priority offers
-    case "$unit" in dcu_wb_nf) d="+define+CCV_CTL_WB_NOFIX" ;; dcu_wb_fx) d="+define+CCV_CTL_WB_FIXED" ;; *) d="" ;; esac
+  dcu_wb|dcu_wb_nf|dcu_wb_fx|dcu_wb_ea|dcu_wb_nw)   # the writeback buffers; its controls: no correction, fixed-priority offers, the line's window a cycle early, offered before the line
+    case "$unit" in dcu_wb_nf) d="+define+CCV_CTL_WB_NOFIX" ;; dcu_wb_fx) d="+define+CCV_CTL_WB_FIXED" ;;
+                    dcu_wb_ea) d="+define+CCV_CTL_WB_EARLY" ;; dcu_wb_nw) d="+define+CCV_CTL_WB_NOWAIT" ;; *) d="" ;; esac
     vl dcu_wb "--trace-max-width 16384 $d" "" "$PWD/rtl/common/ccv_common_secded_fix.sv" \
       "$PWD/rtl/dcu/dcu_wb.sv" "$PWD/test/dcu/wb_tb.cpp" ;;
   dcu_fix)

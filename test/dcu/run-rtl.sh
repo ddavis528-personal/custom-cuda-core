@@ -125,9 +125,12 @@
 #   dcu_wb: test/dcu/wb_tb.cpp, the writeback buffers (offers round robin
 #            over the banks with a victim, the read, each word corrected,
 #            the UE's free, sends and the wait bound), and its controls
-#            nofix (CCV_CTL_WB_NOFIX) and fixed (CCV_CTL_WB_FIXED), which
-#            must fail, and unoffered (a bank reads unoffered), caught by
-#            wb_read_offered
+#            nofix (CCV_CTL_WB_NOFIX), fixed (CCV_CTL_WB_FIXED), early
+#            (CCV_CTL_WB_EARLY) and nowait (CCV_CTL_WB_NOWAIT), which must
+#            fail, unoffered (a bank reads unoffered), caught by
+#            wb_read_offered, held (btag pulses the bank the cycle after the
+#            victim's), caught by wb_victim_held, and invalid (the victim's
+#            pulse not valid), caught by wb_victim_valid
 #   dcu_prb: test/dcu/prb_tb.cpp, the probe buffers (capture, the look
 #            and its wait for a fill, the offer to the line's bank, the done,
 #            the ack in finish order with its credits and data), and its
@@ -566,9 +569,17 @@ test/dcu/cg-build.sh dcu_wb_nf "$B/dcu_wb_nf" >"$B/dcu_wb_nf.build.log" 2>&1
 control dcu_wb_nf nofix
 test/dcu/cg-build.sh dcu_wb_fx "$B/dcu_wb_fx" >"$B/dcu_wb_fx.build.log" 2>&1
 control dcu_wb_fx fixed
+test/dcu/cg-build.sh dcu_wb_ea "$B/dcu_wb_ea" >"$B/dcu_wb_ea.build.log" 2>&1
+control dcu_wb_ea early
+test/dcu/cg-build.sh dcu_wb_nw "$B/dcu_wb_nw" >"$B/dcu_wb_nw.build.log" 2>&1
+control dcu_wb_nw nowait
 # A bank reads a victim with no offer (the bench's bank breaks the
 # contract): the assertion catches it.
 asserts unoffered dcu_wb wb_read_offered --control unoffered --seed 1
+# btag pulses the bank the cycle after the victim's, or the victim's not
+# valid (the bench's btag breaks the contract): the assertions catch them.
+asserts held dcu_wb wb_victim_held --control held --seed 1
+asserts invalid dcu_wb wb_victim_valid --control invalid --seed 1
 for seed in 1 2; do
   bench "dcu_prb seed $seed" test/dcu/cg-build.sh dcu_prb "$B/dcu_prb" -- "$B/dcu_prb/tb" --seed $seed
 done

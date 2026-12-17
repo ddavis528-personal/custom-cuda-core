@@ -3,8 +3,11 @@
 // Drives dcu_wb as the DCU does: each bank's dcu_bctl holds victim reads
 // waiting (ewt, from its flop: one waiting with no offer; it falls the
 // cycle after its offer rises), takes its read on the offer a cycle or more
-// later (vr), and puts the victim's line and entry on vpa and vent a cycle
-// on; its dcu_bdat puts the line on dq from G + 3 (held through G + 4) and
+// later (vr), and puts the victim's entry on vent a cycle on; its dcu_btag
+// pulses vtv (vtl, the victim valid) at the fill's tag RMW's W + 2, W at
+// G + 2 or later, with the line on vtp from then until its next pulse
+// (other fills' pulses come on the bank by G + 1 and after the victim's
+// pulse's next cycle, and on other banks at any time); its dcu_bdat puts the line on dq from G + 3 (held through G + 4) and
 // its recomputed check bits on rc at G + 4, the line stored with single-bit
 // and double-bit errors in some code words; dcu_fill's pick sends a full
 // buffer now and then, the older first mostly (snt); noise on every input
@@ -18,9 +21,12 @@
 // --cg <idle|medium|high> <vcd> runs one clock-gating scenario
 // (tools/check-cg.py): idle is reset and no victim; medium a victim read
 // queued on about one cycle in 24; high one in 3.
-// --control nofix|fixed labels a control build (CCV_CTL_WB_NOFIX,
-// CCV_CTL_WB_FIXED), which must fail; --control unoffered reads a bank's
-// victim with no offer, which wb_read_offered must catch.
+// --control nofix|fixed|early|nowait labels a control build
+// (CCV_CTL_WB_NOFIX, _FIXED, _EARLY, _NOWAIT), which must fail; --control
+// unoffered reads a bank's victim with no offer, which wb_read_offered must
+// catch; held pulses the bank again the cycle after a victim's (midway),
+// which wb_victim_held must catch; invalid pulses a victim's as not valid
+// (midway), which wb_victim_valid must catch.
 //===----------------------------------------------------------------------===//
 
 #include "Vdcu_wb.h"
@@ -140,6 +146,7 @@ struct Bench {
     dut->ewt_cc03h = 0;
     dut->vr_cc04h = 0;
     dut->snt_cc04h = 0;
+    dut->vtv_cc04h = 0;   // btag is reset too: no pulse
     for (unsigned i = 0; i < 4; ++i) edge();
     dut->rst_n = 1;
     edge();   // the flopped reset releases a cycle on (RST-1)
@@ -171,7 +178,9 @@ struct Bench {
 struct Model {
   unsigned ewtq = 0, rs = 0, fl = 0, of = 0, ob = 0, rr = 0, old = 0, uem = 0;   // uem: held by a UE
   unsigned lv = 0;   // the lines live for the prefetch check (DI-245): captured, until sent
-  unsigned wv() const { return fl & ~uem; }
+  unsigned cv = 0, lc = 0;   // the victim's pulse taken (a cycle on, the line in); the line in
+  std::array<unsigned, kNWB> ph{};
+  unsigned wv() const { return fl & lc & ~uem; }
   std::array<unsigned, kNWB> bk{};
   std::array<bool, 5> g{};
   std::array<unsigned, 5> gb{};
@@ -182,9 +191,10 @@ struct Model {
   bool ce = false, ue = false;
   bool fixed = false;
   // A step: this cycle's inputs; corr is the G + 4 read's corrected line
-  // (with its ue and ce), vpa/vent the G + 1 read's.
-  void step(unsigned ewt, unsigned vr, unsigned snt, uint64_t vpa, unsigned vent, const std::vector<bool> &corr,
-            bool cue, bool cce) {
+  // (with its ue and ce), vent the G + 1 read's, vtv the banks' pulses and
+  // vtp their lines.
+  void step(unsigned ewt, unsigned vr, unsigned snt, unsigned vtv, const std::array<uint64_t, kNBK> &vtp,
+            unsigned vent, const std::vector<bool> &corr, bool cue, bool cce) {
     // the offer
     unsigned pk = 0;
     for (unsigned j = kNBK; j >= 1; --j) {
@@ -200,8 +210,19 @@ struct Model {
     // G + 1: the line and entry; G + 4: the data, the state
     const unsigned nrs0 = rs, nfl0 = fl;
     unsigned nrs = nrs0, nfl = nfl0, nold = old;
-    if (g[0]) pa[gb[0]] = vpa, ent[gb[0]] = vent;
-    lv = (lv & ~snt) | (g[0] ? 1u << gb[0] : 0u);
+    if (g[0]) ent[gb[0]] = vent;
+    unsigned ncv = 0;
+    for (unsigned k = 0; k < kNWB; ++k) {
+      if (cv >> k & 1)
+        for (unsigned b = 0; b < kNBK; ++b)
+          if (bk[k] >> b & 1) pa[k] = vtp[b];
+      if ((ph[k] >= 2 || (fl >> k & 1)) && !(lc >> k & 1) && (vtv & bk[k])) ncv |= 1u << k;
+    }
+    lv = (lv & ~snt) | cv;
+    lc = cv | (lc & ~(fl & snt));
+    cv = ncv;
+    for (unsigned k = 0; k < kNWB; ++k)
+      ph[k] = rg && ob == k ? 1 : ph[k] == 5 ? 0 : ph[k] ? ph[k] + 1 : 0;
     for (unsigned k = 0; k < kNWB; ++k) {
       if (go && fb == k) nrs |= 1u << k;
       if (g[3] && gb[3] == k) data[k] = corr;
@@ -256,6 +277,16 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     Victim v;
   };
   std::deque<Read> reads;
+  // The banks' btag: the victims' pulses due (at; no other pulse from quiet
+  // to at + 1) and the line on vtp; a bank's next EvictR after its fill's
+  // write (nextRead), so its pulse may land at the next read's G + 1.
+  struct Pulse {
+    uint64_t at, quiet, line;
+  };
+  std::array<std::deque<Pulse>, kNBK> vt;
+  std::array<uint64_t, kNBK> nextRead{}, vtpq{};
+  bool brk = false;   // the held/invalid control's one break
+  unsigned late = 0, vtNoise = 0, lineWait = 0;   // lineWait: a full buffer waiting for its line
   unsigned offers = 0, nreads = 0, ceN = 0, ueN = 0, sends = 0, bothFull = 0, fullWait = 0, maxPassed = 0,
            unoffered = 0, liveUnsent = 0;   // liveUnsent: a live line not yet full (its read in flight)
   uint64_t resetAt = ~uint64_t(0);   // a UE holds its buffer until the machine check's reset
@@ -270,6 +301,8 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
       held.fill(false);
       passed.fill(0);
       reads.clear();
+      for (auto &q : vt) q.clear();
+      nextRead.fill(0), vtpq.fill(0);
       ewt = 0;
       resetAt = ~uint64_t(0);
     }
@@ -294,6 +327,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
                    "copy " + std::to_string(cp) + " of buffer " + std::to_string(k) + "'s line");
     }
     if (m.lv & ~m.wv()) ++liveUnsent;
+    if (m.fl & ~m.lc & ~m.uem) ++lineWait;
     for (unsigned k = 0; k < kNWB; ++k)
       if (m.wv() >> k & 1) {
         b.expect(getBits(d.wpa_cc06h, k * kWL, kWL) == m.pa[k], "buffer " + std::to_string(k) + "'s line");
@@ -305,9 +339,14 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     unsigned vr = 0;
     for (unsigned bk = 0; bk < kNBK; ++bk) {
       if ((d.wof_cc05h >> bk & 1) && !held[bk]) held[bk] = true, heldAt[bk] = c, ++offers;
-      if (held[bk] && c >= heldAt[bk] + 1 && below(3) == 0 && !wait[bk].empty()) {
+      if (held[bk] && c >= heldAt[bk] + 1 && c >= nextRead[bk] && below(3) == 0 && !wait[bk].empty()) {
         vr |= 1u << bk;
         reads.push_back({c, bk, wait[bk].front()});
+        // the fill's write W at G + 2 or later (mostly soon): its pulse at W + 2;
+        // the bank's next EvictR after W
+        const uint64_t w = c + 2 + (below(4) ? below(2) : below(12));
+        vt[bk].push_back({w + 2, c + 2, wait[bk].front().pa});
+        nextRead[bk] = w + 1;
         wait[bk].pop_front();
         held[bk] = false;
         ++nreads;
@@ -335,18 +374,37 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     if (noise) {
       for (unsigned w = 0; w < (kNBK * kNI * kCW + 31) / 32; ++w) d.dq_cc07h[w] = uint32_t(r());
       for (unsigned w = 0; w < (kNBK * kNI * kR + 31) / 32; ++w) d.rc_cc08h[w] = uint32_t(r());
-      for (unsigned w = 0; w < (kNBK * kWL + 31) / 32; ++w) d.vpa_cc05h[w] = uint32_t(r());
       d.vent_cc05h = (uint64_t(r()) << 32 | r()) & ((uint64_t(1) << (kNBK * kWE)) - 1);
     }
-    uint64_t vpa = 0;
+    // btag's pulses: the victim's at W + 2, its line held; other fills' pulses
+    // on the bank before G + 2 and after the victim's pulse's next cycle
+    unsigned vtv = 0, vtl = 0;
+    for (unsigned bk = 0; bk < kNBK; ++bk) {
+      bool busy = false;
+      for (const auto &p : vt[bk]) busy = busy || (c >= p.quiet && c <= p.at + 1);
+      if (!vt[bk].empty() && c == vt[bk].front().at) {
+        const Pulse &p = vt[bk].front();
+        vtv |= 1u << bk, vtl |= 1u << bk, vtpq[bk] = p.line;
+        if (ctl == "invalid" && c >= n / 2 && !brk) vtl &= ~(1u << bk), brk = true;
+        if (p.at > p.quiet + 4) ++late;
+      } else if (ctl == "held" && c >= n / 2 && !brk && !vt[bk].empty() && c == vt[bk].front().at + 1) {
+        vtv |= 1u << bk, vtl |= 1u << bk, brk = true;
+      } else if (!busy && scenario != "idle" && below(scenario == "medium" ? 40 : 8) == 0) {
+        vtv |= 1u << bk, vtl |= below(2) << bk, vtpq[bk] = r() & ((uint64_t(1) << kWL) - 1);
+        ++vtNoise;
+      }
+      while (!vt[bk].empty() && c > vt[bk].front().at + 1) vt[bk].pop_front();
+      setBits(d.vtp_cc05h, bk * kWL, kWL, vtpq[bk]);
+    }
+    d.vtv_cc04h = vtv;
+    d.vtl_cc04h = vtl;
     unsigned vent = 0;
     std::vector<bool> corr(kWD, false);
     bool cue = false, cce = false;
     for (const auto &rd : reads) {
       if (c == rd.g + 1) {
-        setBits(d.vpa_cc05h, rd.bank * kWL, kWL, rd.v.pa);
         setBits(d.vent_cc05h, rd.bank * kWE, kWE, rd.v.ent);
-        vpa = rd.v.pa, vent = rd.v.ent;
+        vent = rd.v.ent;
       }
       if (c == rd.g + 3 || c == rd.g + 4) b.putDq(rd.bank, rd.v);
       if (c == rd.g + 4) {
@@ -398,21 +456,23 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     for (unsigned bk = 0; bk < kNBK; ++bk)
       if ((vr >> bk & 1) && !wait[bk].empty()) newEwt |= 1u << bk;
 
-    m.step(ewt, vr, snt, vpa, vent, corr, cue, cce);
+    m.step(ewt, vr, snt, vtv, vtpq, vent, corr, cue, cce);
     d.ewt_cc03h = ewt;
     b.edge();
     ewt = newEwt;
   }
   if (rnd && ctl.empty() && (!offers || !nreads || !ceN || !ueN || !ueHeld || !bothFull || !fullWait ||
-                                maxPassed < 2 || !liveUnsent)) {
-    std::fprintf(stderr, "wb: coverage: offers %u reads %u ce %u ue %u both_full %u full_wait %u max_passed %u live_unsent %u\n",
-                 offers, nreads, ceN, ueN, bothFull, fullWait, maxPassed, liveUnsent);
+                                maxPassed < 2 || !liveUnsent || !late || !vtNoise || !lineWait)) {
+    std::fprintf(stderr, "wb: coverage: offers %u reads %u ce %u ue %u both_full %u full_wait %u max_passed %u live_unsent %u "
+                 "late_line %u vt_noise %u line_wait %u\n",
+                 offers, nreads, ceN, ueN, bothFull, fullWait, maxPassed, liveUnsent, late, vtNoise, lineWait);
     ++b.fails;
   }
   if (rnd)
     std::printf("wb: coverage: offers=%u reads=%u sends=%u ce=%u ue=%u both_full=%u full_wait=%u max_passed=%u "
-                "ue_held=%u unoffered=%u live_unsent=%u\n",
-                offers, nreads, sends, ceN, ueN, bothFull, fullWait, maxPassed, ueHeld, unoffered, liveUnsent);
+                "ue_held=%u unoffered=%u live_unsent=%u late_line=%u vt_noise=%u line_wait=%u\n",
+                offers, nreads, sends, ceN, ueN, bothFull, fullWait, maxPassed, ueHeld, unoffered, liveUnsent, late, vtNoise,
+                lineWait);
   const std::string tag = ctl.empty() ? ":" : " control " + ctl + ":";
   std::printf("wb%s %s: %llu cycles, %u values checked, %u mismatches: %s\n", tag.c_str(),
               rnd ? "random" : scenario.c_str(), (unsigned long long)b.cyc, b.checked, b.fails,
@@ -431,7 +491,8 @@ int main(int argc, char **argv) {
   for (int i = 1; i + 1 < argc; ++i) {
     if (!std::strcmp(argv[i], "--control")) {
       ctl = argv[i + 1];
-      if (ctl != "nofix" && ctl != "fixed" && ctl != "unoffered") {
+      if (ctl != "nofix" && ctl != "fixed" && ctl != "early" && ctl != "nowait" && ctl != "unoffered" && ctl != "held" &&
+          ctl != "invalid") {
         std::fprintf(stderr, "wb: unknown control %s\n", ctl.c_str());
         return 2;
       }
