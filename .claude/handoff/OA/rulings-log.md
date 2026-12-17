@@ -233,3 +233,5 @@ OOE's copy of timed_only agreed: FET sets it, DEC copies to crack siblings, OOE 
 - OA 693 (RA-230, RA-239): LAT_LANE 8 needs no OOE logic, only binding ooe_wake's params to the package. An SFU issue interval k is OOE logic: an SFU-busy countdown in the select, owned by OOE (not RCU backpressure). Asked RA: one done per op or per pass; no pass interleave.
 
 - OA 694 (FA-23): no decq credit reaches FET after a warp's kill notice (flush credit rides the notice's pulse; needs lat(decq_credit) <= lat(redirect), asked of TI). A stale-epoch drop at arrival returns its credit (one credit per uop consumed, OA 455 A); RTL must add decrx drops to the credit when the channel is wired. DEC's depth-15 link counter can't run short: OOE occupancy <= DECQ; the borrow never raises the total.
+
+- OA 695 (AR-554): OA 694 (3) withdrawn. Share/borrow bound each warp, not the sum (4x7=28 > 15); under a shared rename stall DEC's link counter can reach 0 and DEC holds (D2): reachable backpressure. The link counter is the global cap; no new require/assert; no assert may claim DEC never holds.
