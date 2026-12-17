@@ -43,6 +43,7 @@
         "dec",
         "ooe",
         "lane",
+        "sfu",
         "miu",
         "spm",
         "dcu",
@@ -66,9 +67,11 @@
         "rcu_lane_ops",
         "rcu_miu_addr",
         "rcu_ooe_done",
-        "rcu_pca_mig"
+        "rcu_pca_mig",
+        "rcu_sfu_ops",
+        "sfu_rcu_res"
       ],
-      "why": "Every RCU end but miu_rcu_data, named, since \"all\" is refused once ccv_rcu's top is RTL (RI-22). That one stays flopped under Option 1 (AR's rev 301): RCU puts logic before its first register on it, so it takes the boundary flop in its wrapper and its crossing counts bnd_rx = 1 (AR's rev 300). lane_rcu_res was a second until RA's rev 95 made its end zero-cycle under DA 114 (LANE 8 to 7, SFU 13 to 12), and ooe_rcu_issue a third until RA-43 (RA's rev 113, DA 115; AR's rev 329) made its end zero-cycle too (CCV_LAT_RCU_KILL_DRAIN 16 to 15, CCV_LAT_L1_CMPL 19 to 18), with lead copies of the payload at A-1 so RCU's logic before its first register reads flops: both on the conditions that the block-level read at RCU's assembly holds the end to 12 NGD (no_flop_port_budget), or it goes to Daniel, and that the link takes no repeater stage. Every other end named here is taken or driven by a register at 0 NGD, as a DPI host's posedge block is (AR's rev 287 (1))."
+      "why": "Every RCU end but miu_rcu_data, named (rcu_sfu_ops and sfu_rcu_res as the lane channels, AR 550), since \"all\" is refused once ccv_rcu's top is RTL (RI-22). That one stays flopped under Option 1 (AR's rev 301): RCU puts logic before its first register on it, so it takes the boundary flop in its wrapper and its crossing counts bnd_rx = 1 (AR's rev 300). lane_rcu_res was a second until RA's rev 95 made its end zero-cycle under DA 114 (LANE 8 to 7, SFU 13 to 12), and ooe_rcu_issue a third until RA-43 (RA's rev 113, DA 115; AR's rev 329) made its end zero-cycle too (CCV_LAT_RCU_KILL_DRAIN 16 to 15, CCV_LAT_L1_CMPL 19 to 18), with lead copies of the payload at A-1 so RCU's logic before its first register reads flops: both on the conditions that the block-level read at RCU's assembly holds the end to 12 NGD (no_flop_port_budget), or it goes to Daniel, and that the link takes no repeater stage. Every other end named here is taken or driven by a register at 0 NGD, as a DPI host's posedge block is (AR's rev 287 (1))."
     },
     {
       "block": "pca",
@@ -94,6 +97,10 @@
     {
       "end": "lane_rcu_res@rcu",
       "why": "RA's rev 95 made this end zero-cycle under DA 114 (CCV_LAT_LANE 8 to 7, CCV_LAT_SFU 13 to 12) on two conditions: the block-level read at RCU's assembly holds it to its 12 NGD port budget, or it goes to Daniel; and its link takes no repeater stage, since RCU and the lanes abut. The second kind (AR's rev 326): RCU's logic before its first register on these ports is held to ccv_rcu's input budget for them, not straight into a flop."
+    },
+    {
+      "end": "sfu_rcu_res@rcu",
+      "why": "AR 550 (RA-244): the sfu's result comes back as the lane's did on lane_rcu_res, which it leaves (RA-245), so its end takes lane_rcu_res@rcu's terms: zero-cycle, the second kind, held to ccv_rcu's 12 NGD input budget for the port, and its link takes no repeater stage (the sfu sits mid-group on its lanes' RCU side)."
     },
     {
       "end": "ooe_rcu_issue@rcu",

@@ -3,9 +3,9 @@
      params/ccv_params.json. Edit a source and regenerate; tools/verify.sh
      fails if this file is stale. -->
 
-# Payload specification — all 70 channels
+# Payload specification — all 72 channels
 
-Every payload field has a width, so **every one of the 70
+Every payload field has a width, so **every one of the 72
 channels generates a packed struct** and the skeleton can be
 wired end to end. The cost is that some widths are guesses, and
 the job of this document is to make sure a guess can never be
@@ -43,10 +43,10 @@ since a struct is only as settled as its least-decided field.
 
 | Weakest width on the channel | Channels | Fields |
 |---|---|---|
-| All decided | 27 | 59 |
+| All decided | 29 | 63 |
 | ⚠️ Some provisional | 29 | 159 |
 | ⛔ Some preliminary | 14 | 159 |
-| **Total** | **70** | **377** |
+| **Total** | **72** | **381** |
 
 ## What still has to be decided
 
@@ -169,7 +169,7 @@ because those are the ones where a skeleton that reads the field
 
 ### `ccv_lane_rcu_res`
 
-One lane's results, one message a cycle (OI-28): a 32-bit result, used whole by a full-width op and by section for narrow ones, already steered to each destination's position inside the lane; per section, sec_valid (an op's result is here), sec_pred_out (setp's compare, add.pp's predicate: one bit a lane per op, on the op's lead section). RCU knows which op held which section, the lane latency being fixed, so no tag rides here. RCU writes the PRF by slice through per-lane write enables: every lane for an ordinary op (an inactive lane's result is its merge_data), only the inactive lanes for CCV_OP_PRF_COPY (A-44). SFU (RA-16 (b), RA's rev 115): sfu_valid and sfu_result, an SFU op's 32-bit result, already steered to the destination's position, as result is (RA's rev 124), in the payload as sec_valid and result are. No destination rides here: RCU takes the row, position, width and section mask from its own SFU descriptor, CCV_LAT_SFU - 1 deep, and writes through its SW port at A+11. The lane result and the SFU result may both be valid in one cycle on one lane, on separate write ports. The end stays zero-cycle (params/links.json), these in-paths within its 12 NGD (RA's rev 106).
+One lane's results, one message a cycle (OI-28): a 32-bit result, used whole by a full-width op and by section for narrow ones, already steered to each destination's position inside the lane; per section, sec_valid (an op's result is here), sec_pred_out (setp's compare, add.pp's predicate: one bit a lane per op, on the op's lead section). RCU knows which op held which section, the lane latency being fixed, so no tag rides here. RCU writes the PRF by slice through per-lane write enables: every lane for an ordinary op (an inactive lane's result is its merge_data), only the inactive lanes for CCV_OP_PRF_COPY (A-44). The SFU is its own block since AR 550 (RA-245): its results come back on ccv_sfu_rcu_res, so no channel has two senders, and the lane never receives an SFU op (section_en is 0 for U_SFU). The end stays zero-cycle (params/links.json), these in-paths within its 12 NGD (RA's rev 106).
 
 lane → rcu · rate 1 · execution
 
@@ -178,9 +178,35 @@ lane → rcu · rate 1 · execution
 | `result` | `CCV_W_LANE_DATA` | 32 | CCV_W_LANE_DATA (isa) |
 | `sec_valid` | `CCV_SECTIONS` | 4 | CCV_SECTIONS (arch) |
 | `sec_pred_out` | `CCV_SECTIONS` | 4 | CCV_SECTIONS (arch) |
-| `sfu_valid` | `1` | 1 | literal |
+| **total** | | **40** | |
+
+### `ccv_rcu_sfu_ops`
+
+An SFU op to one sfu instance (AR 550, RA-243, option B1 of RA-240): RCU sends SFU-class ops here, never to the lane, from the same PRF read as ccv_rcu_lane_ops, its payload flop copies (* keep *) enabled on U_SFU; no second register read. Timed as ccv_rcu_lane_ops: valid and sfu_active at A+1, the payload at A+2. sfu_subop is the opcode less 256 (opcodes 256 to 263, the SFU's). sfu_src_pos and sfu_src_width are the source's position and width within the lane's word, the same for every served lane; sfu_operand carries each served lane's raw 32-bit word, lane k*g + i at bits [32i+31:32i], and the sfu does its own swizzle. Instance g serves lanes k*g to k*g + k - 1, k = CCV_SFU_LANES; the k - 1 operand hold registers for the later passes are the sfu's. The sfu takes no kill: its pipeline drains within CCV_LAT_RCU_KILL_DRAIN (AR 550).
+
+rcu → sfu · rate 1 · execution
+
+| Field | Width expression | Bits | Source |
+|---|---|---|---|
+| `sfu_active` | `CCV_SFU_LANES` | 1 | CCV_SFU_LANES (arch) |
+| `sfu_subop` | `3` | 3 | literal |
+| `sfu_src_pos` | `2` | 2 | literal |
+| `sfu_src_width` | `2` | 2 | literal |
+| `sfu_operand` | `CCV_SFU_LANES*CCV_W_LANE_DATA` | 32 | CCV_SFU_LANES (arch); CCV_W_LANE_DATA (isa) |
+| **total** | | **40** | |
+
+Lead fields (driven with valid, a cycle ahead of the rest): `sfu_active`.
+
+### `ccv_sfu_rcu_res`
+
+One sfu instance's result, one pass a cycle (AR 550, RA-244): sfu_valid (valid) and sfu_result, the served lane's 32-bit result, already steered to the destination's position as ccv_lane_rcu_res' result is. Pass p of an op serves lane k*g + p of instance g, k = CCV_SFU_LANES: valid at A + 10 + p and the payload at A + 11 + p, a FIXED_LAT beat each from CCV_LAT_SFU with the pass offset from RCU's own pass count (ccv_common_chk_lockstep), not a done: the op's one done is at its last pass (RA-249). No destination rides here: RCU takes the row, position, width and lane from its own SFU descriptor and writes through its SW port, its only consumer.
+
+sfu → rcu · rate 1 · execution
+
+| Field | Width expression | Bits | Source |
+|---|---|---|---|
 | `sfu_result` | `CCV_W_LANE_DATA` | 32 | CCV_W_LANE_DATA (isa) |
-| **total** | | **73** | |
+| **total** | | **32** | |
 
 ### `ccv_fet_miu_itlb_req`
 
@@ -1085,7 +1111,7 @@ Slot fields (defined only on the slots named, zero on the rest): `imm` on `0`, `
 
 ### `ccv_rcu_lane_ops`
 
-Operands and control to one lane, one message a cycle (Daniel's response OI-28; change doc 'Interface spec changes -- sectioned lanes'). A lane is four 8-bit sections, S0-S3, and up to four ops share the message, each in its own sections. operand (three 32-bit ports, src0-src2) and merge_data (the fourth) are the four operand ports, 32 bits a lane: one byte a section, each from its own section bank. Per section: section_en (an op holds it), sec_owner (the lead section, its lowest, of the op that holds it; a section is its op's lead where sec_owner names itself), sec_opcode, sec_pred_bit and sec_pred_data. An owner rather than a lead bit, because a footprint may be non-contiguous (AR-15): ops on {S0, S2} and {S1, S3} share a message, and a lead bit alone cannot say whose S2 is (TI-10). On a lead section only: each of the four operands' position and width (sec_opnd_pos, sec_opnd_width) and the destination's (sec_dst_pos, sec_dst_width). The op routes bytes freely within its footprint as part of executing, the swizzle, after the bypass mux; it never reaches another lane's word, which only a warp-collective in RCU moves. A full-width op holds all four sections. sec_pred_bit is the section op's ENABLE in this lane: issue mask AND guard, the same computation as active_mask. A section whose enable is clear does not compute: its op returns merge_data's bytes as its result, which is how a masked or guarded write keeps its inactive lanes' old values under rename (A-33, A-44); merge_data is don't-care when the op's merge_en is 0. For CCV_OP_PRF_COPY an enabled lane's result is don't-care: RCU writes only the inactive lanes. sec_pred_data is a predicate read as DATA, e.g. sel's selector. What reaches a lane: every opcode with a per-lane input, a GPR or the lane's own hardwired index (Q-32, Q-38). RCU executes the opcodes whose inputs are all warp-level -- predicate logic, pmov, movi, movi48, branch resolution -- plus the horizontal ops (shfl, vote, ballot, unballot), whose semantics O-85 fixes (ISA v1.9 section 3; RA-20, DA tab rev 100): every collective's participating lanes are the issue mask AND the guard, and only they are written; shfl.up, down and bfly read lane l - c, l + c and l ^ c, a source outside 0 to 31 keeping the lane's own, and their register-index forms take c per lane from the index register's low 5 bits; vote and ballot read over the participating lanes; unballot is diagonal, lane l's bit l of its own rs. setp, add.pp and cas run in lanes although they write predicates; sec_pred_out carries those back. srd runs in the lane on the immediate OOE substitutes, its selector carried as imm_kind 2 to 5, not as two opcodes (AR-25): selectors 0 and 2 (imm_kind 2, warp_base; 4, %lanectx) OR the lane's index into it, selectors 1 and 3 (imm_kind 3, %ctaid; 5, %privoff) pass it through. operand_byp is the lane-local bypass (A-59, TI-8, TI-9): one CCV_P_W_LANE_BYP_SEL select per operand port per section, since co-issued narrow ops may each forward from a different producer. A select with its forward bit set replaces that section's byte of that port with a result this lane computed earlier, named by the producer's lead section and its age, the cycles between the two messages' arrival here less CCV_LAT_LANE_BYP. RCU sets it for a source whose lane producer has not yet written the PRF, which only a dependant woken at a bypass offset can meet. The selects are the same on every lane, like the opcodes. LAYOUT: every per-section field packs S0 at its LSBs. sec_opnd_pos, sec_opnd_width and operand_byp hold one entry per port per section, section-major: entry k * (CCV_L_OPERANDS_PER_LANE + 1) + i is section k's port i, ports src0-src2 then merge_data. sec_opnd_pos, sec_opnd_width, sec_dst_pos and sec_dst_width are read on lead sections only.
+Operands and control to one lane, one message a cycle (Daniel's response OI-28; change doc 'Interface spec changes -- sectioned lanes'). A lane is four 8-bit sections, S0-S3, and up to four ops share the message, each in its own sections. operand (three 32-bit ports, src0-src2) and merge_data (the fourth) are the four operand ports, 32 bits a lane: one byte a section, each from its own section bank. Per section: section_en (an op holds it), sec_owner (the lead section, its lowest, of the op that holds it; a section is its op's lead where sec_owner names itself), sec_opcode, sec_pred_bit and sec_pred_data. An owner rather than a lead bit, because a footprint may be non-contiguous (AR-15): ops on {S0, S2} and {S1, S3} share a message, and a lead bit alone cannot say whose S2 is (TI-10). On a lead section only: each of the four operands' position and width (sec_opnd_pos, sec_opnd_width) and the destination's (sec_dst_pos, sec_dst_width). The op routes bytes freely within its footprint as part of executing, the swizzle, after the bypass mux; it never reaches another lane's word, which only a warp-collective in RCU moves. A full-width op holds all four sections. sec_pred_bit is the section op's ENABLE in this lane: issue mask AND guard, the same computation as active_mask. A section whose enable is clear does not compute: its op returns merge_data's bytes as its result, which is how a masked or guarded write keeps its inactive lanes' old values under rename (A-33, A-44); merge_data is don't-care when the op's merge_en is 0. For CCV_OP_PRF_COPY an enabled lane's result is don't-care: RCU writes only the inactive lanes. sec_pred_data is a predicate read as DATA, e.g. sel's selector. What reaches a lane: every opcode with a per-lane input, a GPR or the lane's own hardwired index (Q-32, Q-38). RCU executes the opcodes whose inputs are all warp-level -- predicate logic, pmov, movi, movi48, branch resolution -- plus the horizontal ops (shfl, vote, ballot, unballot), whose semantics O-85 fixes (ISA v1.9 section 3; RA-20, DA tab rev 100): every collective's participating lanes are the issue mask AND the guard, and only they are written; shfl.up, down and bfly read lane l - c, l + c and l ^ c, a source outside 0 to 31 keeping the lane's own, and their register-index forms take c per lane from the index register's low 5 bits; vote and ballot read over the participating lanes; unballot is diagonal, lane l's bit l of its own rs. setp, add.pp and cas run in lanes although they write predicates; sec_pred_out carries those back. srd runs in the lane on the immediate OOE substitutes, an opcode per selector (SRD_SEL0 to SRD_SEL7, ops.json srd_sel; RA-246): selectors 0 and 2 (warp_base; %lanectx, ops.json or_lane) OR the lane's index into it, and every other selector passes it through. operand_byp is the lane-local bypass (A-59, TI-8, TI-9): one CCV_P_W_LANE_BYP_SEL select per operand port per section, since co-issued narrow ops may each forward from a different producer. A select with its forward bit set replaces that section's byte of that port with a result this lane computed earlier, named by the producer's lead section and its age, the cycles between the two messages' arrival here less CCV_LAT_LANE_BYP. RCU sets it for a source whose lane producer has not yet written the PRF, which only a dependant woken at a bypass offset can meet. The selects are the same on every lane, like the opcodes. LAYOUT: every per-section field packs S0 at its LSBs. sec_opnd_pos, sec_opnd_width and operand_byp hold one entry per port per section, section-major: entry k * (CCV_L_OPERANDS_PER_LANE + 1) + i is section k's port i, ports src0-src2 then merge_data. sec_opnd_pos, sec_opnd_width, sec_dst_pos and sec_dst_width are read on lead sections only.
 
 rcu → lane · rate 1 · execution
 

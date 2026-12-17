@@ -189,7 +189,10 @@
 #     A+2, so they share R's one write         RCU): collectives write at
 #     port (RA-16 (a), AR's rev 265)           A+4; RCU refuses each
 #   an SFU result is taken only for an SFU  sfu-valid-stray (vadd, both
-#     op in flight (RA-16 (b), RA rev 115)     pairs): RCU refuses lane 3's
+#     op in flight (AR 550, RA-244)            pairs): RCU refuses sfu 3's
+#   each sfu pass lands at CCV_LAT_SFU - 1  sfu-at-lane-lat (lnorm1, both
+#     + p (AR 550, RA-242)                     RCUs): passes at the lane's
+#                                                latency, refused
 #   serial 5 is C_RECONV's no-op, complete  nop-real-op (vadd, model OOE):
 #     at rename (RA-16 (f), OA rev 393)        the add never runs; MIU
 #                                                refuses its stored sum
@@ -2527,19 +2530,34 @@ for pair in model/model model/stub stub/model stub/stub; do
     bad "--break lead-src-corrupt ($impl RCU)" "first: $(grep -m1 '^CHECK' "$l")"
   fi
 done
-# The SFU result on ccv_lane_rcu_res (RA-16 (b), RA's rev 115): RCU takes
-# sfu_valid only for an SFU op it has in flight, from its own descriptor.
-# None runs yet, so the lanes drive it 0; sfu-valid-stray has lane 3 drive
-# it once, and RCU refuses it by name, on the model pair and the stub pair.
+# The SFU result on ccv_sfu_rcu_res (AR 550, RA-244; RA-16 (b) before it):
+# RCU takes a pass only for an SFU op it has in flight, from its own
+# descriptor. vadd runs none; sfu-valid-stray has sfu 3 send one result
+# once, and RCU refuses it by name, on the model pair and the stub pair.
 for impl in model stub; do
   env=""; [ "$impl" = stub ] && env="CCV_OOE_IMPL=stub CCV_RCU_IMPL=stub"
   log="$B/kernel_sfu-valid-stray-$impl.log"
   env $env "$SKEL" --kernel build/oracle/vadd/oracle.jsonl --break sfu-valid-stray >"$log" 2>&1
-  n=$(grep -c "^CHECK rcu: lane 3 sfu_valid with no SFU op in flight (RA-16 (b))$" "$log")
+  n=$(grep -c "^CHECK rcu: sfu 3 sfu_valid with no SFU op in flight (AR 550)$" "$log")
   if [ "$n" = 1 ] && [ "$(field "$log" check_failures)" != 0 ]; then
     say "--break sfu-valid-stray ($impl pair): RCU refuses a stray SFU result" "PASS ($(field "$log" check_failures) checks)"
   else
     bad "--break sfu-valid-stray ($impl pair)" "$n refused: $(grep '^KERNEL' "$log")"
+  fi
+done
+# sfu-at-lane-lat: every sfu pass leaves at the lane's latency, not the
+# sfu's (AR 550, RA-242). RCU times each pass from its own descriptor,
+# CCV_LAT_SFU - 1 + p after it took the op, and refuses lnorm1's first.
+# lnorm1 needs OOE's model, so the stub run swaps in RCU's stub alone.
+for impl in model stub; do
+  env=""; [ "$impl" = stub ] && env="CCV_RCU_IMPL=stub"
+  log="$B/kernel_sfu-at-lane-lat-$impl.log"
+  env $env "$SKEL" --kernel build/oracle/lnorm1/oracle.jsonl --break sfu-at-lane-lat >"$log" 2>&1
+  n=$(grep -c "^CHECK rcu: seq [0-9]*'s SFU pass 0 reached the PRF [0-9]* cycles after RCU took it, not CCV_LAT_SFU - 1 + 0 = " "$log")
+  if [ "$n" -ge 1 ] && [ "$(field "$log" check_failures)" != 0 ]; then
+    say "--break sfu-at-lane-lat ($impl RCU): RCU refuses an SFU pass at the lane's latency" "PASS ($(field "$log" check_failures) checks)"
+  else
+    bad "--break sfu-at-lane-lat ($impl RCU)" "$n refused: $(grep '^KERNEL' "$log")"
   fi
 done
 # serial 5 (RA-16 (f), OA's rev 393): C_RECONV, a hint, completes at rename

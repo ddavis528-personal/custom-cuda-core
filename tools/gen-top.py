@@ -111,6 +111,26 @@ def inst_name(btype, idx, ninst):
 DFT_PORTS = ("scan_en", "test_en")
 
 
+def instance_params(blocks):
+    """A block whose count is a parameter (AR 550: sfu, CCV_SFU_COUNT) names
+    it as instances_param, and its instances must equal that parameter's
+    value: every reader takes instances as the integer, and this holds it to
+    params/ccv_params.json, so changing the parameter without the count, or
+    the count without the parameter, fails the generator."""
+    vals = {p["name"]: p.get("value")
+            for p in json.load(open(os.path.join(ROOT, "params", "ccv_params.json")))["params"]}
+    for b in blocks:
+        n = b.get("instances_param")
+        if n is None:
+            continue
+        if n not in vals:
+            raise SystemExit("gen-top: params/blocks.json %s: instances_param %s is not a "
+                             "parameter" % (b["name"], n))
+        if b["instances"] != vals[n]:
+            raise SystemExit("gen-top: params/blocks.json %s: instances %d, but %s is %s: "
+                             "set them together" % (b["name"], b["instances"], n, vals[n]))
+
+
 def bist_ports(blocks):
     """{block: [(name, width)]}: each block's BIST, repair and DFT ports
     (params/bist.json; DA rulings TI-474 to TI-476, Daniel 2026-11-28),
@@ -1570,6 +1590,7 @@ def gen_cr(btype, chans, cinst):
 def main():
     check = "--check" in sys.argv
     d, blocks, binst, chans, cinst, ninst, common = load()
+    instance_params(blocks)
     BIST.update(bist_ports(blocks))
     ports = {b["name"]: block_ports(b["name"], chans, ninst, common, len(binst))
              for b in blocks}

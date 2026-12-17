@@ -101,8 +101,8 @@
 //                  (RA 109 (b)): R reads the wrong register
 //   ignore-mask    RCU's predicate merge drops the active mask (A-43)
 //   conflate-pred  DEC names the guard as the predicate destination (pguard)
-//   sfu-valid-stray  lane 3 drives sfu_valid with no SFU op in flight, which
-//                  RCU must refuse (RA-16 (b), RA's rev 115)
+//   sfu-valid-stray  sfu 3 sends a result with no SFU op in flight, which
+//                  RCU must refuse (AR 550; RA-16 (b), RA's rev 115)
 //   nop-real-op    DEC gives the C_ADD whose sum is stored serial 5, C_RECONV's
 //                  no-op, so OOE completes it at rename (RA-16 (f), OA's rev 393)
 //   pmov-negate    RCU inverts register pmov's ps0 negate (OA's rev 396); with

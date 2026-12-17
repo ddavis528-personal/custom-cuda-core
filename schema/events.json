@@ -45,15 +45,16 @@
     "UNIT_OOE": 4,
     "UNIT_RCU": 5,
     "UNIT_LANE": 6,
-    "UNIT_MIU": 7,
-    "UNIT_SPM": 8,
-    "UNIT_DCU": 9,
-    "UNIT_MLC": 10,
-    "UNIT_RAU": 11,
-    "UNIT_SYU": 12,
-    "UNIT_PCA": 13,
-    "UNIT_CRU": 14,
-    "UNIT_EXB": 15
+    "UNIT_SFU": 7,
+    "UNIT_MIU": 8,
+    "UNIT_SPM": 9,
+    "UNIT_DCU": 10,
+    "UNIT_MLC": 11,
+    "UNIT_RAU": 12,
+    "UNIT_SYU": 13,
+    "UNIT_PCA": 14,
+    "UNIT_CRU": 15,
+    "UNIT_EXB": 16
   },
   "events": [
     {

@@ -1633,8 +1633,35 @@
       "status": "tunable",
       "decided_at": "generated",
       "source": "Daniel's responses OA-4 (2026-10-08), a placeholder; 12 to 13 at AR's rev 287 (re:RI-11); derived from CCV_LAT_SFU_BASE at AR's revs 300 and 301 (re:RI-16)",
-      "doc": "Full latency of lat_class 4, the SFU (rcp, rsqrt, sqrt, ex2, lg2, sin, cos, rcp.u32): issue to the result readable in the PRF, counted as CCV_LAT_LANE is: base plus each lane crossing's repeater stages and bnd_rx (AR's revs 300 and 301 (re:RI-16)). 12 at the defaults (RA's rev 95: ccv_lane_rcu_res's end at RCU zero-cycle). RCU's kill drain follows it (2 + the issue link's stages and bnd_rx + this + 1 + the done link's: 16 at the defaults, its issue end flopped; 17 before RA's rev 95), derived, never written as a number (AR's rev 288).",
-      "derive": "CCV_LAT_SFU_BASE + link_n('rcu_lane_ops') + bnd_rx('rcu_lane_ops') + link_n('lane_rcu_res') + bnd_rx('lane_rcu_res')"
+      "doc": "Full latency of lat_class 4, the SFU (rcp, rsqrt, sqrt, ex2, lg2, sin, cos, rcp.u32), pass 0's (RA-246 (1)): issue to the result readable in the PRF, counted as CCV_LAT_LANE is: base plus each crossing's repeater stages and bnd_rx (AR's revs 300 and 301 (re:RI-16)), now ccv_rcu_sfu_ops and ccv_sfu_rcu_res, the sfu block's own channels (AR 550), which take the lane channels' stages. 12 at the defaults. Pass p lands p cycles later; CCV_LAT_SFU_LAST is the last's. RCU's kill drain follows the last pass (CCV_LAT_RCU_KILL_DRAIN), derived, never written as a number (AR's rev 288).",
+      "derive": "CCV_LAT_SFU_BASE + link_n('rcu_sfu_ops') + bnd_rx('rcu_sfu_ops') + link_n('sfu_rcu_res') + bnd_rx('sfu_rcu_res')"
+    },
+    {
+      "name": "CCV_SFU_LANES",
+      "value": 1,
+      "status": "arch",
+      "decided_at": "preliminary: 2 or 4 follows OI's S1 price under RA-239",
+      "source": "RA-241 (AR 550, RA-240)",
+      "require": "((CCV_SFU_LANES == 1) + (CCV_SFU_LANES == 2) + (CCV_SFU_LANES == 4) == 1) * ((CCV_WARP_LANES // CCV_SFU_LANES) * CCV_SFU_LANES == CCV_WARP_LANES) == 1",
+      "doc": "k, the lanes one sfu instance serves (AR 550): the sfu count is CCV_SFU_COUNT = CCV_WARP_LANES / k, and instance g serves lanes k*g to k*g + k - 1, pass p of an SFU op serving lane k*g + p one cycle after pass p - 1 (RA-240). 1 is today's machine with the SFU outside the lane. Read by the top generator (the instance count), RCU (its passes and SW lane mask per pass) and OOE (the SFU-class issue interval, OA under RA-239)."
+    },
+    {
+      "name": "CCV_SFU_COUNT",
+      "value": 32,
+      "status": "arch",
+      "decided_at": "generated",
+      "source": "RA-242 (AR 550)",
+      "derive": "CCV_WARP_LANES // CCV_SFU_LANES",
+      "doc": "sfu instances, one per CCV_SFU_LANES adjacent lanes (AR 550). params/blocks.json's sfu instances is this value, which tools/gen-top.py holds it to."
+    },
+    {
+      "name": "CCV_LAT_SFU_LAST",
+      "value": 12,
+      "status": "tunable",
+      "decided_at": "generated",
+      "source": "RA-246 (2) (AR 550)",
+      "derive": "CCV_LAT_SFU + CCV_SFU_LANES - 1",
+      "doc": "Issue to the last pass's result being readable in the PRF (RA-246 (2)): pass p lands CCV_LAT_SFU + p. The SFU op's one done, at its last pass (RA-249), and the wake for its consumers (OA under RA-239)."
     },
     {
       "name": "CCV_LAT_RCU_KILL_DRAIN",
@@ -1643,7 +1670,7 @@
       "decided_at": "generated",
       "source": "RA-14, RA-16 (g), RA-23 and RA-30; AR's revs 263 and 288 (derived, never a number)",
       "doc": "RCU's kill drain: the cycles from kill_valid landing at RCU until RCU may raise kill_ack (the level of RA-23, AR's rev 264), so long that everything RCU accepted before the kill has finished as scheduled and its done has landed in OOE. RCU keeps no warp identity, so it searches for nothing: a counter of about 5 bits, loaded with this, and its quiescence is the count expired, no demotion row of a killed warp left to send, and no command, map or restore row held for one (AR's rev 264). 2 (the kill flopped, CG-5 and RST-1, and the last accepted issue) + the issue crossing's repeater stages and bnd_rx + CCV_LAT_SFU, the longest class + 1 + the done crossing's: 15 at the defaults, ccv_ooe_rcu_issue's end at RCU zero-cycle (bnd_rx 0; RA-43, AR's rev 329), 16 while it was flopped.",
-      "derive": "2 + link_n('ooe_rcu_issue') + bnd_rx('ooe_rcu_issue') + CCV_LAT_SFU + 1 + link_n('rcu_ooe_done') + bnd_rx('rcu_ooe_done')"
+      "derive": "2 + link_n('ooe_rcu_issue') + bnd_rx('ooe_rcu_issue') + CCV_LAT_SFU_LAST + 1 + link_n('rcu_ooe_done') + bnd_rx('rcu_ooe_done')"
     },
     {
       "name": "CCV_LAT_COLLECTIVE",

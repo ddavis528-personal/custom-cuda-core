@@ -24,6 +24,8 @@
   "ccv_rau_ports.svh",
   "ccv_rcu_cr.svh",
   "ccv_rcu_ports.svh",
+  "ccv_sfu_cr.svh",
+  "ccv_sfu_ports.svh",
   "ccv_spm_cr.svh",
   "ccv_spm_ports.svh",
   "ccv_syu_cr.svh",
