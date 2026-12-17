@@ -126,7 +126,7 @@ module dcu_wb #(
   // straight from its own flop.
   output logic [2*NWB*WL-1:0]    wkpa_cc06h,
   output logic [2*NWB-1:0]       wklv_cc06h,
-  output logic [NWB*WE-1:0]      went_cc06h,
+  output logic [NWB*WE-1:0]      went_cc09h,
   output logic [NWB*WD-1:0]      wd_cc09h,
   output logic [WNW-1:0]         wold_cc05h,
   input  logic [NWB-1:0]         snt_cc04h,
@@ -327,15 +327,24 @@ module dcu_wb #(
     cv_q_cc05h <= rst_r01h ? '0 : cw_cc05h;
     lc_q_cc05h <= rst_r01h ? '0 : cv_q_cc05h | (lc_q_cc05h & ~(fl_q_cc05h & snt_cc04h));
   end
+  // The entry rides beside the bank's select to G + 4 (gated with it) and
+  // is taken with the buffer's data (d_en): a buffer's 7 entry flops alone
+  // are under 8 (CG-4), and the entry is read only once the buffer offers,
+  // after its data.
+  logic [WE-1:0] enq_q_cc06h, enq_q_cc07h, enq_q_cc08h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (bs6_en_cc05h) enq_q_cc06h <= enn_cc05h;
+  end
+  always_ff @(posedge dcu_core_clk) begin
+    if (bs7_en_cc06h) enq_q_cc07h <= enq_q_cc06h;
+  end
+  always_ff @(posedge dcu_core_clk) begin
+    if (bs8_en_cc07h) enq_q_cc08h <= enq_q_cc07h;
+  end
   logic [WL-1:0] pa_q_cc06h [NWB];
-  logic [WE-1:0] en_q_cc06h [NWB];
+  logic [WE-1:0] en_q_cc09h [NWB];
   logic [WD-1:0] bd_q_cc09h [NWB];
   for (genvar k = 0; k < NWB; k++) begin : g_buf
-    logic m_en_cc05h;
-    assign m_en_cc05h = g_q_cc05h && b_q_cc05h == WNW'(k);
-    always_ff @(posedge dcu_core_clk) begin
-      if (m_en_cc05h) en_q_cc06h[k] <= enn_cc05h;
-    end
     logic [WL-1:0] pan_cc05h;
     always_comb begin
       pan_cc05h = '0;
@@ -351,6 +360,7 @@ module dcu_wb #(
     always_ff @(posedge dcu_core_clk) begin
       if (d_en_cc08h) begin
         bd_q_cc09h[k]  <= bdn_cc08h;
+        en_q_cc09h[k]  <= enq_q_cc08h;
         sec_q_cc09h[k] <= sec_cc08h;
         ded_q_cc09h[k] <= ded_cc08h;
       end
@@ -363,7 +373,7 @@ module dcu_wb #(
       end
       assign wkpa_cc06h[(c*NWB + k)*WL +: WL] = pak_q_cc06h;
     end
-    assign went_cc06h[k*WE +: WE] = en_q_cc06h[k];
+    assign went_cc09h[k*WE +: WE] = en_q_cc09h[k];
     assign wd_cc09h[k*WD +: WD] = bd_q_cc09h[k];
   end
 

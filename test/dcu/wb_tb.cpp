@@ -331,7 +331,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     for (unsigned k = 0; k < kNWB; ++k)
       if (m.wv() >> k & 1) {
         b.expect(getBits(d.wpa_cc06h, k * kWL, kWL) == m.pa[k], "buffer " + std::to_string(k) + "'s line");
-        b.expect(getBits(d.went_cc06h, k * kWE, kWE) == m.ent[k], "buffer " + std::to_string(k) + "'s entry");
+        b.expect(getBits(d.went_cc09h, k * kWE, kWE) == m.ent[k], "buffer " + std::to_string(k) + "'s entry");
         b.expect(b.getWd(k) == m.data[k], "buffer " + std::to_string(k) + "'s data is not the victim's, corrected");
       }
 
