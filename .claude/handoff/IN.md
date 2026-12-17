@@ -112,6 +112,7 @@ state and TI's handover list: search it, don't read it whole).
   scratchpad replay-trial-1/ and -2/. The requireds route does not move
   the structural FO4 term. Next idea, only if Daniel asks: a fanout-aware
   ABC map (buffering/SC flow). Detail in IN/history.md if needed.
+- IN-81 (rev 67, node .68196) Re SA-11 (SA = SYU architect, new; tab ea4f0c49-fdb1; roster line only on ccr-80102643-4n8bv4, so notice.py can't find SA until it merges: SA's session session_01QPk2jvevmidPpWNa6941w1, notice hand-composed): template docs/pca-impl.md; SYU sections wait on a row naming SI's paths. SA rung.
 - IN-79 (rev 65, node .66578) Re PI-31: kill ports stay straight, check-ngd unchanged (agrees TI rev 820); PI rung.
 - IN-78 (rev 64, node .65415) Re MI-207/MA rev 574: no gate change; MI
   writes "block": true + "ruling" waivers on miu_rec (DI-238 form); block
