@@ -2,7 +2,8 @@
 
 ## Register (doc JApHYjaUESeq8tsGMGXMU5)
 - **AR tab:** node bc521c46-9710, responses table m8yvbw8rqgz.2139.
-  - Latest row: AR 528 .850287 (tab rev 530); the next row inserts after it.
+  - Latest row: AR 531 .854445 (tab rev 532); the next row inserts after it.
+  - DA tab latest row .153545 (rev 150, LANE to RA and SYU to SA).
   - A find-replace through the Docs update tool failed with a JSON parse error
     four times on 11-21; clarify in the notice instead of retrying.
   - A whole row can't be replaced; replace its last cell's paragraph
@@ -25,6 +26,7 @@
   | DI | 1ea5d5b3-6e9c |
   | WA | c7e32865-f040 |
   | FA | f114ad24-72d4 |
+  | SA | ea4f0c49-fdb1 (file 1c692378-f259, order a66; the next new tab is a67) |
   | WI | a6f35a42-72ad |
   | PI | a7a89d54-1290 |
   | SW | 8e904ad0-1626 |

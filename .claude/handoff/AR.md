@@ -45,7 +45,16 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - None. (SWEEP-8 merge gated and pushed 12-15 at 3feed28c7.)
 
 ## Open work, most urgent first
-0. **Next blocks: FET+DEC architect only (Daniel 12-17, DA row .152256).**
+0. **LANE to RA, SYU to SA (Daniel 12-17, DA row .153545).** AR wrote
+   docs/lane-arch.md (to RA, AR 530 .853402, notified) and docs/syu-arch.md
+   with seed .claude/handoff/SA.md, roster SA (session null), SA register
+   tab (node ea4f0c49-fdb1, order a66). AR 531 (.854445) asks TI for the
+   CLAUDE.md start lines. LI and SI reserved. Daniel starts SA. When RA
+   takes the LANE tab and SA the SYU tab, AR stops editing them. FA-1
+   answered by AR 529 (.851136); SYU tab rev 15 (nanowait rs=0 answered at
+   once by SYU). PF-63/64 carry "Later" bullets (relative waits, sidebands,
+   MONITOR its own op).
+   **FET+DEC architect only (Daniel 12-17, DA row .152256).**
    One architect FA for FET and DEC; implementers FI (FET) and EI (DEC)
    reserved, not created until FA's spec is well defined. AR wrote
    docs/frontend-arch.md, seed .claude/handoff/FA.md, roster FA (session
