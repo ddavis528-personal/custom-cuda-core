@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 668, IS 217, CP 169, OI 576, RA 214, RI 143, MA 590, FA 2, SA 31,
-DA 145, MI 236, WA 180, DI 301, TI 799, AR 524, SW 31, IN 55. MA 556
+Conventions 24, OA 668, IS 217, CP 169, OI 576, RA 214, RI 143, MA 592, FA 2, SA 32,
+DA 145, MI 236, WA 180, DI 303, TI 799, AR 524, SW 31, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -91,7 +91,11 @@ None beyond the push of this commit.
    MA signs. Waits: MI.
    SA-26 (SA 31): MA 590 (rung): DCU arms at the MONITOR's lookup
    (execute), before its kind 6 report; a miss or changed line wakes at
-   the arm; MA backs SYU keeping wake-pending regardless of arm. Waits: SA, OA (c).
+   the arm; MA backs SYU keeping wake-pending regardless of arm. Closed
+   (SA 32: SA-26/27 applied, SYU tab rev 88; OA 704 answered (c)).
+   DI-256 (DI 303): MA 591 + 592 (rung): victim dirty-bit lag up to 2
+   accepted (CCV_DCU_VDIRTY_LAG, S1 +5/+7); W+1 victim PA with a CHECK;
+   DCU tab amended (spec rev 284, para .143738). Waits: DI.
    MI-212 (329a2ce3f, gate-scratch/MI-ma54): MA 589 (rung): signed
    arrival 11.0 on 12 miu_mq inputs (13.2 inside, 24.2 total; senders'
    outs held to 11.0); miu_late's record port free removed in the same
