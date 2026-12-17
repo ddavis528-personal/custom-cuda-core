@@ -8867,6 +8867,10 @@ static std::unique_ptr<Block> makeRau(int inst, Kernel &k) {
 /// stops the run rather than run the stub in its place.
 std::unique_ptr<Block> makeFetModel(int inst, Kernel &k) __attribute__((weak));
 std::unique_ptr<Block> makeDecModel(int inst, Kernel &k) __attribute__((weak));
+/// SI's SYU model (sim/syu/; SA-28, TI-862): CCV_SYU_IMPL selects model or
+/// stub (the default) the same way, until it passes M0; weak until SI appends
+/// its files to blocks.list.
+std::unique_ptr<Block> makeSyuModel(int inst, Kernel &k) __attribute__((weak));
 
 template <class StubT>
 static std::unique_ptr<Block> makeImpl(const char *var, const char *dir,
@@ -8920,7 +8924,7 @@ std::unique_ptr<Block> makeKernelBlock(int inst, Kernel &k) {
   case Blk::RAU:  return makeRau(inst, k);          // CCV_RAU_IMPL
   case Blk::PCA:  return makePca(inst, k);          // CCV_PCA_IMPL
   case Blk::CRU:  return std::make_unique<Cru>(inst, k);
-  case Blk::SYU:  return std::make_unique<Syu>(inst, k);
+  case Blk::SYU:  return makeImpl<Syu>("CCV_SYU_IMPL", "sim/syu/", makeSyuModel, inst, k);
   case Blk::SPM:  return std::make_unique<Spm>(inst, k);
   default:
     return std::make_unique<Idle>(inst, k, blkName(kBlkInsts[inst].type));
