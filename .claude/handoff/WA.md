@@ -34,13 +34,15 @@ Branch `ccr-564baaef-1wyjsz` in both repos. AR's seed is in git history
 ## Bookmarks (tab revs read)
 See the last lines of WA/history.md or the newest sweep line below.
 DA 145, AR 537, OA 663, IS 228,  OI 576, CP 169, RA 214, RI 153, MA 552, MI 221,
-DI 275, Conv 24, WA 204, WI 143, PI 74, SW 31, IN 37, TI 832, FA 35, SA 4 (12-17). RAU tab 189, PCA tab 98.
+DI 275, Conv 24, WA 204, WI 143, PI 74, SW 31, IN 37, TI 832, FA 35, SA 6 (12-17). RAU tab 189, PCA tab 98.
 Last WA responses row m8yvbw8rqgz.470641 (rev 204, re:TI-843; append rows with insert side end on table m8yvbw8rqgz.877, as blocks); last opens row WA-38 = m8yvbw8rqgz.454443
 (rev 181). SWEEP-8 source 86671343e merged (27211b579). Friday pings: next 12-18
 (notice.py ping, then check pongs).
 
 ## Open work, most urgent first
 00. Threads (12-16), waiting on others:
+   - re:SA-13 (SA 6, Needs —): SA confirms mixed warp: ready only when no lane waits at a barrier; timed-only gets no SYU
+     ready; op 2 drops timed/monitored lanes without cancel (CRU deadline, RAU lead stand), keeps armed/wake-pending. Fold.
    - TI-843 (WA 204, notice TI): agreed timed_only on fet_dec_instr/dec_ooe_uop/ooe_rau_status; RAU latches it
      at demote (set: lead/mwake; clear: SYU ready), clears at restore/free/kill. TI lands with TI-840 batch;
      WI builds latch + assertion/mutation; WA folds into RAU tab Waiting warps.
