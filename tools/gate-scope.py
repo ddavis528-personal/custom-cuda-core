@@ -47,15 +47,20 @@ RCU_READERS = {
     "tools/check-sv-hosted.sh": ["svh", "links"],
 }
 # PI's PCA RTL (PI-20): check-cg and check-ngd (their rtl/** globs and
-# test/pca/cg-units.json), PI's benches (pca_rtl) and proofs (pca_formal).
-# Nothing else reads rtl/pca/ while PCA is not an RTL top; the selftest
-# fails when anything else does (PCA_READERS, as RCU_READERS).
-PCA_RTL = ["cg", "ngd", "pca_rtl", "pca_formal"]
+# test/pca/cg-units.json), PI's benches (pca_rtl) and proofs (pca_formal),
+# and, as RCU_RTL, the sections that read the block top once ccv_pca is an
+# RTL top (PI-30, TI-827): its wrapper (top, svh, links) and check-sv-hosted's
+# CCV_PCA_RTL flow (svh, links). They are mapped before the top lands, so the
+# push that lands it, TI's, is scoped to them. Nothing else reads rtl/pca/;
+# the selftest fails when anything else does (PCA_READERS, as RCU_READERS).
+PCA_RTL = ["cg", "ngd", "pca_rtl", "pca_formal", "top", "svh", "links"]
 PCA_READERS = {
     "tools/check-pca-formal.sh": ["pca_formal"],
     "tools/check-pca-rtl.sh": ["pca_rtl"],
     # Its pca_formal and pca_rtl jobs' comments; a verify.sh change runs ALL.
     "tools/verify.sh": ["pca_rtl", "pca_formal"],
+    "rtl/top/wrap/ccv_pca_w.sv": ["top", "svh", "links"],
+    "tools/check-sv-hosted.sh": ["svh", "links"],
 }
 # Readers that name rtl/rcu/ but run in every gate, scoped or not, each with
 # the ALWAYS sections that run it: lint-rtl.py's signer table (DA-135; also
@@ -249,6 +254,11 @@ MAP = [
     # rcu_ls too (WA-38, WI-69): run-lockstep.sh runs the RAU model
     # (CCV_RAU_IMPL=model), and OOE's and PCA's are the skeleton's defaults, so
     # each model it runs sets what the RCU's ports see (rcu_ls_models()).
+    # WI's RAU RTL in progress (WI-77): test/rau/cg-build.sh builds rau_ctx's
+    # bench from sim/rau/rtl-wip/, and run-rtl.sh runs it with its mutant
+    # controls, so a change there reaches rau_rtl as well as sim/rau/'s own.
+    ("sim/rau/rtl-wip/", ["skel", "kernel", "rau_unit", "svh", "links", "top", "pca_stats", "rcu_ls",
+                          "rau_rtl"]),
     ("sim/rau/", ["skel", "kernel", "rau_unit", "svh", "links", "top", "pca_stats", "rcu_ls"]),
     # PI's PCA model (PI-1, TI-749), the same way: selected by CCV_PCA_IMPL.
     # pca_rtl too: test/pca/run-rtl.sh builds pca-test from it (--div-trace).
@@ -492,6 +502,15 @@ def selftest():
                "an RCU RTL change skips a section that reads %s: %s" % (x, s))
     s, _ = scope(["test/rcu/r_tb.cpp"])
     expect(s != ALL and "rcu_rtl" in s, "an RCU bench change skips the benches: %s" % s)
+    # Every RTL file a RAU bench build names reaches rau_rtl (WI-77: a
+    # rau_ctx change in sim/rau/rtl-wip/ skipped its benches and controls).
+    built = re.findall(r"\$PWD/((?:sim|rtl)/[^\s\"]+\.sv)",
+                       open(os.path.join(ROOT, "test", "rau", "cg-build.sh")).read())
+    expect(any(f.startswith("sim/rau/") for f in built),
+           "test/rau/cg-build.sh names no RTL under sim/rau/: the rau_rtl claim tests nothing: %s" % built)
+    for f in built:
+        s, _ = scope([f])
+        expect(s == ALL or "rau_rtl" in s, "%s, which a RAU bench builds, skips rau_rtl: %s" % (f, s))
     s, _ = scope(["sim/rau/run-tests.sh"])
     expect(s != ALL and "rau_unit" in s, "an RAU model change skips its unit job: %s" % s)
     s, _ = scope(["sim/pca/pca_core.cpp"])
@@ -504,6 +523,12 @@ def selftest():
     expect(s != ALL and "pca_formal" in s, "a PCA proof change skips check-pca-formal: %s" % s)
     s, _ = scope(["rtl/pca/pca_x.sv"])
     expect(s != ALL and "pca_formal" in s, "PCA RTL skips its proofs: %s" % s)
+    # PCA's block top (PI-30, TI-827): a change to it reaches every section
+    # that reads its wrapper, as RCU's does.
+    s, _ = scope(["rtl/pca/ccv_pca.sv"])
+    for x, js in PCA_READERS.items():
+        expect(s != ALL and set(js) <= set(s),
+               "a PCA RTL change skips a section that reads %s: %s" % (x, s))
     s, _ = scope(["test/rau/cg-units.json"])
     expect(s != ALL and {"rau_unit", "cg", "ngd"} <= set(s),
            "test/rau/ skips the RAU unit job or check-cg/check-ngd: %s" % s)
@@ -564,9 +589,10 @@ def selftest():
         if x not in PCA_READERS and x not in ALWAYS_READERS:
             bad.append("rtl/pca/ is read by %s, outside PCA_RTL's sections: map it there" % x)
     s, _ = scope(["rtl/pca/pca_div.sv"])
-    expect(s != ALL and {"cg", "ngd", "pca_rtl", "pca_formal"} <= set(s)
-           and "ooe_rtl" not in s and "top" not in s,
-           "PCA RTL is not scoped to check-cg, check-ngd, its benches and proofs: %s" % s)
+    expect(s != ALL and {"cg", "ngd", "pca_rtl", "pca_formal", "top", "svh", "links"} <= set(s)
+           and "ooe_rtl" not in s and "rcu_rtl" not in s,
+           "PCA RTL is not scoped to check-cg, check-ngd, its benches and proofs and "
+           "the sections that read its wrapper: %s" % s)
     for p in ("test/pca/run-rtl.sh", "test/pca/div_tb.cpp", "sim/pca/pca_test.cpp",
               "tools/check-pca-rtl.sh", "rtl/common/ccv_common_x.sv"):
         s, _ = scope([p])

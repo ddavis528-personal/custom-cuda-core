@@ -7615,6 +7615,31 @@ public:
 private:
   const unsigned chan_;
   bool mce_ = false, kill_sent_ = false;
+  // PF-66 (TI-830, AR 527): IRQ_PENDING [0] done, [1] killed, [2] launch
+  // error, [3] machine check, each set by its event's pulse; IRQ_MASK from
+  // CCV_CRU_IRQ_MASK (no CSR star model, TI-691 (12)), default its reset,
+  // every cause masked; DONE_TAG's tag and more-than-one; host_irq the
+  // registered OR of PENDING & ~MASK. seen_ records the causes apart from
+  // PENDING, so a line no unmasked cause explains fails (control irq-early).
+  unsigned irq_pend_ = 0, irq_seen_ = 0, irq_tag_ = 0;
+  bool irq_more_ = false, irq_any_ = false, irq_line_ = false;
+  const unsigned irq_mask_ = unsigned(knob("CCV_CRU_IRQ_MASK", 0xF)) & 0xFu;
+  void irqEvt(unsigned bit, int tag = -1) {
+    irq_pend_ |= 1u << bit;
+    irq_seen_ |= 1u << bit;
+    if (tag >= 0) {           // done or killed: DONE_TAG
+      if (irq_any_) irq_more_ = true;
+      irq_any_ = true;
+      irq_tag_ = unsigned(tag);
+    }
+  }
+  void irqTick() {
+    if (irq_line_ && !(irq_seen_ & ~irq_mask_ & 0xFu))
+      k_.fail("cru: host_irq high with no unmasked cause (IRQ_PENDING %x, mask %x)", irq_pend_, irq_mask_);
+    if (irq_line_) k_.hit("host_irq");
+    irq_line_ = (irq_pend_ & ~irq_mask_ & 0xFu) != 0;
+    fabOut("host_irq", irq_line_ ? 1 : 0);
+  }
   static uint64_t knob(const char *n, uint64_t d) {
     const char *v = std::getenv(n);
     return v && *v ? std::strtoull(v, nullptr, 0) : d;
@@ -7939,6 +7964,7 @@ private:
       put(m, c.cru_rau_grid, "grid_beat_data", d.beats[beat_]);
       send(c.cru_rau_grid, 0, m, none);
       if (beat_ == 0) {
+        if (k_.brk == "irq-early") irq_pend_ |= 1u;   // a done that never came
         --free_;
         live_.insert(d.tag);
         if (d.expect >= 0) expect_.insert({d.tag, d.expect});
@@ -7971,6 +7997,7 @@ private:
                   evt, cause, want);
         else
           k_.hit("cru_script_refused");
+        irqEvt(2);
         staged_ = false;
         live_.erase(live_.find(tag));
         ++free_;
@@ -7984,6 +8011,9 @@ private:
         if (evt == 1 && staged_) k_.fail("cru: grid %u done before it was accepted", tag);
         if (evt == 1 && cause) k_.fail("cru: grid %u done with cause %u, not 0", tag, cause);
         if (evt == 2) k_.fail("cru: grid %u refused at intake, launch error cause %u", tag, cause);
+        if (evt == 1) irqEvt(0, int(tag));
+        if (evt == 2) irqEvt(2);
+        if (evt == 3) irqEvt(1, int(tag));
         // A grid killed after CRU's own machine check ends with cause 2 (WA re
         // WI on TI-712); CRU sends no host kill, so any other killed is a
         // fault's 1 or RAU's own escalation's 2.
@@ -8007,6 +8037,7 @@ private:
       if (get(m, c.dcu_cru_err, "ue") && !mce_ && k_.brk != "mce-ignore") {
         mce_ = true;
         k_.mce_taken = true;
+        irqEvt(3);
         k_.hit("machine_check");
         for (unsigned w = 0; w != k_.orcs.size(); ++w)
           if (!k_.finals.count(w) && !k_.faults.count(w) && k_.brk != "mce-no-record") {
@@ -8033,6 +8064,7 @@ private:
     launch();
     machineCheck();
     dcuCfg();
+    irqTick();
     if (!has(chan_, 0)) return;
     const Bits m = take(chan_, 0).payload;
     Kernel::FaultSeen f;
@@ -8227,6 +8259,11 @@ private:
         // be complete.
         if (k_.brk != "bar-no-exit") x.live &= ~issue;
         for (unsigned i = 0; i != kIds; ++i) tryComplete(w, i);
+      } else if (kindv == 4 || kindv == 5) {
+        // A timed or monitored wait's report (TI-808: bar_kind 4 nanowait,
+        // 5 mwait, its wait_count or mwait_bound over phase_mask). FET does
+        // not park its lanes yet, so there is nothing to release: SYU takes
+        // it as the no-op hint the ISA allows (section 5.12).
       } else {
         k_.fail("syu: warp %u's bar.wait.phase, which no kernel here uses yet (IS-22)", w);
       }

@@ -495,6 +495,8 @@ def sources(override=None, extra=()):
     # rule here applies to them, but the block does not elaborate without.
     files.append(os.path.join(ROOT, "rtl", "clk", "ccv_common_clk.sv"))
     files += ccv_ctech.files()
+    # The CSR header each stub but CRU's answers its slot with (TI-823).
+    files.append(os.path.join(ROOT, "rtl", "common", "ccv_common_csr_hdr.sv"))
     files += sorted(os.path.join(d, "wrap", f) for f in os.listdir(os.path.join(d, "wrap")) if f.endswith(".sv"))
     files.append(TOP)
     for old, new in (override or {}).items():
