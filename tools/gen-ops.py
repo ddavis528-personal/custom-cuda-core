@@ -70,7 +70,7 @@ BOOLS = {"gdst", "pread", "pwrite", "guard", "pdata", "or_lane", "cross",
          "pxfer", "local", "old_dst_use", "unread_fields", "ret", "shared", "release"}
 INT8 = {"base_src", "index_src", "data_src", "disp_imm", "scale_imm",
         "alu_imm", "imm_slot", "srd_sel", "slot_imm"}
-ROW_EXTRA = {"note", "isa"}
+ROW_EXTRA = {"note", "isa", "operand_ranges"}
 TOP = {"doc", "pinned", "ops"}
 # The pinned compiler's TableGen records (tools/compiler.lock): each row's
 # encoding is derived from them (TI-855), never typed in.
@@ -353,6 +353,7 @@ def encodings(rows, db):
                     raise Refused("%s: an srd row's record %s has no sel field" % (where, rec))
                 e["mask"] |= sel[0]
                 e["value"] |= pdep(x["srd_sel"], sel[0])
+            e["ranges"] = ranges(x, e, where)
             encs.append(e)
     for a in range(len(encs)):
         for b in range(a + 1, len(encs)):
@@ -361,6 +362,51 @@ def encodings(rows, db):
                 raise Refused("params/ops.json: %s (%s) and %s (%s) encode alike: one word "
                               "matches both" % (p["key"], p["rec"], q["key"], q["rec"]))
     return encs
+
+
+def ranges(x, e, where):
+    """A row's operand_ranges (TI-861; EI's draft, D12 (4)) against one of its
+    records: {"<field>" or "<field>[hi:lo]": {"allocated": [[lo, hi], ...],
+    "cite": {doc, quote, value} or a list of them}}. The field is one of the
+    record's, the slice inside it, the intervals ascending, disjoint and
+    inside the slice's width, and an srd row's selector inside them.
+    tools/check-isa-params.py holds each cite to the ISA (ISA-4)."""
+    out = []
+    rr = x.get("operand_ranges", {})
+    if not isinstance(rr, dict) or (not rr and "operand_ranges" in x):
+        raise Refused("%s: operand_ranges must be a non-empty object" % where)
+    widths = {v: bin(m).count("1") for v, m in e["fields"]}
+    for k in sorted(rr):
+        m = re.fullmatch(r"([a-z][a-z0-9_]*)(?:\[(\d+):(\d+)\])?", k)
+        if not m or m.group(1) not in widths:
+            raise Refused("%s: operand_ranges key %r names no field of %s (%s)"
+                          % (where, k, e["rec"], ", ".join(widths)))
+        f, w = m.group(1), widths[m.group(1)]
+        hi, lo = (int(m.group(2)), int(m.group(3))) if m.group(2) else (w - 1, 0)
+        if not w > hi >= lo:
+            raise Refused("%s: operand_ranges %s is outside %s's %d bits" % (where, k, f, w))
+        ent = rr[k]
+        if not isinstance(ent, dict) or set(ent) != {"allocated", "cite"}:
+            raise Refused("%s: operand_ranges %s needs exactly allocated and cite" % (where, k))
+        cites = ent["cite"] if isinstance(ent["cite"], list) else [ent["cite"]]
+        if not cites or not all(isinstance(c, dict) and {"doc", "quote"} <= set(c) <= {"doc", "quote", "value"}
+                                for c in cites) or not any("value" in c for c in cites):
+            raise Refused("%s: operand_ranges %s: cite is {doc, quote, value} or a list of "
+                          "{doc, quote[, value]}, one at least with a value" % (where, k))
+        al, top = ent["allocated"], -1
+        if not isinstance(al, list) or not al:
+            raise Refused("%s: operand_ranges %s: allocated is a list of [lo, hi]" % (where, k))
+        for iv in al:
+            if (not isinstance(iv, list) or len(iv) != 2 or not all(type(b) is int for b in iv)
+                    or not top < iv[0] <= iv[1] < 1 << (hi - lo + 1)):
+                raise Refused("%s: operand_ranges %s: %r is not an ascending, disjoint [lo, hi] "
+                              "inside %d bits" % (where, k, iv, hi - lo + 1))
+            top = iv[1]
+        if f == "sel" and x["srd_sel"] >= 0 and not any(a <= x["srd_sel"] >> lo & ((1 << (hi - lo + 1)) - 1) <= b
+                                                         for a, b in al):
+            raise Refused("%s: srd_sel %d is outside its own operand_ranges %s" % (where, x["srd_sel"], k))
+        out.append((f, hi, lo, al))
+    return out
 
 
 def overlap(p, q):
@@ -521,6 +567,38 @@ def gen_h_enc(encs):
           "  }",
           "  if (ok) *ok = false;",
           "  return 0;",
+          "}"]
+    L += ["",
+          "// kOpRanges[]: each row's allocated operand values (operand_ranges; TI-861,",
+          "// EI's draft), one interval an entry: a field, or its [hi:lo] slice, of",
+          "// that opcode's records. A value in none of its key's intervals is",
+          "// reserved (F-ILLEGAL, ISA v1.9 section 12), which opRangeBad() names.",
+          "struct OpRange { unsigned opcode; const char *field; unsigned hi, lo; uint32_t min, max; };",
+          "inline constexpr OpRange kOpRanges[] = {"]
+    seen = set()
+    for e in encs:
+        for f, hi, lo, al in e["ranges"]:
+            if (e["opcode"], f, hi, lo) in seen:
+                continue
+            seen.add((e["opcode"], f, hi, lo))
+            for a, b in al:
+                L.append('  {%d, "%s", %d, %d, %du, %du},' % (e["opcode"], f, hi, lo, a, b))
+    if not seen:
+        L.append('  {0, "", 0, 0, 0u, 0u},   // none: opcode 0 matches no entry')
+    L += ["};",
+          "/// The first range of a decoded word's opcode its value lies outside, or",
+          "/// nullptr when every one holds.",
+          "inline const OpRange *opRangeBad(const OpEnc &e, uint64_t w) {",
+          "  for (const OpRange &r : kOpRanges) {",
+          "    if (r.opcode != e.opcode) continue;",
+          "    const uint64_t v = encField(e, r.field, w) >> r.lo & ((uint64_t(2) << (r.hi - r.lo)) - 1);",
+          "    bool in = false;",
+          "    for (const OpRange &q : kOpRanges)",
+          "      if (q.opcode == r.opcode && q.hi == r.hi && q.lo == r.lo &&",
+          "          std::string_view(q.field) == r.field && v >= q.min && v <= q.max) in = true;",
+          "    if (!in) return &r;",
+          "  }",
+          "  return nullptr;",
           "}"]
     un, alias = UNCLAIMED
     L += ["",
@@ -829,6 +907,25 @@ def selftest(d):
         m["ops"].append(dict(new_row("NEW_OP"), isa=[m["ops"][5]["name"]]))
         m["pinned"].append("NEW_OP")
 
+    # operand_ranges (TI-861): a key that is no field, a slice past the
+    # field, an interval past the slice, and an srd row's own selector outside.
+    def row(m, name):
+        return next(r for r in m["ops"] if r["name"] == name)
+
+    def rng_field(m):
+        r = row(m, "C_FENCE")
+        r["operand_ranges"]["scope"] = r["operand_ranges"].pop("payload[2:0]")
+
+    def rng_slice(m):
+        r = row(m, "C_FENCE")
+        r["operand_ranges"]["payload[8:0]"] = r["operand_ranges"].pop("payload[2:0]")
+
+    def rng_wide(m):
+        row(m, "C_FENCE")["operand_ranges"]["payload[2:0]"]["allocated"] = [[0, 8]]
+
+    def rng_srd(m):
+        row(m, "SRD")["operand_ranges"]["sel"]["allocated"] = [[1, 7]]
+
     db = isa_db()
     PSEUDO = next(k for k, v in sorted(db.items()) if isinstance(v, dict) and
                   "CCVInst" in v.get("!superclasses", []) and v.get("isPseudo"))
@@ -836,7 +933,11 @@ def selftest(d):
               ("an isa that is a pseudo", isa_pseudo, "pseudo-instruction"),
               ("an isa that spells out the default", isa_default, "spells out its default"),
               ("a record two rows stand for", isa_twice, "encode alike"),
-              ("an appended row encoded as an old one", isa_alike, "encode alike")]
+              ("an appended row encoded as an old one", isa_alike, "encode alike"),
+              ("an operand range on no field", rng_field, "names no field"),
+              ("an operand range's slice past its field", rng_slice, "outside payload's"),
+              ("an allocated interval past its slice", rng_wide, "inside 3 bits"),
+              ("an srd row's selector outside its range", rng_srd, "outside its own")]
     missed = []
     for what, mut, want in cases:
         m = copy.deepcopy(d)
