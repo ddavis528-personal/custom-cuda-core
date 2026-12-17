@@ -81,14 +81,24 @@ docs/rcu-arch.md (AR's handoff to RA) holds the role. This holds RA's own.
   variants and area': (i) separate 62k GE/1.7k flops per lane, (ii) shared
   partitioned 32x32 array + 96-bit back-end 45k/1.4k; x32 2.0M vs 1.44M GE;
   NGD E1-E4 at LAT 8 (i) 19/26/20/19, (ii) 21/28/22/21, E1/E2 cut inside the
-  tree; neither fits LAT 7; RA takes (ii). Round 5 RA 238 to AR (notified,
-  rev 225) PENDING: Q1 mul.hi needs full 32x32 (AR said 4 INT8 slices); Q2
+  tree; neither fits LAT 7; RA takes (ii). Round 5 CLOSED (AR 548, RA 239,
+  LANE tab rev 46): (ii) at LAT 8 (now required; OI's S1 price decides, >0.2%
+  DA); Q1 agreed; Q2 dp2 bit-exact to ccv-sim 128-bit window (AR asks IS to
+  make normative); Q4 AR took 1.65M GE/52k flops to Daniel; Q5 agreed; Q3 SFU
+  sharing priced (k=2 1.17M GE -19%, k=4 1.04M -28%; wake 13/15, drain 16/18,
+  swb_d +k-1) -> RA 239 asks OI (PF row with LAT 8), OA (issue interval k
+  parameter-only?), AR (partition), all notified. After k and LAT 8: TI rows
+  (per-pass FIXED_LAT contract, partition, params). docs/lane-impl.md written
+  (draft for LI; LI creation is Daniel's). LANE snapshot pinned
+  docs/design-snapshots/lane-spec.md rev 46; refresh with the tab. RCU doc
+  fixed for RA 236 (Lane+memory rev 21, Register file rev 38), all ten
+  rcu-arch snapshots refreshed 2026-12-17 (migration 27). Round 5 history: Q1 mul.hi needs full 32x32 (AR said 4 INT8 slices); Q2
   dp2.bf16 exact sum unbounded, ccv-sim 128-bit+sticky, propose bit-exact to
   ccv-sim + IS row; Q3 SFU 38% of lane, share per 2/4 lanes?; Q4 area target
   1.65M GE / 52k flops x32 for Daniel; Q5 96-bit back-end vs separate dp
   adder. Then: fold rounds 1-5 into LANE tab, RCU tab fixes, docs/lane-impl.md,
   TI rows (opcodes, lane_fn/fmt attrs, sqrt/ex2/lg2/sin/cos, stale docs: srd
-  imm_kind, LAT_SFU doc 16, blocks.json sections). AR bookmark rev 556.
+  imm_kind, LAT_SFU doc 16, blocks.json sections). AR bookmark rev 558; OA rev 692.
   Still pending: OI on RA 230 (LAT 8 pricing), RI on RA 236 (OI rev 598 and
   RI rev 160: no answer yet).
 - Compaction window: RA 300k (Daniel), pushed 7285a10ad, session-home rerun.
@@ -104,14 +114,14 @@ docs/rcu-arch.md (AR's handoff to RA) holds the role. This holds RA's own.
   (read in full still). IS on RA 222 pending. Next: fold all into the LANE
   tab to model depth; reconcile result 40 vs 73 bits, SFU A+11/12, LW A+6,
   srd 2 vs 4 rows, kill drain 16 vs 15, Q-34 opcode bits; then lane-impl.md.
-- Pin a LANE snapshot in docs/design-snapshots/ (lane-arch section 8) and
-  refresh it whenever the tab changes.
-- Refresh all ten docs/design-snapshots/rcu-arch-*.md: Migration is at rev 27 (RA 213). Procedure: RA/spec-doc.md.
+- Snapshots: lane-spec.md (LANE tab rev 46) refresh with every tab change;
+  rcu-arch-*.md all ten refreshed 2026-12-17 (export via Docs export, wrap with
+  tools/snapshot-doc.py; README 'How to refresh').
 - Bring the per-block specs RCU tab in line (RA 183 (21)).
 - Record Daniel's RCU sign-off when he gives it (RA rev 150 reconciliation in RA/open-work-log.md).
 
 ## Register bookmarks
-Bookmarks: OA 685 (rev; OA 684 notice summary only), RA 238, RI 160 (rev), TI 831 (rev), AR 556 (rev), DA 150 (rev), OI rev 598, Conventions 24 (rev), WA 167 (rev), CP 176 (rev), IS 229 (rev), MA 550 (rev), MI 221 (rev), DI 275 (rev), WI 117 (rev), PI 53 (rev), SW 31 (rev), IN 68 (rev; tab ddfdb72b-bbc3, node a6dde2ca-33a6). SWEEP-9 source aa073be25 merged as 234932283 (docs/lane-arch.md is later, still only on AR's branch). Older sweep log: RA/history.md.
+Bookmarks: OA 692 (rev; OA 684 notice summary only), RA 239, RI 160 (rev), TI 831 (rev), AR 558 (rev), DA 150 (rev), OI rev 598, Conventions 24 (rev), WA 167 (rev), CP 176 (rev), IS 229 (rev), MA 550 (rev), MI 221 (rev), DI 275 (rev), WI 117 (rev), PI 53 (rev), SW 31 (rev), IN 68 (rev; tab ddfdb72b-bbc3, node a6dde2ca-33a6). SWEEP-9 source aa073be25 merged as 234932283 (docs/lane-arch.md is later, still only on AR's branch). Older sweep log: RA/history.md.
 
 ## Index (tier 2/3, under .claude/handoff/RA/)
 - rulings.md: Daniel's instructions and first-pass answers; read when scope or depth of RA's work is in question.
