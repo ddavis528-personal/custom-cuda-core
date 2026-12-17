@@ -148,6 +148,16 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   and four directed edge vectors in; no answer needed.
   IS rev 234: all eleven RA 252 vectors match IS's exact reference; the
   drop is conformant; keep (3) as the Pa=-Pb, acc 2^-149 control. No row.
+- SA-14 (SA rev 7, SYU tab rev 16 Internals S0-S13): AR 558 (.912086, rev
+  568, SA notified). (a) 1 report/cycle OK + S12 bins, PF row if >0.2% S1;
+  (b) 13,100 flops OK; (c) no third array OK; (d) pending masks OK.
+  Hazards for SA: H1 forward window one stage short (RF read-before-write);
+  H2 C's clear vs M's next-phase lanes; H3 count 1,024 vs 10 bits (IS, TI).
+  Q1 flops (RF 16,384 bits, break-even 2.3); Q3 kill per Common tab,
+  twake/mwake ungated 32-bit accumulating masks (64 flops, 2% allowance);
+  Q4 SYU sends CRU 0 per killed timer-live ctx, cancel-pending masks a
+  crossing twake. OWED: CRU tab text for Q4 with the .20910 text once SA
+  defines cancel-pending's clear.
 - IS (rev 231, IS-30): O-44 requires exact dp sums, one RN; ccv-sim's
   dp2.bf16 window is non-conformant, CP fixes it. AR 551 (.901409, rev
   561) reverses AR 548 Q2: LANE follows O-44, RA re-prices an exact dp2.
