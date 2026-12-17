@@ -54,7 +54,8 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   notified): ordering free (arrive reported at retire after its release
   fence, stores commit at retire, one in-order ooe_syu_bar channel; an
   invariant for OA/MA), but keeping the order is 655,360 bits of rank plus
-  an n-lowest select; recommends (C). Daniel rules O-102 once CP answers.
+  an n-lowest select; recommends (C). CLOSED: IS rev 250, Daniel ruled
+  O-102 (C) complete all, carry none; ccv-sim initBarrier and SYU follow.
 - RA-260 (RA rev 238, LANE tab rev 55): LAT_LANE 7 kept by moving the lane
   front end (byp, swizzle, unpack, Booth recode ~14 NGD) into payload cycle
   A+2, before capture. Daniel (relayed by MA in OI-428, confirmed to RA):
