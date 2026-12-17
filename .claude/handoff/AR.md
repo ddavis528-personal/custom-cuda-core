@@ -182,7 +182,8 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   (.922260, rev 573, SA notified): (b) accept 1 phase/cycle (counted n<32 up
   to 31 cyc), bins syu_d_hold by cause + stall.bar_credit, n=1 barcount
   control, PF row w/ k-phase apply if S1 >0.2%; (c) depth stays CREDIT_DEPTH.
-  (a) is OA's, (d) WA's: watch.
+  (a) OA-703 (OA rev 704): stall is per slot, not all retire; OA agrees AR 564.
+  (d) WA's: watch.
 - FA-26 (4) (FA rev 51): DEC hold moves from E to the buffer wait (X selects
   only credited slots, per-slot credits stand). AR 563 (.921437, rev 572, FA
   notified): no objection; D11 to state pair forward progress + a pair-wait bin.
