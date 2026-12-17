@@ -12,6 +12,14 @@ docs/rcu-arch.md (AR's handoff to RA) holds the role. This holds RA's own.
   9f16563e-9ee5, body eda9347a-feaa; AR wrote revs 1-20, stops at RA's first
   edit); internal budgets (`<module>.ngd.json`), PRF organisation,
   write-port / crossbar / migration plans; RCU's side of every contract.
+- RA also owns LANE's block architecture (DA tab rev 150; AR 530): the
+  per-block specs LANE tab (file 41bf8728-a5e3, body node ea1f36a7-0725;
+  owner line at tab rev 26, AR wrote revs 1-24 and stops editing).
+  AR's handoff is docs/lane-arch.md at 044b59fc3 on ccr-80102643-4n8bv4
+  (read with git show, not merged; arrives with a SWEEP-n source). LI (LANE
+  implementation) is reserved until the tab reaches model depth; RA then
+  writes docs/lane-impl.md, LI's tab and roster entry. The stub (class Lane,
+  sim/skel/kernel.cpp) is TI's. CLAUDE.md's start line is TI's (AR 531).
 - RA does NOT own implementation (Daniel, 2026-11-01: a separate session
   will implement once the arch spec is ready). RA does not edit schema/,
   params/, tools/, rtl/top/ or the stub: changes are RA rows with TI in
@@ -48,12 +56,100 @@ docs/rcu-arch.md (AR's handoff to RA) holds the role. This holds RA's own.
 - None.
 
 ## Open work, most urgent first (state: RA/open-work-log.md, RA/spec-doc.md)
-- Refresh all ten docs/design-snapshots/rcu-arch-*.md: Migration is at rev 27 (RA 213). Procedure: RA/spec-doc.md.
+- LANE GRILLING (Daniel, 2026-12-17; >= 4 rounds with AR, RCU+LANE to
+  cycle-model depth). LANE tab rev 43 (AR 540 review taken, RA 228).
+  Round 1 RA 229 / AR 541 closed: decode via ccv_op_attr; E1 bypass+swizzle+
+  Booth+exp diff, E2 PP tree+align, E3 add/LZA/norm/round/merge; RA's NGD est
+  E3 ~35 > 25, so FMA misses 7 -> RA 230 asks OI to price LAT_LANE 8 (OA
+  agreed, parameter-only; >0.2% is DA's); forwarding before swizzle; 5 SFU
+  table sets (rcp, rsqrt, ex2, lg2, sincos); A2 reuses fadd (IS confirmed,
+  RA 231); leads gated from wake. Round 2 RA 232 / AR 542, closed RA 233:
+  packed ops one latency class, no SFU with lane ops; 3 ages and 12 compares
+  if LAT 8; narrow sec_pred_out = lead bit, merge per-op lead enable; pred
+  merge A+LAT-1, no forward; swb_d depth LAT_SFU-1, RCU-side ~253 flops.
+  Round 3 RA 234 / AR 544, closed RA 235: compute once at E1 from captured
+  operands (ccv-sim functions, no oracle); format code -> internal opcodes
+  (~300 of 0x1FF); FP8/FP4 ARITHMETIC per section (O-56), dp4; bytes outside
+  dst never written, undefined dst bytes zero, sec_valid = dst only.
+  RA 236 to RI: RCU writes footprint (operand union) -> O-38 bug for
+  narrowing; fix LW enable = secmask(new dst width, dst_pos); RA must fix RCU
+  tab Lane write-back. Round 4 RA 237 / AR 546 closed (RA 236 accepted by
+  AR; M0 +4: FET-style cycles bar, mixed-width (RI) and narrow-FP (LI first
+  deliverable) kernels with controls, O-38 asserts, LAT_SFU read like
+  LAT_LANE; LI creation is Daniel's, AR asks him). Pinned ccv-sim implements
+  O-56 (NarrowFP.h formats 0-6), so no IS row. LANE tab rev 44 'Datapath
+  variants and area': (i) separate 62k GE/1.7k flops per lane, (ii) shared
+  partitioned 32x32 array + 96-bit back-end 45k/1.4k; x32 2.0M vs 1.44M GE;
+  NGD E1-E4 at LAT 8 (i) 19/26/20/19, (ii) 21/28/22/21, E1/E2 cut inside the
+  tree; neither fits LAT 7; RA takes (ii). Round 5 CLOSED (AR 548, RA 239,
+  LANE tab rev 46): (ii) at LAT 8 (now required; OI's S1 price decides, >0.2%
+  DA); Q1 agreed; Q2 dp2 bit-exact to ccv-sim 128-bit window (AR asks IS to
+  make normative); Q4 AR took 1.65M GE/52k flops to Daniel; Q5 agreed; Q3 SFU
+  sharing priced (k=2 1.17M GE -19%, k=4 1.04M -28%; wake 13/15, drain 16/18,
+  swb_d +k-1) -> RA 239 asks OI (PF row with LAT 8), OA (issue interval k
+  parameter-only?), AR (partition), all notified. After k and LAT 8: TI rows
+  (per-pass FIXED_LAT contract, partition, params). docs/lane-impl.md written
+  (draft for LI; LI creation is Daniel's). LANE snapshot pinned
+  docs/design-snapshots/lane-spec.md rev 46; refresh with the tab. RCU doc
+  fixed for RA 236 (Lane+memory rev 21, Register file rev 38), all ten
+  rcu-arch snapshots refreshed 2026-12-17 (migration 27). Round 5 history: Q1 mul.hi needs full 32x32 (AR said 4 INT8 slices); Q2
+  dp2.bf16 exact sum unbounded, ccv-sim 128-bit+sticky, propose bit-exact to
+  ccv-sim + IS row; Q3 SFU 38% of lane, share per 2/4 lanes?; Q4 area target
+  1.65M GE / 52k flops x32 for Daniel; Q5 96-bit back-end vs separate dp
+  adder. Then: fold rounds 1-5 into LANE tab, RCU tab fixes, docs/lane-impl.md,
+  TI rows (opcodes, lane_fn/fmt attrs, sqrt/ex2/lg2/sin/cos, stale docs: srd
+  imm_kind, LAT_SFU doc 16, blocks.json sections). AR bookmark rev 558; OA rev 692.
+  Still pending: OI on RA 230 (LAT 8 pricing), RI on RA 236 (OI rev 600 and
+  RI rev 160: no answer yet).
+- Follow-ups after round 5 (LANE tab rev 48, snapshot rev 48, lane-impl.md
+  updated): AR 550 made the SFU its own block `sfu` (32/k instances, no kill,
+  RCU side); RA 240 took B1 (RCU sends operands on ccv_rcu_sfu_ops). TI rows
+  RA 241-246 (CCV_SFU_LANES=1 {1,2,4}; sfu block/stub; rcu_sfu_ops;
+  sfu_rcu_res per-pass FIXED_LAT; lane_rcu_res 73->40 (TI,RI);
+  CCV_LAT_SFU/_LAST/kill-drain derives + stale docs). AR 551 reversed dp2:
+  O-44 exact (ccv-sim non-conformant, IS-30 for CP). RA 247: exact dp2 in the
+  FMA's 96-bit window anchored at larger product, Pb carry-save shift after
+  16x16 tap, 5:2, lone-term rounder for exact cancellation, 34-bit compare
+  for two-sticky subnormal tie; ~+4k GE net vs window +3k; E3 unchanged, E4
+  23, E2 26 vs 25 (fallback dedicated 12x12, +2k; RI synthesis decides).
+  RA 248 directed tests + controls. RA 249 to OA: one SFU done per op at
+  the last pass; no interleaving; OOE's SFU-busy countdown accepted.
+  Waiting: OI S1 price (LAT 8, k), TI on 241-246/249, RI on 236/245, AR/IS
+  on 247-248. Then the CCV_LAT_LANE 8 TI row.
+  Later: AR 555 accepted the shared form; RA 250 closed E2 at 24 (16x16 tap,
+  radix-4 shifter, split merge; ~5.4k net). RA 252 (IS accepted the design):
+  hex for the tests, compare dropped (case (2) impossible) -> ~5.1k net/lane,
+  +2.1k over window. RA 251: lane-arch.md is AR's (on its branch, 9a7b8e2de).
+  RA 253 re OI-407: no lane->SFU forward; wake LANE-1 exact (PRF read Ac+1);
+  TI: require now, derive PEN_SFU = LANE-1-BYP with the LAT 8 row. TI-845
+  accepted RA 241-246 (gate-scratch/TI-sfu). LANE tab rev 51.
+  AR 557 accepted the compare drop -> RA 254: sim-only assertion (sticky sign
+  never decides with two terms below) + injecting control, 4 edge vectors.
+  IS confirmed all 11 vectors; keeps (3) as a control. TI-848 (870ec080f)
+  did RA 253's require + doc. LANE tab rev 52.
+- Compaction window: RA 300k (Daniel), pushed 7285a10ad, session-home rerun.
+- LANE (AR 530): DA ruled RA 218 (RA 226, tab rev 219): A+7/A+12 are
+  starting targets to verify per stage as the microarchitecture is defined;
+  LI waits until the tab cleanly enables the cycle-accurate model. Answers in
+  (detail: RA/history.md): OI-401, IN-82 (checks need (a) script+PASS,
+  (b) controls, (c) inputs, (d) kind; template docs/pca-impl.md), TI-842
+  (one row per preliminary param/field, TI's format), RI-108 (fix the tab:
+  LW writes A+6 readable A+7; SW A+11 readable A+12), CP-99 (formats,
+  saturation, NaN, SFU ulps, NarrowFP.h/SfuMath.cpp), AR 536 (no LANE RF;
+  SFU tables per lane, constant logic; AR wants the table count), OA 684
+  (read in full still). IS on RA 222 pending. Next: fold all into the LANE
+  tab to model depth; reconcile result 40 vs 73 bits, SFU A+11/12, LW A+6,
+  srd 2 vs 4 rows, kill drain 16 vs 15, Q-34 opcode bits; then lane-impl.md.
+- Snapshots: lane-spec.md (LANE tab rev 46) refresh with every tab change;
+  rcu-arch-*.md all ten refreshed 2026-12-17 (export via Docs export, wrap with
+  tools/snapshot-doc.py; README 'How to refresh').
 - Bring the per-block specs RCU tab in line (RA 183 (21)).
 - Record Daniel's RCU sign-off when he gives it (RA rev 150 reconciliation in RA/open-work-log.md).
 
 ## Register bookmarks
-Bookmarks: OA 663 (rev), RA 216, RI 143 (rev), TI 784 (rev), AR 513, DA 144 (rev), OI rev 576, Conventions 24 (rev), WA 167 (rev), CP 169 (rev), IS 217 (rev), MA 550 (rev), MI 221 (rev), DI 275 (rev), WI 117 (rev), PI 53 (rev), SW 31 (rev), IN 37 (rev; tab ddfdb72b-bbc3, node a6dde2ca-33a6). SWEEP-8 source 86671343e merged as c300dab3. Older sweep log: RA/history.md.
+RI-109 (secmask LW behind FULL_ROW) -> RA 255: agreed with RI's stub fixes (1)-(3); asked TI for core:test/kernels/rowshare (two 16-bit / four 8-bit registers sharing a row under OOE packing, a widening chwidth beside a live neighbour); control is a full-row RCU write under packing. Await TI and RI.
+
+Bookmarks: OA 694 (rev; OA 684 notice summary only), RA 255 (tab rev 233), RI 161 (rev), TI 837 (rev), AR 567 (rev), DA 150 (rev), OI rev 600, Conventions 24 (rev), WA 167 (rev), CP 176 (rev), IS 234 (rev), MA 550 (rev), MI 221 (rev), DI 275 (rev), WI 117 (rev), PI 53 (rev), SW 31 (rev), IN 68 (rev; tab ddfdb72b-bbc3, node a6dde2ca-33a6). SWEEP-9 source aa073be25 merged as 234932283 (docs/lane-arch.md is later, still only on AR's branch). Older sweep log: RA/history.md.
 
 ## Index (tier 2/3, under .claude/handoff/RA/)
 - rulings.md: Daniel's instructions and first-pass answers; read when scope or depth of RA's work is in question.
