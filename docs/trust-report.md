@@ -63,8 +63,8 @@ so this is a build artifact rather than something to remember.
 | `rtl/pca/pca_eng.sv` | — | `CCV_W_FAIR_CNT` |
 | `rtl/rau/rau_admit.sv` | — | `CCV_P_GRID_ENTRIES`, `CCV_P_MAX_CTA`, `CCV_P_RAU_SEARCH_LEN` |
 | `rtl/rau/rau_intake.sv` | `CCV_L_W_GRID_SEL` | `CCV_DEMOTION_THRESHOLD`, `CCV_PROGRESS_THRESHOLD`, `CCV_P_GRID_ENTRIES`, `CCV_W_DEMOTION_THRESHOLD` |
-| `rtl/rau/rau_kill.sv` | `CCV_L_W_CSR_ADDR`, `CCV_L_W_GRID_SEL` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W`, `CCV_P_GRID_ENTRIES`, `CCV_P_MAX_CTA`, `CCV_P_W_KILL_EPOCH`, `CCV_RAU_KILL_LIMIT` |
-| `rtl/rcu/ccv_rcu.sv` | `CCV_L_OPERANDS_PER_LANE`, `CCV_L_W_CSR_WORD`, `CCV_L_W_OPCODE` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W`, `CCV_P_W_LANE_BYP_SEL`, `CCV_P_W_PHYS_PRED`, `CCV_P_W_PHYS_REG`, `CCV_P_W_ROB_TAG` |
+| `rtl/rau/rau_kill.sv` | `CCV_L_W_CSR_WORD`, `CCV_L_W_GRID_SEL` | `CCV_CG_HYST_W`, `CCV_P_GRID_ENTRIES`, `CCV_P_MAX_CTA`, `CCV_P_W_KILL_EPOCH`, `CCV_RAU_KILL_LIMIT` |
+| `rtl/rcu/ccv_rcu.sv` | `CCV_L_OPERANDS_PER_LANE`, `CCV_L_W_OPCODE` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W`, `CCV_P_W_LANE_BYP_SEL`, `CCV_P_W_PHYS_PRED`, `CCV_P_W_PHYS_REG`, `CCV_P_W_ROB_TAG` |
 | `rtl/rcu/rcu_bank_slice.sv` | — | `CCV_P_PHYS_REGS`, `CCV_P_PHYS_ZERO` |
 | `rtl/rcu/rcu_isd.sv` | — | `CCV_P_PHYS_ZERO`, `CCV_P_W_PHYS_REG` |
 | `rtl/rcu/rcu_kill.sv` | — | `CCV_LAT_RCU_KILL_DRAIN`, `CCV_P_W_KILL_EPOCH` |
@@ -91,19 +91,19 @@ so this is a build artifact rather than something to remember.
 | `rtl/top/ports/ccv_miu_cr.svh` | — | `CCV_MEMOP_CREDITS` |
 | `rtl/top/ports/ccv_ooe_cr.svh` | — | `CCV_MEMOP_CREDITS` |
 | `rtl/top/stubs/ccv_cru.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
-| `rtl/top/stubs/ccv_dcu.sv` | `CCV_L_W_CSR_WORD` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
-| `rtl/top/stubs/ccv_dec.sv` | `CCV_L_W_CSR_WORD` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
-| `rtl/top/stubs/ccv_exb.sv` | `CCV_L_W_CSR_WORD` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
-| `rtl/top/stubs/ccv_fet.sv` | `CCV_L_W_CSR_WORD` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
-| `rtl/top/stubs/ccv_lane.sv` | `CCV_L_W_CSR_WORD` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
-| `rtl/top/stubs/ccv_miu.sv` | `CCV_L_W_CSR_WORD` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
-| `rtl/top/stubs/ccv_mlc.sv` | `CCV_L_W_CSR_WORD` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
-| `rtl/top/stubs/ccv_ooe.sv` | `CCV_L_W_CSR_WORD` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
-| `rtl/top/stubs/ccv_pca.sv` | `CCV_L_W_CSR_WORD` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
-| `rtl/top/stubs/ccv_rau.sv` | `CCV_L_W_CSR_WORD` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
-| `rtl/top/stubs/ccv_rcu.sv` | `CCV_L_W_CSR_WORD` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
-| `rtl/top/stubs/ccv_spm.sv` | `CCV_L_W_CSR_WORD` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
-| `rtl/top/stubs/ccv_syu.sv` | `CCV_L_W_CSR_WORD` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
+| `rtl/top/stubs/ccv_dcu.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
+| `rtl/top/stubs/ccv_dec.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
+| `rtl/top/stubs/ccv_exb.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
+| `rtl/top/stubs/ccv_fet.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
+| `rtl/top/stubs/ccv_lane.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
+| `rtl/top/stubs/ccv_miu.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
+| `rtl/top/stubs/ccv_mlc.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
+| `rtl/top/stubs/ccv_ooe.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
+| `rtl/top/stubs/ccv_pca.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
+| `rtl/top/stubs/ccv_rau.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
+| `rtl/top/stubs/ccv_rcu.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
+| `rtl/top/stubs/ccv_spm.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
+| `rtl/top/stubs/ccv_syu.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
 | `sim/dcu/dcu_block.cpp` | — | `CCV_DCU_BANK_AGE`, `CCV_DCU_BANK_QDEPTH`, `CCV_DCU_BANK_STDATA`, `CCV_DCU_FILL_HOLD`, `CCV_DCU_PARK`, `CCV_DCU_PARK_BANK`, `CCV_DCU_PARK_INFLIGHT`, `CCV_DCU_PARK_W`, `CCV_DCU_PARK_W_FILL`, `CCV_DCU_SETS`, `CCV_DCU_UE_TRACK`, `CCV_DCU_WAYPRED_BITS`, `CCV_DCU_WAYPRED_SEL`, `CCV_DCU_WAYS` |
 | `sim/dcu/dcu_core.cpp` | — | `CCV_DCU_LOAD_QUEUE_BOUND`, `CCV_DCU_WAYPRED_BITS`, `CCV_LAT_L1_HIT` |
 | `sim/dcu/dcu_core.h` | — | — |
@@ -160,6 +160,7 @@ so this is a build artifact rather than something to remember.
 | `test/ooe/pl_tb.cpp` | — | — |
 | `test/pca/fv_div.sv` | — | `CCV_W_FAIR_CNT` |
 | `test/phys/tb_seq_rpt.sv` | — | `CCV_P_TIMEOUT_N` |
+| `test/rau/kill_tb.cpp` | — | — |
 | `test/rcu/ccv_rcu_svh.sv` | — | `CCV_P_PHYS_REGS`, `CCV_P_PHYS_ZERO`, `CCV_P_PRED_REGS`, `CCV_P_PRED_ZERO` |
 | `test/rcu/kill_tb.cpp` | — | — |
 | `test/rcu/killsleep_tb.cpp` | — | — |
@@ -169,7 +170,6 @@ so this is a build artifact rather than something to remember.
 | `test/rcu/r_tb.cpp` | — | — |
 | `test/rcu/rcu_q53_chk.sv` | — | `CCV_LAT_LANE`, `CCV_LAT_SFU`, `CCV_P_PHYS_REGS`, `CCV_P_PHYS_ZERO`, `CCV_P_PRED_REGS`, `CCV_P_PRED_ZERO`, `CCV_P_W_PHYS_PRED`, `CCV_P_W_PHYS_REG`, `CCV_P_W_ROB_TAG` |
 | `test/rcu/tb_cg_rcu_clk.sv` | — | `CCV_CG_HYST_W` |
-| `test/rcu/tb_cg_rcu_csr_hdr.sv` | `CCV_L_W_CSR_WORD` | — |
 | `test/smoke/credit_smoke.sv` | — | `CCV_P_TIMEOUT_N` |
 
 ## Reach a source scan cannot see

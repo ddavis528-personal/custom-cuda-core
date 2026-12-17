@@ -88,7 +88,8 @@ module miu_cred #(
   always_ff @(posedge miu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- The return's capture (no-flop end; a credit waiver) --------------
   logic cv_q_cm05h;
@@ -96,7 +97,8 @@ module miu_cred #(
     if (rst_r01h) cv_q_cm05h <= 1'b0;
     else          cv_q_cm05h <= cv_cm04h;
   end
-  wire ret_en_cm05h = cv_q_cm05h;
+  logic ret_en_cm05h;
+  assign ret_en_cm05h = cv_q_cm05h;
   logic [NB-1:0] er_q_cm06h, dr_q_cm06h;
   always_ff @(posedge miu_core_clk) begin
     if (ret_en_cm05h) begin
@@ -126,7 +128,8 @@ module miu_cred #(
       cnt_q_cm06h <= (|a1v_cm05h) | av_q_cm06h | cv_q_cm05h;
     end
   end
-  wire cnt_en_cm06h = cnt_q_cm06h;
+  logic cnt_en_cm06h;
+  assign cnt_en_cm06h = cnt_q_cm06h;
 
   // ---- Per bank: this cycle's spends and refunds ------------------------
   // Up to NS of each a cycle; counted, not decoded per slot, below.
