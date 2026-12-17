@@ -1,13 +1,15 @@
-# LANE implementation: handoff to the LANE implementation session (LI)
+# LANE and sfu implementation: handoff to the LANE implementation session (LI)
 
 RA, the RCU and LANE block architect, wrote this for the session that builds
-the lane. Daniel gave RA LANE's architecture (DA tab rev 150, AR 530). This
+the lane and the sfu block. Daniel gave RA LANE's architecture (DA tab rev
+150, AR 530), and gave LI the sfu block too (DA tab rev 154: "LI also owns
+sfu"). This
 file is LI's first read and its standing reference for who owns what. It
 points at the spec rather than restating it. Where the two disagree, the
 spec wins; raise the disagreement as a row.
 
 **Status.** The LANE tab of the per-block specs
-(https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35, tab LANE) is at rev 52.
+(https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35, tab LANE) is at rev 54.
 It is at model depth except for the three items in section 7 that are
 marked *open*. It carries:
 
@@ -17,11 +19,18 @@ marked *open*. It carries:
   548);
 - the follow-ups: the SFU as its own block, `sfu` (AR 550, RA 240-246),
   exact dp2 (AR 551, AR 555, AR 557, RA 247-254) and the SFU issue rule (OA 693,
-  RA 249, RA 253).
+  RA 249, RA 253);
+- the sfu block at model depth (rev 54: RA 249, RA 256-258, RI-111, RI-112,
+  TI-857, OI-422), its own section in the tab.
 
-LI is not created yet. Creating it is Daniel's call, and AR puts it to him
-with the area target (AR 546 (d), AR 548 (4)). Daniel ruled (RA 218) that LI
-starts only once the tab cleanly enables a cycle-accurate model.
+Daniel has created LI (DA tab rev 154) and asked RA for this handoff. His
+standing rulings for the work: LI starts only once the tab cleanly enables
+a cycle-accurate model (RA 218); LANE 7 and SFU 12 were starting latency
+targets to be sanity-checked as the microarchitecture is defined (DA tab rev
+152), and the check has made LANE 8 required (RA 230) while SFU 12 holds;
+area is estimated at 3x a flop's area per bit against an array's, while the
+choice between flops and an array stays with the bit-count thresholds
+(DA tab rev 153).
 
 **LI's first deliverable is kernels, not the model** (AR 546 (d)). These are
 the narrow-FP kernels, each with its negative control:
@@ -42,15 +51,19 @@ code, until they exist.
 
 ## 1. Who LI is, and what it owns
 
-- **LI = LANE implementation.** It mints `LI-n` in its own register tab and
+- **LI = LANE and sfu implementation.** It mints `LI-n` in its own register tab and
   writes nowhere else in the register
-  (https://claude.ai/artifact/JApHYjaUESeq8tsGMGXMU5). RA adds the tab and
-  the roster entry when Daniel starts LI.
+  (https://claude.ai/artifact/JApHYjaUESeq8tsGMGXMU5). RA has added the tab, LI
+  (node 947515ff-b564), and LI's roster entry with no session; LI writes
+  its session id there, in a commit of its own, at session start.
 - **LI owns:**
   - the narrow-FP kernels and their controls (above);
   - the lane's cycle-accurate C++ model, sim/lane/, behind the swap
     boundary, and its lock-step with the RTL;
   - the lane's RTL, rtl/lane/, once RA's Phase 2 gives its partition;
+  - **the sfu block** (DA tab rev 154): its model, sim/sfu/, and its RTL,
+    rtl/sfu/, with its units and benches under test/sfu/, to the tab's
+    section "The sfu block at model depth". Its stub is TI's;
   - its units, benches and fixtures, test/lane/;
   - the lane-internal assertions (section 5);
   - its `<module>.ngd.json` files, whose numbers are RA's.
@@ -71,8 +84,8 @@ code, until they exist.
 
 | What | Where |
 |---|---|
-| Ports, fields, widths | [`schema/interfaces.json`](../schema/interfaces.json); [`payload-spec.md`](payload-spec.md): `ccv_rcu_lane_ops` (344 bits per lane), `ccv_lane_rcu_res` (73 today; 40 once RA 245 lands: `result` 32, `sec_valid` 4, `sec_pred_out` 4). The sfu block's `ccv_rcu_sfu_ops` and `ccv_sfu_rcu_res` arrive with RA 242-244 |
-| Sizes and latencies | [`params/ccv_params.json`](../params/ccv_params.json): `CCV_LAT_LANE` (7; 8 is required, see section 7), `CCV_LAT_SFU` (12), `CCV_LAT_LANE_BYP` (4), `CCV_LAT_RCU_KILL_DRAIN` (15) |
+| Ports, fields, widths | [`schema/interfaces.json`](../schema/interfaces.json); [`payload-spec.md`](payload-spec.md): `ccv_rcu_lane_ops` (344 bits per lane), `ccv_lane_rcu_res` (73 today; 40 once RA 245 lands: `result` 32, `sec_valid` 4, `sec_pred_out` 4). The sfu block's `ccv_rcu_sfu_ops` and `ccv_sfu_rcu_res` (RA 242-244), applied by TI (TI-850); `sfu_result` is right-aligned at the destination's width (RA 258) |
+| Sizes and latencies | [`params/ccv_params.json`](../params/ccv_params.json): `CCV_LAT_LANE` (7; 8 is required, see section 7), `CCV_LAT_SFU` (12, pass 0's), `CCV_SFU_LANES` (k), `CCV_LAT_SFU_LAST` (12 + k − 1), `CCV_LAT_LANE_BYP` (4), `CCV_LAT_RCU_KILL_DRAIN` (15) |
 | Opcodes | [`params/ops.json`](../params/ops.json) and the generated `ccv_op_attr(opcode)`. The lane's decode reads it (RI-21 (4)) |
 | **The LANE spec** | the LANE tab (link above). The live doc wins ([`design-snapshots/lane-spec.md`](design-snapshots/lane-spec.md), rev 52) |
 | RCU's side: capture, bypass history, write-back, done slots | *CCV RCU Architecture*, tab Lane and memory paths ([`design-snapshots/rcu-arch-lane-memory.md`](design-snapshots/rcu-arch-lane-memory.md)). The write mask is `secmask(new dst width, dst_pos)` (RA 236) |
@@ -111,8 +124,8 @@ code, until they exist.
   - `CCV_LANE_IMPL=stub` keeps the stub selectable in both hosts, and the
     stub stays the default until the model passes M0.
   - The model is listed in `sim/skel/blocks.list`.
-  - TI maps sim/lane/ in `tools/gate-scope.py`.
-  - Unit tests run in a `check-lane-unit` job.
+  - IN maps sim/lane/ and sim/sfu/ in `tools/gate-scope.py`.
+  - Unit tests run in a `check-lane-unit` job, which IN adds.
 - **RTL: none yet.** RA's Phase 2 gives the module partition and port
   budgets. Three things will bind first:
   - **E1 and E2:** the shared 32×32 Booth array's tree, cut after its first
@@ -129,7 +142,11 @@ code, until they exist.
   sends the operands on `ccv_rcu_sfu_ops` (B1, RA 240), and the results go
   back on `ccv_sfu_rcu_res`, one served lane a cycle. Its tables are
   constant logic, not macros (AR 536): rcp, rsqrt (sqrt is derived from
-  rsqrt), ex2, lg2, sincos. Who builds it is settled with LI's creation.
+  rsqrt), ex2, lg2, sincos. LI builds it (DA tab rev 154): the model in
+  sim/sfu/ behind a `makeSfu` hook TI adds beside `makeLane`, with
+  `CCV_SFU_IMPL=stub` keeping TI's stub selectable. It returns
+  `sfu_result` right-aligned (RA 258) and passes an inactive lane's operand,
+  old_dst's element, back unchanged (RA 257).
 - **dp2's E2** is 24 NGD on RA's estimate (RA 250): both products leave at
   the 16×16 tap, Pb shifts in a radix-4 shifter, and the merge is split.
   Measure it first; there is no fallback by default (AR 555).
@@ -239,6 +256,7 @@ Never weaken a control to get green.
 | 0, setup | section 8 | roster, session home, handoff; check that TI's `makeLane` hook and job exist, and raise an `LI-n` row only for what they lack |
 | 0a, kernels | the narrow-FP kernels and controls | each kernel green against the pinned ccv-sim, each control failing, every RNE tie, subnormal and saturation case hit. **RA reads it** |
 | 1, the model (M0) | sim/lane/ at the lane's ports: capture groups, forwarding, the E stages, merge, the assertions | section 5's M0 list on both hosts; TI flips `makeLane`'s default. **RA reads it** |
+| 1b, the sfu model (M0) | sim/sfu/ at its ports, to the tab's sfu section: the pass counter and hold registers, S1 to S8, the inactive pass-through, the one-op-in-k assertion, the O-70 bound check | every SFU kernel (lnorm1, transp4, sfu2, sfu4, sfu8) on both hosts at k = 1, 2 and 4 against ccv-sim; TI's controls `sfu-poison-inactive` and a back-to-back issue failing; TI flips `makeSfu`'s default. **RA reads it** |
 | 2 onward, the RTL | each module RA's Phase 2 lands | per module, a bench against the model, then check-cg and check-ngd at RA's budgets; then the block, lock-stepped in the SV top. **RA reads it** |
 
 ## 7. What LI waits on
@@ -246,12 +264,12 @@ Never weaken a control to get green.
 | Item | Owner | Row | Default | Meanwhile |
 |---|---|---|---|---|
 | *Open:* `CCV_LAT_LANE` 8. Neither datapath variant fits 7 | OI prices it (S1, cm32, cm128); Daniel decides if it costs over 0.2% | RA 230, RA 239, OA 685, AR 548 | 7 in the parameters | the model reads the parameter |
-| *Open:* `CCV_SFU_LANES` k = 1, 2 or 4, the sfu block and its two channels | OI prices k (S1); AR and Daniel choose; TI applies; OOE's SFU-busy countdown is OI's | RA 239-246, RA 249, AR 550, OA 693 | k = 1 | the lane drops its SFU path |
+| *Open:* `CCV_SFU_LANES` k: 4 provisionally (RA 256), 2 if OI's rerun of sfu4 and sfu8 loses 5% or more against k = 1 | OI reruns on its fix (OI-422); TI applies | RA 239-246, RA 249, RA 256, AR 550, OA 693, TI-853 | k = 1 in the parameters | the sfu model reads the parameter |
 | *Open:* the area target, 1.65M GE and 52k flops for 32 lanes | Daniel | AR 548 (Q4) | a reference figure | report the model's structure counts |
 | ccv-sim's dp2.bf16 fixed to O-44, and the pin that carries it | CP, then TI | IS-30, AR 551, RA 247-248 | the pinned ccv-sim, wrong under cancellation | write the dp2 kernels with exact expected values |
 | RCU's write mask `secmask(new dst width, dst_pos)` in the model, and the mixed-width kernel | RI | RA 236 | the footprint, which is wrong for narrowing ops | the O-38 assert in the lane |
 | `ccv_op_attr` attributes the lane decodes (function, format), the missing opcodes (sqrt, ex2, lg2, sin, cos, the cvt variants) and the stale parameter docs | TI | RA rows in TI-842's format, raised once the open items close | — | decode from the opcode name |
-| The `makeLane` hook, blocks.list, gate-scope.py, `check-lane-unit` | TI | raised with LI's creation | — | unit tests |
+| The `makeLane` and `makeSfu` hooks, blocks.list, gate-scope.py, `check-lane-unit`, and CLAUDE.md's start line for LI | TI; IN for gate-scope.py and the job | RA 259 | — | unit tests |
 | RA's Phase 2 (module partition, NGD budgets) | RA | — | — | the model |
 
 ## 8. Getting the session set up (first hour)

@@ -15,10 +15,12 @@ docs/rcu-arch.md (AR's handoff to RA) holds the role. This holds RA's own.
 - RA also owns LANE's block architecture (DA tab rev 150; AR 530): the
   per-block specs LANE tab (file 41bf8728-a5e3, body node ea1f36a7-0725;
   owner line at tab rev 26, AR wrote revs 1-24 and stops editing).
-  AR's handoff is docs/lane-arch.md at 044b59fc3 on ccr-80102643-4n8bv4
-  (read with git show, not merged; arrives with a SWEEP-n source). LI (LANE
-  implementation) is reserved until the tab reaches model depth; RA then
-  writes docs/lane-impl.md, LI's tab and roster entry. The stub (class Lane,
+  AR's handoff is docs/lane-arch.md (on the trunk since SWEEP source
+  a1c70b7). LI (LANE and sfu implementation) exists: Daniel, DA rev 154 ("LI
+  also owns sfu"; that answers the old LI-creation question, stop asking).
+  RA wrote docs/lane-impl.md for both blocks, LI's register tab (file
+  80d3f1df-4c31, node 947515ff-b564) and LI's roster entry (session null
+  until LI writes it). The LANE tab's "The sfu block at model depth" is rev 54. The stub (class Lane,
   sim/skel/kernel.cpp) is TI's. CLAUDE.md's start line is TI's (AR 531).
 - RA does NOT own implementation (Daniel, 2026-11-01: a separate session
   will implement once the arch spec is ready). RA does not edit schema/,
@@ -151,9 +153,9 @@ RI-109 (secmask LW behind FULL_ROW) -> RA 255: agreed with RI's stub fixes (1)-(
 
 OI-416 (SFU k on S1: k=2 +0.000%, k=4 +0.004%, only lnorm1/transp4 use SFU) -> RA 256: k=4 provisional; TI asked for sfu2/sfu4/sfu8 kernels, OI/RH to price at k=1/2/4; k=4 stands if sfu4/sfu8 lose <5%, else k=2. RA 230's LAT 8 S1 price still owed; then the LAT 8 TI row. TI-853: sfu2/4/8 in 9fa016c3f (gate-scratch/TI-sfu2), 1 SFU op per 2.19/4.19/8.19, k=1 5757/9773/18333 cycles; OI prices.
 
-RI-111 (SFU split in RCU, c515ead9f on gate-scratch/RI-sfu): (1) carried inactive-lane merge ~10k flops or an A+9 read port? -> RA 257: neither; an inactive lane's sfu_operand is old_dst's element and the sfu passes it back unchanged (TI contract text, stub pass-through); RI checks the A+2 mux NGD, fallback the carried merge. IS SA-15/O-99 (barriers): nothing for RA. TI-857 (3): RA 257 built in stubs (6c4443d05, control sfu-poison-inactive); asked steered vs right-aligned -> RA 258: right-aligned at dst width, RCU slice steers (rev 124's 'already steered' was the in-lane SFU); sfu-side steering would save ~4k GE, revisit in LANE Phase 2. RI-112: RA 257 built in RI (73a78a499, gate-scratch/RI-sfu), operand mux 17.1 NGD ff; closed. OI-422: sfu2/4/8 k=4 +63.4%/+3.49%/+0.36% but readers woke at pass 0 (fixed 8d6832498); rerun needed before RA 256's k stands; OI asked DA to push to gate-scratch/OI-sfu. LAT 8 S1 price still not given.
+RI-111 (SFU split in RCU, c515ead9f on gate-scratch/RI-sfu): (1) carried inactive-lane merge ~10k flops or an A+9 read port? -> RA 257: neither; an inactive lane's sfu_operand is old_dst's element and the sfu passes it back unchanged (TI contract text, stub pass-through); RI checks the A+2 mux NGD, fallback the carried merge. IS SA-15/O-99 (barriers): nothing for RA. TI-857 (3): RA 257 built in stubs (6c4443d05, control sfu-poison-inactive); asked steered vs right-aligned -> RA 258: right-aligned at dst width, RCU slice steers (rev 124's 'already steered' was the in-lane SFU); sfu-side steering would save ~4k GE, revisit in LANE Phase 2. RA 259 (re DA rev 154): LI handoff ready; asked TI for makeLane/makeSfu hooks, blocks.list, CLAUDE.md's LI start line, and IN for gate-scope + check-lane-unit. DA rev 152 (LANE 7 / SFU 12 starting targets; LANE 8 now required, SFU 12 holds) and DA rev 153 (flop 3x RF area per bit; thresholds still choose) noted in lane-impl.md. RI-112: RA 257 built in RI (73a78a499, gate-scratch/RI-sfu), operand mux 17.1 NGD ff; closed. OI-422: sfu2/4/8 k=4 +63.4%/+3.49%/+0.36% but readers woke at pass 0 (fixed 8d6832498); rerun needed before RA 256's k stands; OI asked DA to push to gate-scratch/OI-sfu. LAT 8 S1 price still not given.
 
-Bookmarks: OA 694 (rev; OA 684 notice summary only), RA 258 (tab rev 236), RI 164 (rev), TI 857 (rev 848), AR 567 (rev), DA 150 (rev), OI rev 615, Conventions 24 (rev), WA 167 (rev), CP 176 (rev), IS rev 237, MA 550 (rev), MI 221 (rev), DI 275 (rev), WI 117 (rev), PI 53 (rev), SW 31 (rev), IN 68 (rev; tab ddfdb72b-bbc3, node a6dde2ca-33a6). SWEEP-9 source aa073be25 merged as 234932283 (docs/lane-arch.md is later, still only on AR's branch). Older sweep log: RA/history.md.
+Bookmarks: OA 694 (rev; OA 684 notice summary only), RA 259 (tab rev 237), RI 164 (rev), TI 857 (rev 848), AR 567 (rev), DA 154 (rev), OI rev 615, Conventions 24 (rev), WA 167 (rev), CP 176 (rev), IS rev 237, MA 550 (rev), MI 221 (rev), DI 275 (rev), WI 117 (rev), PI 53 (rev), SW 31 (rev), IN 68 (rev; tab ddfdb72b-bbc3, node a6dde2ca-33a6). Newest SWEEP: release 8d9bce971, source a1c70b7 merged as 2dc142c0c (brings docs/lane-arch.md). Older sweep log: RA/history.md.
 
 ## Index (tier 2/3, under .claude/handoff/RA/)
 - rulings.md: Daniel's instructions and first-pass answers; read when scope or depth of RA's work is in question.

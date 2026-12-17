@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=LANE rev=52 exported=2026-12-17 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *LANE*, at revision 52 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=LANE rev=54 exported=2026-12-17 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *LANE*, at revision 54 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # LANE — execution lane
 
@@ -80,7 +80,7 @@ A section with `sec_pred_bit` clear computes nothing and returns `merge_data` as
 
 ## Internals, mechanisms, risks
 
-First pass, RA. A lane holds no register file (AR 536): its state is the lead-field flops, the capture register, the pipeline registers E1 to E3, the bypass history and the SFU pipeline. All of it is flops with no ECC, and nothing in it is tagged by warp. Each stage below still needs its registers, muxes and per-op behaviour; the open rows for that are under **Questions**.
+First pass, RA. A lane holds no register file (AR 536): its state is the lead-field flops, the capture register, the pipeline registers E1 to E3 and the bypass history. The SFU pipeline is the `sfu` block’s (AR 550). All of it is flops with no ECC, and nothing in it is tagged by warp. Each stage below still needs its registers, muxes and per-op behaviour; the open rows for that are under **Questions**.
 
 | Structure | Size | Enable | Status |
 | --- | --- | --- | --- |
@@ -93,11 +93,10 @@ First pass, RA. A lane holds no register file (AR 536): its state is the lead-fi
 | E3 (LAT 8) | add and LZA, 96-bit back-end | as E1 | about 22 NGD |
 | E4 (LAT 8) | normalise, round, saturate (narrow formats), merge with `merge_data` per section, `sec_pred_out` | as E1 | about 21 NGD. At LAT 7, E3 and E4 are one stage of about 35+ NGD, which does not fit (RA 230) |
 | Result flop, driving the port and the lane’s forward ages | 32 + 4 + 4 bits, two copies (port; forward ages), each `(* keep *)` | from the result’s valid | settled |
-| SFU pipeline | capture at A+3 and E1 shared with the lane path (operands pass the swizzle). Then A+5 to A+10: range reduction; table read; two interpolation-product stages; sum and normalise; round. `sfu_valid` at A+10, `sfu_result` at A+11. Five table sets per lane: rcp, rsqrt (sqrt from it), ex2, lg2, sincos (AR 541, AR 536) | per stage, from the op’s valid | count settled; whether the SFU is shared between lanes is RA 238 Q3 |
 
 **Narrow formats (CP-99; reference `tools/ccv-sim/NarrowFP.h`).** FP16 and BF16; E4M3 and E5M2 (OCP OFP8 1.0); E2M1 (OCP MX 1.0). The format code is 00 or 01, and a reserved code is a dispatch fault upstream (F-FORMAT), so the lane never sees one; ccv\_lane\_rcu\_res has no fault field. Rounding is RNE, and subnormals are kept. Conversions saturate at 448 (E4M3), 57344 (E5M2) and 6 (E2M1). The canonical NaN is 0x7FFFFFFF in FP32, 0x7FFF in FP16 and BF16, and 0x7F in FP8. E2M1 has no NaN, so a NaN converts to +6. A 4-bit write clears its section’s upper nibble. There is no per-section predicate. What `sec_pred_out` means for a narrow op is microarchitecture, this tab’s to set (IS on RA 222).
 
-**SFU (ISA O-70; reference `tools/ccv-sim/SfuMath.cpp`).** It is fully pipelined at one op a lane a cycle, with no iterative unit (OA 684). Its tables are per lane, constant logic with no ECC and no area budget (AR 536); their count is open. `rcp.u32` is exact, and the range reduction for `lg2` is the lane’s. The bound on every result is the contract below.
+**SFU (ISA O-70; reference `tools/ccv-sim/SfuMath.cpp`).** The SFU is not in the lane: it is the `sfu` block (AR 550), specified below under “The sfu block at model depth”. It is fully pipelined at one pass a cycle, with no iterative unit (OA 684). Its tables are per instance, constant logic with no ECC and no area budget (AR 536). `rcp.u32` is exact, and the range reduction for `lg2` is the sfu’s. The bound on every result is the contract below.
 
 **Datapath variants and area (round 4: RA 237, AR 546, RA 238).** The figures are RA’s estimates, ±30%. They are given in gate-equivalents (GE, NAND2) and flops per lane, with LAT\_LANE 8’s split: E1 is capture, bypass, swizzle, Booth recode and exponent difference; E2 is the PP tree and alignment; E3 is the add and LZA; E4 is normalise, round and merge. Variant (i) has separate units. Variant (ii) has shared arrays, as Daniel directs for LANE (AR 546): one partitioned 32×32 radix-4 Booth array, cut as 1×32, 2×16, 4×8 or 8×4 diagonal blocks. It serves mul.lo, mul.hi and mad, the integer sections, dp4.s8, FP32’s 24×24, the two FP16/BF16 halves, the four FP8 mantissas (inside the 8×8 slices) and the eight E2M1 mantissas (inside the 4×4 blocks). FP4 is computed exactly and rounded once to E2M1, never through E4M3. The array feeds one partitioned FP back-end (1×96, 2×36, 4×18 or 8×9 bits), with exponent and special-value logic in each section.
 
@@ -182,6 +181,30 @@ The S1, cm32 and cm128 cost is OI’s to measure, as a PF row (RA 239). The choi
 | What passes through a lane | nothing; the lane never sees an SFU op (`section_en` 0) | the SFU op’s capture, a pass-through the coding rules discourage |
 
 **RA takes B1.** It costs the same flops and wires as B2. It delivers the operand a cycle earlier, which gives the SFU’s own E1 (swizzle, extension) a spare stage inside `CCV_LAT_SFU` 12. It keeps the lane free of SFU ops. The SFU needs no forward: OA 685’s wake to the SFU group is `CCV_LAT_LANE` − 1 at LAT 8, and the PRF read serves it. Under B1 an SFU op and a lane op could be issued in the same cycle, since the channels are separate. Whether OOE uses that is OA’s question and is not assumed. `CCV_LAT_SFU` takes its links from the sfu’s channels, and the warp’s last write is at `CCV_LAT_SFU` + k − 1. The rows are RA 240 (AR) and RA 241 to RA 246 (TI).
+
+**The sfu block at model depth (DA rev 154: LI builds it; RA 249, RA 256-258; RI-111, RI-112, TI-857, OI-422).** k = `CCV_SFU_LANES` is 4 provisionally (RA 256). It stands if OI’s rerun of the sfu2, sfu4 and sfu8 kernels shows sfu4 and sfu8 losing under 5% against k = 1; otherwise it is 2. Instance g serves lanes kg to kg+k−1, and pass p serves lane kg+p. The schema gives the fields; this section gives what the block does with them. DA rev 152 set SFU 12 as a starting target, to be sanity-checked: it holds, with one stage of slack.
+
+| Cycle (pass p) | sfu | Port |
+| --- | --- | --- |
+| A+1 | each served lane’s active bit and the lead arrive; the inbound wake is registered into the clock gate | `ccv_rcu_sfu_ops`, lead |
+| A+2 | the subop (the SFU row index), the source’s position and width (port 0) and each served lane’s 32-bit operand arrive | `ccv_rcu_sfu_ops`, payload |
+| A+3 | capture at 0 NGD. Pass 0’s lane enters the pipeline; lanes for passes 1 to k−1 load hold registers, enabled once. A pass counter’s k:1 mux feeds the pipeline from them on the next k−1 cycles | — |
+| A+3+p → A+4+p | S1: extract at the source’s position and width, zero-extended (O-67); classify special values | — |
+| → A+5+p | S2: range reduction (ex2’s integer and fraction split, lg2’s exponent split, sin and cos’s quadrant) | — |
+| → A+6+p | S3: table read, constant logic (AR 536) | — |
+| → A+7+p, → A+8+p | S4, S5: the two interpolation products | — |
+| → A+9+p | S6: sum and normalise | — |
+| → A+10+p | S7: round, special values, the pass-through select; the valid flop drives `sfu_valid` | `ccv_sfu_rcu_res` valid at A+10+p |
+| → A+11+p | S8: the result flop, `(* keep *)`. Nearly empty: the slack stage, for LI’s NGD findings | `sfu_result` at A+11+p; RCU’s SW writes; readable at A+12+p |
+
+- **Latencies.** `CCV_LAT_SFU` (12) is pass 0’s; the warp’s last result is readable at `CCV_LAT_SFU_LAST` = `CCV_LAT_SFU` + k − 1, which OOE’s wake follows (OI-422) and RCU’s kill drain covers.
+- **Result alignment (RA 258).** `sfu_result` is right-aligned at the destination’s width. RCU’s slice steers it to the destination’s position. The lane’s `result` stays steered, as before.
+- **Inactive lanes (RA 257).** For an inactive lane, RCU sends old\_dst’s element, right-aligned, as the operand. The sfu returns it unchanged in that lane’s pass: S7’s 2:1 select, steered by the lane’s active bit, which the pipeline carries. No special-value logic acts on it, and nothing is raised. RCU writes every lane from `sfu_result` with no merge. TI’s bin `sfu_inactive_pass` and control `sfu-poison-inactive` cover it.
+- **One op at a time (RA 249).** OOE issues an SFU-class op at most once in k cycles. The sfu asserts that no lead arrives within k−1 cycles of the last one; its control issues two back to back. The done is RCU’s: one per op, at the last pass.
+- **No kill.** An op in flight completes. RCU’s drain outlasts it.
+- **What it computes.** It calls ccv-sim’s `SfuMath` functions at the pin from S1’s operand. It never looks up the oracle’s answer. It is a pure function of the operand, so every instance and every rerun gives the same value (O-70). The RTL is checked against the O-70 bound, never for equality. The ops today are the lat-class-4 rows in `params/ops.json`; sqrt, ex2, lg2, sin and cos join with the opcode rows in section 7 of docs/lane-impl.md.
+- **Clock gating.** Each stage is enabled by its own valid flop (CG-5). An idle stage’s inputs are held (operand isolation). The tables are constant logic and hold no flops.
+- **Area.** Each instance holds its own five table sets: 8 instances, so 40 sets, at k = 4 (RA 239’s table). S3 is the NGD risk; LI reports its depth from the first synthesis.
 
 **Checks (IN-82; the template is `docs/pca-impl.md`).** Each check gives its script and PASS line, the named controls and what each prints, its inputs, and its kind. LI names the scripts in `docs/lane-impl.md`, and IN wraps them.
 
