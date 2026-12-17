@@ -625,7 +625,12 @@ module rau_admit #(
   end
   always_ff @(posedge rau_core_clk) begin  if (kphc_en_ca02h) kphc_q_ca02h <= kqc_q_ca02h ? kph_ca01h[NG-1:0] : NG'(0); end
   logic [NG-1:0] ins1h_ca01h;
-  assign ins1h_ca01h = ins_ca01h & acc_nz_ca01h ? (NG'(1) << acc_e_ca01h) : NG'(0);
+  // The order's view of the insert takes no kill: a fault's or machine
+  // check's kv (kkind != 0) sets kfc, whose krm clears the whole order the
+  // cycle after, the inserted grid with it (TI-834: kv's margin).
+  logic  inso_ca01h;
+  assign inso_ca01h = aldc_ca01h & acc_v_ca01h;
+  assign ins1h_ca01h = inso_ca01h & acc_nz_ca01h ? (NG'(1) << acc_e_ca01h) : NG'(0);
   logic [NG-1:0] krm_ca02h;
   assign krm_ca02h = (kfc_q_ca02h ? {NG{1'b1}} : NG'(0)) |
                             kphc_q_ca02h;
