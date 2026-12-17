@@ -125,7 +125,19 @@ void Core::step(uint64_t now, const In &in, Out &out) {
         if (x.miss == Miss::Itlb) x.prio = true;   // priority (2), with a redirect's first
     }
   }
+  // A decode-queue credit return that lands at t is counted by D at t
+  // (F15 (14) (b), FET tab rev 118); a ckpt_free waits for the end of t.
   credit_in_ = in.credits;
+  for (const CreditIn &c : credit_in_) {
+    if (c.tier1 >= cfg_.slots) { fail("fet: a credit return for tier-1 slot %u", c.tier1); continue; }
+    Slot &x = slot_[c.tier1];
+    if (!x.active) continue;   // the slot's warp left; its credits go with it
+    x.credits += int(c.count);
+    if (x.credits > cfg_.decq_max)
+      fail("fet: tier-1 slot %u's credits return to %d, over its share %d", c.tier1, x.credits,
+           cfg_.decq_max);
+    if (c.released) x.held = false;
+  }
   pending_link_ = in.link_free;
   free_in_ = in.ckpt_free.value_or(0);
 
@@ -160,16 +172,6 @@ void Core::step(uint64_t now, const In &in, Out &out) {
   // End of the cycle: the flops take what landed at t.
   if (in.redirect && !(in.redirect->epoch_only || in.redirect->rewind))
     epoch_[in.redirect->warp % cfg_.warps] = in.redirect->epoch;
-  for (const CreditIn &c : credit_in_) {
-    if (c.tier1 >= cfg_.slots) { fail("fet: a credit return for tier-1 slot %u", c.tier1); continue; }
-    Slot &x = slot_[c.tier1];
-    if (!x.active) continue;   // the slot's warp left; its credits go with it
-    x.credits += int(c.count);
-    if (x.credits > cfg_.decq_max)
-      fail("fet: tier-1 slot %u's credits return to %d, over its share %d", c.tier1, x.credits,
-           cfg_.decq_max);
-    if (c.released) x.held = false;
-  }
   for (unsigned b = 0; b != cfg_.slots * cfg_.ckpts && free_in_; ++b) {
     if (!(free_in_ >> b & 1u)) continue;
     Slot &x = slot_[b / cfg_.ckpts];
@@ -321,6 +323,7 @@ void Core::decode(unsigned s, Out &) {
     return done();
   }
   if (x.hold_ck >= 0) {
+    bin("hold_branch_cycles");
     why = Stall::BranchHold;
     return done();
   }
@@ -355,6 +358,15 @@ void Core::decode(unsigned s, Out &) {
     const bool takes = p.kind == Kind::Branch || p.kind == Kind::Jump || p.kind == Kind::Ret;
     int c = -1;
     if (takes && (c = allocCkpt(x)) < 0) { why = Stall::CkptFull; bin("ckpt_full"); break; }
+    // F15 (13)'s assertion: in the interim mode nothing issues past an
+    // unresolved guarded branch of the stream.
+    if (cfg_.hold_at_branch)
+      for (unsigned k = 0; k != cfg_.ckpts; ++k)
+        if (x.ck[k].live && x.ck[k].kind == Kind::Branch) {
+          fail("fet: warp %u issues %llx past its unresolved branch at %llx (interim hold mode)", x.warp,
+               (unsigned long long)x.dpc, (unsigned long long)x.ck[k].br_pc);
+          break;
+        }
     // Issue.
     InstrOut o;
     o.chan = chan;
@@ -478,7 +490,9 @@ void Core::decode(unsigned s, Out &) {
       x.pick_at = now_ + 1;
       break;
     }
-    if (p.kind == Kind::Branch && cfg_.hold_at_branch) { x.hold_ck = c; break; }
+    // F15 (13)'s interim mode: hold past a guarded branch until its free or
+    // redirect (a jump never holds). brk hold-skip: no hold.
+    if (p.kind == Kind::Branch && cfg_.hold_at_branch && !brk("hold-skip")) { x.hold_ck = c; break; }
     if (p.kind != Kind::None) break;   // the second only after a none
     if (x.cnt >= cfg_.fair_n) break;   // the next pick may be r's group
   }

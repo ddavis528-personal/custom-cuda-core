@@ -16,9 +16,13 @@
 //     st.pred, global and shared) and, in D, 10010-10011 (the .local forms)
 //     carry a predicate mask in [14:11], one slot per predicate (MASK_POP).
 // Target = PC + length + 2 x offset (Format E's offset base, normative).
+// An interim (F15 (14) (f)): FET's predecode reads TI's generated encoding
+// table (encOfWord and encField over kOpEnc, TI-855) once it reaches this
+// branch; this file goes then.
 //===----------------------------------------------------------------------===//
 #include "fet_predecode.h"
 
+#include <algorithm>
 #include <cstring>
 
 namespace ccv {
@@ -87,7 +91,8 @@ Pre predecode(uint64_t w, const char *brk) {
   case 0xE:                       // Format I
     if ((op5 & 3u) == 0) {
       p.kind = Kind::Chwidth;
-      p.slots = pop((w >> 8) & 0xffffu);
+      // An empty mask is one slot (F15 (14) (e), FET tab rev 118).
+      p.slots = std::max(pop((w >> 8) & 0xffffu), 1u);
     }
     break;
   case 0x8:

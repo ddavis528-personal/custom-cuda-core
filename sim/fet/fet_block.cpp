@@ -15,10 +15,13 @@
 // migration channels are left to the base's "nothing consumes" check.
 //
 // Wrong-path fetch cannot run in the skeleton yet (FI-7): the stubs behind
-// FET decode from oracle records. Until TI's wrong-path identity class lands,
-// CCV_FET_HOLD=1 (the default here) has D wait at each guarded branch for its
-// free or redirect (FI-7 (2)); CCV_FET_HOLD=0 runs F6 as written, which only
-// a kernel with no guarded branch survives.
+// FET decode from oracle records. Until TI's wrong-path identity class lands
+// (FI-7 (1), TI-860), FET F15 (13)'s interim mode, CCV_FET_HOLD=1 (the
+// default here), has D wait at each guarded branch for its free or redirect;
+// a jump never holds. Every run names the mode: the bin fet_mode_hold or
+// fet_mode_f6, and a FETMODE line on stderr. FA's S1 measurements wait for
+// the mode to go. CCV_FET_HOLD=0 runs F6 as written, which only a kernel
+// with no guarded branch survives until FI-7 (1) lands.
 //
 // CCV_FET_IMPL=model selects this file (makeFet, kernel.cpp; FI-7 (3)).
 //===----------------------------------------------------------------------===//
@@ -50,8 +53,12 @@ public:
     core_.on_bin = [this](const char *n, uint64_t v) { k_.hit(n, v); };
   }
   const char *kind() const override { return "fet"; }
+  ~FetModel() override {
+    std::fprintf(stderr, "FETMODE %s\n", hold_ ? "hold (F15 (13) interim)" : "f6");
+  }
 
 private:
+  bool hold_ = false;
   F::Core core_;
   /// A warp's oracle cursor (check side): the record FET's next fetch for
   /// it must match, in the oracle the host bound to its context at launch.
@@ -75,7 +82,8 @@ private:
     g.page_shift = ccv::kLPageShift;
     g.fill_ids = 1u << field(c.fet_mlc, "req_id").width;
     g.warps = 32;
-    g.hold_at_branch = envs("CCV_FET_HOLD", "1") != "0";
+    g.hold_at_branch = hold_ = envs("CCV_FET_HOLD", "1") != "0";
+    k.hit(hold_ ? "fet_mode_hold" : "fet_mode_f6");
     g.brk = k.brk;
     if (envs("CCV_FET_PERFECT", "0") != "0" || envs("CCV_FET_ICACHE_BANKS", "1") != "1")
       k.fail("fet model: CCV_FET_PERFECT and CCV_FET_ICACHE_BANKS are not in the model yet");

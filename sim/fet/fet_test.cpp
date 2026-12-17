@@ -251,6 +251,7 @@ void tPredecode(Ctx &c) {
       {(7u << 6) | (0xAu << 2), 4, Kind::TimedWait, 1, 0},         // mwait
       {(3u << 6) | (0xAu << 2), 4, Kind::None, 1, 0},              // bar.init
       {(uint64_t(0x8421) << 8) | (0xEu << 2), 4, Kind::Chwidth, 4, 0},   // chwidth.multi
+      {0xEu << 2, 4, Kind::Chwidth, 1, 0},                         // ... its empty mask: 1 (F15 (14) (e))
       {(uint64_t(0x8421) << 8) | (1u << 6) | (0xEu << 2), 4, Kind::None, 1, 0},   // pmov
       {(0xBu << 11) | (8u << 6) | (0x8u << 2), 4, Kind::None, 3, 0},   // ld.pred {P0,P1,P3}
       {(0xFu << 11) | (19u << 6) | (0x8u << 2), 4, Kind::None, 4, 0},  // st.pred.local
@@ -472,9 +473,9 @@ void tCredits(Ctx &c) {
   h.credit(t, 0, 3);
   h.runTo(t + 10);
   c.expect(h.sent.size() == size_t(h.cfg.decq_max) + 3, "%zu sent after 3 returned", h.sent.size());
-  // The return lands at t; D reads the flop at t+1; U sends at t+2.
+  // The return lands at t and D counts it at t (F15 (14) (b)); U sends at t+1.
   const Sent *s = h.firstAt(h.sent[size_t(h.cfg.decq_max)].i.pc);
-  c.expect(s && s->at == t + 2, "after a return at %llu, the next left at %llu", (unsigned long long)t,
+  c.expect(s && s->at == t + 1, "after a return at %llu, the next left at %llu", (unsigned long long)t,
            (unsigned long long)(s ? s->at : 0));
   c.expect(h.fails.empty(), "core: %s", h.fails.empty() ? "" : h.fails[0].c_str());
   // Over the share: refused.
@@ -535,7 +536,7 @@ void tAgeMatrix(Ctx &c) {
   c.expect(!h.fails.empty(), "a free for a checkpoint the redirect freed was not refused");
 }
 
-/// FI-7 (2)'s interim: D holds after a branch until its free lands.
+/// F15 (13)'s interim mode: D holds after a guarded branch until its free lands.
 void tHoldAtBranch(Ctx &c) {
   Cfg cfg = c.cfg();
   cfg.hold_at_branch = true;
@@ -555,6 +556,7 @@ void tHoldAtBranch(Ctx &c) {
   const Sent *s = h.firstAt(after);
   c.expect(s && s->at == t + 2, "free at %llu: next at %llu", (unsigned long long)t,
            (unsigned long long)(s ? s->at : 0));
+  c.expect(h.bins["hold_branch_cycles"] > 0, "the hold was not binned");
   c.clean(h);
 }
 
@@ -674,7 +676,7 @@ const Test kTests[] = {
 /// The negative controls (Cfg::brk), each with the test that must catch it.
 const char *const kControls[] = {
     "predecode-len", "redirect-early", "jump-free", "lb-miss-free", "credit-over",
-    "ckpt-over",     "stale-gen-load", "fill-dup", "half-early",   "epoch-early",
+    "ckpt-over",     "stale-gen-load", "fill-dup", "half-early",   "epoch-early",   "hold-skip",
 };
 
 bool runAll(const std::string &brk, bool quiet, std::string *caught) {
