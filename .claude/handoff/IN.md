@@ -199,10 +199,8 @@ state and TI's handover list: search it, don't read it whole).
    SWEEP-10's. Fix d1986ffac pushed (SCOPED PASS). IN-86 (rev 72) asks SW
    for an early release carrying it (Daniel's word); SW rung. Watch CI on
    that release go green and publish synth-cache-<commit>.tgz.
--1. WI-84: 8afb75c9e (check-cg failed-child note + DISK_LOW_TEXT;
-   disk-preflight `mode`/synth, 2 s watcher, disk: LOW) gating as
-   247fb2c57 (job-gate-push-20261217-110007-17910.log). Then an IN row Re
-   WI-84, ring WI; bookmark WI 144.
+-1. WI-84 done: 247fb2c57 pushed (SCOPED PASS 34/34; cg 4514 s), IN-89
+   (rev 75), WI rung.
    Raised to Daniel, unanswered: a third scope base (a peer's gated tip:
    FA's branch was cut from TI's unreleased b53dddfd9, so its scope since
    both bases was near ALL). Sound only with a record of gated tips.
