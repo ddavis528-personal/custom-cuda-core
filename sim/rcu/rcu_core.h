@@ -377,8 +377,8 @@ private:
   /// The bypass history: a lane producer of a GPR, by issue cycle.
   struct Producer { uint64_t a; unsigned row, pos, secs, lead; };
   // Migration.
-  struct MapEnt { MapMsg m; uint64_t landed; unsigned id; };
-  struct CmdEnt { CmdMsg c; uint64_t landed; unsigned id; };
+  struct MapEnt { MapMsg m; uint64_t landed; unsigned id, slot; };   ///< slot: rcu_mig's entry
+  struct CmdEnt { CmdMsg c; uint64_t landed; unsigned id, slot; };
   struct FifoEnt { MigRow r; bool dead; };
   struct Pick { bool v = false; unsigned mi = 0, ci = 0, warp = 0; };   ///< entry ids
 
@@ -422,6 +422,13 @@ private:
   // Migration state (Migration tab).
   std::vector<MapEnt> mq_;
   std::vector<CmdEnt> cq_;
+  /// rcu_mig's entries (Migration tab, mig_mq_free, mig_dpick): a land takes
+  /// the lowest entry free of the cycle before's next valids, and the demote
+  /// pick is the lowest entry with a matching command, not the oldest. A kill
+  /// or late drop leaves rcu_mig's valids a cycle after it leaves mq_/cq_
+  /// here: its entry stays taken for that cycle's free (the ghosts).
+  unsigned mq_free_ = 0, cq_free_ = 0;
+  uint32_t mq_ghost_ = 0, cq_ghost_ = 0;
   Pick dpick_, rpick_;
   /// A killed warp's flopped pick, kept for K's launch (dlp/rlp), per direction.
   bool kpick_[2] = {false, false};

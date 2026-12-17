@@ -23,7 +23,10 @@ Choices the spec left open (RI-6, taken by RA rev 64):
   joins the release a cycle later, so a drop the model finds in cycle c is owed from c+2. A pair picked before the
   kill still launches in K (dlp/rlp), its credits as a launch's; only if it does not launch does it drop with the rest.
   Controls kd-early and kpick-drop (test/rcu/run-lockstep.sh) break each.
-- A landing takes the lowest free entry.
+- A landing takes rcu_mig's entry, the lowest free of the cycle before's next valids; an entry a kill or late drop
+  frees stays taken a cycle longer than the model's queue holds it. The demote and restore picks take the lowest map
+  entry with a matching command, and its lowest command entry, not the oldest (OI-395); control pick-oldest
+  (stream_at300_po, stream_at140) picks by age.
 - The FIFO pops one entry a cycle, and a restore write's pop goes first.
 - A PL write with merge_en = 0 takes 0 as the old value.
 

@@ -44,6 +44,13 @@
 #                   once the row is in the FIFO, not from the capture flops;
 #                   control rs-head-now (the model launches from them) must
 #                   diverge
+#   stream_at300_po the same run, and stream_at140: a map landing in an
+#   stream_at140    entry a launch freed is picked before older maps in
+#                   higher entries once its command arrives (rcu_mig takes
+#                   the lowest entry, OI-395); control pick-oldest (the
+#                   model picks by age) must diverge in at least one (where
+#                   a freed entry is taken depends on the tree: at 300 on
+#                   OI's e794b01d4, at 140 on RI's)
 # A kill mid-restore (RI-87 (b)): atomkill under RAU's model with DCU's
 # injected error (CCV_DCU_UE_INJECT=1), whose machine check kills a warp
 # while its restore runs, so rows decided in K and K+1 still write and the
@@ -110,7 +117,9 @@ fi
 # name, its kernel, the control's break (none: no control), the run's own
 # environment, comma-separated.
 raum_ctl=(stall_raum:stall::CCV_RAU_IMPL=model stream_raum:stream::CCV_RAU_IMPL=model
-  stream_at300:stream:dm-end-early:CCV_RAU_DEMOTE=at:300 provswap_at1000:provswap:rs-head-now:CCV_RAU_DEMOTE=at:1000
+  stream_at300:stream:dm-end-early:CCV_RAU_DEMOTE=at:300
+  stream_at300_po:stream:pick-oldest:CCV_RAU_DEMOTE=at:300 stream_at140:stream:pick-oldest:CCV_RAU_DEMOTE=at:140
+  provswap_at1000:provswap:rs-head-now:CCV_RAU_DEMOTE=at:1000
   atomkill_kill:atomkill:kill-k-stop:CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1
   atomkill_kill_ps:atomkill:kill-k-stop:CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1,CCV_PCA_IMPL=stub
   atomkill_at1528:atomkill:kd-early:CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1,CCV_RAU_DEMOTE=at:1528
