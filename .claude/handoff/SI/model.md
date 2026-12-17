@@ -36,26 +36,28 @@ kill mask, A, M, C, X, wakes, D, then the array write commits and W loads.
     a check-set one (a C-to-M path). Agreed.
 (c) Default-rule completion needs some arrival in the phase (the OR of
     row-valid over the CTA's contexts); an exit checks only those ids; the
-    CTA's final exit (no live lane left) completes nothing. Agreed, plus:
-    an exit waits in X while its CTA's check set is not empty
-    (syu_d_hold_check), so a pending check is never tested after a later,
-    final exit; a check-set test that finds no live lane completes nothing
-    (syu_check_cta_dead, a guard). SI-3 asks SA to confirm. Controls
-    syu-final-exit-checks, syu-exit-skips-check-hold.
+    CTA's final exit (no live lane left) completes nothing. Agreed. A
+    check-set test that finds no live lane completes nothing (a guard,
+    syu_check_cta_dead). Control syu-final-exit-checks.
+(j) SI-3, ruled and widened (SYU tab rev 99): D holds every report of a
+    slot while the slot has a check bit set (syu_d_hold_check); ops are not
+    held. The model also holds D while M holds an exit or an n = 0 init of
+    the slot: the report D issues reaches X only after that M sets its bits.
+    Tests check-drain, check-drain-rearrive; controls syu-no-check-hold,
+    syu-check-hold-exits-only.
 (d) A held context is not eligible in A until no lane of it waits; its
     pending lanes accumulate. Agreed.
 (e) Op 0 keeps timer-live and cancel-pending for op 1's 0. Agreed.
 (f) Op 2: ready = no barrier/phase lane waits AND (pending, or no timed
     lane waited). Agreed.
 (g) X held behind a counted report captures M's row write. Agreed.
-(h) CORRECTED. The counter counts newly arrived lanes under the default
-    rule too. An init meeting the count completes the first ph * n
-    arrivals (interim order SA-29: context, then lane, ascending); the rest
-    keep their arrived bits and their waits stay parked (Completion.keep).
-    M then rewrites each carried context's row, one a cycle, D held
-    (syu_d_hold_init_carry), bins syu_init_carry_rewrite and
-    syu_init_carry_multi_report. The init asserts sum(arrived) == counter.
-    Control syu-init-carry-released.
+(h) O-102 (SYU tab rev 99; SA-29 closed by Daniel's ruling): the counter
+    counts newly arrived lanes under the default rule too; an init at or
+    below the arrivals made (counter >= n) completes once, with all of
+    them, and carries none (bin syu_init_completes_all, syu_init_over). The
+    init asserts sum(arrived) == counter. Control init-at-arrivals-waits.
+    syu_initover's mismatch is the known item O-102 (pin) until TI's pin
+    carries CP's ccv-sim.
 (i) An id at or past barrier_count faults F-BARRIER at dispatch; SYU
     asserts it, with the id < 16 one, and drops the report. Injecting
     controls syu-inject-id-16 and syu-inject-id-count.
@@ -64,8 +66,8 @@ kill mask, A, M, C, X, wakes, D, then the array write commits and W loads.
 - TI-877 (SI-2): the CRU stub's side is on gate-scratch/TI-cru 556f041d9,
   after ti-fa24. On its SWEEP: CCV_SYU_CRU's default becomes 1. dcu_mwake
   is DI/MA's and reads 0 until driven; monitored waits return at once.
-- SA-29 (IS, AR): the retire order of an init's arrivals over several
-  reports. Interim: context, then lane, ascending.
+- IN-93 (SI-4): syu_unit section (808cc0adb, not yet pushed) holds the
+  run-tests.sh lines; counts are 28 tests / 22 controls now.
 - TI-872's batch (makeSyu, barriers_end, kernels): merge with its SWEEP.
 - No kernel-end hook calls Core::finish() yet (open waits at the end).
 

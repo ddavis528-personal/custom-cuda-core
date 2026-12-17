@@ -50,7 +50,7 @@ public:
     const S::Stats &s = core_.stats();
     std::fprintf(stderr,
                  "SYUSTATS cycles=%llu idle=%llu reports=%llu ops=%llu completions=%llu "
-                 "d_hold_counted=%llu d_hold_init_carry=%llu d_hold_check=%llu d_hold_op=%llu d_hold_cru=%llu d_hold_peak=%llu "
+                 "d_hold_counted=%llu d_hold_check=%llu d_hold_op=%llu d_hold_cru=%llu d_hold_peak=%llu "
                  "pending_ctx_peak=%llu pending_lanes_peak=%llu answer_lat_max=%llu "
                  "answer_lat_avg=%.2f tail_max=%llu kill_ack_max=%llu "
                  "sent_ooe=%llu sent_fet=%llu sent_rau=%llu sent_cru=%llu "
@@ -58,7 +58,7 @@ public:
                  (unsigned long long)s.cycles, (unsigned long long)s.idle_cycles,
                  (unsigned long long)s.reports, (unsigned long long)s.ops,
                  (unsigned long long)s.completions, (unsigned long long)s.d_hold_counted,
-                 (unsigned long long)s.d_hold_init_carry, (unsigned long long)s.d_hold_check,
+                 (unsigned long long)s.d_hold_check,
                  (unsigned long long)s.d_hold_op, (unsigned long long)s.d_hold_cru,
                  (unsigned long long)s.d_hold_peak, (unsigned long long)s.pending_peak,
                  (unsigned long long)s.pending_lanes_peak, (unsigned long long)s.answer_lat_max,

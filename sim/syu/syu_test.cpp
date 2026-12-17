@@ -220,7 +220,7 @@ void tCtaFinalExit(Rig &t, Result &res) {
   EXPECT(t.done.empty());
 }
 
-// S5a (c), SI-3: an exit that makes six ids complete marks six check bits,
+// S5a (c), (j): an exit that makes six ids complete marks six check bits,
 // drained one a cycle; the CTA's final exit right behind it waits at D, so
 // all six complete, as at ccv-sim's re-check while a lane was live.
 void tCheckDrain(Rig &t, Result &res) {
@@ -234,10 +234,23 @@ void tCheckDrain(Rig &t, Result &res) {
   EXPECT(t.bin("syu_check_cta_dead") == 0);
 }
 
-// S5a (h): under the default rule the counter counts newly arrived lanes;
-// an init that meets the count completes the first n, and the lanes past
-// the nth keep their arrived bits and their parked waits (syu_initover).
-void tInitCarry(Rig &t, Result &res) {
+// S5a (j): a same-id re-arrive inside the drain is the next phase's: D
+// holds it (every report of the slot, not only exits) until the drain ends.
+void tCheckDrainRearrive(Rig &t, Result &res) {
+  t.cta(2);
+  for (unsigned id = 0; id != 6; ++id) { t.report(0, kArrive, id, ~0u); t.step(); }
+  t.step(4);
+  t.report(1, kExit, 0, ~0u); t.step();
+  t.report(0, kArrive, 5, ~0u); t.step(20);   // warp 1 is gone: this completes id 5 again
+  for (unsigned id = 0; id != 5; ++id) EXPECT(t.core.completionsAt(0, id) == 1);
+  EXPECT(t.core.completionsAt(0, 5) == 2);
+  EXPECT(t.core.stats().d_hold_check >= 1);
+}
+
+// O-102 (S5a (h)): under the default rule the counter counts newly arrived
+// lanes; an init at or below the arrivals made completes with all of them
+// and carries none.
+void tInitAll(Rig &t, Result &res) {
   t.cta(2);
   t.report(0, kArrive, 3, ~0u); t.step();
   t.report(0, kArrive, 3, 0xFFFFu); t.step();  // a second arrival changes nothing
@@ -246,43 +259,29 @@ void tInitCarry(Rig &t, Result &res) {
   EXPECT(t.on(kFetRel, 0).empty());
   t.report(1, kInit, 3, ~0u, ~0u, 24); t.step(10);
   EXPECT(t.core.completionsAt(0, 3) == 1);
-  EXPECT(t.core.counter(3) == 8);
-  EXPECT(t.core.arrivedLanes(0, 3) == 0xFF000000u);
-  const auto a = t.on(kFetRel, 0);
-  EXPECT(a.size() == 1 && a[0].s.value == 0x00FFFFFFu);
-  EXPECT(t.core.waitingLanes(0) == 0xFF000000u);
-  EXPECT(t.bin("syu_init_carry") == 1 && t.bin("syu_init_carry_multi_report") == 0);
-  t.report(1, kArrive, 3, 0xFFFFu); t.step(10);   // 8 + 16: the next phase
-  const auto b = t.on(kFetRel, 0);
-  EXPECT(b.size() == 2 && b[1].s.value == 0xFF000000u);
-  EXPECT(t.core.completionsAt(0, 3) == 2);
   EXPECT(t.core.counter(3) == 0);
+  EXPECT(t.core.arrivedLanes(0, 3) == 0);
+  const auto a = t.on(kFetRel, 0);
+  EXPECT(a.size() == 1 && a[0].s.value == ~0u);
+  EXPECT(t.bin("syu_init_completes_all") == 1 && t.bin("syu_init_over") == 1);
+  t.report(1, kArrive, 3, 0x00FFFFFFu); t.step(10);   // 24: the next phase
+  EXPECT(t.core.completionsAt(0, 3) == 2);
 }
 
-// S5a (h), SA-29's interim: arrivals over several reports complete the
-// first n by context, then lane, ascending; the carried rows are rewritten
-// one context a cycle with D held.
-void tInitCarryMulti(Rig &t, Result &res) {
+// O-102: arrivals over several reports, an init exactly at them.
+void tInitAllMulti(Rig &t, Result &res) {
   t.cta(3);
   t.report(0, kArrive, 5, 0xFFFFu); t.step();
   t.report(1, kArrive, 5, 0xFFFFu); t.step();
   t.report(2, kArrive, 5, 0x3u); t.step(6);
-  t.report(2, kInit, 5, ~0u, ~0u, 20); t.step();
-  t.report(0, kWait, 5, 0xFFFFu); t.step(12);   // behind the rewrites: met
+  t.report(1, kWait, 5, 0xFFFFu); t.step(6);
+  t.report(2, kInit, 5, ~0u, ~0u, 34); t.step(8);
   EXPECT(t.core.completionsAt(0, 5) == 1);
-  EXPECT(t.core.counter(5) == 14);
-  EXPECT(t.core.arrivedLanes(0, 5) == 0);
-  EXPECT(t.core.arrivedLanes(1, 5) == 0xFFF0u);
-  EXPECT(t.core.arrivedLanes(2, 5) == 0x3u);
-  EXPECT(t.bin("syu_init_carry_multi_report") == 1);
-  EXPECT(t.bin("syu_init_carry_rewrite") == 2);
-  EXPECT(t.core.stats().d_hold_init_carry >= 1);
-  const auto a = t.on(kFetRel, 0);
+  EXPECT(t.core.counter(5) == 0);
+  for (unsigned v = 0; v != 3; ++v) EXPECT(t.core.arrivedLanes(v, 5) == 0);
+  const auto a = t.on(kFetRel, 1);
   EXPECT(a.size() == 1 && a[0].s.value == 0xFFFFu);
-  t.report(1, kWait, 5, 0xFFFFu); t.step(8);    // lanes 0-3 pass, 4-15 park
-  const auto b = t.on(kFetRel, 1);
-  EXPECT(b.size() == 1 && b[0].s.value == 0xFu);
-  EXPECT(t.core.waitingLanes(1) == 0xFFF0u);
+  EXPECT(t.bin("syu_init_over") == 0);
 }
 
 // S4: count rule at n = 1 with 32 lanes in one report: 32 phases, one a
@@ -525,7 +524,8 @@ const std::vector<std::pair<const char *, Test>> kTests = {
     {"basic", tBasic}, {"held", tHeld}, {"never-arrived", tNeverArrived},
     {"guard-false", tGuardFalse}, {"guard-false-arrived", tGuardFalseArrived},
     {"last-lanes", tLastLanes}, {"kill-pending", tKillPending}, {"part-exit", tPartExit}, {"final-exit", tFinalExit},
-    {"cta-final-exit", tCtaFinalExit}, {"check-drain", tCheckDrain}, {"init-carry", tInitCarry}, {"init-carry-multi", tInitCarryMulti},
+    {"cta-final-exit", tCtaFinalExit}, {"check-drain", tCheckDrain},
+    {"check-drain-rearrive", tCheckDrainRearrive}, {"init-all", tInitAll}, {"init-all-multi", tInitAllMulti},
     {"count-1", tCount1}, {"count-10", tCount10}, {"forwards", tForwards},
     {"bypass", tBypass}, {"phase", tPhase}, {"nanowait", tNanowait}, {"mwait", tMwait},
     {"demote", tDemote}, {"kill", tKill}, {"late-report", tLateReport}, {"order", tOrder},
@@ -538,8 +538,9 @@ const char *const kControls[] = {
     "wake-pending-ignored", "armed-ignored", "guard-false-waits", "ready-for-timed-only",
     "no-completion-bypass", "no-W-forward", "C-clear-erases-overflow",
     "syu-wait-unarrived-parks", "syu-kill-keeps-pending", "syu-no-op1-cancel",
-    "syu-kill-ack-late", "syu-final-exit-checks", "syu-init-carry-released",
-    "syu-inject-id-16", "syu-inject-id-count", "syu-exit-skips-check-hold",
+    "syu-kill-ack-late", "syu-final-exit-checks", "init-at-arrivals-waits",
+    "syu-inject-id-16", "syu-inject-id-count", "syu-no-check-hold",
+    "syu-check-hold-exits-only",
 };
 
 /// Runs the suite; returns the failures.

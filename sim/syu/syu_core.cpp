@@ -262,7 +262,6 @@ void Core::mArrive(Stage &s) {
   if (s.phases_done == 0) {
     ever_arrived_[c][id] |= lanes;
     hit("syu_arrive");
-    if (lanes & ~s.seg_old) ++en.reports;
   }
   if (en.n == 0) {
     // Default rule: OR in, recompute covered, and test the CTA (S4). The
@@ -461,74 +460,28 @@ void Core::mTimed(Stage &s) {
 void Core::mInit(Stage &s) {
   const unsigned sl = s.r.slot, id = s.r.id, e = entryOf(sl, id);
   Entry &en = ent_[e];
-  if (s.phases_done == 0) {
-    if (!(s.r.issue & s.r.guard)) { s.phases = s.phases_done = 1; return; }
-    en.n = s.r.aux & kCountMax;
-    hit("syu_init");
-    if (en.n == 0) {
-      check_[sl] |= uint16_t(1u << id);
-      s.phases = s.phases_done = 1;
-      return;
-    }
-    const unsigned ph = en.counter / en.n;
-    if (ph == 0) { s.phases = s.phases_done = 1; return; }
-    hit("syu_init_completes");
-    if (ph > 1) hit("syu_init_multiphase");
-    // S5a (h): the first ph * n arrivals complete; the rest are the next
-    // phase's, their arrived bits kept and their waits parked. Interim
-    // order across reports (SA-29): context ascending, then lane ascending.
-    const Slot &st = slot_[sl];
-    unsigned left = ph * en.n, total = 0, rewrites = 0;
-    for (unsigned v = 0; v != kCtx; ++v) {
-      if (!(st.warp_mask >> v & 1u) || !ctx_[v].valid || ctx_[v].slot != sl) continue;
-      const uint32_t sg = seg(v, id);
-      const unsigned p = pop(sg);
-      total += p;
-      const unsigned take = std::min(left, p);
-      left -= take;
-      s.keep[v] = take == p ? 0u : above(sg, take);
-      if (s.keep[v]) ++rewrites;
-    }
-    if (total != en.counter)
-      fail("CTA slot %u barrier %u: counter %u, but %u lanes have arrived", sl, id, en.counter, total);
-    s.init_ph = ph;
-    s.phases = ph + rewrites;
-    en.counter -= ph * en.n;   // the carry; complete() zeroes it, so it is restored below
-    const unsigned carry = en.counter;
-    if (carry) {
-      hit("syu_init_carry");
-      if (en.reports > 1) hit("syu_init_carry_multi_report");
-    }
-  }
-  ++s.phases_done;
-  if (s.phases_done <= s.init_ph) {
-    const bool first = s.phases_done == 1, final = s.phases_done == s.init_ph;
-    const unsigned carry = en.counter;
-    unsigned rep = 0;
-    for (unsigned v = 0; v != kCtx; ++v) rep += s.keep[v] != 0;
-    complete(sl, id, s.r.warp, true);
-    en.counter = carry;
-    en.reports = rep;
-    Completion cm{true, sl, id, en.parity, first, final, s.r.arrived, s.r.warp, false};
-    cm.keep = s.keep;
-    c_next_ = cm;
+  s.phases = s.phases_done = 1;
+  if (!(s.r.issue & s.r.guard)) return;
+  en.n = s.r.aux & kCountMax;
+  hit("syu_init");
+  if (en.n == 0) {
+    check_[sl] |= uint16_t(1u << id);
     return;
   }
-  // The carried lanes' rows, one context a cycle, D held (S5a (h)).
-  for (unsigned v = 0; v != kCtx; ++v) {
-    if (!s.keep[v]) continue;
-    const unsigned a = id / kIdsPerArray;
-    wr_.valid = true;
-    wr_.row = v;
-    wr_.arr = a;
-    wr_.data = arr_[a][v];
-    wr_.data[id % kIdsPerArray] = s.keep[v];
-    row_valid_[v] |= uint16_t(1u << id);
-    setCovered(v, id, s.keep[v]);
-    s.keep[v] = 0;
-    hit("syu_init_carry_rewrite");
-    break;
-  }
+  const bool meets = brk("init-at-arrivals-waits") ? en.counter > en.n : en.counter >= en.n;
+  if (!meets) return;
+  // O-102 (S5a (h)): an init at or below the arrivals made completes with
+  // all of them and carries none.
+  const Slot &st = slot_[sl];
+  unsigned total = 0;
+  for (unsigned v = 0; v != kCtx; ++v)
+    if ((st.warp_mask >> v & 1u) && ctx_[v].valid && ctx_[v].slot == sl) total += pop(seg(v, id));
+  if (total != en.counter)
+    fail("CTA slot %u barrier %u: counter %u, but %u lanes have arrived", sl, id, en.counter, total);
+  hit("syu_init_completes_all");
+  if (en.counter > en.n) hit("syu_init_over");
+  complete(sl, id, s.r.warp, true);
+  c_next_ = {true, sl, id, en.parity, true, true, s.r.arrived, s.r.warp, false};
 }
 
 // ---------------------------------------------------------- completion --
@@ -572,7 +525,7 @@ void Core::complete(unsigned sl, unsigned id, unsigned warp, bool clear) {
       row_valid_[v] &= uint16_t(~(1u << id));
       setCovered(v, id, 0);
     }
-  if (clear) ent_[e].counter = ent_[e].reports = 0;
+  if (clear) ent_[e].counter = 0;
   ent_[e].parity ^= 1u;
   ++done_[sl][id];
   ++st_.completions;
@@ -586,8 +539,7 @@ void Core::moveWaiters(const Completion &cm) {
     // C reads the wait flops as the cycle starts: a wait M records now saw
     // M's own completion already, at X. A check-set completion's clear is
     // C's, this cycle, so M's same-cycle wait is matched against it too.
-    uint32_t excl = (!cm.check && v == rec_now_ctx_) ? rec_now_ : 0u;
-    if (!brk("syu-init-carry-released")) excl |= cm.keep[v];   // carried lanes stay parked (S5a (h))
+    const uint32_t excl = (!cm.check && v == rec_now_ctx_) ? rec_now_ : 0u;
     uint32_t m = 0;
     for (unsigned l = 0; l != kLanes; ++l) {
       if (excl >> l & 1u) continue;
@@ -642,28 +594,12 @@ void Core::stageC() {
 void Core::stageX() {
   if (x_.valid && m_.valid) {   // M holds a counted report: X, D and R hold too (S4)
     held_ = true;
-    if (m_.r.kind == kInit && m_.phases_done >= m_.init_ph) {
-      ++st_.d_hold_init_carry;
-      hit("syu_d_hold_init_carry");
-    } else {
-      ++st_.d_hold_counted;
-      hit("syu_d_hold_counted");
-    }
+    ++st_.d_hold_counted;
+    hit("syu_d_hold_counted");
     st_.d_hold_peak = std::max(st_.d_hold_peak, ++hold_run_);
     return;
   }
   if (!x_.valid) return;
-  // An exit waits in X while its CTA's check set drains (M marked it this
-  // cycle or before; C has drained this cycle's), so each check is tested
-  // against the exits before it, never a later, final one (S5a (c); SI-3;
-  // the C-stage check cause of syu_d_hold).
-  if (x_.r.kind == kExit && check_[x_.r.slot % kSlots] && !brk("syu-exit-skips-check-hold")) {
-    held_ = true;
-    ++st_.d_hold_check;
-    hit("syu_d_hold_check");
-    st_.d_hold_peak = std::max(st_.d_hold_peak, ++hold_run_);
-    return;
-  }
   Stage &s = x_;
   const unsigned c = s.r.warp, id = s.r.id;
   auto rowOf = [&](unsigned a) {
@@ -935,9 +871,23 @@ void Core::dIssue(const Report &r) {
   x_ = s;
 }
 
+// S5a (j): D holds every report of a CTA slot while that slot has a check
+// bit set, so each check is tested against the reports before it, never a
+// later one: a final exit (no live lane), or a same-id re-arrive, whose
+// arrival the drain's clear would erase. Ops are not held. The report D
+// issues reaches X after M applies the one now in M, so an exit or an init
+// in M that may set a bit holds D too (the look-ahead of the same rule).
+bool Core::checkHold(const Report &r) const {
+  if (brk("syu-no-check-hold")) return false;
+  if (brk("syu-check-hold-exits-only") && r.kind != kExit) return false;
+  const unsigned sl = r.slot % kSlots;
+  if (check_[sl]) return true;
+  return m_.valid && m_.r.slot % kSlots == sl && (m_.r.kind == kExit || (m_.r.kind == kInit && (m_.r.aux & kCountMax) == 0));
+}
+
 void Core::stageD(const Inputs &in) {
   if (x_.valid) return;   // X holds (counted in stageX): D holds, and the queues wait (S7)
-  bool took_op = false, took_rpt = false, cru_block = false;
+  bool took_op = false, took_rpt = false, cru_block = false, check_block = false;
   for (;;) {
     const bool bo = !opq_.empty() && opq_.front().arrived < now_;
     const bool bb = !barq_.empty() && barq_.front().arrived < now_;
@@ -948,6 +898,7 @@ void Core::stageD(const Inputs &in) {
       if (took_rpt) break;
       const Report &r = barq_.front();
       if (cruNeeds(r) && in.cru_credits <= cru_q_.size() + cru_reserved_) { cru_block = true; break; }
+      if (checkHold(r)) { check_block = true; break; }
       const Report rr = r;
       barq_.pop_front();
       ++bar_taken_;
@@ -965,6 +916,7 @@ void Core::stageD(const Inputs &in) {
   const bool waiting = !barq_.empty() && barq_.front().arrived < now_;
   if (waiting && !took_rpt) {
     if (cru_block) { ++st_.d_hold_cru; hit("syu_d_hold_cru"); }
+    else if (check_block) { ++st_.d_hold_check; hit("syu_d_hold_check"); }
     else { ++st_.d_hold_op; hit("syu_d_hold_op"); }
     st_.d_hold_peak = std::max(st_.d_hold_peak, ++hold_run_);
   } else if (!held_) {

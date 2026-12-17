@@ -18,16 +18,12 @@ the live doc wins). Started by Daniel 2026-12-17. Session home installed and
 - Never edit a tree a gate uses; draft in the scratchpad.
 
 ## Register
-- SI tab node 9785b528-4b5f, rev 4. Last minted SI-4.
-  SI-1 agreed (SA's S5a, SYU tab rev 97: (c) final exit completes nothing,
-  (h) CORRECTED carried lanes stay parked + default-rule counter, (i)
-  assertion); in the model. SI-2 answered by TI-877 (agreed, re:TI-877).
-  Open: SI-3 (Needs SA: the check-set race at the final exit; interim X
-  hold), SI-4 (Needs IN: a syu gate section for sim/syu/run-tests.sh).
-  SA-29 (IS, AR): init carry order over several reports; interim context,
-  then lane, ascending.
-- Bookmarks (2026-12-17): AR 581, OA 709, IS 248, TI 865, SA 37, OI 620, CP 189,
-  RA 240, RI 166, MA 595, MI 236, DA 155, WA 210, WI 146, PI 83, IN 77,
+- SI tab node 9785b528-4b5f, rev 6. Last minted SI-4.
+  SI-1 agreed, SI-3 agreed (SA's S5a (c), (h) = O-102, (i), (j); SYU tab
+  rev 99); both in the model. SI-2 closed by TI-877 (re:TI-877).
+  Open: SI-4 (IN-93 wrote syu_unit, 808cc0adb; IN's later row says pushed).
+- Bookmarks (2026-12-17): AR 581, OA 709, IS 248, TI 865, SA 40, IN 79, OI 620, CP 189,
+  RA 240, RI 166, MA 595, MI 236, DA 155, WA 210, WI 146, PI 83, 
   SW 39, FA 79, SI 1, Conventions 24. Newest SWEEP-12 (source a1c70b703;
   carried via SA's merge). SWEEP-13 is the early exception sweep.
 - TI-872 (Needs SA, SI, CP): makeSyu/CCV_SYU_IMPL/barriers_end on TI's ti-fa24
@@ -45,9 +41,9 @@ the live doc wins). Started by Daniel 2026-12-17. Session home installed and
    sim/syu/syu_core.cpp and syu_block.cpp to sim/skel/blocks.list, run the
    kernels with CCV_SYU_IMPL=model on both hosts. When TI-cru's lands:
    CCV_SYU_CRU default 1.
-3. Answers to SI-3 (SA), SI-4 (IN), SA-29 (IS/AR): fold into the model.
+3. IN-93's syu_unit counts: tell IN when tests or controls are added.
 4. Then bins against the spec's list, M0 cycles against the stub, Phase 1a.
-   State: core + 27 tests + 21 controls; adapter compile-checked against
+   State: core + 28 tests + 22 controls; adapter compile-checked against
    gate-scratch/TI-main d4723bc7a. Notes: SI/model.md.
 
 ## Index
