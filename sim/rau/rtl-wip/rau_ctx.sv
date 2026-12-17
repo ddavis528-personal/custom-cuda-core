@@ -866,14 +866,16 @@ module rau_ctx #(
   logic km_en_ca02h;
   logic [NW-1:0] row_en_ca02h;   // context c's row loads its V
   always_ff @(posedge rau_core_clk) begin
-    kchg_q_ca02h <= rst_r02h | km_en_ca02h | (|(row_en_ca02h & km_q_ca02h));
+    kchg_q_ca02h <= km_en_ca02h | (|(row_en_ca02h & km_q_ca02h));   // step 125: the sums reset to their value
     gkc_q_ca02h  <= kchg_q_ca02h;
   end
   logic gk_en_ca02h, nk_en_ca02h;
   assign gk_en_ca02h = kchg_q_ca02h;
   assign nk_en_ca02h = gkc_q_ca02h;
   always_ff @(posedge rau_core_clk) begin
-    if (gk_en_ca02h) begin
+    if (rst_r02h) begin
+      gkpl_q_ca02h <= '0; gkrs_q_ca02h <= '0; gkmg_q_ca02h <= '0; gend_q_ca02h <= '0;
+    end else if (gk_en_ca02h) begin
       gkpl_q_ca02h <= pr16(kvpl_ca02h);
       gkrs_q_ca02h <= pr16(kvrs_ca02h);
       gkmg_q_ca02h <= pr16(kvmg_ca02h);
@@ -881,7 +883,9 @@ module rau_ctx #(
     end
   end
   always_ff @(posedge rau_core_clk) begin                                 // stage 2: the pairs added
-    if (nk_en_ca02h) begin
+    if (rst_r02h) begin
+      nkpl_q_ca02h <= '0; nkprs_q_ca02h <= '0; nkmg_q_ca02h <= '0; nend_q_ca02h <= '0;
+    end else if (nk_en_ca02h) begin
       nkpl_q_ca02h  <= add16x2(gkpl_q_ca02h);
       nkprs_q_ca02h <= add16x2(gkrs_q_ca02h);
       nkmg_q_ca02h  <= add16x2(gkmg_q_ca02h);
