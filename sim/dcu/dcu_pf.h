@@ -33,20 +33,22 @@
 #include <deque>
 #include <vector>
 
+#include "ccv_params.h"
+
 namespace ccv {
 namespace dcu {
 
 struct PfConfig {
   bool en = false;           ///< CCV_DCU_PF: the prefetcher (off: dcu_core holds none)
   bool next_line = false;    ///< CCV_DCU_PF_MODE=nl: next-line, every miss a trigger at stride +1
-  unsigned streams = 32;     ///< CCV_DCU_PF_STREAMS (hardware, not a knob)
+  unsigned streams = kDcuPfStreams;   ///< CCV_DCU_PF_STREAMS: the table's size (params, MA-72; hardware, not a knob)
   unsigned degree = 4;       ///< CCV_DCU_PF_DEGREE: new lines a trigger, 0 to 7 (0: trains, issues none)
   unsigned distance = 16;    ///< CCV_DCU_PF_DISTANCE: lines ahead of the demand, 1 to 63
   unsigned train = 2;        ///< CCV_DCU_PF_TRAIN: misses that confirm a stream, 1 to 3
   unsigned stride_max = 4;   ///< CCV_DCU_PF_STRIDE_MAX: largest stride in lines, 1 to 7
   unsigned reserve = 4;      ///< CCV_DCU_PF_RESERVE: a bank's miss buffers kept for demand
   unsigned inflight = 16;    ///< CCV_DCU_PF_INFLIGHT: a bank's prefetches in flight
-  unsigned queue = 4;        ///< a bank's candidate queue (hardware)
+  unsigned queue = kDcuPfQueue;       ///< a bank's candidate queue in use (PF_LIMITS QUEUE_USED, 1 to CCV_DCU_PF_QUEUE; MA-72)
   bool promote = true;       ///< CCV_DCU_PF_PROMOTE: a demand merging into a queued prefetch sends it as a miss
   bool train_st = false;     ///< CCV_DCU_PF_TRAIN_ST: a store miss trains a stream
   bool insert_lru = true;    ///< CCV_DCU_PF_INSERT=lru|mru: a prefetch fill's PLRU position

@@ -32,9 +32,10 @@ and every other agent pulls its result.
 3. The go-ahead: one row in the SW tab, **SWEEP-n**, quoting the summary:
    the release commit, its source commit, merged, dropped (owner and files)
    and moved. That row is the signal: nothing else is. **A regular sweep
-   sends no notices** (Daniel, SW-8): every agent finds the row in its own
-   daily register read and merges it on its own schedule, so taking the
-   previous day's sweep is normal, and no agent is interrupted to pull.
+   sends no notices** (Daniel, SW-8): every agent merges it before its
+   next push, or when a notice next wakes it (`notice.py fresh`, the
+   register skill section 3; Daniel, 2026-12-15), so taking the previous
+   day's sweep is normal, and no agent is woken to pull.
    The exception is a sweep carrying infrastructure the system needs at
    once (SWEEP-3, TI-756): when Daniel, TI or IN names one, SW notifies every
    agent with a session (the register skill, section 2), priority "later".

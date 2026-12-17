@@ -93,9 +93,9 @@
     },
     "kmask_ca02h": {
       "required": 0.0,
-      "by": "WA revs 99-101 (WA-33)",
+      "by": "WA revs 99-101 (WA-33); WA rev 188 (re:PI-27)",
       "date": "2026-12-05",
-      "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
+      "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets). re:PI-27 (WA rev 188): pca_eng takes kill_warp_mask (its km_cp01h) at arrival 6.0, so out stays at most 6."
     },
     "kpf_ca02h": {
       "required": 0.0,
@@ -123,9 +123,9 @@
     },
     "kv_ca02h": {
       "required": 3.0,
-      "by": "WA rev 143 (re:WI-65 (8))",
+      "by": "WA rev 143 (re:WI-65 (8)); WA rev 188 (re:PI-27)",
       "date": "2026-12-11",
-      "why": "Kill state straight from rau_kill's flops, out 3; rau_ctx takes it with an in-side budget of 22 (rau_ctx.ngd.json), kin as the last AND of each want."
+      "why": "Kill state straight from rau_kill's flops, out 3; rau_ctx takes it with an in-side budget of 22 (rau_ctx.ngd.json), kin as the last AND of each want. re:PI-27 (WA rev 188): pca_eng takes kill_valid (its kv_cp00h) at arrival 6.0, so out stays at most 6; 3 is the stricter, for rau_ctx."
     },
     "kwait_ca02h": {
       "required": 3.0,
