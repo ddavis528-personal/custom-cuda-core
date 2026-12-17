@@ -1,3 +1,4 @@
+2026-12-17 OA 680 (re IS re:TI-840 rev 226, FA's condition): one out-of-window bit (carry/borrow out of bit 31) from OOE's 32-bit target/fall-through adds; set on the selected next pc = mispredict, carried on ccv_ooe_fet_redirect, FET raises F-FETCH; S1 0 structural; schema bit TI's (with TI-840), name and fault pc TI's with FA; ret unaffected. Notices to TI, FA.
 2026-12-17 OA 679 (re FA re:OA-677 rev 24, TI-837 (d)): DEC returns no credits, never epoch-drops (FET reseeds DECQ credit at launch/restore, AR 480 (14)); stale-epoch drop is ooe_decrx's (OA 430) with one per-warp DECQ credit per dropped uop; amends OA 677 (1); kill-reseed assertion FA's; DEC 2 cycles provisional (FA), model figure OI's. No notice.
 # OA rulings and events log, newest first (moved word for word from OA.md, 2026-12-15)
 
