@@ -992,8 +992,10 @@ int main(int argc, char **argv) {
       b.run(P + 4);   // its request launched (H+6)
       const uint64_t F = b.mlc.back().first + b.mlc_lat;
       // Under B, D = P + 1: both lookups' D is F + 2, after the victim's
-      // choice (F + 1); the victim's lookup loses the bank to o's.
-      b.reqs[F + 1] = {rd(0, 2, o), rd(1, 3, v)};
+      // choice (F + 1); the victim's lookup loses the bank to o's. (A cycle
+      // later past lag 1: the fill's write waits for the dirty bit's flop.)
+      const uint64_t A = F + 1 + (c.vdirty_lag > 1 ? c.vdirty_lag - 1 : 0);
+      b.reqs[A] = {rd(0, 2, o), rd(1, 3, v)};
       b.run(F + 80);
       const Rsp *r = b.rsp(3);
       if (ctl) {
@@ -1050,8 +1052,9 @@ int main(int argc, char **argv) {
         b.reqs[P] = {rd(0, 1, n)};
         b.run(P + 4);
         const uint64_t F = b.mlc.back().first + b.mlc_lat;
-        b.reqs[F + 1] = {rd(0, 2, o), rd(1, 3, v)};
-        b.reqs[F + 1 + d].push_back(rd(1, 4, x));
+          const uint64_t A = F + 1 + (c.vdirty_lag > 1 ? c.vdirty_lag - 1 : 0);
+        b.reqs[A] = {rd(0, 2, o), rd(1, 3, v)};
+        b.reqs[A + d].push_back(rd(1, 4, x));
         b.run(F + 120);
         retried += b.h.bins["dcu_late_miss_retry"] != 0;
         {

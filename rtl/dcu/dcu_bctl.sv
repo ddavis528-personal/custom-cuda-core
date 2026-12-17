@@ -3049,17 +3049,18 @@ module dcu_bctl #(
   // fill writes at G + 2 at the earliest, dcu_wb's contract; DI-256.)
   assign tpf_cc04h = !xv_q_cc04h && !(|nm_cc01h);
   logic [NFW-1:0] fhwd_cc04h;          // fhw from vt's and hv's grant copies
-  // (a valid victim's slot waits a cycle for its dirty bit, V + 1: hw0 has it
-  // from then on; DI-256, lag 1)
+  // (a valid victim's slot waits for its dirty bit, V + 1, and a cycle more
+  // for sd's flop of it: hw0 has it from V + 1, dpd holds it there; DI-256,
+  // lag 2, MA rev 592: the grant reads no 8:1 mux of vdr)
   assign fhwd_cc04h = (tsl_q_cc04h & {NFW{vtd_q_cc04h && hvd_q_cc04h && !vvl_q_cc04h}}) | hw0_q_cc04h;
-  // The EvictR's (DI-256): a slot's victim is dirty (dx: known, sd, or its
-  // answer now, at V + 1); its grant is the victim's read, once dcu_wb offers
-  // a buffer (wof), and the slot stays for its fill's write.
+  // The EvictR's (DI-256): a slot's victim is dirty (sd: its answer, V + 1,
+  // flopped); its grant is the victim's read, once dcu_wb offers a buffer
+  // (wof), and the slot stays for its fill's write.
   logic [NFW-1:0] dsl_cc04h, dx_cc04h, chw_cc04h, che_cc04h;
   always_comb
     for (int f = 0; f < NFW; f++) dsl_cc04h[f] = vdr_cc04h[sw_q_cc04h[f]] && !CLV;
-  assign dx_cc04h  = sd_q_cc04h | (dpd_q_cc04h & dsl_cc04h);
-  assign ch_cc04h  = hp_q_cc04h & sv_q_cc04h & fhwd_cc04h & {NFW{tpf_cc04h}} &
+  assign dx_cc04h  = sd_q_cc04h;
+  assign ch_cc04h  = hp_q_cc04h & sv_q_cc04h & fhwd_cc04h & ~dpd_q_cc04h & {NFW{tpf_cc04h}} &
                      (~dx_cc04h | {NFW{wof_cc04h}});
   assign chw_cc04h = ch_cc04h & ~dx_cc04h;
   assign che_cc04h = ch_cc04h & dx_cc04h;
@@ -3081,8 +3082,8 @@ module dcu_bctl #(
 
   // ---- the EvictR (DI-256, MA rev 591) ----
   // dpd: the slot whose valid victim was picked last cycle (V), whose dirty
-  // bit (vdr) lands now (V + 1, lag 1); sd: a slot whose victim is dirty and
-  // not yet read. Both, and vent (the head's entry, for the read's G + 1),
+  // bit (vdr) lands now (V + 1); sd: a slot whose victim is dirty and not yet
+  // read, from V + 2 (lag 2). Both, and vent (the head's entry, for the read's G + 1),
   // share one gate, open from flops alone (CG-5) whenever one may change.
   logic [NFW-1:0] sdn_cc04h;
   logic [WEB-1:0] vent_q_cc04h;
@@ -3093,6 +3094,7 @@ module dcu_bctl #(
     for (int f = 0; f < NFW; f++) vnt_cc04h |= se_q_cc04h[f] & {WEB{hp_q_cc04h[f]}};
   end
   assign sdn_cc04h = (sd_q_cc04h | (dpd_q_cc04h & dsl_cc04h)) & ~(che_cc04h & {NFW{te_cc04h}});
+  `CCV_ASSERT(bctl_ev_dpd_nogrant, !(|(ch_cc04h & dpd_q_cc04h)))
   assign ev_en_cc04h = rst_r01h || vt_q_cc04h || |dpd_q_cc04h || |sd_q_cc04h;
   always_ff @(posedge dcu_core_clk) begin
     if (ev_en_cc04h) begin

@@ -1342,9 +1342,9 @@ struct Bench {
         if (!unheld && c - f.pick >= kKh + 1 && (fh < 0 || f.pick < FS[size_t(fh)].pick)) fh = int(k);
       }
       // The head (the oldest) is a waiter once it has its way (DI-43).
-      // A valid victim's slot waits a cycle more, for its dirty bit (V + 1,
-      // lag 1: DI-256).
-      if (fa >= 0 && FS[size_t(fa)].wayAt + FS[size_t(fa)].vv > c) fa = -1, fh = -1;
+      // A valid victim's slot waits two cycles more, for its dirty bit (V + 1)
+      // and its flop (lag 2: DI-256, MA rev 592).
+      if (fa >= 0 && FS[size_t(fa)].wayAt + 2 * FS[size_t(fa)].vv > c) fa = -1, fh = -1;
       // Its dirty victim not yet read waits for dcu_wb's offer (DI-256).
       if (fa >= 0 && FS[size_t(fa)].dty && !FS[size_t(fa)].evd && !wofL) {
         fa = -1, fh = -1;
