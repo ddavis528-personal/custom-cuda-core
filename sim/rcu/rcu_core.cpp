@@ -127,7 +127,10 @@ void Core::gatherWrites(uint64_t t, const In &in, std::vector<GWrite> &gw, std::
     } else {
       const LaneRes &r = *in.lres;
       unsigned want = 0;
-      for (const LaneDesc &d : ds) want |= d.secs;
+      // sec_valid covers a GPR destination's sections, secmask(dst_width,
+      // dst_pos), a chwidth's at its new width; an op with no GPR
+      // destination answers on its footprint (AR 544 (e), RI-109 (3)).
+      for (const LaneDesc &d : ds) want |= d.gdst ? secMask(d.dst_w, d.dst_pos) & kAllSecs : d.secs;
       for (unsigned l = 0; l != kLanes; ++l)
         if (r.sec_valid[l] != want) {
           // The lanes' sec_valid must equal the descriptors' (Lane and
@@ -155,12 +158,14 @@ void Core::gatherWrites(uint64_t t, const In &in, std::vector<GWrite> &gw, std::
                seqOf(d.tid), d.dst, 32u >> d.dst_w, d.dst_pos, secBits(d.secs).c_str());
         if (d.gdst && ws) {
           const uint32_t wl = d.copy ? ~d.active : kAll;
-          // (d)(ii): the bytes of dst above the element are zero (a 4-bit
-          // result leaves bits 7:4 clear).
-          const uint32_t hi = byteMask(dm) & ~(elemMask(d.dst_w) << (8 * d.dst_pos));
+          // (d)(ii): the result's bits outside the element are zero, across
+          // the op's whole footprint (a 4-bit result leaves bits 7:4 clear, a
+          // 16-bit add no carry in bit 16, no slice's old bits; RI-109 (2)).
+          // Other ops' sections in the same message are theirs to check.
+          const uint32_t hi = byteMask(d.secs) & ~(elemMask(d.dst_w) << (8 * d.dst_pos));
           for (unsigned l = 0; l != kLanes; ++l)
             if (((wl >> l) & 1u) && (r.result[l] & hi)) {
-              fail("lane %u's result %08x for seq %llu's %u-bit r%u at position %u has bits above the element",
+              fail("lane %u's result %08x for seq %llu's %u-bit r%u at position %u has bits outside the element",
                    l, r.result[l], seqOf(d.tid), 32u >> d.dst_w, d.dst, d.dst_pos);
               break;
             }

@@ -13,7 +13,7 @@
 // their valid and lead slice arrive here a cycle before their payload.
 //
 // Instances (Partition tab): 32 rcu_bank_slice (K section 0..3, J lane
-// group 0..7, 192 rows, FULL_ROW 1), rcu_pred, rcu_r (rcu_xbar inside),
+// group 0..7, 192 rows, FULL_ROW 0), rcu_pred, rcu_r (rcu_xbar inside),
 // rcu_lanes and rcu_mem (32 copies), rcu_mig, rcu_kill, ccv_common_csr_hdr
 // (the CSR slot, on the ungated clock) and ccv_common_clk,
 // whose rcu_core_clk clocks them all. Every module flops rst_n itself (RST-1).
@@ -51,9 +51,9 @@ module ccv_rcu (
   `include "ccv_rcu_ports.svh"
 );
   localparam int N  = 32;                                   // lanes, lane copies
-  // AR-24's interim: SW, MW and RW write the whole row, LW the footprint;
-  // 0 is secmask everywhere (AR 544 (d)(i), RA-236), once the lane stub is.
-  localparam int FULL_ROW = 1;
+  // 0: every port writes secmask(dst) (AR 544 (d)(i), RA-236; TI-851). 1 is
+  // AR-24's interim (SW, MW and RW the whole row, LW the footprint).
+  localparam int FULL_ROW = 0;
   localparam int NK = ccv_params_pkg::CCV_SECTIONS;          // S slots, P slots, sections, banks
   localparam int NS = ccv_params_pkg::CCV_ISSUE_RESOURCES;   // issue slots, 9
   localparam int NJ = N / 4;                                 // lane groups a bank: slices J

@@ -630,11 +630,13 @@ void testNarrowWrite() {
 /// inactive slice are refused.
 void testNarrowLane() {
   // 0 16-bit pos 0, 1 lw-footprint, 2 4-bit pos 1, 3 4-bit dirty, 4 merge pos 2, 5 merge wrong,
-  // 6 an atomic's step merging with that slice (pd's merge, not the GPR's), 7 FULL_ROW
-  for (int mode = 0; mode != 8; ++mode) {
+  // 6 an atomic's step merging with that slice (pd's merge, not the GPR's), 7 FULL_ROW,
+  // 8 sec_valid the footprint, not secmask(dst) (AR 544 (e))
+  for (int mode = 0; mode != 9; ++mode) {
     static const char *const names[] = {"narrow-lane", "narrow-lane:lw-footprint", "narrow-lane:4bit",
                                         "narrow-lane:4bit-dirty", "narrow-lane:merge", "narrow-lane:merge-wrong",
-                                        "narrow-lane:atom-merge", "narrow-lane:full-row"};
+                                        "narrow-lane:atom-merge", "narrow-lane:full-row",
+                                        "narrow-lane:secvalid-foot"};
     g_test = names[mode];
     Env e(mode == 1 ? "lw-footprint" : "", mode == 7);
     e.t = 30;
@@ -653,9 +655,10 @@ void testNarrowLane() {
     }
     const Word before = e.gpr[9];
     LaneRes r = laneRes(0);
+    if (mode != 8) r.sec_valid.fill(uint8_t(secMask(is.dst_w, is.dst_pos) & kAllSecs));
     for (unsigned l = 0; l != kLanes; ++l) {
       if (nib) r.result[l] = mode == 3 ? 0x0000f500u : 0x00000500u;
-      else if (!mrg) r.result[l] = 0x55551234u;
+      else if (!mrg) r.result[l] = 0x00001234u;   // clean above the element (AR 544 (d)(ii))
       else if (l < 16) r.result[l] = 0xbeef0000u;
       else r.result[l] = mode >= 5 ? 0xdead0000u : (e.gpr[12][l] & 0xffffu) << 16;
     }
@@ -683,8 +686,10 @@ void testNarrowLane() {
     } else if (mode == 7) {
       EXPECT(!ok && e.fails.empty(), "FULL_ROW's LW kept r9's neighbour (the AR-24 interim writes the footprint)%s",
              e.fails.empty() ? "" : e.fails[0].c_str());
+    } else if (mode == 8) {
+      CONTROL("lw-secvalid-foot", e.failed("results hold sections"), "sec_valid on the footprint passed");
     } else if (mode == 3) {
-      CONTROL("lw-dirty-nibble", e.failed("above the element"), "a 4-bit result with bits 7:4 set passed");
+      CONTROL("lw-dirty-nibble", e.failed("outside the element"), "a 4-bit result with bits 7:4 set passed");
     } else {
       CONTROL("lw-merge-wrong", e.failed("AR 544 (d)(iii)"), "an inactive lane with a wrong slice passed");
     }
