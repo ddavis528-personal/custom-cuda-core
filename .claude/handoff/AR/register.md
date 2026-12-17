@@ -34,7 +34,7 @@
 
 - **Bookmarks** (revs read through, full sweep 12-15: nothing for AR; SW route 12-15 answered by AR 518): AR 533, TI 829, OA 668,
   OI 576, IS 234, RA 234, RI 143, CP 170, MA 554, DA 147, Conventions 24,
-  MI 221, DI 276, WA 180, WI 118, PI 53, SW 31, IN 37 (IN tab node a6dde2ca-33a6;
+  MI 221, DI 276, WA 180, WI 118, PI 53, SW 31, IN 37, SA 15, FA 45 (IN tab node a6dde2ca-33a6;
   IN is session_01QPk2jw3NtEVZmPabxMgFrF, roster entry still null) (WA tab node c7e32865-f040, made by AR 11-30; WA is session_01QPk2jwgezMjVsZNHdwoLwG)
   (full sweep read 12-02: nothing for AR, no dispute of AR 486-496. Watch:
   MI-119/124 make the safe beat opt-in (closes PF-59 once on the branch);

@@ -166,6 +166,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   per-kill 0s out; a 0 clears, no-op if not live, never answered; CRU one
   wait/cycle, twake at max(c,1)+1; SYU links 2 cycles (HOP 2, no repeaters,
   DPI no_flop), model reads derives. CRU tab rev 53.
+  SA rev 12/15: AR 559 applied (SYU tab rev 54, per-kill 0s out), AR 560
+  agreed ((a)(c) in S8, (d) 2-cycle links from derives in S1, rev 56).
+  SA-17 CLOSED; nothing more asked. SA bookmark 15.
 - IS (rev 231, IS-30): O-44 requires exact dp sums, one RN; ccv-sim's
   dp2.bf16 window is non-conformant, CP fixes it. AR 551 (.901409, rev
   561) reverses AR 548 Q2: LANE follows O-44, RA re-prices an exact dp2.
