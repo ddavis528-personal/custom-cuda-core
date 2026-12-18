@@ -438,12 +438,19 @@ struct Bench {
            (!m.cr[k] || (dut->ci_cm02h >> (k * 8) & 0xff) == m.ci[k]) &&
            (m.cr[k] || unsigned(getb(&dut->ce_cm02h, k * kEW, kEW)) == m.ce[k]);
     }
+    // The miss a cycle on (MA-54): tv is last cycle's tx, te4/tt4 its entry and tag.
+    ++checked;
+    ok = ok && bool(dut->tv_cm04h) == ptx && (!ptx || (dut->te_cm04h == pte && dut->tt_cm04h == ptt));
+    ptx = m.tx; pte = m.te; ptt = m.tt;
     if (!ok && ++fails <= 20)
       std::fprintf(stderr, "pass: cycle %llu: an output differs (pv %d/%d pe %u/%u tx %d/%d cv %x)\n",
                    (unsigned long long)cyc, int(dut->pv_cm02h), int(m.pv), unsigned(dut->pe_cm02h), m.pe,
                    int(dut->tx_cm03h), int(m.tx), unsigned(dut->cv_cm02h));
   }
   bool vq_due = false;
+  bool ptx = false;              // last cycle's miss, its entry and tag
+  decltype(m.te) pte{};
+  decltype(m.tt) ptt{};
 };
 
 struct Gen {

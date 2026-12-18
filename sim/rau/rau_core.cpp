@@ -434,10 +434,12 @@ void Core::decide(const In &in, Out &o) {
     o.mig = *dir1_next_;
     post_.push_back([this] { dir1_next_.reset(); });
   }
+  syu_cr_dm_ = false;
   bool demoted = decideDemote(in, o);
   if (!demoted) demoted = decideAt(in, o);
   if (!demoted) decideFallback(in, o);
   decideAlloc(in, o);
+  syuCreditStall(in);
   if (k_.pick_stages >= 2) pickStage1();
   decideMig(in, o);
   decideGridEvt(in, o);
@@ -600,6 +602,7 @@ bool Core::tryDemote(unsigned w, unsigned kind, const Status *s, const In &in, O
   if (in.credits[kChRcuMig] == 0 && in.credits[kChOoeDemote] && in.credits[kChSyuAlloc] &&
       in.credits[kChFetMig] && in.credits[kChPcaMig])
     fail("condition 6 declines warp %u's demotion on rcu_mig's credit alone", w);
+  if (in.credits[kChSyuAlloc] == 0) syu_cr_dm_ = true;   // stall.syu_alloc_credit
   if (in.credits[kChOoeDemote] == 0 || in.credits[kChSyuAlloc] == 0 || in.credits[kChRcuMig] == 0 ||
       in.credits[kChFetMig] == 0 || in.credits[kChPcaMig] == 0)
     return decline("decline_cmd_credit", "decline_cmd_credit");
@@ -776,6 +779,23 @@ void Core::fallbackCount() {
   }
   if (w < 0 || ctxKill() || dead_) return;
   if (t1_valid_ == (1u << kTier1) - 1u && fb_count_ < ~0u) ++fb_count_;
+}
+
+// ---- stall.syu_alloc_credit (WA re:SA-20 (d)) ----------------------------------
+// A cycle stalls when an op for syu_alloc waits (a demotion declined, a CTA's
+// free, a restore-activate, an admission) and syu_alloc's credit is 0. sum
+// counts those cycles; peak is the longest unbroken run of them.
+
+void Core::syuCreditStall(const In &in) {
+  bool want = syu_cr_dm_ || admit_pend_ >= 0;
+  for (unsigned s = 0; s != kCtas && !want; ++s) want = slots_[s].syu_free_pend && !slots_[s].cfg_pend;
+  for (unsigned w = 0; w != kCtx && !want; ++w) want = ctx_[w].activate_pend;
+  if (want && in.credits[kChSyuAlloc] == 0) {
+    ++syu_cr_sum_;
+    if (++syu_cr_run_ > syu_cr_peak_) syu_cr_peak_ = syu_cr_run_;
+  } else {
+    syu_cr_run_ = 0;
+  }
 }
 
 // ---- ooe_alloc, and syu_alloc's other senders (Output arbitration) -------------
@@ -1199,7 +1219,10 @@ void Core::decideSlot(const In &in, Out &o) {
     post_.push_back([this, f] { fet_next_ = f; });
   }
   const bool prov = !launch && !isReady(w);
-  post_.push_back([this, w, slot, launch, to_reserved, prov] {
+  // a restore's direction-1 send carries the grid's code bounds and cfg's asid (TI-887)
+  const unsigned g_asid = cfg_.asid;
+  const uint64_t g_lo = g.code_lo, g_hi = g.code_hi;
+  post_.push_back([this, w, slot, launch, to_reserved, prov, g_asid, g_lo, g_hi] {
     Context &y = ctx_[w];
     y.tier1 = slot;
     t1_valid_ |= 1u << slot;
@@ -1236,6 +1259,9 @@ void Core::decideSlot(const In &in, Out &o) {
       m.tier1 = slot;
       m.direction = 1;
       m.place = y.place;
+      m.asid = g_asid;
+      m.code_lo = g_lo;
+      m.code_hi = g_hi;
       dir1_next_ = m;
     }
   });
@@ -2407,6 +2433,8 @@ std::map<std::string, uint64_t> Core::stats() const {
   s["mig_done_max"] = mig_done_max_;
   s["pf57_max"] = pf57_max_;
   s["pf58_max"] = pf58_max_;
+  s["stall.syu_alloc_credit.peak"] = syu_cr_peak_;
+  s["stall.syu_alloc_credit.sum"] = syu_cr_sum_;
   s["sticky_out"] = sticky_out_;
   s["sticky_origin"] = sticky_origin_;
   s["fault_valid"] = fid_.valid;
