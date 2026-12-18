@@ -356,23 +356,21 @@ DEC_CONTROLS = {
     "empty": (r"^    if \(pc0 == '0\) pc0 = W_NSLOTS'\(1\);$", ""),
     # info: every OpInfo constant's top digit flipped to 0 (EI-19).
     "info": (r"^(    d\.info = d\.info \| \(\{W_INFO\{h\[\d+\]\}\} & \d+'h)[0-9a-f]", r"\g<1>0"),
-    # role: every roles constant's top digit zeroed (EI-19).
-    "role": (r"^(    d\.roles = d\.roles \| \(\{N_ROLES\*W_ROLE\{h\[\d+\]\}\} & \d+'h)[0-9a-f]", r"\g<1>0"),
+    # role: every record's count of GPRs read zeroed (EI-19 (e)).
+    "role": (r"^(    d\.gin_n = d\.gin_n \| \(\{3\{h\[\d+\]\}\} & 3'd)[1-9]", r"\g<1>0"),
+    # sext: every signed immediate zero-extended (decodeWord's dec-no-sext).
+    "sext": (r"^(    d\.imm\[\d\] = .*?)\{(\d+)\{w\[\d+\]\}\}", r"\g<1>\g<2>'b0"),
 }
-# ccv_op_dec's OpInfo part (EI-19, form B): what buildUops reads beside the
-# fields, (SV name, OpInfo member, width). The int8 indices are 4-bit two's
-# complement (-1 is 4'hf); local, cross and release are SV keywords.
+# ccv_op_dec's OpInfo part (EI-19 (d), D13 (3) rev 63): what buildUops reads
+# that ccv_op_attr_t lacks, (SV name, OpInfo member, width). The int8 indices are 4-bit two's
+# complement (-1 is 4'hf); local and release are SV keywords.
 INFO = [("base_src", "base_src", 4), ("index_src", "index_src", 4),
         ("data_src", "data_src", 4), ("disp_imm", "disp_imm", 4),
         ("scale_imm", "scale_imm", 4), ("alu_imm", "alu_imm", 4),
         ("imm_slot", "imm_slot", 4), ("srd_sel", "srd_sel", 4),
         ("slot_imm", "slot_imm", 4), ("or_lane", "or_lane", 1),
-        ("cross_lane", "cross", 1), ("pxfer", "pxfer", 1),
         ("local_frame", "local", 1), ("old_dst_use", "old_dst_use", 1),
-        ("unread_fields", "unread_fields", 1), ("chw", "chw", 2),
-        ("release_fence", "release", 1)]
-N_ROLES = 9          # kOpEncOpndsMax
-W_RKIND = 4          # OPND_KINDS
+        ("unread_fields", "unread_fields", 1), ("release_fence", "release", 1)]
 
 
 def pack(parts):
@@ -387,22 +385,46 @@ def info_bits(x):
     return pack([(x.get(m, DEFAULT.get(m)), w) for n, m, w in INFO])
 
 
-def role_width(flds):
-    return max(1, (len(flds) - 1).bit_length()) + W_RKIND + 3
+QUAL_KINDS = ("Pqual", "Psrc", "Pmask4")
+IMM_KINDS = ("Imm", "BrTarget", "CallTarget", "SrdSel")
 
 
-def roles_bits(e, flds):
-    """The roles array, element k at bits [k*W_ROLE +: W_ROLE]: field index,
-    kind, out, sign, tied; positions past nopnds 0."""
-    names = [v for v, w in flds]
-    wf = max(1, (len(flds) - 1).bit_length())
-    wr = role_width(flds)
-    v = 0
-    for k, o in enumerate(e["opnds"]):
-        r = pack([(names.index(o["field"]), wf), (OPND_KINDS.index(o["kind"]), W_RKIND),
-                  (o["out"], 1), (o["sign"], 1), (o["tied"], 1)])
-        v |= r << (k * wr)
-    return v
+def opnd_roles(e):
+    """A record's operands in decodeWord's role order (EI's sim/dec,
+    D13 (3) rev 63), outs then ins, a tied input as its field: [(slot, k,
+    field mask, signed)], slot one of gin, gdst, pdst, qual, imm."""
+    fm = dict(e["fields"])
+    out, n = [], {"gin": 0, "qual": 0, "imm": 0}
+    for o in e["opnds"]:
+        k = o["kind"]
+        if k == "Gpr":
+            sl = "gdst" if o["out"] else "gin"
+        elif k == "Pred":
+            sl = "pdst" if o["out"] else "qual"
+        elif k in QUAL_KINDS:
+            sl = "qual"
+        elif k in IMM_KINDS:
+            sl = "imm"
+        else:
+            raise Refused("%s: operand %s's kind %s has no role" % (e["rec"], o["name"], k))
+        i = n.get(sl, 0)
+        if sl in n:
+            n[sl] += 1
+        out.append((sl, i, fm[o["field"]], o["sign"] and sl == "imm"))
+    return out
+
+
+def opnd_layout(encs):
+    """The role slots' counts and widths: the maxima over the table."""
+    L = {"gin": [0, 1], "gdst": [1, 1], "pdst": [1, 1], "qual": [0, 1], "imm": [0, 1]}
+    for e in encs:
+        c = {}
+        for sl, i, m, sg in opnd_roles(e):
+            c[sl] = c.get(sl, 0) + 1
+            L[sl][1] = max(L[sl][1], bin(m).count("1"))
+        for sl in ("gin", "qual", "imm"):
+            L[sl][0] = max(L[sl][0], c.get(sl, 0))
+    return L
 
 
 
@@ -902,29 +924,21 @@ def gen_sv_dec(rows, classes, E, P, encs):
          % sum(W[w] if isinstance(w, str) else w for f, w in ATTR)]
     for v, w in flds:
         L.append("  localparam int W_F_%s = %d;" % (v.upper(), w))
-    wf = max(1, (len(flds) - 1).bit_length())
     wi = sum(w for n, m, w in INFO)
-    wr = role_width(flds)
-    L.append("  // A role's field: an index into the f_<field> list, in name order.")
-    L.append("  localparam int W_FIDX = %d;" % wf)
-    for k, (v, w) in enumerate(flds):
-        L.append("  localparam logic [W_FIDX-1:0] FIDX_%s = %d'd%d;" % (v.upper(), wf, k))
-    for k, kd in enumerate(OPND_KINDS):
-        L.append("  localparam logic [%d:0] OPND_%s = %d'd%d;" % (W_RKIND - 1, kd.upper(), W_RKIND, k))
-    L += ["  localparam int N_ROLES = %d;  // kOpEncOpndsMax" % N_ROLES,
-          "  localparam int W_INFO = %d;" % wi, "  localparam int W_ROLE = %d;" % wr, "",
-          "  // OpInfo beside the fields (EI-19): the int8 indices as 4-bit two's",
-          "  // complement, -1 being 4'hf; local_frame, cross_lane and release_fence",
-          "  // are OpInfo's local, cross and release (SV keywords).",
+    OL = opnd_layout(encs)
+    L += ["  localparam int W_INFO = %d;" % wi]
+    for sl, (nn, ww) in sorted(OL.items()):
+        if sl in ("gin", "qual", "imm"):
+            L.append("  localparam int N_%s = %d;" % (sl.upper(), nn))
+        L.append("  localparam int W_%s = %d;" % ("DIMM" if sl == "imm" else sl.upper(), ww))
+    L += ["",
+          "  // OpInfo that ccv_op_attr_t lacks (EI-19 (d), D13 (3) rev 63): the int8",
+          "  // indices as 4-bit two's complement, -1 being 4'hf; local_frame and",
+          "  // release_fence are OpInfo's local and release (SV keywords).",
           "  typedef struct packed {"]
     for n, m, w in INFO:
         L.append("    logic %s%s;" % ("[%d:0] " % (w - 1) if w > 1 else "", n))
-    L += ["  } ccv_op_info_t;", "",
-          "  // An operand's role (kOpEnc's opnds, in record order: outs, then ins).",
-          "  typedef struct packed {",
-          "    logic [W_FIDX-1:0] field;  // FIDX_*", "    logic [%d:0] kind;         // OPND_*" % (W_RKIND - 1),
-          "    logic out;", "    logic sign;", "    logic tied;",
-          "  } ccv_op_role_t;", ""]
+    L += ["  } ccv_op_info_t;", ""]
     L += ["  typedef struct packed {",
           "    logic legal;      // hit && range_ok",
           "    logic hit;        // a record's fixed bits match",
@@ -933,8 +947,14 @@ def gen_sv_dec(rows, classes, E, P, encs):
           "    logic [W_OPCODE-1:0] opcode;", "    logic [W_FMT-1:0] format;",
           "    logic [2:0] bytes;", "    ccv_op_attr_t attr;",
           "    ccv_op_info_t info;",
-          "    logic [3:0] nopnds;",
-          "    ccv_op_role_t [N_ROLES-1:0] roles;  // roles[k], k < nopnds"]
+          "    // The operands in decodeWord's role order (EI-19 (e), D13 (3) rev 63),",
+          "    // outs then ins, a tied input as its field; past a count, 0.",
+          "    logic [2:0] gin_n;", "    logic [N_GIN-1:0][W_GIN-1:0] gin;      // GPRs read",
+          "    logic gdst_v;", "    logic [W_GDST-1:0] gdst;               // GPR written",
+          "    logic pdst_v;", "    logic [W_PDST-1:0] pdst;               // predicate written",
+          "    logic [1:0] qual_n;", "    logic [N_QUAL-1:0][W_QUAL-1:0] qual;   // predicates read, qualifiers, masks",
+          "    logic [1:0] imm_n;",
+          "    logic [N_IMM-1:0][W_DIMM-1:0] imm;     // sign-extended where signed"]
     for v, w in flds:
         L.append("    logic [W_F_%s-1:0] f_%s;" % (v.upper(), v))
     L += ["  } ccv_op_dec_t;", "",
@@ -987,10 +1007,25 @@ def gen_sv_dec(rows, classes, E, P, encs):
         L.append("    d.bytes = d.bytes | ({3{h[%d]}} & 3'd%d);" % (j, e["bytes"]))
         L.append("    d.attr = d.attr | ({W_ATTR{h[%d]}} & {%s});" % (j, ", ".join(parts)))
         L.append("    d.info = d.info | ({W_INFO{h[%d]}} & %d'h%x);" % (j, wi, info_bits(x)))
-        L.append("    d.nopnds = d.nopnds | ({4{h[%d]}} & 4'd%d);" % (j, len(e["opnds"])))
-        rb = roles_bits(e, flds)
-        if rb:
-            L.append("    d.roles = d.roles | ({N_ROLES*W_ROLE{h[%d]}} & %d'h%x);" % (j, N_ROLES * wr, rb))
+        cnt = {"gin": 0, "qual": 0, "imm": 0}
+        for sl, i, m, sg in opnd_roles(e):
+            ww = OL[sl][1]
+            nb = bin(m).count("1")
+            if sl == "imm" and sg and nb < ww:
+                top = bits_of(m)[-1]
+                ex = "{{%d{w[%d]}}, %s}" % (ww - nb, top, sv_pext(m, nb))
+            else:
+                ex = sv_pext(m, ww)
+            if sl in cnt:
+                cnt[sl] += 1
+                tgt, wn = "%s[%d]" % (sl, i), {"gin": "W_GIN", "qual": "W_QUAL", "imm": "W_DIMM"}[sl]
+            else:
+                tgt, wn = sl, "W_" + sl.upper()
+                L.append("    d.%s_v = d.%s_v | h[%d];" % (sl, sl, j))
+            L.append("    d.%s = d.%s | ({%s{h[%d]}} & %s);" % (tgt, tgt, wn, j, ex))
+        for sl, wc in (("gin", 3), ("qual", 2), ("imm", 2)):
+            if cnt[sl]:
+                L.append("    d.%s_n = d.%s_n | ({%d{h[%d]}} & %d'd%d);" % (sl, sl, wc, j, wc, cnt[sl]))
         for v, m in e["fields"]:
             wv = dict(flds)[v]
             L.append("    d.f_%s = d.f_%s | ({W_F_%s{h[%d]}} & %s);"
@@ -1382,7 +1417,7 @@ def dec_crosscheck(rows, encs, F, b, sv_pkg, tag):
     os.makedirs(d, exist_ok=True)
     out_cpp = os.path.join(b, "dec-cpp.txt")
     if not os.path.exists(out_cpp):
-        c = ['#include "stub.h"', "#include <cstdio>", "#include <cstdint>",
+        c = ['#include "stub.h"', "#include <cstdio>", "#include <cstdint>", "#include <vector>",
              "using namespace ccv::skel;",
              "static const uint64_t kW[] = {%s};" % ", ".join("0x%xull" % w for w in ws),
              "int main() {", "  for (uint64_t w : kW) {",
@@ -1396,12 +1431,31 @@ def dec_crosscheck(rows, encs, F, b, sv_pkg, tag):
         c.append("    const OpInfo *oi = e ? &kOps[e->opcode - 1] : nullptr;")
         for n, m, w in INFO:
             c.append('    std::printf(" %%u", oi ? unsigned(oi->%s) & %du : 0u);' % (m, (1 << w) - 1))
-        c.append('    std::printf(" %u", e ? e->nopnds : 0u);')
-        c += ["    for (unsigned k = 0; k != %d; ++k) {" % N_ROLES,
-              "      const bool on = e && k < e->nopnds;",
-              '      std::printf(" %s %u %u %u %u", on ? e->opnds[k].field : "-", on ? unsigned(e->opnds[k].kind) : 0u,',
-              "                  on ? unsigned(e->opnds[k].out) : 0u, on ? unsigned(e->opnds[k].sign) : 0u,",
-              "                  on ? unsigned(e->opnds[k].tied) : 0u);", "    }"]
+        OL = opnd_layout(encs)
+        c += ["    // decodeWord's operand loop (EI's sim/dec/dec_decode.cpp), transcribed.",
+              "    std::vector<uint64_t> gin, qual, imm; long gdst = -1, pdst = -1;",
+              "    for (unsigned i = 0; e && i != e->nopnds; ++i) {",
+              "      const OpEncOpnd &o = e->opnds[i];",
+              "      unsigned width = 0;",
+              "      for (unsigned f = 0; f != e->nfields; ++f)",
+              "        if (std::string_view(e->fields[f].var) == o.field) width = unsigned(__builtin_popcountll(e->fields[f].mask));",
+              "      const uint64_t v = encField(*e, o.field, w);",
+              "      switch (o.kind) {",
+              "      case kOpndGpr: if (o.out) gdst = long(v); else gin.push_back(v); break;",
+              "      case kOpndPred: if (o.out) pdst = long(v); else qual.push_back(v); break;",
+              "      case kOpndPqual: case kOpndPsrc: case kOpndPmask4: qual.push_back(v); break;",
+              "      default: {",
+              "        int64_t x = int64_t(v);",
+              "        if (o.sign && width && width < 64) { const uint64_t m = 1ull << (width - 1); x = int64_t((v ^ m) - m); }",
+              "        imm.push_back(uint64_t(x) & 0x%xull);" % ((1 << OL["imm"][1]) - 1),
+              "      }", "      }", "    }",
+              '    std::printf(" %zu", gin.size());',
+              "    for (unsigned k = 0; k != %d; ++k) std::printf(\" %%llu\", (unsigned long long)(k < gin.size() ? gin[k] : 0));" % OL["gin"][0],
+              '    std::printf(" %u %ld %u %ld", gdst >= 0 ? 1u : 0u, gdst >= 0 ? gdst : 0L, pdst >= 0 ? 1u : 0u, pdst >= 0 ? pdst : 0L);',
+              '    std::printf(" %zu", qual.size());',
+              "    for (unsigned k = 0; k != %d; ++k) std::printf(\" %%llu\", (unsigned long long)(k < qual.size() ? qual[k] : 0));" % OL["qual"][0],
+              '    std::printf(" %zu", imm.size());',
+              "    for (unsigned k = 0; k != %d; ++k) std::printf(\" %%llu\", (unsigned long long)(k < imm.size() ? imm[k] : 0));" % OL["imm"][0]]
         c += ['    std::printf(" %u %u\\n", slotsOfWord(w), p ? unsigned(kOps[p->opcode - 1].fet_kind) : 0u);',
               "  }", "}", ""]
         open(os.path.join(b, "dec.cpp"), "w").write("\n".join(c))
@@ -1424,11 +1478,13 @@ def dec_crosscheck(rows, encs, F, b, sv_pkg, tag):
           '      $display("D %s", d.hit, d.legal, d.opcode, d.format, d.bytes, '
           "d.hit_multi || (d.attr != ccv_ops_pkg::ccv_op_attr(d.opcode)), %s, s.slots, s.fet_kind, "
           "s.hit);" % (fmt, ", ".join("d.f_" + v for v, wv in flds)),
-          '      $display("I %s", %s, d.nopnds%s);' % (
-              " ".join(["%0d"] * (len(INFO) + 1 + 5 * N_ROLES)),
+          '      $display("I %s", %s, d.gin_n%s, d.gdst_v, d.gdst, d.pdst_v, d.pdst, d.qual_n%s, '
+          'd.imm_n%s);' % (
+              " ".join(["%0d"] * (len(INFO) + 7 + sum(opnd_layout(encs)[x][0] for x in ("gin", "qual", "imm")))),
               ", ".join("d.info.%s" % n for n, m, w in INFO),
-              "".join(", d.roles[%d].field, d.roles[%d].kind, d.roles[%d].out, d.roles[%d].sign, "
-                      "d.roles[%d].tied" % ((k,) * 5) for k in range(N_ROLES))),
+              "".join(", d.gin[%d]" % k for k in range(opnd_layout(encs)["gin"][0])),
+              "".join(", d.qual[%d]" % k for k in range(opnd_layout(encs)["qual"][0])),
+              "".join(", d.imm[%d]" % k for k in range(opnd_layout(encs)["imm"][0]))),
           "    end", "    $finish;", "  end", "endmodule", ""]
     open(os.path.join(d, "decprobe.sv"), "w").write("\n".join(tb))
     r = subprocess.run(["verilator", "--binary", "-Wno-fatal", "-Wno-WIDTHTRUNC",
@@ -1444,22 +1500,18 @@ def dec_crosscheck(rows, encs, F, b, sv_pkg, tag):
     bad = []
     if len(sv) != len(ws) or len(cpp) != len(ws):
         return ["%d probe words: C++ answered %d, SV %d" % (len(ws), len(cpp), len(sv))]
+    OL = opnd_layout(encs)
     names = ["hit", "legal", "opcode", "format", "bytes"] + ["f_" + v for v, wv in flds] + \
-        ["slots", "fet_kind"] + ["info." + n for n, m, w in INFO] + ["nopnds"] + \
-        ["roles[%d].%s" % (k, a) for k in range(N_ROLES) for a in ("field", "kind", "out", "sign", "tied")]
-    fn = [v for v, wv in flds]
+        ["slots", "fet_kind"] + ["info." + n for n, m, w in INFO] + ["gin_n"] + \
+        ["gin[%d]" % k for k in range(OL["gin"][0])] + ["gdst_v", "gdst", "pdst_v", "pdst", "qual_n"] + \
+        ["qual[%d]" % k for k in range(OL["qual"][0])] + ["imm_n"] + ["imm[%d]" % k for k in range(OL["imm"][0])]
     if len(svi) != len(ws):
         return ["%d probe words: SV answered %d info lines" % (len(ws), len(svi))]
     for w, c, v, vi in zip(ws, cpp, sv, svi):
-        # C++: D, hit, legal, opcode, format, bytes, fields, info, nopnds,
-        # roles, then slots and fet_kind last.
+        # C++: D, hit, legal, opcode, format, bytes, fields, info, operands,
+        # then slots and fet_kind last.
         nf = len(flds)
-        cv = c[1:4] + [str(F.index(c[4])) if c[4] != "-" else "0"] + c[5:6 + nf] + c[-2:]
-        ri = c[6 + nf:-2]
-        cv += ri[:len(INFO) + 1]
-        for k in range(N_ROLES):
-            r = ri[len(INFO) + 1 + 5 * k: len(INFO) + 6 + 5 * k]
-            cv += [str(fn.index(r[0])) if r[0] != "-" else "0"] + r[1:]
+        cv = c[1:4] + [str(F.index(c[4])) if c[4] != "-" else "0"] + c[5:6 + nf] + c[-2:] + c[6 + nf:-2]
         sv_v = v[1:6] + v[7:7 + len(flds)] + v[7 + len(flds):9 + len(flds)] + vi[1:]
         if v[6] != "0":
             bad.append("%012x: hit_multi, or attr not ccv_op_attr(opcode)" % w)
