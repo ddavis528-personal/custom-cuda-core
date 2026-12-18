@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=61 exported=2026-12-18 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 61 on 2026-12-18 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=62 exported=2026-12-18 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 62 on 2026-12-18 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # DEC — decode
 
@@ -309,6 +309,129 @@ D12 wins over D11, D10 and D9.
     - **Kernel reach is still reported.** M0’s report gives each bin’s kernel count beside its bench count, so a corner that real code never reaches is visible. epoch\_change in particular should appear on kernels once FI’s model fetches the wrong path freely (CCV\_FET\_HOLD=0, FET F15 (17)-(18)). EI reports its kernel count then, and FA rules again only if it stays at zero.
 20. **A refused wrong-path word is padded like every fault uop** (*FI-18 (a)*; FET F15 (23)). (18)’s “one F-ILLEGAL fault uop” is corrected to (9)’s form: the host-wrapper hook sends as many fault uops, all the same, as FET counted slots for the word, by the same predecode. That keeps OOE’s per-entry credit return equal to FET’s charge. Otherwise a refused multi-slot word leaks a decode-queue credit, which FI’s model found in atomkill. dec\_core is unchanged.
 21. **The fault uops’ count is FET’s predecode, by instr\[10:0\]** (*TI-896*, *EI-15 (4)*, *EI-16*; FET F15 (24)). (9)’s “same predecode of the same bytes” is TI’s generated slotsOfWord: it matches a row by its fixed bits within instr\[10:0\] and counts that row’s slots, a mask popcount included. A word no row matches counts 1. DEC’s full-mask match decides only legality and the cause, never the count. So a CHWIDTH\_MULTI word with wrong fixed upper bits is F-ILLEGAL, padded to its mask’s popcount.
+
+### D13. RTL partition (EI-18; FA, 2026-12-18)
+
+The partition EI builds rtl/dec/ from. D13 wins over D6’s first count; D9 to D12’s cycle model is unchanged. Depths are FA’s estimates in NGD; check-ngd measures each unit and its numbers win. The budgets below are FA’s as the architect, until a measured parent lets EI move them (*Who may move a budget*). EI may start with dec\_slot’s decode path (items 3 and 4) before the rest.
+
+**What sets the split.**
+
+1. **CG-5 on the queue.** A slot’s instruction queue advances when E takes its uops, and that decision is the selection. The selection reads all four slots and the output credits. If the selection lives in one module, every other module’s queue enable would be an input. So the selection function is duplicated (item 6): dec\_emit computes it for its mux, and each dec\_slot computes it for its own pop. Inputs reach only flop D sides, never an enable, and a checker asserts the copies agree. PCA’s duplicated place table is the precedent.
+2. **Nothing straight through a module.** The new instruction’s uop count, from X’s predecode of the receiver flop, feeds the selection in the same cycle (D10 (1)). It leaves its own dec\_slot as a port from the receiver flop’s logic and ends in flops of the other modules. No path enters and leaves a module.
+3. **Unit size.** Eight decoders, a 6-of-24 uop mux of 236 bits and 32 decoded entries would put one unit near the 240k-cell warning. Four dec\_slot instances of one unit, plus dec\_emit, keep each well under it (item 2).
+4. **D10 (1)’s bypass needs no data path.** X writes the decoded instruction into the queue at the end of t+1, and the selection made at t+1 already counts it. So at t+2 E reads it from the queue like any entry. Landing to send stays 2 with no bypass mux.
+
+**1. Modules.** The parent ccv\_dec only wires its children. kill and the CSR fan out as wires, and no logic sits between children.
+
+| Module | Instances | Holds | Owns (outputs) | Flops, approx. |
+| --- | --- | --- | --- | --- |
+| dec\_slot | 4, one per tier-1 slot s (one unit) | ccv\_fet\_dec\_instr channel slots 2s and 2s+1 (ccv\_common\_cr\_dst, depth d); two decoders (X); the slot’s queue of 2d decoded instructions; read and write pointers, the head’s crack cursor; its copy of the selection (its pop and cursor step); the kill capture and held mask; the ack-time counter copy | the channel slots’ credit returns to FET; to dec\_emit: six head entries in order, head counts and pair bits, x\_new; to the other dec\_slots: x\_new; to dec\_ctl: nonempty | \~2,000 (queue 8 × \~200, receivers 2 × 162, control \~70) |
+| dec\_emit | 1 | the six ccv\_dec\_ooe\_uop senders (ccv\_common\_cr\_src, FLOPPED, each with its link counter); the round-robin pointer; the pair-wait flags; the selection flops (per output slot: source dec\_slot, entry, sibling; and the lead); the sibling field formation; the kill capture | ccv\_dec\_ooe\_uop; to every dec\_slot: pointer, pair flags, the credited-slot vector for t+2 | \~1,600 (payload 6 × 236, lead and selection \~150, kill \~40) |
+| dec\_ctl | 1 | ccv\_clk\_gate and its CSR registers (Q-47); the inbound wake flop; the outbound wake; the kill ack counter, kill\_ack and kill\_ack\_epoch | kill\_ack, kill\_ack\_epoch, the CSR response, the channel wake, clk\_gated | \~100 |
+
+DEC totals about 9.7k flops. Each instance is a unit at its parameters, and the four dec\_slots share one unit.
+
+**2. Sizes, against the 300k-cell cap.** dec\_slot is about 40k cells: two decoders at about 8k each, the queue with its write enables about 10k, the 6-head rotate (6 × 8:1 × \~200) about 10k, and the selection copy about 3k. dec\_emit is about 45k cells: the 6 × 24:1 × 236 mux about 34k, sibling formation and selection about 6k, and the senders. EI reports the measured sizes at the first unit run.
+
+**3. The decoder (X) is the generated table, synthesized as logic.** dec\_slot’s decoders call functions TI generates into ccv\_ops\_pkg from params/ops.json (RI-21 (4); D12 (1)-(4)). DEC writes no hand field decode and holds no ROM. FA-32 asks TI for three functions:
+
+- **ccv\_op\_dec(instr):** each row’s fixed-mask match; exactly-one-hit legality; the opcode; the attributes, formed straight from the row hits in one AND-OR plane rather than by encoding an opcode and then decoding it with ccv\_op\_attr; the operand fields at each row’s positions; and each operand\_ranges check. The result is F-ILLEGAL per D12 (3) and (14).
+- **ccv\_op\_slots(instr):** slotsOfWord (D12 (21), FET F15 (24)), the instr\[10:0\] match giving slots, fet\_kind and the popcount. FET’s predecode and dec\_slot’s x\_new both call it.
+- **ccv\_op\_attr(opcode):** stays, for whatever reads by opcode.
+- The unclaimed-record guard (D12 (10)) is model-only. --complete is the default before DEC’s RTL starts, as agreed.
+- **X’s depth:** receiver flop → row match about 5 → attribute plane about 5 → field and format mux 4 → fanout into the entry about 4. That is about 18, as D9 estimates, with the range checks beside it. If the measured unit goes past 25, the format mux moves to the receiver side (D9).
+
+**4. What the queue holds.** Decoded fields, not raw bytes, so E needs no second decoder. Each entry holds:
+
+- every ccv\_dec\_ooe\_uop field that is the same for all of an instruction’s uops;
+- the crack kind and count (slots);
+- the sibling source: the register mask or predicate mask the siblings name;
+- cause (D11 (9));
+- the instruction’s channel slot, for its credit return.
+
+E forms the per-sibling fields from the entry and the sibling index:
+
+- the register or predicate a MASK\_POP sibling names;
+- the pair’s first or second bit and commit\_width;
+- the guarded bar.arrive crack’s C\_FENCE then arrive (D3);
+- the fault uop’s copies: the count FET charged, by ccv\_op\_slots (D12 (20), (21)).
+
+The queue is a circular buffer: an entry is written once, at the end of X, and freed by its pointer. It is not a collapsing queue, so its enables stay off while instructions wait, which keeps item 7’s DCGE. dec\_slot rotates its six oldest entries into order for dec\_emit (about 4 NGD out). EI sets the entry’s exact width from the uop fields and reports it.
+
+**5. Stages and tags (CCV-L29).**
+
+| Stage | Tag | Flops |
+| --- | --- | --- |
+| R, landing at t | cd00h | the cr\_dst receivers, the kill\_valid capture |
+| X, t+1 | cd01h | the queue entries’ writes, the pointers and cursor, both copies of the selection (dec\_slot’s pop, dec\_emit’s selection and lead), the kill mask capture |
+| E, t+2 | cd02h | the senders’ payload flops (the payload leaves at t+3, as D11 (8)) |
+
+A combinational net takes the stage CCV-L23 gives it. A queue entry is tagged at its write stage, cd01h, and read by E at cd02h through the selection’s cd01h flops.
+
+**6. The selection, duplicated.** One SV function in a dec package, sel\_fn, is used by both copies, so they are identical by construction. Its inputs, at t+1:
+
+- the pointer, the pair-wait flags and the credited output slots E will have at t+2: dec\_emit’s flops, sent as kept copies;
+- each slot’s head counts, pair bits and cursor: dec\_slot’s flops;
+- each slot’s x\_new: the new instructions’ counts and pair bits, ccv\_op\_slots on the receiver flops.
+
+Its output is D9 to D12’s selection: the pointer slot first, whole instructions in order, a pair whole or waiting, and the pair-wait rule of D12 (5) and (8).
+
+- dec\_emit flops all of it: per output slot the source, entry, sibling and lead, plus the new pair flags.
+- Each dec\_slot flops only its own part: how many entries it pops and how far its cursor steps.
+- At t+2, dec\_slot advances its read pointer and cursor from that flop, and returns each freed instruction’s credit to FET (D11 (7)).
+- The checker asserts every cycle that each dec\_slot’s pop and step equal dec\_emit’s selection for that slot. It has a negative control that perturbs one copy.
+
+**7. NGD budgets (FA’s, per side; the default 12 elsewhere).**
+
+| Port | Out side | In side | Path |
+| --- | --- | --- | --- |
+| dec\_slot x\_new → dec\_slot, dec\_emit | 10 | 15 | receiver flop → ccv\_op\_slots (match 3, popcount of 16 about 6, fanout 1) → sel\_fn about 8 → pop or selection flops; 25 in all |
+| dec\_emit sel state → dec\_slot | 1 | 16 | kept flop copies → sel\_fn → pop flop |
+| dec\_slot head state → dec\_emit, dec\_slot | 2 | 16 | flops → sel\_fn |
+| dec\_slot heads → dec\_emit | 4 | 12 | entry flops → 8:1 rotate → 24:1 select and sibling formation → payload flop |
+| dec\_slot nonempty → dec\_ctl | 1 | 2 | flop → wake hold flop |
+
+The X decode path, receiver to entry, stays inside dec\_slot at about 18 (item 3). A dec\_emit flop that drives a dec\_slot port, and also feeds dec\_emit’s own logic, is copied and (\* keep \*), one copy for the port.
+
+**8. Clock-gate groups (CG-5, from each module’s own flops).**
+
+| Module | Group | Flops | Enable (own flops) | DCGE |
+| --- | --- | --- | --- | --- |
+| dec\_slot | queue entry k (× 8) | \~200 each | X’s write to k: receiver valid flop × write pointer = k × not held | each entry is written once per instruction, at most 2 of 8 a cycle, so at least 75% even at full rate |
+| dec\_slot | held mask | 32 | kill mask capture or the ack-time counter’s end | about 100% |
+| dec\_slot | kill mask and epoch capture | 35 | kill\_valid’s flop (lead a cycle ahead) | about 100% |
+| dec\_emit | sender payloads | 6 × 236 | cr\_src’s own form, from the selection flop’s per-slot go | as cr\_src |
+| dec\_emit | selection and lead flops | \~150 | busy: any slot nonempty or any x\_new valid, from dec\_emit’s own captures | high at idle |
+| dec\_ctl | CSR registers | per Q-47 | the CSR write decode | about 100% |
+
+- Control flops are under the 2% allowance: pointers, cursor, pop, pair flags and the pointer, about 30 per module.
+- kill\_valid’s capture is one ungated flop per module.
+- The reset is flopped once per module before use (RST-1) and lands at every endpoint in the same cycle (RST-2).
+
+**9. Kill, ack and wake.**
+
+- Each module captures kill\_valid and, a cycle later, the mask and epoch itself (CG-5). From t+2 (D10 (5)):
+  - dec\_slot clears its killed entries, returns their credits and drops held arrivals;
+  - dec\_emit’s selection names no killed warp;
+  - dec\_ctl counts to the ack.
+- The ack time, lat(ccv\_fet\_dec\_instr) + 3 past kill\_valid’s landing, needs no slot state. So each dec\_slot keeps its own copy of the counter to release its held mask, and the checker asserts the copies agree.
+- Outbound wake: dec\_ctl flops the inbound wake once and drives the ccv\_dec\_ooe\_uop wake from it, held while any dec\_slot is nonempty. The inbound wake leads FET’s valid by at least CCV\_WAKE\_LAT, and DEC adds 2 cycles before its own valid, so the outbound lead is at least CCV\_WAKE\_LAT + 1.
+
+**10. Checker (CCV\_CHECK).**
+
+- Selection copies equal (item 6) and ack-counter copies equal (item 9), each with a negative control.
+- D9 to D12’s assertions carry over as properties at the ports: the pointer slot sends with 2 credited output slots; a pair is never split; the crack count equals ccv\_op\_slots; each channel slot’s occupancy is within d; the per-warp bound and its borrow form (D12 (15)); the empty queue at a new warp\_id.
+- The formal flow takes the same properties once IN adds rtl/dec (FA-33).
+
+**11. Order of work for EI.**
+
+1. dec\_slot’s receiver, decoders and queue write against FA-32’s functions. If they have not landed, use a hand-written stand-in, named as such.
+2. sel\_fn and dec\_slot’s pop.
+3. dec\_emit.
+4. dec\_ctl.
+5. ccv\_dec, which replaces the DEC stub in the SV top behind CCV\_DEC\_IMPL, as the model did.
+
+Each step lands with its units and its negative controls. The model stays the reference: the SV-hosted run of the RTL must equal the model’s cycle for cycle at DEC’s ports on every kernel.
 
 **Contracts set before the block's session (AR, 2026-10-23).**
 

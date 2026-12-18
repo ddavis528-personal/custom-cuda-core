@@ -15,8 +15,8 @@ per-block specs, D1 to D10, after grilling rounds 3 to 5 (FA-20, FA-22,
 FA-23) and an independent read done as the model's author would do it, then
 D11 and D12, the answers to EI's, TI's and AR's rows. **D12 wins over D11,
 D11 over D10, then D9; where this file predates D11 or D12, they win**
-(refreshed on EI-11). The RTL partition is FA's next
-phase.
+(refreshed on EI-11). **The RTL partition is D13** (FA, on EI-18): dec_slot
+(four instances, one unit), dec_emit and dec_ctl; start at its item 11.
 
 ---
 
@@ -129,5 +129,6 @@ columns and FA-23 (1)'s bound landed with FA-24 (TI-876, 849abef67).
 - `dec_unit`: the model's unit tests and microtests.
 - `tools/gate-scope.py`: map sim/dec/ and test/dec/ to skel, kernel, svh,
   links, top and dec_unit.
-- Later, with the RTL partition: rtl/dec/ to lint, cg, ngd, stage and the
-  formal flow. X's logic depth is estimated at 18 of 25 NGD (D9).
+- With the RTL partition (D13): rtl/dec/ to lint, cg, ngd, stage and the
+  formal flow, raised as FA-33. X's logic depth is estimated at 18 of 25
+  NGD (D9, D13 (3)). The generated decode functions are FA-32 (TI's).
