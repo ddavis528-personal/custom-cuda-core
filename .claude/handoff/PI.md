@@ -28,8 +28,8 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   register-reader. Next new open PI-36.
 
 ## Runs in flight
-- None. The svh harness is pushed (6f5e30ef8); PI-34 (TI) and PI-35 (WA)
-  raised at PI revs 86-87, both rung.
+- The FV_KILL push (task 33; PI/open-work.md item 00), if its gate is
+  still running: wait with tools/gate-wait.sh.
 
 ## Open work, most urgent first (full state: PI/open-work.md)
 0. Block top done: ccv_pca (5 children, kill entry flops, rinj) is RTL on

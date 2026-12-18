@@ -4,6 +4,15 @@ The open-work text before step 3b is kept word for word in history.md,
 "Open work before step 3b".
 
 ## Open work, most urgent first
+00. fv_eng's kill on the write side (FV_KILL), task 33: kills free with
+   their epochs; write_live, credit_exact, ack_quiet, ack_epoch, ack_falls,
+   with helpers h_kill (kq_ok; seen2&~tvs&~sdm==0) and h_ack (kc==0,
+   mcr at reset). Proved by k-induction in ~486 s (run-formal sets
+   IND_T=900); controls KILL_HELD_LIVE, KILL_ACK_HELD and witnesses
+   reach_drop/ack/kill_live/drop_held fail. Two RTL fixes: ku_en=kl alone
+   (ku garbage after reset), Q2 marks only a live slot (ms ~sdk; pm left on
+   a slot hd popped). Per-assertion induction triage: $S/diag1.sh (see
+   rules.md). Pushed with the gate after this item.
 0. TI-857, in /home/user/pca-top (uncommitted). TI merged gate-scratch/PI-pca
    (94f6d0bd5) and its gate failed: (a) CG-1 rstd_cr02h_n, kec_cp01h;
    (b) RST-2 (eng, pcsr at cycle 2, the rest at 1); (c) block budget 283 >

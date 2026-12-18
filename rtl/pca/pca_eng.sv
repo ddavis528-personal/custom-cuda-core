@@ -1087,9 +1087,11 @@ module pca_eng #(
   for (genvar j = 0; j < NS; j++) begin : g_pm
     // (Each side compared alone: a mux of the landing's warp and the
     // slot's would be the slot's D, and Yosys would merge the two.)
-    logic ml_cp02h, ms_cp02h;        // landing, or held, its warp's, not placed
+    // A dead slot (sdk) is never marked: it is dropped, never written, and
+    // may be dropped (hd) unplaced as its warp's next command lands.
+    logic ml_cp02h, ms_cp02h;        // landing, or held live, its warp's, not placed
     assign ml_cp02h = !rph_cp02h & (rpw_cp01h == cpw_cp01h);
-    assign ms_cp02h = sv_cp02h[j] & !sk_cp02h[j] & (sw_cp02h[j*WW +: WW] == cpw_cp01h);
+    assign ms_cp02h = sv_cp02h[j] & !sk_cp02h[j] & !sdk_cp02h[j] & (sw_cp02h[j*WW +: WW] == cpw_cp01h);
     assign pmn_cp02h[j] = c0_cp01h & (ld_cp02h[j] ? ml_cp02h : ms_cp02h);
   end
   // Each slot's place known, and its bank: at the landing, from the table
@@ -1157,12 +1159,18 @@ module pca_eng #(
   `CCV_ASSERT(eng_ldd, ldd_cp02h == |(rpo_cp01h & dn_cp02h))
   for (genvar j = 0; j < NS; j++) begin : g_slot
     // The dead bit: at the landing, the warp's in dn; then any kill of it.
-    logic sdk_en_cp02h;
+    logic sdk_en_cp02h, sdk_h_cp02h;
     assign sdk_en_cp02h = ld_cp02h[j] | kl_cp01h;
+`ifdef CCV_MUT_ENG_KILL_HELD_LIVE
+    // Mutation control (fv_eng FV_KILL, write_live): a kill misses the
+    // rows already held, which are then written.
+    assign sdk_h_cp02h = sdk_cp02h[j];
+`else
+    assign sdk_h_cp02h = sdk_cp02h[j] | |(klm_cp01h & (NW'(1) << sw_cp02h[j*WW +: WW]));
+`endif
     always_ff @(posedge pca_core_clk) begin
       if (rst_r01h)          sdk_cp02h[j] <= 1'b0;
-      else if (sdk_en_cp02h) sdk_cp02h[j] <= ld_cp02h[j] ? ldd_cp02h :
-                                                           sdk_cp02h[j] | |(klm_cp01h & (NW'(1) << sw_cp02h[j*WW +: WW]));
+      else if (sdk_en_cp02h) sdk_cp02h[j] <= ld_cp02h[j] ? ldd_cp02h : sdk_h_cp02h;
     end
     // The row: its data, warp and row behind its landing.
     logic sd_en_cp02h;
@@ -2406,14 +2414,16 @@ module pca_eng #(
   assign kpd_cp02h = kpos_cp02h - 3'(mocr_cp01h && kpos_cp02h != 3'd0);
   assign kcd_cp02h = kc_cp02h - 3'(mocr_cp01h && kc_cp02h != 3'd0);
   assign kcn_cp02h = kpg_cp02h ? kpd_cp02h : kcd_cp02h;
-  // ku: the union's warps, from the mask's cycle until the ack (kfq clears
-  // it the cycle after); kp: a kill pending.
+  // ku: the union's warps, from the mask's cycle until the ack; kp: a kill
+  // pending. A mask landing with none pending starts the union afresh, so
+  // ku (no reset) is read only while kp holds (in kqf), and never holds a
+  // warp no kill since the last ack named (fv_eng's FV_KILL: ku == su).
   logic [NW-1:0] ku_cp02h;
   logic kp_cp02h, kfq_cp02h, kfin_cp02h, kq_cp02h;
-  logic ku_en_cp02h;
-  assign ku_en_cp02h = kl_cp01h | kfq_cp02h;
+  logic ku_en_cp01h;
+  assign ku_en_cp01h = kl_cp01h;
   always_ff @(posedge pca_core_clk) begin
-    if (ku_en_cp02h) ku_cp02h <= {NW{!kfq_cp02h}} & (ku_cp02h | klm_cp01h);
+    if (ku_en_cp01h) ku_cp02h <= (ku_cp02h & {NW{kp_cp02h}}) | klm_cp01h;
   end
   // quiet, read only when no mask lands (kl low), so klm is 0 in it.
   // (b) No union row in the receive buffer after this cycle, nor landing
@@ -2423,7 +2433,13 @@ module pca_eng #(
     assign kus_cp02h[j] = sv_cp02h[j] & !pop_cp02h[j] & ku_cp02h[sw_cp02h[j*WW +: WW]];
   end
   logic kqb_cp02h;
+`ifdef CCV_MUT_ENG_KILL_ACK_HELD
+  // Mutation control (fv_eng FV_KILL, ack_quiet): the held rows are not
+  // waited for.
+  assign kqb_cp02h = !(rl_cp01h & ku_cp02h[rpw_cp01h]);
+`else
   assign kqb_cp02h = !(|kus_cp02h) & !(rl_cp01h & ku_cp02h[rpw_cp01h]);
+`endif
   // (c) No dead read left in the pipe or the skid after next cycle's pop:
   // s+3 and s+4 after this cycle, the s+4 one popped next cycle when the
   // skid is empty, and the skid's rows past the one popped next cycle.

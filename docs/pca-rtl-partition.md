@@ -659,5 +659,29 @@ last) for no demotion, so it has no valid bits.
      once a bank and kept (bad), so rdxo selects AW bits a bank, not a
      mux an instance: without it the select's 89 loads cost 1.8 NGD and
      left bank 1's addr at 12.8.
+   The kill's write-side proof (fv_eng FV_KILL, test/pca/run-formal.sh):
+   - kills are free, each with its own epoch (ke follows kv). The shadow
+     keeps the dead mask, each held row's dead bit (the mask at its
+     landing, or a kill while it waits), the union since the last ack
+     and the epoch. Claims: a dead row is never written (write_live). It
+     is dropped with its credit (credit_exact). The ack rises only with
+     no union row held but the one landing now (ack_quiet). It carries
+     the kill's epoch (ack_epoch), and is low behind a new kill
+     (ack_falls). Controls KILL_HELD_LIVE and KILL_ACK_HELD. Witnesses:
+     a drop, an ack, a killed warp's row written after its command, and
+     a row held live and then killed.
+   - Two RTL fixes came from it. The union (ku) took kfq's clear as its
+     enable, so its first value after reset was garbage until the first
+     ack. A mask landing with no kill pending now starts it afresh, and
+     ku_en is kl alone. Q2's mark could land on a dead slot in the cycle
+     it dropped unplaced, leaving pm on a free slot (eng_mark_held). Q2
+     now marks a live slot only (ms takes ~sdk).
+   - Three helpers close the induction. A dead row's warp was killed and
+     a live row's warp is not dead (kq_ok). A warp commanded two cycles
+     back that the table no longer holds is dead. With nothing sent the
+     count of pca_rcu_mig credits stays at its reset value, so the kill's
+     count (kc) is 0 when no kill is pending. Without them h_slots, h_map
+     and h_ack each fail the induction step; with them every assertion
+     holds at once, by k-induction (about 8 minutes, IND_T 900).
 4. pca_chk and the two-module formal harness (IN's flow), as the modules
    land, with Q8's agreement and Q12's assertions.

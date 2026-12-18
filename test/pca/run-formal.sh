@@ -53,6 +53,10 @@
 #       sram_ce_every_other: free)
 #   (f) write wait <= 6, tail <= 1,    kill-early-ack
 #       kill ack <= 28
+#   (k) a kill's rows dropped, never   kill-held-live, kill-ack-held
+#       written, credits sent; the ack
+#       after the union's last held row,
+#       with its epoch (FV_KILL)
 #   (h) enable off => idle             (the clock-gate miter, M5)
 #   reported, not exit items: (g) the tracked row; M5 the gating miter.
 #   SECDED (137,128) exhaustive is TI's, in tools/check-formal.sh (TI-711 (6)).
@@ -247,6 +251,18 @@ econtrol credit_at_land CCV_MUT_ENG_CREDIT_AT_LAND credit_exact
 for t in reach_write reach_write_q2 reach_with_cmd reach_bank_wait reach_full reach_row16; do
   econtrol "$t" FV_REACH "$t"
 done
+# The kill on the write side (FV_KILL; fv_eng.sv): kills free, each with
+# its epoch (ke follows kv), a kill's rows dropped, never written, their
+# credits sent, the ack after the union's last held row and with its
+# epoch. Every assertion at once, with the kill's helpers (h_kill, h_ack):
+# k-induction closes in about 8 minutes, past the default timeout.
+r=$(IND_T=900 BBOX="$ENG_BB" prove eng_kill_all fv_eng "FV_KILL" all "${ENG[@]}")
+if [ "${r%% *}" = proved ]; then say "pca_eng kill all" "$r"; else say "pca_eng kill all" "FAIL -- $r ($B/eng_kill_all)"; fail=1; fi
+econtrol kill_held_live "FV_KILL CCV_MUT_ENG_KILL_HELD_LIVE" write_live
+econtrol kill_ack_held "FV_KILL CCV_MUT_ENG_KILL_ACK_HELD" ack_quiet
+for t in reach_drop reach_ack reach_kill_live reach_drop_held; do
+  econtrol "kill_$t" "FV_KILL FV_REACH" "$t"
+done
 # Step 2's decode miter (FV_READ; fv_eng.sv): restores and both credits
 # free, the *_dec assertions alone, together (Q3 and Q12 in the pipeline's
 # form: the staged decode at s+4 is a one-stage decode of the word the
@@ -360,6 +376,7 @@ if [ "$fail" = 0 ]; then
   echo "check-pca-formal: pca_eng's landing proved (10 properties, a proof each with 8 helpers, PDR or k-induction, full parameters); 3 controls and 5 witnesses fail as they must;" \
        "pca_eng step 1 proved (4 properties with pca_eng's own assertions, its credit registers' included, and 11 helpers, together, k-induction, 4 warps); 4 controls and 6 witnesses fail as they must;" \
        "pca_eng's decode proved (4 properties and 6 helpers, together, restores and credits free, no kill, k-induction 7 frames), its double-error stop by the code check (every word of a slice); 3 controls and 2 witnesses fail as they must;" \
+       "pca_eng's kill on the write side proved (every assertion with the kill's helpers, kills free with their epochs, k-induction); 2 controls and 4 witnesses fail as they must;" \
        "pca_csr proved (3 properties, together, k-induction, 16 instances); 4 controls and 3 witnesses fail as they must;" \
        "ccv_pca's wake wiring proved (5 properties, together, k-induction, sub-blocks blackboxed); 3 controls and 5 witnesses fail as they must"
 else
