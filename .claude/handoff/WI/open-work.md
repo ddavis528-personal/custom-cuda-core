@@ -156,3 +156,10 @@
    Plus C7/C13 depths with k=1 and O1's per-structure depths (Phase 2:
    estimates until RTL).
 4. Phase 0 leftovers: none beyond item 0.
+
+## WA re:WI-89 (WA tab rev 215), most urgent first
+- Granted (why cites re:WI-89 and the floor): (1) dvr rows, (2) row 29, (3) cnt3/cnt4/t1h, (14) scp/scs (row copies, too few cycles); (10) hdm, (11) hpk, (12) hts, (15) sen (exact enable reads inputs or > CG-2).
+- Not granted (<10% is not last resort): (5) cnz, (7) dcq/edmf, (8) eqb_dv, (13) sag/sag_v_dv, (16) sfc_dv, (17) srt/ssf(+v_dv). Try a pipelined enable (change condition a cycle early from own flops, flopped) or split so only the moving field is gated; return measure or failing case.
+- Answer first: (4) cnt[8] on the flopped counted decision? (6) dclr, (9) sync: does splitting by source (kill mask, hfr; dm_en, ssf, cap) lift any part over 75%?
+- stw: no budget (stays 16.0, rev 159). Flop the kin[stw] select or take the hts slot decode after it; if it costs a kill-path cycle, name the case to WA.
+- Reply with RAU's 2% sum: waived flops of rau_kill + rau_admit + rau_ctx over RAU's flops.

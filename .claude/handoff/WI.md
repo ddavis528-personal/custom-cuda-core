@@ -17,7 +17,7 @@ approved). Wake only on notices or Daniel.
   on WI's work, with a merge commit. Newest: SWEEP-12 a1c70b703; TI's
   430a88182 (ccr-183cc441-doowtf, TI-880/883/884/887 with WI-87's patch).
 - Register: WI tab rev 151; last minted WI row WI-89 (to WA: rau_ctx CG-3 waivers, 17 groups, and an stw NGD budget; text $S/wi89.txt; next WI-90).
-  Bookmarks: WA 214, RAU tab 189, TI 879, PI 65, IN 105, SW 40, SI 15 (SI-8 FYI: V-64 to OA/OI). OA 720 (OA 719 FYI: V-64 is OOE's, bound 5 from dequeue; OI fixes the model; OA session session_01TbX2MyX6quhjarDR7J2bMR).
+  Bookmarks: WA 215, RAU tab 189, TI 879, PI 65, IN 105, SW 40, SI 15 (SI-8 FYI: V-64 to OA/OI). OA 720 (OA 719 FYI: V-64 is OOE's, bound 5 from dequeue; OI fixes the model; OA session session_01TbX2MyX6quhjarDR7J2bMR).
 - A container restart kills a running gate: gate-wait exit 4, then rerun
   gate-push with CCV_RESUME=1. The gate's abc run can leave cecmiter.aig in
   the tree: delete it after the gate.
