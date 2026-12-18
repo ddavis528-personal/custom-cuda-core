@@ -18,7 +18,7 @@ the live doc wins). Started by Daniel 2026-12-17. Session home installed and
 - Never edit a tree a gate uses; draft in the scratchpad.
 
 ## Register
-- SI tab node 9785b528-4b5f, rev 15. Last minted SI-8.
+- SI tab node 9785b528-4b5f, rev 16. Last minted SI-8.
   SI-1, SI-3 agreed and in the model. SI-2 closed by TI-877.
   Open: SI-4 (IN-93's syu_unit, 808cc0adb, not yet pushed). re:SI-4 rev 9
   told IN 38 tests / 26 controls + census; now 27 controls, 20 checks (the
@@ -36,13 +36,31 @@ the live doc wins). Started by Daniel 2026-12-17. Session home installed and
   line; test/syu/ paths later, in an SI row with IN in Needs.
 
 ## Open work, most urgent first
+-1. SA's Phase 2 (SYU tab rev 107; node 1f8b4472-68c1): P1-P3 in the model
+   (707c4e943, d67e01029; merged 6d9482cfa; gate-push after it). Owed to
+   SA, one SI row: M0 rerun (S1 +0.019% wait out, unchanged; full +0.675%;
+   Phase 1a 74/74, 164,122 -> 165,166), cm32/cm128 (scratchpad/p2b,
+   cm-status), drain peaks over S1 0/0 (d_hold_check_peak 1), op-first D
+   take ends the take, the kill timing (model acts the cycle the mask is on
+   the port; a flopped mask in front makes the slice a cycle late: SA to
+   rule), the queued-0 pop no longer clears timer-live. Tell IN: 42 tests,
+   30 controls, 54 bins, 21 checks.
+   syu_ctx RTL: WIP in scratchpad worktree p2 (branch si-p2):
+   sim/syu/rtl-wip/syu_ctx.sv, test/syu/{syu_ctx_tb.sv,ctx_tb.cpp}; the
+   bench replays `syu-test --trace` traces into 32 slices. Then the four
+   mutants, check-cg/check-ngd, an IN row (test/syu scope, bench job).
 0. SI-8 (rev 15; TI, OI, OA, SA, WI FYI; all rung 2026-12-18 on Daniel's
    ask to make dependencies prioritise): (1) TI/OI mutual wait on sched_attr
    bit 21 (TI-862 (9) waits on OI's decode; OI-424/425 wait on TI's batch):
    asked OI decode first, then TI appends BAR_INIT + wait-phase rows; TI also
    the pin to 7596190+ (re:CP-115). (2) V-64 unowned: OA to name owner and
    rule, OI to schedule. (3) SA: first rtl/syu Phase 2 spec to the top.
-   Read their answers on a notice; merge the newest SWEEP first.
+   Answers: TI-912 takes the order (OI first); OA 719: V-64 owner OI, bound
+   5 from dequeue. S13 (5) Phase 1a MET at 6870bb3b6 (re:TI-912 rev 16):
+   74/74 with RAU model, SYU stub and model, no V-64, restores all 4; the
+   kernel controls fail under it (scratchpad/p1a, v64dq.sh). M0 now waits
+   only on S13 (1)'s directed kernels: OI's decode, then TI's BAR_INIT.
+   SA's Phase 2 came (SYU tab rev 107, S14/S15); see item -1.
 1. SI-7 agreed (SA rev 43, SYU tab rev 102 S13 (3)); re:SI-7 rev 13. M0
    cycles at 3dbf96a31: bar S1 = 73 kernels (wait out) +0.019%; cm32/cm128
    0.000%; full S1 +0.675%; wait apart +1,058 = sleep 1,001 + wake path 78
@@ -57,7 +75,7 @@ the live doc wins). Started by Daniel 2026-12-17. Session home installed and
    40b24d4) stop at DEC: no BAR_INIT row in ops.json. TI-872 waits on OI's
    serial bit-21 decode (TI-862 (9)). Nothing for SI to raise.
 4. M0 still needs: the directed kernels (5 stub breaks fail no S1 kernel),
-   Phase 1a's contend (WI's V-64). Area is reported (flops=,
+   Area is reported (flops=,
    area_rf_bits= on the SYU summary line; test area). Then the RTL (Phase 2),
    which waits on SA's Phase 2 per module. Until IN-93's syu_unit lands, a
    sim/syu/ change runs every section (hours; CCV_JOBS=2).
