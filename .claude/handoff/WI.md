@@ -39,7 +39,16 @@ approved). Wake only on notices or Daniel.
   CG-4 107 flops. CG-3 = changes per ENABLED cycle, so a superset costs
   CG-3: the slot rows (sl/slr/sfc/eqb 3-11%), sa 1%, cz 3% fail it
   either way; they need per-slot exact enables or a flopped enable.
-  NEXT: dclr; the six CG-2 groups; CG-3; waivers; stw; move.
+  Steps 137 (462053d00: dclr narrowed, eqb copy via rowany, sag_v_dv,
+  exit ages under hts_q) and 138 (d035e3534: hfr/hac/hpk/hd0/sfq enables
+  from their source sets, not a credit bit up ~100%; *_cover assertions,
+  hpk_cover proven live). Measure $S/cg138.log: CG-2 4 groups (cnt[8]
+  10.5, eqb_dv 8.5, fbwoh 12.5, sen 16.1); CG-3 63 (from 76): dvr_en rows
+  65-75%, slot rows sl/slr/sfc/srt/sag 1-11%, cz 3%, dc 7-9%, eqb 3-7%,
+  hpk 9-11% (candidates nonempty ~always), hdm 21-24%, hts 25-32%, sy
+  32-41%, dclr 28-54%; CG-4 107 flops (allowance ~111).
+  NEXT: hpk/hdm exact-but-shallow enables, per-slot enables for the slot
+  rows, then waivers for the remainder; sen/fbwoh/cnt[8]; stw; move.
   Open (WI): V-64 under the RAU model on transp4/contend (SI-6; known
   WI-27/28 with OI, waits on OI-305 (18)).
 - STATE (scratch worktrees under $S = the session scratchpad): pushed
