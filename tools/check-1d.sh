@@ -172,6 +172,7 @@ for g in rtl/lint/reference_common_xprop.sv rtl/lint/ccv_reference.sv \
          rtl/lint/reference_table.sv rtl/lint/reference_table2.sv \
          rtl/lint/reference_table3.sv rtl/lint/reference_top.sv \
          rtl/lint/reference_table4.sv rtl/lint/reference_table4e.sv \
+         rtl/lint/reference_cmpdd.sv \
          rtl/lint/reference_rd.sv rtl/lint/reference_wr.sv \
          rtl/lint/reference_pp.sv rtl/lint/reference_pc.sv rtl/lint/reference_ph.sv \
          rtl/lint/reference_tpp.sv rtl/lint/reference_tpr.sv rtl/lint/reference_tpw.sv \
@@ -200,7 +201,7 @@ for g in rtl/lint/reference_lkp.sv rtl/lint/reference_lh.sv; do
     gfail=1
   fi
 done
-[ "$gfail" = "0" ] && say "compliant code is silent (57 fixtures)" "PASS"
+[ "$gfail" = "0" ] && say "compliant code is silent (58 fixtures)" "PASS"
 
 # CCV-L23's feedback (OI-65): a register reading state of its own stage, and
 # a D-side net reading the state it feeds, pass (reference_feedback.sv, above);
@@ -318,7 +319,10 @@ WANT
 
 # Compound assignments: "x |= y" reads x and y. bad_compound.sv ORs a
 # stage-04 register into a stage-01 net through "|=", and is refused; the
-# read in reference_table4e.sv (above) is a compound one, and passes.
+# read in reference_table4e.sv (above) is a compound one, and passes. And
+# reference_cmpdd.sv builds a D-side net with "|=" (MI-225): the target of
+# a compound assignment is no read of it, so the net stays D-side and its
+# next-stage input is allowed; it is in the compliant list above.
 if grep -qF "acc_cy01h is at stage 01 but combinational logic over stage(s) 01,04 gives 04" "$TMP/bad.log"; then
   say "CCV-L23 reads a compound assignment's inputs" "PASS"
 else
