@@ -1075,7 +1075,7 @@ private:
       // itlb-no-walk: FET's refill answered at once under a cold TLB.
       if (!tlb_on_ || k_.brk == "itlb-no-walk") {
         Bits r = msgOf(c.miu_fet);
-        put(r, c.miu_fet, "itlb_refill", vpn);
+        put(r, c.miu_fet, "itlb_refill", vpn | uint64_t(1) << 32);   // execute [32] (FA-31 (2), MA 600; TI applies, MI-215)
         to_fet_.push_back({0, r, m.tid});
       } else {
         fet_tid_.emplace(vpn, m.tid);
@@ -1130,11 +1130,38 @@ private:
           discard(m.payload);
           continue;
         }
-        // The slot's queue entries: never more than its credits.
-        k_.peak("memop_entries_peak", entries_[s] + 1);
-        if (++entries_[s] > kChans[c.ooe_miu].credits)
-          k_.fail("miu: %u memops hold queue entries on slot %u, over its %u credits (MA-5)",
-                  entries_[s], s, unsigned(kChans[c.ooe_miu].credits));
+        // AR 436 (MA-40, TI-619), under the run's declared exemptions: an
+        // atomic's A1 keeps its queue entry and credit from its arrival until
+        // its A3 completes, and the A3 lands in that entry credit-free (it
+        // takes none, and is owed none). Off, every A3 spends a credit and
+        // takes an entry, as any memop. a3-credit-return (control (ii))
+        // takes the A3 as holding a credit (no exempt here, one returned at
+        // its completion).
+        const unsigned amop = unsigned(get(m.payload, c.ooe_miu, "mem_op"));
+        const bool a3_free = k_.credit_exempt && amop == kMemAtomicWrite;
+        if (a3_free) {
+          auto kp = kept_.find(rtag);
+          if (kp == kept_.end() || kp->second.a3)
+            k_.fail("miu: rob tag %u's atomic-write arrived credit-free with no A1 entry kept for it (AR 436)",
+                    rtag);
+          else
+            kp->second.a3 = true;
+          if (!ctl("a3-credit-return")) exempt(c.ooe_miu, s);
+          k_.hit("a3_credit_free");
+        }
+        if (k_.credit_exempt && amop == kMemAtomicRead) {
+          if (kept_.count(rtag))
+            k_.fail("miu: rob tag %u's atomic-read arrived with its last A1's entry still kept (AR 436)", rtag);
+          kept_[rtag] = {s};
+        }
+        // The slot's queue entries: never more than its credits. A
+        // credit-free A3 is in its A1's entry, counted on A1's slot.
+        if (!a3_free) {
+          k_.peak("memop_entries_peak", entries_[s] + 1);
+          if (++entries_[s] > kChans[c.ooe_miu].credits)
+            k_.fail("miu: %u memops hold queue entries on slot %u, over its %u credits (MA-5)",
+                    entries_[s], s, unsigned(kChans[c.ooe_miu].credits));
+        }
         if (uidClass(m.tid) != IdClass::kInstr)
           k_.fail("miu: rob tag %u is a memop with id class %u; only a discard may carry none",
                   rtag, unsigned(uidClass(m.tid)));
@@ -2019,6 +2046,30 @@ private:
     if (ltrace_)
       std::fprintf(stderr, "LTRACE %llu cmpl tag %u\n", (unsigned long long)now_,
                    unsigned(get(m, c.miu_ooe, "rob_tag")));
+    // AR 436 (b), under the run's declared exemptions: an A1's completion,
+    // the first of its rob tag's two, keeps the entry and credit; its A3's,
+    // the second, frees them: one credit, on A1's slot. An A1 that ends
+    // otherwise (a fault or a replay: no A3 follows on this entry) frees as
+    // any memop. Controls: a1-credit-at-cmpl returns A1's credit at its own
+    // completion as well (iii); a3-credit-return one on A3's slot as well
+    // (ii). Each is one credit too many on a slot.
+    {
+      const unsigned rt = unsigned(get(m, c.miu_ooe, "rob_tag"));
+      if (auto kp = kept_.find(rt); kp != kept_.end()) {
+        const unsigned st = unsigned(get(m, c.miu_ooe, "status"));
+        if (!kp->second.a1_done && !kp->second.a3 && st != kStatusFault && st != kStatusReplay) {
+          kp->second.a1_done = true;
+          k_.hit("a1_entry_held");
+          if (ctl("a1-credit-at-cmpl")) release(c.ooe_miu, kp->second.slot);
+          return;
+        }
+        const unsigned a1 = kp->second.slot;
+        const bool a3 = kp->second.a3;
+        kept_.erase(kp);
+        if (a3 && ctl("a3-credit-return")) release(c.ooe_miu, slot);
+        slot = a1;   // the entry, and the credit, are A1's
+      }
+    }
     if (early_free_.erase(tid)) return;   // option B: freed at its last line's send
     if (!entries_[slot]) {
       k_.fail("miu: a last completion on slot %u, which holds no memop entry", slot);
@@ -2027,6 +2078,9 @@ private:
     if (keep_.erase(tid)) return;   // a store's entry stays until its drain
     freeEntry(slot, tid);
   }
+  /// AR 436: an atomic's A1 entry, kept for its A3, by rob tag.
+  struct Kept { unsigned slot = 0; bool a1_done = false, a3 = false; };
+  std::map<unsigned, Kept> kept_;
   /// A load that frees at its last pass under option B once its cycle comes
   /// (the free loop's test without the cycle), and that cycle (MA-54).
   bool missFreeable(const Job &j) const {
@@ -2104,7 +2158,7 @@ private:
     if (src & miu::Walker::kItlb) {
       auto f = fet_tid_.find(vpn);
       Bits r = msgOf(c.miu_fet);
-      put(r, c.miu_fet, "itlb_refill", vpn);
+      put(r, c.miu_fet, "itlb_refill", vpn | uint64_t(1) << 32);   // execute [32] (FA-31 (2), MA 600; TI applies, MI-215)
       to_fet_.push_back({0, r, f == fet_tid_.end() ? 0 : f->second});
       if (f != fet_tid_.end()) fet_tid_.erase(f);
       k_.hit("itlb_walk");

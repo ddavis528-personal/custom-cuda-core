@@ -51,7 +51,8 @@
 // The pin (rev 219 (3)). dcu_bctl presents each check's set a cycle ahead:
 // the fill's victim pick (vck: a way mask answered), and the store write
 // or probe invalidate (wck, set and way: one pinned bit; a bank's write and
-// invalidate never share a cycle). Compared are the valid entries and the
+// invalidate never share a cycle), and the store read's (sck, a set: a way
+// mask answered, spin; MA rev 578 (4)). Compared are the valid entries and the
 // two staged descriptors of reads that may still park: s1 at D5 (the
 // lost write in flight, or a read that may yet CE) and s2 at D6 and D7 (the
 // CE write in flight). So a read is pinned from D5 to its re-read.
@@ -154,6 +155,9 @@ module dcu_park #(
   input  logic [WR-1:0]          fls_cc07h,
   input  logic [WR-1:0]          wck_set_cc08h,
   input  logic [WWY-1:0]         wck_way_cc08h,
+  // dcu_bctl, a cycle ahead: the set the store read's next grant reads
+  // (MA rev 578 (4)).
+  input  logic [WR-1:0]          sck_set_cc08h,
   // The re-read request (to dcu_bctl; want to dcu_rarb as well): ce is the
   // entry's ce bit, first that the answer has not gone yet (a late
   // answer's), so a CE entry's re-read with first 0 is the corrected second.
@@ -168,11 +172,12 @@ module dcu_park #(
   output logic                   rq_first_cc09h,
   // The cap (to dcu_bctl), the old bit (to dcu_rarb), the pin answers (to
   // dcu_bctl): the victim pick's pinned ways, the write's or invalidate's
-  // way pinned.
+  // way pinned, the store read's set's pinned ways.
   output logic                   cap_cc09h,
   output logic                   old_cc09h,
   output logic [WAYS-1:0]        vpin_cc09h,
-  output logic                   wpin_cc09h
+  output logic                   wpin_cc09h,
+  output logic [WAYS-1:0]        spin_cc09h
 );
 
   // rst_n flopped before any use (RST-1), inverted after the flop.
@@ -374,7 +379,10 @@ module dcu_park #(
   end
   // The old bit changes only with an age or a free, so it shares the ages'
   // gate, which opens for the in-flight entry's free as well.
-  logic old_q_cc09h, old_nx_cc09h;
+  // old_q drives only the port, dcu_bctl's old input (MA rev 569 (4c): from
+  // a keep copy in park, arrival 0), so it is that copy, kept.
+  (* keep *) logic old_q_cc09h;
+  logic old_nx_cc09h;
   logic age_en_cc09h;
   assign age_en_cc09h = rst_r01h || age_run_cc09h || lsq_cc07h || ceq_cc09h || |fd_cc09h;
   always_ff @(posedge dcu_core_clk) begin
@@ -494,22 +502,28 @@ module dcu_park #(
 `endif
   logic [WAYS-1:0] vpe_cc09h, vp1_cc08h, vp2_cc09h, vpin_nx_cc09h;
   logic            wpe_cc09h, wp1_cc08h, wp2_cc09h, wpin_nx_cc09h;
+  logic [WAYS-1:0] spe_cc09h, sp1_cc08h, sp2_cc09h, spin_nx_cc09h;
   always_comb begin
     vpe_cc09h = '0;
     wpe_cc09h = 1'b0;
+    spe_cc09h = '0;
     for (int e = 0; e < NE; e++) begin
       vpe_cc09h = vpe_cc09h | vrow(v_q_cc09h[e], d_q_cc09h[e], chk_cc08h);
+      spe_cc09h = spe_cc09h | vrow(v_q_cc09h[e], d_q_cc09h[e], sck_set_cc08h);
       wpe_cc09h = wpe_cc09h | wrow(v_q_cc09h[e], d_q_cc09h[e], wck_set_cc08h, wck_way_cc08h);
     end
   end
   // The answers at D3 and D4, from dcu_bctl's carry (its row from flops,
   // taken at D2 and held through D4), before s1 holds them (MA rev 464 (2)).
-  logic [WAYS-1:0] vp0_cc08h;
+  // The store read's check takes them too: a read at D3 or D4 may park.
+  logic [WAYS-1:0] vp0_cc08h, sp0_cc08h;
   always_comb begin
     vp0_cc08h = '0;
+    sp0_cc08h = '0;
 `ifndef CCV_CTL_PARK_NO_CARRY                                   // the control: D3 and D4 not compared
     if ((av_cc05h || avq_cc06h) && ds_set_cc06h == chk_cc08h) vp0_cc08h[ds_way_cc06h] = 1'b1;
 `endif
+    if ((av_cc05h || avq_cc06h) && ds_set_cc06h == sck_set_cc08h) sp0_cc08h[ds_way_cc06h] = 1'b1;
   end
   assign vp1_cc08h     = vrow(s1pv_cc07h, s1_cc07h, chk_cc08h);
   assign wp1_cc08h     = wrow(s1pv_cc07h, s1_cc07h, wck_set_cc08h, wck_way_cc08h);
@@ -517,14 +531,20 @@ module dcu_park #(
   assign wp2_cc09h     = wrow(s2pv_cc08h || s2pc_cc09h, s2_cc08h, wck_set_cc08h, wck_way_cc08h);
   assign vpin_nx_cc09h = vpe_cc09h | vp0_cc08h | vp1_cc08h | vp2_cc09h;
   assign wpin_nx_cc09h = wpe_cc09h | wp1_cc08h | wp2_cc09h;
+  assign sp1_cc08h     = vrow(s1pv_cc07h, s1_cc07h, sck_set_cc08h);
+  assign sp2_cc09h     = vrow(s2pv_cc08h || s2pc_cc09h, s2_cc08h, sck_set_cc08h);
+  assign spin_nx_cc09h = spe_cc09h | sp0_cc08h | sp1_cc08h | sp2_cc09h;
   logic [WAYS-1:0] vpin_q_cc09h;
   logic            wpin_q_cc09h;
+  logic [WAYS-1:0] spin_q_cc09h;
   always_ff @(posedge dcu_core_clk) begin
     vpin_q_cc09h <= vpin_nx_cc09h;
     wpin_q_cc09h <= wpin_nx_cc09h;
+    spin_q_cc09h <= spin_nx_cc09h;
   end
   assign vpin_cc09h = vpin_q_cc09h;
   assign wpin_cc09h = wpin_q_cc09h;
+  assign spin_cc09h = spin_q_cc09h;
 
   // ---- CHECKs -------------------------------------------------------------
   // A bank's reads are at least two cycles apart, so are its answers.
