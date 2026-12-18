@@ -231,7 +231,13 @@ History and older register notes: .claude/handoff/EI/history.md.
   ei-dec-rtl-lead instead (it holds ei-dec-rtl). Then D13 steps 2-5.
 
 ## Open work, most urgent first
-1. Land ei-dec-rtl-lead when TI pushes 5988fbd1f (see TI-911 section). EI-17 closed. Possible TI row (not raised):
+1. DEC RTL step 1 landing: TI-913 (63c12cc39: 5988fbd1f lead, 83d0afaf4
+   trees, padding) merged as 263ee9315, ei-dec-rtl-lead (579e48d49) as
+   b31f63b7f; gate-push in flight. In the worktree on 63c12cc39: run-rtl 3
+   seeds + 7 controls; check-ngd flop-flop 23.0, in-flop 10.7, exit 0;
+   check-cg 3051 flops, 2975 in 15 gates, DCGE >=98%. On pass: register row
+   answering TI-913 (EI-22 closed by TI) and IN-118 (dec_rtl units landed),
+   notices to TI, IN, FA. Next: D13 step 2 (dec_emit) needs Daniel's go. Possible TI row (not raised):
    check-kernel runs neither dec-no-sext nor dec-swap-src at kernel level
    (the decoder test now gates both at word level, so low value).
 2. (done) ti4 SV-hosted, TI-880 verified, TI-891 merged and pushed (10d826222).
