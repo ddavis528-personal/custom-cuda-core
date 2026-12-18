@@ -99,9 +99,9 @@ state and TI's handover list: search it, don't read it whole).
 - IN tab: last row IN-124 (rev 108, node m8yvbw8rqgz.106484). Bookmarks
   in /home/user/in-register-bookmarks.json.
 - Unit floors, IN's judges: dec 18 tests/19 controls; syu 38 tests/27
-  controls/53 bins/20 checks; fet 76 (T + C; SWEEP-13's count). Raise each on its owner's
-  row, after checking it on the owner's pushed tip (floor passes, floor+1
-  fails).
+  controls/53 bins/20 checks; fet 76 (T + C; SWEEP-13's count).
+  Raise each on its owner's row once the owner's commit is in a released
+  SWEEP source, after checking it there (floor passes, floor+1 fails).
 - DEC gate sections dec_rtl and dec_formal (75a3c2889) pass "no DEC RTL
   yet" until rtl/dec/ has a module.
 - Sessions not in IN's roster copy: EI session_01QPk2jxdcwgxmjTki7d4e5s,
