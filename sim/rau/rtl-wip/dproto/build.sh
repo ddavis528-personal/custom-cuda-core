@@ -488,6 +488,26 @@ rp("    for (int i = 0; i < NCN; i++) cz_en_ca02h |= ((i == 8) ? eaov_q_ca02h : 
 rp("  always_ff @(posedge rau_core_clk) begin\n    if (o_rst_r02h) cnz_q_ca02h <= '0;\n",
    "  `CCV_ASSERT(cz_cover, o_rst_r02h || cz_en_ca02h || cnz_d_ca02h == cnz_q_ca02h)\n"
    "  always_ff @(posedge rau_core_clk) begin\n    if (o_rst_r02h) cnz_q_ca02h <= '0;\n")
+# step 146 (CG-3, WA re:WI-89 (9)): the sync group split by source. The
+# activate's fields (esac, ewac; 8 flops) are read only under the activate
+# grant (esk[1]), which needs an activate pick (apk1 = cap_v_dv & ~imac),
+# and cap_v_dv is cap_q (both load cap_v on row_en): so they load under
+# sycr & |acs, the flopped set apk1 is drawn from (cap_v_dv, which is
+# cap_q; with the free-pending too under CCV_MUT_AC_ON_FREE): 91-96% of
+# those cycles change them in the cg scenarios. A pick outside acs cannot
+# be made, so no assertion is needed.
+rp("      esac_q_ca02h <= sac_ca02h;\n", "")
+rp("      ewac_q_ca02h <= enc32(apk1_ca02h);\n", "")
+rp("  assign esys_q_ca02h = ",
+   "  logic syac_en_ca02h;   // step 146\n"
+   "  assign syac_en_ca02h = sycr_q_ca02h[0] & (|acs_ca02h);\n"
+   "  always_ff @(posedge rau_core_clk) begin\n"
+   "    if (syac_en_ca02h) begin\n"
+   "      esac_q_ca02h <= sac_ca02h;\n"
+   "      ewac_q_ca02h <= enc32(apk1_ca02h);\n"
+   "    end\n"
+   "  end\n"
+   "  assign esys_q_ca02h = ")
 open(p, "w").write(s)
 PY
 rm -rf "$t"

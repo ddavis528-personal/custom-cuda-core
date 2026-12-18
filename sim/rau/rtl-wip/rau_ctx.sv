@@ -2282,13 +2282,19 @@ module rau_ctx #(
   always_ff @(posedge rau_core_clk) begin
     if (sy_en_ca02h) begin
       esdm_q_ca02h <= sdm_ca02h;
-      esac_q_ca02h <= sac_ca02h;
       essf_q_ca02h <= WSL'(enc32(32'(sfs1x_ca02h)));
       essfo_q_ca02h <= WSL'(enc32(32'(sfs1x_ca02h)));
       esad_q_ca02h <= adm_s_ca01h;
       ewdm_q_ca02h <= dm_wp_ca02h;
-      ewac_q_ca02h <= enc32(apk1_ca02h);
       esk_q_ca02h  <= eskn_ca02h;
+    end
+  end
+  logic syac_en_ca02h;   // step 146
+  assign syac_en_ca02h = sycr_q_ca02h[0] & (|acs_ca02h);
+  always_ff @(posedge rau_core_clk) begin
+    if (syac_en_ca02h) begin
+      esac_q_ca02h <= sac_ca02h;
+      ewac_q_ca02h <= enc32(apk1_ca02h);
     end
   end
   assign esys_q_ca02h = ({WSL{esk_q_ca02h[3]}} & esdm_q_ca02h) | ({WSL{esk_q_ca02h[2]}} & essf_q_ca02h) |
