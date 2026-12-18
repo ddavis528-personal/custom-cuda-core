@@ -57,6 +57,12 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   DA settled it in SA's session (SA rev 44; SYU tab rev 103, S13 (3)):
   "timed wait can be an exception to our normal performance rules"; DA
   114's bar leaves out a timed wait's own sleep. Nothing for AR; no row.
+- SI-9 (6) (SI rev 17; Needs SA, AR): syu_ctx L23 feedback unsigned, lint
+  falls back to AR (no rtl/syu/ in BLOCK_ARCH). AR 580 (.943961, rev 589;
+  SA, IN, SI notified): SA signs (DA-135, DA rev 150); IN to map rtl/syu->SA,
+  rtl/rau, rtl/pca->WA (exist, fall back to AR today), rtl/lane(+sfu)->RA,
+  rtl/fet, rtl/dec->FA. Depth (38-40.6 NGD) stays SA's, SI-9 (5). Watch
+  SA's signature and IN's map.
 - MA-75 (MA .660437, rev 603; Needs AR, RA, DA): cm32 +69.8% from the
   per-line RCU pass; multi-line pass (<= DCACHE_LOOKUPS 4 lines/message).
   AR 576 (.938883, rev 585; MA, RA notified): meets AR 433 with no new
