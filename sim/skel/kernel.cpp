@@ -5083,26 +5083,6 @@ inline bool encHas(const OpEnc &e, const char *var) {
     if (std::string_view(e.fields[i].var) == var) return true;
   return false;
 }
-/// The decode slots a word takes by its encoding alone (FI-18 (a); FET
-/// F15 (23), DEC D11 (9), D12 (20)): FET's charge for a wrong-path word, and
-/// the count of fault uops DEC sends for one it refuses. The same rule as
-/// slotsOf, the mask read from the encoding's own field (CHWIDTH_MULTI's
-/// regmask, a predicate transfer's pmask4); an unknown opcode counts 1.
-inline unsigned wordSlots(uint64_t word) {
-  const OpEnc *e = encOfWord(word);
-  if (!e) return 1;
-  const OpInfo *op = &kOps[e->opcode - 1];
-  if (op->slots != kSlotsMaskPop) return slotsOf(op, Record{});
-  const uint64_t w = word & (e->bytes >= 8 ? ~0ull : (1ull << (8 * e->bytes)) - 1);
-  uint32_t m = 0;
-  if (op->chw == 2) {
-    m = uint32_t(encField(*e, "regmask", w)) & 0xffffu;
-  } else {
-    for (unsigned i = 0; i != e->nopnds; ++i)
-      if (e->opnds[i].kind == kOpndPmask4) m = uint32_t(encField(*e, e->opnds[i].field, w)) & 15u;
-  }
-  return m ? unsigned(__builtin_popcount(m)) : 1u;
-}
 /// The record a word decodes to, for an admitted row; false otherwise.
 /// wp-decode-swap: rs0 and rs1 trade places, which checkEncDecode must catch.
 inline bool encRecord(uint64_t word, uint64_t pc, uint32_t mask, uint64_t seq, Record &out,
@@ -5290,9 +5270,9 @@ private:
         put(u, c.dec_ooe, "cause", kFaultIllegal);
         // As many fault uops, all the same, as FET counted slots for the
         // word (D11 (9), D12 (20); FI-18 (a)), so each entry returns the
-        // credit FET charged. wp-fault-one-uop: one, the old conversion,
+        // credit FET charged. wp-unpadded: one, the old conversion,
         // which leaks a refused multi-slot word's credits.
-        const unsigned n = k_.brk == "wp-fault-one-uop" ? 1u : wordSlots(word);
+        const unsigned n = k_.brk == "wp-unpadded" ? 1u : slotsOfWord(word);
         for (unsigned k = 0; k != n; ++k) q_.push_back({u, k ? m.tid | uint64_t(k) << kUidSubLsb : m.tid});
         if (n > 1) k_.hit("wrong_path_fault_padded");
         k_.hit(refused ? "wrong_path_refused" : unclaimedOfWord(word) ? "wrong_path_unclaimed"
@@ -6605,10 +6585,10 @@ private:
     // and past a fault, as FET F15 (17) has the model do (FI-10), so DEC's
     // conversion of refused rows is run.
     const bool refused = e && !wrongPathRow(&kOps[e->opcode - 1]);
-    if (refused && k_.brk != "wp-past-fault" && k_.brk != "wp-fault-one-uop") { x.wp_on = false; k_.hit("wrong_path_stop"); return false; }
+    if (refused && k_.brk != "wp-past-fault" && k_.brk != "wp-unpadded") { x.wp_on = false; k_.hit("wrong_path_stop"); return false; }
     // The word's predecode slots, as F14 (2) charges any word (FET F15
     // (23), FI-18 (a)); one per word before.
-    const unsigned n = wordSlots(word);
+    const unsigned n = slotsOfWord(word);
     if (x.wp_n + n > ccv::prov::kDecqWarpMax) { x.wp_on = false; return false; }
     if (x.held ? x.ahead + n > ccv::prov::kHeldAhead || x.credits < int(n) : x.credits < int(n)) {
       k_.hit("credit_wait");

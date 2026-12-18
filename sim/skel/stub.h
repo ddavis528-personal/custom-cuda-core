@@ -773,6 +773,28 @@ inline unsigned slotsOf(const OpInfo *op, const Record &r) {
   default: return 1;
   }
 }
+/// The decode slots a word takes by its encoding alone (FI-18 (a); FET F15
+/// (23), DEC D11 (9), D12 (20); EI-15 (2)): one count for FET's charge of a
+/// wrong-path word, the DEC stub's fault uops for a word it refuses, and
+/// the DEC model's host-wrapper pad. slotsOf's rule, the mask read from the
+/// encoding's own field (CHWIDTH_MULTI's regmask, a predicate transfer's
+/// pmask4); an unknown opcode counts 1. len, if given, is the word's bytes.
+inline unsigned slotsOfWord(uint64_t word, unsigned len = 0) {
+  if (len && len < 8) word &= (uint64_t(1) << (8 * len)) - 1;
+  const OpEnc *e = encOfWord(word);
+  if (!e) return 1;
+  const OpInfo *op = &kOps[e->opcode - 1];
+  if (op->slots != kSlotsMaskPop) return slotsOf(op, Record{});
+  const uint64_t w = word & (e->bytes >= 8 ? ~0ull : (1ull << (8 * e->bytes)) - 1);
+  uint32_t m = 0;
+  if (op->chw == 2) {
+    m = uint32_t(encField(*e, "regmask", w)) & 0xffffu;
+  } else {
+    for (unsigned i = 0; i != e->nopnds; ++i)
+      if (e->opnds[i].kind == kOpndPmask4) m = uint32_t(encField(*e, e->opnds[i].field, w)) & 15u;
+  }
+  return m ? unsigned(__builtin_popcount(m)) : 1u;
+}
 
 /// req_id allocation on one hop: the lowest free id below 2^width, where the
 /// width is the hop's own (CCV_P_W_REQ_*). Running out is a stall, not a
