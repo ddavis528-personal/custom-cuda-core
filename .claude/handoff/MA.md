@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 708, IS 217, CP 169, OI 620, RA 241, RI 143, MA 616, FA 86, SA 32,
-DA 145, MI 248, WA 180, DI 310, TI 890, AR 585, SW 40, IN 55. MA 556
+Conventions 24, OA 708, IS 217, CP 169, OI 620, RA 241, RI 143, MA 618, FA 86, SA 32,
+DA 145, MI 250, WA 180, DI 310, TI 890, AR 585, SW 40, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -42,6 +42,13 @@ None beyond the push of this commit.
 
 Full detail of every item, word for word: `MA/open-work.md`.
 
+- MI-226 (MI 250): cm32 gap is 91% the record path (records 4.20M,
+  RECORDS=0 2.62M, stub 2.47M; DCU stub lat 20). MA reads the limit as
+  RA-28 one GPR write/section/cycle (chw 0 = all 4 sections, so 1 record
+  pass/cycle MIU-wide; miu_block.cpp:4049). MA 617 (rung MI): price A
+  same-cycle mask merge, B N-row assembly buffer, C 2 writes/section;
+  MA 618 (rung RA) prices C. MA rules after; DA rules adoption (MA-75 was
+  dropped by DA). Wait: MI, RA.
 - MI-218 / MA-75: DA (2026-12-18) flips makeMiu to the model now, MA-75
   dropped (MA 611, row .665847). Wait: TI applies the flip; MI then drives
   the six unreached bins by directed stimulus (MI-223), ahead of 1a.
