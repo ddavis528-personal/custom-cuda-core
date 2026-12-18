@@ -76,7 +76,10 @@ state and TI's handover list: search it, don't read it whole).
    model is the default now). Don't merge TI's branch directly: it
    conflicts with SWEEP-13 in check-kernel.sh, which is TI's to resolve.
    Reach after SWEEP-13: FI and FA are in the roster now; EI, SI and SA are still missing.
-4. Watch OI landing IN-lint439 / IN-ooectl.
+4. FI-22 / IN-123 (FI rung): a5c2a69ce makes fresh's sender half a note;
+   push with the next gate. FI-14: fet_unit floor to 86 once FI pushes
+   F16 (10)-(12); check 86 passes and 87 fails on FI's tip first.
+5. Watch OI landing IN-lint439 / IN-ooectl.
 4. FA-33 follow-up: EI lands test/dec/cg-units.json, run-rtl.sh and
    run-formal.sh with dec_slot's first push (EI rev 48). Nothing for IN
    unless a section misbehaves on it.
@@ -94,7 +97,7 @@ state and TI's handover list: search it, don't read it whole).
 
 ## State
 
-- IN tab: last row IN-122 (rev 106, node m8yvbw8rqgz.104352). Bookmarks
+- IN tab: last row IN-123 (rev 107, node m8yvbw8rqgz.105169). Bookmarks
   in /home/user/in-register-bookmarks.json.
 - Unit floors, IN's judges: dec 18 tests/19 controls; syu 38 tests/27
   controls/53 bins/20 checks; fet 77 (T + C). Raise each on its owner's
