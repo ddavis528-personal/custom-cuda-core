@@ -17,7 +17,7 @@ approved). Wake only on notices or Daniel.
   on WI's work, with a merge commit. Newest: SWEEP-12 a1c70b703; TI's
   430a88182 (ccr-183cc441-doowtf, TI-880/883/884/887 with WI-87's patch).
 - Register: WI tab rev 153; last minted WI row WI-91 (to WA: re:WI-89 answers, steps 143-146 measured, RAU waived 6.1%/7.6%, ask (c) how to hold 2%; next WI-92).
-  Bookmarks: WA 216, RAU tab 189, TI 879, PI 65, IN 105, SW 40, SI 15 (SI-8 FYI: V-64 to OA/OI). OA 720 (OA 719 FYI: V-64 is OOE's, bound 5 from dequeue; OI fixes the model; OA session session_01TbX2MyX6quhjarDR7J2bMR).
+  Bookmarks: WA 218, RAU tab 189, TI 901, PI 65, IN 111, SW 40, SI 15 (SI-8 FYI: V-64 to OA/OI). OA 720 (OA 719 FYI: V-64 is OOE's, bound 5 from dequeue; OI fixes the model; OA session session_01TbX2MyX6quhjarDR7J2bMR).
 - A container restart kills a running gate: gate-wait exit 4, then rerun
   gate-push with CCV_RESUME=1. The gate's abc run can leave cecmiter.aig in
   the tree: delete it after the gate.
@@ -29,6 +29,17 @@ approved). Wake only on notices or Daniel.
 - WI/history.md: Earlier, Older, Register state (grep only).
 
 ## Next, in order (newest first)
+- a53e885b4 PUSHED (steps 147-152; SCOPED PASS). w2: 153 (hdm/ifmn take
+  dmx alone; dmx_in_dmd), 154 (rtfp_hold: slot rows hold when the flag is
+  alone, WA's D-holds condition). Rulings: WA 217 re:WI-91 granted floors
+  srt/ssf+dv 35/40, sfc_dv 22/26, sag+sag_v_dv 7/2, eqb_dv 0/1, NGD-7 copy
+  ok; NGD-1: every path within 1.0 of worst to <=24.3 under -r before the
+  move. IN 111: no third synth setting. TI-914 (TI 901): TI builds cr_src
+  THR_OUT; WI sets THR_OUT 1 on u_dm/fl/fm/pm/rm/sy at the move. DA (WA 218,
+  re:WI-90 (c)): block 2% disregards module waivers; report RAU's block
+  figure once the steps land (fails: block waiver; passes: module waivers
+  permanent). NOW: margin cuts (ngdkeep 154), then WI-92 to WA, waivers,
+  ngd.json, THR_OUT, move, gate-push, block figure.
 - 76ca96c5b PUSHED (steps 143-146; SCOPED PASS). w2 then: 147 (dv copies
   reset with their row: one gate; waiver (1) unneeded), 148-152 (slot rows'
   enable = rtfp_q, one flop loaded with hfr_q, from cfpx's slots, a kill sets
