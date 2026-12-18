@@ -6,7 +6,7 @@ session_01QPk2jxMKvAaEL9GZtTCYRW, in the roster. Branch
 name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
-- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 135) and
+- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 136) and
   the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 70) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D12 then D11 then D10, win over older text in their tabs.** Pinned copies:
@@ -39,7 +39,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 574, OA 712, TI 898, IS 240, CP 187, WA 212, SA 8, FA 111, FI 41, EI 51, OI 613, IN 74. Others as
+AR 574, OA 712, TI 898, IS 240, CP 187, WA 212, SA 8, FA 112, FI 41, EI 51, OI 613, IN 74. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -224,6 +224,14 @@ source a1c70b703 (merged 83e12b252).
    D13 (12). FI-19 closed by FI (rev 41, 004828371). TI-911: FA-32
    landed at 98b99aee3 (e413951dd, f1e5f95e2); closed (FA rev 111).
    FA-35 (1)-(3) gating on TI's ti-bal; then FI drives warp_id as lead.
+   FET F16 (rev 136, FA-36, FA rev 112): FET's RTL partition. fet_slot
+   x4 (one unit), fet_ic, fet_ctl. F2 broke MACRO-1 (2-cycle SRAM read,
+   every other cycle): I-cache 32 KiB / 8 banks / 64 sets (TI: SETS 64 +
+   require), LB-miss I$ hit +4 not +2 (redirect/launch t+8, restore t+9),
+   fill D at t+1. FI: model first (F16 (9) step 1), then S1 and 74
+   kernels; past 0.2% S1 -> Daniel with prefetch / 2nd LB priced. Shared
+   rate-1 channels: each module flops valid, routes on D side. Slot sends
+   a request lead (D side of its request flop) so fet_ic's re is own-flop.
 1. FA-24 (TI): landed in 849abef67 (TI-876, on ccr-183cc441-doowtf,
    34/34); FI and EI merge it. ti-fa24 (ce9338167: FET/DEC model hooks,
    wrong-path F15 (17)/(18) and D12 (18), serial 4 bits, operand_ranges,

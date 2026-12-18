@@ -17,8 +17,11 @@ done as the model's author would do it (FET F14). **F15 (the answers to FI's
 rows) wins over F14, and F14 over older text in the tab; where this file
 predates F15, F15 wins** (the wrong path, F15 (13)-(18); the issue gate's
 cover rule, F15 (14)). Everything still open is listed in section 6 with the default
-the model takes until it closes. The RTL partition (the module table and
-port budgets) is FA's next phase; until it lands, FI builds the model only.
+the model takes until it closes. The RTL partition is FET F16 (FA, rev
+136; FA-36): fet_slot x 4, fet_ic and fet_ctl. It wins over F2, F10 and F11,
+and over the I-cache latencies in F1 and F12 to F14: under MACRO-1 the
+I-cache is 32 KiB in 8 banks, and a line-buffer miss that hits costs 4
+cycles, not 2. FI's first step is the model's new timeline (F16 (9)).
 
 Paths under sim/fet/, rtl/fet/ and test/fet/ are written plain, not as code,
 until they exist.
