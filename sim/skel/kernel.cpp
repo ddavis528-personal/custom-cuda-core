@@ -990,15 +990,20 @@ private:
         // CCV_DCU_CE_SECOND_UE=1 (MI-219): the re-read finds a double-bit
         // error instead, two stored bits of the line's first word under the
         // check bits as written, so MIU's second answer takes the UE path
-        // (ue_on_ce_second). A coverage knob, not a control: the run must
-        // stay clean, the UE handled as any.
+        // (ue_on_ce_second); DCU then answers as after any UE answer (MA
+        // rev 447 (a)), the line refetched clean a lookup later, the id's
+        // one answer. A coverage knob, not a control: the run must stay
+        // clean, the UE handled as any.
         Bits again = r;
         if (ce_second_ue_) {
           Line u = l;
           u[0] ^= 3u;
           putLine(again, lsb, u);
+          ce_again_.push_back({now_ + ccv::prov::kLatL1Hit, {q.slot, again, q.tid}});
+          ce_again_.push_back({now_ + 2 * ccv::prov::kLatL1Hit, {q.slot, r, q.tid}});
+        } else {
+          ce_again_.push_back({now_ + ccv::prov::kLatL1Hit, {q.slot, again, q.tid}});
         }
-        ce_again_.push_back({now_ + ccv::prov::kLatL1Hit, {q.slot, again, q.tid}});
       }
       l[0] ^= 1u;
       putLine(r, lsb, l);

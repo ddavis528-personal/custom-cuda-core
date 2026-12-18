@@ -371,7 +371,7 @@ def encodings(rows, db):
                 if x.get("chw") == 2:
                     pop = sum(m for v, m in e["fields"] if v == "regmask")
                 else:
-                    pf = [o["field"] for o in e["opnds"] if o["kind"] == "kOpndPmask4"]
+                    pf = [o["field"] for o in e["opnds"] if o["kind"] == "Pmask4"]
                     pop = sum(m for v, m in e["fields"] if v in pf)
                 if not pop:
                     raise Refused("%s: a kSlotsMaskPop row's record %s has no mask field to "
@@ -967,6 +967,19 @@ def selftest(d):
     def rng_srd(m):
         row(m, "SRD")["operand_ranges"]["sel"]["allocated"] = [[1, 7]]
 
+    # The predecode opcode (EI-16; FET F15 (24), DEC D12 (21)): the SRD rows
+    # share their fixed bits within [10:0] and differ in sel above them, so
+    # one with another slot rule or fet_kind makes FET's count depend on
+    # bits its predecode does not read.
+    def srd_rows(m):
+        return [r for r in m["ops"] if r["name"] == "SRD"]
+
+    def pre_slots(m):
+        srd_rows(m)[-1]["slots"] = "kSlotsTwo"
+
+    def pre_fet(m):
+        srd_rows(m)[-1]["fet_kind"] = "kFetExit"
+
     db = isa_db()
     PSEUDO = next(k for k, v in sorted(db.items()) if isinstance(v, dict) and
                   "CCVInst" in v.get("!superclasses", []) and v.get("isPseudo"))
@@ -978,7 +991,9 @@ def selftest(d):
               ("an operand range on no field", rng_field, "names no field"),
               ("an operand range's slice past its field", rng_slice, "outside payload's"),
               ("an allocated interval past its slice", rng_wide, "inside 3 bits"),
-              ("an srd row's selector outside its range", rng_srd, "outside its own")]
+              ("an srd row's selector outside its range", rng_srd, "outside its own"),
+              ("a shared predecode opcode, another slot rule", pre_slots, "share a predecode opcode"),
+              ("a shared predecode opcode, another fet_kind", pre_fet, "share a predecode opcode")]
     missed = []
     for what, mut, want in cases:
         m = copy.deepcopy(d)
