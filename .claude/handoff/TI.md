@@ -18,15 +18,17 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   SWEEP-n source before pushing.
 
 ## Runs in flight
-- ti-fa24 (/home/user/ti-fa24) gate-push on e4bc94cc9+: ti-fa24 + SWEEP-12
-  + ti-sw4 (CRU twake, FAIR_N doc) + TI-wait: timed-wait park (FI-16,
-  TI-883), parked idle mark (FA-30, TI-884), F7 fields (FA-31, TI-887:
-  code_bounds VPNs, restore asid/bounds, itlb execute [32]) with MI's
-  (MI-215) and WI's (WI-87) model edits. Two earlier runs failed only on
-  OOM (ngd miu_rec_80 pre-split; then cg, TI's own scratch builds beside
-  the gate): run NOTHING heavy while a gate runs. On PASS: ring FI, EI, SI,
-  RI, OI, MI, WI, FA; then ti-ops (SFU batch; OI-431), ti-rs (PI-32), pin
-  7596190+ (SA, CP-115). Remove the wt-wait scratch worktree.
+- LANDED 430a88182 (TI-891; rung FI EI SI OI MI WI FA RI): timed-wait park,
+  idle mark, F7 fields, mig-bad-bounds control under CCV_RAU_DEMOTE=mlc.
+- ti-fa24 now 52ef82e0d (also gate-scratch/TI-twake): TI-888 RAU-stub wake
+  restore (inert under the stubs; SI tests with its model, TI-892) and PI-34
+  (1) kill mask/epoch hold (TI-889; PI's ten kernels clean). check-kernel
+  running; then gate-push it. Then PI-34 (2): gen-top pca_dpi.sv + a
+  CCV_PCA_RTL section in check-sv-hosted after test/pca/run-svh.sh.
+- MI-216 (TI-890): MI drops the two AR 436 model SKIPs in check-kernel on its
+  own branch (TI's consent); else TI does it after the SWEEP carrying 79394e96a.
+- Next pushes: ti-ops (SFU batch; OI-431), ti-rs (PI-32), pin 7596190+ (SA,
+  CP-115). Run NOTHING heavy while a gate runs (two OOM kills).
 - Queued: TI-885 DEC stub fetch_fault crack + CRU/FET invalidate handle;
   TI-884 controls once OI reads final_exit on waits.
 - FET merges (TI-881, FA F15 (19)/(20)): per-lane record cursor, uop tid
