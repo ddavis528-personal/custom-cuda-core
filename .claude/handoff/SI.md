@@ -36,19 +36,23 @@ the live doc wins). Started by Daniel 2026-12-17. Session home installed and
   line; test/syu/ paths later, in an SI row with IN in Needs.
 
 ## Open work, most urgent first
--1. SA's Phase 2 (SYU tab rev 107; node 1f8b4472-68c1): P1-P3 in the model
-   (707c4e943, d67e01029; merged 6d9482cfa; gate-push after it). Owed to
-   SA, one SI row: M0 rerun (S1 +0.019% wait out, unchanged; full +0.675%;
-   Phase 1a 74/74, 164,122 -> 165,166), cm32/cm128 (scratchpad/p2b,
-   cm-status), drain peaks over S1 0/0 (d_hold_check_peak 1), op-first D
-   take ends the take, the kill timing (model acts the cycle the mask is on
-   the port; a flopped mask in front makes the slice a cycle late: SA to
-   rule), the queued-0 pop no longer clears timer-live. Tell IN: 42 tests,
-   30 controls, 54 bins, 21 checks.
-   syu_ctx RTL: WIP in scratchpad worktree p2 (branch si-p2):
-   sim/syu/rtl-wip/syu_ctx.sv, test/syu/{syu_ctx_tb.sv,ctx_tb.cpp}; the
-   bench replays `syu-test --trace` traces into 32 slices. Then the four
-   mutants, check-cg/check-ngd, an IN row (test/syu scope, bench job).
+-1. SA's Phase 2 (SYU tab rev 107; node 1f8b4472-68c1). P1-P3 in the model
+   (pushed 74d39ed44). syu_ctx (S15) drafted, merged 8f94dde8c:
+   sim/syu/rtl-wip/syu_ctx.sv (+ .feedback.json, unsigned: cl/ol/kl read
+   valid/slot/bpl), test/syu/{syu_ctx_tb.sv, ctx_tb.cpp, cg-build.sh,
+   run-rtl.sh, cg-units.wip.json}. Local runs: copy cg-units.wip.json to
+   cg-units.json (untracked; never push it until SA rules NGD: the gate's
+   check-cg/check-ngd measure every test/**/cg-units.json). Work tree
+   scratchpad/p2 (si-p2). Bench: 52 traces (43 unit + 9 S1 kernel traces in
+   p2's build/syu/s1trace, made with build/skel-tr), 0 mismatches, 16
+   coverage points; 4 mutants caught. check-cg C=0/C=31: 317 of 324 flops in
+   one gate, enable 2.8 NGD, DCGE 99%/100%; 7 single ungated (allowance).
+   check-ngd: flop-flop 38.0 (C=0) / 40.6 (C=31), 32.1 without fanout; M
+   payload worst (mkind 38.9/40.9, mctx, kmask, mv), C2 ~28, cands ~15.
+   Over 25 inside S15's one-cycle structure: SA's ruling or budgets (SI-9).
+   M0 after P1-P3: S1 +0.675% (wait out +0.019%), Phase 1a 74/74, cm32
+   1,858,364 both, cm128 2,338,472 both. Then: answer SA's rulings on
+   SI-9, restructure as ruled, move to rtl/syu/ with IN's unit.
 0. SI-8 (rev 15; TI, OI, OA, SA, WI FYI; all rung 2026-12-18 on Daniel's
    ask to make dependencies prioritise): (1) TI/OI mutual wait on sched_attr
    bit 21 (TI-862 (9) waits on OI's decode; OI-424/425 wait on TI's batch):
