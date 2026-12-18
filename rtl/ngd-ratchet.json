@@ -80,9 +80,6 @@
     "miu_pair": {
       "NGD-3 mqa_cm02h": 25.75
     },
-    "ooe_freelist": {
-      "NGD-3 free_sec_cq01h": 25.85
-    },
     "ooe_go": {
       "NGD-2 take_cq02h": 21.3,
       "NGD-2 wb_cq02h": 25.65,

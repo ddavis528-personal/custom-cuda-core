@@ -856,17 +856,29 @@ module ooe_rename #(
       if (cwt_en_cq01h) cwt_cq02h[s * 32 +: 32] <= rst_r01h ? '0 : cwd_cq01h[s * 32 +: 32];
   end
   logic [NC*10-1:0] c_w_cq02h;   // src0..2, the destination (as it is set), the old destination
+  // Candidate c's destination width, cwt_cq02h[s * 32 + 2 * dst +: 2]: the
+  // same indexed read, written as an AND-OR over the destination's decode
+  // (the decode ooe_ren1's writer map shares), not a mux on its bits, so
+  // they drive one decode (NGD-3, c_dst_cq01h's fanout term).
+  function automatic logic [1:0] cwdst(input int s, input int c);
+    logic [1:0] v;
+    v = '0;
+    for (int e = 0; e < 16; e++)
+      v = v | (cwt_cq02h[s * 32 + 2 * e +: 2] & {2{c_dst_cq01h[c * 4 +: 4] == 4'(e)}});
+    cwdst = v;
+  endfunction
   for (genvar s = 0; s < S; s++) begin : g_cwr
     for (genvar h = 0; h < R; h++) begin : g_h
       for (genvar i = 0; i < 3; i++) begin : g_i
         assign c_w_cq02h[(h * S + s) * 10 + i * 2 +: 2] =
           cwt_cq02h[s * 32 + 2 * c_src_cq01h[((h * S + s) * 3 + i) * 4 +: 4] +: 2];
       end
+      logic [1:0] cwo_cq02h;   // the old destination's own width (cwt_cq02h's)
+      assign cwo_cq02h = cwdst(s, h * S + s);
       assign c_w_cq02h[(h * S + s) * 10 + 6 +: 2] =
-        c_wset_cq01h[h * S + s] ? c_wnew_cq01h[(h * S + s) * 2 +: 2]
-                                : cwt_cq02h[s * 32 + 2 * c_dst_cq01h[(h * S + s) * 4 +: 4] +: 2];
+        c_wset_cq01h[h * S + s] ? c_wnew_cq01h[(h * S + s) * 2 +: 2] : cwo_cq02h;
       // The old destination's own width, for a merge's placement (slice 6).
-      assign c_w_cq02h[(h * S + s) * 10 + 8 +: 2] = cwt_cq02h[s * 32 + 2 * c_dst_cq01h[(h * S + s) * 4 +: 4] +: 2];
+      assign c_w_cq02h[(h * S + s) * 10 + 8 +: 2] = cwo_cq02h;
     end
   end
   logic [NC*XF-1:0] c_xw_cq02h;
