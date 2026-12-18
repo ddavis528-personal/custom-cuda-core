@@ -39,7 +39,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 574, OA 712, TI 898, IS 240, CP 187, WA 212, SA 8, FA 119, FI 45, EI 51, OI 613, IN 74. Others as
+AR 574, OA 712, TI 900, IS 240, CP 187, WA 212, SA 8, FA 120, FI 51, EI 51, OI 613, IN 74. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -256,6 +256,11 @@ source a1c70b703 (merged 83e12b252).
    derived LINE_ACCESSES + min/max + no-alias requires. F16 (11)'s size
    and its port_wait bar withdrawn; stale_gen retry confirmed (FI rev 45).
    General rule: sizes are set for general-purpose code, not the kernels.
+   FI rev 51: F16 (13) built (c5e43b2cd), default 128 sets, knob 32-256;
+   kernels equal at 64/128/256 KiB-equivalents (S1 16074); FI-20/21
+   closed (d78acd4d3). TI-913 (TI rev 900): FA-35 (1)-(3) landed
+   63c12cc39 (warp_id lead, instr zero past length, balanced op trees;
+   EI-22 closed); FA-35 now FI (4) only. FA-36 (rev 118) gating at TI.
 1. FA-24 (TI): landed in 849abef67 (TI-876, on ccr-183cc441-doowtf,
    34/34); FI and EI merge it. ti-fa24 (ce9338167: FET/DEC model hooks,
    wrong-path F15 (17)/(18) and D12 (18), serial 4 bits, operand_ranges,
