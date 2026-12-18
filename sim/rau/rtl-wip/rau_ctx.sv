@@ -1076,8 +1076,26 @@ module rau_ctx #(
   logic [NW-1:0] dvr_en_ca02h;   // a row's copies: with the row, and through reset
   assign dvr_en_ca02h = {NW{rst_r02h}} | row_en_ca02h;
   for (genvar c = 0; c < NW; c++) begin : g_dvr
+    `CCV_ASSERT(dvr_rst, !rst_r02h || (ct1_v_ca02h[c] == '0 && cpl_v_ca02h[c] == '0 && crst_v_ca02h[c] == '0 && cprv_v_ca02h[c] == '0 && cfp_v_ca02h[c] == '0 && cap_v_ca02h[c] == '0 && cbp_v_ca02h[c] == '0 && cd0_v_ca02h[c] == '0 && rdy_v_ca02h[c] == '0 && isf_ca02h[c] == 1'b1 && isq_ca02h[c] == '0 && isa_ca02h[c] == '0 && live_ca02h[c] == '0 && epb_ca02h[c] == '0 && eob_ca02h[c] == '0))
     always_ff @(posedge rau_core_clk) begin
-      if (dvr_en_ca02h[c]) begin
+      if (rst_r02h) begin   // step 147: V's reset values
+        ct1_v_dv_ca02h[c] <= '0;
+        cpl_v_dv_ca02h[c] <= '0;
+        crst_v_dv_ca02h[c] <= '0;
+        cprv_v_dv_ca02h[c] <= '0;
+        cfp_v_dv_ca02h[c] <= '0;
+        cap_v_dv_ca02h[c] <= '0;
+        cbp_v_dv_ca02h[c] <= '0;
+        cd0_v_dv_ca02h[c] <= '0;
+        rdy_v_dv_ca02h[c] <= '0;
+        isf_dv_ca02h[c] <= 1'b1;
+        isq_dv_ca02h[c] <= '0;
+        isa_dv_ca02h[c] <= '0;
+        live_dv_ca02h[c] <= '0;
+        clive_q_ca02h[c] <= '0;
+        epb_dv_ca02h[c] <= '0;
+        eob_dv_ca02h[c] <= '0;
+      end else if (row_en_ca02h[c]) begin
         ct1_v_dv_ca02h[c] <= ct1_v_ca02h[c];
         cpl_v_dv_ca02h[c] <= cpl_v_ca02h[c];
         crst_v_dv_ca02h[c] <= crst_v_ca02h[c];

@@ -508,6 +508,28 @@ rp("  assign esys_q_ca02h = ",
    "    end\n"
    "  end\n"
    "  assign esys_q_ca02h = ")
+# step 147 (CG-3, WA re:WI-90: the dv rows first): a row's decision-view
+# copies loaded under rst | row_en[c], so check-cg read them as their own
+# 13-flop gate per row (46-75%), apart from the row's (reset, then
+# row_en[c]). They now reset like the row, to the values V holds in reset
+# (0, isf all ones; dvr_rst asserts it), and load on row_en[c]: one gate
+# with the row, and copies equal to a row register merge with it.
+import re as _re
+_b = s.index("  for (genvar c = 0; c < NW; c++) begin : g_dvr\n")
+_e = s.index("      end\n    end\n  end\n", _b)
+_blk = s[_b:_e]
+_ld = _re.findall(r"^\s+(\w+)\[c\] <= (\w+)\[c\];$", _blk, _re.M)
+assert len(_ld) >= 14, _ld
+_rst = "".join("        %s[c] <= %s;\n" % (d, "1'b1" if d == "isf_dv_ca02h" else "'0") for d, v in _ld)
+_chk = " && ".join("%s[c] == %s" % (v, "1'b1" if d == "isf_dv_ca02h" else "'0") for d, v in _ld if not d.startswith("clive"))
+_blk2 = _blk.replace("      if (dvr_en_ca02h[c]) begin\n",
+                     "      if (rst_r02h) begin   // step 147: V's reset values\n" + _rst +
+                     "      end else if (row_en_ca02h[c]) begin\n")
+assert _blk2 != _blk
+s = s[:_b] + _blk2 + s[_e:]
+rp("  for (genvar c = 0; c < NW; c++) begin : g_dvr\n",
+   "  for (genvar c = 0; c < NW; c++) begin : g_dvr\n"
+   "    `CCV_ASSERT(dvr_rst, !rst_r02h || (" + _chk + "))\n")
 open(p, "w").write(s)
 PY
 rm -rf "$t"
