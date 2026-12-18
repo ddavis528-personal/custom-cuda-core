@@ -555,6 +555,35 @@ rp("  assign slr_en_ca02h = eafr_ca02h | ekev_q_ca02h |\n",
    "  assign slr_en_ca02h = rtfa_ca02h | ekev_q_ca02h |\n")
 rp("  assign sa_en_ca02h = (|sgn_ca02h) | eafr_ca02h | ekev_q_ca02h;\n",
    "  assign sa_en_ca02h = (|sgn_ca02h) | rtfa_ca02h | ekev_q_ca02h;\n")
+# step 149 (CG-2, WA re:WI-90 (13)(16)(17), the flopped flag): rtfc from
+# flops is 13.3 NGD (a probe's synthesis), over CG-2's 8. hfr_q loads fr1,
+# so the retire is known a cycle early: the slot of fr1 holds no other
+# context that stays live (not freeing, killed or fr1 at this edge; a
+# context leaves live only by hfrf or hke). rtfp_q, loaded with hfr_q
+# under hfr_en, is then a superset of rtf a cycle on, and the slot rows'
+# enable is that one flop.
+rp("  logic          rtfa_ca02h;\n",
+   "  logic          rtfa_ca02h;\n"
+   "  logic [NS-1:0] rfs_ca02h, roth_ca02h;   // step 149: fr1's slot, a member staying live\n"
+   "  logic          rtfp_v_ca02h, rtfp_q_ca02h;\n")
+rp("  assign rtfa_ca02h = |rtfc_ca02h;\n",
+   "  always_comb\n"
+   "    for (int s = 0; s < NS; s++) begin\n"
+   "      rfs_ca02h[s]  = |(memq_ca02h[s] & fr1_ca02h);\n"
+   "      roth_ca02h[s] = |(memq_ca02h[s] & liveq_ca02h & ~hfrf_ca02h & ~hke_ca02h & ~fr1_ca02h);\n"
+   "    end\n"
+   "  assign rtfp_v_ca02h = |(rfs_ca02h & ~roth_ca02h);\n"
+   "  always_ff @(posedge rau_core_clk) begin\n"
+   "    if (hfr_en_ca02h) rtfp_q_ca02h <= rtfp_v_ca02h;\n"
+   "  end\n"
+   "`ifdef CCV_MUT_RTFP_LATE   // control: the flag a cycle late fires rtfp_cover\n"
+   "  logic rtfp_l_ca02h;\n"
+   "  always_ff @(posedge rau_core_clk) rtfp_l_ca02h <= rtfp_q_ca02h;\n"
+   "  assign rtfa_ca02h = rtfp_l_ca02h;\n"
+   "`else\n"
+   "  assign rtfa_ca02h = rtfp_q_ca02h;\n"
+   "`endif\n"
+   "  `CCV_ASSERT(rtfp_cover, rst_r02h || !(|rtf_ca02h) || rtfa_ca02h)\n")
 open(p, "w").write(s)
 PY
 rm -rf "$t"

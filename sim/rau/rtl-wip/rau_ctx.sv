@@ -829,6 +829,8 @@ module rau_ctx #(
   logic [NS-1:0] hd0s_ca02h, hd1s_ca02h, hd2s_ca02h, rtf_ca02h, rtk_ca02h;
   logic [NS-1:0] rtfc_ca02h;   // step 148: rtf's superset, from flops
   logic          rtfa_ca02h;
+  logic [NS-1:0] rfs_ca02h, roth_ca02h;   // step 149: fr1's slot, a member staying live
+  logic          rtfp_v_ca02h, rtfp_q_ca02h;
   logic [NS-1:0] srt_v_ca02h, ssf_v_ca02h, scp_v_ca02h, scs_v_ca02h;
   logic [1:0]    sag_v_ca02h [NS];
   logic  [NW-1:0] liveq_ca02h;
@@ -859,7 +861,23 @@ module rau_ctx #(
     end
   end
 
-  assign rtfa_ca02h = |rtfc_ca02h;
+  always_comb
+    for (int s = 0; s < NS; s++) begin
+      rfs_ca02h[s]  = |(memq_ca02h[s] & fr1_ca02h);
+      roth_ca02h[s] = |(memq_ca02h[s] & liveq_ca02h & ~hfrf_ca02h & ~hke_ca02h & ~fr1_ca02h);
+    end
+  assign rtfp_v_ca02h = |(rfs_ca02h & ~roth_ca02h);
+  always_ff @(posedge rau_core_clk) begin
+    if (hfr_en_ca02h) rtfp_q_ca02h <= rtfp_v_ca02h;
+  end
+`ifdef CCV_MUT_RTFP_LATE   // control: the flag a cycle late fires rtfp_cover
+  logic rtfp_l_ca02h;
+  always_ff @(posedge rau_core_clk) rtfp_l_ca02h <= rtfp_q_ca02h;
+  assign rtfa_ca02h = rtfp_l_ca02h;
+`else
+  assign rtfa_ca02h = rtfp_q_ca02h;
+`endif
+  `CCV_ASSERT(rtfp_cover, rst_r02h || !(|rtf_ca02h) || rtfa_ca02h)
   `CCV_ASSERT(rtfc_cover, rst_r02h || (rtf_ca02h & ~rtfc_ca02h) == '0)
   // ---- places and counts
   logic [NW-1:0] kpl_ca02h;  // a place back
