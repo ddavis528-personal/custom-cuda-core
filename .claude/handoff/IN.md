@@ -279,7 +279,8 @@ state and TI's handover list: search it, don't read it whole).
    EI's runner landed (69d426608). dec_unit back on in-handoff (5e57d9732,
    12b11ab5f); on EI's 69d426608 it PASSES 14/14, and floor 15 on either
    count fails. GATING a8820bcfd (full: verify.sh, gate-scope changed):
-   job ...20261218-000547-769. On pass: short row Re EI-14 pushed (no ring;
+   job ...20261218-000547-769, killed by a restart; RESUMED as
+   ...20261218-011740-438. On pass: short row Re EI-14 pushed (no ring;
    EI closes EI-14 on it). in-handoff-dec is now spent: delete it.
 -0.1 FI-14 (IN-96, rev 82; no ring): fet_unit c5b36c988 (check-fet-unit.sh,
    N = T + C >= 29, verify.sh job, gate-scope sim/fet/). FI-13 closed by FI.
