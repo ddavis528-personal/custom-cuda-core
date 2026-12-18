@@ -164,12 +164,18 @@ History and older register notes: .claude/handoff/EI/history.md.
   09daa433b merges TI's 98b99aee3 (carries e413951dd, f1e5f95e2; NOT
   5988fbd1f, 5c11792be, 83d0afaf4). check-kernel.sh conflict: took the
   sweep's AR 436 block (no MIU-model skip; MI's model has a1_entry_held),
-  dropping TI's stub pin there. Tell TI if it bites.
+  dropping TI's stub pin there. FIRST TRY WAS WRONG: `git checkout --ours`
+  took the SWEEP's whole file and lost TI's other hunks (impl_pins default
+  model, stub pins for refill-no-exec and miu-keep-credit): 11 kernel checks
+  red on 159c9887d. Redone three-way (git merge-file) in 45084cc27, SCOPED
+  PASS 39/39, pushed. RULE: resolve a conflicted file hunk by hunk, never
+  --ours/--theirs on a file the other side also changed outside the conflict.
 - ei-dec-rtl NOT merged: dec_rtl scope brings cg/ngd on dec_slot, and
   without the lead (5988fbd1f) check-ngd fails (land_rel/land_hold, NGD-5,
   NGD-3). Land ei-dec-rtl-lead (has ei-dec-rtl) when TI's FA-35 push
   ("gating now") carries 5988fbd1f; then close EI-19, EI-20 with it.
-- Bookmarks: EI 52 (EI-17 closed), TI 898.
+- Bookmarks: EI 53 (EI-17, EI-19, EI-20 closed; re:TI-911 row, notice sent), TI 898.
+- ei-dec-rtl-lead merged up to 45084cc27 in /home/user/ei-rtl.
 
 ## DEC RTL (D13, DEC rev 62)
 - EI-18 closed by D13; EI rev 36 answered (step 1 started). FA-32 (TI: ccv_op_dec,
