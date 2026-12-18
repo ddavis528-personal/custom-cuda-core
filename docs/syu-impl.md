@@ -6,7 +6,7 @@ row of 2026-12-17). This file is SI's first read and its standing reference
 for who owns what. It points at the spec rather than restating it. Where the
 two disagree, the spec wins: raise the disagreement as a row.
 
-**Status.** The SYU tab of the per-block specs is at model depth, rev 103,
+**Status.** The SYU tab of the per-block specs is at model depth, rev 107,
 pinned as [`design-snapshots/syu-spec.md`](design-snapshots/syu-spec.md).
 It folds:
 
@@ -212,7 +212,7 @@ become SVA once the RTL exists.
 | 1, the model (M0) | sim/syu/ at SYU's ports, cycle-accurate to S1, S2's state as named flops and arrays | S13's five conditions: (1) every kernel and control passes on both hosts, every S12 bin is reached and every S12 control fails; (2) every never-happens check and unit test passes, each with an injecting control that fails; (3) S1, cm32 and cm128 cycles reported against the stub under Daniel's 0.2% bar (a delta over it goes to AR with a PF row); (4) area in one unit; (5) Phase 1a. Reported too: report-to-answer latency, the release tail, `syu_d_hold` by cause and pending peaks. TI flips `makeSyu`'s default. **SA reads it** |
 | 1a, with WI's model | both models in place | every kernel and control passes with both |
 | M0 addendum | kinds 6 (arm) and 7 (init) | their kernels (`syu_initover` among them), bins and controls, once TI-802 part B lands |
-| 2 onward, the RTL | each module SA's Phase 2 lands | per module, a bench against the model, then check-cg and check-ngd at SA's budgets; then the block, lock-stepped in the SV top. **SA reads it** |
+| 2 onward, the RTL | each module SA's Phase 2 lands (S14: the partition and timing; S15: `syu_ctx`, the first module; re:SI-8). First the model changes P1 to P3, with M0 rerun and the deltas reported | per module, a bench against the model, then check-cg and check-ngd at SA's budgets; then the block, lock-stepped in the SV top. **SA reads it** |
 
 ## 7. What SI waits on
 

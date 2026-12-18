@@ -99,6 +99,13 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   CONFIRMED (2026-12-18, in SA's session): timed wait is an exception to the performance rules
   (SYU tab rev 103; SA tab rev 44, row re:SI-7, DA). SI agreed (wait +1,058 = 1,001 sleep + 78
   wake + 6 SYU-to-CRU - 27 stub).
+  SI-8 (3) ANSWERED: SYU Phase 2 written (SYU tab rev 107: S14 partition + event timing under
+  CG-5, model changes P1 ops at M via front O1/O2, P2 completions at C2 + barrier parity match
+  (exclusion dropped), P3 drain yields C1 to M; wake masks into the slices; S15 syu_ctx first:
+  ports, next-state in model order, one CG group + 5 ungated leads, deferred A clear, NGD ~18,
+  assertions, lock-step bench). S2 context 44 bits (killed), live in syu_bar. SA tab rev 45
+  (re:SI-8), SI notified. Next from SA: S16+ for syu_bar, syu_front, syu_ans as SI reaches them;
+  watch SI's P1-P3 cycle report (S1 without timed waits must stay within 0.2%).
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
   Q1 flops, Q3 ungated twake/mwake masks, Q4 SYU sends 0 per killed ctx),
@@ -109,7 +116,7 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
 - Bookmarks: AR 582, OA 705, IS 250, TI 861, OI 611, CP 191, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 40,
-  FA 51, SA 44, SI 13, DA 155, WA 209. 
+  FA 51, SA 45, SI 15, DA 155, WA 209. 
 - Newest SWEEP source merged: 7821568 (2026-12-18).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
