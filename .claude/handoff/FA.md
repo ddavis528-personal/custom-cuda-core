@@ -7,7 +7,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
 - FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 134) and
-  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 62) of
+  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 63) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D12 then D11 then D10, win over older text in their tabs.** Pinned copies:
   `docs/design-snapshots/fet-spec.md`, `dec-spec.md`; refresh both together
@@ -39,7 +39,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 574, OA 712, TI 889, IS 240, CP 187, WA 212, SA 8, FA 98, FI 37, EI 36, OI 613, IN 74. Others as
+AR 574, OA 712, TI 891, IS 240, CP 187, WA 212, SA 8, FA 101, FI 37, EI 37, OI 613, IN 74. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -185,6 +185,14 @@ source a1c70b703 (merged 83e12b252).
    ccv_ops_pkg); FA-33 to IN (rtl/dec in the gate). Daniel's ask came
    only via EI (not in the DA tab). TI-901 landed FI-18 (a)/(24) in
    3f25615fe. FET's RTL partition is FA's next once FI's model settles.
+   TI-903 (FA-32 (1)(2), gate-scratch/TI-dec 5b5482270) accepted (FA
+   rev 100). EI-19 crossed it; DEC D13 (3) rev 63 rules: TI-903's type
+   plus info (OpInfo fields attr lacks) and role-ordered operands, both
+   generated; no length input (dec_slot compares bytes); hit_multi an
+   assertion. FA-32 left for TI: (a) that, (b) unclaimed records in the
+   crosscheck, (c) --complete default (not in gen-ops yet). X depth:
+   ccv_op_dec is 16 two-input levels, tighter than D13's 18 NGD; EI
+   measures, D9's fallback if over 25.
 1. FA-24 (TI): landed in 849abef67 (TI-876, on ccr-183cc441-doowtf,
    34/34); FI and EI merge it. ti-fa24 (ce9338167: FET/DEC model hooks,
    wrong-path F15 (17)/(18) and D12 (18), serial 4 bits, operand_ranges,
