@@ -633,7 +633,7 @@ impl_pins() {   # kernel key, its expectations: those under this run's models
     for i in ${impl//,/ }; do
       case "$i" in
         dcu=*) [ "${CCV_DCU_IMPL:-stub}" = "${i#dcu=}" ] || ok=0 ;;
-        miu=*) [ "${CCV_MIU_IMPL:-stub}" = "${i#miu=}" ] || ok=0 ;;
+        miu=*) [ "${CCV_MIU_IMPL:-model}" = "${i#miu=}" ] || ok=0 ;;
         *) ok=0 ;;
       esac
     done
@@ -1470,14 +1470,17 @@ fi
 # The checker's own (credit-free at DEPTH legal only if exempt, a credit for
 # an exempt message a phantom) are tools/check-if.sh's exempt_* cases. MI's
 # MIU model does not keep A1's entry yet: skipped under it.
-if [ "${CCV_MIU_IMPL:-stub}" = model ]; then
+# MIU's model is the default (DA via MA-75); these runs keep the stub
+# unless CCV_MIU_IMPL names one, until MI's model takes the exemption.
+M436=${CCV_MIU_IMPL:-stub}
+if [ "$M436" = model ]; then
   say "AR 436: A3 credit-free into A1's kept entry" "SKIP -- MIU's model does not take the exemption yet"
 else
   why=""; got=""
   for k in atom atomf cas; do
     for x in 0 1; do
       l="$B/kernel_a3free_${k}_$x.log"
-      CCV_CREDIT_EXEMPT=$x "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" >"$l" 2>&1
+      CCV_CREDIT_EXEMPT=$x CCV_MIU_IMPL=$M436 "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" >"$l" 2>&1
       aw=$(cover "$l" atomic_write)
       want=$([ "$x" = 1 ] && echo "$aw" || echo 0)
       if [ "$(field "$l" finished)" != 1 ] || [ "$(field "$l" check_failures)" != 0 ] ||
@@ -1495,7 +1498,7 @@ else
            "a3-credit-return:CCV no_phantom_credit failed" \
            "a1-credit-at-cmpl:^CHECK ccv_ooe_miu_memop: slot [0-9]*: [0-9]* release(s) past the messages taken"; do
     nm=${c%%:*}; pat=${c#*:}
-    CCV_CREDIT_EXEMPT=1 "$SKEL" --kernel build/oracle/atom/oracle.jsonl --break "$nm" >"$B/kernel_$nm.log" 2>&1
+    CCV_CREDIT_EXEMPT=1 CCV_MIU_IMPL=$M436 "$SKEL" --kernel build/oracle/atom/oracle.jsonl --break "$nm" >"$B/kernel_$nm.log" 2>&1
     grep -q "$pat" "$B/kernel_$nm.log" || why="$why $nm"
   done
   [ -z "$why" ] && say "--break exempt-any, a3-credit-return, a1-credit-at-cmpl" "PASS (3 controls caught)" ||
@@ -1506,10 +1509,10 @@ fi
 # Skipped while this tree's OOE model has no such knob; OI flips it.
 l="$B/kernel_a3free_knob.log"
 # (A subshell, quiet: an OOE without the knob aborts on it.)
-( CCV_OOE_CONFIG=a3_credit_free=1 "$SKEL" --kernel build/oracle/atom/oracle.jsonl >"$l" 2>&1 ) 2>/dev/null
+( CCV_OOE_CONFIG=a3_credit_free=1 CCV_MIU_IMPL=$M436 "$SKEL" --kernel build/oracle/atom/oracle.jsonl >"$l" 2>&1 ) 2>/dev/null
 if grep -q "^ooe config: no knob 'a3_credit_free'" "$l"; then
   say "OOE's a3_credit_free: A3 credit-free" "SKIP -- this OOE model has no a3_credit_free knob yet (OI)"
-elif [ "${CCV_MIU_IMPL:-stub}" = model ]; then
+elif [ "$M436" = model ]; then
   say "OOE's a3_credit_free: A3 credit-free" "SKIP -- MIU's model does not take the exemption yet"
 elif [ "$(field "$l" check_failures)" = 0 ] && [ "$(field "$l" violations)" = 0 ] &&
      [ "$(field "$l" finished)" = 1 ] && [ "$(cover "$l" a3_credit_free)" = "$(cover "$l" atomic_write)" ]; then
@@ -3544,16 +3547,13 @@ if grep -q 'CCV quiesced_at_end failed' "$log" && [ "$(field "$log" violations)"
 else
   bad "--break mce-no-exempt" "quiesced_at_end did not fire: $(grep '^KERNEL' "$log")"
 fi
-if [ "${CCV_MIU_IMPL:-stub}" = stub ]; then   # the stub MIU's control
-  log="$B/kernel_miu-keep-credit.log"
-  "$SKEL" --kernel build/oracle/vadd/oracle.jsonl --break miu-keep-credit >"$log" 2>&1
-  if grep -q 'CCV quiesced_at_end failed' "$log" && [ "$(field "$log" violations)" = 1 ]; then
-    say "--break miu-keep-credit: a run with no machine check is still asked" "PASS (vadd)"
-  else
-    bad "--break miu-keep-credit" "a kept credit went unnoticed: $(grep '^KERNEL' "$log")"
-  fi
+# The stub MIU's control, on the stub in every gate (the model is the default).
+log="$B/kernel_miu-keep-credit.log"
+CCV_MIU_IMPL=stub "$SKEL" --kernel build/oracle/vadd/oracle.jsonl --break miu-keep-credit >"$log" 2>&1
+if grep -q 'CCV quiesced_at_end failed' "$log" && [ "$(field "$log" violations)" = 1 ]; then
+  say "--break miu-keep-credit: a run with no machine check is still asked" "PASS (vadd, the stub MIU)"
 else
-  say "--break miu-keep-credit" "SKIP (the stub MIU's control)"
+  bad "--break miu-keep-credit" "a kept credit went unnoticed: $(grep '^KERNEL' "$log")"
 fi
 # MI-7: the MIU model's cold TLB (CCV_MIU_TLB=cold; warm stays the default
 # through M0), run in every gate whichever MIU the rest of it runs. vadd walks

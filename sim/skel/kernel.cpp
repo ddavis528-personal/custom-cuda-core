@@ -8997,14 +8997,14 @@ static std::unique_ptr<Block> makeDcu(int inst, Kernel &k) {
   return std::make_unique<Dcu>(inst, k);
 }
 
-/// MI's MIU model (sim/miu/miu_block.cpp; MI-1). CCV_MIU_IMPL=model selects
-/// it; the stub stays the default and the reference until MI's M0.
+/// MI's MIU model (sim/miu/miu_block.cpp; MI-1): the default in both hosts
+/// since M0 (DA, MA-75: the makeMiu flip); CCV_MIU_IMPL=stub selects the stub.
 std::unique_ptr<Block> makeMiuModel(int inst, Kernel &k);
 
 static std::unique_ptr<Block> makeMiu(int inst, Kernel &k) {
   const char *impl = std::getenv("CCV_MIU_IMPL");
-  if (impl && std::string(impl) == "model") return makeMiuModel(inst, k);
-  return std::make_unique<Miu>(inst, k);
+  if (impl && std::string(impl) == "stub") return std::make_unique<Miu>(inst, k);
+  return makeMiuModel(inst, k);
 }
 
 /// WI's RAU model (sim/rau/; WI-1, task 118): CCV_RAU_IMPL=model selects it,
