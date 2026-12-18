@@ -595,12 +595,6 @@ module rau_ctx #(
     if (hdm_en_ca02h) hdm_q_ca02h <= dmx_ca02h;   // step 153
     if (hfr_en_ca02h) hfr_q_ca02h <= fr1_ca02h;
     if (hac_en_ca02h) hac_q_ca02h <= actx1_ca02h;
-    hacd_q_ca02h <= dmd_ca02h;
-`ifdef CCV_MUT_WOKEN_LOST   // run-rtl.sh's mutant: a wake with its WAIT trigger is lost at the demote
-    hdmw_q_ca02h <= 1'b0;
-`else
-    hdmw_q_ca02h <= dmdt_ca02h & tk4_ca02h & tgwk_q_ca02h;
-`endif
     if (hpk_en_ca02h) hpk_q_ca02h <= pick_ca02h;
     if (hpk_en_ca02h) hpka_q_ca02h <= hpkd_ca02h;   // step 139
     eaov_q_ca02h <= afr_ca02h | act_ca02h | hpkd_ca02h;   // == |(fr1 | act1 | pick)
@@ -2248,13 +2242,12 @@ module rau_ctx #(
   logic mcq_q_ca02h;   // miu_cta went in adm_v's cycle
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) begin
-      edmv_q_ca02h <= 1'b0; esyv_q_ca02h <= 1'b0; emgv_q_ca02h <= 1'b0;
+      esyv_q_ca02h <= 1'b0; emgv_q_ca02h <= 1'b0;
       ebdv_q_ca02h <= 1'b0;
       etdv_q_ca02h <= 1'b0; etsv_q_ca02h <= 1'b0; etmv_q_ca02h <= 1'b0; etyv_q_ca02h <= 1'b0;
       etrv_q_ca02h <= 1'b0; ekdv_q_ca02h <= 1'b0; ekev_q_ca02h <= 1'b0; aev_q_ca02h <= 1'b0;
       mcq_q_ca02h <= 1'b0;
     end else begin
-      edmv_q_ca02h <= dmd_ca02h;
       esyv_q_ca02h <= sy_w_ca02h;
       emgv_q_ca02h <= mg_w_ca02h;
       ebdv_q_ca02h <= bfnd_ca02h;
@@ -2281,9 +2274,21 @@ module rau_ctx #(
   // ooe_demote
   logic dm_en_ca02h;
   assign dm_en_ca02h = tgv_q_ca02h | fbpot_ca02h;
+  logic dmg_en_ca02h;   // step 160
+  assign dmg_en_ca02h = dm_en_ca02h | hacd_q_ca02h | rst_r02h;   // hacd covers edmv and hdmw (both within dmd)
   always_ff @(posedge rau_core_clk) begin
-    if (dm_en_ca02h) edmw_q_ca02h <= dm_wp_ca02h;   // read only with edmv
+    if (dmg_en_ca02h) begin
+      edmw_q_ca02h <= dm_wp_ca02h;   // read only with edmv
+      edmv_q_ca02h <= !rst_r02h & dmd_ca02h;
+      hacd_q_ca02h <= dmd_ca02h;
+`ifdef CCV_MUT_WOKEN_LOST   // run-rtl.sh's mutant: a wake with its WAIT trigger is lost at the demote
+      hdmw_q_ca02h <= 1'b0;
+`else
+      hdmw_q_ca02h <= dmdt_ca02h & tk4_ca02h & tgwk_q_ca02h;
+`endif
+    end
   end
+  `CCV_ASSERT(dm_cover, rst_r02h || dm_en_ca02h || !dmd_ca02h)   // step 160
   // syu_alloc's warp and slot (an admission's slot is rau_admit's held one)
   logic sy_en_ca02h;
   assign sy_en_ca02h = sycr_q_ca02h[0] & (dm_en_ca02h | (|ssf_q_ca02h) | (|cap_q_ca02h) | etmv_q_ca02h |

@@ -730,6 +730,36 @@ rp("  assign cci_en_ca01h = cclr_v_ca01h;\n",
    "  always_comb for (int i = 0; i < NCN; i++) ccod_ca01h[i] = cclr_i_ca01h == CIDX[i * 4 +: 4];\n")
 rp("    for (int i = 0; i < NCN; i++) cclr_ca02h[i] = ccc_q_ca02h & (cci_q_ca02h == CIDX[i * 4 +: 4]);\n",
    "    for (int i = 0; i < NCN; i++) cclr_ca02h[i] = ccc_q_ca02h & cco_q_ca02h[i];   // step 159\n")
+# step 160 (CG-4/CG-1): the demote's send, edmw (5), with its valid edmv, the
+# row's hacd and the WAIT wake hdmw, as one gate of 8 under dmg_en: dm_en
+# (a superset of dmd, dm_cover), hacd (set whenever edmv or hdmw is: each is
+# dmd or within it, a cycle late) or the reset.
+rp("    hacd_q_ca02h <= dmd_ca02h;\n"
+   "`ifdef CCV_MUT_WOKEN_LOST   // run-rtl.sh's mutant: a wake with its WAIT trigger is lost at the demote\n"
+   "    hdmw_q_ca02h <= 1'b0;\n"
+   "`else\n"
+   "    hdmw_q_ca02h <= dmdt_ca02h & tk4_ca02h & tgwk_q_ca02h;\n"
+   "`endif\n", "")
+rp("      edmv_q_ca02h <= 1'b0; esyv_q_ca02h <= 1'b0;", "      esyv_q_ca02h <= 1'b0;")
+rp("      edmv_q_ca02h <= dmd_ca02h;\n", "")
+rp("  always_ff @(posedge rau_core_clk) begin\n"
+   "    if (dm_en_ca02h) edmw_q_ca02h <= dm_wp_ca02h;   // read only with edmv\n"
+   "  end\n",
+   "  logic dmg_en_ca02h;   // step 160\n"
+   "  assign dmg_en_ca02h = dm_en_ca02h | hacd_q_ca02h | rst_r02h;   // hacd covers edmv and hdmw (both within dmd)\n"
+   "  always_ff @(posedge rau_core_clk) begin\n"
+   "    if (dmg_en_ca02h) begin\n"
+   "      edmw_q_ca02h <= dm_wp_ca02h;   // read only with edmv\n"
+   "      edmv_q_ca02h <= !rst_r02h & dmd_ca02h;\n"
+   "      hacd_q_ca02h <= dmd_ca02h;\n"
+   "`ifdef CCV_MUT_WOKEN_LOST   // run-rtl.sh's mutant: a wake with its WAIT trigger is lost at the demote\n"
+   "      hdmw_q_ca02h <= 1'b0;\n"
+   "`else\n"
+   "      hdmw_q_ca02h <= dmdt_ca02h & tk4_ca02h & tgwk_q_ca02h;\n"
+   "`endif\n"
+   "    end\n"
+   "  end\n"
+   "  `CCV_ASSERT(dm_cover, rst_r02h || dm_en_ca02h || !dmd_ca02h)   // step 160\n")
 open(p, "w").write(s)
 PY
 rm -rf "$t"
