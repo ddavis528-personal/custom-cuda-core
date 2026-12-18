@@ -287,8 +287,8 @@ state and TI's handover list: search it, don't read it whole).
    FI-14; verified on FI's fc6fb5ee0, 68 fails): PUSHED fd4d461c6
    (SCOPED PASS 5/37).
    SI rev 9: syu census + floors 38/26/53/19 in 09a9b0406 (IN-109, no
-   ring; verified on SI's bf4957c11, bins 54 fails). GATING 94b0b4ff3:
-   job ...20261218-025609-3260. On pass nothing to write. FI merges only
+   ring; verified on SI's bf4957c11, bins 54 fails). PUSHED 94b0b4ff3
+   (SCOPED PASS 5/37). Origin tip 94b0b4ff3. Nothing running. FI merges only
    SWEEP-n + TI's branch (Daniel's rule for FI): fet_unit reaches FI by
    the next SWEEP. WA pinged 2026-12-18; pong sent.
 -0.1 FI-14 (IN-96, rev 82; no ring): fet_unit c5b36c988 (check-fet-unit.sh,
