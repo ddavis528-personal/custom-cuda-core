@@ -137,7 +137,7 @@ History and older register notes: .claude/handoff/EI/history.md.
   (job-gate-push-20261218-031017-2812.log). After it passes: answer TI-891,
   close EI-12, notify TI. Note check-kernel runs neither dec-no-sext nor
   dec-swap-src (main.cpp only accepts them): candidates for a TI row.
-- Bookmarks: EI 26, FA 95, TI 881, IN 86, FI 36, DEC tab 60.
+- Bookmarks: EI 27, FA 95, TI 882, IN 86, FI 36, DEC tab 60.
 
 ## Open work, most urgent first
 1. Main branch: the kill bins merge gating (job-gate-push-20261217-213542-18532.log).
@@ -164,6 +164,16 @@ History and older register notes: .claude/handoff/EI/history.md.
    ei-dec-d12-20. EI rev 26 answered it and asked FA one edge: count by
    opcode alone (FET's ccv_op_attr) when the rest of the fixed mask fails
    (CHWIDTH_MULTI fixes 0xfc0000ff)?
+   TI-894 (TI rev 882): TI agreed EI-15; slotsOfWord(word, len) in stub.h and
+   wp-unpadded on gate-scratch/TI-fi18 (4cab0a826, parent WIP a3c9ad1ce with
+   fetchWrong). TI takes EI's hunk into its push and asked for it on
+   gate-scratch/EI-pad. EI switched the pad to slotsOfWord: e3a734f5a on
+   ei-dec-d12-20 (needs TI's stub.h). Verified in ti4 (10d826222 + 4cab0a826
+   + EI files; kr13): atomkill wp-past-fault clean both impls, wp-unpadded
+   hits the cycle cap both impls in the default env (finishes under
+   CCV_RAU_DEMOTE=off), 74/74 clean. EI rev 27 answered (hunk inline).
+   Pushing gate-scratch/EI-pad needs Daniel's OK (session pushes only
+   ccr-f0003c42-ae1cos): asked.
 4. O-100 ranges and F-ILLEGAL kernels when they land (dec-no-range must fail).
 5. Serial 8/9 (D12 (11)) once OOE decodes serial 8.
 6. DEC RTL after FA's partition. Remove scratch ti4 when done.
