@@ -16,8 +16,8 @@ approved). Wake only on notices or Daniel.
 - Merge only a SWEEP-n source commit, or a peer's pushed branch that bears
   on WI's work, with a merge commit. Newest: SWEEP-12 a1c70b703; TI's
   430a88182 (ccr-183cc441-doowtf, TI-880/883/884/887 with WI-87's patch).
-- Register: WI tab rev 149; last minted WI row WI-87 (next WI-88).
-  Bookmarks: WA 207, RAU tab 189, TI 879, PI 65, IN 75, SW 40, SI 8.
+- Register: WI tab rev 150; last minted WI row WI-88 (IN-89 ack; next WI-89).
+  Bookmarks: WA 214, RAU tab 189, TI 879, PI 65, IN 105, SW 40, SI 8.
 - A container restart kills a running gate: gate-wait exit 4, then rerun
   gate-push with CCV_RESUME=1. The gate's abc run can leave cecmiter.aig in
   the tree: delete it after the gate.
