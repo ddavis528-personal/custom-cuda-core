@@ -3092,9 +3092,19 @@ module rau_ctx #(
       if (o_rst_r02h) cnt_q_ca02h[i] <= '0;
       else if (cn_en_ca02h) cnt_q_ca02h[i] <= cclr_ca02h[i] ? 32'(cinc_ca02h[i]) : sum_ca02h;
     end
+    if (i == 8) begin : g_c8o   // step 150: ocnt's copy (NGD-7)
+      (* keep *) logic [31:0] cno_q_ca02h;
+      always_ff @(posedge rau_core_clk) begin
+        if (o_rst_r02h) cno_q_ca02h <= '0;
+        else if (cn_en_ca02h) cno_q_ca02h <= cclr_ca02h[i] ? 32'(cinc_ca02h[i]) : sum_ca02h;
+      end
+      `CCV_ASSERT(c8o_copy, cno_q_ca02h == cnt_q_ca02h[i])
+      assign ocnt_ca02h[i * 32 +: 32] = cno_q_ca02h;
+    end else begin : g_cxo
+      assign ocnt_ca02h[i * 32 +: 32] = cnt_q_ca02h[i];
+    end
     // and-or, not a hold mux (CG-4)
     assign cnz_d_ca02h[i] = (cnz_q_ca02h[i] & !cclr_ca02h[i]) | (cinc_ca02h[i] != '0);
-    assign ocnt_ca02h[i * 32 +: 32] = cnt_q_ca02h[i];
   end
 
   // ---- Assertions ------------------------------------------------------------

@@ -584,6 +584,31 @@ rp("  assign rtfa_ca02h = |rtfc_ca02h;\n",
    "  assign rtfa_ca02h = rtfp_q_ca02h;\n"
    "`endif\n"
    "  `CCV_ASSERT(rtfp_cover, rst_r02h || !(|rtf_ca02h) || rtfa_ca02h)\n")
+# step 150 (NGD-7): counter 8's register reaches its own flop 12.1 NGD
+# away and drives ocnt (required at 12), so ocnt[8] reads a (* keep *)
+# copy loaded with the same value under the same enable.
+rp("    always_ff @(posedge rau_core_clk) begin\n"
+   "      if (o_rst_r02h) cnt_q_ca02h[i] <= '0;\n"
+   "      else if (cn_en_ca02h) cnt_q_ca02h[i] <= cclr_ca02h[i] ? 32'(cinc_ca02h[i]) : sum_ca02h;\n"
+   "    end\n",
+   "    always_ff @(posedge rau_core_clk) begin\n"
+   "      if (o_rst_r02h) cnt_q_ca02h[i] <= '0;\n"
+   "      else if (cn_en_ca02h) cnt_q_ca02h[i] <= cclr_ca02h[i] ? 32'(cinc_ca02h[i]) : sum_ca02h;\n"
+   "    end\n"
+   "    if (i == 8) begin : g_c8o   // step 150: ocnt's copy (NGD-7)\n"
+   "      (* keep *) logic [31:0] cno_q_ca02h;\n"
+   "      always_ff @(posedge rau_core_clk) begin\n"
+   "        if (o_rst_r02h) cno_q_ca02h <= '0;\n"
+   "        else if (cn_en_ca02h) cno_q_ca02h <= cclr_ca02h[i] ? 32'(cinc_ca02h[i]) : sum_ca02h;\n"
+   "      end\n"
+   "      `CCV_ASSERT(c8o_copy, cno_q_ca02h == cnt_q_ca02h[i])\n"
+   "      assign ocnt_ca02h[i * 32 +: 32] = cno_q_ca02h;\n"
+   "    end else begin : g_cxo\n"
+   "      assign ocnt_ca02h[i * 32 +: 32] = cnt_q_ca02h[i];\n"
+   "    end\n")
+rp("    assign cnz_d_ca02h[i] = (cnz_q_ca02h[i] & !cclr_ca02h[i]) | (cinc_ca02h[i] != '0);\n"
+   "    assign ocnt_ca02h[i * 32 +: 32] = cnt_q_ca02h[i];\n",
+   "    assign cnz_d_ca02h[i] = (cnz_q_ca02h[i] & !cclr_ca02h[i]) | (cinc_ca02h[i] != '0);\n")
 open(p, "w").write(s)
 PY
 rm -rf "$t"
