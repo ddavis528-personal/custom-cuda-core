@@ -51,6 +51,9 @@
 #ifndef LN_COPIES
 #define LN_COPIES 32
 #endif
+#ifndef LN_FULL_ROW
+#define LN_FULL_ROW 1   // rcu_lanes' FULL_ROW: 0, LW writes secmask(dst) alone (RA-236)
+#endif
 
 namespace {
 
@@ -297,7 +300,8 @@ struct Bench {
     for (unsigned k = 0; k < kK; ++k) {
       auto wv = [&](const Group *x) {
         const unsigned o = x ? x->owner(k) : kK;
-        return o != kK && (x->op[o].cls == Copy || (x->op[o].cls == Lane && x->op[o].gdst));
+        return o != kK && (x->op[o].cls == Copy || (x->op[o].cls == Lane && x->op[o].gdst)) &&
+               (LN_FULL_ROW || ((secmask(x->op[o].dwid, x->op[o].dpos) >> k) & 1u));
       };
       auto lead = [&](const Group *x, auto f) { return x && x->v[k] && f(x->op[k]); };
       auto pv = [](const Op &o) { return o.cls == Lane && o.pwe; };
@@ -336,8 +340,6 @@ struct Bench {
         eq("pc_row", get(dut->pcrow_cr03h, 6 * k, 6), o.pc || control == "pcrow" ? o.pd : 63u, k);
         eq("pc_orow", get(dut->pcorow_cr03h, 6 * k, 6), o.pod, k);
       }
-      if (x2 && x2->v[k] && x2->op[k].pc)
-        eq("pc_m", get(dut->pcm_cr04h, kN * k, kN), ~x2->op[k].act & kLanes, k);
     }
     // SW: valid A+9, row A+10, write A+11; SFU done valid A+11, payload A+12.
     auto sfu = [](const Group *x) -> const Op * {
@@ -475,7 +477,10 @@ struct Gen {
       o.act = p(0.5) ? 0xffffffffu : u32();
       o.gv = u32();
       for (unsigned i = 0; i < 3; ++i) place(o.swid[i], o.spos[i]);
-      place(o.dwid, o.dpos);
+      // dst lies within the footprint (AR 544 (d)(i)); dstout breaks it,
+      // which lanes_dst_in_foot must refuse.
+      do place(o.dwid, o.dpos);
+      while (control != "dstout" && o.cls != Sfu && (secmask(o.dwid, o.dpos) & ~o.foot));
       o.opos = o.dpos;
       // The payload the module decodes (test/rcu/dec_tb.h): a lane op's
       // opcode (an atomic's A2 at done_row 2 among them), the copy's, or

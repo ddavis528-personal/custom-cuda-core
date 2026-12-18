@@ -104,18 +104,21 @@ private:
     // owed a cycle early, as the model was before the dm1530 fix), kpick-drop
     // (a kill drops a killed warp's flopped pick in K, not after K's launch),
     // wait-aux-zero (a nanowait's or mwait's aux 0, OI-386), wait-bm-zero (its
-    // branch_mask 0, OI-387), only on a run with no --break.
+    // branch_mask 0, OI-387), pick-oldest (the demote pick by age, not by
+    // rcu_mig's lowest entry, OI-395), only on a run with no --break.
     if (const char *b = std::getenv("CCV_RCU_BREAK"); b && *b && cfg.brk == "none") {
       if (std::string(b) != "dm-end-early" && std::string(b) != "rs-head-now" && std::string(b) != "kill-k-stop" &&
           std::string(b) != "ue-noskip" && std::string(b) != "kd-early" && std::string(b) != "kpick-drop" &&
-          std::string(b) != "wait-aux-zero" && std::string(b) != "wait-bm-zero") {
+          std::string(b) != "wait-aux-zero" && std::string(b) != "wait-bm-zero" && std::string(b) != "pick-oldest") {
         std::fprintf(stderr, "CCV_RCU_BREAK=%s: not an RCU model break\n", b);
         std::exit(2);
       }
       cfg.brk = b;
     }
     // AR-24's interim (no narrowing in this build); CCV_RCU_FULL_ROW=0 runs
-    // the Register file tab's secmask writes instead.
+    // the Register file tab's secmask writes instead, every port's (AR 544
+    // (d)(i), RA-236), once the lane stub reads a widening chwidth's source
+    // at its own width (RI-109).
     const char *fr = std::getenv("CCV_RCU_FULL_ROW");
     cfg.full_row = !(fr && std::string(fr) == "0");
     if (const char *kc = std::getenv("CCV_RCU_KILL_DRAIN_CUT")) cfg.kill_drain_cut = unsigned(std::atoi(kc));
@@ -300,6 +303,7 @@ private:
         return is;
       }
       op = step;
+      is.atom = true;
     }
     // A guarded or masked CAS's copy (A-38) names its pd as well as rd. A2
     // merges pd's inactive lanes from the same old name on every pass

@@ -139,6 +139,7 @@ struct Issue {
   unsigned dst = kZero, dst_pos = 0, dst_w = 0, old_dst = kZero, old_pos = 0;
   unsigned pguard = kPZero, pdst = kPZero, pold = kPZero;
   bool pneg = false, pwe = false, merge = false;
+  bool atom = false;     ///< an atomic's step (AR-21): A2's merge is pd's, its N never stored
   unsigned foot = 0;
   uint32_t imm = 0;
   unsigned opcode = 0;   ///< carried to the lanes as sec_opcode, never decoded here
@@ -269,8 +270,9 @@ struct Config {
   /// AR-24's interim on a full row (this build: no narrowing; the RTL's
   /// FULL_ROW, Register file tab rev 7, run lock-step at one setting): SW, MW and RW
   /// write a narrow register zero-extended across all four banks, so a row
-  /// holds one register and is zero above its element. Off, they write
-  /// secmask(width, pos) only, as the Register file tab says.
+  /// holds one register and is zero above its element. LW then writes the
+  /// footprint. Off, every port writes secmask(width, pos) only, as the
+  /// Register file tab says (AR 544 (d)(i), RA-236).
   bool full_row = false;
   /// Negative controls (tools/check-kernel.sh), by name; empty for none.
   std::string brk;
@@ -373,12 +375,14 @@ private:
     uint64_t tid, a;
     uint64_t acc;   ///< the issue's A, where RCU took it (a held copy leaves later)
     int dslot = -1; ///< a done slot other than the lead's (movi-in-lane's movi keeps R's)
+    unsigned old_dst = kZero, old_pos = 0;   ///< a merge's old destination (AR 544 (d)(iii))
+    bool gmerge = false;   ///< the merge is the GPR's: merge, and not an atomic's step
   };
   /// The bypass history: a lane producer of a GPR, by issue cycle.
   struct Producer { uint64_t a; unsigned row, pos, secs, lead; };
   // Migration.
-  struct MapEnt { MapMsg m; uint64_t landed; unsigned id; };
-  struct CmdEnt { CmdMsg c; uint64_t landed; unsigned id; };
+  struct MapEnt { MapMsg m; uint64_t landed; unsigned id, slot; };   ///< slot: rcu_mig's entry
+  struct CmdEnt { CmdMsg c; uint64_t landed; unsigned id, slot; };
   struct FifoEnt { MigRow r; bool dead; };
   struct Pick { bool v = false; unsigned mi = 0, ci = 0, warp = 0; };   ///< entry ids
 
@@ -422,6 +426,13 @@ private:
   // Migration state (Migration tab).
   std::vector<MapEnt> mq_;
   std::vector<CmdEnt> cq_;
+  /// rcu_mig's entries (Migration tab, mig_mq_free, mig_dpick): a land takes
+  /// the lowest entry free of the cycle before's next valids, and the demote
+  /// pick is the lowest entry with a matching command, not the oldest. A kill
+  /// or late drop leaves rcu_mig's valids a cycle after it leaves mq_/cq_
+  /// here: its entry stays taken for that cycle's free (the ghosts).
+  unsigned mq_free_ = 0, cq_free_ = 0;
+  uint32_t mq_ghost_ = 0, cq_ghost_ = 0;
   Pick dpick_, rpick_;
   /// A killed warp's flopped pick, kept for K's launch (dlp/rlp), per direction.
   bool kpick_[2] = {false, false};

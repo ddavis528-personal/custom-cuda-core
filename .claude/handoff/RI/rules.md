@@ -28,3 +28,8 @@
 - Zero-cycle receiving ends only if IPC justifies; lane_rcu_res stays flopped; RI-16 runs decide (RA 91).
 
 architect may approve only if the end meets module NGD without the flop; can't meet 12 NGD -> Daniel.
+
+## Waivers (Daniel, 2026-12-17)
+- Removing a waiver (RI's own modules' entries in rtl/cg-waivers.json, including ones Daniel signed)
+  needs no permission: remove it when its flops are gone or the rule now holds, and say so in the report.
+  Adding or loosening a waiver still goes to Daniel.

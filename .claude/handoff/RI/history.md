@@ -443,3 +443,5 @@ tests PASS. docs/rcu-model.md updated.
 
 ## WI-69 resolved (WI rev 126)
 WI merged RI's 157e4ecf1 (dead-row grep over atomkill_kill(_ps)?.vcd) in bd86d8375 with SWEEP source fe58036b0 (46389576c). re:TI-809 from WI: rau_kill csr_rsp {err, data, done}, err tied 0 (309383b05), pushed 55cca8f65 on WI's branch.
+
+- OI-395/OI-398: bisected stream_at300 at 1391 on e794b01d4. Cause: the model paired demotions by age; mig_dpick takes the lowest map entry. Fix eb0359971 + 08d244127 (restore pick kept by age). First gate on eb0359971 was red: stream at RAU-model latency 1000 hung (the restore pick by slot), PCA stats b2b, and occmo3. 08d244127 fixes the hang and PCA stats. occmo3_declined on stream goes to 0: RI-107 (Needs TI). re:OI-398 + RI-107 at RI rev 159.

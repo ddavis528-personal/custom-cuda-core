@@ -50,6 +50,9 @@ module ccv_rcu (
   `include "ccv_rcu_ports.svh"
 );
   localparam int N  = 32;                                   // lanes, lane copies
+  // AR-24's interim: SW, MW and RW write the whole row, LW the footprint;
+  // 0 is secmask everywhere (AR 544 (d)(i), RA-236), once the lane stub is.
+  localparam int FULL_ROW = 1;
   localparam int NK = ccv_params_pkg::CCV_SECTIONS;          // S slots, P slots, sections, banks
   localparam int NS = ccv_params_pkg::CCV_ISSUE_RESOURCES;   // issue slots, 9
   localparam int NJ = N / 4;                                 // lane groups a bank: slices J
@@ -770,7 +773,7 @@ module ccv_rcu (
   logic [NK-1:0] l_lwv_cr06h, l_plv_cr06h, l_plmrg_cr07h, l_pcv_cr02h, l_dnv_cr08h;
   logic [NK*WR-1:0] l_lwrow_cr07h;
   logic [NK*NK-1:0] l_lwsec_cr07h;
-  logic [NK*N-1:0] l_lwlm_cr08h, l_plmm_cr08h, l_pcm_cr04h;
+  logic [NK*N-1:0] l_lwlm_cr08h, l_plmm_cr08h;
   logic [NK*WP-1:0] l_plrow_cr07h, l_plorow_cr07h, l_pcrow_cr03h, l_pcorow_cr03h;
   logic [WR-1:0] l_swrow_cr12h;
   logic [NK-1:0] l_swsec_cr12h;
@@ -821,7 +824,7 @@ module ccv_rcu (
         end
       end
       assign wlm_cr02h = {4'hf, 4'hf, l_lwlm_cr08h[K*N + 4*J +: 4]};
-      rcu_bank_slice #(.K(K), .FULL_ROW(1)) u_slice (
+      rcu_bank_slice #(.K(K), .FULL_ROW(FULL_ROW)) u_slice (
         .rcu_core_clk(rcu_core_clk),
         .rst_n       (rst_n),
         .sv_cr00h    (i_iv_cr00h[0 +: NK]),
@@ -913,7 +916,7 @@ module ccv_rcu (
     .qrow_cr01h ({g_grow_cr03h, l_pcrow_cr03h, r_prrow_cr03h, l_plrow_cr07h}),
     .qorow_cr01h({{NK*WP{1'b0}}, l_pcorow_cr03h, r_prorow_cr03h, l_plorow_cr07h}),
     .qmrg_cr01h ({{NK{1'b0}}, {NK{1'b1}}, r_prmrg_cr03h, l_plmrg_cr07h}),
-    .qm_cr02h   ({{NK*N{1'b1}}, l_pcm_cr04h, {N{1'b1}}, {NK*N{1'b1}}}),
+    .qm_cr02h   ({{NK*N{1'b1}}, {NK*N{1'b1}}, {N{1'b1}}, {NK*N{1'b1}}}),
     .qmm_cr02h  ({{NK*N{1'b1}}, {NK*N{1'b0}}, r_prmm_cr04h, l_plmm_cr08h}),
     .qval_cr02h ({g_gdat_cr04h, {NK*N{1'b0}}, r_prval_cr04h, pl_val_cr02h}),
     .dv_cr00h   (g_dv_cr01h),
@@ -978,7 +981,7 @@ module ccv_rcu (
   logic wake_detect_iw_cr01h;
 
   // ---- rcu_lanes: S slots to the lanes, their write-back and done -------------
-  rcu_lanes #(.COPIES(N)) u_lanes (
+  rcu_lanes #(.COPIES(N), .FULL_ROW(FULL_ROW)) u_lanes (
     .rcu_core_clk(rcu_core_clk),
     .rst_n       (rst_n),
     .iw_cr01h    (wake_detect_iw_cr01h),
@@ -1037,7 +1040,6 @@ module ccv_rcu (
     .pcv_cr02h   (l_pcv_cr02h),
     .pcrow_cr03h (l_pcrow_cr03h),
     .pcorow_cr03h(l_pcorow_cr03h),
-    .pcm_cr04h   (l_pcm_cr04h),
     .swv_cr11h   (l_swv_cr11h),
     .swrow_cr12h (l_swrow_cr12h),
     .swsec_cr12h (l_swsec_cr12h),

@@ -1,5 +1,4 @@
 {
  "_comment": "CCV-L31 (Daniel, 2026-12-12): declarations in a Verilog-95 type, or with a value in design RTL, that stood when the rule was made. Shrink-only against tools/v95-ratchet-baseline.json: an owner rewrites a file with tools/split-decl-init.py and removes its entries.",
- "entries": [
- ]
+ "entries": []
 }

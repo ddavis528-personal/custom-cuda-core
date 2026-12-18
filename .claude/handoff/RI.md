@@ -1,6 +1,6 @@
 # RI handoff (RCU implementation)
 
-Updated 2026-12-16. Front page (tier 1, `.claude/handoff/README.md`); detail in `.claude/handoff/RI/`.
+Updated 2026-12-18. Front page (tier 1, `.claude/handoff/README.md`); detail in `.claude/handoff/RI/`.
 Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/design-snapshots/rcu-arch-*.md
 (live doc https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB wins).
 
@@ -26,11 +26,32 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
 - (update when a gate is running: job log and background wait id)
 
 ## Open work, most urgent first
-- OI-395 (OI rev 590; re:OI-395 RI rev 157, OI notified): OI's gate on e794b01d4 (unpushed) has stream_at300 diverging
-  at 1391 (RTL sends warp 3's demotion row where the model sends warp 1's), RI-87 ue rows 0, ue-noskip not caught. Not
-  reproduced in worktree /home/user/ri-oi395 (b2868bdbf + 2b181c184; oracles and skel built there): all three pass.
-  ue part fixed: e046134c1 pins the park (stub RAU, CCV_RAU_DEMOTE=at:300), pushed SCOPED PASS; re:OI-396 RI rev 158,
-  OI merges it. stream_at300 at 1391 waits on OI pushing e794b01d4 to gate-scratch/OI-395 (OI asked DA); OI rings RI.
+- Done: option 3 (Daniel: value-aware clock gating instead of re-flooring the pcm_n waiver): 5dd2dff38 moves the
+  predicate-copy merge mask into rcu_pred (g_pcm: loads only for a copy with an inactive lane, from pact_cr03h, a kept copy
+  of act; act_q_cr03h is the output's own copy, NGD-7), gates the PC ports' row capture on pcq_cr03h (hazard reads
+  pcc_cr04h), removes rcu_lanes' pcm_n_cr04h and its RI-55 waiver. pred lowest DCGE 94/95%, NGD 21.7. Pushed 75d5af190
+  (RESUMED SCOPED PASS 27/34, with SWEEP-12 merged bf7211843). OI rung for RI-107 (pick fixes now on the branch).
+- Candidates for the same value-aware gating (pass today, unmeasured): lanes lact_cr03h, pred act_q_cr03h, lwlm, plmm.
+- Cleanup: due_cr08h and ldue_cr08h are identical.
+- Later: FULL_ROW 0 heavy checks in /home/user/ri-sfu (correct RI-114 if run-rtl fails); merge TI's SFU batch (TI-862;
+  RI's SFU 20a9a0db7 is on gate-scratch/RI-sfu); TI-874: verify the kill drain of 18.
+- Waiting on TI (RI-109, RI rev 161; RA and TI notified): RA-236's LW secmask is done (0b8ac6732, local + gate-scratch/RI-oi395):
+  model and RTL write secmask at FULL_ROW 0, refusing (d)(i)-(iii); a CAS's A2 is exempt from (iii). Unit controls:
+  lw-footprint, lw-dirty-nibble, lw-merge-wrong. RTL: unit rcu_lanes_sm, control dstout. FULL_ROW stays 1 (ccv_rcu localparam,
+  rcu_block default) until TI (1) makes the lane stub read a widening chwidth's source at src_w/pos (sized and divchw fail at 0),
+  (2) re-aims narrow-carry and (3) makes sec_valid secmask(dst). Then flip both to 0 and make the model's sec_valid check
+  secmask, then rerun the kernels, lock-step and run-rtl. All green at FULL_ROW 1 except the occmo3 pin.
+- Pushed at 75d5af190: eb0359971, 08d244127, a315657eb, 34247b289, 0b8ac6732, the csr_hdr bench fix 2f593d33e.
+- Done: re:RA-221 (LANE timing) answered RI-108 (RI rev 160), RA notified: capture A+3; result valid A+5, payload A+6; LW A+6/A+7, SW A+11/A+12.
+- Waiting: TI's eca85782f (occmo3 pin lnorm1, TI-835) is only on gate-scratch/TI-main; check-in trig_01Nukw23GkALQXVpxcaeHjdK, else TI's notice.
+- OI-395/OI-398 (re:OI-398 + RI-107, RI rev 159; TI and OI notified): stream_at300 at 1391 was the model's demote
+  pick (by age; rcu_mig/spec take the lowest map entry). Fixed in the model: eb0359971 (entry slots, ghosts for
+  kill/late drops, pick-oldest control on stream_at300_po + stream_at140) and 08d244127 (restore pick stays by age:
+  mig_rpick is the FIFO head's pair; eb0359971 alone hung stream under the RAU model at latency 1000). Both are local on
+  ccr-888218a3-20cauz and also on gate-scratch/RI-oi395. Lockstep, PCA stats and the rcu tests pass. The gate fails only on
+  check-kernel's occmo3 check: stream's occmo3_declined goes 1 -> 0 (TI's pin). RI-107 asks TI to move the stub
+  default to lnorm1. When TI pushes it: merge, gate-push, then ring OI (to merge it). Worktree /home/user/ri-oi395 is
+  disposable.
 - Next, when TI pushes it (TI-828, TI rev 819): merge TI's !CG_LIVE generate in ccv_common_csr_hdr and drop the
   start-value initial block in test/rcu/tb_cg_rcu_csr_hdr.sv. TI-828 (b): RI's words-0-3 traffic for OWN 0 stands.
 - Done: TI-826: 3f55b8427 merged (79d98512c); ccv_common_csr_hdr in ccv_rcu (OWN 0, CG_LIVE 0, core_clk, idle_cr01h),
@@ -44,7 +65,7 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
 - Done: re:TI-810 (rcu_dec_pkg for ops 147..153, 31abfd07e on gate-scratch/RI-partb), RI rev 149; release merge pushed ea922b759 (SCOPED PASS).
 
 ## Register
-Bookmarks (12-15): Conventions 24, AR 513, OA 663, IS 217, TI 828, OI 591, CP 169, DA 144, RA 214, RI 158, MA 550, MI 221, DI 277, WA 188, WI 126 (a6f35a42-72ad), PI 65 (a7a89d54-1290), SW 26 (8e904ad0-1626), IN 37 (a6dde2ca-33a6; session_01QPk2jw3NtEVZmPabxMgFrF). Newest merged: SWEEP-8 (source 86671343e on ccr-b38c7f66-le34d0).
+Bookmarks (12-15): Conventions 24, AR 513, OA 663, IS 217, TI 828, OI 593, CP 169, DA 144, RA 218, RI 161, MA 550, MI 221, DI 277, WA 188, WI 126 (a6f35a42-72ad), PI 65 (a7a89d54-1290), SW 26 (8e904ad0-1626), IN 37 (a6dde2ca-33a6; session_01QPk2jw3NtEVZmPabxMgFrF). Newest merged: SWEEP-12 (source a1c70b703, release 8d9bce971; merged bf7211843). Bookmarks since 12-15 read: RA 236, TI 874, OI 617, SW 40; RI tab rev 166, next row RI-115.
 
 ## Index
 - RI/rules.md: working rules beyond CLAUDE.md, rulings, DA's zero-cycle bar, dates, who to ask. Read before a split gate, a waiver, or a zero-cycle end.

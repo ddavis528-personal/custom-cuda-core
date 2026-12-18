@@ -171,11 +171,12 @@ module rcu_pred #(
   // predicate-only copy, which is pwe and the zero GPR). A continuation has
   // no class.
   logic [NS-1:0] gt_cr02h, pdt_cr02h;
-  logic [NK-1:0] lm_cr02h;
+  logic [NK-1:0] lm_cr02h, pcp_cr02h;
   logic          br_cr02h;
   always_comb begin
     logic [rcu_dec_pkg::CLS_W-1:0] c_cr02h;
     lm_cr02h = '0;
+    pcp_cr02h = '0;
     br_cr02h = 1'b0;
     for (int s = 0; s < NS; s++) begin
       c_cr02h = ocl_cr02h[s*rcu_dec_pkg::CLS_W +: rcu_dec_pkg::CLS_W];
@@ -186,6 +187,11 @@ module rcu_pred #(
           (c_cr02h[rcu_dec_pkg::CLS_UNIT +: 3] == rcu_dec_pkg::U_LANE ||
            c_cr02h[rcu_dec_pkg::CLS_UNIT +: 3] == rcu_dec_pkg::U_SFU ||
            c_cr02h[rcu_dec_pkg::CLS_UNIT +: 3] == rcu_dec_pkg::U_COPY);
+      // A predicate copy (U_PCOPY): its port merges the old destination
+      // into the inactive lanes (rcu_lanes' pcrow_cr03h names the rows).
+      if (s < NK)
+        pcp_cr02h[s % NK] = !cont_cr02h[s] &&
+          c_cr02h[rcu_dec_pkg::CLS_UNIT +: 3] == rcu_dec_pkg::U_PCOPY;
       if (s == SR)
         br_cr02h = !cont_cr02h[s] &&
           (c_cr02h[rcu_dec_pkg::CLS_RK +: 5] == rcu_dec_pkg::RK_BRA ||
@@ -392,10 +398,53 @@ module rcu_pred #(
   // ---- Stage I's flops, loaded under the slot's valid ------------------
   logic [NS-1:0] iv_en_cr02h;
   assign iv_en_cr02h = iv_cr02h;
+  (* keep *) logic [NS*N-1:0] act_q_cr03h;   // the output's own copy (g_pcm)
   for (genvar s = 0; s < NS; s++) begin : g_act
     always_ff @(posedge rcu_core_clk) begin
-      if (iv_en_cr02h[s]) act_cr03h[s*N +: N] <= act_d_cr02h[s*N +: N];
+      if (iv_en_cr02h[s]) act_q_cr03h[s*N +: N] <= act_d_cr02h[s*N +: N];
     end
+  end
+  assign act_cr03h = act_q_cr03h;
+  // ---- A predicate copy's merge mask, skipped when every lane is active --
+  // S slot k's predicate copy writes its destination row through merge
+  // port NK+1+k a cycle after A (rcu_lanes' pcv_cr02h, on every S issue),
+  // keeping the old destination's bits in the inactive lanes: the mask is
+  // ~active_a. A converged warp's copy has every lane active, so it keeps
+  // nothing and writes the row with its own new value from the lanes'
+  // data; such a copy neither loads the mask nor fires the port, and the
+  // row's clock stays off (pcw_cr04h). The flag is the slot's own act flops
+  // (CG-5), so the mask is loaded only for a copy under divergence. Only
+  // a copy reads its row at all (pcq_cr03h gates the port's row capture,
+  // g_qsel): any other S issue's port names the zero predicate and writes
+  // nothing, so its capture would reload the same row on every issue.
+  // pcc_cr04h, a copy on the port, stands for the port's qa in the guard
+  // hazard, since its captured row is stale on every other issue.
+  logic [NK-1:0]   pcq_cr03h, pcm_en_cr03h, pcw_cr04h, pcc_cr04h;
+  logic [NK*N-1:0] pck_cr04h;   // the lanes the merge keeps: ~active_a
+  // act_cr03h drives an output at 0 NGD, so the mask reads its own copy,
+  // loaded with it (NGD-7); the copy's enable is the slot's valid, since
+  // the class that names a copy is an input (CG-5).
+  (* keep *) logic [NK*N-1:0] pact_cr03h;
+  always_ff @(posedge rcu_core_clk) begin
+    if (rst_r01h) pcq_cr03h <= '0;
+    else          pcq_cr03h <= iv_cr02h[NK-1:0] & pcp_cr02h;
+  end
+  for (genvar k = 0; k < NK; k++) begin : g_pcm
+    always_ff @(posedge rcu_core_clk) begin
+      if (iv_en_cr02h[k]) pact_cr03h[k*N +: N] <= act_d_cr02h[k*N +: N];
+    end
+    assign pcm_en_cr03h[k] = pcq_cr03h[k] & ~(&pact_cr03h[k*N +: N]);
+    always_ff @(posedge rcu_core_clk) begin
+      if (pcm_en_cr03h[k]) pck_cr04h[k*N +: N] <= ~pact_cr03h[k*N +: N];
+    end
+  end
+  always_ff @(posedge rcu_core_clk) begin
+    if (rst_r01h) pcw_cr04h <= '0;
+    else          pcw_cr04h <= pcm_en_cr03h;
+  end
+  always_ff @(posedge rcu_core_clk) begin
+    if (rst_r01h) pcc_cr04h <= '0;
+    else          pcc_cr04h <= pcq_cr03h;
   end
   for (genvar k = 0; k < NK; k++) begin : g_gv
     always_ff @(posedge rcu_core_clk) begin
@@ -450,8 +499,13 @@ module rcu_pred #(
   end
 
   // ---- Merge write ports: selects, old destination, data ---------------
+  // A predicate copy's port captures only for a copy (pcq_cr03h, g_pcm).
   logic [NQ-1:0] qv_en_cr01h;
-  assign qv_en_cr01h = qv_cr01h;
+  always_comb begin
+    qv_en_cr01h = qv_cr01h;
+    for (int q = NK + 1; q < 2*NK + 1; q++)
+      qv_en_cr01h[q] = qv_cr01h[q] & pcq_cr03h[q - NK - 1];
+  end
   (* keep *) logic [NQ*NH-1:0] w_hi_cr02h, o_hi_cr02h;
   (* keep *) logic [NQ*8-1:0]  w_lo_cr02h, o_lo_cr02h;
   for (genvar q = 0; q < NQ; q++) begin : g_qsel
@@ -481,6 +535,12 @@ module rcu_pred #(
       p_lo_cr02h[q*8 +: 8]   = w_lo_cr02h[q*8 +: 8];
       p_act_cr02h[q]         = qa_cr02h[q];
       p_m_cr02h[q*N +: N]    = qm_cr02h[q*N +: N];
+      if (q > NK && q < 2*NK + 1) begin
+        // A predicate copy's port: its own mask, and no write when it
+        // keeps no lane.
+        p_act_cr02h[q]       = pcw_cr04h[q - NK - 1];
+        p_m_cr02h[q*N +: N]  = pck_cr04h[(q - NK - 1)*N +: N];
+      end
       p_d_cr02h[q*N +: N]    = (qval_cr02h[q*N +: N] & mm_cr02h) | (old_cr02h & ~mm_cr02h);
     end
     for (int j = 0; j < NM; j++) begin
@@ -570,7 +630,7 @@ module rcu_pred #(
       if (iv_cr02h[s] && (gt_cr02h[s] || pdt_cr02h[s]))
         for (int q = 0; q < NQ; q++)
           hazard_cr02h = hazard_cr02h |
-            (qa_cr02h[q] & (|(g_hi_cr02h[s*NH +: NH] & w_hi_cr02h[q*NH +: NH])) &
+            ((q > NK && q < 2*NK + 1 ? pcc_cr04h[(q - NK - 1) % NK] : qa_cr02h[q]) & (|(g_hi_cr02h[s*NH +: NH] & w_hi_cr02h[q*NH +: NH])) &
                            (|(g_lo_cr02h[s*8 +: 8] & w_lo_cr02h[q*8 +: 8])));
     // A guarded op without lead_guard_used: only the always-true guard, the
     // zero predicate negated.
@@ -590,6 +650,13 @@ module rcu_pred #(
   // A guarded op's lead_guard_used is clear only for the always-true guard
   // (RA-31: a clear bit is a promise).
   `CCV_ASSERT(guard_lead_names, !lead_cr02h)
+  // A predicate copy's write rides its port's valid (rcu_lanes' pcv_cr02h
+  // on every S issue): the copy and the port name the same cycle.
+  logic pcw_bad_cr04h;
+  assign pcw_bad_cr04h = |(pcw_cr04h & ~qa_cr02h[NK+1 +: NK]) |
+                         |(pcq_cr03h & ~qv_cr01h[NK+1 +: NK]);
+  // A copy's port is up when the copy is: its write, and its row capture.
+  `CCV_ASSERT(pred_pc_port, !pcw_bad_cr04h)
   // One owner a section among the S slots.
   logic own_bad_cr02h;
   always_comb begin

@@ -34,17 +34,8 @@ module tb_cg_rcu_csr_hdr;
 
   ccv_common_csr_hdr #(.BLK_TYPE(ccv_csr_pkg::CSR_TYPE_RCU), .INST(0), .CG_LIVE(1'b0), .OWN(1'b0)) dut (.*);
 
-  // At CG_LIVE 0 the CG_CTRL flops never load after reset (cg_en is 0), so
-  // synthesis makes them their reset constants and the netlist drives
-  // cg_override and the hysteresis outputs at those values from cycle 0. The
-  // RTL's flops start at 0 until the flopped reset reaches them, so start
-  // them at their reset values, as the netlist is: the replay then matches on
-  // cycle 0 (check-cg replays the netlist against this bench's ports).
-  initial begin
-    dut.cg_ovr_q = dut.OVR_RST; dut.cgo_ovr_q = dut.OVR_RST;
-    dut.cg_hq_q  = dut.HQ_RST;  dut.cgo_hq_q  = dut.HQ_RST;
-    dut.cg_hs_q  = dut.HS_RST;  dut.cgo_hs_q  = dut.HS_RST;
-  end
+  // At CG_LIVE 0 there are no CG_CTRL flops (TI-828): the outputs are
+  // constants, so the replay matches from cycle 0 with no start values.
 
   logic [31:0] rng = 32'h3c6ef372;
   function automatic logic [31:0] next(input logic [31:0] x);
