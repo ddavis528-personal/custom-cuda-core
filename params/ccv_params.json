@@ -1951,12 +1951,12 @@
     },
     {
       "name": "CCV_FET_ICACHE_SETS",
-      "value": 32,
+      "value": 128,
       "status": "provisional",
-      "source": "FA re:TI-854 (b) (FET F15 (12)), TI-857",
+      "source": "FET F16 (13), FET tab rev 140 (Daniel, 2026-12-18, relayed in FA-36 at FA rev 118); was FA re:TI-854 (b) (FET F15 (12)), TI-857",
       "decided_at": "FET and DEC architecture session",
-      "require": "2 ** clog2(CCV_FET_ICACHE_SETS) == CCV_FET_ICACHE_SETS",
-      "doc": "I-cache sets, a power of two (FET F15 (12)): with CCV_FET_ICACHE_WAYS 4 and CCV_P_LINE_BYTES 128, 16 KiB, a derived size and no param of its own. Named as CCV_DCU_SETS is. A line is filled by ccv_mlc_fet_ifill_rsp, whose line_data is 8 * CCV_P_LINE_BYTES bits by its width rule, so the line and the fill are one figure."
+      "require": "(2 ** clog2(CCV_FET_ICACHE_SETS) == CCV_FET_ICACHE_SETS) * (CCV_FET_ICACHE_SETS * CCV_P_LINE_BYTES <= 2 ** CCV_L_PAGE_SHIFT) == 1",
+      "doc": "I-cache sets, a power of two (FET F15 (12)): with CCV_FET_ICACHE_WAYS 4 and CCV_P_LINE_BYTES 128, 64 KiB (FET F16 (13); fet_ic's timing and clock gating are held at 256 sets, 128 KiB, too), a derived size and no param of its own. A way fits inside the page offset, so the cache does not alias (the require's second term). Named as CCV_DCU_SETS is. A line is filled by ccv_mlc_fet_ifill_rsp, whose line_data is 8 * CCV_P_LINE_BYTES bits by its width rule, so the line and the fill are one figure."
     },
     {
       "name": "CCV_FET_ICACHE_WAYS",
@@ -1985,13 +1985,13 @@
     },
     {
       "name": "CCV_FET_ICACHE_LINE_ACCESSES",
-      "value": 2,
+      "value": 1,
       "status": "provisional",
-      "source": "FET F16 (11), FET tab rev 138; FA-36 as amended at FA rev 114",
+      "source": "FET F16 (11) and (13), FET tab rev 140; FA-36 as amended at FA rev 118",
       "decided_at": "FET and DEC architecture session",
       "derive": "2 - (CCV_FET_ICACHE_SETS * CCV_FET_ICACHE_WAYS * CCV_FET_CHUNK_BYTES >= CCV_MACRO_SRAM_MIN_BYTES)",
       "require": "(CCV_FET_ICACHE_SETS * CCV_FET_ICACHE_WAYS * CCV_FET_CHUNK_BYTES * CCV_FET_ICACHE_LINE_ACCESSES >= CCV_MACRO_SRAM_MIN_BYTES) * (CCV_FET_ICACHE_SETS * CCV_FET_ICACHE_WAYS * CCV_FET_CHUNK_BYTES * CCV_FET_ICACHE_LINE_ACCESSES <= CCV_MACRO_SRAM_MAX_BYTES) == 1",
-      "doc": "I-cache accesses a line takes (FET F16 (11)): its SRAM banks are CCV_FET_CHUNK_BYTES wide (the macro's 128 data bits), and a bank holds CCV_FET_ICACHE_SETS x CCV_FET_ICACHE_WAYS chunks a line access. One access a line when such a bank already reaches CCV_MACRO_SRAM_MIN_BYTES, else two, each bank then holding two chunks of a line (16 KiB: 4 banks, 2 accesses). The require holds each bank within MACRO-1's range."
+      "doc": "I-cache accesses a line takes (FET F16 (11)): its SRAM banks are CCV_FET_CHUNK_BYTES wide (the macro's 128 data bits), and a bank holds CCV_FET_ICACHE_SETS x CCV_FET_ICACHE_WAYS chunks a line access. One access a line when such a bank already reaches CCV_MACRO_SRAM_MIN_BYTES, else two, each bank then holding two chunks of a line (16 KiB: 4 banks, 2 accesses; 64 KiB: 8 banks, 1 access). The require holds each bank within MACRO-1's range."
     },
     {
       "name": "CCV_FET_BYTEQ_BYTES",
