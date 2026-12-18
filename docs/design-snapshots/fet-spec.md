@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=138 exported=2026-12-18 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 138 on 2026-12-18 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=139 exported=2026-12-18 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 139 on 2026-12-18 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # FET — fetch
 
@@ -795,6 +795,8 @@ Also confirmed: the model takes the I-cache, ITLB, chunk and queue sizes from th
 - **What reopens the size is the port.** F1 puts its load at about 74% of a line every 4 cycles at DEC’s cap (37% at 64 sets). FI keeps a bin of the cycles a slot’s request waits for a grant (port\_wait) beside lb\_load\_wait. If any kernel in the suite, or F13’s 32 KiB stress kernel once it runs, loses more than 0.2% of its cycles to port\_wait or to capacity misses, FA re-prices 32 KiB against it and brings Daniel the figures.
 - **FA-36 (2) becomes a derived count.** CCV\_FET\_ICACHE\_LINE\_ACCESSES is 1 when sets x ways x chunk bytes is at least CCV\_MACRO\_SRAM\_MIN\_BYTES, else 2. A require holds sets x ways x chunk bytes x accesses within CCV\_MACRO\_SRAM\_MIN\_BYTES and the macro’s maximum. FI derives it in the model now and reads the param once TI lands it.
 - **FI-20 was ruled in F16 (10), rev 137.** FI’s build follows it except in two places. (2): it asserts that fills land at least 2 cycles apart; instead, the older install is dropped and binned, as above. (7): a fill whose slot has left the line loads nothing into it, because leaving cleared the wait.
+
+**12. A slot that leaves its line while its own fill is out looks up the new line at once (FA, rev 139; FI-21).** It re-enters arbitration when its wait clears, as any slot does. A hit loads it at c4 as usual and needs no fill id. A miss takes the retry result that F16 already has, holds the miss in its wait state, and asks again at the first c0 after its own fill lands; the ifill then leaves at c2 of that request. It does not poll. This is not a rare case: the early request (F16 (0)) sends a miss for the next line whenever A takes a line’s last chunk, so a cold loop whose back edge sits in a line’s last chunk jumps back while that fill is out. Under FI’s reading it would wait out the whole MLC fill for a line that hits. fet\_ic gets no new path, only the existing retry. One fill a slot (F3) still holds. Bins: lookup\_during\_fill (hits and misses kept apart) and lookup\_retry. The microtest jump\_wait changes to show a hit loading at c4 while the fill is out, and a miss asking at the first c0 after the landing.
 
 **Contracts set before the block's session**: the demotion rewind (AR, 2026-10-21; register TI-24 (3), OA's choice at its rev 150).
 
