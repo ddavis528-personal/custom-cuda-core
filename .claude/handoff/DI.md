@@ -42,6 +42,13 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
+A00000000000000000000. DONE: #52 the khd victim hold (MA rev 569) pushed, cbd15fb9a (SCOPED PASS; DI-main).
+   bctl evh/vfv/vfs group + kvs/vfm at k1; wof joins the grant after the slots' reduction (wof 18.0;
+   NGD-1 26.6 of 26.81). Bench --vf (victim lean + stretch) only on seeds 3/5/7 and control novf: without
+   it every other control keeps its stimulus (pay_nohold/wf_other/exm_held went uncaught when it was
+   always on). ALWAYS grep a suite log for 'NOT CAUGHT': gate-summary shows FAILs only. DI-261 (rev 308,
+   .483302) to MA, also answering MA 601. dcu_bctl CG: 108 of 110.6 out-of-rules flops: the next one needs
+   a split or a waiver row first. Open: the model CHECK MA asked for in rev 569 (optional).
 A0000000000000000000. DONE: the CG/EvictR bundle passed its scoped gate and is pushed (3f3df5593; DI-main).
    MA ruled (a) on DI-259 (MA rev 598): qh_q CG-3 waiver stays; its text now cites 598 (committed, not yet
    pushed: goes with the next bundle). DI-260 (rev 307, .482636) closes DI-259. #49 done. khd (5) deferred.
@@ -312,8 +319,8 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 (IN-18; the gate skill).
 
 ## Register bookmarks
-Now: MI 224, MA 598, AR 513, OA 663, TI 865, OI 576, DA 144, RA 214, RI 144, WA 167, IS 217, CP 169,
-WI 117, PI 53, SW 40, IN 50, Conventions 24, DI 307. DI tab last row DI-260 (rev 307, m8yvbw8rqgz.482636; confirm by read).
+Now: MI 224, MA 601, AR 513, OA 663, TI 865, OI 576, DA 144, RA 214, RI 144, WA 167, IS 217, CP 169,
+WI 117, PI 53, SW 40, IN 50, Conventions 24, DI 308. DI tab last row DI-261 (rev 308, m8yvbw8rqgz.483302; confirm by read).
 Sweep 12-15 (read since): MI 221, MA 557, AR 513, OA 663, TI 784, OI 576, DA 144, RA 214, RI 143,
 WA 167, IS 217, CP 169, WI 117, PI 53, SW 31 (SWEEP-8 src 86671343e merged on main; DI rides SWEEP-9),
 IN 37 (node a6dde2ca-33a6), Conventions 24, DI 277. DI tab last row DI-229 (.421305): answers all 19 SW-route rows (MA 530-550, PI 48/50/51, RI 139 (4), TI 781); DI-228 (.420928) re:IN-38. 9036400fa SCOPED PASS, pushed.
