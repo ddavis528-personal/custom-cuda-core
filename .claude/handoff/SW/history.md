@@ -76,3 +76,14 @@
   notices to all 18 agents with a session (IN told IN-86 done; RH by hand,
   notice.py has no RH prefix). c1d077994 restored compact-windows `_doc` so
   RA's note merges.
+- **SWEEP-13 (12-18, regular, the daily task).** Pre-check: pca_stats
+  failed on RI's eb0359971 (RCU pick by lowest entry); RI skipped with
+  `--skip`, SW-14 raised (SW rev 41, Needs RI, PI), notices to RI and PI.
+  RI-116 answered: the model is right, pca_stats.py's killed_between is off
+  by one (`a<=t`); PI lands it, SWEEP-14 takes RI. Release e2c2d62f0 from
+  782156840, PASS; gate-wait needed a second wait (rc=3 at 110 min).
+  Merged RA 11, TI 74, IS 14, IN 72, WA 10, MI 9, DI 112, WI 19, FA 60,
+  AR 72, OA 25, RH 13, PI 32, FI 38 (new), MA 21. Left out on conflicts:
+  SA 24 (roster.json), SI 40 (new; design-snapshots/README.md, roster.json),
+  EI 98 (new; roster.json, sim/skel/blocks.list). Moved after the fetch:
+  none. Row at SW rev 42, no notices. CI run 50297000817 started 12:38 UTC.
