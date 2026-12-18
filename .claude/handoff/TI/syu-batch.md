@@ -23,3 +23,15 @@ To do (serial comes from cls, not a row field):
   CP's barphase (BAR_INIT + BAR_WAIT_PHASE; no syu_barphase); TI-862 (10): barphase,
   barwait-unarrived, m0bar16, m0bar1024 join the directed list. None in check-kernel yet.
 - Then pin to 7596190+ (O-102 semantics for syu_initover; CP-115) with AR-534.
+
+## State (worktree /home/user/ti-syu, branch ti-syu, scratch gate-scratch/TI-syubar)
+Base ab748055e (ti-dec) + OI's 4570baf19. Built, NOT yet compiled/tested (ti-dec gate ran):
+- kBarInit class (stub.h, gen-ops ctl + serial 9; isBarrier includes it); DEC stub imm =
+  id[5:0] | n[15:6]. Rows BAR_INIT (opcode 154), BAR_WAIT_PHASE (155, kBarWait pdata).
+- gen-ops: OPND_KINDS appends "Pidx" (pidx2), in QUAL_KINDS and the C++ probe's qual case.
+- CCV_W_BAR_INIT_COUNT 10 (isa, q[2]); schema init_count overlay (kind 7), bar_kind 6/7 doc.
+- SYU stub rewritten: per-CTA Bar{count,n,parity}, per-ctx pend/ever; kinds 0-7; breaks kept.
+- MONITOR flip DEFERRED: which unit executes a 2-source MONITOR (MIU mem_op 6 or RCU)?
+  Ask FA/OI in the landing row. No released kernel issues MONITOR.
+Next: compile (check-skel), gen-ops crosscheck, check-kernel + sv-hosted; then add the
+directed kernels (needs OI-425's kind-7 sender for counts) and controls for new stub logic.
