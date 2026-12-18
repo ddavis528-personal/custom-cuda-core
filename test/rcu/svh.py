@@ -239,6 +239,8 @@ def prep(a):
     # TI's credit modules that rcu_mig and rcu_kill instantiate (RI-74).
     files += [os.path.join(ROOT, "rtl/common", "ccv_common_cr_%s.sv" % m)
               for m in ("nxt", "go", "cnt", "src", "dst")]
+    # TI's CSR header, ccv_rcu's CSR slot (TI-826).
+    files.append(os.path.join(ROOT, "rtl/common/ccv_common_csr_hdr.sv"))
     files += [os.path.join(out, "ccv_rcu_rtl.sv"), os.path.join(HERE, "ccv_rcu_svh.sv")]
     if a.shim:
         shim = open(os.path.join(ROOT, "rtl/top/dpi/ccv_rcu.sv")).read()

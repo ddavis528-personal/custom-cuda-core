@@ -3267,12 +3267,13 @@ for spec in "stream|2930|CCV_RAU_IMPL=model CCV_MIU_IMPL=model CCV_RAU_DEMOTE=ml
   fi
 done
 # MA-62's two controls in the MIU model (CCV_MIU_BREAK, MI-172), on the
-# 1940 kill above: kill-cmpl-across-slots sends kill completions one a cycle
+# kill at 1960 (1940 under the OOE model before rs_free_lag 1 and the
+# rotation step-back saw one completion at once): kill-cmpl-across-slots sends kill completions one a cycle
 # across all slots, as before MA rev 488, so the 27th leaves at 26;
 # kill-cmpl-late holds the first past the bound. Each must trip MIU's bound.
 # The kill's cycle per implementation set (IMPL_PINS): under the DCU model
 # 1940 sees too few completions at once, 2000 enough.
-kca=$(impl_pins kill-cmpl at=1940); kca=${kca#at=}
+kca=$(impl_pins kill-cmpl at=1960); kca=${kca#at=}
 for brk in kill-cmpl-across-slots kill-cmpl-late; do
   log="$B/kernel_cru-script_$brk.log"
   CCV_RAU_IMPL=model CCV_MIU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_MIU_BREAK=$brk CCV_CRU_SCRIPT="$kca kill 0" \

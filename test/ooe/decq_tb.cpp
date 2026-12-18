@@ -64,7 +64,7 @@
 // and dumps the VCD its clock-gating unit measures, checking as ever.
 // Usage: decq_tb [seeds] | decq_tb --cg <scenario> <vcd>
 //===----------------------------------------------------------------------===//
-#include "Vooe_decq.h"
+#include "Vooe_decq_tb.h"
 #include "verilated.h"
 #include "cg_trace.h"
 #include "ooe_core.h"
@@ -91,7 +91,7 @@ constexpr unsigned bits(unsigned n) { unsigned w = 0; while ((1u << w) < n) ++w;
 constexpr unsigned LS = bits(S), LC = bits(DQ_D + 1);
 
 std::unique_ptr<VerilatedContext> ctx;
-std::unique_ptr<Vooe_decq> dut;
+std::unique_ptr<Vooe_decq_tb> dut;
 std::string control;
 uint64_t current = 0;    // the serial of the core being followed
 std::vector<std::vector<uint64_t>> was;   // each slot's queue, oldest first
@@ -419,7 +419,7 @@ int main(int argc, char **argv) {
   ctx->commandArgs(argc, argv);
   std::string vcd;
   if (cg.parse(argc, argv, vcd)) CgRun::prepare(*ctx);
-  dut = std::make_unique<Vooe_decq>(ctx.get());
+  dut = std::make_unique<Vooe_decq_tb>(ctx.get());
   if (cg.on()) cg.open(*dut, vcd);
   const int model_fails = cg.run(seeds, hook, nullptr);
   cg.close();

@@ -93,8 +93,14 @@ struct Config {
   /// rs_free_lag 1: ooe_rs's free-entry candidates a cycle ahead; an entry
   /// freed in a cycle is held (allocation and rename's room) through the
   /// next. decq_free_lag 1: ooe_decq's likewise, a slot freed in a cycle
-  /// counted held through the next as well.
-  unsigned rs_free_lag = 0;
+  /// counted held through the next as well. rs_free_lag is 1 by default
+  /// (OA 650: ooe_rs's registered pick; +0.005% default RS, +0.027% half).
+  unsigned rs_free_lag = 1;
+  /// rs_late_lag 1 (OA-645, L1): ooe_rs counts its late frees in two
+  /// registered stages (8-entry partial sums, then their sum), so rename's
+  /// counters take a late free two edges after it, not one; the entry is
+  /// held through the cycle between.
+  unsigned rs_late_lag = 1;   // OA-645 L1, priced 0.000% (RH)
   unsigned decq_free_lag = 1;   // DA, OA rev 327: ooe_decq builds it
   unsigned ren_floor = ccv::prov::kRenFloor;
   unsigned ren_ceil = ccv::prov::kRenCeil;
@@ -185,8 +191,11 @@ struct Config {
     return w < unitLat(unit) ? w : 0;
   }
   /// A unit's full latency: when any reader may issue on its result through
-  /// the register file; 0 if it wakes on its done.
+  /// the register file; 0 if it wakes on its done. The SFU's is its last
+  /// pass's (RA-246): CCV_LAT_SFU_LAST = CCV_LAT_SFU + CCV_SFU_LANES - 1,
+  /// the lanes sfu_interval stands for, since pass p lands p cycles later.
   unsigned unitLat(unsigned unit) const {
+    if (unit == 4 && unit_lat[4] && sfu_interval > 1) return unit_lat[4] + sfu_interval - 1;
     return unit == 0 ? lat_rcu : unit == 1 ? lat_lane : unit >= 4 ? unit_lat[unit] : 0;
   }
   /// Speculative wake of L1-load dependants at CCV_LAT_L1_WAKE, cancelled on
@@ -421,8 +430,9 @@ struct Config {
   unsigned branch_ends_group = 0;
   /// KNOB (OA's responses OI-63): rename takes a prefix from each of up to
   /// this many warps a cycle, in the rotating order, each warp's before the
-  /// next's (the RTL's go over rename's registered per-slot fits: 1, or 2
-  /// with a second pick). 0: uop by uop, warps interleaved round robin.
+  /// next's. 0: uop by uop, warps interleaved round robin. 1 and 2 are
+  /// model-only (OA 710, OI-435): ooe_go builds 0 alone, and the RTL
+  /// benches skip any core configured otherwise.
   unsigned rename_one_warp = 0;
   /// CCV_FOOT_MIN[bypass_group] in sections, from the generated
   /// CCV_P_FOOT_MIN_* (TI's response IS-7), so a change to a parameter
@@ -593,6 +603,25 @@ struct Config {
   /// redirect_send_lag's control: the free mask a cycle later than the
   /// redirects, out of A-58's latency match (V-46 must see it).
   bool inject_send_free_late = false;
+  /// OA 692's control: each epoch notice is followed by a redirect for the
+  /// same warp carrying the epoch before it, which the redirect-send check
+  /// (no old-epoch redirect after the notice) must fail.
+  bool inject_old_redirect = false;
+  /// OA 696's control (kill-keep-queue): a kill keeps its warps' queued
+  /// redirects and rewind beats and queues its notices last, as before
+  /// OA 696; the one-notice-per-slot and kill-notice-bound checks must fail.
+  bool inject_kill_keep_queue = false;
+  /// RA-239 (a price): SFU sharing, one SFU per k lanes, as an SFU-class
+  /// issue interval of k: an SFU op (lat_class 4) is granted no sooner than
+  /// k cycles after the last. 1: every cycle. The sectioned select only.
+  unsigned sfu_interval = 1;
+  /// sfu_interval's control: the select ignores it (the bench's check must fail).
+  bool inject_sfu_interval_off = false;
+  /// OI-427 (top piece (f)): cycles from a restore-allocate to its first
+  /// restore step, the RTL's path through ooe_slot and the parked read.
+  /// Until then rename runs the other warps; restores arriving together
+  /// queue lowest slot first. 0: the step starts at the allocation.
+  unsigned restore_lag = 0;
   /// load_retire_at_accept's control (OA 527): a name still pending a
   /// retired load's fill frees at once, not at the fill.
   bool inject_lra_free_early = false;
@@ -641,6 +670,10 @@ struct Config {
   /// bar_pend's control: a full pending register is overwritten at retire
   /// (no stop), so a report is lost.
   bool inject_bar_pend_overwrite = false;
+  /// OA 700's control: retire sends a barrier report with no ccv_ooe_syu_bar
+  /// credit, queueing it in OOE, and the drained/exit/kill hold ignores that
+  /// queue, so a credit-starved SYU lets drained pass the warp's report.
+  bool inject_bar_credit_skip = false;
   /// ckpt_free_lag's control: a redirect or a due squash leaves a younger
   /// branch's held free in place, so it lands after the checkpoint died (V-46).
   bool inject_free_held_kept = false;
@@ -795,6 +828,7 @@ struct Config {
   bool inject_ignore_nohit = false;     ///< l1_nohit's control: a no-hit hint clears nothing (OA 410)
   bool inject_safe_cancels = false;     ///< OI-311's control safe-beat-cancels: the safe beat taken as a plain no-hit
   bool inject_discard_spare_off = false; ///< OA 610's control discard-spare-off: spare 0 under lra_out
+  bool inject_rs_free1 = false;         ///< OA 650's control free1: allocation may take last cycle's frees (rs_free_lag)
   bool inject_lra_rs_take = false;      ///< OA 613's control lra-rs-take: an allocation may take a retired load's RS entry
   bool inject_no_memop_credit = false;  ///< select grants a memop on a pipe MIU holds no credit for (MA-5)
   /// Sectioned select grants one more lane op a cycle onto sections already
@@ -939,6 +973,9 @@ struct Config {
   /// wait_count / mwait_bound 0, and the wait bit survives the warp's next
   /// uop, so the WAIT trigger fires on a warp that has moved on.
   bool inject_wait_count_zero = false, inject_wait_bit_stuck = false;
+  /// A guarded nanowait or mwait reports all lanes as guarded, its done's
+  /// branch_mask dropped (OA 686 control).
+  bool inject_wait_guard_drop = false;
   /// OA 451's control: rename takes (drops) a decode-queue uop the walk
   /// still holds, so the walk would pass an entry already gone.
   bool inject_walk_take_held = false;
@@ -969,6 +1006,13 @@ struct Config {
   /// drained warp claims pc_kept with its PC moved on.
   bool inject_pc_kept_lost = false;
   bool inject_park_layout_lost = false;
+  /// OA 709 (A)(2)'s control restore-count-extra: a restore's first bind
+  /// counts the frees still in flight as allocatable (a free too many), so
+  /// at lag 0 it binds without waiting for them, and its check must fire.
+  bool inject_restore_count_extra = false;
+  /// OA 605 (4)'s control v64-from-accept: V-64 counts a restore from the
+  /// cycle it joined restore_q_, not the cycle it started.
+  bool inject_v64_from_accept = false;
   /// TI-34's control: the memops, barriers and faults carry CTA slot 0.
   bool inject_cta_slot_zero = false;
   /// OA 588's control discard-head: a to-retirement discard names the entry
@@ -1006,8 +1050,8 @@ struct Config {
 // ---- decoded inputs -----------------------------------------------------------------
 
 /// sched_attr, decoded (A-66). MSB first: rs_miu, exec_rcu, cross_lane,
-/// writes_gpr, writes_pred, mem_kind[2], branch, serial[3], lat_class[3]
-/// (serial 3 bits, code 4 barrier arrive: TI-41, OA's rev 198).
+/// writes_gpr, writes_pred, mem_kind[2], branch, serial[2:0], lat_class[3];
+/// serial[3] at bit 21 (serial 4 bits: TI-41, OA's rev 198; TI-862 (9)).
 struct SchedAttr {
   bool rs_miu = false, exec_rcu = false, cross_lane = false;
   bool writes_gpr = false, writes_pred = false, branch = false;
@@ -1025,7 +1069,7 @@ struct SchedAttr {
 };
 enum : unsigned { kMemKLoad = 0, kMemKStore = 1, kMemKAtomic = 2, kMemKFence = 3 };
 enum : unsigned { kLatClsRcu = 0, kLatClsLane = 1, kLatClsL1 = 2, kLatClsCompletion = 3,
-               kLatClsCollective = 5 };
+               kLatClsSfu = 4, kLatClsCollective = 5 };
 // kSerNop: a hint with no architectural effect (C_RECONV, reconv.hint), a
 // no-op complete at rename like exit and a dispatch fault (RA-16 (f), OA's
 // rev 393).
@@ -1036,7 +1080,11 @@ enum : unsigned { kLatClsRcu = 0, kLatClsLane = 1, kLatClsL1 = 2, kLatClsComplet
 // bar_kind 4 or 5, holds no rename behind it, and keeps the warp's waiting
 // bit. Nothing emits them until TI's ops.json rows do.
 enum : unsigned { kSerNone = 0, kSerChwidth = 1, kSerBarrier = 2, kSerExit = 3, kSerArrive = 4,
-                  kSerNop = 5, kSerTWait = 6, kSerMWait = 7 };
+                  kSerNop = 5, kSerTWait = 6, kSerMWait = 7, kSerMonitor = 8, kSerBarInit = 9 };
+// kSerMonitor (MONITOR's arm, reported at retire as bar_kind 6) and
+// kSerBarInit (BAR_INIT, bar_kind 7, init_count in phase_mask[9:0]): SA's SYU
+// batch (TI-862 (9)). Decoded; their reports and senders follow TI's rows
+// (OI-424, OI-425). Until then each is a serial-free uop. 10-15 spare.
 inline bool isBarrierSer(unsigned s) { return s == kSerBarrier || s == kSerArrive; }
 inline bool isWaitSer(unsigned s) { return s == kSerTWait || s == kSerMWait; }
 
@@ -1252,6 +1300,10 @@ struct Redirect {       ///< ccv_ooe_fet_redirect
   uint32_t taken_mask = 0;
   uint64_t target_pc = 0;
   bool epoch_only = false;
+  /// Model only: a kill's epoch notice (OA 692), and the slot's whole flush
+  /// credit (OA 714, FI-18 (b)): FET sets the warp's decode-queue credits out
+  /// to 0 as it lands, so OOE returns none for the warp's uops fetched before it.
+  bool kill = false;
   /// A ret's redirect (AR-24 (b), OA's rev 223): the branch's active lanes
   /// not in taken_mask stay at the ret, to re-issue with their own targets.
   bool stay = false;
@@ -1724,6 +1776,9 @@ public:
   void kill(uint32_t warp_mask, unsigned epoch);
   /// OA 520: the block sent the first-fault register's record to CRU.
   void faultSent() { fault_reg_ = false; }
+  /// OA 700: ccv_ooe_syu_bar's credits as the cycle starts; retire sends a
+  /// barrier report only with one in hand (unlimited until a host sets it).
+  void barCredits(unsigned n) { bar_credit_in_ = n; }
   bool faultHeld() const { return fault_reg_; }
 
   /// One clock.
@@ -1993,10 +2048,14 @@ private:
     unsigned kill_epoch = 0;
     uint64_t resume_pc = 0;
     /// Restore-allocate in progress (OI-41): registers still to take, and
-    /// the cycle it was accepted (V-64).
+    /// the cycle it started, taken from restore_q_ (V-64, OA 605 (4)), and
+    /// the cycle it joined restore_q_ (its queue wait).
     bool restoring = false;
     unsigned restore_gpr = 0, restore_pred = 0;
-    uint64_t restore_at = 0;
+    uint64_t restore_at = 0, restore_join = 0;
+    /// OA 709 (A)(2): the restore's first bind not yet made, and whether it
+    /// already waited a cycle for the frees its decision counted (lag 0).
+    bool restore_first = false, restore_waited = false;
   };
 
   // -- pipeline steps (cycle() calls them in this order) ------------------------
@@ -2097,6 +2156,7 @@ private:
   void selectSectioned();
   /// step: an atomic's (RsEntry::atom), 0 for any other entry.
   Issue makeIssue(unsigned slot, unsigned idx, unsigned port, unsigned step = 0) const;
+  Issue copyIssue(const RobEntry &r, const Issue &is, unsigned copy_port) const;
   // -- atomics (AR-21) -----------------------------------------------------------------
   /// May entry e issue as an atomic's step? A1 only at its warp's head (V-69).
   bool atomIssueOk(unsigned e) const;
@@ -2121,7 +2181,7 @@ private:
   void freeCkptsFrom(unsigned slot, unsigned idx);
   void withdrawFree(uint64_t m);   ///< drop frees not yet sent, held ones included
   void advanceEpoch(unsigned slot, bool notice);
-  void epochNotice(unsigned slot);
+  void epochNotice(unsigned slot, bool kill = false);
   void releaseSlot(unsigned slot);
   void ev(const char *name, unsigned warp = 0, uint64_t a = 0, uint64_t b = 0,
           uint64_t tid = 0);
@@ -2161,6 +2221,7 @@ public:
     /// the entries it returned to Waiting; confirmation's inputs (issued and
     /// unconfirmed, the result final, a destination, the dependency bits)
     /// and the entries it confirmed. hop_live: a hop ran this cycle.
+    std::vector<uint8_t> sqcf;   ///< freed by a squash in the cycle ooe_rs confirms it: a confirmation's free to rename (OA-644 (A))
     std::vector<uint8_t> replay, conf, hop_iss, hop_dep, hop_msd, hop_new, cf_iss, cf_fin, cf_prod, cf_dep;
     bool hop_live = false;
     /// ooe_rs's (test/ooe/rs_tb.cpp): the RS entries allocated this cycle,
@@ -2277,6 +2338,11 @@ public:
       unsigned cause = 0;
       uint32_t pclo = 0, egmask = 0;
       unsigned epchi = 0;
+      // Piece (a) (OA 642): the fill bits ren2 forms the RS payload from.
+      unsigned opcode = 0, imm_kind = 0;
+      uint32_t imm = 0;           ///< DEC's imm and ilen (ooe_ren2's fill read: imm_kind 0, a call's link)
+      unsigned ilen = 0;
+      bool pred_neg = false;
     };
     struct Ret {
       unsigned slot = 0, idx = 0, dst = 0, gname = 0, gold = 0, gsec = 0, pdst = 0, pname = 0, pold = 0;
@@ -2403,7 +2469,7 @@ public:
       // candidates do: last cycle's prompt ones are unseen too, and the
       // late ones from the cycle before.
       r.c[k] -= cfg_.rs_free_lag ? rs_free_now_[k] + rs_free_prev_[k] + rs_late_prev2_[k]
-                                 : rs_free_now_[k] + rs_late_prev_[k];
+                                 : rs_free_now_[k] + rs_late_prev_[k] + (cfg_.rs_late_lag ? rs_late_prev2_[k] : 0);
       r.prompt[k] = std::min(rs_free_now_[k], std::min(rs_prompt_[k], cfg_.ren_free_cap));
       r.late[k] = rs_free_now_[k] - r.prompt[k];
     }
@@ -2422,6 +2488,9 @@ public:
   /// the next edge.
   struct RenEvents {
     unsigned rs_take[2] = {}, rs_prompt[2] = {}, rs_late[2] = {}, rs_late_prev[2] = {};
+    unsigned rs_late_mid[2] = {};   ///< rs_late_lag: last cycle's late frees, not yet in rename's counters
+    unsigned rs_conf[2] = {};     ///< confirmation frees, uncapped: rename's count of ooe_rs's cn, cy and fin (OA-644 (A))
+    unsigned rs_conf_live[2] = {};   ///< this cycle's confirmation frees whatever rs_free_lag: what ooe_rs drives (ooe_rename registers them, OA 650)
     unsigned rs_free[2] = {};     ///< RS entries not valid now
     unsigned name_take[2] = {}, name_alloc[2] = {}, name_free[2] = {}, names[2] = {};
     std::vector<unsigned> uops, rob_freed, rob_room;   ///< per slot
@@ -2432,8 +2501,12 @@ public:
     for (unsigned e = 0; e != n_; ++e) v.rs_free[e < cfg_.rs_rcu ? 0 : 1] += !rs_[e].valid;
     for (unsigned k = 0; k != 2; ++k) {
       v.rs_prompt[k] = std::min(rs_free_now_[k], std::min(rs_prompt_[k], cfg_.ren_free_cap));
+      v.rs_conf[k] = std::min(rs_free_now_[k], rs_prompt_[k]);
+      v.rs_conf_live[k] = v.rs_conf[k];
       v.rs_late[k] = rs_free_now_[k] - v.rs_prompt[k];
-      v.rs_late_prev[k] = rs_late_prev_[k];
+      // rs_late_lag: rename's counters take the late count an edge later.
+      v.rs_late_prev[k] = cfg_.rs_late_lag ? rs_late_prev2_[k] : rs_late_prev_[k];
+      v.rs_late_mid[k] = cfg_.rs_late_lag ? rs_late_prev_[k] : 0;
     }
     // rs_free_lag: the frees rename's counters take an edge later, so the
     // stream they see is last cycle's, and this cycle's frees are all unseen.
@@ -2441,8 +2514,12 @@ public:
       for (unsigned k = 0; k != 2; ++k) {
         v.rs_free[k] -= rs_free_now_[k];
         v.rs_prompt[k] = rs_pcnt_prev_[k];
+        v.rs_conf[k] = rs_pcnt_prev_[k];
         v.rs_late[k] = rs_free_prev_[k] - rs_pcnt_prev_[k];
         v.rs_late_prev[k] = rs_late_prev2_[k];
+        // rs_late is already last cycle's late frees, the only ones unseen
+        // besides this cycle's: none is held a further edge.
+        v.rs_late_mid[k] = 0;
       }
     const FreeVec *fl[2] = {&gfree_, &pfree_};
     for (unsigned k = 0; k != 2; ++k) {
@@ -2582,8 +2659,11 @@ private:
   /// names the slot was charged last cycle. A take is admitted while the
   /// names charged last cycle and this one stay within that room.
   std::vector<std::array<unsigned, 2>> ceil_room_reg_, ceil_room_use_, ceil_names_prev_;
+  std::vector<uint8_t> rs_prev_late_;       ///< last cycle's rs_lhold_ (rs_late_lag)
+  std::vector<uint8_t> rs_lhold_;           ///< this cycle's non-prompt frees (rs_late_lag holds them a cycle)
   std::vector<uint8_t> rs_late_;            ///< RS entries freed this cycle that rename sees late (ren_credit)
   std::vector<uint8_t> rs_prev_free_;       ///< RS entries freed last cycle (rs_free_lag)
+  std::vector<uint8_t> rs_srcok_;            ///< each RS entry's sources all confirmed at the cycle's start (a squash free's prompt test)
   std::vector<uint8_t> rs_hfree_, rs_prev_hfree_;   ///< cmpl_split 8: freed by a hit's bypassed confirmation
   std::vector<uint8_t> rob_late_;           ///< ROB slots likewise, per slot
   unsigned rs_prompt_[2] = {};              ///< this cycle's prompt RS frees per class (ren_credit 2)
@@ -2596,7 +2676,7 @@ private:
   std::vector<unsigned> rob_freed_now_;   ///< ROB slots each slot freed this cycle (RenEvents)
   bool free_prompt_ = false;                ///< an RS free now is a confirmation's
   /// Held for rename this cycle: valid, or freed this cycle and seen late.
-  bool rsHeld(unsigned e) const { return rs_[e].valid || rs_late_[e] || (cfg_.rs_free_lag && e < rs_prev_free_.size() && rs_prev_free_[e]) ||
+  bool rsHeld(unsigned e) const { return rs_[e].valid || rs_late_[e] || (cfg_.rs_late_lag && e < rs_prev_late_.size() && rs_prev_late_[e]) || (cfg_.rs_free_lag && e < rs_prev_free_.size() && rs_prev_free_[e]) ||
                                          ((cfg_.cmpl_split & 8) && e < rs_prev_hfree_.size() && rs_prev_hfree_[e]); }
   bool robHeld(unsigned si, unsigned i) const {
     const size_t k = size_t(si) * cfg_.rob_depth + i;
@@ -2638,6 +2718,12 @@ private:
   uint8_t cell(unsigned i, unsigned j) const { return cell_[i * n_ + j]; }
   uint64_t next_age_ = 0;
   unsigned rr_rename_ = 0, rr_select_ = 0, rr_bar_ = 0;
+  unsigned bar_credit_in_ = ~0u, bar_credit_ = ~0u;   ///< OA 700: the channel's credits, and this cycle's left
+  std::deque<unsigned> bar_deferred_;   ///< rob_retire_lag: reports picked, out next cycle
+  std::deque<Bar> bar_unsent_;   ///< inject_bar_credit_skip only: reports retired with no credit
+  /// OA 700/701: warp w has a barrier report retired and not yet on ccv_ooe_syu_bar.
+  bool barUnsent(unsigned w) const;
+  void checkBarSent(unsigned w, const char *what);
 
   // producers of each physical register still in the RS (up to two: a
   // masked load and its copy), and whether its value has landed
@@ -2831,6 +2917,14 @@ public:
   bool wakeLineChanges(unsigned j, unsigned k) const { return lineAt(j, k, now_ + 2) != lineAt(j, k, now_ + 1); }
   unsigned rsSlot(unsigned e) const { return rs_[e].slot; }
   unsigned rsRob(unsigned e) const { return rs_[e].rob; }
+  /// Slot s's warp, ctaid and warp_in_cta (ooe_slot's levels).
+  unsigned slotWarp(unsigned s) const { return slot_[s].warp; }
+  uint32_t slotCtaid(unsigned s) const { return slot_[s].ctaid; }
+  uint32_t slotWic(unsigned s) const { return slot_[s].warp_in_cta; }
+  /// The issue RS entry e makes, as rename writes its payload (piece (a),
+  /// OA 642): makeIssue for its main entry, issueCopy's form for a masked
+  /// load's copy. For test/ooe/rename_tb.cpp's payload check.
+  Issue allocIssue(unsigned e, unsigned port) const;
   unsigned rsRes(unsigned e) const { return rs_[e].res; }   ///< the entry's footprint (S0-S3, R, P0-P3; ooe_select's res)
   bool rsCopy(unsigned e) const { return rs_[e].copy; }
   bool rsEligibleNext(unsigned e) const { return rs_[e].eligible_at <= now_ + 1; }
@@ -2955,6 +3049,11 @@ private:
 
   // outbound queues on rate-limited channels
   std::deque<Redirect> redirects_;
+  /// OA 692: per warp, since its last epoch notice left (until the warp
+  /// next takes a slot): 0 none, 1 a demotion's, 2 a kill's; and its epoch.
+  std::array<uint8_t, kWarpIds> after_notice_{};
+  std::array<unsigned, kWarpIds> notice_epoch_{};
+  uint64_t sfu_next_ = 0;          ///< RA-239: the first cycle an SFU op may be granted
   uint64_t next_walk_id_ = 1;      ///< AR 395: rewind beat ids
   uint64_t decq_walk_free_ = 0;   ///< demote_walk: the cycle ooe_decq's walk port is free
   uint64_t free_mask_ = 0;
@@ -2987,9 +3086,16 @@ private:
   /// The front one drains the candidate buffers through rename's ports,
   /// and rename stalls for every warp until the queue is empty.
   std::deque<unsigned> restore_q_;
+  /// restore_lag: restores not yet due, {slot, the cycle they join restore_q_}.
+  std::deque<std::pair<unsigned, uint64_t>> restore_pend_;
+  void restoreDue();
   void restoreStep();
-  bool gprReserved(unsigned slot, unsigned n) const;
-  bool predReserved(unsigned slot, unsigned n) const;
+  void restoreJoin(unsigned si);
+  uint64_t restoreBound() const;
+  /// in_flight: count this cycle's frees too (V-30 at a restore-allocate,
+  /// which RAU sends with the slot's own free: OI-428).
+  bool gprReserved(unsigned slot, unsigned n, bool in_flight = false) const;
+  bool predReserved(unsigned slot, unsigned n, bool in_flight = false) const;
   unsigned unmetFloor(unsigned slot, bool pred) const;
   unsigned heldSeen(unsigned slot, bool pred) const;
   unsigned floorsOwedLag(bool pred) const;

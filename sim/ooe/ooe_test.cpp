@@ -34,6 +34,7 @@
 
 using namespace ccv::ooe;
 
+
 namespace {
 
 int g_fail = 0;
@@ -79,7 +80,7 @@ std::string g_random_only;   // testRandom runs only this test when set (testCog
 uint32_t attr(bool miu, bool rcu, bool cross, bool wg, bool wp, unsigned memk, bool br,
               unsigned ser, unsigned lat) {
   return uint32_t(miu) << 13 | uint32_t(rcu) << 12 | uint32_t(cross) << 11 | uint32_t(wg) << 10 |
-         uint32_t(wp) << 9 | memk << 7 | uint32_t(br) << 6 | ser << 3 | lat;
+         uint32_t(wp) << 9 | memk << 7 | uint32_t(br) << 6 | (ser & 7u) << 3 | (ser >> 3) << 21 | lat;
 }
 
 enum Kind { kLane, kRcuOp, kSetp, kPlogic, kLoad, kStore, kBranch, kExit, kBarrier, kChw, kSfu, kFp, kAtomic, kColl, kReconv,
@@ -114,6 +115,9 @@ struct Op {
   unsigned w = 0;                ///< sectioned: the destination's width code
   bool backward = false;         ///< a backward branch (OA-14's rotation)
   unsigned cause = 0;            ///< a fault DEC found (1 F-FETCH, 2 F-ILLEGAL)
+  /// OA 690's control (cause-stray): a cause uop carrying one stray field,
+  /// 1 sched_attr, 2 src_valid, 3 pred_we, 4 mem_op (0: DEC's zeros).
+  unsigned stray = 0;
   unsigned pc_hi = 0;            ///< pc[47:32] (a warp's code window, CCV_W_PC_WINDOW)
   unsigned chw = 2;              ///< kChw: the width code it sets on dst
   unsigned fmt_rsv = 0, fmt_opnd = 0;   ///< F-FORMAT's decoded inputs
@@ -272,6 +276,17 @@ Uop makeUop(const Op &o, unsigned warp, uint64_t tid, unsigned epoch, unsigned c
   u.xfer_size = o.xfer;
   u.attr_raw |= pgroupOf(o.k) << 14;
   if (o.k == kLoad || o.k == kStore || o.k == kAtomic) u.attr_raw = (u.attr_raw & ~(7u << 14)) | Config::kGrpAddr << 14;
+  // OA 690: DEC zeroes every field of a fault uop but its identity.
+  if (o.cause) {
+    u.attr_raw = 0;
+    u.shape.gpr_reads = 0;
+    u.pred_we = false;
+    u.mem_op = 0;
+    if (o.stray == 1) u.attr_raw = 1u << 10;            // writes_gpr: a destination
+    if (o.stray == 2) u.shape.gpr_reads = 1;
+    if (o.stray == 3) u.pred_we = true;
+    if (o.stray == 4) u.mem_op = 1;
+  }
   u.attr = SchedAttr::decode(u.attr_raw);
   return u;
 }
@@ -388,6 +403,8 @@ struct Env {
   static unsigned ctaSlotOf(unsigned warp) { return warp % 7 + 1; }   // never 0, the control's
   std::vector<Warp> w;
   std::map<uint64_t, Op> op_of;                  ///< tid -> op
+  uint64_t last_sfu = 0;                         ///< RA-239: the last SFU issue's cycle
+  bool sfu_seen = false;
   uint64_t lane_ops = 0, lane_ops_one_section = 0;   ///< sectioned stats
   std::map<uint64_t, bool> correct;              ///< tid -> correct path
   std::map<uint64_t, size_t> idx_of;             ///< tid -> program index
@@ -703,7 +720,9 @@ struct Env {
       if (!cfg.sectioned && names.size() != core.heldGprs(slot))
         errors.push_back("TI-21: warp " + std::to_string(d.warp) + " drained holding " +
                          std::to_string(core.heldGprs(slot)) + " registers, its map " + std::to_string(names.size()));
-      if (x->rewind_seen && d.resume_pc != x->rewind_pc)
+      // A pc_kept drain's PC is RAU's own (AR 408); the field is not read,
+      // and the core's OA 470 check holds it where it is set.
+      if (x->rewind_seen && !d.pc_kept && d.resume_pc != x->rewind_pc)
         errors.push_back("TI-24: drained's resume PC is not the oldest beat's");
     }
     const uint64_t migrate = t + hop + 1;            // drained to RAU, its decision
@@ -1532,6 +1551,16 @@ struct Env {
         if (m && !(m & (m - 1))) ++lane_ops_one_section;
       }
     }
+    // RA-239: SFU issues at least sfu_interval cycles apart.
+    if (cfg.sfu_interval > 1)
+      for (const Issue &is : o.issues)
+        if (!is.copy && op_of[is.tid].k == kSfu) {
+          if (sfu_seen && t < last_sfu + cfg.sfu_interval)
+            errors.push_back("sfu_interval: cycle " + std::to_string(t) + ": an SFU issue " +
+                             std::to_string(t - last_sfu) + " cycles after the last");
+          sfu_seen = true;
+          last_sfu = t;
+        }
     for (const Redirect &r : o.redirects) redirects.insert({t + cfg.redirect_lat, r});
     if (o.free_mask) frees.insert({t + cfg.redirect_lat, o.free_mask});
     for (Warp &x : w) x.launched = true;
@@ -2717,7 +2746,7 @@ void testDemoteRefused() {
 /// row (16 distinct rows) at its parked position and width, and the
 /// committed width table came back. The control restores at 32 bits,
 /// position 0, and loses the table.
-bool parkedLayout(bool control) {
+bool parkedLayout(bool control, unsigned settle = 0) {
   Config c = baseConfig();
   c.sectioned = true;
   c.place = 0;
@@ -2736,6 +2765,9 @@ bool parkedLayout(bool control) {
   Op ex; ex.k = kExit; p.push_back(ex);
   e.launch(5, 1, p);
   for (unsigned k = 0; k != 200 && e.warpOf(5)->retired.size() < 4; ++k) e.step();
+  // settle (the rename bench's): steps more before the demote, the warp's
+  // heads renamed and its load still missing, so the walk drops none.
+  for (unsigned k = 0; k != settle; ++k) e.step();
   e.core.demote(5);
   bool drained = false;
   for (unsigned k = 0; k != 600 && !drained; ++k) {
@@ -2777,6 +2809,136 @@ bool parkedLayout(bool control) {
     for (const std::string &x : e.errors) EXPECT(false, "%s", x.c_str());
   }
   return ok;
+}
+
+/// OA 705 (2): a slot released between its restore-allocate and its first
+/// lane leaves nothing behind: no restore registers, no map to RCU, and the
+/// slot restores again cleanly. The warp parks, its slot is freed, it is
+/// restored into slot 3 and killed (slot 3 freed) `gap` cycles later, then
+/// restored into slot 3 again. Run by the rename bench (restore_lag 3, so a
+/// gap of 1 lands in the lag).
+bool restoreCancel(unsigned gap = 1) {
+  g_test = "restore cancelled in its lag";
+  Config c = baseConfig();
+  c.l1_spec = false;
+  Env e(c);
+  e.keep_log = true;
+  e.miss_extra = 300;   // the load still missing at the demote
+  std::vector<Op> p;
+  Op a; a.k = kLane; a.dst = 4; p.push_back(a);
+  Op ld; ld.k = kLoad; ld.dst = 8; ld.nsrc = 1; p.push_back(ld);
+  Op u; u.k = kLane; u.dst = 9; u.src[0] = 8; u.nsrc = 1; p.push_back(u);
+  Op ex; ex.k = kExit; p.push_back(ex);
+  e.launch(5, 1, p);
+  for (unsigned k = 0; k != 200 && e.warpOf(5)->retired.size() < 1; ++k) e.step();
+  for (unsigned k = 0; k != 40; ++k) e.step();
+  e.core.demote(5);
+  bool drained = false;
+  for (unsigned k = 0; k != 600 && !drained; ++k) {
+    e.step();
+    for (const Drained &x : e.log.back().drained) drained = drained || (x.warp == 5 && !x.refused);
+  }
+  Alloc f; f.warp = 5; f.slot = 1; f.op = kAllocFree;
+  e.core.alloc(f);
+  e.step();
+  Alloc ra; ra.warp = 5; ra.slot = 3; ra.op = kAllocRestoreAlloc; ra.cta_slot = Env::ctaSlotOf(5);
+  e.core.alloc(ra);
+  for (unsigned k = 0; k != gap; ++k) e.step();
+  Alloc k3; k3.warp = 5; k3.slot = 3; k3.op = kAllocFree;
+  e.core.alloc(k3);
+  bool map_after = false;
+  for (unsigned k = 0; k != 30; ++k) {
+    e.step();
+    for (const RatMap &m : e.log.back().maps) map_after = map_after || m.direction == 1;
+  }
+  e.core.alloc(ra);
+  bool map2 = false;
+  for (unsigned k = 0; k != 30 && !map2; ++k) {
+    e.step();
+    for (const RatMap &m : e.log.back().maps) map2 = map2 || m.direction == 1;
+  }
+  EXPECT(drained, "the warp never drained");
+  EXPECT(!map_after, "a restore released in its lag still sent its map");
+  EXPECT(map2, "the slot's next restore sent no map");
+  for (const std::string &x : e.errors) EXPECT(false, "%s", x.c_str());
+  return drained && !map_after && map2 && e.errors.empty();
+}
+
+/// OA 709 (A)(2): a restore's first bind against the frees its decision
+/// counted. The warp parks from slot 1 and slot 1 is freed. Warp 6 runs in
+/// slot 3, writes all 16 registers and exits; slot 3's free and the parked
+/// warp's restore-allocate into slot 3 then go in the same cycle (RAU's,
+/// OI-428), so the decision counts warp 6's 16 registers still in flight.
+/// No floor and no ceiling over the 16, in a pool of 4 x 16: the restore's
+/// need is exactly every register, warp 6's included. Returns the checks
+/// that fired: the decision's (bit 0), the first bind's (bit 1), any other
+/// error (bit 2), no map sent (bit 3); waits, the first bind's.
+unsigned restoreTight(unsigned lag, bool control, unsigned &waits) {
+  Config c = baseConfig();
+  c.l1_spec = false;
+  c.ren_floor = 0;
+  c.ren_ceil = 0;
+  c.phys_regs = c.slots * kArchGprs;
+  c.restore_lag = lag;
+  c.inject_restore_count_extra = control;
+  Env e(c);
+  e.keep_log = true;
+  e.miss_extra = 300;
+  std::vector<Op> p;
+  Op a; a.k = kLane; a.dst = 4; p.push_back(a);
+  Op ld; ld.k = kLoad; ld.dst = 8; ld.nsrc = 1; p.push_back(ld);
+  Op u; u.k = kLane; u.dst = 9; u.src[0] = 8; u.nsrc = 1; p.push_back(u);
+  Op ex; ex.k = kExit; p.push_back(ex);
+  e.launch(5, 1, p);
+  for (unsigned k = 0; k != 200 && e.warpOf(5)->retired.size() < 1; ++k) e.step();
+  for (unsigned k = 0; k != 40; ++k) e.step();
+  e.core.demote(5);
+  bool drained = false;
+  for (unsigned k = 0; k != 600 && !drained; ++k) {
+    e.step();
+    for (const Drained &x : e.log.back().drained) drained = drained || (x.warp == 5 && !x.refused);
+  }
+  if (!drained) return 16;
+  Alloc f; f.warp = 5; f.slot = 1; f.op = kAllocFree;
+  e.core.alloc(f);
+  e.step();
+  std::vector<Op> q;
+  for (unsigned r = 0; r != kArchGprs; ++r) { Op w; w.k = kLane; w.dst = r; q.push_back(w); }
+  q.push_back(ex);
+  e.launch(6, 3, q);
+  for (unsigned k = 0; k != 400 && e.warpOf(6)->retired.size() < q.size(); ++k) e.step();
+  for (unsigned k = 0; k != 20; ++k) e.step();
+  if (e.core.heldGprs(3) != kArchGprs) return 32;
+  Alloc f3; f3.warp = 6; f3.slot = 3; f3.op = kAllocFree;
+  e.core.alloc(f3);
+  Alloc ra; ra.warp = 5; ra.slot = 3; ra.op = kAllocRestoreAlloc; ra.cta_slot = Env::ctaSlotOf(5);
+  e.core.alloc(ra);
+  bool map = false;
+  for (unsigned k = 0; k != 30; ++k) {
+    e.step();
+    for (const RatMap &m : e.log.back().maps) map = map || m.direction == 1;
+  }
+  waits = unsigned(e.core.counters["restore.first_bind_wait"]);
+  unsigned r = map ? 0u : 8u;
+  for (const std::string &x : e.errors)
+    r |= x.find("finds its reservation short") != std::string::npos ? 1u
+       : x.find("fewer allocatable names than its need") != std::string::npos ? 2u : 4u;
+  return r;
+}
+
+/// At lag 0 the first bind meets warp 6's registers in flight: it waits a
+/// cycle and binds clean. At lag 3 they landed: no wait. The control
+/// (restore-count-extra) counts them at the bind, so it binds at once, one
+/// free (and more) too many, and the first bind's check must fire.
+bool restoreFirstBind() {
+  g_test = "restore first bind (OA 709 (A)(2))";
+  unsigned w0 = 0, w3 = 0, wc = 0;
+  const unsigned r0 = restoreTight(0, false, w0), r3 = restoreTight(3, false, w3), rc = restoreTight(0, true, wc);
+  EXPECT(r0 == 0u && w0 == 1u, "lag 0: checks %u, waits %u (want 0, 1)", r0, w0);
+  EXPECT(r3 == 0u && w3 == 0u, "lag 3: checks %u, waits %u (want 0, 0)", r3, w3);
+  std::printf("  %-24s %s\n", "control restore-count-extra", (rc & 2u) ? "caught" : "MISSED");
+  EXPECT(rc & 2u, "counting the frees in flight at the first bind should fire its check (checks %u, waits %u)", rc, wc);
+  return r0 == 0u && w0 == 1u && r3 == 0u && w3 == 0u && (rc & 2u);
 }
 
 /// OA's rev 166: a destination's width is its committed width, read from
@@ -3582,6 +3744,190 @@ bool discardTail(bool control, bool kill_discard = false) {
   return seen >= 1 && !bad;
 }
 
+/// OA 692: after a warp's epoch notice, OOE sends no redirect of the old
+/// epoch: after a demotion's only its rewind beats (the new epoch), after a
+/// kill's nothing until relaunch. The model checks it at the redirect send;
+/// each warp is demoted or killed with a mispredicting branch resolving
+/// around it. Control old-redirect queues an old-epoch redirect behind each
+/// notice.
+void testRedirectAfterNotice() {
+  bool caught = true;
+  for (const bool control : {false, true}) {
+    for (unsigned kill = 0; kill != 2; ++kill) {
+      for (unsigned at = 20; at != 32; at += 3) {
+        g_test = control ? "redirect after notice (control: old-redirect)" : "redirect after notice (OA 692)";
+        Config c = baseConfig();
+        c.l1_spec = false;
+        c.inject_old_redirect = control;
+        Env e(c, 31 + kill + at);
+        e.miss_extra = 40;
+        std::vector<Op> p;
+        for (unsigned i = 0; i != 3; ++i) { Op a; a.k = kLane; a.dst = 1 + i; a.nsrc = 1; p.push_back(a); }
+        Op br; br.k = kBranch; br.taken = true; br.src[0] = 1; br.nsrc = 1; p.push_back(br);
+        Op ld; ld.k = kLoad; ld.dst = 7; ld.nsrc = 1; p.push_back(ld);
+        for (unsigned i = 0; i != 4; ++i) { Op a; a.k = kLane; a.dst = 8 + i; a.src[0] = 7; a.nsrc = 1; p.push_back(a); }
+        Op ex; ex.k = kExit; p.push_back(ex);
+        e.launch(kill, kill, p);
+        for (unsigned k = 0; k != at; ++k) e.step();
+        if (kill) e.core.kill(1u << kill, 2); else e.core.demote(0);
+        for (unsigned k = 0; k != 200; ++k) e.step();
+        bool hit = false;
+        for (const std::string &x : e.errors) {
+          const bool mine = x.find("OA 692") != std::string::npos;
+          hit = hit || mine;
+          if (!control && mine) EXPECT(false, "%s", x.c_str());
+        }
+        if (control) caught = caught && hit;
+      }
+    }
+  }
+  std::printf("  %-24s %s\n", "control old-redirect", caught ? "caught" : "MISSED");
+  g_test = "redirect after notice (control: old-redirect)";
+  EXPECT(caught, "an old-epoch redirect after the notice should fail (OA 692)");
+}
+
+/// OA 696: a kill drops its warps' queued redirects and rewind beats, and
+/// its notices go first, in slot order, so each leaves within S - 1 cycles
+/// of the kill; at most one notice of a slot is queued at a time. Case A:
+/// warp 0 demoted, its rewind beats waiting on the walk, then killed a few
+/// cycles later. Case B: four warps with mispredicting branches resolving,
+/// all killed at once. Control kill-keep-queue: the queue as before OA 696.
+void testKillNoticeFirst() {
+  bool caught = false;
+  uint64_t wmax = 0;
+  unsigned dropped = 0;
+  for (const bool control : {false, true}) {
+    for (unsigned cs = 0; cs != 2; ++cs) {
+      for (unsigned at = 18; at < 34; at += 3) {
+        for (unsigned d = 1; d != (cs ? 2u : 6u); ++d) {
+          g_test = control ? "kill notice first (control: kill-keep-queue)" : "kill notice first (OA 696)";
+          Config c = baseConfig();
+          c.l1_spec = false;
+          c.inject_kill_keep_queue = control;
+          Env e(c, 77 + cs * 13 + at + d);
+          e.miss_extra = 40;
+          std::vector<Op> p;
+          for (unsigned i = 0; i != 3; ++i) { Op a; a.k = kLane; a.dst = 1 + i; a.nsrc = 1; p.push_back(a); }
+          Op br; br.k = kBranch; br.taken = true; br.src[0] = 1; br.nsrc = 1; p.push_back(br);
+          Op ld; ld.k = kLoad; ld.dst = 7; ld.nsrc = 1; p.push_back(ld);
+          for (unsigned i = 0; i != 4; ++i) { Op a; a.k = kLane; a.dst = 8 + i; a.src[0] = 7; a.nsrc = 1; p.push_back(a); }
+          Op ex; ex.k = kExit; p.push_back(ex);
+          const unsigned nw = cs ? 4 : 1;
+          for (unsigned w = 0; w != nw; ++w) e.launch(w, w, p);
+          for (unsigned k = 0; k != at; ++k) e.step();
+          if (!cs) {
+            e.core.demote(0);
+            for (unsigned k = 0; k != d; ++k) e.step();
+            e.core.kill(1u, 2);
+          } else {
+            e.core.kill(0xFu, 2);
+          }
+          for (unsigned k = 0; k != 300; ++k) e.step();
+          bool hit = false;
+          for (const std::string &x : e.errors) {
+            const bool mine = x.find("OA 696") != std::string::npos;
+            hit = hit || mine;
+            if (!control) EXPECT(false, "%s", x.c_str());
+          }
+          if (control) caught = caught || hit;
+          else {
+            wmax = std::max(wmax, e.core.counters["kill.notice_wait_max"]);
+            dropped += unsigned(e.core.counters["kill.redirect_dropped"]);
+            EXPECT(e.core.counters["kill"] == nw, "%llu kills, want %u", (unsigned long long)e.core.counters["kill"], nw);
+          }
+        }
+      }
+    }
+  }
+  std::printf("  kill notice first: worst wait %llu cycles, %u queued entries dropped\n", (unsigned long long)wmax,
+              dropped);
+  g_test = "kill notice first (OA 696)";
+  EXPECT(wmax <= 3, "a kill notice waited %llu cycles, over S - 1 = 3", (unsigned long long)wmax);
+  EXPECT(dropped > 0, "no kill dropped a queued entry: the cases test nothing");
+  std::printf("  %-24s %s\n", "control kill-keep-queue", caught ? "caught" : "MISSED");
+  g_test = "kill notice first (control: kill-keep-queue)";
+  EXPECT(caught, "a kill keeping its queue should fail OA 696's checks");
+}
+
+/// RA-239 (a price): SFU sharing as an SFU-class issue interval of k. Four
+/// warps of independent SFU ops, sectioned, at k = 1, 2, 4: every op
+/// retires, no two SFU issues closer than k (the bench's check), and the
+/// run slows with k. Control sfu-interval-off: the select ignores k.
+void testSfuInterval() {
+  uint64_t cyc[5] = {};
+  bool caught = false;
+  for (const unsigned k : {1u, 2u, 4u, 0u}) {
+    const bool control = k == 0;
+    g_test = control ? "SFU interval (control: sfu-interval-off)" : "SFU interval (RA-239)";
+    Config c = baseConfig();
+    c.sectioned = true;
+    c.sfu_interval = control ? 4 : k;
+    c.inject_sfu_interval_off = control;
+    Env e(c, 7);
+    for (unsigned w = 0; w != 4; ++w) {
+      std::vector<Op> p;
+      for (unsigned j = 0; j != 40; ++j) { Op o; o.k = kSfu; o.dst = j % 16; o.src[0] = 0; o.nsrc = 1; p.push_back(o); }
+      Op x; x.k = kExit; p.push_back(x);
+      e.launch(w, w, p);
+    }
+    if (control) {
+      while (!e.done() && e.t < 20000) e.step();
+      for (const std::string &x : e.errors) caught = caught || x.find("sfu_interval") != std::string::npos;
+      continue;
+    }
+    e.finish(100000);
+    for (const std::string &x : e.errors) EXPECT(false, "%s", x.c_str());
+    cyc[k] = e.t;
+    if (k > 1) EXPECT(e.core.counters["issue.sfu_interval"] > 0, "k=%u: no SFU op ever waited", k);
+  }
+  std::printf("      SFU interval: 160 SFU ops in %llu / %llu / %llu cycles at k = 1 / 2 / 4\n",
+              (unsigned long long)cyc[1], (unsigned long long)cyc[2], (unsigned long long)cyc[4]);
+  g_test = "SFU interval (RA-239)";
+  EXPECT(cyc[4] > cyc[2] && cyc[2] > cyc[1], "cycles do not grow with k");
+  EXPECT(cyc[4] >= 4 * 160, "k=4: %llu cycles for 160 SFU ops", (unsigned long long)cyc[4]);
+  std::printf("  %-24s %s\n", "control sfu-interval-off", caught ? "caught" : "MISSED");
+  g_test = "SFU interval (control: sfu-interval-off)";
+  EXPECT(caught, "SFU issues closer than k should fail the bench's check (RA-239)");
+}
+
+/// OA 700/701/703: ccv_ooe_syu_bar's credits. SYU holds them for 200
+/// cycles while the warp's exit retires: retire stops at the exit's report
+/// (stall.bar_credit, and per slot), OOE queues none, and exited waits for
+/// the report to leave. The control queues the report with no credit and
+/// skips the hold, so exited passes it: the assertion at exited must fire.
+void testBarCredit() {
+  bool caught = false;
+  for (const bool control : {false, true}) {
+    g_test = control ? "bar credit (control: bar-credit-skip)" : "bar credit hold (OA 700)";
+    Config c = baseConfig();
+    c.inject_bar_credit_skip = control;
+    Env e(c, 1);
+    std::vector<Op> p;
+    for (unsigned i = 0; i != 3; ++i) { Op a; a.k = kLane; a.dst = i; a.nsrc = 1; p.push_back(a); }
+    Op x; x.k = kExit; p.push_back(x);
+    e.launch(0, 0, p);
+    e.core.barCredits(0);
+    while (!e.done() && e.t < 200) e.step();
+    e.core.barCredits(1);
+    if (control) {
+      while (e.t < 300) e.step();   // past the exit, to its exited
+      for (const std::string &m : e.errors) caught = caught || m.find("OA 700") != std::string::npos;
+      continue;
+    }
+    e.finish(20000);
+    for (const std::string &m : e.errors) EXPECT(false, "%s", m.c_str());
+    EXPECT(e.core.counters["stall.bar_credit"] > 0, "no credit stall with SYU's credits held");
+    EXPECT(e.core.counters["stall.bar_credit.s0"] == e.core.counters["stall.bar_credit"],
+           "per-slot stall %llu, total %llu", (unsigned long long)e.core.counters["stall.bar_credit.s0"],
+           (unsigned long long)e.core.counters["stall.bar_credit"]);
+    EXPECT(e.core.counters["bar.report.exit"] == 1, "%llu exit reports, 1 expected",
+           (unsigned long long)e.core.counters["bar.report.exit"]);
+  }
+  std::printf("  %-24s %s\n", "control bar-credit-skip", caught ? "caught" : "MISSED");
+  g_test = "bar credit (control: bar-credit-skip)";
+  EXPECT(caught, "an exited sent past an unsent barrier report should fail the OA 700 check");
+}
+
 void testDiscardTail() {
   discardTail(false);
   const bool held = discardTail(true);
@@ -3606,6 +3952,8 @@ void testParkedLayout() {
   std::printf("  %-24s %s\n", "control park-layout-lost", held ? "MISSED" : "caught");
   g_test = "parked layout (control)";
   EXPECT(!held, "a restore without the layout should break the parked-layout checks");
+  restoreCancel();   // OA 705 (2), at the model's own restore lag
+  restoreFirstBind();   // OA 709 (A)(2)
 }
 
 /// TI-27 (OA's rev 170): the final-exit bit. Lanes 0-15 exit (a partial
@@ -3677,10 +4025,11 @@ void testFinalExit() {
 /// rename stalls for every warp while it takes its registers, its map
 /// comes within V-64's bound, and a restore-activate before the map is
 /// refused (V-49).
-void testRestore() {
-  g_test = "restore";
+void testRestore(unsigned lag = 0) {
+  g_test = lag ? "restore lag" : "restore";
   Config c = baseConfig();
   c.l1_spec = false;
+  c.restore_lag = lag;   // OI-427: the RTL's path to the first step
   Env e(c);
   e.keep_log = true;
   std::mt19937 rng(3);
@@ -3693,7 +4042,7 @@ void testRestore() {
   unsigned took = 0;
   RatMap map{};
   bool got = false;
-  while (!got && took != 20) {
+  while (!got && took != 20 + lag) {
     e.step();
     ++took;
     for (const RatMap &m : e.log.back().maps)
@@ -3701,10 +4050,10 @@ void testRestore() {
   }
   const unsigned w = c.rename_width, least = (kArchGprs + w - 1) / w, bound = least + 1;
   EXPECT(got, "no restore map");
-  EXPECT(took >= least && took <= bound, "the map came %u cycles after acceptance; ports allow %u, V-64 %u",
-         took, least, bound);
-  EXPECT(e.core.counters["stall.restore"] - stalls == took, "rename stalled %llu cycles for a %u-cycle restore",
-         (unsigned long long)(e.core.counters["stall.restore"] - stalls), took);
+  EXPECT(took >= least + lag && took <= bound + lag, "the map came %u cycles after acceptance; ports allow %u, V-64 %u, lag %u",
+         took, least, bound, lag);
+  EXPECT(e.core.counters["stall.restore"] - stalls == took - lag, "rename stalled %llu cycles for a %u-cycle restore, lag %u",
+         (unsigned long long)(e.core.counters["stall.restore"] - stalls), took, lag);
   EXPECT(e.core.heldGprs(0) == kArchGprs, "restore allocated %u", e.core.heldGprs(0));
   // The CTA's barrier count rides restore-allocate too: the warp may land
   // in another slot than it launched in (OA's response IS-16).
@@ -3725,6 +4074,72 @@ void testRestore() {
   bool refused = false;
   for (const std::string &x : e.errors) refused = refused || x.find("before its map") != std::string::npos;
   EXPECT(refused, "a restore-activate before the map was accepted");
+  if (!lag) return;
+  // OI-427: restores arriving together start lowest slot first (the RTL's
+  // queue), whatever their order on the channel.
+  Config c2 = baseConfig();
+  c2.l1_spec = false;
+  c2.restore_lag = lag;
+  Env e2(c2);
+  e2.keep_log = true;
+  e2.step();
+  for (unsigned sl : {3u, 1u}) {
+    Alloc r; r.warp = 20 + sl; r.slot = sl; r.op = kAllocRestoreAlloc; r.cta_slot = Env::ctaSlotOf(20 + sl);
+    e2.core.alloc(r);
+  }
+  std::vector<unsigned> order;
+  for (unsigned k = 0; k != 40 && order.size() != 2; ++k) {
+    e2.step();
+    for (const RatMap &m : e2.log.back().maps)
+      if (m.direction == 1) order.push_back(m.warp);
+  }
+  EXPECT(order.size() == 2 && order[0] == 21 && order[1] == 23, "restores arriving together mapped %s",
+         order.size() == 2 ? (std::to_string(order[0]) + "," + std::to_string(order[1])).c_str() : "short");
+  for (const std::string &x : e2.errors) EXPECT(false, "pair: %s", x.c_str());
+}
+
+/// OA 605 (4), OA 719: V-64 counts a restore-allocate from the cycle it
+/// starts, taken from restore_q_, and its wait there is held to
+/// (CCV_RAU_MIG_MAX - 1) x V-64's bound. CCV_RAU_MIG_MAX restores accepted
+/// in one cycle, one per slot, at lag 0 and 3: each maps within V-64 of its
+/// start, the last waits for all the others, and nothing fires. The control
+/// (v64-from-accept) counts V-64 from joining the queue: the second restore
+/// must break it.
+unsigned restoreQueueRun(unsigned lag, bool control, unsigned &maps) {
+  Config c = baseConfig();
+  c.l1_spec = false;
+  c.restore_lag = lag;
+  c.inject_v64_from_accept = control;
+  Env e(c);
+  e.keep_log = true;
+  e.step();
+  const unsigned n = std::min<unsigned>(ccv::kRauMigMax, c.slots);
+  for (unsigned sl = 0; sl != n; ++sl) {
+    Alloc r; r.warp = 20 + sl; r.slot = sl; r.op = kAllocRestoreAlloc; r.cta_slot = Env::ctaSlotOf(20 + sl);
+    e.core.alloc(r);
+  }
+  maps = 0;
+  for (unsigned k = 0; k != 80 && maps != n; ++k) {
+    e.step();
+    for (const RatMap &m : e.log.back().maps) maps += m.direction == 1;
+  }
+  unsigned r = maps == n ? 0u : 4u;
+  for (const std::string &x : e.errors) {
+    r |= x.find("V-64") != std::string::npos ? 1u : 2u;
+    if (!control) EXPECT(false, "lag %u: %s", lag, x.c_str());
+  }
+  return r;
+}
+
+void testRestoreQueue() {
+  g_test = "restore queue (OA 605 (4))";
+  unsigned m0 = 0, m3 = 0, mc = 0;
+  const unsigned r0 = restoreQueueRun(0, false, m0), r3 = restoreQueueRun(3, false, m3);
+  EXPECT(r0 == 0u && r3 == 0u, "queued restores: checks %u at lag 0 (%u maps), %u at lag 3 (%u maps)", r0, m0, r3, m3);
+  g_test = "restore queue (control)";
+  const unsigned rc = restoreQueueRun(0, true, mc);
+  std::printf("  %-24s %s\n", "control v64-from-accept", (rc & 1u) ? "caught" : "MISSED");
+  EXPECT(rc & 1u, "counting V-64 from acceptance should break it for a queued restore (checks %u)", rc);
 }
 
 /// A demotion's map and a restore's in the same cycle, on two slots: warp 5
@@ -3866,6 +4281,22 @@ void testFault() {
   e.core.kill(1u, 1);
   for (unsigned k = 0; k != 20; ++k) e.step();
   EXPECT(e.core.freeGprs() == c.phys_regs, "kill after a fault left %zu free", e.core.freeGprs());
+  for (const std::string &x : e.errors) EXPECT(false, "%s", x.c_str());
+  // OA 690's control, cause-stray: each stray field on the fault uop fails
+  // the input assertion.
+  bool caught = true;
+  for (unsigned stray = 1; stray != 5; ++stray) {
+    Env f(c);
+    std::vector<Op> q = p;
+    q[1].stray = stray;
+    f.launch(0, 0, q);
+    for (unsigned k = 0; k != 100; ++k) f.step();
+    bool hit = false;
+    for (const std::string &x : f.errors) hit = hit || x.find("OA 690") != std::string::npos;
+    caught = caught && hit;
+  }
+  std::printf("  %-24s %s\n", "control cause-stray", caught ? "caught" : "MISSED");
+  EXPECT(caught, "a fault uop with a stray field should fail (OA 690)");
 }
 
 /// ROB slice 4 (OI-125): rename-time faults in four sectioned warps, one a
@@ -4333,6 +4764,30 @@ void testBarrierTimer() {
   }
 }
 
+/// sched_attr's 4-bit serial (TI-862 (9)): [2:0] at bits 5:3, [3] at bit 21,
+/// above commit_width. Every code round-trips through attr() and
+/// SchedAttr::decode with every other field clear and with every other bit
+/// set, so no neighbour leaks in. Control: the 3-bit decode it replaced
+/// reads monitor arm (8) and barrier init (9) as none (0) and chwidth (1).
+void testSerialDecode() {
+  g_test = "serial decode";
+  for (unsigned ser = 0; ser != 16; ++ser) {
+    const uint32_t a = attr(0, 0, 0, 0, 0, 0, 0, ser, 0);
+    EXPECT(SchedAttr::decode(a).serial == ser, "serial %u decodes as %u", ser, SchedAttr::decode(a).serial);
+    const uint32_t others = ((1u << 22) - 1) & ~(7u << 3) & ~(1u << 21);
+    const SchedAttr d = SchedAttr::decode(a | others);
+    EXPECT(d.serial == ser && d.commit_width && d.ret && d.lat_class == 7,
+           "serial %u with every other bit set decodes as %u", ser, d.serial);
+  }
+  EXPECT(attr(0, 0, 0, 0, 0, 0, 0, kSerMonitor, 0) == 1u << 21, "monitor arm is bit 21 alone");
+  EXPECT(attr(0, 0, 0, 0, 0, 0, 0, kSerBarInit, 0) == (1u << 21 | 1u << 3), "barrier init is bits 21 and 3");
+  g_test = "serial decode (control)";
+  auto old3 = [](uint32_t a) { return (a >> 3) & 7u; };
+  EXPECT(old3(attr(0, 0, 0, 0, 0, 0, 0, kSerMonitor, 0)) == kSerNone &&
+             old3(attr(0, 0, 0, 0, 0, 0, 0, kSerBarInit, 0)) == kSerChwidth,
+         "control: the 3-bit decode is not caught");
+}
+
 /// Timed and monitored waits (TI-802; OA 665-666, OI-386): each reports at
 /// retire as bar_kind 4 or 5, its operand (RCU's aux) in phase_mask's
 /// wait_count / mwait_bound overlay, never held; the warp's waiting bit then
@@ -4341,18 +4796,20 @@ void testBarrierTimer() {
 /// Controls: wait-count-zero sends the report without its operand, and
 /// wait-bit-stuck keeps the bit past the arrival, so the trigger fires.
 void testWaitReport() {
-  bool caught[3] = {false, true, true};   // a control is caught when any of its runs misses a check
-  for (const unsigned control : {1u, 2u}) caught[control] = false;
-  for (const unsigned control : {0u, 1u, 2u}) {
+  bool caught[4] = {false, true, true, true};   // a control is caught when any of its runs misses a check
+  for (const unsigned control : {1u, 2u, 3u}) caught[control] = false;
+  for (const unsigned control : {0u, 1u, 2u, 3u}) {
     for (const bool mw : {false, true}) {
       for (const unsigned mode : {0u, 1u, 2u}) {
         const bool moves = mode == 1, guarded = mode == 2;
-        g_test = control == 1 ? "wait report (wait-count-zero)" : control == 2 ? "wait report (wait-bit-stuck)" : "wait report";
+        g_test = control == 1 ? "wait report (wait-count-zero)" : control == 2 ? "wait report (wait-bit-stuck)"
+                 : control == 3 ? "wait report (wait-guard-drop)" : "wait report";
         Config c = baseConfig();
         c.l1_spec = false;
         c.demote_wait = 30;
         c.inject_wait_count_zero = control == 1;
         c.inject_wait_bit_stuck = control == 2;
+        c.inject_wait_guard_drop = control == 3;
         Env e(c);
         e.keep_log = true;
         std::vector<Op> p;
@@ -4392,6 +4849,8 @@ void testWaitReport() {
   EXPECT(caught[1], "a wait report without its operand should fail");
   std::printf("  %-24s %s\n", "control wait-bit-stuck", caught[2] ? "caught" : "MISSED");
   EXPECT(caught[2], "a wait bit kept past the next uop should fire the trigger");
+  std::printf("  %-24s %s\n", "control wait-guard-drop", caught[3] ? "caught" : "MISSED");
+  EXPECT(caught[3], "a guarded wait reporting all lanes should fail (OA 686)");
 }
 
 /// F-BARRIER (IS-16, ISA v1.9 O-59): a barrier whose ID is at or above its
@@ -5356,6 +5815,14 @@ uint64_t g_map_waits = 0, g_map_kill_waiting = 0;
         it = it->second.warp == wp ? e.fetched.erase(it) : std::next(it);
     };
     auto launch = [&](unsigned s) {
+      // Never a warp_id another slot still holds (parked or killing): RAU
+      // reuses an id only once it is free (seed 173 launched a held one).
+      for (bool held = true; held;) {
+        held = false;
+        for (unsigned t = 0; t != 4; ++t)
+          if (t != s && st[t] && warp[t] == next_warp) held = true;
+        if (held) next_warp = (next_warp + 1) % 24;
+      }
       // A warp_id comes round again: FET forgets its last run.
       e.w.erase(std::remove_if(e.w.begin(), e.w.end(), [&](const Env::Warp &x) { return x.id == next_warp; }),
                 e.w.end());
@@ -5412,19 +5879,32 @@ uint64_t g_map_waits = 0, g_map_kill_waiting = 0;
 
 /// OA 604 (A): the slot random seeds that reach what the few seeds a control
 /// runs do not: a demoting slot's drained held while its map arrives in
-/// ooe_ratmap's queue behind a lower slot's (drained.map_wait, seed 26), and a kill dropping a
+/// ooe_ratmap's queue behind a lower slot's (drained.map_wait, seed 4 since OA 650's
+/// rs_free_lag 1 moved it off seed 26), and a kill dropping a
 /// waiting map (map.kill_dropped_waiting, seed 91 since OA 633 (A)'s late
 /// squash free moved it off sectioned seed 395; arriving maps
 /// a kill drops never reach a bench). So ooe_ratmap's release-early and
-/// kill-map-send controls are caught at a control's few seeds. A model
+/// kill-map-send controls are caught at a control's few seeds (seed 91 at
+/// rs_late_lag 0, below). A model
 /// change that moves them off these seeds fails here: rescan with
 /// OOE_MAP_SCAN=1 ooe-test --map-scan and pick new ones.
 [[maybe_unused]] void testMapWait() {
   const uint64_t w0 = g_map_waits, k0 = g_map_kill_waiting;
-  testSlotRandom(1, false, 26);
+  testSlotRandom(1, false, 4);
+  // Seed 91 at OA-645 L1's late count an edge sooner: the hold moves every
+  // scanned seed off a kill dropping a waiting map (none in 800 at
+  // rs_late_lag 1), and ooe_ratmap's kill-map-send is caught at it anyway.
+  static void (*hook)(Config &) = nullptr;
+  hook = g_config_hook;
+  g_config_hook = [](Config &c) {
+    if (hook) hook(c);
+    c.rs_late_lag = 0;
+    c.rs_free_lag = 0;   // and OA 650's free lag, which moves it off too (none in 800)
+  };
   testSlotRandom(1, false, 91);
+  g_config_hook = hook;
   g_test = "map wait";
-  EXPECT(g_map_waits > w0, "slot random seed 26 no longer holds a drained behind its map");
+  EXPECT(g_map_waits > w0, "slot random seed 4 no longer holds a drained behind its map");
   EXPECT(g_map_kill_waiting > k0, "slot random seed 91 no longer drops a waiting map at a kill");
 }
 
@@ -5670,6 +6150,79 @@ void testObsLag() {
   std::printf("    (lag 8)\n");
   EXPECT(late != 0, "a demote at the A1's send with lag 8 should name demote_atomic_race");
   EXPECT((late & ~0xffu) == 0, "a race named at an offset of 8 or more (0x%x)", late);
+}
+
+/// OA-645 L1 (rs_late_lag): ooe_rs's late frees reach rename's counters
+/// two edges after the free, the entry held through the cycle between.
+/// Random programs at the default RS and at half of it, each with the
+/// knob off and on, run to the end under the core's invariants; the
+/// cycles print as the model's figure (RH prices the kernels).
+void testRsLateLag(unsigned seeds = 6) {
+  for (const bool half : {false, true}) {
+    double cy[2] = {};
+    for (const unsigned lag : {0u, 1u}) {
+      g_test = half ? "rs late lag (half RS)" : "rs late lag";
+      for (unsigned seed = 1; seed <= seeds; ++seed) {
+        Config c = baseConfig();
+        if (half) { c.rs_rcu /= 2; c.rs_miu /= 2; }
+        c.rs_free_lag = 0;   // L1's knob alone (OA 650 made rs_free_lag 1 the default)
+        c.rs_late_lag = lag;
+        std::mt19937 rng(seed);
+        Env e(c, seed);
+        e.miss_pct = 20;
+        for (unsigned i = 0; i != 4; ++i) e.launch(i, i, randomProgram(rng, 300, true));
+        e.finish();
+        cy[lag] += double(e.t) / seeds;
+      }
+    }
+    std::printf("  rs late lag (%s RS, %u seeds): %.0f -> %.0f cycles (%+.3f%%)\n", half ? "half" : "default", seeds,
+                cy[0], cy[1], 100.0 * (cy[1] / cy[0] - 1.0));
+    if (seeds > 6) {   // --late-lag: the references beside it, all late (ren_credit 1) and every free a cycle on
+      for (const int k : {0, 1}) {
+        double r = 0;
+        for (unsigned seed = 1; seed <= seeds; ++seed) {
+          Config c = baseConfig();
+          if (half) { c.rs_rcu /= 2; c.rs_miu /= 2; }
+          c.rs_free_lag = 0;
+          if (k == 0) c.ren_credit = 1; else c.rs_free_lag = 1;
+          std::mt19937 rng(seed);
+          Env e(c, seed);
+          e.miss_pct = 20;
+          for (unsigned i = 0; i != 4; ++i) e.launch(i, i, randomProgram(rng, 300, true));
+          e.finish();
+          r += double(e.t) / seeds;
+        }
+        std::printf("    reference %s: %.0f (%+.3f%%)\n", k == 0 ? "ren_credit 1" : "rs_free_lag 1", r, 100.0 * (r / cy[0] - 1.0));
+      }
+    }
+    // The model's own figure, either sign: the knob only has to act.
+    EXPECT(cy[1] != cy[0], "rs_late_lag changed nothing (%.0f cycles both)", cy[0]);
+  }
+}
+
+/// OA 650 (rs_free_lag 1, the default): ooe_rs allocates from a pick a
+/// cycle ahead, so no RS entry is allocated before free+2. Random programs
+/// run clean; control free1 lets allocation take last cycle's frees, and
+/// the model's own check (rsAlloc, "OA 650:") must name them.
+unsigned rsFreeLagRun(bool free1, unsigned seed) {
+  Config c = baseConfig();
+  c.inject_rs_free1 = free1;
+  std::mt19937 rng(seed);
+  Env e(c, seed);
+  e.miss_pct = 20;
+  for (unsigned i = 0; i != 4; ++i) e.launch(i, i, randomProgram(rng, 300, true));
+  for (unsigned k = 0; k != 40000 && !e.done(); ++k) e.step();
+  unsigned n = 0;
+  for (const std::string &x : e.errors) n += x.find("OA 650:") != std::string::npos;
+  return n;
+}
+void testRsFreeLag() {
+  g_test = "rs free lag (OA 650)";
+  unsigned clean = 0, ctl = 0;
+  for (unsigned seed = 1; seed <= 3; ++seed) { clean += rsFreeLagRun(false, seed); ctl += rsFreeLagRun(true, seed); }
+  EXPECT(clean == 0, "an RS entry allocated a cycle after its free, %u times", clean);
+  std::printf("  %-24s %s\n", "control free1", ctl ? "caught" : "MISSED");
+  EXPECT(ctl > 0, "control free1: no allocation a cycle after a free was named");
 }
 
 /// No demotion mid-atomic (V-70): no trigger while it is at the head in
@@ -6518,6 +7071,11 @@ void testLateNames() {
       // dips N-b has without it (40 seeds at the prompt free show them;
       // raised to OA in OI-350): kept off until N-b is settled.
       c.sq_free_late = false;
+      // The same for OA-645 L1's late RS count (rs_late_lag 1 moves the
+      // schedule onto another of those dips, and off late-unfilled-now's).
+      c.rs_late_lag = 0;
+      // And OA 650's rs_free_lag 1, which moves it off late-unfilled-now's dip too.
+      c.rs_free_lag = 0;
       c.inject_late_reserve_seen = ctl == 1;
       c.inject_late_room_no_floor = ctl == 2;
       c.inject_late_unfilled_now = ctl == 3;
@@ -7116,6 +7674,10 @@ void testCogrant() {
     // And the squash's prompt RS free they were found under (OA 633 (A)'s
     // free a cycle later moves both off the edge, as the geometry did).
     c.sq_free_late = false;
+    // And the RS's late count an edge sooner (OA-645 L1 moves both off it too).
+    c.rs_late_lag = 0;
+    // And the RS's allocation a cycle after the free (OA 650's rs_free_lag 1 moves both off it).
+    c.rs_free_lag = 0;
     c.inject_no_cogrant = no_cogrant;
   };
   for (const bool control : {false, true}) {
@@ -7514,12 +8076,14 @@ void swapSweep(unsigned seeds) {
 /// warps; every warp retires its whole program, through swaps.
 void testSwap() {
   // The policy, evict (DA), under every go form; swap, the knob, beside it.
+  // Go forms 1 and 2 (rename_one_warp) are model-only (OA 710, OI-435): the
+  // RTL builds form 0 alone.
   uint64_t abandoned = 0;
   for (unsigned mode : {Env::kEvict, Env::kSwap})
     for (unsigned one : {0u, 1u, 2u})
       for (unsigned seed = 1; seed <= 6; ++seed) {
         if (mode == Env::kSwap && one != 0) continue;
-        g_test = std::string(mode == Env::kEvict ? "evict" : "swap") + " go " + std::to_string(one) + " seed " +
+        g_test = std::string(mode == Env::kEvict ? "evict" : "swap") + " go " + std::to_string(one) + (one ? " (model-only)" : "") + " seed " +
                  std::to_string(seed);
         Config c = baseConfig();
         c.decq = 13;
@@ -8238,6 +8802,32 @@ int ooeTestDirectedPrePostWith(void (*pre)(const Core &), void (*post)(const Cor
   g_pre_cycle_hook = nullptr;
   return f;
 }
+/// The parked layout (TI-25: narrow registers parked off position 0, then
+/// restore-allocated) with both hooks, every core configured first by cfg:
+/// the sectioned rename bench's park-lost control needs it (piece (f)).
+int ooeTestParkedPrePostWith(void (*pre)(const Core &), void (*post)(const Core &), void (*cfg)(Config &)) {
+  g_pre_cycle_hook = pre;
+  g_cycle_hook = post;
+  g_config_hook = cfg;
+  parkedLayout(false, 40);
+  restoreCancel();
+  g_config_hook = nullptr;
+  g_cycle_hook = nullptr;
+  g_pre_cycle_hook = nullptr;
+  return g_fail;
+}
+/// The swap test (restore-allocates through rename's ports, piece (f)) with
+/// both hooks, every core configured first by cfg (test/ooe/rename_tb.cpp).
+int ooeTestSwapPrePostWith(void (*pre)(const Core &), void (*post)(const Core &), void (*cfg)(Config &)) {
+  g_pre_cycle_hook = pre;
+  g_cycle_hook = post;
+  g_config_hook = cfg;
+  testSwap();
+  g_config_hook = nullptr;
+  g_cycle_hook = nullptr;
+  g_pre_cycle_hook = nullptr;
+  return g_fail;
+}
 /// A bench's run in one of the clock-gating scenarios (docs/rtl-coding-
 /// style.md; test/ooe/cg_trace.h), each the model's own traffic, so a bench
 /// checks every scenario as it checks any run:
@@ -8362,6 +8952,11 @@ int main(int argc, char **argv) {
     sweepSections();
     return g_fail ? 1 : 0;
   }
+  if (argc > 1 && std::string(argv[1]) == "--late-lag") {   // OA-645 L1's knob alone, 24 seeds
+    testRsLateLag(24);
+    std::printf("ooe-test --late-lag: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
+    return g_fail ? 1 : 0;
+  }
   if (argc > 1 && std::string(argv[1]) == "--obs-lag") {   // OI-354's knob alone
     testObsLag();
     std::printf("ooe-test --obs-lag: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
@@ -8370,6 +8965,11 @@ int main(int argc, char **argv) {
   if (argc > 1 && std::string(argv[1]) == "--demote-hold") {   // OA 640's hold alone
     testDemoteHold();
     std::printf("ooe-test --demote-hold: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
+    return g_fail ? 1 : 0;
+  }
+  if (argc > 1 && std::string(argv[1]) == "--first-bind") {   // OA 709 (A)(2)'s check alone
+    restoreFirstBind();
+    std::printf("ooe-test --first-bind: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
     return g_fail ? 1 : 0;
   }
   if (argc > 1 && std::string(argv[1]) == "--sq-gap") {   // OA 636's assertion alone
@@ -8522,6 +9122,8 @@ int main(int argc, char **argv) {
   testCeilingGo();
   testDemote();
   testRestore();
+  testRestore(3);   // OI-427
+  testRestoreQueue();
   testKill();
   testFault();
   testSectionFaults();
@@ -8532,6 +9134,7 @@ int main(int argc, char **argv) {
   testBarPend();
   testBarrierTimer();
   testWaitReport();
+  testSerialDecode();
   testBarrierFault();
   testMemFault();
   testMemFault(true);
@@ -8565,6 +9168,10 @@ int main(int argc, char **argv) {
   testSwap();
   testDemoteRefused();
   testDiscardTail();
+  testRedirectAfterNotice();
+  testKillNoticeFirst();
+  testSfuInterval();
+  testBarCredit();
   testParkedLayout();
   testFinalExit();
   testCtaSlot();
@@ -8582,6 +9189,7 @@ int main(int argc, char **argv) {
   testRestoreRotation();
   testRestoreRotation(true);
   testKeepRowSettled();
+  testRsFreeLag();
   {
     // OI-90 (OA's rev 286): the hold, on the atom-early-wake storm.
     unsigned over[2];
