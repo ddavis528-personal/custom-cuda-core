@@ -269,3 +269,8 @@ OOE's copy of timed_only agreed: FET sets it, DEC copies to crack siblings, OOE 
 - u_ratmap mpw/mpa offset: option A (nets _cq04h; u_slot.mpw/mpa_cq01h lag 3, free_map_wait; slot_tb mpw-drop). B (a check-xloop-lag exception) refused; it would be DA's.
 - Item 5: the rbusy_l budget removal is fine. Dropping ooe_slot's evo copy flop is OK only if check-ngd's copy rule passes; otherwise DA waiver for 8 vs 7 ungated flops.
 - The lint-rtl.py bugs are IN's. S1 0 (structural).
+## OA 716 (rev 717), re OI-440, OA 714 kill credit
+- Model fix accepted as built; may ride OI's next push. OA 714 stays open until the control trips live: FI's FET kernel+seed with and without --break kill-credit-return must fail FI's strict assert and OI's (the 17 stub-FET runs are not that control).
+- RTL plan confirmed: (a) ooe_slot ntk_cq02h (hitk half of ntc) per slot; (b) ooe_decq kfl_cq01h drops the slot's uops and edge-staged arrivals, crd 0, later returns capped at arrivals since the notice, mark cleared at next warp take; (c) decq_tb count assert, control kill-credit-return must fire; (d) dmo stays out of kfl (OA 451, AR 395 (2)).
+- The slot->decq->slot loop (hw_cq02h -> held_walk) needs a CCV-L23 declaration in ccv_ooe.feedback.json; signed when written, on OA 715's terms.
+- Order: not gated on FA-30 nor held for RS/ROB drops; the decq kill path lands as its own piece before ooe_fet_decq_credit_* untie from 0. Flop/NGD cost from OI as RTL figures. S1 0 (structural).
