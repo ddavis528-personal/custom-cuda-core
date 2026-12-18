@@ -145,7 +145,8 @@ rtl/ngd-ratchet.json, awaiting budgets or a redesign; the list only
 shrinks.
 
   tools/check-ngd.py              every unit, the ratchet and the blocks
-  tools/check-ngd.py --unit NAME  one unit, with its ports
+  tools/check-ngd.py --unit NAME  one unit, with its ports, and the block read
+                                  (check-cg.py block_reads; EI, re TI-913)
   tools/check-ngd.py --selftest   the negative controls
 """
 import argparse
@@ -3288,7 +3289,15 @@ def main_check(only=None, seed=False):
     if only:
         for _, msg in findings(units[0], budgets, parents):
             print("    " + msg)
-        return 0
+        # The block read the full run makes (EI, re TI-913): every design
+        # file read together for each assembled block, which a unit's own
+        # file list can pass while one of its files breaks it.
+        blines, bfails = cg.block_reads(cg.design_modules())
+        for l in blines:
+            print("  " + l)
+        for f in bfails:
+            print("    " + f)
+        return 1 if bfails else 0
     ratchet = load(RATCHET, "modules", {})
     fan = load(RATCHET, "fanout", {})
     fails = policy(units, budgets, ratchet, modules, fan=fan,

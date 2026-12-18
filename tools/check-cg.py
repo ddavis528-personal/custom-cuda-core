@@ -3,7 +3,8 @@
 
     tools/check-cg.py              every unit, the waivers, the ratchet
     tools/check-cg.py --selftest   the negative controls (test/cg/fixtures/)
-    tools/check-cg.py --unit NAME  one unit, every group listed
+    tools/check-cg.py --unit NAME  one unit, every group listed, with its module
+                                   budget and the block read (EI, re TI-913)
 
 The rules are docs/rtl-coding-style.md, "Local clock gating":
 
@@ -3872,6 +3873,50 @@ def report(u, verbose):
             u.icg_depth.get(c, 0.0), " ".join(cells), c, ", ".join(fan[c]) or "nothing"))
 
 
+def unit_policy(findings, modules, units, waivers, ratchet, fratchet):
+    """policy() over a --unit run (EI, re TI-913): the unit's module budget,
+    then the waivers and ratchet entries of its module. A finding left open
+    fails, as it would in the full run. What only the other units of the
+    module can settle (a waiver or a ratchet entry this unit does not use)
+    is a note, not a failure: the full run decides it. Returns the
+    failures, the budget's lines and the notes."""
+    um = {u.module for u in units}
+    fails, lines = policy(findings, {m: v for m, v in modules.items() if m in um}, units,
+                          [w for w in waivers if w.get("module") in um],
+                          {m: v for m, v in ratchet.items() if m in um},
+                          fratchet={m: v for m, v in fratchet.items() if m in um})
+    hard, notes = [], []
+    for f in fails:
+        if f.startswith("ratchet:") or "excuses nothing" in f:
+            notes.append("note (the full run decides, over every unit of the module): " + f)
+        else:
+            hard.append(f)
+    return hard, lines, notes
+
+
+def block_reads(modules, parts=None):
+    """The gate's block read (partitions, Structure), as the full run makes
+    it for the block budget and RST-2: every design file under rtl/, less
+    DESIGN_SKIP, read together for each assembled block. A file a unit reads
+    with its own list can still break it (EI, re TI-913: dec_slot imported
+    ccv_ops_pkg, which lives in rtl/generated/, with no include), so a --unit
+    run makes it too. Returns its lines and its failures."""
+    parts = partitions(modules) if parts is None else parts
+    if not parts:
+        return ["block read: no block assembled yet, so none is read"], []
+    lines, fails = [], []
+    for name, top, files, bbs in parts:
+        try:
+            structure("blk_" + name, top, files, bbs)
+            lines.append("block read: %s (%s, %d files) elaborates" % (name, top, len(files)))
+        except SystemExit as e:
+            err = [l for l in str(e).splitlines() if "ERROR" in l][:3] or str(e).splitlines()[:3]
+            fails.append("block read: %s (%s) fails, as the full run's would: %s; a design file "
+                         "that imports a package under rtl/generated/ includes it first "
+                         "(gen-ops.py's guard)" % (name, top, " | ".join(err)))
+    return lines, fails
+
+
 def unmeasured(units):
     """A unit its bench could not run fails rather than being skipped: every
     scenario is checked traffic (DA, 2026-10-21), so a bench that fails one
@@ -3918,16 +3963,29 @@ def main_check(only=None, verbose=False):
                 u.name, rlat[u.name], "its deepest endpoints" if off else "every endpoint"))
     aratchet = load(ARRAY_RATCHET, "instances")
     if only:
+        # What the full run holds this unit to beyond its own measures (EI,
+        # re TI-913): its module's budget, waivers and ratchet entries, and
+        # the block read. Both had reached the gate first on dec_slot.
+        # The source findings cover every design module (form_check); a unit
+        # run answers for its own.
+        findings = [f for f in findings if f.module in {u.module for u in units}]
+        pfails, plines, notes = unit_policy(findings, modules, units, waivers, ratchet,
+                                            fratchet)
         for f in findings:
-            print("    " + str(f))
+            print("    %s%s" % (str(f), "" if f.status == "open" else "  [%s]" % f.status))
         afails, alines = array_ratchet(units, {m: v for m, v in aratchet.items()
                                                if m in {u.module for u in units}})
         _, mlines, _ = array_metrics(array_parts(units))
-        for l in alines + mlines:
+        blines, bfails = block_reads(modules)
+        for l in alines + mlines + [l.strip() for l in plines] + notes + blines:
             print("  " + l)
-        for f in afails:
+        shown = {str(f) for f in findings}
+        for f in afails + [x for x in pfails if x not in shown] + bfails:
             print("    " + f)
-        return 1 if unmeasured(units) or afails else 0
+        print("  unit %s: %s" % (only, "FAIL" if unmeasured(units) or afails or pfails or bfails
+                                  else "passes what the full run holds it to, its block "
+                                       "budget and the other units aside"))
+        return 1 if unmeasured(units) or afails or pfails or bfails else 0
     parts = partitions(modules)
     fails, lines = policy(findings, modules, units, waivers, ratchet, parts=parts,
                           fratchet=fratchet)
@@ -4844,6 +4902,33 @@ def selftest():
     fails, _ = run_policy(("cg_fx_small",), [w_small])
     expect(any("excuses nothing" in x for x in fails),
            "a waiver for what a module budget takes was accepted")
+    # 13b. A --unit run (EI, re TI-913) holds the unit to its module's
+    #     budget as the full run does: within it passes, past it fails;
+    #     a waiver of the module the unit does not use is a note there, for
+    #     the full run to decide over every unit of the module.
+    def run_unit(mods_in, waivers=()):
+        fs = [f for f in findings() if f.module in mods_in]
+        return unit_policy(fs, mods, [x for x in allu if x.module in mods_in],
+                           [dict(w) for w in waivers], {}, {})
+    hard, _, notes = run_unit(("cg_fx_small",))
+    expect(not hard, "a --unit run failed a unit within its module budget: %s" % hard)
+    hard, _, _ = run_unit(("cg_fx_form",))
+    expect(any("CG-1 cg_fx_form" in x and "d_q" in x for x in hard),
+           "a --unit run passed a unit past its module budget")
+    hard, _, notes = run_unit(("cg_fx_good",), [w_stale])
+    expect(not hard and any("excuses nothing" in x for x in notes),
+           "a --unit run failed, or dropped, a waiver only the full run can judge: %s, %s"
+           % (hard, notes))
+    #     And to the block read: every design file read together, so a file
+    #     that imports a package the read does not list fails it, though
+    #     the module is in no block; with the package listed it elaborates.
+    imp = ["test/cg/fixtures/cg_fx_small.sv", "test/cg/fixtures/cg_fx_pkgimp.sv"]
+    _, rfail = block_reads({}, [("fx_imp", "cg_fx_small", imp, [])])
+    expect(any("fx_imp" in x and "cg_fx_pkg" in x for x in rfail),
+           "the block read passed a file whose package it does not read: %s" % rfail)
+    ok_l, rfail = block_reads({}, [("fx_imp_ok", "cg_fx_small",
+                                  ["test/cg/fixtures/cg_fx_pkg.sv"] + imp, [])])
+    expect(not rfail and ok_l, "the block read failed with the package listed: %s" % rfail)
     # 14. The block budget: what the modules took counts against 2% of the
     #     block's flops, per instance. 8 of 520 holds; 13 of 269 does not.
     fx = ["test/cg/fixtures/%s.sv" % m for m in ("cg_fx_wide", "cg_fx_small")]
