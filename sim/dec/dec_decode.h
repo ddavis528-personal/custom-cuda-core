@@ -44,8 +44,8 @@ struct Decoded {
   /// The source registers in src_arch order (srcRegs' rules, from fields).
   std::vector<unsigned> src;
   bool src_ok = true;
-  /// The slots FET's predecode charged: the matched row's (ranges and length
-  /// unchecked, as FET checks neither), 1 for a word that matches no row.
+  /// The slots FET's predecode charged (slotsOfWord): its opcode's row's,
+  /// the full mask, length and ranges unchecked; 1 for an unknown opcode.
   unsigned slots = 1;
 };
 

@@ -74,15 +74,6 @@ int64_t immAt(const Decoded &d, int8_t k) {
 
 uint32_t chwMask(const Decoded &d) { return d.imms.empty() ? 0u : uint32_t(d.imms[0]) & 0xffffu; }
 uint32_t predMask(const Decoded &d) { return d.quals.empty() ? 0u : d.quals[0] & 15u; }
-/// A row's decode slots for this word (slotsOf's rules, from fields).
-unsigned rowSlots(const OpInfo *op, const Decoded &d) {
-  switch (op->slots) {
-  case kSlotsTwo: return 2;
-  case kSlotsMaskPop: return popOr1(op->chw == 2 ? chwMask(d) : predMask(d));
-  case kSlotsTwoIfGuarded: return op->guard && barRelease() ? 2u : 1u;
-  default: return 1;
-  }
-}
 
 /// srcRegs' rules (stub.h), from the fields rather than the record's uses.
 void sources(Decoded &d) {
@@ -110,6 +101,12 @@ Decoded decodeWord(uint64_t word, unsigned len, const std::string &brk) {
   Decoded d;
   d.len = len;
   const uint64_t w = len >= 8 ? word : word & ((1ull << (8 * len)) - 1);
+  // The slots FET's predecode charged the word (D11 (9); FA on EI-15 (4),
+  // rev 96): slotsOfWord, the one count FET's charge and the DEC stub share,
+  // its row found by the opcode alone (predecodeOfWord, EI-16), before any
+  // length, range or full-mask check, since FET checks none. ill-unpadded
+  // (a control) leaves an F-ILLEGAL word at 1, the leak the ruling closes.
+  if (brk != "ill-unpadded") d.slots = slotsOfWord(w);
   const OpEnc *e = encOfWord(w);
   if (!e) {
     if (brk != "dec-no-unclaimed") d.unclaimed = unclaimedOfWord(w);
@@ -146,12 +143,6 @@ Decoded decodeWord(uint64_t word, unsigned len, const std::string &brk) {
     }
   }
   if (brk == "dec-swap-src" && d.gin.size() >= 2) std::swap(d.gin[0], d.gin[1]);
-  // The slots FET's predecode charged the word (D11 (9), FA on EI-15 (4)):
-  // its matched row's, from the row and the word's own mask fields, before
-  // any length or operand-range check, since FET checks neither. A word that
-  // matches no row keeps 1. ill-unpadded (a control) leaves an F-ILLEGAL
-  // word at 1, the leak FA's ruling closes.
-  if (brk != "ill-unpadded") d.slots = rowSlots(&kOps[e->opcode - 1], d);
   if (e->bytes != len) {
     d.why = fmt("word %012llx is %s, %u bytes, but FET delivered %u", (unsigned long long)w,
                 kOps[e->opcode - 1].name, e->bytes, len);
@@ -170,7 +161,7 @@ Decoded decodeWord(uint64_t word, unsigned len, const std::string &brk) {
       return d;
     }
   d.op = &kOps[e->opcode - 1];
-  if (brk == "ill-unpadded") d.slots = rowSlots(d.op, d);
+  if (brk == "ill-unpadded") d.slots = slotsOfWord(w);
   if (porCopyAsPmov() && !std::strcmp(d.op->name, "POR") && d.quals.size() >= 2 &&
       d.quals[0] == d.quals[1])
     d.op = opByName("PMOV");
