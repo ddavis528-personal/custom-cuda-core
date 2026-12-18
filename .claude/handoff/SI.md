@@ -22,7 +22,8 @@ the live doc wins). Started by Daniel 2026-12-17. Session home installed and
   SI-1, SI-3 agreed and in the model (S5a (c), (h) = O-102, (i), (j); SYU
   tab rev 100). SI-2 closed by TI-877.
   Open: SI-4 (IN-93's syu_unit, 808cc0adb, not yet pushed); re:SI-4 (rev
-  9, IN notified) gives 38 tests / 26 controls plus the census line.
+  9, IN notified) gave 38 tests / 26 controls plus the census line; the
+  k-th wait check makes it 27 controls, 20 checks (tell IN after its push).
   SI-5 (IN, FYI: CCV_JOBS=4 OOM-killed check-cg; push at CCV_JOBS=2).
   SI-6 (TI ask, WI FYI; notified): the RAU stub ignores cru_twake, so with
   CCV_SYU_CRU=1 kernel wait hangs (a demoted timed waiter is never
@@ -45,7 +46,8 @@ the live doc wins). Started by Daniel 2026-12-17. Session home installed and
    1 once TI-888 lands (TI rings SI): rerun wait with CCV_SYU_CRU=1.
 2. Until IN-93's syu_unit lands, a sim/syu/ change runs every section
    (hours); push with CCV_JOBS=2 (SI-5). Tell IN the counts after a change.
-   Last push: bf4957c11 (RESUMED SCOPED PASS 34/34; census commit df016067c).
+   Last pushes: bf4957c11 (census), 3b603d428 (handoff). Then the k-th
+   wait check (S12 (2), SI/model.md).
 3. M0 still needs: SA-23's directed SYU kernels (5 of the stub's SYU breaks
    fail no S1 kernel), cm32/cm128 cycles (not in the tree yet), area in one
    unit, Phase 1a's contend (WI's). Then the RTL (Phase 2).

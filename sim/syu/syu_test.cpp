@@ -700,7 +700,7 @@ const char *const kControls[] = {
     "syu-wait-unarrived-parks", "syu-kill-keeps-pending", "syu-no-op1-cancel",
     "syu-kill-ack-late", "syu-final-exit-checks", "init-at-arrivals-waits",
     "syu-inject-id-16", "syu-inject-id-count", "syu-no-check-hold",
-    "syu-check-hold-exits-only",
+    "syu-check-hold-exits-only", "syu-inject-early-release",
 };
 
 /// Runs the suite; returns the failures.
@@ -759,6 +759,7 @@ const char *const kChecks[] = {
     "no op 0 freed it", "still holds", "with answers unsent", "with lanes",
     "which is not live", "is 16 or more", "F-BARRIER at dispatch", "but not context",
     "past CCV_SYU_KILL_ACK_BOUND", "still wait at the end",
+    "is released by completion",
 };
 
 /// --census: S13 (1) and (2) at the unit level.

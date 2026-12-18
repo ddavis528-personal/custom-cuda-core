@@ -280,6 +280,15 @@ private:
   std::array<std::array<uint32_t, kIds>, kCtx> ever_arrived_{};
   std::array<uint64_t, kCtx> pend_since_{};   ///< when a context's oldest pending lane entered
   std::array<std::array<uint64_t, kIds>, kSlots> done_{};
+  /// S12 (2), CP-108 (4): under the default rule, with no count and no exit
+  /// in the CTA, a lane's plain wait after its k-th arrive is released by
+  /// completion k. dflt_k_ is the completion (done_ + 1) a lane's last
+  /// default-rule arrive at an id belongs to, 0 if none (a parked lane
+  /// issues no arrive, so it holds until the release). A count or an exit takes
+  /// the (slot, id) or the slot out of the check until the next op 1.
+  std::array<std::array<std::array<uint64_t, kLanes>, kIds>, kCtx> dflt_k_{};
+  std::array<uint16_t, kSlots> counted_{};
+  std::array<bool, kSlots> exited_{};
   struct Tail { uint64_t from = 0; bool open = false; };
   std::array<Tail, kCtx> tail_{};
 
@@ -316,6 +325,7 @@ private:
   bool checkHold(const Report &r) const;   ///< S5a (j)   ///< some lane of the CTA is live (S5a (c))
   void complete(unsigned slot, unsigned id, unsigned warp, bool clear);
   void moveWaiters(const Completion &c);
+  void kthCheck(unsigned v, uint32_t lanes, unsigned slot, unsigned id);
 
   // Helpers.
   unsigned entryOf(unsigned slot, unsigned id) const { return (slot_[slot].base + id) % kEntries; }

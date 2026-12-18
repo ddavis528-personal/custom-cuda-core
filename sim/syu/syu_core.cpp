@@ -264,6 +264,8 @@ void Core::mArrive(Stage &s) {
     hit("syu_arrive");
   }
   if (en.n == 0) {
+    for (unsigned l = 0; l != kLanes; ++l)
+      if (lanes >> l & 1u) dflt_k_[c][id][l] = done_[sl][id] + 1;
     // Default rule: OR in, recompute covered, and test the CTA (S4). The
     // counter counts the newly arrived lanes, so an init can test it
     // (S5a (h)); a second arrival in a phase changes nothing.
@@ -277,11 +279,16 @@ void Core::mArrive(Stage &s) {
       wr_.data[id % kIdsPerArray] = 0;   // its lanes were the completing phase
       c_next_ = {true, sl, id, ent_[e].parity, true, true, s.r.arrived, c, false};
       hit("syu_complete_default");
+    } else if (brk("syu-inject-early-release")) {   // waiters released by an arrive: kthCheck must catch it
+      moveWaiters({true, sl, id, ent_[e].parity, true, true, s.r.arrived, c, false});
     }
     s.phases_done = s.phases = 1;
     return;
   }
   // Count rule (S4): X computed the split; M applies a phase a cycle.
+  if (s.phases_done == 0)
+    for (unsigned l = 0; l != kLanes; ++l)
+      if (lanes >> l & 1u) dflt_k_[c][id][l] = 0;
   if (s.phases == 0) {   // no phase completes: counter += p
     en.counter += pop(lanes);
     writeRow(s);
@@ -366,6 +373,7 @@ void Core::mWait(Stage &s) {
   if (s.r.kind == kWait) {
     if (s.met & ~ever_arrived_[c][id]) hit("syu_wait_never_arrived");
     if (s.met) hit("syu_wait_met");
+    if (s.met) kthCheck(c, s.met, s.r.slot, id);
     if (rest) { recordWait(c, rest, kWBarrier, id, 0); hit("syu_wait_parked"); }
   } else {
     if (s.met) hit(ent_[entryOf(s.r.slot, id)].parity ? "syu_phase_met_1" : "syu_phase_met_0");
@@ -384,6 +392,7 @@ void Core::mExit(Stage &s) {
   if (lanes & waitingLanes(c)) fail("context %u lanes %08x exit while they wait", c, lanes & waitingLanes(c));
   x.live = s.new_live;
   hit(x.live ? "syu_exit_partial" : "syu_exit_final");
+  if (lanes) exited_[sl] = true;
   for (unsigned id = 0; id != kIds; ++id) {
     const unsigned a = id / kIdsPerArray;
     const uint32_t sg = (row_valid_[c] >> id & 1u) ? s.exit_rows[a][id % kIdsPerArray] : 0u;
@@ -473,6 +482,7 @@ void Core::mInit(Stage &s) {
   if (!(s.r.issue & s.r.guard)) return;
   en.n = s.r.aux & kCountMax;
   hit("syu_init");
+  if (en.n != 0) counted_[sl] |= uint16_t(1u << id);
   if (en.n == 0) {
     check_[sl] |= uint16_t(1u << id);
     return;
@@ -561,8 +571,27 @@ void Core::moveWaiters(const Completion &cm) {
       if (w.kind == kWPhase && cm.final && w.expect == want) m |= 1u << l;
     }
     if (!m) continue;
+    uint32_t bw = 0;
+    for (unsigned l = 0; l != kLanes; ++l)
+      if ((m >> l & 1u) && lw_[v][l].kind == kWBarrier) bw |= 1u << l;
+    if (bw) kthCheck(v, bw, cm.slot, cm.id);
     toPending(v, m);
     tail_[v] = {cm.from, true};
+  }
+}
+
+/// S12 (2), CP-108 (4): a plain wait's lanes, released now, after a
+/// default-rule arrive k, are released by completion k: met at once with
+/// completion k the last, or parked and moved by completion k.
+void Core::kthCheck(unsigned v, uint32_t lanes, unsigned sl, unsigned id) {
+  if ((counted_[sl] >> id & 1u) || exited_[sl] || ent_[entryOf(sl, id)].n != 0) return;
+  for (unsigned l = 0; l != kLanes; ++l) {
+    if (!(lanes >> l & 1u)) continue;
+    const uint64_t k = dflt_k_[v][id][l];
+    if (k && done_[sl][id] != k)
+      fail("context %u lane %u: a wait after arrive %llu at barrier %u is released by completion %llu",
+           v, l, (unsigned long long)k, id, (unsigned long long)done_[sl][id]);
+    if (k) hit("syu_kth_checked");
   }
 }
 
@@ -754,6 +783,8 @@ void Core::applyOp(const AllocOp &o) {
     if (st.valid) fail("op 1 allocates CTA slot %u, which is live (no op 0 freed it)", sl);
     st = {true, o.base % kEntries, o.count, o.warp_mask};
     check_[sl] = 0;
+    counted_[sl] = 0;
+    exited_[sl] = false;
     for (unsigned v = 0; v != kCtx; ++v) {
       if (!(o.warp_mask >> v & 1u)) continue;
       Ctx &x = ctx_[v];
@@ -772,6 +803,7 @@ void Core::applyOp(const AllocOp &o) {
       row_valid_[v] = covered_[v] = 0;
       open_mask_[v] = 0;
       ever_arrived_[v] = {};
+      dflt_k_[v] = {};
     }
     for (unsigned i = 0; i != o.count && i != kIds; ++i) ent_[(o.base + i) % kEntries] = Entry();   // O-88
     hit("syu_op_alloc");

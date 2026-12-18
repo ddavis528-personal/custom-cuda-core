@@ -78,15 +78,26 @@ kill mask, A, M, C, X, wakes, D, then the array write commits and W loads.
 - Kernel runs in the real tree (done on scratch only; see Test drive).
 - cm32/cm128 cycles against the stub (those suites are not in the tree).
 - Area in one unit; Phase 1a's contend is WI's (V-64).
-- S12's per-wait default-rule check (k-th wait released by completion k).
 - Wake lead on the answer channels (CCV_WAKE_LAT) is the skeleton's.
+
+## The k-th wait check (S12 (2), CP-108 (4))
+
+kthCheck: under the default rule, a plain wait's lanes after arrive k are
+released by completion k (done_ == k), checked when met at once (mWait)
+and when moved (moveWaiters). dflt_k_[ctx][id][lane] = done_ + 1 at each
+default-rule arrive (a second arrive in a phase gives the same k; a
+counted arrive clears it). An init with n > 0 (counted_) or any exit in
+the CTA (exited_) takes it out until the next op 1. Shadow only. Control
+syu-inject-early-release (an arrive that completes nothing moves the
+waiters). 240 checks in the unit suite; no fire on the 74 S1 kernels
+(scratch, ti-cru, summaries identical).
 
 ## Unit census (S13 (1), (2))
 
 `syu-test --census` runs every test with one shared Census: every bin in
 kBins (53, S12 and S5a) must be reached and every fail phrase in kChecks
 (19) must have fired in some test or control; run-tests.sh fails otherwise.
-Port-level checks are injected by tests (injected-*), which expect the
+Counts now 38 tests, 27 controls, 53 bins, 20 checks. Port-level checks are injected by tests (injected-*), which expect the
 fail and then clear the rig's fails; two internal checks need controls:
 syu-inject-early-complete (default completion decided on the arriving
 context alone, complete()'s check kept) and syu-inject-stray-answer (an
