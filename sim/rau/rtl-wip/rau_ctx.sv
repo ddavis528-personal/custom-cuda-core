@@ -1321,9 +1321,9 @@ module rau_ctx #(
   always_comb
     for (int s = 0; s < NS; s++) begin
       rfs_ca02h[s]  = aocr_q_ca02h[0] & (|(memq_ca02h[s] & cfpx_ca02h));   // step 151
-      roth_ca02h[s] = |(memq_ca02h[s] & liveq_ca02h & ~hfrf_ca02h & ~hke_ca02h & ~cfpx_ca02h);
+      roth_ca02h[s] = |(memq_ca02h[s] & liveq_ca02h & ~hfrf_ca02h & ~cfpx_ca02h);   // step 152
     end
-  assign rtfp_v_ca02h = |(rfs_ca02h & ~roth_ca02h);
+  assign rtfp_v_ca02h = (|(rfs_ca02h & ~roth_ca02h)) | ekev_q_ca02h;
   always_ff @(posedge rau_core_clk) begin
     if (hfr_en_ca02h) rtfp_q_ca02h <= rtfp_v_ca02h;
   end

@@ -623,6 +623,14 @@ _e = s.index("  `CCV_ASSERT(rtfp_cover,", _b); _e = s.index("\n", _e) + 1
 _blk = s[_b:_e]; s = s[:_b] + s[_e:]
 rp("  assign cfpx_ca02h = cfp_v_dv_ca02h & ~imfr_ca02h;\n",
    "  assign cfpx_ca02h = cfp_v_dv_ca02h & ~imfr_ca02h;\n" + _blk)
+# step 152 (NGD-1): roth's ~hke put every context's kill term (ekev_q &
+# km_q) under all eight slots, and the demote path from ekev_q measured
+# 25.6. A kill instead sets the flag outright (still a superset: a member
+# leaves live only by a free or a kill), and roth drops hke.
+rp("      roth_ca02h[s] = |(memq_ca02h[s] & liveq_ca02h & ~hfrf_ca02h & ~hke_ca02h & ~cfpx_ca02h);\n",
+   "      roth_ca02h[s] = |(memq_ca02h[s] & liveq_ca02h & ~hfrf_ca02h & ~cfpx_ca02h);   // step 152\n")
+rp("  assign rtfp_v_ca02h = |(rfs_ca02h & ~roth_ca02h);\n",
+   "  assign rtfp_v_ca02h = (|(rfs_ca02h & ~roth_ca02h)) | ekev_q_ca02h;\n")
 open(p, "w").write(s)
 PY
 rm -rf "$t"
