@@ -8579,19 +8579,24 @@ private:
 
 // ---- SYU: the barrier table --------------------------------------------------------
 
-/// The barrier table (TI-40; SYU spec rev 7, AR's rev 162). Per warp context:
-/// its CTA slot, its live lanes (set from RAU's allocate, cleared by OOE's exit
-/// reports), whether it is resident, and per barrier id the lanes arrived in
-/// the phase in progress and whether its last arrival's phase has completed,
-/// ccv-sim's arrival epoch kept per context. A barrier completes when every
-/// context of the CTA has every live lane arrived (or none live): the arrivals
-/// clear, each context that arrived has its phase completed, and the waits
-/// pending at that id are answered. A wait whose last arrival has completed is
-/// answered at once. The answer goes where the wait waits: a held wait (a
-/// converged warp, OOE holding rename) on ccv_syu_ooe_rel, a parked one on
-/// ccv_syu_fet_rel with its lanes, and a context not resident to RAU as its
-/// readiness on ccv_syu_rau_ready, which also answers a demote at once when
-/// the context waits for nothing.
+/// The barrier table (TI-40; SYU spec rev 7, AR's rev 162; O-74's phases,
+/// TI-862 (9)). Per warp context: its CTA slot, its live lanes (set from
+/// RAU's allocate, cleared by OOE's exit reports), whether it is resident,
+/// and per barrier id the lanes whose last arrival's phase is open and the
+/// lanes that ever arrived. Per CTA and id: bar.init's count (kind 7; 0, the
+/// every-live-lane rule), the arrivals in the open phase, and its parity. A
+/// phase completes on the count-th arrival, or, with no count, when every
+/// context of the CTA has every live lane arrived (or none live): the
+/// pending lanes' arrivals are done, the parity turns, and the waits at that
+/// id are looked at again. bar.wait lets a lane go once the phase it last
+/// arrived in has completed (at once if it never arrived, O-99);
+/// bar.wait.phase once the parity equals the lane's bit of phase_mask. The
+/// answer goes where the wait waits: a held wait (a converged warp, OOE
+/// holding rename) on ccv_syu_ooe_rel, whole; a parked one on
+/// ccv_syu_fet_rel, its lanes as each is let go; and a context not resident
+/// to RAU as its readiness on ccv_syu_rau_ready, which also answers a demote
+/// at once when the context waits for nothing. A monitor arm (kind 6)
+/// changes nothing here: every mwait is answered at once.
 ///   bar-own-warp   a barrier completes on its own warp's lanes alone
 ///   bar-no-exit    the exit reports are ignored, so an exited lane is waited for
 ///   bar-full-last  the CTA's last warp taken as 32 lanes, not RAU's count
@@ -8606,14 +8611,22 @@ private:
     bool valid = false, resident = true;
     unsigned cta = 0;
     uint32_t live = 0;
-    std::array<uint32_t, kIds> arrived{};
-    std::array<bool, kIds> done{};
-    /// A wait not yet answered: its id, lanes, and whether OOE holds for it.
-    bool waiting = false, held = false;
+    /// Per barrier id: the lanes whose last arrival's phase is still open,
+    /// and the lanes that have arrived since the CTA started (O-88, O-99).
+    std::array<uint32_t, kIds> pend{}, ever{};
+    /// A wait not yet answered: its id, whether OOE holds for it, the lanes
+    /// still to be released (need), the lanes a held or non-resident answer
+    /// names (ans), and for bar.wait.phase each lane's expected parity.
+    /// stale: lanes syu-wait-unarrived-parks keeps until the next phase.
+    bool waiting = false, held = false, phase = false;
     unsigned wait_id = 0;
-    uint32_t wait_lanes = 0;
+    uint32_t need = 0, ans = 0, ps = 0, stale = 0;
   };
+  /// Per CTA slot and barrier id (O-74): the count bar.init set (0, every
+  /// live lane), the arrivals made in the open phase, and its parity.
+  struct Bar { unsigned count = 0, n = 0; bool parity = false; };
   std::array<Ctx, 32> ctx_{};
+  std::map<unsigned, std::array<Bar, kIds>> bar_;
   struct Out { unsigned chan; Bits msg; };
   std::deque<Out> out_;
 
@@ -8637,33 +8650,90 @@ private:
       k_.hit("bar_release");
     }
   }
-  /// Every context of w's CTA arrived at id, or with no lane live.
-  bool complete(unsigned w, unsigned id) const {
+  bool sameCta(unsigned v, unsigned w) const {
+    return ctx_[v].valid && ctx_[v].cta == ctx_[w].cta && (k_.brk != "bar-own-warp" || v == w);
+  }
+  /// The every-live-lane rule: every context of w's CTA has each live lane
+  /// arrived in the open phase (or none live), and some lane arrived.
+  bool allArrived(unsigned w, unsigned id) const {
     bool any = false;
     for (unsigned v = 0; v != 32; ++v) {
+      if (!sameCta(v, w)) continue;
       const Ctx &x = ctx_[v];
-      if (!x.valid || x.cta != ctx_[w].cta) continue;
-      if (k_.brk == "bar-own-warp" && v != w) continue;
-      any = any || x.arrived[id];
-      if ((x.arrived[id] | ~x.live) != ~0u) return false;
+      any = any || x.pend[id];
+      if ((x.pend[id] | ~x.live) != ~0u) return false;
     }
     return any;
   }
-  void tryComplete(unsigned w, unsigned id) {
-    if (!complete(w, id)) return;
+  /// The lanes of v's wait its barrier now lets go.
+  uint32_t ready(unsigned v) const {
+    const Ctx &x = ctx_[v];
+    if (x.phase) {
+      const bool par = bar_.at(x.cta)[x.wait_id].parity;
+      return x.need & (par ? x.ps : ~x.ps);
+    }
+    return x.need & ~x.pend[x.wait_id] & ~x.stale;
+  }
+  /// Answer what v's wait can be answered: a held or non-resident wait once,
+  /// whole; a parked one per lane, as its lanes are let go.
+  void checkWait(unsigned v) {
+    Ctx &x = ctx_[v];
+    if (!x.waiting) return;
+    const uint32_t r = ready(v);
+    if (x.held || !x.resident) {
+      if (r != x.need) return;
+      x.waiting = false;
+      answerTo(v, x.ans, x.held);
+    } else if (r) {
+      x.need &= ~r;
+      answerTo(v, r, false);
+      if (!x.need) x.waiting = false;
+    }
+  }
+  /// id's open phase completes in w's CTA: every pending lane's arrival is
+  /// done, the parity turns, and the waits at id are looked at again.
+  void completePhase(unsigned w, unsigned id) {
     k_.hit("bar_complete");
     k_.barCompleted(w, id);
+    Bar &b = bar_[ctx_[w].cta][id];
+    b.n = 0;
+    b.parity = !b.parity;
     for (unsigned v = 0; v != 32; ++v) {
-      Ctx &x = ctx_[v];
-      if (!x.valid || x.cta != ctx_[w].cta || !x.arrived[id]) continue;
-      if (k_.brk == "bar-own-warp" && v != w) continue;
-      x.arrived[id] = 0;
-      x.done[id] = true;
-      if (x.waiting && x.wait_id == id) {
-        x.waiting = false;
-        answerTo(v, x.wait_lanes, x.held);
-      }
+      if (!sameCta(v, w)) continue;
+      ctx_[v].pend[id] = 0;
+      if (ctx_[v].wait_id == id) ctx_[v].stale = 0;
     }
+    for (unsigned v = 0; v != 32; ++v)
+      if (sameCta(v, w) && ctx_[v].waiting && ctx_[v].wait_id == id) checkWait(v);
+  }
+  void tryComplete(unsigned w, unsigned id) {
+    const Bar &b = bar_[ctx_[w].cta][id];
+    if (b.count ? b.n >= b.count : allArrived(w, id)) completePhase(w, id);
+  }
+  /// One wait (bar.wait or bar.wait.phase) of w at id: lanes, issue & guard.
+  void startWait(unsigned w, unsigned id, uint32_t issue, uint32_t wait, bool held, bool phase,
+                 uint32_t ps, uint32_t stale = 0) {
+    Ctx &x = ctx_[w];
+    x.waiting = true;
+    x.held = held;
+    x.phase = phase;
+    x.wait_id = id;
+    x.ps = ps;
+    x.need = wait;
+    x.ans = issue;
+    x.stale = stale;
+    // A guard-false lane was met at retire: a parked wait has it released at
+    // once; a held one answers the warp whole.
+    if (!held && x.resident && (issue & ~wait)) {
+      answerTo(w, issue & ~wait, false);
+      k_.hit("bar_wait_guard_false");
+    }
+    if (!wait) {
+      x.waiting = false;
+      if (held || !x.resident) answerTo(w, issue, held);
+      return;
+    }
+    checkWait(w);
   }
 
   void work() override {
@@ -8674,23 +8744,27 @@ private:
       const unsigned w = unsigned(get(m, c.rau_syu, "warp_id")) & 31;
       if (op == kSyuAlloc) {
         // A CTA admitted whole: its contexts, each with 32 live lanes but
-        // the last warp, which has last_lanes + 1.
+        // the last warp, which has last_lanes + 1; its barriers at phase 0,
+        // every live lane's rule.
         const uint32_t mask = uint32_t(get(m, c.rau_syu, "warp_mask"));
         const unsigned last = unsigned(get(m, c.rau_syu, "last_lanes")) + 1;
+        const unsigned cta = unsigned(get(m, c.rau_syu, "cta_slot"));
+        bar_[cta] = {};
         for (unsigned v = 0; v != 32; ++v) {
           if (!(mask >> v & 1u)) continue;
           ctx_[v] = Ctx();
           ctx_[v].valid = true;
-          ctx_[v].cta = unsigned(get(m, c.rau_syu, "cta_slot"));
+          ctx_[v].cta = cta;
           ctx_[v].live = v == w && last < 32 && k_.brk != "bar-full-last" ? (1u << last) - 1 : ~0u;
         }
       } else if (op == kSyuFree) {
         const unsigned cta = unsigned(get(m, c.rau_syu, "cta_slot"));
         for (Ctx &x : ctx_)
           if (x.valid && x.cta == cta) x = Ctx();
+        bar_.erase(cta);
       } else if (op == kSyuDemote) {
         // Not resident: a wait it has pending is answered to RAU when its
-        // barrier completes; with none, RAU has it ready at once.
+        // barrier lets it go; with none, RAU has it ready at once.
         Ctx &x = ctx_[w];
         x.resident = false;
         x.held = false;   // the rewind took OOE's hold back to the wait
@@ -8708,6 +8782,7 @@ private:
       const unsigned id = unsigned(get(m, c.ooe_syu, "barrier_id")) % kIds;
       const uint32_t issue = uint32_t(get(m, c.ooe_syu, "issue_mask"));
       const uint32_t guard = uint32_t(get(m, c.ooe_syu, "guard_mask"));
+      const bool held = get(m, c.ooe_syu, "held") != 0;
       Ctx &x = ctx_[w];
       if (!x.valid) {
         k_.fail("syu: warp %u reports a barrier, and RAU allocated it no CTA", w);
@@ -8715,38 +8790,64 @@ private:
         k_.fail("syu: warp %u's report names CTA slot %u; RAU gave it %u", w,
                 unsigned(get(m, c.ooe_syu, "cta_slot")), x.cta);
       } else if (kindv == kBarArriveK) {
-        x.arrived[id] |= issue & guard;
-        x.done[id] = false;
+        // Each arriving lane is one arrival, in ascending lane order (O-74):
+        // under a count, the nth completes the phase and the rest are the
+        // next phase's; under the every-live-lane rule a lane's second
+        // arrival changes nothing.
+        const uint32_t lanes = issue & guard;
+        Bar &b = bar_[x.cta][id];
         k_.hit("bar_arrive");
-        tryComplete(w, id);
-      } else if (kindv == kBarWaitK) {
-        // The waiting lanes are issue & guard (OI-402); a guard-false lane
-        // was met at retire, so a wait FET parked per lane has those
-        // released at once. A held wait is answered once, on OOE's channel.
-        const bool held = get(m, c.ooe_syu, "held") != 0;
-        const uint32_t wait = k_.brk == "syu-wait-ignores-guard" ? issue : issue & guard;
-        if (x.done[id] || !wait) {
-          answerTo(w, issue, held);   // its arrival's phase has completed
-        } else if (!(x.arrived[id] & wait) && k_.brk != "syu-wait-unarrived-parks") {
-          // None of the waiting lanes arrived at id in its open phase: the
-          // wait passes at once (O-99, SA-23 (4): ccv-sim's barwait-unarrived).
-          answerTo(w, issue, held);
-          k_.hit("bar_wait_unarrived");
-        } else {
-          if (!held && (issue & ~wait)) {
-            answerTo(w, issue & ~wait, false);
-            k_.hit("bar_wait_guard_false");
+        if (b.count) {
+          for (unsigned l = 0; l != 32; ++l) {
+            if (!(lanes >> l & 1u)) continue;
+            x.pend[id] |= 1u << l;
+            x.ever[id] |= 1u << l;
+            if (++b.n >= b.count) {
+              k_.hit("bar_count_complete");
+              completePhase(w, id);
+            }
           }
-          x.waiting = true;
-          x.held = held;
-          x.wait_id = id;
-          x.wait_lanes = held ? issue : wait;
+        } else {
+          x.pend[id] |= lanes;
+          x.ever[id] |= lanes;
+          b.n += unsigned(__builtin_popcount(lanes));
+          tryComplete(w, id);
         }
+      } else if (kindv == kBarWaitK) {
+        // bar.wait holds each waiting lane (issue & guard, OI-402) until the
+        // phase it last arrived in completes; a lane that has not arrived
+        // since its CTA started leaves at once (O-99, SA-23 (4)).
+        // syu-wait-unarrived-parks: those lanes wait for a phase they never
+        // joined, until id's next completion.
+        const uint32_t wait = k_.brk == "syu-wait-ignores-guard" ? issue : issue & guard;
+        const uint32_t unarr = wait & ~x.ever[id];
+        if (unarr) k_.hit("bar_wait_unarrived");
+        startWait(w, id, issue, wait, held, false, 0,
+                  k_.brk == "syu-wait-unarrived-parks" ? unarr : 0);
+      } else if (kindv == kBarWaitPhaseK) {
+        // bar.wait.phase (O-27, O-74): each waiting lane holds until id's
+        // phase parity equals its bit of phase_mask, its ps.
+        const uint32_t wait = k_.brk == "syu-wait-ignores-guard" ? issue : issue & guard;
+        k_.hit("bar_wait_phase");
+        startWait(w, id, issue, wait, held, true, uint32_t(get(m, c.ooe_syu, "phase_mask")));
       } else if (kindv == kBarExitK) {
-        // Its lanes are waited for no more: any barrier of the CTA may now
-        // be complete.
+        // Its lanes are waited for no more: any barrier of the CTA under the
+        // every-live-lane rule may now be complete. An exit counts for
+        // nothing under a count.
         if (k_.brk != "bar-no-exit") x.live &= ~issue;
-        for (unsigned i = 0; i != kIds; ++i) tryComplete(w, i);
+        for (unsigned i = 0; i != kIds; ++i)
+          if (!bar_[x.cta][i].count) tryComplete(w, i);
+      } else if (kindv == kBarInitK) {
+        // bar.init #id, n applies at once (O-74): arrivals already made in
+        // the open phase that meet n complete it now.
+        Bar &b = bar_[x.cta][id];
+        b.count = unsigned(get(m, c.ooe_syu, "phase_mask")) & ((1u << ccv::kWBarInitCount) - 1);
+        k_.hit(b.count ? "bar_init_count" : "bar_init_default");
+        tryComplete(w, id);
+      } else if (kindv == kMonArmK) {
+        // A monitor arm (serial 8): the SYU stub answers every mwait at once
+        // (ISA section 5.12), so an arm changes nothing here.
+        k_.hit("syu_mon_arm");
       } else if (kindv == kTimedWaitK || kindv == kMonWaitK) {
         // A timed or monitored wait's report (PF-63/64, O-97; TI-808: bar_kind
         // 4 nanowait, 5 mwait) is a hint the ISA lets end at once (section
@@ -8754,11 +8855,10 @@ private:
         // ccv_syu_fet_rel at once; OOE, if it holds the warp, is answered on
         // its own channel instead (OI-388, EI-12). SYU sets no deadline on
         // ccv_syu_cru_wait (SA's SYU batch).
-        const bool held = get(m, c.ooe_syu, "held") != 0;
         if (issue && k_.brk != "syu-wait-never-wakes") answerTo(w, issue, held);
         k_.hit(kindv == kTimedWaitK ? "syu_timed_wake" : "syu_mon_wake");
       } else {
-        k_.fail("syu: warp %u's bar.wait.phase, which no kernel here uses yet (IS-22)", w);
+        k_.fail("syu: warp %u's bar_kind %u, which the schema does not name", w, kindv);
       }
     }
     while (!out_.empty() && can(out_.front().chan, 0)) {
