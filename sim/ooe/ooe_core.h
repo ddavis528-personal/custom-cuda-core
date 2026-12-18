@@ -968,6 +968,10 @@ struct Config {
   /// a held warp's rewind beat goes unflagged, so FET resumes past the
   /// wait.
   bool inject_bar_no_hold = false;
+  /// FA-30's control (OA 711 (3)): a parked-idle wait (all_waiting with
+  /// final_exit) is held at rename as a converged one, so it waits for a
+  /// ccv_syu_ooe_rel that SYU never sends for it: the warp hangs.
+  bool inject_parked_idle_hold = false;
   bool inject_beat_unheld = false;
   /// TI-802's controls: a timed or monitored wait's report goes out with
   /// wait_count / mwait_bound 0, and the wait bit survives the warp's next
@@ -1149,10 +1153,23 @@ struct Uop {
   unsigned cas_src[2] = {};
   uint8_t cas_reads = 0;
   /// FET's all_waiting mark (TI-40, AR's revs 163-164): on a wait, the warp
-  /// is converged and rename holds behind it; on any marked uop, the
-  /// barrier demotion timer starts at its retire.
+  /// is converged and rename holds behind it, unless final_exit marks it
+  /// parked idle (FA-30, OA 711; convergedWait, parkedIdle); on any marked
+  /// uop, the barrier demotion timer starts at its retire.
   bool all_waiting = false;
 };
+/// FA-30, OA 711: a wait is serial 2, 6 or 7. On one, all_waiting with
+/// final_exit clear is the converged hold (serial 2 only): rename holds
+/// behind it, it is serial and reported held. all_waiting with final_exit
+/// set is parked idle (every live lane parked, released per lane on
+/// ccv_syu_fet_rel): no hold, not serial, held 0, and the barrier demotion
+/// timer starts at its retire as for any marked wait. final_exit means the
+/// warp's last exit only on an exit (serial 3).
+inline bool isParkSer(unsigned s) { return s == kSerBarrier || s == kSerTWait || s == kSerMWait; }
+inline bool convergedWait(const Uop &u) {
+  return u.attr.serial == kSerBarrier && u.all_waiting && !u.shape.final_exit;
+}
+inline bool parkedIdle(const Uop &u) { return isParkSer(u.attr.serial) && u.all_waiting && u.shape.final_exit; }
 /// A barrier OOE completes without issue, as exit (TI-40, TI's rev 176):
 /// one with no predicate read. A guarded arrive or wait, and wait.phase,
 /// issue to RCU, whose done brings their lanes. An arrive that carries its
@@ -2316,6 +2333,7 @@ public:
       unsigned gnsec = 0;         ///< the sections gname holds (sectionsOf)
       bool store = false, br = false, ptaken = false, ret = false;
       bool fx = false;            ///< final_exit (OI-354 (2)): rob_w's xr sets when it retires
+      bool fxr = false;           ///< the record's final_exit unfolded (rob_tb's fx-raw, OI-436)
       unsigned ckpt = 0;
       uint32_t gmask = 0;
       uint64_t pcn = 0, tgt = 0;

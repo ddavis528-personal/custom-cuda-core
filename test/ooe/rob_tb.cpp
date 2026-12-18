@@ -96,6 +96,7 @@ using ccv::ooe::Config;
 using ccv::ooe::Core;
 
 int ooeTestDirectedHookedWith(void (*hook)(const Core &), void (*cfg)(Config &));
+int ooeTestParkedIdleHookedWith(void (*hook)(const Core &), void (*cfg)(Config &));
 const char *ooeTestName();
 void ooeTestPredictAll(bool on);
 // Slice 2's form (a), OI-86: the redirect a cycle after the resolution, the
@@ -249,7 +250,7 @@ std::vector<std::string> hist_dbg(NT);
 // Each tag's branch fields, from its allocation: a done on it is routed to
 // slot BS, and the controls read its prediction.
 std::vector<Core::RobLog::Alloc> br_of(NT);
-unsigned long long br_two = 0;
+unsigned long long br_two = 0, fx_folds = 0;   // fx_folds: allocations whose final_exit the fold cleared (OI-436)
 
 // A cycle's dones by slot (-1 none): a branch's on slot BS, the rest from
 // the lowest free slot in the log's order (the stub's choice), BS last. RCU
@@ -516,7 +517,8 @@ void driveAlLate(const std::vector<Core::RobLog::Alloc> &alloc) {
     const unsigned al = a.slot * A + n[a.slot];
     setField(dut->al_pc_cq02h, al * 31, 31, a.pclo);
     setField(dut->al_gm_cq02h, al * 32, 32, a.egmask);
-    setBit(dut->al_fx_cq02h, al, a.fx && control != "no-fx");
+    setBit(dut->al_fx_cq02h, al, (control == "fx-raw" ? a.fxr : a.fx) && control != "no-fx");
+    fx_folds += a.fxr && !a.fx;
     ++n[a.slot];
   }
 }
@@ -805,7 +807,10 @@ void checkSlotView(const Cyc &c, const Cyc *prev) {
       }
       fail("slot view: ROB held differs", s, getBit(dut->hr_cq03h, s), hrob >> s & 1);
     }
-    if (getBit(dut->xr_cq03h, s) != bool(xr >> s & 1)) fail("slot view: exit retired differs", s, getBit(dut->xr_cq03h, s), xr >> s & 1);
+    // OI-436 (OA 712 (1)): xr rises only on the retire of an exit, never on
+    // a parked-idle wait's final_exit (FA-30); the control fx-raw drives it.
+    if (getBit(dut->xr_cq03h, s) && !(xr >> s & 1)) fail("xr without an exit's retire (OI-436)", s, 1, 0);
+    else if (getBit(dut->xr_cq03h, s) != bool(xr >> s & 1)) fail("slot view: exit retired differs", s, getBit(dut->xr_cq03h, s), xr >> s & 1);
     if (prev && s < c.run.size() && s < prev->run.size()) {
       const bool moved = c.run[s] != prev->run[s] || c.reach[s] != prev->reach[s] || c.ret[s] != prev->ret[s];
       const bool en = control == "rob-en-late" ? (rob_en_prev >> s & 1) : getBit(dut->rob_en_cq02h, s);
@@ -1152,10 +1157,19 @@ int main(int argc, char **argv) {
                           control == "sqm-off" || control == "sqk-off" || control == "alb-off" ||
                           control == "sqr-early";                  // and the squash outputs'
   ooeTestPredictAll(std::getenv("ROB_MISPREDICT") == nullptr && control != "right-always" && !sq_control);
-  const int model_fails = (cg.on() ? 0 : ooeTestDirectedHookedWith(hook, robConfig)) +
+  // ooeTestParkedIdleHookedWith's waits after the directed tests (g_fail is
+  // cumulative, so the larger count is the total): their final_exit is what
+  // the fold clears and fx-raw must show (OI-436).
+  const int model_fails = (cg.on() ? 0 : std::max(ooeTestDirectedHookedWith(hook, robConfig),
+                                                  ooeTestParkedIdleHookedWith(hook, robConfig))) +
                           cg.run(seeds, nullptr, hook, robConfig);
   cg.close();
   dut->final();
+  std::printf("rob_tb fx: %llu final_exit bits folded (a parked-idle wait's, OI-436)\n", fx_folds);
+  if (!cg.on() && !fx_folds) {
+    std::fprintf(stderr, "rob_tb: no final_exit fold checked (OI-436)\n");
+    return 1;
+  }
   std::printf("rob_tb control=%s seeds=%u cores=%llu cycles=%llu allocs=%llu nops=%llu events=%llu retires=%llu "
               "gpr-frees=%llu pred-frees=%llu resolves=%llu redirects=%llu ckpt-frees=%llu stopped=%llu skipped=%llu "
               "squashes=%llu squashed=%llu held=%llu killed=%llu held-releases=%llu discards=%llu commits=%llu faults=%llu mismatches=%llu model_failures=%d\n",

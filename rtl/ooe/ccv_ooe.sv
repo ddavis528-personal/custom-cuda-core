@@ -631,6 +631,7 @@ module ccv_ooe (
       tp_decq_enq_pay_cq01h[298:291], tp_decq_enq_pay_cq01h[253:252], tp_decq_enq_pay_cq01h[250:240], tp_decq_enq_pay_cq01h[238:220],
       tp_decq_enq_pay_cq01h[140:137], tp_decq_enq_pay_cq01h[135:126], tp_decq_enq_pay_cq01h[123:107], tp_decq_enq_pay_cq01h[97:80],
       tp_decq_enq_pay_cq01h[78:71], tp_decq_enq_pay_cq01h[33:32], tp_decq_enq_pay_cq01h[30:20], tp_decq_enq_pay_cq01h[18:0]}),
+    .enq_ser_cq01h('0),
     .deq_k_cq01h(tp_decq_deq_k_cq01h),
     .deq_sel_cq01h(tp_decq_deq_sel_cq01h),
     .flush_cq01h({rob3_sq_o_cq06h, rob2_sq_o_cq06h, rob1_sq_o_cq06h, rob0_sq_o_cq06h}),
@@ -650,7 +651,10 @@ module ccv_ooe (
     .head_adm_cq02h(dqpl_head_adm_cq02h),
     .fill_cq02h()
   );
-  ooe_decq_pay #(.S(4), .Q(15), .D(7), .E(6), .R(4), .B(131), .HB(16), .AB(0), .FF(1)) u_dqpf (
+  // The fill slice keeps final_exit (its bit 117, the record's bit 19)
+  // only on an exit: the serial is sched_attr[5:3], the record's [122:120]
+  // (OI-437, OA 713).
+  ooe_decq_pay #(.S(4), .Q(15), .D(7), .E(6), .R(4), .B(131), .HB(16), .AB(0), .FF(1), .FXB(117)) u_dqpf (
     .ooe_core_clk(ooe_core_clk),
     .ooe_rst_r00h(tp_ooe_rst_r00h),
     .enq_l_cq00h(tp_decq_enq_l_cq00h),
@@ -674,6 +678,7 @@ module ccv_ooe (
       tp_decq_enq_pay_cq01h[70:68], tp_decq_enq_pay_cq01h[79], tp_decq_enq_pay_cq01h[106:98], tp_decq_enq_pay_cq01h[19],
       tp_decq_enq_pay_cq01h[125:124], tp_decq_enq_pay_cq01h[136], tp_decq_enq_pay_cq01h[31], tp_decq_enq_pay_cq01h[35:34],
       tp_decq_enq_pay_cq01h[67:36], tp_decq_enq_pay_cq01h[172:141], tp_decq_enq_pay_cq01h[203:173], tp_decq_enq_pay_cq01h[219:204]}),
+    .enq_ser_cq01h({tp_decq_enq_pay_cq01h[1222:1220], tp_decq_enq_pay_cq01h[1002:1000], tp_decq_enq_pay_cq01h[782:780], tp_decq_enq_pay_cq01h[562:560], tp_decq_enq_pay_cq01h[342:340], tp_decq_enq_pay_cq01h[122:120]}),
     .deq_k_cq01h(tp_decq_deq_k_cq01h),
     .deq_sel_cq01h(tp_decq_deq_sel_cq01h),
     .flush_cq01h({rob3_sq_o_cq06h, rob2_sq_o_cq06h, rob1_sq_o_cq06h, rob0_sq_o_cq06h}),
