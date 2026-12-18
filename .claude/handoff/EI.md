@@ -153,7 +153,7 @@ History and older register notes: .claude/handoff/EI/history.md.
   closed, EI-17 to IN (dec_unit floors 18/19; gate-scope for the decoder's
   inputs). Notices sent to TI and IN. WORK BRANCH IS NOW ei-dec-joint
   (superset of ei-dec-decoder and ei-dec-d12-20, which are retired).
-- Bookmarks: EI 38, FA 98, TI 891, IN 86, FI 36, DEC tab 61.
+- Bookmarks: EI 40, FA 101, TI 892, IN 86, FI 36, DEC tab 61.
 - EI-18 (EI rev 35, high, to FA): Daniel asks FA to prioritize DEC's RTL
   partition; the row lists what EI needs (module split, port budgets, stage
   tags, CG groups, decoder table vs logic; decoder first is enough). Notice sent.
@@ -169,6 +169,9 @@ History and older register notes: .claude/handoff/EI/history.md.
   f_<field> per encoding field; ccv_op_slots_t {hit, slots, fet_kind}. EI
   adopted it (EI rev 38) and narrowed EI-19 to: generated operand roles +
   rest of OpInfo, as readers by opcode (A) or inside ccv_op_dec_t (B).
+  FA ruled B (D13 (3) rev 63); TI built it (TI-904, 84a7894ba): no stand-in
+  needed. EI-19 settled, closes when TI's push carries it. Layout in
+  EI/rtl-conventions.md. Build dec_slot against 84a7894ba in scratch only.
 - Conventions for writing rtl/dec: .claude/handoff/EI/rtl-conventions.md.
 - Next: dec_pkg (queue entry struct per D13 (4), from ccv_dec_ooe_uop_t's
   per-instruction fields), dec_slot receivers + queue write, dec_x_standin on
