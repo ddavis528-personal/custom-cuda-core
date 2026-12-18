@@ -148,14 +148,17 @@ History and older register notes: .claude/handoff/EI/history.md.
   run-tests.sh 18/19; atomkill occmo3 wp-past-fault clean both impls
   (padded=1, refused=434; model 13353, stub 12615 cycles), wp-unpadded cycle
   cap both (mig_credit_wait 18773); 74/74 clean under the model, cycles equal
-  to kr14. Next: when 571564212's gate passes, merge ei-dec-joint into the
-  push branch, notice.py fresh, gate-push; then answer TI-901, close EI-15
-  and EI-16, row IN (task in 'Open work' 3).
+  to kr14. 571564212 passed and pushed; ei-dec-joint merged as 3f7d84d96,
+  SCOPED PASS 34/34, pushed. EI rev 31-34: TI-901 answered, EI-15 and EI-16
+  closed, EI-17 to IN (dec_unit floors 18/19; gate-scope for the decoder's
+  inputs). Notices sent to TI and IN. WORK BRANCH IS NOW ei-dec-joint
+  (superset of ei-dec-decoder and ei-dec-d12-20, which are retired).
+- Bookmarks: EI 34, FA 97, TI 889, IN 86, FI 36, DEC tab 61.
 
 ## Open work, most urgent first
-1. Main branch 571564212 gating (job-gate-push-20261218-044832-26962.log):
-   read with gate-summary; on red, gate-triage. Work continues on
-   ei-dec-decoder (it holds the decoder; ei-dec-model does not).
+1. Nothing gating. Close EI-17 when IN answers. Possible TI row (not raised):
+   check-kernel runs neither dec-no-sext nor dec-swap-src at kernel level
+   (the decoder test now gates both at word level, so low value).
 2. (done) ti4 SV-hosted, TI-880 verified, TI-891 merged and pushed (10d826222).
 3. d2224013b on ei-dec-decoder (after merging the push branch, 88cdc3ec1):
    run-tests.sh also runs dec_decode_test (linked with dec_decode.cpp and
