@@ -588,7 +588,7 @@ module rau_ctx #(
   logic [NW-1:0] twh0_ca01h;   // the kill and dead at hty_q, per bit
   logic [NW-1:0] mwh0_ca01h;
   always_ff @(posedge rau_core_clk) begin
-    if (hdm_en_ca02h) hdm_q_ca02h <= {NW{dmd_ca02h}} & dmx_ca02h;
+    if (hdm_en_ca02h) hdm_q_ca02h <= dmx_ca02h;   // step 153
     if (hfr_en_ca02h) hfr_q_ca02h <= fr1_ca02h;
     if (hac_en_ca02h) hac_q_ca02h <= actx1_ca02h;
     hacd_q_ca02h <= dmd_ca02h;
@@ -1694,6 +1694,7 @@ module rau_ctx #(
   assign dcsp_ca02h = dead_ca01h ? dcsp_d1_ca02h : dcsp_d0_ca02h;
   assign dmd_ca02h = dmdt_ca02h | (fbon2_ca02h & dmdk_ca02h);
   assign dmx_ca02h = ({NW{dmdt_ca02h}} & tgsd_ca02h) | ({NW{dmdf_ca02h}} & fbvc_ca02h);
+  `CCV_ASSERT(dmx_in_dmd, dmd_ca02h || dmx_ca02h == '0)
 
   // ---- 3. ooe_alloc and syu_alloc (decideAlloc)
   assign afr_ca02h = aocr_q_ca02h[0] & (|(fpk1_ca02h & ~kin_ca02h));
@@ -2375,7 +2376,7 @@ module rau_ctx #(
   logic [NW-1:0] kmn_ca02h;
   assign kmn_ca02h = km_en_ca02h ? kmask_c_ca01h : km_q_ca02h;
   logic [NW-1:0] ifmn_ca02h;
-  assign ifmn_ca02h = ({NW{dmd_ca02h}} & dmx_ca02h) | fr1_ca02h | act1_ca02h | pick_ca02h |
+  assign ifmn_ca02h = dmx_ca02h | fr1_ca02h | act1_ca02h | pick_ca02h |
                              ({NW{bfnd_ca02h}} & bw1_ca02h) |
                              ({NW{!d1v_ca02h & mig3_ca02h}} & ~kin_ca02h & (bfnd_ca02h ? bw1_ca02h : d0w1_ca02h)) |
                              ({NW{kendl_ca01h}} & kmn_ca02h);

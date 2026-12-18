@@ -631,6 +631,16 @@ rp("      roth_ca02h[s] = |(memq_ca02h[s] & liveq_ca02h & ~hfrf_ca02h & ~hke_ca0
    "      roth_ca02h[s] = |(memq_ca02h[s] & liveq_ca02h & ~hfrf_ca02h & ~cfpx_ca02h);   // step 152\n")
 rp("  assign rtfp_v_ca02h = |(rfs_ca02h & ~roth_ca02h);\n",
    "  assign rtfp_v_ca02h = (|(rfs_ca02h & ~roth_ca02h)) | ekev_q_ca02h;\n")
+# step 153 (NGD-1 margin): dmx is within dmd by construction (dmdt and
+# dmdf = !dmdt & fbon2 & dmdk are dmd's terms), so hdm_q and ifmn take dmx
+# alone and dmd sheds 64 loads (dmx_in_dmd asserts it).
+rp("    if (hdm_en_ca02h) hdm_q_ca02h <= {NW{dmd_ca02h}} & dmx_ca02h;\n",
+   "    if (hdm_en_ca02h) hdm_q_ca02h <= dmx_ca02h;   // step 153\n")
+rp("  assign ifmn_ca02h = ({NW{dmd_ca02h}} & dmx_ca02h) | fr1_ca02h",
+   "  assign ifmn_ca02h = dmx_ca02h | fr1_ca02h")
+rp("  assign dmx_ca02h = ({NW{dmdt_ca02h}} & tgsd_ca02h) | ({NW{dmdf_ca02h}} & fbvc_ca02h);\n",
+   "  assign dmx_ca02h = ({NW{dmdt_ca02h}} & tgsd_ca02h) | ({NW{dmdf_ca02h}} & fbvc_ca02h);\n"
+   "  `CCV_ASSERT(dmx_in_dmd, dmd_ca02h || dmx_ca02h == '0)\n")
 open(p, "w").write(s)
 PY
 rm -rf "$t"
