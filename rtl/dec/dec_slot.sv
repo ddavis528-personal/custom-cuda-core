@@ -372,15 +372,23 @@ module dec_slot
       rdo_cd02h <= rst_r02h ? NQ'(1) : rdn_cd02h;
     end
   end
+  // The queue's counts, one clock gate (CG-4): the write pointer, the count
+  // and its copy, each channel slot's occupancy (g_cr) and the heads'
+  // channel slots (hq) move only on a write, E's free, the clear or the
+  // reset (qa_en, below hq_en), and on nearly each of those one of them
+  // moves (its DCGE). Each takes its next value under any of them.
+  logic qa_en_cd02h;
+  always_ff @(posedge dec_core_clk) begin
+    if (qa_en_cd02h) begin
+      wp_cd02h  <= rst_r02h ? '0 : wp_cd02h + QW'(nw_cd01h);
+      cnt_cd02h <= rst_r02h ? '0 : cnt_cd02h + (QW + 1)'(nw_cd01h) - npop_cd02h;
+    end
+  end
   always_ff @(posedge dec_core_clk) begin
     if (rst_r02h) begin
-      wp_cd02h  <= '0;
-      cnt_cd02h <= '0;
       pop_cd02h <= '0;
       popt_cd02h <= '0;
     end else begin
-      wp_cd02h  <= wp_cd02h + QW'(nw_cd01h);
-      cnt_cd02h <= cnt_cd02h + (QW + 1)'(nw_cd01h) - npop_cd02h;
       pop_cd02h <= pop_i;
       for (int i = 0; i < NH; i++) popt_cd02h[i] <= 3'(i) < pop_i;
     end
@@ -413,11 +421,13 @@ module dec_slot
         hqn_cd02h[i] = hqn_cd02h[i] | (rdn_cd02h[k] & qchn_cd02h[(k + i) % NQ]);
     end
   end
-  logic hq_en_cd02h;                 // the heads move, or a write lands among them
-  assign hq_en_cd02h = rd_en_cd02h | (qw_en_cd01h && cnt_cd02h < (QW + 1)'(NH));
+  // The heads move (rd_en: the reset, the clear, a free), or a write lands
+  // among them or past them (xw): hqn is the heads' value at any of them.
+  assign qa_en_cd02h = rd_en_cd02h | (xw_cd01h != '0) |
+                       (qw_en_cd01h && cnt_cd02h < (QW + 1)'(NH));
   logic [NH-1:0] hq_cd02h;           // head i's channel slot
   always_ff @(posedge dec_core_clk) begin
-    if (hq_en_cd02h) hq_cd02h <= hqn_cd02h;
+    if (qa_en_cd02h) hq_cd02h <= hqn_cd02h;
   end
   localparam int OW = $clog2(D + 1);
   for (genvar j = 0; j < 2; j++) begin : g_cr
@@ -446,9 +456,10 @@ module dec_slot
     logic [OW-1:0] rel_cd02h;        // released this cycle
     assign rel_cd02h = (kall_cd02h | xr_cd00h) ? relk_cd02h : OW'(pf_cd02h);
     always_ff @(posedge dec_core_clk) begin
-      occ_cd02h <= rst_r02h  ? '0 :
-                   clr_cd02h ? OW'(xw_cd01h[j]) :
-                               occ_cd02h + OW'(xw_cd01h[j]) - OW'(pf_cd02h);
+      if (qa_en_cd02h)
+        occ_cd02h <= rst_r02h  ? '0 :
+                     clr_cd02h ? OW'(xw_cd01h[j]) :
+                                 occ_cd02h + OW'(xw_cd01h[j]) - OW'(pf_cd02h);
     end
     ccv_common_cr_dst #(
       .FLOPPED(1'b0), .PULSE(1'b0), .DEPTH(D), .WIDTH(1), .REL_MAX(D), .RET_MAX(1)
@@ -475,8 +486,7 @@ module dec_slot
   end
   (* keep *) logic [QW:0] hc_cd02h;  // cnt's copy for the ports
   always_ff @(posedge dec_core_clk) begin
-    if (rst_r02h) hc_cd02h <= '0;
-    else          hc_cd02h <= cnt_cd02h + (QW + 1)'(nw_cd01h) - npop_cd02h;
+    if (qa_en_cd02h) hc_cd02h <= rst_r02h ? '0 : cnt_cd02h + (QW + 1)'(nw_cd01h) - npop_cd02h;
   end
   assign hcnt_cd02h = hc_cd02h;
   assign ne_cd02h = hc_cd02h != '0;
