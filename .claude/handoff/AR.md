@@ -68,6 +68,13 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   MA recommends drop, release the flip, credit wait as an MI/DI row. No
   ask of AR; Daniel rules. AR's view given to Daniel: agree to drop.
   CLOSED (MA .665847, rev 612): DA dropped MA-75; the MIU flip proceeds.
+- MI-226 follow-up (MA 617-619, RA-264 rev 242): shapes A (merge inside
+  MIU, 0 RCU cost), C1 (one row, disjoint masks, <=4 passes/cycle; ~1.5k
+  cells, 0 NGD write path, +0.5 NGD T-1 pick), C2 dropped. MI prices A vs
+  C1 on cm32/cm128/S1; DA rules adoption. No ask of AR yet. If C1 is
+  adopted, AR owns the top-level disjointness assertion (RA rev 44 (4)):
+  restate one-slot-per-bank as "slots covering a bank share row, position
+  and width, masks disjoint", with TI's slot-binding row. Read MI's price.
 - SA-29 (SA rev 37, Needs IS, AR): O-74 bar.init carry over arrivals from
   several instructions needs an order SYU doesn't keep; SA asks IS for (1)
   any legal interleaving or (2) complete-all-carry-none. Interim: ctx then
