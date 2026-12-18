@@ -356,7 +356,7 @@ def encodings(rows, db):
             raise Refused("%s: isa spells out its default ([name]): omit it" % where)
         for rec in recs:
             e = dict(record_enc(db, rec, where), opcode=i + 1, key=key(x),
-                     slots=x.get("slots", "kSlotsOne"))
+                     slots=x.get("slots", "kSlotsOne"), fet_kind=x.get("fet_kind", "kFetNone"))
             if x["srd_sel"] >= 0:
                 sel = [m for v, m in e["fields"] if v == "sel"]
                 if len(sel) != 1:
@@ -364,6 +364,19 @@ def encodings(rows, db):
                 e["mask"] |= sel[0]
                 e["value"] |= pdep(x["srd_sel"], sel[0])
             e["ranges"] = ranges(x, e, where)
+            # The field a kSlotsMaskPop row's count is the popcount of, as
+            # slotsOfWord reads it: chwidth's regmask, else its pmask4 operand.
+            pop = 0
+            if e["slots"] == "kSlotsMaskPop":
+                if x.get("chw") == 2:
+                    pop = sum(m for v, m in e["fields"] if v == "regmask")
+                else:
+                    pf = [o["field"] for o in e["opnds"] if o["kind"] == "kOpndPmask4"]
+                    pop = sum(m for v, m in e["fields"] if v in pf)
+                if not pop:
+                    raise Refused("%s: a kSlotsMaskPop row's record %s has no mask field to "
+                                  "count (regmask or a pmask4 operand)" % (where, rec))
+            e["pop"] = pop
             encs.append(e)
     for a in range(len(encs)):
         for b in range(a + 1, len(encs)):
@@ -372,11 +385,13 @@ def encodings(rows, db):
                 raise Refused("params/ops.json: %s (%s) and %s (%s) encode alike: one word "
                               "matches both" % (p["key"], p["rec"], q["key"], q["rec"]))
             c = p["mask"] & q["mask"] & PREDECODE_BITS
-            if p["slots"] != q["slots"] and (p["value"] & c) == (q["value"] & c):
-                raise Refused("params/ops.json: %s (%s, %s) and %s (%s, %s) share a predecode "
-                              "opcode (bits [10:0]) but not a slot rule: FET's count would "
-                              "depend on bits its predecode does not read (EI-16)"
-                              % (p["key"], p["rec"], p["slots"], q["key"], q["rec"], q["slots"]))
+            pre = lambda e: (e["slots"], e["fet_kind"], e["pop"])
+            if pre(p) != pre(q) and (p["value"] & c) == (q["value"] & c):
+                raise Refused("params/ops.json: %s (%s; slots, fet_kind, popcount field %s) and "
+                              "%s (%s; %s) share a predecode opcode (bits [10:0]) but not what "
+                              "FET's predecode reads: it would depend on bits it does not read "
+                              "(EI-16; FET F15 (24), DEC D12 (21))"
+                              % (p["key"], p["rec"], pre(p), q["key"], q["rec"], pre(q)))
     return encs
 
 
