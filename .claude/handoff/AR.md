@@ -55,6 +55,7 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   390); DCU answers ~1 line/2 cycles, gap is DCU credit wait (3.17M);
   MA recommends drop, release the flip, credit wait as an MI/DI row. No
   ask of AR; Daniel rules. AR's view given to Daniel: agree to drop.
+  CLOSED (MA .665847, rev 612): DA dropped MA-75; the MIU flip proceeds.
 - SA-29 (SA rev 37, Needs IS, AR): O-74 bar.init carry over arrivals from
   several instructions needs an order SYU doesn't keep; SA asks IS for (1)
   any legal interleaving or (2) complete-all-carry-none. Interim: ctx then
