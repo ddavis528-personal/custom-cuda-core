@@ -670,7 +670,7 @@
       "value": 48,
       "status": "provisional",
       "source": "AR's response IS-17 (rev 121), from CP's ccv-sim measurement (CP's revs 64-65); FET spec rev 15",
-      "doc": "FET's fairness rule, refined (AR's rev 121): the warp's picks are min-PC, except that the group holding lane r, the rotating pointer, issues once N picks have gone by without a pick including lane r. The counter restarts whenever a pick includes lane r, by either path, and r then advances to the next live lane not waiting. Every eligible lane's group issues within CCV_WARP_LANES x N of the warp's picks, the forward-progress guarantee (IS-17, O-60). 48 is the smallest N whose cost on every kernel of CP's corpus is within 1% of the rule off (rope +0.46%), with the spin-wait handing over in 314 issue groups; TI's timed sweep at 32, 48 and 64 confirms it. ccv-sim's -fairness takes it (tools/gen-oracle.sh).",
+      "doc": "FET's fairness rule, refined (AR's rev 121): the warp's picks are min-PC, except that the group holding lane r, the rotating pointer, issues at the N-th pick since a pick last included lane r, that is after N-1 picks without it, as ccv-sim counts (FA's FI-15, FET F15 (19), rev 124). The counter restarts whenever a pick includes lane r, by either path, and r then advances to the next live lane not waiting. Every eligible lane's group issues within CCV_WARP_LANES x N of the warp's picks, the forward-progress guarantee (IS-17, O-60). 48 is the smallest N whose cost on every kernel of CP's corpus is within 1% of the rule off (rope +0.46%), with the spin-wait handing over in 314 issue groups; TI's timed sweep at 32, 48 and 64 confirms it. ccv-sim's -fairness takes it (tools/gen-oracle.sh).",
       "decided_at": "AR's rev 121; TI's timed sweep (IS-17)"
     },
     {
@@ -848,6 +848,14 @@
       "source": "Daniel, 2026-11-16 (DA tab rev 123, MA-16: a register file is 3 times an SRAM's area per bit)",
       "require": "CCV_MACRO_AREA_RF_PCT >= 100",
       "doc": "A register-file macro's area per bit (ccv_common_rf_1r1w, ccv_common_rf_1r1w_be), in percent of a 1RW SRAM's (ccv_common_sram_1rw), each at its most efficient, largest legal size (CCV_MACRO_RF_MAX_BYTES, CCV_MACRO_SRAM_MAX_BYTES; Daniel, 2026-11-17): the weight any area count of the arrays gives it, before CCV_MACRO_SIZE_PENALTY_PCT's size penalty. docs/rtl-coding-style.md, \"Hard macros\"."
+    },
+    {
+      "name": "CCV_MACRO_AREA_FLOP_PCT",
+      "value": 300,
+      "status": "target",
+      "source": "Daniel (DA tab; AR-565): a flop is 3 times a register-file bit",
+      "require": "CCV_MACRO_AREA_FLOP_PCT >= 100",
+      "doc": "A flop's area, in percent of a register-file macro's per bit (ccv_common_rf_1r1w, at its most efficient size; CCV_MACRO_AREA_RF_PCT prices that bit against an SRAM's): the weight any area count of the arrays gives a flop. It prices the choice between flops and a register file; the choice itself stays with CCV_MACRO_RF_MIN_BYTES (AR-565)."
     },
     {
       "name": "CCV_MACRO_AREA_BYTE_EN_PCT",
@@ -1616,7 +1624,9 @@
       "status": "tunable",
       "decided_at": "LANE per-block session (register OA-4)",
       "source": "Daniel's responses OA-4 (2026-10-08)",
-      "doc": "Bypass penalty from integer or FP to SFU and from SFU to integer or FP, in cycles after the producer's fastest bypass point, capped at the PRF read. With today's values a lane producer's wake for an SFU consumer lands at CCV_LAT_LANE_BYP + 3 = CCV_LAT_LANE, the PRF read (OA's response OI-16). SFU's own fastest bypass point is not yet named (OA proposes CCV_LAT_SFU_BYP, for DA); until it is, an SFU producer wakes every consumer at CCV_LAT_SFU."
+      "derive": "max(3, CCV_LAT_LANE - 1 - CCV_LAT_LANE_BYP)",
+  "require": "CCV_LAT_LANE_BYP + CCV_LAT_BYP_PEN_SFU >= CCV_LAT_LANE - 1",
+      "doc": "Bypass penalty from integer or FP to SFU and from SFU to integer or FP, in cycles after the producer's fastest bypass point, capped at the PRF read. A lane producer's wake for an SFU consumer lands at CCV_LAT_LANE_BYP + CCV_LAT_BYP_PEN_SFU, held by the require to no earlier than CCV_LAT_LANE - 1, the cycle the PRF read's wake lands (RA-253; OA's response OI-16). The derive keeps OA-4's 3 and grows with CCV_LAT_LANE past 8 (a split's repeater stages), so the require holds wherever CCV_LAT_LANE settles; the bare CCV_LAT_LANE - 1 - CCV_LAT_LANE_BYP comes with the CCV_LAT_LANE 8 row. SFU's own fastest bypass point is not yet named (OA proposes CCV_LAT_SFU_BYP, for DA); until it is, an SFU producer wakes every consumer at CCV_LAT_SFU."
     },
     {
       "name": "CCV_LAT_SFU_BASE",
@@ -1913,12 +1923,74 @@
     },
     {
       "name": "CCV_DEC_KILL_ACK_BOUND",
-      "value": 8,
+      "value": 5,
       "status": "provisional",
       "source": "AR 480 (24)",
       "decided_at": "RAU per-block session, with DEC's",
-      "derive": "2 * CCV_LAT_HOP + 4",
-      "doc": "The most cycles from kill_valid landing at DEC to DEC's kill_ack (AR 480 (24)): DEC drops the killed warps' held uops at the kill (AR 480 (23)). DEC's term in CCV_RAU_KILL_LIMIT."
+      "derive": "CCV_LAT_HOP + link_n('fet_dec_instr') + bnd_rx('fet_dec_instr') + 3",
+      "doc": "The most cycles from kill_valid landing at DEC to DEC's kill_ack (AR 480 (24); FA-23 (1), TI-847): the last instruction FET sent before its own landing of the same broadcast crosses ccv_fet_dec_instr, and DEC drops arrivals for warps in its held mask, with the mask landing a cycle after kill_valid, until it acks 3 cycles on. kill_valid is a broadcast net with no repeater stage (rtl/top), so it lands at FET and DEC in the same cycle and the broadcast adds no hop (FA re:FA-23). Replaces 2 x CCV_LAT_HOP + 4. DEC's term in CCV_RAU_KILL_LIMIT."
+    },
+    {
+      "name": "CCV_OOE_KILL_NOTICE_BOUND",
+      "value": 5,
+      "status": "provisional",
+      "source": "OA 696 on OI-409 (TI-847, FA-23 (1))",
+      "decided_at": "OOE per-block session",
+      "derive": "CCV_TIER1_WARPS + 1",
+      "require": "link_n('ooe_fet_decq_credit') + bnd_rx('ooe_fet_decq_credit') <= link_n('ooe_fet_redirect') + bnd_rx('ooe_fet_redirect')",
+      "doc": "The most cycles from kill_valid landing at OOE to OOE sending the last killed warp's epoch_only notice on ccv_ooe_fet_redirect (OA 696, OI-409): a kill drops its warps' queued redirects and sends its notices first, one a cycle, so a tier-1 warp each plus the landing cycle; the model's figure, which OOE's RTL redirect queue (ooe_redir) matches. The require is OA 694's: no decode-queue credit for a killed warp lands at FET after its notice, since FET resets the warp's credits to full at the notice; with CCV_LAT_DECQ_CREDIT_DELAY's require the two crossings are equal. Feeds CCV_FET_KILL_ACK_BOUND."
+    },
+    {
+      "name": "CCV_FET_KILL_ACK_BOUND",
+      "value": 8,
+      "status": "provisional",
+      "source": "FA-23 (1), TI-847; OA 696",
+      "decided_at": "FET and DEC architecture session",
+      "derive": "CCV_OOE_KILL_NOTICE_BOUND + CCV_LAT_HOP + link_n('ooe_fet_redirect') + bnd_rx('ooe_fet_redirect') + 1",
+      "doc": "The most cycles from kill_valid landing at FET to FET's kill_ack (FA-23 (1), replacing FA-19's 2 x CCV_LAT_HOP + 2): FET keeps a killed slot's checkpoints until OOE's epoch_only notice (the Checkpoints contract, OA 436, AR 384), clears them at the notice and acks a cycle on, so OOE's notice bound plus the redirect's crossing plus 1. OOE and FET land the broadcast in the same cycle. FET's term in CCV_RAU_KILL_LIMIT."
+    },
+    {
+      "name": "CCV_FET_ICACHE_SETS",
+      "value": 32,
+      "status": "provisional",
+      "source": "FA re:TI-854 (b) (FET F15 (12)), TI-857",
+      "decided_at": "FET and DEC architecture session",
+      "require": "2 ** clog2(CCV_FET_ICACHE_SETS) == CCV_FET_ICACHE_SETS",
+      "doc": "I-cache sets, a power of two (FET F15 (12)): with CCV_FET_ICACHE_WAYS 4 and CCV_P_LINE_BYTES 128, 16 KiB, a derived size and no param of its own. Named as CCV_DCU_SETS is. A line is filled by ccv_mlc_fet_ifill_rsp, whose line_data is 8 * CCV_P_LINE_BYTES bits by its width rule, so the line and the fill are one figure."
+    },
+    {
+      "name": "CCV_FET_ICACHE_WAYS",
+      "value": 4,
+      "status": "provisional",
+      "source": "FA re:TI-854 (b) (FET F15 (12)), TI-857",
+      "decided_at": "FET and DEC architecture session",
+      "doc": "I-cache ways (FET F15 (12)), named as CCV_DCU_WAYS is."
+    },
+    {
+      "name": "CCV_FET_ITLB_ENTRIES",
+      "value": 8,
+      "status": "provisional",
+      "source": "FA re:TI-854 (b) (FET F15 (12)), TI-857",
+      "decided_at": "FET and DEC architecture session",
+      "require": "(CCV_FET_ITLB_ENTRIES >= 4) * (CCV_FET_ITLB_ENTRIES <= 8) == 1",
+      "doc": "FET's ITLB entries (FET F15 (12)). An entry is refilled over ccv_fet_mlc and stored as FET keeps it; CCV_L_W_ITLB_ENTRY, the refill's width, is MA's and stays 64."
+    },
+    {
+      "name": "CCV_FET_CHUNK_BYTES",
+      "value": 16,
+      "status": "provisional",
+      "source": "FA re:TI-854 (b) (FET F15 (12)), TI-857",
+      "decided_at": "FET and DEC architecture session",
+      "doc": "Bytes FET moves from the I-cache into its byte queue at once (FET F15 (12))."
+    },
+    {
+      "name": "CCV_FET_BYTEQ_BYTES",
+      "value": 48,
+      "status": "provisional",
+      "source": "FA re:TI-854 (b) (FET F15 (12)), TI-857",
+      "decided_at": "FET and DEC architecture session",
+      "require": "((CCV_FET_BYTEQ_BYTES // CCV_FET_CHUNK_BYTES) * CCV_FET_CHUNK_BYTES == CCV_FET_BYTEQ_BYTES) * (CCV_FET_BYTEQ_BYTES >= 3 * CCV_FET_CHUNK_BYTES) == 1",
+      "doc": "FET's byte queue, the bytes between the I-cache and the length decoder (FET F15 (12)): whole chunks, at least three."
     },
     {
       "name": "CCV_SYU_KILL_ACK_BOUND",
@@ -2021,9 +2093,9 @@
       "status": "provisional",
       "source": "WA-18 (3), AR 469 (18), AR 480 (24), MA-59, MA-62, OA 598 (c), WA rev 62 (b)",
       "decided_at": "RAU per-block session, from the receivers' kill bounds",
-      "derive": "2 * max(CCV_MIU_KILL_QUIESCE + 2 * CCV_LAT_HOP, max(CCV_PCA_KILL_ACK_BOUND, max(CCV_SPM_KILL_ACK_BOUND, max(CCV_DEC_KILL_ACK_BOUND, max(CCV_SYU_KILL_ACK_BOUND, CCV_LAT_RCU_KILL_DRAIN)))))",
+      "derive": "2 * max(CCV_MIU_KILL_QUIESCE + 2 * CCV_LAT_HOP, max(CCV_PCA_KILL_ACK_BOUND, max(CCV_SPM_KILL_ACK_BOUND, max(CCV_DEC_KILL_ACK_BOUND, max(CCV_FET_KILL_ACK_BOUND, max(CCV_SYU_KILL_ACK_BOUND, CCV_LAT_RCU_KILL_DRAIN))))))",
       "require": "CCV_RAU_KILL_LIMIT < 2 ** 16",
-      "doc": "The reset value of RAU's 16-bit kill_limit CSR (AR 469 (18), no prescaler, WA-27 (9)): the cycles RAU waits for every kill ack before it escalates to a machine check (grid_evt killed, cause 2). The acks run in parallel, so it is twice the slowest receiver's bound (AR 480 (24)), doubled since a false escalation costs a machine check. MIU's (CCV_MIU_KILL_QUIESCE, with the kill's hop and the ack's) is the slowest today: 8,250 (8,234 before MA-62). OOE's and FET's bounds join the maximum once OI's fixed terms are published (OA 587, OA 589). RCU's, CCV_LAT_RCU_KILL_DRAIN, is in the maximum (OA 598 (c), WA rev 62 (b)), far below."
+      "doc": "The reset value of RAU's 16-bit kill_limit CSR (AR 469 (18), no prescaler, WA-27 (9)): the cycles RAU waits for every kill ack before it escalates to a machine check (grid_evt killed, cause 2). The acks run in parallel, so it is twice the slowest receiver's bound (AR 480 (24)), doubled since a false escalation costs a machine check. MIU's (CCV_MIU_KILL_QUIESCE, with the kill's hop and the ack's) is the slowest today: 8,250 (8,234 before MA-62). FET's bound joins the maximum (FA-23 (1), TI-847); OOE's own ack bound joins once OI's fixed terms are published (OA 587, OA 589). RCU's, CCV_LAT_RCU_KILL_DRAIN, is in the maximum (OA 598 (c), WA rev 62 (b)), far below."
     },
     {
       "name": "CCV_LAT_READY_ACK_GAP",
@@ -2254,13 +2326,13 @@
     },
     {
       "name": "CCV_P_W_SCHED_ATTR",
-      "value": 21,
+      "value": 22,
       "status": "preliminary",
       "churn": "med",
-      "derive": "15 + clog2(CCV_P_LAT_CLASSES) + clog2(CCV_P_BYP_GROUPS)",
+      "derive": "16 + clog2(CCV_P_LAT_CLASSES) + clog2(CCV_P_BYP_GROUPS)",
       "decided_at": "DEC per-block session, with the LANE and RCU op-class list (A-62, A-66)",
       "source": "OOE session (2026-10-03), A-66",
-      "doc": "Width of sched_attr on ccv_dec_ooe_uop: the scheduling attributes DEC decodes so OOE never decodes opcode (A-66). Layout, MSB first: commit_width (1: a chwidth.multi sibling that commits its register's width at retire without serial's hold, which sits on the last sibling only; AR-24 (c), OA's rev 222), ret (1: the branch is a ret, so OOE takes its target from ccv_rcu_ooe_done.aux and sets the redirect's stay; AR-24 (b), OA's rev 223), pair_second and pair_first (1 each: a pair's two decode slots under one ROB entry; TI-39, OA's rev 189. A uop that needs k rows of any RS class, or k names, occupies k slots, at most one row per class and one name a slot: the CAS pair, and every single-slot RMW atomic, which DEC emits as a pair (OI-80 (d), DA tab rev 94)), bypass_group (3: the codes of CCV_P_BYP_GROUPS; 0, don't-care, for an op that writes no result and reads no GPR, such as a branch or exit; OI-16, added 2026-10-08), rs_miu (1: the MIU reservation station), exec_rcu (1: RCU executes it, not a lane), cross_lane (1), writes_gpr (1), writes_pred (1), mem_kind (2: load, store, atomic, fence; meaningful with rs_miu), branch (1), serial (3: 0 none, 1 chwidth, 2 barrier wait, 3 exit, 4 barrier arrive, 5 no-op: complete at rename (C_RECONV; RA-16 (f), OA's rev 393), 6-7 spare; TI-41, OA's rev 198; exit, TI-1: OOE holds it until every older uop of its warp completes and retires it as the warp's last), lat_class (3: 0 RCU, 1 lane, 2 L1-contracted load, 3 on completion, 4 SFU at CCV_LAT_SFU, 5 warp-collective at CCV_LAT_COLLECTIVE, 6-7 spare). mem_kind is don't-care unless rs_miu is set. SFU takes lat_class 4 and the warp-collective ops 5, with CCV_LAT_SFU and CCV_LAT_COLLECTIVE (Daniel's responses OA-4); a further fixed-latency unit takes 6 or 7, with its own latency parameter. Field set the OOE session's, bit order and codes the schema owner's; confirmed 2026-10-03."
+      "doc": "Width of sched_attr on ccv_dec_ooe_uop: the scheduling attributes DEC decodes so OOE never decodes opcode (A-66). Layout, MSB first: serial[3] (1: serial's top bit, placed above commit_width so that widening serial to 4 bits moved no other field; SA's SYU batch, TI-862), commit_width (1: a chwidth.multi sibling that commits its register's width at retire without serial's hold, which sits on the last sibling only; AR-24 (c), OA's rev 222), ret (1: the branch is a ret, so OOE takes its target from ccv_rcu_ooe_done.aux and sets the redirect's stay; AR-24 (b), OA's rev 223), pair_second and pair_first (1 each: a pair's two decode slots under one ROB entry; TI-39, OA's rev 189. A uop that needs k rows of any RS class, or k names, occupies k slots, at most one row per class and one name a slot: the CAS pair, and every single-slot RMW atomic, which DEC emits as a pair (OI-80 (d), DA tab rev 94)), bypass_group (3: the codes of CCV_P_BYP_GROUPS; 0, don't-care, for an op that writes no result and reads no GPR, such as a branch or exit; OI-16, added 2026-10-08), rs_miu (1: the MIU reservation station), exec_rcu (1: RCU executes it, not a lane), cross_lane (1), writes_gpr (1), writes_pred (1), mem_kind (2: load, store, atomic, fence; meaningful with rs_miu), branch (1), serial[2:0] (3: with serial[3] the 4-bit serial code: 0 none, 1 chwidth, 2 barrier wait, 3 exit, 4 barrier arrive, 5 no-op: complete at rename (C_RECONV; RA-16 (f), OA's rev 393), 6 timed wait, 7 monitored wait (OI-386, TI-815), 8 monitor arm, 9 barrier init (SA's SYU batch, TI-862; no row carries 8 or 9 until OOE decodes them), 10-15 spare; TI-41, OA's rev 198; exit, TI-1: OOE holds it until every older uop of its warp completes and retires it as the warp's last), lat_class (3: 0 RCU, 1 lane, 2 L1-contracted load, 3 on completion, 4 SFU at CCV_LAT_SFU, 5 warp-collective at CCV_LAT_COLLECTIVE, 6-7 spare). mem_kind is don't-care unless rs_miu is set. SFU takes lat_class 4 and the warp-collective ops 5, with CCV_LAT_SFU and CCV_LAT_COLLECTIVE (Daniel's responses OA-4); a further fixed-latency unit takes 6 or 7, with its own latency parameter. Field set the OOE session's, bit order and codes the schema owner's; confirmed 2026-10-03."
     },
     {
       "name": "CCV_P_W_REQ_MIU_SPM",
