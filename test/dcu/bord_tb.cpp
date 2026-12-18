@@ -8,7 +8,7 @@
 //
 // Checks, every cycle, against a value model (the model's booking: at most
 // two stores between read and write, each written exactly the gap after its
-// read): bk, bw and bwa, the store-data read two cycles after the grant
+// read): bk, bh and bha, bw and bwa, the store-data read two cycles after the grant
 // (re, ra), the free in the write's cycle (fe, fi), and each row read
 // against the dirty bits (a store's seen from the cycle after its write, a
 // fill's from three after its W).
@@ -87,6 +87,8 @@ struct Bench {
     dut->sg_cc04h = 0;
     dut->fw_cc04h = 0;
     dut->rv_cc04h = 0;
+    dut->flv_cc04h = 0;
+    dut->fbk_cc04h = 0;
   }
   void reset() {
     dut->rst_n = 0;
@@ -141,7 +143,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
   // Last cycle's lead's payload, owed now.
   unsigned pSa = 0, pSi = 0, pFa = 0, pRs = 0;
   bool pFd = false;
-  unsigned stores = 0, fills = 0, writes = 0, rowsRead = 0, twoLive = 0, refused = 0, dirtyHit = 0;
+  unsigned stores = 0, fills = 0, writes = 0, rowsRead = 0, twoLive = 0, refused = 0, dirtyHit = 0, fillLeads = 0;
   unsigned nextEntry = 0, bookedLive = 0;
 
   b.reset();
@@ -184,9 +186,15 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     pSi = sNowI;
     pFa = fNowA;
     pFd = fNowD;
-    // A row read now and then (its set a cycle on).
-    const bool rv = !idle && below(rnd ? 3 : 8) == 0;
-    d.rv_cc04h = rv;
+    // A row read now and then (its set a cycle on): dcu_bctl's lead, or a
+    // fill's lead for this bank (bank 0) or another (no read).
+    const bool lead = !idle && below(rnd ? 3 : 8) == 0;
+    const unsigned how = lead ? below(3) : 0;
+    const bool rv = lead && how != 2;
+    d.rv_cc04h = lead && how == 0;
+    d.flv_cc04h = lead && how != 0;
+    d.fbk_cc04h = !lead || how == 0 ? 0 : how == 1 ? 1 : 1u << (1 + below(7));
+    fillLeads += lead && how == 1;
     pRs = below(kSets);
     if (rv) rows.push_back({now, pRs, 0});
     for (Row &x : rows)
@@ -219,6 +227,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
       if (x.w == now) wNow = &x;
     }
     b.expect(bool(d.bh_cc06h) == (wHold != nullptr), "bh");
+    if (wHold && d.bh_cc06h) b.expect(d.bha_cc06h == wHold->sa, "bha " + std::to_string(d.bha_cc06h) + " want " + std::to_string(wHold->sa));
     b.expect(bool(d.bw_cc06h) == (wNext != nullptr), "bw");
     if (wNext && d.bw_cc06h) b.expect(d.bwa_cc06h == wNext->sa, "bwa " + std::to_string(d.bwa_cc06h) + " want " + std::to_string(wNext->sa));
     b.expect(bool(d.fe_cc06h) == (wNow != nullptr), "fe");
@@ -283,14 +292,14 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
   (void)base;
   // At a gap of 5 the bank's cadence alone keeps a third booking out (its
   // writes' busy cycles leave no access between), so bk never refuses.
-  if (rnd && ctl.empty() && (!stores || !fills || !writes || !rowsRead || !twoLive || (kGap >= 6 && !refused) || !dirtyHit || !bookedLive)) {
-    std::fprintf(stderr, "bord: coverage: stores %u fills %u writes %u rows %u two_live %u refused %u dirty_rows %u\n",
-                 stores, fills, writes, rowsRead, twoLive, refused, dirtyHit);
+  if (rnd && ctl.empty() && (!stores || !fills || !writes || !rowsRead || !fillLeads || !twoLive || (kGap >= 6 && !refused) || !dirtyHit || !bookedLive)) {
+    std::fprintf(stderr, "bord: coverage: stores %u fills %u writes %u rows %u fill_leads %u two_live %u refused %u dirty_rows %u\n",
+                 stores, fills, writes, rowsRead, fillLeads, twoLive, refused, dirtyHit);
     ++b.fails;
   }
   if (rnd)
-    std::printf("bord: coverage: stores=%u fills=%u writes=%u rows=%u two_live=%u refused=%u dirty_rows=%u\n", stores,
-                fills, writes, rowsRead, twoLive, refused, dirtyHit);
+    std::printf("bord: coverage: stores=%u fills=%u writes=%u rows=%u fill_leads=%u two_live=%u refused=%u dirty_rows=%u\n", stores,
+                fills, writes, rowsRead, fillLeads, twoLive, refused, dirtyHit);
   const std::string tag = ctl.empty() ? ":" : " control " + ctl + ":";
   std::printf("bord%s %s: %llu cycles, %u values checked, %u mismatches: %s\n", tag.c_str(),
               rnd ? "random" : scenario.c_str(), (unsigned long long)b.cyc, b.checked, b.fails,

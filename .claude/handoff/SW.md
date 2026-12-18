@@ -11,6 +11,7 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 
 - Push only through `tools/daily-sweep.sh`; never ungated, never force, no PR, no branch deletes.
 - Never resolve a conflict in others' work; a tool bug is a row to IN.
+- A sweep is complete only when CI's run on `release` is green and its synth-cache asset is published; a red CI run is triaged at once (Daniel, 12-17; SW/procedure.md step 3).
 - A red gate: `gate-triage`, then `--skip=<branch>` plus an SW-n row. Two design reds in a day: release nothing, tell Daniel.
 - Pre-check lint and pca_stats on the fetched tips right before launching (SW/procedure.md step 8).
 - One heavy job per container; never commit on the branch while a sweep's gate runs.
@@ -21,23 +22,32 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 
 ## Runs in flight
 
-(none recorded; update when a sweep is launched)
+- None. SWEEP-12's CI (run 50072823250) went green in 4h42m with its cache
+  published; notices sent (SW rev 40). Next: SWEEP-13 from the daily task.
+  CI release runs now take 3h10m to 4h45m; the default job limit is 6h (no
+  timeout-minutes in ci.yml), so a run past ~5h30m is worth a row to IN.
 
 ## Open work
 
 - Open SW rows: SW-13 (IN: notice.py route rings tab-less RH; drop RH
   from needs by hand until it lands). Closed: SW-3 to SW-12.
-- Routes: 1 to 3 ran 12-15, route 4 on 12-16 after SWEEP-11 (state
-  /home/user/sw-route.json, 52 rows waiting; bookmarks as of route 4).
+- Routes: 1 to 3 ran 12-15, route 4 on 12-16, route 5 on 12-17 after
+  SWEEP-12 (rang AR, WA for IN-68; OI for IN-63; RA for DA rev 154;
+  77 rows waiting; state /home/user/sw-route.json; bookmarks as of route 5,
+  SA and FA included). The route-read digest repeats ids for id-less rows
+  (FA rev 79 x51): suffix b..z, then zN, before --digest. Ring-check lines
+  use "answered_by" (null or where), not "answered".
   The ring check (IN-56) is in use from route 4: register-reader "ring
   check" on the dry run, saved as routeN-check.jsonl, then `--check`.
 - Daily task `trig_01Bvs9snaTufH7eTeS1PJdEu`, 01:13 Pacific. Bookmarks in
   `/home/user/sw-register-bookmarks.json` (under `revs`); route state in
   `/home/user/sw-route.json`.
-- **Last: SWEEP-11** (regular, 12-16): release 1cad6fe9c from aa073be25.
-  Left out on conflicts: MI (rtl/v95-ratchet.json), DI (rtl/cg-waivers.json),
-  RI (rcu RTL/model, v95-ratchet); each merges origin/release. Pushed
-  during the gate, for SWEEP-12: TI, IN, OI, PI, MA, DI.
+- **Last: SWEEP-12** (exception for IN-86, 12-17): release 8d9bce971 from
+  a1c70b703, carrying IN's d1986ffac (CI's ccache_size fix). The first
+  attempt was killed at Daniel's request and restarted with the fix. Left
+  out on conflicts: DI, RI. Skipped to SWEEP-13: RA, SA, DI, FA, RI, PI
+  tips pushed after the first fetch; WA moved during the gate. SWEEP-11's
+  CI was red, so its cache never published.
 - Stuck 3+ routes (no action from SW; the owners have the rows): mostly
   rows needing TI (DI-197/200/206/224, IN-43, MI-193, OI-372), PI, WA, WI;
   see the route's `stuck:` lines.

@@ -1107,13 +1107,30 @@ module rau_ctx #(
   end
   wire sl_en_ca02h = (eaov_q_ca02h & (eaop_q_ca02h == 2'd0)) | ekev_q_ca02h |
                      (esyv_q_ca02h & ((esyo_q_ca02h == 2'd0) | esyd_q_ca02h)) | aev_q_ca02h;
+  // step 129 (CG-2, CG-3): the slot rows' two halves, each under the events
+  // that move it: retire and free flags (rtf, rtk, sfr, adms) and the
+  // pending-sync pair (adms, mcd)
+  wire slr_en_ca02h = (eaov_q_ca02h & (eaop_q_ca02h == 2'd0)) | ekev_q_ca02h |
+                      (esyv_q_ca02h & (esyo_q_ca02h == 2'd0)) | aev_q_ca02h;
+  wire slc_en_ca02h = (esyv_q_ca02h & (esyo_q_ca02h == 2'd1) & esyd_q_ca02h) | aev_q_ca02h;
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) begin
-      srt_q_ca02h <= '0; ssf_q_ca02h <= '0; scp_q_ca02h <= '0; scs_q_ca02h <= '0;
-    end else if (sl_en_ca02h) begin
-      srt_q_ca02h <= srt_v_ca02h; ssf_q_ca02h <= ssf_v_ca02h; scp_q_ca02h <= scp_v_ca02h; scs_q_ca02h <= scs_v_ca02h;
+      srt_q_ca02h <= '0; ssf_q_ca02h <= '0;
+    end else if (slr_en_ca02h) begin
+      srt_q_ca02h <= srt_v_ca02h; ssf_q_ca02h <= ssf_v_ca02h;
     end
   end
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) begin
+      scp_q_ca02h <= '0; scs_q_ca02h <= '0;
+    end else if (slc_en_ca02h) begin
+      scp_q_ca02h <= scp_v_ca02h; scs_q_ca02h <= scs_v_ca02h;
+    end
+  end
+`ifdef RAU_CTX_CHK
+  `CCV_ASSERT(sl_halves, rst_r02h || (((srt_v_ca02h ^ srt_q_ca02h) | (ssf_v_ca02h ^ ssf_q_ca02h)) == '0 || slr_en_ca02h) &&
+                                    (((scp_v_ca02h ^ scp_q_ca02h) | (scs_v_ca02h ^ scs_q_ca02h)) == '0 || slc_en_ca02h))
+`endif
   logic [NS-1:0] sgn_ca02h;
   always_comb for (int s = 0; s < NS; s++) sgn_ca02h[s] = sag_q_ca02h[s] != 2'(DRR);
   wire sa_en_ca02h = (|sgn_ca02h) | (eaov_q_ca02h & (eaop_q_ca02h == 2'd0)) | ekev_q_ca02h;

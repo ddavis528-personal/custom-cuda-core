@@ -171,7 +171,11 @@ MSG
 # CCV_CCACHE_HEADROOM_GB (default 10) left for build/. Never fails the push.
 ccache_size() {
   command -v ccache >/dev/null 2>&1 || return 0
-  local want=${CCV_CCACHE_MAX_GB:-12} room=${CCV_CCACHE_HEADROOM_GB:-10} cur used dir free cap
+  # The disk it leaves free is the gate's own need (tools/disk-preflight.py
+  # need; AR 575, IN-99): at 10 GB it could grow into a gate's room.
+  local want=${CCV_CCACHE_MAX_GB:-12} room=${CCV_CCACHE_HEADROOM_GB:-} cur used dir free cap
+  [ -n "$room" ] || room=$(python3 tools/disk-preflight.py need --mode "${DISKMODE:-synth}" 2>/dev/null)
+  [ -n "$room" ] || room=18
   cur=$(ccache --print-stats 2>/dev/null | awk '$1=="max_cache_size_kibibyte"{print $2}')
   used=$(ccache --print-stats 2>/dev/null | awk '$1=="cache_size_kibibyte"{print $2}')
   dir=$(ccache --get-config cache_dir 2>/dev/null)
