@@ -403,6 +403,10 @@ struct Bench {
          unsigned(dut->pd_cm07h) != want.pd) && ++fails <= 20)
       std::fprintf(stderr, "a2: cycle %llu: xc %x xd %x pd %x, want %x %x %x\n", (unsigned long long)cyc,
                    unsigned(dut->xc_cm07h), unsigned(dut->xd_cm07h), unsigned(dut->pd_cm07h), want.xc, want.xd, want.pd);
+    // pdv: the slots whose pass dropped last cycle (MA-54's stage, MA rev 588).
+    ++checked;
+    if (unsigned(dut->pdv_cm08h) != pdq && ++fails <= 20)
+      std::fprintf(stderr, "a2: cycle %llu: pdv %x, want %x\n", (unsigned long long)cyc, unsigned(dut->pdv_cm08h), pdq);
     // Last cycle's dropped passes: their tags and entries now.
     for (unsigned k = 0; k < kNS; ++k) {
       if (!(pdq >> k & 1u)) continue;

@@ -8,7 +8,8 @@
 // 4 buffers, each fill landing (2 cycles pending), its listing lead, then
 // listed with 1 to 4 answers and a merge list, its count falling by the atk
 // it is given a cycle on, freed once written and answered; dcu_park's want
-// and old bits and dcu_bctl's free bits per bank; MIU's credit back the
+// and old bits per bank (no dcu_bctl free bit: the go wins its bank, MA rev
+// 571 (4a), and an answer its re-read meets yields, late); MIU's credit back the
 // cycle after each valid (MIU takes every response as it lands,
 // sim/miu/miu_block.cpp, its credit flop's D the valid on the wire), so a
 // decision's credit is counted again 4 decisions on and a slot at one
@@ -25,7 +26,10 @@
 // leaduncounted runs CCV_CTL_RARB_LEAD_UNCOUNTED (a fill's lead count left
 // out of the go's; DI-169 (a)) the same way, and --control ackcollide
 // CCV_CTL_RARB_ACK_COLLIDE (ack-lane-collide, DI-189 (6): a bank's ack
-// dropped when the bank answers in the same cycle).
+// dropped when the bank answers in the same cycle), and --control goblocked
+// CCV_CTL_RARB_GO_BLOCKED (a go held by its bank's answer, MA rev 571 (4a)),
+// and --control gobooked CCV_CTL_RARB_GO_BOOKED (a go over dcu_bctl's bkw
+// and fhq, which the bench drives at random; MA rev 576-579).
 // The store's ack lane (DI-189 (6), MA's ruling): a quarter of the
 // lookups on a slot are stores that hit, whose ack comes on dcu_bctl's lane
 // (its lead at D2 with the lookup's slot on aoslot, the ack at D3) on its
@@ -73,7 +77,8 @@ struct Ans {
 // The value model of the module's flops, cycle by cycle.
 struct Model {
   struct In {
-    std::array<bool, NBK> avl{}, want{}, old{}, free{};
+    std::array<bool, NBK> avl{}, want{}, old{};
+    std::array<bool, NBK> bkw{}, fhq{};   // dcu_bctl's: a booked write near, a held fill
     std::array<bool, NBK> aown{};       // of the leads, an answer on its own slot
     std::array<unsigned, NBK> aoslot{};
     std::array<Ans, NBK> a{};
@@ -108,7 +113,7 @@ struct Model {
   std::array<std::array<bool, NS>, NP> pp{};
   // Coverage.
   unsigned c_lost = 0, c_fill = 0, c_fill2 = 0, c_go = 0, c_aged = 0, c_credit = 0, c_lvl = 0, c_fblk = 0,
-           c_own = 0, c_late = 0, c_ack = 0, c_ackboth = 0;
+           c_own = 0, c_late = 0, c_ack = 0, c_ackboth = 0, c_bkw = 0;
 
   Model() { cr.fill(NCR); }
 
@@ -241,8 +246,12 @@ struct Model {
     };
     for (unsigned pass = 0; pass != 2; ++pass)
       for (unsigned b = 0; b != NBK; ++b) {
-        const bool w = in.want[b] && in.free[b] && !go[b] && gq;
+        const bool w = in.want[b] && !go[b] && gq;
         if (!w || in.old[b] != (pass == 0)) continue;
+        if (in.bkw[b] || in.fhq[b]) {   // dcu_bctl withholds the go (MA rev 576-579)
+          ++c_bkw;
+          continue;
+        }
         const bool lim = nfree > nfill + rank++;
         if (fblk || !lim) {
           ++c_fblk;
@@ -266,7 +275,7 @@ struct Model {
     for (unsigned b = 0; b != NFB; ++b) anyfold |= fown[b] && fag[b] >= PWF;
     if (anyold || anyfold) ++c_lvl;
     bool wf = false;
-    for (unsigned b = 0; b != NBK; ++b) wf |= in.want[b] && in.free[b];
+    for (unsigned b = 0; b != NBK; ++b) wf |= in.want[b];
     for (unsigned s = 0; s != NS; ++s) cr[s] = cr[s] - svn[s] + crf[s];
     crf = in.crt;
     if (fen)
@@ -352,7 +361,7 @@ struct Bench {
     ++cyc;
   }
   void drive(const Model::In &in) {
-    uint32_t avl = 0, av = 0, alate = 0, aage = 0, aslot = 0, want = 0, old = 0, fr = 0;
+    uint32_t avl = 0, av = 0, alate = 0, aage = 0, aslot = 0, want = 0, old = 0, bkw = 0, fhq = 0;
     uint64_t arid = 0;
     for (unsigned b = 0; b != NBK; ++b) {
       avl |= uint32_t(in.avl[b]) << b;
@@ -363,7 +372,8 @@ struct Bench {
       arid |= uint64_t(in.a[b].v ? in.a[b].rid : 0u) << (WI * b);
       want |= uint32_t(in.want[b]) << b;
       old |= uint32_t(in.old[b]) << b;
-      fr |= uint32_t(in.free[b]) << b;
+      bkw |= uint32_t(in.bkw[b]) << b;
+      fhq |= uint32_t(in.fhq[b]) << b;
     }
     dut->avl_cc05h = avl;
     uint32_t aown = 0, aoslot = 0;
@@ -392,7 +402,8 @@ struct Bench {
     dut->arid_cc05h = arid;
     dut->want_cc05h = want;
     dut->old_cc05h = old;
-    dut->free_cc05h = fr;
+    dut->bkw_cc05h = bkw;
+    dut->fhq_cc05h = fhq;
     uint32_t bnl = 0, fcnt = 0, crt = 0, rv = 0;
     bool lead = false;
     for (unsigned b = 0; b != NFB; ++b)
@@ -504,6 +515,7 @@ int run(const std::string &scenario, const char *vcd, const char *ctl, uint64_t 
   // Credits back to come, per slot.
   std::array<std::vector<uint64_t>, NS> ret;
   std::array<bool, NBK> want{}, old{};
+  unsigned c_yield = 0;   // answers that yielded to a go's re-read
   for (unsigned i = 0; i < n; ++i) {
     const uint64_t now = i;
     // How busy: idle none; medium about a third; high most; random, phases.
@@ -522,6 +534,21 @@ int run(const std::string &scenario, const char *vcd, const char *ctl, uint64_t 
         a.v = true;
         a.slot = unsigned(b.dut->gslot_cc06h >> (2 * k) & 3);
         a.rid = g.below(1u << WI);
+        // The go wins its bank (MA rev 571 (4a)): an answer the bank owed
+        // beside the re-read yields, and answers late on the first cycle
+        // with none beside it (dcu_bctl's lookup, held behind the go).
+        for (uint64_t c = now + 2; c <= now + 4; ++c) {
+          auto it = sched[k].find(c);
+          if (it == sched[k].end()) continue;
+          Ans y = it->second;
+          sched[k].erase(it);
+          y.late = true;
+          y.aged = g.pct(30);
+          uint64_t d = now + 5;
+          while (busy(k, d - 1, d + 1)) ++d;
+          sched[k][d] = y;
+          ++c_yield;
+        }
         sched[k][now + 3] = a;
         if (g.pct(60)) want[k] = false;   // the park's next entry, or none
       }
@@ -599,14 +626,15 @@ int run(const std::string &scenario, const char *vcd, const char *ctl, uint64_t 
         ksched[k].erase(ksched[k].begin(), ksched[k].lower_bound(now + 1));
       }
       sched[k].erase(sched[k].begin(), sched[k].lower_bound(now + 1));
-      // The park's want and old; dcu_bctl's free bit: no answer of the
-      // bank's near the re-read's, and now and then a booked write.
+      // The park's want and old.
       if (!want[k] && p && g.pct(p / 6)) want[k] = true;
       old[k] = want[k] && (old[k] || g.pct(5));
       if (!want[k]) old[k] = false;
       in.want[k] = want[k];
       in.old[k] = old[k];
-      in.free[k] = !busy(k, now + 3, now + 5) && g.pct(85);
+      // dcu_bctl's bkw and fhq: a booked write near, a held fill.
+      in.bkw[k] = rnd && g.pct(8);
+      in.fhq[k] = rnd && g.pct(4);
     }
     // The fill buffers.
     bool landed = false;
@@ -660,15 +688,19 @@ int run(const std::string &scenario, const char *vcd, const char *ctl, uint64_t 
   }
   const Model &m = b.m;
   if (rnd && (!m.c_lost || !m.c_fill || !m.c_fill2 || !m.c_go || !m.c_aged || !m.c_lvl || !m.c_fblk || !m.c_credit ||
-              !m.c_ack || !m.c_ackboth)) {
+              !m.c_ack || !m.c_ackboth || !c_yield || !m.c_bkw)) {
     std::fprintf(stderr,
                  "rarb: coverage: lost %u, fill answers %u, two buffers a cycle %u, gos %u, aged %u, "
-                 "short of credit %u, level %u, gos held by fills %u, acks %u, acks beside an answer %u\n",
-                 m.c_lost, m.c_fill, m.c_fill2, m.c_go, m.c_aged, m.c_credit, m.c_lvl, m.c_fblk, m.c_ack, m.c_ackboth);
+                 "short of credit %u, level %u, gos held by fills %u, acks %u, acks beside an answer %u, "
+                 "answers yielding to a go %u, gos withheld by dcu_bctl %u\n",
+                 m.c_lost, m.c_fill, m.c_fill2, m.c_go, m.c_aged, m.c_credit, m.c_lvl, m.c_fblk, m.c_ack, m.c_ackboth,
+                 c_yield, m.c_bkw);
     ++b.fails;
   }
   const std::string tag = ctl ? std::string(" control ") + ctl + ":" : std::string(":");
-  if (rnd) std::printf("rarb: bins: acks %u, acks beside their bank's answer %u\n", m.c_ack, m.c_ackboth);
+  if (rnd)
+    std::printf("rarb: bins: acks %u, acks beside their bank's answer %u, answers yielding to a go %u\n", m.c_ack,
+                m.c_ackboth, c_yield);
   std::printf("rarb%s %s: %llu cycles, %u values checked, %u mismatches: %s\n", tag.c_str(),
               rnd ? "random" : scenario.c_str(), (unsigned long long)b.cyc, b.checked, b.fails,
               b.fails ? "FAIL" : "PASS");

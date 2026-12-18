@@ -1356,7 +1356,8 @@ struct World {
     if (!killing && !in.kv && !in.kwait && p(1)) in.kend = true;
 #endif
     takes(m, c, in);
-    if (p(1)) in.cclr = true, in.cclri = pick(16);
+    const bool idle = cgm && load == 0;   // --cg idle: reset and then no work, no CSR access
+    if (!idle && p(1)) in.cclr = true, in.cclri = pick(16);
     // CSR BRINGUP (0x34): restore off for long stretches (the parked pile up and the
     // places run short), then any value now and then
     if (bu_seg && pick(200) == 0) hold.bu = in.bu = p(50) ? 2u : pick(4);
@@ -1395,7 +1396,7 @@ struct World {
       wake(in, c, !cand.empty() && p2(70) ? cand[pick2(unsigned(cand.size()))] : pick2(kNW));
     }
     // a stale ready now and then
-    if (p(2) && !busy[3].count(c + 2)) {
+    if (!idle && p(2) && !busy[3].count(c + 2)) {
       busy[3][c + 2] = true;
       q[2][c + 2] = {pick(kNW), false};
     }

@@ -278,3 +278,5 @@
   only there). The container restarts during long runs, so keep a tracked
   watcher open and make jobs resumable (rh-jobs/oi88v2.sh is the template).
 - RH's own: the clean gate passed on 203f04b (5949 s); pushed.
+
+- DONE (OI-415 / RA-239, SFU issue interval, sent to OI): gate-scratch/OI-sfu 176783b90, release oracles reused. S1 k=1/2/4: 161249 / 161249 (+0.000%) / 161255 (+0.004%); all clean; only transp4 moved (2425 to 2431 at k=4). Knob binds (issue.sfu_interval: lnorm1 8/24, transp4 16/44) but only lnorm1 and transp4 issue any SFU op (4 each), so the set has no SFU pressure; offered an SFU-dense kernel and CoreMark. Worktree removed; logs ~/ccv-logs/oi415. Also removed the clean settled worktrees rh-bis, rh-oa648, rh-oa652 and rh-oi-lag.

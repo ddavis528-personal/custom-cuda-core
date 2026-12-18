@@ -20,7 +20,7 @@ so this is a build artifact rather than something to remember.
 | `rtl/clk/ccv_common_clk.sv` | — | `CCV_CG_HYST_W` |
 | `rtl/common/ccv_common_csr_hdr.sv` | `CCV_L_W_CSR_WORD` | — |
 | `rtl/common/ccv_common_err.sv` | `CCV_L_W_CSR_WORD` | — |
-| `rtl/dcu/dcu_bctl.sv` | `CCV_L_W_COH_OP` | `CCV_DCU_BANK_AGE`, `CCV_DCU_BANK_QDEPTH`, `CCV_DCU_FILL_AGE`, `CCV_DCU_WAYPRED_BITS`, `CCV_DCU_WAYS`, `CCV_P_LINE_BYTES`, `CCV_P_W_PA`, `CCV_P_W_REQ_MIU_DCU`, `CCV_W_DCU_SET` |
+| `rtl/dcu/dcu_bctl.sv` | `CCV_L_W_COH_OP` | `CCV_DCU_BANK_AGE`, `CCV_DCU_BANK_QDEPTH`, `CCV_DCU_FILL_AGE`, `CCV_DCU_GAP`, `CCV_DCU_WAYPRED_BITS`, `CCV_DCU_WAYS`, `CCV_P_LINE_BYTES`, `CCV_P_W_PA`, `CCV_P_W_REQ_DCU_MLC`, `CCV_P_W_REQ_MIU_DCU`, `CCV_W_DCU_SET` |
 | `rtl/dcu/dcu_bdat.sv` | — | `CCV_DCU_WAYS`, `CCV_W_DCU_SET` |
 | `rtl/dcu/dcu_bord.sv` | — | `CCV_DCU_GAP`, `CCV_DCU_WAYS`, `CCV_W_DCU_SET` |
 | `rtl/dcu/dcu_bstd.sv` | `CCV_L_W_COH_OP` | `CCV_DCU_BANK_STDATA` |
@@ -28,6 +28,7 @@ so this is a build artifact rather than something to remember.
 | `rtl/dcu/dcu_cap.sv` | `CCV_L_W_COH_OP` | `CCV_DCU_WAYPRED_BITS`, `CCV_P_LINE_BYTES`, `CCV_P_W_PA`, `CCV_P_W_REQ_MIU_DCU`, `CCV_W_DCU_SET` |
 | `rtl/dcu/dcu_fill.sv` | `CCV_L_W_COH_OP` | `CCV_DCU_WAYPRED_BITS`, `CCV_P_CORE_ID`, `CCV_P_LINE_BYTES`, `CCV_P_W_PA`, `CCV_P_W_REQ_DCU_MLC`, `CCV_P_W_REQ_MIU_DCU` |
 | `rtl/dcu/dcu_fix.sv` | — | `CCV_DCU_WAYS`, `CCV_W_DCU_SET` |
+| `rtl/dcu/dcu_mon.sv` | — | `CCV_DCU_WAYS`, `CCV_W_DCU_SET` |
 | `rtl/dcu/dcu_mshr.sv` | `CCV_L_W_COH_OP` | `CCV_DCU_WAYPRED_BITS`, `CCV_P_LINE_BYTES`, `CCV_P_W_PA`, `CCV_P_W_REQ_DCU_MLC`, `CCV_P_W_REQ_MIU_DCU`, `CCV_W_DCU_SET` |
 | `rtl/dcu/dcu_park.sv` | — | `CCV_DCU_PARK_BANK`, `CCV_DCU_PARK_INFLIGHT`, `CCV_DCU_PARK_W`, `CCV_DCU_WAYS`, `CCV_P_W_REQ_MIU_DCU`, `CCV_W_DCU_SET` |
 | `rtl/dcu/dcu_pf_bq.sv` | — | `CCV_P_LINE_BYTES`, `CCV_P_W_PA` |
@@ -60,7 +61,8 @@ so this is a build artifact rather than something to remember.
 | `rtl/ooe/ooe_mempl.sv` | `CCV_L_W_MEM_OP` | `CCV_P_W_CTA_SLOT`, `CCV_P_W_ROB_IDX`, `CCV_P_W_RS_IDX` |
 | `rtl/ooe/ooe_sched.sv` | — | `CCV_MEMOP_CREDITS` |
 | `rtl/ooe/ooe_wake.sv` | — | `CCV_LAT_L1_CMPL`, `CCV_LAT_L1_WAKE` |
-| `rtl/pca/pca_div.sv` | — | `CCV_W_FAIR_CNT` |
+| `rtl/pca/ccv_pca.sv` | `CCV_L_W_CSR_WORD` | `CCV_CG_HYST_W` |
+| `rtl/pca/pca_csr.sv` | `CCV_L_W_CSR_WORD` | — |
 | `rtl/pca/pca_eng.sv` | — | `CCV_W_FAIR_CNT` |
 | `rtl/rau/rau_admit.sv` | — | `CCV_P_GRID_ENTRIES`, `CCV_P_MAX_CTA`, `CCV_P_RAU_SEARCH_LEN` |
 | `rtl/rau/rau_intake.sv` | `CCV_L_W_GRID_SEL` | `CCV_DEMOTION_THRESHOLD`, `CCV_PROGRESS_THRESHOLD`, `CCV_P_GRID_ENTRIES`, `CCV_W_DEMOTION_THRESHOLD` |
@@ -111,6 +113,8 @@ so this is a build artifact rather than something to remember.
 | `sim/dcu/dcu_core.h` | — | — |
 | `sim/dcu/dcu_p1.cpp` | — | `CCV_DCU_BANK_AGE`, `CCV_DCU_SETS`, `CCV_DCU_WAYS` |
 | `sim/dcu/dcu_test.cpp` | — | `CCV_DCU_FILL_ANSWER_BOUND`, `CCV_DCU_LOAD_QUEUE_BOUND`, `CCV_DCU_RSP_STAGE_BOUND`, `CCV_DCU_STORE_READ_BOUND` |
+| `sim/fet/fet_block.cpp` | — | `CCV_FAIR_N` |
+| `sim/fet/fet_core.cpp` | — | `CCV_FET_KILL_ACK_BOUND` |
 | `sim/miu/miu_block.cpp` | — | `CCV_DCU_BANK_QDEPTH`, `CCV_DCU_BANK_STDATA`, `CCV_MIU_DISCARD_BOUND`, `CCV_MIU_KILL_CMPL_BOUND`, `CCV_MIU_KILL_QUIESCE`, `CCV_P_TIMEOUT_MEM` |
 | `sim/ooe/ooe_block.cpp` | — | `CCV_DONE_SLOT_RCU`, `CCV_LAT_L1_MISS_WAKE` |
 | `sim/ooe/ooe_core.cpp` | — | `CCV_LAT_LANE`, `CCV_LAT_LANE_BYP`, `CCV_P_BR_CKPTS`, `CCV_P_W_FETCH_EPOCH` |
@@ -161,6 +165,10 @@ so this is a build artifact rather than something to remember.
 | `test/ooe/ooe_trio.sv` | — | `CCV_LAT_L1_CMPL`, `CCV_LAT_L1_WAKE` |
 | `test/ooe/pl_tb.cpp` | — | — |
 | `test/pca/fv_div.sv` | — | `CCV_W_FAIR_CNT` |
+| `test/pca/fv_eng.sv` | — | `CCV_W_FAIR_CNT` |
+| `test/pca/tb_cg_pca_clk.sv` | — | `CCV_CG_HYST_W` |
+| `test/pca/tb_cg_pca_err.sv` | `CCV_L_W_CSR_WORD` | — |
+| `test/pca/tb_cg_pca_hdr.sv` | `CCV_L_W_CSR_WORD` | — |
 | `test/phys/tb_seq_rpt.sv` | — | `CCV_P_TIMEOUT_N` |
 | `test/rau/kill_tb.cpp` | — | — |
 | `test/rcu/ccv_rcu_svh.sv` | — | `CCV_P_PHYS_REGS`, `CCV_P_PHYS_ZERO`, `CCV_P_PRED_REGS`, `CCV_P_PRED_ZERO` |

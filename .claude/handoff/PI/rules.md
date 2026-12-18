@@ -43,3 +43,10 @@
   TI's 2a759026). NEVER restore it (Daniel, 12-05). PI committed the deletion
   (PI rev 21, notice to TI). If a generated file vanishes after a gate, commit
   the deletion; it is genout's, not a fault.
+
+## Formal triage (fv_eng)
+- When an all-at-once k-induction is UNDECIDED, check each assertion's
+  step alone with the rest assumed: $S/diag1.sh DIR NAME (base.il from
+  m.ys lines 1-11, chformal -assert2assume on all but c:NAME, abc ind).
+  Split a failing assertion's conjuncts to find the missing helper. smtbmc
+  induction is far too slow on fv_eng; don't use it.

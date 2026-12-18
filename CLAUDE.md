@@ -26,6 +26,10 @@ DCU stay the stubs until MA's Phase 1 resource model lands (miu-arch.md section 
 2026-12-06).
 **The sweep integrator (SW) starts at `docs/sweep-integrator.md` and
 `.claude/handoff/SW.md`** (Daniel, 2026-12-02).
+**A FET model session (FI) starts at `docs/fet-impl.md`, a DEC model session
+(EI) at `docs/dec-impl.md`** (FA, 2026-12-17); the stubs stay the default in
+both hosts until each model passes M0. FA, the FET and DEC architect, starts
+at `docs/frontend-arch.md` and `.claude/handoff/FA.md`.
 **An MIU model session (MI) starts at `docs/miu-impl.md`, a DCU model session
 (DI) at `docs/dcu-impl.md`** (MA, 2026-11-19; DA rev 128). MIU's model is the
 default in both hosts since its M0 (DA via MA-75, the makeMiu flip), and

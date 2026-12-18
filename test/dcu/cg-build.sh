@@ -38,6 +38,10 @@ case "$unit" in
     vl dcu_wake "" "" "$PWD/rtl/dcu/dcu_wake.sv" "$PWD/test/dcu/wake_tb.cpp" ;;
   dcu_wake_nwb)   # the control build: the writeback buffer's term dropped (MA rev 498 (2))
     vl dcu_wake "+define+CCV_CTL_WAKE_NO_WB" "" "$PWD/rtl/dcu/dcu_wake.sv" "$PWD/test/dcu/wake_tb.cpp" ;;
+  dcu_mon)
+    vl dcu_mon "" "" "$PWD/rtl/dcu/dcu_mon.sv" "$PWD/test/dcu/mon_tb.cpp" ;;
+  dcu_mon_nprb)   # the control build: the probe port's compare dropped
+    vl dcu_mon "+define+CCV_CTL_MON_NO_PRB" "" "$PWD/rtl/dcu/dcu_mon.sv" "$PWD/test/dcu/mon_tb.cpp" ;;
   dcu_cap)
     vl dcu_cap "" "" "$PWD/rtl/dcu/dcu_cap.sv" "$PWD/test/dcu/cap_tb.cpp" ;;
   dcu_btag)
@@ -59,6 +63,10 @@ case "$unit" in
     vl dcu_rarb "+define+CCV_CTL_RARB_HOLD_ONE_MORE" "" "$PWD/rtl/dcu/dcu_rarb.sv" "$PWD/test/dcu/rarb_tb.cpp" ;;
   dcu_rarb_lu)   # the control build: the lead's fill answers left out of the go's count (DI-169 (a))
     vl dcu_rarb "+define+CCV_CTL_RARB_LEAD_UNCOUNTED" "" "$PWD/rtl/dcu/dcu_rarb.sv" "$PWD/test/dcu/rarb_tb.cpp" ;;
+  dcu_rarb_gb)   # the control build: a go held by its bank's answer (go-blocked, MA rev 571 (4a))
+    vl dcu_rarb "+define+CCV_CTL_RARB_GO_BLOCKED" "" "$PWD/rtl/dcu/dcu_rarb.sv" "$PWD/test/dcu/rarb_tb.cpp" ;;
+  dcu_rarb_gk)   # the control build: a go over dcu_bctl's bkw and fhq (go-booked, MA rev 576-579)
+    vl dcu_rarb "+define+CCV_CTL_RARB_GO_BOOKED" "" "$PWD/rtl/dcu/dcu_rarb.sv" "$PWD/test/dcu/rarb_tb.cpp" ;;
   dcu_rarb_ac)   # the control build: an ack dropped beside its bank's answer (ack-lane-collide, DI-189 (6))
     vl dcu_rarb "+define+CCV_CTL_RARB_ACK_COLLIDE" "" "$PWD/rtl/dcu/dcu_rarb.sv" "$PWD/test/dcu/rarb_tb.cpp" ;;
   dcu_park)
@@ -106,11 +114,39 @@ case "$unit" in
   dcu_bctl_nrw)   # the control build: the tag-stale window W alone (DI-72)
     vl dcu_bctl "+define+CCV_CTL_BCTL_NARROW" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" \
       "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_nsd)   # the control build: a loser whose set is in the no-park window at its D2 queued fresh (DI-232)
+    vl dcu_bctl "+define+CCV_CTL_BCTL_NO_NSD" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_pnh)   # the control build: a payload snapshots past an older same-set waiter (MA rev 566, DI-243)
+    vl dcu_bctl "+define+CCV_CTL_BCTL_PAY_NOHOLD" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bctl_mcm)   # the control build: stale marks on every take of the offer (DI-73)
     vl dcu_bctl "+define+CCV_CTL_BCTL_MC_MARK" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" \
       "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_rhd)   # the control build: a mispredict's re-read goes ahead of a held fill (reread-held, MA rev 565)
+    vl dcu_bctl "+define+CCV_CTL_BCTL_REREAD_HELD" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_rbk)   # the control build: a mispredict's re-read ignores bh and bw (reread-book, DI-240 (a1))
+    vl dcu_bctl "+define+CCV_CTL_BCTL_REREAD_BOOK" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_exh)   # the control build: a re-read held by a booking or a held fill not kept out of the pick (exm-held, DI-158)
+    vl dcu_bctl "+define+CCV_CTL_BCTL_EXM_HELD" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_wfo)   # the control build: an other slot's payload keeps the write's fields held, mwq stale (DI-242)
+    vl dcu_bctl "+define+CCV_CTL_BCTL_WFH_OTHER" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bctl_fnk)   # the control build: the rewrite's cancel ignored (a replaced line's old data written)
     vl dcu_bctl "+define+CCV_CTL_BCTL_FIX_NOKILL" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_pos)   # the control build: dcu_park's old bit ignored, store reads go past an old entry (MA rev 569 (4c))
+    vl dcu_bctl "+define+CCV_CTL_BCTL_PARK_OLD_STORES" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_clv)   # the control build: every victim taken as clean (a dirty victim's fill writes unread: DI-256)
+    vl dcu_bctl "+define+CCV_CTL_BCTL_CLEAN_VICTIM" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_khd0)  # the control build: khd tied to 0 (a check's line live in a writeback buffer not held: DI-245)
+    vl dcu_bctl "+define+CCV_CTL_BCTL_KHD0" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_novf)  # the control build: no victim hold on khd (a check of a dirty victim's set between its write and dcu_wb's live bit not held: MA rev 569)
+    vl dcu_bctl "+define+CCV_CTL_BCTL_NOVF" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_wcki)  # the control build: wck tied to 0 (dcu_park checks the wrong way for the booked write: MA rev 571 (4b))
+    vl dcu_bctl "+define+CCV_CTL_BCTL_WCK_IGNORED" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_pgu)  # the control build: the park's want holds nothing free, a go meets a grant at the bank (park-unheld, MA revs 576-579)
+    vl dcu_bctl "+define+CCV_CTL_BCTL_PARK_UNHELD" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_snh)  # the control build: a store read never held for a late answer before its rarb decision (MA rev 575)
+    vl dcu_bctl "+define+CCV_CTL_BCTL_STORE_NOHOLD" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_snp)  # the control build: a store read never held for a pinned line (store-nopin, MA rev 578 (4))
+    vl dcu_bctl "+define+CCV_CTL_BCTL_STORE_NOPIN" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bstd|dcu_bstd_hi|dcu_bstd_dw)   # the store data; its controls: the highest free entry, a dropped store's entry
     case "$unit" in dcu_bstd_hi) d="+define+CCV_CTL_BSTD_HIGHEST" ;; dcu_bstd_dw) d="+define+CCV_CTL_BSTD_DROPWRITE" ;; *) d="" ;; esac
     vl dcu_bstd "--trace-max-width 16384 $d" "" "$PWD/rtl/common/ccv_common_array_scan.sv" "$PWD/rtl/macro/ccv_common_rf_1r1w.sv" \
@@ -129,8 +165,9 @@ case "$unit" in
     case "$unit" in dcu_prb_nd) d="+define+CCV_CTL_PRB_NODIRTY" ;; dcu_prb_fx) d="+define+CCV_CTL_PRB_FIXED" ;;
                     dcu_prb_nf) d="+define+CCV_CTL_PRB_NOFW" ;; *) d="" ;; esac
     vl dcu_prb "--trace-max-width 16384 $d" "" "$PWD/rtl/dcu/dcu_prb.sv" "$PWD/test/dcu/prb_tb.cpp" ;;
-  dcu_wb|dcu_wb_nf|dcu_wb_fx)   # the writeback buffers; its controls: no correction, fixed-priority offers
-    case "$unit" in dcu_wb_nf) d="+define+CCV_CTL_WB_NOFIX" ;; dcu_wb_fx) d="+define+CCV_CTL_WB_FIXED" ;; *) d="" ;; esac
+  dcu_wb|dcu_wb_nf|dcu_wb_fx|dcu_wb_ea|dcu_wb_nw)   # the writeback buffers; its controls: no correction, fixed-priority offers, the line's window a cycle early, offered before the line
+    case "$unit" in dcu_wb_nf) d="+define+CCV_CTL_WB_NOFIX" ;; dcu_wb_fx) d="+define+CCV_CTL_WB_FIXED" ;;
+                    dcu_wb_ea) d="+define+CCV_CTL_WB_EARLY" ;; dcu_wb_nw) d="+define+CCV_CTL_WB_NOWAIT" ;; *) d="" ;; esac
     vl dcu_wb "--trace-max-width 16384 $d" "" "$PWD/rtl/common/ccv_common_secded_fix.sv" \
       "$PWD/rtl/dcu/dcu_wb.sv" "$PWD/test/dcu/wb_tb.cpp" ;;
   dcu_fix)
@@ -154,15 +191,18 @@ case "$unit" in
   dcu_bdat_fc)   # the control build: dcu_fix's read raises the CE it rewrites again (MA rev 498 (1)(f))
     vl dcu_bdat "+define+CCV_CTL_BDAT_FIXCE" "" "$PWD/rtl/common/ccv_common_secded_enc.sv" \
       "$PWD/rtl/common/ccv_common_secded_fix.sv" "$PWD/rtl/dcu/dcu_bdat.sv" "$PWD/test/dcu/bdat_tb.cpp" ;;
+  dcu_bdat_er)   # the control build: the EvictR's read raises its errors here too (DI-256)
+    vl dcu_bdat "+define+CCV_CTL_BDAT_EVRAISE" "" "$PWD/rtl/common/ccv_common_secded_enc.sv" \
+      "$PWD/rtl/common/ccv_common_secded_fix.sv" "$PWD/rtl/dcu/dcu_bdat.sv" "$PWD/test/dcu/bdat_tb.cpp" ;;
   dcu_bdat_c2)   # the control build: the second-answer flop set on any nonzero code word, UE too
     vl dcu_bdat "+define+CCV_CTL_BDAT_CE2_ANY" "" "$PWD/rtl/common/ccv_common_secded_enc.sv" \
       "$PWD/rtl/common/ccv_common_secded_fix.sv" "$PWD/rtl/dcu/dcu_bdat.sv" "$PWD/test/dcu/bdat_tb.cpp" ;;
   dcu_bctl_wds)   # the control build: a fill's write takes the next buffer's line (DI-88)
     vl dcu_bctl "+define+CCV_CTL_BCTL_WDSEL" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_mshr)
-    vl dcu_mshr "" "" "$PWD/rtl/dcu/dcu_mshr.sv" "$PWD/test/dcu/mshr_tb.cpp" ;;
+    vl dcu_mshr "" "" "$PWD/rtl/common/ccv_common_wayfold.sv" "$PWD/rtl/dcu/dcu_mshr.sv" "$PWD/test/dcu/mshr_tb.cpp" ;;
   dcu_mshr_bk5)   # bank 5's instance (MA-34): the bank in its ids and lines
-    vl dcu_mshr "-GBK=5" "-DMSHR_BK=5" "$PWD/rtl/dcu/dcu_mshr.sv" "$PWD/test/dcu/mshr_tb.cpp" ;;
+    vl dcu_mshr "-GBK=5" "-DMSHR_BK=5" "$PWD/rtl/common/ccv_common_wayfold.sv" "$PWD/rtl/dcu/dcu_mshr.sv" "$PWD/test/dcu/mshr_tb.cpp" ;;
   dcu_fill_mpick)   # dcu_fill's cross-bank picks (g_mpick; DI-67, MA rev 229)
     vl dcu_fill "" "" "$PWD/rtl/common/ccv_common_secded_enc.sv" "$PWD/rtl/dcu/dcu_fill.sv" \
       "$PWD/test/dcu/mpick_tb.cpp" ;;
