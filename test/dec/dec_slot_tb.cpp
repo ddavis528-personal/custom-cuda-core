@@ -8,10 +8,10 @@
 //     decode(): faultUops, decodeWord, buildUops), field for field, at
 //     every head position, so X's entry and E's siblings are held together;
 //   - the queue's count and order: an arrival lands at t (its valid at
-//     t-1), is written at t+1's end, and leaves when the bench's pop (the
+//     t-1), is in X1 at t+1 and written at t+2's end (D13 (12)), and leaves when the bench's pop (the
 //     selection's stand-in) frees it a cycle after it is given;
 //   - the kill: the clear at kill_valid + 2 takes the queue and the
-//     receiver's killed instruction; the held mask drops the warp's
+//     receiver's and X1's killed instructions; the held mask drops the warp's
 //     arrivals from the clear through kill_valid + 3 + lat(fet_dec);
 //   - each channel slot's credit, cycle by cycle: ccv_common_cr_dst's
 //     owed form, one a cycle, a flop of what was released.
@@ -128,6 +128,7 @@ struct Bench {
   // The model.
   std::deque<Exp> q;                       // the queue, as visible this cycle
   std::vector<Exp> rx;                     // the receiver flop, as visible this cycle
+  std::vector<Exp> x1;                     // X1's register (D13 (12)), as visible this cycle
   std::vector<std::pair<unsigned, Exp>> land;  // landing this cycle (payload on the wire)
   unsigned pop_q = 0;                      // the pop flop, as visible this cycle
   unsigned pop_next = 0;                   // pop_i, given next cycle
@@ -227,7 +228,7 @@ struct Bench {
       clear_at = int64_t(t) + 2;
     }
     // A new warp only into an empty slot (D10).
-    if (q.empty() && rx.empty() && land.empty() && out[0] == 0 && out[1] == 0 && r(4) == 0)
+    if (q.empty() && x1.empty() && rx.empty() && land.empty() && out[0] == 0 && out[1] == 0 && r(4) == 0)
       warp = unsigned(r(32));
     // Next cycle's arrivals: their valids now, within each slot's credits.
     std::vector<std::pair<unsigned, Exp>> next;
@@ -272,8 +273,8 @@ struct Bench {
       (clrq ? killed : freed) += 1;
       q.pop_front();
     }
-    // X: the receiver's instructions, unless the clear takes them.
-    for (Exp &e : rx) {
+    // X2: X1's instructions into the queue, unless the clear takes them.
+    for (Exp &e : x1) {
       if (clr && ((km >> e.warp) & 1u)) { ++rel[e.ch]; ++killed; continue; }
       e.instr = get(e.uops[0], c.fet_dec, "instr");
       e.len = unsigned(get(e.uops[0], c.fet_dec, "length"));
@@ -282,6 +283,13 @@ struct Bench {
       if (e.uops[0].get(field(c.dec_ooe, "cause").lsb, 4) == kFaultIllegal) ++illegal;
       if (e.uops.size() > 1) ++cracks;
       q.push_back(e);
+    }
+    x1.clear();
+    // X1: the receiver's instructions, unless the clear takes them; X1
+    // holds each one's credit until the queue frees it.
+    for (Exp &e : rx) {
+      if (clr && ((km >> e.warp) & 1u)) { ++rel[e.ch]; ++killed; continue; }
+      x1.push_back(e);
     }
     rx.clear();
     // R: the landing payloads, or dropped under the held mask.
@@ -391,7 +399,7 @@ int main(int argc, char **argv) {
       b.cycle(ph == 0 ? 30 : 95, ph == 2 ? 8 : 1, false);
     }
     // Drain: every credit comes home.
-    for (unsigned i = 0; i < 200 && !(b.q.empty() && b.rx.empty() && b.land.empty()); ++i)
+    for (unsigned i = 0; i < 200 && !(b.q.empty() && b.x1.empty() && b.rx.empty() && b.land.empty()); ++i)
       b.cycle(100, 0, true);
     for (unsigned i = 0; i < 20; ++i) b.cycle(0, 0, true);
     if (b.out[0] || b.out[1])

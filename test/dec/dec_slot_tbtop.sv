@@ -32,7 +32,7 @@ module dec_slot_tbtop
   logic [6*WE-1:0] head;
   dec_slot u_slot (
     .dec_core_clk, .rst_n, .kill_valid, .kill_warp_mask, .fv, .fp0, .fp1, .pop_i,
-    .fcr, .head_cd01h(head), .hcnt_cd01h(hcnt), .ne_cd01h(ne)
+    .fcr, .head_cd02h(head), .hcnt_cd02h(hcnt), .ne_cd02h(ne)
   );
   dec_entry_t h;
   assign h = head[hsel*WE +: WE];

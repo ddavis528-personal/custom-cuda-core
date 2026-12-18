@@ -63,12 +63,28 @@ function automatic logic [3:0] dec_nth_bit(input logic [15:0] m, input logic [3:
   dec_nth_bit = b;
 endfunction
 
-// A mask's popcount, 1 when empty (popOr1).
+// A mask's popcount, 1 when empty (popOr1). A balanced tree of sums,
+// pairs to nibbles to bytes, and the empty test on the mask itself beside
+// it (X2's depth, D13 (12)).
 function automatic logic [DEC_W_N-1:0] dec_pop_or1(input logic [15:0] m);
-  logic [DEC_W_N-1:0] c;
-  c = '0;
-  for (int i = 0; i < 16; i++) c = c + DEC_W_N'(m[i]);
-  dec_pop_or1 = (c == '0) ? DEC_W_N'(1) : c;
+  logic [15:0] c2;   // eight 2-bit pair counts
+  logic [11:0] c4;   // four 3-bit nibble counts
+  logic [7:0] c8;    // two 4-bit byte counts
+  for (int i = 0; i < 8; i++) c2[2*i +: 2] = {1'b0, m[2*i]} + {1'b0, m[2*i+1]};
+  for (int i = 0; i < 4; i++) c4[3*i +: 3] = {1'b0, c2[4*i +: 2]} + {1'b0, c2[4*i+2 +: 2]};
+  for (int i = 0; i < 2; i++) c8[4*i +: 4] = {1'b0, c4[6*i +: 3]} + {1'b0, c4[6*i+3 +: 3]};
+  dec_pop_or1 = (m == '0) ? DEC_W_N'(1) : DEC_W_N'({1'b0, c8[3:0]} + {1'b0, c8[7:4]});
+endfunction
+
+// A 4-bit mask's popcount, 1 when empty, as a table: no adder for
+// synthesis to share with dec_pop_or1's behind a mux.
+function automatic logic [DEC_W_N-1:0] dec_pop4_or1(input logic [3:0] m);
+  case (m)
+    4'b0000, 4'b0001, 4'b0010, 4'b0100, 4'b1000: dec_pop4_or1 = DEC_W_N'(1);
+    4'b0111, 4'b1011, 4'b1101, 4'b1110:          dec_pop4_or1 = DEC_W_N'(3);
+    4'b1111:                                     dec_pop4_or1 = DEC_W_N'(4);
+    default:                                     dec_pop4_or1 = DEC_W_N'(2);
+  endcase
 endfunction
 
 // X: the instruction's entry. d is ccv_op_dec(f.instr), sl ccv_op_slots
@@ -80,8 +96,9 @@ function automatic dec_entry_t dec_x(input ccv_op_dec_t d, input ccv_op_slots_t 
   ccv_op_attr_t a;
   ccv_op_info_t inf;
   logic legal;
-  logic [15:0] g;   // four 4-bit registers, i at [4*i +: 4] (CCV-L26)
-  logic [2:0] gn;
+  logic [19:0] g;   // four 4-bit registers, i at [4*i +: 4] (CCV-L26), and a zero
+  logic drop;       // srcRegs drops the old destination from the sources
+  logic lim, k0, k1;
   logic [15:0] gs;
   logic [15:0] chwm;
   logic [3:0] pg;
@@ -113,7 +130,7 @@ function automatic dec_entry_t dec_x(input ccv_op_dec_t d, input ccv_op_slots_t 
       g[4*i +: 4] = d.gin[i];
       gs[4*i +: 4] = '0;
     end
-    gn = d.gin_n;
+    g[19:16] = '0;
     chwm = d.imm[0][15:0];              // chwMask: 0 past imm_n
     if (a.chw == 2'd1) begin
       gs[4*0 +: 4] = d.gin[0];
@@ -122,15 +139,17 @@ function automatic dec_entry_t dec_x(input ccv_op_dec_t d, input ccv_op_slots_t 
     end else if (a.ret) begin
       gs[4*0 +: 4] = (d.imm_n != '0) ? d.imm[0][7:4] : 4'd14;
     end else begin
-      if (inf.old_dst_use && d.gdst_v && gn > a.nsrc && d.gin[0] == d.gdst) begin
-        g[4*0 +: 4] = d.gin[1];
-        g[4*1 +: 4] = d.gin[2];
-        g[4*2 +: 4] = d.gin[3];
-        g[4*3 +: 4] = '0;
-        gn = gn - 3'd1;
+      // srcRegs: drop the old destination (the list shifts down one), then
+      // keep the first nsrc unless atomic. Flat for X2's depth (D13 (12)):
+      // source i is kept, with the drop or without it, by tests of the
+      // constant i alone, beside the drop's own test.
+      drop = inf.old_dst_use && d.gdst_v && d.gin_n > a.nsrc && d.gin[0] == d.gdst;
+      for (int i = 0; i < 4; i++) begin
+        lim = a.cls == CLS_ATOMIC || 3'(i) < a.nsrc;
+        k0 = lim && 3'(i) < d.gin_n;
+        k1 = lim && 3'(i + 1) < d.gin_n;
+        gs[4*i +: 4] = drop ? (k1 ? g[4*(i+1) +: 4] : 4'd0) : (k0 ? g[4*i +: 4] : 4'd0);
       end
-      if (a.cls != CLS_ATOMIC && gn > a.nsrc) gn = a.nsrc;
-      for (int i = 0; i < 4; i++) gs[4*i +: 4] = (3'(i) < gn) ? g[4*i +: 4] : 4'd0;
     end
     // The guard and the predicate destination (Q-21).
     pg = '0;
@@ -160,7 +179,11 @@ function automatic dec_entry_t dec_x(input ccv_op_dec_t d, input ccv_op_slots_t 
     e.u.opcode    = d.opcode;
     e.u.src_arch  = {gs[4*0 +: 4], gs[4*1 +: 4]};
     e.u.src2_arch = gs[4*2 +: 4];
-    e.u.dst_arch  = (a.chw != 2'd0) ? gs[4*0 +: 4] : d.gdst_v ? d.gdst : 4'd0;
+    // A chwidth form's destination is its first source (chw 1: gin[0];
+    // chw 2: the mask's low register; gen-ops refuses chw 3), read here
+    // beside gs, not through it.
+    e.u.dst_arch  = (a.chw == 2'd1) ? d.gin[0] : (a.chw == 2'd2) ? dec_low_bit(chwm) :
+                    d.gdst_v ? d.gdst : 4'd0;
     // imm (buildUops' chain).
     imm = !inf.disp_imm[3] ? dec_imm_at(d, inf.disp_imm) : dec_imm_at(d, inf.alu_imm);
     q01 = {d.qual[1][2:0], d.qual[0][2:0]};
@@ -202,7 +225,7 @@ function automatic dec_entry_t dec_x(input ccv_op_dec_t d, input ccv_op_slots_t 
     end else if (a.pxfer) begin
       e.kind = DEC_DK_PX;
       e.mask = {12'b0, d.qual[0][3:0]};
-      e.n = dec_pop_or1(e.mask);
+      e.n = dec_pop4_or1(d.qual[0][3:0]);
     end
   end
   dec_x = e;
