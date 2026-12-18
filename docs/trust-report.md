@@ -113,6 +113,9 @@ so this is a build artifact rather than something to remember.
 | `sim/dcu/dcu_core.h` | — | — |
 | `sim/dcu/dcu_p1.cpp` | — | `CCV_DCU_BANK_AGE`, `CCV_DCU_SETS`, `CCV_DCU_WAYS` |
 | `sim/dcu/dcu_test.cpp` | — | `CCV_DCU_FILL_ANSWER_BOUND`, `CCV_DCU_LOAD_QUEUE_BOUND`, `CCV_DCU_RSP_STAGE_BOUND`, `CCV_DCU_STORE_READ_BOUND` |
+| `sim/dec/dec_core.cpp` | — | `CCV_DEC_KILL_ACK_BOUND`, `CCV_P_DECQ_WARP_MAX` |
+| `sim/dec/dec_core.h` | — | — |
+| `sim/dec/dec_test.cpp` | — | `CCV_DEC_KILL_ACK_BOUND` |
 | `sim/fet/fet_block.cpp` | — | `CCV_FAIR_N` |
 | `sim/fet/fet_core.cpp` | — | `CCV_FET_KILL_ACK_BOUND` |
 | `sim/miu/miu_block.cpp` | — | `CCV_DCU_BANK_QDEPTH`, `CCV_DCU_BANK_STDATA`, `CCV_MIU_DISCARD_BOUND`, `CCV_MIU_KILL_CMPL_BOUND`, `CCV_MIU_KILL_QUIESCE`, `CCV_P_TIMEOUT_MEM` |

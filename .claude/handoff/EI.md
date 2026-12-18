@@ -158,6 +158,19 @@ History and older register notes: .claude/handoff/EI/history.md.
   partition; the row lists what EI needs (module split, port budgets, stage
   tags, CG groups, decoder table vs logic; decoder first is enough). Notice sent.
 
+## TI-911 (TI rev 898): EI-19, EI-20 landed
+- Main checkout: 1d47e2399 merges SWEEP source 782156840 (blocks.list: dec
+  and fet lines both kept; roster: one EI line, this session, LI added),
+  09daa433b merges TI's 98b99aee3 (carries e413951dd, f1e5f95e2; NOT
+  5988fbd1f, 5c11792be, 83d0afaf4). check-kernel.sh conflict: took the
+  sweep's AR 436 block (no MIU-model skip; MI's model has a1_entry_held),
+  dropping TI's stub pin there. Tell TI if it bites.
+- ei-dec-rtl NOT merged: dec_rtl scope brings cg/ngd on dec_slot, and
+  without the lead (5988fbd1f) check-ngd fails (land_rel/land_hold, NGD-5,
+  NGD-3). Land ei-dec-rtl-lead (has ei-dec-rtl) when TI's FA-35 push
+  ("gating now") carries 5988fbd1f; then close EI-19, EI-20 with it.
+- Bookmarks: EI 52 (EI-17 closed), TI 898.
+
 ## DEC RTL (D13, DEC rev 62)
 - EI-18 closed by D13; EI rev 36 answered (step 1 started). FA-32 (TI: ccv_op_dec,
   ccv_op_slots generated) and FA-33 (IN: rtl/dec in the gate) are open.
@@ -212,7 +225,7 @@ History and older register notes: .claude/handoff/EI/history.md.
   ei-dec-rtl-lead instead (it holds ei-dec-rtl). Then D13 steps 2-5.
 
 ## Open work, most urgent first
-1. Nothing gating. Close EI-17 when IN answers. Possible TI row (not raised):
+1. Land ei-dec-rtl-lead when TI pushes 5988fbd1f (see TI-911 section). EI-17 closed. Possible TI row (not raised):
    check-kernel runs neither dec-no-sext nor dec-swap-src at kernel level
    (the decoder test now gates both at word level, so low value).
 2. (done) ti4 SV-hosted, TI-880 verified, TI-891 merged and pushed (10d826222).
