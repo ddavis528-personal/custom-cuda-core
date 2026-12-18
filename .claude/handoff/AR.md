@@ -42,6 +42,12 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - No dated tasks. Never work around a permission refusal. User email private.
 
 ## Runs in flight
+- SI-7 (SI tab 9785b528-4b5f rev 12; Needs SA, AR): SYU model M0, cm32/
+  cm128 0.000%, S1 +0.675% at CCV_SYU_CRU=1, all but 0.019% the wait
+  kernel's NANOWAIT 1000 sleep vs the stub's at-once answer. AR 577
+  (.941080, rev 586; SI notified): bar doesn't count the sleep; charge
+  wait its overhead (2357-1299-1000 = 58 cycles), S1 ~+0.055%; SI to
+  confirm the count unit and tick. Daniel may overrule.
 - MA-75 (MA .660437, rev 603; Needs AR, RA, DA): cm32 +69.8% from the
   per-line RCU pass; multi-line pass (<= DCACHE_LOOKUPS 4 lines/message).
   AR 576 (.938883, rev 585; MA, RA notified): meets AR 433 with no new
