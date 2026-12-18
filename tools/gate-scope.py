@@ -238,6 +238,11 @@ MAP = [
     ("tools/disk-preflight.py", []),
     # regen.sh runs the generators, whose staleness every gate checks.
     ("tools/regen.sh", []),
+    # Map gaps the scope report found (2026-12-18), each on the catch-all:
+    # both run in verify.sh's prelude, which every gate runs: the strict
+    # shim's fixtures (OI-44) and the ISA-sourced parameters (IS-11, TI's).
+    ("tools/check-yosys-strict.sh", []),
+    ("tools/check-isa-params.py", []),
     # CI's own workflow, and the ignore list: no section reads either.
     (".github/", []),
     (".gitignore", []),
@@ -542,6 +547,10 @@ def selftest():
     s, _ = scope(["sim/syu/run-tests.sh"])
     expect(s != ALL and {"syu_unit", "skel", "kernel", "svh"} <= set(s),
            "an SYU model change skips its jobs: %s" % s)
+    for t in ("tools/check-yosys-strict.sh", "tools/check-isa-params.py"):
+        s, _ = scope([t])
+        expect(s != ALL and set(s) <= set(ALWAYS),
+               "%s (prelude) is scoped past the prelude and ALWAYS: %s" % (t, s))
     s, _ = scope(["tools/check-syu-unit.sh"])
     expect(s != ALL and "syu_unit" in s and not {"cg", "ngd", "kernel"} & set(s),
            "check-syu-unit.sh does not reach syu_unit alone: %s" % s)
