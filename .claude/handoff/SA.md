@@ -106,6 +106,10 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   assertions, lock-step bench). S2 context 44 bits (killed), live in syu_bar. SA tab rev 45
   (re:SI-8), SI notified. Next from SA: S16+ for syu_bar, syu_front, syu_ans as SI reaches them;
   watch SI's P1-P3 cycle report (S1 without timed waits must stay within 0.2%).
+  SI rev 16 (re:TI-912, FYI, written before SA's re:SI-8): S13 (5) Phase 1a MET (74/74 with WI's
+  RAU model, either SYU; no V-64; restores 4 cycles). M0 now waits only on S13 (1)'s directed
+  kernels (OI bit-21 decode -> TI BAR_INIT/wait-phase rows + MONITOR -> pin 7596190+). V-64
+  bound: OA 719, owner OI, 5 from OOE's dequeue.
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
   Q1 flops, Q3 ungated twake/mwake masks, Q4 SYU sends 0 per killed ctx),
@@ -116,7 +120,7 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
 - Bookmarks: AR 582, OA 705, IS 250, TI 861, OI 611, CP 191, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 40,
-  FA 51, SA 45, SI 15, DA 155, WA 209. 
+  FA 51, SA 45, SI 16, DA 155, WA 209. 
 - Newest SWEEP source merged: 7821568 (2026-12-18).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
