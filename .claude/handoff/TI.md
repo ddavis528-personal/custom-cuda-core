@@ -24,7 +24,9 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   told Daniel it rests on MA's relay): check-kernel pca-kill-keeps-late miu
   pin 12->2, refill-no-exec under the stub, gate-scope sim/miu -> rcu_ls.
   Before it d15d7d4d5 (TI-907, MI-221 wrong-path imm sign).
-- GATING ti-bal (/home/user/ti-bal; job-gate-push-20261218-134449-15430):
+- GATING ti-bal (/home/user/ti-bal; rerun job-gate-push-20261218-160748-6878;
+  the first, 134449-15430, lost check-cg to an OOM kill during the miu_* units
+  with nothing of TI's beside it: tell IN in the landing row):
   EI-22 (1) balanced OR trees in gen-ops (EI measured X1 22.5-23.6 vs chain
   23.5-24.1; keep), (2)+FA-35 (2) fet_dec instr zero past length (doc),
   FA-35 (1) warp_id lead of ccv_fet_dec_instr, IN-119 check-if sweep pipe.
