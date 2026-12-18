@@ -356,12 +356,15 @@ DEC_CONTROLS = {
     "empty": (r"^    if \(pc0 == '0\) pc0 = W_NSLOTS'\(1\);$", ""),
     # info: every OpInfo constant's top digit flipped to 0 (EI-19).
     "info": (r"^(    d\.info = d\.info \| \(\{W_INFO\{h\[\d+\]\}\} & \d+'h)[0-9a-f]", r"\g<1>0"),
+    # opfacts: every info constant's low digit zeroed: xfer[0], xfer_signed,
+    # cas and pmov (EI-20).
+    "opfacts": (r"^(    d\.info = d\.info \| \(\{W_INFO\{h\[\d+\]\}\} & \d+'h[0-9a-f]*)[0-9a-f]\);", r"\g<1>0);"),
     # role: every record's count of GPRs read zeroed (EI-19 (e)).
     "role": (r"^(    d\.gin_n = d\.gin_n \| \(\{3\{h\[\d+\]\}\} & 3'd)[1-9]", r"\g<1>0"),
     # sext: every signed immediate zero-extended (decodeWord's dec-no-sext).
     "sext": (r"^(    d\.imm\[\d\] = .*?)\{(\d+)\{w\[\d+\]\}\}", r"\g<1>\g<2>'b0"),
 }
-# ccv_op_dec's OpInfo part (EI-19 (d), D13 (3) rev 63): what buildUops reads
+# ccv_op_dec's OpInfo part (EI-19 (d), EI-20; D13 (3) rev 66): what buildUops reads
 # that ccv_op_attr_t lacks, (SV name, OpInfo member, width). The int8 indices are 4-bit two's
 # complement (-1 is 4'hf); local and release are SV keywords.
 INFO = [("base_src", "base_src", 4), ("index_src", "index_src", 4),
@@ -370,7 +373,19 @@ INFO = [("base_src", "base_src", 4), ("index_src", "index_src", 4),
         ("imm_slot", "imm_slot", 4), ("srd_sel", "srd_sel", 4),
         ("slot_imm", "slot_imm", 4), ("or_lane", "or_lane", 1),
         ("local_frame", "local", 1), ("old_dst_use", "old_dst_use", 1),
-        ("unread_fields", "unread_fields", 1), ("release_fence", "release", 1)]
+        ("unread_fields", "unread_fields", 1), ("release_fence", "release", 1),
+        ("xfer", "@xfer", 2), ("xfer_signed", "@xfer_signed", 1), ("cas", "@cas", 1),
+        ("pmov", "@pmov", 1)]
+# The members marked @ are facts buildUops reads by opcode name (EI-20):
+# formed here from the row's name, and in the crosscheck by stub.h's own
+# xferOf, xferSigned and isCas, and PMOV by name.
+DERIVED = {
+    "@xfer": lambda n: (2 if "16" in n else 1) if n.startswith("SZ_") else 0,
+    "@xfer_signed": lambda n: n.startswith("SZ_") and "_LD_S" in n,
+    "@cas": lambda n: n.startswith("CAS_"),
+    "@pmov": lambda n: n == "PMOV"}
+DERIVED_CPP = {"@xfer": "xferOf(oi)", "@xfer_signed": "xferSigned(oi)", "@cas": "isCas(oi)",
+               "@pmov": '!std::strcmp(oi->name, "PMOV")'}
 
 
 def pack(parts):
@@ -382,7 +397,8 @@ def pack(parts):
 
 
 def info_bits(x):
-    return pack([(x.get(m, DEFAULT.get(m)), w) for n, m, w in INFO])
+    return pack([(DERIVED[m](x["name"]) if m in DERIVED else x.get(m, DEFAULT.get(m)), w)
+                 for n, m, w in INFO])
 
 
 QUAL_KINDS = ("Pqual", "Psrc", "Pmask4")
@@ -932,7 +948,9 @@ def gen_sv_dec(rows, classes, E, P, encs):
             L.append("  localparam int N_%s = %d;" % (sl.upper(), nn))
         L.append("  localparam int W_%s = %d;" % ("DIMM" if sl == "imm" else sl.upper(), ww))
     L += ["",
-          "  // OpInfo that ccv_op_attr_t lacks (EI-19 (d), D13 (3) rev 63): the int8",
+          "  // OpInfo that ccv_op_attr_t lacks (EI-19 (d), D13 (3) rev 66), with the facts",
+          "  // buildUops reads by name (EI-20: xfer as xfer_size codes it, xfer_signed,",
+          "  // cas, pmov). The int8",
           "  // indices as 4-bit two's complement, -1 being 4'hf; local_frame and",
           "  // release_fence are OpInfo's local and release (SV keywords).",
           "  typedef struct packed {"]
@@ -1417,7 +1435,7 @@ def dec_crosscheck(rows, encs, F, b, sv_pkg, tag):
     os.makedirs(d, exist_ok=True)
     out_cpp = os.path.join(b, "dec-cpp.txt")
     if not os.path.exists(out_cpp):
-        c = ['#include "stub.h"', "#include <cstdio>", "#include <cstdint>", "#include <vector>",
+        c = ['#include "stub.h"', "#include <cstdio>", "#include <cstring>", "#include <cstdint>", "#include <vector>",
              "using namespace ccv::skel;",
              "static const uint64_t kW[] = {%s};" % ", ".join("0x%xull" % w for w in ws),
              "int main() {", "  for (uint64_t w : kW) {",
@@ -1430,7 +1448,8 @@ def dec_crosscheck(rows, encs, F, b, sv_pkg, tag):
             c.append('    std::printf(" %%llu", (unsigned long long)(e ? encField(*e, "%s", w) : 0));' % v)
         c.append("    const OpInfo *oi = e ? &kOps[e->opcode - 1] : nullptr;")
         for n, m, w in INFO:
-            c.append('    std::printf(" %%u", oi ? unsigned(oi->%s) & %du : 0u);' % (m, (1 << w) - 1))
+            c.append('    std::printf(" %%u", oi ? unsigned(%s) & %du : 0u);'
+                     % (DERIVED_CPP.get(m, "oi->" + m), (1 << w) - 1))
         OL = opnd_layout(encs)
         c += ["    // decodeWord's operand loop (EI's sim/dec/dec_decode.cpp), transcribed.",
               "    std::vector<uint64_t> gin, qual, imm; long gdst = -1, pdst = -1;",
