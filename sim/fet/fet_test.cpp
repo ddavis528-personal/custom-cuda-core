@@ -22,6 +22,7 @@
 #include <cstring>
 #include <functional>
 #include <map>
+#include <deque>
 #include <set>
 #include <string>
 #include <vector>
@@ -111,6 +112,7 @@ struct Harness {
   bool ack_up = false;
   std::vector<uint64_t> inval_done;
   uint64_t fill_free_at = 0;   // the toy MLC spaces fills two cycles apart
+  std::deque<uint64_t> fill_land;   // when set, the next fills land at these cycles instead
   uint64_t bounds = 0xffffffff00000000ull;   // code_bounds: first VPN [31:0], last [63:32] (all code)
   std::set<uint64_t> noexec;                 // virtual pages the toy MIU refills without execute
 
@@ -229,6 +231,7 @@ struct Harness {
       const IfillOut f = *out.ifill;
       uint64_t t = std::max(now + fill_lat, fill_free_at);
       fill_free_at = t + 2;
+      if (!fill_land.empty()) { t = fill_land.front(); fill_land.pop_front(); }
       const uint64_t va = f.pa - (kPpnOff << cfg.page_shift);
       at(t, [this, f, va](In &in) {
         FillIn fi;
@@ -422,9 +425,9 @@ void tLaunchWarm(Ctx &c) {
 
 /// Two warps launched a cycle apart on warm lines: the banks take ce at most
 /// every other cycle (MACRO-1's sram_ce_every_other), so at the params'
-/// sizing (one access a line) the second warp's first instruction is 2
-/// cycles behind the first's; at the 32-set knob (two accesses a line), 4
-/// (F16 (0), (9)).
+/// 16 KiB (two accesses a line) the second warp's first instruction is 4
+/// cycles behind the first's; at the 64-set knob (one access a line), 2
+/// (F16 (0), (11) (4)).
 void tPortRate(Ctx &c) {
   for (unsigned sets : {64u, 32u}) {
     Cfg cfg = c.cfg();
@@ -481,23 +484,179 @@ void tStraight(Ctx &c) {
   // The schedule, D cycle by instruction, from F1, F2 and F14 (9):
   std::vector<uint64_t> d;
   for (const Sent &s : h.sent) d.push_back(s.at - 1 - t0);
-  // The first two issue together at t+7; from then on the stream is never
-  // short, because A delivers 16 bytes a cycle against D's 8.
+  // The first two issue together at t+7; at one access a line the stream
+  // is then never short, because A delivers 16 bytes a cycle against D's 8.
+  // At two accesses a line (16 KiB, F16 (11) (4)) the line buffer is read
+  // from c7 while the chunk entered the queue at c4: one empty D cycle after
+  // each line's first chunk, the second line's too, early request and all.
+  const bool two = h.cfg.icache_sets * h.cfg.icache_ways * h.cfg.chunk < h.cfg.sram_min;
+  const size_t per_line = h.cfg.line / 4, per_chunk = h.cfg.chunk / 4;
   c.expect(d.size() == 65, "%zu instructions", d.size());
-  for (size_t k = 0; c.ok && k + 1 < d.size() && k < 64; ++k)
-    c.expect(d[k] == 7 + k / 2, "instruction %zu at D t+%llu, expected t+%llu", k, (unsigned long long)d[k],
-             (unsigned long long)(7 + k / 2));
+  for (size_t k = 0; c.ok && k + 1 < d.size() && k < 64; ++k) {
+    const uint64_t want = 7 + k / 2 + (two ? (k >= per_chunk) + (k >= per_line + per_chunk) : 0);
+    c.expect(d[k] == want, "instruction %zu at D t+%llu, expected t+%llu", k, (unsigned long long)d[k],
+             (unsigned long long)want);
+  }
   // One port read a line (the exit is in the third): the whole line is in
   // the line buffer, never a second read.
   c.expect(h.bins["ic_hit"] - hits0 == 3, "%llu I-cache reads for three lines",
            (unsigned long long)(h.bins["ic_hit"] - hits0));
 }
 
+/// F16 (10) (7), F16 (12): a slot waits on a line. A jump to a target in
+/// that line keeps the wait, and the fill loads the queue at the target's
+/// offset. A jump to another line clears it: the old line's fill installs
+/// but loads nothing into the slot, which looks its new line up at once, its
+/// own fill still out. A hit loads at c4; a miss takes the retry and asks
+/// at the first c0 after its own fill lands.
+void tJumpWait(Ctx &c) {
+  static const char *const kCase[] = {"same line", "other line, a hit", "other line, a miss"};
+  for (int cs = 0; cs != 3 && c.ok; ++cs) {
+    const char *const name = kCase[cs];
+    Harness h(c.cfg());
+    const uint64_t base = 0x3c000, L1 = base + h.cfg.line, L2 = base + 2 * h.cfg.line;
+    const uint64_t tgt = (cs ? L2 : L1) + 0x40;
+    Asm a(base);
+    a.bra(base + 0x78);   // the warm-up's path: straight to the exit below
+    while (a.pc() < base + 0x70) a.alu(a.pc() & 0xff);
+    const uint64_t j = a.bra(tgt);
+    a.alu(0x77);
+    a.exit();             // base + 0x78
+    a.padTo(L1);
+    while (a.pc() < L2 + h.cfg.line - 4) a.alu(a.pc() & 0xff);
+    a.exit();
+    h.load(a);
+    warm(h, base, base + 1);   // the first line and its page only
+    if (cs == 1) warm(h, L2, L2 + 1);
+    const uint64_t t0 = h.now + 1;
+    h.sent.clear();
+    h.ifills.clear();
+    std::map<std::string, uint64_t> b0 = h.bins;
+    auto d = [&](const char *n) { return h.bins[n] - b0[n]; };
+    h.launch(t0, 1, 1, base + 4);
+    h.runToFill();
+    const uint64_t land = h.ifills.empty() ? 0 : h.ifills[0].first + h.fill_lat;
+    h.runTo(land);
+    const uint64_t l0 = h.bins["fill_load"];
+    h.runTo(land + 1);
+    const uint64_t loads1 = h.bins["fill_load"] - l0;   // the slot loads at the landing, or not
+    h.runTo(t0 + 150);
+    c.clean(h);
+    const Sent *sj = h.firstAt(j, t0), *st = h.firstAt(tgt, t0);
+    c.expect(sj && st, "%s: the jump or its target was not sent", name);
+    if (!c.ok) return;
+    // Fills by line (the page offset: PA = VA + kPpnOff pages).
+    const uint64_t pg = uint64_t(1) << h.cfg.page_shift;
+    auto fillsOf = [&](uint64_t va) {
+      std::vector<uint64_t> at;
+      for (const auto &f : h.ifills)
+        if (f.second.pa % pg == va % pg) at.push_back(f.first);
+      return at;
+    };
+    const std::vector<uint64_t> f1 = fillsOf(L1), f2 = fillsOf(L2);
+    c.expect(!h.ifills.empty() && h.ifills[0].second.pa % pg == L1 % pg,
+             "%s: the first fill is not the next line's (the early request)", name);
+    if (!c.ok) return;
+    const uint64_t land1 = h.ifills[0].first + h.fill_lat;
+    c.expect(sj->i.d_cycle < land1, "%s: the jump issued at %llu, after the next line's fill landed at %llu: the case went unchecked",
+             name, (unsigned long long)sj->i.d_cycle, (unsigned long long)land1);
+    c.expect(f1.size() == 1, "%s: %zu fills of the next line", name, f1.size());
+    if (cs == 0) {
+      c.expect(d("fill_shared") == 0 && d("jump_wait_kept") == 1,
+               "%s: %llu shared, %llu waits kept; expected the wait kept on the one fill", name,
+               (unsigned long long)d("fill_shared"), (unsigned long long)d("jump_wait_kept"));
+      c.expect(st->at == land1 + kFillToUse + 1, "%s: the target at %llu, the fill landed %llu, expected %llu", name,
+               (unsigned long long)st->at, (unsigned long long)land1, (unsigned long long)(land1 + kFillToUse + 1));
+      continue;
+    }
+    c.expect(loads1 == 0, "%s: the old line's fill loaded the slot (%llu loads at its landing)", name,
+             (unsigned long long)loads1);
+    if (cs == 1) {
+      // The hit loads at c4 while the fill is out: a jump into another line
+      // that hits, as in jump (F1, F16 (3)).
+      c.expect(f2.empty() && d("lookup_during_fill_hit") >= 1 && st->at < land1 &&
+                   st->at - sj->at == 1 + kJumpBubble + kLbMissExtra,
+               "%s: %zu fills of it, %llu lookups hit under the fill; the target %llu after the jump, at %llu with the fill landing at %llu",
+               name, f2.size(), (unsigned long long)d("lookup_during_fill_hit"), (unsigned long long)(st->at - sj->at),
+               (unsigned long long)st->at, (unsigned long long)land1);
+      continue;
+    }
+    // The miss asks again at the first c0 after its own fill lands at t:
+    // none next to the fill's writes (t+1, and t+3 at two accesses a line),
+    // so c0 at t+2 a write, and the ifill at c2.
+    const uint64_t n = h.cfg.icache_sets * h.cfg.icache_ways * h.cfg.chunk >= h.cfg.sram_min ? 1 : 2;
+    const uint64_t ask = land1 + 2 * n + 2;
+    c.expect(d("lookup_during_fill_miss") == 1 && d("lookup_retry") == 1 && f2.size() == 1 && f2[0] == ask,
+             "%s: %llu lookups missed under the fill, %llu retried, %zu fills of it, asked at %llu; expected one each, asked at %llu",
+             name, (unsigned long long)d("lookup_during_fill_miss"), (unsigned long long)d("lookup_retry"), f2.size(),
+             (unsigned long long)(f2.empty() ? 0 : f2[0]), (unsigned long long)ask);
+    if (!c.ok) return;
+    const uint64_t land2 = std::max(f2[0] + h.fill_lat, land1 + 2);   // the toy MLC's spacing
+    c.expect(st->at == land2 + kFillToUse + 1, "%s: the target at %llu, its fill landed %llu, expected %llu", name,
+             (unsigned long long)st->at, (unsigned long long)land2, (unsigned long long)(land2 + kFillToUse + 1));
+  }
+}
+
+/// F16 (10) (2), F16 (11) (5): fet_ic's one fill flop holds the newest
+/// fill. A fill that lands before the previous one's last write drops the
+/// rest of that install: the older line is not installed (its slot loaded
+/// at its landing all the same), and the newer is. At one access a line the
+/// write is at t+1, so only a slipped write leaves room for this; at two,
+/// the toy MLC's fills 2 cycles apart meet it.
+void tFillDrop(Ctx &c) {
+  Harness h(c.cfg());
+  const uint64_t base = 0x3e000, L1 = base + h.cfg.line, L2 = base + 2 * h.cfg.line;
+  const bool two = h.cfg.icache_sets * h.cfg.icache_ways * h.cfg.chunk < h.cfg.sram_min;
+  Asm a(base);
+  for (unsigned k = 0; k != 4; ++k) a.alu(k);
+  a.exit();
+  a.padTo(L1);
+  for (unsigned k = 0; k != 4; ++k) a.alu(10 + k);
+  a.exit();
+  a.padTo(L2);
+  for (unsigned k = 0; k != 4; ++k) a.alu(20 + k);
+  a.exit();
+  h.load(a);
+  const uint64_t t0 = warm(h, base, base + 1);
+  const uint64_t T = t0 + 40;
+  h.fill_land = {T, T + (two ? 2 : 1)};
+  h.sent.clear();
+  h.ifills.clear();
+  std::map<std::string, uint64_t> b0 = h.bins;
+  auto d = [&](const char *n) { return h.bins[n] - b0[n]; };
+  h.launch(t0, 1, 1, L1);
+  h.launch(t0 + 1, 2, 2, L2);
+  if (!two) h.launch(T - 3, 3, 0, base);   // its c0 at T-1, its ce at T: L1's write slips to T+2
+  h.runTo(T + 60);
+  c.clean(h);
+  c.expect(h.ifills.size() == 2, "%zu fills", h.ifills.size());
+  c.expect(d("fill_install_dropped") == 1 && d("fill_write_slip") == (two ? 0u : 1u),
+           "%llu installs dropped, %llu writes slipped; expected one dropped",
+           (unsigned long long)d("fill_install_dropped"), (unsigned long long)d("fill_write_slip"));
+  const Sent *s1 = h.firstAt(L1, t0), *s2 = h.firstAt(L2, t0);
+  const uint64_t T2 = h.fill_land.empty() ? T + (two ? 2 : 1) : 0;
+  c.expect(s1 && s1->at == T + kFillToUse + 1 && s2 && s2->at == T2 + kFillToUse + 1,
+           "the slots did not load at their fills' landing (%llu, %llu)", (unsigned long long)(s1 ? s1->at : 0),
+           (unsigned long long)(s2 ? s2->at : 0));
+  if (!c.ok) return;
+  // Again on both lines: the newer hits, the older misses and is filled again.
+  h.ifills.clear();
+  h.launch(T + 60, 4, 3, L2);
+  h.runTo(T + 120);
+  c.expect(h.ifills.empty(), "the newer fill's line was not installed");
+  h.launch(T + 120, 5, 3, L1);
+  h.runTo(T + 200);
+  c.clean(h);
+  c.expect(h.ifills.size() == 1, "the older fill's line: %zu fills, expected it missed (not installed)", h.ifills.size());
+}
+
 /// A taken jump costs one cycle; into another line, two more (F1, F2).
 void tJump(Ctx &c) {
   Harness h(c.cfg());
   Asm a(0x40000);
-  a.alu(1);
+  // Past the first chunk, so the line is in the line buffer when D meets the
+  // jump (at two accesses a line it is there from c7, F16 (11) (4)).
+  for (unsigned k = 0; k != 8; ++k) a.alu(1 + k);
   const uint64_t j1 = a.bra(a.pc() + 4 + 8);   // over two ops, same line
   a.alu(2); a.alu(3);
   const uint64_t t1 = a.alu(4);
@@ -578,7 +737,9 @@ void tRedirect(Ctx &c) {
     h.redirect(t, 1, 2, sb->i.ckpt, tgt, 5);
     h.runTo(t + 20);
     c.clean(h);
-    const Sent *st = h.firstAt(tgt, t + 1);
+    const Sent *st = nullptr;   // the corrected path's first, by its epoch
+    for (const Sent &s : h.sent)
+      if (!st && s.i.pc == tgt && s.i.epoch == 5 && s.at > t) st = &s;
     const uint64_t want = t + (far ? kRedirectIcHit : kRedirectLbHit);
     c.expect(st && st->at == want, "redirect at %llu (%s): target at %llu, expected %llu",
              (unsigned long long)t, far ? "I-cache" : "line buffer", (unsigned long long)(st ? st->at : 0),
@@ -1579,7 +1740,7 @@ void tFaultWrongPath(Ctx &c) {
 struct Test { const char *name; void (*fn)(Ctx &); };
 const Test kTests[] = {
     {"predecode", tPredecode},       {"cold_launch", tColdLaunch}, {"launch_warm", tLaunchWarm},
-    {"port_rate", tPortRate},       {"straight", tStraight},         {"jump", tJump},              {"jump_forms", tJumpForms},
+    {"port_rate", tPortRate},       {"jump_wait", tJumpWait},       {"fill_drop", tFillDrop},       {"straight", tStraight},         {"jump", tJump},              {"jump_forms", tJumpForms},
     {"redirect", tRedirect},         {"credits", tCredits},        {"ckpt_full", tCkptFull},
     {"age_matrix", tAgeMatrix},      {"hold_at_branch", tHoldAtBranch}, {"row_hold", tRowHold},
     {"stale_gen", tStaleGen},        {"shared_fill", tSharedFill}, {"one_walk", tOneWalk},
@@ -1608,7 +1769,8 @@ const char *const kControls[] = {
     // F7.
     "noexec-skip",   "bounds-skip",    "window-skip",   "fault-nostop",
     // F16.
-    "ce-adjacent",   "fill-d-late",
+    "ce-adjacent",   "fill-d-late",    "jump-wait-drop", "jump-wait-keep", "fill-drop-newest",
+    "lookup-hold",
 };
 
 bool runAll(const std::string &brk, bool quiet, std::string *caught) {

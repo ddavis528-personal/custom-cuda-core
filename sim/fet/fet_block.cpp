@@ -121,9 +121,9 @@ private:
     g.vpn_bits = ccv::kAddrBits - ccv::kLPageShift;   // code_bounds' halves (FA-31 (2))
     // The I-cache, ITLB and queue sizes are the params (F15 (12)); a line
     // takes one access of the banks or two, by CCV_MACRO_SRAM_MIN_BYTES
-    // (F16 (0), FA-36 (2)). CCV_FET_ICACHE_SETS is F16 (9)'s knob for 32
-    // sets against the param, model only and out of every reported run
-    // but its own (FI-20 (5)).
+    // (F16 (11) (7)). CCV_FET_ICACHE_SETS is the sets knob: 64 (32 KiB, one
+    // access a line) against the param's 32 (16 KiB, F16 (11) (2)), model
+    // only and out of every reported run but its own.
     g.icache_sets = ccv::prov::kFetIcacheSets;
     g.icache_ways = ccv::prov::kFetIcacheWays;
     g.itlb_entries = ccv::prov::kFetItlbEntries;

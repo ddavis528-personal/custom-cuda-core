@@ -31,7 +31,17 @@ FET tab's F14 wins over older text). Pinned spec: `docs/design-snapshots/fet-spe
   rerun with `CCV_RESUME=1`. A FET change maps to ALL sections until
   IN-88's fet_unit section reaches a SWEEP (IN's c3b971703, minimum 67;
   not merged: IN's branch is not FI's to merge).
-- Pushed: 004828371 (FI-19; RESUMED SCOPED PASS 34/34). 07ab802c2
+- F16 (I-cache on MACRO-1's banks): step 1 pushed as 1a06f2a00 (regen
+  27fb80c41, SCOPED PASS 9/39). F16 (10) to (12) (two-half fill writes,
+  fill_install_dropped, the wait cleared on leaving the line, the lookup
+  under the slot's own fill with lookup_retry, port_wait, the 32-set
+  default) in the commit after it. Sizes come from the params; the model
+  derives one access a line or two from CCV_MACRO_SRAM_MIN_BYTES (F16 (11)
+  (7)) until TI lands CCV_FET_ICACHE_LINE_ACCESSES. CCV_FET_ICACHE_SETS=64
+  is the knob (bin fet_icache_sets_knob); CCV_FET_BINS=1 prints every FET
+  bin on stderr. A relaunched slot does not join its last occupant's fill
+  (stale generation): it retries (FA confirmed, FA rev 117).
+- Earlier: 004828371 (FI-19; RESUMED SCOPED PASS 34/34). 07ab802c2
   merges TI's 3f25615fe alone (FI-18 (a), slotsOfWord), by Daniel's
   one-time leave; TI's branch is otherwise not FI's to merge. Before:
   2df085ec3 (SCOPED PASS), carrying f5ac8fb94. Before it,
@@ -40,8 +50,8 @@ FET tab's F14 wins over older text). Pinned spec: `docs/design-snapshots/fet-spe
   SWEEP-12). On it: sim/fet/*.cpp in blocks.list (the model builds in both
   hosts; the stub stays the default until M0), F7, FA-30, the wrapper's
   F6 default.
-- `sim/fet/`: fet_test + run-tests.sh: 37 tests, 40 controls,
-  `fet-test: all passed (77 tests)`. IN told 77 (FI-14, FI rev 41).
+- `sim/fet/`: fet_test + run-tests.sh: 40 tests, 46 controls,
+  `fet-test: all passed (86 tests)`. IN told 86 (FI-14, FI rev 45).
   Predecode: kind = the row's fet_kind (predecodeOfWord; none for no row),
   slots = slotsOfWord; the format decode only for a jump's offset (FI-19).
 - F7 as built: x.win = PC >> W at launch/restore; A fetches nothing out of
@@ -68,7 +78,7 @@ FET tab's F14 wins over older text). Pinned spec: `docs/design-snapshots/fet-spe
   order departures.
 - Kernels with FI-19 + 3f25615fe: 64 of 74, atomkill passes; the rest are
   FI-15's 9 and rokilllane (FI-18 (b)).
-- Scratch worktrees fi-try, fi-try2, fi-try3: never commit or push.
+- Scratch worktrees fi-try, fi-try2, fi-try3, fi-f16 (F16 (10)-(12) kernel arms; its rtl/generated and sim/generated copied from the main checkout): never commit or push.
 
 - `.claude/handoff/FI/fi19-predecode.patch`: FI-19 as applied in 004828371 (history only).
 
@@ -79,6 +89,15 @@ TI-854 answer them. F15 wins over older text, as F14 does; the pinned
 snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 
 ## Open work, most urgent first
+
+0. F16's size: FA rev 117 found F16 (11) (6)'s bar met (direct 32 vs 64
+   sets: transp4 +0.89%, vadd4 +0.52%, vadd6, provswap, rope, stall over
+   0.2%) and put 32 KiB to Daniel; the param stays 32 sets meanwhile.
+   Apply his answer (TI changes the param; the suite passes at both).
+   Kernel arms and the base: scratchpad f16/, f10/ (k32, k64 with FETBINS),
+   base/kernels.txt; runk.sh. F16 (10) to (12) cost nothing on the 74
+   (no kernel reaches them). Close FI-20 and FI-21 in the FI tab once
+   F16 (10)-(12) push.
 
 1. FA-35 (1) lands (TI): move warp_id to the lead cycle in fet_block
    (a lead field, sent with valid, binding once sent). FI confirmed (4) at
@@ -109,5 +128,5 @@ Closed in the FI tab: FI-19 (rev 40, applied in 004828371). At rev 37: FI-7 (all
 `notice.py fresh` names FA's branch (ccr-6ab7d45c-wdow9c, 39 commits):
 not FI's to merge without Daniel's leave (asked).
 
-FI 41, FA 107, FET spec tab 135, Conventions 24, TI 889, OI 628, OA 717, IN 95, EI 1, SA 8. Other tabs not
+FI 45, FA 117, FET spec tab 139, Conventions 24, TI 889, OI 628, OA 717, IN 95, EI 1, SA 8. Other tabs not
 yet read since a bookmark. Older state: .claude/handoff/FI/history.md.

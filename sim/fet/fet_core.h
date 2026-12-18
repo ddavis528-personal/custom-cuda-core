@@ -53,7 +53,7 @@ struct Cfg {
   unsigned slots = 4;            ///< tier-1 slots (CCV_TIER1_SLOTS)
   unsigned lanes = 32;           ///< CCV_WARP_LANES
   unsigned per_warp = 2;         ///< CCV_FETCH_PER_WARP: the binding group
-  unsigned icache_sets = 64;     ///< CCV_FET_ICACHE_SETS (prov.; F16 (0), FA-36 (1))
+  unsigned icache_sets = 32;     ///< CCV_FET_ICACHE_SETS (prov.; 16 KiB, F16 (11))
   unsigned icache_ways = 4;      ///< CCV_FET_ICACHE_WAYS (prov.)
   unsigned line = 128;           ///< CCV_P_LINE_BYTES
   unsigned itlb_entries = 8;     ///< CCV_FET_ITLB_ENTRIES (prov.)
@@ -69,7 +69,8 @@ struct Cfg {
   unsigned pc_window = 32;       ///< CCV_W_PC_WINDOW: every PC of a warp shares the bits above
   unsigned fill_ids = 4;         ///< 2^CCV_P_W_REQ_FET_MLC
   /// CCV_MACRO_SRAM_MIN_BYTES: a bank holds sets x ways chunks, at least
-  /// this; below it a line takes two accesses (F16 (0), FA-36 (2)).
+  /// this; below it a line takes two accesses (F16 (11) (7):
+  /// CCV_FET_ICACHE_LINE_ACCESSES, derived here until TI lands it).
   unsigned sram_min = 4096;
   unsigned warps = 32;           ///< warp contexts (epochs are per warp_id)
   /// The fairness count, ruled ccv-sim's (FET F15 (19), FI-15): the pick
@@ -87,8 +88,9 @@ struct Cfg {
   // Knobs (fet-impl.md section 4): model only, out of reported runs.
   bool perfect = false;          ///< CCV_FET_PERFECT: no I-cache or ITLB miss, no port loss
   unsigned banks = 1;            ///< CCV_FET_ICACHE_BANKS (1 or 2)
-  // CCV_FET_ICACHE_SETS=32 in the environment is F16 (9)'s 32-set knob:
-  // icache_sets 32, two accesses a line (fet_block.cpp; FI-20 (5)).
+  // CCV_FET_ICACHE_SETS=64 in the environment is F16 (9)'s knob, now the
+  // other way (the param is 32, F16 (11)): 32 KiB, one access a line
+  // (fet_block.cpp).
   /// FET F15 (13), FI-7 (2): D issues nothing past an unresolved guarded
   /// branch until its ckpt_free or redirect, so no wrong path reaches the
   /// skeleton's stubs. Off for the spec's timing.
@@ -318,6 +320,9 @@ private:
     uint64_t miss_line = 0;            ///< VA line
     uint64_t miss_pa = 0;              ///< its PA line, once translated
     bool prio = false;                 ///< arbitration priority (2)
+    /// F16 (12): a miss found while the slot's own fill was out waits here
+    /// and asks again at the first c0 after that fill lands.
+    bool retry_own = false;
     // Issue state.
     int credits = 0;
     bool held = false;
@@ -379,7 +384,8 @@ private:
   struct FillT { bool busy = false; unsigned slot = 0; bool gen = false; uint64_t pa_line = 0, va_line = 0; bool poison = false; uint64_t occ = 0; };
   std::vector<FillT> fill_;
   std::optional<IfillOut> ifill_out_next_;
-  struct Land { std::vector<uint8_t> data; uint64_t pa_line = 0, at = 0, write_at = 0; unsigned id = 0, set = 0, way = 0; };
+  /// The fill flop: its writes' ce cycles (two halves at 16 KiB, F16 (11) (5)), done in order.
+  struct Land { std::vector<uint8_t> data; uint64_t pa_line = 0, at = 0; std::vector<uint64_t> writes; unsigned done = 0, id = 0, set = 0, way = 0; };
   std::optional<Land> landed_;   ///< a fill in fet_ic's fill flop, until its write
   // Deferred to the end of the cycle (flops written at its end).
   std::vector<CreditIn> credit_in_;
@@ -431,7 +437,8 @@ private:
   void fillLanded(const FillIn &f, const std::vector<size_t> &occ);
   void fillWrite();
   void pushChunk(Slot &x, uint64_t va, const uint8_t *src, uint64_t vis);
-  void dropWait(Slot &x);              ///< the slot drops its request in flight (FI-20 (6))
+  void dropWait(Slot &x);                 ///< the slot drops its request in flight (FI-20 (6))
+  bool ownFill(unsigned s) const;         ///< a fill the slot asked for is out (F16 (12))
   unsigned accesses() const;           ///< SRAM accesses a line: 1, or 2 below the macro minimum
   bool ceFree(uint64_t c) const;       ///< ce may fall at c: none at c - 1, c or c + 1
   void ceBook(uint64_t c, int what);
