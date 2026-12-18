@@ -153,7 +153,7 @@ History and older register notes: .claude/handoff/EI/history.md.
   closed, EI-17 to IN (dec_unit floors 18/19; gate-scope for the decoder's
   inputs). Notices sent to TI and IN. WORK BRANCH IS NOW ei-dec-joint
   (superset of ei-dec-decoder and ei-dec-d12-20, which are retired).
-- Bookmarks: EI 42, FA 105, TI 893, IN 86, FI 36, DEC tab 66 (D13 (3) rev 66: TI-905's type is final; X target 23 NGD).
+- Bookmarks: EI 44, FA 105, TI 893, IN 86, FI 36, DEC tab 66 (D13 (3) rev 66: TI-905's type is final; X target 23 NGD).
 - EI-18 (EI rev 35, high, to FA): Daniel asks FA to prioritize DEC's RTL
   partition; the row lists what EI needs (module split, port budgets, stage
   tags, CG groups, decoder table vs logic; decoder first is enough). Notice sent.
@@ -178,12 +178,17 @@ History and older register notes: .claude/handoff/EI/history.md.
   X's receiver-to-entry NGD; limit 23 (2 kept for ~440 rows). Over 25: raise
   plane-formed role values to TI with the measured depth. Unclaimed words stay
   F-ILLEGAL; --complete stays off until sign-off.
-- Waiting on Daniel: start dec_slot in scratch against e413951dd before TI's
-  push? (asked; no answer yet).
 - Conventions for writing rtl/dec: .claude/handoff/EI/rtl-conventions.md.
-- Next: dec_pkg (queue entry struct per D13 (4), from ccv_dec_ooe_uop_t's
-  per-instruction fields), dec_slot receivers + queue write, dec_x_standin on
-  EI-19's type, test/dec bench vs the C++ decoder, ccv_dec.tp.txt.
+- dec_slot (step 1) is DONE in scratch: worktree /home/user/ei-rtl, branch
+  ei-dec-rtl, d59233fc6, unpushed until TI's push carries e413951dd. Detail,
+  numbers and how to rerun: .claude/handoff/EI/dec-slot.md.
+- EI rev 44: EI-21 to FA (the FA-34 report: X 38.9 NGD, drop options with
+  warp_id as a lead field recommended, heads 6.7 against 4, rel_n) and
+  EI-22 to TI (gen-ops balanced reductions, fet_dec past-length bytes zero,
+  warp_id lead field). Notices sent to both.
+- Next: on TI's push, merge it, then ei-dec-rtl; close EI-19; drop gen.sh. On
+  EI-20: drop dec_standin_opfacts. On EI-21: restructure X and the drop. Then
+  D13 steps 2-5.
 
 ## Open work, most urgent first
 1. Nothing gating. Close EI-17 when IN answers. Possible TI row (not raised):
@@ -246,4 +251,4 @@ History and older register notes: .claude/handoff/EI/history.md.
    wrong-upper-bits word + control to 'slots'.
 4. O-100 ranges and F-ILLEGAL kernels when they land (dec-no-range must fail).
 5. Serial 8/9 (D12 (11)) once OOE decodes serial 8.
-6. DEC RTL after FA's partition. Remove scratch ti4 when done.
+6. DEC RTL: step 1 in scratch (see 'DEC RTL'); steps 2-5 next. Remove scratch ti4 and ti905 when done.
