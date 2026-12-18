@@ -186,6 +186,12 @@
       "by": "MA (MA rev 486, DI-175)",
       "date": "2026-12-06",
       "why": "dcu_mshr's fcnt_q_cc05h, straight from its flop (dcu_mshr.ngd.json: required 0), ORed across the banks here: a flop-to-flop port, arrival 0 (the DCU tab's rev 104 rule)."
+    },
+    "hpf_cc05h": {
+      "arrival": 0.0,
+      "by": "DI, MA, DI-232",
+      "date": "2026-12-15",
+      "why": "From dcu_mshr's hpf_q flop (* keep *), the head's prefetch bit (MA-70: demand heads first); a flop arrives at 0 (the DCU tab's rev 104 rule), as hv and hstp."
     }
   }
 }

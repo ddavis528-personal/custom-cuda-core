@@ -17,10 +17,12 @@
 // third of the cycles; high one every other cycle; no errors in any (an
 // error is rare in real traffic, so the event's gate stays closed).
 // Random mode flags about one read in four as dcu_fix's (fxr), whose CE
-// raises nothing (MA rev 498 (1)(f)); its UE is raised as any read's.
-// --control noxor|cefirst|ce2any|fixce labels a control build
+// raises nothing (MA rev 498 (1)(f)); its UE is raised as any read's. About
+// one other read in four is the EvictR's (evr, DI-256), which raises
+// nothing at all, CE or UE: dcu_wb raises the victim's.
+// --control noxor|cefirst|ce2any|fixce|evraise labels a control build
 // (CCV_CTL_BDAT_NOXOR, CCV_CTL_BDAT_CE_FIRST, CCV_CTL_BDAT_CE2_ANY,
-// CCV_CTL_BDAT_FIXCE), which must fail.
+// CCV_CTL_BDAT_FIXCE, CCV_CTL_BDAT_EVRAISE), which must fail.
 //===----------------------------------------------------------------------===//
 #include "Vdcu_bdat.h"
 #include "verilated.h"
@@ -50,6 +52,7 @@ struct Read {
   uint64_t c = 0;   // its D1 cycle
   unsigned row = 0;
   bool fx = false;   // dcu_fix's read: its CE raises no event (MA rev 498 (1)(f))
+  bool ev = false;   // the EvictR's read: it raises nothing (DI-256)
   Word w;
 };
 
@@ -65,7 +68,7 @@ struct Bench {
   ccv::skel::Secded code{kK};
   uint64_t t = 0, cyc = 0;
   unsigned fails = 0, checked = 0;
-  unsigned cov_ce = 0, cov_ue = 0, cov_chk = 0, cov_ue_ce = 0, cov_multi = 0, cov_noise = 0, cov_fxce = 0;
+  unsigned cov_ce = 0, cov_ue = 0, cov_chk = 0, cov_ue_ce = 0, cov_multi = 0, cov_noise = 0, cov_fxce = 0, cov_evm = 0;
   std::deque<Read> live;   // reads in flight, oldest first
   Word dq_want;
   bool dq_known = false;
@@ -106,6 +109,7 @@ struct Bench {
     dut->rst_n = 0;
     dut->rd_cc04h = 0;
     dut->fxr_cc04h = 0;
+    dut->evr_cc04h = 0;
     for (unsigned i = 0; i < 4; ++i) edge();
     dut->rst_n = 1;
     edge();   // the flopped reset releases a cycle on (RST-1)
@@ -159,13 +163,14 @@ struct Bench {
   // flops' values for the next cycle.
   // A fix read's CE is masked: no lead, no second answer, no event; its UE
   // is raised as on any read (MA rev 498 (1)(c), (f)).
-  static Ev masked(Ev e, bool fx) {
-    if (fx && e.v && !e.ue) e = Ev{};
+  static Ev masked(Ev e, bool fx, bool ev) {
+    if ((fx && e.v && !e.ue) || ev) e = Ev{};
     return e;
   }
-  void step(bool rd, bool fx, unsigned row, const Word &rdata) {
+  void step(bool rd, bool fx, bool ev, unsigned row, const Word &rdata) {
     dut->rd_cc04h = rd;
     dut->fxr_cc04h = fx;
+    dut->evr_cc04h = ev;
     dut->row_cc05h = row;
     putWord(rdata);
     edge();
@@ -193,8 +198,9 @@ struct Bench {
       }
       if (r.c + 5 == cyc) {
         const Ev e0 = classify(r.w, r.row, false);
-        const Ev e = masked(e0, r.fx);
-        cov_fxce += e0.v && !e.v;
+        const Ev e = masked(e0, r.fx, r.ev);
+        cov_fxce += r.fx && e0.v && !e.v;
+        cov_evm += r.ev && e0.v;
         lead = e.v;
         ce2 = e.v && !e.ue;   // MA rev 460: a CE (no UE) needs its second answer
       }
@@ -209,7 +215,7 @@ struct Bench {
     ++checked;
     if (bool(dut->ce2_cc09h) != ce2) fail("ce2_cc09h differs");
     Ev want;
-    if (done) want = masked(classify(done->w, done->row, true), done->fx);
+    if (done) want = masked(classify(done->w, done->row, true), done->fx, done->ev);
     ++checked;
     if (bool(dut->ev_v_cc10h) != want.v) fail("ev_v_cc10h differs");
     if (want.v) {
@@ -316,10 +322,13 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     // dcu_fix's flag: on about one read in four in random mode, and as
     // noise on cycles with no read, which the module must ignore.
     const bool fx = rnd && g.below(4) == 0;
+    // the EvictR's flag likewise, never with the fix's on a read
+    const bool ev = rnd && g.below(4) == 0 && !(rd && fx);
     if (rd) {
       Read r;
       r.c = c;
       r.fx = fx;
+      r.ev = ev;
       r.row = g.below(512);
       r.w = line(g, b.code, rnd, b);
       sched.push_back(r);
@@ -327,13 +336,13 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
       last_rd = c;
       any_rd = true;
     }
-    b.step(rd, fx, row, rdata);
+    b.step(rd, fx, ev, row, rdata);
     while (!sched.empty() && sched.front().c + 2 < b.cyc) sched.pop_front();
   }
-  if (rnd && (!b.cov_ce || !b.cov_ue || !b.cov_chk || !b.cov_ue_ce || !b.cov_multi || !b.cov_noise || !b.cov_fxce)) {
+  if (rnd && (!b.cov_ce || !b.cov_ue || !b.cov_chk || !b.cov_ue_ce || !b.cov_multi || !b.cov_noise || !b.cov_fxce || !b.cov_evm)) {
     std::fprintf(stderr, "bdat: coverage: CE %u, UE %u, check bit %u, UE above a CE %u, "
-                 "multi %u, noise %u, fix read's CE %u\n", b.cov_ce, b.cov_ue, b.cov_chk, b.cov_ue_ce,
-                 b.cov_multi, b.cov_noise, b.cov_fxce);
+                 "multi %u, noise %u, fix read's CE %u, EvictR's error %u\n", b.cov_ce, b.cov_ue, b.cov_chk,
+                 b.cov_ue_ce, b.cov_multi, b.cov_noise, b.cov_fxce, b.cov_evm);
     ++b.fails;
   }
   std::printf("bdat%s %s: %llu cycles, %u values checked, %u mismatches: %s\n",
@@ -353,7 +362,7 @@ int main(int argc, char **argv) {
   for (int i = 1; i + 1 < argc; ++i) {
     if (!std::strcmp(argv[i], "--control")) {
       ctl = argv[i + 1];
-      if (ctl != "noxor" && ctl != "cefirst" && ctl != "ce2any" && ctl != "fixce") {
+      if (ctl != "noxor" && ctl != "cefirst" && ctl != "ce2any" && ctl != "fixce" && ctl != "evraise") {
         std::fprintf(stderr, "bdat: unknown control %s\n", ctl.c_str());
         return 2;
       }
