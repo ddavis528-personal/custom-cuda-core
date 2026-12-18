@@ -46,13 +46,4 @@ typedef struct packed {
   logic [3:0] gs3;         // CAS: rs_swap, the second's src_arch[3:0]
 } dec_entry_t;
 
-// STAND-IN for EI-20 (xferOf, xferSigned, isCas, PMOV), by opcode
-// (params/ops.json's position + 1). Removed when ccv_op_info_t has them.
-typedef struct packed {
-  logic [1:0] xfer;
-  logic xfer_signed;
-  logic cas;
-  logic pmov;
-} dec_opfacts_t;
-
 `endif // DEC_TYPES_SVH

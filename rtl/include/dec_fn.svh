@@ -9,7 +9,7 @@
 // Included inside each DEC module that needs them (dec_slot, dec_emit, the
 // bench top), after `import ccv_ops_pkg::*;`, as ccv_secded.svh is: the
 // gate's Yosys takes no package that reads compilation-unit types.
-//   dec_x(d, sl, f, opf)       X: the decoded word (ccv_op_dec), FET's
+//   dec_x(d, sl, f)            X: the decoded word (ccv_op_dec), FET's
 //                              predecode count (ccv_op_slots) and FET's
 //                              message to the entry, as decode() and
 //                              buildUops() make an instruction's uops.
@@ -20,10 +20,8 @@
 // dec_slot calls dec_x; dec_emit calls dec_uop_of (D13 item 11, step 3);
 // test/dec/dec_slot_tbtop.sv calls it for the bench.
 //
-// STAND-IN (D13 item 11 (1); EI-20): four per-row facts buildUops reads
-// by opcode name are in neither ccv_op_attr_t nor ccv_op_info_t yet.
-// dec_standin_opfacts gives them by opcode until TI's generated info
-// carries them; it then goes, and dec_slot holds no per-row table.
+// The facts buildUops reads by opcode name (xfer, xfer_signed, cas, pmov)
+// come from the decoder's info (EI-20): dec_slot holds no per-row table.
 //
 // Run modes the RTL does not follow (EI-20): CCV_DEC_POR_COPY_AS_PMOV
 // (off) and CCV_BAR_RELEASE (on, as ccv_op_attr_t's sched_attr is made).
@@ -31,22 +29,6 @@
 // Each function reads the fields its rule needs; the rest of its arguments
 // go unused.
 /* verilator lint_off UNUSEDSIGNAL */
-
-function automatic dec_opfacts_t dec_standin_opfacts(input logic [W_OPCODE-1:0] opc);
-  dec_opfacts_t f;
-  f = '0;
-  case (opc)
-    9'd12, 9'd13: f.xfer = 2'd1;                    // SZ_GLOBAL_LD_U8, _S8
-    9'd14, 9'd15: f.xfer = 2'd2;                    // SZ_GLOBAL_LD_U16, _S16
-    9'd16:        f.xfer = 2'd1;                    // SZ_GLOBAL_ST_8
-    9'd17:        f.xfer = 2'd2;                    // SZ_GLOBAL_ST_16
-    9'd125, 9'd126: f.cas = 1'b1;                   // CAS_G, CAS_S
-    9'd146:       f.pmov = 1'b1;                    // PMOV
-    default: ;
-  endcase
-  f.xfer_signed = opc == 9'd13 || opc == 9'd15;
-  dec_standin_opfacts = f;
-endfunction
 
 // OpInfo's int8 index as ccv_op_info_t holds it: 4-bit two's complement.
 function automatic logic [32:0] dec_imm_at(input ccv_op_dec_t d, input logic [3:0] k);
@@ -93,7 +75,7 @@ endfunction
 // of it. decode()'s order: a fetch fault, then F-ILLEGAL (no row, then
 // length, then range: D13 (3); the cause is one), then buildUops.
 function automatic dec_entry_t dec_x(input ccv_op_dec_t d, input ccv_op_slots_t sl,
-                                    input ccv_fet_dec_instr_t f, input dec_opfacts_t opf);
+                                    input ccv_fet_dec_instr_t f);
   dec_entry_t e;
   ccv_op_attr_t a;
   ccv_op_info_t inf;
@@ -186,7 +168,7 @@ function automatic dec_entry_t dec_x(input ccv_op_dec_t d, input ccv_op_slots_t 
     else if (a.cross_lane && a.nsrc == '0) begin
       if (d.qual_n >= 2'd2) imm = 33'({d.qual[1][2:0], d.qual[1][2:0]});
     end else if (a.cls == CLS_PRED_LOGIC) begin
-      if (d.qual_n >= 2'd2) imm = opf.pmov ? 33'({d.qual[0][2:0], d.qual[0][2:0]}) : 33'(q01);
+      if (d.qual_n >= 2'd2) imm = d.info.pmov ? 33'({d.qual[0][2:0], d.qual[0][2:0]}) : 33'(q01);
     end else if (a.cls == CLS_BAR_ARRIVE || a.cls == CLS_BAR_WAIT) imm = d.imm[0];
     else if (a.chw != 2'd0) imm = 33'(dec_imm_at(d, (a.chw == 2'd2) ? 4'd1 : 4'd0) & 33'd3);
     else if (!inf.srd_sel[3] && inf.srd_sel >= 4'd4) imm = '0;
@@ -198,8 +180,8 @@ function automatic dec_entry_t dec_x(input ccv_op_dec_t d, input ccv_op_slots_t 
       e.u.arg_slot  = dec_imm_at(d, inf.slot_imm)[3:0];
     end
     e.u.local_form    = inf.local_frame;
-    e.u.xfer_size     = opf.xfer;
-    e.u.xfer_signed   = opf.xfer_signed;
+    e.u.xfer_size     = d.info.xfer;
+    e.u.xfer_signed   = d.info.xfer_signed;
     e.u.pred_guard    = pg[1:0];
     e.u.pred_dst      = d.pdst_v ? d.pdst : 2'd0;
     e.u.pred_we       = a.pwrite && !a.pxfer;
@@ -214,7 +196,7 @@ function automatic dec_entry_t dec_x(input ccv_op_dec_t d, input ccv_op_slots_t 
       e.mask = chwm;
       e.n = dec_pop_or1(chwm);
     end else if (a.cls == CLS_ATOMIC) begin
-      e.kind = opf.cas ? DEC_DK_CAS : DEC_DK_ATOM;
+      e.kind = d.info.cas ? DEC_DK_CAS : DEC_DK_ATOM;
       e.n = DEC_W_N'(2);
       e.gs3 = gs[4*3 +: 4];
     end else if (a.pxfer) begin

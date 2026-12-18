@@ -202,7 +202,7 @@ module dec_slot
     assign f_cd00h  = rp_cd00h[j*WF +: WF];
     assign d_cd00h  = ccv_op_dec(f_cd00h.instr);
     assign sl_cd00h = ccv_op_slots(f_cd00h.instr);
-    assign xe_cd00h[j*WE +: WE] = dec_x(d_cd00h, sl_cd00h, f_cd00h, dec_standin_opfacts(d_cd00h.opcode));
+    assign xe_cd00h[j*WE +: WE] = dec_x(d_cd00h, sl_cd00h, f_cd00h);
     assign rw_cd00h[j*WW +: WW] = f_cd00h.warp_id;
     assign xk_cd00h[j] = kc_cd00h && kr_cd00h[j];
     assign xw_cd00h[j] = rv_cd00h[j] && !xk_cd00h[j];
