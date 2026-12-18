@@ -92,6 +92,15 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   adopted, AR owns the top-level disjointness assertion (RA rev 44 (4)):
   restate one-slot-per-bank as "slots covering a bank share row, position
   and width, masks disjoint", with TI's slot-binding row. Read MI's price.
+  MI-229 (MI rev 253) / MA 620 (.671077, rev 619; Needs MI): under MI's
+  default config shape A (same-cycle merge in MIU, no buffer, 0 flops,
+  0 RCU) cuts cm32 +69.9% -> +11.1% vs stub; cm128 -49.6% vs base (stub
+  wedges, MI-228). S1 +0.86% in every shape (not passes; MA 604). MA 608's
+  zero held only for its FET_PERFECT/DCU 128x8 config. MA rules A alone
+  (MA 618 had said DA rules adoption, since DA dropped MA-75 on 608's
+  zero); C1 out, B not taken; overlapping-mask merge must fail (control).
+  Within AR 576; no row. Flagged to Daniel. Also MA/RA: banklose8 R0
+  outside a narrow load's footprint, model accepts, rcu_mem V-63 rejects.
 - SA-29 (SA rev 37, Needs IS, AR): O-74 bar.init carry over arrivals from
   several instructions needs an order SYU doesn't keep; SA asks IS for (1)
   any legal interleaving or (2) complete-all-carry-none. Interim: ctx then
