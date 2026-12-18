@@ -16,10 +16,18 @@ approved). Wake only on notices or Daniel.
 - Merge only a SWEEP-n source commit, or a peer's pushed branch that bears
   on WI's work, with a merge commit. Newest: SWEEP-12 a1c70b703; TI's
   430a88182 (ccr-183cc441-doowtf, TI-880/883/884/887 with WI-87's patch).
-- Register: WI tab rev 156 (bookmarks WA 219, TI 903); last minted WI row WI-94
+- Register: WI tab rev 156 (bookmarks WA 220, TI 903); last minted WI row WI-94
   (TI: cr_src pay_o required 0, u_pm.pay_o non-converging vs pmw/pmd/pmp 6;
   blocks the move). WI-93 (WA, TI): re:WI-92 (a)/(b), rtfp_hold hits, regroup
   61->36; TI-916 kv 13.8 via exh_nd. Next WI-95.
+- WA re:WI-93 (WA tab rev 220): GRANTED (a) count_q CG-4 waiver "credit": true
+  (miu_out cn_cm14h precedent), max_flops 33 (24 + three thr_q groups of 3);
+  pay_o dm 5 + rm 6 the same, credit, 11 flops; both charged to RAU's 2%.
+  (b) cco CG-5 waiver (enable is rau_kill's ccv_q by wire; same-cycle count
+  contract), pending IN's ruling on sibling flop by wire = own (if yes, drop it).
+  (10) hdm covers the 45-flop gate, floors 25/31 (medium/high). c1s, actx to
+  the allowance. NGD cuts accepted; kv 13.8 stands. Report RAU block figure
+  (DA rev 218) after the move.
 - b3c47f9a7: WA rev 196 budgets in rau_ctx.ngd.json (kv 21.8, kend/kwait
   20.4, gth 15.0, adm_g 12.9): step 166's three NGD-3 clear by arithmetic;
   remeasure after the gate. Left: NGD-1 25.6 at fbr_q, then the margin pass.
