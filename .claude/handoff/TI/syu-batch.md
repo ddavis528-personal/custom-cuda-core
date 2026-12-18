@@ -25,7 +25,7 @@ To do (serial comes from cls, not a row field):
 - Then pin to 7596190+ (O-102 semantics for syu_initover; CP-115) with AR-534.
 
 ## State (worktree /home/user/ti-syu, branch ti-syu, scratch gate-scratch/TI-syubar)
-Base ab748055e (ti-dec) + OI's 4570baf19. Built, NOT yet compiled/tested (ti-dec gate ran):
+Base ab748055e + OI 4570baf19 + 48463ec75. check-skel PASS; check-kernel + sv-hosted running:
 - kBarInit class (stub.h, gen-ops ctl + serial 9; isBarrier includes it); DEC stub imm =
   id[5:0] | n[15:6]. Rows BAR_INIT (opcode 154), BAR_WAIT_PHASE (155, kBarWait pdata).
 - gen-ops: OPND_KINDS appends "Pidx" (pidx2), in QUAL_KINDS and the C++ probe's qual case.

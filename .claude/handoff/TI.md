@@ -31,7 +31,7 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   ruling via FA, no-alias require, LINE_ACCESSES derived = 1; fet_core.h's
   32 is FI's to change). Merged 63c12cc39 (0224100fc); now: build, run
   check-kernel + sv-hosted, gate-push ti-dec, answer FA-36, ring FA.
-- GATING (TI-914, WI-91): ti-dec cr_src THR_OUT, job-gate-push-20261218-212252-24192 (wait task bo7u07az8). ti-dec 7980b1d23 LANDED (TI-915 rev 902, FA-36; rang FA FI). Measured: kv_ca01h 13.0 (24.0) before; first form (generate blocks) 14.2 (25.2, FAIL); line-preserving form 13.8 (24.8, pass); thr_q 0.0 at THR_OUT 1 (unit cr_src_throut); equivalence bench + 2 controls in scratchpad thr/. On pass: row correcting TI-914 (WI-82's 11.9 is NOT on this tip; only 0.2 margin left) - ask WI to bring its kv_ca01h margin; ring WI.
+- LANDED 48463ec75 (TI-916 at rev 903, corrects TI-914; rung WI): cr_src THR_OUT (default 0; thr_q 0.0 NGD at 1; unit cr_src_throut). kv_ca01h 24.8 on this tip: only 0.2 margin until WI lands WI-82. 7980b1d23 LANDED earlier (TI-915, FA-36).
 - Next pushes, in order (TI-912, SI-8): after ti-bal and ti-dec, the SYU
   rows (BAR_INIT + wait-phase rows, MONITOR flip; TI-862 (9), TI-872) once OI
   decodes sched_attr bit 21 (DONE: OI-442, 4570baf19; spec in TI/syu-batch.md); then the pin
@@ -46,7 +46,7 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   CCV_DCU_IMPL=stub ccv-skel --cycles 310000, answer MI-228.
 - Queued: TI-885 DEC stub fetch_fault crack + CRU/FET invalidate handle;
   TI-884 controls once OI reads final_exit on waits; TI-881 FET merges.
-- Register: TI tab's last row is TI-914 at rev 901 (re:WI-91: no more margin; TI builds cr_src THR_OUT next, rung WI). FA-36 landing row is TI-915. Earlier: TI-913 at rev 900 (TI-912 re:SI-8 (1), rung OI SI). SW route (TI-910) answered.
+- Register: TI tab's last row is TI-916 at rev 903 (re:WI-91, THR_OUT landed, TI-914 corrected; rung WI). TI-915 rev 902 (FA-36). EI re:TI-913 (EI rev 54) needs nothing. SW route (TI-910) answered.
 
 ## Next, in order (session task list mirrors this)
 1. CLAUDE.md start lines: LANE (RA, docs/lane-arch.md) and SYU (SA,
