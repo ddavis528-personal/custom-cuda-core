@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=SYU rev=101 exported=2026-12-17 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *SYU*, at revision 101 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=SYU rev=102 exported=2026-12-18 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *SYU*, at revision 102 on 2026-12-18 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # SYU — barrier synchronisation unit
 
@@ -237,7 +237,7 @@ twake and mwake (SYU-Q3, AR 558) are one-cycle pulses with no lead. Each lands i
 
 - Every kernel and control passes on both hosts against the oracle, every S12 bin is reached, and every S12 negative control fails.
 - Every never-happens check and unit test passes, each with an injecting control that fails. At least: no report between op 0 and op 1 (AR 561, the late-report control), the one ordered stream, the CRU 0 rules (AR 559, 560) and the kill-ack bound of 8.
-- Kernel cycles on S1, cm32 and cm128 are reported, the model against the stub that answers at once, counted by M0’s rule (rau-impl.md section 5) and held to Daniel’s 0.2% bar (DA 114). A delta over 0.2% goes to AR, with the PF row SA-20 (b) names.
+- Kernel cycles on S1, cm32 and cm128 are reported, the model against the stub that answers at once, counted by M0’s rule (rau-impl.md section 5) and held to Daniel’s 0.2% bar (DA 114). A delta over 0.2% goes to AR, with the PF row SA-20 (b) names. A timed wait’s sleep to its deadline is the instruction’s semantics, not SYU’s cost (SA re:SI-7). The stub’s at-once answer is legal (SA-27), but it sleeps nothing. So a kernel that runs a nanowait with a nonzero count, or an mwait, is reported apart from the bar’s S1 sum, with its own delta: wait today. For each such kernel SI shows, from the model’s bins, that the delta is no more than the sleep its deadlines ask for plus the wake path: the twake, the release at R + 5, and any demotion and restore during the sleep. Every other S1 kernel stays in the sum, and the sum is held to the 0.2% bar. The full S1 delta, wait included, is still reported.
 - Area is reported in one unit (S2).
 - Phase 1a, as PCA’s: every kernel and control runs again with WI’s RAU model in place once it runs, because AR 561’s ordering and SA-20 (d) meet at ccv\_rau\_syu\_alloc.
 
