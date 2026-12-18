@@ -24,6 +24,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <memory>
 #include <string>
 
@@ -42,9 +43,24 @@ class SyuModel : public Stub {
 public:
   SyuModel(int inst, Kernel &k)
       : Stub(inst, k), cru_(chanId("ccv_syu_cru_wait")),
-        core_(knobs(k), S::Hooks{[this](const char *b) { k_.hit(b); },
+        core_(knobs(k), S::Hooks{[this](const char *b) { hit(b); },
                                  [this](const std::string &f) { k_.fail("%s", f.c_str()); },
-                                 [this](unsigned w, unsigned id) { k_.barCompleted(w, id); }}) {}
+                                 [this](unsigned w, unsigned id) {
+                                   k_.hit("bar_complete");   // the stub's bin
+                                   k_.barCompleted(w, id);
+                                 }}) {}
+  /// The model's bins, and the stub's name for the same event beside each,
+  /// so check-kernel's COVER counts read the same in either block.
+  void hit(const char *b) {
+    k_.hit(b);
+    static const char *const kStub[][2] = {
+        {"syu_arrive", "bar_arrive"},
+        {"syu_wait_never_arrived", "bar_wait_unarrived"},
+        {"syu_wait_guard_false", "bar_wait_guard_false"},
+    };
+    for (const auto &m : kStub)
+      if (!std::strcmp(b, m[0])) k_.hit(m[1]);
+  }
   ~SyuModel() override {
     if (!envu("CCV_SYU_STATS", 0)) return;
     const S::Stats &s = core_.stats();

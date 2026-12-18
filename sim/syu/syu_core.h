@@ -326,7 +326,11 @@ private:
   void recordWait(unsigned c, uint32_t lanes, WaitKind k, unsigned id, uint32_t expect_mask);
   void openWait(unsigned c, uint32_t lanes);
   void cruSend(unsigned c, uint32_t count);
-  bool brk(const char *n) const { return kn_.brk == n; }
+  /// A control by S12's name, or by the skeleton stub's name for the same
+  /// rule, so one CCV_BREAK means one thing in either block.
+  bool brk(const char *n) const {
+    return kn_.brk == n || (kn_.brk == "syu-wait-ignores-guard" && std::string(n) == "guard-false-waits");
+  }
   void hit(const char *b) { if (h_.hit) h_.hit(b); }
   void fail(const char *fmt, ...) __attribute__((format(printf, 2, 3)));
   bool holdsCtx(uint32_t mask) const;

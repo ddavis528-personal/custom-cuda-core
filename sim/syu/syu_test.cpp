@@ -24,6 +24,7 @@ namespace {
 struct Rig {
   std::map<std::string, uint64_t> bins;
   std::vector<std::string> fails;
+  std::vector<std::string> all_fails;   ///< every assertion fired, kept when a test clears fails
   std::map<std::pair<unsigned, unsigned>, unsigned> done;   ///< (warp, id) completions
   Core core;
   uint64_t now = 0;
@@ -33,7 +34,7 @@ struct Rig {
   explicit Rig(const std::string &brk)
       : core(Knobs{brk, 2, 1},
              Hooks{[this](const char *b) { ++bins[b]; },
-                   [this](const std::string &f) { fails.push_back(f); },
+                   [this](const std::string &f) { fails.push_back(f); all_fails.push_back(f); },
                    [this](unsigned w, unsigned id) { ++done[{w, id}]; }}) {
     clearIn();
   }
@@ -397,6 +398,15 @@ void tPhase(Rig &t, Result &res) {
   t.report(1, kArrive, 4, ~0u); t.step(10);
   EXPECT(t.on(kFetRel, 0).size() == 2);
   EXPECT(t.bin("syu_phase_parked_0") == 1 && t.bin("syu_phase_met_0") == 1);
+  // Parity 1 now: a wait expecting 1 is met, one expecting 0 parks.
+  t.report(0, kWaitPhase, 4, ~0u, ~0u, ~0u); t.step(8);
+  EXPECT(t.on(kFetRel, 0).size() == 3);
+  t.report(0, kWaitPhase, 4, ~0u, ~0u, 0u); t.step(8);
+  EXPECT(t.on(kFetRel, 0).size() == 3);
+  t.report(0, kArrive, 4, ~0u); t.step();
+  t.report(1, kArrive, 4, ~0u); t.step(10);
+  EXPECT(t.on(kFetRel, 0).size() == 4);
+  EXPECT(t.bin("syu_phase_parked_1") == 1 && t.bin("syu_phase_met_1") == 1);
 }
 
 // S3 kind 4, S8: a nanowait sends its count, a twake releases it; a twake
@@ -494,6 +504,122 @@ void tKill(Rig &t, Result &res) {
   EXPECT(t.bin("syu_kill_with_waiters") == 1 && t.bin("syu_kill_timer_live") == 1);
 }
 
+// S8, S12: a twake the old deadline sends after op 1 re-allocates the
+// context is stale: it sets wake-pending, and the 0 still goes first.
+void tStaleTwake(Rig &t, Result &res) {
+  t.cta(1);
+  t.report(0, kNanowait, 0, ~0u, ~0u, 5000); t.step(6);
+  t.in.kill = true; t.in.kill_mask = 0x1; t.in.kill_epoch = 1; t.step(12);
+  t.op(kRestore, 0, 0); t.step(2);         // after the kill: a no-op
+  t.op(kFree, 0); t.step(2);
+  t.in.can[kCruWait] = false;              // the 0 for the old deadline waits
+  t.op(kAlloc, 0, 0, 0x1); t.step(2);
+  t.in.twake = true; t.in.twake_id = 0; t.step(3);
+  EXPECT(t.bin("syu_stale_twake") == 1);
+  EXPECT(t.core.wakePending(0));
+  t.in.can[kCruWait] = true; t.step(2);
+  EXPECT(t.bin("syu_cru_cancel") == 1);
+  EXPECT(t.bin("syu_op3_after_kill") == 1);
+}
+
+// S4: a count report that completes a phase on a row that already holds
+// arrivals, with lanes left over: a split report.
+void tSplit(Rig &t, Result &res) {
+  t.cta(2);
+  t.report(0, kInit, 6, ~0u, ~0u, 20); t.step();
+  t.report(0, kArrive, 6, 0xFFFFu); t.step(4);           // 16
+  t.report(0, kArrive, 6, 0xFFFF0000u); t.step(6);       // 4 complete, 12 open the next
+  EXPECT(t.core.completionsAt(0, 6) == 1);
+  EXPECT(t.core.counter(6) == 12);
+  EXPECT(t.core.arrivedLanes(0, 6) == 0xFFF00000u);
+  EXPECT(t.bin("syu_report_split") == 1);
+}
+
+// S6: each answer channel stalls on its credit, and resumes.
+void tCreditAll(Rig &t, Result &res) {
+  t.cta(2);
+  t.in.can[kOoeRel] = false; t.in.can[kRauReady] = false;
+  t.report(0, kArrive, 0, ~0u); t.step();
+  t.report(0, kWait, 0, ~0u, ~0u, 0, true); t.step();   // held
+  t.op(kDemote, 0, 1); t.step(2);
+  t.report(1, kArrive, 0, ~0u); t.step(10);              // completes: both answers due
+  EXPECT(t.on(kOoeRel, 0).empty() && t.on(kRauReady, 1).empty());
+  t.in.can[kOoeRel] = true; t.in.can[kRauReady] = true; t.step(4);
+  EXPECT(t.on(kOoeRel, 0).size() == 1 && t.on(kRauReady, 1).size() == 1);
+  EXPECT(t.bin("syu_credit_stall_ooe") > 0 && t.bin("syu_credit_stall_rau") > 0);
+}
+
+// S7: D takes one op a cycle; a report behind two ops waits a cycle (op
+// hold). A timed wait with no ccv_syu_cru_wait credit waits too (cru hold).
+void tDHolds(Rig &t, Result &res) {
+  t.cta(2);
+  t.op(kDemote, 0, 1); t.op(kRestore, 0, 1); t.op(kDemote, 0, 1); t.step();
+  t.report(0, kArrive, 0, ~0u); t.step(6);
+  EXPECT(t.bin("syu_d_hold_op") >= 1);
+  t.in.cru_credits = 0;
+  t.report(0, kNanowait, 0, ~0u, ~0u, 50); t.step(4);
+  EXPECT(t.on(kCruWait, 0).empty());
+  EXPECT(t.bin("syu_d_hold_cru") >= 1);
+  t.in.cru_credits = 4; t.step(6);
+  EXPECT(t.on(kCruWait, 0).size() == 1);
+}
+
+// S12's never-happens checks a test can inject at SYU's ports, each in its
+// own rig: the check must fire, by its message.
+bool firedIn(const Rig &r, const char *phrase) {
+  for (const std::string &f : r.all_fails)
+    if (f.find(phrase) != std::string::npos) return true;
+  return false;
+}
+void tInjected(Rig &t, Result &res) {
+  // Credits: a fifth report, and a fifth op, landing in one cycle.
+  t.cta(2);
+  for (unsigned i = 0; i != kBarQueue + 1; ++i) t.report(0, kArrive, 1, 1u << i);
+  for (unsigned i = 0; i != kOpQueue + 1; ++i) t.op(kDemote, 0, 1);
+  t.step(20);
+  EXPECT(firedIn(t, "ccv_ooe_syu_bar landed past"));
+  EXPECT(firedIn(t, "ccv_rau_syu_alloc landed past"));
+  t.fails.clear();
+}
+void tInjectedExit(Rig &t, Result &res) {   // an exit of lanes that wait
+  t.cta(2);
+  t.report(0, kArrive, 0, ~0u); t.step();
+  t.report(0, kWait, 0, ~0u); t.step(4);
+  t.report(0, kExit, 0, 0xFu); t.step(4);
+  EXPECT(firedIn(t, "exit while they wait"));
+  t.fails.clear();
+}
+void tInjectedAlloc(Rig &t, Result &res) {   // op 1 over a live slot, and over a held context
+  t.cta(2);
+  t.op(kAlloc, 0, 3, 0xCu); t.step(2);
+  EXPECT(firedIn(t, "no op 0 freed it"));
+  t.op(kAlloc, 1, 1, 0x2u); t.step(2);
+  EXPECT(firedIn(t, "still holds"));
+  t.fails.clear();
+}
+void tInjectedFree(Rig &t, Result &res) {   // op 0 with lanes waiting, and with answers unsent
+  t.cta(2);
+  t.report(0, kArrive, 0, ~0u); t.step();
+  t.report(0, kWait, 0, ~0u); t.step(4);
+  t.op(kFree, 0); t.step(2);
+  EXPECT(firedIn(t, "with lanes"));
+  Rig u("");
+  u.cta(1);
+  u.in.can[kFetRel] = false;
+  u.report(0, kWait, 0, ~0u); u.step(6);   // never arrived: met, its answer held by the credit
+  u.op(kFree, 0); u.step(2);
+  EXPECT(firedIn(u, "with answers unsent"));
+  t.all_fails.insert(t.all_fails.end(), u.all_fails.begin(), u.all_fails.end());
+  t.fails.clear();
+}
+void tInjectedKill(Rig &t, Result &res) {   // a kill of part of a CTA
+  t.cta(2);
+  t.step(2);
+  t.in.kill = true; t.in.kill_mask = 0x1; t.in.kill_epoch = 1; t.step(12);
+  EXPECT(firedIn(t, "but not context"));
+  t.fails.clear();
+}
+
 // AR 561 (3): a report for a context between its op 0 and the next op 1
 // is never-happens (the late-report control injects one).
 void tLateReport(Rig &t, Result &res) {
@@ -555,6 +681,9 @@ const std::vector<std::pair<const char *, Test>> kTests = {
     {"cta-final-exit", tCtaFinalExit}, {"check-drain", tCheckDrain},
     {"check-drain-rearrive", tCheckDrainRearrive}, {"init-all", tInitAll}, {"init-all-multi", tInitAllMulti},
     {"initover", tInitOver},
+    {"stale-twake", tStaleTwake}, {"split", tSplit}, {"credit-all", tCreditAll}, {"d-holds", tDHolds},
+    {"injected", tInjected}, {"injected-exit", tInjectedExit}, {"injected-alloc", tInjectedAlloc},
+    {"injected-free", tInjectedFree}, {"injected-kill", tInjectedKill},
     {"count-1", tCount1}, {"count-10", tCount10}, {"forwards", tForwards},
     {"bypass", tBypass}, {"phase", tPhase}, {"nanowait", tNanowait}, {"mwait", tMwait},
     {"demote", tDemote}, {"kill", tKill}, {"late-report", tLateReport}, {"order", tOrder},
@@ -564,6 +693,8 @@ const std::vector<std::pair<const char *, Test>> kTests = {
 /// Every CCV_BREAK the core reads.
 const char *const kControls[] = {
     "bar-own-warp", "bar-no-exit", "bar-full-last", "count-no-split", "phase-parity-invert",
+    "syu-wait-ignores-guard", "syu-wait-never-wakes",   // the stub's names (main.cpp)
+    "syu-inject-early-complete", "syu-inject-stray-answer",
     "wake-pending-ignored", "armed-ignored", "guard-false-waits", "ready-for-timed-only",
     "no-completion-bypass", "no-W-forward", "C-clear-erases-overflow",
     "syu-wait-unarrived-parks", "syu-kill-keeps-pending", "syu-no-op1-cancel",
@@ -573,12 +704,22 @@ const char *const kControls[] = {
 };
 
 /// Runs the suite; returns the failures.
-unsigned runAll(const std::string &brk, bool verbose) {
+/// What a whole run reached: every bin, and every assertion that fired.
+struct Census {
+  std::map<std::string, uint64_t> bins;
+  std::vector<std::string> fired;
+};
+
+unsigned runAll(const std::string &brk, bool verbose, Census *cs = nullptr) {
   unsigned bad = 0;
   for (const auto &tc : kTests) {
     Rig r(brk);
     Result res;
     tc.second(r, res);
+    if (cs) {
+      for (const auto &b : r.bins) cs->bins[b.first] += b.second;
+      cs->fired.insert(cs->fired.end(), r.all_fails.begin(), r.all_fails.end());
+    }
     if (res.ok && !r.fails.empty()) { res.ok = false; res.why = r.fails.front(); }
     if (!res.ok) {
       ++bad;
@@ -590,7 +731,68 @@ unsigned runAll(const std::string &brk, bool verbose) {
 
 } // namespace
 
+/// S12's bins (and S5a's), each to be reached by the suite with no control.
+const char *const kBins[] = {
+    "syu_arrive", "syu_arrive_guard_false", "syu_wait_met", "syu_wait_parked", "syu_wait_guard_false",
+    "syu_phase_met_0", "syu_phase_met_1", "syu_phase_parked_0", "syu_phase_parked_1",
+    "syu_wait_never_arrived", "syu_complete_default", "syu_complete_count", "syu_complete_by_exit",
+    "syu_report_split", "syu_report_multiphase", "syu_count_overflow",
+    "syu_ooe_rel", "syu_fet_rel", "syu_ready_sent",
+    "syu_credit_stall_ooe", "syu_credit_stall_fet", "syu_credit_stall_rau",
+    "syu_cru_wait_sent", "syu_cru_cancel", "syu_twake_release", "syu_mwake_release",
+    "syu_wake_pending_hit", "syu_mwait_unarmed", "syu_cancel_at_mwake", "syu_cancel_at_op1",
+    "syu_stale_twake", "syu_ready_on_op2", "syu_ready_deferred", "syu_ready_none_timed",
+    "syu_kill_ack", "syu_kill_with_waiters", "syu_kill_timer_live",
+    "syu_op1_after_kill", "syu_op2_after_kill", "syu_op3_after_kill", "syu_op_restore",
+    "syu_completion_bypass", "syu_fwd_m", "syu_fwd_w",
+    "syu_d_hold_counted", "syu_d_hold_op", "syu_d_hold_cru", "syu_d_hold_check",
+    "syu_init_completes_all", "syu_init_over", "syu_exit_partial", "syu_exit_final_cta",
+    "syu_report_dead_slot",
+};
+
+/// Every never-happens check the core asserts (S12, S13 (2)), by a phrase of
+/// its message: each must fire under a test's own injection or a control.
+const char *const kChecks[] = {
+    "ccv_ooe_syu_bar landed past", "ccv_rau_syu_alloc landed past", "a stale release",
+    "which wait on nothing", "while it already waits", "wait again before their last wait",
+    "exit while they wait", "lanes have arrived", "live and not arrived",
+    "no op 0 freed it", "still holds", "with answers unsent", "with lanes",
+    "which is not live", "is 16 or more", "F-BARRIER at dispatch", "but not context",
+    "past CCV_SYU_KILL_ACK_BOUND", "still wait at the end",
+};
+
+/// --census: S13 (1) and (2) at the unit level.
+int census() {
+  Census clean;
+  runAll("", false, &clean);
+  unsigned missing = 0;
+  for (const char *b : kBins)
+    if (!clean.bins.count(b)) { std::printf("bin %s: NOT REACHED\n", b); ++missing; }
+  std::map<std::string, std::string> by;   // check -> what injected it
+  auto note = [&](const Census &cs, const std::string &who) {
+    for (const char *c : kChecks)
+      for (const std::string &f : cs.fired)
+        if (f.find(c) != std::string::npos && !by.count(c)) by[c] = who;
+  };
+  note(clean, "a test's own injection");
+  for (const char *c : kControls) {
+    Census cs;
+    runAll(c, false, &cs);
+    note(cs, std::string("control ") + c);
+  }
+  unsigned uninjected = 0;
+  for (const char *c : kChecks) {
+    if (by.count(c)) std::printf("check \"%s\": %s\n", c, by[c].c_str());
+    else { std::printf("check \"%s\": NOT INJECTED\n", c); ++uninjected; }
+  }
+  const size_t nb = sizeof kBins / sizeof *kBins, nc = sizeof kChecks / sizeof *kChecks;
+  std::printf("syu-test --census: %zu of %zu bins reached, %zu of %zu checks injected\n", nb - missing, nb,
+              nc - uninjected, nc);
+  return missing || uninjected ? 1 : 0;
+}
+
 int main(int argc, char **argv) {
+  if (argc > 1 && !std::strcmp(argv[1], "--census")) return census();
   if (argc > 1 && !std::strcmp(argv[1], "--controls")) {
     unsigned unproven = 0;
     for (const char *c : kControls) {

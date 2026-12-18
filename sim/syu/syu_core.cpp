@@ -332,6 +332,10 @@ void Core::openWait(unsigned c, uint32_t lanes) {
 
 void Core::toPending(unsigned c, uint32_t lanes) {
   if (!lanes) return;
+  if (brk("syu-inject-stray-answer")) {   // a lane that waits on nothing: A's check must catch it
+    const uint32_t f = ~open_mask_[c] & ~lanes;
+    lanes |= f & (0u - f);
+  }
   Ctx &x = ctx_[c];
   if (!x.pending) pend_since_[c] = now_;
   x.pending |= lanes;
@@ -421,12 +425,17 @@ void Core::mTimed(Stage &s) {
   openWait(c, s.r.issue);
   toPending(c, s.r.issue & ~wl);   // guard-false lanes at once (FA-12 (2))
   s.phases = s.phases_done = 1;
+  if (brk("syu-wait-never-wakes")) {   // the stub's control: its lanes stay parked
+    recordWait(c, wl, kWTimed, s.r.kind == kMwait, 0);
+    return;
+  }
   const bool wp = x.wake_pending && !brk("wake-pending-ignored");
   if (!kn_.cru) {   // no CRU to time it: an early return (Knobs::cru)
     toPending(c, wl);
     x.wake_pending = false;
     if (s.r.kind == kMwait) x.armed = false;
     hit("syu_timed_no_cru");
+    hit(s.r.kind == kNanowait ? "syu_timed_wake" : "syu_mon_wake");   // the stub's bins
     return;
   }
   if (s.r.kind == kNanowait) {
@@ -492,7 +501,9 @@ bool Core::defaultComplete(unsigned sl, unsigned id, unsigned own) const {
   bool all = true, any = false;
   for (unsigned v = 0; v != kCtx; ++v) {
     if (!(st.warp_mask >> v & 1u) || !ctx_[v].valid || ctx_[v].slot != sl) continue;
-    if (brk("bar-own-warp") && v != own) continue;
+    // syu-inject-early-complete decides as bar-own-warp does, but keeps
+    // complete()'s check, which must catch it.
+    if ((brk("bar-own-warp") || brk("syu-inject-early-complete")) && v != own) continue;
     all = all && (covered_[v] >> id & 1u);
     any = any || (row_valid_[v] >> id & 1u);
   }
