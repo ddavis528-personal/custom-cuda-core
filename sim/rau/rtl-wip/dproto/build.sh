@@ -448,6 +448,24 @@ rp("    assign sum_ca02h = inc2(cnt_q_ca02h[i], cinc_ca02h[i]);\n",
    "    end else begin : g_cx\n"
    "      assign sum_ca02h = inc2(cnt_q_ca02h[i], cinc_ca02h[i]);\n"
    "    end\n")
+# step 143 (NGD-3, WA re:WI-89 (b)): stw_ca01h arrived at 9 and reached a
+# flop 16.5 later through tst's kin[stw] select (a 32:1 mux) and then the
+# slot decodes. The slot is now decoded first and ANDed with ~kin per bit
+# (tsb); tst is the OR of tsb, and the per-slot loads (hts, tgo) take tsb
+# with a short qualifier, so no slot decode follows the select.
+rp("  logic          tst_ca02h;\n",
+   "  logic          tst_ca02h;\n"
+   "  logic [NW-1:0] tsb_ca02h;   // step 143: the start's slot, decoded, not killed\n"
+   "  logic          tsq_ca01h, tgb_ca01h;\n")
+rp("  assign tst_ca02h = stc_ca01h & !dead_ca01h & !ft_ca01h & !kin_ca02h[stw_ca01h];\n",
+   "  assign tsb_ca02h = (NW'(1) << stw_ca01h) & ~kin_ca02h;\n"
+   "  assign tsq_ca01h = stc_ca01h & !dead_ca01h & !ft_ca01h;\n"
+   "  assign tst_ca02h = tsq_ca01h & (|tsb_ca02h);\n"
+   "  assign tgb_ca01h = tsq_ca01h & !ex_ca01h & stl_ca01h;\n")
+rp("hts_q_ca02h[c] <= tst_ca02h & ex_ca01h & (stw_ca01h == WW'(c));",
+   "hts_q_ca02h[c] <= tsq_ca01h & ex_ca01h & tsb_ca02h[c];   // step 143")
+rp("      tgo_q_ca02h <= ({NW{tgn_ca02h}} & (NW'(1) << stw_ca01h)) | ({NW{!tgn_ca02h}} & tgo_q_ca02h);",
+   "      tgo_q_ca02h <= ({NW{tgb_ca01h}} & tsb_ca02h) | ({NW{!tgn_ca02h}} & tgo_q_ca02h);   // step 143")
 open(p, "w").write(s)
 PY
 rm -rf "$t"

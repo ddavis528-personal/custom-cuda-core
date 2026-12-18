@@ -583,6 +583,8 @@ module rau_ctx #(
   logic [NW-1:0]  d0w1_ca02h;
   logic          tdr_ca02h;
   logic          tst_ca02h;
+  logic [NW-1:0] tsb_ca02h;   // step 143: the start's slot, decoded, not killed
+  logic          tsq_ca01h, tgb_ca01h;
   logic [NW-1:0] twh0_ca01h;   // the kill and dead at hty_q, per bit
   logic [NW-1:0] mwh0_ca01h;
   always_ff @(posedge rau_core_clk) begin
@@ -601,7 +603,7 @@ module rau_ctx #(
     if (hbd_en_ca02h) hbd_q_ca02h <= {NW{bfnd_ca02h}} & bw1_ca02h;
     if (hd0_en_ca02h) hd0_q_ca02h <= {NW{!d1v_ca02h & mig3_ca02h}} & ~kin_ca02h & (bfnd_ca02h ? bw1_ca02h : d0w1_ca02h);
     if (htd_en_ca02h) for (int c = 0; c < NW; c++) htd_q_ca02h[c] <= tdr_ca02h & (drw_ca01h == WW'(c));
-    if (hts_en_ca02h) for (int c = 0; c < NW; c++) hts_q_ca02h[c] <= tst_ca02h & ex_ca01h & (stw_ca01h == WW'(c));
+    if (hts_en_ca02h) for (int c = 0; c < NW; c++) hts_q_ca02h[c] <= tsq_ca01h & ex_ca01h & tsb_ca02h[c];   // step 143
     if (htm_en_ca02h) for (int c = 0; c < NW; c++) htm_q_ca02h[c] <= mdc_ca01h & !ue_ca01h & (mdw_ca01h == WW'(c)) & !dead_ca01h & !kin_ca02h[c];   // tmd's kill per bit
     if (hty_en_ca02h) for (int c = 0; c < NW; c++) hty_q_ca02h[c] <= ((syc_ca01h & (syw_ca01h == WW'(c))) | twh0_ca01h[c] | mwh0_ca01h[c]) & !dead_ca01h & !kin_ca02h[c];   // tsy's kill per bit
     if (htr_en_ca02h) for (int c = 0; c < NW; c++) htr_q_ca02h[c] <= mrc_ca01h & (mrw_ca01h == WW'(c)) & !dead_ca01h & !kin_ca02h[c];   // tmr's kill per bit
@@ -2175,7 +2177,10 @@ module rau_ctx #(
   logic          dropd_ca01h;
   assign dropd_ca01h = stc_ca01h & ft_ca01h & (stw_ca01h == drw_ca01h);
   assign tdr_ca02h = drc_ca01h & !dropd_ca01h & !dead_ca01h & !kin_ca02h[drw_ca01h];
-  assign tst_ca02h = stc_ca01h & !dead_ca01h & !ft_ca01h & !kin_ca02h[stw_ca01h];
+  assign tsb_ca02h = (NW'(1) << stw_ca01h) & ~kin_ca02h;
+  assign tsq_ca01h = stc_ca01h & !dead_ca01h & !ft_ca01h;
+  assign tst_ca02h = tsq_ca01h & (|tsb_ca02h);
+  assign tgb_ca01h = tsq_ca01h & !ex_ca01h & stl_ca01h;
   logic          tmd_ca02h;
   assign tmd_ca02h = mdc_ca01h & !ue_ca01h & !dead_ca01h & !kin_ca02h[mdw_ca01h];
   logic          tsy_ca02h;
@@ -2670,7 +2675,7 @@ module rau_ctx #(
       tpk_q_ca02h <= mlc_ca01h | wt_ca01h | (DEMOTE == 1);
 `endif
       tgwk_q_ca02h <= tgwk_ca01h;
-      tgo_q_ca02h <= ({NW{tgn_ca02h}} & (NW'(1) << stw_ca01h)) | ({NW{!tgn_ca02h}} & tgo_q_ca02h);   // and-or: the gate is tf_en
+      tgo_q_ca02h <= ({NW{tgb_ca01h}} & tsb_ca02h) | ({NW{!tgn_ca02h}} & tgo_q_ca02h);   // step 143   // and-or: the gate is tf_en
       tgr_q_ca02h <= ({$bits(tgr_q_ca02h){tgn_ca02h}} & $bits(tgr_q_ca02h)'(ret_ca01h)) | ({$bits(tgr_q_ca02h){!tgn_ca02h}} & tgr_q_ca02h);
       tgm_q_ca02h <= ({$bits(tgm_q_ca02h){tgn_ca02h}} & $bits(tgm_q_ca02h)'(mo_ca01h)) | ({$bits(tgm_q_ca02h){!tgn_ca02h}} & tgm_q_ca02h);
     end
