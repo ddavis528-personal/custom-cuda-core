@@ -66,22 +66,24 @@ Payload structs in rtl/generated/ccv_interfaces.svh (ccv_fet_dec_instr_t,
 ccv_dec_ooe_uop_t). RTL in the SV host: check-sv-hosted.sh:297-345 (RCU's
 CCV_SVH_RCU_RTL, test/rcu/svh.py prep, a shadow compare) -- TI's.
 
-## ccv_op_dec as built (TI-903 5b5482270, TI-904 84a7894ba on gate-scratch/TI-dec)
+## ccv_op_dec as built (TI-905 e413951dd on gate-scratch/TI-dec; supersedes TI-904)
 ccv_op_dec(input logic [W_INSN-1:0] w) -> ccv_op_dec_t, packed MSB first:
 legal (hit && range_ok), hit, hit_multi (assertion only, D13 (3) rev 63),
 range_ok, opcode[W_OPCODE-1:0], format[W_FMT-1:0], bytes[2:0], attr
-(ccv_op_attr_t), info (ccv_op_info_t, W_INFO 47: base_src, index_src, data_src,
+(ccv_op_attr_t), info (ccv_op_info_t, W_INFO 41: base_src, index_src, data_src,
 disp_imm, scale_imm, alu_imm, imm_slot, srd_sel, slot_imm each [3:0] two's
-complement, -1 = 4'hf; or_lane, cross_lane, pxfer, local_frame, old_dst_use,
-unread_fields, chw[1:0], release_fence), nopnds[3:0], roles[N_ROLES=9]
-(ccv_op_role_t: field[W_FIDX=5] index into the f_ list by FIDX_<FIELD>, kind[3:0]
-OPND_GPR/PRED/PQUAL/PSRC/PMASK4/IMM/BRTARGET/CALLTARGET/SRDSEL, out, sign, tied;
-record order; 0 past nopnds), then f_<field> raw zero-extended in name order:
+complement, -1 = 4'hf; or_lane, local_frame, old_dst_use, unread_fields,
+release_fence; cross, pxfer, chw are attr's), then the operands in decodeWord's
+role order (outs then ins, tied input as its field; 0 past a count):
+gin_n[2:0] + gin[N_GIN=4][4]; gdst_v + gdst[4]; pdst_v + pdst[2];
+qual_n[1:0] + qual[N_QUAL=2][4] (Pred ins, Pqual, Psrc, Pmask4);
+imm_n[1:0] + imm[N_IMM=3][33], sign-extended where signed (Imm, BrTarget,
+CallTarget, SrdSel). Then f_<field> raw zero-extended in name order:
 f_disp 11, f_imm 33, f_lane 5, f_lanemask 32, f_off 21, f_payload 8, f_pd 2,
 f_pq 3, f_ps 3, f_ps0 3, f_ps1 3, f_rbase 4, f_rd 4, f_rdata 4, f_regmask 16,
 f_rindex 4, f_rs 4, f_rs0 4, f_rs1 4, f_rs2 4, f_scale 1, f_sel 4, f_slot 4,
-f_width 2. Signed extension is the reader's (role.sign).
+f_width 2. buildUops reads d.gin/qual/imm directly (no role walk in DEC).
 No length input: dec_slot compares bytes with FET's length; cause in
 decodeWord's order. ccv_op_slots(w) -> {hit, slots[W_NSLOTS-1:0] 1..16,
 fet_kind[2:0]}. Unclaimed records: no hit (F-ILLEGAL in RTL). Yosys:
-ccv_op_dec 17 levels, 2093 cells; ccv_op_slots 17 levels, 350 cells.
+ccv_op_dec + ccv_op_slots 17 levels, 2795 cells (TI-905).
