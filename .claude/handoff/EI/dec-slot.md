@@ -50,3 +50,26 @@ Daniel approved the start in scratch against TI's e413951dd (2026-12-18).
   warp_id lead field.
 - rel_n met in both slots at bb1a80727 (the stand-in's removal changed ABC's
   mapping); X 38.8. Branch tip bb1a80727, on f1e5f95e2's gen-ops.
+
+## X1/X2 split (D13 (12), DEC rev 67): ccf6380a8
+- X1 (cd01h): x1d/x1s/x1f (ccv_op_dec, ccv_op_slots, the word) under rv;
+  x1v ungated. X2 (cd02h): dec_x on X1's register, the queue write. Every
+  former _cd01h queue/credit net is _cd02h; ports head/hcnt/ne_cd02h.
+- Kill: kx_cd01h (X1's warps, from rw at the mask cycle), kq_cd02h from
+  swd_cd01h (the slot's warp flop sw_cd01h, or rw when rv). kq is X1's
+  warp whenever X1 holds one (dec_slot_kxq), so the clear's credit release
+  is (kall ? occ + x1v : 0) + xr, kall = kc && kq: two terms, rel_n met.
+  (A counter over X1 and the queue fed by the take fails L23: cd00h input.)
+- dec_fn.svh dec_x: flat source selection (k0/k1 per i beside drop),
+  dst_arch reads gin[0]/low_bit(chwm) directly, dec_pop_or1 a balanced tree
+  with the empty test on the mask, dec_pop4_or1 a table (Yosys shared one
+  adder behind a mux otherwise).
+- Numbers: run-rtl 3 seeds + 6 controls; cg 3039 flops, 2975 in 15 gates,
+  worst enable 3.9, DCGE >= 97%; ngd flop-flop 23.5 (X1 23.5 on the
+  unbalanced decoder; X2: n 23.5 (chwm popcount), mask 21.0, arg_slot 20.1,
+  src 19.9). Lever not taken: count the mask in X1 from the word's
+  ENC_CHWIDTH_MULTI_F_REGMASK beside the decoder (~-3).
+- Tools: scratchpad rtl/path.py (TO=<net> N=<k> worst paths in the kept
+  build/ngd/u_dec_slot/map.blif), rtl/qfield.py (q_cd02h bit -> entry field;
+  entry 265 bits: gs3 [3:0], mask [19:4], n [24:20], kind [27:25], u above),
+  rtl/fld.sv (ccv_op_dec_t bit ranges; imm[0] 183..215).

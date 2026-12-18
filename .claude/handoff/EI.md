@@ -153,7 +153,7 @@ History and older register notes: .claude/handoff/EI/history.md.
   closed, EI-17 to IN (dec_unit floors 18/19; gate-scope for the decoder's
   inputs). Notices sent to TI and IN. WORK BRANCH IS NOW ei-dec-joint
   (superset of ei-dec-decoder and ei-dec-d12-20, which are retired).
-- Bookmarks: EI 45, FA 105, TI 895, IN 86, FI 36, DEC tab 66 (D13 (3) rev 66: TI-905's type is final; X target 23 NGD).
+- Bookmarks: EI 46, FA 106, TI 895, IN 86, FI 36, DEC tab 67 (D13 (12) rev 67: X1/X2).
 - EI-18 (EI rev 35, high, to FA): Daniel asks FA to prioritize DEC's RTL
   partition; the row lists what EI needs (module split, port budgets, stage
   tags, CG groups, decoder table vs logic; decoder first is enough). Notice sent.
@@ -191,9 +191,19 @@ History and older register notes: .claude/handoff/EI/history.md.
   xfer_signed, cas, pmov; stand-in removed; bench and checks pass; rel_n met
   in both slots. gen.sh now uses f1e5f95e2's gen-ops. EI rev 45 answered.
   TI's d15d7d4d5 (MI-221, PCA shadow) merged on ei-dec-joint (12800135a).
+- D13 (12) (FA rev 106, DEC rev 67): X split into X1 (decode) and X2
+  (dec_x and the write); take-to-send 3; the ack unchanged; the drop by
+  warp_id as a lead field (FA-35 to TI and FI, not landed). Model: 822f86cd3
+  on ei-dec-joint (kTakeToSend, x1_; dec-test 18/19). RTL: ccf6380a8 on
+  ei-dec-rtl (X1/X2; flop-flop 23.5, X1 23.5, X2 23.5 on the chwm popcount;
+  rel_n met; cg passes). EI rev 46 answered FA (S1 +0.07%, the six redirect
+  kernels, ack bound 5 not 8, the RTL numbers; detail EI/dec-slot.md);
+  notice sent. That row says the model was pushed in 3f7d84d96: it was not
+  (that merge took an earlier ei-dec-joint tip); 58314098a carries it, and
+  the row is to be corrected once its gate-push passes.
 - Next: on TI's push carrying f1e5f95e2, merge it, then ei-dec-rtl; close
-  EI-19 and EI-20; drop gen.sh. On EI-21: restructure X and the drop. Then
-  D13 steps 2-5.
+  EI-19 and EI-20; drop gen.sh. On FA-35's landing: move the drop to the
+  lead cycle (land_rel/land_hold, NGD-5, NGD-3). Then D13 steps 2-5.
 
 ## Open work, most urgent first
 1. Nothing gating. Close EI-17 when IN answers. Possible TI row (not raised):
