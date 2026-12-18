@@ -143,7 +143,7 @@ struct Result { bool pass; std::string why; };
 #define EXPECT(c, msg) do { if (!(c)) return Result{false, msg}; } while (0)
 #define CLEAN(b) do { std::string w_; if (!(b).clean(w_)) return Result{false, w_}; } while (0)
 
-// D11 (8): take at t, the first uop's send at t+2 (the bypass).
+// D13 (12): take at t, the first uop's send at t+3 (the bypass).
 Result takeToSend(const std::string &brk) {
   Bench b({}, brk);
   b.run(5);
@@ -152,7 +152,7 @@ Result takeToSend(const std::string &brk) {
   CLEAN(b);
   auto s = b.sendsOf(a);
   EXPECT(s.size() == 1, "one uop");
-  EXPECT(s[0].t == b.landed[a] + 2, "take to send is " + std::to_string(s[0].t - b.landed[a]));
+  EXPECT(s[0].t == b.landed[a] + kTakeToSend, "take to send is " + std::to_string(s[0].t - b.landed[a]));
   EXPECT(b.released[a] == s[0].t, "the credit returns with the last uop");
   EXPECT(b.core.stats().bypass == 1, "the bypass bin");
   return {true, ""};
@@ -189,23 +189,26 @@ Result crackAcross(const std::string &brk) {
   CLEAN(b);
   auto sc = b.sendsOf(c), sf = b.sendsOf(f);
   EXPECT(sc.size() == 4 && sf.size() == 3, "every uop goes");
-  EXPECT(b.sendsAt(b.landed[c] + 2) == 3, "three uops in the first cycle, on the three credits");
-  EXPECT(sc[0].t == b.landed[c] + 2 && sc[3].t > sc[0].t, "the crack crosses cycles");
+  EXPECT(b.sendsAt(b.landed[c] + kTakeToSend) == 3, "three uops in the first cycle, on the three credits");
+  EXPECT(sc[0].t == b.landed[c] + kTakeToSend && sc[3].t > sc[0].t, "the crack crosses cycles");
   for (const Sent &s : sf) EXPECT(s.s.fault && s.s.n == 3, "fault uops");
   EXPECT(b.core.stats().crack_split >= 1, "the crack-split bin");
   return {true, ""};
 }
 
 // The kill (D10 (5)): kill_valid at 3, the mask at 4, the clear at 5 in every
-// stage; the held mask drops arrivals until the ack at 3 + 3 + lat.
+// stage (E, X2 and X1, D13 (12)); the held mask drops arrivals until the ack
+// at 3 + 3 + lat.
 Result killAck(const std::string &brk) {
   Config cfg;
   Bench b(cfg, brk);
-  b.run(3);
-  const uint64_t x = b.land(0, 0);          // in X at 4, in E at 5
+  b.run(2);
+  const uint64_t x = b.land(0, 0);          // t=2: X1 at 3, X2 at 4, in E at 5
+  b.step();
+  const uint64_t x2 = b.land(0, 0);         // t=3: in X2 at 5
   const uint64_t y = b.land(2, 1);
   b.step(true);                             // t=3: kill_valid
-  const uint64_t z = b.land(0, 0);          // in the receiver at 5
+  const uint64_t z = b.land(0, 0);          // t=4: in X1 at 5
   b.step(false, Kill{1u, 5});               // t=4: the mask, warp 0
   b.step();                                 // t=5: the clear
   const uint64_t w = b.land(0, 0);          // t=6: under the held mask
@@ -221,12 +224,15 @@ Result killAck(const std::string &brk) {
   b.run(4);
   EXPECT(b.out.ack, "the ack is a level");
   CLEAN(b);
-  EXPECT(b.sendsOf(y).size() == 1 && b.sendsOf(y)[0].t == 5, "the live warp's uop goes at 5");
-  EXPECT(b.sendsOf(x).empty() && b.sendsOf(z).empty() && b.sendsOf(w).empty(),
+  EXPECT(b.sendsOf(y).size() == 1 && b.sendsOf(y)[0].t == 3 + kTakeToSend,
+         "the live warp's uop goes at 6");
+  EXPECT(b.sendsOf(x).empty() && b.sendsOf(x2).empty() && b.sendsOf(z).empty() &&
+             b.sendsOf(w).empty(),
          "the killed warp's instructions never go");
-  EXPECT(b.released[x] == 5 && b.released[z] == 5, "the clear returns their credits at 5");
+  EXPECT(b.released[x] == 5 && b.released[x2] == 5 && b.released[z] == 5,
+         "the clear returns their credits at 5");
   EXPECT(b.released[w] == 6, "a held-mask arrival's credit returns as it lands");
-  EXPECT(b.sendsOf(v).size() == 1 && b.sendsOf(v)[0].t == b.landed[v] + 2,
+  EXPECT(b.sendsOf(v).size() == 1 && b.sendsOf(v)[0].t == b.landed[v] + kTakeToSend,
          "after the ack the warp's instructions go");
   return {true, ""};
 }
@@ -260,11 +266,10 @@ Result fullShare(const std::string &brk) {
   std::map<uint64_t, unsigned> warp_of;
   for (unsigned c = 0; c != 200; ++c) {
     for (unsigned k = 0; k != kTier1 && c < 60; ++k) {
-      held[k] = b.core.heldUops(k);
-      for (const Arrival &p : b.pending) if (p.tier1 == k) held[k] += b.shapes[p.tag].n;
+      held[k] = b.owed[k];                             // landed, not yet sent
       const unsigned n = 1 + (c + k) % 3 / 2;          // ones and twos
       const unsigned slot = k * kBind + c % kBind;
-      if (b.fet[slot] && held[k] + n + 2 <= ccv::prov::kDecqWarpMax) {
+      if (b.fet[slot] && held[k] + n <= ccv::prov::kDecqWarpMax) {
         tags.push_back(b.land(slot, k, n));
         warp_of[tags.back()] = k;
       }
@@ -287,7 +292,7 @@ Result pointerSends(const std::string &brk) {
   b.ooe_lat = 1;
   for (unsigned c = 0; c != 40; ++c) {
     for (unsigned k = 0; k != kTier1 && c < 12; ++k)
-      if (b.fet[k * kBind] && b.core.heldUops(k) + 4 <= ccv::prov::kDecqWarpMax)
+      if (b.fet[k * kBind] && b.owed[k] + 2 <= ccv::prov::kDecqWarpMax)
         b.land(k * kBind, k, 2);
     b.step();
   }
