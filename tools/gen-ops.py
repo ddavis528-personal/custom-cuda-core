@@ -70,7 +70,7 @@ BOOLS = {"gdst", "pread", "pwrite", "guard", "pdata", "or_lane", "cross",
          "pxfer", "local", "old_dst_use", "unread_fields", "ret", "shared", "release"}
 INT8 = {"base_src", "index_src", "data_src", "disp_imm", "scale_imm",
         "alu_imm", "imm_slot", "srd_sel", "slot_imm"}
-ROW_EXTRA = {"note", "isa"}
+ROW_EXTRA = {"note", "isa", "operand_ranges"}
 TOP = {"doc", "pinned", "ops"}
 # The pinned compiler's TableGen records (tools/compiler.lock): each row's
 # encoding is derived from them (TI-855), never typed in.
@@ -235,7 +235,7 @@ def isa_db():
     return json.load(open(path))
 
 
-def record_enc(db, rec, where):
+def record_enc(db, rec, where, opnds=True):
     v = db.get(rec)
     if not isinstance(v, dict) or "CCVInst" not in v.get("!superclasses", []):
         raise Refused("%s: isa %s is not an instruction record in the pinned "
@@ -271,7 +271,48 @@ def record_enc(db, rec, where):
                           "position (%s)" % (where, rec, var, idx))
         fm.append((var, sum(1 << p for p, _ in fields[var])))
     return {"rec": rec, "bytes": size, "format": fmt[0], "mask": mask, "value": value,
-            "fields": fm}
+            "fields": fm, "opnds": operands(v, rec, where, [x for x, _ in fm]) if opnds else []}
+
+
+# An operand's kind, by its TableGen operand type (EI-10 (1)): the C++ names
+# kOpnd*, in this order. Signed: simm*, brtarget* and calltarget*.
+OPND_KINDS = ["Gpr", "Pred", "Pqual", "Psrc", "Pmask4", "Imm", "BrTarget", "CallTarget", "SrdSel"]
+
+
+def opnd_kind(t):
+    for pat, k, sign in ((r"GPR(16)?$", "Gpr", False), (r"PR$", "Pred", False),
+                         (r"pqual$", "Pqual", False), (r"psrc$", "Psrc", False),
+                         (r"pmask4$", "Pmask4", False), (r"simm\d+$", "Imm", True),
+                         (r"uimm\d+$", "Imm", False), (r"brtarget\d+$", "BrTarget", True),
+                         (r"calltarget\d+$", "CallTarget", True), (r"srdsel$", "SrdSel", False)):
+        if re.match(pat, t):
+            return k, sign
+    return None, None
+
+
+def operands(v, rec, where, fields):
+    """A record's operands in its operand order, outs then ins (EI-10 (1)):
+    name, the encoding field that holds it (a tied input's is its tie's,
+    "$rd = $rd_in"), kind, written or read, and signed."""
+    ties = {}
+    for c in (v.get("Constraints") or "").split(","):
+        m = re.match(r"\s*\$(\w+)\s*=\s*\$(\w+)\s*$", c)
+        if m:
+            ties[m.group(2)] = m.group(1)
+        elif c.strip() and not c.strip().startswith("@earlyclobber"):
+            raise Refused("%s: isa %s has a constraint %r gen-ops does not read" % (where, rec, c))
+    out = []
+    for lst, w in (("OutOperandList", True), ("InOperandList", False)):
+        for t, n in v[lst]["args"]:
+            k, sign = opnd_kind(t["def"])
+            if k is None:
+                raise Refused("%s: isa %s's operand %s is a %s, a type gen-ops has no kind for"
+                              % (where, rec, n, t["def"]))
+            f = ties.get(n, n)
+            if f not in fields:
+                raise Refused("%s: isa %s's operand %s sits in no encoding field" % (where, rec, n))
+            out.append({"name": n, "field": f, "kind": k, "out": w, "sign": sign, "tied": n in ties})
+    return out
 
 
 def pext(word, mask):
@@ -312,16 +353,85 @@ def encodings(rows, db):
                     raise Refused("%s: an srd row's record %s has no sel field" % (where, rec))
                 e["mask"] |= sel[0]
                 e["value"] |= pdep(x["srd_sel"], sel[0])
+            e["ranges"] = ranges(x, e, where)
             encs.append(e)
     for a in range(len(encs)):
         for b in range(a + 1, len(encs)):
             p, q = encs[a], encs[b]
-            low = (1 << (8 * min(p["bytes"], q["bytes"]))) - 1
-            both = p["mask"] & q["mask"] & low
-            if (p["value"] ^ q["value"]) & both == 0:
+            if overlap(p, q):
                 raise Refused("params/ops.json: %s (%s) and %s (%s) encode alike: one word "
                               "matches both" % (p["key"], p["rec"], q["key"], q["rec"]))
     return encs
+
+
+def ranges(x, e, where):
+    """A row's operand_ranges (TI-861; EI's draft, D12 (4)) against one of its
+    records: {"<field>" or "<field>[hi:lo]": {"allocated": [[lo, hi], ...],
+    "cite": {doc, quote, value} or a list of them}}. The field is one of the
+    record's, the slice inside it, the intervals ascending, disjoint and
+    inside the slice's width, and an srd row's selector inside them.
+    tools/check-isa-params.py holds each cite to the ISA (ISA-4)."""
+    out = []
+    rr = x.get("operand_ranges", {})
+    if not isinstance(rr, dict) or (not rr and "operand_ranges" in x):
+        raise Refused("%s: operand_ranges must be a non-empty object" % where)
+    widths = {v: bin(m).count("1") for v, m in e["fields"]}
+    for k in sorted(rr):
+        m = re.fullmatch(r"([a-z][a-z0-9_]*)(?:\[(\d+):(\d+)\])?", k)
+        if not m or m.group(1) not in widths:
+            raise Refused("%s: operand_ranges key %r names no field of %s (%s)"
+                          % (where, k, e["rec"], ", ".join(widths)))
+        f, w = m.group(1), widths[m.group(1)]
+        hi, lo = (int(m.group(2)), int(m.group(3))) if m.group(2) else (w - 1, 0)
+        if not w > hi >= lo:
+            raise Refused("%s: operand_ranges %s is outside %s's %d bits" % (where, k, f, w))
+        ent = rr[k]
+        if not isinstance(ent, dict) or set(ent) != {"allocated", "cite"}:
+            raise Refused("%s: operand_ranges %s needs exactly allocated and cite" % (where, k))
+        cites = ent["cite"] if isinstance(ent["cite"], list) else [ent["cite"]]
+        if not cites or not all(isinstance(c, dict) and {"doc", "quote"} <= set(c) <= {"doc", "quote", "value"}
+                                for c in cites) or not any("value" in c for c in cites):
+            raise Refused("%s: operand_ranges %s: cite is {doc, quote, value} or a list of "
+                          "{doc, quote[, value]}, one at least with a value" % (where, k))
+        al, top = ent["allocated"], -1
+        if not isinstance(al, list) or not al:
+            raise Refused("%s: operand_ranges %s: allocated is a list of [lo, hi]" % (where, k))
+        for iv in al:
+            if (not isinstance(iv, list) or len(iv) != 2 or not all(type(b) is int for b in iv)
+                    or not top < iv[0] <= iv[1] < 1 << (hi - lo + 1)):
+                raise Refused("%s: operand_ranges %s: %r is not an ascending, disjoint [lo, hi] "
+                              "inside %d bits" % (where, k, iv, hi - lo + 1))
+            top = iv[1]
+        if f == "sel" and x["srd_sel"] >= 0 and not any(a <= x["srd_sel"] >> lo & ((1 << (hi - lo + 1)) - 1) <= b
+                                                         for a, b in al):
+            raise Refused("%s: srd_sel %d is outside its own operand_ranges %s" % (where, x["srd_sel"], k))
+        out.append((f, hi, lo, al))
+    return out
+
+
+def overlap(p, q):
+    low = (1 << (8 * min(p["bytes"], q["bytes"]))) - 1
+    both = p["mask"] & q["mask"] & low
+    return (p["value"] ^ q["value"]) & both == 0
+
+
+def unclaimed(db, encs):
+    """The pinned compiler's instruction records no row stands for (FA
+    re:TI-858, D12 (10)): what DEC must read as no row of the table, so a word
+    that matches one is told from noise, and none an oracle records may match
+    one. A record that encodes alike a row's (an assembler alias such as
+    ADD_W16, whose width is register state, not encoding) is the row's word,
+    not unclaimed, and is left out: (unclaimed, aliases), each sorted."""
+    claimed = {e["rec"] for e in encs}
+    un, alias = [], []
+    for rec in sorted(db):
+        v = db[rec]
+        if (not isinstance(v, dict) or "CCVInst" not in v.get("!superclasses", []) or
+                v.get("isPseudo") or rec in claimed):
+            continue
+        u = record_enc(db, rec, "CCV.json's unclaimed record %s" % rec, opnds=False)
+        (alias if any(overlap(u, e) for e in encs) else un).append(u)
+    return un, alias
 
 
 # ---- stub.h's derivations, mirrored (--crosscheck holds them equal) ----------
@@ -366,7 +476,8 @@ def sched_attr(x, E):
     return (int(x["ret"]) << E["kAttrRetBit"] | byp_group(x, E) << 14 |
             int(mem) << 13 | int(exec_rcu(x) or ctl) << 12 | int(x["cross"]) << 11 |
             int(x["gdst"]) << 10 | int(x["pwrite"]) << 9 | (memk if mem else 0) << 7 |
-            int(c == "kBranch") << 6 | ser << 3 | lat)
+            int(c == "kBranch") << 6 | (ser & 7) << 3 |
+            (ser >> 3) << E["kAttrSerialHiBit"] | lat)
 
 
 def imm_kind(x, E):
@@ -408,6 +519,7 @@ def formats(encs):
 
 def gen_h_enc(encs):
     nf = max(len(e["fields"]) for e in encs)
+    no = max(len(e["opnds"]) for e in encs)
     L = ["",
          "// kOpEnc[]: each opcode's encoding (TI-855), derived by tools/gen-ops.py",
          "// from the pinned compiler's TableGen records (CCV.json): one entry per",
@@ -416,16 +528,26 @@ def gen_h_enc(encs):
          "// word bits that hold it, its bit 0 lowest. No two entries match one word.",
          "struct OpEncField { const char *var; uint64_t mask; };",
          "inline constexpr unsigned kOpEncFieldsMax = %d;" % nf,
+         "// An operand's role (EI-10 (1)), from the record's operand lists, outs",
+         "// then ins: its name, the field that holds it (a tied input's is its",
+         "// tie's: $rd = $rd_in), kind, written or read, signed, tied.",
+         "enum OpndKind : uint8_t { %s };" % ", ".join("kOpnd%s" % k for k in OPND_KINDS),
+         "struct OpEncOpnd { const char *name, *field; OpndKind kind; bool out, sign, tied; };",
+         "inline constexpr unsigned kOpEncOpndsMax = %d;" % no,
          "struct OpEnc {",
          "  unsigned opcode; const char *rec, *format; unsigned bytes;",
          "  uint64_t mask, value; unsigned nfields; OpEncField fields[kOpEncFieldsMax];",
+         "  unsigned nopnds; OpEncOpnd opnds[kOpEncOpndsMax];",
          "};",
          "inline constexpr OpEnc kOpEnc[] = {"]
     for e in encs:
         f = ", ".join('{"%s", 0x%012xull}' % (v, m) for v, m in e["fields"])
-        L.append('  {%d, "%s", "%s", %d, 0x%012xull, 0x%012xull, %d, {%s}},'
+        o = ", ".join('{"%s", "%s", kOpnd%s, %s, %s, %s}'
+                      % (x["name"], x["field"], x["kind"], str(x["out"]).lower(),
+                         str(x["sign"]).lower(), str(x["tied"]).lower()) for x in e["opnds"])
+        L.append('  {%d, "%s", "%s", %d, 0x%012xull, 0x%012xull, %d, {%s}, %d, {%s}},'
                  % (e["opcode"], e["rec"], e["format"], e["bytes"], e["mask"], e["value"],
-                    len(e["fields"]), f))
+                    len(e["fields"]), f, len(e["opnds"]), o))
     L += ["};",
           "/// The entry whose fixed bits a fetched word (its first byte lowest)",
           "/// matches, or nullptr; bits past the instruction's length are ignored.",
@@ -445,6 +567,56 @@ def gen_h_enc(encs):
           "  }",
           "  if (ok) *ok = false;",
           "  return 0;",
+          "}"]
+    L += ["",
+          "// kOpRanges[]: each row's allocated operand values (operand_ranges; TI-861,",
+          "// EI's draft), one interval an entry: a field, or its [hi:lo] slice, of",
+          "// that opcode's records. A value in none of its key's intervals is",
+          "// reserved (F-ILLEGAL, ISA v1.9 section 12), which opRangeBad() names.",
+          "struct OpRange { unsigned opcode; const char *field; unsigned hi, lo; uint32_t min, max; };",
+          "inline constexpr OpRange kOpRanges[] = {"]
+    seen = set()
+    for e in encs:
+        for f, hi, lo, al in e["ranges"]:
+            if (e["opcode"], f, hi, lo) in seen:
+                continue
+            seen.add((e["opcode"], f, hi, lo))
+            for a, b in al:
+                L.append('  {%d, "%s", %d, %d, %du, %du},' % (e["opcode"], f, hi, lo, a, b))
+    if not seen:
+        L.append('  {0, "", 0, 0, 0u, 0u},   // none: opcode 0 matches no entry')
+    L += ["};",
+          "/// The first range of a decoded word's opcode its value lies outside, or",
+          "/// nullptr when every one holds.",
+          "inline const OpRange *opRangeBad(const OpEnc &e, uint64_t w) {",
+          "  for (const OpRange &r : kOpRanges) {",
+          "    if (r.opcode != e.opcode) continue;",
+          "    const uint64_t v = encField(e, r.field, w) >> r.lo & ((uint64_t(2) << (r.hi - r.lo)) - 1);",
+          "    bool in = false;",
+          "    for (const OpRange &q : kOpRanges)",
+          "      if (q.opcode == r.opcode && q.hi == r.hi && q.lo == r.lo &&",
+          "          std::string_view(q.field) == r.field && v >= q.min && v <= q.max) in = true;",
+          "    if (!in) return &r;",
+          "  }",
+          "  return nullptr;",
+          "}"]
+    un, alias = UNCLAIMED
+    L += ["",
+          "// kOpUnclaimed[]: the pinned compiler's instruction records no row stands",
+          "// for (FA re:TI-858, D12 (10)), %d of them; the %d that encode alike a row's"
+          % (len(un), len(alias)),
+          "// (assembler aliases) are the row's words and are left out. DEC reads a",
+          "// word that matches one as no row (F-ILLEGAL); an oracle's never does.",
+          "struct OpUnclaimed { const char *rec, *format; unsigned bytes; uint64_t mask, value; };",
+          "inline constexpr OpUnclaimed kOpUnclaimed[] = {"]
+    for u in un:
+        L.append('  {"%s", "%s", %d, 0x%012xull, 0x%012xull},'
+                 % (u["rec"], u["format"], u["bytes"], u["mask"], u["value"]))
+    L += ["};",
+          "/// The unclaimed record a word matches, or nullptr (never one a row matches).",
+          "inline const OpUnclaimed *unclaimedOfWord(uint64_t w) {",
+          "  for (const OpUnclaimed &u : kOpUnclaimed) if ((w & u.mask) == u.value) return &u;",
+          "  return nullptr;",
           "}"]
     return L
 
@@ -531,7 +703,16 @@ def gen_sv_enc(encs, wop):
     for e in encs:
         n = enc_name(e, encs)
         L.append("    if ((w & %s_MASK) == %s_VALUE) o = OP_%s;" % (n, n, e["key"]))
+    un, alias = UNCLAIMED
     L += ["    ccv_op_of = o;", "  endfunction", "",
+          "  // 1 when a word matches one of the pinned compiler's %d instruction" % len(un),
+          "  // records no row stands for (D12 (10)); aliases of a row are left out.",
+          "  function automatic logic ccv_op_unclaimed(input logic [W_INSN-1:0] w);",
+          "    logic u;", "    u = 1'b0;"]
+    for x in un:
+        L.append("    if ((w & %d'h%012x) == %d'h%012x) u = 1'b1;  // %s"
+                 % (W_INSN, x["mask"], W_INSN, x["value"], x["rec"]))
+    L += ["    ccv_op_unclaimed = u;", "  endfunction", "",
           "  // A field's value: w's bits under m, packed from bit 0.",
           "  function automatic logic [W_INSN-1:0] ccv_pext(input logic [W_INSN-1:0] w,",
           "                                                  input logic [W_INSN-1:0] m);",
@@ -608,11 +789,18 @@ def gen_sv(rows, classes, E, P, encs):
     return "\n".join(L)
 
 
+UNCLAIMED = ([], [])   # (unclaimed, aliases) of the last build()
+
+
 def build(d):
+    global UNCLAIMED
     classes, E = stub_enums()
     P = params()
     rows = validate(d, classes, E, P)
-    return rows, classes, E, P, encodings(rows, isa_db())
+    db = isa_db()
+    encs = encodings(rows, db)
+    UNCLAIMED = unclaimed(db, encs)
+    return rows, classes, E, P, encs
 
 
 # ---- negative controls ----------------------------------------------------------
@@ -719,6 +907,25 @@ def selftest(d):
         m["ops"].append(dict(new_row("NEW_OP"), isa=[m["ops"][5]["name"]]))
         m["pinned"].append("NEW_OP")
 
+    # operand_ranges (TI-861): a key that is no field, a slice past the
+    # field, an interval past the slice, and an srd row's own selector outside.
+    def row(m, name):
+        return next(r for r in m["ops"] if r["name"] == name)
+
+    def rng_field(m):
+        r = row(m, "C_FENCE")
+        r["operand_ranges"]["scope"] = r["operand_ranges"].pop("payload[2:0]")
+
+    def rng_slice(m):
+        r = row(m, "C_FENCE")
+        r["operand_ranges"]["payload[8:0]"] = r["operand_ranges"].pop("payload[2:0]")
+
+    def rng_wide(m):
+        row(m, "C_FENCE")["operand_ranges"]["payload[2:0]"]["allocated"] = [[0, 8]]
+
+    def rng_srd(m):
+        row(m, "SRD")["operand_ranges"]["sel"]["allocated"] = [[1, 7]]
+
     db = isa_db()
     PSEUDO = next(k for k, v in sorted(db.items()) if isinstance(v, dict) and
                   "CCVInst" in v.get("!superclasses", []) and v.get("isPseudo"))
@@ -726,7 +933,11 @@ def selftest(d):
               ("an isa that is a pseudo", isa_pseudo, "pseudo-instruction"),
               ("an isa that spells out the default", isa_default, "spells out its default"),
               ("a record two rows stand for", isa_twice, "encode alike"),
-              ("an appended row encoded as an old one", isa_alike, "encode alike")]
+              ("an appended row encoded as an old one", isa_alike, "encode alike"),
+              ("an operand range on no field", rng_field, "names no field"),
+              ("an operand range's slice past its field", rng_slice, "outside payload's"),
+              ("an allocated interval past its slice", rng_wide, "inside 3 bits"),
+              ("an srd row's selector outside its range", rng_srd, "outside its own")]
     missed = []
     for what, mut, want in cases:
         m = copy.deepcopy(d)
@@ -792,6 +1003,9 @@ ENC_PROBE_CPP = r"""
                 (unsigned long long)e.mask, (unsigned long long)e.value, e.nfields);
     for (unsigned i = 0; i != e.nfields; ++i)
       std::printf(" %s %llu", e.fields[i].var, (unsigned long long)e.fields[i].mask);
+    for (unsigned i = 0; i != e.nopnds; ++i)
+      std::printf(" %s %s %u %d %d %d", e.opnds[i].name, e.opnds[i].field, unsigned(e.opnds[i].kind),
+                  int(e.opnds[i].out), int(e.opnds[i].sign), int(e.opnds[i].tied));
     std::printf("\n");
   }
 """
@@ -819,9 +1033,15 @@ def crosscheck(d):
         for v, m in e["fields"]:
             pat = 0x5a5a5a5a5a5a & ((1 << bin(m).count("1")) - 1)
             probes.append(("F", j, (e["value"] & ~m) | pdep(pat, m), (v, m, pat)))
+    for u in UNCLAIMED[0]:
+        probes.append(("U", 0, u["value"], 1))
+    for e in encs:
+        probes.append(("U", 0, e["value"], 0))
     cpp_words = "\n".join(
         '  std::printf("W %d %%u\\n", (unsigned)(encOfWord(0x%xull) ? encOfWord(0x%xull)->opcode : 0));'
         % (j, w, w) if t == "W" else
+        '  std::printf("U 0 %%u\\n", (unsigned)(unclaimedOfWord(0x%xull) != nullptr && !encOfWord(0x%xull)));'
+        % (w, w) if t == "U" else
         '  std::printf("F %d %s %%llu\\n", (unsigned long long)encField(kOpEnc[%d], "%s", 0x%xull));'
         % (j, x[0], j, x[0], w)
         for t, j, w, x in probes)
@@ -844,7 +1064,7 @@ def crosscheck(d):
         if t and t[0] == "E":
             cpp_enc.append(t[1:])
             continue
-        if t and t[0] in ("W", "F"):
+        if t and t[0] in ("W", "F", "U"):
             cpp_w.append(int(t[-1]))
             continue
         if len(t) == 2 and t[0] == "N":
@@ -870,6 +1090,9 @@ def crosscheck(d):
           "    " + " ".join(
               "$display(\"W %d %%0d\", ccv_ops_pkg::ccv_op_of(48'h%x));" % (j, w)
               if t == "W" else
+              "$display(\"U 0 %%0d\", ccv_ops_pkg::ccv_op_unclaimed(48'h%x) && "
+              "ccv_ops_pkg::ccv_op_of(48'h%x) == 0);" % (w, w)
+              if t == "U" else
               "$display(\"F %d %s %%0d\", ccv_ops_pkg::ccv_pext(48'h%x, 48'h%x));"
               % (j, x[0], w, x[1])
               for t, j, w, x in probes),
@@ -891,7 +1114,7 @@ def crosscheck(d):
         if t and t[0] == "V":
             sv_enc[int(t[1])] = [int(v) for v in t[2:]]
             continue
-        if t and t[0] in "WF" and len(t[0]) == 1:
+        if t and t[0] in "WFU" and len(t[0]) == 1:
             sv_w.append(int(t[-1]))
             continue
         if t and t[0] == "A":
@@ -924,6 +1147,9 @@ def crosscheck(d):
                 str(e["value"]), str(len(e["fields"]))]
         for v, m in e["fields"]:
             want += [v, str(m)]
+        for x in e["opnds"]:
+            want += [x["name"], x["field"], str(OPND_KINDS.index(x["kind"])), str(int(x["out"])),
+                     str(int(x["sign"])), str(int(x["tied"]))]
         if t != want:
             bad.append("encoding %s (%s): C++ %s, the source %s" % (e["key"], e["rec"], t, want))
     for e in encs:
@@ -933,15 +1159,16 @@ def crosscheck(d):
         if sv_enc.get(e["opcode"]) != want:
             bad.append("encoding %s: SV ccv_op_enc %s, the source %s"
                        % (e["key"], sv_enc.get(e["opcode"]), want))
-    want_w = [x if t == "W" else x[2] for t, j, w, x in probes]
+    want_w = [x if t in "WU" else x[2] for t, j, w, x in probes]
     for lang, got in (("C++", cpp_w), ("SV", sv_w)):
         if len(got) != len(want_w):
             bad.append("%s answered %d probe words of %d" % (lang, len(got), len(want_w)))
         for (t, j, w, x), g, wv in zip(probes, got, want_w):
             if g != wv:
                 bad.append("%s: %s of %012x for %s is %d, not %d"
-                           % (lang, "the opcode" if t == "W" else "field " + x[0], w,
-                              encs[j]["key"], g, wv))
+                           % (lang, {"W": "the opcode", "U": "unclaimed"}.get(t, "field " + x[0]
+                                                                              if t == "F" else ""),
+                              w, encs[j]["key"] if t != "U" else "-", g, wv))
     for c, v in attr.items():
         if not 1 <= c <= len(rows) and any(v):
             bad.append("SV code %d is outside the table but its attributes are not zero" % c)
@@ -954,8 +1181,9 @@ def crosscheck(d):
           "agree on %d opcodes, %d fields each; the other %d codes are zero"
           % (len(rows), len(CPP_FIELDS), len(attr) - len(rows)))
     print("  encodings: C++ (kOpEnc, encOfWord, encField) and SV (ccv_op_enc, ccv_op_of, "
-          "ccv_pext) agree with CCV.json's records on %d entries and %d probe words"
-          % (len(encs), len(probes)))
+          "ccv_pext, ccv_op_unclaimed) agree with CCV.json's records on %d entries, %d "
+          "unclaimed records (%d aliases left out) and %d probe words"
+          % (len(encs), len(UNCLAIMED[0]), len(UNCLAIMED[1]), len(probes)))
     return 0
 
 
