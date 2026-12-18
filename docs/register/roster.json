@@ -21,9 +21,10 @@
     "IN": {"session": "session_01QPk2jw3NtEVZmPabxMgFrF", "title": "CCV gate and flow infrastructure", "tab": "a6dde2ca-33a6", "updated": "2026-12-06"},
     "SW": {"session": "session_01QPk2jvf6wULgurojSgKGjW", "title": "CCV sweep integrator",          "tab": "8e904ad0-1626", "updated": "2026-12-03"},
     "FA": {"session": "session_01QPk2jxMKvAaEL9GZtTCYRW", "title": "FET and DEC block architecture", "tab": "f114ad24-72d4", "updated": "2026-12-17"},
-    "FI": {"session": null,                               "title": "FET block implementation",       "tab": "71a5a4de-1ecf", "updated": "2026-12-17"},
+    "FI": {"session": "session_01QPk2jy4whnqUopUEDf9P7d", "title": "FET block implementation",       "tab": "71a5a4de-1ecf", "updated": "2026-12-17"},
     "EI": {"session": null,                               "title": "DEC block implementation",       "tab": "91c71b6a-6a49", "updated": "2026-12-17"},
     "SA": {"session": null,                               "title": "SYU block architecture",         "tab": "ea4f0c49-fdb1", "updated": "2026-12-17"},
+    "LI": {"session": null,                               "title": "LANE and sfu block implementation", "tab": "947515ff-b564", "updated": "2026-12-17"},
     "DA": {"session": null,                               "title": "Daniel (a person, not a session)", "tab": "d5076b00-ef1b", "updated": "2026-10-19"}
   },
   "conventions_tab": "55232329-ff5c"

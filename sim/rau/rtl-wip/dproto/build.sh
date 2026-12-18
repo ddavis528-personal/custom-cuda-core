@@ -22,4 +22,268 @@ sed -i 's/_D_ca02h/_dv_ca02h/g' ../rau_ctx.sv
 # CCV-L23: nets over stage-01 inputs only carry stage 01
 for n in cci_en s1on twh0 mwh0 tgwk tk_en tf_en fw_en; do sed -i "s/\\b${n}_ca02h\\b/${n}_ca01h/g" ../rau_ctx.sv; done
 python3 split.py ../rau_ctx.sv ../../../../test/rau/rau_ctx_fv.svh ../../../../test/rau/rau_ctx_in_chk.sv
+# checks only (sim and the formal harness), never the measured design: the
+# synthesis reads define FORMAL and leave SYNTHESIS undefined (tools/ccv_slang.py)
+python3 - ../rau_ctx.sv <<'PY'
+import sys
+p = sys.argv[1]; s = open(p).read()
+s = s.replace("`ifndef SYNTHESIS", "`ifdef RAU_CTX_CHK")
+a = "`define CCV_RST rst_r02h\n"
+assert s.count(a) == 1
+s = s.replace(a, a + "`ifdef VERILATOR\n`define RAU_CTX_CHK\n`elsif RAU_CTX_FV\n`define RAU_CTX_CHK\n`endif\n")
+s = s.replace("\n`undef CCV_CLK\n", "\n`undef RAU_CTX_CHK\n`undef CCV_CLK\n")
+# each check that reads a checks-only net goes inside its guard
+import re
+for name in ("pbq_one_min", "ifm_same", "pick_fresh", "fb_live"):
+    m = re.search(r"\n`endif\n((?:  //[^\n]*\n)*  `CCV_ASSERT\(%s,[^\n]*\n)" % name, s)
+    assert m, name
+    s = s[:m.start()] + "\n" + m.group(1) + "`endif\n" + s[m.end():]
+# step 125 (CG-1's form): the c1 slot captures in a reset-or-write block of
+# their own, the copies beside them in another; fb_live's count under a named enable
+a = """  always_ff @(posedge rau_core_clk) begin
+    fbrd_q_ca02h <= fbr_q_ca02h;
+    if (rst_r02h) begin"""
+assert s.count(a) == 1
+s = s.replace(a, """  always_ff @(posedge rau_core_clk) begin
+    fbrd_q_ca02h <= fbr_q_ca02h;
+    c1rw_q_ca02h <= fbrw_q_ca02h; c1rt_q_ca02h <= fbrt_q_ca02h;
+  end
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) begin""")
+a = """      c1pbq_q_ca02h <= s1on_ca01h & pbq_ca02h;
+    end
+    c1rw_q_ca02h <= fbrw_q_ca02h; c1rt_q_ca02h <= fbrt_q_ca02h;
+  end"""
+assert s.count(a) == 1
+s = s.replace(a, """      c1pbq_q_ca02h <= s1on_ca01h & pbq_ca02h;
+    end
+  end""")
+a = """    if (rst_r02h | !fbwt_ca02h) fbl_q_ca02h <= '0;
+    else if (fbl_q_ca02h != '1) fbl_q_ca02h <= fbl_q_ca02h + 16'd1;"""
+assert s.count(a) == 1
+s = s.replace(a, """    if (rst_r02h) fbl_q_ca02h <= '0;
+    else if (fbl_en_ca02h) fbl_q_ca02h <= {16{fbwt_ca02h}} & (fbl_q_ca02h + 16'd1);""")
+a = "  logic [15:0] fbl_q_ca02h;\n"
+assert s.count(a) == 1
+s = s.replace(a, a + "  logic fbl_en_ca02h;   // counting, or to clear\n  assign fbl_en_ca02h = !fbwt_ca02h | (fbl_q_ca02h != '1);\n")
+# step 127 (CG-2, CG-3): a ready bit changes only with its context's row
+# (lv and jn are set under the row's events alone), so rdy_q[c] loads with
+# row_en[c] in the row's clock gate; rdy_in_row checks it every cycle
+a = """  assign rdy_en_ca02h = (eaov_s_ca02h & ((eaop_s_ca02h[0] ^ eaop_s_ca02h[1]) |
+                                       ((eaop_s_ca02h == 2'd0) & (|(ao1h_ca02h & qspk_ca02h))))) |
+                      ekev_q_ca02h | etyv_q_ca02h | etrv_q_ca02h | aev_q_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) rdy_q_ca02h <= '0;
+    else if (rdy_en_ca02h) rdy_q_ca02h <= rdy_v_ca02h;
+  end
+"""
+assert s.count(a) == 1
+s = s.replace(a, """  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) rdy_q_ca02h <= '0;
+    else for (int c = 0; c < NW; c++) if (row_en_ca02h[c]) rdy_q_ca02h[c] <= rdy_v_ca02h[c];
+  end
+`ifdef RAU_CTX_CHK
+  `CCV_ASSERT(rdy_in_row, rst_r02h || ((rdy_v_ca02h ^ rdy_q_ca02h) & ~row_en_ca02h) == '0)
+`endif
+""")
+a = "  logic rdy_en_ca02h;\n"
+assert s.count(a) == 1
+s = s.replace(a, "")
+# step 128 (CG-4): ct1 and cpl, read only while live, join their row's
+# main gate (a reset of 0 is harmless; it makes the enables one)
+a = """    always_ff @(posedge rau_core_clk) begin   // read only while live
+      if (row_en_ca02h[c]) begin
+        ct1_q_ca02h[c] <= ct1_v_ca02h[c];
+        cpl_q_ca02h[c] <= cpl_v_ca02h[c];
+      end
+    end
+"""
+assert s.count(a) == 1
+s = s.replace(a, "")
+a = "        cd0_q_ca02h[c]  <= 1'b0;\n"
+assert s.count(a) == 1
+s = s.replace(a, a + "        ct1_q_ca02h[c]  <= '0;\n        cpl_q_ca02h[c]  <= '0;\n")
+a = "        cd0_q_ca02h[c]  <= cd0_v_ca02h[c];\n"
+assert s.count(a) == 1
+s = s.replace(a, a + "        ct1_q_ca02h[c]  <= ct1_v_ca02h[c];   // read only while live\n        cpl_q_ca02h[c]  <= cpl_v_ca02h[c];\n")
+# step 128 (CG-1, CG-4): the picks' ids load while any context is live: a
+# pick names a live context, so none happens with none live (ifi_in_live)
+a = """  always_ff @(posedge rau_core_clk) begin
+    ifi_q_ca02h[0] <= dmid_ca02h;
+    ifi_q_ca02h[1] <= enc32(32'(fpk1_ca02h));
+    ifi_q_ca02h[2] <= enc32(32'(apk1_ca02h));
+    ifi_q_ca02h[3] <= idpk_ca02h;
+    ifi_q_ca02h[4] <= enc32(32'(bw1_ca02h));
+    ifi_q_ca02h[5] <= enc32(32'(d0w1_ca02h));
+  end
+"""
+assert s.count(a) == 1
+s = s.replace(a, """  logic ifi_en_ca02h;   // any context live: a pick names a live one
+  assign ifi_en_ca02h = |live_dv_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    if (ifi_en_ca02h) begin
+      ifi_q_ca02h[0] <= dmid_ca02h;
+      ifi_q_ca02h[1] <= enc32(32'(fpk1_ca02h));
+      ifi_q_ca02h[2] <= enc32(32'(apk1_ca02h));
+      ifi_q_ca02h[3] <= idpk_ca02h;
+      ifi_q_ca02h[4] <= enc32(32'(bw1_ca02h));
+      ifi_q_ca02h[5] <= enc32(32'(d0w1_ca02h));
+    end
+  end
+`ifdef RAU_CTX_CHK
+  `CCV_ASSERT(ifi_in_live, rst_r02h || ifi_en_ca02h ||
+              !(|{mgr_ca02h, bfnd_ca02h, hpkd_ca02h, actx_ca02h, afr_ca02h, dmd_ca02h}))
+`endif
+""")
+# step 130 (CG-4): the d1 trio's slot and place, read only under emgd_s
+# (|d1oh_q), load under d1oh's gate: they load in the cycle d1oh does.
+a = """    if (d1oh_en_ca02h) d1oh_q_ca02h <= hpk_q_ca02h & ~qsq0_ca02h;
+    mgb_q_ca02h  <= mgb_ca02h;
+    d1t_q_ca02h  <= eaot_s_ca02h;
+    d1p_q_ca02h  <= oscpl_ca02h;
+"""
+assert s.count(a) == 1
+s = s.replace(a, """    if (d1oh_en_ca02h) begin
+      d1oh_q_ca02h <= hpk_q_ca02h & ~qsq0_ca02h;
+      d1t_q_ca02h  <= eaot_s_ca02h;
+      d1p_q_ca02h  <= oscpl_ca02h;
+    end
+    mgb_q_ca02h  <= mgb_ca02h;
+""")
+# step 130 (CG-4): the fallback read's stage-1 copies change only when
+# what they copy does: an exact enable, from the module's own flops.
+a = """  always_ff @(posedge rau_core_clk) begin
+    fbrd_q_ca02h <= fbr_q_ca02h;
+    c1rw_q_ca02h <= fbrw_q_ca02h; c1rt_q_ca02h <= fbrt_q_ca02h;
+  end
+"""
+assert s.count(a) == 1
+s = s.replace(a, """  logic c1rc_en_ca02h;   // a copy differs from its source
+  assign c1rc_en_ca02h = (fbrd_q_ca02h ^ fbr_q_ca02h) | (c1rw_q_ca02h != fbrw_q_ca02h) |
+                         (c1rt_q_ca02h != fbrt_q_ca02h);
+  always_ff @(posedge rau_core_clk) begin
+    if (c1rc_en_ca02h) begin
+      fbrd_q_ca02h <= fbr_q_ca02h;
+      c1rw_q_ca02h <= fbrw_q_ca02h; c1rt_q_ca02h <= fbrt_q_ca02h;
+    end
+  end
+""")
+# step 131 (NGD-7): a register that drives an output and reaches a flop
+# deeper than 25 less the output's budget gets a copy for the output, each
+# (* keep *): clive (live_dv), fsel, cslot (ccta).
+def rp(a, b):
+    global s
+    assert s.count(a) == 1, a
+    s = s.replace(a, b)
+rp("  logic [NW-1:0] live_dv_ca02h ;\n",
+   "  (* keep *) logic [NW-1:0] live_dv_ca02h ;\n  (* keep *) logic [NW-1:0] clive_q_ca02h;   // clive's copy (NGD-7)\n")
+rp("        live_dv_ca02h[c] <= live_ca02h[c];\n",
+   "        live_dv_ca02h[c] <= live_ca02h[c];\n        clive_q_ca02h[c] <= live_ca02h[c];\n")
+rp("  assign clive_ca02h = live_dv_ca02h;", "  assign clive_ca02h = clive_q_ca02h;")
+rp("  logic [NG-1:0]  fsel_q_ca02h;\n",
+   "  (* keep *) logic [NG-1:0]  fsel_q_ca02h;\n  (* keep *) logic [NG-1:0]  fselo_q_ca02h;   // fsel's copy (NGD-7)\n")
+rp("""    if (rst_r02h) fsel_q_ca02h <= '0;
+    else if (fl_en_ca02h) fsel_q_ca02h <= fseln_ca02h;
+""", """    if (rst_r02h) begin fsel_q_ca02h <= '0; fselo_q_ca02h <= '0; end
+    else if (fl_en_ca02h) begin fsel_q_ca02h <= fseln_ca02h; fselo_q_ca02h <= fseln_ca02h; end
+""")
+rp("  assign fsel_ca02h  = fsel_v_ca02h;", "  assign fsel_ca02h  = fselo_q_ca02h;")
+rp("  logic [WSL-1:0]  ccta_q_ca02h [NW];",
+   "  (* keep *) logic [WSL-1:0]  ccta_q_ca02h [NW];\n  (* keep *) logic [WSL-1:0]  ccto_q_ca02h [NW];   // cslot's copy (NGD-7)\n ")
+rp("""        ccta_q_ca02h[c] <= ({WSL{adm_m_ca01h[c]}} & adm_s_ca01h) | ({WSL{!(adm_m_ca01h[c])}} & ccta_q_ca02h[c]);
+""", """        ccta_q_ca02h[c] <= ({WSL{adm_m_ca01h[c]}} & adm_s_ca01h) | ({WSL{!(adm_m_ca01h[c])}} & ccta_q_ca02h[c]);
+        ccto_q_ca02h[c] <= ({WSL{adm_m_ca01h[c]}} & adm_s_ca01h) | ({WSL{!(adm_m_ca01h[c])}} & ccto_q_ca02h[c]);
+""")
+rp("      cslot_ca02h[c * WSL +: WSL] = ccta_q_ca02h[c];", "      cslot_ca02h[c * WSL +: WSL] = ccto_q_ca02h[c];")
+rp("\n`undef RAU_CTX_IN_CHK\nendmodule\n", """
+`ifdef RAU_CTX_CHK
+  // each output's copy holds its register's value (NGD-7)
+  for (genvar c = 0; c < NW; c++) begin : g_cpy
+    `CCV_ASSERT(cslot_copy, rst_r02h || ccto_q_ca02h[c] == ccta_q_ca02h[c])
+  end
+  `CCV_ASSERT(clive_copy, rst_r02h || clive_q_ca02h == live_dv_ca02h)
+  `CCV_ASSERT(fsel_copy, rst_r02h || fselo_q_ca02h == fsel_q_ca02h)
+`endif
+`undef RAU_CTX_IN_CHK
+endmodule
+""")
+# step 132 (NGD-7): sfv and sfs each from a kept register. sfv's copy loads
+# beside esyv and esyo; sfs is read only with sfv (rau_admit's sfsc), when
+# the grant is the free's (esk[2]), so it is essf's kept copy.
+rp("  logic [1:0]      esyo_q_ca02h;\n",
+   "  (* keep *) logic [1:0]      esyo_q_ca02h;\n  (* keep *) logic            sfvo_q_ca02h;   // sfv's copy (NGD-7)\n")
+rp("    esyo_q_ca02h <= sy_op_ca02h;\n",
+   "    esyo_q_ca02h <= sy_op_ca02h;\n    sfvo_q_ca02h <= !rst_r02h & sy_w_ca02h & (sy_op_ca02h == 2'd0);\n")
+rp("  logic [WSL-1:0] esdm_q_ca02h, esac_q_ca02h, essf_q_ca02h, esad_q_ca02h;\n",
+   "  logic [WSL-1:0] esdm_q_ca02h, esac_q_ca02h, esad_q_ca02h;\n  (* keep *) logic [WSL-1:0] essf_q_ca02h;\n  (* keep *) logic [WSL-1:0] essfo_q_ca02h;   // sfs's copy (NGD-7)\n")
+rp("      essf_q_ca02h <= WSL'(enc32(32'(sfs1x_ca02h)));\n",
+   "      essf_q_ca02h <= WSL'(enc32(32'(sfs1x_ca02h)));\n      essfo_q_ca02h <= WSL'(enc32(32'(sfs1x_ca02h)));\n")
+rp("  assign sfv_ca02h   = esyv_q_ca02h & (esyo_q_ca02h == 2'd0);", "  assign sfv_ca02h   = sfvo_q_ca02h;")
+rp("  assign sfs_ca02h   = esys_q_ca02h;", "  assign sfs_ca02h   = essfo_q_ca02h;   // read only with sfv")
+rp("  `CCV_ASSERT(fsel_copy, rst_r02h || fselo_q_ca02h == fsel_q_ca02h)\n",
+   "  `CCV_ASSERT(fsel_copy, rst_r02h || fselo_q_ca02h == fsel_q_ca02h)\n"
+   "  `CCV_ASSERT(sfv_copy, rst_r02h || sfvo_q_ca02h == (esyv_q_ca02h & (esyo_q_ca02h == 2'd0)))\n"
+   "  `CCV_ASSERT(sfs_copy, rst_r02h || !sfvo_q_ca02h || (esk_q_ca02h == 4'b0100 && essfo_q_ca02h == esys_q_ca02h))\n")
+# step 133 (NGD-7; WA re:WI-81 (a)): rf from one kept flop, its next value
+# from its sources' next values under their enables: a free alone (eaov
+# with no act nor pick next cycle), or the kill's end naming a live row.
+# rf_copy holds it to rf's own expression every cycle; the mutant
+# CCV_MUT_RF_COPY (a free alone, less the next pick) must fail it. The kill
+# term's live rows never bind in the bench: frees and activates skip a row
+# in the kill (~kin), so a row in the mask is live at the end.
+rp("  assign rf_ca02h    = (eaov_s_ca02h & (eaop_s_ca02h == 2'd0)) | (|hke_ca02h);   // D:now",
+   """  logic rf_x_ca02h;   // rf's own expression, which rfo_q copies
+  assign rf_x_ca02h  = (eaov_s_ca02h & (eaop_s_ca02h == 2'd0)) | (|hke_ca02h);
+  // Each next value is reduced to "any bit" before the enable's choice, so
+  // rf's copy shares no mux with hac_q, hpk_q or km_q: a shared mux hides
+  // their enables from synthesis (CG-4, 96 flops at step 133's measure).
+  logic [NW-1:0] rflv_n_ca02h;   // live rows' next value
+  logic rfhac_a_ca02h, rfhpk_a_ca02h, rfkm_a_ca02h;   // any bit of each next value
+  assign rflv_n_ca02h  = (dvr_en_ca02h & live_ca02h) | (~dvr_en_ca02h & live_dv_ca02h);
+  assign rfhac_a_ca02h = !dmd_ca02h & (hac_en_ca02h ? (|actx1_ca02h) : (|hac_q_ca02h));
+`ifdef CCV_MUT_RF_COPY   // run-rtl.sh's mutant: a free alone, less the next pick
+  assign rfhpk_a_ca02h = 1'b0;
+`else
+  assign rfhpk_a_ca02h = hpk_en_ca02h ? (|pick_ca02h) : (|hpk_q_ca02h);
+`endif
+  assign rfkm_a_ca02h  = km_en_ca02h ? (|(kmask_c_ca01h & rflv_n_ca02h)) : (|(km_q_ca02h & rflv_n_ca02h));
+  (* keep *) logic rfo_q_ca02h;   // rf's copy (NGD-7)
+  always_ff @(posedge rau_core_clk) begin
+    rfo_q_ca02h <= !rst_r02h & (((afr_ca02h | act_ca02h | hpkd_ca02h) & !rfhac_a_ca02h & !rfhpk_a_ca02h) |
+                                (kendl_ca01h & rfkm_a_ca02h));
+  end
+  assign rf_ca02h    = rfo_q_ca02h;   // D:now""")
+rp("  `CCV_ASSERT(fsel_copy, rst_r02h || fselo_q_ca02h == fsel_q_ca02h)\n",
+   "  `CCV_ASSERT(fsel_copy, rst_r02h || fselo_q_ca02h == fsel_q_ca02h)\n"
+   "  `CCV_ASSERT(rf_copy, rst_r02h || rfo_q_ca02h == rf_x_ca02h)\n")
+# step 135: ct1 and cpl as load-or-keep terms under row_en. Read through
+# ct1_v/cpl_v's mux chain, whose leaf is the register itself, synthesis drew
+# each its own exact enable: per row a gate of 2 (ct1) and of 5 (cpl), 224
+# flops outside a gate of 8 at step 134's unit measure (CG-4). The and-or
+# leaves row_en the only enable; tcp_form holds the terms to ct1_v/cpl_v.
+rp("  // ======== the rows load their V when an event names them ===================\n",
+   """  // ======== the rows load their V when an event names them ===================
+  // ct1 and cpl load or keep as and-or terms, so they stay under row_en (CG-4)
+  logic [NW-1:0] t1ld_ca02h, t1kp_ca02h, plld_ca02h, plkp_ca02h;
+`ifdef CCV_MUT_TCP_FORM   // run-rtl.sh's mutant: ct1 never loads
+  assign t1ld_ca02h = '0;
+`else
+  assign t1ld_ca02h = hpk_ca02h & ~(hke_ca02h | had_ca02h);
+`endif
+  assign t1kp_ca02h = ~(hfrf_ca02h | hpk_ca02h | hke_ca02h | had_ca02h);
+  assign plld_ca02h = hbd_ca02h & ~(hke_ca02h | had_ca02h);
+  assign plkp_ca02h = ~(hfrf_ca02h | hbd_ca02h | hke_ca02h | had_ca02h);
+""")
+rp("        ct1_q_ca02h[c]  <= ct1_v_ca02h[c];   // read only while live\n        cpl_q_ca02h[c]  <= cpl_v_ca02h[c];\n",
+   "        ct1_q_ca02h[c]  <= ({WT1{t1ld_ca02h[c]}} & eaot_s_ca02h) | ({WT1{t1kp_ca02h[c]}} & ct1_q_ca02h[c]);   // read only while live\n"
+   "        cpl_q_ca02h[c]  <= ({WPL{plld_ca02h[c]}} & ebdp_q_ca02h) | ({WPL{plkp_ca02h[c]}} & cpl_q_ca02h[c]);\n")
+rp("  `CCV_ASSERT(rf_copy, rst_r02h || rfo_q_ca02h == rf_x_ca02h)\n",
+   "  `CCV_ASSERT(rf_copy, rst_r02h || rfo_q_ca02h == rf_x_ca02h)\n"
+   "  for (genvar c = 0; c < NW; c++) begin : g_tcp\n"
+   "    `CCV_ASSERT(tcp_form, rst_r02h || !row_en_ca02h[c] ||\n"
+   "      (((({WT1{t1ld_ca02h[c]}} & eaot_s_ca02h) | ({WT1{t1kp_ca02h[c]}} & ct1_q_ca02h[c])) == ct1_v_ca02h[c]) &&\n"
+   "       ((({WPL{plld_ca02h[c]}} & ebdp_q_ca02h) | ({WPL{plkp_ca02h[c]}} & cpl_q_ca02h[c])) == cpl_v_ca02h[c])))\n"
+   "  end\n")
+open(p, "w").write(s)
+PY
 rm -rf "$t"

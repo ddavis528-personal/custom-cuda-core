@@ -16,8 +16,8 @@ approved). Wake only on notices or Daniel.
 - Merge only a SWEEP-n source commit, or a peer's pushed branch that bears
   on WI's work, with a merge commit. Newest: SWEEP aa073be25; TI's
   25383a7e1 (ccr-183cc441-doowtf, TI-818's 6-bit CSR word).
-- Register: WI tab rev 141; last minted WI row WI-81 (next WI-82).
-  Bookmarks: WA 193, RAU tab 189, TI 823, PI 65 (rest as in Next item 4).
+- Register: WI tab rev 147; last minted WI row WI-86 (next WI-87).
+  Bookmarks: WA 207, RAU tab 189, TI 827, PI 65, IN 75, SW 40 (rest as in Next item 4).
 - A container restart kills a running gate: gate-wait exit 4, then rerun
   gate-push with CCV_RESUME=1. The gate's abc run can leave cecmiter.aig in
   the tree: delete it after the gate.
@@ -29,6 +29,62 @@ approved). Wake only on notices or Daniel.
 - WI/history.md: Earlier, Older, Register state (grep only).
 
 ## Next, in order (newest first)
+- STATE (scratch worktrees under $S = the session scratchpad): pushed
+  435f0aed4 (TI-834 kv margin; WI-82 updated). w2 holds steps 126-127,
+  IN-29 (rau_admit dead 16.3 -> 12.1, its flow ratchet entry removed) and
+  the stall.syu_alloc_credit model stat (WA re:SA-20 (d), WI-85), gated
+  from w2 next. Scoped gates take 3-4 h; the first on 435f0aed4 ran out of
+  disk in cg (WI-84 to IN): gate with >= 20 GB free (CCV_RECLAIM=1).
+- 8729c9c6c PUSHED (IN-29, WI-85 stat; WI-86 rev 147 to IN and WA: the
+  first gate's only failure was miu_rec_80's harness build OOM-killed with
+  CCV_JOBS=2; the CCV_JOBS=1 rerun passed, so gate with CCV_JOBS=1 until IN
+  answers). SWEEP-12 source a1c70b703 merged into wk (bb5ae3421).
+- rau_ctx steps 128-135 in $S/wk, on the SWEEP-12 merge, being gated:
+  128 ct1/cpl under row_en, ifi under |live_dv; 129 sl halves; 130 d1t/d1p
+  under d1oh_en, fbrd/c1rw/c1rt exact enable; 131-133 NGD-7 kept copies
+  (clive, fsel, cslot, sfv, sfs, rf: rf_copy + CCV_MUT_RF_COPY); 134 rf's
+  copy reads next values as "any bit" (a shared mux hid hac/hpk/km's
+  enables); 135 ct1/cpl as and-or load-or-keep under row_en (tcp_form +
+  CCV_MUT_TCP_FORM). Bench clean on all.
+  Step 135 measure ($S/cg135.log, $S/ngd135.log): 5590 flops, 5409 gated;
+  CG-4 107 flops (u_* cr_src children, input pulses, cnt bits, small
+  groups); CG-2 23 groups (c1p/c1q 17.1, sag_v_dv 17.1, sen 16.1, hbd
+  12.6, lpl/fbwoh 12.5, cnt[8] 12.3, dclr 10.8, pl/eqb/cnz 10.3, sag/sfc
+  9.6, srt/ssf 9.0, cxa 8.3); CG-3 (dvr_en _dv copies ~70%, sy_en 32%,
+  hfr 12%, hts 32%, sag 2%, row_en some rows). NGD: all NGD-7 gone;
+  NGD-3 left: stw 16.5 (allowed 16), adm_g/kend/kwait/gth within WA's
+  re:WI-81 budgets once written into the ngd.json at the move.
+  NEXT: CG-2 (flop or narrow the deep enables), CG-3, then allowance and
+  waivers; stw; then the move to rtl/rau.
+- rau_ctx at step 127 ($S/cg127.log, $S/ngd127.log via $S/unitchk.sh):
+  5449 flops, 5001 gated (448 outside; allowance ~109); CG-1 79 (all
+  "written every cycle": ifi, rst copies, h*/e* event flops), CG-2 22,
+  CG-3 69, CG-4 59. NGD: flop-flop 24.9; NGD-3 kend/kwait 19.7, gth 13.7,
+  adm_g 12.4 (within WA's re:WI-81 budgets once in rau_ctx.ngd.json), stw
+  16.5 (no budget: fix or ask WA), u_dm/u_fl thr_q 17.1/16.7 from 12; NGD-7
+  x14 (rf: ekev hac hacd hpk km; sfs/sfv/fsel/clive copies). sl group
+  analysis: srt/ssf DCGE 8-17% even narrowed, scp/scs 75%/35% (adm_s is an
+  input); dcge.py takes a+b groups.
+- Waiting on others: WI-83 (re:AR-534, code-image straddle, grid_cause 5;
+  task #32) on TI's CCV_W_CODE_IMAGE; WI-85 (2) timed_only latch (task
+  #33) on TI's bit in TI-840's batch.
+- WA re:WI-81 (WA tab rev 196; bookmark WA 196): plan accepted. Figures only
+  from check-ngd/check-cg. (a) narrow kept rf copy: next value from sources'
+  next values within 25, under the sources' enables, an assertion copy ==
+  f(originals) every cycle plus a mutant that must fail. (b) budgets =
+  check-ngd + 0.5: kv 21.8, kend/kwait 20.4, gth 15.0, adm_g 12.9; each driver
+  records out <= 25 - in; name gth's and adm_g's drivers. (c) u_ao thr_q 17.4
+  (TI out 0). CG-5 fix via adm_m must not add an admission cycle without WA's
+  ruling: name it first. Remeasure all after the CG pass, before the move.
+- IN FLIGHT: step 124, rau_ctx clock gating, first pass, in worktree $S/wk
+  (local commit 4188fe20c on d401d8675, not pushed): dv copies gated (mkd.py
+  ROW/EN/XOR), pulses, kill sums, ifk as ekev&km, counters as rau_admit's,
+  admission rows/tgo/fbc and-or (CG-5), sen/dclr on change, pdq named
+  enables, checks-only flops under RAU_CTX_CHK (build.sh), bench idle sends
+  no stale readies/clears. Bench 0 mismatches. Measure with
+  `$S/unitchk.sh $S/wk 124` (copies into rtl/rau + cg-units, restores):
+  logs $S/cg124.log, $S/ngd124.log. Left: rdy/sl/sa/t1/sy/dc DCGE, CG-2 depths
+  (pl_en, rdy_en, sa/sl_en, cxa, fbwoh), ifi/c1s small flops, NGD-7 copies.
 - rau_ctx move ATTEMPTED (step 123), not gate-clean, so it stays in rtl-wip
   (WI-81, WA notified): lint-clean (harness and checker in test/rau, x_dv_
   names, stage tags; split.py), rau_ctx.ngd.json waits beside it. Gate's own

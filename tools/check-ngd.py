@@ -387,6 +387,20 @@ def abc_cached(script, blif, out, genlib=None, cache=None):
     return subprocess.CompletedProcess([], 0, open(hit + ".log").read(), "")
 
 
+
+def abc_failure(work, r):
+    """The message for an ABC run that gave no timing (TI-882). A kill by
+    SIGKILL (-9, or 137 through a shell) is the memory killer or a limit,
+    almost always memory on a big unit: it says so, and that the unit has no
+    depth result, rather than read as a depth failure."""
+    tail = (r.stdout + r.stderr)[-2000:]
+    if r.returncode in (-9, 137):
+        return ("check-ngd: %s: ABC was killed (SIGKILL: out of memory, most likely), "
+                "so this unit has no logic-depth result; it is not a depth failure. "
+                "Rerun it with nothing else resident, or report its peak to IN:\n%s"
+                % (work, tail))
+    return "check-ngd: %s: ABC failed:\n%s" % (work, tail)
+
 # == The mapped netlist ========================================================
 
 def genlib(path=GENLIB):
@@ -1004,8 +1018,7 @@ def map_and_time(work, jsonfile, blackbox=(), lib=LIB, reset=None, keep=False, w
                        "print_stats; write_blif %s" % (blif, GENLIB, how, out), blif, out)
         d = abc_delay_text(r.stdout)
         if r.returncode or d is None:
-            raise SystemExit("check-ngd: %s: ABC failed:\n%s"
-                             % (work, (r.stdout + r.stderr)[-2000:]))
+            raise SystemExit(abc_failure(work, r))
         t = Timing(out, d, lib, widen)
         if abs(t.abc_like - t.abc) > EPS:
             raise SystemExit("check-ngd: %s: the timing pass's longest path, %.2f NGD, is not "
@@ -3387,6 +3400,16 @@ def selftest():
     # worse flop to flop, or within the stage; never when it is over both.
     # Controls: over the stage and over map's; and over map's while map is
     # itself over the stage.
+    # TI-882: an ABC killed by SIGKILL is named as one, never as a depth
+    # failure; an ABC that exited 1 stays "ABC failed" (the control).
+    for rc in (-9, 137):
+        m = abc_failure("w", subprocess.CompletedProcess([], rc, "", "x"))
+        expect("ABC was killed" in m and "not a depth failure" in m,
+               "abc_failure: a SIGKILL (%d) not named as a kill: %r" % (rc, m[:120]))
+    m = abc_failure("w", subprocess.CompletedProcess([], 1, "", "x"))
+    expect(m.startswith("check-ngd: w: ABC failed:") and "killed" not in m,
+           "abc_failure control: an exit 1 named as a kill: %r" % m[:120])
+
     expect(take_map_r(21.3, 21.9), "take_map_r: map -r within the stage, a little over map's")
     expect(take_map_r(26.0, 25.9), "take_map_r: map -r over the stage but under map's")
     expect(not take_map_r(21.3, STAGE + 0.5), "take_map_r control: map -r over the stage taken")
