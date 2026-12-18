@@ -424,6 +424,18 @@ rp("  assign sen_en_ca02h = |(sen_v_ca02h ^ sen_q_ca02h);\n",
    "    sench_q_ca02h <= rst_r02h | (|(dvr_en_ca02h & ((rdy_v_ca02h ^ rdy_v_dv_ca02h) | (isq_ca02h ^ isq_dv_ca02h)))) | ekev_q_ca02h | ifv_q_ca02h[3] | (bu_ca01h[1] ^ bu_q_ca02h[1]);\n"
    "  assign sen_en_ca02h = sench_q_ca02h | ekev_q_ca02h | ifv_q_ca02h[3];\n"
    "  `CCV_ASSERT(sen_cover, rst_r02h || sen_en_ca02h || sen_v_ca02h == sen_q_ca02h)\n")
+# step 141 (CG-2): fbwv and fbwh loaded only on fchg inside fb_en, and
+# Yosys took fb_en & fchg as their gate (12.5 NGD: fchg reads ord). Under
+# fb_en, fbwv's next is fq either way (fchg is 0 only with fq == fbwv), so
+# it loads fq; fbwh keeps its hold in the data path (its old value where
+# fchg is 0), so its gate is fb_en, from flops.
+rp("        fbwv_q_ca02h <= fq_ca02h; fbwh_q_ca02h <= fwh_ca02h; fbc_q_ca02h <= '0;\n",
+   "        fbc_q_ca02h <= '0;\n")
+rp("    end else if (fb_en_ca02h) begin\n      if (fchg_ca02h) begin\n",
+   "    end else if (fb_en_ca02h) begin\n"
+   "      fbwv_q_ca02h <= fq_ca02h;   // step 141\n"
+   "      fbwh_q_ca02h <= fbwh_q_ca02h ^ ({NW{fchg_ca02h}} & (fwh_ca02h ^ fbwh_q_ca02h));\n"
+   "      if (fchg_ca02h) begin\n")
 open(p, "w").write(s)
 PY
 rm -rf "$t"

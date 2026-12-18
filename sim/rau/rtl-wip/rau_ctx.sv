@@ -2634,8 +2634,10 @@ module rau_ctx #(
       fbc_q_ca02h <= '0; fbf_q_ca02h <= 1'b0; fbwv_q_ca02h <= 1'b0; fbr_q_ca02h <= 1'b0;
       fbwh_q_ca02h <= '0; fbrw_q_ca02h <= '0; fbrt_q_ca02h <= '0;
     end else if (fb_en_ca02h) begin
+      fbwv_q_ca02h <= fq_ca02h;   // step 141
+      fbwh_q_ca02h <= fbwh_q_ca02h ^ ({NW{fchg_ca02h}} & (fwh_ca02h ^ fbwh_q_ca02h));
       if (fchg_ca02h) begin
-        fbwv_q_ca02h <= fq_ca02h; fbwh_q_ca02h <= fwh_ca02h; fbc_q_ca02h <= '0;
+        fbc_q_ca02h <= '0;
         fbf_q_ca02h <= 1'b0; fbr_q_ca02h <= 1'b0;
       end else begin
         fbc_q_ca02h <= fbc_q_ca02h + WDT'(fcnt_ca02h);
