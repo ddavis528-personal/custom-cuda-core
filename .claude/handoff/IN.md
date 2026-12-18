@@ -57,7 +57,14 @@ state and TI's handover list: search it, don't read it whole).
 
 ## Open work, most urgent first
 
-1. (done) floors pushed, IN-120.
+1. Gating db9f19f36: gate-scope maps check-yosys-strict.sh and
+   check-isa-params.py to the prelude (scope report map-gaps, 2026-12-18).
+   On pass nothing to write.
+   Daily 2026-12-18: IS stale-release first seen (row if it repeats);
+   reach: EI, FI, SI, FA, SA roster lines are on their own branches, not
+   yet released (SWEEP-13 pending): recheck after SWEEP-13's release.
+   OI-441 (6) asks OA, then IN, whether `fo[i] == 1'b1` one-hot selects
+   become a general CCV-L23 rule: wait for OA's ruling.
 2. Compound lint (task above): merge MI's and DI's fixes when both are
    pushed, gate, push, IN row (no ring).
 3. Watch OI landing IN-lint439 / IN-ooectl.
