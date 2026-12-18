@@ -29,26 +29,31 @@ approved). Wake only on notices or Daniel.
 - WI/history.md: Earlier, Older, Register state (grep only).
 
 ## Next, in order (newest first)
-- 9c3b02ca3 PUSHED (steps 128-135; SCOPED PASS, ~4 h: cg 5944 s, ngd
-  4506 s). wk then merged TI's 430a88182 (1367c4d12; TI-891 asked) and
-  carries step 136 (ebf26f8d0): CG-2 enables widened to flop-only
-  supersets (c1m, hbd, lpl, dclr, sl/slr/sa via eafr + eafr_cover, pl,
-  cnt[8], cnz). Bench at baseline. Measure $S/cg136.log: CG-2 down to
-  cnt[8] 10.5, cxa 8.3, eqb_dv 10.3, fbwoh 12.5, sag_v_dv 17.1, sen 16.1;
-  CG-3 74 (dclr newly 28%/54%: narrow it to ekev&(ekem|km) | hfr | q);
-  CG-4 107 flops. CG-3 = changes per ENABLED cycle, so a superset costs
-  CG-3: the slot rows (sl/slr/sfc/eqb 3-11%), sa 1%, cz 3% fail it
-  either way; they need per-slot exact enables or a flopped enable.
-  Steps 137 (462053d00: dclr narrowed, eqb copy via rowany, sag_v_dv,
-  exit ages under hts_q) and 138 (d035e3534: hfr/hac/hpk/hd0/sfq enables
-  from their source sets, not a credit bit up ~100%; *_cover assertions,
-  hpk_cover proven live). Measure $S/cg138.log: CG-2 4 groups (cnt[8]
-  10.5, eqb_dv 8.5, fbwoh 12.5, sen 16.1); CG-3 63 (from 76): dvr_en rows
-  65-75%, slot rows sl/slr/sfc/srt/sag 1-11%, cz 3%, dc 7-9%, eqb 3-7%,
-  hpk 9-11% (candidates nonempty ~always), hdm 21-24%, hts 25-32%, sy
-  32-41%, dclr 28-54%; CG-4 107 flops (allowance ~111).
-  NEXT: hpk/hdm exact-but-shallow enables, per-slot enables for the slot
-  rows, then waivers for the remainder; sen/fbwoh/cnt[8]; stw; move.
+- c9fc816e4 PUSHED (steps 136-138 + TI's 430a88182; SCOPED PASS 34/34,
+  ~8 h: the TI merge's compiler.lock/check-isa-params mapped to ALL; cg
+  7114 s, ngd 5867 s). w2 then: SWEEP 782156840 merged (646b566d0; has
+  IN-89's 247fb2c57), handoff 9058e0b91, steps 139-142 (gated with the next
+  push). 139 (4764193bd): rowany from one-bit h* superset flops (eqb_dv
+  CG-2 out; rowany_cover live: dropping htda fires it). 140 (a62fe2c1e):
+  sen_en = sench_q|ekev_q|ifv_q[3], sench_q a one-cycle "ord source
+  changed" flop (2.3 NGD; sen_cover live via the row term; the bu term is
+  needed (RESTORE 1) but no bench run moves it alone). 141 (e2e1d7afa):
+  fbwv <= fq and fbwh's hold in the data path, gated by fb_en (passes
+  CG-3 at 85/82%). 142 (8a156db1b): counter 8 adds eac with the hold in
+  the data path (frozen increment fails at cycle 82).
+  Measure $S/cg142.log: CG-2 0 (worst enable 7.8); CG-3 68: dvr_en rows
+  (31, 46-75%, small samples), sen 17%, cnt[8] 24-28%, cnt[3]/[4] and
+  t1h <logic>, slot rows sl/slr/sfc/srt/sag 1-11%, cz 3%, dc 7-9%, eqb
+  3-7%, hpk 9-11%, hdm 21-24%, hts 25-32%, sy 32-41%, dclr 28-54%, slc 35%,
+  row_en[29] 62%; CG-4 107 flops (allowance ~111); sench_q +1 CG-1.
+  Tried and dropped: exact hpk/hdm enables (hpkd/dmd): 100% change but CG-2
+  17.0/16.0 and CG-5 (kv/kend/kwait/dead inputs) ($S/step139.rejected.py).
+  Flop-flop 23.8-25.7 across steps 137-142 with 21.3 without the fanout
+  term: noise at the edge; NGD-3 inputs adm_g/gth/kend/kv/kwait/stw over
+  25 at default sides (WA's budgets go in rau_ctx.ngd.json at the move).
+  NEXT: CG-3 waivers for the remainder (rtl/cg-waivers.json, floors 2
+  under, per scenario; dvr rows maybe per-row), stw, then the move to
+  rtl/rau with rau_ctx.ngd.json; then #5 (parent), #25 (formal).
   Open (WI): V-64 under the RAU model on transp4/contend (SI-6; known
   WI-27/28 with OI, waits on OI-305 (18)).
 - STATE (scratch worktrees under $S = the session scratchpad): pushed
