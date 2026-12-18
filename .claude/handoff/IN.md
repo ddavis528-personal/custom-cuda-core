@@ -71,7 +71,12 @@ state and TI's handover list: search it, don't read it whole).
    (ccr-5e4d6c70-n6402z) and MI's 2ef0a831c + a48cea914
    (ccr-58815650-0ch1hh, gating at IN-121), `git revert a48cea914`,
    check tree lint is clean, gate, push, IN row (no ring).
-3. Watch OI landing IN-lint439 / IN-ooectl.
+3. TI-911 / IN-122: once the makeMiu flip (TI's 98b99aee3) reaches IN's
+   branch through a sweep, fix verify.sh job_miu_unit's comment (the
+   model is the default now). Don't merge TI's branch directly: it
+   conflicts with SWEEP-13 in check-kernel.sh, which is TI's to resolve.
+   Reach after SWEEP-13: FI and FA are in the roster now; EI, SI and SA are still missing.
+4. Watch OI landing IN-lint439 / IN-ooectl.
 4. FA-33 follow-up: EI lands test/dec/cg-units.json, run-rtl.sh and
    run-formal.sh with dec_slot's first push (EI rev 48). Nothing for IN
    unless a section misbehaves on it.
@@ -89,7 +94,7 @@ state and TI's handover list: search it, don't read it whole).
 
 ## State
 
-- IN tab: last row IN-121 (rev 105, node m8yvbw8rqgz.103754). Bookmarks
+- IN tab: last row IN-122 (rev 106, node m8yvbw8rqgz.104352). Bookmarks
   in /home/user/in-register-bookmarks.json.
 - Unit floors, IN's judges: dec 18 tests/19 controls; syu 38 tests/27
   controls/53 bins/20 checks; fet 77 (T + C). Raise each on its owner's
