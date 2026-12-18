@@ -31,6 +31,11 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   On landing: ring FA, EI (FA-35, EI-22 close), FI (FA-35 (4): drive warp_id
   with valid), IN (IN-119). Run NOTHING heavy during a gate (OOM killed
   check-cg once this session).
+- ti-dec (scratch 4d9b9663a): SWEEP 782156840 merge (a1b6ccbe0; check-kernel
+  conflict took the SWEEP's AR 436 block, untested under MIU model), FA-36 as
+  amended (SETS stays 32; derived CCV_FET_ICACHE_LINE_ACCESSES=2 + MACRO-1
+  require, controls refused). After ti-bal lands: merge it, build, run
+  check-kernel + sv-hosted, gate-push ti-dec, answer FA-36, ring FA.
 - Next pushes: ti-ops (SFU batch; OI-431, waits RI's half), ti-rs (PI-32),
   gate-scratch/TI-wait 541f1f227 (code_bounds; waits WI rau_block, MI
   miu_block), pin 7596190+ (SA, CP-115) then AR-534 CCV_W_CODE_IMAGE isa.
