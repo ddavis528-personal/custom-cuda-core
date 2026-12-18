@@ -776,12 +776,15 @@ inline unsigned slotsOf(const OpInfo *op, const Record &r) {
 /// The decode slots a word takes by its encoding alone (FI-18 (a); FET F15
 /// (23), DEC D11 (9), D12 (20); EI-15 (2)): one count for FET's charge of a
 /// wrong-path word, the DEC stub's fault uops for a word it refuses, and
-/// the DEC model's host-wrapper pad. slotsOf's rule, the mask read from the
+/// the DEC model's host-wrapper pad. The row is the one FET's predecode
+/// finds by the opcode alone (predecodeOfWord, EI-16, FA rev 96), its other
+/// fixed bits unread, so a known opcode with a broken upper field (DEC's
+/// F-ILLEGAL) still counts its row's slots. slotsOf's rule, the mask read from the
 /// encoding's own field (CHWIDTH_MULTI's regmask, a predicate transfer's
 /// pmask4); an unknown opcode counts 1. len, if given, is the word's bytes.
 inline unsigned slotsOfWord(uint64_t word, unsigned len = 0) {
   if (len && len < 8) word &= (uint64_t(1) << (8 * len)) - 1;
-  const OpEnc *e = encOfWord(word);
+  const OpEnc *e = predecodeOfWord(word);
   if (!e) return 1;
   const OpInfo *op = &kOps[e->opcode - 1];
   if (op->slots != kSlotsMaskPop) return slotsOf(op, Record{});
