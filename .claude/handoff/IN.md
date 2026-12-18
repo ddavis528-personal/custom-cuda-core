@@ -227,7 +227,7 @@ state and TI's handover list: search it, don't read it whole).
    sections apart'. b07e8ff56: stand-in span file for the whole selftest,
    must stay empty (control); spans_aside no-op mutant caught. Goes out
    in the same full gate as SI-4 (1b9dbb790 floors 28/22; IN-94 rev 80).
-   Last IN row IN-110 (rev 96, node m8yvbw8rqgz.93645). Bookmarks: OI 627, IN 96, SI 9, FI 34, SI 7, EI 24,
+   Last IN row IN-111 (rev 97, node m8yvbw8rqgz.95201). Bookmarks: OI 627, FI 38, IN 97, SI 9, FI 34, SI 7, EI 24,
    PI 84, FI 25, SI 6, WI 147, AR 584, EI 22.
    WI-86 (3) (IN-98, no ring): miu_rec_80 Verilator OOM at CCV_JOBS=2 on
    8729c9c6c (pre-5f17dde17); same cause. Promised: if a gate carrying
@@ -301,6 +301,9 @@ state and TI's handover list: search it, don't read it whole).
    (lane_c unlisted in u_gfree.sa_l's cone via ooe_ren1 fwe; untagged
    u_dep.ctl_noprv). OI lands it with its fixes; check it arrives via OI.
    (4) one-hot row select is OA's to rule, then IN implements.
+   FI-14 rev 38: fet floor 76 (70373ae2a; verified on 2df085ec3, 77 fails);
+   PUSHED 46ab7eeb1 (SCOPED PASS). IN-111 (rev 97, no ring). Origin tip
+   46ab7eeb1. Nothing running.
 -0.1 FI-14 (IN-96, rev 82; no ring): fet_unit c5b36c988 (check-fet-unit.sh,
    N = T + C >= 29, verify.sh job, gate-scope sim/fet/). FI-13 closed by FI.
    Full gate bundle now: syu_unit, fet_unit, PI-33, b266fd471. Next:
