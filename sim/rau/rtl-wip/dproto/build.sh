@@ -345,6 +345,27 @@ rp("    if (sag_vdv_en_ca02h) for (int k = 0; k < NS; k++) sag_v_dv_ca02h[k] <= 
    "  `CCV_ASSERT(sagv_cover, rst_r02h || !((|rtf_ca02h) || (|rtk_ca02h)) || eafr_ca02h || ekev_q_ca02h)\n")
 rp("      for (int i = 0; i < 4; i++) xn_ca02h[i] = cxs_ca02h[4 * g + i] | (cxa_q_ca02h[4 * g + i] != 2'(DRR));\n",
    "      for (int i = 0; i < 4; i++) xn_ca02h[i] = hts_q_ca02h[4 * g + i] | (cxa_q_ca02h[4 * g + i] != 2'(DRR));   // step 137: cxs within hts_q\n")
+# step 138 (CG-3): the h* pulse registers' enables held a credit bit that is
+# up nearly every cycle (aocr, mig3, syl), so each gate opened ~100% of
+# cycles, idle included. Each now opens only when its source set is
+# nonempty, read from flops (CG-2): free-pending, activate-pending, the
+# stage-1 candidates, bind or dir-0 pending, the sync-free slots; *_cover
+# holds each to its exact load.
+rp("  assign hfr_en_ca02h = aocr_q_ca02h[0] | (|hfr_q_ca02h);\n", "")
+rp("  assign hac_en_ca02h = aocr_q_ca02h[0] | (|hac_q_ca02h);\n", "")
+rp("  assign hpk_en_ca02h = aocr_q_ca02h[0] | (|hpk_q_ca02h);\n", "")
+rp("  assign hd0_en_ca02h = mig3_ca02h | (|hd0_q_ca02h);\n", "")
+rp("  assign sfq_en_ca02h = syl_ca02h | (|sfq_q_ca02h);\n",
+   "  // step 138: the h* and sfq enables, each from its source set's flops\n"
+   "  assign hfr_en_ca02h = (aocr_q_ca02h[0] & (|cfp_v_dv_ca02h)) | (|hfr_q_ca02h);\n"
+   "  assign hac_en_ca02h = (aocr_q_ca02h[0] & (|cap_v_dv_ca02h)) | (|hac_q_ca02h);\n"
+   "  assign hpk_en_ca02h = (|c1q_q_ca02h) | (|c1p_q_ca02h) | (|c1o_q_ca02h) | c1r_q_ca02h | (|hpk_q_ca02h);\n"
+   "  assign hd0_en_ca02h = (mig3_ca02h & ((|cbp_v_dv_ca02h) | (|cd0_v_dv_ca02h))) | (|hd0_q_ca02h);\n"
+   "  assign sfq_en_ca02h = (syl_ca02h & (|sfc_dv_ca02h)) | (|sfq_q_ca02h);\n"
+   "  `CCV_ASSERT(hfr_cover, rst_r02h || hfr_en_ca02h || fr1_ca02h == hfr_q_ca02h)\n"
+   "  `CCV_ASSERT(hac_cover, rst_r02h || hac_en_ca02h || actx1_ca02h == hac_q_ca02h)\n"
+   "  `CCV_ASSERT(hpk_cover, rst_r02h || hpk_en_ca02h || pick_ca02h == hpk_q_ca02h)\n"
+   "  `CCV_ASSERT(sfq_cover, rst_r02h || sfq_en_ca02h || ({NS{syfr_ca02h}} & sfs1x_ca02h) == sfq_q_ca02h)\n")
 open(p, "w").write(s)
 PY
 rm -rf "$t"

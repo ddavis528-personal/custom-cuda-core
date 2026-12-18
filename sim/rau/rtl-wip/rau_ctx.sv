@@ -544,16 +544,12 @@ module rau_ctx #(
   assign hdm_en_ca02h = trig_ca02h | fbpot_ca02h | (|hdm_q_ca02h);
   logic hfr_en_ca02h;
   logic [1:0] aocr_q_ca02h, dmcr_q_ca02h, sycr_q_ca02h, mccr_q_ca02h, flcr_q_ca02h, rmcr_q_ca02h, fmcr_q_ca02h, pmcr_q_ca02h;
-  assign hfr_en_ca02h = aocr_q_ca02h[0] | (|hfr_q_ca02h);
   logic hac_en_ca02h;
-  assign hac_en_ca02h = aocr_q_ca02h[0] | (|hac_q_ca02h);
   logic hpk_en_ca02h;
-  assign hpk_en_ca02h = aocr_q_ca02h[0] | (|hpk_q_ca02h);
   logic hbd_en_ca02h;
   logic [NW-1:0]  bw1_ca02h;
   logic hd0_en_ca02h;
   logic           mig3_ca02h;
-  assign hd0_en_ca02h = mig3_ca02h | (|hd0_q_ca02h);
   logic htd_en_ca02h;
   assign htd_en_ca02h = drc_ca01h | (|htd_q_ca02h);
   logic hts_en_ca02h;
@@ -2074,7 +2070,16 @@ module rau_ctx #(
   assign d0w1_ca02h = low32(cd0_v_dv_ca02h & ~imd0_ca02h);
   `CCV_ASSERT(ifp_cd0, (cd0_v_dv_ca02h & imd0_ca02h) == (cd0_v_dv_ca02h & ifm_q_ca02h))
   logic sfq_en_ca02h;
-  assign sfq_en_ca02h = syl_ca02h | (|sfq_q_ca02h);
+  // step 138: the h* and sfq enables, each from its source set's flops
+  assign hfr_en_ca02h = (aocr_q_ca02h[0] & (|cfp_v_dv_ca02h)) | (|hfr_q_ca02h);
+  assign hac_en_ca02h = (aocr_q_ca02h[0] & (|cap_v_dv_ca02h)) | (|hac_q_ca02h);
+  assign hpk_en_ca02h = (|c1q_q_ca02h) | (|c1p_q_ca02h) | (|c1o_q_ca02h) | c1r_q_ca02h | (|hpk_q_ca02h);
+  assign hd0_en_ca02h = (mig3_ca02h & ((|cbp_v_dv_ca02h) | (|cd0_v_dv_ca02h))) | (|hd0_q_ca02h);
+  assign sfq_en_ca02h = (syl_ca02h & (|sfc_dv_ca02h)) | (|sfq_q_ca02h);
+  `CCV_ASSERT(hfr_cover, rst_r02h || hfr_en_ca02h || fr1_ca02h == hfr_q_ca02h)
+  `CCV_ASSERT(hac_cover, rst_r02h || hac_en_ca02h || actx1_ca02h == hac_q_ca02h)
+  `CCV_ASSERT(hpk_cover, rst_r02h || hpk_en_ca02h || pick_ca02h == hpk_q_ca02h)
+  `CCV_ASSERT(sfq_cover, rst_r02h || sfq_en_ca02h || ({NS{syfr_ca02h}} & sfs1x_ca02h) == sfq_q_ca02h)
   logic lpl_en_ca02h;
   assign lpl_en_ca02h = (|cbp_v_dv_ca02h) | (|lpl_q_ca02h);   // step 136
   always_ff @(posedge rau_core_clk) begin
