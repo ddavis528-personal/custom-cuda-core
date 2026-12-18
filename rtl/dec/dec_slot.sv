@@ -268,6 +268,7 @@ module dec_slot
       for (int b = 0; b < W_INSN / 8; b++)
         past_cd00h[8 * b +: 8] = {8{3'(b / 2) > {1'b0, f_cd00h.length}}};
     end
+    `CCV_ASSERT(dec_slot_n, !x1v_cd01h[j] || dec_n_ok(xe_cd01h[j*WE +: WE]))
     `CCV_ASSERT(dec_slot_instr_len, !rv_cd00h[j] || f_cd00h.fetch_fault ||
                 (f_cd00h.instr & past_cd00h) == '0)
 

@@ -63,6 +63,20 @@ function automatic logic [3:0] dec_nth_bit(input logic [15:0] m, input logic [3:
   dec_nth_bit = b;
 endfunction
 
+// An entry's n against its crack, for the assertion only: the uops a
+// legal word's crack makes (buildUops), which X1's ccv_op_slots count must
+// equal (D13 (12) rev 68). A fault's n is FET's charge, unchecked here.
+function automatic logic dec_n_ok(input dec_entry_t e);
+  logic [4:0] c;
+  c = 5'($countones(e.mask));
+  case (e.kind)
+    DEC_DK_ONE:             dec_n_ok = e.n == DEC_W_N'(1);
+    DEC_DK_ATOM, DEC_DK_CAS: dec_n_ok = e.n == DEC_W_N'(2);
+    DEC_DK_CHWM, DEC_DK_PX: dec_n_ok = e.n == ((c == '0) ? DEC_W_N'(1) : DEC_W_N'(c));
+    default:                dec_n_ok = 1'b1;
+  endcase
+endfunction
+
 // X: the instruction's entry. d is ccv_op_dec(f.instr), sl ccv_op_slots
 // of it. decode()'s order: a fetch fault, then F-ILLEGAL (no row, then
 // length, then range: D13 (3); the cause is one), then buildUops.
@@ -91,14 +105,18 @@ function automatic dec_entry_t dec_x(input ccv_op_dec_t d, input ccv_op_slots_t 
   e.u.group_mask  = f.group_mask;
   e.u.ilen        = f.length;
   legal = d.legal && ({1'b0, d.bytes} == {1'b0, f.length, 1'b0} + 4'd2);
+  // The uops: what FET charged (D12 (21), FET F15 (24); D13 (12) rev 68).
+  // For a word FET fetched, legal or illegal, slotsOfWord: X1's registered
+  // ccv_op_slots, a mask row's popcount (1 when empty), an illegal word's
+  // pad, else 1. A word it could not fetch it counts as one slot (D11 (9)),
+  // whatever its bytes: the one select left on n, on a flop.
+  e.n = f.fetch_fault ? DEC_W_N'(1) : DEC_W_N'(sl.slots);
   if (f.fetch_fault) begin
     e.kind = DEC_DK_FAULT;
-    e.n = DEC_W_N'(1);
     e.u.cause = DEC_CAUSE_FETCH;
     e.u.imm = 32'(f.instr[15:0]);
   end else if (!legal) begin
     e.kind = DEC_DK_FAULT;
-    e.n = sl.slots;                     // 1 when no predecode entry matches
     e.u.cause = DEC_CAUSE_ILLEGAL;
   end else begin
     // sources(): the GPRs read, by srcRegs' rules.
@@ -188,20 +206,16 @@ function automatic dec_entry_t dec_x(input ccv_op_dec_t d, input ccv_op_slots_t 
     e.u.pred_taken    = f.pred_taken;
     // The crack (buildUops' order: chwidth.multi, then the pair, then a
     // predicate transfer).
-    e.n = DEC_W_N'(1);
     e.kind = DEC_DK_ONE;
     if (a.chw == 2'd2) begin
       e.kind = DEC_DK_CHWM;
       e.mask = chwm;
-      e.n = DEC_W_N'(sl.slots);         // ccv_op_slots' count of the word's mask: popOr1(chwm)
     end else if (a.cls == CLS_ATOMIC) begin
       e.kind = d.info.cas ? DEC_DK_CAS : DEC_DK_ATOM;
-      e.n = DEC_W_N'(2);
       e.gs3 = gs[4*3 +: 4];
     end else if (a.pxfer) begin
       e.kind = DEC_DK_PX;
       e.mask = {12'b0, d.qual[0][3:0]};
-      e.n = DEC_W_N'(sl.slots);         // ccv_op_slots' count of pmask4: popOr1
     end
   end
   dec_x = e;
