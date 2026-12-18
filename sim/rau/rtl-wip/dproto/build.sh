@@ -530,6 +530,31 @@ s = s[:_b] + _blk2 + s[_e:]
 rp("  for (genvar c = 0; c < NW; c++) begin : g_dvr\n",
    "  for (genvar c = 0; c < NW; c++) begin : g_dvr\n"
    "    `CCV_ASSERT(dvr_rst, !rst_r02h || (" + _chk + "))\n")
+# step 148 (CG-2/CG-3, WA re:WI-90 (13)(16)(17)): the slot rows, their
+# dv copies and sag load on the per-slot retire condition from flops
+# (rtfc: a slot's live members are all freeing this cycle, hfr_q in place
+# of hfrf, so a superset of rtf), not on every free event (eafr).
+rp("  logic [NS-1:0] hd0s_ca02h, hd1s_ca02h, hd2s_ca02h, rtf_ca02h, rtk_ca02h;\n",
+   "  logic [NS-1:0] hd0s_ca02h, hd1s_ca02h, hd2s_ca02h, rtf_ca02h, rtk_ca02h;\n"
+   "  logic [NS-1:0] rtfc_ca02h;   // step 148: rtf's superset, from flops\n"
+   "  logic          rtfa_ca02h;\n")
+rp("      rtf_ca02h[s]  = hd0s_ca02h[s] & !hd1s_ca02h[s];\n",
+   "      rtf_ca02h[s]  = hd0s_ca02h[s] & !hd1s_ca02h[s];\n"
+   "      rtfc_ca02h[s] = hd0s_ca02h[s] & !(|(memq_ca02h[s] & liveq_ca02h & ~hfr_q_ca02h));\n")
+rp("  // ---- places and counts\n",
+   "  assign rtfa_ca02h = |rtfc_ca02h;\n"
+   "  `CCV_ASSERT(rtfc_cover, rst_r02h || (rtf_ca02h & ~rtfc_ca02h) == '0)\n"
+   "  // ---- places and counts\n")
+rp("    sag_vdv_en_ca02h = eafr_ca02h | ekev_q_ca02h;   // step 137\n",
+   "    sag_vdv_en_ca02h = rtfa_ca02h | ekev_q_ca02h;   // step 148\n")
+rp("  `CCV_ASSERT(sagv_cover, rst_r02h || !((|rtf_ca02h) || (|rtk_ca02h)) || eafr_ca02h || ekev_q_ca02h)\n",
+   "  `CCV_ASSERT(sagv_cover, rst_r02h || !((|rtf_ca02h) || (|rtk_ca02h)) || rtfa_ca02h || ekev_q_ca02h)\n")
+rp("  assign sl_en_ca02h = eafr_ca02h | ekev_q_ca02h |\n",
+   "  assign sl_en_ca02h = rtfa_ca02h | ekev_q_ca02h |\n")
+rp("  assign slr_en_ca02h = eafr_ca02h | ekev_q_ca02h |\n",
+   "  assign slr_en_ca02h = rtfa_ca02h | ekev_q_ca02h |\n")
+rp("  assign sa_en_ca02h = (|sgn_ca02h) | eafr_ca02h | ekev_q_ca02h;\n",
+   "  assign sa_en_ca02h = (|sgn_ca02h) | rtfa_ca02h | ekev_q_ca02h;\n")
 open(p, "w").write(s)
 PY
 rm -rf "$t"

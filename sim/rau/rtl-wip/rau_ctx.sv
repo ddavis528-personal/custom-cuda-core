@@ -827,6 +827,8 @@ module rau_ctx #(
   // check's), when one held it after the free and none does after.
   logic [NW-1:0] memq_ca02h [NS];          // memq[s][c]: c's CTA slot is s
   logic [NS-1:0] hd0s_ca02h, hd1s_ca02h, hd2s_ca02h, rtf_ca02h, rtk_ca02h;
+  logic [NS-1:0] rtfc_ca02h;   // step 148: rtf's superset, from flops
+  logic          rtfa_ca02h;
   logic [NS-1:0] srt_v_ca02h, ssf_v_ca02h, scp_v_ca02h, scs_v_ca02h;
   logic [1:0]    sag_v_ca02h [NS];
   logic  [NW-1:0] liveq_ca02h;
@@ -847,6 +849,7 @@ module rau_ctx #(
       hd1s_ca02h[s] = |(memq_ca02h[s] & liveq_ca02h & ~hfrf_ca02h);
       hd2s_ca02h[s] = |(memq_ca02h[s] & liveq_ca02h & ~hfrf_ca02h & ~hke_ca02h);
       rtf_ca02h[s]  = hd0s_ca02h[s] & !hd1s_ca02h[s];
+      rtfc_ca02h[s] = hd0s_ca02h[s] & !(|(memq_ca02h[s] & liveq_ca02h & ~hfr_q_ca02h));
       rtk_ca02h[s]  = ekev_q_ca02h & !ekem_q_ca02h & hd1s_ca02h[s] & !hd2s_ca02h[s];
       srt_v_ca02h[s] = ((srt_q_ca02h[s] | rtf_ca02h[s] | rtk_ca02h[s]) & !adms_ca02h[s]);
       ssf_v_ca02h[s] = ((ssf_q_ca02h[s] & !sfr_ca02h[s]) | rtf_ca02h[s] | rtk_ca02h[s]) & !adms_ca02h[s];
@@ -856,6 +859,8 @@ module rau_ctx #(
     end
   end
 
+  assign rtfa_ca02h = |rtfc_ca02h;
+  `CCV_ASSERT(rtfc_cover, rst_r02h || (rtf_ca02h & ~rtfc_ca02h) == '0)
   // ---- places and counts
   logic [NW-1:0] kpl_ca02h;  // a place back
   assign kpl_ca02h = hke_ca02h & ((qspk_ca02h & ~cbp_q_ca02h) | qspd_ca02h | qsr_ca02h);
@@ -1205,13 +1210,13 @@ module rau_ctx #(
   logic sag_vdv_en_ca02h;
   always_comb begin
     sag_vdv_en_ca02h = 1'b0;
-    sag_vdv_en_ca02h = eafr_ca02h | ekev_q_ca02h;   // step 137
+    sag_vdv_en_ca02h = rtfa_ca02h | ekev_q_ca02h;   // step 148
     for (int k = 0; k < NS; k++) sag_vdv_en_ca02h |= sag_q_ca02h[k] != sag_v_dv_ca02h[k];
   end
   always_ff @(posedge rau_core_clk) begin
     if (sag_vdv_en_ca02h) for (int k = 0; k < NS; k++) sag_v_dv_ca02h[k] <= sag_v_ca02h[k];
   end
-  `CCV_ASSERT(sagv_cover, rst_r02h || !((|rtf_ca02h) || (|rtk_ca02h)) || eafr_ca02h || ekev_q_ca02h)
+  `CCV_ASSERT(sagv_cover, rst_r02h || !((|rtf_ca02h) || (|rtk_ca02h)) || rtfa_ca02h || ekev_q_ca02h)
   always_ff @(posedge rau_core_clk) eac_dv_ca02h <= eac_ca02h;
   always_ff @(posedge rau_core_clk) mgc0_dv_ca02h <= mgc0_ca02h;
   always_ff @(posedge rau_core_clk) mgc1_dv_ca02h <= mgc1_ca02h;
@@ -2524,12 +2529,12 @@ module rau_ctx #(
     if (t1_en_ca02h)
       for (int u = 0; u < NT; u++) begin t1c_q_ca02h[u] <= t1c_v_ca02h[u]; t1h_q_ca02h[u] <= t1h_v_ca02h[u]; t1o_q_ca02h[u] <= t1o_v_ca02h[u]; end
   end
-  assign sl_en_ca02h = eafr_ca02h | ekev_q_ca02h |
+  assign sl_en_ca02h = rtfa_ca02h | ekev_q_ca02h |
                      (esyv_q_ca02h & ((esyo_q_ca02h == 2'd0) | esyd_q_ca02h)) | aev_q_ca02h;
   // step 129 (CG-2, CG-3): the slot rows' two halves, each under the events
   // that move it: retire and free flags (rtf, rtk, sfr, adms) and the
   // pending-sync pair (adms, mcd)
-  assign slr_en_ca02h = eafr_ca02h | ekev_q_ca02h |
+  assign slr_en_ca02h = rtfa_ca02h | ekev_q_ca02h |
                       (esyv_q_ca02h & (esyo_q_ca02h == 2'd0)) | aev_q_ca02h;
   logic slc_en_ca02h;
   assign slc_en_ca02h = (esyv_q_ca02h & (esyo_q_ca02h == 2'd1) & esyd_q_ca02h) | aev_q_ca02h;
@@ -2554,7 +2559,7 @@ module rau_ctx #(
   logic [NS-1:0] sgn_ca02h;
   always_comb for (int s = 0; s < NS; s++) sgn_ca02h[s] = sag_q_ca02h[s] != 2'(DRR);
   logic sa_en_ca02h;
-  assign sa_en_ca02h = (|sgn_ca02h) | eafr_ca02h | ekev_q_ca02h;
+  assign sa_en_ca02h = (|sgn_ca02h) | rtfa_ca02h | ekev_q_ca02h;
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) for (int s = 0; s < NS; s++) sag_q_ca02h[s] <= '0;
     else if (sa_en_ca02h) for (int s = 0; s < NS; s++) sag_q_ca02h[s] <= sat1(sag_v_ca02h[s]);
