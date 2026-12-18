@@ -28,8 +28,10 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   register-reader. Next new open PI-36.
 
 ## Runs in flight
-- The FV_KILL push (task 33; PI/open-work.md item 00), if its gate is
-  still running: wait with tools/gate-wait.sh.
+- The PI-34 close-out push: db5587638 (SWEEP-13 source 782156840 merged)
+  plus run-svh.sh without its RAU-model switch. If a gate-push log is
+  newer than this note, wait on it with tools/gate-wait.sh; then close
+  PI-34 in the PI tab (no ring).
 
 ## Open work, most urgent first (full state: PI/open-work.md)
 0. Block top done: ccv_pca (5 children, kill entry flops, rinj) is RTL on
@@ -48,19 +50,19 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
    block runs its core a cycle ahead (look-ahead on a copy, idle skip;
    the outputs are on the RTL's wire cycle), R11 on in the block, cmds
    credited at landing; the kill ack is the real core's quiet (a flop, as
-   ack_q), not the look-ahead's. Kernels that kill run under
-   CCV_RAU_IMPL=model: the RAU stub drops kill mask/epoch after its kill
-   (PI-34 (1) to TI, open; pca_eng's kd reads that as a gated-edge kill).
-   PI-34 (2) asks TI for the dpi-shadow pca_dpi.sv and the
-   check-sv-hosted CCV_PCA_RTL section; PI-35 asks WA to reword the
-   spec's "valid goes on, the Stub::send cycle". When TI's stub fix
-   lands, drop run-svh.sh's kills() switch. Next: FA-8 RTL once TI's
+   ack_q), not the look-ahead's. PI-34 done by TI: the RAU stub holds
+   the kill's mask and epoch (52ef82e0d), and gen-top's pca_dpi shadow
+   with check-sv-hosted's CCV_PCA_RTL section (552ffd581) put the run in
+   the gate; run-svh.sh stays as PI's local loop, every kernel on the
+   stub. PI-35 asks WA to reword the spec's "valid goes on, the
+   Stub::send cycle". Next: FA-8 RTL once TI's
    params/schema land; pca-top's uncommitted copy is superseded.
 2. PI-28 (WA ruling A): pca_div merged into pca_eng (13,075 flops; NGD
    24.3 after the t4wc kept copy). Closed at PI rev 78 with those
    figures (95b5e7be0's gate).
-3. PI-29 (IN): answered by IN-71 with 6a6a7ba0a (see above). PI-30 (TI,
-   IN): answered by TI-827 and IN-75/76.
+3. SW-14 done: pca_stats' killed_between is [t_first, t_home] (f507fda11,
+   with RI's 8635e6990 merged), pushed at 6207ac242. re:SW-14 (rung),
+   re:RI-116, re:IN-71, re:IN-75 and PI-29/PI-30 closed at PI rev 88.
 4. Scratch worktrees: pca-comb, pca-dq, pca-m0, pca-try and pca-rd hold
    uncommitted edits: leave them (auto mode refused overwriting pca-rd);
    pca-base is the clean baseline; pca-top holds the block top. Never
@@ -84,8 +86,8 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   needs nothing.
 - PI's daily sweep task trig_01MmZit7vdodk53aSzPFTW9G deleted (Daniel
   approved in conversation; IN-38).
-- SWEEP-10 (source fe58036) merged as a5f23230a; release aa073be merged
-  as 474e19521. PI tab rev 73; bookmarks WI 131, IN 64, TI 818, PI 73.
+- SWEEP-13 (release e2c2d62f0, source 782156840) merged as db5587638.
+  PI tab rev 88; bookmarks IN 105, RI 168, SW 44, PI 88.
 - Fridays: no pings (IN-38; IN runs notice.py reach; answer a stray ping
   with one pong).
 
