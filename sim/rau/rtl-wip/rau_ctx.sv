@@ -435,6 +435,7 @@ module rau_ctx #(
   // the sends (each also its payload's pick register)
   logic            edmv_q_ca02h;                          // ooe_demote
   logic [WW-1:0]   edmw_q_ca02h;
+  logic [WW-1:0]   pdq_u_dm_ca02h;   // step 163: in the demote's gate
   // option D: ooe_alloc's send, from the one-hot events (defined after them)
   logic            eaov_s_ca02h, eapv_s_ca02h, eaov_q_ca02h;
   logic [1:0]      eaop_s_ca02h;
@@ -543,7 +544,7 @@ module rau_ctx #(
   logic hdm_en_ca02h;
   logic          trig_ca02h;
   logic          fbpot_ca02h;
-  assign hdm_en_ca02h = trig_ca02h | fbpot_ca02h | (|hdm_q_ca02h);
+  assign hdm_en_ca02h = trig_ca02h | fbpot_ca02h | (|hdm_q_ca02h) | hacd_q_ca02h | rst_r02h;   // step 162: the demote's gate too
   logic hfr_en_ca02h;
   logic [1:0] aocr_q_ca02h, dmcr_q_ca02h, sycr_q_ca02h, mccr_q_ca02h, flcr_q_ca02h, rmcr_q_ca02h, fmcr_q_ca02h, pmcr_q_ca02h;
   logic hac_en_ca02h;
@@ -2275,11 +2276,10 @@ module rau_ctx #(
   // ooe_demote
   logic dm_en_ca02h;
   assign dm_en_ca02h = tgv_q_ca02h | fbpot_ca02h;
-  logic dmg_en_ca02h;   // step 160
-  assign dmg_en_ca02h = dm_en_ca02h | hacd_q_ca02h | rst_r02h;   // hacd covers edmv and hdmw (both within dmd)
   always_ff @(posedge rau_core_clk) begin
-    if (dmg_en_ca02h) begin
+    if (hdm_en_ca02h) begin   // step 162: hdm's gate; hacd clears edmv and hdmw (both within dmd)
       edmw_q_ca02h <= dm_wp_ca02h;   // read only with edmv
+      pdq_u_dm_ca02h <= ({WW{edmv_q_ca02h}} & edmw_q_ca02h) | ({WW{!edmv_q_ca02h}} & pdq_u_dm_ca02h);   // step 163
       edmv_q_ca02h <= !rst_r02h & dmd_ca02h;
       hacd_q_ca02h <= dmd_ca02h;
 `ifdef CCV_MUT_WOKEN_LOST   // run-rtl.sh's mutant: a wake with its WAIT trigger is lost at the demote
@@ -2289,7 +2289,7 @@ module rau_ctx #(
 `endif
     end
   end
-  `CCV_ASSERT(dm_cover, rst_r02h || dm_en_ca02h || !dmd_ca02h)   // step 160
+  `CCV_ASSERT(dm_cover, rst_r02h || hdm_en_ca02h || !dmd_ca02h)   // step 160, 162
   // syu_alloc's warp and slot (an admission's slot is rau_admit's held one)
   logic sy_en_ca02h;
   assign sy_en_ca02h = sycr_q_ca02h[0] & (dm_en_ca02h | (|ssf_q_ca02h) | (|cap_q_ca02h) | etmv_q_ca02h |
@@ -2875,7 +2875,6 @@ module rau_ctx #(
   assign pmcr_q_ca02h = emgv_q_ca02h ? pmthr_ca02h[2:1] : pmthr_ca02h[1:0];
   // option D: each channel's payload, registered with its want (the send stage)
   logic [$bits({ao_pay_s_ca02h, ao_pay_bc_ca02h, ao_pay_wic_ca02h, ao_pay_ct_ca02h, eaot_s_ca02h, eaow_s_ca02h, ao_pay_op_ca02h})-1:0] pdq_u_ao_ca02h;
-  logic [$bits(edmw_q_ca02h)-1:0] pdq_u_dm_ca02h;
   logic [$bits({sy_pay_ll_ca02h, sy_pay_w_ca02h, sy_pay_m_ca02h, sy_pay_bc_ca02h, sy_pay_bb_ca02h, psys_ca02h, esyo_q_ca02h})-1:0] pdq_u_sy_ca02h;
   logic [$bits({mlo_ca01h, mcl_ca01h, mcb_ca01h, mlb_ca01h, mc_pay_sl_ca01h, mc_pay_sb_ca01h, adm_s_ca01h})-1:0] pdq_u_mc_ca02h;
   logic [$bits({fl_pay_m_ca02h, fct_q_ca02h, asid_ca01h})-1:0] pdq_u_fla_ca02h;
@@ -2897,7 +2896,6 @@ module rau_ctx #(
   assign pdmg_en_ca02h = emgv_q_ca02h;
   always_ff @(posedge rau_core_clk) begin
     if (pdao_en_ca02h) pdq_u_ao_ca02h <= {ao_pay_s_ca02h, ao_pay_bc_ca02h, ao_pay_wic_ca02h, ao_pay_ct_ca02h, eaot_s_ca02h, eaow_s_ca02h, ao_pay_op_ca02h};
-    if (pddm_en_ca02h) pdq_u_dm_ca02h <= edmw_q_ca02h;
     if (pdsy_en_ca02h) pdq_u_sy_ca02h <= {sy_pay_ll_ca02h, sy_pay_w_ca02h, sy_pay_m_ca02h, sy_pay_bc_ca02h, sy_pay_bb_ca02h, psys_ca02h, esyo_q_ca02h};
     if (pdmc_en_ca02h) pdq_u_mc_ca02h <= {mlo_ca01h, mcl_ca01h, mcb_ca01h, mlb_ca01h, mc_pay_sl_ca01h, mc_pay_sb_ca01h, adm_s_ca01h};
     if (pdfl_en_ca02h) pdq_u_fla_ca02h <= {fl_pay_m_ca02h, fct_q_ca02h, asid_ca01h};

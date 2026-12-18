@@ -786,6 +786,27 @@ rp("  logic bd_en_ca02h;\n"
    "  end\n",
    "  `CCV_ASSERT(bd_cover, rst_r02h || hbd_en_ca02h || !bfnd_ca02h)   // step 161\n")
 rp("  logic [WW-1:0]   ebdw_q_ca02h;\n", "")
+# step 162 (CG-3): the demote's gate is hdm's: one enable, hdm_en, now with
+# hacd (which clears edmv, hacd and hdmw) and the reset. dmg_en (dm_en | hacd)
+# was on for the same cycles as hdm_en and measured a CG-3 of its own; dmd is
+# within trig | fbpot (dm_cover).
+rp("  assign hdm_en_ca02h = trig_ca02h | fbpot_ca02h | (|hdm_q_ca02h);\n",
+   "  assign hdm_en_ca02h = trig_ca02h | fbpot_ca02h | (|hdm_q_ca02h) | hacd_q_ca02h | rst_r02h;   // step 162: the demote's gate too\n")
+rp("  logic dmg_en_ca02h;   // step 160\n"
+   "  assign dmg_en_ca02h = dm_en_ca02h | hacd_q_ca02h | rst_r02h;   // hacd covers edmv and hdmw (both within dmd)\n", "")
+rp("    if (dmg_en_ca02h) begin\n", "    if (hdm_en_ca02h) begin   // step 162: hdm's gate; hacd clears edmv and hdmw (both within dmd)\n")
+rp("  `CCV_ASSERT(dm_cover, rst_r02h || dm_en_ca02h || !dmd_ca02h)   // step 160\n",
+   "  `CCV_ASSERT(dm_cover, rst_r02h || hdm_en_ca02h || !dmd_ca02h)   // step 160, 162\n")
+# step 163 (CG-4): dm's send-stage payload pdq_u_dm (5) joins the demote's
+# gate (dmg_en covers edmv through hacd), loading edmw with edmv, AND-OR.
+rp("    if (pddm_en_ca02h) pdq_u_dm_ca02h <= edmw_q_ca02h;\n", "")
+rp("  logic [$bits(edmw_q_ca02h)-1:0] pdq_u_dm_ca02h;\n", "")
+rp("  logic [WW-1:0]   edmw_q_ca02h;\n",
+   "  logic [WW-1:0]   edmw_q_ca02h;\n"
+   "  logic [WW-1:0]   pdq_u_dm_ca02h;   // step 163: in the demote's gate\n")
+rp("      edmw_q_ca02h <= dm_wp_ca02h;   // read only with edmv\n",
+   "      edmw_q_ca02h <= dm_wp_ca02h;   // read only with edmv\n"
+   "      pdq_u_dm_ca02h <= ({WW{edmv_q_ca02h}} & edmw_q_ca02h) | ({WW{!edmv_q_ca02h}} & pdq_u_dm_ca02h);   // step 163\n")
 open(p, "w").write(s)
 PY
 rm -rf "$t"
