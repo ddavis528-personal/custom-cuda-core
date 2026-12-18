@@ -123,16 +123,29 @@ History and older register notes: .claude/handoff/EI/history.md.
   'dec-test: 14 tests, 14 controls caught' just before 'dec-test: all passed';
   IN holds 14/14 as floors, EI raises them in its own commits and rows IN.
   EI rev 23 answered; close EI-14 once 87e2a59db lands.
-- Bookmarks: EI 24, FA 82, TI 868, IN 86, DEC tab 59.
+- TI-891 (TI rev 879): TI landed 430a88182 (ccr-183cc441-doowtf; carries
+  ce9338167 ti-fa24, 6405250af EI-12 fix, 849abef67, SWEEP a1c70b703; plus
+  TI-883 FET timed-wait park, TI-884 idle mark, TI-887 F7 code_bounds/asid/
+  execute bit). No DEC change asked; ask: merge before the next push.
+  Merged on ccr-f0003c42-ae1cos as 82c603f27 (walkthrough.md: TI's side), then
+  ei-dec-decoder as 10d826222 (clean). Pre-checked in ti4 at 10d826222 (pin
+  40b24d4 unchanged; kr10): 74/74 clean under CCV_DEC_IMPL=model; only wait's
+  cycles moved, 1261 -> 1305 (stub DEC 1299: TI's park, not DEC); rokill
+  wp-past-fault 52/26/23; dec-swap-src fails vadd; dec-no-sext fails addrneg,
+  loop, divtail (passes vadd: no negative immediate); 14/14 core and 3 decode
+  tests pass, every control fails. Gate-push started 03:10
+  (job-gate-push-20261218-031017-2812.log). After it passes: answer TI-891,
+  close EI-12, notify TI. Note check-kernel runs neither dec-no-sext nor
+  dec-swap-src (main.cpp only accepts them): candidates for a TI row.
+- Bookmarks: EI 24, FA 82, TI 879, IN 86, DEC tab 59.
 
 ## Open work, most urgent first
 1. Main branch: the kill bins merge gating (job-gate-push-20261217-213542-18532.log).
    On pass: merge ei-dec-model (run-tests.sh, this handoff), notice.py fresh,
    gate-push.
 2. (done) ti4 SV-hosted and TI-880 verified.
-3. TI lands ti-fa24 + 6405250af -> merge it (rules above) and ei-dec-decoder;
-   check-kernel (wp-past-fault) and run-decode-test.sh under the model;
-   gate-push.
+3. TI-891's merge + ei-dec-decoder gating (see above); then the decoder is in
+   the push branch and ei-dec-decoder is retired (work on ei-dec-model).
 4. O-100 ranges and F-ILLEGAL kernels when they land (dec-no-range must fail).
 5. Serial 8/9 (D12 (11)) once OOE decodes serial 8.
 6. DEC RTL after FA's partition. Remove scratch ti4 when done.
