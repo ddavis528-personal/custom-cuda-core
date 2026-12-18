@@ -15,7 +15,7 @@
 #                                       passes, each broken one must fail
 set -uo pipefail
 cd "$(dirname "$0")/.."
-MIN_TOTAL=67
+MIN_TOTAL=76
 say() { printf '  %-52s %s\n' "$1" "$2"; }
 
 # judge LOG RC: 0 when the log holds all three lines, consistent and at the
