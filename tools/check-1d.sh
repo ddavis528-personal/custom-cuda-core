@@ -545,6 +545,22 @@ if [ "$ar_common" = 0 ] && [ "$ra_rcu" = 0 ] &&
 else
   bad "CCV-L23: only the block's architect signs" "ar/common exit $ar_common, ra/rcu exit $ra_rcu: $(grep -m1 'CCV-L23' "$TMP/ar-ooe.log")"
 fi
+# The blocks given their own architects since (AR 580): each one's architect
+# signs there, and AR, the default it would otherwise fall back to, is refused.
+ba_bad=""
+for pair in syu:SA lane:RA sfu:RA rau:WA pca:WA fet:FA dec:FA; do
+  d=${pair%%:*}; who=${pair#*:}
+  sed "s/\"by\": \"OA\"/\"by\": \"$who\"/" rtl/lint/reference_table.feedback.json >"$TMP/ma/reference_table.feedback.json"
+  python3 tools/lint-rtl.py --signer-path=rtl/$d "$TMP/ma/reference_table.sv" >"$TMP/own-$d.log" 2>&1 || ba_bad="$ba_bad $d:$who-refused"
+  sed 's/"by": "OA"/"by": "AR"/' rtl/lint/reference_table.feedback.json >"$TMP/ma/reference_table.feedback.json"
+  python3 tools/lint-rtl.py --signer-path=rtl/$d "$TMP/ma/reference_table.sv" >"$TMP/ar-$d.log" 2>&1
+  grep -q "table park_cy04h is refused: not an architect's (by 'AR'; it needs $who)" "$TMP/ar-$d.log" || ba_bad="$ba_bad $d:AR-passed"
+done
+if [ -z "$ba_bad" ]; then
+  say "CCV-L23: SA, RA, WA and FA sign their blocks (AR 580)" "PASS (7 directories: owner passes, AR refused)"
+else
+  bad "CCV-L23: SA, RA, WA and FA sign their blocks (AR 580)" "$ba_bad"
+fi
 for v in one both extra; do
   mkdir -p "$TMP/xb-$v"
   cp rtl/lint/reference_kp.sv rtl/lint/reference_pc.sv rtl/lint/reference_xc.sv "$TMP/xb-$v/"

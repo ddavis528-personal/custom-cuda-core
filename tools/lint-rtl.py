@@ -358,9 +358,15 @@ def late_uses(body, start):
 # Who signs (DA-135, 2026-11-24): the architect who owns the block, and no
 # one else -- MA for MIU and DCU, OA for OOE, RA for RCU, AR for the blocks AR
 # owns (every other rtl/ directory). A loop that crosses two blocks needs both
-# architects: "by" is then a list naming each, and nothing more.
+# architects: "by" is then a list naming each, and nothing more. The blocks
+# Daniel has given their own architects since (AR 580): SYU to SA and LANE
+# (with SFU, should it get a directory) to RA (DA rev 150), RAU and PCA to WA
+# (DA rev 139), FET and DEC to FA (AR 528); the ones not yet made are listed
+# now so none of them ever falls back to AR.
 BLOCK_ARCH = (("rtl/ooe/", "OA"), ("rtl/miu/", "MA"), ("rtl/dcu/", "MA"),
-              ("rtl/rcu/", "RA"),
+              ("rtl/rcu/", "RA"), ("rtl/lane/", "RA"), ("rtl/sfu/", "RA"),
+              ("rtl/syu/", "SA"), ("rtl/rau/", "WA"), ("rtl/pca/", "WA"),
+              ("rtl/fet/", "FA"), ("rtl/dec/", "FA"),
               # check-1d's fixtures read as OOE modules unless --signer-path
               # places them elsewhere.
               ("rtl/lint/", "OA"))
