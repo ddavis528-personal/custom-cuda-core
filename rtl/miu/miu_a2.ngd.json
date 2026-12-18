@@ -162,6 +162,18 @@
       "by": "MA",
       "date": "2026-11-30",
       "why": "From miu_lead's (* keep *) flops (out 0), as fm: the VPN's low half and the page offset each read their own copy, one fanout stage less on the drop's path (MI-91 (2)(d), MA rev 324)."
+    },
+    "pde_cm08h": {
+      "required": 11.0,
+      "by": "MA",
+      "date": "2026-12-17",
+      "why": "Read by miu_mq's MA-54 hold at arrival 11.0 (MI-212, MA rev 589): this side is held to 11.0; it comes from a flop today."
+    },
+    "ppe_cm07h": {
+      "required": 11.0,
+      "by": "MA",
+      "date": "2026-12-17",
+      "why": "Read by miu_mq's MA-54 hold at arrival 11.0 (MI-212, MA rev 589): this side is held to 11.0; it comes from a flop today."
     }
   }
 }

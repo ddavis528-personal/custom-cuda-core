@@ -18,15 +18,21 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   SWEEP-n source before pushing.
 
 ## Runs in flight
-- ti-fa24 (/home/user/ti-fa24) gate-push on e4bc94cc9+: ti-fa24 + SWEEP-12
-  + ti-sw4 (CRU twake, FAIR_N doc) + TI-wait: timed-wait park (FI-16,
-  TI-883), parked idle mark (FA-30, TI-884), F7 fields (FA-31, TI-887:
-  code_bounds VPNs, restore asid/bounds, itlb execute [32]) with MI's
-  (MI-215) and WI's (WI-87) model edits. Two earlier runs failed only on
-  OOM (ngd miu_rec_80 pre-split; then cg, TI's own scratch builds beside
-  the gate): run NOTHING heavy while a gate runs. On PASS: ring FI, EI, SI,
-  RI, OI, MI, WI, FA; then ti-ops (SFU batch; OI-431), ti-rs (PI-32), pin
-  7596190+ (SA, CP-115). Remove the wt-wait scratch worktree.
+- LANDED 3f25615fe (TI-901; rung EI FI MI FA): FI-18 slot count (gen-ops
+  predecodeOfWord, stub.h slotsOfWord, FET charge, DEC stub pad, wp-unpadded
+  control under CCV_RAU_DEMOTE=occmo3: check-kernel exports demotion off),
+  CCV_DCU_CE_SECOND_UE (MI-219), MI's bins. Before it 2eebfbd68 (TI-899): RAU
+  wake restore, FET timed_parked (SI), kill mask/epoch hold (PI-34 (1)).
+- NEXT: PI-34 (2): gen-top pca_dpi.sv + CCV_PCA_RTL section in check-sv-hosted
+  after PI's test/pca/run-svh.sh (6f5e30ef8). Then TI-885 (FI-17 (h)).
+- MI adds its MI-149/150 control rows and three kernels on its own branch
+  (TI-898, TI-900); MI drops the AR 436 SKIPs (TI-890).
+- HOLD the makeMiu flip (MIU model default) until MI-218's six bins are reached,
+  cm128 is in and MA-75 is priced (DA, via MA rev 605).
+- MI-216 (TI-890): MI drops the two AR 436 model SKIPs in check-kernel on its
+  own branch (TI's consent); else TI does it after the SWEEP carrying 79394e96a.
+- Next pushes: ti-ops (SFU batch; OI-431), ti-rs (PI-32), pin 7596190+ (SA,
+  CP-115). Run NOTHING heavy while a gate runs (two OOM kills).
 - Queued: TI-885 DEC stub fetch_fault crack + CRU/FET invalidate handle;
   TI-884 controls once OI reads final_exit on waits.
 - FET merges (TI-881, FA F15 (19)/(20)): per-lane record cursor, uop tid
