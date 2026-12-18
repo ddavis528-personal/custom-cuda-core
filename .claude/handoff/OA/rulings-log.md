@@ -263,3 +263,9 @@ OOE's copy of timed_only agreed: FET sets it, DEC copies to crack siblings, OOE 
 - OA 713 (re OI-437): OA 712's fold site corrected. ren2 never sees fx (decq fill bit 117 goes straight to rob_w). Fold fx = final_exit && (serial==3) inside ooe_decq at the fill slice's staging; serial/final_exit positions as decq parameters, no logic in ccv_ooe; PF 118 unchanged; within decq fill-side NGD budget or OI raises a budget row. OA 712's rob_tb assertion (control fx-raw) and wt-fa30 model/RTL agreement stand. S1 0 (structural).
 
 - OA 714 (re FI-18 (b), rokilllane, 2 credits returned at 2529 after warp 3's kill notice at 2528): OA 694 stands. The notice is the slot's whole flush credit; FET zeroes the slot's credits out. OOE suppresses, rather than delays, FET-facing decq credit returns for pre-notice uops from the notice cycle on; OA 455 A (one credit per consumed uop) still holds for DEC's link counter. Post-notice uops return as usual. FET's assert stays strict and count-based (returns <= credits out since the last notice); no bound and no epoch on the channel. OI fixes the model, checks the RTL, and adds the assert with a negative control. S1 0 (structural). Needs OI, FI; answered.
+
+## OA 715 (rev 716), re OI-438, piece (f)
+- Signed all 15 CCV-L23 declarations as written in OI-438 (2 tables, 7 rename reads, 6 ccv_ooe reads). The signature holds only if OI commits exactly that text, the real lint reaches 0 and the gate is green.
+- u_ratmap mpw/mpa offset: option A (nets _cq04h; u_slot.mpw/mpa_cq01h lag 3, free_map_wait; slot_tb mpw-drop). B (a check-xloop-lag exception) refused; it would be DA's.
+- Item 5: the rbusy_l budget removal is fine. Dropping ooe_slot's evo copy flop is OK only if check-ngd's copy rule passes; otherwise DA waiver for 8 vs 7 ungated flops.
+- The lint-rtl.py bugs are IN's. S1 0 (structural).
