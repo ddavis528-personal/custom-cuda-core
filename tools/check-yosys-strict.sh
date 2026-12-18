@@ -92,7 +92,11 @@ done
 for fx in test/yosys/ys_*.sv; do
   p=$(sed -n 's|^// Provokes: ||p' "$fx")
   [ -z "$p" ] && continue
-  printf '%s\n' "${PATS[@]}" | grep -qxF "$p" ||
+  # Not "printf | grep -q": grep -q exits at its match, printf can take
+  # SIGPIPE writing the rest, and pipefail reads that as unlisted (MA, rev 615).
+  listed=0
+  for q in "${PATS[@]}"; do [ "$q" = "$p" ] && { listed=1; break; }; done
+  [ "$listed" = 1 ] ||
     bad "$(basename "$fx")" "provokes '$p', which the shim does not list"
 done
 
