@@ -227,7 +227,7 @@ state and TI's handover list: search it, don't read it whole).
    sections apart'. b07e8ff56: stand-in span file for the whole selftest,
    must stay empty (control); spans_aside no-op mutant caught. Goes out
    in the same full gate as SI-4 (1b9dbb790 floors 28/22; IN-94 rev 80).
-   Last IN row IN-107 (rev 93, node m8yvbw8rqgz.91704). Bookmarks: IN 93, FI 34, SI 7, EI 24,
+   Last IN row IN-108 (rev 94, node m8yvbw8rqgz.92311). Bookmarks: IN 94, FI 34, SI 7, EI 24,
    PI 84, FI 25, SI 6, WI 147, AR 584, EI 22.
    WI-86 (3) (IN-98, no ring): miu_rec_80 Verilator OOM at CCV_JOBS=2 on
    8729c9c6c (pre-5f17dde17); same cause. Promised: if a gate carrying
@@ -282,9 +282,12 @@ state and TI's handover list: search it, don't read it whole).
    job ...20261218-000547-769, killed by a restart; RESUMED as
    ...20261218-011740-438. On pass: short row Re EI-14 pushed (no ring;
    EI closes EI-14 on it). in-handoff-dec deleted.
-   Next bundle: c3ade01e0 fet floor 67 (IN-107 Re FI-14, FI rung; verified
-   on FI's fc6fb5ee0, 68 fails). FI's branch lacked fet_unit (c3b971703):
-   told to merge ours.
+   PUSHED dec_unit 331d24fe3 (RESUMED SCOPED PASS 37/37); IN-108 (rev 94,
+   no ring) Re EI-14. GATING fd4d461c6: c3ade01e0 fet floor 67 (IN-107 Re
+   FI-14; verified on FI's fc6fb5ee0, 68 fails); job
+   ...20261218-020959-30888. On pass nothing to write. FI merges only
+   SWEEP-n + TI's branch (Daniel's rule for FI): fet_unit reaches FI by
+   the next SWEEP. WA pinged 2026-12-18; pong sent.
 -0.1 FI-14 (IN-96, rev 82; no ring): fet_unit c5b36c988 (check-fet-unit.sh,
    N = T + C >= 29, verify.sh job, gate-scope sim/fet/). FI-13 closed by FI.
    Full gate bundle now: syu_unit, fet_unit, PI-33, b266fd471. Next:
