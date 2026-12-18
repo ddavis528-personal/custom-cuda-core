@@ -2271,7 +2271,11 @@ def check_file(path, rel):
         def d_side(net):
             """Every read of net is inside an always_ff."""
             reads = [m.start() for m in re.finditer(r"\b%s\b" % re.escape(net), src)
-                     if not re.match(r"\s*(?:\[[^\]]*\]\s*)?=(?!=)", src[m.end():])]
+                     # an assignment's target is no read, a compound one
+                     # ("x |= y") included (MI-225)
+                     if not re.match(r"\s*(?:\[[^\]]*\]\s*)?"
+                                     r"(?:<<<|>>>|<<|>>|[|&^+\-*/%])?=(?!=)",
+                                     src[m.end():])]
             reads = [r for r in reads if not re.search(r"\blogic\b[^;]*$", src[max(0, r - 200):r])]
             return bool(reads) and all(any(a <= r < b for a, b in ff_spans) for r in reads)
 
