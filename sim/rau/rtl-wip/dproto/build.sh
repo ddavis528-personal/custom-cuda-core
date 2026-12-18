@@ -664,6 +664,22 @@ rp("  logic [NW-1:0] crst_v_dv_ca02h ;\n", "")
 rp("        crst_v_dv_ca02h[c] <= '0;\n", "")
 rp("        crst_v_dv_ca02h[c] <= crst_v_ca02h[c];\n", "")
 rp("  assign tcrstd_ca02h = |(tgsd_ca02h & crst_v_dv_ca02h);\n", "  assign tcrstd_ca02h = |(tgsd_ca02h & crst_q_ca02h);   // step 155: crst_q is the dv copy\n")
+# step 156 (CG-4): crst as load-or-keep terms under row_en, as step 135 did
+# for ct1 and cpl. Read through crst_v's mux chain, whose leaf is the
+# register itself, synthesis drew each row's crst its own exact enable: 32
+# one-flop gates outside a gate of 8 at step 154's unit measure. crst_form
+# holds the terms to crst_v.
+rp("  assign plkp_ca02h = ~(hfrf_ca02h | hbd_ca02h | hke_ca02h | had_ca02h);\n",
+   "  assign plkp_ca02h = ~(hfrf_ca02h | hbd_ca02h | hke_ca02h | had_ca02h);\n"
+   "  logic [NW-1:0] rsld_ca02h, rskp_ca02h;   // step 156: crst sets on an activate, keeps unless freed or killed\n"
+   "  assign rsld_ca02h = hac_ca02h & ~(hke_ca02h | had_ca02h);\n"
+   "  assign rskp_ca02h = ~(hfrf_ca02h | hke_ca02h | had_ca02h);\n")
+rp("        crst_q_ca02h[c] <= crst_v_ca02h[c];\n",
+   "        crst_q_ca02h[c] <= rsld_ca02h[c] | (rskp_ca02h[c] & crst_q_ca02h[c]);\n")
+rp("  for (genvar c = 0; c < NW; c++) begin : g_tcp\n",
+   "  for (genvar c = 0; c < NW; c++) begin : g_tcp\n"
+   "    `CCV_ASSERT(crst_form, rst_r02h || !row_en_ca02h[c] ||\n"
+   "      ((rsld_ca02h[c] | (rskp_ca02h[c] & crst_q_ca02h[c])) == crst_v_ca02h[c]))\n")
 open(p, "w").write(s)
 PY
 rm -rf "$t"

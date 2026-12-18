@@ -2479,6 +2479,9 @@ module rau_ctx #(
   assign t1kp_ca02h = ~(hfrf_ca02h | hpk_ca02h | hke_ca02h | had_ca02h);
   assign plld_ca02h = hbd_ca02h & ~(hke_ca02h | had_ca02h);
   assign plkp_ca02h = ~(hfrf_ca02h | hbd_ca02h | hke_ca02h | had_ca02h);
+  logic [NW-1:0] rsld_ca02h, rskp_ca02h;   // step 156: crst sets on an activate, keeps unless freed or killed
+  assign rsld_ca02h = hac_ca02h & ~(hke_ca02h | had_ca02h);
+  assign rskp_ca02h = ~(hfrf_ca02h | hke_ca02h | had_ca02h);
   for (genvar c = 0; c < NW; c++) begin : g_ctx
     assign row_en_ca02h[c] = hdm_ca02h[c] | hfr_ca02h[c] | hac_ca02h[c] | hpk_ca02h[c] | hbd_ca02h[c] |
                         hd0_ca02h[c] | htd_ca02h[c] | hts_ca02h[c] | htm_ca02h[c] | hty_ca02h[c] |
@@ -2502,7 +2505,7 @@ module rau_ctx #(
         cst_q_ca02h[c]  <= cst_v_ca02h[c];
         crm_q_ca02h[c]  <= crm_v_ca02h[c];
         crs_q_ca02h[c]  <= crs_v_ca02h[c];
-        crst_q_ca02h[c] <= crst_v_ca02h[c];
+        crst_q_ca02h[c] <= rsld_ca02h[c] | (rskp_ca02h[c] & crst_q_ca02h[c]);
         cprv_q_ca02h[c] <= cprv_v_ca02h[c];
         cow_q_ca02h[c]  <= cow_v_ca02h[c];
         cfp_q_ca02h[c]  <= cfp_v_ca02h[c];
@@ -3216,6 +3219,8 @@ module rau_ctx #(
   `CCV_ASSERT(fsel_copy, rst_r02h || fselo_q_ca02h == fsel_q_ca02h)
   `CCV_ASSERT(rf_copy, rst_r02h || rfo_q_ca02h == rf_x_ca02h)
   for (genvar c = 0; c < NW; c++) begin : g_tcp
+    `CCV_ASSERT(crst_form, rst_r02h || !row_en_ca02h[c] ||
+      ((rsld_ca02h[c] | (rskp_ca02h[c] & crst_q_ca02h[c])) == crst_v_ca02h[c]))
     `CCV_ASSERT(tcp_form, rst_r02h || !row_en_ca02h[c] ||
       (((({WT1{t1ld_ca02h[c]}} & eaot_s_ca02h) | ({WT1{t1kp_ca02h[c]}} & ct1_q_ca02h[c])) == ct1_v_ca02h[c]) &&
        ((({WPL{plld_ca02h[c]}} & ebdp_q_ca02h) | ({WPL{plkp_ca02h[c]}} & cpl_q_ca02h[c])) == cpl_v_ca02h[c])))
