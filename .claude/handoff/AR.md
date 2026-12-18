@@ -42,9 +42,296 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - No dated tasks. Never work around a permission refusal. User email private.
 
 ## Runs in flight
-- None. (SWEEP-8 merge gated and pushed 12-15 at 3feed28c7.)
+- SI-7 (SI tab 9785b528-4b5f rev 12; Needs SA, AR): SYU model M0, cm32/
+  cm128 0.000%, S1 +0.675% at CCV_SYU_CRU=1, all but 0.019% the wait
+  kernel's NANOWAIT 1000 sleep vs the stub's at-once answer. AR 577
+  (.941080, rev 586; SI notified): bar doesn't count the sleep; charge
+  wait its overhead (2357-1299-1000 = 58 cycles), S1 ~+0.055%; SI to
+  confirm the count unit and tick. Daniel may overrule.
+  SA (SA rev 43) ruled the same reading, wait reported apart, no PF row;
+  AR 578 (rev 587; SI notified) defers to SA, asks wait's report show its
+  ~58-cycle overhead. Closed for AR.
+  SI (SI rev 14) took it: count is core cycles (CRU ticks 1/cycle); lnorm1/
+  transp4 are SYU's 6-cycle report-to-release vs the stub's 2 (+4 per
+  serial barrier), within the bar. Watch if barrier kernels gain weight.
+- MA-75 (MA .660437, rev 603; Needs AR, RA, DA): cm32 +69.8% from the
+  per-line RCU pass; multi-line pass (<= DCACHE_LOOKUPS 4 lines/message).
+  AR 576 (.938883, rev 585; MA, RA notified): meets AR 433 with no new
+  condition (one secmask, one slot check; (b) unchanged), same-cycle lines
+  only, no hold buffer, ~+2 NGD 4:1 line select; RA to confirm MW is
+  line-agnostic; AR's view: makeMiu flip waits if cheap (Daniel rules).
+  RA-263 (RA rev 241): confirmed, MW line-agnostic, 0 GE 0 NGD in RCU.
+  MA .662047 (rev 605): DA ruled the makeMiu flip waits for MA-75's price;
+  MA prices under the same-cycle rule. Watch for flops/NGD/cm32/cm128/S1.
+  MA-75 priced (MA rev 608): zero gain (cm32 3,818,267 all variants, S1
+  390); DCU answers ~1 line/2 cycles, gap is DCU credit wait (3.17M);
+  MA recommends drop, release the flip, credit wait as an MI/DI row. No
+  ask of AR; Daniel rules. AR's view given to Daniel: agree to drop.
+  CLOSED (MA .665847, rev 612): DA dropped MA-75; the MIU flip proceeds.
+- SA-29 (SA rev 37, Needs IS, AR): O-74 bar.init carry over arrivals from
+  several instructions needs an order SYU doesn't keep; SA asks IS for (1)
+  any legal interleaving or (2) complete-all-carry-none. Interim: ctx then
+  lane ascending, bin init_carry_multi_report. AR 573 (.934074, rev 582; IS,
+  SA notified): no order list; favours (2), since the interim can invert a
+  happens-before so (1) doesn't save it; the oracle must match; a hit is a
+  known mismatch, not a pass. Watch IS's O-74 ruling and CP's kernel answer.
+  IS-32 (IS rev 249) recast it as (A) unspecified / (B) happens-before /
+  (C) complete-all, asking AR to price (B). AR 574 (.935441, rev 583; IS
+  notified): ordering free (arrive reported at retire after its release
+  fence, stores commit at retire, one in-order ooe_syu_bar channel; an
+  invariant for OA/MA), but keeping the order is 655,360 bits of rank plus
+  an n-lowest select; recommends (C). CLOSED: IS rev 250, Daniel ruled
+  O-102 (C) complete all, carry none; ccv-sim initBarrier and SYU follow.
+- RA-260 (RA rev 238, LANE tab rev 55): LAT_LANE 7 kept by moving the lane
+  front end (byp, swizzle, unpack, Booth recode ~14 NGD) into payload cycle
+  A+2, before capture. Daniel (relayed by MA in OI-428, confirmed to RA):
+  LAT stays 7, LAT 8 row waits on vetting; cm128 hang at LANE 8 fixed
+  regardless. OI-428: LAT 8 costs S1 +0.836%, cm32 +2.06%. AR 572 (.931774,
+  rev 581; RA, TI notified): OK in principle as a second-kind no_flop end
+  (lane_rcu_res@rcu twin, AR rev 326); 14 > 12 so the budget is Daniel's,
+  from synthesis; copy 7 route src:1 > lane_06:1 > dst:0 breaks the
+  no-repeater condition, RA/TI must close; check-ngd for A+2/E1-E3, dp2 Pb
+  shift 26 (decode shift in A+2) before RA-230 is withdrawn. RA-262 (RA
+  rev 240): (1)(3)(4) agreed; (2) closed, verified: live links.json has no
+  routes (links []), copy 7's lane_06 route is only the _doc example, and
+  ccv_links refuses a no_flop_port_budget end whose link takes a repeater.
+  dp2 shift from the 11x11 tap, gated 4:2 in E2, ~24. Synthesised numbers
+  come from LI's first measurement. No reply needed.
+  DANIEL 12-17 (DA row .156235, DA rev 155), on the over-12 budget: "This
+  budget may be ok for logic that is very close to RCU, but it will be a
+  problem for logic that is further away. This is one place where we will
+  have to start thinking about the floorplan to some extent. I will need to
+  settle this with RA". NOT ruled; Daniel and RA settle it. AR's part if
+  asked: Q-42 floorplan reach (RCU-to-lane wire per lane copy).
+- IS-31 (IS rev 246, CP-112 (a)): Format K min.s/max.s imm4 signedness
+  (O-101). AR 571 (.930490, rev 580, IS notified): AR favours option 1,
+  uimm4 0..15 + signed compare (F-223 as is). Daniel took option 1 in IS's
+  session (IS rev 248: O-101 recorded, IS-31 closed). CLOSED; no DA row from
+  AR (his words were not in this session).
+- PUSH HOLD (Daniel, verbatim): "The reason that your gate is taking so
+  long is that the cache is broken on the GitHub side as result of a recent
+  infrastructure bug. We are fixing. Hold until that fix gets through and it
+  will be fast". No gate-push until Daniel says the fix is through or a SWEEP
+  shows CI publishing its cache again (IN-86: d1986ffac fixes check-sweep's
+  ccache controls; IN asked Daniel for an early release carrying it). Do not
+  clear the ccache (5.1 GB). Disk 12-17: 17 GB free, scoped gate needs 22.
+  Newest SWEEP source a1c70b703 merged locally as f2194c32c (12-17; carries
+  SWEEP-9/10/11 sources, release_check passes); IN-68 answered by AR 570
+  (.929915, rev 579), no notice.
+- Sweep source aa073be (release 1cad6fe9c, 12-16) merged locally as
+  053518ab1, NOT pushed: gate-push's disk preflight refused (9.6 GB free,
+  22 GB needed). Clearing AR's old Nov experiment worktrees
+  (ar-work/wt7, wt8, wt9, wtb7, wtw8) and ar-work/oracle (5.7 GB) needs
+  Daniel's approval; the core build/ (6.3 GB) may need clearing too. Then
+  gate-push and gate-wait. The handoff and lane-arch commits after
+  053518ab1 ride the same push.
+- New rule at the merge (CLAUDE.md, Daniel 12-15): merge the newest
+  SWEEP-n source before answering a notice (`notice.py fresh`).
+- RA-227 answered by AR 540 (.869970, rev 545): LANE review; lane-arch.md
+  bypass line fixed (the history and compare are RCU's). AR 539 corrected
+  at rev 544 (stale-epoch drop is a conflict for FA/OA, not a ruling).
+- RA-229 (round 1, LANE datapath) answered by AR 541 (.873471, rev 546),
+  RA notified: decode via ccv_op_attr; FMA split E1/E2/E3 with an NGD
+  estimate, a miss priced as uniform LAT_LANE 8 (PF row, S1); five SFU
+  table sets; A2 fadd reuses FP32 fadd if IS confirms; gate the leads from
+  the wake. Round 2 (RA-232, RCU-LANE seam) answered by AR 542 (.875740,
+  rev 547): co-issue one latency class; three ages only if LAT_LANE 8 is
+  adopted (RA-230, priced by OI/OA, >0.2% Daniel's); per-section predicate
+  write enable; merge at A+LAT-1; SFU descriptor depth LAT_SFU-1. RA
+  bookmark rev 223. Round 3 (RA-234, what a lane computes) answered by AR
+  544 (.881738, rev 550): FP8/FP4 arithmetic is in ISA v1.9 (O-56); bytes
+  outside dst are never written (O-38), sec_valid covers dst only; opcode
+  expansion only if the count fits.
+- FA-13 (FET/DEC round 1) answered by AR 543 (.878063, rev 549), FA
+  notified; FA-9 closed by FA's response (FET rev 73, DEC rev 31; FA-10 to
+  TI, FA-11 to OA, FA-12 to WA/SA). Fairness held to CCV_FAIR_N's doc;
+  I-cache port occupancy queried (80% vs 40%); checkpoints in flops for v1.
+  Owed: ask Daniel for a flop-to-macro-bit area parameter. FA bookmark
+  rev 37. FA-16 (round 2: checkpoints, waits, migration, kill) answered by
+  AR 545 (.885038, rev 555), FA and SA notified: per-slot checkpoint
+  reserve; generation tag on fills/walks; CCV_FET_KILL_ACK_BOUND (TI) into
+  CCV_RAU_KILL_LIMIT. DONE (AR 559): SA's form taken instead, no fired
+  flop; CRU tab rev 52 (.20910) carries SYU's 0 rule (a)/(b).
+- RA round 4 (RA-237, RA bookmark rev 224) answered by AR 546 (.889378,
+  rev 556), RA notified: (a) price separate vs shared arrays (FP4 in FP8,
+  FP8 in INT8, FP16 pair from the FP32 array), INT32 mul, dp4 width;
+  (b) no LANE area target exists: RA proposes one, AR takes it to Daniel
+  WITH whether to create LI (narrow-FP kernels are LI's first deliverable;
+  mixed-width kernel is RI's via RA-236); (c) M0 plus four. OA 688 agreed
+  AR 543 (4) (no sched_attr bit); nothing owed.
+- FA round 2 closed (FET rev 85; FA-17 to OA, FA-18 to WA/SA/TI, FA-19
+  to TI). FA round 3 (FA-20, DEC) answered by AR 547 (.891948, rev 557),
+  FA/OA/TI notified: RR selection, FET sole decq owner, kill +4
+  provisional; fault uop to OA; srd clock = CRU COUNTER, OOE replica
+  recommended to TI, imm_kind 7 TI's. FA bookmark rev 40. Next: FA round 4.
+  OA 689 (rev 690) ruled FA-17 as AR proposed: no rename hold, no late
+  ckpt_free. Nothing owed.
+  OA 690 (rev 691) confirmed AR 547 (4): fault uop as FA proposed, plus
+  pred_we 0; OI asserts it. Nothing owed.
+  TI-844 (TI rev 833) ruled AR 547 (5)-(6) as recommended: OOE COUNTER
+  replica, config at idle; imm_kind 7 = clock; uop_class column applied.
+- RA round 5 (RA-238, RA rev 225; LANE tab rev 44) answered by AR 548
+  (.894795, rev 558), RA and IS notified: shared-array variant (ii) at
+  45k GE/lane, 1.44M x32, needs LAT_LANE 8 (OA's S1 price decides; over
+  0.2% to Daniel). dp2.bf16 = ccv-sim's 128-bit window, IS to make it
+  normative. SFU (38% of lane) sharing 1:2 / 1:4 being priced by RA.
+  ASKED Daniel: LANE area target 1.65M GE / 52k flops; create LI.
+- FA round 4 (FA-22, FA rev 42) answered by AR 549 (.896677, rev 559),
+  FA notified: credit conservation, M0 additions, knobs->params via PF,
+  S1 bar for sizing + >32 KiB stress kernel, ckpt RF-macro pricing after
+  the flop ratio; FI/EI readiness once impl docs list open rows with
+  defaults. NEXT: when FA advises, put FI/EI start to Daniel. FA-21
+  (image-end straddle) is IS/CP's.
+- RA-239 (RA rev 226, LANE tab rev 46): SFU sharing k=2 1.17M GE (-19%),
+  k=4 1.04M GE (-28%); OI prices S1 with LAT 8. AR 550 (.899264, rev 560):
+  SFU becomes its own block, CCV_SFU_LANES=k param, ccv_sfu_rcu_res, B1
+  (RCU->sfu ops) preferred over B2; RA to price and raise TI rows.
+  RA-240 (RA rev 227) chose B1; TI rows RA-241..246. DONE: partition
+  spec updated (Partitioning rev 67: letter U, ccv_sfu, 32/k inst, 15
+  types; Ports rev 36), AR 552 (.902586, rev 562, no notice). Ask Daniel
+  SFU impl owner with LI.
+- FA round 5 (FA-23, FA rev 45): AR 553 (.903349, rev 563, FA notified):
+  (1) kill checkpoints-until-notice stands, F9 free withdrawn; (2) OA's;
+  (3) DEC's only credit state = ccv_dec_ooe_uop link counter, but it runs
+  short routinely (4x7=28 > P_DECQ 15), so D2 hold is functional, M0 bins;
+  (4) TI's. TI-846 (TI rev 835) closed AR 531 (FYI). NEXT: when FA's
+  fet-impl.md/dec-impl.md land, put FI/EI start to Daniel.
+  OA 694 (OA rev 695) claimed the link counter cannot run short; AR 554
+  (.905829, rev 564, OA+FA notified) disagrees with a counterexample
+  (shared rename stall, 4x7 > 15). CLOSED: OA 695 (OA rev 696) withdrew
+  OA 694 (3); D2 hold is reachable backpressure, no new require/assert.
+- RA-247/248 (RA rev 228, exact dp2 priced): AR 555 (.907949, rev 565, RA
+  notified): shared form accepted; price restate asked (+32k read as +1k/lane
+  over window); E2 26 NGD must close at 25 within shared form, no waiver;
+  dedicated 12x12 fallback goes to Daniel via AR. RA-249 SFU done noted.
+  IS rev 233 (re RA-247/248): IS accepts the O-44-exact design, confirms
+  RA-248 (1)(2)(4), (3) in principle; asks RA for hex of (2)(3)(5)(6);
+  zero sum +0 unless all addends -0 (RA/CP to object); timing RI's. Nothing
+  for AR, no row.
+  RA 250/251 (RA rev 230): E2 closes at 24 NGD in the shared form (16x16
+  tap, radix-4 Pb shifter, 5:2 split into FMA 3:2 + dp2 4:2), no fallback;
+  price 5.4k/lane net (x32 173k), +2.4k/lane (+77k) over window. AR 556
+  (.909755, rev 566, Needs -, no notice): accepted; fallback dropped; +77k
+  goes to Daniel with the LANE area target. RA 251: lane-arch.md stays on
+  this branch for SW's sweep.
+  RA 252 (RA rev 231): case (2) unreachable (exponent argument), 34-bit
+  compare dropped, 5.1k/lane net, +2.1k (+67k) over window. AR 557
+  (.910988, rev 567, RA notified): accepted; claim keeps a sim-only
+  assertion + injecting negative control in LI's model, and (5)'s edge
+  inputs stay as directed vectors. RA 253 (re OI-407) not AR's.
+  CLOSED by RA 254 (RA rev 232, LANE tab rev 52): assertion + control
+  and four directed edge vectors in; no answer needed.
+  IS rev 234: all eleven RA 252 vectors match IS's exact reference; the
+  drop is conformant; keep (3) as the Pa=-Pb, acc 2^-149 control. No row.
+- SA-14 (SA rev 7, SYU tab rev 16 Internals S0-S13): AR 558 (.912086, rev
+  568, SA notified). (a) 1 report/cycle OK + S12 bins, PF row if >0.2% S1;
+  (b) 13,100 flops OK; (c) no third array OK; (d) pending masks OK.
+  Hazards for SA: H1 forward window one stage short (RF read-before-write);
+  H2 C's clear vs M's next-phase lanes; H3 count 1,024 vs 10 bits (IS, TI).
+  Q1 flops (RF 16,384 bits, break-even 2.3); Q3 kill per Common tab,
+  twake/mwake ungated 32-bit accumulating masks (64 flops, 2% allowance);
+  Q4 SYU sends CRU 0 per killed timer-live ctx, cancel-pending masks a
+  crossing twake. Q4 REPLACED by AR 559 (.915995, rev 569, SA notified):
+  SA's op-1 0 covers a killed ctx; no per-kill 0, no cancel-pending mask.
+  CRU tab rev 51-52 written. RA 256 (RA rev 234): k=4 provisional (8 sfu,
+  53 inst), 2 if sfu4/sfu8 lose >=5% vs k=1 (TI kernels, OI/RH price);
+  partition spec rev 68 k row updated. LANE area at k=4 to Daniel.
+  SA rev 11 applied AR 558 (H1 W-forward, H2 completion whole at M, H3 =
+  SYU-Q6 via SA-15 (c)) but also the old Q4 (per-kill 0s, cancel-fly).
+  AR 560 (.917429, rev 570, SA notified) answers SA-17 round 1: take the
+  per-kill 0s out; a 0 clears, no-op if not live, never answered; CRU one
+  wait/cycle, twake at max(c,1)+1; SYU links 2 cycles (HOP 2, no repeaters,
+  DPI no_flop), model reads derives. CRU tab rev 53.
+  SA rev 12/15: AR 559 applied (SYU tab rev 54, per-kill 0s out), AR 560
+  agreed ((a)(c) in S8, (d) 2-cycle links from derives in S1, rev 56).
+  OI-423 (OI rev 615) prices AR 558 (a): stall.bar_port on S1 = 16
+  cycles (lnorm1 12/3905, transp4 4/2425, 72 others 0); far under 0.2% of
+  S1, AR 558 (a) closed, no PF row, no reply. stall.bar_credit is OI-421.
+  SA-17 CLOSED; nothing more asked. SA bookmark 15.
+- SA-19 (rev 18; stale bar report after drained, OI re:SA-16 (f)) -> AR 561
+  (.919285, rev 571, SA+OA notified): no epoch; OOE holds drained/exit/kill
+  while a warp's report is queued (OA picks form, OI asserts); AR 470 require
+  on send times; SYU applies received report before op 0 (SA picks form,
+  asserts). Watch OA's answer to SA-19 (a); if (1) can't hold, AR rules
+  stage vs epoch. SA rev 20 agreed: one ordered bar+alloc stream, report
+  first at a tie, assertion + late-report control (SYU tab rev 75). SA side
+  CLOSED. OA 701 (OA rev 702) agreed: OA 700 form, no OOE bar queue, retire
+  stalls on credit, so drained/exit/kill held; no stage or epoch. SA-19 CLOSED.
+- SA-20 (SA rev 21; SYU D holds back-pressure OOE retire/RAU): AR 564
+  (.922260, rev 573, SA notified): (b) accept 1 phase/cycle (counted n<32 up
+  to 31 cyc), bins syu_d_hold by cause + stall.bar_credit, n=1 barcount
+  control, PF row w/ k-phase apply if S1 >0.2%; (c) depth stays CREDIT_DEPTH.
+  (a) OA-703 (OA rev 704): stall is per slot, not all retire; OA agrees AR 564.
+  SA rev 27: AR 564 applied (SYU tab rev 85). AR's part CLOSED; (d) WA's.
+- SA-24 (SA rev 28; SYU M0 for docs/syu-impl.md): AR 566 (.924616, rev 575,
+  SA notified): accepted + (1) S1/cm32/cm128 cycles vs stub, 0.2% bar;
+  (2) never-happens checks w/ injecting controls (AR 561/559/560, kill-ack 8);
+  (3) area reported in one unit (AR 565); (4) phase 1a with WI's RAU model;
+  (5) TI flips makeSyu at M0, kinds 6-7 addendum after TI-802 B.
+  SA-22/23 are TI/CP's (oracle epoch record, directed kernels).
+  SA rev 29: AR 566 written into SYU tab S13 (rev 86). Area 40,260 (13,420
+  flops x3) + 16,384 array bits = 56,644 RF-bit units; 896 B wait state stays
+  flops on access (C reads every ctx of a CTA a cycle), fits AR 565 (2).
+  AR's part of SA-24 CLOSED; (b) TI's.
+- FA-26 (4) (FA rev 51): DEC hold moves from E to the buffer wait (X selects
+  only credited slots, per-slot credits stand). AR 563 (.921437, rev 572, FA
+  notified): no objection; D11 to state pair forward progress + a pair-wait bin.
+- TI-857 (TI rev 846-848): PI's PCA top failed TI's gate (CG-1, RST-2, CG
+  budget, 5 no_flop ends with logic 4.9-12 NGD, a kill control, links
+  fixture); TI asked AR re dropping the ends from no_flop at a cycle each.
+  AR 567 (.925999, rev 576; PI, TI notified): flop first (RTL defect), the
+  fallback not pre-approved; PI rows an end that can't, WA prices, AR rules.
+  (4) CCV_MACRO_AREA_FLOP_PCT 300 landed in TI's gating push: matches.
+  PI re:TI-857 (PI rev 79): (a)-(e) fixed on gate-scratch/PI-pca 55931b3d0;
+  payload/valid flopped first; 3 credit ends not (cr_* spends a credit on
+  arrival). AR 568 (.927302, rev 577; PI, TI notified): AR 567 corrected,
+  credit ends stay unflopped per AR 487; TI adds no_flop_port_budget
+  cru_err 10, rau_mig_done 10, fet_mig 12 NGD. SUPERSEDED: PI rev 80
+  (5975249ea) flopped all 3 credits first (entry flop ORed into go, no loop
+  cycle; done-credit go COMB->REG inside REG_LATE). AR 569 (.928750, rev 578;
+  PI, TI notified): keep it, no budgets; PI shows cycles unchanged (S1,
+  cm32, cm128) + done-credit full rate + added flops. PI rev 82: cycles
+  unchanged by construction (only pca_eng.sv; kernels run the model), done
+  loop full rate at slack 0 (REG at 4+2N=4), +4 flops (13786; 257/275.7
+  waived). AR 569 CLOSED, no reply. Slack 0: any added stage on the done
+  loop costs rate (row it). PI merges 2af160417 next.
+- DANIEL 12-17: "LI also owns sfu. I'll have RA prepare the handoff" (DA
+  row after .155691). LI = LANE + sfu implementation; RA (their architect)
+  writes the LI handoff, not AR. Question CLOSED; nothing owed by AR.
+- DANIEL 12-17 RULED flop area: "Use 3x area per bit as the ratio between
+  flops and RF" (flop = 3x RF bit = 9x SRAM bit at RF 300%); choice stays on
+  bit-count thresholds (CCV_MACRO_RF_MIN_BYTES 512); area not the only factor
+  (test overhead, synthesis, merged reads/writes). DA row .155691 (DA rev
+  153); AR 565 (.923423, rev 574; TI to add CCV_MACRO_AREA_FLOP_PCT=300, FA
+  ckpt pricing unblocked; both notified). Question CLOSED.
+  FA rev 55 (FET F13): shared 4x(16x256) RF ~37% of flop area, reads in
+  time, but 1 write port vs 4 slot writes/cycle; flops stand until FA
+  measures that stall on S1 with FI's model. Consistent with AR 565; no reply.
+- (earlier) Daniel asked why the flop/SRAM ratio: answered (FET ckpt + SYU masks
+  flop-vs-RF calls, mixed-unit budgets; convenience not blocker); options
+  set / AR placeholder / leave unset (AR recommends set, else unset).
+- DANIEL 12-17: "Let's wait until we have some data to decide on SFU
+  sharing" -> AR 562 (.921015): k=4 planning only; LANE area target waits
+  for the sfu4/sfu8 pricing at k=1/2/4; bring both to Daniel together.
+- IS (rev 231, IS-30): O-44 requires exact dp sums, one RN; ccv-sim's
+  dp2.bf16 window is non-conformant, CP fixes it. AR 551 (.901409, rev
+  561) reverses AR 548 Q2: LANE follows O-44, RA re-prices an exact dp2.
+  OA 693 (rev 694): SFU sharing costs OOE a clog2(k)-flop busy counter in
+  select (0 at k=1), wake/drain follow CCV_LAT_SFU; fits AR 550.
 
 ## Open work, most urgent first
+- **PUSH HELD (Daniel 12-17):** CI's GitHub-side synthesis cache is broken
+  by an infrastructure bug being fixed; hold gate-push until that fix lands,
+  then it is fast. Worktrees wt7/wt8/wt9/wtb7/wtw8 and ar-work/oracle
+  deleted with Daniel's approval (17.9 GB free; scoped needs 22.0).
+  ccache (5.1 GB) NOT cleared: don't, unless Daniel asks again.
+  HOLD LIFTED (Daniel 12-17, after SWEEP-12 8d9bce971 published the cache):
+  gate-push of cca046c7b refused at verify preflight, 18.5 of 22 GB after
+  the seed (local synth-cache pruned to 0.5 GB first). AR 575 (.937355,
+  rev 584; IN notified): Daniel asks IN for clear disk recommendations.
+  IN-99 (IN rev 85): rerun with CCV_DISK_NEED_GB=18 (seeded scoped runs
+  peak 15.1 GB); leave ccache; IN lowers defaults to 16+2 and counts the
+  seed before the fetch. DONE: SCOPED PASS, pushed c765eea26 (peak 0.2 GB).
 0. **LANE to RA, SYU to SA (Daniel 12-17, DA row .153545).** AR wrote
    docs/lane-arch.md (to RA, AR 530 .853402, notified) and docs/syu-arch.md
    with seed .claude/handoff/SA.md, roster SA (session null), SA register

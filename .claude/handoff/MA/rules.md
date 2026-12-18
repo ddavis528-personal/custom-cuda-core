@@ -9,7 +9,7 @@
 - Register: MA tab node `1f971016-3f72` in doc JApHYjaUESeq8tsGMGXMU5. Opens
   table m8yvbw8rqgz.1470 (ID|Status|Priority|Owner|Needs|Text), Responses
   m8yvbw8rqgz.9397 (Re|Date|From|Answer). Write with
-  `mcp__Claude_Docs__update`, engine prose. Insert by blocks `side:end`; a
+  `mcp__Claude_Docs__update`, engine prose. Insert: op insert, target {"kind":"blocks","ids":[table id]}, side end, source {"as":"blocks","from":{"kind":"inline","content":[row of cells]}}; a
   whole-block replace needs ifHash and ifRev; for find with bold markers, use
   a chars range. Read with payload kind search, view or history.
 - Notices: send_message, priority later,

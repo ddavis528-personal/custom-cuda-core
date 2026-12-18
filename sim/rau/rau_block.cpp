@@ -37,6 +37,14 @@ namespace {
 
 namespace R = ccv::rau;
 
+/// code_bounds (F7, FA-31 (2); TI-887): the first [31:0] and last [63:32]
+/// code page's VPN, VA[47:16] of the grid descriptor's beats 3 and 4.
+uint64_t codeBounds(uint64_t lo, uint64_t hi) {
+  constexpr unsigned vw = 32, sh = ccv::kAddrBits - vw;
+  const uint64_t m = (uint64_t(1) << vw) - 1;
+  return ((lo >> sh) & m) | (((hi >> sh) & m) << vw);
+}
+
 std::string envs(const char *n, const char *d) {
   const char *v = std::getenv(n);
   return v && *v ? std::string(v) : std::string(d);
@@ -80,7 +88,8 @@ public:
         "admit_wait_dirty", "admit_hold_head", "admit_hold_kill_req", "demotions", "decline_occmo3", "decline_P", "decline_cmd_credit", "decline_place",
         "decline_mig_cap", "decline_kill", "restores", "fallbacks", "kills_host", "kills_fault", "kills_machine",
         "drain_wait", "mig_done_max", "pf57_max", "pf58_max", "first_beat", "reset_zero_done", "first_launch", "sticky_out", "sticky_origin", "fault_valid", "fault_tag", "fault_ctaid",
-        "fault_warp_in_cta", "fault_warp_id", "fault_writes", "lat_wait_slot", "lat_wait_pick", "lat_wait_free", "lat_wait_activate", "lat_wait_bind", "lat_trig_delayed", "grant_lost"};
+        "fault_warp_in_cta", "fault_warp_id", "fault_writes", "lat_wait_slot", "lat_wait_pick", "lat_wait_free", "lat_wait_activate", "lat_wait_bind", "lat_trig_delayed", "grant_lost",
+        "stall.syu_alloc_credit.peak", "stall.syu_alloc_credit.sum"};
     const auto st = core_.stats();
     std::fprintf(stderr, "RAUSTATS");
     for (const char *n : kJ4) {
@@ -381,10 +390,7 @@ private:
       put(m, c.rau_fet, "asid", f.asid);
       put(m, c.rau_fet, "cta_slot", f.cta_slot);
       put(m, c.rau_fet, "live_mask", f.live_mask);
-      // code_bounds: the descriptor's beats 3 and 4, its low and high 48 bits.
-      const FieldDesc &cb = field(c.rau_fet, "code_bounds");
-      m.set(cb.lsb, 48, f.code_lo);
-      m.set(cb.lsb + 48, cb.width - 48, f.code_hi);
+      put(m, c.rau_fet, "code_bounds", codeBounds(f.code_lo, f.code_hi));
       snd(c.rau_fet, m);
       launch_pc_[f.warp] = f.start_pc;
     }
@@ -422,6 +428,12 @@ private:
       put(f, c.rau_fet_mig, "warp_id", g.warp);
       put(f, c.rau_fet_mig, "tier1_id", g.tier1);
       put(f, c.rau_fet_mig, "direction", g.direction);
+      if (g.direction == 1) {   // valid on direction 1 only, in the launch's form (TI-887)
+        put(f, c.rau_fet_mig, "asid", g.asid);
+        // mig-bad-bounds (check-kernel's control): the last page one past the code's.
+        const uint64_t bad = k_.brk == "mig-bad-bounds" ? uint64_t(1) << 32 : 0;
+        put(f, c.rau_fet_mig, "code_bounds", codeBounds(g.code_lo, g.code_hi) + bad);
+      }
       snd(c.rau_fet_mig, f);
       Bits q = msgOf(c.rau_pca_mig);
       put(q, c.rau_pca_mig, "warp_id", g.warp);
