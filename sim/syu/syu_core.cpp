@@ -72,8 +72,13 @@ std::vector<Send> Core::cycle(uint64_t now, const Inputs &in) {
   ++st_.cycles;
   wr_ = Wr();
   std::vector<Send> out;
-  if (trace_) traceStart(in);
-  if (in.kill) kill(in.kill_mask, in.kill_epoch);
+  // S14 (P4): the kill acts the cycle after its mask lands in front's
+  // boundary flop, from that flop; the ack is withdrawn as the mask lands.
+  const KillQ kq = kq_;
+  kq_ = KillQ{in.kill, in.kill_mask, in.kill_epoch};
+  if (in.kill) kill_acked_ = false;
+  if (trace_) traceStart(in, kq);
+  if (kq.v) kill(kq.mask, kq.epoch);
   // A reads pending as the cycle starts; C's moves this cycle reach the
   // send flops next cycle (S1: an arrive's answers at R + 5).
   stageA(in, out);
@@ -106,7 +111,7 @@ std::vector<Send> Core::cycle(uint64_t now, const Inputs &in) {
 
 bool Core::busy() const {
   if (!barq_.empty() || !opq_.empty() || x_.valid || m_.valid || c1_.valid || c2_.valid ||
-      o1_.valid || o2_.valid || !cru_q_.empty())
+      o1_.valid || o2_.valid || !cru_q_.empty() || kq_.v)
     return true;
   if (twake_mask_ || mwake_mask_) return true;
   for (unsigned s = 0; s != kSlots; ++s)
@@ -1098,7 +1103,7 @@ void Core::kill(uint32_t mask, unsigned epoch) {
   kill_acked_ = false;
   kill_mask_ = mask;
   kill_epoch_ = epoch;
-  kill_at_ = now_;
+  kill_at_ = now_ - 1;   // the mask's cycle: the bound counts from it (P4)
 }
 
 void Core::killCheck() {
@@ -1128,7 +1133,7 @@ void Core::setTrace(std::FILE *f) {
   tr_last_ = TraceRec();
 }
 
-void Core::traceStart(const Inputs &in) {
+void Core::traceStart(const Inputs &in, const KillQ &kq) {
   TraceRec &t = tr_;
   t = TraceRec();
   t.cycle = now_;
@@ -1153,7 +1158,7 @@ void Core::traceStart(const Inputs &in) {
     t.c2_v = 1; t.c2_slot = uint8_t(c2_.slot); t.c2_id = uint8_t(c2_.id); t.c2_parity = uint8_t(c2_.parity);
     t.c2_first = c2_.first; t.c2_final = c2_.final;
   }
-  if (in.kill) { t.kill = 1; t.kill_mask = in.kill_mask; }
+  if (kq.v) { t.kill = 1; t.kill_mask = kq.mask; }   // as the slice reads it (P4)
   if (in.twake) { t.tw_v = 1; t.tw_id = uint8_t(in.twake_id % kCtx); }
   if (in.mwake) { t.mw_v = 1; t.mw_id = uint8_t(in.mwake_id % kCtx); }
   for (unsigned i = 0; i != kChans; ++i) t.can[i] = in.can[i];

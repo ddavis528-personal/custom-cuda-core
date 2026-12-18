@@ -1,25 +1,25 @@
 // The syu_ctx bench's top (test/syu/ctx_tb.cpp): 32 slices on the buses
-// syu_bar, syu_front and syu_ans would drive, each slice's all-slices
+// syu_bar, syu_front and syu_ans would drive, each event decoded at its
+// source to a bit a context (R1), each slice's all-slices
 // inputs from every slice's flops, and the state the bench compares,
 // read through hierarchical references (the bench only; the RTL has no
 // debug port).
 module syu_ctx_tb (
   input  logic              syu_core_clk,
   input  logic              rst_n,
-  input  logic              xv, input logic [4:0] xctx, input logic [2:0] xkind,
-  input  logic              o1v, input logic [1:0] o1op, input logic [4:0] o1w, input logic [31:0] o1mask,
-  input  logic              c1v, input logic [2:0] c1sl,
+  // Each event decoded at its source (R1): a bit a context.
+  input  logic [31:0]       xhit, input logic [31:0] o1hit, input logic [31:0] c1hit,
   input  logic              kv,
-  input  logic              mv, input logic [4:0] mctx, input logic [2:0] mkind, input logic [3:0] mid,
-  input  logic              mheld, input logic mpar, input logic maux,
+  input  logic [31:0]       mhit, input logic [4:0] mk,   // mk: {arm, mwait, nanowait, phase, wait}
+  input  logic [3:0]        mid, input logic mheld, input logic mpar, input logic maux,
   input  logic [31:0]       missue, input logic [31:0] mguard, input logic [31:0] mmet, input logic [31:0] mexp,
-  input  logic              o2v, input logic [1:0] o2op, input logic [4:0] o2w, input logic [2:0] o2sl,
-  input  logic [31:0]       o2mask,
-  input  logic              c2v, input logic [2:0] c2sl, input logic [3:0] c2id,
+  input  logic [31:0]       o2hit, input logic [3:0] o2op,  // o2op: {restore, demote, alloc, free}
+  input  logic [2:0]        o2sl,
+  input  logic [31:0]       c2hit, input logic [3:0] c2id,
   input  logic              c2par, input logic c2first, input logic c2final,
   input  logic [31:0]       kmask,
   input  logic [2:0]        can, input logic cxok,
-  input  logic              twv, input logic [4:0] twid, input logic mwv, input logic [4:0] mwid,
+  input  logic [31:0]       twhit, input logic [31:0] mwhit,
   output logic [31:0]       cfet, output logic [31:0] cooe, output logic [31:0] crdy, output logic [31:0] ccx,
   output logic [31:0]       wdr, output logic [31:0] wdx, output logic [31:0] tw, output logic [31:0] mw,
   output logic [31:0][15:0] flags,     // as the model's trace: valid..killed bits 0-8, slot 9-11
@@ -30,16 +30,15 @@ module syu_ctx_tb (
     logic [2:0] slot;
     syu_ctx #(.C(i)) u (
       .syu_core_clk, .rst_n,
-      .xv_cb01h(xv), .xctx_cb01h(xctx), .xkind_cb01h(xkind),
-      .o1v_cb01h(o1v), .o1op_cb01h(o1op), .o1w_cb01h(o1w), .o1mb_cb01h(o1mask[i]),
-      .c1v_cb01h(c1v), .c1sl_cb01h(c1sl), .kv_cb01h(kv),
-      .mv_cb02h(mv), .mctx_cb02h(mctx), .mkind_cb02h(mkind), .mid_cb02h(mid), .mheld_cb02h(mheld),
-      .mpar_cb02h(mpar), .maux_cb02h(maux), .missue_cb02h(missue), .mguard_cb02h(mguard),
-      .mmet_cb02h(mmet), .mexp_cb02h(mexp),
-      .o2v_cb02h(o2v), .o2op_cb02h(o2op), .o2w_cb02h(o2w), .o2sl_cb02h(o2sl), .o2mb_cb02h(o2mask[i]),
-      .c2v_cb02h(c2v), .c2sl_cb02h(c2sl), .c2id_cb02h(c2id), .c2par_cb02h(c2par),
+      .xhit_cb01h(xhit[i]), .o1hit_cb01h(o1hit[i]), .c1hit_cb01h(c1hit[i]), .kv_cb01h(kv),
+      .mhit_cb02h(mhit[i]), .mkw_cb02h(mk[0]), .mkp_cb02h(mk[1]), .mkn_cb02h(mk[2]), .mkm_cb02h(mk[3]),
+      .mka_cb02h(mk[4]), .mid_cb02h(mid), .mheld_cb02h(mheld), .mpar_cb02h(mpar), .maux_cb02h(maux),
+      .missue_cb02h(missue), .mguard_cb02h(mguard), .mmet_cb02h(mmet), .mexp_cb02h(mexp),
+      .o2hit_cb02h(o2hit[i]), .o2f_cb02h(o2op[0]), .o2a_cb02h(o2op[1]), .o2d_cb02h(o2op[2]), .o2r_cb02h(o2op[3]),
+      .o2sl_cb02h(o2sl),
+      .c2hit_cb02h(c2hit[i]), .c2id_cb02h(c2id), .c2par_cb02h(c2par),
       .c2first_cb02h(c2first), .c2final_cb02h(c2final), .kmask_cb02h(kmask),
-      .can_cb02h(can), .cxok_cb02h(cxok), .twv_cb02h(twv), .twid_cb02h(twid), .mwv_cb02h(mwv), .mwid_cb02h(mwid),
+      .can_cb02h(can), .cxok_cb02h(cxok), .twhit_cb02h(twhit[i]), .mwhit_cb02h(mwhit[i]),
       .cfet_cb03h(cfet), .cooe_cb03h(cooe), .crdy_cb03h(crdy), .ccx_cb03h(ccx),
       .wdr_cb03h(wdr), .wdx_cb03h(wdx), .tw_cb03h(tw), .mw_cb03h(mw),
       .cfet_o_cb03h(cfet[i]), .cooe_o_cb03h(cooe[i]), .crdy_o_cb03h(crdy[i]), .pend_o_cb03h(pend[i]),
