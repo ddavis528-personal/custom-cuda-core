@@ -31,14 +31,14 @@ FET tab's F14 wins over older text). Pinned spec: `docs/design-snapshots/fet-spe
   rerun with `CCV_RESUME=1`. A FET change maps to ALL sections until
   IN-88's fet_unit section reaches a SWEEP (IN's c3b971703, minimum 67;
   not merged: IN's branch is not FI's to merge).
-- Pushed: fc6fb5ee0 (slices 1-3, F15 (22), RESUMED SCOPED PASS). Since:
-  f9828fc6e merges TI's 430a88182 (ccr-183cc441-doowtf: makeFet hook,
+- Pushed: 2df085ec3 (SCOPED PASS), carrying f5ac8fb94. Before it,
+  fc6fb5ee0 (slices 1-3, F15 (22)). f9828fc6e merges TI's 430a88182 (ccr-183cc441-doowtf: makeFet hook,
   ops.json slots/fet_kind, encOfWord, wrongPathRow, TI-880/883/884/887,
   SWEEP-12). On it: sim/fet/*.cpp in blocks.list (the model builds in both
   hosts; the stub stays the default until M0), F7, FA-30, the wrapper's
   F6 default.
 - `sim/fet/`: fet_test + run-tests.sh: 37 tests, 39 controls,
-  `fet-test: all passed (76 tests)`. Tell IN the count (it only grows).
+  `fet-test: all passed (76 tests)`. IN told 76 (FI-14, FI rev 38).
 - F7 as built: x.win = PC >> W at launch/restore; A fetches nothing out of
   the block; D faults at the carry (fall-through or jump target), at
   bytes that end on a no-execute page or the block's end, and at an
@@ -71,18 +71,34 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 
 ## Open work, most urgent first
 
-1. Gate-push f5ac8fb94 + this handoff (FI-18 written at FI rev 36,
-   noticed to TI, FA, OI, OA; EI has no session). Then tell IN fet_unit's
-   count is 76 (FI-14). Apply FI-18's rulings as they come.
-2. TI-885 (c): the DEC stub's fault uop (today `dec: fetch fault` for a
-   right-path F-FETCH; a wrong-path one decodes as F-ILLEGAL). TI-885 (h):
-   the inval handle; wire ccv_cru_fet_inval/inval_done in fet_block then.
-3. FI-15 (TI-881 per-lane identity; FA order and count) and FI-16: apply
+1. FI-19: FET's predecode must take the table's kind (fet_kind of the row
+   predecodeOfWord finds; none for no row) and slotsOfWord's count, else a
+   wrong-path word no row claims loses credits (FET charges 2-15 by format
+   tag, DEC pads 1) and an empty pmask4 is 0 slots (should be 1). Fix built
+   and tested: `.claude/handoff/FI/fi19-predecode.patch` (git apply; adds
+   -Isim/include -Isim/skel to run-tests.sh; control predecode-format; N 77;
+   64/74 kernels, atomkill passes). Needs TI's 3f25615fe (ccr-183cc441-doowtf):
+   wait for a SWEEP carrying it, or Daniel's leave to merge TI's branch
+   (asked; no answer yet). Then apply, gate-push, tell IN N=77.
+2. FI-18: (a) FA rev 93 ruled per-slot padding; TI landed 3f25615fe
+   (TI-901); FI checked atomkill clean in scratch (both demote policies).
+   (b) OA 714 stands; OI's fix is uncommitted in OI's worktree (OI-440). FI
+   named the control's case (rokilllane, CCV_FET_IMPL=model, no seed,
+   notice 2528, return 2529; FI rev 37). Rerun rokilllane once OI's fix is
+   in a SWEEP. OA 716 keeps OA 714 open until the break trips live.
+3. TI-885 (c): the DEC stub's fault uop (today `dec: fetch fault` for a
+   right-path F-FETCH). TI-885 (h): the inval handle; wire
+   ccv_cru_fet_inval/inval_done in fet_block then.
+4. FI-15 (TI-881 per-lane identity; FA order and count) and FI-16: apply
    as they land. Report lb_half_lost if over 1% of I-cache reads (FI-8).
-4. Waiting on others: FA-26 (1) (TI: I-cache, ITLB, byte-queue params),
+   TI-896: predecodeOfWord/slotsOfWord are the shared count (FI-19).
+5. Waiting on others: FA-26 (1) (TI: I-cache, ITLB, byte-queue params),
    FA-26 (2) (OA, OI, EI: kill-notice contract), FA-10 (OI), EI-5.
+
+Closed in the FI tab at rev 37: FI-7 (all three), FI-17 from FA's side
+((h) waits on TI-885).
 
 ## Register bookmarks
 
-FI 36, FA 92, FET spec tab 132, TI 880, IN 95, EI 1, SA 8. Other tabs not
+FI 38, FA 93, FET spec tab 132, TI 889, OI 628, OA 717, IN 95, EI 1, SA 8. Other tabs not
 yet read since a bookmark. Older state: .claude/handoff/FI/history.md.
