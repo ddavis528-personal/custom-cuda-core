@@ -608,6 +608,9 @@ module rcu_lanes #(
   logic [DL*NK-1:0]    lmrg_cr03h;
   logic [NK*2-1:0]     ldpos_cr03h, ldwid_cr03h;    // stage 1 only
   logic [(DL-1)*NK*N-1:0] lact_cr03h;               // stages 2 .. DL, stage d at d-2
+  // Value-aware: from stage 3 on, an op with every lane active carries
+  // laf (all active) and leaves active unloaded; the ports read all-ones.
+  logic [(DL-2)*NK-1:0]   laf_cr03h;                // stages 3 .. DL, stage d at d-3
   // PC at A+1: the copy's row (the zero predicate if the issue is no
   // predicate-only copy); its old row is lwb_d's stage 1. The merge mask,
   // ~active_a, is rcu_pred's own (g_pcm): it skips a copy with every lane
@@ -663,16 +666,27 @@ module rcu_lanes #(
           lmrg_cr03h[(d-1)*NK + k]            <= lmrg_cr03h[(d-2)*NK + k];
         end
       end
-      // active: rcu_pred's active_a into stage 2, then on, in the stage's
-      // descriptor gate (ll_en): only a pdata write or a copy reads it, but a
-      // gate of its own idles on a run of ops with one active mask (CG-3).
+      // active: rcu_pred's active_a into stage 2 in the stage's descriptor
+      // gate (ll_en; active_a is an input, so its value cannot gate, CG-5).
+      // Stage 3 on: laf in the descriptor gate, active in its own gate only
+      // for an op with an inactive lane (value-aware: only a pdata write or
+      // a copy reads it, and most ops have every lane active).
       if (d == 2) begin : g_a2
         always_ff @(posedge rcu_core_clk) begin
           if (ll_en_cr03h) lact_cr03h[k*N +: N] <= acta_cr03h[k*N +: N];
         end
       end else begin : g_an
+        logic af_cr03h;      // the previous stage's op has every lane active
+        if (d == 3) begin : g_af3
+          assign af_cr03h = &lact_cr03h[k*N +: N];
+        end else begin : g_afn
+          assign af_cr03h = laf_cr03h[(d-4)*NK + k];
+        end
+        logic la_en_cr03h;
+        assign la_en_cr03h = ll_en_cr03h & ~af_cr03h;
         always_ff @(posedge rcu_core_clk) begin
-          if (ll_en_cr03h) lact_cr03h[((d-2)*NK + k)*N +: N] <= lact_cr03h[((d-3)*NK + k)*N +: N];
+          if (ll_en_cr03h) laf_cr03h[(d-3)*NK + k] <= af_cr03h;
+          if (la_en_cr03h) lact_cr03h[((d-2)*NK + k)*N +: N] <= lact_cr03h[((d-3)*NK + k)*N +: N];
         end
       end
     end
@@ -697,13 +711,15 @@ module rcu_lanes #(
       lwrow_cr07h[k*WR +: WR] = lrow_cr03h[((SR-1)*NK + k)*WR +: WR];
       lwsec_cr07h[k*NK +: NK] = NK'(wv_cr03h[(SR-1)*NK + k]) << k;
       oi_cr08h = loi_cr03h[((SW-1)*NK + k)*WS +: WS];
-      lwlm_cr08h[k*N +: N] = lcp_cr03h[(SW-1)*NK + k] ? ~lact_cr03h[((SW-2)*NK + 32'(oi_cr08h))*N +: N]
+      // An all-active op's active is unloaded (laf): a copy keeps no lane.
+      lwlm_cr08h[k*N +: N] = lcp_cr03h[(SW-1)*NK + k] ? ~(lact_cr03h[((SW-2)*NK + 32'(oi_cr08h))*N +: N] |
+                                                          {N{laf_cr03h[(SW-3)*NK + 32'(oi_cr08h)]}})
                                                       : {N{1'b1}};
       plv_cr06h[k] = pv_cr03h[(SV-1)*NK + k];
       plrow_cr07h[k*WP +: WP]  = lpd_cr03h[((SR-1)*NK + k)*WP +: WP];
       plorow_cr07h[k*WP +: WP] = lpod_cr03h[((SR-1)*NK + k)*WP +: WP];
       plmrg_cr07h[k] = lmrg_cr03h[(SR-1)*NK + k];
-      plmm_cr08h[k*N +: N] = lact_cr03h[((SW-2)*NK + k)*N +: N];
+      plmm_cr08h[k*N +: N] = lact_cr03h[((SW-2)*NK + k)*N +: N] | {N{laf_cr03h[(SW-3)*NK + k]}};
       pcorow_cr03h[k*WP +: WP] = lpod_cr03h[k*WP +: WP];
       dnv_cr08h[k] = dv_cr03h[(SW-1)*NK + k];
     end
