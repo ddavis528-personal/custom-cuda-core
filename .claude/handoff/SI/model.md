@@ -76,7 +76,7 @@ kill mask, A, M, C, X, wakes, D, then the array write commits and W loads.
 
 ## Not yet done (M0 list)
 - Kernel runs in the real tree (done on scratch only; see Test drive).
-- cm32/cm128 cycles: test/bench/coremark32priv and coremark128priv (time-bench's -priv forms); 0.000% at 3dbf96a31 (SI-7). S1's bar for kernel wait waits on SI-7's ruling.
+- cm32/cm128 cycles: test/bench/coremark32priv and coremark128priv (time-bench's -priv forms); 0.000% at 3dbf96a31 (SI-7). S1's bar counts 73 kernels; a timed wait's kernel (wait) is reported apart, its delta shown within the sleep plus the wake path (SI-7, SA rev 43).
 - Area: reported (flops=, area_rf_bits=). Phase 1a's contend is WI's (V-64).
 - Wake lead on the answer channels (CCV_WAKE_LAT) is the skeleton's.
 

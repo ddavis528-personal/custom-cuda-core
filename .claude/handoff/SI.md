@@ -18,7 +18,7 @@ the live doc wins). Started by Daniel 2026-12-17. Session home installed and
 - Never edit a tree a gate uses; draft in the scratchpad.
 
 ## Register
-- SI tab node 9785b528-4b5f, rev 12. Last minted SI-7.
+- SI tab node 9785b528-4b5f, rev 14. Last minted SI-7.
   SI-1, SI-3 agreed and in the model. SI-2 closed by TI-877.
   Open: SI-4 (IN-93's syu_unit, 808cc0adb, not yet pushed). re:SI-4 rev 9
   told IN 38 tests / 26 controls + census; now 27 controls, 20 checks (the
@@ -36,19 +36,21 @@ the live doc wins). Started by Daniel 2026-12-17. Session home installed and
   line; test/syu/ paths later, in an SI row with IN in Needs.
 
 ## Open work, most urgent first
-1. SI-7 (SA, AR; rev 12): M0 cycles at 3dbf96a31. cm32 1,858,364 and cm128
-   2,341,175, 0.000% both. S1 +0.675% at CRU=1, all but 0.019% is kernel
-   wait (1,299 -> 2,357: NANOWAIT 1000 sleeps on CRU's deadline; the stub
-   answers at once). Asked: does the 0.2% bar count the sleep. Await ruling;
-   rerun on its basis. Runs: scratchpad/cmrun (run.sh, s1.sh, s1-cmp.txt);
-   cm128 needs ~7 GB a run: run one at a time.
+1. SI-7 agreed (SA rev 43, SYU tab rev 102 S13 (3)); re:SI-7 rev 13. M0
+   cycles at 3dbf96a31: bar S1 = 73 kernels (wait out) +0.019%; cm32/cm128
+   0.000%; full S1 +0.675%; wait apart +1,058 = sleep 1,001 + wake path 78
+   + SYU-to-CRU 6 - stub's 27 (trace: scratchpad/cmrun/wtrace); report it
+   as overhead over the requested sleep, 58 (AR-578; re:AR-577/578 rev 14).
+   lnorm1/transp4 = SYU's 6-cycle report-to-release vs stub's 2, +4 per
+   serial barrier. Runs:
+   scratchpad/cmrun (run.sh, s1.sh, s1-cmp.txt); cm128 needs ~7 GB a run.
 2. SI-4: IN told 38 tests / 27 controls / census 53+20 (re:SI-4 rev 11).
    TI-899 answered (re:TI-899 rev 11); SI-6 closed.
 3. SA-23's directed kernels: CP's syu_barcount1/initover/partexit (pin
    40b24d4) stop at DEC: no BAR_INIT row in ops.json. TI-872 waits on OI's
    serial bit-21 decode (TI-862 (9)). Nothing for SI to raise.
 4. M0 still needs: the directed kernels (5 stub breaks fail no S1 kernel),
-   SI-7's ruling, Phase 1a's contend (WI's V-64). Area is reported (flops=,
+   Phase 1a's contend (WI's V-64). Area is reported (flops=,
    area_rf_bits= on the SYU summary line; test area). Then the RTL (Phase 2),
    which waits on SA's Phase 2 per module. Until IN-93's syu_unit lands, a
    sim/syu/ change runs every section (hours; CCV_JOBS=2).
