@@ -18,43 +18,37 @@ the live doc wins). Started by Daniel 2026-12-17. Session home installed and
 - Never edit a tree a gate uses; draft in the scratchpad.
 
 ## Register
-- SI tab node 9785b528-4b5f, rev 9. Last minted SI-6.
-  SI-1, SI-3 agreed and in the model (S5a (c), (h) = O-102, (i), (j); SYU
-  tab rev 100). SI-2 closed by TI-877.
-  Open: SI-4 (IN-93's syu_unit, 808cc0adb, not yet pushed); re:SI-4 (rev
-  9, IN notified) gave 38 tests / 26 controls plus the census line; the
-  k-th wait check makes it 27 controls, 20 checks (tell IN after its push).
-  SI-5 (IN, FYI: CCV_JOBS=4 OOM-killed check-cg; push at CCV_JOBS=2).
-  SI-6 (TI ask, WI FYI; notified): the RAU stub ignores cru_twake, so with
-  CCV_SYU_CRU=1 kernel wait hangs (a demoted timed waiter is never
-  restored); WI's RAU model passes. Also the S1 test drive results.
-  TI-888 (TI rev 876) agrees: the RAU stub restores at cru_twake (control
-  twake-no-restore), built after ti-fa24 lands; TI rings SI for the flip.
-- Bookmarks (2026-12-17): AR 581, OA 709, IS 248, TI 865, SA 42, IN 79, OI 620, CP 189,
-  RA 240, RI 166, MA 595, MI 236, DA 155, WA 210, WI 146, PI 83,
-  SW 39, FA 79, SI 1, Conventions 24. Newest SWEEP-12 (source a1c70b703).
-- TI-872 (makeSyu) is on TI's gate-scratch/TI-main (fff5181dc carries it and
-  TI-cru's CRU stub), not yet in a SWEEP. Merge when it is.
-- IN's gate contract (IN tab rev 67): sim/syu/run-tests.sh prints a PASS line
-  with its test count; test/syu/ paths later, in an SI row with IN in Needs.
+- SI tab node 9785b528-4b5f, rev 10. Last minted SI-6.
+  SI-1, SI-3 agreed and in the model. SI-2 closed by TI-877.
+  Open: SI-4 (IN-93's syu_unit, 808cc0adb, not yet pushed). re:SI-4 rev 9
+  told IN 38 tests / 26 controls + census; now 27 controls, 20 checks (the
+  k-th wait check): tell IN after the push.
+  SI-5 (IN, FYI: push at CCV_JOBS=2). SI-6 (TI, WI): RAU-stub wake restore,
+  closed by TI-888/TI-892/TI-899 (see below).
+  re:TI-892 (rev 10): diagnosed the FET stub keeping timed lanes parked
+  across a demotion; TI landed the fix (2eebfbd68). TI-899 asked: merge,
+  CCV_SYU_CRU default 1, twake-no-restore in SI's check-kernel section.
+  All three done in 37ad57769 + the section fix; answer TI-899 after push.
+- Bookmarks (2026-12-17): AR 581, OA 709, IS 248, TI 887, SA 42, IN 79,
+  OI 620, CP 191, RA 240, RI 166, MA 595, MI 236, DA 155, WA 210, WI 146,
+  PI 83, SW 39, FA 79, SI 1, Conventions 24. Newest SWEEP-12 (a1c70b703).
+- IN's gate contract (IN tab rev 67): sim/syu/run-tests.sh prints a PASS
+  line; test/syu/ paths later, in an SI row with IN in Needs.
 
 ## Open work, most urgent first
-1. When the SWEEP with TI-872 lands: merge, append sim/syu/syu_core.cpp and
-   syu_block.cpp to sim/skel/blocks.list, run check-kernel and
-   check-sv-hosted with CCV_SYU_IMPL=model (expected: all pass, as on the
-   scratch drive, SI/model.md "Test drive"). CCV_SYU_CRU's default flips to
-   1 once TI-888 lands (TI rings SI): rerun wait with CCV_SYU_CRU=1.
-2. Until IN-93's syu_unit lands, a sim/syu/ change runs every section
-   (hours); push with CCV_JOBS=2 (SI-5). Tell IN the counts after a change.
-   Last pushes: bf4957c11 (census), 3b603d428 (handoff). Then the k-th
-   wait check (S12 (2), SI/model.md).
-3. M0 still needs: SA-23's directed SYU kernels (5 of the stub's SYU breaks
-   fail no S1 kernel), cm32/cm128 cycles (not in the tree yet), area in one
-   unit, Phase 1a's contend (WI's). Then the RTL (Phase 2).
-4. Scratch: /tmp/claude-0/s/112701974709/scratchpad/ti-main (TI d4723bc7a)
-   and ti-cru (TI fff5181dc), each with sim/syu copied in and blocks.list
-   edited, oracles generated, skel and svh built at -j 2; runall.sh,
-   svh-all.sh and cmp.py there. Never merged or pushed.
+1. Push (gate-push) 655fe4b47 (k-th check), 00dc452d9 (merge of TI's
+   2eebfbd68: makeSyu, RAU wake restore, FET fix), 37ad57769 (model in
+   blocks.list, CCV_SYU_CRU=1, check-kernel SYU section). Then: re:TI-899
+   row + notice TI; counts to IN.
+2. SA-23's directed kernels: CP's syu_barcount1/initover/partexit (pin
+   40b24d4) stop at DEC: no BAR_INIT row in ops.json. TI-872 waits on OI's
+   serial bit-21 decode (TI-862 (9)). Nothing for SI to raise.
+3. M0 still needs: the directed kernels (5 stub breaks fail no S1 kernel),
+   cm32/cm128 cycles (not in the tree), area in one unit, Phase 1a's
+   contend (WI's V-64). Then the RTL (Phase 2). Until IN-93's syu_unit
+   lands, a sim/syu/ change runs every section (hours; CCV_JOBS=2).
+4. Scratch (never merged or pushed): worktrees ti-main, ti-cru, ti-twake
+   under /tmp/claude-0/s/112701974709/scratchpad, with runall.sh etc.
 
 ## Index
 - SI/model.md: the model's cycle semantics, choices, gaps (read before

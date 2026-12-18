@@ -2025,15 +2025,20 @@ if ! grep -q '^sim/syu/' sim/skel/blocks.list; then
     bad "CCV_SYU_IMPL" "=stub differs from the default, or =model ran without a model (exit $st)"
   fi
 else
+  # The RAU stub's own defaults (DA rev 139): the pins above turn demotion
+  # off, and the waiter must be demoted for the wake to matter.
   L="$B/kernel_wait-syu-model.log"
-  CCV_SYU_IMPL=model "$SKEL" --kernel build/oracle/wait/oracle.jsonl >"$L" 2>&1
-  CCV_SYU_IMPL=model "$SKEL" --kernel build/oracle/wait/oracle.jsonl --break twake-no-restore >"$L.brk" 2>&1
+  sw() { env -u CCV_RAU_DEMOTE -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX \
+         CCV_SYU_IMPL=model "$SKEL" --kernel build/oracle/wait/oracle.jsonl "$@"; }
+  sw >"$L" 2>&1
+  sw --break twake-no-restore >"$L.brk" 2>&1
   if [ "$(grep '^KERNEL' "$B/kernel_syu-impl-stub.log")" = "$(grep '^KERNEL' "$B/kernel_vadd4.log")" ] &&
      grep -q "finished=1 .*order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0" "$L" &&
+     [ "$(field "$L" demote)" -gt 0 ] 2>/dev/null && [ "$(field "$L" rau_twake_restore)" -gt 0 ] 2>/dev/null &&
      grep -q "^kernel wait: stopped at the cycle cap" "$L.brk" && [ "$(field "$L.brk" finished)" = 0 ]; then
-    say "CCV_SYU_IMPL=model: wait's timed waits via CRU" "PASS ($(field "$L" cycles) cycles; twake-no-restore stops at the cap)"
+    say "CCV_SYU_IMPL=model: wait's timed waits via CRU" "PASS ($(field "$L" cycles) cycles, $(field "$L" rau_twake_restore) wake restore; twake-no-restore stops at the cap)"
   else
-    bad "CCV_SYU_IMPL=model: wait's timed waits via CRU" "model: $(grep '^KERNEL' "$L"); twake-no-restore: $(grep '^KERNEL' "$L.brk")"
+    bad "CCV_SYU_IMPL=model: wait's timed waits via CRU" "model: $(grep '^KERNEL' "$L") demote=$(field "$L" demote) rau_twake_restore=$(field "$L" rau_twake_restore); twake-no-restore: $(grep '^KERNEL' "$L.brk")"
   fi
 fi
 # cfg's progress_threshold carries CCV_RAU_P (WA rev 62 (d)): transp4 under
