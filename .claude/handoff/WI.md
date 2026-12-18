@@ -16,7 +16,7 @@ approved). Wake only on notices or Daniel.
 - Merge only a SWEEP-n source commit, or a peer's pushed branch that bears
   on WI's work, with a merge commit. Newest: SWEEP-12 a1c70b703; TI's
   430a88182 (ccr-183cc441-doowtf, TI-880/883/884/887 with WI-87's patch).
-- Register: WI tab rev 153; last minted WI row WI-91 (to WA: re:WI-89 answers, steps 143-146 measured, RAU waived 6.1%/7.6%, ask (c) how to hold 2%; next WI-92).
+- Register: WI tab rev 154; last minted WI row WI-92 (to WA: hold confirmed, NGD-1 cut last, WI-90 allowance figure corrected, asks credit waiver for cr_src count_q and CG-5 for cco; next WI-93).
   Bookmarks: WA 218, RAU tab 189, TI 901, PI 65, IN 111, SW 40, SI 15 (SI-8 FYI: V-64 to OA/OI). OA 720 (OA 719 FYI: V-64 is OOE's, bound 5 from dequeue; OI fixes the model; OA session session_01TbX2MyX6quhjarDR7J2bMR).
 - A container restart kills a running gate: gate-wait exit 4, then rerun
   gate-push with CCV_RESUME=1. The gate's abc run can leave cecmiter.aig in
@@ -29,6 +29,17 @@ approved). Wake only on notices or Daniel.
 - WI/history.md: Earlier, Older, Register state (grep only).
 
 ## Next, in order (newest first)
+- w2 steps 155-159 (unpushed, benched, controls): 155 crst_v_dv gone, 156
+  crst and-or under row_en, 157 tsoh/tslq/prov under hpk_en, 158 fallback
+  read (fbf/fbr/fbrt/fbrw) and-or under fb_en, 159 cco one-hot clear index
+  (CG-5 finding: asked in WI-92). A widened cz clear (any ccc) was dropped:
+  cnz fell to 40/56%. MODULE BUDGET: --unit skips it; $S/cgbudget.py (via
+  $S/cgbud.sh or $S/cgbudngd.sh <wt> <tag>) prints the gate's budget and
+  LEFT findings. At 159: 108.3 allowed, 61 left (cr_src count_q 24, pay_o
+  11, own c1s 4, ifv 6, ebdp 5, edmw 5, pdq_u_dm 5, t1v_v_dv 4). NEXT:
+  regroup own, then NGD margin cut LAST (NGD-1 25.6, gth 15.1, dt 25.2 at
+  159), waivers, move. Never `git commit -a` while a unitchk-style run has
+  its temp cg-units entry in the tree.
 - a53e885b4 PUSHED (steps 147-152; SCOPED PASS). w2: 153 (hdm/ifmn take
   dmx alone; dmx_in_dmd), 154 (rtfp_hold: slot rows hold when the flag is
   alone, WA's D-holds condition). Rulings: WA 217 re:WI-91 granted floors
