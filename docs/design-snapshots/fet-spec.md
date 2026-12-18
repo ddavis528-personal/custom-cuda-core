@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=136 exported=2026-12-18 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 136 on 2026-12-18 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=137 exported=2026-12-18 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 137 on 2026-12-18 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # FET — fetch
 
@@ -766,6 +766,24 @@ fet\_ic is about 20k cells: the encoders, the ITLB CAM, the tag compare, arbitra
 7. ccv\_fet, which replaces the FET stub in the SV top behind CCV\_FET\_IMPL, as the model did.
 
 Each step lands with its units and its negative controls. The model stays the reference: the SV-hosted run of the RTL must equal the model’s cycle for cycle at FET’s ports on every kernel.
+
+**10. FI-20’s seven cycles (FA, rev 137).** FI’s reading stands in each, except (2) and (7).
+
+1. **A fill against a read.** fet\_ic grants no read at c0 = t or t+1 of a fill’s landing, so no read’s ce falls at t+1 or t+2. If a read granted at t−1 has its ce at t, the fill’s write moves to t+2, and a bin counts each moved write. The slots still load at the end of t. Taking the fill’s valid at t−1 onto the c0 flop’s D side would also meet CG-5, but the C++ host shows the fill at t, and FI’s form keeps the hosts alike.
+2. **Fills a cycle apart: the older install is dropped, not buffered.** FET does not rely on MLC spacing its fills. fet\_ic’s fill flop holds the newest fill. A fill that lands before the previous one is written replaces it, and the older one is not installed. Its waiting slots loaded at its landing, so the only cost is a later miss on that line. The bin fill\_install\_dropped counts it, in place of FI’s assertion. A second fill flop (about 1,070 flops) is not worth a rare case.
+3. **ccv\_fet\_mlc\_ifill and ccv\_fet\_miu\_itlb\_req leave at c2**, from c1’s flop, a cycle later than today on a miss. Confirmed.
+4. **The early request applies to every line-buffer miss A meets.** Confirmed. Queue room gates only the chunk’s entry at c4 and A’s line-buffer reads.
+5. **The 32-set knob.** Confirmed as FI reads it:
+   - the chunk’s half is read at c1 and the other half at c3;
+   - the chunk enters the queue at c4;
+   - the line buffer takes the whole line at c6, and A reads it from c7;
+   - the next grant is at c0 + 4.
+
+   The knob is model-only and stays out of every reported run but its own.
+6. **A slot that moves on between c0 and c4 clears its wait,** and c4 loads nothing into it. A miss found at c1 is still tracked, sent and installed. Confirmed.
+7. **A fill after a jump: ruled as (6), not FI’s reading.** A slot waits on a line. When A’s next address leaves that line (a jump, a redirect, a switch or a kill), the wait clears. A later fill or hit for it then installs but loads nothing into the slot, its line buffer included; the slot’s own new request covers its new line. While the wait stands, the queue takes A’s next chunk from the fill’s line, at A’s current offset in it. Loading a chunk at a stale offset is the model bug FI fixes.
+
+Also confirmed: the model takes the I-cache, ITLB, chunk and queue sizes from the generated params, and derives one access a line or two from CCV\_MACRO\_SRAM\_MIN\_BYTES (FA-36 (2)). Until TI’s FA-36 (1) lands, FI’s figures name the 64-set setting they ran under.
 
 **Contracts set before the block's session**: the demotion rewind (AR, 2026-10-21; register TI-24 (3), OA's choice at its rev 150).
 

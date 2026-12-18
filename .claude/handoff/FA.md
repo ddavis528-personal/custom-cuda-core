@@ -6,7 +6,7 @@ session_01QPk2jxMKvAaEL9GZtTCYRW, in the roster. Branch
 name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
-- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 136) and
+- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 137) and
   the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 70) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D12 then D11 then D10, win over older text in their tabs.** Pinned copies:
@@ -39,7 +39,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 574, OA 712, TI 898, IS 240, CP 187, WA 212, SA 8, FA 112, FI 41, EI 51, OI 613, IN 74. Others as
+AR 574, OA 712, TI 898, IS 240, CP 187, WA 212, SA 8, FA 113, FI 42, EI 51, OI 613, IN 74. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -232,6 +232,9 @@ source a1c70b703 (merged 83e12b252).
    kernels; past 0.2% S1 -> Daniel with prefetch / 2nd LB priced. Shared
    rate-1 channels: each module flops valid, routes on D side. Slot sends
    a request lead (D side of its request flop) so fet_ic's re is own-flop.
+   FI-20 ruled (F16 (10), rev 137; FA rev 113): FI's readings stand but
+   (2) older fill's install dropped, no 2nd fill flop (bin
+   fill_install_dropped) and (7) leaving the line clears the wait.
 1. FA-24 (TI): landed in 849abef67 (TI-876, on ccr-183cc441-doowtf,
    34/34); FI and EI merge it. ti-fa24 (ce9338167: FET/DEC model hooks,
    wrong-path F15 (17)/(18) and D12 (18), serial 4 bits, operand_ranges,
