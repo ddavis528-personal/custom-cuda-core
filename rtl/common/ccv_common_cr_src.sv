@@ -42,6 +42,7 @@ module ccv_common_cr_src #(
   parameter int REFUND_W = 0,
   parameter int NTHR     = 1,
   parameter logic [NTHR*16-1:0] THRESH = {NTHR{16'd1}},
+  parameter bit THR_OUT  = 1'b0,
   localparam int CW = (DEPTH < 1) ? 1 : $clog2(DEPTH + 1),
   localparam int RW = (REFUND_W < 1) ? 1 : REFUND_W,
   localparam int LW = (LEAD_W < 1) ? 1 : LEAD_W
@@ -72,21 +73,49 @@ module ccv_common_cr_src #(
   // its flops (NGD-5's glue); its next value is ccv_common_cr_nxt's, as in
   // ccv_common_cr_cnt. Written every cycle: a credit's arrival is an input,
   // so no enable can come from this module's own flops (CG-5).
+  //
+  // THR_OUT (TI-914, WI-80, WI-91): at 0, the default, one register, and
+  // thr_q its threshold bits; a parent takes thr_q at the default required
+  // (cr_q also reaches go's flops, so NGD-7 holds the whole register). At 1,
+  // the thresholds are a register of their own, which drives only thr_q, so
+  // thr_q leaves at 0 (ccv_common_cr_src.ngd.json); both are kept, since at
+  // THRESH 1 a threshold bit equals ok and synthesis would merge them. A
+  // parent that reads thr_q sets 1; the netlist at 0 is the form before.
   logic          spend, in_range;
-  logic [SW-1:0] cr_q, cr_d, cr_rst;
-  logic           ok_q;
-  assign ok_q = cr_q[SW-1];
+  logic [SW-1:0] cr_d, cr_rst;
+  logic          ok_q;
+  logic [CW-1:0] cnt_q;
+  if (THR_OUT) begin : g_thr
+    (* keep *) logic [CW:0]      cr_q;    // {ok, count}, kept beside thr_r
+    (* keep *) logic [NTHR-1:0]  thr_r;   // kept: at a THRESH it can equal ok
+    always_ff @(posedge clk) begin
+      if (!rst_n) begin
+        cr_q  <= {cr_rst[SW-1], cr_rst[CW-1:0]};
+        thr_r <= cr_rst[CW +: NTHR];
+      end else begin
+        cr_q  <= {cr_d[SW-1], cr_d[CW-1:0]};
+        thr_r <= cr_d[CW +: NTHR];
+      end
+    end
+    assign ok_q  = cr_q[CW];
+    assign cnt_q = cr_q[CW-1:0];
+    assign thr_q = thr_r;
+  end else begin : g_one
+    logic [SW-1:0] cr_q;
+    always_ff @(posedge clk) begin
+      if (!rst_n) cr_q <= cr_rst;
+      else        cr_q <= cr_d;
+    end
+    assign ok_q  = cr_q[SW-1];
+    assign cnt_q = cr_q[CW-1:0];
+    assign thr_q = cr_q[CW +: NTHR];
+  end
   ccv_common_cr_nxt #(.DEPTH(DEPTH), .SPEND_W(1), .CRED_W(CRED_W), .REFUND_W(REFUND_W),
                       .NTHR(NTHR), .THRESH(THRESH), .LATE_COUNT(LATE)) u_nxt (
-    .count_q(cr_q[CW-1:0]), .ok_q(ok_q), .spend_n(spend), .credit_in(credit_in),
+    .count_q(cnt_q), .ok_q(ok_q), .spend_n(spend), .credit_in(credit_in),
     .refund_n(refund_n), .d(cr_d), .rst_d(cr_rst), .in_range(in_range)
   );
-  always_ff @(posedge clk) begin
-    if (!rst_n) cr_q <= cr_rst;
-    else        cr_q <= cr_d;
-  end
-  assign count_q = cr_q[CW-1:0];
-  assign thr_q   = cr_q[CW +: NTHR];
+  assign count_q = cnt_q;
 
   ccv_common_cr_go #(.AVAIL(AVAIL), .CW(CW), .CRED_W(CRED_W), .SPEND_W(1)) u_go (
     .want(want), .stall(stall), .count_q(count_q), .credit_in(credit_in), .ok_q(ok_q),
