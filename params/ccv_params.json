@@ -1984,6 +1984,16 @@
       "doc": "Bytes FET moves from the I-cache into its byte queue at once (FET F15 (12))."
     },
     {
+      "name": "CCV_FET_ICACHE_LINE_ACCESSES",
+      "value": 2,
+      "status": "provisional",
+      "source": "FET F16 (11), FET tab rev 138; FA-36 as amended at FA rev 114",
+      "decided_at": "FET and DEC architecture session",
+      "derive": "2 - (CCV_FET_ICACHE_SETS * CCV_FET_ICACHE_WAYS * CCV_FET_CHUNK_BYTES >= CCV_MACRO_SRAM_MIN_BYTES)",
+      "require": "(CCV_FET_ICACHE_SETS * CCV_FET_ICACHE_WAYS * CCV_FET_CHUNK_BYTES * CCV_FET_ICACHE_LINE_ACCESSES >= CCV_MACRO_SRAM_MIN_BYTES) * (CCV_FET_ICACHE_SETS * CCV_FET_ICACHE_WAYS * CCV_FET_CHUNK_BYTES * CCV_FET_ICACHE_LINE_ACCESSES <= CCV_MACRO_SRAM_MAX_BYTES) == 1",
+      "doc": "I-cache accesses a line takes (FET F16 (11)): its SRAM banks are CCV_FET_CHUNK_BYTES wide (the macro's 128 data bits), and a bank holds CCV_FET_ICACHE_SETS x CCV_FET_ICACHE_WAYS chunks a line access. One access a line when such a bank already reaches CCV_MACRO_SRAM_MIN_BYTES, else two, each bank then holding two chunks of a line (16 KiB: 4 banks, 2 accesses). The require holds each bank within MACRO-1's range."
+    },
+    {
       "name": "CCV_FET_BYTEQ_BYTES",
       "value": 48,
       "status": "provisional",
