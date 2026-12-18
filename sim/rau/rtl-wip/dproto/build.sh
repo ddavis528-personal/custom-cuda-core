@@ -691,6 +691,45 @@ rp("  always_ff @(posedge rau_core_clk) begin tslq_q_ca02h <= slot_ca02h; prov_q
 rp("  `CCV_ASSERT(hpk_cover, rst_r02h || hpk_en_ca02h || pick_ca02h == hpk_q_ca02h)\n",
    "  `CCV_ASSERT(hpk_cover, rst_r02h || hpk_en_ca02h || pick_ca02h == hpk_q_ca02h)\n"
    "  `CCV_ASSERT(tsl_cover, rst_r02h || hpk_en_ca02h || !hpkd_ca02h)   // step 157\n")
+# step 158 (CG-4): the fallback read's flag pair and slot (fbf, fbr, fbrt,
+# fbrw; 9 flops) load as and-or terms under fb_en. Written as muxes whose
+# leaf is the register itself, synthesis drew each an exact enable of its
+# own (16.5-17.1 NGD; groups of 1, 1 and 7 outside a gate of 8). fbl_form
+# holds the terms to the muxes they replace.
+rp("        fbf_q_ca02h <= 1'b0; fbr_q_ca02h <= 1'b0;\n      end else begin\n",
+   "      end else begin\n")
+rp("        if (dmdf_ca02h) begin fbf_q_ca02h <= 1'b1; fbr_q_ca02h <= 1'b1; end\n"
+   "        else if (res_ca02h & hpkd_ca02h) fbr_q_ca02h <= 1'b0;   // the reserved waiter took its slot\n",
+   "")
+rp("      if (dmdf_ca02h) begin fbrt_q_ca02h <= fbvu_ca02h; fbrw_q_ca02h <= enc32(fbwh_q_ca02h); end\n",
+   "      fbf_q_ca02h  <= fbfn_ca02h;   // step 158: and-or terms, so they stay under fb_en\n"
+   "      fbr_q_ca02h  <= fbrn_ca02h;\n"
+   "      fbrt_q_ca02h <= ({2{dmdf_ca02h}} & fbvu_ca02h) | ({2{!dmdf_ca02h}} & fbrt_q_ca02h);\n"
+   "      fbrw_q_ca02h <= ({5{dmdf_ca02h}} & enc32(fbwh_q_ca02h)) | ({5{!dmdf_ca02h}} & fbrw_q_ca02h);\n")
+rp("  assign fb_en_ca02h = (|rdy_q_ca02h)",
+   "  logic fbfn_ca02h, fbrn_ca02h;   // step 158\n"
+   "  assign fbfn_ca02h = !fchg_ca02h & (dmdf_ca02h | fbf_q_ca02h);\n"
+   "  assign fbrn_ca02h = !fchg_ca02h & (dmdf_ca02h | (fbr_q_ca02h & !(res_ca02h & hpkd_ca02h)));   // the reserved waiter took its slot\n"
+   "  `CCV_ASSERT(fbl_form, rst_r02h || (fbfn_ca02h == (fchg_ca02h ? 1'b0 : (dmdf_ca02h ? 1'b1 : fbf_q_ca02h)) &&\n"
+   "    fbrn_ca02h == (fchg_ca02h ? 1'b0 : (dmdf_ca02h ? 1'b1 : ((res_ca02h & hpkd_ca02h) ? 1'b0 : fbr_q_ca02h)))))\n"
+   "  assign fb_en_ca02h = (|rdy_q_ca02h)")
+# step 159 (CG-2, CG-4): the clear's counter index flops one-hot (cco, 10
+# flops under cci_en, as cci's 4 were, a group under 8), decoded at its D,
+# so cz_en's clear term and cclr read a bit, not a 4-bit compare (cz_en
+# read 8.2 NGD at step 156).
+rp("  localparam logic [NCN*4-1:0] CIDX = {4'd15, 4'd14, 4'd13, 4'd12, 4'd11, 4'd10, 4'd9, 4'd8, 4'd7, 4'd0};\n", "")
+rp("  logic [3:0] cci_q_ca02h;\n",
+   "  // each counter's index in rau_kill's snapshot, 4 bits apiece, the first lowest\n"
+   "  localparam logic [NCN*4-1:0] CIDX = {4'd15, 4'd14, 4'd13, 4'd12, 4'd11, 4'd10, 4'd9, 4'd8, 4'd7, 4'd0};\n"
+   "  logic [NCN-1:0] cco_q_ca02h;   // step 159: the clear's counter, one-hot\n"
+   "  logic [NCN-1:0] ccod_ca01h;\n")
+rp("    if (cci_en_ca01h) cci_q_ca02h <= cclr_i_ca01h;\n",
+   "    if (cci_en_ca01h) cco_q_ca02h <= ccod_ca01h;\n")
+rp("  assign cci_en_ca01h = cclr_v_ca01h;\n",
+   "  assign cci_en_ca01h = cclr_v_ca01h;\n"
+   "  always_comb for (int i = 0; i < NCN; i++) ccod_ca01h[i] = cclr_i_ca01h == CIDX[i * 4 +: 4];\n")
+rp("    for (int i = 0; i < NCN; i++) cclr_ca02h[i] = ccc_q_ca02h & (cci_q_ca02h == CIDX[i * 4 +: 4]);\n",
+   "    for (int i = 0; i < NCN; i++) cclr_ca02h[i] = ccc_q_ca02h & cco_q_ca02h[i];   // step 159\n")
 open(p, "w").write(s)
 PY
 rm -rf "$t"

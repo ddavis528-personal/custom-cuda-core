@@ -340,7 +340,10 @@ module rau_ctx #(
   // progress (kv or kwait), which leads kend.
   logic stc_ca01h, drc_ca01h, mdc_ca01h, syc_ca01h, mrc_ca01h, twc_ca01h, mwc_ca01h;
   logic admc_q_ca02h, kvq_q_ca02h, ccc_q_ca02h;
-  logic [3:0] cci_q_ca02h;
+  // each counter's index in rau_kill's snapshot, 4 bits apiece, the first lowest
+  localparam logic [NCN*4-1:0] CIDX = {4'd15, 4'd14, 4'd13, 4'd12, 4'd11, 4'd10, 4'd9, 4'd8, 4'd7, 4'd0};
+  logic [NCN-1:0] cco_q_ca02h;   // step 159: the clear's counter, one-hot
+  logic [NCN-1:0] ccod_ca01h;
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) begin
       stc_ca01h    <= 1'b0;
@@ -372,8 +375,9 @@ module rau_ctx #(
   end
   logic cci_en_ca01h;   // TODO(CG-5): an input; read only with ccc
   assign cci_en_ca01h = cclr_v_ca01h;
+  always_comb for (int i = 0; i < NCN; i++) ccod_ca01h[i] = cclr_i_ca01h == CIDX[i * 4 +: 4];
   always_ff @(posedge rau_core_clk) begin
-    if (cci_en_ca01h) cci_q_ca02h <= cclr_i_ca01h;
+    if (cci_en_ca01h) cco_q_ca02h <= ccod_ca01h;
   end
 
   // ---- State: the rows (each holds V of the cycle before) --------------------
@@ -2691,6 +2695,11 @@ module rau_ctx #(
 `endif
   assign fchg_ca02h = (fq_ca02h != fbwv_q_ca02h) | (fq_ca02h & !fsame_ca02h);
   assign fcnt_ca02h = fq_ca02h & !killing_ca01h & !dead_ca01h & (&t1v_v_ca02h) & !(&fbc_q_ca02h);
+  logic fbfn_ca02h, fbrn_ca02h;   // step 158
+  assign fbfn_ca02h = !fchg_ca02h & (dmdf_ca02h | fbf_q_ca02h);
+  assign fbrn_ca02h = !fchg_ca02h & (dmdf_ca02h | (fbr_q_ca02h & !(res_ca02h & hpkd_ca02h)));   // the reserved waiter took its slot
+  `CCV_ASSERT(fbl_form, rst_r02h || (fbfn_ca02h == (fchg_ca02h ? 1'b0 : (dmdf_ca02h ? 1'b1 : fbf_q_ca02h)) &&
+    fbrn_ca02h == (fchg_ca02h ? 1'b0 : (dmdf_ca02h ? 1'b1 : ((res_ca02h & hpkd_ca02h) ? 1'b0 : fbr_q_ca02h)))))
   assign fb_en_ca02h = (|rdy_q_ca02h) | aev_q_ca02h | etyv_q_ca02h | etrv_q_ca02h | eaov_s_ca02h |
                               fbwv_q_ca02h | fbr_q_ca02h;
   always_ff @(posedge rau_core_clk) begin
@@ -2702,13 +2711,13 @@ module rau_ctx #(
       fbwh_q_ca02h <= fbwh_q_ca02h ^ ({NW{fchg_ca02h}} & (fwh_ca02h ^ fbwh_q_ca02h));
       if (fchg_ca02h) begin
         fbc_q_ca02h <= '0;
-        fbf_q_ca02h <= 1'b0; fbr_q_ca02h <= 1'b0;
       end else begin
         fbc_q_ca02h <= fbc_q_ca02h + WDT'(fcnt_ca02h);
-        if (dmdf_ca02h) begin fbf_q_ca02h <= 1'b1; fbr_q_ca02h <= 1'b1; end
-        else if (res_ca02h & hpkd_ca02h) fbr_q_ca02h <= 1'b0;   // the reserved waiter took its slot
       end
-      if (dmdf_ca02h) begin fbrt_q_ca02h <= fbvu_ca02h; fbrw_q_ca02h <= enc32(fbwh_q_ca02h); end
+      fbf_q_ca02h  <= fbfn_ca02h;   // step 158: and-or terms, so they stay under fb_en
+      fbr_q_ca02h  <= fbrn_ca02h;
+      fbrt_q_ca02h <= ({2{dmdf_ca02h}} & fbvu_ca02h) | ({2{!dmdf_ca02h}} & fbrt_q_ca02h);
+      fbrw_q_ca02h <= ({5{dmdf_ca02h}} & enc32(fbwh_q_ca02h)) | ({5{!dmdf_ca02h}} & fbrw_q_ca02h);
     end
   end
   // the trigger: the last stalled status, registered
@@ -3063,14 +3072,13 @@ module rau_ctx #(
   logic [1:0]  cinc_ca02h  [NCN];
   logic [NCN-1:0] cclr_ca02h;
   // each counter's index in rau_kill's snapshot, 4 bits apiece, the first lowest
-  localparam logic [NCN*4-1:0] CIDX = {4'd15, 4'd14, 4'd13, 4'd12, 4'd11, 4'd10, 4'd9, 4'd8, 4'd7, 4'd0};
   always_comb begin
     cinc_ca02h[0] = {1'b0, fnv_ca02h};
     cinc_ca02h[1] = {1'b0, edmv_q_ca02h};
     for (int i = 0; i < 6; i++) cinc_ca02h[2 + i] = dcq_q_ca02h[i];
     cinc_ca02h[8] = {1'b0, eac_ca02h};   // D:now
     cinc_ca02h[9] = {1'b0, edmv_q_ca02h & edmf_q_ca02h};
-    for (int i = 0; i < NCN; i++) cclr_ca02h[i] = ccc_q_ca02h & (cci_q_ca02h == CIDX[i * 4 +: 4]);
+    for (int i = 0; i < NCN; i++) cclr_ca02h[i] = ccc_q_ca02h & cco_q_ca02h[i];   // step 159
   end
   logic [NCN-1:0] cnz_d_ca02h;
   logic cz_en_ca02h;   // an increment, or a clear of a nonzero counter
