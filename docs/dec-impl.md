@@ -17,6 +17,9 @@ D11 and D12, the answers to EI's, TI's and AR's rows. **D12 wins over D11,
 D11 over D10, then D9; where this file predates D11 or D12, they win**
 (refreshed on EI-11). **The RTL partition is D13** (FA, on EI-18): dec_slot
 (four instances, one unit), dec_emit and dec_ctl; start at its item 11.
+Its item 12 (FA, on EI-21, rev 67) wins over items 5 and 7: X splits into
+X1 (the decoder) and X2 (dec_x and the write), take-to-send is 3,
+warp_id is a lead field, and the heads are budgeted out 7 / in 12.
 
 ---
 

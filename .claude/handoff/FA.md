@@ -6,8 +6,8 @@ session_01QPk2jxMKvAaEL9GZtTCYRW, in the roster. Branch
 name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
-- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 134) and
-  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 66) of
+- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 135) and
+  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 67) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D12 then D11 then D10, win over older text in their tabs.** Pinned copies:
   `docs/design-snapshots/fet-spec.md`, `dec-spec.md`; refresh both together
@@ -39,7 +39,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 574, OA 712, TI 893, IS 240, CP 187, WA 212, SA 8, FA 105, FI 37, EI 41, OI 613, IN 74. Others as
+AR 574, OA 712, TI 895, IS 240, CP 187, WA 212, SA 8, FA 106, FI 37, EI 44, OI 613, IN 74. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -203,6 +203,13 @@ source a1c70b703 (merged 83e12b252).
    role-ordered values formed in the plane (gin/gdst/pdst/qual/imm with
    counts) plus info (41 bits); descriptors and rev 64's trigger withdrawn.
    EI measures X against 23 NGD. release is the only fence flag in OpInfo.
+   EI-21/22 (FA rev 106; DEC D13 (12) rev 67, FET F15 (25) rev 135):
+   dec_slot 49.6k cells, 2465 flops; X 38.9 NGD (~31 balanced) -> split
+   X1 (decoder->struct reg, ~17) / X2 (dec_x+write, ~14); take-to-send
+   2->3, EI measures S1 (expect +0.07%; >0.2% to Daniel). Credit
+   unchanged (X1 reserves entry); kill squashes X1/X2; ack bound check.
+   Drop: warp_id lead field (FA-35 to TI, FI confirms). Heads out 7/in
+   12. Bytes past length zero (F15 (25)). Balanced reductions (TI).
 1. FA-24 (TI): landed in 849abef67 (TI-876, on ccr-183cc441-doowtf,
    34/34); FI and EI merge it. ti-fa24 (ce9338167: FET/DEC model hooks,
    wrong-path F15 (17)/(18) and D12 (18), serial 4 bits, operand_ranges,
