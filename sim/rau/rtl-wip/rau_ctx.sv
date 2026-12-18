@@ -572,6 +572,14 @@ module rau_ctx #(
   logic [NW-1:0] actx1_ca02h;   // act1 less dmd, for hac_q
   logic           hpkd_ca02h;
   logic [NW-1:0]  pick_ca02h;
+  logic           hpka_q_ca02h;   // step 139: |hpk_q, one flop
+  logic           htra_q_ca02h;   // step 139: a superset of |htr_q
+  logic           htma_q_ca02h;   // step 139: a superset of |htm_q
+  logic           htsa_q_ca02h;   // step 139: a superset of |hts_q
+  logic           htda_q_ca02h;   // step 139: a superset of |htd_q
+  logic           hd0a_q_ca02h;   // step 139: a superset of |hd0_q
+  logic           hbda_q_ca02h;   // step 139: a superset of |hbd_q
+  logic           haca_q_ca02h;   // step 139: a superset of |hac_q
   logic [NW-1:0]  d0w1_ca02h;
   logic          tdr_ca02h;
   logic          tst_ca02h;
@@ -588,6 +596,7 @@ module rau_ctx #(
     hdmw_q_ca02h <= dmdt_ca02h & tk4_ca02h & tgwk_q_ca02h;
 `endif
     if (hpk_en_ca02h) hpk_q_ca02h <= pick_ca02h;
+    if (hpk_en_ca02h) hpka_q_ca02h <= hpkd_ca02h;   // step 139
     eaov_q_ca02h <= afr_ca02h | act_ca02h | hpkd_ca02h;   // == |(fr1 | act1 | pick)
     if (hbd_en_ca02h) hbd_q_ca02h <= {NW{bfnd_ca02h}} & bw1_ca02h;
     if (hd0_en_ca02h) hd0_q_ca02h <= {NW{!d1v_ca02h & mig3_ca02h}} & ~kin_ca02h & (bfnd_ca02h ? bw1_ca02h : d0w1_ca02h);
@@ -598,7 +607,8 @@ module rau_ctx #(
     if (htr_en_ca02h) for (int c = 0; c < NW; c++) htr_q_ca02h[c] <= mrc_ca01h & (mrw_ca01h == WW'(c)) & !dead_ca01h & !kin_ca02h[c];   // tmr's kill per bit
   end
   logic eafr_ca02h;   // step 136: within a free event (eaop_s 0), from flops
-  assign eafr_ca02h = eaov_q_ca02h & !(|hpk_q_ca02h);
+  assign eafr_ca02h = eaov_q_ca02h & !hpka_q_ca02h;   // step 139
+  `CCV_ASSERT(hpka_exact, rst_r02h || hpka_q_ca02h == (|hpk_q_ca02h))
   `CCV_ASSERT(eafr_cover, rst_r02h || !(eaov_s_ca02h && eaop_s_ca02h == 2'd0) || eafr_ca02h)
   logic [NW-1:0] ao1h_ca02h;
   assign ao1h_ca02h = hfr_q_ca02h | hacm_ca02h | hpk_q_ca02h;
@@ -1196,9 +1206,9 @@ module rau_ctx #(
   always_ff @(posedge rau_core_clk) dir0_dv_ca02h <= dir0_ca02h;
   logic eqbdv_en_ca02h;   // with its register, and through reset
   logic rowany_ca02h;   // step 137: within |row_en, from flops
-  assign rowany_ca02h = (|hdm_q_ca02h) | (|hfr_q_ca02h) | (|hac_q_ca02h) | (|hpk_q_ca02h) | (|hbd_q_ca02h) |
-                        (|hd0_q_ca02h) | (|htd_q_ca02h) | (|hts_q_ca02h) | (|htm_q_ca02h) | (|hty_q_ca02h) |
-                        (|htr_q_ca02h) | ekdv_q_ca02h | ekev_q_ca02h | aev_q_ca02h;
+  assign rowany_ca02h = hacd_q_ca02h | eaov_q_ca02h | haca_q_ca02h | hbda_q_ca02h | hd0a_q_ca02h |   // step 139
+                        htda_q_ca02h | htsa_q_ca02h | htma_q_ca02h | htra_q_ca02h | (|hty_q_ca02h) |
+                        ekdv_q_ca02h | ekev_q_ca02h | aev_q_ca02h;
   `CCV_ASSERT(rowany_cover, rst_r02h || !(|row_en_ca02h) || rowany_ca02h)
   assign eqbdv_en_ca02h = rst_r02h | rowany_ca02h | sl_en_ca02h;
   always_ff @(posedge rau_core_clk) begin
@@ -1682,6 +1692,16 @@ module rau_ctx #(
   assign act1_w0_ca02h = {NW{actk_w0_ca02h}} & apk1_ca02h & ~kin_ca02h;
   assign act1_ca02h = tad_ca02h ? act1_w1_ca02h : act1_w0_ca02h;
   assign actx1_ca02h = {NW{aocr_q_ca02h[0] & syl_ca02h & !wfr0_ca02h & !wsf_ca02h}} & apk1_ca02h & ~kin_ca02h;
+  // step 139: the h* vectors' one-bit supersets, each in its vector's gate
+  always_ff @(posedge rau_core_clk) begin
+    if (hac_en_ca02h) haca_q_ca02h <= aocr_q_ca02h[0] & syl_ca02h & !wfr0_ca02h & !wsf_ca02h;
+    if (hbd_en_ca02h) hbda_q_ca02h <= bfnd_ca02h;
+    if (hd0_en_ca02h) hd0a_q_ca02h <= !d1v_ca02h & mig3_ca02h;
+    if (htd_en_ca02h) htda_q_ca02h <= tdr_ca02h;
+    if (hts_en_ca02h) htsa_q_ca02h <= tst_ca02h & ex_ca01h;
+    if (htm_en_ca02h) htma_q_ca02h <= mdc_ca01h & !ue_ca01h & !dead_ca01h;
+    if (htr_en_ca02h) htra_q_ca02h <= mrc_ca01h & !dead_ca01h;
+  end
   logic          mcw_ca02h;
   // mcw_ca02h Shannon-expanded on fbvok_ca02h (shannon.py)
   logic dmd_v1_ca02h;
