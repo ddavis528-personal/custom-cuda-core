@@ -3033,7 +3033,11 @@ module rau_ctx #(
       assign sum_ca02h = inc2(cnt_q_ca02h[i], cinc_ca02h[i]);
     end
     logic        cn_en_ca02h;
-    assign cn_en_ca02h = (cclr_ca02h[i] & cnz_q_ca02h[i]) | ((i == 8) ? eaov_q_ca02h : (cinc_ca02h[i] != '0));   // step 136
+    assign cn_en_ca02h = (cclr_ca02h[i] & cnz_q_ca02h[i]) |
+                         ((i == 8) ? (eaov_q_ca02h & ((haca_q_ca02h & !hacd_q_ca02h) | hpka_q_ca02h)) : (cinc_ca02h[i] != '0));   // step 144
+    if (i == 8) begin : g_c8c
+      `CCV_ASSERT(c8_cover, rst_r02h || !cinc_ca02h[i][0] || cn_en_ca02h)
+    end
     always_ff @(posedge rau_core_clk) begin
       if (o_rst_r02h) cnt_q_ca02h[i] <= '0;
       else if (cn_en_ca02h) cnt_q_ca02h[i] <= cclr_ca02h[i] ? 32'(cinc_ca02h[i]) : sum_ca02h;

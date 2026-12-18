@@ -466,6 +466,17 @@ rp("hts_q_ca02h[c] <= tst_ca02h & ex_ca01h & (stw_ca01h == WW'(c));",
    "hts_q_ca02h[c] <= tsq_ca01h & ex_ca01h & tsb_ca02h[c];   // step 143")
 rp("      tgo_q_ca02h <= ({NW{tgn_ca02h}} & (NW'(1) << stw_ca01h)) | ({NW{!tgn_ca02h}} & tgo_q_ca02h);",
    "      tgo_q_ca02h <= ({NW{tgb_ca01h}} & tsb_ca02h) | ({NW{!tgn_ca02h}} & tgo_q_ca02h);   // step 143")
+# step 144 (CG-3, WA re:WI-89 (4)): counter 8 counted on eac, eaop == 3
+# under eaov_q, whose bits read qsq0 (10.5 NGD), so its gate was eaov_q
+# alone, open on every free as well. Now eaov_q & ((haca & !hacd) | hpka):
+# eaop is nonzero only with hacm or hpk_q nonzero, and haca, hpka are their
+# one-bit superset flops; c8_cover asserts it misses no count.
+rp("    assign cn_en_ca02h = (cclr_ca02h[i] & cnz_q_ca02h[i]) | ((i == 8) ? eaov_q_ca02h : (cinc_ca02h[i] != '0));   // step 136\n",
+   "    assign cn_en_ca02h = (cclr_ca02h[i] & cnz_q_ca02h[i]) |\n"
+   "                         ((i == 8) ? (eaov_q_ca02h & ((haca_q_ca02h & !hacd_q_ca02h) | hpka_q_ca02h)) : (cinc_ca02h[i] != '0));   // step 144\n"
+   "    if (i == 8) begin : g_c8c\n"
+   "      `CCV_ASSERT(c8_cover, rst_r02h || !cinc_ca02h[i][0] || cn_en_ca02h)\n"
+   "    end\n")
 open(p, "w").write(s)
 PY
 rm -rf "$t"
