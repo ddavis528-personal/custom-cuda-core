@@ -48,6 +48,7 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   condition (one secmask, one slot check; (b) unchanged), same-cycle lines
   only, no hold buffer, ~+2 NGD 4:1 line select; RA to confirm MW is
   line-agnostic; AR's view: makeMiu flip waits if cheap (Daniel rules).
+  RA-263 (RA rev 241): confirmed, MW line-agnostic, 0 GE 0 NGD in RCU.
 - SA-29 (SA rev 37, Needs IS, AR): O-74 bar.init carry over arrivals from
   several instructions needs an order SYU doesn't keep; SA asks IS for (1)
   any legal interleaving or (2) complete-all-carry-none. Interim: ctx then
