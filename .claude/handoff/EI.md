@@ -148,14 +148,57 @@ History and older register notes: .claude/handoff/EI/history.md.
   run-tests.sh 18/19; atomkill occmo3 wp-past-fault clean both impls
   (padded=1, refused=434; model 13353, stub 12615 cycles), wp-unpadded cycle
   cap both (mig_credit_wait 18773); 74/74 clean under the model, cycles equal
-  to kr14. Next: when 571564212's gate passes, merge ei-dec-joint into the
-  push branch, notice.py fresh, gate-push; then answer TI-901, close EI-15
-  and EI-16, row IN (task in 'Open work' 3).
+  to kr14. 571564212 passed and pushed; ei-dec-joint merged as 3f7d84d96,
+  SCOPED PASS 34/34, pushed. EI rev 31-34: TI-901 answered, EI-15 and EI-16
+  closed, EI-17 to IN (dec_unit floors 18/19; gate-scope for the decoder's
+  inputs). Notices sent to TI and IN. WORK BRANCH IS NOW ei-dec-joint
+  (superset of ei-dec-decoder and ei-dec-d12-20, which are retired).
+- Bookmarks: EI 45, FA 105, TI 895, IN 86, FI 36, DEC tab 66 (D13 (3) rev 66: TI-905's type is final; X target 23 NGD).
+- EI-18 (EI rev 35, high, to FA): Daniel asks FA to prioritize DEC's RTL
+  partition; the row lists what EI needs (module split, port budgets, stage
+  tags, CG groups, decoder table vs logic; decoder first is enough). Notice sent.
+
+## DEC RTL (D13, DEC rev 62)
+- EI-18 closed by D13; EI rev 36 answered (step 1 started). FA-32 (TI: ccv_op_dec,
+  ccv_op_slots generated) and FA-33 (IN: rtl/dec in the gate) are open.
+- EI-19 (EI rev 37, to TI, FA FYI): proposed ccv_op_dec_t (legality + reasons,
+  opcode, attr, new ccv_op_info_t, operands gin[4]/gdst/pdst/qual[2]/imm[3]x33).
+  The split: TI extracts fields; DEC forms uop fields (RTL buildUops).
+  TI-903 (TI rev 891) crossed it: ccv_op_dec_t built (gate-scratch/TI-dec
+  5b5482270): legal/hit/hit_multi/range_ok, opcode, format, bytes, attr, raw
+  f_<field> per encoding field; ccv_op_slots_t {hit, slots, fet_kind}. EI
+  adopted it (EI rev 38) and narrowed EI-19 to: generated operand roles +
+  rest of OpInfo, as readers by opcode (A) or inside ccv_op_dec_t (B).
+  FA ruled B (D13 (3) rev 63); TI built it (TI-904, 84a7894ba): no stand-in
+  needed. EI-19 settled, closes when TI's push carries it. Layout in
+  EI/rtl-conventions.md. TI-905 (e413951dd) reworked it to EI-19 (e)'s
+  operands (gin/gdst/pdst/qual/imm); EI adopted it (EI rev 42). Build dec_slot
+  against e413951dd in scratch only; regenerated copy in scratchpad ti905/.
+- FA-34 (D13 (3) rev 64; EI rev 41 noted): dec_slot's first unit run reports
+  X's receiver-to-entry NGD; limit 23 (2 kept for ~440 rows). Over 25: raise
+  plane-formed role values to TI with the measured depth. Unclaimed words stay
+  F-ILLEGAL; --complete stays off until sign-off.
+- Conventions for writing rtl/dec: .claude/handoff/EI/rtl-conventions.md.
+- dec_slot (step 1) is DONE in scratch: worktree /home/user/ei-rtl, branch
+  ei-dec-rtl, d59233fc6, unpushed until TI's push carries e413951dd. Detail,
+  numbers and how to rerun: .claude/handoff/EI/dec-slot.md.
+- EI rev 44: EI-21 to FA (the FA-34 report: X 38.9 NGD, drop options with
+  warp_id as a lead field recommended, heads 6.7 against 4, rel_n) and
+  EI-22 to TI (gen-ops balanced reductions, fet_dec past-length bytes zero,
+  warp_id lead field). Notices sent to both.
+- TI-908 (TI rev 895): EI-20 done on gate-scratch/TI-dec f1e5f95e2 (carries
+  e413951dd; TI-906 void). ei-dec-rtl bb1a80727 reads d.info's xfer,
+  xfer_signed, cas, pmov; stand-in removed; bench and checks pass; rel_n met
+  in both slots. gen.sh now uses f1e5f95e2's gen-ops. EI rev 45 answered.
+  TI's d15d7d4d5 (MI-221, PCA shadow) merged on ei-dec-joint (12800135a).
+- Next: on TI's push carrying f1e5f95e2, merge it, then ei-dec-rtl; close
+  EI-19 and EI-20; drop gen.sh. On EI-21: restructure X and the drop. Then
+  D13 steps 2-5.
 
 ## Open work, most urgent first
-1. Main branch 571564212 gating (job-gate-push-20261218-044832-26962.log):
-   read with gate-summary; on red, gate-triage. Work continues on
-   ei-dec-decoder (it holds the decoder; ei-dec-model does not).
+1. Nothing gating. Close EI-17 when IN answers. Possible TI row (not raised):
+   check-kernel runs neither dec-no-sext nor dec-swap-src at kernel level
+   (the decoder test now gates both at word level, so low value).
 2. (done) ti4 SV-hosted, TI-880 verified, TI-891 merged and pushed (10d826222).
 3. d2224013b on ei-dec-decoder (after merging the push branch, 88cdc3ec1):
    run-tests.sh also runs dec_decode_test (linked with dec_decode.cpp and
@@ -213,4 +256,4 @@ History and older register notes: .claude/handoff/EI/history.md.
    wrong-upper-bits word + control to 'slots'.
 4. O-100 ranges and F-ILLEGAL kernels when they land (dec-no-range must fail).
 5. Serial 8/9 (D12 (11)) once OOE decodes serial 8.
-6. DEC RTL after FA's partition. Remove scratch ti4 when done.
+6. DEC RTL: step 1 in scratch (see 'DEC RTL'); steps 2-5 next. Remove scratch ti4 and ti905 when done.

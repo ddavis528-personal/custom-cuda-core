@@ -5086,10 +5086,13 @@ private:
 // adapter, which calls this before its decode, so the two cannot disagree.
 // Defined past the anonymous namespace (below), so the DEC model's adapter
 // links to it (EI re:TI-867).
-inline bool shiftImmRow(std::string_view rec) {
-  for (const char *s : {"C_SHLI", "SHLI", "C_SHRI", "SHRI", "SRAI", "SHLI_P", "SHRI_P"})
-    if (rec == s) return true;
-  return false;
+/// Whether a row's imm operand is signed, by its TableGen type (simm* yes,
+/// uimm* no; gen-ops' OpEncOpnd::sign). A row whose imm field backs no
+/// operand is taken as signed.
+inline bool immSigned(const OpEnc &e) {
+  for (unsigned i = 0; i != e.nopnds; ++i)
+    if (std::string_view(e.opnds[i].field) == "imm" && e.opnds[i].kind == kOpndImm) return e.opnds[i].sign;
+  return true;
 }
 inline int64_t encSigned(const OpEnc &e, const char *var, uint64_t w) {
   for (unsigned i = 0; i != e.nfields; ++i)
@@ -5161,11 +5164,12 @@ inline bool encRecord(uint64_t word, uint64_t pc, uint32_t mask, uint64_t seq, R
     d.idx = unsigned(encField(*e, "pd", w));
     out.defs.push_back(d);
   }
-  // The one immediate: imm, signed; pmov's lanemask, a mask.
-  // A shift's amount is unsigned (C_SHLI's 4-bit 8-15 are shifts of 8-15,
-  // as ccv-sim's record says); every other immediate is sign-extended.
+  // The one immediate: imm, as its operand type says (MI-221): a simm is
+  // sign-extended, a uimm is not (C_ANDI's 4-bit 8-15 are 8-15, as
+  // ccv-sim's record says, and so is a shift's amount); pmov's lanemask, a
+  // mask.
   if (encHas(*e, "imm"))
-    out.imms.push_back(shiftImmRow(e->rec) ? int64_t(encField(*e, "imm", w)) : encSigned(*e, "imm", w));
+    out.imms.push_back(immSigned(*e) ? encSigned(*e, "imm", w) : int64_t(encField(*e, "imm", w)));
   else if (encHas(*e, "lanemask")) out.imms.push_back(int64_t(encField(*e, "lanemask", w)));
   return true;
 }

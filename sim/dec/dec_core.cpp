@@ -21,7 +21,7 @@ void Core::fail(const char *fmt, ...) {
 }
 
 bool Core::idle() const {
-  if (!rx_.empty() || !e_.empty()) return false;
+  if (!rx_.empty() || !x1_.empty() || !e_.empty()) return false;
   for (const auto &b : buf_)
     if (!b.empty()) return false;
   return true;
@@ -45,13 +45,14 @@ void Core::release(const Arrival &a, Out &out) {
 /// The kill's clear (D10 (5)): t+2 from kill_valid, every stage at once.
 void Core::clearKilled(uint32_t mask, Out &out) {
   auto killed = [&](unsigned w) { return (mask >> (w & 31)) & 1u; };
-  for (auto it = rx_.begin(); it != rx_.end();) {
-    if (!killed(it->a.warp)) { ++it; continue; }
-    release(it->a, out);
-    out.dropped.push_back(it->a.tag);
-    ++st_.kill_drops;
-    it = rx_.erase(it);
-  }
+  for (auto *v : {&rx_, &x1_})
+    for (auto it = v->begin(); it != v->end();) {
+      if (!killed(it->a.warp)) { ++it; continue; }
+      release(it->a, out);
+      out.dropped.push_back(it->a.tag);
+      ++st_.kill_drops;
+      it = v->erase(it);
+    }
   for (unsigned k = 0; k != kTier1; ++k) {
     if (brk == "kill-spares-buffer") break;
     auto &b = buf_[k];
@@ -86,10 +87,10 @@ void Core::emit(uint64_t t, Out &out, std::array<unsigned, kOut> &sent_now) {
       continue;
     }
     if (it->sent == 0) {
-      if (t < it->landed + 2)
-        fail("dec: instruction %llu goes out %llu cycles after landing (D11 (8): 2)",
-             (unsigned long long)s.tag, (unsigned long long)(t - it->landed));
-      if (t == it->landed + 2) ++st_.bypass;
+      if (t < it->landed + kTakeToSend)
+        fail("dec: instruction %llu goes out %llu cycles after landing (D13 (12): %u)",
+             (unsigned long long)s.tag, (unsigned long long)(t - it->landed), kTakeToSend);
+      if (t == it->landed + kTakeToSend) ++st_.bypass;
     }
     ++it->sent;
     out.sends.push_back(s);
@@ -110,10 +111,10 @@ void Core::emit(uint64_t t, Out &out, std::array<unsigned, kOut> &sent_now) {
   e_.clear();
 }
 
-/// X: last cycle's arrivals decode into their tier-1 slot's buffer.
+/// X2: X1's registers write into their tier-1 slot's buffer; X1: last
+/// cycle's arrivals decode into X1's registers (D13 (12)).
 void Core::decode(uint64_t t) {
-  for (Entry &e : rx_) {
-    e.sh = dec_(e.a);
+  for (Entry &e : x1_) {
     e.decoded = t;
     if (e.sh.n == 0 || (e.sh.pair && e.sh.n != 2)) {
       fail("dec: instruction %llu decodes to %u uops%s", (unsigned long long)e.a.tag, e.sh.n,
@@ -126,6 +127,11 @@ void Core::decode(uint64_t t) {
     if (b.size() > 2 * cfg_.depth)
       fail("dec: tier-1 slot %u buffers %zu instructions, past 2d = %u (D11 (7))", e.a.tier1,
            b.size(), 2 * cfg_.depth);
+  }
+  x1_.clear();
+  for (Entry &e : rx_) {
+    e.sh = dec_(e.a);
+    x1_.push_back(e);
   }
   rx_.clear();
 }
@@ -297,11 +303,12 @@ void Core::receive(uint64_t t, const In &in, Out &out) {
     bool held_here = !buf_[k].empty();
     bool epoch_other = false;
     for (const Entry &e : buf_[k]) epoch_other |= e.a.warp == a.warp && e.a.epoch != a.epoch;
-    for (const Entry &e : rx_)
-      if (e.a.tier1 == k) {
-        held_here = true;
-        epoch_other |= e.a.warp == a.warp && e.a.epoch != a.epoch;
-      }
+    for (const auto *v : {&rx_, &x1_})
+      for (const Entry &e : *v)
+        if (e.a.tier1 == k) {
+          held_here = true;
+          epoch_other |= e.a.warp == a.warp && e.a.epoch != a.epoch;
+        }
     if (warp_[k] != a.warp) {
       // No launch flush (D10): a new warp finds its slot empty.
       if (held_here)
