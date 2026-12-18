@@ -848,6 +848,16 @@ rp("  assign t1vvdv_en_ca02h = rst_r02h | t1_en_ca02h;\n"
    "    if (rst_r02h) t1v_v_dv_ca02h <= '0;\n"
    "    else if (t1_en_ca02h) t1v_v_dv_ca02h <= t1v_v_ca02h;\n"
    "  end\n")
+# step 166 (TI-914, TI-916): THR_OUT 1 on the six cr_src whose thr_q feeds
+# the send decision (dm, sy, fl, rm, fm, pm): thr_q leaves a kept flop of
+# its own at 0 NGD, in place of cr_q's threshold bits through the counter.
+for u, tail in (("dm", ".NTHR(2), .THRESH(TH21)) u_dm (\n"),
+                ("sy", ".NTHR(2), .THRESH(TH21)) u_sy (\n"),
+                ("fl", ".NTHR(3), .THRESH(TH321)) u_fl (\n"),
+                ("rm", ".NTHR(3), .THRESH(TH321)) u_rm (\n"),
+                ("fm", ".NTHR(3), .THRESH(TH321)) u_fm (\n"),
+                ("pm", ".NTHR(3), .THRESH(TH321)) u_pm (\n")):
+    rp(tail, tail.replace(")) u_", "), .THR_OUT(1'b1)) u_"))
 open(p, "w").write(s)
 PY
 rm -rf "$t"
