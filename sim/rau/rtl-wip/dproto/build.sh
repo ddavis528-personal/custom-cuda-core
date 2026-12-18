@@ -760,6 +760,32 @@ rp("  always_ff @(posedge rau_core_clk) begin\n"
    "    end\n"
    "  end\n"
    "  `CCV_ASSERT(dm_cover, rst_r02h || dm_en_ca02h || !dmd_ca02h)   // step 160\n")
+# step 161 (CG-4/CG-1): the bind's place ebdp (5), its valid ebdv and the
+# dir-0 trio's mgb join hbd's gate (hbd_en, with the reset for ebdv), which
+# covers bfnd (bd_cover) and so clears ebdv and mgb a cycle after: ebdv is
+# hbda with a reset, and mgb is within bfnd. ebdw, read by nothing, goes.
+rp("  assign hbd_en_ca02h = (|cbp_v_dv_ca02h) | (|hbd_q_ca02h);   // step 136\n",
+   "  assign hbd_en_ca02h = (|cbp_v_dv_ca02h) | (|hbd_q_ca02h) | rst_r02h;   // step 136, 161\n")
+rp("    mgb_q_ca02h  <= mgb_ca02h;\n", "")
+rp("      ebdv_q_ca02h <= 1'b0;\n", "")
+rp("      ebdv_q_ca02h <= bfnd_ca02h;\n", "")
+rp("    if (hbd_en_ca02h) hbda_q_ca02h <= bfnd_ca02h;\n",
+   "    if (hbd_en_ca02h) begin\n"
+   "      hbda_q_ca02h <= bfnd_ca02h;\n"
+   "      ebdv_q_ca02h <= !rst_r02h & bfnd_ca02h;   // step 161\n"
+   "      mgb_q_ca02h  <= mgb_ca02h;\n"
+   "      ebdp_q_ca02h <= ({$bits(ebdp_q_ca02h){bfnd_ca02h}} & $bits(ebdp_q_ca02h)'(bplr_ca02h)) | ({$bits(ebdp_q_ca02h){!bfnd_ca02h}} & ebdp_q_ca02h);\n"
+   "    end\n")
+rp("  logic bd_en_ca02h;\n"
+   "  assign bd_en_ca02h = (|cbp_q_ca02h) | etdv_q_ca02h;\n"
+   "  always_ff @(posedge rau_core_clk) begin\n"
+   "    if (bd_en_ca02h) begin\n"
+   "      ebdw_q_ca02h <= ({$bits(ebdw_q_ca02h){bfnd_ca02h}} & $bits(ebdw_q_ca02h)'(enc32(bw1_ca02h))) | ({$bits(ebdw_q_ca02h){!bfnd_ca02h}} & ebdw_q_ca02h);\n"
+   "      ebdp_q_ca02h <= ({$bits(ebdp_q_ca02h){bfnd_ca02h}} & $bits(ebdp_q_ca02h)'(bplr_ca02h)) | ({$bits(ebdp_q_ca02h){!bfnd_ca02h}} & ebdp_q_ca02h);\n"
+   "    end\n"
+   "  end\n",
+   "  `CCV_ASSERT(bd_cover, rst_r02h || hbd_en_ca02h || !bfnd_ca02h)   // step 161\n")
+rp("  logic [WW-1:0]   ebdw_q_ca02h;\n", "")
 open(p, "w").write(s)
 PY
 rm -rf "$t"

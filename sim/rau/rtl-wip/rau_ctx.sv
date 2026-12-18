@@ -452,7 +452,6 @@ module rau_ctx #(
   logic [WT1-1:0]  emgt_q_ca02h;
   logic [WPL-1:0]  emgp_q_ca02h;
   logic            ebdv_q_ca02h;                          // the bind
-  logic [WW-1:0]   ebdw_q_ca02h;
   logic [WPL-1:0]  ebdp_q_ca02h;
   logic [NW-1:0]   d1oh_q_ca02h;
   logic            mgb_q_ca02h;
@@ -470,7 +469,6 @@ module rau_ctx #(
       d1t_q_ca02h  <= eaot_s_ca02h;
       d1p_q_ca02h  <= oscpl_ca02h;
     end
-    mgb_q_ca02h  <= mgb_ca02h;
   end
   logic [WW-1:0]   emgw_s_ca02h;
   logic [WT1-1:0]  emgt_s_ca02h;
@@ -1053,7 +1051,7 @@ module rau_ctx #(
   logic [NW-1:0] cfp_v_dv_ca02h ;
   logic [NW-1:0] cap_v_dv_ca02h ;
   logic [NW-1:0] cbp_v_dv_ca02h ;
-  assign hbd_en_ca02h = (|cbp_v_dv_ca02h) | (|hbd_q_ca02h);   // step 136
+  assign hbd_en_ca02h = (|cbp_v_dv_ca02h) | (|hbd_q_ca02h) | rst_r02h;   // step 136, 161
   logic [NW-1:0] cd0_v_dv_ca02h ;
   logic [NW-1:0] rdl_dv_ca02h ;
   logic [NW-1:0] rdy_v_dv_ca02h ;
@@ -1734,7 +1732,12 @@ module rau_ctx #(
   // step 139: the h* vectors' one-bit supersets, each in its vector's gate
   always_ff @(posedge rau_core_clk) begin
     if (hac_en_ca02h) haca_q_ca02h <= aocr_q_ca02h[0] & syl_ca02h & !wfr0_ca02h & !wsf_ca02h;
-    if (hbd_en_ca02h) hbda_q_ca02h <= bfnd_ca02h;
+    if (hbd_en_ca02h) begin
+      hbda_q_ca02h <= bfnd_ca02h;
+      ebdv_q_ca02h <= !rst_r02h & bfnd_ca02h;   // step 161
+      mgb_q_ca02h  <= mgb_ca02h;
+      ebdp_q_ca02h <= ({$bits(ebdp_q_ca02h){bfnd_ca02h}} & $bits(ebdp_q_ca02h)'(bplr_ca02h)) | ({$bits(ebdp_q_ca02h){!bfnd_ca02h}} & ebdp_q_ca02h);
+    end
     if (hd0_en_ca02h) hd0a_q_ca02h <= !d1v_ca02h & mig3_ca02h;
     if (htd_en_ca02h) htda_q_ca02h <= tdr_ca02h;
     if (hts_en_ca02h) htsa_q_ca02h <= tst_ca02h & ex_ca01h;
@@ -2243,14 +2246,12 @@ module rau_ctx #(
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) begin
       esyv_q_ca02h <= 1'b0; emgv_q_ca02h <= 1'b0;
-      ebdv_q_ca02h <= 1'b0;
       etdv_q_ca02h <= 1'b0; etsv_q_ca02h <= 1'b0; etmv_q_ca02h <= 1'b0; etyv_q_ca02h <= 1'b0;
       etrv_q_ca02h <= 1'b0; ekdv_q_ca02h <= 1'b0; ekev_q_ca02h <= 1'b0; aev_q_ca02h <= 1'b0;
       mcq_q_ca02h <= 1'b0;
     end else begin
       esyv_q_ca02h <= sy_w_ca02h;
       emgv_q_ca02h <= mg_w_ca02h;
-      ebdv_q_ca02h <= bfnd_ca02h;
       etdv_q_ca02h <= tdr_ca02h;
       etsv_q_ca02h <= tst_ca02h & ex_ca01h;
       etmv_q_ca02h <= mdc_ca01h & !ue_ca01h;   // an enable only (sy_en): the lead
@@ -2356,14 +2357,7 @@ module rau_ctx #(
     if (mg_en_ca02h) begin
     end
   end
-  logic bd_en_ca02h;
-  assign bd_en_ca02h = (|cbp_q_ca02h) | etdv_q_ca02h;
-  always_ff @(posedge rau_core_clk) begin
-    if (bd_en_ca02h) begin
-      ebdw_q_ca02h <= ({$bits(ebdw_q_ca02h){bfnd_ca02h}} & $bits(ebdw_q_ca02h)'(enc32(bw1_ca02h))) | ({$bits(ebdw_q_ca02h){!bfnd_ca02h}} & ebdw_q_ca02h);
-      ebdp_q_ca02h <= ({$bits(ebdp_q_ca02h){bfnd_ca02h}} & $bits(ebdp_q_ca02h)'(bplr_ca02h)) | ({$bits(ebdp_q_ca02h){!bfnd_ca02h}} & ebdp_q_ca02h);
-    end
-  end
+  `CCV_ASSERT(bd_cover, rst_r02h || hbd_en_ca02h || !bfnd_ca02h)   // step 161
   // the takes' warps, from their leads' captures
   logic tk_en_ca01h;
   assign tk_en_ca01h = stc_ca01h | drc_ca01h | mdc_ca01h | syc_ca01h | mrc_ca01h;
