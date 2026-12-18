@@ -275,10 +275,12 @@ state and TI's handover list: search it, don't read it whole).
    check-ngd OOM 2c49df4b8, heavy-units note); job ...221932-20479, wait
    b77d04m07. On pass: short row pushed Re AR 575 (no ring).
    PUSHED 086f3551b (SCOPED PASS 6/36); IN-106 (rev 92, no ring) Re AR 575.
-   PUSHED b2a238340 (syu floor 29; SCOPED PASS 5/36). Origin tip is
-   b2a238340. Waiting: dec_unit once EI's 4c56adf8e + ef60cf547 are on
-   ccr-f0003c42-ae1cos (at dab1316de, 2026-12-17 late, the runner still
-   printed the old 'all pass, every control fails' line).
+   PUSHED b2a238340 (syu floor 29; SCOPED PASS 5/36).
+   EI's runner landed (69d426608). dec_unit back on in-handoff (5e57d9732,
+   12b11ab5f); on EI's 69d426608 it PASSES 14/14, and floor 15 on either
+   count fails. GATING a8820bcfd (full: verify.sh, gate-scope changed):
+   job ...20261218-000547-769. On pass: short row Re EI-14 pushed (no ring;
+   EI closes EI-14 on it). in-handoff-dec is now spent: delete it.
 -0.1 FI-14 (IN-96, rev 82; no ring): fet_unit c5b36c988 (check-fet-unit.sh,
    N = T + C >= 29, verify.sh job, gate-scope sim/fet/). FI-13 closed by FI.
    Full gate bundle now: syu_unit, fet_unit, PI-33, b266fd471. Next:
