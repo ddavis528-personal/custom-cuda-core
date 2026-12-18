@@ -3017,8 +3017,11 @@ module rau_ctx #(
   logic cz_en_ca02h;   // an increment, or a clear of a nonzero counter
   always_comb begin
     cz_en_ca02h = 1'b0;
-    for (int i = 0; i < NCN; i++) cz_en_ca02h |= ((i == 8) ? eaov_q_ca02h : (cinc_ca02h[i] != '0)) | (cclr_ca02h[i] & cnz_q_ca02h[i]);   // step 136
+    for (int i = 0; i < NCN; i++)   // step 145
+      cz_en_ca02h |= (!cnz_q_ca02h[i] & ((i == 8) ? (eaov_q_ca02h & ((haca_q_ca02h & !hacd_q_ca02h) | hpka_q_ca02h)) : (cinc_ca02h[i] != '0))) |
+                     (cclr_ca02h[i] & cnz_q_ca02h[i]);
   end
+  `CCV_ASSERT(cz_cover, o_rst_r02h || cz_en_ca02h || cnz_d_ca02h == cnz_q_ca02h)
   always_ff @(posedge rau_core_clk) begin
     if (o_rst_r02h) cnz_q_ca02h <= '0;
     else if (cz_en_ca02h) cnz_q_ca02h <= cnz_d_ca02h;

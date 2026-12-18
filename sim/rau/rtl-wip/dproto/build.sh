@@ -477,6 +477,17 @@ rp("    assign cn_en_ca02h = (cclr_ca02h[i] & cnz_q_ca02h[i]) | ((i == 8) ? eaov
    "    if (i == 8) begin : g_c8c\n"
    "      `CCV_ASSERT(c8_cover, rst_r02h || !cinc_ca02h[i][0] || cn_en_ca02h)\n"
    "    end\n")
+# step 145 (CG-3, WA re:WI-89 (5)): cnz was enabled on any increment or a
+# clear of a nonzero counter (3%: it moves only when a counter leaves or
+# reaches zero). Now only those: an increment of a zero counter, or a
+# clear of a nonzero one; counter 8's increment by step 144's superset.
+rp("    for (int i = 0; i < NCN; i++) cz_en_ca02h |= ((i == 8) ? eaov_q_ca02h : (cinc_ca02h[i] != '0)) | (cclr_ca02h[i] & cnz_q_ca02h[i]);   // step 136\n",
+   "    for (int i = 0; i < NCN; i++)   // step 145\n"
+   "      cz_en_ca02h |= (!cnz_q_ca02h[i] & ((i == 8) ? (eaov_q_ca02h & ((haca_q_ca02h & !hacd_q_ca02h) | hpka_q_ca02h)) : (cinc_ca02h[i] != '0))) |\n"
+   "                     (cclr_ca02h[i] & cnz_q_ca02h[i]);\n")
+rp("  always_ff @(posedge rau_core_clk) begin\n    if (o_rst_r02h) cnz_q_ca02h <= '0;\n",
+   "  `CCV_ASSERT(cz_cover, o_rst_r02h || cz_en_ca02h || cnz_d_ca02h == cnz_q_ca02h)\n"
+   "  always_ff @(posedge rau_core_clk) begin\n    if (o_rst_r02h) cnz_q_ca02h <= '0;\n")
 open(p, "w").write(s)
 PY
 rm -rf "$t"
