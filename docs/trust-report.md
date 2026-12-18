@@ -66,7 +66,7 @@ so this is a build artifact rather than something to remember.
 | `rtl/rau/rau_admit.sv` | — | `CCV_P_GRID_ENTRIES`, `CCV_P_MAX_CTA`, `CCV_P_RAU_SEARCH_LEN` |
 | `rtl/rau/rau_intake.sv` | `CCV_L_W_GRID_SEL` | `CCV_DEMOTION_THRESHOLD`, `CCV_PROGRESS_THRESHOLD`, `CCV_P_GRID_ENTRIES`, `CCV_W_DEMOTION_THRESHOLD` |
 | `rtl/rau/rau_kill.sv` | `CCV_L_W_CSR_WORD`, `CCV_L_W_GRID_SEL` | `CCV_CG_HYST_W`, `CCV_P_GRID_ENTRIES`, `CCV_P_MAX_CTA`, `CCV_P_W_KILL_EPOCH`, `CCV_RAU_KILL_LIMIT` |
-| `rtl/rcu/ccv_rcu.sv` | `CCV_L_OPERANDS_PER_LANE`, `CCV_L_W_OPCODE` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W`, `CCV_P_W_LANE_BYP_SEL`, `CCV_P_W_PHYS_PRED`, `CCV_P_W_PHYS_REG`, `CCV_P_W_ROB_TAG` |
+| `rtl/rcu/ccv_rcu.sv` | `CCV_L_OPERANDS_PER_LANE`, `CCV_L_W_CSR_WORD`, `CCV_L_W_OPCODE` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W`, `CCV_P_W_LANE_BYP_SEL`, `CCV_P_W_PHYS_PRED`, `CCV_P_W_PHYS_REG`, `CCV_P_W_ROB_TAG` |
 | `rtl/rcu/rcu_bank_slice.sv` | — | `CCV_P_PHYS_REGS`, `CCV_P_PHYS_ZERO` |
 | `rtl/rcu/rcu_isd.sv` | — | `CCV_P_PHYS_ZERO`, `CCV_P_W_PHYS_REG` |
 | `rtl/rcu/rcu_kill.sv` | — | `CCV_LAT_RCU_KILL_DRAIN`, `CCV_P_W_KILL_EPOCH` |
@@ -176,6 +176,7 @@ so this is a build artifact rather than something to remember.
 | `test/rcu/r_tb.cpp` | — | — |
 | `test/rcu/rcu_q53_chk.sv` | — | `CCV_LAT_LANE`, `CCV_LAT_SFU`, `CCV_P_PHYS_REGS`, `CCV_P_PHYS_ZERO`, `CCV_P_PRED_REGS`, `CCV_P_PRED_ZERO`, `CCV_P_W_PHYS_PRED`, `CCV_P_W_PHYS_REG`, `CCV_P_W_ROB_TAG` |
 | `test/rcu/tb_cg_rcu_clk.sv` | — | `CCV_CG_HYST_W` |
+| `test/rcu/tb_cg_rcu_csr_hdr.sv` | `CCV_L_W_CSR_WORD` | — |
 | `test/smoke/credit_smoke.sv` | — | `CCV_P_TIMEOUT_N` |
 
 ## Reach a source scan cannot see
@@ -227,7 +228,7 @@ to code that merely carries it, which will not.
 | `CCV_P_BYP_GROUPS` | 8 | med | LANE per-block session (register OA-4) |
 | `CCV_P_LAT_CLASSES` | 8 | med | LANE per-block session (register OA-4) |
 | `CCV_P_W_BYP_GROUP` | 3 | med | LANE per-block session (register OA-4) |
-| `CCV_P_W_SCHED_ATTR` | 21 | med | DEC per-block session, with the LANE and RCU op-class list (A-62, A-66) |
+| `CCV_P_W_SCHED_ATTR` | 22 | med | DEC per-block session, with the LANE and RCU op-class list (A-62, A-66) |
 | `CCV_L_W_CLASS` | 3 | low | DEC block session -- is class derivable from opcode? |
 | `CCV_L_W_CSR_WORD` | 6 | low | AR 520, TI-801: a slot is sent [7:2] only |
 | `CCV_L_W_ITLB_ENTRY` | 64 | low | MMU session, with the page-table format |

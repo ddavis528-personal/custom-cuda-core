@@ -44,6 +44,13 @@
 #                   once the row is in the FIFO, not from the capture flops;
 #                   control rs-head-now (the model launches from them) must
 #                   diverge
+#   stream_at300_po the same run, and stream_at140: a map landing in an
+#   stream_at140    entry a launch freed is picked before older maps in
+#                   higher entries once its command arrives (rcu_mig takes
+#                   the lowest entry, OI-395); control pick-oldest (the
+#                   model picks by age) must diverge in at least one (where
+#                   a freed entry is taken depends on the tree: at 300 on
+#                   OI's e794b01d4, at 140 on RI's)
 # A kill mid-restore (RI-87 (b)): atomkill under RAU's model with DCU's
 # injected error (CCV_DCU_UE_INJECT=1), whose machine check kills a warp
 # while its restore runs, so rows decided in K and K+1 still write and the
@@ -54,6 +61,14 @@
 # rows decided in K and K+1 depends on PCA's restore timing (under PI's
 # option A the model's finds none, the stub's does; before it, the
 # reverse), so the pair keeps the control live across that change (PI-17).
+# A kill's pairing credits (the dm1530 finding): the same kill with a
+# demotion of the killed warp placed by CCV_RAU_DEMOTE. atomkill_at1528 has
+# the pair's map queued at the kill (dropped at K+1, mq_kd), atomkill_at1530
+# lands the map after it (dropped a cycle on, mq_ld): each drop is counted
+# (mkc) and released a cycle later; control kd-early (the model owes them a
+# cycle early, as it did) must diverge. atomkill_at1554 has the pair picked
+# before the kill, so it launches in K (dlp) and returns its credits as a
+# launch; control kpick-drop (the kill drops the pick in K) must diverge.
 # (CCV_RCU_BREAK: a break of the RCU model alone.)
 # The model's idle-R check (CCV_RCU_IDLE_R_K, q53_dmgap and q53_rcr's model
 # half): swap with every warp demoted at cycle 40 (CCV_RAU_DEMOTE=at:40),
@@ -102,9 +117,15 @@ fi
 # name, its kernel, the control's break (none: no control), the run's own
 # environment, comma-separated.
 raum_ctl=(stall_raum:stall::CCV_RAU_IMPL=model stream_raum:stream::CCV_RAU_IMPL=model
-  stream_at300:stream:dm-end-early:CCV_RAU_DEMOTE=at:300 provswap_at1000:provswap:rs-head-now:CCV_RAU_DEMOTE=at:1000
+  stream_at300:stream:dm-end-early:CCV_RAU_DEMOTE=at:300
+  stream_at300_po:stream:pick-oldest:CCV_RAU_DEMOTE=at:300 stream_at140:stream:pick-oldest:CCV_RAU_DEMOTE=at:140
+  provswap_at1000:provswap:rs-head-now:CCV_RAU_DEMOTE=at:1000
   atomkill_kill:atomkill:kill-k-stop:CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1
   atomkill_kill_ps:atomkill:kill-k-stop:CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1,CCV_PCA_IMPL=stub
+  atomkill_at1528:atomkill:kd-early:CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1,CCV_RAU_DEMOTE=at:1528
+  atomkill_at1530:atomkill:kd-early:CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1,CCV_RAU_DEMOTE=at:1530
+  atomkill_at1554:atomkill:kpick-drop:CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1,CCV_RAU_DEMOTE=at:1554
+
   wait_aux:wait:wait-aux-zero: wait_bm:wait:wait-bm-zero:)
 if [ $# -eq 0 ]; then
   for nc in "${raum_ctl[@]}"; do
@@ -210,13 +231,16 @@ for k in stall vadd4 swap provswap; do
 done
 # A restore row PCA sent with an uncorrectable error (RI-87): PCA's model
 # marks it (Kernel::Parked::ue_rows, PI's 7d7086cc), and the model's round
-# trip skips it. stream under RAU's and PCA's models, one ue injected in the
-# first park's row 6: the round trip holds every other row and none fails;
-# control ue-noskip (the row held anyway) must fail it.
+# trip skips it. stream under PCA's model, one ue injected in the first
+# park's row 6: the round trip holds every other row and none fails;
+# control ue-noskip (the row held anyway) must fail it. The park is pinned
+# with the stub RAU's stimulus CCV_RAU_DEMOTE=at:300, as stream_at300's is:
+# under RAU's own policy whether stream parks at all moves with OOE's timing
+# (OI-395: no demotion, so no round trip and the control unseen).
 if [ $# -eq 0 ]; then
   for b in "" ue-noskip; do
     rm -f "$D/ue$b.json"
-    env -u CCV_RCU_IMPL CCV_RAU_IMPL=model CCV_PCA_IMPL=model CCV_PCA_ECC_INJECT=0:6:130:131 CCV_RCU_BREAK=$b \
+    env -u CCV_RCU_IMPL -u CCV_RAU_IMPL CCV_RAU_DEMOTE=at:300 CCV_PCA_IMPL=model CCV_PCA_ECC_INJECT=0:6:130:131 CCV_RCU_BREAK=$b \
       CCV_RCU_STATS="$D/ue$b.json" "$SKEL" --kernel build/oracle/stream/oracle.jsonl >"$D/ue$b.skel.log" 2>&1
   done
   n=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["counters"]["rt_ue_rows"])' "$D/ue.json" 2>/dev/null)

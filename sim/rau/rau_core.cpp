@@ -1199,7 +1199,10 @@ void Core::decideSlot(const In &in, Out &o) {
     post_.push_back([this, f] { fet_next_ = f; });
   }
   const bool prov = !launch && !isReady(w);
-  post_.push_back([this, w, slot, launch, to_reserved, prov] {
+  // a restore's direction-1 send carries the grid's code bounds and cfg's asid (TI-887)
+  const unsigned g_asid = cfg_.asid;
+  const uint64_t g_lo = g.code_lo, g_hi = g.code_hi;
+  post_.push_back([this, w, slot, launch, to_reserved, prov, g_asid, g_lo, g_hi] {
     Context &y = ctx_[w];
     y.tier1 = slot;
     t1_valid_ |= 1u << slot;
@@ -1236,6 +1239,9 @@ void Core::decideSlot(const In &in, Out &o) {
       m.tier1 = slot;
       m.direction = 1;
       m.place = y.place;
+      m.asid = g_asid;
+      m.code_lo = g_lo;
+      m.code_hi = g_hi;
       dir1_next_ = m;
     }
   });
