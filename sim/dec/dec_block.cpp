@@ -128,17 +128,22 @@ private:
     // as one slot.
     if (get(f, c.fet_dec, "fetch_fault")) return faultUops(f, kFaultFetch, 1, s);
     const unsigned len = 2 * (unsigned(get(f, c.fet_dec, "length")) + 1);
+    const decw::Decoded d = decw::decodeWord(get(f, c.fet_dec, "instr"), len, k_.brk);
     // HOST WRAPPER, NOT DEC (D12 (18), TI-867): a wrong-path word whose row
     // wrongPathRow refuses (wrongPathRefused, stub.h, the test the stub
-    // calls) goes on as one F-ILLEGAL uop, as the stub sends
-    // it, until stage 4 lets the rows' stubs carry it; then this goes. The
-    // class is the oracle's (the uid), so it never reaches the decoder or
-    // dec_core, which would decode the word as any other.
+    // calls) goes on as F-ILLEGAL, until stage 4 lets the rows' stubs carry
+    // it; then this goes. The class is the oracle's (the uid); dec_core
+    // never sees it. D12 (20) (FI-18 (a), TI-893): as many fault uops as FET
+    // counted slots for the word, D11 (9)'s form, so OOE returns every credit
+    // FET charged; the count is the word's own (slotsOfDecoded), as FET's
+    // predecode has no record either. wp-unpadded sends one (the leak FI-18
+    // found: atomkill's demotion waits on the lost credit forever).
     if (!rec(m.tid, "dec") && wrongPathRefused(m.tid, get(f, c.fet_dec, "instr"))) {
       k_.hit("wrong_path_refused");
-      return faultUops(f, kFaultIllegal, 1, s);
+      const unsigned n = k_.brk == "wp-unpadded" ? 1u : decw::slotsOfDecoded(d);
+      if (n > 1) k_.hit("wrong_path_padded");
+      return faultUops(f, kFaultIllegal, n, s);
     }
-    const decw::Decoded d = decw::decodeWord(get(f, c.fet_dec, "instr"), len, k_.brk);
     // Checks only: a wrong-path word has no record (D12 (10)).
     if (const Record *r = rec(m.tid, "dec"))
       for (const std::string &e : decw::checkAgainst(d, *r)) k_.fail("%s", e.c_str());
