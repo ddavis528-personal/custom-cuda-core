@@ -60,6 +60,48 @@
       "by": "MA (MA rev 499, MI-181)",
       "date": "2026-12-11",
       "why": "Straight from a flop, miu_ids' offer flop xr_q_cm06h; arrival 2.0, as every other flop-driven input MA has set. The full A1 gate (MA rev 497, MIU tab rev 328) reads it 14.3 later, 16.3 in all (MI-181)."
+    },
+    "ce_cm02h": {
+      "required": 11.0,
+      "by": "MA",
+      "date": "2026-12-17",
+      "why": "Read by miu_mq's MA-54 hold at arrival 11.0 (MI-212, MA rev 589): this side is held to 11.0; it comes from a flop today."
+    },
+    "ck_cm02h": {
+      "required": 11.0,
+      "by": "MA",
+      "date": "2026-12-17",
+      "why": "Read by miu_mq's MA-54 hold at arrival 11.0 (MI-212, MA rev 589): this side is held to 11.0; it comes from a flop today."
+    },
+    "ni_cm02h": {
+      "required": 11.0,
+      "by": "MA",
+      "date": "2026-12-17",
+      "why": "Read by miu_mq's MA-54 hold at arrival 11.0 (MI-212, MA rev 589): this side is held to 11.0; it comes from a flop today."
+    },
+    "qr_cm02h": {
+      "required": 11.0,
+      "by": "MA",
+      "date": "2026-12-17",
+      "why": "Read by miu_mq's MA-54 hold at arrival 11.0 (MI-212, MA rev 589): this side is held to 11.0; it comes from a flop today."
+    },
+    "pe_cm02h": {
+      "required": 11.0,
+      "by": "MA",
+      "date": "2026-12-17",
+      "why": "Read by miu_mq's MA-54 hold at arrival 11.0 (MI-212, MA rev 589): this side is held to 11.0; it comes from a flop today."
+    },
+    "te_cm03h": {
+      "required": 11.0,
+      "by": "MA",
+      "date": "2026-12-17",
+      "why": "Read by miu_mq's MA-54 hold at arrival 11.0 (MI-212, MA rev 589): this side is held to 11.0; it comes from a flop today."
+    },
+    "te_cm04h": {
+      "required": 11.0,
+      "by": "MA",
+      "date": "2026-12-17",
+      "why": "Read by miu_mq's MA-54 hold at arrival 11.0 (MI-212, MA rev 589): this side is held to 11.0; it comes from a flop today."
     }
   }
 }
