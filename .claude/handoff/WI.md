@@ -17,7 +17,7 @@ approved). Wake only on notices or Daniel.
   on WI's work, with a merge commit. Newest: SWEEP-12 a1c70b703; TI's
   430a88182 (ccr-183cc441-doowtf, TI-880/883/884/887 with WI-87's patch).
 - Register: WI tab rev 152; last minted WI row WI-90 (to WA: re:WI-89 answers, steps 143-146 measured, RAU waived 6.1%/7.6%, ask (c) how to hold 2%; next WI-91).
-  Bookmarks: WA 215, RAU tab 189, TI 879, PI 65, IN 105, SW 40, SI 15 (SI-8 FYI: V-64 to OA/OI). OA 720 (OA 719 FYI: V-64 is OOE's, bound 5 from dequeue; OI fixes the model; OA session session_01TbX2MyX6quhjarDR7J2bMR).
+  Bookmarks: WA 216, RAU tab 189, TI 879, PI 65, IN 105, SW 40, SI 15 (SI-8 FYI: V-64 to OA/OI). OA 720 (OA 719 FYI: V-64 is OOE's, bound 5 from dequeue; OI fixes the model; OA session session_01TbX2MyX6quhjarDR7J2bMR).
 - A container restart kills a running gate: gate-wait exit 4, then rerun
   gate-push with CCV_RESUME=1. The gate's abc run can leave cecmiter.aig in
   the tree: delete it after the gate.
@@ -29,6 +29,17 @@ approved). Wake only on notices or Daniel.
 - WI/history.md: Earlier, Older, Register state (grep only).
 
 ## Next, in order (newest first)
+- GATE in flight: wk 76ca96c5b (steps 143-146 + handoffs), job log
+  /root/ccv-logs/job-gate-push-20261218-173316-29815.log; on pass delete
+  wk's cecmiter.aig. w2 beyond it: 147 (fc207e9a9, dv copies reset with
+  their row, one gate; dvr_rst), 148 (80fe1c171, rtfc), 149 (5447be1dc:
+  slot rows' retire enable = rtfp_q, one flop loaded with hfr_q from fr1's
+  slot; rtfc alone synthesizes to 13.3 NGD (probe), so 149 replaces it as
+  the enable; rtfp_cover; CCV_MUT_RTFP_LATE fires at 8215). After the gate:
+  unitchk w2 (tag 149) for the dv rows (147) and the slot rows (149); then
+  answer WA (13)(16)(17) with the numbers, write the granted waivers
+  (re:WI-89, re:WI-90 floors), rau_ctx.ngd.json (WA budgets), the move to
+  rtl/rau, gate-push. WA tab rev 216 (re:WI-90 rulings in open-work.md).
 - c9fc816e4 PUSHED (steps 136-138 + TI's 430a88182; SCOPED PASS 34/34,
   ~8 h: the TI merge's compiler.lock/check-isa-params mapped to ALL; cg
   7114 s, ngd 5867 s). w2 then: SWEEP 782156840 merged (646b566d0; has
