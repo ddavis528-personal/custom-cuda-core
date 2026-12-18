@@ -795,6 +795,36 @@ void testIdle() {
 
 } // namespace
 
+/// V-63 on memops (RA-266): a memop's base lies in its footprint, as rcu_mem's
+/// mem_operand_owned asserts. An 8-bit base in a one-pipe load passes; a
+/// 32-bit one (banklose8's packing) is refused.
+bool memOwnedFails(unsigned base_w) {
+  Env e;
+  e.t = 20;
+  In in = Env::idleIn();
+  Issue is;
+  is.tag = 9;
+  is.tid = 9;
+  is.issue_mask = ~0u;
+  is.src = {3, kZero, kZero};
+  is.src_w = {base_w, 0, 0};
+  is.foot = 0x1;
+  is.lead.sec = 0x1;
+  is.lead.src = 0x1;
+  is.oc.unit = Unit::Mem;
+  is.oc.mk = MemKind::Load;
+  is.oc.reads = 1;
+  is.oc.base_src = 0;
+  in.iss[kSlotP0] = is;
+  e.step(in);
+  return e.failed("V-63");
+}
+void testMemOwned() {
+  g_test = "mem-owned";
+  EXPECT(!memOwnedFails(2), "an 8-bit base inside a one-pipe footprint was refused");
+  CONTROL("mem-operand-owned", memOwnedFails(0), "a 32-bit base outside a one-pipe footprint passed");
+}
+
 /// A memop's address (RA rev 148, AR 356 (2)): launched at A + CCV_LAT_RCU_ADDR
 /// - 1, so valid at A + CCV_LAT_RCU_ADDR, whatever the param says; base from
 /// the operand read in A. addr-late launches it a cycle past the param and
@@ -866,6 +896,7 @@ int main(int argc, char **argv) {
   testSfuNarrow();
   testIdle();
   testAddrCycle();
+  testMemOwned();
   std::printf("rcu-test: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
   return g_fail ? 1 : 0;
 }

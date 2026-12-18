@@ -398,6 +398,21 @@ void Core::checkIssues(const In &in, std::array<int, kRes> &owner) {
     if (is.merge) fits("old destination", is.dst_w, is.old_pos);
     for (unsigned i = 0; i != 3; ++i)
       if ((oc.reads >> i) & 1u) fits("source", is.src_w[i], is.src_pos[i]);
+    // V-63 on memops (RA-266): bank k's M ports read only for the P op that
+    // owns pipe k, so a memop's base, index and data lie in its footprint.
+    // As rcu_mem's mem_operand_owned: a fence reads none, and a predicate
+    // store's data is the predicate row, not a GPR (mem_pstore_data).
+    if (oc.unit == Unit::Mem && oc.mk != MemKind::Fence) {
+      const int ms[3] = {oc.base_src, oc.index_src, oc.mk == MemKind::PredStore ? -1 : oc.data_src};
+      static const char *const mn[3] = {"base", "index", "data"};
+      for (unsigned m = 0; m != 3; ++m) {
+        if (ms[m] < 0) continue;
+        const unsigned i = unsigned(ms[m]);
+        if (secMask(is.src_w[i], is.src_pos[i]) & ~is.foot)
+          fail("V-63: seq %llu's memop %s, r%u (%u-bit at position %u), lies outside its footprint %s", seq(s),
+               mn[m], is.src[i], 32u >> is.src_w[i], is.src_pos[i], secBits(is.foot).c_str());
+      }
+    }
     // A restored warp's registers are read only once their rows are written
     // (TI-13): done means written.
     for (unsigned i = 0; i != 3; ++i)
