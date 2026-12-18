@@ -116,9 +116,11 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   slices, R2 side-by-side events, R3 candidates from summaries, R4 timed decision from flops,
   input budgets <= 22; fallback (a) only with numbers; (6) SA signs syu_ctx.feedback.json, IN to map
   rtl/syu/ -> SA in BLOCK_ARCH; (7) units C=0, C=31. Watch SI's top paths after R1-R4.
-  AR-580 (AR rev 589) agrees: SYU's architect signs (DA-135). TODO: review the actual
-  sim/syu/rtl-wip syu_ctx.feedback.json (cl, ol, kl back edges) when SI's 8f94dde8c reaches
-  origin/ccr-7261ed1e-8hpg29 (not there at 74d39ed44), then confirm in the SA tab.
+  AR-580 (AR rev 589) agrees: SYU's architect signs (DA-135). SI rev 18: R1-R4 in, syu_ctx
+  21.4 NGD flop-to-flop, inputs <= 22, cg/ngd clean, P4 kill_ack peak 2. SA SIGNED (SA tab rev
+  47) the two reads: cl_cb01h<-bpl_cb03h, kl_cb01h<-valid_q_cb03h (ol gone). TODO: check the real
+  syu_ctx.feedback.json when si-p2 reaches origin (not on origin yet), withdraw if it declares more.
+  Op 0 decode confirmed (front slot table warp_mask at M + same-slot op 1 in O2; SYU tab rev 112).
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
   Q1 flops, Q3 ungated twake/mwake masks, Q4 SYU sends 0 per killed ctx),
@@ -129,7 +131,7 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
 - Bookmarks: AR 589, OA 705, IS 250, TI 861, OI 611, CP 191, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 40,
-  FA 51, SA 46, SI 17, DA 155, WA 209. 
+  FA 51, SA 47, SI 18, DA 155, WA 209. 
 - Newest SWEEP source merged: 7821568 (2026-12-18).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.

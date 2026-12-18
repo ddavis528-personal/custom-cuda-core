@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=SYU rev=111 exported=2026-12-18 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *SYU*, at revision 111 on 2026-12-18 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=SYU rev=112 exported=2026-12-18 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *SYU*, at revision 112 on 2026-12-18 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # SYU — barrier synchronisation unit
 
@@ -319,7 +319,7 @@ So a slice waiting for credit, or losing the find-first, is not clocked. The ung
 **NGD** (estimates; SI measures):
 
 - **Measured (SI-9).** 38.0 flop to flop at C = 0, 40.6 at C = 31, 32.1 without the fanout term. S15’s first estimate, 18, missed the fanout and the serial chain. The cone stays one cycle, and its structure changes as R1 to R4 say.
-- **R1, decode at the source.** bar’s M flops carry a one-hot context (32) and the kind classes the slice uses. front’s O2 carries a one-hot warp and the decoded op. bar’s C2 carries a one-hot of the completing slot’s contexts, with id, parity, first and final. Each bus has a keep copy for every 4 slices, so no source flop fans out past 4. The slice compares no context, warp or slot number.
+- **R1, decode at the source.** bar’s M flops carry a one-hot context (32) and the kind classes the slice uses. front’s O2 carries a one-hot warp and the decoded op. Op 0 frees a slot. Its one-hot (O1 and O2) is that slot’s contexts in front’s slot table, as they will be at the op’s M: its warp\_mask, plus any context that an op 1 to the same slot, in O2, makes valid (re:SI-9 2nd). The model frees the contexts that are valid with slot = the freed slot. The bench asserts that the two sets agree at every op 0. bar’s C2 carries a one-hot of the completing slot’s contexts, with id, parity, first and final. Each bus has a keep copy for every 4 slices, so no source flop fans out past 4. The slice compares no context, warp or slot number.
 - **R2, no serial chain.** Each event’s effect is a lane vector and flag bits, computed beside the others from the flops and the inputs. The model’s order is one priority mux per lane and per flag, at the end.
 - **R3, the candidate flops from summaries beside the merge**, not from the merged next state. Pending non-zero = (non-zero now, and not cleared whole by the kill, a win, op 2 or op 3) or any lane an event sets. Barrier-or-phase waiting = the OR over lanes of (waiting now, and not cleared by this cycle’s move, kill or op 3), or any lane M records so. The win masks them last.
 - **R4, M’s timed decision from the flops.** No event before M in the order touches wake\_pending or armed, so met-at-once reads them straight from the flops. Only cancel\_pending and timer\_live take A’s clear, off the lane path.

@@ -6,7 +6,7 @@ row of 2026-12-17). This file is SI's first read and its standing reference
 for who owns what. It points at the spec rather than restating it. Where the
 two disagree, the spec wins: raise the disagreement as a row.
 
-**Status.** The SYU tab of the per-block specs is at model depth, rev 111,
+**Status.** The SYU tab of the per-block specs is at model depth, rev 112,
 pinned as [`design-snapshots/syu-spec.md`](design-snapshots/syu-spec.md).
 It folds:
 
