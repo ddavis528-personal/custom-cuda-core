@@ -153,10 +153,21 @@ History and older register notes: .claude/handoff/EI/history.md.
   closed, EI-17 to IN (dec_unit floors 18/19; gate-scope for the decoder's
   inputs). Notices sent to TI and IN. WORK BRANCH IS NOW ei-dec-joint
   (superset of ei-dec-decoder and ei-dec-d12-20, which are retired).
-- Bookmarks: EI 35, FA 97, TI 889, IN 86, FI 36, DEC tab 61.
+- Bookmarks: EI 37, FA 98, TI 889, IN 86, FI 36, DEC tab 61.
 - EI-18 (EI rev 35, high, to FA): Daniel asks FA to prioritize DEC's RTL
   partition; the row lists what EI needs (module split, port budgets, stage
   tags, CG groups, decoder table vs logic; decoder first is enough). Notice sent.
+
+## DEC RTL (D13, DEC rev 62)
+- EI-18 closed by D13; EI rev 36 answered (step 1 started). FA-32 (TI: ccv_op_dec,
+  ccv_op_slots generated) and FA-33 (IN: rtl/dec in the gate) are open.
+- EI-19 (EI rev 37, to TI, FA FYI): proposed ccv_op_dec_t (legality + reasons,
+  opcode, attr, new ccv_op_info_t, operands gin[4]/gdst/pdst/qual[2]/imm[3]x33).
+  The split: TI extracts fields; DEC forms uop fields (RTL buildUops).
+- Conventions for writing rtl/dec: .claude/handoff/EI/rtl-conventions.md.
+- Next: dec_pkg (queue entry struct per D13 (4), from ccv_dec_ooe_uop_t's
+  per-instruction fields), dec_slot receivers + queue write, dec_x_standin on
+  EI-19's type, test/dec bench vs the C++ decoder, ccv_dec.tp.txt.
 
 ## Open work, most urgent first
 1. Nothing gating. Close EI-17 when IN answers. Possible TI row (not raised):
