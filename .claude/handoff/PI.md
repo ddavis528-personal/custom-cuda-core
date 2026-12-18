@@ -28,10 +28,8 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   register-reader. Next new open PI-36.
 
 ## Runs in flight
-- The PI-34 close-out push: db5587638 (SWEEP-13 source 782156840 merged)
-  plus run-svh.sh without its RAU-model switch. If a gate-push log is
-  newer than this note, wait on it with tools/gate-wait.sh; then close
-  PI-34 in the PI tab (no ring).
+- None. The PI-34 close-out (529fa25d9) pushed at a3e85037e (SCOPED PASS);
+  PI-34 closed at PI rev 89, no ring.
 
 ## Open work, most urgent first (full state: PI/open-work.md)
 0. Block top done: ccv_pca (5 children, kill entry flops, rinj) is RTL on
@@ -87,7 +85,7 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
 - PI's daily sweep task trig_01MmZit7vdodk53aSzPFTW9G deleted (Daniel
   approved in conversation; IN-38).
 - SWEEP-13 (release e2c2d62f0, source 782156840) merged as db5587638.
-  PI tab rev 88; bookmarks IN 105, RI 168, SW 44, PI 88.
+  PI tab rev 89; bookmarks IN 105, RI 168, SW 44, PI 89.
 - Fridays: no pings (IN-38; IN runs notice.py reach; answer a stray ping
   with one pong).
 
