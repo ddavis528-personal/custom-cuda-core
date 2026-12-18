@@ -1010,6 +1010,9 @@ struct Config {
   /// counts the frees still in flight as allocatable (a free too many), so
   /// at lag 0 it binds without waiting for them, and its check must fire.
   bool inject_restore_count_extra = false;
+  /// OA 605 (4)'s control v64-from-accept: V-64 counts a restore from the
+  /// cycle it joined restore_q_, not the cycle it started.
+  bool inject_v64_from_accept = false;
   /// TI-34's control: the memops, barriers and faults carry CTA slot 0.
   bool inject_cta_slot_zero = false;
   /// OA 588's control discard-head: a to-retirement discard names the entry
@@ -1047,8 +1050,8 @@ struct Config {
 // ---- decoded inputs -----------------------------------------------------------------
 
 /// sched_attr, decoded (A-66). MSB first: rs_miu, exec_rcu, cross_lane,
-/// writes_gpr, writes_pred, mem_kind[2], branch, serial[3], lat_class[3]
-/// (serial 3 bits, code 4 barrier arrive: TI-41, OA's rev 198).
+/// writes_gpr, writes_pred, mem_kind[2], branch, serial[2:0], lat_class[3];
+/// serial[3] at bit 21 (serial 4 bits: TI-41, OA's rev 198; TI-862 (9)).
 struct SchedAttr {
   bool rs_miu = false, exec_rcu = false, cross_lane = false;
   bool writes_gpr = false, writes_pred = false, branch = false;
@@ -1077,7 +1080,11 @@ enum : unsigned { kLatClsRcu = 0, kLatClsLane = 1, kLatClsL1 = 2, kLatClsComplet
 // bar_kind 4 or 5, holds no rename behind it, and keeps the warp's waiting
 // bit. Nothing emits them until TI's ops.json rows do.
 enum : unsigned { kSerNone = 0, kSerChwidth = 1, kSerBarrier = 2, kSerExit = 3, kSerArrive = 4,
-                  kSerNop = 5, kSerTWait = 6, kSerMWait = 7 };
+                  kSerNop = 5, kSerTWait = 6, kSerMWait = 7, kSerMonitor = 8, kSerBarInit = 9 };
+// kSerMonitor (MONITOR's arm, reported at retire as bar_kind 6) and
+// kSerBarInit (BAR_INIT, bar_kind 7, init_count in phase_mask[9:0]): SA's SYU
+// batch (TI-862 (9)). Decoded; their reports and senders follow TI's rows
+// (OI-424, OI-425). Until then each is a serial-free uop. 10-15 spare.
 inline bool isBarrierSer(unsigned s) { return s == kSerBarrier || s == kSerArrive; }
 inline bool isWaitSer(unsigned s) { return s == kSerTWait || s == kSerMWait; }
 
@@ -2041,10 +2048,11 @@ private:
     unsigned kill_epoch = 0;
     uint64_t resume_pc = 0;
     /// Restore-allocate in progress (OI-41): registers still to take, and
-    /// the cycle it was accepted (V-64).
+    /// the cycle it started, taken from restore_q_ (V-64, OA 605 (4)), and
+    /// the cycle it joined restore_q_ (its queue wait).
     bool restoring = false;
     unsigned restore_gpr = 0, restore_pred = 0;
-    uint64_t restore_at = 0;
+    uint64_t restore_at = 0, restore_join = 0;
     /// OA 709 (A)(2): the restore's first bind not yet made, and whether it
     /// already waited a cycle for the frees its decision counted (lag 0).
     bool restore_first = false, restore_waited = false;
@@ -3082,6 +3090,8 @@ private:
   std::deque<std::pair<unsigned, uint64_t>> restore_pend_;
   void restoreDue();
   void restoreStep();
+  void restoreJoin(unsigned si);
+  uint64_t restoreBound() const;
   /// in_flight: count this cycle's frees too (V-30 at a restore-allocate,
   /// which RAU sends with the slot's own free: OI-428).
   bool gprReserved(unsigned slot, unsigned n, bool in_flight = false) const;

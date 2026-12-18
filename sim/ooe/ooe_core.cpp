@@ -177,7 +177,8 @@ SchedAttr SchedAttr::decode(uint32_t a) {
   s.writes_pred = (a >> 9) & 1u;
   s.mem_kind = (a >> 7) & 3u;
   s.branch = (a >> 6) & 1u;
-  s.serial = (a >> 3) & 7u;
+  // serial[3] at bit 21, above commit_width (TI-862 (9)): no field moved.
+  s.serial = ((a >> 3) & 7u) | ((a >> 21) & 1u) << 3;
   s.lat_class = a & 7u;
   s.bypass_group = (a >> 14) & 7u;
   s.pair_first = (a >> 17) & 1u;
@@ -3494,7 +3495,6 @@ void Core::control() {
       s.restoring = true;
       s.restore_gpr = kArchGprs;
       s.restore_pred = kArchPreds;
-      s.restore_at = now_;
       s.restore_first = true;
       s.restore_waited = false;
       if (cfg_.restore_lag) {
@@ -3505,7 +3505,7 @@ void Core::control() {
           --it;
         restore_pend_.insert(it, {a.slot, now_ + cfg_.restore_lag});
       } else
-        restore_q_.push_back(a.slot);
+        restoreJoin(a.slot);
       s.retired_since_restore = 0;
       break;
     }
@@ -5945,10 +5945,30 @@ void Core::restoreDue() {
   while (!restore_pend_.empty() && restore_pend_.front().second <= now_) {
     const unsigned si = restore_pend_.front().first;
     restore_pend_.pop_front();
-    // V-64 counts from the cycle a restore reaches the front (the RTL's).
-    if (restore_q_.empty()) slot_[si].restore_at = now_;
-    restore_q_.push_back(si);
+    restoreJoin(si);
   }
+}
+
+/// A restore joins restore_q_ (OA 605 (4), OA 719): V-64 counts from the
+/// cycle it starts, taken from the queue (the RTL's, from its first), so a
+/// restore that finds the queue empty starts now and one behind another
+/// starts the cycle after the one ahead finishes (restoreStep). Its wait in
+/// the queue is held to (CCV_RAU_MIG_MAX - 1) x V-64's bound: RAU has at
+/// most CCV_RAU_MIG_MAX outstanding, so at most that many less one ahead.
+/// v64-from-accept (the control) counts V-64 from joining instead, so a
+/// restore queued behind another breaks V-64.
+void Core::restoreJoin(unsigned si) {
+  Slot &s = slot_[si];
+  s.restore_join = now_;
+  if (restore_q_.empty() || cfg_.inject_v64_from_accept) s.restore_at = now_;
+  restore_q_.push_back(si);
+  if (restore_q_.size() > ccv::kRauMigMax)
+    err("restore_q: %zu restores queued, over CCV_RAU_MIG_MAX %u", restore_q_.size(),
+        unsigned(ccv::kRauMigMax));
+}
+
+uint64_t Core::restoreBound() const {
+  return (std::max(kArchGprs, kArchPreds) + cfg_.rename_width - 1) / cfg_.rename_width + 1;
 }
 
 void Core::restoreStep() {
@@ -6010,7 +6030,7 @@ void Core::restoreStep() {
   }
   if (s.restore_gpr || s.restore_pred) return;
   const uint64_t took = now_ - s.restore_at + 1;
-  const uint64_t bound = (std::max(kArchGprs, kArchPreds) + width - 1) / width + 1;
+  const uint64_t bound = restoreBound();
   if (took > bound)
     err("V-64: restore-allocate for slot %u took %llu cycles; the bound is %llu", si,
         (unsigned long long)took, (unsigned long long)bound);
@@ -6024,7 +6044,16 @@ void Core::restoreStep() {
   out.maps.push_back(m);
   s.restoring = false;
   restore_q_.pop_front();
-  if (cfg_.restore_lag && !restore_q_.empty()) slot_[restore_q_.front()].restore_at = now_ + 1;
+  if (!restore_q_.empty()) {
+    // The next starts next cycle (OA 605 (4)); its wait in the queue so far.
+    Slot &n = slot_[restore_q_.front()];
+    if (!cfg_.inject_v64_from_accept) n.restore_at = now_ + 1;
+    const uint64_t waited = now_ + 1 - n.restore_join, most = (ccv::kRauMigMax - 1) * bound;
+    ++histograms["restore_queue_wait"][waited];
+    if (waited > most)
+      err("V-64: restore-allocate for slot %u waited %llu cycles in restore_q; the bound is %llu", restore_q_.front(),
+          (unsigned long long)waited, (unsigned long long)most);
+  }
 }
 
 void Core::rename() {

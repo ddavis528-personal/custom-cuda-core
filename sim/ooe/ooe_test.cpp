@@ -80,7 +80,7 @@ std::string g_random_only;   // testRandom runs only this test when set (testCog
 uint32_t attr(bool miu, bool rcu, bool cross, bool wg, bool wp, unsigned memk, bool br,
               unsigned ser, unsigned lat) {
   return uint32_t(miu) << 13 | uint32_t(rcu) << 12 | uint32_t(cross) << 11 | uint32_t(wg) << 10 |
-         uint32_t(wp) << 9 | memk << 7 | uint32_t(br) << 6 | ser << 3 | lat;
+         uint32_t(wp) << 9 | memk << 7 | uint32_t(br) << 6 | (ser & 7u) << 3 | (ser >> 3) << 21 | lat;
 }
 
 enum Kind { kLane, kRcuOp, kSetp, kPlogic, kLoad, kStore, kBranch, kExit, kBarrier, kChw, kSfu, kFp, kAtomic, kColl, kReconv,
@@ -4098,6 +4098,50 @@ void testRestore(unsigned lag = 0) {
   for (const std::string &x : e2.errors) EXPECT(false, "pair: %s", x.c_str());
 }
 
+/// OA 605 (4), OA 719: V-64 counts a restore-allocate from the cycle it
+/// starts, taken from restore_q_, and its wait there is held to
+/// (CCV_RAU_MIG_MAX - 1) x V-64's bound. CCV_RAU_MIG_MAX restores accepted
+/// in one cycle, one per slot, at lag 0 and 3: each maps within V-64 of its
+/// start, the last waits for all the others, and nothing fires. The control
+/// (v64-from-accept) counts V-64 from joining the queue: the second restore
+/// must break it.
+unsigned restoreQueueRun(unsigned lag, bool control, unsigned &maps) {
+  Config c = baseConfig();
+  c.l1_spec = false;
+  c.restore_lag = lag;
+  c.inject_v64_from_accept = control;
+  Env e(c);
+  e.keep_log = true;
+  e.step();
+  const unsigned n = std::min<unsigned>(ccv::kRauMigMax, c.slots);
+  for (unsigned sl = 0; sl != n; ++sl) {
+    Alloc r; r.warp = 20 + sl; r.slot = sl; r.op = kAllocRestoreAlloc; r.cta_slot = Env::ctaSlotOf(20 + sl);
+    e.core.alloc(r);
+  }
+  maps = 0;
+  for (unsigned k = 0; k != 80 && maps != n; ++k) {
+    e.step();
+    for (const RatMap &m : e.log.back().maps) maps += m.direction == 1;
+  }
+  unsigned r = maps == n ? 0u : 4u;
+  for (const std::string &x : e.errors) {
+    r |= x.find("V-64") != std::string::npos ? 1u : 2u;
+    if (!control) EXPECT(false, "lag %u: %s", lag, x.c_str());
+  }
+  return r;
+}
+
+void testRestoreQueue() {
+  g_test = "restore queue (OA 605 (4))";
+  unsigned m0 = 0, m3 = 0, mc = 0;
+  const unsigned r0 = restoreQueueRun(0, false, m0), r3 = restoreQueueRun(3, false, m3);
+  EXPECT(r0 == 0u && r3 == 0u, "queued restores: checks %u at lag 0 (%u maps), %u at lag 3 (%u maps)", r0, m0, r3, m3);
+  g_test = "restore queue (control)";
+  const unsigned rc = restoreQueueRun(0, true, mc);
+  std::printf("  %-24s %s\n", "control v64-from-accept", (rc & 1u) ? "caught" : "MISSED");
+  EXPECT(rc & 1u, "counting V-64 from acceptance should break it for a queued restore (checks %u)", rc);
+}
+
 /// A demotion's map and a restore's in the same cycle, on two slots: warp 5
 /// demotes from slot 1 while warp 0 restores into slot 0, the restore's
 /// acceptance swept against the demotion until both maps leave together.
@@ -4718,6 +4762,30 @@ void testBarrierTimer() {
     const unsigned long long fired = e.core.counters["demote_trigger.barrier"];
     EXPECT(fired == (mode == 0 || mode == 2 ? 1u : 0u), "mode %u: %llu barrier triggers", mode, fired);
   }
+}
+
+/// sched_attr's 4-bit serial (TI-862 (9)): [2:0] at bits 5:3, [3] at bit 21,
+/// above commit_width. Every code round-trips through attr() and
+/// SchedAttr::decode with every other field clear and with every other bit
+/// set, so no neighbour leaks in. Control: the 3-bit decode it replaced
+/// reads monitor arm (8) and barrier init (9) as none (0) and chwidth (1).
+void testSerialDecode() {
+  g_test = "serial decode";
+  for (unsigned ser = 0; ser != 16; ++ser) {
+    const uint32_t a = attr(0, 0, 0, 0, 0, 0, 0, ser, 0);
+    EXPECT(SchedAttr::decode(a).serial == ser, "serial %u decodes as %u", ser, SchedAttr::decode(a).serial);
+    const uint32_t others = ((1u << 22) - 1) & ~(7u << 3) & ~(1u << 21);
+    const SchedAttr d = SchedAttr::decode(a | others);
+    EXPECT(d.serial == ser && d.commit_width && d.ret && d.lat_class == 7,
+           "serial %u with every other bit set decodes as %u", ser, d.serial);
+  }
+  EXPECT(attr(0, 0, 0, 0, 0, 0, 0, kSerMonitor, 0) == 1u << 21, "monitor arm is bit 21 alone");
+  EXPECT(attr(0, 0, 0, 0, 0, 0, 0, kSerBarInit, 0) == (1u << 21 | 1u << 3), "barrier init is bits 21 and 3");
+  g_test = "serial decode (control)";
+  auto old3 = [](uint32_t a) { return (a >> 3) & 7u; };
+  EXPECT(old3(attr(0, 0, 0, 0, 0, 0, 0, kSerMonitor, 0)) == kSerNone &&
+             old3(attr(0, 0, 0, 0, 0, 0, 0, kSerBarInit, 0)) == kSerChwidth,
+         "control: the 3-bit decode is not caught");
 }
 
 /// Timed and monitored waits (TI-802; OA 665-666, OI-386): each reports at
@@ -9055,6 +9123,7 @@ int main(int argc, char **argv) {
   testDemote();
   testRestore();
   testRestore(3);   // OI-427
+  testRestoreQueue();
   testKill();
   testFault();
   testSectionFaults();
@@ -9065,6 +9134,7 @@ int main(int argc, char **argv) {
   testBarPend();
   testBarrierTimer();
   testWaitReport();
+  testSerialDecode();
   testBarrierFault();
   testMemFault();
   testMemFault(true);
