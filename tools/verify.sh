@@ -413,6 +413,23 @@ job_dec_unit() {
   run "DEC unit tests" ./tools/check-dec-unit.sh
 }
 
+job_dec_rtl() {
+  section "DEC RTL benches (EI's test/dec/run-rtl.sh; FA-33)"
+  # Each DEC RTL module (DEC D13: dec_slot, dec_emit, dec_ctl, ccv_dec)
+  # under Verilator against the model, its controls caught; until rtl/dec/
+  # holds a module its line says 'no DEC RTL yet', and RTL without its bench
+  # script fails (a control holds that rule every run).
+  run "DEC RTL benches" ./tools/check-dec-rtl.sh
+}
+
+job_dec_formal() {
+  section "DEC formal (EI's test/dec/run-formal.sh; FA-33)"
+  # EI's proofs, as its script stands; 'no DEC RTL yet' or 'no DEC proofs
+  # yet' until each exists. Lint, stages, check-cg and check-ngd read
+  # rtl/dec/ from its first module whatever this says.
+  run "DEC formal" ./tools/check-dec-formal.sh
+}
+
 job_pca_stats() {
   section "PCA statistics (test/pca/run-stats.sh; WA rev 81 L7, IN-22)"
   # PI's L7 check: the model's counters against its ports and events on the
@@ -609,10 +626,10 @@ JOBS="${CCV_JOBS:-$(nproc 2>/dev/null || echo 1)}"
 case "$JOBS" in ''|*[!0-9]*|0) echo "verify: CCV_JOBS must be a positive count"; exit 2 ;; esac
 # Print order. Each section's own comment says what it reads from.
 ORDER="s1a s1b s1c s1d iface xprop ctech cg ngd clockgate skel kernel ooe_unit rcu_unit miu_unit dcu_unit rau_unit pca_unit syu_unit fet_unit dec_unit pca_stats ooe_rtl
-       rcu_rtl miu_rtl dcu_rtl rau_rtl pca_rtl rcu_ls top formal pca_formal phys svh links walkthrough vlint"
+       rcu_rtl miu_rtl dcu_rtl rau_rtl pca_rtl dec_rtl rcu_ls top formal pca_formal dec_formal phys svh links walkthrough vlint"
 # Start order: the longest chain first, then the longest jobs, then the rest.
 START="skel ngd cg ooe_rtl formal kernel pca_stats links svh top ctech phys rcu_rtl rcu_ls dcu_rtl miu_rtl rau_rtl pca_rtl iface xprop s1c s1b
-       s1d ooe_unit rcu_unit miu_unit dcu_unit rau_unit pca_unit syu_unit fet_unit dec_unit pca_formal s1a clockgate walkthrough vlint"
+       s1d ooe_unit rcu_unit miu_unit dcu_unit rau_unit pca_unit syu_unit fet_unit dec_unit dec_rtl pca_formal dec_formal s1a clockgate walkthrough vlint"
 declare -A after=(
   [kernel]="skel"          # the binary check-skel builds
   [top]="skel"             # its wiring dump
@@ -638,6 +655,7 @@ declare -A owns=(
   [dcu_rtl]="build/dcu-rtl"
   [rau_rtl]="build/rau-rtl"
   [pca_rtl]="build/pca-rtl"
+  [dec_rtl]="build/dec-rtl"
   [rcu_ls]="build/rcu-ls"
   [links]="build/links_split"   # the split tree check-links copies
 )

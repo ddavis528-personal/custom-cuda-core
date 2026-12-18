@@ -27,14 +27,19 @@ Inputs:
 
 Time. Sample c of the dump is the ports in cycle c, and a valid leads its
 payload by a cycle. The block reads an input the cycle after its valid
-reaches the port and sends its credit back the cycle after it takes it; its
-output valid shows the cycle after the block decided it. The events carry
-the block's own cycle. Everything below is in the block's cycle.
+reaches the port. It decides each cycle a cycle ahead (the RTL's flops; in
+the skeleton the model's look-ahead, TI-827 (c)), so its output valid shows
+in the cycle it decided it, and the credits it holds in cycle u are those
+in the count by the end of cycle u - 1. A command's credit goes back the
+cycle it lands (the receive slot), not when the block takes it, so the
+take is its PCA_TAKE_CMD event, checked against the commands on the port
+in order. The events carry the block's own cycle. Everything below is in
+the block's cycle.
 
 The definitions, as the PCA tab and the model have them:
   cmd_to_done      per restore done: the done's cycle less the cycle its
-                   command was taken (the n-th credit back on ccv_rau_pca_mig
-                   is the n-th command taken).
+                   command was taken (the n-th PCA_TAKE_CMD is the n-th
+                   command on ccv_rau_pca_mig).
   valid_to_credit  per restore with a row sent: the cycle its last row's
                    credit is in the count, less its row 0's send (B5).
   bank_stall       per demotion write: the cycles it waited for its bank
@@ -161,7 +166,8 @@ def compute(samples, events, lay, comb=False, r5=False, rx=False):
         lsb, w = lay[ch][name]
         return (pay >> lsb) & ((1 << w) - 1)
     n = len(samples)
-    # Inputs: the block's cycle is the sample's + 1; outputs: the sample's - 1.
+    # Inputs: the block's cycle is the sample's + 1; outputs: the sample's own
+    # (the block decides a cycle ahead); a credit it sends: the sample's - 1.
     cmds, cmd_takes = [], []          # (cycle, warp, dir, place), cycle
     rows_in, row_takes = [], []
     sends, cred_home = [], []
@@ -174,7 +180,7 @@ def compute(samples, events, lay, comb=False, r5=False, rx=False):
             cmds.append((c + 1, fld("rau_pca_mig", p, "warp_id"), fld("rau_pca_mig", p, "direction"),
                          fld("rau_pca_mig", p, "pca_place")))
         if s["rau_pca_mig_credit"]:
-            cmd_takes.append(c - 1)
+            cmd_takes.append(c)   # sent as the command lands, not at its take
         if s["rcu_pca_mig_valid"]:
             p = nx["rcu_pca_mig_payload"]
             rows_in.append((c + 1, fld("rcu_pca_mig", p, "warp_id"), fld("rcu_pca_mig", p, "mig_row")))
@@ -182,12 +188,12 @@ def compute(samples, events, lay, comb=False, r5=False, rx=False):
             row_takes.append(c - 1)
         if s["pca_rcu_mig_valid"]:
             p = nx["pca_rcu_mig_payload"]
-            sends.append((c - 1, fld("pca_rcu_mig", p, "warp_id"), fld("pca_rcu_mig", p, "mig_row")))
+            sends.append((c, fld("pca_rcu_mig", p, "warp_id"), fld("pca_rcu_mig", p, "mig_row")))
         if s["pca_rcu_mig_credit"]:
             cred_home.append(c)
         if s["pca_rau_mig_done_valid"]:
             p = nx["pca_rau_mig_done_payload"]
-            dones.append((c - 1, fld("pca_rau_mig_done", p, "warp_id"), fld("pca_rau_mig_done", p, "direction"),
+            dones.append((c, fld("pca_rau_mig_done", p, "warp_id"), fld("pca_rau_mig_done", p, "direction"),
                           fld("pca_rau_mig_done", p, "ue")))
         if s["kill_valid"]:   # its mask and epoch a cycle behind, as a payload
             kills.append((c + 1, nx["kill_warp_mask"]))
@@ -196,8 +202,11 @@ def compute(samples, events, lay, comb=False, r5=False, rx=False):
 
     # The credits on ccv_pca_rcu_mig in the block's count, in landing order
     # (RA 193): the k-th credit back is home from home_at[k-1] on.
+    # A credit sampled in c lands in c + 1 and is in the block's count from
+    # its next decision, made in c + 1 for cycle c + 2 (c + 1 for c + 2 at
+    # COMB, which spends a credit the cycle it lands).
     lag = 0 if comb else 1
-    home_at = [c + lag for c in cred_home]
+    home_at = [c + 1 + lag for c in cred_home]
 
     def home(t):   # credits in the count in cycle t
         lo, hi = 0, len(home_at)
@@ -210,8 +219,12 @@ def compute(samples, events, lay, comb=False, r5=False, rx=False):
         return lo
 
     # R3: the read decision sees only the credits held at the cycle's start,
-    # a credit landing in it counting from the next, at either loop.
-    held_at = [c + 1 for c in cred_home]
+    # a credit landing in it counting from the next, at either loop. The
+    # block decides core cycle u a skeleton cycle early (its look-ahead, so
+    # its outputs are on the RTL's wire cycle; TI-827 (c)), from the credits
+    # in its view at the end of skeleton cycle u - 1: a credit sampled in c
+    # lands in c + 1 and is held from core cycle c + 2.
+    held_at = [c + 2 for c in cred_home]
 
     def held(t):
         lo, hi = 0, len(held_at)
@@ -226,8 +239,17 @@ def compute(samples, events, lay, comb=False, r5=False, rx=False):
     def first_home(seq):   # the cycle the seq-th credit is in the count
         return home_at[seq - 1] if seq <= len(home_at) else None
 
-    # Commands, with the cycle each was taken.
-    taken = [(cmd_takes[i],) + cmds[i][1:] for i in range(len(cmd_takes))]
+    # Commands, with the cycle each was taken: the n-th PCA_TAKE_CMD takes
+    # the n-th command on the port, of its warp and direction.
+    ev_takes = [(t, a[0], a[1]) for t, name, a in events if name == "PCA_TAKE_CMD"]
+    if len(ev_takes) > len(cmds) or len(ev_takes) > len(cmd_takes):
+        sys.exit("pca_stats: %d PCA_TAKE_CMD events, %d commands landed, %d credited"
+                 % (len(ev_takes), len(cmds), len(cmd_takes)))
+    for i, (t, w, d) in enumerate(ev_takes):
+        if (w, d) != cmds[i][1:3] or t < cmds[i][0]:
+            sys.exit("pca_stats: PCA_TAKE_CMD %d (warp %d dir %d, cycle %d) is not command %d on the port "
+                     "(warp %d dir %d, landed %d)" % (i, w, d, t, i, cmds[i][1], cmds[i][2], cmds[i][0]))
+    taken = [(ev_takes[i][0],) + cmds[i][1:] for i in range(len(ev_takes))]
 
     # ---- cmd_to_done and valid_to_credit -------------------------------------
     st = {"cmd_to_done": [], "valid_to_credit": []}

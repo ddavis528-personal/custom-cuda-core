@@ -27,6 +27,7 @@ ALL = "ALL"
 ALWAYS = ["s1a", "s1d", "iface", "vlint"]
 # Every section that reads RTL, its benches or its synthesis flow.
 RTL = ["s1b", "xprop", "ctech", "cg", "ngd", "clockgate", "ooe_rtl", "rcu_rtl", "miu_rtl", "dcu_rtl", "rau_rtl", "pca_rtl",
+       "dec_rtl", "dec_formal",
        "rcu_ls", "top", "formal", "phys", "svh", "links"]
 # The sections that read RI's RCU RTL and its benches (RI-10; rcu_rtl, RI's
 # re:TI-371: test/rcu/run-rtl.sh), and, since RI's assembled ccv_rcu (RI-33)
@@ -190,6 +191,8 @@ MAP = [
     ("tools/check-clockgate.sh", ["clockgate"]),
     ("tools/check-rau-rtl.sh", ["rau_rtl"]),
     ("tools/check-pca-rtl.sh", ["pca_rtl"]),
+    ("tools/check-dec-rtl.sh", ["dec_rtl"]),
+    ("tools/check-dec-formal.sh", ["dec_formal"]),
     # Map gaps the scope report found (2026-12-12), each on the catch-all:
     ("tools/check-pca-unit.sh", ["pca_unit"]),
     ("tools/check-syu-unit.sh", ["syu_unit"]),
@@ -278,11 +281,14 @@ MAP = [
     # the skeleton, kernels, SV-hosted run, links and top it reaches; its
     # benches under test/dec/ reach only its unit tests. rtl/dec/ joins
     # lint, cg, ngd, stage and formal with FA's RTL partition.
-    ("sim/dec/", ["skel", "kernel", "svh", "links", "top", "dec_unit"]),
+    # dec_rtl too: EI's RTL benches check the RTL against the model (FA-33).
+    ("sim/dec/", ["skel", "kernel", "svh", "links", "top", "dec_unit", "dec_rtl"]),
     # The skeleton writes rcu_ls's port dumps (sim/skel/portdump.cpp).
     # The skeleton and every model run PCA's L7 statistics runs (pca_stats,
     # PI re:IN-21): the kernels, the RAU, DCU and MIU models, a kill sweep.
-    ("sim/skel/", ["skel", "kernel", "rcu_ls", "svh", "top", "pca_stats"]),
+    # DEC's decoder test links sim/skel/oracle.cpp and reads stub.h (EI-17),
+    # so dec_unit runs too.
+    ("sim/skel/", ["skel", "kernel", "rcu_ls", "svh", "top", "pca_stats", "dec_unit"]),
     ("sim/", ALL),
     # The lint's own ratchets (CCV-L30, CCV-L31), read by lint-rtl.py alone.
     ("rtl/declare-ratchet.json", ["s1d"]),
@@ -326,7 +332,11 @@ MAP = [
     ("test/dcu/", ["dcu_rtl", "cg", "ngd"]),
     # WI's RAU RTL benches (WI-45, rau_rtl) and units, and the model's
     # harness if it keeps fixtures there.
-    ("test/dec/", ["dec_unit"]),
+    # EI's DEC units (FA-33), which check-cg and check-ngd measure; the rest
+    # of test/dec/ is EI's model benches, RTL benches (dec_rtl) and proofs
+    # (dec_formal), none of which reaches check-cg or check-ngd.
+    ("test/dec/cg-units.json", ["cg", "ngd", "dec_rtl"]),
+    ("test/dec/", ["dec_unit", "dec_rtl", "dec_formal"]),
     ("test/rau/", ["rau_rtl", "rau_unit", "cg", "ngd"]),
     # PI's PCA proofs and plan, and its units once its RTL comes.
     ("test/pca/", ["pca_unit", "pca_formal", "pca_stats", "pca_rtl", "cg", "ngd"]),
@@ -547,6 +557,23 @@ def selftest():
     s, _ = scope(["test/dec/bench.cpp"])
     expect(s != ALL and "dec_unit" in s and not {"cg", "ngd", "kernel"} & set(s),
            "a DEC bench does not reach dec_unit alone: %s" % s)
+    for f in ("sim/skel/oracle.cpp", "sim/skel/oracle.h", "sim/skel/stub.h"):
+        s, _ = scope([f])
+        expect(s != ALL and "dec_unit" in s,
+               "%s, which DEC's decoder test builds from, skips dec_unit: %s" % (f, s))
+    for f in ("params/ops.json", "sim/generated/ccv_ops.h"):
+        s, _ = scope([f])
+        expect(s == ALL or "dec_unit" in s, "%s skips dec_unit: %s" % (f, s))
+    s, _ = scope(["test/dec/cg-units.json"])
+    expect(s != ALL and {"cg", "ngd"} <= set(s), "test/dec/cg-units.json skips check-cg or check-ngd: %s" % s)
+    for p, j in (("test/dec/run-rtl.sh", "dec_rtl"), ("test/dec/run-formal.sh", "dec_formal"),
+                 ("tools/check-dec-rtl.sh", "dec_rtl"), ("tools/check-dec-formal.sh", "dec_formal"),
+                 ("sim/dec/dec_core.cpp", "dec_rtl")):
+        s, _ = scope([p])
+        expect(s != ALL and j in s, "%s skips %s: %s" % (p, j, s))
+    s, _ = scope(["rtl/dec/dec_slot.sv"])
+    expect(s == ALL or {"s1d", "cg", "ngd", "dec_rtl", "dec_formal"} <= set(s),
+           "DEC RTL skips lint, check-cg, check-ngd or its benches and proofs: %s" % s)
     s, _ = scope(["tools/check-dec-unit.sh"])
     expect(s != ALL and "dec_unit" in s and not {"cg", "ngd", "kernel"} & set(s),
            "check-dec-unit.sh does not reach dec_unit alone: %s" % s)

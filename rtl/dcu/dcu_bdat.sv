@@ -47,7 +47,9 @@
 // check bit's included, is missed: MA's DI-87 (2) control),
 // CCV_CTL_BDAT_CE_FIRST (the lowest nonzero code word reported over
 // a UE elsewhere in the line), CCV_CTL_BDAT_FIXCE (dcu_fix's read raises
-// the CE it rewrites again: MA rev 498 (1)(f)). Each must fail the bench.
+// the CE it rewrites again: MA rev 498 (1)(f)), CCV_CTL_BDAT_EVRAISE (the
+// EvictR's read raises its own errors, which are dcu_wb's: DI-256). Each
+// must fail the bench.
 //===----------------------------------------------------------------------===//
 `include "ccv_assert.svh"
 `define CCV_CLK dcu_core_clk
@@ -71,6 +73,7 @@ module dcu_bdat #(
   // D1: this cycle's access is a read, from dcu_bctl's flops.
   input  logic                   rd_cc04h,
   input  logic                   fxr_cc04h,      // dcu_bctl's fxg: with rd, the read is dcu_fix's (MA rev 498 (1)(f))
+  input  logic                   evr_cc04h,      // dcu_bctl's: with rd, the read is the EvictR's (DI-256)
   // D2: its row, {set within the bank, way}, from dcu_bctl's flop.
   input  logic [WRW-1:0]         row_cc05h,
   // D3: the SRAMs' read word, instance i at [i*CW +: CW] = {check, data}.
@@ -104,6 +107,7 @@ module dcu_bdat #(
   // ---- the read's valid, D2 to D5 (written every cycle) ---------------------
   logic rv_q_cc05h, rv_q_cc06h, rv_q_cc07h, rv_q_cc08h;
   logic fr_q_cc05h, fr_q_cc06h, fr_q_cc07h, fr_q_cc08h;   // dcu_fix's read, beside rv
+  logic er_q_cc05h, er_q_cc06h, er_q_cc07h, er_q_cc08h;   // the EvictR's read, beside rv
   always_ff @(posedge dcu_core_clk) begin
     if (rst_r01h) begin
       rv_q_cc05h <= 1'b0;
@@ -114,6 +118,10 @@ module dcu_bdat #(
       fr_q_cc06h <= 1'b0;
       fr_q_cc07h <= 1'b0;
       fr_q_cc08h <= 1'b0;
+      er_q_cc05h <= 1'b0;
+      er_q_cc06h <= 1'b0;
+      er_q_cc07h <= 1'b0;
+      er_q_cc08h <= 1'b0;
     end else begin
       rv_q_cc05h <= rd_cc04h;
       rv_q_cc06h <= rv_q_cc05h;
@@ -123,6 +131,10 @@ module dcu_bdat #(
       fr_q_cc06h <= fr_q_cc05h;
       fr_q_cc07h <= fr_q_cc06h;
       fr_q_cc08h <= fr_q_cc07h;
+      er_q_cc05h <= rd_cc04h && evr_cc04h;
+      er_q_cc06h <= er_q_cc05h;
+      er_q_cc07h <= er_q_cc06h;
+      er_q_cc08h <= er_q_cc07h;
     end
   end
 
@@ -210,8 +222,17 @@ module dcu_bdat #(
   logic fm_cc08h;
   assign fm_cc08h = fr_q_cc08h && !(|(ded_cc08h & nz_cc08h));
 `endif
+  // The EvictR's read (DI-256) raises nothing here: dcu_wb corrects each
+  // word it buffers and raises the victim's CE or UE itself.
+`ifdef CCV_CTL_BDAT_EVRAISE
+  logic em_cc08h;   // the control: the EvictR's read raises its errors here too
+  assign em_cc08h = 1'b0;
+`else
+  logic em_cc08h;
+  assign em_cc08h = er_q_cc08h;
+`endif
   logic ep_cc08h;
-  assign ep_cc08h = rv_q_cc08h && |nz_cc08h && !fm_cc08h;
+  assign ep_cc08h = rv_q_cc08h && |nz_cc08h && !fm_cc08h && !em_cc08h;
   logic ep_q_cc09h;
   (* keep *) logic evl_q_cc09h;   // the port's copy of ep_q_cc09h
   always_ff @(posedge dcu_core_clk) begin
@@ -252,7 +273,7 @@ module dcu_bdat #(
   assign ce2_cc08h = rv_q_cc08h && |nz_cc08h;
 `else
   logic ce2_cc08h;
-  assign ce2_cc08h = rv_q_cc08h && |nz_cc08h && !(|(ded_cc08h & nz_cc08h)) && !fm_cc08h;
+  assign ce2_cc08h = rv_q_cc08h && |nz_cc08h && !(|(ded_cc08h & nz_cc08h)) && !fm_cc08h && !em_cc08h;
 `endif
   logic ce2_q_cc09h;
   always_ff @(posedge dcu_core_clk) begin
@@ -315,6 +336,8 @@ module dcu_bdat #(
   // A bank's reads are two cycles apart at least (the SRAM's every-other-
   // cycle rule), which dqi holding through D5 relies on.
   `CCV_ASSERT(bdat_read_gap, !(rd_cc04h && rv_q_cc05h))
+  // A read is the fix's or the EvictR's, never both.
+  `CCV_ASSERT(bdat_read_kind, !(rd_cc04h && fxr_cc04h && evr_cc04h))
 endmodule
 `undef CCV_CLK
 `undef CCV_RST
