@@ -149,6 +149,7 @@ for k in "${kdirs[@]}"; do
       ${entry:+-entry "$entry"} ${maxsteps:+-max-steps "$maxsteps"} \
       ${lshared:+-shared-bytes "$lshared"} \
       ${lbar:+-barriers "$lbar"} \
+      -bar-epochs "$out/.bar_epochs.$w" \
       -fairness="$fair" -oracle "$o" >/dev/null
     st=$?
     if [ "$partial" = 1 ]; then
@@ -179,6 +180,14 @@ for k in "${kdirs[@]}"; do
       [ $st = 0 ] || ok=0
     fi
   done
+  # barriers_end (CP-108/109, SA's SYU batch, TI-862): each CTA's allocated
+  # barriers' final epochs, "<ctaid> <id> <epoch>" a line, from every run's
+  # ccv-sim -bar-epochs, sorted; SYU checks its own count against it at
+  # kernel end. A CTA run several times (a warp a run) writes its line once
+  # a run, identical, so duplicates fold.
+  cat "$out"/.bar_epochs.* 2>/dev/null | sort -u -n -k1,1 -k2,2 > "$out/barriers_end"
+  rm -f "$out"/.bar_epochs.*
+  [ -s "$out/barriers_end" ] || rm -f "$out/barriers_end"
   # A -cta run writes a file per warp of the CTA: WARPS of them, a CTA.
   if [ $ok = 1 ] && [ -n "$warps" ]; then
     [ "$(ls "$out"/oracle*.jsonl | wc -l)" = "$(( warps * ${ctas:-1} ))" ] || ok=0
