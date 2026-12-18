@@ -32,10 +32,10 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 ## Open work
 
 - Open SW rows: SW-13 (IN: notice.py route rings tab-less RH; drop RH
-  from needs by hand until it lands); SW-14 (pca_stats failed on RI's
-  eb0359971; RI-116: model right, pca_stats.py killed_between off by one,
-  `a<=t`; PI lands it; close SW-14 then, and SWEEP-14 takes RI).
-  Closed: SW-3 to SW-12.
+  from needs by hand until it lands). Closed: SW-3 to SW-14 (SW-14 closed
+  at SW rev 44 on PI rev 88: PI's f507fda11 fixed pca_stats.py's
+  killed_between, with RI's eb0359971 merged, pushed at 6207ac242; PI was
+  notified. SWEEP-14 takes RI and PI).
 - Routes: 1 to 3 ran 12-15, route 4 on 12-16, route 5 on 12-17, route 6
   on 12-18 after SWEEP-13 (rang AR, CP, DI, OA, OI, PI, RA, TI, WA, WI;
   10 pairs dropped on the ring check; 119 rows waiting; state
