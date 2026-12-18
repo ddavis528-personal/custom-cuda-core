@@ -33,7 +33,7 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   check-kernel + sv-hosted, gate-push ti-dec, answer FA-36, ring FA.
 - Next pushes, in order (TI-912, SI-8): after ti-bal and ti-dec, the SYU
   rows (BAR_INIT + wait-phase rows, MONITOR flip; TI-862 (9), TI-872) once OI
-  decodes sched_attr bit 21 (serial[3], codes 8, 9) and rings; then the pin
+  decodes sched_attr bit 21 (DONE: OI-442, 4570baf19; spec in TI/syu-batch.md); then the pin
   to 7596190+ (CP-115, SA; AR-534 rides it). Then ti-ops (SFU batch; OI-431, waits RI's half), ti-rs (PI-32),
   gate-scratch/TI-wait 541f1f227 (code_bounds; waits WI rau_block, MI
   miu_block), pin 7596190+ (SA, CP-115) then AR-534 CCV_W_CODE_IMAGE isa.
