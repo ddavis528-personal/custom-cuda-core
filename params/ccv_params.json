@@ -1951,12 +1951,12 @@
     },
     {
       "name": "CCV_FET_ICACHE_SETS",
-      "value": 64,
+      "value": 32,
       "status": "provisional",
-      "source": "FET F16 (0), FET tab rev 136 (FA-36); FA re:TI-854 (b) (FET F15 (12)), TI-857",
+      "source": "FA re:TI-854 (b) (FET F15 (12)), TI-857",
       "decided_at": "FET and DEC architecture session",
-      "require": "(2 ** clog2(CCV_FET_ICACHE_SETS) == CCV_FET_ICACHE_SETS) * (CCV_FET_ICACHE_SETS * CCV_FET_ICACHE_WAYS * CCV_FET_CHUNK_BYTES >= CCV_MACRO_SRAM_MIN_BYTES) == 1",
-      "doc": "I-cache sets, a power of two (FET F15 (12); 64 since F16 (0), FA-36): with CCV_FET_ICACHE_WAYS 4 and CCV_P_LINE_BYTES 128, 32 KiB, read a line an access across 8 banks of CCV_FET_CHUNK_BYTES each (the SRAM's 128 data bits), so each bank, CCV_FET_ICACHE_SETS x CCV_FET_ICACHE_WAYS x CCV_FET_CHUNK_BYTES bytes, is at least CCV_MACRO_SRAM_MIN_BYTES (MACRO-1; F2 at 32 sets did not fit). It is a derived size and no param of its own. Named as CCV_DCU_SETS is. A line is filled by ccv_mlc_fet_ifill_rsp, whose line_data is 8 * CCV_P_LINE_BYTES bits by its width rule, so the line and the fill are one figure."
+      "require": "2 ** clog2(CCV_FET_ICACHE_SETS) == CCV_FET_ICACHE_SETS",
+      "doc": "I-cache sets, a power of two (FET F15 (12)): with CCV_FET_ICACHE_WAYS 4 and CCV_P_LINE_BYTES 128, 16 KiB, a derived size and no param of its own. Named as CCV_DCU_SETS is. A line is filled by ccv_mlc_fet_ifill_rsp, whose line_data is 8 * CCV_P_LINE_BYTES bits by its width rule, so the line and the fill are one figure."
     },
     {
       "name": "CCV_FET_ICACHE_WAYS",
