@@ -20,9 +20,10 @@ cover rule, F15 (14)). Everything still open is listed in section 6 with the def
 the model takes until it closes. The RTL partition is FET F16 (FA, rev
 136; FA-36): fet_slot x 4, fet_ic and fet_ctl. It wins over F2, F10 and F11,
 and over the I-cache latencies in F1 and F12 to F14: under MACRO-1 a
-line-buffer miss that hits costs 4 cycles, not 2. F16 (11) (rev 138) wins
-over F16 (0): the I-cache stays 16 KiB, in 4 banks, two accesses a line and
-a line every 4 cycles, and step 1's cost is accepted.
+line-buffer miss that hits costs 4 cycles, not 2. F16 (13) (rev 140,
+Daniel) wins over F16 (0) and (11): the I-cache is 64 KiB (128 sets, 8
+banks, a line an access, a line every 2 cycles), and fet_ic's timing and
+clock gating also hold at 128 KiB (256 sets).
 
 Paths under sim/fet/, rtl/fet/ and test/fet/ are written plain, not as code,
 until they exist.
