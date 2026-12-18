@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 708, IS 217, CP 169, OI 620, RA 241, RI 143, MA 612, FA 86, SA 32,
-DA 145, MI 247, WA 180, DI 308, TI 890, AR 585, SW 40, IN 55. MA 556
+Conventions 24, OA 708, IS 217, CP 169, OI 620, RA 241, RI 143, MA 616, FA 86, SA 32,
+DA 145, MI 248, WA 180, DI 310, TI 890, AR 585, SW 40, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -54,6 +54,10 @@ Full detail of every item, word for word: `MA/open-work.md`.
 - Waits: OI on MA-74; DI-256 (model CHECK), DI-261; IN-73; DI-239 (check
   the DCU 2% room once a sweep carries abeacac06).
 - Closed, kept for reference: OA-706, SA-4, MA-54, DI-255.
+- MI-224: all MI-218 bins reached/never-happens/waiting OI, CP; MA 613
+  accepted (winbank = MA-27 bank yield). DI-263: MA 616 signed the
+  nx_w_cc10h bypass. MA 615 (rung IN): check-yosys-strict.sh:94 flakes
+  (printf | grep -q under pipefail); rerun passed.
 - Older: DI-158 CE-miss bound; DI-148 credit-short price.
 
 ## Index
