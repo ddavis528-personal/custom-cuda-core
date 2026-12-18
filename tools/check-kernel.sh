@@ -2006,6 +2006,36 @@ else
     bad "a machine check's kill completes under the RAU model" "failed:$why"
   fi
 fi
+# SI's SYU model (makeSyu; sim/syu/, SA-28, TI-872): CCV_SYU_IMPL=stub is the
+# default's stub, and =model, with no sim/syu/ file in blocks.list, stops the
+# run with its reason instead of running the stub in its place. Linked, the
+# model sends wait's NANOWAITs to CRU (CCV_SYU_CRU=1, its default; PF-63). The
+# stub RAU demotes the parked waiter and SYU drops its timed lanes (S7 op 2);
+# CRU's deadline wakes it, RAU restores it (TI-888) and FET re-runs the wait
+# (FA-13 (3), TI-892). twake-no-restore (TI-899): RAU ignores the wake, the
+# demoted waiter is never restored, and the run stops at the cycle cap.
+CCV_SYU_IMPL=stub "$SKEL" --kernel build/oracle/vadd4/oracle.jsonl >"$B/kernel_syu-impl-stub.log" 2>&1
+if ! grep -q '^sim/syu/' sim/skel/blocks.list; then
+  CCV_SYU_IMPL=model "$SKEL" --kernel build/oracle/vadd4/oracle.jsonl >"$B/kernel_syu-impl-model.log" 2>&1
+  st=$?
+  if [ "$(grep '^KERNEL' "$B/kernel_syu-impl-stub.log")" = "$(grep '^KERNEL' "$B/kernel_vadd4.log")" ] && [ $st != 0 ] &&
+     grep -q "^CCV_SYU_IMPL=model: no model is linked" "$B/kernel_syu-impl-model.log"; then
+    say "CCV_SYU_IMPL: stub the default, no model yet" "PASS (=model stops: no sim/syu/ in blocks.list)"
+  else
+    bad "CCV_SYU_IMPL" "=stub differs from the default, or =model ran without a model (exit $st)"
+  fi
+else
+  L="$B/kernel_wait-syu-model.log"
+  CCV_SYU_IMPL=model "$SKEL" --kernel build/oracle/wait/oracle.jsonl >"$L" 2>&1
+  CCV_SYU_IMPL=model "$SKEL" --kernel build/oracle/wait/oracle.jsonl --break twake-no-restore >"$L.brk" 2>&1
+  if [ "$(grep '^KERNEL' "$B/kernel_syu-impl-stub.log")" = "$(grep '^KERNEL' "$B/kernel_vadd4.log")" ] &&
+     grep -q "finished=1 .*order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0" "$L" &&
+     grep -q "^kernel wait: stopped at the cycle cap" "$L.brk" && [ "$(field "$L.brk" finished)" = 0 ]; then
+    say "CCV_SYU_IMPL=model: wait's timed waits via CRU" "PASS ($(field "$L" cycles) cycles; twake-no-restore stops at the cap)"
+  else
+    bad "CCV_SYU_IMPL=model: wait's timed waits via CRU" "model: $(grep '^KERNEL' "$L"); twake-no-restore: $(grep '^KERNEL' "$L.brk")"
+  fi
+fi
 # cfg's progress_threshold carries CCV_RAU_P (WA rev 62 (d)): transp4 under
 # the fallback policy declines no demotion at the default P, and some at a
 # P no restored warp reaches, which only the cfg can have told RAU. OOE's

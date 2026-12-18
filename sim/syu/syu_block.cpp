@@ -12,10 +12,11 @@
 // queues are the receivers' CCV_CREDIT_DEPTH entries, the op queue of S7.
 //
 // Environment:
-//   CCV_SYU_CRU=0     no CRU takes ccv_syu_cru_wait (the skeleton's CRU stub
-//                     today): timed and monitored waits return at once
-//                     (Knobs::cru). The default is 0 until the CRU stub
-//                     takes the channel and drives cru_twake.
+//   CCV_SYU_CRU=1     (the default) timed waits go to CRU on
+//                     ccv_syu_cru_wait, and cru_twake releases them (PF-63;
+//                     the CRU stub's deadlines, TI-877; RAU's restore of a
+//                     demoted waiter, TI-888, TI-899). =0: no CRU, timed and
+//                     monitored waits return at once (Knobs::cru).
 //   CCV_SYU_STATS=1   S13's reported figures on stderr at the end.
 // CCV_SYU_IMPL=model selects this file (makeImpl, kernel.cpp; TI-872).
 //===----------------------------------------------------------------------===//
@@ -90,7 +91,7 @@ private:
   static S::Knobs knobs(const Kernel &k) {
     S::Knobs n;
     n.brk = k.brk;
-    n.cru = envu("CCV_SYU_CRU", 0) != 0;
+    n.cru = envu("CCV_SYU_CRU", 1) != 0;
     return n;
   }
 
