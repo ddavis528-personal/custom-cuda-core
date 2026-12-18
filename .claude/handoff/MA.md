@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 708, IS 217, CP 169, OI 620, RA 238, RI 143, MA 601, FA 86, SA 32,
-DA 145, MI 237, WA 180, DI 307, TI 873, AR 524, SW 40, IN 55. MA 556
+Conventions 24, OA 708, IS 217, CP 169, OI 620, RA 238, RI 143, MA 602, FA 86, SA 32,
+DA 145, MI 241, WA 180, DI 307, TI 873, AR 524, SW 40, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -99,6 +99,7 @@ None beyond the push of this commit.
    TI-885 / FA-31 (TI 873, FA 86): MA 599 then MA 600 (both rung to TI): execute bit sits INSIDE itlb_refill (FA-4), not a separate field. CCV_L_W_ITLB_ENTRY stays 64: ppn[31:0]=PA[47:16], execute[32], [63:33] reserved zero; walker sets it from PTE X, warm/stub 1; execute=0 is a FET assertion (no ISA permission fault). asid on the req stays (MA-10). Wait: TI applies.
    DI-259 (DI 306): MA 598 (rung): ruled (a), keep qh_q_cc04h CG-3 waiver (high, floor 61); (b) predictor rejected (0.54% wrong ta/tw blocks). Revisit with DI-239. Closed by DI-260 (DI 307).
    DI-257 (DI 307): MA 601 (rung): wof_cc05h req 2.5 / wof_cc04h arr 2.5 confirmed (24.3 of 25); EvictR lag 2, F+6 accepted; dcu_bctl CG 108/110.6, next exception needs split or waiver row. Closed.
+   MI-217 (MI 241): MA 602 (rung): M0 partly met (kernels 500, SVH 92, controls, geomean 1.007 accepted); missing bins + unit/never-happens, S1/cm32/cm128 8-way vs stub with S1 deltas >0.2% traced, cold-TLB cost, stub's stream L1000. Wait: MI; TI holds the makeMiu flip.
    DI-256 (DI 303): MA 591 + 592 (rung): victim dirty-bit lag up to 2
    accepted (CCV_DCU_VDIRTY_LAG, S1 +5/+7); W+1 victim PA with a CHECK;
    DCU tab amended (spec rev 284, para .143738). Waits: DI.
