@@ -24,19 +24,12 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   told Daniel it rests on MA's relay): check-kernel pca-kill-keeps-late miu
   pin 12->2, refill-no-exec under the stub, gate-scope sim/miu -> rcu_ls.
   Before it d15d7d4d5 (TI-907, MI-221 wrong-path imm sign).
-- GATING ti-bal (/home/user/ti-bal; rerun job-gate-push-20261218-160748-6878;
-  the first, 134449-15430, lost check-cg to an OOM kill during the miu_* units
-  with nothing of TI's beside it: tell IN in the landing row):
-  EI-22 (1) balanced OR trees in gen-ops (EI measured X1 22.5-23.6 vs chain
-  23.5-24.1; keep), (2)+FA-35 (2) fet_dec instr zero past length (doc),
-  FA-35 (1) warp_id lead of ccv_fet_dec_instr, IN-119 check-if sweep pipe.
-  On landing: ring FA, EI (FA-35, EI-22 close), FI (FA-35 (4): drive warp_id
-  with valid), IN (IN-119). Run NOTHING heavy during a gate (OOM killed
-  check-cg once this session).
+- LANDED 63c12cc39 (TI-913 at rev 900; rung FA EI FI IN): ti-bal, EI-22,
+  FA-35 (1)-(3), IN-119; told IN of check-cg's OOM in the miu_* units.
 - ti-dec (scratch 4d9b9663a): SWEEP 782156840 merge (a1b6ccbe0; check-kernel
   conflict took the SWEEP's AR 436 block, untested under MIU model), FA-36 at FA rev 118 (84a34f0cf: SETS 128 = 64 KiB on Daniel's
   ruling via FA, no-alias require, LINE_ACCESSES derived = 1; fet_core.h's
-  32 is FI's to change). After ti-bal lands: merge it, build, run
+  32 is FI's to change). Merged 63c12cc39 (0224100fc); now: build, run
   check-kernel + sv-hosted, gate-push ti-dec, answer FA-36, ring FA.
 - Next pushes, in order (TI-912, SI-8): after ti-bal and ti-dec, the SYU
   rows (BAR_INIT + wait-phase rows, MONITOR flip; TI-862 (9), TI-872) once OI
@@ -52,7 +45,7 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   CCV_DCU_IMPL=stub ccv-skel --cycles 310000, answer MI-228.
 - Queued: TI-885 DEC stub fetch_fault crack + CRU/FET invalidate handle;
   TI-884 controls once OI reads final_exit on waits; TI-881 FET merges.
-- Register: TI tab's last row is TI-912 at rev 899 (re:SI-8 (1), rung OI SI). SW route (TI-910) answered.
+- Register: TI tab's last row is TI-913 at rev 900 (TI-912 re:SI-8 (1), rung OI SI). SW route (TI-910) answered.
 
 ## Next, in order (session task list mirrors this)
 1. CLAUDE.md start lines: LANE (RA, docs/lane-arch.md) and SYU (SA,
