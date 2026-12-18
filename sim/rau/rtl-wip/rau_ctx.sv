@@ -1187,11 +1187,10 @@ module rau_ctx #(
   always_ff @(posedge rau_core_clk) begin
     if (rdldv_en_ca02h) rdl_dv_ca02h <= rdl_ca02h;
   end
-  logic t1vvdv_en_ca02h;   // with its register, and through reset
   logic t1_en_ca02h;
-  assign t1vvdv_en_ca02h = rst_r02h | t1_en_ca02h;
-  always_ff @(posedge rau_core_clk) begin
-    if (t1vvdv_en_ca02h) t1v_v_dv_ca02h <= t1v_v_ca02h;
+  always_ff @(posedge rau_core_clk) begin   // step 165: as t1v_q, in t1's gate
+    if (rst_r02h) t1v_v_dv_ca02h <= '0;
+    else if (t1_en_ca02h) t1v_v_dv_ca02h <= t1v_v_ca02h;
   end
   logic srtvdv_en_ca02h;   // with its register, and through reset
   logic slr_en_ca02h;

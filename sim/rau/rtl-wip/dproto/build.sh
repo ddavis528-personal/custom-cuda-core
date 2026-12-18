@@ -835,6 +835,19 @@ rp("  assign hd0_en_ca02h = (mig3_ca02h & ((|cbp_v_dv_ca02h) | (|cd0_v_dv_ca02h)
 rp("  assign mgr_ca02h = !bfnd_ca02h & !d1v_ca02h & mig3_ca02h & (|(d0w1_ca02h & ~kin_ca02h));\n",
    "  assign mgr_ca02h = !bfnd_ca02h & !d1v_ca02h & mig3_ca02h & (|(d0w1_ca02h & ~kin_ca02h));\n"
    "  `CCV_ASSERT(mgr_cover, rst_r02h || hd0_en_ca02h || !mgr_ca02h)   // step 164\n")
+# step 165 (CG-4): t1v_v_dv, the slot valids' copy, loads as t1v_q does
+# (cleared by the reset, else t1v_v under t1_en), so it sits in t1's gate in
+# place of a gate of 4 under rst | t1_en. After the reset the two forms hold
+# the same value: t1v_v is t1v_q less releases, and t1v_q is clear.
+rp("  logic t1vvdv_en_ca02h;   // with its register, and through reset\n", "")
+rp("  assign t1vvdv_en_ca02h = rst_r02h | t1_en_ca02h;\n"
+   "  always_ff @(posedge rau_core_clk) begin\n"
+   "    if (t1vvdv_en_ca02h) t1v_v_dv_ca02h <= t1v_v_ca02h;\n"
+   "  end\n",
+   "  always_ff @(posedge rau_core_clk) begin   // step 165: as t1v_q, in t1's gate\n"
+   "    if (rst_r02h) t1v_v_dv_ca02h <= '0;\n"
+   "    else if (t1_en_ca02h) t1v_v_dv_ca02h <= t1v_v_ca02h;\n"
+   "  end\n")
 open(p, "w").write(s)
 PY
 rm -rf "$t"
