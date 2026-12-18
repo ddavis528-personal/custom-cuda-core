@@ -65,8 +65,12 @@ state and TI's handover list: search it, don't read it whole).
    yet released (SWEEP-13 pending): recheck after SWEEP-13's release.
    OI-441 (6) asks OA, then IN, whether `fo[i] == 1'b1` one-hot selects
    become a general CCV-L23 rule: wait for OA's ruling.
-2. Compound lint (task above): merge MI's and DI's fixes when both are
-   pushed, gate, push, IN row (no ring).
+2. Compound lint (IN-121, Re MI-227): MI merged e1c04f77f and reverted
+   it (a48cea914), so NEVER merge e1c04f77f (a later merge of MI's
+   branch would undo it). Once IN's tree carries DI's 926db3cdd
+   (ccr-5e4d6c70-n6402z) and MI's 2ef0a831c + a48cea914
+   (ccr-58815650-0ch1hh, gating at IN-121), `git revert a48cea914`,
+   check tree lint is clean, gate, push, IN row (no ring).
 3. Watch OI landing IN-lint439 / IN-ooectl.
 4. FA-33 follow-up: EI lands test/dec/cg-units.json, run-rtl.sh and
    run-formal.sh with dec_slot's first push (EI rev 48). Nothing for IN
@@ -85,7 +89,7 @@ state and TI's handover list: search it, don't read it whole).
 
 ## State
 
-- IN tab: last row IN-120 (rev 104, node m8yvbw8rqgz.102957). Bookmarks
+- IN tab: last row IN-121 (rev 105, node m8yvbw8rqgz.103754). Bookmarks
   in /home/user/in-register-bookmarks.json.
 - Unit floors, IN's judges: dec 18 tests/19 controls; syu 38 tests/27
   controls/53 bins/20 checks; fet 77 (T + C). Raise each on its owner's
