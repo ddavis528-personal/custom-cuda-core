@@ -21,7 +21,9 @@ Read before writing rtl/syu/. Rules in full: docs/rtl-coding-style.md.
 - CG: gate >= 8 flops, enable cone <= 8 NGD, DCGE >= 75% idle/medium/high;
   allowance max(2%, <8 flops) ungated. CG-5: enables from own flops only.
 - NGD: 25 flop-to-flop, 12 a port side; fanout > 4 costs ceil(log4(N/4))
-  x 0.68. Budgets (rtl/syu/<m>.ngd.json) are SA's, never SI's.
+  x 0.68. Budgets (rtl/syu/<m>.ngd.json): SI writes the input side, up to 22
+  NGD (SA, SYU tab rev 111); each entry "by": "SI (SA, ...)". Output
+  budgets and anything past 22 are SA's.
 
 ## Registration (no IN change for discovery)
 - test/syu/cg-units.json: {"units": [{name, module, files, params, clock,
