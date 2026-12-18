@@ -5722,6 +5722,10 @@ private:
     /// ccv-sim blocked before the wait is fetched, until their passing wait;
     /// syu_parked, a diverged wait's, fetched, until SYU answers it.
     uint32_t bar_parked = 0, syu_parked = 0;
+    /// The lanes of syu_parked a timed or monitored wait parked (FI-16):
+    /// SYU's demote (S7 op 2) drops them, so a demotion unparks them and
+    /// the restored warp runs its wait again (FA-13 (3), F8; SI's TI-892).
+    uint32_t timed_parked = 0;
     /// Decode-queue credits (TI-46 (b), DA tab rev 96): slots this warp may
     /// still put in flight to OOE's decode queue, signed, since an oversize
     /// instruction borrows from full credits. held: past a converged wait it
@@ -6078,6 +6082,10 @@ private:
       {
       Warp &x = warps_[w];
       const auto &recs = recsOf(x);
+      // A timed or monitored wait's lanes leave SYU with the demotion (S7
+      // op 2): unparked here, they re-run the wait after the restore.
+      x.syu_parked &= ~x.timed_parked;
+      x.timed_parked = 0;
       Bits g = msgOf(c.fet_pca);
       put(g, c.fet_pca, "warp_id", w);
       const FieldDesc &lp = field(c.fet_pca, "lane_pcs");
@@ -6211,6 +6219,7 @@ private:
         k_.fail("fet: SYU releases warp %u lanes %08x, which are not waiting in FET", w, l);
       } else {
         it->second.syu_parked &= ~l;
+        it->second.timed_parked &= ~l;
         k_.hit("bar_unpark");
       }
     }
@@ -6393,7 +6402,10 @@ private:
       // FET F8, FI-16). timed-wait-no-park: its lanes run on unparked.
       if (const OpInfo *op = opByName(r.op);
           op && (op->cls == kTimedWait || op->cls == kMonWait)) {
-        if (k_.brk != "timed-wait-no-park") x.syu_parked |= r.mask;
+        if (k_.brk != "timed-wait-no-park") {
+          x.syu_parked |= r.mask;
+          x.timed_parked |= r.mask;
+        }
         k_.hit("fet_timed_park");
       }
       // The parked idle mark (FA-30, OA 711; FET F15 (21)): a parked wait
