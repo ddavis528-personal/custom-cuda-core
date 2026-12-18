@@ -51,6 +51,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   SA (SA rev 43) ruled the same reading, wait reported apart, no PF row;
   AR 578 (rev 587; SI notified) defers to SA, asks wait's report show its
   ~58-cycle overhead. Closed for AR.
+  SI (SI rev 14) took it: count is core cycles (CRU ticks 1/cycle); lnorm1/
+  transp4 are SYU's 6-cycle report-to-release vs the stub's 2 (+4 per
+  serial barrier), within the bar. Watch if barrier kernels gain weight.
 - MA-75 (MA .660437, rev 603; Needs AR, RA, DA): cm32 +69.8% from the
   per-line RCU pass; multi-line pass (<= DCACHE_LOOKUPS 4 lines/message).
   AR 576 (.938883, rev 585; MA, RA notified): meets AR 433 with no new
