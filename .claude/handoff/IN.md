@@ -40,8 +40,9 @@ state and TI's handover list: search it, don't read it whole).
   (`notice.py fresh`, then `git merge --no-edit -q in-handoff`) for each
   gate-push. `/home/user/custom-cuda-core`: the hook's checkout; bring it
   to origin after a push.
-- Origin tip 45e3fff0c (SWEEP-13 merged, FI-22 fresh note, fet floor 76;
-  SCOPED PASS 39/39). Nothing running. fa49defdf+ (handoff) go with the next push.
+- Origin tip ebcb0bc61 (BLOCK_ARCH per AR 580, IN-128; SCOPED PASS 39/39),
+  after 8e5f81def (heavy-units miu_ids, TI-913, IN-126) and 45e3fff0c
+  (SWEEP-13 merged, FI-22 fresh note, fet floor 76). Nothing running.
   Before it: fc84d7479 (SIGPIPE fix, MA 615; IN-119, TI rung for
   check-if.sh:145).
 - Scratch branches (unverified; nothing merges them):
@@ -77,7 +78,9 @@ state and TI's handover list: search it, don't read it whole).
    push with the next gate. FI-14: fet_unit floor to 86 once FI pushes
    F16 (10)-(12) AND it is in a released SWEEP source (IN-124: 77 on
    SWEEP-13's 76 failed IN's gate; floors follow the newest SWEEP source,
-   never an owner's branch). Same for dec/syu when their harness is swept.
+   never an owner's branch). Same for dec/syu when their harness is swept:
+   SI-4 / IN-125 asks syu floors 43 tests/30 controls/54 bins/21 checks
+   once SI's commit is in a released SWEEP source.
 5. Watch OI landing IN-lint439 / IN-ooectl.
 6. FA-33 follow-up: EI lands test/dec/cg-units.json, run-rtl.sh and
    run-formal.sh with dec_slot's first push (EI rev 48). Nothing for IN
@@ -96,7 +99,8 @@ state and TI's handover list: search it, don't read it whole).
 
 ## State
 
-- IN tab: last row IN-124 (rev 108, node m8yvbw8rqgz.106484). Bookmarks
+- IN tab: last row IN-128 (rev 112, node m8yvbw8rqgz.109458). IN-127
+  answered WI-91 (no third NGD-1 map setting from IN; Daniel's call; WI rung). Bookmarks
   in /home/user/in-register-bookmarks.json.
 - Unit floors, IN's judges: dec 18 tests/19 controls; syu 38 tests/27
   controls/53 bins/20 checks; fet 76 (T + C; SWEEP-13's count).
