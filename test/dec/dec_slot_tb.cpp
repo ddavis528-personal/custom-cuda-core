@@ -25,7 +25,8 @@
 // keeps a held warp's arrival), killq (the clear spares the queue), crack
 // (every instruction one uop), sext (the model reads signed immediates
 // unsigned, decodeWord's dec-no-sext), credit (credits a cycle late),
-// upper (FET's bytes past the length random: dec_slot_instr_len fires).
+// upper (FET's bytes past the length random: dec_slot_instr_len fires),
+// lead (warp_id with the payload, not with the valid: FA-35 (1)).
 //===----------------------------------------------------------------------===//
 #include "Vdec_slot_tbtop.h"
 #include "verilated.h"
@@ -130,6 +131,7 @@ struct Bench {
   std::vector<Exp> rx;                     // the receiver flop, as visible this cycle
   std::vector<Exp> x1;                     // X1's register (D13 (12)), as visible this cycle
   std::vector<std::pair<unsigned, Exp>> land;  // landing this cycle (payload on the wire)
+  Bits last[2];                            // the payloads last driven (clock gating's hold)
   unsigned pop_q = 0;                      // the pop flop, as visible this cycle
   unsigned pop_next = 0;                   // pop_i, given next cycle
   uint32_t hm = 0;                         // the held mask, as visible this cycle
@@ -141,7 +143,7 @@ struct Bench {
   uint64_t landed = 0, dropped = 0, killed = 0, freed = 0, uops_checked = 0, credits = 0;
   uint64_t illegal = 0, cracks = 0;
 
-  explicit Bench(uint64_t seed) : rng(seed) {}
+  explicit Bench(uint64_t seed) : rng(seed) { last[0] = last[1] = msgOf(c.fet_dec); }
 
   uint64_t r(uint64_t n) { return rng() % n; }
 
@@ -208,14 +210,19 @@ struct Bench {
     // none carries noise (read only under its lead).
     // (A clock-gating scenario holds the last payload instead, so its
     // inputs move only with its work.)
+    // warp_id leads (FA-35 (1)): it goes with the valid, a cycle ahead of
+    // the rest, and is zero on a slot with no valid; set below, once next
+    // cycle's arrivals are known.
+    Bits fs[2];
+    bool drive[2] = {false, false};
     for (unsigned j = 0; j < 2; ++j) {
       bool any = false;
       Bits f = word();
-      put(f, c.fet_dec, "warp_id", r(32));
+      if (g_ctl == "lead") put(f, c.fet_dec, "warp_id", r(32));
       for (auto &l : land)
         if (l.first == j) { f = l.second.uops[0]; any = true; }  // the message, until it lands
-      if (!any && g_cg) continue;
-      if (j == 0) toWide(f, m->fp0); else toWide(f, m->fp1);
+      fs[j] = g_cg && !any ? last[j] : f;
+      drive[j] = any || !g_cg;
     }
     // kill_valid, and its mask the cycle after.
     m->kill_valid = 0;
@@ -243,6 +250,22 @@ struct Bench {
         ++out[j];
         next.push_back({j, e});
       }
+    for (unsigned j = 0; j < 2; ++j) {
+      unsigned lw = 0;
+      bool lead = false;
+      for (auto &n : next)
+        if (n.first == j) { lw = n.second.warp; lead = true; }
+      // The control: the warp with the payload, as before FA-35.
+      if (g_ctl == "lead") {
+        if (!drive[j]) continue;
+      } else {
+        put(fs[j], c.fet_dec, "warp_id", lw);
+        if (lead) drive[j] = true;
+      }
+      if (!drive[j]) continue;
+      last[j] = fs[j];
+      if (j == 0) toWide(fs[j], m->fp0); else toWide(fs[j], m->fp1);
+    }
     m->pop_i = pop_next;
 
     // ---- what the RTL shows this cycle: the state before its edge -----

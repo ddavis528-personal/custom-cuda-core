@@ -8,7 +8,8 @@
 #             (the held mask ignored), killq (the clear spares the queue),
 #             crack (one uop an instruction), sext (decodeWord's
 #             dec-no-sext), credit (credits a cycle late), each of which
-#             must fail, and upper (FET's bytes past the length nonzero),
+#             must fail, lead (warp_id with the payload, not the valid;
+#             FA-35 (1)), which must fail too, and upper (FET's bytes past the length nonzero),
 #             which dec_slot_instr_len must stop.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
@@ -27,7 +28,7 @@ for seed in 1 2 3; do
     say "dec_slot seed $seed" "FAIL ($B/dec_slot.$seed.log)"; tail -5 "$B/dec_slot.$seed.log" | sed 's/^/    /'; fail=1
   fi
 done
-for c in held killq crack sext credit; do
+for c in held killq crack sext credit lead; do
   if ! "$tb" --cycles 20000 --control "$c" >"$B/dec_slot.$c.log" 2>&1; then
     say "dec_slot control $c" "caught"
   else

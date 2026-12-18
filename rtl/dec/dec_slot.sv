@@ -119,9 +119,10 @@ module dec_slot
   // vector here, each element a part-select read through a struct-typed net)
   logic [2*WF-1:0] fpl_cd00h;      // the landing payloads, slot j at [j*WF +: WF]
   assign fpl_cd00h = {fp1, fp0};
-  logic [2*WW-1:0] fwl_cd00h;      // their warps
-  assign fwl_cd00h = {fp1.warp_id, fp0.warp_id};
+  logic [2*WW-1:0] fwv_cd00h;      // the leads' warps: warp_id leads (FA-35 (1)), with fv
+  assign fwv_cd00h = {fp1.warp_id, fp0.warp_id};
   logic [2*WW-1:0] rw_cd00h;       // the receivers' warps
+  logic [2*WW-1:0] lw_cd00h;       // the leads' warps, flopped: the landing payloads'
 
   // ---- Leads: each slot's valid and kill_valid (ungated) -----------------
   logic [1:0] lv_cd00h;
@@ -160,7 +161,7 @@ module dec_slot
     if (km_en_cd00h) begin
       km_cd00h <= kill_warp_mask;
       kq_cd02h <= kill_warp_mask[swd_cd01h];
-      kr_cd00h <= {kill_warp_mask[fwl_cd00h[WW +: WW]], kill_warp_mask[fwl_cd00h[0 +: WW]]};
+      kr_cd00h <= {kill_warp_mask[lw_cd00h[WW +: WW]], kill_warp_mask[lw_cd00h[0 +: WW]]};
       kx_cd01h <= {kill_warp_mask[rw_cd00h[WW +: WW]], kill_warp_mask[rw_cd00h[0 +: WW]]};
     end
   end
@@ -179,26 +180,49 @@ module dec_slot
   logic [NW-1:0] hm_cd00h;
   logic hm_en_cd00h;
   assign hm_en_cd00h = kc_cd00h | ack_cd00h | rst_r02h;
+  logic [NW-1:0] hmd_cd00h;        // hm's next value
+  assign hmd_cd00h = !hm_en_cd00h ? hm_cd00h : (kc_cd00h && !rst_r02h) ? km_cd00h : '0;
   always_ff @(posedge dec_core_clk) begin
-    if (hm_en_cd00h) hm_cd00h <= (kc_cd00h && !rst_r02h) ? km_cd00h : '0;
+    if (hm_en_cd00h) hm_cd00h <= hmd_cd00h;
   end
-  // The held mask an arrival meets: the new mask in the clear's own cycle.
-  logic [NW-1:0] hme_cd00h;
-  assign hme_cd00h = kc_cd00h ? km_cd00h : hm_cd00h;
+  // The held mask an arrival meets as it lands: the new mask in the clear's
+  // own cycle (kc, a cycle after kl, when km takes kill_warp_mask), else
+  // hm. A lead looks it up a cycle ahead, for its own landing: kl's mask
+  // now, else hm's next value (D13 (12), FA-35 (1)).
+  logic [NW-1:0] hml_cd00h;
+  assign hml_cd00h = kl_cd00h ? kill_warp_mask : hmd_cd00h;
 
   // ---- Receivers (R: landing at t) ---------------------------------------
+  // At the lead (t-1): the warp (lw) and whether it is held as it lands
+  // (dl), each slot's, enabled by its valid. At t: the drop is the lead's
+  // decision, and the payload lands with the lead's warp (the field now
+  // carries the next lead's).
+  logic [1:0] dl_cd00h;
   logic [2*WF-1:0] rp_cd00h;
   logic [1:0] rv_cd00h;
   logic [1:0] drop_cd00h;          // a held warp's arrival: dropped as it lands
   for (genvar j = 0; j < 2; j++) begin : g_rx
+    logic lw_en_cd00h;
+    assign lw_en_cd00h = fv[j];
+    always_ff @(posedge dec_core_clk) begin
+      if (lw_en_cd00h) begin
+        lw_cd00h[j*WW +: WW] <= fwv_cd00h[j*WW +: WW];
+        dl_cd00h[j] <= hml_cd00h[fwv_cd00h[j*WW +: WW]];
+      end
+    end
     logic rp_en_cd00h;
     assign rp_en_cd00h = lv_cd00h[j];
+    ccv_fet_dec_instr_t fl_cd00h;    // the landing payload, with the lead's warp
+    always_comb begin
+      fl_cd00h = fpl_cd00h[j*WF +: WF];
+      fl_cd00h.warp_id = lw_cd00h[j*WW +: WW];
+    end
     logic [WF-1:0] r_cd00h;
     always_ff @(posedge dec_core_clk) begin
-      if (rp_en_cd00h) r_cd00h <= fpl_cd00h[j*WF +: WF];
+      if (rp_en_cd00h) r_cd00h <= fl_cd00h;
     end
     assign rp_cd00h[j*WF +: WF] = r_cd00h;
-    assign drop_cd00h[j] = lv_cd00h[j] && hme_cd00h[fwl_cd00h[j*WW +: WW]];
+    assign drop_cd00h[j] = lv_cd00h[j] && dl_cd00h[j];
   end
   always_ff @(posedge dec_core_clk) begin
     if (rst_r02h) rv_cd00h <= '0;
