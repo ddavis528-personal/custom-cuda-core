@@ -62,13 +62,11 @@ print(f"gate: {result or 'NO RESULT (did not finish)'}  ({log})")
 # run, or one that ran out, says so before any section's failure, which
 # would otherwise read as the section's own.
 disk = [l.strip() for l in lines
-        if re.match(r"\s*disk: (REFUSED|OUT OF DISK|LOW|used )", l)]
+        if re.match(r"\s*disk: (REFUSED|OUT OF DISK|used )", l)]
 for l in disk:
     print("  " + l)
 if any("OUT OF DISK" in l for l in disk):
     print("  the disk ran out during this run: read the failures below as the disk's first")
-elif any(l.startswith("disk: LOW") for l in disk):
-    print("  the disk ran low during this run: a failure with no message of its own may be the disk's")
 if times:
     tot = sorted(times, key=lambda t: -int(t[1]))
     print("  slowest: " + ", ".join(f"{n} {s}s" for n, s in tot[:6]))

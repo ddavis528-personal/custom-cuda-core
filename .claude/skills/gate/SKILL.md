@@ -72,7 +72,7 @@ background task, timeout 7200000:
 | exit | meaning | do |
 |---|---|---|
 | 0 | passed and pushed | report |
-| 1 | red or refused, nothing pushed | `tools/gate-summary.py <log>`, or the `gate-triage` subagent; a `disk: OUT OF DISK` line under the result means the failures are the disk's (`disk: LOW`: they may be): free space, gate again |
+| 1 | red or refused, nothing pushed | `tools/gate-summary.py <log>`, or the `gate-triage` subagent; a `disk: OUT OF DISK` line under the result means the failures are the disk's: free space, gate again |
 | 3 | still running at 2 hours | run gate-wait again, at once |
 | 4 | killed by a restart | rerun the same command with `CCV_RESUME=1` |
 

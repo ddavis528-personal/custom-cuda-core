@@ -3,7 +3,6 @@
 
     tools/cache-fetch.py              fetch and merge, if there is a newer one
     tools/cache-fetch.py --prune      cap the cache at CCV_SYNTH_CACHE_MAX_GB
-    tools/cache-fetch.py --plan       the GB a fetch and prune would add now
     tools/cache-fetch.py --selftest   the checks' negative controls, offline
 
 GitHub's CI runs the full clean gate on every push to `release` and then
@@ -36,14 +35,6 @@ removes the least recently used entries until it is within
 CCV_SYNTH_CACHE_MAX_GB (default 6; a clean gate's is about 3). A hit
 refreshes its entry's mtime (check-cg.py, check-ngd.py), so the units a
 session works on stay. It runs only between gates, never beside one.
-
---plan (AR 575, IN-99): prints, in GB, how much the cache would grow if
-the fetch and the prune ran now: the newest asset's unpacked size
-(UNPACK times the archive) on top of the cache, capped as the prune caps
-it, less what the cache holds now; 0 when the asset is already merged,
-there is none, or the network fails. gate-push's disk preflight adds it to
-the run's need (tools/disk-preflight.py check --extra-gb), so a seed that
-would leave too little room for the gate is refused before it is fetched.
 """
 import hashlib
 import io
@@ -65,8 +56,6 @@ ASSET_RE = re.compile(r"^synth-cache-([0-9a-f]{40})\.tgz$")
 MEMBER_RE = re.compile(r"^build/synth-cache/(abc-)?[0-9a-f]{64}\.(json|blif|log)$")
 # An archive unpacks to about sixteen times its size; keep this much beside.
 SPARE = 2 << 30
-# --plan's estimate: SWEEP-12's 244 MB archive took 4.7 GB of disk (AR 575).
-UNPACK = 20
 
 
 def say(msg):
@@ -175,15 +164,18 @@ def repo():
     return "%s/%s" % (m.group(1), m.group(2)) if m else None
 
 
-def newest():
-    """(slug, asset, assets by name, None), or a reason as the last item
-    when there is nothing to fetch."""
+def fetch():
+    if os.environ.get("CCV_CACHE_FETCH", "1") == "0":
+        say("skipped (CCV_CACHE_FETCH=0)")
+        return 0
     slug = repo()
     if not slug or not shutil.which("gh"):
-        return slug, None, {}, "no cache fetched: no gh or no GitHub remote"
+        say("no cache fetched: no gh or no GitHub remote")
+        return 0
     r = sh(["gh", "api", "repos/%s/releases/tags/%s" % (slug, TAG)])
     if r.returncode:
-        return slug, None, {}, "no cache fetched: no release %s yet (%s)" % (TAG, r.stderr.strip()[:80])
+        say("no cache fetched: no release %s yet (%s)" % (TAG, r.stderr.strip()[:80]))
+        return 0
     assets = json.loads(r.stdout).get("assets", [])
     byname = {a["name"]: a for a in assets}
     sh(["git", "-c", "fetch.showForcedUpdates=false", "fetch", "-q", "origin", "release"])
@@ -196,51 +188,15 @@ def newest():
             continue
         cands.append(a)
     if not cands:
-        return slug, None, byname, "no cache fetched: no asset of a commit on origin/release"
+        say("no cache fetched: no asset of a commit on origin/release")
+        return 0
     a = max(cands, key=lambda x: x["created_at"])
     try:
         have = open(os.path.join(CACHE, MARK)).read().strip()
     except OSError:
         have = ""
     if have == a["name"]:
-        return slug, a, byname, "already merged %s" % a["name"]
-    return slug, a, byname, None
-
-
-def cache_bytes(dest):
-    return sum(os.path.getsize(os.path.join(dest, f)) for f in os.listdir(dest)
-               if ENTRY_RE.match(f)) if os.path.isdir(dest) else 0
-
-
-def growth(cur, archive, cap):
-    """Bytes the cache grows by: the archive unpacked on top, the prune's cap
-    applied after, never less than nothing (the prune runs either way)."""
-    if not archive:
-        return 0
-    return max(0, min(cur + UNPACK * archive, max(cur, cap)) - cur)
-
-
-def plan_main():
-    if os.environ.get("CCV_CACHE_FETCH", "1") == "0":
-        print(0)
-        return 0
-    try:
-        _, a, _, why = newest()
-    except Exception:          # the network or gh: no seed, no room needed
-        a, why = None, "error"
-    cap = int(float(os.environ.get("CCV_SYNTH_CACHE_MAX_GB", DEFAULT_MAX_GB)) * (1 << 30))
-    g = growth(cache_bytes(CACHE), a["size"] if a and not why else 0, cap)
-    print("%.1f" % (g / 1e9))
-    return 0
-
-
-def fetch():
-    if os.environ.get("CCV_CACHE_FETCH", "1") == "0":
-        say("skipped (CCV_CACHE_FETCH=0)")
-        return 0
-    slug, a, byname, why = newest()
-    if why:
-        say(why)
+        say("already merged %s" % a["name"])
         return 0
     os.makedirs(CACHE, exist_ok=True)
     free = shutil.disk_usage(CACHE).free
@@ -360,33 +316,15 @@ def selftest():
         gone, left = prune(pd, 10 << 30)
         if gone:
             bad.append("prune removed entries under the cap")
-        # 6. --plan's growth (AR 575): a seed to come counts its unpacked size,
-        #    within the prune's cap; none to come, or a full cache, counts 0.
-        G = 1 << 30
-        if growth(0, 244 << 20, 6 * G) != UNPACK * (244 << 20):
-            bad.append("an empty cache's seed does not count its unpacked size")
-        if growth(4 * G, 244 << 20, 6 * G) != 2 * G:
-            bad.append("a seed past the prune's cap counts more than the cap allows")
-        if growth(4 * G, 0, 6 * G) != 0:
-            bad.append("no seed to come still counts room")
-        if growth(7 * G, 244 << 20, 6 * G) != 0:
-            bad.append("a cache over its cap counts room for a seed")
-        cb = os.path.join(t, "cb")
-        os.makedirs(cb)
-        open(os.path.join(cb, "f" * 64 + ".json"), "wb").write(b"x" * 300)
-        open(os.path.join(cb, ".release"), "w").write("x" * 50)
-        if cache_bytes(cb) != 300:
-            bad.append("cache_bytes counts what is not an entry")
     finally:
         shutil.rmtree(t)
     for x in bad:
         sys.stderr.write("cache-fetch selftest: %s\n" % x)
     if not bad:
-        print("  a fetched synthesis cache merges only when whole and checked (14 controls)")
+        print("  a fetched synthesis cache merges only when whole and checked (9 controls)")
     return 1 if bad else 0
 
 
 if __name__ == "__main__":
     sys.exit(selftest() if "--selftest" in sys.argv
-             else prune_main() if "--prune" in sys.argv
-             else plan_main() if "--plan" in sys.argv else fetch())
+             else prune_main() if "--prune" in sys.argv else fetch())
