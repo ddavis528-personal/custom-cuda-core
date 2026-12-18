@@ -453,7 +453,7 @@
     },
     "wof_cc04h": {
       "arrival": 2.5,
-      "by": "DI, pending MA's confirmation in DI-257",
+      "by": "DI, confirmed by MA (MA rev 601, DI-257 (3))",
       "date": "2026-12-17",
       "why": "dcu_wb's offer: its bank flop (oh_q_cc05h, taken at the offer) ANDed with its valid flop (ov_q_cc05h), 2.4 measured at dcu_wb's port; here the grant's cone (ch) to the hit-way and queue flops, 21.8 measured. MA rev 227 gave DI the writing of DCU budget files."
     }

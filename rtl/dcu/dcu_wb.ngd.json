@@ -15,7 +15,7 @@
     },
     "wof_cc05h": {
       "required": 2.5,
-      "by": "DI, pending MA's confirmation in DI-257",
+      "by": "DI, confirmed by MA (MA rev 601, DI-257 (3))",
       "date": "2026-12-17",
       "why": "The offer to dcu_bctl, read in its grant's cone (ch, 21.8 there): the bank flop gated at the offer ANDed with the offer's valid flop, 2.4 measured. MA rev 227 gave DI the writing of DCU budget files."
     }
