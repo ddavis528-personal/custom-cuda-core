@@ -140,6 +140,18 @@ History and older register notes: .claude/handoff/EI/history.md.
   dec-swap-src (main.cpp only accepts them): candidates for a TI row.
 - Bookmarks: EI 30, FA 97, TI 884, IN 86, FI 36, DEC tab 61.
 
+## Joint landing (TI-901, TI rev 889)
+- TI's FI-18 push landed: 3f25615fe (ccr-183cc441-doowtf). Branch ei-dec-joint
+  in the worktree = ei-dec-decoder + 3f25615fe + ei-dec-d12-20 (clean merges)
+  + 112b3d005 (model bin renamed wrong_path_fault_padded, the stub's name,
+  which check-kernel's FI-18 check reads). Verified (scratchpad/kr15):
+  run-tests.sh 18/19; atomkill occmo3 wp-past-fault clean both impls
+  (padded=1, refused=434; model 13353, stub 12615 cycles), wp-unpadded cycle
+  cap both (mig_credit_wait 18773); 74/74 clean under the model, cycles equal
+  to kr14. Next: when 571564212's gate passes, merge ei-dec-joint into the
+  push branch, notice.py fresh, gate-push; then answer TI-901, close EI-15
+  and EI-16, row IN (task in 'Open work' 3).
+
 ## Open work, most urgent first
 1. Main branch 571564212 gating (job-gate-push-20261218-044832-26962.log):
    read with gate-summary; on red, gate-triage. Work continues on
