@@ -6,8 +6,8 @@ session_01QPk2jxMKvAaEL9GZtTCYRW, in the roster. Branch
 name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
-- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 132) and
-  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 59) of
+- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 133) and
+  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 60) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D12 then D11 then D10, win over older text in their tabs.** Pinned copies:
   `docs/design-snapshots/fet-spec.md`, `dec-spec.md`; refresh both together
@@ -39,7 +39,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 574, OA 712, TI 879, IS 240, CP 187, WA 212, SA 8, FA 92, FI 33, EI 21, OI 613, IN 74. Others as
+AR 574, OA 712, TI 879, IS 240, CP 187, WA 212, SA 8, FA 93, FI 36, EI 21, OI 613, IN 74. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -165,6 +165,12 @@ source a1c70b703 (merged 83e12b252).
    FA-30's OOE reads with OI. FI applied F15 (22) in 6b755625a (FI 33);
    FA accepted that a late kill notice naming the relaunch slot is
    counted (its bin must stay 0 on kernels, else raise to OA).
+   FI-18 (FA rev 93; FET F15 (23) rev 133, DEC D12 (20) rev 60): F6 is
+   the wrapper default (f5ac8fb94), 63/74 C++. (a) a refused wrong-path
+   word = slot-count fault uops (D11 (9)'s padding); TI fixes both stubs
+   (fetchWrong charges slots), EI the hook; FI checks atomkill. (b) late
+   credit after a kill notice is OI/OA's: FA's position, the contract
+   stands and FET won't absorb it (ack/relaunch may follow the notice).
 1. FA-24 (TI): landed in 849abef67 (TI-876, on ccr-183cc441-doowtf,
    34/34); FI and EI merge it. ti-fa24 (ce9338167: FET/DEC model hooks,
    wrong-path F15 (17)/(18) and D12 (18), serial 4 bits, operand_ranges,
