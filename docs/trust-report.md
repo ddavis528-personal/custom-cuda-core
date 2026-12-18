@@ -137,6 +137,7 @@ so this is a build artifact rather than something to remember.
 | `sim/skel/ooe.cpp` | — | `CCV_DONE_SLOT_RCU` |
 | `sim/skel/portdump.cpp` | — | `CCV_P_PHYS_REGS` |
 | `sim/skel/stub.h` | — | `CCV_DCU_SETS`, `CCV_DCU_WAYPRED_BITS` |
+| `sim/syu/rtl-wip/syu_ctx.sv` | — | `CCV_P_MAX_CTA` |
 | `sim/syu/syu_core.cpp` | — | `CCV_SYU_KILL_ACK_BOUND` |
 | `sim/syu/syu_core.h` | — | — |
 | `sim/syu/syu_test.cpp` | — | `CCV_SYU_KILL_ACK_BOUND` |
