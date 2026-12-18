@@ -51,6 +51,10 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   RA-263 (RA rev 241): confirmed, MW line-agnostic, 0 GE 0 NGD in RCU.
   MA .662047 (rev 605): DA ruled the makeMiu flip waits for MA-75's price;
   MA prices under the same-cycle rule. Watch for flops/NGD/cm32/cm128/S1.
+  MA-75 priced (MA rev 608): zero gain (cm32 3,818,267 all variants, S1
+  390); DCU answers ~1 line/2 cycles, gap is DCU credit wait (3.17M);
+  MA recommends drop, release the flip, credit wait as an MI/DI row. No
+  ask of AR; Daniel rules. AR's view given to Daniel: agree to drop.
 - SA-29 (SA rev 37, Needs IS, AR): O-74 bar.init carry over arrivals from
   several instructions needs an order SYU doesn't keep; SA asks IS for (1)
   any legal interleaving or (2) complete-all-carry-none. Interim: ctx then
