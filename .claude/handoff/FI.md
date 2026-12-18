@@ -93,8 +93,9 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 ## Open work, most urgent first
 
 0. F16 (13) pushed (c5e43b2cd, SCOPED PASS 9/39) and reported to FA (FI
-   rev 51, re:FA-36; kernels at 128/256 equal 64, S1 16074). Next, when TI
-   lands FA-36 (SETS 128, LINE_ACCESSES): switch fet_block to the derived
+   rev 51, re:FA-36; kernels at 128/256 equal 64, S1 16074). FA-36 landed
+   in TI's 7980b1d23 (TI rev 902; FI answered rev 53). With the SWEEP that
+   carries it: switch fet_block to the derived
    param and drop the SRAM_MIN derivation. Kernel arms: scratchpad f13r/,
    f10/, base/kernels.txt, runk.sh.
 
@@ -130,5 +131,5 @@ Closed in the FI tab: FI-19 (rev 40, applied in 004828371). At rev 37: FI-7 (all
 branch is a note (IN-123, IN's a5c2a69ce, FI-22 closed). Until that
 reaches a SWEEP, read an exit 1 from the sender's branch alone as the note.
 
-FI 52, FA 119, FET spec tab 140, Conventions 24, TI 900, OI 628, OA 717, IN 107, EI 1, SA 8. Other tabs not
+FI 53, FA 119, FET spec tab 140, Conventions 24, TI 902, OI 628, OA 717, IN 107, EI 1, SA 8. Other tabs not
 yet read since a bookmark. Older state: .claude/handoff/FI/history.md.
