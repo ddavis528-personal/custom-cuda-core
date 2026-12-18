@@ -39,6 +39,7 @@ python3 tools/lint-rtl.py rtl/lint/bad_table.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_table2.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_table3.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_table4.sv >>"$TMP/bad.log" 2>&1
+python3 tools/lint-rtl.py rtl/lint/bad_compound.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_conn.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_conn2.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_tport.sv >>"$TMP/bad.log" 2>&1
@@ -320,6 +321,15 @@ an assertion that is no $onehot0|reference_oha.feedback.json: table park_cy04h's
 a control named nowhere|reference_ohc.feedback.json: table park_cy04h's read by rd_cy01h is refused: its one-hot select's control 'oh-nosuch' is named nowhere in rtl/lint
 a select that is no single bit|reference_ohx.feedback.json: table park_cy04h's read by rd_cy01h is refused: its index 'r' is not a tagged register
 WANT
+
+# Compound assignments: "x |= y" reads x and y. bad_compound.sv ORs a
+# stage-04 register into a stage-01 net through "|=", and is refused; the
+# read in reference_table4e.sv (above) is a compound one, and passes.
+if grep -qF "acc_cy01h is at stage 01 but combinational logic over stage(s) 01,04 gives 04" "$TMP/bad.log"; then
+  say "CCV-L23 reads a compound assignment's inputs" "PASS"
+else
+  bad "CCV-L23 reads a compound assignment's inputs" "no finding for bad_compound.sv's acc_cy01h"
+fi
 
 # reference_cnp.sv: a "from" cone over two listed parent registers (OA-495
 # (a)), and reference_rhp.sv: a hop through a child's register named
