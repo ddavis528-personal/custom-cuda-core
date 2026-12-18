@@ -54,11 +54,12 @@ FET tab's F14 wins over older text). Pinned spec: `docs/design-snapshots/fet-spe
   epoch) and past a faulting last record; rau_fet_mig's asid and
   code_bounds; vpn_bits.
 - Kernels (main checkout, build/oracle copied from fi-try2, same pin;
-  scratchpad runall-main.sh, svh-main.sh): 62+ of 74 in the C++ host
-  (was 55). atomkill hangs: a refused 2-slot wrong-path word becomes one
+  scratchpad runall-main.sh, svh-main.sh; results main-f7b.txt,
+  svh-main.txt): 63 of 74 in the C++ host (was 55), all 63 identical in
+  the SV host. atomkill hangs: a refused 2-slot wrong-path word becomes one
   F-ILLEGAL uop, so one credit never returns and the demotion waits
-  (FI row to TI/FA/EI). rokilllane: OI's OOE returns a credit the cycle
-  after the kill notice (FI row to OI/OA; FA-26 (2)). The rest: FI-15
+  (FI-18 (a): TI, FA, EI). rokilllane: OI's OOE returns a credit the cycle
+  after the kill notice (FI-18 (b): OI, OA; FA-26 (2)). The rest: FI-15
   order departures.
 - Scratch worktrees fi-try, fi-try2: never commit or push.
 
@@ -70,9 +71,9 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 
 ## Open work, most urgent first
 
-1. Commit the integration, write the FI rows (credit loss on a refused
-   multi-slot word: TI, FA, EI; credit after a kill notice: OI, OA),
-   answer TI-891, notice, notice.py fresh, gate-push, gate-wait.
+1. Gate-push f5ac8fb94 + this handoff (FI-18 written at FI rev 36,
+   noticed to TI, FA, OI, OA; EI has no session). Then tell IN fet_unit's
+   count is 76 (FI-14). Apply FI-18's rulings as they come.
 2. TI-885 (c): the DEC stub's fault uop (today `dec: fetch fault` for a
    right-path F-FETCH; a wrong-path one decodes as F-ILLEGAL). TI-885 (h):
    the inval handle; wire ccv_cru_fet_inval/inval_done in fet_block then.
@@ -83,5 +84,5 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 
 ## Register bookmarks
 
-FI 33, FA 89, FET spec tab 132, TI 875, IN 81, EI 1, SA 8. Other tabs not
+FI 36, FA 92, FET spec tab 132, TI 880, IN 95, EI 1, SA 8. Other tabs not
 yet read since a bookmark. Older state: .claude/handoff/FI/history.md.
