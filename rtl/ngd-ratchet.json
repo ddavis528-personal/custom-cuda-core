@@ -105,9 +105,6 @@
       "NGD-3 res_cq03h": 30.65,
       "NGD-3 siss_cq03h": 27.85,
       "NGD-3 vel_cq03h": 28.75
-    },
-    "rau_admit": {
-      "NGD-3 dead_ca01h": 27.65
     }
   }
 }
