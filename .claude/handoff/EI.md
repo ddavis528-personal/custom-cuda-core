@@ -153,7 +153,10 @@ History and older register notes: .claude/handoff/EI/history.md.
   closed, EI-17 to IN (dec_unit floors 18/19; gate-scope for the decoder's
   inputs). Notices sent to TI and IN. WORK BRANCH IS NOW ei-dec-joint
   (superset of ei-dec-decoder and ei-dec-d12-20, which are retired).
-- Bookmarks: EI 34, FA 97, TI 889, IN 86, FI 36, DEC tab 61.
+- Bookmarks: EI 35, FA 97, TI 889, IN 86, FI 36, DEC tab 61.
+- EI-18 (EI rev 35, high, to FA): Daniel asks FA to prioritize DEC's RTL
+  partition; the row lists what EI needs (module split, port budgets, stage
+  tags, CG groups, decoder table vs logic; decoder first is enough). Notice sent.
 
 ## Open work, most urgent first
 1. Nothing gating. Close EI-17 when IN answers. Possible TI row (not raised):
