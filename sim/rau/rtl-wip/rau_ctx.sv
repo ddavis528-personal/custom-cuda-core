@@ -3020,7 +3020,13 @@ module rau_ctx #(
   end
   for (genvar i = 0; i < NCN; i++) begin : g_cnt
     logic [31:0] sum_ca02h;
-    assign sum_ca02h = inc2(cnt_q_ca02h[i], cinc_ca02h[i]);
+    if (i == 8) begin : g_c8   // step 142
+      logic [31:0] a1_ca02h;
+      assign a1_ca02h = cnt_q_ca02h[i] ^ pfx(cnt_q_ca02h[i]);
+      assign sum_ca02h = cnt_q_ca02h[i] ^ ({32{cinc_ca02h[i][0] & !(&cnt_q_ca02h[i])}} & (cnt_q_ca02h[i] ^ a1_ca02h));
+    end else begin : g_cx
+      assign sum_ca02h = inc2(cnt_q_ca02h[i], cinc_ca02h[i]);
+    end
     logic        cn_en_ca02h;
     assign cn_en_ca02h = (cclr_ca02h[i] & cnz_q_ca02h[i]) | ((i == 8) ? eaov_q_ca02h : (cinc_ca02h[i] != '0));   // step 136
     always_ff @(posedge rau_core_clk) begin

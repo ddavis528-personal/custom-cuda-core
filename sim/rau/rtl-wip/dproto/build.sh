@@ -436,6 +436,18 @@ rp("    end else if (fb_en_ca02h) begin\n      if (fchg_ca02h) begin\n",
    "      fbwv_q_ca02h <= fq_ca02h;   // step 141\n"
    "      fbwh_q_ca02h <= fbwh_q_ca02h ^ ({NW{fchg_ca02h}} & (fwh_ca02h ^ fbwh_q_ca02h));\n"
    "      if (fchg_ca02h) begin\n")
+# step 142 (CG-2): counter 8's increment, eac, is decided this cycle
+# (D:now); inc2 returns the counter itself at 0, so Yosys took eac into
+# its gate (10.5 NGD). Counter 8 adds eac with the hold in the data path
+# (a ^ (eac & !sat) & (a ^ (a + 1))); its gate stays eaov_q | clear.
+rp("    assign sum_ca02h = inc2(cnt_q_ca02h[i], cinc_ca02h[i]);\n",
+   "    if (i == 8) begin : g_c8   // step 142\n"
+   "      logic [31:0] a1_ca02h;\n"
+   "      assign a1_ca02h = cnt_q_ca02h[i] ^ pfx(cnt_q_ca02h[i]);\n"
+   "      assign sum_ca02h = cnt_q_ca02h[i] ^ ({32{cinc_ca02h[i][0] & !(&cnt_q_ca02h[i])}} & (cnt_q_ca02h[i] ^ a1_ca02h));\n"
+   "    end else begin : g_cx\n"
+   "      assign sum_ca02h = inc2(cnt_q_ca02h[i], cinc_ca02h[i]);\n"
+   "    end\n")
 open(p, "w").write(s)
 PY
 rm -rf "$t"
