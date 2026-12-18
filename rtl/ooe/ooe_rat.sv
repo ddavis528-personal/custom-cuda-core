@@ -544,6 +544,17 @@ module ooe_rat #(
                          (ret_gwe_cq01h[t * R +: R] != '0 || ret_pwe_cq01h[t * R +: R] != '0 ||
                           rgl_cq00h[t * R +: R] != '0 || rpl_cq00h[t * R +: R] != '0);
   `CCV_ASSERT(rat_restore_after_retire, chk_rar_cq01h == '0)
+  // rst_led (piece (f), the reader's side of rstl_cq00h, a lead ooe_rename
+  // drives two stages late across ccv_ooe, declared in ccv_ooe.feedback.json):
+  // a restore-allocate's write lands only on a slot rstl led a cycle before.
+  // Control rstl-drop breaks it.
+  logic chk_rsl_cq01h;
+  always_comb begin
+    chk_rsl_cq01h = 1'b0;
+    for (int p = 0; p < A; p++)
+      if (pw_v_cq01h[p] && pw_rst_cq01h[p] && !rw_cq01h[pw_slot_cq01h[p * LS +: LS]]) chk_rsl_cq01h = 1'b1;
+  end
+  `CCV_ASSERT(rst_led, !chk_rsl_cq01h)
   // The group names no slot a registered whole-map event names (see above).
   logic [S-1:0] renamed_cq01h;
   always_comb begin

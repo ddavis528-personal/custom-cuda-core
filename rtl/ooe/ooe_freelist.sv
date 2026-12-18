@@ -487,7 +487,12 @@ module ooe_freelist #(
     rq_cq02h = '0;
     for (int q = 1; q < A + 1; q++) rq_cq02h = rq_cq02h | (LA'(q) & {LA{rqh_cq02h[q]}});
   end
-  always_comb {alloc_v_cq02h, alloc_idx_cq02h} = grants(out_cq02h, rqh_cq02h);
+  // grants' result through one net and its slices (no concatenated left side:
+  // the lint's dependency graph reads each output's sources; same logic).
+  logic [A+A*W-1:0] gnt_cq02h;
+  assign gnt_cq02h       = grants(out_cq02h, rqh_cq02h);
+  assign alloc_v_cq02h   = gnt_cq02h[A*W +: A];
+  assign alloc_idx_cq02h = gnt_cq02h[0 +: A*W];
   assign avail_cq02h = out_cq02h[B * W +: LB] - LB'(rq_cq02h);
 `ifdef CCV_CHECK
   assign buf_cq02h     = st_cq02h[OBUF +: B * W];

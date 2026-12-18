@@ -720,6 +720,143 @@
    "offset": 0,
    "lag": 5,
    "date": "2026-12-16"
+  },
+  "u_rename.pk_l_cq01h": {
+   "from": "u_ratmap.pk_l_cq03h",
+   "ahead": 4,
+   "loop": [
+    "u_rename",
+    "u_ratmap"
+   ],
+   "assert": [
+    "pk_led"
+   ],
+   "control": [
+    "no-pk-lead"
+   ],
+   "by": "OA",
+   "why": "piece (f) (OI-427, OA 709 (B)(v)): ooe_ratmap's parked-layout read leads ooe_rename's per-slot layout table by a cycle; the rename's restore request reaches ooe_ratmap two stages late, so the lead returns late. pk_led holds the lead exact (no-pk-lead breaks it).",
+   "offset": 2,
+   "lag": 2,
+   "date": "2026-12-18"
+  },
+  "u_rename.pk_pos_cq02h": {
+   "from": "u_ratmap.pk_pos_cq04h",
+   "ahead": 4,
+   "loop": [
+    "u_rename",
+    "u_ratmap"
+   ],
+   "assert": [
+    "pk_led",
+    "pks_not_read_written"
+   ],
+   "control": [
+    "no-pk-lead",
+    "no-pk-byp"
+   ],
+   "by": "OA",
+   "why": "piece (f): the parked positions, a cycle behind their lead pk_l (see u_rename.pk_l_cq01h), written into pks only under it; pks_not_read_written holds the table read off the write (no-pk-byp).",
+   "offset": 2,
+   "lag": 2,
+   "date": "2026-12-18"
+  },
+  "u_rename.pk_w_cq02h": {
+   "from": "u_ratmap.pk_w_cq04h",
+   "ahead": 4,
+   "loop": [
+    "u_rename",
+    "u_ratmap"
+   ],
+   "assert": [
+    "pk_led",
+    "pks_not_read_written"
+   ],
+   "control": [
+    "no-pk-lead",
+    "no-pk-byp"
+   ],
+   "by": "OA",
+   "why": "piece (f): the parked widths, beside pk_pos (see u_rename.pk_pos_cq02h).",
+   "offset": 2,
+   "lag": 2,
+   "date": "2026-12-18"
+  },
+  "u_rat.rstl_cq00h": {
+   "from": "u_rename.rstl_cq02h",
+   "ahead": 4,
+   "loop": [
+    "u_rat",
+    "u_rename"
+   ],
+   "assert": [
+    "rst_led"
+   ],
+   "control": [
+    "rstl-drop"
+   ],
+   "by": "OA",
+   "why": "piece (f): ooe_rename's restore-allocate lead, the slots whose lanes write both maps next cycle, from its sequencer's next state, two stages after the rat outputs it reads. rst_led (ooe_rat) holds every restore write to a led slot; rstl_exact (ooe_rename) holds the lead to the lanes. rstl-drop breaks both (rat's bench fires rst_led, rename's rstl_exact).",
+   "offset": 2,
+   "lag": 2,
+   "date": "2026-12-18"
+  },
+  "u_rat.pw_rst_cq01h": {
+   "from": "u_rename.q_rst_cq03h",
+   "ahead": 4,
+   "loop": [
+    "u_rat",
+    "u_rename"
+   ],
+   "assert": [
+    "rat_restore_after_retire"
+   ],
+   "control": [
+    "ret-late"
+   ],
+   "by": "OA",
+   "why": "piece (f): a restore-allocate lane's write marks both maps, read with the pending group (u_rat.pw_gname_cq01h's loop). rat_restore_after_retire holds no retirement in flight at a restore (OA 629); ret-late breaks it.",
+   "offset": 2,
+   "lag": 2,
+   "date": "2026-12-18"
+  },
+  "u_slot.mpw_cq01h": {
+   "from": "u_ratmap.mpw_cq02h",
+   "ahead": 3,
+   "loop": [
+    "u_slot",
+    "u_ratmap"
+   ],
+   "assert": [
+    "free_map_wait"
+   ],
+   "control": [
+    "mpw-drop"
+   ],
+   "by": "OA",
+   "why": "OA 604, OA 715 (2): ooe_ratmap's map queue, read from its flops at its 02 (the top's 04), three stages ahead of the slot's 01 that reads it; the slot's map (map_cq02h) enters the queue it reads, so the loop closes through ooe_ratmap. A drained must wait while its map waits past the pick (mpw) or arrives behind a waiting one (mpa): free_map_wait (ooe_slot) holds it, and slot_tb's directed map-wait case, with control mpw-drop (mpw never driven, the drained goes early), catches its loss.",
+   "offset": 0,
+   "lag": 3,
+   "date": "2026-12-18"
+  },
+  "u_slot.mpa_cq01h": {
+   "from": "u_ratmap.mpa_cq02h",
+   "ahead": 3,
+   "loop": [
+    "u_slot",
+    "u_ratmap"
+   ],
+   "assert": [
+    "free_map_wait"
+   ],
+   "control": [
+    "mpw-drop"
+   ],
+   "by": "OA",
+   "why": "OA 604, OA 715 (2): ooe_ratmap's map queue, read from its flops at its 02 (the top's 04), three stages ahead of the slot's 01 that reads it; the slot's map (map_cq02h) enters the queue it reads, so the loop closes through ooe_ratmap. A drained must wait while its map waits past the pick (mpw) or arrives behind a waiting one (mpa): free_map_wait (ooe_slot) holds it, and slot_tb's directed map-wait case, with control mpw-drop (mpw never driven, the drained goes early), catches its loss.",
+   "offset": 0,
+   "lag": 3,
+   "date": "2026-12-18"
   }
  }
 }

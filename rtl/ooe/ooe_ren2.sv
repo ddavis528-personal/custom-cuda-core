@@ -153,7 +153,7 @@ module ooe_ren2 #(
   // A check-build control (test/ooe/rename_tb.cpp's port-steer): the MIU
   // class's first two ports swap payloads, which the bench must catch.
   ,
-  input  logic              ctl_pst
+  input  logic              ctl_pst_cq03h
 `endif
 );
 
@@ -627,7 +627,7 @@ module ooe_ren2 #(
 `ifdef CCV_CHECK_RENAME
   always_comb begin
     payc_cq03h = pay_cq03h;
-    if (ctl_pst && R > 1) begin
+    if (ctl_pst_cq03h && R > 1) begin
       payc_cq03h[R * EW +: EW]       = pay_cq03h[(R + 1) * EW +: EW];
       payc_cq03h[(R + 1) * EW +: EW] = pay_cq03h[R * EW +: EW];
     end

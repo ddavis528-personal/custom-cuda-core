@@ -186,6 +186,9 @@ void hook(const Core &c) {
     if (si < 0 || unsigned(si) >= S) { fail("map of a warp with no slot", m.warp, m.direction, 0, 0); continue; }
     unsigned t = unsigned(si);
     if (m.direction == 0 && control == "wrong-slot") t = (t + 1) % S;
+    // rq-not-restoring (piece (f)): a restore request sent to the next slot,
+    // not restoring: rq_restoring must fire.
+    if (m.direction == 1 && control == "rq-not-restoring") t = (t + 1) % S;
     setBit(m.direction ? dut->rq_cq02h : dut->mq_cq02h, t, true);
     (m.direction ? rq : dq) |= 1u << t;
     for (unsigned a = 0; a != NG; ++a) narrow += m.w[a] != 0, posd += (gname(m.gpr[a]) & 3) != 0;
