@@ -31,14 +31,19 @@ FET tab's F14 wins over older text). Pinned spec: `docs/design-snapshots/fet-spe
   rerun with `CCV_RESUME=1`. A FET change maps to ALL sections until
   IN-88's fet_unit section reaches a SWEEP (IN's c3b971703, minimum 67;
   not merged: IN's branch is not FI's to merge).
-- Pushed: 2df085ec3 (SCOPED PASS), carrying f5ac8fb94. Before it,
+- Pushed: 004828371 (FI-19; RESUMED SCOPED PASS 34/34). 07ab802c2
+  merges TI's 3f25615fe alone (FI-18 (a), slotsOfWord), by Daniel's
+  one-time leave; TI's branch is otherwise not FI's to merge. Before:
+  2df085ec3 (SCOPED PASS), carrying f5ac8fb94. Before it,
   fc6fb5ee0 (slices 1-3, F15 (22)). f9828fc6e merges TI's 430a88182 (ccr-183cc441-doowtf: makeFet hook,
   ops.json slots/fet_kind, encOfWord, wrongPathRow, TI-880/883/884/887,
   SWEEP-12). On it: sim/fet/*.cpp in blocks.list (the model builds in both
   hosts; the stub stays the default until M0), F7, FA-30, the wrapper's
   F6 default.
-- `sim/fet/`: fet_test + run-tests.sh: 37 tests, 39 controls,
-  `fet-test: all passed (76 tests)`. IN told 76 (FI-14, FI rev 38).
+- `sim/fet/`: fet_test + run-tests.sh: 37 tests, 40 controls,
+  `fet-test: all passed (77 tests)`. IN told 77 (FI-14, FI rev 41).
+  Predecode: kind = the row's fet_kind (predecodeOfWord; none for no row),
+  slots = slotsOfWord; the format decode only for a jump's offset (FI-19).
 - F7 as built: x.win = PC >> W at launch/restore; A fetches nothing out of
   the block; D faults at the carry (fall-through or jump target), at
   bytes that end on a no-execute page or the block's end, and at an
@@ -61,7 +66,11 @@ FET tab's F14 wins over older text). Pinned spec: `docs/design-snapshots/fet-spe
   (FI-18 (a): TI, FA, EI). rokilllane: OI's OOE returns a credit the cycle
   after the kill notice (FI-18 (b): OI, OA; FA-26 (2)). The rest: FI-15
   order departures.
-- Scratch worktrees fi-try, fi-try2: never commit or push.
+- Kernels with FI-19 + 3f25615fe: 64 of 74, atomkill passes; the rest are
+  FI-15's 9 and rokilllane (FI-18 (b)).
+- Scratch worktrees fi-try, fi-try2, fi-try3: never commit or push.
+
+- `.claude/handoff/FI/fi19-predecode.patch`: FI-19 as applied in 004828371 (history only).
 
 ## Spec answers in force (detail: .claude/handoff/FI/spec-answers.md)
 
@@ -71,15 +80,12 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 
 ## Open work, most urgent first
 
-1. FI-19: FET's predecode must take the table's kind (fet_kind of the row
-   predecodeOfWord finds; none for no row) and slotsOfWord's count, else a
-   wrong-path word no row claims loses credits (FET charges 2-15 by format
-   tag, DEC pads 1) and an empty pmask4 is 0 slots (should be 1). Fix built
-   and tested: `.claude/handoff/FI/fi19-predecode.patch` (git apply; adds
-   -Isim/include -Isim/skel to run-tests.sh; control predecode-format; N 77;
-   64/74 kernels, atomkill passes). Needs TI's 3f25615fe (ccr-183cc441-doowtf):
-   wait for a SWEEP carrying it, or Daniel's leave to merge TI's branch
-   (asked; no answer yet). Then apply, gate-push, tell IN N=77.
+1. FA-35 (1) lands (TI): move warp_id to the lead cycle in fet_block
+   (a lead field, sent with valid, binding once sent). FI confirmed (4) at
+   FI rev 39 (instr past length is 0; warp_id in U's send flop). FA rev
+   107: warp_id is 0 while valid is clear, zeroed in the send flop itself
+   (load 0 on the first no-send cycle: enable = send | valid_q), never an
+   AND after it. The RTL's send register follows that.
 2. FI-18: (a) FA rev 93 ruled per-slot padding; TI landed 3f25615fe
    (TI-901); FI checked atomkill clean in scratch (both demote policies).
    (b) OA 714 stands; OI's fix is uncommitted in OI's worktree (OI-440). FI
@@ -91,14 +97,17 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
    ccv_cru_fet_inval/inval_done in fet_block then.
 4. FI-15 (TI-881 per-lane identity; FA order and count) and FI-16: apply
    as they land. Report lb_half_lost if over 1% of I-cache reads (FI-8).
-   TI-896: predecodeOfWord/slotsOfWord are the shared count (FI-19).
+   TI-896: predecodeOfWord/slotsOfWord are the shared count (FI-19, done).
 5. Waiting on others: FA-26 (1) (TI: I-cache, ITLB, byte-queue params),
    FA-26 (2) (OA, OI, EI: kill-notice contract), FA-10 (OI), EI-5.
 
-Closed in the FI tab at rev 37: FI-7 (all three), FI-17 from FA's side
+Closed in the FI tab: FI-19 (rev 40, applied in 004828371). At rev 37: FI-7 (all three), FI-17 from FA's side
 ((h) waits on TI-885).
 
 ## Register bookmarks
 
-FI 38, FA 93, FET spec tab 132, TI 889, OI 628, OA 717, IN 95, EI 1, SA 8. Other tabs not
+`notice.py fresh` names FA's branch (ccr-6ab7d45c-wdow9c, 39 commits):
+not FI's to merge without Daniel's leave (asked).
+
+FI 41, FA 107, FET spec tab 135, Conventions 24, TI 889, OI 628, OA 717, IN 95, EI 1, SA 8. Other tabs not
 yet read since a bookmark. Older state: .claude/handoff/FI/history.md.
