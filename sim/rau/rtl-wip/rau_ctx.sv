@@ -636,10 +636,10 @@ module rau_ctx #(
   always_comb for (int c = 0; c < NW; c++) qsq0_ca02h[c] = cst_q_ca02h[c] == SQ;
   logic [NT-1:0] tsoh_q_ca02h;
   logic [NT-1:0]  s2oh_ca02h;
-  always_ff @(posedge rau_core_clk) tsoh_q_ca02h <= s2oh_ca02h;
+  always_ff @(posedge rau_core_clk) if (hpk_en_ca02h) tsoh_q_ca02h <= s2oh_ca02h;   // step 157
   logic           prov_ca02h;
   logic [WT1-1:0] slot_ca02h;
-  always_ff @(posedge rau_core_clk) begin tslq_q_ca02h <= slot_ca02h; prov_q_ca02h <= prov_ca02h; end
+  always_ff @(posedge rau_core_clk) if (hpk_en_ca02h) begin tslq_q_ca02h <= slot_ca02h; prov_q_ca02h <= prov_ca02h; end
   // ======== apply(): the view V(t), the model's M(t) =========================
   // ---- the events, one-hot by context
   logic [NW-1:0] hdm_ca02h, hfr_ca02h, hac_ca02h, hpk_ca02h, hbd_ca02h, hd0_ca02h;
@@ -2140,6 +2140,7 @@ module rau_ctx #(
   `CCV_ASSERT(hfr_cover, rst_r02h || hfr_en_ca02h || fr1_ca02h == hfr_q_ca02h)
   `CCV_ASSERT(hac_cover, rst_r02h || hac_en_ca02h || actx1_ca02h == hac_q_ca02h)
   `CCV_ASSERT(hpk_cover, rst_r02h || hpk_en_ca02h || pick_ca02h == hpk_q_ca02h)
+  `CCV_ASSERT(tsl_cover, rst_r02h || hpk_en_ca02h || !hpkd_ca02h)   // step 157
   `CCV_ASSERT(sfq_cover, rst_r02h || sfq_en_ca02h || ({NS{syfr_ca02h}} & sfs1x_ca02h) == sfq_q_ca02h)
   logic lpl_en_ca02h;
   assign lpl_en_ca02h = (|cbp_v_dv_ca02h) | (|lpl_q_ca02h);   // step 136

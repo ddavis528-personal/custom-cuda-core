@@ -680,6 +680,17 @@ rp("  for (genvar c = 0; c < NW; c++) begin : g_tcp\n",
    "  for (genvar c = 0; c < NW; c++) begin : g_tcp\n"
    "    `CCV_ASSERT(crst_form, rst_r02h || !row_en_ca02h[c] ||\n"
    "      ((rsld_ca02h[c] | (rskp_ca02h[c] & crst_q_ca02h[c])) == crst_v_ca02h[c]))\n")
+# step 157 (CG-1): tsoh, tslq and prov, the pick's slot and provisional flag,
+# are read only under |hpk_q (eaot_s, t1n, t1occ; eapv_s under hpk[c]), so
+# they load under hpk_en, a superset of the pick (tsl_cover): one gate of
+# 10 flops in place of three registers written every cycle.
+rp("  always_ff @(posedge rau_core_clk) tsoh_q_ca02h <= s2oh_ca02h;\n",
+   "  always_ff @(posedge rau_core_clk) if (hpk_en_ca02h) tsoh_q_ca02h <= s2oh_ca02h;   // step 157\n")
+rp("  always_ff @(posedge rau_core_clk) begin tslq_q_ca02h <= slot_ca02h; prov_q_ca02h <= prov_ca02h; end\n",
+   "  always_ff @(posedge rau_core_clk) if (hpk_en_ca02h) begin tslq_q_ca02h <= slot_ca02h; prov_q_ca02h <= prov_ca02h; end\n")
+rp("  `CCV_ASSERT(hpk_cover, rst_r02h || hpk_en_ca02h || pick_ca02h == hpk_q_ca02h)\n",
+   "  `CCV_ASSERT(hpk_cover, rst_r02h || hpk_en_ca02h || pick_ca02h == hpk_q_ca02h)\n"
+   "  `CCV_ASSERT(tsl_cover, rst_r02h || hpk_en_ca02h || !hpkd_ca02h)   // step 157\n")
 open(p, "w").write(s)
 PY
 rm -rf "$t"
