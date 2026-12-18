@@ -48,6 +48,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   (.941080, rev 586; SI notified): bar doesn't count the sleep; charge
   wait its overhead (2357-1299-1000 = 58 cycles), S1 ~+0.055%; SI to
   confirm the count unit and tick. Daniel may overrule.
+  SA (SA rev 43) ruled the same reading, wait reported apart, no PF row;
+  AR 578 (rev 587; SI notified) defers to SA, asks wait's report show its
+  ~58-cycle overhead. Closed for AR.
 - MA-75 (MA .660437, rev 603; Needs AR, RA, DA): cm32 +69.8% from the
   per-line RCU pass; multi-line pass (<= DCACHE_LOOKUPS 4 lines/message).
   AR 576 (.938883, rev 585; MA, RA notified): meets AR 433 with no new
