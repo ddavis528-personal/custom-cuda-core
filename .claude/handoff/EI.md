@@ -174,7 +174,7 @@ History and older register notes: .claude/handoff/EI/history.md.
   without the lead (5988fbd1f) check-ngd fails (land_rel/land_hold, NGD-5,
   NGD-3). Land ei-dec-rtl-lead (has ei-dec-rtl) when TI's FA-35 push
   ("gating now") carries 5988fbd1f; then close EI-19, EI-20 with it.
-- Bookmarks: EI 53 (EI-17, EI-19, EI-20 closed; re:TI-911 row, notice sent), TI 898.
+- Bookmarks: EI 54 (re TI-913/IN-118 row), TI 900, FA 110, IN 102, FI 36, DEC 70.
 - ei-dec-rtl-lead merged up to 45084cc27 in /home/user/ei-rtl.
 
 ## DEC RTL (D13, DEC rev 62)
@@ -231,13 +231,20 @@ History and older register notes: .claude/handoff/EI/history.md.
   ei-dec-rtl-lead instead (it holds ei-dec-rtl). Then D13 steps 2-5.
 
 ## Open work, most urgent first
-1. DEC RTL step 1 landing: TI-913 (63c12cc39: 5988fbd1f lead, 83d0afaf4
-   trees, padding) merged as 263ee9315, ei-dec-rtl-lead (579e48d49) as
-   b31f63b7f; gate-push in flight. In the worktree on 63c12cc39: run-rtl 3
-   seeds + 7 controls; check-ngd flop-flop 23.0, in-flop 10.7, exit 0;
-   check-cg 3051 flops, 2975 in 15 gates, DCGE >=98%. On pass: register row
-   answering TI-913 (EI-22 closed by TI) and IN-118 (dec_rtl units landed),
-   notices to TI, IN, FA. Next: D13 step 2 (dec_emit) needs Daniel's go. Possible TI row (not raised):
+1. DEC RTL step 1 LANDED: pushed eeb95869e (SCOPED PASS 39/39). TI-913
+   merged (263ee9315), ei-dec-rtl-lead merged (b31f63b7f, then f21e537ef
+   include ccv_ops_pkg.sv, b6e96ee91 qa_en gate). Register EI rev 54: row
+   re TI-913, IN-118; notices to TI, IN, FA sent. LESSONS (two red gates):
+   (a) a hand-written rtl/ file that imports a generated package must
+   `include it above the module: the block read (check-cg/ngd partitions)
+   skips rtl/generated/; (b) the gate's module budget (2% of a unit's flops,
+   smallest findings first) is not applied by --unit: sum the 'ungated' and
+   'small' flops in the --unit log and keep it under 2%. dec_slot now 53 of
+   61 allowed; flop-flop 24.2 (limit 25, little headroom for step 2).
+   Merging gates: a hold mux does not merge (Yosys re-derives each flop's
+   own enable); flops must load their next value under the shared enable,
+   and the group's DCGE counts cycles on which any of them changes.
+   Next: D13 step 2 (dec_emit) needs Daniel's go. Possible TI row (not raised):
    check-kernel runs neither dec-no-sext nor dec-swap-src at kernel level
    (the decoder test now gates both at word level, so low value).
 2. (done) ti4 SV-hosted, TI-880 verified, TI-891 merged and pushed (10d826222).
