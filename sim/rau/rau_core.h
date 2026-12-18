@@ -158,6 +158,8 @@ struct SyuAlloc {
 };
 struct Mig {   ///< the three commands, sent together
   unsigned warp = 0, tier1 = 0, direction = 0, place = 0;
+  unsigned asid = 0;                     ///< direction 1: cfg's asid (TI-887)
+  uint64_t code_lo = 0, code_hi = 0;     ///< direction 1: the grid's code image, first and last byte
 };
 struct GridEvt {
   unsigned evt = 0, tag = 0, cause = 0;
@@ -586,6 +588,12 @@ private:
   uint64_t pf57_at_ = ~0ull, pf58_at_ = ~0ull, pf58_excl_ = 0;
   unsigned pf57_tag_ = 0;
   uint64_t pf57_max_ = 0, pf58_max_ = 0;
+  /// stall.syu_alloc_credit (WA re:SA-20 (d)): the longest run and the sum
+  /// of cycles an op waits for syu_alloc's credit; syu_cr_dm_, this cycle's
+  /// demotion declined with that credit at 0.
+  uint64_t syu_cr_peak_ = 0, syu_cr_sum_ = 0, syu_cr_run_ = 0;
+  bool syu_cr_dm_ = false;
+  void syuCreditStall(const In &in);
   uint64_t kill_start_at_ = 0;          ///< the open kill's registration cycle (PI-7 (3) (f))
   uint32_t mig_open_ = 0;               ///< warps with a migration command sent and its PCA done not in (PI-7 (3))
   KillOut last_kill_;                   ///< the kill fabric as driven last cycle (PI-7 (3))

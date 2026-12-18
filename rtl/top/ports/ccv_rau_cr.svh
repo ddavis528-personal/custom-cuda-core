@@ -36,7 +36,7 @@
   localparam CR_RAU_FET_MIG_AVAIL = "REG_LATE";
   // ccv_pca_rau_mig_done, receiving end (pca -> rau)
   localparam bit CR_PCA_RAU_MIG_DONE_FLOPPED = 1'b0;
-  localparam int CR_PCA_RAU_MIG_DONE_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
+  localparam int CR_PCA_RAU_MIG_DONE_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 1;
   // ccv_rau_pca_mig, sending end (rau -> pca)
   localparam bit CR_RAU_PCA_MIG_FLOPPED = 1'b0;
   localparam int CR_RAU_PCA_MIG_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
