@@ -233,8 +233,13 @@ control dcu_btag pfheld
 # to keep pf_head_left met in every run; every bin is still required.
 # Seed 3 for 2 since the EvictR's lag 2 (MA rev 592), under which seed 2's
 # meets no pf_head_left.
+# The same seeds again with the victim's stimulus (--vf, MA rev 569): a
+# no-lookup stretch whose prefetch head leans to a dirty victim's set, with
+# pf_check_victim required. Only these runs and control novf carry it, so
+# every other run and control keeps its stimulus and seeds.
 for seed in 3 5 7; do
   bench "dcu_bctl seed $seed" test/dcu/cg-build.sh dcu_bctl "$B/dcu_bctl" -- "$B/dcu_bctl/tb" --seed $seed
+  bench "dcu_bctl vf seed $seed" true -- "$B/dcu_bctl/tb" --seed $seed --vf
 done
 # Flood seeds 1 and 3: under the store-read hold (MA rev 575) seed 2's
 # stimulus no longer meets a margin re-read; every bin is still required.
@@ -346,7 +351,7 @@ control dcu_bctl_khd0 khd0
 # falls after the victim left the tags but before dcu_wb shows it live is
 # held; with no hold, the bench's model of k2's compare must catch it.
 test/dcu/cg-build.sh dcu_bctl_novf "$B/dcu_bctl_novf" >"$B/dcu_bctl_novf.build.log" 2>&1
-control dcu_bctl_novf novf
+control dcu_bctl_novf novf --vf
 # Every victim taken as clean (DI-256): a dirty victim's fill writes with no
 # EvictR read before it, which the model's grants and vr/evr must catch.
 test/dcu/cg-build.sh dcu_bctl_clv "$B/dcu_bctl_clv" >"$B/dcu_bctl_clv.build.log" 2>&1

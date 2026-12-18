@@ -3097,16 +3097,20 @@ module dcu_bctl #(
   // The EvictR's (DI-256): a slot's victim is dirty (sd: its answer, V + 1,
   // flopped); its grant is the victim's read, once dcu_wb offers a buffer
   // (wof), and the slot stays for its fill's write.
-  logic [NFW-1:0] dsl_cc04h, dx_cc04h, chw_cc04h, che_cc04h;
+  logic [NFW-1:0] dsl_cc04h, dx_cc04h, chb_cc04h, chw_cc04h, cxb_cc04h, che_cc04h;
   always_comb
     for (int f = 0; f < NFW; f++) dsl_cc04h[f] = vdr_cc04h[sw_q_cc04h[f]] && !CLV;
   assign dx_cc04h  = sd_q_cc04h;
-  assign ch_cc04h  = hp_q_cc04h & sv_q_cc04h & fhwd_cc04h & ~dpd_q_cc04h & {NFW{tpf_cc04h}} &
-                     (~dx_cc04h | {NFW{wof_cc04h}});
-  assign chw_cc04h = ch_cc04h & ~dx_cc04h;
-  assign che_cc04h = ch_cc04h & dx_cc04h;
+  // wof (dcu_wb's offer, an input) joins after the slots' reduction, not in
+  // each slot's term: its cone to the grant flops stays within the stage
+  // (NGD-3; its budget's arrival is 2.5).
+  assign chb_cc04h = hp_q_cc04h & sv_q_cc04h & fhwd_cc04h & ~dpd_q_cc04h & {NFW{tpf_cc04h}};
+  assign chw_cc04h = chb_cc04h & ~dx_cc04h;
+  assign cxb_cc04h = chb_cc04h & dx_cc04h;
+  assign che_cc04h = cxb_cc04h & {NFW{wof_cc04h}};
+  assign ch_cc04h  = chw_cc04h | che_cc04h;
   assign afw_cc04h = |chw_cc04h;
-  assign afe_cc04h = |che_cc04h;
+  assign afe_cc04h = |cxb_cc04h && wof_cc04h;
   assign af0_cc04h = |(hp_q_cc04h & sv_q_cc04h & fhw_cc04h);
   assign hf0_cc04h = |(sv_q_cc04h & hd_q_cc04h) && af0_cc04h;
   assign af_cc04h = |ch_cc04h;

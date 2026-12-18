@@ -110,6 +110,7 @@ bool g_novf = false;  // --control novf (a label, against dcu_bctl_novf: no vict
 bool g_snh = false;   // --control store_nohold (a label, against dcu_bctl_snh: the RTL never holds a store read, the model unchanged)
 bool g_wcki = false;  // --control wckignored (a label, against dcu_bctl_wcki: wck tied to 0, the model unchanged)
 bool g_snp = false;   // --control store_nopin (a label, against dcu_bctl_snp: spin ignored, the model unchanged)
+bool g_vf = false;       // --vf: the victim's stimulus (no-lookup stretch, head lean to a dirty victim's set; MA rev 569)
 bool g_nsdAim = false;   // --nsd: a fill leads on the set of a D2 hit that lost with the FIFO empty (no_nsd's reach)
 bool g_park = false;  // --park: drive dcu_park's re-read want and dcu_rarb's go (runs of its own, as --old)
 bool g_pgu = false;   // --control park_unheld (a label, against dcu_bctl_pgu: the want holds nothing, the model unchanged)
@@ -779,7 +780,7 @@ struct Bench {
       // (now and then the set of a dirty victim read out and not yet
       // written, or of the last one: its hold)
       if (vfStretch && vfPend >= 0) ps = unsigned(vfPend);
-      else if (!g_nsdAim && lastVfSet >= 0 && pg.below(2) == 0) ps = unsigned(lastVfSet);
+      else if (g_vf && lastVfSet >= 0 && pg.below(2) == 0) ps = unsigned(lastVfSet);
       phLine = (pg.bits() & ((uint64_t(1) << (kWl - kWS)) - 1)) << kWS | uint64_t(ps) << kNB | kBank;
     } else if (phOn && pg.below(20) == 0) {
       phOn = false;
@@ -1980,9 +1981,9 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
     else flead = phase == 2 ? g.below(6) == 0 : g.below(30) == 0;
     // Random: now and then a stretch with no lookups and fills going on, so
     // the bank goes idle while dirty victims leave (the prefetcher's checks
-    // land beside their writes: the victim's hold, MA rev 569). Not under
-    // --nsd, whose aimed stimulus and seeds (bypass, a few in a run) it keeps.
-    b.vfStretch = rnd && !g_nsdAim && i % 2000 >= 1800;
+    // land beside their writes: the victim's hold, MA rev 569). Only under
+    // --vf, so every other run and control keeps its stimulus and seeds.
+    b.vfStretch = rnd && g_vf && i % 2000 >= 1800;
     if (b.vfStretch) lead = false, flead = g.below(8) == 0;
     b.step(g, lead, rnd, !rnd, flead);
     // --control unheld: its model's slots part from the RTL's, and the bench
@@ -2016,9 +2017,9 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
                             "pf_head_left", "pf_gone", "book_write", "book_ue", "dat_write_book",
                             "reread_book_hold", "fill_held_waiter", "fill_held_handoff", "wck_write", "wpin_idle", "store_hold", "store_pin_wait",
                             "victim_dirty", "victim_clean", "evict_no_offer", "evict_wait_wb", "fill_held_evict", "fill_unheld_evict"})
-        // (--nsd keeps its aimed stimulus, without the victim lean: pf_check_victim is the plain runs')
+        // (pf_check_victim is required of the --vf runs, which carry the victim's stimulus)
         if (!b.cov[k] && !(nostale && std::strncmp(k, "stale", 5) == 0) && !(nostale && std::strncmp(k, "relook", 6) == 0) &&
-            !(g_nsdAim && !std::strcmp(k, "pf_check_victim"))) {
+            !(!g_vf && !std::strcmp(k, "pf_check_victim"))) {
           std::fprintf(stderr, "bctl: coverage: %s never happened\n", k);
           ++b.fails;
         }
@@ -2106,6 +2107,7 @@ int main(int argc, char **argv) {
     else if (!std::strcmp(argv[i], "--old")) g_old = true;
     else if (!std::strcmp(argv[i], "--park")) g_park = true;
     else if (!std::strcmp(argv[i], "--nsd")) g_nsdAim = true;
+    else if (!std::strcmp(argv[i], "--vf")) g_vf = true;
   for (int i = 1; i + 1 < argc; ++i) {
     if (!std::strcmp(argv[i], "--control")) {
       if (!std::strcmp(argv[i + 1], "flat")) flat = true;
