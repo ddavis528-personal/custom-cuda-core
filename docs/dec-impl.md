@@ -12,9 +12,14 @@ it first. This file holds what differs.
 
 **Status.** FA's spec for DEC is at cycle-model depth: the DEC tab of the
 per-block specs, D1 to D10, after grilling rounds 3 to 5 (FA-20, FA-22,
-FA-23) and an independent read done as the model's author would do it. **D10
-wins over older text in the tab, then D9.** The RTL partition is FA's next
-phase.
+FA-23) and an independent read done as the model's author would do it, then
+D11 and D12, the answers to EI's, TI's and AR's rows. **D12 wins over D11,
+D11 over D10, then D9; where this file predates D11 or D12, they win**
+(refreshed on EI-11). **The RTL partition is D13** (FA, on EI-18): dec_slot
+(four instances, one unit), dec_emit and dec_ctl; start at its item 11.
+Its item 12 (FA, on EI-21, rev 67) wins over items 5 and 7: X splits into
+X1 (the decoder) and X2 (dec_x and the write), take-to-send is 3,
+warp_id is a lead field, and the heads are budgeted out 7 / in 12.
 
 ---
 
@@ -33,29 +38,52 @@ stale epoch: OOE drops it and returns the credit.
 
 1. CLAUDE.md, [`fet-impl.md`](fet-impl.md), then this file.
 2. The DEC tab (live; pinned copy at
-   `docs/design-snapshots/dec-spec.md`): D10, D9, then D1 (pipeline), D2 (buffering, the emit-flop
+   `docs/design-snapshots/dec-spec.md`): D12, D11, D10, D9, then D1 (pipeline), D2 (buffering, the emit-flop
    hold), D3 (cracking), D4 (faults), D5 (the O-97 serial codes), D6
    (structures), and the paragraph on flush, kill and ack.
-3. The FET tab's F13 and F14 (what FET sends, and the credit contract).
+3. The FET tab's F15, F14 and F13 (what FET sends, the credit contract, the
+   wrong path).
 4. `sim/skel/kernel.cpp`, class `Dec`: the stub EI replaces.
 5. `params/ops.json` and the generated `sim/generated/ccv_ops.h`.
 
 ## 3. The model's rules that are easy to get wrong
 
-- **Credits.** DEC's only credit state is the generated link counter on
-  `ccv_dec_ooe_uop`, whose depth is `CCV_P_DECQ` (15). It runs short
-  routinely: the per-warp caps sum to 4 x 7 = 28 before the borrow. So the
-  emit-flop hold (D2) is a functional path. A uop without a credit stays in
-  E's flops, and every younger uop of its warp waits. It is live because DEC
-  holds at most 6 uops (AR 553 (3), AR 554, OA 695). There is no
-  assertion that DEC never holds for a link credit. X decides at t+1 from the registered
-  count less E's sends at t+1; returns landing at t+1 count from t+2.
+- **Credits (D11 (4), D12 (7)).** Each of the six output slots of
+  `ccv_dec_ooe_uop` has its own generated link counter; `CCV_P_DECQ` is
+  OOE's queue behind them, not a DEC counter. DEC places the selected uops,
+  in selection order, on the output slots that hold a credit, ascending,
+  skipping a slot with none. X selects at t+1 against the credited slots E
+  will have at t+2 (registered counters less E's sends at t+1), so E never
+  holds: a uop without a credit waits in its slot's buffer, and every
+  younger uop of its warp waits behind it (D11 (5); the old emit-flop hold
+  is withdrawn).
+- **Decoder's buffer credit (D11 (7)).** One entry per `ccv_fet_dec_instr`
+  credit; an instruction's credit returns the cycle its last uop is loaded
+  into E. Per-warp bound: max(`CCV_P_DECQ_WARP_MAX`, the largest held
+  instruction's slots), with the stronger assert that past the cap every
+  uop is one instruction's sibling (D11 (6), D12 (15)).
 - **Selection.** Slot p sends whole instructions in order, as many as fit,
   then the next slots fill the rest. Any slot may send part of a crack. A
-  pair is never split. The pointer advances every cycle.
-- **Fault uop.** One uop with cause 1 (F-FETCH) or 2 (F-ILLEGAL); fetch beats
-  illegal; every other field zero, `pred_we` included (OA 690). An illegal
-  guarded instruction faults whatever its guard.
+  pair is never split, and a waiting pair sets the pair-wait flag (D12 (5),
+  (8)). The pointer advances every cycle.
+- **Decode (D12 (1)-(4), (14), (17)).** TI's generated encoding table (one
+  table for FET's predecode, DEC and the RTL; `encOfWord` over `kOpEnc` in
+  the skeleton, `ccv_op_attr` in RTL): a word is legal when it matches
+  exactly one row's fixed mask and value and every `operand_ranges` field
+  holds an allocated value. Anything else is F-ILLEGAL, O-100's spare bits
+  and unread register fields included. D12 (10)'s assert: no F-ILLEGAL word
+  matches an unclaimed record.
+- **Fault uops (D11 (9)).** Cause 1 (F-FETCH) or 2 (F-ILLEGAL); fetch beats
+  illegal. DEC sends as many identical fault uops as FET counted slots for
+  the instruction (an unknown opcode counts 1 on both sides). Kept:
+  warp_id, fetch_epoch, pc, group_mask, ilen, cause, and on F-FETCH
+  imm[15:0] = instr[15:0] (D12 (9)); every other field zero. An illegal
+  guarded instruction faults whatever its guard. An empty chwidth.multi or
+  ld.pred/st.pred mask is one sibling, not a fault (D12 (13)).
+- **Wrong path (D12 (18), FET F15 (17)-(18)).** A wrong-class word whose row
+  the stubs downstream refuse becomes one F-ILLEGAL uop that never retires.
+  Under the model that conversion sits in the host wrapper (TI's
+  `wrongPathRefused` hook), never in dec_core, and is removed at stage 4.
 - **Clock reads.** `srd` selectors 4 to 7 decode to `imm_kind` 7 with the
   selector in `imm[1:0]` (TI-844); DEC reads no clock.
 - **Kill.** kill_valid lands at t and the mask at t+1. DEC clears at t+2,
@@ -72,20 +100,25 @@ Gated; every assertion and microtest has a negative control that must fail.
    coverage bins.
 2. Directed microtests, exact, in both hosts and from params: landing to
    send = 2; a pair never split; a crack spanning cycles; all four warps at
-   their full share at once, so the link counter runs out (AR 554); the kill
-   ack within `CCV_DEC_KILL_ACK_BOUND`.
+   their full share at once, so the output credits run out (AR 554), and its
+   two-warp pair variant (D12 (6)); the kill ack within
+   `CCV_DEC_KILL_ACK_BOUND`.
 3. Assertions: the pointer slot sends when it has 2 credits; DEC's queue
    within FET's counters; FET's credit conservation (spans both blocks); the
    empty buffer at a new warp_id; the fault uop's zero fields (OI's, on
    OOE's side).
 4. Coverage: a kill with a pair half-selected; a kill with a crack
-   mid-cursor; a stale-epoch group in flight as a redirect lands; an
-   emit-flop hold; a hold beside another warp's send; a hold across a
-   demotion's drain.
+   mid-cursor; DEC's stale-epoch proxy (D11 (10)); a ready head with no
+   credited output slot; a wait beside another warp's send; a wait across a
+   demotion's drain (D11 (5)); the pair-wait bins (D12 (6));
+   dec_warp_borrow (D12 (15)); wrong_path_refused (D12 (18)).
 5. Knob: `CCV_DEC_SEL` (`rr` or `oldest`), default rr, out of reported runs
    but its own experiment.
 
 ## 5. Open rows, and the default the model takes until each closes
+
+This table is as FA first wrote it; the register is the record. FA-10's
+columns and FA-23 (1)'s bound landed with FA-24 (TI-876, 849abef67).
 
 | Row | Owner | What is open | Model's default |
 |---|---|---|---|
@@ -99,5 +132,6 @@ Gated; every assertion and microtest has a negative control that must fail.
 - `dec_unit`: the model's unit tests and microtests.
 - `tools/gate-scope.py`: map sim/dec/ and test/dec/ to skel, kernel, svh,
   links, top and dec_unit.
-- Later, with the RTL partition: rtl/dec/ to lint, cg, ngd, stage and the
-  formal flow. X's logic depth is estimated at 18 of 25 NGD (D9).
+- With the RTL partition (D13): rtl/dec/ to lint, cg, ngd, stage and the
+  formal flow, raised as FA-33. X's logic depth is estimated at 18 of 25
+  NGD (D9, D13 (3)). The generated decode functions are FA-32 (TI's).

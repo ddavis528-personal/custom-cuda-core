@@ -4,9 +4,13 @@
   ],
   "hard_reuse": ["lane"],
   "no_flop": [
-    {"block": ["fet", "dec", "ooe", "lane", "miu", "spm", "dcu", "mlc", "rau", "syu", "pca", "cru", "exb"],
+    {"block": ["fet", "dec", "ooe", "lane", "miu", "spm", "dcu", "mlc", "rau", "syu", "cru", "exb"],
      "channels": "all",
      "why": "The design's own list (params/links.json): every block but rcu is a DPI host or stub, so its ends are no-flop and the split's stages alone are repeated, as in the design."},
+    {"block": "pca",
+     "channels": ["fet_pca_mig", "pca_cru_err", "pca_fet_mig", "pca_rau_mig_done", "pca_rcu_mig",
+                  "rau_pca_mig", "rcu_pca_mig"],
+     "why": "The design's own pca entry (params/links.json): ccv_pca's top is RTL (PI's block top, TI-857), so \"all\" is refused and its no-flop ends are named, every one, as the DPI host's were (AR-567)."},
     {"block": "rcu",
      "channels": ["lane_rcu_res", "ooe_rcu_issue", "ooe_rcu_map", "pca_rcu_mig", "rau_rcu_mig",
                   "rcu_lane_ops", "rcu_miu_addr", "rcu_ooe_done", "rcu_pca_mig"],
@@ -25,5 +29,17 @@
   ],
   "credit_on_receipt": [
     {"end": "miu_rcu_data@rcu", "why": "As params/links.json (AR's rev 322, RA-41): the design's own end, so the split tree keeps its contract (RI-49; RA's rev 144). Without it RCU's RTL, which has no credit port on this end, fails miu_rcu_data's fixed_latency_prompt here."}
+  ],
+  "credit_form": [
+    {
+      "end": "rcu_pca_mig@rcu",
+      "form": "COMB",
+      "why": "As params/links.json's entry (the split reads only this file; without it every end defaults to REG_LATE, and pca's model holds a fifth credit against its depth of 4): RA 202 (3), RA 185 (1), AR 429: rcu_mig's demotion sender is ccv_common_cr_src in the COMB form (RA-160, RA-163; RI's move onto the common credit modules, ri-wa12 b638c9d7), a credit spent the cycle it returns, full rate at 4 + 2N. It was REG (RA-160/162, AR 428) while the sender flopped the returned credit first (RI-63)."
+    },
+    {
+      "end": "pca_rcu_mig@pca",
+      "form": "COMB",
+      "why": "As params/links.json's entry (the split reads only this file; without it every end defaults to REG_LATE, and pca's model holds a fifth credit against its depth of 4): WA re:PI-15 (WA rev 141; PCA tab rev 95), declared now, not held for PCA's RTL top: PCA's sending end of ccv_pca_rcu_mig (the restore rows), matching rcu_pca_mig@rcu (AR 429, TI-780). The RTL lock-steps against the model with no cycle allowed on this channel, so the model runs COMB in both hosts before Phase 2's block lockstep; CCV_PCA_RESTORE_BOUND (80, TI-777) is derived at the COMB loop of 8. RCU returns the credit from a flop at 0 NGD on its side (AR 442 (2)); the 8-cycle loop with RCU's FIFO of 4 is RA 185 (1), RI-85."
+    }
   ]
 }

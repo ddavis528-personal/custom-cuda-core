@@ -195,5 +195,15 @@ if command -v ccache >/dev/null 2>&1; then
   if [ "$got" -le 1000000 ]; then
     ok "control: ccache_size leaves the disk's headroom" "${got} KiB"
   else bad "control: ccache_size leaves the disk's headroom" "${got:-none} KiB"; fi
+  # With no CCV_CCACHE_HEADROOM_GB the room is the gate's own disk need
+  # (disk-preflight.py need; AR 575, IN-99), never a fixed 10 GB.
+  got=$(unset CCV_CCACHE_HEADROOM_GB; CCV_DISK_NEED_GB=0 CCV_CCACHE_MAX_GB=3 csz d 1G)
+  if [ "$got" -ge 2800000 ] && [ "$got" -le 2929688 ]; then
+    ok "ccache_size's room by default is the gate's need: a need of 0 raises it" "${got} KiB"
+  else bad "ccache_size's room by default is the gate's need: a need of 0 raises it" "${got:-none} KiB"; fi
+  got=$(unset CCV_CCACHE_HEADROOM_GB; CCV_DISK_NEED_GB=100000 CCV_CCACHE_MAX_GB=3 csz e 1G)
+  if [ "$got" -le 1000000 ]; then
+    ok "control: a gate needing more than the disk leaves ccache where it was" "${got} KiB"
+  else bad "control: a gate needing more than the disk leaves ccache where it was" "${got:-none} KiB"; fi
 fi
 exit $fail

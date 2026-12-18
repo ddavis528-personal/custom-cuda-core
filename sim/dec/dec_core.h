@@ -21,9 +21,11 @@
 // payload in t+2) and the fet_dec credits it returns in t (creditAtRelease).
 //
 //   t    the receiver flop takes the instruction (Arrival);
-//   t+1  X decodes it into its tier-1 slot's buffer and selects E's uops for
-//        t+2 from the buffers, the new entry included (the bypass);
-//   t+2  E: the selected uops go out (D11 (8): take to send = 2).
+//   t+1  X1 decodes it into its decoder's register, and reserves its entry;
+//   t+2  X2 writes it into its tier-1 slot's buffer and selects E's uops
+//        for t+3 from the buffers, the new entry included (the bypass);
+//   t+3  E: the selected uops go out (D13 (12), DEC rev 67: take to send
+//        = 3, from D11 (8)'s 2, for the decoder's register).
 //
 // SELECTION (D10, D11 (4)-(5)). The pointer moves one tier-1 slot a cycle.
 // Under CCV_DEC_SEL=rr the pointer's slot fills first, then the next slots
@@ -35,9 +37,10 @@
 // may go in part (its cursor stays), an atomic pair only whole, on two
 // consecutive credited output slots, and a slot stops at the first
 // instruction it cannot finish. Uops are placed in selection order on the
-// credited output slots, ascending, skipping a slot without a credit. X
-// selects against the credits E will hold at t+2: those held at t+1's start
-// less E's sends at t+1 (a credit returned later counts once registered), so
+// credited output slots, ascending, skipping a slot without a credit. X2
+// selects against the credits E will hold the next cycle: those held at its
+// own cycle's start less E's sends then (a credit returned later counts once
+// registered), so
 // E never holds; a uop without a credit waits in its buffer, and its warp's
 // younger uops behind it.
 //
@@ -45,14 +48,17 @@
 // the credit depth of each of its two fet_dec slots. An instruction's credit
 // returns when its entry frees, the cycle its last uop goes out of E (or the
 // cycle a kill drops it), so each fet_dec slot's occupancy, from landing to
-// free, is at most d: the core asserts it.
+// free, is at most d: the core asserts it. X1 holds its instruction's entry
+// from landing (D13 (12)), so the stage never holds a credit.
 //
 // THE KILL (D10 (5)). kill_valid at t, the mask at t+1, and at t+2 the
-// killed warps' instructions leave the receiver, X, the buffers and E, each
+// killed warps' instructions leave the receiver, X1, X2, the buffers and E, each
 // credit returned at once. From t+2 an arrival for a warp in the held mask is
 // dropped, its credit returned the cycle it lands, until the ack. The ack is
 // set the cycle after the last arrival FET can still send (t+2+lat(fet_dec))
-// and is a level, held with kill_ack_epoch until the next kill.
+// and is a level, held with kill_ack_epoch until the next kill. X1's
+// stage does not move it (D13 (12)): the clear takes every stage at once,
+// and the ack waits only for FET's sends in flight.
 //===----------------------------------------------------------------------===//
 #ifndef CCV_DEC_CORE_H
 #define CCV_DEC_CORE_H
@@ -75,6 +81,7 @@ constexpr unsigned kBind = 2;                   ///< fet_dec slots a stream (bin
 constexpr unsigned kIn = kTier1 * kBind;        ///< ccv_fet_dec_instr slots
 constexpr unsigned kOut = ccv::prov::kDecodeWidth;   ///< ccv_dec_ooe_uop slots (provisional)
 constexpr unsigned kNoWarp = ~0u;
+constexpr unsigned kTakeToSend = 3;             ///< D13 (12): landing to the first uop out
 
 /// An instruction as it lands on ccv_fet_dec_instr. tag is the block's
 /// handle for it (its uops' payloads live there); the core only carries it.
@@ -191,7 +198,8 @@ private:
 
   Config cfg_;
   Decoder dec_;
-  std::vector<Entry> rx_;                       ///< the receiver flop (decoded next cycle)
+  std::vector<Entry> rx_;                       ///< the receiver flop (X1 next cycle)
+  std::vector<Entry> x1_;                       ///< X1's registers (X2 next cycle; D13 (12))
   std::array<std::deque<Entry>, kTier1> buf_;   ///< each tier-1 slot's buffer
   std::vector<Send> e_;                         ///< E: the uops going out next cycle
   std::array<unsigned, kIn> occ_{};             ///< each fet_dec slot's credits out
