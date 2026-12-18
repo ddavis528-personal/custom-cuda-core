@@ -39,7 +39,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 574, OA 712, TI 895, IS 240, CP 187, WA 212, SA 8, FA 110, FI 39, EI 50, OI 613, IN 74. Others as
+AR 574, OA 712, TI 898, IS 240, CP 187, WA 212, SA 8, FA 111, FI 41, EI 51, OI 613, IN 74. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -220,6 +220,10 @@ source a1c70b703 (merged 83e12b252).
    trigger at FA-34's rows: X1 >25 -> hit vector registered, attr/info
    planes to X2. EI rev 50 (FA rev 110, D13 rev 70): n = fetch_fault ?
    1 : slots; X2 20.0; contend's extra = L1 timing, taken; closed.
+   EI rev 51: model's third cycle pushed (de3f2247a); nothing open on
+   D13 (12). FI-19 closed by FI (rev 41, 004828371). TI-911: FA-32
+   landed at 98b99aee3 (e413951dd, f1e5f95e2); closed (FA rev 111).
+   FA-35 (1)-(3) gating on TI's ti-bal; then FI drives warp_id as lead.
 1. FA-24 (TI): landed in 849abef67 (TI-876, on ccr-183cc441-doowtf,
    34/34); FI and EI merge it. ti-fa24 (ce9338167: FET/DEC model hooks,
    wrong-path F15 (17)/(18) and D12 (18), serial 4 bits, operand_ranges,
