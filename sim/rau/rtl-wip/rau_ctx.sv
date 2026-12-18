@@ -1051,7 +1051,6 @@ module rau_ctx #(
   logic [NW-1:0] hfrf_dv_ca02h ;
   logic [WT1-1:0] ct1_v_dv_ca02h [NW];
   logic [WPL-1:0] cpl_v_dv_ca02h [NW];
-  logic [NW-1:0] crst_v_dv_ca02h ;
   logic [NW-1:0] cprv_v_dv_ca02h ;
   logic [NW-1:0] cfp_v_dv_ca02h ;
   logic [NW-1:0] cap_v_dv_ca02h ;
@@ -1087,7 +1086,6 @@ module rau_ctx #(
       if (rst_r02h) begin   // step 147: V's reset values
         ct1_v_dv_ca02h[c] <= '0;
         cpl_v_dv_ca02h[c] <= '0;
-        crst_v_dv_ca02h[c] <= '0;
         cprv_v_dv_ca02h[c] <= '0;
         cfp_v_dv_ca02h[c] <= '0;
         cap_v_dv_ca02h[c] <= '0;
@@ -1104,7 +1102,6 @@ module rau_ctx #(
       end else if (row_en_ca02h[c]) begin
         ct1_v_dv_ca02h[c] <= ct1_v_ca02h[c];
         cpl_v_dv_ca02h[c] <= cpl_v_ca02h[c];
-        crst_v_dv_ca02h[c] <= crst_v_ca02h[c];
         cprv_v_dv_ca02h[c] <= cprv_v_ca02h[c];
         cfp_v_dv_ca02h[c] <= cfp_v_ca02h[c];
         cap_v_dv_ca02h[c] <= cap_v_ca02h[c];
@@ -1296,7 +1293,7 @@ module rau_ctx #(
   `CCV_ASSERT(t1h_oh, &t1hok_ca02h)
   `CCV_ASSERT(fbbad_fps, fbbad_ca02h == fbbo_ca02h)   // a warp decided last cycle is not ACTIVE now
   logic          tcrstd_ca02h;
-  assign tcrstd_ca02h = |(tgsd_ca02h & crst_v_dv_ca02h);
+  assign tcrstd_ca02h = |(tgsd_ca02h & crst_q_ca02h);   // step 155: crst_q is the dv copy
   logic          tprvd_ca02h;
   assign tprvd_ca02h = |(tgsd_ca02h & cprv_v_dv_ca02h);
   // the WAIT trigger (kind 4): stalled with waiting, not mlc; the fallback mode's trigger is kind 0

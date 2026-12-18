@@ -657,6 +657,13 @@ rp("    else if (sa_en_ca02h) for (int s = 0; s < NS; s++) sag_q_ca02h[s] <= sat
    "      rtfh_ca02h &= (sat1(sag_v_ca02h[s]) == sag_q_ca02h[s]) && (sag_v_ca02h[s] == sag_v_dv_ca02h[s]);\n"
    "  end\n"
    "  `CCV_ASSERT(rtfp_hold, rst_r02h || !rtfo_ca02h || rtfh_ca02h)\n")
+# step 155: crst_v_dv is crst_q (same D, enable and reset since step 147);
+# synthesis merged the pair and drew the 32 flops out of the row gate
+# (CG-4). The decision view reads crst_q; the copy goes.
+rp("  logic [NW-1:0] crst_v_dv_ca02h ;\n", "")
+rp("        crst_v_dv_ca02h[c] <= '0;\n", "")
+rp("        crst_v_dv_ca02h[c] <= crst_v_ca02h[c];\n", "")
+rp("  assign tcrstd_ca02h = |(tgsd_ca02h & crst_v_dv_ca02h);\n", "  assign tcrstd_ca02h = |(tgsd_ca02h & crst_q_ca02h);   // step 155: crst_q is the dv copy\n")
 open(p, "w").write(s)
 PY
 rm -rf "$t"
