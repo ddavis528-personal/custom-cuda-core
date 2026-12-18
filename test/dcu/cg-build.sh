@@ -137,6 +137,8 @@ case "$unit" in
     vl dcu_bctl "+define+CCV_CTL_BCTL_CLEAN_VICTIM" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bctl_khd0)  # the control build: khd tied to 0 (a check's line live in a writeback buffer not held: DI-245)
     vl dcu_bctl "+define+CCV_CTL_BCTL_KHD0" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_novf)  # the control build: no victim hold on khd (a check of a dirty victim's set between its write and dcu_wb's live bit not held: MA rev 569)
+    vl dcu_bctl "+define+CCV_CTL_BCTL_NOVF" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bctl_wcki)  # the control build: wck tied to 0 (dcu_park checks the wrong way for the booked write: MA rev 571 (4b))
     vl dcu_bctl "+define+CCV_CTL_BCTL_WCK_IGNORED" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bctl_pgu)  # the control build: the park's want holds nothing free, a go meets a grant at the bank (park-unheld, MA revs 576-579)

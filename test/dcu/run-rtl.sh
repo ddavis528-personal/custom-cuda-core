@@ -342,6 +342,11 @@ control dcu_bctl_fnk fixnokill
 # bench's model of k2's compare must catch it.
 test/dcu/cg-build.sh dcu_bctl_khd0 "$B/dcu_bctl_khd0" >"$B/dcu_bctl_khd0.build.log" 2>&1
 control dcu_bctl_khd0 khd0
+# The victim's hold (MA rev 569): a check of a dirty victim's set whose k2
+# falls after the victim left the tags but before dcu_wb shows it live is
+# held; with no hold, the bench's model of k2's compare must catch it.
+test/dcu/cg-build.sh dcu_bctl_novf "$B/dcu_bctl_novf" >"$B/dcu_bctl_novf.build.log" 2>&1
+control dcu_bctl_novf novf
 # Every victim taken as clean (DI-256): a dirty victim's fill writes with no
 # EvictR read before it, which the model's grants and vr/evr must catch.
 test/dcu/cg-build.sh dcu_bctl_clv "$B/dcu_bctl_clv" >"$B/dcu_bctl_clv.build.log" 2>&1

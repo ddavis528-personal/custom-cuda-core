@@ -106,6 +106,7 @@ bool g_old = false;   // --old: drive dcu_park's old bit (runs of its own: the s
 bool g_pos = false;   // --control park_old_stores (a label, against dcu_bctl_pos: park's old ignored, the model unchanged)
 bool g_clv = false;   // --control clean_victim (a label, against dcu_bctl_clv: vdr ignored, the model unchanged)
 bool g_khd0 = false;  // --control khd0 (a label, against dcu_bctl_khd0: khd tied to 0, the model unchanged)
+bool g_novf = false;  // --control novf (a label, against dcu_bctl_novf: no victim hold on khd, the model unchanged)
 bool g_snh = false;   // --control store_nohold (a label, against dcu_bctl_snh: the RTL never holds a store read, the model unchanged)
 bool g_wcki = false;  // --control wckignored (a label, against dcu_bctl_wcki: wck tied to 0, the model unchanged)
 bool g_snp = false;   // --control store_nopin (a label, against dcu_bctl_snp: spin ignored, the model unchanged)
@@ -154,6 +155,7 @@ struct Grant {
   bool w = false;
   int line = -1;   // a fill's
   bool chg = false; // a fill's: its fold-table write gates the row whatever it holds
+  bool dv = false;  // a fill's: its victim is dirty, read into dcu_wb by its EvictR
   int ln = -1;      // a waiter's or re-read's: its lookup's line
   uint64_t d2q = 0; // a waiter's: its D2 (the head's wait, DI-72)
   bool st = false;  // a waiter's: a store's read (part 3, DI-189)
@@ -238,7 +240,13 @@ struct Bench {
   // like flops, sometimes the shown head's or the check's line. khd at
   // R + 3 is the compare of R + 2's (k2's) against the check's line.
   uint64_t wbPa[2] = {0, 0};
-  bool wbLv[2] = {false, false}, khdExp = false;
+  bool wbLv[2] = {false, false}, khdExp = false, khdVf = false;
+  // A dirty victim's fill write (W) and its set: it has left the tags (a
+  // read from W + 2) but is live in dcu_wb only from W + 4, so a check of
+  // its set whose k2 is W + 2 or W + 3 is held (MA rev 569).
+  std::vector<std::pair<uint64_t, unsigned>> vfW;
+  int lastVfSet = -1;
+  bool vfStretch = false;  // the main loop's no-lookup stretch: the head leans to a pending victim only there
   bool pfree = false;    // dcu_btag's port is free this cycle (a take of the offer: DI-73)
   struct Rel { bool on = false, hit = false; uint64_t a = 0, pa = 0; unsigned set = 0, way = 0; int line = -1; };
   Rel rel, ask, krel;   // krel: the prefetcher's check in flight (DI-232)
@@ -578,6 +586,7 @@ struct Bench {
       }
       tags[fs][fw] = G.line;
       fillAt[c] = G.addr;
+      if (G.dv) vfW.emplace_back(c, fs);
       // Tag-stale marking: every queued hit naming the written way.
       if (!nostale)
         for (Ent &q : Q)
@@ -755,13 +764,23 @@ struct Bench {
     // dcu_pf_bq's head for this bank (its own draws: the run's stream is as
     // it was): popped a cycle after the ask (its pop masks the next head a
     // cycle), now and then gone without one (taken by another bank's order).
+    // (a dirty victim read out whose fill has not yet written: in the
+    // no-lookup stretch the head leans to its set)
+    int vfPend = -1;
+    for (const FSlot &f : FS)
+      if (f.dty && f.evd && f.gone > c) vfPend = int(f.set);
     phPrev = phvDrv;
     popNow = popNext;
     popNext = false;
     if (popNow) phOn = false;
-    else if (rnd && !phOn && pg.below(6) == 0) {
+    else if (rnd && !phOn && ((vfStretch && vfPend >= 0) || pg.below(6) == 0)) {
       phOn = true;
-      phLine = (pg.bits() & ((uint64_t(1) << (kWl - kWS)) - 1)) << kWS | uint64_t(pg.below(g_nset)) << kNB | kBank;
+      unsigned ps = pg.below(g_nset);
+      // (now and then the set of a dirty victim read out and not yet
+      // written, or of the last one: its hold)
+      if (vfStretch && vfPend >= 0) ps = unsigned(vfPend);
+      else if (!g_nsdAim && lastVfSet >= 0 && pg.below(2) == 0) ps = unsigned(lastVfSet);
+      phLine = (pg.bits() & ((uint64_t(1) << (kWl - kWS)) - 1)) << kWS | uint64_t(ps) << kNB | kBank;
     } else if (phOn && pg.below(20) == 0) {
       phOn = false;
       ++cov["pf_gone"];
@@ -1056,9 +1075,15 @@ struct Bench {
     chk("kl", dut->kl_cc04h, krel.on && c == krel.a + 2);
     if (krel.on && c == krel.a + 3) chk("kpa", dut->kpa_cc04h, krel.pa);
     chk("khd", dut->khd_cc04h, krel.on && c == krel.a + 3 && khdExp);
-    if (krel.on && c == krel.a + 3 && khdExp) ++cov["pf_check_wb"];
-    if (krel.on && c == krel.a + 2)
+    if (krel.on && c == krel.a + 3 && khdExp) ++cov[khdVf ? "pf_check_victim" : "pf_check_wb"];
+    if (krel.on && c == krel.a + 2) {
       khdExp = (wbLv[0] && wbPa[0] == krel.pa) || (wbLv[1] && wbPa[1] == krel.pa);
+      khdVf = false;
+      for (const auto &v : vfW) khdVf = khdVf || ((c == v.first + 2 || c == v.first + 3) && v.second == krel.set);
+      khdVf = khdVf && !khdExp;
+      khdExp = khdExp || khdVf;
+    }
+    while (!vfW.empty() && vfW.front().first + 3 < c) vfW.erase(vfW.begin());
     // A granted lookup's access (D1) reads the way its fold predicted.
     if (G.k == GK::New && c >= 1 && l1.valid)
       L[c - 1].accLine = l1.anym ? tags[l1.set][l1.pway] : -1;
@@ -1383,11 +1408,13 @@ struct Bench {
           n = Grant{GK::Evict, f.set << kWWY | f.way, 0, f.buf, false};
           f.evd = true;
           evEnt = f.ent;
+          lastVfSet = int(f.set);   // (the prefetcher's head leans to it: the victim's hold)
           ++cov[std::string(bin) + "_evict"];
           return;
         }
         n = Grant{GK::Fill, f.set << kWWY | f.way, 0, f.buf, true, int(f.line),
                   c == f.pick + 1 || c == f.wayAt};
+        n.dv = f.evd;
         f.gone = c + 1;
         // No read answered from the victim from a cycle before the check
         // (its pick - 3; dcu_park pins those before) to the write.
@@ -1951,6 +1978,12 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
     else if (scenario == "medium") flead = g.below(16) == 0;
     else if (scenario == "high") flead = g.below(6) == 0;
     else flead = phase == 2 ? g.below(6) == 0 : g.below(30) == 0;
+    // Random: now and then a stretch with no lookups and fills going on, so
+    // the bank goes idle while dirty victims leave (the prefetcher's checks
+    // land beside their writes: the victim's hold, MA rev 569). Not under
+    // --nsd, whose aimed stimulus and seeds (bypass, a few in a run) it keeps.
+    b.vfStretch = rnd && !g_nsdAim && i % 2000 >= 1800;
+    if (b.vfStretch) lead = false, flead = g.below(8) == 0;
     b.step(g, lead, rnd, !rnd, flead);
     // --control unheld: its model's slots part from the RTL's, and the bench
     // would then drive past the RTL's contract: stop at the first mismatch.
@@ -1979,11 +2012,13 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
                             "dat_read", "dat_write_fill", "cap_stop_aged", "cap_stop_new", "cap_stop_wait",
                             "victim_pinned", "victim_pin_wait", "snap_cand_margin",
                             "store_read", "store_wait", "store_bk_wait", "store_ack", "store_ack_beside_answer",
-                            "lead_order_block", "pf_ask", "pf_check", "pf_check_held", "pf_check_wb", "pf_busy",
+                            "lead_order_block", "pf_ask", "pf_check", "pf_check_held", "pf_check_wb", "pf_check_victim", "pf_busy",
                             "pf_head_left", "pf_gone", "book_write", "book_ue", "dat_write_book",
                             "reread_book_hold", "fill_held_waiter", "fill_held_handoff", "wck_write", "wpin_idle", "store_hold", "store_pin_wait",
                             "victim_dirty", "victim_clean", "evict_no_offer", "evict_wait_wb", "fill_held_evict", "fill_unheld_evict"})
-        if (!b.cov[k] && !(nostale && std::strncmp(k, "stale", 5) == 0) && !(nostale && std::strncmp(k, "relook", 6) == 0)) {
+        // (--nsd keeps its aimed stimulus, without the victim lean: pf_check_victim is the plain runs')
+        if (!b.cov[k] && !(nostale && std::strncmp(k, "stale", 5) == 0) && !(nostale && std::strncmp(k, "relook", 6) == 0) &&
+            !(g_nsdAim && !std::strcmp(k, "pf_check_victim"))) {
           std::fprintf(stderr, "bctl: coverage: %s never happened\n", k);
           ++b.fails;
         }
@@ -2043,6 +2078,7 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
                     : g_wfo ? " control wf_other:"
                     : g_fnk ? " control fixnokill:"
                     : g_khd0 ? " control khd0:"
+                    : g_novf ? " control novf:"
                     : g_clv ? " control clean_victim:"
                     : g_wcki ? " control wckignored:"
                     : g_pgu ? " control park_unheld:"
@@ -2093,6 +2129,7 @@ int main(int argc, char **argv) {
       else if (!std::strcmp(argv[i + 1], "wf_other")) g_wfo = true;   // (against dcu_bctl_wfo: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "park_old_stores")) g_pos = true;   // (against dcu_bctl_pos: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "khd0")) g_khd0 = true;   // (against dcu_bctl_khd0: the model unchanged)
+      else if (!std::strcmp(argv[i + 1], "novf")) g_novf = true;   // (against dcu_bctl_novf: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "clean_victim")) g_clv = true;   // (against dcu_bctl_clv: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "wckignored")) g_wcki = true;   // (against dcu_bctl_wcki: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "park_unheld")) g_pgu = true;   // (against dcu_bctl_pgu, with --park: the model unchanged)

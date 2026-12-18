@@ -490,6 +490,11 @@ module dcu_bctl #(
 `else
   localparam bit KHD0 = 1'b0;
 `endif
+`ifdef CCV_CTL_BCTL_NOVF
+  localparam bit NOVF = 1'b1;      // the control build: no victim hold on khd (novf)
+`else
+  localparam bit NOVF = 1'b0;
+`endif
 `ifdef CCV_CTL_BCTL_NOSTALE
   localparam bit NOSTALE = 1'b1;   // the control build: no tag-stale marking
 `else
@@ -1886,7 +1891,7 @@ module dcu_bctl #(
   // a relook's: dcu_mshr takes kl at R+2 and the line at R+3, its D2, when
   // dcu_btag's result is the check's. khd: the line is live in a writeback
   // buffer (MA rev 568, on DI-245), compared at k2 from dcu_wb's flops and
-  // flopped for R+3; a store-held line is a tag hit, a pending fill is
+  // flopped for R+3, or a dirty victim's on its way there (below); a store-held line is a tag hit, a pending fill is
   // dcu_mshr's entry, and a line sent but not yet acknowledged is its
   // writeback entry's (part 2).
   logic xb_cc04h, xtk_cc04h, xgo_cc04h, pgo_cc04h, pok_cc04h;
@@ -1907,6 +1912,37 @@ module dcu_bctl #(
   for (genvar k = 0; k < NWB; k++) begin : g_wbm
     assign wbm_cc04h[k] = wblv_cc04h[k] && wbpa_cc04h[k*WL +: WL] == kpc_q_cc04h;
   end
+  // The victim's hold (MA rev 569, on DI-256): a dirty victim leaves the
+  // tags at its fill's write (W; dcu_btag's RMW writes at W + 1, so a read
+  // from W + 2 misses it) and is live in dcu_wb only from W + 4 (btag's
+  // pulse at W + 2, wb's capture at W + 3, its live bit a cycle on). A
+  // check whose k2 is W + 2 or W + 3 (its read at W + 1, which no read
+  // takes, or W + 2) is held if its set is the victim's: a check of
+  // another line of the set is dropped too, which costs a prefetch and
+  // nothing else. evh: the head's EvictR is granted (gev, G) and its write
+  // is not yet (gfa, W, the head's next grant); vf1 and vf2 carry W's set
+  // (wfs, valid at W) to W + 1 and W + 2, which a check at k1 reads (its k2
+  // a cycle on). One gate, open from flops alone (CG-5); every flop in it
+  // loads at every open, so it is one group.
+  logic           evh_q_cc04h;
+  logic [1:0]     vfv_q_cc04h;
+  logic [WR-1:0]  vfs_q_cc04h [2];
+  logic           vf_en_cc04h;
+  assign vf_en_cc04h = rst_r01h || gev_q_cc04h || gfa_q_cc04h || |vfv_q_cc04h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (vf_en_cc04h) begin
+      evh_q_cc04h    <= !rst_r01h && !gfa_q_cc04h && (gev_q_cc04h || evh_q_cc04h);
+      vfv_q_cc04h    <= {2{!rst_r01h}} & {vfv_q_cc04h[0], gfa_q_cc04h && evh_q_cc04h};
+      vfs_q_cc04h[0] <= wfs_q_cc04h;
+      vfs_q_cc04h[1] <= vfs_q_cc04h[0];
+    end
+  end
+  // The match, a cycle early: at k1 (W + 1 or W + 2), from what vf1 and
+  // vf2 carry now, against the check's own copy of its set (kvs, from the
+  // ask's payload; stable from the ask to k3: xb), into vfm at k2. Off
+  // kpc's and khd's own cones (NGD).
+  logic [WR-1:0] kvs_q_cc04h;
+  logic vfm_q_cc04h;
   logic khd_q_cc04h;
   logic xr_en_cc04h;
   assign xr_en_cc04h = rst_r01h || xv_q_cc04h || xb_cc04h || hs_q_cc04h || ph_q_cc04h;
@@ -1919,7 +1955,10 @@ module dcu_bctl #(
       k2_q_cc04h  <= !rst_r01h && k1_q_cc04h;
       kl_q_cc04h  <= !rst_r01h && k1_q_cc04h;
       k3_q_cc04h  <= !rst_r01h && k2_q_cc04h;
-      khd_q_cc04h <= !rst_r01h && !KHD0 && k2_q_cc04h && |wbm_cc04h;
+      vfm_q_cc04h <= !rst_r01h && !NOVF && k1_q_cc04h &&
+                     ((vfv_q_cc04h[0] && vfs_q_cc04h[0] == kvs_q_cc04h) ||
+                      (vfv_q_cc04h[1] && vfs_q_cc04h[1] == kvs_q_cc04h));
+      khd_q_cc04h <= !rst_r01h && !KHD0 && (vfm_q_cc04h || (k2_q_cc04h && |wbm_cc04h));
       x1_q_cc04h  <= !rst_r01h && xtk_cc04h && !xk_q_cc04h;
       x2_q_cc04h  <= !rst_r01h && x1_q_cc04h;
       x3_q_cc04h  <= !rst_r01h && x2_q_cc04h;
@@ -1951,6 +1990,7 @@ module dcu_bctl #(
       xl_q_cc04h <= xgo_cc04h ? epa_q_cc04h[qe_q_cc04h[qh_q_cc04h]] : phla_cc04h;
       kpa_q_cc04h <= xgo_cc04h ? epa_q_cc04h[qe_q_cc04h[qh_q_cc04h]] : phla_cc04h;
       kpc_q_cc04h <= xgo_cc04h ? epa_q_cc04h[qe_q_cc04h[qh_q_cc04h]] : phla_cc04h;
+      kvs_q_cc04h <= phla_cc04h[NB +: WR];
     end
   end
   `CCV_ASSERT(bctl_pf_one, !(k1_q_cc04h || k2_q_cc04h || k3_q_cc04h) || !(x1_q_cc04h || x2_q_cc04h || x3_q_cc04h || x4_q_cc04h))
