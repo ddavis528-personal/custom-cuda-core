@@ -6,8 +6,8 @@ session_01QPk2jxMKvAaEL9GZtTCYRW, in the roster. Branch
 name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
-- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 123) and
-  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 58) of
+- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 135) and
+  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 67) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D12 then D11 then D10, win over older text in their tabs.** Pinned copies:
   `docs/design-snapshots/fet-spec.md`, `dec-spec.md`; refresh both together
@@ -39,7 +39,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 574, OA 703, TI 864, IS 240, CP 187, WA 203, SA 8, FA 79, FI 21, EI 13, OI 613, IN 74. Others as
+AR 574, OA 712, TI 895, IS 240, CP 187, WA 212, SA 8, FA 106, FI 37, EI 44, OI 613, IN 74. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -122,6 +122,94 @@ source a1c70b703 (merged 83e12b252).
    wrongPathRefused hook in stub.h, fb9ef7c34, shared by stub and DEC
    adapter), riding ti-fa24's push. No dedicated correct-path control:
    retire's check (wrong-path-retire) and CRU's cause check cover it.
+   FI-15 (FA rev 80, FET F15 (19), F1 edited): FET's pick order is its own
+   (ISA O-60/O-33: reconvergence opportunistic); oracle check per lane,
+   order_ok per lane (TI's). Grouping-dependent results (vote/ballot/
+   unballot/shfl O-85, chwidth F-WIDTH O-81, intra-warp memory without a
+   barrier) are checked against FET's issued group; a differing group and
+   result stops the run, bin fet_group_dependent; FA raises such kernels
+   to CP/IS and rules once FI/TI count them. Fairness count = ccv-sim's
+   (N-1 picks without r, then r); TI rewords CCV_FAIR_N's doc.
+   EI-11: dec-impl.md refreshed to D11/D12 (c851d04b3).
+   TI-879 (FA rev 81, F15 (20)): FET can also merge lanes ccv-sim issued
+   in separate records at one PC (held-back lanes, then a back edge), so
+   TI's uop is PC + mask with each lane naming its own next record.
+   TI-881: F15 (19)/(20) accepted; lands after ti-fa24.
+   EI-13 (FA rev 82, DEC D12 (19)): M0 counts a bin from kernels in both
+   hosts or a gated port-level test with a negative control; the five
+   cycle-exact bins count on the bench; epoch_change's kernel count is
+   rechecked once FI runs at CCV_FET_HOLD=0.
+   FI-16 (FA rev 83, FET F15 (21)): slice 2 built, 54/74 kernels in
+   FI's scratch run. (a) a diverged/timed wait parking the last live
+   lanes is idle: FA-30 to OA/TI/OI proposes all_waiting=1+final_exit=1
+   on a wait = parked idle (all_waiting alone means converged hold in
+   OOE); FI keeps it unmarked meanwhile. (b) stale P waits a cycle; (c)
+   held-ahead = flag + 2-bit count, in checkpoints; (d) released clears
+   every live checkpoint; (e) a stream issues once before the min-PC
+   trigger can end it. FA-30 agreed by OA (OA 711; F15 (21) (a), rev 130);
+   waits on TI's stub/schema doc and OI's OOE reads, then FI marks.
+   FI-17 (FA rev 86, FET F15 (22), rev 131): slice 3 (kill, demotion,
+   restore, invalidate) built. (b) changed: the generation flips only at
+   a launch/restore, the kill's flip is withdrawn, assert fet_gen_wrap;
+   (d)-(g) confirmed (f: held bit clears at the warp_id's next launch or
+   restore; g: pca_fet_mig still taken, PCs dropped, quiet ack). FA-31
+   to TI (+WA (1), MA (2)): asid/code_bounds on rau_fet_mig dir 1, F7's
+   VPN code_bounds, ITLB execute bit, DEC stub fetch_fault, inval handles.
+   TI-885 and WA (re:TI-885, re:FA-31; FA rev 88): (1) agreed by TI and
+   WA, TI applies it. (2) VPN = CCV_ADDR_BITS - page shift = 32 (VA[47:16]),
+   not CCV_W_VA's 48; code_bounds 64 bits (FET rev 132).
+   TI-891: TI landed 430a88182 on its branch (timed-wait park, FA-30's
+   idle mark, FA-31 (1)(2): VPN bounds, restore asid/code_bounds,
+   execute at bit 32). FA does not merge TI's branch; it comes in the
+   next SWEEP. Still open: FA-31 (3)(4) with TI, MA's ok on bit 32,
+   FA-30's OOE reads with OI. FI applied F15 (22) in 6b755625a (FI 33);
+   FA accepted that a late kill notice naming the relaunch slot is
+   counted (its bin must stay 0 on kernels, else raise to OA).
+   FI-18 (FA rev 93; FET F15 (23) rev 133, DEC D12 (20) rev 60): F6 is
+   the wrapper default (f5ac8fb94), 63/74 C++. (a) a refused wrong-path
+   word = slot-count fault uops (D11 (9)'s padding); TI fixes both stubs
+   (fetchWrong charges slots), EI the hook; FI checks atomkill. (b) late
+   credit after a kill notice is OI/OA's: FA's position, the contract
+   stands and FET won't absorb it (ack/relaunch may follow the notice).
+   EI-15 (4) (FA rev 95-96): fault uops pad to FET's predecode count on
+   any path (D11 (9)). TI-896/EI-16 (FA rev 97; FET F15 (24) rev 134,
+   DEC D12 (21) rev 61): predecode matches a row by its fixed bits in
+   instr[10:0]; gen-ops refuses overlaps differing in slots, popcount
+   field or fet_kind; slotsOfWord is the one function for FET and DEC.
+   EI-18 (FA rev 98; DEC D13 rev 62): DEC's RTL partition written in full:
+   dec_slot x4 (one unit: receivers, 2 decoders, circular queue of
+   decoded fields, its own sel_fn copy for its pop), dec_emit (6 cr_src,
+   pointer, pair flags, sel_fn, sibling formation), dec_ctl (clk gate,
+   CSR, wake, ack). Selection duplicated so no queue enable is an input;
+   checker on the copies. FA-32 to TI (ccv_op_dec, ccv_op_slots in
+   ccv_ops_pkg); FA-33 to IN (rtl/dec in the gate). Daniel's ask came
+   only via EI (not in the DA tab). TI-901 landed FI-18 (a)/(24) in
+   3f25615fe. FET's RTL partition is FA's next once FI's model settles.
+   TI-903 (FA-32 (1)(2), gate-scratch/TI-dec 5b5482270) accepted (FA
+   rev 100). EI-19 crossed it; DEC D13 (3) rev 63 rules: TI-903's type
+   plus info (OpInfo fields attr lacks) and role-ordered operands, both
+   generated; no length input (dec_slot compares bytes); hit_multi an
+   assertion. FA-32 left for TI: (a) that, (b) unclaimed records in the
+   crosscheck, (c) --complete default (not in gen-ops yet). X depth:
+   ccv_op_dec is 16 two-input levels, tighter than D13's 18 NGD; EI
+   measures, D9's fallback if over 25.
+   TI-904 (84a7894ba) accepted, D13 (3) rev 64: roles descriptors (form
+   B) replace rev 63's values, with a trigger: X over 25 NGD or under 2
+   NGD spare -> TI adds plane-formed role values. --complete: option 1;
+   default moves to DEC/FET RTL sign-off; rows for 285 unclaimed records
+   (CVT 111, SETP 66, ...) are FA-34 (TI; IS/CP semantics). FA-32 closes
+   when TI's push carries e413951dd.
+   TI-905 then crossed rev 64: FA took it as final (D13 (3) rev 66):
+   role-ordered values formed in the plane (gin/gdst/pdst/qual/imm with
+   counts) plus info (41 bits); descriptors and rev 64's trigger withdrawn.
+   EI measures X against 23 NGD. release is the only fence flag in OpInfo.
+   EI-21/22 (FA rev 106; DEC D13 (12) rev 67, FET F15 (25) rev 135):
+   dec_slot 49.6k cells, 2465 flops; X 38.9 NGD (~31 balanced) -> split
+   X1 (decoder->struct reg, ~17) / X2 (dec_x+write, ~14); take-to-send
+   2->3, EI measures S1 (expect +0.07%; >0.2% to Daniel). Credit
+   unchanged (X1 reserves entry); kill squashes X1/X2; ack bound check.
+   Drop: warp_id lead field (FA-35 to TI, FI confirms). Heads out 7/in
+   12. Bytes past length zero (F15 (25)). Balanced reductions (TI).
 1. FA-24 (TI): landed in 849abef67 (TI-876, on ccr-183cc441-doowtf,
    34/34); FI and EI merge it. ti-fa24 (ce9338167: FET/DEC model hooks,
    wrong-path F15 (17)/(18) and D12 (18), serial 4 bits, operand_ranges,

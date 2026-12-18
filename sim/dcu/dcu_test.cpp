@@ -67,6 +67,8 @@ struct Bench {
   std::vector<std::pair<uint64_t, MlcReq>> mlc;
   std::map<uint64_t, Probe> probes;   ///< ccv_mlc_dcu_probe landings, by cycle
   std::vector<std::pair<uint64_t, ProbeAck>> acks;
+  std::vector<std::pair<uint64_t, unsigned>> wakes;   ///< dcu_mwake launches (TI-808)
+  std::map<uint64_t, uint32_t> clrs;                  ///< rau_dcu_clr beats, by cycle
   /// Answer MLC's requests itself, `mlc_lat` cycles after launch.
   bool auto_mlc = true;
   unsigned mlc_lat = 20;
@@ -122,6 +124,7 @@ struct Bench {
         p.ntc_can[s] = true;
       }
       p.mlc_can = !mlc_block;
+      if (auto ci = clrs.find(t); ci != clrs.end()) p.mon_clr = ci->second;
       std::optional<Probe> pr;
       auto pi = probes.find(t);
       if (pi != probes.end()) pr = pi->second;
@@ -130,6 +133,7 @@ struct Bench {
       lv1 = o.slot_guarantee;
       if (fill_credits) fcred += o.fill_release;
       if (o.prb_ack) acks.push_back({t, *o.prb_ack});
+      if (o.mwake >= 0) wakes.push_back({t, unsigned(o.mwake)});
       for (const Rsp &r : o.rsps) rsps.push_back({t, r});
       for (const auto &n : o.notices) notices.push_back({t, n});
       if (o.mlc) {
@@ -530,6 +534,33 @@ int main(int argc, char **argv) {
       EXPECT(b.h.bins["dcu_wp_reread"] == 1, "one re-read");
       EXPECT(r && r->line[0] == pat(x, 0), "the true way's line");
       EXPECT(b.h.bins["dcu_wp_wrong"] == 1, "one mispredict");
+    });
+
+  // The re-read's wait bound (MA rev 565): a mispredict's re-read goes ahead
+  // of aged waiters and new leads, behind at most a booked write and its
+  // bank's held fills. Under a stream of hits to its bank it is served at
+  // due + 2; the control lets the stream pass it, and the bound must catch it.
+  for (bool ctl : {false, true})
+    test(ctl ? "dcu-reread-yields-control" : "reread-wait-bound", [&] {
+      Config c = cfg(8);
+      c.wp_recent = false;
+      if (ctl) c.brk = "dcu-reread-yields";
+      Bench b(c);
+      const uint64_t a = uint64_t(1) * c.sets * kLineBytes, x = uint64_t(67) * c.sets * kLineBytes;
+      warm(b, a, 60);
+      warm(b, x, 61);
+      const uint64_t P = b.t;
+      b.reqs[P] = {rd(0, 1, x)};
+      for (uint64_t k = 1; k <= 60; ++k) b.reqs[P + 2 * k] = {rd(0, uint32_t(1 + k), a)};
+      b.run(P + 400);
+      if (ctl) {
+        bool wb = false;
+        for (const std::string &f : b.h.fails) wb = wb || f.find("re-read waited") != std::string::npos;
+        EXPECT(wb, "the control must fail the wait bound");
+        return;
+      }
+      EXPECT(b.h.fails.empty(), "no failure: %s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+      EXPECT(b.at(1) == P + 5, "the re-read at due + 2 under the stream: P+%lld", (long long)(b.at(1) - P));
     });
 
   // MA-29's candidate predictor (CCV_DCU_WAYPRED_SEL=mru): the set's most
@@ -961,8 +992,10 @@ int main(int argc, char **argv) {
       b.run(P + 4);   // its request launched (H+6)
       const uint64_t F = b.mlc.back().first + b.mlc_lat;
       // Under B, D = P + 1: both lookups' D is F + 2, after the victim's
-      // choice (F + 1); the victim's lookup loses the bank to o's.
-      b.reqs[F + 1] = {rd(0, 2, o), rd(1, 3, v)};
+      // choice (F + 1); the victim's lookup loses the bank to o's. (A cycle
+      // later past lag 1: the fill's write waits for the dirty bit's flop.)
+      const uint64_t A = F + 1 + (c.vdirty_lag > 1 ? c.vdirty_lag - 1 : 0);
+      b.reqs[A] = {rd(0, 2, o), rd(1, 3, v)};
       b.run(F + 80);
       const Rsp *r = b.rsp(3);
       if (ctl) {
@@ -1019,8 +1052,9 @@ int main(int argc, char **argv) {
         b.reqs[P] = {rd(0, 1, n)};
         b.run(P + 4);
         const uint64_t F = b.mlc.back().first + b.mlc_lat;
-        b.reqs[F + 1] = {rd(0, 2, o), rd(1, 3, v)};
-        b.reqs[F + 1 + d].push_back(rd(1, 4, x));
+          const uint64_t A = F + 1 + (c.vdirty_lag > 1 ? c.vdirty_lag - 1 : 0);
+        b.reqs[A] = {rd(0, 2, o), rd(1, 3, v)};
+        b.reqs[A + d].push_back(rd(1, 4, x));
         b.run(F + 120);
         retried += b.h.bins["dcu_late_miss_retry"] != 0;
         {
@@ -1147,7 +1181,7 @@ int main(int argc, char **argv) {
   for (bool ctl : {false, true})
     test(ctl ? "dcu-wb-store-control" : "wb-store-waits", [&] {
       Evict e(ctl ? "dcu-wb-store" : nullptr);
-      e.b.run(e.F + 3);   // after the victim's read (F+3), before W (F+5)
+      e.b.run(e.F + 3 + e.c.vdirty_lag);   // after the victim's read (F+3, later by the dirty bit's lag), before W
       e.b.reqs[e.b.t] = {st(0, 3, 0x6000, 1, 0x22)};
       e.b.run(e.b.t + 200);
       if (ctl) {
@@ -1165,7 +1199,7 @@ int main(int argc, char **argv) {
   for (bool ctl : {false, true})
     test(ctl ? "dcu-st-rsv-noorder-control" : "load-after-rsv-store", [&] {
       Evict e(ctl ? "dcu-st-rsv-noorder" : nullptr);
-      e.b.run(e.F + 3);   // after the victim's read (F+3), before W (F+5)
+      e.b.run(e.F + 3 + e.c.vdirty_lag);   // after the victim's read (F+3, later by the dirty bit's lag), before W
       const uint64_t P = e.b.t;
       e.b.reqs[P] = {st(0, 3, 0x6000, 1, 0x22)};
       e.b.reqs[P + 1] = {rd(1, 4, 0x6000)};
@@ -1339,12 +1373,41 @@ int main(int argc, char **argv) {
     own(b, bank0(1), 61);
     const uint64_t P = b.t;
     b.reqs[P] = {st(0, 1, bank0(1), 0, 0x5a)};
-    b.reqs[P + 1] = {rd(0, 2, bank0(1))};
+    b.reqs[P + 3] = {rd(0, 2, bank0(1))};   // two cycles behind: the store's head holds one (store_hold 3) and gl_q one (MA rev 581 (a))
     b.run(P + 60);
     EXPECT(b.h.bins["dcu_order_late_waste"] >= 1, "the held lead's cycle wasted (%llu)",
            (unsigned long long)b.h.bins["dcu_order_late_waste"]);
     EXPECT(b.rsp(2) && b.rsp(2)->data && b.rsp(2)->line[0] == 0x5a, "the load sees the store");
     EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+  });
+
+  // MA rev 581 (a): dcu_bctl's gl_q, the pin check's cycle. A store hit's
+  // read is granted a cycle later than without it (CCV_DCU_STORE_GL=0,
+  // pricing only): its ack (at its lookup) stays, and a younger load of its
+  // line, ordered behind the write, moves by one.
+  test("store-gl", [&] {
+    uint64_t ack[2] = {0, 0}, ld[2] = {0, 0}, gl[2] = {0, 0};
+    for (int on : {0, 1}) {
+      Config c = cfg(9);
+      c.store_gl = on;
+      Bench b(c);
+      own(b, bank0(1), 61);
+      const uint64_t P = b.t;
+      b.reqs[P] = {st(0, 1, bank0(1), 0, 0x5a)};
+      b.reqs[P + 1] = {rd(1, 2, bank0(1))};
+      b.run(P + 60);
+      ack[on] = b.at(1) - P;
+      ld[on] = b.at(2) - P;
+      gl[on] = b.h.bins["dcu_store_gl"];
+      EXPECT(b.rsp(2) && b.rsp(2)->data && b.rsp(2)->line[0] == 0x5a, "gl %d: the load sees the store", on);
+      EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+    }
+    std::printf("  store-gl: ack +%llu/+%llu, load +%llu/+%llu (off/on), gl holds %llu\n",
+                (unsigned long long)ack[0], (unsigned long long)ack[1], (unsigned long long)ld[0],
+                (unsigned long long)ld[1], (unsigned long long)gl[1]);
+    EXPECT(gl[0] == 0 && gl[1] >= 1, "the hold only with gl");
+    EXPECT(ack[1] == ack[0], "the ack at its lookup either way");
+    EXPECT(ld[1] == ld[0] + 1, "the load behind the write a cycle later (%llu vs %llu)", (unsigned long long)ld[1], (unsigned long long)ld[0]);
   });
 
   // A store miss with a load and a store merged behind it (part 3): the
@@ -1633,6 +1696,154 @@ int main(int argc, char **argv) {
       EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
     });
 
+  // dcu_mon (PF-64, TI-808): an arm at a read's hit wakes nothing until its
+  // line changes; a store to it wakes its context, once; a missing arm wakes
+  // at once; rau_dcu_clr drops an entry, so a later store wakes nothing; a
+  // probe invalidate and a fill over the way wake too; several trig bits
+  // leave one a cycle, lowest first. dcu-mon-store-notrig, the control, lets
+  // the store's write pass with no wake: the CHECK refuses it.
+  auto arm = [](unsigned slot, unsigned id, uint64_t pa, unsigned warp) {
+    Req r = rd(slot, id, pa);
+    r.arm = true;
+    r.arm_warp = warp;
+    return r;
+  };
+  for (bool ctl : {false, true})
+    test(ctl ? "dcu-mon-store-notrig-control" : "mon-store-wakes", [&] {
+      Config c = cfg(9);
+      if (ctl) c.brk = "dcu-mon-store-notrig";
+      Bench b(c);
+      b.reqs[0] = {st(0, 9, 0x2000, 0, 0x01)};   // owned, so the stores below hit and merge
+      b.run(80);
+      EXPECT(b.h.bins["store_hit"] == 0, "the first store missed");
+      b.reqs[b.t] = {arm(0, 1, 0x2000, 5)};
+      b.run(b.t + 40);
+      EXPECT(b.wakes.empty(), "no wake while the line is unchanged");
+      EXPECT(b.h.bins["dcu_mon_arm_hit"] == 1, "armed at its hit");
+      const uint64_t T = b.t;
+      b.reqs[T] = {st(0, 2, 0x2000, 3, 0x5a)};
+      b.run(T + 60);
+      if (ctl) {
+        EXPECT(refused(b, "changed with no wake"), "the control is refused");
+        return;
+      }
+      EXPECT(b.wakes.size() == 1 && b.wakes[0].second == 5, "one wake, warp 5 (%zu)", b.wakes.size());
+      EXPECT(b.h.bins["dcu_mon_trig_store"] == 1, "a store hit's merge triggered it");
+      b.reqs[b.t] = {st(0, 3, 0x2000, 4, 0x5b)};   // the wake freed the entry: no second wake
+      b.run(b.t + 60);
+      EXPECT(b.wakes.size() == 1, "the wake cleared the entry (%zu)", b.wakes.size());
+      b.reqs[b.t] = {arm(0, 1, 0x2000, 5)};   // a re-arm, then a store, wakes again
+      b.run(b.t + 40);
+      b.reqs[b.t] = {st(0, 2, 0x2000, 5, 0x5c)};
+      b.run(b.t + 60);
+      EXPECT(b.wakes.size() == 2 && b.wakes[1].second == 5, "a re-armed entry wakes again");
+      EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+    });
+
+  test("mon-miss-wakes-at-once", [&] {
+    Bench b(cfg(9));
+    b.reqs[0] = {arm(0, 1, 0x3000, 7)};
+    b.run(10);
+    EXPECT(b.wakes.size() == 1 && b.wakes[0].second == 7, "a missing arm wakes at once");
+    b.run(100);
+    EXPECT(b.wakes.size() == 1, "and once: no way recorded (%zu)", b.wakes.size());
+    EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+  });
+
+  test("mon-clr-drops", [&] {
+    Bench b(cfg(9));
+    warm(b, 0x2000);
+    b.reqs[b.t] = {arm(0, 1, 0x2000, 3)};
+    b.run(b.t + 40);
+    b.clrs[b.t] = 1u << 3;
+    b.run(b.t + 4);
+    b.reqs[b.t] = {st(0, 2, 0x2000, 0, 0x11)};
+    b.run(b.t + 60);
+    EXPECT(b.wakes.empty(), "a cleared entry wakes nothing");
+    EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+  });
+
+  test("mon-probe-and-fill-wake", [&] {
+    Config c = cfg(9);
+    c.ways = 1;
+    Bench b(c);
+    warm(b, 0x2000);
+    const uint64_t other = 0x2000 + kLineBytes;   // the next set
+    warm(b, other);
+    b.reqs[b.t] = {arm(0, 1, 0x2000, 2), arm(1, 2, other, 1)};
+    b.run(b.t + 40);
+    EXPECT(b.wakes.empty(), "no wake yet");
+    b.probes[b.t] = Probe{0, other, true};   // an invalidate of warp 1's line
+    b.run(b.t + 20);
+    EXPECT(b.wakes.size() == 1 && b.wakes[0].second == 1, "the invalidate wakes warp 1");
+    // Another line of 0x2000's set (one way) fills over warp 2's way.
+    b.reqs[b.t] = {rd(0, 3, 0x2000 + uint64_t(c.sets) * kLineBytes)};
+    b.run(b.t + 100);
+    EXPECT(b.wakes.size() == 2 && b.wakes[1].second == 2, "the fill over the way wakes warp 2 (%zu)", b.wakes.size());
+    EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+  });
+
+  test("mon-one-wake-a-cycle", [&] {
+    Bench b(cfg(9));
+    warm(b, 0x2000);
+    b.reqs[b.t] = {arm(0, 1, 0x2000, 9)};
+    b.reqs[b.t + 1] = {arm(0, 2, 0x2000, 4)};
+    b.run(b.t + 40);
+    EXPECT(b.wakes.empty(), "no wake yet");
+    b.probes[b.t] = Probe{0, 0x2000, true};
+    b.run(b.t + 20);
+    EXPECT(b.wakes.size() == 2 && b.wakes[0].second == 4 && b.wakes[1].second == 9 &&
+               b.wakes[1].first == b.wakes[0].first + 1,
+           "lowest first, a cycle apart");
+    EXPECT(b.h.bins["dcu_mwake_queued"] >= 1, "two trig bits stood at once");
+    EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+  });
+
+  // MA rev 560: the model wakes in dcu_mon.sv's cycle. A write at W wakes
+  // at W+2, a missing arm looked up at A at A+3; a clear in the pick's cycle
+  // (W+1) takes the pick and no wake goes out.
+  test("mon-wake-rtl-cycle", [&] {
+    Bench b(cfg(9));
+    warm(b, 0x2000);
+    b.reqs[b.t] = {arm(0, 1, 0x2000, 6)};
+    b.run(b.t + 40);
+    b.probes[b.t] = Probe{0, 0x2000, true};
+    b.run(b.t + 30);
+    EXPECT(b.wakes.size() == 1 && b.wakes[0].first == b.core.lastMonTouch() + 2,
+           "a write at W wakes at W+2 (%llu vs %llu)", b.wakes.empty() ? 0ull : (unsigned long long)b.wakes[0].first,
+           (unsigned long long)b.core.lastMonTouch());
+    b.reqs[b.t] = {arm(0, 2, 0x3000, 8)};
+    b.run(b.t + 30);
+    EXPECT(b.wakes.size() == 2 && b.wakes[1].first == b.core.lastMonArm() + 3,
+           "a missing arm at A wakes at A+3 (%llu vs %llu)", b.wakes.size() < 2 ? 0ull : (unsigned long long)b.wakes[1].first,
+           (unsigned long long)b.core.lastMonArm());
+    EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+  });
+  test("mon-clr-takes-the-pick", [&] {
+    // Find W from a first run, then clear at W+1 in a second, same traffic;
+    // a clear at W+2, the send's cycle, is too late: the wake's flop is set.
+    uint64_t W = 0;
+    for (int pass = 0; pass != 3; ++pass) {
+      Bench b(cfg(9));
+      warm(b, 0x2000);
+      b.reqs[b.t] = {arm(0, 1, 0x2000, 6)};
+      b.run(b.t + 40);
+      const uint64_t P = b.t;
+      b.probes[P] = Probe{0, 0x2000, true};
+      if (pass) b.clrs[W + pass] = 1u << 6;
+      b.run(P + 30);
+      if (!pass) {
+        W = b.core.lastMonTouch();
+        EXPECT(b.wakes.size() == 1, "the first pass wakes");
+      } else if (pass == 1) {
+        EXPECT(b.wakes.empty(), "a clear in the pick's cycle sends no wake (%zu)", b.wakes.size());
+      } else {
+        EXPECT(b.wakes.size() == 1 && b.wakes[0].first == W + 2, "a clear at W+2 is too late (%zu)", b.wakes.size());
+      }
+      EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+    }
+  });
+
   // dcu-prb-nodirty acks a dirty line without its data, refused.
   test("dcu-prb-nodirty-control", [&] {
     Config c = cfg(9);
@@ -1757,6 +1968,53 @@ int main(int argc, char **argv) {
       }
       EXPECT(b.h.bins["dcu_fill_held"] >= 1, "the fill went held");
       EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+    });
+
+  // MA rev 577 (b), fhq: an aged fill drops the park's want (no hold, no
+  // go), so it yields at most the hold and go decided before it aged. Bank
+  // 0's lookups lose for three cycles with no response credit (the park
+  // cap off, so seven answers park) while a clean miss's fill lands; one
+  // credit comes back as the fill ages, so the parked answers want the bank
+  // and most of their gos find no slot. fill-aged-nohold, the control,
+  // keeps the want: the fill waits behind the holds and DI-37's CHECK
+  // refuses it. fhq-off keeps the want and the yield CHECK, which refuses.
+  for (const char *mode : {"", "dcu-fill-aged-nohold", "dcu-fhq-off"})
+    test(*mode ? std::string(mode + 4).append("-control").c_str() : "fill-aged-yield", [&] {
+      Config c = cfg(9);
+      c.ways = 1;
+      c.park_want = 1;
+      c.park_bank = 0;
+      c.brk = mode;
+      Bench b(c);
+      std::vector<uint64_t> hot;
+      for (unsigned i = 1; hot.size() != 8; ++i)
+        if ((i * 8) % c.sets != (0x6000 / kLineBytes) % c.sets) hot.push_back(bank0(i));
+      for (uint64_t pa : hot) warm(b, pa);
+      b.yield = true;
+      b.reqs[b.t] = {rd(0, 2, 0x6000)};   // a clean miss: no victim read
+      b.run(b.t + 4);
+      const uint64_t F = b.mlc.back().first + b.mlc_lat;
+      unsigned id = 10;
+      for (uint64_t d = 0; d != 3; ++d)
+        for (unsigned s = 0; s != kSlots; ++s, ++id) b.reqs[F - 12 + d].push_back(rd(s, id, hot[(s + d) % 8]));
+      b.run(F - 12);
+      b.cred = 0;
+      b.run(F + ccv::prov::kDcuFillAge + 3);
+      b.cred = 1;
+      b.run(F + 60);
+      b.cred = 8;
+      b.run(F + 200);
+      if (*mode) {
+        EXPECT(refused(b, std::string(mode) == "dcu-fhq-off" ? "MA rev 577" : "DI-37"), "the control is refused");
+        return;
+      }
+      EXPECT(b.h.bins["dcu_want_fhq"] >= 1 && b.h.bins["dcu_fill_aged_yield"] >= 1, "fhq %llu, aged yields %llu",
+             (unsigned long long)b.h.bins["dcu_want_fhq"], (unsigned long long)b.h.bins["dcu_fill_aged_yield"]);
+      EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+      std::printf("  fill-aged-yield: parked %llu, aged yields %llu (max %llu a fill), want drops %llu (max %llu a fill)\n",
+                  (unsigned long long)b.h.bins["dcu_rsp_parked"], (unsigned long long)b.h.bins["dcu_fill_aged_yield"],
+                  (unsigned long long)b.h.peaks["dcu_fill_aged_yield_max"], (unsigned long long)b.h.bins["dcu_want_fhq"],
+                  (unsigned long long)b.h.peaks["dcu_want_fhq_max"]);
     });
 
   // The response park (MA-66, MA rev 406): a bank's late answer that finds
@@ -1898,6 +2156,51 @@ int main(int argc, char **argv) {
       if (ctl) EXPECT(lone_all >= 1, "the control leaves a CE'd answer without its second");
     });
 
+  // DI-232 (3), MA rev 559: dcu_btag's prefetch-bit clear, which the model
+  // drops exactly as the RTL does (Core::pfClrEdge). Seeded streams with
+  // the prefetcher on: two slots walk one region eight lines apart (one
+  // bank, sets one apart) a cycle after each other, so demands hit
+  // prefetched lines while the prefetcher's fills write the bank. A fill's
+  // W while a clear pends holds the bank (dcu_pf_clr_held), but a bank
+  // access holds its bank two cycles, so no demand's D2 meets the hold and
+  // no clear is lost. With btag's write port writing (pf-clr-write-port; no
+  // writer yet in the model or dcu_bctl), every clear behind the bank's
+  // pending one is lost and its line keeps its bit. never-drop, the
+  // control, loses none and pends none. The core refuses nothing.
+  for (unsigned mode : {0u, 1u, 2u})
+    test(mode == 0 ? "pf-clr-held" : mode == 1 ? "pf-clr-write-port" : "pf-clr-never-drop-control", [&] {
+      uint64_t lost = 0, held = 0, clr = 0;
+      for (unsigned seed = 1; seed != 9; ++seed) {
+        Config c = cfg(9);
+        c.pf.en = true;
+        c.pf_clr_drop = mode != 2;
+        Bench b(c);
+        b.core.testPfWritePort(mode != 0);
+        unsigned id = 10;
+        uint64_t x = seed * 0x9e3779b97f4a7c15ull;
+        const uint64_t base = 0x40000;
+        for (uint64_t d = 0; d != 600; ++d) {
+          x = x * 6364136223846793005ull + 1442695040888963407ull;
+          const uint64_t k = d / 2 + (x >> 62);
+          b.reqs[d].push_back(rd(d % 4, id++ & 0xff, base + (k + (d & 1 ? 8 : 0)) * kLineBytes));
+        }
+        b.run(900);
+        lost += b.h.bins["dcu_pf_clr_lost"];
+        held += b.h.bins["dcu_pf_clr_held"];
+        clr += b.h.bins["dcu_pf_clr"];
+        EXPECT(b.h.fails.empty(), "seed %u: %s", seed, b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+      }
+      if (g_verbose)
+        std::fprintf(stderr, "  pf clears %llu, held %llu, lost %llu\n", (unsigned long long)clr,
+                     (unsigned long long)held, (unsigned long long)lost);
+      if (mode == 0) {
+        EXPECT(clr >= 1 && held >= 1, "clears (%llu) and holds (%llu)", (unsigned long long)clr, (unsigned long long)held);
+        EXPECT(lost == 0, "a clear lost (%llu) with no write port", (unsigned long long)lost);
+      }
+      if (mode == 1) EXPECT(lost >= 1 && clr >= 1, "clears lost (%llu of %llu)", (unsigned long long)lost, (unsigned long long)(lost + clr));
+      if (mode == 2) EXPECT(lost == 0 && clr == 0 && held == 0, "never-drop: %llu lost, %llu pended", (unsigned long long)lost, (unsigned long long)clr);
+    });
+
   // DI-164 (1)(a), MI-185 (5): late answers whose reads were CE'd, bank 0
   // contended (seeded streams, MIU's side driven here, no A1 gate). Some
   // CE entry is written before its read's late answer parks (so it does
@@ -1923,6 +2226,7 @@ int main(int argc, char **argv) {
           Config c = cfg(9);
           c.ecc_every = ev;
           c.ce_second = true;
+          c.park_want = 0;   // the opportunistic go this stimulus was built on (the want hold leaves no unmerged drop in it)
           if (mode == 1) c.brk = "dcu-park-ce-unmerged-kept";
           if (mode == 2) c.brk = "ce-drop-keeps-pin";
           Bench b(c);
@@ -1985,6 +2289,90 @@ int main(int argc, char **argv) {
       if (mode == 2) EXPECT(kept_pin >= 1, "the control keeps a dropped entry's pin");
     });
 
+  // MA rev 580 (6): a CE entry written between a late answer's want and its
+  // go, under the defaults (the want hold, park_want 1). The stimulus of
+  // park-ce-unmerged-drop, with a third hot line of bank 0 and three
+  // densities; under the want hold it reaches dcu_park_ce_unmerged_drop
+  // too (a search of 3 x 13 x 32 streams found 30; the ten pinned here
+  // drop and keep MIU's credits), so the drop path stays live past the
+  // knob, and the same three
+  // checks hold here: no request answered again after a clean answer, no
+  // dropped entry's pin past its retire cycle, no pin past the stream.
+  // The two controls, each must fail, as in the old mode's test.
+  for (unsigned mode : {0u, 1u, 2u})
+    test(mode == 1 ? "park-ce-unmerged-want-kept-control" : mode == 2 ? "ce-drop-want-keeps-pin-control" : "park-ce-unmerged-want-drop", [&] {
+      const bool ctl = mode != 0;
+      uint64_t drop = 0;
+      unsigned dup_all = 0, kept_pin = 0, hits = 0;
+      // {density, CE period, seed}
+      static const unsigned pin[][3] = {{0, 3, 26}, {0, 4, 26}, {0, 11, 8}, {0, 12, 18}, {1, 10, 6},
+                                        {2, 6, 8},  {2, 6, 18}, {2, 13, 4}, {2, 13, 11}, {2, 13, 22}};
+      for (const auto &p : pin) {
+            const unsigned mix = p[0], ev = p[1], seed = p[2];
+            Config c = cfg(9);
+            c.ecc_every = ev;
+            c.ce_second = true;
+            if (mode == 1) c.brk = "dcu-park-ce-unmerged-kept";
+            if (mode == 2) c.brk = "ce-drop-keeps-pin";
+            Bench b(c);
+            std::vector<uint64_t> l;
+            for (unsigned k = 0; k != 8; ++k) l.push_back(0x10000 + uint64_t(k) * kLineBytes);   // banks 0..7
+            const uint64_t pl = l[0] + 8 * kLineBytes, pm = l[0] + 16 * kLineBytes;   // bank 0
+            for (uint64_t pa : l) warm(b, pa);
+            warm(b, pl);
+            warm(b, pm);
+            const uint64_t T = b.t;
+            unsigned id = 10;
+            uint64_t x = seed * 0x9e3779b97f4a7c15ull + mix;
+            const unsigned step = mix == 1 ? 1 : 2, span = mix == 2 ? 60 : 30;
+            for (uint64_t d = 0; d < span; d += step)
+              for (unsigned s = 0; s != kSlots; ++s, ++id) {
+                x = x * 6364136223846793005ull + 1442695040888963407ull;
+                const unsigned r = unsigned(x >> 59);   // 0..31
+                b.reqs[T + d].push_back(rd(s, id, r < 3 ? pl : r < 5 ? pm : r < 8 ? l[0] : l[1 + (r % 7)]));
+              }
+            std::vector<uint64_t> all = l;
+            all.push_back(pl);
+            all.push_back(pm);
+            while (b.t < T + 400) {
+              std::vector<size_t> pre;
+              for (uint64_t pa : all) pre.push_back(b.core.ceOpenOf(pa));
+              const uint64_t d0 = b.h.bins["dcu_park_ce_unmerged_drop"];
+              b.run(b.t + 1);
+              const uint64_t dd = b.h.bins["dcu_park_ce_unmerged_drop"] - d0;
+              if (!dd) continue;
+              for (size_t k = 0; k != all.size(); ++k)
+                if (all[k] == b.core.lastCeDropLine() && b.core.ceOpenOf(all[k]) + dd > pre[k]) ++kept_pin;
+            }
+            const unsigned ev_ = ev, sd = seed, mx = mix;
+            const uint64_t dr = b.h.bins["dcu_park_ce_unmerged_drop"];
+            drop += dr;
+            hits += dr != 0;
+            unsigned dup = 0;
+            for (size_t i = 0; i != b.rsps.size(); ++i)
+              for (size_t k = i + 1; k != b.rsps.size() && b.rsps[i].t >= T; ++k)
+                if (b.rsps[k].r.req_id == b.rsps[i].r.req_id && b.rsps[i].r.flip < 0) {
+                  ++dup;
+                  break;
+                }
+            if (!ctl) EXPECT(b.h.fails.empty(), "mix %u period %u seed %u: %s", mx, ev_, sd, b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+            bool held = b.core.ceOpenCount() != 0;
+            for (uint64_t pa : all) held |= b.core.linePinned(pa);
+            if (!ctl) EXPECT(!held, "mix %u period %u seed %u: a pin outlives the stream", mx, ev_, sd);
+            if (!ctl) EXPECT(dup == 0, "mix %u period %u seed %u: %u request(s) answered again after a clean answer", mx, ev_, sd, dup);
+            dup_all += dup;
+          }
+      std::printf("  park-ce-unmerged-want%s: drops %llu in %u streams, answered again %u, pin kept past its drop %u\n",
+                  mode == 1 ? " (control: entry kept)" : mode == 2 ? " (control: pin kept)" : "",
+                  (unsigned long long)drop, hits, dup_all, kept_pin);
+      if (mode == 0) {
+        EXPECT(hits == 10, "every pinned stream drops an unmerged CE entry under the want hold: %u of 10", hits);
+        EXPECT(kept_pin == 0, "%u dropped entries kept their pin past their retire cycle", kept_pin);
+      }
+      if (mode == 1) EXPECT(dup_all >= 1, "the control answers a request again after its clean answer");
+      if (mode == 2) EXPECT(kept_pin >= 1, "the control keeps a dropped entry's pin");
+    });
+
   // MA rev 462 (4): a park re-read goes on a bank freed for it at L-6: the
   // bank's access two cycles before, or a hold of the cycle between when
   // nothing else queues (its waiters held back by order or a pin ask for
@@ -1996,6 +2384,7 @@ int main(int argc, char **argv) {
       Config c = cfg(9);
       c.park_bank = 0;
       c.park_free = true;
+      c.park_want = 0;   // the free bit's mode, not the want hold's (now the default)
       Bench b(c);
       std::vector<uint64_t> l;
       for (unsigned k = 0; k != 8; ++k) l.push_back(0x10000 + uint64_t(k) * kLineBytes);   // banks 0..7
@@ -2025,6 +2414,61 @@ int main(int argc, char **argv) {
              (unsigned long long)b.h.bins["dcu_park_hold_busy"]);
       EXPECT(b.rsp(2) && b.rsp(9), "the parked answer and the store answered");
   });
+
+  // MA rev 575: a younger store never writes a line an older load's parked
+  // answer re-reads. The load (a bank-conflict loser) reads, finds no slot at
+  // its launch and parks; the store, younger, of its line, is held at its
+  // grant from the load's read to its park decision (dcu_store_hold), and
+  // after that by the park's own store hold. The parked answer carries the
+  // line as it was. dcu-store-nohold, the control, grants it: its write lands
+  // before the re-read, which answers the store's byte, and the pin CHECK
+  // (MA rev 408) catches it.
+  // Mode 2, the RTL's, holds on any older late answer of the bank; mode 3
+  // (MA rev 578 (3) (b)) on one of the store's set, compared a cycle early.
+  for (int v : {0, 1, 2, 3})
+    test(v == 1 ? "store-hold-control" : v == 3 ? "store-hold-set-early" : v ? "store-hold-bank" : "store-hold", [&] {
+      const int ctl = v == 1;
+      unsigned held = 0, wrong = 0, parked = 0, caught_n = 0;
+      for (uint64_t sd = 1; sd != 8; ++sd) {
+        Config c = cfg(9);
+        c.park_bank = 0;
+        c.store_hold = v >= 2 ? unsigned(v) : 1;
+        if (ctl) c.brk = "dcu-store-nohold";
+        Bench b(c);
+        std::vector<uint64_t> l;
+        for (unsigned k = 0; k != 8; ++k) l.push_back(0x10000 + uint64_t(k) * kLineBytes);   // banks 0..7
+        const uint64_t pl = l[0] + 8 * kLineBytes, o0 = l[0] + 16 * kLineBytes;   // bank 0
+        for (uint64_t pa : l) warm(b, pa);
+        warm(b, pl);
+        warm(b, o0);
+        b.reqs[b.t].push_back(st(0, 61, pl, 1, 0x5a));   // owned: the store below hits
+        b.run(b.t + 60);
+        const uint64_t T = b.t;
+        b.reqs[T] = {rd(0, 1, l[0]), rd(1, 2, pl)};
+        unsigned id = 10;
+        for (uint64_t d = 1; d != 40; ++d)
+          for (unsigned s = 0; s != kSlots; ++s, ++id) {
+            if (d == sd && s == 3) b.reqs[T + d].push_back(st(3, 9, pl, 0, uint8_t(pat(pl, 0) ^ 0xff)));
+            else b.reqs[T + d].push_back(rd(s, id, d % 2 ? (s == 3 ? o0 : l[5 + s]) : l[1 + s]));
+          }
+        b.run(T + 200);
+        bool caught = false;
+        for (const std::string &f : b.h.fails) caught |= f.find("changed before its re-read") != std::string::npos;
+        if (ctl) caught_n += caught;
+        if (!ctl || !caught) EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+        const Rsp *r = b.rsp(2);
+        EXPECT(r && b.rsp(9), "store at +%llu: the load and the store answered", (unsigned long long)sd);
+        held += b.h.bins["dcu_store_hold"] != 0;
+        parked += b.h.bins["dcu_rsp_parked"] != 0;
+        if (r && r->data && r->line[0] != pat(pl, 0)) ++wrong;
+        if (!ctl) EXPECT(!r || r->line[0] == pat(pl, 0), "store at +%llu: the parked answer read the younger store's byte",
+                         (unsigned long long)sd);
+      }
+      std::printf("  store-hold%s: held in %u of 7, parked in %u, answers with the store's byte %u, pin CHECK %u\n",
+                  ctl ? " (control: no hold)" : "", held, parked, wrong, caught_n);
+      EXPECT(held >= 1, "the hold met: %u", held);
+      if (ctl) EXPECT(wrong >= 1 && caught_n >= 1, "the control answers a parked load with a younger store's byte, and the pin CHECK catches it");
+    });
 
   // CCV_DCU_LOAD_QUEUE_BOUND (MA rev 417, 423; TI-718): the model's bounds,
   // built from its Config, equal the params' derives at the defaults; a bank

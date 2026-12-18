@@ -13,8 +13,10 @@ both.
 **Status.** FA's spec for FET is at cycle-model depth: the FET tab of the
 per-block specs, sections F1 to F14, after five grilling rounds with AR, OA,
 TI, IS and CP (FA-13, FA-16, FA-20, FA-22, FA-23) and an independent read
-done as the model's author would do it (FET F14). **F14 wins over older text
-in the tab.** Everything still open is listed in section 6 with the default
+done as the model's author would do it (FET F14). **F15 (the answers to FI's
+rows) wins over F14, and F14 over older text in the tab; where this file
+predates F15, F15 wins** (the wrong path, F15 (13)-(18); the issue gate's
+cover rule, F15 (14)). Everything still open is listed in section 6 with the default
 the model takes until it closes. The RTL partition (the module table and
 port budgets) is FA's next phase; until it lands, FI builds the model only.
 

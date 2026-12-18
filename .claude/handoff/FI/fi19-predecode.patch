@@ -1,0 +1,142 @@
+diff --git a/sim/fet/fet_predecode.cpp b/sim/fet/fet_predecode.cpp
+index 56477713a..ea2399ee3 100644
+--- a/sim/fet/fet_predecode.cpp
++++ b/sim/fet/fet_predecode.cpp
+@@ -16,13 +16,20 @@
+ //     st.pred, global and shared) and, in D, 10010-10011 (the .local forms)
+ //     carry a predicate mask in [14:11], one slot per predicate (MASK_POP).
+ // Target = PC + length + 2 x offset (Format E's offset base, normative).
+-// An interim (F15 (14) (f)): FET's predecode reads TI's generated encoding
+-// table (encOfWord and encField over kOpEnc, TI-855) once it reaches this
+-// branch; this file goes then.
++// The kind and the slot count are the opcode table's (F15 (14) (f); FA rev
++// 96, EI-16; TI-896, TI-901): the row predecodeOfWord finds by the opcode
++// alone (the fixed bits within [10:0]), its fet_kind, and slotsOfWord, the
++// one count FET charges and DEC pads a refused word to (FI-18 (a)). A word
++// no row claims is none, one slot. The format decode below gives a jump's
++// or branch's offset; for a known opcode its kind and slots agree with the
++// table's (FI-19), and the control predecode-format puts them back.
+ //===----------------------------------------------------------------------===//
+ #include "fet_predecode.h"
+ 
++#include "stub.h"
++
+ #include <algorithm>
++#include <array>
+ #include <cstring>
+ 
+ namespace ccv {
+@@ -50,7 +57,7 @@ static int64_t sext(uint64_t v, unsigned bits) {
+ 
+ static unsigned pop(uint64_t v) { return unsigned(__builtin_popcountll(v)); }
+ 
+-Pre predecode(uint64_t w, const char *brk) {
++static Pre formatDecode(uint64_t w, const char *brk) {
+   Pre p;
+   const unsigned lc = unsigned(w & 3u);
+   p.bytes = lengthOf(uint16_t(w));
+@@ -105,5 +112,28 @@ Pre predecode(uint64_t w, const char *brk) {
+   return p;
+ }
+ 
++/// predecodeOfWord reads only the bits within kPredecodeBits, so one lookup
++/// per value of them serves every word.
++static const skel::OpEnc *rowOf(uint64_t w) {
++  static const auto table = [] {
++    std::array<const skel::OpEnc *, skel::kPredecodeBits + 1> t{};
++    for (uint64_t v = 0; v <= skel::kPredecodeBits; ++v) t[v] = skel::predecodeOfWord(v);
++    return t;
++  }();
++  return table[w & skel::kPredecodeBits];
++}
++
++Pre predecode(uint64_t w, const char *brk) {
++  Pre p = formatDecode(w, brk);
++  // predecode-format: the format's own kind and slots, the table unread.
++  if (std::strcmp(brk, "predecode-format") == 0) return p;
++  const uint64_t lw = p.bytes >= 8 ? w : w & ((uint64_t(1) << (8 * p.bytes)) - 1);
++  const skel::OpEnc *e = rowOf(lw);
++  p.kind = e ? Kind(skel::kOps[e->opcode - 1].fet_kind) : Kind::None;
++  p.slots = skel::slotsOfWord(lw, p.bytes);
++  if (p.kind != Kind::Jump && p.kind != Kind::Branch) p.off = 0;
++  return p;
++}
++
+ } // namespace fet
+ } // namespace ccv
+diff --git a/sim/fet/fet_predecode.h b/sim/fet/fet_predecode.h
+index 2275b15ae..6d40c64ff 100644
+--- a/sim/fet/fet_predecode.h
++++ b/sim/fet/fet_predecode.h
+@@ -6,10 +6,11 @@
+ // (docs/isa-v1.9-operation-map-and-encoding.md): section 2 for the length
+ // and the format tag, section 3 for Formats E, K, D, M and I.
+ //
+-// Nothing in either repo maps bytes to an ops.json row, so FET decodes the
+-// few fields it needs itself, as its RTL will. The block wrapper checks every
+-// fetched instruction's kind and slots against the oracle record's opcode
+-// row (check side only); a drift fails there.
++// The kind and the slot count are the opcode table's: the row TI's
++// predecodeOfWord finds by the opcode alone, and slotsOfWord (FI-19; F15
++// (14) (f), FA rev 96). FET decodes a jump's offset from the format itself,
++// as its RTL will. The block wrapper checks every fetched instruction's kind
++// and slots against the oracle record's opcode row (check side only).
+ //===----------------------------------------------------------------------===//
+ #ifndef CCV_FET_PREDECODE_H
+ #define CCV_FET_PREDECODE_H
+diff --git a/sim/fet/fet_test.cpp b/sim/fet/fet_test.cpp
+index 362f2530c..c240891d5 100644
+--- a/sim/fet/fet_test.cpp
++++ b/sim/fet/fet_test.cpp
+@@ -339,12 +339,14 @@ void tPredecode(Ctx &c) {
+       {Asm::eBraPred(131071, 5), 4, Kind::Branch, 1, 131071},
+       {Asm::eCall(-65536), 4, Kind::Jump, 1, -65536},
+       {(uint64_t(0x80) << 8) | (49u << 2) | 2u, 2, Kind::Jump, 1, -128},   // bra.short
+-      {(uint64_t(0x05) << 8) | (50u << 2) | 2u, 2, Kind::Jump, 1, 5},      // call.short
++      // call.short: an ISA instruction no row claims (kOpUnclaimed), so the
++      // table's none and one slot, as DEC's F-ILLEGAL is one (FI-19).
++      {(uint64_t(0x05) << 8) | (50u << 2) | 2u, 2, Kind::None, 1, 0},
+       {(53u << 2) | 2u, 2, Kind::Ret, 1, 0},
+       {(54u << 2) | 2u, 2, Kind::Exit, 1, 0},
+       {(52u << 2) | 2u, 2, Kind::BarWait, 1, 0},
+       {(48u << 2) | 2u, 2, Kind::Chwidth, 1, 0},
+-      {(4u << 6) | (0xAu << 2), 4, Kind::BarWait, 1, 0},           // bar.wait.phase
++      {(4u << 6) | (0xAu << 2), 4, Kind::None, 1, 0},              // bar.wait.phase: unclaimed, as call.short
+       {(5u << 6) | (0xAu << 2), 4, Kind::TimedWait, 1, 0},         // nanowait
+       {(7u << 6) | (0xAu << 2), 4, Kind::TimedWait, 1, 0},         // mwait
+       {(3u << 6) | (0xAu << 2), 4, Kind::None, 1, 0},              // bar.init
+@@ -354,8 +356,11 @@ void tPredecode(Ctx &c) {
+       {(0xBu << 11) | (8u << 6) | (0x8u << 2), 4, Kind::None, 3, 0},   // ld.pred {P0,P1,P3}
+       {(0xFu << 11) | (19u << 6) | (0x8u << 2), 4, Kind::None, 4, 0},  // st.pred.local
+       {(0xFu << 11) | (1u << 6) | (0x8u << 2), 4, Kind::None, 1, 0},   // st.global
++      {(8u << 6) | (0x8u << 2), 4, Kind::None, 1, 0},              // ld.pred, empty mask: 1 (slotsOfWord)
++      {0x7e7u, 6, Kind::None, 1, 0},                               // Format M's tag, no row's opcode: 1
++      {0x3a4u, 4, Kind::None, 1, 0},                               // a word no row claims
+       {(2u << 6) | (0x9u << 2), 4, Kind::None, 2, 0},              // an atomic
+-      {uint64_t(1) << 32 | (2u << 6) | (0x9u << 2) | 3u, 6, Kind::None, 2, 0},   // CAS
++      {uint64_t(1) << 32 | (16u << 6) | (0x9u << 2) | 3u, 6, Kind::None, 2, 0},  // CAS_G
+   };
+   for (const Row &r : rows) {
+     const Pre p = predecode(r.w, c.brk.c_str());
+@@ -1549,7 +1554,7 @@ const Test kTests[] = {
+ 
+ /// The negative controls (Cfg::brk), each with the test that must catch it.
+ const char *const kControls[] = {
+-    "predecode-len", "redirect-early", "jump-free", "lb-miss-free", "credit-over",
++    "predecode-len", "predecode-format", "redirect-early", "jump-free", "lb-miss-free", "credit-over",
+     "ckpt-over",     "stale-gen-load", "fill-dup", "half-early",   "epoch-early",   "hold-skip",     "wp-row-skip",
+     // Slice 2.
+     "switch-early",  "merge-free",     "fair-late", "fair-off",     "ret-nostop",    "stale-pick",
+diff --git a/sim/fet/run-tests.sh b/sim/fet/run-tests.sh
+index c4670e9ff..38977a42b 100755
+--- a/sim/fet/run-tests.sh
++++ b/sim/fet/run-tests.sh
+@@ -5,7 +5,7 @@
+ set -euo pipefail
+ cd "$(dirname "$0")/../.."
+ mkdir -p build/fet
+-g++ -std=c++17 -O2 -Wall -Wextra -Werror -Isim/generated -Isim/fet \
++g++ -std=c++17 -O2 -Wall -Wextra -Werror -Isim/include -Isim/skel -Isim/generated -Isim/fet \
+   sim/fet/fet_predecode.cpp sim/fet/fet_core.cpp sim/fet/fet_test.cpp \
+   -o build/fet/fet-test
+ build/fet/fet-test
