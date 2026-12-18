@@ -328,6 +328,41 @@ json.dump(d, open(sys.argv[3], "w"))
 SIM_LIMIT = float(os.environ.get("CCV_CG_SIM_LIMIT", "1800"))
 
 
+# A failed command names how it ended and the disk it left (WI-84, IN,
+# 2026-12-17): a scoped gate's write_verilog of miu_rec_80 failed with an
+# empty message (yosys -q), and nothing said the disk had filled. Under
+# LOW_DISK_GB free, the note carries DISK_LOW_TEXT, which
+# tools/disk-preflight.py's report reads in a section's log as the disk's.
+LOW_DISK_GB = 1.0
+DISK_LOW_TEXT = "disk nearly full when it failed"
+
+
+def child_note(rc, free):
+    """The line run() adds to a failed command's stderr: its exit or
+    signal, and free bytes on build/'s disk."""
+    if rc == 124:
+        why = "exit 124, past its time limit"
+    elif rc in (-9, 137):
+        why = "SIGKILL (the memory killer, or a limit)"
+    elif rc < 0:
+        why = "signal %d" % -rc
+    else:
+        why = "exit %d" % rc
+    note = "check-cg: the command ended with %s; %.1f GB free on build/'s disk" % (why, free / 1e9)
+    if free < LOW_DISK_GB * 1e9:
+        note += "; " + DISK_LOW_TEXT
+    return note
+
+
+def disk_free(path=None):
+    path = path or (BUILD if os.path.isdir(BUILD) else ROOT)
+    try:
+        st = os.statvfs(path)
+        return st.f_bavail * st.f_frsize
+    except OSError:
+        return -1
+
+
 def run(cmd, cwd=ROOT, limit=None, **kw):
     """The command's CompletedProcess, as subprocess.run with its output
     captured; its peak memory, with its children's, goes to the unit this
@@ -362,7 +397,10 @@ def run(cmd, cwd=ROOT, limit=None, **kw):
     with os.fdopen(rfd) as f:
         told = f.read().strip()
     note_rss((int(told) if told else ru.ru_maxrss) << 10)
-    return subprocess.CompletedProcess(cmd, p.returncode, got["out"], got["err"])
+    err = got["err"]
+    if p.returncode:
+        err = err + ("" if not err or err.endswith("\n") else "\n") + child_note(p.returncode, disk_free()) + "\n"
+    return subprocess.CompletedProcess(cmd, p.returncode, got["out"], err)
 
 
 # == Heavy units, one at a time (DA, 2026-11-01) ===============================
@@ -3936,6 +3974,27 @@ def main_check(only=None, verbose=False):
 FIXTURE_DIR = os.path.join(ROOT, "test", "cg", "fixtures")
 
 
+def child_note_claims():
+    """WI-84: a failed command's stderr ends with how it ended and the free
+    disk, the low-disk marker under LOW_DISK_GB; a command that passed
+    carries no note (the control)."""
+    bad = []
+    r = run(["/bin/sh", "-c", "exit 3"])
+    if not (r.returncode == 3 and "ended with exit 3;" in r.stderr and "GB free on build/'s disk" in r.stderr):
+        bad.append("child note: a command that exited 3 with no message said %r" % r.stderr[-200:])
+    r = run(["/bin/sh", "-c", "echo fine >&2"])
+    if r.returncode or r.stderr != "fine\n":
+        bad.append("child note: a command that passed carries %r" % r.stderr[-200:])
+    r = run(["/bin/sh", "-c", "kill -9 $$"])
+    if "SIGKILL" not in r.stderr:
+        bad.append("child note: a killed command was not named SIGKILL: %r" % r.stderr[-200:])
+    if DISK_LOW_TEXT not in child_note(1, int(0.2e9)) or DISK_LOW_TEXT in child_note(1, int(5e9)):
+        bad.append("child note: the low-disk marker is not set under %g GB only" % LOW_DISK_GB)
+    if "past its time limit" not in child_note(124, int(5e9)):
+        bad.append("child note: exit 124 is not named the time limit")
+    return bad
+
+
 def size_claims():
     """The unit size cap (Daniel, 2026-12-16): the bytes' count is the
     parsed netlist's, at any read size; a unit over the cap is a failure
@@ -4248,6 +4307,12 @@ def bench_selftest(expect):
                "bench was: %s" % refused)
 
 
+def spans_aside():
+    """Stop as_unit writing holds to the gate's heavy-spans: a selftest's
+    fixture units are not the gate's (PI-33)."""
+    os.environ.pop("CCV_HEAVY_SPANS", None)
+
+
 def heavy_selftest(expect):
     """The heavy-unit lock and the light limit, each a control: two heavy
     units never overlap with the lock on and do without it; a light unit
@@ -4262,6 +4327,16 @@ def heavy_selftest(expect):
     heavy = {"fx_h1", "fx_h2"}
     saved = os.environ.get("CCV_HEAVY_SERIAL")
     saved_times = (UNIT_TIME.copy(), LOCK_WAIT.copy())
+    # The fixture units' holds never reach the gate's heavy-spans (PI-33: a
+    # gate's selftest wrote fx_h1 and fx_h2 there, and gate-apart failed
+    # miu_rtl beside them). The gate's file is set aside for the whole
+    # selftest; a stand-in takes its place, and must stay empty.
+    saved_spans = os.environ.get("CCV_HEAVY_SPANS")
+    stand_in = os.path.join(BUILD, "fixture", "gate-heavy-spans")
+    if os.path.exists(stand_in):
+        os.remove(stand_in)
+    os.environ["CCV_HEAVY_SPANS"] = stand_in
+    spans_aside()
 
     def spans(on, names=("fx_h1", "fx_h2")):
         os.environ["CCV_HEAVY_SERIAL"] = "1" if on else "0"
@@ -4462,6 +4537,14 @@ def heavy_selftest(expect):
             os.environ.pop("CCV_HEAVY_SERIAL", None)
         else:
             os.environ["CCV_HEAVY_SERIAL"] = saved
+        leaked = open(stand_in).read().splitlines() if os.path.exists(stand_in) else []
+        if saved_spans is None:
+            os.environ.pop("CCV_HEAVY_SPANS", None)
+        else:
+            os.environ["CCV_HEAVY_SPANS"] = saved_spans
+        expect(not leaked, "check-cg's selftest wrote %d fixture holds into the gate's "
+               "heavy-spans (%s): gate-apart fails a section beside them (PI-33)"
+               % (len(leaked), ", ".join(l.split()[0] for l in leaked[:3])))
 
 
 def late_reads(u, mods):
@@ -4551,6 +4634,7 @@ def selftest():
     if not unmeasured([failing]):
         bad.append("a unit whose bench fails was not reported")
     bad += size_claims()
+    bad += child_note_claims()
 
     def findings():
         out = []

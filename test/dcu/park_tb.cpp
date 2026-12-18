@@ -80,6 +80,7 @@ struct Model {
   bool cap = false, old = false;
   unsigned vpin = 0;
   bool wpin = false;
+  unsigned spin = 0;                 // the store read's way mask (MA rev 578 (4))
   unsigned nvalid() const {
     unsigned n = 0;
     for (bool x : v) n += x;
@@ -90,14 +91,14 @@ struct Model {
 struct In {
   bool av = false, lost = false, ce = false, go = false;
   Desc ds;
-  unsigned vck = 0, wck = 0, wway = 0;
+  unsigned vck = 0, wck = 0, wway = 0, sck = 0;
   bool fl = false;      // dcu_mshr's F+1 lead for the bank: its set is the check's
   unsigned fls = 0;
 };
 
 // Coverage of the model's own events.
 struct Cov {
-  unsigned merge = 0, second = 0, cap = 0, old = 0, go = 0, w1 = 0, w2 = 0, wc = 0, room = 0, noans = 0, rce = 0;
+  unsigned merge = 0, second = 0, cap = 0, old = 0, go = 0, w1 = 0, w2 = 0, wc = 0, room = 0, noans = 0, rce = 0, spin = 0;
   unsigned d34 = 0, lead = 0;
   unsigned stay = 0;            // an entry staying, its late age restarted   // a pin from the D3/D4 carry; a lead's check pinned
 };
@@ -189,22 +190,26 @@ Model step(const Model &m, const In &in, Cov &cov, bool &overflow) {
   // The pin: the entries, s1 at D5, s2 at D6 and D7 (the write-in rows),
   // and the answers at D3 and D4 from dcu_bctl's carry, against the check's
   // set: a fill's lead's when one comes, else vck (MA rev 464).
-  unsigned vp = 0;
+  unsigned vp = 0, sp = 0;
   bool wp = false;
   const unsigned chk = in.fl ? in.fls : in.vck;
   auto row = [&](bool v, const Desc &x, unsigned *hit) {
     if (!v) return;
     if (x.set == chk) vp |= 1u << x.way;
+    if (x.set == in.sck) sp |= 1u << x.way;
     if (x.set == in.wck && x.way == in.wway) wp = true;
     if (hit && (x.set == chk || (x.set == in.wck && x.way == in.wway))) ++*hit;
   };
   if ((in.av || m.avq) && in.ds.set == chk) vp |= 1u << in.ds.way, ++cov.d34;
+  if ((in.av || m.avq) && in.ds.set == in.sck) sp |= 1u << in.ds.way;
   for (unsigned e = 0; e < kNe; ++e) row(m.v[e], m.d[e], nullptr);
   row(m.s1v, m.s1, m.lsq ? &cov.w1 : nullptr);
   row(m.s2v || m.ceq, m.s2, m.ceq ? &cov.w2 : nullptr);
   if (in.fl && vp) ++cov.lead;
   n.vpin = vp;
   n.wpin = wp;
+  n.spin = sp;
+  cov.spin += sp != 0;
   return n;
 }
 
@@ -268,6 +273,7 @@ void drive(Vdcu_park &d, const In &in) {
   d.fls_cc07h = in.fls;
   d.wck_set_cc08h = in.wck;
   d.wck_way_cc08h = in.wway;
+  d.sck_set_cc08h = in.sck;
 }
 
 // A bank access in flight: its answer's events by cycle.
@@ -322,6 +328,8 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     b.expect(unsigned(d.vpin_cc09h) == m.vpin,
              "vpin " + std::to_string(d.vpin_cc09h) + " want " + std::to_string(m.vpin));
     b.expect(bool(d.wpin_cc09h) == m.wpin, "wpin");
+    b.expect(unsigned(d.spin_cc09h) == m.spin,
+             "spin " + std::to_string(d.spin_cc09h) + " want " + std::to_string(m.spin));
     if (!ctl.empty() && b.fails) break;   // a control has diverged
 
     // ---- This cycle's inputs ------------------------------------------------
@@ -399,7 +407,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     while (!accs.empty() && accs.front().at + 8 < now) accs.pop_front();
     for (auto it = busy.begin(); it != busy.end() && *it + 4 < now;) it = busy.erase(it);
     // The checks: biased to the sets held, staged or arriving.
-    static unsigned vck = 0, wck = 0, wway = 0;
+    static unsigned vck = 0, wck = 0, wway = 0, sck = 0;
     const bool move = rnd || (scenario != "idle" && (ni.av || ni.go));
     if (move) {
       std::vector<Desc> live;
@@ -409,16 +417,18 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
       if (m.s2v || m.ceq) live.push_back(m.s2);
       if (ni.av || m.avq) live.push_back(ni.ds);   // the D3/D4 carry
       auto pickd = [&]() { return live.empty() || below(3) == 0 ? Desc{below(64), below(8)} : live[below(unsigned(live.size()))]; };
-      const Desc a = pickd(), bb = pickd(), lf = pickd();
+      const Desc a = pickd(), bb = pickd(), lf = pickd(), sc = pickd();
       vck = a.set;
       ni.fl = below(6) == 0;
       ni.fls = lf.set;
       wck = bb.set;
       wway = below(4) == 0 ? below(8) : bb.way;
+      sck = sc.set;
     }
     ni.vck = vck;
     ni.wck = wck;
     ni.wway = wway;
+    ni.sck = sck;
     drive(d, ni);
     m = step(m, ni, cov, overflow);
     if (overflow && ctl.empty()) {
@@ -428,9 +438,9 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     b.edge();
   }
   if (rnd && ctl.empty() &&
-      (!cov.merge || !cov.second || !cov.cap || !cov.old || !cov.go || !cov.w1 || !cov.w2 || !cov.wc || !cov.noans || !cov.rce || !cov.d34 || !cov.lead || !cov.stay)) {
-    std::fprintf(stderr, "park: coverage: merge %u, second %u, cap %u, old %u, go %u, write-in s1 %u, s2 %u, ce entry %u, CE with no answer %u, re-read CE %u, D3/D4 pin %u, lead pin %u, stay %u\n",
-                 cov.merge, cov.second, cov.cap, cov.old, cov.go, cov.w1, cov.w2, cov.wc, cov.noans, cov.rce, cov.d34, cov.lead, cov.stay);
+      (!cov.merge || !cov.second || !cov.cap || !cov.old || !cov.go || !cov.w1 || !cov.w2 || !cov.wc || !cov.noans || !cov.rce || !cov.d34 || !cov.lead || !cov.stay || !cov.spin)) {
+    std::fprintf(stderr, "park: coverage: merge %u, second %u, cap %u, old %u, go %u, write-in s1 %u, s2 %u, ce entry %u, CE with no answer %u, re-read CE %u, D3/D4 pin %u, lead pin %u, stay %u, store pin %u\n",
+                 cov.merge, cov.second, cov.cap, cov.old, cov.go, cov.w1, cov.w2, cov.wc, cov.noans, cov.rce, cov.d34, cov.lead, cov.stay, cov.spin);
     ++b.fails;
   }
   std::printf("park%s %s: %llu cycles, %u values checked, %u mismatches: %s\n",
@@ -438,8 +448,8 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
               rnd ? "random" : scenario.c_str(), (unsigned long long)b.cyc, b.checked, b.fails,
               b.fails ? "FAIL" : "PASS");
   if (rnd && ctl.empty())
-    std::printf("park: coverage: merge %u, second %u, cap %u, old %u, go %u, write-in s1 %u, s2 %u, ce entry %u, CE with no answer %u, re-read CE %u, D3/D4 pin %u, lead pin %u, stay %u\n",
-                cov.merge, cov.second, cov.cap, cov.old, cov.go, cov.w1, cov.w2, cov.wc, cov.noans, cov.rce, cov.d34, cov.lead, cov.stay);
+    std::printf("park: coverage: merge %u, second %u, cap %u, old %u, go %u, write-in s1 %u, s2 %u, ce entry %u, CE with no answer %u, re-read CE %u, D3/D4 pin %u, lead pin %u, stay %u, store pin %u\n",
+                cov.merge, cov.second, cov.cap, cov.old, cov.go, cov.w1, cov.w2, cov.wc, cov.noans, cov.rce, cov.d34, cov.lead, cov.stay, cov.spin);
   return b.fails ? 1 : 0;
 }
 
