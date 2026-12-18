@@ -2,7 +2,7 @@
 
 ## Register (doc JApHYjaUESeq8tsGMGXMU5)
 - **AR tab:** node bc521c46-9710, responses table m8yvbw8rqgz.2139.
-  - Latest row: AR 578 (tab rev 587; row id: read the tab); the next row inserts after it.
+  - Latest row: AR 578 .942747 (tab rev 587); the next row inserts after it.
   - DA tab latest row .156235 (rev 155, Daniel settles the rcu_lane_ops budget with RA).
   - A find-replace through the Docs update tool failed with a JSON parse error
     four times on 11-21; clarify in the notice instead of retrying.
