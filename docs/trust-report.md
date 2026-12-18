@@ -134,6 +134,7 @@ so this is a build artifact rather than something to remember.
 | `sim/skel/stub.h` | — | `CCV_DCU_SETS`, `CCV_DCU_WAYPRED_BITS` |
 | `sim/syu/syu_core.cpp` | — | `CCV_SYU_KILL_ACK_BOUND` |
 | `sim/syu/syu_core.h` | — | — |
+| `sim/syu/syu_test.cpp` | — | `CCV_SYU_KILL_ACK_BOUND` |
 | `test/cg/tb_cg_clk.sv` | — | `CCV_CG_HYST_W` |
 | `test/cg/tb_cg_csr_hdr.sv` | `CCV_L_W_CSR_WORD` | — |
 | `test/cg/tb_cg_err.sv` | `CCV_L_W_CSR_WORD` | — |
