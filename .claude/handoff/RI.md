@@ -35,7 +35,11 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
   descriptor gate; active loads only under la_en = ll_en & ~af (own gate, cone 5.9 NGD); ports read active|laf. 512 of
   640 active flops skip all-active ops; +16 laf flops. NGD 14.7 unchanged; CG bench DCGE ~100% before and after (its lane
   traffic is light). lanes_tb catches dropping laf from plmm or lwlm. Stage 2 stays ll_en (acta is an input, CG-5).
-  Remaining candidate: pred act_q_cr03h. Merged TI's 430a88182 (TI-891 notice) after it.
+  Remaining candidate: pred act_q_cr03h.
+- Done: TI-891: merged TI's 430a88182 (with TI-860's wrong-path stack). It failed the gate on the model's (d)(iii)
+  CHECK (wrong uops' lanes return 0; all class kWrong); 55fd7c00f skips (d)(iii) for kWrong (TI/wrong-path.md item 4).
+  Pushed 55fd7c00f SCOPED PASS 34/34; RI-115 (RI rev 167), TI notified. If TI makes the lane stub return old_dst on
+  wrong uops instead, drop the skip.
 - Cleanup: due_cr08h and ldue_cr08h are identical.
 - Later: FULL_ROW 0 heavy checks in /home/user/ri-sfu (correct RI-114 if run-rtl fails); merge TI's SFU batch (TI-862;
   RI's SFU 20a9a0db7 is on gate-scratch/RI-sfu); TI-874: verify the kill drain of 18.
@@ -69,7 +73,7 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
 - Done: re:TI-810 (rcu_dec_pkg for ops 147..153, 31abfd07e on gate-scratch/RI-partb), RI rev 149; release merge pushed ea922b759 (SCOPED PASS).
 
 ## Register
-Bookmarks (12-15): Conventions 24, AR 513, OA 663, IS 217, TI 828, OI 593, CP 169, DA 144, RA 218, RI 161, MA 550, MI 221, DI 277, WA 188, WI 126 (a6f35a42-72ad), PI 65 (a7a89d54-1290), SW 26 (8e904ad0-1626), IN 37 (a6dde2ca-33a6; session_01QPk2jw3NtEVZmPabxMgFrF). Newest merged: SWEEP-12 (source a1c70b703, release 8d9bce971; merged bf7211843). Bookmarks since 12-15 read: RA 236, TI 874, OI 617, SW 40; RI tab rev 166, next row RI-115.
+Bookmarks (12-15): Conventions 24, AR 513, OA 663, IS 217, TI 828, OI 593, CP 169, DA 144, RA 218, RI 161, MA 550, MI 221, DI 277, WA 188, WI 126 (a6f35a42-72ad), PI 65 (a7a89d54-1290), SW 26 (8e904ad0-1626), IN 37 (a6dde2ca-33a6; session_01QPk2jw3NtEVZmPabxMgFrF). Newest merged: SWEEP-12 (source a1c70b703, release 8d9bce971; merged bf7211843). Bookmarks since 12-15 read: RA 236, TI 874, OI 617, SW 40; RI tab rev 167, next row RI-116.
 
 ## Index
 - RI/rules.md: working rules beyond CLAUDE.md, rulings, DA's zero-cycle bar, dates, who to ask. Read before a split gate, a waiver, or a zero-cycle end.
