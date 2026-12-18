@@ -137,7 +137,7 @@ History and older register notes: .claude/handoff/EI/history.md.
   (job-gate-push-20261218-031017-2812.log). After it passes: answer TI-891,
   close EI-12, notify TI. Note check-kernel runs neither dec-no-sext nor
   dec-swap-src (main.cpp only accepts them): candidates for a TI row.
-- Bookmarks: EI 29, FA 96, TI 884, IN 86, FI 36, DEC tab 60.
+- Bookmarks: EI 29, FA 97, TI 884, IN 86, FI 36, DEC tab 61.
 
 ## Open work, most urgent first
 1. Main branch: the kill bins merge gating (job-gate-push-20261217-213542-18532.log).
@@ -184,7 +184,8 @@ History and older register notes: .claude/handoff/EI/history.md.
    dropped, 'slots' test adds CHWIDTH_MULTI broken-upper-field (counts 3).
    Verified in ti4 (+dfbc1500b; kr14): 4 decode tests + controls, dec-test,
    74/74 clean cycles unchanged, atomkill wp-past-fault clean, wp-unpadded
-   cap. EI rev 29 answered. EI-15/EI-16 close at the joint merge.
+   cap. EI rev 29 answered. EI-15/EI-16 close at the joint merge. FA wrote
+   it as D12 (21) (DEC rev 61, FA rev 97): matches 14024438f, no change.
    FA rev 96: count by FET's predecode alone (opcode match + slot rule),
    one shared function. EI-16 (EI rev 28) asks TI to make slotsOfWord match
    by opcode, not encOfWord's full fixed mask. When it lands: Decoded::slots
