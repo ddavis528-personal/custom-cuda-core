@@ -282,7 +282,9 @@ MAP = [
     # The skeleton writes rcu_ls's port dumps (sim/skel/portdump.cpp).
     # The skeleton and every model run PCA's L7 statistics runs (pca_stats,
     # PI re:IN-21): the kernels, the RAU, DCU and MIU models, a kill sweep.
-    ("sim/skel/", ["skel", "kernel", "rcu_ls", "svh", "top", "pca_stats"]),
+    # DEC's decoder test links sim/skel/oracle.cpp and reads stub.h (EI-17),
+    # so dec_unit runs too.
+    ("sim/skel/", ["skel", "kernel", "rcu_ls", "svh", "top", "pca_stats", "dec_unit"]),
     ("sim/", ALL),
     # The lint's own ratchets (CCV-L30, CCV-L31), read by lint-rtl.py alone.
     ("rtl/declare-ratchet.json", ["s1d"]),
@@ -547,6 +549,13 @@ def selftest():
     s, _ = scope(["test/dec/bench.cpp"])
     expect(s != ALL and "dec_unit" in s and not {"cg", "ngd", "kernel"} & set(s),
            "a DEC bench does not reach dec_unit alone: %s" % s)
+    for f in ("sim/skel/oracle.cpp", "sim/skel/oracle.h", "sim/skel/stub.h"):
+        s, _ = scope([f])
+        expect(s != ALL and "dec_unit" in s,
+               "%s, which DEC's decoder test builds from, skips dec_unit: %s" % (f, s))
+    for f in ("params/ops.json", "sim/generated/ccv_ops.h"):
+        s, _ = scope([f])
+        expect(s == ALL or "dec_unit" in s, "%s skips dec_unit: %s" % (f, s))
     s, _ = scope(["tools/check-dec-unit.sh"])
     expect(s != ALL and "dec_unit" in s and not {"cg", "ngd", "kernel"} & set(s),
            "check-dec-unit.sh does not reach dec_unit alone: %s" % s)
