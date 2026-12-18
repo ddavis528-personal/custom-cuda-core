@@ -36,7 +36,7 @@ FET tab's F14 wins over older text). Pinned spec: `docs/design-snapshots/fet-spe
   (SCOPED PASS 9/39): two-half fill writes, fill_install_dropped, the wait
   cleared on leaving the line, the lookup under the slot's own fill with
   lookup_retry, port_wait. FI-20, FI-21 closed (FI rev 49). F16 (13)
-  (Daniel: 64 KiB, timing at 128 KiB) in the commit after it: Cfg default
+  (Daniel: 64 KiB, timing at 128 KiB) pushed as c5e43b2cd: Cfg default
   128 sets; knob CCV_FET_ICACHE_SETS 32/64/128/256 with the no-alias check
   (bin fet_icache_sets_knob). fet_block reads the param (still 32) until TI
   lands FA-36's 128 and CCV_FET_ICACHE_LINE_ACCESSES; until then the model
@@ -92,11 +92,11 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 
 ## Open work, most urgent first
 
-0. F16 (13): once its push lands, report to FA in the FI tab: kernels at
-   128 and 256 sets match 64 (S1 16074 vs base 16064; 64 of 74 clean, 68
-   finish; scratchpad f13r/ k128, k256, f10/ k32, k64, base/kernels.txt,
-   runk.sh). Then, when TI lands FA-36 (SETS 128, LINE_ACCESSES), switch
-   fet_block to the derived param and drop the SRAM_MIN derivation.
+0. F16 (13) pushed (c5e43b2cd, SCOPED PASS 9/39) and reported to FA (FI
+   rev 51, re:FA-36; kernels at 128/256 equal 64, S1 16074). Next, when TI
+   lands FA-36 (SETS 128, LINE_ACCESSES): switch fet_block to the derived
+   param and drop the SRAM_MIN derivation. Kernel arms: scratchpad f13r/,
+   f10/, base/kernels.txt, runk.sh.
 
 1. FA-35 (1) lands (TI): move warp_id to the lead cycle in fet_block
    (a lead field, sent with valid, binding once sent). FI confirmed (4) at
@@ -128,5 +128,5 @@ Closed in the FI tab: FI-19 (rev 40, applied in 004828371). At rev 37: FI-7 (all
 branch is a note (IN-123, IN's a5c2a69ce, FI-22 closed). Until that
 reaches a SWEEP, read an exit 1 from the sender's branch alone as the note.
 
-FI 49, FA 119, FET spec tab 140, Conventions 24, TI 889, OI 628, OA 717, IN 107, EI 1, SA 8. Other tabs not
+FI 51, FA 119, FET spec tab 140, Conventions 24, TI 889, OI 628, OA 717, IN 107, EI 1, SA 8. Other tabs not
 yet read since a bookmark. Older state: .claude/handoff/FI/history.md.
