@@ -31,7 +31,7 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   ruling via FA, no-alias require, LINE_ACCESSES derived = 1; fet_core.h's
   32 is FI's to change). Merged 63c12cc39 (0224100fc); now: build, run
   check-kernel + sv-hosted, gate-push ti-dec, answer FA-36, ring FA.
-- FIRST after the ti-dec gate (TI-914, WI-91): cr_src THR_OUT param (0 default, netlist unchanged; 1 = thresholds in own kept register beside count's, thr_q required 0 in ccv_common_cr_src.ngd.json) + NGD-only unit at THR_OUT 1; measure rau_admit kv_ca01h with check-ngd --unit on WI's tip (must stay <=25; WI-82 took 1.8 margin); gate-push; name commit to WI. See 437a423cf for the withdrawn form.
+- GATING (TI-914, WI-91): ti-dec cr_src THR_OUT, job-gate-push-20261218-212252-24192 (wait task bo7u07az8). ti-dec 7980b1d23 LANDED (TI-915 rev 902, FA-36; rang FA FI). Measured: kv_ca01h 13.0 (24.0) before; first form (generate blocks) 14.2 (25.2, FAIL); line-preserving form 13.8 (24.8, pass); thr_q 0.0 at THR_OUT 1 (unit cr_src_throut); equivalence bench + 2 controls in scratchpad thr/. On pass: row correcting TI-914 (WI-82's 11.9 is NOT on this tip; only 0.2 margin left) - ask WI to bring its kv_ca01h margin; ring WI.
 - Next pushes, in order (TI-912, SI-8): after ti-bal and ti-dec, the SYU
   rows (BAR_INIT + wait-phase rows, MONITOR flip; TI-862 (9), TI-872) once OI
   decodes sched_attr bit 21 (DONE: OI-442, 4570baf19; spec in TI/syu-batch.md); then the pin
