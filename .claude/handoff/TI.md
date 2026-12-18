@@ -32,9 +32,9 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   with valid), IN (IN-119). Run NOTHING heavy during a gate (OOM killed
   check-cg once this session).
 - ti-dec (scratch 4d9b9663a): SWEEP 782156840 merge (a1b6ccbe0; check-kernel
-  conflict took the SWEEP's AR 436 block, untested under MIU model), FA-36 as
-  amended (SETS stays 32; derived CCV_FET_ICACHE_LINE_ACCESSES=2 + MACRO-1
-  require, controls refused). After ti-bal lands: merge it, build, run
+  conflict took the SWEEP's AR 436 block, untested under MIU model), FA-36 at FA rev 118 (84a34f0cf: SETS 128 = 64 KiB on Daniel's
+  ruling via FA, no-alias require, LINE_ACCESSES derived = 1; fet_core.h's
+  32 is FI's to change). After ti-bal lands: merge it, build, run
   check-kernel + sv-hosted, gate-push ti-dec, answer FA-36, ring FA.
 - Next pushes: ti-ops (SFU batch; OI-431, waits RI's half), ti-rs (PI-32),
   gate-scratch/TI-wait 541f1f227 (code_bounds; waits WI rau_block, MI
