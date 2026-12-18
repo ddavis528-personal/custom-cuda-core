@@ -99,7 +99,9 @@ done
 # worktrees whose build/ could go (CCV_RECLAIM=1 clears the idle ones).
 DISKMODE=full
 [ "$CACHED" = 1 ] && DISKMODE=cached
-[ -n "$BASE" ] && DISKMODE=scoped
+# A scoped run that synthesises (cg, ngd, or ALL) keeps its own records:
+# its need is not a light scoped run's (WI-84).
+[ -n "$BASE" ] && { DISKMODE=$(python3 tools/disk-preflight.py mode --base "$BASE") || DISKMODE=synth; }
 [ -n "$ONLY$SKIP" ] && DISKMODE=partial
 python3 tools/disk-preflight.py check --mode "$DISKMODE" || exit 1
 # A long run never runs under its caller (tools/detach.sh; DA, 2026-11-13):
@@ -384,6 +386,33 @@ job_pca_unit() {
   run "PCA unit tests" ./tools/check-pca-unit.sh
 }
 
+job_syu_unit() {
+  section "SYU model unit tests (sim/syu/; SI-4, IN-81)"
+  # SI's own harness: its PASS line, its controls line and its last line
+  # held, each at SI's count (tools/check-syu-unit.sh); the judge's own
+  # selftest first, every broken log caught.
+  run "SYU unit selftest" ./tools/check-syu-unit.sh --selftest
+  run "SYU unit tests" ./tools/check-syu-unit.sh
+}
+
+job_fet_unit() {
+  section "FET model unit tests (sim/fet/; FA-25, IN-88, FI-14)"
+  # FI's own harness: its tests line, its controls line (each control
+  # caught) and its last line held, N = tests + controls at FI's count
+  # (tools/check-fet-unit.sh); the judge's own selftest first.
+  run "FET unit selftest" ./tools/check-fet-unit.sh --selftest
+  run "FET unit tests" ./tools/check-fet-unit.sh
+}
+
+job_dec_unit() {
+  section "DEC model unit tests (sim/dec/; FA-25, IN-88, EI-14)"
+  # EI's own runner, which holds its minimums itself: its exit and its
+  # exact last line held (tools/check-dec-unit.sh); the judge's selftest
+  # first.
+  run "DEC unit selftest" ./tools/check-dec-unit.sh --selftest
+  run "DEC unit tests" ./tools/check-dec-unit.sh
+}
+
 job_pca_stats() {
   section "PCA statistics (test/pca/run-stats.sh; WA rev 81 L7, IN-22)"
   # PI's L7 check: the model's counters against its ports and events on the
@@ -579,11 +608,11 @@ job_vlint() {
 JOBS="${CCV_JOBS:-$(nproc 2>/dev/null || echo 1)}"
 case "$JOBS" in ''|*[!0-9]*|0) echo "verify: CCV_JOBS must be a positive count"; exit 2 ;; esac
 # Print order. Each section's own comment says what it reads from.
-ORDER="s1a s1b s1c s1d iface xprop ctech cg ngd clockgate skel kernel ooe_unit rcu_unit miu_unit dcu_unit rau_unit pca_unit pca_stats ooe_rtl
+ORDER="s1a s1b s1c s1d iface xprop ctech cg ngd clockgate skel kernel ooe_unit rcu_unit miu_unit dcu_unit rau_unit pca_unit syu_unit fet_unit dec_unit pca_stats ooe_rtl
        rcu_rtl miu_rtl dcu_rtl rau_rtl pca_rtl rcu_ls top formal pca_formal phys svh links walkthrough vlint"
 # Start order: the longest chain first, then the longest jobs, then the rest.
 START="skel ngd cg ooe_rtl formal kernel pca_stats links svh top ctech phys rcu_rtl rcu_ls dcu_rtl miu_rtl rau_rtl pca_rtl iface xprop s1c s1b
-       s1d ooe_unit rcu_unit miu_unit dcu_unit rau_unit pca_unit pca_formal s1a clockgate walkthrough vlint"
+       s1d ooe_unit rcu_unit miu_unit dcu_unit rau_unit pca_unit syu_unit fet_unit dec_unit pca_formal s1a clockgate walkthrough vlint"
 declare -A after=(
   [kernel]="skel"          # the binary check-skel builds
   [top]="skel"             # its wiring dump
@@ -886,7 +915,8 @@ else
   echo "  FAIL"
 fi
 # After the result line, which the parsers read as the next after "== result ==".
-python3 tools/disk-preflight.py report --watch "$DISKW" --logs "$LOGS"
+python3 tools/disk-preflight.py report --watch "$DISKW" --logs "$LOGS" \
+  --result "$([ "$fail" = 0 ] && echo pass || echo fail)"
 python3 tools/disk-preflight.py record --mode "$DISKMODE" --watch "$DISKW" \
   --result "$([ "$fail" = 0 ] && echo pass || echo fail)"
 rm -f "$DISKW"
