@@ -7,7 +7,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
 - FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 135) and
-  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 68) of
+  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 69) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D12 then D11 then D10, win over older text in their tabs.** Pinned copies:
   `docs/design-snapshots/fet-spec.md`, `dec-spec.md`; refresh both together
@@ -39,7 +39,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 574, OA 712, TI 895, IS 240, CP 187, WA 212, SA 8, FA 108, FI 39, EI 46, OI 613, IN 74. Others as
+AR 574, OA 712, TI 895, IS 240, CP 187, WA 212, SA 8, FA 109, FI 39, EI 49, OI 613, IN 74. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -215,6 +215,10 @@ source a1c70b703 (merged 83e12b252).
    (asked EI why ~2.5 cyc/redirect, not 1). Ack bound is 5 (kv+5 meets).
    X1 23.5 (unbalanced), X2 23.5: e.n = X1's registered ccv_op_slots,
    no popcount in X2. FI: warp_id zero when valid clear, in the flop.
+   EI rev 49 (FA rev 109; D13 (12) rev 69): lead warp_id closes the drop;
+   X2 20.3; X1 22.5-23.6 (balanced trees no help). 1.4 NGD margin taken;
+   trigger at FA-34's rows: X1 >25 -> hit vector registered, attr/info
+   planes to X2. Contend question still open.
 1. FA-24 (TI): landed in 849abef67 (TI-876, on ccr-183cc441-doowtf,
    34/34); FI and EI merge it. ti-fa24 (ce9338167: FET/DEC model hooks,
    wrong-path F15 (17)/(18) and D12 (18), serial 4 bits, operand_ranges,
