@@ -25,6 +25,15 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   (1) kill mask/epoch hold (TI-889; PI's ten kernels clean). check-kernel
   running; then gate-push it. Then PI-34 (2): gen-top pca_dpi.sv + a
   CCV_PCA_RTL section in check-sv-hosted after test/pca/run-svh.sh.
+- HOLD the makeMiu flip (MIU model default) until MI-218's six bins are reached,
+  cm128 is in and DA rules on MA-75 (MA rev 604).
+- FI-18 batch on gate-scratch/TI-fi18 (worktree scratchpad/wt-fi18): slotsOfWord
+  in stub.h over generated predecodeOfWord (opcode = fixed bits in [10:0];
+  gen-ops refuses a shared opcode differing in slots/fet_kind/popcount field;
+  FA F15 (24), D12 (21)); FET charges it, DEC stub pads; break wp-unpadded
+  (atomkill must hit the cycle cap); MI-218 bins. Unbuilt: regen + build + test
+  after the twake gate, add the control, gate, ring FI, EI (EI merges its
+  ei-dec-d12-20 after), MI, FA.
 - MI-216 (TI-890): MI drops the two AR 436 model SKIPs in check-kernel on its
   own branch (TI's consent); else TI does it after the SWEEP carrying 79394e96a.
 - Next pushes: ti-ops (SFU batch; OI-431), ti-rs (PI-32), pin 7596190+ (SA,
