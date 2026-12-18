@@ -755,11 +755,13 @@ fi
 # a 2-slot atomic on a wrong path and finishes with it padded
 # (wrong_path_fault_padded). wp-unpadded, the control, sends one uop: the
 # warp's slot never comes back to full and its demotion waits for the
-# credits to the cycle cap (mig_credit_wait). Under CCV_DEC_IMPL=model the
+# credits to the cycle cap (mig_credit_wait); both run under the default
+# demotion rule (occmo3), which this script otherwise turns off, since the
+# leak shows only at a demotion. Under CCV_DEC_IMPL=model the
 # model's hook reads the same break (EI-15 (3)).
 log="$B/kernel_wp-padded.log"
-"$SKEL" --kernel build/oracle/atomkill/oracle.jsonl --break wp-past-fault >"$log" 2>&1
-"$SKEL" --kernel build/oracle/atomkill/oracle.jsonl --break wp-unpadded >"$B/kernel_wp-unpadded.log" 2>&1
+CCV_RAU_DEMOTE=occmo3 "$SKEL" --kernel build/oracle/atomkill/oracle.jsonl --break wp-past-fault >"$log" 2>&1
+CCV_RAU_DEMOTE=occmo3 "$SKEL" --kernel build/oracle/atomkill/oracle.jsonl --break wp-unpadded >"$B/kernel_wp-unpadded.log" 2>&1
 if [ "$(field "$log" finished)" = 1 ] && [ "$(field "$log" check_failures)" = 0 ] &&
    [ "$(wpcover "$log" wrong_path_fault_padded)" -gt 0 ] 2>/dev/null &&
    [ "$(field "$B/kernel_wp-unpadded.log" finished)" != 1 ] &&
