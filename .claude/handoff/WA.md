@@ -34,8 +34,8 @@ Branch `ccr-564baaef-1wyjsz` in both repos. AR's seed is in git history
 ## Bookmarks (tab revs read)
 See the last lines of WA/history.md or the newest sweep line below.
 DA 145, AR 537, OA 663, IS 250,  OI 576, CP 169, RA 214, RI 153, MA 552, MI 221,
-DI 275, Conv 24, WA 219, WI 154, PI 87, SW 40, IN 75, TI 873, FA 88, SA 33 (12-17). RAU tab 189, PCA tab 99.
-Last WA responses row m8yvbw8rqgz.480988 (rev 219, re:WI-92, Needs WI: rtfp_hold accepted on sim, WI to report hit counts idle/medium/high; NGD-1 margin cut last accepted; NGD-3 gth 15.1/dt_ca01h 25.2 are cuts before the move; (a) count_q credit waiver and (b) cco CG-5 waiver HELD on questions: credit-loop slack in links.json or count_q DCGE per scenario; cci + one flopped clear term vs cco; can cclr_v be flopped and kill-contract effect; why pay_o (11) ungated; block figure per DA rev 218). Before it: .480506 (rev 218, DA ruling recorded), .479868 (rev 217, re:WI-91).
+DI 275, Conv 24, WA 220, WI 155, PI 87, SW 40, IN 75, TI 873, FA 88, SA 33 (12-17). RAU tab 189, PCA tab 99.
+Last WA responses row m8yvbw8rqgz.481744 (rev 220, re:WI-93, Needs WI, IN; both rung): count_q CG-4 credit waiver granted (max_flops 33 incl. thr_q 9), pay_o credit 11 flops, cco CG-5 granted (IN asked: does a sibling's flop by wire through the parent count as own? yes => waiver goes), (10)=WI-91 item (10) hdm covers widened gate 45 flops floors 25/31, c1s/actx to allowance, NGD cuts accepted incl. f2f 25.6, kv 13.8/14 stands, WI to report block figure per DA 218. Before it: .480988 (rev 219, re:WI-92). .480506 (rev 218, DA ruling), .479868 (rev 217, re:WI-91).
 (rev 181). SWEEP source 782156840 merged (23c8071a3); SW route "IS rev 245d" 12-18: no IS row needs WA. Friday pings 12-18: sent to all 18 (incl. FA, SA by session id); all 18 pongs ok. Next Friday 12-25
 (notice.py ping, then check pongs).
 
