@@ -1,0 +1,23 @@
+{
+  "module": "ccv_pca",
+  "ports": {
+    "rcu_pca_mig_payload": {
+      "arrival": 6.0,
+      "by": "WA (WA rev 149, R1 and Q1)",
+      "date": "2026-12-12",
+      "why": "The block's side of pca_eng's rp_cp01h budget: R1, the encode at landing, reads ccv_rcu_pca_mig's payload before its first flop (a zero-cycle receiving end of the second kind, params/links.json no_flop_port_budget). RCU drives it from cr_src's pay_o flop at 0, inside the 6 WA allows on RCU's side (WA rev 148)."
+    },
+    "rau_pca_mig_payload": {
+      "arrival": 6.0,
+      "by": "WA (WA rev 188, re:PI-27)",
+      "date": "2026-12-15",
+      "why": "The block's side of pca_eng's cp_cp01h budget: ccv_rau_pca_mig's payload reaches the tail before its first flop (a zero-cycle receiving end of the second kind). RAU drives it from a flop (WI records out <= 6 on RAU's port)."
+    },
+    "pca_rcu_mig_credit": {
+      "arrival": 6.0,
+      "by": "WA (WA rev 188, re:PI-27)",
+      "date": "2026-12-15",
+      "why": "The block's side of pca_eng's mocr_cp01h budget: ccv_pca_rcu_mig's credit from RCU, spent the cycle it returns (credit_form COMB), so a no-flop sending end's credit held to its port budget (params/links.json no_flop_port_budget, \"port\": \"credit\"). RI records out <= 6 on RCU's port."
+    }
+  }
+}

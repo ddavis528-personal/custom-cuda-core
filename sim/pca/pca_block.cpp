@@ -6,10 +6,14 @@
 // (stub.h); the oracle is consulted for checks, never for decisions.
 //
 // What lives here rather than in the core:
-//   - the three inbound receivers as the storage behind the core's receive
-//     buffer, staging slot and command slot: a message stays in its receiver
-//     until the core takes it, so its credit returns when the tab returns it
-//     (holdsBack);
+//   - the frame: the core runs a cycle ahead on a copy, so each output it
+//     decides in cycle t is sent in t-1 and on the wire in t, as the RTL's
+//     (work(), the look-ahead; TI-827 (c), test/pca/run-svh.sh);
+//   - the row and divergence receivers as the storage behind the core's
+//     receive buffer and staging slot: a message stays in its receiver until
+//     the core takes it, so its credit returns when the tab returns it
+//     (holdsBack); a command is taken off the wire the cycle it lands and
+//     credited there, as the RTL's ccr (creditAtLanding), and waits in cmds_;
 //   - the trace identity of FET's message, carried to the restore's
 //     ccv_pca_fet_mig (class instr, the warp's retirement boundary);
 //   - the kill: the stub base's kill_valid and mask, passed to the core, and
@@ -17,7 +21,8 @@
 //   - the testbench hooks: Kernel::parked as the record of what PCA holds,
 //     coverage bins, check failures;
 //   - CCV_PCA_ECC_INJECT, CCV_PCA_CE_THRESHOLD, CCV_PCA_EVLOG (the core's
-//     events, one a line) and CCV_PCA_STATS (its counters and the restore
+//     events, one a line, with PCA_TAKE_CMD at the core's take and
+//     PCA_SEND_ROW/DIV/DONE at each send, the skeleton's cycle) and CCV_PCA_STATS (its counters and the restore
 //     times, as JSON);
 //   - CCV_PCA_RESTORE_BOUND: each restore's first valid to last credit,
 //     checked (default the param, 80; WA re:TI-703; 0 off).
@@ -36,6 +41,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <map>
 #include <memory>
 #include <string>
@@ -111,7 +117,10 @@ private:
     if (const char *s = std::getenv("CCV_PCA_R5")) c.r5 = std::atoi(s) != 0;
     // R1's receive stage (WA re:PI-23 (1)), on by default; CCV_PCA_RX=0 turns it off.
     if (const char *s = std::getenv("CCV_PCA_RX")) c.rx = std::atoi(s) != 0;
-    // R11 (PI-25): a row-16 close's done a cycle later; off until WA rules.
+    // R11 (PI-25): a row-16 close's done a cycle later. The RTL has it in
+    // eng_tb's frame, which the look-ahead (work()) puts the skeleton in, so
+    // it is on here; CCV_PCA_R11=0 turns it off.
+    c.r11 = true;
     if (const char *s = std::getenv("CCV_PCA_R11")) c.r11 = std::atoi(s) != 0;
     // CCV_PCA_RESTORE_BOUND (WA re:TI-703; TI-777's param, 80 at K = 4); the
     // environment overrides it (0 off).
@@ -127,16 +136,24 @@ private:
   }
 
   // ---- hooks --------------------------------------------------------------------
-  void fail(const std::string &m) override { k_.fail("%s", m.c_str()); }
-  void event(const P::Event &e) override {
-    if (evlog_) std::fprintf(evlog_, "%llu %s %u %u %u\n", (unsigned long long)e.t, P::evName(e.ev), e.a, e.b, e.c);
+  void fail(const std::string &m) override {
+    if (!mute_) k_.fail("%s", m.c_str());
   }
-  void hit(const char *bin) override { k_.hit(bin); }
+  void event(const P::Event &e) override {
+    if (evlog_ && !mute_) std::fprintf(evlog_, "%llu %s %u %u %u\n", (unsigned long long)e.t, P::evName(e.ev), e.a, e.b, e.c);
+  }
+  void hit(const char *bin) override {
+    if (!mute_) k_.hit(bin);
+  }
 
   // ---- the kill ----------------------------------------------------------------------
   void onKill(uint32_t mask, unsigned epoch) override { kill_ = P::Kill{mask, epoch}; }
+  // The ack is a flop's, as the RTL's (ack_q): the core's quiet after its
+  // real step t is that flop's next state, and the ack fabric driven in t is
+  // on the wire in t + 1, where the RTL's flop shows it. Not the look-ahead's
+  // (that is a cycle early).
   bool killQuiet(uint32_t) const override { return core_.killQuiet(); }
-  bool busy() const override { return core_.busy(); }
+  bool busy() const override { return core_.busy() || !cmds_.empty(); }
 
   // ---- ports ---------------------------------------------------------------------------
   Receiver &own(unsigned chan) {
@@ -158,6 +175,87 @@ private:
     return d;
   }
 
+  // ---- the look-ahead (the svh frame, TI-827 (c)) ------------------------------------
+  // The core runs in the RTL's frame (eng_tb's, under which pca_eng is
+  // proven against it): an output it decides in cycle t is on the wire in t,
+  // and it counts a credit the cycle after the credit's wire. The skeleton's
+  // Stub::send in t puts the valid on the wire in t+1. So each skeleton
+  // cycle t runs two core cycles:
+  //   - the real step, core cycle t: this cycle's landings (their wire is
+  //     t), the kill on the wire in t, and the credit view saved in t-1; its
+  //     takes return credits, and its outputs must be the ones sent in t-1;
+  //   - the look-ahead, core cycle t+1 on a copy, with no new landings and
+  //     this cycle's credit view: its outputs are sent now, on the wire in
+  //     t+1, as the RTL's are. A look-ahead output that a landing in t+1
+  //     would have changed fails the real step's check next cycle.
+  struct View {
+    unsigned rcu_cred = P::kDepth;
+    bool rcu_landing = false, fet_can = true, done_can = true, err_can = true;
+  };
+  View viewNow() {
+    const Ch &c = ch();
+    static const unsigned cru_err = chanId("ccv_pca_cru_err");
+    View v;
+    v.rcu_cred = rcu_tx_ ? rcu_tx_->credits() : 0;
+    v.rcu_landing = rcu_tx_ && rcu_tx_->creditLanding();
+    v.fet_can = can(c.pca_fet, 0);
+    v.done_can = can(c.pca_done, 0);
+    v.err_can = err_tx_ ? can(cru_err, 0) : false;
+    return v;
+  }
+  /// The core's inputs at core cycle `at` from the receivers as they stand:
+  /// a message is new when it arrived in `at` (none does in the look-ahead).
+  P::In inputs(uint64_t at, const View &v) {
+    const Ch &c = ch();
+    P::In in;
+    if (!cmds_.empty()) {
+      const Bits &m = cmds_.front().payload;
+      in.cmd = P::Cmd{unsigned(get(m, c.rau_pca_mig, "warp_id")), unsigned(get(m, c.rau_pca_mig, "direction")),
+                      unsigned(get(m, c.rau_pca_mig, "pca_place"))};
+    }
+    for (size_t i = 1; i < cmds_.size(); ++i) in.cmd_warps |= 1u << (get(cmds_[i].payload, c.rau_pca_mig, "warp_id") & 31);
+    Receiver &rrow = own(c.rcu_pca), &rdiv = own(c.fet_pca);
+    const unsigned dl = field(c.rcu_pca, "row_data").lsb;
+    for (size_t i = 1; i < rrow.size(); ++i) in.row_warps |= 1u << (get(rrow.at(i).payload, c.rcu_pca, "warp_id") & 31);
+    for (size_t i = 0; i < rrow.size(); ++i)
+      if (rrow.at(i).arrived == at)
+        in.row_land = P::RowLand{unsigned(get(rrow.at(i).payload, c.rcu_pca, "warp_id")),
+                                 unsigned(get(rrow.at(i).payload, c.rcu_pca, "mig_row"))};
+    if (!rrow.empty()) {
+      const Bits &m = rrow.front().payload;
+      P::RowMsg r;
+      r.warp = unsigned(get(m, c.rcu_pca, "warp_id"));
+      r.row = unsigned(get(m, c.rcu_pca, "mig_row"));
+      for (unsigned l = 0; l != P::kLanes; ++l) r.data[l] = uint32_t(m.get(dl + 32 * l, 32));
+      in.row = r;
+      in.row_new = rrow.front().arrived == at;
+    }
+    for (size_t i = 1; i < rdiv.size(); ++i) in.div_warps |= 1u << (get(rdiv.at(i).payload, c.fet_pca, "warp_id") & 31);
+    if (!rdiv.empty()) in.div = P::DivMsg{unsigned(get(rdiv.front().payload, c.fet_pca, "warp_id")),
+                                          divOf(rdiv.front().payload, c.fet_pca)};
+    in.rcu_cred = v.rcu_cred;
+    in.rcu_cred_landing = v.rcu_landing;
+    in.fet_can = v.fet_can;
+    in.done_can = v.done_can;
+    in.err_can = v.err_can;
+    return in;
+  }
+  static bool same(const P::Out &a, const P::Out &b) {
+    auto row = [](const std::optional<P::RowMsg> &x, const std::optional<P::RowMsg> &y) {
+      return !x == !y && (!x || (x->warp == y->warp && x->row == y->row && x->data == y->data && x->ue == y->ue));
+    };
+    auto div = [](const std::optional<P::DivMsg> &x, const std::optional<P::DivMsg> &y) {
+      return !x == !y && (!x || (x->warp == y->warp && x->bits == y->bits));
+    };
+    auto done = [](const std::optional<P::Done> &x, const std::optional<P::Done> &y) {
+      return !x == !y && (!x || (x->warp == y->warp && x->dir == y->dir && x->ue == y->ue));
+    };
+    auto err = [](const std::optional<P::Err> &x, const std::optional<P::Err> &y) {
+      return !x == !y && (!x || (x->warp == y->warp && x->ue == y->ue && x->ce_alert == y->ce_alert));
+    };
+    return row(a.row, b.row) && div(a.div, b.div) && done(a.done, b.done) && err(a.err, b.err);
+  }
+
   void work() override {
     const Ch &c = ch();
     static const unsigned cru_err = chanId("ccv_pca_cru_err");
@@ -168,46 +266,29 @@ private:
       if (rcu_tx_ && rcu_tx_->comb() != cfg_.comb)
         k_.fail("pca: ccv_pca_rcu_mig's sender is %s, the model's loop %s", rcu_tx_->comb() ? "COMB" : "REG",
                 cfg_.comb ? "COMB" : "REG_LATE");
+      // The command's credit goes from the flop of its valid (the RTL's
+      // ccr, pca_eng): each command is taken off the wire the cycle it lands
+      // into cmds_, the RTL's receive slot and queue, where the core takes it.
+      creditAtLanding(c.rau_pca_mig);
+      view_ = viewNow();
     }
-    P::In in;
+    for (Receiver &rcmd = own(c.rau_pca_mig); !rcmd.empty();) cmds_.push_back(take(c.rau_pca_mig, 0));
+
+    // The real step: core cycle now_.
+    P::In in = inputs(now_, view_);
     in.kill_valid = member(fab("kill_valid")) && fabIn("kill_valid") != 0;
     in.kill = kill_;
     kill_.reset();
-    Receiver &rcmd = own(c.rau_pca_mig), &rrow = own(c.rcu_pca), &rdiv = own(c.fet_pca);
-    if (!rcmd.empty()) {
-      const Bits &m = rcmd.front().payload;
-      in.cmd = P::Cmd{unsigned(get(m, c.rau_pca_mig, "warp_id")), unsigned(get(m, c.rau_pca_mig, "direction")),
-                      unsigned(get(m, c.rau_pca_mig, "pca_place"))};
-    }
-    for (size_t i = 1; i < rcmd.size(); ++i) in.cmd_warps |= 1u << (get(rcmd.at(i).payload, c.rau_pca_mig, "warp_id") & 31);
-    const unsigned dl = field(c.rcu_pca, "row_data").lsb;
-    for (size_t i = 1; i < rrow.size(); ++i) in.row_warps |= 1u << (get(rrow.at(i).payload, c.rcu_pca, "warp_id") & 31);
-    for (size_t i = 0; i < rrow.size(); ++i)
-      if (rrow.at(i).arrived == now_)
-        in.row_land = P::RowLand{unsigned(get(rrow.at(i).payload, c.rcu_pca, "warp_id")),
-                                 unsigned(get(rrow.at(i).payload, c.rcu_pca, "mig_row"))};
-    if (!rrow.empty()) {
-      const Bits &m = rrow.front().payload;
-      P::RowMsg r;
-      r.warp = unsigned(get(m, c.rcu_pca, "warp_id"));
-      r.row = unsigned(get(m, c.rcu_pca, "mig_row"));
-      for (unsigned l = 0; l != P::kLanes; ++l) r.data[l] = uint32_t(m.get(dl + 32 * l, 32));
-      in.row = r;
-      in.row_new = rrow.front().arrived == now_;
-    }
-    for (size_t i = 1; i < rdiv.size(); ++i) in.div_warps |= 1u << (get(rdiv.at(i).payload, c.fet_pca, "warp_id") & 31);
-    if (!rdiv.empty()) in.div = P::DivMsg{unsigned(get(rdiv.front().payload, c.fet_pca, "warp_id")),
-                                          divOf(rdiv.front().payload, c.fet_pca)};
-    in.rcu_cred = rcu_tx_ ? rcu_tx_->credits() : 0;
-    in.rcu_cred_landing = rcu_tx_ && rcu_tx_->creditLanding();
-    in.fet_can = can(c.pca_fet, 0);
-    in.done_can = can(c.pca_done, 0);
-    in.err_can = err_tx_ ? can(cru_err, 0) : false;
-
     P::Out out;
     core_.cycle(now_, in, out);
-
-    if (out.take_cmd) take(c.rau_pca_mig, 0);
+    if (!same(out, ahead_))
+      k_.fail("pca: core cycle %llu's outputs differ from its look-ahead's, sent in cycle %llu: an output "
+              "that depends on a message landing in its own cycle",
+              (unsigned long long)now_, (unsigned long long)(now_ - 1));
+    if (evlog_ && out.take_cmd && in.cmd)
+      std::fprintf(evlog_, "%llu PCA_TAKE_CMD %u %u 0\n", (unsigned long long)now_, in.cmd->warp, in.cmd->dir);
+    const unsigned dl = field(c.rcu_pca, "row_data").lsb;
+    if (out.take_cmd) cmds_.pop_front();
     if (out.take_row) {
       const Receiver::Msg m = take(c.rcu_pca, 0);
       const unsigned w = unsigned(get(m.payload, c.rcu_pca, "warp_id"));
@@ -230,6 +311,35 @@ private:
       const unsigned lw = lp.width / kLanes;
       for (unsigned l = 0; l != kLanes; ++l)
         k_.parked[k_.orcIdx(w)].lane_pc[l] = up << ccv::kWPcWindow | m.get(lp.lsb + l * lw, lw) << 1;
+    }
+
+    // The look-ahead: core cycle now_ + 1 on a copy, its hooks muted (the
+    // real step reports the same cycle's events next cycle). An idle core
+    // with nothing in its receivers and no kill sends nothing, so it is not
+    // copied; the real step's check holds that too.
+    view_ = viewNow();
+    if (!core_.busy() && core_.killQuiet() && cmds_.empty() && own(c.rcu_pca).empty() && own(c.fet_pca).empty()) {
+      ahead_ = P::Out{};
+    } else {
+      P::Core spec = core_;
+      P::Out o;
+      mute_ = true;
+      spec.cycle(now_ + 1, inputs(now_ + 1, view_), o);
+      mute_ = false;
+      ahead_ = o;
+    }
+    sendAhead(ahead_);
+  }
+
+  /// Send the look-ahead's outputs (core cycle now_ + 1) in skeleton cycle now_.
+  void sendAhead(const P::Out &out) {
+    const Ch &c = ch();
+    static const unsigned cru_err = chanId("ccv_pca_cru_err");
+    const unsigned dl = field(c.rcu_pca, "row_data").lsb;
+    if (evlog_) {
+      if (out.row) std::fprintf(evlog_, "%llu PCA_SEND_ROW %u %u 0\n", (unsigned long long)now_, out.row->warp, out.row->row);
+      if (out.div) std::fprintf(evlog_, "%llu PCA_SEND_DIV %u 0 0\n", (unsigned long long)now_, out.div->warp);
+      if (out.done) std::fprintf(evlog_, "%llu PCA_SEND_DONE %u %u 0\n", (unsigned long long)now_, out.done->warp, out.done->dir);
     }
     if (out.row) {
       if (!can(c.pca_rcu, 0)) k_.fail("pca: the model sent a row with no credit on ccv_pca_rcu_mig");
@@ -274,6 +384,10 @@ private:
     }
   }
   P::Core core_;
+  View view_;                       ///< the credit view the look-ahead ran on
+  P::Out ahead_;                    ///< its outputs, sent: the next real step's
+  bool mute_ = false;               ///< the look-ahead runs: hooks off
+  std::deque<Receiver::Msg> cmds_;  ///< commands taken off the wire, credited at landing
   FILE *evlog_ = nullptr;
   bool armed_ = false;
   Sender *err_tx_ = nullptr, *rcu_tx_ = nullptr;

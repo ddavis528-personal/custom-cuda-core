@@ -27,7 +27,10 @@
 //   06  G + 2  dcu_bstd's read of the entry (re, ra), whose rdata reaches
 //              dcu_bstm at G + 4
 //   04  W - 2  bh: the next access must stay free (the bank's accesses are
-//              two cycles long, so one at W - 1 would meet the write)
+//              two cycles long, so one at W - 1 would meet the write); bha,
+//              the write's {set, way} a cycle ahead of bwa, from which
+//              dcu_bctl flops the pin check (wck) to dcu_park for W - 1
+//              (MA rev 571 (4b): a keep-copied flop, at 0 into dcu_bctl)
 //   04  W - 1  bw and bwa: the booked write takes the next access, at this
 //              {set, way} (dcu_bctl's address and we flops; its wdata is
 //              dcu_bstm's flop); a UE of the merge read withholds the write
@@ -69,7 +72,8 @@ module dcu_bord #(
   parameter  int WS   = ccv_prov_pkg::CCV_W_DCU_SET,                 // set index, 9
   parameter  int WAYS = ccv_prov_pkg::CCV_DCU_WAYS,                  // 8
   parameter  int WST  = 4,                                           // store-data index
-  localparam int NB   = $clog2(ccv_params_pkg::CCV_DCU_BANKS),       // bank bits, 3
+  localparam int NBK  = ccv_params_pkg::CCV_DCU_BANKS,               // 8
+  localparam int NB   = $clog2(NBK),                                 // bank bits, 3
   localparam int WR   = WS - NB,                                     // set in the bank, 6
   localparam int NSET = 1 << WR,                                     // 64
   localparam int WWY  = WAYS > 1 ? $clog2(WAYS) : 1,                 // 3
@@ -87,8 +91,14 @@ module dcu_bord #(
   input  logic                   fw_cc04h,
   input  logic [WA-1:0]          fa_cc05h,
   input  logic                   fd_cc05h,
-  // A dirty-row read: the lead, and a cycle on its set.
+  // A dirty-row read: the lead, and a cycle on its set. The lead is
+  // dcu_bctl's check (a slot's re-read) or a fill's lead itself, which this
+  // module takes from dcu_mshr's flops (flv, fbk) as dcu_bctl does, so the
+  // read starts with the fill's snapshot (DI-256 (3): the victim's dirty bit
+  // at V+1, the lag 1 MA ruled at rev 591); dcu_bctl sends the set for both.
   input  logic                   rv_cc04h,
+  input  logic                   flv_cc04h,
+  input  logic [NBK-1:0]         fbk_cc04h,
   input  logic [WR-1:0]          rs_cc05h,
   // To dcu_bctl: a store read may take the access after next, a cycle
   // ahead from this module's flops (DI-190 (C), MA rev 516): bk0 with no
@@ -98,6 +108,7 @@ module dcu_bord #(
   output logic                   bk0_cc06h,
   output logic                   bk1_cc06h,
   output logic                   bh_cc06h,
+  output logic [WA-1:0]          bha_cc06h,
   output logic                   bw_cc06h,
   output logic [WA-1:0]          bwa_cc06h,
   // To dcu_bstd: the store read's entry, read at G + 2; an entry frees (the
@@ -246,6 +257,17 @@ module dcu_bord #(
       sw_q_cc06h  <= WAYS'(1) << hda_cc06h[WWY-1:0];
     end
   end
+  // bha: the same {set, way} a cycle earlier (wt[3], so seen at W - 2). The
+  // other booking, if one is live, writes now or next (wt[0], wt[1]: two
+  // bookings are two or more apart), and then the oldest is it, not this.
+  // The entry is filled by then (G + 2, and wt[3] is G + gap - 3, gap >= 5).
+  logic bha_en_cc06h;
+  assign bha_en_cc06h = wt_q_cc06h[3];
+  (* keep *) logic [WA-1:0] bha_q_cc06h;   // the output's
+  always_ff @(posedge dcu_core_clk) begin
+    if (bha_en_cc06h)
+      bha_q_cc06h <= ea_q_cc06h[hp_q_cc06h ^ (wt_q_cc06h[0] || wt_q_cc06h[1])];
+  end
   // Under wt's gate: each is a bit of wt a cycle on, so 0 whenever wt is.
   (* keep *) logic bh_q_cc06h, bw_q_cc06h, fe_q_cc06h;   // the outputs'
   (* keep *) logic bwi_q_cc06h;              // bw again, for the assertions
@@ -260,6 +282,7 @@ module dcu_bord #(
     end
   end
   assign bh_cc06h  = bh_q_cc06h;
+  assign bha_cc06h = bha_q_cc06h;
   assign bw_cc06h  = bw_q_cc06h;
   assign bwa_cc06h = bwa_q_cc06h;
   assign fe_cc06h  = fe_q_cc06h;
@@ -325,7 +348,7 @@ module dcu_bord #(
   // to the 512 bits' select), then the rows are read by an AND-OR select.
   logic rv_q_cc05h, rd_v_q_cc06h;
   always_ff @(posedge dcu_core_clk) begin
-    rv_q_cc05h   <= !rst_r01h && rv_cc04h;
+    rv_q_cc05h   <= !rst_r01h && (rv_cc04h || (flv_cc04h && fbk_cc04h[BANK]));
     rd_v_q_cc06h <= !rst_r01h && rv_q_cc05h;
   end
   logic rs_en_cc05h;

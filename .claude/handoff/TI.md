@@ -18,22 +18,17 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   SWEEP-n source before pushing.
 
 ## Runs in flight
-- LANDED 430a88182 (TI-891; rung FI EI SI OI MI WI FA RI): timed-wait park,
-  idle mark, F7 fields, mig-bad-bounds control under CCV_RAU_DEMOTE=mlc.
-- ti-fa24 now 52ef82e0d (also gate-scratch/TI-twake): TI-888 RAU-stub wake
-  restore (inert under the stubs; SI tests with its model, TI-892) and PI-34
-  (1) kill mask/epoch hold (TI-889; PI's ten kernels clean). check-kernel
-  running; then gate-push it. Then PI-34 (2): gen-top pca_dpi.sv + a
-  CCV_PCA_RTL section in check-sv-hosted after test/pca/run-svh.sh.
+- LANDED 3f25615fe (TI-901; rung EI FI MI FA): FI-18 slot count (gen-ops
+  predecodeOfWord, stub.h slotsOfWord, FET charge, DEC stub pad, wp-unpadded
+  control under CCV_RAU_DEMOTE=occmo3: check-kernel exports demotion off),
+  CCV_DCU_CE_SECOND_UE (MI-219), MI's bins. Before it 2eebfbd68 (TI-899): RAU
+  wake restore, FET timed_parked (SI), kill mask/epoch hold (PI-34 (1)).
+- NEXT: PI-34 (2): gen-top pca_dpi.sv + CCV_PCA_RTL section in check-sv-hosted
+  after PI's test/pca/run-svh.sh (6f5e30ef8). Then TI-885 (FI-17 (h)).
+- MI adds its MI-149/150 control rows and three kernels on its own branch
+  (TI-898, TI-900); MI drops the AR 436 SKIPs (TI-890).
 - HOLD the makeMiu flip (MIU model default) until MI-218's six bins are reached,
   cm128 is in and MA-75 is priced (DA, via MA rev 605).
-- FI-18 batch on gate-scratch/TI-fi18 (worktree scratchpad/wt-fi18): slotsOfWord
-  in stub.h over generated predecodeOfWord (opcode = fixed bits in [10:0];
-  gen-ops refuses a shared opcode differing in slots/fet_kind/popcount field;
-  FA F15 (24), D12 (21)); FET charges it, DEC stub pads; break wp-unpadded
-  (atomkill must hit the cycle cap); MI-218 bins. Unbuilt: regen + build + test
-  after the twake gate, add the control, gate, ring FI, EI (EI merges its
-  ei-dec-d12-20 after), MI, FA.
 - MI-216 (TI-890): MI drops the two AR 436 model SKIPs in check-kernel on its
   own branch (TI's consent); else TI does it after the SWEEP carrying 79394e96a.
 - Next pushes: ti-ops (SFU batch; OI-431), ti-rs (PI-32), pin 7596190+ (SA,

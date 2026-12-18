@@ -125,6 +125,6 @@ least four grilling rounds with AR, ending at cycle-model depth. Done:
   routinely (4x7 > 15) so the D2 hold is a functional path (FA's reading
   was wrong); ops.json slots/fet_kind landed (59caf4841); kill-ack bounds
   FET 8, DEC 5, on OOE notice 5 (a2db0e312).
-- Outcome: FET tab rev 105, DEC tab rev 45, pinned as
+- Outcome: FET tab rev 105 (106 with re:SA-8), DEC tab rev 45, pinned as
   docs/design-snapshots/{fet,dec}-spec.md; docs/fet-impl.md and
   docs/dec-impl.md list every open row with its model default.
