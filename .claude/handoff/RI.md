@@ -26,6 +26,10 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
 - (update when a gate is running: job log and background wait id)
 
 ## Open work, most urgent first
+- Waiting on PI (SW-14 -> RI-116, RI rev 168; PI and SW notified): SWEEP-13 skipped RI's branch because pca_stats failed
+  (kill1969, transp4) with RI's eb0359971 merged with PI's e2b5a8179. The model is right: pca_stats.py's killed_between
+  uses a < t, missing a kill in the first send's cycle (warp 2, t 1996, 1 of 17 rows). Fix a <= t (PI's file) passes
+  check-pca-stats 48/3 in scratch worktree /home/user/ri-sw14 (disposable). When PI pushes it: merge PI's branch, gate-push.
 - Done: option 3 (Daniel: value-aware clock gating instead of re-flooring the pcm_n waiver): 5dd2dff38 moves the
   predicate-copy merge mask into rcu_pred (g_pcm: loads only for a copy with an inactive lane, from pact_cr03h, a kept copy
   of act; act_q_cr03h is the output's own copy, NGD-7), gates the PC ports' row capture on pcq_cr03h (hazard reads
@@ -73,7 +77,7 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
 - Done: re:TI-810 (rcu_dec_pkg for ops 147..153, 31abfd07e on gate-scratch/RI-partb), RI rev 149; release merge pushed ea922b759 (SCOPED PASS).
 
 ## Register
-Bookmarks (12-15): Conventions 24, AR 513, OA 663, IS 217, TI 828, OI 593, CP 169, DA 144, RA 218, RI 161, MA 550, MI 221, DI 277, WA 188, WI 126 (a6f35a42-72ad), PI 65 (a7a89d54-1290), SW 26 (8e904ad0-1626), IN 37 (a6dde2ca-33a6; session_01QPk2jw3NtEVZmPabxMgFrF). Newest merged: SWEEP-12 (source a1c70b703, release 8d9bce971; merged bf7211843). Bookmarks since 12-15 read: RA 236, TI 874, OI 617, SW 40; RI tab rev 167, next row RI-116.
+Bookmarks (12-15): Conventions 24, AR 513, OA 663, IS 217, TI 828, OI 593, CP 169, DA 144, RA 218, RI 161, MA 550, MI 221, DI 277, WA 188, WI 126 (a6f35a42-72ad), PI 65 (a7a89d54-1290), SW 26 (8e904ad0-1626), IN 37 (a6dde2ca-33a6; session_01QPk2jw3NtEVZmPabxMgFrF). Newest merged: SWEEP-12 (source a1c70b703, release 8d9bce971; merged bf7211843). Bookmarks since 12-15 read: RA 236, TI 874, OI 617, SW 40; RI tab rev 168, next row RI-117.
 
 ## Index
 - RI/rules.md: working rules beyond CLAUDE.md, rulings, DA's zero-cycle bar, dates, who to ask. Read before a split gate, a waiver, or a zero-cycle end.
