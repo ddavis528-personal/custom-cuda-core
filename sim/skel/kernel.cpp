@@ -986,7 +986,25 @@ private:
     Line l = getLine(r, lsb);
     putCheckBits(r, field(c.dcu_miu, "check_bits").lsb, l);
     if (ecc_every_ && get(r, c.dcu_miu, "hit") && ++ecc_hits_ % ecc_every_ == 0) {
-      if (k_.brk != "ce-second-drop") ce_again_.push_back({now_ + ccv::prov::kLatL1Hit, {q.slot, r, q.tid}});
+      if (k_.brk != "ce-second-drop") {
+        // CCV_DCU_CE_SECOND_UE=1 (MI-219): the re-read finds a double-bit
+        // error instead, two stored bits of the line's first word under the
+        // check bits as written, so MIU's second answer takes the UE path
+        // (ue_on_ce_second); DCU then answers as after any UE answer (MA
+        // rev 447 (a)), the line refetched clean a lookup later, the id's
+        // one answer. A coverage knob, not a control: the run must stay
+        // clean, the UE handled as any.
+        Bits again = r;
+        if (ce_second_ue_) {
+          Line u = l;
+          u[0] ^= 3u;
+          putLine(again, lsb, u);
+          ce_again_.push_back({now_ + ccv::prov::kLatL1Hit, {q.slot, again, q.tid}});
+          ce_again_.push_back({now_ + 2 * ccv::prov::kLatL1Hit, {q.slot, r, q.tid}});
+        } else {
+          ce_again_.push_back({now_ + ccv::prov::kLatL1Hit, {q.slot, again, q.tid}});
+        }
+      }
       l[0] ^= 1u;
       putLine(r, lsb, l);
     }
@@ -1001,6 +1019,10 @@ private:
     return v ? unsigned(std::strtoul(v, nullptr, 0)) : 0u;
   }();
   unsigned ecc_hits_ = 0;
+  const bool ce_second_ue_ = [] {
+    const char *v = std::getenv("CCV_DCU_CE_SECOND_UE");
+    return v && std::strtoul(v, nullptr, 0) != 0;
+  }();
   /// A response to MIU answers its request by MIU's own req_id.
   Bits rspFor(const Bits &req) {
     Bits r = msgOf(ch().dcu_miu);
@@ -5268,7 +5290,13 @@ private:
         put(u, c.dec_ooe, "fetch_epoch", get(f, c.fet_dec, "fetch_epoch"));
         put(u, c.dec_ooe, "ilen", unsigned(get(f, c.fet_dec, "length")));
         put(u, c.dec_ooe, "cause", kFaultIllegal);
-        q_.push_back({u, m.tid});
+        // As many fault uops, all the same, as FET counted slots for the
+        // word (D11 (9), D12 (20); FI-18 (a)), so each entry returns the
+        // credit FET charged. wp-unpadded: one, the old conversion,
+        // which leaks a refused multi-slot word's credits.
+        const unsigned n = k_.brk == "wp-unpadded" ? 1u : slotsOfWord(word);
+        for (unsigned k = 0; k != n; ++k) q_.push_back({u, k ? m.tid | uint64_t(k) << kUidSubLsb : m.tid});
+        if (n > 1) k_.hit("wrong_path_fault_padded");
         k_.hit(refused ? "wrong_path_refused" : unclaimedOfWord(word) ? "wrong_path_unclaimed"
                                                                      : "wrong_path_illegal");
         return;
@@ -5717,11 +5745,15 @@ private:
     bool wp_on = false;
     uint64_t wp_pc = 0;
     uint32_t wp_mask = 0;
-    unsigned wp_n = 0;                      ///< instructions on it so far
+    unsigned wp_n = 0;                      ///< decode slots on it so far (FI-18 (a))
     /// Lanes at a barrier wait (TI-40), out of the pick: bar_parked, those
     /// ccv-sim blocked before the wait is fetched, until their passing wait;
     /// syu_parked, a diverged wait's, fetched, until SYU answers it.
     uint32_t bar_parked = 0, syu_parked = 0;
+    /// The lanes of syu_parked a timed or monitored wait parked (FI-16):
+    /// SYU's demote (S7 op 2) drops them, so a demotion unparks them and
+    /// the restored warp runs its wait again (FA-13 (3), F8; SI's TI-892).
+    uint32_t timed_parked = 0;
     /// Decode-queue credits (TI-46 (b), DA tab rev 96): slots this warp may
     /// still put in flight to OOE's decode queue, signed, since an oversize
     /// instruction borrows from full credits. held: past a converged wait it
@@ -6078,6 +6110,10 @@ private:
       {
       Warp &x = warps_[w];
       const auto &recs = recsOf(x);
+      // A timed or monitored wait's lanes leave SYU with the demotion (S7
+      // op 2): unparked here, they re-run the wait after the restore.
+      x.syu_parked &= ~x.timed_parked;
+      x.timed_parked = 0;
       Bits g = msgOf(c.fet_pca);
       put(g, c.fet_pca, "warp_id", w);
       const FieldDesc &lp = field(c.fet_pca, "lane_pcs");
@@ -6211,6 +6247,7 @@ private:
         k_.fail("fet: SYU releases warp %u lanes %08x, which are not waiting in FET", w, l);
       } else {
         it->second.syu_parked &= ~l;
+        it->second.timed_parked &= ~l;
         k_.hit("bar_unpark");
       }
     }
@@ -6393,7 +6430,10 @@ private:
       // FET F8, FI-16). timed-wait-no-park: its lanes run on unparked.
       if (const OpInfo *op = opByName(r.op);
           op && (op->cls == kTimedWait || op->cls == kMonWait)) {
-        if (k_.brk != "timed-wait-no-park") x.syu_parked |= r.mask;
+        if (k_.brk != "timed-wait-no-park") {
+          x.syu_parked |= r.mask;
+          x.timed_parked |= r.mask;
+        }
         k_.hit("fet_timed_park");
       }
       // The parked idle mark (FA-30, OA 711; FET F15 (21)): a parked wait
@@ -6567,9 +6607,12 @@ private:
     // and past a fault, as FET F15 (17) has the model do (FI-10), so DEC's
     // conversion of refused rows is run.
     const bool refused = e && !wrongPathRow(&kOps[e->opcode - 1]);
-    if (refused && k_.brk != "wp-past-fault") { x.wp_on = false; k_.hit("wrong_path_stop"); return false; }
-    if (x.wp_n == ccv::prov::kDecqWarpMax) { x.wp_on = false; return false; }
-    if (x.held ? x.ahead + 1 > ccv::prov::kHeldAhead || x.credits < 1 : x.credits < 1) {
+    if (refused && k_.brk != "wp-past-fault" && k_.brk != "wp-unpadded") { x.wp_on = false; k_.hit("wrong_path_stop"); return false; }
+    // The word's predecode slots, as F14 (2) charges any word (FET F15
+    // (23), FI-18 (a)); one per word before.
+    const unsigned n = slotsOfWord(word);
+    if (x.wp_n + n > ccv::prov::kDecqWarpMax) { x.wp_on = false; return false; }
+    if (x.held ? x.ahead + n > ccv::prov::kHeldAhead || x.credits < int(n) : x.credits < int(n)) {
       k_.hit("credit_wait");
       return false;
     }
@@ -6585,9 +6628,9 @@ private:
     send(c.fet_dec, s, f, makeUid(IdClass::kWrong, uint32_t(warpSeq(x.orc, wrong_seq_++))));
     k_.hit(e ? "wrong_path_fetched" : "wrong_path_fetched_illegal");
     x.wp_pc += bytes;
-    ++x.wp_n;
-    x.credits -= 1;
-    if (x.held) x.ahead += 1;
+    x.wp_n += n;
+    x.credits -= int(n);
+    if (x.held) x.ahead += n;
     if (!e) x.wp_on = false;
     return true;
   }
@@ -7375,7 +7418,15 @@ private:
     k_.hit("kill");
   }
   uint64_t kill_lane_at_ = ~uint64_t(0);   ///< the cycle kill_valid lands
+  /// The mask and epoch on the wire (PI-34): held from kill_valid + 1 to the
+  /// next kill_valid, as the RAU spec (Kill) and PI-7 (3) have it and WI's
+  /// model does, never back to 0 when the kill ends: PCA's and RCU's RTL
+  /// read an epoch change with no kill_valid as a kill that met a gated edge.
+  uint32_t kill_mask_out_ = 0;
+  unsigned kill_epoch_out_ = 0;
   void killStep() {
+    fabOut("kill_warp_mask", kill_mask_out_);
+    fabOut("kill_epoch", kill_epoch_out_);
     // RI-57 (TI 452): a lane op is in flight as the kill lands (the cycle
     // after kill_valid goes out), its result not yet sent to RCU, so RCU takes
     // it under the kill. Read then from the slot of the cycle kill_valid went
@@ -7386,13 +7437,13 @@ private:
     }
     if (kill_ == Kill::kValid) {
       fabOut("kill_valid", 1);
+      kill_mask_out_ = kill_mask_;   // on the wire from the next cycle
+      kill_epoch_out_ = kill_epoch_;
       kill_lane_at_ = now_ + 1;
       kill_ = Kill::kWait;
       return;
     }
     if (kill_ != Kill::kWait) return;
-    fabOut("kill_warp_mask", kill_mask_);
-    fabOut("kill_epoch", kill_epoch_);
     const FabDesc &acks = Stub::fab("kill_ack");
     for (unsigned i = 0; i != acks.nblks; ++i)
       if (fabIn("kill_ack", i) && fabIn("kill_ack_epoch", i) == kill_epoch_) kill_acked_ |= 1u << i;
@@ -7571,6 +7622,22 @@ private:
     if (has(c.syu_rau, 0)) {
       syu_ready_.insert(unsigned(get(take(c.syu_rau, 0).payload, c.syu_rau, "warp_id")));
       k_.hit("syu_ready");
+    }
+    // PF-63/64 (TI-888, SI-6 (2)): a timed (CRU) or monitored (DCU) wake
+    // sets a demoting or parked warp's SYU-ready, as SYU's answer does, so a
+    // demoted waiter is restored once MIU's report is in too (the RAU
+    // model's takeWake, RAU tab rev 182); a resident warp's wake is dropped.
+    // twake-no-restore: the wake ignored, the stub's old rule.
+    for (const bool timed : {true, false}) {
+      if (!fabIn(timed ? "cru_twake_valid" : "dcu_mwake_valid")) continue;
+      const unsigned w = unsigned(fabIn(timed ? "cru_twake_id" : "dcu_mwake_id"));
+      const bool out = demoting_.count(w) || std::find(parked_.begin(), parked_.end(), w) != parked_.end();
+      if (!out) {
+        k_.hit("rau_wake_resident");
+      } else if (k_.brk != "twake-no-restore") {
+        syu_ready_.insert(w);
+        k_.hit(timed ? "rau_twake_restore" : "rau_mwake_restore");
+      }
     }
     if (!syu_q_.empty() && can(c.rau_syu, 0)) {
       send(c.rau_syu, 0, syu_q_.front(), none);
