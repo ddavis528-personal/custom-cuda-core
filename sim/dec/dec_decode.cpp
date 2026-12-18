@@ -7,7 +7,6 @@
 // the stub's and are not repeated here.
 //===----------------------------------------------------------------------===//
 #include "dec_decode.h"
-#include "dec_opnd.h"
 
 #include <cstdarg>
 #include <cstdio>
@@ -20,9 +19,6 @@
 namespace ccv {
 namespace skel {
 namespace decw {
-
-static_assert(std::size(kOpEnc) == dec::kOpEncOpndsN,
-              "dec_opnd.h is not kOpEnc's: rerun sim/dec/opnd-stopgap.py");
 
 namespace {
 
@@ -107,7 +103,10 @@ Decoded decodeWord(uint64_t word, unsigned len, const std::string &brk) {
   const uint64_t w = len >= 8 ? word : word & ((1ull << (8 * len)) - 1);
   const OpEnc *e = encOfWord(w);
   if (!e) {
-    d.why = fmt("word %012llx matches no row", (unsigned long long)w);
+    if (brk != "dec-no-unclaimed") d.unclaimed = unclaimedOfWord(w);
+    d.why = d.unclaimed ? fmt("word %012llx matches no row, but the record %s",
+                              (unsigned long long)w, d.unclaimed->rec)
+                        : fmt("word %012llx matches no row", (unsigned long long)w);
     return d;
   }
   d.enc = e;
@@ -116,23 +115,41 @@ Decoded decodeWord(uint64_t word, unsigned len, const std::string &brk) {
                 kOps[e->opcode - 1].name, e->bytes, len);
     return d;
   }
-  const dec::OpndList &ol = dec::kOpEncOpnds[size_t(e - kOpEnc)];
-  for (unsigned i = 0; i != ol.n; ++i) {
-    const dec::Opnd &o = ol.o[i];
+  // An operand outside its allocated values (operand_ranges, D12 (3)).
+  if (brk != "dec-no-range")
+    if (const OpRange *r = opRangeBad(*e, w)) {
+      d.range = r;
+      unsigned width = 0;
+      const uint64_t v = fieldOf(*e, r->field, w, width) >> r->lo &
+                         ((uint64_t(2) << (r->hi - r->lo)) - 1);
+      d.why = fmt("word %012llx is %s with %s[%u:%u] = %llu, a reserved value",
+                  (unsigned long long)w, kOps[e->opcode - 1].name, r->field, r->hi, r->lo,
+                  (unsigned long long)v);
+      return d;
+    }
+  // The record's operands, outs then ins, each with its role (EI-10 (1)).
+  // A tied input names its tie's field (C_ADD's rd_in is rd).
+  for (unsigned i = 0; i != e->nopnds; ++i) {
+    const OpEncOpnd &o = e->opnds[i];
     unsigned width = 0;
-    const uint64_t v = fieldOf(*e, o.var, w, width);
+    const uint64_t v = fieldOf(*e, o.field, w, width);
     switch (o.kind) {
-    case dec::kOGpr:
+    case kOpndGpr:
       if (o.out) d.gdst = int(v);
       else d.gin.push_back(unsigned(v));
       break;
-    case dec::kOPred:
+    case kOpndPred:
       if (o.out) d.pdst = int(v);
       else d.quals.push_back(unsigned(v));
       break;
-    case dec::kOQual: d.quals.push_back(unsigned(v)); break;
-    case dec::kOImm:
-      d.imms.push_back(o.sgn && brk != "dec-no-sext" ? sext(v, width) : int64_t(v));
+    case kOpndPqual:
+    case kOpndPsrc:
+    case kOpndPmask4: d.quals.push_back(unsigned(v)); break;
+    case kOpndImm:
+    case kOpndBrTarget:
+    case kOpndCallTarget:
+    case kOpndSrdSel:
+      d.imms.push_back(o.sign && brk != "dec-no-sext" ? sext(v, width) : int64_t(v));
       break;
     }
   }
@@ -335,7 +352,13 @@ std::vector<std::string> checkAgainst(const Decoded &d, const Record &r) {
                     (unsigned long long)r.pc) + s);
   };
   if (!d.op) {
-    bad("the word decodes F-ILLEGAL (" + d.why + ") but ccv-sim ran " + r.op);
+    // ccv-sim faulted it too: its cause is the run's (Oracle::fault).
+    if (r.kind == "fault") return e;
+    if (d.unclaimed)
+      bad("the word decodes F-ILLEGAL (" + d.why + ") but ccv-sim ran " + r.op +
+          ": ops.json has no row for an instruction the compiler emits (D12 (10))");
+    else
+      bad("the word decodes F-ILLEGAL (" + d.why + ") but ccv-sim ran " + r.op);
     return e;
   }
   const OpInfo *named = &kOps[d.enc->opcode - 1];

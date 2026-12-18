@@ -1,0 +1,192 @@
+//===-- dec_decode_test.cpp - DEC's decoder, word by word ------------------===//
+//
+// The decoder's claims that no oracle kernel can reach, each with a negative
+// control that must fail (CLAUDE.md):
+//   roles      operands by kOpEnc's roles: C_ADD's tied rd_in reads rd's
+//              field; LD_GLOBAL's negative offset is sign-extended
+//              (controls dec-swap-src, dec-no-sext);
+//   ranges     every operand_ranges key (kOpRanges): its lowest allowed value
+//              decodes, its lowest reserved value is F-ILLEGAL (D12 (3);
+//              control dec-no-range);
+//   unclaimed  every compiler record no row stands for (kOpUnclaimed) decodes
+//              F-ILLEGAL and names that record; checkAgainst() fails it
+//              against a record ccv-sim ran and not against a fault record
+//              (D12 (10); control dec-no-unclaimed).
+// The dec_unit bench (FA-25, IN) takes these words at DEC's ports when it
+// lands; until then this links against the skeleton's objects
+// (sim/dec/run-decode-test.sh).
+//===----------------------------------------------------------------------===//
+#include "dec_decode.h"
+
+#include <cstdio>
+#include <cstring>
+#include <iterator>
+#include <map>
+#include <string>
+#include <tuple>
+#include <vector>
+
+using namespace ccv;
+using namespace ccv::skel;
+
+namespace {
+
+struct Result {
+  bool pass = true;
+  std::string why;
+  void fail(const std::string &s) {
+    if (pass) why = s;
+    pass = false;
+  }
+};
+
+/// v's bits, lowest first, into mask's set bits, lowest first.
+uint64_t deposit(uint64_t mask, uint64_t v) {
+  uint64_t w = 0;
+  for (uint64_t m = mask; m; m &= m - 1, v >>= 1)
+    if (v & 1) w |= m & -m;
+  return w;
+}
+
+const OpEnc *entryOf(const char *rec) {
+  for (const OpEnc &e : kOpEnc)
+    if (!std::strcmp(e.rec, rec)) return &e;
+  return nullptr;
+}
+
+uint64_t fieldMask(const OpEnc &e, const char *var) {
+  for (unsigned i = 0; i != e.nfields; ++i)
+    if (!std::strcmp(e.fields[i].var, var)) return e.fields[i].mask;
+  return 0;
+}
+
+Result roles(const std::string &brk) {
+  Result r;
+  if (const OpEnc *e = entryOf("C_ADD")) {
+    const uint64_t w = e->value | deposit(fieldMask(*e, "rd"), 3) | deposit(fieldMask(*e, "rs"), 5);
+    const decw::Decoded d = decw::decodeWord(w, e->bytes, brk);
+    if (!d.op) r.fail("C_ADD r3, r5 decodes F-ILLEGAL: " + d.why);
+    else if (d.gdst != 3 || d.gin != std::vector<unsigned>{3, 5})
+      r.fail("C_ADD r3, r5 reads its tied rd_in from rd's field and then rs: want gin {3, 5}, gdst 3");
+  } else {
+    r.fail("no C_ADD entry in kOpEnc");
+  }
+  if (const OpEnc *e = entryOf("LD_GLOBAL")) {
+    const uint64_t m = fieldMask(*e, "off");
+    const unsigned width = unsigned(__builtin_popcountll(m));
+    const uint64_t w = e->value | deposit(fieldMask(*e, "rdata"), 1) |
+                       deposit(fieldMask(*e, "rbase"), 2) |
+                       deposit(m, (uint64_t(-4)) & ((uint64_t(1) << width) - 1));
+    const decw::Decoded d = decw::decodeWord(w, e->bytes, brk);
+    if (!d.op) r.fail("LD_GLOBAL r1, [r2-4] decodes F-ILLEGAL: " + d.why);
+    else if (d.imms != std::vector<int64_t>{-4})
+      r.fail("LD_GLOBAL r1, [r2-4]: its offset is signed, want imms {-4}");
+  } else {
+    r.fail("no LD_GLOBAL entry in kOpEnc");
+  }
+  return r;
+}
+
+Result ranges(const std::string &brk) {
+  Result r;
+  // Each key (opcode, field, slice) and its allowed intervals.
+  using Key = std::tuple<unsigned, std::string, unsigned, unsigned>;
+  std::map<Key, std::vector<std::pair<uint32_t, uint32_t>>> keys;
+  for (const OpRange &q : kOpRanges)
+    if (*q.field) keys[{q.opcode, q.field, q.hi, q.lo}].push_back({q.min, q.max});
+  if (keys.empty()) r.fail("kOpRanges is empty: ops.json has no operand_ranges");
+  unsigned by_range = 0;
+  for (const auto &[k, iv] : keys) {
+    const auto &[opcode, field, hi, lo] = k;
+    const OpEnc *e = nullptr;
+    for (const OpEnc &x : kOpEnc)
+      if (x.opcode == opcode && fieldMask(x, field.c_str())) { e = &x; break; }
+    if (!e) { r.fail("no kOpEnc entry for opcode " + std::to_string(opcode) + " field " + field); continue; }
+    auto allowed = [&](uint64_t v) {
+      for (const auto &[a, b] : iv) if (v >= a && v <= b) return true;
+      return false;
+    };
+    const uint64_t top = uint64_t(1) << (hi - lo + 1);
+    uint64_t bad = top;
+    for (uint64_t v = 0; v != top; ++v) if (!allowed(v)) { bad = v; break; }
+    const uint64_t fm = fieldMask(*e, field.c_str());
+    // The word's fixed bits stand; the field is 0 outside the slice.
+    auto word = [&](uint64_t v) { return (e->value & ~fm) | deposit(fm, v << lo); };
+    const std::string name = std::string(e->rec) + " " + field + "[" + std::to_string(hi) + ":" +
+                             std::to_string(lo) + "]";
+    const decw::Decoded ok = decw::decodeWord(word(iv.front().first), e->bytes, brk);
+    if (!ok.op) r.fail(name + " = " + std::to_string(iv.front().first) +
+                       " is allowed but decodes F-ILLEGAL: " + ok.why);
+    if (bad == top) continue;  // every value allowed: nothing to reject
+    const decw::Decoded no = decw::decodeWord(word(bad), e->bytes, brk);
+    if (no.op) r.fail(name + " = " + std::to_string(bad) + " is reserved but decodes to " +
+                      no.op->name);
+    by_range += no.range != nullptr;
+  }
+  if (r.pass && !by_range) r.fail("no reserved value was refused by its range");
+  return r;
+}
+
+Result unclaimed(const std::string &brk) {
+  Result r;
+  unsigned n = 0;
+  for (const OpUnclaimed &u : kOpUnclaimed) {
+    if (!*u.rec || encOfWord(u.value)) continue;
+    ++n;
+    const decw::Decoded d = decw::decodeWord(u.value, u.bytes, brk);
+    if (d.op) { r.fail(std::string(u.rec) + " decodes to " + d.op->name); continue; }
+    // Records can overlap (CVT_D0_S0_R0 and its _W16_32 form): any that
+    // matches the word will do.
+    if (!d.unclaimed || (u.value & d.unclaimed->mask) != d.unclaimed->value) {
+      r.fail(std::string(u.rec) + "'s word names no unclaimed record it matches: " + d.why);
+      continue;
+    }
+    Record ran;
+    ran.op = u.rec;
+    ran.kind = "exec";
+    ran.size = u.bytes;
+    const std::vector<std::string> e = decw::checkAgainst(d, ran);
+    if (e.size() != 1 || e[0].find("D12 (10)") == std::string::npos)
+      r.fail(std::string(u.rec) + ": checkAgainst does not fail a record ccv-sim ran (D12 (10))");
+    Record faulted = ran;
+    faulted.kind = "fault";
+    if (!decw::checkAgainst(d, faulted).empty())
+      r.fail(std::string(u.rec) + ": checkAgainst fails a fault record");
+  }
+  if (!n) r.fail("kOpUnclaimed has no word that matches no row");
+  return r;
+}
+
+struct Test {
+  const char *name;
+  Result (*fn)(const std::string &);
+  std::vector<std::string> controls;
+};
+
+}  // namespace
+
+int main(int argc, char **argv) {
+  const std::vector<Test> tests = {
+      {"roles", roles, {"dec-swap-src", "dec-no-sext"}},
+      {"ranges", ranges, {"dec-no-range"}},
+      {"unclaimed", unclaimed, {"dec-no-unclaimed"}},
+  };
+  const std::string only = argc > 1 ? argv[1] : "";
+  unsigned bad = 0, n = 0;
+  for (const Test &t : tests) {
+    if (!only.empty() && only != t.name) continue;
+    ++n;
+    const Result r = t.fn("");
+    std::printf("%-14s %s%s%s\n", t.name, r.pass ? "PASS" : "FAIL", r.pass ? "" : ": ",
+                r.why.c_str());
+    bad += !r.pass;
+    for (const std::string &c : t.controls) {
+      const Result rc = t.fn(c);
+      std::printf("  control %-16s %s%s%s\n", c.c_str(), rc.pass ? "PASSED (must fail)" : "fails",
+                  rc.pass ? "" : ": ", rc.why.c_str());
+      bad += rc.pass;
+    }
+  }
+  std::printf("dec-decode-test: %u tests, %s\n", n, bad ? "FAILED" : "all pass, every control fails");
+  return bad ? 1 : 0;
+}

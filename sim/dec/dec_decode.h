@@ -7,16 +7,14 @@
 // ccv-sim ran.
 //
 // Each operand's role (register read or written, qualifier, immediate and
-// its sign) comes from kOpEncOpnds (dec_opnd.h), parallel to kOpEnc. Until
-// gen-ops emits those roles itself, sim/dec/opnd-stopgap.py writes it from
-// the same CCV.json (EI row to TI).
+// its sign) comes from kOpEnc's own operand list (TI's gen-ops, EI-10 (1)).
 //
-// Not yet here, each waiting on gen-ops:
-//   - an operand outside its allowed range (D12 (2)-(3): fence scope 3-7,
-//     barrier ID 16-63): the ranges column and ccv_op_legal. srd's
-//     selector 8-15 needs nothing, since its value is in the rows' masks and
-//     such a word matches no row;
-//   - D12 (10)'s unclaimed-record assertion: their masks and values.
+// F-ILLEGAL (D12 (2)-(3)) is a word that matches no row, a row of another
+// length, or a row with an operand outside its allocated values
+// (operand_ranges: kOpRanges, opRangeBad; srd's selector 8-15 is already no
+// row, its value being in the rows' masks). A word that matches no row but
+// one of the compiler's unclaimed records (kOpUnclaimed) is F-ILLEGAL on the
+// wrong path, and a model failure when ccv-sim ran it (D12 (10)).
 //===----------------------------------------------------------------------===//
 #ifndef CCV_DEC_DECODE_H
 #define CCV_DEC_DECODE_H
@@ -37,6 +35,8 @@ struct Decoded {
   const OpInfo *op = nullptr;   ///< null: F-ILLEGAL
   unsigned len = 0;             ///< bytes, FET's
   std::string why;              ///< why it is illegal
+  const OpRange *range = nullptr;          ///< the range it broke
+  const OpUnclaimed *unclaimed = nullptr;  ///< no row, but this record
   std::vector<unsigned> gin;    ///< GPRs read, a tied input as its field
   int gdst = -1, pdst = -1;     ///< GPR and predicate written
   std::vector<unsigned> quals;  ///< qualifier fields: [1:0] index, [2] negate
@@ -49,8 +49,10 @@ struct Decoded {
 /// The word's low `len` bytes, first byte lowest, against kOpEnc. A word
 /// that matches no row, or a row of another length, is F-ILLEGAL.
 /// `brk` names a negative control (the kernel's --break): dec-no-sext reads
-/// every immediate unsigned, dec-swap-src swaps the first two GPRs read.
-/// checkAgainst() must name each.
+/// every immediate unsigned, dec-swap-src swaps the first two GPRs read
+/// (checkAgainst() must name each); dec-no-range skips operand_ranges (the
+/// F-ILLEGAL kernels and the decoder's test must then fail); dec-no-unclaimed
+/// skips kOpUnclaimed (the decoder's test only: no oracle runs such a word).
 Decoded decodeWord(uint64_t word, unsigned len, const std::string &brk = {});
 
 /// A uop and its sub-id (a crack's k, kUidSubLsb; 0 otherwise).
