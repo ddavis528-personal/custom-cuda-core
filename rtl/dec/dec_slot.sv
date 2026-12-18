@@ -58,6 +58,7 @@
 `include "ccv_assert.svh"
 `include "ccv_interfaces.svh"
 `include "dec_types.svh"
+`include "ccv_ops_pkg.sv"
 `define CCV_CLK dec_core_clk
 `define CCV_RST rst_r02h
 module dec_slot
