@@ -48,7 +48,8 @@
 // with L's re-ask) and nofree (miu_late never frees record 0: the
 // liveness check's own control) and ldkeep (the free leaves each lane's
 // leader as it was, so a later L may not lead itself at its pick) and presel
-// (rge blind to the preselections, MA rev 338). REC_DBG set to an entry traces it for the first 60 cycles.
+// (rge blind to the preselections, MA rev 338) and dnfe (an entry's done
+// blind to a failure in hand, MA-54: the entry would free with lanes to ask). REC_DBG set to an entry traces it for the first 60 cycles.
 //===----------------------------------------------------------------------===//
 #include "Vrec_top.h"
 #include "verilated.h"
@@ -145,6 +146,7 @@ struct In {
   unsigned fv = 0, bv = 0, qv = 0;   // leads
   unsigned ft[kNF] = {}, bt[kNB] = {}, qt[kNQ] = {};
   Recs fr;
+  uint64_t fq = 0;                // miu_mq's free list, early-freed entries only (MA-54)
 };
 
 // One MQ entry's send state (miu_snd).
@@ -165,6 +167,7 @@ struct Snd {
   unsigned mt = 0;
   uint32_t ml = 0;
   bool rf = false, rm = false;
+  bool dz = false;                // live, every active lane sent (MA-54's done, with !feq, !frq)
 };
 
 struct Model {
@@ -262,6 +265,7 @@ struct Bench {
     dut->qv_cm00h = in.qv;
     for (unsigned j = 0; j < kNQ; ++j) wr(dut->qt_cm01h, j * kTW, kTW, in.qt[j]);
     for (unsigned r = 0; r < kNR; ++r) wr(dut->fr_cm01h, r, 1, in.fr[r]);
+    dut->fq_cm01h = in.fq;
   }
   void reset() {
     dut->rst_n = 0;
@@ -328,7 +332,7 @@ struct Bench {
     n.pm = pn;
     n.mv = pn;
     n.al = (o.al && !o.frq) || lv;
-    n.frq = o.al && !o.wa && in.fr[o.rec];
+    n.frq = (o.al && !o.wa && in.fr[o.rec]) || ((in.fq >> e & 1) && o.al);
     n.wa = o.we & in.av;
     for (unsigned k = 0; k < kNS; ++k)
       if (o.we >> k & 1) n.rec = om.tg[k] >= 0 ? unsigned(om.tg[k]) : 0;
@@ -338,6 +342,8 @@ struct Bench {
     n.snt = wr ? 0 : sd;
     if (wr) { n.act = ad; n.un = ad; }
     else if (o.pm || o.feq || o.frq) n.un = o.act & ~sd;
+    // Done (MA-54) under un's enable: al moves only on a write or a free.
+    if (wr || o.pm || o.feq || o.frq) n.dz = !o.frq && (o.al || lv) && n.un == 0;
     // The mark out, a cycle after pm, cleared the cycle after.
     n.mo = o.pm;
     if (o.pm) { n.mt = o.rec << kLW | o.rl; n.ml = mk; }
@@ -498,6 +504,16 @@ struct Bench {
     ++checked;
     if (got != want) bad(what, i, got, want);
   }
+  // Each entry's done (MA-54): dz, ended in their own cycle by a failure in
+  // hand and a free (dnfe, the control: blind to the failure).
+  uint64_t done_mask() const {
+    uint64_t d = 0;
+    for (unsigned e = 0; e < kNE; ++e) {
+      const Snd &q = m.s[e];
+      d |= uint64_t(q.dz && (ctl == "dnfe" || !q.feq) && !q.frq) << e;
+    }
+    return d;
+  }
   void check() {
     cmp("rge", 0, dut->rge_cm02h, m.rge);
     for (unsigned k = 0; k < kNS; ++k)
@@ -509,6 +525,7 @@ struct Bench {
     }
     cmp("rf", 0, dut->rf_cm02h, rf);
     cmp("rm", 0, dut->rm_cm02h, rm);
+    cmp("ed", 0, dut->ed_cm02h, done_mask());
     // va/rt and vn/tn: a live entry's rq and vn, where they hold one.
     for (unsigned e = 0; e < kNE; ++e) {
       const Snd &q = m.s[e];
@@ -587,6 +604,12 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
   unsigned hist[kNL + 2] = {};
   unsigned cov_full = 0, cov_two = 0, cov_fail = 0, cov_back = 0, cov_big = 0, cov_one = 0, cov_free = 0;
   bool freed[kNR] = {};
+  bool rec_early[kNR] = {};                     // the record's entry went back early (MA-54)
+  std::deque<std::pair<uint64_t, unsigned>> ent_back;   // (cycle, entry) an early free's entry is free again
+  unsigned cov_early = 0;
+  uint64_t failat[kNR] = {};                    // the cycle of a record's last failure tag
+  uint64_t earlyat[kNR] = {};                   // the cycle its entry's early free began
+  uint64_t fqhi[kNE] = {};                      // an early-freed entry stands free in miu_mq's list to this cycle
   unsigned age[kNR] = {};                       // cycles allocated, unfreed
   int last_pk = -1;                             // last cycle's pick (the pass's pk_q)
   unsigned run_len = 0, cov_b2b = 0, cov_b3 = 0;
@@ -594,6 +617,10 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
   std::map<std::pair<unsigned, uint64_t>, Cv> stand;   // (record, line): passes standing
   unsigned leave_k[kNS] = {};
   for (unsigned i = 0; i < n; ++i) {
+    // A control has shown its mismatch: stop, since the bench drives the DUT
+    // off the (broken) model, and MA-54's early free then hands it picks of
+    // entries already freed (pk_live) before the summary could print.
+    if (!ctl.empty() && b.fails) break;
     if (scenario == "idle") { pload = 3; pleave = 30; ppick = 50; pstep = 40; }
     else if (scenario == "medium") {
       // At 80 records miu_snd's input activity saturates by a 10% spend rate
@@ -706,7 +733,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     {
       unsigned f = 0, bb = 0, q = 0;
       for (Pass &p : passes) {
-        if (p.step == 19) { in.ft[f++] = p.tag; p.step = 99; ++cov_fail; }
+        if (p.step == 19) { in.ft[f++] = p.tag; p.step = 99; ++cov_fail; failat[p.tag >> kLW] = b.cyc; }
         else if (p.step == 20) { p.qport = q; in.qt[q++] = p.tag; p.step = 21; p.at = b.cyc + 2; }
         else if (p.step == 21 && p.at <= b.cyc) { }
         else if (p.step == 22) { in.bt[bb++] = p.tag; p.step = 99; ++cov_back; }
@@ -719,7 +746,10 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     }
     // miu_late: free a complete record a few cycles on.
     for (unsigned r = 0; r < kNR; ++r)
-      if (rd(b.dut->dn_cm02h, r, 1) && !freeing.count(r) && !freed[r] && !(ctl == "nofree" && r == 0)) {
+      // Only once MA-54's free has cleared the record's entry (miu_snd's
+      // fr_gone): the early free is the entry's only free (MA rev 589).
+      if (rd(b.dut->dn_cm02h, r, 1) && !freeing.count(r) && !freed[r] && !(ctl == "nofree" && r == 0) &&
+          rec_early[r] && b.cyc >= earlyat[r] + 2) {
         freeing[r] = b.cyc + 1 + g.below(4);
         freed[r] = true;
       }
@@ -730,6 +760,37 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       } else {
         ++it;
       }
+    // miu_mq's early free (MA-54): an entry done, with no pass of its record
+    // and no pick of it in flight (the bench's stages, wider than miu_mq's:
+    // a query's lanes are checked against the entry's lines), freed now and
+    // then before its record. The entry is free to take a few cycles on.
+    {
+      Recs busy;
+      for (const Pass &p : passes)
+        if (p.step != 99) busy.set(p.tag >> kLW);
+      // A failure's tag reaches the entry's lanes a few cycles on (miu_rec's
+      // fe, miu_snd's fe and fl).
+      for (unsigned r = 0; r < kNR; ++r)
+        if (failat[r] && b.cyc < failat[r] + 6) busy.set(r);
+      for (unsigned e = 0; e < kNE; ++e) {
+        const Snd &q = b.m.s[e];
+        if (!(b.done_mask() >> e & 1) || !q.al || q.wa) continue;
+        const unsigned r = q.rec;
+        if (freed[r] || rec_early[r] || busy[r] || last_pk == int(e) || pick == int(e) || !g.pct(30)) continue;
+        fqhi[e] = b.cyc + 3;
+        rec_early[r] = true;
+        earlyat[r] = b.cyc;
+        ent_back.push_back({b.cyc + 3, e});
+        ++cov_early;
+      }
+    }
+    // The list keeps the entry free until a memop takes it, before its spend.
+    for (unsigned e = 0; e < kNE; ++e)
+      if (b.cyc < fqhi[e]) in.fq |= uint64_t(1) << e;
+    while (!ent_back.empty() && ent_back.front().first <= b.cyc) {
+      ent_busy[ent_back.front().second] = false;
+      ent_back.pop_front();
+    }
     if (std::getenv("REC_DBG") && b.cyc < 60) {
       const unsigned e = unsigned(std::atoi(std::getenv("REC_DBG")));
       const Snd &q = b.m.s[e];
@@ -803,6 +864,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
         rec_back[r] = 0;
         rec_passes[r] = 0;
         freed[r] = false;
+        rec_early[r] = false;
       }
     // Backs: every lane goes back once.
     for (unsigned j = 0; j < kNB; ++j)
@@ -824,7 +886,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       if (in.fr[r]) {
         for (auto it = stand.begin(); it != stand.end();)
           it = it->first.first == r ? stand.erase(it) : std::next(it);
-        ent_busy[rec_ent[r]] = false;
+        if (!rec_early[r]) ent_busy[rec_ent[r]] = false;
         if (rec_back[r] != rec_act[r] && ++b.fails <= 20)
           std::fprintf(stderr, "rec: cycle %llu: record %u freed with lanes %08x of %08x back\n",
                        (unsigned long long)b.cyc, r, rec_back[r], rec_act[r]);
@@ -847,12 +909,12 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
   // at most NE. run-rtl.sh also builds this bench at 8 records
   // (miu_rec_r8), where it is required.
   const bool full_reach = kNR <= kNE;
-  if (rnd && ((full_reach && !cov_full) || !cov_two || !cov_fail || !cov_back || !cov_big || !cov_one || cov_free < 100 ||
+  if (rnd && ((full_reach && !cov_full) || !cov_two || !cov_fail || !cov_back || !cov_big || !cov_one || cov_free < 100 || cov_early < 100 ||
               cov_b2b < 100 || !cov_b3 || (ctl.empty() && (!cov_hdef || !b.cov_mfl)))) {
     std::fprintf(stderr, "rec: coverage: full %u two leaving %u failures %u backs %u records of 8+ passes %u "
-                 "of one %u freed %u back-to-back %u runs of 3+ %u hash-deferred %llu mark in flight %llu\n",
+                 "of one %u freed %u back-to-back %u runs of 3+ %u hash-deferred %llu mark in flight %llu early frees %u\n",
                  cov_full, cov_two, cov_fail, cov_back, cov_big, cov_one, cov_free, cov_b2b, cov_b3,
-                 (unsigned long long)cov_hdef, (unsigned long long)b.cov_mfl);
+                 (unsigned long long)cov_hdef, (unsigned long long)b.cov_mfl, cov_early);
     ++b.fails;
   }
   std::printf("rec%s%s %s: %llu cycles, %u values checked, %u mismatches: %s\n",
@@ -885,7 +947,7 @@ int main(int argc, char **argv) {
   for (int i = 1; i + 1 < argc; ++i)
     if (!std::strcmp(argv[i], "--control")) {
       ctl = argv[i + 1];
-      if (ctl != "share-skip" && ctl != "lowest" && ctl != "nofail" && ctl != "nxline" && ctl != "markcount" && ctl != "nofree" && ctl != "ldkeep" && ctl != "presel" && ctl != "freelag") {
+      if (ctl != "share-skip" && ctl != "lowest" && ctl != "nofail" && ctl != "nxline" && ctl != "markcount" && ctl != "nofree" && ctl != "ldkeep" && ctl != "presel" && ctl != "freelag" && ctl != "dnfe") {
         std::fprintf(stderr, "rec: unknown control %s\n", ctl.c_str());
         return 2;
       }

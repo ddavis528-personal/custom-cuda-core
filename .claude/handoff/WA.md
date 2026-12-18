@@ -34,17 +34,23 @@ Branch `ccr-564baaef-1wyjsz` in both repos. AR's seed is in git history
 ## Bookmarks (tab revs read)
 See the last lines of WA/history.md or the newest sweep line below.
 DA 145, AR 537, OA 663, IS 228,  OI 576, CP 169, RA 214, RI 153, MA 552, MI 221,
-DI 275, Conv 24, WA 205, WI 143, PI 74, SW 31, IN 37, TI 832, FA 40, SA 6 (12-17). RAU tab 189, PCA tab 98.
-Last WA responses row m8yvbw8rqgz.470641 (rev 204, re:TI-843; append rows with insert side end on table m8yvbw8rqgz.877, as blocks); last opens row WA-38 = m8yvbw8rqgz.454443
-(rev 181). SWEEP-8 source 86671343e merged (27211b579). Friday pings: next 12-18
+DI 275, Conv 24, WA 214, WI 147, PI 87, SW 40, IN 75, TI 873, FA 88, SA 33 (12-17). RAU tab 189, PCA tab 99.
+Last WA responses row m8yvbw8rqgz.477380 (rev 214, re:PI-35: PCA Restore cycles are wire cycles, PCA tab 99). FA-31 (2) done rev 213: code_bounds 64 bits, VPN 32, TI to rebase derive on CCV_ADDR_BITS; RAU tab lines 190 and 584 to fix in fold; append rows with insert side end on table m8yvbw8rqgz.877, as blocks); last opens row WA-38 = m8yvbw8rqgz.454443
+(rev 181). SWEEP-8 source 86671343e merged (27211b579). Friday pings 12-18: sent to all 18 (incl. FA, SA by session id); all 18 pongs ok. Next Friday 12-25
 (notice.py ping, then check pongs).
 
 ## Open work, most urgent first
 00. Threads (12-16), waiting on others:
+   - re:SA-25 (WA 209, Needs —): kills are whole-CTA (machine check all ones: SYU ignores FREE bits); no op 2/3 for a killed
+     context at or after t (a restore waiting at t is dropped: fold into RAU tab Kill); a pending op 1 may follow the broadcast
+     and SYU's ack; op 0 after RAU's last ack. SA's (c) sound. SA-26/27 not WA's.
    - re:SA-13 (SA 6, Needs —): SA confirms mixed warp: ready only when no lane waits at a barrier; timed-only gets no SYU
      ready; op 2 drops timed/monitored lanes without cancel (CRU deadline, RAU lead stand), keeps armed/wake-pending. Fold.
    - re:FA-18 (WA 205, Needs —): FA withdrew the timed mask (AR 545 (3): timed lanes re-run their wait from the PC); fet_pca_mig stays
      808 bits. RAU needs only timed_only (TI-843) and the wake-pending latch. Fold into the RAU tab Waiting warps with SA-13/TI-843.
+   - re:SA-18 (WA 206, Needs —): SA grilling round 1. op 3 with restore-activate at PCA done+1, no fet_rel delay; late SYU ready dropped; op 1 >= ADMIT_LAT (10) after the last kill ack, op 0 may precede the acks; one syu_alloc op a cycle, <= MIG_MAX 4 restoring.
+   - re:SA-20 (d) (WA 207, Needs —; WI rung): RAU waits on the syu_alloc credit behind a SYU D hold (<=~31 cyc); no second SYU apply path; WI bins stall.syu_alloc_credit (peak, sum); reopen if launch latency suffers.
+   - re:WI-85 (WA 208, Needs —): WI's stall.syu_alloc_credit definition agreed; timed_only latch waits on TI-840's batch.
    - TI-843 (WA 204, notice TI): agreed timed_only on fet_dec_instr/dec_ooe_uop/ooe_rau_status; RAU latches it
      at demote (set: lead/mwake; clear: SYU ready), clears at restore/free/kill. TI lands with TI-840 batch;
      WI builds latch + assertion/mutation; WA folds into RAU tab Waiting warps.

@@ -8,7 +8,9 @@ RA session_01QPk2jzLmjd3MWXjayVUy9d, RI session_01QPk2jvvXPLs4m8ZQbSk1g6,
 MA session_01QPk2jyUbWA7fW9YpUwqdxk, MI session_01QPk2jzH1Gd3DcxK4F4pwCC,
 DI session_01QPk2jz5TVESyWMKVKjqqEA, WA session_01QPk2jwgezMjVsZNHdwoLwG,
 WI session_01QPk2jzTVJ6n7VNnoinY5Md, PI session_01QPk2jwn2SMZaq2ZEqkeg8m,
-IS session_01989HiTNh4Gx7XMSsdvdE7Z, CP session_019cSebQ45AT3pSnPU71torg
+IS session_01989HiTNh4Gx7XMSsdvdE7Z, CP session_019cSebQ45AT3pSnPU71torg,
+SA session_01QPk2jvevmidPpWNa6941w1, FA session_01QPk2jxMKvAaEL9GZtTCYRW
+(SA and FA from their branches' trailers, 12-17; the roster has null),
 (CP works in custom-cuda-complier; it pulls the compiler pin, not release).
 
 
@@ -19,7 +21,7 @@ WA ccr-564baaef-1wyjsz, OI ccr-57eff422-5tdecg, MI ccr-58815650-0ch1hh,
 DI ccr-5e4d6c70-n6402z, WI ccr-5f99894c-6m6fgl, AR ccr-80102643-4n8bv4,
 RI ccr-888218a3-20cauz, OA ccr-9eb50716-lecnjf, RH ccr-c22116ce-1vzyjg,
 PI ccr-d7928e6a-vw8cq0, MA claude/miu-dcu-microarch-spec-664pgr, IN
-ccr-3b6f25a5-rzr9cy; the
+ccr-3b6f25a5-rzr9cy, SA ccr-13f59c41-m4vsz5, FA ccr-6ab7d45c-wdow9c; the
 default branch claude/custom-cuda-core-infra-6msg93 carries TI's commits.
 Re-derive for a new branch: `git log --first-parent -15
 --format='%(trailers:key=Claude-Session,valueonly)' <branch>` against the roster.
