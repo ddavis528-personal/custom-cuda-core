@@ -43,6 +43,15 @@
 #                                                names it; nothing retires it
 #   DEC's table decodes the word ccv-sim ran  enc-word: a word one bit off
 #     to the row its record names (TI-855)       decodes to nothing
+#   FET fetches past a mispredict; DEC      wp-decode-swap (lnorm1): the
+#     decodes the wrong path by encoding,      encoding decode trades rs0 and
+#     held to every record it can be;          rs1, which DEC names;
+#     nothing on it retires (TI-860)           wrong-path-retire: one real
+#                                                instruction goes as wrong and
+#                                                retires; retire names it
+#   SYU completes each CTA's barrier as     syu-bar-uncounted (lnorm1): SYU's
+#     often as ccv-sim (barriers_end,          completions go uncounted, so
+#     CP-108/109, TI-862)                      both CTAs' barrier 0 falls short
 #   the lane mask is on the wire with valid,  late-lead: every lane takes a
 #     a cycle ahead of the operands (Q-40)       stale mask
 #   a uop's warp and epoch lead it (AR 380)  uop-late-lead (lanectx): a uop
@@ -508,6 +517,22 @@ if grep -q "^CHECK fet: a free for tier-1 slot 0 checkpoint [0-9]*, which is not
 else
   bad "--break stale-free" "a free for a restored checkpoint went unnoticed"
 fi
+# F7's fields (FA-31 (1)-(2)): a launch and a restore name the code's first
+# and last page, and every ITLB refill carries execute [32]. FET checks both
+# against what ccv-sim ran. refill-no-exec has MIU's stub clear execute;
+# mig-bad-bounds has RAU's stub restore swap's warp with its last page one on.
+run refill-no-exec
+if grep -q "^CHECK fet: ITLB refill of page [0-9a-f]* without execute" "$B/kernel_refill-no-exec.log"; then
+  say "--break refill-no-exec: FET asserts execute" "PASS"
+else
+  bad "--break refill-no-exec" "a refill without execute went unnoticed"
+fi
+CCV_RAU_DEMOTE=mlc "$SKEL" --kernel build/oracle/swap/oracle.jsonl --break mig-bad-bounds >"$B/kernel_mig-bad-bounds.log" 2>&1
+if grep -q "^CHECK fet: warp [0-9]*'s restore names code pages" "$B/kernel_mig-bad-bounds.log"; then
+  say "--break mig-bad-bounds: FET checks a restore's bounds" "PASS"
+else
+  bad "--break mig-bad-bounds" "a restore's wrong code_bounds went unnoticed"
+fi
 # OOE decides memory kind from DEC's decoded sched_attr, not from opcode
 # (A-66): attr-store-as-load marks the store a load in sched_attr alone.
 # mem_op still says store (A-68), so MIU buffers it, but OOE never sends the
@@ -693,6 +718,49 @@ if grep -q "^CHECK dec: seq 0's word [0-9a-f]* decodes to nothing (0 bytes) by t
 else
   bad "--break enc-word" "a word that is not what ccv-sim ran decoded unnoticed"
 fi
+# The wrong path (FI-7 (1), TI-860): FET fetches on past a branch it
+# mispredicts, ALU and immediate-move rows only, from lines it holds; DEC
+# decodes them from the encoding alone (no record), the same decode it holds
+# to every correct-path instruction of those rows; the redirect squashes
+# them all. lnorm1 reaches it (the bins). wp-decode-swap: the encoding decode
+# trades rs0 and rs1, which DEC's cross-check names. wrong-path-retire: one
+# real instruction goes as class wrong and retires, which retire names.
+wpcover() { sed -n 's/^COVER //p' "$1" | tr ' ' '\n' | sed -n "s/^$2=//p"; }
+log="$B/kernel_wrong-path.log"
+"$SKEL" --kernel build/oracle/lnorm1/oracle.jsonl >"$log" 2>&1
+"$SKEL" --kernel build/oracle/lnorm1/oracle.jsonl --break wp-decode-swap >"$B/kernel_wp-decode-swap.log" 2>&1
+"$SKEL" --kernel build/oracle/lnorm1/oracle.jsonl --break wrong-path-retire >"$B/kernel_wrong-path-retire.log" 2>&1
+# Free wrong-path fetch (FI-10, FET F15 (17), TI-866): wp-past-fault has FET
+# fetch the wrong path past every refused row, and on past rokill's faulting
+# instruction until the kill, as a FET that cannot see the fault does; DEC
+# sends each refused row on as an F-ILLEGAL uop, which a squash or the kill
+# ends (retire's check holds it; wrong-path-retire is its control).
+"$SKEL" --kernel build/oracle/rokill/oracle.jsonl --break wp-past-fault >"$B/kernel_wp-past-fault.log" 2>&1
+if [ "$(field "$log" check_failures)" = 0 ] && [ "$(wpcover "$log" wrong_path_fetched)" -gt 0 ] 2>/dev/null &&
+   [ "$(wpcover "$log" wrong_path_decoded)" = "$(wpcover "$log" wrong_path_fetched)" ] &&
+   [ "$(wpcover "$log" wrong_path_decode_checked)" -gt 0 ] 2>/dev/null &&
+   [ "$(field "$B/kernel_wp-past-fault.log" check_failures)" = 0 ] && [ "$(field "$B/kernel_wp-past-fault.log" finished)" = 1 ] &&
+   [ "$(wpcover "$B/kernel_wp-past-fault.log" wrong_path_refused)" -gt 0 ] 2>/dev/null &&
+   [ "$(wpcover "$B/kernel_wp-past-fault.log" wrong_path_decoded)" -gt 0 ] 2>/dev/null &&
+   grep -q "^CHECK dec: seq [0-9]* [A-Z_0-9]*'s sources by its encoding are not its record's (wrong-path decode, TI-860)$" "$B/kernel_wp-decode-swap.log" &&
+   grep -q "^CHECK retire: wrong-path uop [0-9a-f]* retired; only its redirect's squash may end it (TI-860)$" "$B/kernel_wrong-path-retire.log"; then
+  say "wrong path fetched, decoded by encoding, squashed (TI-860)" "PASS (fetched=$(wpcover "$log" wrong_path_fetched), checked=$(wpcover "$log" wrong_path_decode_checked), free past rokill's fault decoded=$(wpcover "$B/kernel_wp-past-fault.log" wrong_path_decoded) refused rows=$(wpcover "$B/kernel_wp-past-fault.log" wrong_path_refused); wp-decode-swap and wrong-path-retire refused)"
+else
+  bad "wrong path fetched, decoded by encoding, squashed (TI-860)" "clean: $(grep '^KERNEL' "$log" | cut -c1-160); swap: $(grep -c 'TI-860' "$B/kernel_wp-decode-swap.log"); retire: $(grep -c 'TI-860' "$B/kernel_wrong-path-retire.log")"
+fi
+# barriers_end (CP-108/109, TI-862): every finished kernel's SYU completions,
+# by (ctaid, id), equal ccv-sim's final epochs, which gen-oracle writes beside
+# the records; every kernel run here holds it (checkBarEnd). lnorm1's two
+# CTAs complete barrier 0 six times each. syu-bar-uncounted: SYU counts none.
+log="$B/kernel_syu-bar-uncounted.log"
+"$SKEL" --kernel build/oracle/lnorm1/oracle.jsonl --break syu-bar-uncounted >"$log" 2>&1
+if [ -s build/oracle/lnorm1/barriers_end ] && [ "$(wpcover "$B/kernel_wrong-path.log" bar_epoch_counted)" = 12 ] &&
+   grep -q "^CHECK syu: CTA 0's barrier 0 completed 0 times; ccv-sim's barriers_end says 6$" "$log" &&
+   grep -q "^CHECK syu: CTA 1's barrier 0 completed 0 times; ccv-sim's barriers_end says 6$" "$log"; then
+  say "SYU's barrier completions == barriers_end" "PASS (lnorm1: 12 completions, 2 CTAs; syu-bar-uncounted refused)"
+else
+  bad "SYU's barrier completions == barriers_end" "counted=$(wpcover "$B/kernel_wrong-path.log" bar_epoch_counted); control: $(grep -c 'barriers_end' "$log")"
+fi
 
 # -- sel: a predicate read as DATA by the lane ------------------------------
 # pred_bit is the lane's enable; sel's selector rides separately as
@@ -794,6 +862,15 @@ fi
 #                                                names it; nothing retires it
 #   DEC's table decodes the word ccv-sim ran  enc-word: a word one bit off
 #     to the row its record names (TI-855)       decodes to nothing
+#   FET fetches past a mispredict; DEC      wp-decode-swap (lnorm1): the
+#     decodes the wrong path by encoding,      encoding decode trades rs0 and
+#     held to every record it can be;          rs1, which DEC names;
+#     nothing on it retires (TI-860)           wrong-path-retire: one real
+#                                                instruction goes as wrong and
+#                                                retires; retire names it
+#   SYU completes each CTA's barrier as     syu-bar-uncounted (lnorm1): SYU's
+#     often as ccv-sim (barriers_end,          completions go uncounted, so
+#     CP-108/109, TI-862)                      both CTAs' barrier 0 falls short
 #   the lane mask is on the wire with valid,  late-lead: every lane takes a
 #     a cycle ahead of the operands (Q-40)       stale mask
 #   a uop's warp and epoch lead it (AR 380)  uop-late-lead (lanectx): a uop

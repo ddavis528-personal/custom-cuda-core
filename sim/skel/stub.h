@@ -92,7 +92,8 @@ struct Ch {
 };
 inline const Ch &ch() { static const Ch c; return c; }
 /// ccv_ooe_syu_bar's bar_kind and ccv_rau_syu_alloc's syu_alloc_op (TI-40).
-enum : unsigned { kBarArriveK = 0, kBarWaitK = 1, kBarWaitPhaseK = 2, kBarExitK = 3 };
+enum : unsigned { kBarArriveK = 0, kBarWaitK = 1, kBarWaitPhaseK = 2, kBarExitK = 3,
+                  kTimedWaitK = 4, kMonWaitK = 5 };
 enum : unsigned { kSyuFree = 0, kSyuAlloc = 1, kSyuDemote = 2, kSyuRestore = 3 };
 
 inline const FieldDesc &field(unsigned chan, const char *n) {
@@ -355,7 +356,7 @@ inline bool execRcu(const OpInfo *op) { return inRcu(op->cls) || op->cross; }
 // sched_attr on ccv_dec_ooe_uop (A-66): what OOE schedules on, decoded by DEC
 // so OOE need not decode opcode. Layout MSB first, CCV_P_W_SCHED_ATTR bits:
 // bypass_group[3], rs_miu, exec_rcu, cross_lane, writes_gpr, writes_pred,
-// mem_kind[2], branch, serial[3], lat_class[3]. Preliminary codes (the schema
+// mem_kind[2], branch, serial[2:0], lat_class[3]; serial[3] sits at bit 21. Preliminary codes (the schema
 // owner's). serial 4, barrier arrive, and the 3-bit field: TI-41, OA's rev 198.
 enum : unsigned { kMemKLoad = 0, kMemKStore = 1, kMemKAtomic = 2, kMemKFence = 3 };
 enum : unsigned { kLatRcu = 0, kLatLane = 1, kLatL1 = 2, kLatCompletion = 3,
@@ -363,16 +364,21 @@ enum : unsigned { kLatRcu = 0, kLatLane = 1, kLatL1 = 2, kLatCompletion = 3,
 // serial 5, no-op: complete at rename (C_RECONV; RA-16 (f), OA's rev 393).
 // serial 6 timed wait (nanowait), 7 monitored wait (mwait): no rename hold,
 // reported at retire (OI-386, TI-815).
+// serial is 4 bits (SA's SYU batch, TI-862): [2:0] at bits 5:3 and [3] at
+// kAttrSerialHiBit, above commit_width, so the widening moved no field.
+// 8 monitor arm and 9 barrier init are reserved for MONITOR and BAR_INIT;
+// no row carries them until OOE decodes them. 10-15 spare.
 enum : unsigned { kSerNone = 0, kSerChwidth = 1, kSerBarrier = 2, kSerExit = 3, kSerArrive = 4,
-                  kSerNop = 5, kSerTimedWait = 6, kSerMonWait = 7 };
+                  kSerNop = 5, kSerTimedWait = 6, kSerMonWait = 7, kSerMonitor = 8,
+                  kSerBarInit = 9 };
 // Above bypass_group (CCV_P_W_SCHED_ATTR 21): the CAS pair's first and second
 // slots (17, 18; TI-39, OA's rev 189), ret (19: OOE takes its target from
 // ccv_rcu_ooe_done.aux and sets stay; AR-24 (b)), and commit_width
 // (20: a chwidth.multi sibling commits its width without the hold, which
 // sits on the last sibling; AR-24 (c), OA's rev 222).
 enum : unsigned { kAttrPairFirstBit = 17, kAttrPairSecondBit = 18, kAttrRetBit = 19,
-                  kAttrCommitWidthBit = 20 };
-static_assert(kAttrCommitWidthBit < ccv::prelim::kPWSchedAttr, "sched_attr is too narrow for its bits");
+                  kAttrCommitWidthBit = 20, kAttrSerialHiBit = 21 };
+static_assert(kAttrSerialHiBit < ccv::prelim::kPWSchedAttr, "sched_attr is too narrow for its bits");
 // bypass_group (OI-16; Daniel's responses OA-4): which bypass penalties an
 // op takes, as producer and as consumer, the codes of CCV_P_BYP_GROUPS.
 enum : unsigned { kBypInt = 0, kBypFp = 1, kBypAddr = 2, kBypSfu = 3,
@@ -439,7 +445,8 @@ inline uint32_t schedAttrOf(const OpInfo *op) {
          uint32_t(mem) << 13 | uint32_t(execRcu(op) || ctl) << 12 |
          uint32_t(op->cross) << 11 | uint32_t(op->gdst) << 10 |
          uint32_t(op->pwrite) << 9 | (mem ? memk : 0u) << 7 |
-         uint32_t(op->cls == kBranch) << 6 | ser << 3 |
+         uint32_t(op->cls == kBranch) << 6 | (ser & 7u) << 3 |
+         uint32_t(ser >> 3) << kAttrSerialHiBit |
          lat;
 }
 // The three fields DEC adds so OOE never decodes opcode (A-75, TI-1).
@@ -458,6 +465,15 @@ inline unsigned predUseOf(const OpInfo *op) {
 inline bool collPred(const OpInfo *op) {
   return op->cross && op->nsrc == 0;
 }
+/// The rows a wrong-path word may decode as (FI-7 (1), TI-860, F15 (17),
+/// D12 (18)): the plain ALU and immediate-move classes, one slot, no
+/// cross-lane, chwidth, srd, predicate-transfer or return form. A wrong-class
+/// word of any other row is one F-ILLEGAL uop (wrongPathRefused). Here, not
+/// in kernel.cpp, so the DEC model's decode reads the same rule (EI re:TI-866).
+inline bool wrongPathRow(const OpInfo *op) {
+  return op && (op->cls == kAlu || op->cls == kImm) && !op->cross && !op->chw && !op->ret && op->srd_sel < 0 &&
+         !op->pxfer && op->slot_imm < 0 && op->slots == kSlotsOne && !collPred(op);
+}
 inline unsigned immKindOf(const OpInfo *op) {
   return op->cls == kPredLogic || collPred(op) ? kImmPredSrcs
          : isCall(op)           ? kImmCallLink
@@ -470,7 +486,7 @@ inline bool attrMem(uint32_t a) { return (a >> 13) & 1u; }
 inline unsigned attrMemKind(uint32_t a) { return (a >> 7) & 3u; }
 inline bool attrBranch(uint32_t a) { return (a >> 6) & 1u; }
 inline unsigned attrBypGroup(uint32_t a) { return (a >> 14) & 7u; }
-inline unsigned attrSerial(uint32_t a) { return (a >> 3) & 7u; }
+inline unsigned attrSerial(uint32_t a) { return ((a >> 3) & 7u) | ((a >> kAttrSerialHiBit) & 1u) << 3; }
 /// A per-lane input: a GPR source, or the lane's own index.
 inline bool perLaneInput(const OpInfo *op, const Record &r) {
   return !r.gprUses().empty() || op->srd_sel >= 0 || op->chw;
@@ -484,6 +500,11 @@ inline bool oneLaneSrc(const OpInfo *op) {
 // The table itself is generated from params/ops.json (RI-21 (4)): a row
 // per opcode, its opcode the row's position + 1, appended only.
 #include "ccv_ops.h"
+/// A wrong-class uid's word whose row wrongPathRow refuses (FET F15 (17),
+/// DEC D12 (18)): DEC sends it on as one F-ILLEGAL uop. Defined in
+/// kernel.cpp beside wrongPathRow; the DEC stub and the DEC model's adapter
+/// both call it (EI re:TI-864).
+bool wrongPathRefused(uint64_t tid, uint64_t word);
 /// The copy-only op (A-38): the all-ones opcode, outside the table.
 constexpr unsigned kOpCopy = ccv::prelim::kOpPrfCopy;
 
@@ -1019,7 +1040,13 @@ protected:
   /// take them: its credit backpressure, as OOE's decode queue full is
   /// DEC's (OOE doc, Decode queue).
   void holdsBack(unsigned chan) { holds_.insert(chan); }
+  /// The oracle record of an instruction's identity. A wrong-path one
+  /// (IdClass::kWrong; FI-7, TI-860) has none, by construction: rec()
+  /// returns nullptr for it without failing, and a site that must act on it
+  /// tests wrongPath() first.
+  static bool wrongPath(uint64_t tid) { return uidClass(tid) == IdClass::kWrong; }
   const Record *rec(uint64_t tid, const char *where) {
+    if (wrongPath(tid)) return nullptr;
     const Record *r = uidClass(tid) == IdClass::kNone
                           ? nullptr : k_.bySeq(uidSeq(tid));
     if (!r) k_.fail("%s: no oracle record for identity %016llx", where,
