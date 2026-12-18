@@ -321,6 +321,30 @@ rp("    for (int i = 0; i < NCN; i++) cz_en_ca02h |= (cinc_ca02h[i] != '0) | (cc
    "    for (int i = 0; i < NCN; i++) cz_en_ca02h |= ((i == 8) ? eaov_q_ca02h : (cinc_ca02h[i] != '0)) | (cclr_ca02h[i] & cnz_q_ca02h[i]);   // step 136\n")
 rp("    assign cn_en_ca02h = (cclr_ca02h[i] & cnz_q_ca02h[i]) | (cinc_ca02h[i] != '0);\n",
    "    assign cn_en_ca02h = (cclr_ca02h[i] & cnz_q_ca02h[i]) | ((i == 8) ? eaov_q_ca02h : (cinc_ca02h[i] != '0));   // step 136\n")
+# step 137 (CG-2, CG-3): more flop-only enables.
+#  - dclr: a kill end clears only with ekem or a nonzero mask (step 136's
+#    wider ekev_q cost CG-3)
+#  - the eqb copy: |row_en is within the h* flops' and the event valids' OR
+#  - sag_v_dv: sag_v is sag_q unless a free or kill end retires a slot
+#    (sagv_cover), so it loads on those or when sag_q differs from the copy
+#  - the exit ages: cxs is within hts_q
+rp("  assign dclr_en_ca02h = ekev_q_ca02h | (|hfr_q_ca02h) | (|dclr_q_ca02h);   // step 136\n",
+   "  assign dclr_en_ca02h = (ekev_q_ca02h & (ekem_q_ca02h | (|km_q_ca02h))) | (|hfr_q_ca02h) | (|dclr_q_ca02h);   // step 137\n")
+rp("  assign eqbdv_en_ca02h = rst_r02h | (|row_en_ca02h) | sl_en_ca02h | aev_q_ca02h;\n",
+   "  logic rowany_ca02h;   // step 137: within |row_en, from flops\n"
+   "  assign rowany_ca02h = (|hdm_q_ca02h) | (|hfr_q_ca02h) | (|hac_q_ca02h) | (|hpk_q_ca02h) | (|hbd_q_ca02h) |\n"
+   "                        (|hd0_q_ca02h) | (|htd_q_ca02h) | (|hts_q_ca02h) | (|htm_q_ca02h) | (|hty_q_ca02h) |\n"
+   "                        (|htr_q_ca02h) | ekdv_q_ca02h | ekev_q_ca02h | aev_q_ca02h;\n"
+   "  `CCV_ASSERT(rowany_cover, rst_r02h || !(|row_en_ca02h) || rowany_ca02h)\n"
+   "  assign eqbdv_en_ca02h = rst_r02h | rowany_ca02h | sl_en_ca02h;\n")
+rp("    for (int k = 0; k < NS; k++) sag_vdv_en_ca02h |= sag_v_ca02h[k] != sag_v_dv_ca02h[k];\n",
+   "    sag_vdv_en_ca02h = eafr_ca02h | ekev_q_ca02h;   // step 137\n"
+   "    for (int k = 0; k < NS; k++) sag_vdv_en_ca02h |= sag_q_ca02h[k] != sag_v_dv_ca02h[k];\n")
+rp("    if (sag_vdv_en_ca02h) for (int k = 0; k < NS; k++) sag_v_dv_ca02h[k] <= sag_v_ca02h[k];\n  end\n",
+   "    if (sag_vdv_en_ca02h) for (int k = 0; k < NS; k++) sag_v_dv_ca02h[k] <= sag_v_ca02h[k];\n  end\n"
+   "  `CCV_ASSERT(sagv_cover, rst_r02h || !((|rtf_ca02h) || (|rtk_ca02h)) || eafr_ca02h || ekev_q_ca02h)\n")
+rp("      for (int i = 0; i < 4; i++) xn_ca02h[i] = cxs_ca02h[4 * g + i] | (cxa_q_ca02h[4 * g + i] != 2'(DRR));\n",
+   "      for (int i = 0; i < 4; i++) xn_ca02h[i] = hts_q_ca02h[4 * g + i] | (cxa_q_ca02h[4 * g + i] != 2'(DRR));   // step 137: cxs within hts_q\n")
 open(p, "w").write(s)
 PY
 rm -rf "$t"

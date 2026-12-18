@@ -1179,11 +1179,13 @@ module rau_ctx #(
   logic sag_vdv_en_ca02h;
   always_comb begin
     sag_vdv_en_ca02h = 1'b0;
-    for (int k = 0; k < NS; k++) sag_vdv_en_ca02h |= sag_v_ca02h[k] != sag_v_dv_ca02h[k];
+    sag_vdv_en_ca02h = eafr_ca02h | ekev_q_ca02h;   // step 137
+    for (int k = 0; k < NS; k++) sag_vdv_en_ca02h |= sag_q_ca02h[k] != sag_v_dv_ca02h[k];
   end
   always_ff @(posedge rau_core_clk) begin
     if (sag_vdv_en_ca02h) for (int k = 0; k < NS; k++) sag_v_dv_ca02h[k] <= sag_v_ca02h[k];
   end
+  `CCV_ASSERT(sagv_cover, rst_r02h || !((|rtf_ca02h) || (|rtk_ca02h)) || eafr_ca02h || ekev_q_ca02h)
   always_ff @(posedge rau_core_clk) eac_dv_ca02h <= eac_ca02h;
   always_ff @(posedge rau_core_clk) mgc0_dv_ca02h <= mgc0_ca02h;
   always_ff @(posedge rau_core_clk) mgc1_dv_ca02h <= mgc1_ca02h;
@@ -1197,7 +1199,12 @@ module rau_ctx #(
   end
   always_ff @(posedge rau_core_clk) dir0_dv_ca02h <= dir0_ca02h;
   logic eqbdv_en_ca02h;   // with its register, and through reset
-  assign eqbdv_en_ca02h = rst_r02h | (|row_en_ca02h) | sl_en_ca02h | aev_q_ca02h;
+  logic rowany_ca02h;   // step 137: within |row_en, from flops
+  assign rowany_ca02h = (|hdm_q_ca02h) | (|hfr_q_ca02h) | (|hac_q_ca02h) | (|hpk_q_ca02h) | (|hbd_q_ca02h) |
+                        (|hd0_q_ca02h) | (|htd_q_ca02h) | (|hts_q_ca02h) | (|htm_q_ca02h) | (|hty_q_ca02h) |
+                        (|htr_q_ca02h) | ekdv_q_ca02h | ekev_q_ca02h | aev_q_ca02h;
+  `CCV_ASSERT(rowany_cover, rst_r02h || !(|row_en_ca02h) || rowany_ca02h)
+  assign eqbdv_en_ca02h = rst_r02h | rowany_ca02h | sl_en_ca02h;
   always_ff @(posedge rau_core_clk) begin
     if (eqbdv_en_ca02h) eqb_dv_ca02h <= eqb_ca02h;
   end
@@ -2436,7 +2443,7 @@ module rau_ctx #(
   for (genvar g = 0; g < NW / 4; g++) begin : g_xa
     logic [3:0] xn_ca02h;
     always_comb
-      for (int i = 0; i < 4; i++) xn_ca02h[i] = cxs_ca02h[4 * g + i] | (cxa_q_ca02h[4 * g + i] != 2'(DRR));
+      for (int i = 0; i < 4; i++) xn_ca02h[i] = hts_q_ca02h[4 * g + i] | (cxa_q_ca02h[4 * g + i] != 2'(DRR));   // step 137: cxs within hts_q
     logic xa_en_ca02h;
     assign xa_en_ca02h = |xn_ca02h;
     always_ff @(posedge rau_core_clk) begin
@@ -2911,7 +2918,7 @@ module rau_ctx #(
   // the flops it loads from, and its own
   logic [NW-1:0] dclr_q_ca02h;
   logic dclr_en_ca02h;
-  assign dclr_en_ca02h = ekev_q_ca02h | (|hfr_q_ca02h) | (|dclr_q_ca02h);   // step 136
+  assign dclr_en_ca02h = (ekev_q_ca02h & (ekem_q_ca02h | (|km_q_ca02h))) | (|hfr_q_ca02h) | (|dclr_q_ca02h);   // step 137
   always_ff @(posedge rau_core_clk) begin
     if (o_rst_r02h) dclr_q_ca02h <= '0;
     else if (dclr_en_ca02h) dclr_q_ca02h <= dclr_n_ca02h;
