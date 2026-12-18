@@ -339,7 +339,9 @@ private:
 
   std::FILE *trace_ = nullptr;
   TraceRec tr_{}, tr_last_{};
-  void traceStart(const Inputs &in);
+  struct KillQ { bool v = false; uint32_t mask = 0; unsigned epoch = 0; };
+  KillQ kq_;   ///< front's kill-mask flop: the kill acts from it a cycle on (S14 P4)
+  void traceStart(const Inputs &in, const KillQ &kq);
   void traceEnd();
   Knobs kn_;
   Hooks h_;

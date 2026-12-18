@@ -182,6 +182,29 @@ void tKillPending(Rig &t, Result &res) {
   EXPECT(t.core.killAcked() && t.core.killAckEpoch() == 2);
 }
 
+// S14 (P4): the kill acts from front's mask flop, the cycle after the mask
+// lands: an answer may still leave in the mask's own cycle, and the ack
+// stays within the bound counted from the mask.
+void tKillTiming(Rig &t, Result &res) {
+  t.cta(2);
+  t.in.can[kFetRel] = false;
+  t.report(0, kWait, 0, ~0u); t.report(1, kWait, 0, ~0u); t.step(8);
+  EXPECT(t.core.pending(0) == ~0u && t.core.pending(1) == ~0u);
+  const uint64_t k = t.now;
+  t.in.can[kFetRel] = true;
+  t.in.kill = true; t.in.kill_mask = 0x3; t.in.kill_epoch = 3; t.step();
+  EXPECT(!t.core.killAcked());
+  const auto a = t.on(kFetRel, 0);
+  EXPECT(a.size() == 1 && a[0].at == k);
+  uint64_t ack = 0;
+  for (unsigned i = 0; i != 12 && !ack; ++i) {
+    t.step();
+    if (t.core.killAcked()) ack = t.now - k;
+  }
+  EXPECT(t.on(kFetRel, 1).empty());
+  EXPECT(ack && ack <= kKillAckBound && t.core.killAckEpoch() == 3);
+}
+
 // S5: a partial exit's coverage completes the phase through the check set.
 void tPartExit(Rig &t, Result &res) {
   t.cta(2);
@@ -777,7 +800,7 @@ void tHighCtx(Rig &t, Result &res) {
 const std::vector<std::pair<const char *, Test>> kTests = {
     {"basic", tBasic}, {"held", tHeld}, {"never-arrived", tNeverArrived},
     {"guard-false", tGuardFalse}, {"guard-false-arrived", tGuardFalseArrived},
-    {"last-lanes", tLastLanes}, {"kill-pending", tKillPending}, {"part-exit", tPartExit}, {"final-exit", tFinalExit},
+    {"last-lanes", tLastLanes}, {"kill-pending", tKillPending}, {"kill-timing", tKillTiming}, {"part-exit", tPartExit}, {"final-exit", tFinalExit},
     {"cta-final-exit", tCtaFinalExit}, {"check-drain", tCheckDrain},
     {"check-drain-rearrive", tCheckDrainRearrive}, {"init-all", tInitAll}, {"init-all-multi", tInitAllMulti},
     {"initover", tInitOver},
