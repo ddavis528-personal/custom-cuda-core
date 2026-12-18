@@ -153,7 +153,7 @@ History and older register notes: .claude/handoff/EI/history.md.
   closed, EI-17 to IN (dec_unit floors 18/19; gate-scope for the decoder's
   inputs). Notices sent to TI and IN. WORK BRANCH IS NOW ei-dec-joint
   (superset of ei-dec-decoder and ei-dec-d12-20, which are retired).
-- Bookmarks: EI 44, FA 105, TI 893, IN 86, FI 36, DEC tab 66 (D13 (3) rev 66: TI-905's type is final; X target 23 NGD).
+- Bookmarks: EI 45, FA 105, TI 895, IN 86, FI 36, DEC tab 66 (D13 (3) rev 66: TI-905's type is final; X target 23 NGD).
 - EI-18 (EI rev 35, high, to FA): Daniel asks FA to prioritize DEC's RTL
   partition; the row lists what EI needs (module split, port budgets, stage
   tags, CG groups, decoder table vs logic; decoder first is enough). Notice sent.
@@ -186,8 +186,13 @@ History and older register notes: .claude/handoff/EI/history.md.
   warp_id as a lead field recommended, heads 6.7 against 4, rel_n) and
   EI-22 to TI (gen-ops balanced reductions, fet_dec past-length bytes zero,
   warp_id lead field). Notices sent to both.
-- Next: on TI's push, merge it, then ei-dec-rtl; close EI-19; drop gen.sh. On
-  EI-20: drop dec_standin_opfacts. On EI-21: restructure X and the drop. Then
+- TI-908 (TI rev 895): EI-20 done on gate-scratch/TI-dec f1e5f95e2 (carries
+  e413951dd; TI-906 void). ei-dec-rtl bb1a80727 reads d.info's xfer,
+  xfer_signed, cas, pmov; stand-in removed; bench and checks pass; rel_n met
+  in both slots. gen.sh now uses f1e5f95e2's gen-ops. EI rev 45 answered.
+  TI's d15d7d4d5 (MI-221, PCA shadow) merged on ei-dec-joint (12800135a).
+- Next: on TI's push carrying f1e5f95e2, merge it, then ei-dec-rtl; close
+  EI-19 and EI-20; drop gen.sh. On EI-21: restructure X and the drop. Then
   D13 steps 2-5.
 
 ## Open work, most urgent first

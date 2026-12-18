@@ -48,4 +48,5 @@ Daniel approved the start in scratch against TI's e413951dd (2026-12-18).
 - EI-21 (FA): X's split, the drop (warp_id lead field recommended), the
   heads' budget. EI-22 (TI): balanced reductions, past-length bytes zero,
   warp_id lead field.
-- rel_n slot 0: 2 NGD left, from how the popcount is mapped.
+- rel_n met in both slots at bb1a80727 (the stand-in's removal changed ABC's
+  mapping); X 38.8. Branch tip bb1a80727, on f1e5f95e2's gen-ops.
