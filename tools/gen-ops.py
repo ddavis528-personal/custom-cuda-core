@@ -333,6 +333,15 @@ def pdep(val, mask):
     return out
 
 
+# FET's predecode reads a word's opcode as the fixed bits a row has within
+# bits [10:0], every 4- and 6-byte format's opcode field (a 2-byte form's
+# fixed bits all lie there): its slot count is the matched row's, whatever
+# the word's other fixed bits (FA rev 96, EI-16; DEC D11 (9), FET F15 (23)).
+# Rows whose predecode patterns can match one word must agree on slots, or
+# the count is not FET's alone, and are refused.
+PREDECODE_BITS = 0x7ff
+
+
 def encodings(rows, db):
     """A row's encodings, one per record it stands for, in row order; refuse
     two whose patterns can match one word."""
@@ -346,7 +355,8 @@ def encodings(rows, db):
         if recs == [x["name"]] and "isa" in x:
             raise Refused("%s: isa spells out its default ([name]): omit it" % where)
         for rec in recs:
-            e = dict(record_enc(db, rec, where), opcode=i + 1, key=key(x))
+            e = dict(record_enc(db, rec, where), opcode=i + 1, key=key(x),
+                     slots=x.get("slots", "kSlotsOne"), fet_kind=x.get("fet_kind", "kFetNone"))
             if x["srd_sel"] >= 0:
                 sel = [m for v, m in e["fields"] if v == "sel"]
                 if len(sel) != 1:
@@ -354,6 +364,19 @@ def encodings(rows, db):
                 e["mask"] |= sel[0]
                 e["value"] |= pdep(x["srd_sel"], sel[0])
             e["ranges"] = ranges(x, e, where)
+            # The field a kSlotsMaskPop row's count is the popcount of, as
+            # slotsOfWord reads it: chwidth's regmask, else its pmask4 operand.
+            pop = 0
+            if e["slots"] == "kSlotsMaskPop":
+                if x.get("chw") == 2:
+                    pop = sum(m for v, m in e["fields"] if v == "regmask")
+                else:
+                    pf = [o["field"] for o in e["opnds"] if o["kind"] == "Pmask4"]
+                    pop = sum(m for v, m in e["fields"] if v in pf)
+                if not pop:
+                    raise Refused("%s: a kSlotsMaskPop row's record %s has no mask field to "
+                                  "count (regmask or a pmask4 operand)" % (where, rec))
+            e["pop"] = pop
             encs.append(e)
     for a in range(len(encs)):
         for b in range(a + 1, len(encs)):
@@ -361,6 +384,14 @@ def encodings(rows, db):
             if overlap(p, q):
                 raise Refused("params/ops.json: %s (%s) and %s (%s) encode alike: one word "
                               "matches both" % (p["key"], p["rec"], q["key"], q["rec"]))
+            c = p["mask"] & q["mask"] & PREDECODE_BITS
+            pre = lambda e: (e["slots"], e["fet_kind"], e["pop"])
+            if pre(p) != pre(q) and (p["value"] & c) == (q["value"] & c):
+                raise Refused("params/ops.json: %s (%s; slots, fet_kind, popcount field %s) and "
+                              "%s (%s; %s) share a predecode opcode (bits [10:0]) but not what "
+                              "FET's predecode reads: it would depend on bits it does not read "
+                              "(EI-16; FET F15 (24), DEC D12 (21))"
+                              % (p["key"], p["rec"], pre(p), q["key"], q["rec"], pre(q)))
     return encs
 
 
@@ -553,6 +584,16 @@ def gen_h_enc(encs):
           "/// matches, or nullptr; bits past the instruction's length are ignored.",
           "inline const OpEnc *encOfWord(uint64_t w) {",
           "  for (const OpEnc &e : kOpEnc) if ((w & e.mask) == e.value) return &e;",
+          "  return nullptr;",
+          "}",
+          "/// The entry FET's predecode finds for a word: the first whose fixed bits",
+          "/// within kPredecodeBits, its opcode, the word matches (EI-16, FA rev 96);",
+          "/// its other fixed bits unread. The slot count is that entry's row's;",
+          "/// gen-ops refuses rows that could both match with different slot rules.",
+          "inline constexpr uint64_t kPredecodeBits = 0x%x;" % PREDECODE_BITS,
+          "inline const OpEnc *predecodeOfWord(uint64_t w) {",
+          "  for (const OpEnc &e : kOpEnc)",
+          "    if ((w & e.mask & kPredecodeBits) == (e.value & kPredecodeBits)) return &e;",
           "  return nullptr;",
           "}",
           "/// A field's value: the word's bits under its mask, packed from bit 0.",
@@ -926,6 +967,19 @@ def selftest(d):
     def rng_srd(m):
         row(m, "SRD")["operand_ranges"]["sel"]["allocated"] = [[1, 7]]
 
+    # The predecode opcode (EI-16; FET F15 (24), DEC D12 (21)): the SRD rows
+    # share their fixed bits within [10:0] and differ in sel above them, so
+    # one with another slot rule or fet_kind makes FET's count depend on
+    # bits its predecode does not read.
+    def srd_rows(m):
+        return [r for r in m["ops"] if r["name"] == "SRD"]
+
+    def pre_slots(m):
+        srd_rows(m)[-1]["slots"] = "kSlotsTwo"
+
+    def pre_fet(m):
+        srd_rows(m)[-1]["fet_kind"] = "kFetExit"
+
     db = isa_db()
     PSEUDO = next(k for k, v in sorted(db.items()) if isinstance(v, dict) and
                   "CCVInst" in v.get("!superclasses", []) and v.get("isPseudo"))
@@ -937,7 +991,9 @@ def selftest(d):
               ("an operand range on no field", rng_field, "names no field"),
               ("an operand range's slice past its field", rng_slice, "outside payload's"),
               ("an allocated interval past its slice", rng_wide, "inside 3 bits"),
-              ("an srd row's selector outside its range", rng_srd, "outside its own")]
+              ("an srd row's selector outside its range", rng_srd, "outside its own"),
+              ("a shared predecode opcode, another slot rule", pre_slots, "share a predecode opcode"),
+              ("a shared predecode opcode, another fet_kind", pre_fet, "share a predecode opcode")]
     missed = []
     for what, mut, want in cases:
         m = copy.deepcopy(d)

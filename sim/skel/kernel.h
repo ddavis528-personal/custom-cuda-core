@@ -379,11 +379,11 @@ struct Kernel {
       "lane_byp", "fill_notice", "cmpl_hint", "demote", "parked", "rewound", "restored", "resumed", "slot_reuse",
       "bulk_discard", "replay", "orphan", "ready", "refused", "provisional", "prov_demote", "pc_kept_launch", "pc_kept_restore",
       "split", "reconverge", "groups_peak", "fair_pick", "st_ld_wait", "order_diff", "ro_fault", "fault", "kill", "kill_lane",
-      "slot_form", "window_fill", "dcu_lookups", "frame_lookups", "local_form",
+      "slot_form", "window_fill", "window_fill_bank_wait", "store_held", "dcu_lookups", "frame_lookups", "local_form",
       "pred_xfer", "pred_merge", "pred_copy", "crack_split",
       // Fences and barriers (IS-11, TI-40).
       "fence", "fence_wait", "bar_wait", "bar_arrive", "bar_complete", "bar_release", "bar_ready",
-      "syu_ready", "bar_epoch_counted", "bar_wait_guard_false", "syu_timed_wake", "syu_mon_wake", "fet_timed_park", "fet_park_idle", "fet_code_bounds", "addr_fault", "narrow_arith", "chw_converged", "chw_diverged", "ret_pass",
+      "syu_ready", "bar_epoch_counted", "bar_wait_guard_false", "syu_timed_wake", "syu_mon_wake", "rau_twake_restore", "rau_mwake_restore", "rau_wake_resident", "wrong_path_fault_padded", "fet_timed_park", "fet_park_idle", "fet_code_bounds", "addr_fault", "narrow_arith", "chw_converged", "chw_diverged", "ret_pass",
       "fet_pred_partial",
       // .shared through SPM (TI's rev 230).
       "spm_pass", "spm_conflict", "spm_passes_peak", "spm_wait", "shared_fault",

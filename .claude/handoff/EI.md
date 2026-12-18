@@ -20,7 +20,7 @@ History and older register notes: .claude/handoff/EI/history.md.
   session_01QPk2jxMKvAaEL9GZtTCYRW (hand-format FA's notice as TI's);
   TI is session_01J4Yp3xeV6DJtgCtcoqVsAq.
 
-## Branches (all local, nothing pushed yet)
+## Branches (history; current state under 'Since the kill bins')
 - main checkout `ccr-f0003c42-ae1cos`: 843150d54 (SWEEP-11 merged, roster EI
   line, handoff). Gated push started 11:33 (job
   /root/ccv-logs/job-gate-push-20261217-113321-21851.log; gate-wait task).
@@ -133,19 +133,39 @@ History and older register notes: .claude/handoff/EI/history.md.
   cycles moved, 1261 -> 1305 (stub DEC 1299: TI's park, not DEC); rokill
   wp-past-fault 52/26/23; dec-swap-src fails vadd; dec-no-sext fails addrneg,
   loop, divtail (passes vadd: no negative immediate); 14/14 core and 3 decode
-  tests pass, every control fails. Gate-push started 03:10
-  (job-gate-push-20261218-031017-2812.log). After it passes: answer TI-891,
-  close EI-12, notify TI. Note check-kernel runs neither dec-no-sext nor
+  tests pass, every control fails. Gate-push of 10d826222: SCOPED PASS 34/34,
+  pushed. EI rev 30: TI-891 answered, EI-12 closed; notice sent to TI.
+  Then ei-dec-decoder (5eacb8226 + handoffs) merged as 571564212; gate-push
+  started 04:48 (job-gate-push-20261218-044832-26962.log). Note check-kernel runs neither dec-no-sext nor
   dec-swap-src (main.cpp only accepts them): candidates for a TI row.
-- Bookmarks: EI 29, FA 97, TI 884, IN 86, FI 36, DEC tab 61.
+- Bookmarks: EI 30, FA 97, TI 884, IN 86, FI 36, DEC tab 61.
+
+## Joint landing (TI-901, TI rev 889)
+- TI's FI-18 push landed: 3f25615fe (ccr-183cc441-doowtf). Branch ei-dec-joint
+  in the worktree = ei-dec-decoder + 3f25615fe + ei-dec-d12-20 (clean merges)
+  + 112b3d005 (model bin renamed wrong_path_fault_padded, the stub's name,
+  which check-kernel's FI-18 check reads). Verified (scratchpad/kr15):
+  run-tests.sh 18/19; atomkill occmo3 wp-past-fault clean both impls
+  (padded=1, refused=434; model 13353, stub 12615 cycles), wp-unpadded cycle
+  cap both (mig_credit_wait 18773); 74/74 clean under the model, cycles equal
+  to kr14. Next: when 571564212's gate passes, merge ei-dec-joint into the
+  push branch, notice.py fresh, gate-push; then answer TI-901, close EI-15
+  and EI-16, row IN (task in 'Open work' 3).
 
 ## Open work, most urgent first
-1. Main branch: the kill bins merge gating (job-gate-push-20261217-213542-18532.log).
-   On pass: merge ei-dec-model (run-tests.sh, this handoff), notice.py fresh,
-   gate-push.
-2. (done) ti4 SV-hosted and TI-880 verified.
-3. TI-891's merge + ei-dec-decoder gating (see above). After it, work on
+1. Main branch 571564212 gating (job-gate-push-20261218-044832-26962.log):
+   read with gate-summary; on red, gate-triage. Work continues on
    ei-dec-decoder (it holds the decoder; ei-dec-model does not).
+2. (done) ti4 SV-hosted, TI-880 verified, TI-891 merged and pushed (10d826222).
+3. d2224013b on ei-dec-decoder (after merging the push branch, 88cdc3ec1):
+   run-tests.sh also runs dec_decode_test (linked with dec_decode.cpp and
+   sim/skel/oracle.cpp, no skeleton build; worktree needs the sim/generated
+   gens run first: gen-{event-schema,params,interfaces,ops,csr,skel}).
+   Counts 18 tests / 19 controls; decoder minimums 4/5. Negative checks: min
+   above count, a passing control, a dropped control each fail. After 571564212
+   passes: merge into the push branch, gate-push, row IN (floors may rise to
+   18/19; gate-scope should map dec_decode*, oracle.cpp, ops.json to
+   dec_unit). Merge it into ei-dec-d12-20 at the joint landing.
 4. D12 (20) (FA rev 93, DEC rev 60; FI-18 (a), TI-893): the hook's wrong-path
    conversion pads to the word's slots (slotsOfDecoded); break wp-unpadded.
    Done in ead97fa4e on branch ei-dec-d12-20, NOT merged: alone it overflows
