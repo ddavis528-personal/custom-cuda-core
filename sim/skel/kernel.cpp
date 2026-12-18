@@ -7375,7 +7375,15 @@ private:
     k_.hit("kill");
   }
   uint64_t kill_lane_at_ = ~uint64_t(0);   ///< the cycle kill_valid lands
+  /// The mask and epoch on the wire (PI-34): held from kill_valid + 1 to the
+  /// next kill_valid, as the RAU spec (Kill) and PI-7 (3) have it and WI's
+  /// model does, never back to 0 when the kill ends: PCA's and RCU's RTL
+  /// read an epoch change with no kill_valid as a kill that met a gated edge.
+  uint32_t kill_mask_out_ = 0;
+  unsigned kill_epoch_out_ = 0;
   void killStep() {
+    fabOut("kill_warp_mask", kill_mask_out_);
+    fabOut("kill_epoch", kill_epoch_out_);
     // RI-57 (TI 452): a lane op is in flight as the kill lands (the cycle
     // after kill_valid goes out), its result not yet sent to RCU, so RCU takes
     // it under the kill. Read then from the slot of the cycle kill_valid went
@@ -7386,13 +7394,13 @@ private:
     }
     if (kill_ == Kill::kValid) {
       fabOut("kill_valid", 1);
+      kill_mask_out_ = kill_mask_;   // on the wire from the next cycle
+      kill_epoch_out_ = kill_epoch_;
       kill_lane_at_ = now_ + 1;
       kill_ = Kill::kWait;
       return;
     }
     if (kill_ != Kill::kWait) return;
-    fabOut("kill_warp_mask", kill_mask_);
-    fabOut("kill_epoch", kill_epoch_);
     const FabDesc &acks = Stub::fab("kill_ack");
     for (unsigned i = 0; i != acks.nblks; ++i)
       if (fabIn("kill_ack", i) && fabIn("kill_ack_epoch", i) == kill_epoch_) kill_acked_ |= 1u << i;
