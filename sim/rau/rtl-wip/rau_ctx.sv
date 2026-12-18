@@ -500,6 +500,8 @@ module rau_ctx #(
   // valid and context id (0 demote, 1 free, 2 activate, 3 pick, 4 bind,
   // 5 dir-0 retry), and the kill's end as a mask; a decode per picker group
   logic [5:0]    ifv_q_ca02h;   // [2] is act less dmd: read through ifv_ca02h
+  logic          ifv1_q_ca02h, ifv2_q_ca02h, ifv3_q_ca02h, ifv5_q_ca02h;   // step 164
+  assign ifv_q_ca02h = {ifv5_q_ca02h, ebdv_q_ca02h, ifv3_q_ca02h, ifv2_q_ca02h, ifv1_q_ca02h, edmv_q_ca02h};
   logic  [5:0]    ifv_ca02h;
   assign ifv_ca02h = {ifv_q_ca02h[5:3], ifv_q_ca02h[2] & !ifv_q_ca02h[0], ifv_q_ca02h[1:0]};
   logic [WW-1:0] ifi_q_ca02h [6];
@@ -2134,10 +2136,10 @@ module rau_ctx #(
   `CCV_ASSERT(ifp_cd0, (cd0_v_dv_ca02h & imd0_ca02h) == (cd0_v_dv_ca02h & ifm_q_ca02h))
   logic sfq_en_ca02h;
   // step 138: the h* and sfq enables, each from its source set's flops
-  assign hfr_en_ca02h = (aocr_q_ca02h[0] & (|cfp_v_dv_ca02h)) | (|hfr_q_ca02h);
+  assign hfr_en_ca02h = (aocr_q_ca02h[0] & (|cfp_v_dv_ca02h)) | (|hfr_q_ca02h) | rst_r02h;   // step 164: the reset
   assign hac_en_ca02h = (aocr_q_ca02h[0] & (|cap_v_dv_ca02h)) | (|hac_q_ca02h);
-  assign hpk_en_ca02h = (|c1q_q_ca02h) | (|c1p_q_ca02h) | (|c1o_q_ca02h) | c1r_q_ca02h | (|hpk_q_ca02h);
-  assign hd0_en_ca02h = (mig3_ca02h & ((|cbp_v_dv_ca02h) | (|cd0_v_dv_ca02h))) | (|hd0_q_ca02h);
+  assign hpk_en_ca02h = (|c1q_q_ca02h) | (|c1p_q_ca02h) | (|c1o_q_ca02h) | c1r_q_ca02h | (|hpk_q_ca02h) | rst_r02h;   // step 164
+  assign hd0_en_ca02h = (mig3_ca02h & ((|cbp_v_dv_ca02h) | (|cd0_v_dv_ca02h))) | (|hd0_q_ca02h) | rst_r02h;   // step 164
   assign sfq_en_ca02h = (syl_ca02h & (|sfc_dv_ca02h)) | (|sfq_q_ca02h);
   `CCV_ASSERT(hfr_cover, rst_r02h || hfr_en_ca02h || fr1_ca02h == hfr_q_ca02h)
   `CCV_ASSERT(hac_cover, rst_r02h || hac_en_ca02h || actx1_ca02h == hac_q_ca02h)
@@ -2153,6 +2155,7 @@ module rau_ctx #(
   assign mgb_ca02h = bfnd_ca02h & !d1v_ca02h & mig3_ca02h;
   logic           mgr_ca02h; // a dir-0 retry
   assign mgr_ca02h = !bfnd_ca02h & !d1v_ca02h & mig3_ca02h & (|(d0w1_ca02h & ~kin_ca02h));
+  `CCV_ASSERT(mgr_cover, rst_r02h || hd0_en_ca02h || !mgr_ca02h)   // step 164
   logic [NW-1:0]  d0s_ca02h;
   assign d0s_ca02h = {NW{mgr_ca02h}} & d0w1_ca02h;
   logic           mg_w_ca02h;
@@ -2393,10 +2396,10 @@ module rau_ctx #(
   assign idpk_ca02h = wr_ca02h ? c1rw_q_ca02h : selq_ca02h ? enc32(32'(c1q_q_ca02h)) :
                              selp_ca02h ? enc32(32'(c1p_q_ca02h)) : enc32(32'(c1o_q_ca02h));
   always_ff @(posedge rau_core_clk) begin
-    if (rst_r02h) begin ifv_q_ca02h <= '0; end
-    else begin
-      ifv_q_ca02h <= {mgr_ca02h, bfnd_ca02h, hpkd_ca02h, actx_ca02h, afr_ca02h, dmd_ca02h};
-    end
+    ifv2_q_ca02h <= !rst_r02h & actx_ca02h;
+    if (hfr_en_ca02h) ifv1_q_ca02h <= !rst_r02h & afr_ca02h;   // step 164
+    if (hpk_en_ca02h) ifv3_q_ca02h <= !rst_r02h & hpkd_ca02h;
+    if (hd0_en_ca02h) ifv5_q_ca02h <= !rst_r02h & mgr_ca02h;
   end
   logic ifi_en_ca02h;   // any context live: a pick names a live one
   assign ifi_en_ca02h = |live_dv_ca02h;

@@ -807,6 +807,34 @@ rp("  logic [WW-1:0]   edmw_q_ca02h;\n",
 rp("      edmw_q_ca02h <= dm_wp_ca02h;   // read only with edmv\n",
    "      edmw_q_ca02h <= dm_wp_ca02h;   // read only with edmv\n"
    "      pdq_u_dm_ca02h <= ({WW{edmv_q_ca02h}} & edmw_q_ca02h) | ({WW{!edmv_q_ca02h}} & pdq_u_dm_ca02h);   // step 163\n")
+# step 164 (CG-1): ifv_q, last cycle's in-flight valids, by kind, written
+# every cycle, splits into the gates of the vectors each bit summarises:
+# [0] dmd is edmv and [4] bfnd is ebdv (each already a flop of that value
+# with the reset); [1] afr (|fr1) loads in hfr's gate, [3] hpkd (|pick) in
+# hpk's and [5] mgr in hd0's, each enable with the reset. Each enable covers
+# its bit (hfr_cover, tsl_cover, mgr_cover), and the bit's vector is nonzero
+# while it is set, so each clears a cycle after. [2] actx stays ungated.
+rp("  logic [5:0]    ifv_q_ca02h;   // [2] is act less dmd: read through ifv_ca02h\n",
+   "  logic [5:0]    ifv_q_ca02h;   // [2] is act less dmd: read through ifv_ca02h\n"
+   "  logic          ifv1_q_ca02h, ifv2_q_ca02h, ifv3_q_ca02h, ifv5_q_ca02h;   // step 164\n"
+   "  assign ifv_q_ca02h = {ifv5_q_ca02h, ebdv_q_ca02h, ifv3_q_ca02h, ifv2_q_ca02h, ifv1_q_ca02h, edmv_q_ca02h};\n")
+rp("    if (rst_r02h) begin ifv_q_ca02h <= '0; end\n"
+   "    else begin\n"
+   "      ifv_q_ca02h <= {mgr_ca02h, bfnd_ca02h, hpkd_ca02h, actx_ca02h, afr_ca02h, dmd_ca02h};\n"
+   "    end\n",
+   "    ifv2_q_ca02h <= !rst_r02h & actx_ca02h;\n"
+   "    if (hfr_en_ca02h) ifv1_q_ca02h <= !rst_r02h & afr_ca02h;   // step 164\n"
+   "    if (hpk_en_ca02h) ifv3_q_ca02h <= !rst_r02h & hpkd_ca02h;\n"
+   "    if (hd0_en_ca02h) ifv5_q_ca02h <= !rst_r02h & mgr_ca02h;\n")
+rp("  assign hfr_en_ca02h = (aocr_q_ca02h[0] & (|cfp_v_dv_ca02h)) | (|hfr_q_ca02h);\n",
+   "  assign hfr_en_ca02h = (aocr_q_ca02h[0] & (|cfp_v_dv_ca02h)) | (|hfr_q_ca02h) | rst_r02h;   // step 164: the reset\n")
+rp("  assign hpk_en_ca02h = (|c1q_q_ca02h) | (|c1p_q_ca02h) | (|c1o_q_ca02h) | c1r_q_ca02h | (|hpk_q_ca02h);\n",
+   "  assign hpk_en_ca02h = (|c1q_q_ca02h) | (|c1p_q_ca02h) | (|c1o_q_ca02h) | c1r_q_ca02h | (|hpk_q_ca02h) | rst_r02h;   // step 164\n")
+rp("  assign hd0_en_ca02h = (mig3_ca02h & ((|cbp_v_dv_ca02h) | (|cd0_v_dv_ca02h))) | (|hd0_q_ca02h);\n",
+   "  assign hd0_en_ca02h = (mig3_ca02h & ((|cbp_v_dv_ca02h) | (|cd0_v_dv_ca02h))) | (|hd0_q_ca02h) | rst_r02h;   // step 164\n")
+rp("  assign mgr_ca02h = !bfnd_ca02h & !d1v_ca02h & mig3_ca02h & (|(d0w1_ca02h & ~kin_ca02h));\n",
+   "  assign mgr_ca02h = !bfnd_ca02h & !d1v_ca02h & mig3_ca02h & (|(d0w1_ca02h & ~kin_ca02h));\n"
+   "  `CCV_ASSERT(mgr_cover, rst_r02h || hd0_en_ca02h || !mgr_ca02h)   // step 164\n")
 open(p, "w").write(s)
 PY
 rm -rf "$t"
