@@ -20,7 +20,7 @@ History and older register notes: .claude/handoff/EI/history.md.
   session_01QPk2jxMKvAaEL9GZtTCYRW (hand-format FA's notice as TI's);
   TI is session_01J4Yp3xeV6DJtgCtcoqVsAq.
 
-## Branches (all local, nothing pushed yet)
+## Branches (history; current state under 'Since the kill bins')
 - main checkout `ccr-f0003c42-ae1cos`: 843150d54 (SWEEP-11 merged, roster EI
   line, handoff). Gated push started 11:33 (job
   /root/ccv-logs/job-gate-push-20261217-113321-21851.log; gate-wait task).
@@ -133,19 +133,18 @@ History and older register notes: .claude/handoff/EI/history.md.
   cycles moved, 1261 -> 1305 (stub DEC 1299: TI's park, not DEC); rokill
   wp-past-fault 52/26/23; dec-swap-src fails vadd; dec-no-sext fails addrneg,
   loop, divtail (passes vadd: no negative immediate); 14/14 core and 3 decode
-  tests pass, every control fails. Gate-push started 03:10
-  (job-gate-push-20261218-031017-2812.log). After it passes: answer TI-891,
-  close EI-12, notify TI. Note check-kernel runs neither dec-no-sext nor
+  tests pass, every control fails. Gate-push of 10d826222: SCOPED PASS 34/34,
+  pushed. EI rev 30: TI-891 answered, EI-12 closed; notice sent to TI.
+  Then ei-dec-decoder (5eacb8226 + handoffs) merged as 571564212; gate-push
+  started 04:48 (job-gate-push-20261218-044832-26962.log). Note check-kernel runs neither dec-no-sext nor
   dec-swap-src (main.cpp only accepts them): candidates for a TI row.
-- Bookmarks: EI 29, FA 97, TI 884, IN 86, FI 36, DEC tab 61.
+- Bookmarks: EI 30, FA 97, TI 884, IN 86, FI 36, DEC tab 61.
 
 ## Open work, most urgent first
-1. Main branch: the kill bins merge gating (job-gate-push-20261217-213542-18532.log).
-   On pass: merge ei-dec-model (run-tests.sh, this handoff), notice.py fresh,
-   gate-push.
-2. (done) ti4 SV-hosted and TI-880 verified.
-3. TI-891's merge + ei-dec-decoder gating (see above). After it, work on
+1. Main branch 571564212 gating (job-gate-push-20261218-044832-26962.log):
+   read with gate-summary; on red, gate-triage. Work continues on
    ei-dec-decoder (it holds the decoder; ei-dec-model does not).
+2. (done) ti4 SV-hosted, TI-880 verified, TI-891 merged and pushed (10d826222).
 4. D12 (20) (FA rev 93, DEC rev 60; FI-18 (a), TI-893): the hook's wrong-path
    conversion pads to the word's slots (slotsOfDecoded); break wp-unpadded.
    Done in ead97fa4e on branch ei-dec-d12-20, NOT merged: alone it overflows
