@@ -430,6 +430,11 @@ void tNanowait(Rig &t, Result &res) {
   EXPECT(t.on(kCruWait, 0).size() == 1);
   t.report(0, kNanowait, 0, ~0u, ~0u, 0); t.step(6);   // rs = 0: at once
   EXPECT(t.on(kFetRel, 0).size() == 3);
+  // Every lane guard-false: the lanes pass at once, and the count still
+  // goes to CRU (D reserved its credit), which makes the timer live.
+  t.report(0, kNanowait, 0, ~0u, 0u, 100); t.step(6);
+  EXPECT(t.on(kFetRel, 0).size() == 4);
+  EXPECT(t.on(kCruWait, 0).size() == 2 && t.core.timerLive(0));
 }
 
 // S3 kinds 5 and 6, S8: mwait with nothing armed passes; armed, it sends
@@ -737,6 +742,38 @@ void tInjectedOp1(Rig &t, Result &res) {
   t.fails.clear();
 }
 
+// The far end of the find-first: a CTA in slot 2 on contexts 24..31, so
+// the syu_ctx bench's slice C = 31 sees traffic (barrier rounds, a held
+// wait, a timed wait and its twake, a demotion and restore, the free).
+void tHighCtx(Rig &t, Result &res) {
+  t.cta(8, 2, 24);
+  const unsigned rounds = 8;
+  for (unsigned r = 0; r != rounds; ++r) {
+    for (unsigned w = 24; w != 32; ++w) {
+      t.report(w, kArrive, 0, ~0u, ~0u, 0, false, 2); t.step();
+      t.report(w, kWait, 0, ~0u, ~0u, 0, w == 31 && (r & 1), 2); t.step();
+    }
+    t.step(16);   // the releases leave one a cycle (S10's find-first)
+  }
+  for (unsigned w = 24; w != 31; ++w) EXPECT(t.on(kFetRel, w).size() == rounds);
+  EXPECT(t.on(kFetRel, 31).size() == rounds / 2 && t.on(kOoeRel, 31).size() == rounds / 2);
+  t.report(31, kNanowait, 0, ~0u, ~0u, 50, false, 2); t.step(6);
+  EXPECT(t.on(kCruWait, 31).size() == 1 && t.core.timerLive(31));
+  t.in.twake = true; t.in.twake_id = 31; t.step(4);
+  EXPECT(t.on(kFetRel, 31).size() == rounds / 2 + 1 && !t.core.timerLive(31));
+  t.report(30, kArrive, 0, ~0u, ~0u, 0, false, 2); t.step();
+  t.report(30, kWait, 0, ~0u, ~0u, 0, false, 2); t.step(6);
+  t.op(kDemote, 2, 30); t.step(4);
+  EXPECT(t.on(kRauReady, 30).empty());
+  for (unsigned w = 24; w != 30; ++w) { t.report(w, kArrive, 0, ~0u, ~0u, 0, false, 2); t.step(); }
+  t.report(31, kArrive, 0, ~0u, ~0u, 0, false, 2); t.step(8);
+  EXPECT(t.on(kRauReady, 30).size() == 1);
+  t.op(kRestore, 2, 30); t.step(4);
+  EXPECT(t.core.resident(30) && t.core.pending(30) == 0);
+  t.op(kFree, 2); t.step(4);
+  EXPECT(t.fails.empty());
+}
+
 const std::vector<std::pair<const char *, Test>> kTests = {
     {"basic", tBasic}, {"held", tHeld}, {"never-arrived", tNeverArrived},
     {"guard-false", tGuardFalse}, {"guard-false-arrived", tGuardFalseArrived},
@@ -752,7 +789,7 @@ const std::vector<std::pair<const char *, Test>> kTests = {
     {"demote", tDemote}, {"kill", tKill}, {"late-report", tLateReport}, {"order", tOrder},
     {"credit", tCredit}, {"finish", tFinish}, {"area", tArea},
     {"re-wait", tReWait}, {"op-behind", tOpBehind}, {"drain-yield", tDrainYield},
-    {"injected-op1", tInjectedOp1},
+    {"injected-op1", tInjectedOp1}, {"high-contexts", tHighCtx},
 };
 
 /// Every CCV_BREAK the core reads.

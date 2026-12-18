@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Builds an SYU RTL unit's bench (test/syu/cg-units.json) under Verilator,
+# assertions on, at the unit's parameters (as test/rau/cg-build.sh).
+# Usage: test/syu/cg-build.sh <unit> <dir> [CCV_MUT_<name>]   (the bench is <dir>/tb)
+# A CCV_MUT_ mutation is built only by test/syu/run-rtl.sh's mutant
+# controls, never by check-cg, check-ngd or the SV-hosted build.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+unit=$1 dir=$2 mut=${3:-}
+case "$mut" in ""|CCV_MUT_*) ;; *) echo "cg-build: $mut is not a CCV_MUT_ mutation" >&2; exit 2 ;; esac
+mkdir -p "$dir"
+vl() {   # top, -G params, -CFLAGS extras, RTL files..., bench
+  local top=$1 g=$2 d=$3; shift 3
+  verilator --cc --exe --build --trace -j 0 -O2 --assert -Wno-fatal -Wno-lint -Wno-style $g ${mut:+-D$mut} \
+    --top-module "$top" --Mdir "$dir" -o tb -I"$PWD/rtl/include" -I"$PWD/rtl/generated" \
+    -CFLAGS "-std=c++17 -O2 -I$PWD/sim/generated -I$PWD/sim/syu $d" \
+    "$PWD/rtl/generated/ccv_params_pkg.sv" "$PWD/rtl/ccv_assert_pkg.sv" "$@"
+}
+case "$unit" in
+  syu_ctx)
+    # The bench's stimulus: the model's unit-test traces, beside it.
+    g++ -std=c++17 -O2 -Isim/generated -Isim/syu sim/syu/syu_core.cpp sim/syu/syu_test.cpp -o "$dir/syu-test"
+    rm -rf "$dir/trace" && mkdir -p "$dir/trace" && "$dir/syu-test" --trace "$dir/trace" >/dev/null
+    vl syu_ctx_tb "" "" "$PWD/sim/syu/rtl-wip/syu_ctx.sv" "$PWD/test/syu/syu_ctx_tb.sv" "$PWD/test/syu/ctx_tb.cpp" ;;
+  *) echo "cg-build: no SYU unit $unit" >&2; exit 2 ;;
+esac
