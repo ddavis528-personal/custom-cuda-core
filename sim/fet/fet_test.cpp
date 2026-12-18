@@ -339,12 +339,14 @@ void tPredecode(Ctx &c) {
       {Asm::eBraPred(131071, 5), 4, Kind::Branch, 1, 131071},
       {Asm::eCall(-65536), 4, Kind::Jump, 1, -65536},
       {(uint64_t(0x80) << 8) | (49u << 2) | 2u, 2, Kind::Jump, 1, -128},   // bra.short
-      {(uint64_t(0x05) << 8) | (50u << 2) | 2u, 2, Kind::Jump, 1, 5},      // call.short
+      // call.short: an ISA instruction no row claims (kOpUnclaimed), so the
+      // table's none and one slot, as DEC's F-ILLEGAL is one (FI-19).
+      {(uint64_t(0x05) << 8) | (50u << 2) | 2u, 2, Kind::None, 1, 0},
       {(53u << 2) | 2u, 2, Kind::Ret, 1, 0},
       {(54u << 2) | 2u, 2, Kind::Exit, 1, 0},
       {(52u << 2) | 2u, 2, Kind::BarWait, 1, 0},
       {(48u << 2) | 2u, 2, Kind::Chwidth, 1, 0},
-      {(4u << 6) | (0xAu << 2), 4, Kind::BarWait, 1, 0},           // bar.wait.phase
+      {(4u << 6) | (0xAu << 2), 4, Kind::None, 1, 0},              // bar.wait.phase: unclaimed, as call.short
       {(5u << 6) | (0xAu << 2), 4, Kind::TimedWait, 1, 0},         // nanowait
       {(7u << 6) | (0xAu << 2), 4, Kind::TimedWait, 1, 0},         // mwait
       {(3u << 6) | (0xAu << 2), 4, Kind::None, 1, 0},              // bar.init
@@ -354,8 +356,11 @@ void tPredecode(Ctx &c) {
       {(0xBu << 11) | (8u << 6) | (0x8u << 2), 4, Kind::None, 3, 0},   // ld.pred {P0,P1,P3}
       {(0xFu << 11) | (19u << 6) | (0x8u << 2), 4, Kind::None, 4, 0},  // st.pred.local
       {(0xFu << 11) | (1u << 6) | (0x8u << 2), 4, Kind::None, 1, 0},   // st.global
+      {(8u << 6) | (0x8u << 2), 4, Kind::None, 1, 0},              // ld.pred, empty mask: 1 (slotsOfWord)
+      {0x7e7u, 6, Kind::None, 1, 0},                               // Format M's tag, no row's opcode: 1
+      {0x3a4u, 4, Kind::None, 1, 0},                               // a word no row claims
       {(2u << 6) | (0x9u << 2), 4, Kind::None, 2, 0},              // an atomic
-      {uint64_t(1) << 32 | (2u << 6) | (0x9u << 2) | 3u, 6, Kind::None, 2, 0},   // CAS
+      {uint64_t(1) << 32 | (16u << 6) | (0x9u << 2) | 3u, 6, Kind::None, 2, 0},  // CAS_G
   };
   for (const Row &r : rows) {
     const Pre p = predecode(r.w, c.brk.c_str());
@@ -1549,7 +1554,7 @@ const Test kTests[] = {
 
 /// The negative controls (Cfg::brk), each with the test that must catch it.
 const char *const kControls[] = {
-    "predecode-len", "redirect-early", "jump-free", "lb-miss-free", "credit-over",
+    "predecode-len", "predecode-format", "redirect-early", "jump-free", "lb-miss-free", "credit-over",
     "ckpt-over",     "stale-gen-load", "fill-dup", "half-early",   "epoch-early",   "hold-skip",     "wp-row-skip",
     // Slice 2.
     "switch-early",  "merge-free",     "fair-late", "fair-off",     "ret-nostop",    "stale-pick",
