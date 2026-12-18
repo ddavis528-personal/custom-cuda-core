@@ -227,7 +227,7 @@ state and TI's handover list: search it, don't read it whole).
    sections apart'. b07e8ff56: stand-in span file for the whole selftest,
    must stay empty (control); spans_aside no-op mutant caught. Goes out
    in the same full gate as SI-4 (1b9dbb790 floors 28/22; IN-94 rev 80).
-   Last IN row IN-108 (rev 94, node m8yvbw8rqgz.92311). Bookmarks: IN 94, FI 34, SI 7, EI 24,
+   Last IN row IN-110 (rev 96, node m8yvbw8rqgz.93645). Bookmarks: OI 627, IN 96, SI 9, FI 34, SI 7, EI 24,
    PI 84, FI 25, SI 6, WI 147, AR 584, EI 22.
    WI-86 (3) (IN-98, no ring): miu_rec_80 Verilator OOM at CCV_JOBS=2 on
    8729c9c6c (pre-5f17dde17); same cause. Promised: if a gate carrying
@@ -285,9 +285,22 @@ state and TI's handover list: search it, don't read it whole).
    PUSHED dec_unit 331d24fe3 (RESUMED SCOPED PASS 37/37); IN-108 (rev 94,
    no ring) Re EI-14. GATING fd4d461c6: c3ade01e0 fet floor 67 (IN-107 Re
    FI-14; verified on FI's fc6fb5ee0, 68 fails): PUSHED fd4d461c6
-   (SCOPED PASS 5/37). Origin tip fd4d461c6. Nothing running. FI merges only
+   (SCOPED PASS 5/37).
+   SI rev 9: syu census + floors 38/26/53/19 in 09a9b0406 (IN-109, no
+   ring; verified on SI's bf4957c11, bins 54 fails). PUSHED 94b0b4ff3
+   (SCOPED PASS 5/37). Origin tip 94b0b4ff3. Nothing running. FI merges only
    SWEEP-n + TI's branch (Daniel's rule for FI): fet_unit reaches FI by
    the next SWEEP. WA pinged 2026-12-18; pong sent.
+   OI-439 -> IN-110 (rev 96; OI rung): (1) gate-scratch/IN-ooectl =
+   68cf7900f (restore-count-extra, 113) on OI-sfu; 113 list fails there
+   on exactly that control and the count. (2)+(3) gate-scratch/IN-lint439
+   = e2e3c5e06 (local branch in-lint439): dep_graph reads {a,b} = ...,
+   port lists take `ifdef as a separator, hop to an unread output refused
+   by name; fixtures reference_crhp/reference_cdc, bad_conn12; 4 mutants
+   caught. NOT for IN's branch alone: it finds two real ooe_rename gaps
+   (lane_c unlisted in u_gfree.sa_l's cone via ooe_ren1 fwe; untagged
+   u_dep.ctl_noprv). OI lands it with its fixes; check it arrives via OI.
+   (4) one-hot row select is OA's to rule, then IN implements.
 -0.1 FI-14 (IN-96, rev 82; no ring): fet_unit c5b36c988 (check-fet-unit.sh,
    N = T + C >= 29, verify.sh job, gate-scope sim/fet/). FI-13 closed by FI.
    Full gate bundle now: syu_unit, fet_unit, PI-33, b266fd471. Next:
