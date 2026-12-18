@@ -31,7 +31,11 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
   of act; act_q_cr03h is the output's own copy, NGD-7), gates the PC ports' row capture on pcq_cr03h (hazard reads
   pcc_cr04h), removes rcu_lanes' pcm_n_cr04h and its RI-55 waiver. pred lowest DCGE 94/95%, NGD 21.7. Pushed 75d5af190
   (RESUMED SCOPED PASS 27/34, with SWEEP-12 merged bf7211843). OI rung for RI-107 (pick fixes now on the branch).
-- Candidates for the same value-aware gating (pass today, unmeasured): lanes lact_cr03h, pred act_q_cr03h, lwlm, plmm.
+- Done: value-aware lact (Daniel): f1c6911f7 (SCOPED PASS 14/34). lwb_d stages 3..DL carry laf (all active) in the
+  descriptor gate; active loads only under la_en = ll_en & ~af (own gate, cone 5.9 NGD); ports read active|laf. 512 of
+  640 active flops skip all-active ops; +16 laf flops. NGD 14.7 unchanged; CG bench DCGE ~100% before and after (its lane
+  traffic is light). lanes_tb catches dropping laf from plmm or lwlm. Stage 2 stays ll_en (acta is an input, CG-5).
+  Remaining candidate: pred act_q_cr03h. Merged TI's 430a88182 (TI-891 notice) after it.
 - Cleanup: due_cr08h and ldue_cr08h are identical.
 - Later: FULL_ROW 0 heavy checks in /home/user/ri-sfu (correct RI-114 if run-rtl fails); merge TI's SFU batch (TI-862;
   RI's SFU 20a9a0db7 is on gate-scratch/RI-sfu); TI-874: verify the kill drain of 18.
