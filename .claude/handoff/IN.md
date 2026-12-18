@@ -57,12 +57,9 @@ state and TI's handover list: search it, don't read it whole).
 
 ## Open work, most urgent first
 
-1. Gating db9f19f36: gate-scope maps check-yosys-strict.sh and
-   check-isa-params.py to the prelude (scope report map-gaps, 2026-12-18).
-   On pass nothing to write.
-   Daily 2026-12-18: IS stale-release first seen (row if it repeats);
-   reach: EI, FI, SI, FA, SA roster lines are on their own branches, not
-   yet released (SWEEP-13 pending): recheck after SWEEP-13's release.
+1. Gating the SWEEP-13 merge + handoffs (job-gate-push-20261218-134653-616);
+   push a5c2a69ce (FI-22) with the next gate. Pushed b322ac94d (map gaps).
+   Daily 2026-12-18: IS stale-release first seen (row if it repeats).
    OI-441 (6) asks OA, then IN, whether `fo[i] == 1'b1` one-hot selects
    become a general CCV-L23 rule: wait for OA's ruling.
 2. Compound lint (IN-121, Re MI-227): MI merged e1c04f77f and reverted
@@ -80,19 +77,19 @@ state and TI's handover list: search it, don't read it whole).
    push with the next gate. FI-14: fet_unit floor to 86 once FI pushes
    F16 (10)-(12); check 86 passes and 87 fails on FI's tip first.
 5. Watch OI landing IN-lint439 / IN-ooectl.
-4. FA-33 follow-up: EI lands test/dec/cg-units.json, run-rtl.sh and
+6. FA-33 follow-up: EI lands test/dec/cg-units.json, run-rtl.sh and
    run-formal.sh with dec_slot's first push (EI rev 48). Nothing for IN
    unless a section misbehaves on it.
-5. Raised to Daniel, unanswered: a third scope base (a peer's gated tip);
+7. Raised to Daniel, unanswered: a third scope base (a peer's gated tip);
    OOE control-list ownership; OI adding OOE controls itself (IN-85).
-6. Backlog: lane_unit for LI (same pattern as fet/dec/syu, on LI's first
+8. Backlog: lane_unit for LI (same pattern as fet/dec/syu, on LI's first
    test commit; RA-259, IN-90); CXXRTL; RI-75 block-charged waivers;
    DI-86 DFT pin exemption; AR 486 T6/T7 RAU formal; IN-15 gate times;
    sweep as a CI job (needs Daniel); old worktrees (in-dilegacy, in-meas,
    in-prof, in-slang, in-xloop, scratchpad conv and fa-sim) to clear when
    disk is needed; roster lines for EI, FI, SI, FA (missing from IN's
    roster copy: compose their notices by hand, sessions in IN/history.md).
-7. Token use and sweep efficiency, the daily checks, CCV-L31/L30 history:
+9. Token use and sweep efficiency, the daily checks, CCV-L31/L30 history:
    IN/history.md ("Front page as it stood before the 2026-12-18 rewrite").
 
 ## State
