@@ -145,6 +145,15 @@ History and older register notes: .claude/handoff/EI/history.md.
    read with gate-summary; on red, gate-triage. Work continues on
    ei-dec-decoder (it holds the decoder; ei-dec-model does not).
 2. (done) ti4 SV-hosted, TI-880 verified, TI-891 merged and pushed (10d826222).
+3. d2224013b on ei-dec-decoder (after merging the push branch, 88cdc3ec1):
+   run-tests.sh also runs dec_decode_test (linked with dec_decode.cpp and
+   sim/skel/oracle.cpp, no skeleton build; worktree needs the sim/generated
+   gens run first: gen-{event-schema,params,interfaces,ops,csr,skel}).
+   Counts 18 tests / 19 controls; decoder minimums 4/5. Negative checks: min
+   above count, a passing control, a dropped control each fail. After 571564212
+   passes: merge into the push branch, gate-push, row IN (floors may rise to
+   18/19; gate-scope should map dec_decode*, oracle.cpp, ops.json to
+   dec_unit). Merge it into ei-dec-d12-20 at the joint landing.
 4. D12 (20) (FA rev 93, DEC rev 60; FI-18 (a), TI-893): the hook's wrong-path
    conversion pads to the word's slots (slotsOfDecoded); break wp-unpadded.
    Done in ead97fa4e on branch ei-dec-d12-20, NOT merged: alone it overflows
