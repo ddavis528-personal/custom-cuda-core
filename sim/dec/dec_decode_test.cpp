@@ -15,8 +15,11 @@
 //   slots      an F-ILLEGAL word's fault-uop count is the slots FET's
 //              predecode charged (D11 (9), FA on EI-15 (4)): a word that
 //              matches a row and breaks its length keeps the row's slots
-//              (ATOM_ADD_G 2, LD_PRED_G with mask 0111 3), one that matches
-//              no row 1 (control ill-unpadded).
+//              (ATOM_ADD_G 2, LD_PRED_G with mask 0111 3), and so does a
+//              known opcode whose other fixed bits are wrong (CHWIDTH_MULTI
+//              with regmask 1011 and a broken upper field: 3; FA rev 96,
+//              EI-16); a word that matches no row otherwise 1 (control
+//              ill-unpadded).
 // The dec_unit bench (FA-25, IN) takes these words at DEC's ports when it
 // lands; until then this links against the skeleton's objects
 // (sim/dec/run-decode-test.sh).
@@ -183,13 +186,31 @@ Result slots(const std::string &brk) {
     const decw::Decoded d = decw::decodeWord(e->value | deposit(fieldMask(*e, "rdata"), 7), e->bytes, brk);
     if (!d.op || d.slots != 3) r.fail("LD_PRED_G with mask 0111 counts " + std::to_string(d.slots) + " slots, want 3");
   }
+  // A known opcode, its upper fixed field broken: F-ILLEGAL by its full
+  // mask, but FET's predecode reads only the opcode and charged regmask's
+  // popcount (FA rev 96, EI-16).
+  if (const OpEnc *e = entryOf("CHWIDTH_MULTI")) {
+    const uint64_t up = e->mask & ~uint64_t(0x7ff);
+    if (!up) r.fail("CHWIDTH_MULTI fixes no bit above [10:0]: pick another row");
+    else {
+      const uint64_t w = (e->value ^ (up & -up)) | deposit(fieldMask(*e, "regmask"), 0xb);
+      const decw::Decoded d = decw::decodeWord(w, e->bytes, brk);
+      if (d.op) r.fail(std::string("CHWIDTH_MULTI with a broken upper field decodes to ") + d.op->name);
+      else if (d.slots != 3)
+        r.fail("CHWIDTH_MULTI with a broken upper field and regmask 1011 counts " +
+               std::to_string(d.slots) + " slots, FET's predecode charged 3");
+    }
+  } else {
+    r.fail("no CHWIDTH_MULTI entry in kOpEnc");
+  }
   // A word that matches no row: 1.
   unsigned n = 0;
   for (const OpUnclaimed &u : kOpUnclaimed) {
     if (!*u.rec || encOfWord(u.value)) continue;
     ++n;
     const decw::Decoded d = decw::decodeWord(u.value, u.bytes, brk);
-    if (!d.op && d.slots != 1) r.fail(std::string(u.rec) + " matches no row but counts " + std::to_string(d.slots));
+    if (!d.op && !predecodeOfWord(u.value) && d.slots != 1)
+      r.fail(std::string(u.rec) + " has no known opcode but counts " + std::to_string(d.slots));
   }
   if (!n) r.fail("no word that matches no row to try");
   return r;
