@@ -521,7 +521,7 @@ fi
 # and last page, and every ITLB refill carries execute [32]. FET checks both
 # against what ccv-sim ran. refill-no-exec has MIU's stub clear execute;
 # mig-bad-bounds has RAU's stub restore swap's warp with its last page one on.
-run refill-no-exec
+CCV_MIU_IMPL=stub run refill-no-exec   # the break is in MIU's stub (kernel.cpp)
 if grep -q "^CHECK fet: ITLB refill of page [0-9a-f]* without execute" "$B/kernel_refill-no-exec.log"; then
   say "--break refill-no-exec: FET asserts execute" "PASS"
 else
@@ -620,7 +620,7 @@ dcu=model,miu=model fet-reset-on-kill scen=rope:4
 dcu=model,miu=model held-wait demote=905
 dcu=model vadd-cold-ue ue_recover=3
 dcu=model pca-kill-keeps-late env=CCV_DCU_UE_FATAL_AT=1600
-miu=model pca-kill-keeps-late env=CCV_DCU_UE_INJECT=12
+miu=model pca-kill-keeps-late env=CCV_DCU_UE_INJECT=2
 dcu=model,miu=model pca-kill-keeps-late env=CCV_DCU_UE_FATAL_AT=1600
 dcu=model,miu=model movi-in-lane total=283
 dcu=model,miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=3
