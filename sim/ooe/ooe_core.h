@@ -1267,6 +1267,10 @@ struct Redirect {       ///< ccv_ooe_fet_redirect
   /// uop, so FET rewinds from its own PC less the wait's length and ignores
   /// target_pc, which the model still sets past the wait.
   bool own_pc = false;
+  /// A kill's epoch notice (OA 714, FI-18 (b)): the slot's whole flush
+  /// credit. FET sets the warp's decode-queue credits out to 0 as it lands,
+  /// so OOE returns none for the warp's uops fetched before it (model only).
+  bool kill = false;
 };
 struct Status {         ///< ccv_ooe_rau_status
   unsigned warp = 0;

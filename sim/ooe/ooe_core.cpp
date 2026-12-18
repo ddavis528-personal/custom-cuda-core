@@ -3639,6 +3639,7 @@ void Core::control() {
       sl.ntc |= 1u << si;
       advanceEpoch(si, true);
       epochNotice(si);
+      redirects_.back().kill = true;   // OA 714: the slot's whole flush credit
       s.st = WarpState::kKilling;
       s.walk_open = false;   // a kill drops its stragglers by epoch
       s.kill_epoch = kill_epoch_;
