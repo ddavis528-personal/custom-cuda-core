@@ -153,7 +153,7 @@ History and older register notes: .claude/handoff/EI/history.md.
   closed, EI-17 to IN (dec_unit floors 18/19; gate-scope for the decoder's
   inputs). Notices sent to TI and IN. WORK BRANCH IS NOW ei-dec-joint
   (superset of ei-dec-decoder and ei-dec-d12-20, which are retired).
-- Bookmarks: EI 42, FA 103, TI 893, IN 86, FI 36, DEC tab 64.
+- Bookmarks: EI 42, FA 105, TI 893, IN 86, FI 36, DEC tab 66 (D13 (3) rev 66: TI-905's type is final; X target 23 NGD).
 - EI-18 (EI rev 35, high, to FA): Daniel asks FA to prioritize DEC's RTL
   partition; the row lists what EI needs (module split, port budgets, stage
   tags, CG groups, decoder table vs logic; decoder first is enough). Notice sent.
