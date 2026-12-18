@@ -63,30 +63,6 @@ function automatic logic [3:0] dec_nth_bit(input logic [15:0] m, input logic [3:
   dec_nth_bit = b;
 endfunction
 
-// A mask's popcount, 1 when empty (popOr1). A balanced tree of sums,
-// pairs to nibbles to bytes, and the empty test on the mask itself beside
-// it (X2's depth, D13 (12)).
-function automatic logic [DEC_W_N-1:0] dec_pop_or1(input logic [15:0] m);
-  logic [15:0] c2;   // eight 2-bit pair counts
-  logic [11:0] c4;   // four 3-bit nibble counts
-  logic [7:0] c8;    // two 4-bit byte counts
-  for (int i = 0; i < 8; i++) c2[2*i +: 2] = {1'b0, m[2*i]} + {1'b0, m[2*i+1]};
-  for (int i = 0; i < 4; i++) c4[3*i +: 3] = {1'b0, c2[4*i +: 2]} + {1'b0, c2[4*i+2 +: 2]};
-  for (int i = 0; i < 2; i++) c8[4*i +: 4] = {1'b0, c4[6*i +: 3]} + {1'b0, c4[6*i+3 +: 3]};
-  dec_pop_or1 = (m == '0) ? DEC_W_N'(1) : DEC_W_N'({1'b0, c8[3:0]} + {1'b0, c8[7:4]});
-endfunction
-
-// A 4-bit mask's popcount, 1 when empty, as a table: no adder for
-// synthesis to share with dec_pop_or1's behind a mux.
-function automatic logic [DEC_W_N-1:0] dec_pop4_or1(input logic [3:0] m);
-  case (m)
-    4'b0000, 4'b0001, 4'b0010, 4'b0100, 4'b1000: dec_pop4_or1 = DEC_W_N'(1);
-    4'b0111, 4'b1011, 4'b1101, 4'b1110:          dec_pop4_or1 = DEC_W_N'(3);
-    4'b1111:                                     dec_pop4_or1 = DEC_W_N'(4);
-    default:                                     dec_pop4_or1 = DEC_W_N'(2);
-  endcase
-endfunction
-
 // X: the instruction's entry. d is ccv_op_dec(f.instr), sl ccv_op_slots
 // of it. decode()'s order: a fetch fault, then F-ILLEGAL (no row, then
 // length, then range: D13 (3); the cause is one), then buildUops.
@@ -217,7 +193,7 @@ function automatic dec_entry_t dec_x(input ccv_op_dec_t d, input ccv_op_slots_t 
     if (a.chw == 2'd2) begin
       e.kind = DEC_DK_CHWM;
       e.mask = chwm;
-      e.n = dec_pop_or1(chwm);
+      e.n = DEC_W_N'(sl.slots);         // ccv_op_slots' count of the word's mask: popOr1(chwm)
     end else if (a.cls == CLS_ATOMIC) begin
       e.kind = d.info.cas ? DEC_DK_CAS : DEC_DK_ATOM;
       e.n = DEC_W_N'(2);
@@ -225,7 +201,7 @@ function automatic dec_entry_t dec_x(input ccv_op_dec_t d, input ccv_op_slots_t 
     end else if (a.pxfer) begin
       e.kind = DEC_DK_PX;
       e.mask = {12'b0, d.qual[0][3:0]};
-      e.n = dec_pop4_or1(d.qual[0][3:0]);
+      e.n = DEC_W_N'(sl.slots);         // ccv_op_slots' count of pmask4: popOr1
     end
   end
   dec_x = e;
