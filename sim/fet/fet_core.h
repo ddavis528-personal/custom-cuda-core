@@ -20,8 +20,9 @@
 // demotion with its rewind beats and ccv_fet_pca_mig (F4, steps 1 to 7),
 // the restore (ccv_rau_fet_mig direction 1, then ccv_pca_fet_mig), the
 // parked bit per warp, slot reuse under the generation bit, and the
-// invalidate (F9). Faults (F7) wait on FA-31's fields (F15 (22) (c)): a
-// fault is refused with a note, never guessed.
+// invalidate (F9). Faults (F7): an address out of the warp's image block,
+// an instruction outside code_bounds, and a page without execute, each an
+// F-FETCH that rides the slot and stops its group (F15 (6)).
 //
 // Time: step(now) is one cycle. A message in In landed at now ("t" in the
 // spec); an instruction in Out leaves at the end of now (the end of U).
@@ -64,6 +65,7 @@ struct Cfg {
   unsigned fair_n = 48;          ///< CCV_FAIR_N
   unsigned epoch_bits = 3;       ///< CCV_P_W_FETCH_EPOCH
   unsigned page_shift = 16;      ///< CCV_L_PAGE_SHIFT
+  unsigned vpn_bits = 32;        ///< CCV_ADDR_BITS - CCV_L_PAGE_SHIFT: each of code_bounds' two VPNs (F7, FA-31 (2))
   unsigned pc_window = 32;       ///< CCV_W_PC_WINDOW: every PC of a warp shares the bits above
   unsigned fill_ids = 4;         ///< 2^CCV_P_W_REQ_FET_MLC
   unsigned warps = 32;           ///< warp contexts (epochs are per warp_id)
@@ -118,7 +120,9 @@ struct ReleaseIn { unsigned warp = 0; uint32_t lanes = 0; };   ///< ccv_syu_fet_
 struct KillIn { uint32_t mask = 0; unsigned epoch = 0; };
 /// ccv_rau_fet_mig: direction 0 (restore = false) a demotion's command,
 /// direction 1 a restore's, naming the slot before PCA's PCs land.
-struct MigCmdIn { unsigned warp = 0, tier1 = 0; bool restore = false; };
+/// ccv_rau_fet_mig. asid and code_bounds are valid on direction 1 only, in
+/// the launch's form (FA-31 (1), F15 (22) (a)).
+struct MigCmdIn { unsigned warp = 0, tier1 = 0; bool restore = false; unsigned asid = 0; uint64_t code_bounds = 0; };
 /// A warp's divergence state, as ccv_fet_pca_mig and ccv_pca_fet_mig carry
 /// it: full PCs here (the wrapper splits them into the window and the shared
 /// upper bits), the live lanes and the fairness pointer and counter.
@@ -237,7 +241,7 @@ private:
   };
   struct QByte { uint8_t b; uint64_t vis; };
   struct Chunk { uint64_t va = 0; uint64_t vis = 0; std::vector<uint8_t> data; };   ///< an I-cache chunk in A1 to A3
-  enum class Miss : uint8_t { None, Port, Itlb, Fill };
+  enum class Miss : uint8_t { None, Port, Itlb, Fill, Fault };   ///< Fault: A stops, D issues the F-FETCH (F7)
   struct Slot {
     bool active = false;
     unsigned warp = 0;
@@ -261,7 +265,14 @@ private:
     /// eligible lane's group last issued.
     std::array<uint32_t, kMaxLanes> since{};
     unsigned asid = 0;
-    uint64_t code_bounds = 0;
+    uint64_t code_bounds = 0;          ///< first VPN [31:0], last VPN [63:32] (F7, FA-31 (2))
+    uint64_t win = 0;                  ///< PC >> pc_window: the warp's image block (F7)
+    // F7: where the stream's bytes end in a fault. fault_now: D issues the
+    // F-FETCH at fault_at itself (an address out of the image block);
+    // otherwise the bytes at fault_at are on a page without execute, and D
+    // faults the instruction that needs them, at its own PC.
+    uint64_t fault_at = 0, fault_vis = 0;
+    bool fault_now = false, fault_nx = false;
     // Migration and teardown (slice 3).
     bool demoting = false;             ///< the demotion's notice landed: no stream (F4 step 1)
     uint32_t beat_mask = 0;            ///< lanes this demotion's beats named (one beat a lane)
@@ -308,13 +319,8 @@ private:
   };
   std::vector<Slot> slot_;
   std::vector<unsigned> epoch_;
-  // Per warp_id (F4): the parked bit, and the launch's ASID and code bounds.
-  // The two tables are a model-local stand-in, not priced, for the fields
-  // FA-31 (1) puts on ccv_rau_fet_mig direction 1 (F15 (22) (a)); they go
-  // when those land.
+  // Per warp_id (F4): the parked bit.
   std::vector<uint8_t> parked_;
-  std::vector<unsigned> warp_asid_;
-  std::vector<uint64_t> warp_bounds_;
   // The kill (F14 (1), FI-6 (1)).
   uint32_t kill_held_ = 0;             ///< every killed warp, until its relaunch
   /// Per warp_id, 1 + the slot a quiet kill left unnoticed when a launch
@@ -343,7 +349,7 @@ private:
   std::map<uint64_t, int> sram_busy_;   ///< cycle -> what holds it (bank 0)
   unsigned rr_ = 0;
   // The ITLB.
-  struct Tlb { bool valid = false; unsigned asid = 0; uint64_t vpn = 0, ppn = 0; };
+  struct Tlb { bool valid = false; unsigned asid = 0; uint64_t vpn = 0, ppn = 0; bool exec = false; };
   std::vector<Tlb> itlb_;
   unsigned itlb_rr_ = 0;
   struct Walk { bool busy = false; unsigned slot = 0; bool gen = false; uint64_t vpn = 0; unsigned asid = 0; bool poison = false; uint64_t occ = 0; };
@@ -381,6 +387,9 @@ private:
   void invalidate();
   void resetSlot(Slot &x);             ///< a new occupant: the generation flips
   void genWrap(unsigned slot, uint64_t occ, const char *what);   ///< F15 (22) (b)
+  bool inBounds(const Slot &x, uint64_t va, unsigned bytes) const;
+  bool outWin(const Slot &x, uint64_t va) const;   ///< F7's code_bounds check
+  void faultAt(Slot &x, uint64_t va, bool now, bool nx, uint64_t vis);   ///< F7: A stops there
   void applyRedirect(unsigned s);
   bool pickGroup(Slot &x);
   void startAt(Slot &x, uint64_t pc, uint32_t group);
@@ -403,7 +412,7 @@ private:
   void fillWrite();
   void pushChunk(Slot &x, uint64_t va, const uint8_t *src, uint64_t vis);
   void discardStream(Slot &x);
-  bool tlbLookup(Slot &x, uint64_t va, uint64_t &pa);
+  bool tlbLookup(Slot &x, uint64_t va, uint64_t &pa, bool &exec);
   unsigned plruVictim(unsigned set) const;
   void plruTouch(unsigned set, unsigned way);
   int allocCkpt(Slot &x);

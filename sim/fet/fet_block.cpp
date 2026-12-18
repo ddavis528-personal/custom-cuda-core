@@ -24,19 +24,16 @@
 // identity names. The skeleton has no ccv_cru_fet_inval yet, so the
 // invalidate (F9) runs in the unit tests only.
 //
-// Wrong-path fetch cannot run in the skeleton yet (FI-7): the stubs behind
-// FET decode from oracle records. Until TI's wrong-path identity class lands
-// (FI-7 (1), TI-860), FET F15 (13)'s interim mode, CCV_FET_HOLD=1 (the
-// default here), has D wait at each guarded branch for its free or redirect;
-// a jump never holds. CCV_FET_HOLD=0 runs F6 as written: the wrong path is
-// fetched freely, and TI's DEC stub turns a word whose row wrongPathRow
-// refuses into one F-ILLEGAL uop (TI-864, FET F15 (17)); figures from it are
-// named wp-fault. It becomes the default once TI's ti-fa24 push (encOfWord,
-// wrongPathRow, the conversion) is on a pushed branch; until then only a
-// kernel with no guarded branch survives it. CCV_FET_HOLD=rows is F15 (15)'s
-// narrower mode, kept for comparison only: past an unresolved guarded branch
-// only the rows wrongPathRow admits issue. It refuses to run until
-// encOfWord and wrongPathRow land. Every run names the mode: the bin
+// Wrong-path fetch (FI-7, TI-860, TI-864): CCV_FET_HOLD=0, the default, runs
+// F6 as written. The wrong path is fetched freely; the check side stamps
+// what FET fetches past a branch ccv-sim's record says it mispredicts, and
+// past a warp's faulting last record, with the wrong class (IdClass::kWrong),
+// so no record is looked up for it, and TI's DEC stub turns a word whose row
+// wrongPathRow refuses into one F-ILLEGAL uop (FET F15 (17)). CCV_FET_HOLD=1
+// is F15 (13)'s interim mode: D waits at each guarded branch for its free or
+// redirect; a jump never holds. CCV_FET_HOLD=rows is F15 (15)'s narrower
+// mode: past an unresolved guarded branch only the rows wrongPathRow admits
+// issue. Both are comparison modes only. Every run names the mode: the bin
 // fet_mode_hold, fet_mode_rows or fet_mode_f6, and a FETMODE line on stderr.
 //
 // CCV_FET_IMPL=model selects this file (makeFet, kernel.cpp; FI-7 (3)).
@@ -82,7 +79,13 @@ private:
   F::Core core_;
   /// A warp's oracle cursor (check side): the record FET's next fetch for
   /// it must match, in the oracle the host bound to its context at launch.
-  struct Cursor { unsigned orc = ~0u; size_t next = 0; };
+  /// wrong: past a mispredicted branch until its redirect, or past a
+  /// faulting last record until the kill; what FET fetches then is stamped
+  /// with the wrong class. A redirect ends it by its epoch: what D issued
+  /// before it lands leaves with the old one, the corrected path with the
+  /// redirect's (redir_epoch, -1 for none).
+  struct Cursor { unsigned orc = ~0u; size_t next = 0; bool wrong = false; int redir_epoch = -1; };
+  uint64_t wrong_seq_ = 0;   ///< wrong-path instructions fetched, for their ids
   std::map<unsigned, Cursor> cur_;
   /// A demotion's check side, by warp: its oldest beat's uop and the lanes
   /// its beats named (trace-only, for the identity and the kernel's checks).
@@ -108,12 +111,16 @@ private:
     g.pc_window = ccv::kWPcWindow;
     g.fill_ids = 1u << field(c.fet_mlc, "req_id").width;
     g.warps = 32;
-    mode_ = envs("CCV_FET_HOLD", "1");
+    g.vpn_bits = ccv::kAddrBits - ccv::kLPageShift;   // code_bounds' halves (FA-31 (2))
+    mode_ = envs("CCV_FET_HOLD", "0");
     if (mode_ != "1" && mode_ != "rows" && mode_ != "0")
       k.fail("fet model: CCV_FET_HOLD=%s: 1 (F15 (13)), rows (F15 (15)) or 0", mode_.c_str());
-    if (mode_ == "rows")
-      k.fail("fet model: CCV_FET_HOLD=rows needs TI's encOfWord and wrongPathRow (FA-24, TI-860)");
     g.hold_at_branch = mode_ == "1";
+    if (mode_ == "rows")
+      g.row_ok = [](uint64_t w, unsigned len) {
+        const OpEnc *e = encOfWord(w);
+        return e && e->bytes == len && wrongPathRow(&kOps[e->opcode - 1]);
+      };
     k.hit(mode_ == "rows" ? "fet_mode_rows" : mode_ == "0" ? "fet_mode_f6" : "fet_mode_hold");
     g.brk = k.brk;
     if (envs("CCV_FET_PERFECT", "0") != "0" || envs("CCV_FET_ICACHE_BANKS", "1") != "1")
@@ -171,6 +178,14 @@ private:
       return makeUid(IdClass::kNone, 0);
     }
     const auto &recs = k_.orcs[w.orc].recs;
+    // Past a faulting last record FET fetches on, as a FET that cannot see
+    // the fault does, until the fault's kill (FI-10, F15 (17)).
+    if (w.wrong && w.redir_epoch >= 0 && i.epoch == unsigned(w.redir_epoch)) w.wrong = false;
+    if (!w.wrong && w.next == recs.size() && !recs.empty() && recs.back().kind == "fault") w.wrong = true;
+    if (w.wrong) {
+      k_.hit(i.fault ? "fet_wrong_fault" : "wrong_path_fetched");
+      return makeUid(IdClass::kWrong, uint32_t(warpSeq(w.orc, wrong_seq_++)));
+    }
     if (w.next >= recs.size()) {
       k_.fail("fet model: warp %u fetches %llx past its last record", i.warp, (unsigned long long)i.pc);
       return makeUid(IdClass::kNone, 0);
@@ -192,6 +207,16 @@ private:
               (unsigned long long)r.seq, r.op.c_str(), (unsigned long long)r.pc, r.mask, r.size,
               r.kind.c_str(), unsigned(r.uops()),
               r.mask != i.group || r.pc != i.pc ? " (FI-15: FET's pick order is not ccv-sim's)" : "");
+    // F7: a fault on the right path is a fault ccv-sim ran.
+    if (i.fault && r.kind != "fault")
+      k_.fail("fet model: warp %u faults fetching %llx; ccv-sim's seq %llu ran %s there", i.warp,
+              (unsigned long long)i.pc, (unsigned long long)r.seq, r.op.c_str());
+    // A mispredict: FET's path is wrong until the redirect (FET predicts
+    // a guarded branch not taken, a jump taken; F5).
+    if (want == F::Kind::Branch && ((r.taken != 0 && !i.pred_taken) || (i.pred_taken && r.taken != r.mask))) {
+      w.wrong = true;
+      w.redir_epoch = -1;
+    }
     return instrUid(warpSeq(w.orc, r.seq));
   }
 
@@ -211,6 +236,8 @@ private:
       Cursor &w = cur_[l.warp];
       w.orc = k_.orcIdx(l.warp);
       w.next = 0;
+      w.wrong = false;
+      w.redir_epoch = -1;
       if (w.orc >= k_.orcs.size() || k_.orcs[w.orc].recs.empty() ||
           k_.orcs[w.orc].recs[0].pc != l.start_pc)
         k_.fail("fet model: warp %u launches at %llx, where ccv-sim never began it", l.warp,
@@ -244,6 +271,7 @@ private:
         if (btid && (b == boundary_.end() || seqIndex(uidSeq(btid)) < seqIndex(uidSeq(b->second))))
           boundary_[r.warp] = btid;
       }
+      if (!r.epoch_only && cur_[r.warp].wrong) cur_[r.warp].redir_epoch = int(r.epoch);   // the wrong path ends
       if (!r.epoch_only)
         if (const Record *x = rec(m.tid, "fet"))
           if (r.target != x->target || r.taken != x->taken)
@@ -270,7 +298,9 @@ private:
       const Bits m = take(c.rau_fet_mig, 0).payload;
       in.mig_cmd = F::MigCmdIn{unsigned(get(m, c.rau_fet_mig, "warp_id")),
                                unsigned(get(m, c.rau_fet_mig, "tier1_id")),
-                               get(m, c.rau_fet_mig, "direction") != 0};
+                               get(m, c.rau_fet_mig, "direction") != 0,
+                               unsigned(get(m, c.rau_fet_mig, "asid")),
+                               get(m, c.rau_fet_mig, "code_bounds")};
     }
     if (has(c.pca_fet, 0)) {
       const Receiver::Msg mm = take(c.pca_fet, 0);
@@ -288,6 +318,8 @@ private:
       // in the oracle the restore bound (WI-26 (1)).
       Cursor &w = cur_[st.warp];
       w.orc = k_.orcIdx(st.warp);
+      w.wrong = false;
+      w.redir_epoch = -1;
       if (uidClass(mm.tid) == IdClass::kInstr && w.orc < k_.orcs.size()) {
         const auto &recs = k_.orcs[w.orc].recs;
         for (size_t i = 0; i != recs.size(); ++i)

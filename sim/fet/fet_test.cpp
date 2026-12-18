@@ -22,6 +22,7 @@
 #include <cstring>
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -110,6 +111,8 @@ struct Harness {
   bool ack_up = false;
   std::vector<uint64_t> inval_done;
   uint64_t fill_free_at = 0;   // the toy MLC spaces fills two cycles apart
+  uint64_t bounds = 0xffffffff00000000ull;   // code_bounds: first VPN [31:0], last [63:32] (all code)
+  std::set<uint64_t> noexec;                 // virtual pages the toy MIU refills without execute
 
   explicit Harness(const Cfg &c) : cfg(c), core(c) {
     core.on_fail = [this](const std::string &m) { fails.push_back(m); };
@@ -128,7 +131,7 @@ struct Harness {
   void launch(uint64_t t, unsigned warp, unsigned tier1, uint64_t pc, uint32_t live = ~0u) {
     at(t, [=](In &in) {
       if (in.launch) fails.push_back("harness: two launches in one cycle");
-      in.launch = LaunchIn{warp, tier1, 0, pc, 0, live};
+      in.launch = LaunchIn{warp, tier1, 0, pc, bounds, live};
     });
   }
   void redirect(uint64_t t, unsigned warp, unsigned tier1, unsigned ck, uint64_t target,
@@ -170,7 +173,7 @@ struct Harness {
     });
   }
   void mig(uint64_t t, unsigned warp, unsigned tier1, bool restore) {
-    at(t, [=](In &in) { in.mig_cmd = MigCmdIn{warp, tier1, restore}; });
+    at(t, [=](In &in) { in.mig_cmd = MigCmdIn{warp, tier1, restore, 0, restore ? bounds : 0}; });
   }
   void pcaIn(uint64_t t, const MigState &m) {
     at(t, [=](In &in) { in.mig = m; });
@@ -237,7 +240,8 @@ struct Harness {
     if (out.itlb) {
       walks.push_back({now, *out.itlb});
       const uint64_t vpn = out.itlb->vpage;
-      at(now + walk_lat, [vpn](In &in) { in.itlb_refill = vpn + kPpnOff; });
+      const uint64_t ex = noexec.count(vpn) ? 0 : uint64_t(1) << 32;   // execute [32] (FA-31 (2))
+      at(now + walk_lat, [vpn, ex](In &in) { in.itlb_refill = (vpn + kPpnOff) | ex; });
     }
     ++now;
   }
@@ -252,6 +256,13 @@ struct Harness {
   /// Every sent instruction's bytes match the image.
   bool bytesOk(std::string &why) const {
     for (const Sent &s : sent) {
+      if (s.i.fault) {   // F7: no bytes; VA[47:32] in instr[15:0]
+        if (s.i.instr != (s.i.pc >> 32 & 0xffffu) || s.i.slots != 1) {
+          why = "a fault's instr is not VA[47:32], or it is not one slot";
+          return false;
+        }
+        continue;
+      }
       const unsigned n = 2 * (s.i.len_code + 1);
       for (unsigned k = 0; k != n; ++k) {
         const uint8_t want = byteAt(s.i.pc + k);
@@ -1047,7 +1058,7 @@ void tBarPark(Ctx &c) {
 }
 
 /// A timed wait always parks (F8). A park that leaves every live lane
-/// waiting is idle, unmarked until FA-30 and counted (F15 (21) (a)); its
+/// waiting is idle: all_waiting with final_exit (F15 (21) (a), FA-30); its
 /// release at t is P's at t+2 (F14 (5)).
 void tTimedWait(Ctx &c) {
   Harness h(c.cfg());
@@ -1062,9 +1073,10 @@ void tTimedWait(Ctx &c) {
   h.bins.clear();   // the warming warp parked at the wait too
   h.launch(t0, 1, 2, a.base, 0x3u);
   const Sent *sw = h.runUntil(w, t0);
-  c.expect(sw && !sw->i.all_waiting, "the timed wait is %s", sw ? "marked (FA-30 not landed)" : "not fetched");
-  c.expect(h.bins["fet_idle_park_unmarked"] == 1, "%llu idle parks counted, expected 1",
-           (unsigned long long)h.bins["fet_idle_park_unmarked"]);
+  c.expect(sw && sw->i.all_waiting && sw->i.final_exit, "the idle timed wait is %s",
+           sw ? "not marked all_waiting with final_exit (FA-30)" : "not fetched");
+  c.expect(h.bins["fet_park_idle"] == 1, "%llu idle parks marked, expected 1",
+           (unsigned long long)h.bins["fet_park_idle"]);
   h.run(30);
   c.expect(!h.firstAt(after, t0), "the warp ran past its timed wait");
   const uint64_t tr = h.now;
@@ -1380,6 +1392,142 @@ void tInval(Ctx &c) {
   }
 }
 
+// ---- F7: F-FETCH ---------------------------------------------------------------
+/// Every fault the run sent: one each, at pc, for lanes g, and nothing of
+/// the warp after it but faults.
+void expectFault(Ctx &c, const Harness &h, uint64_t pc, uint32_t g, const char *bin_name, uint64_t t0 = 0) {
+  unsigned n = 0;
+  for (const Sent &s : h.sent) {
+    if (s.at < t0) continue;
+    if (s.i.fault) {
+      ++n;
+      c.expect(s.i.pc == pc && s.i.group == g, "a fault at %llx for %08x, expected %llx for %08x",
+               (unsigned long long)s.i.pc, s.i.group, (unsigned long long)pc, g);
+    } else if (n) {
+      c.expect(false, "pc %llx sent after the warp's fault", (unsigned long long)s.i.pc);
+    } else {
+      c.expect(s.i.pc < pc || s.i.pc >= pc + 0x100000000ull || s.i.pc + 2 * (s.i.len_code + 1) <= pc,
+               "pc %llx sent for lanes %08x where it faults", (unsigned long long)s.i.pc, s.i.group);
+    }
+  }
+  c.expect(n == 1, "%u faults sent, expected one (F15 (6): the group stops)", n);
+  const auto b = h.bins.find(bin_name);
+  const uint64_t nb = b == h.bins.end() ? 0 : b->second;
+  c.expect(nb == 1, "%llu %s, expected 1", (unsigned long long)nb, bin_name);
+}
+
+/// A page without execute (F7, FA-31 (2)): the instruction that needs its
+/// bytes is F-FETCH at its own PC; its group stops.
+void tFaultNoexec(Ctx &c) {
+  Harness h(c.cfg());
+  Asm a(0x2ffff0);
+  for (unsigned k = 0; k != 4; ++k) a.alu(1 + k);
+  const uint64_t fp = a.exit();   // on page 0x30
+  h.load(a);
+  h.noexec.insert(0x30);
+  h.launch(0, 1, 2, a.base, 0x3u);
+  h.run(200);
+  c.clean(h);
+  expectFault(c, h, fp, 0x3u, "f_fetch_noexec");
+  c.expect(h.sent.size() == 5, "%zu sent, expected the 4 ALUs and the fault", h.sent.size());
+}
+
+/// code_bounds (F7, FA-31 (2)): an instruction whose start or end page is
+/// outside [first, last] is F-FETCH at its PC, a straddle included.
+void tFaultBounds(Ctx &c) {
+  Harness h(c.cfg());
+  Asm a(0x31fffa);
+  a.alu(1);
+  const uint64_t st = a.alu(2);   // 0x31fffe..0x320001: ends on page 0x32
+  a.exit();
+  h.load(a);
+  h.bounds = uint64_t(0x31) << 32 | 0x31;   // page 0x31 only
+  h.launch(0, 1, 2, a.base, 0x5u);
+  h.run(200);
+  c.clean(h);
+  expectFault(c, h, st, 0x5u, "f_fetch_bounds");
+  c.expect(h.sent.size() == 2, "%zu sent, expected one ALU and the fault", h.sent.size());
+}
+
+/// The image block (F7): the fall-through's carry out of PC >> W is F-FETCH
+/// at the out-of-block address, VA[47:32] in instr.
+void tFaultWindow(Ctx &c) {
+  Harness h(c.cfg());
+  const uint64_t edge = uint64_t(1) << h.cfg.pc_window;
+  Asm a(edge - 8);
+  a.alu(1);
+  a.alu(2);
+  Asm b(edge);
+  b.alu(3);   // in the next block: must not be fetched
+  b.exit();
+  h.load(a);
+  h.load(b);
+  h.launch(0, 1, 2, a.base, 0x1u);
+  h.run(200);
+  c.clean(h);
+  expectFault(c, h, edge, 0x1u, "f_fetch_window");
+  c.expect(h.sent.size() == 3, "%zu sent, expected two ALUs and the fault", h.sent.size());
+  for (const auto &w : h.walks)
+    c.expect(w.second.vpage < edge >> h.cfg.page_shift, "a walk of page %llx, out of the block",
+             (unsigned long long)w.second.vpage);
+}
+
+/// A jump out of the image block: the jump issues; F-FETCH at its target.
+void tFaultJumpWindow(Ctx &c) {
+  Harness h(c.cfg());
+  const uint64_t edge = uint64_t(1) << h.cfg.pc_window;
+  Asm a(edge - 0x40);
+  a.alu(1);
+  const uint64_t j = a.bra(edge + 0x10);
+  a.exit();
+  Asm b(edge + 0x10);
+  b.alu(3);
+  b.exit();
+  h.load(a);
+  h.load(b);
+  h.free_jumps = 3;
+  h.launch(0, 1, 2, a.base, 0x1u);
+  h.run(200);
+  c.clean(h);
+  const Sent *sj = h.firstAt(j);
+  c.expect(sj && sj->i.kind == Kind::Jump && !sj->i.fault, "the jump was not issued");
+  expectFault(c, h, edge + 0x10, 0x1u, "f_fetch_window");
+}
+
+/// A fault on the wrong path (F15 (6)): stopped is checkpointed, so the
+/// redirect to the branch undoes it and the group runs on at the target.
+void tFaultWrongPath(Ctx &c) {
+  Harness h(c.cfg());
+  Asm a(0x33ffe8);
+  a.alu(1);
+  const uint64_t br = a.braPred(0x33ff00);   // its target, below
+  a.padTo(0x340000);
+  a.exit();   // the fall-through, on page 0x34: no execute
+  Asm b(0x33ff00);
+  const uint64_t tgt = b.alu(7);
+  b.exit();
+  h.load(a);
+  h.load(b);
+  h.noexec.insert(0x34);
+  h.launch(0, 1, 2, a.base, 0x3u);
+  const Sent *sf = nullptr;
+  for (unsigned k = 0; k != 300 && !sf; ++k) {
+    h.step();
+    for (const Sent &s : h.sent)
+      if (s.i.fault) sf = &s;
+  }
+  const Sent *sb = h.firstAt(br);
+  c.expect(sb && sf && sf->i.pc == 0x340000, "the wrong path's fault was not sent");
+  if (!c.ok) return;
+  const uint64_t t = h.now + 2;
+  h.redirect(t, 1, 2, sb->i.ckpt, tgt, 4, 0x3u);
+  h.run(100);
+  c.clean(h);
+  const Sent *st = h.firstAt(tgt, t);
+  c.expect(st && st->i.group == 0x3u && st->i.epoch == 4, "the redirect did not undo the fault's stop");
+  c.expect(h.bins["f_fetch_noexec"] == 1, "%llu noexec faults", (unsigned long long)h.bins["f_fetch_noexec"]);
+}
+
 struct Test { const char *name; void (*fn)(Ctx &); };
 const Test kTests[] = {
     {"predecode", tPredecode},       {"cold_launch", tColdLaunch}, {"launch_warm", tLaunchWarm},
@@ -1395,6 +1543,8 @@ const Test kTests[] = {
     {"kill", tKill},                 {"demote", tDemote},          {"beats", tBeats},
     {"demote_timed", tDemoteTimed},  {"restore", tRestore},        {"kill_demoting", tKillDemoting},
     {"inval", tInval},
+    {"fault_noexec", tFaultNoexec},  {"fault_bounds", tFaultBounds}, {"fault_window", tFaultWindow},
+    {"fault_jump_window", tFaultJumpWindow}, {"fault_wrong_path", tFaultWrongPath},
 };
 
 /// The negative controls (Cfg::brk), each with the test that must catch it.
@@ -1403,10 +1553,12 @@ const char *const kControls[] = {
     "ckpt-over",     "stale-gen-load", "fill-dup", "half-early",   "epoch-early",   "hold-skip",     "wp-row-skip",
     // Slice 2.
     "switch-early",  "merge-free",     "fair-late", "fair-off",     "ret-nostop",    "stale-pick",
-    "release-ckpt-skip", "idle-mark", "release-early", "redirect-target",
+    "release-ckpt-skip", "idle-unmarked", "release-early", "redirect-target",
     // Slice 3.
     "kill-issue",    "kill-ack-early", "launch-gen-keep", "gen-wrap-skip", "kill-late-skip", "mig-before-credits", "beat-twice", "held-no-step",
     "timed-no-back", "restore-early",  "inval-early",   "inval-no-poison",    "free-after-notice",
+    // F7.
+    "noexec-skip",   "bounds-skip",    "window-skip",   "fault-nostop",
 };
 
 bool runAll(const std::string &brk, bool quiet, std::string *caught) {

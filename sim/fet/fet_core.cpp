@@ -56,8 +56,6 @@ Core::Core(const Cfg &cfg) : cfg_(cfg) {
   itlb_.resize(cfg_.itlb_entries);
   fill_.resize(cfg_.fill_ids);
   parked_.assign(cfg_.warps, 0);
-  warp_asid_.assign(cfg_.warps, 0);
-  warp_bounds_.assign(cfg_.warps, 0);
 }
 
 void Core::fail(const char *fmt, ...) const {
@@ -213,7 +211,9 @@ void Core::step(uint64_t now, const In &in, Out &out) {
       e.valid = true;
       e.asid = walk_.asid;
       e.vpn = walk_.vpn;
-      e.ppn = *in.itlb_refill;
+      // itlb_refill: ppn [31:0], execute [32] (FA-31 (2), F3).
+      e.ppn = *in.itlb_refill & 0xffffffffull;
+      e.exec = *in.itlb_refill >> 32 & 1u;
       walk_.busy = false;
       walk_done_at_ = now + 2;
       for (Slot &x : slot_)
@@ -386,8 +386,7 @@ void Core::launch(const LaunchIn &l) {
   x.warp = l.warp;
   x.asid = l.asid;
   x.code_bounds = l.code_bounds;
-  warp_asid_[l.warp % cfg_.warps] = l.asid;
-  warp_bounds_[l.warp % cfg_.warps] = l.code_bounds;
+  x.win = cfg_.pc_window < 64 ? l.start_pc >> cfg_.pc_window : 0;   // F7: PC[47:W] from start_pc
   kill_held_ &= ~(1u << (l.warp % 32));   // relaunched: OOE may speak of it again
   parked_[l.warp % cfg_.warps] = 0;
   x.live = l.live;
@@ -505,8 +504,13 @@ void Core::startAt(Slot &x, uint64_t pc, uint32_t g) {
   x.q.clear();
   x.inflight.clear();
   x.miss = Miss::None;
+  x.fault_at = x.fault_vis = 0;
+  x.fault_now = x.fault_nx = false;
   x.stream_len = 0;
   x.merge_wait = x.merge_bubble = false;
+  // F7: a start out of the image block (a redirect's target: the compare of
+  // its bits above the lane PC) is F-FETCH at that address.
+  if (outWin(x, pc)) faultAt(x, pc, true, false, now_);
   bin("stream");
 }
 
@@ -555,6 +559,8 @@ void Core::discardStream(Slot &x) {
   x.q.clear();
   x.inflight.clear();
   x.pick_at = UINT64_MAX;
+  x.fault_at = x.fault_vis = 0;   // a stream's pending fault goes with it
+  x.fault_now = x.fault_nx = false;
 }
 
 // ---- D: length, predecode and the issue gate --------------------------------
@@ -640,10 +646,51 @@ void Core::decode(unsigned s, Out &) {
   // a cycle this stream's D issues (F15 (21) (e)), so every stream P starts
   // issues before the tree can take the warp back.
   const bool sw = x.tree_lane >= 0 && !(x.group >> unsigned(x.tree_lane) & 1u) && !brk("switch-off");
-  bool ended = false;   // the stream stopped in the loop (ret, exit, a park)
+  bool ended = false;   // the stream stopped in the loop (ret, exit, a park, a fault)
+  // F7: an F-FETCH rides the slot as one slot (D12's fault uop): fetch_fault
+  // set, the VA on pc as it is (F15 (1)), VA[47:32] in instr[15:0]. Its
+  // group's lanes stop at the faulting address (F15 (6): stopped is in the
+  // checkpoints, so a redirect to an older one undoes a wrong-path fault),
+  // and the stream ends: the group fetches nothing after its fault.
+  auto issueFault = [&](unsigned i, uint64_t va, const char *kind) {
+    const bool ok = x.held ? x.ahead + 1 <= cfg_.held_ahead && x.credits >= 1 : x.credits >= 1;
+    if (!ok) { why = x.held ? Stall::HeldAhead : Stall::DecqCredits; return; }
+    const unsigned chan = s * cfg_.per_warp + i;
+    if (pending_link_.size() > chan && !pending_link_[chan]) { why = Stall::LinkCredits; return; }
+    InstrOut o;
+    o.chan = chan;
+    o.warp = x.warp;
+    o.tier1 = s;
+    o.pc = va;
+    o.instr = va >> 32 & 0xffffu;
+    o.slots = 1;
+    o.kind = Kind::None;
+    o.group = x.group;
+    o.fault = true;
+    o.epoch = epoch_[x.warp % cfg_.warps];
+    o.d_cycle = now_;
+    countPick(x);
+    x.credits -= 1;
+    if (x.held) x.ahead += 1;
+    if (!brk("fault-nostop")) x.stopped |= x.group;
+    for (unsigned l = 0; l != cfg_.lanes; ++l)
+      if (x.group >> l & 1u) x.pc[l] = va;
+    x.u.push_back(o);
+    ++issued;
+    ++x.stream_len;
+    bin("f_fetch");
+    bin(kind);
+    endStream(x);
+    x.pick_at = now_ + 1;
+    x.start_cause = Stall::Switch;
+    ended = true;
+  };
   for (unsigned i = 0; i != cfg_.per_warp; ++i) {
     // The fairness override at its limit, r outside the group: D stops.
     if (fairDue(x)) { why = Stall::Switch; break; }
+    // F7: an address out of the image block, reached (a jump's or the fall
+    // through's carry out of the lane-PC add, or a redirect's target).
+    if (x.fault_now && x.dpc == x.fault_at) { issueFault(i, x.dpc, "f_fetch_window"); break; }
     // The instruction at the head must be in the queue, every byte visible.
     auto vis = [&](size_t n) {
       if (x.q.size() < n) return false;
@@ -651,9 +698,24 @@ void Core::decode(unsigned s, Out &) {
         if (x.q[k].vis > now_) return false;
       return true;
     };
-    if (!vis(2)) { why = x.start_cause != Stall::Idle ? x.start_cause : missStall(x); break; }
+    // F7: the bytes D needs end where A stopped on a fault (a page without
+    // execute, or the image block's end): the instruction that needs them
+    // faults at its own PC.
+    auto faultReached = [&] {
+      return x.fault_at && !x.fault_now && x.inflight.empty() && now_ >= x.fault_vis &&
+             x.dpc + x.q.size() >= x.fault_at && vis(x.q.size());
+    };
+    if (!vis(2)) {
+      if (faultReached()) { issueFault(i, x.dpc, x.fault_nx ? "f_fetch_noexec" : "f_fetch_window"); break; }
+      why = x.start_cause != Stall::Idle ? x.start_cause : missStall(x);
+      break;
+    }
     const unsigned len = lengthOf(uint16_t(x.q[0].b | x.q[1].b << 8));
-    if (!vis(len)) { why = x.start_cause != Stall::Idle ? x.start_cause : missStall(x); break; }
+    if (!vis(len)) {
+      if (faultReached()) { issueFault(i, x.dpc, x.fault_nx ? "f_fetch_noexec" : "f_fetch_window"); break; }
+      why = x.start_cause != Stall::Idle ? x.start_cause : missStall(x);
+      break;
+    }
     // A merge (FI-6 (3)): D ends issue before the instruction at the
     // registered merge PC; U widens the group at d+1.
     if (x.dpc == x.tree_merge) {
@@ -665,6 +727,12 @@ void Core::decode(unsigned s, Out &) {
     uint64_t w = 0;
     for (unsigned k = 0; k != len; ++k) w |= uint64_t(x.q[k].b) << (8 * k);
     const Pre p = predecode(w, cfg_.brk.c_str());
+    // F7: the instruction's start and end page within code_bounds, a
+    // straddle included; out of them is F-FETCH at its PC. brk bounds-skip.
+    if (!inBounds(x, x.dpc, p.bytes) && !brk("bounds-skip")) {
+      issueFault(i, x.dpc, "f_fetch_bounds");
+      break;
+    }
     // F15 (15)'s interim mode: past a live unresolved guarded branch, only
     // the rows the stubs carry issue; any other holds. brk wp-row-skip: no
     // hold (the assertion below must catch it).
@@ -748,21 +816,11 @@ void Core::decode(unsigned s, Out &) {
       bin("ckpt_take");
     }
     bool park = false;
-    // F7: a fetch out of the warp's PC window is F-FETCH. F7 waits on
-    // FA-31's fields (F15 (22) (c): code_bounds as two VPNs, the ITLB's
-    // execute bit, the DEC stub's fault uop), so until they land the model
-    // stops the run there rather than fetch on.
-    {
-      const uint64_t to = p.kind == Kind::Jump ? next + uint64_t(2 * p.off) : next;
-      if (cfg_.pc_window < 64 && ((to ^ x.dpc) >> cfg_.pc_window))
-        fail("fet: warp %u at %llx fetches on at %llx, out of its PC window: F-FETCH waits on FA-31",
-             x.warp, (unsigned long long)x.dpc, (unsigned long long)to);
-    }
     switch (p.kind) {
     case Kind::Jump:
       // Predicted taken at D (F5), with its checkpoint and pred_taken 1
       // (F15 (5), FET tab rev 113). Target in the lane-PC width: a carry
-      // out of the window is F-FETCH, which is slice 3's (F7).
+      // out of the image block is F-FETCH at the target (F7), below.
       target = next + uint64_t(2 * p.off);
       o.pred_taken = true;
       bin("jump");
@@ -812,13 +870,12 @@ void Core::decode(unsigned s, Out &) {
     if (park) {
       x.waiting |= x.group;
       x.longw = (x.longw & ~x.group) | (len == 4 ? x.group : 0u);
-      // A park that leaves every live lane waiting is idle (F15 (21) (a)),
-      // but all_waiting on a wait means the converged hold, which only
-      // ccv_syu_ooe_rel lifts: unmarked until FA-30 gives the idle park its
-      // encoding, and counted. brk idle-mark: marked anyway.
-      if ((x.live & ~x.waiting) == 0) {
-        bin("fet_idle_park_unmarked");
-        if (brk("idle-mark")) o.all_waiting = true;
+      // A park that leaves every live lane waiting is idle (F15 (21) (a)):
+      // all_waiting with final_exit (FA-30), which a converged wait never
+      // carries. brk idle-unmarked: left unmarked.
+      if ((x.live & ~x.waiting) == 0 && !brk("idle-unmarked")) {
+        o.all_waiting = o.final_exit = true;
+        bin("fet_park_idle");
       }
     }
     // Credits are deducted at D, into the flop (F14 (2)).
@@ -847,8 +904,14 @@ void Core::decode(unsigned s, Out &) {
       x.head_skip = unsigned(target % cfg_.chunk);
       x.a_go = brk("jump-free") ? now_ : now_ + 1;
       x.start_cause = Stall::Jump;
+      x.fault_at = x.fault_vis = 0;
+      x.fault_now = x.fault_nx = false;
+      if (outWin(x, target)) faultAt(x, target, true, false, now_);
       break;
     }
+    // F7: the fall-through's carry out of the image block.
+    if (outWin(x, target) && !x.fault_now)
+      faultAt(x, target, true, false, now_);
     if (p.kind == Kind::Ret || p.kind == Kind::Exit || park) {
       // The group stops: P re-evaluates from next cycle, from the tree.
       endStream(x);
@@ -918,6 +981,29 @@ void Core::genWrap(unsigned slot, uint64_t occ, const char *what) {
   bin("fet_gen_wrap");
   fail("fet: a %s for slot %u returns after %llu new occupants (fet_gen_wrap, F15 (22) (b))", what,
        slot, (unsigned long long)(slot_[slot].occ - occ));
+}
+
+/// F7's code_bounds check: the start and end page of an instruction
+/// within the warp's first and last code page (VA[47:16] each, FA-31 (2)).
+bool Core::inBounds(const Slot &x, uint64_t va, unsigned bytes) const {
+  const uint64_t m = cfg_.vpn_bits >= 64 ? ~uint64_t(0) : (uint64_t(1) << cfg_.vpn_bits) - 1;
+  const uint64_t lo = x.code_bounds & m, hi = x.code_bounds >> cfg_.vpn_bits & m;
+  const uint64_t sp = va >> cfg_.page_shift & m, ep = (va + (bytes ? bytes : 1) - 1) >> cfg_.page_shift & m;
+  return sp >= lo && ep <= hi;
+}
+
+/// F7: va is out of the warp's image block. brk window-skip: never.
+bool Core::outWin(const Slot &x, uint64_t va) const {
+  return cfg_.pc_window < 64 && va >> cfg_.pc_window != x.win && !brk("window-skip");
+}
+
+/// F7: the stream's bytes end in a fault at va; A stops there.
+void Core::faultAt(Slot &x, uint64_t va, bool now, bool nx, uint64_t vis) {
+  x.fault_at = va;
+  x.fault_now = now;
+  x.fault_nx = nx;
+  x.fault_vis = vis;
+  if (x.miss != Miss::Fill) x.miss = Miss::Fault;   // a fill in flight still lands
 }
 
 /// An epoch notice (A-74): FET takes the epoch (at the end of t) and tells a
@@ -1047,8 +1133,8 @@ void Core::migCmd(const MigCmdIn &m) {
   resetSlot(x);
   x.restoring = true;
   x.warp = m.warp;
-  x.asid = warp_asid_[w];          // model-local stand-in until FA-31 (1) lands
-  x.code_bounds = warp_bounds_[w];
+  x.asid = m.asid;                 // FA-31 (1): direction 1 carries them again
+  x.code_bounds = m.code_bounds;
   x.credits = cfg_.decq_max;       // reset at direction 1 (AR 480 (14))
   bin("mig_restore");
 }
@@ -1069,6 +1155,7 @@ void Core::restore(const MigState &m) {
   x.active = true;
   x.pc = m.pc;
   x.live = m.live;
+  if (m.live && cfg_.pc_window < 64) x.win = m.pc[unsigned(__builtin_ctz(m.live))] >> cfg_.pc_window;
   x.ptr = m.ptr % cfg_.lanes;
   x.cnt = m.cnt;
   x.pick_at = now_ + (brk("restore-early") ? 1 : 2);
@@ -1217,6 +1304,7 @@ Stall Core::missStall(const Slot &x) const {
   case Miss::Fill: return Stall::IcMiss;
   case Miss::Itlb: return Stall::ItlbWalk;
   case Miss::Port: return Stall::PortLost;
+  case Miss::Fault: return Stall::IcRead;   // the fault's bytes are not yet D's
   case Miss::None: break;
   }
   return Stall::IcRead;
@@ -1237,6 +1325,12 @@ void Core::access(unsigned s, size_t occ) {
   // F14 (9): registered occupancy plus a chunk for each in A1 to A3.
   if (occ + cfg_.chunk * x.inflight.size() > cfg_.byteq - cfg_.chunk) return;
   const uint64_t va = x.a_next, line = lineOf(va);
+  // F7: A fetches nothing out of the image block. D faults what needs it.
+  if (outWin(x, va)) {
+    if (x.fault_now) x.miss = Miss::Fault;   // D already holds the carry's fault
+    else faultAt(x, va, false, false, now_ + 1);
+    return;
+  }
   const unsigned h = unsigned(va % cfg_.line >= cfg_.line / 2);
   if (x.lb_valid && x.lb_line == line) {
     const uint64_t at = x.lb_half_at[h];
@@ -1301,11 +1395,12 @@ void Core::arbitrate() {
   icRead(unsigned(g));
 }
 
-bool Core::tlbLookup(Slot &x, uint64_t va, uint64_t &pa) {
+bool Core::tlbLookup(Slot &x, uint64_t va, uint64_t &pa, bool &exec) {
   const uint64_t vpn = va >> cfg_.page_shift;
   for (const Tlb &e : itlb_)
     if (e.valid && e.asid == x.asid && e.vpn == vpn) {
       pa = e.ppn << cfg_.page_shift | (va & ((uint64_t(1) << cfg_.page_shift) - 1));
+      exec = e.exec;
       return true;
     }
   return false;
@@ -1316,7 +1411,8 @@ void Core::icRead(unsigned s) {
   x.prio = false;
   const uint64_t va = x.a_next, line = lineOf(va);
   uint64_t pa = 0;
-  if (!tlbLookup(x, va, pa)) {
+  bool exec = false;
+  if (!tlbLookup(x, va, pa, exec)) {
     // An ITLB miss drops the A1 request; one walk is outstanding (F3).
     bin("itlb_miss");
     x.miss = Miss::Itlb;
@@ -1324,6 +1420,15 @@ void Core::icRead(unsigned s) {
       walk_ = {true, s, x.gen, va >> cfg_.page_shift, x.asid, false, x.occ};
       itlb_out_next_ = ItlbOut{va >> cfg_.page_shift, x.asid};
     }
+    return;
+  }
+  // F3, F7: execute = 0 is F-FETCH at the instruction's PC. Nothing is
+  // read or filled; A stops, and D faults the instruction that needs these
+  // bytes once the ones before it are in the queue (A1's lookup, so at the
+  // time a hit's chunk would be visible). brk noexec-skip: fetched anyway.
+  if (!exec && !brk("noexec-skip")) {
+    bin("itlb_noexec");
+    faultAt(x, va, false, true, now_ + 3);
     return;
   }
   const uint64_t pa_line = pa / cfg_.line * cfg_.line;
