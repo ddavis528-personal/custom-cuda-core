@@ -3149,9 +3149,15 @@ fi
 # replays); kill-hold-ack holds kill_ack past
 # CCV_MIU_KILL_QUIESCE (rokill); orphan-lost keeps an orphan out past
 # 2 x CCV_P_TIMEOUT_MEM (swap under MLC demotion, which orphans one).
+# MA rev 606's never-happens checks (MI-220, TI-900): split-blind hides the
+# page test from eligibility, so a two-page load reaches A2's split
+# (pgcross, cold TLB; warm it never does); first-late takes first passes a
+# cycle past H + 1 (hit).
 for spec in "replay-late|swap|CCV_RAU_DEMOTE=mlc|past the discard bound|" \
             "kill-hold-ack|rokill||past CCV_MIU_KILL_QUIESCE|" \
-            "orphan-lost|swap|CCV_RAU_DEMOTE=mlc|is still out at|orphan"; do
+            "orphan-lost|swap|CCV_RAU_DEMOTE=mlc|is still out at|orphan" \
+            "split-blind|pgcross|CCV_MIU_TLB=cold|past eligibility's drop_split|" \
+            "first-late|hit||not at H + 1|"; do
   IFS='|' read -r brk k envs pat bin <<<"$spec"
   log="$B/kernel_${k}_miu_${brk}_clean.log"; clog="$B/kernel_${k}_miu_${brk}.log"
   env CCV_MIU_IMPL=model $envs "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" >"$log" 2>&1
