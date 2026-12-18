@@ -1,27 +1,6 @@
 #!/usr/bin/env bash
 # PI's PCA RTL benches under Verilator, assertions on (docs/pca-impl.md;
 # docs/pca-rtl-partition.md). One PASS line each; any failure fails the run.
-#   pca_div: test/pca/div_tb.cpp, the divergence landing (C): the 1,056-flop
-#     capture, the write to the five RFs at L+1 or the drop of a dead warp's
-#     state, the fet_pca_mig credit at that release (R10), div_in at L+2
-#     (R7), and Q8's copy of pca_eng's open set and dead mask, against a
-#     value model of the landing in the model's terms.
-#     - random: 40 segments of generated commands, states, credits and kills
-#       (E14-legal), with its coverage bins.
-#     - traces: the PCA model's own runs (pca-test --div-trace), cycle by
-#       cycle: every write, drop and open set the model made, the RTL makes.
-#     - control ahead (a state before its command, E14 broken): must trip
-#       div_e14.
-#     - mutants CCV_MUT_DIV_NO_CLEAR (a write leaves its warp open) and
-#       CCV_MUT_DIV_DROP_KEEPS_CREDIT (a drop returns no credit): the bench
-#       must report a mismatch before any assertion.
-#     - gated (--gate 1): the random run and the traces again behind a
-#       mirror of ccv_common_clk at hysteresis 1, its quiescent term
-#       pca_div's share of pca_eng's (dbz, the leads, the epoch), its wakes
-#       the leads' 4 cycles ahead and kill_valid's own; a kill_valid on a
-#       closed edge is taken through the epoch a cycle late, and the bench
-#       moves the model's mask with it. Mutant CCV_MUT_DIV_KILL_NO_EPOCH
-#       (the late kill lost) must be caught there.
 #   pca_eng: test/pca/eng_tb.cpp, built a step at a time (the partition's
 #     section 6). Steps 1 and 2, the demotion's write side and the
 #     restore's read side: the model's own runs under Config::rx
@@ -31,6 +10,14 @@
 #     payload, and every ECC event, each in its cycle. Bins: a row landing
 #     in its command's cycle (with_cmd), a row and a state sent, a ce and
 #     a ue, summed over the traces.
+#     The divergence landing (C), inside pca_eng since PI-28 (WA's ruling
+#     A): each state the model lands, its payload on fdp_cp01h a cycle
+#     after its lead, is written to the five RFs at G+1 (its place and its
+#     1,056 bits) or dropped if its warp is dead, with the fet_pca_mig
+#     credit at that release (R10), div_in at G+2 (R7) unless a kill took
+#     the warp first, and the open set clear after it. Bins: rf_writes,
+#     div_drops and div_ins. Control ahead (--control ahead: a state before
+#     its command, E14 broken) must trip eng_div_e14.
 #     - mutants CCV_MUT_ENG_NO_BUSY (a bank written the cycle after an
 #       access), CCV_MUT_ENG_Q2_LATE (a row placed by Q2 written a cycle
 #       late), CCV_MUT_ENG_Q2_EARLY (a row landing with its command written
@@ -44,7 +31,9 @@
 #       when a row lands the same cycle),
 #       CCV_MUT_ENG_WAKE_LATE (RAU's wake dropped from PCA's own),
 #       CCV_MUT_ENG_WAKE_NO_SKID (the skid's rows dropped from it),
-#       CCV_MUT_ENG_DIV_LATE (pca_div's div_in taken a cycle late) and
+#       CCV_MUT_ENG_DIV_LATE (div_in taken a cycle late),
+#       CCV_MUT_ENG_DIV_NO_CLEAR (a write leaves its warp open),
+#       CCV_MUT_ENG_DIV_DROP_KEEPS_CREDIT (a drop returns no credit) and
 #       CCV_MUT_ENG_DONE_ORDER (demotions' dones ahead of restores'): the
 #       bench must report a mismatch first, on some trace; with
 #       CCV_MUT_ENG_ERR_NO_UE (a ue done's pca_cru_err without its ue bit)
@@ -56,9 +45,8 @@
 #     Step 3b-1, the done channel (pca_rau_done): each restore's and each
 #     demotion's done, its warp, direction and cycle, against the model's
 #     'O' records (Config::r11: a demotion closed in its row-16 write
-#     cycle pends a cycle later), with pca_div's div_in driven as the
-#     model saw it and RAU's done credit returned the cycle after each
-#     valid. PASS needs a restore done and a demotion done.
+#     cycle pends a cycle later), with RAU's done credit returned the
+#     cycle after each valid. PASS needs a restore done and a demotion done.
 #     The wakes: RAU's wake a level held from its lead through each
 #     command, with lapses that bring no command (re:PI-24); each
 #     outbound channel's receiver kept always quiesced, with
@@ -75,6 +63,39 @@
 #     (--cr-lag 6). Mutants CCV_MUT_ENG_QSC_STUCK (ungated),
 #     CCV_MUT_ENG_KILL_NO_EPOCH (gated) and CCV_MUT_ENG_QSC_NO_CREDIT
 #     (gated, credits late) must each fail on some trace.
+#     The kill (PI-26; its entry flops kvi, kei and kmi, WA's ruling on
+#     PI-31): kill_ack and its epoch against the model's, and, from the
+#     ports alone, no killed warp's row in flight on pca_rcu_mig (sent,
+#     its credit not home) at its ack, nor sent after it until a
+#     direction-0 command for the warp. Bins: kill_acks_checked (an ack
+#     with a union) and killed_rows_home (a killed warp's row sent after
+#     its mask and home before the ack: a row started at K lands before
+#     the ack, the ack waiting for its credit) and kill_preempts (the
+#     machine check's all-ones kill_valid, a new epoch, while a kill
+#     pends: the kmc_* traces). Mutants
+#     CCV_MUT_ENG_KILL_SENDS_DEAD, CCV_MUT_ENG_KILL_NO_RESTART and
+#     CCV_MUT_ENG_KILL_LATE_STOP (sends stopped from K+2, kl, not from
+#     kvi's K+1) must fail on some trace; CCV_MUT_ENG_KILL_EARLY_ACK (the
+#     ack without its rows' credits) must trip the in-flight check.
+#     The error injection (ccv_common_err's INJECT, ERR_CTRL [16]): the
+#     model's rr_rinj_ce and rr_rinj_ue traces under --rtl-inj, their flips
+#     (one slice's data bit 0, and bit 1 with two) made by pca_eng's own
+#     pending set from inj_go two cycles ahead of the write, not put into
+#     the macro's array: the write's data carry them, its check bits are
+#     the clean word's, and the read's ce and ue follow. Mutants
+#     CCV_MUT_ENG_INJ_HOLD (the pending bit never cleared: the instance's
+#     next write flipped too) and CCV_MUT_ENG_INJ_ONE (inj_two ignored)
+#     must each fail on one of them.
+#   pca_csr: test/pca/csr_tb.cpp, random stimulus in its senders' forms
+#     (the done and its direction a cycle on, ccv_common_err's ECC lead and
+#     flags, u_err's CSR answer and the header's held own_req, pca_eng's
+#     quiesced terms), held to a reference from the contract: each counter
+#     every cycle (saturating, preloaded near the top now and then, a
+#     write's clear and the event it loses), the own words' answer and any
+#     other's passed up unchanged, and quiesced low the cycle after any
+#     capture. Three mixes, 20,000 cycles each. Mutants CCV_MUT_CSR_NOSAT,
+#     CCV_MUT_CSR_PASS, CCV_MUT_CSR_NO_CLEAR and CCV_MUT_CSR_QSC_LATE must
+#     each fail.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 B=build/pca-rtl; mkdir -p "$B"
@@ -82,75 +103,10 @@ fail=0
 say() { printf '  %-52s %s\n' "$1" "$2"; }
 ok() { grep -q ": PASS$" "$1"; }
 
-# The model's traces.
-T=$B/div-traces; rm -rf "$T"; mkdir -p "$T"
-if g++ -std=c++17 -O2 -Wall -Wextra -Werror -Isim/generated -Isim/pca \
-     sim/pca/pca_core.cpp sim/pca/pca_test.cpp -o "$B/pca-test" >"$B/pca-test.build.log" 2>&1 &&
-   "$B/pca-test" --div-trace "$T" 10 >"$B/pca-test.trace.log" 2>&1; then
-  say "pca-test --div-trace" "$(ls "$T"/*.trace | wc -l) traces"
-else
-  say "pca-test --div-trace" "FAIL ($B/pca-test.trace.log)"; fail=1
-fi
-
-u=pca_div
-if ! test/pca/cg-build.sh $u "$B/$u" >"$B/$u.build.log" 2>&1; then
-  say "$u" "FAIL (build; $B/$u.build.log)"; exit 1
-fi
-if "$B/$u/tb" >"$B/$u.log" 2>&1 && ok "$B/$u.log"; then
-  say "$u random" "PASS ($(grep -o '[0-9]* checks' "$B/$u.log" | head -1))"
-else
-  say "$u random" "FAIL ($B/$u.log)"; tail -5 "$B/$u.log" | sed 's/^/    /'; fail=1
-fi
-# Behind ccv_common_clk's gate (hysteresis 1), the edges pca_div's own
-# quiescent terms leave closed; a kill_valid on a closed edge is taken a
-# cycle late through the epoch (the bench requires at least one).
-l="$B/$u.gate.log"
-if "$B/$u/tb" --gate 1 >"$l" 2>&1 && ok "$l"; then
-  say "$u random, gated" "PASS ($(grep -o '[0-9]* edges closed, [0-9]* kills late' "$l"))"
-else
-  say "$u random, gated" "FAIL ($l)"; tail -5 "$l" | sed 's/^/    /'; fail=1
-fi
-for g in "" 1; do
-  n=0 bad=0 checks=0
-  for f in "$T"/*.trace; do
-    [ -e "$f" ] || continue
-    n=$((n + 1)); l="$B/$u.$(basename "$f" .trace)${g:+.gate}.log"
-    if "$B/$u/tb" ${g:+--gate $g} --trace "$f" >"$l" 2>&1 && ok "$l"; then
-      checks=$((checks + $(grep -o '[0-9]* checks' "$l" | head -1 | cut -d' ' -f1)))
-    else
-      bad=$((bad + 1)); say "$u trace $(basename "$f")${g:+, gated}" "FAIL ($l)"; fail=1
-    fi
-  done
-  if [ "$n" -ge 30 ] && [ "$bad" = 0 ]; then
-    say "$u traces${g:+, gated}" "PASS ($n traces, $checks checks)"
-  else
-    say "$u traces${g:+, gated}" "FAIL ($bad of $n failed; at least 30 wanted)"; fail=1
-  fi
-done
-l="$B/$u.ahead.log"
-if ! "$B/$u/tb" --control ahead >"$l" 2>&1 && grep -q "Assertion failed in TOP.$u.div_e14" "$l"; then
-  say "$u control ahead" "caught (div_e14)"
-else
-  say "$u control ahead" "NOT CAUGHT ($l)"; fail=1
-fi
-for m in CCV_MUT_DIV_NO_CLEAR CCV_MUT_DIV_DROP_KEEPS_CREDIT; do
-  l="$B/$u.$m.log"
-  # The bench's own mismatch must come first: the first line is one.
-  if test/pca/cg-build.sh $u "$B/$u.$m" "$m" >"$B/$u.$m.build.log" 2>&1 &&
-     ! "$B/$u.$m/tb" >"$l" 2>&1 && head -1 "$l" | grep -qE "^$u: cycle [0-9]+ \(t [0-9]+\): "; then
-    say "$u mutant $m" "caught"
-  else
-    say "$u mutant $m" "NOT CAUGHT ($l)"; fail=1
-  fi
-done
-# The epoch: without it a kill_valid on a closed edge is lost, so only the
-# gated run can catch it.
-m=CCV_MUT_DIV_KILL_NO_EPOCH l="$B/$u.$m.log"
-if test/pca/cg-build.sh $u "$B/$u.$m" "$m" >"$B/$u.$m.build.log" 2>&1 &&
-   ! "$B/$u.$m/tb" --gate 1 >"$l" 2>&1 && head -1 "$l" | grep -qE "^$u: cycle [0-9]+ \(t [0-9]+\): "; then
-  say "$u mutant $m, gated" "caught"
-else
-  say "$u mutant $m, gated" "NOT CAUGHT ($l)"; fail=1
+# The model.
+if ! g++ -std=c++17 -O2 -Wall -Wextra -Werror -Isim/generated -Isim/pca \
+     sim/pca/pca_core.cpp sim/pca/pca_test.cpp -o "$B/pca-test" >"$B/pca-test.build.log" 2>&1; then
+  say "pca-test" "FAIL (build; $B/pca-test.build.log)"; exit 1
 fi
 # ---- pca_eng ----------------------------------------------------------------
 # The restore traces (no kill) and the kill traces (the random runs take
@@ -170,7 +126,7 @@ u=pca_eng
 if ! test/pca/cg-build.sh $u "$B/$u" >"$B/$u.build.log" 2>&1; then
   say "$u" "FAIL (build; $B/$u.build.log)"; exit 1
 fi
-n=0 bad=0 checks=0 wc=0 ns=0 nf=0 nce=0 nue=0 nwk=0 nlp=0 ndn=0 ndr=0 ner=0 neu=0 nk=0 nak=0 ndp=0
+n=0 bad=0 checks=0 wc=0 ns=0 nf=0 nce=0 nue=0 nwk=0 nlp=0 ndn=0 ndr=0 ner=0 neu=0 nk=0 nak=0 ndp=0 nka=0 nkh=0 nkp=0 nrw=0 ndd=0 ndi=0
 cnt() { grep -oE "(^| )$1 [0-9]+" "$2" | head -1 | awk '{print $NF}'; }
 for f in "$R"/*.trace "$RK"/*.trace; do
   [ -e "$f" ] || continue
@@ -182,27 +138,40 @@ for f in "$R"/*.trace "$RK"/*.trace; do
     ndn=$((ndn + $(cnt dones "$l"))); ndr=$((ndr + $(cnt restore_dones "$l")))
     ner=$((ner + $(cnt errs "$l"))); neu=$((neu + $(cnt ue_errs "$l")))
     nk=$((nk + $(cnt kills "$l"))); nak=$((nak + $(cnt acks "$l"))); ndp=$((ndp + $(cnt dropped "$l")))
+    nka=$((nka + $(cnt kill_acks_checked "$l"))); nkh=$((nkh + $(cnt killed_rows_home "$l"))); nkp=$((nkp + $(cnt kill_preempts "$l")))
+    nrw=$((nrw + $(cnt rf_writes "$l"))); ndd=$((ndd + $(cnt div_drops "$l"))); ndi=$((ndi + $(cnt div_ins "$l")))
   else
     bad=$((bad + 1)); say "$u trace $(basename "$f")" "FAIL ($l)"; fail=1
   fi
 done
 # The bins, each at least once over the traces.
 nec=$((ner - neu))
-bins="with_cmd $wc, sends $ns, states $nf, ce $nce, ue $nue, wakes $nwk, lapses $nlp, dones $ndn, restore_dones $ndr, ue_errs $neu, alert_errs $nec, kills $nk, acks $nak, dropped $ndp"
+bins="with_cmd $wc, sends $ns, states $nf, ce $nce, ue $nue, wakes $nwk, lapses $nlp, dones $ndn, restore_dones $ndr, ue_errs $neu, alert_errs $nec, kills $nk, acks $nak, dropped $ndp, kill_acks_checked $nka, killed_rows_home $nkh, kill_preempts $nkp, rf_writes $nrw, div_drops $ndd, div_ins $ndi"
 if [ "$n" -ge 100 ] && [ "$bad" = 0 ] && [ "$wc" -ge 1 ] && [ "$ns" -ge 1 ] && [ "$nf" -ge 1 ] &&
    [ "$nce" -ge 1 ] && [ "$nue" -ge 1 ] && [ "$nwk" -ge 1 ] && [ "$nlp" -ge 1 ] &&
    [ "$ndn" -ge 1 ] && [ "$ndr" -ge 1 ] && [ "$neu" -ge 1 ] && [ "$nec" -ge 1 ] &&
-   [ "$nk" -ge 1 ] && [ "$nak" -ge 1 ] && [ "$ndp" -ge 1 ]; then
+   [ "$nk" -ge 1 ] && [ "$nak" -ge 1 ] && [ "$ndp" -ge 1 ] && [ "$nka" -ge 1 ] && [ "$nkh" -ge 1 ] && [ "$nkp" -ge 1 ] &&
+   [ "$nrw" -ge 1 ] && [ "$ndd" -ge 1 ] && [ "$ndi" -ge 1 ]; then
   say "$u traces" "PASS ($n traces, $checks checks; $bins)"
 else
   say "$u traces" "FAIL ($bad of $n failed; at least 100 wanted; $bins)"; fail=1
 fi
+# E14 broken: a state landed before its warp's command must trip
+# eng_div_e14 (the first restore trace is enough).
+f=$(ls "$R"/*.trace 2>/dev/null | head -1) l="$B/$u.ahead.log"
+if [ -n "$f" ] && ! "$B/$u/tb" --control ahead --trace "$f" >"$l" 2>&1 &&
+   grep -q "Assertion failed in TOP.$u.eng_div_e14" "$l"; then
+  say "$u control ahead" "caught (eng_div_e14)"
+else
+  say "$u control ahead" "NOT CAUGHT ($l)"; fail=1
+fi
 for m in CCV_MUT_ENG_NO_BUSY CCV_MUT_ENG_Q2_LATE CCV_MUT_ENG_Q2_EARLY CCV_MUT_ENG_CREDIT_AT_LAND \
          CCV_MUT_ENG_SYN_BANK CCV_MUT_ENG_ECC_FIX_LATE CCV_MUT_ENG_WAKE_LATE CCV_MUT_ENG_WAKE_NO_SKID \
          CCV_MUT_ENG_DIV_LATE CCV_MUT_ENG_DONE_ORDER CCV_MUT_ENG_ERR_NO_UE CCV_MUT_ENG_ALERT_STALE \
-         CCV_MUT_ENG_KILL_EARLY_ACK CCV_MUT_ENG_KILL_SENDS_DEAD CCV_MUT_ENG_KILL_NO_RESTART \
+         CCV_MUT_ENG_KILL_LATE_STOP CCV_MUT_ENG_KILL_SENDS_DEAD CCV_MUT_ENG_KILL_NO_RESTART \
          CCV_MUT_ENG_DWAKE_NO_MAP CCV_MUT_ENG_EWAKE_NO_ALERT CCV_MUT_ENG_ALERT_NO_HOLD \
-         CCV_MUT_ENG_ECC_BANK CCV_MUT_ENG_ECC_ROW CCV_MUT_ENG_CCR_RL; do
+         CCV_MUT_ENG_ECC_BANK CCV_MUT_ENG_ECC_ROW CCV_MUT_ENG_CCR_RL \
+         CCV_MUT_ENG_DIV_NO_CLEAR CCV_MUT_ENG_DIV_DROP_KEEPS_CREDIT; do
   caught=""
   if test/pca/cg-build.sh $u "$B/$u.$m" "$m" >"$B/$u.$m.build.log" 2>&1; then
     for f in "$R"/*.trace "$RK"/*.trace; do
@@ -243,6 +212,7 @@ done
 # CCV_MUT_ENG_QSC_NO_CREDIT (qsc high with a credit out) gated with the
 # credits late, a credit landing on a closed edge.
 for mo in "CCV_MUT_ENG_QSC_STUCK||$u: t [0-9]+: not quiesced" \
+          "CCV_MUT_ENG_KILL_EARLY_ACK||$u: cycle [0-9]+ \(t [0-9]+\): a row of killed warp [0-9]+ in flight at the ack" \
           "CCV_MUT_ENG_KILL_NO_EPOCH|--gate 1|$u: cycle [0-9]+ \(t [0-9]+\): " \
           "CCV_MUT_ENG_QSC_NO_CREDIT|--gate 1 --cr-lag 6|$u: cycle [0-9]+ \(t [0-9]+\): .* on a gated edge"; do
   IFS='|' read -r m o pat <<<"$mo"
@@ -259,4 +229,55 @@ for mo in "CCV_MUT_ENG_QSC_STUCK||$u: t [0-9]+: not quiesced" \
   if [ -n "$caught" ]; then say "$u mutant $m${o:+, $o}" "caught ($caught)"
   else say "$u mutant $m${o:+, $o}" "NOT CAUGHT"; fail=1; fi
 done
+# The error injection through pca_eng (--rtl-inj): both traces pass, each
+# with its injection checked; then its mutants, each caught on one.
+n=0 bad=0 ni=0
+for f in "$R"/rr_rinj_*.trace; do
+  [ -e "$f" ] || continue
+  n=$((n + 1)); l="$B/$u.rtlinj.$(basename "$f" .trace).log"
+  if "$B/$u/tb" --rtl-inj --trace "$f" >"$l" 2>&1 && ok "$l"; then
+    ni=$((ni + $(cnt "rtl inj" "$l")))
+  else
+    bad=$((bad + 1)); say "$u trace $(basename "$f"), --rtl-inj" "FAIL ($l)"; fail=1
+  fi
+done
+if [ "$n" -ge 2 ] && [ "$bad" = 0 ] && [ "$ni" -ge 2 ]; then
+  say "$u traces, --rtl-inj" "PASS ($n traces; $ni injections)"
+else
+  say "$u traces, --rtl-inj" "FAIL ($bad of $n failed; $ni injections)"; fail=1
+fi
+for m in CCV_MUT_ENG_INJ_HOLD CCV_MUT_ENG_INJ_ONE; do
+  caught=""
+  if test/pca/cg-build.sh $u "$B/$u.$m" "$m" >"$B/$u.$m.build.log" 2>&1; then
+    for f in "$R"/rr_rinj_*.trace; do
+      l="$B/$u.$m.$(basename "$f" .trace).log"
+      if ! "$B/$u.$m/tb" --rtl-inj --trace "$f" >"$l" 2>&1 && head -1 "$l" | grep -qE "^$u: cycle [0-9]+ \(t [0-9]+\): "; then
+        caught=$(basename "$f" .trace); break
+      fi
+    done
+  fi
+  if [ -n "$caught" ]; then say "$u mutant $m, --rtl-inj" "caught ($caught)"
+  else say "$u mutant $m, --rtl-inj" "NOT CAUGHT"; fail=1; fi
+done
+# ---- pca_csr ----------------------------------------------------------------
+u=pca_csr
+if ! test/pca/cg-build.sh $u "$B/$u" >"$B/$u.build.log" 2>&1; then
+  say "$u" "FAIL (build; $B/$u.build.log)"; fail=1
+else
+  l="$B/$u.run.log"
+  if "$B/$u/tb" --run 20000 >"$l" 2>&1; then
+    say "$u random" "PASS ($(grep -c ' 0 failures' "$l") mixes; $(grep -o 'saturated [0-9]*' "$l" | awk '{s+=$2} END {print s}') saturations)"
+  else
+    say "$u random" "FAIL ($l)"; fail=1
+  fi
+  for m in CCV_MUT_CSR_NOSAT CCV_MUT_CSR_PASS CCV_MUT_CSR_NO_CLEAR CCV_MUT_CSR_QSC_LATE; do
+    l="$B/$u.$m.log"
+    if test/pca/cg-build.sh $u "$B/$u.$m" "$m" >"$B/$u.$m.build.log" 2>&1 && \
+       ! "$B/$u.$m/tb" --run 20000 >"$l" 2>&1 && head -1 "$l" | grep -qE "^$u: cycle [0-9]+: "; then
+      say "$u mutant $m" "caught ($(head -1 "$l" | sed 's/^[^:]*: cycle [0-9]*: //; s/ [0-9a-f]*, want.*//'))"
+    else
+      say "$u mutant $m" "NOT CAUGHT"; fail=1
+    fi
+  done
+fi
 exit $fail

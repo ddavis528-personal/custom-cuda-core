@@ -45,6 +45,14 @@
    session (`.claude/skills/register/notice.py compose --from SW --to <X>
    --rows SWEEP-n --rev <rev>`, send_message priority "later"; read the
    roster at the release's source commit).
+   Then watch CI (Daniel, 2026-12-17; SW/rules.md): the push to
+   `release` starts workflow "verify" (job gate; about 5 h). The sweep is
+   complete only when that run is green and `synth-cache-<full sha>.tgz` is
+   on the `synth-cache` release. Poll every 10 min as a background task:
+   `gh api "repos/ddavis528-personal/custom-cuda-core/actions/runs?branch=release&head_sha=<sha>" --jq '.workflow_runs[0]|"\(.id) \(.status) \(.conclusion)"'`,
+   then on completion `.../actions/runs/<id>/jobs` (failed steps) and
+   `.../releases/tags/synth-cache` (assets). A sweep's notices, when it
+   sends any, wait for the green run. Red: triage at once (step 4).
 4. Red: hand the release log to `gate-triage`. It names the branch whose
    change broke the gate: rerun with `--skip=<branch>` (the synthesis cache
    keeps it short), and raise SW-n to that branch's owner with the failing

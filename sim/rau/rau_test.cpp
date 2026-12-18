@@ -1810,6 +1810,29 @@ void testEdgeBins() {
     const uint64_t l = tb.until([](const Out &o) { return o.alloc && o.alloc->op == kOpLaunch; }, 3);
     CHECK(l != ~0ull && tb.fails.empty());
   }
+  {   // stall.syu_alloc_credit (WA re:SA-20 (d)): the admission waits out
+      // cycles of no syu_alloc credit, within PF-57's bar; peak and sum
+      // count them, one run
+    Tb tb;
+    boot(tb);
+    CHECK(tb.stat("stall.syu_alloc_credit.sum") == 0);
+    sendGrid(tb, GridDesc{});
+    bool sent = false;
+    for (int i = 0; i != 25; ++i) {
+      tb.next.credits[kChSyuAlloc] = 0;
+      sent = sent || tb.step().miu_cta.has_value();
+    }
+    CHECK(!sent && tb.hit("syu_alloc_delayed"));
+    const uint64_t pk = tb.stat("stall.syu_alloc_credit.peak");
+    CHECK(pk >= 10 && pk < 25 && tb.stat("stall.syu_alloc_credit.sum") == pk);
+    CHECK(tb.until([](const Out &o) { return o.miu_cta.has_value(); }, 3) != ~0ull);
+    for (int i = 0; i != 5; ++i) {   // later cycles without the credit never lower either
+      tb.next.credits[kChSyuAlloc] = 0;
+      tb.step();
+    }
+    CHECK(tb.stat("stall.syu_alloc_credit.peak") == pk && tb.stat("stall.syu_alloc_credit.sum") >= pk);
+    CHECK(tb.fails.empty());
+  }
   {   // admit_wait_cta: nine one-warp CTAs, eight CTA slots
     Tb tb;
     boot(tb);

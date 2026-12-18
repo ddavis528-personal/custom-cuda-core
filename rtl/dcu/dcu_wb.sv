@@ -29,16 +29,21 @@
 //          fixes serve both buffers.
 //   04  G     the bank's read (vr, dcu_bctl's grant flop), no earlier than
 //             the cycle after its wof rose (dcu_bctl decides an access a
-//             cycle ahead); its line and entry follow a cycle on (vpa,
-//             vent, from its flops)
-//   05  G + 1 the line and entry routed 8:1 by the buffer's bank, flopped
+//             cycle ahead); its entry follows a cycle on (vent, from its
+//             flops)
+//   05  G + 1 the entry routed 8:1 by the buffer's bank, flopped
+//   W + 2 the victim's line from the bank's dcu_btag (DI-256 (4), MA rev
+//         591): the fill's tag RMW (W, at G + 2 or later) read the way's old
+//         entry; its pulse (vtv) flopped, and a cycle on the line routed 8:1
+//         into the buffer (below, "The victim's line")
 //   08  G + 4 the bank's line from dcu_bdat's flop behind the macro (dq,
 //             held through G + 4) with its recomputed check bits (rc):
 //             routed 8:1 by the buffer's bank, each code word corrected
 //             (ccv_common_secded_fix), flopped into the buffer with each
 //             word's CE and UE (sec, ded), as dcu_fix's
 //   09  G + 5 the read's CE and UE from those flops, flopped
-//   10  G + 6 the buffer is full: offered to dcu_fill's request pick (wv,
+//   10  G + 6 the buffer is full: offered to dcu_fill's request pick, once
+//             its line is in (from W + 4, so at G + 6 when W is G + 2) (wv,
 //             with the line, the entry and which of the two is older:
 //             writebacks go oldest first); the CE and UE leave from flops
 //             (dcu_err: a CE counted, no rewrite since the line is leaving;
@@ -64,10 +69,14 @@
 // bit with sim/skel/secded.h.
 //
 // Controls (test/dcu/cg-build.sh builds them; each must fail the bench):
-// CCV_CTL_WB_NOFIX (the victim's line buffered as read, uncorrected) and
+// CCV_CTL_WB_NOFIX (the victim's line buffered as read, uncorrected),
 // CCV_CTL_WB_FIXED (offers by fixed priority, lowest bank first: a high
-// bank waits past the bound); the bench's --control unoffered reads a
-// bank's victim with no offer, which wb_read_offered must catch.
+// bank waits past the bound), CCV_CTL_WB_EARLY (the line's window opens at
+// G + 1: an earlier fill's pulse taken) and CCV_CTL_WB_NOWAIT (a full buffer
+// offered before its line is in); the bench's --control unoffered reads a
+// bank's victim with no offer, which wb_read_offered must catch, held pulses
+// the bank again the cycle after the victim's (wb_victim_held), and invalid
+// pulses the victim's as not valid (wb_victim_valid).
 //===----------------------------------------------------------------------===//
 `include "ccv_assert.svh"
 `define CCV_CLK dcu_core_clk
@@ -93,10 +102,15 @@ module dcu_wb #(
   input  logic [NBK-1:0]         ewt_cc03h,
   output logic [NBK-1:0]         wof_cc05h,
   // Each bank's dcu_bctl: its victim read's access (G), and a cycle on the
-  // victim's line and its miss buffer entry, from its flops.
+  // victim's miss buffer entry, from its flops.
   input  logic [NBK-1:0]         vr_cc04h,
-  input  logic [NBK*WL-1:0]      vpa_cc05h,
   input  logic [NBK*WE-1:0]      vent_cc05h,
+  // Each bank's dcu_btag (DI-256 (4), MA rev 591): its fill RMW's victim
+  // entry, from its flops, at W + 2 (vtv a pulse, vtl the victim valid) and
+  // its line, held until the bank's next fill RMW (at least a cycle on).
+  input  logic [NBK-1:0]         vtv_cc04h,
+  input  logic [NBK-1:0]         vtl_cc04h,
+  input  logic [NBK*WL-1:0]      vtp_cc05h,
   // Each bank's dcu_bdat: the flop behind the macro (code word i at
   // [i*CW +: CW] = {check, data}), held through G + 4, and the check bits
   // recomputed from its data (code word i at [i*R +: R]).
@@ -106,7 +120,13 @@ module dcu_wb #(
   // and the older of two full ones (writebacks go oldest first); its send.
   output logic [NWB-1:0]         wv_cc10h,
   output logic [NWB*WL-1:0]      wpa_cc06h,
-  output logic [NWB*WE-1:0]      went_cc06h,
+  // The buffers' lines for the banks' prefetch checks (DI-245, MA rev 568):
+  // two keep-copied sets of the line flops and a live bit each (the line
+  // captured, until its send), copy c for banks 4c to 4c + 3, each output
+  // straight from its own flop.
+  output logic [2*NWB*WL-1:0]    wkpa_cc06h,
+  output logic [2*NWB-1:0]       wklv_cc06h,
+  output logic [NWB*WE-1:0]      went_cc09h,
   output logic [NWB*WD-1:0]      wd_cc09h,
   output logic [WNW-1:0]         wold_cc05h,
   input  logic [NWB-1:0]         snt_cc04h,
@@ -134,7 +154,11 @@ module dcu_wb #(
   logic [NWB-1:0]     rs_q_cc05h, fl_q_cc05h;
   logic [2:0]         ph_q_cc05h [NWB];
   logic [NBK-1:0]     bk_q_cc05h [NWB];
-  logic [NBK-1:0]     of_q_cc05h;            // the outstanding offer's bank
+  (* keep *) logic    ov_q_cc05h;            // an offer is out
+  (* keep *) logic [NBK-1:0] oh_q_cc05h;     //   its bank, kept from the offer
+  logic [NBK-1:0]     of_cc05h;              //   the two: a bank holds the offer
+  (* keep *) logic           ovo_q_cc05h;   // the two again, for the output alone (wof, NGD-7)
+  (* keep *) logic [NBK-1:0] oho_q_cc05h;
   logic [WNW-1:0]     ob_q_cc05h;            //   and its buffer
   logic [NBK-1:0]     hi_q_cc05h;            // the banks after the last offered
   logic [WNW-1:0]     old_q_cc05h;           // the older full buffer
@@ -166,12 +190,12 @@ module dcu_wb #(
     fb_cc05h = '0;
     for (int k = NWB - 1; k >= 0; k--)
       if (!rs_q_cc05h[k] && !fl_q_cc05h[k]) fb_cc05h = WNW'(k);
-    go_cc05h = !(&(rs_q_cc05h | fl_q_cc05h)) && !(|of_q_cc05h) && |ewt_q_cc04h;   // a pick iff a bank waits
+    go_cc05h = !(&(rs_q_cc05h | fl_q_cc05h)) && !ov_q_cc05h && |ewt_q_cc04h;   // a pick iff a bank waits
   end
 
   // The read (G): the offered bank's access, and the buffer it fills.
   logic            rg_cc04h;
-  assign rg_cc04h = |(vr_cc04h & of_q_cc05h);
+  assign rg_cc04h = |(vr_cc04h & of_cc05h);
   logic [WNW-1:0]  rb_cc04h;
   assign rb_cc04h = ob_q_cc05h;
 
@@ -276,39 +300,80 @@ module dcu_wb #(
     rb_cc05h = '0;
     for (int k = 0; k < NWB; k++) if (b_q_cc05h == WNW'(k)) rb_cc05h = bk_q_cc05h[k];
   end
-  logic [WL-1:0] pan_cc05h;
   logic [WE-1:0] enn_cc05h;
   always_comb begin
-    pan_cc05h = '0;
     enn_cc05h = '0;
-    for (int b = 0; b < NBK; b++) begin
-      pan_cc05h = pan_cc05h | (vpa_cc05h[b*WL +: WL] & {WL{rb_cc05h[b]}});
-      enn_cc05h = enn_cc05h | (vent_cc05h[b*WE +: WE] & {WE{rb_cc05h[b]}});
+    for (int b = 0; b < NBK; b++) enn_cc05h = enn_cc05h | (vent_cc05h[b*WE +: WE] & {WE{rb_cc05h[b]}});
+  end
+  // The victim's line (DI-256 (4), MA rev 591): from the bank's dcu_btag,
+  // whose fill RMW reads the victim's entry. The fill's write (W) is the
+  // head fill slot's next grant after its EvictR (G), at G + 2 or later, and
+  // no other fill RMW of the bank comes between (the head's slot stays until
+  // its write), so the buffer takes the bank's first pulse from G + 2 on
+  // (an earlier fill's comes by G + 1): flopped (cv), and a cycle on the
+  // line from btag's held flops into the buffer's. The buffer is offered to
+  // the pick only once its line is in (lc): the writeback cannot send
+  // before W.
+  logic [NWB-1:0] cw_cc05h, cv_q_cc05h, lc_q_cc05h;
+  always_comb
+    for (int k = 0; k < NWB; k++) begin
+`ifdef CCV_CTL_WB_EARLY
+      cw_cc05h[k]  = (ph_q_cc05h[k] >= 3'd1 || fl_q_cc05h[k]) && !lc_q_cc05h[k] && |(vtv_cc04h & bk_q_cc05h[k]);
+`else
+      cw_cc05h[k]  = (ph_q_cc05h[k] >= 3'd2 || fl_q_cc05h[k]) && !lc_q_cc05h[k] && |(vtv_cc04h & bk_q_cc05h[k]);
+`endif
     end
+  always_ff @(posedge dcu_core_clk) begin
+    cv_q_cc05h <= rst_r01h ? '0 : cw_cc05h;
+    lc_q_cc05h <= rst_r01h ? '0 : cv_q_cc05h | (lc_q_cc05h & ~(fl_q_cc05h & snt_cc04h));
+  end
+  // The entry rides beside the bank's select to G + 4 (gated with it) and
+  // is taken with the buffer's data (d_en): a buffer's 7 entry flops alone
+  // are under 8 (CG-4), and the entry is read only once the buffer offers,
+  // after its data.
+  logic [WE-1:0] enq_q_cc06h, enq_q_cc07h, enq_q_cc08h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (bs6_en_cc05h) enq_q_cc06h <= enn_cc05h;
+  end
+  always_ff @(posedge dcu_core_clk) begin
+    if (bs7_en_cc06h) enq_q_cc07h <= enq_q_cc06h;
+  end
+  always_ff @(posedge dcu_core_clk) begin
+    if (bs8_en_cc07h) enq_q_cc08h <= enq_q_cc07h;
   end
   logic [WL-1:0] pa_q_cc06h [NWB];
-  logic [WE-1:0] en_q_cc06h [NWB];
+  logic [WE-1:0] en_q_cc09h [NWB];
   logic [WD-1:0] bd_q_cc09h [NWB];
   for (genvar k = 0; k < NWB; k++) begin : g_buf
-    logic m_en_cc05h;
-    assign m_en_cc05h = g_q_cc05h && b_q_cc05h == WNW'(k);
+    logic [WL-1:0] pan_cc05h;
+    always_comb begin
+      pan_cc05h = '0;
+      for (int b = 0; b < NBK; b++) pan_cc05h = pan_cc05h | (vtp_cc05h[b*WL +: WL] & {WL{bk_q_cc05h[k][b]}});
+    end
+    logic c_en_cc05h;
+    assign c_en_cc05h = cv_q_cc05h[k];
     always_ff @(posedge dcu_core_clk) begin
-      if (m_en_cc05h) begin
-        pa_q_cc06h[k] <= pan_cc05h;
-        en_q_cc06h[k] <= enn_cc05h;
-      end
+      if (c_en_cc05h) pa_q_cc06h[k] <= pan_cc05h;
     end
     logic d_en_cc08h;
     assign d_en_cc08h = g_q_cc08h && b_q_cc08h == WNW'(k);
     always_ff @(posedge dcu_core_clk) begin
       if (d_en_cc08h) begin
         bd_q_cc09h[k]  <= bdn_cc08h;
+        en_q_cc09h[k]  <= enq_q_cc08h;
         sec_q_cc09h[k] <= sec_cc08h;
         ded_q_cc09h[k] <= ded_cc08h;
       end
     end
     assign wpa_cc06h[k*WL +: WL] = pa_q_cc06h[k];
-    assign went_cc06h[k*WE +: WE] = en_q_cc06h[k];
+    for (genvar c = 0; c < 2; c++) begin : g_kc
+      (* keep *) logic [WL-1:0] pak_q_cc06h;   // a copy for banks 4c to 4c + 3 (fanout 4)
+      always_ff @(posedge dcu_core_clk) begin
+        if (c_en_cc05h) pak_q_cc06h <= pan_cc05h;
+      end
+      assign wkpa_cc06h[(c*NWB + k)*WL +: WL] = pak_q_cc06h;
+    end
+    assign went_cc09h[k*WE +: WE] = en_q_cc09h[k];
     assign wd_cc09h[k*WD +: WD] = bd_q_cc09h[k];
   end
 
@@ -353,6 +418,28 @@ module dcu_wb #(
         fl_q_cc05h[k] <= !rst_r01h && (ph_q_cc05h[k] == 3'd5 || (fl_q_cc05h[k] && !snt_cc04h[k]));
     end
   end
+  // The lines' live bits for the prefetch check (DI-245, MA rev 568): set
+  // with the line's capture, clear a cycle after its send (the model's
+  // wb_lines_ from here; from the send to the acknowledgement the line is
+  // its miss buffer entry's, part 2's writeback turn in dcu_mshr). A buffer
+  // held by a UE stays live: its line is never sent. One gate, the copies
+  // and the buffers together, while a capture is due or any is live (CG-5:
+  // the send, from the input snt, is data).
+  (* keep *) logic [NWB-1:0] lvk_q_cc06h [2];
+  logic [NWB-1:0] lvc_cc05h;
+  for (genvar k = 0; k < NWB; k++) begin : g_lvc
+    assign lvc_cc05h[k] = cv_q_cc05h[k];
+  end
+  logic lv_en_cc05h;
+  assign lv_en_cc05h = rst_r01h || |lvc_cc05h || |lvk_q_cc06h[0];
+  always_ff @(posedge dcu_core_clk) begin
+    if (lv_en_cc05h)
+      for (int c = 0; c < 2; c++)
+        lvk_q_cc06h[c] <= {NWB{!rst_r01h}} & (lvc_cc05h | (lvk_q_cc06h[c] & ~snt_cc04h));
+  end
+  assign wklv_cc06h = {lvk_q_cc06h[1], lvk_q_cc06h[0]};
+  `CCV_ASSERT(wb_live_line, (lvk_q_cc06h[0] & ~(rs_q_cc05h | fl_q_cc05h | ue_q_cc10h)) == '0)
+
   // The older full buffer, for the send's order: at a buffer's fill, the
   // other, if full and staying, else this one.
   logic [WNW-1:0] oldn_cc04h;
@@ -370,10 +457,23 @@ module dcu_wb #(
   always_ff @(posedge dcu_core_clk) begin
     if (old_en_cc05h) old_q_cc05h <= rst_r01h ? '0 : oldn_cc04h;
   end
-  // The offer clears at its read: data, not a hold (no enable from vr, CG-5).
+  // The offer clears at its read: data, not a hold (no enable from vr, CG-5),
+  // so its valid is the one flop written every cycle; its bank, taken at the
+  // offer (go, from its own flops), is gated. wof is the two's AND, from
+  // copies of both kept for the output alone (NGD-7).
   always_ff @(posedge dcu_core_clk) begin
-    of_q_cc05h <= {NBK{!rst_r01h}} & (go_cc05h ? pk_cc04h : of_q_cc05h & ~{NBK{rg_cc04h}});
+    ov_q_cc05h <= !rst_r01h && (go_cc05h || (ov_q_cc05h && !rg_cc04h));
+    ovo_q_cc05h <= !rst_r01h && (go_cc05h || (ov_q_cc05h && !rg_cc04h));
   end
+  logic oh_en_cc05h;
+  assign oh_en_cc05h = go_cc05h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (oh_en_cc05h) begin
+      oh_q_cc05h  <= pk_cc04h;
+      oho_q_cc05h <= pk_cc04h;
+    end
+  end
+  assign of_cc05h = oh_q_cc05h & {NBK{ov_q_cc05h}};
   // The offered buffer and the round robin's mask, at the offer.
   logic ofr_en_cc04h;
   assign ofr_en_cc04h = rst_r01h || go_cc05h;
@@ -392,15 +492,30 @@ module dcu_wb #(
       if (k_en_cc04h) bk_q_cc05h[k] <= pk_cc04h;
     end
   end
-  assign wof_cc05h  = of_q_cc05h;
+  assign wof_cc05h  = oho_q_cc05h & {NBK{ovo_q_cc05h}};
+`ifdef CCV_CTL_WB_NOWAIT
   assign wv_cc10h   = fl_q_cc05h & ~ue_q_cc10h;
+`else
+  assign wv_cc10h   = fl_q_cc05h & lc_q_cc05h & ~ue_q_cc10h;
+`endif
   assign wold_cc05h = old_q_cc05h;
 
   // ---- The CHECKs -------------------------------------------------------------------
   // A victim read only on its bank's offer, and one bank at a time.
-  `CCV_ASSERT(wb_read_offered, (vr_cc04h & ~of_q_cc05h) == '0)
+  `CCV_ASSERT(wb_read_offered, (vr_cc04h & ~of_cc05h) == '0)
+  `CCV_ASSERT(wb_offer_copy, wof_cc05h == of_cc05h)
   // A send only from a buffer offered to the pick.
-  `CCV_ASSERT(wb_send_full, (snt_cc04h & ~(fl_q_cc05h & ~ue_q_cc10h)) == '0)
+  `CCV_ASSERT(wb_send_full, (snt_cc04h & ~(fl_q_cc05h & lc_q_cc05h & ~ue_q_cc10h)) == '0)
+  // The victim's line (DI-256 (4)): the pulse a buffer takes is a valid
+  // victim's (an EvictR reads only a dirty, so valid, one), and btag's line
+  // is still that victim's a cycle on (no fill RMW of the bank in between).
+  for (genvar k = 0; k < NWB; k++) begin : g_vt
+    `CCV_ASSERT(wb_victim_valid, !((ph_q_cc05h[k] >= 3'd2 || fl_q_cc05h[k]) && !lc_q_cc05h[k] &&
+                                   |(vtv_cc04h & ~vtl_cc04h & bk_q_cc05h[k])))
+    `CCV_ASSERT(wb_victim_held, !(cv_q_cc05h[k] && |(vtv_cc04h & bk_q_cc05h[k])))
+  end
+  // A line captured only into a buffer that is reading or full.
+  `CCV_ASSERT(wb_line_owned, (lc_q_cc05h & ~(rs_q_cc05h | fl_q_cc05h)) == '0)
   // Never both a reservation and a full line in one buffer.
   `CCV_ASSERT(wb_state, (rs_q_cc05h & fl_q_cc05h) == '0)
 endmodule
