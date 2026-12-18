@@ -18,6 +18,8 @@
 //                     demoted waiter, TI-888, TI-899). =0: no CRU, timed and
 //                     monitored waits return at once (Knobs::cru).
 //   CCV_SYU_STATS=1   S13's reported figures on stderr at the end.
+//   CCV_SYU_CTX_TRACE=<file>  the syu_ctx lock-step trace (syu::TraceRec;
+//                     test/syu/ctx_tb.cpp replays it into the RTL slices).
 // CCV_SYU_IMPL=model selects this file (makeImpl, kernel.cpp; TI-872).
 //===----------------------------------------------------------------------===//
 #include "stub.h"
@@ -49,7 +51,13 @@ public:
                                  [this](unsigned w, unsigned id) {
                                    k_.hit("bar_complete");   // the stub's bin
                                    k_.barCompleted(w, id);
-                                 }}) {}
+                                 }}) {
+    if (const char *t = std::getenv("CCV_SYU_CTX_TRACE"); t && *t) {
+      trace_ = std::fopen(t, "wb");
+      if (!trace_) k_.fail("syu: cannot write CCV_SYU_CTX_TRACE %s", t);
+      core_.setTrace(trace_);
+    }
+  }
   /// The model's bins, and the stub's name for the same event beside each,
   /// so check-kernel's COVER counts read the same in either block.
   void hit(const char *b) {
@@ -63,11 +71,13 @@ public:
       if (!std::strcmp(b, m[0])) k_.hit(m[1]);
   }
   ~SyuModel() override {
+    if (trace_) std::fclose(trace_);
     if (!envu("CCV_SYU_STATS", 0)) return;
     const S::Stats &s = core_.stats();
     std::fprintf(stderr,
                  "SYUSTATS cycles=%llu idle=%llu reports=%llu ops=%llu completions=%llu "
                  "d_hold_counted=%llu d_hold_check=%llu d_hold_op=%llu d_hold_cru=%llu d_hold_peak=%llu "
+                 "d_hold_check_peak=%llu check_wait_peak=%llu drain_yield=%llu "
                  "pending_ctx_peak=%llu pending_lanes_peak=%llu answer_lat_max=%llu "
                  "answer_lat_avg=%.2f tail_max=%llu kill_ack_max=%llu "
                  "sent_ooe=%llu sent_fet=%llu sent_rau=%llu sent_cru=%llu "
@@ -77,7 +87,9 @@ public:
                  (unsigned long long)s.completions, (unsigned long long)s.d_hold_counted,
                  (unsigned long long)s.d_hold_check,
                  (unsigned long long)s.d_hold_op, (unsigned long long)s.d_hold_cru,
-                 (unsigned long long)s.d_hold_peak, (unsigned long long)s.pending_peak,
+                 (unsigned long long)s.d_hold_peak, (unsigned long long)s.d_hold_check_peak,
+                 (unsigned long long)s.check_wait_peak, (unsigned long long)s.drain_yield,
+                 (unsigned long long)s.pending_peak,
                  (unsigned long long)s.pending_lanes_peak, (unsigned long long)s.answer_lat_max,
                  s.answer_lat_n ? double(s.answer_lat_sum) / double(s.answer_lat_n) : 0.0,
                  (unsigned long long)s.tail_max, (unsigned long long)s.kill_ack_max,
@@ -194,6 +206,7 @@ private:
 
   const unsigned cru_;
   S::Core core_;
+  std::FILE *trace_ = nullptr;
   bool started_ = false, kill_ = false;
   uint32_t kill_mask_ = 0;
   unsigned kill_epoch_ = 0;

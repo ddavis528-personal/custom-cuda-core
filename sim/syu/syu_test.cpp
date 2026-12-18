@@ -72,7 +72,7 @@ struct Rig {
   /// One CTA in slot 0: contexts 0..n-1, every lane live.
   void cta(unsigned n, unsigned slot = 0, unsigned first = 0, unsigned base = 0) {
     op(kAlloc, slot, first + n - 1, ((n == 32 ? 0u : (1u << n)) - 1) << first, base);
-    step();
+    step(3);   // D takes it next cycle; it applies at M two cycles on (S14 P1)
   }
   std::vector<Out> on(Chan c, unsigned w) const {
     std::vector<Out> r;
@@ -107,10 +107,12 @@ void tBasic(Rig &t, Result &res) {
   t.report(1, kWait, 0, ~0u); t.step();
   t.step(8);
   const auto a0 = t.on(kFetRel, 0), a1 = t.on(kFetRel, 1);
-  EXPECT(a0.size() == 1 && a0[0].at == r + 5 && a0[0].s.value == ~0u);
-  // Warp 1's wait is met at R + 4, a cycle after warp 0's answer is due on
-  // the same channel: find-first sends warp 0 first (S6).
-  EXPECT(a1.size() == 1 && a1[0].at == r + 1 + 5);
+  // S14 (P2): the completion moves its waiters at C2, so warp 0's answer
+  // is in the send flops at R + 6.
+  EXPECT(a0.size() == 1 && a0[0].at == r + 6 && a0[0].s.value == ~0u);
+  // Warp 1's wait is met at its M, R + 4 for it, and sent the next cycle,
+  // a cycle before warp 0's.
+  EXPECT(a1.size() == 1 && a1[0].at == r + 1 + 4);
   EXPECT((t.done[{1, 0}]) == 1);
   EXPECT(t.core.parity(0) == 1);
   EXPECT(t.bin("syu_wait_parked") == 1);
@@ -160,7 +162,7 @@ void tGuardFalseArrived(Rig &t, Result &res) {
 
 // S7 op 1: the CTA's last warp has last_lanes + 1 live lanes.
 void tLastLanes(Rig &t, Result &res) {
-  t.op(kAlloc, 0, 1, 0x3, 0, 16, 7); t.step(2);
+  t.op(kAlloc, 0, 1, 0x3, 0, 16, 7); t.step(4);
   EXPECT(t.core.live(1) == 0xFFu && t.core.live(0) == ~0u);
   t.report(0, kArrive, 0, ~0u); t.step();
   t.report(0, kWait, 0, ~0u); t.step();
@@ -209,7 +211,7 @@ void tFinalExit(Rig &t, Result &res) {
 // S5a (c): the CTA's final exit leaves no live lane and completes nothing,
 // even at an id with arrivals; an exit checks only ids some context used.
 void tCtaFinalExit(Rig &t, Result &res) {
-  t.op(kAlloc, 0, 1, 0x3u, 0, 4); t.step();   // barrier_count 4
+  t.op(kAlloc, 0, 1, 0x3u, 0, 4); t.step(4);   // barrier_count 4
 
   t.report(0, kArrive, 0, ~0u); t.step();
   t.report(0, kExit, 0, ~0u); t.step(12);      // warp 1 is live and not arrived
@@ -289,7 +291,7 @@ void tInitAllMulti(Rig &t, Result &res) {
 // barrier reports in a legal order: barriers_end #0 0, #1 0, #2 3, #3 1,
 // #4 1, and every lane of warp 1 released by the first init.
 void tInitOver(Rig &t, Result &res) {
-  t.op(kAlloc, 0, 1, 0x3u, 0, 5); t.step();   // barrier_count 5
+  t.op(kAlloc, 0, 1, 0x3u, 0, 5); t.step(4);   // barrier_count 5
   t.report(1, kArrive, 2, ~0u); t.step(3);     // 32 arrivals under count 0
   t.report(0, kArrive, 3, ~0u); t.step();
   t.report(0, kWait, 3, ~0u); t.step();
@@ -461,7 +463,7 @@ void tDemote(Rig &t, Result &res) {
   t.report(0, kWait, 0, ~0u); t.step(6);
   t.op(kDemote, 0, 0); t.step(3);
   EXPECT(t.on(kRauReady, 0).empty());
-  t.op(kDemote, 0, 1); t.step(4);
+  t.op(kDemote, 0, 1); t.step(5);
   EXPECT(t.on(kRauReady, 1).size() == 1);       // nothing waits: at once
   t.report(1, kArrive, 0, ~0u); t.step();
   t.report(2, kArrive, 0, ~0u); t.step(8);
@@ -470,7 +472,7 @@ void tDemote(Rig &t, Result &res) {
   t.report(2, kNanowait, 0, ~0u, ~0u, 1000); t.step(6);
   t.op(kDemote, 0, 2); t.step(6);
   EXPECT(t.on(kRauReady, 2).empty());
-  t.op(kRestore, 0, 2); t.step(2);
+  t.op(kRestore, 0, 2); t.step(4);
   EXPECT(t.core.resident(2) && t.core.pending(2) == 0);
 }
 
@@ -494,10 +496,10 @@ void tKill(Rig &t, Result &res) {
   t.step(4);
   EXPECT(t.on(kFetRel, 0).empty());
   EXPECT(t.core.timerLive(1));
-  t.op(kDemote, 0, 0); t.step(2);          // after the kill: a no-op
+  t.op(kDemote, 0, 0); t.step(4);          // after the kill: a no-op
   EXPECT(t.bin("syu_op2_after_kill") == 1);
-  t.op(kFree, 0); t.step(2);
-  t.op(kAlloc, 0, 1, 0x3); t.step(2);
+  t.op(kFree, 0); t.step(4);
+  t.op(kAlloc, 0, 1, 0x3); t.step(4);
   t.report(1, kNanowait, 0, ~0u, ~0u, 77); t.step(8);
   const auto c = t.on(kCruWait, 1);
   EXPECT(c.size() == 3 && c[1].s.value == 0 && c[2].s.value == 77);
@@ -510,10 +512,10 @@ void tStaleTwake(Rig &t, Result &res) {
   t.cta(1);
   t.report(0, kNanowait, 0, ~0u, ~0u, 5000); t.step(6);
   t.in.kill = true; t.in.kill_mask = 0x1; t.in.kill_epoch = 1; t.step(12);
-  t.op(kRestore, 0, 0); t.step(2);         // after the kill: a no-op
-  t.op(kFree, 0); t.step(2);
+  t.op(kRestore, 0, 0); t.step(4);         // after the kill: a no-op
+  t.op(kFree, 0); t.step(4);
   t.in.can[kCruWait] = false;              // the 0 for the old deadline waits
-  t.op(kAlloc, 0, 0, 0x1); t.step(2);
+  t.op(kAlloc, 0, 0, 0x1); t.step(4);
   t.in.twake = true; t.in.twake_id = 0; t.step(3);
   EXPECT(t.bin("syu_stale_twake") == 1);
   EXPECT(t.core.wakePending(0));
@@ -591,9 +593,9 @@ void tInjectedExit(Rig &t, Result &res) {   // an exit of lanes that wait
 }
 void tInjectedAlloc(Rig &t, Result &res) {   // op 1 over a live slot, and over a held context
   t.cta(2);
-  t.op(kAlloc, 0, 3, 0xCu); t.step(2);
+  t.op(kAlloc, 0, 3, 0xCu); t.step(4);
   EXPECT(firedIn(t, "no op 0 freed it"));
-  t.op(kAlloc, 1, 1, 0x2u); t.step(2);
+  t.op(kAlloc, 1, 1, 0x2u); t.step(4);
   EXPECT(firedIn(t, "still holds"));
   t.fails.clear();
 }
@@ -601,13 +603,13 @@ void tInjectedFree(Rig &t, Result &res) {   // op 0 with lanes waiting, and with
   t.cta(2);
   t.report(0, kArrive, 0, ~0u); t.step();
   t.report(0, kWait, 0, ~0u); t.step(4);
-  t.op(kFree, 0); t.step(2);
+  t.op(kFree, 0); t.step(4);
   EXPECT(firedIn(t, "with lanes"));
   Rig u("");
   u.cta(1);
   u.in.can[kFetRel] = false;
   u.report(0, kWait, 0, ~0u); u.step(6);   // never arrived: met, its answer held by the credit
-  u.op(kFree, 0); u.step(2);
+  u.op(kFree, 0); u.step(4);
   EXPECT(firedIn(u, "with answers unsent"));
   t.all_fails.insert(t.all_fails.end(), u.all_fails.begin(), u.all_fails.end());
   t.fails.clear();
@@ -624,7 +626,7 @@ void tInjectedKill(Rig &t, Result &res) {   // a kill of part of a CTA
 // is never-happens (the late-report control injects one).
 void tLateReport(Rig &t, Result &res) {
   t.cta(2);
-  t.op(kFree, 0); t.step(2);
+  t.op(kFree, 0); t.step(4);
   t.report(0, kArrive, 0, ~0u); t.step(4);
   EXPECT(t.fails.size() == 1);
   t.fails.clear();
@@ -674,6 +676,67 @@ void tArea(Rig &, Result &res) {
   EXPECT(Core::areaRfBits() == Core::flopCount() * 3 + 16384);
 }
 
+// S14 (P2): a lane that re-waits within 2 cycles of a completion, in the
+// next phase, records the flipped parity: the completion's move, at C2,
+// releases only the lanes that waited in its phase.
+void tReWait(Rig &t, Result &res) {
+  t.cta(2);
+  t.report(0, kArrive, 0, ~0u); t.step();
+  t.report(0, kWait, 0, 0x0000FFFFu); t.step(6);           // lanes 0-15 park, parity 0
+  t.report(1, kArrive, 0, ~0u); t.step();                   // completes at its M, t
+  t.report(0, kArrive, 0, 0xFFFF0000u); t.step();           // lanes 16-31: phase 1, at t + 1
+  t.report(0, kWait, 0, 0xFFFF0000u); t.step(10);           // recorded at t + 2, the move's cycle
+  const auto a = t.on(kFetRel, 0);
+  EXPECT(a.size() == 1 && a[0].s.value == 0x0000FFFFu);
+  EXPECT(t.core.waitingLanes(0) == 0xFFFF0000u);
+  EXPECT(t.core.completionsAt(0, 0) == 1);
+  t.report(0, kArrive, 0, 0x0000FFFFu); t.step();
+  t.report(1, kArrive, 0, ~0u); t.step(10);                 // phase 1 completes
+  const auto b = t.on(kFetRel, 0);
+  EXPECT(b.size() == 2 && b[1].s.value == 0xFFFF0000u);
+  EXPECT(t.core.waitingLanes(0) == 0);
+}
+
+// S14 (P1): an op behind a report applies at that report's M, after its
+// record: a demote behind a wait finds the wait parked and defers the
+// ready to the completion (it does not overtake the wait in X and M).
+void tOpBehind(Rig &t, Result &res) {
+  t.cta(2);
+  t.report(1, kArrive, 0, ~0u); t.step();
+  t.report(1, kWait, 0, ~0u); t.step();
+  t.op(kDemote, 0, 1); t.step(8);
+  EXPECT(t.on(kRauReady, 1).empty());
+  EXPECT(!t.core.resident(1) && t.core.waitingLanes(1) == ~0u);
+  t.report(0, kArrive, 0, ~0u); t.step(10);
+  EXPECT(t.on(kRauReady, 1).size() == 1 && t.on(kFetRel, 1).empty());
+}
+
+// S14 (P3): the check-set drain yields C1 to M's completion; the drain's
+// bits wait, and every completion moves its waiters.
+void tDrainYield(Rig &t, Result &res) {
+  t.cta(2);                       // CTA A: slot 0, contexts 0 and 1
+  t.cta(2, 1, 2, 16);             // CTA B: slot 1, contexts 2 and 3
+  for (unsigned id = 0; id != 3; ++id) { t.report(0, kArrive, id, ~0u); t.step(); }
+  t.report(2, kArrive, 0, ~0u, ~0u, 0, false, 1); t.step();
+  t.report(2, kWait, 0, ~0u, ~0u, 0, false, 1); t.step();
+  t.report(1, kExit, 0, ~0u); t.step();                         // sets A's bits 0-2 at its M, t
+  t.report(3, kArrive, 0, ~0u, ~0u, 0, false, 1); t.step(12);   // B completes at t + 1
+  for (unsigned id = 0; id != 3; ++id) EXPECT(t.core.completionsAt(0, id) == 1);
+  EXPECT(t.core.completionsAt(1, 0) == 1);
+  EXPECT(t.on(kFetRel, 2).size() == 1);
+  EXPECT(t.core.stats().drain_yield >= 1);
+  EXPECT(t.core.stats().check_wait_peak >= 2);
+}
+
+// S14 (P1): a report reaching D within 2 cycles after an op 1 for its
+// context is never-happens (front's slot table has no forward).
+void tInjectedOp1(Rig &t, Result &res) {
+  t.op(kAlloc, 0, 1, 0x3u); t.step(2);
+  t.report(0, kArrive, 0, ~0u); t.step(6);
+  EXPECT(firedIn(t, "cycles after an op 1"));
+  t.fails.clear();
+}
+
 const std::vector<std::pair<const char *, Test>> kTests = {
     {"basic", tBasic}, {"held", tHeld}, {"never-arrived", tNeverArrived},
     {"guard-false", tGuardFalse}, {"guard-false-arrived", tGuardFalseArrived},
@@ -688,6 +751,8 @@ const std::vector<std::pair<const char *, Test>> kTests = {
     {"bypass", tBypass}, {"phase", tPhase}, {"nanowait", tNanowait}, {"mwait", tMwait},
     {"demote", tDemote}, {"kill", tKill}, {"late-report", tLateReport}, {"order", tOrder},
     {"credit", tCredit}, {"finish", tFinish}, {"area", tArea},
+    {"re-wait", tReWait}, {"op-behind", tOpBehind}, {"drain-yield", tDrainYield},
+    {"injected-op1", tInjectedOp1},
 };
 
 /// Every CCV_BREAK the core reads.
@@ -701,6 +766,7 @@ const char *const kControls[] = {
     "syu-kill-ack-late", "syu-final-exit-checks", "init-at-arrivals-waits",
     "syu-inject-id-16", "syu-inject-id-count", "syu-no-check-hold",
     "syu-check-hold-exits-only", "syu-inject-early-release",
+    "syu-bar-no-parity", "syu-op-at-d", "syu-drain-no-yield",   // S14 (P1 to P3)
 };
 
 /// Runs the suite; returns the failures.
@@ -710,16 +776,24 @@ struct Census {
   std::vector<std::string> fired;
 };
 
+std::string g_trace_dir;   ///< --trace <dir>: each test's syu_ctx lock-step trace
+
 unsigned runAll(const std::string &brk, bool verbose, Census *cs = nullptr) {
   unsigned bad = 0;
   for (const auto &tc : kTests) {
     Rig r(brk);
+    std::FILE *tf = nullptr;
+    if (!g_trace_dir.empty()) {
+      tf = std::fopen((g_trace_dir + "/" + tc.first + ".syct").c_str(), "wb");
+      if (tf) r.core.setTrace(tf);
+    }
     Result res;
     tc.second(r, res);
     if (cs) {
       for (const auto &b : r.bins) cs->bins[b.first] += b.second;
       cs->fired.insert(cs->fired.end(), r.all_fails.begin(), r.all_fails.end());
     }
+    if (tf) { r.core.setTrace(nullptr); std::fclose(tf); }
     if (res.ok && !r.fails.empty()) { res.ok = false; res.why = r.fails.front(); }
     if (!res.ok) {
       ++bad;
@@ -747,7 +821,7 @@ const char *const kBins[] = {
     "syu_completion_bypass", "syu_fwd_m", "syu_fwd_w",
     "syu_d_hold_counted", "syu_d_hold_op", "syu_d_hold_cru", "syu_d_hold_check",
     "syu_init_completes_all", "syu_init_over", "syu_exit_partial", "syu_exit_final_cta",
-    "syu_report_dead_slot",
+    "syu_report_dead_slot", "syu_drain_yield",
 };
 
 /// Every never-happens check the core asserts (S12, S13 (2)), by a phrase of
@@ -759,7 +833,7 @@ const char *const kChecks[] = {
     "no op 0 freed it", "still holds", "with answers unsent", "with lanes",
     "which is not live", "is 16 or more", "F-BARRIER at dispatch", "but not context",
     "past CCV_SYU_KILL_ACK_BOUND", "still wait at the end",
-    "is released by completion",
+    "is released by completion", "cycles after an op 1",
 };
 
 /// --census: S13 (1) and (2) at the unit level.
@@ -793,6 +867,12 @@ int census() {
 }
 
 int main(int argc, char **argv) {
+  if (argc > 2 && !std::strcmp(argv[1], "--trace")) {   // every test, each writing its trace
+    g_trace_dir = argv[2];
+    const unsigned bad = runAll("", true);
+    std::printf("syu-test --trace: %zu traces in %s\n", kTests.size(), argv[2]);
+    return bad ? 1 : 0;
+  }
   if (argc > 1 && !std::strcmp(argv[1], "--census")) return census();
   if (argc > 1 && !std::strcmp(argv[1], "--controls")) {
     unsigned unproven = 0;
