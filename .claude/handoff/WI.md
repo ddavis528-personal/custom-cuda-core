@@ -16,7 +16,7 @@ approved). Wake only on notices or Daniel.
 - Merge only a SWEEP-n source commit, or a peer's pushed branch that bears
   on WI's work, with a merge commit. Newest: SWEEP-12 a1c70b703; TI's
   430a88182 (ccr-183cc441-doowtf, TI-880/883/884/887 with WI-87's patch).
-- Register: WI tab rev 154; last minted WI row WI-92 (to WA: hold confirmed, NGD-1 cut last, WI-90 allowance figure corrected, asks credit waiver for cr_src count_q and CG-5 for cco; next WI-93).
+- Register: WI tab rev 154 (bookmarks WA 219, TI 903); last minted WI row WI-92 (to WA: hold confirmed, NGD-1 cut last, WI-90 allowance figure corrected, asks credit waiver for cr_src count_q and CG-5 for cco; next WI-93).
   Bookmarks: WA 218, RAU tab 189, TI 901, PI 65, IN 111, SW 40, SI 15 (SI-8 FYI: V-64 to OA/OI). OA 720 (OA 719 FYI: V-64 is OOE's, bound 5 from dequeue; OI fixes the model; OA session session_01TbX2MyX6quhjarDR7J2bMR).
 - A container restart kills a running gate: gate-wait exit 4, then rerun
   gate-push with CCV_RESUME=1. The gate's abc run can leave cecmiter.aig in
@@ -29,6 +29,35 @@ approved). Wake only on notices or Daniel.
 - WI/history.md: Earlier, Older, Register state (grep only).
 
 ## Next, in order (newest first)
+- w2 steps 160-166 (unpushed, each benched on the six baselines with a
+  failing control), on TI's merged 48463ec75 (cr_src THR_OUT): 160-163 the
+  demote's edmw/edmv/hacd/hdmw and pdq_u_dm in hdm's gate (hdm_en + hacd +
+  rst; 27/33%, within waiver (10)'s floors 19/22); 161 ebdp/ebdv/mgb in
+  hbd's gate, ebdw gone; 164 ifv split into hfr/hpk/hd0 gates (bits 0/4 are
+  edmv/ebdv; mgr_cover); 165 t1v_v_dv as t1v_q; 166 THR_OUT 1 on u_dm, sy,
+  fl, rm, fm, pm (TI-916). At 164: 5414 flops, non-CG-3 leftovers 34 (from
+  61): c1s 4, t1v_v_dv 4 (gone at 165), pay_o dm 5 + rm 6, count_q 3 each.
+  NGD at 164: flop-flop 25.6; NGD-3 adm_g 25.4, gth 27.3, kend 25.0, pt 25.3.
+  Step 166 measurement ($S/cgbudngd.sh w2 166, plus check-ngd --unit
+  rau_admit for TI-916's kv_ca01h) done: flop-flop 25.6, now fbr_q (step 158's and-or), then fbrt/fbrw
+  24.4, c1pbq and u_ao.want 24.3; thr_q paths gone; NGD-3 adm_g 25.4, gth 26.5,
+  kend 25.3. Non-CG-3 leftovers 36 (THR_OUT adds thr_q groups of 3 in fm, pm, rm).
+  rau_admit kv_ca01h 13.8 of 14 (map; 14.2 under map -r) via killing ->
+  abort_nd -> exh_nd -> hst, not 435f0aed4's insert path. A late select on
+  dead|killing(|kabort) got kv to 11.0-12.4 but pushed kph/dead over (hst,
+  slive); reverted, kept at $S/adm-lateselect.sv.
+- WA re:WI-92 (WA rev 219): rtfp_hold and the NGD-1 cut-last plan accepted;
+  gth and dt_ca01h (and now pt_ca01h) are cuts before the move, not budgets.
+  (a) count_q and (b) cco held on questions; answer them first in WI-93:
+  (a) no slack: the loop is CCV_CREDIT_DEPTH 4 = RT_ABUT 2 + TURNAROUND 2,
+  formal-proved full rate at 4, not 3; give count_q change rates. (b) the
+  widened cz clear term (dropped 158) cost cnz CG-3 40/56%; a flopped cclr
+  loses the delay cycle's events against rau_kill's clear ordering; pay_o is
+  gated (valid flop), short only by width. rtfp_hold hits: idle 0, medium
+  23, high 54 (of 4006), seed 1 559.
+- TI-916 (TI rev 903): THR_OUT landed (48463ec75); WI-82's kv margin is in
+  435f0aed4, already on our branch; report kv_ca01h on our tip.
+- Bookmarks: WA 219, TI 903.
 - w2 steps 155-159 (unpushed, benched, controls): 155 crst_v_dv gone, 156
   crst and-or under row_en, 157 tsoh/tslq/prov under hpk_en, 158 fallback
   read (fbf/fbr/fbrt/fbrw) and-or under fb_en, 159 cco one-hot clear index
