@@ -46,6 +46,10 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   miu_block), pin 7596190+ (SA, CP-115) then AR-534 CCV_W_CODE_IMAGE isa.
 - FA-34: rows for the 285 unclaimed records (kernel-reachable first), then
   gen-ops --complete default, before DEC/FET RTL sign-off.
+- Queued (low): MI-228, MIU stub wedges on unbounded coremark128 with the DCU
+  stub at cycle 306,508 (memop response_within_n every cycle, retired 101631;
+  a memop credit never returned); triage with CCV_MIU_IMPL=stub
+  CCV_DCU_IMPL=stub ccv-skel --cycles 310000, answer MI-228.
 - Queued: TI-885 DEC stub fetch_fault crack + CRU/FET invalidate handle;
   TI-884 controls once OI reads final_exit on waits; TI-881 FET merges.
 - Register: TI tab's last row is TI-912 at rev 899 (re:SI-8 (1), rung OI SI). SW route (TI-910) answered.
