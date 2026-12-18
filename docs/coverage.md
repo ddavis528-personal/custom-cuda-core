@@ -61,16 +61,20 @@ must print the same `COVER` line as the C++ one.
 
 ## What is not reached, and why
 
-1. **Wrong-path execution.** FET predicts not-taken, and the stub fetches
-   nothing past a branch it will mispredict (it has no oracle record for the
-   wrong path). So a mispredict today exercises the redirect and the
-   checkpoint restore, but no squash: no wrong-path uop is renamed, issued or
-   discarded, no RAT is recovered, no store is discarded. MIU's bulk
-   discard (A-41) runs only as a demotion's, which takes loads, never a
-   store (TI-21). The interface gap is closed (A-70, applied:
-   every uop carries a 3-bit fetch epoch, and OOE drops stale ones before
-   rename, `--break stale-epoch` as the control); what remains is stub work,
-   step 1 below.
+1. **Wrong-path execution, beyond ALU rows (TI-860).** FET fetches past a
+   branch it mispredicts (TI-860, FI-7 (1)): the predicted path, from lines
+   it already holds, its words decoded by the opcode table's encoding alone
+   (class wrong, no record), until the redirect squashes them. So a
+   mispredict now renames, issues and squashes wrong-path ALU and
+   immediate-move uops (`wrong_path_fetched`, `wrong_path_decoded`), and a
+   word no row claims goes once as F-ILLEGAL (`wrong_path_illegal`). The
+   path stops at any other row (`wrong_path_stop`): no wrong-path load,
+   store, branch, exit, barrier or collective is fetched yet, so no store is
+   discarded and MIU's bulk discard (A-41) runs only as a demotion's (TI-21).
+   Controls: `wp-decode-swap` (the encoding decode, held to every
+   correct-path record of those rows), `wrong-path-retire` (retire names a
+   wrong-path uop); `CCV_WRONG_PATH=0` runs the old wait for comparison.
+   What remains is step 1 below.
 2. **A restored diverged warp's order (TI-27 (c)).** FET cannot know the
    fairness state at a demotion's boundary, so it saturates the counter
    (AR's response TI-27), and the first pick after the restore may go to a
@@ -116,15 +120,14 @@ must print the same `COVER` line as the C++ one.
 
 ## Next, in order
 
-1. **Wrong-path fetch and squash** (A-70 is settled). FET fetches past a
-   predicted branch for as long as it has a decode for the next PC (in a
-   loop, the exit path is decoded on the last iteration). Wrong-path uops get
-   their own identity class, the lanes check nothing for them, and the final
-   compare and retire order check that none leaked. OOE squashes the ROB
-   younger than the branch, restores its RAT, returns the squashed
-   destinations to the free list, and bulk-discards the warp's younger
-   stores. Controls: a squashed write that lands, a squashed store that
-   commits, a register freed twice.
+1. **Wrong-path memory and control rows.** FET's wrong path (TI-860) stops
+   at the first row that is not ALU or an immediate move. Next: wrong-path
+   loads (MIU answers an address no record checks; DCU's merge lookup must
+   test the class), then stores (a squashed store must never commit:
+   control `wrong-path-store`, the final memory compare names it), then
+   branches and exits on the wrong path. Each needs the record-lookup sites
+   in MIU's, DCU's and RCU's models to tolerate class wrong (their owners'
+   files).
 2. **Divergence** (A-69 is settled): a tail warp (`n` not a multiple of
    32, so the bounds branch splits the warp), if/else with reconvergence, and
    masked loads masked by the issue mask rather than a guard.
