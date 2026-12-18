@@ -39,6 +39,7 @@
 #include "ccv_params.h"
 
 #include <array>
+#include <cstdio>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -135,6 +136,31 @@ struct Hooks {
 };
 
 /// S12's reported (not pass or fail) figures.
+/// One cycle of the syu_ctx lock-step trace (S15's bench): what each slice's
+/// inputs carry this cycle, from the model's own stage state as the cycle
+/// starts (before the kill), and every context's state as the cycle ends.
+/// Cycles in which nothing reaches a slice and no state changes are not
+/// written. Layout is the bench's (test/syu/ctx_tb.cpp); kTraceVersion
+/// changes with it.
+struct TraceRec {
+  uint64_t cycle;
+  uint8_t x_v, x_ctx, x_kind, m_v, m_ctx, m_kind, m_id, m_held, m_parity, m_aux_nz, pad0[6];
+  uint32_t m_issue, m_guard, m_met, m_expect;
+  uint8_t o1_v, o1_op, o1_warp, o1_slot, o2_v, o2_op, o2_warp, o2_slot;
+  uint32_t o1_mask, o2_mask;
+  uint8_t c1_v, c1_slot, c2_v, c2_slot, c2_id, c2_parity, c2_first, c2_final;
+  uint8_t kill, tw_v, tw_id, mw_v, mw_id, cancel_ok, pad1[2];
+  uint32_t kill_mask;
+  uint8_t can[4];
+  uint8_t snd_v[4], snd_warp[4];   ///< A's sends this cycle: ooe, fet, rau, and the cancel (not a FIFO pop)
+  uint16_t flags[32];              ///< valid resident held armed wake_pending timer_live ready_pending
+                                   ///< cancel_pending killed (bits 0-8), slot (bits 9-11)
+  uint32_t pending[32];
+  uint8_t lw[32][32];              ///< kind | id << 2 | expect << 6
+};
+constexpr uint32_t kTraceMagic = 0x53594354u;   ///< "SYCT"
+constexpr uint32_t kTraceVersion = 1;
+
 struct Stats {
   uint64_t reports = 0, ops = 0, completions = 0;
   uint64_t d_hold_counted = 0, d_hold_op = 0, d_hold_check = 0, d_hold_cru = 0;
@@ -178,6 +204,8 @@ public:
   void finish();
 
   const Stats &stats() const { return st_; }
+  /// Writes the syu_ctx lock-step trace to f (TraceRec), from now on.
+  void setTrace(std::FILE *f);
   /// S2's flop count and the area in RF-bit units (AR 565): reported at M0.
   static unsigned flopCount();
   static unsigned areaRfBits();
@@ -309,6 +337,10 @@ private:
   struct Tail { uint64_t from = 0; bool open = false; };
   std::array<Tail, kCtx> tail_{};
 
+  std::FILE *trace_ = nullptr;
+  TraceRec tr_{}, tr_last_{};
+  void traceStart(const Inputs &in);
+  void traceEnd();
   Knobs kn_;
   Hooks h_;
   Stats st_{};

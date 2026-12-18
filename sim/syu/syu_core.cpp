@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstdarg>
 #include <cstdio>
+#include <cstring>
 
 namespace ccv {
 namespace syu {
@@ -71,6 +72,7 @@ std::vector<Send> Core::cycle(uint64_t now, const Inputs &in) {
   ++st_.cycles;
   wr_ = Wr();
   std::vector<Send> out;
+  if (trace_) traceStart(in);
   if (in.kill) kill(in.kill_mask, in.kill_epoch);
   // A reads pending as the cycle starts; C's moves this cycle reach the
   // send flops next cycle (S1: an arrive's answers at R + 5).
@@ -91,6 +93,7 @@ std::vector<Send> Core::cycle(uint64_t now, const Inputs &in) {
     if (x_.valid && x_.r.warp == wr_.row) x_.rd[wr_.arr] = wr_.data;
   }
   killCheck();
+  if (trace_) traceEnd();
   // Reported figures.
   unsigned pc = 0, pl = 0;
   for (unsigned c = 0; c != kCtx; ++c)
@@ -163,6 +166,7 @@ void Core::stageA(const Inputs &in, std::vector<Send> &out) {
     if (!in.can[kRauReady]) break;
     answered(c, x.pending, "ccv_syu_rau_ready");
     out.push_back({kRauReady, c, 0});
+    tr_.snd_v[2] = 1, tr_.snd_warp[2] = uint8_t(c);
     x.pending = 0;
     x.ready_pending = false;
     hit("syu_ready_sent");
@@ -177,6 +181,7 @@ void Core::stageA(const Inputs &in, std::vector<Send> &out) {
     if (!in.can[kOoeRel]) break;
     answered(c, x.pending, "ccv_syu_ooe_rel");
     out.push_back({kOoeRel, c, 0});
+    tr_.snd_v[0] = 1, tr_.snd_warp[0] = uint8_t(c);
     x.pending = 0;
     x.held = false;
     hit("syu_ooe_rel");
@@ -191,6 +196,7 @@ void Core::stageA(const Inputs &in, std::vector<Send> &out) {
     if (!in.can[kFetRel]) break;
     answered(c, x.pending, "ccv_syu_fet_rel");
     out.push_back({kFetRel, c, x.pending});
+    tr_.snd_v[1] = 1, tr_.snd_warp[1] = uint8_t(c);
     x.pending = 0;
     hit("syu_fet_rel");
     ++st_.sent[kFetRel];
@@ -206,7 +212,10 @@ void Core::stageA(const Inputs &in, std::vector<Send> &out) {
     const Send s = cru_q_.front();
     cru_q_.pop_front();
     out.push_back(s);
-    if (s.value == 0) { ctx_[s.warp].timer_live = false; hit("syu_cru_cancel"); }
+    // A queued 0 always has its context's count right behind it (cruSend),
+    // which made the timer live: the pop leaves timer-live alone (S15: no
+    // slice event at the pop).
+    if (s.value == 0) hit("syu_cru_cancel");
     else hit("syu_cru_wait_sent");
     ++st_.sent[kCruWait];
   } else if (cru_q_.empty() && in.can[kCruWait] && in.cru_credits > cru_reserved_) {
@@ -215,6 +224,7 @@ void Core::stageA(const Inputs &in, std::vector<Send> &out) {
       if (!x.cancel_pending) continue;
       if (brk("syu-no-op1-cancel")) { x.cancel_pending = false; break; }
       out.push_back({kCruWait, c, 0});
+      tr_.snd_v[3] = 1, tr_.snd_warp[3] = uint8_t(c);
       x.cancel_pending = false;
       x.timer_live = false;
       hit("syu_cru_cancel");
@@ -1106,6 +1116,69 @@ void Core::killCheck() {
   if (lat > kKillAckBound)
     fail("kill_ack %llu cycles after the mask, past CCV_SYU_KILL_ACK_BOUND (%u)",
          (unsigned long long)lat, kKillAckBound);
+}
+
+// ---------------------------------------------------------------- trace --
+
+void Core::setTrace(std::FILE *f) {
+  trace_ = f;
+  if (!f) return;
+  const uint32_t hdr[3] = {kTraceMagic, kTraceVersion, uint32_t(sizeof(TraceRec))};
+  std::fwrite(hdr, sizeof hdr, 1, f);
+  tr_last_ = TraceRec();
+}
+
+void Core::traceStart(const Inputs &in) {
+  TraceRec &t = tr_;
+  t = TraceRec();
+  t.cycle = now_;
+  auto changesCtx = [](unsigned k) { return k == kWait || k == kWaitPhase || k == kNanowait || k == kMwait || k == kArm; };
+  if (x_.valid && changesCtx(x_.r.kind)) { t.x_v = 1; t.x_ctx = uint8_t(x_.r.warp); t.x_kind = uint8_t(x_.r.kind); }
+  if (m_.valid && changesCtx(m_.r.kind)) {
+    const Report &r = m_.r;
+    t.m_v = 1; t.m_ctx = uint8_t(r.warp); t.m_kind = uint8_t(r.kind); t.m_id = uint8_t(r.id);
+    t.m_held = r.held; t.m_aux_nz = r.aux != 0;
+    t.m_parity = (r.kind == kWait) ? uint8_t(ent_[entryOf(r.slot % kSlots, r.id)].parity) : 0;
+    t.m_issue = r.issue; t.m_guard = r.guard; t.m_met = m_.met;
+    t.m_expect = r.kind == kWaitPhase ? r.aux : 0;
+  }
+  auto op = [](const OpStage &o, uint8_t &v, uint8_t &k, uint8_t &w, uint8_t &sl, uint32_t &m) {
+    if (!o.valid) return;
+    v = 1; k = uint8_t(o.o.op); w = uint8_t(o.o.warp % kCtx); sl = uint8_t(o.o.slot % kSlots); m = o.o.warp_mask;
+  };
+  op(o1_, t.o1_v, t.o1_op, t.o1_warp, t.o1_slot, t.o1_mask);
+  op(o2_, t.o2_v, t.o2_op, t.o2_warp, t.o2_slot, t.o2_mask);
+  if (c1_.valid) { t.c1_v = 1; t.c1_slot = uint8_t(c1_.slot); }
+  if (c2_.valid) {
+    t.c2_v = 1; t.c2_slot = uint8_t(c2_.slot); t.c2_id = uint8_t(c2_.id); t.c2_parity = uint8_t(c2_.parity);
+    t.c2_first = c2_.first; t.c2_final = c2_.final;
+  }
+  if (in.kill) { t.kill = 1; t.kill_mask = in.kill_mask; }
+  if (in.twake) { t.tw_v = 1; t.tw_id = uint8_t(in.twake_id % kCtx); }
+  if (in.mwake) { t.mw_v = 1; t.mw_id = uint8_t(in.mwake_id % kCtx); }
+  for (unsigned i = 0; i != kChans; ++i) t.can[i] = in.can[i];
+  t.cancel_ok = cru_q_.empty() && in.can[kCruWait] && in.cru_credits > cru_reserved_;
+}
+
+void Core::traceEnd() {
+  TraceRec &t = tr_;
+  for (unsigned c = 0; c != kCtx; ++c) {
+    const Ctx &x = ctx_[c];
+    t.flags[c] = uint16_t(x.valid | x.resident << 1 | x.held << 2 | x.armed << 3 | x.wake_pending << 4 |
+                          x.timer_live << 5 | x.ready_pending << 6 | x.cancel_pending << 7 | x.killed << 8 |
+                          (x.slot & 7u) << 9);
+    t.pending[c] = x.pending;
+    for (unsigned l = 0; l != kLanes; ++l)
+      t.lw[c][l] = uint8_t(lw_[c][l].kind | lw_[c][l].id << 2 | lw_[c][l].expect << 6);
+  }
+  const bool in_any = t.x_v || t.m_v || t.o1_v || t.o2_v || t.c1_v || t.c2_v || t.kill || t.tw_v || t.mw_v ||
+                      t.snd_v[0] || t.snd_v[1] || t.snd_v[2] || t.snd_v[3] || twake_mask_ || mwake_mask_;
+  const bool changed = std::memcmp(t.flags, tr_last_.flags, sizeof t.flags) ||
+                       std::memcmp(t.pending, tr_last_.pending, sizeof t.pending) ||
+                       std::memcmp(t.lw, tr_last_.lw, sizeof t.lw);
+  if (!in_any && !changed) return;
+  std::fwrite(&t, sizeof t, 1, trace_);
+  tr_last_ = t;
 }
 
 // --------------------------------------------------------------- finish --

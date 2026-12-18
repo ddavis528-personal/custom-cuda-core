@@ -776,16 +776,24 @@ struct Census {
   std::vector<std::string> fired;
 };
 
+std::string g_trace_dir;   ///< --trace <dir>: each test's syu_ctx lock-step trace
+
 unsigned runAll(const std::string &brk, bool verbose, Census *cs = nullptr) {
   unsigned bad = 0;
   for (const auto &tc : kTests) {
     Rig r(brk);
+    std::FILE *tf = nullptr;
+    if (!g_trace_dir.empty()) {
+      tf = std::fopen((g_trace_dir + "/" + tc.first + ".syct").c_str(), "wb");
+      if (tf) r.core.setTrace(tf);
+    }
     Result res;
     tc.second(r, res);
     if (cs) {
       for (const auto &b : r.bins) cs->bins[b.first] += b.second;
       cs->fired.insert(cs->fired.end(), r.all_fails.begin(), r.all_fails.end());
     }
+    if (tf) { r.core.setTrace(nullptr); std::fclose(tf); }
     if (res.ok && !r.fails.empty()) { res.ok = false; res.why = r.fails.front(); }
     if (!res.ok) {
       ++bad;
@@ -859,6 +867,12 @@ int census() {
 }
 
 int main(int argc, char **argv) {
+  if (argc > 2 && !std::strcmp(argv[1], "--trace")) {   // every test, each writing its trace
+    g_trace_dir = argv[2];
+    const unsigned bad = runAll("", true);
+    std::printf("syu-test --trace: %zu traces in %s\n", kTests.size(), argv[2]);
+    return bad ? 1 : 0;
+  }
   if (argc > 1 && !std::strcmp(argv[1], "--census")) return census();
   if (argc > 1 && !std::strcmp(argv[1], "--controls")) {
     unsigned unproven = 0;

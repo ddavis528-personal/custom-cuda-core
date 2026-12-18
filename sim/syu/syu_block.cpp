@@ -18,6 +18,8 @@
 //                     demoted waiter, TI-888, TI-899). =0: no CRU, timed and
 //                     monitored waits return at once (Knobs::cru).
 //   CCV_SYU_STATS=1   S13's reported figures on stderr at the end.
+//   CCV_SYU_CTX_TRACE=<file>  the syu_ctx lock-step trace (syu::TraceRec;
+//                     test/syu/ctx_tb.cpp replays it into the RTL slices).
 // CCV_SYU_IMPL=model selects this file (makeImpl, kernel.cpp; TI-872).
 //===----------------------------------------------------------------------===//
 #include "stub.h"
@@ -49,7 +51,13 @@ public:
                                  [this](unsigned w, unsigned id) {
                                    k_.hit("bar_complete");   // the stub's bin
                                    k_.barCompleted(w, id);
-                                 }}) {}
+                                 }}) {
+    if (const char *t = std::getenv("CCV_SYU_CTX_TRACE"); t && *t) {
+      trace_ = std::fopen(t, "wb");
+      if (!trace_) k_.fail("syu: cannot write CCV_SYU_CTX_TRACE %s", t);
+      core_.setTrace(trace_);
+    }
+  }
   /// The model's bins, and the stub's name for the same event beside each,
   /// so check-kernel's COVER counts read the same in either block.
   void hit(const char *b) {
@@ -63,6 +71,7 @@ public:
       if (!std::strcmp(b, m[0])) k_.hit(m[1]);
   }
   ~SyuModel() override {
+    if (trace_) std::fclose(trace_);
     if (!envu("CCV_SYU_STATS", 0)) return;
     const S::Stats &s = core_.stats();
     std::fprintf(stderr,
@@ -197,6 +206,7 @@ private:
 
   const unsigned cru_;
   S::Core core_;
+  std::FILE *trace_ = nullptr;
   bool started_ = false, kill_ = false;
   uint32_t kill_mask_ = 0;
   unsigned kill_epoch_ = 0;
