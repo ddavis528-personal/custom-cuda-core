@@ -545,7 +545,7 @@ typedef struct packed {
   logic [ccv_params_pkg::CCV_W_WARP_ID-1:0]      warp_id;
   logic [ccv_params_pkg::CCV_W_TIER1_ID-1:0]     tier1_id;
   logic [ccv_params_pkg::CCV_W_VA-1:0]           start_pc;
-  logic [2*(ccv_params_pkg::CCV_W_VA-ccv_params_pkg::CCV_L_PAGE_SHIFT)-1:0] code_bounds;
+  logic [2*(ccv_params_pkg::CCV_ADDR_BITS-ccv_params_pkg::CCV_L_PAGE_SHIFT)-1:0] code_bounds;
   logic [ccv_params_pkg::CCV_W_ASID-1:0]         asid;
   logic [ccv_prov_pkg::CCV_P_W_CTA_SLOT-1:0]     cta_slot;
   logic [ccv_params_pkg::CCV_W_LANE_MASK-1:0]    live_mask;
@@ -633,6 +633,8 @@ typedef struct packed {
   logic [ccv_params_pkg::CCV_W_WARP_ID-1:0]      warp_id;
   logic [ccv_params_pkg::CCV_W_TIER1_ID-1:0]     tier1_id;
   logic                                          direction;
+  logic [ccv_params_pkg::CCV_W_ASID-1:0]         asid;
+  logic [2*(ccv_params_pkg::CCV_ADDR_BITS-ccv_params_pkg::CCV_L_PAGE_SHIFT)-1:0] code_bounds;
 } ccv_rau_fet_mig_t;
 
 typedef struct packed {

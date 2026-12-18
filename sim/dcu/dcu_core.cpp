@@ -44,8 +44,12 @@ Core::Core(const Config &c, Hooks &h) : c_(c), h_(h) {
   l1_.assign(size_t(c_.sets) * c_.ways, Way{});
   plru_.assign(size_t(c_.sets) * (c_.ways > 1 ? c_.ways - 1 : 0), 0);
   bfree_.assign(c_.banks, 0);
+  shh_seq_.assign(c_.banks, 0);
+  gl_seq_.assign(c_.banks, 0);
+  shh_q_.assign(c_.banks, false);
   go_.assign(c_.banks, {});
   hold_.assign(c_.banks, {});
+  pfc_.assign(c_.banks, {});
   gave_.assign(c_.banks, 0);
   bq_.resize(c_.banks);
   if (c_.pf.en) {   // MA-70
@@ -214,6 +218,7 @@ Core::Way *Core::install(uint64_t pa, const Line &l, bool owned, bool dirty) {
   w->data = l;
   w->owned = owned;
   w->dirty = dirty;
+  monTouch(*w);
   touch(*w);
   if (dirty) h_.dirty(pa, l);
   return w;
@@ -853,7 +858,22 @@ bool Core::eligible(unsigned b, size_t i) const {
     // that raises the level), the bank grants no new store read until that
     // entry's go, so no write is booked across its re-read; those booked
     // drain within the gap + 2. park-old-stores, the control, grants them.
-    if (a.k == Acc::StoreR && parkOld(b) && c_.brk != "park-old-stores") return false;
+    // DI-249 (b) (CCV_DCU_PARK_WANT=1): held while the park wants a go, so
+    // no write is booked after want rises.
+    if (a.k == Acc::StoreR && (c_.park_want == 1 ? parkWant(b) : parkOld(b)) && c_.brk != "park-old-stores") return false;
+    // MA rev 575: held at its grant while an older lookup of its line is
+    // between its read and its park decision.
+    if (a.k == Acc::StoreR && c_.store_hold &&
+        (c_.store_hold == 3 ? shh_seq_[b] != a.req.seq || shh_q_[b] : storeHold(b, a.line, a.req.seq))) {
+      h_.hit("dcu_store_hold");
+      if (c_.brk != "dcu-store-nohold") return false;
+    }
+    // MA rev 581 (a): dcu_bctl's gl_q, the cycle after ga loads: the pin
+    // check reads the old set's spin, so the store read waits.
+    if (a.k == Acc::StoreR && c_.store_gl && (shh_seq_[b] != a.req.seq || gl_seq_[b] != a.req.seq)) {
+      h_.hit("dcu_store_gl");
+      return false;
+    }
     // CCV_DCU_ST_CONFLICT (AR 484 (4)): a store hit loses its bank for k
     // cycles, as to a conflict, so the done hold's control has a late ue.
     if (a.k == Acc::StoreR && c_.st_conflict && now_ < a.born + c_.st_conflict) return false;
@@ -871,6 +891,10 @@ bool Core::eligible(unsigned b, size_t i) const {
     // (the RTL's form: its way is known a cycle after its snapshot, the
     // write a cycle on, however late the snapshot; DI-43)
     if (c_.victim_at >= 2 && a.fb != ~0u && now_ < a.born + 2) return false;
+    if (c_.vdirty_lag && a.vval && now_ < a.born + 2 + c_.vdirty_lag) {
+      h_.hit("dcu_vdirty_lag_wait");
+      return false;
+    }
     // No pin on its victim holds it (DI-158, MA rev 465 (b), which drops
     // MA rev 408's hold): the pick skipped pinned ways, and no answer on a
     // reserved victim parks after it (victimHit()); fillWrite() CHECKs it.
@@ -882,6 +906,7 @@ bool Core::eligible(unsigned b, size_t i) const {
       if (bq_[b][j].k == Acc::EvictR && bq_[b][j].fb == a.fb) return false;
     return true;
   case Acc::EvictR:
+    if (c_.vdirty_lag && now_ < a.born + 2 + c_.vdirty_lag) return false;
     return wb_used_ < c_.wb;   // DI-21: waits for a writeback buffer
   case Acc::StoreW:
   case Acc::EccR:
@@ -970,6 +995,7 @@ void Core::serveLook(const Req &r, uint64_t born) {
       w->flip = -1;   // the RMW's read corrects, its write is good (MA-28 (c))
       w->ecc_wr = false;
       merge(w->data, r);
+      monTouch(*w, true);
       w->dirty = true;
       touch(*w);
       h_.dirty(r.pa, w->data);
@@ -983,6 +1009,7 @@ void Core::serveLook(const Req &r, uint64_t born) {
     return;
   }
   const bool hit = w && (r.op == Op::Read || w->owned || (r.op == Op::AtomRead && c_.brk == "excl-answer-shared"));
+  if (r.arm) monArm(r, hit ? w : nullptr);
   // Pipe C's fold compare (slice 1, MA-30): a lookup whose fold matches no
   // valid way of its set is a miss that reads nothing (dcu_bctl clears the
   // SRAM ce at D1, so the bank's next cycle is free); a fold match on a
@@ -1144,6 +1171,7 @@ void Core::serveLook(const Req &r, uint64_t born) {
   ++st_.hits;
   if (w->pf) {   // MA-70: a demand's first use of a prefetched line
     w->pf = false;
+    if (c_.pf_clr_drop) pfcap_.push_back(PfCap{size_t(w - l1_.data()), w->line, now_ + 2});   // DI-232 (3): kb may drop it
     h_.hit("dcu_pf_useful");
     pfTrain(r.pa, true, false);
   }
@@ -1336,6 +1364,7 @@ void Core::serve(const Acc &a, uint64_t born) {
     w->ecc_wr = false;
     // dcu-ue-merge-write, the control, writes the store over the lost bytes.
     if (!mue || c_.brk == "dcu-ue-merge-write") merge(w->data, a.req);
+    monTouch(*w, true);
     if (c_.brk != "dcu-st-dirty") {   // the control's write leaves the bit clear
       w->dirty = true;
       h_.dirty(a.line, w->data);
@@ -1357,6 +1386,12 @@ void Core::serve(const Acc &a, uint64_t born) {
       }
     st_.rd_wr_cycles += now_ - a.born;
     h_.hit("dcu_store_write");
+    // MA rev 571 (4b): dcu_bctl checks the booked write's line against the
+    // park (wck, a cycle ahead). A store read granted after an older load of
+    // its line read the bank, but before that answer parked, is not held by
+    // olderLook(), and its write then meets the pin: the parked load's
+    // re-read would return the younger store's data. Counted (DI-248).
+    if (parkPinned(a.line)) h_.hit("dcu_pin_store_write");
     h_.hit("dcu_store_rdwr_sum", now_ - a.born);
     if (now_ - a.born < c_.gap) h_.fail(fmt("dcu: store write %llu cycles after its read, under the gap %llu (TI-483)", now_ - a.born, c_.gap));
     if (now_ - a.born > c_.gap) h_.fail(fmt("dcu: store write %llu cycles after its read, not the gap %llu (part 3)", now_ - a.born, c_.gap));
@@ -1524,6 +1559,8 @@ void Core::schedule() {
     size_t old = bq_[b].size(), oldf = bq_[b].size();
     for (size_t i = 0; i != bq_[b].size(); ++i)
       if (eligible(b, i)) {
+        // dcu-reread-yields, the control: a re-read that yields never ages.
+        if (c_.brk == "dcu-reread-yields" && bq_[b][i].k == Acc::Look && bq_[b][i].req.reread) continue;
         if (rf && bq_[b][i].k == Acc::FillW) {
           if (oldf == bq_[b].size()) oldf = i;
           continue;
@@ -1641,13 +1678,21 @@ void Core::schedule() {
       book_[b].erase(bk);
       claim(b);
       serve(a, a.born);
+      // The bank order puts a booked write ahead of a mispredict's re-read
+      // (DCU tab, bank arbitration): one due now waits (dcu_bctl's re-read
+      // takes due + 2 with no wait of its own: DI-240's question).
+      for (const Acc &x : bq_[b])
+        if (x.k == Acc::Look && x.req.reread && x.ready == now_) h_.hit("dcu_reread_book_wait");
     }
     const bool next_booked = book_[b].count(now_ + 1) != 0;
+    if (next_booked)
+      for (const Acc &x : bq_[b])
+        if (x.k == Acc::Look && x.req.reread && x.ready == now_) h_.hit("dcu_reread_booknext_wait");
     // MA rev 462 (4): the re-read the free bit granted goes first; in a held
     // cycle the bank takes nothing (its new lookups lose, a mispredict's
     // re-read waits behind the go).
     bool took = false, hold = false;
-    if (c_.park_free) {
+    if (c_.park_free || c_.park_want) {
       const bool mp = rr != bq_[b].size();
       if (go_[b].erase(now_)) {
         // MA rev 463 (c): dcu_rarb gives no go a bank had last cycle
@@ -1679,10 +1724,20 @@ void Core::schedule() {
         if (!in.empty()) h_.hit("dcu_park_hold_lost", in.size());
         if (mp) h_.hit("dcu_park_hold_mispredict");
       }
+      // MA rev 577: a held fill yields to the park's hold or go only for a
+      // want decided before it aged (fhq, parkFree): one hold and its go.
+      // CHECK it; fill-aged-nohold, the control, must break DI-37's bound.
+      if ((took || hold) && hf != bq_[b].size()) {
+        h_.hit("dcu_fill_aged_yield");
+        h_.peak("dcu_fill_aged_yield_max", bq_[b][hf].ylds + 1);
+        if (++bq_[b][hf].ylds > 2 && c_.brk != "dcu-fill-aged-nohold")
+          h_.fail(fmt("dcu: a held fill buffer %llu yielded to the park's re-read %u cycles (MA rev 577: one hold and its go)",
+                      (unsigned long long)bq_[b][hf].fb, bq_[b][hf].ylds));
+      }
     }
     if (took || hold) {
     } else if ((bfree_[b] <= now_ && !next_booked) || (both && win != in.size())) {
-      if (hf != bq_[b].size() && !(rf && rr != bq_[b].size())) {
+      if (hf != bq_[b].size()) {   // ahead of a re-read (MA rev 565)
         if (!in.empty()) h_.hit("dcu_fill_held_block");
         h_.hit(bq_[b][hf].k == Acc::EvictR ? "dcu_evictr_held" : "dcu_fill_held");
         const Acc a = bq_[b][hf];
@@ -1693,13 +1748,26 @@ void Core::schedule() {
         // the read (ready, 2 on), without waiting K again.
         if (a.k == Acc::EvictR)
           for (Acc &x : bq_[b])
-            if (x.k == Acc::FillW && x.fb == a.fb) x.vheld = true;
-      } else if (!c_.park_free && parkReread(b)) {
+            if (x.k == Acc::FillW && x.fb == a.fb) { x.vheld = true; x.ylds = a.ylds; }
+      } else if (!c_.park_free && !c_.park_want && parkReread(b)) {
         if (!in.empty()) h_.hit("dcu_park_reread_block");
-      } else if (rr != bq_[b].size() || (!aged && fx != bq_[b].size())) {
-        const size_t i = rr != bq_[b].size() ? rr : fx;
+      } else if ((rr != bq_[b].size() && !(c_.brk == "dcu-reread-yields" && (aged || win != in.size()))) ||
+                 (!aged && fx != bq_[b].size())) {
+        // dcu-reread-yields: the control lets aged waiters and new leads
+        // pass a re-read, which the wait bound below must catch.
+        const size_t i = rr != bq_[b].size() && !(c_.brk == "dcu-reread-yields" && (aged || win != in.size())) ? rr : fx;
         if (!in.empty()) h_.hit(rr != bq_[b].size() ? "dcu_reread_block" : "dcu_fix_block");
         const Acc a = bq_[b][i];
+        if (rr != bq_[b].size() && a.ready < now_) {
+          h_.hit("dcu_reread_late");
+          h_.peak("dcu_reread_late_max", now_ - a.ready);
+          // MA rev 565: a re-read waits at most a booked write and its
+          // bank's held fills, 2 + 2 MSHR_PER_BANK accesses of 2 cycles.
+          const uint64_t rb = 2 * (2 + 2 * uint64_t(ccv::kDcuMshrPerBank));
+          if (now_ - a.ready > rb)
+            h_.fail(fmt("dcu: bank %zu re-read waited %llu cycles past ready, over %llu (MA rev 565)", size_t(b),
+                        (unsigned long long)(now_ - a.ready), (unsigned long long)rb));
+        }
         bq_[b].erase(bq_[b].begin() + long(i));
         claim(b);
         serve(a, a.born);
@@ -1789,7 +1857,24 @@ void Core::schedule() {
       }
     }
     parkFree(b, bfree_[b] == now_ + 2);
+    if (c_.store_hold == 3 || c_.store_gl) shhRecord(b);
   }
+}
+
+/// MA rev 578 (3) (b): the hold flop for the next cycle's store grant. The
+/// bank's head store read (its oldest queued) and its set's compare against
+/// the older lookups read and not yet at their park decision, from this
+/// cycle's end state; a head that changes by the grant holds a cycle.
+void Core::shhRecord(unsigned b) {
+  gl_seq_[b] = shh_seq_[b];
+  shh_seq_[b] = 0;
+  shh_q_[b] = false;
+  for (const Acc &x : bq_[b])
+    if (x.k == Acc::StoreR) {
+      shh_seq_[b] = x.req.seq;
+      shh_q_[b] = storeHold(b, x.line, x.req.seq);
+      return;
+    }
 }
 
 /// A CE entry whose load's first answer has not launched (late, waiting for
@@ -1809,6 +1894,29 @@ bool Core::parkOld(unsigned b) const {
   return false;
 }
 
+bool Core::parkWant(unsigned b) const {
+  for (const Rsp &x : late_)
+    if (x.parked && !x.fly && x.bank >= 0 && unsigned(x.bank) == b && !ceWaits(x)) return true;
+  return false;
+}
+
+/// MA rev 575: a lookup of `line`, older than `seq`, read and not yet at its
+/// launch (where it answers or parks), or late and unparked.
+bool Core::storeHold(unsigned b, uint64_t line, uint64_t seq) const {
+  auto in = [&](const Rsp &x) {
+    if (!x.has_rq || x.fid >= 0 || x.rq.op == Op::Store || x.rq.seq >= seq) return false;
+    if (c_.store_hold == 2) return x.bank >= 0 && unsigned(x.bank) == b;   // the RTL's: any late answer of the bank
+    if (c_.store_hold == 3)   // MA rev 578 (3) (b): a late answer of the bank and the store's set (a cycle early, shhRecord())
+      return x.bank >= 0 && unsigned(x.bank) == b && (x.pa / kLineBytes) % c_.sets == (line / kLineBytes) % c_.sets;
+    return x.pa == line && bankOf(x.pa) == b;
+  };
+  for (const auto &x : timed_)
+    if (in(x.second)) return true;
+  for (const Rsp &x : late_)
+    if (!x.parked && in(x)) return true;
+  return false;
+}
+
 bool Core::capRead(const Acc &a) const {
   return a.k == Acc::Look && a.req.op != Op::Store && !a.req.reread && !a.req.ce_fix;
 }
@@ -1821,6 +1929,34 @@ bool Core::capRead(const Acc &a) const {
 /// park-hold-busy, the control, holds with work queued: the busy-hold bin
 /// must count it.
 void Core::parkFree(unsigned b, bool claimed) {
+  if (c_.park_want && ports_) {
+    // DI-249 (b): decided at G = now_ for the read at L-3 = now_ + 2.
+    if (!parkWant(b)) return;
+    if (go_[b].count(now_ + 1)) {   // a go last cycle (dcu_rarb, DI-146): none now, no hold
+      h_.hit("dcu_want_go_prev");
+      return;
+    }
+    // MA rev 577 (fhq): an aged fill (bctl's fill-hold flops) drops the
+    // want: no hold, no go, so a fill yields at most the hold and go decided
+    // before it aged, and the parked re-read yields once per aged fill,
+    // while that fill waits (DI-37's bound). dcu-fhq-off, a control, keeps
+    // the want, and the yield CHECK in schedule() must refuse it.
+    Acc *fhq = nullptr;
+    for (Acc &x : bq_[b])
+      if (!fhq && x.k == Acc::FillW && now_ >= x.ready + (x.vheld ? 0 : kFillHold)) fhq = &x;
+    if (fhq && c_.brk != "dcu-fill-aged-nohold" && c_.brk != "dcu-fhq-off") {
+      h_.hit("dcu_want_fhq");
+      h_.peak("dcu_want_fhq_max", ++fhq->fhqs);
+      return;
+    }
+    hold_[b].insert(now_ + 1);
+    if (!book_[b].empty() && book_[b].begin()->first <= now_ + 3) {   // bkw
+      h_.hit("dcu_want_bkw");
+      return;
+    }
+    go_[b].insert(now_ + 2);
+    return;
+  }
   if (!c_.park_free || !ports_) return;
   bool want = false;
   for (const Rsp &x : late_) want |= x.parked && !x.fly && x.bank >= 0 && unsigned(x.bank) == b && !ceWaits(x);
@@ -2145,7 +2281,10 @@ bool Core::startMiss(const Req &r, uint64_t d2, unsigned, const char **why) {   
     if (fullLine(r, c_.brk)) {
       miss_[id] = newMiss(MK::WriteAck, r.pa, {r}, r.wdata);
       Way *w = find(r.pa);
-      if (w) w->data = r.wdata;
+      if (w) {
+        w->data = r.wdata;
+        monTouch(*w, true);
+      }
       mlcReq(MlcOp::Write, r.pa, &r.wdata, id, r.tid, d2);
       stdLeave(bankOf(r.pa));   // the whole line's write leaves for MLC
       h_.hit("full_line");
@@ -2420,11 +2559,13 @@ bool Core::pickVictim(unsigned id) {
       m.vdirty = true;
       m.vline = w->line;
       bq_[b].push_back(Acc{Acc::EvictR, now_, ready, w->line, Req{}, id, {}});
+      bq_[b].back().vval = true;
     } else {
       h_.hit("dcu_evict_clean");
     }
   }
   bq_[b].push_back(Acc{Acc::FillW, now_, ready, m.line, Req{}, id, {}});
+  bq_[b].back().vval = w->valid && w->line != m.line;
   if (m.vdirty) bq_[b].back().r0 = ready;
   // dcu-wb-early, the control: the fill's write ahead of its victim's read.
   if (c_.brk == "dcu-wb-early" && m.vdirty) std::swap(bq_[b][bq_[b].size() - 1], bq_[b][bq_[b].size() - 2]);
@@ -2436,23 +2577,39 @@ bool Core::pickVictim(unsigned id) {
 /// bank a cycle, to its oldest fill still without a way whose set is
 /// outside the fold table's margin (a fill's fold write this cycle or
 /// last); dcu-fill-nomargin, the control, ignores the margin.
+///
+/// MA rev 566 (DI-243): a fill never snapshots while an older fill that
+/// still needs a way waits on its set, so an older fill only ever waits
+/// behind older ones. Here that is the order itself (oldest first, and a
+/// same-set waiter shares its older fill's margin), which the CHECK holds.
 void Core::pickVictims() {
   std::vector<char> took(c_.banks, 0);
+  std::vector<uint64_t> waiting;   // the sets of ready fills passed over this cycle
   for (size_t k = 0; k != vpend_.size();) {
     Miss &m = miss_.at(vpend_[k]);
     const unsigned b = bankOf(m.line);
-    if (m.f_at + c_.victim_at > now_ || took[b]) {
+    const uint64_t set = (m.line / kLineBytes) % c_.sets;
+    if (m.f_at + c_.victim_at > now_) {
+      ++k;
+      continue;
+    }
+    if (took[b]) {
+      waiting.push_back(set);
       ++k;
       continue;
     }
     if (c_.wp_bits && c_.brk != "dcu-fill-nomargin" && inMargin(m.line, now_)) {
       h_.hit("dcu_fill_snap_margin");
+      waiting.push_back(set);
       ++k;
       continue;
     }
+    if (std::find(waiting.begin(), waiting.end(), set) != waiting.end())
+      h_.fail(fmt("dcu: fill of line %llx snapshotted past an older fill waiting on its set (MA rev 566)", m.line));
     took[b] = 1;
     const uint64_t wait = now_ - (m.f_at + c_.victim_at);
     if (!pickVictim(vpend_[k])) {
+      waiting.push_back(set);
       ++k;
       continue;
     }
@@ -2519,6 +2676,7 @@ void Core::fillWrite(unsigned id) {
   w.ecc_wr = false;
   w.line = m.line;
   w.data = m.fl;
+  monTouch(w);
   w.owned = m.fown;
   w.dirty = m.fdirty;
   w.rsv = -1;
@@ -2698,6 +2856,7 @@ int Core::ueOnHit(Way &w) {
     if (c_.brk != "ue-no-track") ue_loc_.push_back(loc);
     w.valid = false;
     w.fvalid = false;
+    monTouch(w);
     h_.hit("ue_recover");
     return 1;
   }
@@ -2799,6 +2958,7 @@ void Core::probeServe(unsigned id) {
     bin = dirty ? "dcu_prb_inval_dirty" : w->owned ? "dcu_prb_inval_owned" : "dcu_prb_inval_shared";
     w->valid = w->owned = w->dirty = false;
     if (c_.brk != "dcu-prb-stale") w->fvalid = false;
+    monTouch(*w);   // a recall or invalidate; a downgrade changes no data
   } else {
     bin = dirty ? "dcu_prb_down_dirty" : w->owned ? "dcu_prb_down_owned" : "dcu_prb_down_shared";
     w->owned = w->dirty = false;
@@ -2829,6 +2989,9 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
   ports_ = &p;
   notices_.clear();
   Out o;
+  // rau_dcu_clr (PF-64): the freed contexts' entries, valid and trig.
+  // Applied in monCycle, where the RTL's flops take it.
+  if (p.mon_clr) h_.hit("dcu_mon_clr");
   // Hits' PLRU touches due now (D + 3), before this cycle's victim picks.
   for (auto it = touch_at_.begin(); it != touch_at_.end() && it->first <= now_; it = touch_at_.erase(it))
     plruTouchWay(it->second);
@@ -3256,8 +3419,60 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
     h_.hit("dcu_idle_cycles");
   }
   o.fill_release = fill_release_;
+  pfClrEdge();
+  o.mwake = monCycle();
   nfNext();
   return o;
+}
+
+/// dcu_btag's prefetch-bit clear (DI-232 (3), MA rev 559: the model drops
+/// exactly the clears the RTL drops), its flops one for one. A demand hit
+/// clears its way's bit at its bank access (D0, serveLook); btag captures
+/// the clear at D2, so it is judged here at D0 + 2, against the fills whose
+/// W (their bank access, fillWrite) is then. At D2: a fill writing the hit
+/// way wins (its bit stands); else, while the bank's hold (kb_q) is set,
+/// the clear is lost and the line keeps its bit (dcu_pf_clr_lost); else it
+/// is captured and pends. A pending clear writes in the first cycle no
+/// fill writes the bank, or merges into a fill to its set; while it pends,
+/// a fill W to another set of the bank sets the hold for the next cycle
+/// (dcu_pf_clr_held). A bank access holds its bank two cycles (claim), so
+/// no second D2 comes in the cycle after a capture or a fill's W: with no
+/// writer on btag's write port (state changes; none in the model or
+/// dcu_bctl yet, and its writes join the hold when they come) no clear is
+/// lost, and the bin stays 0 (pf-clr-drop, dcu_test).
+void Core::pfClrEdge() {
+  if (pfcap_.empty() && std::none_of(pfc_.begin(), pfc_.end(), [](const PfClr &p) { return p.v || p.kb; })) return;
+  for (unsigned b = 0; b != c_.banks; ++b) {
+    PfClr &p = pfc_[b];
+    std::vector<size_t> fs;   // the sets a fill's W writes in this bank now
+    for (size_t i : wnow_)
+      if (bankOf(l1_[i].line) == b) fs.push_back(size_t((l1_[i].line / kLineBytes) % c_.sets));
+    bool cap = false;
+    size_t cset = 0;
+    for (const PfCap &c : pfcap_) {
+      if (c.d2 != now_ || bankOf(c.line) != b) continue;
+      Way &w = l1_[c.way];
+      if (std::count(wnow_.begin(), wnow_.end(), c.way)) continue;   // the fill wins
+      if (p.kb) {
+        h_.hit("dcu_pf_clr_lost");
+        if (w.valid && w.line == c.line) w.pf = true;
+        continue;
+      }
+      h_.hit("dcu_pf_clr");
+      if (cap) h_.fail(fmt("dcu: two prefetch-bit clears in bank %u in one cycle (one D2 a bank)", b));
+      cap = true;
+      cset = size_t((c.line / kLineBytes) % c_.sets);
+    }
+    // The write port (pf_twe_, the unit tests' only) writes when no fill
+    // does, to another set: the clear waits and holds.
+    const bool pfree = fs.empty() ? !pf_twe_ : std::count(fs.begin(), fs.end(), p.set) != 0;
+    const bool pcvn = cap || (p.v && !pfree);
+    const size_t set = cap ? cset : p.set;
+    const bool kbn = pcvn && (fs.empty() ? pf_twe_ : std::any_of(fs.begin(), fs.end(), [&](size_t s) { return s != set; }));
+    if (kbn) h_.hit("dcu_pf_clr_held");
+    p = {pcvn, kbn, set};
+  }
+  pfcap_.erase(std::remove_if(pfcap_.begin(), pfcap_.end(), [&](const PfCap &c) { return c.d2 <= now_; }), pfcap_.end());
 }
 
 Pf::Counters Core::pfCounts() const {
@@ -3412,7 +3627,126 @@ uint32_t Core::cfgAccess(bool write, unsigned addr, uint32_t w) {
   }
 }
 
+// ---- dcu_mon (PF-64, TI-808; MA rev 555) ------------------------------------
+
+/// A write of a way's line (data, a fill or install over it, an
+/// invalidate), compared in its cycle (W) with every valid entry: a match
+/// sets trig at W's end. The way is kept for the arms in flight (r0, r1).
+/// dcu-mon-store-notrig, the control, lets a store's write pass unseen; the
+/// CHECK in monCycle must catch it.
+void Core::monTouch(const Way &w, bool store) {
+  if (store && c_.brk == "dcu-mon-store-notrig") return;
+  const int64_t loc = int64_t(&w - l1_.data());
+  mon_wl_.push_back(loc);
+  mon_t_touch_ = now_;
+  for (unsigned i = 0; i != kMon; ++i)
+    if (mon_[i].valid && mon_[i].loc == loc) {
+      mon_pend_ |= 1u << i;
+      h_.hit(store ? "dcu_mon_trig_store" : "dcu_mon_trig_line");
+    }
+}
+
+void Core::monSnap(Mon &m) {
+  m.sv = m.loc >= 0;
+  if (!m.sv) return;
+  const Way &w = l1_[size_t(m.loc)];
+  m.sline = w.valid ? w.line : ~0ull;
+  m.sdata = w.data;
+}
+
+/// A monitor's arm at its lookup (A, TI-808): a hit records the way, a miss
+/// records none and triggers at once (the fill that answers it would trigger
+/// it, so the way adds nothing). The entry is written at A+1's end, as
+/// dcu_mon.sv writes it, with trig set by a miss or by a write of the way at
+/// A or A+1 (a spurious wake at worst); a re-arm overwrites. The arm is seen
+/// at every look of its read (a mispredict's re-read, a relook), each before
+/// the read that answers it.
+void Core::monArm(const Req &r, const Way *hit) {
+  if (r.op != Op::Read || r.arm_warp >= kMon) {
+    h_.fail(fmt("dcu: an arm on a lookup of op %llu, warp %llu (TI-808: a read's, one of %llu contexts)",
+                unsigned(r.op), r.arm_warp, kMon));
+    return;
+  }
+  MonArm a;
+  a.warp = unsigned(r.arm_warp);
+  a.m.valid = true;
+  if (hit) {
+    a.m.loc = int64_t(hit - l1_.data());
+    monSnap(a.m);
+    h_.hit("dcu_mon_arm_hit");
+  } else {
+    h_.hit("dcu_mon_arm_miss");
+  }
+  marm_now_.push_back(a);
+  mon_t_arm_ = now_;
+}
+
+/// The cycle's end, dcu_mon.sv's flops (MA rev 560: a write at W wakes at
+/// W+2, a missing arm at A+3). The pick: the first entry by warp id with
+/// trig set, not one being armed, from the table as it stood this cycle; it
+/// goes out next cycle (mwake_q_) unless a clear takes it now, and either
+/// way its entry clears (the wake frees it: the warp re-arms if it waits
+/// again). rau_dcu_clr wins over a trig, an arm and a pick. Then the arms
+/// at A+1 write their entries and this cycle's writes land their trig.
+/// CHECK: an armed way, not triggered, holds what it held at its arm (a
+/// write that set no trig is a lost wake). Returns the wake sent now.
+int Core::monCycle() {
+  const int out = mwake_q_;
+  if (out >= 0) h_.hit("dcu_mwake");
+  const uint32_t clr = ports_ ? ports_->mon_clr : 0;
+  uint32_t arming = 0;
+  for (const MonArm &a : marm_q_) arming |= 1u << a.warp;
+  int pk = -1;
+  for (unsigned i = 0; i != kMon && pk < 0; ++i)
+    if (mon_[i].valid && mon_[i].trig && !(arming >> i & 1)) pk = int(i);
+  mwake_q_ = pk >= 0 && !(clr >> pk & 1) ? pk : -1;
+  if (pk >= 0) mon_[pk] = Mon{};
+  for (unsigned i = 0; i != kMon; ++i)
+    if (clr >> i & 1) mon_[i] = Mon{};
+  auto written = [&](int64_t loc) {
+    return loc >= 0 && std::find(mon_wl_.begin(), mon_wl_.end(), loc) != mon_wl_.end();
+  };
+  uint32_t armed = 0;
+  for (MonArm &a : marm_q_) {
+    Mon &m = mon_[a.warp];
+    if (clr >> a.warp & 1) continue;
+    if (a.ak) {   // a clear at A dropped it
+      m = Mon{};
+      continue;
+    }
+    if (m.valid) h_.hit("dcu_mon_rearm");
+    m = a.m;
+    m.trig = a.m.loc < 0 || a.r0 || written(a.m.loc);
+    armed |= 1u << a.warp;
+  }
+  unsigned ntrig = 0;
+  for (unsigned i = 0; i != kMon; ++i) {
+    Mon &m = mon_[i];
+    if (m.valid && !(armed >> i & 1) && !(clr >> i & 1) && (mon_pend_ >> i & 1)) m.trig = true;
+    ntrig += m.trig;
+    if (!m.valid || m.trig || !m.sv) continue;
+    const Way &w = l1_[size_t(m.loc)];
+    if ((w.valid ? w.line : ~0ull) != m.sline || w.data != m.sdata)
+      h_.fail(fmt("dcu: warp %llu's monitored way changed with no wake (TI-808)", i));
+  }
+  if (ntrig > 1) h_.hit("dcu_mwake_queued");
+  // This cycle's arms go to A+1, with the writes at A raced against them.
+  marm_q_.clear();
+  for (MonArm &a : marm_now_) {
+    a.r0 = written(a.m.loc);
+    a.ak = clr >> a.warp & 1;
+    marm_q_.push_back(a);
+  }
+  marm_now_.clear();
+  mon_wl_.clear();
+  mon_pend_ = 0;
+  return out;
+}
+
 bool Core::busy() const {
+  if (mon_pend_ || mwake_q_ >= 0 || !marm_q_.empty() || !marm_now_.empty()) return true;
+  for (const Mon &m : mon_)
+    if (m.trig) return true;
   if (!vpend_.empty() || !wbsend_.empty() || !ontime_.empty() || !miss_.empty() || !to_mlc_.empty() ||
       !timed_.empty() || !late_.empty() || !promised_.empty() ||
       !ent_due_.empty() || !wb_ack_due_.empty() || (ue_raised_ && !ue_sent_) || !pf_mlc_.empty())
@@ -3468,6 +3802,10 @@ void Core::pfTick() {
     for (const auto &m : miss_) inflight |= m.second.line == pa;
     if (find(pa) || inflight) {
       h_.hit("dcu_pf_drop_present");
+      // Its line in a writeback buffer alone (DI-245, MA rev 568): the
+      // RTL's khd, a prefetch of an unsent victim's line that would
+      // refetch stale data from MLC.
+      if (!find(pa) && wb_lines_.count(pa)) h_.hit("dcu_pf_drop_wb");
       p.onDrop();
       continue;
     }

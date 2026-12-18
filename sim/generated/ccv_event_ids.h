@@ -15,7 +15,7 @@ static constexpr uint32_t kSchemaVersion = 2;
 /// Semantic hash of the schema. Written into every trace header
 /// and checked on read, so a trace can never be silently
 /// interpreted against a schema it was not written under.
-static constexpr const char *kSchemaHash = "1706ebfd671be4cc";
+static constexpr const char *kSchemaHash = "fad6c4bfb62ea8d9";
 
 enum class EventClass : uint16_t {
   kLoadBearing = 0,          ///< exact match required (§1)
@@ -394,6 +394,7 @@ enum class IdClass : uint8_t {
   kNone = 0,
   kInstr = 1,
   kTxn = 2,
+  kWrong = 3,
 };
 enum ReplayReason : uint32_t {
   kReplayBranchRecovery = 1,

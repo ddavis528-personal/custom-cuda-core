@@ -454,7 +454,7 @@
     "instr_uid": 0,
     "unit": "ccv_cru_rau_grid",
     "channel_id": 57,
-    "payload_lo": 1441792,
+    "payload_lo": 4117,
     "payload_hi": 0
    }
   },
@@ -615,7 +615,7 @@
     "unit": "ccv_rau_fet_launch",
     "channel_id": 29,
     "payload_lo": 4294967295,
-    "payload_hi": 8388608
+    "payload_hi": 0
    }
   },
   {
@@ -663,7 +663,7 @@
     "unit": "ccv_miu_fet_itlb",
     "channel_id": 24,
     "payload_lo": 0,
-    "payload_hi": 0
+    "payload_hi": 1
    }
   },
   {
@@ -1815,7 +1815,7 @@
  "displayTimeUnit": "ns",
  "ccv": {
   "schema_version": 2,
-  "schema_hash": "1706ebfd671be4cc",
+  "schema_hash": "fad6c4bfb62ea8d9",
   "events": 94
  }
 }

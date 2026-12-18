@@ -18,7 +18,7 @@
 // genuinely unused parameter in hand-written RTL still gets caught.
 /* verilator lint_off UNUSEDPARAM */
 localparam int CCV_SCHEMA_VERSION = 2;
-localparam string CCV_SCHEMA_HASH = "1706ebfd671be4cc";
+localparam string CCV_SCHEMA_HASH = "fad6c4bfb62ea8d9";
 
 localparam int CCV_UNIT_UNKNOWN = 0;
 localparam int CCV_UNIT_TESTBENCH = 1;
@@ -150,6 +150,7 @@ localparam int CCV_UID_CLASS_W = 2;
 localparam int CCV_ID_NONE = 0;
 localparam int CCV_ID_INSTR = 1;
 localparam int CCV_ID_TXN = 2;
+localparam int CCV_ID_WRONG = 3;
 
 /* verilator lint_on UNUSEDPARAM */
 

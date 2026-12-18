@@ -200,7 +200,7 @@
     "unit": "txn 0",
     "channel_id": 24,
     "payload_lo": 0,
-    "payload_hi": 0
+    "payload_hi": 1
    }
   },
   {
@@ -727,22 +727,6 @@
     "instr_uid": 4611686018427387904,
     "unit": "instr",
     "channel_id": 3,
-    "payload_lo": 0,
-    "payload_hi": 0
-   }
-  },
-  {
-   "name": "EV_CH_XFER",
-   "cat": "load_bearing",
-   "ph": "i",
-   "s": "t",
-   "ts": 1082,
-   "pid": 1000,
-   "tid": 0,
-   "args": {
-    "instr_uid": 4611686018427387904,
-    "unit": "instr",
-    "channel_id": 3,
     "payload_lo": 4294901760,
     "payload_hi": 255
    }
@@ -761,6 +745,22 @@
     "channel_id": 3,
     "payload_lo": 4294901760,
     "payload_hi": 1023
+   }
+  },
+  {
+   "name": "EV_CH_XFER",
+   "cat": "load_bearing",
+   "ph": "i",
+   "s": "t",
+   "ts": 1082,
+   "pid": 1000,
+   "tid": 0,
+   "args": {
+    "instr_uid": 4611686018427387904,
+    "unit": "instr",
+    "channel_id": 3,
+    "payload_lo": 0,
+    "payload_hi": 0
    }
   },
   {
@@ -1367,8 +1367,8 @@
     "instr_uid": 4611686018427387906,
     "unit": "instr",
     "channel_id": 3,
-    "payload_lo": 0,
-    "payload_hi": 0
+    "payload_lo": 4294901760,
+    "payload_hi": 1
    }
   },
   {
@@ -1383,8 +1383,8 @@
     "instr_uid": 4611686018427387906,
     "unit": "instr",
     "channel_id": 3,
-    "payload_lo": 4294901760,
-    "payload_hi": 1
+    "payload_lo": 0,
+    "payload_hi": 0
    }
   },
   {
@@ -3647,7 +3647,7 @@
  "displayTimeUnit": "ns",
  "ccv": {
   "schema_version": 2,
-  "schema_hash": "1706ebfd671be4cc",
+  "schema_hash": "fad6c4bfb62ea8d9",
   "events": 258
  }
 }

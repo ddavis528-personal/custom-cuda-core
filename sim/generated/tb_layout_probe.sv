@@ -25,13 +25,13 @@ module tb_layout_probe (
   output logic [1:0] c1_f0,
   output logic [3:0] c1_f1,
   output logic c1_f2,
-  input  logic [235:0] c2,
+  input  logic [236:0] c2,
   output logic [4:0] c2_f0,
   output logic [63:0] c2_f1,
   output logic [31:0] c2_f2,
   output logic [2:0] c2_f3,
   output logic [2:0] c2_f4,
-  output logic [20:0] c2_f5,
+  output logic [21:0] c2_f5,
   output logic [3:0] c2_f6,
   output logic c2_f7,
   output logic [4:0] c2_f8,
@@ -278,11 +278,11 @@ module tb_layout_probe (
   output logic c27_f5,
   input  logic [1228:0] c28,
   output logic [1228:0] c28_f0,
-  input  logic [209:0] c29,
+  input  logic [177:0] c29,
   output logic [4:0] c29_f0,
   output logic [1:0] c29_f1,
   output logic [63:0] c29_f2,
-  output logic [95:0] c29_f3,
+  output logic [63:0] c29_f3,
   output logic [7:0] c29_f4,
   output logic [2:0] c29_f5,
   output logic [31:0] c29_f6,
@@ -344,10 +344,12 @@ module tb_layout_probe (
   output logic [4:0] c39_f3,
   output logic [5:0] c39_f4,
   output logic [31:0] c39_f5,
-  input  logic [7:0] c40,
+  input  logic [79:0] c40,
   output logic [4:0] c40_f0,
   output logic [1:0] c40_f1,
   output logic c40_f2,
+  output logic [7:0] c40_f3,
+  output logic [63:0] c40_f4,
   input  logic [6:0] c41,
   output logic [4:0] c41_f0,
   output logic c41_f1,
@@ -837,6 +839,8 @@ module tb_layout_probe (
   assign c40_f0 = s40.warp_id;
   assign c40_f1 = s40.tier1_id;
   assign c40_f2 = s40.direction;
+  assign c40_f3 = s40.asid;
+  assign c40_f4 = s40.code_bounds;
   ccv_pca_rau_mig_done_t s41;
   assign s41 = c41;
   assign c41_f0 = s41.warp_id;

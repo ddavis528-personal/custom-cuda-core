@@ -34,15 +34,15 @@ static unsigned probeOnce(Vtb_layout_probe &p, uint64_t seed) {
     bad += check("ccv_ooe_fet_decq_credit", "released", p.c1_f2, b, 0, 1);
   }
   {
-    const Bits b = randomBits(236, seed ^ 15838u);
+    const Bits b = randomBits(237, seed ^ 15838u);
     put(p.c2, b);
     p.eval();
-    bad += check("ccv_dec_ooe_uop", "warp_id", p.c2_f0, b, 231, 5);
-    bad += check("ccv_dec_ooe_uop", "pc", p.c2_f1, b, 167, 64);
-    bad += check("ccv_dec_ooe_uop", "group_mask", p.c2_f2, b, 135, 32);
-    bad += check("ccv_dec_ooe_uop", "fetch_epoch", p.c2_f3, b, 132, 3);
-    bad += check("ccv_dec_ooe_uop", "uop_class", p.c2_f4, b, 129, 3);
-    bad += check("ccv_dec_ooe_uop", "sched_attr", p.c2_f5, b, 108, 21);
+    bad += check("ccv_dec_ooe_uop", "warp_id", p.c2_f0, b, 232, 5);
+    bad += check("ccv_dec_ooe_uop", "pc", p.c2_f1, b, 168, 64);
+    bad += check("ccv_dec_ooe_uop", "group_mask", p.c2_f2, b, 136, 32);
+    bad += check("ccv_dec_ooe_uop", "fetch_epoch", p.c2_f3, b, 133, 3);
+    bad += check("ccv_dec_ooe_uop", "uop_class", p.c2_f4, b, 130, 3);
+    bad += check("ccv_dec_ooe_uop", "sched_attr", p.c2_f5, b, 108, 22);
     bad += check("ccv_dec_ooe_uop", "mem_op", p.c2_f6, b, 104, 4);
     bad += check("ccv_dec_ooe_uop", "space", p.c2_f7, b, 103, 1);
     bad += check("ccv_dec_ooe_uop", "ordering", p.c2_f8, b, 98, 5);
@@ -395,13 +395,13 @@ static unsigned probeOnce(Vtb_layout_probe &p, uint64_t seed) {
     bad += check("ccv_exb_ext_out", "tl_out", p.c28_f0, b, 0, 1229);
   }
   {
-    const Bits b = randomBits(210, seed ^ 229651u);
+    const Bits b = randomBits(178, seed ^ 229651u);
     put(p.c29, b);
     p.eval();
-    bad += check("ccv_rau_fet_launch", "warp_id", p.c29_f0, b, 205, 5);
-    bad += check("ccv_rau_fet_launch", "tier1_id", p.c29_f1, b, 203, 2);
-    bad += check("ccv_rau_fet_launch", "start_pc", p.c29_f2, b, 139, 64);
-    bad += check("ccv_rau_fet_launch", "code_bounds", p.c29_f3, b, 43, 96);
+    bad += check("ccv_rau_fet_launch", "warp_id", p.c29_f0, b, 173, 5);
+    bad += check("ccv_rau_fet_launch", "tier1_id", p.c29_f1, b, 171, 2);
+    bad += check("ccv_rau_fet_launch", "start_pc", p.c29_f2, b, 107, 64);
+    bad += check("ccv_rau_fet_launch", "code_bounds", p.c29_f3, b, 43, 64);
     bad += check("ccv_rau_fet_launch", "asid", p.c29_f4, b, 35, 8);
     bad += check("ccv_rau_fet_launch", "cta_slot", p.c29_f5, b, 32, 3);
     bad += check("ccv_rau_fet_launch", "live_mask", p.c29_f6, b, 0, 32);
@@ -505,12 +505,14 @@ static unsigned probeOnce(Vtb_layout_probe &p, uint64_t seed) {
     bad += check("ccv_pca_fet_mig", "live_mask", p.c39_f5, b, 0, 32);
   }
   {
-    const Bits b = randomBits(8, seed ^ 316760u);
+    const Bits b = randomBits(80, seed ^ 316760u);
     put(p.c40, b);
     p.eval();
-    bad += check("ccv_rau_fet_mig", "warp_id", p.c40_f0, b, 3, 5);
-    bad += check("ccv_rau_fet_mig", "tier1_id", p.c40_f1, b, 1, 2);
-    bad += check("ccv_rau_fet_mig", "direction", p.c40_f2, b, 0, 1);
+    bad += check("ccv_rau_fet_mig", "warp_id", p.c40_f0, b, 75, 5);
+    bad += check("ccv_rau_fet_mig", "tier1_id", p.c40_f1, b, 73, 2);
+    bad += check("ccv_rau_fet_mig", "direction", p.c40_f2, b, 72, 1);
+    bad += check("ccv_rau_fet_mig", "asid", p.c40_f3, b, 64, 8);
+    bad += check("ccv_rau_fet_mig", "code_bounds", p.c40_f4, b, 0, 64);
   }
   {
     const Bits b = randomBits(7, seed ^ 324679u);

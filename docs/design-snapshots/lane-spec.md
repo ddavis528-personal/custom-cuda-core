@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=LANE rev=52 exported=2026-12-17 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *LANE*, at revision 52 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=LANE rev=56 exported=2026-12-17 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *LANE*, at revision 56 on 2026-12-17 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # LANE — execution lane
 
@@ -80,7 +80,7 @@ A section with `sec_pred_bit` clear computes nothing and returns `merge_data` as
 
 ## Internals, mechanisms, risks
 
-First pass, RA. A lane holds no register file (AR 536): its state is the lead-field flops, the capture register, the pipeline registers E1 to E3, the bypass history and the SFU pipeline. All of it is flops with no ECC, and nothing in it is tagged by warp. Each stage below still needs its registers, muxes and per-op behaviour; the open rows for that are under **Questions**.
+First pass, RA. A lane holds no register file (AR 536): its state is the lead-field flops, the capture register, the pipeline registers E1 to E3 and the bypass history. The SFU pipeline is the `sfu` block’s (AR 550). All of it is flops with no ECC, and nothing in it is tagged by warp. Each stage below still needs its registers, muxes and per-op behaviour; the open rows for that are under **Questions**.
 
 | Structure | Size | Enable | Status |
 | --- | --- | --- | --- |
@@ -93,11 +93,10 @@ First pass, RA. A lane holds no register file (AR 536): its state is the lead-fi
 | E3 (LAT 8) | add and LZA, 96-bit back-end | as E1 | about 22 NGD |
 | E4 (LAT 8) | normalise, round, saturate (narrow formats), merge with `merge_data` per section, `sec_pred_out` | as E1 | about 21 NGD. At LAT 7, E3 and E4 are one stage of about 35+ NGD, which does not fit (RA 230) |
 | Result flop, driving the port and the lane’s forward ages | 32 + 4 + 4 bits, two copies (port; forward ages), each `(* keep *)` | from the result’s valid | settled |
-| SFU pipeline | capture at A+3 and E1 shared with the lane path (operands pass the swizzle). Then A+5 to A+10: range reduction; table read; two interpolation-product stages; sum and normalise; round. `sfu_valid` at A+10, `sfu_result` at A+11. Five table sets per lane: rcp, rsqrt (sqrt from it), ex2, lg2, sincos (AR 541, AR 536) | per stage, from the op’s valid | count settled; whether the SFU is shared between lanes is RA 238 Q3 |
 
 **Narrow formats (CP-99; reference `tools/ccv-sim/NarrowFP.h`).** FP16 and BF16; E4M3 and E5M2 (OCP OFP8 1.0); E2M1 (OCP MX 1.0). The format code is 00 or 01, and a reserved code is a dispatch fault upstream (F-FORMAT), so the lane never sees one; ccv\_lane\_rcu\_res has no fault field. Rounding is RNE, and subnormals are kept. Conversions saturate at 448 (E4M3), 57344 (E5M2) and 6 (E2M1). The canonical NaN is 0x7FFFFFFF in FP32, 0x7FFF in FP16 and BF16, and 0x7F in FP8. E2M1 has no NaN, so a NaN converts to +6. A 4-bit write clears its section’s upper nibble. There is no per-section predicate. What `sec_pred_out` means for a narrow op is microarchitecture, this tab’s to set (IS on RA 222).
 
-**SFU (ISA O-70; reference `tools/ccv-sim/SfuMath.cpp`).** It is fully pipelined at one op a lane a cycle, with no iterative unit (OA 684). Its tables are per lane, constant logic with no ECC and no area budget (AR 536); their count is open. `rcp.u32` is exact, and the range reduction for `lg2` is the lane’s. The bound on every result is the contract below.
+**SFU (ISA O-70; reference `tools/ccv-sim/SfuMath.cpp`).** The SFU is not in the lane: it is the `sfu` block (AR 550), specified below under “The sfu block at model depth”. It is fully pipelined at one pass a cycle, with no iterative unit (OA 684). Its tables are per instance, constant logic with no ECC and no area budget (AR 536). `rcp.u32` is exact, and the range reduction for `lg2` is the sfu’s. The bound on every result is the contract below.
 
 **Datapath variants and area (round 4: RA 237, AR 546, RA 238).** The figures are RA’s estimates, ±30%. They are given in gate-equivalents (GE, NAND2) and flops per lane, with LAT\_LANE 8’s split: E1 is capture, bypass, swizzle, Booth recode and exponent difference; E2 is the PP tree and alignment; E3 is the add and LZA; E4 is normalise, round and merge. Variant (i) has separate units. Variant (ii) has shared arrays, as Daniel directs for LANE (AR 546): one partitioned 32×32 radix-4 Booth array, cut as 1×32, 2×16, 4×8 or 8×4 diagonal blocks. It serves mul.lo, mul.hi and mad, the integer sections, dp4.s8, FP32’s 24×24, the two FP16/BF16 halves, the four FP8 mantissas (inside the 8×8 slices) and the eight E2M1 mantissas (inside the 4×4 blocks). FP4 is computed exactly and rounded once to E2M1, never through E4M3. The array feeds one partitioned FP back-end (1×96, 2×36, 4×18 or 8×9 bits), with exponent and special-value logic in each section.
 
@@ -121,6 +120,39 @@ First pass, RA. A lane holds no register file (AR 536): its state is the lead-fi
 | **×32** | **2.0M** | **54k** | **1.44M** | **45k** |
 
 NGD per stage, E1/E2/E3/E4: (i) is 19/26/20/19 and (ii) is 21/28/22/21. The 32×32 tree sets E2 in both variants, and partitioning adds about 2 NGD per stage in (ii). E1+E2 is 45 in (i) and 49 in (ii), within 2×25, so the E1/E2 cut falls inside the tree, after the first 4:2 level: about 100 flops in (i) and 200 in (ii), already counted above. E3 and E4 fit in both. **Neither variant fits LAT\_LANE 7.** The FP32 FMA’s add-to-merge is about 35 NGD after E2 in (i), and about 92 NGD across three stages against 75 in (ii). Both fit LAT\_LANE 8 (RA 230), and (ii) fits with about 1 NGD of slack in E1/E2. Without the SFU, (ii) is 39% smaller than (i). RA takes (ii).
+
+**LAT\_LANE 7, re-vetted (RA 260; Daniel, through MA on OI-428: LAT\_LANE stays 7 until the spec shows the cycle is needed).** The paragraph above and RA 230 were conservative in two ways. They gave the lane only E1 to E3, 75 NGD, and treated A+2 as wire. They also took the back-end as add, then normalise, then round. Re-derived on paper (ngd.genlib units, fanout terms in, ±30%), variant (ii) fits 7:
+
+- **A+2, the payload cycle: about 14 of 22.** RCU’s `lop_*_a1` flops drive `rcu_lane_ops` straight, so after about 2 NGD of wire the lane has about 22 NGD before its capture flop. Today it spends none of it. The front end moves there:
+  - the `operand_byp` mux (2.5, plus 1.4 for the select’s fanout);
+  - the swizzle (2.6 + 1.4);
+  - extension and unpack (2);
+  - Booth recode (3);
+  - the exponent difference, in parallel.
+
+  Forwarding keeps its ages. A dependant at BYP 4 reaches this mux at A\_p+6, while the producer’s result flop drives the port. Age 4 reads the result flop and age 5 one age flop, so a lane holds 32 fewer flops. The capture register holds the recoded multiplier, about 20 more flops a lane. The lead flops (A+2) gate it, so CG-5 holds.
+- **E1 (A+3): about 24.** Booth select with its fanout (4.9), the partition kill (1), and three 4:2 levels, 17 → 9 → 5 → 3 rows (18). The cut holds 3 rows, about the 200 flops of today’s E1/E2 cut.
+- **E2 (A+4): about 23.** The last 3:2 and the addend’s 3:2 come first (4.8); the addend aligns beside the tree, off the path. Then the LZA on the carry-save pair (about 14), and the normalising shift of both vectors, started from the LZA’s leading count bits (normalise-before-add, Lang and Bruguera; about 4 past the LZA).
+- **E3 (A+5): about 22.** A compound adder gives sum and sum+1 at the round position (about 15 for 50 bits). Then the round select (2.5), the exponent adjust and specials (2.5), and the merge with `merge_data` and `sec_pred_out` (2).
+- **The result flop still drives the port at 0 NGD,** so RCU’s 10.4 in-side is untouched. The lane’s out-side 12 stays as reserve: the merge and the specials can move there if E3 grows.
+- **The integer multiply** is the tree in E1 and its 64-bit add in E2 (about 20). It fits.
+
+Risks, to measure first: E1 has no slack. dp2 (RA 247) must be re-placed: Pb’s radix-4 shift (9) after its 16×16 tap now lands in E1 at about 17 + 9 = 26. The fallbacks are to start Pb’s shift from the 11×11 tap earlier, or to give dp2’s 4:2 a place in E2 ahead of the LZA.
+
+Cost: the carry-save normaliser and the compound adder are about +2.2k GE a lane, about +70k for 32 (+5% on 1.44M, ±30%).
+
+What it needs is Daniel’s ruling (RA 260). The lane’s receive end of the payload has logic before its capture flop, which is not a clean boundary flop. DA 114 allows such an end only for IPC, and only where the module rules hold without the receiver flop. This one buys back LAT 8’s +0.84% on S1 and +2.06% on cm32. The lane’s in-side on the payload would be budgeted at about 22 in its ngd.json (RCU’s out-side 0, plus wire).
+
+Without it, the FMA is about 83 NGD across E1 to E3, or about 79 with the merge and specials moved to the out-side: over 75 either way, and LAT 8 stands. If the plan is approved, LAT\_LANE stays 7, RA 230’s LAT 8 row is withdrawn, and LI measures E1 and dp2 first.
+
+AR’s review (AR 572, RA 262) accepts the cut in principle, on four conditions:
+
+- **The end’s form.** `rcu_lane_ops@lane` becomes a second-kind `no_flop` end, the twin of `lane_rcu_res@rcu`: a `no_flop` entry and a `no_flop_port_budget` entry, with the sending end still RCU’s flop at 0 NGD. The receive budget is over 12, so Daniel sets it, from the synthesised number rather than the paper 14 (±30% allows up to 18).
+- **No repeater stage.** The link takes none, as for `lane_rcu_res`. `params/links.json` routes nothing today; copy 7’s `lane_06` route is only physical.md’s test example. A floorplan that repeated `rcu_lane_ops` would break both ends together (Q-42).
+- **Evidence first.** LAT\_LANE stays 7, and RA 230’s LAT 8 stays the fallback until check-ngd numbers for A+2 and E1 to E3 come from a synthesised sketch. That is LI’s first measurement.
+- **dp2’s placement.** Its shift selects are flopped, decoded in A+2 from the exponent difference, so the buffering leaves E1. Pb shifts from the 11×11 tap, at about 15 + 9 = 24 in E1. dp2’s 4:2 takes the place of E2’s two 3:2s, gated on its operands rather than muxed, so E2 is about 24.
+
+Ages, BYP, the out-side reserve and the capture enable from the A+2 lead flops are unchanged.
 
 **Fixed in this pass.** The integer 32-bit multiply is one pass of the whole 32×32 array. AR 546 described four INT8 slices chaining an add to 32 bits, which covers neither mul.lo’s ten slice products nor mul.hi.s/u's sixteen. dp4.s8 sums the four 8×8 slice products and the 32-bit addend in the array’s tree, and wraps at 32 bits. The FP dp4’s exact sum is fixed point: E4M3 products span 2^-18 to 2^18, giving 39 bits with sign and carry; E5M2 products span 2^-32 to 2^32, giving 67 bits. That sum enters the back-end in the product’s place, against the FP32 accumulator, and is rounded once. This is why the back-end is 96 bits (67 + 24 + 3, about +1k GE and +1 NGD over the FMA’s 74). dp2 (BF16, F16) is exact under O-44 (AR 551, RA 247); its design is below, under Decided in round 5. Operand isolation: every unit’s input flops (in (i)), and each section of the array and back-end (in (ii)), load only when decode selects that class and the section’s section\_en and sec\_pred\_bit are set. Otherwise they hold, so an idle unit does not toggle. These are capture groups under the clock-gating rules.
 
@@ -182,6 +214,30 @@ The S1, cm32 and cm128 cost is OI’s to measure, as a PF row (RA 239). The choi
 | What passes through a lane | nothing; the lane never sees an SFU op (`section_en` 0) | the SFU op’s capture, a pass-through the coding rules discourage |
 
 **RA takes B1.** It costs the same flops and wires as B2. It delivers the operand a cycle earlier, which gives the SFU’s own E1 (swizzle, extension) a spare stage inside `CCV_LAT_SFU` 12. It keeps the lane free of SFU ops. The SFU needs no forward: OA 685’s wake to the SFU group is `CCV_LAT_LANE` − 1 at LAT 8, and the PRF read serves it. Under B1 an SFU op and a lane op could be issued in the same cycle, since the channels are separate. Whether OOE uses that is OA’s question and is not assumed. `CCV_LAT_SFU` takes its links from the sfu’s channels, and the warp’s last write is at `CCV_LAT_SFU` + k − 1. The rows are RA 240 (AR) and RA 241 to RA 246 (TI).
+
+**The sfu block at model depth (DA rev 154: LI builds it; RA 249, RA 256-258; RI-111, RI-112, TI-857, OI-422).** k = `CCV_SFU_LANES` is 4 provisionally (RA 256). It stands if OI’s rerun of the sfu2, sfu4 and sfu8 kernels shows sfu4 and sfu8 losing under 5% against k = 1; otherwise it is 2. Instance g serves lanes kg to kg+k−1, and pass p serves lane kg+p. The schema gives the fields; this section gives what the block does with them. DA rev 152 set SFU 12 as a starting target, to be sanity-checked: it holds, with one stage of slack.
+
+| Cycle (pass p) | sfu | Port |
+| --- | --- | --- |
+| A+1 | each served lane’s active bit and the lead arrive; the inbound wake is registered into the clock gate | `ccv_rcu_sfu_ops`, lead |
+| A+2 | the subop (the SFU row index), the source’s position and width (port 0) and each served lane’s 32-bit operand arrive | `ccv_rcu_sfu_ops`, payload |
+| A+3 | capture at 0 NGD. Pass 0’s lane enters the pipeline; lanes for passes 1 to k−1 load hold registers, enabled once. A pass counter’s k:1 mux feeds the pipeline from them on the next k−1 cycles | — |
+| A+3+p → A+4+p | S1: extract at the source’s position and width, zero-extended (O-67); classify special values | — |
+| → A+5+p | S2: range reduction (ex2’s integer and fraction split, lg2’s exponent split, sin and cos’s quadrant) | — |
+| → A+6+p | S3: table read, constant logic (AR 536) | — |
+| → A+7+p, → A+8+p | S4, S5: the two interpolation products | — |
+| → A+9+p | S6: sum and normalise | — |
+| → A+10+p | S7: round, special values, the pass-through select; the valid flop drives `sfu_valid` | `ccv_sfu_rcu_res` valid at A+10+p |
+| → A+11+p | S8: the result flop, `(* keep *)`. Nearly empty: the slack stage, for LI’s NGD findings | `sfu_result` at A+11+p; RCU’s SW writes; readable at A+12+p |
+
+- **Latencies.** `CCV_LAT_SFU` (12) is pass 0’s; the warp’s last result is readable at `CCV_LAT_SFU_LAST` = `CCV_LAT_SFU` + k − 1, which OOE’s wake follows (OI-422) and RCU’s kill drain covers.
+- **Result alignment (RA 258).** `sfu_result` is right-aligned at the destination’s width. RCU’s slice steers it to the destination’s position. The lane’s `result` stays steered, as before.
+- **Inactive lanes (RA 257).** For an inactive lane, RCU sends old\_dst’s element, right-aligned, as the operand. The sfu returns it unchanged in that lane’s pass: S7’s 2:1 select, steered by the lane’s active bit, which the pipeline carries. No special-value logic acts on it, and nothing is raised. RCU writes every lane from `sfu_result` with no merge. TI’s bin `sfu_inactive_pass` and control `sfu-poison-inactive` cover it.
+- **One op at a time (RA 249).** OOE issues an SFU-class op at most once in k cycles. The sfu asserts that no lead arrives within k−1 cycles of the last one; its control issues two back to back. The done is RCU’s: one per op, at the last pass.
+- **No kill.** An op in flight completes. RCU’s drain outlasts it.
+- **What it computes.** It calls ccv-sim’s `SfuMath` functions at the pin from S1’s operand. It never looks up the oracle’s answer. It is a pure function of the operand, so every instance and every rerun gives the same value (O-70). The RTL is checked against the O-70 bound, never for equality. The ops today are the lat-class-4 rows in `params/ops.json`; sqrt, ex2, lg2, sin and cos join with the opcode rows in section 7 of docs/lane-impl.md.
+- **Clock gating.** Each stage is enabled by its own valid flop (CG-5). An idle stage’s inputs are held (operand isolation). The tables are constant logic and hold no flops.
+- **Area.** Each instance holds its own five table sets: 8 instances, so 40 sets, at k = 4 (RA 239’s table). S3 is the NGD risk; LI reports its depth from the first synthesis.
 
 **Checks (IN-82; the template is `docs/pca-impl.md`).** Each check gives its script and PASS line, the named controls and what each prints, its inputs, and its kind. LI names the scripts in `docs/lane-impl.md`, and IN wraps them.
 
