@@ -641,6 +641,22 @@ rp("  assign ifmn_ca02h = ({NW{dmd_ca02h}} & dmx_ca02h) | fr1_ca02h",
 rp("  assign dmx_ca02h = ({NW{dmdt_ca02h}} & tgsd_ca02h) | ({NW{dmdf_ca02h}} & fbvc_ca02h);\n",
    "  assign dmx_ca02h = ({NW{dmdt_ca02h}} & tgsd_ca02h) | ({NW{dmdf_ca02h}} & fbvc_ca02h);\n"
    "  `CCV_ASSERT(dmx_in_dmd, dmd_ca02h || dmx_ca02h == '0)\n")
+# step 154 (WA re:WI-91): rtfp_q may load the slot rows with no retire;
+# then each holds its value. rtfp_hold: with the flag up and none of the
+# rows' other events (rtf, rtk, the kill, the sync free or done, the
+# admission, a non-DRR age), every slot row and its dv copy keeps its value.
+rp("    else if (sa_en_ca02h) for (int s = 0; s < NS; s++) sag_q_ca02h[s] <= sat1(sag_v_ca02h[s]);\n  end\n",
+   "    else if (sa_en_ca02h) for (int s = 0; s < NS; s++) sag_q_ca02h[s] <= sat1(sag_v_ca02h[s]);\n  end\n"
+   "  logic rtfo_ca02h, rtfh_ca02h;   // step 154: the flag alone, and the rows held\n"
+   "  assign rtfo_ca02h = rtfa_ca02h & !(|rtf_ca02h) & !(|rtk_ca02h) & !ekev_q_ca02h & !aev_q_ca02h &\n"
+   "                      !(esyv_q_ca02h & ((esyo_q_ca02h == 2'd0) | esyd_q_ca02h)) & !(|sgn_ca02h);\n"
+   "  always_comb begin\n"
+   "    rtfh_ca02h = (srt_v_ca02h == srt_q_ca02h) && (ssf_v_ca02h == ssf_q_ca02h) &&\n"
+   "                 (srt_v_ca02h == srt_v_dv_ca02h) && (ssf_v_ca02h == ssf_v_dv_ca02h) && (sfc_ca02h == sfc_dv_ca02h);\n"
+   "    for (int s = 0; s < NS; s++)\n"
+   "      rtfh_ca02h &= (sat1(sag_v_ca02h[s]) == sag_q_ca02h[s]) && (sag_v_ca02h[s] == sag_v_dv_ca02h[s]);\n"
+   "  end\n"
+   "  `CCV_ASSERT(rtfp_hold, rst_r02h || !rtfo_ca02h || rtfh_ca02h)\n")
 open(p, "w").write(s)
 PY
 rm -rf "$t"

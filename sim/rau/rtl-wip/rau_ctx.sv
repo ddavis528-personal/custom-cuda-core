@@ -2583,6 +2583,16 @@ module rau_ctx #(
     if (rst_r02h) for (int s = 0; s < NS; s++) sag_q_ca02h[s] <= '0;
     else if (sa_en_ca02h) for (int s = 0; s < NS; s++) sag_q_ca02h[s] <= sat1(sag_v_ca02h[s]);
   end
+  logic rtfo_ca02h, rtfh_ca02h;   // step 154: the flag alone, and the rows held
+  assign rtfo_ca02h = rtfa_ca02h & !(|rtf_ca02h) & !(|rtk_ca02h) & !ekev_q_ca02h & !aev_q_ca02h &
+                      !(esyv_q_ca02h & ((esyo_q_ca02h == 2'd0) | esyd_q_ca02h)) & !(|sgn_ca02h);
+  always_comb begin
+    rtfh_ca02h = (srt_v_ca02h == srt_q_ca02h) && (ssf_v_ca02h == ssf_q_ca02h) &&
+                 (srt_v_ca02h == srt_v_dv_ca02h) && (ssf_v_ca02h == ssf_v_dv_ca02h) && (sfc_ca02h == sfc_dv_ca02h);
+    for (int s = 0; s < NS; s++)
+      rtfh_ca02h &= (sat1(sag_v_ca02h[s]) == sag_q_ca02h[s]) && (sag_v_ca02h[s] == sag_v_dv_ca02h[s]);
+  end
+  `CCV_ASSERT(rtfp_hold, rst_r02h || !rtfo_ca02h || rtfh_ca02h)
   logic pl_en_ca02h;
   assign pl_en_ca02h = edmv_q_ca02h | eaov_q_ca02h | ebdv_q_ca02h | drf_ca02h |
                      ekev_q_ca02h | aev_q_ca02h;
