@@ -137,7 +137,7 @@ History and older register notes: .claude/handoff/EI/history.md.
   (job-gate-push-20261218-031017-2812.log). After it passes: answer TI-891,
   close EI-12, notify TI. Note check-kernel runs neither dec-no-sext nor
   dec-swap-src (main.cpp only accepts them): candidates for a TI row.
-- Bookmarks: EI 25, FA 93, TI 881, IN 86, FI 36, DEC tab 60.
+- Bookmarks: EI 26, FA 95, TI 881, IN 86, FI 36, DEC tab 60.
 
 ## Open work, most urgent first
 1. Main branch: the kill bins merge gating (job-gate-push-20261217-213542-18532.log).
@@ -157,6 +157,13 @@ History and older register notes: .claude/handoff/EI/history.md.
    rule whether a range/length-illegal word that matches a row pads to the
    row's slots (D12 (2); the model sends one today). Notices to TI and FA;
    FI has no session (FYI waits in the row).
+   FA ruled (4) yes (FA rev 95): done in 5eacb8226 on ei-dec-decoder
+   (Decoded::slots, the matched row's before length/range checks, 1 for no
+   row; decoder test 'slots', control ill-unpadded; 74/74 clean, cycles
+   unchanged, kr12). Independent of TI: goes in the next push. Merged into
+   ei-dec-d12-20. EI rev 26 answered it and asked FA one edge: count by
+   opcode alone (FET's ccv_op_attr) when the rest of the fixed mask fails
+   (CHWIDTH_MULTI fixes 0xfc0000ff)?
 4. O-100 ranges and F-ILLEGAL kernels when they land (dec-no-range must fail).
 5. Serial 8/9 (D12 (11)) once OOE decodes serial 8.
 6. DEC RTL after FA's partition. Remove scratch ti4 when done.
