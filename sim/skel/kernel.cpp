@@ -986,7 +986,20 @@ private:
     Line l = getLine(r, lsb);
     putCheckBits(r, field(c.dcu_miu, "check_bits").lsb, l);
     if (ecc_every_ && get(r, c.dcu_miu, "hit") && ++ecc_hits_ % ecc_every_ == 0) {
-      if (k_.brk != "ce-second-drop") ce_again_.push_back({now_ + ccv::prov::kLatL1Hit, {q.slot, r, q.tid}});
+      if (k_.brk != "ce-second-drop") {
+        // CCV_DCU_CE_SECOND_UE=1 (MI-219): the re-read finds a double-bit
+        // error instead, two stored bits of the line's first word under the
+        // check bits as written, so MIU's second answer takes the UE path
+        // (ue_on_ce_second). A coverage knob, not a control: the run must
+        // stay clean, the UE handled as any.
+        Bits again = r;
+        if (ce_second_ue_) {
+          Line u = l;
+          u[0] ^= 3u;
+          putLine(again, lsb, u);
+        }
+        ce_again_.push_back({now_ + ccv::prov::kLatL1Hit, {q.slot, again, q.tid}});
+      }
       l[0] ^= 1u;
       putLine(r, lsb, l);
     }
@@ -1001,6 +1014,10 @@ private:
     return v ? unsigned(std::strtoul(v, nullptr, 0)) : 0u;
   }();
   unsigned ecc_hits_ = 0;
+  const bool ce_second_ue_ = [] {
+    const char *v = std::getenv("CCV_DCU_CE_SECOND_UE");
+    return v && std::strtoul(v, nullptr, 0) != 0;
+  }();
   /// A response to MIU answers its request by MIU's own req_id.
   Bits rspFor(const Bits &req) {
     Bits r = msgOf(ch().dcu_miu);
