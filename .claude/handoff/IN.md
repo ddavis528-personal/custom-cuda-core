@@ -75,7 +75,9 @@ state and TI's handover list: search it, don't read it whole).
    Reach after SWEEP-13: FI and FA are in the roster now; EI, SI and SA are still missing.
 4. FI-22 / IN-123 (FI rung): a5c2a69ce makes fresh's sender half a note;
    push with the next gate. FI-14: fet_unit floor to 86 once FI pushes
-   F16 (10)-(12); check 86 passes and 87 fails on FI's tip first.
+   F16 (10)-(12) AND it is in a released SWEEP source (IN-124: 77 on
+   SWEEP-13's 76 failed IN's gate; floors follow the newest SWEEP source,
+   never an owner's branch). Same for dec/syu when their harness is swept.
 5. Watch OI landing IN-lint439 / IN-ooectl.
 6. FA-33 follow-up: EI lands test/dec/cg-units.json, run-rtl.sh and
    run-formal.sh with dec_slot's first push (EI rev 48). Nothing for IN
@@ -94,10 +96,10 @@ state and TI's handover list: search it, don't read it whole).
 
 ## State
 
-- IN tab: last row IN-123 (rev 107, node m8yvbw8rqgz.105169). Bookmarks
+- IN tab: last row IN-124 (rev 108, node m8yvbw8rqgz.106484). Bookmarks
   in /home/user/in-register-bookmarks.json.
 - Unit floors, IN's judges: dec 18 tests/19 controls; syu 38 tests/27
-  controls/53 bins/20 checks; fet 77 (T + C). Raise each on its owner's
+  controls/53 bins/20 checks; fet 76 (T + C; SWEEP-13's count). Raise each on its owner's
   row, after checking it on the owner's pushed tip (floor passes, floor+1
   fails).
 - DEC gate sections dec_rtl and dec_formal (75a3c2889) pass "no DEC RTL
