@@ -51,7 +51,7 @@ A00000000000000000000. DONE: #52 the khd victim hold (MA rev 569) pushed, cbd15f
    a split or a waiver row first. Open: the model CHECK MA asked for in rev 569 (optional).
    DI-262 (rev 309, .484965) answers MI-223 (credit return points, stub vs model; offered a DCU-model cm32 run if MI wants it from DI).
    IN-113/114 DONE: DCU fix (bypass decl, signed MA 616, + explicit loop form) pushed 439f32b0e; DI-265/266 (rev 313) told IN. IN lands de412b223 after MI's two fixes. Local branch DI-in113-merged unused. MI-226: MI-223 closed, no DCU run needed.
-   TI-911/DI-268: MIU model now default (98b99aee3, not yet in a SWEEP). Fix 356819f48 on gate-scratch/DI-miudef (worktree $S/miud): no_cycle_conflict on unless CCV_MIU_IMPL=stub. Cherry-pick it after merging the SWEEP that carries the flip, never before.
+   TI-911/DI-268: DONE. TI's 98b99aee3 merged by hand (ea37f9c45; check-kernel AR 436 kept the sweep's no-skip form) + fix ea0633d1e: SCOPED PASS, pushed. DI-269 (rev 316) told TI. gate-scratch/DI-miudef retired.
 A0000000000000000000. DONE: the CG/EvictR bundle passed its scoped gate and is pushed (3f3df5593; DI-main).
    MA ruled (a) on DI-259 (MA rev 598): qh_q CG-3 waiver stays; its text now cites 598 (committed, not yet
    pushed: goes with the next bundle). DI-260 (rev 307, .482636) closes DI-259. #49 done. khd (5) deferred.
@@ -323,7 +323,7 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 
 ## Register bookmarks
 Now: MI 251, MA 618, AR 513, OA 663, TI 898, OI 576, DA 144, RA 214, RI 144, WA 167, IS 217, CP 169,
-WI 117, PI 53, SW 40, IN 99, Conventions 24, DI 315. DI tab last row DI-268 (rev 315, m8yvbw8rqgz.490522; confirm by read); confirm by read).
+WI 117, PI 53, SW 40, IN 99, Conventions 24, DI 316. DI tab last row DI-269 (rev 316, m8yvbw8rqgz.491211; confirm by read).
 Sweep 12-15 (read since): MI 221, MA 557, AR 513, OA 663, TI 784, OI 576, DA 144, RA 214, RI 143,
 WA 167, IS 217, CP 169, WI 117, PI 53, SW 31 (SWEEP-8 src 86671343e merged on main; DI rides SWEEP-9),
 IN 37 (node a6dde2ca-33a6), Conventions 24, DI 277. DI tab last row DI-229 (.421305): answers all 19 SW-route rows (MA 530-550, PI 48/50/51, RI 139 (4), TI 781); DI-228 (.420928) re:IN-38. 9036400fa SCOPED PASS, pushed.
