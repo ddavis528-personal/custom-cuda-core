@@ -4,6 +4,7 @@
 // CCV RCU Architecture spec's tabs (docs/design-snapshots/rcu-arch-*.md).
 //===----------------------------------------------------------------------===//
 #include "rcu_core.h"
+#include "ccv_event_ids.h"
 
 #include <cstdarg>
 #include <cstdio>
@@ -202,8 +203,11 @@ void Core::gatherWrites(uint64_t t, const In &in, std::vector<GWrite> &gw, std::
           // after this write; a bypassed producer has written by now). A
           // CAS's A2 merges for pd and takes N's from row 0: N's inactive
           // lanes are never stored (OOE's issue, OI-127), so it is no GPR
-          // merge to hold.
-          if (d.gmerge && !d.copy) {
+          // merge to hold. A wrong-path uop (IdClass::kWrong, TI-860) has no
+          // oracle record and its lanes compute nothing checked
+          // (TI/wrong-path.md item 4): it writes its pdst, which the kill
+          // frees, so its inactive lanes hold nothing to compare.
+          if (d.gmerge && !d.copy && uidClass(d.tid) != IdClass::kWrong) {
             const Word old = rdReg(d.old_dst, d.old_pos, d.dst_w);
             for (unsigned l = 0; l != kLanes; ++l)
               if (!((d.active >> l) & 1u) &&
