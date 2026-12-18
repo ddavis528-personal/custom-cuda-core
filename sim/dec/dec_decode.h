@@ -44,6 +44,9 @@ struct Decoded {
   /// The source registers in src_arch order (srcRegs' rules, from fields).
   std::vector<unsigned> src;
   bool src_ok = true;
+  /// The slots FET's predecode charged: the matched row's (ranges and length
+  /// unchecked, as FET checks neither), 1 for a word that matches no row.
+  unsigned slots = 1;
 };
 
 /// The word's low `len` bytes, first byte lowest, against kOpEnc. A word
@@ -75,7 +78,8 @@ Built buildUops(const Decoded &d, const Bits &f, const Ch &c);
 /// failure (D11 (1)). Empty when they agree.
 std::vector<std::string> checkAgainst(const Decoded &d, const Record &r);
 
-/// The slots FET counted for a decoded row (slotsOf, from fields).
+/// The slots FET counted for the word (Decoded::slots): a legal word's,
+/// and an F-ILLEGAL word's fault-uop count (D11 (9), D12 (20)).
 unsigned slotsOfDecoded(const Decoded &d);
 
 }  // namespace decw

@@ -151,13 +151,17 @@ private:
       // The host's coverage, the stub's bins (TI-860): what DEC made of a
       // wrong-path word. Counted only; the class decides nothing.
       k_.hit(d.op ? "wrong_path_decoded" : d.unclaimed ? "wrong_path_unclaimed" : "wrong_path_illegal");
-    // F-ILLEGAL (D12 (2)): as many fault uops as FET counted slots, one for
-    // a word that matches no row.
+    // F-ILLEGAL (D12 (2), D11 (9)): as many fault uops as FET's predecode
+    // charged (FA on EI-15 (4)): a word that matches a row and breaks its
+    // length or an operand range has the row's slots, since FET checks
+    // neither; one for a word that matches no row (d.slots; the decoder's
+    // ill-unpadded control sends one).
     if (!d.op) {
       k_.hit("dec_illegal");
       if (d.range) k_.hit("dec_illegal_range");
       if (d.unclaimed) k_.hit("dec_illegal_unclaimed");
-      return faultUops(f, kFaultIllegal, 1, s);
+      if (d.slots > 1) k_.hit("dec_illegal_padded");
+      return faultUops(f, kFaultIllegal, d.slots, s);
     }
     decw::Built b = decw::buildUops(d, f, c);
     for (const std::string &e : b.errs) k_.fail("%s", e.c_str());

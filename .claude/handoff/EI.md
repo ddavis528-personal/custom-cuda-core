@@ -137,15 +137,26 @@ History and older register notes: .claude/handoff/EI/history.md.
   (job-gate-push-20261218-031017-2812.log). After it passes: answer TI-891,
   close EI-12, notify TI. Note check-kernel runs neither dec-no-sext nor
   dec-swap-src (main.cpp only accepts them): candidates for a TI row.
-- Bookmarks: EI 24, FA 82, TI 879, IN 86, DEC tab 59.
+- Bookmarks: EI 25, FA 93, TI 881, IN 86, FI 36, DEC tab 60.
 
 ## Open work, most urgent first
 1. Main branch: the kill bins merge gating (job-gate-push-20261217-213542-18532.log).
    On pass: merge ei-dec-model (run-tests.sh, this handoff), notice.py fresh,
    gate-push.
 2. (done) ti4 SV-hosted and TI-880 verified.
-3. TI-891's merge + ei-dec-decoder gating (see above); then the decoder is in
-   the push branch and ei-dec-decoder is retired (work on ei-dec-model).
+3. TI-891's merge + ei-dec-decoder gating (see above). After it, work on
+   ei-dec-decoder (it holds the decoder; ei-dec-model does not).
+4. D12 (20) (FA rev 93, DEC rev 60; FI-18 (a), TI-893): the hook's wrong-path
+   conversion pads to the word's slots (slotsOfDecoded); break wp-unpadded.
+   Done in ead97fa4e on branch ei-dec-d12-20, NOT merged: alone it overflows
+   the stub fetchWrong's 1-credit charge (atomkill wp-past-fault: 567
+   credit-over-share checks; clean without it; runs in scratchpad/kr11).
+   EI-15 (EI rev 25, high): TI (1) land it with the slot-charging fetchWrong
+   in one push, (2) one word-level slotsOfWord in stub.h for fetchWrong, the
+   stub pad and the model, (3) accept wp-unpadded for both DEC impls; FA (4)
+   rule whether a range/length-illegal word that matches a row pads to the
+   row's slots (D12 (2); the model sends one today). Notices to TI and FA;
+   FI has no session (FYI waits in the row).
 4. O-100 ranges and F-ILLEGAL kernels when they land (dec-no-range must fail).
 5. Serial 8/9 (D12 (11)) once OOE decodes serial 8.
 6. DEC RTL after FA's partition. Remove scratch ti4 when done.
