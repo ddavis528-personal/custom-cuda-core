@@ -68,6 +68,10 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   MA recommends drop, release the flip, credit wait as an MI/DI row. No
   ask of AR; Daniel rules. AR's view given to Daniel: agree to drop.
   CLOSED (MA .665847, rev 612): DA dropped MA-75; the MIU flip proceeds.
+- SW route 12-18 (PI rev 82 "AR 569", RA 254): both report back on AR asks;
+  AR 579 (.943286, rev 588) closes them (PI's checks met, AR 557 (5) met).
+  No notice. Merged SWEEP source 782156840 (717d53cef); container needed
+  setup-toolchain.sh before gate-push.
 - MI-226 follow-up (MA 617-619, RA-264 rev 242): shapes A (merge inside
   MIU, 0 RCU cost), C1 (one row, disjoint masks, <=4 passes/cycle; ~1.5k
   cells, 0 NGD write path, +0.5 NGD T-1 pick), C2 dropped. MI prices A vs
@@ -353,6 +357,8 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
    2^24 block; straddle sentence against code_bounds). Daniel approved both,
    cap width a parameter (DA .154302); AR 534 (.857671) asks IS (text), TI
    (param), WA (launch check), FA (FET side). Nothing owed by AR.
+   TI-910 (TI rev 897): AR 534's param queued in TI-840's batch;
+   CCV_W_CODE_IMAGE lands status isa at the next compiler pin move. No row.
    SA started (session_01QPk2jvevmidPpWNa6941w1, tab rev 2): AR 535 (.858826)
    answered SA-3 (b) (CRU keeps the earlier deadline; CRU tab rev 49), SA-5
    (option (a), second compare ~1.1k gates; WA to say), SA-9. SA-12 (SYU
