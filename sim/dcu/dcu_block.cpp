@@ -88,6 +88,7 @@ private:
     // closes and the control goes unnoticed; 0 is the RTL's timing.
     c.wb_ack_delay = envU("CCV_DCU_WB_ACK_DELAY", 8);
     c.victim_at = envU("CCV_DCU_VICTIM_AT", c.victim_at);
+    c.vdirty_lag = envU("CCV_DCU_VDIRTY_LAG", c.vdirty_lag);
     c.qdepth = envU("CCV_DCU_BANK_QDEPTH", c.qdepth);
     if (const char *v = std::getenv("CCV_DCU_FORCE_SLOT_GUAR"); v && *v && std::string(v) != "0") {
       char *e = nullptr;
@@ -115,6 +116,9 @@ private:
     c.late_credit = envU("CCV_DCU_LATE_CREDIT", c.late_credit) != 0;   // MA rev 411 (a), measured first
     c.np_stale = envU("CCV_DCU_NP_STALE", c.np_stale) != 0;   // DI-158: price the tag-stale form
     c.park_free = envU("CCV_DCU_PARK_FREE", c.park_free) != 0;   // MA rev 462 (4); off until DI-156
+    c.park_want = envU("CCV_DCU_PARK_WANT", c.park_want);   // DI-249 (b), MA rev 576: priced first
+    c.store_hold = envU("CCV_DCU_STORE_HOLD", c.store_hold);   // MA rev 575
+    c.store_gl = envU("CCV_DCU_STORE_GL", c.store_gl) != 0;    // MA rev 581 (a)
     c.park_age = envU("CCV_DCU_PARK_AGE", c.park_age) != 0;   // MA rev 416 tie-break, measured
     // The response stage's bound CHECKs hold wherever MIU yields to slot_guar
     // (TI-721/722; the stub MIU and MI's model, MI-148), so on by default;
@@ -139,6 +143,7 @@ private:
     // The RTL's forms, the defaults since MA rev 516 (DI-190 (iv)); each 0
     // form stays a comparison knob.
     c.order_set = envU("CCV_DCU_ORDER_SET", 1) != 0;   // MA rev 446 (2): the RTL's set compare
+    c.pf_clr_drop = envU("CCV_DCU_PF_CLR_DROP", 1) != 0;   // DI-232 (3): btag's lost clear, as the RTL
     // MA's prefetcher (PF-62, MA-70; sim/dcu/dcu_pf.h), on by default since
     // MA-71 closed (MA rev 536; DA rev 144, MA-72): the PF registers reset
     // to this configuration, so EN resets to 1 and CCV_DCU_PF=0 is the
@@ -268,6 +273,14 @@ private:
       for (unsigned k = 0; k != kLine; ++k) r.mask[k] = m.payload.bit(mlsb + k);
       r.wdata = getLine(m.payload, field(c.miu_dcu, "write_data").lsb);
     }
+    // A monitor's arm (PF-64, TI-808): arm_warp is an overlay on write_data's
+    // low bits, which a read leaves dead.
+    r.arm = get(m.payload, c.miu_dcu, "arm") != 0;
+    if (r.arm) {
+      const uint32_t wlsb = field(c.miu_dcu, "write_data").lsb;
+      for (unsigned k = 0; k != kWWarpId; ++k) r.arm_warp |= unsigned(m.payload.bit(wlsb + k)) << k;
+      k_.hit("dcu_mon_arm");
+    }
     r.tid = m.tid;
     return r;
   }
@@ -333,7 +346,11 @@ private:
     }
     p.mlc_can = can(c.dcu_mlc, 0);
     p.prb_can = can(prb_ack_, 0);
+    p.mon_clr = uint32_t(fabIn("rau_dcu_clr"));
     const D::Out o = core_.cycle(now_, in, fill, p, prb);
+    // dcu_mwake (PF-64, TI-808): one wake a cycle, DCU's flop, no credit.
+    fabOut("dcu_mwake_valid", o.mwake >= 0);
+    fabOut("dcu_mwake_id", o.mwake >= 0 ? unsigned(o.mwake) : 0u);
     // The slot-guarantee level (MA-67 part B, TI-721/722): fabOut drives it
     // next cycle, DCU's flop; MIU flops it again (CCV_LAT_SLOT_GUAR 2).
     fabOut("slot_guar", o.slot_guarantee);

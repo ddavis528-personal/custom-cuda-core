@@ -4,6 +4,35 @@ The open-work text before step 3b is kept word for word in history.md,
 "Open work before step 3b".
 
 ## Open work, most urgent first
+00. fv_eng's kill on the write side (FV_KILL), task 33: kills free with
+   their epochs; write_live, credit_exact, ack_quiet, ack_epoch, ack_falls,
+   with helpers h_kill (kq_ok; seen2&~tvs&~sdm==0) and h_ack (kc==0,
+   mcr at reset). Proved by k-induction in ~486 s (run-formal sets
+   IND_T=900); controls KILL_HELD_LIVE, KILL_ACK_HELD and witnesses
+   reach_drop/ack/kill_live/drop_held fail. Two RTL fixes: ku_en=kl alone
+   (ku garbage after reset), Q2 marks only a live slot (ms ~sdk; pm left on
+   a slot hd popped). Per-assertion induction triage: $S/diag1.sh (see
+   rules.md). Pushed with the gate after this item.
+0. TI-857, in /home/user/pca-top (uncommitted). TI merged gate-scratch/PI-pca
+   (94f6d0bd5) and its gate failed: (a) CG-1 rstd_cr02h_n, kec_cp01h;
+   (b) RST-2 (eng, pcsr at cycle 2, the rest at 1); (c) block budget 283 >
+   276.4; (d) no_flop ends not straight into a flop; (e) check-kernel's
+   pca-kill-keeps-late control no longer failing. Fixed:
+   - (a, b) one reset stage rst_cr01h_n in pca_eng and pca_csr; kec is
+     pca_eng's kept keo_cp01h. (c) dqh enable; div_coh a wire off div_cw:
+     253 of 275.6 ($S/cgblk2.txt). (d) fdp/fv entry flops, fvo_cp01h a kept
+     copy for pca_csr's fvc; qin = rv|cv|cw. The three credit ends (eocr
+     8.7, focr 12.0, docr 9.5 NGD) can't take a flop (ccv_common_cr_* use a
+     credit on arrival): ask TI for port-credit budgets (AR 487 precedent)
+     or AR to drop them from no_flop. Block check with $S/links-ti857.json
+     (TI's links minus sfu): $S/blk-ti857b.txt, only those three fail.
+   - (e) was a real early ack: killQuiet() ignored the kill held in the
+     new entry flop killd_, so the skeleton's killOut acked in the mask's
+     cycle. Fixed in sim/pca/pca_core.h (killQuiet = !kill_pending_ &&
+     !killd_). transp4 at CCV_DCU_UE_INJECT=2: clean passes (pca_kill_drop
+     4), --break pca-kill-keeps-late gives "no ack at its epoch from pca".
+   - Model tests 60, run-rtl, lint pass; check-kernel passes but for
+     pca-top's own params/links.json (no_flop[1], TI's fix to land).
 The text of items 1-2 for steps 3b-1 and 3b-2 (landed) is in history.md,
 "Open work items 1-2 before the kill".
 

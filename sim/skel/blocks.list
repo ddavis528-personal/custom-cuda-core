@@ -17,5 +17,8 @@ sim/rau/rau_core.cpp
 sim/rau/rau_block.cpp
 sim/pca/pca_core.cpp
 sim/pca/pca_block.cpp
+sim/fet/fet_predecode.cpp
+sim/fet/fet_core.cpp
+sim/fet/fet_block.cpp
 sim/syu/syu_core.cpp
 sim/syu/syu_block.cpp

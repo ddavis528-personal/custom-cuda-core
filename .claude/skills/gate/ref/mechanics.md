@@ -140,7 +140,7 @@ no room for and `ccache_size()` keeps headroom when it raises ccache's
 limit, but each protects only itself. On 2026-12-16 a push gate started
 with 6.9 GB free beside 21 GB of stale worktrees' `build/`.
 
-`tools/disk-preflight.py check --mode <full|scoped|cached|partial>` runs
+`tools/disk-preflight.py check --mode <full|scoped|synth|cached|partial>` runs
 first in `verify.sh`, `gate-push.sh`, `daily-sweep.sh` and
 `make-release.sh`, before each detaches, so a refusal reaches the caller
 at once, exit 1; `verify.sh` checks again inside gate-push, after regen and
@@ -149,22 +149,44 @@ container the session's remaining allowance, whatever Used says. A run of a
 mode needs the most any of its mode's last 10 recorded runs used, x 1.1,
 never under half the mode's default, plus `CCV_DISK_MARGIN_GB` (2); with no
 record, the default: full 25 GB (DA, 2026-11-09: a full gate's build/
-peaked near 25 GB), else 20. `CCV_DISK_NEED_GB` sets it outright (the
-fixtures' 0). Refused, it lists this repository's other worktrees' `build/`
+peaked near 25 GB), else 16 (AR 575, IN-99: it was 20, and refused a
+scoped gate seeded from CI's cache at 18.5 GB free, where seeded runs had
+used at most 15.1 GB). `CCV_DISK_NEED_GB` sets it outright (the
+fixtures' 0). A scoped push's preflight in gate-push adds the cache seed it
+is about to fetch (`cache-fetch.py --plan`: the newest asset unpacked,
+within the prune's cap; 0 when merged), so a seed that leaves too little
+room is refused before it is fetched. ccache's limit (push-lib's
+`ccache_size`) leaves the gate's own need free (`disk-preflight.py need`),
+not a fixed 10 GB, so the cache never grows into the gate's room. Refused, it lists this repository's other worktrees' `build/`
 (all but `compiler` and `compiler.git`) by size, each idle or in use (a
 live process's cwd inside it); `CCV_RECLAIM=1` (`--reclaim`) clears the
 idle ones and checks again. It never touches one in use, nor its own
 worktree's `build/`. In CI it reports and passes.
 
+A scoped run's mode is its scope's (WI-84, IN, 2026-12-17):
+`disk-preflight.py mode` runs `gate-scope.py` against the base (verify.sh's
+`--changed`, or in gate-push the merge-base of the target branches) and
+says `synth` when the scope is ALL or holds cg or ngd, else `scoped`. WI's
+scoped gate synthesised miu_rec_80 in cg, used 14.2 GB against a need of
+12.9 GB that light scoped runs had set, and ran out with nothing to say so;
+the two kinds now keep separate records (synth's default is 16 GB, as
+scoped's).
+
 After the detach, `verify.sh` starts `disk-preflight.py watch`, which samples
-free space every 10 s until the run's shell exits. Under the result line
+free space every 2 s (10 s until WI-84, which missed a short peak) until
+the run's shell exits. Under the result line
 (never on it: the parsers read the line after `== result ==`) the run prints
 `disk: used N GB at peak, M GB free at the low point`, and `OUT OF DISK`
 when the low point fell under 0.5 GB or a section's log says `No space left
-on device`; then it appends the run to `$CCV_LOGDIR/disk-use.jsonl` (mode,
+on device` or check-cg's `disk nearly full when it failed`; `LOW` when the
+run failed and its low point fell under 2 GB, since a failure with no
+message of its own may be the disk's. check-cg's `run()` ends every failed
+command's stderr with how it ended (exit, signal, SIGKILL, 124 for its time
+limit) and the free disk, and the marker under 1 GB (WI-84: miu_rec_80's
+write_verilog failed under `yosys -q` with an empty message). Then it appends the run to `$CCV_LOGDIR/disk-use.jsonl` (mode,
 GB used, low point, result), which the next check reads. `gate-summary.py`
 prints the disk line second, after the result, with "read the failures
-below as the disk's first" when it ran out. `disk-preflight.py --selftest`
+below as the disk's first" when it ran out, and a note when it ran LOW. `disk-preflight.py --selftest`
 (in the toolchain section) holds the refusal, the record, the reclaim (idle
 only, compiler kept), the report, gate-summary's line and the four entry
 points' wiring, each against a mutant that fails it.

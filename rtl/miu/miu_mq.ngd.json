@@ -1,0 +1,77 @@
+{
+  "module": "miu_mq",
+  "ports": {
+    "ce_cm00h": {
+      "arrival": 11.0,
+      "by": "MA",
+      "date": "2026-12-17",
+      "why": "Straight from a flop in its sender (miu_pass, miu_lead, miu_a2: 0.0-0.7 out, each held to 11.0 there), wired straight to miu_mq; MA-54's hold, the entry's compare and the OR of the pipe's stages, takes 13.2 inside, 24.2 in all (MI-212, MA rev 589)."
+    },
+    "ck_cm00h": {
+      "arrival": 11.0,
+      "by": "MA",
+      "date": "2026-12-17",
+      "why": "Straight from a flop in its sender (miu_pass, miu_lead, miu_a2: 0.0-0.7 out, each held to 11.0 there), wired straight to miu_mq; MA-54's hold, the entry's compare and the OR of the pipe's stages, takes 13.2 inside, 24.2 in all (MI-212, MA rev 589)."
+    },
+    "ni_cm00h": {
+      "arrival": 11.0,
+      "by": "MA",
+      "date": "2026-12-17",
+      "why": "Straight from a flop in its sender (miu_pass, miu_lead, miu_a2: 0.0-0.7 out, each held to 11.0 there), wired straight to miu_mq; MA-54's hold, the entry's compare and the OR of the pipe's stages, takes 13.2 inside, 24.2 in all (MI-212, MA rev 589)."
+    },
+    "qr_cm00h": {
+      "arrival": 11.0,
+      "by": "MA",
+      "date": "2026-12-17",
+      "why": "Straight from a flop in its sender (miu_pass, miu_lead, miu_a2: 0.0-0.7 out, each held to 11.0 there), wired straight to miu_mq; MA-54's hold, the entry's compare and the OR of the pipe's stages, takes 13.2 inside, 24.2 in all (MI-212, MA rev 589)."
+    },
+    "dd_cm00h": {
+      "arrival": 11.0,
+      "by": "MA",
+      "date": "2026-12-17",
+      "why": "Straight from a flop in its sender (miu_pass, miu_lead, miu_a2: 0.0-0.7 out, each held to 11.0 there), wired straight to miu_mq; MA-54's hold, the entry's compare and the OR of the pipe's stages, takes 13.2 inside, 24.2 in all (MI-212, MA rev 589)."
+    },
+    "de_cm00h": {
+      "arrival": 11.0,
+      "by": "MA",
+      "date": "2026-12-17",
+      "why": "Straight from a flop in its sender (miu_pass, miu_lead, miu_a2: 0.0-0.7 out, each held to 11.0 there), wired straight to miu_mq; MA-54's hold, the entry's compare and the OR of the pipe's stages, takes 13.2 inside, 24.2 in all (MI-212, MA rev 589)."
+    },
+    "tw_cm00h": {
+      "arrival": 11.0,
+      "by": "MA",
+      "date": "2026-12-17",
+      "why": "Straight from a flop in its sender (miu_pass, miu_lead, miu_a2: 0.0-0.7 out, each held to 11.0 there), wired straight to miu_mq; MA-54's hold, the entry's compare and the OR of the pipe's stages, takes 13.2 inside, 24.2 in all (MI-212, MA rev 589)."
+    },
+    "le_cm00h": {
+      "arrival": 11.0,
+      "by": "MA",
+      "date": "2026-12-17",
+      "why": "Straight from a flop in its sender (miu_pass, miu_lead, miu_a2: 0.0-0.7 out, each held to 11.0 there), wired straight to miu_mq; MA-54's hold, the entry's compare and the OR of the pipe's stages, takes 13.2 inside, 24.2 in all (MI-212, MA rev 589)."
+    },
+    "te_cm00h": {
+      "arrival": 11.0,
+      "by": "MA",
+      "date": "2026-12-17",
+      "why": "Straight from a flop in its sender (miu_pass, miu_lead, miu_a2: 0.0-0.7 out, each held to 11.0 there), wired straight to miu_mq; MA-54's hold, the entry's compare and the OR of the pipe's stages, takes 13.2 inside, 24.2 in all (MI-212, MA rev 589)."
+    },
+    "pe_cm00h": {
+      "arrival": 11.0,
+      "by": "MA",
+      "date": "2026-12-17",
+      "why": "Straight from a flop in its sender (miu_pass, miu_lead, miu_a2: 0.0-0.7 out, each held to 11.0 there), wired straight to miu_mq; MA-54's hold, the entry's compare and the OR of the pipe's stages, takes 13.2 inside, 24.2 in all (MI-212, MA rev 589)."
+    },
+    "lv_cm00h": {
+      "arrival": 11.0,
+      "by": "MA",
+      "date": "2026-12-17",
+      "why": "Straight from a flop in its sender (miu_pass, miu_lead, miu_a2: 0.0-0.7 out, each held to 11.0 there), wired straight to miu_mq; MA-54's hold, the entry's compare and the OR of the pipe's stages, takes 13.2 inside, 24.2 in all (MI-212, MA rev 589)."
+    },
+    "lr_cm00h": {
+      "arrival": 11.0,
+      "by": "MA",
+      "date": "2026-12-17",
+      "why": "Straight from a flop in its sender (miu_pass, miu_lead, miu_a2: 0.0-0.7 out, each held to 11.0 there), wired straight to miu_mq; MA-54's hold, the entry's compare and the OR of the pipe's stages, takes 13.2 inside, 24.2 in all (MI-212, MA rev 589)."
+    }
+  }
+}

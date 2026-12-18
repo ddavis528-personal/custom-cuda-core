@@ -986,7 +986,25 @@ private:
     Line l = getLine(r, lsb);
     putCheckBits(r, field(c.dcu_miu, "check_bits").lsb, l);
     if (ecc_every_ && get(r, c.dcu_miu, "hit") && ++ecc_hits_ % ecc_every_ == 0) {
-      if (k_.brk != "ce-second-drop") ce_again_.push_back({now_ + ccv::prov::kLatL1Hit, {q.slot, r, q.tid}});
+      if (k_.brk != "ce-second-drop") {
+        // CCV_DCU_CE_SECOND_UE=1 (MI-219): the re-read finds a double-bit
+        // error instead, two stored bits of the line's first word under the
+        // check bits as written, so MIU's second answer takes the UE path
+        // (ue_on_ce_second); DCU then answers as after any UE answer (MA
+        // rev 447 (a)), the line refetched clean a lookup later, the id's
+        // one answer. A coverage knob, not a control: the run must stay
+        // clean, the UE handled as any.
+        Bits again = r;
+        if (ce_second_ue_) {
+          Line u = l;
+          u[0] ^= 3u;
+          putLine(again, lsb, u);
+          ce_again_.push_back({now_ + ccv::prov::kLatL1Hit, {q.slot, again, q.tid}});
+          ce_again_.push_back({now_ + 2 * ccv::prov::kLatL1Hit, {q.slot, r, q.tid}});
+        } else {
+          ce_again_.push_back({now_ + ccv::prov::kLatL1Hit, {q.slot, again, q.tid}});
+        }
+      }
       l[0] ^= 1u;
       putLine(r, lsb, l);
     }
@@ -1001,6 +1019,10 @@ private:
     return v ? unsigned(std::strtoul(v, nullptr, 0)) : 0u;
   }();
   unsigned ecc_hits_ = 0;
+  const bool ce_second_ue_ = [] {
+    const char *v = std::getenv("CCV_DCU_CE_SECOND_UE");
+    return v && std::strtoul(v, nullptr, 0) != 0;
+  }();
   /// A response to MIU answers its request by MIU's own req_id.
   Bits rspFor(const Bits &req) {
     Bits r = msgOf(ch().dcu_miu);
@@ -5064,10 +5086,13 @@ private:
 // adapter, which calls this before its decode, so the two cannot disagree.
 // Defined past the anonymous namespace (below), so the DEC model's adapter
 // links to it (EI re:TI-867).
-inline bool shiftImmRow(std::string_view rec) {
-  for (const char *s : {"C_SHLI", "SHLI", "C_SHRI", "SHRI", "SRAI", "SHLI_P", "SHRI_P"})
-    if (rec == s) return true;
-  return false;
+/// Whether a row's imm operand is signed, by its TableGen type (simm* yes,
+/// uimm* no; gen-ops' OpEncOpnd::sign). A row whose imm field backs no
+/// operand is taken as signed.
+inline bool immSigned(const OpEnc &e) {
+  for (unsigned i = 0; i != e.nopnds; ++i)
+    if (std::string_view(e.opnds[i].field) == "imm" && e.opnds[i].kind == kOpndImm) return e.opnds[i].sign;
+  return true;
 }
 inline int64_t encSigned(const OpEnc &e, const char *var, uint64_t w) {
   for (unsigned i = 0; i != e.nfields; ++i)
@@ -5139,11 +5164,12 @@ inline bool encRecord(uint64_t word, uint64_t pc, uint32_t mask, uint64_t seq, R
     d.idx = unsigned(encField(*e, "pd", w));
     out.defs.push_back(d);
   }
-  // The one immediate: imm, signed; pmov's lanemask, a mask.
-  // A shift's amount is unsigned (C_SHLI's 4-bit 8-15 are shifts of 8-15,
-  // as ccv-sim's record says); every other immediate is sign-extended.
+  // The one immediate: imm, as its operand type says (MI-221): a simm is
+  // sign-extended, a uimm is not (C_ANDI's 4-bit 8-15 are 8-15, as
+  // ccv-sim's record says, and so is a shift's amount); pmov's lanemask, a
+  // mask.
   if (encHas(*e, "imm"))
-    out.imms.push_back(shiftImmRow(e->rec) ? int64_t(encField(*e, "imm", w)) : encSigned(*e, "imm", w));
+    out.imms.push_back(immSigned(*e) ? encSigned(*e, "imm", w) : int64_t(encField(*e, "imm", w)));
   else if (encHas(*e, "lanemask")) out.imms.push_back(int64_t(encField(*e, "lanemask", w)));
   return true;
 }
@@ -5268,7 +5294,13 @@ private:
         put(u, c.dec_ooe, "fetch_epoch", get(f, c.fet_dec, "fetch_epoch"));
         put(u, c.dec_ooe, "ilen", unsigned(get(f, c.fet_dec, "length")));
         put(u, c.dec_ooe, "cause", kFaultIllegal);
-        q_.push_back({u, m.tid});
+        // As many fault uops, all the same, as FET counted slots for the
+        // word (D11 (9), D12 (20); FI-18 (a)), so each entry returns the
+        // credit FET charged. wp-unpadded: one, the old conversion,
+        // which leaks a refused multi-slot word's credits.
+        const unsigned n = k_.brk == "wp-unpadded" ? 1u : slotsOfWord(word);
+        for (unsigned k = 0; k != n; ++k) q_.push_back({u, k ? m.tid | uint64_t(k) << kUidSubLsb : m.tid});
+        if (n > 1) k_.hit("wrong_path_fault_padded");
         k_.hit(refused ? "wrong_path_refused" : unclaimedOfWord(word) ? "wrong_path_unclaimed"
                                                                      : "wrong_path_illegal");
         return;
@@ -5717,7 +5749,7 @@ private:
     bool wp_on = false;
     uint64_t wp_pc = 0;
     uint32_t wp_mask = 0;
-    unsigned wp_n = 0;                      ///< instructions on it so far
+    unsigned wp_n = 0;                      ///< decode slots on it so far (FI-18 (a))
     /// Lanes at a barrier wait (TI-40), out of the pick: bar_parked, those
     /// ccv-sim blocked before the wait is fetched, until their passing wait;
     /// syu_parked, a diverged wait's, fetched, until SYU answers it.
@@ -6579,9 +6611,12 @@ private:
     // and past a fault, as FET F15 (17) has the model do (FI-10), so DEC's
     // conversion of refused rows is run.
     const bool refused = e && !wrongPathRow(&kOps[e->opcode - 1]);
-    if (refused && k_.brk != "wp-past-fault") { x.wp_on = false; k_.hit("wrong_path_stop"); return false; }
-    if (x.wp_n == ccv::prov::kDecqWarpMax) { x.wp_on = false; return false; }
-    if (x.held ? x.ahead + 1 > ccv::prov::kHeldAhead || x.credits < 1 : x.credits < 1) {
+    if (refused && k_.brk != "wp-past-fault" && k_.brk != "wp-unpadded") { x.wp_on = false; k_.hit("wrong_path_stop"); return false; }
+    // The word's predecode slots, as F14 (2) charges any word (FET F15
+    // (23), FI-18 (a)); one per word before.
+    const unsigned n = slotsOfWord(word);
+    if (x.wp_n + n > ccv::prov::kDecqWarpMax) { x.wp_on = false; return false; }
+    if (x.held ? x.ahead + n > ccv::prov::kHeldAhead || x.credits < int(n) : x.credits < int(n)) {
       k_.hit("credit_wait");
       return false;
     }
@@ -6597,9 +6632,9 @@ private:
     send(c.fet_dec, s, f, makeUid(IdClass::kWrong, uint32_t(warpSeq(x.orc, wrong_seq_++))));
     k_.hit(e ? "wrong_path_fetched" : "wrong_path_fetched_illegal");
     x.wp_pc += bytes;
-    ++x.wp_n;
-    x.credits -= 1;
-    if (x.held) x.ahead += 1;
+    x.wp_n += n;
+    x.credits -= int(n);
+    if (x.held) x.ahead += n;
     if (!e) x.wp_on = false;
     return true;
   }
