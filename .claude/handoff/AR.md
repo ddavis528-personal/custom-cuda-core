@@ -63,6 +63,10 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   rtl/rau, rtl/pca->WA (exist, fall back to AR today), rtl/lane(+sfu)->RA,
   rtl/fet, rtl/dec->FA. Depth (38-40.6 NGD) stays SA's, SI-9 (5). Watch
   SA's signature and IN's map.
+  SA rev 46 (crossed AR 580, agrees): SA signs; depth ruled in SYU tab
+  S15 (rev 111): R1-R4 restructure, input budgets <=22 (+3 source), f2f
+  within 25, no exception; a path still over 25 goes back to SA with (a)'s
+  cycle cost. Nothing for AR or DA. Watch IN's map only.
 - MA-75 (MA .660437, rev 603; Needs AR, RA, DA): cm32 +69.8% from the
   per-line RCU pass; multi-line pass (<= DCACHE_LOOKUPS 4 lines/message).
   AR 576 (.938883, rev 585; MA, RA notified): meets AR 433 with no new
