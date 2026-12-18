@@ -11,7 +11,12 @@
 //   unclaimed  every compiler record no row stands for (kOpUnclaimed) decodes
 //              F-ILLEGAL and names that record; checkAgainst() fails it
 //              against a record ccv-sim ran and not against a fault record
-//              (D12 (10); control dec-no-unclaimed).
+//              (D12 (10); control dec-no-unclaimed);
+//   slots      an F-ILLEGAL word's fault-uop count is the slots FET's
+//              predecode charged (D11 (9), FA on EI-15 (4)): a word that
+//              matches a row and breaks its length keeps the row's slots
+//              (ATOM_ADD_G 2, LD_PRED_G with mask 0111 3), one that matches
+//              no row 1 (control ill-unpadded).
 // The dec_unit bench (FA-25, IN) takes these words at DEC's ports when it
 // lands; until then this links against the skeleton's objects
 // (sim/dec/run-decode-test.sh).
@@ -157,6 +162,39 @@ Result unclaimed(const std::string &brk) {
   return r;
 }
 
+Result slots(const std::string &brk) {
+  Result r;
+  // A 4-byte row delivered as 6 bytes: F-ILLEGAL by its length, which FET's
+  // predecode does not check, so it charged the row's slots.
+  auto wrongLength = [&](const char *rec, uint64_t w, unsigned want) {
+    const OpEnc *e = entryOf(rec);
+    if (!e) { r.fail(std::string("no ") + rec + " entry in kOpEnc"); return; }
+    const decw::Decoded d = decw::decodeWord(e->value | w, e->bytes + 2, brk);
+    if (d.op) r.fail(std::string(rec) + " at " + std::to_string(e->bytes + 2) + " bytes decodes");
+    else if (d.slots != want)
+      r.fail(std::string(rec) + " F-ILLEGAL by its length counts " + std::to_string(d.slots) +
+             " slots, FET charged " + std::to_string(want));
+  };
+  wrongLength("ATOM_ADD_G", 0, 2);
+  if (const OpEnc *e = entryOf("LD_PRED_G"))
+    wrongLength("LD_PRED_G", deposit(fieldMask(*e, "rdata"), 7), 3);
+  // Legal words keep their count (the crack's).
+  if (const OpEnc *e = entryOf("LD_PRED_G")) {
+    const decw::Decoded d = decw::decodeWord(e->value | deposit(fieldMask(*e, "rdata"), 7), e->bytes, brk);
+    if (!d.op || d.slots != 3) r.fail("LD_PRED_G with mask 0111 counts " + std::to_string(d.slots) + " slots, want 3");
+  }
+  // A word that matches no row: 1.
+  unsigned n = 0;
+  for (const OpUnclaimed &u : kOpUnclaimed) {
+    if (!*u.rec || encOfWord(u.value)) continue;
+    ++n;
+    const decw::Decoded d = decw::decodeWord(u.value, u.bytes, brk);
+    if (!d.op && d.slots != 1) r.fail(std::string(u.rec) + " matches no row but counts " + std::to_string(d.slots));
+  }
+  if (!n) r.fail("no word that matches no row to try");
+  return r;
+}
+
 struct Test {
   const char *name;
   Result (*fn)(const std::string &);
@@ -170,6 +208,7 @@ int main(int argc, char **argv) {
       {"roles", roles, {"dec-swap-src", "dec-no-sext"}},
       {"ranges", ranges, {"dec-no-range"}},
       {"unclaimed", unclaimed, {"dec-no-unclaimed"}},
+      {"slots", slots, {"ill-unpadded"}},
   };
   const std::string only = argc > 1 ? argv[1] : "";
   unsigned bad = 0, n = 0;
