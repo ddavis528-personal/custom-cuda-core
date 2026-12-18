@@ -63,16 +63,49 @@ kill mask, A, M, C, X, wakes, D, then the array write commits and W loads.
     controls syu-inject-id-16 and syu-inject-id-count.
 
 ## Waiting on others
-- TI-877 (SI-2): the CRU stub's side is on gate-scratch/TI-cru 556f041d9,
-  after ti-fa24. On its SWEEP: CCV_SYU_CRU's default becomes 1. dcu_mwake
-  is DI/MA's and reads 0 until driven; monitored waits return at once.
+- TI-877 (SI-2) / TI-888 (SI-6): the CRU stub (gate-scratch/TI-cru
+  556f041d9) comes after ti-fa24, and the RAU stub's restore at cru_twake
+  after that. When TI rings: CCV_SYU_CRU's default becomes 1, rerun wait.
+  dcu_mwake is DI/MA's and reads 0 until driven; monitored waits return
+  at once (bin syu_timed_no_cru).
 - IN-93 (SI-4): syu_unit section (808cc0adb, not yet pushed) holds the
-  run-tests.sh lines; counts are 29 tests / 22 controls now (tell IN on push).
+  run-tests.sh lines; told IN 38 tests / 26 controls + census (SI rev 9).
 - TI-872's batch (makeSyu, barriers_end, kernels): merge with its SWEEP.
+- SA-23: directed SYU kernels for the 5 stub breaks no S1 kernel fails.
 - No kernel-end hook calls Core::finish() yet (open waits at the end).
 
 ## Not yet done (M0 list)
-- Kernel runs on both hosts, bins against S12's list, cm32/cm128/S1 cycles
-  against the stub, Phase 1a with WI's RAU model.
+- Kernel runs in the real tree (done on scratch only; see Test drive).
+- cm32/cm128 cycles against the stub (those suites are not in the tree).
+- Area in one unit; Phase 1a's contend is WI's (V-64).
 - S12's per-wait default-rule check (k-th wait released by completion k).
 - Wake lead on the answer channels (CCV_WAKE_LAT) is the skeleton's.
+
+## Unit census (S13 (1), (2))
+
+`syu-test --census` runs every test with one shared Census: every bin in
+kBins (53, S12 and S5a) must be reached and every fail phrase in kChecks
+(19) must have fired in some test or control; run-tests.sh fails otherwise.
+Port-level checks are injected by tests (injected-*), which expect the
+fail and then clear the rig's fails; two internal checks need controls:
+syu-inject-early-complete (default completion decided on the arriving
+context alone, complete()'s check kept) and syu-inject-stray-answer (an
+extra non-waiting lane put in pending). The adapter mirrors the stub's bins
+(bar_complete, bar_arrive, bar_wait_unarrived, bar_wait_guard_false,
+bar_release, bar_ready, syu_timed_wake, syu_mon_wake) and the core reads
+the stub's syu-wait-ignores-guard (= guard-false-waits) and
+syu-wait-never-wakes.
+
+## Test drive (scratch, TI-main fff5181dc, 2026-12-18)
+
+- 74/74 S1 kernels pass with the model on both hosts, traces identical to
+  the C++ host; cycles +0.024% on S1 (lnorm1 +0.65%, transp4 +0.26%, wait
+  +0.61% with CCV_SYU_CRU=0; the stub answers at once).
+- CCV_SYU_CRU=1: wait hangs under the RAU stub (it demotes the parked timed
+  waiter and ignores cru_twake; S7 gives the restore to RAU). With WI's RAU
+  model wait passes at 2327 cycles (the two 1000-cycle waits really wait).
+  SI-6 (2).
+- Phase 1a (CCV_RAU_IMPL=model): 73/74 with either SYU; contend fails on
+  OOE's V-64 restore bound under the RAU model alone (WI's).
+- Stub breaks at kernel level: only bar-own-warp (transp4) and
+  syu-bar-uncounted (lnorm1, transp4) fail, for stub and model alike.
