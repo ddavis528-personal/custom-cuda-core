@@ -40,7 +40,8 @@ state and TI's handover list: search it, don't read it whole).
   (`notice.py fresh`, then `git merge --no-edit -q in-handoff`) for each
   gate-push. `/home/user/custom-cuda-core`: the hook's checkout; bring it
   to origin after a push.
-- Origin tip 2e731e9d2 (unit floors; IN-120, no ring). Nothing running.
+- Origin tip 45e3fff0c (SWEEP-13 merged, FI-22 fresh note, fet floor 76;
+  SCOPED PASS 39/39). Nothing running. fa49defdf+ (handoff) go with the next push.
   Before it: fc84d7479 (SIGPIPE fix, MA 615; IN-119, TI rung for
   check-if.sh:145).
 - Scratch branches (unverified; nothing merges them):
@@ -57,9 +58,8 @@ state and TI's handover list: search it, don't read it whole).
 
 ## Open work, most urgent first
 
-1. Gating the SWEEP-13 merge + handoffs (job-gate-push-20261218-134653-616);
-   push a5c2a69ce (FI-22) with the next gate. Pushed b322ac94d (map gaps).
-   Daily 2026-12-18: IS stale-release first seen (row if it repeats).
+1. Pushed 45e3fff0c: SWEEP-13 merge, a5c2a69ce (FI-22, IN-123), fet
+   floor 76 (IN-124). Daily 2026-12-18: IS stale-release first seen (row if it repeats).
    OI-441 (6) asks OA, then IN, whether `fo[i] == 1'b1` one-hot selects
    become a general CCV-L23 rule: wait for OA's ruling.
 2. Compound lint (IN-121, Re MI-227): MI merged e1c04f77f and reverted
