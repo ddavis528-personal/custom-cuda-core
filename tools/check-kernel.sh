@@ -750,6 +750,28 @@ if [ "$(field "$log" check_failures)" = 0 ] && [ "$(wpcover "$log" wrong_path_fe
 else
   bad "wrong path fetched, decoded by encoding, squashed (TI-860)" "clean: $(grep '^KERNEL' "$log" | cut -c1-160); swap: $(grep -c 'TI-860' "$B/kernel_wp-decode-swap.log"); retire: $(grep -c 'TI-860' "$B/kernel_wrong-path-retire.log")"
 fi
+# A refused wrong-path word keeps its slots (FI-18 (a); FET F15 (23), DEC
+# D11 (9), D12 (20)): FET charges a word slotsOfWord, its predecode slot
+# count, and DEC sends that many identical F-ILLEGAL fault uops, so each
+# entry returns the credit FET charged. atomkill under wp-past-fault fetches
+# a 2-slot atomic on a wrong path and finishes with it padded
+# (wrong_path_fault_padded). wp-unpadded, the control, sends one uop: the
+# warp's slot never comes back to full and its demotion waits for the
+# credits to the cycle cap (mig_credit_wait); both run under the default
+# demotion rule (occmo3), which this script otherwise turns off, since the
+# leak shows only at a demotion. Under CCV_DEC_IMPL=model the
+# model's hook reads the same break (EI-15 (3)).
+log="$B/kernel_wp-padded.log"
+CCV_RAU_DEMOTE=occmo3 "$SKEL" --kernel build/oracle/atomkill/oracle.jsonl --break wp-past-fault >"$log" 2>&1
+CCV_RAU_DEMOTE=occmo3 "$SKEL" --kernel build/oracle/atomkill/oracle.jsonl --break wp-unpadded >"$B/kernel_wp-unpadded.log" 2>&1
+if [ "$(field "$log" finished)" = 1 ] && [ "$(field "$log" check_failures)" = 0 ] &&
+   [ "$(wpcover "$log" wrong_path_fault_padded)" -gt 0 ] 2>/dev/null &&
+   [ "$(field "$B/kernel_wp-unpadded.log" finished)" != 1 ] &&
+   [ "$(wpcover "$B/kernel_wp-unpadded.log" mig_credit_wait)" -gt 0 ] 2>/dev/null; then
+  say "a refused wrong-path word keeps its slots (FI-18 (a))" "PASS (atomkill: padded=$(wpcover "$log" wrong_path_fault_padded), refused=$(wpcover "$log" wrong_path_refused); wp-unpadded leaks to the cycle cap)"
+else
+  bad "a refused wrong-path word keeps its slots (FI-18 (a))" "padded: $(grep '^KERNEL' "$log" | cut -c1-120) padded=$(wpcover "$log" wrong_path_fault_padded); unpadded finished=$(field "$B/kernel_wp-unpadded.log" finished) mig_credit_wait=$(wpcover "$B/kernel_wp-unpadded.log" mig_credit_wait)"
+fi
 # barriers_end (CP-108/109, TI-862): every finished kernel's SYU completions,
 # by (ctaid, id), equal ccv-sim's final epochs, which gen-oracle writes beside
 # the records; every kernel run here holds it (checkBarEnd). lnorm1's two
@@ -1045,7 +1067,8 @@ while read -r k want; do
   # k@VAR=N: the run under that environment, for a bin only a narrower
   # resource reaches (gather@CCV_MIU_DCU_IDS=16: MIU waits for a DCU id,
   # which MA-6's 64 ids leave unreached by any kernel).
-  env=""; case "$k" in *@*) env=${k#*@}; k=${k%%@*} ;; esac
+  # Two variables join with + (transp4@A=1+B=1).
+  env=""; case "$k" in *@*) env=${k#*@}; env=${env//+/ }; k=${k%%@*} ;; esac
   log="$B/kernel_$k${env:+_${env##*=}}.log"
   # The DCU model sends no refill notice by default (CCV_DCU_NOTICE=0, MA
   # rev 129, DI-4): the kernels pinned on notices run with them on (DI-3).
@@ -1082,6 +1105,7 @@ pgcross l1_inelig=1
 hit@CCV_DCU_ECC_INJECT=1 ce_second_answer=4 l1_hit=0
 transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=68 l1_hit=0
 spinwait@CCV_DCU_ECC_INJECT=1 ce_second_answer>0 l1_hit=0
+transp4@CCV_DCU_ECC_INJECT=3+CCV_DCU_CE_SECOND_UE=1 ue_on_ce_second>0 ce_second_answer=0
 vadd@CCV_DCU_UE_INJECT=1 ue_recover=0 ue_fatal=0 machine_check=0 kill=0
 ldpar@CCV_DCU_UE_INJECT=1 ue_recover=1 ue_fatal=0 machine_check=0
 hit@CCV_DCU_UE_INJECT=1 ue_recover=1 ue_fatal=1 machine_check=1 kill=1
