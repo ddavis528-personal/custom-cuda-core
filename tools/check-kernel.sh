@@ -527,7 +527,7 @@ if grep -q "^CHECK fet: ITLB refill of page [0-9a-f]* without execute" "$B/kerne
 else
   bad "--break refill-no-exec" "a refill without execute went unnoticed"
 fi
-"$SKEL" --kernel build/oracle/swap/oracle.jsonl --break mig-bad-bounds >"$B/kernel_mig-bad-bounds.log" 2>&1
+CCV_RAU_DEMOTE=mlc "$SKEL" --kernel build/oracle/swap/oracle.jsonl --break mig-bad-bounds >"$B/kernel_mig-bad-bounds.log" 2>&1
 if grep -q "^CHECK fet: warp [0-9]*'s restore names code pages" "$B/kernel_mig-bad-bounds.log"; then
   say "--break mig-bad-bounds: FET checks a restore's bounds" "PASS"
 else
