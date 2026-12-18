@@ -21,8 +21,15 @@
 //   - X takes its row from M's register, else W, else the array (S1);
 //   - X zeroes a segment whose row-valid is clear now (the completion
 //     bypass, S4);
-//   - C's clear in a cycle wins over M's arrive in the same cycle (S4), and
-//     C moves a wait M records in the same cycle.
+//   - C's clear in a cycle wins over M's arrive in the same cycle (S4).
+//
+// Phase 2's model changes (SYU tab rev 107, S14 (P1) to (P3)):
+//   - an op D takes goes through O1 and O2 and applies at the M cycle a
+//     report taken with it reaches, after the cycle's other events;
+//   - a completion applied at t sits in C1 at t+1 and moves its waiters
+//     from C2 at t+2; a barrier lane records the entry's parity and moves
+//     on the completion that flips it (no same-cycle exclusion);
+//   - the check-set drain applies only in a cycle M completes nothing.
 //
 // Negative controls are CCV_BREAK names the core reads through Knobs::brk.
 //===----------------------------------------------------------------------===//
@@ -137,6 +144,9 @@ struct Stats {
   uint64_t answer_lat_sum = 0, answer_lat_n = 0, answer_lat_max = 0;  ///< report to answer
   uint64_t tail_max = 0, tail_sum = 0, tail_n = 0;   ///< completion's report to its last answer
   uint64_t kill_ack_max = 0;
+  uint64_t drain_yield = 0;            ///< cycles a check-set drain yielded C1 to M (S14 P3)
+  uint64_t check_wait_peak = 0;        ///< the longest a check bit waited for its drain
+  uint64_t d_hold_check_peak = 0;      ///< the longest one check hold (S5a (j))
   std::array<uint64_t, kChans> sent{}, credit_stall{};
   uint64_t idle_cycles = 0, cycles = 0;
 };
@@ -246,11 +256,17 @@ private:
     uint64_t from = 0;                 ///< the completing report's R cycle (the release tail)
     unsigned warp = 0;
     bool check = false;                ///< C's own, from the check set
+    uint64_t k = 0;                    ///< the completion's number at its (slot, id)
   };
-  Completion c_, c_next_;
-  /// The lanes M recorded waiting this cycle, and their context.
-  uint32_t rec_now_ = 0;
-  unsigned rec_now_ctx_ = ~0u;
+  /// S14 (P2): M's completion (or the drain's) is applied at t, sits in C1
+  /// at t+1 and in C2 at t+2, where it moves its waiters.
+  Completion c1_, c2_, c_next_;
+  /// S14 (P1): D's op take sits in O1, then O2, and applies at the M cycle
+  /// a report taken with it reaches, after the cycle's other events.
+  struct OpStage { bool valid = false; AllocOp o; };
+  OpStage o1_, o2_;
+  std::array<uint64_t, kCtx> op1_take_{};   ///< D's last op 1 take for a context, + 1 (0: none)
+  std::array<std::array<uint64_t, kIds>, kSlots> check_since_{};   ///< when a check bit was set
   uint64_t s_arrived_ = 0;   ///< the report M is applying: its R cycle
   /// W, the write-done register (AR 558 (H1)): the row M wrote last cycle.
   struct W { bool valid = false; unsigned row = 0, arr = 0; Row data{}; } w_, w_next_;
@@ -263,6 +279,7 @@ private:
   std::deque<Send> cru_q_;          ///< A's cru slot: counts and 0s, in order
   unsigned cru_reserved_ = 0;       ///< cru messages D has promised a credit
   uint64_t hold_run_ = 0;           ///< cycles the current D hold has lasted
+  uint64_t check_run_ = 0;          ///< cycles the current check hold has lasted
   bool held_ = false;               ///< X held this cycle behind a counted report
 
   // Kill (S9).
@@ -303,6 +320,9 @@ private:
   void stageC();
   void stageX();
   void stageD(const Inputs &in);
+  void stageOp();
+  bool op1InFlight(unsigned c) const;
+  void setCheck(unsigned sl, unsigned id);
   void wakes(const Inputs &in);
   void kill(uint32_t mask, unsigned epoch);
   void killCheck();
@@ -325,7 +345,9 @@ private:
   bool checkHold(const Report &r) const;   ///< S5a (j)   ///< some lane of the CTA is live (S5a (c))
   void complete(unsigned slot, unsigned id, unsigned warp, bool clear);
   void moveWaiters(const Completion &c);
-  void kthCheck(unsigned v, uint32_t lanes, unsigned slot, unsigned id);
+  void kthCheck(unsigned v, uint32_t lanes, unsigned slot, unsigned id, uint64_t k);
+  Completion completion(unsigned sl, unsigned id, bool first, bool final, uint64_t from, unsigned warp,
+                        bool check) const;
 
   // Helpers.
   unsigned entryOf(unsigned slot, unsigned id) const { return (slot_[slot].base + id) % kEntries; }

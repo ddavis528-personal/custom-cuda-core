@@ -79,6 +79,7 @@ std::vector<Send> Core::cycle(uint64_t now, const Inputs &in) {
   stageC();
   stageX();
   wakes(in);
+  stageOp();
   stageD(in);
   // The array write lands at the cycle's end; W holds it for a cycle.
   w_ = W();
@@ -101,7 +102,8 @@ std::vector<Send> Core::cycle(uint64_t now, const Inputs &in) {
 }
 
 bool Core::busy() const {
-  if (!barq_.empty() || !opq_.empty() || x_.valid || m_.valid || c_.valid || !cru_q_.empty())
+  if (!barq_.empty() || !opq_.empty() || x_.valid || m_.valid || c1_.valid || c2_.valid ||
+      o1_.valid || o2_.valid || !cru_q_.empty())
     return true;
   if (twake_mask_ || mwake_mask_) return true;
   for (unsigned s = 0; s != kSlots; ++s)
@@ -277,10 +279,12 @@ void Core::mArrive(Stage &s) {
     if (defaultComplete(sl, id, c)) {
       complete(sl, id, c, true);
       wr_.data[id % kIdsPerArray] = 0;   // its lanes were the completing phase
-      c_next_ = {true, sl, id, ent_[e].parity, true, true, s.r.arrived, c, false};
+      c_next_ = completion(sl, id, true, true, s.r.arrived, c, false);
       hit("syu_complete_default");
     } else if (brk("syu-inject-early-release")) {   // waiters released by an arrive: kthCheck must catch it
-      moveWaiters({true, sl, id, ent_[e].parity, true, true, s.r.arrived, c, false});
+      Completion cm = completion(sl, id, true, true, s.r.arrived, c, false);
+      cm.parity ^= 1u;   // as if complete() had flipped it
+      moveWaiters(cm);
     }
     s.phases_done = s.phases = 1;
     return;
@@ -314,7 +318,7 @@ void Core::mArrive(Stage &s) {
     setCovered(c, id, seg(c, id));
     if (s.seg_new) hit("syu_count_overflow");
   }
-  c_next_ = {true, sl, id, en.parity, first, final, s.r.arrived, c, false};
+  c_next_ = completion(sl, id, first, final, s.r.arrived, c, false);
   hit("syu_complete_count");
 }
 
@@ -325,8 +329,6 @@ void Core::recordWait(unsigned c, uint32_t lanes, WaitKind k, unsigned id, uint3
       fail("context %u lane %u reports a wait while it already waits", c, l);
     lw_[c][l] = {uint8_t(k), uint8_t(id), uint8_t(expect_mask >> l & 1u)};
   }
-  rec_now_ctx_ = c;
-  rec_now_ |= lanes;
 }
 
 void Core::openWait(unsigned c, uint32_t lanes) {
@@ -373,8 +375,14 @@ void Core::mWait(Stage &s) {
   if (s.r.kind == kWait) {
     if (s.met & ~ever_arrived_[c][id]) hit("syu_wait_never_arrived");
     if (s.met) hit("syu_wait_met");
-    if (s.met) kthCheck(c, s.met, s.r.slot, id);
-    if (rest) { recordWait(c, rest, kWBarrier, id, 0); hit("syu_wait_parked"); }
+    if (s.met) kthCheck(c, s.met, s.r.slot, id, done_[s.r.slot][id]);
+    if (rest) {
+      // S14 (P2): a barrier lane records the entry's parity as M sees it;
+      // the completion that flips it releases the lane.
+      const unsigned par = ent_[entryOf(s.r.slot, id)].parity;
+      recordWait(c, rest, kWBarrier, id, par ? ~0u : 0u);
+      hit("syu_wait_parked");
+    }
   } else {
     if (s.met) hit(ent_[entryOf(s.r.slot, id)].parity ? "syu_phase_met_1" : "syu_phase_met_0");
     if (rest) {
@@ -410,7 +418,7 @@ void Core::mExit(Stage &s) {
     for (unsigned v = 0; v != kCtx; ++v)
       if ((st.warp_mask >> v & 1u) && ctx_[v].valid && ctx_[v].slot == sl) used |= row_valid_[v];
     for (unsigned id = 0; id != slot_[sl].count && id != kIds; ++id)
-      if (ent_[entryOf(sl, id)].n == 0 && (used >> id & 1u)) check_[sl] |= uint16_t(1u << id);
+      if (ent_[entryOf(sl, id)].n == 0 && (used >> id & 1u)) setCheck(sl, id);
   }
   s.phases = s.phases_done = 1;
 }
@@ -484,7 +492,7 @@ void Core::mInit(Stage &s) {
   hit("syu_init");
   if (en.n != 0) counted_[sl] |= uint16_t(1u << id);
   if (en.n == 0) {
-    check_[sl] |= uint16_t(1u << id);
+    setCheck(sl, id);
     return;
   }
   const bool meets = brk("init-at-arrivals-waits") ? en.counter > en.n : en.counter >= en.n;
@@ -500,7 +508,7 @@ void Core::mInit(Stage &s) {
   hit("syu_init_completes_all");
   if (en.counter > en.n) hit("syu_init_over");
   complete(sl, id, s.r.warp, true);
-  c_next_ = {true, sl, id, en.parity, true, true, s.r.arrived, s.r.warp, false};
+  c_next_ = completion(sl, id, true, true, s.r.arrived, s.r.warp, false);
 }
 
 // ---------------------------------------------------------- completion --
@@ -557,16 +565,15 @@ void Core::moveWaiters(const Completion &cm) {
   const Slot &st = slot_[cm.slot];
   for (unsigned v = 0; v != kCtx; ++v) {
     if (!(st.warp_mask >> v & 1u) || !ctx_[v].valid || ctx_[v].slot != cm.slot) continue;
-    // C reads the wait flops as the cycle starts: a wait M records now saw
-    // M's own completion already, at X. A check-set completion's clear is
-    // C's, this cycle, so M's same-cycle wait is matched against it too.
-    const uint32_t excl = (!cm.check && v == rec_now_ctx_) ? rec_now_ : 0u;
+    // S14 (P2): a barrier lane moves at the first phase whose completion
+    // flips the parity it recorded; a lane that waits in the next phase,
+    // recorded after the flip, differs by parity (no same-cycle exclusion).
     uint32_t m = 0;
     for (unsigned l = 0; l != kLanes; ++l) {
-      if (excl >> l & 1u) continue;
       const LaneWait &w = lw_[v][l];
       if (w.id != cm.id) continue;
-      if (w.kind == kWBarrier && cm.first) m |= 1u << l;
+      if (w.kind == kWBarrier && cm.first && (brk("syu-bar-no-parity") || (w.expect ^ 1u) == cm.parity))
+        m |= 1u << l;
       const unsigned want = brk("phase-parity-invert") ? (cm.parity ^ 1u) : cm.parity;
       if (w.kind == kWPhase && cm.final && w.expect == want) m |= 1u << l;
     }
@@ -574,7 +581,7 @@ void Core::moveWaiters(const Completion &cm) {
     uint32_t bw = 0;
     for (unsigned l = 0; l != kLanes; ++l)
       if ((m >> l & 1u) && lw_[v][l].kind == kWBarrier) bw |= 1u << l;
-    if (bw) kthCheck(v, bw, cm.slot, cm.id);
+    if (bw) kthCheck(v, bw, cm.slot, cm.id, cm.k);
     toPending(v, m);
     tail_[v] = {cm.from, true};
   }
@@ -583,14 +590,14 @@ void Core::moveWaiters(const Completion &cm) {
 /// S12 (2), CP-108 (4): a plain wait's lanes, released now, after a
 /// default-rule arrive k, are released by completion k: met at once with
 /// completion k the last, or parked and moved by completion k.
-void Core::kthCheck(unsigned v, uint32_t lanes, unsigned sl, unsigned id) {
+void Core::kthCheck(unsigned v, uint32_t lanes, unsigned sl, unsigned id, uint64_t done) {
   if ((counted_[sl] >> id & 1u) || exited_[sl] || ent_[entryOf(sl, id)].n != 0) return;
   for (unsigned l = 0; l != kLanes; ++l) {
     if (!(lanes >> l & 1u)) continue;
     const uint64_t k = dflt_k_[v][id][l];
-    if (k && done_[sl][id] != k)
+    if (k && done != k)
       fail("context %u lane %u: a wait after arrive %llu at barrier %u is released by completion %llu",
-           v, l, (unsigned long long)k, id, (unsigned long long)done_[sl][id]);
+           v, l, (unsigned long long)k, id, (unsigned long long)done);
     if (k) hit("syu_kth_checked");
   }
 }
@@ -598,17 +605,25 @@ void Core::kthCheck(unsigned v, uint32_t lanes, unsigned sl, unsigned id) {
 // -------------------------------------------------------------------- C --
 
 void Core::stageC() {
-  const Completion cur = c_;
-  c_ = c_next_;
-  c_next_ = Completion();
-  if (cur.valid) {
-    moveWaiters(cur);
-  } else {
+  // S14 (P2): C2's completion moves its waiters now, two cycles after it
+  // was applied; C1's moves to C2.
+  const Completion cur = c2_;
+  c2_ = c1_;
+  if (cur.valid) moveWaiters(cur);
+  // S14 (P3): the check-set drain applies only in a cycle M completes
+  // nothing; C1 takes M's completion first, and the bit waits.
+  bool any = false;
+  for (unsigned s = 0; s != kSlots; ++s) any = any || check_[s];
+  if (c_next_.valid && any) { ++st_.drain_yield; hit("syu_drain_yield"); }
+  // syu-drain-no-yield drains as the model did before P3: C1 is one flop,
+  // so the drain's completion takes M's place.
+  if ((!c_next_.valid || brk("syu-drain-no-yield")) && any) {
     // S5: one check-set (slot, id) a cycle, by find-first.
     for (unsigned s = 0; s != kSlots; ++s) {
       if (!check_[s]) continue;
       const unsigned id = unsigned(__builtin_ctz(check_[s]));
       check_[s] &= uint16_t(~(1u << id));
+      st_.check_wait_peak = std::max(st_.check_wait_peak, now_ - check_since_[s][id]);
       hit("syu_check_tested");
       if (slot_[s].valid && !ctaLive(s) && !brk("syu-final-exit-checks")) {
         hit("syu_check_cta_dead");   // the final exit came first: nothing completes (S5a (c))
@@ -618,15 +633,36 @@ void Core::stageC() {
           if (slot_[s].warp_mask >> v & 1u) { w = v; break; }
         if (defaultComplete(s, id, w)) {
           complete(s, id, w, true);
-          moveWaiters({true, s, id, ent_[entryOf(s, id)].parity, true, true, now_, w, true});
+          c_next_ = completion(s, id, true, true, now_, w, true);
           hit("syu_complete_by_exit");
         }
       }
       break;
     }
   }
-  rec_now_ = 0;
-  rec_now_ctx_ = ~0u;
+  c1_ = c_next_;
+  c_next_ = Completion();
+}
+
+Core::Completion Core::completion(unsigned sl, unsigned id, bool first, bool final, uint64_t from,
+                                  unsigned warp, bool check) const {
+  Completion cm;
+  cm.valid = true;
+  cm.slot = sl;
+  cm.id = id;
+  cm.parity = ent_[entryOf(sl, id)].parity;   // after complete()'s flip
+  cm.first = first;
+  cm.final = final;
+  cm.from = from;
+  cm.warp = warp;
+  cm.check = check;
+  cm.k = done_[sl][id];
+  return cm;
+}
+
+void Core::setCheck(unsigned sl, unsigned id) {
+  if (!(check_[sl] >> id & 1u)) check_since_[sl][id] = now_;
+  check_[sl] |= uint16_t(1u << id);
 }
 
 // -------------------------------------------------------------------- X --
@@ -880,7 +916,8 @@ void Core::dIssue(const Report &r) {
   ++st_.reports;
   const unsigned c = r.warp % kCtx;
   const Ctx &x = ctx_[c];
-  if (x.killed) { hit("syu_report_killed_dropped"); return; }
+  // S14 (P1): an op 1 for the context in O1 or O2 ends its kill for D.
+  if (x.killed && !op1InFlight(c)) { hit("syu_report_killed_dropped"); return; }
   if (!x.valid || !slot_[r.slot % kSlots].valid || x.slot != r.slot) {
     // S12: no report for a context between its op 0 and the next op 1 (AR 561).
     fail("a report (kind %u) for context %u in CTA slot %u, which is not live", r.kind, c, r.slot);
@@ -946,6 +983,12 @@ void Core::stageD(const Inputs &in) {
       barq_.pop_front();
       ++bar_taken_;
       took_rpt = true;
+      // S14 (P1): no report of a context reaches D within 2 cycles after an
+      // op 1 for it, so front's slot table needs no forward.
+      const unsigned c = rr.warp % kCtx;
+      if (op1_take_[c] && now_ + 1 - op1_take_[c] <= 2)
+        fail("a report of context %u reaches D %llu cycles after an op 1 for it", c,
+             (unsigned long long)(now_ + 1 - op1_take_[c]));
       dIssue(rr);
     } else {
       if (took_op) break;
@@ -953,7 +996,14 @@ void Core::stageD(const Inputs &in) {
       opq_.pop_front();
       ++op_taken_;
       took_op = true;
-      applyOp(o);
+      if (o.op == kAlloc)
+        for (unsigned v = 0; v != kCtx; ++v)
+          if (o.warp_mask >> v & 1u) op1_take_[v] = now_ + 1;
+      if (brk("syu-op-at-d")) applyOp(o);   // the model before P1: an op overtakes X and M
+      else o1_ = {true, o};
+      // S14 (P1): the op applies after the record of a report taken with
+      // it, so a report behind an op waits for the next take.
+      if (!took_rpt) break;
     }
   }
   const bool waiting = !barq_.empty() && barq_.front().arrived < now_;
@@ -962,9 +1012,31 @@ void Core::stageD(const Inputs &in) {
     else if (check_block) { ++st_.d_hold_check; hit("syu_d_hold_check"); }
     else { ++st_.d_hold_op; hit("syu_d_hold_op"); }
     st_.d_hold_peak = std::max(st_.d_hold_peak, ++hold_run_);
+    check_run_ = check_block ? check_run_ + 1 : 0;
+    st_.d_hold_check_peak = std::max(st_.d_hold_check_peak, check_run_);
   } else if (!held_) {
     hold_run_ = 0;
   }
+  if (!(waiting && !took_rpt)) check_run_ = 0;
+}
+
+// S14 (P1): O2's op applies at M, after the cycle's other events; O1
+// moves to O2 as X moves to M, and holds while X holds.
+void Core::stageOp() {
+  if (o2_.valid) {
+    applyOp(o2_.o);
+    o2_ = OpStage();
+  }
+  if (!held_) {
+    o2_ = o1_;
+    o1_ = OpStage();
+  }
+}
+
+bool Core::op1InFlight(unsigned c) const {
+  for (const OpStage *o : {&o1_, &o2_})
+    if (o->valid && o->o.op == kAlloc && (o->o.warp_mask >> c & 1u)) return true;
+  return false;
 }
 
 // ----------------------------------------------------------------- kill --

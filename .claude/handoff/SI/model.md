@@ -11,10 +11,27 @@ Read before changing sim/syu/. Spec: SYU tab rev 96 (syu-spec.md), and S5a of re
   carrying ti-fa24 lands. Compile-checked against gate-scratch/TI-main
   d4723bc7a in a scratch worktree (gen-* then `g++ -fsyntax-only`).
 
-## Timing (S1)
-A report landing at t (R) does D at t+1, X at t+2, M at t+3, C at t+4, A
-(the send) at t+5. A wait met at once reaches pending at M and is sent at
-t+4. Find-first per channel can push a second context's answer a cycle.
+## Timing (S1, with S14's P1 to P3, SYU tab rev 107)
+A report landing at t (R) does D at t+1, X at t+2, M at t+3 (the
+completion applied), C1 at t+4, C2 at t+5 (the move to pending), A (the
+send) at t+6. A wait met at once reaches pending at M and is sent at t+4.
+Find-first per channel can push a second context's answer a cycle.
+- P1: an op landing at t is taken at D t+1 (O1 at t+2, O2) and applies at
+  t+3, the M cycle of a report taken with it, after the cycle's other
+  events (stageOp, after wakes). O1 holds while X holds. A D take that
+  starts with an op (the op older) ends there, so the report behind it
+  waits a cycle: the op still applies before it (SI's choice, told SA).
+  A report of a context within 2 cycles of an op 1 take for it fails
+  ("cycles after an op 1"); D's killed test sees an op 1 in O1 or O2.
+  The rig's cta() waits 3 cycles; a test waits 4 for an op's effect.
+- P2: Completion carries k (its number at (slot, id)) for kthCheck. A
+  barrier lane's expect bit is the entry parity at M; it moves when
+  first and expect ^ 1 == the completion's parity (after the flip).
+- P3: the drain runs only when c_next_ (M's completion) is empty; it then
+  writes c_next_, and C1 takes it. Stats drain_yield, check_wait_peak,
+  d_hold_check_peak on SYUSTATS.
+- Controls syu-bar-no-parity (re-wait), syu-op-at-d (op-behind),
+  syu-drain-no-yield (drain-yield).
 
 ## Evaluation order within a cycle
 kill mask, A, M, C, X, wakes, D, then the array write commits and W loads.
@@ -26,8 +43,8 @@ kill mask, A, M, C, X, wakes, D, then the array write commits and W loads.
 - X forwards the row from M's write this cycle (wr_), else W (last cycle's
   write), else the D-time read (the RF's old word). Distances 1, 2, 3.
 - D reads the array before this cycle's write commits (RF semantics).
-- C excludes the wait lanes M recorded this cycle for an M-origin
-  completion (X already saw it) and includes them for a check-set one.
+- (Before P2: C excluded the wait lanes M recorded this cycle for an
+  M-origin completion. P2's parity match replaced the exclusion.)
 
 ## SI-1's gaps, as SA ruled them (SYU tab S5a, rev 97)
 (a) Count rule: X's need = n - counter reads the counter (and n) after the
