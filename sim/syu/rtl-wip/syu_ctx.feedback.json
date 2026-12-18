@@ -1,0 +1,28 @@
+{
+  "_comment": "CCV-L23's declared feedback for syu_ctx (DRAFT by SI, unsigned: SA to sign once lint-rtl's BLOCK_ARCH maps rtl/syu/ to SA; until then it names AR). S15's leads. cl: the completion lead, C1 (01) qualified by the slice's own state (03), 'slot mine, a barrier or phase lane waits'. The read is the back edge of the loop ev_q -> ctx_en -> state -> cl -> ev_q. ol and kl: an op 0's and a kill's leads, qualified by the slice being valid (valid_q, 03) or op 1 landing (02, an input, D-side); the read is the back edge of ev_q -> ctx_en -> valid_q -> ol/kl -> ev_q.",
+  "reads": {
+    "cl_cb01h": {
+      "from": {
+        "valid_q_cb03h": 2,
+        "slot_q_cb03h": 2,
+        "bpl_cb03h": 2
+      },
+      "by": "",
+      "why": "S15: the completion move's lead is C1 for the slice's slot while a barrier or phase lane waits; the qualifier keeps a completion from enabling every slice (CG-3), and capturing C1 raw instead costs 4 ungated flops over the module's 7"
+    },
+    "ol_cb01h": {
+      "from": {
+        "valid_q_cb03h": 2
+      },
+      "by": "",
+      "why": "An op 0 or a kill acts only on a valid context (S15, S9): its broadcast lead enables only a slice valid now or made valid by this cycle's op 1, so an empty slice's gate stays shut (CG-3: slice C = 31 read 72% with every slice enabled by each free and kill)"
+    },
+    "kl_cb01h": {
+      "from": {
+        "valid_q_cb03h": 2
+      },
+      "by": "",
+      "why": "An op 0 or a kill acts only on a valid context (S15, S9): its broadcast lead enables only a slice valid now or made valid by this cycle's op 1, so an empty slice's gate stays shut (CG-3: slice C = 31 read 72% with every slice enabled by each free and kill)"
+    }
+  }
+}
