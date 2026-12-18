@@ -73,3 +73,20 @@ Daniel approved the start in scratch against TI's e413951dd (2026-12-18).
   build/ngd/u_dec_slot/map.blif), rtl/qfield.py (q_cd02h bit -> entry field;
   entry 265 bits: gs3 [3:0], mask [19:4], n [24:20], kind [27:25], u above),
   rtl/fld.sv (ccv_op_dec_t bit ranges; imm[0] 183..215).
+
+## After the split (FA revs 107-110, DEC revs 68-70)
+- e386e85cf: mask cracks' n from X1's ccv_op_slots (its pc0/pc1 count the
+  raw word's mask); 80dd83ecd: n = fetch_fault ? 1 : sl.slots for every
+  word (a fetch-faulted word's bytes can count 5; D11 (9) charges 1);
+  dec_n_ok/dec_slot_n assert legal n against the crack ($countones, sim).
+- X1 on 83d0afaf4 (TI's balanced trees): 22.5-23.6, same as the chain;
+  EI-22's 16.3 was an isolated probe (zz_probe2), not dec_slot context.
+  X1's in-context path: word bit fanout (~4), row match (~6), OR (~8-10).
+- ei-dec-rtl-lead: warp_id leads (5988fbd1f). lw_cd00h/dl_cd00h flopped at
+  fv; hml = kl ? kill_warp_mask : hmd (hm's next); rp lands with lw; kr
+  reads lw. Bench drives warp_id with the valid (0 without); control lead.
+- contend (scratchpad x1/ct-*.log, CCV_DEC_STATS=1): l1_hit 1215->1008,
+  l1_late 563->770, hit_under_miss 553->318, reexec 118->31; others pay
+  <= 1.05 cycles a redirect.
+- scratchpad rtl/gen-bal.sh regenerates on 83d0afaf4's gen-ops; gen.sh on
+  f1e5f95e2's (what ei-dec-rtl lands on).
