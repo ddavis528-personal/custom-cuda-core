@@ -142,7 +142,7 @@ private:
     if (!rec(m.tid, "dec") && wrongPathRefused(m.tid, get(f, c.fet_dec, "instr"))) {
       k_.hit("wrong_path_refused");
       const unsigned n = k_.brk == "wp-unpadded" ? 1u : slotsOfWord(get(f, c.fet_dec, "instr"), len);
-      if (n > 1) k_.hit("wrong_path_padded");
+      if (n > 1) k_.hit("wrong_path_fault_padded");
       return faultUops(f, kFaultIllegal, n, s);
     }
     // Checks only: a wrong-path word has no record (D12 (10)).
