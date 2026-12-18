@@ -137,7 +137,7 @@ History and older register notes: .claude/handoff/EI/history.md.
   (job-gate-push-20261218-031017-2812.log). After it passes: answer TI-891,
   close EI-12, notify TI. Note check-kernel runs neither dec-no-sext nor
   dec-swap-src (main.cpp only accepts them): candidates for a TI row.
-- Bookmarks: EI 28, FA 96, TI 882, IN 86, FI 36, DEC tab 60.
+- Bookmarks: EI 28, FA 96, TI 883, IN 86, FI 36, DEC tab 60.
 
 ## Open work, most urgent first
 1. Main branch: the kill bins merge gating (job-gate-push-20261217-213542-18532.log).
@@ -172,8 +172,12 @@ History and older register notes: .claude/handoff/EI/history.md.
    + EI files; kr13): atomkill wp-past-fault clean both impls, wp-unpadded
    hits the cycle cap both impls in the default env (finishes under
    CCV_RAU_DEMOTE=off), 74/74 clean. EI rev 27 answered (hunk inline).
-   Pushing gate-scratch/EI-pad needs Daniel's OK (session pushes only
-   ccr-f0003c42-ae1cos): asked.
+   TI-895 (TI rev 883): no gate-scratch/EI-pad push needed (mainline has no
+   sim/dec/). TI's push lands both stubs (slot-charging fetchWrong + padded
+   DEC stub); TI rings EI on landing. Then, in ONE merge-and-gate: merge TI's
+   push, then ei-dec-d12-20 (e3a734f5a), so the model is never unpadded
+   against the slot-charging fetchWrong; check atomkill wp-past-fault (clean)
+   and wp-unpadded (cycle cap) under CCV_DEC_IMPL=model; gate-push.
    FA rev 96: count by FET's predecode alone (opcode match + slot rule),
    one shared function. EI-16 (EI rev 28) asks TI to make slotsOfWord match
    by opcode, not encOfWord's full fixed mask. When it lands: Decoded::slots
