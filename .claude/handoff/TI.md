@@ -26,7 +26,7 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   running; then gate-push it. Then PI-34 (2): gen-top pca_dpi.sv + a
   CCV_PCA_RTL section in check-sv-hosted after test/pca/run-svh.sh.
 - HOLD the makeMiu flip (MIU model default) until MI-218's six bins are reached,
-  cm128 is in and DA rules on MA-75 (MA rev 604).
+  cm128 is in and MA-75 is priced (DA, via MA rev 605).
 - FI-18 batch on gate-scratch/TI-fi18 (worktree scratchpad/wt-fi18): slotsOfWord
   in stub.h over generated predecodeOfWord (opcode = fixed bits in [10:0];
   gen-ops refuses a shared opcode differing in slots/fet_kind/popcount field;
