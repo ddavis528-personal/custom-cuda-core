@@ -27,7 +27,7 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 724, IS 217, CP 169, OI 620, RA 245, RI 143, MA 623, FA 86, SA 32,
+Conventions 24, OA 726, IS 217, CP 169, OI 620, RA 247, RI 143, MA 624, FA 86, SA 32,
 DA 145, MI 253, WA 180, DI 310, TI 890, AR 585, SW 40, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
@@ -57,13 +57,10 @@ Full detail of every item, word for word: `MA/open-work.md`.
   vs 24.7, overlap-mask control); C1, B not taken; miu-impl.md step 1
   notes it. MA 621 (rung RA): V-63 mem_operand_owned model/RTL diff is
   RA's. Wait: MI implements A. Tell DA (MA-75 was dropped by DA).
-- RA-267 (RA 245): V-63's widened footprint puts the memop's issue
-  (address) slot at the widened lowest pipe, below ctz(pipes). Model pairs
-  by tag (ok); RTL miu_pair pairs by ctz(pipes) (breaks). MA 623 (rung RA,
-  OA): proposes the memop carries its issue pipe (2 bits, TI field), MIU
-  pairs by it, data on the address slot; reopens MA 622 (3)/OA 723. Wait:
-  RA says which slot RCU takes miu_rcu_data on, OA's view; then MA rules
-  and rings TI.
+- RA-267/268/269, OA 724/725: closed. RCU keeps rcu_miu_addr on
+  ctz(data footprint), miu_pair unchanged; MA 623's issue-pipe field
+  withdrawn (returns as a TI row only if RI can't close it). MA 624
+  confirmed pipes == maskOf for atomics, st.pred, fences.
 - MI-218 / MA-75: DA (2026-12-18) flips makeMiu to the model now, MA-75
   dropped (MA 611, row .665847). Wait: TI applies the flip; MI then drives
   the six unreached bins by directed stimulus (MI-223), ahead of 1a.
