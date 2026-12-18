@@ -7572,6 +7572,22 @@ private:
       syu_ready_.insert(unsigned(get(take(c.syu_rau, 0).payload, c.syu_rau, "warp_id")));
       k_.hit("syu_ready");
     }
+    // PF-63/64 (TI-888, SI-6 (2)): a timed (CRU) or monitored (DCU) wake
+    // sets a demoting or parked warp's SYU-ready, as SYU's answer does, so a
+    // demoted waiter is restored once MIU's report is in too (the RAU
+    // model's takeWake, RAU tab rev 182); a resident warp's wake is dropped.
+    // twake-no-restore: the wake ignored, the stub's old rule.
+    for (const bool timed : {true, false}) {
+      if (!fabIn(timed ? "cru_twake_valid" : "dcu_mwake_valid")) continue;
+      const unsigned w = unsigned(fabIn(timed ? "cru_twake_id" : "dcu_mwake_id"));
+      const bool out = demoting_.count(w) || std::find(parked_.begin(), parked_.end(), w) != parked_.end();
+      if (!out) {
+        k_.hit("rau_wake_resident");
+      } else if (k_.brk != "twake-no-restore") {
+        syu_ready_.insert(w);
+        k_.hit(timed ? "rau_twake_restore" : "rau_mwake_restore");
+      }
+    }
     if (!syu_q_.empty() && can(c.rau_syu, 0)) {
       send(c.rau_syu, 0, syu_q_.front(), none);
       syu_q_.pop_front();
