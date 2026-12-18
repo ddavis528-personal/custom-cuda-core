@@ -31,6 +31,7 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   ruling via FA, no-alias require, LINE_ACCESSES derived = 1; fet_core.h's
   32 is FI's to change). Merged 63c12cc39 (0224100fc); now: build, run
   check-kernel + sv-hosted, gate-push ti-dec, answer FA-36, ring FA.
+- FIRST after the ti-dec gate (TI-914, WI-91): cr_src THR_OUT param (0 default, netlist unchanged; 1 = thresholds in own kept register beside count's, thr_q required 0 in ccv_common_cr_src.ngd.json) + NGD-only unit at THR_OUT 1; measure rau_admit kv_ca01h with check-ngd --unit on WI's tip (must stay <=25; WI-82 took 1.8 margin); gate-push; name commit to WI. See 437a423cf for the withdrawn form.
 - Next pushes, in order (TI-912, SI-8): after ti-bal and ti-dec, the SYU
   rows (BAR_INIT + wait-phase rows, MONITOR flip; TI-862 (9), TI-872) once OI
   decodes sched_attr bit 21 (DONE: OI-442, 4570baf19; spec in TI/syu-batch.md); then the pin
@@ -45,7 +46,7 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   CCV_DCU_IMPL=stub ccv-skel --cycles 310000, answer MI-228.
 - Queued: TI-885 DEC stub fetch_fault crack + CRU/FET invalidate handle;
   TI-884 controls once OI reads final_exit on waits; TI-881 FET merges.
-- Register: TI tab's last row is TI-913 at rev 900 (TI-912 re:SI-8 (1), rung OI SI). SW route (TI-910) answered.
+- Register: TI tab's last row is TI-914 at rev 901 (re:WI-91: no more margin; TI builds cr_src THR_OUT next, rung WI). FA-36 landing row is TI-915. Earlier: TI-913 at rev 900 (TI-912 re:SI-8 (1), rung OI SI). SW route (TI-910) answered.
 
 ## Next, in order (session task list mirrors this)
 1. CLAUDE.md start lines: LANE (RA, docs/lane-arch.md) and SYU (SA,
