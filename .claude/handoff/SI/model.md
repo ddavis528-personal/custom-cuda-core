@@ -76,8 +76,8 @@ kill mask, A, M, C, X, wakes, D, then the array write commits and W loads.
 
 ## Not yet done (M0 list)
 - Kernel runs in the real tree (done on scratch only; see Test drive).
-- cm32/cm128 cycles against the stub (those suites are not in the tree).
-- Area in one unit; Phase 1a's contend is WI's (V-64).
+- cm32/cm128 cycles: test/bench/coremark32priv and coremark128priv (time-bench's -priv forms); 0.000% at 3dbf96a31 (SI-7). S1's bar for kernel wait waits on SI-7's ruling.
+- Area: reported (flops=, area_rf_bits=). Phase 1a's contend is WI's (V-64).
 - Wake lead on the answer channels (CCV_WAKE_LAT) is the skeleton's.
 
 ## The k-th wait check (S12 (2), CP-108 (4))
