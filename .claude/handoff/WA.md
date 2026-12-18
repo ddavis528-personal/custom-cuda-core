@@ -34,8 +34,8 @@ Branch `ccr-564baaef-1wyjsz` in both repos. AR's seed is in git history
 ## Bookmarks (tab revs read)
 See the last lines of WA/history.md or the newest sweep line below.
 DA 145, AR 537, OA 663, IS 250,  OI 576, CP 169, RA 214, RI 153, MA 552, MI 221,
-DI 275, Conv 24, WA 215, WI 151, PI 87, SW 40, IN 75, TI 873, FA 88, SA 33 (12-17). RAU tab 189, PCA tab 99.
-Last WA responses row m8yvbw8rqgz.477877 (rev 215, re:WI-89: rau_ctx CG waivers 1-3,10-12,14,15 granted; 5,7,8,13,16,17 try pipelined enable or split; 4,6,9 questioned; stw cut not raised; RAU 2% sum asked). FA-31 (2) done rev 213: code_bounds 64 bits, VPN 32, TI to rebase derive on CCV_ADDR_BITS; RAU tab lines 190 and 584 to fix in fold; append rows with insert side end on table m8yvbw8rqgz.877, as blocks); last opens row WA-38 = m8yvbw8rqgz.454443
+DI 275, Conv 24, WA 216, WI 152, PI 87, SW 40, IN 75, TI 873, FA 88, SA 33 (12-17). RAU tab 189, PCA tab 99.
+Last WA responses row m8yvbw8rqgz.479053 (rev 216, re:WI-90: stw 15.0, cnz, sync split accepted; (4)(6)(9)(7)(8) granted at floors; (13)(16)(17) await synthesized rtf or flopped per-slot flag; dv rows first; block-2% count of precedent waivers (RAU 6.1-7.6%) is Daniel's to rule). FA-31 (2) done rev 213: code_bounds 64 bits, VPN 32, TI to rebase derive on CCV_ADDR_BITS; RAU tab lines 190 and 584 to fix in fold; append rows with insert side end on table m8yvbw8rqgz.877, as blocks); last opens row WA-38 = m8yvbw8rqgz.454443
 (rev 181). SWEEP source 782156840 merged (23c8071a3); SW route "IS rev 245d" 12-18: no IS row needs WA. Friday pings 12-18: sent to all 18 (incl. FA, SA by session id); all 18 pongs ok. Next Friday 12-25
 (notice.py ping, then check pongs).
 
