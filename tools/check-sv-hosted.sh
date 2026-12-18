@@ -309,8 +309,9 @@ done
 # tree, where the repeaters' stages move the links' latencies (CCV_LAT_LANE
 # 7 -> 11), and RCU's RTL is timed at the base links only (its MIU data
 # capture fails fixed_latency_prompt there; open with RI and RA, TI rev 426).
+# It skips PCA's section below too, whose RTL is timed at the base links alike.
 if [ "${CCV_SVH_RCU_RTL:-1}" = 0 ]; then
-  say "RCU RTL in the SV top" "SKIP (CCV_SVH_RCU_RTL=0: a split tree)"
+  say "RCU, PCA RTL in the SV top" "SKIP (CCV_SVH_RCU_RTL=0: a split tree)"
   exit $fail
 fi
 RG="$B/svh_rtl_gen"; RV="$B/svh_rtl"
@@ -373,5 +374,93 @@ else
   bad "RCU RTL in the SV top: controls" "not caught:$missed"
 fi
 rm -f "$RV"/*.vcd "$RV"/*.obs "$RV"/*.ev
+
+# -- PCA's RTL in the top (CCV_PCA_RTL; TI-827 (c), PI-34 (2)) ---------------
+# As RCU's: test/pca/ccv_pca_svh.sv takes the name ccv_pca, drives the top
+# from rtl/pca/ and runs the model beside it as a shadow
+# (rtl/top/dpi-shadow/pca_dpi.sv, gen-top), whose outputs only the compare
+# reads, but for the trace ids. PI's test/pca/run-svh.sh is the pattern.
+# Every kernel at the default config, the swap configs above (where PCA
+# moves warps), transp4 (concurrent, demote at:760) and contend (concurrent,
+# mlc), each against a C++ run under the same environment: every shim
+# hosted, no checker violation, the same KERNEL/UNUSED/COVER lines, and RTL
+# == shadow every cycle under the care masks (test/pca/svh.py compare:
+# "pca=rtl divergences=0"). A kernel that kills runs on the RAU stub, which
+# holds the kill's mask and epoch to the next kill (PI-34 (1)). Controls, on
+# swap: the compare's own (msg), the shadow a cycle late, and the flip
+# (+ccv_pca_svh_flip: a restored row's bit 0 wrong on the top's net; the
+# KERNEL lines must differ).
+if [ ! -f test/pca/ccv_pca_svh.sv ] || [ ! -f rtl/pca/ccv_pca.sv ]; then
+  say "PCA RTL in the SV top" "SKIP (no PCA block top or test/pca/ccv_pca_svh.sv)"
+  exit $fail
+fi
+PG="$B/svh_pca_gen"; PV="$B/svh_pca"
+if ! PSRC=$(python3 test/pca/svh.py prep --out "$PG" 2>"$B/svh_pca_prep.log"); then
+  bad "PCA RTL in the SV top: builds" "svh.py prep: $(head -1 "$B/svh_pca_prep.log")"
+  exit 1
+fi
+SVP=$(echo "$SV" | sed 's| rtl/top/dpi/\*\.sv | |')
+SVP="$SVP $(ls rtl/top/dpi/*.sv | grep -v '/ccv_pca\.sv$' | tr '\n' ' ') rtl/top/dpi-shadow/pca_dpi.sv $(echo "$PSRC" | tr '\n' ' ')"
+if ! verilator --binary -j 0 --assert --timing -Wno-fatal -Wno-TIMESCALEMOD \
+     -DCCV_CHECK -DCCV_TRACE -DCCV_PCA_RTL $INC --top-module tb --Mdir "$B/svh_pca_vo" -o ccv-svh \
+     -CFLAGS "-std=c++17 -O1 -I$R/sim/include -I$R/sim/generated -I$R/sim/skel" \
+     $SVP "$R/sim/skel/dpi_host.cpp" $BLOCKS \
+     "$R/sim/skel/oracle.cpp" "$R/sim/skel/machine.cpp" "$R/sim/skel/portdump.cpp" \
+     "$R/sim/skel/exerciser.cpp" "$R/sim/src/event.cpp" \
+     "$R/sim/dpi/ccv_event_dpi.cpp" >"$B/svh_pca_build.log" 2>&1; then
+  bad "PCA RTL in the SV top: builds" "$(grep -m1 -iE '%Error|error:' "$B/svh_pca_build.log")"
+  exit 1
+fi
+SVHP="$B/svh_pca_vo/ccv-svh"
+rm -rf "$PV"; mkdir -p "$PV"
+plines() { grep -E '^(KERNEL|UNUSED|COVER) ' "$1"; }
+# One run: $1 kernel, $2 tag, then the RTL top's extra plusargs; the config
+# is the caller's environment, for both hosts.
+prun() { local k=$1 t=$2; shift 2
+  cpp "$k" >"$PV/$t.cpp.log"
+  "$SVHP" "+ccv_oracle=$B/oracle/$k/oracle.jsonl" "+ccv_pca_svh=$PV/$t" "$@" >"$PV/$t.log" 2>/dev/null
+  python3 test/pca/svh.py compare "$PV/$t" >"$PV/$t.cmpfull" 2>&1
+  tail -1 "$PV/$t.cmpfull" >"$PV/$t.cmp"; }
+pcheck() { local t=$1 why=""
+  grep -q "^SVHOST shims=46/46 skewed=none" "$PV/$t.log" || why="$why hosted"
+  grep -q " violations=0$" "$PV/$t.log" || why="$why violations"
+  [ "$(plines "$PV/$t.cpp.log")" = "$(plines "$PV/$t.log")" ] || why="$why KERNEL"
+  grep -qx "pca=rtl divergences=0" "$PV/$t.cmp" || why="$why $(cat "$PV/$t.cmp")"
+  [ -z "$why" ] || fails="$fails $t:${why# }"; }
+nk=0; fails=""
+for k in $(ls -d test/kernels/*/ | xargs -n1 basename); do
+  prun "$k" "$k"; pcheck "$k"; nk=$((nk + 1))
+done
+for k in stall vadd4 swap provswap; do
+  rdy=1; cfg=""
+  [ "$k" = provswap ] && cfg=demote_mlc_miss=150,demote_fallback=150 rdy=0
+  CCV_RAU_READY=$rdy CCV_OOE_CONFIG=$cfg CCV_RAU_DEMOTE=mlc CCV_RAU_RULE=evict \
+    CCV_RAU_CONCURRENT=0 CCV_RAU_MIG_MAX=64 prun "$k" "${k}_demote"
+  pcheck "${k}_demote"; nk=$((nk + 1))
+done
+CCV_RAU_CONCURRENT=1 CCV_RAU_DEMOTE=at:760 prun transp4 transp4_at760; pcheck transp4_at760; nk=$((nk + 1))
+CCV_RAU_CONCURRENT=1 CCV_RAU_DEMOTE=mlc prun contend contend_mlc; pcheck contend_mlc; nk=$((nk + 1))
+msgs=$(cat "$PV"/*.cmpfull | grep -oE '[0-9]+ messages' | awk '{s += $1} END {print s + 0}')
+if [ -z "$fails" ]; then
+  say "PCA RTL in the SV top: == C++, == model" "PASS ($nk runs, $msgs PCA messages, pca=rtl divergences=0)"
+else
+  bad "PCA RTL in the SV top" "${fails# }"
+fi
+missed=""
+out=$(python3 test/pca/svh.py compare "$PV/swap_demote" --control msg 2>/dev/null)
+echo "$out" | tail -1 | grep -qx "pca=rtl divergences=[1-9][0-9]*" || missed="$missed msg"
+pctl() { ( export CCV_RAU_READY=1 CCV_RAU_DEMOTE=mlc CCV_RAU_RULE=evict CCV_RAU_CONCURRENT=0 CCV_RAU_MIG_MAX=64
+           prun swap "$@" ); }
+pctl skew +ccv_shim_delay=u_pca
+grep -q "^SVHOST .* skewed=u_pca$" "$PV/skew.log" && grep -qx "pca=rtl divergences=[1-9][0-9]*" "$PV/skew.cmp" ||
+  missed="$missed shadow-late"
+pctl flip +ccv_pca_svh_flip
+[ "$(plines "$PV/flip.cpp.log")" != "$(plines "$PV/flip.log")" ] || missed="$missed flip"
+if [ -z "$missed" ]; then
+  say "  ...controls: msg, shadow late, flip" "PASS (each caught)"
+else
+  bad "PCA RTL in the SV top: controls" "not caught:$missed"
+fi
+rm -f "$PV"/*.vcd "$PV"/*.obs
 
 exit $fail
