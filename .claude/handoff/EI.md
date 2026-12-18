@@ -123,16 +123,74 @@ History and older register notes: .claude/handoff/EI/history.md.
   'dec-test: 14 tests, 14 controls caught' just before 'dec-test: all passed';
   IN holds 14/14 as floors, EI raises them in its own commits and rows IN.
   EI rev 23 answered; close EI-14 once 87e2a59db lands.
-- Bookmarks: EI 24, FA 82, TI 868, IN 86, DEC tab 59.
+- TI-891 (TI rev 879): TI landed 430a88182 (ccr-183cc441-doowtf; carries
+  ce9338167 ti-fa24, 6405250af EI-12 fix, 849abef67, SWEEP a1c70b703; plus
+  TI-883 FET timed-wait park, TI-884 idle mark, TI-887 F7 code_bounds/asid/
+  execute bit). No DEC change asked; ask: merge before the next push.
+  Merged on ccr-f0003c42-ae1cos as 82c603f27 (walkthrough.md: TI's side), then
+  ei-dec-decoder as 10d826222 (clean). Pre-checked in ti4 at 10d826222 (pin
+  40b24d4 unchanged; kr10): 74/74 clean under CCV_DEC_IMPL=model; only wait's
+  cycles moved, 1261 -> 1305 (stub DEC 1299: TI's park, not DEC); rokill
+  wp-past-fault 52/26/23; dec-swap-src fails vadd; dec-no-sext fails addrneg,
+  loop, divtail (passes vadd: no negative immediate); 14/14 core and 3 decode
+  tests pass, every control fails. Gate-push started 03:10
+  (job-gate-push-20261218-031017-2812.log). After it passes: answer TI-891,
+  close EI-12, notify TI. Note check-kernel runs neither dec-no-sext nor
+  dec-swap-src (main.cpp only accepts them): candidates for a TI row.
+- Bookmarks: EI 29, FA 97, TI 884, IN 86, FI 36, DEC tab 61.
 
 ## Open work, most urgent first
 1. Main branch: the kill bins merge gating (job-gate-push-20261217-213542-18532.log).
    On pass: merge ei-dec-model (run-tests.sh, this handoff), notice.py fresh,
    gate-push.
 2. (done) ti4 SV-hosted and TI-880 verified.
-3. TI lands ti-fa24 + 6405250af -> merge it (rules above) and ei-dec-decoder;
-   check-kernel (wp-past-fault) and run-decode-test.sh under the model;
-   gate-push.
+3. TI-891's merge + ei-dec-decoder gating (see above). After it, work on
+   ei-dec-decoder (it holds the decoder; ei-dec-model does not).
+4. D12 (20) (FA rev 93, DEC rev 60; FI-18 (a), TI-893): the hook's wrong-path
+   conversion pads to the word's slots (slotsOfDecoded); break wp-unpadded.
+   Done in ead97fa4e on branch ei-dec-d12-20, NOT merged: alone it overflows
+   the stub fetchWrong's 1-credit charge (atomkill wp-past-fault: 567
+   credit-over-share checks; clean without it; runs in scratchpad/kr11).
+   EI-15 (EI rev 25, high): TI (1) land it with the slot-charging fetchWrong
+   in one push, (2) one word-level slotsOfWord in stub.h for fetchWrong, the
+   stub pad and the model, (3) accept wp-unpadded for both DEC impls; FA (4)
+   rule whether a range/length-illegal word that matches a row pads to the
+   row's slots (D12 (2); the model sends one today). Notices to TI and FA;
+   FI has no session (FYI waits in the row).
+   FA ruled (4) yes (FA rev 95): done in 5eacb8226 on ei-dec-decoder
+   (Decoded::slots, the matched row's before length/range checks, 1 for no
+   row; decoder test 'slots', control ill-unpadded; 74/74 clean, cycles
+   unchanged, kr12). Independent of TI: goes in the next push. Merged into
+   ei-dec-d12-20. EI rev 26 answered it and asked FA one edge: count by
+   opcode alone (FET's ccv_op_attr) when the rest of the fixed mask fails
+   (CHWIDTH_MULTI fixes 0xfc0000ff)?
+   TI-894 (TI rev 882): TI agreed EI-15; slotsOfWord(word, len) in stub.h and
+   wp-unpadded on gate-scratch/TI-fi18 (4cab0a826, parent WIP a3c9ad1ce with
+   fetchWrong). TI takes EI's hunk into its push and asked for it on
+   gate-scratch/EI-pad. EI switched the pad to slotsOfWord: e3a734f5a on
+   ei-dec-d12-20 (needs TI's stub.h). Verified in ti4 (10d826222 + 4cab0a826
+   + EI files; kr13): atomkill wp-past-fault clean both impls, wp-unpadded
+   hits the cycle cap both impls in the default env (finishes under
+   CCV_RAU_DEMOTE=off), 74/74 clean. EI rev 27 answered (hunk inline).
+   TI-895 (TI rev 883): no gate-scratch/EI-pad push needed (mainline has no
+   sim/dec/). TI's push lands both stubs (slot-charging fetchWrong + padded
+   DEC stub); TI rings EI on landing. Then, in ONE merge-and-gate: merge TI's
+   push, then ei-dec-d12-20 (e3a734f5a), so the model is never unpadded
+   against the slot-charging fetchWrong; check atomkill wp-past-fault (clean)
+   and wp-unpadded (cycle cap) under CCV_DEC_IMPL=model; gate-push.
+   TI-896 (TI rev 884): EI-16 done by TI in dfbc1500b (generated
+   predecodeOfWord by the opcode, bits [10:0]; slotsOfWord uses it). EI's
+   14024438f on ei-dec-d12-20: Decoded::slots = slotsOfWord(w), rowSlots
+   dropped, 'slots' test adds CHWIDTH_MULTI broken-upper-field (counts 3).
+   Verified in ti4 (+dfbc1500b; kr14): 4 decode tests + controls, dec-test,
+   74/74 clean cycles unchanged, atomkill wp-past-fault clean, wp-unpadded
+   cap. EI rev 29 answered. EI-15/EI-16 close at the joint merge. FA wrote
+   it as D12 (21) (DEC rev 61, FA rev 97): matches 14024438f, no change.
+   FA rev 96: count by FET's predecode alone (opcode match + slot rule),
+   one shared function. EI-16 (EI rev 28) asks TI to make slotsOfWord match
+   by opcode, not encOfWord's full fixed mask. When it lands: Decoded::slots
+   and the wp pad both call slotsOfWord, drop rowSlots, add a CHWIDTH_MULTI
+   wrong-upper-bits word + control to 'slots'.
 4. O-100 ranges and F-ILLEGAL kernels when they land (dec-no-range must fail).
 5. Serial 8/9 (D12 (11)) once OOE decodes serial 8.
 6. DEC RTL after FA's partition. Remove scratch ti4 when done.
