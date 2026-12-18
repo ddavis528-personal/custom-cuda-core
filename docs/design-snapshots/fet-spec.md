@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=133 exported=2026-12-18 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 133 on 2026-12-18 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=134 exported=2026-12-18 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 134 on 2026-12-18 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # FET — fetch
 
@@ -592,6 +592,7 @@ F15 wins over older text, as F14 does.
       - EI: the DEC model’s host-wrapper hook (D12 (18)) does the same. dec\_core is untouched, and its own fault path already pads by D11 (9).
       - FI: atomkill’s slot 0 must return to 7 of 7 after the wrong path, and the demotion must complete. Keep mig\_credit\_wait as the check that fails if not.
     - **(b) No credit returns for a warp after its kill notice: FET does not absorb a late one.** This is OI’s and OA’s to settle (FI-18 (b)). FA’s part is to say why FET cannot take the other option, dropping a return that lands within a bound after the notice. Once the notice lands, F14 (9) lets FET ack, and RAU may relaunch the slot. A return that lands after that is counted for the new occupant, and no bound FET could hold is shorter than the ack’s path. So the contract (F14, OA 694) stands: OOE sends every credit of the killed warp’s dropped uops no later than its notice. FET keeps the assertion. If OOE cannot meet it, OA raises a row to FA and the ack rule changes, not the credit counter.
+24. **Predecode’s match is a row’s fixed bits within instr\[10:0\]** (*TI-896*, on EI-16; F14 (2), (14) (f), (23)). FET’s predecode identifies a word by the fixed bits its ops-table row has within instr\[10:0\], the length bits and the opcode, and by nothing above bit 10. From that row it reads slots and fet\_kind; a row whose slots is a mask popcount then reads that mask field, wherever it sits. gen-ops.py refuses two rows that a word could match on those bits and that differ in slots, in their popcount field, or in fet\_kind. A word no row matches counts 1 and is fet\_kind none. This is the one predecode for both blocks: TI’s generated slotsOfWord, which FET’s predecode and DEC’s fault-uop pad count (DEC D12 (21)) both call. Legality stays DEC’s full-mask match. It also keeps D’s predecode to an 11-bit match, beside the length bits.
 
 **Contracts set before the block's session**: the demotion rewind (AR, 2026-10-21; register TI-24 (3), OA's choice at its rev 150).
 

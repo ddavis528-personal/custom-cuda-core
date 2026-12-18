@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=60 exported=2026-12-18 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 60 on 2026-12-18 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=61 exported=2026-12-18 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 61 on 2026-12-18 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # DEC — decode
 
@@ -308,6 +308,7 @@ D12 wins over D11, D10 and D9.
     - **Gated first.** dec\_test’s core tests count once they run in a gated section: dec\_unit (FA-25, IN’s), or the interim runner FET uses (FI-14’s sim/fet/run-tests.sh form) under the same rule, a minimum count of tests and controls. Until then the five stay open on M0’s list.
     - **Kernel reach is still reported.** M0’s report gives each bin’s kernel count beside its bench count, so a corner that real code never reaches is visible. epoch\_change in particular should appear on kernels once FI’s model fetches the wrong path freely (CCV\_FET\_HOLD=0, FET F15 (17)-(18)). EI reports its kernel count then, and FA rules again only if it stays at zero.
 20. **A refused wrong-path word is padded like every fault uop** (*FI-18 (a)*; FET F15 (23)). (18)’s “one F-ILLEGAL fault uop” is corrected to (9)’s form: the host-wrapper hook sends as many fault uops, all the same, as FET counted slots for the word, by the same predecode. That keeps OOE’s per-entry credit return equal to FET’s charge. Otherwise a refused multi-slot word leaks a decode-queue credit, which FI’s model found in atomkill. dec\_core is unchanged.
+21. **The fault uops’ count is FET’s predecode, by instr\[10:0\]** (*TI-896*, *EI-15 (4)*, *EI-16*; FET F15 (24)). (9)’s “same predecode of the same bytes” is TI’s generated slotsOfWord: it matches a row by its fixed bits within instr\[10:0\] and counts that row’s slots, a mask popcount included. A word no row matches counts 1. DEC’s full-mask match decides only legality and the cause, never the count. So a CHWIDTH\_MULTI word with wrong fixed upper bits is F-ILLEGAL, padded to its mask’s popcount.
 
 **Contracts set before the block's session (AR, 2026-10-23).**
 
