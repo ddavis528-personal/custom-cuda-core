@@ -2563,7 +2563,11 @@ module rau_ctx #(
   assign sen_v_ca02h = (|(sen_q_ca02h & ord_ca02h)) ? sen_q_ca02h & ord_ca02h : ord_ca02h;
 `endif
   logic sen_en_ca02h;
-  assign sen_en_ca02h = |(sen_v_ca02h ^ sen_q_ca02h);
+  logic sench_q_ca02h;   // step 140: a flop ord reads was loaded at the last edge
+  always_ff @(posedge rau_core_clk)
+    sench_q_ca02h <= rst_r02h | (|(dvr_en_ca02h & ((rdy_v_ca02h ^ rdy_v_dv_ca02h) | (isq_ca02h ^ isq_dv_ca02h)))) | ekev_q_ca02h | ifv_q_ca02h[3] | (bu_ca01h[1] ^ bu_q_ca02h[1]);
+  assign sen_en_ca02h = sench_q_ca02h | ekev_q_ca02h | ifv_q_ca02h[3];
+  `CCV_ASSERT(sen_cover, rst_r02h || sen_en_ca02h || sen_v_ca02h == sen_q_ca02h)
   always_ff @(posedge rau_core_clk)
     if (rst_r02h) sen_q_ca02h <= '0;
     else if (sen_en_ca02h) sen_q_ca02h <= sen_v_ca02h;

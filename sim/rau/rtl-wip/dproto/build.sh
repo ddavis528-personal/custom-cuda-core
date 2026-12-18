@@ -412,6 +412,18 @@ rp("  assign rowany_ca02h = hacd_q_ca02h | eaov_q_ca02h | (|hac_q_ca02h) | (|hbd
    "  assign rowany_ca02h = hacd_q_ca02h | eaov_q_ca02h | haca_q_ca02h | hbda_q_ca02h | hd0a_q_ca02h |   // step 139\n"
    "                        htda_q_ca02h | htsa_q_ca02h | htma_q_ca02h | htra_q_ca02h | (|hty_q_ca02h) |\n"
    "                        ekdv_q_ca02h | ekev_q_ca02h | aev_q_ca02h;\n")
+# step 140 (CG-2): sen's enable was |(sen_v ^ sen_q), 16.1 NGD (ord's cone).
+# sen settles a cycle after ord stops moving, and ord moves only when a
+# flop it reads changed at the last edge: a row's rdy or isq copy, ifk
+# (ekev_q with km_q), the in-flight pick (ifv_q[3], ifi_q[3]) or bu_q[1].
+# sench_q records that edge; the enable is sench_q or the terms that
+# matter while they are up. sen_cover holds it to the exact load.
+rp("  assign sen_en_ca02h = |(sen_v_ca02h ^ sen_q_ca02h);\n",
+   "  logic sench_q_ca02h;   // step 140: a flop ord reads was loaded at the last edge\n"
+   "  always_ff @(posedge rau_core_clk)\n"
+   "    sench_q_ca02h <= rst_r02h | (|(dvr_en_ca02h & ((rdy_v_ca02h ^ rdy_v_dv_ca02h) | (isq_ca02h ^ isq_dv_ca02h)))) | ekev_q_ca02h | ifv_q_ca02h[3] | (bu_ca01h[1] ^ bu_q_ca02h[1]);\n"
+   "  assign sen_en_ca02h = sench_q_ca02h | ekev_q_ca02h | ifv_q_ca02h[3];\n"
+   "  `CCV_ASSERT(sen_cover, rst_r02h || sen_en_ca02h || sen_v_ca02h == sen_q_ca02h)\n")
 open(p, "w").write(s)
 PY
 rm -rf "$t"
