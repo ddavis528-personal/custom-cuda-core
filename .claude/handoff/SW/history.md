@@ -87,3 +87,5 @@
   SA 24 (roster.json), SI 40 (new; design-snapshots/README.md, roster.json),
   EI 98 (new; roster.json, sim/skel/blocks.list). Moved after the fetch:
   none. Row at SW rev 42, no notices. CI run 50297000817 started 12:38 UTC.
+
+CI: run 50297000817 green, 12:38 to 16:46 UTC (4h07m); synth-cache-e2c2d62f0cba2f54aca651b02a7b5bb00b5ee946.tgz published 16:45 UTC. Row annotated at SW rev 45: SWEEP-13 complete. SW-14 closed at SW rev 44 on PI's f507fda11 (pushed at 6207ac242).

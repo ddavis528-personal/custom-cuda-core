@@ -22,12 +22,8 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 
 ## Runs in flight
 
-- SWEEP-13's CI: run 50297000817 on release e2c2d62f0 (started 12:38 UTC
-  12-18); watcher `scratchpad/ci-watch.sh <sha> 105` (rc 3: rerun; 0:
-  green with asset; 1: triage at once). On green, annotate the SWEEP-13 row
-  (SW Sweeps `.44728`, SW rev 42, "in progress" text) and history.md.
-  CI release runs take 3h10m to 4h45m; the default job limit is 6h (no
-  timeout-minutes in ci.yml), so a run past ~5h30m is worth a row to IN.
+- None. SWEEP-13's CI (run 50297000817) went green in 4h07m (16:46 UTC
+  12-18) and its synth-cache asset is published; SWEEP-13 is complete.
 
 ## Open work
 
