@@ -363,6 +363,16 @@
    "why": "The write-check pin answer (1): every cycle dcu_bctl asks whether a parked or staging entry pins the set and way a write would take (wck_set_cc08h, wck_way_cc08h, inputs), and the answer must be a flop that follows the question each cycle, so its only enable would be an input (CG-5). check-cg measures it at 0% idle activity. The module's allowance (7 of 222 flops at K+i = 6) holds rst_cr01h_n, s2v_cc08h, lsq_cc07h, ceq_cc09h, gq_q_cc09h, want_q_cc09h and wo_q_cc09h (its port copy, NGD-7), so this waiver and its siblings (avq_cc06h, s1v_cc07h, vpin_q_cc09h, wpin_q_cc09h) name the 11 left over. MA rev 460 puts pin answers in the module allowance first and a waiver only where they don't fit; these 9 (this and vpin_q_cc09h) don't. Its flop counts against the DCU block's per-instance 2%."
   },
   {
+   "module": "dcu_park",
+   "rule": "CG-1",
+   "target": "spin_q_cc09h",
+   "max_flops": 8,
+   "measured_flops": 8,
+   "by": "DI (MA's Phase 2b partition, DCU tab rev 219: dcu_park's row; DI-153 and MA rev 460: pin answers in the module allowance first, a waiver only if they don't fit; MA rev 578 (4): the store read's pin check)",
+   "date": "2026-12-17",
+   "why": "The store read's pin answer, one bit a way (8), as vpin_q_cc09h's: every cycle dcu_bctl asks which ways of ga's set a parked or staging entry pins (sck_set_cc08h, an input), and the answer must be a flop (outputs from flops) that follows the question each cycle, so its only enable would be the input (CG-5). check-cg measures it at 0% idle activity (21% medium, 28% high). The module's allowance (7 flops) is spent as vpin_q_cc09h's waiver says; these 8 don't fit. Its flops count against the DCU block's per-instance 2%."
+  },
+  {
    "module": "dcu_bctl",
    "rule": "CG-1",
    "target": "vck_q_cc04h",
@@ -408,13 +418,29 @@
   },
   {
    "module": "dcu_bctl",
-   "rule": "CG-4",
-   "target": "yd_q_cc04h",
-   "max_flops": 4,
-   "measured_flops": 4,
-   "why": "The no-park window's yielded flags, one a fill slot (NFW = 4 flops; DI-158, MA rev 465 (b)): set when a held fill yields the fold table's port, cleared by the slot's next fill. Its own gate (yd_en: a held fill at the bank or a fill's lead) is 4 flops, under CG-4's 8; joined with pnv's gate it changed on 0% of 729 medium and 1734 high enabled cycles (CG-3) and its enable took inputs (CG-5), so it stays alone. dcu_bctl's module allowance is full.",
-   "by": "DI (MA's Phase 2b partition, DCU tab rev 219: dcu_bctl's park hookup; dcu_bctl's allowance is full, 96-100 of 101 flops auto-waived)",
-   "date": "2026-12-05"
+   "rule": "CG-1",
+   "target": "rsq_q_cc04h",
+   "max_flops": 6,
+   "measured_flops": 6,
+   "lead": true,
+   "why": "The dirty-row read's set, rsq_q_cc04h (WR = 6 flops), dcu_bord's rs a cycle on (DI-256 (3)): a fill's lead's set (fls_cc03h, an input, under fln_cc03h, an input) or else the victim check's vck_q_cc04h, itself a lead field (its waiver above). A lead's capture: its only enable would be the lead's own valid, an input (CG-5), or vck's own change, past CG-2's 8 NGD. Counted against the DCU block's 2% (Daniel's ruling on RI-15, RA rev 87), as vck_q_cc04h is.",
+   "by": "DI (dcu_bctl's owner; its allowance is full, 108 of 110.6 flops auto-waived); Daniel's ruling on RI-15, RA rev 87",
+   "date": "2026-12-17"
+  },
+  {
+   "module": "dcu_bctl",
+   "rule": "CG-3",
+   "target": "qh_q_cc04h",
+   "enable": "qp_en_cc04h",
+   "floor_pct": {
+    "high": 61
+   },
+   "measured_pct": {
+    "high": 63
+   },
+   "why": "The waiter queue's pop flops (qh, qha, qhk, qhs, qhw, qn1, qn, qne, qt; 28 flops) under qp_en_cc04h, open from flops alone (CG-5) when the head may go: a queued waiter, the bank free (bf) and no hold, store, gap or relook. The head loses only to what this cycle's arbitration grants first: in the high scenario 1177 of 1189 wasted enabled cycles are a held fill's grant (hf with th), and the held fill's readiness needs nm (a lead naming the bank) and wof, both inputs this cycle, so CG-5 keeps them out. In high 63% of 3211 enabled cycles change; medium (87%) and idle at 75% or over. A gate that closes on a ready held fill from flops alone changes the arbitration (the held fill would also block ta and tw, 38 cycles in 7025 in high): MA's policy, raised in DI-259. Floor 2 under.",
+   "by": "DI; MA ruled (a), keep it, in DI-259 (MA rev 598) (dcu_bctl's allowance is full, 108 of 110.6 flops auto-waived)",
+   "date": "2026-12-17"
   },
   {
    "module": "dcu_pf_tin",
@@ -645,6 +671,30 @@
    "why": "Each record's leaders (160 flops a record, LW x NL), under the record's one enable: its free, a mark that names it, or the reset. A mark that names the same {record, L} again, a re-ask's pick of L's lanes after a failure at A1 or A2, rewrites leaders that already hold L, so it is an enabled cycle that changes nothing: record 5 changes on 17 of 23 enabled cycles in idle (74%; six repeat marks), 82% and 80% at worst in medium and high, every other record 80% or more. Since rec_tb's echo took the generated rob_tag's 64 bits (ebc0d7c95) the stimulus moved record 5 from 75% to 74%. Skipping a repeat needs the mark's lanes held to the last mark's (32 bits a record, and its compare puts the enable cone past 8 NGD), and a per-record marked-since-free bit was tried and saved no cycle (no free of an unmarked record enables in the bench). At 80 records (unit miu_rec_80, MA on MI-194) the same 3000- and 4000-cycle scenarios give each record a tenth of the cycles, so a slice is a handful of enabled cycles and one repeat mark costs 14 to 33 points: records 35, 41, 42, 46, 47, 60 and 61 measure 57 to 74% on 3 to 61 enabled cycles; the module's 2% takes the smallest, and records 47 (71% of 7, high), 60 (67% of 6, medium; 67% of 3, high) and 61 (67% of 3, high) are left to this waiver. Lengthening the 80-record scenarios to the 8-record unit's cycles a record would add about an hour to the gate's longest section. Floors 2 under the lowest slice in each scenario over both units. Since the record split (MA revs 572-573, MI-207) the leaders live in miu_rec_rg, a group of 20 records at 80 (units miu_rec_rg_80_g0..3) and all 8 at 8 (miu_rec_rg_g0): a group's 2% (223 flops at 80) has 108 left after its other findings, under one record's 160, so every record under 75% falls to this waiver: lowest 74% idle, 67% medium, 57% high (g2 record 6, 7 cycles).",
    "by": "MI",
    "date": "2026-12-16"
+  },
+  {
+   "module": "dcu_mon",
+   "rule": "CG-3",
+   "target": "t_q_cc03h",
+   "floor_pct": {"medium": 13, "high": 56},
+   "measured_pct": {"medium": 15, "high": 58},
+   "why": "The monitor table's trig bits, one an entry (32): set by a probe's or a store's hit on an armed entry's line, cleared by the entry's wake or a clear. They sit under vt_en (any entry valid or an arm pending), the only enable from this module's own flops that covers a trig's set (CG-5: the probe and write ports that set one are inputs); in medium and high scenarios entries stay armed with few hits, so trig changes on 15% and 58% of its enabled cycles (floors 2 under). Per-entry enables would take the port compares, inputs. MA rev 564 (re:DI-236) rule (b): waived and charged, with valid's 32, to the DCU block's 2% (64 flops).",
+   "by": "DI (dcu_mon's owner; MA rev 564, re:DI-236, rule (b): valid and trig waived and charged to the DCU block's 2%)",
+   "block": true,
+   "ruling": "MA rev 564 (re:DI-236), rule (b): dcu_mon's valid and trig flops charged to the DCU block's 2%",
+   "date": "2026-12-15"
+  },
+  {
+   "module": "dcu_mon",
+   "rule": "CG-4",
+   "target": "v_q_cc03h",
+   "max_flops": 32,
+   "measured_flops": 32,
+   "why": "The monitor table's valid bits, one an entry (32): set by the entry's arm, cleared by its wake or a clear. Each bit's own hold is its enable (an arm to it, its wake, a clear naming it), one flop a gate, under CG-4's 8; grouped under vt_en they would change on few enabled cycles (CG-3), as trig does. MA rev 564 (re:DI-236) rule (b): waived and charged, with trig's 32, to the DCU block's 2% (64 flops).",
+   "by": "DI (dcu_mon's owner; MA rev 564, re:DI-236, rule (b): valid and trig waived and charged to the DCU block's 2%)",
+   "block": true,
+   "ruling": "MA rev 564 (re:DI-236), rule (b): dcu_mon's valid and trig flops charged to the DCU block's 2%",
+   "date": "2026-12-15"
   },
   {
    "module": "miu_rec",

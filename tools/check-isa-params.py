@@ -22,6 +22,10 @@ snapshot tools/compiler.lock pins (tools/fetch-compiler.sh):
          bit range `[hi:lo]`, and clog2, len, max and min are allowed.
   ISA-3  every status-isa parameter has a citation, and every citation names
          the document the pinned snapshot carries for the current version.
+  ISA-4  params/ops.json's operand_ranges (TI-861): each cite names that
+         document and its quote occurs there exactly once (FA-28: a quote
+         found twice cites neither place), and a cite's value, a list of
+         [lo, hi] over its quote, equals the range's allocated intervals.
 
 A value that follows from the quote by argument rather than arithmetic (two
 spaces need one bit) is written as that arithmetic, `clog2(2)`, with the
@@ -39,6 +43,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PARAMS = os.path.join(ROOT, "params", "ccv_params.json")
+OPS = os.path.join(ROOT, "params", "ops.json")
 ISA_DOC = "isa-v1.9-operation-map-and-encoding.md"
 ISA_STATUSES = ("isa", "isa_provisional")
 
@@ -74,7 +79,7 @@ def clog2(n):
 SAFE = {"clog2": clog2, "len": len, "max": max, "min": min}
 ALLOWED = (ast.Expression, ast.BinOp, ast.UnaryOp, ast.Constant, ast.Name,
            ast.Load, ast.Subscript, ast.Slice, ast.Call, ast.Add, ast.Sub,
-           ast.Mult, ast.FloorDiv, ast.Pow, ast.USub)
+           ast.Mult, ast.FloorDiv, ast.Pow, ast.USub, ast.List, ast.Tuple)
 
 
 def evaluate(expr, quote):
@@ -119,6 +124,35 @@ def check(plist, docs):
     return bad
 
 
+def check_ranges(ops, docs):
+    """ISA-4's findings for params/ops.json's operand_ranges."""
+    bad = []
+    for i, r in enumerate(ops["ops"]):
+        for k, ent in sorted(r.get("operand_ranges", {}).items()):
+            name = "%s (opcode %d) %s" % (r["name"], i + 1, k)
+            cites = ent["cite"] if isinstance(ent["cite"], list) else [ent["cite"]]
+            for c in cites:
+                if c.get("doc") != ISA_DOC or ISA_DOC not in docs:
+                    bad.append("ISA-4 %s: cites %r, not the pinned %s" % (name, c.get("doc"), ISA_DOC))
+                    continue
+                n = docs[ISA_DOC].count(c["quote"])
+                if n != 1:
+                    bad.append("ISA-4 %s: quote occurs %d times in %s, not once: %r"
+                               % (name, n, ISA_DOC, c["quote"]))
+                    continue
+                if "value" not in c:
+                    continue
+                try:
+                    want = evaluate(c["value"], c["quote"])
+                except (ValueError, IndexError, SyntaxError) as e:
+                    bad.append("ISA-4 %s: value %r: %s" % (name, c["value"], e))
+                    continue
+                if [list(x) for x in want] != ent["allocated"]:
+                    bad.append("ISA-4 %s allocates %s, but the ISA gives %s (%s over %r)"
+                               % (name, ent["allocated"], want, c["value"], c["quote"]))
+    return bad
+
+
 def selftest(plist, docs):
     """Each control must produce exactly the finding it names."""
     def named(ps, name):
@@ -142,7 +176,34 @@ def selftest(plist, docs):
         ("a value that is not arithmetic over the quote", "ISA-2",
          lambda ps, ds: named(ps, "CCV_W_DISP")["isa"].__setitem__("value", "__import__('os')")),
     ]
+    with open(OPS) as f:
+        ops = json.load(f)
+
+    def op(o, name):
+        return next(r for r in o["ops"] if r["name"] == name)
+
+    # ISA-4 (TI-861): a range wider than its cite, a quote found twice, and
+    # the ISA rewording a range's quote.
+    rcontrols = [
+        ("bar.arrive's ids allocated to 31", "ISA-4",
+         lambda o, ds: op(o, "C_BAR_ARRIVE")["operand_ranges"]["payload[5:0]"].__setitem__(
+             "allocated", [[0, 31]])),
+        ("a quote the ISA carries twice (FA-28)", "ISA-4",
+         lambda o, ds: op(o, "C_BAR_ARRIVE")["operand_ranges"]["payload[5:0]"]["cite"].__setitem__(
+             "quote", "0–15 valid, 16–63 reserved (O-59)")),
+        ("the ISA rewords a range's quote", "ISA-4",
+         lambda o, ds: ds.__setitem__(ISA_DOC, ds[ISA_DOC].replace(
+             op(o, "C_BAR_ARRIVE")["operand_ranges"]["payload[5:0]"]["cite"]["quote"], "bar.arrive"))),
+    ]
     fails = 0
+    for what, rule, mutate in rcontrols:
+        o, ds = copy.deepcopy(ops), dict(docs)
+        mutate(o, ds)
+        got = check_ranges(o, ds)
+        if len(got) == 1 and got[0].startswith(rule):
+            continue
+        fails += 1
+        print("  control not caught as %s: %s -> %s" % (rule, what, got))
     for what, rule, mutate in controls:
         ps, ds = copy.deepcopy(plist), dict(docs)
         mutate(ps, ds)
@@ -151,7 +212,8 @@ def selftest(plist, docs):
             continue
         fails += 1
         print("  control not caught as %s: %s -> %s" % (rule, what, got))
-    print("  %d controls%s" % (len(controls), "" if not fails else ", %d not caught" % fails))
+    print("  %d controls%s" % (len(controls) + len(rcontrols),
+                               "" if not fails else ", %d not caught" % fails))
     return fails
 
 
@@ -169,11 +231,14 @@ def main():
         plist = params(json.load(f))
     if args.selftest:
         return 1 if selftest(plist, docs) else 0
-    bad = check(plist, docs)
+    with open(OPS) as f:
+        ops = json.load(f)
+    bad = check(plist, docs) + check_ranges(ops, docs)
     for b in bad:
         print("  " + b)
     n = sum(1 for p in plist if p.get("status") in ISA_STATUSES)
-    print("  %d ISA-sourced parameters against %s" % (n, ISA_DOC) if not bad else
+    nr = sum(len(r.get("operand_ranges", {})) for r in ops["ops"])
+    print("  %d ISA-sourced parameters and %d operand ranges against %s" % (n, nr, ISA_DOC) if not bad else
           "  %d finding(s)" % len(bad))
     return 1 if bad else 0
 

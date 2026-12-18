@@ -5,6 +5,8 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 `docs/miu-impl.md` sections 1, 2, 4, 5, 8, 9 read as DI/DCU.
 
 ## Working rules beyond CLAUDE.md
+- NEVER edit rtl/ or test/ in the main checkout while a gate runs there: its benches build from
+  the working tree (gate 01a5c3138 went red on uncommitted bctl edits). Work in a worktree.
 - DI writes only the DI tab (node `1ea5d5b3-6e9c`) and mints DI-n.
 - Never edit TI's files (schema, params, tools, sim/skel stubs, kernel.cpp's
   makeDcu, blocks.list, rtl/top). Ask with a DI row, TI in Needs.
@@ -40,6 +42,126 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
+A0000000000000000000. DONE: the CG/EvictR bundle passed its scoped gate and is pushed (3f3df5593; DI-main).
+   MA ruled (a) on DI-259 (MA rev 598): qh_q CG-3 waiver stays; its text now cites 598 (committed, not yet
+   pushed: goes with the next bundle). DI-260 (rev 307, .482636) closes DI-259. #49 done. khd (5) deferred.
+A000000000000000000. EvictR (#49, DI-256, MA rev 591) in $S/wt580 (gate-scratch/DI-wip 726dcf2d2, on
+   main 09e98990f whose scoped gate job-gate-push-20261217-121658-6666 was in flight): bctl EvictR grant/
+   ports (vdr wof fwent ewt vr evr vent rvp rvs), gevb dropped (the read is an access), clean_victim
+   control, bdat evr suppression, held-fill bound restarts on ewt, bench EvictR stimulus + bins required
+   (wof 3 in 4), reseeds (nsd 17 20, park 3 5, park flood 4), model vdirty_lag=1 default. run-rtl green
+   but park 2 (since reseeded; dirtl580). TODO: NGD+CG dcu_bctl/dcu_bdat (vdr/wof budgets if >12, by DI,
+   tab rev 104's rule), then merge to main + one scoped gate; DI row to MA (bord flv/fbk direct, bdat evr
+   suppression, gevb not needed, ewt outside the DI-72 bound) + notice. khd (5) deferred.
+   MA rev 592 (DI-256 addendum): lag up to 2 allowed (S1 +7); build lag 2 UNLESS lag 1 fits without
+   the 8:1 mux. BUILT lag 2 (4c319a05f): grant masks dpd (V+1), dx = sd_q (vdr's mux only into sd's
+   flop), assert bctl_ev_dpd_nogrant; model vdirty_lag=2 default, stale-relook tests start a cycle
+   later past lag 1; bench waiter wayAt+2*vv. Model tests pass; bench reseeds pending ($S/rescan.txt:
+   default 2, old 2, park flood 4 lose pf_head_left, nsd 17/20 lose bypass - all rare, not broken).
+A00000000000000000. PUSHED aeb9a638b (scoped gate green; gate-scratch/DI-main updated). Since 5532c5ba2:
+   gl-cycle model, qhw/pkq_en/yd-in-fs, and the CG-1 fix: 9 pure copy flops (vs2r fl2 fl2p exv2 rg2 d3v)
+   under exact-change gate cpy_en_cc04h (bctl 106 <= 109.7; NGD 26.6). fk/fw-into-fa tried and reverted
+   (yosys extracts fa's inner if as its own enable). DI-255 written (rev 301, MA notified): gl never fires
+   on cm128 (15557 both ways; mode 1 15540, mode 2 15467), mode 2/3 attribution, (c) CE-drop case. Next:
+   wait for MA on DI-255; then #49 bctl EvictR + victim flop, MA 569 (3) CHECK, MA 577 (b) rarb NGD.
+A0000000000000000. HEAD 5532c5ba2 (gate-scratch/DI-wip): MA 578 (3) early hold, 578 (4) store-read pin
+   check (sck from gas_q keep copy, park spin_q flop + CG-1 waiver, bctl gl_q one-cycle wait, rev-219
+   arrival/required-0 budgets), --nsd, rev 580 pricing, reseeds (bench pf head leaves 1 in 20, was 48).
+   run-rtl green (di578rtl3). Bundled scoped gate-push started (log
+   /root/ccv-logs/job-gate-push-20261217-011047-16160.log). On 0: push gate-scratch/DI-main. DI-254
+   posted (rev 300, row after .469154), MA notified: asks MA about the spin_q waiver and whether to
+   price the gl wait in the model (store_pin_wait 2.8k->8k/seed in the bench).
+A000000000000000. LOCAL HEAD 6fc6eb976 (gate-scratch/DI-wip, ungated; pushed tip 5b36db48c). #24 go
+   hookup BUILT: 58d6e85b0 (bctl pkw/pkg hold, bkw_q, fhqo_q keep flop + assert bctl_fhq_copy, control
+   dcu_bctl_pgu park_unheld + assert bctl_park_go_free; rarb w gated on bkw/fhq, control dcu_rarb_gk;
+   model defaults park_want=1 store_hold=2, park-ce-unmerged-drop(+2 ctls)/park-free-hold pinned
+   park_want=0) and 6fc6eb976 (rarb go select gfi&lim: alate 25.5->24.1, ff 23.5, bkw/fhq 22.1).
+   bctl ff 26.3 (ratchet 26.81), CG 109/109.3. DI-253 posted (rev 299, row after .466648), MA notified:
+   BLOCKED on MA signing arrival-0 budgets bctl pkw_cc04h/pkg_cc04h, rarb bkw_cc05h/fhq_cc05h (default
+   13 -> 31.0/31.3/35.1, gate red). On signature: add to the ngd.json with MA's rev, full run-rtl
+   (bg-run dcu-rtl-253 started after 6fc6eb976), ONE bundled scoped gate push. Also asked MA whether
+   CE unmerged drop needs a stimulus under park_want=1.
+A00000000000000. LOCAL HEAD a14f3eb44 (gate-scratch/DI-wip, ungated; on 96b8b7657 store-read hold DI-251,
+   72b9a3808, 58d871b56, eb01e878d, 6d97b4191; pushed tip 5b36db48c). MA rev 577 (b): fhq (aged fill as
+   bctl's fill-hold flops see it drops the want) BUILT in model (parkFree; CHECK yields<=2; bins
+   dcu_fill_aged_yield/dcu_want_fhq; controls dcu-fill-aged-nohold, dcu-fhq-off). Priced p252: w1+fhq =
+   w1nofhq (S1 162261, cm128 15540); off 15561. DI-252 posted (rev 298, row likely m8yvbw8rqgz.466648;
+   MA notified at session_01QPk2jyUbWA7fW9YpUwqdxk - "jy", the "jx" id is not found).
+   WAITING on MA: DI-251 (3)(4)(6) (no_nsd control uncaught).
+   NOW (#24): RTL go hookup. bctl has NO go/park re-read input yet (pav = av_q, no park path). Plan:
+   bctl inputs park want (want_q), rarb go (go flop), rq_set/way/rid/flags; at G (= L-5) grant nothing
+   but bw while want && !go_last && !fhq; at G+1 (go_cc06h) grant the park re-read the L-3 access; store
+   reads held on want; outputs bkw = bw || bh || store-grant-3-ago (new flop) and fhq (held-fill flops)
+   to rarb, gating w = want && !go_q && !bkw && !fhq. Template: bctl mispredict re-read (mp/mph/tr/ra).
+   Then NGD/CG/lint/benches/controls, rarb NGD report to MA, flip CCV_DCU_PARK_WANT/STORE_HOLD on, ONE gate.
+A0000000000000. MA rev 575 RULED the store-read hold (hold a store read at grant while an older same-line
+   lookup is between D0 and its park decision; model same hold; bin dcu_store_hold; control the bench
+   catches; wpin stays an assertion). MA rev 576 (b) RULED in principle, priced: want hold + store reads on
+   want + bkw (bkw = data from bctl booking flops, never an enable). PRICED (task #50), model eb01e878d on
+   gate-scratch/DI-wip (not gated): knobs CCV_DCU_STORE_HOLD, CCV_DCU_PARK_WANT (1/2), default OFF until
+   RTL lands; tests store-hold(+control, caught by MA 408 pin CHECK). Price: S1 0 change all cfgs; cm128
+   sh 0, w1 -0.135%, w2 +0.019% (logs /root/ccv-logs/p250, script $S/p250.sh). DI-250 posted (rev 296,
+   MA notified): under bars -> building RTL; asks fill bound (a) DI-37 + 2E + S or (b) aged held fill
+   drops the want hold (fhq to rarb). NOW: RTL store-read hold in bctl (+ bench control), then want
+   hold/bkw (#24), then rarb NGD with bkw; flip both knobs on with the RTL in one gate.
+A00000000000. PUSHED 5b36db48c (SCOPED PASS; gate-scratch/DI-main): MA rev 571 built (rarb free removed,
+   control dcu_rarb_gb; bord bha W-2 keep flop; bctl wck/wpin store half, assert bctl_wpin_store/
+   bctl_wck_write, control dcu_bctl_wcki; model bin dcu_pin_store_write) + bctl NGD (victim pick split on
+   nmg; nsd by late fl2 select; keep on every copy of tsl/xl/kpa: Yosys merges unkept copies -> NGD-7).
+   bctl NGD flop-flop 26.0 (ratchet 26.81), CG 107/108.7. S1 74/74 identical, cm128 retired 15561, bin 0.
+   DI-248 written (rev 294, MA notified): asks MA to rule the hazard (store read granted between an older
+   same-line load's D0 and its park decision is unheld; propose hold at grant). WAITING on MA.
+   DI-249 posted (rev 295, MA notified): MA rev 571 (4a) 'go wins, bctl yields' has no RTL form (bctl's
+   G arbitration can't see the go; booked writes at L-3/L-2); corrects rev 294's 'go yields a cycle';
+   asks (a) free bit back or (b) bctl hold on park want + no store read while want + bkw bit to rarb.
+   #24 go hookup WAITS on DI-249. NOW: bctl EvictR (task #49): bctl has NO victim read yet (no ewt/wof/
+   vr/vpa/vent ports to dcu_wb); the 'victim flop' of MA rev 569 belongs in that build.
+   DI-256 (row .476303, rev 302, MA notified): dirty bit via dcu_bord row read lands F+4, a cycle
+   after the way; model knob CCV_DCU_VDIRTY_LAG (3a27e0b30) priced S1 +5 (0.003%), cm128 equal.
+   Proposed: (1) VDIRTY_LAG=1 default, (2) bctl leads bord rv/rs at F+2, (3) EvictR = head fill slot's
+   first grant when dirty+wof, write on next grant >=2 later, (4) victim PA from btag RMW W+1 into
+   dcu_wb, (5) khd victim flop + CHECK. MA to rule (1),(4); build (2),(3),(5) meanwhile.
+   S1 recipe: tools/gen-oracle.sh (build/oracle), then $S/s1-248b.sh; cm128 oracle $S/cmst/o.
+A000000000. MA rev 569 ruled DI-246: (1)(2) accepted; (3) wb live ends at send, add CHECK 'wb live OR
+   mshr wb entry == wb_lines_' when dcu_mshr's wb entry exists; bctl victim flop with EvictR (todo).
+   (4c) BUILT, commit a98f007db (suite green; old stimulus opt-in via bench --old), scoped gate
+   job-gate-push-20261216-142044-6877; DI-247 written (rev 293, row m8yvbw8rqgz.452224), MA notified.
+   Waiting on MA for (4a)/(4b). Detail of the build:
+   bctl input pold_cc04h (park old_q, now (* keep *)), kb = !kw || (bkq && !pold) in wv and agc,
+   assert bctl_old_store, control CCV_CTL_BCTL_PARK_OLD_STORES / dcu_bctl_pos / park_old_stores
+   (+ccv_assert_off=1), bin store_old_wait, budget 'by MA (MA rev 569 (4c), on DI-246)'; NGD-7 on
+   tsl_q fixed by kept copy tslm_q for mc (NGD 26.2). CG 103/106.6.
+   DI-247 asks MA: (4a) 'tie free to 0' would block every rarb go (w = want && free && !go):
+   propose DI-146's free bit without the MA 462 hold; (4b) wck frame (bwa valid only at W-1 in
+   bord; bctl ba copies at W) and wpin's consumer in bctl. Delayed mispredict (tr && !go) after (4a).
+A00000000. DI-246 (DI tab rev 292, row .450330, MA notified): khd PUSHED (6a85add0c, scoped gate green).
+   Waits MA on: wb live bit to send vs ack; park asks (free bit DI-156/161, wck source DI-158,
+   MA rev 467 (3) old_cc09h). Then build the park hookup (task #24) and bctl victim flop with EvictR.
+   Bench lesson: new random stimulus takes its own Gen (wg), or seeded controls go uncaught.
+   Inventory (subagent): no ccv_dcu top yet (phase 2d; pattern
+   rtl/rcu/ccv_rcu.sv), dcu_mon uninstantiated, no dcu_err.sv; bctl park go/hold/free ports not built;
+   store path built; ds_og (DI-151) and ds_miss tied 0. no_nsd directed case: covered (control now
+   caught by the data hazard itself at seed 6).
+A0000000. PUSHED 99b228d54 (SCOPED PASS): MA rev 566 (DI-243) payload hold + HAND-OFF (hof: the
+   lead's snapshot goes to the oldest same-set waiter, not vtn; yield alone gave 15-17), PNH control,
+   bins fill_held_waiter/handoff, run-rtl --sets 1/2/4, model same-set CHECK; NGD fix: same-set
+   compare from the lead a cycle ahead, flopped (ssq in hwp's gate, enable +|fpw), assertion
+   bctl_hold_set; NGD 25.9, CG findings unchanged (103/106.6). DI-244 written (DI tab rev 290),
+   MA ACCEPTED in rev 567 (hand-off confirmed; DCU spec tab rev 282). gate-scratch/DI-wip and DI-main at 99b228d54.
+A000000. PUSHED 9f1733aa8 (SCOPED PASS): DI-241/DI-242 (MA rev 565 order, DI-188 booked write;
+   bench at gap 6; held re-read in the pick's exm; wfg hold; sv keep; hw0/pnv/fpw one 12-flop
+   gate, CG budget 103/106.5, pnv waiver removed; NGD 25.9). DI-242 written (DI tab rev 288),
+   MA notified. gate-scratch/DI-wip and DI-main at 9f1733aa8.
+   NEXT (DI): a directed bctl_tb case for no_nsd's data hazard (loser queued fresh at D2+1 reads
+   at the pick past the window's reads; DI-241 (6)); then the dcu block-budget line, dcu_mon/khd
+   hookups, park go/hold (#24), dcu_err (blocked on DI-75).
+A00000. PUSHED abeacac06 (SCOPED PASS twice): dcu_bctl DI-232 fixes (nsd short form from
+   flopped set compares nsb_q/nfs_q; mh1 carried one-hot mh1o_q + bctl_mh1_onehot assert; NGD 26.1
+   under the 26.81 cap; pnv_q CG-4 waiver as yd's); dcu_mon RTL back (860329fc5 reverted) with MA
+   rev 564 rule (b) waivers t_q CG-3 and v_q CG-4, marked "block": true + "ruling" after merging
+   IN's DI-238 (origin/ccr-3b6f25a5-rzr9cy). Answered IN-62 / told MA in DI-239 (DI tab rev 285, notices sent). Open: the scoped gate printed no
+   'block budget: dcu' line; read DCU's count/2% use from SW's next sweep gate, add to the mon waivers' why. Worktrees wmon,
+   wbctl removed. Next: dcu_mon hookup into the DCU top, DI-188 store path, dcu_bord.
 A0000. DI-212 (.402336, rev 260, to MA, notified) answers MA rev 543. Bundle for the next
    scoped gate (after 66f3b3500's gate job-gate-push-20261212-204543 passes; ff main to nx):
    nx 30803329f dcu_pf_bq, 61dd725b7 defaults->RTL form, merge of MA 734c53ab5 (trig_delay),
@@ -71,7 +193,21 @@ A000. dcu_pf_st option (A) BUILT on di-pfst ed573f76c (worktree scratchpad/pst, 
    That gate (528bf1957) RED: cg CG-1 pf_st enable names (fixed b7a11be7d) + PCA stats (PI's
    pca_stats.py, killed row's bank wait; DI-223 to PI, fix proposed). Re-gate when PI lands it; ping MI.
    Write "by":"MA" only where MA's row says to.
-   NEXT: btag/mshr pf bits; bctl offer at G.
+   DONE (gating as one bundle with SWEEP src bd1167210): btag pf-bit RF eeb11bbc6, dcu_mshr prefetch
+   check/queue/promotion 092b45c79 (controls pfnores/pfkeep/pfnodemand; budgets pending MA in DI-232),
+   g_mpick demand-first 92315b012 (hpf input, control pfirst; RTL picks the oldest non-passed pf head,
+   the model only pf_mlc_'s front: tell MA in DI-232). After the gate: DI-232 row re:DI-231 (RF area
+   512 bits/bank 1r1w + ~100 control flops), notify MA. NEXT: bctl pf hookup (kl/kpa/khd, rsv/ifl/prom
+   from pfcfg, fwpf -> btag mpf, ilru skips PLRU, k outcomes + klt -> pfcfg counters).
+   OLD NEXT: btag/mshr pf bits; bctl offer at G. DI-231 (.422875, rev 279) asks MA where the line pf bit
+   lives: (c) proposed, a 64x8 RF a bank beside the tags. Meanwhile build mshr pf bit + per-bank
+   in-flight count, bctl offer at G (ruled, MA rev 539: excl. demand-first MissW + other kinds).
+   MA rev 557 RULED (c): 64x8 rf_1r1w a bank beside the tags. Conditions: read in lockstep with
+   every tag read (fill RMW too: victim bit + row free); whole-row writes, bypass the last write
+   and the pending clear; one pending clear (set,way) a bank, dropped by a fill to it, a D0 read
+   of it sees pf=0; a 2nd clear while one pends holds that hit a cycle, never dropped. Fill wins,
+   insert_lru skips PLRU touch, mshr pf clears on merge. Give RF area in the build row (re:DI-231).
+   DI-230 (.422377, rev 278) re:MI-197 answered. RI session session_01QPk2jvvXPLs4m8ZQbSk1g6.
 A00. MA rev 539 (on DI-204/205/206) RULED: expand 1 a cycle, offer at G, accuracy useful(incl late)/issued,
    several streams a page (MRU near-match), tolerance S1 0.2% cm128 0.5% EN0 exact + stream@300 0.5%.
    nx (ungated, scratch DI-main): PF_ENV default 0, CCV_DCU_PF_TRAIN_SLOTS, merge of MA 6bbb1b86d +
@@ -176,7 +312,9 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 (IN-18; the gate skill).
 
 ## Register bookmarks
-Sweep 12-15 (read since): MI 221, MA 551, AR 513, OA 663, TI 784, OI 576, DA 144, RA 214, RI 143,
+Now: MI 224, MA 598, AR 513, OA 663, TI 865, OI 576, DA 144, RA 214, RI 144, WA 167, IS 217, CP 169,
+WI 117, PI 53, SW 40, IN 50, Conventions 24, DI 307. DI tab last row DI-260 (rev 307, m8yvbw8rqgz.482636; confirm by read).
+Sweep 12-15 (read since): MI 221, MA 557, AR 513, OA 663, TI 784, OI 576, DA 144, RA 214, RI 143,
 WA 167, IS 217, CP 169, WI 117, PI 53, SW 31 (SWEEP-8 src 86671343e merged on main; DI rides SWEEP-9),
 IN 37 (node a6dde2ca-33a6), Conventions 24, DI 277. DI tab last row DI-229 (.421305): answers all 19 SW-route rows (MA 530-550, PI 48/50/51, RI 139 (4), TI 781); DI-228 (.420928) re:IN-38. 9036400fa SCOPED PASS, pushed.
 IN-38: daily register task trig_012HeCB5PRdC5uQzvjzTtU7g disabled; DI wakes only for notices (SW's route,
