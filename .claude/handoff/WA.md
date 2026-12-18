@@ -36,7 +36,7 @@ See the last lines of WA/history.md or the newest sweep line below.
 DA 145, AR 537, OA 663, IS 228,  OI 576, CP 169, RA 214, RI 153, MA 552, MI 221,
 DI 275, Conv 24, WA 214, WI 147, PI 87, SW 40, IN 75, TI 873, FA 88, SA 33 (12-17). RAU tab 189, PCA tab 99.
 Last WA responses row m8yvbw8rqgz.477380 (rev 214, re:PI-35: PCA Restore cycles are wire cycles, PCA tab 99). FA-31 (2) done rev 213: code_bounds 64 bits, VPN 32, TI to rebase derive on CCV_ADDR_BITS; RAU tab lines 190 and 584 to fix in fold; append rows with insert side end on table m8yvbw8rqgz.877, as blocks); last opens row WA-38 = m8yvbw8rqgz.454443
-(rev 181). SWEEP-8 source 86671343e merged (27211b579). Friday pings: next 12-18
+(rev 181). SWEEP-8 source 86671343e merged (27211b579). Friday pings 12-18: sent to all 18 (incl. FA, SA by session id); all 18 pongs ok. Next Friday 12-25
 (notice.py ping, then check pongs).
 
 ## Open work, most urgent first
