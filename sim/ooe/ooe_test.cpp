@@ -8818,6 +8818,25 @@ int ooeTestParkedPrePostWith(void (*pre)(const Core &), void (*post)(const Core 
 }
 /// The swap test (restore-allocates through rename's ports, piece (f)) with
 /// both hooks, every core configured first by cfg (test/ooe/rename_tb.cpp).
+/// The queued restores (OA 605 (4), OA 720: CCV_RAU_MIG_MAX accepted in one
+/// cycle, at lag 0 and 3) with both hooks, every core configured first by
+/// cfg: the rename bench's queue depth, wait and work-conserving checks
+/// need restores waiting behind others, which its other tests never queue.
+int ooeTestRestoreQueuePrePostWith(void (*pre)(const Core &), void (*post)(const Core &), void (*cfg)(Config &)) {
+  g_pre_cycle_hook = pre;
+  g_cycle_hook = post;
+  g_config_hook = cfg;
+  g_test = "restore queue, hooked";
+  unsigned m = 0;
+  for (const unsigned lag : {0u, 3u}) {
+    const unsigned r = restoreQueueRun(lag, false, m);
+    EXPECT(r == 0u, "lag %u: checks %u (%u maps)", lag, r, m);
+  }
+  g_config_hook = nullptr;
+  g_cycle_hook = nullptr;
+  g_pre_cycle_hook = nullptr;
+  return g_fail;
+}
 int ooeTestSwapPrePostWith(void (*pre)(const Core &), void (*post)(const Core &), void (*cfg)(Config &)) {
   g_pre_cycle_hook = pre;
   g_cycle_hook = post;
