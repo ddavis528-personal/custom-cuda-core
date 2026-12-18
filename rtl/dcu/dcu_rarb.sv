@@ -50,9 +50,10 @@
 // go on a fill's take cycle F (fpend: its count unknown), and the k-th go
 // only while the free slots at L outnumber the fill answers owed by k (lim,
 // formed beside the ranking), at the lead (F+1) its count from fcnt (MA on
-// DI-169 (a): one held cycle a fill, CCV_DCU_FILL_HOLD). A bank may have a go when its dcu_park wants,
-// its dcu_bctl free bit is set, and it had no go last cycle (DI-146:
-// dcu_park's want is a cycle behind the go). Old parks first (dcu_park's old
+// DI-169 (a): one held cycle a fill, CCV_DCU_FILL_HOLD). A bank may have a go when its dcu_park wants
+// and it had no go last cycle (DI-146: dcu_park's want is a cycle behind the
+// go). No dcu_bctl free bit holds it (MA rev 571 (4a), withdrawing it as MA
+// 468 did): the go wins its bank and dcu_bctl yields. Old parks first (dcu_park's old
 // bit), then the lowest bank; the k-th such bank takes the k-th free slot
 // whose credits exceed every promise not yet launched (MA rev 467 (2): the
 // spare credit is a flop formed a cycle ahead, so it is among the free
@@ -111,7 +112,11 @@
 // rarb_fill_hold must fail.
 // CCV_CTL_RARB_ACK_COLLIDE (ack-lane-collide, DI-189 (6)): the second lane
 // dropped, an ack lost when its bank answers in the same cycle; the bench
-// must fail.
+// must fail. CCV_CTL_RARB_GO_BLOCKED (go-blocked, MA rev 571 (4a)): a go
+// held while its bank has an answer next cycle, the bank's answer winning
+// it as the withdrawn free bit did; the bench must fail.
+// CCV_CTL_RARB_GO_BOOKED (go-booked, MA rev 576-579): a go granted over
+// dcu_bctl's bkw and fhq; the bench must fail.
 //
 // Not here: refill notices (CCV_DCU_NOTICE = 0: no promised fill answer),
 // and the select's copies per 137-bit group for dcu_rslot's fanout (with
@@ -180,11 +185,14 @@ module dcu_rarb #(
   // ccv_dcu_miu_rsp's credits back, a slot each.
   input  logic [NS-1:0]          crt_cc05h,
   // The go's inputs at G: ccv_miu_dcu_req's valids from the wire; dcu_park's
-  // want and old bits; dcu_bctl's free bits.
+  // want and old bits; dcu_bctl's bkw (a booked write's access within G + 1
+  // to G + 3) and fhq (a fill held past its hold), data from its flops, either
+  // of which withholds the bank's go (MA rev 576-579).
   input  logic [NS-1:0]          rv_cc05h,
   input  logic [NBK-1:0]         want_cc05h,
   input  logic [NBK-1:0]         old_cc05h,
-  input  logic [NBK-1:0]         free_cc05h,
+  input  logic [NBK-1:0]         bkw_cc05h,
+  input  logic [NBK-1:0]         fhq_cc05h,
   // The slots at D4: valid (ccv_dcu_miu_rsp's), lead_req_id, the source
   // (one-hot, banks then buffers) and a fill answer's list index.
   output logic [NS-1:0]          sv_cc06h,
@@ -457,43 +465,61 @@ module dcu_rarb #(
   // its group's ahead of it.
   logic [NBK-1:0] ca_cc05h, cb_cc05h;
   logic [NS-1:0]  pa_cc05h [NBK];       // A's ahead, exclusive
-  logic [NS-1:0]  pb_cc05h [NBK];       // B's ahead within B
   logic [NS-1:0]  na_cc05h;             // A's count
+  logic [NS-1:0]  nl_cc05h;             // every late answer's count
+  logic [NS-1:0]  lb_cc06h [NBK];       // B's ahead in all: A's, the fills', B's before it
   always_comb begin
     logic [NS-1:0] p [NBK];
     logic [NS-1:0] q [NBK];
     logic [NS-1:0] x [NBK];
     logic [NS-1:0] y [NBK];
+    logic [NS-1:0] u [NBK+1];
+    logic [NS-1:0] v [NBK+1];
     for (int b = 0; b < NBK; b++) begin
       ca_cc05h[b] = av_cc05h[b] && alate_cc05h[b] && aage_cc05h[b];
       cb_cc05h[b] = av_cc05h[b] && alate_cc05h[b] && !aage_cc05h[b];
       p[b] = NS'(ca_cc05h[b]);
-      x[b] = NS'(cb_cc05h[b]);
+      x[b] = NS'(av_cc05h[b] && alate_cc05h[b]);
+      u[b] = NS'(ca_cc05h[b]);
     end
-    for (int d = 1; d < NBK; d = 2 * d) begin
+    u[NBK] = ftot_cc06h;
+    // p: A's prefix; x: every late answer's prefix; u: A's suffix, the
+    // fills' count after the last bank. B's count ahead, A's + the fills' +
+    // B's before it, is x before b + u from b: one add after the trees
+    // (NGD: the late and aged bits are the latest inputs here).
+    for (int d = 1; d < NBK + 1; d = 2 * d) begin
       for (int b = 0; b < NBK; b++) begin
         q[b] = b >= d ? thadd(p[b], p[b-d]) : p[b];
         y[b] = b >= d ? thadd(x[b], x[b-d]) : x[b];
       end
+      for (int b = 0; b < NBK + 1; b++) v[b] = b + d < NBK + 1 ? thadd(u[b], u[b+d]) : u[b];
       for (int b = 0; b < NBK; b++) begin
         p[b] = q[b];
         x[b] = y[b];
       end
+      for (int b = 0; b < NBK + 1; b++) u[b] = v[b];
     end
     // p, x inclusive; exclusive is the one below.
     for (int b = 0; b < NBK; b++) begin
       pa_cc05h[b] = b == 0 ? '0 : p[b-1];
-      pb_cc05h[b] = b == 0 ? '0 : x[b-1];
+      lb_cc06h[b] = b == 0 ? u[0] : thadd(x[b-1], u[b]);
     end
     na_cc05h = p[NBK-1];
+    nl_cc05h = x[NBK-1];
   end
-  // Each buffer's block starts after A's and the older buffers' answers;
-  // the other banks' after all of them.
+  // lv[k]: the k-th in order is a late bank answer (A's come first, then
+  // the fills', then B's): from the counts, not the grants (NGD: svk).
+  logic [NS-1:0] lv_cc05h;
+  always_comb begin
+    logic [NS-1:0] naf, nlf;
+    naf = thadd(na_cc05h, ftot_cc06h);
+    nlf = thadd(nl_cc05h, ftot_cc06h);
+    lv_cc05h = na_cc05h | (nlf & ~naf);
+  end
+  // Each buffer's block starts after A's and the older buffers' answers.
   logic [NS-1:0] fbase_cc06h [NFB];
-  logic [NS-1:0] bbase_cc06h;
   always_comb begin
     for (int b = 0; b < NFB; b++) fbase_cc06h[b] = thadd(na_cc05h, fa_cc06h[b]);
-    bbase_cc06h = thadd(na_cc05h, ftot_cc06h);
   end
   // The fill answers taken now: the free slots before the first one short
   // of credit, less A's, no more than are owed.
@@ -518,11 +544,14 @@ module dcu_rarb #(
   logic [NS-1:0] ga_cc05h [NBK];        // ga[b][s]: A bank b takes slot s
   logic [NS-1:0] gb_cc05h [NBK];
   logic [NS-1:0] gf_cc05h [NFB][LD];    // gf[b][j][s]: buffer b's j-th answer
+  logic [NS-1:0] lg_cc05h [NS];         // lg[s][k]: slot s takes the k-th late bank answer
   always_comb begin
+    for (int s = 0; s < NS; s++)
+      for (int k = 0; k < NS; k++) lg_cc05h[s][k] = crl_cc06h[s] && fi_cc05h[s][k];
     for (int b = 0; b < NBK; b++) begin
       logic [NS-1:0] oa, ob;
       oa = onehot(pa_cc05h[b]);
-      ob = onehot(thadd(bbase_cc06h, pb_cc05h[b]));
+      ob = onehot(lb_cc06h[b]);
       for (int s = 0; s < NS; s++) begin
         ga_cc05h[b][s] = crl_cc06h[s] && ca_cc05h[b] && |(oa & fi_cc05h[s]);
         gb_cc05h[b][s] = crl_cc06h[s] && cb_cc05h[b] && |(ob & fi_cc05h[s]);
@@ -534,6 +563,20 @@ module dcu_rarb #(
         of = onehot(thshift(fbase_cc06h[b], j));
         for (int s = 0; s < NS; s++) gf_cc05h[b][j][s] = pcs_cc06h[s] && oe_cc06h[b][j] && |(of & fi_cc05h[s]);
       end
+  end
+  // lrid[k]: the id of the late bank answer k-th in order (A's, then B's).
+  logic [WI-1:0] lrid_cc05h [NS];
+  always_comb begin
+    for (int k = 0; k < NS; k++) begin
+      lrid_cc05h[k] = '0;
+      for (int b = 0; b < NBK; b++) begin
+        logic [NS-1:0] oa, ob;
+        oa = onehot(pa_cc05h[b]);
+        ob = onehot(lb_cc06h[b]);
+        lrid_cc05h[k] = lrid_cc05h[k] |
+                        ({WI{(ca_cc05h[b] && oa[k]) || (cb_cc05h[b] && ob[k])}} & arid_cc05h[b*WI +: WI]);
+      end
+    end
   end
   // What each slot carries, each bank lost, each buffer gave.
   logic [NS-1:0]   sv_nx_cc05h;
@@ -552,9 +595,13 @@ module dcu_rarb #(
         logic t;
         t = osel_cc05h[b][s] || ga_cc05h[b][s] || gb_cc05h[b][s];
         ssel_nx_cc05h[s][b] = t;
-        srid_nx_cc05h[s] = srid_nx_cc05h[s] | ({WI{t}} & arid_cc05h[b*WI +: WI]) |
+        srid_nx_cc05h[s] = srid_nx_cc05h[s] | ({WI{osel_cc05h[b][s]}} & arid_cc05h[b*WI +: WI]) |
                            ({WI{ksel_cc05h[b][s]}} & krid_cc05h[b*WI +: WI]);
       end
+      // The late answers' ids by order, then the k-th to the k-th free slot
+      // (the grants' own product, regrouped: NGD, the slot count is late).
+      for (int k = 0; k < NS; k++)
+        srid_nx_cc05h[s] = srid_nx_cc05h[s] | ({WI{lg_cc05h[s][k]}} & lrid_cc05h[k]);
       for (int b = 0; b < NFB; b++)
         for (int j = 0; j < LD; j++) begin
           logic t;
@@ -563,7 +610,10 @@ module dcu_rarb #(
           srid_nx_cc05h[s] = srid_nx_cc05h[s] | ({WI{t}} & brid_cc05h[b][j]);
           ssel_nx_cc05h[s][NBK + b] = ssel_nx_cc05h[s][NBK + b] | t;
         end
-      sv_nx_cc05h[s] = |ssel_nx_cc05h[s] || kuse_cc05h[s];
+      // Any source at all: own-slot answers, acks, the fills', and the late
+      // bank answers by order (the grants' OR, regrouped: NGD).
+      sv_nx_cc05h[s] = used0_cc05h[s] || kuse_cc05h[s] || |ssel_nx_cc05h[s][NSRC-1:NBK] ||
+                       |(lg_cc05h[s] & lv_cc05h);
     end
     for (int b = 0; b < NBK; b++) lost_nx_cc05h[b] = (ca_cc05h[b] && !(|ga_cc05h[b])) || (cb_cc05h[b] && !(|gb_cc05h[b]));
     for (int b = 0; b < NFB; b++) begin
@@ -575,7 +625,7 @@ module dcu_rarb #(
   end
 
   // ---- Ungated flops ---------------------------------------------------------
-  // A go possible: some bank wanting and free, and no landed fill unlisted.
+  // A go possible: some bank wanting, and no landed fill unlisted.
   // The fill answers owed (ftot) count against the free slots (lim, below).
   // The lead buffer's count, from the banks' read (only its bank's is not zero).
   logic [WLC-1:0] fc_cc05h;
@@ -648,7 +698,7 @@ module dcu_rarb #(
       sl_q_cc06h  <= sl_nx_cc05h;
       kres_q_cc06h <= kres_nx_cc05h;
       fq_q_cc06h  <= fpend_cc05h;
-      gq_q_cc06h  <= |(want_cc05h & free_cc05h);   // not fblk: a fill's F holds only its own cycle's go (DI-169 (a))
+      gq_q_cc06h  <= |want_cc05h;   // not fblk: a fill's F holds only its own cycle's go (DI-169 (a))
       lvl_q_cc06h <= |old_cc05h || |fold_cc05h;
       crf_q_cc06h <= crt_cc05h;
     end
@@ -792,7 +842,14 @@ module dcu_rarb #(
     logic [NS-1:0] y [NBK];
     for (int b = 0; b < NBK; b++) begin
       logic w;
-      w = want_cc05h[b] && free_cc05h[b] && !go_q_cc06h[b];
+`ifdef CCV_CTL_RARB_GO_BOOKED
+      w = want_cc05h[b] && !go_q_cc06h[b];   // the control: bkw and fhq ignored
+`else
+      w = want_cc05h[b] && !go_q_cc06h[b] && !bkw_cc05h[b] && !fhq_cc05h[b];
+`endif
+`ifdef CCV_CTL_RARB_GO_BLOCKED
+      w = w && !avl_cc05h[b];
+`endif
       gco_cc05h[b] = w && old_cc05h[b];
       gcn_cc05h[b] = w && !old_cc05h[b];
       p[b] = NS'(gco_cc05h[b]);
@@ -854,8 +911,9 @@ module dcu_rarb #(
       gsl_nx_cc05h[b] = '0;
       for (int s = 0; s < NS; s++) begin
         logic t;
-        t = gok_cc06h && ((gco_cc05h[b] && |(oo & gfi_cc06h[s]) && |(oo & lim_cc05h)) ||
-                          (gcn_cc05h[b] && |(on & gfi_cc06h[s]) && |(on & lim_cc05h)));
+        logic [NS-1:0] gl;
+        gl = gfi_cc06h[s] & lim_cc05h;   // oo, on one-hot: the slot and the limit at one rank
+        t = gok_cc06h && ((gco_cc05h[b] && |(oo & gl)) || (gcn_cc05h[b] && |(on & gl)));
         go_nx_cc05h[b]  = go_nx_cc05h[b] | t;
         gsl_nx_cc05h[b] = gsl_nx_cc05h[b] | ({WSL{t}} & WSL'(s));
         pp0_nx_cc05h[s] = pp0_nx_cc05h[s] | t;
@@ -931,14 +989,14 @@ module dcu_rarb #(
   // A buffer loaded owes nothing; its lead comes with fpend's flop (the
   // fill state's enable); one listing a cycle.
   // A landed fill holds every go at most CCV_DCU_FILL_HOLD cycles from its
-  // F (MA on DI-169 (a), DI-170): a go possible (some bank wanting and free
-  // last cycle) that the gate refuses is refused only within that many
+  // F (MA on DI-169 (a), DI-170): a go possible (some bank wanting last
+  // cycle) that the gate refuses is refused only within that many
   // cycles of a fill's take. Its history is simulation's alone.
 `ifndef SYNTHESIS
-  logic       awf_q_cc06h;              // some bank wanting and free last cycle
+  logic       awf_q_cc06h;              // some bank wanting last cycle
   logic [3:0] asince_q_cc06h;           // cycles since the last F, saturating
   always_ff @(posedge dcu_core_clk) begin
-    awf_q_cc06h    <= !rst_r01h && |(want_cc05h & free_cc05h);
+    awf_q_cc06h    <= !rst_r01h && |want_cc05h;
     asince_q_cc06h <= rst_r01h ? '1 : fpend_cc05h ? 4'd1 : asince_q_cc06h + 4'(asince_q_cc06h != '1);
   end
   `CCV_ASSERT(rarb_fill_hold, !(awf_q_cc06h && !gok_cc06h) ||

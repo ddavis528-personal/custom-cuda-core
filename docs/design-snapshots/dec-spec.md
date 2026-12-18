@@ -1,0 +1,460 @@
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=67 exported=2026-12-18 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 67 on 2026-12-18 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+
+# DEC — decode
+
+**Owner: FA**, the FET and DEC block architect (Daniel, 2026-12-17). AR no longer edits this tab; a change comes to FA as a register row. FA’s first pass (2026-12-17) is under *Internals, mechanisms, risks*, for AR’s review. The port tables below still show today’s schema; the changes in flight are listed in D8.
+
+Block D, `ccv_dec`, one instance. Format decode, 6-wide output, and two separate illegal-instruction obligations: reserved fields must be zero, and a legal field must not hold an unallocated value (`srd` selectors 4 to 15). The second is a range comparison, not a zero comparison, so allocating a selector later is a one-line change. Selector 2 (%lanectx, O-64) decodes to imm\_kind 4. Selector 3 (%privoff, ISA O-83, IS-24 option W, adopted by DA 2026-10-26) decodes to imm\_kind 5: a device constant, 3 × CCV\_LANE\_CONTEXTS, which OOE substitutes with no per-slot state (OA's rev 255). A call's link value decodes to imm\_kind 6, which OOE substitutes at rename with pc\[31:0\] + bytes(ilen) (RA-18, AR's rev 264); it waits on TI's schema row for imm\_kind 6.
+
+Drafted 2026-09-27 from the repository at Stage 3. Everything under **Scope and ports** is generated from `schema/interfaces.json` and the parameter packages, so it is settled; **Internals** is not drafted and belongs to the block's Stage 4 session.
+
+## Scope and ports
+
+**In**
+
+| Channel | From | Rate | Bits per slot | Wires | What it carries |
+| --- | --- | --- | --- | --- | --- |
+| `ccv_fet_dec_instr` | FET | 8 | 162 | 1,321 | Fetched, length-decoded, aligned instruction words, two per warp across all four tier-1 warps; on a branch, FET's checkpoint and predicted direction; the PC group's mask and fetch epoch, the final-exit and all-waiting marks, and the fetch fault. |
+
+**Out**
+
+| Channel | To | Rate | Bits per slot | Wires | What it carries |
+| --- | --- | --- | --- | --- | --- |
+| `ccv_dec_ooe_uop` | OOE | 6 | 236 | 1,435 | Format-decoded operations with architectural register names, the predicate guard and destination as separate fields, the immediate and scale enable, on a branch FET's checkpoint and prediction, and the decoded scheduling attributes OOE schedules on; six per cycle into the queue ahead of rename. |
+
+Wires count each slot's valid, credit and stall with its payload, times the rate, plus the channel instance's wake; the trace sideband is excluded. Eight instructions in, six uops out: the decode width is `CCV_DECODE_WIDTH` = 6 (tunable), and the queue ahead of rename in OOE absorbs the difference. DEC's credit pool for that queue (ooe\_decq) is CCV\_P\_DECQ = 15 entries, shared across warps under OOE's per-warp maximum (CCV\_P\_DECQ\_WARP\_MAX, unchanged); 13 before (DA, 2026-11-04, answering OA rev 323; register OA rev 327). OOE frees an entry a cycle late (decq\_free\_lag 1), which DEC sees only as a credit returned a cycle later.
+
+**Sidebands**
+
+- **Kill:** receives the broadcast from RAU, `kill_valid` a cycle ahead of `kill_warp_mask` and `kill_epoch`, outside credits. It acks once quiesced, not merely stopped: it holds no state for the killed warps, and its last message on their behalf, on `ccv_dec_ooe_uop`, has landed (RA-14). `kill_ack` is a level, held with `kill_ack_epoch` equal to the `kill_epoch` it answers until the next kill clears it; a kill during the wait is answered once, with the new epoch (RA-23).
+- **CSR:** a credited request/response port from CRU; the clock gate's override and thresholds are among its CSRs (Q-47).
+- **Wake:** 1 inbound channel wake, ORed into its clock gate's registered wake; it drives the wake of the channel it sends on, at least `CCV_WAKE_LAT` = 4 cycles before valid.
+- **Clock:** `core_clk` ungated, gated inside by its `ccv_clk_gate`; `clk_gated` out to the checker bank under `CCV_CHECK` only.
+
+## Payloads it drives
+
+Each width comes from its parameter; the tier says whether it is fixed (settled), a placeholder the session sets (provisional), or an encoding never decided (preliminary).
+
+**`ccv_dec_ooe_uop`** to OOE, rate 6, 236 bits per slot (ordering by `warp_id`: ordered within a warp, free between warps). warp\_id and fetch\_epoch are lead fields: DEC drives each slot's pair with its valid, a cycle ahead of the rest of the payload, as the lane mask leads (AR 380 on OA 432; DA tab rev 127; schema lead\_fields in TI's 3eb6e8d0, TI-482). Both come with the fetch group on ccv\_fet\_dec\_instr, before decode, so DEC's last stage flops them a stage earlier and adds no cycle. `src_arch` holds two sources and `src2_arch` the third (Format A's rs2, such as `mad.lo`'s and `dp4`'s accumulator input); `dst_arch` is always the destination. The predicate guard and the predicate destination are separate fields (`pred_guard` with `pred_neg`, `pred_dst` with `pred_we`), as ISA Format C carries them, so `@P0 setp P1` is one instruction. `imm` is always the architectural immediate. A branch's is its encoded halfword offset from the next instruction, and `ilen` (the instruction length code, as on `ccv_fet_dec_instr`) rides beside it, so OOE computes the target as `pc` + bytes(`ilen`) + 2 · `imm`; DEC no longer folds the length in (A-8).
+
+`checkpoint_id` and `pred_taken` pass through from FET on a branch (don't-care otherwise). OOE compares RCU's resolved outcome with `pred_taken` to detect a mispredict, then names the checkpoint on `ccv_ooe_fet_redirect` (A-42). That is DEC's whole part in branch recovery: it carries the two fields and interprets neither.
+
+`sched_attr` (A-66, custom-cuda-core `1077054`) carries the scheduling attributes, decoded here so that OOE never decodes `opcode`, whose encoding is preliminary and expected to churn. It is 21 bits (`CCV_P_W_SCHED_ATTR`, preliminary, churn medium), MSB first:
+
+- `commit_width`, `ret`, `pair_second`, `pair_first`: one bit each (a chwidth.multi sibling that commits its width at retire, AR-24 (c); a ret, whose target OOE takes from RCU's done, AR-24 (b); a pair's two decode slots under one ROB entry, TI-39);
+- `bypass_group`\[3\]: the codes of `CCV_P_BYP_GROUPS`, 0 (don't-care) for an op that writes no result and reads no GPR (OI-16);
+- `rs_miu`, `exec_rcu`, `cross_lane`, `writes_gpr`, `writes_pred`: one bit each;
+- `mem_kind`\[2\]: load, store, atomic, fence;
+- `branch`: one bit;
+- `serial`\[3\]: 0 none, 1 chwidth, 2 barrier wait, 3 exit, 4 barrier arrive, 5 to 7 spare (TI-41; exit, TI-1);
+- **Barrier release (AR 505 on MA-68; OA 617, RA 209; TI-719, behind CCV\_BAR\_RELEASE, default 1). **Every arrive carries CTA-scope release, so a barrier orders the arriving warp's older .shared and .global stores before any warp leaves its wait. An unguarded arrive (bar.arrive, or the arrive half of bar.sync's crack) is one uop: serial 4 (barrier arrive) and memory kind fence (mem\_op 0xE, scope CTA, ordering release). OOE reports it to SYU only on MIU's completion of the fence. A guarded arrive is cracked by DEC into a C\_FENCE (CTA, release) followed by the arrive, because its guard lanes return only on RCU's done; in-order retire then gives the same ordering. bar.wait needs no fence: it holds the warp at fetch until every arrive has completed. No interface field changes.
+- `lat_class`\[3\]: 0 RCU, 1 lane, 2 L1-contracted load, 3 on completion, 4 SFU at `CCV_LAT_SFU`, 5 warp-collective at `CCV_LAT_COLLECTIVE`, 6 and 7 spare.
+
+DEC owns the opcode-to-attribute table, fed by the LANE and RCU op-class list (A-62). `mem_kind` is don't-care unless `rs_miu` is set. DEC also decodes the memop's `mem_op`, `space` and `ordering` and delivers them on this channel (A-68). OOE copies them to `ccv_ooe_miu_memop` unexamined, so opcode decoding lives only here. DEC never emits `mem_op` 0xF, OOE's bulk discard (V-52); the stub refuses to.
+
+| Field | Bits | Width from |
+| --- | --- | --- |
+| `warp_id` | 5 | `CCV_W_WARP_ID` (settled) |
+| `pc` | 64 | `CCV_W_VA` (settled) |
+| `group_mask` | 32 | `CCV_W_LANE_MASK` (settled) |
+| `fetch_epoch` | 3 | `CCV_P_W_FETCH_EPOCH` (provisional) |
+| `uop_class` | 3 | `CCV_L_W_CLASS` (preliminary) |
+| `sched_attr` | 21 | `CCV_P_W_SCHED_ATTR` (preliminary) |
+| `mem_op` | 4 | `CCV_L_W_MEM_OP` (preliminary) |
+| `space` | 1 | `CCV_L_W_SPACE` (settled) |
+| `ordering` | 5 | `CCV_L_W_ORDERING` (settled) |
+| `opcode` | 9 | `CCV_L_W_OPCODE` (preliminary) |
+| `src_arch` | 8 | `CCV_W_ARCH_REG` (settled) |
+| `src2_arch` | 4 | `CCV_W_ARCH_REG` (settled) |
+| `dst_arch` | 4 | `CCV_W_ARCH_REG` (settled) |
+| `pred_guard` | 2 | `CCV_W_ARCH_PRED` (settled) |
+| `pred_neg` | 1 | literal |
+| `pred_dst` | 2 | `CCV_W_ARCH_PRED` (settled) |
+| `pred_we` | 1 | literal |
+| `src_valid` | 3 | literal |
+| `pred_use` | 2 | literal |
+| `imm_kind` | 3 | literal |
+| `imm` | 32 | `CCV_P_W_IMM` (provisional) |
+| `ilen` | 2 | `CCV_W_ILEN` (settled) |
+| `checkpoint_id` | 2 | `CCV_P_W_CKPT_ID` (provisional) |
+| `pred_taken` | 1 | literal |
+| `scale_en` | 1 | literal |
+| `cause` | 4 | `CCV_W_FAULT_CAUSE` (settled) |
+| `fmt_rsv` | 4 | `2**CCV_W_CHWIDTH` (settled) |
+| `fmt_opnd` | 2 | literal |
+| `final_exit` | 1 | literal |
+| `all_waiting` | 1 | literal |
+| `slot_form` | 1 | literal |
+| `arg_slot` | 4 | literal |
+| `local_form` | 1 | literal |
+| `xfer_size` | 2 | literal |
+| `xfer_signed` | 1 | literal |
+
+## What the S1 model does today
+
+Decodes the bytes FET delivers, and checks them against the oracle's (the corrupt-fetch control). Produces the uop: a skeleton-local opcode table, sources in `src_arch` and `src2_arch`, the guard's index and negate, the predicate destination, the immediate or displacement with `scale_en`, and for a branch its architectural halfword offset with the length code beside it. This is the C++ functional stub behind the same ports (`sim/skel/kernel.cpp`); its timing is a placeholder, and the RTL replaces it at Stage 4.
+
+## Internals, mechanisms, risks
+
+**First pass, FA (2026-12-17), for AR’s review.** D1 to D8 are FA’s proposal except where a ruling is cited; *prov.* marks a placeholder FA sets. The contracts below them bind it unchanged.
+
+### D1. Pipeline
+
+Two stages after the receiver flop, so a fetch group that lands at cycle t can leave as uops at t+2 (the figure FA gave OA, FA-2 (2)).
+
+| Stage | Work |
+| --- | --- |
+| R, receive | ccv\_fet\_dec\_instr’s eight slots land in receiver flops, two per tier-1 slot’s binding group. warp\_id and fetch\_epoch are held for the lead (AR 380). |
+| X, decode | Per instruction (8 decoders): format from the tag \[5:2\] and the length; field extraction; the opcode’s row of ops.json’s generated table (TI, RI-21 (4)) gives sched\_attr, uop\_class, mem\_op, space, ordering, imm\_kind, slots and fet\_kind; the reserved-zero and unallocated-value checks give cause F-ILLEGAL. The crack count comes from slots. X also makes E’s selection and credit decision from registered credits, so E only muxes and drives (AR 539 (9)). |
+| E, crack and emit | Each slot’s instructions expand into uops in order. Up to six leave on ccv\_dec\_ooe\_uop, in order within a warp and free between warps, under the per-slot generated credits of ccv\_dec\_ooe\_uop (D11 (4), D12 (7)). Selection, decided in X: oldest instruction first within a slot, slots taken round-robin from a pointer that moves each cycle *prov.* A pair’s two uops leave in one cycle, in consecutive slots, or neither does (TI-39). warp\_id and fetch\_epoch drive a cycle ahead of the rest, from X’s flops (AR 380, TI-482). |
+
+### D2. Buffering
+
+- Per tier-1 slot, an instruction buffer sized from the credit loop of its binding group of ccv\_fet\_dec\_instr (AR 539 (9)): one entry per link credit, CCV\_CREDIT\_DEPTH (4) on an abutting link plus 2(N + bnd\_rx) for a repeated one (params/links.json), each entry a fetch group of up to two instructions. A crack cursor on the head instruction lets a chwidth.multi of 16 siblings expand over several cycles without ever needing 16 buffered uops.
+- DEC stalls ccv\_fet\_dec\_instr per binding group, by its link credits, when that slot’s buffer is full. FET’s decode-queue credits (7 a warp, the oversize borrow up to 16) already bound what one warp can send, so the buffer covers the hop’s round trip, not the queue.
+- DEC holds no uop across a stalled ooe\_decq credit except in the emit flops of E: under backpressure the uop stays there and every younger one of its warp waits (AR 395’s conservation rule).
+
+### D3. Cracking (TI-36, TI-839; O-72, OI-80 (d))
+
+| slots | Instructions | uops, ROB entries |
+| --- | --- | --- |
+| ONE | everything else | 1, 1 |
+| TWO, pair | CAS and simple RMW (Format M atomics) | 2, 1: first and second in sched\_attr (existing) |
+| TWO, crack | a guarded bar.arrive, under CCV\_BAR\_RELEASE = 1 | 2, 2: C\_FENCE (CTA, release), then the arrive (AR 505, TI-839; OA 686 confirms release order holds) |
+| MASK\_POP | chwidth.multi; ld.pred and st.pred | one per register named (commit\_width on each, AR-24 (c)); one per predicate in the mask, at most 4 |
+
+The count DEC cracks must equal the count FET predecoded from the same table (TI-46); the model asserts it. The table is generated once, from params/ops.json, for both.
+
+### D4. Faults and illegal encodings
+
+- A fetch\_fault slot decodes to one uop with cause F-FETCH, imm\[15:0\] = instr\[15:0\] (the fault VA’s bits \[47:32\]) and pc as delivered; OOE joins the two into ccv\_ooe\_cru\_fault’s address (OA 682). Its instr bytes are not decoded.
+- F-ILLEGAL: a reserved field not zero; an unallocated value; a 48-bit form with tag 1111 (nothing past 48 bits is allocated, IS on FA-6 (2)). The uop carries the cause; OOE raises it at retire.
+- srd: PF-65 (decided; DA rev 145) makes selectors 4 to 7 read the clocks, so the unallocated range becomes 8 to 15. Open, FA’s to AR: their imm\_kind or source encoding.
+
+### D5. The O-97 waits
+
+nanowait (Format E 00101) and mwait (00111) decode to one uop each; monitor (00110) to one memory uop. FET has already parked the group (F8 in the FET tab), so the uop only has to retire and reach SYU. Settled in the schema (OI-386, TI-815): serial 6 (nanowait) and 7 (mwait), exec\_rcu with one GPR source and no destination, no rename hold; RCU returns the lowest executing lane’s rs in aux, and OOE reports the wait at retire on ccv\_ooe\_syu\_bar as kind 4 or 5. That report already carries guard\_mask for kinds 4 and 5 (OA 686), so SYU can release guard-false lanes at once (FET tab, F8; SA to confirm, FA-12).
+
+### D6. Structures, first count
+
+| Structure | Size | Form |
+| --- | --- | --- |
+| Receiver flops | 8 x 162 | flops |
+| Instruction buffers | 4 x link credit depth (D2) x 2 x about 130 (decoded fields, not raw bytes) *prov.* | flops |
+| Emit flops | 6 x 236 | flops |
+| Decoders | 8, each with the ops.json table (153 rows at the newest release; AR 543) | logic |
+
+### D7. Where NGD bites
+
+- X: the tag and length select the format; the opcode table is a 9-bit lookup feeding about 40 bits of attributes, about 10 NGD; the checks run beside it.
+- E: choosing six of up to eight heads with per-warp order and pairs kept whole is a prefix count over the slots, about 8 NGD, then a 6 x 8 select of 236 bits.
+
+### D8. Interface changes in flight (TI’s schema)
+
+- pc narrows to CCV\_W\_PC\_WINDOW (32) on both channels (TI-840, accepted by OOE).
+- imm\_kind 6, a call’s link value (RA-18, RA-30), is already in the schema (ccv\_dec\_ooe\_uop’s doc); nothing waits.
+- The F-FETCH address rides instr\[15:0\] in and imm\[15:0\] out (OA 682); no field changes.
+- The opcode width (CCV\_L\_W\_OPCODE, 9, preliminary) and whether uop\_class derives from the opcode (CCV\_L\_W\_CLASS) are TI’s and DEC’s (IS on FA-6 (4)); FA proposes uop\_class as a column of the same generated table.
+
+### D9. The cycle model (grilling round 3: FA-20, AR 547, OA 690, TI-844)
+
+What DEC’s cycle model does, cycle by cycle. Each rule names its ruling.
+
+- **Latency: 2 cycles from landing to send** (AR 547 (1)). A fetch group lands in DEC’s receiver flop at t. X decodes at t+1. E’s uops leave from flops at the end of t+2. The lead (`warp_id`, `fetch_epoch`) leaves from X’s flops a cycle ahead (AR 380). FET’s U to DEC’s receiver takes the link latency of `ccv_fet_dec_instr`.
+- **X’s logic depth, estimated:** 18 NGD from the receiver flop to X’s flops, against the limit of 25. That is `ccv_op_attr(opcode)` 7 (a 2-level predecode, then the AND and OR planes), the field and format muxes 4, the crack cursor’s select 3, and the fanout into about 100 uop field bits counted as an inverter tree, 4. The receiver’s own side stays within the default 12. `check-ngd` measures the RTL; if X goes over 25, the format mux moves to the receiver side, which is a flop-to-flop move.
+- **Selection: round-robin, no age** (AR 547 (2)). A pointer p moves one slot every cycle. Slot p is offered first and always sends at least its head instruction’s first uop, or a whole pair, since a pair needs at most 2 of the 6. Then slots p+1, p+2 and p+3 fill what is left, up to `CCV_DECODE_WIDTH` = 6 uops. Each slot sends in order. A cracked instruction may span cycles under its crack cursor. A pair’s two uops go in one cycle, in consecutive slots, or the pair waits. The order between slots carries no contract with OOE.
+- **Assertion (model and formal):** in a cycle with at least 2 link credits, a slot at the pointer with a head instruction sends. So no slot waits more than 4 cycles for credits it already has. Oldest-fetch becomes a PF candidate only if the M0 model shows a DEC selection stall.
+- **Credits: FET is the only owner of decode-queue accounting** (AR 547 (3)). E is gated only by the link credits of `ccv_dec_ooe_uop`, one per uop slot sent. DEC keeps no decq counter of its own and no flops for one: its only credit state is the link’s generated credit counter on ccv\_dec\_ooe\_uop, whose depth is OOE’s queue (D10 (3); AR 553 (3) confirms). The model and formal carry an assertion that DEC’s queue never holds more than FET’s counters allow: `CCV_P_DECQ` in all, and `CCV_P_DECQ_WARP_MAX` per warp plus the borrow (TI-46).
+- **The fault uop** (AR 547 (4), OA 690). One uop with `cause` 1 (F-FETCH, from `fetch_fault`) or 2 (F-ILLEGAL, from DEC’s checks); fetch beats illegal (ISA 12.5). Every other field is zero: `sched_attr` 0, `src_valid` 0, no `dst`, `pred_we` 0, no memop. An illegal guarded instruction faults whatever its guard: decode does not depend on the predicate, and OOE never evaluates a cause uop’s guard. OOE treats a cause uop as a no-op that completes at allocation and faults at the ROB head, with the PC as its address. The zero fields are DEC’s promise, not OOE’s decision. OI asserts them, with a negative control that sets one.
+- **F-FETCH’s record needs no address field.** ISA 12.6 gives the record an Address only for memory causes at execute; a fetch fault reports its PC. The image’s end is page-granular (IS on FA-21, O-98). FET checks each instruction’s start page and end page, start + bytes(ilen) − 1, against code\_bounds. Either page outside the bounds is F-FETCH at the PC, a straddle included (FET F7, AR 534 (2)). Bytes past the image’s end but within its last page decode normally. ccv-sim’s F-ILLEGAL on a 4-byte instruction that runs out of image bytes is the oracle’s bug: CP replaces it with the end-page check before decode (CP-102). DEC needs no new wire. An ITLB entry with execute = 0 is F-FETCH at the PC too (FET F7).
+- **Clock reads** (AR 547 (5), TI-844). `srd` selectors 4 to 7 decode to `imm_kind` 7, “clock”, with the selector in `imm[1:0]`. OOE substitutes the value from its replica of CRU’s COUNTER: 64 flops, reset with CRU’s (RST-2), with GLOBALTIMER\_BASE and TICK\_LOG2 copied at idle over CRU’s broadcast. DEC reads no clock.
+- **Widths** (AR 547 (6)). `uop_class` is a column of ops.json, and CCV\_L\_W\_CLASS derives from it; TI applies both with TI-842. DEC’s decode reads `ccv_op_attr`, so a class change touches no DEC logic.
+- **Kill** (AR 547 (7)). `CCV_DEC_KILL_ACK_BOUND` = 2 × `CCV_LAT_HOP` + 4 stays provisional. The receiver, X and E clear in parallel the cycle after `kill_valid` lands, and the ack leaves from a flop, so +2 is the expected figure. M0 measures it, and the bound tightens if +2 holds. Nothing DEC holds is unbounded: its buffer is the link’s credit depth (D2).
+
+**The M0 bar for EI** (FA-22 (3), AR 549 (3)). Every item is gated, and each assertion and microtest has a negative control that must fail.
+
+1. Every kernel passes in both hosts, the SV-hosted top included, with the oracle’s per-lane checks and coverage bins.
+2. Directed microtests check, exactly, landing to send = 2, a pair never split, and a crack spanning cycles. They also measure the kill ack against `CCV_DEC_KILL_ACK_BOUND`. Expected values come from params, and the tests run SV-hosted too.
+3. The assertions:
+   - the pointer slot sends when it has 2 credits;
+   - DEC’s queue stays within FET’s counters;
+   - FET’s credit conservation (FET F13), which spans both blocks;
+   - the fault uop’s zero fields (OI’s, on OOE’s side).
+4. Coverage bins: a kill landing with a pair half-selected; a kill with a crack mid-cursor; a stale-epoch group in flight while the redirect lands.
+
+One knob, model only: CCV\_DEC\_SEL (`rr` or `oldest`). It defaults to rr, stays out of reported runs but its own experiment, and becomes a param through a PF row if it wins.
+
+### D10. Cycle-model rules (FA’s gap check, FA-23)
+
+Where earlier text disagrees, this section wins. Items marked *FA-23* are in round 5.
+
+1. **Where the buffer sits, and selection timing.** The receiver flop holds what lands at t. X decodes it at t+1 and writes the decoded uops into the slot’s buffer at the end of t+1 (D6’s fields; the buffer holds decoded instructions). Also at t+1, X computes E’s selection for t+2. That selection covers the buffer heads as they will stand at t+2, plus the instruction in X itself when its slot’s buffer is empty after E’s send at t+1: a bypass, which keeps landing-to-send at 2. E’s output flops are loaded at the end of t+2 from the selection and the buffer, or the bypass.
+2. **Selection extent.**
+   - The pointer advances one slot every cycle, whether or not its slot has work.
+   - Slot p sends whole instructions in order, as many as fit, up to `CCV_DECODE_WIDTH` uops. Each next slot does the same with what is left.
+   - Any slot may send part of a cracked instruction under its cursor. Only a pair is never split.
+   - A slot stops at the first instruction that does not fit, so order within a warp holds.
+3. **Credits** (*FA-23 (3)*). E sends one uop per link credit of ccv\_dec\_ooe\_uop. Its depth is OOE’s decode queue, `CCV_P_DECQ`, and it is the generated link counter, not DEC’s own pool.
+   - X decides at t+1 from the registered count, less E’s sends at t+1 (known from X’s registered selection). Returns landing at t+1 are not counted until t+2.
+   - The link count runs short routinely. FET’s per-warp caps sum to 4 × CCV\_P\_DECQ\_WARP\_MAX = 28, more than CCV\_P\_DECQ = 15, before the borrow, so FET’s counters bound each warp but not the shared queue. The emit-flop hold (D2) is therefore a functional path. A uop without a credit stays in E’s flops, and every younger uop of its warp waits; other warps’ uops may still send if credits allow. It is live: DEC holds at most CCV\_DECODE\_WIDTH = 6 uops in E, fewer than 15, and OOE frees entries as rename proceeds. M0 covers it with bins for a hold, a hold beside another warp’s send, and a hold across a demotion’s drain, plus a directed microtest in which all four warps fill their full share at once, so the link counter runs out. There is no assertion that DEC never holds for a link credit (AR 553 (3), AR 554; OA 695 withdraws OA 694 (3)).
+   - On ccv\_fet\_dec\_instr, a credit is one instruction, a channel slot. The fetch-group buffer is sized in instructions to that link’s credit depth, and each entry holds up to the crack’s maximum uops.
+4. **No launch flush.** DEC’s only flush is the kill. The empty-buffer assertion runs on a new warp\_id per tier1\_id.
+5. **Kill** (*FA-23 (1)*). kill\_valid lands at t and kill\_warp\_mask at t+1, both flopped. At t+2 DEC clears the killed warps’ entries in the receiver, X, the buffers and E, and returns each dropped instruction’s ccv\_fet\_dec\_instr credit to FET at once. Until its ack, DEC drops on landing any instruction for a warp in the held mask, with its credit. FET suppresses U for killed warps from t+2, so the last such arrival lands by t+2+lat(ccv\_fet\_dec\_instr). DEC’s ack is a flop set the cycle after that. CCV\_DEC\_KILL\_ACK\_BOUND becomes lat(ccv\_fet\_dec\_instr) + 3 past kill\_valid’s landing, plus the broadcast’s hops; TI is to publish it. The +4 is withdrawn.
+
+### D11. Answers to EI’s first questions (EI-1 to EI-6; FA, 2026-12-17)
+
+D11 wins over D10 and D9.
+
+1. **Decode source** (*EI-1 (1)*). The model decodes instr’s bytes itself. ccv-sim’s record is read only to check (the swap boundary).
+2. **The encoding map** (*EI-1 (2)*). Encoding columns in params/ops.json: format, opcode bits, operand field positions, and a match rule for the many-to-one rows. They are TI’s, generated into ccv\_op\_attr, and held to ISA v1.9 at the pinned compiler by a check like check-isa-params.py. One table serves FET’s predecode, DEC and the RTL. EI drafts the columns from ISA v1.9 as a patch for TI to land (FA-26), so EI’s decoder starts from the draft and TI’s landing changes no logic.
+3. **F-ILLEGAL** (*EI-1 (3)*). An encoding the ISA defines as reserved or illegal is F-ILLEGAL (cause 2). A legal v1.9 instruction with no row is a model failure, because the table is incomplete; it is not a fault. Before the RTL the table covers all of v1.9. For M0 it needs every instruction a kernel at the pin emits, plus the illegal checks over the whole encoding space. Per-format reserved-zero masks live beside the encoding columns, in a format table in ops.json (TI’s).
+4. **Credits on ccv\_dec\_ooe\_uop** (*EI-2 (1)*; replaces D9’s credit bullet and D10 (3)). The generated form stands, with no schema change. Each of the six output slots has its own link counter of the generated depth (CCV\_CREDIT\_DEPTH plus the repeater stages). CCV\_P\_DECQ is OOE’s queue behind them, not a DEC counter. OOE takes uops oldest first by (arrival, slot) and keeps each warp’s order (OOE’s takeUops). So in a cycle DEC places the selected uops, in selection order, on the output slots that hold a credit, in ascending slot order, skipping a slot that has none. A uop is bound to its output slot only for the cycle it is sent. A pair (O-72) needs two consecutive output slots, both with a credit, or it waits.
+5. **Where uops wait** (*EI-2 (2)*). X selects at t+1 against the credited output slots E will have at t+2: the registered counters less E’s sends at t+1, with returns counted once registered. E is loaded only with uops it can send, so it never holds. A uop without a credit waits in its slot’s buffer, and every younger uop of its warp waits behind it. That buffer wait is the credit-short path AR 553 (3) and AR 554 require: bins for a ready head with no credited output slot, a wait beside another warp’s send, and a wait across a demotion’s drain (FI’s, item 10). The four-warp full-share microtest stays, and nothing asserts against waiting. The pointer assertion becomes: with at least 2 credited output slots, the slot at the pointer with a head sends.
+6. **DEC’s queue assertion** (*EI-2 (3)*). Per warp only: the uops DEC holds for a warp (buffered instructions counted by their crack, plus E) stay within CCV\_P\_DECQ\_WARP\_MAX, or the borrowed count when FET borrowed. FET does not bound the total, and it is not asserted.
+7. **The buffer and its credit** (*EI-3 (1), (2)*). One entry per credit of each ccv\_fet\_dec\_instr channel slot: a tier-1 slot’s buffer holds 2d instructions for its two channel slots of generated depth d. DEC returns an instruction’s credit when its entry frees, the cycle its last uop is loaded into E, not at landing. DEC asserts each channel slot’s occupancy within d.
+8. **Landing to send** (*EI-3 (3)*). take() at t; the instruction’s first uop is sent at t+2 (valid and lead at t+2, payload at t+3, as the skeleton launches them). The microtest measures take to send = 2.
+9. **The fault uop** (*EI-4*). Kept: warp\_id, fetch\_epoch, pc, group\_mask, ilen, cause, and on F-FETCH imm\[15:0\] (OA 682). Zero: everything else, checkpoint\_id, pred\_taken, final\_exit and all\_waiting included. DEC sends as many fault uops, all the same, as FET counted slots for the instruction, by the same predecode of the same bytes (ccv\_op\_attr slots; an unknown opcode counts 1 on both sides). So FET’s credit conservation holds on a wrong-path fault, and D3’s crack-count assertion exempts fault uops. A checkpoint FET took for a faulted branch needs no free: on the right path the fault retires and the kill’s notice clears the slot’s checkpoints; on a wrong path the older redirect frees it with the younger ones. FET does nothing new.
+10. **M0 items DEC cannot see** (*EI-5 (1)*). Each is recorded by the block that sees the event. FI records credit conservation (F13), a stale-epoch group in flight as a redirect lands, and a demotion waiting on decode-queue credits. EI records its proxy: a group landing for warp w with an epoch other than that of the uops of w DEC still holds. No testbench sideband.
+11. **Microtests** (*EI-5 (2)*). Port-exact tests (landing to send, a pair, a crack across cycles, the kill ack, waits) run on a dec\_unit bench at DEC’s ports. The four-warp full-share test and the both-hosts runs are kernels under test/kernels, run in the skeleton and SV-hosted. IN adds dec\_unit (FA-25).
+12. **The guarded bar.arrive crack** (*EI-5 (3)*). Its ops.json row is TI’s (FA-10 (2)). Until then it is a dec\_unit bench case; a kernel follows if the pinned ccv-as and ccv-sim accept @P bar.arrive.
+13. **Defaults** (*EI-6*). All four agreed: the kill bound read from the param; srd 4 to 7 in the stub’s form behind a switch until OOE’s imm\_kind 7 lands; CCV\_DEC\_SEL=oldest as the earliest landing across the slot heads, ties in pointer order; uop\_class from the stub’s decode until TI-842’s column.
+
+### D12. Answers to TI-855, EI’s reply on D11, and AR 563 (FA, 2026-12-17)
+
+D12 wins over D11, D10 and D9.
+
+1. **The encoding table is TI’s generated one** (*TI-855; EI on EI-1 (2)*). gen-ops.py derives each row’s fixed mask and value, its operand fields’ positions and its format from the pinned snapshot’s CCV.json, through one hand column, `isa`, naming the TableGen record or records the row stands for. It refuses a row whose records disagree and a record no row claims, and a crosscheck holds the result to CCV.json at the pin. D11 (2)’s hand-drafted encoding columns, and FA-26 (1)’s request for them, are withdrawn. EI may draft the `isa` column for TI to land. One table serves FET’s predecode, DEC and the RTL; EI writes the decode against its shape (mask, value, fields), with the field names TI’s row gives.
+2. **Reserved bits are the fixed-0 bits** (*TI-855; EI-1 (3)*). At the pin, every one of CCV.json’s 403 instruction records defines each of its bits as fixed or as an operand bit; none is left unset. So every reserved-zero bit is a fixed 0 in its record’s mask, and DEC needs no per-format mask: D11 (3)’s format table is withdrawn. gen-ops.py refuses a record with an unset bit, so a later `?` bit cannot become a silent don’t-care (TI’s).
+3. **What is F-ILLEGAL** (*EI on EI-1 (3)*; replaces D11 (3)’s no-row rule). A word is legal when it matches exactly one row’s fixed mask and value, and every operand field that has reserved values holds an allocated one. Anything else is F-ILLEGAL, cause 2:
+   - a word that matches no row: an unallocated opcode point, a reserved bit set, O-37’s long form with opcode\[9:7\] = 000, the 48-bit tag 1111;
+   - a word that matches a row with an operand field holding a value the ISA reserves: srd’s `sel` 8 to 15 and fence scopes 3 to 7 (ISA v1.9, §12’s F-ILLEGAL paragraph: “reserved values in defined fields (\`srd\` selectors 8–15, \`fence\` scopes 3–7,”), a barrier ID 16 to 63 (Format K’s row 51: “\`\[13:8\]\` = 6-bit barrier ID; 0–15 valid, 16–63 reserved (O-59)”), and the like. Quotes are the document’s source text, backticks included (D12 (12)).
+
+   D11 (3)’s model failure, a legal instruction with no row, becomes gen-ops.py’s build refusal of a record no row claims. Two rows matching one word is a build refusal too. A legal ISA instruction missing from CCV.json is the compiler snapshot’s bug, raised to CP with IS; DEC does not detect it. F-FORMAT, a format code reserved at the register’s width, depends on chwidth at execute and is not DEC’s.
+4. **Allocated operand ranges are an ops.json column** (TI’s to land, EI’s to draft). For each row, every operand field whose values are not all allocated, with its allocated range and the ISA’s words for it, quoted verbatim as a param of status `isa` carries them (IS-11). TI’s crosscheck holds each quote to the ISA document at the pin, as check-isa-params.py does for params. EI drafts the list from ISA v1.9 §3 and §4: srd’s selector, barrier IDs, fence scope and ordering, and every other field a table marks partly reserved. The check is one compare per field, so allocating a value later changes the column, not the decoder.
+5. **A waiting pair is never overtaken without bound** (*AR 563, on FA-26 (4)*). When the uop X would offer first (the oldest under CCV\_DEC\_SEL=oldest; slot p’s head under rr) is a pair’s first, and no two consecutive output slots both hold a credit, X sets a pair-wait flag on that decode slot. While a flag is set, X sends no other uop, single or pair: output credits only accumulate. The flagged pair sends in the first cycle two consecutive output slots hold credits; with two flags, the older flag goes first. OOE takes from each output slot’s queue independently, so the wait ends within OOE’s drain of two adjacent queues, and the hold costs throughput only while credits are short. The hold is a working path, never asserted against (AR 553 (3)); its liveness bound is asserted once CCV\_OOE\_DRAIN\_BOUND lands, as the migration wait is.
+6. **Bins and the test** (*AR 563*). Two bins: cycles a pair waits for two consecutive credited slots, and cycles singles are held behind a flagged pair. The four-warp full-share microtest gains a two-warp variant: one warp in a CAS loop, one sending singles, with OOE’s takes throttled so credits run short. It checks that the pair sends, and that each warp’s order holds.
+7. **Credits restated** (*TI-855; EI-2 (1)*). Per slot, as built. D11 (4) is the restatement of D9’s credit bullet and D10 (3); no pooled-credit channel form is needed. The stage table’s E row now points there. TI’s stub stops at the first output slot without a credit, where the model skips it; both keep OOE’s (arrival, slot) order, so the stub need not change.
+8. **The pair’s send cycle** (*EI on D12 (5)*). The flag clears as the pair sends, and in that cycle X fills the output slots after the pair’s two by the usual selection (D11 (4)). Credited slots below the pair stay empty that cycle, which keeps D11 (4)’s ascending placement and each warp’s order. A jump carries branch = 1 (OA 702; FET F15 (5)).
+9. **F-FETCH’s imm\[15:0\]** (*EI-8*). FET sets instr\[15:0\] = VA\[47:32\] on a fetch\_fault slot (FET F7), and DEC copies instr\[15:0\] into the fault uop’s imm\[15:0\]; OOE joins it to pc for ccv\_ooe\_cru\_fault’s address (OA 682). With today’s 64-bit pc the field repeats pc\[47:32\]; it carries the address alone once pc narrows to 32 bits (TI-840), so the form does not change then. A FET that leaves instr\[15:0\] at 0, as the stub may, still works while pc is 64 bits: OOE reads pc. DEC never reads it for anything else.
+10. **Unclaimed records until the table is complete** (*TI-858 (4)*). TI’s order is agreed: gen-ops.py --complete refuses a record no row claims, and becomes the default when the table covers the ISA, at the latest before DEC’s RTL starts (D11 (3)). Until then a word no row matches is F-ILLEGAL, with one guard: gen-ops also emits the unclaimed records’ masks and values, and DEC’s model asserts that no word it marks F-ILLEGAL matches one. A hit is a model failure naming the record, never a fault, so an incomplete table cannot pass for an illegal instruction. The assertion is a check, so it covers only instructions with an oracle record: a wrong-path word (TI-860’s identity class) that matches an unclaimed record is F-ILLEGAL, one fault uop, as FET’s predecode counts an unknown opcode as one slot, and the epoch drop discards it. TI-858 (5)’s `ranges` shape and checks are agreed.
+11. **monitor and barrier init get serial codes** (*OI-419*; TI’s schema row). `serial` widens from 3 to 4 bits: 8 is monitor (OOE reports kind 6, arm, at retire) and 9 is barrier init (kind 7, with the count in imm), 10 to 15 spare; 0 to 7 keep their meanings, and 5 stays spare. The cost is six wires and a bit a decode-queue entry; OOE then never reads the opcode (A-75). monitor keeps its memory uop (mem\_op 6) when MIU takes it (TI-802); the serial code does not depend on that. bar.init decodes from TI’s appended row (record BAR\_INIT), barrier ID and count from its operands, the ID range checked as D12 (4) says.
+12. **The column’s quotes and the gaps EI found** (*EI-9 (3)-(5)*).
+    - **Quotes.** Each quote in the `ranges` column is the ISA document’s source text, backticks included, and occurs in it exactly once; a phrase that occurs twice takes its whole table row (barrier IDs: row 51, “| 51 | \`bar.arrive #id\` | \`\[13:8\]\` = 6-bit barrier ID; 0–15 valid, 16–63 reserved (O-59) |”). FA asks TI’s crosscheck to refuse a quote that occurs more than once. The same F-ILLEGAL paragraph also names “the meaningless-rounding points of the conversion product”: EI checks whether they are rows’ fixed bits or need an entry.
+    - **Bits the ISA neither allocates nor reserves** (C\_BAR\_ARRIVE payload\[7:6\], C\_FENCE payload\[7:5\], C\_RET payload\[3:0\], exit’s “unused” payload, register fields an instruction does not read). FA’s view is must-be-zero, by the ISA’s own principle (“Must-be-zero rather than ignored: an ignored field can never be given meaning”), and FA asks IS to mark each one reserved or don’t-care in the text (FA-28 (1)). Until IS answers, DEC follows the generated mask: a bit TableGen fixes is checked, and a bit inside an operand field is ignored, since the column can carry no entry without a quote. Once IS marks one reserved, its entry (allocated 0) makes it F-ILLEGAL.
+    - **ccv-sim against the ISA.** O-59 makes barrier IDs 16 to 63 F-ILLEGAL at decode, leaving F-BARRIER at dispatch for an ID from 0 to 15 at or past the CTA’s count. ccv-sim raises F-BARRIER for every ID past the count, and nothing for fence scopes 3 to 7 or bar.wait’s \[15:14\]. DEC follows the ISA. FA raises it to CP through IS (FA-28 (2)). Until the corrected ccv-sim is pinned, these cases are tested at DEC’s ports on the dec\_unit bench, with the expected cause from the table, not from ccv-sim, and no kernel carries them.
+13. **An empty mask cracks into one sibling** (*FI-8 (e)*; FET F15 (14)(e)).
+    - **chwidth.multi with an empty register mask** is legal and is not a decode fault. The compiler never emits one, but the ISA does not forbid it.
+    - DEC sends one uop that names no register and carries the converged mark like every chwidth sibling. So OOE raises F-WIDTH at dispatch in a diverged warp, as ccv-sim does with no width test. In a converged warp it retires and changes no width.
+    - FET deducts 1 slot for it: slotsOf counts an empty kSlotsMaskPop mask as 1. DEC’s crack-equals-count assertion holds at 1.
+    - **ld.pred or st.pred with an empty predicate mask** is also one sibling, naming no predicate, by the same slotsOf rule. What it does at execute follows the oracle’s record: EI checks that ccv-sim has one, and raises a row if it has none.
+14. **O-100: the spare bits are reserved** (*IS re:FA-28*, IS rev 240; Daniel’s decision in IS’s session). This replaces (12)’s interim rule for bits the ISA neither allocated nor reserved.
+    - **Which bits must be zero.** Every Format K \[15:8\] bit that a row leaves unallocated:
+      - chwidth’s and bar.arrive’s \[15:14\];
+      - ret’s \[11:8\];
+      - all of exit’s \[15:8\];
+      - fence’s \[15:13\];
+      - vote.any’s and vote.all’s \[15:13\];
+      - bar.wait’s two spare bits, which its row already reserved.
+    - Also every register field the instruction neither reads nor writes, such as an rs2 with no second source and pmov’s ps1.
+    - Any of these bits nonzero is F-ILLEGAL at decode, with no don’t-care exceptions. The compiler emits zeros, so no kernel changes.
+    - **Where the check comes from.** A bit TableGen already fixes is checked through the generated mask, as before. A bit inside an operand field becomes an entry in TI’s operand\_ranges column, with allocated value 0 and O-100’s text as its quote.
+    - **Until the quotes can be checked.** O-100’s text lands on IS’s compiler branch, not in the pinned ISA document. So those entries wait for the compiler pin that carries it, which TI’s crosscheck will hold to.
+    - Until then EI tests each O-100 field on the dec\_unit bench, with F-ILLEGAL as the expected cause taken from this list. That is the same treatment as (12)’s ccv-sim cases.
+    - **ccv-sim.** IS confirms (12)’s reading: barrier IDs 16 to 63, fence scopes 3 to 7 and a nonzero bar.wait \[15:14\] are F-ILLEGAL at decode. CP will make ccv-sim raise F-ILLEGAL for these and for the O-100 fields in its next release (CP-108 (7)). DEC follows the ISA, not ccv-sim, until that release is pinned.
+15. **Two rules from EI’s first runs** (*EI-10 (4)*).
+    - **Format A’s unread register fields.** Format A names rs1 and rs2 whether the op reads them or not. DEC renames only the first nsrc register fields, as srcRegs does for the record. Under O-100 (14), the fields it does not read must be zero, and nonzero is F-ILLEGAL. That check arrives with (14)’s operand\_ranges entries. Until then it runs on the bench only.
+      - The pinned compiler predates O-100. EI counts the words in the 74 kernels whose unread register fields are nonzero.
+      - If there are none, the check can run on kernels as soon as its entries land.
+      - If there are some, the pinned ccv-as does not yet emit zeros. The check stays on the bench until the pin moves past CP’s fix, and FA raises it to CP.
+    - **The per-warp bound under FET’s borrow** (D11 (6)). A warp’s uops in DEC’s buffer are at most the larger of CCV\_DECQ\_WARP\_MAX and the slots of the warp’s largest held instruction. This follows from F15 (14)(a): an oversize instruction issues only from full credits, which means nothing of that warp is in the queue. Its counter is then negative, and the warp issues nothing more until returns bring the counter back up to the next instruction’s count.
+      - So DEC also asserts the stronger form. While a warp holds more than CCV\_DECQ\_WARP\_MAX uops, every one of them is a sibling of a single instruction.
+      - Bin it as dec\_warp\_borrow.
+16. **Take to send stays 2; the unread fields wait for the assembler** (*EI on D12 (13)-(15)*, EI rev 11).
+    - **The redirect cost is the pipeline’s, and it stands.** Against the stub, which decodes and sends in one call (take to send 0), the model pays D9’s 2 cycles on each redirect refill:
+      - atomkill +6.3% and loop +5.0%, at 1.9 and 2.0 cycles a redirect;
+      - provswap +3.9% and rokilllane +2.8%, partly hidden;
+      - stream −2.0%, from D11 (4)’s skip of an uncredited slot.
+      - **S1 (vadd): +0.15%.** That is within the architect’s 0.2%, so FA decides it, and FA keeps 2.
+    - Why not 1:
+      - X is already about 18 NGD (D9). E’s mux and drive on top would put a one-stage DEC at or past 25 NGD with no margin.
+      - X’s selection reads registered credits, which needs X and E to be separate stages (AR 539 (9)).
+      - The stub’s 0 was never a design point.
+    - A branchy kernel’s cost is cut by redirecting less, not by a shorter DEC. That is FET’s jump-prediction measurement (FA’s open work), which will count DEC’s 2 cycles in each redirect.
+    - **Unread register fields at the pin.**
+      - Of 1,587 distinct words in the 74 kernels, 82 in 14 kernels have a nonzero unread register field. In every one, the pinned assembler copied a source the op reads into the field: ADD 45, ADD\_P 10, MUL\_LO 6, FNEG\_F0 5, and 9 opcodes with 1 to 3 each.
+      - So O-100’s check would fault all 14 kernels today. It stays on the dec\_unit bench until a pin whose assembler emits zeros (FA-29 to CP).
+      - pmov’s ps1 and every Format K spare bit are already zero in every word.
+    - **MONITOR’s row.** Its ops.json row is kNop with nsrc 0, yet monitor reads rbase and rindex. That is a row error for TI (FA-29 (2)), not a decode rule. DEC renames whatever the corrected row names.
+    - **Empty predicate masks (D12 (13)).** ccv-sim retires an empty ld.pred or st.pred as a no-op with a record, no access and no fault. So DEC’s one sibling carries pred\_we 0 and pred\_use 0, and OOE makes no access.
+17. **At the pin 4612bc6** (*TI-863*; it carries b552bc9 and e6a9217). The interim rules of (12), (14) and (16) end on the branch that carries this pin and TI’s operand\_ranges column:
+    - O-100’s fields are operand\_ranges entries, allocated value 0, quoting O-100’s text. gen-ops refuses any quote that does not occur exactly once (FA-28 (3)).
+    - The pinned assembler zeroes unread register fields (FA-29 (1)). So DEC’s O-100 check runs on every kernel, not only on the dec\_unit bench.
+    - ccv-sim raises F-ILLEGAL at decode for:
+      - barrier IDs 16 to 63;
+      - a nonzero bar.wait \[15:14\];
+      - fence scopes 3 to 7;
+      - the O-100 fields.
+    - So a kernel’s expected cause comes from the oracle’s record again. The bench cases stay as unit tests.
+    - Until EI’s branch carries the pin, (12), (14) and (16) stand as written.
+18. **Refused wrong-path rows under the DEC model** (*TI-864*; FET F15 (17)). TI’s DEC stub sends a wrong-class word whose row wrongPathRow refuses as one F-ILLEGAL fault uop, because the stubs downstream cannot carry that row yet.
+    - The DEC model must give the same downstream view, but the wrong class comes from the oracle. So the conversion may not live in dec\_core’s logic: that would be the oracle deciding DEC’s output.
+    - It lives in the model’s host wrapper, the hook TI provides. It is named on every figure, as the stub’s is, and is removed at stage 4.
+    - dec\_core itself decodes the word as it decodes any word.
+    - EI and TI agree where the hook sits. EI raises a row if the wrapper cannot do it without reaching into dec\_core.
+19. **How M0 counts bins no kernel reaches** (*EI-13*; D9’s M0 bar, D11 (11)). Five bins are reached only by dec\_test’s core tests: pair\_wait, singles\_held, kill\_pair\_half, kill\_mid\_crack and epoch\_change.
+    - **The rule.** For M0, a DEC bin counts when it is reached in either of two places. One is a kernel, in both hosts. The other is a directed test at DEC’s own ports that runs in a gated section and has a negative control that must fail. These five are cycle-exact corners: a kill landing on a half-selected pair or mid-crack, two consecutive output slots short of credit, an epoch change while DEC holds the warp. Kernels reach them only by chance, and D11 (11) already puts port-exact tests on the bench. So the bench is where M0 counts them.
+    - **No directed kernels are owed for M0.** D12 (6)’s two-warp test (one warp in a CAS loop, one sending singles, takes throttled) is a bench test: throttling OOE’s takes is throttling the credits returned at DEC’s ports. It checks that the pair sends and each warp’s order holds, as D12 (6) says.
+    - **Gated first.** dec\_test’s core tests count once they run in a gated section: dec\_unit (FA-25, IN’s), or the interim runner FET uses (FI-14’s sim/fet/run-tests.sh form) under the same rule, a minimum count of tests and controls. Until then the five stay open on M0’s list.
+    - **Kernel reach is still reported.** M0’s report gives each bin’s kernel count beside its bench count, so a corner that real code never reaches is visible. epoch\_change in particular should appear on kernels once FI’s model fetches the wrong path freely (CCV\_FET\_HOLD=0, FET F15 (17)-(18)). EI reports its kernel count then, and FA rules again only if it stays at zero.
+20. **A refused wrong-path word is padded like every fault uop** (*FI-18 (a)*; FET F15 (23)). (18)’s “one F-ILLEGAL fault uop” is corrected to (9)’s form: the host-wrapper hook sends as many fault uops, all the same, as FET counted slots for the word, by the same predecode. That keeps OOE’s per-entry credit return equal to FET’s charge. Otherwise a refused multi-slot word leaks a decode-queue credit, which FI’s model found in atomkill. dec\_core is unchanged.
+21. **The fault uops’ count is FET’s predecode, by instr\[10:0\]** (*TI-896*, *EI-15 (4)*, *EI-16*; FET F15 (24)). (9)’s “same predecode of the same bytes” is TI’s generated slotsOfWord: it matches a row by its fixed bits within instr\[10:0\] and counts that row’s slots, a mask popcount included. A word no row matches counts 1. DEC’s full-mask match decides only legality and the cause, never the count. So a CHWIDTH\_MULTI word with wrong fixed upper bits is F-ILLEGAL, padded to its mask’s popcount.
+
+### D13. RTL partition (EI-18; FA, 2026-12-18)
+
+The partition EI builds rtl/dec/ from. D13 wins over D6’s first count; D9 to D12’s cycle model is unchanged. Depths are FA’s estimates in NGD; check-ngd measures each unit and its numbers win. The budgets below are FA’s as the architect, until a measured parent lets EI move them (*Who may move a budget*). EI may start with dec\_slot’s decode path (items 3 and 4) before the rest.
+
+**What sets the split.**
+
+1. **CG-5 on the queue.** A slot’s instruction queue advances when E takes its uops, and that decision is the selection. The selection reads all four slots and the output credits. If the selection lives in one module, every other module’s queue enable would be an input. So the selection function is duplicated (item 6): dec\_emit computes it for its mux, and each dec\_slot computes it for its own pop. Inputs reach only flop D sides, never an enable, and a checker asserts the copies agree. PCA’s duplicated place table is the precedent.
+2. **Nothing straight through a module.** The new instruction’s uop count, from X’s predecode of the receiver flop, feeds the selection in the same cycle (D10 (1)). It leaves its own dec\_slot as a port from the receiver flop’s logic and ends in flops of the other modules. No path enters and leaves a module.
+3. **Unit size.** Eight decoders, a 6-of-24 uop mux of 236 bits and 32 decoded entries would put one unit near the 240k-cell warning. Four dec\_slot instances of one unit, plus dec\_emit, keep each well under it (item 2).
+4. **D10 (1)’s bypass needs no data path.** X writes the decoded instruction into the queue at the end of t+1, and the selection made at t+1 already counts it. So at t+2 E reads it from the queue like any entry. Landing to send stays 2 with no bypass mux.
+
+**1. Modules.** The parent ccv\_dec only wires its children. kill and the CSR fan out as wires, and no logic sits between children.
+
+| Module | Instances | Holds | Owns (outputs) | Flops, approx. |
+| --- | --- | --- | --- | --- |
+| dec\_slot | 4, one per tier-1 slot s (one unit) | ccv\_fet\_dec\_instr channel slots 2s and 2s+1 (ccv\_common\_cr\_dst, depth d); two decoders (X); the slot’s queue of 2d decoded instructions; read and write pointers, the head’s crack cursor; its copy of the selection (its pop and cursor step); the kill capture and held mask; the ack-time counter copy | the channel slots’ credit returns to FET; to dec\_emit: six head entries in order, head counts and pair bits, x\_new; to the other dec\_slots: x\_new; to dec\_ctl: nonempty | \~2,000 (queue 8 × \~200, receivers 2 × 162, control \~70) |
+| dec\_emit | 1 | the six ccv\_dec\_ooe\_uop senders (ccv\_common\_cr\_src, FLOPPED, each with its link counter); the round-robin pointer; the pair-wait flags; the selection flops (per output slot: source dec\_slot, entry, sibling; and the lead); the sibling field formation; the kill capture | ccv\_dec\_ooe\_uop; to every dec\_slot: pointer, pair flags, the credited-slot vector for t+2 | \~1,600 (payload 6 × 236, lead and selection \~150, kill \~40) |
+| dec\_ctl | 1 | ccv\_clk\_gate and its CSR registers (Q-47); the inbound wake flop; the outbound wake; the kill ack counter, kill\_ack and kill\_ack\_epoch | kill\_ack, kill\_ack\_epoch, the CSR response, the channel wake, clk\_gated | \~100 |
+
+DEC totals about 9.7k flops. Each instance is a unit at its parameters, and the four dec\_slots share one unit.
+
+**2. Sizes, against the 300k-cell cap.** dec\_slot is about 40k cells: two decoders at about 8k each, the queue with its write enables about 10k, the 6-head rotate (6 × 8:1 × \~200) about 10k, and the selection copy about 3k. dec\_emit is about 45k cells: the 6 × 24:1 × 236 mux about 34k, sibling formation and selection about 6k, and the senders. EI reports the measured sizes at the first unit run.
+
+**3. The decoder (X) is the generated table, synthesized as logic.** dec\_slot’s decoders call functions TI generates into ccv\_ops\_pkg from params/ops.json (RI-21 (4); D12 (1)-(4)). DEC writes no hand field decode and holds no ROM. FA-32 asks TI for three functions:
+
+- **ccv\_op\_dec(instr):** each row’s fixed-mask match; exactly-one-hit legality; the opcode; the attributes, formed straight from the row hits in one AND-OR plane rather than by encoding an opcode and then decoding it with ccv\_op\_attr; the operand fields at each row’s positions; and each operand\_ranges check. The result is F-ILLEGAL per D12 (3) and (14).
+- **ccv\_op\_slots(instr):** slotsOfWord (D12 (21), FET F15 (24)), the instr\[10:0\] match giving slots, fet\_kind and the popcount. FET’s predecode and dec\_slot’s x\_new both call it.
+- **ccv\_op\_attr(opcode):** stays, for whatever reads by opcode.
+- **What ccv\_op\_dec returns, final (FA on TI-905; revs 63 to 66).** The rule: everything that varies by row comes out of the generated hit plane, and dec\_slot holds no per-opcode or per-record table. TI-903’s type stands (legal, hit, hit\_multi, range\_ok, opcode, format, bytes, attr, raw f\_\<field>). TI-905 adds, from the same hits: (a) **info** (ccv\_op\_info\_t, 41 bits): the OpInfo fields ccv\_op\_attr\_t lacks, which are base\_src, index\_src, data\_src, disp\_imm, scale\_imm, alu\_imm, imm\_slot, srd\_sel, slot\_imm, or\_lane, local\_frame, old\_dst\_use, unread\_fields and release\_fence. Release is the only barrier or fence flag; a fence’s ordering comes from attr’s cls and sched\_attr. (b) **the operands in decodeWord’s role order**, formed in the plane: gin\_n and gin\[4\], gdst\_v and gdst, pdst\_v and pdst, qual\_n and qual\[2\], and imm\_n and imm\[3\] of 33 bits each, sign-extended where the operand is signed. Anything past a count is 0. dec\_slot reads (a) and (b) as buildUops reads Decoded, and does not read the raw fields, which synthesis prunes. TI-904’s per-position descriptors and rev 64’s depth trigger are withdrawn: the values form is the one the trigger would have fallen back to. The function takes no length: dec\_slot compares bytes with FET’s length field and forms F-ILLEGAL’s cause in decodeWord’s order (no row, then length, then range). hit\_multi is an assertion, never a cause. The crosscheck holds every field to decodeWord’s operand loop and kOps on 4,682 probe words, each unclaimed record’s fixed bits included (no hit). Its controls are range, empty, info, role and sext. Yosys: ccv\_op\_dec with ccv\_op\_slots is 17 two-input levels and 2,795 cells. EI’s first unit run measures X against 23 NGD, keeping 2 NGD for the table’s growth (FA-34).
+- **The unclaimed records and --complete (FA on TI-904, rev 64; revises D12 (10)’s “before DEC’s RTL starts”).** 285 of the pinned compiler’s records have no row (CVT 111, SETP 66, compressed forms 24, FADD/FMUL/MAX/MIN 20, SZ 6, DP4 4, and about 54 others). DEC’s RTL does not wait for them. Because X is generated from the table, a row added later changes ccv\_ops\_pkg, not dec\_slot’s logic, so the agreement’s reason (no hand decode written against an incomplete table) holds without the wait. Meanwhile an unclaimed word is F-ILLEGAL in the RTL, as in ccv\_op\_dec today, and the model’s D12 (10) guard fails any kernel that reaches one. **--complete becomes the default before DEC’s RTL is signed off** (its M-level completion, with FET’s predecode, which reads the same table), not before it starts: an ISA instruction decoded as F-ILLEGAL in silicon is a functional bug. TI owns the rows; their semantics go to IS and CP in TI’s order, the ones a compiler kernel can emit first. **Growth:** 153 rows to about 440 is one more 4-way level in the hit plane’s OR trees and roughly three times its cells (ccv\_op\_dec is 2,093 cells today). EI keeps 2 NGD of X’s 25 for it, and dec\_slot’s size margin (300,000 cells per unit) absorbs the cells four times over. EI re-measures X and the unit when the rows land.
+- The unclaimed-record guard (D12 (10)) is model-only. --complete is the default before DEC’s RTL is signed off, not before it starts (rev 64, the unclaimed-records bullet above).
+- **X’s depth:** receiver flop → row match about 5 → attribute plane about 5 → field and format mux 4 → fanout into the entry about 4. That is about 18, as D9 estimates, with the range checks beside it. If the measured unit goes past 25, the format mux moves to the receiver side (D9).
+
+**4. What the queue holds.** Decoded fields, not raw bytes, so E needs no second decoder. Each entry holds:
+
+- every ccv\_dec\_ooe\_uop field that is the same for all of an instruction’s uops;
+- the crack kind and count (slots);
+- the sibling source: the register mask or predicate mask the siblings name;
+- cause (D11 (9));
+- the instruction’s channel slot, for its credit return.
+
+E forms the per-sibling fields from the entry and the sibling index:
+
+- the register or predicate a MASK\_POP sibling names;
+- the pair’s first or second bit and commit\_width;
+- the guarded bar.arrive crack’s C\_FENCE then arrive (D3);
+- the fault uop’s copies: the count FET charged, by ccv\_op\_slots (D12 (20), (21)).
+
+The queue is a circular buffer: an entry is written once, at the end of X, and freed by its pointer. It is not a collapsing queue, so its enables stay off while instructions wait, which keeps item 7’s DCGE. dec\_slot rotates its six oldest entries into order for dec\_emit (about 4 NGD out). EI sets the entry’s exact width from the uop fields and reports it.
+
+**5. Stages and tags (CCV-L29).**
+
+| Stage | Tag | Flops |
+| --- | --- | --- |
+| R, landing at t | cd00h | the cr\_dst receivers, the kill\_valid capture |
+| X, t+1 | cd01h | the queue entries’ writes, the pointers and cursor, both copies of the selection (dec\_slot’s pop, dec\_emit’s selection and lead), the kill mask capture |
+| E, t+2 | cd02h | the senders’ payload flops (the payload leaves at t+3, as D11 (8)) |
+
+A combinational net takes the stage CCV-L23 gives it. A queue entry is tagged at its write stage, cd01h, and read by E at cd02h through the selection’s cd01h flops.
+
+**6. The selection, duplicated.** One SV function in a dec package, sel\_fn, is used by both copies, so they are identical by construction. Its inputs, at t+1:
+
+- the pointer, the pair-wait flags and the credited output slots E will have at t+2: dec\_emit’s flops, sent as kept copies;
+- each slot’s head counts, pair bits and cursor: dec\_slot’s flops;
+- each slot’s x\_new: the new instructions’ counts and pair bits, ccv\_op\_slots on the receiver flops.
+
+Its output is D9 to D12’s selection: the pointer slot first, whole instructions in order, a pair whole or waiting, and the pair-wait rule of D12 (5) and (8).
+
+- dec\_emit flops all of it: per output slot the source, entry, sibling and lead, plus the new pair flags.
+- Each dec\_slot flops only its own part: how many entries it pops and how far its cursor steps.
+- At t+2, dec\_slot advances its read pointer and cursor from that flop, and returns each freed instruction’s credit to FET (D11 (7)).
+- The checker asserts every cycle that each dec\_slot’s pop and step equal dec\_emit’s selection for that slot. It has a negative control that perturbs one copy.
+
+**7. NGD budgets (FA’s, per side; the default 12 elsewhere).**
+
+| Port | Out side | In side | Path |
+| --- | --- | --- | --- |
+| dec\_slot x\_new → dec\_slot, dec\_emit | 10 | 15 | receiver flop → ccv\_op\_slots (match 3, popcount of 16 about 6, fanout 1) → sel\_fn about 8 → pop or selection flops; 25 in all |
+| dec\_emit sel state → dec\_slot | 1 | 16 | kept flop copies → sel\_fn → pop flop |
+| dec\_slot head state → dec\_emit, dec\_slot | 2 | 16 | flops → sel\_fn |
+| dec\_slot heads → dec\_emit | 4 | 12 | entry flops → 8:1 rotate → 24:1 select and sibling formation → payload flop |
+| dec\_slot nonempty → dec\_ctl | 1 | 2 | flop → wake hold flop |
+
+The X decode path, receiver to entry, stays inside dec\_slot at about 18 (item 3). A dec\_emit flop that drives a dec\_slot port, and also feeds dec\_emit’s own logic, is copied and (\* keep \*), one copy for the port.
+
+**8. Clock-gate groups (CG-5, from each module’s own flops).**
+
+| Module | Group | Flops | Enable (own flops) | DCGE |
+| --- | --- | --- | --- | --- |
+| dec\_slot | queue entry k (× 8) | \~200 each | X’s write to k: receiver valid flop × write pointer = k × not held | each entry is written once per instruction, at most 2 of 8 a cycle, so at least 75% even at full rate |
+| dec\_slot | held mask | 32 | kill mask capture or the ack-time counter’s end | about 100% |
+| dec\_slot | kill mask and epoch capture | 35 | kill\_valid’s flop (lead a cycle ahead) | about 100% |
+| dec\_emit | sender payloads | 6 × 236 | cr\_src’s own form, from the selection flop’s per-slot go | as cr\_src |
+| dec\_emit | selection and lead flops | \~150 | busy: any slot nonempty or any x\_new valid, from dec\_emit’s own captures | high at idle |
+| dec\_ctl | CSR registers | per Q-47 | the CSR write decode | about 100% |
+
+- Control flops are under the 2% allowance: pointers, cursor, pop, pair flags and the pointer, about 30 per module.
+- kill\_valid’s capture is one ungated flop per module.
+- The reset is flopped once per module before use (RST-1) and lands at every endpoint in the same cycle (RST-2).
+
+**9. Kill, ack and wake.**
+
+- Each module captures kill\_valid and, a cycle later, the mask and epoch itself (CG-5). From t+2 (D10 (5)):
+  - dec\_slot clears its killed entries, returns their credits and drops held arrivals;
+  - dec\_emit’s selection names no killed warp;
+  - dec\_ctl counts to the ack.
+- The ack time, lat(ccv\_fet\_dec\_instr) + 3 past kill\_valid’s landing, needs no slot state. So each dec\_slot keeps its own copy of the counter to release its held mask, and the checker asserts the copies agree.
+- Outbound wake: dec\_ctl flops the inbound wake once and drives the ccv\_dec\_ooe\_uop wake from it, held while any dec\_slot is nonempty. The inbound wake leads FET’s valid by at least CCV\_WAKE\_LAT, and DEC adds 2 cycles before its own valid, so the outbound lead is at least CCV\_WAKE\_LAT + 1.
+
+**10. Checker (CCV\_CHECK).**
+
+- Selection copies equal (item 6) and ack-counter copies equal (item 9), each with a negative control.
+- D9 to D12’s assertions carry over as properties at the ports: the pointer slot sends with 2 credited output slots; a pair is never split; the crack count equals ccv\_op\_slots; each channel slot’s occupancy is within d; the per-warp bound and its borrow form (D12 (15)); the empty queue at a new warp\_id.
+- The formal flow takes the same properties once IN adds rtl/dec (FA-33).
+
+**11. Order of work for EI.**
+
+1. dec\_slot’s receiver, decoders and queue write against FA-32’s functions. If they have not landed, use a hand-written stand-in, named as such.
+2. sel\_fn and dec\_slot’s pop.
+3. dec\_emit.
+4. dec\_ctl.
+5. ccv\_dec, which replaces the DEC stub in the SV top behind CCV\_DEC\_IMPL, as the model did.
+
+Each step lands with its units and its negative controls. The model stays the reference: the SV-hosted run of the RTL must equal the model’s cycle for cycle at DEC’s ports on every kernel.
+
+**12. The first unit’s numbers, and what changes (FA on EI-21 and EI-22, rev 67; wins over items 5 and 7).** EI’s dec\_slot measures 49.6k cells and 2,465 flops, with DCGE of 97–100%, and its bench matches the model bit for bit. Three paths are over budget. This item settles them.
+
+- **X is split into two stages: X1 decodes, and X2 forms and writes the entry.** X measured 38.9 NGD. Even with TI’s balanced reductions (EI-22 (1)) it would be about 17 for the decoder, 8 for dec\_x and 6 for the write, so about 31 against 25. One stage cannot hold it. The flop goes at the decoder’s output, EI-21’s option (a). X1 runs from the landed payload through ccv\_op\_dec and ccv\_op\_slots to a per-decoder register of the decoded struct, about 17 NGD plus up to 2 for FA-34’s growth. X2 runs from that register through dec\_x and the write into the queue, about 14 NGD. The register holds only what dec\_x reads: flags, opcode, bytes, attr, info and the role-ordered operands, about 230 bits each. It is enabled by the take, which comes from dec\_slot’s own flops (CG-5). That is about 1,850 flops across the 8 decoders, and DEC rises to about 11.5k flops. Option (b), expanding at the heads, was rejected. It would put dec\_x’s 8 NGD behind the heads, whose path to dec\_emit is already over (below), and it would buy no cycle.
+- **Stages and the cost.** The stages are now cd00h R, cd01h X1, cd02h X2 and cd03h E, and the payload leaves at t+4. D10 (1)’s take-to-send goes from 2 to 3. That cycle is paid only when the queue is empty, which in practice is the refill after a redirect; a full queue hides it. On EI’s earlier numbers, where 2 cycles cost S1 (vadd) 2 cycles (+0.15%), the third should cost about 1 cycle, or +0.07%, and about one cycle per redirect on redirect-heavy kernels (atomkill +\~400). EI changes the model to 3 and reports S1 and the five redirect kernels. Up to 0.2% of S1 is FA’s to take; past that it goes to Daniel.
+- **The credit and the kill are unchanged.** The receiver slot is released at X1’s take, as before. X1 reserves the queue entry it will write (the occupancy count includes X2’s in-flight entry), so the extra stage never holds a credit. A kill squashes X1’s and X2’s registers in the cycle it is captured, as it does the queue. The kill ack counter counts the extra stage. EI shows the ack still lands within CCV\_DEC\_KILL\_ACK\_BOUND (8), or raises it to TI with the measured bound.
+- **The drop: warp\_id becomes a lead field of ccv\_fet\_dec\_instr (EI-21 (2)(a), a TI change).** The kill-on-arrival test, lv && hm\[warp\_id\], is a 32-to-1 mux on the arriving payload, and it put fp’s path to cr\_dst’s release at 33 NGD. It takes ccv\_dec\_ooe\_uop’s precedent (OA 432, the stale-epoch drop): warp\_id is sent with valid, a cycle ahead of the rest, and is binding once sent. dec\_slot decides the drop in that lead cycle and flops the verdict as the payload lands. FET already holds warp\_id in the flop it sends from, so this needs no extra FET stage (FI confirms). Option (b), a per-slot warp flop, misdrops a warp killed before its first arrival. Option (c) is a model change for no gain once (a) exists.
+- **The heads’ budget is now out 7 / in 12 (EI-21 (3)).** The heads were budgeted out 4 / in 12 (item 7) and measured 6.7. The path is an AND-OR over 8 entries, 3.3 NGD plus fanout. With dec\_emit’s 12 in, the sum is 19 of 25, so the margin is enough and the selection copy needs no new input. dec\_emit’s measured in-depth must stay at 12 or under.
+- **Instruction bytes past length are zero (EI-22 (2)).** This is now part of the fet\_dec contract (FET F15 (25)). FET’s RTL zeroes them, and dec\_slot asserts it (dec\_slot\_instr\_len). ccv\_op\_slots relies on it for an illegal word’s slot count. TI states it in the schema’s contract.
+- **TI emits balanced reductions (EI-22 (1)).** Every decoded field and ccv\_op\_slots becomes a balanced OR over the hit rows, not a sequential chain. X1’s 17 depends on it.
+
+**Contracts set before the block's session (AR, 2026-10-23).**
+
+- Cracking (register TI-36; partitioning spec, DEC). DEC may crack an instruction into uops with their own ROB entries only if re-executing the earlier uops is harmless. A demotion can retire part and refetch the whole. ld.pred and st.pred with a multi-predicate mask qualify. An atomic never does.
+- A paired instruction, one ROB entry (ISA v1.9 O-72, 530391d, adopted by DA; register IS-21, CP-26; OA's rev 189). DEC emits CAS as two consecutive slots of one warp, marked first and second in sched\_attr. The first carries rbase, rindex \[35:32\], scale-enable \[36\] and the 11-bit displacement \[47:37\], and becomes A1. The second carries rs\_cmp and rs\_swap with the destination, and becomes A2. Rename gives the pair one ROB entry and no second checkpoint. The go takes both slots or neither. A pair whose second slot has not arrived waits. No uop then reads more than three GPR sources. Simple RMW is a pair too (OI-80 (d), DA tab rev 94). DEC emits it as two consecutive slots of one warp, marked first and second in sched\_attr bits 17 and 18, as for CAS. The first carries rbase, rindex \[26:23\], scale-enable \[27\] and the 4-bit displacement \[31:28\]; the second carries rs and the destination. Each slot carries at most one row of each RS class and at most one name, so decode-queue heads equal rename rows in every class. Which slot takes which row is OOE's split, one a slot (OI). Rename gives the pair one ROB entry, and the go takes both slots or neither, as above.
+
+**Sized loads and stores (ISA v1.9 O-80, a468ba9; Daniel, 2026-10-24, DA's response IS-23; AR's rev 184).** DEC decodes Format D and D′ points 10100 to 11111 in the base + index layout (rindex, scale-enable, displacement), whatever opcode\[2\] is. They are ld.u8, ld.s8, ld.u16, ld.s16, st.8 and st.16 on .global (10100 to 11001) and .shared (11010 to 11111). Each is an ordinary load or store memop (mem\_op 0 or 1), with two fields DEC adds to ccv\_dec\_ooe\_uop: xfer\_size, 2 bits (0 = the data register's width, as every other memop; 1 = one byte; 2 = two bytes), and xfer\_signed, 1 bit (sign-extend a load). OOE passes both to MIU unexamined, as it does mem\_op. DEC cannot raise O-80's F-WIDTH, a transfer wider than rdata's width or rdata at 4 bits, because the committed width is OOE's. OOE raises it at dispatch from xfer\_size and the RAT's width. Every other Format D point decodes as before.
+
+**Flush, kill and ack (AR 470 (29), AR 480 (23); revised on AR 539 (6)).** DEC flushes a tier-1 slot's fetch-group buffer only on a kill. DEC has no launch input, so the old trigger “a new launch into that slot” is withdrawn: a slot’s buffer is already empty when its warp leaves (a demotion drains, a kill flushes, and nothing follows a final exit), and DEC asserts it is empty when a new warp\_id first arrives for a tier1\_id (D10 (4)). On a demotion it drains: every instruction it holds for the demoting warp goes to OOE as uops under the conservation rule (FET tab, 'The order'), and OOE bounds that wait (AR 481). DEC drops nothing for a stale epoch, on a demotion or after a redirect: OOE drops a uop whose fetch\_epoch is not the warp’s current one and returns its credit, so conservation holds with no credit of DEC’s to account for. This settles the conflict AR 545 names (the schema’s “DEC and OOE drop” against conservation): OA agreed in OA 686, and TI corrects the schema text (FA-10 (1)). Fetch groups carry warp\_id and fetch\_epoch as lead fields, so DEC binds nothing to a slot across a restore (AR 473 (d)). At a kill (kill\_valid, or kill\_epoch differing from its last ack if its gate was closed), DEC also drops the killed warps' uops it holds for ccv\_dec\_ooe\_uop, without waiting for OOE's credit. Its ack then waits only for its own pipeline, within CCV\_DEC\_KILL\_ACK\_BOUND = 2 x CCV\_LAT\_HOP + 4 (provisional, AR 480 (24)).
+
+## Questions for the session
+
+- Undecided encoding: `CCV_L_W_CLASS` = 3 (preliminary, churn low): eight uop classes, integer, float, SFU and convert, memory, control, collective, predicate, spare. DEC decides whether class is derivable from opcode at all.
+- Undecided encoding: `CCV_L_W_OPCODE` = 9 (preliminary, churn high): one encoding across all three hops, owned by the schema (Q-34); a block may narrow it locally only as a strict projection. The ISA opcode census sets it, and anything decoding this field will be rewritten.

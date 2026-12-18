@@ -80,6 +80,7 @@
    "module": "dcu_mshr",
    "files": [
     "rtl/generated/ccv_params_pkg.sv",
+    "rtl/common/ccv_common_wayfold.sv",
     "rtl/dcu/dcu_mshr.sv"
    ],
    "params": {},
@@ -258,6 +259,22 @@
     "build": "test/dcu/cg-build.sh dcu_wake {dir}",
     "run": "{dir}/tb --cg {scenario} {vcd}",
     "scope": "dcu_wake"
+   }
+  },
+  {
+   "name": "dcu_mon",
+   "module": "dcu_mon",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/dcu/dcu_mon.sv"
+   ],
+   "params": {},
+   "clock": "dcu_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/dcu/cg-build.sh dcu_mon {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "dcu_mon"
    }
   },
   {
