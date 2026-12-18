@@ -65,17 +65,24 @@ class FetModel : public Stub {
 public:
   FetModel(int inst, Kernel &k) : Stub(inst, k), core_(cfg(k)) {
     core_.on_fail = [this](const std::string &m) { k_.fail("%s", m.c_str()); };
-    core_.on_bin = [this](const char *n, uint64_t v) { k_.hit(n, v); };
+    core_.on_bin = [this](const char *n, uint64_t v) { k_.hit(n, v); bins_[n] += v; };
   }
   const char *kind() const override { return "fet"; }
   ~FetModel() override {
     std::fprintf(stderr, "FETMODE %s\n", mode_ == "rows" ? "rows (F15 (15) interim)"
                                           : mode_ == "0" ? "f6 (wp-fault, F15 (17))"
                                                          : "hold (F15 (13) interim)");
+    // CCV_FET_BINS=1 (as RAU's CCV_RAU_BINS): every bin the model reached,
+    // by name, on stderr at the end, kCoverBins or not (F16 (9)'s report).
+    if (envs("CCV_FET_BINS", "0") == "0") return;
+    std::fprintf(stderr, "FETBINS");
+    for (const auto &b : bins_) std::fprintf(stderr, " %s=%llu", b.first.c_str(), (unsigned long long)b.second);
+    std::fprintf(stderr, "\n");
   }
 
 private:
   std::string mode_;   ///< CCV_FET_HOLD: 1 (F15 (13)), rows (F15 (15)) or 0 (F6)
+  std::map<std::string, uint64_t> bins_;   ///< the model's bins, for CCV_FET_BINS
   F::Core core_;
   /// A warp's oracle cursor (check side): the record FET's next fetch for
   /// it must match, in the oracle the host bound to its context at launch.
@@ -112,6 +119,22 @@ private:
     g.fill_ids = 1u << field(c.fet_mlc, "req_id").width;
     g.warps = 32;
     g.vpn_bits = ccv::kAddrBits - ccv::kLPageShift;   // code_bounds' halves (FA-31 (2))
+    // The I-cache, ITLB and queue sizes are the params (F15 (12)); a line
+    // takes one access of the banks or two, by CCV_MACRO_SRAM_MIN_BYTES
+    // (F16 (0), FA-36 (2)). CCV_FET_ICACHE_SETS is F16 (9)'s knob for 32
+    // sets against the param, model only and out of every reported run
+    // but its own (FI-20 (5)).
+    g.icache_sets = ccv::prov::kFetIcacheSets;
+    g.icache_ways = ccv::prov::kFetIcacheWays;
+    g.itlb_entries = ccv::prov::kFetItlbEntries;
+    g.chunk = ccv::prov::kFetChunkBytes;
+    g.byteq = ccv::prov::kFetByteqBytes;
+    g.sram_min = ccv::kMacroSramMinBytes;
+    if (const char *v = getenv("CCV_FET_ICACHE_SETS")) {
+      const unsigned n = unsigned(std::strtoul(v, nullptr, 0));
+      if (n != 32 && n != 64) k.fail("fet model: CCV_FET_ICACHE_SETS=%s: 32 or 64", v);
+      else if (n != g.icache_sets) { g.icache_sets = n; k.hit("fet_icache_sets_knob"); }
+    }
     mode_ = envs("CCV_FET_HOLD", "0");
     if (mode_ != "1" && mode_ != "rows" && mode_ != "0")
       k.fail("fet model: CCV_FET_HOLD=%s: 1 (F15 (13)), rows (F15 (15)) or 0", mode_.c_str());
