@@ -32,15 +32,17 @@ FET tab's F14 wins over older text). Pinned spec: `docs/design-snapshots/fet-spe
   IN-88's fet_unit section reaches a SWEEP (IN's c3b971703, minimum 67;
   not merged: IN's branch is not FI's to merge).
 - F16 (I-cache on MACRO-1's banks): step 1 pushed as 1a06f2a00 (regen
-  27fb80c41, SCOPED PASS 9/39). F16 (10) to (12) (two-half fill writes,
-  fill_install_dropped, the wait cleared on leaving the line, the lookup
-  under the slot's own fill with lookup_retry, port_wait, the 32-set
-  default) in the commit after it. Sizes come from the params; the model
-  derives one access a line or two from CCV_MACRO_SRAM_MIN_BYTES (F16 (11)
-  (7)) until TI lands CCV_FET_ICACHE_LINE_ACCESSES. CCV_FET_ICACHE_SETS=64
-  is the knob (bin fet_icache_sets_knob); CCV_FET_BINS=1 prints every FET
-  bin on stderr. A relaunched slot does not join its last occupant's fill
-  (stale generation): it retries (FA confirmed, FA rev 117).
+  27fb80c41, SCOPED PASS 9/39). F16 (10) to (12) pushed as d78acd4d3
+  (SCOPED PASS 9/39): two-half fill writes, fill_install_dropped, the wait
+  cleared on leaving the line, the lookup under the slot's own fill with
+  lookup_retry, port_wait. FI-20, FI-21 closed (FI rev 49). F16 (13)
+  (Daniel: 64 KiB, timing at 128 KiB) in the commit after it: Cfg default
+  128 sets; knob CCV_FET_ICACHE_SETS 32/64/128/256 with the no-alias check
+  (bin fet_icache_sets_knob). fet_block reads the param (still 32) until TI
+  lands FA-36's 128 and CCV_FET_ICACHE_LINE_ACCESSES; until then the model
+  derives one access or two from CCV_MACRO_SRAM_MIN_BYTES. CCV_FET_BINS=1
+  prints every FET bin on stderr. A relaunched slot does not join its last
+  occupant's fill (stale generation): it retries (FA rev 117).
 - Earlier: 004828371 (FI-19; RESUMED SCOPED PASS 34/34). 07ab802c2
   merges TI's 3f25615fe alone (FI-18 (a), slotsOfWord), by Daniel's
   one-time leave; TI's branch is otherwise not FI's to merge. Before:
@@ -90,14 +92,11 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 
 ## Open work, most urgent first
 
-0. F16's size: FA rev 117 found F16 (11) (6)'s bar met (direct 32 vs 64
-   sets: transp4 +0.89%, vadd4 +0.52%, vadd6, provswap, rope, stall over
-   0.2%) and put 32 KiB to Daniel; the param stays 32 sets meanwhile.
-   Apply his answer (TI changes the param; the suite passes at both).
-   Kernel arms and the base: scratchpad f16/, f10/ (k32, k64 with FETBINS),
-   base/kernels.txt; runk.sh. F16 (10) to (12) cost nothing on the 74
-   (no kernel reaches them). Close FI-20 and FI-21 in the FI tab once
-   F16 (10)-(12) push.
+0. F16 (13): once its push lands, report to FA in the FI tab: kernels at
+   128 and 256 sets match 64 (S1 16074 vs base 16064; 64 of 74 clean, 68
+   finish; scratchpad f13r/ k128, k256, f10/ k32, k64, base/kernels.txt,
+   runk.sh). Then, when TI lands FA-36 (SETS 128, LINE_ACCESSES), switch
+   fet_block to the derived param and drop the SRAM_MIN derivation.
 
 1. FA-35 (1) lands (TI): move warp_id to the lead cycle in fet_block
    (a lead field, sent with valid, binding once sent). FI confirmed (4) at
@@ -125,8 +124,9 @@ Closed in the FI tab: FI-19 (rev 40, applied in 004828371). At rev 37: FI-7 (all
 
 ## Register bookmarks
 
-`notice.py fresh` names FA's branch (ccr-6ab7d45c-wdow9c, 39 commits):
-not FI's to merge without Daniel's leave (asked).
+`notice.py fresh`: exit 1 only on the newest SWEEP source; the sender's
+branch is a note (IN-123, IN's a5c2a69ce, FI-22 closed). Until that
+reaches a SWEEP, read an exit 1 from the sender's branch alone as the note.
 
-FI 45, FA 117, FET spec tab 139, Conventions 24, TI 889, OI 628, OA 717, IN 95, EI 1, SA 8. Other tabs not
+FI 49, FA 119, FET spec tab 140, Conventions 24, TI 889, OI 628, OA 717, IN 107, EI 1, SA 8. Other tabs not
 yet read since a bookmark. Older state: .claude/handoff/FI/history.md.

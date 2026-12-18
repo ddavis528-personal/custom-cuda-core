@@ -53,7 +53,7 @@ struct Cfg {
   unsigned slots = 4;            ///< tier-1 slots (CCV_TIER1_SLOTS)
   unsigned lanes = 32;           ///< CCV_WARP_LANES
   unsigned per_warp = 2;         ///< CCV_FETCH_PER_WARP: the binding group
-  unsigned icache_sets = 32;     ///< CCV_FET_ICACHE_SETS (prov.; 16 KiB, F16 (11))
+  unsigned icache_sets = 128;    ///< CCV_FET_ICACHE_SETS (prov.; 64 KiB, F16 (13))
   unsigned icache_ways = 4;      ///< CCV_FET_ICACHE_WAYS (prov.)
   unsigned line = 128;           ///< CCV_P_LINE_BYTES
   unsigned itlb_entries = 8;     ///< CCV_FET_ITLB_ENTRIES (prov.)
@@ -88,9 +88,9 @@ struct Cfg {
   // Knobs (fet-impl.md section 4): model only, out of reported runs.
   bool perfect = false;          ///< CCV_FET_PERFECT: no I-cache or ITLB miss, no port loss
   unsigned banks = 1;            ///< CCV_FET_ICACHE_BANKS (1 or 2)
-  // CCV_FET_ICACHE_SETS=64 in the environment is F16 (9)'s knob, now the
-  // other way (the param is 32, F16 (11)): 32 KiB, one access a line
-  // (fet_block.cpp).
+  // CCV_FET_ICACHE_SETS in the environment is the sets knob: 32, 64, 128
+  // or 256 against the param (F16 (13) (4); fet_block.cpp). At 32 sets a
+  // line takes two accesses (F16 (11)'s path, F16 (13) (3)).
   /// FET F15 (13), FI-7 (2): D issues nothing past an unresolved guarded
   /// branch until its ckpt_free or redirect, so no wrong path reaches the
   /// skeleton's stubs. Off for the spec's timing.
@@ -384,7 +384,7 @@ private:
   struct FillT { bool busy = false; unsigned slot = 0; bool gen = false; uint64_t pa_line = 0, va_line = 0; bool poison = false; uint64_t occ = 0; };
   std::vector<FillT> fill_;
   std::optional<IfillOut> ifill_out_next_;
-  /// The fill flop: its writes' ce cycles (two halves at 16 KiB, F16 (11) (5)), done in order.
+  /// The fill flop: its writes' ce cycles (two halves at 32 sets, F16 (11) (5)), done in order.
   struct Land { std::vector<uint8_t> data; uint64_t pa_line = 0, at = 0; std::vector<uint64_t> writes; unsigned done = 0, id = 0, set = 0, way = 0; };
   std::optional<Land> landed_;   ///< a fill in fet_ic's fill flop, until its write
   // Deferred to the end of the cycle (flops written at its end).

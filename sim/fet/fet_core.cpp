@@ -1432,12 +1432,13 @@ void Core::arbitrate() {
   }
   if (want.empty()) return;
   // F16 (11) (6): request-cycles spent waiting for a grant, beside
-  // lb_load_wait; past 0.2% of a kernel's cycles FA re-prices 32 KiB.
+  // lb_load_wait (diagnostic since F16 (13): FA rev 117).
   bin("port_wait", want.size() - 1);
   // c0 grants a read only where the banks may take its ce: at c1, and at c3
   // too when a line takes two accesses (F16 (11) (4)). So the port serves a
-  // line every 4 cycles at 16 KiB, or every 2 at the 64-set knob, and never
-  // meets a fill's write. brk ce-adjacent: the rule ignored.
+  // line every 4 cycles at 32 sets (16 KiB), or every 2 at 64 sets and up
+  // (F16 (13)'s 64 KiB default), and never meets a fill's write. brk
+  // ce-adjacent: the rule ignored.
   const unsigned n = accesses();
   bool ok = true;
   int by = 0;
@@ -1645,7 +1646,7 @@ void Core::fillLanded(const FillIn &f, const std::vector<size_t> &occ) {
   // before the last is written replaces it, and the older is not installed
   // (its slots loaded when it landed); its write's ce goes with it. brk
   // fill-drop-newest: the newer is the one dropped.
-  // At 16 KiB the older's first write may have cleared its way's valid
+  // At 32 sets (16 KiB) the older's first write may have cleared its way's valid
   // bit; the way stays invalid (F16 (11) (5)).
   bool install = true;
   if (landed_) {
@@ -1676,7 +1677,7 @@ void Core::fillLanded(const FillIn &f, const std::vector<size_t> &occ) {
   // (granted at t-1, before fet_ic's valid flop held the fill); then the
   // first cycle the banks may take it (FI-20 (1)). Priority (1): no read
   // is granted where it would meet the write.
-  // The writes: the first n legal ce from t+1 (t+1, and t+3 at 16 KiB,
+  // The writes: the first n legal ce from t+1 (t+1, and t+3 at 32 sets,
   // when nothing moves them; F16 (10) (1), F16 (11) (5)).
   if (install) {
     uint64_t w = now_ + 1;
@@ -1724,7 +1725,7 @@ void Core::fillLanded(const FillIn &f, const std::vector<size_t> &occ) {
 
 void Core::fillWrite() {
   if (!landed_ || landed_->done == landed_->writes.size() || now_ != landed_->writes[landed_->done]) return;
-  // From the fill flop. At 16 KiB the first half's write clears the victim
+  // From the fill flop. At 32 sets the first half's write clears the victim
   // way's valid bit and the second writes its tag and sets valid (F16 (11)
   // (5)); at one access a line, one write does both.
   Land &l = *landed_;

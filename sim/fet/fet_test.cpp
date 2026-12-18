@@ -424,12 +424,12 @@ void tLaunchWarm(Ctx &c) {
 }
 
 /// Two warps launched a cycle apart on warm lines: the banks take ce at most
-/// every other cycle (MACRO-1's sram_ce_every_other), so at the params'
-/// 16 KiB (two accesses a line) the second warp's first instruction is 4
-/// cycles behind the first's; at the 64-set knob (one access a line), 2
-/// (F16 (0), (11) (4)).
+/// every other cycle (MACRO-1's sram_ce_every_other), so at one access a
+/// line (64 sets and up: F16 (13)'s 64 KiB, and 128 KiB) the second warp's
+/// first instruction is 2 cycles behind the first's; at 32 sets (two
+/// accesses a line, F16 (11)'s path), 4.
 void tPortRate(Ctx &c) {
-  for (unsigned sets : {64u, 32u}) {
+  for (unsigned sets : {256u, 128u, 64u, 32u}) {
     Cfg cfg = c.cfg();
     cfg.icache_sets = sets;
     Harness h(cfg);
@@ -486,7 +486,7 @@ void tStraight(Ctx &c) {
   for (const Sent &s : h.sent) d.push_back(s.at - 1 - t0);
   // The first two issue together at t+7; at one access a line the stream
   // is then never short, because A delivers 16 bytes a cycle against D's 8.
-  // At two accesses a line (16 KiB, F16 (11) (4)) the line buffer is read
+  // At two accesses a line (32 sets, F16 (11) (4)) the line buffer is read
   // from c7 while the chunk entered the queue at c4: one empty D cycle after
   // each line's first chunk, the second line's too, early request and all.
   const bool two = h.cfg.icache_sets * h.cfg.icache_ways * h.cfg.chunk < h.cfg.sram_min;

@@ -121,9 +121,10 @@ private:
     g.vpn_bits = ccv::kAddrBits - ccv::kLPageShift;   // code_bounds' halves (FA-31 (2))
     // The I-cache, ITLB and queue sizes are the params (F15 (12)); a line
     // takes one access of the banks or two, by CCV_MACRO_SRAM_MIN_BYTES
-    // (F16 (11) (7)). CCV_FET_ICACHE_SETS is the sets knob: 64 (32 KiB, one
-    // access a line) against the param's 32 (16 KiB, F16 (11) (2)), model
-    // only and out of every reported run but its own.
+    // (F16 (11) (7)). CCV_FET_ICACHE_SETS is the sets knob, 32 to 256
+    // against the param (F16 (13) (4): 128 sets, 64 KiB, until TI lands
+    // it); a reported figure names the setting it ran under. A way stays
+    // inside the page offset (no alias, FA-36 (3)).
     g.icache_sets = ccv::prov::kFetIcacheSets;
     g.icache_ways = ccv::prov::kFetIcacheWays;
     g.itlb_entries = ccv::prov::kFetItlbEntries;
@@ -132,7 +133,10 @@ private:
     g.sram_min = ccv::kMacroSramMinBytes;
     if (const char *v = getenv("CCV_FET_ICACHE_SETS")) {
       const unsigned n = unsigned(std::strtoul(v, nullptr, 0));
-      if (n != 32 && n != 64) k.fail("fet model: CCV_FET_ICACHE_SETS=%s: 32 or 64", v);
+      if (n != 32 && n != 64 && n != 128 && n != 256)
+        k.fail("fet model: CCV_FET_ICACHE_SETS=%s: 32, 64, 128 or 256", v);
+      else if (uint64_t(n) * g.line > (uint64_t(1) << g.page_shift))
+        k.fail("fet model: CCV_FET_ICACHE_SETS=%s: a way past the page offset aliases", v);
       else if (n != g.icache_sets) { g.icache_sets = n; k.hit("fet_icache_sets_knob"); }
     }
     mode_ = envs("CCV_FET_HOLD", "0");
