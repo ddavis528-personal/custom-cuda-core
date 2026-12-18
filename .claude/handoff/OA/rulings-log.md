@@ -276,3 +276,4 @@ OOE's copy of timed_only agreed: FET sets it, DEC copies to crack siblings, OOE 
 - Order: not gated on FA-30 nor held for RS/ROB drops; the decq kill path lands as its own piece before ooe_fet_decq_credit_* untie from 0. Flop/NGD cost from OI as RTL figures. S1 0 (structural).
 
 - OA 717 (rev 718, re OI-441 piece (f)): re-signed 5 changed CCV-L23 decls (gfree sa_l/sa_row/rt_v cone additions; slot mpw/mpa option A, lag 3, control mpw-drop via slot_tb directed case); confirmed removal of stale u_ratmap.rq_cq02h; IN-110 (4): one-hot select is a general L23 lint form only for single-bit compare v[i]==1, with a $onehot0 assert and a two-bit-break negative control; IN implements. Structural.
+2026-12-18 OA 718 (re RA 253/OI-407): no lane-to-SFU forward; wake LANE_BYP+PEN_SFU >= LANE-1 (OA 684/685); TI's require already in params. S1 0 structural.
