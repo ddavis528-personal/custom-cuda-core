@@ -135,12 +135,13 @@ private:
     // it; then this goes. The class is the oracle's (the uid); dec_core
     // never sees it. D12 (20) (FI-18 (a), TI-893): as many fault uops as FET
     // counted slots for the word, D11 (9)'s form, so OOE returns every credit
-    // FET charged; the count is the word's own (slotsOfDecoded), as FET's
-    // predecode has no record either. wp-unpadded sends one (the leak FI-18
-    // found: atomkill's demotion waits on the lost credit forever).
+    // FET charged; the count is slotsOfWord (stub.h, EI-15 (2), TI-894), the
+    // one count fetchWrong charges and the DEC stub pads to. wp-unpadded
+    // sends one (the leak FI-18 found: atomkill's demotion waits on the lost
+    // credit forever).
     if (!rec(m.tid, "dec") && wrongPathRefused(m.tid, get(f, c.fet_dec, "instr"))) {
       k_.hit("wrong_path_refused");
-      const unsigned n = k_.brk == "wp-unpadded" ? 1u : decw::slotsOfDecoded(d);
+      const unsigned n = k_.brk == "wp-unpadded" ? 1u : slotsOfWord(get(f, c.fet_dec, "instr"), len);
       if (n > 1) k_.hit("wrong_path_padded");
       return faultUops(f, kFaultIllegal, n, s);
     }
