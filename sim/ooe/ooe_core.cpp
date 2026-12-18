@@ -3771,7 +3771,7 @@ void Core::control() {
         count("kill.redirect_dropped", dropped);
       }
       advanceEpoch(si, true);
-      epochNotice(si, true);
+      epochNotice(si, true);   // its kill flag: the slot's whole flush credit (OA 714)
       s.st = WarpState::kKilling;
       s.walk_open = false;   // a kill drops its stragglers by epoch
       s.kill_epoch = kill_epoch_;

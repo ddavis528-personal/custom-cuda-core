@@ -1293,7 +1293,10 @@ struct Redirect {       ///< ccv_ooe_fet_redirect
   uint32_t taken_mask = 0;
   uint64_t target_pc = 0;
   bool epoch_only = false;
-  bool kill = false;    ///< model only: a kill's epoch notice (OA 692)
+  /// Model only: a kill's epoch notice (OA 692), and the slot's whole flush
+  /// credit (OA 714, FI-18 (b)): FET sets the warp's decode-queue credits out
+  /// to 0 as it lands, so OOE returns none for the warp's uops fetched before it.
+  bool kill = false;
   /// A ret's redirect (AR-24 (b), OA's rev 223): the branch's active lanes
   /// not in taken_mask stay at the ret, to re-issue with their own targets.
   bool stay = false;
