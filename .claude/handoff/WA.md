@@ -34,8 +34,8 @@ Branch `ccr-564baaef-1wyjsz` in both repos. AR's seed is in git history
 ## Bookmarks (tab revs read)
 See the last lines of WA/history.md or the newest sweep line below.
 DA 145, AR 537, OA 663, IS 250,  OI 576, CP 169, RA 214, RI 153, MA 552, MI 221,
-DI 275, Conv 24, WA 218, WI 153, PI 87, SW 40, IN 75, TI 873, FA 88, SA 33 (12-17). RAU tab 189, PCA tab 99.
-Last WA responses row m8yvbw8rqgz.479868 (rev 217, re:WI-91: dv rows join row gate, waiver (1) withdrawn; rtfp_q flag accepted pending WI confirming slot D holds when rtfp=1,rtf=0; floors srt/ssf+dv 35/40, sfc_dv 22/26, sag+dv 7/2; NGD-1 cut to <=24.3 under -r on paths within 1.0 of worst; block 2%: DA ruled rev 218, module waivers disregarded; fail needs block waiver, pass makes module waivers permanent; WI to report block figure)
+DI 275, Conv 24, WA 219, WI 154, PI 87, SW 40, IN 75, TI 873, FA 88, SA 33 (12-17). RAU tab 189, PCA tab 99.
+Last WA responses row m8yvbw8rqgz.480988 (rev 219, re:WI-92, Needs WI: rtfp_hold accepted on sim, WI to report hit counts idle/medium/high; NGD-1 margin cut last accepted; NGD-3 gth 15.1/dt_ca01h 25.2 are cuts before the move; (a) count_q credit waiver and (b) cco CG-5 waiver HELD on questions: credit-loop slack in links.json or count_q DCGE per scenario; cci + one flopped clear term vs cco; can cclr_v be flopped and kill-contract effect; why pay_o (11) ungated; block figure per DA rev 218). Before it: .480506 (rev 218, DA ruling recorded), .479868 (rev 217, re:WI-91).
 (rev 181). SWEEP source 782156840 merged (23c8071a3); SW route "IS rev 245d" 12-18: no IS row needs WA. Friday pings 12-18: sent to all 18 (incl. FA, SA by session id); all 18 pongs ok. Next Friday 12-25
 (notice.py ping, then check pongs).
 
