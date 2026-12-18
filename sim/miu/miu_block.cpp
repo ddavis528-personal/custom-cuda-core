@@ -1075,7 +1075,7 @@ private:
       // itlb-no-walk: FET's refill answered at once under a cold TLB.
       if (!tlb_on_ || k_.brk == "itlb-no-walk") {
         Bits r = msgOf(c.miu_fet);
-        put(r, c.miu_fet, "itlb_refill", vpn);
+        put(r, c.miu_fet, "itlb_refill", vpn | uint64_t(1) << 32);   // execute [32] (FA-31 (2), MA 600; TI applies, MI-215)
         to_fet_.push_back({0, r, m.tid});
       } else {
         fet_tid_.emplace(vpn, m.tid);
@@ -2158,7 +2158,7 @@ private:
     if (src & miu::Walker::kItlb) {
       auto f = fet_tid_.find(vpn);
       Bits r = msgOf(c.miu_fet);
-      put(r, c.miu_fet, "itlb_refill", vpn);
+      put(r, c.miu_fet, "itlb_refill", vpn | uint64_t(1) << 32);   // execute [32] (FA-31 (2), MA 600; TI applies, MI-215)
       to_fet_.push_back({0, r, f == fet_tid_.end() ? 0 : f->second});
       if (f != fet_tid_.end()) fet_tid_.erase(f);
       k_.hit("itlb_walk");

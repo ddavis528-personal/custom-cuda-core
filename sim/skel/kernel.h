@@ -95,7 +95,7 @@ struct Kernel {
   }
   /// Whether tid is its instruction's last uop: a cracked predicate
   /// transfer retires, as an instruction, with its last uop (TI-36).
-  bool lastUop(uint64_t tid) const;
+  bool lastUop(uint64_t tid);   ///< at retirement: false for a wrong-path uop, named
   std::string name;
   /// Negative controls. Each must make the run FAIL, and say where:
   ///   corrupt-fetch  one instruction byte flipped on its way FET -> DEC
@@ -383,7 +383,7 @@ struct Kernel {
       "pred_xfer", "pred_merge", "pred_copy", "crack_split",
       // Fences and barriers (IS-11, TI-40).
       "fence", "fence_wait", "bar_wait", "bar_arrive", "bar_complete", "bar_release", "bar_ready",
-      "syu_ready", "addr_fault", "narrow_arith", "chw_converged", "chw_diverged", "ret_pass",
+      "syu_ready", "bar_epoch_counted", "bar_wait_guard_false", "syu_timed_wake", "syu_mon_wake", "fet_timed_park", "fet_park_idle", "fet_code_bounds", "addr_fault", "narrow_arith", "chw_converged", "chw_diverged", "ret_pass",
       "fet_pred_partial",
       // .shared through SPM (TI's rev 230).
       "spm_pass", "spm_conflict", "spm_passes_peak", "spm_wait", "shared_fault",
@@ -394,6 +394,9 @@ struct Kernel {
       "bar_park", "bar_diverged", "bar_unpark", "bar_syu_wait",
       // Decode-queue credits at FET (TI-46 (b)).
       "credit_wait", "credit_borrow", "held_ahead_wait",
+      // An instruction of more than one decode slot, its count from ops.json's
+      // slots and held to the crack (TI-836).
+      "fet_slots_multi",
       // O-83's private run through MIU (option W; DA tab rev 95).
       "priv_form", "priv_fault",
       // O-72's atomics (IS-21; AR-21): the decode pair, the three steps,
@@ -453,7 +456,13 @@ struct Kernel {
       "ready_dropped", "ready_stale", "ready_on_parking",
       "kill_host_partial", "kill_host_stale", "cru_script_kill", "cru_cfg_write", "cru_cfg_readback", "kill_mid_migration", "kill_machine_check",
       "kill_watchdog", "kill_stale_ack", "kill_pca_ue", "mc_skips_drain", "mc_after_drain",
-      "cta_wider_than_tier1"};
+      "cta_wider_than_tier1",
+      // The wrong path (FI-7 (1), TI-860): FET's fetches past a mispredict,
+      // DEC's decodes of them from the encoding, the words no row claims
+      // (F-ILLEGAL), and the correct-path decodes held to their records.
+      "wrong_path_fetched", "wrong_path_decoded", "wrong_path_illegal", "wrong_path_unclaimed", "wrong_path_refused",
+      "wrong_path_stop",
+      "wrong_path_decode_checked"};
   std::map<std::string, uint64_t> cover;
   /// DCU's dirty lines (DCU spec rev 8: write-back), by line address: what
   /// memory holds that the testbench does not yet. For the final memory
@@ -467,6 +476,17 @@ struct Kernel {
   /// CTA one slot, and MIU checks a slot names one CTA (oracle, for checks).
   std::vector<unsigned> cta_of;
   unsigned ctas = 0;
+  /// barriers_end (CP-108/109; SA's SYU batch, TI-862): ccv-sim's final
+  /// epoch of each CTA's barrier, by (ctaid, id), gen-oracle's file beside
+  /// the records; and the completions SYU counted, by the same key, through
+  /// barCompleted(). A finished kernel's two must agree (checkBarEnd), a
+  /// check on SYU's count rule, never a decision.
+  ///   syu-bar-uncounted  SYU's completions go uncounted, so a kernel with
+  ///                      a barrier fails barriers_end
+  std::map<std::pair<uint32_t, unsigned>, uint64_t> bar_end, bar_done;
+  bool have_bar_end = false;
+  void barCompleted(unsigned hw, unsigned id);
+  void checkBarEnd();
   /// The kernel's .shared bytes a CTA, rounded to 128 (a release kernel's
   /// launch.txt `shared`, CP-86; gen-oracle writes it beside the records):
   /// the host's launch description, which CRU's grid descriptor carries.

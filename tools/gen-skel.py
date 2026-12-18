@@ -379,7 +379,7 @@ def gen_h(binst, chans, cinst, nslots, pbits, blocks, fabs=([], 0), H=()):
     L.append("")
     L.append("inline constexpr ChanDesc kChans[] = {")
     for c in chans:
-        cls = sum(1 << {"none": 0, "instr": 1, "txn": 2}[k]
+        cls = sum(1 << {"none": 0, "instr": 1, "txn": 2, "wrong": 3}[k]
                   for k in c["id_classes"])
         o = c["attrs"]["ordering"]
         if c["rate"] == 1 or o == "none":

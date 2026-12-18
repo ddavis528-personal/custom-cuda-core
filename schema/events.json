@@ -734,13 +734,14 @@
       "class": {
         "lsb": 62,
         "width": 2,
-        "doc": "What the id identifies; most channels are not per-instruction at all."
+        "doc": "What the id identifies; most channels are not per-instruction at all. wrong (FI-7, TI-860; docs/coverage.md item 1): an instruction FET fetched past a branch it mispredicts, which has no oracle record; its seq is a per-warp wrong-path count from the top of the warp's seq space down, so it never names a real record, and it never retires."
       }
     },
     "classes": {
       "none": 0,
       "instr": 1,
-      "txn": 2
+      "txn": 2,
+      "wrong": 3
     },
     "replay_reasons": {
       "branch_recovery": 1,
