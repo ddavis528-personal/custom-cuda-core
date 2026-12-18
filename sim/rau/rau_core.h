@@ -158,6 +158,8 @@ struct SyuAlloc {
 };
 struct Mig {   ///< the three commands, sent together
   unsigned warp = 0, tier1 = 0, direction = 0, place = 0;
+  unsigned asid = 0;                     ///< direction 1: cfg's asid (TI-887)
+  uint64_t code_lo = 0, code_hi = 0;     ///< direction 1: the grid's code image, first and last byte
 };
 struct GridEvt {
   unsigned evt = 0, tag = 0, cause = 0;
