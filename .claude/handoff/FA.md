@@ -39,7 +39,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 574, OA 712, TI 873, IS 240, CP 187, WA 212, SA 8, FA 88, FI 32, EI 21, OI 613, IN 74. Others as
+AR 574, OA 712, TI 879, IS 240, CP 187, WA 212, SA 8, FA 92, FI 33, EI 21, OI 613, IN 74. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -157,7 +157,14 @@ source a1c70b703 (merged 83e12b252).
    VPN code_bounds, ITLB execute bit, DEC stub fetch_fault, inval handles.
    TI-885 and WA (re:TI-885, re:FA-31; FA rev 88): (1) agreed by TI and
    WA, TI applies it. (2) VPN = CCV_ADDR_BITS - page shift = 32 (VA[47:16]),
-   not CCV_W_VA's 48; code_bounds 64 bits (FET rev 132). Waits on TI, MA.
+   not CCV_W_VA's 48; code_bounds 64 bits (FET rev 132).
+   TI-891: TI landed 430a88182 on its branch (timed-wait park, FA-30's
+   idle mark, FA-31 (1)(2): VPN bounds, restore asid/code_bounds,
+   execute at bit 32). FA does not merge TI's branch; it comes in the
+   next SWEEP. Still open: FA-31 (3)(4) with TI, MA's ok on bit 32,
+   FA-30's OOE reads with OI. FI applied F15 (22) in 6b755625a (FI 33);
+   FA accepted that a late kill notice naming the relaunch slot is
+   counted (its bin must stay 0 on kernels, else raise to OA).
 1. FA-24 (TI): landed in 849abef67 (TI-876, on ccr-183cc441-doowtf,
    34/34); FI and EI merge it. ti-fa24 (ce9338167: FET/DEC model hooks,
    wrong-path F15 (17)/(18) and D12 (18), serial 4 bits, operand_ranges,
