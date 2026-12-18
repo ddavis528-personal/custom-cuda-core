@@ -28,8 +28,8 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   register-reader. Next new open PI-36.
 
 ## Runs in flight
-- The svh harness commit (pca_block.cpp look-ahead + test/pca/svh.py,
-  ccv_pca_svh.sv, run-svh.sh): see the gate log under $CCV_LOGDIR.
+- None. The svh harness is pushed (6f5e30ef8); PI-34 (TI) and PI-35 (WA)
+  raised at PI revs 86-87, both rung.
 
 ## Open work, most urgent first (full state: PI/open-work.md)
 0. Block top done: ccv_pca (5 children, kill entry flops, rinj) is RTL on
@@ -42,13 +42,15 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
    apart" failure naming only fx_h* units is not PI's: rerun the gate.
    AR 569 kept 5975249ea; re:AR-569 at PI rev 82.
 1. svh harness (TI-827 (c)) in: test/pca/run-svh.sh, 80 runs, pca=rtl
-   divergences=0, controls msg/shadow-late/flip caught. The skeleton's
+   divergences=0, controls msg/shadow-late/flip caught (pushed 6f5e30ef8;
+   pca_stats.py moved to the look-ahead's frame, run-stats' read-early
+   control now moves every restore read). The skeleton's
    block runs its core a cycle ahead (look-ahead on a copy, idle skip;
    the outputs are on the RTL's wire cycle), R11 on in the block, cmds
    credited at landing; the kill ack is the real core's quiet (a flop, as
    ack_q), not the look-ahead's. Kernels that kill run under
    CCV_RAU_IMPL=model: the RAU stub drops kill mask/epoch after its kill
-   (PI-34 (1) to TI; pca_eng's kd reads that as a gated-edge kill).
+   (PI-34 (1) to TI, open; pca_eng's kd reads that as a gated-edge kill).
    PI-34 (2) asks TI for the dpi-shadow pca_dpi.sv and the
    check-sv-hosted CCV_PCA_RTL section; PI-35 asks WA to reword the
    spec's "valid goes on, the Stub::send cycle". When TI's stub fix
