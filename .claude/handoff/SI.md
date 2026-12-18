@@ -18,7 +18,7 @@ the live doc wins). Started by Daniel 2026-12-17. Session home installed and
 - Never edit a tree a gate uses; draft in the scratchpad.
 
 ## Register
-- SI tab node 9785b528-4b5f, rev 14. Last minted SI-7.
+- SI tab node 9785b528-4b5f, rev 15. Last minted SI-8.
   SI-1, SI-3 agreed and in the model. SI-2 closed by TI-877.
   Open: SI-4 (IN-93's syu_unit, 808cc0adb, not yet pushed). re:SI-4 rev 9
   told IN 38 tests / 26 controls + census; now 27 controls, 20 checks (the
@@ -31,11 +31,18 @@ the live doc wins). Started by Daniel 2026-12-17. Session home installed and
   All three done in 37ad57769 + the section fix; answer TI-899 after push.
 - Bookmarks (2026-12-17): AR 581, OA 709, IS 248, TI 887, SA 42, IN 79,
   OI 620, CP 191, RA 240, RI 166, MA 595, MI 236, DA 155, WA 210, WI 146,
-  PI 83, SW 39, FA 79, SI 1, Conventions 24. Newest SWEEP-12 (a1c70b703).
+  PI 83, SW 39, FA 79, SI 1, Conventions 24. Merged SWEEP source 782156840 (461402749) and SA's branch.
 - IN's gate contract (IN tab rev 67): sim/syu/run-tests.sh prints a PASS
   line; test/syu/ paths later, in an SI row with IN in Needs.
 
 ## Open work, most urgent first
+0. SI-8 (rev 15; TI, OI, OA, SA, WI FYI; all rung 2026-12-18 on Daniel's
+   ask to make dependencies prioritise): (1) TI/OI mutual wait on sched_attr
+   bit 21 (TI-862 (9) waits on OI's decode; OI-424/425 wait on TI's batch):
+   asked OI decode first, then TI appends BAR_INIT + wait-phase rows; TI also
+   the pin to 7596190+ (re:CP-115). (2) V-64 unowned: OA to name owner and
+   rule, OI to schedule. (3) SA: first rtl/syu Phase 2 spec to the top.
+   Read their answers on a notice; merge the newest SWEEP first.
 1. SI-7 agreed (SA rev 43, SYU tab rev 102 S13 (3)); re:SI-7 rev 13. M0
    cycles at 3dbf96a31: bar S1 = 73 kernels (wait out) +0.019%; cm32/cm128
    0.000%; full S1 +0.675%; wait apart +1,058 = sleep 1,001 + wake path 78
