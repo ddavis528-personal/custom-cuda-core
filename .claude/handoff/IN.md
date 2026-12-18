@@ -227,7 +227,7 @@ state and TI's handover list: search it, don't read it whole).
    sections apart'. b07e8ff56: stand-in span file for the whole selftest,
    must stay empty (control); spans_aside no-op mutant caught. Goes out
    in the same full gate as SI-4 (1b9dbb790 floors 28/22; IN-94 rev 80).
-   Last IN row IN-108 (rev 94, node m8yvbw8rqgz.92311). Bookmarks: IN 94, FI 34, SI 7, EI 24,
+   Last IN row IN-109 (rev 95, node m8yvbw8rqgz.92877). Bookmarks: IN 95, SI 9, FI 34, SI 7, EI 24,
    PI 84, FI 25, SI 6, WI 147, AR 584, EI 22.
    WI-86 (3) (IN-98, no ring): miu_rec_80 Verilator OOM at CCV_JOBS=2 on
    8729c9c6c (pre-5f17dde17); same cause. Promised: if a gate carrying
@@ -285,7 +285,10 @@ state and TI's handover list: search it, don't read it whole).
    PUSHED dec_unit 331d24fe3 (RESUMED SCOPED PASS 37/37); IN-108 (rev 94,
    no ring) Re EI-14. GATING fd4d461c6: c3ade01e0 fet floor 67 (IN-107 Re
    FI-14; verified on FI's fc6fb5ee0, 68 fails): PUSHED fd4d461c6
-   (SCOPED PASS 5/37). Origin tip fd4d461c6. Nothing running. FI merges only
+   (SCOPED PASS 5/37).
+   SI rev 9: syu census + floors 38/26/53/19 in 09a9b0406 (IN-109, no
+   ring; verified on SI's bf4957c11, bins 54 fails). GATING 94b0b4ff3:
+   job ...20261218-025609-3260. On pass nothing to write. FI merges only
    SWEEP-n + TI's branch (Daniel's rule for FI): fet_unit reaches FI by
    the next SWEEP. WA pinged 2026-12-18; pong sent.
 -0.1 FI-14 (IN-96, rev 82; no ring): fet_unit c5b36c988 (check-fet-unit.sh,
