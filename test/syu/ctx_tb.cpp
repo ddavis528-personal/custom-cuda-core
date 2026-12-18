@@ -17,7 +17,7 @@
 // a won-deferred flop; the comparison applies that clear (the effective
 // state), as the slice itself will as the next cycle starts.
 //
-// Usage: tb [--vcd <file>] <trace.syct>...
+// Usage: tb [--vcd <file>] <trace.syct>...   (CCV_TB_CONTROL=stale-slot: the bench's control)
 //        tb --cg <idle|medium|high> <vcd>   (tools/check-cg.py; the traces
 //          from $CCV_SYU_TRACE_DIR, else trace/ beside the bench, which
 //          test/syu/cg-build.sh writes). idle: reset, then 2000 cycles of
@@ -44,6 +44,10 @@ using ccv::syu::TraceRec;
 namespace {
 
 int g_argc;
+// The bench's own control (CCV_TB_CONTROL=stale-slot, test/syu/run-rtl.sh):
+// front's slot table keeps a freed slot's contexts, which the check
+// against the model's set must catch.
+bool g_stale_slot;
 char **g_argv;
 
 struct Cov {
@@ -139,6 +143,7 @@ void replay(Bench &b, const std::vector<TraceRec> &recs, const std::string &name
   b.reset();
   if (recs.empty()) return;
   TraceRec state{};   // the model's state at the end of the last cycle run
+  uint32_t slots[8] = {};   // front's slot table: each slot's warp_mask, set by op 1 at M, cleared by op 0
   const uint64_t first = recs.front().cycle, last = recs.back().cycle;
   size_t i = 0;
   const uint64_t f0 = b.fails;
@@ -153,22 +158,29 @@ void replay(Bench &b, const std::vector<TraceRec> &recs, const std::string &name
     if (R) {
       // The sources' decode (R1): bar's X and M a one-hot context and M's
       // kind classes; front's ops their contexts (op 1 the warp mask, op 0
-      // the slot's valid contexts, ops 2 and 3 the warp) and the op
-      // one-hot; bar's C1 and C2 the slot's valid contexts. A slot's
-      // contexts are read from the state as the cycle starts, as the
-      // source's slot table holds them; an op 0's lead adds the contexts an
-      // op 1 to that slot makes valid this cycle.
+      // its slot's warp_mask from front's slot table, ops 2 and 3 the
+      // warp) and the op one-hot; bar's C1 and C2 the slot's valid
+      // contexts, from bar's. An op 0's O1 adds the contexts an op 1 to the
+      // same slot in O2 makes valid that cycle (SYU tab rev 112). The bench
+      // checks front's table against the model's set: the slot's valid
+      // contexts as the cycle starts.
       const auto inSlot = [&](unsigned s) {
         uint32_t m = 0;
         for (unsigned c = 0; c != 32; ++c)
           if ((state.flags[c] & 1u) && (state.flags[c] >> 9 & 7u) == s) m |= 1u << c;
         return m;
       };
+      const auto frontSlot = [&](unsigned s, const char *what) {
+        if (slots[s & 7u] != inSlot(s))
+          b.fail(cyc, "%s: front's slot %u table %08x, the model's valid contexts %08x", what, s, slots[s & 7u],
+                 inSlot(s));
+        return slots[s & 7u];
+      };
       const auto changes = [](unsigned k) { return k == 1 || k == 2 || k == 4 || k == 5 || k == 6; };
       d.xhit = R->x_v && changes(R->x_kind) ? 1u << R->x_ctx : 0u;
       if (R->o1_v)
         d.o1hit = R->o1_op == 1 ? R->o1_mask :
-                  R->o1_op == 0 ? inSlot(R->o1_slot) |
+                  R->o1_op == 0 ? frontSlot(R->o1_slot, "op 0 at O1") |
                                   (R->o2_v && R->o2_op == 1 && R->o2_slot == R->o1_slot ? R->o2_mask : 0u) :
                   1u << R->o1_warp;
       d.c1hit = R->c1_v ? inSlot(R->c1_slot) : 0u;
@@ -179,7 +191,9 @@ void replay(Bench &b, const std::vector<TraceRec> &recs, const std::string &name
       d.mpar = R->m_parity, d.maux = R->m_aux_nz;
       d.missue = R->m_issue, d.mguard = R->m_guard, d.mmet = R->m_met, d.mexp = R->m_expect;
       if (R->o2_v) {
-        d.o2hit = R->o2_op == 1 ? R->o2_mask : R->o2_op == 0 ? inSlot(R->o2_slot) : 1u << R->o2_warp;
+        d.o2hit = R->o2_op == 1 ? R->o2_mask : R->o2_op == 0 ? frontSlot(R->o2_slot, "op 0 at O2") : 1u << R->o2_warp;
+        if (R->o2_op == 1) slots[R->o2_slot & 7u] |= R->o2_mask;   // the table's flops, written at M
+        if (R->o2_op == 0 && !g_stale_slot) slots[R->o2_slot & 7u] = 0;
         d.o2op = 1u << R->o2_op;
         d.o2sl = R->o2_slot;
       }
@@ -273,6 +287,7 @@ std::vector<std::string> traceDir(const char *dir) {
 
 int main(int argc, char **argv) {
   g_argc = argc;
+  if (const char *c = std::getenv("CCV_TB_CONTROL")) g_stale_slot = !std::strcmp(c, "stale-slot");
   g_argv = argv;
   const char *vcd = nullptr, *scen = nullptr;
   std::vector<std::string> traces;

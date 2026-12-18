@@ -205,6 +205,21 @@ void tKillTiming(Rig &t, Result &res) {
   EXPECT(ack && ack <= kKillAckBound && t.core.killAckEpoch() == 3);
 }
 
+// S8, R1 (SYU tab rev 112): a slot freed and allocated again to other
+// contexts. Op 0 frees by slot, and front's slot table (the bench's) must
+// hold only the new CTA's contexts when the slot is freed again.
+void tSlotReuse(Rig &t, Result &res) {
+  for (unsigned first = 0; first != 4; first += 2) {
+    t.cta(2, 0, first);
+    for (unsigned w = first; w != first + 2; ++w) { t.report(w, kArrive, 0, ~0u); t.step(); }
+    for (unsigned w = first; w != first + 2; ++w) { t.report(w, kWait, 0, ~0u); t.step(); }
+    t.step(8);
+    for (unsigned w = first; w != first + 2; ++w) EXPECT(t.on(kFetRel, w).size() == 1);
+    t.op(kFree, 0); t.step(4);
+    for (unsigned w = 0; w != 4; ++w) EXPECT(!t.core.resident(w));
+  }
+}
+
 // S5: a partial exit's coverage completes the phase through the check set.
 void tPartExit(Rig &t, Result &res) {
   t.cta(2);
@@ -800,7 +815,7 @@ void tHighCtx(Rig &t, Result &res) {
 const std::vector<std::pair<const char *, Test>> kTests = {
     {"basic", tBasic}, {"held", tHeld}, {"never-arrived", tNeverArrived},
     {"guard-false", tGuardFalse}, {"guard-false-arrived", tGuardFalseArrived},
-    {"last-lanes", tLastLanes}, {"kill-pending", tKillPending}, {"kill-timing", tKillTiming}, {"part-exit", tPartExit}, {"final-exit", tFinalExit},
+    {"last-lanes", tLastLanes}, {"kill-pending", tKillPending}, {"kill-timing", tKillTiming}, {"slot-reuse", tSlotReuse}, {"part-exit", tPartExit}, {"final-exit", tFinalExit},
     {"cta-final-exit", tCtaFinalExit}, {"check-drain", tCheckDrain},
     {"check-drain-rearrive", tCheckDrainRearrive}, {"init-all", tInitAll}, {"init-all-multi", tInitAllMulti},
     {"initover", tInitOver},

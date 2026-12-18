@@ -21,6 +21,11 @@ traces=("$out"/trace/*.syct "$@")
 test/syu/cg-build.sh syu_ctx "$out/ctx" >"$out/ctx-build.log" 2>&1 || { tail -20 "$out/ctx-build.log"; exit 1; }
 "$out/ctx/tb" "${traces[@]}" | tail -1
 fail=0
+if CCV_TB_CONTROL=stale-slot "$out/ctx/tb" "${traces[@]}" >"$out/ctx-stale-slot.log" 2>&1; then
+  echo "syu-rtl: bench control stale-slot NOT caught"; fail=1
+else
+  echo "syu-rtl: bench control stale-slot caught: $(grep -m1 "front's slot" "$out/ctx-stale-slot.log" || tail -1 "$out/ctx-stale-slot.log")"
+fi
 for m in NOPARITY NODEFMASK FFINVERT KILLOP2; do
   test/syu/cg-build.sh syu_ctx "$out/ctx-$m" "CCV_MUT_$m" >"$out/ctx-$m-build.log" 2>&1 ||
     { echo "syu-rtl: mutant $m does not build"; tail -20 "$out/ctx-$m-build.log"; exit 1; }
