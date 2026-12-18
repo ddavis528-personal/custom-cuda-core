@@ -42,6 +42,12 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - No dated tasks. Never work around a permission refusal. User email private.
 
 ## Runs in flight
+- MA-75 (MA .660437, rev 603; Needs AR, RA, DA): cm32 +69.8% from the
+  per-line RCU pass; multi-line pass (<= DCACHE_LOOKUPS 4 lines/message).
+  AR 576 (.938883, rev 585; MA, RA notified): meets AR 433 with no new
+  condition (one secmask, one slot check; (b) unchanged), same-cycle lines
+  only, no hold buffer, ~+2 NGD 4:1 line select; RA to confirm MW is
+  line-agnostic; AR's view: makeMiu flip waits if cheap (Daniel rules).
 - SA-29 (SA rev 37, Needs IS, AR): O-74 bar.init carry over arrivals from
   several instructions needs an order SYU doesn't keep; SA asks IS for (1)
   any legal interleaving or (2) complete-all-carry-none. Interim: ctx then
