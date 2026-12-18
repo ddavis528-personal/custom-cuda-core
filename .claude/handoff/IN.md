@@ -40,14 +40,9 @@ state and TI's handover list: search it, don't read it whole).
   (`notice.py fresh`, then `git merge --no-edit -q in-handoff`) for each
   gate-push. `/home/user/custom-cuda-core`: the hook's checkout; bring it
   to origin after a push.
-- In flight: gate-push of 2e731e9d2 (927ef5dbc: unit floors dec 18/19,
-  syu 27 controls/20 checks, fet 77), job
-  /root/ccv-logs/job-gate-push-20261218-104640-9858.log. On pass: IN-120
-  answers FI-14 (FI rev 41) and corrects IN-115 and IN-117 (no wait was
-  needed: IN's tree has no sim/dec, sim/syu or sim/fet, so those sections
-  pass saying so). No ring.
-- Origin tip before it: fc84d7479 (SIGPIPE fix, MA 615; IN-119, TI rung
-  for check-if.sh:145).
+- Origin tip 2e731e9d2 (unit floors; IN-120, no ring). Nothing running.
+  Before it: fc84d7479 (SIGPIPE fix, MA 615; IN-119, TI rung for
+  check-if.sh:145).
 - Scratch branches (unverified; nothing merges them):
   - gate-scratch/IN-compound = e1c04f77f (local in-cmpd, worktree
     /home/user/in-cmpd): de412b223 (lint reads compound assignments) +
@@ -62,7 +57,7 @@ state and TI's handover list: search it, don't read it whole).
 
 ## Open work, most urgent first
 
-1. The floors gate above; then IN-120.
+1. (done) floors pushed, IN-120.
 2. Compound lint (task above): merge MI's and DI's fixes when both are
    pushed, gate, push, IN row (no ring).
 3. Watch OI landing IN-lint439 / IN-ooectl.
@@ -83,7 +78,7 @@ state and TI's handover list: search it, don't read it whole).
 
 ## State
 
-- IN tab: last row IN-119 (rev 103, node m8yvbw8rqgz.101919). Bookmarks
+- IN tab: last row IN-120 (rev 104, node m8yvbw8rqgz.102957). Bookmarks
   in /home/user/in-register-bookmarks.json.
 - Unit floors, IN's judges: dec 18 tests/19 controls; syu 38 tests/27
   controls/53 bins/20 checks; fet 77 (T + C). Raise each on its owner's
