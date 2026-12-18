@@ -861,23 +861,6 @@ module rau_ctx #(
     end
   end
 
-  always_comb
-    for (int s = 0; s < NS; s++) begin
-      rfs_ca02h[s]  = |(memq_ca02h[s] & fr1_ca02h);
-      roth_ca02h[s] = |(memq_ca02h[s] & liveq_ca02h & ~hfrf_ca02h & ~hke_ca02h & ~fr1_ca02h);
-    end
-  assign rtfp_v_ca02h = |(rfs_ca02h & ~roth_ca02h);
-  always_ff @(posedge rau_core_clk) begin
-    if (hfr_en_ca02h) rtfp_q_ca02h <= rtfp_v_ca02h;
-  end
-`ifdef CCV_MUT_RTFP_LATE   // control: the flag a cycle late fires rtfp_cover
-  logic rtfp_l_ca02h;
-  always_ff @(posedge rau_core_clk) rtfp_l_ca02h <= rtfp_q_ca02h;
-  assign rtfa_ca02h = rtfp_l_ca02h;
-`else
-  assign rtfa_ca02h = rtfp_q_ca02h;
-`endif
-  `CCV_ASSERT(rtfp_cover, rst_r02h || !(|rtf_ca02h) || rtfa_ca02h)
   `CCV_ASSERT(rtfc_cover, rst_r02h || (rtf_ca02h & ~rtfc_ca02h) == '0)
   // ---- places and counts
   logic [NW-1:0] kpl_ca02h;  // a place back
@@ -1335,6 +1318,23 @@ module rau_ctx #(
   // source (PARKING with bind- or dir-0-pending) can take
   logic [NW-1:0] cfpx_ca02h;
   assign cfpx_ca02h = cfp_v_dv_ca02h & ~imfr_ca02h;
+  always_comb
+    for (int s = 0; s < NS; s++) begin
+      rfs_ca02h[s]  = aocr_q_ca02h[0] & (|(memq_ca02h[s] & cfpx_ca02h));   // step 151
+      roth_ca02h[s] = |(memq_ca02h[s] & liveq_ca02h & ~hfrf_ca02h & ~hke_ca02h & ~cfpx_ca02h);
+    end
+  assign rtfp_v_ca02h = |(rfs_ca02h & ~roth_ca02h);
+  always_ff @(posedge rau_core_clk) begin
+    if (hfr_en_ca02h) rtfp_q_ca02h <= rtfp_v_ca02h;
+  end
+`ifdef CCV_MUT_RTFP_LATE   // control: the flag a cycle late fires rtfp_cover
+  logic rtfp_l_ca02h;
+  always_ff @(posedge rau_core_clk) rtfp_l_ca02h <= rtfp_q_ca02h;
+  assign rtfa_ca02h = rtfp_l_ca02h;
+`else
+  assign rtfa_ca02h = rtfp_q_ca02h;
+`endif
+  `CCV_ASSERT(rtfp_cover, rst_r02h || !(|rtf_ca02h) || rtfa_ca02h)
   `CCV_ASSERT(ifp_cfp, (cfp_v_dv_ca02h & imfr_ca02h) == (cfp_v_dv_ca02h & ifm_q_ca02h))
   // activate-pending meets an activate only: set only by a dir-1 done in
   // RESTORING (C3), and no other kind's source is RESTORING

@@ -609,6 +609,20 @@ rp("    always_ff @(posedge rau_core_clk) begin\n"
 rp("    assign cnz_d_ca02h[i] = (cnz_q_ca02h[i] & !cclr_ca02h[i]) | (cinc_ca02h[i] != '0);\n"
    "    assign ocnt_ca02h[i * 32 +: 32] = cnt_q_ca02h[i];\n",
    "    assign cnz_d_ca02h[i] = (cnz_q_ca02h[i] & !cclr_ca02h[i]) | (cinc_ca02h[i] != '0);\n")
+# step 151 (NGD-1): step 149's flag read fr1 (the find-first over cfpx,
+# then the kill's ~kin), 25.6 NGD flop to flop and kend 25.5. It reads
+# fr1's candidates instead: a slot holding a free candidate (cfpx, under
+# aocr) and no member staying live that is not one. fr1 is within cfpx,
+# so the flag stays a superset; a slot with two candidates loads on each.
+rp("      rfs_ca02h[s]  = |(memq_ca02h[s] & fr1_ca02h);\n"
+   "      roth_ca02h[s] = |(memq_ca02h[s] & liveq_ca02h & ~hfrf_ca02h & ~hke_ca02h & ~fr1_ca02h);\n",
+   "      rfs_ca02h[s]  = aocr_q_ca02h[0] & (|(memq_ca02h[s] & cfpx_ca02h));   // step 151\n"
+   "      roth_ca02h[s] = |(memq_ca02h[s] & liveq_ca02h & ~hfrf_ca02h & ~hke_ca02h & ~cfpx_ca02h);\n")
+_b = s.index("  always_comb\n    for (int s = 0; s < NS; s++) begin\n      rfs_ca02h[s]")
+_e = s.index("  `CCV_ASSERT(rtfp_cover,", _b); _e = s.index("\n", _e) + 1
+_blk = s[_b:_e]; s = s[:_b] + s[_e:]
+rp("  assign cfpx_ca02h = cfp_v_dv_ca02h & ~imfr_ca02h;\n",
+   "  assign cfpx_ca02h = cfp_v_dv_ca02h & ~imfr_ca02h;\n" + _blk)
 open(p, "w").write(s)
 PY
 rm -rf "$t"
