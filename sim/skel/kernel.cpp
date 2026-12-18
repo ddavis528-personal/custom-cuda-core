@@ -5542,8 +5542,13 @@ private:
         // it (RA 119).
         imm = (r->quals[0] & 7) | (((r->quals[0] & 7) ^ (k_.brk == "pmov-ps1" ? 4u : 0u)) << 3);
       else imm = (r->quals[0] & 7) | ((r->quals[1] & 7) << 3);
+    } else if (op->cls == kBarInit) {
+      // bar.init #id, n (TI-862 (9)): the encoding's operand bits, id in
+      // [5:0] and the count in [15:6], OOE's to report as kind 7 (OI-425).
+      imm = (uint32_t(immOf(0)) & 63u) | (uint32_t(immOf(1)) & 1023u) << 6;
     } else if (isBarrier(op)) {
-      // bar.arrive and bar.wait: the barrier id, OOE's to report (TI-40).
+      // bar.arrive, bar.wait and bar.wait.phase: the barrier id, OOE's to
+      // report (TI-40).
       imm = uint32_t(immOf(0));
     } else if (op->chw) {
       // chwidth: the width code, which rename commits for its register when
