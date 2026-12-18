@@ -862,9 +862,9 @@ def main():
             if not isinstance(ov["lsb"], int) or ov["lsb"] < 0:
                 err("overlay %s: lsb must be a non-negative integer" % ov["name"]); return 1
         cls = c.get("id_classes")
-        if not cls or any(k not in ("instr", "txn", "none") for k in cls):
+        if not cls or any(k not in ("instr", "txn", "none", "wrong") for k in cls):
             sys.stderr.write("channel %s: id_classes must be a non-empty set "
-                             "drawn from instr, txn, none\n" % c["name"])
+                             "drawn from instr, txn, none, wrong\n" % c["name"])
             return 1
 
     # Resolve the parameter->package map once, then validate every field name
