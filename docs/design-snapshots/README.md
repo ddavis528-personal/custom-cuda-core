@@ -17,6 +17,7 @@ it.** Never edit one by hand: refresh it.
 | [`miu-spec.md`](miu-spec.md), [`dcu-spec.md`](dcu-spec.md) | [CCV per-block architecture specs](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35), MIU and DCU tabs | **living**: the MIU and DCU architect's (MA's) spec, which MI and DI build against (`docs/miu-impl.md`, `docs/dcu-impl.md`) |
 | [`rau-arch.md`](rau-arch.md) | [CCV RAU Architecture](https://claude.ai/artifact/57MUX4V4VTbaoo38dH434y) | **living**: AR's first pass, the RAU architect's (WA's) from its first edit (`docs/rau-arch.md`); its diagram as text in [`docs/rau-diagrams.md`](../rau-diagrams.md) |
 | [`rau-spec.md`](rau-spec.md), [`pca-spec.md`](pca-spec.md) | [CCV per-block architecture specs](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35), RAU and PCA tabs | **living**: the RAU and PCA architect's (WA's) spec, which WI and PI build against (`docs/rau-impl.md`, `docs/pca-impl.md`) |
+| [`fet-spec.md`](fet-spec.md), [`dec-spec.md`](dec-spec.md) | [CCV per-block architecture specs](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35), FET and DEC tabs | **living**: the FET and DEC architect's (FA's) spec, which FI and EI build against (`docs/fet-impl.md`, `docs/dec-impl.md`) |
 | [`lane-spec.md`](lane-spec.md) | [CCV per-block architecture specs](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35), LANE tab | **living**: the LANE block architect's (RA's) spec, which LI builds against (`docs/lane-impl.md`) |
 
 Each snapshot starts with a header naming its source, tab, revision, export
@@ -45,6 +46,7 @@ not snapshotted here.
 - **The LANE tab** (RA's), whenever it changes, in the commit that carries what follows from it.
 - **The MIU and DCU tabs** (MA's), whenever either changes, both together, in the commit that carries what follows from it.
 - **The RAU architecture doc and the RAU and PCA tabs** (WA's), whenever one changes, in the commit that carries what follows from it.
+- **The FET and DEC tabs** (FA's), whenever either changes, both together, in the commit that carries what follows from it.
 - **The Review tab** no longer changes. `tools/check-docs.sh` still holds: every A-n from A-25 onward that the repo cites
   must be in `interface-review.md`. The check needs no access to the live
   doc.
