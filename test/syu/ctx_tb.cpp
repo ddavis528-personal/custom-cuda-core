@@ -1,9 +1,10 @@
-// syu_ctx's bench (SYU tab rev 107, S15): 32 slices (test/syu/syu_ctx_tb.sv)
+// syu_ctx's bench (SYU tab rev 111, S15): 32 slices (test/syu/syu_ctx_tb.sv)
 // replay the model's per-cycle trace (sim/syu/syu_core.h TraceRec, from
 // `syu-test --trace <dir>` or CCV_SYU_CTX_TRACE) in lock-step, and every
 // slice's state is compared with the model's after every cycle.
 //
-// The bench plays syu_bar, syu_front and syu_ans: each lead is driven the
+// The bench plays syu_bar, syu_front and syu_ans, each event decoded at
+// its source to a bit a context (R1): each lead is driven the
 // cycle before its payload, as the trace has them (X before M, O1 before
 // O2, C1 before C2), the kill's valid a cycle before its mask, and A's
 // credits from the trace. A cycle the trace skips changed nothing in the
@@ -83,17 +84,15 @@ struct Bench {
   }
   void zero() {
     auto &d = *dut;
-    d.xv = d.xctx = d.xkind = 0;
-    d.o1v = d.o1op = d.o1w = 0, d.o1mask = 0;
-    d.c1v = d.c1sl = 0;
+    d.xhit = d.o1hit = d.c1hit = 0;
     d.kv = 0;
-    d.mv = d.mctx = d.mkind = d.mid = d.mheld = d.mpar = d.maux = 0;
+    d.mhit = 0, d.mk = d.mid = d.mheld = d.mpar = d.maux = 0;
     d.missue = d.mguard = d.mmet = d.mexp = 0;
-    d.o2v = d.o2op = d.o2w = d.o2sl = 0, d.o2mask = 0;
-    d.c2v = d.c2sl = d.c2id = d.c2par = d.c2first = d.c2final = 0;
+    d.o2hit = 0, d.o2op = d.o2sl = 0;
+    d.c2hit = 0, d.c2id = d.c2par = d.c2first = d.c2final = 0;
     d.kmask = 0;
     d.can = 0, d.cxok = 0;
-    d.twv = d.twid = d.mwv = d.mwid = 0;
+    d.twhit = d.mwhit = 0;
   }
   void reset() {
     zero();
@@ -152,20 +151,47 @@ void replay(Bench &b, const std::vector<TraceRec> &recs, const std::string &name
     auto &d = *b.dut;
     b.zero();
     if (R) {
-      d.xv = R->x_v, d.xctx = R->x_ctx, d.xkind = R->x_kind;
-      d.o1v = R->o1_v, d.o1op = R->o1_op, d.o1w = R->o1_warp, d.o1mask = R->o1_mask;
-      d.c1v = R->c1_v, d.c1sl = R->c1_slot;
-      d.mv = R->m_v, d.mctx = R->m_ctx, d.mkind = R->m_kind, d.mid = R->m_id, d.mheld = R->m_held;
+      // The sources' decode (R1): bar's X and M a one-hot context and M's
+      // kind classes; front's ops their contexts (op 1 the warp mask, op 0
+      // the slot's valid contexts, ops 2 and 3 the warp) and the op
+      // one-hot; bar's C1 and C2 the slot's valid contexts. A slot's
+      // contexts are read from the state as the cycle starts, as the
+      // source's slot table holds them; an op 0's lead adds the contexts an
+      // op 1 to that slot makes valid this cycle.
+      const auto inSlot = [&](unsigned s) {
+        uint32_t m = 0;
+        for (unsigned c = 0; c != 32; ++c)
+          if ((state.flags[c] & 1u) && (state.flags[c] >> 9 & 7u) == s) m |= 1u << c;
+        return m;
+      };
+      const auto changes = [](unsigned k) { return k == 1 || k == 2 || k == 4 || k == 5 || k == 6; };
+      d.xhit = R->x_v && changes(R->x_kind) ? 1u << R->x_ctx : 0u;
+      if (R->o1_v)
+        d.o1hit = R->o1_op == 1 ? R->o1_mask :
+                  R->o1_op == 0 ? inSlot(R->o1_slot) |
+                                  (R->o2_v && R->o2_op == 1 && R->o2_slot == R->o1_slot ? R->o2_mask : 0u) :
+                  1u << R->o1_warp;
+      d.c1hit = R->c1_v ? inSlot(R->c1_slot) : 0u;
+      d.mhit = R->m_v ? 1u << R->m_ctx : 0u;
+      d.mk = !R->m_v ? 0u : R->m_kind == 1 ? 1u : R->m_kind == 2 ? 2u : R->m_kind == 4 ? 4u :
+             R->m_kind == 5 ? 8u : R->m_kind == 6 ? 16u : 0u;
+      d.mid = R->m_id, d.mheld = R->m_held;
       d.mpar = R->m_parity, d.maux = R->m_aux_nz;
       d.missue = R->m_issue, d.mguard = R->m_guard, d.mmet = R->m_met, d.mexp = R->m_expect;
-      d.o2v = R->o2_v, d.o2op = R->o2_op, d.o2w = R->o2_warp, d.o2sl = R->o2_slot, d.o2mask = R->o2_mask;
-      d.c2v = R->c2_v, d.c2sl = R->c2_slot, d.c2id = R->c2_id, d.c2par = R->c2_parity;
+      if (R->o2_v) {
+        d.o2hit = R->o2_op == 1 ? R->o2_mask : R->o2_op == 0 ? inSlot(R->o2_slot) : 1u << R->o2_warp;
+        d.o2op = 1u << R->o2_op;
+        d.o2sl = R->o2_slot;
+      }
+      if (R->c2_v) d.c2hit = inSlot(R->c2_slot);
+      d.c2id = R->c2_id, d.c2par = R->c2_parity;
       d.c2first = R->c2_first, d.c2final = R->c2_final;
       d.kmask = R->kill ? R->kill_mask : 0;
       d.can = (R->can[ccv::syu::kOoeRel] ? 1u : 0u) | (R->can[ccv::syu::kFetRel] ? 2u : 0u) |
               (R->can[ccv::syu::kRauReady] ? 4u : 0u);
       d.cxok = R->cancel_ok;
-      d.twv = R->tw_v, d.twid = R->tw_id, d.mwv = R->mw_v, d.mwid = R->mw_id;
+      d.twhit = R->tw_v ? 1u << R->tw_id : 0u;
+      d.mwhit = R->mw_v ? 1u << R->mw_id : 0u;
       if (R->kill) ++g_cov[kKill].n;
       if (R->m_v) ++g_cov[kMrec].n;
       if (R->c2_v) ++g_cov[kC2].n;

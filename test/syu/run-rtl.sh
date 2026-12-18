@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# syu's RTL benches (test/syu/cg-units.wip.json; renamed cg-units.json once SA has
-# ruled syu_ctx's NGD, since check-cg and check-ngd measure every test/**/cg-units.json): each built and replayed over
+# syu's RTL benches (test/syu/cg-units.wip.json; renamed cg-units.json when syu_ctx
+# moves to rtl/syu/, where check-ngd reads its budgets (syu_ctx.ngd.json) and
+# lint its signed feedback, since check-cg and check-ngd measure every
+# test/**/cg-units.json): each built and replayed over
 # the model's traces, then each CCV_MUT_ mutant control built and replayed,
 # which must fail. The traces: `syu-test --trace` (sim/syu/run-tests.sh
 # builds syu-test), into $CCV_BUILD/syu/trace.
