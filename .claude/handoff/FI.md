@@ -80,7 +80,7 @@ FET tab's F14 wins over older text). Pinned spec: `docs/design-snapshots/fet-spe
   order departures.
 - Kernels with FI-19 + 3f25615fe: 64 of 74, atomkill passes; the rest are
   FI-15's 9 and rokilllane (FI-18 (b)).
-- Scratch worktrees fi-try, fi-try2, fi-try3, fi-f16 (F16 (10)-(12) kernel arms; its rtl/generated and sim/generated copied from the main checkout): never commit or push.
+- Scratch worktrees fi-try, fi-try2, fi-try3, fi-f16 (F16 (10)-(12) kernel arms), fi-lead (63c12cc39 merged uncommitted; its rtl/generated and sim/generated copied from the main checkout): never commit or push.
 
 - `.claude/handoff/FI/fi19-predecode.patch`: FI-19 as applied in 004828371 (history only).
 
@@ -98,12 +98,14 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
    param and drop the SRAM_MIN derivation. Kernel arms: scratchpad f13r/,
    f10/, base/kernels.txt, runk.sh.
 
-1. FA-35 (1) lands (TI): move warp_id to the lead cycle in fet_block
-   (a lead field, sent with valid, binding once sent). FI confirmed (4) at
-   FI rev 39 (instr past length is 0; warp_id in U's send flop). FA rev
-   107: warp_id is 0 while valid is clear, zeroed in the send flop itself
-   (load 0 on the first no-send cycle: enable = send | valid_q), never an
-   AND after it. The RTL's send register follows that.
+1. FA-35 (1) landed in TI's 63c12cc39 (TI-913): warp_id is a lead field.
+   The C++ model needs no change (channel.h sends lead bits with valid);
+   checked on a scratch merge (fi-lead, uncommitted): suite 86, 74 kernels
+   equal with CCV_MIU_IMPL=stub, SV host 64/64 (FI rev 52, re:TI-913).
+   Merge it with the first SWEEP that carries it (it also makes MIU's model
+   the default: S1 16257 at defaults). The RTL send register follows FA
+   rev 107: warp_id zero while valid is clear, zeroed in the send flop
+   (enable = send | valid_q), never an AND after it.
 2. FI-18: (a) FA rev 93 ruled per-slot padding; TI landed 3f25615fe
    (TI-901); FI checked atomkill clean in scratch (both demote policies).
    (b) OA 714 stands; OI's fix is uncommitted in OI's worktree (OI-440). FI
@@ -128,5 +130,5 @@ Closed in the FI tab: FI-19 (rev 40, applied in 004828371). At rev 37: FI-7 (all
 branch is a note (IN-123, IN's a5c2a69ce, FI-22 closed). Until that
 reaches a SWEEP, read an exit 1 from the sender's branch alone as the note.
 
-FI 51, FA 119, FET spec tab 140, Conventions 24, TI 889, OI 628, OA 717, IN 107, EI 1, SA 8. Other tabs not
+FI 52, FA 119, FET spec tab 140, Conventions 24, TI 900, OI 628, OA 717, IN 107, EI 1, SA 8. Other tabs not
 yet read since a bookmark. Older state: .claude/handoff/FI/history.md.
