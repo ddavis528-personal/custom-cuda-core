@@ -101,12 +101,13 @@ module ooe_ratmap #(
   // The parked layout's read: each slot a restore-allocate loads (ooe_slot's
   // rsl, OI-427), and the read's result: its valid, slot, positions, widths.
   input  logic [S-1:0]      rsl_cq02h,
-  input  logic              rsl_l_cq01h,    // rsl's lead (ooe_slot): the read queue's gate (CG-5)
   output logic [S-1:0]      pk_l_cq03h,     // pk_v's lead, by slot: ooe_rename's layout table's gate
   output logic              pk_v_cq04h,
   output logic [LS-1:0]     pk_s_cq04h,
   output logic [NG*PB-1:0]  pk_pos_cq04h,
-  output logic [NG*WB-1:0]  pk_w_cq04h
+  output logic [NG*WB-1:0]  pk_w_cq04h,
+  // Last of the list: lint reads a port before an `ifdef only with a port after it.
+  input  logic              rsl_l_cq01h     // rsl's lead (ooe_slot): the read queue's gate (CG-5)
 `ifdef CCV_CHECK_RATMAP
   ,
   // Read only by the bench (test/ooe/ratmap_tb.cpp): its view of the
@@ -181,6 +182,17 @@ module ooe_ratmap #(
         if (j != i && pv_nx_cq02h[j] && !ag_nx_cq02h[i * S + j]) mpw_nx_cq02h[i] = pv_nx_cq02h[i];
     end
   `CCV_ASSERT(kill_no_map, (pick_cq02h & kl_cq02h) == '0)
+  // rq_restoring (piece (f), the reader's side of rq_cq02h, ooe_rename's
+  // restore map request two stages late across ccv_ooe, declared in
+  // ccv_ooe.feedback.json): a request names only a restoring slot, never
+  // one released or killed since. Control restore-kept breaks it.
+  logic chk_rqs_cq02h;
+  always_comb begin
+    chk_rqs_cq02h = 1'b0;
+    for (int i = 0; i < S; i++)
+      if (rq_cq02h[i] && sst_cq02h[i * 3 +: 3] != 3'd1) chk_rqs_cq02h = 1'b1;
+  end
+  `CCV_ASSERT(rq_restoring, !chk_rqs_cq02h)
   `CCV_ASSERT(one_pending, (pv_cq02h & nw_cq02h) == '0 && (mq_cq02h & rq_cq02h) == '0)
   `CCV_ASSERT(pick_one_hot, $onehot0(pick_cq02h) && ((cand_cq02h == '0) == (pick_cq02h == '0)))
 

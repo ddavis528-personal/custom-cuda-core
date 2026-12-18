@@ -4,6 +4,7 @@
 // CCV RCU Architecture spec's tabs (docs/design-snapshots/rcu-arch-*.md).
 //===----------------------------------------------------------------------===//
 #include "rcu_core.h"
+#include "ccv_event_ids.h"
 
 #include <cstdarg>
 #include <cstdio>
@@ -175,13 +176,49 @@ void Core::gatherWrites(uint64_t t, const In &in, std::vector<GWrite> &gw, std::
           }
           continue;
         }
-        // LW writes every bank the op owns (Register file tab, LW's enable):
-        // a chwidth widening names its old width in dst_width (AR-24) and
-        // its footprint covers the new one. The Lane and memory tab's
-        // descriptor says secmask(dst) instead (RI row to RA).
-        const unsigned ws = d.secs;
+        // LW writes secmask(dst) and nothing else of the op's footprint
+        // (AR 544 (d)(i), RA-236): the footprint can hold sections of other
+        // registers in the row. dst_width is the width the op writes, a
+        // chwidth's new one (OOE's dstWidth), so it covers a chwidth too.
+        // FULL_ROW (the AR-24 interim, RI-5) writes the footprint, as
+        // does the lw-footprint control without it.
+        const unsigned dm = secMask(d.dst_w, d.dst_pos) & kAllSecs;
+        const unsigned ws = cfg_.full_row || cfg_.brk == "lw-footprint" ? d.secs : dm;
+        if (d.gdst && (ws & ~d.secs))
+          fail("seq %llu's r%u (%u-bit at position %u) lies outside its footprint %s",
+               seqOf(d.tid), d.dst, 32u >> d.dst_w, d.dst_pos, secBits(d.secs).c_str());
         if (d.gdst && ws) {
-          GWrite g{kLW, d.dst, ws, d.copy ? ~d.active : kAll, r.result};
+          const uint32_t wl = d.copy ? ~d.active : kAll;
+          // (d)(ii): the bytes of dst above the element are zero (a 4-bit
+          // result leaves bits 7:4 clear).
+          const uint32_t hi = byteMask(dm) & ~(elemMask(d.dst_w) << (8 * d.dst_pos));
+          for (unsigned l = 0; l != kLanes; ++l)
+            if (((wl >> l) & 1u) && (r.result[l] & hi)) {
+              fail("lane %u's result %08x for seq %llu's %u-bit r%u at position %u has bits above the element",
+                   l, r.result[l], seqOf(d.tid), 32u >> d.dst_w, d.dst, d.dst_pos);
+              break;
+            }
+          // (d)(iii): a merged op's inactive lanes carry old_dst's slice,
+          // which is still in the PRF (old_dst is freed at the op's commit,
+          // after this write; a bypassed producer has written by now). A
+          // CAS's A2 merges for pd and takes N's from row 0: N's inactive
+          // lanes are never stored (OOE's issue, OI-127), so it is no GPR
+          // merge to hold. A wrong-path uop (IdClass::kWrong, TI-860) has no
+          // oracle record and its lanes compute nothing checked
+          // (TI/wrong-path.md item 4): it writes its pdst, which the kill
+          // frees, so its inactive lanes hold nothing to compare.
+          if (d.gmerge && !d.copy && uidClass(d.tid) != IdClass::kWrong) {
+            const Word old = rdReg(d.old_dst, d.old_pos, d.dst_w);
+            for (unsigned l = 0; l != kLanes; ++l)
+              if (!((d.active >> l) & 1u) &&
+                  ((r.result[l] >> (8 * d.dst_pos)) & elemMask(d.dst_w)) != old[l]) {
+                fail("inactive lane %u of seq %llu writes %08x into r%u, not old r%u's %08x (AR 544 (d)(iii))",
+                     l, seqOf(d.tid), (r.result[l] >> (8 * d.dst_pos)) & elemMask(d.dst_w), d.dst,
+                     d.old_dst, old[l]);
+                break;
+              }
+          }
+          GWrite g{kLW, d.dst, ws, wl, r.result};
           gw.push_back(g);
         }
         if (d.pwe) {
@@ -613,6 +650,9 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
     }
     LaneDesc d{lead, is.foot, copy || is.oc.gdst, copy, is.pwe && !copy, is.merge, is.oc.unit == Unit::Sfu,
                is.dst, is.dst_pos, is.dst_w, is.pdst, is.pold, x.active, is.tag, is.done_row, is.tid, t, t};
+    d.old_dst = is.old_dst;
+    d.old_pos = is.old_pos;
+    d.gmerge = is.merge && !is.atom;
     // late-copy: the copy waits CCV_LAT_LANE cycles, landing after the
     // contract OOE wakes the load's readers on.
     own.tid = is.tid;
@@ -1100,11 +1140,12 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
           for (unsigned g : it->m.gpr) unwritten_.erase(g);
           for (unsigned p : it->m.pred) unwritten_p_.erase(p);
         }
+        mq_ghost_ |= 1u << it->slot;
         it = mq_.erase(it);
         ++kd_maps_[0];
       } else ++it;
     for (auto it = cq_.begin(); it != cq_.end();)
-      if (it->id == cid) { it = cq_.erase(it); ++kd_cmds_[0]; }
+      if (it->id == cid) { cq_ghost_ |= 1u << it->slot; it = cq_.erase(it); ++kd_cmds_[0]; }
       else ++it;
   }
 
@@ -1122,8 +1163,9 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
   // same way, a cycle on, its credit returned, no launch.
   const bool cmd_late = in.cmd && (late(in.cmd->warp) ||
                                    (in.cmd->dir == 1 && ((kmask_ >> in.cmd->warp) & 1u) && cfg_.brk != "dir1-keep"));
-  if (map_late) { ++kd_maps_[0]; ++st_.late_drops; }
-  if (cmd_late) { ++kd_cmds_[0]; ++st_.late_drops; }
+  // A late drop still lands in rcu_mig's entry, which it holds a cycle.
+  if (map_late) { ++kd_maps_[0]; ++st_.late_drops; if (mq_free_ < kPairDepth) mq_ghost_ |= 1u << mq_free_; }
+  if (cmd_late) { ++kd_cmds_[0]; ++st_.late_drops; if (cq_free_ < kPairDepth) cq_ghost_ |= 1u << cq_free_; }
   if (in.map && !map_late) {
     const MapMsg &m = *in.map;
     if (m.dir == 1)
@@ -1132,7 +1174,8 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
         for (unsigned j = 0; j != i; ++j)
           if (m.gpr[j] == m.gpr[i]) fail("warp %u's restore map gives R%u and R%u one row", m.warp, j, i);
       }
-    if (mq_.size() >= kPairDepth) fail("a map lands with the pairing queue full (RA-28 (d))");
+    if (mq_.size() >= kPairDepth || mq_free_ >= kPairDepth)
+      fail("a map lands with the pairing queue full (RA-28 (d))");
     // A restore's rows are unwritten from its map's landing (TI-13): OOE
     // may issue the warp's readers once RAU says done, never before the
     // rows are written, whether or not the restore has launched.
@@ -1140,12 +1183,13 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
       for (unsigned g : m.gpr) unwritten_.insert(g);
       for (unsigned p : m.pred) unwritten_p_.insert(p);
     }
-    mq_.push_back({m, t, next_id_++});
+    mq_.push_back({m, t, next_id_++, mq_free_});
     kmask_ &= ~(1u << m.warp);
   }
   if (in.cmd && !cmd_late) {
-    if (cq_.size() >= kPairDepth) fail("a command lands with the pairing queue full (RA-28 (d))");
-    cq_.push_back({*in.cmd, t, next_id_++});
+    if (cq_.size() >= kPairDepth || cq_free_ >= kPairDepth)
+      fail("a command lands with the pairing queue full (RA-28 (d))");
+    cq_.push_back({*in.cmd, t, next_id_++, cq_free_});
   }
   // A PCA row lands in its payload cycle into capture flops beside the
   // flopped valid and enters the FIFO a cycle on (rcu_mig; RA's ruling on
@@ -1170,21 +1214,36 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
   if (in.pca) fifo_in_ = FifoEnt{*in.pca, false};
   if (fifo_.size() >= kFifoDepth) ++st_.fifo_full;
 
-  // The picks for the next cycle: the lowest (oldest) map entry with a
-  // matching command, per direction, from entries landed before this cycle.
+  // The picks for the next cycle, from entries landed before this cycle.
+  // Demote: the lowest map entry (rcu_mig's entry, not the oldest: an entry
+  // freed is taken again by a later land) with a matching command, and that
+  // command's lowest entry (mig_dpick). Restore: by age, the pair its launch
+  // finds of the FIFO head's warp (mig_rpick; PCA's rows come in restore
+  // order). pick-oldest (lockstep's control): the demote by age, as the
+  // model was (OI-395).
   for (unsigned dir = 0; dir != 2; ++dir) {
+    const bool by_age = dir == 1 || cfg_.brk == "pick-oldest";
     Pick pk;
+    unsigned pms = kPairDepth;
     for (const MapEnt &m : mq_) {
-      if (pk.v) break;
-      if (m.m.dir != dir || m.landed >= t) continue;
+      if (m.m.dir != dir || m.landed >= t || (by_age ? pk.v : m.slot >= pms)) continue;
+      unsigned pcs = kPairDepth;
       for (const CmdEnt &c : cq_)
-        if (c.c.dir == dir && c.c.warp == m.m.warp && c.landed < t) {
+        if (c.c.dir == dir && c.c.warp == m.m.warp && c.landed < t && (by_age ? !pk.v : c.slot < pcs)) {
           pk = {true, m.id, c.id, m.m.warp};
-          break;
+          pms = m.slot;
+          pcs = c.slot;
         }
     }
     (dir == 0 ? dpick_ : rpick_) = pk;
   }
+  // The next land's entries: the lowest free of this cycle's next valids.
+  uint32_t mocc = mq_ghost_, cocc = cq_ghost_;
+  for (const MapEnt &m : mq_) mocc |= 1u << m.slot;
+  for (const CmdEnt &c : cq_) cocc |= 1u << c.slot;
+  mq_free_ = lowest(~mocc);
+  cq_free_ = lowest(~cocc);
+  mq_ghost_ = cq_ghost_ = 0;
 
   // Credits: one per channel a cycle (a kill may free several entries).
   out.map_credit = map_drops_ != 0;
@@ -1235,12 +1294,17 @@ void Core::kill(uint32_t mask, unsigned epoch) {
         for (unsigned g : it->m.gpr) unwritten_.erase(g);
         for (unsigned p : it->m.pred) unwritten_p_.erase(p);
       }
+      mq_ghost_ |= 1u << it->slot;
       it = mq_.erase(it);
       ++kd_maps_[0];
     }
     else ++it;
   for (auto it = cq_.begin(); it != cq_.end();)
-    if (killed(it->c.warp) && !picked(0, it->id, false)) { it = cq_.erase(it); ++kd_cmds_[0]; }
+    if (killed(it->c.warp) && !picked(0, it->id, false)) {
+      cq_ghost_ |= 1u << it->slot;
+      it = cq_.erase(it);
+      ++kd_cmds_[0];
+    }
     else ++it;
   if (dpick_.v && killed(dpick_.warp) && !kpick_[0]) dpick_.v = false;
   if (rpick_.v && killed(rpick_.warp) && !kpick_[1]) rpick_.v = false;

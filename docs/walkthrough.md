@@ -25,8 +25,8 @@ every message.
 ## 1. The kernel, from the compiler
 
 `c[i] = a[i] + b[i]` for 32 threads. The core pins one compiler snapshot,
-`tools/compiler.lock`: the `release` branch at `040a255` (source
-`d839fda`). The kernel is that snapshot's own hand-scheduled listing,
+`tools/compiler.lock`: the `release` branch at `40b24d4` (source
+`37d1249`). The kernel is that snapshot's own hand-scheduled listing,
 test/elementwise.s in the compiler repository, and `test/kernels/vadd/kernel.cfg`
 gives the launch block and memory it runs against.
 
@@ -424,7 +424,7 @@ One of them: slot 0 of the channel from section 5.
 ```systemverilog
   ccv_common_chk_credit #(.PAYLOAD_W(1230), .CHANNEL(16), .LEAD_MASK(1230'h3fe0), .TIMEOUT_N(ccv_prov_pkg::CCV_P_TIMEOUT_BP)) u_miu_dcu_req_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[128]), .ch_credit(credit[128]), .ch_stall(stall[128]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[48810:47581])
+    .ch_payload(payload[48816:47587])
 `ifdef CCV_TRACE
     , .ch_tid(tid[8255:8192])
 `endif
@@ -511,6 +511,9 @@ a script is one. Its sections:
 - MIU model unit tests (sim/miu/; MI-1)
 - DCU model unit tests (sim/dcu/; DI-1)
 - PCA model unit tests (sim/pca/; PI-1)
+- SYU model unit tests (sim/syu/; SI-4, IN-81)
+- FET model unit tests (sim/fet/; FA-25, IN-88, FI-14)
+- DEC model unit tests (sim/dec/; FA-25, IN-88, EI-14)
 - PCA statistics (test/pca/run-stats.sh; WA rev 81 L7, IN-22)
 - PCA formal (test/pca/run-formal.sh; TI-711 (4))
 - RAU model unit tests (sim/rau/; WI-1)
@@ -546,4 +549,4 @@ ID:
 Stage 4 replaces the stubs, block by block, with RTL written against the
 ports, the checkers and the clock gate already in place.
 
-<!-- walkthrough inputs: 338e93e2e0b8656e (tools/gen-walkthrough.py --check-inputs; tools/regen.sh rewrites it) -->
+<!-- walkthrough inputs: 2235f23dcc516231 (tools/gen-walkthrough.py --check-inputs; tools/regen.sh rewrites it) -->

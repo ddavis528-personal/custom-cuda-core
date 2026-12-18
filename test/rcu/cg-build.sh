@@ -57,9 +57,10 @@ case "$unit" in
     cp=32; [ "$unit" = rcu_mem_c4 ] && cp=4
     vl rcu_mem "-GCOPIES=$cp" "-DMM_COPIES=$cp" \
       "$PWD/rtl/rcu/rcu_mem.sv" "$PWD/test/rcu/mem_tb.cpp" ;;
-  rcu_lanes|rcu_lanes_c4)
-    cp=32; [ "$unit" = rcu_lanes_c4 ] && cp=4
-    vl rcu_lanes "-GCOPIES=$cp" "-I$PWD/sim/generated -DLN_COPIES=$cp" \
+  rcu_lanes|rcu_lanes_c4|rcu_lanes_sm)
+    # rcu_lanes_sm: 4 copies, FULL_ROW 0 (LW writes secmask(dst); RA-236).
+    cp=32; fr=1; [ "$unit" != rcu_lanes ] && cp=4; [ "$unit" = rcu_lanes_sm ] && fr=0
+    vl rcu_lanes "-GCOPIES=$cp -GFULL_ROW=$fr" "-I$PWD/sim/generated -DLN_COPIES=$cp -DLN_FULL_ROW=$fr" \
       "$PWD/rtl/rcu/rcu_lanes.sv" "$PWD/test/rcu/lanes_tb.cpp" ;;
   *) echo "cg-build: no unit $unit" >&2; exit 2 ;;
 esac

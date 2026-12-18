@@ -116,22 +116,21 @@ module ooe_slot #(
   assign warp_cq02h = wo_cq02h;
   logic [S-1:0] dmhq_cq02h;
   logic ev_q_cq01h, kl_q_cq01h;
-  // rsl's lead out: the event lead's own copy, so the gate's flop drives
-  // nothing outside (NGD-7). rsl rises only under an allocation, and every
-  // allocation comes under ev_l (ev_led below).
-  (* keep *) logic evo_cq01h;
+  // rsl's lead out is the event lead itself: rsl rises only under an
+  // allocation, and every allocation comes under ev_l (ev_led below). No
+  // copy: ev_q's only other path is the gate's enable, within the output's
+  // budget (NGD-7), and a copy would put the slot's ungated flops past its
+  // allowance of 7 (CG-1, rsa below).
   always_ff @(posedge ooe_core_clk) begin
     if (rst_r01h) begin
       ev_q_cq01h <= 1'b0;
       kl_q_cq01h <= 1'b0;
-      evo_cq01h <= 1'b0;
     end else begin
       ev_q_cq01h <= ev_l_cq00h;
       kl_q_cq01h <= kill_l_cq00h;
-      evo_cq01h <= ev_l_cq00h;
     end
   end
-  assign rsl_l_cq01h = evo_cq01h;
+  assign rsl_l_cq01h = ev_q_cq01h;
 
   // The gate: a lead, a slot in progress, a held demote, or a pulse to drop.
   logic [S-1:0] busy_cq02h;

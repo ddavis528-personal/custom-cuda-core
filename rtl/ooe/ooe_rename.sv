@@ -267,7 +267,6 @@ module ooe_rename #(
   input  logic [S*32-1:0]   sctaid_cq03h,
   input  logic [S*5-1:0]    swic_cq03h,
   output logic [P*OOE_PL_EW-1:0] pay_cq05h,
-  output logic [P*9-1:0]    home_cq04h,
   // The restore-allocate (OI-41, OI-427): each slot ooe_slot loads by one
   // (rsl) or releases (rel); ooe_ratmap's read of its warp's parked layout
   // (pk_v, its slot, each GPR's position and width); to ooe_rat, the slot
@@ -283,7 +282,10 @@ module ooe_rename #(
   input  logic [AG*2-1:0]   pk_w_cq02h,
   output logic [S-1:0]      rstl_cq02h,
   output logic [R-1:0]      q_rst_cq03h,
-  output logic [S-1:0]      rq_cq02h
+  output logic [S-1:0]      rq_cq02h,
+  // Last of the list (the home ports, above): lint reads a port before an
+  // `ifdef only with a port after it.
+  output logic [P*9-1:0]    home_cq04h
 `ifdef CCV_CHECK_RENAME
   // Read only by test/ooe/rename_tb.cpp (CCV_CHECK_RENAME, its own, as the
   // free lists keep CCV_CHECK for theirs): Rename 1's reads, which only
@@ -322,7 +324,8 @@ module ooe_rename #(
   input  logic              ctl_rscd,       // ooe_ren1n not told a lane is a restore's: it names it from a candidate (restore-cand, restore_name/restore_no_rt, OA 709 (B)(iii))
   input  logic              ctl_rstd,       // rstl dropped (rstl-drop, rstl_exact, OA 709 (B)(v))
   input  logic              ctl_rsrt,       // a restore lane returns a row unused (restore-rt, restore_no_rt, OA 709 (B)(iii))
-  input  logic              ctl_rqlt        // the map request a cycle late (rq-late, the bench's restore map request check, OA 709 (B)(v))
+  input  logic              ctl_rqlt,       // the map request a cycle late (rq-late, the bench's restore map request check, OA 709 (B)(v))
+  input  logic              ctl_fo2         // the front written two-hot (front-two-hot, front_one_hot: the one-hot select's control, OA 717 (c))
 `endif
 );
 
@@ -485,6 +488,11 @@ module ooe_rename #(
   logic nopb_cq02h;
 `ifdef CCV_CHECK_RENAME
   assign nopb_cq02h = ctl_nopb;
+  // The children's check controls, at the stage each child reads them
+  // (Rename 2's 03 is rename's 04, ooe_rendep's 02 is rename's 04).
+  logic ctl_pst_cq04h, ctl_noprv_cq04h;
+  assign ctl_pst_cq04h   = ctl_pst;
+  assign ctl_noprv_cq04h = ctl_noprv;
 `else
   assign nopb_cq02h = 1'b0;
 `endif
@@ -572,10 +580,13 @@ module ooe_rename #(
   always_comb begin
     fpk_cq02h = '0;
     for (int i = 0; i < S; i++)
-      if (fo_cq02h[i]) fpk_cq02h = fpk_cq02h | pks_cq03h[i];
+      // A row-register table read (CCV-L23's declared table pks_cq03h): the
+      // row is selected by the front register's one-hot bit, written as a
+      // compare so the lint reads fo_cq02h as the read's index (same logic).
+      if (fo_cq02h[i] == 1'b1) fpk_cq02h = fpk_cq02h | pks_cq03h[i];
     if (byp_cq02h) fpk_cq02h = pkd_cq02h;
   end
-  `CCV_ASSERT(pks_not_read_written, !(rdt_cq02h && pks_en_cq02h[fs_cq02h]))
+  `CCV_ASSERT(pks_not_read_written, !(rdt_cq02h && (pks_en_cq02h[fs_cq02h] || (pks_en_cq02h & fo_cq02h) != '0)))
   `CCV_ASSERT(pk_mirror, !pk_v_cq02h || ph_cq02h[pk_s_cq02h * 2 +: 2] == 2'd2)
   // Each lane's registers: GPR AG - rg + k, predicate AP - rp + k; its
   // position and sections (park-lost: every GPR whole, at 0; full rows:
@@ -688,6 +699,15 @@ module ooe_rename #(
   assign rqn0_cq02h  = (rq_s_cq02h | rsl_cq02h) & ~rlq_cq02h;
   assign rqn1_cq02h  = rqn0_cq02h & ~fo_cq02h;
   assign fo_nx_cq02h = fin_cq02h ? front_of(rqn1_cq02h, ra_nx_cq02h) : front_of(rqn0_cq02h, ra_nx_cq02h);
+  // What the front's flop is written: under front-two-hot, a second bit
+  // beside the front's (OA 717 (c): the select on fo reads one bit only
+  // while front_one_hot holds, and this break must trip it).
+  logic [S-1:0] fo_w_cq02h;
+`ifdef CCV_CHECK_RENAME
+  assign fo_w_cq02h = ctl_fo2 && fo_nx_cq02h != '0 ? fo_nx_cq02h | {fo_nx_cq02h[S-2:0], fo_nx_cq02h[S-1]} : fo_nx_cq02h;
+`else
+  assign fo_w_cq02h = fo_nx_cq02h;
+`endif
   // The go's lead: a queued slot ready next cycle.
   logic [S-1:0] rdy_nx_cq02h;
   always_comb begin
@@ -727,7 +747,7 @@ module ooe_rename #(
       ph_cq02h   <= ph_nx_cq02h;
       rc_cq02h   <= rc_nx_cq02h;
       ra_cq02h   <= ra_nx_cq02h;
-      fo_cq02h   <= fo_nx_cq02h;
+      fo_cq02h   <= fo_w_cq02h;
       rb_cq02h   <= rbusy_l_cq02h;
       rq_o_cq02h <= rq_nx_cq02h;
       rdy_o_cq02h <= rdy_nx_cq02h;
@@ -836,17 +856,29 @@ module ooe_rename #(
       if (cwt_en_cq01h) cwt_cq02h[s * 32 +: 32] <= rst_r01h ? '0 : cwd_cq01h[s * 32 +: 32];
   end
   logic [NC*10-1:0] c_w_cq02h;   // src0..2, the destination (as it is set), the old destination
+  // Candidate c's destination width, cwt_cq02h[s * 32 + 2 * dst +: 2]: the
+  // same indexed read, written as an AND-OR over the destination's decode
+  // (the decode ooe_ren1's writer map shares), not a mux on its bits, so
+  // they drive one decode (NGD-3, c_dst_cq01h's fanout term).
+  function automatic logic [1:0] cwdst(input int s, input int c);
+    logic [1:0] v;
+    v = '0;
+    for (int e = 0; e < 16; e++)
+      v = v | (cwt_cq02h[s * 32 + 2 * e +: 2] & {2{c_dst_cq01h[c * 4 +: 4] == 4'(e)}});
+    cwdst = v;
+  endfunction
   for (genvar s = 0; s < S; s++) begin : g_cwr
     for (genvar h = 0; h < R; h++) begin : g_h
       for (genvar i = 0; i < 3; i++) begin : g_i
         assign c_w_cq02h[(h * S + s) * 10 + i * 2 +: 2] =
           cwt_cq02h[s * 32 + 2 * c_src_cq01h[((h * S + s) * 3 + i) * 4 +: 4] +: 2];
       end
+      logic [1:0] cwo_cq02h;   // the old destination's own width (cwt_cq02h's)
+      assign cwo_cq02h = cwdst(s, h * S + s);
       assign c_w_cq02h[(h * S + s) * 10 + 6 +: 2] =
-        c_wset_cq01h[h * S + s] ? c_wnew_cq01h[(h * S + s) * 2 +: 2]
-                                : cwt_cq02h[s * 32 + 2 * c_dst_cq01h[(h * S + s) * 4 +: 4] +: 2];
+        c_wset_cq01h[h * S + s] ? c_wnew_cq01h[(h * S + s) * 2 +: 2] : cwo_cq02h;
       // The old destination's own width, for a merge's placement (slice 6).
-      assign c_w_cq02h[(h * S + s) * 10 + 8 +: 2] = cwt_cq02h[s * 32 + 2 * c_dst_cq01h[(h * S + s) * 4 +: 4] +: 2];
+      assign c_w_cq02h[(h * S + s) * 10 + 8 +: 2] = cwo_cq02h;
     end
   end
   logic [NC*XF-1:0] c_xw_cq02h;
@@ -1340,7 +1372,7 @@ module ooe_rename #(
     .fl_pchi_cq03h(fl_pchi_cq04h), .fl_gnsec_cq03h(fl_gnsec_cq04h), .fl_palloc_cq03h(fl_palloc_cq04h),
     .fl_store_cq03h(fl_store_cq04h)
 `ifdef CCV_CHECK_RENAME
-    , .ctl_pst
+    , .ctl_pst_cq03h(ctl_pst_cq04h)
 `endif
     );
   // -- Rename's counters (slice 7b; OI-73, OI-74, OI-75; OA's revs 207, 208, 213-216)
@@ -1882,7 +1914,7 @@ module ooe_rename #(
     .grp_dep_cq02h(grp_dep_cq04h), .grp_code_cq02h(grp_code_cq04h), .prv_dep_cq02h(prv_dep_cq04h),
     .prv_code_cq02h(prv_code_cq04h), .akind_cq02h(akind_cq04h), .acls_cq02h(acls_cq04h)
 `ifdef CCV_CHECK_RENAME
-    , .ctl_noprv
+    , .ctl_noprv_cq02h(ctl_noprv_cq04h)
 `endif
     );
 

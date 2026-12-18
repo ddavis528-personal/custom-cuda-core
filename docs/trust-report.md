@@ -60,7 +60,7 @@ so this is a build artifact rather than something to remember.
 | `rtl/ooe/ooe_mempl.sv` | `CCV_L_W_MEM_OP` | `CCV_P_W_CTA_SLOT`, `CCV_P_W_ROB_IDX`, `CCV_P_W_RS_IDX` |
 | `rtl/ooe/ooe_ren2.sv` | `CCV_OP_PRF_COPY` | `CCV_LANE_CONTEXTS`, `CCV_P_CORE_ID`, `CCV_P_FOOT_MIN_ADDR`, `CCV_P_FOOT_MIN_COLLECTIVE`, `CCV_P_FOOT_MIN_FP`, `CCV_P_FOOT_MIN_INT`, `CCV_P_FOOT_MIN_PRED`, `CCV_P_FOOT_MIN_SFU` |
 | `rtl/ooe/ooe_sched.sv` | — | `CCV_MEMOP_CREDITS` |
-| `rtl/ooe/ooe_wake.sv` | — | `CCV_LAT_L1_CMPL`, `CCV_LAT_L1_WAKE` |
+| `rtl/ooe/ooe_wake.sv` | — | `CCV_LAT_BYP_PEN_INT_FP`, `CCV_LAT_BYP_PEN_SAME`, `CCV_LAT_BYP_PEN_SFU`, `CCV_LAT_COLLECTIVE`, `CCV_LAT_L1_CMPL`, `CCV_LAT_L1_WAKE`, `CCV_LAT_LANE`, `CCV_LAT_LANE_BYP`, `CCV_LAT_RCU`, `CCV_LAT_SFU` |
 | `rtl/pca/pca_div.sv` | — | `CCV_W_FAIR_CNT` |
 | `rtl/pca/pca_eng.sv` | — | `CCV_W_FAIR_CNT` |
 | `rtl/rau/rau_admit.sv` | — | `CCV_P_GRID_ENTRIES`, `CCV_P_MAX_CTA`, `CCV_P_RAU_SEARCH_LEN` |
@@ -225,7 +225,7 @@ to code that merely carries it, which will not.
 | `CCV_P_BYP_GROUPS` | 8 | med | LANE per-block session (register OA-4) |
 | `CCV_P_LAT_CLASSES` | 8 | med | LANE per-block session (register OA-4) |
 | `CCV_P_W_BYP_GROUP` | 3 | med | LANE per-block session (register OA-4) |
-| `CCV_P_W_SCHED_ATTR` | 21 | med | DEC per-block session, with the LANE and RCU op-class list (A-62, A-66) |
+| `CCV_P_W_SCHED_ATTR` | 22 | med | DEC per-block session, with the LANE and RCU op-class list (A-62, A-66) |
 | `CCV_L_W_CLASS` | 3 | low | DEC block session -- is class derivable from opcode? |
 | `CCV_L_W_CSR_WORD` | 6 | low | AR 520, TI-801: a slot is sent [7:2] only |
 | `CCV_L_W_ITLB_ENTRY` | 64 | low | MMU session, with the page-table format |

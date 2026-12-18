@@ -364,6 +364,12 @@ for c in no-ath no-xr no-held lnd-early no-kill-lead no-ev-lead no-free rsa-no-c
     say "  control $c (slot)" "caught"
   fi
 done
+# OA 715 (2): the map-wait hold's directed case; mpw-drop must trip its own check.
+if out=$(SLOT_CONTROL=mpw-drop "$dir/slot_tb" 3 2>&1) || ! echo "$out" | grep -q "drained while its map waits"; then
+  say "  control mpw-drop (slot)" "MISSED"; fail=1
+else
+  say "  control mpw-drop (slot)" "caught"
+fi
 
 # ooe_rcupl and ooe_mempl (OA 435 (2)(3)), the issue and memop formatters,
 # driven from the model's grants and sends (scenario pl: the random tests,
@@ -796,6 +802,14 @@ if grep -q "CCV rat_restore_after_retire failed" <<<"$a_out"; then
 else
   say "  control ret-late (rat, rat_restore_after_retire assertion)" "MISSED"; fail=1
 fi
+# piece (f): rstl-drop (the restore lead alone) must fire rst_led, the
+# assertion CCV-L23's u_rat.rstl_cq00h read in ccv_ooe is bound to.
+a_out=$(RAT_CONTROL=rstl-drop "$dir/rat_tb" 3 +verilator+error+limit+1000000 2>&1)
+if grep -q "CCV rst_led failed" <<<"$a_out"; then
+  say "  control rstl-drop (rat, rst_led assertion)" "caught"
+else
+  say "  control rstl-drop (rat, rst_led assertion)" "MISSED"; fail=1
+fi
 
 # ooe_ratmap (OA 435 (8)): ccv_ooe_rcu_map and the parked layout, against
 # the model's maps as the adapter queues them and its parked layout,
@@ -830,6 +844,15 @@ if grep -q "CCV read_not_written failed" <<<"$a_out"; then
   say "  control read-at-write (ratmap, read_not_written assertion)" "caught"
 else
   say "  control read-at-write (ratmap, read_not_written assertion)" "MISSED"; fail=1
+fi
+# piece (f): rq-not-restoring (a restore request to a slot not restoring)
+# must fire rq_restoring, the assertion CCV-L23's u_ratmap.rq_cq02h read in
+# ccv_ooe is bound to.
+a_out=$(RATMAP_CONTROL=rq-not-restoring "$dir/ratmap_tb" 3 +verilator+error+limit+1000000 2>&1)
+if grep -q "CCV rq_restoring failed" <<<"$a_out"; then
+  say "  control rq-not-restoring (ratmap, rq_restoring assertion)" "caught"
+else
+  say "  control rq-not-restoring (ratmap, rq_restoring assertion)" "MISSED"; fail=1
 fi
 
 # Rename 1 (OI-67): ooe_headrd per slot, ooe_ren1, the Rename 1 register and
@@ -872,10 +895,10 @@ done
 # sectioned rows (NS 4, slice 6: the narrow allocator), its random cores
 # held to the decided form (its directed cores, timed for whole rows, are
 # the first build's).
-for cfg in "rename - 25 drop-free,no-lead,no-write-bits,no-hold,drop-restore,no-reads,no-grant,no-cw-write,no-spec,no-prv,pw-drop,pn-late,po-skip,pw-lost,fill-order,late-fill,drop-tgt-add,tg-rank,no-sq-l,restore-late,port-steer,slot-rot,drop-confirm,restore-slow,rbusy-late,no-pk-byp,rstl-drop,rq-late" \
+for cfg in "rename - 25 drop-free,no-lead,no-write-bits,no-hold,drop-restore,no-reads,no-grant,no-cw-write,no-spec,no-prv,pw-drop,pn-late,po-skip,pw-lost,fill-order,late-fill,drop-tgt-add,tg-rank,no-sq-l,restore-late,port-steer,slot-rot,drop-confirm,restore-slow,rbusy-late,no-pk-byp,rstl-drop,rq-late,front-two-hot" \
            "rename_ceil RENAME_FLOORS=4,8 0 -" \
            "rename_scarce RENAME_NAMES=144,24 25 no-take-q,no-take-q2,unmet-now,no-last-take,no-room-take,pool-en-short:8,no-tqa" \
-           "rename_sec RENAME_SECTIONS=1 25 drop-free,no-lead,no-reads,no-merge,no-cw-write,pend-follows,fill-order,port-steer,park-lost,restore-kept,no-rsl-lead,no-pk-lead,no-pk-byp,restore-cand,restore-rt,rq-late"; do
+           "rename_sec RENAME_SECTIONS=1 25 drop-free,no-lead,no-reads,no-merge,no-cw-write,pend-follows,fill-order,port-steer,park-lost,restore-kept,no-rsl-lead,no-pk-lead,no-pk-byp,restore-cand,restore-rt,rq-late,front-two-hot"; do
   set -- $cfg
   name=$1 env=$2 nseeds=$3 ctls=$4
   [ "$nseeds" = 25 ] && nseeds=$seeds
@@ -937,11 +960,12 @@ for cfg in "rename - 25 drop-free,no-lead,no-write-bits,no-hold,drop-restore,no-
   # (ii) no-pk-byp, pks_not_read_written; (iii) restore-cand, restore_name,
   # and restore-rt, restore_no_rt; (v) rstl-drop, rstl_exact; no-pk-lead,
   # pk_led; no-rsl-lead, rsl_led; and rq-late, the bench's own check of
-  # the map request (a bench line, not an assertion: "=" marks it).
+  # the map request (a bench line, not an assertion: "=" marks it); and
+  # front-two-hot, front_one_hot (OA 717 (c): the one-hot select's control).
   for ca in po-skip:po_seen pw-lost:pw_conserve restore-late:rename_after_restore restore-slow:restore_bound \
             rbusy-late:rbusy_no_take no-pk-byp:pks_not_read_written restore-cand:restore_name \
             restore-rt:restore_no_rt rstl-drop:rstl_exact no-pk-lead:pk_led no-rsl-lead:rsl_led \
-            "rq-late:=restore map request differs"; do
+            "rq-late:=restore map request differs" front-two-hot:front_one_hot; do
     c=${ca%%:*} a=${ca#*:}
     case ",$ctls," in *,$c,*) ;; *) continue;; esac
     a_out=$(RENAME_CONTROL=$c "$dir/rename_tb" 3 +verilator+error+limit+1000000 2>&1)

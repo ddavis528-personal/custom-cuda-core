@@ -2,12 +2,19 @@
   "_comment": "CCV-L23's cross-module loops of ooe_rename (OA 481-516): u_gfree's section allocations sa_v/sa_row/sa_sec (OA-498), returns rt_v/rt_row (OA-501) and leads sa_l/rt_l (OA-502); u_go's px, pool_en, room_g/p and unmet_g/p (OA 509, OA 516); and the read-backs of u_ren1's c_gk/c_pk and u_ren1nr's pn_gname/pn_pname (OA 509, OA 516); each signed by OA in the register.",
   "reads": {
     "u_gfree.sa_v_cq01h": {
-      "from": "u_ren1n.n_sa_v",
+      "from": {
+        "cone": [
+          "n_rs_cq03h",
+          "n_v_cq03h",
+          "n_gwe_cq03h"
+        ],
+        "ahead": {
+          "n_rs_cq03h": 2,
+          "n_v_cq03h": 2,
+          "n_gwe_cq03h": 2
+        }
+      },
       "ahead": 2,
-      "loop": [
-        "u_gfree",
-        "u_ren1n"
-      ],
       "assert": [
         "sec_alloc_free",
         "sec_free_live"
@@ -16,15 +23,54 @@
         "sa-late"
       ],
       "by": "OA",
-      "date": "2026-11-24",
-      "why": "u_gfree's section state (OI-81/82): Rename 2's section allocations leave u_ren1n at 03 and reach the free list's write at its 01 two cycles after the candidates they consumed left it at 02; the free list's candidates and avail are read ahead of them by design, its pend/wr masks covering the two in-flight cycles. A late allocation leaves a section free in its state that is not: sec_free_live and sec_alloc_free catch it (control sa-late)."
+      "date": "2026-12-18",
+      "why": "u_gfree's section state (OI-81/82): Rename 2's section allocations leave u_ren1n at 03 and reach the free list's write at its 01 two cycles after the candidates they consumed left it at 02; the free list's candidates and avail are read ahead of them by design, its pend/wr masks covering the two in-flight cycles. A late allocation leaves a section free in its state that is not: sec_free_live and sec_alloc_free catch it (control sa-late).",
+      "loop": [
+        "u_gfree.alloc_v_cq02h",
+        "n_gwe_cq03h"
+      ]
     },
     "u_gfree.sa_row_cq01h": {
-      "from": "u_ren1n.n_sa_row",
+      "from": {
+        "cone": [
+          "u_gfree.cand_row_cq02h",
+          "u_gfree.cand_v_cq02h",
+          "u_gfree.cand_same_cq02h",
+          "n_gwe_cq03h",
+          "n_rs_cq03h",
+          "n_slot_cq03h",
+          "no_na_cq03h",
+          "nq_al_cq03h",
+          "nq_hm_cq03h",
+          "nq_k_cq03h",
+          "q_galloc_cq03h",
+          "q_idx_cq03h",
+          "qo_gs_cq03h",
+          "qo_gv_cq03h",
+          "wq_cq03h"
+        ],
+        "ahead": {
+          "u_gfree.cand_row_cq02h": 1,
+          "u_gfree.cand_v_cq02h": 1,
+          "u_gfree.cand_same_cq02h": 1,
+          "n_gwe_cq03h": 2,
+          "n_rs_cq03h": 2,
+          "n_slot_cq03h": 2,
+          "no_na_cq03h": 2,
+          "nq_al_cq03h": 2,
+          "nq_hm_cq03h": 2,
+          "nq_k_cq03h": 2,
+          "q_galloc_cq03h": 2,
+          "q_idx_cq03h": 2,
+          "qo_gs_cq03h": 2,
+          "qo_gv_cq03h": 2,
+          "wq_cq03h": 2
+        }
+      },
       "ahead": 2,
       "loop": [
-        "u_gfree",
-        "u_ren1n"
+        "u_gfree.alloc_v_cq02h",
+        "n_gwe_cq03h"
       ],
       "assert": [
         "sec_alloc_free",
@@ -34,16 +80,37 @@
         "sa-late"
       ],
       "by": "OA",
-      "date": "2026-11-24",
+      "date": "2026-12-18",
       "why": "u_gfree's section state (OI-81/82): Rename 2's section allocations leave u_ren1n at 03 and reach the free list's write at its 01 two cycles after the candidates they consumed left it at 02; the free list's candidates and avail are read ahead of them by design, its pend/wr masks covering the two in-flight cycles. A late allocation leaves a section free in its state that is not: sec_free_live and sec_alloc_free catch it (control sa-late)."
     },
     "u_gfree.sa_sec_cq01h": {
-      "from": "u_ren1n.n_sa_sec",
+      "from": {
+        "cone": [
+          "n_rs_cq03h",
+          "n_sec_cq03h",
+          "n_pos_cq03h",
+          "no_na_cq03h",
+          "nq_al_cq03h",
+          "nq_hm_cq03h",
+          "nq_k_cq03h",
+          "qo_gs_cq03h",
+          "qo_gv_cq03h",
+          "wq_cq03h"
+        ],
+        "ahead": {
+          "n_rs_cq03h": 2,
+          "n_sec_cq03h": 2,
+          "n_pos_cq03h": 2,
+          "no_na_cq03h": 2,
+          "nq_al_cq03h": 2,
+          "nq_hm_cq03h": 2,
+          "nq_k_cq03h": 2,
+          "qo_gs_cq03h": 2,
+          "qo_gv_cq03h": 2,
+          "wq_cq03h": 2
+        }
+      },
       "ahead": 2,
-      "loop": [
-        "u_gfree",
-        "u_ren1n"
-      ],
       "assert": [
         "sec_alloc_free",
         "sec_free_live"
@@ -52,15 +119,45 @@
         "sa-late"
       ],
       "by": "OA",
-      "date": "2026-11-24",
-      "why": "u_gfree's section state (OI-81/82): Rename 2's section allocations leave u_ren1n at 03 and reach the free list's write at its 01 two cycles after the candidates they consumed left it at 02; the free list's candidates and avail are read ahead of them by design, its pend/wr masks covering the two in-flight cycles. A late allocation leaves a section free in its state that is not: sec_free_live and sec_alloc_free catch it (control sa-late)."
+      "date": "2026-12-18",
+      "why": "u_gfree's section state (OI-81/82): Rename 2's section allocations leave u_ren1n at 03 and reach the free list's write at its 01 two cycles after the candidates they consumed left it at 02; the free list's candidates and avail are read ahead of them by design, its pend/wr masks covering the two in-flight cycles. A late allocation leaves a section free in its state that is not: sec_free_live and sec_alloc_free catch it (control sa-late).",
+      "readback": true
     },
     "u_gfree.rt_v_cq01h": {
-      "from": "u_ren1n.n_rt_v",
+      "from": {
+        "cone": [
+          "n_rs_cq03h",
+          "u_gfree.cand_v_cq02h",
+          "u_gfree.cand_same_cq02h",
+          "n_gwe_cq03h",
+          "n_slot_cq03h",
+          "no_na_cq03h",
+          "nq_al_cq03h",
+          "nq_hm_cq03h",
+          "nq_k_cq03h",
+          "qo_gs_cq03h",
+          "qo_gv_cq03h",
+          "wq_cq03h"
+        ],
+        "ahead": {
+          "n_rs_cq03h": 2,
+          "u_gfree.cand_v_cq02h": 1,
+          "u_gfree.cand_same_cq02h": 1,
+          "n_gwe_cq03h": 2,
+          "n_slot_cq03h": 2,
+          "no_na_cq03h": 2,
+          "nq_al_cq03h": 2,
+          "nq_hm_cq03h": 2,
+          "nq_k_cq03h": 2,
+          "qo_gs_cq03h": 2,
+          "qo_gv_cq03h": 2,
+          "wq_cq03h": 2
+        }
+      },
       "ahead": 2,
       "loop": [
-        "u_gfree",
-        "u_ren1n"
+        "u_gfree.alloc_v_cq02h",
+        "n_gwe_cq03h"
       ],
       "assert": [
         "rt_of_grant"
@@ -69,7 +166,7 @@
         "rt-late"
       ],
       "by": "OA",
-      "date": "2026-11-24",
+      "date": "2026-12-18",
       "why": "u_gfree's returns (OI-81/82): Rename 2 returns a granted row it did not use; the return leaves u_ren1n at 03 and reaches the free list's pending register at its 01 two cycles after the grant left it at 02, the edge after the grant. A late return names a row granted two edges back: rt_of_grant (the grants a cycle older, check-only) catches it (control rt-late)."
     },
     "u_gfree.rt_row_cq01h": {
@@ -92,10 +189,26 @@
     "u_gfree.sa_l_cq00h": {
       "from": {
         "cone": [
-          "u_go.lane_v_cq02h"
+          "u_go.lane_v_cq02h",
+          "u_go.lane_c_cq02h",
+          "u_gfree.alloc_v_cq02h",
+          "u_pfree.alloc_v_cq02h",
+          "fo_cq02h",
+          "ph_cq02h",
+          "rb_cq02h",
+          "rgc_cq02h",
+          "rpc_cq02h"
         ],
         "ahead": {
-          "u_go.lane_v_cq02h": 2
+          "u_go.lane_v_cq02h": 2,
+          "u_go.lane_c_cq02h": 2,
+          "u_gfree.alloc_v_cq02h": 2,
+          "u_pfree.alloc_v_cq02h": 2,
+          "fo_cq02h": 2,
+          "ph_cq02h": 2,
+          "rb_cq02h": 2,
+          "rgc_cq02h": 2,
+          "rpc_cq02h": 2
         }
       },
       "loop": [
@@ -110,7 +223,7 @@
         "sal-late"
       ],
       "by": "OA",
-      "date": "2026-11-24",
+      "date": "2026-12-18",
       "why": "u_gfree's section-allocation lead (OI-81/82, OA-499): a lane that writes a GPR leads its sections into the free list a cycle ahead; u_go grants the lane at 02 (lane_v_cq02h) and the lead is the free list's 00, two stages ahead by design. The loop closes through the frees by owner: fsp_cq03h into the slot counters (ucg_cq04h), u_go's room_g and its fitsw register, back to lane_v. A late lead leaves an allocation unled: sa_led catches it (control sal-late)."
     },
     "u_gfree.rt_l_cq00h": {
@@ -118,12 +231,26 @@
         "cone": [
           "u_go.lane_v_cq02h",
           "u_go.lane_c_cq02h",
-          "cwt_cq02h"
+          "cwt_cq02h",
+          "u_gfree.alloc_v_cq02h",
+          "u_pfree.alloc_v_cq02h",
+          "fo_cq02h",
+          "ph_cq02h",
+          "rb_cq02h",
+          "rgc_cq02h",
+          "rpc_cq02h"
         ],
         "ahead": {
           "u_go.lane_v_cq02h": 2,
           "u_go.lane_c_cq02h": 2,
-          "cwt_cq02h": 2
+          "cwt_cq02h": 2,
+          "u_gfree.alloc_v_cq02h": 2,
+          "u_pfree.alloc_v_cq02h": 2,
+          "fo_cq02h": 2,
+          "ph_cq02h": 2,
+          "rb_cq02h": 2,
+          "rgc_cq02h": 2,
+          "rpc_cq02h": 2
         }
       },
       "loop": [
@@ -138,7 +265,7 @@
         "rtl-late"
       ],
       "by": "OA",
-      "date": "2026-11-24",
+      "date": "2026-12-18",
       "why": "u_gfree's return lead (OI-81/82, OA-499): a narrow lane may return its row next cycle, led into the free list a cycle ahead from u_go's grant at 02 (lane_v, lane_c) and the lane's codes (cwt_cq02h); the lead is the free list's 00, two stages ahead by design. The loop closes as sa_l's, through fsp_cq03h, ucg_cq04h and u_go's room_g/fitsw. A late lead leaves a return unled: rt_led catches it (control rtl-late)."
     },
     "u_go.px_cq01h": {
@@ -423,6 +550,63 @@
       "by": "OA",
       "date": "2026-11-27",
       "why": "the go's unmet-demand count (OA 509, OA 516; OI-114, OI-134): u_go grants lanes at 02; they cross u_ren1 into l_v, whose takes the parent counts into tq_ps_cq03h, the free list's fill ufp_cq04h and the registered unmet ur_p_cq05h, read back by u_go as unmet at 01, two to four cycles on. A stale unmet is safe while the lagged take corrects it; the last take dropped over-grants: no_over_grant_room catches it (control no-last-take)."
+    },
+    "u_go.rbusy_l_cq00h": {
+      "from": {
+        "cone": [
+          "rq_s_cq02h",
+          "u_gfree.alloc_v_cq02h",
+          "u_pfree.alloc_v_cq02h",
+          "fo_cq02h",
+          "mpd_cq02h",
+          "ph_cq02h",
+          "rbd_cq02h",
+          "rd1s_cq02h",
+          "rgc_cq02h",
+          "rgnz_cq02h",
+          "rp1s_cq02h",
+          "rpc_cq02h",
+          "rpnz_cq02h"
+        ],
+        "ahead": {
+          "rq_s_cq02h": 2,
+          "u_gfree.alloc_v_cq02h": 2,
+          "u_pfree.alloc_v_cq02h": 2,
+          "fo_cq02h": 2,
+          "mpd_cq02h": 2,
+          "ph_cq02h": 2,
+          "rbd_cq02h": 2,
+          "rd1s_cq02h": 2,
+          "rgc_cq02h": 2,
+          "rgnz_cq02h": 2,
+          "rp1s_cq02h": 2,
+          "rpc_cq02h": 2,
+          "rpnz_cq02h": 2
+        }
+      },
+      "loop": [
+        "u_go.wt_cq02h",
+        "u_gfree.alloc_req_cq01h>rqh_cq02h>alloc_v_cq02h"
+      ],
+      "assert": [
+        "rbusy_no_take"
+      ],
+      "control": [
+        "rbusy-late"
+      ],
+      "by": "OA",
+      "date": "2026-12-18",
+      "why": "OA 709 (B)(i), piece (f) (OI-427): the restore-allocate's lead to the go. Rename computes rbusy at its 02 from the restore queue's next state (a queued slot ready next cycle: rq_s, the front fo, the phase ph, the free lists' grants and the counts that finish the front), and the go reads it at its 00 to block every slot's take at its 02, the cycle the restore's lanes hold the ports (rb). The go's own takes (wt) and the free lists' grants (alloc_v) feed that next state, so the read closes two loops, each two cycles ahead. A late rbusy lets the go take a lane the restore holds: rbusy_no_take catches it (control rbusy-late, the go's rbusy a cycle late)."
+    }
+  },
+  "table": {
+    "pks_cq03h": {
+      "readers": [
+        "fpk_cq02h"
+      ],
+      "by": "OA",
+      "date": "2026-12-18",
+      "why": "ooe_rename's per-slot parked layout (piece (f), OI-427; OA 709 (B)(ii)): pk's lead writes a queued slot's restored positions and widths into pks at 02 (tagged 03); the restore lanes read the front's word at 02 through the one-hot front fo, long after the write. pks_not_read_written holds the table read off the slot's write (the write-before-read hold: a same-cycle arrival takes the bypass pkd instead); control no-pk-byp breaks it."
     }
   }
 }

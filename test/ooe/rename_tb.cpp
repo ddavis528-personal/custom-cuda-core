@@ -614,6 +614,7 @@ void clearInputs() {
   dut->ctl_rstd = control == "rstl-drop";
   dut->ctl_rsrt = control == "restore-rt";
   dut->ctl_rqlt = control == "rq-late";
+  dut->ctl_fo2 = control == "front-two-hot";
   clearAll(dut->run_cq01h, S * LB);
   clearAll(dut->ret_cq01h, S * LT);
   dut->reach_cq01h = 0;
