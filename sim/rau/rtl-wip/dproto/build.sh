@@ -284,6 +284,43 @@ rp("  `CCV_ASSERT(rf_copy, rst_r02h || rfo_q_ca02h == rf_x_ca02h)\n",
    "      (((({WT1{t1ld_ca02h[c]}} & eaot_s_ca02h) | ({WT1{t1kp_ca02h[c]}} & ct1_q_ca02h[c])) == ct1_v_ca02h[c]) &&\n"
    "       ((({WPL{plld_ca02h[c]}} & ebdp_q_ca02h) | ({WPL{plkp_ca02h[c]}} & cpl_q_ca02h[c])) == cpl_v_ca02h[c])))\n"
    "  end\n")
+# step 136 (CG-2): shallow enables. Each enable below is widened to a superset
+# read from flops only, a cone within 8 NGD: a register loads its unchanged
+# value when the superset holds and the exact condition does not.
+#  - c1q/c1p/c1o: |mmin(x) is within |x, x within the pick sets' _dv flops
+#  - hbd, lpl: |low32(cbpx) is within |cbp_v_dv
+#  - dclr: dclr_n is zero unless a kill end or a free (hfrf within hfr_q)
+#  - the slot rows, sag, sfc, eqb copies: a free event (eaop_s 0) is within
+#    eaov_q with no pick (eaop_s's hacm OR was the deep term)
+#  - pl, counter 8, cnz: eaov_q in place of eaop_s's decode
+rp("  assign c1m_en_ca02h = (|mq_ca02h) | (|mp_ca02h) | (|mo_ca02h) | (|c1q_q_ca02h) | (|c1p_q_ca02h) | (|c1o_q_ca02h);\n",
+   "  assign c1m_en_ca02h = (|eqb_dv_ca02h) | (|epb_dv_ca02h) | (PROV & (|eob_dv_ca02h)) |\n"
+   "                        (|c1q_q_ca02h) | (|c1p_q_ca02h) | (|c1o_q_ca02h);   // step 136: within 8 NGD\n")
+rp("  assign hbd_en_ca02h = (|bw1_ca02h) | (|hbd_q_ca02h);\n", "")
+rp("  logic [NW-1:0] cbp_v_dv_ca02h ;\n",
+   "  logic [NW-1:0] cbp_v_dv_ca02h ;\n"
+   "  assign hbd_en_ca02h = (|cbp_v_dv_ca02h) | (|hbd_q_ca02h);   // step 136\n")
+rp("  assign lpl_en_ca02h = (|bw1_ca02h) | (|lpl_q_ca02h);\n",
+   "  assign lpl_en_ca02h = (|cbp_v_dv_ca02h) | (|lpl_q_ca02h);   // step 136\n")
+rp("  assign dclr_en_ca02h = |(dclr_n_ca02h ^ dclr_q_ca02h);\n",
+   "  assign dclr_en_ca02h = ekev_q_ca02h | (|hfr_q_ca02h) | (|dclr_q_ca02h);   // step 136\n")
+rp("  assign sl_en_ca02h = (eaov_s_ca02h & (eaop_s_ca02h == 2'd0)) | ekev_q_ca02h |",
+   "  assign sl_en_ca02h = eafr_ca02h | ekev_q_ca02h |")
+rp("  assign slr_en_ca02h = (eaov_s_ca02h & (eaop_s_ca02h == 2'd0)) | ekev_q_ca02h |",
+   "  assign slr_en_ca02h = eafr_ca02h | ekev_q_ca02h |")
+rp("  assign sa_en_ca02h = (|sgn_ca02h) | (eaov_s_ca02h & (eaop_s_ca02h == 2'd0)) | ekev_q_ca02h;\n",
+   "  assign sa_en_ca02h = (|sgn_ca02h) | eafr_ca02h | ekev_q_ca02h;\n")
+rp("  assign pl_en_ca02h = edmv_q_ca02h | (eaov_s_ca02h & (eaop_s_ca02h != 2'd1)) | ebdv_q_ca02h | drf_ca02h |",
+   "  assign pl_en_ca02h = edmv_q_ca02h | eaov_q_ca02h | ebdv_q_ca02h | drf_ca02h |")
+rp("  logic [NW-1:0] ao1h_ca02h;\n",
+   "  logic eafr_ca02h;   // step 136: within a free event (eaop_s 0), from flops\n"
+   "  assign eafr_ca02h = eaov_q_ca02h & !(|hpk_q_ca02h);\n"
+   "  `CCV_ASSERT(eafr_cover, rst_r02h || !(eaov_s_ca02h && eaop_s_ca02h == 2'd0) || eafr_ca02h)\n"
+   "  logic [NW-1:0] ao1h_ca02h;\n")
+rp("    for (int i = 0; i < NCN; i++) cz_en_ca02h |= (cinc_ca02h[i] != '0) | (cclr_ca02h[i] & cnz_q_ca02h[i]);\n",
+   "    for (int i = 0; i < NCN; i++) cz_en_ca02h |= ((i == 8) ? eaov_q_ca02h : (cinc_ca02h[i] != '0)) | (cclr_ca02h[i] & cnz_q_ca02h[i]);   // step 136\n")
+rp("    assign cn_en_ca02h = (cclr_ca02h[i] & cnz_q_ca02h[i]) | (cinc_ca02h[i] != '0);\n",
+   "    assign cn_en_ca02h = (cclr_ca02h[i] & cnz_q_ca02h[i]) | ((i == 8) ? eaov_q_ca02h : (cinc_ca02h[i] != '0));   // step 136\n")
 open(p, "w").write(s)
 PY
 rm -rf "$t"

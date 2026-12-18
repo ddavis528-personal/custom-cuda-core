@@ -551,7 +551,6 @@ module rau_ctx #(
   assign hpk_en_ca02h = aocr_q_ca02h[0] | (|hpk_q_ca02h);
   logic hbd_en_ca02h;
   logic [NW-1:0]  bw1_ca02h;
-  assign hbd_en_ca02h = (|bw1_ca02h) | (|hbd_q_ca02h);
   logic hd0_en_ca02h;
   logic           mig3_ca02h;
   assign hd0_en_ca02h = mig3_ca02h | (|hd0_q_ca02h);
@@ -602,6 +601,9 @@ module rau_ctx #(
     if (hty_en_ca02h) for (int c = 0; c < NW; c++) hty_q_ca02h[c] <= ((syc_ca01h & (syw_ca01h == WW'(c))) | twh0_ca01h[c] | mwh0_ca01h[c]) & !dead_ca01h & !kin_ca02h[c];   // tsy's kill per bit
     if (htr_en_ca02h) for (int c = 0; c < NW; c++) htr_q_ca02h[c] <= mrc_ca01h & (mrw_ca01h == WW'(c)) & !dead_ca01h & !kin_ca02h[c];   // tmr's kill per bit
   end
+  logic eafr_ca02h;   // step 136: within a free event (eaop_s 0), from flops
+  assign eafr_ca02h = eaov_q_ca02h & !(|hpk_q_ca02h);
+  `CCV_ASSERT(eafr_cover, rst_r02h || !(eaov_s_ca02h && eaop_s_ca02h == 2'd0) || eafr_ca02h)
   logic [NW-1:0] ao1h_ca02h;
   assign ao1h_ca02h = hfr_q_ca02h | hacm_ca02h | hpk_q_ca02h;
   always_comb begin
@@ -1040,6 +1042,7 @@ module rau_ctx #(
   logic [NW-1:0] cfp_v_dv_ca02h ;
   logic [NW-1:0] cap_v_dv_ca02h ;
   logic [NW-1:0] cbp_v_dv_ca02h ;
+  assign hbd_en_ca02h = (|cbp_v_dv_ca02h) | (|hbd_q_ca02h);   // step 136
   logic [NW-1:0] cd0_v_dv_ca02h ;
   logic [NW-1:0] rdl_dv_ca02h ;
   logic [NW-1:0] rdy_v_dv_ca02h ;
@@ -1857,7 +1860,8 @@ module rau_ctx #(
     end
   end
   logic c1m_en_ca02h;   // either side nonzero: a zero mask stays zero
-  assign c1m_en_ca02h = (|mq_ca02h) | (|mp_ca02h) | (|mo_ca02h) | (|c1q_q_ca02h) | (|c1p_q_ca02h) | (|c1o_q_ca02h);
+  assign c1m_en_ca02h = (|eqb_dv_ca02h) | (|epb_dv_ca02h) | (PROV & (|eob_dv_ca02h)) |
+                        (|c1q_q_ca02h) | (|c1p_q_ca02h) | (|c1o_q_ca02h);   // step 136: within 8 NGD
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) begin
       c1q_q_ca02h <= '0; c1p_q_ca02h <= '0; c1o_q_ca02h <= '0;
@@ -2065,7 +2069,7 @@ module rau_ctx #(
   logic sfq_en_ca02h;
   assign sfq_en_ca02h = syl_ca02h | (|sfq_q_ca02h);
   logic lpl_en_ca02h;
-  assign lpl_en_ca02h = (|bw1_ca02h) | (|lpl_q_ca02h);
+  assign lpl_en_ca02h = (|cbp_v_dv_ca02h) | (|lpl_q_ca02h);   // step 136
   always_ff @(posedge rau_core_clk) begin
     if (sfq_en_ca02h) sfq_q_ca02h <= {NS{syfr_ca02h}} & sfs1x_ca02h;
     if (lpl_en_ca02h) lpl_q_ca02h <= {NP{bfnd_ca02h}} & bplr1_ca02h;
@@ -2459,12 +2463,12 @@ module rau_ctx #(
     if (t1_en_ca02h)
       for (int u = 0; u < NT; u++) begin t1c_q_ca02h[u] <= t1c_v_ca02h[u]; t1h_q_ca02h[u] <= t1h_v_ca02h[u]; t1o_q_ca02h[u] <= t1o_v_ca02h[u]; end
   end
-  assign sl_en_ca02h = (eaov_s_ca02h & (eaop_s_ca02h == 2'd0)) | ekev_q_ca02h |
+  assign sl_en_ca02h = eafr_ca02h | ekev_q_ca02h |
                      (esyv_q_ca02h & ((esyo_q_ca02h == 2'd0) | esyd_q_ca02h)) | aev_q_ca02h;
   // step 129 (CG-2, CG-3): the slot rows' two halves, each under the events
   // that move it: retire and free flags (rtf, rtk, sfr, adms) and the
   // pending-sync pair (adms, mcd)
-  assign slr_en_ca02h = (eaov_s_ca02h & (eaop_s_ca02h == 2'd0)) | ekev_q_ca02h |
+  assign slr_en_ca02h = eafr_ca02h | ekev_q_ca02h |
                       (esyv_q_ca02h & (esyo_q_ca02h == 2'd0)) | aev_q_ca02h;
   logic slc_en_ca02h;
   assign slc_en_ca02h = (esyv_q_ca02h & (esyo_q_ca02h == 2'd1) & esyd_q_ca02h) | aev_q_ca02h;
@@ -2489,13 +2493,13 @@ module rau_ctx #(
   logic [NS-1:0] sgn_ca02h;
   always_comb for (int s = 0; s < NS; s++) sgn_ca02h[s] = sag_q_ca02h[s] != 2'(DRR);
   logic sa_en_ca02h;
-  assign sa_en_ca02h = (|sgn_ca02h) | (eaov_s_ca02h & (eaop_s_ca02h == 2'd0)) | ekev_q_ca02h;
+  assign sa_en_ca02h = (|sgn_ca02h) | eafr_ca02h | ekev_q_ca02h;
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) for (int s = 0; s < NS; s++) sag_q_ca02h[s] <= '0;
     else if (sa_en_ca02h) for (int s = 0; s < NS; s++) sag_q_ca02h[s] <= sat1(sag_v_ca02h[s]);
   end
   logic pl_en_ca02h;
-  assign pl_en_ca02h = edmv_q_ca02h | (eaov_s_ca02h & (eaop_s_ca02h != 2'd1)) | ebdv_q_ca02h | drf_ca02h |
+  assign pl_en_ca02h = edmv_q_ca02h | eaov_q_ca02h | ebdv_q_ca02h | drf_ca02h |
                      ekev_q_ca02h | aev_q_ca02h;
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) begin
@@ -2907,7 +2911,7 @@ module rau_ctx #(
   // the flops it loads from, and its own
   logic [NW-1:0] dclr_q_ca02h;
   logic dclr_en_ca02h;
-  assign dclr_en_ca02h = |(dclr_n_ca02h ^ dclr_q_ca02h);
+  assign dclr_en_ca02h = ekev_q_ca02h | (|hfr_q_ca02h) | (|dclr_q_ca02h);   // step 136
   always_ff @(posedge rau_core_clk) begin
     if (o_rst_r02h) dclr_q_ca02h <= '0;
     else if (dclr_en_ca02h) dclr_q_ca02h <= dclr_n_ca02h;
@@ -2970,7 +2974,7 @@ module rau_ctx #(
   logic cz_en_ca02h;   // an increment, or a clear of a nonzero counter
   always_comb begin
     cz_en_ca02h = 1'b0;
-    for (int i = 0; i < NCN; i++) cz_en_ca02h |= (cinc_ca02h[i] != '0) | (cclr_ca02h[i] & cnz_q_ca02h[i]);
+    for (int i = 0; i < NCN; i++) cz_en_ca02h |= ((i == 8) ? eaov_q_ca02h : (cinc_ca02h[i] != '0)) | (cclr_ca02h[i] & cnz_q_ca02h[i]);   // step 136
   end
   always_ff @(posedge rau_core_clk) begin
     if (o_rst_r02h) cnz_q_ca02h <= '0;
@@ -2980,7 +2984,7 @@ module rau_ctx #(
     logic [31:0] sum_ca02h;
     assign sum_ca02h = inc2(cnt_q_ca02h[i], cinc_ca02h[i]);
     logic        cn_en_ca02h;
-    assign cn_en_ca02h = (cclr_ca02h[i] & cnz_q_ca02h[i]) | (cinc_ca02h[i] != '0);
+    assign cn_en_ca02h = (cclr_ca02h[i] & cnz_q_ca02h[i]) | ((i == 8) ? eaov_q_ca02h : (cinc_ca02h[i] != '0));   // step 136
     always_ff @(posedge rau_core_clk) begin
       if (o_rst_r02h) cnt_q_ca02h[i] <= '0;
       else if (cn_en_ca02h) cnt_q_ca02h[i] <= cclr_ca02h[i] ? 32'(cinc_ca02h[i]) : sum_ca02h;
