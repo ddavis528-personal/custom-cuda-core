@@ -14,10 +14,10 @@ approved). Wake only on notices or Daniel.
   params, stubs), IN (gate, lint, formal flow, ratchets), WA (architecture,
   budgets). Never pick an NGD budget. No dates on tasks.
 - Merge only a SWEEP-n source commit, or a peer's pushed branch that bears
-  on WI's work, with a merge commit. Newest: SWEEP aa073be25; TI's
-  25383a7e1 (ccr-183cc441-doowtf, TI-818's 6-bit CSR word).
-- Register: WI tab rev 147; last minted WI row WI-86 (next WI-87).
-  Bookmarks: WA 207, RAU tab 189, TI 827, PI 65, IN 75, SW 40 (rest as in Next item 4).
+  on WI's work, with a merge commit. Newest: SWEEP-12 a1c70b703; TI's
+  430a88182 (ccr-183cc441-doowtf, TI-880/883/884/887 with WI-87's patch).
+- Register: WI tab rev 149; last minted WI row WI-87 (next WI-88).
+  Bookmarks: WA 207, RAU tab 189, TI 879, PI 65, IN 75, SW 40, SI 8.
 - A container restart kills a running gate: gate-wait exit 4, then rerun
   gate-push with CCV_RESUME=1. The gate's abc run can leave cecmiter.aig in
   the tree: delete it after the gate.
@@ -29,6 +29,19 @@ approved). Wake only on notices or Daniel.
 - WI/history.md: Earlier, Older, Register state (grep only).
 
 ## Next, in order (newest first)
+- 9c3b02ca3 PUSHED (steps 128-135; SCOPED PASS, ~4 h: cg 5944 s, ngd
+  4506 s). wk then merged TI's 430a88182 (1367c4d12; TI-891 asked) and
+  carries step 136 (ebf26f8d0): CG-2 enables widened to flop-only
+  supersets (c1m, hbd, lpl, dclr, sl/slr/sa via eafr + eafr_cover, pl,
+  cnt[8], cnz). Bench at baseline. Measure $S/cg136.log: CG-2 down to
+  cnt[8] 10.5, cxa 8.3, eqb_dv 10.3, fbwoh 12.5, sag_v_dv 17.1, sen 16.1;
+  CG-3 74 (dclr newly 28%/54%: narrow it to ekev&(ekem|km) | hfr | q);
+  CG-4 107 flops. CG-3 = changes per ENABLED cycle, so a superset costs
+  CG-3: the slot rows (sl/slr/sfc/eqb 3-11%), sa 1%, cz 3% fail it
+  either way; they need per-slot exact enables or a flopped enable.
+  NEXT: dclr; the six CG-2 groups; CG-3; waivers; stw; move.
+  Open (WI): V-64 under the RAU model on transp4/contend (SI-6; known
+  WI-27/28 with OI, waits on OI-305 (18)).
 - STATE (scratch worktrees under $S = the session scratchpad): pushed
   435f0aed4 (TI-834 kv margin; WI-82 updated). w2 holds steps 126-127,
   IN-29 (rau_admit dead 16.3 -> 12.1, its flow ratchet entry removed) and
