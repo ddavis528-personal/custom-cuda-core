@@ -104,6 +104,13 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   DA ADOPTED A (DA .156640, rev 156, 12-19; Daniel: "Yes the new results
   are very compelling - let's adopt"; MA, MI notified). MA-75 drop
   reversed. Watch MI's miu_pass NGD (vs 24.7), flops, overlap control.
+  SUPERSEDED (MA 625-629, MI-230..232): A's gain is from lifting miu_rec S1's
+  1-line-request/cycle cap, not the merge. Cap 4 out (33.2 NGD, 26k flops,
+  831k cells). Cap 2 ruled: 2-stage S1, same-page pair per miu_pass pick,
+  merged write; ~290k cells, 9k flops, cm32 -23.6% vs base; units <=220k.
+  Daniel approved in MA's chat if cm128 no worse than cap 1 and S1 within
+  0.2% of cap 1 (MA 628). AR appended a correction citing MA 628 to the DA
+  row (DA rev 157), as MA 629 asked; no AR row. Watch MI's cm128/S1 at cap 2.
 - SA-29 (SA rev 37, Needs IS, AR): O-74 bar.init carry over arrivals from
   several instructions needs an order SYU doesn't keep; SA asks IS for (1)
   any legal interleaving or (2) complete-all-carry-none. Interim: ctx then
