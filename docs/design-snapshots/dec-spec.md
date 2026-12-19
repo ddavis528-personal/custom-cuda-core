@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=74 exported=2026-12-19 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 74 on 2026-12-19 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=75 exported=2026-12-19 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 75 on 2026-12-19 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # DEC — decode
 
@@ -501,6 +501,15 @@ D15 wins over D13 items 1, 4, 6, 7 and 9, and over D14 item 2. EI’s data: chec
   - (c1)’s bypass path, from X1’s registered count through the slot’s map and the composition to the pop, is 39.8. So the instruction is offered the cycle after X2 writes it, and **take-to-send goes from 3 to 4**, under D14 (3)’s cost rule. EI models (c1)’s three rules first, then reports S1, D13 (12)’s six redirect kernels and the per-kernel remainder losses. If S1 costs more than 0.2%, it goes to Daniel before (c1) is built in the RTL.
 
 **(c1)’s cost, accepted (EI-26; FA, 2026-12-19).** In the model, all 74 kernels are clean. S1 (vadd) costs +0.07%, the one cycle the bypass adds, which is inside FA’s 0.2%. The 74 together cost +0.68%: the bypass 0.52% and the conservative credit 0.21%, all of the credit’s cost from contend. The redirect kernels cost +1.4% to +3.5%. The remainder rule costs 2 cycles in one kernel, and the optional relief changes nothing, so it is not built. Take-to-send is 4. D11 (8)’s microtest and every latency quoted from it follow.
+
+**(c1) in the RTL: the head state a cycle late (EI-27; FA, 2026-12-19).** The RTL passes the bench, but measures 41.8 NGD in dec\_slot. Alone, dec\_map is 24.6 and dec\_sel 26.8; EI-25’s probes were too low. EI’s fix (1), which changes no rule, composes from all four walk starts at once and selects at the end: dec\_sel is 18.4, or 22.7 with the picks.
+
+- **Fix (2) is approved.** The pop’s effect on its own slot (the cursor, the head that stays, its rows) moves to the next cycle. The candidates are made from the older state, and the last pop’s flop chooses their rows: 19.8 behind the 3:1 mux.
+- **The rule changes.** A crack placed in part offers its remainder two cycles later, not one. No other instruction changes timing.
+- **The cost.** In the model (CCV\_DEC\_C1\_PARTS bit 8), all 74 kernels are clean, and the total (166,610) and S1 (1365) are unchanged from (c1). The kernels place a crack in part only twice, so they do not test the rule. Daniel’s rule is that general code sets the bar, not the kernels. FA therefore bounds the worst case directly. A chwidth.multi of n registers, placed alone, takes 3·ceil(n/6) − 2 cycles, against 2·ceil(n/6) − 1 under (c1). For 16 registers that is 7 cycles against 5, and an ld.pred or st.pred of 4 or fewer is rarely placed in part. That is a few cycles on a prologue or epilogue, so FA takes it.
+- **The condition.** EI adds a directed microtest: a loop of chwidth.multi at 16 registers, and of ld.pred over 4 predicates, each placed in part. Both run in both hosts and are checked exactly against the formula, with a negative control. EI also adds a bin for a remainder offered at the second cycle.
+- **E’s payload (older than (c1)).** D15 (1) puts the head select in E, with the six picked entries flopped, so t+4 runs only the formation (12.3) into pay\_d. If the RTL selects the head at t+4, the fix is D15 (1)’s E flops, not a new pay\_d budget.
+- **dec\_emit’s sm port (about 27).** EI tries copies of the pointer and the picks from each start, and comes back to FA only if those fail. The credit loop’s feedback file (cv, cc) goes to AR to sign when the RTL lands.
 
 **Contracts set before the block's session (AR, 2026-10-23).**
 
