@@ -173,6 +173,7 @@ private:
       else n.mig_wake_lead = m;
     }
     n.decision_lat = envu("CCV_RAU_DECISION_LAT", n.decision_lat);
+    n.fb_resv_lat = envu("CCV_RAU_FB_RESV_LAT", n.fb_resv_lat);
     n.grant_static = envs("CCV_RAU_GRANT_STATIC", "0") != "0";
     n.pick_stages = envu("CCV_RAU_PICK_STAGES", n.pick_stages);
   n.fb_view = envu("CCV_RAU_FB_VIEW", n.fb_view);

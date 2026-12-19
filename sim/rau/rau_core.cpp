@@ -739,7 +739,7 @@ void Core::decideFallback(const In &in, Out &o) {
   post_.push_back([this, t1, waiter] {
     fb_fired_ = true;
     fb_resv_ = true;
-    fbvis_ = lat();
+    fbvis_ = lat() + k_.fb_resv_lat;
     fb_resv_t1_ = t1;
     fb_resv_waiter_ = waiter;
     ++stat_["fallbacks"];

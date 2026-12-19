@@ -237,6 +237,11 @@ struct Knobs {
   /// that disables it (a slot taken, a context picked, a kill) at once, as
   /// the RTL's in-flight masks would. 0 is the model as ruled.
   unsigned decision_lat = 0;       ///< CCV_RAU_DECISION_LAT
+  /// WA re:WI-95 (a) (a measurement, not a policy): the fallback's
+  /// reservation is seen this many cycles later than the demote's, as when
+  /// fbr/fbrt/fbrw load from a registered decision. Its slot is masked from
+  /// the other pickers at once (the registered victim's mask in the gap).
+  unsigned fb_resv_lat = 0;        ///< CCV_RAU_FB_RESV_LAT
   /// WA rev 143 (WI-65 (8) (ii)): each alloc kind's grant is its want and
   /// no higher kind's want on a shared channel, one level (not the chain of
   /// taken flags with a second credit). Off: the model as ruled before D.
