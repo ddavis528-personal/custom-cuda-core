@@ -1,6 +1,6 @@
 # TI handoff (top-level implementation)
 
-Updated 2026-12-17. Front page (tier 1, .claude/handoff/README.md); detail
+Updated 2026-12-18. Front page (tier 1, .claude/handoff/README.md); detail
 in .claude/handoff/TI/. TI owns the interface (schema, params, rtl/top,
 common, clk, macro, stubs, generators, interface/top/skel/kernel checks).
 Main checkout /home/user/custom-cuda-core, branch ti-sw4; pushes to
@@ -18,26 +18,35 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   SWEEP-n source before pushing.
 
 ## Runs in flight
-- LANDED 3f25615fe (TI-901; rung EI FI MI FA): FI-18 slot count (gen-ops
-  predecodeOfWord, stub.h slotsOfWord, FET charge, DEC stub pad, wp-unpadded
-  control under CCV_RAU_DEMOTE=occmo3: check-kernel exports demotion off),
-  CCV_DCU_CE_SECOND_UE (MI-219), MI's bins. Before it 2eebfbd68 (TI-899): RAU
-  wake restore, FET timed_parked (SI), kill mask/epoch hold (PI-34 (1)).
-- NEXT: PI-34 (2): gen-top pca_dpi.sv + CCV_PCA_RTL section in check-sv-hosted
-  after PI's test/pca/run-svh.sh (6f5e30ef8). Then TI-885 (FI-17 (h)).
-- MI adds its MI-149/150 control rows and three kernels on its own branch
-  (TI-898, TI-900); MI drops the AR 436 SKIPs (TI-890).
-- HOLD the makeMiu flip (MIU model default) until MI-218's six bins are reached,
-  cm128 is in and MA-75 is priced (DA, via MA rev 605).
-- MI-216 (TI-890): MI drops the two AR 436 model SKIPs in check-kernel on its
-  own branch (TI's consent); else TI does it after the SWEEP carrying 79394e96a.
-- Next pushes: ti-ops (SFU batch; OI-431), ti-rs (PI-32), pin 7596190+ (SA,
-  CP-115). Run NOTHING heavy while a gate runs (two OOM kills).
+- LANDED 98b99aee3 (TI-911; rung FA EI MI IN DI): FA-32 ccv_op_dec (TI-905's
+  role-ordered type, D13 (3) rev 66) + EI-20 info facts + ccv_op_slots +
+  --complete (off; FA-34); the makeMiu flip (MIU model default, DA via MA-75;
+  told Daniel it rests on MA's relay): check-kernel pca-kill-keeps-late miu
+  pin 12->2, refill-no-exec under the stub, gate-scope sim/miu -> rcu_ls.
+  Before it d15d7d4d5 (TI-907, MI-221 wrong-path imm sign).
+- LANDED 63c12cc39 (TI-913 at rev 900; rung FA EI FI IN): ti-bal, EI-22,
+  FA-35 (1)-(3), IN-119; told IN of check-cg's OOM in the miu_* units.
+- ti-dec (scratch 4d9b9663a): SWEEP 782156840 merge (a1b6ccbe0; check-kernel
+  conflict took the SWEEP's AR 436 block, untested under MIU model), FA-36 at FA rev 118 (84a34f0cf: SETS 128 = 64 KiB on Daniel's
+  ruling via FA, no-alias require, LINE_ACCESSES derived = 1; fet_core.h's
+  32 is FI's to change). Merged 63c12cc39 (0224100fc); now: build, run
+  check-kernel + sv-hosted, gate-push ti-dec, answer FA-36, ring FA.
+- LANDED 48463ec75 (TI-916 at rev 903, corrects TI-914; rung WI): cr_src THR_OUT (default 0; thr_q 0.0 NGD at 1; unit cr_src_throut). kv_ca01h 24.8 on this tip: only 0.2 margin until WI lands WI-82. 7980b1d23 LANDED earlier (TI-915, FA-36).
+- Next pushes, in order (TI-912, SI-8): after ti-bal and ti-dec, the SYU
+  rows (BAR_INIT + wait-phase rows, MONITOR flip; TI-862 (9), TI-872) once OI
+  decodes sched_attr bit 21 (DONE: OI-442, 4570baf19; spec in TI/syu-batch.md); then the pin
+  to 7596190+ (CP-115, SA; AR-534 rides it). Then ti-ops (SFU batch; OI-431, waits RI's half), ti-rs (PI-32),
+  gate-scratch/TI-wait 541f1f227 (code_bounds; waits WI rau_block, MI
+  miu_block), pin 7596190+ (SA, CP-115) then AR-534 CCV_W_CODE_IMAGE isa.
+- FA-34: rows for the 285 unclaimed records (kernel-reachable first), then
+  gen-ops --complete default, before DEC/FET RTL sign-off.
+- Queued (low): MI-228, MIU stub wedges on unbounded coremark128 with the DCU
+  stub at cycle 306,508 (memop response_within_n every cycle, retired 101631;
+  a memop credit never returned); triage with CCV_MIU_IMPL=stub
+  CCV_DCU_IMPL=stub ccv-skel --cycles 310000, answer MI-228.
 - Queued: TI-885 DEC stub fetch_fault crack + CRU/FET invalidate handle;
-  TI-884 controls once OI reads final_exit on waits.
-- FET merges (TI-881, FA F15 (19)/(20)): per-lane record cursor, uop tid
-  PC+mask, per-lane order_ok, fet_group_dependent bin; after the above.
-- Register: TI tab's last row is TI-887 at rev 875.
+  TI-884 controls once OI reads final_exit on waits; TI-881 FET merges.
+- Register: TI tab's last row is TI-916 at rev 903 (re:WI-91, THR_OUT landed, TI-914 corrected; rung WI). TI-915 rev 902 (FA-36). EI re:TI-913 (EI rev 54) needs nothing. SW route (TI-910) answered.
 
 ## Next, in order (session task list mirrors this)
 1. CLAUDE.md start lines: LANE (RA, docs/lane-arch.md) and SYU (SA,

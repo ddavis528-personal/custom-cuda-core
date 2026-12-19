@@ -59,15 +59,16 @@ so this is a build artifact rather than something to remember.
 | `rtl/miu/miu_tlb.sv` | — | `CCV_W_PA_FOLD` |
 | `rtl/ooe/ccv_ooe.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
 | `rtl/ooe/ooe_mempl.sv` | `CCV_L_W_MEM_OP` | `CCV_P_W_CTA_SLOT`, `CCV_P_W_ROB_IDX`, `CCV_P_W_RS_IDX` |
+| `rtl/ooe/ooe_ren2.sv` | `CCV_OP_PRF_COPY` | `CCV_LANE_CONTEXTS`, `CCV_P_CORE_ID`, `CCV_P_FOOT_MIN_ADDR`, `CCV_P_FOOT_MIN_COLLECTIVE`, `CCV_P_FOOT_MIN_FP`, `CCV_P_FOOT_MIN_INT`, `CCV_P_FOOT_MIN_PRED`, `CCV_P_FOOT_MIN_SFU` |
 | `rtl/ooe/ooe_sched.sv` | — | `CCV_MEMOP_CREDITS` |
-| `rtl/ooe/ooe_wake.sv` | — | `CCV_LAT_L1_CMPL`, `CCV_LAT_L1_WAKE` |
+| `rtl/ooe/ooe_wake.sv` | — | `CCV_LAT_BYP_PEN_INT_FP`, `CCV_LAT_BYP_PEN_SAME`, `CCV_LAT_BYP_PEN_SFU`, `CCV_LAT_COLLECTIVE`, `CCV_LAT_L1_CMPL`, `CCV_LAT_L1_WAKE`, `CCV_LAT_LANE`, `CCV_LAT_LANE_BYP`, `CCV_LAT_RCU`, `CCV_LAT_SFU` |
 | `rtl/pca/ccv_pca.sv` | `CCV_L_W_CSR_WORD` | `CCV_CG_HYST_W` |
 | `rtl/pca/pca_csr.sv` | `CCV_L_W_CSR_WORD` | — |
 | `rtl/pca/pca_eng.sv` | — | `CCV_W_FAIR_CNT` |
 | `rtl/rau/rau_admit.sv` | — | `CCV_P_GRID_ENTRIES`, `CCV_P_MAX_CTA`, `CCV_P_RAU_SEARCH_LEN` |
 | `rtl/rau/rau_intake.sv` | `CCV_L_W_GRID_SEL` | `CCV_DEMOTION_THRESHOLD`, `CCV_PROGRESS_THRESHOLD`, `CCV_P_GRID_ENTRIES`, `CCV_W_DEMOTION_THRESHOLD` |
 | `rtl/rau/rau_kill.sv` | `CCV_L_W_CSR_WORD`, `CCV_L_W_GRID_SEL` | `CCV_CG_HYST_W`, `CCV_P_GRID_ENTRIES`, `CCV_P_MAX_CTA`, `CCV_P_W_KILL_EPOCH`, `CCV_RAU_KILL_LIMIT` |
-| `rtl/rcu/ccv_rcu.sv` | `CCV_L_OPERANDS_PER_LANE`, `CCV_L_W_OPCODE` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W`, `CCV_P_W_LANE_BYP_SEL`, `CCV_P_W_PHYS_PRED`, `CCV_P_W_PHYS_REG`, `CCV_P_W_ROB_TAG` |
+| `rtl/rcu/ccv_rcu.sv` | `CCV_L_OPERANDS_PER_LANE`, `CCV_L_W_CSR_WORD`, `CCV_L_W_OPCODE` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W`, `CCV_P_W_LANE_BYP_SEL`, `CCV_P_W_PHYS_PRED`, `CCV_P_W_PHYS_REG`, `CCV_P_W_ROB_TAG` |
 | `rtl/rcu/rcu_bank_slice.sv` | — | `CCV_P_PHYS_REGS`, `CCV_P_PHYS_ZERO` |
 | `rtl/rcu/rcu_isd.sv` | — | `CCV_P_PHYS_ZERO`, `CCV_P_W_PHYS_REG` |
 | `rtl/rcu/rcu_kill.sv` | — | `CCV_LAT_RCU_KILL_DRAIN`, `CCV_P_W_KILL_EPOCH` |
@@ -168,6 +169,7 @@ so this is a build artifact rather than something to remember.
 | `test/ooe/ooe_pl_tb.sv` | — | `CCV_P_W_RS_IDX` |
 | `test/ooe/ooe_trio.sv` | — | `CCV_LAT_L1_CMPL`, `CCV_LAT_L1_WAKE` |
 | `test/ooe/pl_tb.cpp` | — | — |
+| `test/ooe/rename_tb.cpp` | — | — |
 | `test/pca/fv_div.sv` | — | `CCV_W_FAIR_CNT` |
 | `test/pca/fv_eng.sv` | — | `CCV_W_FAIR_CNT` |
 | `test/pca/tb_cg_pca_clk.sv` | — | `CCV_CG_HYST_W` |
@@ -184,6 +186,7 @@ so this is a build artifact rather than something to remember.
 | `test/rcu/r_tb.cpp` | — | — |
 | `test/rcu/rcu_q53_chk.sv` | — | `CCV_LAT_LANE`, `CCV_LAT_SFU`, `CCV_P_PHYS_REGS`, `CCV_P_PHYS_ZERO`, `CCV_P_PRED_REGS`, `CCV_P_PRED_ZERO`, `CCV_P_W_PHYS_PRED`, `CCV_P_W_PHYS_REG`, `CCV_P_W_ROB_TAG` |
 | `test/rcu/tb_cg_rcu_clk.sv` | — | `CCV_CG_HYST_W` |
+| `test/rcu/tb_cg_rcu_csr_hdr.sv` | `CCV_L_W_CSR_WORD` | — |
 | `test/smoke/credit_smoke.sv` | — | `CCV_P_TIMEOUT_N` |
 
 ## Reach a source scan cannot see

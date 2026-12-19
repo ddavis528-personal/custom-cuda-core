@@ -261,7 +261,9 @@ MAP = [
     # kernels, the SV top, check-links' split tree and check-top's wiring
     # dump build them.
     ("sim/dcu/", ["skel", "kernel", "dcu_unit", "svh", "links", "top", "pca_stats"]),
-    ("sim/miu/", ["skel", "kernel", "miu_unit", "svh", "links", "top", "pca_stats"]),
+    # rcu_ls too since MIU's model became the skeleton's default (MA-75, the
+    # makeMiu flip): its loads set what the RCU's ports see.
+    ("sim/miu/", ["skel", "kernel", "miu_unit", "svh", "links", "top", "pca_stats", "rcu_ls"]),
     # WI's RAU model (WI-1, task 118), the same way: selected by CCV_RAU_IMPL.
     # rcu_ls too (WA-38, WI-69): run-lockstep.sh runs the RAU model
     # (CCV_RAU_IMPL=model), and OOE's and PCA's are the skeleton's defaults, so
@@ -650,7 +652,7 @@ def selftest():
     # scope left out let three scoped gates pass a RAU model change that
     # moved the RCU's restore timing (WI-69).
     ms = rcu_ls_models()
-    expect({"ooe", "rcu", "pca", "rau"} <= ms and not ms & {"dcu", "miu"},
+    expect({"ooe", "rcu", "pca", "rau", "miu"} <= ms and not ms & {"dcu"},
            "rcu_ls_models() misreads the defaults or run-lockstep.sh: %s" % sorted(ms))
     for b in sorted(ms):
         s, _ = scope(["sim/%s/%s_block.cpp" % (b, b)])

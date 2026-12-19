@@ -20,7 +20,7 @@ else
 fi
 
 for c in free-new shallow-cancel early-wake cmpl-wake-delay-ignored \
-         bypass-faster-than-contract complete-before-rs-free narrow-footprint no-alloc-lead late-event \
+         bypass-faster-than-contract complete-before-rs-free narrow-footprint memop-data-foot no-alloc-lead late-event \
          no-bar-fault fa-youngest no-width-fault no-format-fault \
          atom-off-head atom-early-wake atom-demote-mid rewind-order drain-early \
          no-refuse park-layout-lost final-exit-early cta-slot-zero discard-head kill-discard pred-copy-lost none-row-zero local-base width-from-dec fallback-report mlc-no-rearm count-uops launch-count-zero no-ceil-term \
@@ -34,7 +34,8 @@ for c in free-new shallow-cancel early-wake cmpl-wake-delay-ignored \
          late-no-reserve late-nonhead late-uncapped late-reserve-seen late-room-no-floor late-unfilled-now \
          late-zero-old late-nonhead-zold optb-unmarked optb-mem late-narrow-old late-masked \
           late-fill-cap late-ret-cap late-steal late-issue-overdraw free-pad mo-zero \
-          ath-late dp-no-exempt sq-gap-1 due-epoch-lost pc-kept-lost-rst wait-count-zero wait-bit-stuck; do
+          ath-late dp-no-exempt sq-gap-1 due-epoch-lost free1 pc-kept-lost-rst wait-count-zero wait-bit-stuck \
+          wait-guard-drop cause-stray old-redirect sfu-interval-off kill-keep-queue bar-credit-skip restore-count-extra v64-from-accept; do
   if grep -q "^  control $c  *caught$" "$log"; then
     say "control $c" "caught"
   else
@@ -42,7 +43,7 @@ for c in free-new shallow-cancel early-wake cmpl-wake-delay-ignored \
   fi
 done
 n=$(grep -c "^  control " "$log")
-if [ "$n" != 105 ]; then
-  say "control count" "$n, want 105 (add a new one to this list)"; fail=1
+if [ "$n" != 115 ]; then
+  say "control count" "$n, want 115 (add a new one to this list)"; fail=1
 fi
 exit $fail
