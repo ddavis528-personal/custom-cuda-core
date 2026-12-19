@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 726, IS 217, CP 169, OI 620, RA 247, RI 143, MA 630, FA 86, SA 32,
-DA 156, MI 256, WA 180, DI 317, TI 890, AR 585, SW 40, IN 55. MA 556
+Conventions 24, OA 726, IS 217, CP 169, OI 620, RA 247, RI 143, MA 631, FA 86, SA 32,
+DA 156, MI 256, WA 180, DI 319, TI 890, AR 585, SW 40, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -85,7 +85,11 @@ Full detail of every item, word for word: `MA/open-work.md`.
   a bench with tp ports (list only shrinks); 2d exit may keep tps off the
   L1-hit path, each checked idle (one-miss kernel fails), dcu_err landed,
   sums per module over a named interim top (DI rows IN); RTL top when the
-  tp list is empty. dcu-impl.md 2d row notes it. Wait: DI.
+  tp list is empty. dcu-impl.md 2d row notes it. DI-271 (DI 318): 54
+  CCV-L23 cross-module loop keys (358 per instance). MA 631 (rung DI, IN):
+  option 3, per-kind feedback entries, if IN agrees, else 1 generated
+  from them; 2 out. DI first checks phla/phv (10) and fix ce/row (7) for
+  frame misnumbering; then drafts, MA signs. Wait: IN's answer, DI's draft.
 - MI-218 / MA-75: DA (2026-12-18) flips makeMiu to the model now, MA-75
   dropped (MA 611, row .665847). Wait: TI applies the flip; MI then drives
   the six unreached bins by directed stimulus (MI-223), ahead of 1a.
