@@ -1,0 +1,883 @@
+//===-- syu_front.sv - SYU: the receiving ends, D, the op pipe, the kill ---===//
+//
+// Spec: docs/design-snapshots/syu-spec.md (live: CCV per-block architecture
+//       specs, SYU tab rev 120): S14 (partition and timing, P1, P4), S17
+//       (syu_front, SI-15's and SI-16's ruling: P6 and P7).
+// Model: sim/syu/syu_core.cpp: stageD() and dIssue()'s take (the drop and
+//       the reservation), checkHold() (P7), cruNeeds(), stageOp() (O1, O2),
+//       kill()'s purge of the bar queue, holdsCtx() (fhold), and the
+//       queues' credits (bar_taken_, op_taken_).
+//
+// One instance. The receiving ends of ccv_ooe_syu_bar and ccv_rau_syu_alloc
+// are flopped: the wrapper's boundary flop is R, and each channel's valid
+// leads its payload by a cycle (S17 (2)). front flops each valid (vb, vo:
+// a message lands this cycle) and D takes a message in the cycle it lands
+// (P6) when nothing is ahead of it; otherwise it is written to a free
+// entry of its queue (kBarQueue, kOpQueue: the credit depth).
+//
+// D (stageD), from the flops as the cycle starts: the eligible messages
+// are both queues' entries and the two ports, in landing order (one age
+// relation, an age matrix over the eight entries; the ports are the
+// youngest, a report ahead of an op at a tie). The oldest goes first; a
+// report then the op behind it may both go, and an op ends the take. A
+// report goes only if the cru test (a nanowait with a count, or an mwait,
+// needs cfree - frsv >= 1) and the check hold (P7: bar's check set as the
+// cycle starts, or an exit or an n = 0 init in fx or in bar's M for the
+// same slot) let it; a blocked report blocks the ops behind it. Nothing is
+// taken while fx holds (xhold, bar's: M busy with a counted report). A
+// report of a killed context (the slices' flop, unless an op 1 for it is
+// in O1 or O2) is taken and dropped; the rest load fx, the D/X register.
+//
+// The op pipe (P1): O1 holds the op D took, O2 the op that applies at M.
+// O1 moves to O2 as X moves to M and holds while X holds. Each stage's
+// contexts are decoded at source (R1): o1hit is syu_ctx's lead (op 1 its
+// warp mask, op 0 its slot's contexts and an op 1 to the slot in O2, ops 2
+// and 3 the warp), o2hit the contexts O2's op applies to. The slot table
+// (8 x 44: valid, base, count, contexts) is written from O2: op 1 sets a
+// slot, op 0 clears it. D reads base + id into fx's entry.
+//
+// The kill (P4): kill_valid's flop kv loads the mask and epoch (kmask,
+// kep), and the kill acts the cycle after, from those flops: it voids the
+// bar queue's and the port's reports of masked contexts (never an op) and
+// a masked fx. fhold: fx holds a context of the kill's mask.
+//
+// The credits: each a ccv_common_cr_dst (FLOPPED 1, PULSE 0, RET_MAX 1):
+// land_rel a message taken (or voided) at landing, land_hold one queued,
+// rel_n the queue's takes and voids; the credit leaves as logic into the
+// wrapper's credit flop (NGD-5's receiving twin, AR 434 (1)).
+//
+// Stage tags (CCV-L23): front's state is one stage, cb01h; every input,
+// the boundary flops' and the other modules' flops, is tagged cb00h. S17
+// numbers R (vb, vo, the queues), D and X (fx) apart; one tag keeps D's
+// take, which reads and writes the queues, fx and O1 in one cycle, free of
+// feedback declarations (SI's row to SA).
+//
+// Gates: each queue entry (vb/vo and its free entry), the queues' valid
+// bits, the age matrix (vb, vo), fx's data (vb, a queued report) and its
+// control (and fx valid), O1 (vo, a queued op, O1 valid), O2, each slot
+// row (O2's write), the kill's mask (kv). Ungated: vb, vo, kv, the kill's
+// act, the reset, and the ends' owed counts.
+//===----------------------------------------------------------------------===//
+`include "ccv_assert.svh"
+`define CCV_CLK syu_core_clk
+`define CCV_RST rst_r01h
+module syu_front #(
+  localparam int NW  = ccv_params_pkg::CCV_WARP_CONTEXTS,    // 32
+  localparam int WW  = ccv_params_pkg::CCV_W_WARP_ID,        // 5
+  localparam int SW  = ccv_prov_pkg::CCV_P_W_CTA_SLOT,       // 3
+  localparam int NS  = 1 << SW,                              // 8 CTA slots
+  localparam int IW  = ccv_params_pkg::CCV_W_BAR_ID,         // 4
+  localparam int LM  = ccv_params_pkg::CCV_W_LANE_MASK,      // 32
+  localparam int EW  = ccv_params_pkg::CCV_W_BAR_ENTRY,      // 6
+  localparam int BCW = ccv_params_pkg::CCV_L_W_BAR_COUNT,    // 5
+  localparam int LIW = ccv_params_pkg::CCV_W_LANE_IDX,       // 5
+  localparam int ICW = ccv_params_pkg::CCV_W_BAR_INIT_COUNT, // 10
+  localparam int CD  = ccv_params_pkg::CCV_CREDIT_DEPTH,     // 4: each queue's entries
+  localparam int FW  = 6,                                    // ans's cfree, signed
+  // ccv_ooe_syu_bar_t, LSB first: held, phase_mask (aux), guard_mask,
+  // issue_mask, bar_kind, barrier_id, cta_slot, warp_id.
+  localparam int B_PH = 1, B_GU = B_PH + LM, B_IS = B_GU + LM, B_KD = B_IS + LM,
+  localparam int B_ID = B_KD + 3, B_SL = B_ID + IW, B_WP = B_SL + SW, BPW = B_WP + WW,   // 112
+  // ccv_rau_syu_alloc_t, LSB first: last_lanes, warp_id, warp_mask,
+  // syu_alloc_op, barrier_count, barrier_base, cta_slot.
+  localparam int O_WP = LIW, O_MK = O_WP + WW, O_OP = O_MK + NW, O_CT = O_OP + 2,
+  localparam int O_BS = O_CT + BCW, O_SL = O_BS + EW, OPW = O_SL + SW                     // 58
+) (
+  input  logic                  syu_core_clk,
+  input  logic                  rst_n,
+  // The wrapper's boundary flops (R): each valid a cycle ahead of its payload.
+  input  logic                  bar_valid_cb00h,
+  input  logic [BPW-1:0]        bar_payload_cb00h,   // ccv_ooe_syu_bar_t
+  input  logic                  op_valid_cb00h,
+  input  logic [OPW-1:0]        op_payload_cb00h,    // ccv_rau_syu_alloc_t
+  input  logic                  kill_valid_cb00h,
+  input  logic [NW-1:0]         kill_warp_mask_cb00h,
+  input  logic [1:0]            kill_epoch_cb00h,
+  // bar's flops, as the cycle starts.
+  input  logic [NS-1:0]         chk_cb00h,           // a slot's check bits: any set
+  input  logic                  mla_cb00h,           // M holds an exit or an n = 0 init
+  input  logic [SW-1:0]         mlsl_cb00h,          //   its slot
+  input  logic                  xhold_cb00h,         // M is busy next cycle: fx and O1 hold
+  // ans's flop and the slices'.
+  input  logic signed [FW-1:0]  cfree_cb00h,         // cru_wait credits less queued and reserved
+  input  logic [NW-1:0]         killed_cb00h,        // each context's killed flop
+  // fx, the D/X register (bar's X, the slices' lead).
+  output logic                  fxv_o_cb01h,
+  output logic [WW-1:0]         fxw_o_cb01h,
+  output logic [SW-1:0]         fxsl_o_cb01h,
+  output logic [IW-1:0]         fxid_o_cb01h,
+  output logic [2:0]            fxkd_o_cb01h,
+  output logic [LM-1:0]         fxis_o_cb01h,
+  output logic [LM-1:0]         fxgu_o_cb01h,
+  output logic [LM-1:0]         fxax_o_cb01h,
+  output logic                  fxhd_o_cb01h,
+  output logic [EW-1:0]         fxent_o_cb01h,       // base[slot] + id
+  output logic [NW-1:0]         xhit_o_cb01h,        // fx's context, when its kind changes one
+  output logic [NW-1:0]         xr_o_cb01h,          // fx's context, when it reserves a cru credit (ans; S18)
+  // bar's array read: the queue's head and the landing flop.
+  output logic                  qne_o_cb01h,
+  output logic [WW-1:0]         qhw_o_cb01h,
+  output logic                  vb_o_cb01h,
+  // The op pipe.
+  output logic [NW-1:0]         o1hit_o_cb01h,
+  output logic [1:0]            o1k_o_cb01h,         // O1 holds an op 0 [0] or op 1 [1] (bar_row's lead, S18)
+  output logic                  o2v_o_cb01h,
+  output logic [3:0]            o2op_o_cb01h,        // one-hot: [0] free [1] alloc [2] demote [3] restore
+  output logic [NW-1:0]         o2hit_o_cb01h,
+  output logic [SW-1:0]         o2sl_o_cb01h,
+  output logic [WW-1:0]         o2w_o_cb01h,
+  output logic [NW-1:0]         o2mk_o_cb01h,
+  output logic [EW-1:0]         o2bs_o_cb01h,
+  output logic [BCW-1:0]        o2ct_o_cb01h,
+  output logic [LIW-1:0]        o2ll_o_cb01h,
+  // The kill's boundary flops, D's reservation, the kill's hold.
+  output logic                  kv_o_cb01h,
+  output logic [NW-1:0]         kmask_o_cb01h,
+  output logic [1:0]            kep_o_cb01h,
+  output logic                  frsv_o_cb01h,
+  output logic                  fhold_o_cb01h,
+  // The credits, into the wrapper's credit flops.
+  output logic                  bar_credit_o,
+  output logic                  op_credit_o
+);
+
+  localparam int NB = CD + 1;        // a channel's candidates: the entries, and the port at CD
+  localparam int NE = 2 * CD;        // the age matrix's entries: bar 0..CD-1, op CD..NE-1
+  localparam int NP = NE * (NE - 1) / 2;
+
+  // The bench's mutants (test/syu/run-rtl.sh), each a model behaviour the
+  // bench must catch.
+`ifdef CCV_MUT_FRONT_KILLKEEP
+  localparam bit M_KILLKEEP = 1'b1;   // the kill keeps a queued report
+`else
+  localparam bit M_KILLKEEP = 1'b0;
+`endif
+`ifdef CCV_MUT_FRONT_LATE
+  localparam bit M_LATE = 1'b1;       // P6 off: D takes a message a cycle after it lands
+`else
+  localparam bit M_LATE = 1'b0;
+`endif
+`ifdef CCV_MUT_FRONT_NOFRSV
+  localparam bit M_NOFRSV = 1'b1;     // the cru test without frsv
+`else
+  localparam bit M_NOFRSV = 1'b0;
+`endif
+`ifdef CCV_MUT_FRONT_NOLA
+  localparam bit M_NOLA = 1'b1;       // the check hold without the look-ahead
+`else
+  localparam bit M_NOLA = 1'b0;
+`endif
+`ifdef CCV_MUT_FRONT_NODROP
+  localparam bit M_NODROP = 1'b1;     // a killed context's report is issued, not dropped
+`else
+  localparam bit M_NODROP = 1'b0;
+`endif
+`ifdef CCV_MUT_FRONT_OPFIRST
+  localparam bit M_OPFIRST = 1'b1;    // an op overtakes an older report
+`else
+  localparam bit M_OPFIRST = 1'b0;
+`endif
+
+  // The pair (a, b), a < b, in the age matrix: set when a is the older.
+  function automatic int pix(input int a, input int b);
+    return a * (2 * NE - a - 1) / 2 + (b - a - 1);
+  endfunction
+
+  // ---- Reset (RST-1) ----
+  logic rst_cb01h_n;
+  always_ff @(posedge syu_core_clk) rst_cb01h_n <= rst_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cb01h_n;
+
+  // ---- The landing flops and the kill's (ungated) ----
+  (* keep *) logic vb_q_cb01h, kv_q_cb01h;   // D's, each with an output copy (NGD-7)
+  (* keep *) logic kact_q_cb01h, kact_h_cb01h;   // kact_h: hold_d's copy
+  logic vo_q_cb01h;
+  (* keep *) logic vb_k_cb01h, kv_k_cb01h;    // vb_o's and kv_o's copies
+  always_ff @(posedge syu_core_clk) begin
+    if (rst_r01h) begin
+      vb_q_cb01h   <= 1'b0;
+      vb_k_cb01h   <= 1'b0;
+      vo_q_cb01h   <= 1'b0;
+      kv_q_cb01h   <= 1'b0;
+      kv_k_cb01h   <= 1'b0;
+      kact_q_cb01h <= 1'b0;
+      kact_h_cb01h <= 1'b0;
+    end else begin
+      vb_q_cb01h   <= bar_valid_cb00h;
+      vb_k_cb01h   <= bar_valid_cb00h;
+      vo_q_cb01h   <= op_valid_cb00h;
+      kv_q_cb01h   <= kill_valid_cb00h;
+      kv_k_cb01h   <= kill_valid_cb00h;
+      kact_q_cb01h <= kv_q_cb01h;
+      kact_h_cb01h <= kv_q_cb01h;
+    end
+  end
+
+  // The kill's mask and epoch, loaded by kv: the mask lands with it (P4).
+  (* keep *) logic [NW-1:0] kmask_q_cb01h;   // kept apart from its copy (NGD-7)
+  (* keep *) logic [NW-1:0] kmask_k_cb01h;   // kmask_o's copy (NGD-7)
+  logic [1:0]    kep_q_cb01h;
+  logic          kmask_en_cb01h;
+  assign kmask_en_cb01h = kv_q_cb01h;
+  always_ff @(posedge syu_core_clk) begin
+    if (rst_r01h) begin
+      kmask_q_cb01h <= '0;
+      kmask_k_cb01h <= '0;
+      kep_q_cb01h   <= '0;
+    end else if (kmask_en_cb01h) begin
+      kmask_q_cb01h <= kill_warp_mask_cb00h;
+      kmask_k_cb01h <= kill_warp_mask_cb00h;
+      kep_q_cb01h   <= kill_epoch_cb00h;
+    end
+  end
+
+  // ---- The queues ----
+  // Flat vectors (CCV-L26): entry e's payload at [BPW*e +: BPW].
+  logic [CD*BPW-1:0] bq_q_cb01h;     // the bar queue's entries
+  logic [CD*OPW-1:0] oq_q_cb01h;     // the op queue's
+  logic [CD-1:0]     bv_q_cb01h, ov_q_cb01h;   // their valid bits
+  logic [CD-1:0]     kq_q_cb01h;               // each entry's bit of the kill's mask
+  (* keep *) logic   qne_k_cb01h;              // qne_o: a queued report (NGD-7)
+  logic [NP-1:0]     ag_q_cb01h;     // the age matrix
+
+  // The lowest free entry, written by the message landing this cycle
+  // whether or not D takes it (its valid bit says which).
+  logic [CD-1:0] bfr_cb01h, ofr_cb01h, wb_cb01h, wo_cb01h;
+  assign bfr_cb01h = ~bv_q_cb01h & (bv_q_cb01h + CD'(1));
+  assign ofr_cb01h = ~ov_q_cb01h & (ov_q_cb01h + CD'(1));
+  assign wb_cb01h  = bfr_cb01h & {CD{vb_q_cb01h}};
+  assign wo_cb01h  = ofr_cb01h & {CD{vo_q_cb01h}};
+
+  for (genvar e = 0; e < CD; e++) begin : g_q
+    logic           bq_en_cb01h, oq_en_cb01h;
+    logic [BPW-1:0] bq_cb01h;
+    logic [OPW-1:0] oq_cb01h;
+    assign bq_en_cb01h = wb_cb01h[e];
+    assign oq_en_cb01h = wo_cb01h[e];
+    always_ff @(posedge syu_core_clk) begin
+      if (rst_r01h)         bq_cb01h <= '0;
+      else if (bq_en_cb01h) bq_cb01h <= bar_payload_cb00h;
+    end
+    always_ff @(posedge syu_core_clk) begin
+      if (rst_r01h)         oq_cb01h <= '0;
+      else if (oq_en_cb01h) oq_cb01h <= op_payload_cb00h;
+    end
+    assign bq_q_cb01h[BPW*e +: BPW] = bq_cb01h;
+    assign oq_q_cb01h[OPW*e +: OPW] = oq_cb01h;
+  end
+
+  // The age matrix: an entry written this cycle is younger than every
+  // other; of the two written together, the report is the older.
+  logic [NE-1:0] w8_cb01h;
+  logic [NP-1:0] ag_n_cb01h;
+  logic          ag_en_cb01h;
+  assign w8_cb01h = {wo_cb01h, wb_cb01h};
+  for (genvar a = 0; a < NE; a++) begin : g_aga
+    for (genvar b = a + 1; b < NE; b++) begin : g_agb
+      assign ag_n_cb01h[pix(a, b)] = w8_cb01h[b] || (!w8_cb01h[a] && ag_q_cb01h[pix(a, b)]);
+    end
+  end
+  // Clocked only when the order changes (CG-3): a lone write to the entry
+  // that is already the youngest (light traffic writes entry 0 again and
+  // again) leaves the matrix as it is. yq, one-hot, is the youngest entry,
+  // a flop in the matrix's own gate, so the test is not the matrix's AND
+  // across a row (CG-2); yg, that AND, is only the assertion's. Reset makes
+  // entry 0 the youngest, as the cleared matrix says.
+  logic [NE-1:0] yg_cb01h, yq_q_cb01h, yq_n_cb01h;
+  logic          bst_cb01h, ost_cb01h;
+  always_comb
+    for (int e = 0; e < NE; e++) begin
+      yg_cb01h[e] = 1'b1;
+      for (int a = 0; a < NE; a++)
+        if (a < e && !ag_q_cb01h[pix(a, e)]) yg_cb01h[e] = 1'b0;
+        else if (a > e && ag_q_cb01h[pix(e, a)]) yg_cb01h[e] = 1'b0;
+    end
+  // A landing never meets a full queue (syu_front_bar_room, _op_room).
+  assign bst_cb01h = |(bfr_cb01h & yq_q_cb01h[CD-1:0]);
+  assign ost_cb01h = |(ofr_cb01h & yq_q_cb01h[NE-1:CD]);
+  assign ag_en_cb01h = (vb_q_cb01h && (vo_q_cb01h || !bst_cb01h)) ||
+                       (vo_q_cb01h && (vb_q_cb01h || !ost_cb01h));
+  assign yq_n_cb01h = vo_q_cb01h ? {ofr_cb01h, {CD{1'b0}}} : {{CD{1'b0}}, bfr_cb01h};
+  always_ff @(posedge syu_core_clk) begin
+    if (rst_r01h) begin
+      ag_q_cb01h <= '0;
+      yq_q_cb01h <= NE'(1);
+    end else if (ag_en_cb01h) begin
+      ag_q_cb01h <= ag_n_cb01h;
+      yq_q_cb01h <= yq_n_cb01h;
+    end
+  end
+
+  // ---- The candidates: the entries, and the port's message at CD ----
+  logic [NB*BPW-1:0] bp_cb01h;
+  logic [NB*OPW-1:0] op_cb01h;
+  assign bp_cb01h = {bar_payload_cb00h, bq_q_cb01h};
+  assign op_cb01h = {op_payload_cb00h, oq_q_cb01h};
+  logic [NB*WW-1:0] bw_cb01h;      // each report's warp, slot, id, kind, aux
+  logic [NB*SW-1:0] bs_cb01h;
+  logic [NB*IW-1:0] bi_cb01h;
+  logic [NB*3-1:0]  bk_cb01h;
+  logic [NB*LM-1:0] bx_cb01h;
+  always_comb
+    for (int i = 0; i < NB; i++) begin
+      bw_cb01h[WW*i +: WW] = bp_cb01h[BPW*i + B_WP +: WW];
+      bs_cb01h[SW*i +: SW] = bp_cb01h[BPW*i + B_SL +: SW];
+      bi_cb01h[IW*i +: IW] = bp_cb01h[BPW*i + B_ID +: IW];
+      bk_cb01h[3*i +: 3]   = bp_cb01h[BPW*i + B_KD +: 3];
+      bx_cb01h[LM*i +: LM] = bp_cb01h[BPW*i + B_PH +: LM];
+    end
+
+  // Landing order. bo(k, i): bar candidate k is older than bar candidate
+  // i; oo(k, j) the same for ops; bop(i, j): report i is older than op j.
+  function automatic logic eold(input logic [NP-1:0] ag, input int a, input int b);
+    return (a < b) ? ag[pix(a, b)] : !ag[pix(b, a)];
+  endfunction
+  function automatic logic bo(input logic [NP-1:0] ag, input int k, input int i);
+    return (k == CD) ? 1'b0 : (i == CD) ? 1'b1 : eold(ag, k, i);
+  endfunction
+  function automatic logic oo(input logic [NP-1:0] ag, input int k, input int j);
+    return (k == CD) ? 1'b0 : (j == CD) ? 1'b1 : eold(ag, CD + k, CD + j);
+  endfunction
+  function automatic logic bop(input logic [NP-1:0] ag, input int i, input int j);
+    return (j == CD) ? 1'b1 : (i == CD) ? 1'b0 : eold(ag, i, CD + j);
+  endfunction
+
+  // The fx and O1/O2 registers D reads (declared ahead).
+  (* keep *) logic fxv_q_cb01h, frsv_q_cb01h;   // D's, each with an output copy (NGD-7)
+  logic          fla_q_cb01h;
+  (* keep *) logic [WW-1:0] fxw_i_cb01h;    // fx's warp and slot, D's copies (NGD-7)
+  (* keep *) logic [SW-1:0] fxsl_i_cb01h;
+  logic          o1v_q_cb01h;
+  logic [3:0]    o1oh_q_cb01h;
+  logic [SW-1:0] o1sl_q_cb01h;
+  // O2's valid, op, slot and mask: the outputs' registers and front's own
+  // copies (NGD-7), each (* keep *).
+  (* keep *) logic          o2v_q_cb01h, o2v_i_cb01h;
+  (* keep *) logic [3:0]    o2oh_q_cb01h, o2oh_i_cb01h;
+  (* keep *) logic [SW-1:0] o2sl_q_cb01h, o2sl_i_cb01h;
+  (* keep *) logic [NW-1:0] o2mk_q_cb01h, o2mk_i_cb01h;
+  logic [WW-1:0] o1w_q_cb01h, o2w_q_cb01h;
+  logic [NW-1:0] o1mk_q_cb01h;
+  logic [EW-1:0] o1bs_q_cb01h, o2bs_q_cb01h;
+  logic [BCW-1:0] o1ct_q_cb01h, o2ct_q_cb01h;
+  logic [LIW-1:0] o1ll_q_cb01h, o2ll_q_cb01h;
+  logic [NS-1:0]     sv_q_cb01h;       // the slot table, slot s at [W*s +: W]
+  logic [NS*EW-1:0]  sb_q_cb01h;
+  logic [NS*BCW-1:0] sc_q_cb01h;
+  logic [NS*NW-1:0]  sm_q_cb01h;
+
+  // ---- The kill's voids (P4): the queue's and the port's reports ----
+  // An entry's place in the mask is its kq flop; the port's report reads
+  // the mask by its warp, on its own path only (it is the youngest, so no
+  // entry's order waits on it).
+  logic [NB-1:0] kvd_cb01h, km_cb01h;   // a candidate the acting kill voids; in the mask
+  assign km_cb01h = {kmask_q_cb01h[bw_cb01h[WW*CD +: WW]], kq_q_cb01h};
+  always_comb
+    for (int i = 0; i < NB; i++)
+      kvd_cb01h[i] = kact_q_cb01h && km_cb01h[i] && (i == CD || !M_KILLKEEP);
+
+  // ---- D's eligibility ----
+  logic [NB-1:0] bc_cb01h, oc_cb01h;   // eligible: valid and not voided
+  assign bc_cb01h = {vb_q_cb01h && !M_LATE, bv_q_cb01h} & ~kvd_cb01h;
+  assign oc_cb01h = {vo_q_cb01h && !M_LATE, ov_q_cb01h};
+
+  // rb: the oldest report; ob: the oldest op. nb (op j at [NB*j +: NB]):
+  // the reports older than op j. The oldest op goes first with no report
+  // older (opf), or behind the report D takes with exactly one (ops).
+  logic [NB-1:0]    rb_cb01h, ob_cb01h, z_cb01h, one_cb01h;
+  logic [NB*NB-1:0] nb_cb01h;
+  always_comb
+    for (int i = 0; i < NB; i++) begin
+      rb_cb01h[i] = bc_cb01h[i];
+      ob_cb01h[i] = oc_cb01h[i];
+      for (int k = 0; k < NB; k++)
+        if (k != i) begin
+          if (bc_cb01h[k] && bo(ag_q_cb01h, k, i)) rb_cb01h[i] = 1'b0;
+          if (oc_cb01h[k] && oo(ag_q_cb01h, k, i)) ob_cb01h[i] = 1'b0;
+        end
+      for (int k = 0; k < NB; k++) nb_cb01h[NB*i + k] = bc_cb01h[k] && bop(ag_q_cb01h, k, i);
+      z_cb01h[i]   = !(|nb_cb01h[NB*i +: NB]);
+      one_cb01h[i] = !z_cb01h[i];
+      for (int a = 0; a < NB; a++)
+        for (int k = a + 1; k < NB; k++)
+          if (nb_cb01h[NB*i + a] && nb_cb01h[NB*i + k]) one_cb01h[i] = 1'b0;
+    end
+  logic opf_cb01h, ops_cb01h, rf_cb01h;
+  assign opf_cb01h = |(ob_cb01h & z_cb01h);
+  assign ops_cb01h = |(ob_cb01h & one_cb01h);
+  assign rf_cb01h  = (|bc_cb01h) && !opf_cb01h;
+
+  // The cru test: cfree less D's reservation last cycle (frsv), >= 1.
+  logic cfok_cb01h;
+  assign cfok_cb01h = !cfree_cb00h[FW-1] &&
+                      ((frsv_q_cb01h && !M_NOFRSV) ? (|cfree_cb00h[FW-2:1]) : (|cfree_cb00h[FW-2:0]));
+
+  // Each report's tests: cruNeeds, the check hold (P7), the drop, the
+  // look-ahead an exit or n = 0 init sets, the kinds that change a context,
+  // and its entry.
+  // The drop is the report's context killed. S17 had it also wait for an
+  // op 1 in O1 or O2 to the context, which P1 makes unreachable (SA, re:SI-17,
+  // SA tab rev 55): w1 is that window, the assertion's alone.
+  logic o1p1_cb01h, o2p1_cb01h;
+  assign o1p1_cb01h = o1v_q_cb01h && o1oh_q_cb01h[1];
+  assign o2p1_cb01h = o2v_i_cb01h && o2oh_i_cb01h[1];
+  logic [NB-1:0]    cru_cb01h, chk_cb01h, blk_cb01h, drop_cb01h, la_cb01h, chg_cb01h, w1_cb01h;
+  logic [NB*EW-1:0] ent_cb01h;
+  always_comb
+    for (int i = 0; i < NB; i++) begin
+      cru_cb01h[i] = (bk_cb01h[3*i +: 3] == 3'd4 && (|bx_cb01h[LM*i +: LM])) || bk_cb01h[3*i +: 3] == 3'd5;
+      chk_cb01h[i] = chk_cb00h[bs_cb01h[SW*i +: SW]] ||
+                     (!M_NOLA && fla_q_cb01h && fxsl_i_cb01h == bs_cb01h[SW*i +: SW]) ||
+                     (!M_NOLA && mla_cb00h && mlsl_cb00h == bs_cb01h[SW*i +: SW]);
+      blk_cb01h[i]  = (cru_cb01h[i] && !cfok_cb01h) || chk_cb01h[i];
+      drop_cb01h[i] = !M_NODROP && killed_cb00h[bw_cb01h[WW*i +: WW]];
+      w1_cb01h[i]   = (o1p1_cb01h && o1mk_q_cb01h[bw_cb01h[WW*i +: WW]]) ||
+                      (o2p1_cb01h && o2mk_i_cb01h[bw_cb01h[WW*i +: WW]]);
+      la_cb01h[i]   = bk_cb01h[3*i +: 3] == 3'd3 ||
+                      (bk_cb01h[3*i +: 3] == 3'd7 && bx_cb01h[LM*i +: ICW] == '0);
+      chg_cb01h[i]  = bk_cb01h[3*i +: 3] == 3'd1 || bk_cb01h[3*i +: 3] == 3'd2 || bk_cb01h[3*i +: 3] == 3'd4 ||
+                      bk_cb01h[3*i +: 3] == 3'd5 || bk_cb01h[3*i +: 3] == 3'd6;
+      ent_cb01h[EW*i +: EW] = sb_q_cb01h[EW*bs_cb01h[SW*i +: SW] +: EW] + EW'(bi_cb01h[IW*i +: IW]);
+    end
+
+  // ---- The take ----
+  // kfx: fx's bit of the kill's mask, a flop kept as the queue's kq are.
+  // hold_d is the same hold for the data registers' muxes (fx's, O1's,
+  // about 200 loads), from (* keep *) copies of its flops, so the take's
+  // own hold drives only the control (depth).
+  logic hold_cb01h, hold_d_cb01h, tkr_cb01h, tko_cb01h, iss_cb01h;
+  (* keep *) logic kfx_q_cb01h, kfx_h_cb01h, fxv_h_cb01h;
+  logic [NB-1:0] tr_cb01h, to_cb01h;
+  assign hold_cb01h   = fxv_q_cb01h && xhold_cb00h && !(kact_q_cb01h && kfx_q_cb01h);
+  assign hold_d_cb01h = fxv_h_cb01h && xhold_cb00h && !(kact_h_cb01h && kfx_h_cb01h);
+  // tko: the oldest op goes first (opf), or behind the oldest report when
+  // D takes that (ops implies a report, so rf; written flat for depth).
+  // sd: rb without the port report's void, for everything D reads only
+  // with a take (a voided port report is never taken; with any report
+  // taken, sd is rb): the port's kill lookup stays off the fields' select.
+  logic [NB-1:0] sd_cb01h;
+  assign sd_cb01h = {!(|bc_cb01h[CD-1:0]), rb_cb01h[CD-1:0]};
+  logic rbk_cb01h;   // the oldest report is blocked
+  assign rbk_cb01h  = |(sd_cb01h & blk_cb01h);
+  assign tkr_cb01h  = !hold_cb01h && rf_cb01h && !rbk_cb01h;
+  assign tko_cb01h  = !hold_cb01h && (M_OPFIRST ? (|oc_cb01h) : (opf_cb01h || (ops_cb01h && !rbk_cb01h)));
+  assign tr_cb01h   = rb_cb01h & {NB{tkr_cb01h}};
+  assign to_cb01h   = ob_cb01h & {NB{tko_cb01h}};
+  assign iss_cb01h  = tkr_cb01h && !(|(sd_cb01h & drop_cb01h));
+
+  // The oldest report's fields (AND-OR on sd).
+  logic [BPW-1:0] sb_cb01h;
+  logic [EW-1:0]  se_cb01h;
+  logic           scru_cb01h, sla_cb01h, schg_cb01h, skm_cb01h;
+  always_comb begin
+    sb_cb01h = '0;
+    se_cb01h = '0;
+    for (int i = 0; i < NB; i++) begin
+      sb_cb01h |= bp_cb01h[BPW*i +: BPW] & {BPW{sd_cb01h[i]}};
+      se_cb01h |= ent_cb01h[EW*i +: EW] & {EW{sd_cb01h[i]}};
+    end
+  end
+  assign scru_cb01h = |(sd_cb01h & cru_cb01h);
+  assign sla_cb01h  = |(sd_cb01h & la_cb01h);
+  assign schg_cb01h = |(sd_cb01h & chg_cb01h);
+  assign skm_cb01h  = |(sd_cb01h & km_cb01h);
+
+  // ---- The queues' valid bits ----
+  logic [CD-1:0] bv_n_cb01h, ov_n_cb01h, kq_n_cb01h;
+  logic          qv_en_cb01h;
+  // kq[e] = kmask[entry e's warp] for each valid entry, with the mask after
+  // the cycle: loaded with the entry, and again under each kill's mask.
+  logic [NW-1:0] kmn_cb01h;
+  // AND-OR, not a mux on kmask_q's own hold, so synthesis keeps its gate
+  // (rtl-coding-style.md: a shared feedback mux loses the enable).
+  assign kmn_cb01h = (kill_warp_mask_cb00h & {NW{kv_q_cb01h}}) |
+                     (kmask_q_cb01h & {NW{!kv_q_cb01h}});
+  always_comb
+    for (int e = 0; e < CD; e++)
+      kq_n_cb01h[e] = kmn_cb01h[wb_cb01h[e] ? bw_cb01h[WW*CD +: WW] : bw_cb01h[WW*e +: WW]];
+  logic [NB-1:0] kmc_cb01h;   // each candidate's bit of the mask after the cycle (fx's kfx)
+  always_comb
+    for (int i = 0; i < NB; i++) kmc_cb01h[i] = kmn_cb01h[bw_cb01h[WW*i +: WW]];
+  assign bv_n_cb01h = (bv_q_cb01h & ~tr_cb01h[CD-1:0] & ~kvd_cb01h[CD-1:0]) |
+                      (wb_cb01h & {CD{!(tr_cb01h[CD] || kvd_cb01h[CD])}});
+  assign ov_n_cb01h = (ov_q_cb01h & ~to_cb01h[CD-1:0]) | (wo_cb01h & {CD{!to_cb01h[CD]}});
+  assign qv_en_cb01h = vb_q_cb01h || vo_q_cb01h || (|bv_q_cb01h) || (|ov_q_cb01h);
+  always_ff @(posedge syu_core_clk) begin
+    if (rst_r01h) begin
+      bv_q_cb01h <= '0;
+      ov_q_cb01h <= '0;
+      kq_q_cb01h <= '0;
+      qne_k_cb01h <= 1'b0;
+    end else if (qv_en_cb01h) begin
+      bv_q_cb01h <= bv_n_cb01h;
+      ov_q_cb01h <= ov_n_cb01h;
+      kq_q_cb01h <= kq_n_cb01h;
+      qne_k_cb01h <= |bv_n_cb01h;
+    end
+  end
+
+  // The bar queue's head after the cycle (bar's array address): the oldest
+  // entry left, else the port's message, queued.
+  // Reports leave in order, so the head after the cycle is the oldest entry
+  // the kill leaves (rb's entries) or, when D takes it, the next oldest
+  // (h2), both ready before the take, which only picks between them; with
+  // none left, the port's message, queued.
+  logic [CD-1:0] h2_cb01h;
+  logic [WW-1:0] qw1_cb01h, qw2_cb01h, qhw_n_cb01h;
+  always_comb begin
+    qw1_cb01h = bw_cb01h[WW*CD +: WW] & {WW{!(|rb_cb01h[CD-1:0])}};
+    qw2_cb01h = bw_cb01h[WW*CD +: WW];
+    for (int e = 0; e < CD; e++) begin
+      h2_cb01h[e] = bc_cb01h[e] && !rb_cb01h[e];
+      for (int k = 0; k < CD; k++)
+        if (k != e && bc_cb01h[k] && !rb_cb01h[k] && eold(ag_q_cb01h, k, e)) h2_cb01h[e] = 1'b0;
+      qw1_cb01h |= bw_cb01h[WW*e +: WW] & {WW{rb_cb01h[e]}};
+    end
+    qw2_cb01h &= {WW{!(|h2_cb01h)}};
+    for (int e = 0; e < CD; e++) qw2_cb01h |= bw_cb01h[WW*e +: WW] & {WW{h2_cb01h[e]}};
+    qhw_n_cb01h = (tkr_cb01h && (|rb_cb01h[CD-1:0])) ? qw2_cb01h : qw1_cb01h;
+  end
+
+  // ---- fx, the D/X register ----
+  // Its data loads the oldest report under vb or a queued one, and keeps
+  // its own value while it holds; its control (valid, the slices' lead,
+  // the look-ahead, frsv, fhold, the queue's head) under the same or fx.
+  logic [WW-1:0]  fxw_q_cb01h;
+  logic [SW-1:0]  fxsl_q_cb01h;
+  logic [IW-1:0]  fxid_q_cb01h;
+  logic [2:0]     fxkd_q_cb01h;
+  logic [LM-1:0]  fxis_q_cb01h, fxgu_q_cb01h, fxax_q_cb01h;
+  logic           fxhd_q_cb01h;
+  logic [EW-1:0]  fxent_q_cb01h;
+  logic           fxd_en_cb01h;
+  assign fxd_en_cb01h = vb_q_cb01h || (|bv_q_cb01h);
+  always_ff @(posedge syu_core_clk) begin
+    if (rst_r01h) begin
+      fxw_q_cb01h   <= '0;
+      fxw_i_cb01h   <= '0;
+      fxsl_q_cb01h  <= '0;
+      fxsl_i_cb01h  <= '0;
+      fxid_q_cb01h  <= '0;
+      fxkd_q_cb01h  <= '0;
+      fxis_q_cb01h  <= '0;
+      fxgu_q_cb01h  <= '0;
+      fxax_q_cb01h  <= '0;
+      fxhd_q_cb01h  <= 1'b0;
+      fxent_q_cb01h <= '0;
+    end else if (fxd_en_cb01h) begin
+      // A held fx takes its own value back (AND-OR).
+      fxw_q_cb01h   <= (fxw_q_cb01h & {WW{hold_d_cb01h}})   | (sb_cb01h[B_WP +: WW] & {WW{!hold_d_cb01h}});
+      fxw_i_cb01h   <= (fxw_i_cb01h & {WW{hold_d_cb01h}})   | (sb_cb01h[B_WP +: WW] & {WW{!hold_d_cb01h}});
+      fxsl_q_cb01h  <= (fxsl_q_cb01h & {SW{hold_d_cb01h}})  | (sb_cb01h[B_SL +: SW] & {SW{!hold_d_cb01h}});
+      fxsl_i_cb01h  <= (fxsl_i_cb01h & {SW{hold_d_cb01h}})  | (sb_cb01h[B_SL +: SW] & {SW{!hold_d_cb01h}});
+      fxid_q_cb01h  <= (fxid_q_cb01h & {IW{hold_d_cb01h}})  | (sb_cb01h[B_ID +: IW] & {IW{!hold_d_cb01h}});
+      fxkd_q_cb01h  <= (fxkd_q_cb01h & {3{hold_d_cb01h}})   | (sb_cb01h[B_KD +: 3] & {3{!hold_d_cb01h}});
+      fxis_q_cb01h  <= (fxis_q_cb01h & {LM{hold_d_cb01h}})  | (sb_cb01h[B_IS +: LM] & {LM{!hold_d_cb01h}});
+      fxgu_q_cb01h  <= (fxgu_q_cb01h & {LM{hold_d_cb01h}})  | (sb_cb01h[B_GU +: LM] & {LM{!hold_d_cb01h}});
+      fxax_q_cb01h  <= (fxax_q_cb01h & {LM{hold_d_cb01h}})  | (sb_cb01h[B_PH +: LM] & {LM{!hold_d_cb01h}});
+      fxhd_q_cb01h  <= (fxhd_q_cb01h && hold_d_cb01h)        || (sb_cb01h[0] && !hold_d_cb01h);
+      fxent_q_cb01h <= (fxent_q_cb01h & {EW{hold_d_cb01h}}) | (se_cb01h & {EW{!hold_d_cb01h}});
+    end
+  end
+
+  (* keep *) logic fxv_k_cb01h, frsv_k_cb01h;   // fxv_o's and frsv_o's copies (NGD-7)
+  logic [NW-1:0] xhit_q_cb01h, xdec_cb01h;
+  // xr: X holds a reserving report (nanowait aux != 0, mwait), its context
+  // one-hot, for ans's reservation (S16). Front drives it, since X's
+  // register is fx (S18, re:SI-18 (5)).
+  logic [NW-1:0] xr_q_cb01h, xrd_cb01h;
+  logic          fhold_q_cb01h;
+  logic [WW-1:0] qhw_q_cb01h;
+  logic          fxc_en_cb01h;
+  always_comb begin
+    xdec_cb01h = '0;
+    xdec_cb01h[sb_cb01h[B_WP +: WW]] = schg_cb01h;
+    xrd_cb01h = '0;
+    xrd_cb01h[sb_cb01h[B_WP +: WW]] = scru_cb01h;
+  end
+  assign fxc_en_cb01h = vb_q_cb01h || (|bv_q_cb01h) || fxv_q_cb01h;
+  always_ff @(posedge syu_core_clk) begin
+    if (rst_r01h) begin
+      fxv_q_cb01h   <= 1'b0;
+      fxv_k_cb01h   <= 1'b0;
+      xhit_q_cb01h  <= '0;
+      xr_q_cb01h    <= '0;
+      fla_q_cb01h   <= 1'b0;
+      frsv_q_cb01h  <= 1'b0;
+      frsv_k_cb01h  <= 1'b0;
+      fhold_q_cb01h <= 1'b0;
+      kfx_q_cb01h   <= 1'b0;
+      kfx_h_cb01h   <= 1'b0;
+      fxv_h_cb01h   <= 1'b0;
+      qhw_q_cb01h   <= '0;
+    end else if (fxc_en_cb01h) begin
+      fxv_q_cb01h   <= iss_cb01h || hold_cb01h;
+      fxv_k_cb01h   <= iss_cb01h || hold_cb01h;
+      xhit_q_cb01h  <= (xdec_cb01h & {NW{iss_cb01h}}) | (xhit_q_cb01h & {NW{hold_d_cb01h}});
+      xr_q_cb01h    <= (xrd_cb01h & {NW{iss_cb01h}}) | (xr_q_cb01h & {NW{hold_d_cb01h}});
+      fla_q_cb01h   <= (iss_cb01h && sla_cb01h) || (hold_cb01h && fla_q_cb01h);
+      frsv_q_cb01h  <= iss_cb01h && scru_cb01h;
+      frsv_k_cb01h  <= iss_cb01h && scru_cb01h;
+      fhold_q_cb01h <= (iss_cb01h && skm_cb01h) || (hold_cb01h && kfx_q_cb01h);
+      kfx_q_cb01h   <= hold_cb01h ? kmn_cb01h[fxw_i_cb01h] : (|(sd_cb01h & kmc_cb01h));
+      kfx_h_cb01h   <= hold_cb01h ? kmn_cb01h[fxw_i_cb01h] : (|(sd_cb01h & kmc_cb01h));
+      fxv_h_cb01h   <= iss_cb01h || hold_cb01h;
+      qhw_q_cb01h   <= qhw_n_cb01h;
+    end
+  end
+
+  // ---- The slot table's next contents (O2's write at M) ----
+  logic [NS-1:0]    swr_cb01h;   // O2 writes the slot: an op 1 or an op 0
+  logic [NS*NW-1:0] sm_n_cb01h;
+  always_comb
+    for (int s = 0; s < NS; s++) begin
+      // An op 0 to an empty slot changes nothing, so it does not clock the
+      // row (CG-3).
+      swr_cb01h[s] = o2v_i_cb01h && (o2oh_i_cb01h[1] || (o2oh_i_cb01h[0] && sv_q_cb01h[s])) &&
+                     o2sl_i_cb01h == SW'(s);
+      // AND-OR for the same reason as kmn: the slot's row keeps sl_en.
+      sm_n_cb01h[NW*s +: NW] = (o2mk_i_cb01h & {NW{o2oh_i_cb01h[1] && swr_cb01h[s]}}) |
+                               (sm_q_cb01h[NW*s +: NW] & {NW{!swr_cb01h[s]}});
+    end
+  for (genvar s = 0; s < NS; s++) begin : g_slot
+    logic           sl_en_cb01h, svr_cb01h;
+    logic [EW-1:0]  sbr_cb01h;
+    logic [BCW-1:0] scr_cb01h;
+    logic [NW-1:0]  smr_cb01h;
+    assign sl_en_cb01h = swr_cb01h[s];
+    always_ff @(posedge syu_core_clk) begin
+      if (rst_r01h) begin
+        svr_cb01h <= 1'b0;
+        sbr_cb01h <= '0;
+        scr_cb01h <= '0;
+        smr_cb01h <= '0;
+      end else if (sl_en_cb01h) begin
+        svr_cb01h <= o2oh_i_cb01h[1];
+        sbr_cb01h <= o2bs_q_cb01h & {EW{o2oh_i_cb01h[1]}};
+        scr_cb01h <= o2ct_q_cb01h & {BCW{o2oh_i_cb01h[1]}};
+        smr_cb01h <= o2mk_i_cb01h & {NW{o2oh_i_cb01h[1]}};
+      end
+    end
+    assign sv_q_cb01h[s]           = svr_cb01h;
+    assign sb_q_cb01h[EW*s +: EW]   = sbr_cb01h;
+    assign sc_q_cb01h[BCW*s +: BCW] = scr_cb01h;
+    assign sm_q_cb01h[NW*s +: NW]   = smr_cb01h;
+  end
+
+  // ---- O1 ----
+  // Each op candidate's lead, decoded at source, as O1's after D takes it:
+  // op 1 its warp mask, op 0 its slot's contexts and an op 1 to the slot
+  // in O2 (O1's op now), ops 2 and 3 the warp. While O1 holds, its own
+  // (O2 empties).
+  logic [NB*4-1:0]  ooh_cb01h;
+  logic [NB*NW-1:0] hc_cb01h;
+  logic [NW-1:0]    hh_cb01h;
+  always_comb begin
+    for (int j = 0; j < NB; j++) begin
+      ooh_cb01h[4*j +: 4] = 4'b0001 << op_cb01h[OPW*j + O_OP +: 2];
+      hc_cb01h[NW*j +: NW] = '0;
+      if (ooh_cb01h[4*j + 1]) hc_cb01h[NW*j +: NW] = op_cb01h[OPW*j + O_MK +: NW];
+      else if (ooh_cb01h[4*j])
+        hc_cb01h[NW*j +: NW] = sm_n_cb01h[NW*op_cb01h[OPW*j + O_SL +: SW] +: NW] |
+                               (o1mk_q_cb01h & {NW{o1v_q_cb01h && o1oh_q_cb01h[1] &&
+                                                   o1sl_q_cb01h == op_cb01h[OPW*j + O_SL +: SW]}});
+      else hc_cb01h[NW*j +: NW] = NW'(1) << op_cb01h[OPW*j + O_WP +: WW];
+    end
+    hh_cb01h = '0;
+    if (o1oh_q_cb01h[1]) hh_cb01h = o1mk_q_cb01h;
+    else if (o1oh_q_cb01h[0]) hh_cb01h = sm_n_cb01h[NW*o1sl_q_cb01h +: NW];
+    else hh_cb01h[o1w_q_cb01h] = 1'b1;
+  end
+
+  logic [OPW-1:0] so_cb01h;
+  logic [3:0]     soh_cb01h;
+  logic [NW-1:0]  o1hit_n_cb01h, hcs_cb01h;
+  always_comb begin
+    so_cb01h = '0;
+    soh_cb01h = '0;
+    hcs_cb01h = '0;
+    for (int j = 0; j < NB; j++) begin
+      so_cb01h  |= op_cb01h[OPW*j +: OPW] & {OPW{ob_cb01h[j]}};
+      soh_cb01h |= ooh_cb01h[4*j +: 4] & {4{ob_cb01h[j]}};
+      hcs_cb01h |= hc_cb01h[NW*j +: NW] & {NW{ob_cb01h[j]}};
+    end
+    // the take qualifies the oldest op's contexts last (depth)
+    o1hit_n_cb01h = (hh_cb01h & {NW{hold_cb01h && o1v_q_cb01h}}) | (hcs_cb01h & {NW{tko_cb01h}});
+  end
+
+  logic o1d_en_cb01h, o1c_en_cb01h;
+  logic [NW-1:0] o1hit_q_cb01h;
+  logic [1:0]    o1k_q_cb01h;    // the output's alone (NGD-7)
+  assign o1d_en_cb01h = vo_q_cb01h || (|ov_q_cb01h);
+  assign o1c_en_cb01h = o1d_en_cb01h || o1v_q_cb01h;
+  always_ff @(posedge syu_core_clk) begin
+    if (rst_r01h) begin
+      o1oh_q_cb01h <= '0;
+      o1sl_q_cb01h <= '0;
+      o1w_q_cb01h  <= '0;
+      o1mk_q_cb01h <= '0;
+      o1bs_q_cb01h <= '0;
+      o1ct_q_cb01h <= '0;
+      o1ll_q_cb01h <= '0;
+    end else if (o1d_en_cb01h) begin
+      o1oh_q_cb01h <= (o1oh_q_cb01h & {4{hold_d_cb01h}})   | (soh_cb01h & {4{!hold_d_cb01h}});
+      o1sl_q_cb01h <= (o1sl_q_cb01h & {SW{hold_d_cb01h}})  | (so_cb01h[O_SL +: SW] & {SW{!hold_d_cb01h}});
+      o1w_q_cb01h  <= (o1w_q_cb01h & {WW{hold_d_cb01h}})   | (so_cb01h[O_WP +: WW] & {WW{!hold_d_cb01h}});
+      o1mk_q_cb01h <= (o1mk_q_cb01h & {NW{hold_d_cb01h}})  | (so_cb01h[O_MK +: NW] & {NW{!hold_d_cb01h}});
+      o1bs_q_cb01h <= (o1bs_q_cb01h & {EW{hold_d_cb01h}})  | (so_cb01h[O_BS +: EW] & {EW{!hold_d_cb01h}});
+      o1ct_q_cb01h <= (o1ct_q_cb01h & {BCW{hold_d_cb01h}}) | (so_cb01h[O_CT +: BCW] & {BCW{!hold_d_cb01h}});
+      o1ll_q_cb01h <= (o1ll_q_cb01h & {LIW{hold_d_cb01h}}) | (so_cb01h[0 +: LIW] & {LIW{!hold_d_cb01h}});
+    end
+  end
+  always_ff @(posedge syu_core_clk) begin
+    if (rst_r01h) begin
+      o1v_q_cb01h   <= 1'b0;
+      o1hit_q_cb01h <= '0;
+      o1k_q_cb01h   <= '0;
+    end else if (o1c_en_cb01h) begin
+      o1v_q_cb01h   <= (hold_cb01h && o1v_q_cb01h) || tko_cb01h;
+      o1hit_q_cb01h <= o1hit_n_cb01h;
+      o1k_q_cb01h   <= (o1k_q_cb01h & {2{hold_cb01h}}) | (soh_cb01h[1:0] & {2{tko_cb01h}});
+    end
+  end
+
+  // ---- O2: O1 moves on unless X holds; O2's op applies at M ----
+  logic          mv_cb01h;
+  logic [NW-1:0] o2hit_q_cb01h, o2hit_n_cb01h;
+  assign mv_cb01h = o1v_q_cb01h && !hold_cb01h;
+  always_comb begin
+    o2hit_n_cb01h = '0;
+    if (o1oh_q_cb01h[1]) o2hit_n_cb01h = o1mk_q_cb01h;
+    else if (o1oh_q_cb01h[0]) o2hit_n_cb01h = sm_n_cb01h[NW*o1sl_q_cb01h +: NW];
+    else o2hit_n_cb01h[o1w_q_cb01h] = 1'b1;
+    o2hit_n_cb01h &= {NW{mv_cb01h}};
+  end
+  logic o2d_en_cb01h, o2c_en_cb01h;
+  assign o2d_en_cb01h = o1v_q_cb01h;
+  assign o2c_en_cb01h = o1v_q_cb01h || o2v_i_cb01h;
+  always_ff @(posedge syu_core_clk) begin
+    if (rst_r01h) begin
+      o2oh_q_cb01h <= '0;
+      o2oh_i_cb01h <= '0;
+      o2sl_q_cb01h <= '0;
+      o2sl_i_cb01h <= '0;
+      o2w_q_cb01h  <= '0;
+      o2mk_q_cb01h <= '0;
+      o2mk_i_cb01h <= '0;
+      o2bs_q_cb01h <= '0;
+      o2ct_q_cb01h <= '0;
+      o2ll_q_cb01h <= '0;
+    end else if (o2d_en_cb01h) begin
+      o2oh_q_cb01h <= o1oh_q_cb01h;
+      o2oh_i_cb01h <= o1oh_q_cb01h;
+      o2sl_q_cb01h <= o1sl_q_cb01h;
+      o2sl_i_cb01h <= o1sl_q_cb01h;
+      o2w_q_cb01h  <= o1w_q_cb01h;
+      o2mk_q_cb01h <= o1mk_q_cb01h;
+      o2mk_i_cb01h <= o1mk_q_cb01h;
+      o2bs_q_cb01h <= o1bs_q_cb01h;
+      o2ct_q_cb01h <= o1ct_q_cb01h;
+      o2ll_q_cb01h <= o1ll_q_cb01h;
+    end
+  end
+  always_ff @(posedge syu_core_clk) begin
+    if (rst_r01h) begin
+      o2v_q_cb01h   <= 1'b0;
+      o2v_i_cb01h   <= 1'b0;
+      o2hit_q_cb01h <= '0;
+    end else if (o2c_en_cb01h) begin
+      o2v_q_cb01h   <= mv_cb01h;
+      o2v_i_cb01h   <= mv_cb01h;
+      o2hit_q_cb01h <= o2hit_n_cb01h;
+    end
+  end
+
+  // ---- The credits ----
+  // Every landing is held, and released the cycle after D takes or the
+  // kill voids it, from a flop of the count: cr_dst's release pins arrive
+  // by 8 (ccv_common_cr_dst.ngd.json), and the take cannot (SI-17).
+  localparam int RLW = $clog2(CD + 1);
+  logic [RLW-1:0] brel_n_cb01h, brel_q_cb01h;
+  logic           orel_q_cb01h;
+  // A take never meets a void (bc), so the count is the voids, plus one
+  // when D takes a report: both sums ready, the take picks (depth).
+  logic [RLW-1:0] bvd_cb01h, bvd1_cb01h;
+  always_comb begin
+    bvd_cb01h = RLW'(vb_q_cb01h && kvd_cb01h[CD]);
+    for (int e = 0; e < CD; e++) bvd_cb01h += RLW'(bv_q_cb01h[e] && kvd_cb01h[e]);
+  end
+  assign bvd1_cb01h   = bvd_cb01h + RLW'(1);
+  assign brel_n_cb01h = tkr_cb01h ? bvd1_cb01h : bvd_cb01h;
+  always_ff @(posedge syu_core_clk) begin
+    if (rst_r01h) begin
+      brel_q_cb01h <= '0;
+      orel_q_cb01h <= 1'b0;
+    end else begin
+      brel_q_cb01h <= brel_n_cb01h;
+      orel_q_cb01h <= tko_cb01h;
+    end
+  end
+  /* verilator lint_off PINCONNECTEMPTY */
+  ccv_common_cr_dst #(.FLOPPED(1'b1), .PULSE(1'b0), .DEPTH(CD), .WIDTH(1), .REL_MAX(CD), .RET_MAX(1)) u_bcr (
+    .clk(syu_core_clk), .rst_n(rst_cb01h_n), .valid_in(vb_q_cb01h),
+    .land_rel(1'b0), .land_hold(vb_q_cb01h), .rel_n(brel_q_cb01h),
+    .credit_o(bar_credit_o), .credit_n());
+  ccv_common_cr_dst #(.FLOPPED(1'b1), .PULSE(1'b0), .DEPTH(CD), .WIDTH(1), .REL_MAX(1), .RET_MAX(1)) u_ocr (
+    .clk(syu_core_clk), .rst_n(rst_cb01h_n), .valid_in(vo_q_cb01h),
+    .land_rel(1'b0), .land_hold(vo_q_cb01h), .rel_n(orel_q_cb01h),
+    .credit_o(op_credit_o), .credit_n());
+  /* verilator lint_on PINCONNECTEMPTY */
+
+  // ---- The outputs ----
+  assign fxv_o_cb01h   = fxv_k_cb01h;
+  assign fxw_o_cb01h   = fxw_q_cb01h;
+  assign fxsl_o_cb01h  = fxsl_q_cb01h;
+  assign fxid_o_cb01h  = fxid_q_cb01h;
+  assign fxkd_o_cb01h  = fxkd_q_cb01h;
+  assign fxis_o_cb01h  = fxis_q_cb01h;
+  assign fxgu_o_cb01h  = fxgu_q_cb01h;
+  assign fxax_o_cb01h  = fxax_q_cb01h;
+  assign fxhd_o_cb01h  = fxhd_q_cb01h;
+  assign fxent_o_cb01h = fxent_q_cb01h;
+  assign xhit_o_cb01h  = xhit_q_cb01h;
+  assign xr_o_cb01h    = xr_q_cb01h;
+  assign qne_o_cb01h   = qne_k_cb01h;
+  assign qhw_o_cb01h   = qhw_q_cb01h;
+  assign vb_o_cb01h    = vb_k_cb01h;
+  assign o1hit_o_cb01h = o1hit_q_cb01h;
+  assign o1k_o_cb01h   = o1k_q_cb01h;
+  assign o2v_o_cb01h   = o2v_q_cb01h;
+  assign o2op_o_cb01h  = o2oh_q_cb01h;
+  assign o2hit_o_cb01h = o2hit_q_cb01h;
+  assign o2sl_o_cb01h  = o2sl_q_cb01h;
+  assign o2w_o_cb01h   = o2w_q_cb01h;
+  assign o2mk_o_cb01h  = o2mk_q_cb01h;
+  assign o2bs_o_cb01h  = o2bs_q_cb01h;
+  assign o2ct_o_cb01h  = o2ct_q_cb01h;
+  assign o2ll_o_cb01h  = o2ll_q_cb01h;
+  assign kv_o_cb01h    = kv_k_cb01h;
+  assign kmask_o_cb01h = kmask_k_cb01h;
+  assign kep_o_cb01h   = kep_q_cb01h;
+  assign frsv_o_cb01h  = frsv_k_cb01h;
+  assign fhold_o_cb01h = fhold_q_cb01h;
+
+  // ---- Assertions (S12's, at D) ----
+  // A landing message always finds a free entry (the credits).
+  `CCV_ASSERT(syu_front_bar_room, !vb_q_cb01h || !(&bv_q_cb01h))
+  `CCV_ASSERT(syu_front_youngest, yq_q_cb01h == yg_cb01h)
+  `CCV_ASSERT(syu_front_op_room, !vo_q_cb01h || !(&ov_q_cb01h))
+  // No report for a dead slot; an arrive, wait, waitPhase or init names an
+  // id below its CTA's count (F-BARRIER at dispatch).
+  `CCV_ASSERT(syu_front_dead_slot, !iss_cb01h || sv_q_cb01h[sb_cb01h[B_SL +: SW]])
+  `CCV_ASSERT(syu_front_id_count, !iss_cb01h ||
+              !(sb_cb01h[B_KD +: 3] <= 3'd2 || sb_cb01h[B_KD +: 3] == 3'd7) ||
+              BCW'(sb_cb01h[B_ID +: IW]) < sc_q_cb01h[BCW*sb_cb01h[B_SL +: SW] +: BCW])
+  `CCV_ASSERT(syu_front_take_onehot, $onehot0(tr_cb01h) && $onehot0(to_cb01h))
+  // P1's op-1 window: no report reaches D within two cycles of an op 1 for
+  // its context (O1, O2), so the drop needs no op-1 term (re:SI-17).
+  `CCV_ASSERT(syu_front_op1_window, !tkr_cb01h || !(|(sd_cb01h & w1_cb01h)))
+endmodule
+
+`undef CCV_CLK
+`undef CCV_RST

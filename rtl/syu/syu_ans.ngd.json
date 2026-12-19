@@ -5,7 +5,7 @@
       "arrival": 3.0,
       "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
       "date": "2026-12-19",
-      "why": "S16, as syu_ctx's (SYU tab rev 111, S15 NGD): the input comes straight from bar's X stage flop (the reserving report's context, one-hot), with 3 NGD for the source's keep-copy tree, so the input side may take up to 22. Measured 18.5 to a flop (check-ngd, flop-flop 23.0)."
+      "why": "S16, as syu_ctx's (SYU tab rev 111, S15 NGD): the input comes straight from front's xr flop (X's reserving report's context, one-hot; front drives it since X's register is fx, S18), with 3 NGD for the source's keep-copy tree, so the input side may take up to 22. Measured 18.5 to a flop (check-ngd, flop-flop 23.0)."
     },
     "mt_cb02h": {
       "arrival": 3.0,

@@ -23,6 +23,8 @@ using namespace ccv::syu;
 namespace {
 
 bool g_ends = false;   ///< --trace-ends: the rig models S16's sending ends (Rig::step)
+bool g_bar = false;    ///< --trace-bar: syu_bar's trace (S18)
+bool g_front = false;  ///< --trace-front: D takes at landing (P6, the flopped ends), syu_front's trace
 
 struct Rig {
   std::map<std::string, uint64_t> bins;
@@ -357,6 +359,22 @@ void tCheckDrain(Rig &t, Result &res) {
   for (unsigned id = 0; id != 6; ++id) EXPECT(t.core.completionsAt(0, id) == 1);
   EXPECT(t.core.stats().d_hold_check >= 1);
   EXPECT(t.bin("syu_check_cta_dead") == 0);
+}
+
+// S17 (P6): behind a flopped receiving end (bnd_rx 1, the wrapper's
+// boundary flop as R), D takes each message in its landing cycle.
+void tTakeAtLanding(Rig &t, Result &res) {
+  t.core.setBndRx(1, 1);
+  t.op(kAlloc, 0, 1, 0x3u, 0, 4); t.step();
+  EXPECT(t.core.opTaken() == 1);
+  t.step(2);                                   // O1, O2: it applies at M
+  t.report(0, kArrive, 0, ~0u); t.step();
+  EXPECT(t.core.barTaken() == 1);
+  t.report(1, kArrive, 0, ~0u); t.step();
+  EXPECT(t.core.barTaken() == 1);
+  t.report(0, kWait, 0, ~0u); t.step(8);
+  EXPECT(t.core.completionsAt(0, 0) == 1);
+  EXPECT(t.on(kFetRel, 0).size() == 1);
 }
 
 // S5a (j): a same-id re-arrive inside the drain is the next phase's: D
@@ -846,13 +864,28 @@ void tDrainYield(Rig &t, Result &res) {
   for (unsigned id = 0; id != 3; ++id) { t.report(0, kArrive, id, ~0u); t.step(); }
   t.report(2, kArrive, 0, ~0u, ~0u, 0, false, 1); t.step();
   t.report(2, kWait, 0, ~0u, ~0u, 0, false, 1); t.step();
-  t.report(1, kExit, 0, ~0u); t.step();                         // sets A's bits 0-2 at its M, t
-  t.report(3, kArrive, 0, ~0u, ~0u, 0, false, 1); t.step(12);   // B completes at t + 1
+  t.report(1, kExit, 0, ~0u); t.step(2);                        // sets A's bits 0-2 at its M, t
+  t.report(3, kArrive, 0, ~0u, ~0u, 0, false, 1); t.step(12);   // B completes at t + 2, the
+                                                                // drain's first apply (P8)
   for (unsigned id = 0; id != 3; ++id) EXPECT(t.core.completionsAt(0, id) == 1);
   EXPECT(t.core.completionsAt(1, 0) == 1);
   EXPECT(t.on(kFetRel, 2).size() == 1);
   EXPECT(t.core.stats().drain_yield >= 1);
   EXPECT(t.core.stats().check_wait_peak >= 2);
+}
+
+// S14 (P8): the drain tests its head a cycle ahead and applies the next.
+// A partial exit sets slot 0's bit for id 0 at its M (t); the head takes it
+// at t, the test at t + 1, and an op 0 applying at t + 1 (after C) clears
+// the bit, so the apply at t + 2 drops the test. syu-drain-stale applies it
+// anyway, on a freed slot: the stale-test check fires.
+void tDrainStale(Rig &t, Result &res) {
+  t.cta(2);
+  t.report(0, kArrive, 0, ~0u); t.step();
+  t.report(1, kExit, 0, ~0u); t.step();
+  t.op(kFree, 0); t.step(8);
+  EXPECT(t.bin("syu_drain_cleared") == 1);
+  EXPECT(t.core.completionsAt(0, 0) == 0);
 }
 
 // S14 (P1): a report reaching D within 2 cycles after an op 1 for its
@@ -901,7 +934,7 @@ const std::vector<std::pair<const char *, Test>> kTests = {
     {"guard-false", tGuardFalse}, {"guard-false-arrived", tGuardFalseArrived},
     {"last-lanes", tLastLanes}, {"kill-pending", tKillPending}, {"kill-timing", tKillTiming}, {"slot-reuse", tSlotReuse}, {"part-exit", tPartExit}, {"final-exit", tFinalExit},
     {"cta-final-exit", tCtaFinalExit}, {"check-drain", tCheckDrain},
-    {"check-drain-rearrive", tCheckDrainRearrive}, {"init-all", tInitAll}, {"init-all-multi", tInitAllMulti},
+    {"take-at-landing", tTakeAtLanding}, {"check-drain-rearrive", tCheckDrainRearrive}, {"init-all", tInitAll}, {"init-all-multi", tInitAllMulti},
     {"initover", tInitOver},
     {"stale-twake", tStaleTwake}, {"split", tSplit}, {"credit-all", tCreditAll}, {"d-holds", tDHolds},
     {"injected", tInjected}, {"injected-exit", tInjectedExit}, {"injected-alloc", tInjectedAlloc},
@@ -911,6 +944,7 @@ const std::vector<std::pair<const char *, Test>> kTests = {
     {"demote", tDemote}, {"kill", tKill}, {"late-report", tLateReport}, {"order", tOrder},
     {"credit", tCredit}, {"finish", tFinish}, {"area", tArea},
     {"re-wait", tReWait}, {"op-behind", tOpBehind}, {"drain-yield", tDrainYield},
+    {"drain-stale", tDrainStale},
     {"injected-op1", tInjectedOp1}, {"high-contexts", tHighCtx}, {"p5", tP5}, {"p5-kill-pop", tP5KillPop}, {"kill-void-lag", tKillVoidLag},
 };
 
@@ -998,6 +1032,65 @@ void tEndsKillTwice(Rig &t, Result &res) {
   EXPECT(t.core.killAcked() && t.core.killAckEpoch() == 2);
 }
 
+// --trace-front only: syu_front's bench's corners (S17), which need the
+// queues: a nanowait with a count finds no cru_wait credit and waits at D,
+// so the reports and ops behind it queue (ops never pass an older report).
+// An arrive, an op 0 to an idle slot, an arrive and an op landing together
+// (the report the older), then the credits return: the nanowait goes, then
+// each arrive with the op behind it in one take.
+void tFrontQueue(Rig &t, Result &res) {
+  t.cta(4);
+  unsigned nb = 0, no = 0;   // the takes (barTaken and opTaken count a cycle's)
+  const auto st = [&](unsigned n) {
+    for (unsigned i = 0; i != n; ++i) { t.step(); nb += t.core.barTaken(); no += t.core.opTaken(); }
+  };
+  t.in.cru_credits = 0; st(1);
+  t.report(0, kNanowait, 0, ~0u, ~0u, 100); st(1);
+  t.report(1, kArrive, 0, ~0u); st(1);
+  t.op(kFree, 5); st(1);
+  t.report(2, kArrive, 0, ~0u); t.op(kFree, 6); st(2);
+  EXPECT(no == 0 && nb == 0);
+  t.in.cru_credits = 4; st(8);
+  EXPECT(no == 2 && nb == 3);
+}
+// The kill voids the queued reports of its contexts together (the credits
+// leave one a cycle), and a report of a killed context after it is taken
+// and dropped.
+void tFrontKillQueue(Rig &t, Result &res) {
+  t.cta(4);
+  unsigned nb = 0;
+  const auto st = [&](unsigned n) {
+    for (unsigned i = 0; i != n; ++i) { t.step(); nb += t.core.barTaken(); }
+  };
+  t.in.cru_credits = 0; st(1);
+  t.report(0, kNanowait, 0, ~0u, ~0u, 100); st(1);
+  t.report(1, kArrive, 0, ~0u); st(1);
+  t.report(2, kArrive, 0, ~0u); st(1);
+  EXPECT(nb == 0);
+  t.in.kill = true; t.in.kill_mask = 0xf; t.in.kill_epoch = 1; st(6);
+  EXPECT(nb == 3);
+  t.in.cru_credits = 4;
+  t.report(3, kArrive, 0, ~0u); st(4);
+  EXPECT(nb == 4 && t.bin("syu_report_killed_dropped") == 1);
+  EXPECT(t.core.killAcked());
+}
+// One cru_wait credit and two counted nanowaits a cycle apart: the first
+// reserves it, so the second waits at D though ans's cfree, a cycle behind
+// the reservation, still shows the credit (front's cru test subtracts frsv).
+void tFrontCruBackToBack(Rig &t, Result &res) {
+  t.cta(4);
+  unsigned nb = 0;
+  t.in.cru_credits = 1; t.step();
+  t.report(0, kNanowait, 0, ~0u, ~0u, 100); t.step(); nb += t.core.barTaken();
+  t.report(1, kNanowait, 0, ~0u, ~0u, 100); t.step(); nb += t.core.barTaken();
+  t.step(); nb += t.core.barTaken();
+  EXPECT(nb == 1 && t.bin("syu_d_hold_cru") >= 1);
+  t.in.cru_credits = 4; t.step(10);
+}
+const std::vector<std::pair<std::string, Test>> kFrontTests{{"front-queue", tFrontQueue},
+                                                            {"front-kill-queue", tFrontKillQueue},
+                                                            {"front-cru-back-to-back", tFrontCruBackToBack}};
+
 const std::vector<std::pair<std::string, Test>> kEndsTests = [] {
   std::vector<std::pair<std::string, Test>> v{{"ends-cru-tight", tEndsCruTight}, {"ends-fet-dry", tEndsFetDry},
                                               {"ends-kill-twice", tEndsKillTwice}};
@@ -1022,6 +1115,8 @@ const char *const kControls[] = {
     "syu-bar-no-parity", "syu-op-at-d", "syu-drain-no-yield",   // S14 (P1 to P3)
     "syu-no-p5",                                                  // S14 (P5)
     "syu-no-void-lag",                                            // SI-14 (2)
+    "syu-take-late", "syu-check-hold-no-lookahead",               // S17 (P6, P7)
+    "syu-drain-stale",                                            // S14 (P8)
 };
 
 /// Runs the suite; returns the failures.
@@ -1037,12 +1132,20 @@ unsigned runAll(const std::string &brk, bool verbose, Census *cs = nullptr) {
   unsigned bad = 0;
   std::vector<std::pair<std::string, Test>> all(kTests.begin(), kTests.end());
   if (g_ends) all.insert(all.end(), kEndsTests.begin(), kEndsTests.end());
+  if (g_front) all.insert(all.end(), kFrontTests.begin(), kFrontTests.end());
   for (const auto &tc : all) {
     Rig r(brk);
     std::FILE *tf = nullptr;
     if (!g_trace_dir.empty()) {
-      tf = std::fopen((g_trace_dir + "/" + tc.first + ".syct").c_str(), "wb");
-      if (tf) r.core.setTrace(tf);
+      tf = std::fopen((g_trace_dir + "/" + tc.first + (g_front ? ".syft" : g_bar ? ".sybr" : ".syct")).c_str(), "wb");
+      if (tf && g_bar) {
+        r.core.setBarTrace(tf);
+      } else if (tf && g_front) {
+        r.core.setBndRx(1, 1);
+        r.core.setFrontTrace(tf);
+      } else if (tf) {
+        r.core.setTrace(tf);
+      }
     }
     Result res;
     tc.second(r, res);
@@ -1050,7 +1153,7 @@ unsigned runAll(const std::string &brk, bool verbose, Census *cs = nullptr) {
       for (const auto &b : r.bins) cs->bins[b.first] += b.second;
       cs->fired.insert(cs->fired.end(), r.all_fails.begin(), r.all_fails.end());
     }
-    if (tf) { r.core.setTrace(nullptr); std::fclose(tf); }
+    if (tf) { r.core.setTrace(nullptr); r.core.setFrontTrace(nullptr); r.core.setBarTrace(nullptr); std::fclose(tf); }
     if (res.ok && !r.fails.empty()) { res.ok = false; res.why = r.fails.front(); }
     if (!res.ok) {
       ++bad;
@@ -1078,7 +1181,7 @@ const char *const kBins[] = {
     "syu_completion_bypass", "syu_fwd_m", "syu_fwd_w",
     "syu_d_hold_counted", "syu_d_hold_op", "syu_d_hold_cru", "syu_d_hold_check",
     "syu_init_completes_all", "syu_init_over", "syu_exit_partial", "syu_exit_final_cta",
-    "syu_report_dead_slot", "syu_drain_yield",
+    "syu_report_dead_slot", "syu_drain_yield", "syu_drain_cleared",
 };
 
 /// Every never-happens check the core asserts (S12, S13 (2)), by a phrase of
@@ -1090,7 +1193,7 @@ const char *const kChecks[] = {
     "no op 0 freed it", "still holds", "with answers unsent", "with lanes",
     "which is not live", "is 16 or more", "F-BARRIER at dispatch", "but not context",
     "past CCV_SYU_KILL_ACK_BOUND", "still wait at the end",
-    "is released by completion", "cycles after an op 1",
+    "is released by completion", "cycles after an op 1", "is stale at its apply",
 };
 
 /// --census: S13 (1) and (2) at the unit level.
@@ -1139,6 +1242,25 @@ int main(int argc, char **argv) {
     std::printf("syu-test --trace-ends: %zu traces in %s (%u tests differ under the ends)\n",
                 kTests.size() + kEndsTests.size(), argv[2], bad);
     return 0;
+  }
+  if (argc > 2 && !std::strcmp(argv[1], "--trace-front")) {
+    // syu_front's bench's stimulus (S17): every test, each message taken at
+    // landing (the flopped ends). A test's own verdict assumes the model's
+    // default timing, so it is reported, not required.
+    g_front = true;
+    g_trace_dir = argv[2];
+    const unsigned bad = runAll("", true);
+    std::printf("syu-test --trace-front: %zu traces in %s (%u tests differ at landing)\n", kTests.size() + kFrontTests.size(), argv[2],
+                bad);
+    return 0;
+  }
+  if (argc > 2 && !std::strcmp(argv[1], "--trace-bar")) {
+    // syu_bar's bench's stimulus (S18): every test at the model's own timing.
+    g_bar = true;
+    g_trace_dir = argv[2];
+    const unsigned bad = runAll("", true);
+    std::printf("syu-test --trace-bar: %zu traces in %s\n", kTests.size(), argv[2]);
+    return bad ? 1 : 0;
   }
   if (argc > 1 && !std::strcmp(argv[1], "--census")) return census();
   if (argc > 1 && !std::strcmp(argv[1], "--controls")) {

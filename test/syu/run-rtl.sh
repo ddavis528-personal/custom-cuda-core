@@ -6,7 +6,10 @@
 # CCV_MUT_ mutant built and replayed, which must fail. syu_ctx's traces:
 # `syu-test --trace` (sim/syu/run-tests.sh builds syu-test), into
 # $CCV_BUILD/syu/trace. syu_ans's: `syu-test --trace-ends` (S16's ends in the
-# model, and the ends-only tests), which cg-build.sh writes beside its bench.
+# model, and the ends-only tests), which cg-build.sh writes beside its bench;
+# syu_front's: `syu-test --trace-front` (S17: each message taken at landing,
+# and the front-only tests), likewise; syu_bar_row's: `syu-test --trace-bar`
+# (S18: row's inputs from front, pipe's M and cnt, and its state after).
 # The last line, 'syu-rtl: all passed', comes only when every bench passes
 # and every mutant fails.
 # Usage: test/syu/run-rtl.sh [extra trace files...]   (CCV_BUILD, default build)
@@ -52,6 +55,34 @@ for m in ANS_SELSWAP ANS_FETSLICE ANS_CX0LATE ANS_KILLKEEP ANS_KILLPOP ANS_ACKST
     echo "syu-rtl: mutant CCV_MUT_$m NOT caught"; fail=1
   else
     echo "syu-rtl: mutant CCV_MUT_$m caught: $(grep -m1 'the model\|the slices\|Assert\|%Error' "$out/ans-$m.log" || tail -1 "$out/ans-$m.log")"
+  fi
+done
+# syu_front (S17): D, the queues, the op pipe and the kill's flops in
+# lock-step with the model's front trace (syu-test --trace-front).
+test/syu/cg-build.sh syu_front "$out/front" >"$out/front-build.log" 2>&1 || { tail -20 "$out/front-build.log"; exit 1; }
+ftraces=("$out"/front/trace/*.syft)
+"$out/front/tb" "${ftraces[@]}" | tail -1
+for m in FRONT_OPFIRST FRONT_NOLA FRONT_NOFRSV FRONT_KILLKEEP FRONT_LATE FRONT_NODROP; do
+  test/syu/cg-build.sh syu_front "$out/front-$m" "CCV_MUT_$m" >"$out/front-$m-build.log" 2>&1 ||
+    { echo "syu-rtl: mutant $m does not build"; tail -20 "$out/front-$m-build.log"; exit 1; }
+  if "$out/front-$m/tb" "${ftraces[@]}" >"$out/front-$m.log" 2>&1; then
+    echo "syu-rtl: mutant CCV_MUT_$m NOT caught"; fail=1
+  else
+    echo "syu-rtl: mutant CCV_MUT_$m caught: $(grep -m1 'the model\|Assert\|%Error' "$out/front-$m.log" || tail -1 "$out/front-$m.log")"
+  fi
+done
+# syu_bar_row (S18): rv, cov and live, cov_pre and the drain's test, in
+# lock-step with the model's bar trace (syu-test --trace-bar).
+test/syu/cg-build.sh syu_bar_row "$out/row" >"$out/row-build.log" 2>&1 || { tail -20 "$out/row-build.log"; exit 1; }
+rtraces=("$out"/row/trace/*.sybr)
+"$out/row/tb" "${rtraces[@]}" | tail -1
+for m in ROW_NOFWD ROW_OWNKEEP ROW_NOEXFIN ROW_NOTHERM ROW_OPCOV; do
+  test/syu/cg-build.sh syu_bar_row "$out/row-$m" "CCV_MUT_$m" >"$out/row-$m-build.log" 2>&1 ||
+    { echo "syu-rtl: mutant $m does not build"; tail -20 "$out/row-$m-build.log"; exit 1; }
+  if "$out/row-$m/tb" "${rtraces[@]}" >"$out/row-$m.log" 2>&1; then
+    echo "syu-rtl: mutant CCV_MUT_$m NOT caught"; fail=1
+  else
+    echo "syu-rtl: mutant CCV_MUT_$m caught: $(grep -m1 'Assert\|%Error\|mismatches' "$out/row-$m.log" || tail -1 "$out/row-$m.log")"
   fi
 done
 [ $fail = 0 ] && echo 'syu-rtl: all passed'

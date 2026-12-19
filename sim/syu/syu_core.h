@@ -30,6 +30,10 @@
 //     from C2 at t+2; a barrier lane records the entry's parity and moves
 //     on the completion that flips it (no same-cycle exclusion);
 //   - the check-set drain applies only in a cycle M completes nothing.
+// S14 (P8, SYU tab rev 126): the drain is two steps. A head takes the
+// find-first (slot, id) over the check set as it stands after the cycle's
+// M; the next cycle the head's test is taken; the cycle after, the test
+// applies, if its bit is still set and M completes nothing (P3).
 //
 // Negative controls are CCV_BREAK names the core reads through Knobs::brk.
 //===----------------------------------------------------------------------===//
@@ -138,6 +142,18 @@ struct Knobs {
   /// clocked: no lead, no wake bit, no deferred clear. CCV_SYU_P5=0 drops
   /// it, for the cycle comparison only.
   bool p5 = true;
+  /// S17 (P7): D's check hold reads the check set as the cycle starts, with
+  /// the look-ahead over fx and bar's M. CCV_SYU_P7=0 drops it, for the
+  /// cycle comparison only.
+  bool p7 = true;
+  /// S14 (P8): the drain's head, test and apply, two cycles after the bit
+  /// is set. CCV_SYU_P8=0 drains as before, for the cycle comparison only.
+  bool p8 = true;
+  /// S17 (P6): bnd_rx of ccv_ooe_syu_bar's and ccv_rau_syu_alloc's
+  /// receiving ends (params/links.json), 1 where the wrapper's boundary flop
+  /// is R. D takes a message at arrived + 1 - bnd_rx: at landing behind a
+  /// flopped end, a cycle after it otherwise, as the model always has.
+  unsigned bnd_bar = 0, bnd_op = 0;
 };
 
 /// The hooks the block gives the core: the kernel's check bookkeeping and
@@ -189,6 +205,68 @@ struct TraceRec {
 constexpr uint32_t kTraceMagic = 0x53594354u;   ///< "SYCT"
 constexpr uint32_t kTraceVersion = 2;
 
+/// One cycle of syu_front's lock-step trace (S17's bench,
+/// test/syu/front_tb.cpp), written every cycle: what lands at front's ports
+/// and what its other sources hold as the cycle starts, then D's and the op
+/// pipe's state as the cycle ends. A run for it takes each message at
+/// landing (setBndRx(1, 1), the flopped ends), as front does.
+struct FrontRec {
+  uint64_t cycle;
+  // As the cycle starts: the messages landing (more than one on a channel
+  // in a cycle, multi, is no hardware's), the kill landing (P4), bar's
+  // check set and M's look-ahead (P7), M busy as X moves (xhold), ans's
+  // flop for D (cru_free_) and the slices' killed flops.
+  uint8_t bl_v, bl_warp, bl_slot, bl_id, bl_kind, bl_held, multi, kill;
+  uint8_t ol_v, ol_op, ol_slot, ol_warp, ol_base, ol_count, ol_last, kill_epoch;
+  uint32_t bl_issue, bl_guard, bl_aux, ol_mask, kill_mask;
+  uint8_t chk0, m0_v, m0_slot, xhold;
+  int32_t cru_free0;
+  uint32_t killed0;
+  uint32_t fails;                  ///< the run's assertions so far, after the cycle
+  // As the cycle ends: X (fx), D's reservation, O1 and O2, the bar queue's
+  // size and head, the credits each queue frees, the kill, the slot table.
+  uint8_t x_v, x_warp, x_slot, x_id, x_kind, x_held, x_ent, rsv_inc;
+  uint32_t x_issue, x_guard, x_aux;
+  uint8_t o1_v, o1_op, o1_slot, o1_warp, o2_v, o2_op, o2_slot, o2_warp;
+  uint32_t o1_mask, o2_mask;
+  uint8_t o2_base, o2_count, o2_last, bq_n, bq_head, oq_n, bar_rel, op_rel;
+  uint8_t kill_pend, fhold, pad[6];
+  uint8_t s_valid[8], s_base[8], s_count[8];
+  uint32_t s_ctx[8];               ///< the slot's valid contexts
+};
+constexpr uint32_t kFrontMagic = 0x53594654u;   ///< "SYFT"
+constexpr uint32_t kFrontVersion = 1;
+
+/// syu_bar's trace (S18), a record a cycle: what syu_bar_row reads as the
+/// cycle starts (front's fx and op pipe, pipe's M register after the kill,
+/// cnt's slot copy, drain head and test), and its state as the cycle ends.
+/// M's write fields are the model's own decisions for the cycle (the
+/// flops pipe and cnt will hold).
+struct BarRec {
+  uint64_t cycle;
+  uint32_t fails;                  ///< the run's assertions so far, after the cycle
+  // front.
+  uint8_t fx_v, fx_warp, fx_slot, fx_id, fx_kind, o2_v, o2_op, o2_warp;
+  uint8_t o2_last, o1_k, pad0[2];   ///< o1_k: O1 holds an op 0 [0] or op 1 [1]
+  uint32_t o1_hit, o2_hit, fx_issue, fx_guard;
+  // pipe's M register.
+  uint8_t m_v, m_arr, m_ext, m_warp, m_slot, m_id, m_wr, m_snz;
+  uint8_t m_own, m_dflt, m_clr, e_dtd;   ///< e_dtd: as the cycle ends, the test finds the CTA dead
+  uint32_t m_lanes;
+  uint16_t m_cov16;
+  uint8_t m_nxf, pad2;   ///< m_nxf: M holds its counted arrive for the final phase next
+  // cnt.
+  uint8_t s_valid[8];
+  uint32_t s_mask[8];
+  uint8_t dh_v, dh_slot, dh_id, dh_n0, dt_ok, pad3[3];
+  // As the cycle ends: M's default completion, any M completion, the test.
+  uint8_t e_dflt, e_mcomp, e_dtv, e_dtc;
+  uint16_t rv[32], cov[32];
+  uint32_t live[32];
+};
+constexpr uint32_t kBarMagic = 0x53594252u;   ///< "SYBR"
+constexpr uint32_t kBarVersion = 2;
+
 struct Stats {
   uint64_t reports = 0, ops = 0, completions = 0;
   uint64_t d_hold_counted = 0, d_hold_op = 0, d_hold_check = 0, d_hold_cru = 0;
@@ -221,6 +299,9 @@ public:
   /// One cycle. Returns the messages A launches this cycle.
   std::vector<Send> cycle(uint64_t now, const Inputs &in);
   /// What this cycle took from each queue (the credits to release).
+  /// S17 (P6): the receiving ends' bnd_rx, as the host reads them from the
+  /// link table (Knobs::bnd_bar, bnd_op); a test sets them here.
+  void setBndRx(unsigned bar, unsigned op) { kn_.bnd_bar = bar; kn_.bnd_op = op; }
   unsigned barTaken() const { return bar_taken_; }
   unsigned opTaken() const { return op_taken_; }
 
@@ -236,6 +317,10 @@ public:
   const Stats &stats() const { return st_; }
   /// Writes the syu_ctx lock-step trace to f (TraceRec), from now on.
   void setTrace(std::FILE *f);
+  /// syu_front's trace (FrontRec), every cycle; null stops it.
+  void setFrontTrace(std::FILE *f);
+  /// syu_bar's trace (BarRec), every cycle; null stops it.
+  void setBarTrace(std::FILE *f);
   /// S2's flop count and the area in RF-bit units (AR 565): reported at M0.
   static unsigned flopCount();
   static unsigned areaRfBits();
@@ -327,6 +412,17 @@ private:
   OpStage o1_, o2_;
   std::array<uint64_t, kCtx> op1_take_{};   ///< D's last op 1 take for a context, + 1 (0: none)
   std::array<std::array<uint64_t, kIds>, kSlots> check_since_{};   ///< when a check bit was set
+  /// S14 (P8): the drain's head (syu_bar_cnt's flop) and its test (row's
+  /// flop): dead, the CTA's last warp gone (S5a (c)); comp, the default
+  /// rule completes, with w the slot's first context.
+  struct DrainHead { bool v = false; unsigned slot = 0, id = 0; };
+  struct DrainTest {
+    bool v = false, dead = false, comp = false;
+    unsigned slot = 0, id = 0, w = 0;
+    bool same(const DrainTest &o) const { return dead == o.dead && comp == o.comp && w == o.w; }
+  };
+  DrainHead dh_;
+  DrainTest dt_;
   uint64_t s_arrived_ = 0;   ///< the report M is applying: its R cycle
   /// W, the write-done register (AR 558 (H1)): the row M wrote last cycle.
   struct W { bool valid = false; unsigned row = 0, arr = 0; Row data{}; } w_, w_next_;
@@ -363,6 +459,12 @@ private:
   uint64_t hold_run_ = 0;           ///< cycles the current D hold has lasted
   uint64_t check_run_ = 0;          ///< cycles the current check hold has lasted
   bool held_ = false;               ///< X held this cycle behind a counted report
+  /// S17 (P7): what D's check hold reads, as the cycle starts: each slot's
+  /// any-check flop (bar's chk_any), and fx's and bar's M report as
+  /// (valid, slot, exit or n = 0 init), the look-ahead.
+  uint8_t chk0_ = 0;
+  struct Ahead { bool v = false; unsigned slot = 0; };
+  Ahead fx0_, m0_;
 
   // Kill (S9).
   bool kill_pending_ = false, kill_acked_ = false;
@@ -401,6 +503,15 @@ private:
   KillQ kq_;   ///< front's kill-mask flop: the kill acts from it a cycle on (S14 P4)
   void traceStart(const Inputs &in, const KillQ &kq);
   void traceEnd();
+  std::FILE *ftrace_ = nullptr;
+  FrontRec fr_{};
+  unsigned fails_ = 0, fr_bar0_ = 0, fr_op0_ = 0;
+  void frontStart(const Inputs &in);
+  void frontEnd();
+  std::FILE *btrace_ = nullptr;
+  BarRec br_{};
+  void barStart();
+  void barEnd();
   Knobs kn_;
   Hooks h_;
   Stats st_{};
@@ -435,6 +546,8 @@ private:
   // Completion (S4).
   bool defaultComplete(unsigned slot, unsigned id, unsigned own) const;
   bool ctaLive(unsigned slot) const;
+  DrainTest drainTest(unsigned slot, unsigned id) const;
+  void drainP8();
   bool checkHold(const Report &r) const;   ///< S5a (j)   ///< some lane of the CTA is live (S5a (c))
   void complete(unsigned slot, unsigned id, unsigned warp, bool clear);
   void moveWaiters(const Completion &c);
@@ -453,6 +566,8 @@ private:
   void cruSend(unsigned c, uint32_t count);
   /// A control by S12's name, or by the skeleton stub's name for the same
   /// rule, so one CCV_BREAK means one thing in either block.
+  unsigned bndBar() const { return brk("syu-take-late") ? 0 : kn_.bnd_bar; }
+  unsigned bndOp() const { return brk("syu-take-late") ? 0 : kn_.bnd_op; }
   bool brk(const char *n) const {
     return kn_.brk == n || (kn_.brk == "syu-wait-ignores-guard" && std::string(n) == "guard-false-waits");
   }

@@ -111,11 +111,21 @@ public:
   const char *kind() const override { return "syu"; }
 
 private:
+  /// S17 (P6): whether a receiving end holds the boundary flop (bnd_rx).
+  static unsigned bndRx(unsigned chan) {
+    for (const ChanInst &ci : kChanInsts)
+      if (ci.chan == chan) return ci.bnd_rx;
+    return 0;
+  }
   static S::Knobs knobs(const Kernel &k) {
     S::Knobs n;
     n.brk = k.brk;
     n.cru = envu("CCV_SYU_CRU", 1) != 0;
     n.p5 = envu("CCV_SYU_P5", 1) != 0;
+    n.p7 = envu("CCV_SYU_P7", 1) != 0;
+    n.p8 = envu("CCV_SYU_P8", 1) != 0;
+    n.bnd_bar = bndRx(chanId("ccv_ooe_syu_bar"));
+    n.bnd_op = bndRx(chanId("ccv_rau_syu_alloc"));
     return n;
   }
 
@@ -224,13 +234,19 @@ private:
       default: break;
       }
     }
-    for (unsigned i = 0; i != core_.barTaken(); ++i) release(c.ooe_syu, 0);
-    for (unsigned i = 0; i != core_.opTaken(); ++i) release(c.rau_syu, 0);
+    // A message's credit is released the cycle after D takes it or the
+    // kill voids it: syu_front releases from a flop of the count, since
+    // cr_dst's release pins arrive by 8 NGD and D's take cannot (SI-17).
+    for (unsigned i = 0; i != rel_bar_; ++i) release(c.ooe_syu, 0);
+    for (unsigned i = 0; i != rel_op_; ++i) release(c.rau_syu, 0);
+    rel_bar_ = core_.barTaken();
+    rel_op_ = core_.opTaken();
   }
 
   const unsigned cru_;
   S::Core core_;
   std::FILE *trace_ = nullptr;
+  unsigned rel_bar_ = 0, rel_op_ = 0;   // last cycle's takes and voids, released now
   bool started_ = false, kill_ = false;
   uint32_t kill_mask_ = 0;
   unsigned kill_epoch_ = 0;
