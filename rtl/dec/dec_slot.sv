@@ -1,16 +1,19 @@
 //===-- dec_slot.sv - one tier-1 slot of DEC: receive, decode, queue -------===//
 //
-// Spec: CCV per-block architecture specs, DEC tab, D13 (FA, revs 62-67):
-//       items 1, 3, 4, 5, 8, 9 and 12 (X split into X1 and X2) for this module; D10 (5) the kill; D11
+// Spec: CCV per-block architecture specs, DEC tab, D13 (FA, revs 62-70):
+//       items 1, 3, 4, 5, 6, 8, 9 and 12 (X split into X1 and X2) for this module; D10 (5) the kill; D11
 //       (7) the credit is the queue entry.
 // Model: sim/dec/dec_core.cpp, receive(), decode(), clearKilled(), emit()'s
 //       free and cycle()'s kill and ack; sim/dec/dec_block.cpp decode().
 //
-// D13 ITEM 11, STEP 1. The receivers, both decoders and the queue write.
-// The selection copy (sel_fn, step 2) is not here yet: pop_i stands for
-// it, a count of the entries E frees, which this module flops (pop_cd02h)
-// as it will flop sel_fn's own result, and acts on a cycle later (D13 (6)).
-// The crack cursor and the head counts come with sel_fn.
+// D13 ITEM 11, STEPS 1-3. The receivers, both decoders, the queue write,
+// and the selection copy (D13 (6)): dec_sel (dec_sel.svh) on dec_emit's
+// pointer, credit view and flags (kept copies), every slot's head state
+// (qs) and x_new (xn), and this slot's kill (kx), of which this module
+// takes its own pop (one-hot 0, 1 or 2 instructions), next cursor and the
+// head that stays. A tier-1 slot offers its first DEC_NHS (2) unselected
+// heads a cycle (the model's Config::heads; EI-23). The ports' qs, xn and
+// kx come from kept copies of the registers they read (NGD-7).
 //
 // What it holds, for ccv_fet_dec_instr's channel slots 2s and 2s+1:
 //   - each slot's lead capture (lv, the valid a cycle before its payload)
@@ -35,8 +38,10 @@
 // t+2's edge, unless the clear takes it in either cycle; the selection
 // made at t+2 counts it (D10 (1), D13 (4), (12)). The receiver slot
 // frees at X1's take, and X1 holds the entry's credit, so the credit
-// still comes home only from the queue or the clear (D11 (7)). E frees
-// entries at t+3 from pop_cd02h and returns their credits. The clear at
+// still comes home only from the queue or the clear (D11 (7)). The
+// selection at t+2 pops the entries it finishes (rdi); E (t+3) reads their
+// lead fields (rdo) and frees them, returning their credits; a cycle later
+// dec_emit reads the entries (rdp) for the payload. The clear at
 // kv+2 empties the queue if its warp is killed and drops rp's and X1's
 // killed instructions, returning every credit at once; the held mask then
 // drops the warp's arrivals through the ack, kv+3+lat(fet_dec), the cycle
