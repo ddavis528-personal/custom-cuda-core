@@ -203,6 +203,7 @@ struct Stats {
   uint64_t d_hold_check_peak = 0;      ///< the longest one check hold (S5a (j))
   std::array<uint64_t, kChans> sent{}, credit_stall{};
   std::array<uint64_t, kChans> p5_wait{};   ///< cycles P5 kept the lowest candidate from winning
+  uint64_t p5_wait_max = 0;                 ///< the longest run of cycles P5 kept one context from winning
   uint64_t idle_cycles = 0, cycles = 0;
 };
 
@@ -241,6 +242,7 @@ public:
 
   // --- read-only views, for the unit tests and the block's checks -------
   uint32_t pending(unsigned c) const { return ctx_[c].pending; }
+  size_t cruQueued() const { return cru_q_.size(); }
   uint32_t live(unsigned c) const { return ctx_[c].live; }
   bool resident(unsigned c) const { return ctx_[c].resident; }
   bool timerLive(unsigned c) const { return ctx_[c].timer_live; }
@@ -343,7 +345,9 @@ private:
   unsigned rsv_kdec_ = 0;           ///< reserving reports the kill squashed (X, M): released after A
   /// S14 (P5): the slices clocked this cycle (ctx_en), the leads for the
   /// next (ev), and this cycle's winners (the won-deferred flops next).
-  uint32_t p5_busy_ = 0, p5_lead_ = 0, p5_won_ = 0;
+  uint32_t p5_busy_ = 0, p5_lead_ = 0, p5_won_ = 0, p5_held_ = 0;
+  std::array<uint32_t, kCtx> p5_run_{};
+  bool kill_now_ = false;   ///< the kill acts this cycle (P5's pop wait)
   void p5Leads(const Inputs &in);
   bool q_pre_empty_ = true;         ///< the cru FIFO was empty as the cycle started, before the kill
   /// D reserved this cycle (d_rsv_now_) and last cycle (d_rsv_last_): ans's

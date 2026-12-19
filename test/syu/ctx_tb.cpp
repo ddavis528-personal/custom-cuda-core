@@ -56,15 +56,16 @@ struct Cov {
 };
 Cov g_cov[] = {{"send_ooe"}, {"send_fet"}, {"send_rau"}, {"send_cancel"}, {"deferred_rel"},
                {"deferred_cancel"}, {"kill"}, {"twake"}, {"mwake"}, {"c2_move"}, {"op1"}, {"op0"},
-               {"op2"}, {"op3"}, {"m_record"}, {"two_candidates"}};
+               {"op2"}, {"op3"}, {"m_record"}, {"two_candidates"}, {"p5_masked"}};
 enum { kSendOoe, kSendFet, kSendRau, kSendCx, kDefRel, kDefCx, kKill, kTw, kMw, kC2, kOp1, kOp0, kOp2, kOp3,
-       kMrec, kTwoCand, kNCov };
+       kMrec, kTwoCand, kP5, kNCov };
 
 struct Bench {
   std::unique_ptr<VerilatedContext> ctx{new VerilatedContext};
   std::unique_ptr<Vsyu_ctx_tb> dut;
   std::unique_ptr<VerilatedVcdC> vcd;
   uint64_t t = 0, checked = 0, fails = 0, cycles = 0;
+  uint32_t p5run[32] = {};   // each slice's cycles in a row kept from winning by P5
 
   explicit Bench(const char *vcd_path) {
     ctx->commandArgs(g_argc, g_argv);
@@ -100,6 +101,7 @@ struct Bench {
   }
   void reset() {
     zero();
+    for (auto &r : p5run) r = 0;
     dut->rst_n = 0;
     for (int i = 0; i != 4; ++i) half(0), half(1);
     dut->rst_n = 1;
@@ -214,12 +216,17 @@ void replay(Bench &b, const std::vector<TraceRec> &recs, const std::string &name
     d.kv = N && N->kill;
     b.half(0);
     // ans: the winners, from the flops as the cycle starts.
-    const uint32_t kh = R && R->kill ? R->kill_mask : 0;
-    const uint32_t cand[3] = {d.cooe & ~d.wdr & ~kh, d.cfet & ~d.wdr & ~kh, d.crdy & ~d.wdr & ~kh};
-    const uint32_t ccx = d.ccx & ~d.wdx;
+    // P5: a slice clocked this cycle (ev, won-deferred, a wake bit) is no
+    // candidate; a kill clocks every valid slice, so the kill's mask adds
+    // nothing.
+    const uint32_t bz = d.ev | d.wdr | d.wdx | d.tw | d.mw;
+    const uint32_t cand[3] = {d.cooe & ~bz, d.cfet & ~bz, d.crdy & ~bz};
+    const uint32_t ccx = d.ccx & ~bz;
     for (unsigned ch = 0; ch != 4; ++ch) {
       const uint32_t m = ch < 3 ? cand[ch] : ccx;
       const bool ok = ch < 3 ? (d.can >> ch & 1u) : d.cxok;
+      const uint32_t raw = ch == 0 ? d.cooe : ch == 1 ? d.cfet : ch == 2 ? d.crdy : d.ccx;
+      if (ok && (raw & bz & ~d.wdr & ~d.wdx)) ++g_cov[kP5].n;
       const int w = ok ? lowest(m) : -1;
       if (ok && __builtin_popcount(m) > 1) ++g_cov[kTwoCand].n;
       const bool want = R && R->snd_v[ch];
@@ -227,6 +234,20 @@ void replay(Bench &b, const std::vector<TraceRec> &recs, const std::string &name
         b.fail(cyc, "%s: the slices send %d, the model %d", ch == 0 ? "ooe_rel" : ch == 1 ? "fet_rel" :
                ch == 2 ? "rau_ready" : "cru cancel", w, want ? int(R->snd_warp[ch]) : -1);
       if (w >= 0) ++g_cov[kSendOoe + ch].n;
+    }
+    // Forward progress under P5 (SYU tab rev 116): no slice is kept from
+    // winning by its own events more than 64 cycles in a row.
+    {
+      uint32_t kept = 0;
+      for (unsigned ch = 0; ch != 4; ++ch) {
+        const bool ok = ch < 3 ? (d.can >> ch & 1u) : d.cxok;
+        const uint32_t raw = ch == 0 ? d.cooe : ch == 1 ? d.cfet : ch == 2 ? d.crdy : d.ccx;
+        if (ok) kept |= raw & bz & ~d.wdr & ~d.wdx;
+      }
+      for (unsigned c = 0; c != 32; ++c) {
+        b.p5run[c] = (kept >> c & 1u) ? b.p5run[c] + 1 : 0;
+        if (b.p5run[c] > 64) b.fail(cyc, "context %u: P5 kept it from winning %u cycles in a row", c, b.p5run[c]);
+      }
     }
     for (unsigned c = 0; c != 32; ++c) {
       if (d.tw >> c & 1u) { if (lowest(d.tw) == int(c)) ++g_cov[kTw].n; }

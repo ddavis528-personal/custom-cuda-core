@@ -26,7 +26,7 @@ module syu_ans_tb (
   input  logic [3:0]        credit, input logic [3:0] stall,
   // The slices' state, as syu_ctx_tb's.
   output logic [31:0]       cfet, output logic [31:0] cooe, output logic [31:0] crdy, output logic [31:0] ccx,
-  output logic [31:0]       wdr, output logic [31:0] wdx, output logic [31:0] tw, output logic [31:0] mw,
+  output logic [31:0]       wdr, output logic [31:0] wdx, output logic [31:0] tw, output logic [31:0] mw, output logic [31:0] ev,
   output logic [31:0][15:0] flags,     // as the model's trace: valid..killed bits 0-8, slot 9-11
   output logic [31:0][31:0] pend,
   output logic [31:0][31:0][7:0] lw,   // kind | id << 2 | expect << 6
@@ -38,8 +38,9 @@ module syu_ans_tb (
   output logic [36:0]       cru_p,
   output logic              kill_ack, output logic [1:0] kill_ack_epoch,
   output logic [3:0]        go, output logic [3:0] ok, output logic [3:0][2:0] cnt,
-  output logic [7:0]        qv, output logic [7:0][4:0] qw, output logic [7:0][31:0] qc,
-  output logic [2:0]        rsv, output logic push, output logic push0, output logic pop
+  output logic [8:0]        qv, output logic [8:0][4:0] qw, output logic [8:0][31:0] qc, output logic [80:0] qa,
+  output logic [2:0]        rsv, output logic push, output logic push0, output logic pop,
+  output logic              px, output logic [3:0] pi
 );
   logic [31:0] wp, armed;
   for (genvar i = 0; i < 32; i++) begin : g
@@ -56,12 +57,12 @@ module syu_ans_tb (
       .c2first_cb02h(c2first), .c2final_cb02h(c2final), .kmask_cb02h(kmask),
       .can_cb02h(can), .cxok_cb02h(cxok), .twhit_cb02h(twhit[i]), .mwhit_cb02h(mwhit[i]),
       .cfet_cb03h(cfet), .cooe_cb03h(cooe), .crdy_cb03h(crdy), .ccx_cb03h(ccx),
-      .wdr_cb03h(wdr), .wdx_cb03h(wdx), .tw_cb03h(tw), .mw_cb03h(mw),
+      .wdr_cb03h(wdr), .wdx_cb03h(wdx), .tw_cb03h(tw), .mw_cb03h(mw), .ev_cb02h(ev),
       .cfet_o_cb03h(cfet[i]), .cooe_o_cb03h(cooe[i]), .crdy_o_cb03h(crdy[i]), .pend_o_cb03h(pend[i]),
       .valid_o_cb03h(flags[i][0]), .slot_o_cb03h(slot), .res_o_cb03h(flags[i][1]), .held_o_cb03h(flags[i][2]),
       .armed_o_cb03h(armed[i]), .wp_o_cb03h(wp[i]), .tl_o_cb03h(flags[i][5]), .cp_o_cb03h(ccx[i]),
       .killed_o_cb03h(flags[i][8]), .t0_o_cb03h(), .tw_o_cb03h(tw[i]), .mw_o_cb03h(mw[i]),
-      .wdr_o_cb03h(wdr[i]), .wdx_o_cb03h(wdx[i])
+      .wdr_o_cb03h(wdr[i]), .wdx_o_cb03h(wdx[i]), .ev_o_cb02h(ev[i])
     );
     assign flags[i][3] = armed[i];
     assign flags[i][4] = wp[i];
@@ -79,12 +80,12 @@ module syu_ans_tb (
   end
   syu_ans a (
     .syu_core_clk, .rst_n,
-    .xl_cb01h(|xhit), .ol_cb01h(|o1hit), .cl_cb01h(|c1hit), .kv_cb01h(kv),
+    .kv_cb01h(kv),
     .xr_cb02h(xr), .mt_cb02h(mt), .mkn_cb02h(mk[2]), .mkm_cb02h(mk[3]), .maux_cb02h(maux),
     .frsv_cb02h(frsv), .fhold_cb02h(fhold), .bhold_cb02h(bhold), .kmask_cb02h(kmask), .kep_cb02h(kep),
     .credit_cb02h(credit), .stall_cb02h(stall),
     .cfet_cb03h(cfet), .cooe_cb03h(cooe), .crdy_cb03h(crdy), .ccx_cb03h(ccx), .wdr_cb03h(wdr), .wdx_cb03h(wdx),
-    .tw_cb03h(tw), .mw_cb03h(mw), .wp_cb03h(wp), .armed_cb03h(armed), .pend_cb03h(pend),
+    .tw_cb03h(tw), .mw_cb03h(mw), .ev_cb02h(ev), .wp_cb03h(wp), .armed_cb03h(armed), .pend_cb03h(pend),
     .can_o_cb03h(can), .cxok_o_cb03h(cxok), .cfree_o_cb03h(cfree),
     .ooe_v_o(pv[0]), .ooe_p_o(ooe_p), .fet_v_o(pv[1]), .fet_p_o(fet_p), .rau_v_o(pv[2]), .rau_p_o(rau_p),
     .cru_v_o(pv[3]), .cru_p_o(cru_p), .kill_ack_o(kill_ack), .kill_ack_epoch_o(kill_ack_epoch)
@@ -94,13 +95,16 @@ module syu_ans_tb (
   for (genvar k = 0; k < 4; k++) begin : gk
     assign cnt[k] = a.cnt_cb03h[3*k +: 3];
   end
-  for (genvar i = 0; i < 8; i++) begin : gq
+  for (genvar i = 0; i < 9; i++) begin : gq
     assign qw[i] = a.qw_q_cb03h[5*i +: 5];
     assign qc[i] = a.qc_q_cb03h[32*i +: 32];
   end
   assign qv = a.qv_q_cb03h;
+  assign qa = a.ao_q_cb03h;
   assign rsv = a.rsv_q_cb03h;
   assign push = a.push_cb03h;
   assign push0 = a.push0_cb03h;
-  assign pop = a.pop_cb03h;
+  assign pop = a.gpop_cb03h;
+  assign px = a.px_q_cb03h;
+  assign pi = a.pi_q_cb03h;
 endmodule

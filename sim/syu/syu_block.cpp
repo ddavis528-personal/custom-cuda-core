@@ -88,7 +88,7 @@ public:
                  "pending_ctx_peak=%llu pending_lanes_peak=%llu answer_lat_max=%llu "
                  "answer_lat_avg=%.2f tail_max=%llu kill_ack_max=%llu "
                  "sent_ooe=%llu sent_fet=%llu sent_rau=%llu sent_cru=%llu "
-                 "p5_wait_ooe=%llu p5_wait_fet=%llu p5_wait_rau=%llu p5_wait_cru=%llu "
+                 "p5_wait_ooe=%llu p5_wait_fet=%llu p5_wait_rau=%llu p5_wait_cru=%llu p5_wait_max=%llu "
                  "flops=%u area_rf_bits=%u\n",
                  (unsigned long long)s.cycles, (unsigned long long)s.idle_cycles,
                  (unsigned long long)s.reports, (unsigned long long)s.ops,
@@ -105,6 +105,7 @@ public:
                  (unsigned long long)s.sent[S::kRauReady], (unsigned long long)s.sent[S::kCruWait],
                  (unsigned long long)s.p5_wait[S::kOoeRel], (unsigned long long)s.p5_wait[S::kFetRel],
                  (unsigned long long)s.p5_wait[S::kRauReady], (unsigned long long)s.p5_wait[S::kCruWait],
+                 (unsigned long long)s.p5_wait_max,
                  S::Core::flopCount(), S::Core::areaRfBits());
   }
   const char *kind() const override { return "syu"; }

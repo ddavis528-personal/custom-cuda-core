@@ -21,7 +21,7 @@ module syu_ctx_tb (
   input  logic [2:0]        can, input logic cxok,
   input  logic [31:0]       twhit, input logic [31:0] mwhit,
   output logic [31:0]       cfet, output logic [31:0] cooe, output logic [31:0] crdy, output logic [31:0] ccx,
-  output logic [31:0]       wdr, output logic [31:0] wdx, output logic [31:0] tw, output logic [31:0] mw,
+  output logic [31:0]       wdr, output logic [31:0] wdx, output logic [31:0] tw, output logic [31:0] mw, output logic [31:0] ev,
   output logic [31:0][15:0] flags,     // as the model's trace: valid..killed bits 0-8, slot 9-11
   output logic [31:0][31:0] pend,
   output logic [31:0][31:0][7:0] lw    // kind | id << 2 | expect << 6
@@ -40,12 +40,12 @@ module syu_ctx_tb (
       .c2first_cb02h(c2first), .c2final_cb02h(c2final), .kmask_cb02h(kmask),
       .can_cb02h(can), .cxok_cb02h(cxok), .twhit_cb02h(twhit[i]), .mwhit_cb02h(mwhit[i]),
       .cfet_cb03h(cfet), .cooe_cb03h(cooe), .crdy_cb03h(crdy), .ccx_cb03h(ccx),
-      .wdr_cb03h(wdr), .wdx_cb03h(wdx), .tw_cb03h(tw), .mw_cb03h(mw),
+      .wdr_cb03h(wdr), .wdx_cb03h(wdx), .tw_cb03h(tw), .mw_cb03h(mw), .ev_cb02h(ev),
       .cfet_o_cb03h(cfet[i]), .cooe_o_cb03h(cooe[i]), .crdy_o_cb03h(crdy[i]), .pend_o_cb03h(pend[i]),
       .valid_o_cb03h(flags[i][0]), .slot_o_cb03h(slot), .res_o_cb03h(flags[i][1]), .held_o_cb03h(flags[i][2]),
       .armed_o_cb03h(flags[i][3]), .wp_o_cb03h(flags[i][4]), .tl_o_cb03h(flags[i][5]), .cp_o_cb03h(ccx[i]),
       .killed_o_cb03h(flags[i][8]), .t0_o_cb03h(), .tw_o_cb03h(tw[i]), .mw_o_cb03h(mw[i]),
-      .wdr_o_cb03h(wdr[i]), .wdx_o_cb03h(wdx[i])
+      .wdr_o_cb03h(wdr[i]), .wdx_o_cb03h(wdx[i]), .ev_o_cb02h(ev[i])
     );
     assign flags[i][6] = u.rp_q_cb03h;
     assign flags[i][7] = ccx[i];

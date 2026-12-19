@@ -177,6 +177,27 @@ void tP5(Rig &t, Result &res) {
   EXPECT(t.bin("syu_p5_wait") >= 1);
 }
 
+// S14 (P5): the cru FIFO's pop waits out a cycle the kill acts in. Two
+// CTAs' nanowaits queue while ccv_syu_cru_wait has no credit; the kill of
+// the first CTA acts in the cycle the credit returns: its entry leaves, and
+// the second's is popped a cycle later.
+void tP5KillPop(Rig &t, Result &res) {
+  t.cta(1, 0, 0);
+  t.cta(1, 1, 1);
+  t.in.can[kCruWait] = false;   // can holds across steps (Rig::step)
+  t.report(0, kNanowait, 0, ~0u, ~0u, 5000, false, 0); t.step();
+  t.report(1, kNanowait, 0, ~0u, ~0u, 5000, false, 1); t.step(9);
+  EXPECT(t.core.cruQueued() == 2);
+  t.in.kill = true; t.in.kill_mask = 0x1; t.in.kill_epoch = 1; t.step();
+  const uint64_t k = t.now;   // the kill acts in this cycle, with the credit back
+  t.in.can[kCruWait] = true;
+  t.step(4);
+  const auto a = t.on(kCruWait, 1);
+  EXPECT(t.on(kCruWait, 0).empty());
+  EXPECT(a.size() == 1 && a[0].at == k + 1 && a[0].s.value == 5000);
+  EXPECT(t.bin("syu_p5_kill_pop") == 1);
+}
+
 // FA-12 (2): guard-false lanes are answered at once, the rest park.
 void tGuardFalse(Rig &t, Result &res) {
   t.cta(2);
@@ -868,7 +889,7 @@ const std::vector<std::pair<const char *, Test>> kTests = {
     {"demote", tDemote}, {"kill", tKill}, {"late-report", tLateReport}, {"order", tOrder},
     {"credit", tCredit}, {"finish", tFinish}, {"area", tArea},
     {"re-wait", tReWait}, {"op-behind", tOpBehind}, {"drain-yield", tDrainYield},
-    {"injected-op1", tInjectedOp1}, {"high-contexts", tHighCtx}, {"p5", tP5},
+    {"injected-op1", tInjectedOp1}, {"high-contexts", tHighCtx}, {"p5", tP5}, {"p5-kill-pop", tP5KillPop},
 };
 
 // --trace-ends only: syu_ans's bench's corners (S16), which need the ends'
@@ -1028,7 +1049,7 @@ const char *const kBins[] = {
     "syu_credit_stall_ooe", "syu_credit_stall_fet", "syu_credit_stall_rau",
     "syu_cru_wait_sent", "syu_cru_cancel", "syu_twake_release", "syu_mwake_release",
     "syu_wake_pending_hit", "syu_mwait_unarmed", "syu_cancel_at_mwake", "syu_cancel_at_op1",
-    "syu_stale_twake", "syu_p5_wait", "syu_ready_on_op2", "syu_ready_deferred", "syu_ready_none_timed",
+    "syu_stale_twake", "syu_p5_wait", "syu_p5_kill_pop", "syu_ready_on_op2", "syu_ready_deferred", "syu_ready_none_timed",
     "syu_kill_ack", "syu_kill_with_waiters", "syu_kill_timer_live",
     "syu_op1_after_kill", "syu_op2_after_kill", "syu_op3_after_kill", "syu_op_restore",
     "syu_completion_bypass", "syu_fwd_m", "syu_fwd_w",

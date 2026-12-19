@@ -100,6 +100,7 @@ std::vector<Send> Core::cycle(uint64_t now, const Inputs &in_raw) {
   // ans's FIFO-empty flop: the cancel reads it as the cycle starts; the
   // kill's purge reaches only the pop's choice this cycle (S16).
   q_pre_empty_ = cru_q_.empty();
+  kill_now_ = kq.v;
   if (kq.v) kill(kq.mask, kq.epoch);
   // A reads pending as the cycle starts; C's moves this cycle reach the
   // send flops next cycle (S1: an arrive's answers at R + 5).
@@ -222,9 +223,17 @@ void Core::p5Leads(const Inputs &in) {
 void Core::stageA(const Inputs &in, std::vector<Send> &out) {
   // S14 (P5): a slice clocked this cycle is no candidate; it waits a cycle.
   bool p5_seen[kChans] = {};
+  // The longest run of cycles P5 kept one context from winning (SYU tab rev
+  // 116: the bench bounds it at 64).
+  for (unsigned c = 0; c != kCtx; ++c) {
+    p5_run_[c] = (p5_held_ >> c & 1u) ? p5_run_[c] + 1 : 0;
+    st_.p5_wait_max = std::max<uint64_t>(st_.p5_wait_max, p5_run_[c]);
+  }
+  p5_held_ = 0;
   auto quiet = [&](unsigned c, unsigned k) {
     if (!kn_.p5 || !(p5_busy_ >> c & 1u) || brk("syu-no-p5")) return false;
     if (!p5_seen[k]) { p5_seen[k] = true; ++st_.p5_wait[k]; hit("syu_p5_wait"); }
+    p5_held_ |= 1u << c;
     return true;
   };
   auto barPhaseWaiting = [&](unsigned c) {
@@ -312,8 +321,13 @@ void Core::stageA(const Inputs &in, std::vector<Send> &out) {
   if (fet_want && !in.can[kFetRel]) { ++st_.credit_stall[kFetRel]; hit("syu_credit_stall_fet"); }
   // ccv_syu_cru_wait: queued counts and 0s in order, else a cancel-pending
   // context's 0 by find-first, never into a credit D has reserved (S8).
+  // P5 (SI-13): the pop waits out a cycle the kill acts in, so ans's want
+  // needs no term of the kill's mask (the kill voids its entries as it acts).
+  const bool kill_wait = kn_.p5 && kill_now_ && !brk("syu-no-p5");
   bool cru_want = !cru_q_.empty();
-  if (!cru_q_.empty() && in.can[kCruWait]) {
+  if (!cru_q_.empty() && kill_wait) {
+    if (in.can[kCruWait]) { ++st_.p5_wait[kCruWait]; hit("syu_p5_kill_pop"); }
+  } else if (!cru_q_.empty() && in.can[kCruWait]) {
     const Send s = cru_q_.front();
     cru_q_.pop_front();
     out.push_back(s);

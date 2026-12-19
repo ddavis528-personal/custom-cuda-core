@@ -280,12 +280,12 @@ void replay(Bench &b, const std::vector<TraceRec> &recs, const std::string &name
       }
       // Coverage: a channel held by its credit, two candidates at once.
       if (ch < 3) {
-        const uint32_t cand = (ch == 0 ? d.cooe : ch == 1 ? d.cfet : d.crdy) & ~d.wdr & ~kh;
+        const uint32_t cand = (ch == 0 ? d.cooe : ch == 1 ? d.cfet : d.crdy) & ~(d.ev | d.wdr | d.wdx | d.tw | d.mw);
         if (cand && !(d.can >> ch & 1u)) ++g_cov[kCreditStall].n;
         if ((d.can >> ch & 1u) && __builtin_popcount(cand) > 1) ++g_cov[kTwoCand].n;
       }
     }
-    if ((d.ccx & ~d.wdx) && !d.qv && (d.ok >> 3 & 1u) && !d.cxok) ++g_cov[kCxShort].n;
+    if ((d.ccx & ~(d.ev | d.wdr | d.wdx | d.tw | d.mw)) && !d.qv && (d.ok >> 3 & 1u) && !d.cxok) ++g_cov[kCxShort].n;
     // M's push, against the model's cruSend.
     {
       const bool want = R && R->push_v, want0 = R && R->push0;
@@ -299,7 +299,7 @@ void replay(Bench &b, const std::vector<TraceRec> &recs, const std::string &name
     // to one is left on its link (syu_ans's no_masked_send); the control
     // "hold" shows the wait on front's and bar's flops is wired.
     if (kh)
-      for (unsigned q = 0; q != 8; ++q)
+      for (unsigned q = 0; q != 9; ++q)
         if ((d.qv >> q & 1u) && (kh >> ((d.qw >> (5 * q)) & 31u) & 1u)) ++g_cov[kFifoKill].n;
     if (d.wdr) ++g_cov[kDefRel].n;
     b.half(1);
@@ -309,17 +309,28 @@ void replay(Bench &b, const std::vector<TraceRec> &recs, const std::string &name
       const bool ack_rise = R->kill_ack && !state.kill_ack;
       if (ack_rise) ++g_cov[kKillAck].n;
       state = *R;
-      unsigned qn = 0;
-      for (unsigned q = 0; q != 8; ++q) qn += d.qv >> q & 1u;
-      if (qn != R->q_n || d.qv != ((1u << qn) - 1u))
-        b.fail(cyc, "the cru FIFO's valid %02x, the model %u entries", unsigned(d.qv), R->q_n);
-      for (unsigned q = 0; q != qn && q != R->q_n; ++q) {
-        const unsigned w = (d.qw >> (5 * q)) & 31u;
-        const uint32_t v = d.qc[q];
+      // The slots in age order (the age matrix: slot i older than j, i < j,
+      // at bit 9 i + j), against the model's FIFO in order.
+      auto qa = [&](unsigned k) { return (d.qa[k / 32] >> (k % 32)) & 1u; };
+      auto older = [&](unsigned i, unsigned j) { return i < j ? qa(9 * i + j) != 0 : qa(9 * j + i) == 0; };
+      std::vector<unsigned> slots;
+      // The slot sent from last cycle clears this cycle: not the model's.
+      for (unsigned q = 0; q != 9; ++q)
+        if ((d.qv >> q & 1u) && !(d.px && q == d.pi)) slots.push_back(q);
+      std::sort(slots.begin(), slots.end(), [&](unsigned i, unsigned j) { return older(i, j); });
+      if (slots.size() != R->q_n)
+        b.fail(cyc, "the cru FIFO's valid %03x, the model %u entries", unsigned(d.qv), R->q_n);
+      for (unsigned q = 0; q != slots.size() && q != R->q_n; ++q) {
+        const unsigned w = (d.qw >> (5 * slots[q])) & 31u;
+        const uint32_t v = d.qc[slots[q]];
         if (w != R->q_warp[q] || v != R->q_val[q])
-          b.fail(cyc, "the cru FIFO's entry %u: context %u count %u, the model %u %u", q, w, v, R->q_warp[q],
-                 R->q_val[q]);
+          b.fail(cyc, "the cru FIFO's entry %u (slot %u): context %u count %u, the model %u %u", q, slots[q], w, v,
+                 R->q_warp[q], R->q_val[q]);
       }
+      if (slots.size() >= 2)
+        for (unsigned q = 0; q + 1 != slots.size(); ++q)
+          if (!older(slots[q], slots[q + 1]) || older(slots[q + 1], slots[q]))
+            b.fail(cyc, "the cru FIFO's age matrix is not an order at slots %u, %u", slots[q], slots[q + 1]);
       if (R->q_n >= 2) ++g_cov[kFifo2].n;
       if (R->rsv_dec_k) ++g_cov[kRsvKill].n;
       if (d.rsv != unsigned(R->rsv - R->rsv_inc))
