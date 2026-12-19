@@ -161,6 +161,7 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   live); 3-copy complete agreement assertion; P8 drain = head -> test flop -> apply (+2 cycles; stale
   test invariant asserted; op-0 control; measure w/ P7). xr from front (no TI row); bar takes kill
   ports for xhold/bhold. Slice inputs 6.0 / 1 copy per 8 if ctx check-ngd passes. Order row,cnt,pipe.
+  SI (rev 37): P8 in model, S1 +0.000%; front drives xr; syu_bar_row building.
   Next from SA: ccv_syu top (clock, CSR, wakes) when SI nears it.  Next from SA: syu_bar split ruling, then the
   top (ccv_syu: clock, CSR responder).
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
@@ -173,8 +174,8 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
 - Bookmarks: AR 589, OA 705, IS 250, TI 861, OI 611, CP 191, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 50,
-  FA 51, SA 56, SI 36, DA 155, WA 209. 
-- Newest SWEEP source merged: 7821568 (2026-12-18).
+  FA 51, SA 56, SI 37, DA 155, WA 209. 
+- Newest SWEEP source merged: 64be2e6ad (2026-12-19).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
 
