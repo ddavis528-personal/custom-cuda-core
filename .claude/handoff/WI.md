@@ -16,7 +16,8 @@ approved). Wake only on notices or Daniel.
 - Merge only a SWEEP-n source commit, or a peer's pushed branch that bears
   on WI's work, with a merge commit. Newest: SWEEP-12 a1c70b703; TI's
   430a88182 (ccr-183cc441-doowtf, TI-880/883/884/887 with WI-87's patch).
-- Register: WI tab rev 156 (bookmarks WA 220, TI 903); last minted WI row WI-94
+- Register: WI tab rev 157 (bookmarks WA 220, TI 903); last minted WI row WI-95
+  (WA: fallback flops' NGD-1, registered decision?; next WI-96); WI-94
   (TI: cr_src pay_o required 0, u_pm.pay_o non-converging vs pmw/pmd/pmp 6;
   blocks the move). WI-93 (WA, TI): re:WI-92 (a)/(b), rtfp_hold hits, regroup
   61->36; TI-916 kv 13.8 via exh_nd. Next WI-95.
@@ -28,6 +29,13 @@ approved). Wake only on notices or Daniel.
   (10) hdm covers the 45-flop gate, floors 25/31 (medium/high). c1s, actx to
   the allowance. NGD cuts accepted; kv 13.8 stands. Report RAU block figure
   (DA rev 218) after the move.
+- Pushed 95d7e1273 (full scope, 8.5 h). w2 since: b3c47f9a7 budgets; steps
+  167 (reverted), 168 + 168b KEPT (ekev selects fbvok last; fbbad_k), 169 and
+  170 reverted (late fbvok select; decoded ifo). State at 168b: NGD-1 25.5 at
+  fbr_q (ifi -> fbbad -> fbvok 19.2 -> fbr), dcq 25.4; time2 map -r 25.1.
+  NGD-3 clear, CG unchanged (99 findings, 107 of 108.3). WI-95 asks WA for a
+  registered fallback decision. Judge NGD changes with time2.py (both
+  mappings + alt scripts), not one unit run: ABC noise ~1 NGD.
 - b3c47f9a7: WA rev 196 budgets in rau_ctx.ngd.json (kv 21.8, kend/kwait
   20.4, gth 15.0, adm_g 12.9): step 166's three NGD-3 clear by arithmetic;
   remeasure after the gate. Left: NGD-1 25.6 at fbr_q, then the margin pass.
