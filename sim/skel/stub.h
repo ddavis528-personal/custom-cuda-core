@@ -901,7 +901,21 @@ public:
         k_.fail("%s: nothing consumes %s", kind(), kChans[i.ci->chan].name);
   }
 
+  /// The end-of-run hook (FI-25), for a block's own end-of-run checks:
+  /// what must hold once the kernel has drained (credits home, nothing in
+  /// flight). Under --break at-end the first block instance fails here,
+  /// the control that the hook runs, once, before the KERNEL line, in
+  /// both hosts.
+  void runEnded(bool finished) final {
+    if (k_.brk == "at-end" && inst() == 0)
+      k_.fail("%s: --break at-end: the end-of-run hook ran (finished=%d)", kind(), int(finished));
+    atEnd(finished);
+  }
+
 protected:
+  /// A block's end-of-run check (FI-25); empty by default. `finished`
+  /// false means the run stopped at the cycle cap, where little holds.
+  virtual void atEnd(bool /*finished*/) {}
   virtual void work() = 0;
   virtual bool busy() const { return false; }
   virtual const char *kind() const = 0;

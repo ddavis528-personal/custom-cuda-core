@@ -9483,6 +9483,10 @@ void Kernel::checkBarEnd() {
 
 void printKernelReport(Kernel &k, Machine &m, const KernelEnd &e,
                        int violations) {
+  // Each block's end-of-run check first (FI-25), so what it raises counts
+  // in this kernel's check_failures.
+  for (auto &b : m.blocks())
+    if (b) b->runEnded(e.finished);
   uint64_t overflows = 0, leaks = 0, cor_late = 0;
   for (unsigned s = 0; s != kNumSlots; ++s) {
     overflows += m.rx(s).overflows();
