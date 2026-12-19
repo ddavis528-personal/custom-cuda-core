@@ -174,7 +174,7 @@ History and older register notes: .claude/handoff/EI/history.md.
   without the lead (5988fbd1f) check-ngd fails (land_rel/land_hold, NGD-5,
   NGD-3). Land ei-dec-rtl-lead (has ei-dec-rtl) when TI's FA-35 push
   ("gating now") carries 5988fbd1f; then close EI-19, EI-20 with it.
-- Bookmarks: EI 55 (EI-23), TI 900, FA 110, IN 102, FI 36, DEC 70.
+- Bookmarks: EI 56 (EI-24), TI 900, FA 110, IN 102, FI 36, DEC 70.
 - ei-dec-rtl-lead merged up to 45084cc27 in /home/user/ei-rtl.
 
 ## DEC RTL (D13, DEC rev 62)
@@ -247,7 +247,13 @@ History and older register notes: .claude/handoff/EI/history.md.
    (c1) maps a cycle early (needs FA's rule: bypass xn heads and a crack's
    remainder not offered the cycle after), else (c2) port budgets or (c3) a
    stage. Probe: scratchpad/probe/probe.py <top> <file.sv> (no fanout term).
-   NEXT while FA rules: (b) picks to E in dec_emit; NGD-7 copies (x1d, x1s,
+   f65081066: picks' one-hot flopped at X2 (cr_src want <= 7.25, lead_d
+   <= 10), sibling j at E (dec_pick). EI-24 (rev 56; FA, TI (3)): NGD-5 on
+   kx->want, lead_cd03h->lead_d, head_cd04h->pay_d (D13's E partition);
+   dec_uop_of 34.2 NGD (nth bit 26.5; index list 6.6, formation 14.1);
+   proposes heads flopped in dec_emit at X2, index list, pay_d budget 16
+   (TI), and a kill rule. Notices to FA and TI sent.
+   NEXT while FA rules: NGD-7 copies (x1d, x1s,
    kc, kq, kx_cd01h, x1v, xe, rv; q_cd02h -> head_cd04h); CG; lint;
    dec_slot header comment; remove scratch worktrees nhs1, nhs2. Also open:
    dec_emit asserts no stall on dec_ooe_uop; REG_LATE vs the skeleton's
