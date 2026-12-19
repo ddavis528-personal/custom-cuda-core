@@ -43,6 +43,13 @@ unsigned envu(const char *n, unsigned d) {
 }
 
 class SyuModel : public Stub {
+  Sender *sender(unsigned chan) {
+    for (const Out &o : outs)
+      if (o.ci->chan == chan && o.slot == 0) return o.tx;
+    return nullptr;
+  }
+  const bool ends_ = envu("CCV_SYU_ENDS", 1) != 0;
+
 public:
   SyuModel(int inst, Kernel &k)
       : Stub(inst, k), cru_(chanId("ccv_syu_cru_wait")),
@@ -165,6 +172,18 @@ private:
     in.can[S::kRauReady] = can(c.syu_rau, 0);
     in.can[S::kCruWait] = can(cru_, 0);
     in.cru_credits = credits(cru_, 0);
+    // S16's ends (Inputs::ends): the core models each REG_LATE end from the
+    // wire's credit; can() stays the sender's own limit (avail).
+    // CCV_SYU_ENDS=0 drives can directly, for a cycle comparison.
+    if (ends_) {
+      in.ends = true;
+      in.avail = in.can;
+      const unsigned ch[S::kChans] = {c.syu_ooe, c.syu_fet, c.syu_rau, cru_};
+      for (unsigned k = 0; k != S::kChans; ++k) {
+        const Sender *tx = sender(ch[k]);
+        in.land[k] = tx && tx->creditLanding();
+      }
+    }
     for (const S::Send &s : core_.cycle(now_, in)) {
       const uint64_t tid = makeUid(IdClass::kNone, 0);
       switch (s.chan) {

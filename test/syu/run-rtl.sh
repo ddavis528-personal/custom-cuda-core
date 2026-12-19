@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # syu's RTL benches (rtl/syu/; the units in test/syu/cg-units.json, which
-# check-cg and check-ngd measure, with budgets in rtl/syu/syu_ctx.ngd.json
+# check-cg and check-ngd measure, with budgets in rtl/syu/<module>.ngd.json
 # and the signed feedback in rtl/syu/syu_ctx.feedback.json): each built and
-# replayed over
-# the model's traces, then each CCV_MUT_ mutant control built and replayed,
-# which must fail. The traces: `syu-test --trace` (sim/syu/run-tests.sh
-# builds syu-test), into $CCV_BUILD/syu/trace.
+# replayed over the model's traces, then each bench control and each
+# CCV_MUT_ mutant built and replayed, which must fail. syu_ctx's traces:
+# `syu-test --trace` (sim/syu/run-tests.sh builds syu-test), into
+# $CCV_BUILD/syu/trace. syu_ans's: `syu-test --trace-ends` (S16's ends in the
+# model, and the ends-only tests), which cg-build.sh writes beside its bench.
 # The last line, 'syu-rtl: all passed', comes only when every bench passes
 # and every mutant fails.
 # Usage: test/syu/run-rtl.sh [extra trace files...]   (CCV_BUILD, default build)
@@ -33,6 +34,24 @@ for m in NOPARITY NODEFMASK FFINVERT KILLOP2; do
     echo "syu-rtl: mutant CCV_MUT_$m NOT caught"; fail=1
   else
     echo "syu-rtl: mutant CCV_MUT_$m caught: $(grep -m1 'the model\|the slices\|Assert\|%Error' "$out/ctx-$m.log" || tail -1 "$out/ctx-$m.log")"
+  fi
+done
+# syu_ans (S16): its 32 slices and ans in lock-step with the model.
+test/syu/cg-build.sh syu_ans "$out/ans" >"$out/ans-build.log" 2>&1 || { tail -20 "$out/ans-build.log"; exit 1; }
+atraces=("$out"/ans/trace/*.syct)
+"$out/ans/tb" "${atraces[@]}" | tail -1
+if CCV_TB_CONTROL=hold "$out/ans/tb" "${atraces[@]}" >"$out/ans-hold.log" 2>&1; then
+  echo "syu-rtl: bench control hold NOT caught"; fail=1
+else
+  echo "syu-rtl: bench control hold caught: $(grep -m1 'kill_ack' "$out/ans-hold.log" || tail -1 "$out/ans-hold.log")"
+fi
+for m in ANS_FFINVERT ANS_FETSLICE ANS_CX0LATE ANS_KILLKEEP ANS_ACKSTAYS; do
+  test/syu/cg-build.sh syu_ans "$out/ans-$m" "CCV_MUT_$m" >"$out/ans-$m-build.log" 2>&1 ||
+    { echo "syu-rtl: mutant $m does not build"; tail -20 "$out/ans-$m-build.log"; exit 1; }
+  if "$out/ans-$m/tb" "${atraces[@]}" >"$out/ans-$m.log" 2>&1; then
+    echo "syu-rtl: mutant CCV_MUT_$m NOT caught"; fail=1
+  else
+    echo "syu-rtl: mutant CCV_MUT_$m caught: $(grep -m1 'the model\|the slices\|Assert\|%Error' "$out/ans-$m.log" || tail -1 "$out/ans-$m.log")"
   fi
 done
 [ $fail = 0 ] && echo 'syu-rtl: all passed'
