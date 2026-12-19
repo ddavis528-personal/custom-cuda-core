@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=SYU rev=115 exported=2026-12-19 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *SYU*, at revision 115 on 2026-12-19 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=SYU rev=116 exported=2026-12-19 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *SYU*, at revision 116 on 2026-12-19 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # SYU — barrier synchronisation unit
 
@@ -317,7 +317,7 @@ The candidate flops are written from the next state: fet = valid and resident an
 
 So a slice waiting for credit, or losing the find-first, is not clocked. The ungated flops are ev, the two won-deferred, tw and mw: 5, within the module’s allowance. tw and mw stay in the enable while a wake waits for its find-first; wakes are rare, and SI measures DCGE in the three scenarios. The deferred clear is cycle-exact against the model: the slice’s state is unchanged between t and t+1 by construction, the clear lands before t+1’s events, and the find-first masks the deferred slice’s stale candidates. A bench control drops that mask.
 
-**Under P5 (SI-13), which replaces the twist above.** No win lands in an enabled cycle, so every clear is the deferred clear, and it comes from the slice’s own flops: the lane mask it sent is its pend, unchanged since the win. ans keeps no send flops for it. The slice’s new outputs are its two won-deferred flops (wdr for the rel channels, wdx for the cancel), which give ans its payload select (S16). The candidate flops carry P5’s exclusion. The mask on stale candidates and its bench control stay. Its input from ans is go per channel; port budgets as S15’s depth ruling.
+**Under P5 (SI-13), which replaces the twist above.** No win lands in an enabled cycle, so every clear is the deferred clear, and it comes from the slice’s own flops: the lane mask it sent is its pend, unchanged since the win. ans keeps no send flops for it. The slice’s new outputs are its two won-deferred flops (wdr for the rel channels, wdx for the cancel), which give ans its payload select (S16). The candidate flops carry P5’s exclusion. The mask on stale candidates and its bench control stay. Its input from ans is go per channel; port budgets as S15’s depth ruling. Forward progress: P5 can starve a candidate only while its slice has an event every cycle. Each such source is bounded (a slot’s completions by its warps, ops by front’s one-a-cycle take), so a bench assertion bounds a candidate’s P5 wait at 64 cycles, and the model counts the longest wait in SYUSTATS.
 
 **NGD** (estimates; SI measures):
 

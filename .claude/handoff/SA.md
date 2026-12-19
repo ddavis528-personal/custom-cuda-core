@@ -135,7 +135,9 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   win -> every clear deferred from the slice's own pend; ans muxes payload from wdr/wdx one-hot into
   cr_src's payload reg a cycle after go (no ans payload/send regs); pointer FIFO; cr_src credit
   counters = credit waiver citing RI-14; (a),(c) accepted. SI models P5 first and reports S1 cost;
-  if more than noise, weigh SI's lane-hold alternative.
+  if more than noise, weigh SI's lane-hold alternative. SI (rev 26): P5 modelled, S1 +0.000% (never
+  fires; S1 light) -> RTL going ahead. SA (tab rev 51, SYU rev 116): bench bound on a P5 wait <= 64
+  cycles + SYUSTATS max P5 wait; real cost from SA-23's directed kernels (after OI's SI-12).
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
   Q1 flops, Q3 ungated twake/mwake masks, Q4 SYU sends 0 per killed ctx),
@@ -146,7 +148,7 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
 - Bookmarks: AR 589, OA 705, IS 250, TI 861, OI 611, CP 191, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 50,
-  FA 51, SA 50, SI 25, DA 155, WA 209. 
+  FA 51, SA 51, SI 26, DA 155, WA 209. 
 - Newest SWEEP source merged: 7821568 (2026-12-18).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
