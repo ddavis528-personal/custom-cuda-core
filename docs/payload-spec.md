@@ -43,10 +43,10 @@ since a struct is only as settled as its least-decided field.
 
 | Weakest width on the channel | Channels | Fields |
 |---|---|---|
-| All decided | 27 | 61 |
-| ⚠️ Some provisional | 29 | 159 |
+| All decided | 29 | 67 |
+| ⚠️ Some provisional | 27 | 147 |
 | ⛔ Some preliminary | 14 | 159 |
-| **Total** | **70** | **379** |
+| **Total** | **70** | **373** |
 
 ## What still has to be decided
 
@@ -260,6 +260,32 @@ pca → rcu · rate 1 · control
 | `mig_row` | `CCV_W_MIG_ROW` | 5 | CCV_W_MIG_ROW (arch) |
 | `row_data` | `CCV_W_DATA` | 1024 | CCV_W_DATA (isa) |
 | **total** | | **1034** | |
+
+### `ccv_fet_pca_mig`
+
+A demoted warp's divergence state, out to the parked array: each lane's PC within the warp's window, the PC bits above the window that every lane shares, the fairness rule's lane pointer and pick counter (DA's response IS-17), and live_mask, the lanes that have not exited (AR's response TI-27 (b)). FET's live mask is speculative: fetching an exit clears its group's lanes, every lane a rewind beat names is live again, and a mispredict restores the mask from the branch's checkpoint. After the demotion's beats it is exact, so FET sends it then. The fairness state is not the boundary's, which FET cannot know (TI-27 (c)): FET keeps its pointer, moved on to the next live lane if it names none, and sets the counter to CCV_FAIR_N, so lane r's group takes the first pick after the restore. Groups are the lanes with equal PCs; nothing else of FET's needs to move. FET owns the PCs, so they migrate from FET directly, not through RCU, which would cross two blocks and hold state it has no other reason to touch. FET sends it once OOE's rewind beats have set the PCs to the retirement boundary (TI-24 (3)). RAU sequences this and the RCU to PCA transfer; PCA acks both halves at once on ccv_pca_rau_mig_done. Checkpoints never migrate: demotion squashes to the retirement boundary, so a demoted warp has no unresolved branch. Its trace identity, trace-only like every channel's, is the instruction the warp resumes at, its retirement boundary (class instr, not none like the other migration channels): a trace-driven FET resumes there in the oracle's order, and the trace shows where each restored warp picked up (TI). In beats (FA-8; AR 529 (2), WA rev 199, TI-917): the state packs, from bit 0, lane_pcs (each lane's PC within the warp's window, CCV_W_LANE_PC bits, lane 0 at the LSBs), pc_upper, fair_ptr, fair_cnt and live_mask, CCV_W_FET_MIG_STATE bits, zero-padded to CCV_FET_MIG_BEATS x CCV_W_MIG_BEAT; beat b's mig_beat carries bits 212b+211:212b. The beats go in order, mig_beat_idx 0 to CCV_FET_MIG_BEATS - 1, one credit each, each with the warp's warp_id; the receiver checks both, never steering by them. A killed warp's beats drop with its rows (PI-31), and the demotion's ack waits for every row and beat. Five beats today, four once TI-840's narrowing lands, as the count is derived. They fit in CCV_MIGRATION_CYCLES, a PCA rf row a beat.
+
+fet → pca · rate 1 · control
+
+| Field | Width expression | Bits | Source |
+|---|---|---|---|
+| `warp_id` | `CCV_W_WARP_ID` | 5 | CCV_W_WARP_ID (arch) |
+| `mig_beat_idx` | `CCV_W_FET_MIG_BEAT_IDX` | 3 | CCV_W_FET_MIG_BEAT_IDX (arch) |
+| `mig_beat` | `CCV_W_MIG_BEAT` | 212 | CCV_W_MIG_BEAT (arch) |
+| **total** | | **220** | |
+
+### `ccv_pca_fet_mig`
+
+A restored warp's divergence state back to FET, in ccv_fet_pca_mig's beats and layout: per-lane PCs, the shared upper bits, the fairness pointer and counter, and the live lanes. FET resumes fetch from them. Its trace identity, trace-only like every channel's, is the instruction the warp resumes at, its retirement boundary (class instr, not none like the other migration channels): a trace-driven FET resumes there in the oracle's order, and the trace shows where each restored warp picked up (TI). Beats as ccv_fet_pca_mig's (TI-917); FET fetches after the last.
+
+pca → fet · rate 1 · control
+
+| Field | Width expression | Bits | Source |
+|---|---|---|---|
+| `warp_id` | `CCV_W_WARP_ID` | 5 | CCV_W_WARP_ID (arch) |
+| `mig_beat_idx` | `CCV_W_FET_MIG_BEAT_IDX` | 3 | CCV_W_FET_MIG_BEAT_IDX (arch) |
+| `mig_beat` | `CCV_W_MIG_BEAT` | 212 | CCV_W_MIG_BEAT (arch) |
+| **total** | | **220** | |
 
 ### `ccv_rau_fet_mig`
 
@@ -840,38 +866,6 @@ ooe → rcu · rate 1 · control
 | `gpr_width` | `CCV_GPRS*CCV_W_CHWIDTH` | 32 | CCV_GPRS (isa); CCV_W_CHWIDTH (isa) |
 | `pred_map` | `CCV_PREDS*CCV_P_W_PHYS_PRED` | 24 ⚠️ | CCV_PREDS (isa_provisional); CCV_P_W_PHYS_PRED (provisional) |
 | **total** | | **222** | ⚠️ 152 provisional |
-
-### `ccv_fet_pca_mig`
-
-A demoted warp's divergence state, out to the parked array: each lane's PC within the warp's window (CCV_W_LANE_PC bits, lane 0 at the LSBs), the PC bits above the window that every lane shares, the fairness rule's lane pointer and pick counter (DA's response IS-17), and live_mask, the lanes that have not exited (AR's response TI-27 (b)). FET's live mask is speculative: fetching an exit clears its group's lanes, every lane a rewind beat names is live again, and a mispredict restores the mask from the branch's checkpoint. After the demotion's beats it is exact, so FET sends it then. The fairness state is not the boundary's, which FET cannot know (TI-27 (c)): FET keeps its pointer, moved on to the next live lane if it names none, and sets the counter to CCV_FAIR_N, so lane r's group takes the first pick after the restore. Groups are the lanes with equal PCs; nothing else of FET's needs to move. FET owns the PCs, so they migrate from FET directly, not through RCU, which would cross two blocks and hold state it has no other reason to touch. FET sends it once OOE's rewind beats have set the PCs to the retirement boundary (TI-24 (3)). RAU sequences this and the RCU to PCA transfer; PCA acks both halves at once on ccv_pca_rau_mig_done. Checkpoints never migrate: demotion squashes to the retirement boundary, so a demoted warp has no unresolved branch. Its trace identity, trace-only like every channel's, is the instruction the warp resumes at, its retirement boundary (class instr, not none like the other migration channels): a trace-driven FET resumes there in the oracle's order, and the trace shows where each restored warp picked up (TI).
-
-fet → pca · rate 1 · control
-
-| Field | Width expression | Bits | Source |
-|---|---|---|---|
-| `warp_id` | `CCV_W_WARP_ID` | 5 | CCV_W_WARP_ID (arch) |
-| `lane_pcs` | `CCV_WARP_LANES*CCV_W_LANE_PC` | 992 | CCV_WARP_LANES (isa); CCV_W_LANE_PC (arch) |
-| `pc_upper` | `CCV_W_PC_UPPER` | 16 | CCV_W_PC_UPPER (arch) |
-| `fair_ptr` | `CCV_W_FAIR_PTR` | 5 | CCV_W_FAIR_PTR (arch) |
-| `fair_cnt` | `CCV_W_FAIR_CNT` | 6 ⚠️ | CCV_W_FAIR_CNT (provisional) |
-| `live_mask` | `CCV_W_LANE_MASK` | 32 | CCV_W_LANE_MASK (isa) |
-| **total** | | **1056** | ⚠️ 6 provisional |
-
-### `ccv_pca_fet_mig`
-
-A restored warp's divergence state back to FET, in ccv_fet_pca_mig's layout: per-lane PCs, the shared upper bits, the fairness pointer and counter, and the live lanes. FET resumes fetch from them. Its trace identity, trace-only like every channel's, is the instruction the warp resumes at, its retirement boundary (class instr, not none like the other migration channels): a trace-driven FET resumes there in the oracle's order, and the trace shows where each restored warp picked up (TI).
-
-pca → fet · rate 1 · control
-
-| Field | Width expression | Bits | Source |
-|---|---|---|---|
-| `warp_id` | `CCV_W_WARP_ID` | 5 | CCV_W_WARP_ID (arch) |
-| `lane_pcs` | `CCV_WARP_LANES*CCV_W_LANE_PC` | 992 | CCV_WARP_LANES (isa); CCV_W_LANE_PC (arch) |
-| `pc_upper` | `CCV_W_PC_UPPER` | 16 | CCV_W_PC_UPPER (arch) |
-| `fair_ptr` | `CCV_W_FAIR_PTR` | 5 | CCV_W_FAIR_PTR (arch) |
-| `fair_cnt` | `CCV_W_FAIR_CNT` | 6 ⚠️ | CCV_W_FAIR_CNT (provisional) |
-| `live_mask` | `CCV_W_LANE_MASK` | 32 | CCV_W_LANE_MASK (isa) |
-| **total** | | **1056** | ⚠️ 6 provisional |
 
 ### `ccv_rau_miu_cta`
 

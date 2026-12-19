@@ -63,7 +63,7 @@ so this is a build artifact rather than something to remember.
 | `rtl/ooe/ooe_wake.sv` | — | `CCV_LAT_L1_CMPL`, `CCV_LAT_L1_WAKE` |
 | `rtl/pca/ccv_pca.sv` | `CCV_L_W_CSR_WORD` | `CCV_CG_HYST_W` |
 | `rtl/pca/pca_csr.sv` | `CCV_L_W_CSR_WORD` | — |
-| `rtl/pca/pca_eng.sv` | — | `CCV_W_FAIR_CNT` |
+| `rtl/pca/pca_eng.sv` | — | `CCV_FET_MIG_BEATS` |
 | `rtl/rau/rau_admit.sv` | — | `CCV_P_GRID_ENTRIES`, `CCV_P_MAX_CTA`, `CCV_P_RAU_SEARCH_LEN` |
 | `rtl/rau/rau_intake.sv` | `CCV_L_W_GRID_SEL` | `CCV_DEMOTION_THRESHOLD`, `CCV_PROGRESS_THRESHOLD`, `CCV_P_GRID_ENTRIES`, `CCV_W_DEMOTION_THRESHOLD` |
 | `rtl/rau/rau_kill.sv` | `CCV_L_W_CSR_WORD`, `CCV_L_W_GRID_SEL` | `CCV_CG_HYST_W`, `CCV_P_GRID_ENTRIES`, `CCV_P_MAX_CTA`, `CCV_P_W_KILL_EPOCH`, `CCV_RAU_KILL_LIMIT` |
@@ -76,6 +76,7 @@ so this is a build artifact rather than something to remember.
 | `rtl/rcu/rcu_mig.sv` | — | `CCV_P_PHYS_ZERO`, `CCV_P_PRED_ZERO`, `CCV_P_W_PHYS_PRED`, `CCV_P_W_PHYS_REG` |
 | `rtl/rcu/rcu_pred.sv` | — | `CCV_P_PRED_REGS`, `CCV_P_PRED_ZERO`, `CCV_P_W_PHYS_PRED` |
 | `rtl/rcu/rcu_r.sv` | — | `CCV_P_PHYS_ZERO`, `CCV_P_PRED_ZERO`, `CCV_P_W_ROB_TAG` |
+| `rtl/top/dpi-shadow/dcu_dpi.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
 | `rtl/top/dpi-shadow/pca_dpi.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
 | `rtl/top/dpi-shadow/rcu_dpi.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
 | `rtl/top/dpi/ccv_cru.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
@@ -115,6 +116,7 @@ so this is a build artifact rather than something to remember.
 | `sim/dcu/dcu_test.cpp` | — | `CCV_DCU_FILL_ANSWER_BOUND`, `CCV_DCU_LOAD_QUEUE_BOUND`, `CCV_DCU_RSP_STAGE_BOUND`, `CCV_DCU_STORE_READ_BOUND` |
 | `sim/fet/fet_block.cpp` | — | `CCV_FAIR_N`, `CCV_FET_ICACHE_SETS` |
 | `sim/fet/fet_core.cpp` | — | `CCV_FET_KILL_ACK_BOUND` |
+| `sim/fet/fet_test.cpp` | — | — |
 | `sim/miu/miu_block.cpp` | — | `CCV_DCU_BANK_QDEPTH`, `CCV_DCU_BANK_STDATA`, `CCV_MIU_DISCARD_BOUND`, `CCV_MIU_KILL_CMPL_BOUND`, `CCV_MIU_KILL_QUIESCE`, `CCV_P_TIMEOUT_MEM` |
 | `sim/ooe/ooe_block.cpp` | — | `CCV_DONE_SLOT_RCU`, `CCV_LAT_L1_MISS_WAKE` |
 | `sim/ooe/ooe_core.cpp` | — | `CCV_LAT_LANE`, `CCV_LAT_LANE_BYP`, `CCV_P_BR_CKPTS`, `CCV_P_W_FETCH_EPOCH` |
@@ -134,6 +136,7 @@ so this is a build artifact rather than something to remember.
 | `sim/rcu/rcu_core.h` | — | `CCV_LAT_RCU`, `CCV_LAT_RCU_KILL_DRAIN` |
 | `sim/rcu/rcu_test.cpp` | — | `CCV_LAT_LANE_BYP`, `CCV_LAT_RCU_ADDR`, `CCV_LAT_RCU_KILL_DRAIN` |
 | `sim/skel/kernel.cpp` | `CCV_L_W_TL_IN`, `CCV_L_W_TL_OUT` | `CCV_DCU_BANK_QDEPTH`, `CCV_DCU_BANK_STDATA`, `CCV_DCU_SETS`, `CCV_DCU_UE_TRACK`, `CCV_DCU_WAYS`, `CCV_FAIR_N`, `CCV_LAT_LANE`, `CCV_LAT_LANE_BYP`, `CCV_LAT_SFU`, `CCV_P_GRID_ENTRIES`, `CCV_P_TIMEOUT_MEM`, `CCV_P_TIMEOUT_MEMOP` |
+| `sim/skel/migbeats.h` | — | `CCV_W_FET_MIG_STATE` |
 | `sim/skel/ooe.cpp` | — | `CCV_DONE_SLOT_RCU` |
 | `sim/skel/portdump.cpp` | — | `CCV_P_PHYS_REGS` |
 | `sim/skel/stub.h` | — | `CCV_DCU_SETS`, `CCV_DCU_WAYPRED_BITS` |
@@ -164,8 +167,9 @@ so this is a build artifact rather than something to remember.
 | `test/ooe/ooe_pl_tb.sv` | — | `CCV_P_W_RS_IDX` |
 | `test/ooe/ooe_trio.sv` | — | `CCV_LAT_L1_CMPL`, `CCV_LAT_L1_WAKE` |
 | `test/ooe/pl_tb.cpp` | — | — |
-| `test/pca/fv_div.sv` | — | `CCV_W_FAIR_CNT` |
-| `test/pca/fv_eng.sv` | — | `CCV_W_FAIR_CNT` |
+| `test/pca/eng_tb.cpp` | — | — |
+| `test/pca/fv_div.sv` | — | `CCV_FET_MIG_BEATS` |
+| `test/pca/fv_eng.sv` | — | `CCV_FET_MIG_BEATS` |
 | `test/pca/tb_cg_pca_clk.sv` | — | `CCV_CG_HYST_W` |
 | `test/pca/tb_cg_pca_err.sv` | `CCV_L_W_CSR_WORD` | — |
 | `test/pca/tb_cg_pca_hdr.sv` | `CCV_L_W_CSR_WORD` | — |
