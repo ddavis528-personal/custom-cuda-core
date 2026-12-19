@@ -1485,10 +1485,6 @@ module rau_ctx #(
   end
   logic          dmdk_ca02h;   // dcf's priority, passed
   assign dmdk_ca02h = !kpf_ca01h & !capn_ca02h & plokr_ca02h & cr5_ca02h;
-  logic          dmdfp_ca02h;   // step 167: dmdf less fbvok, its late term
-  assign dmdfp_ca02h = fbpot_ca02h & !bu_q_ca02h[0] & (dt_ca01h != '0) & fbge_q_ca02h &
-                       !killing_ca01h & !dead_ca01h & !dmdt_ca02h & dmdk_ca02h;
-  `CCV_ASSERT(dmdf_form, dmdf_ca02h == (fbvok_ca02h & dmdfp_ca02h))
   logic [11:0]   dcsp_ca02h;   // the counts' sums, packed
   // dcsp_ca02h Shannon-expanded on tad_ca02h (shannon.py)
   logic [1:0] dcf_w1_ca02h [6];
@@ -2701,20 +2697,8 @@ module rau_ctx #(
   assign fchg_ca02h = (fq_ca02h != fbwv_q_ca02h) | (fq_ca02h & !fsame_ca02h);
   assign fcnt_ca02h = fq_ca02h & !killing_ca01h & !dead_ca01h & (&t1v_v_ca02h) & !(&fbc_q_ca02h);
   logic fbfn_ca02h, fbrn_ca02h;   // step 158
-  // step 167: fbvok selects last; each arm from the earlier terms
-  logic fbfn_v1_ca02h, fbfn_v0_ca02h, fbrn_v1_ca02h, fbrn_v0_ca02h;
-  assign fbfn_v1_ca02h = !fchg_ca02h & (dmdfp_ca02h | fbf_q_ca02h);
-  assign fbfn_v0_ca02h = !fchg_ca02h & fbf_q_ca02h;
-  assign fbrn_v1_ca02h = !fchg_ca02h & (dmdfp_ca02h | (fbr_q_ca02h & !(res_ca02h & hpkd_ca02h)));   // the reserved waiter took its slot
-  assign fbrn_v0_ca02h = !fchg_ca02h & fbr_q_ca02h & !(res_ca02h & hpkd_ca02h);
-  assign fbfn_ca02h = fbvok_ca02h ? fbfn_v1_ca02h : fbfn_v0_ca02h;
-  assign fbrn_ca02h = fbvok_ca02h ? fbrn_v1_ca02h : fbrn_v0_ca02h;
-  logic [1:0] fbrtn_v1_ca02h, fbrtn_ca02h;
-  logic [4:0] fbrwn_v1_ca02h, fbrwn_ca02h;
-  assign fbrtn_v1_ca02h = ({2{dmdfp_ca02h}} & fbvu_ca02h) | ({2{!dmdfp_ca02h}} & fbrt_q_ca02h);
-  assign fbrwn_v1_ca02h = ({5{dmdfp_ca02h}} & enc32(fbwh_q_ca02h)) | ({5{!dmdfp_ca02h}} & fbrw_q_ca02h);
-  assign fbrtn_ca02h = fbvok_ca02h ? fbrtn_v1_ca02h : fbrt_q_ca02h;
-  assign fbrwn_ca02h = fbvok_ca02h ? fbrwn_v1_ca02h : fbrw_q_ca02h;
+  assign fbfn_ca02h = !fchg_ca02h & (dmdf_ca02h | fbf_q_ca02h);
+  assign fbrn_ca02h = !fchg_ca02h & (dmdf_ca02h | (fbr_q_ca02h & !(res_ca02h & hpkd_ca02h)));   // the reserved waiter took its slot
   `CCV_ASSERT(fbl_form, rst_r02h || (fbfn_ca02h == (fchg_ca02h ? 1'b0 : (dmdf_ca02h ? 1'b1 : fbf_q_ca02h)) &&
     fbrn_ca02h == (fchg_ca02h ? 1'b0 : (dmdf_ca02h ? 1'b1 : ((res_ca02h & hpkd_ca02h) ? 1'b0 : fbr_q_ca02h)))))
   assign fb_en_ca02h = (|rdy_q_ca02h) | aev_q_ca02h | etyv_q_ca02h | etrv_q_ca02h | eaov_s_ca02h |
@@ -2733,8 +2717,8 @@ module rau_ctx #(
       end
       fbf_q_ca02h  <= fbfn_ca02h;   // step 158: and-or terms, so they stay under fb_en
       fbr_q_ca02h  <= fbrn_ca02h;
-      fbrt_q_ca02h <= fbrtn_ca02h;   // step 167
-      fbrw_q_ca02h <= fbrwn_ca02h;
+      fbrt_q_ca02h <= ({2{dmdf_ca02h}} & fbvu_ca02h) | ({2{!dmdf_ca02h}} & fbrt_q_ca02h);
+      fbrw_q_ca02h <= ({5{dmdf_ca02h}} & enc32(fbwh_q_ca02h)) | ({5{!dmdf_ca02h}} & fbrw_q_ca02h);
     end
   end
   // the trigger: the last stalled status, registered
