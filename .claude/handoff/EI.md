@@ -253,11 +253,20 @@ History and older register notes: .claude/handoff/EI/history.md.
    dec_uop_of 34.2 NGD (nth bit 26.5; index list 6.6, formation 14.1);
    proposes heads flopped in dec_emit at X2, index list, pay_d budget 16
    (TI), and a kill rule. Notices to FA and TI sent.
-   NEXT while FA rules: NGD-7 copies (x1d, x1s,
-   kc, kq, kx_cd01h, x1v, xe, rv; q_cd02h -> head_cd04h); CG; lint;
-   dec_slot header comment; remove scratch worktrees nhs1, nhs2. Also open:
-   dec_emit asserts no stall on dec_ooe_uop; REG_LATE vs the skeleton's
-   credits view (step 5).
+   Since: 84d6b51d9 NGD-7 port copies (xn, kx; both copies (* keep *),
+   X1's read fields via narrow kept inside-copies; only q->head_cd03h left,
+   which EI-24 (a) removes); cd8559e14 stage retags (xn_cd01h, lead_cd02h,
+   head_cd03h ports); 871c30c2f rdi AND-OR on D (CG-5 fixed), cg unit traces
+   g_s[0] (the replay failed since 611763fa0: S=0 default vs g_s[1]; per-S
+   units needed at step 5); d65f13601 header. Tip d65f13601, bench 3 seeds
+   PASS, 15 controls caught. dec_slot: NGD 45.7 f-f; CG exit 0 but CG-3 74%
+   medium on sl_en group (qs copies, rdi, scnt; needs 75%) and rdp idle.
+   dec_emit: NGD 48.5 (pay_d 48, the sibling formation); CG pass. Lint: 2
+   left, cv_cd02h/cvp_cd02h feedback (E flop read at X2): needs a
+   <module>.feedback.json signed by AR; raise after FA's EI-24 ruling.
+   NEXT: wait for FA on EI-23/24 and TI on EI-24 (3); then rebuild E per
+   the ruling; then dec_ctl (step 4), ccv_dec (step 5). Also open:
+   REG_LATE vs the skeleton's credits view (step 5).
 2. (was 1) DEC RTL step 1 LANDED: pushed eeb95869e (SCOPED PASS 39/39). TI-913
    merged (263ee9315), ei-dec-rtl-lead merged (b31f63b7f, then f21e537ef
    include ccv_ops_pkg.sv, b6e96ee91 qa_en gate). Register EI rev 54: row
