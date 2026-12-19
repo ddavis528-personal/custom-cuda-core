@@ -25,7 +25,7 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
 - RTL in CCV-L31 style: no wire/reg; `logic` then `assign`.
   tools/split-decl-init.py only from the tree's own tools/.
 - Register: write only the PI tab; ring only for an ask; read via
-  register-reader. Next new open PI-36.
+  register-reader. Next new open PI-37.
 
 ## Runs in flight
 - None. The PI-34 close-out (529fa25d9) pushed at a3e85037e (SCOPED PASS);
@@ -52,8 +52,8 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
    the kill's mask and epoch (52ef82e0d), and gen-top's pca_dpi shadow
    with check-sv-hosted's CCV_PCA_RTL section (552ffd581) put the run in
    the gate; run-svh.sh stays as PI's local loop, every kernel on the
-   stub. PI-35 asks WA to reword the spec's "valid goes on, the
-   Stub::send cycle". Next: FA-8 RTL once TI's
+   stub. PI-35 closed at PI rev 90 (WA reworded it, PCA tab
+   rev 99). Next: FA-8 RTL once TI's
    params/schema land; pca-top's uncommitted copy is superseded.
 2. PI-28 (WA ruling A): pca_div merged into pca_eng (13,075 flops; NGD
    24.3 after the t4wc kept copy). Closed at PI rev 78 with those
@@ -85,7 +85,10 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
 - PI's daily sweep task trig_01MmZit7vdodk53aSzPFTW9G deleted (Daniel
   approved in conversation; IN-38).
 - SWEEP-13 (release e2c2d62f0, source 782156840) merged as db5587638.
-  PI tab rev 89; bookmarks IN 105, RI 168, SW 44, PI 89.
+  PI tab rev 90; bookmarks IN 105, RI 168, SW 44, PI 90, TI 903, WA 220, FA 122.
+- PI-36 (P1, Needs TI, rung at rev 90 on Daniel's ask): move FA-8's
+  beat-count param and schema ahead of TI-840's batch (which waits on IS's
+  ISA text and CP-115), or name what it waits on so PI can ask that agent.
 - Fridays: no pings (IN-38; IN runs notice.py reach; answer a stray ping
   with one pong).
 
