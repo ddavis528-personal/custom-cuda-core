@@ -75,6 +75,22 @@ state and TI's handover list: search it, don't read it whole).
 
 ## Open work, most urgent first
 
+0. STRAPS (Daniel 2026-12-19: "tied constants should be excluded as
+   starting points"; "build the tie-off start point exclusion"; poke RCU;
+   document the decision tree). Committed in in-handoff 87799acd3, NOT yet
+   selftested: run `tools/check-ngd.py --selftest` and check-cg's selftest
+   once the gate in in-formal is done (one heavy job), then mutants
+   (strap_ties accepting any net; findings NGD-3 skip removed; CG-5 straps
+   not subtracted; NGD-4 strap-on-output accepted; strap_moves ignoring
+   reset), then merge + gate-push. After the push: a short IN row naming
+   the commit, ring RI only (IN-137 waits on it). IN-137 (rev 121) asked
+   RA and RI why rcu_bank_slice's K is a parameter; both rung. Daniel's
+   open question (hardened tile vs flat fold) is unanswered; the style
+   doc's tree notes it.
+   Gate records (task 69): job ...155528-20811 (wait bz0pwuywj) carries
+   c5ad14dd2 + a121b074b + d12754114. On pass: ff custom-cuda-core, short
+   IN row (Daniel's yes, no ring), handoff.
+
 1. Pushed 45e3fff0c: SWEEP-13 merge, a5c2a69ce (FI-22, IN-123), fet
    floor 76 (IN-124). Daily 2026-12-19: stale-release first seen on OI (ccr-57eff422) and RH (ccr-c22116ce); IS (2026-12-18) did not move. Row if any repeats.
    OI-441 (6) asks OA, then IN, whether `fo[i] == 1'b1` one-hot selects
@@ -135,7 +151,7 @@ state and TI's handover list: search it, don't read it whole).
 
 ## State
 
-- IN tab: last row IN-134 (rev 118, node m8yvbw8rqgz.114846). IN-133
+- IN tab: last row IN-137 (rev 121, node m8yvbw8rqgz.118682). IN-133
   pushed SI-10. IN-131
   Daniel's OOE-control ruling (OI rung); IN-132 answered DI-271/272 (MA
   rung; MA 631/632 then chose option 3 in IN's form and (a)). IN-129
