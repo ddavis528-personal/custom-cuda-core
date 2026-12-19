@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 726, IS 217, CP 169, OI 620, RA 247, RI 143, MA 628, FA 86, SA 32,
-DA 145, MI 256, WA 180, DI 310, TI 890, AR 585, SW 40, IN 55. MA 556
+Conventions 24, OA 726, IS 217, CP 169, OI 620, RA 247, RI 143, MA 629, FA 86, SA 32,
+DA 156, MI 256, WA 180, DI 310, TI 890, AR 585, SW 40, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -79,6 +79,8 @@ Full detail of every item, word for word: `MA/open-work.md`.
   cm128, S1, merged-write price first. DA approved the cost in chat
   (2026-12-19) if S1 and cm128 hold; MA 628 (rung MI): flip at cm128 no
   worse and S1 within 0.2% of cap 1, then RTL; else MI reports first.
+  AR recorded DA's adoption of MA 620 (DA .156640, MA-75 drop reversed);
+  MA 629 (rung AR): the shape is cap 2 per MA 627/628, cite MA 628.
 - MI-218 / MA-75: DA (2026-12-18) flips makeMiu to the model now, MA-75
   dropped (MA 611, row .665847). Wait: TI applies the flip; MI then drives
   the six unreached bins by directed stimulus (MI-223), ahead of 1a.
