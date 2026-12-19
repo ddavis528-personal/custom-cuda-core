@@ -508,6 +508,38 @@ Result killMid(const std::string &brk) {
   return {true, ""};
 }
 
+// EI-27 (2), FA's D15 rev 75: with the head state a cycle late ((c1),
+// c1_parts bit 8), a crack placed in part offers its remainder two cycles
+// later, not one. Placed alone on c credited lanes, n uops go in
+// k = ceil(n/c) placements over exactly 3k - 2 cycles, first send to last
+// (2k - 1 with one cycle's wait): chwidth.multi at 16 on six lanes (7, not
+// 5) and ld.pred over 4 (four uops) on three (4, not 3). Each remainder
+// counts once in the c1_rem2 bin.
+Result remTwo(const std::string &brk) {
+  struct Case { const char *what; unsigned n, lanes; };
+  for (const Case &cs : {Case{"chwidth.multi 16", 16, 6}, Case{"ld.pred over 4", 4, 3}}) {
+    Config c;
+    c.c1 = 1;
+    c.c1_parts = 15;
+    Bench b(c, brk);
+    for (unsigned s = cs.lanes; s != kOut; ++s) b.ooe[s] = 0;
+    b.run(3);
+    const uint64_t a = b.land(0, 0, cs.n);
+    b.run(40);
+    CLEAN(b);
+    auto v = b.sendsOf(a);
+    const std::string w = std::string(cs.what) + ": ";
+    EXPECT(v.size() == cs.n, w + "every uop goes");
+    const unsigned k = (cs.n + cs.lanes - 1) / cs.lanes;
+    const uint64_t span = v.back().t - v.front().t + 1;
+    EXPECT(span == 3 * k - 2, w + std::to_string(span) + " cycles, not 3k - 2 = " + std::to_string(3 * k - 2));
+    for (unsigned i = 0; i + 1 < k; ++i)
+      EXPECT(b.sendsAt(v.front().t + 3 * i) == cs.lanes, w + "placement " + std::to_string(i) + " fills its lanes");
+    EXPECT(b.core.stats().c1_rem2 == k - 1, w + "the c1_rem2 bin is " + std::to_string(b.core.stats().c1_rem2));
+  }
+  return {true, ""};
+}
+
 struct Test {
   const char *name;
   std::function<Result(const std::string &)> fn;
@@ -532,6 +564,7 @@ int main(int argc, char **argv) {
       {"launch-epoch", launchAndEpoch, {}},
       {"pair-wait", pairWait, {"no-pair-wait"}},
       {"kill-mid", killMid, {"kill-keeps-flag", "kill-spares-buffer"}},
+      {"rem-two", remTwo, {"c1-rem1", "c1-rem"}},
   };
   const std::string only = argc > 1 ? argv[1] : "";
   unsigned bad = 0, n = 0, nc = 0;

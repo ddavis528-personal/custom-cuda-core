@@ -69,9 +69,9 @@ public:
                  (unsigned long long)st.held_drops, (unsigned long long)st.kill_drops);
     for (unsigned s = 0; s != D::kOut; ++s)
       std::fprintf(stderr, "%s%llu", s ? "," : "", (unsigned long long)zero_cred_[s]);
-    std::fprintf(stderr, " c1_bypass_defer=%llu c1_rem_defer=%llu c1_cred_held=%llu\n",
+    std::fprintf(stderr, " c1_bypass_defer=%llu c1_rem_defer=%llu c1_rem2=%llu c1_cred_held=%llu\n",
                  (unsigned long long)st.c1_bypass_defer, (unsigned long long)st.c1_rem_defer,
-                 (unsigned long long)st.c1_cred_held);
+                 (unsigned long long)st.c1_rem2, (unsigned long long)st.c1_cred_held);
   }
 
 private:

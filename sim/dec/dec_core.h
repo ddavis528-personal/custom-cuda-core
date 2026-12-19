@@ -182,6 +182,7 @@ struct Stats {
   unsigned max_ack = 0;           ///< the longest kill_valid to ack
   uint64_t c1_bypass_defer = 0;   ///< (c1): an instruction a head would have offered at its write
   uint64_t c1_rem_defer = 0;      ///< (c1): a crack's remainder deferred a cycle
+  uint64_t c1_rem2 = 0;           ///< (c1) bit 8: a remainder offered at its first cycle, three after its part placement (EI-27 (2))
   uint64_t c1_cred_held = 0;      ///< (c1): a lane the view credits that the conservative form withholds
 };
 
