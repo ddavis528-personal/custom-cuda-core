@@ -64,7 +64,7 @@ std::string Config::apply(const std::string &spec) {
                                      {"inject_kill_keep_queue", &inject_kill_keep_queue},
                                      {"inject_bar_nop_release", &inject_bar_nop_release},
                                      {"inject_held_resume_past", &inject_held_resume_past},
-                                     {"inject_no_memop_credit", &inject_no_memop_credit}, {"a3_credit_free", &a3_credit_free}, {"inject_a3_credit", &inject_a3_credit},
+                                     {"inject_no_memop_credit", &inject_no_memop_credit}, {"inject_memop_data_foot", &inject_memop_data_foot}, {"inject_memop_pipes_wide", &inject_memop_pipes_wide}, {"a3_credit_free", &a3_credit_free}, {"inject_a3_credit", &inject_a3_credit},
                                      {"inject_ignore_nohit", &inject_ignore_nohit},
                                      {"inject_safe_cancels", &inject_safe_cancels},
                                      {"inject_discard_spare_off", &inject_discard_spare_off},
@@ -1244,18 +1244,25 @@ unsigned Core::dataWidth(const RobEntry &r) const {
   return (r.u.shape.gpr_reads & 1u) ? r.wsrc[0] : 0;
 }
 
+/// A memop's footprint (V-63; RA 266, OA 722): the sections of its data,
+/// base and index (the zero register adds none), all four pipes if none.
+/// OI-33's data-only footprint left a narrow memop's base outside it.
+unsigned Core::memopFoot(const RobEntry &r) const {
+  unsigned m = sectionsOf(dataName(r));
+  if (!cfg_.inject_memop_data_foot)
+    for (unsigned i = 0; i != 3; ++i)
+      if ((r.u.shape.gpr_reads >> i) & 1u) m |= sectionsOf(r.psrc[i]);
+  return m ? m : 0xFu;
+}
+
 /// An entry's resources (OI-31, OI-33, AR-12). A memop takes the MIU pipes
-/// of its data register's sections; an op RCU executes, or a
+/// of its footprint (memopFoot); an op RCU executes, or a
 /// warp-collective or predicate op, takes R; a lane op takes the union of
 /// its operands' sections (OI-30 revised), widened to its unit's minimum.
 unsigned Core::resOf(const RobEntry &r, bool copy_half, bool widen) const {
   const Uop &u = r.u;
   const SchedAttr &a = u.attr;
-  if (r.is_mem && !copy_half) {
-    unsigned m = sectionsOf(dataName(r));
-    if (!m) m = 0xFu;
-    return m << 5;
-  }
+  if (r.is_mem && !copy_half) return memopFoot(r) << 5;
   if (!copy_half && (a.exec_rcu || u.shape.exit || u.cause)) return 1u << 4;
   const unsigned fm = copy_half ? 1 : cfg_.foot_min[a.bypass_group & 7];
   if (!fm) return 1u << 4;
@@ -4777,6 +4784,15 @@ void Core::selectSectioned() {
       const unsigned want = resEntry(e) & 0xFu;
       if ((want & ~x.res) != 0) err("V-63: rob tag %u has an operand outside its footprint", tagOf(x.slot, x.rob));
     }
+    // V-63 on a memop (RA 266, OA 722): its data, base and index inside the
+    // pipes it holds.
+    if (cfg_.sectioned && !x.copy && x.cls == RsCls::kMiu) {
+      unsigned want = sectionsOf(dataName(r));
+      for (unsigned i = 0; i != 3; ++i)
+        if ((r.u.shape.gpr_reads >> i) & 1u) want |= sectionsOf(r.psrc[i]);
+      if ((want & ~(x.res >> kP0)) != 0)
+        err("V-63: memop rob tag %u has an operand outside its footprint", tagOf(x.slot, x.rob));
+    }
     // MA-5: the memop goes on the lowest credited pipe of its footprint
     // (an injected second memop keeps its own).
     if (!x.copy && x.cls == RsCls::kMiu && !isExtra(e)) {
@@ -5226,6 +5242,9 @@ void Core::doIssue(unsigned e, unsigned port, bool with_copy, unsigned copy_port
     // store's first source, as resOf takes its pipes.
     m.chwidth = dataWidth(r);
     m.data_pos = cfg_.sectioned ? namePos(dataName(r)) : 0;
+    // OA 723: the pipes field stays the data's sections, the widened
+    // footprint OOE's reservation alone; the control sends the reservation.
+    if (cfg_.inject_memop_pipes_wide && cfg_.sectioned && !x.atom) m.wide_pipes = uint8_t(memopFoot(r));
     if (x.atom) {
       // OOE's own codes (V-72): the read into T, at the address; the write,
       // its data alone.
