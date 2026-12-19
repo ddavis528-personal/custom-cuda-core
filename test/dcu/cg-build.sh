@@ -221,8 +221,8 @@ case "$unit" in
     vl dcu_bctl "+define+CCV_CTL_BCTL_WDSEL" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_mshr)
     vl dcu_mshr "" "" "$PWD/rtl/common/ccv_common_wayfold.sv" "$PWD/rtl/dcu/dcu_mshr.sv" "$PWD/test/dcu/mshr_tb.cpp" ;;
-  dcu_mshr_bk5)   # bank 5's instance (MA-34): the bank in its ids and lines
-    vl dcu_mshr "-GBK=5" "-DMSHR_BK=5" "$PWD/rtl/common/ccv_common_wayfold.sv" "$PWD/rtl/dcu/dcu_mshr.sv" "$PWD/test/dcu/mshr_tb.cpp" ;;
+  dcu_mshr_bk5)   # bank 5's instance (MA-34): its strap at 5, the bank in its ids and lines
+    vl dcu_mshr "" "-DMSHR_BK=5" "$PWD/rtl/common/ccv_common_wayfold.sv" "$PWD/rtl/dcu/dcu_mshr.sv" "$PWD/test/dcu/mshr_tb.cpp" ;;
   dcu_fill_mpick)   # dcu_fill's cross-bank picks (g_mpick; DI-67, MA rev 229)
     vl dcu_fill "" "" "$PWD/rtl/common/ccv_common_secded_enc.sv" "$PWD/rtl/dcu/dcu_fill.sv" \
       "$PWD/test/dcu/mpick_tb.cpp" ;;

@@ -60,7 +60,6 @@
 `define CCV_RST rst_r01h
 
 module dcu_bstd #(
-  parameter  int BANK  = 0,                                          // this bank
   parameter  int SLOTS = 4,                                          // ccv_miu_dcu_req slots
   parameter  int NB    = $clog2(ccv_params_pkg::CCV_DCU_BANKS),        // bank bits, 3
   parameter  int NE    = ccv_prov_pkg::CCV_DCU_BANK_STDATA  ,          // entries, 12
@@ -74,6 +73,7 @@ module dcu_bstd #(
 ) (
   input  logic                   dcu_core_clk,
   input  logic                   rst_n,
+  input  logic [NB-1:0]          bank_cr00h,    // the strap: this bank, tied in the parent (MA 645, IN-136)
   input  logic [SLOTS-1:0]       rv_cc01h,       // each slot's valid (the lead)
   input  logic [SLOTS*NB-1:0]    lsb_cc01h,      // its lead_set_index's bank bits
   input  logic [SLOTS*WC-1:0]    coh_cc03h,      // the payload: coh_op
@@ -99,11 +99,20 @@ module dcu_bstd #(
   logic rst_r01h;
   assign rst_r01h = !rst_cr01h_n;
 
+  // The bank strap (MA 645 (c), IN-136): captured while reset is held, so
+  // every compare reads this module's own flops, never the input.
+  logic bk_en_cr01h;
+  assign bk_en_cr01h = rst_r01h;
+  logic [NB-1:0] bk_q_cr02h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (bk_en_cr01h) bk_q_cr02h <= bank_cr00h;
+  end
+
   // ---- H+1: the lowest slot whose lead names this bank --------------------
   logic [SLOTS-1:0] nm_cc01h, pk_cc01h;
   always_comb begin
     for (int s = 0; s < SLOTS; s++)
-      nm_cc01h[s] = rv_cc01h[s] && lsb_cc01h[s*NB +: NB] == NB'(BANK);
+      nm_cc01h[s] = rv_cc01h[s] && lsb_cc01h[s*NB +: NB] == bk_q_cr02h;
     for (int s = 0; s < SLOTS; s++) begin
       pk_cc01h[s] = nm_cc01h[s];
       for (int j = 0; j < s; j++) pk_cc01h[s] = pk_cc01h[s] && !nm_cc01h[j];

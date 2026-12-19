@@ -32,16 +32,16 @@ import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
-# name: (module, count, index parameter)
+# name: (module, count, the bank strap port: tied to the instance index, MA 645 (c))
 INST = [
     ("cap", "dcu_cap", 4, None),
-    ("btag", "dcu_btag", 8, "BANK"),
-    ("bctl", "dcu_bctl", 8, "BANK"),
+    ("btag", "dcu_btag", 8, "bank_cr00h"),
+    ("bctl", "dcu_bctl", 8, "bank_cr00h"),
     ("bdat", "dcu_bdat", 8, None),
-    ("bord", "dcu_bord", 8, "BANK"),
-    ("bstd", "dcu_bstd", 8, "BANK"),
+    ("bord", "dcu_bord", 8, "bank_cr00h"),
+    ("bstd", "dcu_bstd", 8, "bank_cr00h"),
     ("bstm", "dcu_bstm", 8, None),
-    ("mshr", "dcu_mshr", 8, "BK"),
+    ("mshr", "dcu_mshr", 8, "bank_cr00h"),
     ("park", "dcu_park", 8, None),
     ("fill", "dcu_fill", 1, None),
     ("fix", "dcu_fix", 1, None),
@@ -368,14 +368,15 @@ def generate(ports, conn_mod, off=None):
     body = []
     for n, mod, c, par in INST:
         for i in range(c):
-            pp = "#(.%s(%d)) " % (par, i) if par else ""
-            body.append("  %s %su_%s%s (" % (mod, pp, n, "" if c == 1 else i))
+            body.append("  %s u_%s%s (" % (mod, n, "" if c == 1 else i))
             lines = []
             for p, d, w in ports[mod]:
                 if p == CLK:
                     lines.append("    .%s(gclk)" % p)
                 elif p == RST:
                     lines.append("    .%s(rst_n)" % p)
+                elif p == par:
+                    lines.append("    .%s(%d'd%d)" % (p, w, i))
                 elif d == "output":
                     lines.append(("    .%s(%s)" % (p, g.net(n, i, p)), (n, i, p)))
                 else:
