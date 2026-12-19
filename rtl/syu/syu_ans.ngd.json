@@ -1,0 +1,113 @@
+{
+  "module": "syu_ans",
+  "ports": {
+    "xr_cb02h": {
+      "arrival": 3.0,
+      "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+      "date": "2026-12-19",
+      "why": "S16, as syu_ctx's (SYU tab rev 111, S15 NGD): the input comes straight from bar's X stage flop (the reserving report's context, one-hot), with 3 NGD for the source's keep-copy tree, so the input side may take up to 22. Measured 18.5 to a flop (check-ngd, flop-flop 23.0)."
+    },
+    "mt_cb02h": {
+      "arrival": 3.0,
+      "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+      "date": "2026-12-19",
+      "why": "S16, as syu_ctx's (SYU tab rev 111, S15 NGD): the input comes straight from bar's M stage flop (the timed record's context, one-hot), with 3 NGD for the source's keep-copy tree, so the input side may take up to 22. Measured 20.7 to a flop (check-ngd, flop-flop 23.0)."
+    },
+    "mkn_cb02h": {
+      "arrival": 3.0,
+      "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+      "date": "2026-12-19",
+      "why": "S16, as syu_ctx's (SYU tab rev 111, S15 NGD): the input comes straight from bar's M stage flop (the record is a nanowait), with 3 NGD for the source's keep-copy tree, so the input side may take up to 22. Measured 15.9 to a flop (check-ngd, flop-flop 23.0)."
+    },
+    "mkm_cb02h": {
+      "arrival": 3.0,
+      "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+      "date": "2026-12-19",
+      "why": "S16, as syu_ctx's (SYU tab rev 111, S15 NGD): the input comes straight from bar's M stage flop (the record is an mwait), with 3 NGD for the source's keep-copy tree, so the input side may take up to 22. Measured 14.4 to a flop (check-ngd, flop-flop 23.0)."
+    },
+    "maux_cb02h": {
+      "arrival": 3.0,
+      "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+      "date": "2026-12-19",
+      "why": "S16, as syu_ctx's (SYU tab rev 111, S15 NGD): the input comes straight from bar's M stage flop (the record's aux, the count), with 3 NGD for the source's keep-copy tree, so the input side may take up to 22. Measured 19.9 to a flop (check-ngd, flop-flop 23.0)."
+    },
+    "frsv_cb02h": {
+      "arrival": 3.0,
+      "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+      "date": "2026-12-19",
+      "why": "S16, as syu_ctx's (SYU tab rev 111, S15 NGD): the input comes straight from front's take flop (D reserved a credit last cycle), with 3 NGD for the source's keep-copy tree, so the input side may take up to 22. Measured 15.5 to a flop (check-ngd, flop-flop 23.0)."
+    },
+    "kmask_cb02h": {
+      "arrival": 3.0,
+      "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+      "date": "2026-12-19",
+      "why": "S16, as syu_ctx's (SYU tab rev 111, S15 NGD): the input comes straight from front's kill boundary flop (P4), with 3 NGD for the source's keep-copy tree, so the input side may take up to 22. Measured 19.2 to a flop (check-ngd, flop-flop 23.0)."
+    },
+    "credit_cb02h": {
+      "arrival": 3.0,
+      "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+      "date": "2026-12-19",
+      "why": "S16, as syu_ctx's (SYU tab rev 111, S15 NGD): the input comes straight from each end's credit return, wired from SYU's port (a boundary flop across a crossing with no logic: ccv_common_cr_cnt's credit_in arrives at 0), with 3 NGD for the source's keep-copy tree, so the input side may take up to 22. Measured 15.4 to a flop (check-ngd, flop-flop 23.0)."
+    },
+    "armed_cb03h": {
+      "arrival": 3.0,
+      "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+      "date": "2026-12-19",
+      "why": "S16, as syu_ctx's (SYU tab rev 111, S15 NGD): the input comes straight from each slice's armed flop, with 3 NGD for the source's keep-copy tree, so the input side may take up to 22. Measured 15.3 to a flop (check-ngd, flop-flop 23.0)."
+    },
+    "ccx_cb03h": {
+      "arrival": 3.0,
+      "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+      "date": "2026-12-19",
+      "why": "S16, as syu_ctx's (SYU tab rev 111, S15 NGD): the input comes straight from each slice's cancel-pending flop, with 3 NGD for the source's keep-copy tree, so the input side may take up to 22. Measured 17.3 to a flop (check-ngd, flop-flop 23.0)."
+    },
+    "crdy_cb03h": {
+      "arrival": 3.0,
+      "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+      "date": "2026-12-19",
+      "why": "S16, as syu_ctx's (SYU tab rev 111, S15 NGD): the input comes straight from each slice's ready-candidate flop, with 3 NGD for the source's keep-copy tree, so the input side may take up to 22. Measured 12.8 to a flop (check-ngd, flop-flop 23.0)."
+    },
+    "ev_cb02h": {
+      "arrival": 3.0,
+      "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+      "date": "2026-12-19",
+      "why": "S16, as syu_ctx's (SYU tab rev 111, S15 NGD): the input comes straight from each slice's lead flop ev (P5), with 3 NGD for the source's keep-copy tree, so the input side may take up to 22. Measured 18.5 to a flop (check-ngd, flop-flop 23.0)."
+    },
+    "mw_cb03h": {
+      "arrival": 3.0,
+      "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+      "date": "2026-12-19",
+      "why": "S16, as syu_ctx's (SYU tab rev 111, S15 NGD): the input comes straight from each slice's mwake flop, with 3 NGD for the source's keep-copy tree, so the input side may take up to 22. Measured 18.0 to a flop (check-ngd, flop-flop 23.0)."
+    },
+    "pend_cb03h": {
+      "arrival": 3.0,
+      "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+      "date": "2026-12-19",
+      "why": "S16, as syu_ctx's (SYU tab rev 111, S15 NGD): the input comes straight from each slice's pending-lane flops, with 3 NGD for the source's keep-copy tree, so the input side may take up to 22. Measured 13.0 to a flop (check-ngd, flop-flop 23.0)."
+    },
+    "tw_cb03h": {
+      "arrival": 3.0,
+      "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+      "date": "2026-12-19",
+      "why": "S16, as syu_ctx's (SYU tab rev 111, S15 NGD): the input comes straight from each slice's twake flop, with 3 NGD for the source's keep-copy tree, so the input side may take up to 22. Measured 18.5 to a flop (check-ngd, flop-flop 23.0)."
+    },
+    "wdr_cb03h": {
+      "arrival": 3.0,
+      "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+      "date": "2026-12-19",
+      "why": "S16, as syu_ctx's (SYU tab rev 111, S15 NGD): the input comes straight from each slice's won-deferred flop (the rel channels), with 3 NGD for the source's keep-copy tree, so the input side may take up to 22. Measured 19.8 to a flop (check-ngd, flop-flop 23.0)."
+    },
+    "wdx_cb03h": {
+      "arrival": 3.0,
+      "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+      "date": "2026-12-19",
+      "why": "S16, as syu_ctx's (SYU tab rev 111, S15 NGD): the input comes straight from each slice's won-deferred flop (the cancel), with 3 NGD for the source's keep-copy tree, so the input side may take up to 22. Measured 19.1 to a flop (check-ngd, flop-flop 23.0)."
+    },
+    "wp_cb03h": {
+      "arrival": 3.0,
+      "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+      "date": "2026-12-19",
+      "why": "S16, as syu_ctx's (SYU tab rev 111, S15 NGD): the input comes straight from each slice's wake-pending flop, with 3 NGD for the source's keep-copy tree, so the input side may take up to 22. Measured 15.3 to a flop (check-ngd, flop-flop 23.0)."
+    }
+  }
+}

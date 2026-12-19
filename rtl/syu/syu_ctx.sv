@@ -1,8 +1,8 @@
 //===-- syu_ctx.sv - SYU: one warp context's wait state (a slice) ---------===//
 //
 // Spec: docs/design-snapshots/syu-spec.md (live: CCV per-block architecture
-//       specs, SYU tab rev 111): S14 (partition and timing, P1 to P4) and
-//       S15 (syu_ctx, the first module; NGD's R1 to R4).
+//       specs, SYU tab rev 115): S14 (partition and timing, P1 to P5) and
+//       S15 (syu_ctx, the first module; NGD's R1 to R4; under P5).
 // Model: sim/syu/syu_core.cpp, ctx_[C] and lw_[C]: kill(), stageA()'s
 //       clears, mWait(), mTimed(), stageM()'s arm, moveWaiters(), wakes(),
 //       applyOp(), toPending(), readyCheck().
@@ -37,10 +37,13 @@
 // (a report that changes C), front's O1 (an op for C), bar's C1 (C's
 // slot completes while a barrier or phase lane waits) and the kill's
 // valid while C is valid (the mask, from front's boundary flop, is on the
-// port the cycle after, with the payloads, and the kill acts then: P4). A
-// win in a cycle the slice is not enabled sets a won-deferred flop and the
-// clear lands as the next cycle starts; the flop masks the slice's stale
-// candidates for every slice's find-first that cycle. The wake bits and
+// port the cycle after, with the payloads, and the kill acts then: P4).
+// P5 (SI-13): a slice wins A only in a cycle it is not clocked, so every
+// win sets a won-deferred flop (wdr for the rel channels, wdx for the
+// cancel) and its clear lands as the next cycle starts, from the slice's
+// own flops (pend still holds the lanes it sent); ans reads the payload
+// from the same flops (S16). Every find-first masks the clocked slices
+// (ev, wdr, wdx and the wake bits, from every slice). ev, the wake bits and
 // the won-deferred flops are read inside only by ctx_en; the rest of the
 // slice reads their copies on the all-slices inputs, so none needs a kept
 // copy (NGD-7).
@@ -48,8 +51,8 @@
 // Every other output is a kept copy of the flop the slice reads (NGD-7).
 //
 // Mutations (CCV_MUT_*, the bench's controls only): NOPARITY (a barrier
-// lane moves on id and first alone), NODEFMASK (the won-deferred flops do
-// not mask the candidates), FFINVERT (the find-first takes the highest
+// lane moves on id and first alone), NOP5 (the clocked slices are not
+// masked from the find-first), FFINVERT (the find-first takes the highest
 // context), KILLOP2 (killed does not block op 2).
 //===----------------------------------------------------------------------===//
 `include "ccv_assert.svh"
@@ -108,6 +111,7 @@ module syu_ctx #(
   input  logic [NW-1:0]     ccx_cb03h,      // cancel-pending
   input  logic [NW-1:0]     wdr_cb03h,      // won-deferred, rel channels
   input  logic [NW-1:0]     wdx_cb03h,      // won-deferred, the cancel
+  input  logic [NW-1:0]     ev_cb02h,       // ev, the leads' flop (P5)
   input  logic [NW-1:0]     tw_cb03h,       // twake bits
   input  logic [NW-1:0]     mw_cb03h,       // mwake bits
   // Outputs, each from a flop.
@@ -128,7 +132,8 @@ module syu_ctx #(
   output logic              tw_o_cb03h,
   output logic              mw_o_cb03h,
   output logic              wdr_o_cb03h,
-  output logic              wdx_o_cb03h
+  output logic              wdx_o_cb03h,
+  output logic              ev_o_cb02h
 );
 
   localparam logic [1:0] W_NONE = 2'd0, W_BAR = 2'd1, W_PHASE = 2'd2, W_TIMED = 2'd3;
@@ -172,7 +177,7 @@ module syu_ctx #(
     end
 
   logic tw_q_cb03h, mw_q_cb03h, wdr_q_cb03h, wdx_q_cb03h;
-  logic ctx_en_cb02h;
+  logic ctx_en_cb03h;
   logic ev_q_cb02h, kq_cb02h;
   logic op1_cb02h;   // op 1 lands: the context becomes valid (applyOp at M, P1)
   assign op1_cb02h = o2hit_cb02h && o2a_cb02h;
@@ -199,20 +204,23 @@ module syu_ctx #(
   // ---- A: the wins, from every slice's flops (S6, S15) ----
   logic [NW-1:0] kh_cb02h;           // the kill takes the context this cycle
   assign kh_cb02h = kq_cb02h ? kmask_cb02h : '0;
-`ifdef CCV_MUT_NODEFMASK
-  logic [NW-1:0] dm_cb03h, dx_cb03h;
-  assign dm_cb03h = '0;
-  assign dx_cb03h = '0;
+  // P5 (SYU tab rev 115): a slice clocked this cycle is no candidate.
+  // Its enable's terms are every slice's flops (ev, the won-deferred pair,
+  // the wake bits), so the exclusion is taken here, beside the find-first,
+  // and not folded into the candidate flops, which are gated and cannot see
+  // the leads a cycle ahead (CG-5). A kill clocks every valid slice (kl),
+  // so the kill's mask needs no term of its own (asserted).
+  logic [NW-1:0] bz_cb03h;
+`ifdef CCV_MUT_NOP5
+  assign bz_cb03h = wdr_cb03h & '0;
 `else
-  logic [NW-1:0] dm_cb03h, dx_cb03h;
-  assign dm_cb03h = wdr_cb03h;
-  assign dx_cb03h = wdx_cb03h;
+  assign bz_cb03h = ev_cb02h | wdr_cb03h | wdx_cb03h | tw_cb03h | mw_cb03h;
 `endif
   logic [NW-1:0] efet_cb03h, eooe_cb03h, erdy_cb03h, ecx_cb03h;
-  assign efet_cb03h = cfet_cb03h & ~dm_cb03h & ~kh_cb02h;
-  assign eooe_cb03h = cooe_cb03h & ~dm_cb03h & ~kh_cb02h;
-  assign erdy_cb03h = crdy_cb03h & ~dm_cb03h & ~kh_cb02h;
-  assign ecx_cb03h  = ccx_cb03h & ~dx_cb03h;
+  assign efet_cb03h = cfet_cb03h & ~bz_cb03h;
+  assign eooe_cb03h = cooe_cb03h & ~bz_cb03h;
+  assign erdy_cb03h = crdy_cb03h & ~bz_cb03h;
+  assign ecx_cb03h  = ccx_cb03h & ~bz_cb03h;
   logic wfet_cb03h, wooe_cb03h, wrdy_cb03h, wcx_cb03h;   // at the state's stage: they read it
   assign wfet_cb03h = efet_cb03h[C] && !(|(efet_cb03h & LOWER)) && can_cb02h[1];
   assign wooe_cb03h = eooe_cb03h[C] && !(|(eooe_cb03h & LOWER)) && can_cb02h[0];
@@ -224,7 +232,7 @@ module syu_ctx #(
   assign mwin_cb03h = mw_cb03h[C] && !(|(mw_cb03h & LOWER));
 
   // ---- The enable ----
-  assign ctx_en_cb02h = ev_q_cb02h | wdr_q_cb03h | wdx_q_cb03h | tw_q_cb03h | mw_q_cb03h;
+  assign ctx_en_cb03h = ev_q_cb02h | wdr_q_cb03h | wdx_q_cb03h | tw_q_cb03h | mw_q_cb03h;
 
   // ---- Each event's effect, side by side (R2) ----
 
@@ -355,13 +363,15 @@ module syu_ctx #(
   // The flags before the op.
   logic clr_cb03h, h0_cb03h, rp0_cb03h, tla_cb03h, cpa_cb03h, tlm_cb03h, tlp_cb03h, cpp_cb03h;
   logic wpp_cb03h, ap_cb03h, mwcx_cb03h;
-  assign clr_cb03h = wdr_cb03h[C] || kil_cb03h || wfet_cb03h || wooe_cb03h || wrdy_cb03h;
-  assign h0_cb03h  = (held_q_cb03h && !(wdr_cb03h[C] && cooe_q_cb03h) && !kil_cb03h && !wooe_cb03h) ||
+  // P5: A's clear is only the deferred one, from the won-deferred flops
+  // (a win never lands in a cycle the slice is clocked).
+  assign clr_cb03h = wdr_cb03h[C] || kil_cb03h;
+  assign h0_cb03h  = (held_q_cb03h && !(wdr_cb03h[C] && cooe_q_cb03h) && !kil_cb03h) ||
                      (me_cb02h && mwc_cb02h && mheld_cb02h);
-  assign rp0_cb03h = (rp_q_cb03h && !(wdr_cb03h[C] && crdy_q_cb03h) && !kil_cb03h && !wrdy_cb03h) ||
+  assign rp0_cb03h = (rp_q_cb03h && !(wdr_cb03h[C] && crdy_q_cb03h) && !kil_cb03h) ||
                      rpm_cb03h || rpc_cb03h;
-  assign tla_cb03h = tl_q_cb03h && !wdx_cb03h[C] && !wcx_cb03h;
-  assign cpa_cb03h = cp_q_cb03h && !wdx_cb03h[C] && !wcx_cb03h;
+  assign tla_cb03h = tl_q_cb03h && !wdx_cb03h[C];
+  assign cpa_cb03h = cp_q_cb03h && !wdx_cb03h[C];
   assign tlm_cb03h = mtr_cb03h || tla_cb03h;
   assign tlp_cb03h = tlm_cb03h && !twf_cb03h;
   assign mwcx_cb03h = mwf_cb03h && res_q_cb03h && !any_tm3_cb03h && tlp_cb03h;
@@ -460,7 +470,7 @@ module syu_ctx #(
       valid_k_cb03h <= 1'b0; res_k_cb03h <= 1'b0; held_k_cb03h <= 1'b0; armed_k_cb03h <= 1'b0;
       wp_k_cb03h <= 1'b0; tl_k_cb03h <= 1'b0; cp_k_cb03h <= 1'b0; killed_k_cb03h <= 1'b0;
       slot_k_cb03h <= '0;
-    end else if (ctx_en_cb02h) begin
+    end else if (ctx_en_cb03h) begin
       valid_q_cb03h <= n_valid_cb02h; res_q_cb03h <= n_res_cb02h; held_q_cb03h <= n_held_cb02h;
       armed_q_cb03h <= n_armed_cb02h; wp_q_cb03h <= n_wp_cb02h; tl_q_cb03h <= n_tl_cb02h;
       rp_q_cb03h <= n_rp_cb02h; cp_q_cb03h <= n_cp_cb02h; killed_q_cb03h <= n_killed_cb02h;
@@ -486,8 +496,8 @@ module syu_ctx #(
     end else begin
       tw_q_cb03h  <= (tw_cb03h[C] && !twin_cb03h) || twhit_cb02h;
       mw_q_cb03h  <= (mw_cb03h[C] && !mwin_cb03h) || mwhit_cb02h;
-      wdr_q_cb03h <= (wfet_cb03h | wooe_cb03h | wrdy_cb03h) && !ctx_en_cb02h;
-      wdx_q_cb03h <= wcx_cb03h && !ctx_en_cb02h;
+      wdr_q_cb03h <= wfet_cb03h | wooe_cb03h | wrdy_cb03h;
+      wdx_q_cb03h <= wcx_cb03h;
     end
   end
 
@@ -509,12 +519,16 @@ module syu_ctx #(
   assign mw_o_cb03h = mw_q_cb03h;
   assign wdr_o_cb03h = wdr_q_cb03h;
   assign wdx_o_cb03h = wdx_q_cb03h;
+  assign ev_o_cb02h = ev_q_cb02h;
 
   // ---- Assertions (S15) ----
   // At most one win per channel across slices: this slice wins only as
   // the lowest eligible context (the find-first), checked by the bench
   // over all 32; here, no win while killed.
   `CCV_ASSERT(syu_ctx_no_win_killed, !((wfet_cb03h || wooe_cb03h || wrdy_cb03h) && killed_q_cb03h && !ev_q_cb02h))
+  // P5: no win in a cycle the slice is clocked, and none the kill takes.
+  `CCV_ASSERT(syu_ctx_p5_quiet, !((wfet_cb03h || wooe_cb03h || wrdy_cb03h || wcx_cb03h) && ctx_en_cb03h))
+  `CCV_ASSERT(syu_ctx_p5_kill, !(kh_cb02h[C] && valid_q_cb03h && (efet_cb03h[C] || eooe_cb03h[C] || erdy_cb03h[C])))
   // pending is never set on a lane with a wait.
   `CCV_ASSERT(syu_ctx_pend_no_wait, !(|(pend_q_cb03h & lwa_cb03h)))
   // M's issue and met lanes hold no wait (a lane that issues is not

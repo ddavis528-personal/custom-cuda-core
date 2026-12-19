@@ -114,6 +114,15 @@ struct Inputs {
   /// ccv_syu_cru_wait's credits now, for D's reservation (S7: D stalls while
   /// the channel has none).
   unsigned cru_credits = 0;
+  /// The sending ends as the RTL builds them (S16): each channel's credit
+  /// into a REG_LATE ccv_common_cr_src, whose ok_q is
+  /// the slices' can and whose count, less last cycle's send, is the cru
+  /// credit count D reserves against. With ends set, can and cru_credits
+  /// above are not read: can is the end's ok_q and avail, and land is the
+  /// credit on the wire this cycle (Sender::creditLanding). The block sets
+  /// it; the unit tests drive can directly unless a test sets it.
+  bool ends = false;
+  std::array<bool, kChans> land{}, avail{};
 };
 
 struct Knobs {
@@ -125,6 +134,10 @@ struct Knobs {
   /// armed mwait is answered at once, as an early return the ISA allows
   /// (S0, SA-27), and nothing is sent to CRU. Binned syu_timed_no_cru.
   bool cru = true;
+  /// S14 (P5, SI-13): a context wins A only in a cycle its slice is not
+  /// clocked: no lead, no wake bit, no deferred clear. CCV_SYU_P5=0 drops
+  /// it, for the cycle comparison only.
+  bool p5 = true;
 };
 
 /// The hooks the block gives the core: the kernel's check bookkeeping and
@@ -149,7 +162,7 @@ struct TraceRec {
   uint8_t o1_v, o1_op, o1_warp, o1_slot, o2_v, o2_op, o2_warp, o2_slot;
   uint32_t o1_mask, o2_mask;
   uint8_t c1_v, c1_slot, c2_v, c2_slot, c2_id, c2_parity, c2_first, c2_final;
-  uint8_t kill, tw_v, tw_id, mw_v, mw_id, cancel_ok, pad1[2];
+  uint8_t kill, tw_v, tw_id, mw_v, mw_id, cancel_ok, kill_epoch, pad1;
   uint32_t kill_mask;
   uint8_t can[4];
   uint8_t snd_v[4], snd_warp[4];   ///< A's sends this cycle: ooe, fet, rau, and the cancel (not a FIFO pop)
@@ -157,9 +170,24 @@ struct TraceRec {
                                    ///< cancel_pending killed (bits 0-8), slot (bits 9-11)
   uint32_t pending[32];
   uint8_t lw[32][32];              ///< kind | id << 2 | expect << 6
+  // Version 2: what syu_ans (S16) holds, for its lock-step bench.
+  uint8_t ends;                    ///< bit 0: the run models the ends (Inputs::ends), else can is
+                                   ///< driven; bit 1: a CRU (Knobs::cru)
+  uint8_t land[4];                 ///< a credit on the wire this cycle, per channel
+  uint8_t e_ok[4], e_cnt[4], e_sent[4];   ///< each end's ok_q, count_q, sent_q as the cycle starts
+  uint8_t pop_v, pop_warp;         ///< a queued cru entry sent this cycle (not the cancel)
+  uint8_t push_v, push0, push_warp;   ///< M's cru push: its count, and a 0 ahead of it
+  uint8_t rsv_inc, rsv_dec_m, rsv_dec_k;   ///< D's reservation, M's release, the kill's of X
+  uint8_t rsv, q_n, kill_ack, kill_pend, stage_hold, x_rsv, pad2[2];   ///< after the cycle; x_rsv:
+                                   ///< X holds a report D reserved for, as the cycle starts
+  uint32_t pop_val, push_val;
+  uint32_t m_aux;                  ///< M's aux, as the cycle starts
+  int32_t cru_free;                ///< ans's flop for D, after the cycle
+  uint8_t q_warp[8];               ///< the cru FIFO after the cycle, oldest first
+  uint32_t q_val[8];
 };
 constexpr uint32_t kTraceMagic = 0x53594354u;   ///< "SYCT"
-constexpr uint32_t kTraceVersion = 1;
+constexpr uint32_t kTraceVersion = 2;
 
 struct Stats {
   uint64_t reports = 0, ops = 0, completions = 0;
@@ -174,6 +202,8 @@ struct Stats {
   uint64_t check_wait_peak = 0;        ///< the longest a check bit waited for its drain
   uint64_t d_hold_check_peak = 0;      ///< the longest one check hold (S5a (j))
   std::array<uint64_t, kChans> sent{}, credit_stall{};
+  std::array<uint64_t, kChans> p5_wait{};   ///< cycles P5 kept the lowest candidate from winning
+  uint64_t p5_wait_max = 0;                 ///< the longest run of cycles P5 kept one context from winning
   uint64_t idle_cycles = 0, cycles = 0;
 };
 
@@ -212,6 +242,8 @@ public:
 
   // --- read-only views, for the unit tests and the block's checks -------
   uint32_t pending(unsigned c) const { return ctx_[c].pending; }
+  size_t cruQueued() const { return cru_q_.size(); }
+  int cruFree() const { return cru_free_; }
   uint32_t live(unsigned c) const { return ctx_[c].live; }
   bool resident(unsigned c) const { return ctx_[c].resident; }
   bool timerLive(unsigned c) const { return ctx_[c].timer_live; }
@@ -306,6 +338,28 @@ private:
   unsigned bar_taken_ = 0, op_taken_ = 0;
   std::deque<Send> cru_q_;          ///< A's cru slot: counts and 0s, in order
   unsigned cru_reserved_ = 0;       ///< cru messages D has promised a credit
+  /// S16: what D reads, ans's flop: the cru credits less the queued
+  /// entries and the reservations, as the last cycle ended (front's own
+  /// take of that cycle included). D takes a report that may push only
+  /// while it is above 0.
+  int cru_free_ = int(kCreditDepth);
+  unsigned rsv_kdec_ = 0;           ///< reserving reports the kill squashed (X, M): released after A
+  /// S14 (P5): the slices clocked this cycle (ctx_en), the leads for the
+  /// next (ev), and this cycle's winners (the won-deferred flops next).
+  uint32_t p5_busy_ = 0, p5_lead_ = 0, p5_won_ = 0, p5_held_ = 0;
+  std::array<uint32_t, kCtx> p5_run_{};
+  bool kill_now_ = false;   ///< the kill acts this cycle (P5's pop wait)
+  void p5Leads(const Inputs &in);
+  bool q_pre_empty_ = true;         ///< the cru FIFO was empty as the cycle started, before the kill
+  /// D reserved this cycle (d_rsv_now_) and last cycle (d_rsv_last_): ans's
+  /// counter takes D's reservation from front's take flop a cycle later, so
+  /// the cancel's flop (cxok, S16) cannot see last cycle's and allows for
+  /// one: it needs a credit past ans's count and one more.
+  bool d_rsv_now_ = false, d_rsv_last_ = false;
+  /// The kill's voided cru entries this cycle and last (SI-14 (2), SYU tab
+  /// rev 118): cfree and cxok still count them for a cycle, so neither
+  /// takes a term of the kill's mask the cycle it acts.
+  unsigned kvoid_now_ = 0, kvoid_last_ = 0;
   uint64_t hold_run_ = 0;           ///< cycles the current D hold has lasted
   uint64_t check_run_ = 0;          ///< cycles the current check hold has lasted
   bool held_ = false;               ///< X held this cycle behind a counted report
@@ -316,6 +370,10 @@ private:
   uint32_t kill_mask_ = 0;
   uint64_t kill_at_ = 0, kill_quiet_at_ = 0;
   std::array<uint64_t, kCtx> last_land_{};   ///< when the last answer for a context lands
+  /// S16's sending ends (Inputs::ends): a REG_LATE ccv_common_cr_src each,
+  /// its credit_in the wire's credit (a flop at the receiving end).
+  struct End { unsigned count = kCreditDepth; bool ok = true, sent = false; };
+  std::array<End, kChans> ends_{};
 
   // ------------------------------------------------------------- checks
   /// S12's shadow, never a decision: each lane's open wait (the report's
@@ -364,6 +422,7 @@ private:
   void applyOp(const AllocOp &o);
   void dIssue(const Report &r);
   bool cruNeeds(const Report &r) const;
+  bool cancelRoom(const Inputs &in) const;
 
   // M's pieces.
   void mArrive(Stage &s);

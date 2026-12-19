@@ -12,6 +12,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <deque>
 #include <functional>
 #include <map>
 #include <string>
@@ -20,6 +21,8 @@
 using namespace ccv::syu;
 
 namespace {
+
+bool g_ends = false;   ///< --trace-ends: the rig models S16's sending ends (Rig::step)
 
 struct Rig {
   std::map<std::string, uint64_t> bins;
@@ -43,9 +46,27 @@ struct Rig {
     in.can.fill(true);
     in.cru_credits = 4;
   }
+  /// --trace-ends: the core models S16's ends; each channel's credit comes
+  /// back kCreditRet cycles after its send. A test's can of 0 holds that
+  /// channel's returns back (a busy receiver), so its end runs dry as in the
+  /// hardware: no receiver stalls a send (syu_ans's no_stall), and avail stays
+  /// 1. One credit lands a cycle at most.
+  std::array<std::deque<uint64_t>, kChans> ret_;
+  static constexpr uint64_t kCreditRet = 3;
   void step(unsigned n = 1) {
     for (unsigned i = 0; i != n; ++i) {
-      for (const Send &s : core.cycle(now, in)) sent.push_back({now, s});
+      if (g_ends) {
+        in.ends = true;
+        in.avail.fill(true);
+        for (unsigned k = 0; k != kChans; ++k) {
+          in.land[k] = in.can[k] && !ret_[k].empty() && ret_[k].front() <= now;
+          if (in.land[k]) ret_[k].pop_front();
+        }
+      }
+      for (const Send &s : core.cycle(now, in)) {
+        sent.push_back({now, s});
+        ret_[s.chan].push_back(now + kCreditRet);
+      }
       const auto keep = in.can;
       const unsigned cc = in.cru_credits;
       clearIn();
@@ -134,6 +155,69 @@ void tNeverArrived(Rig &t, Result &res) {
   t.report(0, kWait, 3, ~0u); t.step(8);
   EXPECT(t.on(kFetRel, 0).size() == 1);
   EXPECT(t.bin("syu_wait_never_arrived") == 1);
+}
+
+// S14 (P5): a context wins A only in a cycle its slice is not clocked.
+// Warp 1's met wait would be sent at R + 4 (tBasic); a twake for it lands
+// in the wake mask that cycle, so it waits a cycle, and warp 0's answer
+// (due at R + 5, the lower context) goes first.
+void tP5(Rig &t, Result &res) {
+  t.cta(2);
+  t.report(0, kArrive, 0, ~0u); t.step();
+  t.report(0, kWait, 0, ~0u); t.step();
+  t.step(3);
+  const uint64_t r = t.now;
+  t.report(1, kArrive, 0, ~0u); t.step();
+  t.report(1, kWait, 0, ~0u); t.step();
+  t.step(2);
+  t.in.twake = true; t.in.twake_id = 1; t.step(6);
+  const auto a0 = t.on(kFetRel, 0), a1 = t.on(kFetRel, 1);
+  EXPECT(a0.size() == 1 && a0[0].at == r + 6);
+  EXPECT(a1.size() == 1 && a1[0].at == r + 7);
+  EXPECT(t.bin("syu_p5_wait") >= 1);
+}
+
+// S14 (P5): the cru FIFO's pop waits out a cycle the kill acts in. Two
+// CTAs' nanowaits queue while ccv_syu_cru_wait has no credit; the kill of
+// the first CTA acts in the cycle the credit returns: its entry leaves, and
+// the second's is popped a cycle later.
+void tP5KillPop(Rig &t, Result &res) {
+  t.cta(1, 0, 0);
+  t.cta(1, 1, 1);
+  t.in.can[kCruWait] = false;   // can holds across steps (Rig::step)
+  t.report(0, kNanowait, 0, ~0u, ~0u, 5000, false, 0); t.step();
+  t.report(1, kNanowait, 0, ~0u, ~0u, 5000, false, 1); t.step(9);
+  EXPECT(t.core.cruQueued() == 2);
+  t.in.kill = true; t.in.kill_mask = 0x1; t.in.kill_epoch = 1; t.step();
+  const uint64_t k = t.now;   // the kill acts in this cycle, with the credit back
+  t.in.can[kCruWait] = true;
+  t.step(4);
+  const auto a = t.on(kCruWait, 1);
+  EXPECT(t.on(kCruWait, 0).empty());
+  EXPECT(a.size() == 1 && a[0].at == k + 1 && a[0].s.value == 5000);
+  EXPECT(t.bin("syu_p5_kill_pop") == 1);
+}
+
+// SI-14 (2), SYU tab rev 118: a kill's voided cru entries reach cfree and
+// the FIFO-empty flop a cycle late. Two CTAs' nanowaits queue while the
+// end has no credit; the kill of both voids both entries, and cfree rises
+// by them a cycle after.
+void tKillVoidLag(Rig &t, Result &res) {
+  t.cta(1, 0, 0);
+  t.cta(1, 1, 1);
+  t.in.can[kCruWait] = false;
+  t.report(0, kNanowait, 0, ~0u, ~0u, 5000, false, 0); t.step();
+  t.report(1, kNanowait, 0, ~0u, ~0u, 5000, false, 1); t.step(9);
+  EXPECT(t.core.cruQueued() == 2);
+  const int f0 = t.core.cruFree();
+  t.in.kill = true; t.in.kill_mask = 0x3; t.in.kill_epoch = 1; t.step();
+  t.in.kill = false;
+  t.step();   // the kill acts: its entries leave, cfree still counts them
+  EXPECT(t.core.cruQueued() == 0);
+  EXPECT(t.core.cruFree() == f0);
+  t.step();
+  EXPECT(t.core.cruFree() == f0 + 2);
+  EXPECT(t.bin("syu_kill_void_lag") == 1);
 }
 
 // FA-12 (2): guard-false lanes are answered at once, the rest park.
@@ -827,8 +911,102 @@ const std::vector<std::pair<const char *, Test>> kTests = {
     {"demote", tDemote}, {"kill", tKill}, {"late-report", tLateReport}, {"order", tOrder},
     {"credit", tCredit}, {"finish", tFinish}, {"area", tArea},
     {"re-wait", tReWait}, {"op-behind", tOpBehind}, {"drain-yield", tDrainYield},
-    {"injected-op1", tInjectedOp1}, {"high-contexts", tHighCtx},
+    {"injected-op1", tInjectedOp1}, {"high-contexts", tHighCtx}, {"p5", tP5}, {"p5-kill-pop", tP5KillPop}, {"kill-void-lag", tKillVoidLag},
 };
+
+// --trace-ends only: syu_ans's bench's corners (S16), which need the ends'
+// own credit (a test's can of 0 holds a channel's returns back, Rig::step).
+// A tight ccv_syu_cru_wait: two counts leave one credit, so the mwake's 0
+// waits on room (a short cancel); the next timed wait queues the 0 and its
+// count together (two entries), and the 0 waits on the end (a credit stall)
+// until the returns resume (a 0 popped, then the count).
+void tEndsCruTight(Rig &t, Result &res) {
+  t.cta(4);
+  t.in.can[kCruWait] = false;
+  t.report(0, kArm, 0, ~0u); t.step();
+  t.report(0, kMwait, 0, ~0u, ~0u, 0); t.step(6);       // the bound: 3 credits
+  t.report(1, kNanowait, 0, ~0u, ~0u, 100); t.step(6);  // 2
+  t.report(2, kNanowait, 0, ~0u, ~0u, 100); t.step(6);  // 1
+  t.in.mwake = true; t.in.mwake_id = 0; t.step(6);      // the 0 has no room
+  EXPECT(t.on(kCruWait, 0).size() == 1);
+  t.report(0, kNanowait, 0, ~0u, ~0u, 100); t.step(10);  // the 0 and the count
+  t.in.can[kCruWait] = true; t.step(12);
+  const auto c = t.on(kCruWait, 0);
+  EXPECT(c.size() == 3 && c[1].s.value == 0 && c[2].s.value == 100);
+}
+
+// The same queue killed: the warp's entries are void, and its reservation
+// at X or M goes back (at each offset of the kill from the reports).
+void tEndsKillAt(Rig &t, Result &res, unsigned off) {
+  t.cta(4);
+  t.in.can[kCruWait] = false;
+  t.report(0, kArm, 0, ~0u); t.step();
+  t.report(0, kMwait, 0, ~0u, ~0u, 0); t.step(6);
+  t.report(1, kNanowait, 0, ~0u, ~0u, 100); t.step(6);
+  t.report(2, kNanowait, 0, ~0u, ~0u, 100); t.step(6);
+  t.in.mwake = true; t.in.mwake_id = 0; t.step(6);
+  t.report(0, kNanowait, 0, ~0u, ~0u, 100); t.step();
+  t.report(3, kArrive, 0, ~0u); t.step();
+  t.report(3, kWait, 0, ~0u); t.step(off);
+  t.in.kill = true; t.in.kill_mask = 0xF; t.in.kill_epoch = 1; t.step();
+  t.in.can[kCruWait] = true; t.step(16);
+  EXPECT(t.core.killAcked() && t.core.killAckEpoch() == 1);
+}
+
+// A kill about a release to a killed warp (each offset): no answer to a
+// masked context leaves after the kill acts (syu_ans's no_masked_send).
+void tEndsKillRel(Rig &t, Result &res, unsigned off) {
+  t.cta(2);
+  t.report(0, kArrive, 0, ~0u); t.step();
+  t.report(0, kWait, 0, ~0u); t.step();
+  t.report(1, kArrive, 0, ~0u); t.step(off);
+  t.in.kill = true; t.in.kill_mask = 0x3; t.in.kill_epoch = 2; t.step(16);
+  EXPECT(t.core.killAcked() && t.core.killAckEpoch() == 2);
+}
+
+// Six releases at once with fet_rel's returns held: four go on the end's
+// credits, two wait on it (a credit stall), and go as the returns resume.
+void tEndsFetDry(Rig &t, Result &res) {
+  t.cta(6);
+  t.in.can[kFetRel] = false;
+  for (unsigned w = 0; w != 6; ++w) { t.report(w, kArrive, 0, ~0u); t.step(); }
+  for (unsigned w = 0; w != 6; ++w) { t.report(w, kWait, 0, ~0u); t.step(); }
+  t.step(10);
+  unsigned n = 0;
+  for (unsigned w = 0; w != 6; ++w) n += unsigned(t.on(kFetRel, w).size());
+  EXPECT(n == 4);
+  t.in.can[kFetRel] = true; t.step(12);
+  n = 0;
+  for (unsigned w = 0; w != 6; ++w) n += unsigned(t.on(kFetRel, w).size());
+  EXPECT(n == 6);
+}
+
+// Two kills, one after the other's ack: the ack falls as the second acts,
+// and rises with its epoch.
+void tEndsKillTwice(Rig &t, Result &res) {
+  t.cta(2);
+  t.cta(2, 1, 2);
+  t.report(2, kArrive, 0, ~0u, ~0u, 0, false, 1); t.step();
+  t.report(2, kWait, 0, ~0u, ~0u, 0, false, 1); t.step(4);
+  t.in.kill = true; t.in.kill_mask = 0x3; t.in.kill_epoch = 1; t.step(10);
+  EXPECT(t.core.killAcked() && t.core.killAckEpoch() == 1);
+  t.in.kill = true; t.in.kill_mask = 0xC; t.in.kill_epoch = 2; t.step();
+  EXPECT(t.core.killAcked());   // the old ack stands a cycle: the kill acts next
+  t.step();
+  EXPECT(!t.core.killAcked());
+  t.step(10);
+  EXPECT(t.core.killAcked() && t.core.killAckEpoch() == 2);
+}
+
+const std::vector<std::pair<std::string, Test>> kEndsTests = [] {
+  std::vector<std::pair<std::string, Test>> v{{"ends-cru-tight", tEndsCruTight}, {"ends-fet-dry", tEndsFetDry},
+                                              {"ends-kill-twice", tEndsKillTwice}};
+  for (unsigned o = 0; o != 8; ++o) {
+    v.push_back({"ends-kill-" + std::to_string(o), [o](Rig &t, Result &r) { tEndsKillAt(t, r, o); }});
+    v.push_back({"ends-kill-rel-" + std::to_string(o), [o](Rig &t, Result &r) { tEndsKillRel(t, r, o); }});
+  }
+  return v;
+}();
 
 /// Every CCV_BREAK the core reads.
 const char *const kControls[] = {
@@ -842,6 +1020,8 @@ const char *const kControls[] = {
     "syu-inject-id-16", "syu-inject-id-count", "syu-no-check-hold",
     "syu-check-hold-exits-only", "syu-inject-early-release",
     "syu-bar-no-parity", "syu-op-at-d", "syu-drain-no-yield",   // S14 (P1 to P3)
+    "syu-no-p5",                                                  // S14 (P5)
+    "syu-no-void-lag",                                            // SI-14 (2)
 };
 
 /// Runs the suite; returns the failures.
@@ -855,7 +1035,9 @@ std::string g_trace_dir;   ///< --trace <dir>: each test's syu_ctx lock-step tra
 
 unsigned runAll(const std::string &brk, bool verbose, Census *cs = nullptr) {
   unsigned bad = 0;
-  for (const auto &tc : kTests) {
+  std::vector<std::pair<std::string, Test>> all(kTests.begin(), kTests.end());
+  if (g_ends) all.insert(all.end(), kEndsTests.begin(), kEndsTests.end());
+  for (const auto &tc : all) {
     Rig r(brk);
     std::FILE *tf = nullptr;
     if (!g_trace_dir.empty()) {
@@ -872,7 +1054,7 @@ unsigned runAll(const std::string &brk, bool verbose, Census *cs = nullptr) {
     if (res.ok && !r.fails.empty()) { res.ok = false; res.why = r.fails.front(); }
     if (!res.ok) {
       ++bad;
-      if (verbose) std::printf("FAIL %s: %s\n", tc.first, res.why.c_str());
+      if (verbose) std::printf("FAIL %s: %s\n", tc.first.c_str(), res.why.c_str());
     }
   }
   return bad;
@@ -890,7 +1072,7 @@ const char *const kBins[] = {
     "syu_credit_stall_ooe", "syu_credit_stall_fet", "syu_credit_stall_rau",
     "syu_cru_wait_sent", "syu_cru_cancel", "syu_twake_release", "syu_mwake_release",
     "syu_wake_pending_hit", "syu_mwait_unarmed", "syu_cancel_at_mwake", "syu_cancel_at_op1",
-    "syu_stale_twake", "syu_ready_on_op2", "syu_ready_deferred", "syu_ready_none_timed",
+    "syu_stale_twake", "syu_p5_wait", "syu_p5_kill_pop", "syu_kill_void_lag", "syu_ready_on_op2", "syu_ready_deferred", "syu_ready_none_timed",
     "syu_kill_ack", "syu_kill_with_waiters", "syu_kill_timer_live",
     "syu_op1_after_kill", "syu_op2_after_kill", "syu_op3_after_kill", "syu_op_restore",
     "syu_completion_bypass", "syu_fwd_m", "syu_fwd_w",
@@ -947,6 +1129,16 @@ int main(int argc, char **argv) {
     const unsigned bad = runAll("", true);
     std::printf("syu-test --trace: %zu traces in %s\n", kTests.size(), argv[2]);
     return bad ? 1 : 0;
+  }
+  if (argc > 2 && !std::strcmp(argv[1], "--trace-ends")) {
+    // syu_ans's bench's stimulus: every test with the ends modelled. A test's
+    // own verdict assumes a driven can, so it is reported, not required.
+    g_ends = true;
+    g_trace_dir = argv[2];
+    const unsigned bad = runAll("", true);
+    std::printf("syu-test --trace-ends: %zu traces in %s (%u tests differ under the ends)\n",
+                kTests.size() + kEndsTests.size(), argv[2], bad);
+    return 0;
   }
   if (argc > 1 && !std::strcmp(argv[1], "--census")) return census();
   if (argc > 1 && !std::strcmp(argv[1], "--controls")) {

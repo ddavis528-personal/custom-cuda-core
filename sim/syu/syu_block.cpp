@@ -43,6 +43,13 @@ unsigned envu(const char *n, unsigned d) {
 }
 
 class SyuModel : public Stub {
+  Sender *sender(unsigned chan) {
+    for (const Out &o : outs)
+      if (o.ci->chan == chan && o.slot == 0) return o.tx;
+    return nullptr;
+  }
+  const bool ends_ = envu("CCV_SYU_ENDS", 1) != 0;
+
 public:
   SyuModel(int inst, Kernel &k)
       : Stub(inst, k), cru_(chanId("ccv_syu_cru_wait")),
@@ -81,6 +88,7 @@ public:
                  "pending_ctx_peak=%llu pending_lanes_peak=%llu answer_lat_max=%llu "
                  "answer_lat_avg=%.2f tail_max=%llu kill_ack_max=%llu "
                  "sent_ooe=%llu sent_fet=%llu sent_rau=%llu sent_cru=%llu "
+                 "p5_wait_ooe=%llu p5_wait_fet=%llu p5_wait_rau=%llu p5_wait_cru=%llu p5_wait_max=%llu "
                  "flops=%u area_rf_bits=%u\n",
                  (unsigned long long)s.cycles, (unsigned long long)s.idle_cycles,
                  (unsigned long long)s.reports, (unsigned long long)s.ops,
@@ -95,6 +103,9 @@ public:
                  (unsigned long long)s.tail_max, (unsigned long long)s.kill_ack_max,
                  (unsigned long long)s.sent[S::kOoeRel], (unsigned long long)s.sent[S::kFetRel],
                  (unsigned long long)s.sent[S::kRauReady], (unsigned long long)s.sent[S::kCruWait],
+                 (unsigned long long)s.p5_wait[S::kOoeRel], (unsigned long long)s.p5_wait[S::kFetRel],
+                 (unsigned long long)s.p5_wait[S::kRauReady], (unsigned long long)s.p5_wait[S::kCruWait],
+                 (unsigned long long)s.p5_wait_max,
                  S::Core::flopCount(), S::Core::areaRfBits());
   }
   const char *kind() const override { return "syu"; }
@@ -104,6 +115,7 @@ private:
     S::Knobs n;
     n.brk = k.brk;
     n.cru = envu("CCV_SYU_CRU", 1) != 0;
+    n.p5 = envu("CCV_SYU_P5", 1) != 0;
     return n;
   }
 
@@ -165,6 +177,18 @@ private:
     in.can[S::kRauReady] = can(c.syu_rau, 0);
     in.can[S::kCruWait] = can(cru_, 0);
     in.cru_credits = credits(cru_, 0);
+    // S16's ends (Inputs::ends): the core models each REG_LATE end from the
+    // wire's credit; can() stays the sender's own limit (avail).
+    // CCV_SYU_ENDS=0 drives can directly, for a cycle comparison.
+    if (ends_) {
+      in.ends = true;
+      in.avail = in.can;
+      const unsigned ch[S::kChans] = {c.syu_ooe, c.syu_fet, c.syu_rau, cru_};
+      for (unsigned k = 0; k != S::kChans; ++k) {
+        const Sender *tx = sender(ch[k]);
+        in.land[k] = tx && tx->creditLanding();
+      }
+    }
     for (const S::Send &s : core_.cycle(now_, in)) {
       const uint64_t tid = makeUid(IdClass::kNone, 0);
       switch (s.chan) {

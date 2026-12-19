@@ -843,6 +843,72 @@
    "why": "Interim waiver, DA's approval of OA 673 (3)(a) as OA 675 records it (OA tab rev 676), citing IN-70 and OA 673: unchanged RTL, a finding only because IN-70's unit split moved the module's 2% allowance (the OOE block total and its 2% unchanged); not a rule change, to be revisited with the ratchet items. The gate under sgv_cq02h of st_cq02h's owners (g_fm own, 30 flops) and their kept copies (g_xcp cown, 60 flops): 90 flops as measured after OA 674 moved decq's fown_n/fpb_n to the fill slice (120 in OI-394), at 62% DCGE in medium.",
    "by": "OI",
    "date": "2026-12-16"
+  },
+  {
+   "module": "syu_ans",
+   "rule": "CG-1",
+   "target": "ok_q_cb03h",
+   "max_flops": 4,
+   "measured_flops": 4,
+   "why": "Each end's ok, one flop an end (4: ooe_rel, fet_rel, rau_ready, cru_wait), formed in ans from the counter's thresholds and this cycle's credit and spend: go's credit term and the slices' can (SI-14 (2)). syu_ans's ends are ccv_common_cr_cnt counters spent by its valid flops (SI-14 (1)): a credit's return is an input, and no enable can come from the module's own flops (CG-5), so the flops that follow it are written every cycle. Credit-following flops are charged to SYU's 2%, marked credit (SA, re:SI-14 (6), SYU tab rev 118; Daniel's ruling on RI-14 (RA rev 88, DA rev 110)).",
+   "by": "SI (SA's ruling, re:SI-14 (6), SYU tab rev 118)",
+   "date": "2026-12-19",
+   "credit": true
+  },
+  {
+   "module": "syu_ans",
+   "rule": "CG-1",
+   "target": "cfree_q_cb03h",
+   "max_flops": 6,
+   "measured_flops": 6,
+   "why": "cfree, front's count of cru_wait credits less the queued and reserved (S16), 6 flops, signed: next cycle's credits, a credit's return in, are a term of every cycle's value. syu_ans's ends are ccv_common_cr_cnt counters spent by its valid flops (SI-14 (1)): a credit's return is an input, and no enable can come from the module's own flops (CG-5), so the flops that follow it are written every cycle. Credit-following flops are charged to SYU's 2%, marked credit (SA, re:SI-14 (6), SYU tab rev 118; Daniel's ruling on RI-14 (RA rev 88, DA rev 110)).",
+   "by": "SI (SA's ruling, re:SI-14 (6), SYU tab rev 118)",
+   "date": "2026-12-19",
+   "credit": true
+  },
+  {
+   "module": "syu_ans",
+   "rule": "CG-1",
+   "target": "cfree_k_cb03h",
+   "max_flops": 6,
+   "measured_flops": 6,
+   "why": "cfree's kept copy, the one that drives cfree_o (NGD-7: cfree_q reaches cxok and itself past the output's required time), 6 flops, cfree_q's value. syu_ans's ends are ccv_common_cr_cnt counters spent by its valid flops (SI-14 (1)): a credit's return is an input, and no enable can come from the module's own flops (CG-5), so the flops that follow it are written every cycle. Credit-following flops are charged to SYU's 2%, marked credit (SA, re:SI-14 (6), SYU tab rev 118; Daniel's ruling on RI-14 (RA rev 88, DA rev 110)).",
+   "by": "SI (SA's ruling, re:SI-14 (6), SYU tab rev 118)",
+   "date": "2026-12-19",
+   "credit": true
+  },
+  {
+   "module": "syu_ans",
+   "rule": "CG-1",
+   "target": "cxok_q_cb03h",
+   "max_flops": 1,
+   "measured_flops": 1,
+   "why": "cxok, the cancel's credit flop (the FIFO empty after the cycle, the cru end's ok, and cfree past one): a credit's return is a term. syu_ans's ends are ccv_common_cr_cnt counters spent by its valid flops (SI-14 (1)): a credit's return is an input, and no enable can come from the module's own flops (CG-5), so the flops that follow it are written every cycle. Credit-following flops are charged to SYU's 2%, marked credit (SA, re:SI-14 (6), SYU tab rev 118; Daniel's ruling on RI-14 (RA rev 88, DA rev 110)).",
+   "by": "SI (SA's ruling, re:SI-14 (6), SYU tab rev 118)",
+   "date": "2026-12-19",
+   "credit": true
+  },
+  {
+   "module": "syu_ans",
+   "rule": "CG-4",
+   "target": "u_cnt.count_q",
+   "max_flops": 3,
+   "measured_flops": 3,
+   "why": "Each end's ccv_common_cr_cnt count (DEPTH 4, LATE_COUNT 1): 3 flops an end, four ends, each its own finding. They are ccv_common_cr_cnt's cr_q, the register its own waiver covers, named here by the parent's net, so that waiver does not reach them (as miu_out's cn_cm14h). syu_ans's ends are ccv_common_cr_cnt counters spent by its valid flops (SI-14 (1)): a credit's return is an input, and no enable can come from the module's own flops (CG-5), so the flops that follow it are written every cycle. Credit-following flops are charged to SYU's 2%, marked credit (SA, re:SI-14 (6), SYU tab rev 118; Daniel's ruling on RI-14 (RA rev 88, DA rev 110)).",
+   "by": "SI (SA's ruling, re:SI-14 (6), SYU tab rev 118)",
+   "date": "2026-12-19",
+   "credit": true
+  },
+  {
+   "module": "syu_ans",
+   "rule": "CG-4",
+   "target": "u_cnt.thr_q",
+   "max_flops": 3,
+   "measured_flops": 3,
+   "why": "Each end's ccv_common_cr_cnt thresholds (NTHR 3: the count at least 1, 2 and 3), 3 flops an end, four ends, each its own finding: ok's terms. syu_ans's ends are ccv_common_cr_cnt counters spent by its valid flops (SI-14 (1)): a credit's return is an input, and no enable can come from the module's own flops (CG-5), so the flops that follow it are written every cycle. Credit-following flops are charged to SYU's 2%, marked credit (SA, re:SI-14 (6), SYU tab rev 118; Daniel's ruling on RI-14 (RA rev 88, DA rev 110)).",
+   "by": "SI (SA's ruling, re:SI-14 (6), SYU tab rev 118)",
+   "date": "2026-12-19",
+   "credit": true
   }
  ]
 }

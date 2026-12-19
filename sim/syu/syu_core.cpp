@@ -65,23 +65,54 @@ void Core::setCovered(unsigned c, unsigned id, uint32_t seg_now) {
 
 // ---------------------------------------------------------------- cycle --
 
-std::vector<Send> Core::cycle(uint64_t now, const Inputs &in) {
+std::vector<Send> Core::cycle(uint64_t now, const Inputs &in_raw) {
   now_ = now;
+  // S16's ends: can is each end's ok_q (and the sender's own avail, which
+  // an end's ok never exceeds), the cru count its count_q less last
+  // cycle's send, as ans computes it.
+  Inputs in = in_raw;
+  if (in.ends) {
+    for (unsigned k = 0; k != kChans; ++k) in.can[k] = ends_[k].ok && in.avail[k];
+    const End &e = ends_[kCruWait];
+    in.cru_credits = e.count - unsigned(e.sent);
+  }
   bar_taken_ = op_taken_ = 0;
+  d_rsv_last_ = d_rsv_now_;
+  d_rsv_now_ = false;
+  kvoid_last_ = kvoid_now_;
+  kvoid_now_ = 0;
   held_ = false;
   ++st_.cycles;
   wr_ = Wr();
   std::vector<Send> out;
   // S14 (P4): the kill acts the cycle after its mask lands in front's
-  // boundary flop, from that flop; the ack is withdrawn as the mask lands.
+  // boundary flop, from that flop; the ack is withdrawn as it acts (kill():
+  // ans's ack is stage-3 state, which the valid's stage-1 lead cannot
+  // reach, S16), and its epoch tells the old ack from the new.
   const KillQ kq = kq_;
   kq_ = KillQ{in.kill, in.kill_mask, in.kill_epoch};
-  if (in.kill) kill_acked_ = false;
   if (trace_) traceStart(in, kq);
+  // S14 (P5): the slices clocked this cycle are last cycle's leads and
+  // winners and the wake bits as the cycle starts; then this cycle's leads.
+  p5_busy_ = p5_lead_ | p5_won_ | twake_mask_ | mwake_mask_;
+  p5_won_ = 0;
+  p5Leads(in);
+  // S16: kill_ack is ans's flop, from the state as the cycle starts.
+  killCheck();
+  // ans's FIFO-empty flop: the cancel reads it as the cycle starts; the
+  // kill's purge reaches only the pop's choice this cycle (S16), and the
+  // entries it voided count a cycle more (SI-14 (2)).
+  q_pre_empty_ = cru_q_.empty() && !kvoid_last_;
+  if (kvoid_last_ && cru_q_.empty()) hit("syu_kill_void_lag");
+  kill_now_ = kq.v;
   if (kq.v) kill(kq.mask, kq.epoch);
   // A reads pending as the cycle starts; C's moves this cycle reach the
   // send flops next cycle (S1: an arrive's answers at R + 5).
   stageA(in, out);
+  // The kill's release of a squashed X's reservation is ans's counter
+  // update, after A has read it (S16).
+  for (; rsv_kdec_; --rsv_kdec_)
+    if (cru_reserved_) { --cru_reserved_; tr_.rsv_dec_k = 1; }
   stageM();
   stageC();
   stageX();
@@ -97,7 +128,27 @@ std::vector<Send> Core::cycle(uint64_t now, const Inputs &in) {
     // its read would have returned it (the hold's capture; SI/model.md).
     if (x_.valid && x_.r.warp == wr_.row) x_.rd[wr_.arr] = wr_.data;
   }
-  killCheck();
+  if (in.ends) {
+    std::array<bool, kChans> go{};
+    for (const Send &s : out) go[s.chan] = true;
+    for (unsigned k = 0; k != kChans; ++k) {
+      End &e = ends_[k];
+      // ccv_common_cr_nxt, LATE_COUNT: the count takes last cycle's send.
+      const int nxt = int(e.count) + int(in.land[k]) - int(e.sent);
+      if (nxt < 0 || nxt > int(kCreditDepth)) fail("syu: end %u's count %d out of range", k, nxt);
+      const bool ok = nxt >= 2 || (nxt == 1 && !e.ok);
+      e.count = unsigned(std::max(nxt, 0));
+      e.ok = ok;
+      e.sent = go[k];
+    }
+  }
+  {
+    // ans's flop for D (S16): next cycle's credits, less what is queued
+    // and reserved now. Without the ends, the driven count stands for both.
+    const int cred = in.ends ? int(ends_[kCruWait].count) - int(ends_[kCruWait].sent) : int(in.cru_credits);
+    // The kill's voided entries still count this cycle (SI-14 (2)).
+    cru_free_ = cred - int(cru_q_.size()) - int(cru_reserved_) - int(kvoid_now_);
+  }
   if (trace_) traceEnd();
   // Reported figures.
   unsigned pc = 0, pl = 0;
@@ -130,9 +181,66 @@ bool Core::holdsCtx(uint32_t mask) const {
   return (x_.valid && (mask >> x_.r.warp & 1u)) || (m_.valid && (mask >> m_.r.warp & 1u));
 }
 
+// S14 (P5): the slices this cycle's leads clock next cycle (syu_ctx's
+// ev): bar's X with a report that changes its context, front's O1 (op 1
+// its warp mask, op 0 its slot's valid contexts with an op 1 to the slot
+// in O2, ops 2 and 3 the warp), bar's C1 for the slot's contexts with a
+// barrier or phase lane waiting, and the kill's valid for every context
+// valid now or made valid by O2's op 1. All from the state as the cycle
+// starts, as the slices' flops hold it.
+void Core::p5Leads(const Inputs &in) {
+  auto changesCtx = [](unsigned k) { return k == kWait || k == kWaitPhase || k == kNanowait || k == kMwait || k == kArm; };
+  auto inSlot = [&](unsigned s) {
+    uint32_t m = 0;
+    for (unsigned c = 0; c != kCtx; ++c)
+      if (ctx_[c].valid && ctx_[c].slot % kSlots == s % kSlots) m |= 1u << c;
+    return m;
+  };
+  uint32_t l = 0;
+  if (x_.valid && changesCtx(x_.r.kind)) l |= 1u << (x_.r.warp % kCtx);
+  const uint32_t o2_alloc = o2_.valid && o2_.o.op == kAlloc ? o2_.o.warp_mask : 0u;
+  if (o1_.valid) {
+    const AllocOp &o = o1_.o;
+    if (o.op == kAlloc) l |= o.warp_mask;
+    else if (o.op == kFree) l |= inSlot(o.slot) | (o2_.valid && o2_.o.op == kAlloc && o2_.o.slot % kSlots == o.slot % kSlots ? o2_alloc : 0u);
+    else l |= 1u << (o.warp % kCtx);
+  }
+  if (c1_.valid) {
+    uint32_t m = inSlot(c1_.slot);
+    for (unsigned c = 0; c != kCtx; ++c)
+      if (m >> c & 1u) {
+        bool bp = false;
+        for (unsigned j = 0; j != kLanes; ++j) bp = bp || lw_[c][j].kind == kWBarrier || lw_[c][j].kind == kWPhase;
+        if (!bp) m &= ~(1u << c);
+      }
+    l |= m;
+  }
+  if (in.kill) {
+    uint32_t v = o2_alloc;
+    for (unsigned c = 0; c != kCtx; ++c) v |= uint32_t(ctx_[c].valid) << c;
+    l |= v;
+  }
+  p5_lead_ = l;
+}
+
 // -------------------------------------------------------------------- A --
 
 void Core::stageA(const Inputs &in, std::vector<Send> &out) {
+  // S14 (P5): a slice clocked this cycle is no candidate; it waits a cycle.
+  bool p5_seen[kChans] = {};
+  // The longest run of cycles P5 kept one context from winning (SYU tab rev
+  // 116: the bench bounds it at 64).
+  for (unsigned c = 0; c != kCtx; ++c) {
+    p5_run_[c] = (p5_held_ >> c & 1u) ? p5_run_[c] + 1 : 0;
+    st_.p5_wait_max = std::max<uint64_t>(st_.p5_wait_max, p5_run_[c]);
+  }
+  p5_held_ = 0;
+  auto quiet = [&](unsigned c, unsigned k) {
+    if (!kn_.p5 || !(p5_busy_ >> c & 1u) || brk("syu-no-p5")) return false;
+    if (!p5_seen[k]) { p5_seen[k] = true; ++st_.p5_wait[k]; hit("syu_p5_wait"); }
+    p5_held_ |= 1u << c;
+    return true;
+  };
   auto barPhaseWaiting = [&](unsigned c) {
     for (unsigned l = 0; l != kLanes; ++l)
       if (lw_[c][l].kind == kWBarrier || lw_[c][l].kind == kWPhase) return true;
@@ -167,9 +275,11 @@ void Core::stageA(const Inputs &in, std::vector<Send> &out) {
     if (!x.valid || x.resident) continue;
     const bool due = x.ready_pending || (x.pending && !barPhaseWaiting(c));
     if (!due) continue;
+    if (quiet(c, kRauReady)) continue;
     rau_want = true;
     if (!in.can[kRauReady]) break;
     answered(c, x.pending, "ccv_syu_rau_ready");
+    p5_won_ |= 1u << c;
     out.push_back({kRauReady, c, 0});
     tr_.snd_v[2] = 1, tr_.snd_warp[2] = uint8_t(c);
     x.pending = 0;
@@ -182,9 +292,11 @@ void Core::stageA(const Inputs &in, std::vector<Send> &out) {
   for (unsigned c = 0; c != kCtx; ++c) {
     Ctx &x = ctx_[c];
     if (!x.valid || !x.resident || !x.held || !x.pending || barPhaseWaiting(c)) continue;
+    if (quiet(c, kOoeRel)) continue;
     ooe_want = true;
     if (!in.can[kOoeRel]) break;
     answered(c, x.pending, "ccv_syu_ooe_rel");
+    p5_won_ |= 1u << c;
     out.push_back({kOoeRel, c, 0});
     tr_.snd_v[0] = 1, tr_.snd_warp[0] = uint8_t(c);
     x.pending = 0;
@@ -197,9 +309,11 @@ void Core::stageA(const Inputs &in, std::vector<Send> &out) {
   for (unsigned c = 0; c != kCtx; ++c) {
     Ctx &x = ctx_[c];
     if (!x.valid || !x.resident || x.held || !x.pending) continue;
+    if (quiet(c, kFetRel)) continue;
     fet_want = true;
     if (!in.can[kFetRel]) break;
     answered(c, x.pending, "ccv_syu_fet_rel");
+    p5_won_ |= 1u << c;
     out.push_back({kFetRel, c, x.pending});
     tr_.snd_v[1] = 1, tr_.snd_warp[1] = uint8_t(c);
     x.pending = 0;
@@ -212,22 +326,30 @@ void Core::stageA(const Inputs &in, std::vector<Send> &out) {
   if (fet_want && !in.can[kFetRel]) { ++st_.credit_stall[kFetRel]; hit("syu_credit_stall_fet"); }
   // ccv_syu_cru_wait: queued counts and 0s in order, else a cancel-pending
   // context's 0 by find-first, never into a credit D has reserved (S8).
+  // P5 (SI-13): the pop waits out a cycle the kill acts in, so ans's want
+  // needs no term of the kill's mask (the kill voids its entries as it acts).
+  const bool kill_wait = kn_.p5 && kill_now_ && !brk("syu-no-p5");
   bool cru_want = !cru_q_.empty();
-  if (!cru_q_.empty() && in.can[kCruWait]) {
+  if (!cru_q_.empty() && kill_wait) {
+    if (in.can[kCruWait]) { ++st_.p5_wait[kCruWait]; hit("syu_p5_kill_pop"); }
+  } else if (!cru_q_.empty() && in.can[kCruWait]) {
     const Send s = cru_q_.front();
     cru_q_.pop_front();
     out.push_back(s);
+    tr_.pop_v = 1, tr_.pop_warp = uint8_t(s.warp), tr_.pop_val = s.value;
     // A queued 0 always has its context's count right behind it (cruSend),
     // which made the timer live: the pop leaves timer-live alone (S15: no
     // slice event at the pop).
     if (s.value == 0) hit("syu_cru_cancel");
     else hit("syu_cru_wait_sent");
     ++st_.sent[kCruWait];
-  } else if (cru_q_.empty() && in.can[kCruWait] && in.cru_credits > cru_reserved_) {
+  } else if (q_pre_empty_ && cru_q_.empty() && in.can[kCruWait] && cancelRoom(in)) {
     for (unsigned c = 0; c != kCtx; ++c) {
       Ctx &x = ctx_[c];
       if (!x.cancel_pending) continue;
+      if (quiet(c, kCruWait)) continue;
       if (brk("syu-no-op1-cancel")) { x.cancel_pending = false; break; }
+      p5_won_ |= 1u << c;
       out.push_back({kCruWait, c, 0});
       tr_.snd_v[3] = 1, tr_.snd_warp[3] = uint8_t(c);
       x.cancel_pending = false;
@@ -441,10 +563,11 @@ void Core::mExit(Stage &s) {
 void Core::cruSend(unsigned c, uint32_t count) {
   Ctx &x = ctx_[c];
   if (x.cancel_pending) {   // the context's 0 goes first (S3 kind 4)
-    if (!brk("syu-no-op1-cancel")) cru_q_.push_back({kCruWait, c, 0});
+    if (!brk("syu-no-op1-cancel")) { cru_q_.push_back({kCruWait, c, 0}); tr_.push0 = 1; }
     x.cancel_pending = false;
   }
   cru_q_.push_back({kCruWait, c, count});
+  tr_.push_v = 1, tr_.push_warp = uint8_t(c), tr_.push_val = count;
   x.timer_live = true;
 }
 
@@ -452,7 +575,8 @@ void Core::mTimed(Stage &s) {
   const unsigned c = s.r.warp;
   Ctx &x = ctx_[c];
   const uint32_t wl = s.r.issue & s.r.guard;
-  if (cru_reserved_) --cru_reserved_;
+  // Only a report D reserved for releases one (a nanowait of 0 took none).
+  if (cruNeeds(s.r) && cru_reserved_) { --cru_reserved_; tr_.rsv_dec_m = 1; }
   s_arrived_ = s.r.arrived;
   openWait(c, s.r.issue);
   toPending(c, s.r.issue & ~wl);   // guard-false lanes at once (FA-12 (2))
@@ -821,6 +945,15 @@ void Core::wakes(const Inputs &in) {
 
 // -------------------------------------------------------------------- D --
 
+// The cancel's credit (S8), as ans's flop decides it (S16): a credit past
+// those reserved. ans's count lacks a reservation D made last cycle (front's
+// take flop brings it a cycle later), so the flop asks for one more credit
+// than its count: exact after a cycle D reserved, one short after any other.
+bool Core::cancelRoom(const Inputs &in) const {
+  const unsigned ans_rsv = cru_reserved_ - unsigned(d_rsv_last_);
+  return in.cru_credits > ans_rsv + 1;
+}
+
 bool Core::cruNeeds(const Report &r) const {
   return kn_.cru && ((r.kind == kNanowait && r.aux != 0) || r.kind == kMwait);
 }
@@ -962,7 +1095,7 @@ void Core::dIssue(const Report &r) {
   s.rd[0] = arr_[0][c];   // the old word: M's write this cycle lands at its end
   s.rd[1] = arr_[1][c];
   s.rv_at_d = row_valid_[c];
-  if (cruNeeds(r)) ++cru_reserved_;
+  if (cruNeeds(r)) { ++cru_reserved_; tr_.rsv_inc = 1; d_rsv_now_ = true; }
   x_ = s;
 }
 
@@ -980,7 +1113,7 @@ bool Core::checkHold(const Report &r) const {
   return m_.valid && m_.r.slot % kSlots == sl && (m_.r.kind == kExit || (m_.r.kind == kInit && (m_.r.aux & kCountMax) == 0));
 }
 
-void Core::stageD(const Inputs &in) {
+void Core::stageD(const Inputs &) {
   if (x_.valid) return;   // X holds (counted in stageX): D holds, and the queues wait (S7)
   bool took_op = false, took_rpt = false, cru_block = false, check_block = false;
   for (;;) {
@@ -992,7 +1125,7 @@ void Core::stageD(const Inputs &in) {
     if (rpt_next) {
       if (took_rpt) break;
       const Report &r = barq_.front();
-      if (cruNeeds(r) && in.cru_credits <= cru_q_.size() + cru_reserved_) { cru_block = true; break; }
+      if (cruNeeds(r) && cru_free_ <= 0) { cru_block = true; break; }
       if (checkHold(r)) { check_block = true; break; }
       const Report rr = r;
       barq_.pop_front();
@@ -1086,18 +1219,19 @@ void Core::kill(uint32_t mask, unsigned epoch) {
   if (timer) hit("syu_kill_timer_live");
   // Squash the killed contexts' reports, R to M, a held counted one too.
   if (x_.valid && (mask >> x_.r.warp & 1u)) {
-    if (cruNeeds(x_.r) && cru_reserved_) --cru_reserved_;
+    if (cruNeeds(x_.r)) ++rsv_kdec_;
     x_ = Stage();
   }
   if (m_.valid && (mask >> m_.r.warp & 1u)) {
     if (m_.phases > 1) hit("syu_kill_multiphase");
+    if (cruNeeds(m_.r)) ++rsv_kdec_;   // its reservation, which mTimed would have released
     m_ = Stage();
   }
   for (auto it = barq_.begin(); it != barq_.end();)
     if (mask >> (it->warp % kCtx) & 1u) { it = barq_.erase(it); ++bar_taken_; }
     else ++it;
   for (auto it = cru_q_.begin(); it != cru_q_.end();)
-    if (mask >> it->warp & 1u) it = cru_q_.erase(it);
+    if (mask >> it->warp & 1u) { it = cru_q_.erase(it); if (!brk("syu-no-void-lag")) ++kvoid_now_; }
     else ++it;
   kill_pending_ = true;
   kill_acked_ = false;
@@ -1161,8 +1295,17 @@ void Core::traceStart(const Inputs &in, const KillQ &kq) {
   if (kq.v) { t.kill = 1; t.kill_mask = kq.mask; }   // as the slice reads it (P4)
   if (in.twake) { t.tw_v = 1; t.tw_id = uint8_t(in.twake_id % kCtx); }
   if (in.mwake) { t.mw_v = 1; t.mw_id = uint8_t(in.mwake_id % kCtx); }
-  for (unsigned i = 0; i != kChans; ++i) t.can[i] = in.can[i];
-  t.cancel_ok = cru_q_.empty() && in.can[kCruWait] && in.cru_credits > cru_reserved_;
+  for (unsigned i = 0; i != kChans; ++i) {
+    t.can[i] = in.can[i];
+    t.land[i] = in.land[i];
+    t.e_ok[i] = ends_[i].ok, t.e_cnt[i] = uint8_t(ends_[i].count), t.e_sent[i] = ends_[i].sent;
+  }
+  t.ends = uint8_t(in.ends | kn_.cru << 1);
+  t.x_rsv = x_.valid && cruNeeds(x_.r);
+  if (m_.valid) t.m_aux = m_.r.aux;
+  // As the cycle starts, before the kill: ans's cxok (q_pre_empty_).
+  t.cancel_ok = cru_q_.empty() && !kvoid_last_ && in.can[kCruWait] && cancelRoom(in);
+  t.kill_epoch = uint8_t(kq.epoch);
 }
 
 void Core::traceEnd() {
@@ -1176,11 +1319,26 @@ void Core::traceEnd() {
     for (unsigned l = 0; l != kLanes; ++l)
       t.lw[c][l] = uint8_t(lw_[c][l].kind | lw_[c][l].id << 2 | lw_[c][l].expect << 6);
   }
+  t.rsv = uint8_t(cru_reserved_);
+  t.cru_free = cru_free_;
+  t.q_n = uint8_t(cru_q_.size());
+  if (cru_q_.size() > 8) fail("syu: the cru FIFO holds %zu, past the trace's 8", cru_q_.size());
+  for (size_t i = 0; i != cru_q_.size() && i != 8; ++i)
+    t.q_warp[i] = uint8_t(cru_q_[i].warp), t.q_val[i] = cru_q_[i].value;
+  t.kill_ack = kill_acked_;
+  t.kill_pend = kill_pending_;
+  t.stage_hold = kill_pending_ && holdsCtx(kill_mask_);
   const bool in_any = t.x_v || t.m_v || t.o1_v || t.o2_v || t.c1_v || t.c2_v || t.kill || t.tw_v || t.mw_v ||
-                      t.snd_v[0] || t.snd_v[1] || t.snd_v[2] || t.snd_v[3] || twake_mask_ || mwake_mask_;
+                      t.snd_v[0] || t.snd_v[1] || t.snd_v[2] || t.snd_v[3] || twake_mask_ || mwake_mask_ ||
+                      t.pop_v || t.push_v || t.rsv_inc || t.rsv_dec_m || t.rsv_dec_k || t.kill_pend ||
+                      t.land[0] || t.land[1] || t.land[2] || t.land[3];
   const bool changed = std::memcmp(t.flags, tr_last_.flags, sizeof t.flags) ||
                        std::memcmp(t.pending, tr_last_.pending, sizeof t.pending) ||
-                       std::memcmp(t.lw, tr_last_.lw, sizeof t.lw);
+                       std::memcmp(t.lw, tr_last_.lw, sizeof t.lw) ||
+                       std::memcmp(t.e_ok, tr_last_.e_ok, sizeof t.e_ok) ||
+                       std::memcmp(t.e_cnt, tr_last_.e_cnt, sizeof t.e_cnt) ||
+                       std::memcmp(t.e_sent, tr_last_.e_sent, sizeof t.e_sent) ||
+                       t.rsv != tr_last_.rsv || t.q_n != tr_last_.q_n || t.kill_ack != tr_last_.kill_ack;
   if (!in_any && !changed) return;
   std::fwrite(&t, sizeof t, 1, trace_);
   tr_last_ = t;

@@ -22,5 +22,12 @@ case "$unit" in
     g++ -std=c++17 -O2 -Isim/generated -Isim/syu sim/syu/syu_core.cpp sim/syu/syu_test.cpp -o "$dir/syu-test"
     rm -rf "$dir/trace" && mkdir -p "$dir/trace" && "$dir/syu-test" --trace "$dir/trace" >/dev/null
     vl syu_ctx_tb "" "" "$PWD/rtl/syu/syu_ctx.sv" "$PWD/test/syu/syu_ctx_tb.sv" "$PWD/test/syu/ctx_tb.cpp" ;;
+  syu_ans)
+    # The bench's stimulus: the model's unit-test traces with the ends
+    # modelled (syu_ans holds them), beside it.
+    g++ -std=c++17 -O2 -Isim/generated -Isim/syu sim/syu/syu_core.cpp sim/syu/syu_test.cpp -o "$dir/syu-test"
+    rm -rf "$dir/trace" && mkdir -p "$dir/trace" && "$dir/syu-test" --trace-ends "$dir/trace" >/dev/null
+    vl syu_ans_tb "" "" "$PWD"/rtl/common/ccv_common_cr_{nxt,cnt}.sv "$PWD/rtl/syu/syu_ctx.sv" \
+      "$PWD/rtl/syu/syu_ans.sv" "$PWD/test/syu/syu_ans_tb.sv" "$PWD/test/syu/ans_tb.cpp" ;;
   *) echo "cg-build: no SYU unit $unit" >&2; exit 2 ;;
 esac
