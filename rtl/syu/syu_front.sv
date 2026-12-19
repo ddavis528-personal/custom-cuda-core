@@ -121,6 +121,9 @@ module syu_front #(
   // The op pipe.
   output logic [NW-1:0]         o1hit_o_cb01h,
   output logic [1:0]            o1k_o_cb01h,         // O1 holds an op 0 [0] or op 1 [1] (bar_row's lead, S18)
+  output logic [SW-1:0]         o1sl_o_cb01h,        // O1's slot, base and count (bar_cnt's leads, S18)
+  output logic [EW-1:0]         o1bs_o_cb01h,
+  output logic [BCW-1:0]        o1ct_o_cb01h,
   output logic                  o2v_o_cb01h,
   output logic [3:0]            o2op_o_cb01h,        // one-hot: [0] free [1] alloc [2] demote [3] restore
   output logic [NW-1:0]         o2hit_o_cb01h,
@@ -709,6 +712,9 @@ module syu_front #(
   logic o1d_en_cb01h, o1c_en_cb01h;
   logic [NW-1:0] o1hit_q_cb01h;
   logic [1:0]    o1k_q_cb01h;    // the output's alone (NGD-7)
+  (* keep *) logic [SW-1:0]  o1sl_k_cb01h;   // the outputs' copies (NGD-7)
+  (* keep *) logic [EW-1:0]  o1bs_k_cb01h;
+  (* keep *) logic [BCW-1:0] o1ct_k_cb01h;
   assign o1d_en_cb01h = vo_q_cb01h || (|ov_q_cb01h);
   assign o1c_en_cb01h = o1d_en_cb01h || o1v_q_cb01h;
   always_ff @(posedge syu_core_clk) begin
@@ -720,6 +726,9 @@ module syu_front #(
       o1bs_q_cb01h <= '0;
       o1ct_q_cb01h <= '0;
       o1ll_q_cb01h <= '0;
+      o1sl_k_cb01h <= '0;
+      o1bs_k_cb01h <= '0;
+      o1ct_k_cb01h <= '0;
     end else if (o1d_en_cb01h) begin
       o1oh_q_cb01h <= (o1oh_q_cb01h & {4{hold_d_cb01h}})   | (soh_cb01h & {4{!hold_d_cb01h}});
       o1sl_q_cb01h <= (o1sl_q_cb01h & {SW{hold_d_cb01h}})  | (so_cb01h[O_SL +: SW] & {SW{!hold_d_cb01h}});
@@ -728,6 +737,9 @@ module syu_front #(
       o1bs_q_cb01h <= (o1bs_q_cb01h & {EW{hold_d_cb01h}})  | (so_cb01h[O_BS +: EW] & {EW{!hold_d_cb01h}});
       o1ct_q_cb01h <= (o1ct_q_cb01h & {BCW{hold_d_cb01h}}) | (so_cb01h[O_CT +: BCW] & {BCW{!hold_d_cb01h}});
       o1ll_q_cb01h <= (o1ll_q_cb01h & {LIW{hold_d_cb01h}}) | (so_cb01h[0 +: LIW] & {LIW{!hold_d_cb01h}});
+      o1sl_k_cb01h <= (o1sl_k_cb01h & {SW{hold_d_cb01h}})  | (so_cb01h[O_SL +: SW] & {SW{!hold_d_cb01h}});
+      o1bs_k_cb01h <= (o1bs_k_cb01h & {EW{hold_d_cb01h}})  | (so_cb01h[O_BS +: EW] & {EW{!hold_d_cb01h}});
+      o1ct_k_cb01h <= (o1ct_k_cb01h & {BCW{hold_d_cb01h}}) | (so_cb01h[O_CT +: BCW] & {BCW{!hold_d_cb01h}});
     end
   end
   always_ff @(posedge syu_core_clk) begin
@@ -847,6 +859,9 @@ module syu_front #(
   assign vb_o_cb01h    = vb_k_cb01h;
   assign o1hit_o_cb01h = o1hit_q_cb01h;
   assign o1k_o_cb01h   = o1k_q_cb01h;
+  assign o1sl_o_cb01h  = o1sl_k_cb01h;
+  assign o1bs_o_cb01h  = o1bs_k_cb01h;
+  assign o1ct_o_cb01h  = o1ct_k_cb01h;
   assign o2v_o_cb01h   = o2v_q_cb01h;
   assign o2op_o_cb01h  = o2oh_q_cb01h;
   assign o2hit_o_cb01h = o2hit_q_cb01h;
@@ -864,6 +879,8 @@ module syu_front #(
 
   // ---- Assertions (S12's, at D) ----
   // A landing message always finds a free entry (the credits).
+  `CCV_ASSERT(syu_front_o1_copy, o1sl_k_cb01h == o1sl_q_cb01h && o1bs_k_cb01h == o1bs_q_cb01h &&
+                                 o1ct_k_cb01h == o1ct_q_cb01h)
   `CCV_ASSERT(syu_front_bar_room, !vb_q_cb01h || !(&bv_q_cb01h))
   `CCV_ASSERT(syu_front_youngest, yq_q_cb01h == yg_cb01h)
   `CCV_ASSERT(syu_front_op_room, !vo_q_cb01h || !(&ov_q_cb01h))

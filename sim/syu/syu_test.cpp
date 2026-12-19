@@ -427,6 +427,25 @@ void tInitAllMulti(Rig &t, Result &res) {
   EXPECT(t.bin("syu_init_over") == 0);
 }
 
+// S5a: an init with n = 0 puts its id back under the default rule and sets
+// its check bit; the drain's test finds the CTA not yet covered, and the
+// next arrive completes by the default rule.
+void tInitZero(Rig &t, Result &res) {
+  t.cta(2);
+  t.report(0, kInit, 4, ~0u, ~0u, 48); t.step(6);   // the count rule, n 48
+  t.report(0, kArrive, 4, ~0u); t.step();
+  t.report(0, kWait, 4, ~0u); t.step(6);
+  EXPECT(t.core.counter(4) == 32);
+  EXPECT(t.core.completionsAt(0, 4) == 0);
+  t.report(1, kInit, 4, ~0u, ~0u, 0); t.step(8);    // n 0: the check bit, warp 1 not covered
+  EXPECT(t.core.completionsAt(0, 4) == 0);
+  EXPECT(t.on(kFetRel, 0).empty());
+  t.report(1, kArrive, 4, ~0u); t.step(8);          // the default rule: every context covered
+  EXPECT(t.core.completionsAt(0, 4) == 1);
+  const auto a = t.on(kFetRel, 0);
+  EXPECT(a.size() == 1 && a[0].s.value == ~0u);
+}
+
 // syu_initover (CP's compiler 7596190, O-74 with O-102), its two warps'
 // barrier reports in a legal order: barriers_end #0 0, #1 0, #2 3, #3 1,
 // #4 1, and every lane of warp 1 released by the first init.
@@ -935,7 +954,7 @@ const std::vector<std::pair<const char *, Test>> kTests = {
     {"last-lanes", tLastLanes}, {"kill-pending", tKillPending}, {"kill-timing", tKillTiming}, {"slot-reuse", tSlotReuse}, {"part-exit", tPartExit}, {"final-exit", tFinalExit},
     {"cta-final-exit", tCtaFinalExit}, {"check-drain", tCheckDrain},
     {"take-at-landing", tTakeAtLanding}, {"check-drain-rearrive", tCheckDrainRearrive}, {"init-all", tInitAll}, {"init-all-multi", tInitAllMulti},
-    {"initover", tInitOver},
+    {"initover", tInitOver}, {"init-zero", tInitZero},
     {"stale-twake", tStaleTwake}, {"split", tSplit}, {"credit-all", tCreditAll}, {"d-holds", tDHolds},
     {"injected", tInjected}, {"injected-exit", tInjectedExit}, {"injected-alloc", tInjectedAlloc},
     {"injected-free", tInjectedFree}, {"injected-kill", tInjectedKill},

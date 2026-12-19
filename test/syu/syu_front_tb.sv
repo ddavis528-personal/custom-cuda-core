@@ -62,6 +62,9 @@ module syu_front_tb #(
   // The op pipe.
   output logic [NW-1:0]         o1hit_o_cb01h,
   output logic [1:0]            o1k_o_cb01h,         // O1 holds an op 0 [0] or op 1 [1] (bar_row's lead, S18)
+  output logic [SW-1:0]         o1sl_o_cb01h,
+  output logic [EW-1:0]         o1bs_o_cb01h,
+  output logic [BCW-1:0]        o1ct_o_cb01h,
   output logic                  o2v_o_cb01h,
   output logic [3:0]            o2op_o_cb01h,        // one-hot: [0] free [1] alloc [2] demote [3] restore
   output logic [NW-1:0]         o2hit_o_cb01h,

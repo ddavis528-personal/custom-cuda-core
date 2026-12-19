@@ -42,5 +42,10 @@ case "$unit" in
     g++ -std=c++17 -O2 -Isim/generated -Isim/syu sim/syu/syu_core.cpp sim/syu/syu_test.cpp -o "$dir/syu-test"
     rm -rf "$dir/trace" && mkdir -p "$dir/trace" && "$dir/syu-test" --trace-bar "$dir/trace" >/dev/null
     vl syu_bar_row_tb "" "" "$PWD/rtl/syu/syu_bar_row.sv" "$PWD/test/syu/syu_bar_row_tb.sv" "$PWD/test/syu/bar_tb.cpp" ;;
+  syu_bar_cnt)
+    # The same bar trace (S18), beside it.
+    g++ -std=c++17 -O2 -Isim/generated -Isim/syu sim/syu/syu_core.cpp sim/syu/syu_test.cpp -o "$dir/syu-test"
+    rm -rf "$dir/trace" && mkdir -p "$dir/trace" && "$dir/syu-test" --trace-bar "$dir/trace" >/dev/null
+    vl syu_bar_cnt_tb "" "" "$PWD/rtl/syu/syu_bar_cnt.sv" "$PWD/test/syu/syu_bar_cnt_tb.sv" "$PWD/test/syu/cnt_tb.cpp" ;;
   *) echo "cg-build: no SYU unit $unit" >&2; exit 2 ;;
 esac

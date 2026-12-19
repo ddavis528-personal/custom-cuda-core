@@ -273,6 +273,7 @@ void replay(Bench &b, const std::vector<FrontRec> &recs, const std::string &name
            1u << R.o1_warp;
     b.eq<uint32_t>(cyc, "o1hit", b.m->o1hit_o_cb01h, o1);
     b.eq<unsigned>(cyc, "o1k", b.m->o1k_o_cb01h, R.o1_v && R.o1_op <= 1 ? 1u << R.o1_op : 0u);
+    if (R.o1_v) b.eq<unsigned>(cyc, "o1 slot", b.m->o1sl_o_cb01h, R.o1_slot);
     b.eq<unsigned>(cyc, "o2 valid", b.m->o2v_o_cb01h, R.o2_v);
     uint32_t o2 = 0;
     if (R.o2_v) {

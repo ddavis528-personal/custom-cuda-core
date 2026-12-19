@@ -44,10 +44,11 @@
 // tagged cb00h.
 //
 // Gates (CG): row-valid (with rv_o's copy) and covered by (id, block of 8
-// contexts), 24 flops each, enabled by an id lead and a block lead; live and live-non-zero by
-// block of 8 contexts (264 flops). The leads are row's own flops, set a
-// cycle ahead from what can write next cycle: fx (moving to M), a held M,
-// the drain's test and head, and O1 and O2 (CG-5). Ungated: the leads,
+// contexts), 24 flops each, enabled by an id lead and a block lead; live
+// and live-non-zero by block of 8 contexts (264 flops). The leads are
+// row's own flops, set a cycle ahead from what can write next cycle: fx
+// (moving to M), a held M's final phase, the drain's test and head, and
+// O1's op (O2 never holds; CG-5). Ungated: the leads,
 // cov_pre and rv_other (loaded every cycle), the drain's test and the reset.
 //===----------------------------------------------------------------------===//
 `include "ccv_assert.svh"
