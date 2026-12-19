@@ -77,13 +77,15 @@ state and TI's handover list: search it, don't read it whole).
 
 0. STRAPS (Daniel 2026-12-19: "tied constants should be excluded as
    starting points"; "build the tie-off start point exclusion"; poke RCU;
-   document the decision tree). Committed in in-handoff 87799acd3, NOT yet
-   selftested: run `tools/check-ngd.py --selftest` and check-cg's selftest
-   once the gate in in-formal is done (one heavy job), then mutants
-   (strap_ties accepting any net; findings NGD-3 skip removed; CG-5 straps
-   not subtracted; NGD-4 strap-on-output accepted; strap_moves ignoring
-   reset), then merge + gate-push. After the push: a short IN row naming
-   the commit, ring RI only (IN-137 waits on it). IN-137 (rev 121) asked
+   document the decision tree; "validate [the tie] once top level
+   construction is done"). Committed in in-handoff 87799acd3 + 878191a38
+   (strap_cover: a strap no assembled block ties fails; pending until
+   its block is assembled), NOT yet selftested: run
+   `tools/check-ngd.py --selftest` and check-cg's selftest once the gate
+   in in-formal is done (one heavy job), then the 7 mutants
+   (scratchpad strapmut/run.py, in in-handoff, clean tree), then merge +
+   gate-push. After the push: a short IN row naming the commits, ring RI
+   and DI (IN-137, DI-285 wait on it). IN-137 (rev 121) asked
    RA and RI why rcu_bank_slice's K is a parameter; both rung. Daniel's
    open question (hardened tile vs flat fold) is unanswered; the style
    doc's tree notes it.
