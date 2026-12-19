@@ -37,10 +37,10 @@ INST = [
     ("cap", "dcu_cap", 4, None),
     ("btag", "dcu_btag", 8, "BANK"),
     ("bctl", "dcu_bctl", 8, "BANK"),
-    ("bdat", "dcu_bdat", 8, "BANK"),
+    ("bdat", "dcu_bdat", 8, None),
     ("bord", "dcu_bord", 8, "BANK"),
     ("bstd", "dcu_bstd", 8, "BANK"),
-    ("bstm", "dcu_bstm", 8, "BANK"),
+    ("bstm", "dcu_bstm", 8, None),
     ("mshr", "dcu_mshr", 8, "BK"),
     ("park", "dcu_park", 8, None),
     ("fill", "dcu_fill", 1, None),
@@ -151,13 +151,17 @@ class Gen:
         self.edges = set() # (source inst, port, sink inst, port)
         self.sink = None
 
-    def net(self, inst, i, port):
-        """The parent's net for a child output: its tag moved by the child's
-        offset, so every tag reads in ccv_dcu's own frame (CCV-L23)."""
+    def tag(self, inst, port):
+        """A child port's name with its tag moved by the child's frame
+        offset, so the tag reads in ccv_dcu's own frame (CCV-L23)."""
         m = STAGE.search(port)
         if m and self.off.get(inst):
             port = port[:m.start()] + "_%s%02dh" % (m.group(1), int(m.group(2)) + self.off[inst])
-        return "%s%s_%s" % (inst, "" if CNT[inst] == 1 else i, port)
+        return port
+
+    def net(self, inst, i, port):
+        """The parent's net for a child output, tagged in ccv_dcu's frame."""
+        return "%s%s_%s" % (inst, "" if CNT[inst] == 1 else i, self.tag(inst, port))
 
     def oref(self, inst, i, port):
         if (inst, port) not in self.out:
@@ -356,7 +360,7 @@ def offsets(edges):
 
 def generate(ports, conn_mod, off=None):
     g = Gen(ports, conn_mod.CONN)
-    g.off = off or {}
+    g.off = getattr(conn_mod, "FRAME", {}) if off is None else off
     conn = conn_mod.CONN
     body = []
     for n, mod, c, par in INST:
@@ -378,7 +382,7 @@ def generate(ports, conn_mod, off=None):
                         e = "tp"
                     else:
                         e = conn[key][0]
-                    tn = "tp_%s%s_%s" % (n, "" if c == 1 else i, p)
+                    tn = "tp_%s%s_%s" % (n, "" if c == 1 else i, g.tag(n, p))
                     if e == "tp":
                         g.tps.append((tn, w))
                         t = tn

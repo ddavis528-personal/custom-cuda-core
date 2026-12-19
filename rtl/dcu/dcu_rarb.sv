@@ -141,10 +141,7 @@ module dcu_rarb #(
   localparam int WSL   = NS > 1 ? $clog2(NS) : 1,                     // 2
   localparam int WLC   = $clog2(LD + 1),                              // 3
   localparam int WLI   = LD > 1 ? $clog2(LD) : 1,                     // 2
-  localparam int WCR   = $clog2(NCR + 1),                             // 3
   localparam int NSRC  = NBK + NFB,                                   // 12
-  localparam int NC    = 2 * NBK + NFB * LD,                          // ranked candidates, 32
-  localparam int NG    = 2 * NBK,                                     // go candidates, 16
   localparam int WAG   = 3,                                           // fill age, saturating
   localparam int NP    = 4,                                           // promise stages, G+1 to G+4
   localparam int WT    = NFB * LD                                     // the fill sums: all a buffer set can owe, 16

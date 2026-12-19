@@ -16,6 +16,19 @@ output to (expr, note). Expressions (gen-interim-top.py, Gen.resolve):
 Notes cite the child's header (rtl/dcu/dcu_<name>.sv); "??" marks a guess.
 """
 
+# FRAME: a child's stage offset in ccv_dcu's frame, where its own numbering
+# starts elsewhere (MA 631: fix misnumbering by retagging, declare only real
+# loops). A cycle's summed deficit does not move under any offset, so each
+# entry only moves a deficit onto its loop's true back edge or, with no loop
+# behind it, clears it:
+#   wake +4:  dcu_wake numbers from its earliest wake input, prb's pr at 05;
+#             its outputs leave the block, so u_wake.pr was no loop at all.
+#   pf_bq +4: pf_bq reads pf_seq's cl/cla/cbk at 16/17; the prefetch loop's
+#             whole deficit then sits on its issue into bctl (phla/phv).
+#   rslot +4: rslot reads bstm's bmd at 10; nothing of rslot's reaches a
+#             bstm, so u_rslot*.mq was no loop either.
+FRAME = {"wake": 4, "pf_bq": 4, "rslot": 4}
+
 P = "top:miu_dcu_req_s{s}_payload"
 CH = "ccv_miu_dcu_req: valid at H+1 (cc01h), payload on the wire at H+2 (cc02h)"
 

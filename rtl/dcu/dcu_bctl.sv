@@ -2573,7 +2573,7 @@ module dcu_bctl #(
   end
   // Which snapshot: each waiting slot's set against the margin, the oldest
   // (the ring from its head) that is outside it, else the new payload's.
-  logic [NFW-1:0]  pe_cc04h, ps_cc04h, hpm_cc04h;
+  logic [NFW-1:0]  pe_cc04h, ps_cc04h, hpm_cc04h, hpr_cc04h;
   logic [NFW-1:0]  old_cc04h [NFW];
   (* keep *) logic [NFW-1:0] hpo_q_cc04h;   // the head, a copy for the pick's order
   (* keep *) logic [NFW-1:0] hpr_q_cc04h;   // and one for the head's row compare (chg)
@@ -2617,9 +2617,11 @@ module dcu_bctl #(
     // than f when t is at or past the head and f is not, or both are on
     // one side and t comes first)
     // (the head rotates a cycle late, at W: rotated here while gfa says so)
-    hpm_cc04h[0] = gfa_q_cc04h ? hpo_q_cc04h[NFW-1] : hpo_q_cc04h[0];
-    for (int f = 1; f < NFW; f++)
-      hpm_cc04h[f] = hpm_cc04h[f-1] | (gfa_q_cc04h ? hpo_q_cc04h[f-1] : hpo_q_cc04h[f]);
+    // hpm[f]: the head is at f or before, an OR over the rotated head's
+    // bits 0..f (a tree, not a chain)
+    hpr_cc04h = gfa_q_cc04h ? {hpo_q_cc04h[NFW-2:0], hpo_q_cc04h[NFW-1]} : hpo_q_cc04h;
+    for (int f = 0; f < NFW; f++)
+      hpm_cc04h[f] = |(hpr_cc04h & NFW'((2 << f) - 1));
     for (int f = 0; f < NFW; f++)
       for (int t = 0; t < NFW; t++)
         old_cc04h[f][t] = t != f && ((hpm_cc04h[t] && !hpm_cc04h[f]) ||
