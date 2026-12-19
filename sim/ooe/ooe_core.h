@@ -431,8 +431,9 @@ struct Config {
   /// KNOB (OA's responses OI-63): rename takes a prefix from each of up to
   /// this many warps a cycle, in the rotating order, each warp's before the
   /// next's. 0: uop by uop, warps interleaved round robin. 1 and 2 are
-  /// model-only (OA 710, OI-435): ooe_go builds 0 alone, and the RTL
-  /// benches skip any core configured otherwise.
+  /// model-only (OA 710, OI-435): ooe_go builds 0 alone, and the benches
+  /// that compare it (go_tb, ren1_tb, rename_tb) refuse any core configured
+  /// otherwise and print how many they refused.
   unsigned rename_one_warp = 0;
   /// CCV_FOOT_MIN[bypass_group] in sections, from the generated
   /// CCV_P_FOOT_MIN_* (TI's response IS-7), so a change to a parameter
