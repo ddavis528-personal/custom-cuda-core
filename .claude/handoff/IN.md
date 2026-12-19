@@ -80,16 +80,17 @@ state and TI's handover list: search it, don't read it whole).
    document the decision tree; "validate [the tie] once top level
    construction is done"). Committed in in-handoff 87799acd3 + 878191a38 + 5e6b5d34e (ties follow $buf wires)
    (strap_cover: a strap no assembled block ties fails; pending until
-   its block is assembled), NOT yet selftested: run
-   `tools/check-ngd.py --selftest` and check-cg's selftest once the gate
-   in in-formal is done (one heavy job), then the 8 mutants
-   (scratchpad strapmut/run.py, in in-handoff, clean tree), then merge +
+   its block is assembled) + 924d56c50 (selftest shadow fix). Selftests
+   pass (ngd 274, cg 353 controls); all 8 mutants KILLED. Now: merge +
    gate-push, with 200f095ab (heavy-units dcu_bctl_bk1-7, DI-287). After
    the push: a short IN row naming the commits, Re DI-287 too, ring RI
    and DI (IN-137, DI-285/286/287 wait on it). IN-137 (rev 121) asked
-   RA and RI why rcu_bank_slice's K is a parameter; both rung. Daniel's
-   open question (hardened tile vs flat fold) is unanswered; the style
-   doc's tree notes it.
+   RA and RI why rcu_bank_slice's K is a parameter; both rung. MA 649
+   (rev 646): Daniel ruled IN-138's fold question: no folding through
+   ports, only parameters; a port means netlist-equivalent instances.
+   Nothing to build. SW (rev 54): SWEEP-15 leaves rzr9cy out; the next
+   sweep takes it once the bad_conn14 resolution (IN-141) is pushed, so
+   the TI merge push follows right after the strap push.
    Gate records PUSHED d12754114 (SCOPED PASS 40/40), IN-140 written.
    NEXT after the strap push: merge TI's branch (IN-141 recipe; trial
    verified check-1d controls; tree lint clean needs TI's OOE fixes, which
