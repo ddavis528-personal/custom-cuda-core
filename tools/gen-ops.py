@@ -283,7 +283,10 @@ def record_enc(db, rec, where, opnds=True):
 
 # An operand's kind, by its TableGen operand type (EI-10 (1)): the C++ names
 # kOpnd*, in this order. Signed: simm*, brtarget* and calltarget*.
-OPND_KINDS = ["Gpr", "Pred", "Pqual", "Psrc", "Pmask4", "Imm", "BrTarget", "CallTarget", "SrdSel"]
+# Pidx: a bare predicate index, pidx2 (bar.wait.phase's ps, O-27): a predicate
+# read as data, no negate; appended so the earlier kinds keep their codes.
+OPND_KINDS = ["Gpr", "Pred", "Pqual", "Psrc", "Pmask4", "Imm", "BrTarget", "CallTarget", "SrdSel",
+              "Pidx"]
 
 
 def opnd_kind(t):
@@ -291,7 +294,8 @@ def opnd_kind(t):
                          (r"pqual$", "Pqual", False), (r"psrc$", "Psrc", False),
                          (r"pmask4$", "Pmask4", False), (r"simm\d+$", "Imm", True),
                          (r"uimm\d+$", "Imm", False), (r"brtarget\d+$", "BrTarget", True),
-                         (r"calltarget\d+$", "CallTarget", True), (r"srdsel$", "SrdSel", False)):
+                         (r"calltarget\d+$", "CallTarget", True), (r"srdsel$", "SrdSel", False),
+                         (r"pidx\d+$", "Pidx", False)):
         if re.match(pat, t):
             return k, sign
     return None, None
@@ -401,7 +405,7 @@ def info_bits(x):
                  for n, m, w in INFO])
 
 
-QUAL_KINDS = ("Pqual", "Psrc", "Pmask4")
+QUAL_KINDS = ("Pqual", "Psrc", "Pmask4", "Pidx")
 IMM_KINDS = ("Imm", "BrTarget", "CallTarget", "SrdSel")
 
 
@@ -596,10 +600,11 @@ def sched_attr(x, E):
     mem = c in ("kLoad", "kStore", "kFence", "kAtomic") or rel
     memk = (E["kMemKStore"] if c == "kStore" else E["kMemKFence"] if c == "kFence" or rel
             else E["kMemKAtomic"] if c == "kAtomic" else E["kMemKLoad"])
-    ctl = c in ("kExit", "kBarArrive", "kBarWait") and not rel
+    ctl = c in ("kExit", "kBarArrive", "kBarWait", "kBarInit") and not rel
     ser = (E["kSerExit"] if c == "kExit" else E["kSerBarrier"] if c == "kBarWait"
            else E["kSerArrive"] if c == "kBarArrive" else E["kSerNop"] if c == "kNop"
            else E["kSerTimedWait"] if c == "kTimedWait" else E["kSerMonWait"] if c == "kMonWait"
+           else E["kSerBarInit"] if c == "kBarInit"
            else E["kSerChwidth"] if x["chw"] else E["kSerNone"])
     lat = (E["kLatRcu"] if c == "kNop" else E["kLatL1"] if c == "kLoad"
            else E["kLatCompletion"] if c in ("kStore", "kFence", "kAtomic") or rel
@@ -1523,7 +1528,7 @@ def dec_crosscheck(rows, encs, F, b, sv_pkg, tag):
               "      switch (o.kind) {",
               "      case kOpndGpr: if (o.out) gdst = long(v); else gin.push_back(v); break;",
               "      case kOpndPred: if (o.out) pdst = long(v); else qual.push_back(v); break;",
-              "      case kOpndPqual: case kOpndPsrc: case kOpndPmask4: qual.push_back(v); break;",
+              "      case kOpndPqual: case kOpndPsrc: case kOpndPmask4: case kOpndPidx: qual.push_back(v); break;",
               "      default: {",
               "        int64_t x = int64_t(v);",
               "        if (o.sign && width && width < 64) { const uint64_t m = 1ull << (width - 1); x = int64_t((v ^ m) - m); }",

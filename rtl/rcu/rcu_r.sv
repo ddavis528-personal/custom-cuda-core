@@ -114,17 +114,21 @@ module rcu_r #(
   // The op class (RI-21 (4)), rcu_isd's flops: this module reads only its
   // own fields.
   /* verilator lint_off UNUSEDSIGNAL */
-  wire [rcu_dec_pkg::CLS_W-1:0] cls_cr02h = ocl_cr02h;
+  logic [rcu_dec_pkg::CLS_W-1:0] cls_cr02h;
+  assign cls_cr02h = ocl_cr02h;
   /* verilator lint_on UNUSEDSIGNAL */
-  wire [4:0] kind_cr02h = cls_cr02h[rcu_dec_pkg::CLS_RK +: 5];
-  wire [2:0] unit_cr02h = cls_cr02h[rcu_dec_pkg::CLS_UNIT +: 3];
+  logic [4:0] kind_cr02h;
+  assign kind_cr02h = cls_cr02h[rcu_dec_pkg::CLS_RK +: 5];
+  logic [2:0] unit_cr02h;
+  assign unit_cr02h = cls_cr02h[rcu_dec_pkg::CLS_UNIT +: 3];
 
   // rst_n flopped before any use (RST-1), inverted after the flop.
   logic rst_cr01h_n;
   always_ff @(posedge rcu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   function automatic logic [31:0] em(input logic [1:0] w);
     em = (w == 2'd0) ? 32'hffff_ffff : (w == 2'd1) ? 32'h0000_ffff :
@@ -162,7 +166,8 @@ module rcu_r #(
   // lead_phys_src, beside R's valid in A-1, are captured here under that
   // valid and hold the values in A as the payload would (CG-5 lead waiver,
   // Daniel's ruling on RI-15). The rows drive an output: their own copy.
-  wire rl_en_cr01h = iv_cr01h;
+  logic rl_en_cr01h;
+  assign rl_en_cr01h = iv_cr01h;
   logic [31:0] imm_cr02h;
   (* keep *) logic [2*WR-1:0] rrow_cr02h;
   always_ff @(posedge rcu_core_clk) begin
@@ -174,21 +179,33 @@ module rcu_r #(
   assign rr_row_cr02h = rrow_cr02h;
 
   // ---- A: the payload into r_a -------------------------------------------
-  wire k_call_cr02h = kind_cr02h == K_CALL;
-  wire k_movi_cr02h = kind_cr02h == K_MOVI;
-  wire k_shf_cr02h  = kind_cr02h >= K_SHI && kind_cr02h <= K_SHB;
-  wire k_bal_cr02h  = kind_cr02h == K_BAL;
-  wire k_vote_cr02h = kind_cr02h == K_VANY || kind_cr02h == K_VALL;
-  wire k_unb_cr02h  = kind_cr02h == K_UNB;
-  wire k_plog_cr02h = (kind_cr02h >= K_PAND && kind_cr02h <= K_PMOVI) ||
+  logic k_call_cr02h;
+  assign k_call_cr02h = kind_cr02h == K_CALL;
+  logic k_movi_cr02h;
+  assign k_movi_cr02h = kind_cr02h == K_MOVI;
+  logic k_shf_cr02h;
+  assign k_shf_cr02h = kind_cr02h >= K_SHI && kind_cr02h <= K_SHB;
+  logic k_bal_cr02h;
+  assign k_bal_cr02h = kind_cr02h == K_BAL;
+  logic k_vote_cr02h;
+  assign k_vote_cr02h = kind_cr02h == K_VANY || kind_cr02h == K_VALL;
+  logic k_unb_cr02h;
+  assign k_unb_cr02h = kind_cr02h == K_UNB;
+  logic k_plog_cr02h;
+  assign k_plog_cr02h = (kind_cr02h >= K_PAND && kind_cr02h <= K_PMOVI) ||
                       kind_cr02h == K_PMOV;
-  wire k_br_cr02h   = kind_cr02h >= K_BRA && kind_cr02h <= K_RET;
-  wire wg_cr02h     = k_call_cr02h | k_movi_cr02h | k_shf_cr02h | k_bal_cr02h;
-  wire wp_cr02h     = k_plog_cr02h | k_vote_cr02h | k_unb_cr02h;
-  wire coll_cr02h   = k_shf_cr02h | k_vote_cr02h | k_bal_cr02h | k_unb_cr02h;
+  logic k_br_cr02h;
+  assign k_br_cr02h = kind_cr02h >= K_BRA && kind_cr02h <= K_RET;
+  logic wg_cr02h;
+  assign wg_cr02h = k_call_cr02h | k_movi_cr02h | k_shf_cr02h | k_bal_cr02h;
+  logic wp_cr02h;
+  assign wp_cr02h = k_plog_cr02h | k_vote_cr02h | k_unb_cr02h;
+  logic coll_cr02h;
+  assign coll_cr02h = k_shf_cr02h | k_vote_cr02h | k_bal_cr02h | k_unb_cr02h;
   logic k_wait_cr02h;
   assign k_wait_cr02h = kind_cr02h == K_WAIT;
-  wire ronly_cr02h  = k_br_cr02h | k_plog_cr02h | k_movi_cr02h | k_wait_cr02h;
+  logic ronly_cr02h;
+  assign ronly_cr02h = k_br_cr02h | k_plog_cr02h | k_movi_cr02h | k_wait_cr02h;
 
   // The A+1 compute's selects, from the payload: each lane's source index
   // for the immediate forms; the result's masks by op, em applied.
@@ -204,7 +221,8 @@ module rcu_r #(
         (kind_cr02h == K_SHB) ? (5'(l) ^ imm_cr02h[4:0]) : imm_cr02h[4:0];
     end
   end
-  wire ix_en_cr02h = iv_cr02h;
+  logic ix_en_cr02h;
+  assign ix_en_cr02h = iv_cr02h;
   logic [N*5-1:0] ix_cr03h;
   logic           ixr_cr03h;     // the register-index form: idx from v(R1)
   // The register-amount forms of up, down and butterfly (shfl_*_r, the
@@ -229,7 +247,8 @@ module rcu_r #(
     end
   end
 
-  wire ra_en_cr02h = iv_cr02h;
+  logic ra_en_cr02h;
+  assign ra_en_cr02h = iv_cr02h;
   logic [4:0]    kind_cr03h;
   logic          wg_cr03h, wp_cr03h, s5_cr03h, mrg_cr03h;
   logic [WT-1:0] tag_cr03h;
@@ -325,9 +344,12 @@ module rcu_r #(
   `CCV_ASSERT(xbar_sel_onehot, !(|selbad_cr03h))
 
   // The result's masks by op, em applied: off the crossbar's path.
-  wire [31:0] xm_cr03h   = {32{kshf_cr03h}} & em_cr03h;
-  wire [31:0] immv_cr03h = {32{kimm_cr03h}} & imm_cr03h & em_cr03h;
-  wire [31:0] bal_cr03h  = {32{kbal_cr03h}} & 32'(rpa_cr03h & act_cr03h) & em_cr03h;
+  logic [31:0] xm_cr03h;
+  assign xm_cr03h = {32{kshf_cr03h}} & em_cr03h;
+  logic [31:0] immv_cr03h;
+  assign immv_cr03h = {32{kimm_cr03h}} & imm_cr03h & em_cr03h;
+  logic [31:0] bal_cr03h;
+  assign bal_cr03h = {32{kbal_cr03h}} & 32'(rpa_cr03h & act_cr03h) & em_cr03h;
   logic [N*32-1:0] new_cr03h, old_cr03h;
   always_comb begin
     for (int l = 0; l < N; l++) begin
@@ -337,8 +359,10 @@ module rcu_r #(
   end
 
   // rres_a1: the GPR result, split by what each part's op uses.
-  wire gw_en_cr03h = r_v_cr03h & wg_cr03h;
-  wire go_en_cr03h = r_v_cr03h & wg_cr03h & mrg_cr03h;
+  logic gw_en_cr03h;
+  assign gw_en_cr03h = r_v_cr03h & wg_cr03h;
+  logic go_en_cr03h;
+  assign go_en_cr03h = r_v_cr03h & wg_cr03h & mrg_cr03h;
   logic [N*32-1:0] new_cr04h, old_cr04h;
   logic [N-1:0]    gm_cr04h;
   (* keep *) logic [N*2-1:0] gpos_cr04h;   // a copy a lane (the steer's fanout)
@@ -385,7 +409,8 @@ module rcu_r #(
       end
     endcase
   end
-  wire pw_en_cr03h = r_v_cr03h & wp_cr03h;
+  logic pw_en_cr03h;
+  assign pw_en_cr03h = r_v_cr03h & wp_cr03h;
   always_ff @(posedge rcu_core_clk) begin
     if (pw_en_cr03h) begin
       pr_val_cr04h <= pv_cr03h;
@@ -397,11 +422,13 @@ module rcu_r #(
   // the active lanes equal to it; bra and call: the active lanes, aux 0;
   // nanowait and mwait (OI-386, TI-815): aux as ret's, branch_mask the active
   // lanes (OI-387), branch_taken 0.
-  wire k_ret_cr03h = kind_cr03h == K_RET;
+  logic k_ret_cr03h;
+  assign k_ret_cr03h = kind_cr03h == K_RET;
   logic k_wait_cr03h, k_aux_cr03h;
   assign k_wait_cr03h = kind_cr03h == K_WAIT;
   assign k_aux_cr03h = k_ret_cr03h | k_wait_cr03h;
-  wire k_br_cr03h  = kind_cr03h >= K_BRA && kind_cr03h <= K_RET;
+  logic k_br_cr03h;
+  assign k_br_cr03h = kind_cr03h >= K_BRA && kind_cr03h <= K_RET;
   logic [N-1:0] same_cr03h;
   logic [31:0]  aux_cr03h;
   always_comb begin
@@ -411,7 +438,8 @@ module rcu_r #(
     for (int l = 0; l < N; l++)
       same_cr03h[l] = act_cr03h[l] & (rs0a_cr03h[l*32 +: 32] == aux_cr03h);
   end
-  wire dn_en_cr03h = r_v_cr03h;
+  logic dn_en_cr03h;
+  assign dn_en_cr03h = r_v_cr03h;
   always_ff @(posedge rcu_core_clk) begin
     if (dn_en_cr03h) begin
       dn_tag_cr04h <= tag_cr03h;
@@ -419,7 +447,8 @@ module rcu_r #(
     end
   end
   logic bnz_cr04h;   // the branch fields hold a branch's or a wait's values
-  wire  db_en_cr03h = r_v_cr03h & (k_br_cr03h | k_wait_cr03h | (s5_cr03h & bnz_cr04h));
+  logic  db_en_cr03h;
+  assign db_en_cr03h = r_v_cr03h & (k_br_cr03h | k_wait_cr03h | (s5_cr03h & bnz_cr04h));
   always_ff @(posedge rcu_core_clk) begin
     if (db_en_cr03h) begin
       bnz_cr04h    <= k_br_cr03h | k_wait_cr03h;
@@ -431,7 +460,8 @@ module rcu_r #(
 
   // ---- Checks ----------------------------------------------------------------
   // Every op on R has an R kind; an op that writes a predicate has pred_we.
-  wire bad_kind_cr02h = kind_cr02h == 5'd0 || kind_cr02h > K_WAIT ||
+  logic bad_kind_cr02h;
+  assign bad_kind_cr02h = kind_cr02h == 5'd0 || kind_cr02h > K_WAIT ||
                         (unit_cr02h != rcu_dec_pkg::U_RONLY && unit_cr02h != rcu_dec_pkg::U_COLL);
   `CCV_ASSERT(r_kind_named, !(iv_cr02h && bad_kind_cr02h))
   `CCV_ASSERT(pred_write_has_we, !(iv_cr02h && wp_cr02h && !pwe_cr02h))

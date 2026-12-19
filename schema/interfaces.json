@@ -1598,7 +1598,7 @@
         "phase_mask",
         "held"
       ],
-      "doc": "Barrier reports at retire (TI-40: AR's revs 161-164, OA's revs 200-204, DA 2026-10-23). OOE sends one for every retired bar.arrive, bar.wait and bar.wait.phase, and for every retired exit, partial or final; nothing leaves OOE before it retires, so no report is recalled. bar_kind: 0 arrive, 1 wait, 2 wait.phase, 3 exit, 4 a timed wait (nanowait), 5 a monitored wait (mwait) (PF-63/64, OA 665, TI-802; O-97): the waiting lanes are issue_mask & guard_mask, which park at FET as a diverged barrier wait's do, and SYU releases them per lane on ccv_syu_fet_rel, at a wake or at once (mwait with no armed monitor, or with its wake-pending bit set). Each wait's operand, the lowest executing lane's, is an overlay on phase_mask: wait_count, nanowait's count (kind 4), and mwait_bound, mwait's bound (kind 5; 0, none). issue_mask is the uop's issue group; guard_mask its guard's lanes (all ones for an unguarded uop): an arrive's arriving lanes are issue_mask & guard_mask, an exit's exiting lanes issue_mask. A wait's lanes ask SYU for its answer; wait.phase's phase_mask is each lane's expected phase, its predicate source read at issue (O-27). held (DA's PF-44 variant, AR's rev 163/164): the wait carried FET's all_waiting mark, so its warp is converged and OOE holds rename behind it; SYU answers a held wait on ccv_syu_ooe_rel and every other wait per lane on ccv_syu_fet_rel. barrier_id is don't-care on an exit. SYU keeps the arrived lanes per (warp context, barrier id) and the live lanes per context, from the launch and the exits (SYU spec rev 7). A warp may be demoted while waiting, so the table tracks non-resident warps.",
+      "doc": "Barrier reports at retire (TI-40: AR's revs 161-164, OA's revs 200-204, DA 2026-10-23). OOE sends one for every retired bar.arrive, bar.wait and bar.wait.phase, and for every retired exit, partial or final; nothing leaves OOE before it retires, so no report is recalled. bar_kind: 0 arrive, 1 wait, 2 wait.phase, 3 exit, 4 a timed wait (nanowait), 5 a monitored wait (mwait) (PF-63/64, OA 665, TI-802; O-97), 6 a monitor arm (monitor, serial 8) and 7 a barrier init (bar.init, serial 9; TI-862 (9), OI-424, OI-425): the waiting lanes are issue_mask & guard_mask, which park at FET as a diverged barrier wait's do, and SYU releases them per lane on ccv_syu_fet_rel, at a wake or at once (mwait with no armed monitor, or with its wake-pending bit set). Each wait's operand, the lowest executing lane's, is an overlay on phase_mask: wait_count, nanowait's count (kind 4), and mwait_bound, mwait's bound (kind 5; 0, none). issue_mask is the uop's issue group; guard_mask its guard's lanes (all ones for an unguarded uop): an arrive's arriving lanes are issue_mask & guard_mask, an exit's exiting lanes issue_mask. A wait's lanes ask SYU for its answer; wait.phase's phase_mask is each lane's expected phase, its predicate source read at issue (O-27). A barrier init sets barrier_id's count at once (O-74): its phase completes on the init_count-th arrival, arrivals past it the next phase's, and 0 restores the every-live-lane rule; issue_mask and guard_mask are don't-care on it, as on a monitor arm, which tells SYU the warp has a monitor armed. held (DA's PF-44 variant, AR's rev 163/164): the wait carried FET's all_waiting mark, so its warp is converged and OOE holds rename behind it; SYU answers a held wait on ccv_syu_ooe_rel and every other wait per lane on ccv_syu_fet_rel. barrier_id is don't-care on an exit. SYU keeps the arrived lanes per (warp context, barrier id) and the live lanes per context, from the launch and the exits (SYU spec rev 7). A warp may be demoted while waiting, so the table tracks non-resident warps.",
       "id_classes": [
         "instr"
       ],
@@ -1618,6 +1618,14 @@
           "width": "CCV_W_WAIT_COUNT",
           "when": "bar_kind == 5",
           "doc": "A monitored wait's bound, mwait's rs, a relative cycle count; 0, none (TI-802)."
+        },
+        {
+          "name": "init_count",
+          "field": "phase_mask",
+          "lsb": 0,
+          "width": "CCV_W_BAR_INIT_COUNT",
+          "when": "bar_kind == 7",
+          "doc": "bar.init's expected arrival count, n 1 to 1023, or 0 for the every-live-lane rule (O-74; TI-862 (9)): DEC's imm[15:6] beside the id in imm[5:0]."
         }
       ]
     },
