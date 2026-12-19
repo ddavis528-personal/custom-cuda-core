@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 726, IS 217, CP 169, OI 620, RA 247, RI 143, MA 624, FA 86, SA 32,
-DA 145, MI 253, WA 180, DI 310, TI 890, AR 585, SW 40, IN 55. MA 556
+Conventions 24, OA 726, IS 217, CP 169, OI 620, RA 247, RI 143, MA 625, FA 86, SA 32,
+DA 145, MI 254, WA 180, DI 310, TI 890, AR 585, SW 40, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -61,6 +61,12 @@ Full detail of every item, word for word: `MA/open-work.md`.
   ctz(data footprint), miu_pair unchanged; MA 623's issue-pipe field
   withdrawn (returns as a TI row only if RI can't close it). MA 624
   confirmed pipes == maskOf for atomics, st.pred, fences.
+- MI-230 (MI 254): A's whole gain is lifting miu_rec S1's one line
+  request a cycle (cap 1 = base 4.20M, cap 2 3.20M, cap 4 2.75M = A); the
+  merge alone buys nothing. MA 625 (rung MI): A on hold; MI commits the
+  neutral merge, model default stays cap 1, prices miu_rec S1 at cap 2/4
+  (cells, flops, NGD vs 25 at NR=80, any stage). Wait: MI's price, then
+  MA rules the cap.
 - MI-218 / MA-75: DA (2026-12-18) flips makeMiu to the model now, MA-75
   dropped (MA 611, row .665847). Wait: TI applies the flip; MI then drives
   the six unreached bins by directed stimulus (MI-223), ahead of 1a.
