@@ -8,7 +8,10 @@
 //             trace ids alone (CCV_TRACE's _tid, which the RTL ties to 0)
 //             are the shadow's, so the host's checks find each message's
 //             oracle record. Every tp_* input (rtl/dcu/ccv_dcu.tp.txt) is
-//             tied 0: the run holds the RTL to the L1-hit path only;
+//             tied 0: the run holds the RTL to the L1-hit path only, and
+//             the wrapper checks it every cycle (MA 637): the shadow's
+//             first event of any test port's class prints
+//             "tp-idle: <class> (<its ports>) cycle N" and fails the run;
 //   u_shadow  the C++ DCU through its DPI shim (dcu_dpi), whose outputs
 //             drive nothing.
 // Each cycle the wrapper writes, with +ccv_dcu_svh=BASE:
@@ -20,7 +23,8 @@
 //
 // Warm start (MA 635): +ccv_dcu_svh_warm=FILE preloads the RTL's tag, data
 // and fold arrays from `test/dcu/svh.py warm`'s file, the lines the model
-// preloads under CCV_DCU_WARM. Cold, or one line of two, must diverge.
+// preloads under CCV_DCU_WARM. Cold, or one line of two, must fail on the
+// tp-idle line first: the first miss is a shadow event.
 //
 // Control +ccv_dcu_svh_flip: bit 0 of every response's payload flipped on
 // the top's dcu_miu_rsp (the record keeps the RTL's own value), which the

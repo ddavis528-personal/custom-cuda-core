@@ -60,6 +60,18 @@ constexpr unsigned kSlots = ccv::prov::kDcacheLookups;
 
 /// What MIU asks (ccv_miu_dcu_req's coh_op, as the block decodes it).
 enum class Op { Read, AtomRead, Store };
+/// The interim top's test-port classes (rtl/dcu/ccv_dcu.tp.txt, MA 630):
+/// a shadow event of one means the run left the L1-hit path (MA 637).
+enum TpClass : unsigned {
+  kTpMiss = 1u << 0,   ///< a miss buffer, an MLC request: tp_btag*_tw*, tp_bctl*_fw*, tp_wake_ms
+  kTpFill = 1u << 1,   ///< a fill, its victim, a notice: tp_btag*_me/mpf, tp_bord*, tp_wake_fb/lq
+  kTpStore = 1u << 2,  ///< a store or atomic: tp_bstd*, tp_bstm*, tp_rslot*_ssel, tp_wake_sd
+  kTpWb = 1u << 3,     ///< an eviction, a writeback: tp_wb_snt, tp_wake_wb
+  kTpPrb = 1u << 4,    ///< a probe: tp_prb_*
+  kTpMon = 1u << 5,    ///< a monitor arm, write or wake: tp_mon_*
+  kTpPf = 1u << 6,     ///< the prefetcher: tp_pf_*, tp_pfcfg_*
+  kTpErr = 1u << 7,    ///< a CE or UE, its fix or park: tp_wake_fx, tp_wake_pk
+};
 /// What DCU asks MLC (ccv_dcu_mlc_req's coh_op).
 enum class MlcOp { Read, Write, AcquireData, AcquirePerm };
 
@@ -411,6 +423,11 @@ public:
   Out cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill> &fill,
             const Ports &p, const std::optional<Probe> &prb = std::nullopt);
   bool busy() const;
+  /// The SV-hosted lockstep's tp-idle check (MA 637): a bit per test-port
+  /// class (TpClass) whose queues hold work now. The L1-hit path holds none.
+  unsigned tpQueues() const;
+  /// The prefetcher's counters now, whose change is a tp_pf_* event.
+  Pf::Counters tpPfCounts() const { return pfCounts(); }
   /// CRU's config access (ccv_cru_dcu_cfg; MA-72, PF-62's register map in
   /// MA's tab, AR 510): returns cfg_rdata (0 for a write). 0x00-0x03 are the
   /// prefetcher's PF_CTRL, PF_SHAPE, PF_LIMITS and PF_THROTTLE, read back as

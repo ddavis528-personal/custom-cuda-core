@@ -36,9 +36,11 @@ PCA's (test/pca/svh.py) is the pattern.
         "dcu=rtl divergences=N". Exit 0 only for N = 0.
 
 The interim top's test ports (rtl/dcu/ccv_dcu.tp.txt, DI-270) are all tied 0
-here: the run is the L1-hit path only (MA 630), so the shadow's miss, fill,
-store, probe, monitor and prefetch counts must be 0 too (the caller reads
-CCV_DCU_STATS), and a kernel that misses must diverge (the cold control).
+here: the run is the L1-hit path only (MA 630). The wrapper checks it every
+cycle (MA 637): the shadow's events of each test port's class (TP_CLASSES,
+the model's D::TpClass, through ccv_dcu_svh_tp()) must stay 0, and the first
+one prints "tp-idle: <class> (<its ports>) cycle N" and fails the run. A
+kernel that misses (the cold and one-warm controls) fails on that line first.
 
 The care masks, as PCA's: a payload's lead fields in its valid cycle and the
 rest in the cycle after; a wake output only one way; every other output
@@ -60,6 +62,18 @@ SCOPE = "u_dcu"
 CLOCK = "core_clk"
 # The flip control's output: slot 0's responses.
 FLIP_PORT = "dcu_miu_rsp_s0_payload"
+# The tp-idle check (MA 637): D::TpClass's bits (sim/dcu/dcu_core.h), each
+# with the test ports (rtl/dcu/ccv_dcu.tp.txt) its events would drive.
+TP_CLASSES = [
+    ("miss", "tp_btag*_tw*, tp_bctl*_fw*, tp_wake_ms"),
+    ("fill", "tp_btag*_me/mpf, tp_bord*, tp_wake_fb/lq"),
+    ("store", "tp_bstd*, tp_bstm*, tp_rslot*_ssel, tp_wake_sd"),
+    ("wb", "tp_wb_snt, tp_wake_wb"),
+    ("prb", "tp_prb_*"),
+    ("mon", "tp_mon_*"),
+    ("pf", "tp_pf_*, tp_pfcfg_*"),
+    ("err", "tp_wake_fx, tp_wake_pk"),
+]
 # The geometry the backdoor writes (the dcu_btag.sv and dcu_bctl.sv headers):
 # 8 banks of 64 sets (set index PA[15:7], its low 3 bits the bank), 8 ways;
 # a tag entry {dirty, state[1:0], tag PA[47:16]}, four a register-file word;
@@ -216,6 +230,22 @@ def gen_body():
         first = False
         guarded(g, ["    " + conn])
     s.append("  );")
+    s.append("")
+    # ---- the tp-idle check (MA 637) -----------------------------------------
+    # Every tp_* input is tied 0, so the run is valid only while the shadow
+    # fires no event of any test port's class. Checked every cycle, after the
+    # rising edge's step: the first event prints its class and ports and
+    # fails the run, before any end-of-run compare.
+    s.append("  // The tp-idle check (MA 637): no shadow event of a tied test port's class.")
+    s.append("  import \"DPI-C\" function int ccv_dcu_svh_tp();")
+    s.append("  int sv_cyc = 0;")
+    s.append("  always @(negedge core_clk) begin")
+    s.append("    automatic int m = ccv_dcu_svh_tp();")
+    for i, (n, tp) in enumerate(TP_CLASSES):
+        s.append("    if (m[%d]) $display(\"tp-idle: %s (%s) cycle %%0d\", sv_cyc);" % (i, n, tp))
+    s.append("    if (m != 0) $fatal(1, \"tp-idle: a tied test port's class fired; the run left the L1-hit path\");")
+    s.append("    sv_cyc = sv_cyc + 1;")
+    s.append("  end")
     s.append("")
     # ---- the per-cycle writer ----------------------------------------------
     # BASE.vcd: every port outside an `ifdef, inputs as they arrive and

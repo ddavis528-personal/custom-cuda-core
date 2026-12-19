@@ -3774,6 +3774,21 @@ bool Core::busy() const {
   return false;
 }
 
+unsigned Core::tpQueues() const {
+  unsigned m = 0;
+  if (!miss_.empty() || !to_mlc_.empty()) m |= kTpMiss;
+  if (!vpend_.empty() || !promised_.empty()) m |= kTpFill;
+  if (!std_at_.empty()) m |= kTpStore;
+  if (!wbsend_.empty() || !wb_ack_due_.empty()) m |= kTpWb;
+  if (!prb_.empty()) m |= kTpPrb;
+  if (mon_pend_ || mwake_q_ >= 0 || !marm_q_.empty() || !marm_now_.empty()) m |= kTpMon;
+  for (const Mon &x : mon_)
+    if (x.trig) m |= kTpMon;
+  if (!pf_mlc_.empty()) m |= kTpPf;
+  if (ue_raised_) m |= kTpErr;
+  return m;
+}
+
 /// MA-70: each bank idle this cycle (no access, none booked or given for
 /// the next, no lookup due then) checks its oldest prefetch candidate's tag
 /// and, absent and not in flight, takes its bank's offered miss buffer
