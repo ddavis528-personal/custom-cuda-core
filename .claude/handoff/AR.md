@@ -111,6 +111,10 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   Daniel approved in MA's chat if cm128 no worse than cap 1 and S1 within
   0.2% of cap 1 (MA 628). AR appended a correction citing MA 628 to the DA
   row (DA rev 157), as MA 629 asked; no AR row. Watch MI's cm128/S1 at cap 2.
+- FA-37 (FA rev 129): FET v1 predictor now BTFN (F17 (4); S1 -15.3%, 63
+  clean -4.14% vs uniform NT; ~+2 NGD at D). AR 581 (.945122, rev 590; FA
+  notified): A-42's uniform not-taken superseded; A-42's interface stands.
+  Closed for AR.
 - SA-29 (SA rev 37, Needs IS, AR): O-74 bar.init carry over arrivals from
   several instructions needs an order SYU doesn't keep; SA asks IS for (1)
   any legal interleaving or (2) complete-all-carry-none. Interim: ctx then
