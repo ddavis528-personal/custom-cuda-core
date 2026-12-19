@@ -140,16 +140,19 @@ module dec_slot
   // ---- Leads: each slot's valid and kill_valid (ungated) -----------------
   logic [1:0] lv_cd00h;
   logic kl_cd00h;
-  logic kc_cd00h;      // the clear: kill_valid two cycles ago
+  (* keep *) logic kc_cd00h;      // the clear: kill_valid two cycles ago
+  (* keep *) logic kcp_cd00h;   // its copy for the ports (NGD-7)
   always_ff @(posedge dec_core_clk) begin
     if (rst_r02h) begin
       lv_cd00h <= '0;
       kl_cd00h <= 1'b0;
       kc_cd00h <= 1'b0;
+      kcp_cd00h <= 1'b0;
     end else begin
       lv_cd00h <= fv;
       kl_cd00h <= kill_valid;
       kc_cd00h <= kl_cd00h;
+      kcp_cd00h <= kl_cd00h;
     end
   end
 
@@ -159,13 +162,15 @@ module dec_slot
   // holds one warp (D10), its last arrival's, so the slot's warp after this
   // cycle (swd) is the queue's at the clear, a cycle on (the clear reads a
   // flop).
-  logic kq_cd02h;
+  (* keep *) logic kq_cd02h;
   // kr: the kill names each slot's landing warp, taken with the mask: the
   // receiver holds that instruction at the clear, if it landed.
   logic [1:0] kr_cd00h;
   // kx: the kill names each receiver's warp, taken with the mask: X1's
   // register holds that instruction at the clear, if the receiver held one.
-  logic [1:0] kx_cd01h;
+  (* keep *) logic [1:0] kx_cd01h;
+  (* keep *) logic kqp_cd02h;          // kq's and kx's copies for the ports (NGD-7)
+  (* keep *) logic [1:0] kxp_cd01h;
   logic [WW-1:0] qwd_cd02h;
   logic [WW-1:0] swd_cd01h;
   logic km_en_cd00h;
@@ -176,6 +181,8 @@ module dec_slot
       kq_cd02h <= kill_warp_mask[swd_cd01h];
       kr_cd00h <= {kill_warp_mask[lw_cd00h[WW +: WW]], kill_warp_mask[lw_cd00h[0 +: WW]]};
       kx_cd01h <= {kill_warp_mask[rw_cd00h[WW +: WW]], kill_warp_mask[rw_cd00h[0 +: WW]]};
+      kqp_cd02h <= kill_warp_mask[swd_cd01h];
+      kxp_cd01h <= {kill_warp_mask[rw_cd00h[WW +: WW]], kill_warp_mask[rw_cd00h[0 +: WW]]};
     end
   end
   // ka: the cycles to the ack, loaded at the clear with 1 + lat and
@@ -212,7 +219,8 @@ module dec_slot
   // carries the next lead's).
   logic [1:0] dl_cd00h;
   logic [2*WF-1:0] rp_cd00h;
-  logic [1:0] rv_cd00h;
+  (* keep *) logic [1:0] rv_cd00h;
+  (* keep *) logic [1:0] rvp_cd00h;  // its copy for the ports (NGD-7)
   logic [1:0] drop_cd00h;          // a held warp's arrival: dropped as it lands
   for (genvar j = 0; j < 2; j++) begin : g_rx
     logic lw_en_cd00h;
@@ -240,6 +248,8 @@ module dec_slot
   always_ff @(posedge dec_core_clk) begin
     if (rst_r02h) rv_cd00h <= '0;
     else          rv_cd00h <= lv_cd00h & ~drop_cd00h;
+    if (rst_r02h) rvp_cd00h <= '0;
+    else          rvp_cd00h <= lv_cd00h & ~drop_cd00h;
   end
 
   // The slot's warp: its last arrival's (the receivers', slot 2s+1's the
@@ -258,7 +268,8 @@ module dec_slot
   // receiver's valid. A receiver's instruction the clear takes is not
   // taken (xk); X1's own the clear takes is not written (xq).
   logic [1:0] xk_cd00h;            // rp's instruction is the clear's
-  logic [1:0] x1v_cd01h;           // X1's register holds an instruction
+  (* keep *) logic [1:0] x1v_cd01h;           // X1's register holds an instruction
+  (* keep *) logic [1:0] x1vp_cd01h;  // its copy for the ports (NGD-7)
   logic [2*WW-1:0] x1w_cd01h;      // and its warp
   logic [2*WE-1:0] xe_cd01h;       // X2's entries, slot j at [j*WE +: WE]
   logic [1:0] xq_cd01h;            // X1's instruction is the clear's
@@ -292,15 +303,61 @@ module dec_slot
     ccv_op_slots_t x1s_cd01h;
     ccv_fet_dec_instr_t x1f_cd01h;
     /* verilator lint_on UNUSEDSIGNAL */
+    // The fields x_new reads, copied for the ports (NGD-7).
+    (* keep *) logic xpf_cd01h;                 // fetch_fault
+    (* keep *) logic xpg_cd01h;                 // legal
+    (* keep *) logic [2:0] xpb_cd01h;           // bytes
+    (* keep *) logic [$bits(f_cd00h.length)-1:0] xpl_cd01h;
+    (* keep *) logic [1:0] xpc_cd01h;           // attr.chw
+    (* keep *) logic [3:0] xpa_cd01h;           // attr.cls
+    (* keep *) logic [$bits(sl_cd00h.slots)-1:0] xps_cd01h;
+    // And the same fields for the paths inside (the struct registers'
+    // bits go unused, so only these hold them).
+    (* keep *) logic xig_cd01h;
+    (* keep *) logic [2:0] xib_cd01h;
+    (* keep *) logic [1:0] xic_cd01h;
+    (* keep *) logic [3:0] xia_cd01h;
+    (* keep *) logic [$bits(sl_cd00h.slots)-1:0] xis_cd01h;
+    (* keep *) logic xif_cd01h;
+    (* keep *) logic [$bits(f_cd00h.length)-1:0] xil_cd01h;
+    ccv_op_dec_t x1dm_cd01h;
+    ccv_op_slots_t x1sm_cd01h;
+    ccv_fet_dec_instr_t x1fm_cd01h;
+    always_comb begin
+      x1dm_cd01h = x1d_cd01h;
+      x1dm_cd01h.legal = xig_cd01h;
+      x1dm_cd01h.bytes = xib_cd01h;
+      x1dm_cd01h.attr.chw = xic_cd01h;
+      x1dm_cd01h.attr.cls = xia_cd01h;
+      x1sm_cd01h = x1s_cd01h;
+      x1sm_cd01h.slots = xis_cd01h;
+      x1fm_cd01h = x1f_cd01h;
+      x1fm_cd01h.fetch_fault = xif_cd01h;
+      x1fm_cd01h.length = xil_cd01h;
+    end
     always_ff @(posedge dec_core_clk) begin
       if (x1_en_cd00h) begin
         x1d_cd01h <= d_cd00h;
         x1s_cd01h <= sl_cd00h;
         x1f_cd01h <= f_cd00h;
+        xpf_cd01h <= f_cd00h.fetch_fault;
+        xpg_cd01h <= d_cd00h.legal;
+        xpb_cd01h <= d_cd00h.bytes;
+        xpl_cd01h <= f_cd00h.length;
+        xpc_cd01h <= d_cd00h.attr.chw;
+        xpa_cd01h <= d_cd00h.attr.cls;
+        xig_cd01h <= d_cd00h.legal;
+        xib_cd01h <= d_cd00h.bytes;
+        xic_cd01h <= d_cd00h.attr.chw;
+        xia_cd01h <= d_cd00h.attr.cls;
+        xis_cd01h <= sl_cd00h.slots;
+        xif_cd01h <= f_cd00h.fetch_fault;
+        xil_cd01h <= f_cd00h.length;
+        xps_cd01h <= sl_cd00h.slots;
       end
     end
     // ---- X2 (t+2): the entry, written at t+2's edge
-    assign xe_cd01h[j*WE +: WE] = dec_x(x1d_cd01h, x1s_cd01h, x1f_cd01h);
+    assign xe_cd01h[j*WE +: WE] = dec_x(x1dm_cd01h, x1sm_cd01h, x1fm_cd01h);
     assign x1w_cd01h[j*WW +: WW] = x1f_cd01h.warp_id;
     assign xq_cd01h[j] = kc_cd00h && kx_cd01h[j];
     assign xw_cd01h[j] = x1v_cd01h[j] && !xq_cd01h[j];
@@ -308,6 +365,8 @@ module dec_slot
   always_ff @(posedge dec_core_clk) begin
     if (rst_r02h) x1v_cd01h <= '0;
     else          x1v_cd01h <= rv_cd00h & ~xk_cd00h;
+    if (rst_r02h) x1vp_cd01h <= '0;
+    else          x1vp_cd01h <= rv_cd00h & ~xk_cd00h;
   end
 
   logic [QW-1:0] wp_cd02h;             // the write pointer
@@ -377,20 +436,38 @@ module dec_slot
   dec_xn_t xn_cd01h;
   for (genvar j = 0; j < 2; j++) begin : g_xn
     logic lg_cd01h;
-    assign lg_cd01h = g_x[j].x1d_cd01h.legal &&
-                      {1'b0, g_x[j].x1d_cd01h.bytes} == {1'b0, g_x[j].x1f_cd01h.length, 1'b0} + 4'd2;
-    assign xpn_cd01h[6*j +: 5] = g_x[j].x1f_cd01h.fetch_fault ? 5'd1 : 5'(g_x[j].x1s_cd01h.slots);
-    assign xpn_cd01h[6*j + 5]  = !g_x[j].x1f_cd01h.fetch_fault && lg_cd01h &&
-                                 g_x[j].x1d_cd01h.attr.chw != 2'd2 &&
-                                 g_x[j].x1d_cd01h.attr.cls == CLS_ATOMIC;
+    assign lg_cd01h = g_x[j].xig_cd01h &&
+                      {1'b0, g_x[j].xib_cd01h} == {1'b0, g_x[j].xil_cd01h, 1'b0} + 4'd2;
+    assign xpn_cd01h[6*j +: 5] = g_x[j].xif_cd01h ? 5'd1 : 5'(g_x[j].xis_cd01h);
+    assign xpn_cd01h[6*j + 5]  = !g_x[j].xif_cd01h && lg_cd01h &&
+                                 g_x[j].xic_cd01h != 2'd2 &&
+                                 g_x[j].xia_cd01h == CLS_ATOMIC;
   end
-  assign xn_cd01h.x0 = dec_hd_of(xpn_cd01h[5], xpn_cd01h[4:0]);
-  assign xn_cd01h.x1 = dec_hd_of(xpn_cd01h[11], xpn_cd01h[10:6]);
-  assign xn_cd01h.v = xw_cd01h;
-  assign xn_cd01h.r = rv_cd00h != '0;
+  // The selection copy's own x_new, from the registers inside.
+  dec_xn_t xni_cd01h;
+  assign xni_cd01h.x0 = dec_hd_of(xpn_cd01h[5], xpn_cd01h[4:0]);
+  assign xni_cd01h.x1 = dec_hd_of(xpn_cd01h[11], xpn_cd01h[10:6]);
+  assign xni_cd01h.v = xw_cd01h;
+  assign xni_cd01h.r = rv_cd00h != '0;
+  // The ports' x_new: the same terms from the copies.
+  logic [11:0] xpp_cd01h;
+  logic [1:0] xwp_cd01h;
+  for (genvar j = 0; j < 2; j++) begin : g_xp
+    logic lg_cd01h;
+    assign lg_cd01h = g_x[j].xpg_cd01h &&
+                      {1'b0, g_x[j].xpb_cd01h} == {1'b0, g_x[j].xpl_cd01h, 1'b0} + 4'd2;
+    assign xpp_cd01h[6*j +: 5] = g_x[j].xpf_cd01h ? 5'd1 : 5'(g_x[j].xps_cd01h);
+    assign xpp_cd01h[6*j + 5]  = !g_x[j].xpf_cd01h && lg_cd01h &&
+                                 g_x[j].xpc_cd01h != 2'd2 && g_x[j].xpa_cd01h == CLS_ATOMIC;
+    assign xwp_cd01h[j] = x1vp_cd01h[j] && !(kcp_cd00h && kxp_cd01h[j]);
+  end
+  assign xn_cd01h.x0 = dec_hd_of(xpp_cd01h[5], xpp_cd01h[4:0]);
+  assign xn_cd01h.x1 = dec_hd_of(xpp_cd01h[11], xpp_cd01h[10:6]);
+  assign xn_cd01h.v = xwp_cd01h;
+  assign xn_cd01h.r = rvp_cd00h != '0;
   assign xn_cd02h = xn_cd01h;
   // The clear takes this slot this cycle (kall).
-  assign kx_cd02h = kall_cd02h;
+  assign kx_cd02h = kcp_cd00h && kqp_cd02h;
 
   // ---- The selection copy (D13 (6)): this slot's pop and cursor --------
   // The head state, two copies, each (* keep *): one this module's, one
@@ -406,7 +483,7 @@ module dec_slot
     qsv_cd02h = sl_qs_cd02h;
     qsv_cd02h[S*DEC_W_QS +: DEC_W_QS] = qsi_cd02h;
     xnv_cd02h = sl_xn_cd02h;
-    xnv_cd02h[S*DEC_W_XN +: DEC_W_XN] = xn_cd01h;
+    xnv_cd02h[S*DEC_W_XN +: DEC_W_XN] = xni_cd01h;
     kxv_cd02h = sl_kx_cd02h;
     kxv_cd02h[S] = kall_cd02h;
   end
