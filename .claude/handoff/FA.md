@@ -6,7 +6,7 @@ session_01QPk2jxMKvAaEL9GZtTCYRW, in the roster. Branch
 name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
-- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 146) and
+- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 147) and
   the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 70) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D12 then D11 then D10, win over older text in their tabs.** Pinned copies:
@@ -39,7 +39,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 574, OA 727, TI 905, IS 240, CP 187, WA 212, SA 8, FA 127, FI 56, EI 54, OI 613, IN 74. Others as
+AR 574, OA 727, TI 905, IS 240, CP 187, WA 212, SA 8, FA 129, FI 58, EI 54, OI 613, IN 74. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -279,6 +279,13 @@ source a1c70b703 (merged 83e12b252).
    FI-24 (FA rev 127; F13 (2) rewritten rev 145-146): latency list
    corrected; stage counts are FET constants in one fet_core.h table
    (not params), checked live in both hosts (lat_* bins), RTL checker.
+   F17 (4)-(6) (rev 147; FA rev 128-129): BTFN APPROVED (S1 16074->13611,
+   -15.3%; mispredicts 1455->217; a mispredict ~25 cyc incl. OOE resolve,
+   not t+4). Default flips when OI's FI-18 (b) fix makes rokill clean
+   under btfn; then TI adds CCV_FET_PRED_BTFN=1. AR to record A-42
+   superseded. D NGD re-checked on RTL. PERFECT S1 15649 (+0.51% vs
+   stub) closes cold-path question. Switch via I$ d+7 confirmed. Later
+   PF row: history predictor when mispredicts are mostly forward.
 1. FA-24 (TI): landed in 849abef67 (TI-876, on ccr-183cc441-doowtf,
    34/34); FI and EI merge it. ti-fa24 (ce9338167: FET/DEC model hooks,
    wrong-path F15 (17)/(18) and D12 (18), serial 4 bits, operand_ranges,
