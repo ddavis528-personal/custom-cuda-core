@@ -27,7 +27,7 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 726, IS 217, CP 169, OI 636, RA 247, RI 171, MA 642, FA 86, SA 32,
+Conventions 24, OA 731, IS 217, CP 169, OI 636, RA 249, RI 171, MA 644, FA 86, SA 32,
 DA 156, MI 256, WA 180, DI 329, TI 890, AR 585, SW 40, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
@@ -65,7 +65,8 @@ Full detail of every item, word for word: `MA/open-work.md`.
   tab 8e4547bc-c469, RI session_01QPk2jvvXPLs4m8ZQbSk1g6): address on data's
   lowest pipe landed (4d9a15573). MA 642 (rung MI, RI): MI adds addr slot
   == ctz(pipes) check (model by :1121, RTL assert in miu_pair) for loads/
-  atomics/GPR stores; RI's addr-lead mutation is its control. Wait: MI.
+  atomics/GPR stores; RI's addr-lead mutation is its control. RA-271 (MA 643) and OA 730
+  (MA 644) asked the same; pointed to MA 642, rung. Wait: MI.
 - MI-230 (MI 254): A's whole gain is lifting miu_rec S1's one line
   request a cycle (cap 1 = base 4.20M, cap 2 3.20M, cap 4 2.75M = A); the
   merge alone buys nothing. MA 625 (rung MI): A on hold; MI commits the
