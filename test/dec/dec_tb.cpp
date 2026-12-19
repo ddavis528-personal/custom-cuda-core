@@ -234,7 +234,7 @@ struct Bench {
       if (m->ptr == 0) break;
       tick();
     }
-    m->ctl = (g_ctl == "copy" ? 1 : 0) | (g_ctl == "killx" ? 2 : 0);
+    m->ctl = (g_ctl == "copy" ? 1 : 0) | (g_ctl == "killx" ? 2 : 0) | (g_ctl == "hdgate" ? 4 : 0);
   }
 
   /// One cycle. rate: the chance (in 100) of an arrival on each fet_dec

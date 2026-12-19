@@ -1,0 +1,11 @@
+{
+  "module": "dec_slot",
+  "ports": {
+    "hd_cd02h": {
+      "required": 20.0,
+      "by": "EI (FA's D15 (1), DEC tab rev 72)",
+      "date": "2026-12-19",
+      "why": "D15 (1): each offered head's entry leaves at X2 for dec_emit's head flop, and a head not yet in the queue is X1's, built by dec_x from X1's register: dec_x alone measures 14.2 NGD and through the heads' mux 15.2 (ABC, no fanout term; 17.4 in the unit with it), so it leaves by 20. dec_emit takes it straight into a flop (hd_cd03h, 0.0), so the connection is within 20 of the 25."
+    }
+  }
+}

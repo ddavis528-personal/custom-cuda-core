@@ -1,0 +1,11 @@
+{
+  "module": "dec_emit",
+  "ports": {
+    "hd_cd02h": {
+      "arrival": 20.0,
+      "by": "EI (FA's D15 (1), DEC tab rev 72)",
+      "date": "2026-12-19",
+      "why": "D15 (1): dec_slot's offered heads' entries arrive by 20 (dec_x on X1's register, then the heads' mux; dec_slot.ngd.json), and dec_emit takes them straight into its head flops (hd_cd03h, 0.0 from the port)."
+    }
+  }
+}

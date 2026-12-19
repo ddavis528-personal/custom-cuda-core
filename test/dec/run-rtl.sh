@@ -8,8 +8,9 @@
 # split-pair, no-cursor, no-bypass, kill-spares-buffer, no-held,
 # late-release) and the bench's (sext, crack, credit, lead, killx) at the
 # ports; copy, which the selection copies' checker (dec_sel_copy) must
-# stop; and upper (FET's bytes past the length nonzero), which
-# dec_slot_instr_len must stop.
+# stop; upper (FET's bytes past the length nonzero), which
+# dec_slot_instr_len must stop; and hdgate (a bit of each head dec_emit
+# takes flipped), which dec_emit_hd, the gated heads' check, must stop.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 B=build/dec-rtl; mkdir -p "$B"
@@ -38,7 +39,7 @@ for c in skip-pointer no-pair-wait split-pair no-cursor no-bypass kill-spares-bu
     say "dec control $c" "NOT CAUGHT ($B/dec.$c.log)"; fail=1
   fi
 done
-for c in lead:dec_slot_rx_one_warp copy:dec_sel_copy upper:dec_slot_instr_len; do
+for c in lead:dec_slot_rx_one_warp copy:dec_sel_copy upper:dec_slot_instr_len hdgate:dec_emit_hd; do
   n=${c%%:*} a=${c#*:}
   if ! "$tb" --cycles 20000 --control "$n" >"$B/dec.$n.log" 2>&1 &&
      grep -q "$a" "$B/dec.$n.log"; then

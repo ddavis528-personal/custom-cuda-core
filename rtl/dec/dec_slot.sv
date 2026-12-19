@@ -39,9 +39,10 @@
 // made at t+2 counts it (D10 (1), D13 (4), (12)). The receiver slot
 // frees at X1's take, and X1 holds the entry's credit, so the credit
 // still comes home only from the queue or the clear (D11 (7)). The
-// selection at t+2 pops the entries it finishes (rdi); E (t+3) reads their
-// lead fields (rdo) and frees them, returning their credits; a cycle later
-// dec_emit reads the entries (rdp) for the payload. The clear at
+// selection at t+2 pops the entries it finishes (rdi), and the offered
+// heads' entries go to dec_emit's flops at t+2's edge (hd: the queue's at
+// rdi, or X1's from dec_x; D15 (1)); E (t+3) frees the popped entries
+// (rdo), returning their credits. The clear at
 // kv+2 empties the queue if its warp is killed and drops rp's and X1's
 // killed instructions, returning every credit at once; the held mask then
 // drops the warp's arrivals through the ack, kv+3+lat(fet_dec), the cycle
@@ -81,8 +82,7 @@ module dec_slot
   localparam int WF = $bits(ccv_fet_dec_instr_t),
   localparam int WE = $bits(dec_entry_t),
   localparam int NT = DEC_NT,
-  localparam int NO = DEC_NO,
-  localparam int WL = WW + ccv_prov_pkg::CCV_P_W_FETCH_EPOCH   // a head's lead fields
+  localparam int NO = DEC_NO
 ) (
   input  logic                     dec_core_clk,
   input  logic                     rst_n,
@@ -111,11 +111,9 @@ module dec_slot
   output logic                     kx_cd02h,
   output dec_qs_t                  qs_cd02h,
   output dec_xn_t                  xn_cd01h,
-  // To dec_emit: at E, each head's lead fields (warp_id, fetch_epoch);
-  // a cycle after, the six entries E's picks named, in order (each a
-  // dec_entry_t), for the payload.
-  output logic [NH*WL-1:0]         lead_cd02h,   // head i at [i*WL +: WL]
-  output logic [NH*WE-1:0]         head_cd03h,   // head i at [i*WE +: WE]
+  // To dec_emit, at X2: the entries of the heads the selection is
+  // offered (queue heads or x_new; D15 (1)), each a dec_entry_t.
+  output logic [NH*WE-1:0]         hd_cd02h,     // head i at [i*WE +: WE]
   output logic [QW:0]              hcnt_cd02h,
   // To dec_ctl: the queue holds an instruction.
   output logic                     ne_cd02h
@@ -316,8 +314,9 @@ module dec_slot
     (* keep *) logic [1:0] xpc_cd01h;           // attr.chw
     (* keep *) logic [3:0] xpa_cd01h;           // attr.cls
     (* keep *) logic [$bits(sl_cd00h.slots)-1:0] xps_cd01h;
-    // And the same fields for the paths inside (the struct registers'
-    // bits go unused, so only these hold them).
+    // And the same fields for the selection's paths inside, and again for
+    // dec_x's, whose entry also leaves by the port hd (the struct
+    // registers' bits go unused, so only these hold them).
     (* keep *) logic xig_cd01h;
     (* keep *) logic [2:0] xib_cd01h;
     (* keep *) logic [1:0] xic_cd01h;
@@ -325,20 +324,27 @@ module dec_slot
     (* keep *) logic [$bits(sl_cd00h.slots)-1:0] xis_cd01h;
     (* keep *) logic xif_cd01h;
     (* keep *) logic [$bits(f_cd00h.length)-1:0] xil_cd01h;
+    (* keep *) logic xdg_cd01h;
+    (* keep *) logic [2:0] xdb_cd01h;
+    (* keep *) logic [1:0] xdc_cd01h;
+    (* keep *) logic [3:0] xda_cd01h;
+    (* keep *) logic [$bits(sl_cd00h.slots)-1:0] xds_cd01h;
+    (* keep *) logic xdf_cd01h;
+    (* keep *) logic [$bits(f_cd00h.length)-1:0] xdl_cd01h;
     ccv_op_dec_t x1dm_cd01h;
     ccv_op_slots_t x1sm_cd01h;
     ccv_fet_dec_instr_t x1fm_cd01h;
     always_comb begin
       x1dm_cd01h = x1d_cd01h;
-      x1dm_cd01h.legal = xig_cd01h;
-      x1dm_cd01h.bytes = xib_cd01h;
-      x1dm_cd01h.attr.chw = xic_cd01h;
-      x1dm_cd01h.attr.cls = xia_cd01h;
+      x1dm_cd01h.legal = xdg_cd01h;
+      x1dm_cd01h.bytes = xdb_cd01h;
+      x1dm_cd01h.attr.chw = xdc_cd01h;
+      x1dm_cd01h.attr.cls = xda_cd01h;
       x1sm_cd01h = x1s_cd01h;
-      x1sm_cd01h.slots = xis_cd01h;
+      x1sm_cd01h.slots = xds_cd01h;
       x1fm_cd01h = x1f_cd01h;
-      x1fm_cd01h.fetch_fault = xif_cd01h;
-      x1fm_cd01h.length = xil_cd01h;
+      x1fm_cd01h.fetch_fault = xdf_cd01h;
+      x1fm_cd01h.length = xdl_cd01h;
     end
     always_ff @(posedge dec_core_clk) begin
       if (x1_en_cd00h) begin
@@ -359,6 +365,13 @@ module dec_slot
         xif_cd01h <= f_cd00h.fetch_fault;
         xil_cd01h <= f_cd00h.length;
         xps_cd01h <= sl_cd00h.slots;
+        xdg_cd01h <= d_cd00h.legal;
+        xdb_cd01h <= d_cd00h.bytes;
+        xdc_cd01h <= d_cd00h.attr.chw;
+        xda_cd01h <= d_cd00h.attr.cls;
+        xds_cd01h <= sl_cd00h.slots;
+        xdf_cd01h <= f_cd00h.fetch_fault;
+        xdl_cd01h <= f_cd00h.length;
       end
     end
     // ---- X2 (t+2): the entry, written at t+2's edge
@@ -375,9 +388,9 @@ module dec_slot
   end
 
   logic [QW-1:0] wp_cd02h;             // the write pointer
-  logic [NQ-1:0] rdi_cd02h;            // the selection's read pointer, one-hot: the oldest unselected entry
+  (* keep *) logic [NQ-1:0] rdi_cd02h;  // the selection's read pointer, one-hot: the oldest unselected entry
+  (* keep *) logic [NQ-1:0] rdip_cd02h;  // rdi's copy for the ports (NGD-7)
   logic [NQ-1:0] rdo_cd02h;            // E's: the oldest held entry (rdi a cycle late)
-  logic [NQ-1:0] rdp_cd03h;            // the payload's: rdo a cycle late
   (* keep *) logic [QW:0] cnt_cd02h;   // entries held (hc_cd02h, its copy for the ports)
   logic [QW:0] scnt_cd02h;             // entries unselected: rdi to the write pointer
   logic [WW-1:0] qw_cd02h;             // the queue's warp
@@ -402,7 +415,6 @@ module dec_slot
   end
 
   logic [NQ*WE-1:0] q_cd02h;           // entry k at [k*WE +: WE]
-  dec_entry_t qe_cd02h [NQ];           // entry k, as its struct
   logic [NQ*6-1:0] pn_cd02h;           // entry k's {pair, uops} after this cycle, at [6*k +: 6]
   logic [11:0] xpn_cd01h;              // X1's {pair, uops}, decoder j at [6*j +: 6]
   logic [NQ-1:0] qch_cd02h;            // the entry's channel slot (0: 2s)
@@ -415,22 +427,27 @@ module dec_slot
     assign q_en_cd02h = w0_cd02h | w1_cd02h;
     logic [WE-1:0] e_cd02h;
     logic ch_cd02h;
+    // The entry's {pair, uops}, its own register for pn (dec_x's kind and
+    // n, dec_slot_xpn), so the entry's register drives only the port hd.
+    logic [5:0] qp_cd02h;
     always_ff @(posedge dec_core_clk) begin
       if (q_en_cd02h) begin
         e_cd02h  <= w0_cd02h ? xe_cd01h[0 +: WE] : xe_cd01h[WE +: WE];
         ch_cd02h <= !w0_cd02h;
+        qp_cd02h <= w0_cd02h ? xpn_cd01h[0 +: 6] : xpn_cd01h[6 +: 6];
       end
     end
     assign q_cd02h[k*WE +: WE] = e_cd02h;
-    assign qe_cd02h[k] = e_cd02h;
     assign qch_cd02h[k] = ch_cd02h;
     assign qchw_cd02h[k] = q_en_cd02h;
     assign qchd_cd02h[k] = !w0_cd02h;
     // The entry's pair bit and uops after this cycle's write (the
     // selection's head state reads them).
-    assign pn_cd02h[k*6 +: 6] = q_en_cd02h ? (w0_cd02h ? xpn_cd01h[0 +: 6] : xpn_cd01h[6 +: 6])
-                                           : {qe_cd02h[k].kind == DEC_DK_ATOM || qe_cd02h[k].kind == DEC_DK_CAS,
-                                              qe_cd02h[k].n};
+    // An XOR form, not the register's own hold mux, so synthesis keeps qp's
+    // enable (the mux merged with the hold leaves qp ungated, CG-4).
+    logic [5:0] nv_cd02h;
+    assign nv_cd02h = w0_cd02h ? xpn_cd01h[0 +: 6] : xpn_cd01h[6 +: 6];
+    assign pn_cd02h[k*6 +: 6] = qp_cd02h ^ ({6{q_en_cd02h}} & (nv_cd02h ^ qp_cd02h));
   end
 
   // ---- x_new (D13 (6), (12)): X1's instructions, for the selection ----
@@ -447,6 +464,11 @@ module dec_slot
     assign xpn_cd01h[6*j + 5]  = !g_x[j].xif_cd01h && lg_cd01h &&
                                  g_x[j].xic_cd01h != 2'd2 &&
                                  g_x[j].xia_cd01h == CLS_ATOMIC;
+    // pn's registers hold dec_x's kind and n (qp, g_q).
+    dec_entry_t xd_cd01h;
+    assign xd_cd01h = xe_cd01h[j*WE +: WE];
+    `CCV_ASSERT(dec_slot_xpn, !x1v_cd01h[j] || xpn_cd01h[6*j +: 6] ==
+                {xd_cd01h.kind == DEC_DK_ATOM || xd_cd01h.kind == DEC_DK_CAS, xd_cd01h.n})
   end
   // The selection copy's own x_new, from the registers inside.
   dec_xn_t xni_cd01h;
@@ -554,6 +576,7 @@ module dec_slot
   always_ff @(posedge dec_core_clk) begin
     if (sl_en_cd02h) begin
       rdi_cd02h  <= rst_r02h ? NQ'(1) : rdin_cd02h;
+      rdip_cd02h <= rst_r02h ? NQ'(1) : rdin_cd02h;
       scnt_cd02h <= rst_r02h ? '0 : scntn_cd02h;
       qsi_cd02h  <= rst_r02h ? '0 : qsn_cd02h;
       qso_cd02h  <= rst_r02h ? '0 : qsn_cd02h;
@@ -564,7 +587,7 @@ module dec_slot
   // E frees pop_cd02h entries from rdo, the oldest held, or the clear frees
   // them all and rdo moves to the write pointer. rdo is rdi a cycle late
   // (rdi = rdo + pop_cd02h), moving only on a pop or a clear (kc covers the
-  // clear); rdp, the payload's, is rdo a cycle late.
+  // clear); it is read only for the heads' channel slots (hq).
   logic [QW:0] npop_cd02h;           // freed this cycle: E's pops, or the clear's all
   assign npop_cd02h = clr_cd02h ? cnt_cd02h : (QW + 1)'(pop_cd02h);
   logic [NQ-1:0] rdon_cd02h;         // rdo after this cycle
@@ -573,15 +596,6 @@ module dec_slot
   assign rd_en_cd02h = rst_r02h | kc_cd00h | (pop_cd02h != '0);
   always_ff @(posedge dec_core_clk) begin
     if (rd_en_cd02h) rdo_cd02h <= rst_r02h ? NQ'(1) : rdon_cd02h;
-  end
-  logic rdx_cd03h;                   // rdo moved
-  always_ff @(posedge dec_core_clk) begin
-    rdx_cd03h <= rd_en_cd02h;
-  end
-  logic rdp_en_cd03h;
-  assign rdp_en_cd03h = rst_r02h | rdx_cd03h;
-  always_ff @(posedge dec_core_clk) begin
-    if (rdp_en_cd03h) rdp_cd03h <= rst_r02h ? NQ'(1) : rdo_cd02h;
   end
   // The queue's counts, one clock gate (CG-4): the write pointer, the count
   // and its copy, each channel slot's occupancy (g_cr) and the heads'
@@ -622,7 +636,7 @@ module dec_slot
   // is a flop. A cleared receiver's instruction is released beside either.
   logic [NQ-1:0] qchn_cd02h;         // the entries' channel slots after this cycle
   for (genvar k = 0; k < NQ; k++) begin : g_qchn
-    assign qchn_cd02h[k] = qchw_cd02h[k] ? qchd_cd02h[k] : qch_cd02h[k];
+    assign qchn_cd02h[k] = qch_cd02h[k] ^ (qchw_cd02h[k] & (qchd_cd02h[k] ^ qch_cd02h[k]));
   end
   logic [NH-1:0] hqn_cd02h;          // next cycle's head i's channel slot
   for (genvar i = 0; i < NH; i++) begin : g_hqn
@@ -688,21 +702,31 @@ module dec_slot
   end
 
   // ---- To dec_emit and dec_ctl ------------------------------------------
-  // At E, head i's lead fields are entry rdo + i's; a cycle later head i is
-  // entry rdp + i, the same entry (a freed one is not written again before
-  // its credit's round trip): each an AND-OR of the eight on the one-hot.
-  for (genvar i = 0; i < NH; i++) begin : g_head
+  // The selection's heads (dec_sel's h0, h1), their entries for dec_emit's
+  // flops at X2's edge (D15 (1)): head i is the queue's entry rdi + i while
+  // the queue holds it (c[i]), else X1's entry, from dec_x, the one x_new
+  // offers there. Every select is a port copy: rdip, qso, xwp.
+  logic [NH*WE-1:0] qr_cd02h;          // the queue's entry rdi + i, at [i*WE +: WE]
+  for (genvar i = 0; i < NH; i++) begin : g_hd
     always_comb begin
-      head_cd03h[i*WE +: WE] = '0;
-      lead_cd02h[i*WL +: WL] = '0;
-      for (int k = 0; k < NQ; k++) begin
-        head_cd03h[i*WE +: WE] = head_cd03h[i*WE +: WE] |
-                                 ({WE{rdp_cd03h[k]}} & q_cd02h[((k + i) % NQ)*WE +: WE]);
-        lead_cd02h[i*WL +: WL] = lead_cd02h[i*WL +: WL] |
-                                 ({WL{rdo_cd02h[k]}} &
-                                  {qe_cd02h[(k + i) % NQ].u.warp_id, qe_cd02h[(k + i) % NQ].u.fetch_epoch});
-      end
+      qr_cd02h[i*WE +: WE] = '0;
+      for (int k = 0; k < NQ; k++)
+        qr_cd02h[i*WE +: WE] = qr_cd02h[i*WE +: WE] |
+                               ({WE{rdip_cd02h[k]}} & q_cd02h[((k + i) % NQ)*WE +: WE]);
     end
+    // x_new's head: X1's entry 0 if it is offered there, else 1.
+    if (i == 0) begin : g_x0
+      assign hd_cd02h[i*WE +: WE] = qso_cd02h.c[0] ? qr_cd02h[i*WE +: WE] :
+                                    xwp_cd01h[0] ? xe_cd01h[0 +: WE] : xe_cd01h[WE +: WE];
+    end else begin : g_x1
+      logic xs_cd02h;
+      assign xs_cd02h = qso_cd02h.c[0] && xwp_cd01h[0];
+      assign hd_cd02h[i*WE +: WE] = qso_cd02h.c[i] ? qr_cd02h[i*WE +: WE] :
+                                    xs_cd02h ? xe_cd01h[0 +: WE] : xe_cd01h[WE +: WE];
+    end
+  end
+  if (NH != 2) begin : g_nh
+    $error("dec_slot: the heads' entries follow dec_sel's h0 and h1 (DEC_NHS = 2)");
   end
   (* keep *) logic [QW:0] hc_cd02h;  // cnt's copy for the ports
   always_ff @(posedge dec_core_clk) begin
