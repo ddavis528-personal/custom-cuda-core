@@ -11,6 +11,7 @@
 #define CCV_SKEL_STUB_H
 
 #include "kernel.h"
+#include "migbeats.h"
 #include "secded.h"
 #include "wayfold.h"
 
@@ -93,7 +94,7 @@ struct Ch {
 inline const Ch &ch() { static const Ch c; return c; }
 /// ccv_ooe_syu_bar's bar_kind and ccv_rau_syu_alloc's syu_alloc_op (TI-40).
 enum : unsigned { kBarArriveK = 0, kBarWaitK = 1, kBarWaitPhaseK = 2, kBarExitK = 3,
-                  kTimedWaitK = 4, kMonWaitK = 5 };
+                  kTimedWaitK = 4, kMonWaitK = 5, kMonArmK = 6, kBarInitK = 7 };
 enum : unsigned { kSyuFree = 0, kSyuAlloc = 1, kSyuDemote = 2, kSyuRestore = 3 };
 
 inline const FieldDesc &field(unsigned chan, const char *n) {
@@ -119,6 +120,24 @@ inline void putLane(Bits &b, unsigned chan, const char *f, unsigned l, uint32_t 
   b.set(field(chan, f).lsb + 32 * l, 32, v);
 }
 inline Bits msgOf(unsigned chan) { return Bits(kChans[chan].bits); }
+/// FET's divergence-state migration beats (FA-8, TI-917; migbeats.h): beat
+/// i of a packed state as a ccv_fet_pca_mig or ccv_pca_fet_mig message, and
+/// a received message's beat back as warp, index and data.
+inline Bits migBeatMsg(unsigned chan, unsigned warp, unsigned i, const Bits &packed) {
+  Bits m = msgOf(chan);
+  put(m, chan, "warp_id", warp);
+  put(m, chan, "mig_beat_idx", i);
+  const FieldDesc &fd = field(chan, "mig_beat");
+  const Bits d = ccv::mig::beat(packed, i);
+  for (unsigned k = 0; k != fd.width; ++k) m.setBit(fd.lsb + k, d.bit(k));
+  return m;
+}
+inline Bits migBeatData(const Bits &m, unsigned chan) {
+  const FieldDesc &fd = field(chan, "mig_beat");
+  Bits d(fd.width);
+  for (unsigned k = 0; k != fd.width; ++k) d.setBit(k, m.bit(fd.lsb + k));
+  return d;
+}
 
 constexpr unsigned kLine = 128;            // bytes: CCV_W_DATA / 8
 using Line = std::array<uint8_t, kLine>;
@@ -251,9 +270,14 @@ enum : unsigned { kSizeLine = 7 };                      // size: 2^7 bytes
 // lowest executing lane's rs in aux, as a ret's, and issue mask AND guard in
 // branch_mask, as a barrier's (OI-387); OOE reports them at retire
 // as ccv_ooe_syu_bar kind 4 (wait_count) and 5 (mwait_bound).
+// kBarInit: bar.init #id, n (O-74, IS-22; TI-862 (9), TI-872), serial 9. A
+// control-class op as a barrier is: OOE completes it, and reports it at
+// retire as ccv_ooe_syu_bar kind 7, its count in the init_count overlay
+// (OI-425). DEC packs its imm as the encoding does, id in [5:0] and the
+// count in [15:6].
 enum UopClass : uint8_t { kAlu, kLoad, kStore, kBranch, kExit, kPredLogic, kImm,
                           kFence, kBarArrive, kBarWait, kAtomic, kNop,
-                          kTimedWait, kMonWait };
+                          kTimedWait, kMonWait, kBarInit };
 // slots: the decode slots an instruction takes, which FET counts against
 // its decode-queue credit and DEC's crack must equal (FA-5, TI-836; FA's
 // answer). One; two for a pair (every Format M atomic, ATOM_* and CAS_*);
@@ -399,7 +423,9 @@ inline unsigned bypGroupOf(const OpInfo *op) {
 /// A barrier uop (TI-40): reported to SYU at retire. A wait, and an arrive
 /// under CCV_BAR_RELEASE=0, complete in OOE without issue, as exit does; an
 /// arrive that carries its release fence (releaseFence) completes on MIU's.
-inline bool isBarrier(const OpInfo *op) { return op->cls == kBarArrive || op->cls == kBarWait; }
+inline bool isBarrier(const OpInfo *op) {
+  return op->cls == kBarArrive || op->cls == kBarWait || op->cls == kBarInit;
+}
 /// CCV_BAR_RELEASE (MA-68): 1, the default, makes bar.arrive a CTA-scope
 /// release fence (AR-505); 0 restores the arrive with no fence, in the
 /// control class, for comparison runs. Read once, as every host reads it.
@@ -425,6 +451,7 @@ inline uint32_t schedAttrOf(const OpInfo *op) {
   const unsigned ser = op->cls == kExit ? kSerExit : op->cls == kBarWait ? kSerBarrier
                      : op->cls == kBarArrive ? kSerArrive : op->cls == kNop ? kSerNop
                      : op->cls == kTimedWait ? kSerTimedWait : op->cls == kMonWait ? kSerMonWait
+                     : op->cls == kBarInit ? kSerBarInit
                      : op->chw ? kSerChwidth : kSerNone;
   // A cross-lane op (shfl) is RCU's but warp-collective: lat_class 5 at
   // CCV_LAT_COLLECTIVE (Daniel's responses OA-4; AR's rev 259, TI's rev
@@ -882,7 +909,21 @@ public:
         k_.fail("%s: nothing consumes %s", kind(), kChans[i.ci->chan].name);
   }
 
+  /// The end-of-run hook (FI-25), for a block's own end-of-run checks:
+  /// what must hold once the kernel has drained (credits home, nothing in
+  /// flight). Under --break at-end the first block instance fails here,
+  /// the control that the hook runs, once, before the KERNEL line, in
+  /// both hosts.
+  void runEnded(bool finished) final {
+    if (k_.brk == "at-end" && inst() == 0)
+      k_.fail("%s: --break at-end: the end-of-run hook ran (finished=%d)", kind(), int(finished));
+    atEnd(finished);
+  }
+
 protected:
+  /// A block's end-of-run check (FI-25); empty by default. `finished`
+  /// false means the run stopped at the cycle cap, where little holds.
+  virtual void atEnd(bool /*finished*/) {}
   virtual void work() = 0;
   virtual bool busy() const { return false; }
   virtual const char *kind() const = 0;

@@ -104,7 +104,7 @@ void hook(const Core &c) {
     setBit(dut->chas_cq03h, e, w.sel_chas[e]);
     setField(dut->cidx_cq03h, e * W, W, w.sel_cidx[e]);
     const bool conf = w.sel_conf[e] || control == "no-conf";
-    for (unsigned j = 0; j != N; ++j) setBit(dut->dep_cq03h, e * N + j, !conf && j == e);
+    setBit(dut->emp_cq03h, e, conf);
   }
   // A bulk discard takes MIU pipes only (V-23).
   if (w.sel_busy & 0x1Fu) {

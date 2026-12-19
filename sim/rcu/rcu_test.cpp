@@ -622,6 +622,75 @@ void testNarrowWrite() {
   }
 }
 
+/// LW writes secmask(dst), never the rest of the footprint (AR 544 (d),
+/// RA-236). A 16-bit op at position 0 under a full footprint keeps bytes 2-3,
+/// another register's; a 4-bit result leaves bits 7:4 of its byte clear; a
+/// merged op's inactive lanes carry old_dst's slice. Controls: lw-footprint
+/// writes the footprint over the neighbour; a dirty upper nibble and a wrong
+/// inactive slice are refused.
+void testNarrowLane() {
+  // 0 16-bit pos 0, 1 lw-footprint, 2 4-bit pos 1, 3 4-bit dirty, 4 merge pos 2, 5 merge wrong,
+  // 6 an atomic's step merging with that slice (pd's merge, not the GPR's), 7 FULL_ROW
+  for (int mode = 0; mode != 8; ++mode) {
+    static const char *const names[] = {"narrow-lane", "narrow-lane:lw-footprint", "narrow-lane:4bit",
+                                        "narrow-lane:4bit-dirty", "narrow-lane:merge", "narrow-lane:merge-wrong",
+                                        "narrow-lane:atom-merge", "narrow-lane:full-row"};
+    g_test = names[mode];
+    Env e(mode == 1 ? "lw-footprint" : "", mode == 7);
+    e.t = 30;
+    const uint64_t a = 30, w = a + kLaneW;
+    Issue is = laneOp(9, 3, 4, 2);
+    const bool nib = mode == 2 || mode == 3, mrg = mode >= 4 && mode <= 6;
+    is.dst_w = nib ? 3 : 1;
+    is.dst_pos = nib ? 1 : mrg ? 2 : 0;
+    if (mrg) {
+      is.issue_mask = 0x0000ffffu;
+      is.merge = true;
+      is.old_dst = 12;
+      is.old_pos = 0;
+      is.lead.merge = true;
+      is.atom = mode == 6;
+    }
+    const Word before = e.gpr[9];
+    LaneRes r = laneRes(0);
+    for (unsigned l = 0; l != kLanes; ++l) {
+      if (nib) r.result[l] = mode == 3 ? 0x0000f500u : 0x00000500u;
+      else if (!mrg) r.result[l] = 0x55551234u;
+      else if (l < 16) r.result[l] = 0xbeef0000u;
+      else r.result[l] = mode >= 5 ? 0xdead0000u : (e.gpr[12][l] & 0xffffu) << 16;
+    }
+    for (uint64_t c = a; c != w + 1; ++c) {
+      In x = Env::idleIn();
+      if (c == a) placeLane(x, is);
+      if (c == w) x.lres = r;
+      e.step(x);
+    }
+    bool ok = true;
+    for (unsigned l = 0; l != kLanes; ++l) {
+      uint32_t want = before[l];
+      if (nib) want = (before[l] & 0xffff00ffu) | 0x00000500u;
+      else if (!mrg) want = (before[l] & 0xffff0000u) | 0x1234u;
+      else want = (before[l] & 0x0000ffffu) | (r.result[l] & 0xffff0000u);
+      ok = ok && e.gpr[9][l] == want;
+    }
+    if (mode == 0 || mode == 2 || mode == 4) {
+      EXPECT(ok, "r9 lane 0 %08x (was %08x): written outside secmask(dst)", e.gpr[9][0], before[0]);
+      EXPECT(e.fails.empty(), "%s", e.fails.empty() ? "" : e.fails[0].c_str());
+    } else if (mode == 1) {
+      CONTROL("lw-footprint", !ok, "the footprint write kept r9's neighbour");
+    } else if (mode == 6) {
+      EXPECT(e.fails.empty(), "an atomic's step held to a GPR merge: %s", e.fails.empty() ? "" : e.fails[0].c_str());
+    } else if (mode == 7) {
+      EXPECT(!ok && e.fails.empty(), "FULL_ROW's LW kept r9's neighbour (the AR-24 interim writes the footprint)%s",
+             e.fails.empty() ? "" : e.fails[0].c_str());
+    } else if (mode == 3) {
+      CONTROL("lw-dirty-nibble", e.failed("above the element"), "a 4-bit result with bits 7:4 set passed");
+    } else {
+      CONTROL("lw-merge-wrong", e.failed("AR 544 (d)(iii)"), "an inactive lane with a wrong slice passed");
+    }
+  }
+}
+
 /// SW (A + CCV_LAT_SFU - 1) writes sfu_result, never result, which is LW's
 /// (RA rev 120). An SFU op issued kSfuW - kLaneW cycles before a lane op
 /// lands in the same cycle on every lane: SW takes sfu_result into its row,
@@ -726,6 +795,36 @@ void testIdle() {
 
 } // namespace
 
+/// V-63 on memops (RA-266): a memop's base lies in its footprint, as rcu_mem's
+/// mem_operand_owned asserts. An 8-bit base in a one-pipe load passes; a
+/// 32-bit one (banklose8's packing) is refused.
+bool memOwnedFails(unsigned base_w) {
+  Env e;
+  e.t = 20;
+  In in = Env::idleIn();
+  Issue is;
+  is.tag = 9;
+  is.tid = 9;
+  is.issue_mask = ~0u;
+  is.src = {3, kZero, kZero};
+  is.src_w = {base_w, 0, 0};
+  is.foot = 0x1;
+  is.lead.sec = 0x1;
+  is.lead.src = 0x1;
+  is.oc.unit = Unit::Mem;
+  is.oc.mk = MemKind::Load;
+  is.oc.reads = 1;
+  is.oc.base_src = 0;
+  in.iss[kSlotP0] = is;
+  e.step(in);
+  return e.failed("V-63");
+}
+void testMemOwned() {
+  g_test = "mem-owned";
+  EXPECT(!memOwnedFails(2), "an 8-bit base inside a one-pipe footprint was refused");
+  CONTROL("mem-operand-owned", memOwnedFails(0), "a 32-bit base outside a one-pipe footprint passed");
+}
+
 /// A memop's address (RA rev 148, AR 356 (2)): launched at A + CCV_LAT_RCU_ADDR
 /// - 1, so valid at A + CCV_LAT_RCU_ADDR, whatever the param says; base from
 /// the operand read in A. addr-late launches it a cycle past the param and
@@ -771,6 +870,62 @@ void testAddrCycle() {
   CONTROL("addr-late", !addrCycleOk("addr-late", why), "addr-late passed the address-cycle check");
 }
 
+/// The address slot (RA-268, RA-270; OA 724): the data register's lowest
+/// pipe. A byte load into position 2 with a 32-bit base at position 0 has
+/// footprint 0xF (OA 722) and issues on P0; its address goes out on P2.
+/// addr-union-lead keeps the issue slot (the footprint's lowest) and must
+/// be refused here by name.
+bool addrSlotOk(const char *brk, std::string &why) {
+  Env e(brk);
+  e.t = 20;
+  In in = Env::idleIn();
+  Issue is;
+  is.tag = 9;
+  is.tid = 9;
+  is.issue_mask = ~0u;
+  is.src = {3, kZero, kZero};
+  is.src_w = {0, 0, 0};
+  is.dst = 5;
+  is.dst_w = 2;
+  is.dst_pos = 2;
+  is.foot = 0xF;
+  is.lead.sec = 0xF;
+  is.lead.src = 0x1;
+  is.oc.unit = Unit::Mem;
+  is.oc.mk = MemKind::Load;
+  is.oc.reads = 1;
+  is.oc.base_src = 0;
+  is.oc.gdst = true;
+  in.iss[kSlotP0] = is;
+  for (unsigned k = 1; k != 4; ++k) {
+    in.iss[kSlotP0 + k] = Issue();
+    in.iss[kSlotP0 + k]->cont = true;
+    in.iss[kSlotP0 + k]->tag = is.tag;
+    in.iss[kSlotP0 + k]->tid = is.tid;
+  }
+  long slot = -1;
+  for (unsigned k = 0; k != kAddrLaunch + 4 && slot < 0; ++k) {
+    Out o = k == 0 ? e.step(in) : e.step();
+    if (!o.addrs.empty()) slot = long(o.addrs[0].slot);
+  }
+  if (e.failed("")) {
+    why = "the load was refused";
+    return false;
+  }
+  if (slot != 2) {
+    why = "address on P" + std::to_string(slot) + ", not P2 (the data's lowest pipe)";
+    return false;
+  }
+  return true;
+}
+void testAddrSlot() {
+  g_test = "addr-slot";
+  std::string why;
+  const bool ok = addrSlotOk("", why);
+  EXPECT(ok, "%s", why.c_str());
+  CONTROL("addr-union-lead", !addrSlotOk("addr-union-lead", why), "addr-union-lead passed the address-slot check");
+}
+
 int main(int argc, char **argv) {
   for (int i = 1; i < argc; ++i)
     if (!std::strcmp(argv[i], "-v")) g_verbose = true;
@@ -792,10 +947,13 @@ int main(int argc, char **argv) {
   testMigration("", true);
   testRestoreZero();
   testNarrowWrite();
+  testNarrowLane();
   testSfuWrite();
   testSfuNarrow();
   testIdle();
   testAddrCycle();
+  testMemOwned();
+  testAddrSlot();
   std::printf("rcu-test: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
   return g_fail ? 1 : 0;
 }
