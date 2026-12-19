@@ -2626,6 +2626,19 @@ def check_connections(src, rel, add, signers, fbdir):
             continue
         fp, decl, _, _ = feedback_decls(fbdir, parent)
         xdecl = {k: v for k, v in decl.items() if "." in k}
+        # Per-kind keys (MA 631/632, DI-271): "<child>[*].<input>" stands for
+        # that input of every instance of <child> in this parent, each
+        # verified exactly as its per-instance key would be; {i} in a field
+        # is the instance's index (its name's trailing number), {inst} its
+        # name. kinds: {per-kind key: {per-instance key: its expansion}}.
+        kinds, krefuse = expand_kinds(xdecl, instances(pbody, local, idx, fbdir))
+        for kk, why in krefuse:
+            add("CCV-L23", 1, "%s: cross-module loop %s is refused: %s" % (fp, kk, why))
+            xdecl.pop(kk, None)
+        for kk, exp in kinds.items():
+            del xdecl[kk]
+            xdecl.update(exp)
+        kind_of = {k: kk for kk, exp in kinds.items() for k in exp}
         table_regs = sibling_tables(pbody, local, idx, fbdir)
         used = set()
         for m in re.finditer(r"\b([a-z]\w*)\s*(#\s*\()?", pbody):
@@ -2751,12 +2764,13 @@ def check_connections(src, rel, add, signers, fbdir):
                            pt[o][0], i, "%02d" % si[2] if cseq else "none", pt[i][1],
                            " combinationally" if comb else "", deficit, child, parent, key))
         for key, d in sorted(xdecl.items()):
+            name = key if key not in kind_of else "%s (as %s)" % (kind_of[key], key)
             why = verify_xloop(key, d, pbody, local, idx, signers, src, fbdir)
             if why:
-                add("CCV-L23", 1, "%s: cross-module loop %s is refused: %s" % (fp, key, why))
+                add("CCV-L23", 1, "%s: cross-module loop %s is refused: %s" % (fp, name, why))
             elif key not in used:
                 add("CCV-L23", 1, "%s: cross-module loop %s names no back edge the "
-                    "connections show (a stale declaration is refused)" % (fp, key))
+                    "connections show (a stale declaration is refused)" % (fp, name))
 
 
 def verify_port_table(n, port, d, body, graph, signers, path):
@@ -3044,6 +3058,50 @@ def helper_self_loop(pbody, inets, onets, inst, pports=None, ostage=None):
                              pbody[max(0, m.start() - 4000):m.start()]):
                 return False
     return True
+
+
+KIND_KEY = re.compile(r"([a-z]\w*)\[\*\]\.([a-z]\w*)")
+
+
+def expand_kinds(xdecl, insts):
+    """({per-kind key: {"<inst>.<input>": its declaration}}, [(key, why)
+    refused]) for xdecl's "<child>[*].<input>" keys (MA 632): one
+    per-instance key for every instance of <child>, its fields with {i} (the
+    instance name's trailing number) and {inst} (its name) filled in. A
+    per-kind key that covers no instance, an instance whose name ends in no
+    number while a field reads {i}, or a per-instance key that a per-kind
+    key also covers, is refused."""
+    out, bad = {}, []
+    for kk, d in sorted(xdecl.items()):
+        m = KIND_KEY.fullmatch(kk)
+        if not m:
+            if "[" in kk:
+                bad.append((kk, "a per-kind key is \"<child module>[*].<input>\""))
+            continue
+        child, port = m.groups()
+        cover = sorted(i for i, v in insts.items() if v[0] == child)
+        if not cover:
+            bad.append((kk, "no instance of %s in this module" % child))
+            continue
+        exp = {}
+        for inst in cover:
+            n = re.search(r"(\d+)$", inst)
+            text = json.dumps(d)
+            if "{i}" in text and not n:
+                bad.append((kk, "a field reads {i}, but instance %s's name ends in no number"
+                            % inst))
+                exp = None
+                break
+            text = text.replace("{inst}", inst).replace("{i}", n.group(1) if n else "")
+            k = "%s.%s" % (inst, port)
+            if k in xdecl:
+                bad.append((kk, "%s is declared both per instance and per kind" % k))
+                exp = None
+                break
+            exp[k] = json.loads(text)
+        if exp:
+            out[kk] = exp
+    return out, bad
 
 
 def instances(pbody, local, idx, fbdir=None):
