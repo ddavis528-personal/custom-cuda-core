@@ -6,7 +6,9 @@
 # CCV_MUT_ mutant built and replayed, which must fail. syu_ctx's traces:
 # `syu-test --trace` (sim/syu/run-tests.sh builds syu-test), into
 # $CCV_BUILD/syu/trace. syu_ans's: `syu-test --trace-ends` (S16's ends in the
-# model, and the ends-only tests), which cg-build.sh writes beside its bench.
+# model, and the ends-only tests), which cg-build.sh writes beside its bench;
+# syu_front's: `syu-test --trace-front` (S17: each message taken at landing,
+# and the front-only tests), likewise.
 # The last line, 'syu-rtl: all passed', comes only when every bench passes
 # and every mutant fails.
 # Usage: test/syu/run-rtl.sh [extra trace files...]   (CCV_BUILD, default build)
@@ -52,6 +54,20 @@ for m in ANS_SELSWAP ANS_FETSLICE ANS_CX0LATE ANS_KILLKEEP ANS_KILLPOP ANS_ACKST
     echo "syu-rtl: mutant CCV_MUT_$m NOT caught"; fail=1
   else
     echo "syu-rtl: mutant CCV_MUT_$m caught: $(grep -m1 'the model\|the slices\|Assert\|%Error' "$out/ans-$m.log" || tail -1 "$out/ans-$m.log")"
+  fi
+done
+# syu_front (S17): D, the queues, the op pipe and the kill's flops in
+# lock-step with the model's front trace (syu-test --trace-front).
+test/syu/cg-build.sh syu_front "$out/front" >"$out/front-build.log" 2>&1 || { tail -20 "$out/front-build.log"; exit 1; }
+ftraces=("$out"/front/trace/*.syft)
+"$out/front/tb" "${ftraces[@]}" | tail -1
+for m in FRONT_OPFIRST FRONT_NOLA FRONT_NOFRSV FRONT_KILLKEEP FRONT_LATE FRONT_NODROP; do
+  test/syu/cg-build.sh syu_front "$out/front-$m" "CCV_MUT_$m" >"$out/front-$m-build.log" 2>&1 ||
+    { echo "syu-rtl: mutant $m does not build"; tail -20 "$out/front-$m-build.log"; exit 1; }
+  if "$out/front-$m/tb" "${ftraces[@]}" >"$out/front-$m.log" 2>&1; then
+    echo "syu-rtl: mutant CCV_MUT_$m NOT caught"; fail=1
+  else
+    echo "syu-rtl: mutant CCV_MUT_$m caught: $(grep -m1 'the model\|Assert\|%Error' "$out/front-$m.log" || tail -1 "$out/front-$m.log")"
   fi
 done
 [ $fail = 0 ] && echo 'syu-rtl: all passed'

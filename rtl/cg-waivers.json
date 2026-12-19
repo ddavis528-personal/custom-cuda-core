@@ -909,6 +909,17 @@
    "by": "SI (SA's ruling, re:SI-14 (6), SYU tab rev 118)",
    "date": "2026-12-19",
    "credit": true
+  },
+  {
+   "module": "syu_front",
+   "rule": "CG-3",
+   "target": "bv_q_cb01h",
+   "enable": "qv_en_cb01h",
+   "floor_pct": {"medium": 3, "high": 3},
+   "measured_pct": {"medium": 5, "high": 5},
+   "why": "The queues' valid bits, their kill bits and qne (13 flops), enabled while a message lands or either queue holds one. A queued report or op leaves on D's take or on a kill's void, and D's take turns on the bar's hold, the CRU's free count, the check set and M's look-ahead, all inputs, which CG-5 keeps out of an enable. So the gate stays open while the head waits on them and the bits hold: 5% of 448 enabled cycles (medium) and of 896 (high), idle none. Two refactors were costed. A removal a cycle late (rm flops) narrows the enable to own flops, but each landing D takes at the port then opens it with nothing changed (land_take outnumbers queued landings 5 to 1 in the bench), and the eligibility of every entry gets an extra term. Ungating the 13 needs 31 flops of the module's 30.5. Floors 2 under (SI-17 asks SA).",
+   "by": "SI",
+   "date": "2026-12-19"
   }
  ]
 }

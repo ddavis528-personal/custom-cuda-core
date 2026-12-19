@@ -29,5 +29,12 @@ case "$unit" in
     rm -rf "$dir/trace" && mkdir -p "$dir/trace" && "$dir/syu-test" --trace-ends "$dir/trace" >/dev/null
     vl syu_ans_tb "" "" "$PWD"/rtl/common/ccv_common_cr_{nxt,cnt}.sv "$PWD/rtl/syu/syu_ctx.sv" \
       "$PWD/rtl/syu/syu_ans.sv" "$PWD/test/syu/syu_ans_tb.sv" "$PWD/test/syu/ans_tb.cpp" ;;
+  syu_front)
+    # The bench's stimulus: the model's unit-test traces with each message
+    # taken at landing (S17's flopped ends), beside it.
+    g++ -std=c++17 -O2 -Isim/generated -Isim/syu sim/syu/syu_core.cpp sim/syu/syu_test.cpp -o "$dir/syu-test"
+    rm -rf "$dir/trace" && mkdir -p "$dir/trace" && "$dir/syu-test" --trace-front "$dir/trace" >/dev/null
+    vl syu_front_tb "" "" "$PWD/rtl/common/ccv_common_cr_dst.sv" "$PWD/rtl/syu/syu_front.sv" \
+      "$PWD/test/syu/syu_front_tb.sv" "$PWD/test/syu/front_tb.cpp" ;;
   *) echo "cg-build: no SYU unit $unit" >&2; exit 2 ;;
 esac

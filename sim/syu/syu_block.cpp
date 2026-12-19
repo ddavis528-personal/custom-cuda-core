@@ -233,13 +233,19 @@ private:
       default: break;
       }
     }
-    for (unsigned i = 0; i != core_.barTaken(); ++i) release(c.ooe_syu, 0);
-    for (unsigned i = 0; i != core_.opTaken(); ++i) release(c.rau_syu, 0);
+    // A message's credit is released the cycle after D takes it or the
+    // kill voids it: syu_front releases from a flop of the count, since
+    // cr_dst's release pins arrive by 8 NGD and D's take cannot (SI-17).
+    for (unsigned i = 0; i != rel_bar_; ++i) release(c.ooe_syu, 0);
+    for (unsigned i = 0; i != rel_op_; ++i) release(c.rau_syu, 0);
+    rel_bar_ = core_.barTaken();
+    rel_op_ = core_.opTaken();
   }
 
   const unsigned cru_;
   S::Core core_;
   std::FILE *trace_ = nullptr;
+  unsigned rel_bar_ = 0, rel_op_ = 0;   // last cycle's takes and voids, released now
   bool started_ = false, kill_ = false;
   uint32_t kill_mask_ = 0;
   unsigned kill_epoch_ = 0;

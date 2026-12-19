@@ -198,6 +198,38 @@ struct TraceRec {
 constexpr uint32_t kTraceMagic = 0x53594354u;   ///< "SYCT"
 constexpr uint32_t kTraceVersion = 2;
 
+/// One cycle of syu_front's lock-step trace (S17's bench,
+/// test/syu/front_tb.cpp), written every cycle: what lands at front's ports
+/// and what its other sources hold as the cycle starts, then D's and the op
+/// pipe's state as the cycle ends. A run for it takes each message at
+/// landing (setBndRx(1, 1), the flopped ends), as front does.
+struct FrontRec {
+  uint64_t cycle;
+  // As the cycle starts: the messages landing (more than one on a channel
+  // in a cycle, multi, is no hardware's), the kill landing (P4), bar's
+  // check set and M's look-ahead (P7), M busy as X moves (xhold), ans's
+  // flop for D (cru_free_) and the slices' killed flops.
+  uint8_t bl_v, bl_warp, bl_slot, bl_id, bl_kind, bl_held, multi, kill;
+  uint8_t ol_v, ol_op, ol_slot, ol_warp, ol_base, ol_count, ol_last, kill_epoch;
+  uint32_t bl_issue, bl_guard, bl_aux, ol_mask, kill_mask;
+  uint8_t chk0, m0_v, m0_slot, xhold;
+  int32_t cru_free0;
+  uint32_t killed0;
+  uint32_t fails;                  ///< the run's assertions so far, after the cycle
+  // As the cycle ends: X (fx), D's reservation, O1 and O2, the bar queue's
+  // size and head, the credits each queue frees, the kill, the slot table.
+  uint8_t x_v, x_warp, x_slot, x_id, x_kind, x_held, x_ent, rsv_inc;
+  uint32_t x_issue, x_guard, x_aux;
+  uint8_t o1_v, o1_op, o1_slot, o1_warp, o2_v, o2_op, o2_slot, o2_warp;
+  uint32_t o1_mask, o2_mask;
+  uint8_t o2_base, o2_count, o2_last, bq_n, bq_head, oq_n, bar_rel, op_rel;
+  uint8_t kill_pend, fhold, pad[6];
+  uint8_t s_valid[8], s_base[8], s_count[8];
+  uint32_t s_ctx[8];               ///< the slot's valid contexts
+};
+constexpr uint32_t kFrontMagic = 0x53594654u;   ///< "SYFT"
+constexpr uint32_t kFrontVersion = 1;
+
 struct Stats {
   uint64_t reports = 0, ops = 0, completions = 0;
   uint64_t d_hold_counted = 0, d_hold_op = 0, d_hold_check = 0, d_hold_cru = 0;
@@ -248,6 +280,8 @@ public:
   const Stats &stats() const { return st_; }
   /// Writes the syu_ctx lock-step trace to f (TraceRec), from now on.
   void setTrace(std::FILE *f);
+  /// syu_front's trace (FrontRec), every cycle; null stops it.
+  void setFrontTrace(std::FILE *f);
   /// S2's flop count and the area in RF-bit units (AR 565): reported at M0.
   static unsigned flopCount();
   static unsigned areaRfBits();
@@ -419,6 +453,11 @@ private:
   KillQ kq_;   ///< front's kill-mask flop: the kill acts from it a cycle on (S14 P4)
   void traceStart(const Inputs &in, const KillQ &kq);
   void traceEnd();
+  std::FILE *ftrace_ = nullptr;
+  FrontRec fr_{};
+  unsigned fails_ = 0, fr_bar0_ = 0, fr_op0_ = 0;
+  void frontStart(const Inputs &in);
+  void frontEnd();
   Knobs kn_;
   Hooks h_;
   Stats st_{};

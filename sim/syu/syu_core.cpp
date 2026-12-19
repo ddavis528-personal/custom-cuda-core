@@ -30,6 +30,7 @@ void Core::fail(const char *fmt, ...) {
   va_start(ap, fmt);
   std::vsnprintf(buf, sizeof buf, fmt, ap);
   va_end(ap);
+  ++fails_;
   if (h_.fail) h_.fail(std::string("syu: ") + buf);
 }
 
@@ -105,6 +106,7 @@ std::vector<Send> Core::cycle(uint64_t now, const Inputs &in_raw) {
   const KillQ kq = kq_;
   kq_ = KillQ{in.kill, in.kill_mask, in.kill_epoch};
   if (trace_) traceStart(in, kq);
+  if (ftrace_) frontStart(in);
   // S14 (P5): the slices clocked this cycle are last cycle's leads and
   // winners and the wake bits as the cycle starts; then this cycle's leads.
   p5_busy_ = p5_lead_ | p5_won_ | twake_mask_ | mwake_mask_;
@@ -163,6 +165,7 @@ std::vector<Send> Core::cycle(uint64_t now, const Inputs &in_raw) {
     cru_free_ = cred - int(cru_q_.size()) - int(cru_reserved_) - int(kvoid_now_);
   }
   if (trace_) traceEnd();
+  if (ftrace_) frontEnd();
   // Reported figures.
   unsigned pc = 0, pl = 0;
   for (unsigned c = 0; c != kCtx; ++c)
@@ -820,6 +823,7 @@ void Core::setCheck(unsigned sl, unsigned id) {
 // -------------------------------------------------------------------- X --
 
 void Core::stageX() {
+  fr_.xhold = m_.valid;   // bar's xhold: M busy as X would move (front's bench)
   if (x_.valid && m_.valid) {   // M holds a counted report: X, D and R hold too (S4)
     held_ = true;
     ++st_.d_hold_counted;
@@ -1367,6 +1371,74 @@ void Core::traceEnd() {
   if (!in_any && !changed) return;
   std::fwrite(&t, sizeof t, 1, trace_);
   tr_last_ = t;
+}
+
+// syu_front's trace (S17): the inputs as the cycle starts, before the kill.
+void Core::setFrontTrace(std::FILE *f) {
+  ftrace_ = f;
+  if (!f) return;
+  const uint32_t hdr[3] = {kFrontMagic, kFrontVersion, uint32_t(sizeof(FrontRec))};
+  std::fwrite(hdr, sizeof hdr, 1, f);
+}
+
+void Core::frontStart(const Inputs &in) {
+  FrontRec &t = fr_;
+  t = FrontRec();
+  t.cycle = now_;
+  for (const Report &r : barq_) {
+    if (r.arrived != now_) continue;
+    if (t.bl_v) { t.multi = 1; continue; }
+    t.bl_v = 1; t.bl_warp = uint8_t(r.warp); t.bl_slot = uint8_t(r.slot); t.bl_id = uint8_t(r.id);
+    t.bl_kind = uint8_t(r.kind); t.bl_held = r.held;
+    t.bl_issue = r.issue; t.bl_guard = r.guard; t.bl_aux = r.aux;
+  }
+  for (const AllocOp &o : opq_) {
+    if (o.arrived != now_) continue;
+    if (t.ol_v) { t.multi = 1; continue; }
+    t.ol_v = 1; t.ol_op = uint8_t(o.op); t.ol_slot = uint8_t(o.slot); t.ol_warp = uint8_t(o.warp);
+    t.ol_base = uint8_t(o.base); t.ol_count = uint8_t(o.count); t.ol_last = uint8_t(o.last_lanes);
+    t.ol_mask = o.warp_mask;
+  }
+  if (in.kill) { t.kill = 1; t.kill_mask = in.kill_mask; t.kill_epoch = uint8_t(in.kill_epoch); }
+  t.chk0 = chk0_;
+  t.m0_v = m0_.v; t.m0_slot = uint8_t(m0_.slot);
+  t.cru_free0 = cru_free_;
+  for (unsigned c = 0; c != kCtx; ++c)
+    if (ctx_[c].killed) t.killed0 |= 1u << c;
+  fr_bar0_ = bar_taken_;
+  fr_op0_ = op_taken_;
+}
+
+void Core::frontEnd() {
+  FrontRec &t = fr_;
+  t.fails = fails_;
+  if (x_.valid) {
+    const Report &r = x_.r;
+    t.x_v = 1; t.x_warp = uint8_t(r.warp); t.x_slot = uint8_t(r.slot); t.x_id = uint8_t(r.id);
+    t.x_kind = uint8_t(r.kind); t.x_held = r.held; t.x_ent = uint8_t(entryOf(r.slot % kSlots, r.id));
+    t.x_issue = r.issue; t.x_guard = r.guard; t.x_aux = r.aux;
+  }
+  t.rsv_inc = d_rsv_now_;
+  auto op = [](const OpStage &o, uint8_t &v, uint8_t &k, uint8_t &w, uint8_t &sl, uint32_t &m) {
+    if (!o.valid) return;
+    v = 1; k = uint8_t(o.o.op); w = uint8_t(o.o.warp % kCtx); sl = uint8_t(o.o.slot % kSlots); m = o.o.warp_mask;
+  };
+  op(o1_, t.o1_v, t.o1_op, t.o1_warp, t.o1_slot, t.o1_mask);
+  op(o2_, t.o2_v, t.o2_op, t.o2_warp, t.o2_slot, t.o2_mask);
+  if (o2_.valid) { t.o2_base = uint8_t(o2_.o.base); t.o2_count = uint8_t(o2_.o.count); t.o2_last = uint8_t(o2_.o.last_lanes); }
+  t.bq_n = uint8_t(barq_.size());
+  if (!barq_.empty()) t.bq_head = uint8_t(barq_.front().warp);
+  t.oq_n = uint8_t(opq_.size());
+  t.bar_rel = uint8_t(bar_taken_ - fr_bar0_);
+  t.op_rel = uint8_t(op_taken_ - fr_op0_);
+  t.kill_pend = kill_pending_;
+  t.fhold = x_.valid && (kill_mask_ >> x_.r.warp & 1u);
+  for (unsigned s = 0; s != kSlots; ++s) {
+    t.s_valid[s] = slot_[s].valid; t.s_base[s] = uint8_t(slot_[s].base); t.s_count[s] = uint8_t(slot_[s].count);
+  }
+  for (unsigned c = 0; c != kCtx; ++c)
+    if (ctx_[c].valid) t.s_ctx[ctx_[c].slot % kSlots] |= 1u << c;
+  std::fwrite(&t, sizeof t, 1, ftrace_);
 }
 
 // --------------------------------------------------------------- finish --
