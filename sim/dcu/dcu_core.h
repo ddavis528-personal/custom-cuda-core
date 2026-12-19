@@ -85,6 +85,10 @@ struct Req {
   bool st_lead = false;  ///< a store hit's D0 lead under CCV_DCU_ST_READY: takes the bank, answers nothing (MA rev 515 (ii))
   uint64_t born_p = 0;   ///< a store hit's P, its identity in stp_ (model only)
   uint64_t seq = 0;      ///< landing order, slot order within a cycle: its age in the same-line order (MA rev 444)
+  /// A monitor's arm (PF-64, TI-808): a read of its line that arms dcu_mon's
+  /// entry for arm_warp at the set and way it hits.
+  bool arm = false;
+  unsigned arm_warp = 0;
 };
 
 /// A response launched on ccv_dcu_miu_rsp.
@@ -178,6 +182,12 @@ struct Config {
   /// the payload at F+2), its write waiter a cycle later too
   /// (CCV_DCU_VICTIM_AT; priced once TI's tblat lands).
   unsigned victim_at = 1;
+  /// Cycles after the way that a valid victim's dirty bit reaches dcu_bctl
+  /// (dcu_bord's row read; DI's pricing for the EvictR build, task 49): a
+  /// fill with a valid victim, and its EvictR, wait that much longer (0: the
+  /// spec's form; 2 since MA rev 592, the RTL's timing: the bit lands at
+  /// V + 1 and the grant reads it from a flop at V + 2, DI-256).
+  unsigned vdirty_lag = 2;
   unsigned lat_notice = ccv::prov::kLatFillNotice;   ///< CCV_LAT_FILL_NOTICE
   bool notice = false;           ///< refill notices: off by default, CCV_DCU_NOTICE=1 on (DI-4, MA rev 130)
   unsigned park = ccv::prov::kDcuPark;   ///< CCV_DCU_PARK, descriptor park entries (MA-66; MA rev 423: banks x (k + i) = 32, never full), shared; 0: none (a late answer holds its bank)
@@ -205,6 +215,33 @@ struct Config {
   /// cost (DI-156: coremark128 past the response stage's bound, retired
   /// -4.3%); CCV_DCU_PARK_FREE=1 on.
   bool park_free = false;
+  /// CCV_DCU_PARK_WANT (DI-249 (b), MA rev 576, priced first): the go wins
+  /// whatever dcu_bctl schedules. While the bank's park wants a go (a parked
+  /// entry, no CE waiting) and no go went last cycle, bctl grants nothing
+  /// for L-4 (the hold; a booked write still goes), and dcu_rarb gives the go
+  /// for L-3 unless a write is booked at G+1 to G+3 (bkw, from bctl's
+  /// booking flops). 1 (the default, with the RTL's go hookup): store reads
+  /// held on want; 2 (pricing only): held on an old entry; 0: the old
+  /// opportunistic go.
+  unsigned park_want = 1;
+  /// CCV_DCU_STORE_HOLD (MA rev 575): a store read waits at its grant while
+  /// an older lookup of its line is between its read (D0) and its park
+  /// decision, so a younger store never writes a line an older load's
+  /// parked answer re-reads. dcu-store-nohold, the control, grants it.
+  /// 2: the earlier RTL form, address-free: any older late answer of the
+  /// bank (a waiter or a re-read) in that window holds it (pricing only).
+  /// 3: MA rev 578 (3) (b), the exact early form: the bank's head store
+  /// read's set compared a cycle early, from the cycle's end state, against
+  /// the older late answers of the bank (a hold flop), and a store that was
+  /// not the head then holds a cycle (a head change holds, never a miss).
+  /// 3 is the default, with the RTL's hold (dcu_bctl's hz = sh_q || wnd);
+  /// 0 is off.
+  unsigned store_hold = 3;
+  /// CCV_DCU_STORE_GL (MA rev 581 (a)): the pin check's cycle (dcu_bctl's
+  /// gl_q, MA rev 578 (4)): a store read is granted no earlier than the
+  /// second cycle after it became its bank's head store read, since ga's
+  /// spin is the old set's the cycle after ga loads. 0 (pricing only) drops it.
+  bool store_gl = true;
   bool park_age = false;         ///< MA rev 416: banks' re-reads in the age order of their oldest parked answers, not bank order (measured)
   unsigned park_w = ccv::prov::kDcuParkW;   ///< CCV_DCU_PARK_W, the slot-guarantee level's wait (MA rev 410: 8, final)
   bool park_resv = false;        ///< the cap counts a bank's reads in flight as well as its parked answers (a park entry reserved at read issue)
@@ -273,6 +310,12 @@ struct Config {
   /// hidden while its pop is applied: 3); 1 is every idle cycle.
   unsigned pf_offer_gap = 1;
   bool order_set = false;
+  /// CCV_DCU_PF_CLR_DROP (DI-232 (3), MA rev 559): dcu_btag's prefetch-bit
+  /// clear, as the RTL makes it. One clear pends a bank; while it waits on
+  /// a fill's write to another set (kb) a demand hit's clear is lost and
+  /// the line keeps its bit (bin dcu_pf_clr_lost). Off: every clear lands,
+  /// the never-drop comparison.
+  bool pf_clr_drop = true;
   /// CCV_DCU_ORDER_STALE (MA, DI-186, rev 510): dcu_bord gives dcu_bctl's pick
   /// a same-line order mask from flops, a cycle old. It only over-blocks: an
   /// entry that left last cycle still blocks, an entry queued last cycle is
@@ -293,6 +336,7 @@ struct Ports {
   std::array<bool, kSlots> ntc_can{};       ///< ccv_dcu_miu_fill_ntc may launch
   bool mlc_can = false;                     ///< ccv_dcu_mlc_req may launch
   bool prb_can = true;                      ///< ccv_dcu_mlc_probe_ack may launch
+  uint32_t mon_clr = 0;                     ///< rau_dcu_clr as it reads now: dcu_mon's entries to clear (PF-64)
 };
 
 /// A probe landed from ccv_mlc_dcu_probe (slice 2, part 4).
@@ -325,6 +369,8 @@ struct Out {
   /// The slot-guarantee level (MA-66, MA rev 406): a late answer has waited
   /// park_w cycles; MIU leaves a slot free while it is high.
   bool slot_guarantee = false;
+  /// dcu_mwake (PF-64, TI-808): the warp context woken now, or -1.
+  int mwake = -1;
 };
 
 struct Hooks {
@@ -394,6 +440,14 @@ public:
   size_t ceOpenOf(uint64_t pa) const { return ce_open_.count(pa); }
   /// The line of the last dcu_park_ce_unmerged_drop (MA on DI-182).
   uint64_t lastCeDropLine() const { return ce_drop_pa_; }
+  /// For the unit tests (DI-232 (3)): dcu_btag's write port writing every
+  /// cycle (twe; no writer in the model or dcu_bctl yet), so a pending
+  /// prefetch-bit clear never writes and holds its bank (kb).
+  void testPfWritePort(bool on) { pf_twe_ = on; }
+  bool pf_twe_ = false;
+  /// dcu_mon's last write compare and last arm lookup, cycles (tests).
+  uint64_t lastMonTouch() const { return mon_t_touch_; }
+  uint64_t lastMonArm() const { return mon_t_arm_; }
   uint64_t ce_drop_pa_ = 0;
   bool ownedLine(uint64_t pa) const;
 
@@ -428,6 +482,41 @@ private:
   };
   std::vector<Way> l1_;
   uint64_t tick_ = 0;
+
+  // ---- dcu_mon: the monitor (PF-64, TI-808; MA rev 555) ----------------------
+  /// One entry per warp context: armed at a read's hit with its set and way
+  /// (loc, an index into l1_), or with no way (loc -1) when the arm missed.
+  /// trig is set the cycle after any write of the way's line (data, a fill or
+  /// install over it, an invalidate) and by a missing arm at once; a
+  /// find-first over the trig bits wakes one context a cycle.
+  static constexpr unsigned kMon = 32;
+  struct Mon {
+    bool valid = false, trig = false;
+    int64_t loc = -1;
+    /// The model's own CHECK: the way's contents at the arm or its last wake.
+    bool sv = false;
+    uint64_t sline = 0;
+    Line sdata{};
+  };
+  std::array<Mon, kMon> mon_{};
+  uint32_t mon_pend_ = 0;   ///< trig bits set by this cycle's writes, landing next cycle
+  /// An arm in flight, as dcu_mon.sv's flops carry it (MA rev 560: the
+  /// model wakes in the RTL's cycle): looked up at A, held through A+1 (the
+  /// writes at A and A+1 raced against its way, r0 and r1) and written to
+  /// its entry at A+1's end; a clear at A drops it (ak).
+  struct MonArm {
+    unsigned warp = 0;
+    bool r0 = false, ak = false;
+    Mon m;
+  };
+  std::vector<MonArm> marm_now_, marm_q_;   ///< arms looked up now (A); arms at A+1
+  std::vector<int64_t> mon_wl_;              ///< the ways written this cycle
+  int mwake_q_ = -1;                         ///< the wake's flop: picked last cycle, sent now
+  uint64_t mon_t_touch_ = 0, mon_t_arm_ = 0;
+  void monTouch(const Way &w, bool store = false);
+  void monArm(const Req &r, const Way *hit);
+  void monSnap(Mon &m);
+  int monCycle();
   Way *find(uint64_t pa);
   const Way *find(uint64_t pa) const;
   Way *setOf(uint64_t pa) { return &l1_[size_t((pa / kLineBytes) % c_.sets) * c_.ways]; }
@@ -472,6 +561,7 @@ private:
     uint64_t born, ready, line;
     Req req;           ///< Look, StoreR
     unsigned fb = 0;   ///< FillW: its fill buffer
+    bool vval = false; ///< FillW/EvictR: its victim was a valid line (vdirty_lag)
     Line data{};       ///< EvictR: the victim
     int tway = -1;     ///< Look: the way its tag result named, a hit (tag-stale marking)
     bool stale = false;   ///< Look: a fill wrote that way since: it reads its tags again
@@ -481,8 +571,13 @@ private:
     uint64_t r0 = 0;      ///< FillW with a dirty victim: its first ready, the DI-106 bound's start
     bool unb = false;     ///< FillW: held, it waited on a term DI-37 leaves to the channel (a writeback buffer, an older store)
     bool late = false;    ///< FillW: a late answer held its bank while it waited (no DCU-local bound; MA rev 403)
+    unsigned ylds = 0;    ///< FillW/EvictR, held: cycles it yielded to the park's hold or go (MA rev 577: one hold and its go)
+  unsigned fhqs = 0;    ///< FillW, aged: cycles it dropped the park's want (MA rev 577: the parked re-read yields once per aged fill)
   };
   std::vector<uint64_t> bfree_;            ///< the first cycle each bank is free
+  std::vector<uint64_t> shh_seq_;          ///< store_hold 3: each bank's head store read's seq at the last cycle's end (0: none)
+  std::vector<uint64_t> gl_seq_;           ///< store_gl: each bank's head store read's seq a cycle before shh_seq_'s (0: none)
+  std::vector<bool> shh_q_;                ///< store_hold 3: the hold flop, its set's compare then
   /// MA rev 462-463: the cycles a bank's park re-read may go (its free bit
   /// was set two cycles before), and the cycles its arbitration is held idle
   /// for one. A free bit is decided every cycle, pending gos or not, as
@@ -492,7 +587,10 @@ private:
   std::vector<uint64_t> gave_;
   void parkFree(unsigned b, bool claimed);
   bool capRead(const Acc &a) const;
-  bool parkOld(unsigned b) const;   ///< the bank's park holds an old entry (MA rev 467 (3))
+  bool parkOld(unsigned b) const;
+  bool parkWant(unsigned b) const;   ///< the bank's park wants a go (DI-249 (b))
+  bool storeHold(unsigned b, uint64_t line, uint64_t seq) const;   ///< MA rev 575   ///< the bank's park holds an old entry (MA rev 467 (3))
+  void shhRecord(unsigned b);                                        ///< MA rev 578 (3) (b): store_hold 3's hold flop
   bool ceWaits(const Rsp &x) const;   ///< a CE entry behind its load's first answer   ///< MA rev 461 (2): a waiter the park cap stops   ///< the free bit, decided after the bank's arbitration
   std::vector<std::deque<Acc>> bq_;        ///< deferred work, oldest first
   std::map<uint64_t, std::vector<Req>> ontime_;   ///< D -> lookups due then
@@ -627,6 +725,14 @@ private:
   // ---- MA's prefetcher (MA-70): held only when Config::pf.en ------------
   std::unique_ptr<Pf> pf_;
   std::deque<std::pair<uint64_t, MlcReq>> pf_mlc_;   ///< prefetches' requests, last in the pick
+  /// dcu_btag's pending prefetch-bit clear (DI-232 (3)): a bank's one
+  /// pending clear (pcv, pcs) and its hold (kb_q), and the demand hits'
+  /// clears on their way to D2 (the hit way, its line, the D2 cycle).
+  struct PfClr { bool v = false, kb = false; size_t set = 0; };
+  struct PfCap { size_t way; uint64_t line, d2; };
+  std::vector<PfClr> pfc_;
+  std::vector<PfCap> pfcap_;
+  void pfClrEdge();                                  ///< the cycle's end: hold, drop, pend
   std::vector<unsigned> pf_out_;                     ///< a bank's prefetches in flight
   std::vector<uint64_t> pf_chk_;                     ///< pf_offer_gap: a bank's last candidate check, plus 1
   void pfTick();   ///< idle bank cycles: tag checks and miss buffers

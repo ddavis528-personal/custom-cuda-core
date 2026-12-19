@@ -76,7 +76,10 @@
 //   taken at its D2), a cycle after its D2 at the earliest (no straight
 //   offer: DI-66, MA rev 227). The pick at T: the oldest head by stamp
 //   modulo 2^10, ties to the lowest bank. A bank sent from at T-1 is passed
-//   over at T: its head flops still name the entry sent. The valid
+//   over at T: its head flops still name the entry sent. A bank's head
+//   is a demand's whenever it holds one (dcu_mshr), and a prefetch's head
+//   (hpf) goes only when no bank offers a demand's (MA-70), the oldest
+//   prefetch head by stamp, as a demand's. The valid
 //   launches at T+1 (H+6 at the earliest for a lookup's miss) if the channel holds a
 //   credit, counting the send of T-1, which the count takes a cycle late
 //   (DI-34 update 2). At T+1 the sent bank's dcu_mshr learns of its send
@@ -188,6 +191,7 @@ module dcu_fill #(
   // payload (T+1), the channel's credit, valid (T+1) and payload (T+2).
   input  logic [NBK-1:0]         hv_cc05h,
   input  logic [NBK*WTS-1:0]     hstp_cc05h,
+  input  logic [NBK-1:0]         hpf_cc05h,      // the head is a prefetch's (MA-70: demand first)
   output logic [WB-1:0]          sbk_cc05h,      // the bank sent from, under mv_cc05h
   input  logic [NBK*WEB-1:0]     pid_cc05h,
   input  logic [NBK*WL-1:0]      ppa_cc05h,
@@ -482,6 +486,7 @@ module dcu_fill #(
     logic [WCR-1:0] cr_q_cc05h;                 // ccv_dcu_mlc_req's credits
     logic           crq_q_cc05h;                // a credit back, a cycle on
     logic [NBK-1:0] hok_cc05h, hwin_cc05h, win_cc05h;
+    logic [NBK-1:0] hdm_cc05h, hpk_cc05h, pwin_cc05h;   // demand heads, prefetch heads, the latter's pick
     logic           hold_cc05h [NBK][NBK];      // [i][j]: head i's stamp strictly older than j's
     logic           crok_cc05h, snd_cc05h;
     logic [NBK-1:0] smh_cc05h;                  // last cycle's send, one-hot
@@ -495,13 +500,21 @@ module dcu_fill #(
           hold_cc05h[i][j] = |d && !d[WTS-1];
         end
       hok_cc05h = hv_cc05h & ~smh_cc05h;
+      // MA-70: a prefetch only when no demand head is offered. The two
+      // picks run side by side, the demand's chosen last.
+      hdm_cc05h = hok_cc05h & ~hpf_cc05h;
+      hpk_cc05h = hok_cc05h & hpf_cc05h;
       for (int i = 0; i < NBK; i++) begin
-        hwin_cc05h[i] = hok_cc05h[i];
-        for (int j = 0; j < NBK; j++)
-          if (j < i && hok_cc05h[j] && !hold_cc05h[i][j]) hwin_cc05h[i] = 1'b0;
-          else if (j > i && hok_cc05h[j] && hold_cc05h[j][i]) hwin_cc05h[i] = 1'b0;
+        hwin_cc05h[i] = hdm_cc05h[i];
+        pwin_cc05h[i] = hpk_cc05h[i];
+        for (int j = 0; j < NBK; j++) begin
+          if (j < i && hdm_cc05h[j] && !hold_cc05h[i][j]) hwin_cc05h[i] = 1'b0;
+          else if (j > i && hdm_cc05h[j] && hold_cc05h[j][i]) hwin_cc05h[i] = 1'b0;
+          if (j < i && hpk_cc05h[j] && !hold_cc05h[i][j]) pwin_cc05h[i] = 1'b0;
+          else if (j > i && hpk_cc05h[j] && hold_cc05h[j][i]) pwin_cc05h[i] = 1'b0;
+        end
       end
-      win_cc05h  = hwin_cc05h;
+      win_cc05h  = |hdm_cc05h ? hwin_cc05h : pwin_cc05h;
       // The count takes last cycle's send only now (mvi_q): a credit is left.
       crok_cc05h = cr_q_cc05h > WCR'(mvi_q_cc05h);
       snd_cc05h  = crok_cc05h && |win_cc05h;
