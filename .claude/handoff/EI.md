@@ -231,42 +231,41 @@ History and older register notes: .claude/handoff/EI/history.md.
   ei-dec-rtl-lead instead (it holds ei-dec-rtl). Then D13 steps 2-5.
 
 ## Open work, most urgent first
-1. DEC RTL steps 2-3 IN PROGRESS (user: "continue with dec_emit", then
-   "Please continue"): worktree /home/user/ei-rtl, branch ei-dec-emit
-   (scratch, not pushed): 611763fa0 functional loop form; aa2c22e75 the
-   PARALLEL form at 2 heads a tier-1 slot (dec_sel.svh rewritten: one-hot
-   positions 0..6, dec_ct(cred) tables, per-head step maps, slot starts for
-   all 4 ptrs, pop one-hot per slot; model Config::heads / CCV_DEC_HEADS,
-   default 6, bench sets 2). Bench 3 seeds PASS (~303k uops), controls caught
-   (killx at the ports; checker off under ctl[1]). Model tests pass at 6.
-   NGD dec_slot: loop form 617 (6 heads) / 313 (2) / 331 (1); parallel 46.2
-   flop-flop (35.0 no fanout), 46,127 cells. sel alone by stage: p0 10.8,
-   t0 7.7, em 13.3, st 22.0, pops 26.7, picks 43.7; maps-a-cycle-early bound
-   15.7. Kernels: 6 heads 165,656 cycles, 2 heads -0.1%, 1 head +0.3%.
-   EI-23 (rev 55) to FA, notice sent: proposes (a) 2 heads, (b) picks to E,
-   (c1) maps a cycle early (needs FA's rule: bypass xn heads and a crack's
-   remainder not offered the cycle after), else (c2) port budgets or (c3) a
-   stage. Probe: scratchpad/probe/probe.py <top> <file.sv> (no fanout term).
-   f65081066: picks' one-hot flopped at X2 (cr_src want <= 7.25, lead_d
-   <= 10), sibling j at E (dec_pick). EI-24 (rev 56; FA, TI (3)): NGD-5 on
-   kx->want, lead_cd03h->lead_d, head_cd04h->pay_d (D13's E partition);
-   dec_uop_of 34.2 NGD (nth bit 26.5; index list 6.6, formation 14.1);
-   proposes heads flopped in dec_emit at X2, index list, pay_d budget 16
-   (TI), and a kill rule. Notices to FA and TI sent.
-   Since: 84d6b51d9 NGD-7 port copies (xn, kx; both copies (* keep *),
-   X1's read fields via narrow kept inside-copies; only q->head_cd03h left,
-   which EI-24 (a) removes); cd8559e14 stage retags (xn_cd01h, lead_cd02h,
-   head_cd03h ports); 871c30c2f rdi AND-OR on D (CG-5 fixed), cg unit traces
-   g_s[0] (the replay failed since 611763fa0: S=0 default vs g_s[1]; per-S
-   units needed at step 5); d65f13601 header. Tip d65f13601, bench 3 seeds
-   PASS, 15 controls caught. dec_slot: NGD 45.7 f-f; CG exit 0 but CG-3 74%
-   medium on sl_en group (qs copies, rdi, scnt; needs 75%) and rdp idle.
-   dec_emit: NGD 48.5 (pay_d 48, the sibling formation); CG pass. Lint: 2
-   left, cv_cd02h/cvp_cd02h feedback (E flop read at X2): needs a
-   <module>.feedback.json signed by AR; raise after FA's EI-24 ruling.
-   NEXT: wait for FA on EI-23/24 and TI on EI-24 (3); then rebuild E per
-   the ruling; then dec_ctl (step 4), ccv_dec (step 5). Also open:
-   REG_LATE vs the skeleton's credits view (step 5).
+1. DEC RTL steps 2-3 IN PROGRESS on FA's D14 (DEC rev 71) and D15 (rev 72)
+   (rulings on EI-23/24; EI's reply EI rev 57, the build order: D14 (1),
+   D15 (1), D15 (3), D15 (2), then D14 (3) (c2), (4)). Worktree
+   /home/user/ei-rtl, branch ei-dec-emit (scratch, not pushed). History of
+   the branch to d65f13601: .claude/handoff/EI/history.md and the commits.
+   Since: 8021ae2ab model heads = 2 default (D14 (1); S1 vadd 1,364 at 6
+   and 2). 420d27262 D15 (1): dec_slot sends its offered heads' entries at
+   X2 (hd_cd02h; rdip/qso/xwp selects), dec_emit flops them (hd_cd03h, gate
+   per slot), lead_d from them, picked entries pe/pj flopped at E; rdp gone;
+   dec_x's X1 fields a third kept copy set (xd*), rdi kept, qp per entry;
+   budgets hd_cd02h 20/20 (dec_x 14.2 alone, 15.2 through the mux by probe);
+   tbtop dec_emit_hd + control hdgate. 79e81c00e D15 (3): dec_emit's kill
+   (kl, kc, ka, dm), kd per head loaded with the head (every head reloads
+   at kl, so held heads are marked from the D side; FA's 'own flop' marking
+   replaced by the reload; a kh pulse reg was 40% DCGE), hw_cd02h port
+   (warps alone; budgets 11/11), tbtop dec_emit_kill_held + kmark bin
+   (coverage), killx now hides kill_valid from dec_emit. d40941e7d pf from
+   the flopped picks. Bench 3 seeds PASS, 20 control lines OK.
+   Numbers at d40941e7d: dec_slot NGD f-f 45.3 (selection), hd out 17.9,
+   hw 9.7; CG-3 74% medium on sl_en (qs copies, rdi, rdip, scnt) STILL OPEN
+   (report to FA if it stays after (c2)); 45 of 64.7 flops outside rules.
+   dec_emit NGD f-f 45.6, pay_d 42-44 (formation: D15 (2) next), NGD-5
+   gone, NGD-7 cr_src valid_q (pre-existing: nxt reads uop_valid; fix by
+   own shadow), hw in 12.0, kill mask 10.0; CG clean, 106 of 108.6 flops
+   outside rules (TIGHT: cr_src's lo/count/ok/spend are 84 of them).
+   Lint: only cv/cvp feedback (needs dec_emit.feedback.json signed by AR).
+   NEXT: D15 (2) index list (X1 nibble popcounts from the raw mask, X2
+   finishes the list; overlay unused entry fields or +64 bits, say which;
+   ld.pred/st.pred), formation within pay_d 16 (TI-933, lands after TI's
+   FA-8 push, TI rings). Then D14 (3) (c2) with the fanout term and port
+   budgets; (c1) only if it fails; D14 (4) assertion and bins; a
+   landing-to-send microtest on both hosts (D15 (1)); report to FA. Then
+   dec_ctl (step 4), ccv_dec (step 5), REG_LATE vs the skeleton's view.
+   SW-17: on SWEEP-15's release, merge it; roster.json keeps SA's session,
+   SI's one entry and EI's session; gate-push.
 2. (was 1) DEC RTL step 1 LANDED: pushed eeb95869e (SCOPED PASS 39/39). TI-913
    merged (263ee9315), ei-dec-rtl-lead merged (b31f63b7f, then f21e537ef
    include ccv_ops_pkg.sv, b6e96ee91 qa_en gate). Register EI rev 54: row
