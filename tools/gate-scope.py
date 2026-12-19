@@ -340,6 +340,12 @@ MAP = [
     # MI's and DI's RTL benches (MI-16; DI-24 (4)) and the units check-cg and
     # check-ngd measure from the same directories.
     ("test/miu/", ["miu_rtl", "cg", "ngd"]),
+    # DCU's RTL in the SV top (DI-276, DI-277; MA 630, MA 635): the
+    # interim ccv_dcu driving the top beside the model as its shadow, in
+    # check-sv-hosted's CCV_DCU_RTL flow (svh), which links also runs whole.
+    # rtl/dcu/ (RTL) and sim/dcu/ reach both already.
+    ("test/dcu/ccv_dcu_svh.sv", ["svh", "links", "dcu_rtl"]),
+    ("test/dcu/svh.py", ["svh", "links", "dcu_rtl"]),
     ("test/dcu/", ["dcu_rtl", "cg", "ngd"]),
     # WI's RAU RTL benches (WI-45, rau_rtl) and units, and the model's
     # harness if it keeps fixtures there.
@@ -603,6 +609,12 @@ def selftest():
                     ("tools/check-syu-rtl.sh", {"syu_rtl"})):
         s, _ = scope([p])
         expect(s != ALL and need <= set(s), "%s skips one of %s: %s" % (p, sorted(need), s))
+    # DCU's RTL in the SV top (DI-277): its shadow wrapper and compare, the
+    # RTL and the model each reach the sv-hosted section and links.
+    for p in ("test/dcu/ccv_dcu_svh.sv", "test/dcu/svh.py", "rtl/dcu/ccv_dcu.sv",
+              "sim/dcu/dcu_core.cpp"):
+        s, _ = scope([p])
+        expect(s != ALL and {"svh", "links"} <= set(s), "%s skips svh or links: %s" % (p, s))
     s, _ = scope(["tools/interim-sums.json"])
     expect(s != ALL and {"cg", "ngd"} <= set(s), "interim-sums.json skips check-cg or check-ngd: %s" % s)
     cgb = os.path.join(ROOT, "test", "syu", "cg-build.sh")
