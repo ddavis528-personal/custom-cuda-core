@@ -43,23 +43,19 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
 A000000000000000000000. #53 Phase 2d, the interim ccv_dcu (Daniel: "start on the ccv_dcu top"). Work in
-   worktree $S/top (detached at ee9962058, all uncommitted; rtl/generated, sim/generated copied in from main,
-   never checked in). Files: test/dcu/gen-interim-top.py (generator: tp:<n> / 0:<n> inside cat, slice and
-   concat widths checked; offsets()/off support is a diagnostic only, drop before commit),
-   test/dcu/interim_top_conn.py (309 child inputs: 264 wired, 45 tp), rtl/dcu/ccv_dcu.sv + ccv_dcu.tp.txt
-   (84 instances, 157 tps; --check fresh; Verilator -Wall clean), run-rtl.sh ccv_dcu checks + control
-   wide (caught by hand), test/dcu/ngd-units.json unit dcu_top. Port lists $S/vp/dcu_<m>.txt.
-   L23 ruling MA 631/632 (option 3, IN-132 (b) per-kind keys "dcu_bctl[*].bh_cc04h", {i} where instances
-   differ, verified per instance, no state-read excuse; the 54 stay wired): check misnumbering, retag, DI
-   drafts ccv_dcu.feedback.json, MA signs (leave `by` for MA). IN-132 (a) interim-sums.json + per-kind lint:
-   NOT landed yet (IN rings DI). Misnumbering (cycle sum invariant under frame offsets; $S/lintoff.py):
-   FRAME = {wake:4, pf_bq:4, rslot:4} in interim_top_conn.py (gen-interim-top.py tag() shifts a port tag
-   by its instance's frame; tps tagged in the parent frame): 54 -> 49 keys, all real loops (fix, prefetch
-   phla/phv +14 included). Draft $S/fbdraft.json (49 keys; scripts fbshape/fbdraft/fbassert/reach.py in $S);
-   assert/control map by a subagent -> $S/fbmap.md; ~28 keys need new assertions + controls.
-   Also in $S/top (uncommitted at writing): Verilator -Wall fixes in children (bdat/bstm BANK param,
-   rarb WCR/NC/NG, wb WNB, bctl hpm prefix as rotate+mask: ALWCOMBORDER), so the suite's ccv_dcu lint
-   step passes. RTL suite dcutop2 ran on them.
+   worktree $S/top (detached; tip bbab9a6ac on gate-scratch/DI-top, parents 49e16cdad, 019f7f8af;
+   rtl/generated, sim/generated copied in from main, never checked in). Generator
+   test/dcu/gen-interim-top.py + test/dcu/interim_top_conn.py (FRAME = {wake:4, pf_bq:4, rslot:4}: L23
+   misnumbering 54 -> 49 keys, all real loops); rtl/dcu/ccv_dcu.sv + ccv_dcu.tp.txt (84 instances, 157
+   tps; --check fresh); children -Wall clean; test/dcu/ngd-units.json unit dcu_top.
+   L23 (MA 631/632, option 3, IN-132 (b)): rtl/dcu/ccv_dcu.feedback.json DRAFTED (49 per-kind keys, `by`
+   left for MA; regenerate with python3 $S/mkfb.py $S/fbdraft.json <out>, its map of keys to
+   assert/control/why). New guards + controls (run-rtl asserts lines): bctl_store_booked (store_nobook,
+   dcu_bctl_snb), bctl_mue_withholds (mue_ignored, _mui), bctl_cap_holds (nocap, _ncp), bctl_khd_wb (khd_wb,
+   _khd0; the khd0 scoreboard control now runs with assertOn(false), the bench's rule), pf_st_sfull_refused
+   (sfull_ignored, dcu_pf_st_sfi). Suite dcutop3 green: 213 PASS/caught, 0 NOT CAUGHT.
+   DI-273 (rev 320, .497111) to MA for signing, notified. IN-132 (a) interim-sums.json + per-kind lint: NOT
+   landed (IN rings DI); then lint ccv_dcu with the declarations.
    MA 630 (rev 628) conditions for the 2d exit: tps off the L1-hit path allowed IF each tp checked idle every
    cycle (miss kernel = negative control), dcu_err lands, sums per module over the named interim top;
    ccv_dcu becomes an RTL top only when tp.txt is empty.
@@ -348,7 +344,7 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 
 ## Register bookmarks
 Now: MI 256, MA 632, AR 589, OA 726, TI 903, OI 633, DA 157, RA 248, RI 170, WA 220, IS 250, CP 191,
-WI 156, PI 89, SW 45, IN 116, Conventions 24, DI 319. DI tab last row DI-272 (rev 319, m8yvbw8rqgz.496093; confirm by read).
+WI 156, PI 89, SW 45, IN 116, Conventions 24, DI 320. DI tab last row DI-273 (rev 320, m8yvbw8rqgz.497111; confirm by read).
 Sweep 12-15 (read since): MI 221, MA 557, AR 513, OA 663, TI 784, OI 576, DA 144, RA 214, RI 143,
 WA 167, IS 217, CP 169, WI 117, PI 53, SW 31 (SWEEP-8 src 86671343e merged on main; DI rides SWEEP-9),
 IN 37 (node a6dde2ca-33a6), Conventions 24, DI 277. DI tab last row DI-229 (.421305): answers all 19 SW-route rows (MA 530-550, PI 48/50/51, RI 139 (4), TI 781); DI-228 (.420928) re:IN-38. 9036400fa SCOPED PASS, pushed.
