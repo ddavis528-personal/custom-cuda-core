@@ -732,6 +732,18 @@
       "doc": "The bound SYU sends on ccv_syu_cru_wait for an mwait whose own bound is 0 (none): ISA section 1's forward progress for a monitored wait no store ever wakes. A placeholder; an early wake is legal."
     },
     {
+      "name": "CCV_W_BAR_INIT_COUNT",
+      "value": 10,
+      "status": "isa",
+      "source": "ISA v1.9 section 3, Format E bar.init (O-74, IS-22); TI-862 (9)",
+      "doc": "bar.init's expected arrival count, 1 to 1023 (0, every live lane): ccv_ooe_syu_bar's init_count overlay on a kind-7 report.",
+      "isa": {
+        "doc": "isa-v1.9-operation-map-and-encoding.md",
+        "quote": "| `[26:17]` | 10 | expected arrival count |",
+        "value": "q[2]"
+      }
+    },
+    {
       "name": "CCV_W_WAIT_COUNT",
       "value": 32,
       "status": "arch",

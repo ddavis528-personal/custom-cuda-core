@@ -351,7 +351,7 @@ int main(int argc, char **argv) {
                       brk == "lead-src2-copy" || brk == "lead-sec-superset" || brk == "lead-sec-cont" ||
                       // decode-queue credits across a demotion (OA 455 A; AR 395, TI-493)
                       brk == "due-epoch-lost" || brk == "no-straggler-walk" || brk == "straggler-early-credit" ||
-                      brk == "mig-before-credits" ||
+                      brk == "mig-before-credits" || brk == "kill-credit-return" ||
                       brk == "bank-credit-ignore" || brk == "dcu-extra-credit" || brk == "fet-ignore-held" ||
                       brk == "dcu-drop-answers" || brk == "dcu-pf-late-keeps-count" || brk == "cru-cfg-no-write" || brk == "barrier-no-demote" || brk == "admit-evt-wrong-slot" || brk == "bar-count-zero" || brk == "park-reread-ce-retires" || brk == "dcu-park-ce-unmerged-kept" || brk == "dcu-park-ce-merge-owed-only" || brk == "dcu-ecc-recode" || brk == "dcu-drop-credit" || brk == "dcu-ft-margin" ||
                       brk == "wp-late-at-due" || brk == "mce-no-exempt" || brk == "miu-keep-credit" ||

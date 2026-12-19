@@ -128,6 +128,56 @@
       "end": "pca_rcu_mig@pca",
       "form": "COMB",
       "why": "WA re:PI-15 (WA rev 141; PCA tab rev 95), declared now, not held for PCA's RTL top: PCA's sending end of ccv_pca_rcu_mig (the restore rows), matching rcu_pca_mig@rcu (AR 429, TI-780). The RTL lock-steps against the model with no cycle allowed on this channel, so the model runs COMB in both hosts before Phase 2's block lockstep; CCV_PCA_RESTORE_BOUND (80, TI-777) is derived at the COMB loop of 8. RCU returns the credit from a flop at 0 NGD on its side (AR 442 (2)); the 8-cycle loop with RCU's FIFO of 4 is RA 185 (1), RI-85."
+    },
+    {
+      "end": "rau_fet_launch@rau",
+      "form": "REG",
+      "why": "WA re:WI-97 (WA tab rev 223), declared by RAU's architect on WI-97 (WI tab rev 159): RAU's ten sending ends (rau_ctx's eight, rau_intake's grid_evt, rau_admit's spm_zero) are built as ccv_common_cr_src AVAIL \"REG\" and are no_flop ends (CR_*_FLOPPED 0 in ccv_rau_cr.svh), where REG is allowed; rau_ctx's loop is full rate at 4 (RT_ABUT 2 + TURNAROUND 2) under REG, measured and formal (WI). Declared ahead of ccv_rau's RTL top so DEPTH stays CCV_CREDIT_DEPTH when it lands; the DPI host's Sender is REG already."
+    },
+    {
+      "end": "rau_ooe_alloc@rau",
+      "form": "REG",
+      "why": "WA re:WI-97 (WA tab rev 223), declared by RAU's architect on WI-97 (WI tab rev 159): RAU's ten sending ends (rau_ctx's eight, rau_intake's grid_evt, rau_admit's spm_zero) are built as ccv_common_cr_src AVAIL \"REG\" and are no_flop ends (CR_*_FLOPPED 0 in ccv_rau_cr.svh), where REG is allowed; rau_ctx's loop is full rate at 4 (RT_ABUT 2 + TURNAROUND 2) under REG, measured and formal (WI). Declared ahead of ccv_rau's RTL top so DEPTH stays CCV_CREDIT_DEPTH when it lands; the DPI host's Sender is REG already."
+    },
+    {
+      "end": "rau_ooe_demote@rau",
+      "form": "REG",
+      "why": "WA re:WI-97 (WA tab rev 223), declared by RAU's architect on WI-97 (WI tab rev 159): RAU's ten sending ends (rau_ctx's eight, rau_intake's grid_evt, rau_admit's spm_zero) are built as ccv_common_cr_src AVAIL \"REG\" and are no_flop ends (CR_*_FLOPPED 0 in ccv_rau_cr.svh), where REG is allowed; rau_ctx's loop is full rate at 4 (RT_ABUT 2 + TURNAROUND 2) under REG, measured and formal (WI). Declared ahead of ccv_rau's RTL top so DEPTH stays CCV_CREDIT_DEPTH when it lands; the DPI host's Sender is REG already."
+    },
+    {
+      "end": "rau_syu_alloc@rau",
+      "form": "REG",
+      "why": "WA re:WI-97 (WA tab rev 223), declared by RAU's architect on WI-97 (WI tab rev 159): RAU's ten sending ends (rau_ctx's eight, rau_intake's grid_evt, rau_admit's spm_zero) are built as ccv_common_cr_src AVAIL \"REG\" and are no_flop ends (CR_*_FLOPPED 0 in ccv_rau_cr.svh), where REG is allowed; rau_ctx's loop is full rate at 4 (RT_ABUT 2 + TURNAROUND 2) under REG, measured and formal (WI). Declared ahead of ccv_rau's RTL top so DEPTH stays CCV_CREDIT_DEPTH when it lands; the DPI host's Sender is REG already."
+    },
+    {
+      "end": "rau_miu_cta@rau",
+      "form": "REG",
+      "why": "WA re:WI-97 (WA tab rev 223), declared by RAU's architect on WI-97 (WI tab rev 159): RAU's ten sending ends (rau_ctx's eight, rau_intake's grid_evt, rau_admit's spm_zero) are built as ccv_common_cr_src AVAIL \"REG\" and are no_flop ends (CR_*_FLOPPED 0 in ccv_rau_cr.svh), where REG is allowed; rau_ctx's loop is full rate at 4 (RT_ABUT 2 + TURNAROUND 2) under REG, measured and formal (WI). Declared ahead of ccv_rau's RTL top so DEPTH stays CCV_CREDIT_DEPTH when it lands; the DPI host's Sender is REG already."
+    },
+    {
+      "end": "rau_rcu_mig@rau",
+      "form": "REG",
+      "why": "WA re:WI-97 (WA tab rev 223), declared by RAU's architect on WI-97 (WI tab rev 159): RAU's ten sending ends (rau_ctx's eight, rau_intake's grid_evt, rau_admit's spm_zero) are built as ccv_common_cr_src AVAIL \"REG\" and are no_flop ends (CR_*_FLOPPED 0 in ccv_rau_cr.svh), where REG is allowed; rau_ctx's loop is full rate at 4 (RT_ABUT 2 + TURNAROUND 2) under REG, measured and formal (WI). Declared ahead of ccv_rau's RTL top so DEPTH stays CCV_CREDIT_DEPTH when it lands; the DPI host's Sender is REG already."
+    },
+    {
+      "end": "rau_fet_mig@rau",
+      "form": "REG",
+      "why": "WA re:WI-97 (WA tab rev 223), declared by RAU's architect on WI-97 (WI tab rev 159): RAU's ten sending ends (rau_ctx's eight, rau_intake's grid_evt, rau_admit's spm_zero) are built as ccv_common_cr_src AVAIL \"REG\" and are no_flop ends (CR_*_FLOPPED 0 in ccv_rau_cr.svh), where REG is allowed; rau_ctx's loop is full rate at 4 (RT_ABUT 2 + TURNAROUND 2) under REG, measured and formal (WI). Declared ahead of ccv_rau's RTL top so DEPTH stays CCV_CREDIT_DEPTH when it lands; the DPI host's Sender is REG already."
+    },
+    {
+      "end": "rau_pca_mig@rau",
+      "form": "REG",
+      "why": "WA re:WI-97 (WA tab rev 223), declared by RAU's architect on WI-97 (WI tab rev 159): RAU's ten sending ends (rau_ctx's eight, rau_intake's grid_evt, rau_admit's spm_zero) are built as ccv_common_cr_src AVAIL \"REG\" and are no_flop ends (CR_*_FLOPPED 0 in ccv_rau_cr.svh), where REG is allowed; rau_ctx's loop is full rate at 4 (RT_ABUT 2 + TURNAROUND 2) under REG, measured and formal (WI). Declared ahead of ccv_rau's RTL top so DEPTH stays CCV_CREDIT_DEPTH when it lands; the DPI host's Sender is REG already."
+    },
+    {
+      "end": "rau_cru_grid_evt@rau",
+      "form": "REG",
+      "why": "WA re:WI-97 (WA tab rev 223), declared by RAU's architect on WI-97 (WI tab rev 159): RAU's ten sending ends (rau_ctx's eight, rau_intake's grid_evt, rau_admit's spm_zero) are built as ccv_common_cr_src AVAIL \"REG\" and are no_flop ends (CR_*_FLOPPED 0 in ccv_rau_cr.svh), where REG is allowed; rau_ctx's loop is full rate at 4 (RT_ABUT 2 + TURNAROUND 2) under REG, measured and formal (WI). Declared ahead of ccv_rau's RTL top so DEPTH stays CCV_CREDIT_DEPTH when it lands; the DPI host's Sender is REG already."
+    },
+    {
+      "end": "rau_spm_zero@rau",
+      "form": "REG",
+      "why": "WA re:WI-97 (WA tab rev 223), declared by RAU's architect on WI-97 (WI tab rev 159): RAU's ten sending ends (rau_ctx's eight, rau_intake's grid_evt, rau_admit's spm_zero) are built as ccv_common_cr_src AVAIL \"REG\" and are no_flop ends (CR_*_FLOPPED 0 in ccv_rau_cr.svh), where REG is allowed; rau_ctx's loop is full rate at 4 (RT_ABUT 2 + TURNAROUND 2) under REG, measured and formal (WI). Declared ahead of ccv_rau's RTL top so DEPTH stays CCV_CREDIT_DEPTH when it lands; the DPI host's Sender is REG already."
     }
   ],
   "links": []

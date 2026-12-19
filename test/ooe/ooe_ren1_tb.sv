@@ -197,6 +197,7 @@ module ooe_ren1_tb #(
     .q_idx_cq01h(q_idx), .q_galloc_cq01h(q_galloc), .q_palloc_cq01h(q_palloc), .q_g_cq01h(q_gv),
     .q_gl_cq01h(q_gl), .q_p_cq01h(q_pv), .q_pl_cq01h(q_pl), .q_gk_cq01h(q_gk), .q_pk_cq01h(q_pk),
     .pn_gname_cq01h(pn_gname), .pn_pname_cq01h(pn_pname), .q_gs_cq01h(q_gs),
+    .q_rs_cq01h('0), .q_rpos_cq01h('0),
     // Whole rows here (NS 0): rename_tb's sectioned build holds the narrow names.
     .q_slot_cq01h('0), .q_gwe_cq01h('0), .q_na_cq01h('0), .q_nw_cq01h('0), .q_nal_cq01h('0),
     .q_nhm_cq01h('0), .q_nk_cq01h({R{2'b01}}), .cand_v_cq01h('0),

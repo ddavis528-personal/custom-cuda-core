@@ -613,7 +613,7 @@ dcu=model slotform dcu_evict=51
 dcu=model,miu=model slotform dcu_evict=57 frame_lookups=64
 dcu=model waypred dcu_wp_wrong=2
 dcu=model,miu=model waypred dcu_wp_wrong=2 l1_hit=2 l1_late=2
-miu=model fet-reset-on-kill scen=rope:9
+miu=model fet-reset-on-kill scen=rope:4:dcu=model
 miu=model held-wait demote=890
 dcu=model held-wait demote=890
 dcu=model,miu=model fet-reset-on-kill scen=rope:4
@@ -2335,8 +2335,15 @@ CCV_DCU_UE_INJECT=2 "$SKEL" --kernel build/oracle/predswap/oracle.jsonl --break 
 # Under the MIU model with the DCU stub no scenario reaches that race (MI-170:
 # 160 tried, 101 reaching the machine check): scen=none runs it under the
 # stubs and the pair only, never a weaker check.
+# A third field, dcu=model, runs the control under the DCU model when this
+# set's own DCU reaches no such moment: OI's 4570baf19 (V-64 from the
+# dequeue) moved rope:9's free out of the kill under the MIU model with the
+# DCU stub, and 163 machine-checked runs (every kernel, injects 1-10) reach
+# none, so this set runs the pair's rope:4 and the FET check still fires
+# in every gate rather than going unrun (TI-917).
 frk=$(impl_pins fet-reset-on-kill scen=ropediv:3); frk=${frk#scen=}
-[ "$frk" = none ] || CCV_DCU_UE_INJECT=${frk#*:} "$SKEL" --kernel "build/oracle/${frk%%:*}/oracle.jsonl" --break fet-reset-on-kill >"$(uelog "${frk%%:*}" fet-reset-on-kill)" 2>&1
+frk_dcu=""; case "$frk" in *:*:dcu=model) frk_dcu=model; frk=${frk%:dcu=model} ;; esac
+[ "$frk" = none ] || env ${frk_dcu:+CCV_DCU_IMPL=$frk_dcu} CCV_DCU_UE_INJECT=${frk#*:} "$SKEL" --kernel "build/oracle/${frk%%:*}/oracle.jsonl" --break fet-reset-on-kill >"$(uelog "${frk%%:*}" fet-reset-on-kill)" 2>&1
 why=""
 [ "$(cover "$(uelog hit ue-no-track)" machine_check)" = 0 ] && [ "$(cover "$(uelog hit ue-no-track)" ue_recover)" -gt 1 ] || why="$why ue-no-track"
 [ "$(field "$(uelog predswap ue-dirty-recover)" check_failures)" -gt 0 ] || why="$why ue-dirty-recover"
@@ -3267,12 +3274,13 @@ for spec in "stream|2930|CCV_RAU_IMPL=model CCV_MIU_IMPL=model CCV_RAU_DEMOTE=ml
   fi
 done
 # MA-62's two controls in the MIU model (CCV_MIU_BREAK, MI-172), on the
-# 1940 kill above: kill-cmpl-across-slots sends kill completions one a cycle
+# kill at 1960 (1940 under the OOE model before rs_free_lag 1 and the
+# rotation step-back saw one completion at once): kill-cmpl-across-slots sends kill completions one a cycle
 # across all slots, as before MA rev 488, so the 27th leaves at 26;
 # kill-cmpl-late holds the first past the bound. Each must trip MIU's bound.
 # The kill's cycle per implementation set (IMPL_PINS): under the DCU model
 # 1940 sees too few completions at once, 2000 enough.
-kca=$(impl_pins kill-cmpl at=1940); kca=${kca#at=}
+kca=$(impl_pins kill-cmpl at=1960); kca=${kca#at=}
 for brk in kill-cmpl-across-slots kill-cmpl-late; do
   log="$B/kernel_cru-script_$brk.log"
   CCV_RAU_IMPL=model CCV_MIU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_MIU_BREAK=$brk CCV_CRU_SCRIPT="$kca kill 0" \
