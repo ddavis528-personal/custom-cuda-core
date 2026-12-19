@@ -1090,10 +1090,14 @@ enum : unsigned { kSerNone = 0, kSerChwidth = 1, kSerBarrier = 2, kSerExit = 3, 
                   kSerNop = 5, kSerTWait = 6, kSerMWait = 7, kSerMonitor = 8, kSerBarInit = 9 };
 // kSerMonitor (MONITOR's arm, reported at retire as bar_kind 6) and
 // kSerBarInit (BAR_INIT, bar_kind 7, init_count in phase_mask[9:0]): SA's SYU
-// batch (TI-862 (9)). Decoded; their reports and senders follow TI's rows
-// (OI-424, OI-425). Until then each is a serial-free uop. 10-15 spare.
+// batch (TI-862 (9)). kSerBarInit (OI-424, SI-12): OOE completes it without
+// issue, as an unguarded barrier (barNop), and reports it at retire as kind
+// 7, its id DEC's imm[5:0] and init_count imm[15:6]. kSerMonitor's report
+// and sender follow OI-425; until then it is a serial-free uop. 10-15 spare.
 inline bool isBarrierSer(unsigned s) { return s == kSerBarrier || s == kSerArrive; }
 inline bool isWaitSer(unsigned s) { return s == kSerTWait || s == kSerMWait; }
+/// A barrier init (OI-424): id in imm[5:0], init_count in imm[15:6].
+enum : unsigned { kBarInitIdBits = 6, kBarInitCountBits = 10 };
 
 /// What A-75 has yet to put on ccv_dec_ooe_uop. Until it does, the adapter
 /// derives these from the skeleton's opcode table -- the one place OOE still
@@ -1188,6 +1192,8 @@ inline bool parkedIdle(const Uop &u) { return isParkSer(u.attr.serial) && u.all_
 /// completion, reporting the arrive to SYU at retire. `ignore_miu` is the
 /// bar-nop-release control (inject_bar_nop_release).
 inline bool barNop(const Uop &u, bool ignore_miu = false) {
+  // A barrier init (OI-424, SI-12) reads nothing and has no lanes: always so.
+  if (u.attr.serial == kSerBarInit) return true;
   return isBarrierSer(u.attr.serial) && !u.shape.guard && !u.shape.pdata && (ignore_miu || !u.attr.rs_miu);
 }
 /// serial 5 (RA-16 (f), OA's rev 393): C_RECONV, which DEC sends with
@@ -1385,7 +1391,7 @@ struct Bar {            ///< ccv_ooe_syu_bar (TI-40): a report at retire
   bool held = false;             ///< a converged wait OOE holds rename behind
   uint64_t tid = 0;
 };
-enum : unsigned { kBarArrive = 0, kBarWait = 1, kBarWaitPhase = 2, kBarExit = 3, kBarTWait = 4, kBarMWait = 5 };
+enum : unsigned { kBarArrive = 0, kBarWait = 1, kBarWaitPhase = 2, kBarExit = 3, kBarTWait = 4, kBarMWait = 5, kBarInit = 7 };
 
 /// Everything the core sends in one cycle. The adapter drains it.
 struct Outputs {

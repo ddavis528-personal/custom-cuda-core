@@ -84,7 +84,7 @@ uint32_t attr(bool miu, bool rcu, bool cross, bool wg, bool wp, unsigned memk, b
 }
 
 enum Kind { kLane, kRcuOp, kSetp, kPlogic, kLoad, kStore, kBranch, kExit, kBarrier, kChw, kSfu, kFp, kAtomic, kColl, kReconv,
-            kWait };
+            kWait, kBarInitOp };
 
 /// A kind's unit (its lat_class) and its consumer group (Config::byp).
 unsigned unitOf(Kind k) { return k == kLane || k == kSetp || k == kFp || k == kAtomic ? 1 : k == kSfu ? 4 : k == kColl ? 5 : 0; }
@@ -267,6 +267,10 @@ Uop makeUop(const Op &o, unsigned warp, uint64_t tid, unsigned epoch, unsigned c
   case kWait:     // nanowait / mwait (OI-386): RCU reads rs, no destination
     u.attr_raw = attr(0, 1, 0, 0, 0, 0, 0, o.mwait ? kSerMWait : kSerTWait, 0);
     u.shape.final_exit = o.final;   // with mark: parked idle (FA-30)
+    break;
+  case kBarInitOp:   // bar.init #id, n (OI-424): serial 9, control class; id imm[5:0], n imm[15:6]
+    u.attr_raw = attr(0, 1, 0, 0, 0, 0, 0, kSerBarInit, 0);
+    u.imm = o.chw;     // the encoded operand bits
     break;
   case kReconv:   // C_RECONV: serial 5, every other attribute bit 0 (OA rev 393)
     u.attr_raw = attr(0, 0, 0, 0, 0, 0, 0, kSerNop, 0);
@@ -4795,6 +4799,37 @@ void testParkedIdle() {
   }
 }
 
+/// A barrier init (OI-424, SI-12): serial 9 completes in OOE without
+/// issue and is reported at retire as kind 7, barrier_id imm[5:0] and
+/// init_count imm[15:6] on phase_mask, with nothing held and no error.
+void testBarInit() {
+  g_test = "barrier init";
+  Config c = baseConfig();
+  c.l1_spec = false;
+  Env e(c);
+  e.keep_log = true;
+  std::vector<Op> p;
+  Op a; a.k = kLane; a.dst = 1; a.nsrc = 1; p.push_back(a);
+  Op b; b.k = kBarInitOp; b.chw = 5u | 37u << 6; p.push_back(b);   // bar.init #5, 37
+  Op z; z.k = kBarInitOp; z.chw = 63u; p.push_back(z);             // bar.init #63, 0
+  Op ex; ex.k = kExit; p.push_back(ex);
+  e.launch(0, 0, p);
+  for (unsigned k = 0; k != 60; ++k) e.step();
+  std::vector<Bar> v = barsOf(e);
+  EXPECT(v.size() == 3, "%zu reports, want two inits and the exit's", v.size());
+  if (v.size() == 3) {
+    EXPECT(v[0].kind == kBarInit && v[0].barrier_id == 5 && v[0].phase_mask == 37 && !v[0].held,
+           "first: kind %u id %u count %u held %d, want kind 7 id 5 count 37", v[0].kind, v[0].barrier_id, v[0].phase_mask,
+           int(v[0].held));
+    EXPECT(v[1].kind == kBarInit && v[1].barrier_id == 63 && v[1].phase_mask == 0, "second: kind %u id %u count %u, want 7 63 0",
+           v[1].kind, v[1].barrier_id, v[1].phase_mask);
+    EXPECT(v[2].kind == kBarExit, "third: kind %u, want the exit's", v[2].kind);
+  }
+  EXPECT(issueCount(e, 2) == 0 && issueCount(e, 3) == 0, "a barrier init issued (%u, %u)", issueCount(e, 2), issueCount(e, 3));
+  EXPECT(e.core.counters["bar.report.init"] == 2, "bar.report.init %llu", (unsigned long long)e.core.counters["bar.report.init"]);
+  EXPECT(e.core.counters["errors"] == 0, "errors");
+}
+
 void testBarrierTimer() {
   // Held wait; a marked lane op (no start: AR's rev 186); a marked partial
   // exit; a marked partial exit with more behind it. FA-30 (OA 711): a
@@ -9007,6 +9042,7 @@ int ooeTestScenario(const std::string &scenario, unsigned seeds, unsigned idle_c
     testRetCount();
     testBarrierTimer();
     testParkedIdle();
+    testBarInit();
     testWaitReport();
     testSlotRandom(seeds * 4);
   } else if (scenario == "ratmap") {
@@ -9247,6 +9283,7 @@ int main(int argc, char **argv) {
   testBarPend();
   testBarrierTimer();
   testParkedIdle();
+  testBarInit();
   testWaitReport();
   testSerialDecode();
   testBarrierFault();
