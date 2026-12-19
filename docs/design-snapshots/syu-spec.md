@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=SYU rev=113 exported=2026-12-19 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *SYU*, at revision 113 on 2026-12-19 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=SYU rev=115 exported=2026-12-19 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *SYU*, at revision 115 on 2026-12-19 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # SYU — barrier synchronisation unit
 
@@ -279,6 +279,7 @@ The RTL is a transcription of SI’s model, `sim/syu/syu_core.cpp`, cut into mod
 2. **P2, completions move at C2.** A completion (M’s or the drain’s) moves its waiters 2 cycles after it is applied (the model takes 1). A barrier lane records the entry’s parity as M records it, in the expect bit that a barrier lane does not use today. A completion releases it only when `first` and the completion’s parity is the recorded one flipped (the completion carries the parity after the flip, as `complete()` does). The same-cycle exclusion in `moveWaiters` goes: a lane that waits in the next phase now differs by parity. A test: the parity match with no exclusion passes every barrier test. Control `syu-bar-no-parity`: matching on id alone fails a test in which a lane re-waits within 2 cycles of a completion.
 3. **P3, the drain yields to M.** A check-set drain at cycle t applies only if M completes nothing at t. The C1 flop takes M’s completion first, and the check bit clears only when the drain applies. The model drains when C is empty, so it can apply a drain and an M completion in one cycle. Both feed one C1 flop now. The check hold (S5a (j)) bounds stand; SI reports the drain bin’s new peak.
 4. **P4, kill from the mask’s flop (SI-9 (3)).** The slice reads the kill mask from front’s boundary flop, never raw from the port, so a kill acts a cycle later than in the model so far, in both the model and the RTL. The kill lead folds into ev. kill\_ack’s worst case is then the pipeline depth, 6, plus two: still within `CCV_SYU_KILL_ACK_BOUND` = 8. SI reports the peak.
+5. **P5, a context wins A only in a quiet cycle (SI-13).** A slice may win A only in a cycle in which nothing else changes it: no lead, no wake bit, no deferred clear. Its candidate flops carry that exclusion, computed from the next state together with the next cycle’s ev, wake bits and won-deferred flops. So the slice is never clocked in its win cycle. Every clear lands a cycle later as the deferred clear, and S15’s in-cycle clear path goes. The winner’s pend still holds the lanes it sent, so ans reads the payload from it a cycle after the win (S16). SI measures the cycle cost in the model; a candidate that coincides with an event waits a cycle.
 
 **Confirmed with P1 to P3 (SI-9 (1)):** (a) An op that D takes ends that cycle’s take, so it applies at M ahead of the report behind it, which is younger. (b) A queued 0 popped for CRU leaves timer\_live. Only a twake, or op 1’s reset, clears it. A 0 queued ahead of a count (cruSend) went out while the count’s deadline was live, so clearing on that pop was wrong. A spare 0 later costs one CRU intake slot and does nothing (AR 560). (c) A timed wait whose lanes are all guard-false passes at once, but still sends CRU its count, which D reserved, and sets timer\_live. A 0 there could clear a live deadline of the warp’s other lanes. Its twake may set wake\_pending: a legal early return (SA-27). M0 after P1 to P3: S1 without wait +0.019%, as before; cm32 and cm128 0.000%.
 
@@ -316,6 +317,8 @@ The candidate flops are written from the next state: fet = valid and resident an
 
 So a slice waiting for credit, or losing the find-first, is not clocked. The ungated flops are ev, the two won-deferred, tw and mw: 5, within the module’s allowance. tw and mw stay in the enable while a wake waits for its find-first; wakes are rare, and SI measures DCGE in the three scenarios. The deferred clear is cycle-exact against the model: the slice’s state is unchanged between t and t+1 by construction, the clear lands before t+1’s events, and the find-first masks the deferred slice’s stale candidates. A bench control drops that mask.
 
+**Under P5 (SI-13), which replaces the twist above.** No win lands in an enabled cycle, so every clear is the deferred clear, and it comes from the slice’s own flops: the lane mask it sent is its pend, unchanged since the win. ans keeps no send flops for it. The slice’s new outputs are its two won-deferred flops (wdr for the rel channels, wdx for the cancel), which give ans its payload select (S16). The candidate flops carry P5’s exclusion. The mask on stale candidates and its bench control stay. Its input from ans is go per channel; port budgets as S15’s depth ruling.
+
 **NGD** (estimates; SI measures):
 
 - **Measured (SI-9).** 38.0 flop to flop at C = 0, 40.6 at C = 31, 32.1 without the fanout term. S15’s first estimate, 18, missed the fanout and the serial chain. The cone stays one cycle, and its structure changes as R1 to R4 say.
@@ -343,6 +346,16 @@ So a slice waiting for credit, or losing the find-first, is not clocked. The ung
 ### S16. syu\_ans, stage A (SI’s next module)
 
 One instance. It holds what the model’s `stageA` and `killCheck` decide and what `cru_q_` holds: four credited sending ends, the cru FIFO and its reservation, and kill\_ack. It holds no per-context state: the slices hold that, and ans repeats their choices from the same flops.
+
+**SI-13’s ruling, which replaces “The choice” and the payload below.** As first written, S16 sent in one cycle, from the find-first through the end’s go and the FIFO pop: 45.9 NGD. Its own payload registers also failed CG-3. Now:
+
+- **ans decides no winner.** Each channel’s want is the OR over the slices of (candidate, not won-deferred, not killed this cycle), ANDed with can. That is “some slice wins” without the find-first: about 8 NGD, then the end’s go. The slices’ find-first picks the winner as before, under the same can.
+- **The payload comes a cycle later from the winner.** The winning slice’s won flop (wdr, or wdx for the cancel) is a one-hot. Under P5 every win is a deferred one, so the winner’s pend still holds the lanes it sent. The cycle after go, ans muxes the warp id and fet\_rel’s lane mask from those flops into the end’s own payload register, which its valid flop enables (FLOPPED 0). ans keeps no payload register.
+- **Assertion:** one slice’s won flop per channel the cycle after go, and none without go.
+- **The cru FIFO keeps pointers.** The kill voids its masked entries and the pop skips them, in the same order out. The pop runs under the valid flop, off go’s path.
+- **SI-13 (a) is accepted:** the ends’ credit off the wire at FLOPPED 0; cxok as a pure flop, one credit short except after a cycle in which D reserved; cru\_free as an ans flop; kill\_ack falls as the kill acts, with its epoch.
+- **SI-13 (c) is accepted:** no record of sends for kill\_ack while SYU’s four channels have no repeater stage (assertion no\_masked\_send). If any of them gains a stage, the record comes back.
+- **Clock gating:** cr\_src’s credit counters follow RI-14’s precedent, a credit waiver citing it. Every other ungated flop fits the module’s allowance; recount it once the payload registers are gone.
 
 **Ports to the outside** (`schema/interfaces.json`, the generated SYU port list). ccv\_syu\_ooe\_rel, ccv\_syu\_fet\_rel, ccv\_syu\_rau\_ready and ccv\_syu\_cru\_wait each go through `ccv_common_cr_src`, with the FLOPPED and AVAIL forms that `params/links.json` gives each channel. The valid leads the payload by a cycle as the end requires, so a payload register is enabled by the end’s go flop. ccv\_syu\_kill\_ack is a flop. The credit returns come in on the ends’ boundary flops.
 
