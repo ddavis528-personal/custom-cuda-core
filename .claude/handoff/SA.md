@@ -142,6 +142,13 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   no_stall); kill's voided count to cfree/cxok a cycle late (model rule); 12 credit-following flops
   = credit waiver (RI-14, SI writes); P5 exclusion = cand & ~ctx_en after the flops (S14 fixed: SA's
   cycle-ahead text broke CG-5); 9-slot age-matrix FIFO replaces pointers.
+  syu_ans DONE in rtl/syu (SI). SI-15 ANSWERED (SA tab rev 53, SYU rev 120): S17 syu_front written.
+  Rulings: syu_arr WITHDRAWN, macros in syu_bar (re/we = instantiator's own flops, CG-5; re = bar's
+  superset lead flop); receiving ends flopped at the RTL top (wrapper boundary flop = R). New model
+  changes P6 (D takes at landing: arrived+1-bnd_rx<=now) and P7 (check hold from check set at cycle
+  start + fx/M look-ahead). front's gates open only on its own flops; foreign reads are data selects.
+  Open Q to SI: is fx what syu_ctx's X lead input takes. Next from SA: syu_bar split ruling, then the
+  top (ccv_syu: clock, CSR responder).
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
   Q1 flops, Q3 ungated twake/mwake masks, Q4 SYU sends 0 per killed ctx),
@@ -152,7 +159,7 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
 - Bookmarks: AR 589, OA 705, IS 250, TI 861, OI 611, CP 191, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 50,
-  FA 51, SA 52, SI 27, DA 155, WA 209. 
+  FA 51, SA 53, SI 30, DA 155, WA 209. 
 - Newest SWEEP source merged: 7821568 (2026-12-18).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.

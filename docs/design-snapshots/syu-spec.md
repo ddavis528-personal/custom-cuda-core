@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=SYU rev=118 exported=2026-12-19 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *SYU*, at revision 118 on 2026-12-19 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=SYU rev=120 exported=2026-12-19 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *SYU*, at revision 120 on 2026-12-19 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # SYU — barrier synchronisation unit
 
@@ -257,7 +257,7 @@ The RTL is a transcription of SI’s model, `sim/syu/syu_core.cpp`, cut into mod
 | --- | --- | --- |
 | `ccv_syu` | Instances and wires only. Clock (`ccv_common_clk`) and the flopped reset as the RCU convention places them. | 0 |
 | `syu_front` (R, D) | The bar queue (4) and the op queue (4), the ordered take (report first at a tie), the CTA slot table (8 x 44), D’s decisions (entry, cru reservation, the check hold with its look-ahead, the counted hold), the array read, the bar and alloc credit returns, the kill boundary flops, and the op pipe O1 and O2 (S14 (P1)). | 1,400 |
-| `syu_arr` | The two `ccv_common_rf_1r1w` W=256 D=32 macros (A0, A1) and their array clock gate. | macros |
+| `syu_arr` | The two `ccv_common_rf_1r1w` W=256 D=32 macros (A0, A1) and their array clock gate. Withdrawn by S17 (1): the macros sit in syu\_bar, whose M flops drive we. | macros |
 | `syu_bar` (X, M, bar side of C) | X and M stage flops, the M/W forward and W (256), row-valid (512), covered (512), live (1,024, which feeds covered), the barrier entries (64 x 21), the check set (128), the count split, the completion tests, the check-set drain, the C1 and C2 completion flops, and its own copy of the slot fields it reads. | 5,000 |
 | `syu_ctx #(.C)` x 32 | One context: per-lane wait (224), pending (32), 12 flags (S2’s 11 without live, plus killed), 3 candidate flops, leads and output copies. S15. | 32 x 310 |
 | `syu_ans` (A) | The four send slots and their keep copies, credit counters, the cru FIFO and reservation, kill\_ack, and the CRU-message view of each context (it repeats M’s cru push decision from the context flags it reads). | 900 |
@@ -280,6 +280,8 @@ The RTL is a transcription of SI’s model, `sim/syu/syu_core.cpp`, cut into mod
 3. **P3, the drain yields to M.** A check-set drain at cycle t applies only if M completes nothing at t. The C1 flop takes M’s completion first, and the check bit clears only when the drain applies. The model drains when C is empty, so it can apply a drain and an M completion in one cycle. Both feed one C1 flop now. The check hold (S5a (j)) bounds stand; SI reports the drain bin’s new peak.
 4. **P4, kill from the mask’s flop (SI-9 (3)).** The slice reads the kill mask from front’s boundary flop, never raw from the port, so a kill acts a cycle later than in the model so far, in both the model and the RTL. The kill lead folds into ev. kill\_ack’s worst case is then the pipeline depth, 6, plus two: still within `CCV_SYU_KILL_ACK_BOUND` = 8. SI reports the peak.
 5. **P5, a context wins A only in a quiet cycle (SI-13).** A slice may win A only in a cycle in which nothing else changes it: no lead, no wake bit, no deferred clear. The exclusion is applied just after the candidate flops, as candidate AND NOT ctx\_en, in both the slice’s find-first and ans’s want, which compute the same function. ctx\_en is the slice’s own flops, so this satisfies CG-5. A cycle-ahead version would need the next cycle’s ev in flops that ctx\_en does not clock (SI-14 (4)). Mutant NOP5 and assertion p5\_quiet check it. So the slice is never clocked in its win cycle. Every clear lands a cycle later as the deferred clear, and S15’s in-cycle clear path goes. The winner’s pend still holds the lanes it sent, so ans reads the payload from it a cycle after the win (S16). SI measures the cycle cost in the model; a candidate that coincides with an event waits a cycle.
+6. **P6, D takes a message the cycle it lands, at a flopped end (SI-15).** Once SYU’s RTL top replaces the DPI stub, its two receiving ends leave `params/links.json`’s DPI no\_flop entry. Each is then flopped: the wrapper’s boundary flop is R, and the derives add bnd\_rx = 1 to the crossing in both hosts. front keeps no R register of its own, which would be a second flop in series (the no-hidden-stage rule). D takes a message from the port in its landing cycle when nothing is ahead of it. The model’s take test becomes arrived + 1 − bnd\_rx ≤ now, with bnd\_rx read from the channel’s derive at syu, never a constant. Under the DPI host bnd\_rx is 0 and nothing changes. At the wire, the flopped end with P6 has today’s timing. The lock-step bench puts the wrapper’s boundary flop in front of syu\_front, as the top will.
+7. **P7, D’s check hold reads the check set as the cycle starts (SI-15).** D’s hold reads the check bits as they stood at the start of the cycle, plus the look-ahead: an exit, or an init with n = 0, of the same slot in X (front’s fx) or in M (bar’s M flops). That M term stands for the model’s same-cycle set. The drain’s clear at t is seen at t + 1, so a hold can last one cycle longer than the model’s does today. SI makes the model match (snapshot check\_ before stageM and stageC, and test the snapshot, old M and new M), adds a test where a drain clears a slot’s last bit with a report waiting, and a control that reads the cleared bit the same cycle and must fail. SI reports the d\_hold\_check delta.
 
 **Confirmed with P1 to P3 (SI-9 (1)):** (a) An op that D takes ends that cycle’s take, so it applies at M ahead of the report behind it, which is younger. (b) A queued 0 popped for CRU leaves timer\_live. Only a twake, or op 1’s reset, clears it. A 0 queued ahead of a count (cruSend) went out while the count’s deadline was live, so clearing on that pop was wrong. A spare 0 later costs one CRU intake slot and does nothing (AR 560). (c) A timed wait whose lanes are all guard-false passes at once, but still sends CRU its count, which D reserved, and sets timer\_live. A 0 there could clear a live deadline of the warp’s other lanes. Its twake may set wake\_pending: a legal early return (SA-27). M0 after P1 to P3: S1 without wait +0.019%, as before; cm32 and cm128 0.000%.
 
@@ -393,6 +395,117 @@ Input budgets as syu\_ctx’s, if any input passes 12.
 **Clock gating.** The payload registers follow the ends’ convention. The FIFO entries are written under a push lead taken from bar’s X flops a cycle ahead (S14’s pattern). The counters sit behind one enable, from the leads of their events. Ungated flops stay within the module’s allowance.
 
 **Bench.** Lock-step against the model’s slice trace, which already records each cycle’s sends, extended by the FIFO contents, the reservation and kill\_ack. ans’s inputs are driven from the trace’s slice outputs. Every send, its payload, credit-ok, cxok, the FIFO and kill\_ack are compared each cycle. Controls: an inverted find-first in ans alone (caught by the win-agreement assertion); fet\_rel’s lane mask taken from the wrong slice; a cancel 0 queued behind its count; a kill that leaves a masked entry in the FIFO; kill\_ack without the link wait. Units: one, `syu_ans`. Area: about 900 flops (S14); SI reports it.
+
+### S17. syu\_front, stages R and D (SI’s next module, SI-15)
+
+One instance, about 1,300 flops. It holds what the model keeps in `barq_`, `opq_`, `slot_`, `o1_`, `o2_` and `kq_`, and what `stageD()`, `dIssue()`, `checkHold()` and `stageOp()` decide. Two rulings come first. Each changes S14.
+
+**(1) The arrays move into syu\_bar, and syu\_arr is withdrawn.** A register file’s `re` and `we` come from the instantiating module’s own flops (CG-5; `rtl/macro/ccv_common_rf_1r1w.sv`). The write is M’s, from bar’s M flops, so the macros sit in bar, in whichever of SI’s sub-modules holds M’s write and X’s read.
+
+- **`we`** is bar’s M logic, from its own flops.
+- **`re`** is bar’s own `re` flop, written every cycle. It is set when the bar channel’s valid lead was high last cycle (bar takes that port wire too: 2 pins, a wire only), or when front’s queue-non-empty or landing flop was set last cycle. That is a superset of D’s reads; an extra read is harmless, since `rdata` only holds its word.
+- **`raddr`** is a 2:1 mux in bar: front’s queue-head warp flop while front’s queue-non-empty flop is set, else the port payload’s `warp_id`.
+
+**(2) The receiving ends are flopped, and D takes at landing (P6, S14).** The wrapper’s boundary flop is R, and front has no R register. The channel’s valid leads its payload by a cycle. front flops each channel’s valid, written every cycle, and that flop (`vb`, `vo`: a message lands this cycle) opens front’s gates in the landing cycle (CG-5).
+
+**front’s gating rule.** Every gate in front opens on front’s own flops: a message at the port (`vb`, `vo`), a queue not empty, fx or O1/O2 valid, the kill flops. Everything D reads from another module (bar’s hold and check flops, ans’s cru room, the slices’ killed flops) is a data select under that gate, never an enable term. A held fx takes its own value back through a mux. The cost is DCGE while a hold lasts, and holds are rare.
+
+**Inputs** (wires only in `ccv_syu`):
+
+- From outside: `ccv_ooe_syu_bar`’s valid and payload, and `ccv_rau_syu_alloc`’s, each from the wrapper’s boundary flop; `kill_valid`, `kill_warp_mask` and `kill_epoch`.
+- From bar’s flops (keep copies):
+  - `chk_any` (8): each slot has a check bit set, as the cycle starts;
+  - M’s report: valid, slot, and whether it is an exit or an n = 0 init (P7’s look-ahead);
+  - `xhold`: M is busy with a counted report next cycle, so fx and O1/O2 hold (the model’s `held_`), flopped by bar from its own phase count.
+- From ans: `cfree` (flop and copy).
+- From the slices: killed (32).
+
+**Outputs** (flops, each with a keep copy; one-hot at the source, R1, a keep copy per 4 slices where the slices read them):
+
+- **fx**, the D/X register (the model’s `x_.r` and its D fields): valid, warp, slot, id, kind, issue, guard, aux, held, and entry = base\[slot\] + id. bar’s X reads it, and bar also reads `rv_at_d` from its own row-valid. The slices’ X lead (S14’s event table, S15’s ‘bar’s X flops’) is fx’s valid, its one-hot context and its kind classes. Only the parent wiring changes; syu\_ctx’s ports stay.
+- **For bar’s array read:** queue-non-empty, the landing flop `vb`, and the queue-head warp.
+- **O1** (the lead): valid and the op’s contexts one-hot (op 1 its warp\_mask, ops 2 and 3 the warp, op 0 none). **O2** (the op): valid, the op decoded, slot, last\_lanes, the warp one-hot, op 1’s warp\_mask, and op 0’s contexts from the slot table (re:SI-9 (2nd)). bar reads O2 for its own slot copy and live.
+- **Kill:** the boundary flops `kmask` and `kep`, and the valid’s flop.
+- `frsv`: D reserved a cru credit last cycle.
+- `fhold`: front holds a masked context, in a queue or fx (killCheck’s front part).
+- **The two credit returns.**
+
+**Cycles.**
+
+| Cycle | Bar report | Alloc op |
+| --- | --- | --- |
+| t − 1 | valid at the port; front flops `vb` | valid; front flops `vo` |
+| t (lands) | D: take from the port if nothing is ahead, else enqueue. A take loads fx | D: take into O1, or enqueue |
+| t + 1 | X: bar reads fx and `rdata` | O1 (the lead to the slices) |
+| t + 2 | M: bar’s | O2: applies at M (P1): slot table, bar’s copy, the slices |
+
+**D’s decisions,** in the model’s order, each from flops at the cycle’s start:
+
+- **Eligible.** The oldest message of the two queues and the ports. Order is landing order, with a report first at a same-cycle tie. A report and then an op may both go in one cycle; an op ends the take (P1 (a)). Nothing is taken while fx holds (`xhold`).
+- **The cru test.** A nanowait with aux ≠ 0, or an mwait, is taken only if `cfree` − `frsv` ≥ 1. front’s own last-cycle reservation counts before ans sees it, so this equals the model’s credits > queue + reserved. The bench asserts the equality.
+- **The check hold (P7).** `chk_any[slot]`, OR fx is an exit or n = 0 init of the same slot, OR bar’s M is one.
+- **The drop.** A report whose context is killed is taken and not issued. Killed is the slices’ flop, OR `kmask` in the kill’s own cycle, AND NOT an op 1 for it in O1 or O2. SI may keep a front copy of killed instead (32 flops, set by the kill and cleared at O2’s op 1) if the 32:1 mux is deep.
+- **The entry.** base\[slot\] + id: the slot table’s 8:1 mux, then a 6-bit add.
+- **The assertions** of `dIssue()`: a dead slot, id ≥ 16, id ≥ count, and a report within 2 cycles after an op 1 for its context.
+
+A blocked report blocks the ops behind it, as in the model.
+
+**Queues and credits.**
+
+- The bar queue and the op queue each have the depth of the model’s `kBarQueue` and `kOpQueue` (the channel’s credit depth, from params).
+- A message D does not take in its landing cycle is written to a free entry, enabled by `vb` or `vo`. Its valid bit is data (landed and not taken).
+- The kill voids queued reports of masked warps (never ops: S9), so entries free out of order. Use one age relation over both queues’ entries, which gives the queue order and the order between queues (SI’s encoding; an age matrix as in SI-14 (5)).
+- Each credit return is `ccv_common_cr_dst` with FLOPPED 1, PULSE 0, `land_rel` = taken in its landing cycle, `land_hold` = enqueued, `rel_n` = queued takes plus voids (REL\_MAX the depth) and RET\_MAX 1. The credit leaves through cr\_dst’s logic into the wrapper’s credit flop (NGD-5’s named exception, AR 434 (1)), as the model’s `creditAtRelease`.
+
+**The slot table,** 8 × 44: valid, base 6, count 5, warp\_mask 32.
+
+- **Writes** come from O2 at M: op 1 sets the slot, op 0 clears it. Each slot is one gate enabled by O2’s valid, its op and its slot, all front’s flops.
+- **D reads** by the report’s slot: base for the entry, count and valid for the assertions.
+- **O2 reads** op 0’s warp\_mask for its contexts.
+- **bar** writes its own copy from the same O2 at the same M (S14), so no field crosses at D.
+
+**The op pipe.** O1 and O2 move as X and M do: they hold under `xhold`, as a data select. O1 is decoded at the source for the slices’ leads (R1). O2 applies at M after the cycle’s report record (P1).
+
+**Kill.**
+
+- `kv`, the valid’s flop, is written every cycle. The boundary flops `kmask` and `kep` are enabled by `kv`. The kill acts the cycle after the mask lands, from these flops (P4).
+- In that cycle it voids front’s queued reports and fx for masked warps, and their credits return through `rel_n`.
+- `fhold` is a flop: some queued or fx report of a masked warp remains.
+- The kill touches neither the op queue nor O1/O2.
+
+**Depth plan** (SI measures; 25 flop to flop, port budgets at 12 unless a `syu_front.ngd.json` budget is set):
+
+| Path | NGD (about) |
+| --- | --- |
+| Port payload, the port/queue 2:1, the slot mux, base + id, into fx’s entry | 14 |
+| Eligibility, the four D tests and the age order, into take | 12 |
+| Take into the queue’s valid bits, the age matrix, fx’s valid, `rel_n` and `land_rel` | 18 |
+| The credit out, to the wrapper’s credit flop under the port’s budget | 16 |
+
+If take’s fanout breaks 25, the queue’s write and age updates may read a take computed per queue, rather than one merged signal.
+
+**Clock gating.** front’s groups:
+
+- each queue entry, enabled by `vb` or `vo` and its free slot;
+- fx, enabled by `vb`, queue not empty, or fx valid;
+- O1 and O2, enabled by `vo`, op queue not empty, or O1/O2 valid;
+- each slot-table row;
+- the kill boundary, enabled by `kv`.
+
+The ungated flops are `vb`, `vo`, `kv`, the reset, and the copies NGD-7 needs: within the module’s allowance, or SI raises it. No credit waiver is needed: cr\_dst at PULSE 0 keeps `owed_q` under its own rule.
+
+**Bench.** Lock-step against the model’s trace at front’s boundaries, as syu\_ans’s: the two channels with the wrapper’s boundary flop in front, kill, bar’s and ans’s flops, and the slices’ killed. Mutants, each to be caught:
+
+- an op overtakes an older report;
+- the check hold without the look-ahead;
+- the cru test without `frsv`;
+- the kill keeps a queued report;
+- D takes at landing + 1 (P6 off);
+- the drop ignores an op 1 in O1 or O2.
+
+**Stage tags** follow syu\_ctx’s and syu\_ans’s numbering: each flop is tagged with the stage its output serves (R for `vb`, `vo` and the queues; D for fx’s inputs; X for fx; O1, O2), and D’s logic takes D’s tag.
+
+**Not in front:** the CSR responder and the block clock (`ccv_common_clk` with the two inbound channel wakes) belong to `ccv_syu`. SA specs them with the top, after syu\_bar.
 
 ### Contract history
 
