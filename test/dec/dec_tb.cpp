@@ -17,7 +17,9 @@
 // offered the cycle after its write (bypass) and one deferred
 // (c1_bypass_defer), a crack's remainder deferred (c1_rem_defer), a lane
 // the plain view credits and the conservative one withholds
-// (c1_cred_held); each rule's control above.
+// (c1_cred_held), and a remainder offered at the second cycle after its
+// part placement, not the first (c1_rem2: EI-27 (2), FA's D15 rev 75);
+// each rule's control above.
 // OOE returns each uop's credit after a random delay, short or long by
 // phase, so the pair-wait flag and partial cracks are exercised.
 // The words: kOpEnc rows with random fields (atomic pairs favoured), rows
@@ -513,7 +515,8 @@ int main(int argc, char **argv) {
   std::printf("dec_tb: %llu cycles, %llu landed, %llu uops sent, %llu pairs, %llu cracks, "
               "%llu illegal, %llu kills, %llu credits; model: pair_wait %llu, crack_split %llu, "
               "bypass %llu, kill_drops %llu, held_drops %llu, kill_pair_half %llu, "
-              "kill_mid_crack %llu, c1_bypass_defer %llu, c1_rem_defer %llu, c1_cred_held %llu; "
+              "kill_mid_crack %llu, c1_bypass_defer %llu, c1_rem_defer %llu, c1_cred_held %llu, "
+              "c1_rem2 %llu; "
               "dec_emit: kmark %llu%s\n",
               (unsigned long long)b.mt, (unsigned long long)b.landed, (unsigned long long)b.sends,
               (unsigned long long)b.pairs, (unsigned long long)b.cracks,
@@ -523,7 +526,8 @@ int main(int argc, char **argv) {
               (unsigned long long)st.kill_drops, (unsigned long long)st.held_drops,
               (unsigned long long)st.kill_pair_half, (unsigned long long)st.kill_mid_crack,
               (unsigned long long)st.c1_bypass_defer, (unsigned long long)st.c1_rem_defer,
-              (unsigned long long)st.c1_cred_held, (unsigned long long)b.kmarks, g_ctl.empty() ? "" : (" (control " + g_ctl + ")").c_str());
+              (unsigned long long)st.c1_cred_held, (unsigned long long)st.c1_rem2,
+              (unsigned long long)b.kmarks, g_ctl.empty() ? "" : (" (control " + g_ctl + ")").c_str());
   if (g_mfail) std::printf("dec_tb: the model's assertions failed %u times\n", g_mfail);
   if (g_fail) {
     std::printf("dec_tb: FAIL (%u)\n", g_fail);
@@ -536,7 +540,7 @@ int main(int argc, char **argv) {
   if (cg.empty() && (st.pair_wait == 0 || st.crack_split == 0 || st.bypass == 0 ||
                      st.kill_drops == 0 || st.held_drops == 0 || b.pairs == 0 || b.illegal == 0 ||
                      b.kmarks == 0 || st.c1_bypass_defer == 0 || st.c1_rem_defer == 0 ||
-                     st.c1_cred_held == 0)) {
+                     st.c1_cred_held == 0 || st.c1_rem2 == 0)) {
     std::printf("dec_tb: FAIL coverage: a bin is empty\n");
     return 1;
   }
