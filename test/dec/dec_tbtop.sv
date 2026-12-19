@@ -105,7 +105,7 @@ module dec_tbtop
     .sl_older_cd02h(sl_older),
     .uop_valid, .uop_payload, .uop_credit, .uop_stall('0)
   );
-  assign cv = u_emit.cv_cd02h;
+  assign cv = u_emit.cv_cd04h;
   assign cc = u_emit.cc_cd01h;
   assign ptr = sl_ptr;
 

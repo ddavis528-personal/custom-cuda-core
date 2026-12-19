@@ -141,7 +141,7 @@ module dec_emit
   // the conservative one ((c1): cc, the selection's a cycle after next,
   // two copies: this module's and the ports').
   /* verilator lint_off UNUSEDSIGNAL */
-  logic [NO-1:0] cv_cd02h;
+  logic [NO-1:0] cv_cd04h;
   /* verilator lint_on UNUSEDSIGNAL */
   (* keep *) logic [NO-1:0] cc_cd01h;
   (* keep *) logic [NO-1:0] ccp_cd01h;
@@ -180,11 +180,13 @@ module dec_emit
     logic okn_cd03h, ok_cd03h, cvn_cd03h;
     assign nxt_cd03h = (CW + 2)'(count_cd03h) + (CW + 2)'(uop_credit[s]) - (CW + 2)'(uop_valid[s]);
     assign okn_cd03h = nxt_cd03h >= (CW + 2)'(2) || (nxt_cd03h == (CW + 2)'(1) && !ok_cd03h);
-    assign n2_cd03h  = nxt_cd03h - (CW + 2)'(go_cd03h[s]);
+    // want, not go: they are equal (dec_emit_cv), and want keeps the
+    // credit loop inside this module, where its declaration is checked.
+    assign n2_cd03h  = nxt_cd03h - (CW + 2)'(want_cd03h[s]);
     assign cvn_cd03h = n2_cd03h >= (CW + 2)'(2) || (n2_cd03h == (CW + 2)'(1) && !okn_cd03h);
     always_ff @(posedge dec_core_clk) begin
       ok_cd03h       <= rst_r02h ? 1'b1 : okn_cd03h;
-      cv_cd02h[s]    <= rst_r02h ? 1'b1 : cvn_cd03h;
+      cv_cd04h[s]    <= rst_r02h ? 1'b1 : cvn_cd03h;
       cc_cd01h[s]    <= !rst_r02h && n2_cd03h >= (CW + 2)'(3);
       ccp_cd01h[s]   <= !rst_r02h && n2_cd03h >= (CW + 2)'(3);
     end
