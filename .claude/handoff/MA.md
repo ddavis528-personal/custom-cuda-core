@@ -27,7 +27,7 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 726, IS 217, CP 169, OI 620, RA 247, RI 143, MA 640, FA 86, SA 32,
+Conventions 24, OA 726, IS 217, CP 169, OI 636, RA 247, RI 143, MA 641, FA 86, SA 32,
 DA 156, MI 256, WA 180, DI 329, TI 890, AR 585, SW 40, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
@@ -60,7 +60,8 @@ Full detail of every item, word for word: `MA/open-work.md`.
 - RA-267/268/269, OA 724/725: closed. RCU keeps rcu_miu_addr on
   ctz(data footprint), miu_pair unchanged; MA 623's issue-pipe field
   withdrawn (returns as a TI row only if RI can't close it). MA 624
-  confirmed pipes == maskOf for atomics, st.pred, fences.
+  confirmed pipes == maskOf for atomics, st.pred, fences. OI-448 (OI 636):
+  RA 266 built (82ce7d17f), OOE reservation only; MA 641 (no ring) closed.
 - MI-230 (MI 254): A's whole gain is lifting miu_rec S1's one line
   request a cycle (cap 1 = base 4.20M, cap 2 3.20M, cap 4 2.75M = A); the
   merge alone buys nothing. MA 625 (rung MI): A on hold; MI commits the
