@@ -49,7 +49,8 @@ NOW: bundle gate on 073e4db7e (log /root/ccv-logs/verify-073e4db7e-20261219-1219
    crd_q_cc03h credit waivers (max 1). New units dcu_clk (NWAKE 1) and dcu_hdr (type 7, INST 0, OWN 0),
    benches test/dcu/tb_cg_dcu_{clk,hdr}.sv (PCA's pattern). OPEN: block dcu needs units at BANK/BK 1..7 for
    bctl/bord/bstd/btag/mshr: DI-283 (rev 331, .512382) asks IN+MA (a) 35 units (b) straps in check-cg
-   (DI prefers) (c) BANK port. Push waits on that ruling (block budget otherwise red).
+   (DI prefers) (c) BANK port. Push waits on that ruling (block budget otherwise red). dcu_hdr fails CG-3 (rdata_q 47-52% at OWN 0):
+   DI-284 (rev 332) to TI (header fix/waiver) and MA (OWN 1?). Committed 80c5d7c7f, on gate-scratch/DI-top.
 STATUS (container restarted; old $S, worktrees and logs gone): main = gate-scratch/DI-top 8a61292bd
    (fast-forward over ee9962058): dcu_cred (MA 636 (2)), interim ccv_dcu + svh lockstep (DI-276), dcu_pfcfg
    credit flop (DI-278 (3)), tp-idle per cycle (MA 637; DI-280 accepted by MA 638), tp classes in Core
@@ -371,7 +372,7 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 
 ## Register bookmarks
 Now: MI 256, MA 636, AR 589, OA 726, TI 910, OI 633, DA 157, RA 248, RI 170, WA 220, IS 250, CP 191,
-WI 156, PI 89, SW 45, IN 118, Conventions 24, DI 331. DI tab last row DI-283 (rev 331, m8yvbw8rqgz.512382; DI-282 .511907;
+WI 156, PI 89, SW 45, IN 118, Conventions 24, DI 332. DI tab last row DI-284 (rev 332, m8yvbw8rqgz.514026; DI-283 .512382; DI-282 .511907;
 DI-281 .510797, DI-280 .509303).
 Sweep 12-15 (read since): MI 221, MA 557, AR 513, OA 663, TI 784, OI 576, DA 144, RA 214, RI 143,
 WA 167, IS 217, CP 169, WI 117, PI 53, SW 31 (SWEEP-8 src 86671343e merged on main; DI rides SWEEP-9),
