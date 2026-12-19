@@ -30,8 +30,12 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
   TI's ccr-183cc441-doowtf 48463ec75 (makeMiu flip) and gate-scratch/TI-rcuctl 467d93d5b (TI-925); earlier 0bf3358fc carried
   4d9a15573 (address slot), PI's pca_stats fix, OI merge, V-63. RI-122 (re:TI-874, TI notified): KILL_DRAIN 18 checked at TI's
   c2c3185ad (rcu tests pass; rcu_kill passes at 18, drain-1 control fails). RI-123 (SW, TI notified): branch ready for SWEEP-15.
+- Straps (IN-137, Daniel; RI-124, IN and RA notified): rcu_bank_slice's K is not structural (fold only). When IN names its strap
+  support commit (<module>.ngd.json "strap": true): make K a strap port, ccv_rcu wires each mask's bit K (no mux), measure one
+  unit vs the four (_k0/_k2/_k3) against NGD and CG; pass: drop the three units (heavy-units entries are IN's); fail: record
+  numbers, keep the parameter.
 - Next: merge TI's 07f555c36 (at1554 stub pin, TI-927) when it reaches a branch; after TI merges the SFU batch (TI-862, k = 4),
-  rerun lock-step and run-rtl at k = 4. RI tab rev 175, next row RI-124. Worktrees: ri-nrc, ri-sw14 removed; ri-oi395 is
+  rerun lock-step and run-rtl at k = 4. RI tab rev 176, next row RI-125. Worktrees: ri-nrc, ri-sw14 removed; ri-oi395 is
   detached at c2c3185ad (disposable); ri-sfu build/ ~7 GB.
 - Local, unpushed (all on gate-scratch/RI-main, tip 4d9a15573): SWEEP 782156840 merge, OI merge 5b373aa0b, 4d9a15573, 573f8fa2c (V-63 on memops, RA-266; control
   mem-operand-owned; kernels clean). Gate b9cda522d red only on PI's pca_stats (SW-14/RI-116): push when PI's fix lands.
