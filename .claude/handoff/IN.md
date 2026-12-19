@@ -119,7 +119,7 @@ state and TI's handover list: search it, don't read it whole).
    F16 (10)-(12) AND it is in a released SWEEP source (IN-124: 77 on
    SWEEP-13's 76 failed IN's gate; floors follow the newest SWEEP source,
    never an owner's branch). Same for dec/syu when their harness is swept:
-   SI-4 / IN-125 asks syu floors 43 tests/30 controls/54 bins/21 checks
+   SI-4 / IN-125 asks syu floors 43 tests/30 controls/54 bins/21 checks, now 48/32/57/21 at SI be47da292 (SI rev 38, info only)
    once SI's commit is in a released SWEEP source.
 5. Watch OI landing IN-lint439 / IN-ooectl.
    DI-283 (DCU bank instances): Daniel prefers straps as ports tied at the
