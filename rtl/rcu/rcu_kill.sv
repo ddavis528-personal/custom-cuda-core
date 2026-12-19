@@ -51,9 +51,8 @@
 // credit on receipt; AR 331). The issue credits leave the ports file with
 // RA-41 and return with RA-43 (AR 331): RCU keeps their 9 flops.
 //
-// CSRs (RA-26): no CSRs; a 1-entry responder answers each request the
-// cycle after it lands, done = 1 and data 0, with its credit in the same
-// cycle. What marks a request is the fabric's (Q-59): csr_v_cr00h here.
+// CSRs (RA-26): RCU has none of its own; the block's slot is answered by
+// ccv_common_csr_hdr in ccv_rcu (TI-823, TI-826), not here.
 //
 // The reference is the RCU model's kill (sim/rcu/rcu_core.cpp, kill(),
 // killQuiet()) and the Done, kill and reset tab; test/rcu/kill_tb.cpp holds
@@ -91,12 +90,7 @@ module rcu_kill #(
   input  logic [ND-1:0] dbusy_cr00h,  // a lane or SFU descriptor stage valid, R's pipe valid (each module's OR), the issue wake a cycle on
   input  logic [NB-1:0] busy_cr00h,   // each module's busy OR, from its flops
   output logic          dwake_cr01h,  // rcu_ooe_done_wake
-  output logic          idle_cr01h,   // rcu_idle_q
-  // CSRs.
-  input  logic          csr_v_cr00h,  // a request lands
-  output logic          csr_done_cr01h,
-  output logic [31:0]   csr_data_cr01h,
-  output logic          csr_cr_cr01h  // csr_credit
+  output logic          idle_cr01h    // rcu_idle_q
 );
 
   // rst_n flopped before any use (RST-1), inverted after the flop.
@@ -104,7 +98,8 @@ module rcu_kill #(
   always_ff @(posedge rcu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- Kill ------------------------------------------------------------
   // kv_cr01h is kill_v_q: ccv_rcu's kill detector flops kill_valid on the
@@ -122,10 +117,14 @@ module rcu_kill #(
   // every path it starts to that output's budget: one for the port, one for
   // ack-ready), the same enable and value.
   (* keep *) logic kpend_o_cr02h;
-  wire rdy_cr01h = kpend_cr02h & (kd_cr02h == '0) & mq_cr01h;
-  wire kep_en_cr02h = kvd_cr02h;                    // the epoch at K+1
-  wire kd_en_cr01h = kv_cr01h | (kd_cr02h != '0);   // load at K, count to 0
-  wire ka_en_cr01h = kv_cr01h | rdy_cr01h;          // clear at K, set at ack-ready
+  logic rdy_cr01h;
+  assign rdy_cr01h = kpend_cr02h & (kd_cr02h == '0) & mq_cr01h;
+  logic kep_en_cr02h;                    // the epoch at K+1
+  assign kep_en_cr02h = kvd_cr02h;
+  logic kd_en_cr01h;   // load at K, count to 0
+  assign kd_en_cr01h = kv_cr01h | (kd_cr02h != '0);
+  logic ka_en_cr01h;          // clear at K, set at ack-ready
+  assign ka_en_cr01h = kv_cr01h | rdy_cr01h;
   always_ff @(posedge rcu_core_clk) begin
     if (rst_r01h) begin
       kd_cr02h     <= '0;
@@ -195,29 +194,6 @@ module rcu_kill #(
   end
   assign dwake_cr01h = dwake_q_cr01h;
   assign idle_cr01h = idle_q_cr01h;
-
-  // ---- CSRs (RA-26) ----------------------------------------------------
-  // csr_credit is its own cr_dst, WIDTH 1 (TI-595 (b)); its flop is also
-  // the done pulse, as before.
-  logic csr_q_cr01h;
-  ccv_common_cr_dst #(
-    .FLOPPED (0),
-    .DEPTH   (ccv_params_pkg::CCV_CREDIT_DEPTH),
-    .WIDTH   (1),
-    .PULSE   (1)
-  ) u_csr_cr (
-    .clk       (rcu_core_clk),
-    .rst_n     (rst_cr01h_n),
-    .valid_in  (csr_v_cr00h),
-    .land_rel  (1'b0),
-    .land_hold (1'b0),
-    .rel_n     ('0),
-    .credit_o  (csr_q_cr01h),
-    .credit_n  ()
-  );
-  assign csr_done_cr01h = csr_q_cr01h;
-  assign csr_cr_cr01h = csr_q_cr01h;
-  assign csr_data_cr01h = '0;
 
   // ---- Contracts -------------------------------------------------------
   // The ack is low through every drain.

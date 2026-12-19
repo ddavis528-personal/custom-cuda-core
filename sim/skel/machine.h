@@ -37,6 +37,12 @@ public:
   /// One clock. Read only `cur` (via the ports), write only `nxt`.
   virtual void cycle(uint64_t now) = 0;
 
+  /// Once per run, after its last cycle and before the KERNEL line, in
+  /// both hosts (printKernelReport; FI-25): a check failure raised here
+  /// counts in that kernel's check_failures. `finished`: the kernel ran
+  /// to its end, not to the cycle cap.
+  virtual void runEnded(bool /*finished*/) {}
+
   /// kBlkInsts index, or -1 for the testbench's external end.
   int inst() const { return inst_; }
   std::vector<Out> outs;

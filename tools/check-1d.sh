@@ -55,6 +55,7 @@ python3 tools/lint-rtl.py rtl/lint/bad_conn10.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_conn11.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_conn12.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_conn13.sv >>"$TMP/bad.log" 2>&1
+python3 tools/lint-rtl.py rtl/lint/bad_conn14.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_tport4.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_declare.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_v95.sv >>"$TMP/bad.log" 2>&1
@@ -189,7 +190,8 @@ for g in rtl/lint/reference_common_xprop.sv rtl/lint/ccv_reference.sv \
          rtl/lint/reference_gtp.sv rtl/lint/reference_gtr.sv \
          rtl/lint/reference_mtop.sv rtl/lint/reference_mrd.sv \
          rtl/lint/reference_ktop.sv rtl/lint/reference_ptop.sv \
-         rtl/lint/reference_pm.sv rtl/lint/reference_pw.sv; do
+         rtl/lint/reference_pm.sv rtl/lint/reference_pw.sv \
+         rtl/lint/reference_crhp.sv rtl/lint/reference_cdc.sv; do
   if ! python3 tools/lint-rtl.py "$g" >"$TMP/good.log" 2>&1; then
     bad "compliant code is silent ($g)" "$(grep -m1 'CCV-L' "$TMP/good.log")"
     gfail=1
@@ -388,6 +390,10 @@ WANT
 # entry, and refuses one not in its baseline.
 # reference_mtop.sv: one input concatenating three writers' nets, its
 # "from" listing them most significant first (OA-630, OI-344), passes;
+# reference_crhp.sv: a registered hop through reference_cdc, whose output
+# comes from a concatenation, "{y, z} = ...", and is the last port before an
+# `ifdef block, passes (OI-439 (2), (3)); bad_conn14.sv's hop to an output
+# no assignment drives is refused by name, not by a crash (OI-439 (2)).
 # bad_conn11.sv's declarations dropping a writer, swapping two, and with one
 # writer a stage off the entry's lag are refused.
 # reference_ktop.sv: one per-kind key, "reference_rd[*].l0_cy02h", covering
@@ -448,6 +454,7 @@ a per-writer loop that does not close for one writer|reference_pbtop.feedback.js
 a per-writer loop short of each writer|reference_petop.feedback.json: cross-module loop u_rd.l0_cy02h is refused: "loop" must list its instances from the reader (u_rd) to each writer: for u_w2 it reads u_rd -> u_m2
 a per-writer {i} with no writer number|reference_pntop.feedback.json: cross-module loop u_rd.l0_cy02h is refused: "loop" reads {i}, but writer u_wc's name ends in no number
 several writers, one a stage off the lag|reference_mltop.feedback.json: cross-module loop u_rd.l0_cy02h is refused: ahead is 4, but writer u_w0.l0_cy05h's net w0_l0_cy05h lies 3 stage(s) past the input's tag
+a hop's output no assignment drives|reference_urhp.feedback.json: cross-module loop u_c.v_cy01h is refused: hop u_d.a_cy02h>r_cy03h>y_cy03h: reference_udc's output y_cy03h has no assignment the lint reads
 WANT
 python3 tools/lint-rtl.py --conn-ratchet=rtl/lint/bad_conn_ratchet.json \
   --conn-baseline=rtl/lint/bad_conn_baseline.json rtl/lint/bad_conn.sv >"$TMP/cratchet.log" 2>&1
