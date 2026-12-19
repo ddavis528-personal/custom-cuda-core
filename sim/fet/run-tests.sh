@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 mkdir -p build/fet
-g++ -std=c++17 -O2 -Wall -Wextra -Werror -Isim/generated -Isim/fet \
+g++ -std=c++17 -O2 -Wall -Wextra -Werror -Isim/include -Isim/skel -Isim/generated -Isim/fet \
   sim/fet/fet_predecode.cpp sim/fet/fet_core.cpp sim/fet/fet_test.cpp \
   -o build/fet/fet-test
 build/fet/fet-test
