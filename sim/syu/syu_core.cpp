@@ -128,6 +128,7 @@ std::vector<Send> Core::cycle(uint64_t now, const Inputs &in_raw) {
   // update, after A has read it (S16).
   for (; rsv_kdec_; --rsv_kdec_)
     if (cru_reserved_) { --cru_reserved_; tr_.rsv_dec_k = 1; }
+  if (btrace_) barStart();
   stageM();
   stageC();
   stageX();
@@ -166,6 +167,7 @@ std::vector<Send> Core::cycle(uint64_t now, const Inputs &in_raw) {
   }
   if (trace_) traceEnd();
   if (ftrace_) frontEnd();
+  if (btrace_) barEnd();
   // Reported figures.
   unsigned pc = 0, pl = 0;
   for (unsigned c = 0; c != kCtx; ++c)
@@ -418,7 +420,13 @@ void Core::mArrive(Stage &s) {
     ever_arrived_[c][id] |= lanes;
     hit("syu_arrive");
   }
+  // syu_bar_row's view of M's write (BarRec): the segment and whether it
+  // covers the context's live lanes.
+  br_.m_dflt = en.n == 0;
+  br_.m_snz = s.seg_new != 0;
+  br_.m_own = (s.seg_new | ~ctx_[c].live) == ~0u;
   if (en.n == 0) {
+    br_.m_wr = 1;
     for (unsigned l = 0; l != kLanes; ++l)
       if (lanes >> l & 1u) dflt_k_[c][id][l] = done_[sl][id] + 1;
     // Default rule: OR in, recompute covered, and test the CTA (S4). The
@@ -430,6 +438,7 @@ void Core::mArrive(Stage &s) {
     setCovered(c, id, s.seg_new);
     if (s.r.issue & ~s.r.guard) hit("syu_arrive_guard_false");
     if (defaultComplete(sl, id, c)) {
+      br_.e_dflt = 1;
       complete(sl, id, c, true);
       wr_.data[id % kIdsPerArray] = 0;   // its lanes were the completing phase
       c_next_ = completion(sl, id, true, true, s.r.arrived, c, false);
@@ -447,6 +456,7 @@ void Core::mArrive(Stage &s) {
     for (unsigned l = 0; l != kLanes; ++l)
       if (lanes >> l & 1u) dflt_k_[c][id][l] = 0;
   if (s.phases == 0) {   // no phase completes: counter += p
+    br_.m_wr = 1;
     en.counter += pop(lanes);
     writeRow(s);
     if (s.seg_new) row_valid_[c] |= uint16_t(1u << id);
@@ -457,6 +467,8 @@ void Core::mArrive(Stage &s) {
   }
   ++s.phases_done;
   const bool first = s.phases_done == 1, final = s.phases_done == s.phases;
+  br_.m_clr = 1;
+  br_.m_wr = final;
   complete(sl, id, c, true);
   en.counter = 0;
   if (first && s.phases > 1) hit("syu_report_multiphase");
@@ -558,6 +570,7 @@ void Core::mExit(Stage &s) {
     const unsigned a = id / kIdsPerArray;
     const uint32_t sg = (row_valid_[c] >> id & 1u) ? s.exit_rows[a][id % kIdsPerArray] : 0u;
     setCovered(c, id, sg);
+    if (covered_[c] >> id & 1u) br_.m_cov16 |= uint16_t(1u << id);
   }
   // An id of the CTA under the default rule that some context arrived at
   // may now be complete (S5). The CTA's final exit, which leaves no live
@@ -661,6 +674,7 @@ void Core::mInit(Stage &s) {
   if (total != en.counter)
     fail("CTA slot %u barrier %u: counter %u, but %u lanes have arrived", sl, id, en.counter, total);
   hit("syu_init_completes_all");
+  br_.m_clr = 1;
   if (en.counter > en.n) hit("syu_init_over");
   complete(sl, id, s.r.warp, true);
   c_next_ = completion(sl, id, true, true, s.r.arrived, s.r.warp, false);
@@ -820,6 +834,8 @@ Core::DrainTest Core::drainTest(unsigned sl, unsigned id) const {
 // leaving out the bit under test. P3 holds at the apply: in a cycle M
 // completes, the test and the head wait.
 void Core::drainP8() {
+  br_.e_mcomp = c_next_.valid;
+  br_.dt_ok = dt_.v && (check_[dt_.slot] >> dt_.id & 1u);
   if (dt_.v && c_next_.valid) { ++st_.drain_yield; hit("syu_drain_yield"); }
   if (dt_.v && (!c_next_.valid || brk("syu-drain-no-yield"))) {
     const unsigned sl = dt_.slot, id = dt_.id;
@@ -1529,6 +1545,79 @@ unsigned Core::areaRfBits() {
   // A flop is CCV_MACRO_AREA_FLOP_PCT (300) of an RF bit (AR 565); the two
   // arrays are 32 x 256 bits each.
   return flopCount() * 3 + 2 * kCtx * 256;
+}
+
+// ------------------------------------------------------------ bar trace --
+
+void Core::setBarTrace(std::FILE *f) {
+  btrace_ = f;
+  if (!f) return;
+  const uint32_t hdr[3] = {kBarMagic, kBarVersion, uint32_t(sizeof(BarRec))};
+  std::fwrite(hdr, sizeof hdr, 1, f);
+}
+
+// As the cycle starts, after the kill (which voids fx and M) and before M.
+void Core::barStart() {
+  BarRec &t = br_;
+  t = BarRec();
+  t.cycle = now_;
+  if (x_.valid) {
+    t.fx_v = 1; t.fx_warp = uint8_t(x_.r.warp); t.fx_slot = uint8_t(x_.r.slot % kSlots);
+    t.fx_id = uint8_t(x_.r.id % kIds); t.fx_kind = uint8_t(x_.r.kind);
+    t.fx_issue = x_.r.issue; t.fx_guard = x_.r.guard;
+  }
+  // front's decode (R1): op 1 its mask, op 0 its slot's contexts (and, for
+  // O1, an op 1 to the slot in O2), ops 2 and 3 the warp.
+  auto ctxs = [&](unsigned sl) {
+    uint32_t m = 0;
+    for (unsigned v = 0; v != kCtx; ++v)
+      if (ctx_[v].valid && ctx_[v].slot == sl) m |= 1u << v;
+    return m;
+  };
+  auto hitOf = [&](const OpStage &o) -> uint32_t {
+    if (!o.valid) return 0;
+    switch (o.o.op) {
+    case kAlloc: return o.o.warp_mask;
+    case kFree: return ctxs(o.o.slot % kSlots);
+    default: return 1u << (o.o.warp % kCtx);
+    }
+  };
+  t.o1_hit = hitOf(o1_);
+  if (o1_.valid && (o1_.o.op == kFree || o1_.o.op == kAlloc)) t.o1_k = uint8_t(o1_.o.op == kFree ? 1 : 2);
+  if (o1_.valid && o1_.o.op == kFree && o2_.valid && o2_.o.op == kAlloc && o2_.o.slot % kSlots == o1_.o.slot % kSlots)
+    t.o1_hit |= o2_.o.warp_mask;
+  if (o2_.valid) {
+    t.o2_v = 1; t.o2_op = uint8_t(o2_.o.op); t.o2_warp = uint8_t(o2_.o.warp % kCtx);
+    t.o2_last = uint8_t(o2_.o.last_lanes); t.o2_hit = hitOf(o2_);
+  }
+  if (m_.valid) {
+    t.m_v = 1; t.m_arr = m_.r.kind == kArrive; t.m_ext = m_.r.kind == kExit;
+    t.m_warp = uint8_t(m_.r.warp); t.m_slot = uint8_t(m_.r.slot % kSlots); t.m_id = uint8_t(m_.r.id % kIds);
+    if (m_.r.kind == kExit) t.m_lanes = m_.r.issue & m_.r.guard;
+    t.m_nxf = m_.r.kind == kArrive && m_.phases > 1 && m_.phases == m_.phases_done + 2;
+  }
+  for (unsigned sl = 0; sl != kSlots; ++sl) {
+    t.s_valid[sl] = slot_[sl].valid;
+    t.s_mask[sl] = slot_[sl].valid ? slot_[sl].warp_mask : 0u;
+  }
+  if (dh_.v) {
+    t.dh_v = 1; t.dh_slot = uint8_t(dh_.slot); t.dh_id = uint8_t(dh_.id);
+    t.dh_n0 = ent_[entryOf(dh_.slot, dh_.id)].n == 0;
+  }
+}
+
+void Core::barEnd() {
+  BarRec &t = br_;
+  t.fails = fails_;
+  t.e_dtv = dt_.v;
+  t.e_dtc = dt_.v && dt_.comp && !dt_.dead;
+  t.e_dtd = dt_.v && dt_.dead;
+  for (unsigned c = 0; c != kCtx; ++c) {
+    t.rv[c] = row_valid_[c];
+    t.cov[c] = covered_[c];
+    t.live[c] = ctx_[c].live;
+  }
+  std::fwrite(&t, sizeof t, 1, btrace_);
 }
 
 } // namespace syu

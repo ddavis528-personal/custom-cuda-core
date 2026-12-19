@@ -120,6 +120,7 @@ module syu_front #(
   output logic                  vb_o_cb01h,
   // The op pipe.
   output logic [NW-1:0]         o1hit_o_cb01h,
+  output logic [1:0]            o1k_o_cb01h,         // O1 holds an op 0 [0] or op 1 [1] (bar_row's lead, S18)
   output logic                  o2v_o_cb01h,
   output logic [3:0]            o2op_o_cb01h,        // one-hot: [0] free [1] alloc [2] demote [3] restore
   output logic [NW-1:0]         o2hit_o_cb01h,
@@ -707,6 +708,7 @@ module syu_front #(
 
   logic o1d_en_cb01h, o1c_en_cb01h;
   logic [NW-1:0] o1hit_q_cb01h;
+  logic [1:0]    o1k_q_cb01h;    // the output's alone (NGD-7)
   assign o1d_en_cb01h = vo_q_cb01h || (|ov_q_cb01h);
   assign o1c_en_cb01h = o1d_en_cb01h || o1v_q_cb01h;
   always_ff @(posedge syu_core_clk) begin
@@ -732,9 +734,11 @@ module syu_front #(
     if (rst_r01h) begin
       o1v_q_cb01h   <= 1'b0;
       o1hit_q_cb01h <= '0;
+      o1k_q_cb01h   <= '0;
     end else if (o1c_en_cb01h) begin
       o1v_q_cb01h   <= (hold_cb01h && o1v_q_cb01h) || tko_cb01h;
       o1hit_q_cb01h <= o1hit_n_cb01h;
+      o1k_q_cb01h   <= (o1k_q_cb01h & {2{hold_cb01h}}) | (soh_cb01h[1:0] & {2{tko_cb01h}});
     end
   end
 
@@ -842,6 +846,7 @@ module syu_front #(
   assign qhw_o_cb01h   = qhw_q_cb01h;
   assign vb_o_cb01h    = vb_k_cb01h;
   assign o1hit_o_cb01h = o1hit_q_cb01h;
+  assign o1k_o_cb01h   = o1k_q_cb01h;
   assign o2v_o_cb01h   = o2v_q_cb01h;
   assign o2op_o_cb01h  = o2oh_q_cb01h;
   assign o2hit_o_cb01h = o2hit_q_cb01h;

@@ -13,8 +13,9 @@
 //
 // Checked each cycle against the model: fx (valid and every field, its
 // entry base + id), the slices' X lead, D's reservation (frsv), the bar
-// queue's size and head (bar's array address), O1's lead and O2 (valid,
-// op, slot, warp, mask, base, count, last lanes and its contexts), the
+// queue's size and head (bar's array address), O1's lead (and whether
+// it is an op 0 or 1) and O2 (valid, op, slot, warp, mask, base, count,
+// last lanes and its contexts), the
 // kill's flops, fhold while a kill is pending, and each channel's credit
 // against channel.h's release a cycle after the take or void (one a
 // cycle, the rest owed). A trace stops at the cycle the model asserts (an
@@ -271,6 +272,7 @@ void replay(Bench &b, const std::vector<FrontRec> &recs, const std::string &name
                               (R.o2_v && R.o2_op == 1 && R.o2_slot == R.o1_slot ? R.o2_mask : 0u) :
            1u << R.o1_warp;
     b.eq<uint32_t>(cyc, "o1hit", b.m->o1hit_o_cb01h, o1);
+    b.eq<unsigned>(cyc, "o1k", b.m->o1k_o_cb01h, R.o1_v && R.o1_op <= 1 ? 1u << R.o1_op : 0u);
     b.eq<unsigned>(cyc, "o2 valid", b.m->o2v_o_cb01h, R.o2_v);
     uint32_t o2 = 0;
     if (R.o2_v) {

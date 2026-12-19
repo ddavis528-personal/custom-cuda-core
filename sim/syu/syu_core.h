@@ -237,6 +237,36 @@ struct FrontRec {
 constexpr uint32_t kFrontMagic = 0x53594654u;   ///< "SYFT"
 constexpr uint32_t kFrontVersion = 1;
 
+/// syu_bar's trace (S18), a record a cycle: what syu_bar_row reads as the
+/// cycle starts (front's fx and op pipe, pipe's M register after the kill,
+/// cnt's slot copy, drain head and test), and its state as the cycle ends.
+/// M's write fields are the model's own decisions for the cycle (the
+/// flops pipe and cnt will hold).
+struct BarRec {
+  uint64_t cycle;
+  uint32_t fails;                  ///< the run's assertions so far, after the cycle
+  // front.
+  uint8_t fx_v, fx_warp, fx_slot, fx_id, fx_kind, o2_v, o2_op, o2_warp;
+  uint8_t o2_last, o1_k, pad0[2];   ///< o1_k: O1 holds an op 0 [0] or op 1 [1]
+  uint32_t o1_hit, o2_hit, fx_issue, fx_guard;
+  // pipe's M register.
+  uint8_t m_v, m_arr, m_ext, m_warp, m_slot, m_id, m_wr, m_snz;
+  uint8_t m_own, m_dflt, m_clr, e_dtd;   ///< e_dtd: as the cycle ends, the test finds the CTA dead
+  uint32_t m_lanes;
+  uint16_t m_cov16;
+  uint8_t m_nxf, pad2;   ///< m_nxf: M holds its counted arrive for the final phase next
+  // cnt.
+  uint8_t s_valid[8];
+  uint32_t s_mask[8];
+  uint8_t dh_v, dh_slot, dh_id, dh_n0, dt_ok, pad3[3];
+  // As the cycle ends: M's default completion, any M completion, the test.
+  uint8_t e_dflt, e_mcomp, e_dtv, e_dtc;
+  uint16_t rv[32], cov[32];
+  uint32_t live[32];
+};
+constexpr uint32_t kBarMagic = 0x53594252u;   ///< "SYBR"
+constexpr uint32_t kBarVersion = 2;
+
 struct Stats {
   uint64_t reports = 0, ops = 0, completions = 0;
   uint64_t d_hold_counted = 0, d_hold_op = 0, d_hold_check = 0, d_hold_cru = 0;
@@ -289,6 +319,8 @@ public:
   void setTrace(std::FILE *f);
   /// syu_front's trace (FrontRec), every cycle; null stops it.
   void setFrontTrace(std::FILE *f);
+  /// syu_bar's trace (BarRec), every cycle; null stops it.
+  void setBarTrace(std::FILE *f);
   /// S2's flop count and the area in RF-bit units (AR 565): reported at M0.
   static unsigned flopCount();
   static unsigned areaRfBits();
@@ -476,6 +508,10 @@ private:
   unsigned fails_ = 0, fr_bar0_ = 0, fr_op0_ = 0;
   void frontStart(const Inputs &in);
   void frontEnd();
+  std::FILE *btrace_ = nullptr;
+  BarRec br_{};
+  void barStart();
+  void barEnd();
   Knobs kn_;
   Hooks h_;
   Stats st_{};

@@ -23,6 +23,7 @@ using namespace ccv::syu;
 namespace {
 
 bool g_ends = false;   ///< --trace-ends: the rig models S16's sending ends (Rig::step)
+bool g_bar = false;    ///< --trace-bar: syu_bar's trace (S18)
 bool g_front = false;  ///< --trace-front: D takes at landing (P6, the flopped ends), syu_front's trace
 
 struct Rig {
@@ -1136,8 +1137,10 @@ unsigned runAll(const std::string &brk, bool verbose, Census *cs = nullptr) {
     Rig r(brk);
     std::FILE *tf = nullptr;
     if (!g_trace_dir.empty()) {
-      tf = std::fopen((g_trace_dir + "/" + tc.first + (g_front ? ".syft" : ".syct")).c_str(), "wb");
-      if (tf && g_front) {
+      tf = std::fopen((g_trace_dir + "/" + tc.first + (g_front ? ".syft" : g_bar ? ".sybr" : ".syct")).c_str(), "wb");
+      if (tf && g_bar) {
+        r.core.setBarTrace(tf);
+      } else if (tf && g_front) {
         r.core.setBndRx(1, 1);
         r.core.setFrontTrace(tf);
       } else if (tf) {
@@ -1150,7 +1153,7 @@ unsigned runAll(const std::string &brk, bool verbose, Census *cs = nullptr) {
       for (const auto &b : r.bins) cs->bins[b.first] += b.second;
       cs->fired.insert(cs->fired.end(), r.all_fails.begin(), r.all_fails.end());
     }
-    if (tf) { r.core.setTrace(nullptr); r.core.setFrontTrace(nullptr); std::fclose(tf); }
+    if (tf) { r.core.setTrace(nullptr); r.core.setFrontTrace(nullptr); r.core.setBarTrace(nullptr); std::fclose(tf); }
     if (res.ok && !r.fails.empty()) { res.ok = false; res.why = r.fails.front(); }
     if (!res.ok) {
       ++bad;
@@ -1250,6 +1253,14 @@ int main(int argc, char **argv) {
     std::printf("syu-test --trace-front: %zu traces in %s (%u tests differ at landing)\n", kTests.size() + kFrontTests.size(), argv[2],
                 bad);
     return 0;
+  }
+  if (argc > 2 && !std::strcmp(argv[1], "--trace-bar")) {
+    // syu_bar's bench's stimulus (S18): every test at the model's own timing.
+    g_bar = true;
+    g_trace_dir = argv[2];
+    const unsigned bad = runAll("", true);
+    std::printf("syu-test --trace-bar: %zu traces in %s\n", kTests.size(), argv[2]);
+    return bad ? 1 : 0;
   }
   if (argc > 1 && !std::strcmp(argv[1], "--census")) return census();
   if (argc > 1 && !std::strcmp(argv[1], "--controls")) {
