@@ -272,6 +272,9 @@ job_iface() {
   run "sweep integrator drops a conflict; pushes carry a release" ./tools/check-sweep.sh
   run "resumed gate carries only what passed on this tree" python3 tools/gate-resume.py --selftest
   run "heavy sections never side by side; overlap caught" python3 tools/gate-apart.py --selftest
+  # Where the gate's time goes (Daniel, 2026-12-19): a report, never a
+  # verdict; its parser and charges hold on a fixture with three controls.
+  run "gate time report reads sections, scope and charges" python3 tools/gate-times.py --selftest
   run "register notices carry SWEEP-n and SW-n" python3 .claude/skills/register/notice.py selftest
 }
 

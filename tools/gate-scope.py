@@ -223,6 +223,7 @@ MAP = [
     ("tools/gate-scratch.sh", []),
     ("tools/gate-push.sh", ["iface"]),       # check-sweep runs its push-lib there
     ("tools/gate-summary.py", []),
+    ("tools/gate-times.py", ["iface"]),        # its selftest runs there
     ("tools/bg-run.sh", []),
     ("tools/daily-sweep.sh", ["iface"]),     # and its --integrator (check-sweep)
     ("tools/sweep-merge.sh", ["iface"]),      # its selftest runs there
