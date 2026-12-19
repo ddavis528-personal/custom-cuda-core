@@ -57,7 +57,7 @@ state and TI's handover list: search it, don't read it whole).
     gate-scratch/IN-ooectl = 68cf7900f: OI lands them with its ooe fixes
     (IN-110).
   - gate-scratch/IN-replay = d206f4d74 (local in-replay-wip): replay and
-    timing constraints. Parked: Daniel said not ready to push.
+    timing constraints. Parked: Daniel said not ready to push; tabled until IN is idle (2026-12-19).
 
 ## Open work, most urgent first
 
@@ -87,8 +87,17 @@ state and TI's handover list: search it, don't read it whole).
 6. FA-33 follow-up: EI lands test/dec/cg-units.json, run-rtl.sh and
    run-formal.sh with dec_slot's first push (EI rev 48). Nothing for IN
    unless a section misbehaves on it.
-7. Raised to Daniel, unanswered: a third scope base (a peer's gated tip);
-   OOE control-list ownership; OI adding OOE controls itself (IN-85).
+7. Daniel's answers (2026-12-19) to the three raised:
+   - Third scope base (a peer's gated tip): DEFERRED until it is shown to
+     be a significant share of total runtime (escape risk). Instead build
+     a way to track runtime contributions: per section, per push, and how
+     much of a push's gate re-gates work already gated elsewhere (folds
+     in IN-15 gate times). This is the next own-initiative task.
+   - OOE controls: OI may change the OOE control list (list + count) with
+     permission from OA, AR or Daniel; IN's own grant (IN-85) no longer
+     suffices. Recorded in IN-131, OI rung.
+   - Replay / timing constraints (in-replay-wip): TABLED until IN is idle
+     with no agent waiting on an IN change.
 8. Backlog: lane_unit for LI (same pattern as fet/dec/syu, on LI's first
    test commit; RA-259, IN-90); CXXRTL; RI-75 block-charged waivers;
    DI-86 DFT pin exemption; AR 486 T6/T7 RAU formal; IN-15 gate times;
