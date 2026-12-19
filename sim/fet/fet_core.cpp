@@ -10,23 +10,32 @@
 //          (F14 (5)): P and D read last cycle's.
 //   kill   t+2 of a kill: the killed warps' streams empty, their slots'
 //          generations flip, their parked bits clear (F14 (1)).
-//   fill   a fill in its receiver flop: half 0 and the tags at t+1 (the
-//          requesting slots load their line buffer and queue then), half 1
-//          at t+2 (F2, F14 (8)).
+//   fill   a fill in fet_ic's fill flop writes the banks, the tags and the
+//          valid bit at its booked ce: t+1, or later if the SRAM's
+//          every-other-cycle rule moves it (F16 (3), FI-20 (1)).
 //   land   what landed now: a kill's mask (D issues nothing now), a rewind
 //          beat (applied now), redirect (applied at t+1), launch (P at
-//          t+1), ccv_rau_fet_mig, ccv_pca_fet_mig (P at t+2), fill (victim
-//          chosen now), walk (entry written at t+1), invalidate.
+//          t+1), ccv_rau_fet_mig, ccv_pca_fet_mig (P at t+2), fill (the
+//          waiting slots load their line buffer and queue at the end of t,
+//          so D at t+1; victim chosen now), walk (entry written at t+1),
+//          invalidate.
+//   c1     fet_ic's c1 for the read granted last cycle: the tag compare,
+//          the hit's data lead (due at c4), a miss's fill or the walk, which
+//          leave from c1's flop at c2 (F16 (3), FI-20 (3)).
 //   t+1    each redirect that landed last cycle: queue, A and D emptied, the
 //          checkpoint read, new lane PCs, the pick (F6); A runs at t+2.
 //   notice an epoch notice: a kill's (its checkpoints clear) or a
 //          demotion's (the stream stops before D: F13's order).
 //   P      a stream starts where one is due.
 //   D      up to two instructions from the queue head, through the gate.
-//   A      a chunk from the line buffer, or a line-buffer miss to A1.
-//   A1     one grant of the I-cache port: tags and ITLB.
+//   A      a chunk from the line buffer, or a line-buffer miss: the request
+//          (F16 (0)'s early next-line request: queue room does not hold it).
+//   c0     fet_ic grants one request where the banks may take ce at c1,
+//          and looks up the ITLB (F16 (3)).
 //   demote F4 steps 3 to 6 for a slot whose direction 0 is in and whose
 //          credits are full: ccv_fet_pca_mig is built, sent from its flop.
+//   c4     each data lead due now: the slot's line buffer takes the line,
+//          its queue the chunk if it has room; D at c5.
 //   end    the epoch, credit, checkpoint-free and release flops take what
 //          landed; the kill ack's and inval_done's flops; the tree registers.
 //===----------------------------------------------------------------------===//
@@ -115,10 +124,24 @@ void Core::step(uint64_t now, const In &in, Out &out) {
   if (inval_done_next_) { out.inval_done = true; inval_done_next_ = false; bin("inval_done"); }
   if (!pca_q_.empty() && pca_q_.front().at <= now && in.pca_free) {
     out.pca_mig = pca_q_.front().m;
+    // F13: one ccv_fet_pca_mig per direction-0 command.
+    const unsigned mw = out.pca_mig->warp % 32;
+    if (!(mig_owed_w_ >> mw & 1u))
+      fail("fet: a second ccv_fet_pca_mig for warp %u's direction 0 (F13)", out.pca_mig->warp);
+    mig_owed_w_ &= ~(1u << mw);
     pca_q_.pop_front();
     --migs_owed_;
     bin("pca_mig");
   }
+
+  // F13's same-cycle pairings (M0 item 4): what lands now, for the bins
+  // after D. The fill's slot and a restore's are read before they apply.
+  const int fill_slot = in.fill && in.fill->req_id < fill_.size() && fill_[in.fill->req_id].busy
+                            ? int(fill_[in.fill->req_id].slot) : -1;
+  int restore_slot = -1;
+  if (in.mig)
+    for (unsigned k = 0; k != cfg_.slots; ++k)
+      if (slot_[k].restoring && slot_[k].warp == in.mig->warp) restore_slot = int(k);
 
   // The kill: t+2 clears on the mask's flop (F13: a kill first of all).
   if (kill_flop_) { killClear(); kill_flop_.reset(); }
@@ -139,6 +162,9 @@ void Core::step(uint64_t now, const In &in, Out &out) {
   }
 
   fillWrite();
+  // The queues' registered occupancy, for the fill's and c4's room.
+  std::vector<size_t> occ0(cfg_.slots);
+  for (unsigned s = 0; s != cfg_.slots; ++s) occ0[s] = slot_[s].q.size();
 
   // U at d+1 of a merge (FI-6 (3)): the group widens to the eligible lanes
   // at the merge PC; D issues its instruction at d+2.
@@ -175,10 +201,12 @@ void Core::step(uint64_t now, const In &in, Out &out) {
       beat(r);
     else if (r.epoch_only)
       notice_now = r;   // after the t+1 redirects: OOE sent it after them
-    else if (r.tier1 >= cfg_.slots || !slot_[r.tier1].active || slot_[r.tier1].warp != r.warp)
-      fail("fet: a redirect for warp %u on tier-1 slot %u, which does not hold it%s", r.warp, r.tier1,
-           kill_held_ >> (r.warp % 32) & 1u ? " (after its kill's notice)" : "");
-    else if (slot_[r.tier1].killed) {
+    else if (r.tier1 >= cfg_.slots || !slot_[r.tier1].active || slot_[r.tier1].warp != r.warp) {
+      // brk redirect-after-kill: one after the kill's notice dropped silently.
+      if (!((kill_held_ >> (r.warp % 32) & 1u) && brk("redirect-after-kill")))
+        fail("fet: a redirect for warp %u on tier-1 slot %u, which does not hold it%s", r.warp, r.tier1,
+             kill_held_ >> (r.warp % 32) & 1u ? " (after its kill's notice)" : "");
+    } else if (slot_[r.tier1].killed) {
       bin("redirect_dropped_kill");   // the kill bumps the epoch (F13)
     } else if (slot_[r.tier1].demoting) {
       fail("fet: a redirect for warp %u after its demotion's epoch notice (F13)", r.warp);
@@ -196,7 +224,9 @@ void Core::step(uint64_t now, const In &in, Out &out) {
   if (in.launch) launch(*in.launch);
   if (in.mig_cmd) migCmd(*in.mig_cmd);
   if (in.mig) restore(*in.mig);
-  if (in.fill) fillLanded(*in.fill);
+  landed_now_pa_ = UINT64_MAX;
+  // brk kill-eats-fill: a fill in a kill's cycle lost (F13 orders it after the kill).
+  if (in.fill && !(in.kill && brk("kill-eats-fill"))) fillLanded(*in.fill, occ0);
   if (in.itlb_refill) {
     if (!walk_.busy) {
       fail("fet: an ITLB refill with no walk outstanding");
@@ -229,12 +259,15 @@ void Core::step(uint64_t now, const In &in, Out &out) {
     if (!x.active) {
       // A demoted warp left with its credits full, and a kill's notice set
       // them full: OOE returns nothing for the warp after either (F13,
-      // OA 694).
+      // OA 694). brk credit-after-kill: one after the kill's notice taken
+      // silently.
+      if (x.kill_noticed && brk("credit-after-kill")) continue;
       fail("fet: a credit return for tier-1 slot %u, which holds no warp%s", c.tier1,
            x.kill_noticed ? " (after its warp's kill notice)" : "");
       continue;
     }
     x.credits += int(c.count);
+    if (brk("credit-leak") && !leaked_ && c.count) { --x.credits; leaked_ = true; }
     if (x.credits > cfg_.decq_max)
       fail("fet: tier-1 slot %u's credits return to %d, over its share %d", c.tier1, x.credits,
            cfg_.decq_max);
@@ -248,13 +281,18 @@ void Core::step(uint64_t now, const In &in, Out &out) {
   pending_link_ = in.link_free;
   free_in_ = in.ckpt_free.value_or(0);
 
+  // fet_ic's c1 for the read granted last cycle (after the fill's landing,
+  // so a lookup that meets its line's fill now retries).
+  c1();
+
   // t+1 of a redirect that landed last cycle.
   for (unsigned s = 0; s != cfg_.slots; ++s)
     if (slot_[s].redirect && slot_[s].redirect_at + 1 == now) applyRedirect(s);
 
   // An epoch notice: a kill's, or a demotion's, whose stream stops before
   // D (F13's order: demotion before issue).
-  if (notice_now) notice(*notice_now);
+  // brk kill-eats-notice: a notice in a kill's cycle lost (F13 orders it after the kill).
+  if (notice_now && !(in.kill && brk("kill-eats-notice"))) notice(*notice_now);
 
   // P: a stream due to start, or a slot with none that may pick again.
   for (Slot &x : slot_) {
@@ -262,6 +300,8 @@ void Core::step(uint64_t now, const In &in, Out &out) {
     if (x.pick_at <= now && pickGroup(x)) {
       x.pick_at = UINT64_MAX;
       x.a_go = now + 1;
+    } else if (x.pick_at <= now) {
+      latHold(x);   // P found no group: the first instruction waits on the tree
     }
   }
 
@@ -269,6 +309,39 @@ void Core::step(uint64_t now, const In &in, Out &out) {
   std::vector<size_t> occ(cfg_.slots);
   for (unsigned s = 0; s != cfg_.slots; ++s) occ[s] = slot_[s].q.size();
   for (unsigned s = 0; s != cfg_.slots; ++s) decode(s, out);
+  {
+    // F13's priority list, kill, demotion, redirect, launch or restore,
+    // fill return, issue: every two that share this cycle are binned
+    // pair_<a>_<b>, and a fill landing for the slot a launch or a restore
+    // takes now is pair_fill_relaunch (the generation bit decides it).
+    bool issued = false;
+    for (const Slot &x : slot_) issued = issued || !x.u.empty();
+    const RedirectIn *r = in.redirect ? &*in.redirect : nullptr;
+    const bool ev[] = {
+        bool(in.kill),
+        r && r->epoch_only && !r->rewind,
+        r && !r->epoch_only,
+        bool(in.launch) || (in.mig_cmd && in.mig_cmd->restore) || bool(in.mig),
+        fill_slot >= 0,
+        issued,
+    };
+    // The names stay static: a bin's name may be kept by pointer.
+    static const char *const kPair[6][6] = {
+        {"", "pair_kill_notice", "pair_kill_redirect", "pair_kill_relaunch", "pair_kill_fill", "pair_kill_issue"},
+        {"", "", "pair_notice_redirect", "pair_notice_relaunch", "pair_notice_fill", "pair_notice_issue"},
+        {"", "", "", "pair_redirect_relaunch", "pair_redirect_fill", "pair_redirect_issue"},
+        {"", "", "", "", "pair_relaunch_fill", "pair_relaunch_issue"},
+        {"", "", "", "", "", "pair_fill_issue"},
+        {"", "", "", "", "", ""},
+    };
+    for (unsigned i = 0; i != 6; ++i)
+      for (unsigned j = i + 1; j != 6; ++j)
+        if (ev[i] && ev[j]) bin(kPair[i][j]);
+    if (fill_slot >= 0 && ((in.launch && int(in.launch->tier1) == fill_slot) ||
+                           (in.mig_cmd && in.mig_cmd->restore && int(in.mig_cmd->tier1) == fill_slot) ||
+                           restore_slot == fill_slot))
+      bin("pair_fill_relaunch");
+  }
   for (unsigned s = 0; s != cfg_.slots; ++s) access(s, occ[s]);
   arbitrate();
 
@@ -282,13 +355,8 @@ void Core::step(uint64_t now, const In &in, Out &out) {
     if (now - x.mig0_at == cfg_.mig_wait_watch) bin("mig_wait_long");
   }
 
-  // A3: I-cache chunks enter the queue, visible to D next cycle.
-  for (Slot &x : slot_)
-    while (!x.inflight.empty() && x.inflight.front().vis == now + 1) {
-      const Chunk c = x.inflight.front();
-      x.inflight.erase(x.inflight.begin());
-      pushChunk(x, c.va, c.data.data(), now + 1);
-    }
+  // c4: the data leads due now land in their slots, visible to D next cycle.
+  c4(occ0);
 
   // End of the cycle: the flops take what landed at t. A redirect or a
   // notice writes the warp's epoch (F14 (3)); a beat's is don't-care.
@@ -367,6 +435,22 @@ void Core::release(const ReleaseIn &r) {
 
 // ---- Launch and redirect ------------------------------------------------------
 
+/// F13's credit conservation: a warp's counters are full whenever it is idle
+/// with nothing in flight. A slot is reused only then (CCV_LAT_FET_SLOT_SLACK:
+/// the old warp's last free and credit landed first), so a warp that exited
+/// in it must have every credit back. A demotion sends only at full (F4),
+/// and a kill's notice sets it full; neither is checked here. brk
+/// credit-leak drops one credit of the first return, which this catches.
+void Core::conserved(const Slot &x, unsigned warp, const char *what) {
+  if (!x.active || x.killed || x.live || x.demoting) return;
+  if (x.credits != int(cfg_.decq_max))
+    fail("fet: warp %u %s into slot %u, whose warp %u left with credits %d of %d (conservation, F13)", warp,
+         what, unsigned(&x - slot_.data()), x.warp, x.credits, cfg_.decq_max);
+  else
+    bin("credits_conserved");
+}
+
+
 void Core::launch(const LaunchIn &l) {
   if (l.tier1 >= cfg_.slots) { fail("fet: a launch into tier-1 slot %u", l.tier1); return; }
   Slot &x = slot_[l.tier1];
@@ -376,6 +460,7 @@ void Core::launch(const LaunchIn &l) {
          l.tier1, ckptLive(l.tier1), x.warp);
   if ((x.active && !x.killed && (x.demoting || x.live)) || x.restoring)
     fail("fet: warp %u launches into slot %u, which still holds warp %u", l.warp, l.tier1, x.warp);
+  conserved(x, l.warp, "launches");
   // F15 (22) (f): a quiet kill's notice may still be due. Name its slot, so
   // a notice that lands for it after this launch fails.
   if (kill_held_ >> (l.warp % 32) & 1u)
@@ -396,6 +481,7 @@ void Core::launch(const LaunchIn &l) {
   x.pick_at = now_ + 1;
   x.pick_all = true;
   x.start_cause = Stall::Redirect;   // counted with the redirect's bubble
+  latArm(x, LatK::Launch, now_);
   bin("launch");
 }
 
@@ -447,6 +533,7 @@ void Core::applyRedirect(unsigned s) {
   x.miss = Miss::None;
   x.prio = true;   // the redirected slot's first request: priority (2)
   x.start_cause = Stall::Redirect;
+  latArm(x, LatK::Redirect, x.redirect_at);
   // The redirect pick at t+1, without the tree (F6): the lower of the target
   // and the fall-through (or the stay PC), of the sides that have lanes;
   // the fairness override at its limit beats it (F14 (6)). P is now, A at
@@ -467,6 +554,7 @@ void Core::applyRedirect(unsigned s) {
   }
   if (!picked) {
     x.pick_at = now_ + 1;   // nothing to pick now: P re-evaluates from the tree
+    latHold(x);
   } else {
     x.a_go = brk("redirect-early") ? now_ : now_ + 1;
   }
@@ -502,8 +590,7 @@ void Core::startAt(Slot &x, uint64_t pc, uint32_t g) {
   x.a_next = pc / cfg_.chunk * cfg_.chunk;
   x.head_skip = unsigned(pc % cfg_.chunk);
   x.q.clear();
-  x.inflight.clear();
-  x.miss = Miss::None;
+  dropWait(x);
   x.fault_at = x.fault_vis = 0;
   x.fault_now = x.fault_nx = false;
   x.stream_len = 0;
@@ -557,7 +644,8 @@ void Core::endStream(Slot &x) {
 void Core::discardStream(Slot &x) {
   x.stream = false;
   x.q.clear();
-  x.inflight.clear();
+  ++x.tok;   // a read in flight loads nothing now
+  x.lead.on = false;
   x.pick_at = UINT64_MAX;
   x.fault_at = x.fault_vis = 0;   // a stream's pending fault goes with it
   x.fault_now = x.fault_nx = false;
@@ -624,6 +712,7 @@ void Core::decode(unsigned s, Out &) {
   // brk kill-issue: D issues at t+1 anyway.
   if ((kill_dblock_ && !brk("kill-issue")) || x.demoting || x.killed) {
     why = Stall::KillMig;
+    latHold(x);
     return done();
   }
   if (!x.stream) {
@@ -634,11 +723,13 @@ void Core::decode(unsigned s, Out &) {
     x.merge_bubble = false;
     bin("merge_bubble");
     why = Stall::Switch;
+    latHold(x);
     return done();
   }
   if (x.hold_ck >= 0) {
     bin("hold_branch_cycles");
     why = Stall::BranchHold;
+    latHold(x);
     return done();
   }
   // The min-PC trigger (F1, F14 (4)), from the registered tree: its lane is
@@ -654,9 +745,10 @@ void Core::decode(unsigned s, Out &) {
   // and the stream ends: the group fetches nothing after its fault.
   auto issueFault = [&](unsigned i, uint64_t va, const char *kind) {
     const bool ok = x.held ? x.ahead + 1 <= cfg_.held_ahead && x.credits >= 1 : x.credits >= 1;
-    if (!ok) { why = x.held ? Stall::HeldAhead : Stall::DecqCredits; return; }
+    if (!ok) { why = x.held ? Stall::HeldAhead : Stall::DecqCredits; latHold(x); return; }
     const unsigned chan = s * cfg_.per_warp + i;
-    if (pending_link_.size() > chan && !pending_link_[chan]) { why = Stall::LinkCredits; return; }
+    if (pending_link_.size() > chan && !pending_link_[chan]) { why = Stall::LinkCredits; latHold(x); return; }
+    latCheck(x, 0, true);
     InstrOut o;
     o.chan = chan;
     o.warp = x.warp;
@@ -687,7 +779,7 @@ void Core::decode(unsigned s, Out &) {
   };
   for (unsigned i = 0; i != cfg_.per_warp; ++i) {
     // The fairness override at its limit, r outside the group: D stops.
-    if (fairDue(x)) { why = Stall::Switch; break; }
+    if (fairDue(x)) { why = Stall::Switch; latHold(x); break; }
     // F7: an address out of the image block, reached (a jump's or the fall
     // through's carry out of the lane-PC add, or a redirect's target).
     if (x.fault_now && x.dpc == x.fault_at) { issueFault(i, x.dpc, "f_fetch_window"); break; }
@@ -702,18 +794,20 @@ void Core::decode(unsigned s, Out &) {
     // execute, or the image block's end): the instruction that needs them
     // faults at its own PC.
     auto faultReached = [&] {
-      return x.fault_at && !x.fault_now && x.inflight.empty() && now_ >= x.fault_vis &&
+      return x.fault_at && !x.fault_now && !x.lead.on && now_ >= x.fault_vis &&
              x.dpc + x.q.size() >= x.fault_at && vis(x.q.size());
     };
     if (!vis(2)) {
       if (faultReached()) { issueFault(i, x.dpc, x.fault_nx ? "f_fetch_noexec" : "f_fetch_window"); break; }
       why = x.start_cause != Stall::Idle ? x.start_cause : missStall(x);
+      if (x.miss != Miss::None && x.miss != Miss::Read) latHold(x);
       break;
     }
     const unsigned len = lengthOf(uint16_t(x.q[0].b | x.q[1].b << 8));
     if (!vis(len)) {
       if (faultReached()) { issueFault(i, x.dpc, x.fault_nx ? "f_fetch_noexec" : "f_fetch_window"); break; }
       why = x.start_cause != Stall::Idle ? x.start_cause : missStall(x);
+      if (x.miss != Miss::None && x.miss != Miss::Read) latHold(x);
       break;
     }
     // A merge (FI-6 (3)): D ends issue before the instruction at the
@@ -722,6 +816,7 @@ void Core::decode(unsigned s, Out &) {
       x.merge_wait = true;
       x.merge_pc = x.dpc;
       why = Stall::Switch;
+      latHold(x);
       break;
     }
     uint64_t w = 0;
@@ -737,7 +832,7 @@ void Core::decode(unsigned s, Out &) {
     // the rows the stubs carry issue; any other holds. brk wp-row-skip: no
     // hold (the assertion below must catch it).
     const bool row_held = cfg_.row_ok && branchLive(x) && !cfg_.row_ok(w, len);
-    if (row_held && !brk("wp-row-skip")) { bin("wp_row_hold"); why = Stall::RowHold; break; }
+    if (row_held && !brk("wp-row-skip")) { bin("wp_row_hold"); why = Stall::RowHold; latHold(x); break; }
     // The issue gate (F1), every term registered.
     // (1) Credits cover the slots (TI-46 (b)); an oversize instruction
     // borrows only from full credits; a held warp goes at most r past its
@@ -747,14 +842,14 @@ void Core::decode(unsigned s, Out &) {
     bool ok = x.held ? x.ahead + unsigned(n) <= cfg_.held_ahead && n <= x.credits
                      : n <= cfg_.decq_max ? n <= x.credits : full;
     if (brk("credit-over")) ok = true;
-    if (!ok) { why = x.held ? Stall::HeldAhead : Stall::DecqCredits; break; }
+    if (!ok) { why = x.held ? Stall::HeldAhead : Stall::DecqCredits; latHold(x); break; }
     // (2) A link credit for this slot of the binding group.
     const unsigned chan = s * cfg_.per_warp + i;
-    if (pending_link_.size() > chan && !pending_link_[chan]) { why = Stall::LinkCredits; break; }
+    if (pending_link_.size() > chan && !pending_link_[chan]) { why = Stall::LinkCredits; latHold(x); break; }
     // (3) A free checkpoint, if this is a branch, jump or ret.
     const bool takes = p.kind == Kind::Branch || p.kind == Kind::Jump || p.kind == Kind::Ret;
     int c = -1;
-    if (takes && (c = allocCkpt(x)) < 0) { why = Stall::CkptFull; bin("ckpt_full"); break; }
+    if (takes && (c = allocCkpt(x)) < 0) { why = Stall::CkptFull; bin("ckpt_full"); latHold(x); break; }
     // F15 (13)'s assertion: in the interim mode nothing issues past an
     // unresolved guarded branch of the stream.
     if (cfg_.hold_at_branch)
@@ -774,7 +869,8 @@ void Core::decode(unsigned s, Out &) {
       fail("fet: warp %u issues %llx for lanes %08x, of which %08x are not eligible (live %08x, waiting "
            "%08x, stopped %08x)", x.warp, (unsigned long long)x.dpc, x.group, x.group & ~eligible(x),
            x.live, x.waiting, x.stopped);
-    // Issue.
+    // Issue. F13 (2)'s live check times the first instruction after a cause.
+    latCheck(x, len, false);
     InstrOut o;
     o.chan = chan;
     o.warp = x.warp;
@@ -825,7 +921,21 @@ void Core::decode(unsigned s, Out &) {
       o.pred_taken = true;
       bin("jump");
       break;
-    case Kind::Branch: bin("branch"); break;
+    case Kind::Branch:
+      // F17 (3)'s knob, CCV_FET_PRED=btfn (FA-37): a guarded direct branch
+      // with a negative offset is predicted taken at D, on the jump's adder
+      // with the jump's bubble, its checkpoint kept with pred_taken 1. A
+      // forward branch stays not taken. If not every lane takes, OOE
+      // redirects with taken_mask and the target, and the redirect sends the
+      // rest to the checkpoint's fall-through (F6; OA 726).
+      // brk btfn-fwd: a forward branch predicted taken too.
+      if (cfg_.pred_btfn && (p.off < 0 || brk("btfn-fwd"))) {
+        target = next + uint64_t(2 * p.off);
+        o.pred_taken = true;
+        bin("btfn_taken");
+      }
+      bin("branch");
+      break;
     case Kind::Ret:
       // F5: out of the pick until its redirect; other groups go on.
       if (!brk("ret-nostop")) x.stopped |= x.group;
@@ -893,17 +1003,33 @@ void Core::decode(unsigned s, Out &) {
     ++issued;
     ++x.stream_len;
     x.start_cause = Stall::Idle;
-    if (p.kind == Kind::Jump) {
+    if (p.kind == Kind::Jump || o.pred_taken) {
+      // F15 (13)'s interim hold applies to a branch predicted taken too.
+      if (p.kind == Kind::Branch && cfg_.hold_at_branch && !brk("hold-skip")) x.hold_ck = c;
       // Nothing after a jump issues in its cycle; the bytes after it and A's
       // chunks in flight are discarded, and A starts at the target's chunk
       // next cycle with a head offset of target[3:0] (F14 (9)).
       x.q.clear();
-      x.inflight.clear();
-      x.miss = x.miss == Miss::Fill ? Miss::Fill : Miss::None;
+      // A slot waits on a line: a target in that line keeps the wait, and
+      // its hit or fill loads the chunk at the target's offset; a target in
+      // another line clears it, and a later hit or fill loads nothing into
+      // the slot (F16 (10) (6), (7)). brk jump-wait-drop: cleared in the
+      // line too; jump-wait-keep: a fill wait kept out of it.
+      const bool waits = x.miss == Miss::Port || x.miss == Miss::Read || x.miss == Miss::Itlb ||
+                         x.miss == Miss::Fill;
+      if (waits && lineOf(target) == x.miss_line && !brk("jump-wait-drop")) {
+        bin("jump_wait_kept");
+      } else if (x.miss == Miss::Fill && brk("jump-wait-keep")) {
+        ++x.tok;
+        x.lead.on = false;
+      } else {
+        dropWait(x);
+      }
       x.a_next = target / cfg_.chunk * cfg_.chunk;
       x.head_skip = unsigned(target % cfg_.chunk);
       x.a_go = brk("jump-free") ? now_ : now_ + 1;
       x.start_cause = Stall::Jump;
+      latArm(x, LatK::Jump, now_);
       x.fault_at = x.fault_vis = 0;
       x.fault_now = x.fault_nx = false;
       if (outWin(x, target)) faultAt(x, target, true, false, now_);
@@ -948,6 +1074,7 @@ void Core::decode(unsigned s, Out &) {
       endStream(x);
       bin("switch");
       x.start_cause = Stall::Switch;
+      latArm(x, LatK::Switch, now_);
       if (brk("switch-early") && pickGroup(x)) x.a_go = now_ + 1;
       else x.pick_at = now_ + 1;
     }
@@ -965,11 +1092,13 @@ void Core::resetSlot(Slot &x) {
   // a return for it installs and wakes nothing.
   const bool gen = brk("launch-gen-keep") ? x.gen : !x.gen;
   const uint64_t occ = x.occ + 1;
+  const uint64_t tok = x.tok + 1;   // the last occupant's read in flight loads nothing
   std::vector<uint8_t> lb = std::move(x.lb);
   x = Slot();
   x.lb = std::move(lb);
   x.gen = gen;
   x.occ = occ;
+  x.tok = tok;
 }
 
 /// Assertion fet_gen_wrap (F15 (22) (b)): one generation bit is enough only
@@ -1063,7 +1192,7 @@ void Core::notice(const RedirectIn &r) {
 void Core::beat(const RedirectIn &r) {
   const int s = slotOf(r.warp, kill_held_ >> (r.warp % 32) & 1u);
   if (kill_held_ >> (r.warp % 32) & 1u) {
-    if (s < 0) fail("fet: a rewind beat for warp %u after its kill's notice (F13)", r.warp);
+    if (s < 0 && !brk("beat-after-kill")) fail("fet: a rewind beat for warp %u after its kill's notice (F13)", r.warp);
     else bin("beat_dropped_kill");
     return;
   }
@@ -1119,6 +1248,7 @@ void Core::migCmd(const MigCmdIn &m) {
     x.mig0_at = now_;
     parked_[w] = 1;
     ++migs_owed_;
+    mig_owed_w_ |= 1u << (m.warp % 32);
     bin("mig_demote");
     return;
   }
@@ -1129,6 +1259,7 @@ void Core::migCmd(const MigCmdIn &m) {
   Slot &x = slot_[m.tier1];
   if (ckptLive(m.tier1) || x.restoring || (x.active && !x.killed && (x.live || x.demoting)))
     fail("fet: warp %u restores into slot %u, which still holds warp %u", m.warp, m.tier1, x.warp);
+  conserved(x, m.warp, "restores");
   parked_[w] = 0;
   resetSlot(x);
   x.restoring = true;
@@ -1160,6 +1291,7 @@ void Core::restore(const MigState &m) {
   x.cnt = m.cnt;
   x.pick_at = now_ + (brk("restore-early") ? 1 : 2);
   x.start_cause = Stall::Redirect;
+  latArm(x, LatK::Restore, now_);
   bin("restore");
 }
 
@@ -1191,6 +1323,7 @@ void Core::demote(unsigned s) {
   m.ptr = ptr;
   m.cnt = cfg_.fair_n;
   pca_q_.push_back({m, now_ + 1});
+  if (brk("mig-twice")) pca_q_.push_back({m, now_ + 2});   // the control: a second one sent
   if (now_ - x.mig0_at > cfg_.mig_wait_watch) bin("mig_wait_cycles_over", now_ - x.mig0_at);
   // 7. The slot is free for a launch or a restore.
   x.active = false;
@@ -1209,6 +1342,7 @@ void Core::killClear() {
     if (mask >> w & 1u) kill_late_[w] = 0;
   for (unsigned w = 0; w != cfg_.warps && w != 32; ++w)
     if (mask >> w & 1u) parked_[w] = 0;
+  mig_owed_w_ &= ~mask;
   for (auto it = pca_q_.begin(); it != pca_q_.end();)
     if (mask >> (it->m.warp % 32) & 1u) {
       it = pca_q_.erase(it);
@@ -1284,11 +1418,11 @@ void Core::invalidate() {
   for (Tlb &e : itlb_) e.valid = false;
   for (Slot &x : slot_) {
     x.lb_valid = false;
-    x.lb_half_at[0] = x.lb_half_at[1] = UINT64_MAX;
+    x.lb_at = UINT64_MAX;
     x.q.clear();
-    x.inflight.clear();
-    x.miss = Miss::None;
+    dropWait(x);
   }
+  c0_.clear();   // c0's read goes too: its tags were read before the clear
   if (!brk("inval-no-poison")) {
     for (FillT &f : fill_)
       if (f.busy) f.poison = true;
@@ -1299,18 +1433,75 @@ void Core::invalidate() {
   bin("inval");
 }
 
+// ---- F13 (2)'s live checks --------------------------------------------------
+
+/// A cause lands: its slot's next first instruction is timed from t0.
+void Core::latArm(Slot &x, LatK k, uint64_t t0) {
+  x.lw = LatW();
+  x.lw.k = k;
+  x.lw.t0 = t0;
+}
+
+/// D issues the first instruction since the cause: exact against lat:: when
+/// nothing held it and its bytes came in one chunk by one path, else binned
+/// lat_<cause>_held. A launch or restore through the line buffer has no
+/// stated figure (binned held). Every run in both hosts checks these, so
+/// the kernels in the SV-hosted top run M0's microtests too (FI-24).
+void Core::latCheck(Slot &x, unsigned len, bool fault) {
+  const LatW w = x.lw;
+  if (w.k == LatK::None) return;
+  x.lw = LatW();
+  static const char *const kName[] = {"", "redirect", "launch", "restore", "jump", "switch"};
+  static const char *const kHeld[] = {"", "lat_redirect_held", "lat_launch_held", "lat_restore_held",
+                                      "lat_jump_held", "lat_switch_held"};
+  static const char *const kHit[][2] = {{"", ""},
+                                        {"lat_redirect_lb", "lat_redirect_ic"},
+                                        {"", "lat_launch_ic"},
+                                        {"", "lat_restore_ic"},
+                                        {"lat_jump_lb", "lat_jump_ic"},
+                                        {"lat_switch_lb", "lat_switch_ic"}};
+  const unsigned k = unsigned(w.k);
+  const bool straddle = x.dpc % cfg_.chunk + len > cfg_.chunk;
+  const bool lb = w.path == 1;
+  if (fault || w.held || straddle || !w.path || (lb && (w.k == LatK::Launch || w.k == LatK::Restore))) {
+    bin(kHeld[k]);
+    return;
+  }
+  const unsigned ic = lb ? 0 : lat::kLbMissExtra;
+  unsigned want = 0;
+  uint64_t got = now_ + 1 - w.t0;   // leaves at the end of U, d+1
+  switch (w.k) {
+  case LatK::Redirect: want = lb ? lat::kRedirectLb : lat::kRedirectIc; break;
+  case LatK::Launch: want = lat::kLaunchIc; break;
+  case LatK::Restore: want = lat::kRestoreIc; break;
+  case LatK::Jump: want = 1 + lat::kJumpBubble + ic; got = now_ - w.t0; break;
+  case LatK::Switch: want = 1 + lat::kSwitchEmpty + ic; got = now_ - w.t0; break;
+  case LatK::None: break;
+  }
+  // brk lat-skew: the check expects a cycle more (its own control).
+  if (brk("lat-skew")) ++want;
+  if (got != want)
+    fail("fet: warp %u's first instruction at %llx after its %s at %llu took %llu cycles through the %s, "
+         "expected %u (F13 (2), nothing held it)",
+         x.warp, (unsigned long long)x.dpc, kName[k], (unsigned long long)w.t0, (unsigned long long)got,
+         lb ? "line buffer" : "I-cache", want);
+  else
+    bin(kHit[k][lb ? 0 : 1]);
+}
+
 Stall Core::missStall(const Slot &x) const {
   switch (x.miss) {
   case Miss::Fill: return Stall::IcMiss;
   case Miss::Itlb: return Stall::ItlbWalk;
   case Miss::Port: return Stall::PortLost;
+  case Miss::Read: return Stall::IcRead;
   case Miss::Fault: return Stall::IcRead;   // the fault's bytes are not yet D's
   case Miss::None: break;
   }
   return Stall::IcRead;
 }
 
-// ---- A: the line buffer, or a miss to A1 ------------------------------------
+// ---- A: the line buffer, or a request to fet_ic ----------------------------
 
 void Core::pushChunk(Slot &x, uint64_t va, const uint8_t *src, uint64_t vis) {
   const unsigned skip = x.head_skip;
@@ -1319,11 +1510,22 @@ void Core::pushChunk(Slot &x, uint64_t va, const uint8_t *src, uint64_t vis) {
   (void)va;
 }
 
+void Core::dropWait(Slot &x) {
+  ++x.tok;
+  x.lead.on = false;
+  x.miss = Miss::None;
+  x.retry_own = false;
+}
+
+bool Core::ownFill(unsigned s) const {
+  for (const FillT &f : fill_)
+    if (f.busy && f.slot == s) return true;
+  return false;
+}
+
 void Core::access(unsigned s, size_t occ) {
   Slot &x = slot_[s];
   if (!x.active || !x.stream || now_ < x.a_go || x.miss != Miss::None) return;
-  // F14 (9): registered occupancy plus a chunk for each in A1 to A3.
-  if (occ + cfg_.chunk * x.inflight.size() > cfg_.byteq - cfg_.chunk) return;
   const uint64_t va = x.a_next, line = lineOf(va);
   // F7: A fetches nothing out of the image block. D faults what needs it.
   if (outWin(x, va)) {
@@ -1331,51 +1533,105 @@ void Core::access(unsigned s, size_t occ) {
     else faultAt(x, va, false, false, now_ + 1);
     return;
   }
-  const unsigned h = unsigned(va % cfg_.line >= cfg_.line / 2);
   if (x.lb_valid && x.lb_line == line) {
-    const uint64_t at = x.lb_half_at[h];
-    if (at <= now_ || (brk("half-early") && at != UINT64_MAX)) {
-      pushChunk(x, va, &x.lb[va % cfg_.line], now_ + 1);
-      x.a_next += cfg_.chunk;
-      bin("lb_hit");
+    if (x.lb_at > now_) {   // the line is still loading (to c6 at two accesses a line)
+      bin("lb_load_wait");
+      latHold(x);
       return;
     }
-    if (at != UINT64_MAX) {   // the half is loading: wait, no second request
-      bin("lb_half_wait");
+    // F14 (9): a chunk from the line buffer while the registered occupancy
+    // leaves room for it.
+    if (occ + cfg_.chunk > cfg_.byteq) { latHold(x); return; }
+    if (!x.lw.path) x.lw.path = 1;
+    pushChunk(x, va, &x.lb[va % cfg_.line], now_ + 1);
+    x.a_next += cfg_.chunk;
+    bin("lb_hit");
+    return;
+  }
+  // A line-buffer miss asks at once (F16 (0)'s early next-line request,
+  // FI-20 (4)): queue room gates only the chunk's entry at c4. brk
+  // early-off: it waits for room, as before F16.
+  if (brk("early-off") && occ + cfg_.chunk > cfg_.byteq) return;
+  if (cfg_.perfect_line) {
+    std::vector<uint8_t> data;
+    if (cfg_.perfect_line(line, data)) {
+      // CCV_FET_PERFECT: a hit granted at once, no ITLB and no banks.
+      x.miss = Miss::Read;
+      x.miss_line = line;
+      x.lead.on = true;
+      x.lead.at = now_ + 4;
+      x.lead.lb_at = now_ + (accesses() == 1 ? 5 : 7);
+      x.lead.va = va;
+      x.lead.data = std::move(data);
+      if (!x.lw.path) x.lw.path = 2;
+      bin("perfect_hit");
       return;
     }
   }
   x.miss = Miss::Port;
   x.miss_line = line;
+  if (!x.lw.path) x.lw.path = 2;
   bin("lb_miss");
 }
 
-// ---- A1: the I-cache port -----------------------------------------------------
+// ---- fet_ic: c0 (grant, ITLB), c1 (tags, result), c3 (rdata), c4 (lead) ---
 
-bool Core::sramFree(uint64_t c) const {
-  return !sram_busy_.count(c);
+unsigned Core::accesses() const {
+  const uint64_t bank = uint64_t(cfg_.icache_sets) * cfg_.icache_ways * cfg_.chunk;
+  return bank >= cfg_.sram_min ? 1u : 2u;
+}
+
+bool Core::ceFree(uint64_t c) const {
+  return !ce_.count(c - 1) && !ce_.count(c) && !ce_.count(c + 1);
+}
+
+void Core::ceBook(uint64_t c, int what) {
+  // Assertion sram_ce_every_other: ccv_common_sram_1rw takes ce at most
+  // every other cycle (MACRO-1); a read and a fill's write never meet.
+  if (ce_.count(c) || ce_.count(c - 1) || ce_.count(c + 1))
+    fail("fet: the I-cache banks take ce at %llu next to another (sram_ce_every_other; %s)",
+         (unsigned long long)c, what == 2 ? "a fill's write" : "a read");
+  ce_[c] = what;
 }
 
 void Core::arbitrate() {
-  // Retire the SRAM's past.
-  while (!sram_busy_.empty() && sram_busy_.begin()->first < now_) sram_busy_.erase(sram_busy_.begin());
+  while (!ce_.empty() && ce_.begin()->first + 1 < now_) ce_.erase(ce_.begin());
   std::vector<unsigned> want;
   for (unsigned s = 0; s != cfg_.slots; ++s) {
     const Slot &x = slot_[s];
     if (!x.active || !x.stream) continue;
     if (x.miss == Miss::Port) {
-      // A slot whose own fill is still out waits for it (one a slot).
-      bool own = false;
-      for (const FillT &f : fill_) own = own || (f.busy && f.slot == s);
-      if (!own) want.push_back(s);
+      // F16 (12): a slot whose own fill is out looks up its new line at
+      // once; only a miss that took the retry waits for that fill to land
+      // (one fill a slot, F3), and does not poll. brk lookup-hold: every
+      // request waits for it.
+      if (x.retry_own || brk("lookup-hold"))
+        if (ownFill(s)) continue;
+      want.push_back(s);
     } else if (x.miss == Miss::Itlb && !walk_.busy && now_ >= walk_done_at_) {
       want.push_back(s);
     }
   }
   if (want.empty()) return;
-  // A1 never grants a read whose A2 would meet a fill's write (F14 (8)).
-  if (!sramFree(now_ + 1)) {
-    bin("port_lost_fill", want.size());
+  // F16 (11) (6): request-cycles spent waiting for a grant, beside
+  // lb_load_wait (diagnostic since F16 (13): FA rev 117).
+  bin("port_wait", want.size() - 1);
+  // c0 grants a read only where the banks may take its ce: at c1, and at c3
+  // too when a line takes two accesses (F16 (11) (4)). So the port serves a
+  // line every 4 cycles at 32 sets (16 KiB), or every 2 at 64 sets and up
+  // (F16 (13)'s 64 KiB default), and never meets a fill's write. brk
+  // ce-adjacent: the rule ignored.
+  const unsigned n = accesses();
+  bool ok = true;
+  int by = 0;
+  for (unsigned a = 0; a != n; ++a) {
+    const uint64_t c = now_ + 1 + 2 * a;
+    for (uint64_t k = c - 1; k <= c + 1; ++k)
+      if (ce_.count(k)) { ok = false; by = std::max(by, ce_.at(k)); }
+  }
+  if (!ok && !brk("ce-adjacent")) {
+    bin(by == 2 ? "port_lost_fill" : "port_busy", want.size());
+    bin("port_wait");   // the one the grant would have gone to
     return;
   }
   // (2) a redirected slot's first request or a walk's retry, then (3)
@@ -1392,7 +1648,22 @@ void Core::arbitrate() {
   for (unsigned s : want)
     if (int(s) != g) bin("port_lost");
   if (!slot_[unsigned(g)].prio) rr_ = (unsigned(g) + 1) % cfg_.slots;
-  icRead(unsigned(g));
+  Slot &x = slot_[unsigned(g)];
+  x.prio = false;
+  x.retry_own = false;
+  for (unsigned a = 0; a != n; ++a) ceBook(now_ + 1 + 2 * a, 1);
+  // c0: the ITLB on the granted VA; PPN, execute and the slot are flopped.
+  Rd r;
+  r.slot = unsigned(g);
+  r.tok = x.tok;
+  r.c0 = now_;
+  r.va = x.a_next;
+  r.gen = x.gen;
+  r.occ = x.occ;
+  r.asid = x.asid;
+  r.tlb = tlbLookup(x, r.va, r.pa, r.exec);
+  c0_.push_back(r);
+  x.miss = Miss::Read;
 }
 
 bool Core::tlbLookup(Slot &x, uint64_t va, uint64_t &pa, bool &exec) {
@@ -1406,74 +1677,119 @@ bool Core::tlbLookup(Slot &x, uint64_t va, uint64_t &pa, bool &exec) {
   return false;
 }
 
-void Core::icRead(unsigned s) {
-  Slot &x = slot_[s];
-  x.prio = false;
-  const uint64_t va = x.a_next, line = lineOf(va);
-  uint64_t pa = 0;
-  bool exec = false;
-  if (!tlbLookup(x, va, pa, exec)) {
-    // An ITLB miss drops the A1 request; one walk is outstanding (F3).
-    bin("itlb_miss");
-    x.miss = Miss::Itlb;
-    if (!walk_.busy) {
-      walk_ = {true, s, x.gen, va >> cfg_.page_shift, x.asid, false, x.occ};
-      itlb_out_next_ = ItlbOut{va >> cfg_.page_shift, x.asid};
+void Core::c1() {
+  std::vector<Rd> rs;
+  rs.swap(c0_);
+  for (const Rd &r : rs) {
+    if (r.c0 + 1 != now_) fail("fet: c0's read of %llu acted on at %llu", (unsigned long long)r.c0,
+                               (unsigned long long)now_);
+    Slot &x = slot_[r.slot];
+    // A slot that dropped its request since c0 takes nothing from it; a
+    // miss is still tracked and sent, and installs (FI-20 (6)).
+    const bool mine = x.active && x.tok == r.tok && x.miss == Miss::Read;
+    const uint64_t line = lineOf(r.va);
+    if (!r.tlb) {
+      // An ITLB miss: the request drops; one walk is outstanding (F3),
+      // sent from c1's flop at c2 (FI-20 (3)).
+      bin("itlb_miss");
+      if (mine) x.miss = Miss::Itlb;
+      if (!walk_.busy) {
+        walk_ = {true, r.slot, r.gen, r.va >> cfg_.page_shift, r.asid, false, r.occ};
+        itlb_out_next_ = ItlbOut{r.va >> cfg_.page_shift, r.asid};
+      }
+      continue;
     }
-    return;
+    // F3, F7: execute = 0 is F-FETCH at the instruction's PC. Nothing is
+    // filled; A stops, and D faults the instruction that needs these bytes
+    // once the ones before it are in the queue, when a hit's chunk would
+    // be (c5). brk noexec-skip: fetched anyway.
+    if (!r.exec && !brk("noexec-skip")) {
+      bin("itlb_noexec");
+      if (mine) faultAt(x, r.va, false, true, r.c0 + 5);
+      continue;
+    }
+    const uint64_t pa_line = r.pa / cfg_.line * cfg_.line;
+    const unsigned set = setOf(pa_line);
+    int hit = -1;
+    for (unsigned w = 0; w != cfg_.icache_ways && hit < 0; ++w)
+      if (ic_[set][w].valid && ic_[set][w].pa_line == pa_line) hit = int(w);
+    const bool own = ownFill(r.slot);   // F16 (12): a lookup while its fill is out
+    if (own) bin(hit >= 0 ? "lookup_during_fill_hit" : "lookup_during_fill_miss");
+    if (hit >= 0) {
+      // A hit: the banks read at c1, rdata at c3 with the data lead, and
+      // at c4 the slot's line buffer and queue (F16 (0)); under the 32-set
+      // knob the other half's read at c3 completes the line at c6.
+      plruTouch(set, unsigned(hit));
+      bin("ic_hit");
+      if (!mine) continue;
+      x.lead.on = true;
+      x.lead.at = brk("lb-miss-free") ? now_ : r.c0 + 4;
+      x.lead.lb_at = r.c0 + (accesses() == 1 ? 5 : 7);
+      x.lead.va = r.va;
+      x.lead.data = ic_[set][unsigned(hit)].data;
+      continue;
+    }
+    // A miss. Its line's fill landing now: the lookup retries (F16 (3)).
+    if (pa_line == landed_now_pa_) {
+      bin("ic_retry_fill");
+      if (mine) x.miss = Miss::Port;
+      continue;
+    }
+    bin("ic_miss");
+    if (mine) {
+      x.miss = Miss::Fill;
+      x.miss_line = line;
+      x.miss_pa = pa_line;
+    }
+    // A miss to a line already being filled waits on that fill's id.
+    // A fill of the slot's own under another generation (its last
+    // occupant's) wakes nothing here (F2), so the miss does not join it but
+    // takes the retry below.
+    bool shared = false;
+    for (const FillT &f : fill_)
+      if (f.busy && f.pa_line == pa_line && !(f.slot == r.slot && f.gen != r.gen) && !brk("fill-dup"))
+        shared = true;
+    if (shared) { bin("fill_shared"); continue; }
+    // F16 (12): the slot's own fill is out, so this miss takes the retry
+    // and asks again at the first c0 after that fill lands (one fill a
+    // slot); its line is not yet asked for.
+    if (own) {
+      bin("lookup_retry");
+      if (mine) { x.miss = Miss::Port; x.retry_own = true; }
+      continue;
+    }
+    bool sent = false;
+    for (unsigned id = 0; id != cfg_.fill_ids && !sent; ++id)
+      if (!fill_[id].busy) {
+        fill_[id] = {true, r.slot, r.gen, pa_line, line, false, r.occ};
+        ifill_out_next_ = IfillOut{id, pa_line};   // from c1's flop at c2
+        sent = true;
+      }
+    if (!sent) fail("fet: no fill id free for slot %u (one a slot, %u ids)", r.slot, cfg_.fill_ids);
   }
-  // F3, F7: execute = 0 is F-FETCH at the instruction's PC. Nothing is
-  // read or filled; A stops, and D faults the instruction that needs these
-  // bytes once the ones before it are in the queue (A1's lookup, so at the
-  // time a hit's chunk would be visible). brk noexec-skip: fetched anyway.
-  if (!exec && !brk("noexec-skip")) {
-    bin("itlb_noexec");
-    faultAt(x, va, false, true, now_ + 3);
-    return;
-  }
-  const uint64_t pa_line = pa / cfg_.line * cfg_.line;
-  const unsigned set = setOf(pa_line);
-  for (unsigned w = 0; w != cfg_.icache_ways; ++w) {
-    Way &way = ic_[set][w];
-    if (!way.valid || way.pa_line != pa_line) continue;
-    // A hit: A2 reads the chunk's half, A3 puts the chunk in the queue and
-    // the half in the line buffer, and reads the other half for A4 (F2).
-    plruTouch(set, w);
-    bin("ic_hit");
-    sram_busy_[now_ + 1] = 1;
-    const bool other_lost = !sramFree(now_ + 2);
-    sram_busy_[now_ + 2] = 1;
-    Chunk c;
-    c.va = va;
-    c.vis = brk("lb-miss-free") ? now_ + 1 : now_ + 3;
-    c.data.assign(way.data.begin() + long(va % cfg_.line), way.data.begin() + long(va % cfg_.line + cfg_.chunk));
-    x.inflight.push_back(c);
+}
+
+void Core::c4(const std::vector<size_t> &occ) {
+  for (unsigned s = 0; s != cfg_.slots; ++s) {
+    Slot &x = slot_[s];
+    if (!x.lead.on || x.lead.at != now_) continue;
+    x.lead.on = false;
+    // The slot's own copy of the lead: its line buffer takes the line, and
+    // its queue the chunk if the registered occupancy leaves room (F16 (0)).
     x.lb_valid = true;
-    x.lb_line = line;
-    x.lb = way.data;
-    const unsigned h = unsigned(va % cfg_.line >= cfg_.line / 2);
-    x.lb_half_at[h] = now_ + 3;
-    x.lb_half_at[!h] = other_lost ? UINT64_MAX : now_ + 4;
-    if (other_lost) bin("lb_half_lost");
-    x.a_next += cfg_.chunk;
-    x.miss = Miss::None;
-    return;
-  }
-  // A miss: wait on a fill already out for the line, else send one from
-  // A2's flop (F14 (8)). One fill outstanding a slot.
-  bin("ic_miss");
-  x.miss = Miss::Fill;
-  x.miss_line = line;
-  x.miss_pa = pa_line;
-  for (const FillT &f : fill_)
-    if (f.busy && f.pa_line == pa_line && !brk("fill-dup")) { bin("fill_shared"); return; }
-  for (unsigned id = 0; id != cfg_.fill_ids; ++id)
-    if (!fill_[id].busy) {
-      fill_[id] = {true, s, x.gen, pa_line, line, false, x.occ};
-      ifill_out_next_ = IfillOut{id, pa_line};
-      return;
+    x.lb_line = lineOf(x.lead.va);
+    x.lb = x.lead.data;
+    x.lb_at = brk("lb-miss-free") ? now_ + 1 : x.lead.lb_at;
+    // A's next chunk, at its current offset: a jump in the line since c0
+    // kept the wait (F16 (10) (7)).
+    if (lineOf(x.a_next) == x.lb_line && occ[s] + cfg_.chunk <= cfg_.byteq) {
+      pushChunk(x, x.a_next, &x.lead.data[x.a_next % cfg_.line], now_ + 1);
+      x.a_next += cfg_.chunk;
+    } else {
+      bin("lead_no_room");
     }
-  fail("fet: no fill id free for slot %u (one a slot, %u ids)", s, cfg_.fill_ids);
+    x.miss = Miss::None;
+  }
 }
 
 // ---- Fills ------------------------------------------------------------------------
@@ -1497,7 +1813,7 @@ void Core::plruTouch(unsigned set, unsigned way) {
   else b = uint8_t((b & ~2u) | (in ? 0u : 2u));
 }
 
-void Core::fillLanded(const FillIn &f) {
+void Core::fillLanded(const FillIn &f, const std::vector<size_t> &occ) {
   if (f.req_id >= cfg_.fill_ids || !fill_[f.req_id].busy) {
     fail("fet: a fill for req_id %u, which is not outstanding", f.req_id);
     return;
@@ -1508,64 +1824,103 @@ void Core::fillLanded(const FillIn &f) {
     bin("fill_poisoned");
     return;
   }
-  if (landed_) fail("fet: a fill lands while the last still writes");
+  // F16 (10) (2): one fill flop, holding the newest fill. A fill that lands
+  // before the last is written replaces it, and the older is not installed
+  // (its slots loaded when it landed); its write's ce goes with it. brk
+  // fill-drop-newest: the newer is the one dropped.
+  // At 32 sets (16 KiB) the older's first write may have cleared its way's valid
+  // bit; the way stays invalid (F16 (11) (5)).
+  bool install = true;
+  if (landed_) {
+    bin("fill_install_dropped");
+    if (brk("fill-drop-newest")) {
+      install = false;
+    } else {
+      for (size_t k = landed_->done; k != landed_->writes.size(); ++k) {
+        const auto it = ce_.find(landed_->writes[k]);
+        if (it != ce_.end() && it->second == 2) ce_.erase(it);
+      }
+      landed_.reset();
+    }
+  }
+  const FillT t = fill_[f.req_id];
+  genWrap(t.slot, t.occ, "fill");
   Land l;
   l.data = f.data;
   l.id = f.req_id;
   l.at = now_;
-  l.pa_line = fill_[f.req_id].pa_line;
+  l.pa_line = t.pa_line;
   // The victim is chosen when the fill lands: an invalid way, else PLRU.
   l.set = setOf(l.pa_line);
   l.way = plruVictim(l.set);
   for (unsigned w = 0; w != cfg_.icache_ways; ++w)
     if (!ic_[l.set][w].valid) { l.way = w; break; }
-  landed_ = l;
-  // The fill's two writes take the SRAM at t+1 and t+2 (priority (1)).
-  sram_busy_[now_ + 1] = 2;
-  sram_busy_[now_ + 2] = 2;
+  // The write's ce: t+1 from the fill flop, unless a read's ce fell at t
+  // (granted at t-1, before fet_ic's valid flop held the fill); then the
+  // first cycle the banks may take it (FI-20 (1)). Priority (1): no read
+  // is granted where it would meet the write.
+  // The writes: the first n legal ce from t+1 (t+1, and t+3 at 32 sets,
+  // when nothing moves them; F16 (10) (1), F16 (11) (5)).
+  if (install) {
+    uint64_t w = now_ + 1;
+    for (unsigned a = 0; a != accesses(); ++a, w += 2) {
+      const uint64_t want = w;
+      while (!ceFree(w)) ++w;
+      if (w != want) bin("fill_write_slip");
+      ceBook(w, 2);
+      l.writes.push_back(w);
+    }
+    landed_ = l;
+  }
+  landed_now_pa_ = l.pa_line;
+  fill_[f.req_id].busy = false;
+  // Each waiting slot loads its line buffer and, if A's next chunk is in
+  // the line and the queue has room, its queue from the landed payload at
+  // the end of t: D at t+1 (F16 (0)). A slot relaunched or restored since
+  // it asked (its generation differs) loads nothing (F2, F15 (22) (b)).
+  for (unsigned s = 0; s != cfg_.slots; ++s) {
+    Slot &x = slot_[s];
+    if (!x.active) continue;
+    const bool stale = s == t.slot && x.gen != t.gen;
+    if (stale) {
+      bin("fill_stale_gen");
+      if (!brk("stale-gen-load") || x.miss == Miss::None) continue;
+      if (x.miss != Miss::Fill) x.miss_line = lineOf(x.a_next);
+    } else if (x.miss != Miss::Fill || x.miss_pa != l.pa_line) {
+      continue;
+    }
+    // Assertion (F13): a stale-generation fill never loads a slot.
+    if (stale) fail("fet: a stale-generation fill loads slot %u (warp %u)", s, x.warp);
+    x.lb_valid = true;
+    x.lb_line = x.miss_line;
+    x.lb = l.data;
+    x.lb_at = now_ + 1;
+    const bool late = brk("fill-d-late");
+    if (lineOf(x.a_next) == x.miss_line && occ[s] + cfg_.chunk <= cfg_.byteq) {
+      pushChunk(x, x.a_next, &l.data[x.a_next % cfg_.line], late ? now_ + 2 : now_ + 1);
+      x.a_next += cfg_.chunk;
+    }
+    x.miss = Miss::None;
+    bin("fill_load");
+  }
 }
 
 void Core::fillWrite() {
-  if (!landed_) return;
+  if (!landed_ || landed_->done == landed_->writes.size() || now_ != landed_->writes[landed_->done]) return;
+  // From the fill flop. At 32 sets the first half's write clears the victim
+  // way's valid bit and the second writes its tag and sets valid (F16 (11)
+  // (5)); at one access a line, one write does both.
   Land &l = *landed_;
-  if (now_ == l.at + 1) {
-    // Half 0 and the tags; the requesting slots load from the receiver flop.
-    Way &w = ic_[l.set][l.way];
-    w.valid = true;
-    w.pa_line = l.pa_line;
-    w.data = l.data;
-    plruTouch(l.set, l.way);
-    const FillT t = fill_[l.id];
-    genWrap(t.slot, t.occ, "fill");
-    for (unsigned s = 0; s != cfg_.slots; ++s) {
-      Slot &x = slot_[s];
-      if (!x.active) continue;
-      // The fill's own slot was relaunched or restored since it asked: its
-      // generation bit differs. The line installs, but never loads the
-      // slot, which waits on its own fill and asks again, and hits (F2).
-      const bool stale = s == t.slot && x.gen != t.gen;
-      if (stale) {
-        bin("fill_stale_gen");
-        if (!brk("stale-gen-load") || x.miss == Miss::None) continue;
-        if (x.miss != Miss::Fill) x.miss_line = lineOf(x.a_next);
-      } else if (x.miss != Miss::Fill || x.miss_pa != l.pa_line) {
-        continue;
-      }
-      // Assertion (F13): a stale-generation fill never loads a slot.
-      if (stale) fail("fet: a stale-generation fill loads slot %u (warp %u)", s, x.warp);
-      x.lb_valid = true;
-      x.lb_line = x.miss_line;
-      x.lb = l.data;
-      x.lb_half_at[0] = x.lb_half_at[1] = now_ + 1;
-      pushChunk(x, x.a_next, &l.data[x.a_next % cfg_.line], now_ + 1);
-      x.a_next += cfg_.chunk;
-      x.miss = Miss::None;
-      bin("fill_load");
-    }
-    fill_[l.id].busy = false;
-  } else if (now_ >= l.at + 2) {
-    landed_.reset();   // half 1 written: the receiver flop is free
+  Way &w = ic_[l.set][l.way];
+  if (++l.done != l.writes.size()) {
+    w.valid = false;
+    return;
   }
+  w.valid = true;
+  w.pa_line = l.pa_line;
+  w.data = l.data;
+  plruTouch(l.set, l.way);
+  landed_.reset();
 }
 
 } // namespace fet

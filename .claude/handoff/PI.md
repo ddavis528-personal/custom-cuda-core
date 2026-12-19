@@ -25,11 +25,10 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
 - RTL in CCV-L31 style: no wire/reg; `logic` then `assign`.
   tools/split-decl-init.py only from the tree's own tools/.
 - Register: write only the PI tab; ring only for an ask; read via
-  register-reader. Next new open PI-36.
+  register-reader. Next new open PI-38.
 
 ## Runs in flight
-- The FV_KILL push (task 33; PI/open-work.md item 00), if its gate is
-  still running: wait with tools/gate-wait.sh.
+- None. Last push: 1e7ef91b9 (handoff), SCOPED PASS.
 
 ## Open work, most urgent first (full state: PI/open-work.md)
 0. Block top done: ccv_pca (5 children, kill entry flops, rinj) is RTL on
@@ -48,19 +47,33 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
    block runs its core a cycle ahead (look-ahead on a copy, idle skip;
    the outputs are on the RTL's wire cycle), R11 on in the block, cmds
    credited at landing; the kill ack is the real core's quiet (a flop, as
-   ack_q), not the look-ahead's. Kernels that kill run under
-   CCV_RAU_IMPL=model: the RAU stub drops kill mask/epoch after its kill
-   (PI-34 (1) to TI, open; pca_eng's kd reads that as a gated-edge kill).
-   PI-34 (2) asks TI for the dpi-shadow pca_dpi.sv and the
-   check-sv-hosted CCV_PCA_RTL section; PI-35 asks WA to reword the
-   spec's "valid goes on, the Stub::send cycle". When TI's stub fix
-   lands, drop run-svh.sh's kills() switch. Next: FA-8 RTL once TI's
-   params/schema land; pca-top's uncommitted copy is superseded.
+   ack_q), not the look-ahead's. PI-34 done by TI: the RAU stub holds
+   the kill's mask and epoch (52ef82e0d), and gen-top's pca_dpi shadow
+   with check-sv-hosted's CCV_PCA_RTL section (552ffd581) put the run in
+   the gate; run-svh.sh stays as PI's local loop, every kernel on the
+   stub. PI-35 closed at PI rev 90 (WA reworded it, PCA tab
+   rev 99). FA-8 RTL DONE: rtl/pca on beats pushed to
+   gate-scratch/PI-pca at 4a268f585 (one commit on TI-mig 63eb2a68a,
+   PI files only; built in scratch worktree pca-mig). Run-rtl, formal
+   (21 proved, 47 caught; new fv_eng helper h_beats), check-ngd 23.5,
+   check-cg clean, lint 0, run-svh 80 runs 0 divergences. PI-37 (P1,
+   Needs TI) and re:TI-921 at PI rev 95, TI rung. TI-926 (TI rev 913): TI's
+   gate of FA-8 failed check-cg in pca_eng (CG-2 hp_en 9.9 NGD, CG-3
+   div_dinh); fixed at 6e8eba06c on gate-scratch/PI-pca (rok a kept flop,
+   div_in loads at beat 0 via div_b0h; worst enable 8.0, check-ngd 23.4,
+   run-rtl, formal, svh all pass); re:TI-926 at PI rev 96, TI rung.
+   Run the real check-cg --unit pca_eng before any scratch push:
+   cgbudget.py misses CG-2 depth and CG-3. Waiting on TI to merge
+   it into TI-mig and land FA-8 in one gate-push. Next after that: move
+   the beats into sim/pca's core (pca-fa8 holds the five-beat model core,
+   uncommitted) and retire TI's adapter in pca_block.cpp.
+   pca-top's uncommitted copy is superseded.
 2. PI-28 (WA ruling A): pca_div merged into pca_eng (13,075 flops; NGD
    24.3 after the t4wc kept copy). Closed at PI rev 78 with those
    figures (95b5e7be0's gate).
-3. PI-29 (IN): answered by IN-71 with 6a6a7ba0a (see above). PI-30 (TI,
-   IN): answered by TI-827 and IN-75/76.
+3. SW-14 done: pca_stats' killed_between is [t_first, t_home] (f507fda11,
+   with RI's 8635e6990 merged), pushed at 6207ac242. re:SW-14 (rung),
+   re:RI-116, re:IN-71, re:IN-75 and PI-29/PI-30 closed at PI rev 88.
 4. Scratch worktrees: pca-comb, pca-dq, pca-m0, pca-try and pca-rd hold
    uncommitted edits: leave them (auto mode refused overwriting pca-rd);
    pca-base is the clean baseline; pca-top holds the block top. Never
@@ -84,8 +97,22 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   needs nothing.
 - PI's daily sweep task trig_01MmZit7vdodk53aSzPFTW9G deleted (Daniel
   approved in conversation; IN-38).
-- SWEEP-10 (source fe58036) merged as a5f23230a; release aa073be merged
-  as 474e19521. PI tab rev 73; bookmarks WI 131, IN 64, TI 818, PI 73.
+- SWEEP-13 (release e2c2d62f0, source 782156840) merged as db5587638.
+  PI tab rev 92; bookmarks IN 105, RI 168, SW 44, PI 92, TI 904, WA 220, FA 122.
+  Now PI tab rev 97 (PI-37, re:TI-921, re:TI-926, and a close-out of
+  SW route rev 7's IN-91, TI-871, TI-889, TI-899, TI-902: all merged, no
+  ring); bookmarks TI 915, IN 119.
+- PI-36 (P1, Needs TI, rung at rev 90 on Daniel's ask): FA-8's beat
+  params and schema ahead of TI-840. Correction at rev 91: TI-840 waits on
+  no one (IS's ISA text is written, CP-115 done); nothing asked of IS or CP.
+  TI answered with TI-917 (TI rev 904): TI takes FA-8 first on
+  gate-scratch/TI-mig (CCV_W_MIG_BEAT 212, CCV_FET_MIG_BEATS derived, 5
+  today, 3-bit beat index; state packed lane_pcs, pc_upper, fair_ptr,
+  fair_cnt, live_mask), with a beat adapter in pca_block.cpp. re:TI-917 at
+  PI rev 92 (rung): yes to the adapter, core unchanged; PI ports rtl/pca
+  on a fetch of TI-mig once it has params and schema. PI may not push to
+  gate-scratch/TI-mig; Daniel allowed the FA-8 RTL on gate-scratch/PI-pca
+  (PI/rules.md): push it there and raise a row for TI to merge it.
 - Fridays: no pings (IN-38; IN runs notice.py reach; answer a stray ping
   with one pong).
 

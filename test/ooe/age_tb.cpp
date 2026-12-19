@@ -54,7 +54,14 @@ uint64_t pend_valid = 0;
 std::vector<bool> pend_was_valid;
 std::vector<uint64_t> pend_was_age;
 unsigned long long cycles = 0, allocs = 0, multi = 0, pairs = 0, cores = 0, mismatches = 0;
-constexpr unsigned W = []() { unsigned w = 0; while ((1u << w) < AGE_N) ++w; return w; }();
+#ifndef AGE_OFF
+#define AGE_OFF 0
+#endif
+#ifndef AGE_WI
+#define AGE_WI 6
+#endif
+// The grant index is ooe_rs's: AGE_WI bits, the class's entries from AGE_OFF.
+constexpr unsigned WI = AGE_WI;
 
 template <typename T> void setBit(T &w, unsigned i, bool v) {
   if constexpr (sizeof(T) <= 8) {
@@ -86,7 +93,7 @@ void drivePend() {
   dut->gnt_idx_cq02h = 0;
   for (unsigned k = 0; k != pend.size(); ++k) {
     dut->gnt_v_cq02h |= 1u << k;
-    dut->gnt_idx_cq02h |= decltype(dut->gnt_idx_cq02h)(pend[k]) << (k * W);
+    dut->gnt_idx_cq02h |= uint64_t(pend[k] + AGE_OFF) << (k * WI);
   }
 }
 
@@ -136,7 +143,7 @@ void hook(const Core &c) {
   allocs += fresh.size();
   multi += fresh.size() > 1;
   // This tick: the new group's lead, and the pending group applied.
-  dut->alloc_l_cq01h = !fresh.empty() && control != "no-lead";
+  dut->alloc_l_cq01h = control == "no-lead" ? 0u : (1u << fresh.size()) - 1u;   // a bit per port
   drivePend();
   tick();
   // The matrix now holds every group up to the pending one: compare the

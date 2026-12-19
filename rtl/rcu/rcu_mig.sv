@@ -153,7 +153,8 @@ module rcu_mig #(
   always_ff @(posedge rcu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   function automatic logic [Q-1:0] lowest(input logic [Q-1:0] v);
     logic seen;
@@ -180,8 +181,10 @@ module rcu_mig #(
   // superset of merge_en (the schema's lead_why): R2 is held on a set bit,
   // which the model's r2_busy takes the same way.
   logic rr2q_cr02h;
-  wire  rpc_cr01h = rlpwe_cr01h && rldst_cr01h == ZROW;
-  wire [rcu_dec_pkg::CLS_W-1:0] rlcls_cr01h = rcu_dec_pkg::rcu_cls_a1(rlop_cr01h, rldrw_cr01h, rpc_cr01h);
+  logic  rpc_cr01h;
+  assign rpc_cr01h = rlpwe_cr01h && rldst_cr01h == ZROW;
+  logic [rcu_dec_pkg::CLS_W-1:0] rlcls_cr01h;
+  assign rlcls_cr01h = rcu_dec_pkg::rcu_cls_a1(rlop_cr01h, rldrw_cr01h, rpc_cr01h);
   always_ff @(posedge rcu_core_clk) rr2q_cr02h <= rlmrg_cr01h & rlcls_cr01h[rcu_dec_pkg::CLS_GDST];
   always_ff @(posedge rcu_core_clk) begin
     if (rst_r01h) begin
@@ -208,7 +211,8 @@ module rcu_mig #(
   logic [WW-1:0]  pwq_cr02h;
   logic [WMR-1:0] prowq_cr02h;
   logic [WD-1:0]  pdatq_cr02h;
-  wire pq_en_cr01h = prxv_cr01h;
+  logic pq_en_cr01h;
+  assign pq_en_cr01h = prxv_cr01h;
   always_ff @(posedge rcu_core_clk) begin
     if (pq_en_cr01h) begin
       pwq_cr02h   <= pw_cr01h;
@@ -220,10 +224,14 @@ module rcu_mig #(
   // The R op's class (rcu_dec_pkg, the model's decode; the R slot carries
   // no atomic and no copy): it reads R2 when it merges into a GPR, and holds
   // RW when it writes a GPR or is a collective (the model's r2_busy, rw_busy).
-  wire rgd_cr02h  = rcls_cr02h[rcu_dec_pkg::CLS_GDST];
-  wire rrw_cr02h  = rgd_cr02h | (rcls_cr02h[rcu_dec_pkg::CLS_UNIT +: 3] == rcu_dec_pkg::U_COLL);
-  wire r2b_cr02h = rivq_cr02h & rr2q_cr02h;  // the R op holds R2
-  wire rwb_cr02h = rivq_cr02h & rrw_cr02h;   // the R op holds RW
+  logic rgd_cr02h;
+  assign rgd_cr02h = rcls_cr02h[rcu_dec_pkg::CLS_GDST];
+  logic rrw_cr02h;
+  assign rrw_cr02h = rgd_cr02h | (rcls_cr02h[rcu_dec_pkg::CLS_UNIT +: 3] == rcu_dec_pkg::U_COLL);
+  logic r2b_cr02h;  // the R op holds R2
+  assign r2b_cr02h = rivq_cr02h & rr2q_cr02h;
+  logic rwb_cr02h;   // the R op holds RW
+  assign rwb_cr02h = rivq_cr02h & rrw_cr02h;
 
   // ---- Kill --------------------------------------------------------------
   // kv_q in K, the mask flopped at K's edge by ccv_rcu's kill detector (its
@@ -242,7 +250,8 @@ module rcu_mig #(
   // only after it. Not the whole mask: a warp an earlier kill left in it
   // may relaunch meanwhile, and its first map must land and clear it.
   logic kact_cr02h;
-  wire  kvq_cr01h = kv_cr01h;   // kill_v_q: ccv_rcu's kill detector (RA rev 127)
+  logic  kvq_cr01h;   // kill_v_q: ccv_rcu's kill detector (RA rev 127)
+  assign kvq_cr01h = kv_cr01h;
   logic [NWP-1:0] kmask_cr02h;
   logic [Q-1:0] mjl_cr02h, kmh_cr03h;   // entry i landed last cycle; its warp clears next
   logic [Q-1:0] cjl_cr02h;              // command entry i landed last cycle
@@ -254,13 +263,16 @@ module rcu_mig #(
   // The payload (cw, cd) lands at a no-flop end, so it goes straight into
   // the queue's flops (AR rev 285 (5)); the mask as of the landing cycle is
   // kept beside it, and the check reads both a cycle later.
-  wire [NWP-1:0] kmv_cr02h = kmask_cr02h | (kact_cr02h ? kmn_cr02h : '0);   // inmask() as a vector
+  logic [NWP-1:0] kmv_cr02h;   // inmask() as a vector
+  assign kmv_cr02h = kmask_cr02h | (kact_cr02h ? kmn_cr02h : '0);
   // kmq is kmv a cycle late, written only when kmv moves: a kill landing
   // (kact) or the cycle after a clear (kmc, a map of a killed warp landed).
   logic           kmc_cr04h;                                                  // kmask lost bits last cycle
   logic [NWP-1:0] kmq_cr03h;                                                  // kmv of the cycle before
-  wire            kmc_en_cr03h = (|kmh_cr03h) | kmc_cr04h;
-  wire            kmq_en_cr02h = kact_cr02h | kmc_cr04h;
+  logic            kmc_en_cr03h;
+  assign kmc_en_cr03h = (|kmh_cr03h) | kmc_cr04h;
+  logic            kmq_en_cr02h;
+  assign kmq_en_cr02h = kact_cr02h | kmc_cr04h;
   always_ff @(posedge rcu_core_clk) begin
     if (rst_r01h) kmc_cr04h <= 1'b0;
     else if (kmc_en_cr03h) kmc_cr04h <= |kmh_cr03h;
@@ -287,8 +299,10 @@ module rcu_mig #(
   // sends one ack for both; otherwise it starts afresh. Read only under kpdq.
   logic kpdq_cr03h;
   logic [NWP-1:0] kcur_cr03h;
-  wire kcur_en_cr02h = kact_cr02h;
-  wire kpdq_en_cr02h = kact_cr02h | kpdq_cr03h;
+  logic kcur_en_cr02h;
+  assign kcur_en_cr02h = kact_cr02h;
+  logic kpdq_en_cr02h;
+  assign kpdq_en_cr02h = kact_cr02h | kpdq_cr03h;
   always_ff @(posedge rcu_core_clk) begin
     if (rst_r01h) kpdq_cr03h <= 1'b0;
     else if (kpdq_en_cr02h) kpdq_cr03h <= kpd_cr02h;
@@ -296,7 +310,8 @@ module rcu_mig #(
   always_ff @(posedge rcu_core_clk) begin
     if (kcur_en_cr02h) kcur_cr03h <= kmn_cr02h | (kpdq_cr03h ? kcur_cr03h : '0);
   end
-  wire kld_cr02h = LATE_DROP & kpdq_cr03h;
+  logic kld_cr02h;
+  assign kld_cr02h = LATE_DROP & kpdq_cr03h;
   // The killed-now test: a warp in this kill's mask, in K+1.
   function automatic logic killed(input logic [WW-1:0] w, input logic act, input logic [NWP-1:0] m);
     killed = act & m[w];
@@ -316,8 +331,10 @@ module rcu_mig #(
   logic [NP*WP-1:0] mq_p_cr02h [Q];
   logic [WW-1:0]    cq_w_cr02h [Q];
   logic             cq_d_cr02h [Q];
-  wire [Q-1:0] mq_land_cr01h = mrxv_cr01h ? mq_free_cr02h : '0;   // into the free entry
-  wire [Q-1:0] cq_land_cr01h = crxv_cr01h ? cq_free_cr02h : '0;
+  logic [Q-1:0] mq_land_cr01h;   // into the free entry
+  assign mq_land_cr01h = mrxv_cr01h ? mq_free_cr02h : '0;
+  logic [Q-1:0] cq_land_cr01h;
+  assign cq_land_cr01h = crxv_cr01h ? cq_free_cr02h : '0;
 
   // The kmask clear (above): P+1 finds the landed entry's warp in the mask.
   logic [Q-1:0] kmhn_cr02h;
@@ -331,7 +348,8 @@ module rcu_mig #(
         kmclr_cr03h |= NWP'(1) << mq_w_cr02h[i];
     end
   end
-  wire kmp_en_cr01h = mrxv_cr01h | crxv_cr01h | (|mjl_cr02h) | (|cjl_cr02h) | (|kmh_cr03h);
+  logic kmp_en_cr01h;
+  assign kmp_en_cr01h = mrxv_cr01h | crxv_cr01h | (|mjl_cr02h) | (|cjl_cr02h) | (|kmh_cr03h);
   always_ff @(posedge rcu_core_clk) begin
     if (rst_r01h) begin
       mjl_cr02h <= '0;
@@ -349,7 +367,8 @@ module rcu_mig #(
   // kill's warps ORed in for that cycle (inmask), which is the mask as it
   // stood when the raw input fed it: the clear never takes a warp the kill
   // acting in that cycle names (kmclr excludes killed()), so the two agree.
-  wire kmask_en_cr02h = kact_cr02h | (|kmh_cr03h);
+  logic kmask_en_cr02h;
+  assign kmask_en_cr02h = kact_cr02h | (|kmh_cr03h);
   always_ff @(posedge rcu_core_clk) begin
     if (rst_r01h) kmask_cr02h <= '0;
     else if (kmask_en_cr02h)
@@ -375,14 +394,18 @@ module rcu_mig #(
     for (int i = 0; i < F; i++) hd_w_cr02h |= {WW{hd_cr02h[i]}} & f_w_cr02h[i];
   end
   // A dead head pops without a write, never beside a write's pop.
-  wire dpop_cr02h = hd_v_cr02h & hd_dead_cr02h & ~rs_v_cr03h & ~rs_v_cr04h;
-  wire hd_en_cr02h = rs_v_cr03h | dpop_cr02h;
+  logic dpop_cr02h;
+  assign dpop_cr02h = hd_v_cr02h & hd_dead_cr02h & ~rs_v_cr03h & ~rs_v_cr04h;
+  logic hd_en_cr02h;
+  assign hd_en_cr02h = rs_v_cr03h | dpop_cr02h;
   logic [F-1:0] fvn_cr02h, fdn_cr02h, f16n_cr02h;   // the FIFO's next state (below)
   // Next cycle's head, for the restore pick: the head that stays (live
   // unless it goes dead now), or a row landing into the empty FIFO. A head
   // that moves is not predicted (the pick waits a cycle).
-  wire hn_hd_cr02h = ~hd_en_cr02h & hd_v_cr02h & ~|(hd_cr02h & fdn_cr02h);
-  wire hn_pw_cr01h = ~hd_en_cr02h & ~hd_v_cr02h & prxv2_cr02h & |(tl_cr02h & hd_cr02h);
+  logic hn_hd_cr02h;
+  assign hn_hd_cr02h = ~hd_en_cr02h & hd_v_cr02h & ~|(hd_cr02h & fdn_cr02h);
+  logic hn_pw_cr01h;
+  assign hn_pw_cr01h = ~hd_en_cr02h & ~hd_v_cr02h & prxv2_cr02h & |(tl_cr02h & hd_cr02h);
 
   // ---- Picks and launch --------------------------------------------------
   // Both picks are flopped one-hots of a map entry and its command, made a
@@ -401,8 +424,10 @@ module rcu_mig #(
   // home (dmk, below): a launch would spend them and starve the kill's
   // ack (RA 185 (3)).
   logic dmk_cr03h;
-  wire dlp_cr02h = |(dk_mi_cr02h & mq_v_cr02h) & ~dm_busy_cr02h & ~(KQ_DM & dmk_cr03h);
-  wire rlp_cr02h = |(rk_mi_cr02h & mq_v_cr02h) & ~rs_busy_cr02h & hd_v_cr02h & ~hd_dead_cr02h;
+  logic dlp_cr02h;
+  assign dlp_cr02h = |(dk_mi_cr02h & mq_v_cr02h) & ~dm_busy_cr02h & ~(KQ_DM & dmk_cr03h);
+  logic rlp_cr02h;
+  assign rlp_cr02h = |(rk_mi_cr02h & mq_v_cr02h) & ~rs_busy_cr02h & hd_v_cr02h & ~hd_dead_cr02h;
 
   // The picked maps' fields (a 4:1 one-hot AND-OR on flops).
   logic [WW-1:0]    dk_w_cr02h, rk_w_cr02h;
@@ -423,8 +448,10 @@ module rcu_mig #(
 
   // Launch, at the edge ending a cycle whose pick holds, whose engine is
   // free and whose warp this cycle's kill does not name.
-  wire dl_cr02h = dlp_cr02h & ~killed(dk_w_cr02h, kact_cr02h, kmn_cr02h);
-  wire rl_cr02h = rlp_cr02h & ~killed(hd_w_cr02h, kact_cr02h, kmn_cr02h);
+  logic dl_cr02h;
+  assign dl_cr02h = dlp_cr02h & ~killed(dk_w_cr02h, kact_cr02h, kmn_cr02h);
+  logic rl_cr02h;
+  assign rl_cr02h = rlp_cr02h & ~killed(hd_w_cr02h, kact_cr02h, kmn_cr02h);
 
   // Entries a kill drops this cycle, and every entry leaving: a launch the
   // kill blocks drops its entries as a kill's, so the possible launches
@@ -449,11 +476,14 @@ module rcu_mig #(
     mq_clr_cr02h = (dlp_cr02h ? dk_mi_cr02h : '0) | (rlp_cr02h ? rk_mi_cr02h : '0) | mq_kd_cr02h | mq_ld_cr02h;
     cq_clr_cr02h = (dlp_cr02h ? dk_ci_cr02h : '0) | (rlp_cr02h ? rk_ci_cr02h : '0) | cq_kd_cr02h | cq_ld_cr02h;
   end
-  wire [Q-1:0] mq_vn_cr02h = (mq_v_cr02h & ~mq_clr_cr02h) | mq_land_cr01h;
-  wire [Q-1:0] cq_vn_cr02h = (cq_v_cr02h & ~cq_clr_cr02h) | cq_land_cr01h;
+  logic [Q-1:0] mq_vn_cr02h;
+  assign mq_vn_cr02h = (mq_v_cr02h & ~mq_clr_cr02h) | mq_land_cr01h;
+  logic [Q-1:0] cq_vn_cr02h;
+  assign cq_vn_cr02h = (cq_v_cr02h & ~cq_clr_cr02h) | cq_land_cr01h;
 
   // Valid and free flops, under a land, a possible launch, a kill or a late drop.
-  wire qv_en_cr01h = mrxv_cr01h | crxv_cr01h | dlp_cr02h | rlp_cr02h | kact_cr02h |
+  logic qv_en_cr01h;
+  assign qv_en_cr01h = mrxv_cr01h | crxv_cr01h | dlp_cr02h | rlp_cr02h | kact_cr02h |
                      (kld_cr02h & ((|mjl_cr02h) | (|cjl_cr02h))) | c1e_cr02h;
   always_ff @(posedge rcu_core_clk) begin
     if (rst_r01h) begin
@@ -470,8 +500,10 @@ module rcu_mig #(
   end
   // Payloads: each entry under its land (the flopped valid and free bit).
   for (genvar i = 0; i < Q; i++) begin : g_q
-    wire mq_en_cr01h = mrxv_cr01h & mq_free_cr02h[i];
-    wire cq_en_cr01h = crxv_cr01h & cq_free_cr02h[i];
+    logic mq_en_cr01h;
+    assign mq_en_cr01h = mrxv_cr01h & mq_free_cr02h[i];
+    logic cq_en_cr01h;
+    assign cq_en_cr01h = crxv_cr01h & cq_free_cr02h[i];
     always_ff @(posedge rcu_core_clk) begin
       if (mq_en_cr01h) begin
         mq_w_cr02h[i] <= mw_cr01h;
@@ -535,11 +567,16 @@ module rcu_mig #(
   localparam int RM = 2 + Q;                       // REL_MAX
   localparam int WRN = $clog2(RM + 1);
   logic [WK-1:0] mkc_cr03h, ckc_cr03h;   // a kill's other drops, counted
-  wire [Q-1:0] mkx_cr02h = (mq_kd_cr02h & ~(dlp_cr02h ? dk_mi_cr02h : '0) & ~(rlp_cr02h ? rk_mi_cr02h : '0)) | mq_ld_cr02h;
-  wire [Q-1:0] ckx_cr02h = (cq_kd_cr02h & ~(dlp_cr02h ? dk_ci_cr02h : '0) & ~(rlp_cr02h ? rk_ci_cr02h : '0)) | cq_ld_cr02h;
-  wire [WRN-1:0] mrel_cr02h = WRN'(dlp_cr02h) + WRN'(rlp_cr02h) + WRN'(mkc_cr03h);
-  wire [WRN-1:0] crel_cr02h = WRN'(dlp_cr02h) + WRN'(rlp_cr02h) + WRN'(ckc_cr03h);
-  wire kc_en_cr02h = kact_cr02h | (mkc_cr03h != '0) | (ckc_cr03h != '0) | (|mjl_cr02h) | (|cjl_cr02h);
+  logic [Q-1:0] mkx_cr02h;
+  assign mkx_cr02h = (mq_kd_cr02h & ~(dlp_cr02h ? dk_mi_cr02h : '0) & ~(rlp_cr02h ? rk_mi_cr02h : '0)) | mq_ld_cr02h;
+  logic [Q-1:0] ckx_cr02h;
+  assign ckx_cr02h = (cq_kd_cr02h & ~(dlp_cr02h ? dk_ci_cr02h : '0) & ~(rlp_cr02h ? rk_ci_cr02h : '0)) | cq_ld_cr02h;
+  logic [WRN-1:0] mrel_cr02h;
+  assign mrel_cr02h = WRN'(dlp_cr02h) + WRN'(rlp_cr02h) + WRN'(mkc_cr03h);
+  logic [WRN-1:0] crel_cr02h;
+  assign crel_cr02h = WRN'(dlp_cr02h) + WRN'(rlp_cr02h) + WRN'(ckc_cr03h);
+  logic kc_en_cr02h;
+  assign kc_en_cr02h = kact_cr02h | (mkc_cr03h != '0) | (ckc_cr03h != '0) | (|mjl_cr02h) | (|cjl_cr02h);
   always_ff @(posedge rcu_core_clk) begin
     if (rst_r01h) begin
       mkc_cr03h <= '0;
@@ -594,8 +631,10 @@ module rcu_mig #(
   logic             dv_o_cr01h;                 // the D leads' own flop
 
   // The row decided now, one-hot: past the row in A+1.
-  wire [NR:0] dm_noh_cr02h = dm_v_cr03h ? (dm_oh_cr02h << 1) : dm_oh_cr02h;
-  wire dm_p16_cr02h = dm_noh_cr02h[NG];
+  logic [NR:0] dm_noh_cr02h;
+  assign dm_noh_cr02h = dm_v_cr03h ? (dm_oh_cr02h << 1) : dm_oh_cr02h;
+  logic dm_p16_cr02h;
+  assign dm_p16_cr02h = dm_noh_cr02h[NG];
   // The want into u_dm_src, held to cr_src's want arrival (7 NGD; TI-638):
   // its own copies of the valid and the busy bit, off the wide loads of
   // the row shift and the engine, and the wake counter's zero flopped a
@@ -605,9 +644,12 @@ module rcu_mig #(
   // Shadows of the four row bits it reads, {NR, NR-1, NG, NG-1}, kept
   // apart from the one-hot's wide row-select loads, written as it is.
   (* keep *) logic [3:0] dm_ow_cr02h;
-  wire dm_wr_cr02h  = dm_vw_cr03h ? dm_ow_cr02h[2] : dm_ow_cr02h[3];   // dm_noh_cr02h[NR]
-  wire dm_w16_cr02h = dm_vw_cr03h ? dm_ow_cr02h[0] : dm_ow_cr02h[1];   // dm_p16_cr02h
-  wire dm_want_cr02h = dm_bw_cr02h & dm_wz_cr02h & ~dm_wr_cr02h &
+  logic dm_wr_cr02h;   // dm_noh_cr02h[NR]
+  assign dm_wr_cr02h = dm_vw_cr03h ? dm_ow_cr02h[2] : dm_ow_cr02h[3];
+  logic dm_w16_cr02h;   // dm_p16_cr02h
+  assign dm_w16_cr02h = dm_vw_cr03h ? dm_ow_cr02h[0] : dm_ow_cr02h[1];
+  logic dm_want_cr02h;
+  assign dm_want_cr02h = dm_bw_cr02h & dm_wz_cr02h & ~dm_wr_cr02h &
                        (dm_w16_cr02h | ~r2b_cr02h);
   // The sending end, ccv_common_cr_src (TI-537): COMB (RA-160, RA-163,
   // AR 429), a credit spent the cycle it returns; FLOPPED 0, its own valid
@@ -615,19 +657,24 @@ module rcu_mig #(
   // The stall is already a flop here (ostq). dm_v_cr03h stays the engine's
   // own copy of the valid (NGD-7: the port's flop is cr_src's).
   logic dm_go_cr02h;
-  wire dm_kill_cr02h = killed(dm_w_cr02h, kact_cr02h, kmn_cr02h);
+  logic dm_kill_cr02h;
+  assign dm_kill_cr02h = killed(dm_w_cr02h, kact_cr02h, kmn_cr02h);
   // A kill that stops a demotion holds its ack until dm_cred is back at its
   // depth (RA 185 (3)): set at that stop, clear once the counter is full.
   // A flag, never a bare full term, which would tie the ack to a surviving
   // warp's demotion, and holds the next launch (above).
-  wire dmk_en_cr02h = (dm_busy_cr02h & kact_cr02h) | dmk_cr03h;
+  logic dmk_en_cr02h;
+  assign dmk_en_cr02h = (dm_busy_cr02h & kact_cr02h) | dmk_cr03h;
   always_ff @(posedge rcu_core_clk) begin
     if (rst_r01h) dmk_cr03h <= 1'b0;
     else if (dmk_en_cr02h) dmk_cr03h <= (dm_busy_cr02h & dm_kill_cr02h) | (dmk_cr03h & (dm_cr_cr02h != WC'(CD)));
   end
-  wire dm_r16_cr03h = dm_oh_cr02h[NG];                            // the row in A+1 is 16
-  wire dm_end_cr03h = dm_v_cr03h & dm_r16_cr03h;                  // row 16 goes out
-  wire dm_busyn_cr02h = dl_cr02h | (dm_busy_cr02h & ~dm_end_cr03h & ~dm_kill_cr02h);
+  logic dm_r16_cr03h;                            // the row in A+1 is 16
+  assign dm_r16_cr03h = dm_oh_cr02h[NG];
+  logic dm_end_cr03h;                  // row 16 goes out
+  assign dm_end_cr03h = dm_v_cr03h & dm_r16_cr03h;
+  logic dm_busyn_cr02h;
+  assign dm_busyn_cr02h = dl_cr02h | (dm_busy_cr02h & ~dm_end_cr03h & ~dm_kill_cr02h);
 
   // Every cycle: the busy bit, the sender's valid, its row-16 flag, the wake.
   always_ff @(posedge rcu_core_clk) begin
@@ -653,7 +700,8 @@ module rcu_mig #(
   end
   // The map, whenever the engine is free and a pick holds (the launch but
   // for a kill of its warp, which leaves the engine free: no harm).
-  wire dm_ld_en_cr02h = dlp_cr02h;
+  logic dm_ld_en_cr02h;
+  assign dm_ld_en_cr02h = dlp_cr02h;
   always_ff @(posedge rcu_core_clk) begin
     if (dm_ld_en_cr02h) begin
       dm_w_cr02h <= dk_w_cr02h;
@@ -662,8 +710,10 @@ module rcu_mig #(
     end
   end
   // Row, wake counter and credits.
-  wire dm_row_en_cr02h = dm_v_cr03h | dlp_cr02h;
-  wire dm_wc_en_cr02h = dl_cr02h | (dm_wc_cr02h != 2'd0);
+  logic dm_row_en_cr02h;
+  assign dm_row_en_cr02h = dm_v_cr03h | dlp_cr02h;
+  logic dm_wc_en_cr02h;
+  assign dm_wc_en_cr02h = dl_cr02h | (dm_wc_cr02h != 2'd0);
   always_ff @(posedge rcu_core_clk) begin
     if (rst_r01h) begin
       dm_oh_cr02h <= (NR+1)'(1);
@@ -690,7 +740,8 @@ module rcu_mig #(
   // payload would put between the module's ports and its child (NGD-5).
   // The warp and row number, from the module's flops, ride cr_src's.
   logic [WD-1:0] dm_pd_cr04h;
-  wire dm_pay_en_cr03h = dm_v_cr03h;
+  logic dm_pay_en_cr03h;
+  assign dm_pay_en_cr03h = dm_v_cr03h;
   always_ff @(posedge rcu_core_clk) begin
     if (dm_pay_en_cr03h) dm_pd_cr04h <= dm_r16_cr03h ? {{(WD - NP * 32){1'b0}}, dq_cr03h} : rd2_cr03h;
   end
@@ -741,9 +792,12 @@ module rcu_mig #(
   logic             rwsel_o_cr03h;                 // rwsel's own flop
 
   // The entry decided now: the head, past a write already in A+1.
-  wire [F-1:0] e_cr02h = rs_v_cr03h ? rot(hd_cr02h) : hd_cr02h;
-  wire e_v_cr02h = |(e_cr02h & f_v_cr02h);
-  wire e_dead_cr02h = |(e_cr02h & f_dead_cr02h);
+  logic [F-1:0] e_cr02h;
+  assign e_cr02h = rs_v_cr03h ? rot(hd_cr02h) : hd_cr02h;
+  logic e_v_cr02h;
+  assign e_v_cr02h = |(e_cr02h & f_v_cr02h);
+  logic e_dead_cr02h;
+  assign e_dead_cr02h = |(e_cr02h & f_dead_cr02h);
   logic e_16_cr02h;
   always_comb begin
     e_16_cr02h = 1'b0;
@@ -752,11 +806,16 @@ module rcu_mig #(
   // From flops alone: a live row is at e and nothing blocks it but RW. The
   // row is the engine's warp's (PCA sends a restore's rows contiguously,
   // RA-28 (b); mig_rs_warp below checks it).
-  wire rs_can_cr02h = rs_busy_cr02h & e_v_cr02h & ~e_dead_cr02h & ~rs_l16_cr03h & ~rs_l16_cr04h;
-  wire rs_want_cr02h = rs_can_cr02h & (e_16_cr02h | ~rwb_cr02h);
-  wire rs_end_cr04h = rs_v_cr04h & rs_l16_cr04h;          // row 16 written
-  wire rs_kill_cr02h = killed(rs_w_cr02h, kact_cr02h, kmn_cr02h);
-  wire rs_busyn_cr02h = rl_cr02h | (rs_busy_cr02h & ~rs_end_cr04h & ~rs_kill_cr02h);
+  logic rs_can_cr02h;
+  assign rs_can_cr02h = rs_busy_cr02h & e_v_cr02h & ~e_dead_cr02h & ~rs_l16_cr03h & ~rs_l16_cr04h;
+  logic rs_want_cr02h;
+  assign rs_want_cr02h = rs_can_cr02h & (e_16_cr02h | ~rwb_cr02h);
+  logic rs_end_cr04h;          // row 16 written
+  assign rs_end_cr04h = rs_v_cr04h & rs_l16_cr04h;
+  logic rs_kill_cr02h;
+  assign rs_kill_cr02h = killed(rs_w_cr02h, kact_cr02h, kmn_cr02h);
+  logic rs_busyn_cr02h;
+  assign rs_busyn_cr02h = rl_cr02h | (rs_busy_cr02h & ~rs_end_cr04h & ~rs_kill_cr02h);
 
   always_ff @(posedge rcu_core_clk) begin
     if (rst_r01h) begin
@@ -780,7 +839,8 @@ module rcu_mig #(
     end
   end
   // The map, whenever the engine is free and the head's pick holds.
-  wire rs_ld_en_cr02h = rlp_cr02h;
+  logic rs_ld_en_cr02h;
+  assign rs_ld_en_cr02h = rlp_cr02h;
   always_ff @(posedge rcu_core_clk) begin
     if (rs_ld_en_cr02h) begin
       rs_w_cr02h <= rk_w_cr02h;
@@ -795,7 +855,8 @@ module rcu_mig #(
   // or in its write writes all the same (a dead row pops only at the head,
   // never beside a write). The write's pop is the entry behind the head:
   // the head moved past it in A+1.
-  wire tl_en_cr01h = prxv2_cr02h;
+  logic tl_en_cr01h;
+  assign tl_en_cr01h = prxv2_cr02h;
   always_ff @(posedge rcu_core_clk) begin
     if (rst_r01h) begin
       hd_cr02h <= F'(1);
@@ -805,15 +866,20 @@ module rcu_mig #(
       if (tl_en_cr01h) tl_cr02h <= rot(tl_cr02h);
     end
   end
-  wire [NR-1:0] prow1h_cr01h = NR'(1) << prowq_cr02h;
+  logic [NR-1:0] prow1h_cr01h;
+  assign prow1h_cr01h = NR'(1) << prowq_cr02h;
   for (genvar i = 0; i < F; i++) begin : g_f
-    wire land_cr01h = prxv2_cr02h & tl_cr02h[i];
-    wire pop_cr02h = (rs_v_cr04h & hd_cr02h[(i + 1) % F]) | (dpop_cr02h & hd_cr02h[i]);
-    wire kd_cr02h = f_v_cr02h[i] & ~f_dead_cr02h[i] & inmask(f_w_cr02h[i], kmask_cr02h, kact_cr02h, kmn_cr02h);
+    logic land_cr01h;
+    assign land_cr01h = prxv2_cr02h & tl_cr02h[i];
+    logic pop_cr02h;
+    assign pop_cr02h = (rs_v_cr04h & hd_cr02h[(i + 1) % F]) | (dpop_cr02h & hd_cr02h[i]);
+    logic kd_cr02h;
+    assign kd_cr02h = f_v_cr02h[i] & ~f_dead_cr02h[i] & inmask(f_w_cr02h[i], kmask_cr02h, kact_cr02h, kmn_cr02h);
     assign fvn_cr02h[i] = land_cr01h | (f_v_cr02h[i] & ~pop_cr02h);
     assign fdn_cr02h[i] = ~land_cr01h & (f_dead_cr02h[i] | kd_cr02h);
     assign f16n_cr02h[i] = land_cr01h ? prow1h_cr01h[NG] : f_r16_cr02h[i];
-    wire fv_en_cr02h = land_cr01h | pop_cr02h | kd_cr02h;
+    logic fv_en_cr02h;
+    assign fv_en_cr02h = land_cr01h | pop_cr02h | kd_cr02h;
     always_ff @(posedge rcu_core_clk) begin
       if (rst_r01h) begin
         f_v_cr02h[i]    <= 1'b0;
@@ -823,7 +889,8 @@ module rcu_mig #(
         f_dead_cr02h[i] <= fdn_cr02h[i];
       end
     end
-    wire f_en_cr01h = land_cr01h;
+    logic f_en_cr01h;
+    assign f_en_cr01h = land_cr01h;
     always_ff @(posedge rcu_core_clk) begin
       if (f_en_cr01h) begin
         f_w_cr02h[i]   <= pwq_cr02h;
@@ -837,11 +904,15 @@ module rcu_mig #(
   // The outputs' own flops: rs_can and e_16 a cycle ahead, from the next
   // state (a register that drives an output is held to its budget on every
   // path it starts, so these feed nothing else but RW's lead).
-  wire [F-1:0] hdn_cr02h = hd_en_cr02h ? rot(hd_cr02h) : hd_cr02h;
-  wire [F-1:0] en_cr02h = rs_want_cr02h ? rot(hdn_cr02h) : hdn_cr02h;
-  wire rscn_cr02h = rs_busyn_cr02h & |(en_cr02h & fvn_cr02h) & ~|(en_cr02h & fdn_cr02h) &
+  logic [F-1:0] hdn_cr02h;
+  assign hdn_cr02h = hd_en_cr02h ? rot(hd_cr02h) : hd_cr02h;
+  logic [F-1:0] en_cr02h;
+  assign en_cr02h = rs_want_cr02h ? rot(hdn_cr02h) : hdn_cr02h;
+  logic rscn_cr02h;
+  assign rscn_cr02h = rs_busyn_cr02h & |(en_cr02h & fvn_cr02h) & ~|(en_cr02h & fdn_cr02h) &
                     ~(rs_want_cr02h & e_16_cr02h) & ~rs_l16_cr03h;
-  wire e16n_cr02h = |(en_cr02h & f16n_cr02h);
+  logic e16n_cr02h;
+  assign e16n_cr02h = |(en_cr02h & f16n_cr02h);
   `CCV_ASSERT(mig_pop_sel, !(rs_v_cr04h && rs_sel_cr04h != rot(rot(rot(hd_cr02h)))))
   always_ff @(posedge rcu_core_clk) begin
     if (rst_r01h) begin
@@ -910,7 +981,8 @@ module rcu_mig #(
     if (KQ_CR) hold_k_cr01h |= mcr_cr02h | ccr_cr02h | (mkc_cr03h != '0) | (ckc_cr03h != '0);
     if (KQ_DM) hold_k_cr01h |= dmk_cr03h;
   end
-  wire busyn_cr01h = dm_busy_cr02h | rs_busy_cr02h | |mq_v_cr02h | |cq_v_cr02h | |f_v_cr02h |
+  logic busyn_cr01h;
+  assign busyn_cr01h = dm_busy_cr02h | rs_busy_cr02h | |mq_v_cr02h | |cq_v_cr02h | |f_v_cr02h |
                      mcr_cr02h | ccr_cr02h | (mkc_cr03h != '0) | (ckc_cr03h != '0) | dm_v_cr03h | rs_v_cr03h | rs_v_cr04h |
                      rs_cr_cr04h | mrxv_cr01h | crxv_cr01h | prxv_cr01h | prxv2_cr02h | kvq_cr01h | kact_cr02h |
                      (BUSY_DC & (dm_cr_cr02h != WC'(CD)));
