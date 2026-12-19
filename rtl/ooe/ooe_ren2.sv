@@ -371,7 +371,7 @@ module ooe_ren2 #(
       logic [1:0]    wd, wo, w0, w1, w2, wn, dstw;
       logic [LS-1:0] sl;
       logic [31:0]   iv;
-      logic [3:0]    m, d, c, fpm, fpc;
+      logic [3:0]    m, d, rd, c, fpm, fpc;
       logic          rres;
       logic [K-1:0]  hm, hc;
       int            fm;
@@ -424,8 +424,9 @@ module ooe_ren2 #(
       lwi_cq02h[l * WI +: WI] = swic_cq02h[sl * WI +: WI];
       lct_cq02h[l * WC +: WC] = sctaid_cq02h[sl * WC +: WC];
       lwa_cq02h[l * WW +: WW] = swarp_cq02h[sl * WW +: WW];
-      // The footprint (the model's resOf): a memop's data register's
-      // sections (every pipe for the zero register); an RCU op's none (R);
+      // The footprint (the model's resOf): a memop's its data, base and
+      // index registers' sections (V-63; RA 266, OA 722), every pipe for
+      // none (the zero register adds none); an RCU op's none (R);
       // else its operands' sections, widened to its group's minimum; a
       // copy's its new and old names'. Whole rows: every section.
       fm  = fmin(bg);
@@ -436,7 +437,8 @@ module ooe_ren2 #(
       if (m == '0) m = 4'd1;
       if (fm >= 4) m = 4'hF;
       else if (fm == 2) m = m | {m[2], m[3], m[0], m[1]};
-      d   = gwe ? 4'(secs(gn, wn)) : reads[0] ? 4'(secs(s0, w0)) : 4'd0;
+      rd  = 4'(reads[0] ? secs(s0, w0) : '0) | 4'(reads[1] ? secs(s1, w1) : '0) | 4'(reads[2] ? secs(s2, w2) : '0);
+      d   = 4'(gwe ? secs(gn, wn) : '0) | rd;
       if (d == '0) d = 4'hF;
       c   = 4'(gwe ? secs(gn, wn) : '0) | 4'(secs(go, wo));
       if (c == '0) c = 4'd1;

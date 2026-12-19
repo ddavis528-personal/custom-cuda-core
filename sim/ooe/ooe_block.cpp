@@ -683,9 +683,10 @@ private:
         put(mo, c.ooe_miu, "chwidth", x.chwidth);
         // The memop's pipe footprint at its data register's position, at
         // that register's width (AR-24 (d)). narrow-pipes names one pipe for
-        // a 32-bit memop: MIU refuses it.
+        // a 32-bit memop: MIU refuses it, and so it does OOE's reservation
+        // (the widened footprint, OA 723), inject_memop_pipes_wide's.
         put(mo, c.ooe_miu, "pipes",
-            k_.brk == "narrow-pipes" ? 1u : maskOf(x.chwidth, x.data_pos));
+            k_.brk == "narrow-pipes" ? 1u : x.wide_pipes ? unsigned(x.wide_pipes) : maskOf(x.chwidth, x.data_pos));
       }
       // A demotion's discard of an empty ROB names no instruction (TI-21).
       sendOn(c.ooe_miu, x.port, mo,

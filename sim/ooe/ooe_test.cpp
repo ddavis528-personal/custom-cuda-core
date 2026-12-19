@@ -6530,6 +6530,7 @@ void testControls() {
       {"bypass-faster-than-contract", [](Config &c) { c = groupConfig(); c.l1_spec = true; c.lat_l1_cmpl = c.lat_l1_wake + c.lat_lane; c.fast[4] = 3; }},
       {"complete-before-rs-free", [](Config &c) { c.inject_complete_early = true; }},
       {"narrow-footprint", [](Config &c) { c.sectioned = true; c.inject_narrow_footprint = true; }},
+      {"memop-data-foot", [](Config &c) { c.sectioned = true; c.inject_memop_data_foot = true; }},   // V-63 on memops (RA 266, OA 722)
       {"no-alloc-lead", [](Config &c) { c.inject_no_alloc_lead = true; }},   // V-73
   };
   for (const C &x : cs) {
@@ -6555,7 +6556,7 @@ void testControls() {
       if (std::string(x.name) == "complete-before-rs-free") e.rcu_fast = true;
       // A footprint narrower than the operands: four warps of narrow
       // registers, so two lane ops land in one cycle on a shared section.
-      if (c.inject_narrow_footprint)
+      if (c.inject_narrow_footprint || c.inject_memop_data_foot)
         for (unsigned i = 0; i != 4; ++i) e.launch(i * 5, i, randomProgram(rng, 150, true, false, true));
       else
         e.launch(0, 0, randomProgram(rng, 150, true, groups));
@@ -8910,6 +8911,25 @@ int ooeTestParkedPrePostWith(void (*pre)(const Core &), void (*post)(const Core 
 }
 /// The swap test (restore-allocates through rename's ports, piece (f)) with
 /// both hooks, every core configured first by cfg (test/ooe/rename_tb.cpp).
+/// The queued restores (OA 605 (4), OA 720: CCV_RAU_MIG_MAX accepted in one
+/// cycle, at lag 0 and 3) with both hooks, every core configured first by
+/// cfg: the rename bench's queue depth, wait and work-conserving checks
+/// need restores waiting behind others, which its other tests never queue.
+int ooeTestRestoreQueuePrePostWith(void (*pre)(const Core &), void (*post)(const Core &), void (*cfg)(Config &)) {
+  g_pre_cycle_hook = pre;
+  g_cycle_hook = post;
+  g_config_hook = cfg;
+  g_test = "restore queue, hooked";
+  unsigned m = 0;
+  for (const unsigned lag : {0u, 3u}) {
+    const unsigned r = restoreQueueRun(lag, false, m);
+    EXPECT(r == 0u, "lag %u: checks %u (%u maps)", lag, r, m);
+  }
+  g_config_hook = nullptr;
+  g_cycle_hook = nullptr;
+  g_pre_cycle_hook = nullptr;
+  return g_fail;
+}
 int ooeTestSwapPrePostWith(void (*pre)(const Core &), void (*post)(const Core &), void (*cfg)(Config &)) {
   g_pre_cycle_hook = pre;
   g_cycle_hook = post;

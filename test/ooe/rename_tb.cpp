@@ -113,6 +113,7 @@ using ccv::ooe::kNoEntry;
 int ooeTestDirectedPrePostWith(void (*pre)(const Core &), void (*post)(const Core &), void (*cfg)(Config &));
 int ooeTestSwapPrePostWith(void (*pre)(const Core &), void (*post)(const Core &), void (*cfg)(Config &));
 int ooeTestParkedPrePostWith(void (*pre)(const Core &), void (*post)(const Core &), void (*cfg)(Config &));
+int ooeTestRestoreQueuePrePostWith(void (*pre)(const Core &), void (*post)(const Core &), void (*cfg)(Config &));
 // go_tb's: a slot never holds more heads than the window. The scarce build's
 // names (RENAME_SCARCE): the RTL's rows and GPR ceiling.
 void renameConfig(Config &c) {
@@ -222,6 +223,15 @@ std::vector<long long> rs_fin;
 // request for such a slot fails).
 std::vector<long long> rs_lag_from;
 std::vector<char> rs_cancelled;
+// OA 720 (OA 605 (4)): the restore queue, as rename's flops hold it. Per
+// slot its arrival (rsl) and the step its layout arrives (pk: the front is
+// ready), and whether its lanes have begun. The queue is work-conserving:
+// with no restore in progress and the oldest queued one ready, its lanes
+// begin that step. Its wait from ready to its first lane is held to
+// (CCV_RAU_MIG_MAX - 1) x V-64's bound. restore-late-start must fail both.
+std::vector<long long> rq_arr, rq_rdy;
+std::vector<char> rq_on;
+unsigned long long rq_starts = 0, rq_wait_max = 0;
 unsigned long long rst_lag_cycles = 0, rst_lag_served = 0, rst_cancel = 0;
 unsigned long long rst_rows = 0, rst_done = 0, rst_parked = 0;   // rst_parked: a layout not every GPR whole at 0
 unsigned long long pay_fields = 0;   // RS payload fields compared (piece (a))
@@ -291,6 +301,14 @@ void tick() {
 void fail(const char *what, unsigned a, unsigned b, unsigned rtl, unsigned model) {
   if (++mismatches <= 8)
     std::fprintf(stderr, "cycle %llu (core %llu step %llu): %s (%u, %u: rtl %u, model %u)\n", cycles, cores, core_steps, what, a, b, rtl, model);
+}
+// OA 720's restore queue checks print within a budget of their own, so a
+// control's earlier mismatches (a late start's lanes) never hide them.
+unsigned long long q_fails = 0;
+void failQueue(const char *what, unsigned a, unsigned rtl, unsigned model) {
+  ++mismatches;
+  if (++q_fails <= 8)
+    std::fprintf(stderr, "cycle %llu (core %llu step %llu): %s (%u, 0: rtl %u, model %u)\n", cycles, cores, core_steps, what, a, rtl, model);
 }
 
 // One model cycle: its logs (the post-cycle hook) and its free lists' whole
@@ -615,6 +633,7 @@ void clearInputs() {
   dut->ctl_rsrt = control == "restore-rt";
   dut->ctl_rqlt = control == "rq-late";
   dut->ctl_fo2 = control == "front-two-hot";
+  dut->ctl_rlst = control == "restore-late-start";
   clearAll(dut->run_cq01h, S * LB);
   clearAll(dut->ret_cq01h, S * LT);
   dut->reach_cq01h = 0;
@@ -937,8 +956,9 @@ void step(const Cycle &P, const Cycle &N) {
   dut->rsl_cq02h = rsl_due;
   dut->rel_cq02h = w.release & ((1u << S) - 1);
   for (unsigned s = 0; s != S; ++s) {
-    if ((rsl_due >> s) & 1u) { rs_lag_from[s] = now; rs_cancelled[s] = 0; }
+    if ((rsl_due >> s) & 1u) { rs_lag_from[s] = now; rs_cancelled[s] = 0; rq_arr[s] = now; rq_rdy[s] = -1; rq_on[s] = 0; }
     if (((w.release >> s) & 1u) && rs_lag_from[s] >= 0) { rs_lag_from[s] = -1; rs_cancelled[s] = 1; ++rst_cancel; }
+    if ((w.release >> s) & 1u) { rq_arr[s] = rq_rdy[s] = -1; rq_on[s] = 0; }
   }
   if (std::any_of(rs_lag_from.begin(), rs_lag_from.end(), [](long long x) { return x >= 0; })) {
     ++rst_lag_cycles;
@@ -954,6 +974,7 @@ void step(const Cycle &P, const Cycle &N) {
     if (!rm_q.empty() && rm_q.front().first == now) {
       const unsigned s = rm_q.front().second;
       rm_q.erase(rm_q.begin());
+      if (rq_arr[s] >= 0) rq_rdy[s] = now;
       dut->pk_v_cq02h = 1;
       dut->pk_s_cq02h = s;
       uint64_t pos = 0, wd = 0;
@@ -1139,6 +1160,8 @@ void step(const Cycle &P, const Cycle &N) {
     if (!rst.empty() && rs_g[rst[0]->slot] == 16 && rs_p[rst[0]->slot] == 4) {
       rs_fin[rst[0]->slot] = now;
       rs_g[rst[0]->slot] = rs_p[rst[0]->slot] = 0;
+      rq_on[rst[0]->slot] = 0;
+      rq_arr[rst[0]->slot] = rq_rdy[rst[0]->slot] = -1;
       ++rst_done;
     }
   }
@@ -1230,6 +1253,27 @@ void step(const Cycle &P, const Cycle &N) {
   // a restore's lanes (q_rst) its fresh rows alone.
   for (unsigned k = 0; k != R; ++k)
     if (getBit(dut->q_rst_cq03h, k) != (k < rst.size())) fail("restore lane differs", k, 0, getBit(dut->q_rst_cq03h, k), k < rst.size());
+  // OA 720's queue checks read the DUT's own restore lanes (q_rst, its slot
+  // in q_slot), not the model's, so a late start in the RTL shows
+  // (restore-late-start). The model's last lanes cleared the slot above.
+  {
+    const bool dq = dut->q_rst_cq03h != 0;
+    const unsigned ds = dq ? unsigned(getField(dut->q_slot_cq03h, 0, LS)) : 0u;
+    if (dq && ds < S && !rq_on[ds] && rq_arr[ds] >= 0) {
+      const long long wt = rq_rdy[ds] >= 0 ? now - rq_rdy[ds] : now - rq_arr[ds];
+      const unsigned bnd = (16 + R - 1) / R + 1, most = (4 - 1) * bnd;   // CCV_RAU_MIG_MAX 4, V-64's bound
+      rq_on[ds] = 1;
+      ++rq_starts;
+      rq_wait_max = std::max<unsigned long long>(rq_wait_max, (unsigned long long)wt);
+      if (wt > (long long)most) failQueue("restore waited in the queue past (MIG_MAX - 1) x V-64", ds, unsigned(wt), most);
+    }
+    if (!dq && std::none_of(rq_on.begin(), rq_on.end(), [](char c) { return c != 0; })) {
+      int fr = -1;
+      for (unsigned q = 0; q != S; ++q)
+        if (rq_arr[q] >= 0 && (fr < 0 || rq_arr[q] < rq_arr[fr])) fr = int(q);
+      if (fr >= 0 && rq_rdy[fr] >= 0 && rq_rdy[fr] <= now) failQueue("restore queue idle with its front ready", unsigned(fr), 0, 1);
+    }
+  }
   if (!rst.empty()) {
     for (unsigned k = 0; k != R; ++k) {
       const bool v = getBit(dut->q_v_cq03h, k), want = k < rst.size();
@@ -1353,6 +1397,9 @@ void newCore(const Core &c) {
   rs_p.assign(S, 0);
   rs_fin.assign(S, -1);
   rs_lag_from.assign(S, -1);
+  rq_arr.assign(S, -1);
+  rq_rdy.assign(S, -1);
+  rq_on.assign(S, 0);
   rs_cancelled.assign(S, 0);
   sq_from.assign(S, -1);
   sq_vis.assign(S, -1);
@@ -1460,9 +1507,17 @@ int main(int argc, char **argv) {
   // The directed tests in the ordinary run; a scenario is the random tests'.
   g_cg_no_faults = cg.on();
   if (RENAME_NS) ooeTestRandomOver(renameSectioned);
-  const int model_fails =
-      (cg.on() || std::getenv("RENAME_NO_DIRECTED") ? 0 : ooeTestDirectedPrePostWith(pre, post, renameConfig) + ooeTestSwapPrePostWith(pre, post, RENAME_NS ? renameSectioned : renameConfig) +
-                (RENAME_NS ? ooeTestParkedPrePostWith(pre, post, renameParked) : 0)) + cg.run(seeds, pre, post, renameConfig);
+  // OA 720: the queued restores' test's cores this build benched (the
+  // ceiling build's floors skip them all), counted apart.
+  const bool directed = !cg.on() && !std::getenv("RENAME_NO_DIRECTED");
+  int model_fails =
+      directed ? ooeTestDirectedPrePostWith(pre, post, renameConfig) + ooeTestSwapPrePostWith(pre, post, RENAME_NS ? renameSectioned : renameConfig) +
+                     (RENAME_NS ? ooeTestParkedPrePostWith(pre, post, renameParked) : 0)
+               : 0;
+  const unsigned long long rq_cores0 = cores - skipped;
+  if (directed) model_fails += ooeTestRestoreQueuePrePostWith(pre, post, RENAME_NS ? renameSectioned : renameConfig);
+  const unsigned long long rq_live = cores - skipped - rq_cores0;
+  model_fails += cg.run(seeds, pre, post, renameConfig);
   cg.close();
   if (g_dvcd) { g_dvcd->close(); g_dvcd.reset(); }   // before the model it traces
   dut->final();
@@ -1472,13 +1527,20 @@ int main(int argc, char **argv) {
               "masked=%llu narrow-lanes=%llu fills=%llu branch-fills=%llu mismatches=%llu model_failures=%d\n",
               control.empty() ? "none" : control.c_str(), seeds, cores, cycles, skipped, stops, takes, lanes, nops, names,
               pnames, frees, rows, tags, pay_fields, cells, grp_cells, prv_cells, extra, wlanes, fills, brfills, mismatches, model_fails);
-  std::printf("rename_tb restores: rows=%llu done=%llu parked=%llu lag-cycles=%llu lag-served=%llu cancelled=%llu\n", rst_rows,
-              rst_done, rst_parked, rst_lag_cycles, rst_lag_served, rst_cancel);
+  std::printf("rename_tb restores: rows=%llu done=%llu parked=%llu lag-cycles=%llu lag-served=%llu cancelled=%llu "
+              "queue-starts=%llu queue-wait-max=%llu\n", rst_rows,
+              rst_done, rst_parked, rst_lag_cycles, rst_lag_served, rst_cancel, rq_starts, rq_wait_max);
   std::printf("rename_tb stops:");
   for (unsigned k = 0; k != kWhys; ++k) std::printf(" %s=%llu", kWhyName[k], why[k]);
   std::printf("\n");
   // idle has no lanes; a run with no narrow width shows the widths nothing
-  const int rc = mismatches || model_fails || (!cg.on() && (!lanes || !rows || !fills || (seeds && (!wlanes || !brfills)))) ? 1 : 0;
+  // OA 720: the queued restores' test, wherever this build benches it, must
+  // have queued one behind another; a build with random seeds (the design's
+  // own settings) must bench it.
+  const bool rq_cov = !directed || (rq_live ? rq_wait_max > 0 : !seeds);
+  if (!rq_cov)
+    std::fprintf(stderr, "rename_tb: no restore waited in the queue (OA 720; %llu queue-test cores benched)\n", rq_live);
+  const int rc = mismatches || model_fails || !rq_cov || (!cg.on() && (!lanes || !rows || !fills || (seeds && (!wlanes || !brfills)))) ? 1 : 0;
   dut.reset();
   ctx.reset();
   return rc;

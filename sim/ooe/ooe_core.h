@@ -825,6 +825,8 @@ struct Config {
   bool inject_early_wake = false;      ///< fixed-latency wakes a cycle early
   bool inject_complete_early = false;  ///< complete before RS entries free (V-58)
   bool inject_narrow_footprint = false; ///< a lane op claims only its lowest section (OI-30)
+  bool inject_memop_data_foot = false; ///< a memop's footprint is its data's sections alone, base and index outside (V-63; RA 266, OA 722)
+  bool inject_memop_pipes_wide = false; ///< a memop's pipes field is its reservation, not its data's sections (OA 723: MIU refuses it)
   bool inject_ignore_nohit = false;     ///< l1_nohit's control: a no-hit hint clears nothing (OA 410)
   bool inject_safe_cancels = false;     ///< OI-311's control safe-beat-cancels: the safe beat taken as a plain no-hit
   bool inject_discard_spare_off = false; ///< OA 610's control discard-spare-off: spare 0 under lra_out
@@ -1298,6 +1300,7 @@ struct Memop {          ///< ccv_ooe_miu_memop
   bool scale_en = false;
   unsigned space = 0, ordering = 0, chwidth = 0;
   unsigned data_pos = 0;   ///< the data register's position (its pipes start there; AR-24 (d))
+  uint8_t wide_pipes = 0;  ///< inject_memop_pipes_wide (OA 723's control): the reservation sent as pipes; 0 none
   unsigned slot_form = 0, arg_slot = 0;   ///< DEC's, unexamined (TI-31)
   unsigned local_form = 0;                ///< DEC's, unexamined (IS-19)
   unsigned xfer_size = 0;                 ///< DEC's (O-80): 0 chwidth's, 1 a byte, 2 a halfword
@@ -2168,6 +2171,7 @@ private:
   unsigned resOf(const RobEntry &r, bool copy_half, bool widen = true) const;
   unsigned dataName(const RobEntry &r) const;
   unsigned dataWidth(const RobEntry &r) const;
+  unsigned memopFoot(const RobEntry &r) const;
   /// An RS entry's resources: resOf for its ROB entry, or an atomic step's.
   unsigned resEntry(unsigned e, bool widen = true) const;
   void selectSectioned();

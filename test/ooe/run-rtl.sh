@@ -895,10 +895,10 @@ done
 # sectioned rows (NS 4, slice 6: the narrow allocator), its random cores
 # held to the decided form (its directed cores, timed for whole rows, are
 # the first build's).
-for cfg in "rename - 25 drop-free,no-lead,no-write-bits,no-hold,drop-restore,no-reads,no-grant,no-cw-write,no-spec,no-prv,pw-drop,pn-late,po-skip,pw-lost,fill-order,late-fill,drop-tgt-add,tg-rank,no-sq-l,restore-late,port-steer,slot-rot,drop-confirm,restore-slow,rbusy-late,no-pk-byp,rstl-drop,rq-late,front-two-hot" \
+for cfg in "rename - 25 drop-free,no-lead,no-write-bits,no-hold,drop-restore,no-reads,no-grant,no-cw-write,no-spec,no-prv,pw-drop,pn-late,po-skip,pw-lost,fill-order,late-fill,drop-tgt-add,tg-rank,no-sq-l,restore-late,port-steer,slot-rot,drop-confirm,restore-slow,rbusy-late,no-pk-byp,rstl-drop,rq-late,front-two-hot,restore-late-start" \
            "rename_ceil RENAME_FLOORS=4,8 0 -" \
            "rename_scarce RENAME_NAMES=144,24 25 no-take-q,no-take-q2,unmet-now,no-last-take,no-room-take,pool-en-short:8,no-tqa" \
-           "rename_sec RENAME_SECTIONS=1 25 drop-free,no-lead,no-reads,no-merge,no-cw-write,pend-follows,fill-order,port-steer,park-lost,restore-kept,no-rsl-lead,no-pk-lead,no-pk-byp,restore-cand,restore-rt,rq-late,front-two-hot"; do
+           "rename_sec RENAME_SECTIONS=1 25 drop-free,no-lead,no-reads,no-merge,no-cw-write,pend-follows,fill-order,port-steer,park-lost,restore-kept,no-rsl-lead,no-pk-lead,no-pk-byp,restore-cand,restore-rt,rq-late,front-two-hot,restore-late-start"; do
   set -- $cfg
   name=$1 env=$2 nseeds=$3 ctls=$4
   [ "$nseeds" = 25 ] && nseeds=$seeds
@@ -962,10 +962,13 @@ for cfg in "rename - 25 drop-free,no-lead,no-write-bits,no-hold,drop-restore,no-
   # pk_led; no-rsl-lead, rsl_led; and rq-late, the bench's own check of
   # the map request (a bench line, not an assertion: "=" marks it); and
   # front-two-hot, front_one_hot (OA 717 (c): the one-hot select's control).
+  # restore-late-start, restore_starts and the bench's idle-front check
+  # (OA 720: the work-conserving start, assertion and bench both).
   for ca in po-skip:po_seen pw-lost:pw_conserve restore-late:rename_after_restore restore-slow:restore_bound \
             rbusy-late:rbusy_no_take no-pk-byp:pks_not_read_written restore-cand:restore_name \
             restore-rt:restore_no_rt rstl-drop:rstl_exact no-pk-lead:pk_led no-rsl-lead:rsl_led \
-            "rq-late:=restore map request differs" front-two-hot:front_one_hot; do
+            "rq-late:=restore map request differs" front-two-hot:front_one_hot restore-late-start:restore_starts \
+            "restore-late-start:=restore queue idle with its front ready"; do
     c=${ca%%:*} a=${ca#*:}
     case ",$ctls," in *,$c,*) ;; *) continue;; esac
     a_out=$(RENAME_CONTROL=$c "$dir/rename_tb" 3 +verilator+error+limit+1000000 2>&1)

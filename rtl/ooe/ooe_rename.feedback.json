@@ -197,7 +197,8 @@
           "ph_cq02h",
           "rb_cq02h",
           "rgc_cq02h",
-          "rpc_cq02h"
+          "rpc_cq02h",
+          "frd_cq02h"
         ],
         "ahead": {
           "u_go.lane_v_cq02h": 2,
@@ -208,7 +209,8 @@
           "ph_cq02h": 2,
           "rb_cq02h": 2,
           "rgc_cq02h": 2,
-          "rpc_cq02h": 2
+          "rpc_cq02h": 2,
+          "frd_cq02h": 2
         }
       },
       "loop": [
@@ -238,7 +240,8 @@
           "ph_cq02h",
           "rb_cq02h",
           "rgc_cq02h",
-          "rpc_cq02h"
+          "rpc_cq02h",
+          "frd_cq02h"
         ],
         "ahead": {
           "u_go.lane_v_cq02h": 2,
@@ -250,7 +253,8 @@
           "ph_cq02h": 2,
           "rb_cq02h": 2,
           "rgc_cq02h": 2,
-          "rpc_cq02h": 2
+          "rpc_cq02h": 2,
+          "frd_cq02h": 2
         }
       },
       "loop": [
@@ -566,7 +570,8 @@
           "rgnz_cq02h",
           "rp1s_cq02h",
           "rpc_cq02h",
-          "rpnz_cq02h"
+          "rpnz_cq02h",
+          "frd_cq02h"
         ],
         "ahead": {
           "rq_s_cq02h": 2,
@@ -581,7 +586,8 @@
           "rgnz_cq02h": 2,
           "rp1s_cq02h": 2,
           "rpc_cq02h": 2,
-          "rpnz_cq02h": 2
+          "rpnz_cq02h": 2,
+          "frd_cq02h": 2
         }
       },
       "loop": [
@@ -604,8 +610,14 @@
       "readers": [
         "fpk_cq02h"
       ],
+      "onehot": {
+        "fo_cq02h": {
+          "assert": "front_one_hot",
+          "control": "front-two-hot"
+        }
+      },
       "by": "OA",
-      "date": "2026-12-18",
+      "date": "2026-12-19",
       "why": "ooe_rename's per-slot parked layout (piece (f), OI-427; OA 709 (B)(ii)): pk's lead writes a queued slot's restored positions and widths into pks at 02 (tagged 03); the restore lanes read the front's word at 02 through the one-hot front fo, long after the write. pks_not_read_written holds the table read off the slot's write (the write-before-read hold: a same-cycle arrival takes the bypass pkd instead); control no-pk-byp breaks it."
     }
   }
