@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=135 exported=2026-12-18 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 135 on 2026-12-18 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=147 exported=2026-12-19 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 147 on 2026-12-19 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # FET — fetch
 
@@ -380,7 +380,7 @@ FET answers on ccv\_fet\_cru\_inval\_done, from a flop, once no fill or walk iss
 **The M0 bar for FI** (AR 543, AR 549 (3)). Every item is gated, and every assertion and microtest has a negative control that must fail.
 
 1. Every kernel passes in both hosts, the SV-hosted top included, with the oracle’s per-lane checks and its coverage bins.
-2. Directed microtests check each stated latency exactly: taken jump 1, switch 2, line-buffer miss +2, redirect t+4 (line-buffer hit) and t+6 (I-cache hit), restore t+7, launch t+6, and the kill ack against CCV\_FET\_KILL\_ACK\_BOUND. Each reads its expected value from params, so a change to LAT or HOP moves it with no edit. Each runs in the SV-hosted top too.
+2. Directed microtests check each stated latency exactly, with the values corrected at rev 145 to F16 (3), (10) and (13) (FI-24): taken jump 1, switch 2, line-buffer miss that hits +4, redirect t+4 on a line-buffer hit and t+8 on an I-cache hit, launch t+8 and restore t+9 (t is the last beat, F16 (14)), and the kill ack against CCV\_FET\_KILL\_ACK\_BOUND. **These are FET’s own stage counts, not params** (FI-24, ruled at rev 145). They live in one named table in the model (fet\_core.h), which the unit tests and the live checks both read. Where a figure depends on CCV\_FET\_ICACHE\_LINE\_ACCESSES, the table derives it from that param. The kill ack’s bound is a param, and both the block and the tests read it. No LAT or HOP moves a stage count, because fet\_test drives FET’s ports directly. **FET checks each latency live, in every run in both hosts.** When an event’s first instruction leaves with nothing holding it back (no credit wait, no port loss, no miss, no other warp’s pick), FET checks the gap against the table and bins lat\_\<name>. The kernels in the SV-hosted top run the same checks, and the bins show which latencies each host reached. Each check has a negative control in fet\_test. In the RTL the same checks join F16 (8)’s checker, under CCV\_CHECK.
 3. The assertions:
    - the fairness bound (F2);
    - credit conservation;
@@ -594,6 +594,231 @@ F15 wins over older text, as F14 does.
     - **(b) No credit returns for a warp after its kill notice: FET does not absorb a late one.** This is OI’s and OA’s to settle (FI-18 (b)). FA’s part is to say why FET cannot take the other option, dropping a return that lands within a bound after the notice. Once the notice lands, F14 (9) lets FET ack, and RAU may relaunch the slot. A return that lands after that is counted for the new occupant, and no bound FET could hold is shorter than the ack’s path. So the contract (F14, OA 694) stands: OOE sends every credit of the killed warp’s dropped uops no later than its notice. FET keeps the assertion. If OOE cannot meet it, OA raises a row to FA and the ack rule changes, not the credit counter.
 24. **Predecode’s match is a row’s fixed bits within instr\[10:0\]** (*TI-896*, on EI-16; F14 (2), (14) (f), (23)). FET’s predecode identifies a word by the fixed bits its ops-table row has within instr\[10:0\], the length bits and the opcode, and by nothing above bit 10. From that row it reads slots and fet\_kind; a row whose slots is a mask popcount then reads that mask field, wherever it sits. gen-ops.py refuses two rows that a word could match on those bits and that differ in slots, in their popcount field, or in fet\_kind. A word no row matches counts 1 and is fet\_kind none. This is the one predecode for both blocks: TI’s generated slotsOfWord, which FET’s predecode and DEC’s fault-uop pad count (DEC D12 (21)) both call. Legality stays DEC’s full-mask match. It also keeps D’s predecode to an 11-bit match, beside the length bits.
 25. **ccv\_fet\_dec\_instr: bytes past length are zero, and warp\_id leads (EI-21, EI-22; DEC D13 (12), rev 67).** (a) FET drives every instr byte past the word’s length as 0, on the right path and the wrong path alike. The C++ hosts already do (kernel.cpp builds the word from its size; the wrong path masks it). DEC asserts it, and ccv\_op\_slots relies on it to count an illegal word’s slots. (b) warp\_id becomes a lead field: it is sent with valid, a cycle ahead of the rest, and is binding once sent, as in ccv\_dec\_ooe\_uop. FET drives it straight from the flop it sends from, with no logic after the flop. DEC decides the kill-on-arrival drop in that lead cycle. TI makes the schema change. FI confirms that FET’s send stage holds warp\_id in a flop when valid rises.
+
+### F16. RTL partition (FA, 2026-12-18)
+
+The partition FI builds rtl/fet/ from, in DEC D13’s form. **F16 wins over F2, F10 and F11 where they differ, and over F1 and F12 to F14’s I-cache latencies.** Everything else in the cycle model is unchanged. Depths are FA’s estimates in NGD; check-ngd measures each unit and its numbers win. The budgets are FA’s as the architect until a measured parent lets FI move them. Sizes are at the 2^24 cap’s widths (23-bit lane PC); today’s 31-bit lane PC makes the lane-PC fields about a third larger.
+
+**0. What MACRO-1 changes in F2 (FA’s correction).** F2 assumed an SRAM that returns its word in the cycle it is read, and read the two halves of a line in back-to-back cycles. ccv\_common\_sram\_1rw returns the word two cycles after the cycle that samples its address, and takes an access at most every other cycle (sram\_ce\_every\_other). That has three consequences.
+
+- **The I-cache becomes 32 KiB: 64 sets, 4 ways, 128-byte lines, in 8 banks** (*prov.*). At 16 KiB the 4 KiB SRAM minimum allows only 4 banks, so a line takes two accesses and the port serves a line every 4 cycles. That puts F1’s port load at 100% at FET’s peak and about 74% at DEC’s cap. With 8 banks of 256 × 137 (4 KiB of data each), a way’s line is one 128-bit word in each bank, at word address {set 6, way 2}. A line is read or written in one access, and the port serves a line every 2 cycles, which is F1’s rate. The index is VA\[12:7\], inside the 64 KiB page offset, so there is still no alias. The tag is PA\[47:13\], 35 bits. CCV\_FET\_ICACHE\_SETS goes from 32 to 64 (FA-36 to TI). FA still owes the sizing against the S1 bar (F13). 16 KiB comes back only if its port-lost cycles are within that bar.
+- **A line-buffer miss that hits the I-cache costs 4 cycles over a line-buffer hit, not 2.** Measured from A, the cycle a hit would read the line buffer:
+  - c0: arbitration and the tag RF read.
+  - c1: the tag compare, then the 8 banks’ read.
+  - c3: rdata, flopped.
+  - c4: the chunk enters the byte queue and the line the line buffer.
+  - c5: D.
+
+  So a redirect’s first instruction on an I-cache hit leaves at the end of t+8 (was t+6), a launch’s at t+8 (was t+6) and a restore’s at t+9 (was t+7). The line-buffer-hit figures (redirect t+4, taken jump 1, switch 2) are unchanged. FI’s model and its microtests (F13 (2)) take these figures, and FA reports S1 and the 74 kernels against the old ones. The cost is the macro’s, not a choice. Past 0.2% of S1, FA brings Daniel the options with their prices: next-line prefetch (F2, *Prefetch*) and a second line buffer.
+- **A fill reaches D one cycle sooner.** The fill’s valid leads its payload, so a waiting slot loads its line buffer and queue from the landed payload at the end of t, and D runs at t+1 (was t+2). The I-cache write is at t+1 from fet\_ic’s fill flop.
+
+Two rules keep sequential fetch off the miss path:
+
+- **The next line is asked for early.** A slot asks for its next line as soon as A has taken the current line’s last chunk, not when the queue has room for the next chunk. The returned line loads the line buffer whether or not the queue has room, and A then reads it as a hit. The 48-byte queue holds about 7 cycles at 6.5 bytes a cycle, which covers the 4-cycle path.
+- **The line buffer holds a whole line, with no half-valid bits.** F15 (8) is withdrawn.
+
+**What sets the split.**
+
+1. **The slots are independent.** A slot’s state, checkpoints, stream, queue, line buffer and senders touch no other slot’s. Only the I-cache, the ITLB, the MLC and MIU ports and the migration sender are shared. So each slot is one module, and DEC D13’s duplicated selection has no counterpart here.
+2. **CG-5 on the shared inbound channels.** ccv\_ooe\_fet\_redirect, ccv\_ooe\_fet\_ckpt\_free, ccv\_syu\_fet\_rel, ccv\_rau\_fet\_launch, ccv\_rau\_fet\_mig and ccv\_pca\_fet\_mig are rate 1 and name a slot in their payload. Each fans out as wires to every module that uses it. Each such module flops the channel’s valid itself; the valid leads the payload by a cycle, and that flop is the enable for the module’s writes from the payload. The routing field (tier1\_id, warp\_id, or ckpt\_free’s bit position) selects on the D side only. A slot’s gate therefore opens on another slot’s message too. These channels are rare, so DCGE holds. Each channel’s credit return (ccv\_common\_cr\_dst) sits in fet\_ctl.
+3. **CG-5 on the I-cache.** A macro’s ce, we and re come from the instantiating module’s own flops. So each slot drives a one-bit lead a cycle ahead of its request: the D side of its request flop, computed from A’s next address against the line buffer’s tag. fet\_ic flops the lead, and from that flop it arbitrates and drives the tag RF’s re (c0). Nothing in fet\_ic waits a cycle for a request.
+4. **Unit size.** The checkpoints (14,576 flops) and the lane-PC logic dominate. Four instances of one fet\_slot unit keep each far under the 240k-cell warning (item 2).
+
+**1. Modules.** The parent ccv\_fet only wires its children. kill, the CSR and the shared inbound channels fan out as wires, and no logic sits between children.
+
+| Module | Instances | Holds | Owns (outputs) | Flops, approx. |
+| --- | --- | --- | --- | --- |
+| fet\_slot | 4, one per tier-1 slot s (one unit) | the slot’s divergence state (F4: lane PCs, the warp’s block, live, waiting, long, timed, stopped, fairness, held-ahead with its count, the signed credit counter); its 4 checkpoints, their waiting bits and age matrix; the stream (stream PC, group mask, merge PC); the 48-byte queue and its chunk error bits; the line buffer (1,024, VA tag, checked bit); the min-PC and merge-PC trees’ two registered stages; a copy of the epoch array (32 × 3); the warp’s warp\_id, ASID, pc\_upper and code-bounds pages; its fill and walk wait state; P, A, D and U; ccv\_ooe\_fet\_decq\_credit’s slot s (bound by tier1\_id); its own captures of the shared channels and of kill | ccv\_fet\_dec\_instr slots 2s and 2s+1 (cr\_src; valid leads; warp\_id a lead field, F15 (25)). To fet\_ic: the request lead, the request (line VA, ASID), and a bad chunk’s invalidate. To fet\_ctl: quiet (killed and either its notice seen, or no live checkpoint and a full counter), active (for the wake), and migration beat ready with the beat’s data | \~7,300 (checkpoints 3,772, line buffer 1,115, state 940, stream and queue 470, senders 324, trees 270, epochs 96, rest \~280) |
+| fet\_ic | 1 | 8 ccv\_common\_sram\_1rw banks of 256 × 137 (32 KiB); the tag array, a ccv\_common\_rf\_1r1w\_be of 64 words × 160 bits (per way: PA\[47:13\], parity and 4 bits of padding, 5 bytes, so a fill writes its way’s bytes alone); the valid bits (256, in flops, for F9’s one-cycle clear); pseudo-LRU (64 × 3); the ITLB (8 × 75, flops, CAM); the request leads and arbitration; the c0 and c1 stage flops; the rdata flop (8 × 137); the fill flop (1,024, PA and id); fill tracking (4) and the walk (1); the SECDED encoders on the fill’s write | ccv\_fet\_mlc\_ifill and ccv\_fet\_miu\_itlb\_req (cr\_src). To each fet\_slot: grant; the result (hit with a data lead a cycle ahead, miss with the fill id it waits on, walk, or retry); the line bus (1,024) and the chunk bus (128 data and 9 check bits) from the rdata flop. To fet\_ctl: nothing outstanding can still install (F9) | \~3,700 |
+| fet\_ctl | 1 | ccv\_clk\_gate and its CSR registers (Q-47); the inbound wake flop and the outbound wakes; the kill capture, the held kill mask and the ack; the parked bits (32); the shared channels’ credit returns; the ccv\_fet\_pca\_mig sender with its slot arbitration; ccv\_cru\_fet\_inval’s capture and inval\_done | kill\_ack and kill\_ack\_epoch, the CSR response, every outbound wake, clk\_gated, ccv\_fet\_pca\_mig, ccv\_fet\_cru\_inval\_done, the shared channels’ credits. To each fet\_slot: the migration grant | \~1,300 |
+
+FET totals about 34k flops (about 40k at today’s widths), plus 32 KiB of SRAM and a 1,280-byte register file.
+
+**2. Sizes, against the 300k-cell cap.** fet\_slot is about 45k cells:
+
+- its flops with their enables, about 14k;
+- the lane-PC next state, 32 × 23 bits from up to seven sources, about 5k;
+- the min-PC and merge-PC trees, about 7k;
+- the group and merge compares, about 2k;
+- the checkpoint restore mux, 4:1 × 911, about 3k;
+- the queue’s window select and the two lengths, about 4k;
+- the rest (predecode, the syndrome, the line-buffer chunk select, the demotion’s back-moves, bounds), about 10k.
+
+fet\_ic is about 20k cells: the encoders, the ITLB CAM, the tag compare, arbitration and its flops. fet\_ctl is under 10k cells, most of it the migration payload’s 4:1 slot mux. FI reports the measured sizes at the first unit run.
+
+**3. The I-cache path in fet\_ic (item 0’s timeline).**
+
+- **Before c0 (in the slot).** A’s next address is formed, compared with the line buffer’s tag on its D side, and on a miss the request flop is set. The request’s lead goes to fet\_ic in the same cycle, so the request and fet\_ic’s lead flop are both valid at c0, the cycle that would have been A.
+- **c0.**
+  - fet\_ic arbitrates over its own lead flops. The order is F2’s: a fill’s write, then a redirected or walk-returned slot’s first request, then round-robin.
+  - It drives the tag RF’s re from those flops, and raddr from the granted slot’s set index.
+  - It looks up the ITLB on the granted VA.
+  - It flops the PPN, execute, the slot and the grant. The grant goes back to the slot, and fet\_ic masks that slot in the next cycle’s arbitration.
+- **c1.**
+  - The tags (rdata) are compared with the PPN and the valid bits.
+  - All 8 banks are read: ce from fet\_ic’s c0 flop, the way’s bits in the address. The read is made on a miss too, and wasted.
+  - The result goes to the slot: hit, miss, walk or retry.
+  - On a miss the fill is tracked and ccv\_fet\_mlc\_ifill leaves as F14 (8) has it. A miss to a line already being filled waits on that fill’s id. A lookup that meets its own line’s fill in the cycle the fill lands retries.
+  - An ITLB miss starts the walk. When the walk lands at t, the entry is written at t+1 and the slot asks again with priority.
+- **c3.** rdata is flopped with the chunk select as its only logic. In the same cycle fet\_ic sends the data lead to the slot.
+- **c4.** The slot loads its line buffer from the line bus and, if the queue has room, its queue from the chunk bus, under its own copy of the lead. In the same cycle the slot computes the chunk’s syndrome, ccv\_common\_secded\_syn at K = 128, and flops it.
+- **c5.** D issues, gated on that flop, as F14 (9) has it.
+- **Fills.**
+  - The fill lands at t. fet\_ic flops it from its own valid flop. At t+1 it writes all 8 banks (the encode runs from the fill flop), the way’s tag bytes and the valid bit. It never grants a read whose ce falls at t or t+1.
+  - Each waiting slot compares the landed req\_id with its own wait state and, on its own valid flop, loads its line buffer and queue at the end of t. A fill’s line is marked checked: its bytes come from MLC and carry no SRAM check bits.
+- **The generation (F2, F15 (22) (b)) is built as the slot’s wait state.** A launch, a restore or a kill’s t+2 clears the slot’s fill and walk wait. A later return names an id the slot no longer waits on, and it installs but loads nothing. At FET’s ports this behaves exactly as the model’s generation bit, and it cannot wrap. A new occupant that misses on the same line waits on the same fill, as the model’s line match has it.
+- **Every chunk is checked as it enters the queue**, whether it comes from the chunk bus or from the line buffer, by the slot’s one syndrome unit. A line read from the SRAM keeps its 8 × 9 check bits in the line buffer (72 flops a slot). A nonzero syndrome does F2’s replay: the slot drops its line buffer and the queue bytes taken from it, rewinds to that chunk, and asks fet\_ic to clear that line’s valid bit (fet\_ic sends the set and way with each hit). The line is then refetched as a miss.
+
+**4. Stages and tags (CCV-L29).** FI numbers the tags cf00h upward in this order, and tags a flop that more than one flow writes by its stage in the steady fetch loop.
+
+| Stage | Module | Flops |
+| --- | --- | --- |
+| R, landing | all | the shared channels’ valid flops and captures, the credit slot’s, kill\_valid and the mask capture |
+| P | fet\_slot | stream PC, group mask, merge PC; the redirect’s formed state, written at the end of t+1 |
+| A | fet\_slot | the request flop, the byte queue, the line buffer, the chunk error flop |
+| c0, c1, c3 | fet\_ic | the lead flops and grant; the c0 stage (PPN, execute, slot); the c1 result and fill tracking; the rdata flop |
+| D | fet\_slot | the credit counter (deducted at D), fairness, the held-ahead count, checkpoint allocation, the senders’ valid and warp\_id lead |
+| U | fet\_slot | lane PCs and the divergence masks, the checkpoints, the senders’ payloads (they leave at the end of U) |
+| M1, M2 | fet\_slot | the min-PC and merge-PC trees’ two registered stages, read by P |
+| C | fet\_ctl | the ack, the parked bits, the migration payload, the CSRs |
+
+**5. NGD budgets (FA’s, per side; the default 12 elsewhere).**
+
+| Port | Out side | In side | Path |
+| --- | --- | --- | --- |
+| fet\_slot request lead → fet\_ic | 14 | 1 | A’s next address (redirect pick, jump target or last + 16) → line-buffer tag compare → fet\_ic’s lead flop |
+| fet\_slot request → fet\_ic | 1 | 16 | request flop → 4:1 select by fet\_ic’s grant → ITLB CAM (8 × 40-bit equality) → PPN 8:1 → c0 flop; and → set index → the tag RF’s raddr |
+| fet\_ic chunk bus → fet\_slot | 4 | 19 | rdata flop → 8:1 chunk select → syndrome (15.4) → error flop; and → queue write select → queue |
+| fet\_ic line bus → fet\_slot | 2 | 4 | rdata flop → line-buffer load select → line buffer |
+| fet\_ic grant, result and data lead → fet\_slot | 1 | 4 | flops → the slot’s wait state and lead copy |
+| fet\_slot quiet, active, beat ready → fet\_ctl | 1 | 6 | flops → ack, wake and arbitration flops |
+| fet\_slot beat data → fet\_ctl | 4 | 6 | lane-PC flops → 4:1 beat select → fet\_ctl’s 4:1 slot select → payload flop |
+| fet\_ctl migration grant → fet\_slot | 1 | 2 | flop → the slot’s beat counter |
+
+**Paths inside fet\_slot to watch.** The min-PC tree, about 40 NGD, is two registered stages (F11). The group-mask compare and its fanout of 32 run about 7 NGD plus the inverter tree. D’s window select, two lengths and head advance run about 15 NGD, with the jump add beside them. The redirect’s t+1 runs from the capture flops through the checkpoint’s 4:1, the fall-through add and the 23-bit pick compare to the lane-PC D pins, about 20 NGD. The ITLB and tag compare (F11’s A1, about 14 NGD) now span c0 and c1, so neither is near 25.
+
+**6. Clock-gate groups (CG-5, from each module’s own flops).**
+
+| Module | Group | Flops | Enable (own flops) | DCGE |
+| --- | --- | --- | --- | --- |
+| fet\_slot | lane PC i (× 32) | 23 each | U’s issue flop × group mask bit i, or a redirect, rewind, launch or restore write | written only when it changes |
+| fet\_slot | divergence masks | \~160 | a park, release, exit, ret, fault, redirect, launch, restore or demotion event | rare |
+| fet\_slot | checkpoint k (× 4) | 911 each | allocation of k at U | rare |
+| fet\_slot | checkpoint waiting bits | 128 | ccv\_syu\_fet\_rel’s valid flop, or an allocation | rare |
+| fet\_slot | queue chunk j (× 3) | 128 | A’s write to j: the slot’s lead copy or a line-buffer read, × the write pointer | one chunk in 3 a write |
+| fet\_slot | line buffer | 1,115 | the slot’s data-lead copy, or the fill valid flop × its id match | once a line |
+| fet\_slot | epoch array | 96 | the redirect channel’s valid flop | rare |
+| fet\_slot | min-PC and merge-PC stages | \~270 | a lane PC or an eligibility bit changed last cycle | FI measures |
+| fet\_slot | sender payloads | 2 × 162 | cr\_src’s own form, from D’s issue flop | as cr\_src |
+| fet\_ic | rdata flop | 1,096 | the c1 stage’s read-valid flop, a cycle on | once a read |
+| fet\_ic | fill flop | \~1,070 | ccv\_mlc\_fet\_ifill\_rsp’s valid flop | once a fill |
+| fet\_ic | ITLB entry e (× 8) | 75 each | the walk’s valid flop × the victim pointer = e, or an invalidate | rare |
+| fet\_ic | valid bits, pseudo-LRU | 256, 192 | per set group: a fill, an invalidate or a hit in the group | FI sets the grouping to meet 75% |
+| fet\_ic | array clock gates | 8 banks, tag RF | ce, we and re from the c0 and fill flops (MACRO-4) | at least the fanout floor |
+| fet\_ctl | migration payload | 1,056 | the grant flop | once a beat |
+| fet\_ctl | CSR registers | per Q-47 | the CSR write decode | about 100% |
+
+- Control flops are under the 2% allowance: the request and wait state, queue pointers, the beat counter, and the arbiter, about 40 a module.
+- Each shared channel’s valid capture and kill\_valid’s capture is one ungated flop per module.
+- The reset is flopped once per module before use (RST-1) and lands at every endpoint in the same cycle (RST-2).
+
+**7. Kill, ack, invalidate and wake.**
+
+- Each module captures kill\_valid and, a cycle later, the mask and epoch itself (CG-5). F14 (1) and F15 (9) then hold:
+  - at t+1 no slot issues;
+  - at t+2 each killed slot empties its stream, clears its fill and walk wait and holds its checkpoints until its notice, and fet\_ctl clears the parked bits;
+  - at the notice the slot clears its checkpoints and sets its counter to full.
+- fet\_ctl’s ack flop is set the cycle after every killed slot’s quiet flop is set. CCV\_FET\_KILL\_ACK\_BOUND is unchanged.
+- Each slot keeps its own copy of the held kill mask, which drops messages for a killed warp until its relaunch (F15 (22) (f)). The checker asserts the copies agree with fet\_ctl’s.
+- **Invalidate (F9).** fet\_ic clears its valid bits and the ITLB in one cycle and poisons the outstanding fills and the walk. Each slot clears its line buffer and queue. fet\_ctl answers from a flop once fet\_ic reports that nothing issued before the clear can install.
+- **Wake.** fet\_ctl flops the inbound wakes once. It drives each outbound wake from the slots’ active flops and fet\_ic’s outstanding state, at least CCV\_WAKE\_LAT ahead: a launch’s first send is 8 cycles after it lands.
+
+**8. Checker (CCV\_CHECK).**
+
+- The four epoch-array copies are equal, and the kill-mask copies are equal. Each has a negative control that perturbs one copy.
+- F13 (3)’s assertions carry over as properties at the ports:
+  - the fairness bound;
+  - credit conservation;
+  - no lane in two beats;
+  - no ckpt\_free and no old-epoch redirect after a warp’s notice, and nothing after a kill’s notice until relaunch;
+  - a ckpt\_free names only a live checkpoint (V-46).
+- Also asserted:
+  - a fill or rdata loads a slot only while it waits on that id;
+  - fet\_ic never grants a read that meets a fill’s write;
+  - the queue never overflows;
+  - instr bytes past length are 0, and warp\_id is 0 while valid is clear (F15 (25)).
+- The formal flow takes the same properties once IN adds rtl/fet (a row FA raises with FI’s first unit).
+
+**9. Order of work for FI.**
+
+1. **The model first.** Item 0’s timeline:
+   - c0 to c5, the 2-cycle port at 64 sets (a knob for 32 sets, a line every 4 cycles);
+   - the early next-line request;
+   - the fill’s D at t+1;
+   - the microtests’ new figures.
+
+   FI reports S1 and the 74 kernels against today’s, and FA rules on the cost.
+2. fet\_ic against the macros, with its own bench: the request, hit, miss, fill and walk paths and the replay.
+3. fet\_slot: A, the queue and the line buffer, D’s lengths and predecode (ccv\_op\_slots), U and the senders.
+4. fet\_slot: the divergence state, the trees, P, the merge and fairness.
+5. fet\_slot: the checkpoints, the redirect, ckpt\_free and the releases.
+6. Launch, restore, demotion and fet\_ctl’s migration sender; then kill, the ack and the invalidate.
+7. ccv\_fet, which replaces the FET stub in the SV top behind CCV\_FET\_IMPL, as the model did.
+
+Each step lands with its units and its negative controls. The model stays the reference: the SV-hosted run of the RTL must equal the model’s cycle for cycle at FET’s ports on every kernel.
+
+**10. FI-20’s seven cycles (FA, rev 137).** FI’s reading stands in each, except (2) and (7).
+
+1. **A fill against a read.** fet\_ic grants no read at c0 = t or t+1 of a fill’s landing, so no read’s ce falls at t+1 or t+2. If a read granted at t−1 has its ce at t, the fill’s write moves to t+2, and a bin counts each moved write. The slots still load at the end of t. Taking the fill’s valid at t−1 onto the c0 flop’s D side would also meet CG-5, but the C++ host shows the fill at t, and FI’s form keeps the hosts alike.
+2. **Fills a cycle apart: the older install is dropped, not buffered.** FET does not rely on MLC spacing its fills. fet\_ic’s fill flop holds the newest fill. A fill that lands before the previous one is written replaces it, and the older one is not installed. Its waiting slots loaded at its landing, so the only cost is a later miss on that line. The bin fill\_install\_dropped counts it, in place of FI’s assertion. A second fill flop (about 1,070 flops) is not worth a rare case.
+3. **ccv\_fet\_mlc\_ifill and ccv\_fet\_miu\_itlb\_req leave at c2**, from c1’s flop, a cycle later than today on a miss. Confirmed.
+4. **The early request applies to every line-buffer miss A meets.** Confirmed. Queue room gates only the chunk’s entry at c4 and A’s line-buffer reads.
+5. **The 32-set knob.** Confirmed as FI reads it:
+   - the chunk’s half is read at c1 and the other half at c3;
+   - the chunk enters the queue at c4;
+   - the line buffer takes the whole line at c6, and A reads it from c7;
+   - the next grant is at c0 + 4.
+
+   The knob is model-only and stays out of every reported run but its own.
+6. **A slot that moves on between c0 and c4 clears its wait,** and c4 loads nothing into it. A miss found at c1 is still tracked, sent and installed. Confirmed.
+7. **A fill after a jump: ruled as (6), not FI’s reading.** A slot waits on a line. When A’s next address leaves that line (a jump, a redirect, a switch or a kill), the wait clears. A later fill or hit for it then installs but loads nothing into the slot, its line buffer included; the slot’s own new request covers its new line. While the wait stands, the queue takes A’s next chunk from the fill’s line, at A’s current offset in it. Loading a chunk at a stale offset is the model bug FI fixes.
+
+Also confirmed: the model takes the I-cache, ITLB, chunk and queue sizes from the generated params, and derives one access a line or two from CCV\_MACRO\_SRAM\_MIN\_BYTES (FA-36 (2)). Until TI’s FA-36 (1) lands, FI’s figures name the 64-set setting they ran under.
+
+**11. Step 1’s cost, and the I-cache’s size (FA, rev 138; FI’s re:FA-36).** This item wins over F16 (0) and over every 32 KiB figure in F16.
+
+- **The cost is accepted.** Step 1 (FI, 1a06f2a00) costs S1 10 cycles (+0.06%), within the architect’s 0.2%: no prefetch and no second line buffer. Across the 68 kernels that finish in every arm it is -0.03% at 32 sets and +0.13% at 64. stream’s +4.4% to +5.1% is its 60 redirects, each 2 cycles later (t+8 against t+6), which F16 (0) priced.
+- **The I-cache stays 16 KiB: 32 sets, 4 ways, 128-byte lines, in 4 banks of 256 x 137, two accesses a line.** F16 (0)’s own rule brings it back: 16 KiB returns if its port-lost cycles are within the bar. On S1 they are none (16074 cycles at both sizes), and across the kernels the two sizes differ by less than the OOE timing noise between the arms. 32 KiB would double the SRAM for no measured gain. CCV\_FET\_ICACHE\_SETS stays 32; FA-36 (1) is withdrawn.
+- **Geometry.** A way’s half line is one 128-bit word in each of the 4 banks, at word address {set 5, way 2, half 1}. The index is VA\[11:7\]; the tag is PA\[47:12\], 36 bits. The tag array stays a ccv\_common\_rf\_1r1w\_be, now 32 words x 160 bits (a way’s 36 tag bits, parity and 3 pad bits, 5 bytes; 640 B, over the 512 B minimum). Valid bits 128, pseudo-LRU 32 x 3, the rdata flop 4 x 137 (half a line). fet\_ic is about 2,900 flops; FET about 33k, plus 16 KiB of SRAM and a 640-byte register file.
+- **Timeline: F16 (10) (5) is now the design.** c0 grants; c1 compares the tag and reads the chunk’s half (ce at c1); c3 reads the other half (ce at c3). The chunk enters the queue at c4, so a line-buffer miss that hits still costs 4, redirect and launch on a hit still leave at t+8, and restore at t+9. The line buffer holds the whole line from the end of c6 and A reads it from c7. The port’s next grant is at c0+4: a line every 4 cycles.
+- **A fill writes two halves**, at the first two legal ce from t+1 (t+1 and t+3 when nothing moves them). The first write clears the victim way’s valid bit; the second writes its tag and sets valid. No read is granted whose ce falls next to either write (F16 (10) (1), now for both writes). A fill that lands before the previous fill’s second write drops the rest of the older install (F16 (10) (2)’s rule and its bin, fill\_install\_dropped). The dropped way stays invalid, and the slots the older fill fed loaded when it landed all the same.
+- **What reopens the size is the port.** F1 puts its load at about 74% of a line every 4 cycles at DEC’s cap (37% at 64 sets). FI keeps a bin of the cycles a slot’s request waits for a grant (port\_wait) beside lb\_load\_wait. If any kernel in the suite, or F13’s 32 KiB stress kernel once it runs, loses more than 0.2% of its cycles to port\_wait or to capacity misses, FA re-prices 32 KiB against it and brings Daniel the figures.
+- **FA-36 (2) becomes a derived count.** CCV\_FET\_ICACHE\_LINE\_ACCESSES is 1 when sets x ways x chunk bytes is at least CCV\_MACRO\_SRAM\_MIN\_BYTES, else 2. A require holds sets x ways x chunk bytes x accesses within CCV\_MACRO\_SRAM\_MIN\_BYTES and the macro’s maximum. FI derives it in the model now and reads the param once TI lands it.
+- **FI-20 was ruled in F16 (10), rev 137.** FI’s build follows it except in two places. (2): it asserts that fills land at least 2 cycles apart; instead, the older install is dropped and binned, as above. (7): a fill whose slot has left the line loads nothing into it, because leaving cleared the wait.
+
+**12. A slot that leaves its line while its own fill is out looks up the new line at once (FA, rev 139; FI-21).** It re-enters arbitration when its wait clears, as any slot does. A hit loads it at c4 as usual and needs no fill id. A miss takes the retry result that F16 already has, holds the miss in its wait state, and asks again at the first c0 after its own fill lands; the ifill then leaves at c2 of that request. It does not poll. This is not a rare case: the early request (F16 (0)) sends a miss for the next line whenever A takes a line’s last chunk, so a cold loop whose back edge sits in a line’s last chunk jumps back while that fill is out. Under FI’s reading it would wait out the whole MLC fill for a line that hits. fet\_ic gets no new path, only the existing retry. One fill a slot (F3) still holds. Bins: lookup\_during\_fill (hits and misses kept apart) and lookup\_retry. The microtest jump\_wait changes to show a hit loading at c4 while the fill is out, and a miss asking at the first c0 after the landing.
+
+**13. The I-cache is 64 KiB, and its timing closes at 128 KiB (Daniel, 2026-12-18; FA, rev 140).** This item wins over F16 (0) and (11) and over every other I-cache size in this tab. Daniel’s ruling: “These sizes are too small. I don’t want any black eyes from programs that don’t fit in the cache - we should not assume that our kernels are representing the full space of possibility. Go to 64kB at least. It might be smart to converge timing at 128k to make sure that we have headroom.” The 74 kernels do not size the I-cache. Its size is set for general-purpose code, as F13 already said of its stress kernel.
+
+- **Geometry at 64 KiB: 128 sets, 4 ways, 128-byte lines, in 8 banks of 512 x 137 (8 KiB of data each).** A way’s line is one 128-bit word in each bank, at word address {set 7, way 2}, so a line is one access and the port serves a line every 2 cycles: F16 (0)’s timeline, c0 to c5. The index is VA\[13:7\]; a way is 16 KiB, inside the 64 KiB page offset, so there is no alias. The tag is PA\[47:14\], 34 bits. The tag array is a ccv\_common\_rf\_1r1w\_be of 128 words x 160 bits (2,560 B; a way’s tag, parity and pad in 5 bytes). Valid bits are 512 flops (F9’s one-cycle clear); pseudo-LRU is 128 x 3 flops. fet\_ic is about 4,300 flops; FET about 35k, plus 64 KiB of SRAM and a 2,560-byte register file.
+- **Timing closes at 128 KiB as well: 256 sets, 8 banks of 1024 x 137, index VA\[14:7\], tag PA\[47:15\], 1,024 valid flops and 256 x 3 of pseudo-LRU.** fet\_ic is written for CCV\_FET\_ICACHE\_SETS from 32 to 256. Its NGD budgets and clock-gate groups must hold at 256 sets as well as at the shipped 128. The paths that grow with sets are the valid-bit and pseudo-LRU reads (an 8-bit index mux at 256) and the fill’s victim choice. Each is flopped at c0 off fet\_ic’s own index lead, beside the tag RF read, so c1’s compare sees flops at either size. IN gets a row for a second fet\_ic configuration at 256 sets in check-ngd and check-cg once FI has fet\_ic’s first RTL.
+- **What goes back.** F16 (11)’s 16 KiB, two accesses a line, the fill’s two-half write and its valid rule apply only when the derived count CCV\_FET\_ICACHE\_LINE\_ACCESSES is 2. FI keeps that path behind the knob; the shipped design has one access a line. F16 (11) (1)’s cost acceptance, (8)’s FI-20 fixes and F16 (12) stand at every size. The FI re:FA-36 bar of F16 (11) (6) is withdrawn: the size no longer rides on the kernels.
+- **Knob values.** CCV\_FET\_ICACHE\_SETS is 128 by default; the model runs at 32, 64, 128 and 256 for comparison only. Reported figures name the setting they ran under.
+
+**14. A restore’s t is its last beat (FA, rev 141; TI-917, FI’s re:TI-917).** Under TI-917 the migration state crosses ccv\_pca\_fet\_mig and ccv\_fet\_pca\_mig in beats of CCV\_W\_MIG\_BEAT bits: CCV\_FET\_MIG\_BEATS of them, 5 today, sent in order with one credit each. In every FET latency that a restore starts (F12 to F14, F16 (0), restore at t+9), t is the cycle the last beat lands. FET cannot act on a partial state: pc\_upper, the fairness fields and the live mask follow every lane PC in the packing, so the last beat carries fields that every lookup needs. A beat for a warp that a kill has dropped is dropped whole, as kill\_restoring drops the state today. On the send side, pca\_free holds only while a whole state can go. A kill that cancels a demotion cancels its queued beats too, at the same t+2 (pca\_mig\_cancel\_kill). The beats come in order with none missing, and FET checks that. Whether beats count against CCV\_MIGRATION\_CYCLES is WA’s (FA-8); TI-917’s require that beats <= CCV\_MIGRATION\_CYCLES holds them within it.
+
+### F17. M0’s report, and backward-taken prediction (FA, rev 142; FI-23, FA-37)
+
+1. **The +3.24% against the stub is accepted.** S1 with FET’s model is 16074 cycles, against 15570 with the stub (64 clean kernels: +2.37%). Both causes are this tab’s latencies, not slack in the model, and the M0 microtests hold them exactly. (a) A kernel’s cold start costs about 10 cycles: the ITLB walk, then the miss through F16’s c0 to c5 and the fill. The stub charges neither. (b) loop’s 99 mispredicts each cost F6’s t+4. The stub’s timing is a placeholder (“What the S1 model does today”), so a model slower than the stub is not a defect. The PF row F13 opens is FA-37, below.
+2. **No cycles against ccv-sim.** Its oracle counts no cycles, so F13’s “cycles against ccv-sim” figure is dropped until a cycle source exists. FI reports S1 and the per-kernel table against the stub, plus one run under CCV\_FET\_PERFECT, which bounds what the cold path costs.
+3. **Backward-taken, forward-not-taken (BTFN), measured as FA-37.** This is F5’s owed gain, and loop is where it shows. FI adds a model-only knob, CCV\_FET\_PRED=btfn. Under it, a guarded direct branch whose offset is negative is predicted taken at D. It forms the target on the jump’s adder and pays the jump’s one-cycle bubble (F5). It keeps its checkpoint, with pred\_taken 1, as a jump with a checkpoint does (F15 (5)). A forward branch stays not-taken. BTFN suits F1’s min-PC pick: a backward target is the lower PC, so after a divergent loop branch the redirect’s pick goes to the target side whichever way the guess fell. At D the cost is pred\_taken = jump OR (branch AND the offset’s sign bit), about 2 NGD, on a path that already selects the jump’s target. FI reports S1, the 74 kernels and the mispredict count against uniform not-taken. If S1 gains more than 0.5% and D’s NGD holds, FA approves it as v1’s predictor under Daniel’s bar, and TI makes the knob a param. Expected: loop’s 99 redirects fall to about 1, about 400 cycles, 2.5% of S1. A-42’s uniform not-taken would then be superseded; that is AR’s to record. OA confirmed it (OA 726; no OOE change): pred\_taken 1 is correct only when every lane of the group takes. Otherwise OOE redirects with taken\_mask and the target, and sends no fall-through PC. FET sends the group’s lanes that did not take to its own fall-through, formed from the checkpoint at t+1 (F6), just as for a not-taken branch that some lanes took. ret is unchanged. FA’s earlier wording, that OOE redirects the lanes that fell through to the fall-through PC, is corrected by OA 726 as above (FA-37).
+
+4) **BTFN is approved as v1’s predictor (FA, rev 147; FA-37, on FI’s figures at FI rev 58).** It replaces F5’s uniform not-taken for guarded direct branches, and A-42 is superseded; AR records it.
+   - **Figures** (C++ host, MIU stub, 32 sets). S1 falls from 16074 to 13611 cycles (-15.3%), all of it in loop: 4422 to 1959 cycles, and 99 mispredicts to 1. Over the 74 kernels, mispredicts fall from 1455 to 217. On the 63 kernels clean in both arms, cycles fall 4.14%. That is far past Daniel’s 0.5% bar. D’s added logic is one AND-OR on the offset’s sign beside the jump’s target select. F11’s D budget is re-checked on the RTL, and if it fails there, the approval comes back here.
+   - **F17 (3)’s estimate was low.** A mispredict costs about 25 cycles, not t+4: F6’s t+4 starts when the redirect lands, and the branch waits about 28 cycles for OOE’s resolution before that. So prediction is worth more to this core than F5 assumed. A small history predictor is a later PF row, to be opened once a kernel’s mispredicts are mostly forward branches.
+   - **When the default flips.** Under BTFN, rokill fails once. OOE returns a credit for a slot after its warp’s kill notice, which is FI-18 (b)’s class (OI’s open fix), reached on BTFN’s timing. So FI keeps the knob until OI’s fix lands and rokill is clean under BTFN. Then TI adds CCV\_FET\_PRED\_BTFN = 1 (0 is uniform not-taken, kept for comparison runs only), and the model and RTL read it.
+5) **The cold path, under CCV\_FET\_PERFECT.** S1 is 15649, 425 cycles (-2.64%) below the model and 79 (+0.51%) over the stub. This confirms (1): the stub’s lead over the model is the cold path, and no more is owed here.
+6) **Switch through the I-cache: d+7, confirmed** (FI-24). The trigger is evaluated at d; P runs at d+1 and A at d+2. On a line-buffer hit D comes at d+3 (F14). A miss that hits in the I-cache adds F16’s +4, so D comes at d+7. The figure goes in the lat table as a stated latency.
 
 **Contracts set before the block's session**: the demotion rewind (AR, 2026-10-21; register TI-24 (3), OA's choice at its rev 150).
 

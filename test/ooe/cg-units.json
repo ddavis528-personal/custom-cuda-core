@@ -185,7 +185,8 @@
         "B": 131,
         "HB": 16,
         "AB": 0,
-        "FF": 1
+        "FF": 1,
+        "FXB": 117
       },
       "clock": "ooe_core_clk",
       "reset": "ooe_rst_r00h",

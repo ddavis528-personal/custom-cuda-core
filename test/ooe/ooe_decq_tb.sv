@@ -23,6 +23,8 @@ module ooe_decq_tb #(
   parameter int PF = 8,
   parameter int PK = 2,
   parameter bit FL = 1,
+  parameter int FXB = -1,          // the fill slice's final_exit bit (OI-437); -1 none
+  parameter int SRB = 0,           // the payload's serial, its lsb (FXB >= 0)
   localparam int LS = $clog2(S),
   localparam int LD = $clog2(D),
   localparam int LC = $clog2(D + 1),
@@ -70,24 +72,26 @@ module ooe_decq_tb #(
     .xcoh_cq02h(xcoh), .xtko_cq02h(xtko), .fo_nx_cq02h(fo_nx), .fpb_nx_cq02h(fpb_nx));
   logic [E*PL-1:0] pay_l;
   logic [E*PF-1:0] pay_f;
+  logic [E*3-1:0]  ser;
   always_comb
     for (int k = 0; k < E; k++) begin
       pay_l[k * PL +: PL] = enq_pay_cq01h[k * P +: PL];
       pay_f[k * PF +: PF] = enq_pay_cq01h[k * P + PL +: PF];
+      ser[k * 3 +: 3]     = enq_pay_cq01h[k * P + SRB +: 3];
     end
   logic [S*R*PL-1:0] hp_l;
   logic [S*R*PK-1:0] hp_f;
   logic [S*NA*1-1:0] ha_f_nc;
   logic [S*R*1-1:0]  fill_l_nc;
   ooe_decq_pay #(.S(S), .Q(Q), .D(D), .E(E), .R(R), .B(PL), .HB(PL), .AB(PA), .FF(0)) u_dqpl (
-    .ooe_core_clk, .ooe_rst_r00h, .enq_l_cq00h, .enq_v_cq01h, .enq_slot_cq01h, .enq_pay_cq01h(pay_l),
+    .ooe_core_clk, .ooe_rst_r00h, .enq_l_cq00h, .enq_v_cq01h, .enq_slot_cq01h, .enq_pay_cq01h(pay_l), .enq_ser_cq01h('0),
     .deq_k_cq01h, .deq_sel_cq01h, .flush_cq01h,
     .hpb_cq02h(xhpb[0 +: Q * LD + Q]), .own_cq02h(xown[0 +: Q * LS]), .rq_cq02h(xrq[0 +: Q * E]),
     .gkv_cq02h(xgkv[0 +: E]), .sgf_cq02h(xsgf[0 +: SGF]), .coh_cq02h(xcoh[0 +: S * (D + 1)]),
     .tko_cq02h(xtko[0 +: S * (R + 1)]), .fo_nx_cq02h('0), .fpb_nx_cq02h('0),
     .head_pay_cq02h(hp_l), .head_adm_cq02h(head_adm_cq02h), .fill_cq02h(fill_l_nc));
-  ooe_decq_pay #(.S(S), .Q(Q), .D(D), .E(E), .R(R), .B(PF), .HB(PK), .AB(0), .FF(1)) u_dqpf (
-    .ooe_core_clk, .ooe_rst_r00h, .enq_l_cq00h, .enq_v_cq01h, .enq_slot_cq01h, .enq_pay_cq01h(pay_f),
+  ooe_decq_pay #(.S(S), .Q(Q), .D(D), .E(E), .R(R), .B(PF), .HB(PK), .AB(0), .FF(1), .FXB(FXB)) u_dqpf (
+    .ooe_core_clk, .ooe_rst_r00h, .enq_l_cq00h, .enq_v_cq01h, .enq_slot_cq01h, .enq_pay_cq01h(pay_f), .enq_ser_cq01h(ser),
     .deq_k_cq01h, .deq_sel_cq01h, .flush_cq01h,
     .hpb_cq02h(xhpb[Q * LD + Q +: Q * LD + Q]), .own_cq02h(xown[Q * LS +: Q * LS]), .rq_cq02h(xrq[Q * E +: Q * E]),
     .gkv_cq02h(xgkv[E +: E]), .sgf_cq02h(xsgf[SGF +: SGF]), .coh_cq02h(xcoh[S * (D + 1) +: S * (D + 1)]),

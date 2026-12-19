@@ -4213,7 +4213,8 @@ void Core::retire() {
         if (r.u.shape.exit && r.u.shape.guard) err("OA 699 (a): warp %u retires a guarded exit", s.warp);
         // wait.phase's phases, or a wait's wait_count / mwait_bound overlay.
         b.phase_mask = b.kind == kBarWaitPhase || (wt && !cfg_.inject_wait_count_zero) ? r.bar_phase : 0;
-        b.held = (b.kind == kBarWait || b.kind == kBarWaitPhase) && s.bar_hold && !s.bar_retired && r.u.all_waiting;
+        b.held = (b.kind == kBarWait || b.kind == kBarWaitPhase) && s.bar_hold && !s.bar_retired &&
+                 (convergedWait(r.u) || (cfg_.inject_parked_idle_hold && parkedIdle(r.u)));
         ++bars_picked;
         if (cfg_.bar_pend) { s.bar_pv = true; s.bar_pb = b; slot_bar = true; }
         else if (!bar_credit_) { bar_unsent_.push_back(b); count("bar.unsent_injected"); }   // the control
@@ -4237,8 +4238,9 @@ void Core::retire() {
       // The barrier demotion timer starts at a held wait's retire, or a
       // marked wait's or exit's that leaves nothing younger in the ROB (FET
       // spec; AR's rev 186): no other uop's mark starts it, a converged
-      // chwidth's (O-81) among them.
-      const bool marked = r.u.all_waiting && (r.u.attr.serial == kSerBarrier || r.u.shape.exit);
+      // chwidth's (O-81) among them. A parked-idle wait of serial 2, 6 or 7
+      // is marked (FA-30, OA 711); an unmarked timed wait is not.
+      const bool marked = r.u.all_waiting && (convergedWait(r.u) || parkedIdle(r.u) || r.u.shape.exit);
       if ((r.u.attr.serial == kSerBarrier && s.bar_hold && s.bar_retired) || (marked && s.count == 1)) {
         s.bar_idle = true;
         s.bar_idle_reported = false;
@@ -5319,7 +5321,7 @@ uint16_t Core::admBits(const Uop &u) const {
   // An atomic's copy is its second slot's, which names the destination.
   const bool copy = mem && (a.mem_kind == kMemKLoad || atom) && (wgpr || pred) &&
                     (u.group_mask != kFullMask || u.shape.guard);
-  const bool serial = a.serial == kSerChwidth || (a.serial == kSerBarrier && u.all_waiting);
+  const bool serial = a.serial == kSerChwidth || convergedWait(u) || (cfg_.inject_parked_idle_hold && parkedIdle(u));
   // 7: an atomic pair's first slot (OI-79); 8: an atomic's slot, either,
   // which takes one GPR name whatever its destination (OI-80 (d), AR-21).
   return uint16_t((!nop && !mem) | (mem << 1) | (copy << 2) | (wgpr << 3) | (pred << 4) | ((!nop && a.branch) << 5) |
@@ -5776,7 +5778,7 @@ bool Core::tryRename(unsigned si, const Uop &u) {
       for (unsigned i = 0; i != 3; ++i) w.wsrc[i] = r.wsrc[i];
       w.wdst = r.wdst;
       w.wset = a.serial == kSerChwidth || a.commit_width;
-      w.fx = u.shape.final_exit;
+      w.fx = u.shape.exit && u.shape.final_exit;   // an exit's only (OA 711)
       rlog_.ren.push_back(w);
     }
     if (a.serial == kSerChwidth) { s.chwidth_hold = true; s.chwidth_rob = idx; }
@@ -5870,9 +5872,16 @@ bool Core::tryRename(unsigned si, const Uop &u) {
     r.fault_cause = kCauseFormat;
     count("fault.format");
   }
-  // A converged wait (FET's all_waiting) holds rename behind it (TI-40),
-  // issued or not; a diverged wait or an arrive holds nothing.
-  if (a.serial == kSerBarrier && !bar_fault && u.all_waiting && !cfg_.inject_bar_no_hold) {
+  // FA-30, OA 711 (1): FET never sends final_exit without all_waiting on a
+  // wait, nor all_waiting alone on a timed or monitored one.
+  if (isParkSer(a.serial) && u.shape.final_exit && !u.all_waiting)
+    err("FA-30: warp %u's wait (serial %u) carries final_exit without all_waiting", s.warp, a.serial);
+  if ((a.serial == kSerTWait || a.serial == kSerMWait) && u.all_waiting && !u.shape.final_exit)
+    err("FA-30: warp %u's timed wait (serial %u) carries all_waiting without final_exit", s.warp, a.serial);
+  // A converged wait (FET's all_waiting, final_exit clear) holds rename
+  // behind it (TI-40), issued or not; a diverged wait, a parked-idle one
+  // (FA-30) or an arrive holds nothing.
+  if (!bar_fault && (convergedWait(u) || (cfg_.inject_parked_idle_hold && parkedIdle(u))) && !cfg_.inject_bar_no_hold) {
     s.bar_hold = true;
     s.bar_retired = false;
     s.bar_id = u.imm;   // A-75 names the field
@@ -5904,7 +5913,8 @@ bool Core::tryRename(unsigned si, const Uop &u) {
     q.rs = (r.rs_main != kNoEntry) + (r.rs_copy != kNoEntry) + (r.rs_a2 != kNoEntry) + (r.rs_a3 != kNoEntry);
     q.gnsec = r.alloc_gpr ? sectionsOf(r.pnew) : 0;
     q.store = r.is_store;
-    q.fx = u.shape.final_exit;
+    q.fx = u.shape.exit && u.shape.final_exit;   // an exit's only (OA 711)
+    q.fxr = u.shape.final_exit;
     q.br = !nop && u.attr.branch;
     if (q.br) {
       q.ptaken = u.pred_taken;
@@ -5951,7 +5961,8 @@ bool Core::tryRename(unsigned si, const Uop &u) {
     ren_slot_[si][k] += cfg_.go_static ? chg[k] : took[k];
   }
   if (si < pair_tot_.size()) pair_tot_[si] = sec;
-  if (cfg_.go_static && (a.serial == kSerChwidth || (a.serial == kSerBarrier && u.all_waiting))) ren_serial_[si] = 1;
+  if (cfg_.go_static && (a.serial == kSerChwidth || convergedWait(u) || (cfg_.inject_parked_idle_hold && parkedIdle(u))))
+    ren_serial_[si] = 1;
   return true;
 }
 

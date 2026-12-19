@@ -14,10 +14,31 @@ approved). Wake only on notices or Daniel.
   params, stubs), IN (gate, lint, formal flow, ratchets), WA (architecture,
   budgets). Never pick an NGD budget. No dates on tasks.
 - Merge only a SWEEP-n source commit, or a peer's pushed branch that bears
-  on WI's work, with a merge commit. Newest: SWEEP aa073be25; TI's
-  25383a7e1 (ccr-183cc441-doowtf, TI-818's 6-bit CSR word).
-- Register: WI tab rev 147; last minted WI row WI-86 (next WI-87).
-  Bookmarks: WA 207, RAU tab 189, TI 827, PI 65, IN 75, SW 40 (rest as in Next item 4).
+  on WI's work, with a merge commit. Newest: SWEEP-12 a1c70b703; TI's
+  430a88182 (ccr-183cc441-doowtf, TI-880/883/884/887 with WI-87's patch).
+- Register: WI tab rev 157 (bookmarks WA 220, TI 903); last minted WI row WI-95
+  (WA: fallback flops' NGD-1, registered decision?; next WI-96); WI-94
+  (TI: cr_src pay_o required 0, u_pm.pay_o non-converging vs pmw/pmd/pmp 6;
+  blocks the move). WI-93 (WA, TI): re:WI-92 (a)/(b), rtfp_hold hits, regroup
+  61->36; TI-916 kv 13.8 via exh_nd. Next WI-95.
+- WA re:WI-93 (WA tab rev 220): GRANTED (a) count_q CG-4 waiver "credit": true
+  (miu_out cn_cm14h precedent), max_flops 33 (24 + three thr_q groups of 3);
+  pay_o dm 5 + rm 6 the same, credit, 11 flops; both charged to RAU's 2%.
+  (b) cco CG-5 waiver (enable is rau_kill's ccv_q by wire; same-cycle count
+  contract), pending IN's ruling on sibling flop by wire = own (if yes, drop it).
+  (10) hdm covers the 45-flop gate, floors 25/31 (medium/high). c1s, actx to
+  the allowance. NGD cuts accepted; kv 13.8 stands. Report RAU block figure
+  (DA rev 218) after the move.
+- Pushed 95d7e1273 (full scope, 8.5 h). w2 since: b3c47f9a7 budgets; steps
+  167 (reverted), 168 + 168b KEPT (ekev selects fbvok last; fbbad_k), 169 and
+  170 reverted (late fbvok select; decoded ifo). State at 168b: NGD-1 25.5 at
+  fbr_q (ifi -> fbbad -> fbvok 19.2 -> fbr), dcq 25.4; time2 map -r 25.1.
+  NGD-3 clear, CG unchanged (99 findings, 107 of 108.3). WI-95 asks WA for a
+  registered fallback decision. Judge NGD changes with time2.py (both
+  mappings + alt scripts), not one unit run: ABC noise ~1 NGD.
+- b3c47f9a7: WA rev 196 budgets in rau_ctx.ngd.json (kv 21.8, kend/kwait
+  20.4, gth 15.0, adm_g 12.9): step 166's three NGD-3 clear by arithmetic;
+  remeasure after the gate. Left: NGD-1 25.6 at fbr_q, then the margin pass.
 - A container restart kills a running gate: gate-wait exit 4, then rerun
   gate-push with CCV_RESUME=1. The gate's abc run can leave cecmiter.aig in
   the tree: delete it after the gate.
@@ -29,6 +50,96 @@ approved). Wake only on notices or Daniel.
 - WI/history.md: Earlier, Older, Register state (grep only).
 
 ## Next, in order (newest first)
+- w2 steps 160-166 (unpushed, each benched on the six baselines with a
+  failing control), on TI's merged 48463ec75 (cr_src THR_OUT): 160-163 the
+  demote's edmw/edmv/hacd/hdmw and pdq_u_dm in hdm's gate (hdm_en + hacd +
+  rst; 27/33%, within waiver (10)'s floors 19/22); 161 ebdp/ebdv/mgb in
+  hbd's gate, ebdw gone; 164 ifv split into hfr/hpk/hd0 gates (bits 0/4 are
+  edmv/ebdv; mgr_cover); 165 t1v_v_dv as t1v_q; 166 THR_OUT 1 on u_dm, sy,
+  fl, rm, fm, pm (TI-916). At 164: 5414 flops, non-CG-3 leftovers 34 (from
+  61): c1s 4, t1v_v_dv 4 (gone at 165), pay_o dm 5 + rm 6, count_q 3 each.
+  NGD at 164: flop-flop 25.6; NGD-3 adm_g 25.4, gth 27.3, kend 25.0, pt 25.3.
+  Step 166 measurement ($S/cgbudngd.sh w2 166, plus check-ngd --unit
+  rau_admit for TI-916's kv_ca01h) done: flop-flop 25.6, now fbr_q (step 158's and-or), then fbrt/fbrw
+  24.4, c1pbq and u_ao.want 24.3; thr_q paths gone; NGD-3 adm_g 25.4, gth 26.5,
+  kend 25.3. Non-CG-3 leftovers 36 (THR_OUT adds thr_q groups of 3 in fm, pm, rm).
+  rau_admit kv_ca01h 13.8 of 14 (map; 14.2 under map -r) via killing ->
+  abort_nd -> exh_nd -> hst, not 435f0aed4's insert path. A late select on
+  dead|killing(|kabort) got kv to 11.0-12.4 but pushed kph/dead over (hst,
+  slive); reverted, kept at $S/adm-lateselect.sv.
+- WA re:WI-92 (WA rev 219): rtfp_hold and the NGD-1 cut-last plan accepted;
+  gth and dt_ca01h (and now pt_ca01h) are cuts before the move, not budgets.
+  (a) count_q and (b) cco held on questions; answer them first in WI-93:
+  (a) no slack: the loop is CCV_CREDIT_DEPTH 4 = RT_ABUT 2 + TURNAROUND 2,
+  formal-proved full rate at 4, not 3; give count_q change rates. (b) the
+  widened cz clear term (dropped 158) cost cnz CG-3 40/56%; a flopped cclr
+  loses the delay cycle's events against rau_kill's clear ordering; pay_o is
+  gated (valid flop), short only by width. rtfp_hold hits: idle 0, medium
+  23, high 54 (of 4006), seed 1 559.
+- TI-916 (TI rev 903): THR_OUT landed (48463ec75); WI-82's kv margin is in
+  435f0aed4, already on our branch; report kv_ca01h on our tip.
+- Bookmarks: WA 219, TI 903.
+- w2 steps 155-159 (unpushed, benched, controls): 155 crst_v_dv gone, 156
+  crst and-or under row_en, 157 tsoh/tslq/prov under hpk_en, 158 fallback
+  read (fbf/fbr/fbrt/fbrw) and-or under fb_en, 159 cco one-hot clear index
+  (CG-5 finding: asked in WI-92). A widened cz clear (any ccc) was dropped:
+  cnz fell to 40/56%. MODULE BUDGET: --unit skips it; $S/cgbudget.py (via
+  $S/cgbud.sh or $S/cgbudngd.sh <wt> <tag>) prints the gate's budget and
+  LEFT findings. At 159: 108.3 allowed, 61 left (cr_src count_q 24, pay_o
+  11, own c1s 4, ifv 6, ebdp 5, edmw 5, pdq_u_dm 5, t1v_v_dv 4). NEXT:
+  regroup own, then NGD margin cut LAST (NGD-1 25.6, gth 15.1, dt 25.2 at
+  159), waivers, move. Never `git commit -a` while a unitchk-style run has
+  its temp cg-units entry in the tree.
+- a53e885b4 PUSHED (steps 147-152; SCOPED PASS). w2: 153 (hdm/ifmn take
+  dmx alone; dmx_in_dmd), 154 (rtfp_hold: slot rows hold when the flag is
+  alone, WA's D-holds condition). Rulings: WA 217 re:WI-91 granted floors
+  srt/ssf+dv 35/40, sfc_dv 22/26, sag+sag_v_dv 7/2, eqb_dv 0/1, NGD-7 copy
+  ok; NGD-1: every path within 1.0 of worst to <=24.3 under -r before the
+  move. IN 111: no third synth setting. TI-914 (TI 901): TI builds cr_src
+  THR_OUT; WI sets THR_OUT 1 on u_dm/fl/fm/pm/rm/sy at the move. DA (WA 218,
+  re:WI-90 (c)): block 2% disregards module waivers; report RAU's block
+  figure once the steps land (fails: block waiver; passes: module waivers
+  permanent). NOW: margin cuts (ngdkeep 154), then WI-92 to WA, waivers,
+  ngd.json, THR_OUT, move, gate-push, block figure.
+- 76ca96c5b PUSHED (steps 143-146; SCOPED PASS). w2 then: 147 (dv copies
+  reset with their row: one gate; waiver (1) unneeded), 148-152 (slot rows'
+  enable = rtfp_q, one flop loaded with hfr_q, from cfpx's slots, a kill sets
+  it; rtfc alone is 13.3 NGD), 150 (ocnt[8] keep copy, NGD-7). WI-91 (rev
+  153; WA, IN, TI notified): slot rows 37/42% etc., floors asked; flop-flop
+  25.6 (24.9 at 146) with the worst path moving per change (ekev_q->fbr_q
+  25.6 -r / 29.0 default; without 147, ifi_q[23]->u_ao.want 25.7): WI to cut
+  margin on decision paths before the move; TI asked what kv margin the
+  cr_src thr_q kept copy needs (thr_q 28.3-30.5 blocks the move). Tools:
+  $S/ngdkeep.sh <wt> <tag> (ngd only, build kept), $S/ngdff.py (flop-flop
+  path tracer on build/ngd/u_rau_ctx/map{,_r}.blif). Then waivers,
+  ngd.json, move, gate-push.
+- c9fc816e4 PUSHED (steps 136-138 + TI's 430a88182; SCOPED PASS 34/34,
+  ~8 h: the TI merge's compiler.lock/check-isa-params mapped to ALL; cg
+  7114 s, ngd 5867 s). w2 then: SWEEP 782156840 merged (646b566d0; has
+  IN-89's 247fb2c57), handoff 9058e0b91, steps 139-142 (gated with the next
+  push). 139 (4764193bd): rowany from one-bit h* superset flops (eqb_dv
+  CG-2 out; rowany_cover live: dropping htda fires it). 140 (a62fe2c1e):
+  sen_en = sench_q|ekev_q|ifv_q[3], sench_q a one-cycle "ord source
+  changed" flop (2.3 NGD; sen_cover live via the row term; the bu term is
+  needed (RESTORE 1) but no bench run moves it alone). 141 (e2e1d7afa):
+  fbwv <= fq and fbwh's hold in the data path, gated by fb_en (passes
+  CG-3 at 85/82%). 142 (8a156db1b): counter 8 adds eac with the hold in
+  the data path (frozen increment fails at cycle 82).
+  Measure $S/cg142.log: CG-2 0 (worst enable 7.8); CG-3 68: dvr_en rows
+  (31, 46-75%, small samples), sen 17%, cnt[8] 24-28%, cnt[3]/[4] and
+  t1h <logic>, slot rows sl/slr/sfc/srt/sag 1-11%, cz 3%, dc 7-9%, eqb
+  3-7%, hpk 9-11%, hdm 21-24%, hts 25-32%, sy 32-41%, dclr 28-54%, slc 35%,
+  row_en[29] 62%; CG-4 107 flops (allowance ~111); sench_q +1 CG-1.
+  Tried and dropped: exact hpk/hdm enables (hpkd/dmd): 100% change but CG-2
+  17.0/16.0 and CG-5 (kv/kend/kwait/dead inputs) ($S/step139.rejected.py).
+  Flop-flop 23.8-25.7 across steps 137-142 with 21.3 without the fanout
+  term: noise at the edge; NGD-3 inputs adm_g/gth/kend/kv/kwait/stw over
+  25 at default sides (WA's budgets go in rau_ctx.ngd.json at the move).
+  NEXT: CG-3 waivers for the remainder (rtl/cg-waivers.json, floors 2
+  under, per scenario; dvr rows maybe per-row), stw, then the move to
+  rtl/rau with rau_ctx.ngd.json; then #5 (parent), #25 (formal).
+  Open (WI): V-64 under the RAU model on transp4/contend (SI-6; known
+  WI-27/28 with OI, waits on OI-305 (18)).
 - STATE (scratch worktrees under $S = the session scratchpad): pushed
   435f0aed4 (TI-834 kv margin; WI-82 updated). w2 holds steps 126-127,
   IN-29 (rau_admit dead 16.3 -> 12.1, its flow ratchet entry removed) and
