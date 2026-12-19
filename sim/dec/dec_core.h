@@ -140,9 +140,10 @@ struct Config {
   unsigned warp_max = ccv::prov::kDecqWarpMax;  ///< provisional: D11 (6), when FET has not borrowed
   /// The instructions each tier-1 slot offers a cycle: its first `heads`
   /// unselected at the cycle's start, the bypass's counted (a flagged pair
-  /// that goes is one). Six offers every one the output slots could take;
-  /// fewer is EI's proposal for the RTL's depth (CCV_DEC_HEADS).
-  unsigned heads = kOut;
+  /// that goes is one). Two by D14 (1) (the RTL's DEC_NHS, dec_sel.svh);
+  /// CCV_DEC_HEADS is an experiment knob (six offers every one the output
+  /// slots could take).
+  unsigned heads = 2;
 };
 
 /// Coverage bins and the counts the tests read.
