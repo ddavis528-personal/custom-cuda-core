@@ -4227,11 +4227,11 @@ def selftest():
     sb = Budgets(extra={("ngd_fx_thru", "a"): sk})
     expect(not sb.check([thru], thru_mods), "a strap on an input was refused: %s"
            % sb.check([thru], thru_mods))
-    for bad, why in ((("y", sk), "has no input port y"),
+    for ent, why in ((("y", sk), "has no input port y"),
                      (("a", dict(sk, arrival=0.0)), "not exactly one of"),
                      (("a", [dict(sk, when={"N": 1})]), "never parameter-keyed"),
                      (("a", dict(ssig, strap="yes")), "strap is true or absent")):
-        got = Budgets(extra={("ngd_fx_thru", bad[0]): bad[1]}).check([thru], thru_mods)
+        got = Budgets(extra={("ngd_fx_thru", ent[0]): ent[1]}).check([thru], thru_mods)
         expect(any(why in x for x in got), "strap control (%s): %s" % (why, got))
     expect(block_straps("b", "ngd_fx_thru", sb) and not block_straps("b", "ngd_fx_thru", none),
            "strap control: a strap on a block's own port passed, or a port that is none failed")
