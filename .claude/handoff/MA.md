@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 726, IS 217, CP 169, OI 620, RA 247, RI 143, MA 636, FA 86, SA 32,
-DA 156, MI 256, WA 180, DI 326, TI 890, AR 585, SW 40, IN 55. MA 556
+Conventions 24, OA 726, IS 217, CP 169, OI 620, RA 247, RI 143, MA 637, FA 86, SA 32,
+DA 156, MI 256, WA 180, DI 327, TI 890, AR 585, SW 40, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -107,7 +107,11 @@ Full detail of every item, word for word: `MA/open-work.md`.
   credit flops agreed (timing = model); dcu_cred child (17 flops, no OR in
   the parent), priced on S1/cm32, else bctl/bstd send a cycle early;
   rsp_wake named tied until the clock gate closes; controls must fail for
-  their own reason, never a hang.
+  their own reason, never a hang. DI-279 (DI 327): dcu_cred at 2
+  cycles, S1 +0.0025%, cm32 0%; svh lock-step 0 divergences. MA 637 (rung
+  DI, TI): accepted; tp-idle is a per-cycle assert in ccv_dcu_svh.sv, cold
+  and one-warm must fail on it first; TI's dpi_host teardown not needed
+  for 2d. Off the branch until IN-132 (a).
 - MI-218 / MA-75: DA (2026-12-18) flips makeMiu to the model now, MA-75
   dropped (MA 611, row .665847). Wait: TI applies the flip; MI then drives
   the six unreached bins by directed stimulus (MI-223), ahead of 1a.
