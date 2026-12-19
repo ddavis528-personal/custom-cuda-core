@@ -881,6 +881,37 @@ s = s.replace(a,
 rp("  assign fbvok_ca02h = (|fbe_ca02h) & !(|(fbv1_ca02h & fbbad_ca02h));\n",
    "  assign fbvok_ca02h = ekev_q_ca02h ? ((|fbe_ca02h) & !(|(fbv1_ca02h & fbbad_k1_ca02h))) :   // step 168\n"
    "                                      ((|fbe_ca02h) & !(|(fbv1_ca02h & fbbad_k0_ca02h)));\n")
+# step 169 (was 167, retried after 168b; NGD-1, the margin cut): fbvok (the victim can go; fbbad's
+# kill-event terms through t1h) is the late term of dmdf, and dmdf of the
+# fallback's flops (fbr, fbrt, fbrw, fbf). dmdfp is dmdf less fbvok, so
+# dmdf = fbvok & dmdfp (assertion dmdf_form), and each flop's next value is
+# selected by fbvok last, both arms from the earlier terms.
+rp("  assign dmdk_ca02h = !kpf_ca01h & !capn_ca02h & plokr_ca02h & cr5_ca02h;\n",
+   "  assign dmdk_ca02h = !kpf_ca01h & !capn_ca02h & plokr_ca02h & cr5_ca02h;\n"
+   "  logic          dmdfp_ca02h;   // step 169: dmdf less fbvok, its late term\n"
+   "  assign dmdfp_ca02h = fbpot_ca02h & !bu_q_ca02h[0] & (dt_ca01h != '0) & fbge_q_ca02h &\n"
+   "                       !killing_ca01h & !dead_ca01h & !dmdt_ca02h & dmdk_ca02h;\n"
+   "  `CCV_ASSERT(dmdf_form, dmdf_ca02h == (fbvok_ca02h & dmdfp_ca02h))\n")
+rp("  assign fbfn_ca02h = !fchg_ca02h & (dmdf_ca02h | fbf_q_ca02h);\n"
+   "  assign fbrn_ca02h = !fchg_ca02h & (dmdf_ca02h | (fbr_q_ca02h & !(res_ca02h & hpkd_ca02h)));   // the reserved waiter took its slot\n",
+   "  // step 169: fbvok selects last; each arm from the earlier terms\n"
+   "  logic fbfn_v1_ca02h, fbfn_v0_ca02h, fbrn_v1_ca02h, fbrn_v0_ca02h;\n"
+   "  assign fbfn_v1_ca02h = !fchg_ca02h & (dmdfp_ca02h | fbf_q_ca02h);\n"
+   "  assign fbfn_v0_ca02h = !fchg_ca02h & fbf_q_ca02h;\n"
+   "  assign fbrn_v1_ca02h = !fchg_ca02h & (dmdfp_ca02h | (fbr_q_ca02h & !(res_ca02h & hpkd_ca02h)));   // the reserved waiter took its slot\n"
+   "  assign fbrn_v0_ca02h = !fchg_ca02h & fbr_q_ca02h & !(res_ca02h & hpkd_ca02h);\n"
+   "  assign fbfn_ca02h = fbvok_ca02h ? fbfn_v1_ca02h : fbfn_v0_ca02h;\n"
+   "  assign fbrn_ca02h = fbvok_ca02h ? fbrn_v1_ca02h : fbrn_v0_ca02h;\n"
+   "  logic [1:0] fbrtn_v1_ca02h, fbrtn_ca02h;\n"
+   "  logic [4:0] fbrwn_v1_ca02h, fbrwn_ca02h;\n"
+   "  assign fbrtn_v1_ca02h = ({2{dmdfp_ca02h}} & fbvu_ca02h) | ({2{!dmdfp_ca02h}} & fbrt_q_ca02h);\n"
+   "  assign fbrwn_v1_ca02h = ({5{dmdfp_ca02h}} & enc32(fbwh_q_ca02h)) | ({5{!dmdfp_ca02h}} & fbrw_q_ca02h);\n"
+   "  assign fbrtn_ca02h = fbvok_ca02h ? fbrtn_v1_ca02h : fbrt_q_ca02h;\n"
+   "  assign fbrwn_ca02h = fbvok_ca02h ? fbrwn_v1_ca02h : fbrw_q_ca02h;\n")
+rp("      fbrt_q_ca02h <= ({2{dmdf_ca02h}} & fbvu_ca02h) | ({2{!dmdf_ca02h}} & fbrt_q_ca02h);\n"
+   "      fbrw_q_ca02h <= ({5{dmdf_ca02h}} & enc32(fbwh_q_ca02h)) | ({5{!dmdf_ca02h}} & fbrw_q_ca02h);\n",
+   "      fbrt_q_ca02h <= fbrtn_ca02h;   // step 169\n"
+   "      fbrw_q_ca02h <= fbrwn_ca02h;\n")
 open(p, "w").write(s)
 PY
 rm -rf "$t"
