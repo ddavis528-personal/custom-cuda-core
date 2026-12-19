@@ -62,6 +62,8 @@ A000000000000000000000. #53 Phase 2d, the interim ccv_dcu (Daniel: "start on the
    ccv_dcu becomes an RTL top only when tp.txt is empty.
    Interim output gaps (raise later): miu_dcu_req credits (no producer), dcu_miu_cred_valid (OR from a
    child), cru_dcu_cfg_credit, dcu_cru_cfg_rsp_wake, mlc_req writeback_data: tied 0.
+   DI-275 (rev 322, .500552) to MA: no kernel is miss-free cold (hit misses first and last); proposed
+   CCV_DCU_WARM warm start (cfg lines resident, model + wrapper backdoor), positive hit-warm, negative hit-cold.
    Next after MA: tp-idle checker, block sums, SV-top lockstep (TI rows: dcu_dpi shadow in gen-top.py,
    CCV_DCU_RTL in check-sv-hosted, links.json; IN rows: dcu_ls section, DCU_RTL scope).
 A00000000000000000000. DONE: #52 the khd victim hold (MA rev 569) pushed, cbd15fb9a (SCOPED PASS; DI-main).
@@ -345,7 +347,7 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 
 ## Register bookmarks
 Now: MI 256, MA 633, AR 589, OA 726, TI 903, OI 633, DA 157, RA 248, RI 170, WA 220, IS 250, CP 191,
-WI 156, PI 89, SW 45, IN 116, Conventions 24, DI 321. DI tab last row DI-274 (rev 321, m8yvbw8rqgz.498933; confirm by read).
+WI 156, PI 89, SW 45, IN 116, Conventions 24, DI 322. DI tab last row DI-275 (rev 322, m8yvbw8rqgz.500552; confirm by read).
 Sweep 12-15 (read since): MI 221, MA 557, AR 513, OA 663, TI 784, OI 576, DA 144, RA 214, RI 143,
 WA 167, IS 217, CP 169, WI 117, PI 53, SW 31 (SWEEP-8 src 86671343e merged on main; DI rides SWEEP-9),
 IN 37 (node a6dde2ca-33a6), Conventions 24, DI 277. DI tab last row DI-229 (.421305): answers all 19 SW-route rows (MA 530-550, PI 48/50/51, RI 139 (4), TI 781); DI-228 (.420928) re:IN-38. 9036400fa SCOPED PASS, pushed.
