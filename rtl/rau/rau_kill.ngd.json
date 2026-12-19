@@ -59,7 +59,7 @@
       "required": 3.0,
       "by": "WA rev 143 (re:WI-65 (8))",
       "date": "2026-12-11",
-      "why": "Kill state straight from rau_kill's flops, out 3; rau_ctx takes it with an in-side budget of 22 (rau_ctx.ngd.json), kin as the last AND of each want."
+      "why": "Kill state straight from rau_kill's flops, out 3; rau_ctx takes it with an in-side budget of 20.4 (rau_ctx.ngd.json; WA rev 196, re:WI-81 (b)), so out <= 4.6, kin as the last AND of each want."
     },
     "kep_ca02h": {
       "required": 0.0,
@@ -125,13 +125,13 @@
       "required": 3.0,
       "by": "WA rev 143 (re:WI-65 (8)); WA rev 188 (re:PI-27)",
       "date": "2026-12-11",
-      "why": "Kill state straight from rau_kill's flops, out 3; rau_ctx takes it with an in-side budget of 22 (rau_ctx.ngd.json), kin as the last AND of each want. re:PI-27 (WA rev 188): pca_eng takes kill_valid (its kv_cp00h) at arrival 6.0, so out stays at most 6; 3 is the stricter, for rau_ctx."
+      "why": "Kill state straight from rau_kill's flops, out 3; rau_ctx takes it with an in-side budget of 21.8 (rau_ctx.ngd.json; WA rev 196, re:WI-81 (b)), so out <= 3.2, kin as the last AND of each want. re:PI-27 (WA rev 188): pca_eng takes kill_valid (its kv_cp00h) at arrival 6.0, so out stays at most 6; 3 is the stricter, for rau_ctx."
     },
     "kwait_ca02h": {
       "required": 3.0,
       "by": "WA rev 143 (re:WI-65 (8))",
       "date": "2026-12-11",
-      "why": "Kill state straight from rau_kill's flops, out 3; rau_ctx takes it with an in-side budget of 22 (rau_ctx.ngd.json), kin as the last AND of each want."
+      "why": "Kill state straight from rau_kill's flops, out 3; rau_ctx takes it with an in-side budget of 20.4 (rau_ctx.ngd.json; WA rev 196, re:WI-81 (b)), so out <= 4.6, kin as the last AND of each want."
     },
     "ocnt_ca01h": {
       "arrival": 19.0,

@@ -54,6 +54,19 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   SI (SI rev 14) took it: count is core cycles (CRU ticks 1/cycle); lnorm1/
   transp4 are SYU's 6-cycle report-to-release vs the stub's 2 (+4 per
   serial barrier), within the bar. Watch if barrier kernels gain weight.
+  DA settled it in SA's session (SA rev 44; SYU tab rev 103, S13 (3)):
+  "timed wait can be an exception to our normal performance rules"; DA
+  114's bar leaves out a timed wait's own sleep. Nothing for AR; no row.
+- SI-9 (6) (SI rev 17; Needs SA, AR): syu_ctx L23 feedback unsigned, lint
+  falls back to AR (no rtl/syu/ in BLOCK_ARCH). AR 580 (.943961, rev 589;
+  SA, IN, SI notified): SA signs (DA-135, DA rev 150); IN to map rtl/syu->SA,
+  rtl/rau, rtl/pca->WA (exist, fall back to AR today), rtl/lane(+sfu)->RA,
+  rtl/fet, rtl/dec->FA. Depth (38-40.6 NGD) stays SA's, SI-9 (5). Watch
+  SA's signature and IN's map.
+  SA rev 46 (crossed AR 580, agrees): SA signs; depth ruled in SYU tab
+  S15 (rev 111): R1-R4 restructure, input budgets <=22 (+3 source), f2f
+  within 25, no exception; a path still over 25 goes back to SA with (a)'s
+  cycle cost. Nothing for AR or DA. Watch IN's map only.
 - MA-75 (MA .660437, rev 603; Needs AR, RA, DA): cm32 +69.8% from the
   per-line RCU pass; multi-line pass (<= DCACHE_LOOKUPS 4 lines/message).
   AR 576 (.938883, rev 585; MA, RA notified): meets AR 433 with no new
@@ -68,6 +81,44 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   MA recommends drop, release the flip, credit wait as an MI/DI row. No
   ask of AR; Daniel rules. AR's view given to Daniel: agree to drop.
   CLOSED (MA .665847, rev 612): DA dropped MA-75; the MIU flip proceeds.
+- SW route 12-18 (PI rev 82 "AR 569", RA 254): both report back on AR asks;
+  AR 579 (.943286, rev 588) closes them (PI's checks met, AR 557 (5) met).
+  No notice. Merged SWEEP source 782156840 (717d53cef); container needed
+  setup-toolchain.sh before gate-push.
+- MI-226 follow-up (MA 617-619, RA-264 rev 242): shapes A (merge inside
+  MIU, 0 RCU cost), C1 (one row, disjoint masks, <=4 passes/cycle; ~1.5k
+  cells, 0 NGD write path, +0.5 NGD T-1 pick), C2 dropped. MI prices A vs
+  C1 on cm32/cm128/S1; DA rules adoption. No ask of AR yet. If C1 is
+  adopted, AR owns the top-level disjointness assertion (RA rev 44 (4)):
+  restate one-slot-per-bank as "slots covering a bank share row, position
+  and width, masks disjoint", with TI's slot-binding row. Read MI's price.
+  MI-229 (MI rev 253) / MA 620 (.671077, rev 619; Needs MI): under MI's
+  default config shape A (same-cycle merge in MIU, no buffer, 0 flops,
+  0 RCU) cuts cm32 +69.9% -> +11.1% vs stub; cm128 -49.6% vs base (stub
+  wedges, MI-228). S1 +0.86% in every shape (not passes; MA 604). MA 608's
+  zero held only for its FET_PERFECT/DCU 128x8 config. MA rules A alone
+  (MA 618 had said DA rules adoption, since DA dropped MA-75 on 608's
+  zero); C1 out, B not taken; overlapping-mask merge must fail (control).
+  Within AR 576; no row. Flagged to Daniel. Also MA/RA: banklose8 R0
+  outside a narrow load's footprint, model accepts, rcu_mem V-63 rejects.
+  DA ADOPTED A (DA .156640, rev 156, 12-19; Daniel: "Yes the new results
+  are very compelling - let's adopt"; MA, MI notified). MA-75 drop
+  reversed. Watch MI's miu_pass NGD (vs 24.7), flops, overlap control.
+  SUPERSEDED (MA 625-629, MI-230..232): A's gain is from lifting miu_rec S1's
+  1-line-request/cycle cap, not the merge. Cap 4 out (33.2 NGD, 26k flops,
+  831k cells). Cap 2 ruled: 2-stage S1, same-page pair per miu_pass pick,
+  merged write; ~290k cells, 9k flops, cm32 -23.6% vs base; units <=220k.
+  Daniel approved in MA's chat if cm128 no worse than cap 1 and S1 within
+  0.2% of cap 1 (MA 628). AR appended a correction citing MA 628 to the DA
+  row (DA rev 157), as MA 629 asked; no AR row. Watch MI's cm128/S1 at cap 2.
+- FA-37 (FA rev 129): FET v1 predictor now BTFN (F17 (4); S1 -15.3%, 63
+  clean -4.14% vs uniform NT; ~+2 NGD at D). AR 581 (.945122, rev 590; FA
+  notified): A-42's uniform not-taken superseded; A-42's interface stands.
+  Closed for AR.
+- SW route 12-19 (IN-99, RA 262, RA 264, SA rev 44): all handled earlier
+  with no AR row; AR 582 (.946277, rev 591) cites them and MA 629 so the
+  route clears. Lesson: when a row Needs AR and AR acts without its own
+  row, the route rings; cite it in the next AR row's ref cell.
 - SA-29 (SA rev 37, Needs IS, AR): O-74 bar.init carry over arrivals from
   several instructions needs an order SYU doesn't keep; SA asks IS for (1)
   any legal interleaving or (2) complete-all-carry-none. Interim: ctx then
@@ -346,6 +397,8 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
    2^24 block; straddle sentence against code_bounds). Daniel approved both,
    cap width a parameter (DA .154302); AR 534 (.857671) asks IS (text), TI
    (param), WA (launch check), FA (FET side). Nothing owed by AR.
+   TI-910 (TI rev 897): AR 534's param queued in TI-840's batch;
+   CCV_W_CODE_IMAGE lands status isa at the next compiler pin move. No row.
    SA started (session_01QPk2jvevmidPpWNa6941w1, tab rev 2): AR 535 (.858826)
    answered SA-3 (b) (CRU keeps the earlier deadline; CRU tab rev 49), SA-5
    (option (a), second compare ~1.1k gates; WA to say), SA-9. SA-12 (SYU

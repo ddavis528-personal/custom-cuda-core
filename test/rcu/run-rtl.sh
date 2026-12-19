@@ -16,7 +16,7 @@
 #                   retlow, pmovneg, noireg), each of which must fail, and twohot,
 #                   which the one-hot select assertion must stop
 #   rcu_pred:       test/rcu/pred_tb.cpp, and its negative controls (spbown, nofwd,
-#                   nomerge, lgcorrupt), each of which must fail
+#                   nomerge, lgcorrupt, pcnone), each of which must fail
 #   rcu_isd(_s):    test/rcu/isd_tb.cpp (each slot's class from its lead, RA-43,
 #                   RI-25; _s: an S slot's lead copies too, RA 131 (1)), and
 #                   its controls pcopy (the copy without its predicate-only
@@ -43,10 +43,15 @@
 #                   bypage (a forward's age one more), immpos (the immediate
 #                   at position 0), pcrow (a PC row from every issue) and
 #                   swlate (SW a cycle late), sfusec (an SFU result in
-#                   sec_valid as well), each of which must fail
+#                   sec_valid as well), dstout (a dst outside its footprint,
+#                   lanes_dst_in_foot's), each of which must fail; and
+#                   rcu_lanes_sm, 4 copies at FULL_ROW 0 (LW writes
+#                   secmask(dst) alone, AR 544 (d)(i), RA-236)
 #   rcu_mem:        test/rcu/mem_tb.cpp, 4 lanes (--full adds 32), and its
-#                   controls align (operands not right-aligned) and pstlane
-#                   (a predicate store's word in lane 1), each of which must fail
+#                   controls align (operands not right-aligned), pstlane
+#                   (a predicate store's word in lane 1) and addr-lead (the
+#                   address on the issue slot, not the data's lowest pipe;
+#                   RA-268), each of which must fail
 #   dec_check:      test/rcu/dec_check.cpp, a release arrive decodes as a
 #                   fence (AR-505, RA 208-209), and its control norel
 #   rcu_dec_pkg:    rtl/rcu/rcu_dec_pkg.sv is what test/rcu/gen_dec.cpp prints
@@ -134,7 +139,7 @@ else
   say "rcu_r control twohot" "NOT CAUGHT ($B/rcu_r.twohot.log)"; fail=1
 fi
 bench rcu_pred test/rcu/cg-build.sh rcu_pred "$B/rcu_pred" -- "$B/rcu_pred/tb"
-for c in nofwd nomerge spbown lgcorrupt; do
+for c in nofwd nomerge spbown lgcorrupt pcnone; do
   if [ -x "$B/rcu_pred/tb" ] && ! "$B/rcu_pred/tb" --control "$c" >"$B/rcu_pred.$c.log" 2>&1 &&
      grep -q "control $c: .* [1-9][0-9]* mismatches: FAIL$" "$B/rcu_pred.$c.log"; then
     say "rcu_pred control $c" "caught"
@@ -217,14 +222,15 @@ for cw in "nold:demotion row of a warp with no demotion" "nokd:quiet rises with 
   fi
 done
 for m in lanes mem; do
-  us="rcu_${m}_c4"; [ "${1:-}" = --full ] && us="$us rcu_$m"
+  us="rcu_${m}_c4"; [ $m = lanes ] && us="$us rcu_lanes_sm"; [ "${1:-}" = --full ] && us="$us rcu_$m"
   for u in $us; do bench "$u" test/rcu/cg-build.sh "$u" "$B/$u" -- "$B/$u/tb"; done
-  case $m in lanes) cs="bypage immpos pcrow swlate sfusec" ;; mem) cs="align pstlane" ;; esac
+  case $m in lanes) cs="bypage immpos pcrow swlate sfusec dstout" ;; mem) cs="align pstlane addr-lead" ;; esac
   for c in $cs; do
     # A control is caught by the bench's own compare, or, for sfusec, by the
     # RTL's lanes_lockstep assertion, which stops the run before it reports.
     want="control $c: .* [1-9][0-9]* mismatches: FAIL$"
     [ "$c" = sfusec ] && want="Assertion failed in TOP\.rcu_lanes\.lanes_lockstep"
+    [ "$c" = dstout ] && want="Assertion failed in TOP\.rcu_lanes\.lanes_dst_in_foot"
     if [ -x "$B/rcu_${m}_c4/tb" ] && ! "$B/rcu_${m}_c4/tb" --control "$c" >"$B/rcu_$m.$c.log" 2>&1 &&
        grep -q "$want" "$B/rcu_$m.$c.log"; then
       say "rcu_$m control $c" "caught"

@@ -14,6 +14,11 @@
 //            time before that cycle's writes.
 //   demotion valid in t, row in t+1, the row on dq in t+2, before that
 //            cycle's writes.
+//   copy     a predicate copy's port (NK+1+k for S slot k) is valid in its
+//            issue's A, on every S issue (rcu_lanes' pcv); a predicate
+//            copy's merge keeps the old destination on its inactive lanes,
+//            ~active, the module's own mask, and writes nothing when every
+//            lane is active; any other issue's names the zero predicate.
 //
 // The bench keeps the module's input contract: no write names the zero
 // predicate; ports on one row in a cycle write disjoint lanes (one
@@ -23,8 +28,9 @@
 //
 // Runs: directed cases, then random traffic. --cg <idle|medium|high> <vcd>
 // runs one clock-gating scenario (tools/check-cg.py). --control nofwd
-// models no MIU forward, --control nomerge a merge's old value as 0; each
-// run must fail (test/rcu/run-rtl.sh).
+// models no MIU forward, --control nomerge a merge's old value as 0,
+// --control pcnone a predicate copy's merge as none; each run must fail
+// (test/rcu/run-rtl.sh).
 // Exit 0 only with no mismatch.
 //===----------------------------------------------------------------------===//
 #include "Vrcu_pred.h"
@@ -81,6 +87,7 @@ struct Iss {   // one slot's issue
   unsigned imm;   // R: [13:0]
   unsigned ft = 0;   // S: footprint (sections), disjoint among a cycle's lane messages
   bool lm = false;   // S: sends a lane message (lane, SFU or GPR copy)
+  bool pc = false;   // S: a predicate-only copy (U_PCOPY)
   // The payload the class bits come from (the module decodes it,
   // test/rcu/dec_tb.h): opcode, cont, done_row; S: pred_we and phys_dst.
   unsigned opc = 0, drow = 0, dst = 1;
@@ -91,7 +98,13 @@ struct Iss {   // one slot's issue
 // Without it the lead's row decodes to none, which reads as the zero row.
 bool lgu(const Iss &i) { return (i.gt || i.pdt) && !(i.g == kZP && i.neg); }
 struct Ld { unsigned slot, p; bool we; uint32_t am, pr; };
-struct Mg { unsigned port, row, orow; bool mrg; uint32_t m, mm, val; };
+struct Mg {
+  unsigned port, row, orow;
+  bool mrg;
+  uint32_t m, mm, val;
+  bool unk = false;   // a copy's port whose issue's active is unknown
+};
+constexpr bool isPc(unsigned q) { return q > kNK && q <= 2 * kNK; }
 struct Dm { unsigned port, row; };
 struct Cycle {
   std::vector<Iss> iss;
@@ -102,7 +115,7 @@ struct Cycle {
 
 extern int g_argc;
 extern char **g_argv;
-bool g_nofwd = false, g_nomerge = false, g_spbown = false, g_lgcorrupt = false;
+bool g_nofwd = false, g_nomerge = false, g_spbown = false, g_lgcorrupt = false, g_pcnone = false;
 
 struct Bench {
   std::unique_ptr<VerilatedContext> ctx;
@@ -113,6 +126,11 @@ struct Bench {
   std::array<uint32_t, kRows> row{};
   std::array<bool, kRows> known{};
   Cycle s1, s2;
+  // S slot k's active in this step's A, and whether it is known: a copy's
+  // port, valid now, takes it as its mask (~active) at the end of the step.
+  std::array<uint32_t, kNK> pca{};
+  std::array<bool, kNK> pck{};
+  unsigned cov_pcskip = 0, cov_pcmrg = 0;
   unsigned cov_spb = 0, cov_fwd = 0, cov_neg = 0, cov_force = 0, cov_pdata = 0, cov_merge = 0, cov_nomerge = 0, cov_br = 0, cov_zp = 0, cov_dm = 0;
 
   explicit Bench(const char *vcd_path) {
@@ -157,7 +175,16 @@ struct Bench {
   }
 
   /// One cycle: `next` starts; s1's payloads and s2's data go in.
-  void step(const Cycle &next, bool rst = false) {
+  void step(const Cycle &next0, bool rst = false) {
+    // A copy's port is valid beside every S issue in A (rcu_lanes' pcv):
+    // where the work names none, the zero predicate, which writes nothing.
+    Cycle next = next0;
+    for (const Iss &i : s1.iss) {
+      if (i.slot >= kNK) continue;
+      bool has = false;
+      for (const Mg &m : next.mg) has = has || m.port == kNK + 1 + i.slot;
+      if (!has) next.mg.push_back({kNK + 1 + i.slot, kZP, kZP, true, 0u, 0u, 0u});
+    }
     dut->rst_n = !rst;
     dut->iv_cr01h = 0;
     dut->lgu_cr01h = 0;
@@ -203,7 +230,8 @@ struct Bench {
     }
     for (const Dm &d : s1.dm) put(dut->drow_cr01h, d.port * kW, kW, d.row);
     for (const Mg &m : s2.mg) {
-      put(dut->qm_cr02h, m.port * 32, 32, m.m);
+      // A copy's port: the module makes its own mask; the input is a tie.
+      put(dut->qm_cr02h, m.port * 32, 32, isPc(m.port) ? kAll : m.m);
       put(dut->qmm_cr02h, m.port * 32, 32, m.mm);
       put(dut->qval_cr02h, m.port * 32, 32, m.val);
     }
@@ -217,6 +245,7 @@ struct Bench {
     std::array<uint32_t, kNK> spb{}, spb_kn{};
     spb_kn.fill(kAll);
     bool spb_first = true;
+    pck.fill(false);
     if (!rst) {
       // Demotion reads, before this cycle's writes.
       for (const Dm &d : s2.dm) {
@@ -240,6 +269,10 @@ struct Bench {
         const uint32_t gv = i.neg ? ~raw : raw;
         const bool gated = i.gt && !i.pdt;
         const uint32_t act = i.im & (gated ? gv : kAll);
+        if (i.slot < kNK) {
+          pca[i.slot] = act;
+          pck[i.slot] = true;
+        }
         cov_fwd += hit;
         cov_neg += i.neg;
         cov_force += !gated;
@@ -301,6 +334,15 @@ struct Bench {
     ++cyc;
     s2 = s1;
     s1 = next;
+    // A copy's port, valid now, beside its issue in A: its mask.
+    for (Mg &m : s1.mg) {
+      if (!isPc(m.port) || m.row >= kRows) continue;
+      const unsigned k = m.port - kNK - 1;
+      m.unk = !pck[k];
+      // pcnone (control): a copy's port merges nothing.
+      m.m = m.unk ? kAll : g_pcnone ? 0u : ~pca[k];
+      if (!m.unk) (m.m ? cov_pcmrg : cov_pcskip)++;
+    }
   }
 
   /// The write rules at an edge: merges and MIU's loads, old values read
@@ -309,6 +351,11 @@ struct Bench {
     const std::array<uint32_t, kRows> before = row;
     const std::array<bool, kRows> kbefore = known;
     for (const Mg &m : mg) {
+      if (m.row >= kRows) continue;   // the zero predicate: no write
+      if (m.unk) {
+        known[m.row] = false;
+        continue;
+      }
       const bool okn = !m.mrg || m.orow >= kRows || kbefore[m.orow];
       const uint32_t old = m.mrg && m.orow < kRows && !g_nomerge ? before[m.orow] : 0u;
       (m.mrg ? cov_merge : cov_nomerge)++;
@@ -379,6 +426,23 @@ struct Gen {
       i.pwe = coin(0.3);
       i.dst = 1 + rnd(200);
     }
+    finish(i);
+  }
+  // A predicate-only copy on S slot i.slot.
+  void pcopy(Iss &i) {
+    i.opc = ccv::skel::kOpCopy;
+    i.cont = false;
+    i.pwe = true;
+    i.dst = 255u;
+    finish(i);
+  }
+  // The class bits the decode gives the payload.
+  void finish(Iss &i) {
+    using dectb::R::OpClass;
+    using dectb::R::Unit;
+    auto br = [](const OpClass &oc) {
+      return oc.rk == dectb::R::RKind::Bra || oc.rk == dectb::R::RKind::Call;
+    };
     OpClass oc;
     const bool cls = !i.cont && dectb::classOf(i.opc, i.drow, i.pwe && i.dst == 255u, oc);
     i.gt = cls && oc.guarded;
@@ -386,6 +450,7 @@ struct Gen {
     i.br = cls && i.slot == kSR && br(oc);
     i.lm = cls && i.slot < kNK &&
            (oc.unit == Unit::Lane || oc.unit == Unit::Sfu || oc.unit == Unit::Copy);
+    i.pc = cls && i.slot < kNK && oc.unit == Unit::PredCopy;
   }
   unsigned prow() { return coin(0.05) ? kZP : rnd(kRows); }
 
@@ -395,7 +460,8 @@ struct Gen {
   Cycle cycle(double p, const Cycle &s1) {
     Cycle c;
     std::array<bool, kRows> busy1{};   // rows a merge writes at the edge this work's A ends
-    for (const Mg &m : s1.mg) busy1[m.row] = true;
+    for (const Mg &m : s1.mg)
+      if (m.row < kRows) busy1[m.row] = true;
     // Issues: no guard on a row a merge writes in its A.
     auto guard = [&]() {
       for (;;) {
@@ -439,7 +505,7 @@ struct Gen {
       }
       if (!ok) {
         for (const Mg &m : s1.mg)
-          if (!ltaken[m.row] && m.m != kAll && coin(0.5)) {
+          if (m.row < kRows && !ltaken[m.row] && m.m != kAll && coin(0.5)) {
             l.p = m.row;
             l.am = ~m.m;
             ok = true;
@@ -454,15 +520,29 @@ struct Gen {
     // Merges: distinct rows.
     std::array<bool, kRows> mtaken{};
     for (unsigned q = 0; q < kNQ; ++q) {
+      if (isPc(q)) {
+        // PC: valid with every S issue in A (s1's); a predicate copy's
+        // merges the old value into its inactive lanes (mask set by the
+        // bench at the end of the step), any other names the zero predicate.
+        const unsigned k = q - kNK - 1;
+        const Iss *is = nullptr;
+        for (const Iss &i : s1.iss)
+          if (i.slot == k) is = &i;
+        if (!is) continue;
+        Mg m{q, kZP, prow(), true, 0u, 0u, 0u};
+        if (is->pc) {
+          m.row = rnd(kRows);
+          if (mtaken[m.row]) m.row = kZP;   // a copy beside a busy row: none
+          else mtaken[m.row] = true;
+        }
+        c.mg.push_back(m);
+        continue;
+      }
       if (!coin(p * 0.6)) continue;
       Mg m{q, rnd(kRows), prow(), coin(0.6), kAll, mask(), uint32_t(rng())};
       if (mtaken[m.row]) continue;
       mtaken[m.row] = true;
-      if (q >= 5 && q <= 8) {   // PC: inactive lanes, the old value
-        m.m = ~mask();
-        m.mm = 0;
-        m.mrg = true;
-      } else if (q >= 9) {      // PG: the whole row
+      if (q >= 9) {      // PG: the whole row
         m.mm = kAll;
         m.mrg = false;
       }
@@ -502,16 +582,27 @@ void directed(Bench &b) {
   iss(c, {kSR, 7, true, true, false, true, 0x00ff00ffu, (9u) | (1u << 6) | (7u << 7)});
   c.ld.push_back({2, 7, true, 0x0000ffffu, 0x12345678u});
   run(c);
-  // A copy beside MIU's return on one row, a merge with the old value.
+  // A predicate copy beside MIU's return on one row: its port (5, slot 0)
+  // merges the old value into the copy's inactive lanes, a cycle after its
+  // issue; beside it a merge with the old value. Then a copy with every
+  // lane active (slot 1, port 6), which writes nothing.
+  Cycle pi;
+  Iss pa{0, kZP, true, false, false, false, 0x0000ffffu, 0};
+  Iss pb{1, kZP, true, false, false, false, kAll, 0};
+  g.pcopy(pa);
+  g.pcopy(pb);
+  pi.iss = {pa, pb};
+  b.step(pi);
   Cycle m;
-  m.mg.push_back({5, 11, 12, true, 0xffff0000u, 0, 0});
+  m.mg.push_back({5, 11, 12, true, 0, 0, 0});
+  m.mg.push_back({6, 14, 12, true, 0, 0, 0});
   m.mg.push_back({0, 13, 12, true, kAll, 0x0f0f0f0fu, 0xa5a5a5a5u});
   b.step(m);
   Cycle l;
   l.ld.push_back({1, 11, true, 0x0000ffffu, 0xcafef00du});
   b.step(l);
   b.step(none);
-  run(Cycle{{}, {}, {}, {{0, 11}, {1, 13}, {2, kZP}}});
+  run(Cycle{{}, {}, {}, {{0, 11}, {1, 13}, {2, kZP}, {3, 14}}});
   // Unguarded and pdata issues: active is the issue mask.
   Cycle u;
   iss(u, {1, 3, true, false, false, false, 0x13579bdfu, 0});
@@ -534,12 +625,19 @@ int run(const std::string &scenario, const char *vcd) {
   const unsigned n = scenario == "idle" ? 3000 : 4000;
   for (unsigned i = 0; i < n; ++i) {
     Cycle c;
-    if (scenario == "medium") c = i % 3 == 0 ? g.cycle(0.8, b.s1) : none;
+    // medium's quiet cycles start no work, but the work a cycle ago still
+    // lands: a copy's port names its own row (step()'s fill-in is only for
+    // the issues no Gen pairs, at the ends of a run).
+    if (scenario == "medium") c = g.cycle(i % 3 == 0 ? 0.8 : 0.0, b.s1);
     else if (scenario != "idle") c = g.cycle(0.9, b.s1);
     b.step(c);
   }
   b.step(none);
   b.step(none);
+  if (scenario.empty() && (!b.cov_pcskip || !b.cov_pcmrg)) {
+    std::fprintf(stderr, "pred: coverage: copy skip %u merge %u\n", b.cov_pcskip, b.cov_pcmrg);
+    ++b.fails;
+  }
   if (scenario != "idle" && (!b.cov_spb || !b.cov_neg || !b.cov_force || !b.cov_pdata || !b.cov_merge ||
                              !b.cov_nomerge || !b.cov_br || !b.cov_zp || !b.cov_dm ||
                              (!g_nofwd && !b.cov_fwd))) {
@@ -550,7 +648,7 @@ int run(const std::string &scenario, const char *vcd) {
   }
   std::printf("pred%s%s%s %s: %llu cycles, %u values checked, %u mismatches: %s\n",
               g_nofwd ? ", control nofwd:" : "", g_nomerge ? ", control nomerge:" : "",
-              g_spbown ? ", control spbown:" : g_lgcorrupt ? ", control lgcorrupt:" : "", scenario.empty() ? "directed+random" : scenario.c_str(),
+              g_spbown ? ", control spbown:" : g_lgcorrupt ? ", control lgcorrupt:" : g_pcnone ? ", control pcnone:" : "", scenario.empty() ? "directed+random" : scenario.c_str(),
               (unsigned long long)b.cyc, b.checked, b.fails, b.fails ? "FAIL" : "PASS");
   return b.fails ? 1 : 0;
 }
@@ -568,6 +666,7 @@ int main(int argc, char **argv) {
       g_nomerge = g_nomerge || !std::strcmp(argv[i + 1], "nomerge");
       g_spbown = g_spbown || !std::strcmp(argv[i + 1], "spbown");
       g_lgcorrupt = g_lgcorrupt || !std::strcmp(argv[i + 1], "lgcorrupt");
+      g_pcnone = g_pcnone || !std::strcmp(argv[i + 1], "pcnone");
     }
   for (int i = 1; i + 2 < argc; ++i)
     if (!std::strcmp(argv[i], "--cg")) {

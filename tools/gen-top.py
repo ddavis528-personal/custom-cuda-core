@@ -1605,6 +1605,10 @@ def main():
     # PCA's the same (CCV_PCA_RTL, PI-34 (2)): test/pca/ccv_pca_svh.sv.
     targets.append((os.path.join(TOPDIR, "dpi-shadow", "pca_dpi.sv"),
                     gen_shim("pca", ports["pca"], shadow=True)))
+    # DCU's the same (CCV_DCU_RTL, DI-276; MA 630, 635): the interim
+    # ccv_dcu drives the top in test/dcu/ccv_dcu_svh.sv, the model shadows.
+    targets.append((os.path.join(TOPDIR, "dpi-shadow", "dcu_dpi.sv"),
+                    gen_shim("dcu", ports["dcu"], shadow=True)))
     names = [inst_name(t, i, ninst[t]) for t, i in binst]
     ft = feedthroughs(binst, cinst)
     plan = wrapper_plan(binst, cinst, ports, names, ft, reuse)

@@ -91,7 +91,8 @@ module ooe_sched #(
   localparam int LS = $clog2(S),
   localparam int W  = $clog2(N),
   localparam int WL = 4,     // wake lines per producer
-  localparam int CW = 2      // a cell's line select
+  localparam int CW = 2,     // a cell's line select
+  localparam int SC = 2      // select's request copies (OA-655, OI-368 (1)): ooe_pick's sections
 ) (
   input  logic              ooe_core_clk,
   input  logic              ooe_rst_r00h,
@@ -118,7 +119,7 @@ module ooe_sched #(
   // Select's live terms.
   input  logic [N-1:0]      vel_cq03h,     // valid and past rename's stages (ooe_rs)
   input  logic [N-1:0]      siss_cq03h,
-  input  logic [N*N-1:0]    sdep_cq03h,
+  input  logic [N-1:0]      semp_cq03h,    // ooe_rs: the row is empty (its emptiness register)
   input  logic [N*LS-1:0]   sslot_cq03h,
   input  logic [N*9-1:0]    res_cq03h,
   input  logic [N-1:0]      chas_cq03h,
@@ -256,10 +257,12 @@ module ooe_sched #(
   localparam int RW = IRK > 2 ? $clog2(IRK) : 1;
   logic          rg_cq04h;
   (* keep *) logic force_cq04h;          // kept apart from its copy force_l (gnt_l)
-  // and a copy per RCU entry for select (fcp), each (* keep *): one force
-  // register's inverse fed every RCU request, 750 loads, 4 NGD of fanout
-  // at the head of the flop-to-flop path.
-  (* keep *) logic [NR-1:0] fcp_cq04h;
+  // and a copy per group of 8 RCU entries for select (fcp), each a
+  // register of its own in g_fcp (OA 646): one force register's inverse fed
+  // every RCU request, 583 loads at the head of the flop-to-flop path, and
+  // the bits of one (* keep *) vector with the same D merge into one flop.
+  localparam int FG = (NR + 7) / 8;
+  logic [NR-1:0] fcp_cq04h;
   (* keep *) logic [RW-1:0] rrun_cq04h;  // and rrun_l
   logic [RW-1:0] rnx_cq04h;
   assign rg_cq04h  = (gnt_cq04h[NR-1:0] & rrq_cq04h) != '0;
@@ -337,10 +340,18 @@ module ooe_sched #(
   assign gmask_cq04h = gnt_cq04h;
   assign hmask_cq04h = hold_cq04h;
 `endif
-  ooe_select #(.N(N), .NR(NR), .S(S), .FB(FB)) u_select (
-    .rq_cq03h(rq_cq03h), .ready_cq03h(ready_cq03h), .gnt_cq03h(gmask_cq04h), .hold_cq03h(hmask_cq04h), .rhold_cq03h(fcp_cq04h),
+  // Select's copies (OA-655): copy 0 is the request, ready and grant
+  // registers themselves; copies 1 to SC-1 are registers of their own, each
+  // (* keep *) in a block of its own (g_rqc, below), which nothing but
+  // select reads, so each request net loads one section of the picks.
+  logic [SC*N-1:0] rqc_cq03h, rdc_cq03h, gmc_cq04h;
+  assign rqc_cq03h[N-1:0] = rq_cq03h;
+  assign rdc_cq03h[N-1:0] = ready_cq03h;
+  assign gmc_cq04h[N-1:0] = gmask_cq04h;
+  ooe_select #(.N(N), .NR(NR), .S(S), .FB(FB), .SC(SC)) u_select (
+    .rq_cq03h(rqc_cq03h), .ready_cq03h(rdc_cq03h), .gnt_cq03h(gmc_cq04h), .hold_cq03h(hmask_cq04h), .rhold_cq03h(fcp_cq04h),
     .vel_cq03h(vel_cq03h),
-    .iss_cq03h(siss_cq03h), .dep_cq03h(sdep_cq03h), .slot_cq03h(sslot_cq03h), .res_cq03h(res_cq03h),
+    .iss_cq03h(siss_cq03h), .emp_cq03h(semp_cq03h), .slot_cq03h(sslot_cq03h), .res_cq03h(res_cq03h),
     .chas_cq03h(chas_cq03h), .cidx_cq03h(cidx_cq03h), .older_r_cq03h(older_r_cq03h),
     .older_m_cq03h(older_m_cq03h), .busy_cq03h(busy_cq03h), .block_cq03h(block_cq03h), .cok_cq03h(cok_cq03h),
     .cand_cq03h(cand_cq03h), .grant_cq03h(grant_cq03h), .lost_cq03h(lost_cq03h));
@@ -421,6 +432,43 @@ module ooe_sched #(
       rtq_cq04h     <= ret_cq03h;
     end
   end
+  // Select's register copies 1 to SC-1: each the same D, enable and reset as
+  // its original, but the ready copy, which synthesis merged with
+  // ready_cq03h at the same D: it holds the inverse (rdkn, reset '1).
+  logic [SC-1:0] rdk_ok_cq03h;
+  assign rdk_ok_cq03h[0] = 1'b1;
+  for (genvar c = 1; c < SC; c++) begin : g_rqc
+    (* keep *) logic [N-1:0] rqk_cq03h;
+    (* keep *) logic [N-1:0] rdkn_cq03h;
+    (* keep *) logic [N-1:0] gnk_cq04h;
+    always_ff @(posedge ooe_core_clk) begin
+      if (rst_r01h) begin
+        rqk_cq03h  <= '0;
+        rdkn_cq03h <= '1;
+      end else begin
+        if (ready_en_cq02h) rdkn_cq03h <= ~(ready_cq02h & valid_cq02h);
+        if (rq_en_cq02h)    rqk_cq03h <= rq_cq02h;
+      end
+    end
+    always_ff @(posedge ooe_core_clk) begin
+      if (rst_r01h)          gnk_cq04h <= '0;
+      else if (gnt_en_cq03h) gnk_cq04h <= grant_cq03h;
+    end
+    assign rqc_cq03h[c * N +: N] = rqk_cq03h;
+    assign rdc_cq03h[c * N +: N] = ~rdkn_cq03h;
+    // Before the first reset a simulator's flops all read 0, the inverted
+    // copy too; after it, rdkn is ~ready, never 0 beside a 0 ready.
+    assign rdk_ok_cq03h[c] = ~rdkn_cq03h == ready_cq03h || (rdkn_cq03h == '0 && ready_cq03h == '0);
+`ifdef CCV_CHECK_SCHED
+    assign gmc_cq04h[c * N +: N] = ctl_regrant ? '0 : gnk_cq04h;
+`else
+    assign gmc_cq04h[c * N +: N] = gnk_cq04h;
+`endif
+  end
+  // Every copy holds its original (OA-655): equal by construction, checked.
+  `CCV_ASSERT(select_copies, rqc_cq03h == {SC{rq_cq03h}} && rdk_ok_cq03h[SC-1:1] == '1 &&
+                             gmc_cq04h == {SC{gmask_cq04h}})
+
   // The idle-R registers (RA-17), on the grant register's enable: the R
   // bits beside it (rg reads them only with it), the run as of the cycle
   // before last, saturating at IRK - 1, and the force. With nothing to
@@ -441,14 +489,22 @@ module ooe_sched #(
         force_cq04h   <= 1'b0;
         rrun_l_cq04h  <= '0;
         force_l_cq04h <= 1'b0;
-        fcp_cq04h     <= '0;
       end else if (gnt_en_cq03h) begin
         rrq_cq04h     <= rbit_cq03h;
         rrun_cq04h    <= rnx_cq04h;
         force_cq04h   <= mig_cq02h && 32'(rnx_cq04h) >= IRK - 2;
         rrun_l_cq04h  <= rnx_cq04h;
         force_l_cq04h <= mig_cq02h && 32'(rnx_cq04h) >= IRK - 2;
-        fcp_cq04h     <= {NR{mig_cq02h && 32'(rnx_cq04h) >= IRK - 2}};
+      end
+    end
+    for (genvar k = 0; k < FG; k++) begin : g_fcp
+      (* keep *) logic fcpk_cq04h;
+      always_ff @(posedge ooe_core_clk) begin
+        if (rst_r01h)          fcpk_cq04h <= 1'b0;
+        else if (gnt_en_cq03h) fcpk_cq04h <= mig_cq02h && 32'(rnx_cq04h) >= IRK - 2;
+      end
+      for (genvar e = k * 8; e < (k * 8 + 8 < NR ? k * 8 + 8 : NR); e++) begin : g_e
+        assign fcp_cq04h[e] = fcpk_cq04h;
       end
     end
   end
