@@ -20,6 +20,10 @@ approved). Wake only on notices or Daniel.
   sending ends (parent's REG vs REG_LATE). WI-96 GRANTED (WA rev 222):
   cclr_v budgets 0.0 applied (c6471ed34); waivers_ctx.py writes cco's CG-5.
   The re:WI-95 grill answer is the next row, WI-98.
+- WI-98 (WI tab rev 160, WA notified): re:WI-95 answered. Step 171 worse
+  (time2 25.1 -> 27.2; kept hacd copy 26.5), reverted ebf64e835; (a) costs 0
+  cycles at delay 1-3. Waiting on WA: (a) registered decision + gap mask +
+  fb_gap_held, or step 170 + fbvok copies. Then the rau_ctx move.
 - TI-928 (TI rev 915): WI-97 landed (links.json credit_form REG, all ten
   RAU AVAIL now "REG") and SW-16's lockstep fix, both in 07f555c36, merged
   into w2 (03e41d41d); acknowledge in WI-98's batch. TI bookmark 915.
@@ -27,7 +31,7 @@ approved). Wake only on notices or Daniel.
   TI's MIU-model flip 024b0215a (run-lockstep atomkill_at1554 kpick-drop
   control dead). When TI/RI land the fix, merge it; our ececd059d gate may go
   red on the same control.
-- Register: WI tab rev 159 (bookmarks WA 222, TI 903, IN 119, RAU 189, PI 65,
+- Register: WI tab rev 160 (next row WI-99) (bookmarks WA 222, TI 903, IN 119, RAU 189, PI 65,
   SW 46, SI 15, OA 720); last minted WI-96 (WA: cclr_v_ca01h arrival <= 8 for
   the cco CG-5 waiver; IN-135 rev 119: a sibling's flop is not own, WI-96's
   route stands); next WI-98. WA rev 221 grills re:WI-95 (1)-(5), verbatim in
