@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=SYU rev=125 exported=2026-12-19 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *SYU*, at revision 125 on 2026-12-19 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=SYU rev=126 exported=2026-12-19 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *SYU*, at revision 126 on 2026-12-19 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # SYU — barrier synchronisation unit
 
@@ -282,6 +282,11 @@ The RTL is a transcription of SI’s model, `sim/syu/syu_core.cpp`, cut into mod
 5. **P5, a context wins A only in a quiet cycle (SI-13).** A slice may win A only in a cycle in which nothing else changes it: no lead, no wake bit, no deferred clear. The exclusion is applied just after the candidate flops, as candidate AND NOT ctx\_en, in both the slice’s find-first and ans’s want, which compute the same function. ctx\_en is the slice’s own flops, so this satisfies CG-5. A cycle-ahead version would need the next cycle’s ev in flops that ctx\_en does not clock (SI-14 (4)). Mutant NOP5 and assertion p5\_quiet check it. So the slice is never clocked in its win cycle. Every clear lands a cycle later as the deferred clear, and S15’s in-cycle clear path goes. The winner’s pend still holds the lanes it sent, so ans reads the payload from it a cycle after the win (S16). SI measures the cycle cost in the model; a candidate that coincides with an event waits a cycle.
 6. **P6, D takes a message the cycle it lands, at a flopped end (SI-15).** Once SYU’s RTL top replaces the DPI stub, its two receiving ends leave `params/links.json`’s DPI no\_flop entry. Each is then flopped: the wrapper’s boundary flop is R, and the derives add bnd\_rx = 1 to the crossing in both hosts. front keeps no R register of its own, which would be a second flop in series (the no-hidden-stage rule). D takes a message from the port in its landing cycle when nothing is ahead of it. The model’s take test becomes arrived + 1 − bnd\_rx ≤ now, with bnd\_rx read from the channel’s derive at syu, never a constant. Under the DPI host bnd\_rx is 0 and nothing changes. At the wire, the flopped end with P6 has today’s timing. The lock-step bench puts the wrapper’s boundary flop in front of syu\_front, as the top will.
 7. **P7, D’s check hold reads the check set as the cycle starts (SI-15).** D’s hold reads the check bits as they stood at the start of the cycle, plus the look-ahead: an exit, or an init with n = 0, of the same slot in X (front’s fx) or in M (bar’s M flops). That M term stands for the model’s same-cycle set. The drain’s clear at t is seen at t + 1, so a hold can last one cycle longer than the model’s does today. SI makes the model match (snapshot check\_ before stageM and stageC, and test the snapshot, old M and new M), adds a test where a drain clears a slot’s last bit with a report waiting, and a control that reads the cleared bit the same cycle and must fail. SI reports the d\_hold\_check delta.
+8. **P8, the drain tests a cycle ahead and applies the next (SI-18 (4)).** The check-set drain is two steps.
+   1. A head flop in syu\_bar\_cnt takes the find-first (slot, id) over the check bits as they stand.
+   2. The next cycle, row’s completion test of that head is flopped. The cycle after that, the drain applies: two cycles after the check bit is set, not in the same cycle.
+
+   P3 holds at the apply: the drain yields to M’s completion, and the head and test wait. The apply requires the head’s check bit to be still set (an op 0 or op 1 may have cleared it). The stale test is safe because nothing writes the head slot’s row-valid, covered or live between the test and the apply: D’s check hold keeps that slot’s reports out, and an op that would write them clears the bit. SI asserts that invariant. SI adds the step to the model, with a test and a control that applies a stale test after an op 0 and must fail, and measures it in M0 with P7: the d\_hold\_check peak and the S1 sum. If S1 without the wait kernels moves past 0.2%, SI comes back.
 
 **Confirmed with P1 to P3 (SI-9 (1)):** (a) An op that D takes ends that cycle’s take, so it applies at M ahead of the report behind it, which is younger. (b) A queued 0 popped for CRU leaves timer\_live. Only a twake, or op 1’s reset, clears it. A 0 queued ahead of a count (cruSend) went out while the count’s deadline was live, so clearing on that pop was wrong. A spare 0 later costs one CRU intake slot and does nothing (AR 560). (c) A timed wait whose lanes are all guard-false passes at once, but still sends CRU its count, which D reserved, and sets timer\_live. A 0 there could clear a live deadline of the warp’s other lanes. Its twake may set wake\_pending: a legal early return (SA-27). M0 after P1 to P3: S1 without wait +0.019%, as before; cm32 and cm128 0.000%.
 
@@ -514,6 +519,43 @@ The ungated flops are `vb`, `vo`, `kv`, the reset, and the copies NGD-7 needs: w
 - **fhold.** It covers fx only. It does rise, for an fx of a masked warp after its kill has completed, while the mask stays in its boundary flop; ans reads it only while a kill is pending. It never rises while a kill is pending, and front\_tb checks that (front cannot see pending). It stays until formal settles whether it can be removed (re:SI-17, SI rev 35).
 
 **Not in front:** the CSR responder and the block clock (`ccv_common_clk` with the two inbound channel wakes) belong to `ccv_syu`. SA specs them with the top, after syu\_bar.
+
+### S18. syu\_bar, stages X, M and C (SI-18)
+
+syu\_bar is split by the state each part owns. It is three units, each its own check-cg and check-ngd unit, under a parent of wires only, with one lock-step bench against a per-cycle bar trace (front’s FrontRec style). Every signal between parts is a flop (NGD-5). A same-cycle decision that crosses parts is either recomputed by each owner from M and C flops it reads at arrival 3.0, or precomputed a stage early into a flop. Each delay is a model change: P8 is the only one.
+
+| Unit | Holds | Flops (about) |
+| --- | --- | --- |
+| `syu_bar_pipe` | A0 and A1 (S17 (1)) with their `re` and `raddr`, `we` and `wdata` from its own flops; W; X’s datapath (the row from M, W or `rdata`, the segment under row-valid, wait and wait.phase met, arrive’s old and new segment, exit’s masked rows); the M register; the outputs to front (M look-ahead, `xhold`), to the slices (M’s record) and to ans (M’s cru view, `bhold`). It reads row’s 512 row-valid bits and cnt’s 64 x 21 entries whole, for X’s forwards. | 1,250 + macros |
+| `syu_bar_cnt` | The entries (n, counter, parity) with an n == 0 bit per (slot, id), the check set (128) and `chk_any`, the slot copy from O2, init, the count split, the drain head (P8), and C1 and C2 with their outputs to the slices. | 2,100 |
+| `syu_bar_row` | Row-valid, covered and live (512, 512, 1,024), a live-non-zero bit per context, and every write to them: arrive’s set, the completion’s clears, exit’s live and covered, O2’s op 0 and op 1, and the drain’s clear. | 2,100 |
+
+**The count split** has no second X stage. At X, cnt flops p = popcount of the lanes and rem = p − need, where need = n − counter, forwarded from M. M then steps one phase a cycle, as the model does: while rem ≥ n, rem −= n, and each step is a completion. At the final phase, pipe selects the new segment by each lane’s prefix rank against p − rem. This removes the divide and the 32-way rank select from X. The bench checks every multi-phase case against the model; the n = 1, 32-lane directed kernel is the worst case.
+
+**The default completion test** is split in two:
+
+- **At X**, row flops `cov_pre`: every other context of the slot’s mask is covered at the id (forwarding M), together with the OR of the row-valid column (S5a (c)).
+- **At M**, complete = M valid AND arrive AND `cov_pre` AND the own bit: 2 to 3 NGD from flops.
+
+pipe, cnt and row each recompute it and apply their own clears by data select, so no clear crosses a boundary as logic. The bench asserts that the three copies agree every cycle.
+
+**Ports and the kill (SI-18 (5)).**
+
+- **`xr`:** X’s register is front’s fx, so front drives `xr` to ans (fx’s valid, with a keep copy), and ans’s port moves. This is inside SYU and needs no TI row.
+- **The kill’s two ports:** bar takes `kill_valid` and the mask’s port (arrival 0, as front’s, 2 pins). `xhold` and `bhold` are flopped at t − 1 with the kill that acts at t already applied, so a held counted report the kill squashes releases the hold in the model’s cycle.
+
+**Keep copies to the slices (SI-18 (6)).** bar’s inputs to the slices may arrive at 6.0 with one copy per 8 slices, in place of 3.0 and one per 4. This holds only if syu\_ctx’s check-ngd still passes with those arrivals declared in its `.ngd.json`, flop to flop within 25. If it does not, they stay at one per 4.
+
+**Size and depth.**
+
+- **Size:** about 5,450 flops (S14 estimated 5,000). Each unit is far under the 300,000-cell cap.
+- **Depth risks** (SI’s; SI measures):
+  - pipe’s X: row 3:1, segment 16:1, met: about 18.
+  - cnt’s need: 64:1, 10-bit subtract, compare: about 17.
+  - row’s `cov_pre`: about 12.
+  - The final phase’s prefix-rank select into `wdata`: SI measures it against the macro’s setup, and flops the threshold at the previous step if it does not fit.
+
+**Build order:** row, then cnt, then pipe. Each unit is benched against the bar trace on its own state, then the three together.
 
 ### Contract history
 
