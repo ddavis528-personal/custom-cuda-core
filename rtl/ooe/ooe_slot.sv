@@ -92,6 +92,8 @@ module ooe_slot #(
   output logic [S-1:0]     ntc_cq02h,      // squashed, with an epoch notice
   output logic [S-1:0]     map_cq02h,      // the map to RCU goes
   output logic [S-1:0]     rel_cq02h,      // released
+  output logic [S-1:0]     rsl_cq02h,      // loaded by a restore-allocate at this edge (OI-427: rename, ratmap)
+  output logic             rsl_l_cq01h,    // rsl's lead: a restore-allocate may load next cycle (its consumers' gates, CG-5)
   output logic [S-1:0]     drn_cq02h,      // ccv_ooe_rau_drained for slot s's warp
   output logic [S-1:0]     drn_ref_cq02h,  // ... refused
   output logic [S-1:0]     drn_kept_cq02h, // ... pc_kept: nothing retired since the allocation (AR 408)
@@ -114,6 +116,11 @@ module ooe_slot #(
   assign warp_cq02h = wo_cq02h;
   logic [S-1:0] dmhq_cq02h;
   logic ev_q_cq01h, kl_q_cq01h;
+  // rsl's lead out is the event lead itself: rsl rises only under an
+  // allocation, and every allocation comes under ev_l (ev_led below). No
+  // copy: ev_q's only other path is the gate's enable, within the output's
+  // budget (NGD-7), and a copy would put the slot's ungated flops past its
+  // allowance of 7 (CG-1, rsa below).
   always_ff @(posedge ooe_core_clk) begin
     if (rst_r01h) begin
       ev_q_cq01h <= 1'b0;
@@ -123,6 +130,7 @@ module ooe_slot #(
       kl_q_cq01h <= kill_l_cq00h;
     end
   end
+  assign rsl_l_cq01h = ev_q_cq01h;
 
   // The gate: a lead, a slot in progress, a held demote, or a pulse to drop.
   logic [S-1:0] busy_cq02h;
@@ -130,7 +138,7 @@ module ooe_slot #(
     for (int s = 0; s < S; s++)
       busy_cq02h[s] = stq_cq02h[s * 3 +: 3] == DEMOTING || stq_cq02h[s * 3 +: 3] == DRAINING ||
                       stq_cq02h[s * 3 +: 3] == KILLING || dmhq_cq02h[s] || ntc_cq02h[s] || map_cq02h[s] ||
-                      rel_cq02h[s] || drn_cq02h[s];
+                      rel_cq02h[s] || drn_cq02h[s] || rsl_cq02h[s];
   logic sl_en_cq01h;
   assign sl_en_cq01h = ev_q_cq01h || kl_q_cq01h || busy_cq02h != '0;
 
@@ -181,7 +189,7 @@ module ooe_slot #(
   logic [S*WI-1:0] i_nx_cq01h;
   logic [S*WB-1:0] b_nx_cq01h;
   logic [S*WT-1:0] t_nx_cq01h;
-  logic [S-1:0] dmh_nx_cq01h, ntc_nx_cq01h, map_nx_cq01h, rel_nx_cq01h, drn_nx_cq01h, ref_nx_cq01h;
+  logic [S-1:0] dmh_nx_cq01h, ntc_nx_cq01h, map_nx_cq01h, rel_nx_cq01h, drn_nx_cq01h, ref_nx_cq01h, rsl_nx_cq01h;
   logic [S-1:0] ld_cq01h, klg_cq01h, kdn_cq01h;
   always_comb
     for (int s = 0; s < S; s++) begin
@@ -204,6 +212,7 @@ module ooe_slot #(
       rel_fr = fr_cq01h[s] && !is_e;
       ld_cq01h[s] = av_cq01h[s] && aop_cq01h[s * 2 +: 2] != 2'd3 && (is_e || fr_cq01h[s]);
       act = av_cq01h[s] && aop_cq01h[s * 2 +: 2] == 2'd3 && is_rs;
+      rsl_nx_cq01h[s] = ld_cq01h[s] && aop_cq01h[s * 2 +: 2] == 2'd2;
       // Demote: a new one for the slot's warp, or a held one retrying (a
       // slot no longer resident drops it). Refused once the exit has
       // retired; held while an atomic is at the head; else squashed.
@@ -289,6 +298,7 @@ module ooe_slot #(
       ntc_cq02h <= '0;
       map_cq02h <= '0;
       rel_cq02h <= '0;
+      rsl_cq02h <= '0;
       drn_cq02h <= '0;
       kack_cq02h <= 1'b0;
     end else if (sl_en_cq01h) begin
@@ -298,6 +308,7 @@ module ooe_slot #(
       ntc_cq02h <= ntc_nx_cq01h;
       map_cq02h <= map_nx_cq01h;
       rel_cq02h <= rel_nx_cq01h;
+      rsl_cq02h <= rsl_nx_cq01h;
       drn_cq02h <= drn_nx_cq01h;
       kack_cq02h <= kack_nx_cq01h;
     end

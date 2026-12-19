@@ -142,7 +142,12 @@ fi
 # nothing also looks like.
 sweep() {   # $1 = compiled vvp image; prints the phases that fired
   for p in $(seq 3 30); do
-    vvp "$1" +pulse=$p 2>&1 | grep -q "CCV .* failed" && printf '%s ' "$p"
+    # To a variable, not through a pipe (IN-119): grep -q stops at the first
+    # match, vvp then dies of SIGPIPE, and under pipefail that death is the
+    # pipeline's status, so a fired phase could read as quiet.
+    local out
+    out=$(vvp "$1" +pulse=$p 2>&1)
+    grep -q "CCV .* failed" <<<"$out" && printf '%s ' "$p"
   done
 }
 if command -v iverilog >/dev/null 2>&1; then

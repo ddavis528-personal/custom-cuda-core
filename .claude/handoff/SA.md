@@ -1,8 +1,9 @@
 # SA handoff (SYU architecture)
 
-Seed written by AR on 2026-12-17; this file is SA's from its first task on.
-Session: not yet started (roster entry SA, session null). Write your
-session id into `docs/register/roster.json` in a commit of its own.
+Seed written by AR on 2026-12-17; SA's own from its first session on.
+Session: session_01QPk2jvevmidPpWNa6941w1 (roster commit b25477d).
+Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
+5f34cd7 and release source aa073be, so the wait schema is here.
 
 ## Who and what
 - SA is the SYU architect (Daniel, 2026-12-17; DA tab row of that day).
@@ -25,9 +26,137 @@ session id into `docs/register/roster.json` in a commit of its own.
 - The wait work (TI-802 part A) is on origin/release 1cad6fe9c until your
   branch merges the SWEEP that carries it; read the schema there.
 
+## Register state
+- SA-17 agreed (AR 559, 560: no 0 at a kill, op 1's 0 covers
+  it; CRU one wait a cycle, twake at max(c,1)+1; every SYU link 2 cycles from
+  the derives). SYU tab rev 66. SA-15: IS answered (a) multi-phase, (c) no 11th bit,
+  (d) counts once; (b) never-arrived wait is with DA (modelled pass-at-once,
+  flagged; CP agrees, ccv-sim's block is an init artifact). CP-105: multi-phase
+  report -> bar.wait waiters at first completion, wait.phase at final parity
+  (SYU tab rev 68). SA-16 agreed (OA 698, OI: exit lanes issue_mask, one
+  report/cycle, program order per warp only, kinds 4-7 at retire; SYU tab
+  rev 70). SA-19 (round 2, OA+AR) agreed: AR 561, no epoch; OOE holds
+  drained/exit behind unsent reports, SYU applies bar+alloc as one ordered
+  stream (report first at a tie) via an op queue (depth = RAU op rate x
+  worst D stall, 4 provisional, ask WA), asserts no report between op 0 and
+  op 1 (SYU tab rev 75). SA-8 agreed (FET tab F8) and SA-18 agreed (WA
+  re:SA-18: op 3 at PCA done+1, ready to ACTIVE dropped, op 1 >= 10 after
+  last ack, one op/cycle demote>free>restore>alloc); both in SYU tab rev 78.
+  Round 1 closed: SA-15 agreed on O-99 (Daniel via IS; ISA 1.9 db5ba07,
+  no DA-tab row): a never-arrived bar.wait passes at once, as modelled.
+  Round 2: SA-21 agreed (IS/CP: level parity mod 2, init over arrived and
+  parked lanes applies at once (O-74, no assert), exits count for nothing
+  under a count). SA-20 (a)(b)(c) agreed (OA 703: hold backs up only the
+  reporting slot; AR 564: one phase/cycle, bin syu_d_hold by cause, n=1
+  barcount control, PF row if S1 >0.2%); open only for WA's (d) (RAU op on
+  credit up to ~31 cycles). SYU tab rev 85. Oracle: ccv-sim 040a255
+  (= 22aaece for barriers, CP-107).
+  SA-20 agreed (WA re:SA-20 (d): RAU waits on alloc credit, no 2nd path).
+  Round 3: SA-24 agreed (AR 566 five additions + AR 565 area unit; TI-859:
+  SA-10's part in TI's next batch). SA-22/SA-23 open for CP only; TI-859
+  writes barriers_end and the 7 directed kernels (intent/bins/controls in
+  SYU tab S12, rev 87). Round 4 out, SA tab rev 31: SA-25 (WA: kill scope,
+  ops after kill, squash/ack plan), SA-26 (MA, OA: mwake vs arm), SA-27
+  (IS: early wakes legal?). SA-26, SA-27 agreed (MA: DCU arms at execute and
+  may wake at the arm, so mwake sets wake-pending regardless of arm; OA 704:
+  MONITOR before younger mwait; IS: early returns legal, no lower bound),
+  SYU tab rev 88, SA tab rev 32. Round 4 closed (SA tab rev 33, SYU tab rev 95):
+  SA-25 agreed (WA rev 209: kill scope/ops-after-kill/no op-queue squash), SA-22/23
+  agreed (CP-108: barriers_end from ccv-sim -bar-epochs, next CP release; per-wait
+  and id<16 assertions; released barphase, barwait-unarrived, m0bar16, m0bar1024).
+  GRILLING COMPLETE: SA-1..27 all agreed. TI notified for TI-859.
+  Done: snapshot docs/design-snapshots/syu-spec.md (rev 95, README row) and
+  docs/syu-impl.md (SI's handoff). Next: Daniel starts SI on SA's advice; SA
+  then adds SI's register tab and roster entry. TI-862 (FYI, rev 851): kinds
+  6/7 wait on OI's serial-8/9 decode; CP's kernels join TI's SYU batch.
+  SI set up for Daniel's start: SI tab (body 9785b528-4b5f), roster SI (session
+  null until SI writes it). SA-28 agreed (TI-872: makeSyu, CCV_SYU_IMPL, sim/syu
+  home, pin 40b24d4, barriers_end and TI's own SI CLAUDE.md line are on ti-fa24, so SA
+  dropped its CLAUDE.md line; kernels pending BAR_INIT/wait.phase rows, OI's TI-873,
+  and TI's demote/kill). SI can't be notified until it writes its roster id. Answer SI's rows (SI tab).
+  SI STARTED: session_01QPk2jzUf11xe4Q52fzmYta, branch ccr-7261ed1e-8hpg29 (its roster
+  commit 6caa6b6 there). SI-1 answered (SYU tab S5a, rev 97): (h) corrected, carried
+  lanes stay parked; (c) + final exit completes nothing; (i) assertion. SA-29 open
+  (IS, AR): init carry order across reports; interim ctx then lane ascending.
+  SI-2 is TI/DI's (CRU stub twake, mwake driver).
+  CP-113: hand kernels barcount1/initover/partexit at compiler 40b24d4, read
+  and accepted (re:CP-113, SA tab rev 34); SYU tab rev 96, snapshot refreshed. Refresh syu-spec.md whenever
+  the SYU tab changes.
+  SA-29 DECIDED as O-102 (C) (Daniel in IS's session; IS re:AR-573): init at/below arrivals
+  made completes with all, carries none. SYU tab rev 99 S5a (h) rewritten, interim withdrawn,
+  bin init_completes_all; syu_initover mismatch = known item O-102 (pin) until TI's pin carries
+  CP's ccv-sim (no ISA commit naming O-102 on the compiler remote yet). SI-3 ruled, widened
+  (S5a (j)): D holds every report of a slot while its check set is non-empty (re-arrive race too);
+  test check-drain-rearrive. SA tab rev 40 (SA-29 decided; re:IS-32, re:SI-3). Notified SI, CP,
+  TI, IS. SI rev 5: both in the model (28 tests, 22 controls) plus a look-ahead hold (exit/n=0
+  init past D not yet marked), agreed into S5a (j), SYU tab rev 100; SA tab rev 41. SI-4 (IN: syu
+  gate section) is not SA's. CP-115: O-102 released as compiler 7596190 (ISA, ccv-sim,
+  syu_initover), read and accepted (SA tab rev 42, SYU tab rev 101); TI asked to move the pin
+  there, which clears SI's known item O-102 (pin).
+  SI-7 (M0 cycles: cm32/cm128 0.000%, S1 +0.675% all wait's NANOWAIT sleep vs stub's at-once
+  answer; +0.019% without wait) ruled: bar excludes a timed wait's own sleep; timed-wait kernels
+  reported apart, within deadline + wake path (SYU tab rev 102, S13 (3); SA tab rev 43). DANIEL
+  CONFIRMED (2026-12-18, in SA's session): timed wait is an exception to the performance rules
+  (SYU tab rev 103; SA tab rev 44, row re:SI-7, DA). SI agreed (wait +1,058 = 1,001 sleep + 78
+  wake + 6 SYU-to-CRU - 27 stub).
+  SI-8 (3) ANSWERED: SYU Phase 2 written (SYU tab rev 107: S14 partition + event timing under
+  CG-5, model changes P1 ops at M via front O1/O2, P2 completions at C2 + barrier parity match
+  (exclusion dropped), P3 drain yields C1 to M; wake masks into the slices; S15 syu_ctx first:
+  ports, next-state in model order, one CG group + 5 ungated leads, deferred A clear, NGD ~18,
+  assertions, lock-step bench). S2 context 44 bits (killed), live in syu_bar. SA tab rev 45
+  (re:SI-8), SI notified. Next from SA: S16+ for syu_bar, syu_front, syu_ans as SI reaches them;
+  watch SI's P1-P3 cycle report (S1 without timed waits must stay within 0.2%).
+  SI rev 16 (re:TI-912, FYI, written before SA's re:SI-8): S13 (5) Phase 1a MET (74/74 with WI's
+  RAU model, either SYU; no V-64; restores 4 cycles). M0 now waits only on S13 (1)'s directed
+  kernels (OI bit-21 decode -> TI BAR_INIT/wait-phase rows + MONITOR -> pin 7596190+). V-64
+  bound: OA 719, owner OI, 5 from OOE's dequeue.
+  SI-9 RULED (SYU tab rev 111, SA tab rev 46 re:SI-9; SI, IN, AR notified): (1) a/b/c confirmed
+  (b: queued-0 pop leaves timer_live, fixes latent fault); (3) P4 kill from front's mask flop, a
+  cycle later, ack 6+2 <= 8; (5) syu_ctx NGD 38-41 -> R1 source decode one-hot + keep per 4
+  slices, R2 side-by-side events, R3 candidates from summaries, R4 timed decision from flops,
+  input budgets <= 22; fallback (a) only with numbers; (6) SA signs syu_ctx.feedback.json, IN to map
+  rtl/syu/ -> SA in BLOCK_ARCH; (7) units C=0, C=31. Watch SI's top paths after R1-R4.
+  AR-580 (AR rev 589) agrees: SYU's architect signs (DA-135). SI rev 18: R1-R4 in, syu_ctx
+  21.4 NGD flop-to-flop, inputs <= 22, cg/ngd clean, P4 kill_ack peak 2. SA SIGNED (SA tab rev
+  47) the two reads: cl_cb01h<-bpl_cb03h, kl_cb01h<-valid_q_cb03h (ol gone). TODO: check the real
+  syu_ctx.feedback.json: CHECKED at SI's 575e7a91a, exactly the two reads; signature stands (SA tab
+  rev 48, re:SI-9 (3rd); nit: add "date"). Next: SI moves syu_ctx to rtl/syu/ after IN's BLOCK_ARCH;
+  SA then specs the next module (syu_bar / syu_front / syu_ans) as SI asks.
+  syu_ctx GATED in rtl/syu/ (SI 0296d7736; IN's syu_rtl section, SI-10). SI-11 answered (SA tab
+  rev 49): next is syu_ans, S16 in SYU tab rev 113 (cr_src ends, replicated find-first + win-agreement
+  assertion, cru FIFO/reservation, kill_ack, depth ~14, bench + 5 controls). Order: ans -> front ->
+  bar; SI proposes syu_bar's sub-split for SA to rule. SA's next: S17 syu_front when SI nears it.
+  SW-17 (SW rev 50, FYI to SA): SA's roster edits (SI entry null, SA line next to EI's) conflict with
+  SI's and EI's branches, keeping them out of SWEEPs 13-15; SI and EI resolve by merging SWEEP-15
+  (keep all three sessions, one SI entry). SA: never again add another agent's roster entry.
+  Op 0 decode confirmed (front slot table warp_mask at M + same-slot op 1 in O2; SYU tab rev 112).
+  SI-13 RULED (SA tab rev 50, SYU rev 115): syu_ans built bench-exact but 45.9 NGD + payload CG-3.
+  Ruling: ans decides no winner (want = OR of slice cand&~wd&~killed, & can); P5 (S14) quiet-cycle
+  win -> every clear deferred from the slice's own pend; ans muxes payload from wdr/wdx one-hot into
+  cr_src's payload reg a cycle after go (no ans payload/send regs); pointer FIFO; cr_src credit
+  counters = credit waiver citing RI-14; (a),(c) accepted. SI models P5 first and reports S1 cost;
+  if more than noise, weigh SI's lane-hold alternative.
+- Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
+  H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
+  Q1 flops, Q3 ungated twake/mwake masks, Q4 SYU sends 0 per killed ctx),
+  all applied in the SYU tab, rev 44. Grilling round 1 open and notified:
+  SA-15 (IS, CP, TI), SA-16 (OA, OI), SA-17 (AR), SA-18 (WA).
+  re:AR-545/FA-18, re:CP-101, re:TI-846 answered. SA-1..7, 9..13 agreed; SA-8 open (FA; FA writes rows but
+  has no roster session, so no notice reaches it). FA-12 answered at rev 6.
+  Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
+- Bookmarks: AR 589, OA 705, IS 250, TI 861, OI 611, CP 191, RA 217,
+  RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 50,
+  FA 51, SA 50, SI 25, DA 155, WA 209. 
+- Newest SWEEP source merged: 7821568 (2026-12-18).
+
+- session-home installed (Daniel approved, 2026-12-17); --check matches.
+
 ## Open work, most urgent first
-1. First output: questions (docs/syu-arch.md, section 6), as SA rows with
-   the answerer in Needs.
+0. Daniel's ask: SYU tab first pass (done, rev 16) -> AR review (SA-14) ->
+   grilling of AR and the architects, at least 4 rounds, toward cycle-model
+   depth: DONE (4 rounds, SA-14..27 agreed; SA/grilling.md). Snapshot and
+   docs/syu-impl.md written; waiting on Daniel to start SI.
+1. Answer SA-8 (FA) when it comes back; watch FA-13 (3) and FA-14 (timed_only).
 2. Reconcile the SYU tab's loose ends (docs/syu-arch.md, section 4 item 7)
    and pin a snapshot in docs/design-snapshots/.
 3. Structure to model depth: answer queueing, the arrays' read port, NGD,

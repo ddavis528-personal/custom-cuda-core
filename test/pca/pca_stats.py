@@ -259,8 +259,8 @@ def compute(samples, events, lay, comb=False, r5=False, rx=False):
             if m >> w & 1:
                 kill_at.setdefault(w, []).append(t)
 
-    def killed_between(w, a, b):
-        return any(a < t <= b for t in kill_at.get(w, []))
+    def killed_between(w, a, b):   # a kill taken in [a, b]
+        return any(a <= t <= b for t in kill_at.get(w, []))
 
     # The restores, in send order: a warp's row 0 starts one.
     restores = []
@@ -275,6 +275,8 @@ def compute(samples, events, lay, comb=False, r5=False, rx=False):
     for rs in restores:
         t_home = first_home(rs["last_seq"])
         rs["credited"] = t_home
+        # A kill taken the cycle row 0 is on the wire cuts the restore too:
+        # the row was decided a cycle ahead, before the kill (SW-14).
         if t_home is None or killed_between(rs["warp"], rs["t_first"], t_home):
             continue
         # A restore cut short by a ue is credited too; one cut by a kill is not.

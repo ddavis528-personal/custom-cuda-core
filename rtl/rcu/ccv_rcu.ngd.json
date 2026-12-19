@@ -222,6 +222,12 @@
       "by": "AR 442 (1), AR 487 (RI-86 (d))",
       "date": "2026-12-01",
       "why": "AR 442 (1): rcu_pca_mig's no-flop sending end at RCU takes its credit input to ccv_rcu's input budget for it, 10 NGD, arriving at 15 (params/links.json no_flop_port_budget, \"port\": \"credit\"; AR 487 on AR 442 (i)): rcu_mig's u_dm_src (cr_src, FLOPPED 0, AVAIL COMB) takes it 9.1 NGD before a flop, not straight in."
+    },
+    "pca_rcu_mig_credit": {
+      "required": 6.0,
+      "by": "WA rev 188 (re:PI-27)",
+      "date": "2026-12-15",
+      "why": "PI-27, signed by WA (rev 188): pca_eng's mocr_cp01h takes arrival 6.0, paired with RCU recording out <= 6 on the credit it returns to PCA. It is rcu_mig's u_pca_cr credit flop (ccv_common_cr_dst FLOPPED 0, credit_o required 0), wired to the port, so it leaves at 0."
     }
   }
 }
