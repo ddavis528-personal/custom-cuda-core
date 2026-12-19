@@ -2607,11 +2607,14 @@ private:
     // pairing by rob tag, would stay silent. A predicate transfer's and a
     // fence's ride the issue slot, which MIU does not see: left unchecked.
     if (mop == kMemLoad || mop == kMemStore || mop == kMemAtomicRead || mop == kMemAtomicWrite) {
+      // Control addr-slot takes the lead a pipe up (mod 4), which every
+      // checked memop must then fail.
       const unsigned pp = unsigned(get(mo.msg, c.ooe_miu, "pipes"));
-      if (pp != 0 && j.addr_slot != unsigned(__builtin_ctz(pp)))
+      const unsigned lead = pp ? (unsigned(__builtin_ctz(pp)) + (ctl("addr-slot") ? 1u : 0u)) % 4u : 0u;
+      if (pp != 0 && j.addr_slot != lead)
         k_.fail("miu: rob tag %u (mem_op %u) has its address on slot %u, but its pipes %x put it on slot %u "
                 "(MA 642)",
-                robOf(tag), mop, j.addr_slot, pp, unsigned(__builtin_ctz(pp)));
+                robOf(tag), mop, j.addr_slot, pp, lead);
     }
     // The L1 contract (A-46, A-61): a hit's completion reaches OOE at its
     // issue + CCV_LAT_L1_CMPL. The memop's arrival says when OOE issued it,
@@ -3370,8 +3373,9 @@ private:
   /// hit-takes-late-turn (an on-time hit passes a late completion held by
   /// the threshold on its slot; MA re:MI-175), split-blind (eligibility
   /// misses a two-page load) and first-late (first passes a cycle past
-  /// H + 1), the never-happens controls of MA rev 606, and merge-overlap (a
-  /// merged pass write's masks overlap; MA 620).
+  /// H + 1), the never-happens controls of MA rev 606, merge-overlap (a
+  /// merged pass write's masks overlap; MA 620) and addr-slot (the lead
+  /// pipe the address check expects taken one up; MA 642).
   bool ctl(const char *n) const {
     if (k_.brk == n) return true;
     const char *v = std::getenv("CCV_MIU_BREAK");
