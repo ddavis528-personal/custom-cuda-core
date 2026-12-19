@@ -98,6 +98,11 @@ state and TI's handover list: search it, don't read it whole).
    SI-4 / IN-125 asks syu floors 43 tests/30 controls/54 bins/21 checks
    once SI's commit is in a released SWEEP source.
 5. Watch OI landing IN-lint439 / IN-ooectl.
+   DI-283 (DCU bank instances): Daniel prefers straps as ports tied at the
+   top if every check passes; MA 645 ruled (c), IN builds nothing. IN-136
+   (rev 120, DI rung) gave the NGD (live input, port budget) and CG-5
+   (strap into an enable) caveats. If (c) fails only on those, a declared
+   strap port read as a tied constant is an IN change needing Daniel's yes.
 6. FA-33 follow-up: EI lands test/dec/cg-units.json, run-rtl.sh and
    run-formal.sh with dec_slot's first push (EI rev 48). Nothing for IN
    unless a section misbehaves on it.
