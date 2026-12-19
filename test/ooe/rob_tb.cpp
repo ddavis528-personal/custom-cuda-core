@@ -124,6 +124,12 @@ void robConfig(Config &c) {
   // them in the cycle they resolve, so a checkpoint is free a cycle early.
   c.ckpt_free_lag = ctl && std::string(ctl) == "no-free-lag" ? 0 : 1;
 }
+// The parked-idle waits' cores (OI-436): robConfig, and sectioned as this
+// build is, or the hook skips them all and no fold is checked.
+void robParkedIdle(Config &c) {
+  robConfig(c);
+  c.sectioned = RB_NS > 0;
+}
 
 namespace {
 constexpr unsigned NR = 4;
@@ -1053,7 +1059,10 @@ void hook(const Core &c) {
     rename_preds = k.rename_preds;
     stopped = false;
     if (live) ++cores;
-    if (std::getenv("ROB_DEBUG")) std::fprintf(stderr, "ROB_DEBUG core %llu: %s%s\n", (unsigned long long)current, ooeTestName(), live ? "" : " (skipped)");
+    if (std::getenv("ROB_DEBUG"))
+      std::fprintf(stderr, "ROB_DEBUG core %llu: %s%s (slots %u depth %u rp %u w %u ns %d drl %u fay %d)\n", (unsigned long long)current,
+                   ooeTestName(), live ? "" : " (skipped)", unsigned(k.slots), unsigned(k.rob_depth), unsigned(k.retire_per_rob),
+                   unsigned(k.rename_width), int(k.sectioned), unsigned(k.defer_release_lag), int(k.inject_fa_youngest));
     resetRtl();
   }
   if (!live || stopped) return;
@@ -1161,7 +1170,7 @@ int main(int argc, char **argv) {
   // cumulative, so the larger count is the total): their final_exit is what
   // the fold clears and fx-raw must show (OI-436).
   const int model_fails = (cg.on() ? 0 : std::max(ooeTestDirectedHookedWith(hook, robConfig),
-                                                  ooeTestParkedIdleHookedWith(hook, robConfig))) +
+                                                  ooeTestParkedIdleHookedWith(hook, robParkedIdle))) +
                           cg.run(seeds, nullptr, hook, robConfig);
   cg.close();
   dut->final();
