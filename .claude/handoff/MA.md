@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 731, IS 217, CP 169, OI 636, RA 249, RI 171, MA 649, FA 86, SA 32,
-DA 156, MI 256, WA 180, DI 335, TI 922, AR 585, SW 40, IN 55. MA 556
+Conventions 24, OA 731, IS 217, CP 169, OI 636, RA 249, RI 171, MA 650, FA 86, SA 32,
+DA 156, MI 256, WA 180, DI 337, TI 922, AR 585, SW 40, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -118,6 +118,9 @@ Full detail of every item, word for word: `MA/open-work.md`.
   DI, TI): accepted; tp-idle is a per-cycle assert in ccv_dcu_svh.sv, cold
   and one-warm must fail on it first; TI's dpi_host teardown not needed
   for 2d. Off the branch until IN-132 (a).
+  DI-289 (DI 337): bctl is on the binary strap port (107152b97), ff 26.3,
+  inputs under 25 unfolded (the one-hot form did not fit); bk1..7 units
+  retired. MA 650: accepted, closed. Waits: lands with IN 87799acd3 + TI-934.
   Daniel (2026-12-19, in MA's session): a strap port is never folded; only a
   parameter folds, and ports mean the instances are netlist-equivalent. MA 649
   (Re DI-285, rung DI, IN): bctl moves to the port and meets 25 NGD unfolded
