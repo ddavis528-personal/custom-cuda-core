@@ -218,7 +218,7 @@ control miu_rsp nogroup
 control miu_rsp nomerge
 control miu_rsp passslot
 control miu_rsp mq-read-after-free
-control miu_rsp overlap
+assert_control miu_rsp overlap merge_disjoint
 bench miu_late test/miu/cg-build.sh miu_late "$B/miu_late" -- "$B/miu_late/tb"
 control miu_late nobusy
 control miu_late nomlc
