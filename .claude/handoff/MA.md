@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 731, IS 217, CP 169, OI 636, RA 249, RI 171, MA 646, FA 86, SA 32,
-DA 156, MI 256, WA 180, DI 332, TI 890, AR 585, SW 40, IN 55. MA 556
+Conventions 24, OA 731, IS 217, CP 169, OI 636, RA 249, RI 171, MA 648, FA 86, SA 32,
+DA 156, MI 256, WA 180, DI 334, TI 890, AR 585, SW 40, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -95,7 +95,7 @@ Full detail of every item, word for word: `MA/open-work.md`.
   CCV-L23 cross-module loop keys (358 per instance). MA 631 (rung DI, IN):
   option 3, per-kind feedback entries, if IN agrees, else 1 generated
   from them; 2 out. DI first checks phla/phv (10) and fix ce/row (7) for
-  frame misnumbering; then drafts, MA signs. IN-132 (IN 118): takes
+  frame misnumbering; then drafts, MA signs. IN-132 (IN 122): takes
   option 3 (per-kind key dcu_bctl[*].bh verified per instance, stale if any
   instance lacks the edge, {i} for differing fields) and interim-sums.json
   for (a). MA 632 (rung IN, DI): confirmed. DI-273 (DI 320): misnumbering
@@ -118,6 +118,12 @@ Full detail of every item, word for word: `MA/open-work.md`.
   DI, TI): accepted; tp-idle is a per-cycle assert in ccv_dcu_svh.sv, cold
   and one-warm must fail on it first; TI's dpi_host teardown not needed
   for 2d. Off the branch until IN-132 (a).
+  DI-285/286 (DI 333-334), IN-138 (IN 122): strap ports are built (IN
+  87799acd3, under Daniel's ruling that a tied constant is no start point),
+  and bord, bstd, btag and mshr use them. bctl keeps BANK because without
+  constant folding 3 inputs reach 25.1-25.6 NGD; whether to fold is
+  Daniel's open question, via IN. MA 647 (rung DI, IN): eight bctl units
+  as the interim. MA 648: IN-138 accepted.
   DI-284 (DI 332): the shared CSR header at OWN 0 fails CG-3 because rdata_q
   barely toggles. MA 646 (rung DI, TI): no to OWN 1, so ccv_dcu stays at
   OWN 0. The DCU's own words come with their map in the spec tab, not early.
