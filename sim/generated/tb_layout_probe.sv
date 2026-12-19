@@ -330,20 +330,14 @@ module tb_layout_probe (
   output logic [4:0] c37_f0,
   output logic [4:0] c37_f1,
   output logic [1023:0] c37_f2,
-  input  logic [1055:0] c38,
+  input  logic [219:0] c38,
   output logic [4:0] c38_f0,
-  output logic [991:0] c38_f1,
-  output logic [15:0] c38_f2,
-  output logic [4:0] c38_f3,
-  output logic [5:0] c38_f4,
-  output logic [31:0] c38_f5,
-  input  logic [1055:0] c39,
+  output logic [2:0] c38_f1,
+  output logic [211:0] c38_f2,
+  input  logic [219:0] c39,
   output logic [4:0] c39_f0,
-  output logic [991:0] c39_f1,
-  output logic [15:0] c39_f2,
-  output logic [4:0] c39_f3,
-  output logic [5:0] c39_f4,
-  output logic [31:0] c39_f5,
+  output logic [2:0] c39_f1,
+  output logic [211:0] c39_f2,
   input  logic [79:0] c40,
   output logic [4:0] c40_f0,
   output logic [1:0] c40_f1,
@@ -821,19 +815,13 @@ module tb_layout_probe (
   ccv_fet_pca_mig_t s38;
   assign s38 = c38;
   assign c38_f0 = s38.warp_id;
-  assign c38_f1 = s38.lane_pcs;
-  assign c38_f2 = s38.pc_upper;
-  assign c38_f3 = s38.fair_ptr;
-  assign c38_f4 = s38.fair_cnt;
-  assign c38_f5 = s38.live_mask;
+  assign c38_f1 = s38.mig_beat_idx;
+  assign c38_f2 = s38.mig_beat;
   ccv_pca_fet_mig_t s39;
   assign s39 = c39;
   assign c39_f0 = s39.warp_id;
-  assign c39_f1 = s39.lane_pcs;
-  assign c39_f2 = s39.pc_upper;
-  assign c39_f3 = s39.fair_ptr;
-  assign c39_f4 = s39.fair_cnt;
-  assign c39_f5 = s39.live_mask;
+  assign c39_f1 = s39.mig_beat_idx;
+  assign c39_f2 = s39.mig_beat;
   ccv_rau_fet_mig_t s40;
   assign s40 = c40;
   assign c40_f0 = s40.warp_id;

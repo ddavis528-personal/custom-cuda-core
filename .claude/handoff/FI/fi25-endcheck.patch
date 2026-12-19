@@ -1,0 +1,141 @@
+diff --git a/sim/fet/fet_block.cpp b/sim/fet/fet_block.cpp
+index 2e5417364..f34fd9ed3 100644
+--- a/sim/fet/fet_block.cpp
++++ b/sim/fet/fet_block.cpp
+@@ -294,6 +294,14 @@ private:
+ 
+   bool busy() const override { return core_.busy() || !itlbs_.empty() || !fills_.empty() || migBusy(); }
+ 
++  /// The end-of-run hook (FI-25): F13's conservation over the core, and
++  /// nothing of the wrapper's own left in flight.
++  void atEnd(bool finished) override {
++    core_.endCheck(finished);
++    if (finished && (!itlbs_.empty() || !fills_.empty()))
++      k_.fail("fet model: at the end of the run %zu ITLB walks and %zu fills are still out", itlbs_.size(), fills_.size());
++  }
++
+   /// The record FET's instruction must be, and its uid. Fails, naming the
+   /// difference, when FET fetched something ccv-sim never issued there.
+   uint64_t identify(const F::InstrOut &i) {
+diff --git a/sim/fet/fet_core.cpp b/sim/fet/fet_core.cpp
+index f448288dd..a66eaaecb 100644
+--- a/sim/fet/fet_core.cpp
++++ b/sim/fet/fet_core.cpp
+@@ -94,6 +94,33 @@ bool Core::busy() const {
+ 
+ bool Core::migsOwed() const { return migs_owed_ != 0; }
+ 
++void Core::endCheck(bool finished) {
++  if (!finished || brk("end-skip")) return;
++  unsigned bad = 0;
++  auto no = [&](const char *what, unsigned s, unsigned v) {
++    ++bad;
++    const std::string at = s == ~0u ? std::string("the block") : "slot " + std::to_string(s);
++    fail("fet: at the end of the run, %s has %s %u (conservation, F13)", at.c_str(), what, v);
++  };
++  for (unsigned s = 0; s != cfg_.slots; ++s) {
++    const Slot &x = slot_[s];
++    // A killed slot's credits are set full by its notice (F14 (1)); a quiet
++    // kill that never got one is the kill checks' to name.
++    if (x.active && !x.killed && x.credits != int(cfg_.decq_max)) no("credits home, not decq_max:", s, unsigned(x.credits));
++    if (x.active && !x.killed && ckptLive(s)) no("checkpoints still live, as a mask:", s, ckptLive(s));
++    if (!x.u.empty()) no("instructions still in U:", s, unsigned(x.u.size()));
++  }
++  if (migs_owed_) no("direction-0 commands still owed a ccv_fet_pca_mig:", ~0u, migs_owed_);
++  if (!pca_q_.empty()) no("ccv_fet_pca_mig messages still queued:", ~0u, unsigned(pca_q_.size()));
++  unsigned fills = 0;
++  for (const FillT &f : fill_) fills += f.busy;
++  if (fills || landed_) no("fills still out or landing:", ~0u, fills + unsigned(landed_.has_value()));
++  if (walk_.busy) no("ITLB walks still out:", ~0u, 1);
++  if (kill_pending_) no("a kill still unacked:", ~0u, 1);
++  if (inval_wait_ || inval_done_next_) no("an invalidate still unanswered:", ~0u, 1);
++  if (!bad) bin("end_conserved");
++}
++
+ int Core::slotOf(unsigned warp, bool killed) const {
+   // A quietly killed slot stays active, unnoticed, after its warp_id is
+   // relaunched into another slot: name which one is meant.
+diff --git a/sim/fet/fet_core.h b/sim/fet/fet_core.h
+index 2400b59d6..a9119cd8e 100644
+--- a/sim/fet/fet_core.h
++++ b/sim/fet/fet_core.h
+@@ -228,6 +228,11 @@ public:
+   /// Every direction-0 command taken has its ccv_fet_pca_mig sent, or a
+   /// kill cancelled it (the wrapper's end-of-run check, AR 490).
+   bool migsOwed() const;
++  /// F13's conservation at the end of a run that finished (FI-25, the
++  /// skeleton's end-of-run hook): every slot's credits home, no checkpoint
++  /// live, nothing queued for U, no migration owed or queued, no fill, walk,
++  /// kill or invalidate outstanding. Bin end_conserved when it holds.
++  void endCheck(bool finished);
+   int credits(unsigned slot) const { return slot_[slot].credits; }
+   uint32_t ckptLive(unsigned slot) const;
+   uint64_t stalls(Stall s) const { return stall_count_[unsigned(s)]; }
+diff --git a/sim/fet/fet_test.cpp b/sim/fet/fet_test.cpp
+index 65dcf594b..aee3f4937 100644
+--- a/sim/fet/fet_test.cpp
++++ b/sim/fet/fet_test.cpp
+@@ -1699,6 +1699,45 @@ void tConserve(Ctx &c) {
+   }
+ }
+ 
++/// Conservation at the end of a run (FI-25): a warp that exits with every
++/// credit back leaves the block clean; one that leaves a credit with OOE
++/// fails the end-of-run check, and a run stopped at the cap checks nothing.
++void tEndConserve(Ctx &c) {
++  for (unsigned hold = 0; hold != 2; ++hold) {
++    Harness h(c.cfg());
++    Asm a(0x232000);
++    for (unsigned k = 0; k != 4; ++k) a.alu(k);
++    a.exit();
++    h.load(a);
++    h.launch(warm(h, a.base, a.pc()), 1, 2, a.base);
++    if (hold) {
++      bool kept = false;
++      h.auto_credits = false;
++      for (unsigned k = 0; k != 60; ++k) {
++        const size_t n0 = h.sent.size();
++        h.step();
++        for (size_t i = n0; i != h.sent.size(); ++i) {
++          unsigned n = h.sent[i].i.slots;
++          if (!kept && n) { --n; kept = true; }
++          if (n) h.credit(h.now + 1, 2, n);
++        }
++      }
++    } else {
++      h.run(60);
++    }
++    h.core.endCheck(false);
++    c.expect(h.fails.empty(), "a run stopped at the cap checked: %s", h.fails.empty() ? "" : h.fails.front().c_str());
++    h.core.endCheck(true);
++    if (hold) {
++      c.expect(!h.fails.empty() && h.fails.front().find("end of the run") != std::string::npos,
++               "a run that ends one credit short: %s", h.fails.empty() ? "no failure" : h.fails.front().c_str());
++      continue;
++    }
++    c.clean(h);
++    c.expect(h.bins["end_conserved"] == 1, "end_conserved %llu", (unsigned long long)h.bins["end_conserved"]);
++  }
++}
++
+ /// A demotion (F4): the notice stops the stream before D; the beats set
+ /// their lanes' PCs; direction 0 waits for the credits to be full, then
+ /// ccv_fet_pca_mig leaves from its flop with the beats' PCs, every lane
+@@ -2093,7 +2132,7 @@ const Test kTests[] = {
+     {"switch", tSwitch},             {"merge", tMerge},            {"fair", tFair},
+     {"ret_stop", tRetStop},          {"bar_park", tBarPark},       {"timed_wait", tTimedWait},
+     // Slice 3.
+-    {"kill", tKill},                 {"conserve", tConserve},      {"pairs", tPairs},      {"demote", tDemote},          {"beats", tBeats},
++    {"kill", tKill},                 {"conserve", tConserve},      {"end_conserve", tEndConserve},      {"pairs", tPairs},      {"demote", tDemote},          {"beats", tBeats},
+     {"demote_timed", tDemoteTimed},  {"restore", tRestore},        {"kill_demoting", tKillDemoting},
+     {"inval", tInval},
+     {"fault_noexec", tFaultNoexec},  {"fault_bounds", tFaultBounds}, {"fault_window", tFaultWindow},
+@@ -2117,7 +2156,7 @@ const char *const kControls[] = {
+     "lookup-hold",
+     // M0's assertions (F13).
+     "credit-leak",   "credit-after-kill", "redirect-after-kill", "beat-after-kill", "mig-twice",
+-    "kill-eats-notice", "kill-eats-fill",
++    "kill-eats-notice", "kill-eats-fill",  "end-skip",
+ };
+ 
+ bool runAll(const std::string &brk, bool quiet, std::string *caught) {

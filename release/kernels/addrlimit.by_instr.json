@@ -925,22 +925,6 @@
    "ph": "i",
    "s": "t",
    "ts": 1094,
-   "pid": 1003,
-   "tid": 0,
-   "args": {
-    "instr_uid": 4611686018427387907,
-    "unit": "instr",
-    "channel_id": 11,
-    "payload_lo": 7,
-    "payload_hi": 0
-   }
-  },
-  {
-   "name": "EV_CH_XFER",
-   "cat": "load_bearing",
-   "ph": "i",
-   "s": "t",
-   "ts": 1095,
    "pid": 1004,
    "tid": 0,
    "args": {
@@ -956,7 +940,23 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 1096,
+   "ts": 1094,
+   "pid": 1003,
+   "tid": 0,
+   "args": {
+    "instr_uid": 4611686018427387907,
+    "unit": "instr",
+    "channel_id": 11,
+    "payload_lo": 7,
+    "payload_hi": 0
+   }
+  },
+  {
+   "name": "EV_CH_XFER",
+   "cat": "load_bearing",
+   "ph": "i",
+   "s": "t",
+   "ts": 1097,
    "pid": 1003,
    "tid": 0,
    "args": {
@@ -972,7 +972,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 1098,
+   "ts": 1099,
    "pid": 1003,
    "tid": 0,
    "args": {
@@ -988,7 +988,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 1100,
+   "ts": 1101,
    "pid": 1003,
    "tid": 0,
    "args": {
@@ -1004,7 +1004,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 1102,
+   "ts": 1103,
    "pid": 1003,
    "tid": 0,
    "args": {
@@ -1013,22 +1013,6 @@
     "channel_id": 28,
     "payload_lo": 4261413316,
     "payload_hi": 4294967295
-   }
-  },
-  {
-   "name": "EV_CH_XFER",
-   "cat": "load_bearing",
-   "ph": "i",
-   "s": "t",
-   "ts": 1125,
-   "pid": 1003,
-   "tid": 0,
-   "args": {
-    "instr_uid": 11529215046068469763,
-    "unit": "txn 0",
-    "channel_id": 66,
-    "payload_lo": 0,
-    "payload_hi": 0
    }
   },
   {
@@ -1052,7 +1036,23 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 1128,
+   "ts": 1127,
+   "pid": 1003,
+   "tid": 0,
+   "args": {
+    "instr_uid": 11529215046068469763,
+    "unit": "txn 0",
+    "channel_id": 66,
+    "payload_lo": 0,
+    "payload_hi": 0
+   }
+  },
+  {
+   "name": "EV_CH_XFER",
+   "cat": "load_bearing",
+   "ph": "i",
+   "s": "t",
+   "ts": 1129,
    "pid": 1003,
    "tid": 0,
    "args": {
@@ -1068,7 +1068,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 1130,
+   "ts": 1131,
    "pid": 1003,
    "tid": 0,
    "args": {
@@ -1084,7 +1084,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 1132,
+   "ts": 1133,
    "pid": 1003,
    "tid": 0,
    "args": {
@@ -1100,6 +1100,6 @@
  "ccv": {
   "schema_version": 2,
   "schema_hash": "fad6c4bfb62ea8d9",
-  "events": 97
+  "events": 99
  }
 }

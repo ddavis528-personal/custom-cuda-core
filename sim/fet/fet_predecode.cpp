@@ -16,13 +16,20 @@
 //     st.pred, global and shared) and, in D, 10010-10011 (the .local forms)
 //     carry a predicate mask in [14:11], one slot per predicate (MASK_POP).
 // Target = PC + length + 2 x offset (Format E's offset base, normative).
-// An interim (F15 (14) (f)): FET's predecode reads TI's generated encoding
-// table (encOfWord and encField over kOpEnc, TI-855) once it reaches this
-// branch; this file goes then.
+// The kind and the slot count are the opcode table's (F15 (14) (f); FA rev
+// 96, EI-16; TI-896, TI-901): the row predecodeOfWord finds by the opcode
+// alone (the fixed bits within [10:0]), its fet_kind, and slotsOfWord, the
+// one count FET charges and DEC pads a refused word to (FI-18 (a)). A word
+// no row claims is none, one slot. The format decode below gives a jump's
+// or branch's offset; for a known opcode its kind and slots agree with the
+// table's (FI-19), and the control predecode-format puts them back.
 //===----------------------------------------------------------------------===//
 #include "fet_predecode.h"
 
+#include "stub.h"
+
 #include <algorithm>
+#include <array>
 #include <cstring>
 
 namespace ccv {
@@ -50,7 +57,7 @@ static int64_t sext(uint64_t v, unsigned bits) {
 
 static unsigned pop(uint64_t v) { return unsigned(__builtin_popcountll(v)); }
 
-Pre predecode(uint64_t w, const char *brk) {
+static Pre formatDecode(uint64_t w, const char *brk) {
   Pre p;
   const unsigned lc = unsigned(w & 3u);
   p.bytes = lengthOf(uint16_t(w));
@@ -102,6 +109,29 @@ Pre predecode(uint64_t w, const char *brk) {
     break;
   default: break;
   }
+  return p;
+}
+
+/// predecodeOfWord reads only the bits within kPredecodeBits, so one lookup
+/// per value of them serves every word.
+static const skel::OpEnc *rowOf(uint64_t w) {
+  static const auto table = [] {
+    std::array<const skel::OpEnc *, skel::kPredecodeBits + 1> t{};
+    for (uint64_t v = 0; v <= skel::kPredecodeBits; ++v) t[v] = skel::predecodeOfWord(v);
+    return t;
+  }();
+  return table[w & skel::kPredecodeBits];
+}
+
+Pre predecode(uint64_t w, const char *brk) {
+  Pre p = formatDecode(w, brk);
+  // predecode-format: the format's own kind and slots, the table unread.
+  if (std::strcmp(brk, "predecode-format") == 0) return p;
+  const uint64_t lw = p.bytes >= 8 ? w : w & ((uint64_t(1) << (8 * p.bytes)) - 1);
+  const skel::OpEnc *e = rowOf(lw);
+  p.kind = e ? Kind(skel::kOps[e->opcode - 1].fet_kind) : Kind::None;
+  p.slots = skel::slotsOfWord(lw, p.bytes);
+  if (p.kind != Kind::Jump && p.kind != Kind::Branch) p.off = 0;
   return p;
 }
 

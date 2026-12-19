@@ -37,6 +37,42 @@
    }
   },
   {
+   "name": "thread_name",
+   "ph": "M",
+   "pid": 1001,
+   "tid": 65283,
+   "args": {
+    "name": "txn 65283"
+   }
+  },
+  {
+   "name": "thread_name",
+   "ph": "M",
+   "pid": 1001,
+   "tid": 65282,
+   "args": {
+    "name": "txn 65282"
+   }
+  },
+  {
+   "name": "thread_name",
+   "ph": "M",
+   "pid": 1001,
+   "tid": 65281,
+   "args": {
+    "name": "txn 65281"
+   }
+  },
+  {
+   "name": "thread_name",
+   "ph": "M",
+   "pid": 1001,
+   "tid": 65280,
+   "args": {
+    "name": "txn 65280"
+   }
+  },
+  {
    "name": "process_name",
    "ph": "M",
    "pid": 1,
@@ -518,6 +554,70 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
+   "ts": 1090,
+   "pid": 1001,
+   "tid": 65283,
+   "args": {
+    "instr_uid": 11529495434418454529,
+    "unit": "txn 65283",
+    "channel_id": 16,
+    "payload_lo": 16374,
+    "payload_hi": 0
+   }
+  },
+  {
+   "name": "EV_CH_XFER",
+   "cat": "load_bearing",
+   "ph": "i",
+   "s": "t",
+   "ts": 1090,
+   "pid": 1001,
+   "tid": 65282,
+   "args": {
+    "instr_uid": 11529495430123487233,
+    "unit": "txn 65282",
+    "channel_id": 16,
+    "payload_lo": 16374,
+    "payload_hi": 0
+   }
+  },
+  {
+   "name": "EV_CH_XFER",
+   "cat": "load_bearing",
+   "ph": "i",
+   "s": "t",
+   "ts": 1090,
+   "pid": 1001,
+   "tid": 65281,
+   "args": {
+    "instr_uid": 11529495425828519937,
+    "unit": "txn 65281",
+    "channel_id": 16,
+    "payload_lo": 16374,
+    "payload_hi": 0
+   }
+  },
+  {
+   "name": "EV_CH_XFER",
+   "cat": "load_bearing",
+   "ph": "i",
+   "s": "t",
+   "ts": 1090,
+   "pid": 1001,
+   "tid": 65280,
+   "args": {
+    "instr_uid": 11529495421533552641,
+    "unit": "txn 65280",
+    "channel_id": 16,
+    "payload_lo": 16374,
+    "payload_hi": 0
+   }
+  },
+  {
+   "name": "EV_CH_XFER",
+   "cat": "load_bearing",
+   "ph": "i",
+   "s": "t",
    "ts": 1099,
    "pid": 1001,
    "tid": 0,
@@ -566,6 +666,6 @@
  "ccv": {
   "schema_version": 2,
   "schema_hash": "fad6c4bfb62ea8d9",
-  "events": 64
+  "events": 68
  }
 }

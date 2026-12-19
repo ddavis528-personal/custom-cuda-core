@@ -2671,6 +2671,22 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
+   "ts": 1093,
+   "pid": 3,
+   "tid": 61,
+   "args": {
+    "instr_uid": 0,
+    "unit": "ccv_miu_rau_drain",
+    "channel_id": 61,
+    "payload_lo": 254,
+    "payload_hi": 0
+   }
+  },
+  {
+   "name": "EV_CH_XFER",
+   "cat": "load_bearing",
+   "ph": "i",
+   "s": "t",
    "ts": 1094,
    "pid": 3,
    "tid": 10,
@@ -2679,6 +2695,22 @@
     "unit": "ccv_miu_ooe_cmpl",
     "channel_id": 10,
     "payload_lo": 2621441,
+    "payload_hi": 0
+   }
+  },
+  {
+   "name": "EV_CH_XFER",
+   "cat": "load_bearing",
+   "ph": "i",
+   "s": "t",
+   "ts": 1095,
+   "pid": 3,
+   "tid": 61,
+   "args": {
+    "instr_uid": 0,
+    "unit": "ccv_miu_rau_drain",
+    "channel_id": 61,
+    "payload_lo": 255,
     "payload_hi": 0
    }
   },
@@ -2844,6 +2876,6 @@
  "ccv": {
   "schema_version": 2,
   "schema_hash": "fad6c4bfb62ea8d9",
-  "events": 157
+  "events": 159
  }
 }

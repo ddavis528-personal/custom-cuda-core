@@ -188,8 +188,10 @@ localparam int CCV_CH_MIU_OOE_CMPL_HINT = 69;
 // decided width. A channel missing one generates no struct --
 // see the list at the end of this file.
 
+// LEAD fields are driven with valid, one cycle ahead of the
+// rest of the payload (schema lead_fields).
 typedef struct packed {
-  logic [ccv_params_pkg::CCV_W_WARP_ID-1:0]      warp_id;
+  logic [ccv_params_pkg::CCV_W_WARP_ID-1:0]      warp_id;  // LEAD
   logic [ccv_params_pkg::CCV_W_TIER1_ID-1:0]     tier1_id;
   logic [ccv_params_pkg::CCV_W_VA-1:0]           pc;
   logic [ccv_params_pkg::CCV_W_LANE_MASK-1:0]    group_mask;
@@ -613,20 +615,14 @@ typedef struct packed {
 
 typedef struct packed {
   logic [ccv_params_pkg::CCV_W_WARP_ID-1:0]      warp_id;
-  logic [ccv_params_pkg::CCV_WARP_LANES*ccv_params_pkg::CCV_W_LANE_PC-1:0] lane_pcs;
-  logic [ccv_params_pkg::CCV_W_PC_UPPER-1:0]     pc_upper;
-  logic [ccv_params_pkg::CCV_W_FAIR_PTR-1:0]     fair_ptr;
-  logic [ccv_prov_pkg::CCV_W_FAIR_CNT-1:0]       fair_cnt;
-  logic [ccv_params_pkg::CCV_W_LANE_MASK-1:0]    live_mask;
+  logic [ccv_params_pkg::CCV_W_FET_MIG_BEAT_IDX-1:0] mig_beat_idx;
+  logic [ccv_params_pkg::CCV_W_MIG_BEAT-1:0]     mig_beat;
 } ccv_fet_pca_mig_t;
 
 typedef struct packed {
   logic [ccv_params_pkg::CCV_W_WARP_ID-1:0]      warp_id;
-  logic [ccv_params_pkg::CCV_WARP_LANES*ccv_params_pkg::CCV_W_LANE_PC-1:0] lane_pcs;
-  logic [ccv_params_pkg::CCV_W_PC_UPPER-1:0]     pc_upper;
-  logic [ccv_params_pkg::CCV_W_FAIR_PTR-1:0]     fair_ptr;
-  logic [ccv_prov_pkg::CCV_W_FAIR_CNT-1:0]       fair_cnt;
-  logic [ccv_params_pkg::CCV_W_LANE_MASK-1:0]    live_mask;
+  logic [ccv_params_pkg::CCV_W_FET_MIG_BEAT_IDX-1:0] mig_beat_idx;
+  logic [ccv_params_pkg::CCV_W_MIG_BEAT-1:0]     mig_beat;
 } ccv_pca_fet_mig_t;
 
 typedef struct packed {
@@ -679,6 +675,9 @@ localparam int CCV_OOE_SYU_BAR_WAIT_COUNT_W = ccv_params_pkg::CCV_W_WAIT_COUNT;
 // OVERLAY mwait_bound: phase_mask[0 +: CCV_W_WAIT_COUNT], valid only when bar_kind == 5.
 localparam int CCV_OOE_SYU_BAR_MWAIT_BOUND_LSB = 0;
 localparam int CCV_OOE_SYU_BAR_MWAIT_BOUND_W = ccv_params_pkg::CCV_W_WAIT_COUNT;
+// OVERLAY init_count: phase_mask[0 +: CCV_W_BAR_INIT_COUNT], valid only when bar_kind == 7.
+localparam int CCV_OOE_SYU_BAR_INIT_COUNT_LSB = 0;
+localparam int CCV_OOE_SYU_BAR_INIT_COUNT_W = ccv_params_pkg::CCV_W_BAR_INIT_COUNT;
 
 typedef struct packed {
   logic [ccv_params_pkg::CCV_W_WARP_ID-1:0]      warp_id;

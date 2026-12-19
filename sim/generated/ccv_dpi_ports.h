@@ -119,12 +119,12 @@ inline constexpr DpiPort kDpiPorts_fet[] = {
   {29, -1, 0, DpiSig::STALL, 1, true},  // rau_fet_launch_stall
   {29, -1, 0, DpiSig::TID, 64, false},  // rau_fet_launch_tid
   {38, -1, 0, DpiSig::VALID, 1, true},  // fet_pca_mig_valid
-  {38, -1, 0, DpiSig::PAYLOAD, 1056, true},  // fet_pca_mig_payload
+  {38, -1, 0, DpiSig::PAYLOAD, 220, true},  // fet_pca_mig_payload
   {38, -1, 0, DpiSig::CREDIT, 1, false},  // fet_pca_mig_credit
   {38, -1, 0, DpiSig::STALL, 1, false},  // fet_pca_mig_stall
   {38, -1, 0, DpiSig::TID, 64, true},  // fet_pca_mig_tid
   {39, -1, 0, DpiSig::VALID, 1, false},  // pca_fet_mig_valid
-  {39, -1, 0, DpiSig::PAYLOAD, 1056, false},  // pca_fet_mig_payload
+  {39, -1, 0, DpiSig::PAYLOAD, 220, false},  // pca_fet_mig_payload
   {39, -1, 0, DpiSig::CREDIT, 1, true},  // pca_fet_mig_credit
   {39, -1, 0, DpiSig::STALL, 1, true},  // pca_fet_mig_stall
   {39, -1, 0, DpiSig::TID, 64, false},  // pca_fet_mig_tid
@@ -1606,12 +1606,12 @@ inline constexpr DpiPort kDpiPorts_pca[] = {
   {37, -1, 0, DpiSig::STALL, 1, false},  // pca_rcu_mig_stall
   {37, -1, 0, DpiSig::TID, 64, true},  // pca_rcu_mig_tid
   {38, -1, 0, DpiSig::VALID, 1, false},  // fet_pca_mig_valid
-  {38, -1, 0, DpiSig::PAYLOAD, 1056, false},  // fet_pca_mig_payload
+  {38, -1, 0, DpiSig::PAYLOAD, 220, false},  // fet_pca_mig_payload
   {38, -1, 0, DpiSig::CREDIT, 1, true},  // fet_pca_mig_credit
   {38, -1, 0, DpiSig::STALL, 1, true},  // fet_pca_mig_stall
   {38, -1, 0, DpiSig::TID, 64, false},  // fet_pca_mig_tid
   {39, -1, 0, DpiSig::VALID, 1, true},  // pca_fet_mig_valid
-  {39, -1, 0, DpiSig::PAYLOAD, 1056, true},  // pca_fet_mig_payload
+  {39, -1, 0, DpiSig::PAYLOAD, 220, true},  // pca_fet_mig_payload
   {39, -1, 0, DpiSig::CREDIT, 1, false},  // pca_fet_mig_credit
   {39, -1, 0, DpiSig::STALL, 1, false},  // pca_fet_mig_stall
   {39, -1, 0, DpiSig::TID, 64, true},  // pca_fet_mig_tid
@@ -1737,7 +1737,7 @@ inline constexpr DpiPort kDpiPorts_ext[] = {
 };
 
 inline constexpr DpiType kDpiTypes[] = {
-  {"fet", kDpiPorts_fet, 130, 6772, 3268},
+  {"fet", kDpiPorts_fet, 130, 5100, 2432},
   {"dec", kDpiPorts_dec, 75, 3694, 1831},
   {"ooe", kDpiPorts_ooe, 265, 10232, 5790},
   {"rcu", kDpiPorts_rcu, 461, 42121, 28201},
@@ -1748,7 +1748,7 @@ inline constexpr DpiType kDpiTypes[] = {
   {"mlc", kDpiPorts_mlc, 40, 6984, 3470},
   {"rau", kDpiPorts_rau, 105, 2338, 1452},
   {"syu", kDpiPorts_syu, 39, 706, 351},
-  {"pca", kDpiPorts_pca, 40, 4712, 2373},
+  {"pca", kDpiPorts_pca, 40, 3040, 1537},
   {"cru", kDpiPorts_cru, 68, 1295, 500},
   {"exb", kDpiPorts_exb, 20, 4853, 2447},
   {"ext", kDpiPorts_ext, 10, 2543, 1247},

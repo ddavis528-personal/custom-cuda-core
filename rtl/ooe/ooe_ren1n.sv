@@ -55,6 +55,11 @@ module ooe_ren1n #(
   input  logic [R*4*R-1:0]  q_gk_cq01h,
   input  logic [R*4*R-1:0]  q_pk_cq01h,
   input  logic [R*GW-1:0]   pn_gname_cq01h,
+  // A restore-allocate's lanes (piece (f)), registered: each takes no
+  // candidate, so its row is its own allocation (its index is one-hot at
+  // itself), at the parked position given here.
+  input  logic [R-1:0]      q_rs_cq01h,
+  input  logic [R*2-1:0]    q_rpos_cq01h,
   input  logic [R*PW-1:0]   pn_pname_cq01h,
   // Each GPR read seen by narrow placement (ooe_ren1's, registered): no
   // in-group or pending writer, not the zero row (#35).
@@ -182,10 +187,11 @@ module ooe_ren1n #(
       end
       if (w1) p[0] = 1'b0;
       if (w0) p = 2'd0;
+      if (q_rs_cq01h[l]) p = q_rpos_cq01h[l * 2 +: 2];
       npos[l * 2 +: 2]  = p;
       nkind[l]          = w1;
       nzero[l]          = w0;
-      nwant[l]          = NS != 0 && q_gwe_cq01h[l] && !w0 && peq &&
+      nwant[l]          = NS != 0 && q_gwe_cq01h[l] && !q_rs_cq01h[l] && !w0 && peq &&
                           cand_v_cq01h[32'(sl) * 2 + w1];
     end
   // A lane takes the candidate it wants unless an earlier lane of its slot

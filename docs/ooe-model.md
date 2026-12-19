@@ -199,7 +199,16 @@ wrong free first.
 
 Restore-allocate takes its 16 GPRs and 4 predicates through the same
 buffers and ports (OA's response OI-41). The floor check is made at
-acceptance against every free register, buffered or not (V-30). Then the
+acceptance against every free register, buffered or not, the frees still
+in flight included (V-30): RAU sends a restore-allocate with the slot's
+own free in the same cycle (OI-428). Only frees already sent when the
+restore-allocate is decided count, never a later one (OA 709 (A)). The
+restore's first bind checks it: the whole need allocatable then, every
+free in flight landed. At `restore_lag` 0 the first bind may meet them
+still in flight and waits a cycle for them (`restore.first_bind_wait`),
+never borrows; a need still short then fails the check.
+`restoreFirstBind` covers it, with the control restore-count-extra (the
+bind counts the frees in flight, and the check fires). Then the
 oldest accepted restore owns the allocation ports: up to `rename_width`
 registers a cycle from each buffer, and rename stalls for every warp
 until it is done (`stall.restore`). Its map goes to RCU in the cycle the

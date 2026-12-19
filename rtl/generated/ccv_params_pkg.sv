@@ -186,6 +186,10 @@ package ccv_params_pkg;
   // decided at the block-level grill-me (TI-40 (AR's rev 161))
   localparam int CCV_W_LANE_IDX = 5;
 
+  // bar.init's expected arrival count, 1 to 1023 (0, every live lane): ccv_ooe_syu_bar's init_count overlay on a kind-7 report.
+  // settled by the ISA -- not a knob (ISA v1.9 section 3, Format E bar.init (O-74, IS-22); TI-862 (9))
+  localparam int CCV_W_BAR_INIT_COUNT = 10;
+
   // A timed or monitored wait's relative cycle count (ccv_ooe_syu_bar's wait_count overlay, ccv_syu_cru_wait's wait_count; TI-802): the ISA operand, read from the lowest executing lane.
   // decided at the block-level grill-me (O-97 (IS re:AR-515; ISA section 5.12): nanowait's and mwait's operand is an unsigned 32-bit relative cycle count)
   localparam int CCV_W_WAIT_COUNT = 32;
@@ -197,6 +201,14 @@ package ccv_params_pkg;
   // Migration row index on ccv_rcu_pca_mig / ccv_pca_rcu_mig: rows 0-15 GPRs, row 16 the predicate state alone (CCV_W_PRED_STATE, 128 bits; PCA spec rev 17, AR-25): divergence state migrates through FET. Sized by the row count, so it widens when CCV_MIGRATION_CYCLES does.  Derived: = clog2(CCV_MIGRATION_CYCLES).
   // decided at the block-level grill-me (arch opens A-1, A-22 (2026-09-27))
   localparam int CCV_W_MIG_ROW = 5;
+
+  // One beat of FET's divergence-state migration, ccv_fet_pca_mig and ccv_pca_fet_mig's mig_beat: the width of a row of PCA's divergence rf (five rf of 28 x 212), so a beat is one rf write or read. It saves about 850 wires each way at FET's PCA edge against the whole state in one transfer (FA-8).
+  // decided at the block-level grill-me (AR 529 (2); FA-8, WA rev 199)
+  localparam int CCV_W_MIG_BEAT = 212;
+
+  // ccv_fet_pca_mig and ccv_pca_fet_mig's mig_beat_idx: the beat's position, 0 to CCV_FET_MIG_BEATS - 1, checked by the receiver, never used to steer (WA rev 199). Fixed at WA's 3 bits rather than derived, so a beat count of 5 or 4 keeps one layout; CCV_FET_MIG_BEATS requires it holds the count.
+  // decided at the block-level grill-me (WA rev 199 (a 3-bit beat index); TI-917)
+  localparam int CCV_W_FET_MIG_BEAT_IDX = 3;
 
   // A warp's migrated predicate state: its 4 architectural predicates of one bit per lane. It was CCV_L_W_PRED_STATE = 1024, preliminary, sized for a reconvergence stack as well; FET now owns divergence (checkpoints and min-PC reconvergence, no stack) and the PC groups migrate through FET, so RCU migrates only the predicates (A-50). One migration row.  Derived: = CCV_PREDS * CCV_W_LANE_MASK.
   // decided at the block-level grill-me (OOE Stage 4 session (2026-10-02), interface change set; arch open A-50)
@@ -708,6 +720,14 @@ package ccv_prov_pkg;
   // PROVISIONAL -- decided by: RAU per-block session (WA), from a run with timed waits
   localparam int CCV_RAU_WAKE_LEAD = 40;
 
+  // A warp's divergence state as it migrates between FET and PCA, packed from bit 0: lane_pcs (lane 0 at the LSBs), pc_upper, fair_ptr, fair_cnt, live_mask. Derived, so the PC narrowing (TI-840: CCV_W_LANE_PC 23, CCV_W_PC_UPPER 24) and any new per-warp bit move it, and CCV_FET_MIG_BEATS with it. Provisional as CCV_W_FAIR_CNT is.  Derived: = CCV_WARP_LANES * CCV_W_LANE_PC + CCV_W_PC_UPPER + CCV_W_FAIR_PTR + CCV_W_FAIR_CNT + CCV_W_LANE_MASK.
+  // PROVISIONAL -- decided by: with CCV_FAIR_N
+  localparam int CCV_W_FET_MIG_STATE = 1051;
+
+  // Beats of one migration of FET's divergence state, each way: the state zero-padded to CCV_FET_MIG_BEATS x CCV_W_MIG_BEAT, beat b carrying bits 212b+211:212b, sent in order 0 up, one credit each (WA rev 199). Five today (1,051 bits); four once TI-840's narrowing lands. The beats fit inside the GPR transfer's CCV_MIGRATION_CYCLES, which is required, so the divergence state never lengthens a swap.  Derived: = cdiv(CCV_W_FET_MIG_STATE, CCV_W_MIG_BEAT).  Requires: (CCV_FET_MIG_BEATS <= 2 ** CCV_W_FET_MIG_BEAT_IDX) * (CCV_FET_MIG_BEATS <= CCV_MIGRATION_CYCLES) == 1.
+  // PROVISIONAL -- decided by: with CCV_FAIR_N
+  localparam int CCV_FET_MIG_BEATS = 5;
+
   // Credits a slot of ccv_ooe_miu_memop holds (schema credits_param), in place of CCV_CREDIT_DEPTH: MIU's 40-entry shared memop queue over the channel's 4 slots: each credit is one entry of the shared queue, returned on the memop's arrival slot when it frees and OOE throttles its memop issue instead of MIU refusing an address (MA-5). MIU returns an entry-holding memop's credit on its arrival slot when the entry frees, a bulk discard's as it takes it. At least the credit loop, so the slot still runs at full rate; a repeated link adds its 2(N + bnd_rx) to it, as to CCV_CREDIT_DEPTH.  Requires: CCV_MEMOP_CREDITS >= CCV_CREDIT_DEPTH.
   // PROVISIONAL -- decided by: MA (MIU memop queue sizing), ruled by AR
   localparam int CCV_MEMOP_CREDITS = 10;
@@ -1008,9 +1028,13 @@ package ccv_prov_pkg;
   // PROVISIONAL -- decided by: FET and DEC architecture session
   localparam int CCV_FET_KILL_ACK_BOUND = 8;
 
-  // I-cache sets, a power of two (FET F15 (12)): with CCV_FET_ICACHE_WAYS 4 and CCV_P_LINE_BYTES 128, 16 KiB, a derived size and no param of its own. Named as CCV_DCU_SETS is. A line is filled by ccv_mlc_fet_ifill_rsp, whose line_data is 8 * CCV_P_LINE_BYTES bits by its width rule, so the line and the fill are one figure.  Requires: 2 ** clog2(CCV_FET_ICACHE_SETS) == CCV_FET_ICACHE_SETS.
+  // I-cache sets, a power of two (FET F15 (12)): with CCV_FET_ICACHE_WAYS 4 and CCV_P_LINE_BYTES 128, 64 KiB (FET F16 (13); fet_ic's timing and clock gating are held at 256 sets, 128 KiB, too), a derived size and no param of its own. A way fits inside the page offset, so the cache does not alias (the require's second term). Named as CCV_DCU_SETS is. A line is filled by ccv_mlc_fet_ifill_rsp, whose line_data is 8 * CCV_P_LINE_BYTES bits by its width rule, so the line and the fill are one figure.  Requires: (2 ** clog2(CCV_FET_ICACHE_SETS) == CCV_FET_ICACHE_SETS) * (CCV_FET_ICACHE_SETS * CCV_P_LINE_BYTES <= 2 ** CCV_L_PAGE_SHIFT) == 1.
   // PROVISIONAL -- decided by: FET and DEC architecture session
-  localparam int CCV_FET_ICACHE_SETS = 32;
+  localparam int CCV_FET_ICACHE_SETS = 128;
+
+  // FET's v1 predictor, a flag (FET F17 (4)): 1, backward-taken forward-not-taken: a backward guarded branch is predicted taken at D, on the jump's adder and bubble, its checkpoint with pred_taken 1; a forward one not taken. 0 is uniform not-taken, for comparison runs only. FET's model reads it in place of its CCV_FET_PRED knob; the FET stub, the default host block until FI's M0, does not read it, so no gated run changes until then.  Requires: CCV_FET_PRED_BTFN <= 1.
+  // PROVISIONAL -- decided by: FA-37: S1 -15.3% against uniform not-taken, past FA's 0.5% bar with D's NGD holding
+  localparam int CCV_FET_PRED_BTFN = 1;
 
   // I-cache ways (FET F15 (12)), named as CCV_DCU_WAYS is.
   // PROVISIONAL -- decided by: FET and DEC architecture session
@@ -1023,6 +1047,10 @@ package ccv_prov_pkg;
   // Bytes FET moves from the I-cache into its byte queue at once (FET F15 (12)).
   // PROVISIONAL -- decided by: FET and DEC architecture session
   localparam int CCV_FET_CHUNK_BYTES = 16;
+
+  // I-cache accesses a line takes (FET F16 (11)): its SRAM banks are CCV_FET_CHUNK_BYTES wide (the macro's 128 data bits), and a bank holds CCV_FET_ICACHE_SETS x CCV_FET_ICACHE_WAYS chunks a line access. One access a line when such a bank already reaches CCV_MACRO_SRAM_MIN_BYTES, else two, each bank then holding two chunks of a line (16 KiB: 4 banks, 2 accesses; 64 KiB: 8 banks, 1 access). The require holds each bank within MACRO-1's range.  Derived: = 2 - (CCV_FET_ICACHE_SETS * CCV_FET_ICACHE_WAYS * CCV_FET_CHUNK_BYTES >= CCV_MACRO_SRAM_MIN_BYTES).  Requires: (CCV_FET_ICACHE_SETS * CCV_FET_ICACHE_WAYS * CCV_FET_CHUNK_BYTES * CCV_FET_ICACHE_LINE_ACCESSES >= CCV_MACRO_SRAM_MIN_BYTES) * (CCV_FET_ICACHE_SETS * CCV_FET_ICACHE_WAYS * CCV_FET_CHUNK_BYTES * CCV_FET_ICACHE_LINE_ACCESSES <= CCV_MACRO_SRAM_MAX_BYTES) == 1.
+  // PROVISIONAL -- decided by: FET and DEC architecture session
+  localparam int CCV_FET_ICACHE_LINE_ACCESSES = 1;
 
   // FET's byte queue, the bytes between the I-cache and the length decoder (FET F15 (12)): whole chunks, at least three.  Requires: ((CCV_FET_BYTEQ_BYTES // CCV_FET_CHUNK_BYTES) * CCV_FET_CHUNK_BYTES == CCV_FET_BYTEQ_BYTES) * (CCV_FET_BYTEQ_BYTES >= 3 * CCV_FET_CHUNK_BYTES) == 1.
   // PROVISIONAL -- decided by: FET and DEC architecture session

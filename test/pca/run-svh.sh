@@ -3,8 +3,9 @@
 # hook in tools/check-sv-hosted.sh lands. It builds the top as that script's
 # RCU section does, with test/pca/ccv_pca_svh.sv (svh.py prep --shim) in place
 # of PCA's DPI shim, and runs:
-#   every kernel, default config (one that kills, under the RAU model:
-#     the stub drops the kill's mask and epoch; PI-34);
+#   every kernel, default config (the RAU stub holds the last kill's mask
+#     and epoch since TI's 52ef82e0d, PI-34 (1), so killing kernels run on
+#     it like the rest);
 #   the swap configs check-sv-hosted runs (stall vadd4 swap provswap,
 #     serial evict-on-trigger RAU), where PCA moves warps;
 #   transp4 (concurrent, demote at:760) and contend (concurrent, mlc).
@@ -68,19 +69,9 @@ check() { local t=$1 why=""
   [ -z "$why" ] || fails="$fails $t:${why# }"; }
 
 kernels="${*:-$(ls -d test/kernels/*/ | xargs -n1 basename)}"
-nk=0; fails=""; onmodel=""
-# A kernel that kills runs under WI's RAU model (CCV_RAU_IMPL=model) in both
-# hosts. The default RAU stub (sim/skel/kernel.cpp) stops driving
-# kill_warp_mask and kill_epoch once its kill ends, so both fall to 0; the RAU
-# spec (Kill) and PI-7 (3) hold them to the next kill_valid, and the model
-# does. PCA's RTL reads an epoch change without kill_valid as a kill that met
-# a gated edge (pca_eng's kd, as ccv_rcu's kill_detect), so under the stub it
-# drops its ack and acks epoch 0. PI-34 asks TI for the stub's hold; with it,
-# this switch goes.
-kills() { [ "$(tr ' ' '\n' <"$PV/$1.cpp.log" | sed -n 's/^kill=//p' | head -1)" != 0 ]; }
+nk=0; fails=""
 for k in $kernels; do
   run "$k" "$k"
-  if kills "$k"; then CCV_RAU_IMPL=model run "$k" "$k"; onmodel="$onmodel $k"; fi
   check "$k"; nk=$((nk + 1))
 done
 for k in stall vadd4 swap provswap; do
@@ -95,7 +86,6 @@ CCV_RAU_CONCURRENT=1 CCV_RAU_DEMOTE=mlc run contend contend_mlc; check contend_m
 msgs=$(cat "$PV"/*.cmpfull | grep -oE '[0-9]+ messages' | awk '{s += $1} END {print s + 0}')
 if [ -z "$fails" ]; then
   say "PCA RTL in the SV top: == C++, == model" "PASS ($nk runs, $msgs PCA messages, pca=rtl divergences=0)"
-  [ -z "$onmodel" ] || say "  ...under the RAU model (they kill; PI-34)" "$(echo $onmodel | wc -w):$onmodel"
 else
   bad "PCA RTL in the SV top" "${fails# }"
 fi

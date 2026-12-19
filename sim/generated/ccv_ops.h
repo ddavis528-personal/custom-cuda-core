@@ -125,8 +125,9 @@ inline constexpr OpInfo kOps[] = {
   {"ST_PRED_LOCAL",   kStore,      0, false, true, false, false, true, -1, -1, -1, 0, -1, -1, -1, -1, false, false, -1, -1, true, true, false, false, 0, false, false, false, kSlotsMaskPop},  // 65
   // A fence (Format E, IS-11): its immediate is the ordering MIU takes. The
   // barriers (O-27): bar.arrive #id and bar.wait #id, the id their immediate.
-  // bar.init and bar.wait.phase have no row yet: no kernel the compiler emits
-  // uses them (F-118), and DEC refuses what it cannot decode.
+  // bar.init and bar.wait.phase have their rows, BAR_INIT and BAR_WAIT_PHASE:
+  // no kernel the compiler emits uses them (F-118), and DEC refuses what it
+  // cannot decode.
   {"C_FENCE",         kFence,      0, false, false, false, false, false, -1, -1, -1, -1, -1, -1, -1},  // 66
   // bar.arrive is also a CTA-scope release fence (AR-505, MA-68 option A):
   // rs_miu with mem_kind fence beside serial arrive, out of the control
@@ -300,6 +301,19 @@ inline constexpr OpInfo kOps[] = {
   // for #1. Until the counter is wired the stub's immediate is 0, as ccv-
   // sim's (CP-96).
   {"SRD",             kAlu,        0, true, false, false, false, false, -1, -1, -1, -1, -1, 0, 0, 7},  // 153
+  // bar.init #id, n (Format E 00011; O-74, IS-22; TI-862 (9), TI-872): serial
+  // 9, the control class as a barrier's. A phase of id completes on the nth
+  // arrival, n 1 to 1023; 0 restores the every-live-lane rule. DEC's imm is
+  // the encoding's operand bits, id in [5:0] and n in [15:6]; OOE completes
+  // it and reports it at retire on ccv_ooe_syu_bar, kind 7, n in the
+  // init_count overlay (OI-425). No qualifier, no wait.
+  {"BAR_INIT",        kBarInit,    0, false, false, false, false, false, -1, -1, -1, -1, -1, -1, -1},  // 154
+  // @pq bar.wait.phase #id, ps (Format E 00100; O-27, O-74): serial 2, a
+  // barrier wait whose phase is DATA. Its predicate source ps is each lane's
+  // expected phase parity; OOE reads it at issue and reports the wait at
+  // retire as kind 2 with phase_mask = ps's lanes, and SYU holds each guarded
+  // lane until id's phase parity equals its bit. imm is the barrier id.
+  {"BAR_WAIT_PHASE",  kBarWait,    0, false, true, false, true, true, -1, -1, -1, -1, -1, -1, -1, -1, false, false, -1, -1, false, false, false, false, 0, false, false, false, kSlotsOne, kFetBarWait},  // 155
 };
 
 // kOpEnc[]: each opcode's encoding (TI-855), derived by tools/gen-ops.py
@@ -312,7 +326,7 @@ inline constexpr unsigned kOpEncFieldsMax = 9;
 // An operand's role (EI-10 (1)), from the record's operand lists, outs
 // then ins: its name, the field that holds it (a tied input's is its
 // tie's: $rd = $rd_in), kind, written or read, signed, tied.
-enum OpndKind : uint8_t { kOpndGpr, kOpndPred, kOpndPqual, kOpndPsrc, kOpndPmask4, kOpndImm, kOpndBrTarget, kOpndCallTarget, kOpndSrdSel };
+enum OpndKind : uint8_t { kOpndGpr, kOpndPred, kOpndPqual, kOpndPsrc, kOpndPmask4, kOpndImm, kOpndBrTarget, kOpndCallTarget, kOpndSrdSel, kOpndPidx };
 struct OpEncOpnd { const char *name, *field; OpndKind kind; bool out, sign, tied; };
 inline constexpr unsigned kOpEncOpndsMax = 9;
 struct OpEnc {
@@ -474,6 +488,8 @@ inline constexpr OpEnc kOpEnc[] = {
   {151, "SRD", "FormatKsrd", 2, 0x00000000f0ffull, 0x000000005072ull, 2, {{"rd", 0x000000000f00ull}, {"sel", 0x00000000f000ull}}, 2, {{"rd", "rd", kOpndGpr, true, false, false}, {"sel", "sel", kOpndSrdSel, false, false, false}}},
   {152, "SRD", "FormatKsrd", 2, 0x00000000f0ffull, 0x000000006072ull, 2, {{"rd", 0x000000000f00ull}, {"sel", 0x00000000f000ull}}, 2, {{"rd", "rd", kOpndGpr, true, false, false}, {"sel", "sel", kOpndSrdSel, false, false, false}}},
   {153, "SRD", "FormatKsrd", 2, 0x00000000f0ffull, 0x000000007072ull, 2, {{"rd", 0x000000000f00ull}, {"sel", 0x00000000f000ull}}, 2, {{"rd", "rd", kOpndGpr, true, false, false}, {"sel", "sel", kOpndSrdSel, false, false, false}}},
+  {154, "BAR_INIT", "FormatEbarinit", 4, 0x0000f80007ffull, 0x0000000000e8ull, 2, {{"barid", 0x00000001f800ull}, {"count", 0x000007fe0000ull}}, 2, {{"barid", "barid", kOpndImm, false, false, false}, {"count", "count", kOpndImm, false, false, false}}},
+  {155, "BAR_WAIT_PHASE", "FormatEbarwait", 4, 0x0000c7f807ffull, 0x000000000128ull, 3, {{"barid", 0x00000001f800ull}, {"ps", 0x000000060000ull}, {"pq", 0x000038000000ull}}, 3, {{"pq", "pq", kOpndPqual, false, false, false}, {"barid", "barid", kOpndImm, false, false, false}, {"ps", "ps", kOpndPidx, false, false, false}}},
 };
 /// The entry whose fixed bits a fetched word (its first byte lowest)
 /// matches, or nullptr; bits past the instruction's length are ignored.
@@ -540,7 +556,7 @@ inline const OpRange *opRangeBad(const OpEnc &e, uint64_t w) {
 }
 
 // kOpUnclaimed[]: the pinned compiler's instruction records no row stands
-// for (FA re:TI-858, D12 (10)), 285 of them; the 29 that encode alike a row's
+// for (FA re:TI-858, D12 (10)), 283 of them; the 29 that encode alike a row's
 // (assembler aliases) are the row's words and are left out. DEC reads a
 // word that matches one as no row (F-ILLEGAL); an oracle's never does.
 struct OpUnclaimed { const char *rec, *format; unsigned bytes; uint64_t mask, value; };
@@ -552,8 +568,6 @@ inline constexpr OpUnclaimed kOpUnclaimed[] = {
   {"ANDNI", "FormatB", 4, 0x0000000007ffull, 0x00000000028cull},
   {"ANDNI_P", "FormatBp", 4, 0x0000000007ffull, 0x000000000290ull},
   {"AND_P", "FormatAp", 4, 0x0000c00007ffull, 0x0000000001c4ull},
-  {"BAR_INIT", "FormatEbarinit", 4, 0x0000f80007ffull, 0x0000000000e8ull},
-  {"BAR_WAIT_PHASE", "FormatEbarwait", 4, 0x0000c7f807ffull, 0x000000000128ull},
   {"BREV", "FormatA", 4, 0x0000f80007ffull, 0x000000000600ull},
   {"CLZ", "FormatA", 4, 0x0000f80007ffull, 0x0000000005c0ull},
   {"COS_F32", "FormatA", 4, 0x0000f80007ffull, 0x000040000180ull},

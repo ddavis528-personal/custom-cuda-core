@@ -28,40 +28,33 @@ FET tab's F14 wins over older text). Pinned spec: `docs/design-snapshots/fet-spe
 - Session-home installed and checked. Push with `CCV_JOBS=2
   CCV_PUSH_BRANCHES=ccr-d8c9ccc9-oxwyls tools/gate-push.sh` (FI-13, IN-92),
   then gate-wait in the background with timeout 7200000; exit 4 means
-  rerun with `CCV_RESUME=1`. A FET change maps to ALL sections until
-  IN-88's fet_unit section reaches a SWEEP (IN's c3b971703, minimum 67;
-  not merged: IN's branch is not FI's to merge).
-- Pushed: 2df085ec3 (SCOPED PASS), carrying f5ac8fb94. Before it,
-  fc6fb5ee0 (slices 1-3, F15 (22)). f9828fc6e merges TI's 430a88182 (ccr-183cc441-doowtf: makeFet hook,
-  ops.json slots/fet_kind, encOfWord, wrongPathRow, TI-880/883/884/887,
-  SWEEP-12). On it: sim/fet/*.cpp in blocks.list (the model builds in both
-  hosts; the stub stays the default until M0), F7, FA-30, the wrapper's
-  F6 default.
-- `sim/fet/`: fet_test + run-tests.sh: 37 tests, 39 controls,
-  `fet-test: all passed (76 tests)`. IN told 76 (FI-14, FI rev 38).
-- F7 as built: x.win = PC >> W at launch/restore; A fetches nothing out of
-  the block; D faults at the carry (fall-through or jump target), at
-  bytes that end on a no-execute page or the block's end, and at an
-  instruction outside code_bounds (start or end page). issueFault: one
-  slot, one credit, fault=1, pc = VA, instr = VA[47:32], group stopped,
-  lane PCs = VA, stream ends. Bins f_fetch, f_fetch_{window,noexec,bounds}.
-  Controls noexec-skip, bounds-skip, window-skip, fault-nostop.
-- FA-30: an idle park carries all_waiting=1 final_exit=1 (bin
-  fet_park_idle; control idle-unmarked).
-- Wrapper: CCV_FET_HOLD=0 default; rows mode wires row_ok (encOfWord +
-  wrongPathRow); the check side stamps IdClass::kWrong past a branch the
-  record says mispredicts (until an instruction carries the redirect's
-  epoch) and past a faulting last record; rau_fet_mig's asid and
-  code_bounds; vpn_bits.
-- Kernels (main checkout, build/oracle copied from fi-try2, same pin;
-  scratchpad runall-main.sh, svh-main.sh; results main-f7b.txt,
-  svh-main.txt): 63 of 74 in the C++ host (was 55), all 63 identical in
-  the SV host. atomkill hangs: a refused 2-slot wrong-path word becomes one
-  F-ILLEGAL uop, so one credit never returns and the demotion waits
-  (FI-18 (a): TI, FA, EI). rokilllane: OI's OOE returns a credit the cycle
-  after the kill notice (FI-18 (b): OI, OA; FA-26 (2)). The rest: FI-15
-  order departures.
-- Scratch worktrees fi-try, fi-try2: never commit or push.
+  rerun with `CCV_RESUME=1`. A sim/fet change maps to skel, kernel, svh
+  and fet_unit (IN's fet_unit section is in; tools/check-fet-unit.sh).
+- Pushed: 8dcade8c3 (M0 assertions and F13 pairings; SCOPED PASS 9/39).
+  The commit after it carries FI-24 (F13 (2)'s live latency checks),
+  FA-37's CCV_FET_PRED=nt|btfn knob and CCV_FET_PERFECT (a perfect
+  I-cache: every line hits from the kernel images).
+- Live checks (FI-24, FA rev 127): stage counts in `namespace lat` in
+  fet_core.h (redirect lb 4 / ic 8, launch 8, restore 9, jump 1, switch 2,
+  lb miss +4). Each slot arms a LatW at launch/redirect/restore/jump/
+  switch; any hold (credits, link, P pick, merges, port, fill) marks it
+  held; the first issue checks the exact count when nothing held it
+  (bins lat_<k>_{held,lb,ic}; control lat-skew; `fet-test --lat`).
+  74 kernels: no live-check failure; SV host 64/64 equal (FI rev 57).
+- BTFN (FA-37, F17 (4)-(6), approved): a backward guarded branch predicts
+  taken at D on the jump path; a redirect with taken=0 brings the
+  fall-through; fet_block compares the target only when taken != 0 (OOE
+  puts the fall-through PC there; told FA/OA). S1 16074 -> 13611, all
+  loop's. TI's 7763534b4 (gate-scratch/TI-mig) adds CCV_FET_PRED_BTFN = 1
+  (TI-920): read ccv::kFetPredBtfn in place of the knob once it and OI's
+  9aa704b74 (FI-18 (b)) are in a SWEEP (FA rev 131).
+- PERFECT: S1 15649 (+0.51% vs the stub 15570); FI-23 closed (FA rev 125).
+- OI-447: OI's 9aa704b74 checked in scratch: rokill, rokilllane, atomkill
+  clean; 65/74; the rest are FI-15's nine (FI rev 59).
+- fet_test: 44 tests, 55 controls, `fet-test: all passed (99 tests)`.
+- Scratch worktrees fi-try, fi-try2, fi-try3, fi-f16, fi-lead, fi-m0, fi-mig:
+  never commit or push. Scratchpad runk.sh, svh-m0.sh; result dirs lat/,
+  pred/, oi/. Older state: .claude/handoff/FI/history.md.
 
 ## Spec answers in force (detail: .claude/handoff/FI/spec-answers.md)
 
@@ -71,34 +64,32 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 
 ## Open work, most urgent first
 
-1. FI-19: FET's predecode must take the table's kind (fet_kind of the row
-   predecodeOfWord finds; none for no row) and slotsOfWord's count, else a
-   wrong-path word no row claims loses credits (FET charges 2-15 by format
-   tag, DEC pads 1) and an empty pmask4 is 0 slots (should be 1). Fix built
-   and tested: `.claude/handoff/FI/fi19-predecode.patch` (git apply; adds
-   -Isim/include -Isim/skel to run-tests.sh; control predecode-format; N 77;
-   64/74 kernels, atomkill passes). Needs TI's 3f25615fe (ccr-183cc441-doowtf):
-   wait for a SWEEP carrying it, or Daniel's leave to merge TI's branch
-   (asked; no answer yet). Then apply, gate-push, tell IN N=77.
-2. FI-18: (a) FA rev 93 ruled per-slot padding; TI landed 3f25615fe
-   (TI-901); FI checked atomkill clean in scratch (both demote policies).
-   (b) OA 714 stands; OI's fix is uncommitted in OI's worktree (OI-440). FI
-   named the control's case (rokilllane, CCV_FET_IMPL=model, no seed,
-   notice 2528, return 2529; FI rev 37). Rerun rokilllane once OI's fix is
-   in a SWEEP. OA 716 keeps OA 714 open until the break trips live.
-3. TI-885 (c): the DEC stub's fault uop (today `dec: fetch fault` for a
-   right-path F-FETCH). TI-885 (h): the inval handle; wire
-   ccv_cru_fet_inval/inval_done in fet_block then.
-4. FI-15 (TI-881 per-lane identity; FA order and count) and FI-16: apply
-   as they land. Report lb_half_lost if over 1% of I-cache reads (FI-8).
-   TI-896: predecodeOfWord/slotsOfWord are the shared count (FI-19).
-5. Waiting on others: FA-26 (1) (TI: I-cache, ITLB, byte-queue params),
-   FA-26 (2) (OA, OI, EI: kill-notice contract), FA-10 (OI), EI-5.
-
-Closed in the FI tab at rev 37: FI-7 (all three), FI-17 from FA's side
-((h) waits on TI-885).
+0. TI-919/921 done (FI rev 61): TI's FA-8 adapter at gate-scratch/TI-mig
+   63eb2a68a is clean for FET and cycle-neutral (74 kernels equal 8dcade8c3
+   with MIU stub, 32 sets); merged with 2eb6bddca, restore checks exact at
+   t+9 from the last beat. Pushed since: 2eb6bddca (regen 70349742f).
+   Results: scratchpad mig/ (k, ks, k32, km, svh). fi-mig holds the
+   uncommitted scratch merge.
+1. With the SWEEP that carries TI's 63c12cc39 and 7980b1d23: merge it,
+   switch fet_block to CCV_FET_ICACHE_LINE_ACCESSES and the 128-set param,
+   drop the SRAM_MIN derivation; the RTL send register zeroes warp_id in
+   the send flop (FA rev 107).
+2. With the SWEEP that carries OI's 9aa704b74 and TI's 7763534b4: close
+   FI-18 (b); fet_block reads ccv::kFetPredBtfn in place of the knob.
+3. M0 left: the end-of-run check. TI's hook is 8807cc8db (TI-922, on
+   gate-scratch/TI-mig); FET's check is built and run on it (FI rev 64):
+   .claude/handoff/FI/fi25-endcheck.patch (Core::endCheck, atEnd, test
+   end_conserve, control end-skip; 101 tests). Apply it after the SWEEP
+   that carries 8807cc8db; FI-15 (TI-881 order departures); TI-885 (c), (h)
+   (inval handle: wire ccv_cru_fet_inval/inval_done then).
+4. Report lb_half_lost if over 1% of I-cache reads (FI-8). Waiting:
+   FA-26 (1), (2), FA-10 (OI), EI-5.
 
 ## Register bookmarks
 
-FI 38, FA 93, FET spec tab 132, TI 889, OI 628, OA 717, IN 95, EI 1, SA 8. Other tabs not
+`notice.py fresh`: exit 1 only on the newest SWEEP source; the sender's
+branch is a note (IN-123, IN's a5c2a69ce, FI-22 closed). Until that
+reaches a SWEEP, read an exit 1 from the sender's branch alone as the note.
+
+FI 64, FA 131, FET spec tab 147, Conventions 24, TI 909, OI 635, OA 717, IN 107, EI 1, SA 8. Other tabs not
 yet read since a bookmark. Older state: .claude/handoff/FI/history.md.

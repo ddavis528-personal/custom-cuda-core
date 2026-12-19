@@ -483,26 +483,20 @@ static unsigned probeOnce(Vtb_layout_probe &p, uint64_t seed) {
     bad += check("ccv_pca_rcu_mig", "row_data", p.c37_f2, b, 0, 1024);
   }
   {
-    const Bits b = randomBits(1056, seed ^ 300922u);
+    const Bits b = randomBits(220, seed ^ 300922u);
     put(p.c38, b);
     p.eval();
-    bad += check("ccv_fet_pca_mig", "warp_id", p.c38_f0, b, 1051, 5);
-    bad += check("ccv_fet_pca_mig", "lane_pcs", p.c38_f1, b, 59, 992);
-    bad += check("ccv_fet_pca_mig", "pc_upper", p.c38_f2, b, 43, 16);
-    bad += check("ccv_fet_pca_mig", "fair_ptr", p.c38_f3, b, 38, 5);
-    bad += check("ccv_fet_pca_mig", "fair_cnt", p.c38_f4, b, 32, 6);
-    bad += check("ccv_fet_pca_mig", "live_mask", p.c38_f5, b, 0, 32);
+    bad += check("ccv_fet_pca_mig", "warp_id", p.c38_f0, b, 215, 5);
+    bad += check("ccv_fet_pca_mig", "mig_beat_idx", p.c38_f1, b, 212, 3);
+    bad += check("ccv_fet_pca_mig", "mig_beat", p.c38_f2, b, 0, 212);
   }
   {
-    const Bits b = randomBits(1056, seed ^ 308841u);
+    const Bits b = randomBits(220, seed ^ 308841u);
     put(p.c39, b);
     p.eval();
-    bad += check("ccv_pca_fet_mig", "warp_id", p.c39_f0, b, 1051, 5);
-    bad += check("ccv_pca_fet_mig", "lane_pcs", p.c39_f1, b, 59, 992);
-    bad += check("ccv_pca_fet_mig", "pc_upper", p.c39_f2, b, 43, 16);
-    bad += check("ccv_pca_fet_mig", "fair_ptr", p.c39_f3, b, 38, 5);
-    bad += check("ccv_pca_fet_mig", "fair_cnt", p.c39_f4, b, 32, 6);
-    bad += check("ccv_pca_fet_mig", "live_mask", p.c39_f5, b, 0, 32);
+    bad += check("ccv_pca_fet_mig", "warp_id", p.c39_f0, b, 215, 5);
+    bad += check("ccv_pca_fet_mig", "mig_beat_idx", p.c39_f1, b, 212, 3);
+    bad += check("ccv_pca_fet_mig", "mig_beat", p.c39_f2, b, 0, 212);
   }
   {
     const Bits b = randomBits(80, seed ^ 316760u);

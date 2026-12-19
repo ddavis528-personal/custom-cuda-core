@@ -18,7 +18,7 @@ module ccv_common_chk_bank (
   input logic [193:0]          valid,
   input logic [193:0]          credit,
   input logic [193:0]          stall,
-  input logic [71866:0]          payload,
+  input logic [70194:0]          payload,
   // Test override: switches EVERY multi-slot channel's atomic
   // check on. It can only add checks -- a channel the schema
   // marks atomic is checked whatever this says.
@@ -51,56 +51,56 @@ module ccv_common_chk_bank (
 `endif
 );
 
-  ccv_common_chk_credit #(.PAYLOAD_W(162), .CHANNEL(0)) u_fet_dec_instr_s0 (
+  ccv_common_chk_credit #(.PAYLOAD_W(162), .CHANNEL(0), .LEAD_MASK(162'h3e000000000000000000000000000000000000000)) u_fet_dec_instr_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[0]), .ch_credit(credit[0]), .ch_stall(stall[0]), .ch_exempt_en(exempt_en),
     .ch_payload(payload[161:0])
 `ifdef CCV_TRACE
     , .ch_tid(tid[63:0])
 `endif
   );
-  ccv_common_chk_credit #(.PAYLOAD_W(162), .CHANNEL(0)) u_fet_dec_instr_s1 (
+  ccv_common_chk_credit #(.PAYLOAD_W(162), .CHANNEL(0), .LEAD_MASK(162'h3e000000000000000000000000000000000000000)) u_fet_dec_instr_s1 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[1]), .ch_credit(credit[1]), .ch_stall(stall[1]), .ch_exempt_en(exempt_en),
     .ch_payload(payload[323:162])
 `ifdef CCV_TRACE
     , .ch_tid(tid[127:64])
 `endif
   );
-  ccv_common_chk_credit #(.PAYLOAD_W(162), .CHANNEL(0)) u_fet_dec_instr_s2 (
+  ccv_common_chk_credit #(.PAYLOAD_W(162), .CHANNEL(0), .LEAD_MASK(162'h3e000000000000000000000000000000000000000)) u_fet_dec_instr_s2 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[2]), .ch_credit(credit[2]), .ch_stall(stall[2]), .ch_exempt_en(exempt_en),
     .ch_payload(payload[485:324])
 `ifdef CCV_TRACE
     , .ch_tid(tid[191:128])
 `endif
   );
-  ccv_common_chk_credit #(.PAYLOAD_W(162), .CHANNEL(0)) u_fet_dec_instr_s3 (
+  ccv_common_chk_credit #(.PAYLOAD_W(162), .CHANNEL(0), .LEAD_MASK(162'h3e000000000000000000000000000000000000000)) u_fet_dec_instr_s3 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[3]), .ch_credit(credit[3]), .ch_stall(stall[3]), .ch_exempt_en(exempt_en),
     .ch_payload(payload[647:486])
 `ifdef CCV_TRACE
     , .ch_tid(tid[255:192])
 `endif
   );
-  ccv_common_chk_credit #(.PAYLOAD_W(162), .CHANNEL(0)) u_fet_dec_instr_s4 (
+  ccv_common_chk_credit #(.PAYLOAD_W(162), .CHANNEL(0), .LEAD_MASK(162'h3e000000000000000000000000000000000000000)) u_fet_dec_instr_s4 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[4]), .ch_credit(credit[4]), .ch_stall(stall[4]), .ch_exempt_en(exempt_en),
     .ch_payload(payload[809:648])
 `ifdef CCV_TRACE
     , .ch_tid(tid[319:256])
 `endif
   );
-  ccv_common_chk_credit #(.PAYLOAD_W(162), .CHANNEL(0)) u_fet_dec_instr_s5 (
+  ccv_common_chk_credit #(.PAYLOAD_W(162), .CHANNEL(0), .LEAD_MASK(162'h3e000000000000000000000000000000000000000)) u_fet_dec_instr_s5 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[5]), .ch_credit(credit[5]), .ch_stall(stall[5]), .ch_exempt_en(exempt_en),
     .ch_payload(payload[971:810])
 `ifdef CCV_TRACE
     , .ch_tid(tid[383:320])
 `endif
   );
-  ccv_common_chk_credit #(.PAYLOAD_W(162), .CHANNEL(0)) u_fet_dec_instr_s6 (
+  ccv_common_chk_credit #(.PAYLOAD_W(162), .CHANNEL(0), .LEAD_MASK(162'h3e000000000000000000000000000000000000000)) u_fet_dec_instr_s6 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[6]), .ch_credit(credit[6]), .ch_stall(stall[6]), .ch_exempt_en(exempt_en),
     .ch_payload(payload[1133:972])
 `ifdef CCV_TRACE
     , .ch_tid(tid[447:384])
 `endif
   );
-  ccv_common_chk_credit #(.PAYLOAD_W(162), .CHANNEL(0)) u_fet_dec_instr_s7 (
+  ccv_common_chk_credit #(.PAYLOAD_W(162), .CHANNEL(0), .LEAD_MASK(162'h3e000000000000000000000000000000000000000)) u_fet_dec_instr_s7 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[7]), .ch_credit(credit[7]), .ch_stall(stall[7]), .ch_exempt_en(exempt_en),
     .ch_payload(payload[1295:1134])
 `ifdef CCV_TRACE
@@ -1185,233 +1185,233 @@ module ccv_common_chk_bank (
     , .ch_tid(tid[9983:9920])
 `endif
   );
-  ccv_common_chk_credit #(.PAYLOAD_W(1056), .CHANNEL(38)) u_fet_pca_mig_s0 (
+  ccv_common_chk_credit #(.PAYLOAD_W(220), .CHANNEL(38)) u_fet_pca_mig_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[156]), .ch_credit(credit[156]), .ch_stall(stall[156]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[68445:67390])
+    .ch_payload(payload[67609:67390])
 `ifdef CCV_TRACE
     , .ch_tid(tid[10047:9984])
 `endif
   );
-  ccv_common_chk_credit #(.PAYLOAD_W(1056), .CHANNEL(39), .DEPTH(ccv_params_pkg::CCV_CREDIT_DEPTH + 1)) u_pca_fet_mig_s0 (
+  ccv_common_chk_credit #(.PAYLOAD_W(220), .CHANNEL(39), .DEPTH(ccv_params_pkg::CCV_CREDIT_DEPTH + 1)) u_pca_fet_mig_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[157]), .ch_credit(credit[157]), .ch_stall(stall[157]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[69501:68446])
+    .ch_payload(payload[67829:67610])
 `ifdef CCV_TRACE
     , .ch_tid(tid[10111:10048])
 `endif
   );
   ccv_common_chk_credit #(.PAYLOAD_W(80), .CHANNEL(40)) u_rau_fet_mig_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[158]), .ch_credit(credit[158]), .ch_stall(stall[158]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[69581:69502])
+    .ch_payload(payload[67909:67830])
 `ifdef CCV_TRACE
     , .ch_tid(tid[10175:10112])
 `endif
   );
   ccv_common_chk_credit #(.PAYLOAD_W(7), .CHANNEL(41), .DEPTH(ccv_params_pkg::CCV_CREDIT_DEPTH + 1)) u_pca_rau_mig_done_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[159]), .ch_credit(credit[159]), .ch_stall(stall[159]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[69588:69582])
+    .ch_payload(payload[67916:67910])
 `ifdef CCV_TRACE
     , .ch_tid(tid[10239:10176])
 `endif
   );
   ccv_common_chk_credit #(.PAYLOAD_W(11), .CHANNEL(42)) u_rau_pca_mig_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[160]), .ch_credit(credit[160]), .ch_stall(stall[160]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[69599:69589])
+    .ch_payload(payload[67927:67917])
 `ifdef CCV_TRACE
     , .ch_tid(tid[10303:10240])
 `endif
   );
   ccv_common_chk_credit #(.PAYLOAD_W(5), .CHANNEL(43)) u_miu_rau_ready_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[161]), .ch_credit(credit[161]), .ch_stall(stall[161]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[69604:69600])
+    .ch_payload(payload[67932:67928])
 `ifdef CCV_TRACE
     , .ch_tid(tid[10367:10304])
 `endif
   );
   ccv_common_chk_credit #(.PAYLOAD_W(277), .CHANNEL(44)) u_rau_miu_cta_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[162]), .ch_credit(credit[162]), .ch_stall(stall[162]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[69881:69605])
+    .ch_payload(payload[68209:67933])
 `ifdef CCV_TRACE
     , .ch_tid(tid[10431:10368])
 `endif
   );
   ccv_common_chk_credit #(.PAYLOAD_W(112), .CHANNEL(45)) u_ooe_syu_bar_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[163]), .ch_credit(credit[163]), .ch_stall(stall[163]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[69993:69882])
+    .ch_payload(payload[68321:68210])
 `ifdef CCV_TRACE
     , .ch_tid(tid[10495:10432])
 `endif
   );
   ccv_common_chk_credit #(.PAYLOAD_W(5), .CHANNEL(46)) u_syu_ooe_rel_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[164]), .ch_credit(credit[164]), .ch_stall(stall[164]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[69998:69994])
+    .ch_payload(payload[68326:68322])
 `ifdef CCV_TRACE
     , .ch_tid(tid[10559:10496])
 `endif
   );
   ccv_common_chk_credit #(.PAYLOAD_W(37), .CHANNEL(47)) u_syu_fet_rel_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[165]), .ch_credit(credit[165]), .ch_stall(stall[165]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[70035:69999])
+    .ch_payload(payload[68363:68327])
 `ifdef CCV_TRACE
     , .ch_tid(tid[10623:10560])
 `endif
   );
   ccv_common_chk_credit #(.PAYLOAD_W(5), .CHANNEL(48)) u_syu_rau_ready_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[166]), .ch_credit(credit[166]), .ch_stall(stall[166]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[70040:70036])
+    .ch_payload(payload[68368:68364])
 `ifdef CCV_TRACE
     , .ch_tid(tid[10687:10624])
 `endif
   );
   ccv_common_chk_credit #(.PAYLOAD_W(37), .CHANNEL(49)) u_syu_cru_wait_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[167]), .ch_credit(credit[167]), .ch_stall(stall[167]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[70077:70041])
+    .ch_payload(payload[68405:68369])
 `ifdef CCV_TRACE
     , .ch_tid(tid[10751:10688])
 `endif
   );
   ccv_common_chk_credit #(.PAYLOAD_W(58), .CHANNEL(50)) u_rau_syu_alloc_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[168]), .ch_credit(credit[168]), .ch_stall(stall[168]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[70135:70078])
+    .ch_payload(payload[68463:68406])
 `ifdef CCV_TRACE
     , .ch_tid(tid[10815:10752])
 `endif
   );
   ccv_common_chk_credit #(.PAYLOAD_W(172), .CHANNEL(51)) u_ooe_cru_fault_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[169]), .ch_credit(credit[169]), .ch_stall(stall[169]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[70307:70136])
+    .ch_payload(payload[68635:68464])
 `ifdef CCV_TRACE
     , .ch_tid(tid[10879:10816])
 `endif
   );
   ccv_common_chk_credit #(.PAYLOAD_W(2), .CHANNEL(52)) u_dcu_cru_err_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[170]), .ch_credit(credit[170]), .ch_stall(stall[170]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[70309:70308])
+    .ch_payload(payload[68637:68636])
 `ifdef CCV_TRACE
     , .ch_tid(tid[10943:10880])
 `endif
   );
   ccv_common_chk_credit #(.PAYLOAD_W(39), .CHANNEL(53)) u_cru_dcu_cfg_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[171]), .ch_credit(credit[171]), .ch_stall(stall[171]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[70348:70310])
+    .ch_payload(payload[68676:68638])
 `ifdef CCV_TRACE
     , .ch_tid(tid[11007:10944])
 `endif
   );
   ccv_common_chk_credit #(.PAYLOAD_W(32), .CHANNEL(54)) u_dcu_cru_cfg_rsp_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[172]), .ch_credit(credit[172]), .ch_stall(stall[172]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[70380:70349])
+    .ch_payload(payload[68708:68677])
 `ifdef CCV_TRACE
     , .ch_tid(tid[11071:11008])
 `endif
   );
   ccv_common_chk_credit #(.PAYLOAD_W(7), .CHANNEL(55), .DEPTH(ccv_params_pkg::CCV_CREDIT_DEPTH + 1)) u_pca_cru_err_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[173]), .ch_credit(credit[173]), .ch_stall(stall[173]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[70387:70381])
+    .ch_payload(payload[68715:68709])
 `ifdef CCV_TRACE
     , .ch_tid(tid[11135:11072])
 `endif
   );
   ccv_common_chk_credit #(.PAYLOAD_W(42), .CHANNEL(56)) u_cru_rau_cfg_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[174]), .ch_credit(credit[174]), .ch_stall(stall[174]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[70429:70388])
+    .ch_payload(payload[68757:68716])
 `ifdef CCV_TRACE
     , .ch_tid(tid[11199:11136])
 `endif
   );
   ccv_common_chk_credit #(.PAYLOAD_W(69), .CHANNEL(57)) u_cru_rau_grid_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[175]), .ch_credit(credit[175]), .ch_stall(stall[175]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[70498:70430])
+    .ch_payload(payload[68826:68758])
 `ifdef CCV_TRACE
     , .ch_tid(tid[11263:11200])
 `endif
   );
   ccv_common_chk_credit #(.PAYLOAD_W(13), .CHANNEL(58)) u_rau_cru_grid_evt_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[176]), .ch_credit(credit[176]), .ch_stall(stall[176]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[70511:70499])
+    .ch_payload(payload[68839:68827])
 `ifdef CCV_TRACE
     , .ch_tid(tid[11327:11264])
 `endif
   );
   ccv_common_chk_credit #(.PAYLOAD_W(34), .CHANNEL(59)) u_rau_spm_zero_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[177]), .ch_credit(credit[177]), .ch_stall(stall[177]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[70545:70512])
+    .ch_payload(payload[68873:68840])
 `ifdef CCV_TRACE
     , .ch_tid(tid[11391:11328])
 `endif
   );
   ccv_common_chk_credit #(.PAYLOAD_W(17), .CHANNEL(60)) u_spm_rau_zero_done_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[178]), .ch_credit(credit[178]), .ch_stall(stall[178]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[70562:70546])
+    .ch_payload(payload[68890:68874])
 `ifdef CCV_TRACE
     , .ch_tid(tid[11455:11392])
 `endif
   );
   ccv_common_chk_credit #(.PAYLOAD_W(8), .CHANNEL(61)) u_miu_rau_drain_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[179]), .ch_credit(credit[179]), .ch_stall(stall[179]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[70570:70563])
+    .ch_payload(payload[68898:68891])
 `ifdef CCV_TRACE
     , .ch_tid(tid[11519:11456])
 `endif
   );
   ccv_common_chk_credit #(.PAYLOAD_W(1), .CHANNEL(62)) u_cru_fet_inval_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[180]), .ch_credit(credit[180]), .ch_stall(stall[180]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[70571:70571])
+    .ch_payload(payload[68899:68899])
 `ifdef CCV_TRACE
     , .ch_tid(tid[11583:11520])
 `endif
   );
   ccv_common_chk_credit #(.PAYLOAD_W(1), .CHANNEL(63)) u_fet_cru_inval_done_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[181]), .ch_credit(credit[181]), .ch_stall(stall[181]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[70572:70572])
+    .ch_payload(payload[68900:68900])
 `ifdef CCV_TRACE
     , .ch_tid(tid[11647:11584])
 `endif
   );
   ccv_common_chk_credit #(.PAYLOAD_W(1), .CHANNEL(64)) u_cru_miu_inval_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[182]), .ch_credit(credit[182]), .ch_stall(stall[182]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[70573:70573])
+    .ch_payload(payload[68901:68901])
 `ifdef CCV_TRACE
     , .ch_tid(tid[11711:11648])
 `endif
   );
   ccv_common_chk_credit #(.PAYLOAD_W(1), .CHANNEL(65)) u_miu_cru_inval_done_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[183]), .ch_credit(credit[183]), .ch_stall(stall[183]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[70574:70574])
+    .ch_payload(payload[68902:68902])
 `ifdef CCV_TRACE
     , .ch_tid(tid[11775:11712])
 `endif
   );
   ccv_common_chk_credit #(.PAYLOAD_W(1180), .CHANNEL(66)) u_ext_exb_in_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[184]), .ch_credit(credit[184]), .ch_stall(stall[184]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[71754:70575])
+    .ch_payload(payload[70082:68903])
 `ifdef CCV_TRACE
     , .ch_tid(tid[11839:11776])
 `endif
   );
   ccv_common_chk_credit #(.PAYLOAD_W(8), .CHANNEL(67), .FIXED_LAT(1)) u_dcu_miu_fill_ntc_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[185]), .ch_credit(credit[185]), .ch_stall(stall[185]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[71762:71755])
+    .ch_payload(payload[70090:70083])
 `ifdef CCV_TRACE
     , .ch_tid(tid[11903:11840])
 `endif
   );
   ccv_common_chk_credit #(.PAYLOAD_W(8), .CHANNEL(67), .FIXED_LAT(1)) u_dcu_miu_fill_ntc_s1 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[186]), .ch_credit(credit[186]), .ch_stall(stall[186]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[71770:71763])
+    .ch_payload(payload[70098:70091])
 `ifdef CCV_TRACE
     , .ch_tid(tid[11967:11904])
 `endif
   );
   ccv_common_chk_credit #(.PAYLOAD_W(8), .CHANNEL(67), .FIXED_LAT(1)) u_dcu_miu_fill_ntc_s2 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[187]), .ch_credit(credit[187]), .ch_stall(stall[187]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[71778:71771])
+    .ch_payload(payload[70106:70099])
 `ifdef CCV_TRACE
     , .ch_tid(tid[12031:11968])
 `endif
   );
   ccv_common_chk_credit #(.PAYLOAD_W(8), .CHANNEL(67), .FIXED_LAT(1)) u_dcu_miu_fill_ntc_s3 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[188]), .ch_credit(credit[188]), .ch_stall(stall[188]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[71786:71779])
+    .ch_payload(payload[70114:70107])
 `ifdef CCV_TRACE
     , .ch_tid(tid[12095:12032])
 `endif
@@ -1421,35 +1421,35 @@ module ccv_common_chk_bank (
     .valid(valid[188:185]), .credit(credit[188:185]));
   ccv_common_chk_credit #(.PAYLOAD_W(16), .CHANNEL(68), .FIXED_LAT(1)) u_dcu_miu_cred_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[189]), .ch_credit(credit[189]), .ch_stall(stall[189]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[71802:71787])
+    .ch_payload(payload[70130:70115])
 `ifdef CCV_TRACE
     , .ch_tid(tid[12159:12096])
 `endif
   );
   ccv_common_chk_credit #(.PAYLOAD_W(16), .CHANNEL(69), .FIXED_LAT(1), .RULE_IF(64'hffffffffffff0000), .RULE_THEN(64'hffffffffffff0001)) u_miu_ooe_cmpl_hint_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[190]), .ch_credit(credit[190]), .ch_stall(stall[190]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[71818:71803])
+    .ch_payload(payload[70146:70131])
 `ifdef CCV_TRACE
     , .ch_tid(tid[12223:12160])
 `endif
   );
   ccv_common_chk_credit #(.PAYLOAD_W(16), .CHANNEL(69), .FIXED_LAT(1), .RULE_IF(64'hffffffffffff0000), .RULE_THEN(64'hffffffffffff0001)) u_miu_ooe_cmpl_hint_s1 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[191]), .ch_credit(credit[191]), .ch_stall(stall[191]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[71834:71819])
+    .ch_payload(payload[70162:70147])
 `ifdef CCV_TRACE
     , .ch_tid(tid[12287:12224])
 `endif
   );
   ccv_common_chk_credit #(.PAYLOAD_W(16), .CHANNEL(69), .FIXED_LAT(1), .RULE_IF(64'hffffffffffff0000), .RULE_THEN(64'hffffffffffff0001)) u_miu_ooe_cmpl_hint_s2 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[192]), .ch_credit(credit[192]), .ch_stall(stall[192]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[71850:71835])
+    .ch_payload(payload[70178:70163])
 `ifdef CCV_TRACE
     , .ch_tid(tid[12351:12288])
 `endif
   );
   ccv_common_chk_credit #(.PAYLOAD_W(16), .CHANNEL(69), .FIXED_LAT(1), .RULE_IF(64'hffffffffffff0000), .RULE_THEN(64'hffffffffffff0001)) u_miu_ooe_cmpl_hint_s3 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[193]), .ch_credit(credit[193]), .ch_stall(stall[193]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[71866:71851])
+    .ch_payload(payload[70194:70179])
 `ifdef CCV_TRACE
     , .ch_tid(tid[12415:12352])
 `endif
@@ -1609,35 +1609,35 @@ module ccv_common_chk_bank (
     .req_valid(valid[171]), .rsp_valid(valid[172]));  // ccv_dcu_cru_cfg_rsp
   ccv_common_chk_notice #(.AHEAD(ccv_prov_pkg::CCV_LAT_FILL_NOTICE), .KW(8)) u_dcu_miu_fill_ntc_notice_s0 (
     .clk(clk), .rst_n(rst_n), .enable(pair_enable),
-    .ntc_valid(valid[185]), .ntc_keys({payload[71762:71755]}), .ntc_skip(1'b0),
+    .ntc_valid(valid[185]), .ntc_keys({payload[70090:70083]}), .ntc_skip(1'b0),
     .msg_valid(valid[132]), .msg_keys({payload[53621:53614]}));  // ccv_dcu_miu_rsp
   ccv_common_chk_notice #(.AHEAD(ccv_prov_pkg::CCV_LAT_FILL_NOTICE), .KW(8)) u_dcu_miu_fill_ntc_notice_s1 (
     .clk(clk), .rst_n(rst_n), .enable(pair_enable),
-    .ntc_valid(valid[186]), .ntc_keys({payload[71770:71763]}), .ntc_skip(1'b0),
+    .ntc_valid(valid[186]), .ntc_keys({payload[70098:70091]}), .ntc_skip(1'b0),
     .msg_valid(valid[133]), .msg_keys({payload[54736:54729]}));  // ccv_dcu_miu_rsp
   ccv_common_chk_notice #(.AHEAD(ccv_prov_pkg::CCV_LAT_FILL_NOTICE), .KW(8)) u_dcu_miu_fill_ntc_notice_s2 (
     .clk(clk), .rst_n(rst_n), .enable(pair_enable),
-    .ntc_valid(valid[187]), .ntc_keys({payload[71778:71771]}), .ntc_skip(1'b0),
+    .ntc_valid(valid[187]), .ntc_keys({payload[70106:70099]}), .ntc_skip(1'b0),
     .msg_valid(valid[134]), .msg_keys({payload[55851:55844]}));  // ccv_dcu_miu_rsp
   ccv_common_chk_notice #(.AHEAD(ccv_prov_pkg::CCV_LAT_FILL_NOTICE), .KW(8)) u_dcu_miu_fill_ntc_notice_s3 (
     .clk(clk), .rst_n(rst_n), .enable(pair_enable),
-    .ntc_valid(valid[188]), .ntc_keys({payload[71786:71779]}), .ntc_skip(1'b0),
+    .ntc_valid(valid[188]), .ntc_keys({payload[70114:70107]}), .ntc_skip(1'b0),
     .msg_valid(valid[135]), .msg_keys({payload[56966:56959]}));  // ccv_dcu_miu_rsp
   ccv_common_chk_notice #(.AHEAD(ccv_params_pkg::CCV_LAT_CMPL_HINT), .KW(14)) u_miu_ooe_cmpl_hint_notice_s0 (
     .clk(clk), .rst_n(rst_n), .enable(pair_enable),
-    .ntc_valid(valid[190]), .ntc_keys({payload[71818:71813], payload[71812:71805]}), .ntc_skip({payload[71804:71804]}),
+    .ntc_valid(valid[190]), .ntc_keys({payload[70146:70141], payload[70140:70133]}), .ntc_skip({payload[70132:70132]}),
     .msg_valid(valid[110]), .msg_keys({payload[36991:36986], payload[37001:36994]}));  // ccv_miu_ooe_cmpl
   ccv_common_chk_notice #(.AHEAD(ccv_params_pkg::CCV_LAT_CMPL_HINT), .KW(14)) u_miu_ooe_cmpl_hint_notice_s1 (
     .clk(clk), .rst_n(rst_n), .enable(pair_enable),
-    .ntc_valid(valid[191]), .ntc_keys({payload[71834:71829], payload[71828:71821]}), .ntc_skip({payload[71820:71820]}),
+    .ntc_valid(valid[191]), .ntc_keys({payload[70162:70157], payload[70156:70149]}), .ntc_skip({payload[70148:70148]}),
     .msg_valid(valid[111]), .msg_keys({payload[37112:37107], payload[37122:37115]}));  // ccv_miu_ooe_cmpl
   ccv_common_chk_notice #(.AHEAD(ccv_params_pkg::CCV_LAT_CMPL_HINT), .KW(14)) u_miu_ooe_cmpl_hint_notice_s2 (
     .clk(clk), .rst_n(rst_n), .enable(pair_enable),
-    .ntc_valid(valid[192]), .ntc_keys({payload[71850:71845], payload[71844:71837]}), .ntc_skip({payload[71836:71836]}),
+    .ntc_valid(valid[192]), .ntc_keys({payload[70178:70173], payload[70172:70165]}), .ntc_skip({payload[70164:70164]}),
     .msg_valid(valid[112]), .msg_keys({payload[37233:37228], payload[37243:37236]}));  // ccv_miu_ooe_cmpl
   ccv_common_chk_notice #(.AHEAD(ccv_params_pkg::CCV_LAT_CMPL_HINT), .KW(14)) u_miu_ooe_cmpl_hint_notice_s3 (
     .clk(clk), .rst_n(rst_n), .enable(pair_enable),
-    .ntc_valid(valid[193]), .ntc_keys({payload[71866:71861], payload[71860:71853]}), .ntc_skip({payload[71852:71852]}),
+    .ntc_valid(valid[193]), .ntc_keys({payload[70194:70189], payload[70188:70181]}), .ntc_skip({payload[70180:70180]}),
     .msg_valid(valid[113]), .msg_keys({payload[37354:37349], payload[37364:37357]}));  // ccv_miu_ooe_cmpl
   ccv_common_chk_lockstep #(.INSTS(32), .N(1)) u_rcu_lane_ops_lockstep (
     .clk(clk), .rst_n(rst_n),
