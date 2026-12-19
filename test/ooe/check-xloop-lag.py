@@ -9,7 +9,9 @@ child (the file's header names the form: net tag = child tag + offset).
 This holds, for each declaration:
   - "offset" is the reader's offset as ccv_ooe's own text shows it: every
     tagged output of that instance lies on a net exactly that many stages
-    past its port's tag, and all agree;
+    past its port's tag, and all agree, but for the outputs LATE_OUT names
+    (combinational from an input ccv_ooe feeds a stage on, CCV-L23's own
+    timing): each of those lies exactly one stage further;
   - "ahead" == "lag" + "offset";
   - with several writers (OA-630, OI-344: "from" a list, most significant
     first), the reader's input is connected to the concatenation of the
@@ -29,24 +31,39 @@ INST = re.compile(r"^\s*\w+\s*(?:#\s*\((?:[^()]|\([^()]*\))*\))?\s*(u_\w+)\s*\((
                   re.M | re.S)
 
 
+# Outputs combinational from an input the parent feeds one stage on (decq's
+# enq_v/enq_slot): CCV-L23 tags their nets a stage past the instance's
+# registered outputs, so they are held at offset + 1, not to the offset
+# (OI-397, OA 674: the fill slice's copies of decq's next state).
+LATE_OUT = {"u_decq": {"fo_nx_cq02h", "fpb_nx_cq02h"}}
+
+
 def check(text, decl):
     """The findings for the declarations `decl` over ccv_ooe's text."""
     text = re.sub(r"//[^\n]*", "", text)
-    offs, conns = {}, {}
+    offs, conns, lates = {}, {}, {}
     for m in INST.finditer(text):
         inst, body = m.group(1), m.group(2)
         conns[inst] = body
-        seen = set()
+        seen, late = set(), {}
         for p, n in re.findall(r"\.(\w+)\(\s*(\w+)\s*\)", body):
             # An output's net is named for its instance (<inst>_<base>_cqNNh).
             if not n.startswith(inst[2:] + "_"):
                 continue
             tp, tn = TAG.search(p), TAG.search(n)
             if tp and tn:
-                seen.add(int(tn.group(1)) - int(tp.group(1)))
+                d = int(tn.group(1)) - int(tp.group(1))
+                if p in LATE_OUT.get(inst, ()):
+                    late[p] = d
+                else:
+                    seen.add(d)
         if seen:
             offs[inst] = seen
-    bad = []
+            if len(seen) == 1:
+                o = next(iter(seen))
+                lates[inst] = ["%s.%s: a late output at %d stages, not offset %d + 1"
+                               % (inst, p, d, o) for p, d in sorted(late.items()) if d != o + 1]
+    bad = [b for i in sorted(lates) for b in lates[i]]
     for k, d in sorted(decl.items()):
         r = k.split(".", 1)[0]
         o = offs.get(r)
