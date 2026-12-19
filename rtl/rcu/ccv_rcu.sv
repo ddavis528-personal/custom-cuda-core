@@ -1063,6 +1063,8 @@ module ccv_rcu (
     .foot_cr02h (i_foot_cr01h[NK*NK +: NK*NK]),
     .spos_cr02h (i_spos_cr02h[NK*6 +: NK*6]),
     .swid_cr02h (i_swid_cr02h[NK*6 +: NK*6]),
+    .dpos_cr02h (i_dpos_cr02h[NK*2 +: NK*2]),
+    .dwid_cr02h (i_dwid_cr02h[NK*2 +: NK*2]),
     .tag_cr02h  (i_tag_cr02h[NK*WT +: NK*WT]),
     .act_cr03h  (p_act_cr03h[NK*N +: NK*N]),
     .pst_cr03h  (p_pst_cr03h),

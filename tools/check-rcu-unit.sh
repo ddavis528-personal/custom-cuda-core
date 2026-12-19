@@ -13,14 +13,15 @@ if sim/rcu/run-tests.sh >"$log" 2>&1 && grep -q "^rcu-test: PASS (0 failures)$" 
 else
   say "RCU unit tests" "FAIL (see $log)"; tail -20 "$log" | sed 's/^/    /'; exit 1
 fi
-# RI's named controls (RI-8): each must print that it was caught, so one that
+# RI's named controls (RI-8; addr-union-lead and mem-operand-owned, RI-119,
+# OA 730): each must print that it was caught, so one that
 # stops firing fails here rather than passing quietly.
 missing=""
-for c in lane-missing lane-early byp-age3 guard-hazard v60 mig-row-order restore-zero addr-late; do
+for c in lane-missing lane-early byp-age3 guard-hazard v60 mig-row-order restore-zero addr-late addr-union-lead mem-operand-owned; do
   grep -qx "control $c caught" "$log" || missing="$missing $c"
 done
 if [ -z "$missing" ]; then
-  say "RCU unit-test controls caught" "PASS (8)"
+  say "RCU unit-test controls caught" "PASS (10)"
 else
   say "RCU unit-test controls caught" "FAIL (not caught:$missing)"; exit 1
 fi

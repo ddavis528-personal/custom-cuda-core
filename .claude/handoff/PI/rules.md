@@ -50,3 +50,9 @@
   m.ys lines 1-11, chformal -assert2assume on all but c:NAME, abc ind).
   Split a failing assertion's conjuncts to find the missing helper. smtbmc
   induction is far too slow on fv_eng; don't use it.
+- Scratch branches (Daniel, in conversation): PI may push to
+  gate-scratch/PI-pca only the block top (granted earlier) and the FA-8
+  RTL (rtl/pca on beats, for TI to merge into TI-917's one gate; granted
+  2026-12-19). Not gate-scratch/TI-mig, nor any other branch, without a
+  new grant. Push there with a plumbing commit-tree and a temp index,
+  never by committing from a scratch worktree.

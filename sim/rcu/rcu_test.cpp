@@ -795,6 +795,36 @@ void testIdle() {
 
 } // namespace
 
+/// V-63 on memops (RA-266): a memop's base lies in its footprint, as rcu_mem's
+/// mem_operand_owned asserts. An 8-bit base in a one-pipe load passes; a
+/// 32-bit one (banklose8's packing) is refused.
+bool memOwnedFails(unsigned base_w) {
+  Env e;
+  e.t = 20;
+  In in = Env::idleIn();
+  Issue is;
+  is.tag = 9;
+  is.tid = 9;
+  is.issue_mask = ~0u;
+  is.src = {3, kZero, kZero};
+  is.src_w = {base_w, 0, 0};
+  is.foot = 0x1;
+  is.lead.sec = 0x1;
+  is.lead.src = 0x1;
+  is.oc.unit = Unit::Mem;
+  is.oc.mk = MemKind::Load;
+  is.oc.reads = 1;
+  is.oc.base_src = 0;
+  in.iss[kSlotP0] = is;
+  e.step(in);
+  return e.failed("V-63");
+}
+void testMemOwned() {
+  g_test = "mem-owned";
+  EXPECT(!memOwnedFails(2), "an 8-bit base inside a one-pipe footprint was refused");
+  CONTROL("mem-operand-owned", memOwnedFails(0), "a 32-bit base outside a one-pipe footprint passed");
+}
+
 /// A memop's address (RA rev 148, AR 356 (2)): launched at A + CCV_LAT_RCU_ADDR
 /// - 1, so valid at A + CCV_LAT_RCU_ADDR, whatever the param says; base from
 /// the operand read in A. addr-late launches it a cycle past the param and
@@ -840,6 +870,62 @@ void testAddrCycle() {
   CONTROL("addr-late", !addrCycleOk("addr-late", why), "addr-late passed the address-cycle check");
 }
 
+/// The address slot (RA-268, RA-270; OA 724): the data register's lowest
+/// pipe. A byte load into position 2 with a 32-bit base at position 0 has
+/// footprint 0xF (OA 722) and issues on P0; its address goes out on P2.
+/// addr-union-lead keeps the issue slot (the footprint's lowest) and must
+/// be refused here by name.
+bool addrSlotOk(const char *brk, std::string &why) {
+  Env e(brk);
+  e.t = 20;
+  In in = Env::idleIn();
+  Issue is;
+  is.tag = 9;
+  is.tid = 9;
+  is.issue_mask = ~0u;
+  is.src = {3, kZero, kZero};
+  is.src_w = {0, 0, 0};
+  is.dst = 5;
+  is.dst_w = 2;
+  is.dst_pos = 2;
+  is.foot = 0xF;
+  is.lead.sec = 0xF;
+  is.lead.src = 0x1;
+  is.oc.unit = Unit::Mem;
+  is.oc.mk = MemKind::Load;
+  is.oc.reads = 1;
+  is.oc.base_src = 0;
+  is.oc.gdst = true;
+  in.iss[kSlotP0] = is;
+  for (unsigned k = 1; k != 4; ++k) {
+    in.iss[kSlotP0 + k] = Issue();
+    in.iss[kSlotP0 + k]->cont = true;
+    in.iss[kSlotP0 + k]->tag = is.tag;
+    in.iss[kSlotP0 + k]->tid = is.tid;
+  }
+  long slot = -1;
+  for (unsigned k = 0; k != kAddrLaunch + 4 && slot < 0; ++k) {
+    Out o = k == 0 ? e.step(in) : e.step();
+    if (!o.addrs.empty()) slot = long(o.addrs[0].slot);
+  }
+  if (e.failed("")) {
+    why = "the load was refused";
+    return false;
+  }
+  if (slot != 2) {
+    why = "address on P" + std::to_string(slot) + ", not P2 (the data's lowest pipe)";
+    return false;
+  }
+  return true;
+}
+void testAddrSlot() {
+  g_test = "addr-slot";
+  std::string why;
+  const bool ok = addrSlotOk("", why);
+  EXPECT(ok, "%s", why.c_str());
+  CONTROL("addr-union-lead", !addrSlotOk("addr-union-lead", why), "addr-union-lead passed the address-slot check");
+}
+
 int main(int argc, char **argv) {
   for (int i = 1; i < argc; ++i)
     if (!std::strcmp(argv[i], "-v")) g_verbose = true;
@@ -866,6 +952,8 @@ int main(int argc, char **argv) {
   testSfuNarrow();
   testIdle();
   testAddrCycle();
+  testMemOwned();
+  testAddrSlot();
   std::printf("rcu-test: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
   return g_fail ? 1 : 0;
 }
