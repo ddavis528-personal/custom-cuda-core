@@ -91,6 +91,14 @@ state and TI's handover list: search it, don't read it whole).
    Nothing to build. SW (rev 54): SWEEP-15 leaves rzr9cy out; the next
    sweep takes it once the bad_conn14 resolution (IN-141) is pushed, so
    the TI merge push follows right after the strap push.
+   DI-289 (rev 337): dcu_bctl's bank is a strap port (gate-scratch/DI-strap
+   107152b97, waits on 87799acd3); bk1..7 dropped again in 04e1608a8.
+   RI-125 (rev 177, Needs IN, RA): rcu_bank_slice K as strap ksec_cr00h
+   passes (gate-scratch/RI-strap 46766b518). Asks: say when "strap": true
+   is accepted (answer in the strap-push row, naming the commit); ON RI's
+   ADOPTION reaching IN's tree, drop rcu_bank_slice_k0/_k2/_k3 from
+   heavy-units.json and reword check-cg.py's "rcu_bank_slice_k2's 650 s"
+   comment (not before: the units still run until then).
    Gate records PUSHED d12754114 (SCOPED PASS 40/40), IN-140 written.
    NEXT after the strap push: merge TI's branch (IN-141 recipe; trial
    verified check-1d controls; tree lint clean needs TI's OOE fixes, which
