@@ -922,6 +922,55 @@ rp("      fbrt_q_ca02h <= ({2{dmdf_ca02h}} & fbvu_ca02h) | ({2{!dmdf_ca02h}} & f
    "      fbgs_q_ca02h <= {NT{dmdf_ca02h & !fchg_ca02h}} & fbv1_ca02h;   // step 172\n"
    "      fbrt_q_ca02h <= ({2{fbg_ca02h}} & fbgu_ca02h) | ({2{!fbg_ca02h}} & fbrt_q_ca02h);\n"
    "      fbrw_q_ca02h <= ({5{fbg_ca02h}} & enc32(fbwh_q_ca02h)) | ({5{!fbg_ca02h}} & fbrw_q_ca02h);   // fbwh holds: no fchg at the decision\n")
+# step 173 (WA re:WI-99). (B) the gap mask is dead logic: dropped, and
+# fb_gap_occ asserts the victim's slot occupied in the gap (sim, and formal
+# #25 by induction); CCV_MUT_FB_KILLING drops !killing from fbon2, its
+# control. (P2) the fallback's decline cause leaves dcq's path: registered
+# as dcfq_q beside dcq_q and summed at the counters' increment, so it is
+# counted in the same cycle as before. (P1) fbr's clear from a registered
+# res & hpkd (fbrc_q): the reservation drops a cycle later; set wins.
+import re
+rp("  logic [NT-1:0]   fbgm_ca02h;     // its mask on the allocating pickers\n"
+   "`ifdef CCV_MUT_FB_GAP_OPEN   // run-rtl.sh's mutant: the gap cycle leaves the victim's slot open\n"
+   "  assign fbgm_ca02h = '0;\n"
+   "`else\n"
+   "  assign fbgm_ca02h = fbgs_q_ca02h;\n"
+   "`endif\n",
+   "  logic            fbrc_q_ca02h;   // step 173: the reserved waiter took its slot, a cycle ago\n"
+   "  logic [3:0]      dcfq_q_ca02h;   // step 173: the fallback's decline cause (credit, place, cap, kill), registered\n"
+   )
+rp("  logic          fbon2_ca02h;\n",
+   "  logic          fbon2_ca02h;\n"
+   "  logic            fbkg_ca01h;     // the fallback's kill guard\n"
+   "`ifdef CCV_MUT_FB_KILLING   // formal #25's control: a fallback decided during a kill\n"
+   "  assign fbkg_ca01h = 1'b1;\n"
+   "`else\n"
+   "  assign fbkg_ca01h = !killing_ca01h;\n"
+   "`endif\n")
+rp("  assign tfr_ca02h = ~t1v_v_ca02h & ~({NT{fbr_q_ca02h}} & (NT'(1) << fbrt_q_ca02h)) & ~fbgm_ca02h;   // step 172\n",
+   "  assign tfr_ca02h = ~t1v_v_ca02h & ~({NT{fbr_q_ca02h}} & (NT'(1) << fbrt_q_ca02h));\n")
+rp("  assign f1_ca02h = ~t1occ_ca02h & ~({NT{fbr_q_ca02h}} & fbts_ca02h) & ~c1hs_ca02h & ~fbgm_ca02h;   // step 172\n"
+   "  `CCV_ASSERT(fb_gap_held, rst_r02h || (!(|(fbgs_q_ca02h & f1_ca02h)) && !(|(fbgs_q_ca02h & tfr_ca02h))))\n",
+   "  assign f1_ca02h = ~t1occ_ca02h & ~({NT{fbr_q_ca02h}} & fbts_ca02h) & ~c1hs_ca02h;\n"
+   "  // step 173 (WA re:WI-99 (B)): the victim's slot is occupied through the gap, so no picker can take it\n"
+   "  `CCV_ASSERT(fb_gap_occ, rst_r02h || (fbgs_q_ca02h & ~(t1occ_ca02h & t1v_v_ca02h)) == '0)\n")
+n = s.count("fbge_q_ca02h & !killing_ca01h &"); assert n == 5, n
+s = s.replace("fbge_q_ca02h & !killing_ca01h &", "fbge_q_ca02h & fbkg_ca01h &")
+s, n = re.subn(r"2'\((dct_\w*ca02h\[[0-5]\]) \+ dcf_\w*ca02h\[[0-5]\]\)", r"2'(\1)", s); assert n == 36, n
+rp("  assign fbrn_ca02h = !fchg_ca02h & (fbg_ca02h | (fbr_q_ca02h & !(res_ca02h & hpkd_ca02h)));   // step 172",
+   "  assign fbrn_ca02h = !fchg_ca02h & (fbg_ca02h | (fbr_q_ca02h & !fbrc_q_ca02h));   // step 173: set wins")
+rp("((res_ca02h & hpkd_ca02h) ? 1'b0 : fbr_q_ca02h)", "(fbrc_q_ca02h ? 1'b0 : fbr_q_ca02h)")
+rp("fbrt_q_ca02h <= '0; fbgs_q_ca02h <= '0;\n", "fbrt_q_ca02h <= '0; fbgs_q_ca02h <= '0; fbrc_q_ca02h <= 1'b0;\n")
+rp("      fbgs_q_ca02h <= {NT{dmdf_ca02h & !fchg_ca02h}} & fbv1_ca02h;   // step 172\n",
+   "      fbgs_q_ca02h <= {NT{dmdf_ca02h & !fchg_ca02h}} & fbv1_ca02h;   // step 172\n"
+   "      fbrc_q_ca02h <= fbr_q_ca02h & res_ca02h & hpkd_ca02h;   // step 173\n")
+rp("  assign dc_en_ca02h = dm_en_ca02h | dcq_nz_ca02h;\n",
+   "  assign dc_en_ca02h = dm_en_ca02h | dcq_nz_ca02h | (|dcfq_q_ca02h);   // step 173\n")
+rp("      edmf_q_ca02h <= 1'b0;\n    end else if (dc_en_ca02h) begin\n",
+   "      edmf_q_ca02h <= 1'b0; dcfq_q_ca02h <= '0;\n    end else if (dc_en_ca02h) begin\n"
+   "      for (int i = 0; i < 4; i++) dcfq_q_ca02h[i] <= dcf_ca02h[2 + i][0];   // step 173\n")
+rp("    for (int i = 0; i < 6; i++) cinc_ca02h[2 + i] = dcq_q_ca02h[i];\n",
+   "    for (int i = 0; i < 6; i++) cinc_ca02h[2 + i] = dcq_q_ca02h[i] + ((i >= 2) ? {1'b0, dcfq_q_ca02h[(i >= 2) ? i - 2 : 0]} : 2'd0);   // step 173\n")
 open(p, "w").write(s)
 PY
 rm -rf "$t"

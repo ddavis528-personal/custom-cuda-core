@@ -187,6 +187,7 @@ struct Model {
   int fbw = -1;
   unsigned fbrw = 0, fbrt = 0;
   bool fbg = false;   // WA re:WI-98 (a): the reservation's gap cycle (the RTL's fbgs_q); fbr follows a cycle later
+  bool fbrc = false;  // WA re:WI-99 (P1): the reserved waiter took its slot last cycle (the RTL's fbrc_q); fbr clears a cycle on
   unsigned fbgw = 0, fbgt = 0;
   bool fnv = false, d1v = false, apq = false;
   bool wk = false, wsent = false;   // the trio's wake level last cycle, and a dir-1 send since it rose (re:PI-24)
@@ -309,6 +310,7 @@ struct Model {
     const unsigned fbrw0 = fbrw, fbrt0 = fbrt;
     const bool fbg0 = fbg;   // the gap: the victim's slot held from the pickers, fbr set from it
     const unsigned fbgt0 = fbgt;
+    if (fbrc) { fbr = false; fbrc = false; }   // the delayed clear; a set this cycle wins
     if (fbg0) { fbr = true; fbrt = fbgt; fbrw = fbgw; fbg = false; }
     pv = Rows{c, t1v, t1c, t1r, s, pf, prs, mig, unx, ord};
     pvv = true;
@@ -587,8 +589,8 @@ struct Model {
         auto held = [&](unsigned w) { return hold && (int(w) == k.q || int(w) == k.p || int(w) == k.o || (k.r >= 0 && int(w) == k.rw)); };
         auto t1held = [&](unsigned t) { return hold && (int(t) == k.slot || (k.r >= 0 && int(t) == k.rt)); };
         for (unsigned t = 0; t < kNT && n.slot < 0; ++t)
-          if (!occ(t) && !(fbr0 && t == fbrt0) && !(fbg0 && t == fbgt0) && !t1held(t)) n.slot = int(t);
-        if (fbg0 && !occ(fbgt0)) hit("fb_gap_slot_free");   // the slot left in the gap: unreached (a fallback is never in a kill; the victim frees 2+ cycles on)
+          if (!occ(t) && !(fbr0 && t == fbrt0) && !t1held(t)) n.slot = int(t);
+        if (fbg0 && !occ(fbgt0)) hit("fb_gap_slot_free");   // the slot free in the gap: unreached (a fallback is never in a kill; the victim frees 2+ cycles on); the RTL's fb_gap_occ
         if (fbr0 && fbrd && !occ(fbrt0) && !t1held(fbrt0) && !held(fbrw0) && (sq(fbrw0) || sp(fbrw0))) {
           n.r = int(fbrw0); n.rslot = int(fbrt0); n.rq = sq(fbrw0);
         }
@@ -712,7 +714,7 @@ struct Model {
       }();
       x.t1 = slot; t1v[slot] = true; t1c[slot] = w;
       leave(w); unjoin(w);
-      if (to_res) fbr = false;
+      if (to_res) fbrc = true;
       if (launch) {
         x.st = A; t1r[slot] = int(nr);
         ev[0] = true;
