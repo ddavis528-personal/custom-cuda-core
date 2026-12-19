@@ -435,7 +435,25 @@ private:
       cred_ent_[b] += o.ent_ret >> b & 1u;
       cred_std_[b] += o.std_ret >> b & 1u;
     }
-    {
+    // dcu_cred (MA 636 (2), DI-278 (2)): the valid is the OR of the bits, so
+    // a child's flops take them a cycle before the valid leads, and the
+    // payload lands from a second stage the cycle after (the channel's lead
+    // then landing). The model takes the same two cycles: what this cycle
+    // gathers is sent two cycles on.
+    if (cred_snd_v_ && can(c.dcu_cred, 0)) {
+      Bits b = msgOf(c.dcu_cred);
+      put(b, c.dcu_cred, "ent_ret", cred_snd_ent_);
+      put(b, c.dcu_cred, "std_ret", cred_snd_std_);
+      send(c.dcu_cred, 0, b, makeUid(IdClass::kNone, 0));
+      cred_snd_v_ = false;
+    }
+    if (!cred_snd_v_ && cred_dly_v_) {
+      cred_snd_v_ = true;
+      cred_snd_ent_ = cred_dly_ent_;
+      cred_snd_std_ = cred_dly_std_;
+      cred_dly_v_ = false;
+    }
+    if (!cred_dly_v_) {
       uint64_t ent = 0, std = 0;
       for (unsigned b = 0; b != ccv::kDcuBanks; ++b) {
         if (cred_ent_[b]) ent |= uint64_t(1) << b;
@@ -445,11 +463,10 @@ private:
       // spent, at the first chance, which MIU must refuse by name (MA-25).
       const bool extra = k_.brk == "dcu-extra-credit" && !extra_sent_;
       if (extra) ent |= 1;
-      if ((ent || std) && can(c.dcu_cred, 0)) {
-        Bits b = msgOf(c.dcu_cred);
-        put(b, c.dcu_cred, "ent_ret", ent);
-        put(b, c.dcu_cred, "std_ret", std);
-        send(c.dcu_cred, 0, b, makeUid(IdClass::kNone, 0));
+      if (ent || std) {
+        cred_dly_v_ = true;
+        cred_dly_ent_ = ent;
+        cred_dly_std_ = std;
         for (unsigned k = 0; k != ccv::kDcuBanks; ++k) {
           if (cred_ent_[k]) --cred_ent_[k];
           if (cred_std_[k]) --cred_std_[k];
@@ -487,9 +504,15 @@ private:
   const unsigned prb_ack_ = chanId("ccv_dcu_mlc_probe_ack");
   bool extra_sent_ = false;
   std::array<unsigned, ccv::kDcuBanks> cred_ent_{}, cred_std_{};
+  // dcu_cred's two stages: the returns gathered last cycle (dly), and
+  // those gathered the cycle before, sent this one (snd).
+  bool cred_dly_v_ = false, cred_snd_v_ = false;
+  uint64_t cred_dly_ent_ = 0, cred_dly_std_ = 0;
+  uint64_t cred_snd_ent_ = 0, cred_snd_std_ = 0;
   bool credOwed() const {
     for (unsigned b = 0; b != ccv::kDcuBanks; ++b)
-      if (cred_ent_[b] || cred_std_[b]) return true;
+      if (cred_ent_[b] || cred_std_[b] || cred_dly_v_ || cred_snd_v_)
+        return true;
     return false;
   }
   bool busy() const override { return core_.busy() || ue_owed_ || credOwed(); }

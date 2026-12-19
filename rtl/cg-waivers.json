@@ -278,6 +278,17 @@
    "credit": true
   },
   {
+   "module": "dcu_cred",
+   "rule": "CG-1",
+   "target": "cv_q_cc05h ent_q_cc05h std_q_cc05h",
+   "max_flops": 17,
+   "measured_flops": 17,
+   "credit": true,
+   "by": "DI (MA 636 (2), the DCU tab; Daniel's ruling on RI-14, RA rev 88, DA rev 110)",
+   "date": "2026-12-19",
+   "why": "ccv_dcu_miu_cred's valid, driven from its flop, and the first stage of its payload (the second, loaded under the valid's flop, is gated) (NGD-5: the OR of the banks' returns cannot sit in ccv_dcu between bctl and bstd): each bank's entry return (dcu_bctl ent_ret) and store-data return (dcu_bstd ret) captured as it arrives, 16 bits, and their OR, 1. The only enable that names a return is the return itself, an input (CG-5), so the capture is written every cycle. rst_cr01h_n sits within the module's own allowance. Credit-return pulse flops are charged to the receiving block's per-instance 2%, marked credit (Daniel's ruling on RI-14)."
+  },
+  {
    "module": "dcu_rarb",
    "rule": "CG-1",
    "target": "crf_q_cc06h",

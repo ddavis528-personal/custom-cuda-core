@@ -46,6 +46,12 @@ case "$unit" in
     vl dcu_mon "+define+CCV_CTL_MON_NO_PRB" "" "$PWD/rtl/dcu/dcu_mon.sv" "$PWD/test/dcu/mon_tb.cpp" ;;
   dcu_cap)
     vl dcu_cap "" "" "$PWD/rtl/dcu/dcu_cap.sv" "$PWD/test/dcu/cap_tb.cpp" ;;
+  dcu_cap_dcrd)   # the control build: a dropped lookup's credit withheld (DI-278 (1))
+    vl dcu_cap "+define+CCV_CTL_CAP_DROP_NO_CREDIT" "" "$PWD/rtl/dcu/dcu_cap.sv" "$PWD/test/dcu/cap_tb.cpp" ;;
+  dcu_cred)
+    vl dcu_cred "" "" "$PWD/rtl/dcu/dcu_cred.sv" "$PWD/test/dcu/cred_tb.cpp" ;;
+  dcu_cred_eo)   # the control build: the valid sees only the entry returns (MA 636 (2))
+    vl dcu_cred "+define+CCV_CTL_CRED_ENT_ONLY" "" "$PWD/rtl/dcu/dcu_cred.sv" "$PWD/test/dcu/cred_tb.cpp" ;;
   dcu_btag)
     vl dcu_btag "" "" "$PWD/rtl/common/ccv_common_array_scan.sv" "$PWD/rtl/macro/ccv_common_rf_1r1w.sv" \
       "$PWD/rtl/ctech/sim/ccv_common_ctech_icg.sv" "$PWD/rtl/clk/ccv_common_array_cg.sv" \

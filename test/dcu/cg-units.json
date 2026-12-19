@@ -18,6 +18,22 @@
    }
   },
   {
+   "name": "dcu_cred",
+   "module": "dcu_cred",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/dcu/dcu_cred.sv"
+   ],
+   "params": {},
+   "clock": "dcu_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/dcu/cg-build.sh dcu_cred {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "dcu_cred"
+   }
+  },
+  {
    "name": "dcu_btag",
    "module": "dcu_btag",
    "files": [

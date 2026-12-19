@@ -39,8 +39,14 @@
 #            ccv_cru_dcu_cfg (MA rev 520, 528; MA-72 (3)) against a model of
 #            the DCU model's cfgAccess, and its control noclamp (the fields
 #            unclamped), which must fail
-#   dcu_cap: test/dcu/cap_tb.cpp, one request slot's capture, and its control
-#            early (the payload taken with its valid), which must fail
+#   dcu_cap: test/dcu/cap_tb.cpp, one request slot's capture and its channel
+#            credit, and its controls early (the payload taken with its
+#            valid) and dropcrd (CCV_CTL_CAP_DROP_NO_CREDIT), which must fail
+#   dcu_cred: test/dcu/cred_tb.cpp, ccv_dcu_miu_cred's valid a cycle, and its payload two,
+#            after the banks' entry and store-data returns (MA 636 (2)),
+#            and its controls nodelay (the bits expected as they arrive) and samepay (the payload in its valid's cycle),
+#            which must fail, and entonly (CCV_CTL_CRED_ENT_ONLY), which must
+#            trip cred_valid_is_or
 #   dcu_btag: test/dcu/btag_tb.cpp, one bank's tag RFs and compare, and its
 #            controls highest (the highest slot picked), xbusy (a relook taken
 #            beside a lead) and wbr (a same-edge
@@ -220,6 +226,12 @@ done
 test/dcu/cg-build.sh dcu_mon_nprb "$B/dcu_mon_nprb" >"$B/dcu_mon_nprb.build.log" 2>&1
 control dcu_mon_nprb noprb
 control dcu_cap early
+test/dcu/cg-build.sh dcu_cap_dcrd "$B/dcu_cap_dcrd" >"$B/dcu_cap_dcrd.build.log" 2>&1
+control dcu_cap_dcrd dropcrd
+bench dcu_cred test/dcu/cg-build.sh dcu_cred "$B/dcu_cred" -- "$B/dcu_cred/tb"
+control dcu_cred nodelay
+control dcu_cred samepay
+asserts entonly dcu_cred_eo cred_valid_is_or   # the valid without the store returns
 bench dcu_btag test/dcu/cg-build.sh dcu_btag "$B/dcu_btag" -- "$B/dcu_btag/tb"
 control dcu_btag highest
 control dcu_btag wbr
