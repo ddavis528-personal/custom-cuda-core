@@ -40,7 +40,14 @@ state and TI's handover list: search it, don't read it whole).
   (`notice.py fresh`, then `git merge --no-edit -q in-handoff`) for each
   gate-push. `/home/user/custom-cuda-core`: the hook's checkout; bring it
   to origin after a push.
-- Origin tip 42935280c (DI-277 DCU svh scope; 74e7f8d9e per-writer {i}
+- Origin tip 57a293b58: tools/gate-times.py (report / regated; Daniel's
+  runtime tracking, phase 1 on IN's own logs: cg 25%, ngd 17%, ooe_rtl 16%
+  of section time; 37 of 66 gates ALL-scoped, gate-scope.py 14%, verify.sh
+  7%; re-gated 17% of scoped section time, all in 6 peer-merge gates).
+  ASKED DANIEL: every agent's gate-push writes docs/gate-times/<PREFIX>.jsonl
+  so sweeps gather all agents' records? Build phase 2 only on his answer.
+  regated: --repo DIR --session <own id> --own <branch>.
+  Before it, 42935280c (DI-277 DCU svh scope; 74e7f8d9e per-writer {i}
   loops, DI-274), after 2172c2041 (interim-sums.json MA 630 / DI-272 (a);
   9c73d66b6 per-kind CCV-L23 key "<child>[*].<input>", MA 632); both SCOPED
   PASS 40/40; IN-134 answered all, DI and MA rung. DI's interim ccv_dcu
