@@ -39,7 +39,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 574, OA 727, TI 922, IS 240, CP 187, WA 212, SA 8, FA 142, FI 58, EI 60, OI 613, IN 74. Others as
+AR 574, OA 727, TI 922, IS 240, CP 187, WA 212, SA 8, FA 143, FI 58, EI 62, OI 613, IN 74. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -63,7 +63,10 @@ source a1c70b703 (merged 83e12b252).
   RTL at 41.8; fix (1) EI's; fix (2) approved (head state a cycle late,
   crack remainder waits 2 cycles; chwidth.multi n: 3ceil(n/6)-2 vs
   2ceil(n/6)-1) on a directed microtest. pay_d: use D15 (1)'s E flops.
-  sm port ~27: EI tries first. dec_slot sl_en 74% medium returns if still <75%.
+  sm port ~27: EI tries first. EI-28 (FA rev 143): fix (2) built and
+  cycle-exact; 'both hosts' = directed RTL run now + skeleton/SV-hosted
+  microtest at ccv_dec (open at DEC M0 until then). dec_slot NGD still
+  25.8-27.3, cross-slot 28.4: EI brings options; no waiver meanwhile. dec_slot sl_en 74% medium returns if still <75%.
 0. FI and EI are running (FI session_01QPk2jy4whnqUopUEDf9P7d, EI
    session_01QPk2jxdcwgxmjTki7d4e5s; they fill their roster lines). Their
    first rows FI-1..6, EI-1..6 answered as FET F15 and DEC D11 (FA rev 51).
