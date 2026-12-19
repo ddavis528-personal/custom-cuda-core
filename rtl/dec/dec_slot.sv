@@ -506,12 +506,13 @@ module dec_slot
   // one warp). One clock gate, enabled while the slot offers anything or
   // may (scnt, X1), and at the clear and the reset.
   logic [NQ-1:0] rdin_cd02h;         // rdi after this cycle
+  // AND-OR on D (the group's enable stays the if; the pop, from the
+  // selection's inputs, only chooses what it writes).
   always_comb begin
-    rdin_cd02h = rdi_cd02h;
-    for (int p = 1; p < NH + 1; p++)
-      if (po_cd02h[p])
-        for (int k = 0; k < NQ; k++) rdin_cd02h[k] = rdi_cd02h[(k + NQ - p) % NQ];
-    if (kall_cd02h) rdin_cd02h = wpe_cd02h;
+    rdin_cd02h = {NQ{kall_cd02h}} & wpe_cd02h;
+    for (int p = 0; p < NH + 1; p++)
+      for (int k = 0; k < NQ; k++)
+        rdin_cd02h[k] = rdin_cd02h[k] | (!kall_cd02h && po_cd02h[p] && rdi_cd02h[(k + NQ - p) % NQ]);
   end
   logic [QW:0] scntn_cd02h;          // scnt after this cycle
   assign scntn_cd02h = kall_cd02h ? '0 : scnt_cd02h + (QW + 1)'(nw_cd01h) - (QW + 1)'(ps_cd02h);

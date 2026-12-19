@@ -16,7 +16,7 @@
    "bench": {
     "build": "test/dec/cg-build.sh dec {dir}",
     "run": "{dir}/tb --cg {scenario} {vcd}",
-    "scope": "dec_tbtop.g_s[1].u_slot"
+    "scope": "dec_tbtop.g_s[0].u_slot"
    }
   },
   {
