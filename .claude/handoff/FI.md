@@ -76,8 +76,8 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
    the send flop (FA rev 107).
 2. With the SWEEP that carries OI's 9aa704b74 and TI's 7763534b4: close
    FI-18 (b); fet_block reads ccv::kFetPredBtfn in place of the knob.
-3. M0 left: an end-of-run conservation check needs a block end hook
-   (TI's, not raised); FI-15 (TI-881 order departures); TI-885 (c), (h)
+3. M0 left: an end-of-run conservation check: FI-25 (FI rev 62) asks TI
+   for atEnd(bool finished) in stub.h; build FET's check when it lands; FI-15 (TI-881 order departures); TI-885 (c), (h)
    (inval handle: wire ccv_cru_fet_inval/inval_done then).
 4. Report lb_half_lost if over 1% of I-cache reads (FI-8). Waiting:
    FA-26 (1), (2), FA-10 (OI), EI-5.
@@ -88,5 +88,5 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 branch is a note (IN-123, IN's a5c2a69ce, FI-22 closed). Until that
 reaches a SWEEP, read an exit 1 from the sender's branch alone as the note.
 
-FI 61, FA 131, FET spec tab 147, Conventions 24, TI 908, OI 635, OA 717, IN 107, EI 1, SA 8. Other tabs not
+FI 62, FA 131, FET spec tab 147, Conventions 24, TI 908, OI 635, OA 717, IN 107, EI 1, SA 8. Other tabs not
 yet read since a bookmark. Older state: .claude/handoff/FI/history.md.
