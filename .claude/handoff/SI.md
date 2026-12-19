@@ -18,8 +18,8 @@ the live doc, now rev 118, wins). Started by Daniel 2026-12-17. Session home ins
 - Never edit a tree a gate uses; draft in the scratchpad.
 
 ## Register
-- SI tab node 9785b528-4b5f, rev 34 (rows table m8yvbw8rqgz.697, responses
-  m8yvbw8rqgz.759). Last minted SI-17 (SA, rung "next"): syu_front's rulings
+- SI tab node 9785b528-4b5f, rev 36 (rows table m8yvbw8rqgz.697, responses
+  m8yvbw8rqgz.759). Last minted SI-18 (SA: syu_bar split). SI-17 (SA, agreed at SA rev 55): syu_front's rulings
   (credits a cycle late, forced; credit outputs required 20; inputs 0/3.0;
   depth restructure; CG-3 waiver on the queue valid bits). SI-16 closed by
   S17. SI-14 ruled at SYU rev 118; write re:SI-14 (close-out, not rung) with
@@ -29,9 +29,9 @@ the live doc, now rev 118, wins). Started by Daniel 2026-12-17. Session home ins
   Open with IN: SI-4 counts -- after the push tell IN 49 tests (+3
   front-only), 34 controls, census 57/57 + 21/21, units syu_ctx, syu_ans,
   syu_front. Nit for IN: gate-scope.py's sim/syu/ comment predates rtl/syu/.
-- Bookmarks: AR 589, OA 709, IS 248, TI 918, SA 53, IN 117, OI 639, CP 191,
+- Bookmarks: AR 589, OA 709, IS 248, TI 918, SA 55, IN 117, OI 639, CP 191,
   RA 240, RI 166, MA 595, MI 236, DA 155, WA 210, WI 146, PI 83, SW 50,
-  FA 79, SI 34, SYU 120, Conventions 24.
+  FA 79, SI 36, SYU 124, Conventions 24.
 - IN's gate contract (IN tab rev 67): sim/syu/run-tests.sh prints a PASS
   line; test/syu/run-rtl.sh is the syu_rtl section (IN-133).
 
@@ -40,7 +40,9 @@ the live doc, now rev 118, wins). Started by Daniel 2026-12-17. Session home ins
    /root/ccv-logs/job-gate-push-20261219-202051-26834.log): on pass, re:SI-14
    and re:SI-4 (ring IN). Then merge si-p6 (scratchpad p2, cfedcb5cf + the
    handoff) into the main tree, notice.py fresh, gate-push again.
-0. syu_front done on si-p6 (SI/front.md); wait for SA on SI-17. Then
+0. syu_front done on si-p6 (SI/front.md); SA agreed SI-17 (SA rev 55;
+   re:SI-17 rung). syu_bar's split is SI-18 (SI tab rev 36, rung next):
+   wait for SA's ruling (brief SI/bar-brief.md). Then
    cm32/cm128 under the model for SI-17 (1) (cm128 ~7 GB, never beside
    check-cg). Next module: syu_bar, and its split proposal for SA; bar owes
    front chk/mla/mlsl/xhold and ans xr/mt/mkn/mkm/maux/bhold at arrival <= 3.
@@ -56,6 +58,7 @@ the live doc, now rev 118, wins). Started by Daniel 2026-12-17. Session home ins
 - SI/model.md: the model's cycle semantics, choices, gaps (read before
   changing sim/syu/).
 - SI/ans.md: syu_ans's structure, numbers and tools (S16, SI-14).
+- SI/bar-brief.md: syu_bar's spec and model, condensed (for SI-18).
 - SI/front.md: syu_front's structure, numbers and tools (S17, SI-17);
   SI/s17.md, S17 condensed.
 - SI/rtl-checklist.md: the RTL rules as SI applies them.
