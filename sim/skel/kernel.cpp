@@ -5808,9 +5808,12 @@ private:
   /// demoted before the kill (below). Control fet-kill-waits-exited: it
   /// waits on both again.
   void onKill(uint32_t mask, unsigned) override {
-    // A killed warp's open restore beats drop, as PCA drops its rows (PI-31).
+    // A killed warp's open restore beats drop, as PCA drops its rows, and
+    // its demotion beats still queued are cancelled (PI-31; FI's terms).
     for (unsigned b = 0; b != 32; ++b)
       if (mask >> b & 1u) pca_in_.drop(b);
+    for (auto it = pca_q_.begin(); it != pca_q_.end();)
+      it = mask >> (it->w & 31) & 1u ? pca_q_.erase(it) : std::next(it);
     for (auto &w : warps_)
       if (mask >> (w.first & 31) & 1u) {
         // Demoted before the kill: its epoch notice came at the demotion and

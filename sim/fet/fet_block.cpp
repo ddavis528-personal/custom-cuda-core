@@ -91,12 +91,76 @@ private:
   /// its beats named (trace-only, for the identity and the kernel's checks).
   std::map<unsigned, uint64_t> boundary_;
   std::map<unsigned, uint32_t> rewound_;
-  /// FA-8 (TI-917): the divergence state goes to PCA in beats, one a cycle,
-  /// and comes back in beats, gathered whole before the core sees it. The
-  /// core's MigState is unchanged; the beats are this port's alone.
+  // ---- FA-8 beat adapter (TI, TI-917; FI's terms, FI tab rev 54) ------------
+  // The divergence state crosses ccv_fet_pca_mig and ccv_pca_fet_mig in beats
+  // (migbeats.h). The core is unchanged: it sends one MigState per demotion
+  // and takes one per restore. Out: the core may send while a whole state
+  // fits (no beats of an earlier demotion left, a credit for the next beat);
+  // the beats go one a cycle in order, and a kill cancels a killed warp's
+  // queued beats. In: beats gather in order (checked), and the core sees the
+  // state in the cycle the last lands (FET F16 (14), rev 141: a restore
+  // counts from its last beat); a killed warp's open beats drop whole.
   struct MigBeats { Bits packed; uint64_t at; unsigned w; unsigned beat; };
-  std::deque<MigBeats> pca_q_;
-  ccv::mig::Gather pca_in_;
+  std::deque<MigBeats> mig_out_;
+  ccv::mig::Gather mig_in_;
+  bool migFree() { return mig_out_.empty() && can(ch().fet_pca, 0); }
+  bool migBusy() const { return !mig_out_.empty(); }
+  void migKill(uint32_t mask) {
+    for (unsigned b = 0; b != 32; ++b)
+      if (mask >> b & 1u) mig_in_.drop(b);
+    for (auto it = mig_out_.begin(); it != mig_out_.end();)
+      it = mask >> (it->w & 31) & 1u ? mig_out_.erase(it) : std::next(it);
+  }
+  /// Takes a beat if one is in; the whole state once its last has landed.
+  std::optional<F::MigState> migReceive(uint64_t &tid) {
+    const Ch &c = ch();
+    if (!has(c.pca_fet, 0)) return std::nullopt;
+    const Receiver::Msg mm = take(c.pca_fet, 0);
+    const unsigned w = unsigned(get(mm.payload, c.pca_fet, "warp_id"));
+    Bits packed;
+    std::string err;
+    const bool whole = mig_in_.take(w, unsigned(get(mm.payload, c.pca_fet, "mig_beat_idx")),
+                                    migBeatData(mm.payload, c.pca_fet), packed, err);
+    if (!err.empty()) k_.fail("fet model: PCA's restore beats: %s", err.c_str());
+    if (!whole) return std::nullopt;
+    const ccv::mig::State ms = ccv::mig::unpack(packed);
+    F::MigState st;
+    st.warp = w;
+    for (unsigned l = 0; l != kLanes; ++l) st.pc[l] = ms.pc_upper << ccv::kWPcWindow | ms.lane_pc[l] << 1;
+    st.live = ms.live;
+    st.ptr = ms.fair_ptr;
+    st.cnt = ms.fair_cnt;
+    tid = mm.tid;
+    return st;
+  }
+  /// A demotion's state: each lane's PC within the window, the upper bits
+  /// every live lane shares (IS-17), queued as beats.
+  void migQueue(const F::MigState &st, uint64_t at) {
+    ccv::mig::State g;
+    const uint64_t win = (uint64_t(1) << ccv::kWPcWindow) - 1;
+    uint64_t upper = ~uint64_t(0);
+    for (unsigned l = 0; l != kLanes; ++l) {
+      g.lane_pc[l] = (st.pc[l] & win) >> 1;
+      if (!(st.live >> l & 1u)) continue;
+      if (upper != ~uint64_t(0) && upper != st.pc[l] >> ccv::kWPcWindow)
+        k_.fail("fet model: warp %u's live lanes span two PC windows", st.warp);
+      upper = st.pc[l] >> ccv::kWPcWindow;
+    }
+    g.pc_upper = upper == ~uint64_t(0) ? 0 : upper;
+    g.live = st.live;
+    g.fair_ptr = st.ptr;
+    g.fair_cnt = st.cnt;
+    mig_out_.push_back({ccv::mig::pack(g), at, st.warp, 0});
+  }
+  /// The beats, one a cycle in order, a credit each (WA rev 199).
+  void migSend() {
+    const Ch &c = ch();
+    if (mig_out_.empty() || !can(c.fet_pca, 0)) return;
+    MigBeats &o = mig_out_.front();
+    send(c.fet_pca, 0, migBeatMsg(c.fet_pca, o.w, o.beat, o.packed), o.at);
+    if (++o.beat == ccv::mig::kBeats) mig_out_.pop_front();
+  }
+  // ---- end of the FA-8 beat adapter ------------------------------------------
   std::optional<F::KillIn> kill_;   ///< the mask landed now (onKill runs before work)
   std::deque<Q> itlbs_, fills_;
 
@@ -136,8 +200,7 @@ private:
 
   void onKill(uint32_t mask, unsigned epoch) override {
     kill_ = F::KillIn{mask, epoch};
-    for (unsigned b = 0; b != 32; ++b)
-      if (mask >> b & 1u) pca_in_.drop(b);   // its open restore beats drop (PI-31)
+    migKill(mask);   // FA-8 beat adapter
   }
   /// The ack leaves from the core's flop (F14 (1)).
   bool killQuiet(uint32_t) const override { return core_.killAcked(); }
@@ -177,7 +240,7 @@ private:
     return btid;
   }
 
-  bool busy() const override { return core_.busy() || !itlbs_.empty() || !fills_.empty() || !pca_q_.empty(); }
+  bool busy() const override { return core_.busy() || !itlbs_.empty() || !fills_.empty() || migBusy(); }
 
   /// The record FET's instruction must be, and its uid. Fails, naming the
   /// difference, when FET fetched something ccv-sim never issued there.
@@ -312,41 +375,24 @@ private:
                                unsigned(get(m, c.rau_fet_mig, "asid")),
                                get(m, c.rau_fet_mig, "code_bounds")};
     }
-    Bits pca_packed;
-    Receiver::Msg mm{};
-    bool pca_whole = false;
-    if (has(c.pca_fet, 0)) {
-      mm = take(c.pca_fet, 0);
-      std::string err;
-      pca_whole = pca_in_.take(unsigned(get(mm.payload, c.pca_fet, "warp_id")),
-                               unsigned(get(mm.payload, c.pca_fet, "mig_beat_idx")),
-                               migBeatData(mm.payload, c.pca_fet), pca_packed, err);
-      if (!err.empty()) k_.fail("fet model: PCA's restore beats: %s", err.c_str());
-    }
-    if (pca_whole) {
-      const ccv::mig::State ms = ccv::mig::unpack(pca_packed);
-      F::MigState st;
-      st.warp = unsigned(get(mm.payload, c.pca_fet, "warp_id"));
-      for (unsigned l = 0; l != kLanes; ++l)
-        st.pc[l] = ms.pc_upper << ccv::kWPcWindow | ms.lane_pc[l] << 1;
-      st.live = ms.live;
-      st.ptr = ms.fair_ptr;
-      st.cnt = ms.fair_cnt;
+    uint64_t mig_tid = 0;
+    if (std::optional<F::MigState> mst = migReceive(mig_tid)) {   // FA-8 beat adapter
+      const F::MigState &st = *mst;
       // Check side: the cursor resumes at the record the identity names,
       // in the oracle the restore bound (WI-26 (1)).
       Cursor &w = cur_[st.warp];
       w.orc = k_.orcIdx(st.warp);
       w.wrong = false;
       w.redir_epoch = -1;
-      if (uidClass(mm.tid) == IdClass::kInstr && w.orc < k_.orcs.size()) {
+      if (uidClass(mig_tid) == IdClass::kInstr && w.orc < k_.orcs.size()) {
         const auto &recs = k_.orcs[w.orc].recs;
         for (size_t i = 0; i != recs.size(); ++i)
-          if (warpSeq(w.orc, recs[i].seq) == uidSeq(mm.tid)) { w.next = i; break; }
+          if (warpSeq(w.orc, recs[i].seq) == uidSeq(mig_tid)) { w.next = i; break; }
       }
       in.mig = st;
     }
     if (kill_) { in.kill = kill_; kill_.reset(); }
-    in.pca_free = pca_q_.empty() && can(c.fet_pca, 0);
+    in.pca_free = migFree();   // FA-8 beat adapter: a whole state fits
     if (has(c.ooe_free, 0)) in.ckpt_free = get(take(c.ooe_free, 0).payload, c.ooe_free, "free_mask");
     if (has(c.miu_fet, 0)) in.itlb_refill = get(take(c.miu_fet, 0).payload, c.miu_fet, "itlb_refill");
     if (has(c.mlc_fet, 0)) {
@@ -400,23 +446,8 @@ private:
       fills_.push_back({0, r, makeUid(IdClass::kTxn, g_unowned_txn++)});
     }
     if (out.pca_mig) {
-      // A demotion's state to PCA: each lane's PC within the window, the
-      // upper bits every live lane shares (IS-17).
+      // A demotion's state to PCA (IS-17), as beats (the FA-8 adapter).
       const F::MigState &st = *out.pca_mig;
-      ccv::mig::State g;
-      const uint64_t win = (uint64_t(1) << ccv::kWPcWindow) - 1;
-      uint64_t upper = ~uint64_t(0);
-      for (unsigned l = 0; l != kLanes; ++l) {
-        g.lane_pc[l] = (st.pc[l] & win) >> 1;
-        if (!(st.live >> l & 1u)) continue;
-        if (upper != ~uint64_t(0) && upper != st.pc[l] >> ccv::kWPcWindow)
-          k_.fail("fet model: warp %u's live lanes span two PC windows", st.warp);
-        upper = st.pc[l] >> ccv::kWPcWindow;
-      }
-      g.pc_upper = upper == ~uint64_t(0) ? 0 : upper;
-      g.live = st.live;
-      g.fair_ptr = st.ptr;
-      g.fair_cnt = st.cnt;
       Cursor &w = cur_[st.warp];
       if (w.orc < k_.orcs.size()) {
         k_.parked[w.orc].rewound = rewound_[st.warp] == ~0u;
@@ -424,16 +455,11 @@ private:
       }
       auto b = boundary_.find(st.warp);
       const uint64_t at = b != boundary_.end() ? b->second : cursorUid(st.warp);
-      pca_q_.push_back({ccv::mig::pack(g), at, st.warp, 0});
+      migQueue(st, at);   // FA-8 beat adapter
       boundary_.erase(st.warp);
       rewound_.erase(st.warp);
     }
-    // The beats, one a cycle in order, a credit each (FA-8, WA rev 199).
-    if (!pca_q_.empty() && can(c.fet_pca, 0)) {
-      MigBeats &o = pca_q_.front();
-      send(c.fet_pca, 0, migBeatMsg(c.fet_pca, o.w, o.beat, o.packed), o.at);
-      if (++o.beat == ccv::mig::kBeats) pca_q_.pop_front();
-    }
+    migSend();   // FA-8 beat adapter
     if (!itlbs_.empty() && can(c.fet_miu, 0)) {
       send(c.fet_miu, 0, itlbs_.front().msg, itlbs_.front().tid);
       itlbs_.pop_front();
