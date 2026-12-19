@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 731, IS 217, CP 169, OI 636, RA 249, RI 171, MA 648, FA 86, SA 32,
-DA 156, MI 256, WA 180, DI 334, TI 890, AR 585, SW 40, IN 55. MA 556
+Conventions 24, OA 731, IS 217, CP 169, OI 636, RA 249, RI 171, MA 649, FA 86, SA 32,
+DA 156, MI 256, WA 180, DI 335, TI 922, AR 585, SW 40, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -118,6 +118,11 @@ Full detail of every item, word for word: `MA/open-work.md`.
   DI, TI): accepted; tp-idle is a per-cycle assert in ccv_dcu_svh.sv, cold
   and one-warm must fail on it first; TI's dpi_host teardown not needed
   for 2d. Off the branch until IN-132 (a).
+  Daniel (2026-12-19, in MA's session): a strap port is never folded; only a
+  parameter folds, and ports mean the instances are netlist-equivalent. MA 649
+  (Re DI-285, rung DI, IN): bctl moves to the port and meets 25 NGD unfolded
+  (MA suggests a one-hot strap). The eight bctl units (DI-287, 669c059d3)
+  stay until then. TI-935: teardown landed (3aa125f58); no answer needed.
   DI-285/286 (DI 333-334), IN-138 (IN 122): strap ports are built (IN
   87799acd3, under Daniel's ruling that a tied constant is no start point),
   and bord, bstd, btag and mshr use them. bctl keeps BANK because without
