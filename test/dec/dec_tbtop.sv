@@ -5,10 +5,13 @@
 // test/dec/dec_tb.cpp, which holds the ports to the DEC model, cycle by
 // cycle. Not a unit; the units are its children.
 //
-// The selection copies' checker (D13 (6), (10)): every cycle each
-// dec_slot's pop and cursor equal dec_emit's selection for that slot.
-// Its negative control, ctl[0], perturbs slot 2's copy of the credit
-// view (bit 0), which the checker must catch. ctl[1] hides kill_valid
+// The selection copies' checker (D13 (6), (10); D14 (4)): every cycle
+// each dec_slot's pop, its own flag and its copy of the credit view ((c1): the tables
+// its candidates and its composition read) equal dec_emit's, and each
+// dec_slot's own selected map (the one its copy reads) equals the one it
+// sends the others (the candidates are not compared, only the map
+// selected). Its negative control, ctl[0], perturbs slot 2's copy of the
+// credit view (bit 0), which the checker must catch. ctl[1] hides kill_valid
 // from dec_emit (control killx), which then marks no head killed and sends
 // a killed slot's picks: dec_emit_kill_held must catch it, and the
 // marking bin (kmark) stays empty.
@@ -45,8 +48,11 @@ module dec_tbtop
   output logic [NO*WU-1:0]                 uop_payload,
   input  logic [NO-1:0]                    uop_credit,
   input  logic [3:0]                       ctl,
-  // Observed: the credit view, the pointer, each slot's count.
+  // Observed: the credit views (plain: E holds a credit next cycle; cc,
+  // (c1)'s conservative one for the selection a cycle after next), the
+  // pointer, each slot's count.
   output logic [NO-1:0]                    cv,
+  output logic [NO-1:0]                    cc,
   output logic [1:0]                       ptr,
   output logic [4*NT-1:0]                  hcnt,
   output logic [NT-1:0]                    ne,
@@ -57,12 +63,13 @@ module dec_tbtop
 );
   `include "dec_fn.svh"
   logic [1:0] sl_ptr;
-  logic [NO-1:0] sl_cred;
+  logic [NO-1:0] sl_cc;
   logic [NT-1:0] sl_flag;
   logic [NT*NT-1:0] sl_older;
   logic [NT-1:0] kx;
   logic [NT*DEC_W_QS-1:0] qs;
   logic [NT*DEC_W_XN-1:0] xn;
+  logic [NT*DEC_W_SM-1:0] sm;
   logic [NT*NH*WE-1:0] hd;
   // The controls' flips of the heads dec_emit takes: hdgate's bit 0, and
   // lstx's list entry 0 (bit 0 of lst).
@@ -77,14 +84,14 @@ module dec_tbtop
   logic [NT*NH*ccv_params_pkg::CCV_W_WARP_ID-1:0] hw;
   for (genvar k = 0; k < NT; k++) begin : g_s
     logic [NO-1:0] cr;
-    assign cr = (k == 2) ? (sl_cred ^ NO'(ctl[0])) : sl_cred;
+    assign cr = (k == 2) ? (sl_cc ^ NO'(ctl[0])) : sl_cc;
     dec_slot #(.S(k)) u_slot (
       .dec_core_clk, .rst_n, .kill_valid, .kill_warp_mask,
       .fv(fv[2*k +: 2]), .fp0(fp[2*k]), .fp1(fp[2*k + 1]),
-      .sl_ptr_cd02h(sl_ptr), .sl_cred_cd02h(cr), .sl_flag_cd02h(sl_flag),
-      .sl_older_cd02h(sl_older), .sl_kx_cd02h(kx), .sl_qs_cd02h(qs), .sl_xn_cd01h(xn),
+      .sl_ptr_cd02h(sl_ptr), .sl_cc_cd01h(cr), .sl_flag_cd02h(sl_flag),
+      .sl_older_cd02h(sl_older), .sl_sm_cd02h(sm),
       .fcr(fcr[2*k +: 2]),
-      .kx_cd02h(kx[k]), .qs_cd02h(qs[k*DEC_W_QS +: DEC_W_QS]), .xn_cd01h(xn[k*DEC_W_XN +: DEC_W_XN]),
+      .sm_cd02h(sm[k*DEC_W_SM +: DEC_W_SM]), .kx_cd02h(kx[k]), .qs_cd02h(qs[k*DEC_W_QS +: DEC_W_QS]), .xn_cd01h(xn[k*DEC_W_XN +: DEC_W_XN]),
       .hd_cd02h(hd[k*NH*WE +: NH*WE]),
       .hw_cd02h(hw[k*NH*ccv_params_pkg::CCV_W_WARP_ID +: NH*ccv_params_pkg::CCV_W_WARP_ID]),
       .hcnt_cd02h(hcnt[4*k +: 4]), .ne_cd02h(ne[k])
@@ -93,23 +100,27 @@ module dec_tbtop
   dec_emit u_emit (
     .dec_core_clk, .rst_n,
     .kill_valid(kill_valid && !ctl[1]), .kill_warp_mask,
-    .kx_cd02h(kx), .qs_cd02h(qs), .xn_cd01h(xn), .hd_cd02h(hd ^ hdf ^ hlf), .hw_cd02h(hw),
-    .sl_ptr_cd02h(sl_ptr), .sl_cred_cd02h(sl_cred), .sl_flag_cd02h(sl_flag),
+    .sm_cd02h(sm), .kx_cd02h(kx), .qs_cd02h(qs), .xn_cd01h(xn), .hd_cd02h(hd ^ hdf ^ hlf),
+    .hw_cd02h(hw), .sl_ptr_cd02h(sl_ptr), .sl_cc_cd01h(sl_cc), .sl_flag_cd02h(sl_flag),
     .sl_older_cd02h(sl_older),
     .uop_valid, .uop_payload, .uop_credit, .uop_stall('0)
   );
-  assign cv = sl_cred;
+  assign cv = u_emit.cv_cd02h;
+  assign cc = u_emit.cc_cd01h;
   assign ptr = sl_ptr;
 
   // The copies' checker (D13 (6), (10)).
   logic [NT-1:0] same;
   for (genvar k = 0; k < NT; k++) begin : g_cmp
     assign same[k] = g_s[k].u_slot.po_cd02h == u_emit.sel_cd02h.pop[k*3 +: 3] &&
-                     g_s[k].u_slot.cs_cd02h == u_emit.sel_cd02h.cur[k*4 +: 4];
+                     g_s[k].u_slot.smi_cd02h == g_s[k].u_slot.smp_cd02h &&
+                     g_s[k].u_slot.ctq_cd02h == u_emit.ct_cd02h &&
+                     g_s[k].u_slot.fso_cd02h == u_emit.fl_cd02h[k] &&
+                     g_s[k].u_slot.fsp_cd02h == u_emit.fl_cd02h[k];
   end
   always @(posedge dec_core_clk) begin
     if (u_emit.rstd_cr02h_n)
-      assert (same == '1) else $error("dec_sel_copy: a dec_slot's pop or cursor differs from dec_emit's (%b)", same);
+      assert (same == '1) else $error("dec_sel_copy: a dec_slot's pop, credit view or flag differs from dec_emit's, or its map's copies differ (%b)", same);
   end
 
   // dec_emit's gated heads (D15 (1)): each head E picks holds the entry its

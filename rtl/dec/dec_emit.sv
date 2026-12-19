@@ -93,16 +93,19 @@ module dec_emit
   // The kill by wire (D15 (3)): kill_valid, then the mask a cycle after.
   input  logic                     kill_valid,
   input  logic [NW-1:0]            kill_warp_mask,
-  // From each dec_slot k: its clear, head state and x_new (the selection's
-  // inputs), and its offered heads' entries, flopped here at X2's edge.
+  // From each dec_slot k: its selected map (the selection's input), its
+  // clear, head state and x_new (the busy and arrival terms), and its
+  // offered heads' entries, flopped here at X2's edge.
+  input  logic [NT*DEC_W_SM-1:0]   sm_cd02h,
   input  logic [NT-1:0]            kx_cd02h,
   input  logic [NT*DEC_W_QS-1:0]   qs_cd02h,
   input  logic [NT*DEC_W_XN-1:0]   xn_cd01h,
   input  logic [NT*NH*WE-1:0]      hd_cd02h,     // slot k head i at [(k*NH+i)*WE +: WE]
   input  logic [NT*NH*WW-1:0]      hw_cd02h,     // and its warp_id, at [(k*NH+i)*WW +: WW]
-  // To every dec_slot: the selection's inputs of this module's, kept copies.
+  // To every dec_slot: the selection's inputs of this module's, kept
+  // copies; the credit view a cycle early (the maps are made from it).
   output logic [1:0]               sl_ptr_cd02h,
-  output logic [NO-1:0]            sl_cred_cd02h,
+  output logic [NO-1:0]            sl_cc_cd01h,
   output logic [NT-1:0]            sl_flag_cd02h,
   output logic [NT*NT-1:0]         sl_older_cd02h,
   // ccv_dec_ooe_uop, slot s at bit s and [s*WU +: WU].
@@ -134,9 +137,15 @@ module dec_emit
   assign sl_ptr_cd02h = ptp_cd02h;
 
   // ---- The senders and the credit view ----------------------------------
-  (* keep *) logic [NO-1:0] cv_cd02h;  // E holds a credit next cycle: the selection's
-  (* keep *) logic [NO-1:0] cvp_cd02h; // the ports'
-  assign sl_cred_cd02h = cvp_cd02h;
+  // The plain view (cv: E holds a credit next cycle; the bench's) and
+  // the conservative one ((c1): cc, the selection's a cycle after next,
+  // two copies: this module's and the ports').
+  /* verilator lint_off UNUSEDSIGNAL */
+  logic [NO-1:0] cv_cd02h;
+  /* verilator lint_on UNUSEDSIGNAL */
+  (* keep *) logic [NO-1:0] cc_cd01h;
+  (* keep *) logic [NO-1:0] ccp_cd01h;
+  assign sl_cc_cd01h = ccp_cd01h;
   logic [NO-1:0] go_cd03h;
   logic [NO-1:0] want_cd03h;
   logic [NO*WL-1:0] ld_cd03h;          // each pick's lead fields
@@ -162,7 +171,11 @@ module dec_emit
     assign u_cd05h = dec_unlead(lo_cd04h, po_cd05h);
     assign uop_payload[s*WU +: WU] = u_cd05h;
     // The count's next value with this cycle's credit, the shadow of
-    // cr_src's ok, and the view: the next cycle's ok with no credit then.
+    // cr_src's ok, and the plain view: the next cycle's ok with no credit
+    // then. The conservative view ((c1), D14 (3)): the count two cycles on,
+    // less a send next cycle, with no credit before, still 2 (ok then
+    // with no hysteresis): n2 at least 3. It is the selection's a cycle
+    // after next (the maps are made from it next cycle), so E never holds.
     logic [CW+1:0] nxt_cd03h, n2_cd03h;
     logic okn_cd03h, ok_cd03h, cvn_cd03h;
     assign nxt_cd03h = (CW + 2)'(count_cd03h) + (CW + 2)'(uop_credit[s]) - (CW + 2)'(uop_valid[s]);
@@ -172,7 +185,8 @@ module dec_emit
     always_ff @(posedge dec_core_clk) begin
       ok_cd03h       <= rst_r02h ? 1'b1 : okn_cd03h;
       cv_cd02h[s]    <= rst_r02h ? 1'b1 : cvn_cd03h;
-      cvp_cd02h[s]   <= rst_r02h ? 1'b1 : cvn_cd03h;
+      cc_cd01h[s]    <= !rst_r02h && n2_cd03h >= (CW + 2)'(3);
+      ccp_cd01h[s]   <= !rst_r02h && n2_cd03h >= (CW + 2)'(3);
     end
     // E: never a stall (the selection cannot see one coming; see EI's row).
     `CCV_ASSERT(dec_emit_no_stall, !(want_cd03h[s] && uop_stall[s]))
@@ -200,8 +214,14 @@ module dec_emit
   (* keep *) logic [NT*NT-1:0] olp_cd02h;
   assign sl_flag_cd02h  = flp_cd02h;
   assign sl_older_cd02h = olp_cd02h;
+  // The view's tables, made a cycle early and flopped (ct): the
+  // composition's and the picks'.
+  dec_ct_t ct_cd02h;
+  always_ff @(posedge dec_core_clk) begin
+    ct_cd02h <= dec_ct(cc_cd01h);
+  end
   dec_sel_t sel_cd02h;
-  assign sel_cd02h = dec_sel(ptr_cd02h, dec_ct(cv_cd02h), fl_cd02h, old_cd02h, kx_cd02h, qs_cd02h, xn_cd01h);
+  assign sel_cd02h = dec_sel(ptr_cd02h, ct_cd02h, fl_cd02h, old_cd02h, sm_cd02h);
 
   // bz: the next selection may offer something (a slot's queue holds
   // unselected entries, or X1 or a receiver an instruction).
@@ -232,7 +252,7 @@ module dec_emit
   logic [NO-1:0] cve_cd03h;
   // The picks' (slot, head), made at X2 (cr_src's want reads a flop).
   logic [NO*DEC_W_PICK-1:0] px_cd02h;
-  assign px_cd02h = dec_pick(sel_cd02h.ep, dec_ct(cv_cd02h));
+  assign px_cd02h = dec_pick(sel_cd02h.ep, ct_cd02h);
   logic [NT*NH-1:0] oh_cd03h [NO];
   logic sl_en_cd02h;
   assign sl_en_cd02h = rst_r02h | bz_cd02h | bzq_cd03h;
@@ -241,7 +261,7 @@ module dec_emit
       ep_cd03h  <= rst_r02h ? '0 : sel_cd02h.ep;
       for (int s = 0; s < NO; s++)
         oh_cd03h[s] <= rst_r02h ? '0 : px_cd02h[s*DEC_W_PICK + 4 +: NT*NH];
-      cve_cd03h <= rst_r02h ? '0 : cv_cd02h;
+      cve_cd03h <= rst_r02h ? '0 : ct_cd02h.cr;
       fl_cd02h  <= rst_r02h ? '0 : sel_cd02h.flag;
       flp_cd02h <= rst_r02h ? '0 : sel_cd02h.flag;
       old_cd02h <= rst_r02h ? '0 : sel_cd02h.older;
@@ -265,7 +285,7 @@ module dec_emit
     dec_xn_t x_cd01h;
     assign q_cd02h = qs_cd02h[k*DEC_W_QS +: DEC_W_QS];
     assign x_cd01h = xn_cd01h[k*DEC_W_XN +: DEC_W_XN];
-    assign arn_cd02h[k] = x_cd01h.r && (!q_cd02h.c[1] || kx_cd02h[k]);
+    assign arn_cd02h[k] = x_cd01h.v != '0 && (!q_cd02h.c[1] || kx_cd02h[k]);
     always_comb begin
       pf_cd03h[k] = 1'b0;
       for (int s = 0; s < NO; s++)

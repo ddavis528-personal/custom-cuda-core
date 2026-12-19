@@ -10,8 +10,14 @@
 //   - each ccv_fet_dec_instr slot's credit, cycle by cycle
 //     (ccv_common_cr_dst's owed form, a flop of the model's releases);
 //   - the pointer, cycle by cycle; the model's own assertions.
-// The credit view: the model's in.cred is the RTL's (dec_emit's cv), so
-// the two select against the same credits (dec_emit.sv, THE CREDIT VIEW).
+// The credit view: the model's in.cred is the RTL's plain view (dec_emit's
+// cv) and its in.cv1 the RTL's conservative one ((c1): cc, for the next
+// cycle's selection), so the two select against the same credits
+// (dec_emit.sv, THE CREDIT VIEW). The bins (D14 (4)): an instruction
+// offered the cycle after its write (bypass) and one deferred
+// (c1_bypass_defer), a crack's remainder deferred (c1_rem_defer), a lane
+// the plain view credits and the conservative one withholds
+// (c1_cred_held); each rule's control above.
 // OOE returns each uop's credit after a random delay, short or long by
 // phase, so the pair-wait flag and partial cracks are exercised.
 // The words: kOpEnc rows with random fields (atomic pairs favoured), rows
@@ -22,8 +28,10 @@
 //        tb --cg <idle|medium|high> <vcd>   one clock-gating scenario
 // Controls, each of which must fail (test/dec/run-rtl.sh):
 //   the model's own breaks (dec_core.cpp's brk): skip-pointer, no-pair-wait,
-//     split-pair, no-cursor, no-bypass, kill-spares-buffer, no-held,
-//     late-release;
+//     split-pair, no-cursor, kill-spares-buffer, no-held, late-release; and
+//     (c1)'s three rules, each undone (D14 (4)): c1-bypass (an instruction
+//     offered as it is written), c1-rem (a crack's remainder offered the
+//     cycle after its part placement), c1-cred (the plain credit view);
 //   the bench's: sext (signed immediates read unsigned), crack (one uop an
 //     instruction), credit (the fet_dec credit a cycle late), lead (warp_id
 //     with the payload, not the valid: FA-35 (1)), copy (slot 2's copy of
@@ -67,7 +75,7 @@ constexpr unsigned kNI = D::kIn;
 constexpr unsigned kNO = D::kOut;
 
 const std::set<std::string> kModelBreaks = {"skip-pointer", "no-pair-wait", "split-pair",
-                                            "no-cursor", "no-bypass",
+                                            "no-cursor", "c1-bypass", "c1-rem", "c1-cred",
                                             "kill-spares-buffer", "no-held", "late-release"};
 
 std::string g_ctl;
@@ -172,7 +180,7 @@ struct Bench {
   explicit Bench(uint64_t seed) : rng(seed) {
     for (auto &l : last) l = msgOf(c.fet_dec);
     D::Config cfg;
-  
+    cfg.c1 = 1;                    // D14 (3) (c1): the RTL's form
     core.reset(new D::Core(cfg, [this](const D::Arrival &a) { return recs[a.tag].sh; }));
     if (kModelBreaks.count(g_ctl)) core->brk = g_ctl;
     for (unsigned k = 0; k < kNT; ++k) warp[k] = 3 + 5 * k;
@@ -368,6 +376,9 @@ struct Bench {
     // ---- the model's cycle ---------------------------------------------
     in.arrivals = land;
     for (unsigned s = 0; s < kNO; ++s) in.cred[s] = ((m->cv >> s) & 1u) ? 2 : 0;
+    std::array<bool, kNO> cv1{};
+    for (unsigned s = 0; s < kNO; ++s) cv1[s] = (m->cc >> s) & 1u;
+    in.cv1 = cv1;
     const D::Out o = core->cycle(mt, in);
     for (size_t i = g_mfail; i < core->failures().size(); ++i)
       if (i < 10) std::printf("dec_tb: model: %s\n", core->failures()[i].c_str());
@@ -500,7 +511,8 @@ int main(int argc, char **argv) {
   std::printf("dec_tb: %llu cycles, %llu landed, %llu uops sent, %llu pairs, %llu cracks, "
               "%llu illegal, %llu kills, %llu credits; model: pair_wait %llu, crack_split %llu, "
               "bypass %llu, kill_drops %llu, held_drops %llu, kill_pair_half %llu, "
-              "kill_mid_crack %llu; dec_emit: kmark %llu%s\n",
+              "kill_mid_crack %llu, c1_bypass_defer %llu, c1_rem_defer %llu, c1_cred_held %llu; "
+              "dec_emit: kmark %llu%s\n",
               (unsigned long long)b.mt, (unsigned long long)b.landed, (unsigned long long)b.sends,
               (unsigned long long)b.pairs, (unsigned long long)b.cracks,
               (unsigned long long)b.illegal, (unsigned long long)b.kills,
@@ -508,7 +520,8 @@ int main(int argc, char **argv) {
               (unsigned long long)st.crack_split, (unsigned long long)st.bypass,
               (unsigned long long)st.kill_drops, (unsigned long long)st.held_drops,
               (unsigned long long)st.kill_pair_half, (unsigned long long)st.kill_mid_crack,
-              (unsigned long long)b.kmarks, g_ctl.empty() ? "" : (" (control " + g_ctl + ")").c_str());
+              (unsigned long long)st.c1_bypass_defer, (unsigned long long)st.c1_rem_defer,
+              (unsigned long long)st.c1_cred_held, (unsigned long long)b.kmarks, g_ctl.empty() ? "" : (" (control " + g_ctl + ")").c_str());
   if (g_mfail) std::printf("dec_tb: the model's assertions failed %u times\n", g_mfail);
   if (g_fail) {
     std::printf("dec_tb: FAIL (%u)\n", g_fail);
@@ -520,7 +533,8 @@ int main(int argc, char **argv) {
   }
   if (cg.empty() && (st.pair_wait == 0 || st.crack_split == 0 || st.bypass == 0 ||
                      st.kill_drops == 0 || st.held_drops == 0 || b.pairs == 0 || b.illegal == 0 ||
-                     b.kmarks == 0)) {
+                     b.kmarks == 0 || st.c1_bypass_defer == 0 || st.c1_rem_defer == 0 ||
+                     st.c1_cred_held == 0)) {
     std::printf("dec_tb: FAIL coverage: a bin is empty\n");
     return 1;
   }

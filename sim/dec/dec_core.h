@@ -109,6 +109,10 @@ struct In {
   std::optional<Kill> kill;           ///< the mask's cycle (kill_valid's + 1)
   std::vector<Arrival> arrivals;      ///< taken this cycle, in slot order
   std::array<unsigned, kOut> cred{};  ///< each dec_ooe slot's credits at the cycle's start
+  /// (c1), from a host that keeps its own conservative view (the RTL
+  /// bench: dec_emit's cc): each output slot credited for the next cycle's
+  /// selection. Without it the core makes it from cred (D14 (3)).
+  std::optional<std::array<bool, kOut>> cv1;
 };
 
 /// A uop going out: uop `uop` of `n` of the instruction `tag`.
@@ -226,6 +230,8 @@ private:
   std::array<unsigned, kIn> occ_{};             ///< each fet_dec slot's credits out
   std::array<unsigned, kTier1> warp_{};           ///< each tier-1 slot's warp
   unsigned ptr_ = 0;
+  /// (c1)'s bypass rule is on: an instruction is offered the cycle after its write.
+  bool c1Bypass() const { return cfg_.c1 && (cfg_.c1_parts & 4) && brk != "c1-bypass"; }
   std::array<unsigned, kOut> cv1_{};   ///< (c1): last cycle's view, its counters less its sends
   /// The pair-wait flag on each tier-1 slot (D12 (5)): its pair, and since when.
   struct Flag { bool on = false; uint64_t tag = 0, since = 0; };
