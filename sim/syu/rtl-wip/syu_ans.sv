@@ -389,18 +389,16 @@ module syu_ans #(
       nqw_cb03h[WW*i +: WW] = (qw_q_cb03h[WW*i +: WW] & {WW{!wr_cb03h[i]}}) | (mw_cb02h & {WW{wr_cb03h[i]}});
       nqc_cb03h[WC*i +: WC] = (qc_q_cb03h[WC*i +: WC] & {WC{!wr_cb03h[i]}}) | (mcnt_cb02h & {WC{wn_cb03h[i]}});
       // A new entry is younger than every other; of two new ones, the 0
-      // (the lower slot) is the older (ANS_CX0LATE: the younger).
+      // (the lower slot) is the older (ANS_CX0LATE: the younger). AND-OR,
+      // so no bit's write infers its own enable (CG-4, CG-5).
       for (int j = i + 1; j < QS; j++)
-        if (wr_cb03h[i] && wr_cb03h[j])
 `ifdef CCV_MUT_ANS_CX0LATE
-          nao_cb03h[QS*i + j] = 1'b0;
+        nao_cb03h[QS*i + j] = (ao_q_cb03h[QS*i + j] & !wr_cb03h[i] & !wr_cb03h[j]) |
+                              (wr_cb03h[j] & !wr_cb03h[i]);
 `else
-          nao_cb03h[QS*i + j] = 1'b1;
+        nao_cb03h[QS*i + j] = (ao_q_cb03h[QS*i + j] & !wr_cb03h[i] & !wr_cb03h[j]) |
+                              wr_cb03h[j];
 `endif
-        else if (wr_cb03h[i])
-          nao_cb03h[QS*i + j] = 1'b0;
-        else if (wr_cb03h[j])
-          nao_cb03h[QS*i + j] = 1'b1;
     end
   end
   // Written under bar's X lead (a reserving report reaches M next cycle),
