@@ -95,8 +95,34 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   there, which clears SI's known item O-102 (pin).
   SI-7 (M0 cycles: cm32/cm128 0.000%, S1 +0.675% all wait's NANOWAIT sleep vs stub's at-once
   answer; +0.019% without wait) ruled: bar excludes a timed wait's own sleep; timed-wait kernels
-  reported apart, within deadline + wake path (SYU tab rev 102, S13 (3); SA tab rev 43). AR
-  FYI'd; if AR reads DA 114 otherwise, raise to Daniel.
+  reported apart, within deadline + wake path (SYU tab rev 102, S13 (3); SA tab rev 43). DANIEL
+  CONFIRMED (2026-12-18, in SA's session): timed wait is an exception to the performance rules
+  (SYU tab rev 103; SA tab rev 44, row re:SI-7, DA). SI agreed (wait +1,058 = 1,001 sleep + 78
+  wake + 6 SYU-to-CRU - 27 stub).
+  SI-8 (3) ANSWERED: SYU Phase 2 written (SYU tab rev 107: S14 partition + event timing under
+  CG-5, model changes P1 ops at M via front O1/O2, P2 completions at C2 + barrier parity match
+  (exclusion dropped), P3 drain yields C1 to M; wake masks into the slices; S15 syu_ctx first:
+  ports, next-state in model order, one CG group + 5 ungated leads, deferred A clear, NGD ~18,
+  assertions, lock-step bench). S2 context 44 bits (killed), live in syu_bar. SA tab rev 45
+  (re:SI-8), SI notified. Next from SA: S16+ for syu_bar, syu_front, syu_ans as SI reaches them;
+  watch SI's P1-P3 cycle report (S1 without timed waits must stay within 0.2%).
+  SI rev 16 (re:TI-912, FYI, written before SA's re:SI-8): S13 (5) Phase 1a MET (74/74 with WI's
+  RAU model, either SYU; no V-64; restores 4 cycles). M0 now waits only on S13 (1)'s directed
+  kernels (OI bit-21 decode -> TI BAR_INIT/wait-phase rows + MONITOR -> pin 7596190+). V-64
+  bound: OA 719, owner OI, 5 from OOE's dequeue.
+  SI-9 RULED (SYU tab rev 111, SA tab rev 46 re:SI-9; SI, IN, AR notified): (1) a/b/c confirmed
+  (b: queued-0 pop leaves timer_live, fixes latent fault); (3) P4 kill from front's mask flop, a
+  cycle later, ack 6+2 <= 8; (5) syu_ctx NGD 38-41 -> R1 source decode one-hot + keep per 4
+  slices, R2 side-by-side events, R3 candidates from summaries, R4 timed decision from flops,
+  input budgets <= 22; fallback (a) only with numbers; (6) SA signs syu_ctx.feedback.json, IN to map
+  rtl/syu/ -> SA in BLOCK_ARCH; (7) units C=0, C=31. Watch SI's top paths after R1-R4.
+  AR-580 (AR rev 589) agrees: SYU's architect signs (DA-135). SI rev 18: R1-R4 in, syu_ctx
+  21.4 NGD flop-to-flop, inputs <= 22, cg/ngd clean, P4 kill_ack peak 2. SA SIGNED (SA tab rev
+  47) the two reads: cl_cb01h<-bpl_cb03h, kl_cb01h<-valid_q_cb03h (ol gone). TODO: check the real
+  syu_ctx.feedback.json: CHECKED at SI's 575e7a91a, exactly the two reads; signature stands (SA tab
+  rev 48, re:SI-9 (3rd); nit: add "date"). Next: SI moves syu_ctx to rtl/syu/ after IN's BLOCK_ARCH;
+  SA then specs the next module (syu_bar / syu_front / syu_ans) as SI asks.
+  Op 0 decode confirmed (front slot table warp_mask at M + same-slot op 1 in O2; SYU tab rev 112).
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
   Q1 flops, Q3 ungated twake/mwake masks, Q4 SYU sends 0 per killed ctx),
@@ -105,10 +131,10 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   re:AR-545/FA-18, re:CP-101, re:TI-846 answered. SA-1..7, 9..13 agreed; SA-8 open (FA; FA writes rows but
   has no roster session, so no notice reaches it). FA-12 answered at rev 6.
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
-- Bookmarks: AR 582, OA 705, IS 250, TI 861, OI 611, CP 191, RA 217,
+- Bookmarks: AR 589, OA 705, IS 250, TI 861, OI 611, CP 191, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 40,
-  FA 51, SA 43, SI 12, DA 155, WA 209. 
-- Newest SWEEP: SWEEP-11, source aa073be (merged here, c18a2de).
+  FA 51, SA 48, SI 19, DA 155, WA 209. 
+- Newest SWEEP source merged: 7821568 (2026-12-18).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
 

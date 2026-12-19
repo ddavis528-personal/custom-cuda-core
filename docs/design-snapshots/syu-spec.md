@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=SYU rev=102 exported=2026-12-18 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *SYU*, at revision 102 on 2026-12-18 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=SYU rev=112 exported=2026-12-18 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *SYU*, at revision 112 on 2026-12-18 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # SYU — barrier synchronisation unit
 
@@ -94,7 +94,7 @@ Report to array read is 1 cycle. An arrive that completes a phase has its answer
 | Arrived lanes, A0 and A1 | 2 x ccv\_common\_rf\_1r1w 32 x 256 (AR 375) | Row = context; A0 holds ids 0-7, A1 ids 8-15, 32 bits an id. Bit = “this lane arrived in the phase now in progress” (IS re:SA-1). |
 | Row-valid | 32 x 16 = 512 flops | Per (context, id). Clear means the segment reads as zero. Clearing many at completion is the bulk clear an RF cannot do. |
 | Covered | 512 flops | Per (context, id): (arrived OR NOT live) is all ones. Default-rule completion is the AND of covered over the CTA’s contexts. |
-| Context | 32 x 43 = 1,376 flops | valid, cta\_slot 3, resident, held, armed, wake-pending, timer-live, ready-pending, cancel-pending, live lanes 32. |
+| Context | 32 x 44 = 1,408 flops | valid, cta\_slot 3, resident, held, armed, wake-pending, timer-live, ready-pending, cancel-pending, killed (a decision bit: wakes, ops 2 and 3, and D’s drop test it; SI-8), live lanes 32. In Phase 2, live is in syu\_bar, beside covered (S14). |
 | Per-lane wait | 32 x 32 x 7 = 7,168 flops (SYU-Q1: flops) | Per lane: kind 2 (none, barrier, phase, timed-or-monitor), id 4 (or timed vs monitor), expected parity 1. |
 | Pending answers | 32 x 32 = 1,024 flops | Per context, the lanes whose wait is met and not yet answered. |
 | Barrier entry | 64 x 21 = 1,344 flops | Count n (10), arrival counter (10), phase parity (1). |
@@ -177,7 +177,7 @@ SI’s model choices where S1 to S8 were open, as SA ruled on them. Each is chec
 
 **Scope and ordering (SA-25, WA re:SA-25).** A host kill names whole CTA slots, and a fault takes every context that is not FREE. An exited context is FREE, so it is never in the mask. SYU asserts that every killed context it holds state for has its whole CTA killed. A machine check’s mask is all ones, FREE contexts included, so the assertion ignores bits for contexts SYU holds nothing for. No op 2 or op 3 for a killed context leaves RAU at or after the kill’s registration: a demote never queues, and a restore waiting on arbitration is dropped. SYU still applies such an op as a no-op until the next op 1, binned. The kill squashes the killed contexts’ reports in R to A, a multi-phase report D is holding among them, and clears their pending and send flops. It never squashes the op queue: ops are applied in order, and an op 1 queued for a context that was FREE at the kill must survive. SYU sends CRU no 0 at the kill. It acks within CCV\_SYU\_KILL\_ACK\_BOUND (8) once its last answer for those contexts has landed, at most 3 cycles after the squash on the 2-cycle links. A D hold for another CTA does not delay the ack (WA: sound).
 
-The cycle after kill\_valid’s mask lands, SYU clears the masked contexts’ wait, pending, ready-pending, armed and wake-pending. timer-live stays, so that op 1 sends the 0 (S7). It voids in-flight pipeline entries and send flops for those contexts. Arrived bits and slots stay until RAU’s op 0 for each emptied CTA (WA re:SA-6 (c)). kill\_ack rises with the epoch once no stage holds a killed context: at most the pipeline depth, 6, plus one, inside CCV\_SYU\_KILL\_ACK\_BOUND = 8. SYU sends CRU no 0 at a kill, and CRU is not a kill receiver (SYU-Q4, AR 559). A killed context is next used by an op 1. Its 0 (S7) clears the old deadline before the new CTA’s first wait, in order on the same channel.
+The cycle after kill\_valid’s mask lands in its boundary flop (S14 P4), SYU clears the masked contexts’ wait, pending, ready-pending, armed and wake-pending. timer-live stays, so that op 1 sends the 0 (S7). It voids in-flight pipeline entries and send flops for those contexts. Arrived bits and slots stay until RAU’s op 0 for each emptied CTA (WA re:SA-6 (c)). kill\_ack rises with the epoch once no stage holds a killed context: at most the pipeline depth, 6, plus two (P4), inside CCV\_SYU\_KILL\_ACK\_BOUND = 8. SYU sends CRU no 0 at a kill, and CRU is not a kill receiver (SYU-Q4, AR 559). A killed context is next used by an op 1. Its 0 (S7) clears the old deadline before the new CTA’s first wait, in order on the same channel.
 
 ### S10. Clock gating and wakes
 
@@ -237,7 +237,7 @@ twake and mwake (SYU-Q3, AR 558) are one-cycle pulses with no lead. Each lands i
 
 - Every kernel and control passes on both hosts against the oracle, every S12 bin is reached, and every S12 negative control fails.
 - Every never-happens check and unit test passes, each with an injecting control that fails. At least: no report between op 0 and op 1 (AR 561, the late-report control), the one ordered stream, the CRU 0 rules (AR 559, 560) and the kill-ack bound of 8.
-- Kernel cycles on S1, cm32 and cm128 are reported, the model against the stub that answers at once, counted by M0’s rule (rau-impl.md section 5) and held to Daniel’s 0.2% bar (DA 114). A delta over 0.2% goes to AR, with the PF row SA-20 (b) names. A timed wait’s sleep to its deadline is the instruction’s semantics, not SYU’s cost (SA re:SI-7). The stub’s at-once answer is legal (SA-27), but it sleeps nothing. So a kernel that runs a nanowait with a nonzero count, or an mwait, is reported apart from the bar’s S1 sum, with its own delta: wait today. For each such kernel SI shows, from the model’s bins, that the delta is no more than the sleep its deadlines ask for plus the wake path: the twake, the release at R + 5, and any demotion and restore during the sleep. Every other S1 kernel stays in the sum, and the sum is held to the 0.2% bar. The full S1 delta, wait included, is still reported.
+- Kernel cycles on S1, cm32 and cm128 are reported, the model against the stub that answers at once, counted by M0’s rule (rau-impl.md section 5) and held to Daniel’s 0.2% bar (DA 114). A delta over 0.2% goes to AR, with the PF row SA-20 (b) names. A timed wait’s sleep to its deadline is the instruction’s semantics, not SYU’s cost (SA re:SI-7; Daniel confirmed, 2026-12-18: a timed wait can be an exception to the normal performance rules). The stub’s at-once answer is legal (SA-27), but it sleeps nothing. So a kernel that runs a nanowait with a nonzero count, or an mwait, is reported apart from the bar’s S1 sum, with its own delta: wait today. For each such kernel SI shows, from the model’s bins, that the delta is no more than the sleep its deadlines ask for plus the wake path: the twake, the release at R + 5, and any demotion and restore during the sleep. Every other S1 kernel stays in the sum, and the sum is held to the 0.2% bar. The full S1 delta, wait included, is still reported.
 - Area is reported in one unit (S2).
 - Phase 1a, as PCA’s: every kernel and control runs again with WI’s RAU model in place once it runs, because AR 561’s ordering and SA-20 (d) meet at ccv\_rau\_syu\_alloc.
 
@@ -248,6 +248,95 @@ These are reported, not pass or fail: report-to-answer latency; the release tail
 - IN: the gate paths (IN-81).
 - OA/OI: kinds 4 to 7 sent by the OOE model.
 - FA: timed\_only and the timed-lane rewind (FA-13, FA-14).
+
+### S14. Phase 2: partition and timing (SA, re:SI-8)
+
+The RTL is a transcription of SI’s model, `sim/syu/syu_core.cpp`, cut into modules along its stages. Four rules shape the cut: outputs come from flops, with a `(* keep *)` copy each (only the array wrapper has combinational outputs); no logic sits in `ccv_syu` between its children; every find-first is computed where its result is used (distributed), never sent combinationally; and every clock enable comes from the module’s own flops (CG-5). The last rule sets the timing: an event a module learns from another module’s flops this cycle cannot gate its flops this cycle. So each event reaches its receiver as a **lead** a cycle ahead, which the receiver flops and gates on, followed by the payload from the source’s flops. This is the channels’ valid-leads-payload rule, applied inside the block.
+
+| Module | Holds | Flops (about) |
+| --- | --- | --- |
+| `ccv_syu` | Instances and wires only. Clock (`ccv_common_clk`) and the flopped reset as the RCU convention places them. | 0 |
+| `syu_front` (R, D) | The bar queue (4) and the op queue (4), the ordered take (report first at a tie), the CTA slot table (8 x 44), D’s decisions (entry, cru reservation, the check hold with its look-ahead, the counted hold), the array read, the bar and alloc credit returns, the kill boundary flops, and the op pipe O1 and O2 (S14 (P1)). | 1,400 |
+| `syu_arr` | The two `ccv_common_rf_1r1w` W=256 D=32 macros (A0, A1) and their array clock gate. | macros |
+| `syu_bar` (X, M, bar side of C) | X and M stage flops, the M/W forward and W (256), row-valid (512), covered (512), live (1,024, which feeds covered), the barrier entries (64 x 21), the check set (128), the count split, the completion tests, the check-set drain, the C1 and C2 completion flops, and its own copy of the slot fields it reads. | 5,000 |
+| `syu_ctx #(.C)` x 32 | One context: per-lane wait (224), pending (32), 12 flags (S2’s 11 without live, plus killed), 3 candidate flops, leads and output copies. S15. | 32 x 310 |
+| `syu_ans` (A) | The four send slots and their keep copies, credit counters, the cru FIFO and reservation, kill\_ack, and the CRU-message view of each context (it repeats M’s cru push decision from the context flags it reads). | 900 |
+
+**Event timing.** Each row is one event that changes a context, with the cycle it takes effect, against the model’s stage.
+
+| Event | Lead (flopped by syu\_ctx) | Payload at the effect | Effect, vs the model |
+| --- | --- | --- | --- |
+| M record | bar’s X flops: valid, context = C, a kind that changes a context (waits, arm) | bar’s M flops | at M, as the model |
+| Op from RAU | front’s O1 flop: valid, warp = C | front’s O2 flop | at M, two cycles after D’s take (P1) |
+| Completion move | bar’s C1 flop: valid, slot = mine, a barrier or phase lane waits | bar’s C2 flop | at C2, a cycle after the model’s C (P2) |
+| A’s send clear | the win, computed in the slice from every slice’s candidate flops and ans’s credit flops | the win (if the slice is enabled that cycle), else ans’s send flops a cycle later, deferred | as the model (see S15) |
+| twake, mwake | the slice’s own wake bit, set from the sideband port (S10’s masks are now these 64 bits, one pair a slice) | find-first over the 32 bits of the other slices | as the model |
+| Kill | the kill port and the slice’s mask bit | front’s kill boundary flop | as the model, if its kill acts in the cycle after the port (SI confirms) |
+
+**Model changes (P1 to P3).** SI makes these in the model first, with tests and controls. It reruns M0 (S13) and reports the cycle deltas, the timed-wait kernels apart (S13 (3)), before the RTL bench locks to the model. If the S1 sum without the timed waits moves past 0.2%, SI raises a row for SA.
+
+1. **P1, ops at M.** D’s op take goes into O1, then O2, and applies at the M cycle a report taken with it would reach, after that report’s record (report first at a tie). This keeps SA-19’s one ordered stream through to the state, which the model’s apply-at-D does not: there an op overtakes the reports ahead of it in X and M. bar and front apply op 1’s live and slot fields at the same M. front’s killed test at D also sees an op 1 in O1 or O2. Assert that no report of a warp reaches D within 2 cycles after an op 1 for it, so front’s slot table needs no forward. The RAU contracts (SA-18) are measured at the ports and do not change.
+2. **P2, completions move at C2.** A completion (M’s or the drain’s) moves its waiters 2 cycles after it is applied (the model takes 1). A barrier lane records the entry’s parity as M records it, in the expect bit that a barrier lane does not use today. A completion releases it only when `first` and the completion’s parity is the recorded one flipped (the completion carries the parity after the flip, as `complete()` does). The same-cycle exclusion in `moveWaiters` goes: a lane that waits in the next phase now differs by parity. A test: the parity match with no exclusion passes every barrier test. Control `syu-bar-no-parity`: matching on id alone fails a test in which a lane re-waits within 2 cycles of a completion.
+3. **P3, the drain yields to M.** A check-set drain at cycle t applies only if M completes nothing at t. The C1 flop takes M’s completion first, and the check bit clears only when the drain applies. The model drains when C is empty, so it can apply a drain and an M completion in one cycle. Both feed one C1 flop now. The check hold (S5a (j)) bounds stand; SI reports the drain bin’s new peak.
+4. **P4, kill from the mask’s flop (SI-9 (3)).** The slice reads the kill mask from front’s boundary flop, never raw from the port, so a kill acts a cycle later than in the model so far, in both the model and the RTL. The kill lead folds into ev. kill\_ack’s worst case is then the pipeline depth, 6, plus two: still within `CCV_SYU_KILL_ACK_BOUND` = 8. SI reports the peak.
+
+**Confirmed with P1 to P3 (SI-9 (1)):** (a) An op that D takes ends that cycle’s take, so it applies at M ahead of the report behind it, which is younger. (b) A queued 0 popped for CRU leaves timer\_live. Only a twake, or op 1’s reset, clears it. A 0 queued ahead of a count (cruSend) went out while the count’s deadline was live, so clearing on that pop was wrong. A spare 0 later costs one CRU intake slot and does nothing (AR 560). (c) A timed wait whose lanes are all guard-false passes at once, but still sends CRU its count, which D reserved, and sets timer\_live. A 0 there could clear a live deadline of the warp’s other lanes. Its twake may set wake\_pending: a legal early return (SA-27). M0 after P1 to P3: S1 without wait +0.019%, as before; cm32 and cm128 0.000%.
+
+The twake and mwake masks move from front into the slices (2 ungated flops a slice). front keeps no wake state.
+
+### S15. syu\_ctx, the first module
+
+One instance per context C (parameter `C`), about 310 flops. It holds everything the model keeps in `ctx_[C]` and `lw_[C]`, except `live`, which is in syu\_bar. Benched alone against the model, it settles S11’s release depth.
+
+**Inputs** (all from flops, parent wires only):
+
+- bar’s X flops (lead): valid, context, kind.
+- bar’s M flops (record): valid, context, kind, issue, the lanes to record, met lanes, id, expect, the entry parity (P2), held, aux non-zero.
+- bar’s C1 flop (lead): valid, slot. bar’s C2 flop (move): valid, slot, id, parity, first, final. bar drives 8 keep copies, each to 4 slices.
+- front’s O1 flop (lead): valid, warp. front’s O2 flop (op): kind, warp, slot, warp\_mask bit, last lanes.
+- front’s kill boundary flop and the kill mask.
+- ans’s credit-ok flops (one per channel) and send flops (valid, warp, channel, fet lane mask, cru zero).
+- Every slice’s candidate flops (3 x 32), cancel\_pending (32), wake bits (2 x 32) and won-deferred flops (2 x 32), for the distributed find-first.
+- The twake and mwake sideband bits for C, from SYU’s ports. The slice’s wake bits are their boundary flops.
+
+**Outputs** (flops, keep copies): the candidate flops cand\_fet, cand\_ooe, cand\_rdy; pending (32, for ans’s fet\_rel payload); valid, slot, resident, held, armed, wake\_pending, timer\_live, cancel\_pending, killed; any timed-0 lane waiting (for ans’s cancel decision); the wake bits; the won-deferred flops.
+
+**Next state**, one `always_comb` that applies the cycle’s events to a copy of the flops in the model’s order: kill, then A’s clear, M’s record, C2’s move, twake, mwake, then the op (at M, P1). Each step is the model’s function, transcribed with the same names:
+
+- **kill**: when kill and mask\[C\] and valid, clear lane waits, pending, ready\_pending, armed, wake\_pending and held, and set killed.
+- **A’s clear**: wins are computed in the slice from the cycle’s flops: `cand & ~|cand[C-1:0] & credit_ok & ~kill_hit`, with the same terms ans uses to choose. The fet\_rel clear clears pending; ooe\_rel clears pending and held; rau\_ready clears pending and ready\_pending; the cru cancel clears cancel\_pending and timer\_live. A cru 0 popped from ans’s FIFO leaves timer\_live (SI-9 (1b)); only a twake or op 1 clears it.
+- **M’s record**: `mWait`, `mTimed` (decided from the slice’s own flags after A’s clear: met at once, or record timed with the cru push that clears cancel\_pending and sets timer\_live), and the arm (`mArrive` kind 6).
+- **C2’s move**: `moveWaiters` with P2’s parity match. Barrier lanes match when `first`; phase lanes match when `final` and expect equals parity. Moved lanes go to pending, with the ready check.
+- **twake and mwake**: `wakes()` for C, when the slice’s bit wins its find-first.
+- **The op**: `applyOp` ops 0 to 3, killed included.
+
+The candidate flops are written from the next state: fet = valid and resident and !held and pending non-zero; ooe = valid and resident and held and pending non-zero and !(barrier or phase lane waiting); rdy = valid and !resident and (ready\_pending or (pending non-zero and !(barrier or phase lane waiting))).
+
+**Clock gating.** All state, candidate flops and output copies form one group, about 300 flops. Its enable is `ctx_en = ev_q | won_def_rel_q | won_def_cx_q | tw_q | mw_q`, every term a flop of the slice (CG-5). ev\_q is written every cycle, from the leads: an M record, an op, C1’s completion for my slot while a barrier or phase lane waits, or a kill for me. The A clear has one twist. A win at t changes the slice at t when the slice is enabled anyway. When it is not, the slice sets a won-deferred flop and applies the clear at t+1 from ans’s send flops (the sent lane mask, the channel). The won-deferred flop also masks the slice’s stale candidates that cycle (rel channels, and cancel apart), so the find-first sees what the model sees.
+
+So a slice waiting for credit, or losing the find-first, is not clocked. The ungated flops are ev, the two won-deferred, tw and mw: 5, within the module’s allowance. tw and mw stay in the enable while a wake waits for its find-first; wakes are rare, and SI measures DCGE in the three scenarios. The deferred clear is cycle-exact against the model: the slice’s state is unchanged between t and t+1 by construction, the clear lands before t+1’s events, and the find-first masks the deferred slice’s stale candidates. A bench control drops that mask.
+
+**NGD** (estimates; SI measures):
+
+- **Measured (SI-9).** 38.0 flop to flop at C = 0, 40.6 at C = 31, 32.1 without the fanout term. S15’s first estimate, 18, missed the fanout and the serial chain. The cone stays one cycle, and its structure changes as R1 to R4 say.
+- **R1, decode at the source.** bar’s M flops carry a one-hot context (32) and the kind classes the slice uses. front’s O2 carries a one-hot warp and the decoded op. Op 0 frees a slot. Its one-hot (O1 and O2) is that slot’s contexts in front’s slot table, as they will be at the op’s M: its warp\_mask, plus any context that an op 1 to the same slot, in O2, makes valid (re:SI-9 2nd). The model frees the contexts that are valid with slot = the freed slot. The bench asserts that the two sets agree at every op 0. bar’s C2 carries a one-hot of the completing slot’s contexts, with id, parity, first and final. Each bus has a keep copy for every 4 slices, so no source flop fans out past 4. The slice compares no context, warp or slot number.
+- **R2, no serial chain.** Each event’s effect is a lane vector and flag bits, computed beside the others from the flops and the inputs. The model’s order is one priority mux per lane and per flag, at the end.
+- **R3, the candidate flops from summaries beside the merge**, not from the merged next state. Pending non-zero = (non-zero now, and not cleared whole by the kill, a win, op 2 or op 3) or any lane an event sets. Barrier-or-phase waiting = the OR over lanes of (waiting now, and not cleared by this cycle’s move, kill or op 3), or any lane M records so. The win masks them last.
+- **R4, M’s timed decision from the flops.** No event before M in the order touches wake\_pending or armed, so met-at-once reads them straight from the flops. Only cancel\_pending and timer\_live take A’s clear, off the lane path.
+- **Budgets.** Every input comes straight from a source flop. So `syu_ctx.ngd.json` may give an input an input-side budget of up to 22, with 3 for the source’s keep-copy tree. Flop to flop stays within 25. SI writes the budgets.
+- **Not SI’s option (c).** Its capture flops would be ungated, past the allowance. **Fallback:** if a path is still over 25 after R1 to R4, SI reports it, with the model’s cycle cost of (a), candidates from the state flops a cycle later (each send a cycle later), and SA rules.
+- **Units.** C = 0 and C = 31 suffice. The slices differ only in the find-first’s prefix width, so depth is worst at C = 31 and area is the same in every slice. DCGE depends on the stimulus, not on C, so the units’ scenarios must reach C = 31 (the high-contexts test).
+
+**Assertions:**
+
+- At most one win per channel across slices.
+- No win while killed.
+- No lane in two waits.
+- pending is never set on a lane with a wait.
+- A recorded barrier lane’s parity equals the entry’s at record.
+- An op 3 or op 2 never acts on a killed context (it is a no-op).
+
+**Bench** (`syu-impl.md` section 6): lock-step against the model’s `ctx_[C]` and `lw_[C]` every cycle, all 32 slices, inputs driven from the model’s own stage state through an adapter. The tests are every M0 kernel and SI’s directed tests. Controls: drop the parity match (P2), drop the deferred-clear mask, invert the find-first order, and let killed fail to block op 2. Each must fail the lock-step.
 
 ### Contract history
 
