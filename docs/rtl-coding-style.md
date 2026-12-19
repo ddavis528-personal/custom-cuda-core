@@ -1718,6 +1718,14 @@ instance. Daniel prefers straps when the design still meets every check
    strap of the parent's own; logic, a flop or any other port on it is
    refused (`check-ngd`'s `strap_ties`, at every level of a unit and a
    block). A block's own port cannot be a strap: rtl/top ties none.
+   **The declaration is a claim until the block is assembled** (Daniel,
+   2026-12-19: from inside the module it isn't obvious that an input will
+   be tied, so it is validated once top-level construction is done). The
+   module's unit sees only its own side of the port. Every strap must
+   then be proved at an instance, by the read of an assembled block: a
+   strap that no assembled block ties fails (`check-ngd`'s
+   `strap_cover`). Until the module's block is assembled (a common
+   module's, until every block is), check-ngd lists it as pending.
    A tied constant launches nothing, so a strap is **no start point**: no
    NGD-3 from it, no NGD-5 or NGD-8 through it, no convergence into or
    out of it at a parent; and it is no other module's logic, so it may

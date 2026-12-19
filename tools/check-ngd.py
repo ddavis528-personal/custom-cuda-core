@@ -1340,8 +1340,10 @@ class Budgets:
     NGD-3, NGD-5 or NGD-8 from it, and no parent's convergence into or out
     of it; the logic it feeds is timed from the module's other start points
     as ever. strap_ties() proves the tie at every instance, a constant or
-    the parent's own strap, wire only. Never parameter-keyed, never a lead
-    field's, and on an input only."""
+    the parent's own strap, wire only, and strap_cover() fails a strap that
+    no assembled block ties at any instance (the unit alone cannot see its
+    driver). Never parameter-keyed, never a lead field's, and on an input
+    only."""
 
     def __init__(self, files=(), extra=None, inner=None):
         self.e, self.files, self.inner, self.bad = {}, {}, {}, []
@@ -2758,6 +2760,8 @@ def strap_ties(st, mn, budgets):
             continue
         kid, inst = src_name(typ), cn.lstrip("\\")
         for sp in sorted(budgets.straps(kid)):
+            if STRAP_SEEN is not None:
+                STRAP_SEEN.add((kid, sp))
             bits = c.get("connections", {}).get(sp)
             if not bits:
                 out.append(("strap %s.%s" % (inst, sp), "strap %s of instance %s (%s) is not "
@@ -2772,6 +2776,55 @@ def strap_ties(st, mn, budgets):
                                 sp, inst, kid, "s" if len(bad) > 1 else "",
                                 ",".join(map(str, bad[:8])))))
     return out
+
+
+# The straps strap_ties() has checked at an instance, as (module, port), while
+# main_check reads the assembled blocks; None when nothing records.
+STRAP_SEEN = None
+
+
+def strap_cover(budgets, modules, assembled, seen, block_of=None):
+    """Every declared strap proved tied in an assembled block (Daniel,
+    2026-12-19: "it isn't obvious from inside the module that an input will
+    be tied. We need to validate that once top level construction is
+    done"). A module's unit sees only its own side of the port, so its
+    declaration is a claim until a block read (block_check, its converge
+    and strap_ties) has checked an instance of it. `seen` is what the block
+    reads checked; `assembled` the blocks main_check read. A strap no
+    assembled block checked fails once its block is assembled (a common
+    module's, once every block is); before, it is listed as pending.
+    (lines, failures)."""
+    if block_of is None:
+        _, by_letter = cg.lint.load_blocks()
+        names = {b["name"] for b in by_letter.values()}
+        block_of = lambda m: cg.lint.classify(m, names).block
+        every = names
+    else:
+        every = None
+    proven, pending, fails = 0, [], []
+    for m, p in sorted(k for k in budgets.e if budgets.strap(*k)):
+        if m not in modules:
+            continue
+        if (m, p) in seen:
+            proven += 1
+            continue
+        b = block_of(m)
+        if b is None and (every is None or not set(every) <= set(assembled)):
+            pending.append("%s.%s (a common module, until every block is assembled)" % (m, p))
+        elif b is not None and b not in assembled:
+            pending.append("%s.%s (until ccv_%s is assembled)" % (m, p, b))
+        else:
+            fails.append(
+                "NGD-4 strap %s.%s: %s, and no instance in it ties this strap. A module's "
+                "unit cannot see who drives its input: a strap is held a constant only "
+                "where an assembled block proves the tie (strap_ties); instantiate %s "
+                "with the strap tied, or keep it a parameter" % (
+                    m, p, "block ccv_%s is assembled" % b if b else "every block is assembled",
+                    m))
+    lines = ["straps (Daniel, 2026-12-19): %d proven tied in an assembled block, %d pending "
+             "their block's assembly%s" % (proven, len(pending),
+                                            ": " + ", ".join(pending) if pending else "")]
+    return lines, fails
 
 
 def block_straps(name, want, budgets):
@@ -3437,10 +3490,20 @@ def main_check(only=None, seed=False):
             "%s inside its parent" % m if m in parents else
             "%s alone, within %g (no module instantiates it yet)" % (m, INNER) for m in inner))
     parts = cg.partitions(cg.design_modules())
-    for name, top, files, bbs in parts:
-        line, more = block_check(name, top, files, bbs, budgets, units, block="ccv_%s" % name)
-        print("  " + line)
-        fails += more
+    global STRAP_SEEN
+    STRAP_SEEN = set()   # the block reads alone: a unit's own read proves no tie
+    try:
+        for name, top, files, bbs in parts:
+            line, more = block_check(name, top, files, bbs, budgets, units, block="ccv_%s" % name)
+            print("  " + line)
+            fails += more
+        seen = STRAP_SEEN
+    finally:
+        STRAP_SEEN = None
+    lines, more = strap_cover(budgets, modules, {p[0] for p in parts}, seen)
+    for l in lines:
+        print("  " + l)
+    fails += more
     if not parts:
         print("  blocks: none assembled yet (every block top is a generated stub)")
     lines, more = lead_cross(budgets)
@@ -4172,6 +4235,30 @@ def selftest():
            "strap control: a strap driven by the parent's flops or input passed: %s" % f)
     f = msgs(converge("fx_strap_none", "ngd_fx_strap_bad", sfiles, [], none))
     expect(not any("strap" in x for x in f), "an undeclared port was held as a strap: %s" % f)
+    #    The cover (strap_cover, Daniel's "validate once top level
+    #    construction is done"): a block read records each strap it checked
+    #    at an instance; the parent's own pid is no instance's, so it is
+    #    unproven: pending while its block is unassembled, a failure once it
+    #    is, proven once seen.
+    global STRAP_SEEN
+    STRAP_SEEN = set()
+    try:
+        converge("fx_strap_cov", "ngd_fx_strap_ok", sfiles, [], st2)
+        seen = STRAP_SEEN
+    finally:
+        STRAP_SEEN = None
+    expect(seen == {("ngd_fx_skid", "id")}, "strap cover: the instances checked were %s" % seen)
+    smods = {"ngd_fx_skid": "x", "ngd_fx_strap_ok": "x"}
+    bo = lambda m: "fx"
+    l, f = strap_cover(st2, smods, {"fx"}, seen, block_of=bo)
+    expect(len(f) == 1 and "ngd_fx_strap_ok.pid" in f[0] and "no instance" in f[0]
+           and "1 proven" in l[0],
+           "strap control: a strap no assembled block ties passed: %s %s" % (l, f))
+    l, f = strap_cover(st2, smods, set(), seen, block_of=bo)
+    expect(not f and "1 pending" in l[0] and "until ccv_fx is assembled" in l[0],
+           "strap cover: a strap of an unassembled block was not pending: %s %s" % (l, f))
+    l, f = strap_cover(st2, smods, {"fx"}, seen | {("ngd_fx_strap_ok", "pid")}, block_of=bo)
+    expect(not f and "2 proven" in l[0], "strap cover: proven straps failed: %s %s" % (l, f))
     #    Parameter-keyed budgets (RI-86, TI-702): a port's entry a list,
     #    the first whose "when" matches the instance's (or the unit's)
     #    parameters, else the fallback. ngd_fx_psrc's y at F 0 is a flop,
