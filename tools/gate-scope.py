@@ -192,6 +192,9 @@ MAP = [
     ("tools/check-rau-rtl.sh", ["rau_rtl"]),
     ("tools/check-pca-rtl.sh", ["pca_rtl"]),
     ("tools/check-syu-rtl.sh", ["syu_rtl"]),
+    # The interim tops whose block sums are ruled (MA 630, DI-272): read by
+    # check-cg's and check-ngd's block sums and block read alone.
+    ("tools/interim-sums.json", ["cg", "ngd"]),
     ("tools/check-dec-rtl.sh", ["dec_rtl"]),
     ("tools/check-dec-formal.sh", ["dec_formal"]),
     # Map gaps the scope report found (2026-12-12), each on the catch-all:
@@ -600,6 +603,8 @@ def selftest():
                     ("tools/check-syu-rtl.sh", {"syu_rtl"})):
         s, _ = scope([p])
         expect(s != ALL and need <= set(s), "%s skips one of %s: %s" % (p, sorted(need), s))
+    s, _ = scope(["tools/interim-sums.json"])
+    expect(s != ALL and {"cg", "ngd"} <= set(s), "interim-sums.json skips check-cg or check-ngd: %s" % s)
     cgb = os.path.join(ROOT, "test", "syu", "cg-build.sh")
     if os.path.exists(cgb):
         for f in re.findall(r"\$PWD/((?:sim|rtl|test)/[^\s\"]+\.(?:sv|cpp))", open(cgb).read()):

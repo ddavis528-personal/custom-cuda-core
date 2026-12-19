@@ -3340,11 +3340,75 @@ def reset_global(units, blocks):
     return lines
 
 
-def partitions(modules):
+INTERIM_SUMS = os.path.join(ROOT, "tools", "interim-sums.json")
+
+
+def interim_sums(path=None):
+    """(entries, fails) from tools/interim-sums.json (MA 630, DI-272): the
+    interim tops whose block sums an architect has ruled on, {"<block>":
+    {"by": "<the ruling>", ...}}. A listed interim top joins the block sums
+    and the block read; an unlisted one stays out (OA 522)."""
+    path = path or INTERIM_SUMS
+    if not os.path.exists(path):
+        return {}, []
+    try:
+        d = json.load(open(path))
+    except ValueError as e:
+        return {}, ["%s: not JSON: %s" % (os.path.relpath(path, ROOT), e)]
+    d = {k: v for k, v in d.items() if not k.startswith("_")}
+    fails = ["%s: %s cites no ruling (\"by\": the architect's row that ruled its sums)"
+             % (os.path.relpath(path, ROOT), b) for b, v in sorted(d.items())
+             if not isinstance(v, dict) or not str(v.get("by", "")).strip()]
+    return {b: v for b, v in d.items() if isinstance(v, dict) and str(v.get("by", "")).strip()}, fails
+
+
+def summed(interim, listed):
+    """Whether a block top joins the block sums: an assembled top always, an
+    interim one only when tools/interim-sums.json lists it."""
+    return not interim or listed
+
+
+def interim_sums_check(sums, state):
+    """(fails, lines) for the listed interim tops. state maps a block to True
+    (its top is interim), False (its top is assembled: the entry is spent,
+    and refused until removed) or None (no ccv_<block> in rtl/ yet)."""
+    fails, lines = [], []
+    for b in sorted(sums):
+        st = state.get(b)
+        if st is None:
+            lines.append("interim sums: %s listed (%s), but rtl/ holds no ccv_%s yet"
+                         % (b, sums[b]["by"], b))
+        elif st:
+            lines.append("interim sums: ccv_%s, an interim top, summed per module over its "
+                         "children (%s)" % (b, sums[b]["by"]))
+        else:
+            fails.append("tools/interim-sums.json lists %s, but ccv_%s lists no test port: it "
+                         "is an assembled block, summed anyway, so drop the entry" % (b, b))
+    return fails, lines
+
+
+def interim_state(modules=None):
+    """{block: True, False or None} for every block that tools/interim-sums.json
+    lists: whether its top in rtl/ is interim (see interim_sums_check)."""
+    sums, _ = interim_sums()
+    defined = {}
+    for path in sorted(glob.glob(os.path.join(ROOT, "rtl", "**", "*.sv"), recursive=True)):
+        rel = os.path.relpath(path, ROOT)
+        if rel.startswith(DESIGN_SKIP):
+            continue
+        for _, _, n, _ in lint.module_spans(lint.strip_comments(open(path).read())):
+            defined[n] = rel
+    return {b: (links.interim_top(os.path.join(ROOT, os.path.dirname(defined["ccv_%s" % b])), b)
+                if "ccv_%s" % b in defined else None) for b in sums}
+
+
+def partitions(modules, sums=None):
     """The blocks with RTL, each as (name, top, files, blackboxes): a block
     whose top, ccv_<block>, is written by hand rather than generated as a
     stub. The partition is its hardening wrapper, the block and its
-    repeaters, where one is generated. Today every block top is a stub."""
+    repeaters, where one is generated. An interim top joins only when
+    tools/interim-sums.json lists it (MA 630)."""
+    sums = interim_sums()[0] if sums is None else sums
     blocks = json.load(open(os.path.join(ROOT, "params", "blocks.json")))
     names = [b["name"] for b in (blocks["blocks"] if isinstance(blocks, dict) else blocks)]
     files, defined = [], {}
@@ -3360,8 +3424,11 @@ def partitions(modules):
         if "ccv_%s" % b not in defined:
             continue
         # An interim top (its ccv_<b>.tp.txt lists a test port) is no
-        # assembled block yet: OA 522 keeps it out of the block sums.
-        if links.interim_top(os.path.join(ROOT, os.path.dirname(defined["ccv_%s" % b])), b):
+        # assembled block yet: OA 522 keeps it out of the block sums, unless
+        # an architect has ruled its sums per module over its children and
+        # tools/interim-sums.json lists it (MA 630, DI-272).
+        if not summed(links.interim_top(os.path.join(ROOT, os.path.dirname(defined["ccv_%s" % b])), b),
+                      b in sums):
             continue
         wrap = os.path.join("rtl", "top", "wrap", "ccv_%s_w.sv" % b)
         top = "ccv_%s_w" % b if os.path.exists(os.path.join(ROOT, wrap)) else "ccv_%s" % b
@@ -3989,6 +4056,10 @@ def main_check(only=None, verbose=False):
     parts = partitions(modules)
     fails, lines = policy(findings, modules, units, waivers, ratchet, parts=parts,
                           fratchet=fratchet)
+    sums, ifails = interim_sums()
+    more, ilines = interim_sums_check(sums, interim_state())
+    fails += ifails + more
+    lines += ilines
     afails, alines = array_ratchet(units, aratchet)
     _, mlines, mfails = array_metrics(array_parts(units, parts))
     fails += afails + mfails
@@ -4929,6 +5000,25 @@ def selftest():
     ok_l, rfail = block_reads({}, [("fx_imp_ok", "cg_fx_small",
                                   ["test/cg/fixtures/cg_fx_pkg.sv"] + imp, [])])
     expect(not rfail and ok_l, "the block read failed with the package listed: %s" % rfail)
+    # 13c. Interim sums (MA 630, DI-272): an interim top joins the block sums
+    #     only when tools/interim-sums.json lists it, with its ruling; an
+    #     assembled top always does. A listed top that is no longer interim
+    #     is a spent entry and fails; one not yet in rtl/ is a line.
+    expect(summed(False, False) and summed(True, True) and not summed(True, False),
+           "summed(): an unlisted interim top joins the sums, or a listed or assembled one "
+           "does not")
+    tmp = os.path.join(BUILD, "fx-interim-sums.json")
+    os.makedirs(BUILD, exist_ok=True)
+    with open(tmp, "w") as fh:
+        json.dump({"_note": "x", "ok": {"by": "MA 630"}, "noby": {"why": "x"}}, fh)
+    ent, ifl = interim_sums(tmp)
+    expect(set(ent) == {"ok"} and any("noby cites no ruling" in x for x in ifl),
+           "interim_sums: an entry with no ruling was taken: %s %s" % (ent, ifl))
+    more, il = interim_sums_check({"a": {"by": "r"}, "b": {"by": "r"}, "c": {"by": "r"}},
+                                  {"a": True, "b": False, "c": None})
+    expect(len(more) == 1 and "lists b" in more[0] and len(il) == 2,
+           "interim_sums_check: a spent entry passed, or a live or pending one failed: %s %s"
+           % (more, il))
     # 14. The block budget: what the modules took counts against 2% of the
     #     block's flops, per instance. 8 of 520 holds; 13 of 269 does not.
     fx = ["test/cg/fixtures/%s.sv" % m for m in ("cg_fx_wide", "cg_fx_small")]
