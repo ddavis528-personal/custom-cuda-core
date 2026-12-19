@@ -2753,6 +2753,20 @@ def strap_ties(st, mn, budgets):
     for p in budgets.straps(own):
         mine.update(b for b in m.get("ports", {}).get(p, {}).get("bits", ())
                     if isinstance(b, int))
+    # A named wire (assign w = 3'd5; assign w = pid;) reads as a $buf: a
+    # wire, followed back to its source. Nothing else is: any other cell is
+    # logic, and is refused.
+    wire = {}
+    for c in m.get("cells", {}).values():
+        if c["type"] == "$buf":
+            wire.update(zip(c["connections"]["Y"], c["connections"]["A"]))
+
+    def source(b):
+        hop = set()
+        while isinstance(b, int) and b in wire and b not in hop:
+            hop.add(b)
+            b = wire[b]
+        return b
     out = []
     for cn, c in sorted(m.get("cells", {}).items()):
         typ = c["type"]
@@ -2767,6 +2781,7 @@ def strap_ties(st, mn, budgets):
                 out.append(("strap %s.%s" % (inst, sp), "strap %s of instance %s (%s) is not "
                             "connected: tie it to a constant" % (sp, inst, kid)))
                 continue
+            bits = [source(b) for b in bits]
             bad = [i for i, b in enumerate(bits)
                    if not (b in ("0", "1") or isinstance(b, int) and b in mine)]
             if bad:
@@ -4233,6 +4248,17 @@ def selftest():
     expect(any("strap id of instance u0" in x and "driven by logic" in x for x in f) and
            any("strap id of instance u1" in x and "bits 0,1" in x for x in f),
            "strap control: a strap driven by the parent's flops or input passed: %s" % f)
+    #    Through named wires and a level that hands its own strap on
+    #    (ngd_fx_strap_wire): a constant by a wire, and a level's strap by a
+    #    wire to its child, pass; logic before the tie (an xor with 0), and
+    #    a live input handed down a level, are refused.
+    st3 = Budgets(extra={("ngd_fx_skid", "id"): sk, ("ngd_fx_strap_mid", "mid"): sk})
+    f = msgs(converge("fx_strap_wire", "ngd_fx_strap_wire", sfiles, [], st3))
+    expect(not any("instance w0 " in x or "instance w1 " in x for x in f) and
+           any("instance w2 " in x and "driven by logic" in x for x in f) and
+           any("instance w3 " in x and "driven by logic" in x for x in f),
+           "strap control: a tie by a wire or a level was refused, or logic before a tie, "
+           "or a live input down a level, passed: %s" % f)
     f = msgs(converge("fx_strap_none", "ngd_fx_strap_bad", sfiles, [], none))
     expect(not any("strap" in x for x in f), "an undeclared port was held as a strap: %s" % f)
     #    The cover (strap_cover, Daniel's "validate once top level

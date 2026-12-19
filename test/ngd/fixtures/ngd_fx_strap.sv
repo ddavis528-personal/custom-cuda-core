@@ -44,3 +44,37 @@ module ngd_fx_strap_bad (
   ngd_fx_skid u0 (.clk(clk), .id(s_q), .tag(tag_q), .hit(hit[0]));
   ngd_fx_skid u1 (.clk(clk), .id({1'b0, sel[1:0]}), .tag(tag_q), .hit(hit[1]));
 endmodule
+
+// A level that hands its own strap to its child by a named wire.
+module ngd_fx_strap_mid (
+  input  logic       clk,
+  input  logic [2:0] mid,
+  input  logic [7:0] tag,
+  output logic       hit
+);
+  logic [2:0] m_w;
+  assign m_w = mid;
+  ngd_fx_skid k0 (.clk(clk), .id(m_w), .tag(tag), .hit(hit));
+endmodule
+
+// Ties through wires and levels: w0 a constant by a wire and w1 a constant
+// down a level pass; w2 (logic before the tie) and w3 (a live input down a
+// level) are refused.
+module ngd_fx_strap_wire (
+  input  logic       clk,
+  input  logic [7:0] tag,
+  input  logic [2:0] sel,
+  output logic       h0,
+  output logic       h1,
+  output logic       h2,
+  output logic       h3
+);
+  logic [2:0] c_w;
+  logic [2:0] x_w;
+  assign c_w = 3'd5;
+  assign x_w = sel ^ 3'd0;
+  ngd_fx_skid      w0 (.clk(clk), .id(c_w),  .tag(tag), .hit(h0));
+  ngd_fx_strap_mid w1 (.clk(clk), .mid(3'd2), .tag(tag), .hit(h1));
+  ngd_fx_skid      w2 (.clk(clk), .id(x_w),  .tag(tag), .hit(h2));
+  ngd_fx_strap_mid w3 (.clk(clk), .mid(sel), .tag(tag), .hit(h3));
+endmodule
