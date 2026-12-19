@@ -260,6 +260,12 @@ for seed in 3 5 7; do
   bench "dcu_bctl seed $seed" test/dcu/cg-build.sh dcu_bctl "$B/dcu_bctl" -- "$B/dcu_bctl/tb" --seed $seed
   bench "dcu_bctl vf seed $seed" true -- "$B/dcu_bctl/tb" --seed $seed --vf
 done
+# Bank 5's build (MA 647: a dcu_bctl unit per BANK): the bench drives bank 5's
+# traffic and the other banks' noise around it, at the default run's seeds.
+for seed in 3 7; do
+  bench "dcu_bctl bank 5 seed $seed" test/dcu/cg-build.sh dcu_bctl_bk5 "$B/dcu_bctl_bk5" -- \
+    "$B/dcu_bctl_bk5/tb" --seed $seed
+done
 # Flood seeds 1 and 3: under the store-read hold (MA rev 575) seed 2's
 # stimulus no longer meets a margin re-read; every bin is still required.
 for seed in 1 3; do
