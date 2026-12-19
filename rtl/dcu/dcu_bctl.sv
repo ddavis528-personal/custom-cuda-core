@@ -475,6 +475,21 @@ module dcu_bctl #(
 `else
   localparam bit SPI = 1'b0;
 `endif
+`ifdef CCV_CTL_BCTL_STORE_NOBOOK
+  localparam bit SNB = 1'b1;       // the control build: a store read never held for bord's book (store-nobook)
+`else
+  localparam bit SNB = 1'b0;
+`endif
+`ifdef CCV_CTL_BCTL_MUE_IGNORED
+  localparam bit MUEI = 1'b1;      // the control build: the merge read's UE never withholds the write (mue-ignored)
+`else
+  localparam bit MUEI = 1'b0;
+`endif
+`ifdef CCV_CTL_BCTL_NOCAP
+  localparam bit NCAP = 1'b1;      // the control build: park's cap never holds a lookup (nocap)
+`else
+  localparam bit NCAP = 1'b0;
+`endif
 `ifdef CCV_CTL_BCTL_STORE_NOHOLD
   localparam bit SNH = 1'b1;       // the control build: a store read never held (store-nohold)
 `else
@@ -1188,7 +1203,7 @@ module dcu_bctl #(
   logic hz_cc04h;
   assign hz_cc04h = sh_q_cc04h || wnd_cc04h;
   logic kb_cc04h;                     // the waiter may go as far as the store's book goes
-  assign kb_cc04h = !kw_cc04h || (bkq_q_cc04h && (POS || !(pold_cc04h || pkw_cc04h)) && (SNH || !hz_cc04h) && (SPI || !sp_cc04h));
+  assign kb_cc04h = !kw_cc04h || ((SNB || bkq_q_cc04h) && (POS || !(pold_cc04h || pkw_cc04h)) && (SNH || !hz_cc04h) && (SPI || !sp_cc04h));
   assign wv_cc04h = (qne_cc04h ? !hsk_cc04h && !hnw_q_cc04h : pq_q_cc04h ? !ps_q_cc04h : lh_cc04h) &&
                     kb_cc04h;
   logic wvf_cc04h;                    // the same from flops (the fill's fields' enable)
@@ -1265,7 +1280,7 @@ module dcu_bctl #(
   // the waiter. The mispredict's re-read, dcu_fix's access and the fills go
   // regardless, an unheld fill's write as if no read wanted the bank.
   logic agc_cc04h, lvc_cc04h, wvc_cc04h;
-  assign agc_cc04h = aged_cc04h && !pcap_cc04h && kb_cc04h;
+  assign agc_cc04h = aged_cc04h && (NCAP || !pcap_cc04h) && kb_cc04h;
   // The lead's same-set order (DI-189 (1), MA rev 446's set compare): its
   // kind lands only at D1, so every lead waits behind an older store-like
   // lookup of its set: in the hit FIFO, the loser to be written, at D2, at
@@ -1288,8 +1303,8 @@ module dcu_bctl #(
                       (bklq_q_cc04h[1] && bksq_q_cc04h[WR +: WR] == set_cc02h);
   // DI-190 (A), MA rev 516: the compare is flopped (lbk), never in this
   // cycle's decision; a held lead takes its access and is cancelled at D1.
-  assign lvc_cc04h = lv_cc02h && !pcap_cc04h;
-  assign wvc_cc04h = wv_cc04h && !pcap_cc04h;
+  assign lvc_cc04h = lv_cc02h && (NCAP || !pcap_cc04h);
+  assign wvc_cc04h = wv_cc04h && (NCAP || !pcap_cc04h);
   // The arbitration: the next cycle's access, if this one's is not real.
   // bf, from flops, is the enables' (CG-5): a superset of the grants' bfg,
   // which keeps the booking's cycles (bh, bw: inputs) for the booked write.
@@ -1337,7 +1352,7 @@ module dcu_bctl #(
   logic tb_cc04h;   // the booked write's grant (bw: the access at W is free)
   assign tb_cc04h = bw_cc04h;
   logic tbw_cc04h;  // and its ce and we, unless the merge read's UE withholds them
-  assign tbw_cc04h = bw_cc04h && !mue_cc04h;
+  assign tbw_cc04h = bw_cc04h && (MUEI || !mue_cc04h);
   // A held fill's write (DI-37) goes next; an unheld one only when nothing
   // else would take the cycle. Both yield to the fold table's port when it
   // holds an entry next cycle, a held one only once (its yd flag), then it
@@ -1495,6 +1510,14 @@ module dcu_bctl #(
   `CCV_ASSERT(bctl_old_store, POS || !((pold_cc04h || pkw_cc04h) && tq_cc04h && kw_cc04h))
   // No store read is granted while a late answer is before its rarb decision (MA rev 575).
   `CCV_ASSERT(bctl_store_hold, !(hz_cc04h && tq_cc04h && kw_cc04h))
+  // ccv_dcu's loops into this module (CCV-L23, rtl/dcu/ccv_dcu.feedback.json): each input read
+  // ahead of its writer's stage is guarded here. bk0/bk1 (dcu_bord's book, flopped into bkq): no
+  // store read goes past it (store-nobook). mue (dcu_bstm's merge-read UE at W - 1): the booked
+  // write it covers has no ce or we (mue-ignored). pcap (dcu_park's cap): no lookup, wake or aged
+  // retry is taken while it holds (nocap).
+  `CCV_ASSERT(bctl_store_booked, !(tq_cc04h && kw_cc04h && !bkq_q_cc04h))
+  `CCV_ASSERT(bctl_mue_withholds, !(mue_cc04h && tbw_cc04h))
+  `CCV_ASSERT(bctl_cap_holds, !(pcap_cc04h && (lvc_cc04h || wvc_cc04h || agc_cc04h)))
   `CCV_ASSERT(bctl_qhw, !qne_cc04h || qhw_q_cc04h == kq_q_cc04h[qhk_q_cc04h])
   `CCV_ASSERT(bctl_qp_gated, qp_en_cc04h || (qh_nx_cc04h == qh_q_cc04h && qhs_nx_cc04h == qhs_q_cc04h &&
               qha_nx_cc04h == qha_q_cc04h && qhk_nx_cc04h == qhk_q_cc04h && qt_nx_cc04h == qt_q_cc04h && qn_nx_cc04h == qn_q_cc04h))
@@ -1944,8 +1967,13 @@ module dcu_bctl #(
   logic [WR-1:0] kvs_q_cc04h;
   logic vfm_q_cc04h;
   logic khd_q_cc04h;
+  logic khd_d_cc04h;   // khd's next value: a check's line live in a writeback buffer (wbm) is held
+  assign khd_d_cc04h = !rst_r01h && !KHD0 && (vfm_q_cc04h || (k2_q_cc04h && |wbm_cc04h));
   logic xr_en_cc04h;
   assign xr_en_cc04h = rst_r01h || xv_q_cc04h || xb_cc04h || hs_q_cc04h || ph_q_cc04h;
+  // ccv_dcu's loop from dcu_wb (wblv, wbpa; CCV-L23): a check that finds its line in a writeback
+  // buffer holds it (khd0).
+  `CCV_ASSERT(bctl_khd_wb, !(xr_en_cc04h && k2_q_cc04h && |wbm_cc04h && !khd_d_cc04h))
   always_ff @(posedge dcu_core_clk) begin
     if (xr_en_cc04h) begin
       xv_q_cc04h  <= !rst_r01h && (xv_q_cc04h ? !xtk_cc04h : xgo_cc04h || pok_cc04h);
@@ -1958,7 +1986,7 @@ module dcu_bctl #(
       vfm_q_cc04h <= !rst_r01h && !NOVF && k1_q_cc04h &&
                      ((vfv_q_cc04h[0] && vfs_q_cc04h[0] == kvs_q_cc04h) ||
                       (vfv_q_cc04h[1] && vfs_q_cc04h[1] == kvs_q_cc04h));
-      khd_q_cc04h <= !rst_r01h && !KHD0 && (vfm_q_cc04h || (k2_q_cc04h && |wbm_cc04h));
+      khd_q_cc04h <= khd_d_cc04h;
       x1_q_cc04h  <= !rst_r01h && xtk_cc04h && !xk_q_cc04h;
       x2_q_cc04h  <= !rst_r01h && x1_q_cc04h;
       x3_q_cc04h  <= !rst_r01h && x2_q_cc04h;

@@ -24,6 +24,8 @@ case "$unit" in
     vl dcu_pf_st "" "" "$PWD/rtl/dcu/dcu_pf_st.sv" "$PWD/test/dcu/pf_st_tb.cpp" ;;
   dcu_pf_st_fm1)   # the control build: the first trigger at one degree, not two (MA rev 549)
     vl dcu_pf_st "-GFIRST_MUL=1" "" "$PWD/rtl/dcu/dcu_pf_st.sv" "$PWD/test/dcu/pf_st_tb.cpp" ;;
+  dcu_pf_st_sfi)   # the control build: a trigger not refused when the sequencer is full (CCV-L23 sfull)
+    vl dcu_pf_st "+define+CCV_CTL_ST_SFULL_IGNORED" "" "$PWD/rtl/dcu/dcu_pf_st.sv" "$PWD/test/dcu/pf_st_tb.cpp" ;;
   dcu_pf_st_rfwd)   # the control build: a refused trigger's end forwarded (MA rev 545)
     vl dcu_pf_st "+define+CCV_CTL_ST_REFUSED_FWD" "" "$PWD/rtl/dcu/dcu_pf_st.sv" "$PWD/test/dcu/pf_st_tb.cpp" ;;
   dcu_pf_seq)
@@ -143,6 +145,12 @@ case "$unit" in
     vl dcu_bctl "+define+CCV_CTL_BCTL_WCK_IGNORED" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bctl_pgu)  # the control build: the park's want holds nothing free, a go meets a grant at the bank (park-unheld, MA revs 576-579)
     vl dcu_bctl "+define+CCV_CTL_BCTL_PARK_UNHELD" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_snb)  # the control build: a store read never held for bord's book (CCV-L23 bk0/bk1, DI-190 (C))
+    vl dcu_bctl "+define+CCV_CTL_BCTL_STORE_NOBOOK" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_mui)  # the control build: the merge read's UE never withholds the booked write (CCV-L23 mue)
+    vl dcu_bctl "+define+CCV_CTL_BCTL_MUE_IGNORED" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_ncp)  # the control build: park's cap never holds a lookup (CCV-L23 pcap)
+    vl dcu_bctl "+define+CCV_CTL_BCTL_NOCAP" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bctl_snh)  # the control build: a store read never held for a late answer before its rarb decision (MA rev 575)
     vl dcu_bctl "+define+CCV_CTL_BCTL_STORE_NOHOLD" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bctl_snp)  # the control build: a store read never held for a pinned line (store-nopin, MA rev 578 (4))

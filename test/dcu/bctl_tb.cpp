@@ -1938,7 +1938,7 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
   b.dataRate = scenario.empty() ? 0 : scenario == "idle" ? ~0u : scenario == "medium" ? 12 : 2;
   // A control proves the bench's own comparison catches its fault: the RTL's
   // assertions, which a diverged stimulus can trip first, are off for it.
-  if (flat || nofree || order || unheld || nomargin) Verilated::assertOn(false);
+  if (flat || nofree || order || unheld || nomargin || g_khd0) Verilated::assertOn(false);
   Gen g(g_seed);
   b.reset();
   const bool rnd = scenario.empty();

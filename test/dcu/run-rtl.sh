@@ -199,6 +199,7 @@ test/dcu/cg-build.sh dcu_pf_st_rfwd "$B/dcu_pf_st_rfwd" >"$B/dcu_pf_st_rfwd.buil
 control dcu_pf_st_rfwd rfwd --seed 1
 test/dcu/cg-build.sh dcu_pf_st_fm1 "$B/dcu_pf_st_fm1" >"$B/dcu_pf_st_fm1.build.log" 2>&1
 control dcu_pf_st_fm1 fm1 --seed 1
+asserts sfull_ignored dcu_pf_st_sfi pf_st_sfull_refused --seed 1   # CCV-L23 guard, u_pf_st.sfull (DI-273)
 for seed in 1 2; do
   bench "dcu_pf_seq seed $seed" test/dcu/cg-build.sh dcu_pf_seq "$B/dcu_pf_seq" -- "$B/dcu_pf_seq/tb" --seed $seed
 done
@@ -352,6 +353,13 @@ control dcu_bctl_fnk fixnokill
 # bench's model of k2's compare must catch it.
 test/dcu/cg-build.sh dcu_bctl_khd0 "$B/dcu_bctl_khd0" >"$B/dcu_bctl_khd0.build.log" 2>&1
 control dcu_bctl_khd0 khd0
+# CCV-L23 guards on the interim top's cross-module loops (MA 631/632; DI-273):
+# each assertion is the reader's check that its loop is honoured, with a build
+# that ignores the input it guards.
+asserts khd_wb dcu_bctl_khd0 bctl_khd_wb --seed 1
+asserts store_nobook dcu_bctl_snb bctl_store_booked --seed 1
+asserts mue_ignored dcu_bctl_mui bctl_mue_withholds --seed 1
+asserts nocap dcu_bctl_ncp bctl_cap_holds --seed 1
 # The victim's hold (MA rev 569): a check of a dirty victim's set whose k2
 # falls after the victim left the tags but before dcu_wb shows it live is
 # held; with no hold, the bench's model of k2's compare must catch it.
