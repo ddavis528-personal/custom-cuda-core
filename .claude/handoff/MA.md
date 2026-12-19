@@ -27,7 +27,7 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 726, IS 217, CP 169, OI 620, RA 247, RI 143, MA 639, FA 86, SA 32,
+Conventions 24, OA 726, IS 217, CP 169, OI 620, RA 247, RI 143, MA 640, FA 86, SA 32,
 DA 156, MI 256, WA 180, DI 329, TI 890, AR 585, SW 40, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
@@ -89,7 +89,7 @@ Full detail of every item, word for word: `MA/open-work.md`.
   CCV-L23 cross-module loop keys (358 per instance). MA 631 (rung DI, IN):
   option 3, per-kind feedback entries, if IN agrees, else 1 generated
   from them; 2 out. DI first checks phla/phv (10) and fix ce/row (7) for
-  frame misnumbering; then drafts, MA signs. IN-132 (IN 116): takes
+  frame misnumbering; then drafts, MA signs. IN-132 (IN 118): takes
   option 3 (per-kind key dcu_bctl[*].bh verified per instance, stale if any
   instance lacks the edge, {i} for differing fields) and interim-sums.json
   for (a). MA 632 (rung IN, DI): confirmed. DI-273 (DI 320): misnumbering
@@ -116,7 +116,10 @@ Full detail of every item, word for word: `MA/open-work.md`.
   on 'tp-idle: miss'. MA 638 (rung DI): accepted; plus a dcu_test case
   that each of 8 TpClass bits fires, with a cleared-bit control. DI-281
   (DI 329): done (5e17f6438). MA 639 (no ring): closed; UE unit case due
-  when dcu_err leaves the tp list. 2d then waits only on IN-132 (a).
+  when dcu_err leaves the tp list. IN-134 (IN 118): interim-sums (dcu by MA
+  630), per-kind/per-writer L23 keys, svh scope pushed (42935280c); DI's
+  interim top lints clean. MA 640 (no ring): closed; 2d waits on DI
+  landing the interim top and its first block-sum gate.
 - MI-218 / MA-75: DA (2026-12-18) flips makeMiu to the model now, MA-75
   dropped (MA 611, row .665847). Wait: TI applies the flip; MI then drives
   the six unreached bins by directed stimulus (MI-223), ahead of 1a.
