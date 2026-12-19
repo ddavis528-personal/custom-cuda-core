@@ -40,7 +40,9 @@ state and TI's handover list: search it, don't read it whole).
   (`notice.py fresh`, then `git merge --no-edit -q in-handoff`) for each
   gate-push. `/home/user/custom-cuda-core`: the hook's checkout; bring it
   to origin after a push.
-- Origin tip ebcb0bc61 (BLOCK_ARCH per AR 580, IN-128; SCOPED PASS 39/39),
+- Origin tip 6e72dfa16 (--unit applies the module budget and the block
+  read; EI re:TI-913, IN-130; RESUMED SCOPED PASS), after ebcb0bc61
+  (BLOCK_ARCH per AR 580, IN-128),
   after 8e5f81def (heavy-units miu_ids, TI-913, IN-126) and 45e3fff0c
   (SWEEP-13 merged, FI-22 fresh note, fet floor 76). Nothing running.
   Before it: fc84d7479 (SIGPIPE fix, MA 615; IN-119, TI rung for
@@ -99,7 +101,9 @@ state and TI's handover list: search it, don't read it whole).
 
 ## State
 
-- IN tab: last row IN-128 (rev 112, node m8yvbw8rqgz.109458). IN-127
+- IN tab: last row IN-130 (rev 114, node m8yvbw8rqgz.110816). IN-129
+  answered WA re:WI-93: CG-5 counts no input as the module's own, so
+  WA's cco waiver stays (no ring). IN-127
   answered WI-91 (no third NGD-1 map setting from IN; Daniel's call; WI rung). Bookmarks
   in /home/user/in-register-bookmarks.json.
 - Unit floors, IN's judges: dec 18 tests/19 controls; syu 38 tests/27
