@@ -281,6 +281,7 @@ module dec_slot
   (* keep *) logic [1:0] x1vp_cd01h;  // its copy for the ports (NGD-7)
   (* keep *) logic [1:0] x1vh_cd01h;  // and for the head state's rows (pn)
   (* keep *) logic [1:0] x1r_cd01h;   // and for the candidates' offered rows
+  (* keep *) logic [1:0] x1q_cd01h;   // (candidates 2-3's: x1r for 0-1)
   logic [2*WW-1:0] x1w_cd01h;      // and its warp
   logic [2*WE-1:0] xe_cd01h;       // X2's entries, slot j at [j*WE +: WE]
   logic [1:0] xq_cd01h;            // X1's instruction is the clear's
@@ -329,7 +330,17 @@ module dec_slot
     logic [4:0] xhn_cd00h;
     assign xhn_cd00h = f_cd00h.fetch_fault ? 5'd1 : 5'(sl_cd00h.slots);
     logic xhpn_cd00h, xhgn_cd00h;
-    assign xhpn_cd00h = {1'b0, d_cd00h.bytes} == {1'b0, f_cd00h.length, 1'b0} + 4'd2;
+    // The length's match as one compare per length, each a function of
+    // the opcode alone, the length choosing (not the decoded bytes, then
+    // the length's sum, then the compare).
+    localparam int NLEN = 1 << $bits(f_cd00h.length);
+    localparam int WBY = $bits(d_cd00h.bytes) + 1;
+    logic [NLEN-1:0] xbm_cd00h;
+    always_comb begin
+      for (int l = 0; l < NLEN; l++)
+        xbm_cd00h[l] = {1'b0, d_cd00h.bytes} == WBY'(2*l + 2);
+    end
+    assign xhpn_cd00h = xbm_cd00h[f_cd00h.length];
     assign xhgn_cd00h = d_cd00h.legal && !f_cd00h.fetch_fault &&
                         d_cd00h.attr.chw != 2'd2 && d_cd00h.attr.cls == CLS_ATOMIC;
     (* keep *) logic xdg_cd01h;
@@ -341,10 +352,10 @@ module dec_slot
     (* keep *) logic [$bits(f_cd00h.length)-1:0] xdl_cd01h;
     // The index list's X1 half (D15 (2)): the raw mask fields, CHWIDTH_MULTI's
     // instr[23:8] and a predicate transfer's instr[14:11], and the former's
-    // nibble popcounts, beside ccv_op_dec.
+    // nibbles' prefix popcounts, beside ccv_op_dec.
     logic [15:0] xlm_cd01h;
     logic [3:0] xlp_cd01h;
-    logic [8:0] xlc_cd01h;
+    logic [10:0] xlc_cd01h;
     ccv_op_dec_t x1dm_cd01h;
     ccv_op_slots_t x1sm_cd01h;
     ccv_fet_dec_instr_t x1fm_cd01h;
@@ -405,6 +416,8 @@ module dec_slot
     else          x1vh_cd01h <= rv_cd00h & ~xk_cd00h;
     if (rst_r02h) x1r_cd01h <= '0;
     else          x1r_cd01h <= rv_cd00h & ~xk_cd00h;
+    if (rst_r02h) x1q_cd01h <= '0;
+    else          x1q_cd01h <= rv_cd00h & ~xk_cd00h;
   end
 
   logic [QW-1:0] wp_cd02h;             // the write pointer
@@ -541,6 +554,7 @@ module dec_slot
   (* keep *) dec_qh_t qsi_cd02h;
   (* keep *) dec_qh_t qso_cd02h;
   (* keep *) logic [5:0] qsc_cd02h;   // qsi.c's copy for the candidates' offered rows
+  (* keep *) logic [5:0] qsd_cd02h;   // (candidates 2-3's: qsc for 0-1)
   // The selection's outcome for this slot, flopped at its edge (each
   // select's copies, this module's and the ports'): its pop (pso,
   // one-hot; psc, the maps' copy; pss, the cursors'), whether it placed a
@@ -551,6 +565,7 @@ module dec_slot
   (* keep *) logic [2:0] pso_cd02h;
   (* keep *) logic [2:0] psp_cd02h;
   (* keep *) logic [2:0] psc_cd02h;
+  (* keep *) logic [2:0] psd_cd02h;  // psc's for candidates 2-3
   (* keep *) logic [2:0] pss_cd02h;
   (* keep *) logic pti_cd02h;
   (* keep *) logic ptp_cd02h;
@@ -676,6 +691,15 @@ module dec_slot
     end
     return r;
   endfunction
+  // The four candidates from two sets of rows, equal but for their copies'
+  // flops: candidates 0-1 from a, 2-3 from b (each set's fan half the maps').
+  function automatic logic [4*W_CM-1:0] dec_cands2(input dec_ct_t ct, input logic [W_CR-1:0] a,
+                                                   input logic [W_CR-1:0] b);
+    logic [4*W_CM-1:0] ca, cb;
+    ca = dec_cands(ct, a);
+    cb = dec_cands(ct, b);
+    return {cb[4*W_CM-1:2*W_CM], ca[2*W_CM-1:0]};
+  endfunction
   // The clear selects the cleared rows and maps at the end, off the maps'
   // path: under kall every row goes (X1's rows too, dec_slot_kxq), and
   // without it X1's kept rows are its valid ones (xw is x1v, dec_slot_xwv).
@@ -683,25 +707,37 @@ module dec_slot
   logic [4*W_CM-1:0] cmn_cd01h;
   // The offered rows past the pop: the rows' valids are the maps' widest
   // fan, so they come from their own copies of the counts (qsc), X1's
-  // valids (x1r), each kept, and the pop (psc).
-  logic [3:0] rvs_cd02h;
-  always_comb begin
+  // valids (x1r), each kept, and the pop (psc); and again from a second
+  // set (qsd, x1q, psd) for candidates 2 and 3, each set's fan half the
+  // maps'.
+  function automatic logic [3:0] dec_rvp(input logic [5:0] qcv, input logic [2:0] ps,
+                                         input logic [1:0] xr);
     dec_qh_t qc;
+    logic [3:0] r;
     qc = '0;
-    qc.c = qsc_cd02h;
-    rvs_cd02h = '0;
+    qc.c = qcv;
+    r = '0;
     for (int p = 0; p < 3; p++)
-      rvs_cd02h = rvs_cd02h | ({4{psc_cd02h[p]}} & dec_rv(dec_qview(qc, 3'b001 << p), x1r_cd01h));
-  end
+      r = r | ({4{ps[p]}} & dec_rv(dec_qview(qc, 3'b001 << p), xr));
+    return r;
+  endfunction
+  logic [3:0] rvs_cd02h, rvt_cd02h;
+  assign rvs_cd02h = dec_rvp(qsc_cd02h, psc_cd02h, x1r_cd01h);
+  assign rvt_cd02h = dec_rvp(qsd_cd02h, psd_cd02h, x1q_cd01h);
   `CCV_ASSERT(dec_slot_rvs, qsc_cd02h == qsi_cd02h.c && x1r_cd01h == x1v_cd01h &&
-                             ptz_cd02h == pti_cd02h)
+                             ptz_cd02h == pti_cd02h && qsd_cd02h == qsc_cd02h &&
+                             x1q_cd01h == x1r_cd01h && psd_cd02h == psc_cd02h)
   `CCV_ASSERT(dec_slot_xwv, kall_cd02h || xw_cd01h == x1v_cd01h)
   always_comb begin
     crn_cd01h = kal_cd02h[0] ? dec_crows(qsi_cd02h, psc_cd02h, 1'b1, rvs_cd02h, qsc_cd02h, x1r_cd01h, xni_cd01h.x0, xni_cd01h.x1)
                              : dec_crows(qsi_cd02h, psc_cd02h, 1'b0, rvs_cd02h, qsc_cd02h, x1r_cd01h, xni_cd01h.x0, xni_cd01h.x1);
     cmn_cd01h = kal_cd02h[0] ?
-        dec_cands(ctn_cd01h, dec_crows(qsi_cd02h, psc_cd02h, 1'b1, rvs_cd02h, qsc_cd02h, x1r_cd01h, xni_cd01h.x0, xni_cd01h.x1)) :
-        dec_cands(ctn_cd01h, dec_crows(qsi_cd02h, psc_cd02h, 1'b0, rvs_cd02h, qsc_cd02h, x1r_cd01h, xni_cd01h.x0, xni_cd01h.x1));
+        dec_cands2(ctn_cd01h,
+                   dec_crows(qsi_cd02h, psc_cd02h, 1'b1, rvs_cd02h, qsc_cd02h, x1r_cd01h, xni_cd01h.x0, xni_cd01h.x1),
+                   dec_crows(qsi_cd02h, psd_cd02h, 1'b1, rvt_cd02h, qsd_cd02h, x1q_cd01h, xni_cd01h.x0, xni_cd01h.x1)) :
+        dec_cands2(ctn_cd01h,
+                   dec_crows(qsi_cd02h, psc_cd02h, 1'b0, rvs_cd02h, qsc_cd02h, x1r_cd01h, xni_cd01h.x0, xni_cd01h.x1),
+                   dec_crows(qsi_cd02h, psd_cd02h, 1'b0, rvt_cd02h, qsd_cd02h, x1q_cd01h, xni_cd01h.x0, xni_cd01h.x1));
   end
   // Their flops, two copies of the maps: this module's (the map and its
   // part bits) and the ports' (the map); and the rows, for the chosen
@@ -712,7 +748,9 @@ module dec_slot
   (* keep *) dec_sm_t cmp_cd02h [4];
   logic [W_CR-1:0] crw_cd02h;
   dec_ct_t ctq_cd02h;                // the composition's tables
-  // sl_en: the head state's gate (below); sle, it a cycle late.
+  // sl_en: the head state's gate (below); sle, it a cycle late, but not
+  // the reset's (the reset loads the maps none: an idle slot's gate stays
+  // shut from the cycle after it, CG-3).
   logic sl_en_cd02h;
   assign sl_en_cd02h = rst_r02h | kc_cd00h | (scnt_cd02h != '0) | (x1v_cd01h != '0);
   logic sle_cd02h;
@@ -726,8 +764,8 @@ module dec_slot
   always_ff @(posedge dec_core_clk) begin
     if (cm_en_cd01h) begin
       for (int c = 0; c < 4; c++) begin
-        cmi_cd02h[c] <= ptz_cd02h ? {DEC_NP'(0), dec_sm_none('0)} : cmn_cd01h[c*W_CM +: W_CM];
-        cmp_cd02h[c] <= ptz_cd02h ? dec_sm_none('0) : cmn_cd01h[c*W_CM +: DEC_W_SM];
+        cmi_cd02h[c] <= (ptz_cd02h || rst_r02h) ? {DEC_NP'(0), dec_sm_none('0)} : cmn_cd01h[c*W_CM +: W_CM];
+        cmp_cd02h[c] <= (ptz_cd02h || rst_r02h) ? dec_sm_none('0) : cmn_cd01h[c*W_CM +: DEC_W_SM];
       end
       crw_cd02h <= crn_cd01h;
     end
@@ -835,21 +873,17 @@ module dec_slot
   assign st_cd02h = sel_cd02h.st[S*DEC_NP +: DEC_NP];
   assign pt_cd02h = !sel_cd02h.hold && (st_cd02h & spt_cd02h) != '0;
   // The chosen candidate's next cursor and head that stays from each start,
-  // from its rows' flops (its map's o, beside the selection): each
-  // candidate's, its pop and flag (pss, fss) selecting last (read only
-  // after a part placement, so never under no-offer).
+  // from its rows' flops (its map's o, beside the selection): its pop and
+  // flag (pss, fss) select the candidate's row inputs first, then one map
+  // (read only after a part placement, so never under no-offer).
   logic [3:0] cs_cd02h;
   assign cs_cd02h = {pss_cd02h[2], pss_cd02h[1], pss_cd02h[0] && fss_cd02h, pss_cd02h[0] && !fss_cd02h};
   function automatic dec_so_t dec_cso(input dec_ct_t ct, input logic [W_CR-1:0] cr,
                                       input logic [3:0] cs);
-    dec_so_t r;
     dec_cin_t ci;
-    r = '0;
-    for (int c = 0; c < 4; c++) begin
-      ci = dec_cin(cr, c);
-      r = r | ({$bits(dec_so_t){cs[c]}} & dec_map(ct, ci.h0, ci.h1, ci.v0, ci.v1, ci.cu, ci.f).o);
-    end
-    return r;
+    ci = '0;
+    for (int c = 0; c < 4; c++) ci = ci | ({$bits(dec_cin_t){cs[c]}} & dec_cin(cr, c));
+    return dec_map(ct, ci.h0, ci.h1, ci.v0, ci.v1, ci.cu, ci.f).o;
   endfunction
   dec_so_t sos_cd02h;
   assign sos_cd02h = dec_cso(ctq_cd02h, crw_cd02h, cs_cd02h);
@@ -858,6 +892,7 @@ module dec_slot
       pso_cd02h  <= rst_r02h ? 3'b001 : po_cd02h;
       psp_cd02h  <= rst_r02h ? 3'b001 : po_cd02h;
       psc_cd02h  <= rst_r02h ? 3'b001 : po_cd02h;
+      psd_cd02h  <= rst_r02h ? 3'b001 : po_cd02h;
       pss_cd02h  <= rst_r02h ? 3'b001 : po_cd02h;
       pti_cd02h  <= !rst_r02h && !kall_cd02h && pt_cd02h;
       ptp_cd02h  <= !rst_r02h && !kall_cd02h && pt_cd02h;
@@ -946,10 +981,11 @@ module dec_slot
       qsi_cd02h  <= rst_r02h ? '0 : qsn_cd02h;
       qso_cd02h  <= rst_r02h ? '0 : qsn_cd02h;
       qsc_cd02h  <= rst_r02h ? '0 : qsn_cd02h.c;
+      qsd_cd02h  <= rst_r02h ? '0 : qsn_cd02h.c;
     end
   end
   always_ff @(posedge dec_core_clk) begin
-    sle_cd02h <= sl_en_cd02h;
+    sle_cd02h <= sl_en_cd02h && !rst_r02h;
   end
 
   // ---- Count and the free (E, t+3) --------------------------------------

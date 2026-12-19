@@ -64,24 +64,27 @@ function automatic logic [3:0] dec_nth_bit(input logic [15:0] m, input logic [3:
 endfunction
 
 // The sorted index list (D15 (2)), made across X1 and X2. X1 registers
-// dec_lst_c of the raw mask field beside ccv_op_dec: nibbles 0-2's set
-// bits ([2:0], [5:3], [8:6]), 6.2 NGD. X2 finishes the list with dec_lst
-// beside dec_x (14.5 NGD): a set bit i's rank is the set bits of the
+// dec_lst_c of the raw mask field beside ccv_op_dec: the set bits of the
+// nibbles below nibbles 1, 2 and 3 (nibble 0's [2:0], 0-1's [6:3], 0-2's
+// [10:7]), the sums made at X1 so X2 adds no counts. X2 finishes the list
+// with dec_lst beside dec_x: a set bit i's rank is the set bits of the
 // nibbles below its own plus those below it in its nibble, and the list's
 // entry at that rank is i. m is CHWIDTH_MULTI's register mask field, p a
 // predicate transfer's mask field; cw (attr.chw == 2) says which the
 // entry's mask is. An entry of another kind carries a list E never reads.
-function automatic logic [8:0] dec_lst_c(input logic [15:0] m);
-  dec_lst_c = {3'($countones(m[11:8])), 3'($countones(m[7:4])), 3'($countones(m[3:0]))};
+function automatic logic [10:0] dec_lst_c(input logic [15:0] m);
+  logic [2:0] n0, n1, n2;
+  n0 = 3'($countones(m[3:0]));
+  n1 = 3'($countones(m[7:4]));
+  n2 = 3'($countones(m[11:8]));
+  dec_lst_c = {4'(n0) + 4'(n1) + 4'(n2), 4'(n0) + 4'(n1), n0};
 endfunction
 
 function automatic logic [63:0] dec_lst(input logic [15:0] m, input logic [3:0] p,
-                                        input logic [8:0] n, input logic cw);
+                                        input logic [10:0] c, input logic cw);
   logic [63:0] lm, lp;
-  logic [10:0] c;
   logic [3:0] b, rk;
   logic [1:0] lo;
-  c = {4'(n[2:0]) + 4'(n[5:3]) + 4'(n[8:6]), 4'(n[2:0]) + 4'(n[5:3]), n[2:0]};
   lm = '0;
   lp = '0;
   for (int i = 0; i < 16; i++) begin
