@@ -32,8 +32,8 @@ approved). Wake only on notices or Daniel.
   control dead). When TI/RI land the fix, merge it; our ececd059d gate may go
   red on the same control.
 - Register: WI tab rev 160, last minted WI-98, next WI-99 (bookmarks WA 225,
-  TI 922, IN 125, RAU 189, PI 65, SW 46, SI 15, OA 733). SW route rev 8 lists IN-127, OA 719, SI-6, WA 222 as unanswered:
-  ack them in WI-99 (no action; WA 222 = cclr_v budgets already held). WA re:WI-98 ruled (a)
+  TI 923, IN 125, RAU 189, PI 65, SW 46, SI 15, OA 733). SW route rev 8 lists IN-127, OA 719, SI-6, WA 222 as unanswered:
+  ack them in WI-99 (no action; WA 222 = cclr_v budgets already held), with TI-936 (TI 923: DEPTH stays 4, count_q waiver is WA's/IN's). WA re:WI-98 ruled (a)
   N=1: step 172 (2b953d365, w2, unpushed, untimed) implements it. Next: time
   it (iii), then WI-99 to WA: (ii)'s control can't fail in sim (no fallback
   during a kill; victim slot occupied in the gap). TI-935 (TI 922): TI-924
