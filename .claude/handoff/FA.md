@@ -6,7 +6,7 @@ session_01QPk2jxMKvAaEL9GZtTCYRW, in the roster. Branch
 name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
-- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 141) and
+- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 146) and
   the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 70) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D12 then D11 then D10, win over older text in their tabs.** Pinned copies:
@@ -39,7 +39,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 574, OA 712, TI 905, IS 240, CP 187, WA 212, SA 8, FA 123, FI 54, EI 54, OI 613, IN 74. Others as
+AR 574, OA 727, TI 905, IS 240, CP 187, WA 212, SA 8, FA 127, FI 56, EI 54, OI 613, IN 74. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -269,6 +269,16 @@ source a1c70b703 (merged 83e12b252).
    5 beats today): a restore's t = last beat landing; FI's adapter terms
    confirmed; TI writes the adapter in fet_block.cpp. EI rev 54: dec_slot
    RTL pushed (eeb95869e, 24.2 NGD, 3051 flops); dec_emit waits Daniel.
+   F17 (rev 142-144; FI-23, FA rev 124-126): M0 S1 model 16074 vs stub
+   15570 (+3.24%) ACCEPTED (cold path + F6 t+4 vs placeholder stub); no
+   ccv-sim cycles exist, report vs stub + one PERFECT run. FA-37 OPEN:
+   FI measures CCV_FET_PRED=btfn (backward guarded branch taken at D,
+   jump adder, ckpt pred_taken 1); >0.5% S1 + NGD holds -> FA approves,
+   TI makes param, AR records A-42 superseded. OA 726: no OOE change;
+   OOE redirects with taken_mask+target, FET forms fall-through.
+   FI-24 (FA rev 127; F13 (2) rewritten rev 145-146): latency list
+   corrected; stage counts are FET constants in one fet_core.h table
+   (not params), checked live in both hosts (lat_* bins), RTL checker.
 1. FA-24 (TI): landed in 849abef67 (TI-876, on ccr-183cc441-doowtf,
    34/34); FI and EI merge it. ti-fa24 (ce9338167: FET/DEC model hooks,
    wrong-path F15 (17)/(18) and D12 (18), serial 4 bits, operand_ranges,
