@@ -31,7 +31,8 @@
 //     split-pair, no-cursor, kill-spares-buffer, no-held, late-release; and
 //     (c1)'s three rules, each undone (D14 (4)): c1-bypass (an instruction
 //     offered as it is written), c1-rem (a crack's remainder offered the
-//     cycle after its part placement), c1-cred (the plain credit view);
+//     cycle after its part placement), c1-cred (the plain credit view); and
+//     c1-rem1 (the remainder after one cycle's wait, not two: EI-27 (2));
 //   the bench's: sext (signed immediates read unsigned), crack (one uop an
 //     instruction), credit (the fet_dec credit a cycle late), lead (warp_id
 //     with the payload, not the valid: FA-35 (1)), copy (slot 2's copy of
@@ -75,7 +76,7 @@ constexpr unsigned kNI = D::kIn;
 constexpr unsigned kNO = D::kOut;
 
 const std::set<std::string> kModelBreaks = {"skip-pointer", "no-pair-wait", "split-pair",
-                                            "no-cursor", "c1-bypass", "c1-rem", "c1-cred",
+                                            "no-cursor", "c1-bypass", "c1-rem", "c1-rem1", "c1-cred",
                                             "kill-spares-buffer", "no-held", "late-release"};
 
 std::string g_ctl;
@@ -181,6 +182,7 @@ struct Bench {
     for (auto &l : last) l = msgOf(c.fet_dec);
     D::Config cfg;
     cfg.c1 = 1;                    // D14 (3) (c1): the RTL's form
+    cfg.c1_parts = 15;             // EI-27 (2): the head state a cycle late (FA, D15 rev 75)
     core.reset(new D::Core(cfg, [this](const D::Arrival &a) { return recs[a.tag].sh; }));
     if (kModelBreaks.count(g_ctl)) core->brk = g_ctl;
     for (unsigned k = 0; k < kNT; ++k) warp[k] = 3 + 5 * k;

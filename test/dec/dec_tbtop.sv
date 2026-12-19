@@ -112,11 +112,16 @@ module dec_tbtop
   // The copies' checker (D13 (6), (10)).
   logic [NT-1:0] same;
   for (genvar k = 0; k < NT; k++) begin : g_cmp
+    // A slot's tables load under its maps' gate (cm_en): they are
+    // dec_emit's the cycle after it.
+    logic ctg;
+    always_ff @(posedge dec_core_clk) ctg <= g_s[k].u_slot.cm_en_cd01h;
     assign same[k] = g_s[k].u_slot.po_cd02h == u_emit.sel_cd02h.pop[k*3 +: 3] &&
+                     (!ctg || g_s[k].u_slot.ctq_cd02h == u_emit.ct_cd02h) &&
                      g_s[k].u_slot.smi_cd02h == g_s[k].u_slot.smp_cd02h &&
-                     g_s[k].u_slot.ctq_cd02h == u_emit.ct_cd02h &&
-                     g_s[k].u_slot.fso_cd02h == u_emit.fl_cd02h[k] &&
-                     g_s[k].u_slot.fsp_cd02h == u_emit.fl_cd02h[k];
+                     g_s[k].u_slot.fss_cd02h == u_emit.fl_cd02h[k] &&
+                     g_s[k].u_slot.g_cn[0].fsg_cd02h == u_emit.fl_cd02h[k] &&
+                     g_s[k].u_slot.g_cnp[0].fqg_cd02h == u_emit.fl_cd02h[k];
   end
   always @(posedge dec_core_clk) begin
     if (u_emit.rstd_cr02h_n)

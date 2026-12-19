@@ -21,11 +21,16 @@
 // position's end, pop, next cursor and the head that stays. Each dec_slot
 // makes it a cycle early (X1, t+1) for each candidate of its own pop
 // then (0, 0 with its pair flagged, 1, 2), from its head state and x_new
-// as they will stand, and flops them; a candidate is offered nothing when
-// a crack's remainder was placed in part (it waits a cycle) or the clear
-// takes the slot. At X2 (t+2) the slot's own flops (the pop, the part
-// bit, the clear, its flag) select one map (dec_sm_t, to every copy), and
-// dec_sel composes the four from the pointer, the flags and the view.
+// as they will stand, and flops them; a slot offers nothing for two
+// cycles after a crack of it is placed in part, or when the clear takes
+// it. At X2 (t+2) the slot's own flops (the pop, the part bits, the
+// clear, its flag) select one map (dec_sm_t, to every copy), and dec_sel
+// composes the four from the pointer, the flags and the view.
+// The head state is a cycle late (EI-27 (2), FA's D15 rev 75): the slot
+// applies a selection's pop the cycle after it, and its maps read the
+// state past the pop of the cycle before (0 to 2 rows); a crack placed in
+// part has its cursor in the state a cycle after its selection and in
+// the maps a cycle after that, so its remainder waits two cycles.
 // The bypass is gone: an instruction X2 writes at t+2 is offered at t+3
 // (take to send 4), and the view is the conservative one (dec_emit.sv).
 //
@@ -37,8 +42,9 @@
 //   sm     each tier-1 slot's selected map (dec_sm_t).
 // ITS OUTPUT, dec_sel_t: E's state (dec_pick makes E's picks from it,
 // a cycle later); per tier-1 slot its start (st) and pop (instructions
-// finished, 0 to 2); the flags. A dec_slot takes its next cursor, the
-// head that stays and the part bit from its own map at st (dec_own).
+// finished, 0 to 2); the flags. A dec_slot takes its part bit from its own
+// map at st, and the cycle after, its next cursor and the head that stays
+// (dec_slot.sv).
 //
 // THE RULE (select()). The tier-1 slots go in pointer order. A flag whose
 // slot offers nothing (a kill took its pair) is gone. When the pointer's
@@ -92,6 +98,18 @@ typedef struct packed {
   dec_hd_t    h1;          // row 1
   dec_hd_t    h0;          // row 0 (its uops less the cursor)
 } dec_qs_t;
+// The head state dec_slot keeps (EI-27 (2)): a cycle late, so six rows,
+// the maps' view (dec_qs_t) taken past the last pop (0 to 2).
+typedef struct packed {
+  logic [5:0] c;           // c[r]: r+1 or more unselected entries
+  logic [3:0] cur;         // row 0's uops already selected
+  dec_hd_t    h5;
+  dec_hd_t    h4;
+  dec_hd_t    h3;
+  dec_hd_t    h2;
+  dec_hd_t    h1;
+  dec_hd_t    h0;          // row 0 (its uops less the cursor)
+} dec_qh_t;
 
 // A tier-1 slot's x_new (D13 (6), (12)): X1's instructions, written to the
 // queue at this cycle's end and offered the cycle after ((c1)), decoder 0
@@ -170,13 +188,12 @@ typedef struct packed {
   logic [3:0]               cu;   // head 0's cursor
 } dec_sm_t;
 // And what only its own dec_slot reads: from each start p, the next
-// cursor, the head that stays ({pair, uops left}), whether that head was
-// offered (else the row stays whole, whatever lp says) and whether it was
-// placed in part (its remainder waits a cycle).
+// cursor and the head that stays ({pair, uops left}), read only when a
+// head was placed in part (EI-27 (2): the cycle after the selection), and
+// whether one was (pt: its remainder waits two cycles).
 typedef struct packed {
   logic [DEC_NP*4-1:0] cp;
   logic [DEC_NP*6-1:0] lp;
-  logic [DEC_NP-1:0]   lv;
   logic [DEC_NP-1:0]   pt;
 } dec_so_t;
 typedef struct packed {
@@ -352,19 +369,23 @@ function automatic dec_smo_t dec_map(input dec_ct_t ct, input dec_hd_t h0, input
     if (!d0) begin
       r.o.cp[p*4 +: 4] = v0 ? c0[p*4 +: 4] : cu;
       r.o.lp[p*6 +: 6] = n0[p*6 +: 6];
-      r.o.lv[p] = v0;
       r.o.pt[p] = v0 && g0[p];
     end else begin
+      // Head 1 stays from a's lane: a is one-hot (a head's end, or the
+      // start; dec_slot_am1), so an and-or, not a chain of ifs.
       r.o.cp[p*4 +: 4] = '0;
-      r.o.lp[p*6 +: 6] = {h1.pr, h1.lb};
-      r.o.lv[p] = v1;
+      r.o.lp[p*6 +: 6] = '0;
       r.o.pt[p] = 1'b0;
-      for (int q = 0; q < NP; q++)
-        if (a[q] && v1 && !d1) begin
-          r.o.cp[p*4 +: 4] = c1[q*4 +: 4];
-          r.o.lp[p*6 +: 6] = n1[q*6 +: 6];
-          r.o.pt[p] = g1[q];
-        end
+      for (int q = 0; q < NP; q++) begin
+        r.o.cp[p*4 +: 4] = r.o.cp[p*4 +: 4] | ({4{a[q]}} & c1[q*4 +: 4]);
+        r.o.lp[p*6 +: 6] = r.o.lp[p*6 +: 6] | ({6{a[q]}} & n1[q*6 +: 6]);
+        r.o.pt[p] = r.o.pt[p] | (a[q] & g1[q]);
+      end
+      if (!v1 || d1 || a == '0) begin
+        r.o.cp[p*4 +: 4] = '0;
+        r.o.lp[p*6 +: 6] = {h1.pr, h1.lb};
+        r.o.pt[p] = 1'b0;
+      end
     end
   end
   r.m.pr0 = h0.pr;
@@ -488,36 +509,6 @@ function automatic dec_sel_t dec_sel(input logic [1:0] ptr, input dec_ct_t ct,
     r.ep.es[k*DEC_W_ES +: DEC_W_ES] = es;
   end
   dec_sel = r;
-endfunction
-
-// A dec_slot's own outcome from the selection: its next cursor, the head
-// that stays and whether it was placed in part, from its own map at its
-// start; under a hold, a flag's pair that went leaves head 1 whole, else
-// head 0 stays as it was. h0: its head 0 ({pair, uops left}), h0v: held.
-typedef struct packed {
-  logic [3:0] cur;
-  logic [5:0] nh;
-  logic       nv;   // nh is the head's (it was offered); else the row stays whole
-  logic       pt;
-} dec_own_t;
-function automatic dec_own_t dec_own(input dec_sel_t sel, input int k, input dec_so_t so,
-                                     input logic [3:0] cu, input logic [5:0] h0, input logic h0v);
-  dec_own_t r;
-  r = '0;
-  for (int p = 0; p < DEC_NP; p++)
-    if (sel.st[k*DEC_NP + p]) begin
-      r.cur = r.cur | so.cp[p*4 +: 4];
-      r.nh = r.nh | so.lp[p*6 +: 6];
-      r.nv = r.nv | so.lv[p];
-      r.pt = r.pt | so.pt[p];
-    end
-  if (sel.hold) begin
-    r.cur = sel.fpl[k] ? '0 : cu;
-    r.nh = h0;
-    r.nv = !sel.fpl[k] && h0v;
-    r.pt = 1'b0;
-  end
-  dec_own = r;
 endfunction
 
 // E's picks from the selection's flopped state and the credit tables of
