@@ -136,6 +136,18 @@ private:
   /// leave, per slot: (cycle due, count, released).
   struct CredDue { uint64_t at; unsigned n; bool rel; };
   std::array<std::deque<CredDue>, ccv::kTier1Warps> cred_dly_{};
+  /// OA 714 (FI-18 (b)): a kill's epoch notice is the slot's whole flush
+  /// credit; FET sets the warp's credits out to 0 as it lands. From the
+  /// notice's cycle on, OOE returns nothing for the warp's uops fetched
+  /// before it (in the queue, on the link, or dropped later by epoch):
+  /// cred_kill_ marks the slot until it takes its next warp, and those
+  /// returns are suppressed, not delayed. FET's check, count-based and
+  /// strict: a slot's returns never exceed its credits out since its last
+  /// notice; cred_owe_ is OOE's side of it, the uops of the notice's epoch
+  /// or later that arrived since (FET fetches the killed warp none).
+  /// --break kill-credit-return returns them as before and must trip it.
+  std::array<bool, ccv::kTier1Warps> cred_kill_{};
+  std::array<unsigned, ccv::kTier1Warps> cred_owe_{}, cred_out_{}, cred_kep_{};
   /// OA 455 (A, re OI-188): FET's count is credits sent less returned, never
   /// reseeded, so OOE returns one credit for every uop it consumes. Those of
   /// a warp with no tier-1 slot to return them on (a uop of a stale epoch
@@ -238,7 +250,7 @@ private:
     else if (s == "retire") emit(now_, tid, EV_RETIRE, UNIT_OOE, w, uint32_t(a), 0xffffffffu);
     // Coverage bins (docs/coverage.md), counted where the path is taken.
     else if (s == "redirect" || s == "merge" || s == "copy" || s == "zero_read" ||
-             s == "reg_reuse" || s == "epoch_drop" || s == "restore_stepback")
+             s == "reg_reuse" || s == "epoch_drop" || s == "restore_stepback" || s == "row_shared")
       k_.hit(n);
   }
 
@@ -552,6 +564,8 @@ private:
       // credit, so it is no break of the full-credit wait.
       if (const int ts = core_.tier1Of(w); ts >= 0 && size_t(ts) < cred_in_.size()) {
         ++cred_in_[ts];
+        if (cred_kill_[ts] && unsigned(get(r->front().payload, c.dec_ooe, "fetch_epoch")) == cred_kep_[ts])
+          ++cred_owe_[ts], ++cred_out_[ts];   // fetched after the kill's notice: owed as usual (OA 714 (3))
       } else if ((killed_ >> (w % 32)) & 1u)
         k_.hit("decq_killed_late");
       else
@@ -669,9 +683,10 @@ private:
         put(mo, c.ooe_miu, "chwidth", x.chwidth);
         // The memop's pipe footprint at its data register's position, at
         // that register's width (AR-24 (d)). narrow-pipes names one pipe for
-        // a 32-bit memop: MIU refuses it.
+        // a 32-bit memop: MIU refuses it, and so it does OOE's reservation
+        // (the widened footprint, OA 723), inject_memop_pipes_wide's.
         put(mo, c.ooe_miu, "pipes",
-            k_.brk == "narrow-pipes" ? 1u : maskOf(x.chwidth, x.data_pos));
+            k_.brk == "narrow-pipes" ? 1u : x.wide_pipes ? unsigned(x.wide_pipes) : maskOf(x.chwidth, x.data_pos));
       }
       // A demotion's discard of an empty ROB names no instruction (TI-21).
       sendOn(c.ooe_miu, x.port, mo,
@@ -714,6 +729,22 @@ private:
         if (k_.brk == "stale-free") free_mask |= uint64_t(1) << (x.slot * ccv::prov::kBrCkpts + x.ckpt);
       }
       sendOn(c.ooe_fet, 0, r, x.epoch_only && !x.rewind ? makeUid(IdClass::kInstr, 0) : x.tid);
+      // OA 714: from the kill notice's cycle on, the slot owes FET nothing
+      // for the warp's uops fetched before it, those held in the return
+      // delay included (decq_credit_lag): they are dropped, not sent late.
+      if (x.kill && x.slot < cred_kill_.size()) {
+        cred_kill_[x.slot] = true;
+        cred_owe_[x.slot] = cred_out_[x.slot] = 0;
+        cred_kep_[x.slot] = x.epoch;
+        core_.counters["decq.credit_kill_notice"]++;
+        if (!cred_dly_[x.slot].empty() || cred_prev_[x.slot] + cred_in_[x.slot]) core_.counters["decq.credit_kill_owed"]++;
+        if (k_.brk != "kill-credit-return") {
+          unsigned n = 0;
+          for (const CredDue &d : cred_dly_[x.slot]) n += d.n;
+          if (n) core_.counters["decq.credit_kill_dropped"] += n;
+          cred_dly_[x.slot].clear();
+        }
+      }
     }
     if (free_mask) {
       Bits f = msgOf(c.ooe_free);
@@ -819,7 +850,12 @@ private:
       put(m, bc, "guard_mask", x.guard_mask);
       put(m, bc, "phase_mask", x.phase_mask);   // wait_count (kind 4) and mwait_bound (5) overlay it
       put(m, bc, "held", x.held);
-      held_.push_back({bc, m, x.tid});
+      // OA 700: no OOE queue; the core sent it only with a credit.
+      if (!can(bc, 0)) {
+        k_.fail("ooe: warp %u's barrier report with no ccv_ooe_syu_bar credit (OA 700)", x.warp);
+        continue;
+      }
+      send(bc, 0, m, x.tid ? x.tid : none);
     }
     // The model's kill ack (V-24): it has squashed and released the killed
     // warps, its epoch notice has landed in FET, and no memop is out at MIU.
@@ -907,7 +943,8 @@ private:
       if (w < 0 || w != cred_warp_[t]) {
         // OA 462: a warp leaves its slot only with every credit home (FET
         // migrates on full credits, AR 395 (3)); none waits for a next slot.
-        if (const int o = cred_warp_[t]; o >= 0 && cred_prev_[t] + cred_in_[t])
+        // A killed warp's are all home at its notice (OA 714).
+        if (const int o = cred_warp_[t]; o >= 0 && !cred_kill_[t] && cred_prev_[t] + cred_in_[t])
           k_.fail("ooe: slot %u leaves warp %d with %u decode-queue credits not returned (OA 462)", t, o,
                   cred_prev_[t] + cred_in_[t]);
         // OA 463: credits still in the return delay may outlive OOE's own
@@ -921,6 +958,9 @@ private:
           cred_dly_[t].clear();
         }
         // A slot newly given a warp starts from what it holds now.
+        if (cred_kill_[t] && (cred_prev_[t] + cred_in_[t]))
+          core_.counters["decq.credit_kill_suppressed"] += cred_prev_[t] + cred_in_[t];
+        cred_kill_[t] = false;
         cred_warp_[t] = w;
         if (w >= 0) killed_ &= ~(1u << (unsigned(w) % 32));   // launched again
         cred_prev_[t] = occ;
@@ -931,6 +971,13 @@ private:
         back = cred_prev_[t] + cred_in_[t] - occ;
         cred_prev_[t] = occ;
         cred_in_[t] = 0;
+        // OA 714 (2): after a kill's notice the returns are the owed ones
+        // alone (uops fetched after it); the rest the notice returned.
+        if (cred_kill_[t] && k_.brk != "kill-credit-return" && back > cred_owe_[t]) {
+          core_.counters["decq.credit_kill_suppressed"] += back - cred_owe_[t];
+          back = cred_owe_[t];
+        }
+        if (cred_kill_[t]) cred_owe_[t] -= std::min(back, cred_owe_[t]);
       }
       if (occ > ccv::prov::kDecqWarpMax && !core_.decqOneInstr(unsigned(w)))
         k_.fail("ooe: warp %d holds %u decode-queue slots, over its share outside a borrow (TI-46 (b))", w, occ);
@@ -959,6 +1006,14 @@ private:
     }
     if (!cred_dly_[t].empty()) core_.counters["decq.credit_lag_held"]++;
     if (!any || cred_ < 0) return;
+    // OA 714 (3), FET's check on OOE's side: a slot's returns since a kill's
+    // notice never exceed its credits out since (the uops fetched after it).
+    if (cred_kill_[t]) {
+      if (n > cred_out_[t])
+        k_.fail("ooe: slot %u returns %u decode-queue credits after its warp's kill notice, %u out since (OA 714)",
+                t, n, cred_out_[t]);
+      cred_out_[t] -= std::min(n, cred_out_[t]);
+    }
     Bits m = msgOf(unsigned(cred_));
     put(m, unsigned(cred_), "tier1_id", t);
     put(m, unsigned(cred_), "credit_count", n);
@@ -975,6 +1030,7 @@ private:
       for (unsigned p = 0; p != 4; ++p) mc[p] = Stub::credits(ch().ooe_miu, p);
       core_.memopCredits(mc);
     }
+    if (bar_ >= 0) core_.barCredits(Stub::credits(unsigned(bar_), 0));   // OA 700
     core_.cycle(now_);
     takeUops();
     sendOutputs();

@@ -41,7 +41,7 @@ module ccv_common_cr_src #(
   parameter int CRED_W   = 1,
   parameter int REFUND_W = 0,
   parameter int NTHR     = 1,
-  parameter logic [NTHR*16-1:0] THRESH = {NTHR{16'd1}},
+  parameter logic [NTHR*16-1:0] THRESH = {NTHR{16'd1}}, parameter bit THR_OUT = 1'b0,
   localparam int CW = (DEPTH < 1) ? 1 : $clog2(DEPTH + 1),
   localparam int RW = (REFUND_W < 1) ? 1 : REFUND_W,
   localparam int LW = (LEAD_W < 1) ? 1 : LEAD_W
@@ -74,19 +74,19 @@ module ccv_common_cr_src #(
   // so no enable can come from this module's own flops (CG-5).
   logic          spend, in_range;
   logic [SW-1:0] cr_q, cr_d, cr_rst;
-  logic           ok_q;
-  assign ok_q = cr_q[SW-1];
+  logic           ok_q; (* keep *) logic [CW:0] ck_q; (* keep *) logic [NTHR-1:0] thr_r;
+  assign ok_q = THR_OUT ? ck_q[CW] : cr_q[SW-1];
   ccv_common_cr_nxt #(.DEPTH(DEPTH), .SPEND_W(1), .CRED_W(CRED_W), .REFUND_W(REFUND_W),
                       .NTHR(NTHR), .THRESH(THRESH), .LATE_COUNT(LATE)) u_nxt (
-    .count_q(cr_q[CW-1:0]), .ok_q(ok_q), .spend_n(spend), .credit_in(credit_in),
+    .count_q(THR_OUT ? ck_q[CW-1:0] : cr_q[CW-1:0]), .ok_q(ok_q), .spend_n(spend), .credit_in(credit_in),
     .refund_n(refund_n), .d(cr_d), .rst_d(cr_rst), .in_range(in_range)
   );
   always_ff @(posedge clk) begin
     if (!rst_n) cr_q <= cr_rst;
     else        cr_q <= cr_d;
   end
-  assign count_q = cr_q[CW-1:0];
-  assign thr_q   = cr_q[CW +: NTHR];
+  assign count_q = THR_OUT ? ck_q[CW-1:0] : cr_q[CW-1:0];
+  assign thr_q   = THR_OUT ? thr_r : cr_q[CW +: NTHR];
 
   ccv_common_cr_go #(.AVAIL(AVAIL), .CW(CW), .CRED_W(CRED_W), .SPEND_W(1)) u_go (
     .want(want), .stall(stall), .count_q(count_q), .credit_in(credit_in), .ok_q(ok_q),
@@ -133,6 +133,32 @@ module ccv_common_cr_src #(
   end
 
   `CCV_ASSERT(cr_bound, in_range)
+
+  // THR_OUT (TI-914, WI-80, WI-91). At 0, the default, the one register cr_q
+  // above, and thr_q its threshold bits, at the default required (cr_q also
+  // reaches go's flops, NGD-7); ck_q and thr_r are tied off and the selects
+  // on THR_OUT fold away. The form keeps cr_q's lines where they were: ABC
+  // maps a parent by net and cell names, and a reordered cr_src moved
+  // rau_admit's kv_ca01h by 1.2 NGD (TI-914). At 1, {ok, count} (ck_q) and
+  // the thresholds (thr_r) are registers of their own, both kept (at THRESH
+  // 1 a threshold bit equals ok, and synthesis would merge them), cr_q is
+  // left unread, and thr_r drives only thr_q, which leaves at 0
+  // (ccv_common_cr_src.ngd.json). A parent that reads thr_q sets 1.
+  if (THR_OUT) begin : g_thr
+    always_ff @(posedge clk) begin
+      if (!rst_n) begin
+        ck_q  <= {cr_rst[SW-1], cr_rst[CW-1:0]};
+        thr_r <= cr_rst[CW +: NTHR];
+      end else begin
+        ck_q  <= {cr_d[SW-1], cr_d[CW-1:0]};
+        thr_r <= cr_d[CW +: NTHR];
+      end
+    end
+  end else begin : g_one
+    assign ck_q  = '0;
+    assign thr_r = '0;
+  end
+
 
 endmodule
 
