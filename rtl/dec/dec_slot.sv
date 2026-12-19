@@ -321,6 +321,17 @@ module dec_slot
     (* keep *) logic [3:0] xia_cd01h;
     (* keep *) logic [$bits(sl_cd00h.slots)-1:0] xis_cd01h;
     (* keep *) logic xif_cd01h;
+    // The uops' one-hot length as the selection's candidates read it
+    // (dec_hd_of's l: 1 if a fault, else the slots), made at X0: X1's
+    // rows go straight into the step maps (EI-27).
+    (* keep *) logic [DEC_NL-1:0] xhl_cd01h;
+    (* keep *) logic xhp_cd01h;          // the pair bit (xpn's), likewise
+    logic [4:0] xhn_cd00h;
+    assign xhn_cd00h = f_cd00h.fetch_fault ? 5'd1 : 5'(sl_cd00h.slots);
+    logic xhpn_cd00h;
+    assign xhpn_cd00h = !f_cd00h.fetch_fault && d_cd00h.legal &&
+                        {1'b0, d_cd00h.bytes} == {1'b0, f_cd00h.length, 1'b0} + 4'd2 &&
+                        d_cd00h.attr.chw != 2'd2 && d_cd00h.attr.cls == CLS_ATOMIC;
     (* keep *) logic [$bits(f_cd00h.length)-1:0] xil_cd01h;
     (* keep *) logic xdg_cd01h;
     (* keep *) logic [2:0] xdb_cd01h;
@@ -361,6 +372,9 @@ module dec_slot
         xia_cd01h <= d_cd00h.attr.cls;
         xis_cd01h <= sl_cd00h.slots;
         xif_cd01h <= f_cd00h.fetch_fault;
+        for (int m = 0; m < DEC_NL - 1; m++) xhl_cd01h[m] <= xhn_cd00h == 5'(m + 1);
+        xhl_cd01h[DEC_NL-1] <= xhn_cd00h >= 5'(DEC_NL);
+        xhp_cd01h <= xhpn_cd00h;
         xil_cd01h <= f_cd00h.length;
         xdg_cd01h <= d_cd00h.legal;
         xdb_cd01h <= d_cd00h.bytes;
@@ -407,8 +421,16 @@ module dec_slot
   assign clr_cd02h = kc_cd00h && cnt_cd02h != '0 && kq_cd02h;
   // The clear takes the slot's warp: its queue entries and X1's (kq is
   // X1's warp when X1 holds one, the slot's one warp; dec_slot_kxq).
+  // kc && kq as flops, from kl's cycle (both load there): four copies,
+  // for the step maps' select, the selection's no-offer, the head state
+  // and the rest (the clear's fanout off the selection's path; EI-27).
+  (* keep *) logic [3:0] kal_cd02h;
+  always_ff @(posedge dec_core_clk) begin
+    for (int i = 0; i < 4; i++) kal_cd02h[i] <= !rst_r02h && kl_cd00h && kill_warp_mask[swd_cd01h];
+  end
+  `CCV_ASSERT(dec_slot_kal, kal_cd02h == {4{kc_cd00h && kq_cd02h}})
   logic kall_cd02h;
-  assign kall_cd02h = kc_cd00h && kq_cd02h;
+  assign kall_cd02h = kal_cd02h[3];
 
   // Where each write goes: slot 2s first (the stream's program order),
   // from a decode of the write pointer. An entry is written on the
@@ -479,8 +501,10 @@ module dec_slot
   end
   // The selection copy's own x_new, from the registers inside.
   dec_xn_t xni_cd01h;
-  assign xni_cd01h.x0 = dec_hd_of(xpn_cd01h[5], xpn_cd01h[4:0]);
-  assign xni_cd01h.x1 = dec_hd_of(xpn_cd01h[11], xpn_cd01h[10:6]);
+  assign xni_cd01h.x0 = '{pr: g_x[0].xhp_cd01h, lb: xpn_cd01h[4:0], l: g_x[0].xhl_cd01h};
+  assign xni_cd01h.x1 = '{pr: g_x[1].xhp_cd01h, lb: xpn_cd01h[10:6], l: g_x[1].xhl_cd01h};
+  `CCV_ASSERT(dec_slot_xhl, (!x1v_cd01h[0] || xni_cd01h.x0 == dec_hd_of(xpn_cd01h[5], xpn_cd01h[4:0])) &&
+                            (!x1v_cd01h[1] || xni_cd01h.x1 == dec_hd_of(xpn_cd01h[11], xpn_cd01h[10:6])))
   assign xni_cd01h.v = xw_cd01h;
   assign xni_cd01h.r = rv_cd00h != '0;
   // The ports' x_new: dec_emit reads only whether X1 writes and whether a
@@ -548,8 +572,13 @@ module dec_slot
     return {c3, c2, c1, c0};
   endfunction
   logic [4*DEC_W_SMO-1:0] cmn_cd01h;
+  `CCV_ASSERT(dec_slot_xwv, kall_cd02h || xw_cd01h == x1v_cd01h)
   always_comb begin
-    cmn_cd01h = dec_cands(ctn_cd01h, qsi_cd02h, kall_cd02h, xw_cd01h, xni_cd01h.x0, xni_cd01h.x1);
+    // The clear selects the cleared maps at the end, off the maps' path:
+    // under kall every row goes (X1's rows too, dec_slot_kxq), and without
+    // it X1's kept rows are its valid ones (xw is x1v, dec_slot_xwv).
+    cmn_cd01h = kal_cd02h[0] ? dec_cands(ctn_cd01h, qsi_cd02h, 1'b1, x1v_cd01h, xni_cd01h.x0, xni_cd01h.x1)
+                           : dec_cands(ctn_cd01h, qsi_cd02h, 1'b0, x1v_cd01h, xni_cd01h.x0, xni_cd01h.x1);
   end
   // Their flops, two copies: this module's (the map and its own part) and
   // the ports' (the map). One gate, enabled while the slot offers
@@ -588,7 +617,7 @@ module dec_slot
   logic [3:0] cn_cd02h;              // the candidate, one-hot; none: offers nothing
   logic [3:0] cnp_cd02h;
   logic nn_cd02h, nnp_cd02h;
-  assign nn_cd02h = pti_cd02h | kall_cd02h;
+  assign nn_cd02h = pti_cd02h | kal_cd02h[1];
   assign nnp_cd02h = ptp_cd02h | (kcp_cd00h && kqp_cd02h);
   // This slot's flag, its own copies of the selection's (dec_emit's
   // fl[S], which the composition reads with the others): one this
@@ -683,8 +712,8 @@ module dec_slot
         qsn_cd02h.h3 = rh_cd02h[p + 3];
       end
     for (int r = 0; r < 4; r++)
-      qsn_cd02h.c[r] = !kall_cd02h && scntn_cd02h >= (QW + 1)'(r + 1);
-    qsn_cd02h.cur = kall_cd02h ? '0 : cs_cd02h;
+      qsn_cd02h.c[r] = !kal_cd02h[2] && scntn_cd02h >= (QW + 1)'(r + 1);
+    qsn_cd02h.cur = kal_cd02h[2] ? '0 : cs_cd02h;
   end
   always_ff @(posedge dec_core_clk) begin
     if (sl_en_cd02h) begin

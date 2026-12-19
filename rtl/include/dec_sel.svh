@@ -390,6 +390,10 @@ endfunction
 // The composition: the flags, each slot's start (the walk's start, past
 // the flagged pairs, through the slots before it in pointer order, for
 // each of the four pointers at once, the pointer selecting last), its pop.
+// The walk is made from each of its four possible starts at once (ge[n]:
+// the first n greedy pairs' end, from the credit tables), the count of
+// standing flags (nf, late: it reads the selected maps) choosing at the
+// end (EI-27 (1): 18.4 NGD to the pop, 26.8 through nf first).
 function automatic dec_sel_t dec_sel(input logic [1:0] ptr, input dec_ct_t ct,
                                      input logic [DEC_NT-1:0] flag,
                                      input logic [DEC_NT*DEC_NT-1:0] older,
@@ -397,28 +401,27 @@ function automatic dec_sel_t dec_sel(input logic [1:0] ptr, input dec_ct_t ct,
   localparam int NP = DEC_NP;
   dec_sel_t r;
   dec_sm_t sm [DEC_NT];
-  logic [DEC_NT-1:0] fl0;            // the flags that stand (their pairs offered)
-  logic [3:0] ptro;                  // the pointer, one-hot
-  logic setn;                        // the pointer's slot is flagged now
-  logic hold;
-  logic [2:0] nf;                    // flags standing
-  logic [DEC_NT-1:0] fpl;            // the flag's pair goes this cycle
-  logic [1:0] rk [DEC_NT];           // a flag's rank: flags older than it
-  logic [NP-1:0] p0;                 // the walk's start: past the flagged pairs
-  logic [NP*NP-1:0] m2 [DEC_NT];     // slot k's map after slot k-1's
-  logic [NP-1:0]    w1 [DEC_NT];     // p0 through slot k
-  logic [NP-1:0]    st [DEC_NT];     // each slot's start
-  logic [2:0] po [DEC_NT];           // each slot's pop, one-hot
+  logic [DEC_NT-1:0] fl0;
+  logic [3:0] ptro;
+  logic setn, hold;
+  logic [2:0] nf;
+  logic [4:0] nfo;                   // nf one-hot
+  logic [DEC_NT-1:0] fpl;
+  logic [1:0] rk [DEC_NT];
+  logic [NP*NP-1:0] m2 [DEC_NT];
+  logic [NP-1:0] w1 [4][DEC_NT];
+  logic [NP-1:0] stn [4][DEC_NT];
+  logic [2:0] pon [4][DEC_NT];
+  logic [NP-1:0] st [DEC_NT];
+  logic [2:0] po [DEC_NT];
+  logic [NP-1:0] p0;
   dec_es_t es;
-
   r = '0;
   ptro = 4'b0001 << ptr;
   for (int k = 0; k < DEC_NT; k++) begin
     sm[k] = smv[k*DEC_W_SM +: DEC_W_SM];
     fl0[k] = flag[k] && sm[k].v0;
   end
-
-  // ---- The flags -----------------------------------------------------------
   setn = 1'b0;
   for (int k = 0; k < DEC_NT; k++)
     setn = setn | (ptro[k] && sm[k].v0 && !fl0[k] && sm[k].pr0 && !ct.adj);
@@ -432,8 +435,8 @@ function automatic dec_sel_t dec_sel(input logic [1:0] ptr, input dec_ct_t ct,
     r.flag[ptr] = 1'b1;
   end
   nf = 3'(fl0[0]) + 3'(fl0[1]) + 3'(fl0[2]) + 3'(fl0[3]);
-  // A set flag holds: no two consecutive credits (setn), or more flags
-  // than greedy pairs. Rank r goes on the r-th greedy pair, if there is one.
+  // nf one-hot; 4 walks from ge[0], as nf[1:0] would (a hold: no pop).
+  for (int n = 0; n < 5; n++) nfo[n] = (nf == 3'(n)) || (n == 0 && nf == 3'd4);
   hold = setn || !ct.gn[nf];
   for (int t = 0; t < DEC_NT; t++) begin
     rk[t] = '0;
@@ -441,31 +444,32 @@ function automatic dec_sel_t dec_sel(input logic [1:0] ptr, input dec_ct_t ct,
     fpl[t] = fl0[t] && ct.gn[3'(rk[t]) + 3'd1];
   end
   r.flag = r.flag & ~fpl;
-  p0 = ct.ge[32'(nf[1:0])*NP +: NP];
-
-  // ---- Each slot's start: p0 through the slots before it ------------------
-  for (int k = 0; k < DEC_NT; k++) begin
-    w1[k] = dec_ap7(p0, sm[k].em);
+  for (int k = 0; k < DEC_NT; k++)
     for (int p = 0; p < NP; p++)
       m2[k][p*NP +: NP] = dec_ap7(sm[(k + DEC_NT - 1) % DEC_NT].em[p*NP +: NP], sm[k].em);
+  for (int n = 0; n < 4; n++) begin
+    p0 = ct.ge[n*NP +: NP];
+    for (int k = 0; k < DEC_NT; k++) w1[n][k] = dec_ap7(p0, sm[k].em);
+    for (int k = 0; k < DEC_NT; k++) begin
+      stn[n][k] = ({NP{ptro[k]}} & p0) |
+                  ({NP{ptro[(k + 3) % 4]}} & w1[n][(k + 3) % 4]) |
+                  ({NP{ptro[(k + 2) % 4]}} & dec_ap7(w1[n][(k + 2) % 4], sm[(k + 3) % 4].em)) |
+                  ({NP{ptro[(k + 1) % 4]}} & dec_ap7(w1[n][(k + 1) % 4], m2[(k + 3) % 4]));
+      pon[n][k] = '0;
+      for (int p = 0; p < NP; p++) pon[n][k] = pon[n][k] | ({3{stn[n][k][p]}} & sm[k].pp[p*3 +: 3]);
+    end
   end
-  for (int k = 0; k < DEC_NT; k++)
-    st[k] = ({NP{ptro[k]}} & p0) |
-            ({NP{ptro[(k + 3) % 4]}} & w1[(k + 3) % 4]) |
-            ({NP{ptro[(k + 2) % 4]}} & dec_ap7(w1[(k + 2) % 4], sm[(k + 3) % 4].em)) |
-            ({NP{ptro[(k + 1) % 4]}} & dec_ap7(w1[(k + 1) % 4], m2[(k + 3) % 4]));
-
-  // ---- Each slot's pop -------------------------------------------------------
   for (int k = 0; k < DEC_NT; k++) begin
+    st[k] = '0;
     po[k] = '0;
-    for (int p = 0; p < NP; p++) po[k] = po[k] | ({3{st[k][p]}} & sm[k].pp[p*3 +: 3]);
-    // Nothing walks under a hold: a flag's pair that went pops it.
+    for (int n = 0; n < 4; n++) begin
+      st[k] = st[k] | ({NP{nfo[n]}} & stn[n][k]);
+      po[k] = po[k] | ({3{nfo[n]}} & pon[n][k]);
+    end
     if (hold) po[k] = fpl[k] ? 3'b010 : 3'b001;
     r.pop[k*3 +: 3] = po[k];
     r.st[k*NP +: NP] = st[k];
   end
-
-  // ---- E's state -----------------------------------------------------------
   r.hold = hold;
   r.fpl = fpl;
   r.ep.hold = hold;
