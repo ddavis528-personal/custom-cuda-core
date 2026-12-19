@@ -28,7 +28,7 @@ std::string Config::apply(const std::string &spec) {
       {"rs_warp_cap", &rs_warp_cap}, {"decq", &decq}, {"decq_warp_max", &decq_warp_max},
       {"phys_regs", &phys_regs}, {"pred_regs", &pred_regs},
       {"fl_buf", &fl_buf}, {"fl_banks", &fl_banks}, {"fl_free_lag", &fl_free_lag},
-      {"rs_free_lag", &rs_free_lag}, {"decq_free_lag", &decq_free_lag}, {"decq_credit_lag", &decq_credit_lag}, {"ren_floor", &ren_floor},
+      {"rs_free_lag", &rs_free_lag}, {"rs_late_lag", &rs_late_lag}, {"decq_free_lag", &decq_free_lag}, {"decq_credit_lag", &decq_credit_lag}, {"ren_floor", &ren_floor},
       {"ren_ceil", &ren_ceil}, {"pred_ren_floor", &pred_ren_floor},
       {"pred_ren_ceil", &pred_ren_ceil}, {"lat_rcu", &lat_rcu}, {"lat_lane", &lat_lane},
       {"lat_lane_byp", &lat_lane_byp}, {"lat_l1_wake", &lat_l1_wake},
@@ -41,7 +41,7 @@ std::string Config::apply(const std::string &spec) {
       {"resolve_lag_wrong_only", &resolve_lag_wrong_only}, {"resolve_lag_ret_only", &resolve_lag_ret_only}, {"ret_hold", &ret_hold}, {"branch_ends_window", &branch_ends_window},
       {"release_names_lag", &release_names_lag}, {"squash_act_lag", &squash_act_lag},
       {"held_room_lag", &held_room_lag}, {"kill_free_lag", &kill_free_lag}, {"slot_verdict_lag", &slot_verdict_lag},
-      {"squash_held_room_lag", &squash_held_room_lag}, {"rx_lag", &rx_lag}, {"cmpl_split", &cmpl_split}};
+      {"squash_held_room_lag", &squash_held_room_lag}, {"rx_lag", &rx_lag}, {"cmpl_split", &cmpl_split}, {"sfu_interval", &sfu_interval}, {"restore_lag", &restore_lag}};
   // `sectioned` itself is not a knob until the adapter places operands by
   // position (OI-32); place, loads_pass_loads and foot act only under it.
   std::map<std::string, bool *> b = {{"bypass", &bypass}, {"demote_walk", &demote_walk}, {"beat_merge", &beat_merge}, {"straggler_walk", &straggler_walk}, {"inject_straggler_early_credit", &inject_straggler_early_credit}, {"inject_due_epoch_lost", &inject_due_epoch_lost}, {"inject_no_rr_stepback", &inject_no_rr_stepback}, {"l1_spec", &l1_spec}, {"l1_nohit", &l1_nohit}, {"late_zero_old", &late_zero_old}, {"inject_late_zero_old", &inject_late_zero_old}, {"inject_late_narrow_old", &inject_late_narrow_old}, {"inject_late_masked", &inject_late_masked}, {"late_fill_steal", &late_fill_steal}, {"inject_late_fill_cap", &inject_late_fill_cap}, {"inject_late_ret_cap", &inject_late_ret_cap}, {"inject_late_steal", &inject_late_steal}, {"inject_late_issue_overdraw", &inject_late_issue_overdraw},
@@ -61,13 +61,14 @@ std::string Config::apply(const std::string &spec) {
                                      {"inject_keep_no_rel_bypass", &inject_keep_no_rel_bypass},
                                      {"inject_kill_free_kept", &inject_kill_free_kept},
                                      {"inject_kill_discard", &inject_kill_discard},
+                                     {"inject_kill_keep_queue", &inject_kill_keep_queue},
                                      {"inject_bar_nop_release", &inject_bar_nop_release},
                                      {"inject_held_resume_past", &inject_held_resume_past},
-                                     {"inject_no_memop_credit", &inject_no_memop_credit}, {"a3_credit_free", &a3_credit_free}, {"inject_a3_credit", &inject_a3_credit},
+                                     {"inject_no_memop_credit", &inject_no_memop_credit}, {"inject_memop_data_foot", &inject_memop_data_foot}, {"inject_memop_pipes_wide", &inject_memop_pipes_wide}, {"a3_credit_free", &a3_credit_free}, {"inject_a3_credit", &inject_a3_credit},
                                      {"inject_ignore_nohit", &inject_ignore_nohit},
                                      {"inject_safe_cancels", &inject_safe_cancels},
                                      {"inject_discard_spare_off", &inject_discard_spare_off},
-                                     {"inject_lra_rs_take", &inject_lra_rs_take},
+                                     {"inject_lra_rs_take", &inject_lra_rs_take}, {"inject_rs_free1", &inject_rs_free1},
                                      {"inject_sq_keep_decq", &inject_sq_keep_decq}};
   std::stringstream ss(spec);
   // byp.P.C=N (a penalty, 255 for none), fast.U=N and lat.U=N: the bypass
@@ -176,7 +177,8 @@ SchedAttr SchedAttr::decode(uint32_t a) {
   s.writes_pred = (a >> 9) & 1u;
   s.mem_kind = (a >> 7) & 3u;
   s.branch = (a >> 6) & 1u;
-  s.serial = (a >> 3) & 7u;
+  // serial[3] at bit 21, above commit_width (TI-862 (9)): no field moved.
+  s.serial = ((a >> 3) & 7u) | ((a >> 21) & 1u) << 3;
   s.lat_class = a & 7u;
   s.bypass_group = (a >> 14) & 7u;
   s.pair_first = (a >> 17) & 1u;
@@ -261,6 +263,8 @@ Core::Core(const Config &cfg) : cfg_(cfg) {
   ret_pend_.clear();
   free_defer_.clear();
   ret_defer_.clear();
+  bar_deferred_.clear();
+  bar_unsent_.clear();
   squash_at_.clear();
   squash_held_.clear();
   name_free_.clear();
@@ -455,6 +459,12 @@ void Core::uop(const Uop &u) {
   if (si >= 0 && met_rel)
     err("keep_no_stale (OA 623 (1)): warp %u's uop of epoch %u was kept as its slot's release landed", u.warp, u.fetch_epoch);
   if (si < 0) { err("uop for warp %u, which holds no tier-1 slot", u.warp); return; }
+  // OA 690, an input assumption: a fault uop (nonzero cause) is DEC's no-op;
+  // OOE keys on cause alone, and DEC promises the rest is zero.
+  if (u.cause && (u.attr_raw || u.shape.gpr_reads || u.pred_we || u.mem_op))
+    err("OA 690: warp %u's fault uop (seq %u, cause %u) carries sched_attr %x, src_valid %x, pred_we %u, mem_op %u; "
+        "all must be 0", u.warp, uint32_t(u.tid), u.cause, u.attr_raw, unsigned(u.shape.gpr_reads), unsigned(u.pred_we),
+        u.mem_op);
   // V-36, an input assumption: only a fence (mem_op 0xE) carries an
   // ordering; DEC's output refuses any other (TI's a4fa218).
   if (u.ordering && u.mem_op != kMemOpFence)
@@ -506,6 +516,19 @@ void Core::kill(uint32_t mask, unsigned epoch) {
 }
 
 // ---- the clock --------------------------------------------------------------------------
+
+bool Core::barUnsent(unsigned w) const {
+  const int si = slotOf(w);
+  if (si >= 0 && slot_[si].bar_pv) return true;
+  if (std::find(bar_deferred_.begin(), bar_deferred_.end(), w) != bar_deferred_.end()) return true;
+  return std::any_of(bar_unsent_.begin(), bar_unsent_.end(), [&](const Bar &b) { return b.warp == w; });
+}
+
+// OA 700/701: no drained (refused included), exited or kill ack for a warp
+// leaves OOE while a barrier report of that warp has not.
+void Core::checkBarSent(unsigned w, const char *what) {
+  if (barUnsent(w)) err("OA 700: warp %u's %s leaves with a barrier report not yet sent", w, what);
+}
 
 void Core::cycle(uint64_t now) {
   now_ = now;
@@ -696,7 +719,10 @@ void Core::cycle(uint64_t now) {
   decq_take_prev_ = decq_take_now_;
   decq_take_now_ = 0;
   decq_slot_take_.assign(slot_.size(), 0);
+  rs_prev_late_ = rs_lhold_;
+  if (rs_prev_late_.size() != n_) rs_prev_late_.assign(n_, 0);
   rs_late_.assign(n_, 0);
+  rs_lhold_.assign(n_, 0);
   // rs_free_lag: last cycle's frees (wlog_ is cleared below).
   rs_prev_free_.assign(n_, 0);
   for (unsigned e = 0; e != n_ && e < wlog_.rfree.size(); ++e) rs_prev_free_[e] = wlog_.rfree[e];
@@ -722,12 +748,20 @@ void Core::cycle(uint64_t now) {
   }
   rs_prompt_[0] = rs_prompt_[1] = 0;
   for (auto *v : {&wlog_.grant, &wlog_.kind, &wlog_.cls, &wlog_.done, &wlog_.cmpl, &wlog_.stop, &wlog_.miss, &wlog_.fin,
-                 &wlog_.replay, &wlog_.conf, &wlog_.hop_iss, &wlog_.hop_msd, &wlog_.hop_new, &wlog_.cf_iss, &wlog_.cf_fin, &wlog_.cf_prod,
+                 &wlog_.replay, &wlog_.conf, &wlog_.sqcf, &wlog_.hop_iss, &wlog_.hop_msd, &wlog_.hop_new, &wlog_.cf_iss, &wlog_.cf_fin, &wlog_.cf_prod,
                  &wlog_.rfree, &wlog_.hfree, &wlog_.sel_valid, &wlog_.sel_elig, &wlog_.sel_iss, &wlog_.sel_rq, &wlog_.sel_gnt,
                  &wlog_.sel_ready, &wlog_.sel_conf, &wlog_.sel_slot, &wlog_.sel_copy, &wlog_.sel_chas,
                  &wlog_.sel_cand, &wlog_.sel_grant, &wlog_.sel_ret, &wlog_.sel_brk, &wlog_.sel_hold})
     v->assign(n_, 0);
   wlog_.sel_res.assign(n_, 0);
+  // OA-644 (A): ooe_rs counts a confirmation from its flops, so an entry
+  // the squash frees in a cycle it confirms in is a confirmation's free
+  // (prompt to rename). Its sources are judged as the cycle began, before
+  // this cycle's frees clear their columns.
+  rs_srcok_.assign(n_, 1);
+  for (unsigned e = 0; e != n_; ++e)
+    for (unsigned j = 0; j != n_ && rs_srcok_[e]; ++j)
+      if ((cell(e, j) & 1) && !rs_[j].confirmed) rs_srcok_[e] = 0;
   wlog_.sel_cidx.assign(n_, 0);
   wlog_.sel_busy = wlog_.sel_block = 0;
   wlog_.sel_cok = 0xF;
@@ -862,7 +896,7 @@ void Core::namePressureStats() {
 }
 
 bool Core::busy() const {
-  if (!decq_.empty() || !redirects_.empty() || free_mask_ || free_held_ || !restore_q_.empty() ||
+  if (!decq_.empty() || !redirects_.empty() || free_mask_ || free_held_ || !restore_q_.empty() || !restore_pend_.empty() ||
       !commits_.empty() || !discards_.empty() || !held_issues_.empty() ||
       !held_memops_.empty())
     return true;
@@ -895,11 +929,12 @@ bool Core::gprAllowed(unsigned slot, unsigned n) const {
 
 /// The slot's ceiling, and every other slot's reservation, with n more
 /// taken: the floors (A-26, A-34), whatever the candidate buffer holds.
-bool Core::gprReserved(unsigned slot, unsigned n) const {
+bool Core::gprReserved(unsigned slot, unsigned n, bool in_flight) const {
   const Slot &s = slot_[slot];
   if (s.held_gpr + n > kArchGprs + cfg_.ren_ceil) return false;
+  const size_t ready = in_flight ? gfree_.size() : gfree_.ready();
   // Under fits_stale 6 rename's allowance holds the floors (OA's rev 138).
-  if (ren_floors_in_share_) return gfree_.ready() >= n;
+  if (ren_floors_in_share_) return ready >= n;
   // Every other tier-1 slot, occupied or not, keeps its architectural 16
   // plus its floor reserved: free registers must still cover them.
   unsigned owed = 0;
@@ -908,24 +943,25 @@ bool Core::gprReserved(unsigned slot, unsigned n) const {
       const unsigned want = kArchGprs + cfg_.ren_floor;
       owed += slot_[v].held_gpr < want ? want - slot_[v].held_gpr : 0;
     }
-  return gfree_.ready() >= n + owed;
+  return ready >= n + owed;
 }
 
 bool Core::predAllowed(unsigned slot, unsigned n) const {
   return pAvail() >= n && predReserved(slot, n);
 }
 
-bool Core::predReserved(unsigned slot, unsigned n) const {
+bool Core::predReserved(unsigned slot, unsigned n, bool in_flight) const {
   const Slot &s = slot_[slot];
   if (s.held_pred + n > kArchPreds + cfg_.pred_ren_ceil) return false;
-  if (ren_floors_in_share_) return pfree_.ready() >= n;
+  const size_t ready = in_flight ? pfree_.size() : pfree_.ready();
+  if (ren_floors_in_share_) return ready >= n;
   unsigned owed = 0;
   for (unsigned v = 0; v != slot_.size(); ++v)
     if (v != slot) {
       const unsigned want = kArchPreds + cfg_.pred_ren_floor;
       owed += slot_[v].held_pred < want ? want - slot_[v].held_pred : 0;
     }
-  return pfree_.ready() >= n + owed;
+  return ready >= n + owed;
 }
 
 /// A slot's floor still unspent (A-26, A-34): its architectural registers
@@ -1066,6 +1102,12 @@ unsigned Core::allocSlice(unsigned slot, unsigned w, unsigned pos, bool own_row)
     rowOwner_[row] = uint8_t(slot + 1);
     ++slot_[slot].held_gpr;
   }
+  // TI-851: a write into a row another live register of the warp holds
+  // sections of (narrow registers sharing a row; coverage bin row_shared).
+  if (rowSec_[row] & ~m & 0xFu) {
+    count("place.row_shared");
+    ev("row_shared", slot_[slot].warp, row);
+  }
   rowSec_[row] = uint8_t(rowSec_[row] | m);
   row_alloc_[row] = uint8_t(row_alloc_[row] | m);
   cyc_sa_.push_back({row, m, slot});
@@ -1202,18 +1244,25 @@ unsigned Core::dataWidth(const RobEntry &r) const {
   return (r.u.shape.gpr_reads & 1u) ? r.wsrc[0] : 0;
 }
 
+/// A memop's footprint (V-63; RA 266, OA 722): the sections of its data,
+/// base and index (the zero register adds none), all four pipes if none.
+/// OI-33's data-only footprint left a narrow memop's base outside it.
+unsigned Core::memopFoot(const RobEntry &r) const {
+  unsigned m = sectionsOf(dataName(r));
+  if (!cfg_.inject_memop_data_foot)
+    for (unsigned i = 0; i != 3; ++i)
+      if ((r.u.shape.gpr_reads >> i) & 1u) m |= sectionsOf(r.psrc[i]);
+  return m ? m : 0xFu;
+}
+
 /// An entry's resources (OI-31, OI-33, AR-12). A memop takes the MIU pipes
-/// of its data register's sections; an op RCU executes, or a
+/// of its footprint (memopFoot); an op RCU executes, or a
 /// warp-collective or predicate op, takes R; a lane op takes the union of
 /// its operands' sections (OI-30 revised), widened to its unit's minimum.
 unsigned Core::resOf(const RobEntry &r, bool copy_half, bool widen) const {
   const Uop &u = r.u;
   const SchedAttr &a = u.attr;
-  if (r.is_mem && !copy_half) {
-    unsigned m = sectionsOf(dataName(r));
-    if (!m) m = 0xFu;
-    return m << 5;
-  }
+  if (r.is_mem && !copy_half) return memopFoot(r) << 5;
   if (!copy_half && (a.exec_rcu || u.shape.exit || u.cause)) return 1u << 4;
   const unsigned fm = copy_half ? 1 : cfg_.foot_min[a.bypass_group & 7];
   if (!fm) return 1u << 4;
@@ -1683,12 +1732,16 @@ unsigned Core::rsAlloc(RsCls c, unsigned slot, unsigned rob, bool copy) {
   // TI-19 leaves alone. Only rename's go counts this cycle's late frees as
   // held, and it has already checked there is room without them.
   for (unsigned e = lo; e != hi; ++e)
-    if ((!rs_[e].valid || (cfg_.inject_lra_rs_take && rs_[e].lra)) && (cfg_.rs_same_edge || !wlog_.rfree[e]) && !(cfg_.rs_free_lag && e < rs_prev_free_.size() && rs_prev_free_[e]) &&
+    if ((!rs_[e].valid || (cfg_.inject_lra_rs_take && rs_[e].lra)) && (cfg_.rs_same_edge || !wlog_.rfree[e]) && !(cfg_.rs_free_lag && !cfg_.inject_rs_free1 && e < rs_prev_free_.size() && rs_prev_free_[e]) &&
+        !(cfg_.rs_late_lag && e < rs_prev_late_.size() && rs_prev_late_[e]) &&   // L1's late hold (ooe_rs tk_nx)
         !((cfg_.cmpl_split & 8) && e < rs_prev_hfree_.size() && rs_prev_hfree_[e])) {
       // OA 613: a load retired at acceptance keeps its RS entry (and its rob
       // tag there) until its data lands; no allocation may take it.
       if (rs_[e].lra || lra_rob_[e].valid)
         err("OA 613: RS entry %u allocated while it holds a load retired at acceptance (tag %u)", e, lra_rob_[e].lra_tag);
+      // OA 650: no entry is allocated before free+2 (rs_free_lag; control free1).
+      if (cfg_.rs_free_lag && e < rs_prev_free_.size() && rs_prev_free_[e])
+        err("OA 650: RS entry %u allocated a cycle after its free (rs_free_lag)", e);
       if (rs_[e].valid) --slot_[rs_[e].slot].rs_held;   // only under the control
       rs_[e] = RsEntry();
       rs_[e].valid = true;
@@ -1730,9 +1783,24 @@ void Core::rsFree(unsigned e) {
   x.valid = false;
   const unsigned c = e < cfg_.rs_rcu ? 0 : 1;
   ++rs_free_now_[c];
-  if (cfg_.ren_credit == 1 ||
-      (cfg_.ren_credit == 2 && (!free_prompt_ || rs_prompt_[c]++ >= cfg_.ren_free_cap)))
+  // A squash's free of an entry ooe_rs confirms in this cycle (iss, its
+  // sources confirmed, final or producing nothing) is that confirmation's.
+  // A timed wake due this cycle is already final there: the model raises it
+  // in advanceWakes, after the squash, where ooe_wake's final bit stands.
+  const bool fin = x.late || (!x.on_completion && now_ + skew_ >= x.late_at);
+  const bool cfnow = !free_prompt_ && x.issued && !x.confirmed && !x.stale && (!x.produces || (fin && !x.spec)) &&
+                     e < rs_srcok_.size() && rs_srcok_[e];
+  if (cfnow && e < wlog_.sqcf.size()) wlog_.sqcf[e] = 1;
+  // ooe_wake's final bit as ooe_rs reads it this cycle (cf_fin is logged at
+  // confirmPass, after this free has cleared the entry).
+  if (!free_prompt_ && fin && !x.spec && e < wlog_.cf_fin.size()) wlog_.cf_fin[e] = 1;
+  const bool nonprompt = cfg_.ren_credit == 1 || (cfg_.ren_credit == 2 && !(free_prompt_ || cfnow));
+  if (nonprompt || (cfg_.ren_credit == 2 && rs_prompt_[c]++ >= cfg_.ren_free_cap))
     rs_late_[e] = 1;
+  // rs_late_lag: ooe_rs holds only its non-prompt frees (free & ~conf) the
+  // extra cycle; a prompt free over the cap is counted late but released
+  // on time, which only under-counts rename's room.
+  if (nonprompt) rs_lhold_[e] = 1;
   if (e < wlog_.stop.size()) wlog_.stop[e] = 1;
   if (e < wlog_.rfree.size()) wlog_.rfree[e] = 1;
 }
@@ -2243,7 +2311,7 @@ void Core::confirmPass() {
   for (unsigned e = 0; e != n_ && e < wlog_.cf_iss.size(); ++e) {
     const RsEntry &x = rs_[e];
     wlog_.cf_iss[e] = x.valid && x.issued && !x.confirmed;
-    wlog_.cf_fin[e] = x.late && !x.spec;
+    wlog_.cf_fin[e] = wlog_.cf_fin[e] || (x.late && !x.spec);
     wlog_.cf_prod[e] = x.produces;
   }
   for (unsigned e : order) {
@@ -2470,7 +2538,7 @@ void Core::takeCompletions() {
     // A timed or monitored wait's operand, the lowest executing lane's rs,
     // and its guard lanes come back the same way (OI-386).
     if (isWaitSer(r->u.attr.serial)) {
-      if (r->u.shape.guard) r->bar_guard = d.branch_mask;
+      if (r->u.shape.guard && !cfg_.inject_wait_guard_drop) r->bar_guard = d.branch_mask;   // OA 686
       r->bar_phase = d.aux;
     }
     complete(s, idx);
@@ -3150,14 +3218,40 @@ void Core::advanceEpoch(unsigned slot, bool notice) {
   (notice ? rxlog_.adn : rxlog_.adv).push_back(slot);
 }
 
-void Core::epochNotice(unsigned slot) {
+void Core::epochNotice(unsigned slot, bool kill) {
   Redirect n;
   n.warp = slot_[slot].warp;
   n.slot = slot;
-  n.epoch = epoch_[n.warp];
+  n.epoch = epoch_[n.warp % kWarpIds];
   n.epoch_only = true;
+  n.kill = kill;
   slot_[slot].notice_sent = false;
-  redirects_.push_back(n);
+  // OA 696 (2): at most one notice of a slot queued at a time, which the
+  // kill notice's bound rests on.
+  for (const Redirect &q : redirects_)
+    if (q.slot == slot && q.epoch_only && !q.rewind) {
+      count("redirect.notice_twice");
+      err("OA 696: slot %u queues a %s epoch notice with its %s one still queued", slot, kill ? "kill's" : "demotion's",
+          q.kill ? "kill's" : "demotion's");
+      break;
+    }
+  if (kill && !cfg_.inject_kill_keep_queue) {
+    // OA 696 (1): a kill notice goes ahead of every other entry, behind the
+    // same kill's notices of lower slots (slot order).
+    auto pos = redirects_.begin();
+    while (pos != redirects_.end() && pos->kill && pos->epoch_only && !pos->rewind) ++pos;
+    redirects_.insert(pos, n);
+  } else {
+    redirects_.push_back(n);
+  }
+  if (cfg_.inject_old_redirect) {   // OA 692's control
+    Redirect o;
+    o.warp = n.warp;
+    o.slot = slot;
+    o.epoch = (n.epoch + cfg_.epochs - 1) % cfg_.epochs;
+    o.at = now_;
+    redirects_.push_back(o);
+  }
 }
 
 // ---- RAU, kill and barriers ----------------------------------------------------------------
@@ -3166,6 +3260,9 @@ void Core::releaseSlot(unsigned slot) {
   Slot &s = slot_[slot];
   // A restore still taking registers is abandoned with the slot.
   restore_q_.erase(std::remove(restore_q_.begin(), restore_q_.end(), slot), restore_q_.end());
+  restore_pend_.erase(std::remove_if(restore_pend_.begin(), restore_pend_.end(),
+                                     [&](const std::pair<unsigned, uint64_t> &x) { return x.first == slot; }),
+                      restore_pend_.end());
   for (unsigned i = 0; i != cfg_.rob_depth; ++i)
     if (s.rob[i].valid) err("V-28: slot %u released with rob entry %u", slot, i);
   // release_names_lag: a held release's names, due next cycle, free with
@@ -3343,6 +3440,11 @@ void Core::control() {
       s.ctaid = a.ctaid;
       s.warp_in_cta = a.warp_in_cta;
       slot_of_[a.warp % kWarpIds] = int(a.slot);
+      after_notice_[a.warp % kWarpIds] = 0;   // OA 692: a relaunch or restore
+      // OA 696 (2): a slot is not relaunched while its notice is queued.
+      for (const Redirect &q : redirects_)
+        if (q.slot == a.slot && q.epoch_only && !q.rewind)
+          err("OA 696: slot %u taken by warp %u with an epoch notice still queued", a.slot, a.warp);
       rxlog_.alloc.push_back({a.slot, a.warp});
       keep_now_.push_back(a.warp % kWarpIds);
       // The CTA's barrier count, at launch and at restore-allocate, since a
@@ -3384,7 +3486,14 @@ void Core::control() {
       // Restore-allocate (A-64): 16 GPRs and 4 predicates from the slot's
       // reservation, which the floor guarantees (V-30), then the map so
       // PCA's rows land in them. The warp waits for restore-activate.
-      if (!gprReserved(a.slot, kArchGprs) || (cfg_.rename_preds && !predReserved(a.slot, kArchPreds)))
+      // RAU sends it with the slot's own free (kAllocFree, the same cycle),
+      // so the check counts the frees in flight, every free register
+      // buffered or not (OI-428; OA 709 (A)): only frees already sent when
+      // the restore-allocate is decided, those this cycle's earlier allocs
+      // and steps made, never a later one. They are allocatable by the
+      // first bind, which checks it (restoreStep).
+      if (!gprReserved(a.slot, kArchGprs, true) ||
+          (cfg_.rename_preds && !predReserved(a.slot, kArchPreds, true)))
         err("V-30: restore-allocate for slot %u finds its reservation short", a.slot);
       // The registers come through the candidate buffers, up to a port's
       // worth a cycle, while rename stalls (OA's response OI-41): see
@@ -3393,8 +3502,17 @@ void Core::control() {
       s.restoring = true;
       s.restore_gpr = kArchGprs;
       s.restore_pred = kArchPreds;
-      s.restore_at = now_;
-      restore_q_.push_back(a.slot);
+      s.restore_first = true;
+      s.restore_waited = false;
+      if (cfg_.restore_lag) {
+        // OI-427: due restore_lag cycles on; those arriving together, by slot.
+        auto it = restore_pend_.end();
+        while (it != restore_pend_.begin() && std::prev(it)->second == now_ + cfg_.restore_lag &&
+               std::prev(it)->first > a.slot)
+          --it;
+        restore_pend_.insert(it, {a.slot, now_ + cfg_.restore_lag});
+      } else
+        restoreJoin(a.slot);
       s.retired_since_restore = 0;
       break;
     }
@@ -3440,9 +3558,17 @@ void Core::control() {
     if (cfg_.ath_obs_lag && atomAtHead(unsigned(si)) && !((s.ath_hist >> std::min(cfg_.ath_obs_lag, 63u)) & 1u))
       err("OI-354: demote of warp %u passes the slot with its atomic started under %u cycle(s) ago (demote_atomic_race)",
           w, cfg_.ath_obs_lag);
+    if (s.exit_retired && !cfg_.inject_no_refuse && s.bar_pv && !cfg_.inject_bar_credit_skip) {
+      // OA 699 (f): the exit's report waits in bar_pend's register, so the
+      // refused drained waits with it, as the drain path's hold does.
+      demotes_held_.push_back(w);
+      count("demote.refused_bar_hold");
+      continue;
+    }
     if (s.exit_retired && !cfg_.inject_no_refuse) {
       // Refused (OA's response TI-25 (2)): the exit has retired, so the warp
       // is finishing. No squash, no map, no rewind; exited frees the slot.
+      checkBarSent(s.warp, "refused drained");
       out.drained.push_back({s.warp, 0, true});
       sl.drained.push_back({s.warp, true});
       s.dp = false;
@@ -3637,8 +3763,22 @@ void Core::control() {
       s.prat = s.cprat;
       rlog_.squash |= 1u << si;
       sl.ntc |= 1u << si;
+      // OA 696 (1): the warp's queued redirects and rewind beats are dropped
+      // (FET ends the warp at the notice and frees its checkpoints). A
+      // dropped beat's held decode-queue uops go free as if it had left.
+      if (!cfg_.inject_kill_keep_queue) {
+        size_t dropped = 0;
+        for (auto it = redirects_.begin(); it != redirects_.end();)
+          if (it->slot == si) {
+            if (it->walk_id) s.walk_sent[it->walk_id] = now_;
+            it = redirects_.erase(it);
+            ++dropped;
+          } else ++it;
+        s.rewind_pending = 0;
+        count("kill.redirect_dropped", dropped);
+      }
       advanceEpoch(si, true);
-      epochNotice(si);
+      epochNotice(si, true);   // its kill flag: the slot's whole flush credit (OA 714)
       s.st = WarpState::kKilling;
       s.walk_open = false;   // a kill drops its stragglers by epoch
       s.kill_epoch = kill_epoch_;
@@ -3721,6 +3861,7 @@ void Core::control() {
       x.warp = s.warp;
       x.retired_since_restore = s.retired_since_restore;
       x.exited = true;
+      checkBarSent(s.warp, "exited");
       out.status.push_back(x);
       s.exited_sent = true;
       count("exited");
@@ -3764,6 +3905,7 @@ void Core::control() {
                 (unsigned long long)s.resume_pc, (unsigned long long)s.first_pc);
           count(s.alloc_restore ? "drained.pc_kept_restore" : "drained.pc_kept_launch");
         }
+        checkBarSent(s.warp, "drained");
         out.drained.push_back({s.warp, s.resume_pc, false, kept});
         sl.drained.push_back({s.warp, false, kept});
         s.st = WarpState::kDrained;
@@ -3781,7 +3923,12 @@ void Core::control() {
       }
     }
   }
-  if (killing && kill_done) { out.kill_acks.push_back(kill_epoch_); sl.kill_ack = int(kill_epoch_); }
+  if (killing && kill_done) {
+    for (unsigned w = 0; w != 32; ++w)
+      if ((kill_mask_ >> w) & 1u) checkBarSent(w, "kill_ack");
+    out.kill_acks.push_back(kill_epoch_);
+    sl.kill_ack = int(kill_epoch_);
+  }
   for (unsigned si = 0; si != slot_.size() && si != 8; ++si) {
     const Slot &s = slot_[si];
     static const uint8_t code[] = {0, 1, 2, 3, 5, 6};
@@ -3847,12 +3994,22 @@ void Core::retire() {
   // A slot's register frees only after the cycle it is picked: ooe_rob_w
   // sees the picker's grant as an input, so the stop reads the register as
   // the cycle started (bar_pv0).
+  // OA 700: a report goes out only with a ccv_ooe_syu_bar credit; one
+  // already on out.bars this cycle (rob_retire_lag's) has taken one.
+  bar_credit_ = bar_credit_in_ > out.bars.size() ? bar_credit_in_ - unsigned(out.bars.size()) : 0;
+  while (bar_credit_ && !bar_unsent_.empty()) {   // inject_bar_credit_skip's queue drains
+    out.bars.push_back(bar_unsent_.front());
+    bar_unsent_.pop_front();
+    --bar_credit_;
+  }
   uint64_t bar_pv0 = 0;
   if (cfg_.bar_pend) {
     for (unsigned k = 0; k != slot_.size(); ++k) if (slot_[k].bar_pv) bar_pv0 |= uint64_t(1) << k;
     for (unsigned k = 0; k != slot_.size(); ++k) {
       const unsigned si = (rr_bar_ + k) % slot_.size();
       if (!slot_[si].bar_pv) continue;
+      if (!bar_credit_) { count("bar_pend.credit_wait"); break; }
+      --bar_credit_;
       const Bar b = slot_[si].bar_pb;
       slot_[si].bar_pv = false;
       act([this, b] { out.bars.push_back(b); });
@@ -4029,6 +4186,15 @@ void Core::retire() {
       if (cfg_.bar_pend) {
         if (bar_rep && ((((bar_pv0 >> si) & 1u) && !cfg_.inject_bar_pend_overwrite) || slot_bar)) { count("stall.bar_pend"); robStop("barrier pending"); break; }
       } else if (bar_rep && bars_picked) { count("stall.bar_port"); robStop("barrier port"); break; }
+      else if (bar_rep && !bar_credit_ && !cfg_.inject_bar_credit_skip) {
+        // OA 700/703: no credit, so this slot's retire stops at the report;
+        // OOE queues none. Counted per slot too, to tell SYU's hold from a
+        // slot's own report rate.
+        count("stall.bar_credit");
+        count("stall.bar_credit.s" + std::to_string(si));
+        robStop("barrier credit");
+        break;
+      }
       if (bar_rep) {
         Bar b;
         b.tid = r.u.tid;
@@ -4041,12 +4207,21 @@ void Core::retire() {
         b.barrier_id = r.u.shape.exit || wt ? 0 : r.u.imm;    // temporary: A-75 names the field
         b.issue_mask = r.u.group_mask;
         b.guard_mask = !r.u.shape.exit && r.u.shape.guard ? r.bar_guard : ~0u;
+        // OA 699 (a): DEC never marks an exit guarded (c_exit's guard is
+        // false), so an exit's lanes are issue_mask; a guarded one would
+        // need guard_mask = bar_guard and issue&guard exited lanes.
+        if (r.u.shape.exit && r.u.shape.guard) err("OA 699 (a): warp %u retires a guarded exit", s.warp);
         // wait.phase's phases, or a wait's wait_count / mwait_bound overlay.
         b.phase_mask = b.kind == kBarWaitPhase || (wt && !cfg_.inject_wait_count_zero) ? r.bar_phase : 0;
         b.held = (b.kind == kBarWait || b.kind == kBarWaitPhase) && s.bar_hold && !s.bar_retired && r.u.all_waiting;
         ++bars_picked;
         if (cfg_.bar_pend) { s.bar_pv = true; s.bar_pb = b; slot_bar = true; }
-        else act([this, b] { out.bars.push_back(b); });
+        else if (!bar_credit_) { bar_unsent_.push_back(b); count("bar.unsent_injected"); }   // the control
+        else {
+          --bar_credit_;
+          if (cfg_.rob_retire_lag) bar_deferred_.push_back(b.warp);   // unsent until the registered pick acts
+          act([this, b] { out.bars.push_back(b); if (!bar_deferred_.empty()) bar_deferred_.pop_front(); });
+        }
         count(b.kind == kBarExit ? "bar.report.exit" : b.kind == kBarArrive ? "bar.report.arrive"
               : b.kind == kBarTWait ? "bar.report.twait" : b.kind == kBarMWait ? "bar.report.mwait"
               : b.kind == kBarWaitPhase ? (b.held ? "bar.report.phase_held" : "bar.report.phase") : b.held ? "bar.report.wait_held" : "bar.report.wait");
@@ -4413,6 +4588,12 @@ void Core::selectSectioned() {
     const RsEntry &x = rs_[e];
     if (!x.valid || x.eligible_at > now_ || (x.res & busy)) return false;
     if (x.sq_pend && !cfg_.inject_sq_grant) return false;   // OA 633 (A)
+    // RA-239: SFU sharing, an SFU-class issue interval of sfu_interval.
+    if (cfg_.sfu_interval > 1 && !cfg_.inject_sfu_interval_off && now_ < sfu_next_ && !x.copy &&
+        robOf(x).u.attr.lat_class == kLatClsSfu) {
+      count("issue.sfu_interval");
+      return false;
+    }
     if (rowHeld(e)) { count("issue.row_hold"); return false; }   // OI-90
     // ret_hold 2 (OA's rev 319, sched (b)): the held branch still requests;
     // a win is cancelled after the pick and its resource loses the slot.
@@ -4582,6 +4763,7 @@ void Core::selectSectioned() {
     r_grants += (rs_[e].res >> kR) & 1;
     const RsEntry &x = rs_[e];
     const RobEntry &r = robOf(x);
+    if (!x.copy && r.u.attr.lat_class == kLatClsSfu) sfu_next_ = now_ + cfg_.sfu_interval;   // RA-239
     unsigned port = unsigned(__builtin_ctz(x.res));
     // An injected second memop takes MIU's next slot, its pipes still held.
     if (isExtra(e) && (x.res >> 5)) port = kP0 + 1;
@@ -4601,6 +4783,15 @@ void Core::selectSectioned() {
     if (!(x.res >> 4) && !cfg_.inject_narrow_footprint) {
       const unsigned want = resEntry(e) & 0xFu;
       if ((want & ~x.res) != 0) err("V-63: rob tag %u has an operand outside its footprint", tagOf(x.slot, x.rob));
+    }
+    // V-63 on a memop (RA 266, OA 722): its data, base and index inside the
+    // pipes it holds.
+    if (cfg_.sectioned && !x.copy && x.cls == RsCls::kMiu) {
+      unsigned want = sectionsOf(dataName(r));
+      for (unsigned i = 0; i != 3; ++i)
+        if ((r.u.shape.gpr_reads >> i) & 1u) want |= sectionsOf(r.psrc[i]);
+      if ((want & ~(x.res >> kP0)) != 0)
+        err("V-63: memop rob tag %u has an operand outside its footprint", tagOf(x.slot, x.rob));
     }
     // MA-5: the memop goes on the lowest credited pipe of its footprint
     // (an injected second memop keeps its own).
@@ -4897,6 +5088,30 @@ Issue Core::makeIssue(unsigned slot, unsigned idx, unsigned port, unsigned step)
   return is;
 }
 
+/// The copy-only op's issue from its load's (issueCopy's form).
+Issue Core::copyIssue(const RobEntry &r, const Issue &is, unsigned copy_port) const {
+  Issue cp = is;
+  cp.port = copy_port;
+  cp.copy = true;
+  cp.row = 1;                    // the copy's row (OI-85)
+  cp.res = Issue::kLaneOp;       // the copy runs through a lane
+  cp.footprint = uint8_t(cfg_.sectioned ? resOf(r, true) & 0xFu : 0xFu);
+  cp.send_imm = true;
+  cp.imm = 0;
+  if (!r.u.shape.guard) {
+    cp.ppguard = cfg_.pred_zero;
+    cp.pred_neg = true;
+  }
+  return cp;
+}
+
+Issue Core::allocIssue(unsigned e, unsigned port) const {
+  const RsEntry &x = rs_[e];
+  const RobEntry &r = slot_[x.slot].rob[x.rob];
+  const Issue is = makeIssue(x.slot, x.rob, port);
+  return e == r.rs_copy ? copyIssue(r, is, port) : is;
+}
+
 /// The masked load's copy-only op (A-33, A-38): the load's issue under
 /// CCV_OP_PRF_COPY. An unguarded load masked only by its issue mask names
 /// the zero predicate negated: all ones.
@@ -4910,19 +5125,7 @@ void Core::issueCopy(unsigned slot, unsigned idx, unsigned copy_port) {
   c.issue_at = now_;
   c.ever_issued = true;
   setWakes(r.rs_copy);
-  Issue cp = is;
-  cp.port = copy_port;
-  cp.copy = true;
-  cp.row = 1;                    // the copy's row (OI-85)
-  cp.res = Issue::kLaneOp;       // the copy runs through a lane
-  cp.footprint = uint8_t(cfg_.sectioned ? resOf(r, true) & 0xFu : 0xFu);
-  cp.send_imm = true;
-  cp.imm = 0;
-  if (!u.shape.guard) {
-    cp.ppguard = cfg_.pred_zero;
-    cp.pred_neg = true;
-  }
-  out.issues.push_back(cp);
+  out.issues.push_back(copyIssue(r, is, copy_port));
   r.copy_pending = true;
   r.copy_land = now_ + cfg_.payload_stages + cfg_.lat_lane;
   roblog_.cpi.push_back(tagOf(slot, idx));
@@ -5039,6 +5242,9 @@ void Core::doIssue(unsigned e, unsigned port, bool with_copy, unsigned copy_port
     // store's first source, as resOf takes its pipes.
     m.chwidth = dataWidth(r);
     m.data_pos = cfg_.sectioned ? namePos(dataName(r)) : 0;
+    // OA 723: the pipes field stays the data's sections, the widened
+    // footprint OOE's reservation alone; the control sends the reservation.
+    if (cfg_.inject_memop_pipes_wide && cfg_.sectioned && !x.atom) m.wide_pipes = uint8_t(memopFoot(r));
     if (x.atom) {
       // OOE's own codes (V-72): the read into T, at the address; the write,
       // its data alone.
@@ -5714,6 +5920,14 @@ bool Core::tryRename(unsigned si, const Uop &u) {
     q.pclo = uint32_t((u.pc >> 1) & 0x7fffffffu);
     q.epchi = unsigned((u.pc >> 32) & 0xffffu);
     q.egmask = u.group_mask;
+    q.opcode = u.opcode;
+    q.imm = u.imm;
+    q.ilen = u.ilen;
+    // imm_kind's code (stub.h: 1 pred srcs, 2-5 srd 0-3, 6 call link, 0
+    // literal), from the shape DEC's code was decoded into.
+    q.imm_kind = u.shape.pred_logic ? 1u : u.shape.srd >= 0 ? 2u + unsigned(u.shape.srd)
+               : u.shape.call_link ? 6u : 0u;
+    q.pred_neg = u.pred_neg;
     roblog_.alloc.push_back(q);
     if (r.atomic) robStop("atomic");
   }
@@ -5745,6 +5959,37 @@ bool Core::tryRename(unsigned si, const Uop &u) {
 /// restore takes up to rename_width GPRs and as many predicates from the
 /// candidate buffers, through rename's ports. When both are done its map
 /// goes to RCU, and V-64 holds it to ceil(16 / width) + 1 cycles.
+/// restore_lag (OI-427): the restores due now join the queue, in order.
+void Core::restoreDue() {
+  while (!restore_pend_.empty() && restore_pend_.front().second <= now_) {
+    const unsigned si = restore_pend_.front().first;
+    restore_pend_.pop_front();
+    restoreJoin(si);
+  }
+}
+
+/// A restore joins restore_q_ (OA 605 (4), OA 719): V-64 counts from the
+/// cycle it starts, taken from the queue (the RTL's, from its first), so a
+/// restore that finds the queue empty starts now and one behind another
+/// starts the cycle after the one ahead finishes (restoreStep). Its wait in
+/// the queue is held to (CCV_RAU_MIG_MAX - 1) x V-64's bound: RAU has at
+/// most CCV_RAU_MIG_MAX outstanding, so at most that many less one ahead.
+/// v64-from-accept (the control) counts V-64 from joining instead, so a
+/// restore queued behind another breaks V-64.
+void Core::restoreJoin(unsigned si) {
+  Slot &s = slot_[si];
+  s.restore_join = now_;
+  if (restore_q_.empty() || cfg_.inject_v64_from_accept) s.restore_at = now_;
+  restore_q_.push_back(si);
+  if (restore_q_.size() > ccv::kRauMigMax)
+    err("restore_q: %zu restores queued, over CCV_RAU_MIG_MAX %u", restore_q_.size(),
+        unsigned(ccv::kRauMigMax));
+}
+
+uint64_t Core::restoreBound() const {
+  return (std::max(kArchGprs, kArchPreds) + cfg_.rename_width - 1) / cfg_.rename_width + 1;
+}
+
 void Core::restoreStep() {
   const unsigned si = restore_q_.front();
   Slot &s = slot_[si];
@@ -5760,6 +6005,23 @@ void Core::restoreStep() {
     }
     return rlog_.ren[base + k];
   };
+  // OA 709 (A)(2): the first bind finds the whole need allocatable, every
+  // free the decision counted landed. At lag 0 the restore may meet a free
+  // still in flight: it waits a cycle for it, never borrows. A need still
+  // short then (or at any lag over 0) is a free counted that lands after
+  // the bind, or one counted that was never sent.
+  if (s.restore_first) {
+    const bool ok = gprReserved(si, kArchGprs) && (!cfg_.rename_preds || predReserved(si, kArchPreds));
+    const bool seen = !cfg_.inject_restore_count_extra ? ok
+                      : gprReserved(si, kArchGprs, true) && (!cfg_.rename_preds || predReserved(si, kArchPreds, true));
+    if (!seen && !cfg_.restore_lag && !s.restore_waited) {
+      s.restore_waited = true;
+      count("restore.first_bind_wait");
+      return;
+    }
+    if (!ok) err("V-30: restore for slot %u finds fewer allocatable names than its need at its first bind", si);
+    s.restore_first = false;
+  }
   // restore.alloc_wait (TI 361, AR 315): a cycle the restore has registers
   // left to allocate and the free pool gives it none.
   if ((s.restore_gpr && !gprAllowed(si, 1)) || (s.restore_pred && cfg_.rename_preds && !predAllowed(si, 1)))
@@ -5787,7 +6049,7 @@ void Core::restoreStep() {
   }
   if (s.restore_gpr || s.restore_pred) return;
   const uint64_t took = now_ - s.restore_at + 1;
-  const uint64_t bound = (std::max(kArchGprs, kArchPreds) + width - 1) / width + 1;
+  const uint64_t bound = restoreBound();
   if (took > bound)
     err("V-64: restore-allocate for slot %u took %llu cycles; the bound is %llu", si,
         (unsigned long long)took, (unsigned long long)bound);
@@ -5801,9 +6063,20 @@ void Core::restoreStep() {
   out.maps.push_back(m);
   s.restoring = false;
   restore_q_.pop_front();
+  if (!restore_q_.empty()) {
+    // The next starts next cycle (OA 605 (4)); its wait in the queue so far.
+    Slot &n = slot_[restore_q_.front()];
+    if (!cfg_.inject_v64_from_accept) n.restore_at = now_ + 1;
+    const uint64_t waited = now_ + 1 - n.restore_join, most = (ccv::kRauMigMax - 1) * bound;
+    ++histograms["restore_queue_wait"][waited];
+    if (waited > most)
+      err("V-64: restore-allocate for slot %u waited %llu cycles in restore_q; the bound is %llu", restore_q_.front(),
+          (unsigned long long)waited, (unsigned long long)most);
+  }
 }
 
 void Core::rename() {
+  restoreDue();   // restore_lag (OI-427)
   // The go's ceiling term (OI-73 (3)): last cycle's registered room and
   // names charged, and this cycle's room, registered now from held.
   {
@@ -6494,6 +6767,35 @@ void Core::sendRedirect() {
     const Redirect r = *pick;
     redirects_.erase(pick);
     out.redirects.push_back(r);
+    // OA 692: after a warp's epoch notice leaves, no redirect carries the
+    // old epoch. After a demotion's, only its rewind beats, with the new
+    // epoch; after a kill's, nothing until the warp takes a slot again.
+    // (A later notice, a kill's after a demotion's, is a notice.)
+    const unsigned nw = r.warp % kWarpIds;
+    const bool notice = r.epoch_only && !r.rewind;
+    if (after_notice_[nw] && !notice &&
+        (after_notice_[nw] == 2 || !r.epoch_only || !r.rewind || r.epoch != notice_epoch_[nw])) {
+      count("redirect.after_notice_bad");
+      err("OA 692: warp %u sent a %s redirect of epoch %u after its %s epoch notice (epoch %u)", r.warp,
+          r.rewind ? "rewind" : r.epoch_only ? "epoch-only" : "branch", r.epoch,
+          after_notice_[nw] == 2 ? "kill's" : "demotion's", notice_epoch_[nw]);
+    }
+    // OA 696 (3): a kill notice leaves within S - 1 cycles of its kill
+    // (CCV_OOE_KILL_NOTICE_BOUND less the RTL's two send stages).
+    if (notice && r.kill) {
+      const uint64_t wait = now_ - killed_at_[nw];
+      uint64_t &wmax = counters["kill.notice_wait_max"];
+      wmax = std::max(wmax, wait);
+      if (wait + 1 > slot_.size()) {
+        count("kill.notice_late");
+        err("OA 696: warp %u's kill notice left %llu cycles after its kill, over %zu", r.warp,
+            (unsigned long long)wait, slot_.size() - 1);
+      }
+    }
+    if (notice) {
+      after_notice_[nw] = r.kill ? 2 : 1;
+      notice_epoch_[nw] = r.epoch;
+    }
     const int si = slotOf(r.warp);
     if (r.epoch_only && si >= 0) {
       slot_[si].notice_sent = true;

@@ -129,11 +129,18 @@ module ooe_rnrs #(
     .akind_cq02h(akind), .acls_cq02h(acls));
   // ooe_rs's entries' payload is trio_tb's to check; unread here.
   /* verilator lint_off UNUSEDSIGNAL */
-  logic [N*9-1:0] rs_hq_nc;
-  logic [N-1:0]   rs_lq_nc;
-  logic [N-1:0]   rs_pq_nc;
   logic [N-1:0]   rs_sqf_nc;   // the squash's decode, rs_tb's to check
   logic           rs_sqfl_nc;
+  logic [N-1:0]   rs_cn_nc, rs_cy_nc;   // rename's credits: rs_tb's
+  logic [$clog2(NR+1)-1:0]   rs_flr_nc;
+  logic [$clog2(N-NR+1)-1:0] rs_flm_nc;
+  logic           rs_rsfl_nc;
+  logic [N-1:0]   rs_vel_nc, rs_emp_nc;   // piece (b): the top's sched inputs (ccv_ooe)
+  logic [N*2-1:0] rs_slot_nc;
+  logic           rs_alloc_nc;
+  logic [A*(A+1)*NR-1:0]     rs_pkr_nc;   // the payload's pick copies (ooe_rspay; none here)
+  logic [A*(A+1)*(N-NR)-1:0] rs_pkm_nc;
+  logic [A*(2+36)-1:0]       rs_tsr_nc, rs_tsm_nc;   // TS = clog2(SA) + D at ooe_rs's defaults
   /* verilator lint_on UNUSEDSIGNAL */
   ooe_rs #(.N(N), .NR(NR), .A(A), .NC(NC)) u_rs (
     .ooe_core_clk, .ooe_rst_r00h, .req_l_cq00h, .req_cq01h, .row_prod_cq01h(row_prod), .row_dep_cq01h(row_dep | ctl_row_cq01h),
@@ -142,10 +149,13 @@ module ooe_rnrs #(
     .cmpl_l_cq00h, .cmpl_idx_cq00h, .sq_l_cq00h, .gnt_v_cq03h, .gnt_idx_cq03h, .valid_out_cq02h, .dep_cq02h,
     .code_cq02h, .prod_o_cq02h(prod_o), .hcol_cq02h,
     .akind_cq01h(akind), .acls_cq01h(acls), .kind_o_cq02h, .cls_o_cq02h,
-    .pay_cq01h('0), .lead_cq01h('0), .home_cq01h('0), .gnt_l_cq01h(1'b0), .hq_cq02h(rs_hq_nc),
-    .lq_cq02h(rs_lq_nc), .pq_cq02h(rs_pq_nc),
+    .gnt_l_cq01h(1'b0),
+    .pkr_o_cq02h(rs_pkr_nc), .pkm_o_cq02h(rs_pkm_nc), .tsr_o_cq02h(rs_tsr_nc), .tsm_o_cq02h(rs_tsm_nc),   // no payload here (ooe_rspay)
     .tg_cq01h('0), .alo_cq01h('0), .sq_e_cq00h('0), .sqm_cq01h('0),   // no squash decode here
-    .sqf_o_cq02h(rs_sqf_nc), .sqf_l_cq01h(rs_sqfl_nc));   // the payload: trio_tb's
+    .sqf_o_cq02h(rs_sqf_nc), .sqf_l_cq01h(rs_sqfl_nc),   // the payload: trio_tb's
+    .cn_o_cq02h(rs_cn_nc), .cy_o_cq02h(rs_cy_nc), .flr_o_cq02h(rs_flr_nc), .flm_o_cq02h(rs_flm_nc),
+    .rsf_l_cq02h(rs_rsfl_nc),
+    .vel_o_cq02h(rs_vel_nc), .emp_o_cq02h(rs_emp_nc), .slot_o_cq02h(rs_slot_nc), .alloc_o_cq01h(rs_alloc_nc));
   assign rd_row_dep = row_dep;
   assign dbg_eg = eg;
   assign dbg_ep = ep;

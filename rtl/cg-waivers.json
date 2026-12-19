@@ -26,14 +26,14 @@
    "date": "2026-10-21"
   },
   {
-   "module": "ooe_decq",
+   "module": "ooe_decq_pay",
    "rule": "CG-5",
    "target": "hp_o_cq02h",
    "ports": [
     "deq_sel_cq01h"
    ],
    "enable_ngd": 4.2,
-   "why": "OA's response OI-65 (OA tab, 2026-10-21, rev 156): the group of each slot's payloads and admission bits (82 flops) is clocked by rename's per-slot take-enable, deq_sel_cq01h (a superset of its take, from rename's flops at 2.0 NGD, ooe_decq.ngd.json; the superset is asserted, deq_sel_covers), or the slot's own transit, arrival and flush flops. check-cg measures the cone at 2.0 to 2.2 NGD, 4.2 in all with the arrival, within CG-2's 8. One enable shared by the slots gave 61 to 71% DCGE; per slot, 90% and over. It replaces OI-58's \"some warp takes\" waiver of about 5 (deq_any_cq01h, dropped).",
+   "why": "OA's response OI-65 (OA tab, 2026-10-21, rev 156): the group of each slot's payloads and admission bits (82 flops) is clocked by rename's per-slot take-enable, deq_sel_cq01h (a superset of its take, from rename's flops at 2.0 NGD, ooe_decq.ngd.json; the superset is asserted, deq_sel_covers), or the slot's own transit, arrival and flush flops. check-cg measures the cone at 2.0 to 2.2 NGD, 4.2 in all with the arrival, within CG-2's 8. One enable shared by the slots gave 61 to 71% DCGE; per slot, 90% and over. It replaces OI-58's \"some warp takes\" waiver of about 5 (deq_any_cq01h, dropped). Moved with the heads' register to ooe_decq_pay (OA 670, (C')): each payload slice holds its bits of that group, per slot, under the same enable, from its own flops of the arrivals and the flush.",
    "by": "OI",
    "date": "2026-10-21"
   },
@@ -811,6 +811,38 @@
    "by": "MI (MA rev 574)",
    "date": "2026-12-16",
    "why": "The free-record count (7 at 80, 4 at 8), up a free and down a spend each cycle. The rest of miu_rec after the record split (MA revs 572-574): this register's D is the same cycle's spend requests or frees (rq, fr inputs), so no flop of miu_rec's own leads it and any enable would be an input (CG-5); a count straight from fr without the quarter flops was 34.1 NGD at 80. MA ruled the rest's overage onto MIU's block 2% (MA rev 574, ruling MI-207: 269 flops over at 80, 63 at 8; block sums 874 of 1039 at 80, 124 of 125 at 8, so MIU growth outside the rules goes to MA first). Registers are whole, so the set that fits both units waives 295 flops at 80 and 64 at 8; the module allowance takes the rest (cp, tgxb, rrc, spn, frs, rge, the reset: 123 of 145 at 80, 15 of 16.3 at 8)."
+  },
+  
+  {
+   "module": "ooe_rs",
+   "rule": "CG-1",
+   "target": "iss_cq02h",
+   "max_flops": 62,
+   "measured_flops": 62,
+   "why": "Interim waiver, DA's approval of OA 673 (3)(a) as OA 675 records it (OA tab rev 676), citing IN-70 and OA 673: unchanged RTL, a finding only because IN-70's unit split moved the module's 2% allowance (the OOE block total and its 2% unchanged); not a rule change, to be revisited with the ratchet items. iss_cq02h (one flop per entry, N=62; 124 flops with its pair) holds the issue pick's result and is written every cycle; a grant lead for it would be a pick-path change OA does not ask for now (OA 673 (3)).",
+   "by": "OI",
+   "date": "2026-12-16"
+  },
+  {
+   "module": "ooe_rs",
+   "rule": "CG-1",
+   "target": "ng_cq02h",
+   "max_flops": 62,
+   "measured_flops": 62,
+   "why": "Interim waiver, DA's approval of OA 673 (3)(a) as OA 675 records it (OA tab rev 676), citing IN-70 and OA 673: unchanged RTL, a finding only because IN-70's unit split moved the module's 2% allowance (the OOE block total and its 2% unchanged); not a rule change, to be revisited with the ratchet items. ng_cq02h (one flop per entry, N=62; 124 flops with its pair) holds the issue pick's result and is written every cycle; a grant lead for it would be a pick-path change OA does not ask for now (OA 673 (3)).",
+   "by": "OI",
+   "date": "2026-12-16"
+  },
+  {
+   "module": "ooe_decq",
+   "rule": "CG-3",
+   "target": "cown_cq02h",
+   "enable": "sgv_cq02h",
+   "floor_pct": {"medium": 60},
+   "measured_pct": {"medium": 62},
+   "why": "Interim waiver, DA's approval of OA 673 (3)(a) as OA 675 records it (OA tab rev 676), citing IN-70 and OA 673: unchanged RTL, a finding only because IN-70's unit split moved the module's 2% allowance (the OOE block total and its 2% unchanged); not a rule change, to be revisited with the ratchet items. The gate under sgv_cq02h of st_cq02h's owners (g_fm own, 30 flops) and their kept copies (g_xcp cown, 60 flops): 90 flops as measured after OA 674 moved decq's fown_n/fpb_n to the fill slice (120 in OI-394), at 62% DCGE in medium.",
+   "by": "OI",
+   "date": "2026-12-16"
   }
  ]
 }

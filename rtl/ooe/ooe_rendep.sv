@@ -134,7 +134,7 @@ module ooe_rendep #(
   // A check-build control (test/ooe/rename_tb.cpp's no-prv): G-1's hits
   // dropped from prv_dep, which prv_carries_g1 below must catch (OA-496).
   ,
-  input  logic              ctl_noprv
+  input  logic              ctl_noprv_cq02h
 `endif
 );
 
@@ -454,7 +454,7 @@ module ooe_rendep #(
               end
         end
 `ifdef CCV_CHECK_RENAME
-    if (ctl_noprv) vd_cq02h = '0;
+    if (ctl_noprv_cq02h) vd_cq02h = '0;
 `endif
     // A code is payload, read only through its bit (ooe_rs's code register
     // keeps none without one), so it leaves unmasked: the hits stay off the
