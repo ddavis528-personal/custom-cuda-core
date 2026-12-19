@@ -183,8 +183,10 @@ void Core::select(uint64_t t, const In &in, const std::array<unsigned, kOut> &se
     const Entry *h = headOf(k);
     head[k] = h != nullptr;
     // (c1): a crack's remainder waits the cycle after a part placement,
-    // unless (the relief) its slot holds the pointer.
-    if (h && cfg_.c1 && (cfg_.c1_parts & 2) && brk != "c1-rem" && h->sel > 0 && h->part + 1 == t && !(cfg_.c1 == 2 && k == ptr_)) {
+    // unless (the relief) its slot holds the pointer; with c1_parts bit 8
+    // (the head state a cycle late), two cycles.
+    if (h && cfg_.c1 && (cfg_.c1_parts & 2) && brk != "c1-rem" && h->sel > 0 &&
+        (h->part + 1 == t || ((cfg_.c1_parts & 8) && h->part + 2 == t)) && !(cfg_.c1 == 2 && k == ptr_)) {
       rem[k] = true;
       head[k] = false;
       ++st_.c1_rem_defer;
