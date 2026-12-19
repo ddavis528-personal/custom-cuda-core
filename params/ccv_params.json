@@ -1992,6 +1992,15 @@
       "doc": "I-cache sets, a power of two (FET F15 (12)): with CCV_FET_ICACHE_WAYS 4 and CCV_P_LINE_BYTES 128, 64 KiB (FET F16 (13); fet_ic's timing and clock gating are held at 256 sets, 128 KiB, too), a derived size and no param of its own. A way fits inside the page offset, so the cache does not alias (the require's second term). Named as CCV_DCU_SETS is. A line is filled by ccv_mlc_fet_ifill_rsp, whose line_data is 8 * CCV_P_LINE_BYTES bits by its width rule, so the line and the fill are one figure."
     },
     {
+      "name": "CCV_FET_PRED_BTFN",
+      "value": 1,
+      "status": "provisional",
+      "source": "FA-37 (FA rev 128, amended rev 131); FET F17 (4), rev 147; AR 581, OA 726",
+      "decided_at": "FA-37: S1 -15.3% against uniform not-taken, past FA's 0.5% bar with D's NGD holding",
+      "require": "CCV_FET_PRED_BTFN <= 1",
+      "doc": "FET's v1 predictor, a flag (FET F17 (4)): 1, backward-taken forward-not-taken: a backward guarded branch is predicted taken at D, on the jump's adder and bubble, its checkpoint with pred_taken 1; a forward one not taken. 0 is uniform not-taken, for comparison runs only. FET's model reads it in place of its CCV_FET_PRED knob; the FET stub, the default host block until FI's M0, does not read it, so no gated run changes until then."
+    },
+    {
       "name": "CCV_FET_ICACHE_WAYS",
       "value": 4,
       "status": "provisional",
