@@ -39,7 +39,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 574, OA 727, TI 905, IS 240, CP 187, WA 212, SA 8, FA 129, FI 58, EI 54, OI 613, IN 74. Others as
+AR 574, OA 727, TI 916, IS 240, CP 187, WA 212, SA 8, FA 133, FI 58, EI 54, OI 613, IN 74. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -286,11 +286,8 @@ source a1c70b703 (merged 83e12b252).
    superseded. D NGD re-checked on RTL. PERFECT S1 15649 (+0.51% vs
    stub) closes cold-path question. Switch via I$ d+7 confirmed. Later
    PF row: history predictor when mispredicts are mostly forward.
-1. FA-24 (TI): landed in 849abef67 (TI-876, on ccr-183cc441-doowtf,
-   34/34); FI and EI merge it. ti-fa24 (ce9338167: FET/DEC model hooks,
-   wrong-path F15 (17)/(18) and D12 (18), serial 4 bits, operand_ranges,
-   pin 40b24d4) is gating; when it lands FA's S1 measurements start
-   (item 3). Then IN rows for the fet_unit/dec_unit sections and
+1. FA-24 (TI): 849abef67 (TI-876) and ti-fa24 (ce9338167) are both in
+   FA's branch; FA answered SW's route on TI-876 as done (FA rev 133). Then IN rows for the fet_unit/dec_unit sections and
    gate-scope once FI/EI have code. SA-8 answered (FA rev 50, FET F8 rev
    106); SA has no session, so it waits for SA's sweep.
 2. Waiting on others: SA on FA-12 (2)(3) and FA-18 (SA has no session);
