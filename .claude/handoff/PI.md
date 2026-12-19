@@ -99,7 +99,9 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   approved in conversation; IN-38).
 - SWEEP-13 (release e2c2d62f0, source 782156840) merged as db5587638.
   PI tab rev 92; bookmarks IN 105, RI 168, SW 44, PI 92, TI 904, WA 220, FA 122.
-  Now PI tab rev 96 (PI-37, re:TI-921, re:TI-926); TI bookmark 913 (TI-926 read).
+  Now PI tab rev 97 (PI-37, re:TI-921, re:TI-926, and a close-out of
+  SW route rev 7's IN-91, TI-871, TI-889, TI-899, TI-902: all merged, no
+  ring); bookmarks TI 915, IN 119.
 - PI-36 (P1, Needs TI, rung at rev 90 on Daniel's ask): FA-8's beat
   params and schema ahead of TI-840. Correction at rev 91: TI-840 waits on
   no one (IS's ISA text is written, CP-115 done); nothing asked of IS or CP.
