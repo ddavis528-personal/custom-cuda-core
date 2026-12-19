@@ -47,6 +47,22 @@ namespace fet {
 constexpr unsigned kMaxLanes = 32;
 constexpr unsigned kMaxCkpts = 8;
 
+/// The latencies F13 (2) states at FET's ports, in cycles (F16 (3) moved
+/// the I-cache figures by 2; FI-24). A cause that lands at t: its first
+/// instruction leaves at t+n (Out carries it from step(t+n)). A jump and a
+/// switch count D to D. None crosses a link, so none holds a hop or is a
+/// param (FI-24 (2)). fet_test's microtests and the live checks
+/// (Core::latCheck, every run in both hosts) read these.
+namespace lat {
+constexpr unsigned kRedirectLb = 4;    ///< F6, F12: a redirect, line-buffer hit
+constexpr unsigned kRedirectIc = 8;    ///< F16 (3): a redirect, I-cache hit
+constexpr unsigned kLaunchIc = 8;      ///< F12, F16 (3): a launch, I-cache hit
+constexpr unsigned kRestoreIc = 9;     ///< F13, F16 (3): ccv_pca_fet_mig, I-cache hit
+constexpr unsigned kJumpBubble = 1;    ///< F1, F14 (4): D at d, the target's at d+2
+constexpr unsigned kSwitchEmpty = 2;   ///< F14 (4): a min-PC switch, D at d, the new group's at d+3
+constexpr unsigned kLbMissExtra = 4;   ///< F2, F16 (3): a line-buffer miss that hits the I-cache
+}  // namespace lat
+
 /// Sizes and knobs. Every size not yet a param is named as the param will be
 /// (F15 (12)); fet_block.cpp fills the rest from sim/generated/ccv_params.h.
 struct Cfg {
@@ -78,15 +94,23 @@ struct Cfg {
   /// without r. false: N picks without r, kept only to show what the rule
   /// costs; never in a reported run.
   bool fair_ccv_sim = true;
-  /// CCV_FET_KILL_ACK_BOUND (prov., FA-19, F14 (1): OOE's notice bound 5 +
-  /// lat(ccv_ooe_fet_redirect) + 1, TI's a2db0e312): kill_valid to the ack.
+  /// CCV_FET_KILL_ACK_BOUND (prov., FA-23 (1): OOE's notice bound +
+  /// lat(ccv_ooe_fet_redirect) + 1): kill_valid to the ack. fet_block.cpp
+  /// and fet_test set it from the param.
   unsigned kill_ack_bound = 8;
   /// WI's watch on direction 0's credit wait (F8, AR 484 (2)): waits over
   /// this many cycles are binned. The assertion, CCV_FET_MIG_WAIT_BOUND,
   /// waits for CCV_OOE_DRAIN_BOUND (FA-10).
   unsigned mig_wait_watch = 64;
   // Knobs (fet-impl.md section 4): model only, out of reported runs.
-  bool perfect = false;          ///< CCV_FET_PERFECT: no I-cache or ITLB miss, no port loss
+  /// CCV_FET_PERFECT (F17 (2)): no I-cache or ITLB miss, no port loss. A
+  /// line-buffer miss reads its line from here (the kernel's code image by
+  /// VA, as CCV_MLC_WARM loads it) at an uncontended hit's timeline, c0 at
+  /// once and the chunk at c4; false (outside the image) takes the built path.
+  std::function<bool(uint64_t va_line, std::vector<uint8_t> &line)> perfect_line;
+  /// CCV_FET_PRED=btfn (F17 (3), FA-37): a backward guarded branch predicted
+  /// taken; off, every guarded branch not taken (F5, A-42).
+  bool pred_btfn = false;
   unsigned banks = 1;            ///< CCV_FET_ICACHE_BANKS (1 or 2)
   // CCV_FET_ICACHE_SETS in the environment is the sets knob: 32, 64, 128
   // or 256 against the param (F16 (13) (4); fet_block.cpp). At 32 sets a
@@ -250,6 +274,12 @@ private:
   /// Read: granted at c0, the line due at c4 (F16 (0)). Fault: A stops,
   /// D issues the F-FETCH (F7).
   enum class Miss : uint8_t { None, Port, Read, Itlb, Fill, Fault };
+  /// F13 (2)'s live checks: the cause a slot's next first instruction is
+  /// timed from (lat::), whether anything held it on the way (a lost port,
+  /// a miss, a credit, a hold: then it is binned, not checked), and the
+  /// path its first chunk took (1 the line buffer, 2 the I-cache).
+  enum class LatK : uint8_t { None, Redirect, Launch, Restore, Jump, Switch };
+  struct LatW { LatK k = LatK::None; bool held = false; uint8_t path = 0; uint64_t t0 = 0; };
   /// fet_ic's data lead to a slot (F16 (3)): at c4 the slot loads its line
   /// buffer, and its queue if it has room.
   struct Lead { bool on = false; uint64_t at = 0, lb_at = 0, va = 0; std::vector<uint8_t> data; };
@@ -334,6 +364,7 @@ private:
     std::optional<RedirectIn> redirect;   ///< landed last cycle: applied now
     uint64_t redirect_at = 0;
     Stall last = Stall::Idle;
+    LatW lw;                           ///< F13 (2)'s live check (model only, not a flop)
   };
   std::vector<Slot> slot_;
   std::vector<unsigned> epoch_;
@@ -454,6 +485,9 @@ private:
   int allocCkpt(Slot &x);
   void freeCkpt(Slot &x, unsigned c);
   Stall missStall(const Slot &x) const;
+  void latArm(Slot &x, LatK k, uint64_t t0);
+  void latHold(Slot &x) { if (x.lw.k != LatK::None) x.lw.held = true; }
+  void latCheck(Slot &x, unsigned len, bool fault);
 };
 
 } // namespace fet

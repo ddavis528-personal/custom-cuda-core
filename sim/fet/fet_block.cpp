@@ -83,6 +83,8 @@ public:
 private:
   std::string mode_;   ///< CCV_FET_HOLD: 1 (F15 (13)), rows (F15 (15)) or 0 (F6)
   std::map<std::string, uint64_t> bins_;   ///< the model's bins, for CCV_FET_BINS
+  /// CCV_FET_PERFECT: the code image by VA (filled by cfg(), before core_).
+  std::map<uint64_t, uint8_t> img_;
   F::Core core_;
   /// A warp's oracle cursor (check side): the record FET's next fetch for
   /// it must match, in the oracle the host bound to its context at launch.
@@ -181,6 +183,7 @@ private:
     g.ckpts = ccv::prov::kBrCkpts;
     g.decq_max = int(ccv::prov::kDecqWarpMax);
     g.held_ahead = ccv::prov::kHeldAhead;
+    g.kill_ack_bound = ccv::prov::kFetKillAckBound;   // FA-23 (1); FI-24 (2)
     g.fair_n = getenv("CCV_FAIR_N") ? unsigned(std::strtoul(getenv("CCV_FAIR_N"), nullptr, 0))
                                     : ccv::prov::kFairN;
     g.epoch_bits = ccv::prov::kWFetchEpoch;
@@ -220,8 +223,30 @@ private:
       };
     k.hit(mode_ == "rows" ? "fet_mode_rows" : mode_ == "0" ? "fet_mode_f6" : "fet_mode_hold");
     g.brk = k.brk;
-    if (envs("CCV_FET_PERFECT", "0") != "0" || envs("CCV_FET_ICACHE_BANKS", "1") != "1")
-      k.fail("fet model: CCV_FET_PERFECT and CCV_FET_ICACHE_BANKS are not in the model yet");
+    if (envs("CCV_FET_ICACHE_BANKS", "1") != "1")
+      k.fail("fet model: CCV_FET_ICACHE_BANKS is not in the model yet");
+    // Model-only knobs (fet-impl.md section 4), out of every reported run
+    // but their own experiment: CCV_FET_PERFECT (F17 (2)) and
+    // CCV_FET_PRED=btfn (F17 (3), FA-37).
+    if (envs("CCV_FET_PERFECT", "0") != "0") {
+      for (const auto &o : k.orcs)
+        for (size_t i = 0; i != o.code.size(); ++i) img_.emplace(o.code_base + i, o.code[i]);
+      const unsigned line = g.line;
+      g.perfect_line = [this, line](uint64_t va, std::vector<uint8_t> &d) {
+        if (!img_.count(va) && !img_.count(va + line - 1)) return false;
+        d.assign(line, 0);
+        for (unsigned b = 0; b != line; ++b) {
+          auto it = img_.find(va + b);
+          if (it != img_.end()) d[b] = it->second;
+        }
+        return true;
+      };
+      k.hit("fet_perfect_knob");
+    }
+    const std::string pred = envs("CCV_FET_PRED", "nt");
+    if (pred != "nt" && pred != "btfn") k.fail("fet model: CCV_FET_PRED=%s: nt (F5) or btfn (F17 (3))", pred.c_str());
+    g.pred_btfn = pred == "btfn";
+    if (g.pred_btfn) k.hit("fet_pred_btfn_knob");
     return g;
   }
 
@@ -374,7 +399,9 @@ private:
       if (!r.epoch_only && cur_[r.warp].wrong) cur_[r.warp].redir_epoch = int(r.epoch);   // the wrong path ends
       if (!r.epoch_only)
         if (const Record *x = rec(m.tid, "fet"))
-          if (r.target != x->target || r.taken != x->taken)
+          // With no lane taken the target is not FET's: every lane goes to
+          // its checkpoint's fall-through (F6; F17 (3), OA 726).
+          if ((r.taken != 0 && r.target != x->target) || r.taken != x->taken)
             k_.fail("fet model: seq %llu redirect to %llx for lanes %08x; ccv-sim %llx for %08x",
                     (unsigned long long)x->seq, (unsigned long long)r.target, r.taken,
                     (unsigned long long)x->target, x->taken);
