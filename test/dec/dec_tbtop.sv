@@ -60,16 +60,16 @@ module dec_tbtop
       .dec_core_clk, .rst_n, .kill_valid, .kill_warp_mask,
       .fv(fv[2*k +: 2]), .fp0(fp[2*k]), .fp1(fp[2*k + 1]),
       .sl_ptr_cd02h(sl_ptr), .sl_cred_cd02h(cr), .sl_flag_cd02h(sl_flag),
-      .sl_older_cd02h(sl_older), .sl_kx_cd02h(kx), .sl_qs_cd02h(qs), .sl_xn_cd02h(xn),
+      .sl_older_cd02h(sl_older), .sl_kx_cd02h(kx), .sl_qs_cd02h(qs), .sl_xn_cd01h(xn),
       .fcr(fcr[2*k +: 2]),
-      .kx_cd02h(kx[k]), .qs_cd02h(qs[k*DEC_W_QS +: DEC_W_QS]), .xn_cd02h(xn[k*DEC_W_XN +: DEC_W_XN]),
-      .lead_cd03h(lead[k*NH*WL +: NH*WL]), .head_cd04h(head[k*NH*WE +: NH*WE]),
+      .kx_cd02h(kx[k]), .qs_cd02h(qs[k*DEC_W_QS +: DEC_W_QS]), .xn_cd01h(xn[k*DEC_W_XN +: DEC_W_XN]),
+      .lead_cd02h(lead[k*NH*WL +: NH*WL]), .head_cd03h(head[k*NH*WE +: NH*WE]),
       .hcnt_cd02h(hcnt[4*k +: 4]), .ne_cd02h(ne[k])
     );
   end
   dec_emit u_emit (
     .dec_core_clk, .rst_n,
-    .kx_cd02h(kx & ~{NT{ctl[1]}}), .qs_cd02h(qs), .xn_cd02h(xn), .lead_cd03h(lead), .head_cd04h(head),
+    .kx_cd02h(kx & ~{NT{ctl[1]}}), .qs_cd02h(qs), .xn_cd01h(xn), .lead_cd02h(lead), .head_cd03h(head),
     .sl_ptr_cd02h(sl_ptr), .sl_cred_cd02h(sl_cred), .sl_flag_cd02h(sl_flag),
     .sl_older_cd02h(sl_older),
     .uop_valid, .uop_payload, .uop_credit, .uop_stall('0)

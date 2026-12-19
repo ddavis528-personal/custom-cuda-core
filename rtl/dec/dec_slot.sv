@@ -98,19 +98,19 @@ module dec_slot
   input  logic [NT*NT-1:0]         sl_older_cd02h,
   input  logic [NT-1:0]            sl_kx_cd02h,
   input  logic [NT*DEC_W_QS-1:0]   sl_qs_cd02h,
-  input  logic [NT*DEC_W_XN-1:0]   sl_xn_cd02h,
+  input  logic [NT*DEC_W_XN-1:0]   sl_xn_cd01h,
   // Each channel slot's credit return.
   output logic [1:0]               fcr,
   // To dec_emit and the other dec_slots: this slot's clear, head state and
   // x_new, for the selection.
   output logic                     kx_cd02h,
   output dec_qs_t                  qs_cd02h,
-  output dec_xn_t                  xn_cd02h,
+  output dec_xn_t                  xn_cd01h,
   // To dec_emit: at E, each head's lead fields (warp_id, fetch_epoch);
   // a cycle after, the six entries E's picks named, in order (each a
   // dec_entry_t), for the payload.
-  output logic [NH*WL-1:0]         lead_cd03h,   // head i at [i*WL +: WL]
-  output logic [NH*WE-1:0]         head_cd04h,   // head i at [i*WE +: WE]
+  output logic [NH*WL-1:0]         lead_cd02h,   // head i at [i*WL +: WL]
+  output logic [NH*WE-1:0]         head_cd03h,   // head i at [i*WE +: WE]
   output logic [QW:0]              hcnt_cd02h,
   // To dec_ctl: the queue holds an instruction.
   output logic                     ne_cd02h
@@ -433,7 +433,7 @@ module dec_slot
   // (dec_x's ATOM or CAS kind: a legal atomic that is no chwidth.multi).
   logic [1:0] nw_cd01h;
   assign nw_cd01h = 2'(xw_cd01h[0]) + 2'(xw_cd01h[1]);
-  dec_xn_t xn_cd01h;
+  dec_xn_t xnp_cd01h;
   for (genvar j = 0; j < 2; j++) begin : g_xn
     logic lg_cd01h;
     assign lg_cd01h = g_x[j].xig_cd01h &&
@@ -461,11 +461,11 @@ module dec_slot
                                  g_x[j].xpc_cd01h != 2'd2 && g_x[j].xpa_cd01h == CLS_ATOMIC;
     assign xwp_cd01h[j] = x1vp_cd01h[j] && !(kcp_cd00h && kxp_cd01h[j]);
   end
-  assign xn_cd01h.x0 = dec_hd_of(xpp_cd01h[5], xpp_cd01h[4:0]);
-  assign xn_cd01h.x1 = dec_hd_of(xpp_cd01h[11], xpp_cd01h[10:6]);
-  assign xn_cd01h.v = xwp_cd01h;
-  assign xn_cd01h.r = rvp_cd00h != '0;
-  assign xn_cd02h = xn_cd01h;
+  assign xnp_cd01h.x0 = dec_hd_of(xpp_cd01h[5], xpp_cd01h[4:0]);
+  assign xnp_cd01h.x1 = dec_hd_of(xpp_cd01h[11], xpp_cd01h[10:6]);
+  assign xnp_cd01h.v = xwp_cd01h;
+  assign xnp_cd01h.r = rvp_cd00h != '0;
+  assign xn_cd01h = xnp_cd01h;
   // The clear takes this slot this cycle (kall).
   assign kx_cd02h = kcp_cd00h && kqp_cd02h;
 
@@ -477,13 +477,13 @@ module dec_slot
   (* keep *) dec_qs_t qso_cd02h;
   assign qs_cd02h = qso_cd02h;
   logic [NT*DEC_W_QS-1:0] qsv_cd02h;
-  logic [NT*DEC_W_XN-1:0] xnv_cd02h;
+  logic [NT*DEC_W_XN-1:0] xnv_cd01h;
   logic [NT-1:0] kxv_cd02h;
   always_comb begin
     qsv_cd02h = sl_qs_cd02h;
     qsv_cd02h[S*DEC_W_QS +: DEC_W_QS] = qsi_cd02h;
-    xnv_cd02h = sl_xn_cd02h;
-    xnv_cd02h[S*DEC_W_XN +: DEC_W_XN] = xni_cd01h;
+    xnv_cd01h = sl_xn_cd01h;
+    xnv_cd01h[S*DEC_W_XN +: DEC_W_XN] = xni_cd01h;
     kxv_cd02h = sl_kx_cd02h;
     kxv_cd02h[S] = kall_cd02h;
   end
@@ -491,7 +491,7 @@ module dec_slot
   dec_sel_t sel_cd02h;
   /* verilator lint_on UNUSEDSIGNAL */
   assign sel_cd02h = dec_sel(sl_ptr_cd02h, dec_ct(sl_cred_cd02h), sl_flag_cd02h, sl_older_cd02h,
-                             kxv_cd02h, qsv_cd02h, xnv_cd02h);
+                             kxv_cd02h, qsv_cd02h, xnv_cd01h);
   logic [2:0] po_cd02h;              // the instructions this slot finishes, one-hot (0, 1, 2)
   logic [1:0] ps_cd02h;              // the same, a count
   logic [3:0] cs_cd02h;              // and head 0's cursor after
@@ -687,12 +687,12 @@ module dec_slot
   // its credit's round trip): each an AND-OR of the eight on the one-hot.
   for (genvar i = 0; i < NH; i++) begin : g_head
     always_comb begin
-      head_cd04h[i*WE +: WE] = '0;
-      lead_cd03h[i*WL +: WL] = '0;
+      head_cd03h[i*WE +: WE] = '0;
+      lead_cd02h[i*WL +: WL] = '0;
       for (int k = 0; k < NQ; k++) begin
-        head_cd04h[i*WE +: WE] = head_cd04h[i*WE +: WE] |
+        head_cd03h[i*WE +: WE] = head_cd03h[i*WE +: WE] |
                                  ({WE{rdp_cd03h[k]}} & q_cd02h[((k + i) % NQ)*WE +: WE]);
-        lead_cd03h[i*WL +: WL] = lead_cd03h[i*WL +: WL] |
+        lead_cd02h[i*WL +: WL] = lead_cd02h[i*WL +: WL] |
                                  ({WL{rdo_cd02h[k]}} &
                                   {qe_cd02h[(k + i) % NQ].u.warp_id, qe_cd02h[(k + i) % NQ].u.fetch_epoch});
       end

@@ -80,9 +80,9 @@ module dec_emit
   // inputs), at E its heads' lead fields, a cycle later its picked entries.
   input  logic [NT-1:0]            kx_cd02h,
   input  logic [NT*DEC_W_QS-1:0]   qs_cd02h,
-  input  logic [NT*DEC_W_XN-1:0]   xn_cd02h,
-  input  logic [NT*NH*WL-1:0]      lead_cd03h,   // slot k head i at [(k*NH+i)*WL +: WL]
-  input  logic [NT*NH*WE-1:0]      head_cd04h,   // slot k head i at [(k*NH+i)*WE +: WE]
+  input  logic [NT*DEC_W_XN-1:0]   xn_cd01h,
+  input  logic [NT*NH*WL-1:0]      lead_cd02h,   // slot k head i at [(k*NH+i)*WL +: WL]
+  input  logic [NT*NH*WE-1:0]      head_cd03h,   // slot k head i at [(k*NH+i)*WE +: WE]
   // To every dec_slot: the selection's inputs of this module's, kept copies.
   output logic [1:0]               sl_ptr_cd02h,
   output logic [NO-1:0]            sl_cred_cd02h,
@@ -141,9 +141,9 @@ module dec_emit
       .count_q(count_cd03h), .thr_q(thr_cd03h)
     );
     // The port: the lead fields beside the valid, the rest a cycle later.
-    ccv_dec_ooe_uop_t u_cd04h;
-    assign u_cd04h = dec_unlead(lo_cd04h, po_cd05h);
-    assign uop_payload[s*WU +: WU] = u_cd04h;
+    ccv_dec_ooe_uop_t u_cd05h;
+    assign u_cd05h = dec_unlead(lo_cd04h, po_cd05h);
+    assign uop_payload[s*WU +: WU] = u_cd05h;
     // The count's next value with this cycle's credit, the shadow of
     // cr_src's ok, and the view: the next cycle's ok with no credit then.
     logic [CW+1:0] nxt_cd03h, n2_cd03h;
@@ -184,7 +184,7 @@ module dec_emit
   assign sl_flag_cd02h  = flp_cd02h;
   assign sl_older_cd02h = olp_cd02h;
   dec_sel_t sel_cd02h;
-  assign sel_cd02h = dec_sel(ptr_cd02h, dec_ct(cv_cd02h), fl_cd02h, old_cd02h, kx_cd02h, qs_cd02h, xn_cd02h);
+  assign sel_cd02h = dec_sel(ptr_cd02h, dec_ct(cv_cd02h), fl_cd02h, old_cd02h, kx_cd02h, qs_cd02h, xn_cd01h);
 
   // bz: the next selection may offer something (a slot's queue holds
   // unselected entries, or X1 or a receiver an instruction).
@@ -196,7 +196,7 @@ module dec_emit
       dec_qs_t q;
       dec_xn_t x;
       q = qs_cd02h[k*DEC_W_QS +: DEC_W_QS];
-      x = xn_cd02h[k*DEC_W_XN +: DEC_W_XN];
+      x = xn_cd01h[k*DEC_W_XN +: DEC_W_XN];
       bzn_cd02h = bzn_cd02h | q.c[0] | (x.v != '0) | x.r;
     end
   end
@@ -236,19 +236,19 @@ module dec_emit
   logic [NO*DEC_W_PICK-1:0] pkv_cd03h;
   assign pkv_cd03h = dec_pick(ep_cd03h, dec_ct(cve_cd03h));
   dec_pick_t pk_cd03h [NO];
-  logic [NT*NH-1:0] kxh_cd03h;                // the heads the kill's clear takes
+  logic [NT*NH-1:0] kxh_cd02h;                // the heads the kill's clear takes
   for (genvar h = 0; h < NT*NH; h++) begin : g_kxh
-    assign kxh_cd03h[h] = kx_cd02h[h / NH];
+    assign kxh_cd02h[h] = kx_cd02h[h / NH];
   end
   for (genvar s = 0; s < NO; s++) begin : g_e
     // The one-hot from X2's flops, the sibling from E's (dec_pick again).
     assign pk_cd03h[s].oh = oh_cd03h[s];
     assign pk_cd03h[s].j  = pkv_cd03h[s*DEC_W_PICK +: 4];
-    assign want_cd03h[s] = (pk_cd03h[s].oh & ~kxh_cd03h) != '0;
+    assign want_cd03h[s] = (pk_cd03h[s].oh & ~kxh_cd02h) != '0;
     always_comb begin
       ld_cd03h[s*WL +: WL] = '0;
       for (int h = 0; h < NT*NH; h++)
-        ld_cd03h[s*WL +: WL] = ld_cd03h[s*WL +: WL] | ({WL{pk_cd03h[s].oh[h]}} & lead_cd03h[h*WL +: WL]);
+        ld_cd03h[s*WL +: WL] = ld_cd03h[s*WL +: WL] | ({WL{pk_cd03h[s].oh[h]}} & lead_cd02h[h*WL +: WL]);
     end
   end
 
@@ -265,7 +265,7 @@ module dec_emit
     always_comb begin
       e_cd04h = '0;
       for (int h = 0; h < NT*NH; h++)
-        e_cd04h = e_cd04h | ({WE{pq_cd04h[s].oh[h]}} & head_cd04h[h*WE +: WE]);
+        e_cd04h = e_cd04h | ({WE{pq_cd04h[s].oh[h]}} & head_cd03h[h*WE +: WE]);
     end
     assign pd_cd04h[s*WP +: WP] = dec_lead_off(dec_uop_of(e_cd04h, pq_cd04h[s].j));
   end
