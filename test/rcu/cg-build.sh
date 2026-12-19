@@ -35,7 +35,7 @@ case "$unit" in
       -I"$PWD/rtl/top/ports" -CFLAGS "-std=c++17 -O2 -I$PWD/sim/generated" \
       "$PWD/rtl/generated/ccv_params_pkg.sv" "$PWD/rtl/ccv_assert_pkg.sv" "$PWD/rtl/rcu/rcu_dec_pkg.sv" \
       "$PWD/rtl/ctech/sim/ccv_common_ctech_icg.sv" "$PWD/rtl/clk/ccv_common_clk.sv" \
-      "$PWD"/rtl/common/ccv_common_cr_{nxt,go,cnt,src,dst}.sv \
+      "$PWD"/rtl/common/ccv_common_cr_{nxt,go,cnt,src,dst}.sv "$PWD/rtl/common/ccv_common_csr_hdr.sv" \
       $(ls "$PWD"/rtl/rcu/*.sv | grep -v rcu_dec_pkg) "$PWD/test/rcu/killsleep_tb.cpp" ;;
   rcu_kill)
     vl rcu_kill "" "-I$PWD/sim/generated" "$PWD/rtl/common/ccv_common_cr_dst.sv" "$PWD/rtl/common/ccv_common_cr_nxt.sv" "$PWD/rtl/common/ccv_common_cr_go.sv" "$PWD/rtl/common/ccv_common_cr_cnt.sv" "$PWD/rtl/common/ccv_common_cr_src.sv" "$PWD/rtl/rcu/rcu_kill.sv" "$PWD/test/rcu/kill_tb.cpp" ;;
@@ -57,9 +57,10 @@ case "$unit" in
     cp=32; [ "$unit" = rcu_mem_c4 ] && cp=4
     vl rcu_mem "-GCOPIES=$cp" "-DMM_COPIES=$cp" \
       "$PWD/rtl/rcu/rcu_mem.sv" "$PWD/test/rcu/mem_tb.cpp" ;;
-  rcu_lanes|rcu_lanes_c4)
-    cp=32; [ "$unit" = rcu_lanes_c4 ] && cp=4
-    vl rcu_lanes "-GCOPIES=$cp" "-I$PWD/sim/generated -DLN_COPIES=$cp" \
+  rcu_lanes|rcu_lanes_c4|rcu_lanes_sm)
+    # rcu_lanes_sm: 4 copies, FULL_ROW 0 (LW writes secmask(dst); RA-236).
+    cp=32; fr=1; [ "$unit" != rcu_lanes ] && cp=4; [ "$unit" = rcu_lanes_sm ] && fr=0
+    vl rcu_lanes "-GCOPIES=$cp -GFULL_ROW=$fr" "-I$PWD/sim/generated -DLN_COPIES=$cp -DLN_FULL_ROW=$fr" \
       "$PWD/rtl/rcu/rcu_lanes.sv" "$PWD/test/rcu/lanes_tb.cpp" ;;
   *) echo "cg-build: no unit $unit" >&2; exit 2 ;;
 esac

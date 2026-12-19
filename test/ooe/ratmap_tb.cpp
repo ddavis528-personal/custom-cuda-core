@@ -25,8 +25,9 @@
 //
 // Negative controls (RATMAP_CONTROL=<name>) perturb the driving and must be
 // caught: wrong-slot (a demotion's request on the next slot), cw-shift
-// (each slot's widths from the next slot), no-read-lead (a
-// restore-allocate's read is not led), restore-first (ooe_ratmap's
+// (each slot's widths from the next slot), no-read-lead (ooe_slot's
+// rsl dropped: a restore-allocate's read never asked, OI-427), no-rsl-lead
+// (rsl's lead dropped: the read queue's gate never opens), restore-first (ooe_ratmap's
 // ctl_rfirst: among requests arriving together, a restore's is older) and
 // read-at-write (a read of a warp while its parked write is in flight:
 // read_not_written, the declared table's assertion, must fire),
@@ -114,12 +115,18 @@ std::vector<unsigned> park_due;      // warps whose parked entry is written by n
 std::vector<unsigned> park_next;
 std::vector<bool> written(NW, false);
 int read_warp = -1;                  // a restore-allocate's read: its warp next cycle
+unsigned read_slot = 0;              // and its slot
+bool read_check = false;             // its warp was parked: its result is checked
+unsigned rpd = 0;                    // OI-427: the reads waiting, by slot
+unsigned rsl_next = 0;               // the model's restore-allocates, loaded a cycle after their lead
+unsigned pkl_prev = 0;               // pk_l as the last edge left it: pk_v and pk_s's lead, by slot
 unsigned read_pos[NG], read_w[NG];
 
 void clearInputs() {
   dut->mq_cq02h = 0;
   dut->rq_cq02h = 0;
-  dut->prl_cq00h = 0;
+  dut->rsl_cq02h = 0;
+  dut->rsl_l_cq01h = 0;
   dut->ctl_rfirst = control == "restore-first";
   dut->ctl_ksend = control == "kill-map-send";
 }
@@ -160,6 +167,8 @@ void hook(const Core &c) {
     park_next.clear();
     written.assign(NW, false);
     read_warp = -1;
+    rpd = 0;
+    rsl_next = 0;
   }
   if (skip) { ++skipped; return; }
   ++cycles;
@@ -177,6 +186,9 @@ void hook(const Core &c) {
     if (si < 0 || unsigned(si) >= S) { fail("map of a warp with no slot", m.warp, m.direction, 0, 0); continue; }
     unsigned t = unsigned(si);
     if (m.direction == 0 && control == "wrong-slot") t = (t + 1) % S;
+    // rq-not-restoring (piece (f)): a restore request sent to the next slot,
+    // not restoring: rq_restoring must fire.
+    if (m.direction == 1 && control == "rq-not-restoring") t = (t + 1) % S;
     setBit(m.direction ? dut->rq_cq02h : dut->mq_cq02h, t, true);
     (m.direction ? rq : dq) |= 1u << t;
     for (unsigned a = 0; a != NG; ++a) narrow += m.w[a] != 0, posd += (gname(m.gpr[a]) & 3) != 0;
@@ -196,22 +208,39 @@ void hook(const Core &c) {
     }
     for (unsigned p = 0; p != NP; ++p) setField(dut->crat_cq02h, t * MW + NG * GW + p * PW, PW, c.cratPred(t, p));
   }
-  // A restore-allocate's read of the parked layout, its warp beside it:
-  // the result after the next edge.
+  // A restore-allocate's read of the parked layout (OI-427): each slot
+  // loaded by one (ooe_slot's rsl), the reads waiting and asked lowest slot
+  // first, one a cycle, at the slot's warp: the result after the next edge.
   const int was_read = read_warp;
+  const unsigned was_slot = read_slot;
+  const bool was_check = read_check;
   unsigned rd_pos[NG], rd_w[NG];
   for (unsigned r = 0; r != NG; ++r) rd_pos[r] = read_pos[r], rd_w[r] = read_w[r];
   read_warp = -1;
+  // ooe_slot's rsl comes a cycle after its lead (the slot's event lead,
+  // flopped): the bench leads with the model's restore-allocates of this
+  // cycle and loads them at the next (a slot's warp holds across it).
+  // no-rsl-lead drops the lead, so the read queue's gate never opens;
+  // read-at-write keeps it high (a lead may come with no load).
+  unsigned rsl = rsl_next;
+  rsl_next = 0;
   for (const Core::SlotAlloc &a : sl.alloc)
-    if (a.op == ccv::ooe::kAllocRestoreAlloc && written[a.warp % NW]) {
-      if (control != "no-read-lead") dut->prl_cq00h = 1;
-      dut->prw_cq00h = a.warp % NW;
-      read_warp = int(a.warp % NW);
-      for (unsigned r = 0; r != NG; ++r) {
-        read_pos[r] = scale == 1 ? c.parkedPos(a.warp, r) : 0;
-        read_w[r] = c.parkedWidth(a.warp, r);
-      }
+    if (a.op == ccv::ooe::kAllocRestoreAlloc && a.slot < S) rsl_next |= 1u << a.slot;
+  dut->rsl_l_cq01h = control != "no-rsl-lead" && (rsl_next != 0 || control == "read-at-write");
+  if (control != "no-read-lead") dut->rsl_cq02h = rsl;
+  const unsigned rqa = rpd | rsl;
+  if (rqa) {
+    const unsigned p = unsigned(__builtin_ctz(rqa));
+    rpd = rqa & ~(1u << p);
+    const unsigned w = sl.warp[p] % NW;
+    read_warp = int(w);
+    read_slot = p;
+    read_check = written[w];
+    for (unsigned r = 0; r != NG; ++r) {
+      read_pos[r] = scale == 1 ? c.parkedPos(sl.warp[p], r) : 0;
+      read_w[r] = c.parkedWidth(sl.warp[p], r);
     }
+  }
   // read-at-write: read a warp while its demotion's parked write is in
   // flight (its payload out last edge, or its write landing at this one),
   // which read_not_written refuses (CCV-L23's declared table).
@@ -219,7 +248,18 @@ void hook(const Core &c) {
     int w = -1;
     if (!park_due.empty()) w = int(park_due.front());
     else if (exp_v && exp_m.direction == 0) w = int(exp_m.warp % NW);
-    if (w >= 0) { dut->prl_cq00h = 1; dut->prw_cq00h = unsigned(w); }
+    // ooe_ratmap reads the lowest slot's warp: point a free slot's at it.
+    if (w >= 0 && !rqa)
+      for (unsigned t = 0; t != S; ++t)
+        if (sl.st[t] == 0) {
+          setField(dut->sw_cq02h, t * LW, LW, unsigned(w));
+          dut->rsl_cq02h = 1u << t;
+          rpd = 0;
+          read_warp = w;
+          read_slot = t;
+          read_check = false;
+          break;
+        }
   }
   // The queue sends its oldest.
   const bool send = !fifo.empty();
@@ -250,10 +290,18 @@ void hook(const Core &c) {
   park_due.swap(park_next);
   park_next.clear();
   // A read driven last cycle: its result after this edge.
-  if (was_read >= 0) {
+  if (bool(dut->pk_v_cq04h) != (was_read >= 0)) fail("parked read valid", unsigned(was_read), 0, dut->pk_v_cq04h, was_read >= 0);
+  if (was_read >= 0 && dut->pk_s_cq04h != was_slot) fail("parked read slot", unsigned(was_read), 0, dut->pk_s_cq04h, was_slot);
+  // pk_l, the lead ooe_rename's layout table is gated on, is exact.
+  {
+    const unsigned want = dut->pk_v_cq04h ? 1u << dut->pk_s_cq04h : 0u;
+    if (pkl_prev != want) fail("parked read lead", unsigned(was_read), 0, pkl_prev, want);
+    pkl_prev = dut->pk_l_cq03h;
+  }
+  if (was_read >= 0 && was_check) {
     ++reads;
     for (unsigned r = 0; r != NG; ++r) {
-      const unsigned pos = getField(dut->pk_pos_cq02h, r * PB, PB), wd = getField(dut->pk_w_cq02h, r * WB, WB);
+      const unsigned pos = getField(dut->pk_pos_cq04h, r * PB, PB), wd = getField(dut->pk_w_cq04h, r * WB, WB);
       if (pos != rd_pos[r]) fail("parked read position", unsigned(was_read), r, pos, rd_pos[r]);
       if (wd != rd_w[r]) fail("parked read width", unsigned(was_read), r, wd, rd_w[r]);
     }

@@ -399,6 +399,13 @@ void ccv_dpi_report() {
                     int(Verilated::threadContextp()->errorCount()));
   if (!g->trace.empty() && g->k.brk == "none") xferCheck(g->trace);
   std::fflush(stdout);
+  // The blocks' teardown, as the C++ host's at its exit (DI-279 (c)): a
+  // model writes its statistics file (CCV_DCU_STATS, CCV_PCA_STATS, ...)
+  // and its end-of-run bins from its destructor. $finish follows this
+  // call at once, so no shim cycles a block again.
+  g->m->blocks().clear();
+  std::fflush(stdout);
+  std::fflush(stderr);
 }
 
 } // extern "C"

@@ -57,7 +57,7 @@ template <typename T> uint64_t get(const T &s, unsigned lsb, unsigned w) {
 }
 
 struct In {   // one cycle's inputs
-  bool kv = false, mq = true, csr = false;
+  bool kv = false, mq = true;
   unsigned dbusy = 0;   // ND = 3 terms
   unsigned kep = 0, busy = 0, mv = 0;
   uint32_t iv = 0, lv = 0;
@@ -73,7 +73,7 @@ struct Bench {
   uint64_t t = 0, cyc = 0;
   unsigned fails = 0, checked = 0, acks = 0, rekills = 0;
   // The model's registers.
-  bool kv_q = false, kvd = false, ack = false, pend = false, dwake = false, idle = false, csr = false;
+  bool kv_q = false, kvd = false, ack = false, pend = false, dwake = false, idle = false;
   unsigned kep = 0, kep_q = 0, aep = 0, drain = 0;   // kep_q: the detector's epoch flop (no reset)
   uint64_t cr = 0;
   bool rst_q = true;    // the module's flopped reset (RST-1): unknown, so held, until the first edge
@@ -115,7 +115,6 @@ struct Bench {
     dut->mv_cr00h = in.mv;
     dut->dbusy_cr00h = in.dbusy;
     dut->busy_cr00h = in.busy;
-    dut->csr_v_cr00h = in.csr;
     dut->rcu_core_clk = 0;
     eval();
     // The edge: every register from this cycle's inputs and state, under
@@ -123,7 +122,7 @@ struct Bench {
     const bool rr = rst_q;
     rst_q = rst;
     if (rr) {
-      kv_q = kvd = ack = pend = dwake = idle = csr = false;
+      kv_q = kvd = ack = pend = dwake = idle = false;
       aep = drain = 0;
       cr = 0;
     } else {
@@ -159,7 +158,6 @@ struct Bench {
       dwake = in.iv || in.dbusy;
       idle = nidle;
       cr = uint64_t(in.iv) | uint64_t(in.lv) << kNS;   // no MIU credit (RA-41)
-      csr = in.csr;
       kvd = kv_q;
       kv_q = in.kv;
       ack = nack;
@@ -177,9 +175,6 @@ struct Bench {
       chk("credits", get(dut->cr_cr01h, 0, kNS + kNL), cr);
       chk("done wake", dut->dwake_cr01h, dwake);
       chk("idle", dut->idle_cr01h, idle);
-      chk("csr done", dut->csr_done_cr01h, csr);
-      chk("csr credit", dut->csr_cr_cr01h, csr);
-      chk("csr data", dut->csr_data_cr01h, 0);
     }
     ++cyc;
   }
@@ -203,7 +198,7 @@ struct Gen {
     for (unsigned j = 0; j < kNM; ++j) if (coin(p * 0.3)) in.mv |= 1u << j;
     in.dbusy = (coin(p * 0.5) ? 1u : 0u) | (coin(p * 0.2) ? 2u : 0u) | (coin(p * 0.1) ? 4u : 0u);
     for (unsigned b = 0; b < kNB; ++b) if (coin(p * 0.2)) in.busy |= 1u << b;
-    in.csr = coin(p * 0.02);
+    (void)coin(p * 0.02);   // was the CSR request, now ccv_common_csr_hdr's (TI-826): keeps the stream
     return in;
   }
 };
@@ -234,11 +229,6 @@ void directed(Bench &b) {
   n.kep = 0;
   for (unsigned i = 0; i < g_drain + 6; ++i) b.step(n);
   for (unsigned i = 0; i < 3; ++i) b.step(q);
-  // A CSR request.
-  In c = q;
-  c.csr = true;
-  b.step(c);
-  b.step(q);
 }
 
 int g_argc;
