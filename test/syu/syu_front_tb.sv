@@ -54,6 +54,7 @@ module syu_front_tb #(
   output logic                  fxhd_o_cb01h,
   output logic [EW-1:0]         fxent_o_cb01h,       // base[slot] + id
   output logic [NW-1:0]         xhit_o_cb01h,        // fx's context, when its kind changes one
+  output logic [NW-1:0]         xr_o_cb01h,          // fx's context, when it reserves (ans)
   // bar's array read: the queue's head and the landing flop.
   output logic                  qne_o_cb01h,
   output logic [WW-1:0]         qhw_o_cb01h,

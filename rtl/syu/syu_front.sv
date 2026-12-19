@@ -113,6 +113,7 @@ module syu_front #(
   output logic                  fxhd_o_cb01h,
   output logic [EW-1:0]         fxent_o_cb01h,       // base[slot] + id
   output logic [NW-1:0]         xhit_o_cb01h,        // fx's context, when its kind changes one
+  output logic [NW-1:0]         xr_o_cb01h,          // fx's context, when it reserves a cru credit (ans; S18)
   // bar's array read: the queue's head and the landing flop.
   output logic                  qne_o_cb01h,
   output logic [WW-1:0]         qhw_o_cb01h,
@@ -581,12 +582,18 @@ module syu_front #(
 
   (* keep *) logic fxv_k_cb01h, frsv_k_cb01h;   // fxv_o's and frsv_o's copies (NGD-7)
   logic [NW-1:0] xhit_q_cb01h, xdec_cb01h;
+  // xr: X holds a reserving report (nanowait aux != 0, mwait), its context
+  // one-hot, for ans's reservation (S16). Front drives it, since X's
+  // register is fx (S18, re:SI-18 (5)).
+  logic [NW-1:0] xr_q_cb01h, xrd_cb01h;
   logic          fhold_q_cb01h;
   logic [WW-1:0] qhw_q_cb01h;
   logic          fxc_en_cb01h;
   always_comb begin
     xdec_cb01h = '0;
     xdec_cb01h[sb_cb01h[B_WP +: WW]] = schg_cb01h;
+    xrd_cb01h = '0;
+    xrd_cb01h[sb_cb01h[B_WP +: WW]] = scru_cb01h;
   end
   assign fxc_en_cb01h = vb_q_cb01h || (|bv_q_cb01h) || fxv_q_cb01h;
   always_ff @(posedge syu_core_clk) begin
@@ -594,6 +601,7 @@ module syu_front #(
       fxv_q_cb01h   <= 1'b0;
       fxv_k_cb01h   <= 1'b0;
       xhit_q_cb01h  <= '0;
+      xr_q_cb01h    <= '0;
       fla_q_cb01h   <= 1'b0;
       frsv_q_cb01h  <= 1'b0;
       frsv_k_cb01h  <= 1'b0;
@@ -606,6 +614,7 @@ module syu_front #(
       fxv_q_cb01h   <= iss_cb01h || hold_cb01h;
       fxv_k_cb01h   <= iss_cb01h || hold_cb01h;
       xhit_q_cb01h  <= (xdec_cb01h & {NW{iss_cb01h}}) | (xhit_q_cb01h & {NW{hold_d_cb01h}});
+      xr_q_cb01h    <= (xrd_cb01h & {NW{iss_cb01h}}) | (xr_q_cb01h & {NW{hold_d_cb01h}});
       fla_q_cb01h   <= (iss_cb01h && sla_cb01h) || (hold_cb01h && fla_q_cb01h);
       frsv_q_cb01h  <= iss_cb01h && scru_cb01h;
       frsv_k_cb01h  <= iss_cb01h && scru_cb01h;
@@ -828,6 +837,7 @@ module syu_front #(
   assign fxhd_o_cb01h  = fxhd_q_cb01h;
   assign fxent_o_cb01h = fxent_q_cb01h;
   assign xhit_o_cb01h  = xhit_q_cb01h;
+  assign xr_o_cb01h    = xr_q_cb01h;
   assign qne_o_cb01h   = qne_k_cb01h;
   assign qhw_o_cb01h   = qhw_q_cb01h;
   assign vb_o_cb01h    = vb_k_cb01h;

@@ -123,6 +123,7 @@ private:
     n.cru = envu("CCV_SYU_CRU", 1) != 0;
     n.p5 = envu("CCV_SYU_P5", 1) != 0;
     n.p7 = envu("CCV_SYU_P7", 1) != 0;
+    n.p8 = envu("CCV_SYU_P8", 1) != 0;
     n.bnd_bar = bndRx(chanId("ccv_ooe_syu_bar"));
     n.bnd_op = bndRx(chanId("ccv_rau_syu_alloc"));
     return n;

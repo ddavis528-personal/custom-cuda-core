@@ -30,6 +30,10 @@
 //     from C2 at t+2; a barrier lane records the entry's parity and moves
 //     on the completion that flips it (no same-cycle exclusion);
 //   - the check-set drain applies only in a cycle M completes nothing.
+// S14 (P8, SYU tab rev 126): the drain is two steps. A head takes the
+// find-first (slot, id) over the check set as it stands after the cycle's
+// M; the next cycle the head's test is taken; the cycle after, the test
+// applies, if its bit is still set and M completes nothing (P3).
 //
 // Negative controls are CCV_BREAK names the core reads through Knobs::brk.
 //===----------------------------------------------------------------------===//
@@ -142,6 +146,9 @@ struct Knobs {
   /// the look-ahead over fx and bar's M. CCV_SYU_P7=0 drops it, for the
   /// cycle comparison only.
   bool p7 = true;
+  /// S14 (P8): the drain's head, test and apply, two cycles after the bit
+  /// is set. CCV_SYU_P8=0 drains as before, for the cycle comparison only.
+  bool p8 = true;
   /// S17 (P6): bnd_rx of ccv_ooe_syu_bar's and ccv_rau_syu_alloc's
   /// receiving ends (params/links.json), 1 where the wrapper's boundary flop
   /// is R. D takes a message at arrived + 1 - bnd_rx: at landing behind a
@@ -373,6 +380,17 @@ private:
   OpStage o1_, o2_;
   std::array<uint64_t, kCtx> op1_take_{};   ///< D's last op 1 take for a context, + 1 (0: none)
   std::array<std::array<uint64_t, kIds>, kSlots> check_since_{};   ///< when a check bit was set
+  /// S14 (P8): the drain's head (syu_bar_cnt's flop) and its test (row's
+  /// flop): dead, the CTA's last warp gone (S5a (c)); comp, the default
+  /// rule completes, with w the slot's first context.
+  struct DrainHead { bool v = false; unsigned slot = 0, id = 0; };
+  struct DrainTest {
+    bool v = false, dead = false, comp = false;
+    unsigned slot = 0, id = 0, w = 0;
+    bool same(const DrainTest &o) const { return dead == o.dead && comp == o.comp && w == o.w; }
+  };
+  DrainHead dh_;
+  DrainTest dt_;
   uint64_t s_arrived_ = 0;   ///< the report M is applying: its R cycle
   /// W, the write-done register (AR 558 (H1)): the row M wrote last cycle.
   struct W { bool valid = false; unsigned row = 0, arr = 0; Row data{}; } w_, w_next_;
@@ -492,6 +510,8 @@ private:
   // Completion (S4).
   bool defaultComplete(unsigned slot, unsigned id, unsigned own) const;
   bool ctaLive(unsigned slot) const;
+  DrainTest drainTest(unsigned slot, unsigned id) const;
+  void drainP8();
   bool checkHold(const Report &r) const;   ///< S5a (j)   ///< some lane of the CTA is live (S5a (c))
   void complete(unsigned slot, unsigned id, unsigned warp, bool clear);
   void moveWaiters(const Completion &c);

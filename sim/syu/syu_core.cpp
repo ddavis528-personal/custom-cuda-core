@@ -765,6 +765,7 @@ void Core::stageC() {
   const Completion cur = c2_;
   c2_ = c1_;
   if (cur.valid) moveWaiters(cur);
+  if (kn_.p8) { drainP8(); c1_ = c_next_; c_next_ = Completion(); return; }
   // S14 (P3): the check-set drain applies only in a cycle M completes
   // nothing; C1 takes M's completion first, and the bit waits.
   bool any = false;
@@ -797,6 +798,67 @@ void Core::stageC() {
   }
   c1_ = c_next_;
   c_next_ = Completion();
+}
+
+Core::DrainTest Core::drainTest(unsigned sl, unsigned id) const {
+  DrainTest t;
+  t.v = true;
+  t.slot = sl;
+  t.id = id;
+  if (slot_[sl].valid && !ctaLive(sl) && !brk("syu-final-exit-checks")) {
+    t.dead = true;   // the final exit came first: nothing completes (S5a (c))
+  } else if (slot_[sl].valid && ent_[entryOf(sl, id)].n == 0) {
+    for (unsigned v = 0; v != kCtx; ++v)
+      if (slot_[sl].warp_mask >> v & 1u) { t.w = v; break; }
+    t.comp = defaultComplete(sl, id, t.w);
+  }
+  return t;
+}
+
+// S14 (P8): apply last cycle's test, then test the head, then take a new
+// head over the check set as it stands (after this cycle's M and apply),
+// leaving out the bit under test. P3 holds at the apply: in a cycle M
+// completes, the test and the head wait.
+void Core::drainP8() {
+  if (dt_.v && c_next_.valid) { ++st_.drain_yield; hit("syu_drain_yield"); }
+  if (dt_.v && (!c_next_.valid || brk("syu-drain-no-yield"))) {
+    const unsigned sl = dt_.slot, id = dt_.id;
+    // An op 0 or op 1 since the head may have cleared the bit: the test is
+    // dropped (syu-drain-stale applies it anyway, and must fail).
+    if ((check_[sl] >> id & 1u) || brk("syu-drain-stale")) {
+      check_[sl] &= uint16_t(~(1u << id));
+      st_.check_wait_peak = std::max(st_.check_wait_peak, now_ - check_since_[sl][id]);
+      hit("syu_check_tested");
+      // The stale test is safe: nothing wrote the slot's row-valid, covered
+      // or live since it was taken (D's check hold, and an op clears the bit).
+      const DrainTest now = drainTest(sl, id);
+      if (!now.same(dt_))
+        fail("P8: the drain's test of slot %u id %u is stale at its apply (dead %d comp %d, now %d %d)",
+             sl, id, dt_.dead, dt_.comp, now.dead, now.comp);
+      if (dt_.dead) {
+        hit("syu_check_cta_dead");
+      } else if (dt_.comp) {
+        complete(sl, id, dt_.w, true);
+        c_next_ = completion(sl, id, true, true, now_, dt_.w, true);
+        hit("syu_complete_by_exit");
+      }
+    } else {
+      hit("syu_drain_cleared");
+    }
+    dt_.v = false;
+  }
+  if (!dt_.v && dh_.v) {
+    dt_ = drainTest(dh_.slot, dh_.id);
+    dh_.v = false;
+  }
+  if (!dh_.v)
+    for (unsigned sl = 0; sl != kSlots; ++sl) {
+      uint16_t b = check_[sl];
+      if (dt_.v && dt_.slot == sl) b &= uint16_t(~(1u << dt_.id));
+      if (!b) continue;
+      dh_ = DrainHead{true, sl, unsigned(__builtin_ctz(b))};
+      break;
+    }
 }
 
 Core::Completion Core::completion(unsigned sl, unsigned id, bool first, bool final, uint64_t from,

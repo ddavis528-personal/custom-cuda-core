@@ -253,6 +253,9 @@ void replay(Bench &b, const std::vector<FrontRec> &recs, const std::string &name
       b.eq<unsigned>(cyc, "fx entry", b.m->fxent_o_cb01h, R.x_ent);
     }
     b.eq<uint32_t>(cyc, "xhit", b.m->xhit_o_cb01h, R.x_v && changes(R.x_kind) ? 1u << R.x_warp : 0u);
+    // xr: the model's x_rsv (X valid and cruNeeds), its context.
+    b.eq<uint32_t>(cyc, "xr", b.m->xr_o_cb01h,
+                   R.x_v && ((R.x_kind == 4 && R.x_aux) || R.x_kind == 5) ? 1u << R.x_warp : 0u);
     b.eq<unsigned>(cyc, "frsv", b.m->frsv_o_cb01h, R.rsv_inc);
     if (R.kill_pend) b.eq<unsigned>(cyc, "fhold", b.m->fhold_o_cb01h, R.fhold);
     if (R.kill_pend && R.fhold) b.fail(cyc, "fhold rose while a kill is pending (re:SI-17: never)");

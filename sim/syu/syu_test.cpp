@@ -863,13 +863,28 @@ void tDrainYield(Rig &t, Result &res) {
   for (unsigned id = 0; id != 3; ++id) { t.report(0, kArrive, id, ~0u); t.step(); }
   t.report(2, kArrive, 0, ~0u, ~0u, 0, false, 1); t.step();
   t.report(2, kWait, 0, ~0u, ~0u, 0, false, 1); t.step();
-  t.report(1, kExit, 0, ~0u); t.step();                         // sets A's bits 0-2 at its M, t
-  t.report(3, kArrive, 0, ~0u, ~0u, 0, false, 1); t.step(12);   // B completes at t + 1
+  t.report(1, kExit, 0, ~0u); t.step(2);                        // sets A's bits 0-2 at its M, t
+  t.report(3, kArrive, 0, ~0u, ~0u, 0, false, 1); t.step(12);   // B completes at t + 2, the
+                                                                // drain's first apply (P8)
   for (unsigned id = 0; id != 3; ++id) EXPECT(t.core.completionsAt(0, id) == 1);
   EXPECT(t.core.completionsAt(1, 0) == 1);
   EXPECT(t.on(kFetRel, 2).size() == 1);
   EXPECT(t.core.stats().drain_yield >= 1);
   EXPECT(t.core.stats().check_wait_peak >= 2);
+}
+
+// S14 (P8): the drain tests its head a cycle ahead and applies the next.
+// A partial exit sets slot 0's bit for id 0 at its M (t); the head takes it
+// at t, the test at t + 1, and an op 0 applying at t + 1 (after C) clears
+// the bit, so the apply at t + 2 drops the test. syu-drain-stale applies it
+// anyway, on a freed slot: the stale-test check fires.
+void tDrainStale(Rig &t, Result &res) {
+  t.cta(2);
+  t.report(0, kArrive, 0, ~0u); t.step();
+  t.report(1, kExit, 0, ~0u); t.step();
+  t.op(kFree, 0); t.step(8);
+  EXPECT(t.bin("syu_drain_cleared") == 1);
+  EXPECT(t.core.completionsAt(0, 0) == 0);
 }
 
 // S14 (P1): a report reaching D within 2 cycles after an op 1 for its
@@ -928,6 +943,7 @@ const std::vector<std::pair<const char *, Test>> kTests = {
     {"demote", tDemote}, {"kill", tKill}, {"late-report", tLateReport}, {"order", tOrder},
     {"credit", tCredit}, {"finish", tFinish}, {"area", tArea},
     {"re-wait", tReWait}, {"op-behind", tOpBehind}, {"drain-yield", tDrainYield},
+    {"drain-stale", tDrainStale},
     {"injected-op1", tInjectedOp1}, {"high-contexts", tHighCtx}, {"p5", tP5}, {"p5-kill-pop", tP5KillPop}, {"kill-void-lag", tKillVoidLag},
 };
 
@@ -1099,6 +1115,7 @@ const char *const kControls[] = {
     "syu-no-p5",                                                  // S14 (P5)
     "syu-no-void-lag",                                            // SI-14 (2)
     "syu-take-late", "syu-check-hold-no-lookahead",               // S17 (P6, P7)
+    "syu-drain-stale",                                            // S14 (P8)
 };
 
 /// Runs the suite; returns the failures.
@@ -1161,7 +1178,7 @@ const char *const kBins[] = {
     "syu_completion_bypass", "syu_fwd_m", "syu_fwd_w",
     "syu_d_hold_counted", "syu_d_hold_op", "syu_d_hold_cru", "syu_d_hold_check",
     "syu_init_completes_all", "syu_init_over", "syu_exit_partial", "syu_exit_final_cta",
-    "syu_report_dead_slot", "syu_drain_yield",
+    "syu_report_dead_slot", "syu_drain_yield", "syu_drain_cleared",
 };
 
 /// Every never-happens check the core asserts (S12, S13 (2)), by a phrase of
@@ -1173,7 +1190,7 @@ const char *const kChecks[] = {
     "no op 0 freed it", "still holds", "with answers unsent", "with lanes",
     "which is not live", "is 16 or more", "F-BARRIER at dispatch", "but not context",
     "past CCV_SYU_KILL_ACK_BOUND", "still wait at the end",
-    "is released by completion", "cycles after an op 1",
+    "is released by completion", "cycles after an op 1", "is stale at its apply",
 };
 
 /// --census: S13 (1) and (2) at the unit level.
