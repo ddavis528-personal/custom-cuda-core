@@ -881,6 +881,21 @@ s = s.replace(a,
 rp("  assign fbvok_ca02h = (|fbe_ca02h) & !(|(fbv1_ca02h & fbbad_ca02h));\n",
    "  assign fbvok_ca02h = ekev_q_ca02h ? ((|fbe_ca02h) & !(|(fbv1_ca02h & fbbad_k1_ca02h))) :   // step 168\n"
    "                                      ((|fbe_ca02h) & !(|(fbv1_ca02h & fbbad_k0_ca02h)));\n")
+# step 171 (NGD-1, WA re:WI-95 (1)): fbbad's in-flight term read the six
+# in-flight ids through cid = enc32(t1h[u]) and six 5-bit compares. The
+# same set is already held one-hot, a flop per kind: ifmn's terms are the
+# h* vectors' D (dmx->hdm, fr1->hfr, actx1 less dmd->hacm, pick->hpk,
+# bfnd&bw1->hbd, the mig3 term->hd0). So the term is |(t1h[u] & ifh), all
+# flops; ifh_same checks ifh against the id form. fbbo (fbbad_fps) keeps ifhas.
+rp("  assign ifm_q_ca02h = ifdec(ifv_ca02h, ifi_q_ca02h, ifk_q_ca02h);\n",
+   "  assign ifm_q_ca02h = ifdec(ifv_ca02h, ifi_q_ca02h, ifk_q_ca02h);\n"
+   "  logic [NW-1:0] ifh_ca02h;   // step 171: the in-flight set from the one-hot effect flops (no kill)\n"
+   "  assign ifh_ca02h = hdm_q_ca02h | hfr_q_ca02h | hacm_ca02h | hpk_q_ca02h | hbd_q_ca02h | hd0_q_ca02h;\n"
+   "  `CCV_ASSERT(ifh_same, ifm_q_ca02h == (ifh_ca02h | ifk_q_ca02h))\n")
+_o = "((|t1h_q_ca02h[u]) & ifhas(ifv_ca02h, ifi_q_ca02h, cid_ca02h[u]));"
+_i = s.index("      fbbad_ca02h[u] = ")
+assert s[:_i].count(_o) == 1 and s[_i:].count(_o) == 3
+s = s[:_i] + s[_i:].replace(_o, "(|(t1h_q_ca02h[u] & ifh_ca02h));   // step 171")
 open(p, "w").write(s)
 PY
 rm -rf "$t"

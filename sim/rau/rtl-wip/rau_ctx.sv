@@ -517,6 +517,9 @@ module rau_ctx #(
   endfunction
   logic [NW-1:0] ifm_q_ca02h;   // the full mask, for the checks
   assign ifm_q_ca02h = ifdec(ifv_ca02h, ifi_q_ca02h, ifk_q_ca02h);
+  logic [NW-1:0] ifh_ca02h;   // step 171: the in-flight set from the one-hot effect flops (no kill)
+  assign ifh_ca02h = hdm_q_ca02h | hfr_q_ca02h | hacm_ca02h | hpk_q_ca02h | hbd_q_ca02h | hd0_q_ca02h;
+  `CCV_ASSERT(ifh_same, ifm_q_ca02h == (ifh_ca02h | ifk_q_ca02h))
   // a reader's mask: the kill's end, and the one kind its set can meet
   // (WA re:WI-67 (2)). Why each set meets only its kind: a decision at t reads
   // V of t-1 and this cycle's 'now' terms; the mask at t+1 holds it; a reader
@@ -1447,7 +1450,7 @@ module rau_ctx #(
                         !((ekdv_q_ca02h & (|(t1h_q_ca02h[u] & km_q_ca02h))) |
                           (ekev_q_ca02h & (|(t1h_q_ca02h[u] & km_q_ca02h & ~qsf_ca02h))) |   // D:now
                           (aev_q_ca02h & (|(t1h_q_ca02h[u] & am_q_ca02h))))) |
-                       ((|t1h_q_ca02h[u]) & ifhas(ifv_ca02h, ifi_q_ca02h, cid_ca02h[u]));
+                       (|(t1h_q_ca02h[u] & ifh_ca02h));   // step 171
       ctu_ca02h[u] = '0;
       for (int c = 0; c < NW; c++) if (t1h_q_ca02h[u][c]) ctu_ca02h[u] = ctu_ca02h[u] | ccta_q_ca02h[c];
     end
@@ -1462,7 +1465,7 @@ module rau_ctx #(
                         !((ekdv_q_ca02h & (|(t1h_q_ca02h[u] & km_q_ca02h))) |
                           (1'b1 & (|(t1h_q_ca02h[u] & km_q_ca02h & ~qsf_ca02h))) |   // D:now
                           (aev_q_ca02h & (|(t1h_q_ca02h[u] & am_q_ca02h))))) |
-                       ((|t1h_q_ca02h[u]) & ifhas(ifv_ca02h, ifi_q_ca02h, cid_ca02h[u]));
+                       (|(t1h_q_ca02h[u] & ifh_ca02h));   // step 171
       fbbad_k0_ca02h[u] = (|(t1h_q_ca02h[u] & {NW{1'b0}})) |
                        (((|(t1h_q_ca02h[u] & (cfp_q_ca02h | (hts_ca02h & ~htd_ca02h)))) |   // D:now
                          (etdr_q_ca02h & (|(t1h_q_ca02h[u] & hts_ca02h))) |   // D:now
@@ -1470,7 +1473,7 @@ module rau_ctx #(
                         !((ekdv_q_ca02h & (|(t1h_q_ca02h[u] & km_q_ca02h))) |
                           (1'b0 & (|(t1h_q_ca02h[u] & km_q_ca02h & ~qsf_ca02h))) |   // D:now
                           (aev_q_ca02h & (|(t1h_q_ca02h[u] & am_q_ca02h))))) |
-                       ((|t1h_q_ca02h[u]) & ifhas(ifv_ca02h, ifi_q_ca02h, cid_ca02h[u]));
+                       (|(t1h_q_ca02h[u] & ifh_ca02h));   // step 171
     end
   `CCV_ASSERT(fbbad_k, fbbad_ca02h == (ekev_q_ca02h ? fbbad_k1_ca02h : fbbad_k0_ca02h))
 `ifdef CCV_MUT_FB_EXIT_FOREVER   // run-rtl.sh's mutant: once its victim is seen exiting, the fallback waits on it for good
