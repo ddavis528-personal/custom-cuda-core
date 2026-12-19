@@ -273,7 +273,7 @@ int run(const std::string &scenario, const char *vcd, bool ctl, uint64_t seed) {
   }
   if (rnd) std::printf("pfcfg: bins: clamps %u, clears %u, frozen events %u\n", b.cov_clamp, b.cov_clear, b.cov_frzev);
   std::printf("pfcfg%s %s: %llu cycles, %u values checked, %u mismatches: %s\n",
-              ctl ? " control noclamp:" : ":", rnd ? "random" : scenario.c_str(),
+              ctl ? " control noclamp:" : g_credlate ? " control credlate:" : ":", rnd ? "random" : scenario.c_str(),
               (unsigned long long)b.cyc, b.checked, b.fails, b.fails ? "FAIL" : "PASS");
   return b.fails ? 1 : 0;
 }

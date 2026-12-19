@@ -135,14 +135,16 @@ module dcu_cap #(
   // intake), which DCU returns on dcu_miu_cred. One flop, its D the valid's
   // flop, captured every cycle as the valid is (it is the valid a cycle on,
   // so nothing of this module's can gate it).
+  logic crd_d_cc02h;
+`ifdef CCV_CTL_CAP_DROP_NO_CREDIT   // the control: a dropped lookup's credit withheld
+  assign crd_d_cc02h = v_q_cc02h && !drop_cc02h;
+`else
+  assign crd_d_cc02h = v_q_cc02h;
+`endif
   logic crd_q_cc03h;
   always_ff @(posedge dcu_core_clk) begin
     if (rst_r01h) crd_q_cc03h <= 1'b0;
-`ifdef CCV_CTL_CAP_DROP_NO_CREDIT   // the control: a dropped lookup's credit withheld
-    else          crd_q_cc03h <= v_q_cc02h && !drop_cc02h;
-`else
-    else          crd_q_cc03h <= v_q_cc02h;
-`endif
+    else          crd_q_cc03h <= crd_d_cc02h;
   end
   assign crd_cc03h = crd_q_cc03h;
 

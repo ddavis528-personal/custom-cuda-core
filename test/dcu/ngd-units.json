@@ -18,6 +18,7 @@
         "dcu_bstm": "rtl/dcu/dcu_bstm.sv",
         "dcu_btag": "rtl/dcu/dcu_btag.sv",
         "dcu_cap": "rtl/dcu/dcu_cap.sv",
+   "dcu_cred": "rtl/dcu/dcu_cred.sv",
         "dcu_fill": "rtl/dcu/dcu_fill.sv",
         "dcu_fix": "rtl/dcu/dcu_fix.sv",
         "dcu_mon": "rtl/dcu/dcu_mon.sv",

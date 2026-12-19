@@ -13,6 +13,12 @@ vl() {   # top, -G params, -D defines, RTL files..., bench
     -CFLAGS "-std=c++17 -O2 -I$PWD/sim/generated -I$PWD/sim/skel -I$PWD/sim/dcu -I$PWD/sim/include $d" \
     "$PWD/rtl/generated/ccv_params_pkg.sv" "$PWD/rtl/ccv_assert_pkg.sv" "$@"
 }
+vb() {   # an SV bench (--binary), its top, then the files (PCA's test/pca/cg-build.sh)
+  local top=$1; shift
+  verilator --binary --timing --trace -j 0 --assert -Wno-fatal -Wno-lint -Wno-style \
+    --top-module "$top" --Mdir "$dir" -o tb -I"$PWD/rtl/include" -I"$PWD/rtl/generated" \
+    -I"$PWD/rtl/top/ports" "$PWD/rtl/ccv_assert_pkg.sv" "$PWD/rtl/generated/ccv_params_pkg.sv" "$@"
+}
 # dcu_bctl's data SRAMs and their array gate (DI-87 (1)(a)): the macro views.
 DAT="$PWD/rtl/common/ccv_common_array_scan.sv $PWD/rtl/macro/ccv_common_sram_1rw.sv $PWD/rtl/ctech/sim/ccv_common_ctech_icg.sv $PWD/rtl/clk/ccv_common_array_cg.sv"
 case "$unit" in
@@ -223,5 +229,11 @@ case "$unit" in
   dcu_fill)
     vl dcu_fill "" "" "$PWD/rtl/common/ccv_common_secded_enc.sv" "$PWD/rtl/dcu/dcu_fill.sv" \
       "$PWD/test/dcu/fill_tb.cpp" ;;
+  dcu_clk)   # ccv_common_clk at ccv_dcu's u_cg (the block sums)
+    vb tb_cg_dcu_clk "$PWD/rtl/ctech/sim/ccv_common_ctech_icg.sv" "$PWD/rtl/clk/ccv_common_clk.sv" \
+      "$PWD/test/dcu/tb_cg_dcu_clk.sv" ;;
+  dcu_hdr)   # ccv_common_csr_hdr at ccv_dcu's u_csr_hdr (the block sums)
+    vb tb_cg_dcu_hdr "$PWD/rtl/generated/ccv_csr_pkg.sv" "$PWD/rtl/common/ccv_common_csr_hdr.sv" \
+      "$PWD/test/dcu/tb_cg_dcu_hdr.sv" ;;
   *) echo "cg-build: no unit $unit" >&2; exit 2 ;;
 esac
