@@ -42,8 +42,8 @@ case "$unit" in
   ooe_decq|ooe_decq_pay_lo|ooe_decq_pay_fill)
     slots=$(val CCV_TIER1_WARPS) dq=$(val CCV_P_DECQ) dqw=$(val CCV_P_DECQ_WARP_MAX)
     uops=$(python3 -c "import json; print(next(c['rate'] for c in json.load(open('schema/interfaces.json'))['channels'] if c['name'] == 'ccv_dec_ooe_uop'))")
-    vl ooe_decq_tb "-GS=$slots -GQ=$dq -GD=$dqw -GE=$uops -GR=$width -GP=220 -GPA=9 -GPX=17 -GPF=131 -GPK=16" \
-      "-DDQ_S=$slots -DDQ_Q=$dq -DDQ_D=$dqw -DDQ_E=$uops -DDQ_R=$width -DDQ_P=220 -DDQ_PA=9 -DDQ_PX=17 -DDQ_PF=131 -DDQ_PK=16" \
+    vl ooe_decq_tb "-GS=$slots -GQ=$dq -GD=$dqw -GE=$uops -GR=$width -GP=220 -GPA=9 -GPX=17 -GPF=131 -GPK=16 -GFXB=117 -GSRB=120" \
+      "-DDQ_S=$slots -DDQ_Q=$dq -DDQ_D=$dqw -DDQ_E=$uops -DDQ_R=$width -DDQ_P=220 -DDQ_PA=9 -DDQ_PX=17 -DDQ_PF=131 -DDQ_PK=16 -DDQ_FXB=117 -DDQ_SRB=120" \
       "$PWD/rtl/ooe/ooe_decq.sv" "$PWD/rtl/ooe/ooe_decq_pay.sv" "$PWD/test/ooe/ooe_decq_tb.sv" "$PWD/test/ooe/decq_tb.cpp" ;;
   ooe_decrx)
     slots=$(val CCV_TIER1_WARPS) ep=$(val CCV_P_W_FETCH_EPOCH)

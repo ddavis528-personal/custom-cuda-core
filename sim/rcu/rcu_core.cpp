@@ -398,6 +398,27 @@ void Core::checkIssues(const In &in, std::array<int, kRes> &owner) {
     if (is.merge) fits("old destination", is.dst_w, is.old_pos);
     for (unsigned i = 0; i != 3; ++i)
       if ((oc.reads >> i) & 1u) fits("source", is.src_w[i], is.src_pos[i]);
+    // V-63 on memops (RA-266): bank k's M ports read only for the P op that
+    // owns pipe k, so a memop's base, index and data lie in its footprint.
+    // As rcu_mem's mem_operand_owned: a fence reads none, and a predicate
+    // store's data is the predicate row, not a GPR (mem_pstore_data).
+    if (oc.unit == Unit::Mem && oc.mk != MemKind::Fence) {
+      const int ms[3] = {oc.base_src, oc.index_src, oc.mk == MemKind::PredStore ? -1 : oc.data_src};
+      static const char *const mn[3] = {"base", "index", "data"};
+      for (unsigned m = 0; m != 3; ++m) {
+        if (ms[m] < 0) continue;
+        const unsigned i = unsigned(ms[m]);
+        if (secMask(is.src_w[i], is.src_pos[i]) & ~is.foot)
+          fail("V-63: seq %llu's memop %s, r%u (%u-bit at position %u), lies outside its footprint %s", seq(s),
+               mn[m], is.src[i], 32u >> is.src_w[i], is.src_pos[i], secBits(is.foot).c_str());
+      }
+      // The address slot is the data's lowest pipe (issueMem), so the data
+      // lies in the footprint too: a load's destination (rcu_mem's
+      // mem_addr_slot).
+      if (oc.gdst && (secMask(is.dst_w, is.dst_pos) & ~is.foot))
+        fail("seq %llu's memop destination (%u-bit at position %u) lies outside its footprint %s", seq(s),
+             32u >> is.dst_w, is.dst_pos, secBits(is.foot).c_str());
+    }
     // A restored warp's registers are read only once their rows are written
     // (TI-13): done means written.
     for (unsigned i = 0; i != 3; ++i)
@@ -780,15 +801,28 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
 // ---- memops ----------------------------------------------------------------------
 
 void Core::issueMem(const Issue &is, unsigned slot, uint32_t active, uint32_t pstore, Out &out) {
-  // Valid at A + CCV_LAT_RCU_ADDR on the memop's lead pipe's slot (RA-21; RA
-  // rev 148: from the param, 1 since PF-47). Operands are read here, in A. Operands right-aligned at their width and position; a
-  // missing one is 0. A fence carries only rob_tag and active_mask.
+  // Valid at A + CCV_LAT_RCU_ADDR (RA-21; RA rev 148: from the param, 1
+  // since PF-47) on the address slot: the data register's lowest pipe, a
+  // load's destination or a store's data source, else (a predicate load or
+  // store, a fence) the issue slot, the footprint's lowest (RA-268, RA-270;
+  // OA 724). The footprint widens below the data when the base or index
+  // sits lower (OA 722), so the slot can lie above the issue slot; the data
+  // lies in the footprint (checkIssues). As rcu_mem's os_cr02h. Operands are
+  // read here, in A, right-aligned at their width and position; a missing
+  // one is 0. A fence carries only rob_tag and active_mask.
+  const OpClass &oc = is.oc;
   Addr ad;
   ad.slot = slot;
+  // An op that sits off its footprint's lowest pipe is refused already (an
+  // injected double grant, V-60); it keeps its issue slot, so its address
+  // never lands on its victim's and a run goes on past the refusal.
+  if (cfg_.brk != "addr-union-lead" && lowest(is.foot) == slot) {   // the control keeps the issue slot
+    if (oc.gdst) ad.slot = is.dst_pos;
+    else if (oc.mk != MemKind::Fence && oc.data_src >= 0) ad.slot = is.src_pos[unsigned(oc.data_src)];
+  }
   ad.tag = is.tag;
   ad.active = active;
   ad.tid = is.tid;
-  const OpClass &oc = is.oc;
   auto opnd = [&](int src) {
     return rdReg(is.src[unsigned(src)], is.src_pos[unsigned(src)], is.src_w[unsigned(src)]);
   };

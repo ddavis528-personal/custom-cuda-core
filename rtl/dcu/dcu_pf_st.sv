@@ -384,11 +384,11 @@ module dcu_pf_st #(
   always_comb begin
     nx_w_cc10h = '0; last_w_cc10h = '0; st_w_cc10h = '0; d4_w_cc10h = '0; cf_w_cc10h = '0;
     for (int i = 0; i < NST; i++) begin
-      nx_w_cc10h  |= {WNX{w1s_q_cc10h[i]}} & nx_q_cc14h[i];
-      last_w_cc10h |= {LPG{w1s_q_cc10h[i]}} & last_q_cc10h[i];
-      st_w_cc10h  |= {4{w1s_q_cc10h[i]}}   & st_q_cc10h[i];
-      d4_w_cc10h  |= {4{w1s_q_cc10h[i]}}   & d4_e_cc10h[i];
-      cf_w_cc10h  |= {2{w1s_q_cc10h[i]}}   & cf_q_cc10h[i];
+      nx_w_cc10h  = nx_w_cc10h | ({WNX{w1s_q_cc10h[i]}} & nx_q_cc14h[i]);
+      last_w_cc10h = last_w_cc10h | ({LPG{w1s_q_cc10h[i]}} & last_q_cc10h[i]);
+      st_w_cc10h  = st_w_cc10h | ({4{w1s_q_cc10h[i]}}   & st_q_cc10h[i]);
+      d4_w_cc10h  = d4_w_cc10h | ({4{w1s_q_cc10h[i]}}   & d4_e_cc10h[i]);
+      cf_w_cc10h  = cf_w_cc10h | ({2{w1s_q_cc10h[i]}}   & cf_q_cc10h[i]);
     end
     eq_w_cc10h = |(w1s_q_cc10h & eq_e_cc10h);
     nxs_w_cc10h = {1'b0, loc_cc10h, 1'b0} - WNX'(last_w_cc10h);   // C's line plus the new stride
