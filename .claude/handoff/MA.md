@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 731, IS 217, CP 169, OI 636, RA 249, RI 171, MA 645, FA 86, SA 32,
-DA 156, MI 256, WA 180, DI 331, TI 890, AR 585, SW 40, IN 55. MA 556
+Conventions 24, OA 731, IS 217, CP 169, OI 636, RA 249, RI 171, MA 646, FA 86, SA 32,
+DA 156, MI 256, WA 180, DI 332, TI 890, AR 585, SW 40, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -118,6 +118,10 @@ Full detail of every item, word for word: `MA/open-work.md`.
   DI, TI): accepted; tp-idle is a per-cycle assert in ccv_dcu_svh.sv, cold
   and one-warm must fail on it first; TI's dpi_host teardown not needed
   for 2d. Off the branch until IN-132 (a).
+  DI-284 (DI 332): the shared CSR header at OWN 0 fails CG-3 because rdata_q
+  barely toggles. MA 646 (rung DI, TI): no to OWN 1, so ccv_dcu stays at
+  OWN 0. The DCU's own words come with their map in the spec tab, not early.
+  MA prefers TI's fix in the header over a waiver. Wait: TI.
   DI-283 (DI 331): block sums fail for BANK/BK 1..7 instances (no unit at
   their params). MA 645 (rung DI, IN): (c), BANK/BK become a strap input
   port that the parent ties to a constant, with one unit per module; (b)
