@@ -20,6 +20,7 @@
 #include <string>
 
 namespace ccv::mig {
+using skel::Bits;
 
 constexpr uint32_t kLanes = kWarpLanes;
 // Provisional with CCV_W_FAIR_CNT (CCV_FAIR_N): ccv::prov's.

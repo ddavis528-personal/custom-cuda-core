@@ -7878,7 +7878,7 @@ private:
   bool sendPcBeat(Out &o) {
     unsigned i = o.beat;
     if (k_.brk == "mig-beat-order" && i < 2) i ^= 1u;
-    send(c.pca_fet, 0, migBeatMsg(c.pca_fet, o.w, i, o.pcs), o.tid);
+    send(ch().pca_fet, 0, migBeatMsg(ch().pca_fet, o.w, i, o.pcs), o.tid);
     return ++o.beat == ccv::mig::kBeats;
   }
   std::deque<Out> out_;
