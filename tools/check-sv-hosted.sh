@@ -532,8 +532,9 @@ else
   bad "DCU RTL in the SV top: hit warm" "${why# }"
 fi
 missed=""
-python3 test/dcu/svh.py compare "$DV/warm" --control msg 2>/dev/null | tail -1 |
-  grep -qx "dcu=rtl divergences=[1-9][0-9]*" || missed="$missed msg"
+# The compare exits nonzero on a divergence: its line, not its status.
+out=$(python3 test/dcu/svh.py compare "$DV/warm" --control msg 2>/dev/null)
+echo "$out" | tail -1 | grep -qx "dcu=rtl divergences=[1-9][0-9]*" || missed="$missed msg"
 drun cold ""
 grep -qx "dcu=rtl divergences=[1-9][0-9]*" "$DV/cold.cmp" || missed="$missed cold"
 drun onewarm 0x30000
