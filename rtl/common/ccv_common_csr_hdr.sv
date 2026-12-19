@@ -274,26 +274,23 @@ module ccv_common_csr_hdr #(
       // load the same 0 on most of its enabled cycles and fail CG-3. The
       // register loads only when its answer can change: a header word
       // (whose data may be non-zero), a register still holding non-zero
-      // data (nz_q), or err changing. Otherwise its answer, a 0 with the
+      // data, or err changing. Otherwise its answer, a 0 with the
       // same err, is already there. csr_rsp stays straight from flops (a
       // block's output; check-ngd).
       logic [DW-1:0] rdata_q;
-      logic          nz_q;
       logic hword;
       assign hword = (cw == ccv_csr_pkg::CSR_HDR_BLK_ID) |
                      ((cw == ccv_csr_pkg::CSR_HDR_CG_CTRL) & CG_LIVE) |
                      (cw == ccv_csr_pkg::CSR_HDR_STATUS);
       logic rd_en;
-      assign rd_en = rsp_en & (hword | nz_q | (hbad ^ err_q));
+      assign rd_en = rsp_en & (hword | (|rdata_q) | (hbad ^ err_q));
       always_ff @(posedge clk) begin
         if (rst_r) begin
           rdata_q <= '0;
           err_q   <= 1'b0;
-          nz_q    <= 1'b0;
         end else if (rd_en) begin
           rdata_q <= hrd;
           err_q   <= hbad;
-          nz_q    <= hword;
         end
       end
       assign rdata = rdata_q;
