@@ -3,7 +3,8 @@
 // Spec: CCV per-block architecture specs, DEC tab, D13 (FA, revs 62-70):
 //       items 1, 6, 7, 8 and 12 for this module; D10, D11 (4)-(5), D12
 //       (5)-(8) the selection's rule (rtl/include/dec_sel.svh); D14 (1)-(2)
-//       and D15 (1), (3) (revs 71-72): the heads, the picks and the kill.
+//       and D15 (1)-(3) (revs 71-72): the heads, the picks, the index
+//       list and the kill.
 // Model: sim/dec/dec_core.cpp, select() and emit(); dec_block.cpp's send.
 //
 // D13 ITEM 11, STEP 3 (with step 2, sel_fn and dec_slot's pop).
@@ -21,7 +22,8 @@
 //     entries and siblings (pe, pj) for the payload;
 //   - the six ccv_dec_ooe_uop senders (ccv_common_cr_src, a no_flop end:
 //     FLOPPED 0, REG_LATE) and the sibling formation (dec_fn.svh's
-//     dec_uop_of) into their payload registers.
+//     dec_uop_of, its k-th register a 16:1 mux of the entry's index list,
+//     D15 (2); 12.3 NGD alone) into their payload registers.
 //
 // TIMING (dec_core.h; D13 (12)). At X2 (t+2) the selection reads the
 // pointer, the credit view and the flags (this module's flops, each sent

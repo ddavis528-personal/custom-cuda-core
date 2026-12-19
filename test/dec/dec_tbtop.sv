@@ -15,6 +15,10 @@
 // dec_emit's gated heads (D15 (1)) are held to an ungated shadow of the
 // heads offered (dec_emit_hd); ctl[2] flips a bit of every head dec_emit
 // takes, which that check must catch.
+// The index list (D15 (2)): every head E picks carries the sorted indices
+// of its mask's set bits (dec_emit_lst; dec_slot_lst checks them where X2
+// makes them). ctl[3] flips list entry 0's low bit of every head dec_emit
+// takes (control lstx), in the shadow too, so only that check catches it.
 //===----------------------------------------------------------------------===//
 `include "ccv_assert.svh"
 `include "ccv_interfaces.svh"
@@ -40,7 +44,7 @@ module dec_tbtop
   output logic [NO-1:0]                    uop_valid,
   output logic [NO*WU-1:0]                 uop_payload,
   input  logic [NO-1:0]                    uop_credit,
-  input  logic [2:0]                       ctl,
+  input  logic [3:0]                       ctl,
   // Observed: the credit view, the pointer, each slot's count.
   output logic [NO-1:0]                    cv,
   output logic [1:0]                       ptr,
@@ -51,6 +55,7 @@ module dec_tbtop
   output logic                             kheld,
   output logic                             kmark
 );
+  `include "dec_fn.svh"
   logic [1:0] sl_ptr;
   logic [NO-1:0] sl_cred;
   logic [NT-1:0] sl_flag;
@@ -59,6 +64,16 @@ module dec_tbtop
   logic [NT*DEC_W_QS-1:0] qs;
   logic [NT*DEC_W_XN-1:0] xn;
   logic [NT*NH*WE-1:0] hd;
+  // The controls' flips of the heads dec_emit takes: hdgate's bit 0, and
+  // lstx's list entry 0 (bit 0 of lst).
+  logic [NT*NH*WE-1:0] hdf, hlf;
+  dec_entry_t lx;
+  always_comb begin
+    lx = '0;
+    lx.lst = 64'(ctl[3]);
+  end
+  assign hdf = {NT*NH{{(WE-1){1'b0}}, ctl[2]}};
+  assign hlf = {NT*NH{lx}};
   logic [NT*NH*ccv_params_pkg::CCV_W_WARP_ID-1:0] hw;
   for (genvar k = 0; k < NT; k++) begin : g_s
     logic [NO-1:0] cr;
@@ -78,7 +93,7 @@ module dec_tbtop
   dec_emit u_emit (
     .dec_core_clk, .rst_n,
     .kill_valid(kill_valid && !ctl[1]), .kill_warp_mask,
-    .kx_cd02h(kx), .qs_cd02h(qs), .xn_cd01h(xn), .hd_cd02h(hd ^ {NT*NH{{(WE-1){1'b0}}, ctl[2]}}), .hw_cd02h(hw),
+    .kx_cd02h(kx), .qs_cd02h(qs), .xn_cd01h(xn), .hd_cd02h(hd ^ hdf ^ hlf), .hw_cd02h(hw),
     .sl_ptr_cd02h(sl_ptr), .sl_cred_cd02h(sl_cred), .sl_flag_cd02h(sl_flag),
     .sl_older_cd02h(sl_older),
     .uop_valid, .uop_payload, .uop_credit, .uop_stall('0)
@@ -101,13 +116,22 @@ module dec_tbtop
   // dec_slot offered at X2, an ungated shadow's. Control hdgate (ctl[2])
   // flips a bit of every head dec_emit takes.
   logic [NT*NH*WE-1:0] hs;
-  always_ff @(posedge dec_core_clk) hs <= hd;
+  always_ff @(posedge dec_core_clk) hs <= hd ^ hlf;
   for (genvar s = 0; s < NO; s++) begin : g_hdc
     always @(posedge dec_core_clk) begin
       for (int h = 0; h < NT*NH; h++)
         if (u_emit.rstd_cr02h_n && u_emit.oh_cd03h[s][h])
           assert (u_emit.hd_cd03h[h*WE +: WE] == hs[h*WE +: WE])
             else $error("dec_emit_hd: output slot %0d picks head %0d, whose gated entry is not X2's", s, h);
+    end
+  end
+  // dec_emit_lst (D15 (2)): each head E picks carries its mask's list.
+  for (genvar s = 0; s < NO; s++) begin : g_lst
+    always @(posedge dec_core_clk) begin
+      for (int h = 0; h < NT*NH; h++)
+        if (u_emit.rstd_cr02h_n && u_emit.oh_cd03h[s][h])
+          assert (dec_lst_ok(u_emit.hd_cd03h[h*WE +: WE]))
+            else $error("dec_emit_lst: output slot %0d picks head %0d, whose index list is not its mask's", s, h);
     end
   end
 

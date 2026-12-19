@@ -21,6 +21,9 @@
 //   - two decoders, X1 (t+1): ccv_op_dec and ccv_op_slots on rp's word,
 //     flopped with the word in X1's register (x1d, x1s, x1f, x1v); and X2
 //     (t+2): dec_fn.svh's dec_x on X1's register to the entry (D13 (12));
+//     the entry's index list made across them (D15 (2)): X1 registers the
+//     raw mask fields and their nibble popcounts (6.2 NGD), X2 finishes
+//     the list beside dec_x (14.5 NGD; dec_x 14.2), 64 bits an entry;
 //   - the queue: 2d entries written once at X2's end, freed by the read
 //     pointer, never moved (D13 (4)); the entry's channel slot (qch) and
 //     the queue's warp (qw) beside it;
@@ -334,6 +337,12 @@ module dec_slot
     (* keep *) logic [$bits(sl_cd00h.slots)-1:0] xds_cd01h;
     (* keep *) logic xdf_cd01h;
     (* keep *) logic [$bits(f_cd00h.length)-1:0] xdl_cd01h;
+    // The index list's X1 half (D15 (2)): the raw mask fields, CHWIDTH_MULTI's
+    // instr[23:8] and a predicate transfer's instr[14:11], and the former's
+    // nibble popcounts, beside ccv_op_dec.
+    logic [15:0] xlm_cd01h;
+    logic [3:0] xlp_cd01h;
+    logic [8:0] xlc_cd01h;
     ccv_op_dec_t x1dm_cd01h;
     ccv_op_slots_t x1sm_cd01h;
     ccv_fet_dec_instr_t x1fm_cd01h;
@@ -375,10 +384,20 @@ module dec_slot
         xds_cd01h <= sl_cd00h.slots;
         xdf_cd01h <= f_cd00h.fetch_fault;
         xdl_cd01h <= f_cd00h.length;
+        xlm_cd01h <= f_cd00h.instr[23:8];
+        xlp_cd01h <= f_cd00h.instr[14:11];
+        xlc_cd01h <= dec_lst_c(f_cd00h.instr[23:8]);
       end
     end
     // ---- X2 (t+2): the entry, written at t+2's edge
-    assign xe_cd01h[j*WE +: WE] = dec_x(x1dm_cd01h, x1sm_cd01h, x1fm_cd01h);
+    // The list's X2 half beside dec_x (dec_slot_lst holds it to the mask).
+    dec_entry_t xen_cd01h;
+    always_comb begin
+      xen_cd01h = dec_x(x1dm_cd01h, x1sm_cd01h, x1fm_cd01h);
+      xen_cd01h.lst = dec_lst(xlm_cd01h, xlp_cd01h, xlc_cd01h, xdc_cd01h == 2'd2);
+    end
+    assign xe_cd01h[j*WE +: WE] = xen_cd01h;
+    `CCV_ASSERT(dec_slot_lst, !x1v_cd01h[j] || dec_lst_ok(xen_cd01h))
     assign x1w_cd01h[j*WW +: WW] = x1f_cd01h.warp_id;
     assign xq_cd01h[j] = kc_cd00h && kx_cd01h[j];
     assign xw_cd01h[j] = x1v_cd01h[j] && !xq_cd01h[j];

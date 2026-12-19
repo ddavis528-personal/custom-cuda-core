@@ -32,6 +32,7 @@
 //     slot's picks; dec_emit_kill_held fires and the kmark bin stays empty),
 //     upper (FET's bytes past the length random: dec_slot_instr_len fires),
 //     hdgate (a bit of each head dec_emit takes flipped: dec_emit_hd fires).
+//     lstx (list entry 0 of each head dec_emit takes flipped: dec_emit_lst fires).
 //===----------------------------------------------------------------------===//
 #include "Vdec_tbtop.h"
 #include "verilated.h"
@@ -237,7 +238,8 @@ struct Bench {
       if (m->ptr == 0) break;
       tick();
     }
-    m->ctl = (g_ctl == "copy" ? 1 : 0) | (g_ctl == "killx" ? 2 : 0) | (g_ctl == "hdgate" ? 4 : 0);
+    m->ctl = (g_ctl == "copy" ? 1 : 0) | (g_ctl == "killx" ? 2 : 0) | (g_ctl == "hdgate" ? 4 : 0) |
+             (g_ctl == "lstx" ? 8 : 0);
   }
 
   /// One cycle. rate: the chance (in 100) of an arrival on each fet_dec

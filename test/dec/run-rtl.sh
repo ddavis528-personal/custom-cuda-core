@@ -11,7 +11,8 @@
 # must stop and under which the kmark bin stays empty; copy, which the selection copies' checker (dec_sel_copy) must
 # stop; upper (FET's bytes past the length nonzero), which
 # dec_slot_instr_len must stop; and hdgate (a bit of each head dec_emit
-# takes flipped), which dec_emit_hd, the gated heads' check, must stop.
+# takes flipped), which dec_emit_hd, the gated heads' check, must stop;
+# and lstx (list entry 0 of each head flipped), which dec_emit_lst must stop.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 B=build/dec-rtl; mkdir -p "$B"
@@ -41,7 +42,7 @@ for c in skip-pointer no-pair-wait split-pair no-cursor no-bypass kill-spares-bu
   fi
 done
 for c in lead:dec_slot_rx_one_warp copy:dec_sel_copy upper:dec_slot_instr_len hdgate:dec_emit_hd \
-         killx:dec_emit_kill_held; do
+         killx:dec_emit_kill_held lstx:dec_emit_lst; do
   n=${c%%:*} a=${c#*:}
   if ! "$tb" --cycles 20000 --control "$n" >"$B/dec.$n.log" 2>&1 &&
      grep -q "$a" "$B/dec.$n.log"; then
