@@ -331,6 +331,9 @@ CONN = {
     "mon.wway_cc02h":  ("tp", "mon: write ports; no output yet"),
     "mon.clr_cc02h":   ("top:rau_dcu_clr", "mon: ccv_rau_dcu_clr"),
 
+    # ---- dcu_cred x1 ------------------------------------------------------
+    "cred.er_cc04h": ("catb:bctl[{b}].ent_ret_cc04h", "bctl: each bank's entry credit back (MA-25)"),
+    "cred.sr_cc04h": ("catb:bstd[{b}].ret_cc05h", "bstd: each bank's store-data credit back (MA-25)"),
     # ---- dcu_wake x1 ------------------------------------------------------
     "wake.iw_cc01h": ("cat:[top:mlc_dcu_probe_wake, top:mlc_dcu_rsp_wake, top:miu_dcu_req_wake]",
                       "wake: inbound wakes ccv_miu_dcu_req, ccv_mlc_dcu_rsp, ccv_mlc_dcu_probe (bit 0 first)"),
@@ -423,14 +426,14 @@ OUT = {
     "dcu_cru_cfg_rsp_valid":   ("pfcfg.rv_cc04h", "pfcfg: the response valid in 04"),
     "dcu_cru_cfg_rsp_payload": ("pfcfg.rdata_cc05h", "pfcfg: cfg_rdata in 05"),
     "dcu_cru_cfg_rsp_wake":    ("0", "tied 0, interim: dcu_wake has no outbound bit for it"),
-    "dcu_miu_cred_valid":   ("0", "tied 0, interim: the valid is the OR of the returns: logic, not expressible"),
-    "dcu_miu_cred_payload": ("cat:[catb:bctl[{b}].ent_ret_cc04h, catb:bstd[{b}].ret_cc05h]",
-                             "bctl ent_ret and bstd ret (std_ret), each bank's bit"),
+    "dcu_miu_cred_valid":   ("cred.cv_cc05h", "cred: the OR of the returns, from its flop (MA 636 (2))"),
+    "dcu_miu_cred_payload": ("cat:[cred.ent_cc06h, cred.std_cc06h]",
+                             "cred: ent_ret and std_ret, each bank's bit, landing two cycles after their sources, a cycle behind the valid"),
 }
 for _k in range(4):
     OUT["dcu_miu_rsp_s%d_valid" % _k] = ("rarb.sv_cc06h[%d]" % _k, "rarb: D4 slot valid")
     OUT["dcu_miu_rsp_s%d_payload" % _k] = (_rsp(_k), "rslot[%d] fields; lead_req_id from rarb srid (LEAD)" % _k)
-    OUT["miu_dcu_req_s%d_credit" % _k] = ("0", "tied 0, interim: credits return on dcu_miu_cred")
+    OUT["miu_dcu_req_s%d_credit" % _k] = ("cap[%d].crd_cc03h" % _k, "cap: one credit per lookup taken, a dropped one's too (DI-278 (1))")
     OUT["miu_dcu_req_s%d_stall" % _k] = ("0", "no stall source")
     OUT["dcu_miu_fill_ntc_s%d_valid" % _k] = ("0", "tied: no fill notice yet")
     OUT["dcu_miu_fill_ntc_s%d_payload" % _k] = ("0", "tied: no fill notice yet")
