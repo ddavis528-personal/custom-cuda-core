@@ -5019,6 +5019,22 @@ def selftest():
     expect(len(more) == 1 and "lists b" in more[0] and len(il) == 2,
            "interim_sums_check: a spent entry passed, or a live or pending one failed: %s %s"
            % (more, il))
+    #     And partitions() takes it: with every block listed, exactly the
+    #     tree's interim tops (ccv_<b>.tp.txt listing a port) join the blocks
+    #     an empty list gives; listed or not, an assembled top is there.
+    interim = set()
+    for tp in glob.glob(os.path.join(ROOT, "rtl", "**", "ccv_*.tp.txt"), recursive=True):
+        b = os.path.basename(tp)[len("ccv_"):-len(".tp.txt")]
+        if links.interim_top(os.path.dirname(tp), b):
+            interim.add(b)
+    blocks_now = json.load(open(os.path.join(ROOT, "params", "blocks.json")))
+    all_listed = {b["name"]: {"by": "fx"} for b in (blocks_now["blocks"] if isinstance(blocks_now, dict)
+                                               else blocks_now)}
+    p0 = {x[0] for x in partitions(None, {})}
+    p1 = {x[0] for x in partitions(None, all_listed)}
+    expect(p1 - p0 == interim and not (p0 & interim),
+           "partitions(): listing every block added %s, not the interim tops %s"
+           % (sorted(p1 - p0), sorted(interim)))
     # 14. The block budget: what the modules took counts against 2% of the
     #     block's flops, per instance. 8 of 520 holds; 13 of 269 does not.
     fx = ["test/cg/fixtures/%s.sv" % m for m in ("cg_fx_wide", "cg_fx_small")]
