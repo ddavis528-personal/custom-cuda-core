@@ -153,6 +153,8 @@ so this is a build artifact rather than something to remember.
 | `test/dcu/mshr_tb.cpp` | — | — |
 | `test/dcu/park_tb.cpp` | — | — |
 | `test/dcu/rarb_tb.cpp` | — | — |
+| `test/dcu/tb_cg_dcu_clk.sv` | — | `CCV_CG_HYST_W` |
+| `test/dcu/tb_cg_dcu_hdr.sv` | `CCV_L_W_CSR_WORD` | — |
 | `test/formal/fv_clk_gate.sv` | — | `CCV_CG_HYST_W` |
 | `test/formal/fv_link.sv` | — | `CCV_P_TIMEOUT_N` |
 | `test/miu/a2_tb.cpp` | — | — |
