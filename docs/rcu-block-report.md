@@ -25,7 +25,7 @@ G's budget line reads "247473 flops in 15 unit(s)". The units below, at R's inst
 | rcu_clk | ccv_common_clk | NWAKE 38 | 1 |
 | rcu_isd_s | rcu_isd | LS 1 | 4 (slots S0 to S3) |
 | rcu_isd | rcu_isd | LS 0 | 5 (P0 to P3, and R) |
-| rcu_bank_slice_k0, rcu_bank_slice, rcu_bank_slice_k2, rcu_bank_slice_k3 | rcu_bank_slice | ROWS 192; K 0, 1, 2, 3 | 8 each, 32 in all (NK 4 × NJ 8) |
+| rcu_bank_slice | rcu_bank_slice | ROWS 192; K is the strap ksec_cr00h (IN-137, RI-125), one unit for K 0 to 3 since the strap form; the figures below were measured with the per-K units | 32 (NK 4 × NJ 8) |
 | rcu_pred, rcu_r, rcu_lanes (COPIES 32), rcu_mem (COPIES 32), rcu_mig, rcu_kill | – | – | 1 each |
 | rcu_xbar | – | – | inside rcu_r; no flops |
 | repeater, RPT_MIU_RCU_DATA | ccv_common_rpt | W 1114, SLOTS 4, STAGES 0 | 1 |
