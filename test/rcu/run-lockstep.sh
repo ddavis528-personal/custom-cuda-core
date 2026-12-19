@@ -122,6 +122,10 @@ raum_ctl=(stall_raum:stall::CCV_RAU_IMPL=model stream_raum:stream::CCV_RAU_IMPL=
   provswap_at1000:provswap:rs-head-now:CCV_RAU_DEMOTE=at:1000
   atomkill_kill:atomkill:kill-k-stop:CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1
   atomkill_kill_ps:atomkill:kill-k-stop:CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1,CCV_PCA_IMPL=stub
+  # kpick-drop under MIU's model, the default since the makeMiu flip (SW-16,
+  # RI-121): the kill lands at 1577 with a restore pair picked before it,
+  # which launches in K; atomkill_at1554 finds no pick there.
+  atomkill_at1482:atomkill:kpick-drop:CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1,CCV_RAU_DEMOTE=at:1482
   atomkill_at1528:atomkill:kd-early:CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1,CCV_RAU_DEMOTE=at:1528
   atomkill_at1530:atomkill:kd-early:CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1,CCV_RAU_DEMOTE=at:1530
   atomkill_at1554:atomkill:kpick-drop:CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1,CCV_RAU_DEMOTE=at:1554
