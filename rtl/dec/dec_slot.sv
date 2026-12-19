@@ -114,6 +114,9 @@ module dec_slot
   // To dec_emit, at X2: the entries of the heads the selection is
   // offered (queue heads or x_new; D15 (1)), each a dec_entry_t.
   output logic [NH*WE-1:0]         hd_cd02h,     // head i at [i*WE +: WE]
+  // And their warps alone (hd's warp_id fields), early for dec_emit's
+  // kill marking (D15 (3)), apart from hd's budget.
+  output logic [NH*WW-1:0]         hw_cd02h,     // head i at [i*WW +: WW]
   output logic [QW:0]              hcnt_cd02h,
   // To dec_ctl: the queue holds an instruction.
   output logic                     ne_cd02h
@@ -715,14 +718,24 @@ module dec_slot
                                ({WE{rdip_cd02h[k]}} & q_cd02h[((k + i) % NQ)*WE +: WE]);
     end
     // x_new's head: X1's entry 0 if it is offered there, else 1.
+    dec_entry_t qri_cd02h, xe0_cd01h, xe1_cd01h, hdi_cd02h;
+    assign hdi_cd02h = hd_cd02h[i*WE +: WE];
+    `CCV_ASSERT(dec_slot_hw, hw_cd02h[i*WW +: WW] == hdi_cd02h.u.warp_id)
+    assign qri_cd02h = qr_cd02h[i*WE +: WE];
+    assign xe0_cd01h = xe_cd01h[0 +: WE];
+    assign xe1_cd01h = xe_cd01h[WE +: WE];
     if (i == 0) begin : g_x0
       assign hd_cd02h[i*WE +: WE] = qso_cd02h.c[0] ? qr_cd02h[i*WE +: WE] :
                                     xwp_cd01h[0] ? xe_cd01h[0 +: WE] : xe_cd01h[WE +: WE];
+      assign hw_cd02h[i*WW +: WW] = qso_cd02h.c[0] ? qri_cd02h.u.warp_id :
+                                    xwp_cd01h[0] ? xe0_cd01h.u.warp_id : xe1_cd01h.u.warp_id;
     end else begin : g_x1
       logic xs_cd02h;
       assign xs_cd02h = qso_cd02h.c[0] && xwp_cd01h[0];
       assign hd_cd02h[i*WE +: WE] = qso_cd02h.c[i] ? qr_cd02h[i*WE +: WE] :
                                     xs_cd02h ? xe_cd01h[0 +: WE] : xe_cd01h[WE +: WE];
+      assign hw_cd02h[i*WW +: WW] = qso_cd02h.c[i] ? qri_cd02h.u.warp_id :
+                                    xs_cd02h ? xe0_cd01h.u.warp_id : xe1_cd01h.u.warp_id;
     end
   end
   if (NH != 2) begin : g_nh

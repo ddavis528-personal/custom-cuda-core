@@ -27,9 +27,11 @@
 //   the bench's: sext (signed immediates read unsigned), crack (one uop an
 //     instruction), credit (the fet_dec credit a cycle late), lead (warp_id
 //     with the payload, not the valid: FA-35 (1)), copy (slot 2's copy of
-//     the credit view perturbed: the copies' checker fires), killx (the
-//     clear hidden from dec_emit: it sends a killed slot's picks), upper (FET's
-//     bytes past the length random: dec_slot_instr_len fires).
+//     the credit view perturbed: the copies' checker fires), killx
+//     (kill_valid hidden from dec_emit: it marks no head and sends a killed
+//     slot's picks; dec_emit_kill_held fires and the kmark bin stays empty),
+//     upper (FET's bytes past the length random: dec_slot_instr_len fires),
+//     hdgate (a bit of each head dec_emit takes flipped: dec_emit_hd fires).
 //===----------------------------------------------------------------------===//
 #include "Vdec_tbtop.h"
 #include "verilated.h"
@@ -164,6 +166,7 @@ struct Bench {
   std::vector<D::Send> sends_next;          // the model's sends last cycle: their valids now
 
   uint64_t landed = 0, sends = 0, credits = 0, illegal = 0, cracks = 0, pairs = 0, kills = 0;
+  uint64_t kmarks = 0;                      // dec_emit's kill: picks of heads marked as they arrived (D15 (3))
 
   explicit Bench(uint64_t seed) : rng(seed) {
     for (auto &l : last) l = msgOf(c.fet_dec);
@@ -340,6 +343,9 @@ struct Bench {
     // ---- what the RTL shows: the state before its edge ------------------
     m->dec_core_clk = 0;
     m->eval();
+    if (m->kheld)
+      fail("t=%llu: dec_emit_kill_held: E sends a warp in the held mask", (unsigned long long)mt);
+    kmarks += m->kmark;
     if (m->ptr != core->pointer())
       fail("t=%llu: the pointer is %u, the model's %u", (unsigned long long)mt, unsigned(m->ptr),
            core->pointer());
@@ -492,7 +498,7 @@ int main(int argc, char **argv) {
   std::printf("dec_tb: %llu cycles, %llu landed, %llu uops sent, %llu pairs, %llu cracks, "
               "%llu illegal, %llu kills, %llu credits; model: pair_wait %llu, crack_split %llu, "
               "bypass %llu, kill_drops %llu, held_drops %llu, kill_pair_half %llu, "
-              "kill_mid_crack %llu%s\n",
+              "kill_mid_crack %llu; dec_emit: kmark %llu%s\n",
               (unsigned long long)b.mt, (unsigned long long)b.landed, (unsigned long long)b.sends,
               (unsigned long long)b.pairs, (unsigned long long)b.cracks,
               (unsigned long long)b.illegal, (unsigned long long)b.kills,
@@ -500,7 +506,7 @@ int main(int argc, char **argv) {
               (unsigned long long)st.crack_split, (unsigned long long)st.bypass,
               (unsigned long long)st.kill_drops, (unsigned long long)st.held_drops,
               (unsigned long long)st.kill_pair_half, (unsigned long long)st.kill_mid_crack,
-              g_ctl.empty() ? "" : (" (control " + g_ctl + ")").c_str());
+              (unsigned long long)b.kmarks, g_ctl.empty() ? "" : (" (control " + g_ctl + ")").c_str());
   if (g_mfail) std::printf("dec_tb: the model's assertions failed %u times\n", g_mfail);
   if (g_fail) {
     std::printf("dec_tb: FAIL (%u)\n", g_fail);
@@ -511,7 +517,8 @@ int main(int argc, char **argv) {
     return 3;
   }
   if (cg.empty() && (st.pair_wait == 0 || st.crack_split == 0 || st.bypass == 0 ||
-                     st.kill_drops == 0 || st.held_drops == 0 || b.pairs == 0 || b.illegal == 0)) {
+                     st.kill_drops == 0 || st.held_drops == 0 || b.pairs == 0 || b.illegal == 0 ||
+                     b.kmarks == 0)) {
     std::printf("dec_tb: FAIL coverage: a bin is empty\n");
     return 1;
   }

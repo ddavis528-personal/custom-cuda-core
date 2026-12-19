@@ -6,8 +6,9 @@
 # One PASS line each; any failure fails the run. Then its controls, each of
 # which must fail: the model's breaks (skip-pointer, no-pair-wait,
 # split-pair, no-cursor, no-bypass, kill-spares-buffer, no-held,
-# late-release) and the bench's (sext, crack, credit, lead, killx) at the
-# ports; copy, which the selection copies' checker (dec_sel_copy) must
+# late-release) and the bench's (sext, crack, credit, lead) at the
+# ports; killx (dec_emit's kill_valid hidden), which dec_emit_kill_held
+# must stop and under which the kmark bin stays empty; copy, which the selection copies' checker (dec_sel_copy) must
 # stop; upper (FET's bytes past the length nonzero), which
 # dec_slot_instr_len must stop; and hdgate (a bit of each head dec_emit
 # takes flipped), which dec_emit_hd, the gated heads' check, must stop.
@@ -31,7 +32,7 @@ done
 # The port controls: caught only by a mismatch at the ports (exit 1), not
 # by the model's own assertions alone (exit 3).
 for c in skip-pointer no-pair-wait split-pair no-cursor no-bypass kill-spares-buffer no-held \
-         late-release sext crack credit killx; do
+         late-release sext crack credit; do
   "$tb" --cycles 20000 --control "$c" >"$B/dec.$c.log" 2>&1
   if grep -q "^dec_tb: FAIL t=" "$B/dec.$c.log"; then
     say "dec control $c" "caught"
@@ -39,7 +40,8 @@ for c in skip-pointer no-pair-wait split-pair no-cursor no-bypass kill-spares-bu
     say "dec control $c" "NOT CAUGHT ($B/dec.$c.log)"; fail=1
   fi
 done
-for c in lead:dec_slot_rx_one_warp copy:dec_sel_copy upper:dec_slot_instr_len hdgate:dec_emit_hd; do
+for c in lead:dec_slot_rx_one_warp copy:dec_sel_copy upper:dec_slot_instr_len hdgate:dec_emit_hd \
+         killx:dec_emit_kill_held; do
   n=${c%%:*} a=${c#*:}
   if ! "$tb" --cycles 20000 --control "$n" >"$B/dec.$n.log" 2>&1 &&
      grep -q "$a" "$B/dec.$n.log"; then
@@ -48,4 +50,12 @@ for c in lead:dec_slot_rx_one_warp copy:dec_sel_copy upper:dec_slot_instr_len hd
     say "dec control $n" "NOT CAUGHT ($B/dec.$n.log)"; fail=1
   fi
 done
+# The marking bin's control: with dec_emit's kill hidden (killx), no head
+# is marked, so the bin is empty (and the full run's coverage, which needs
+# it, would fail).
+if grep -q "kmark 0[ ;(]" "$B/dec.killx.log" || grep -q "kmark 0$" "$B/dec.killx.log"; then
+  say "dec control killx (kmark bin)" "empty"
+else
+  say "dec control killx (kmark bin)" "NOT EMPTY ($B/dec.killx.log)"; fail=1
+fi
 exit $fail

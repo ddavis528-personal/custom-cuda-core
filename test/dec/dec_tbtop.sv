@@ -8,9 +8,10 @@
 // The selection copies' checker (D13 (6), (10)): every cycle each
 // dec_slot's pop and cursor equal dec_emit's selection for that slot.
 // Its negative control, ctl[0], perturbs slot 2's copy of the credit
-// view (bit 0), which the checker must catch. ctl[1] hides the clear (kx)
-// from dec_emit, which then sends a killed slot's picks and selects from
-// it: the bench must catch it at the ports (the checker is off for it).
+// view (bit 0), which the checker must catch. ctl[1] hides kill_valid
+// from dec_emit (control killx), which then marks no head killed and sends
+// a killed slot's picks: dec_emit_kill_held must catch it, and the
+// marking bin (kmark) stays empty.
 // dec_emit's gated heads (D15 (1)) are held to an ungated shadow of the
 // heads offered (dec_emit_hd); ctl[2] flips a bit of every head dec_emit
 // takes, which that check must catch.
@@ -44,7 +45,11 @@ module dec_tbtop
   output logic [NO-1:0]                    cv,
   output logic [1:0]                       ptr,
   output logic [4*NT-1:0]                  hcnt,
-  output logic [NT-1:0]                    ne
+  output logic [NT-1:0]                    ne,
+  // dec_emit's kill (D15 (3)): a send of a warp in the held mask (the
+  // check), and a pick of a head marked as it arrived at t+1 (the bin).
+  output logic                             kheld,
+  output logic                             kmark
 );
   logic [1:0] sl_ptr;
   logic [NO-1:0] sl_cred;
@@ -54,6 +59,7 @@ module dec_tbtop
   logic [NT*DEC_W_QS-1:0] qs;
   logic [NT*DEC_W_XN-1:0] xn;
   logic [NT*NH*WE-1:0] hd;
+  logic [NT*NH*ccv_params_pkg::CCV_W_WARP_ID-1:0] hw;
   for (genvar k = 0; k < NT; k++) begin : g_s
     logic [NO-1:0] cr;
     assign cr = (k == 2) ? (sl_cred ^ NO'(ctl[0])) : sl_cred;
@@ -65,12 +71,14 @@ module dec_tbtop
       .fcr(fcr[2*k +: 2]),
       .kx_cd02h(kx[k]), .qs_cd02h(qs[k*DEC_W_QS +: DEC_W_QS]), .xn_cd01h(xn[k*DEC_W_XN +: DEC_W_XN]),
       .hd_cd02h(hd[k*NH*WE +: NH*WE]),
+      .hw_cd02h(hw[k*NH*ccv_params_pkg::CCV_W_WARP_ID +: NH*ccv_params_pkg::CCV_W_WARP_ID]),
       .hcnt_cd02h(hcnt[4*k +: 4]), .ne_cd02h(ne[k])
     );
   end
   dec_emit u_emit (
     .dec_core_clk, .rst_n,
-    .kx_cd02h(kx & ~{NT{ctl[1]}}), .qs_cd02h(qs), .xn_cd01h(xn), .hd_cd02h(hd ^ {NT*NH{{(WE-1){1'b0}}, ctl[2]}}),
+    .kill_valid(kill_valid && !ctl[1]), .kill_warp_mask,
+    .kx_cd02h(kx), .qs_cd02h(qs), .xn_cd01h(xn), .hd_cd02h(hd ^ {NT*NH{{(WE-1){1'b0}}, ctl[2]}}), .hw_cd02h(hw),
     .sl_ptr_cd02h(sl_ptr), .sl_cred_cd02h(sl_cred), .sl_flag_cd02h(sl_flag),
     .sl_older_cd02h(sl_older),
     .uop_valid, .uop_payload, .uop_credit, .uop_stall('0)
@@ -85,7 +93,7 @@ module dec_tbtop
                      g_s[k].u_slot.cs_cd02h == u_emit.sel_cd02h.cur[k*4 +: 4];
   end
   always @(posedge dec_core_clk) begin
-    if (u_emit.rstd_cr02h_n && !ctl[1])   // killx is the ports' to catch
+    if (u_emit.rstd_cr02h_n)
       assert (same == '1) else $error("dec_sel_copy: a dec_slot's pop or cursor differs from dec_emit's (%b)", same);
   end
 
@@ -101,5 +109,31 @@ module dec_tbtop
           assert (u_emit.hd_cd03h[h*WE +: WE] == hs[h*WE +: WE])
             else $error("dec_emit_hd: output slot %0d picks head %0d, whose gated entry is not X2's", s, h);
     end
+  end
+
+  // dec_emit_kill_held (D15 (3)): from the clear (t+2) through the ack, E
+  // sends no warp the held mask names (dec_slot 0's: km in the clear's
+  // cycle, then hm; every dec_slot holds the same).
+  localparam int WEP = ccv_prov_pkg::CCV_P_W_FETCH_EPOCH;
+  localparam int WW = ccv_params_pkg::CCV_W_WARP_ID;
+  localparam int WL = WW + WEP;
+  logic [31:0] hmk;
+  assign hmk = g_s[0].u_slot.kc_cd00h ? g_s[0].u_slot.km_cd00h : g_s[0].u_slot.hm_cd00h;
+  always_comb begin
+    kheld = 1'b0;
+    for (int s = 0; s < NO; s++)
+      kheld = kheld | (u_emit.rstd_cr02h_n && u_emit.want_cd03h[s] &&
+                       hmk[u_emit.ld_cd03h[s*WL + WEP +: WW]]);
+  end
+  // The bin: E picks a head marked killed that arrived at t+1's edge (its
+  // slot's heads changed then: pf or ar), the cycle the mask landed.
+  logic [NT*NH-1:0] kl_ld;
+  always_ff @(posedge dec_core_clk)
+    for (int h = 0; h < NT*NH; h++)
+      kl_ld[h] <= u_emit.kl_cd00h && (u_emit.pf_cd03h[h / NH] || u_emit.ar_cd03h[h / NH]);
+  always_comb begin
+    kmark = 1'b0;
+    for (int s = 0; s < NO; s++)
+      kmark = kmark | ((u_emit.oh_cd03h[s] & u_emit.kd_cd03h & kl_ld) != '0);
   end
 endmodule
