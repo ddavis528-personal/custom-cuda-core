@@ -27,7 +27,8 @@
 //          left) and head 0's cursor;
 //   xn     each tier-1 slot's x_new (dec_xn_t): X1's instructions, written
 //          at this cycle's end and offered now (the bypass, D10 (1)).
-// ITS OUTPUT, dec_sel_t: per output slot the pick; per tier-1 slot its pop
+// ITS OUTPUT, dec_sel_t: E's state (dec_pick makes E's picks from it,
+// a cycle later); per tier-1 slot its pop
 // (instructions finished, 0 to 2), next cursor and the head that stays (a
 // crack in part, or a pair that waits) with its uops left; the flags.
 //
@@ -91,13 +92,35 @@ typedef struct packed {
   dec_hd_t    x0;          // decoder 0's
 } dec_xn_t;
 
-// One output slot's pick.
+// One output slot's pick (E's, dec_pick): the (tier-1 slot, head) it
+// takes, one-hot at [k*NHS + i], none if it is empty.
 typedef struct packed {
-  logic       v;
-  logic [1:0] k;           // the tier-1 slot
-  logic       i;           // its head
-  logic [3:0] j;           // the sibling (its uop index in the instruction)
+  logic [DEC_NT*DEC_NHS-1:0] oh;
+  logic [3:0]                j;    // the sibling (its uop index in the instruction)
 } dec_pick_t;
+
+// What E reads of one tier-1 slot's walk (dec_sel's, flopped): head 0
+// places in [st, sa), head 1 in [sa, se), positions one-hot.
+typedef struct packed {
+  logic [DEC_NP-1:0] st;
+  logic [DEC_NP-1:0] sa;
+  logic [DEC_NP-1:0] se;
+  logic              pr0;  // head 0 is a pair
+  logic              pr1;
+  logic              g0;   // head 0 went whole (a pair goes only so)
+  logic              g1;
+  logic              f;    // head 0 is a standing flag's pair (gone before the walk, or held)
+  logic [3:0]        cu;   // head 0's cursor
+} dec_es_t;
+localparam int DEC_W_ES = $bits(dec_es_t);
+
+// E's state: the selection's, flopped, from which E makes its picks.
+typedef struct packed {
+  logic                       hold;  // a flag held: nothing walked
+  logic [DEC_NT-1:0]          fpl;   // the flag's pair went
+  logic [DEC_NT*2-1:0]        rk;    // its rank (flags older than it)
+  logic [DEC_NT*DEC_W_ES-1:0] es;
+} dec_ep_t;
 
 // The credit view's tables: functions of the six credit bits alone, so
 // dec_emit can make them a cycle early, from the view's next value, and
@@ -121,9 +144,10 @@ localparam int DEC_W_QS   = $bits(dec_qs_t);
 localparam int DEC_W_XN   = $bits(dec_xn_t);
 localparam int DEC_W_PICK = $bits(dec_pick_t);
 localparam int DEC_W_CT   = $bits(dec_ct_t);
+localparam int DEC_W_EP   = $bits(dec_ep_t);
 
 typedef struct packed {
-  logic [DEC_NO*DEC_W_PICK-1:0] pick;   // output slot s at [s*W +: W]
+  dec_ep_t                      ep;     // E's state (dec_pick makes the picks from it)
   logic [DEC_NT*3-1:0]          pop;    // tier-1 slot k's finished instructions, one-hot (0, 1, 2)
   logic [DEC_NT*4-1:0]          cur;    // and its next cursor
   logic [DEC_NT*DEC_W_HD-1:0]   nh;     // and the head that stays (pop 0 or 1): its uops left
@@ -258,9 +282,8 @@ function automatic dec_sel_t dec_sel(input logic [1:0] ptr, input dec_ct_t ct,
   logic [2:0] po [DEC_NT];           // each slot's pop, one-hot
   logic [4:0] lbm;
   logic d0, d1;
-  logic [NP-1:0] a, e, b;
-  logic [3:0] cc;
-  logic pr, went;
+  logic [NP-1:0] a, e;
+  dec_es_t es;
 
   r = '0;
   ptro = 4'b0001 << ptr;
@@ -402,44 +425,79 @@ function automatic dec_sel_t dec_sel(input logic [1:0] ptr, input dec_ct_t ct,
     r.pop[k*3 +: 3] = po[k];
   end
 
-  // ---- The picks ----------------------------------------------------------
-  // The flagged pairs: rank r on the r-th greedy pair.
-  for (int t = 0; t < DEC_NT; t++)
-    for (int s = 0; s < DEC_NO; s++) begin
-      if (fpl[t] && ct.gp[32'(rk[t])*DEC_NO + s])
-        r.pick[s*DEC_W_PICK +: DEC_W_PICK] = {1'b1, 2'(t), 1'b0, 4'd0};
-      if (fpl[t] && s > 0 && ct.gp[32'(rk[t])*DEC_NO + s - 1])
-        r.pick[s*DEC_W_PICK +: DEC_W_PICK] = {1'b1, 2'(t), 1'b0, 4'd1};
-    end
-  // The walk's: head 0 from the slot's start to sa, head 1 from sa to se.
-  // A single takes every credited slot between; a pair, the two before its
-  // end, if it went.
-  if (!hold)
-    for (int k = 0; k < DEC_NT; k++)
-      for (int i = 0; i < 2; i++)
-        if (!(i == 0 && fl0[k])) begin
-          b = (i == 0) ? st[k] : sa[k];
-          e = (i == 0) ? sa[k] : se[k];
-          pr = (i == 0) ? h0[k].pr : h1[k].pr;
-          went = (i == 0) ? !po[k][0] : po[k][2];
-          for (int s = 0; s < DEC_NO; s++) begin
-            if (pr) begin
-              if (went && s + 2 < NP && e[s + 2])
-                r.pick[s*DEC_W_PICK +: DEC_W_PICK] = {1'b1, 2'(k), 1'(i), 4'd0};
-              if (went && e[s + 1])
-                r.pick[s*DEC_W_PICK +: DEC_W_PICK] = {1'b1, 2'(k), 1'(i), 4'd1};
-            end else begin
-              cc = '0;
-              for (int q = 0; q <= s; q++)
-                cc = cc | ({4{b[q]}} & {1'b0, ct.cc[(q*DEC_NO + s)*3 +: 3]});
-              if (ct.cr[s] && (b & ((NP'(2) << s) - NP'(1))) != '0 &&
-                  (e & ~((NP'(2) << s) - NP'(1))) != '0)
-                r.pick[s*DEC_W_PICK +: DEC_W_PICK] = {1'b1, 2'(k), 1'(i),
-                                                      ((i == 0) ? cu[k] : 4'd0) + cc};
-            end
-          end
-        end
+  // ---- E's state -----------------------------------------------------------
+  r.ep.hold = hold;
+  r.ep.fpl = fpl;
+  for (int k = 0; k < DEC_NT; k++) begin
+    r.ep.rk[k*2 +: 2] = rk[k];
+    es.st = st[k];
+    es.sa = sa[k];
+    es.se = se[k];
+    es.pr0 = h0[k].pr;
+    es.pr1 = h1[k].pr;
+    es.g0 = !po[k][0];
+    es.g1 = po[k][2];
+    es.f = fl0[k];
+    es.cu = cu[k];
+    r.ep.es[k*DEC_W_ES +: DEC_W_ES] = es;
+  end
   dec_sel = r;
+endfunction
+
+// E's picks from the selection's flopped state and the credit tables of
+// the same view. The flagged pairs: rank r on the r-th greedy pair. The
+// walk's: head 0 from the slot's start to sa, head 1 from sa to se. A
+// single takes every credited slot between; a pair, the two before its
+// end, if it went. The picks are disjoint, so each is an OR.
+function automatic logic [DEC_NO*DEC_W_PICK-1:0] dec_pick(input dec_ep_t ep, input dec_ct_t ct);
+  localparam int NP = DEC_NP;
+  logic [DEC_NO*DEC_W_PICK-1:0] r;
+  dec_pick_t pk;
+  dec_es_t es;
+  logic [NP-1:0] b, e, lo;
+  logic [1:0] rk;
+  logic [3:0] cc, jb;
+  logic pr, went, on;
+  for (int s = 0; s < DEC_NO; s++) begin
+    pk = '0;
+    lo = (NP'(2) << s) - NP'(1);     // positions at or before s
+    for (int t = 0; t < DEC_NT; t++) begin
+      rk = ep.rk[t*2 +: 2];
+      on = ep.fpl[t] && ct.gp[32'(rk)*DEC_NO + s];
+      pk.oh[t*DEC_NHS] = pk.oh[t*DEC_NHS] | on;
+      if (s > 0) begin
+        on = ep.fpl[t] && ct.gp[32'(rk)*DEC_NO + s - 1];
+        pk.oh[t*DEC_NHS] = pk.oh[t*DEC_NHS] | on;
+        pk.j = pk.j | {3'd0, on};
+      end
+    end
+    for (int k = 0; k < DEC_NT; k++) begin
+      es = ep.es[k*DEC_W_ES +: DEC_W_ES];
+      for (int i = 0; i < DEC_NHS; i++) begin
+        b = (i == 0) ? es.st : es.sa;
+        e = (i == 0) ? es.sa : es.se;
+        pr = (i == 0) ? es.pr0 : es.pr1;
+        went = (i == 0) ? es.g0 : es.g1;
+        if (pr) begin
+          on = !ep.hold && !(i == 0 && es.f) && went && s + 2 < NP && e[s + 2];
+          pk.oh[k*DEC_NHS + i] = pk.oh[k*DEC_NHS + i] | on;
+          on = !ep.hold && !(i == 0 && es.f) && went && e[s + 1];
+          pk.oh[k*DEC_NHS + i] = pk.oh[k*DEC_NHS + i] | on;
+          pk.j = pk.j | {3'd0, on};
+        end else begin
+          cc = '0;
+          for (int q = 0; q <= s; q++)
+            cc = cc | ({4{b[q]}} & {1'b0, ct.cc[(q*DEC_NO + s)*3 +: 3]});
+          jb = ((i == 0) ? es.cu : 4'd0) + cc;
+          on = !ep.hold && !(i == 0 && es.f) && ct.cr[s] && (b & lo) != '0 && (e & ~lo) != '0;
+          pk.oh[k*DEC_NHS + i] = pk.oh[k*DEC_NHS + i] | on;
+          pk.j = pk.j | ({4{on}} & jb);
+        end
+      end
+    end
+    r[s*DEC_W_PICK +: DEC_W_PICK] = pk;
+  end
+  dec_pick = r;
 endfunction
 
 `endif // DEC_SEL_SVH

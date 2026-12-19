@@ -13,8 +13,9 @@
 //   - each output slot's credit view for the selection (cv): the credit E
 //     will hold next cycle, from its sender's count;
 //   - the selection's copy (sel_fn) and its flops: per output slot the
-//     pick (pk: tier-1 slot, head, sibling), a cycle later its copy for
-//     the payload (pq);
+//     walk as E reads it (ep: each slot's start and ends, the flags'
+//     ranks), from which E makes the picks (dec_pick: tier-1 slot and head
+//     one-hot, sibling), a cycle later their copy for the payload (pq);
 //   - the six ccv_dec_ooe_uop senders (ccv_common_cr_src, a no_flop end:
 //     FLOPPED 0, REG_LATE) and the sibling formation (dec_fn.svh's
 //     dec_uop_of) into their payload registers.
@@ -22,7 +23,8 @@
 // TIMING (dec_core.h; D13 (12)). At X2 (t+2) the selection reads the
 // pointer, the credit view and the flags (this module's flops, each sent
 // to every dec_slot as a kept copy, D13 (7)), and each dec_slot's head
-// state and x_new; it flops its picks (pk). At E (t+3) each pick goes
+// state and x_new; it flops its walk (ep). At E (t+3) the picks are made
+// from ep and the view it used (cve; dec_pick), and each pick goes
 // (cr_src's go, the valid a cycle later) with its head's lead fields,
 // read through dec_slot's rdo, unless the kill's clear takes its tier-1
 // slot this cycle (kx: the model's clearKilled drops E's sends). A cycle
@@ -41,11 +43,11 @@
 // selection offers nothing of it (sel_fn), and E sends none of its picks.
 // No other kill state is needed here (D13 (9)'s capture is dec_slot's).
 //
-// Clock gating (D13 (8)): the picks, the flags and their copies are one
-// gate, enabled while any slot offered anything or might (bz, a flop of
-// every slot's head count, x_new and receiver: a superset of what the next
-// selection sees), or a pick is held; the payload picks (pq) by a pick
-// held. The senders' payloads are cr_src's. The pointer, the credit view
+// Clock gating (D13 (8)): E's state, its view, the flags and their copies
+// are one gate, enabled while any slot offered anything or might (bz, a
+// flop of every slot's head count, x_new and receiver: a superset of what
+// the next selection sees), or E may hold a pick (bzq, bz a cycle late);
+// the payload picks (pq) by bzq. The senders' payloads are cr_src's. The pointer, the credit view
 // and its shadow, bz and the reset are ungated control within the 2%.
 //
 // Reset: rst_n is flopped twice (RST-1).
@@ -202,17 +204,27 @@ module dec_emit
     bz_cd02h <= rst_r02h | bzn_cd02h;
   end
 
-  dec_pick_t pk_cd03h [NO];                  // E's picks
-  logic [NO-1:0] pkv_cd03h;
-  for (genvar s = 0; s < NO; s++) begin : g_pkv
-    assign pkv_cd03h[s] = pk_cd03h[s].v;
+  // E's state and the view it was made with (the picks' credit tables),
+  // under one gate: enabled while the selection may offer (bz) or E may
+  // hold a pick (bzq, bz a cycle late: a superset of E's picks).
+  logic bzq_cd03h;
+  always_ff @(posedge dec_core_clk) begin
+    bzq_cd03h <= rst_r02h | bz_cd02h;
   end
+  dec_ep_t ep_cd03h;
+  logic [NO-1:0] cve_cd03h;
+  // The picks' (slot, head), made at X2 (cr_src's want reads a flop).
+  logic [NO*DEC_W_PICK-1:0] px_cd02h;
+  assign px_cd02h = dec_pick(sel_cd02h.ep, dec_ct(cv_cd02h));
+  logic [NT*NH-1:0] oh_cd03h [NO];
   logic sl_en_cd02h;
-  assign sl_en_cd02h = bz_cd02h | (pkv_cd03h != '0);
+  assign sl_en_cd02h = bz_cd02h | bzq_cd03h;
   always_ff @(posedge dec_core_clk) begin
     if (sl_en_cd02h) begin
+      ep_cd03h  <= rst_r02h ? '0 : sel_cd02h.ep;
       for (int s = 0; s < NO; s++)
-        pk_cd03h[s] <= rst_r02h ? '0 : sel_cd02h.pick[s*DEC_W_PICK +: DEC_W_PICK];
+        oh_cd03h[s] <= rst_r02h ? '0 : px_cd02h[s*DEC_W_PICK + 4 +: NT*NH];
+      cve_cd03h <= rst_r02h ? '0 : cv_cd02h;
       fl_cd02h  <= rst_r02h ? '0 : sel_cd02h.flag;
       flp_cd02h <= rst_r02h ? '0 : sel_cd02h.flag;
       old_cd02h <= rst_r02h ? '0 : sel_cd02h.older;
@@ -220,38 +232,40 @@ module dec_emit
     end
   end
 
-  // ---- E (t+3): each pick goes, with its head's lead fields -------------
+  // ---- E (t+3): the picks, each goes with its head's lead fields --------
+  logic [NO*DEC_W_PICK-1:0] pkv_cd03h;
+  assign pkv_cd03h = dec_pick(ep_cd03h, dec_ct(cve_cd03h));
+  dec_pick_t pk_cd03h [NO];
+  logic [NT*NH-1:0] kxh_cd03h;                // the heads the kill's clear takes
+  for (genvar h = 0; h < NT*NH; h++) begin : g_kxh
+    assign kxh_cd03h[h] = kx_cd02h[h / NH];
+  end
   for (genvar s = 0; s < NO; s++) begin : g_e
-    assign want_cd03h[s] = pk_cd03h[s].v && !kx_cd02h[pk_cd03h[s].k];
+    // The one-hot from X2's flops, the sibling from E's (dec_pick again).
+    assign pk_cd03h[s].oh = oh_cd03h[s];
+    assign pk_cd03h[s].j  = pkv_cd03h[s*DEC_W_PICK +: 4];
+    assign want_cd03h[s] = (pk_cd03h[s].oh & ~kxh_cd03h) != '0;
     always_comb begin
       ld_cd03h[s*WL +: WL] = '0;
-      for (int k = 0; k < NT; k++)
-        for (int i = 0; i < NH; i++)
-          if (pk_cd03h[s].k == 2'(k) && pk_cd03h[s].i == 1'(i))
-            ld_cd03h[s*WL +: WL] = ld_cd03h[s*WL +: WL] | lead_cd03h[(k*NH+i)*WL +: WL];
+      for (int h = 0; h < NT*NH; h++)
+        ld_cd03h[s*WL +: WL] = ld_cd03h[s*WL +: WL] | ({WL{pk_cd03h[s].oh[h]}} & lead_cd03h[h*WL +: WL]);
     end
   end
 
   // ---- The payload (t+4): the pick's entry, its sibling's uop ----------
-  // pq: E's picks a cycle later, enabled by a pick held (its valid is
-  // go's; the payload register loads under the valid flop).
+  // pq: E's picks a cycle later, enabled while E may hold one (bzq; the
+  // valid is go's, and the payload register loads under the valid flop).
   dec_pick_t pq_cd04h [NO];
-  logic pq_en_cd03h;
-  assign pq_en_cd03h = pkv_cd03h != '0;
   always_ff @(posedge dec_core_clk) begin
-    if (pq_en_cd03h)
+    if (bzq_cd03h)
       for (int s = 0; s < NO; s++) pq_cd04h[s] <= pk_cd03h[s];
   end
   for (genvar s = 0; s < NO; s++) begin : g_p
-    logic [NT*NH-1:0] oh_cd04h;              // the pick's (slot, head), one-hot
     logic [WE-1:0] e_cd04h;
-    for (genvar h = 0; h < NT*NH; h++) begin : g_oh
-      assign oh_cd04h[h] = {pq_cd04h[s].k, pq_cd04h[s].i} == {2'(h / NH), 1'(h % NH)};
-    end
     always_comb begin
       e_cd04h = '0;
       for (int h = 0; h < NT*NH; h++)
-        e_cd04h = e_cd04h | ({WE{oh_cd04h[h]}} & head_cd04h[h*WE +: WE]);
+        e_cd04h = e_cd04h | ({WE{pq_cd04h[s].oh[h]}} & head_cd04h[h*WE +: WE]);
     end
     assign pd_cd04h[s*WP +: WP] = dec_lead_off(dec_uop_of(e_cd04h, pq_cd04h[s].j));
   end
