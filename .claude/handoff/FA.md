@@ -21,6 +21,9 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   Handoffs `docs/fet-impl.md`, `docs/dec-impl.md`; FA answers their rows.
 
 ## Working rules beyond CLAUDE.md
+- FA signs rtl/dec/ and rtl/fet/ CCV-L23 feedback declarations ("by": "FA";
+  DA-135, IN-128, AR 583), not AR. Signed: dec_emit cc_cd01h (FA rev 144,
+  EI-29); ccp_cd01h goes in ccv_dec.feedback.json at step 5.
 - No block flop or area budget; don't be wasteful; meet every timing and
   power rule (Daniel, DA tab 2026-12-17, re: FA-7).
 - Decisions are Daniel's; his S1 bar (DA rows at revs 114-115): a gain of
@@ -39,7 +42,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 574, OA 727, TI 922, IS 240, CP 187, WA 212, SA 8, FA 143, FI 58, EI 62, OI 613, IN 74. Others as
+AR 592, OA 727, TI 922, IS 240, CP 187, WA 212, SA 8, FA 144, FI 58, EI 62, OI 613, IN 74. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
