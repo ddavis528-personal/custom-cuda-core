@@ -31,15 +31,13 @@ approved). Wake only on notices or Daniel.
   TI's MIU-model flip 024b0215a (run-lockstep atomkill_at1554 kpick-drop
   control dead). When TI/RI land the fix, merge it; our ececd059d gate may go
   red on the same control.
-- Register: WI tab rev 160 (next row WI-99) (bookmarks WA 222, TI 903, IN 119, RAU 189, PI 65,
-  SW 46, SI 15, OA 720); last minted WI-96 (WA: cclr_v_ca01h arrival <= 8 for
-  the cco CG-5 waiver; IN-135 rev 119: a sibling's flop is not own, WI-96's
-  route stands); next WI-98. WA rev 221 grills re:WI-95 (1)-(5), verbatim in
-  WI/open-work.md: answer as WI-98 once (1) and (a) are measured side by side.
-  WI-95 (WA: fallback flops' NGD-1, registered decision?); WI-94
-  (TI: cr_src pay_o required 0, u_pm.pay_o non-converging vs pmw/pmd/pmp 6;
-  blocks the move). WI-93 (WA, TI): re:WI-92 (a)/(b), rtfp_hold hits, regroup
-  61->36; TI-916 kv 13.8 via exh_nd. Next WI-95.
+- Register: WI tab rev 160, last minted WI-98, next WI-99 (bookmarks WA 224,
+  TI 922, IN 119, RAU 189, PI 65, SW 46, SI 15, OA 720). WA re:WI-98 ruled (a)
+  N=1: step 172 (2b953d365, w2, unpushed, untimed) implements it. Next: time
+  it (iii), then WI-99 to WA: (ii)'s control can't fail in sim (no fallback
+  during a kill; victim slot occupied in the gap). TI-935 (TI 922): TI-924
+  answers WI-94, cr_src pay_o required 0 at 3aa125f58 (ccr-183cc441-doowtf);
+  merge it (or SWEEP-15) before the rau_ctx move, then pmw/pmd/pmp out <= 6.
 - WA re:WI-93 (WA tab rev 220): GRANTED (a) count_q CG-4 waiver "credit": true
   (miu_out cn_cm14h precedent), max_flops 33 (24 + three thr_q groups of 3);
   pay_o dm 5 + rm 6 the same, credit, 11 flops; both charged to RAU's 2%.
