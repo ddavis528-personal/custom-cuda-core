@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=75 exported=2026-12-19 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 75 on 2026-12-19 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=76 exported=2026-12-19 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 76 on 2026-12-19 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # DEC — decode
 
@@ -510,6 +510,20 @@ D15 wins over D13 items 1, 4, 6, 7 and 9, and over D14 item 2. EI’s data: chec
 - **The condition.** EI adds a directed microtest: a loop of chwidth.multi at 16 registers, and of ld.pred over 4 predicates, each placed in part. Both run in both hosts and are checked exactly against the formula, with a negative control. EI also adds a bin for a remainder offered at the second cycle.
 - **E’s payload (older than (c1)).** D15 (1) puts the head select in E, with the six picked entries flopped, so t+4 runs only the formation (12.3) into pay\_d. If the RTL selects the head at t+4, the fix is D15 (1)’s E flops, not a new pay\_d budget.
 - **dec\_emit’s sm port (about 27).** EI tries copies of the pointer and the picks from each start, and comes back to FA only if those fail. The credit loop’s feedback file (cv, cc) goes to AR to sign when the RTL lands.
+
+**The pop loop: a three-hop walk (EI-30; FA, 2026-12-19).** The selection’s recurrence (last cycle’s pop chooses the candidate, the candidates compose, and the composition gives this cycle’s pop) measures 28 to 32 NGD across the cycle. EI’s in-scope pieces leave it at about 26 to 27: finer pop copies, picks made at E, and the second hop precomputed by pairs. The term that stays is the walk’s third hop, to the slot three after the pointer. FA’s direction, on each of EI’s three options:
+
+- **(a) A budget over 25: no.** A loop over 25 NGD is a waiver of Daniel’s rule, the last resort. FA does not ask for one while a rule change can close it.
+- **(c) A cycle of latency in the selection: no.** The pop is the recurrence. Pipelining it halves a slot’s rate or needs the speculation (c1) already spends, so it is rejected again, as in D14 (3).
+- **(b) Shorten the walk: yes, in this form.** The slot three after the pointer (p+3) is offered only when the other three slots offer nothing this cycle, and then it starts at lane 0. “Offer nothing” means each of their selected candidate maps is the identity. That is three bits after the candidate select, an AND in parallel with the walk rather than a third hop. p+3’s lane-0 map is its candidate’s own, precomputed. The walk then composes at most p, p+1 and p+2.
+  - *Why this form, and not never offering p+3:* a lone busy warp keeps its full rate in every cycle, because when the others are empty it starts at lane 0. Never offering p+3 would cost a single-warp kernel a quarter of its slot’s cycles. That is the black eye Daniel’s rule rules out, since general code is often one warp per tier-1 slot.
+  - *What it costs:* p+3 loses the leftover lanes when another slot offers fewer than 6 uops. The pointer still visits every slot every 4 cycles, and D9’s assertion (the pointer slot sends with 2 credited lanes) is unchanged.
+- **EI measures before FA rules on the cost.** The model runs two arms: b2 (this form) and b1 (p+3 never offered), on S1, the 74 kernels, and the single-warp kernels listed separately. The RTL runs b2’s loop through check-ngd. FA takes b2 if the loop closes within 25 and S1 costs 0.2% or less. Between 0.2% and 0.5%, it goes to Daniel. b1 is measured only to price the difference, and is not adopted for the lone-warp reason above.
+- **EI’s in-scope pieces stand.** One condition: if the picks’ one-hot is made at E from ep, cr\_src’s want must still meet its 7.25 from dec\_emit’s own flops (D15 (0)). If it does not, the one-hot stays flopped at X2.
+- **New, each with its negative control:**
+  - a bin for p+3 offered at lane 0, with the other three empty;
+  - a bin for p+3 withheld while another slot has a partial fill;
+  - an assertion that p+3 sends only when the other three send nothing.
 
 **Contracts set before the block's session (AR, 2026-10-23).**
 

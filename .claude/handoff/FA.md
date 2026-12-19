@@ -7,7 +7,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
 - FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 147) and
-  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 75) of
+  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 76) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D15, D14, D13, D12, D11 then D10, win over older text in their tabs.** Pinned copies:
   `docs/design-snapshots/fet-spec.md`, `dec-spec.md`; refresh both together
@@ -42,7 +42,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 592, OA 727, TI 922, IS 240, CP 187, WA 212, SA 8, FA 144, FI 58, EI 62, OI 613, IN 74. Others as
+AR 592, OA 727, TI 922, IS 240, CP 187, WA 212, SA 8, FA 145, FI 58, EI 63, OI 613, IN 74. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -69,7 +69,11 @@ source a1c70b703 (merged 83e12b252).
   sm port ~27: EI tries first. EI-28 (FA rev 143): fix (2) built and
   cycle-exact; 'both hosts' = directed RTL run now + skeleton/SV-hosted
   microtest at ccv_dec (open at DEC M0 until then). dec_slot NGD still
-  25.8-27.3, cross-slot 28.4: EI brings options; no waiver meanwhile. dec_slot sl_en 74% medium returns if still <75%.
+  25.8-27.3, cross-slot 28.4: EI brings options; no waiver meanwhile.
+  EI-30 (FA rev 145, DEC rev 76): pop loop 26-27 after in-scope fixes.
+  Direction b2: p+3 offered only when other 3 offer nothing (lane 0);
+  no budget, no latency. WAIT for EI's b2/b1 model cost (S1, 74,
+  single-warp) + b2 check-ngd; FA takes b2 if <=25 and S1 <=0.2%. dec_slot sl_en 74% medium returns if still <75%.
 0. FI and EI are running (FI session_01QPk2jy4whnqUopUEDf9P7d, EI
    session_01QPk2jxdcwgxmjTki7d4e5s; they fill their roster lines). Their
    first rows FI-1..6, EI-1..6 answered as FET F15 and DEC D11 (FA rev 51).
