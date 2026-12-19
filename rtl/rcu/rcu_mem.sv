@@ -5,13 +5,16 @@
 //       docs/design-snapshots/rcu-arch-partition.md (rcu_mem's row, the
 //       rcu_miu_addr field groups); docs/payload-spec.md (ccv_rcu_miu_addr).
 //
-// The P slots P0-P3: slot j's memop has lead pipe j and owns the banks of
-// its footprint (pipe k = section k), disjoint between slots. A memop's
+// The P slots P0-P3: slot j's memop issues on the lowest pipe of its
+// footprint (j) and owns the banks of its footprint (pipe k = section k), disjoint between slots. A memop's
 // footprint is the union of its operands' sections, so each operand's
 // slice lies in banks its memop owns, and bank k's M ports read the rows of
 // its owner's operands: M0 the base, M1 the index, M2 the store data. The
 // read requests are decoded where the slices are assembled; this module
-// takes their data.
+// takes their data. Its address goes out on its data register's lowest
+// pipe (RA-268, RA-270), which can sit above j when the base or index
+// widens the footprint below the data (OA 722): the A-stage control is
+// routed there, and the payload, assembled by position, follows.
 //
 // COPIES lanes (32 in the block; 4 in the loop unit).
 //
@@ -22,11 +25,14 @@
 //          not a continuation), a fence, a predicate store, and which
 //          source (0 phys_src[15:8], 1 [7:0], 2 phys_src2, 3 none) is the
 //          base, the index and the store data (3 unless a store reads one).
-//          addr_v_a[j] at A's edge for every memop, a fence included (RA-21);
-//          the operands' positions and widths, the rob_tag and the
-//          predicate-store flag into the slot's A+1 flops.
+//          addr_v_a at A's edge for every memop, a fence included (RA-21),
+//          on the address's slot: its data register's lowest pipe (a
+//          load's dst_pos, a store's data src_pos), else the issue slot
+//          (RA-268, RA-270). The operands' positions and widths, the
+//          rob_tag, the predicate-store flag and the issue slot into that
+//          slot's A+1 flops.
 //   cr03h  A+1: the valid on the wire; the banks' M0-M2 reads and
-//          rcu_pred's active_a and pst_a. Each operand right-aligned and
+//          rcu_pred's active_a and pst_a, the issue slot's. Each operand right-aligned and
 //          zero-extended at its position and width (a missing one is 0);
 //          a predicate store's data is lane 0 = pst_a, the raw row, and 0
 //          on every other lane. Into the payload flops.
@@ -71,6 +77,8 @@ module rcu_mem #(
   input  logic [NK*NK-1:0]        foot_cr02h,      // footprint
   input  logic [NK*6-1:0]         spos_cr02h,      // src_pos, source i at 2i
   input  logic [NK*6-1:0]         swid_cr02h,      // src_width
+  input  logic [NK*2-1:0]         dpos_cr02h,      // dst_pos
+  input  logic [NK*2-1:0]         dwid_cr02h,      // dst_width
   input  logic [NK*WT-1:0]        tag_cr02h,       // rob_tag
   // A+1.
   input  logic [NK*N-1:0]         act_cr03h,       // rcu_pred: active_a, P slot j
@@ -124,7 +132,7 @@ module rcu_mem #(
   // Per slot: a memop (unit Mem, not a continuation), a fence, a predicate
   // store, and the base's, index's and store data's sources (3 none). A P
   // slot carries no copy.
-  logic [NK-1:0]   mem_cr02h, fen_cr02h, psk_cr02h;
+  logic [NK-1:0]   mem_cr02h, fen_cr02h, psk_cr02h, gd_cr02h;
   logic [NK*2-1:0] bsl_cr02h, xsl_cr02h, dsl_cr02h;
   always_comb begin
     // The class word: this module reads only its own fields.
@@ -136,6 +144,7 @@ module rcu_mem #(
       mem_cr02h[j] = !cont_cr02h[j] && c_cr02h[rcu_dec_pkg::CLS_UNIT +: 3] == rcu_dec_pkg::U_MEM;
       fen_cr02h[j] = c_cr02h[rcu_dec_pkg::CLS_MK +: 3] == rcu_dec_pkg::MK_FENCE;
       psk_cr02h[j] = c_cr02h[rcu_dec_pkg::CLS_MK +: 3] == rcu_dec_pkg::MK_PSTORE;
+      gd_cr02h[j]  = c_cr02h[rcu_dec_pkg::CLS_GDST];
       bsl_cr02h[2*j +: 2] = c_cr02h[rcu_dec_pkg::CLS_BSRC +: 2];
       xsl_cr02h[2*j +: 2] = c_cr02h[rcu_dec_pkg::CLS_XSRC +: 2];
       dsl_cr02h[2*j +: 2] = c_cr02h[rcu_dec_pkg::CLS_DSRC +: 2];
@@ -163,29 +172,104 @@ module rcu_mem #(
       end
   end
 
-  // addr_v_a (ungated: 4 flops).
-  always_ff @(posedge rcu_core_clk) begin
-    if (rst_r01h) mv_cr03h <= '0;
-    else          mv_cr03h <= v_cr02h & mem_cr02h;
+  // The address's slot (RA-268, RA-270; OA 724): the lowest pipe of the
+  // memop's data register, ctz(secmask(width, pos)), which is its position:
+  // a load's destination (dst_pos), a store's data source (its src_pos).
+  // A memop with no GPR data (a predicate load or store, a fence, a store
+  // whose class reads none) keeps its issue slot, the footprint's lowest
+  // pipe. The footprint is the union of data, base and index (OA 722), so
+  // the slot is at or above the issue slot and inside the footprint
+  // (mem_addr_slot), and the memops of a cycle, owning disjoint pipes,
+  // never share one. dm_cr02h is the data's sections, for that check.
+  logic [NK*2-1:0]  os_cr02h;
+  logic [NK*NK-1:0] dm_cr02h;
+  always_comb begin
+    for (int j = 0; j < NK; j++) begin
+      if (gd_cr02h[j]) begin
+        os_cr02h[2*j +: 2]   = dpos_cr02h[2*j +: 2];
+        dm_cr02h[j*NK +: NK] = secmask(dwid_cr02h[2*j +: 2], dpos_cr02h[2*j +: 2]);
+      end else if (use_cr02h[j*NM + 2]) begin
+        os_cr02h[2*j +: 2]   = pos_cr02h[(j*NM + 2)*2 +: 2];
+        dm_cr02h[j*NK +: NK] = secmask(wid_cr02h[(j*NM + 2)*2 +: 2], pos_cr02h[(j*NM + 2)*2 +: 2]);
+      end else begin
+        os_cr02h[2*j +: 2]   = 2'(j);
+        dm_cr02h[j*NK +: NK] = '0;
+      end
+    end
+  end
+  // Out slot s takes issue slot j's memop: sel_cr02h[s*NK + j], one-hot.
+  logic [NK*NK-1:0] sel_cr02h;
+  always_comb begin
+    for (int s = 0; s < NK; s++)
+      for (int j = 0; j < NK; j++)
+        sel_cr02h[s*NK + j] = v_cr02h[j] && mem_cr02h[j] && os_cr02h[2*j +: 2] == 2'(s);
   end
 
-  // mem_a1, one group a slot, loaded when the slot issues.
+  // addr_v_a (ungated: 4 flops), on the address's slot.
+  always_ff @(posedge rcu_core_clk) begin
+    if (rst_r01h) mv_cr03h <= '0;
+    else
+      for (int s = 0; s < NK; s++) mv_cr03h[s] <= |sel_cr02h[s*NK +: NK];
+  end
+
+  // mem_a1, one group an out slot, routed from the issue slot that sends to
+  // it (control only: the operands are assembled by position, A+1). Loaded
+  // when a slot at or below it issues, the only slots that can send to it;
+  // a slot no memop sends to loads 0s under no valid. src_cr03h is the
+  // issue slot, one-hot, for rcu_pred's active_a and pst_a (by issue slot).
   logic [NK*NM*2-1:0] pos_cr03h, wid_cr03h;
   logic [NK*NM-1:0]   use_cr03h;
   logic [NK-1:0]      fen_cr03h, psk_cr03h;
   logic [NK*WT-1:0]   tag_cr03h;
-  for (genvar j = 0; j < NK; j++) begin : g_a1
+  logic [NK*NK-1:0]   src_cr03h;
+  for (genvar s = 0; s < NK; s++) begin : g_a1
     logic ma_en_cr02h;
-    assign ma_en_cr02h = v_cr02h[j];
+    assign ma_en_cr02h = |v_cr02h[s:0];
+    logic [NM*2-1:0] rpos_cr02h, rwid_cr02h;
+    logic [NM-1:0]   ruse_cr02h;
+    logic            rfen_cr02h, rpsk_cr02h;
+    logic [WT-1:0]   rtag_cr02h;
+    always_comb begin
+      rpos_cr02h = '0;
+      rwid_cr02h = '0;
+      ruse_cr02h = '0;
+      rfen_cr02h = 1'b0;
+      rpsk_cr02h = 1'b0;
+      rtag_cr02h = '0;
+      for (int j = 0; j < s + 1; j++)
+        if (sel_cr02h[s*NK + j]) begin
+          rpos_cr02h = rpos_cr02h | pos_cr02h[j*NM*2 +: NM*2];
+          rwid_cr02h = rwid_cr02h | wid_cr02h[j*NM*2 +: NM*2];
+          ruse_cr02h = ruse_cr02h | use_cr02h[j*NM +: NM];
+          rfen_cr02h = rfen_cr02h | fen_cr02h[j];
+          rpsk_cr02h = rpsk_cr02h | psk_cr02h[j];
+          rtag_cr02h = rtag_cr02h | tag_cr02h[j*WT +: WT];
+        end
+    end
     always_ff @(posedge rcu_core_clk) begin
       if (ma_en_cr02h) begin
-        pos_cr03h[j*NM*2 +: NM*2] <= pos_cr02h[j*NM*2 +: NM*2];
-        wid_cr03h[j*NM*2 +: NM*2] <= wid_cr02h[j*NM*2 +: NM*2];
-        use_cr03h[j*NM +: NM]     <= use_cr02h[j*NM +: NM];
-        fen_cr03h[j]              <= fen_cr02h[j];
-        psk_cr03h[j]              <= psk_cr02h[j];
-        tag_cr03h[j*WT +: WT]     <= tag_cr02h[j*WT +: WT];
+        pos_cr03h[s*NM*2 +: NM*2] <= rpos_cr02h;
+        wid_cr03h[s*NM*2 +: NM*2] <= rwid_cr02h;
+        use_cr03h[s*NM +: NM]     <= ruse_cr02h;
+        fen_cr03h[s]              <= rfen_cr02h;
+        psk_cr03h[s]              <= rpsk_cr02h;
+        tag_cr03h[s*WT +: WT]     <= rtag_cr02h;
+        src_cr03h[s*NK +: NK]     <= sel_cr02h[s*NK +: NK];
       end
+    end
+  end
+
+  // rcu_pred's active_a and pst_a, by issue slot, to the out slot.
+  logic [NK*N-1:0] oact_cr03h, opst_cr03h;
+  always_comb begin
+    for (int s = 0; s < NK; s++) begin
+      oact_cr03h[s*N +: N] = '0;
+      opst_cr03h[s*N +: N] = '0;
+      for (int j = 0; j < s + 1; j++)
+        if (src_cr03h[s*NK + j]) begin
+          oact_cr03h[s*N +: N] = oact_cr03h[s*N +: N] | act_cr03h[j*N +: N];
+          opst_cr03h[s*N +: N] = opst_cr03h[s*N +: N] | pst_cr03h[j*N +: N];
+        end
     end
   end
 
@@ -236,7 +320,7 @@ module rcu_mem #(
     always_ff @(posedge rcu_core_clk) begin
       if (ct_en_cr03h) begin
         mtag_cr04h[j*WT +: WT] <= tag_cr03h[j*WT +: WT];
-        mam_cr04h[j*N +: N]    <= act_cr03h[j*N +: N];
+        mam_cr04h[j*N +: N]    <= oact_cr03h[j*N +: N];
       end
     end
     logic bs_en_cr03h;
@@ -248,7 +332,7 @@ module rcu_mem #(
     for (genvar l = 0; l < N; l++) begin : g_lane
       logic [31:0] sd_cr03h;
       if (l == 0) begin : g_l0
-        assign sd_cr03h = psk_cr03h[j] ? 32'(pst_cr03h[j*N +: N]) : opd_cr03h[((j*NM + 2)*N + l)*32 +: 32];
+        assign sd_cr03h = psk_cr03h[j] ? 32'(opst_cr03h[j*N +: N]) : opd_cr03h[((j*NM + 2)*N + l)*32 +: 32];
       end else begin : g_ln
         assign sd_cr03h = psk_cr03h[j] ? 32'd0 : opd_cr03h[((j*NM + 2)*N + l)*32 +: 32];
       end
@@ -280,8 +364,9 @@ module rcu_mem #(
   end
   // Per slot: a source its lead did not promise;
   // a footprint whose lowest pipe is not the slot, or an operand outside
-  // it; a fence that reads; a predicate store that reads GPR data.
-  logic [NK-1:0] prm_c_cr02h, ft_bad_cr02h, ow_bad_cr02h, fn_bad_cr02h, ps_bad_cr02h;
+  // it; a fence that reads; a predicate store that reads GPR data; a data
+  // register (the address's slot, RA-270) outside the footprint.
+  logic [NK-1:0] prm_c_cr02h, ft_bad_cr02h, ow_bad_cr02h, fn_bad_cr02h, ps_bad_cr02h, as_bad_cr02h;
   always_comb begin
     for (int j = 0; j < NK; j++) begin
       logic mm_cr02h;
@@ -298,6 +383,7 @@ module rcu_mem #(
                         (bsl_cr02h[2*j +: 2] != 2'd3 || xsl_cr02h[2*j +: 2] != 2'd3 ||
                          dsl_cr02h[2*j +: 2] != 2'd3 || psk_cr02h[j]);
       ps_bad_cr02h[j] = mm_cr02h && psk_cr02h[j] && dsl_cr02h[2*j +: 2] != 2'd3;
+      as_bad_cr02h[j] = mm_cr02h && (dm_cr02h[j*NK +: NK] & ~foot_cr02h[j*NK +: NK]) != '0;
     end
   end
   `CCV_ASSERT(mem_lead_promise, prm_c_cr02h == '0)
@@ -305,6 +391,7 @@ module rcu_mem #(
   `CCV_ASSERT(mem_operand_owned, ow_bad_cr02h == '0)
   `CCV_ASSERT(mem_fence_bare, fn_bad_cr02h == '0)
   `CCV_ASSERT(mem_pstore_data, ps_bad_cr02h == '0)
+  `CCV_ASSERT(mem_addr_slot, as_bad_cr02h == '0)
   // The memops of one cycle own disjoint pipes.
   logic ovl_cr02h;
   always_comb begin

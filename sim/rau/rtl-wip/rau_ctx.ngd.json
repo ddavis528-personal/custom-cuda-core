@@ -38,10 +38,10 @@
       "why": "in 16.5 (re:WI-74: measured at the move target plus about 0.5); its driver records out <= 8.5."
     },
     "kend_ca01h": {
-      "arrival": 5.5,
-      "by": "WI tab re:WI-74 (WA rev 190, rau_ctx's port budgets)",
-      "date": "2026-12-17",
-      "why": "in 19.5 (re:WI-74: measured at the move target plus about 0.5); its driver records out <= 5.5."
+      "arrival": 4.6,
+      "by": "WI tab re:WI-81 (b) (WA rev 196, budgets = check-ngd + 0.5)",
+      "date": "2026-12-18",
+      "why": "in 20.4 (re:WI-81 (b): measured plus 0.5); driver rau_kill's kend_ca02h, out 3 (records out <= 4.6)."
     },
     "kkind_ca01h": {
       "arrival": 5.5,
@@ -68,16 +68,16 @@
       "why": "in 21.5 (re:WI-74: measured at the move target plus about 0.5); its driver records out <= 3.5."
     },
     "kv_ca01h": {
-      "arrival": 4.5,
-      "by": "WI tab re:WI-74 (WA rev 190, rau_ctx's port budgets)",
-      "date": "2026-12-17",
-      "why": "in 20.5 (re:WI-74: measured at the move target plus about 0.5); its driver records out <= 4.5."
+      "arrival": 3.2,
+      "by": "WI tab re:WI-81 (b) (WA rev 196, budgets = check-ngd + 0.5)",
+      "date": "2026-12-18",
+      "why": "in 21.8 (re:WI-81 (b): measured plus 0.5); driver rau_kill's kv_ca02h, out 3 (records out <= 3.2)."
     },
     "kwait_ca01h": {
-      "arrival": 5.5,
-      "by": "WI tab re:WI-74 (WA rev 190, rau_ctx's port budgets)",
-      "date": "2026-12-17",
-      "why": "in 19.5 (re:WI-74: measured at the move target plus about 0.5); its driver records out <= 5.5."
+      "arrival": 4.6,
+      "by": "WI tab re:WI-81 (b) (WA rev 196, budgets = check-ngd + 0.5)",
+      "date": "2026-12-18",
+      "why": "in 20.4 (re:WI-81 (b): measured plus 0.5); driver rau_kill's kwait_ca02h, out 3 (records out <= 4.6)."
     },
     "mdw_ca01h": {
       "arrival": 12.0,
@@ -138,6 +138,18 @@
       "by": "WI tab re:PI-27 (WA rev 188)",
       "date": "2026-12-17",
       "why": "the pca_mig payload, out <= 6 (WA rev 188, re:PI-27): PCA's receiver reads it at arrival 6.0."
+    },
+    "gth_ca01h": {
+      "arrival": 10.0,
+      "by": "WI tab re:WI-81 (b) (WA rev 196, budgets = check-ngd + 0.5)",
+      "date": "2026-12-18",
+      "why": "in 15.0 (re:WI-81 (b): measured plus 0.5); driver rau_intake's th_q_ca02h flops straight to gth_ca02h, out 0 <= 10.0 (records out <= 10.0)."
+    },
+    "adm_g_ca01h": {
+      "arrival": 12.1,
+      "by": "WI tab re:WI-81 (b) (WA rev 196, budgets = check-ngd + 0.5)",
+      "date": "2026-12-18",
+      "why": "in 12.9 (re:WI-81 (b): measured plus 0.5); driver rau_admit's adm_g_ca02h, from flops, out 0 (records out <= 12.1)."
     }
   }
 }
