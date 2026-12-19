@@ -5,9 +5,9 @@
 // FET's receivers and says only what leaves its senders, a cycle at a time.
 // fet_block.cpp unpacks the skeleton's channels into In and packs Out.
 //
-// Slice 1 (fet-impl.md section 5): the stream (P, A, A1 to A3, D, U), the
-// byte queue, the line buffer with a valid bit per half (F15 (8)), the
-// I-cache and its one 1RW port (F2), the ITLB (F3), fills with the
+// Slice 1 (fet-impl.md section 5): the stream (P, A, D, U), the byte
+// queue, the line buffer (a whole line, F16 (0)), the I-cache and its one
+// port of 1RW banks at F16's timeline c0 to c5, the ITLB (F3), fills with the
 // generation bit, the issue gate and the decode-queue counters (F14 (2)),
 // checkpoints with the age matrix (F14 (7)), jumps (F15 (5): a checkpoint,
 // pred_taken 1), redirects and epochs (F6, F14 (3)), launch.
@@ -53,7 +53,7 @@ struct Cfg {
   unsigned slots = 4;            ///< tier-1 slots (CCV_TIER1_SLOTS)
   unsigned lanes = 32;           ///< CCV_WARP_LANES
   unsigned per_warp = 2;         ///< CCV_FETCH_PER_WARP: the binding group
-  unsigned icache_sets = 32;     ///< CCV_FET_ICACHE_SETS (prov.)
+  unsigned icache_sets = 128;    ///< CCV_FET_ICACHE_SETS (prov.; 64 KiB, F16 (13))
   unsigned icache_ways = 4;      ///< CCV_FET_ICACHE_WAYS (prov.)
   unsigned line = 128;           ///< CCV_P_LINE_BYTES
   unsigned itlb_entries = 8;     ///< CCV_FET_ITLB_ENTRIES (prov.)
@@ -68,6 +68,10 @@ struct Cfg {
   unsigned vpn_bits = 32;        ///< CCV_ADDR_BITS - CCV_L_PAGE_SHIFT: each of code_bounds' two VPNs (F7, FA-31 (2))
   unsigned pc_window = 32;       ///< CCV_W_PC_WINDOW: every PC of a warp shares the bits above
   unsigned fill_ids = 4;         ///< 2^CCV_P_W_REQ_FET_MLC
+  /// CCV_MACRO_SRAM_MIN_BYTES: a bank holds sets x ways chunks, at least
+  /// this; below it a line takes two accesses (F16 (11) (7):
+  /// CCV_FET_ICACHE_LINE_ACCESSES, derived here until TI lands it).
+  unsigned sram_min = 4096;
   unsigned warps = 32;           ///< warp contexts (epochs are per warp_id)
   /// The fairness count, ruled ccv-sim's (FET F15 (19), FI-15): the pick
   /// that would bring the counter to N is r's group, after N - 1 picks
@@ -84,6 +88,9 @@ struct Cfg {
   // Knobs (fet-impl.md section 4): model only, out of reported runs.
   bool perfect = false;          ///< CCV_FET_PERFECT: no I-cache or ITLB miss, no port loss
   unsigned banks = 1;            ///< CCV_FET_ICACHE_BANKS (1 or 2)
+  // CCV_FET_ICACHE_SETS in the environment is the sets knob: 32, 64, 128
+  // or 256 against the param (F16 (13) (4); fet_block.cpp). At 32 sets a
+  // line takes two accesses (F16 (11)'s path, F16 (13) (3)).
   /// FET F15 (13), FI-7 (2): D issues nothing past an unresolved guarded
   /// branch until its ckpt_free or redirect, so no wrong path reaches the
   /// skeleton's stubs. Off for the spec's timing.
@@ -240,8 +247,12 @@ private:
     uint64_t taken_at = 0;
   };
   struct QByte { uint8_t b; uint64_t vis; };
-  struct Chunk { uint64_t va = 0; uint64_t vis = 0; std::vector<uint8_t> data; };   ///< an I-cache chunk in A1 to A3
-  enum class Miss : uint8_t { None, Port, Itlb, Fill, Fault };   ///< Fault: A stops, D issues the F-FETCH (F7)
+  /// Read: granted at c0, the line due at c4 (F16 (0)). Fault: A stops,
+  /// D issues the F-FETCH (F7).
+  enum class Miss : uint8_t { None, Port, Read, Itlb, Fill, Fault };
+  /// fet_ic's data lead to a slot (F16 (3)): at c4 the slot loads its line
+  /// buffer, and its queue if it has room.
+  struct Lead { bool on = false; uint64_t at = 0, lb_at = 0, va = 0; std::vector<uint8_t> data; };
   struct Slot {
     bool active = false;
     unsigned warp = 0;
@@ -292,19 +303,26 @@ private:
     uint64_t a_go = 0;                 ///< A runs from this cycle
     unsigned head_skip = 0;            ///< bytes of the first chunk before dpc
     std::deque<QByte> q;
-    std::vector<Chunk> inflight;       ///< A1 to A3
     uint64_t pick_at = UINT64_MAX;     ///< P runs at this cycle
     Stall start_cause = Stall::Idle;   ///< why the stream (re)started
-    // The line buffer.
+    // The line buffer: a whole line (F16 (0); F15 (8)'s halves withdrawn).
     bool lb_valid = false;
     uint64_t lb_line = 0;              ///< VA of the line
-    uint64_t lb_half_at[2] = {UINT64_MAX, UINT64_MAX};   ///< valid from
+    uint64_t lb_at = UINT64_MAX;       ///< A reads it from this cycle
     std::vector<uint8_t> lb;
+    /// The slot's wait on fet_ic: bumped whenever it drops a request in
+    /// flight (a jump, a redirect, a new stream, a kill, an invalidate), so
+    /// a c1 result or a data lead for the old one loads nothing (FI-20 (6)).
+    uint64_t tok = 0;
+    Lead lead;
     // A line-buffer miss in progress.
     Miss miss = Miss::None;
     uint64_t miss_line = 0;            ///< VA line
     uint64_t miss_pa = 0;              ///< its PA line, once translated
     bool prio = false;                 ///< arbitration priority (2)
+    /// F16 (12): a miss found while the slot's own fill was out waits here
+    /// and asks again at the first c0 after that fill lands.
+    bool retry_own = false;
     // Issue state.
     int credits = 0;
     bool held = false;
@@ -338,6 +356,10 @@ private:
   struct MigOut { MigState m; uint64_t at = 0; };
   std::deque<MigOut> pca_q_;
   unsigned migs_owed_ = 0;             ///< direction-0 commands taken, less sent or cancelled
+  /// Per warp: a direction-0 command taken whose ccv_fet_pca_mig has not
+  /// left yet (F13: one ccv_fet_pca_mig per direction-0 command).
+  uint32_t mig_owed_w_ = 0;
+  bool leaked_ = false;                ///< brk credit-leak: the one credit dropped
   // The invalidate (F9).
   bool inval_wait_ = false;            ///< answered once no poisoned fill or walk is out
   bool inval_done_next_ = false;
@@ -346,8 +368,14 @@ private:
   struct Way { bool valid = false; uint64_t pa_line = 0; std::vector<uint8_t> data; };
   std::vector<std::vector<Way>> ic_;
   std::vector<uint8_t> plru_;
-  std::map<uint64_t, int> sram_busy_;   ///< cycle -> what holds it (bank 0)
+  /// The banks' ce, by cycle: what holds it (1 a read, 2 a fill's write).
+  /// ccv_common_sram_1rw takes ce at most every other cycle.
+  std::map<uint64_t, int> ce_;
   unsigned rr_ = 0;
+  /// c0's stage: a granted read, acted on at c1 (F16 (3)).
+  struct Rd { unsigned slot = 0, asid = 0; uint64_t tok = 0, c0 = 0, va = 0, pa = 0, occ = 0; bool gen = false, tlb = false, exec = false; };
+  std::vector<Rd> c0_;
+  uint64_t landed_now_pa_ = UINT64_MAX;   ///< the line of a fill that landed this cycle
   // The ITLB.
   struct Tlb { bool valid = false; unsigned asid = 0; uint64_t vpn = 0, ppn = 0; bool exec = false; };
   std::vector<Tlb> itlb_;
@@ -360,8 +388,9 @@ private:
   struct FillT { bool busy = false; unsigned slot = 0; bool gen = false; uint64_t pa_line = 0, va_line = 0; bool poison = false; uint64_t occ = 0; };
   std::vector<FillT> fill_;
   std::optional<IfillOut> ifill_out_next_;
-  struct Land { std::vector<uint8_t> data; uint64_t pa_line = 0, at = 0; unsigned id = 0, set = 0, way = 0; };
-  std::optional<Land> landed_;   ///< a fill in its receiver flop
+  /// The fill flop: its writes' ce cycles (two halves at 32 sets, F16 (11) (5)), done in order.
+  struct Land { std::vector<uint8_t> data; uint64_t pa_line = 0, at = 0; std::vector<uint64_t> writes; unsigned done = 0, id = 0, set = 0, way = 0; };
+  std::optional<Land> landed_;   ///< a fill in fet_ic's fill flop, until its write
   // Deferred to the end of the cycle (flops written at its end).
   std::vector<CreditIn> credit_in_;
   std::vector<bool> pending_link_;     ///< this cycle's link credits
@@ -384,6 +413,7 @@ private:
   void demote(unsigned s);             ///< F4 steps 3 to 6, once direction 0 and full credits
   void killClear();                    ///< t+2 of a kill
   void killAck();                      ///< the ack's conditions, each cycle
+  void conserved(const Slot &x, unsigned warp, const char *what);   ///< F13's credit conservation at slot reuse
   void invalidate();
   void resetSlot(Slot &x);             ///< a new occupant: the generation flips
   void genWrap(unsigned slot, uint64_t occ, const char *what);   ///< F15 (22) (b)
@@ -407,17 +437,22 @@ private:
   void decode(unsigned s, Out &out);
   void access(unsigned s, size_t occ);
   void arbitrate();
-  void icRead(unsigned s);
-  void fillLanded(const FillIn &f);
+  void c1();                           ///< the tag compare and the result for c0's read
+  void c4(const std::vector<size_t> &occ);   ///< the data leads land in their slots
+  void fillLanded(const FillIn &f, const std::vector<size_t> &occ);
   void fillWrite();
   void pushChunk(Slot &x, uint64_t va, const uint8_t *src, uint64_t vis);
+  void dropWait(Slot &x);                 ///< the slot drops its request in flight (FI-20 (6))
+  bool ownFill(unsigned s) const;         ///< a fill the slot asked for is out (F16 (12))
+  unsigned accesses() const;           ///< SRAM accesses a line: 1, or 2 below the macro minimum
+  bool ceFree(uint64_t c) const;       ///< ce may fall at c: none at c - 1, c or c + 1
+  void ceBook(uint64_t c, int what);
   void discardStream(Slot &x);
   bool tlbLookup(Slot &x, uint64_t va, uint64_t &pa, bool &exec);
   unsigned plruVictim(unsigned set) const;
   void plruTouch(unsigned set, unsigned way);
   int allocCkpt(Slot &x);
   void freeCkpt(Slot &x, unsigned c);
-  bool sramFree(uint64_t c) const;
   Stall missStall(const Slot &x) const;
 };
 
