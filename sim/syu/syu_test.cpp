@@ -198,6 +198,28 @@ void tP5KillPop(Rig &t, Result &res) {
   EXPECT(t.bin("syu_p5_kill_pop") == 1);
 }
 
+// SI-14 (2), SYU tab rev 118: a kill's voided cru entries reach cfree and
+// the FIFO-empty flop a cycle late. Two CTAs' nanowaits queue while the
+// end has no credit; the kill of both voids both entries, and cfree rises
+// by them a cycle after.
+void tKillVoidLag(Rig &t, Result &res) {
+  t.cta(1, 0, 0);
+  t.cta(1, 1, 1);
+  t.in.can[kCruWait] = false;
+  t.report(0, kNanowait, 0, ~0u, ~0u, 5000, false, 0); t.step();
+  t.report(1, kNanowait, 0, ~0u, ~0u, 5000, false, 1); t.step(9);
+  EXPECT(t.core.cruQueued() == 2);
+  const int f0 = t.core.cruFree();
+  t.in.kill = true; t.in.kill_mask = 0x3; t.in.kill_epoch = 1; t.step();
+  t.in.kill = false;
+  t.step();   // the kill acts: its entries leave, cfree still counts them
+  EXPECT(t.core.cruQueued() == 0);
+  EXPECT(t.core.cruFree() == f0);
+  t.step();
+  EXPECT(t.core.cruFree() == f0 + 2);
+  EXPECT(t.bin("syu_kill_void_lag") == 1);
+}
+
 // FA-12 (2): guard-false lanes are answered at once, the rest park.
 void tGuardFalse(Rig &t, Result &res) {
   t.cta(2);
@@ -889,7 +911,7 @@ const std::vector<std::pair<const char *, Test>> kTests = {
     {"demote", tDemote}, {"kill", tKill}, {"late-report", tLateReport}, {"order", tOrder},
     {"credit", tCredit}, {"finish", tFinish}, {"area", tArea},
     {"re-wait", tReWait}, {"op-behind", tOpBehind}, {"drain-yield", tDrainYield},
-    {"injected-op1", tInjectedOp1}, {"high-contexts", tHighCtx}, {"p5", tP5}, {"p5-kill-pop", tP5KillPop},
+    {"injected-op1", tInjectedOp1}, {"high-contexts", tHighCtx}, {"p5", tP5}, {"p5-kill-pop", tP5KillPop}, {"kill-void-lag", tKillVoidLag},
 };
 
 // --trace-ends only: syu_ans's bench's corners (S16), which need the ends'
@@ -999,6 +1021,7 @@ const char *const kControls[] = {
     "syu-check-hold-exits-only", "syu-inject-early-release",
     "syu-bar-no-parity", "syu-op-at-d", "syu-drain-no-yield",   // S14 (P1 to P3)
     "syu-no-p5",                                                  // S14 (P5)
+    "syu-no-void-lag",                                            // SI-14 (2)
 };
 
 /// Runs the suite; returns the failures.
@@ -1049,7 +1072,7 @@ const char *const kBins[] = {
     "syu_credit_stall_ooe", "syu_credit_stall_fet", "syu_credit_stall_rau",
     "syu_cru_wait_sent", "syu_cru_cancel", "syu_twake_release", "syu_mwake_release",
     "syu_wake_pending_hit", "syu_mwait_unarmed", "syu_cancel_at_mwake", "syu_cancel_at_op1",
-    "syu_stale_twake", "syu_p5_wait", "syu_p5_kill_pop", "syu_ready_on_op2", "syu_ready_deferred", "syu_ready_none_timed",
+    "syu_stale_twake", "syu_p5_wait", "syu_p5_kill_pop", "syu_kill_void_lag", "syu_ready_on_op2", "syu_ready_deferred", "syu_ready_none_timed",
     "syu_kill_ack", "syu_kill_with_waiters", "syu_kill_timer_live",
     "syu_op1_after_kill", "syu_op2_after_kill", "syu_op3_after_kill", "syu_op_restore",
     "syu_completion_bypass", "syu_fwd_m", "syu_fwd_w",

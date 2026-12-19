@@ -243,6 +243,7 @@ public:
   // --- read-only views, for the unit tests and the block's checks -------
   uint32_t pending(unsigned c) const { return ctx_[c].pending; }
   size_t cruQueued() const { return cru_q_.size(); }
+  int cruFree() const { return cru_free_; }
   uint32_t live(unsigned c) const { return ctx_[c].live; }
   bool resident(unsigned c) const { return ctx_[c].resident; }
   bool timerLive(unsigned c) const { return ctx_[c].timer_live; }
@@ -355,6 +356,10 @@ private:
   /// the cancel's flop (cxok, S16) cannot see last cycle's and allows for
   /// one: it needs a credit past ans's count and one more.
   bool d_rsv_now_ = false, d_rsv_last_ = false;
+  /// The kill's voided cru entries this cycle and last (SI-14 (2), SYU tab
+  /// rev 118): cfree and cxok still count them for a cycle, so neither
+  /// takes a term of the kill's mask the cycle it acts.
+  unsigned kvoid_now_ = 0, kvoid_last_ = 0;
   uint64_t hold_run_ = 0;           ///< cycles the current D hold has lasted
   uint64_t check_run_ = 0;          ///< cycles the current check hold has lasted
   bool held_ = false;               ///< X held this cycle behind a counted report

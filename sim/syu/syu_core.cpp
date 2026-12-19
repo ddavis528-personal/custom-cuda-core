@@ -79,6 +79,8 @@ std::vector<Send> Core::cycle(uint64_t now, const Inputs &in_raw) {
   bar_taken_ = op_taken_ = 0;
   d_rsv_last_ = d_rsv_now_;
   d_rsv_now_ = false;
+  kvoid_last_ = kvoid_now_;
+  kvoid_now_ = 0;
   held_ = false;
   ++st_.cycles;
   wr_ = Wr();
@@ -98,8 +100,10 @@ std::vector<Send> Core::cycle(uint64_t now, const Inputs &in_raw) {
   // S16: kill_ack is ans's flop, from the state as the cycle starts.
   killCheck();
   // ans's FIFO-empty flop: the cancel reads it as the cycle starts; the
-  // kill's purge reaches only the pop's choice this cycle (S16).
-  q_pre_empty_ = cru_q_.empty();
+  // kill's purge reaches only the pop's choice this cycle (S16), and the
+  // entries it voided count a cycle more (SI-14 (2)).
+  q_pre_empty_ = cru_q_.empty() && !kvoid_last_;
+  if (kvoid_last_ && cru_q_.empty()) hit("syu_kill_void_lag");
   kill_now_ = kq.v;
   if (kq.v) kill(kq.mask, kq.epoch);
   // A reads pending as the cycle starts; C's moves this cycle reach the
@@ -142,7 +146,8 @@ std::vector<Send> Core::cycle(uint64_t now, const Inputs &in_raw) {
     // ans's flop for D (S16): next cycle's credits, less what is queued
     // and reserved now. Without the ends, the driven count stands for both.
     const int cred = in.ends ? int(ends_[kCruWait].count) - int(ends_[kCruWait].sent) : int(in.cru_credits);
-    cru_free_ = cred - int(cru_q_.size()) - int(cru_reserved_);
+    // The kill's voided entries still count this cycle (SI-14 (2)).
+    cru_free_ = cred - int(cru_q_.size()) - int(cru_reserved_) - int(kvoid_now_);
   }
   if (trace_) traceEnd();
   // Reported figures.
@@ -1226,7 +1231,7 @@ void Core::kill(uint32_t mask, unsigned epoch) {
     if (mask >> (it->warp % kCtx) & 1u) { it = barq_.erase(it); ++bar_taken_; }
     else ++it;
   for (auto it = cru_q_.begin(); it != cru_q_.end();)
-    if (mask >> it->warp & 1u) it = cru_q_.erase(it);
+    if (mask >> it->warp & 1u) { it = cru_q_.erase(it); if (!brk("syu-no-void-lag")) ++kvoid_now_; }
     else ++it;
   kill_pending_ = true;
   kill_acked_ = false;
@@ -1299,7 +1304,7 @@ void Core::traceStart(const Inputs &in, const KillQ &kq) {
   t.x_rsv = x_.valid && cruNeeds(x_.r);
   if (m_.valid) t.m_aux = m_.r.aux;
   // As the cycle starts, before the kill: ans's cxok (q_pre_empty_).
-  t.cancel_ok = cru_q_.empty() && in.can[kCruWait] && cancelRoom(in);
+  t.cancel_ok = cru_q_.empty() && !kvoid_last_ && in.can[kCruWait] && cancelRoom(in);
   t.kill_epoch = uint8_t(kq.epoch);
 }
 
