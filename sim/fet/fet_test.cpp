@@ -358,7 +358,7 @@ void tPredecode(Ctx &c) {
       {(54u << 2) | 2u, 2, Kind::Exit, 1, 0},
       {(52u << 2) | 2u, 2, Kind::BarWait, 1, 0},
       {(48u << 2) | 2u, 2, Kind::Chwidth, 1, 0},
-      {(4u << 6) | (0xAu << 2), 4, Kind::None, 1, 0},              // bar.wait.phase: unclaimed, as call.short
+      {(4u << 6) | (0xAu << 2), 4, Kind::BarWait, 1, 0},           // bar.wait.phase: its row's fet_kind (TI-872)
       {(5u << 6) | (0xAu << 2), 4, Kind::TimedWait, 1, 0},         // nanowait
       {(7u << 6) | (0xAu << 2), 4, Kind::TimedWait, 1, 0},         // mwait
       {(3u << 6) | (0xAu << 2), 4, Kind::None, 1, 0},              // bar.init
