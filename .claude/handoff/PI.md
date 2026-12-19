@@ -57,7 +57,13 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
    PI files only; built in scratch worktree pca-mig). Run-rtl, formal
    (21 proved, 47 caught; new fv_eng helper h_beats), check-ngd 23.5,
    check-cg clean, lint 0, run-svh 80 runs 0 divergences. PI-37 (P1,
-   Needs TI) and re:TI-921 at PI rev 95, TI rung. Waiting on TI to merge
+   Needs TI) and re:TI-921 at PI rev 95, TI rung. TI-926 (TI rev 913): TI's
+   gate of FA-8 failed check-cg in pca_eng (CG-2 hp_en 9.9 NGD, CG-3
+   div_dinh); fixed at 6e8eba06c on gate-scratch/PI-pca (rok a kept flop,
+   div_in loads at beat 0 via div_b0h; worst enable 8.0, check-ngd 23.4,
+   run-rtl, formal, svh all pass); re:TI-926 at PI rev 96, TI rung.
+   Run the real check-cg --unit pca_eng before any scratch push:
+   cgbudget.py misses CG-2 depth and CG-3. Waiting on TI to merge
    it into TI-mig and land FA-8 in one gate-push. Next after that: move
    the beats into sim/pca's core (pca-fa8 holds the five-beat model core,
    uncommitted) and retire TI's adapter in pca_block.cpp.
@@ -93,7 +99,7 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   approved in conversation; IN-38).
 - SWEEP-13 (release e2c2d62f0, source 782156840) merged as db5587638.
   PI tab rev 92; bookmarks IN 105, RI 168, SW 44, PI 92, TI 904, WA 220, FA 122.
-  Now PI tab rev 95 (PI-37, re:TI-921); TI bookmark 908 (TI-921 read).
+  Now PI tab rev 96 (PI-37, re:TI-921, re:TI-926); TI bookmark 913 (TI-926 read).
 - PI-36 (P1, Needs TI, rung at rev 90 on Daniel's ask): FA-8's beat
   params and schema ahead of TI-840. Correction at rev 91: TI-840 waits on
   no one (IS's ISA text is written, CP-115 done); nothing asked of IS or CP.
