@@ -115,6 +115,10 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   clean -4.14% vs uniform NT; ~+2 NGD at D). AR 581 (.945122, rev 590; FA
   notified): A-42's uniform not-taken superseded; A-42's interface stands.
   Closed for AR.
+- TI-937 (TI rev 924, AR FYI): pin moved to f7c1a456 at af608e8da, citing
+  AR 534, but CCV_W_CODE_IMAGE (TI-910) is not in params there. The pinned
+  ISA has the quote (line 1787, value 24). AR 584 (.948344, rev 593; TI
+  notified) asks TI to land it or say why it waits. Watch TI's answer.
 - EI-29 (EI rev 62, Needs AR): sign dec_emit.feedback.json (cc_cd01h, DEC
   credit loop) and rule on ccp_cd01h as a cross-instance entry in ccv_dec's
   file. AR 583 (.947196, rev 592; FA and EI notified): FA signs, not AR

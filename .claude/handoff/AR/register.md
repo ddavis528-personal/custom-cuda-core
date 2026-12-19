@@ -2,7 +2,7 @@
 
 ## Register (doc JApHYjaUESeq8tsGMGXMU5)
 - **AR tab:** node bc521c46-9710, responses table m8yvbw8rqgz.2139.
-  - Latest row: AR 583 .947196 (tab rev 592); the next row inserts after it.
+  - Latest row: AR 584 .948344 (tab rev 593); the next row inserts after it.
   - DA tab latest row .156640 (rev 156, Daniel adopts MIU shape A, re MA 620).
   - A find-replace through the Docs update tool failed with a JSON parse error
     four times on 11-21; clarify in the notice instead of retrying.
@@ -32,7 +32,7 @@
   | SW | 8e904ad0-1626 |
   | IN | a6dde2ca-33a6 |
 
-- **Bookmarks** (revs read through, full sweep 12-15: nothing for AR; SW route 12-15 answered by AR 518): AR 592, TI 897, OA 704,
+- **Bookmarks** (revs read through, full sweep 12-15: nothing for AR; SW route 12-15 answered by AR 518): AR 593, TI 924, OA 704,
   OI 615, IS 250, RA 242, RI 143, CP 170, MA 627, SI 39, DA 157, Conventions 24,
   MI 256, DI 276, WA 180, WI 118, PI 87, SW 31, IN 125, SA 57, FA 143, EI 62 (IN tab node a6dde2ca-33a6;
   IN is session_01QPk2jw3NtEVZmPabxMgFrF, roster entry still null) (WA tab node c7e32865-f040, made by AR 11-30; WA is session_01QPk2jwgezMjVsZNHdwoLwG)
