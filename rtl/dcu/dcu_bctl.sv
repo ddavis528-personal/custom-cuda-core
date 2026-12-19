@@ -161,7 +161,6 @@
 `define CCV_CLK dcu_core_clk
 `define CCV_RST rst_r01h
 module dcu_bctl #(
-  parameter  int BANK  = 0,                                          // this bank
   parameter  int SLOTS = 4,                                          // ccv_miu_dcu_req slots
   parameter  int NB    = $clog2(ccv_params_pkg::CCV_DCU_BANKS),      // bank bits, 3
   parameter  int WS    = ccv_prov_pkg::CCV_W_DCU_SET,                // set index, 9
@@ -207,6 +206,7 @@ module dcu_bctl #(
 ) (
   input  logic                   dcu_core_clk,
   input  logic                   rst_n,
+  input  logic [NB-1:0]          bank_cr00h,     // the strap: this bank's index, tied in the parent (MA 649, IN-138)
   // H+1: the channel's leads, each slot's valid and its set's bank bits.
   input  logic [SLOTS-1:0]       rv_cc01h,
   input  logic [SLOTS*NB-1:0]    lsb_cc01h,
@@ -584,10 +584,14 @@ module dcu_bctl #(
   endfunction
 
   // ---- H+1: the lowest slot whose lead names this bank --------------------
+  // The strap's one-hot, for fbk's pick: from the strap alone, so no start
+  // point reaches it (IN-138).
+  logic [NBK-1:0] bkoh_cr00h;
+  assign bkoh_cr00h = NBK'(1) << bank_cr00h;
   logic [SLOTS-1:0] nm_cc01h, pk_cc01h;
   always_comb begin
     for (int s = 0; s < SLOTS; s++)
-      nm_cc01h[s] = rv_cc01h[s] && lsb_cc01h[s*NB +: NB] == NB'(BANK);
+      nm_cc01h[s] = rv_cc01h[s] && lsb_cc01h[s*NB +: NB] == bank_cr00h;
     for (int s = 0; s < SLOTS; s++) begin
       pk_cc01h[s] = nm_cc01h[s];
       for (int j = 0; j < s; j++) pk_cc01h[s] = pk_cc01h[s] && !nm_cc01h[j];
@@ -2102,7 +2106,7 @@ module dcu_bctl #(
   logic [WQ-1:0] d3e_q_cc04h;
   // The retry: granted (R+1), its D2 (R+2), its outcome (R+3).
   logic gnt_cc04h;
-  assign gnt_cc04h = rgv_cc04h && rgb_cc04h == WB'(BANK);
+  assign gnt_cc04h = rgv_cc04h && rgb_cc04h == WB'(bank_cr00h);
   logic rg1_q_cc04h, rg2_q_cc04h;
   // The miss-wait FIFO: entry indices, oldest first.
   logic [WQ*QD-1:0] mq_q_cc04h;
@@ -2475,7 +2479,7 @@ module dcu_bctl #(
   // tag-stale marking, the next increment's.
   logic fl_q_cc04h;
   always_ff @(posedge dcu_core_clk) begin
-    fl_q_cc04h <= !rst_r01h && flv_cc03h && fbk_cc03h[BANK];
+    fl_q_cc04h <= !rst_r01h && flv_cc03h && |(fbk_cc03h & bkoh_cr00h);
   end
   logic [WR-1:0] fs_cc03h;
   assign fs_cc03h = fwset_cc03h;
@@ -2676,7 +2680,7 @@ module dcu_bctl #(
   logic           nmg_cc04h;           // the payload's set in the margin
   logic [WR-1:0]   vck_nx_cc04h;
   logic            fln_cc03h;
-  assign fln_cc03h  = flv_cc03h && fbk_cc03h[BANK];
+  assign fln_cc03h  = flv_cc03h && |(fbk_cc03h & bkoh_cr00h);
   assign tsn_cc04h  = (pa_cc04h ? ps_cc04h : phd_cc04h ? hof_cc04h : fsel_q_cc04h) & {NFW{tk_cc04h}};
   assign sntn_cc04h = fsel_q_cc04h & {NFW{fl_q_cc04h && (pa_cc04h || nm_cc04h)}};
   // A slot whose set was pinned out ranks after every other candidate, so a
@@ -3165,6 +3169,9 @@ module dcu_bctl #(
   // !xv), so a waiting sd opens the gate only then (vent is read at te + 1).
   logic [NFW-1:0] sdn_cc04h;
   logic [WEB-1:0] vent_q_cc04h;
+  // vent's bank: the strap, flopped in the same gate (no path runs from the
+  // strap port straight to the output).
+  logic [WB-1:0]  vbk_q_cc04h;
   logic           ewt_q_cc04h;
   logic           ev_en_cc04h;
   always_comb begin
@@ -3181,6 +3188,7 @@ module dcu_bctl #(
       dpd_q_cc04h  <= rst_r01h ? '0 : vtn_cc04h & {NFW{hv_cc04h && vvl_cc04h}};
       sd_q_cc04h   <= rst_r01h ? '0 : sdn_cc04h;
       vent_q_cc04h <= vnt_cc04h;
+      vbk_q_cc04h  <= WB'(bank_cr00h);
     end
   end
   // ewt: a dirty victim waits and dcu_wb offers no buffer (one flop, ungated:
@@ -3190,7 +3198,7 @@ module dcu_bctl #(
   assign ewt_cc04h  = ewt_q_cc04h;
   assign vr_cc04h   = gevo_q_cc04h;
   assign evr_cc04h  = gevr_q_cc04h;
-  assign vent_cc04h = {WB'(BANK), vent_q_cc04h};
+  assign vent_cc04h = {vbk_q_cc04h, vent_q_cc04h};
   `CCV_ASSERT(bctl_ev_dirty_valid, !(|(dpd_q_cc04h & ~hw0_q_cc04h)))
   `CCV_ASSERT(bctl_ev_head, !te_cc04h || $onehot(che_cc04h))
   // The dirty-row read (dcu_bord's rv, rs): rvp the check's lead (|vs, from

@@ -202,3 +202,43 @@ its own session; past the limit its whole group gets SIGTERM, then SIGKILL
 is a failure with a name, not a stuck gate. check-cg's selftest holds it
 (a command that ignores SIGTERM is ended within 20 s; one inside its limit
 finishes), and fails if rss-run ignores the limit or check-cg passes none.
+
+## Gate records: where the gate's time goes (Daniel, 2026-12-19)
+
+Daniel deferred a third scope base (a peer's gated tip) until re-gating is
+shown to cost a real share of the gate's time, and asked for a way to
+measure that and every other runtime contribution. `tools/gate-times.py`
+does it; it reports and never gates.
+
+- **Recording (every agent, automatic).** After each gate it runs, green or
+  red, `gate-push.sh` appends the gate's record (`gate-times.py record`) to
+  `ccv-gate-times.jsonl` in the git common dir: commit, kind, result, wall
+  seconds, each section's seconds, the scope and its bases, and the files
+  under the first base with the sections each pulled in (200 kept, the rest
+  counted per section set). The record names its agent: `CCV_PREFIX`, else
+  the roster's prefix for the session, else `s-<session tail>`.
+- **Committing.** A pushed commit is always the gated one, so a record
+  cannot ride its own gate's push. The next push (`gate_times_flush`, before
+  regen) appends the pending records to `docs/gate-times/<PREFIX>.jsonl`,
+  commits them (`gate-times: gate records`), then gates and pushes that with
+  the change. A record already in the file is skipped, so a refused commit
+  leaves its records pending and a rerun adds nothing twice. It never fails
+  the push. One file per agent, appended only by its agent, so merges never
+  conflict there; `docs/gate-times/` maps to no section.
+- **Checked.** `gate-times.py check` (iface, every gate) refuses a line that
+  is not a v1 record or sits in another agent's file. The selftest holds
+  parsing, charges, the cap, flush (once per record, each in its own file)
+  and check, with five controls; six mutants each fail it.
+- **Reading.** `python3 tools/gate-times.py report --records docs/gate-times`:
+  per section (runs, seconds, share, mean), per agent (gates, section and wall
+  seconds), per gate, and per changed path the section time it pulled in,
+  shared equally among the files that pulled a section in. `regated
+  --records docs/gate-times --repo .`: of each scoped gate's section time,
+  how much re-gated work another agent had already gated (each file's
+  commits since the first base are all another session's, by their
+  Claude-Session trailer, and carried by another agent's origin branch).
+  Without `--records` both read this container's own `$CCV_LOGDIR` logs.
+- **First measure** (IN's 66 logs, 2026-12-19): cg 25%, ngd 17%, ooe_rtl
+  15% of section time; 37 of 66 gates ran every section, a third of that
+  time from gate-scope.py and verify.sh changes; re-gating peers' work was
+  17% of scoped section time, all of it in six peer-merge gates.

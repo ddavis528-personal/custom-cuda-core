@@ -78,10 +78,14 @@
 #include <string>
 #include <vector>
 
+#ifndef BCTL_BK
+#define BCTL_BK 0   // the bank this build drives (its strap bank_cr00h; cg-build.sh dcu_bctl_bk<k>, MA 647/649)
+#endif
+
 namespace {
 
 constexpr unsigned kSlots = 4, kNB = 3, kWS = 9, kWays = 8, kWI = ccv::prov::kWReqMiuDcu, kWF = ccv::prov::kDcuWaypredBits, kWR = kWS - kNB;
-constexpr unsigned kSets = 1u << kWR, kQD = 16, kAge = 16, kBank = 0, kWWY = 3, kLines = 24;
+constexpr unsigned kSets = 1u << kWR, kQD = 16, kAge = 16, kBank = BCTL_BK, kWWY = 3, kLines = 24;
 constexpr uint64_t kPinLife = 48;   // the bench's longest pin (dcu_park's entries drain)
 
 uint64_t g_seed = 0x5eed;
@@ -506,6 +510,7 @@ struct Bench {
     dut->rgv_cc04h = 0;
   }
   void reset() {
+    dut->bank_cr00h = kBank;   // the strap, as ccv_dcu ties it (MA 649)
     dut->rst_n = 0;
     quiet();
     for (unsigned i = 0; i < 4; ++i) edge();
@@ -641,7 +646,7 @@ struct Bench {
     for (unsigned s = 0; s < kSlots; ++s)
       if (int(s) != ls && rnd && g.below(3) == 0) {
         rv |= 1u << s;
-        lsbw |= (1 + g.below(7)) << (s * kNB);
+        lsbw |= ((kBank + 1 + g.below(7)) % 8) << (s * kNB);   // another bank
       }
     dut->rv_cc01h = rv;
     dut->lsb_cc01h = lsbw;
@@ -708,7 +713,7 @@ struct Bench {
         dut->rgb_cc04h = kBank;
       } else {
         dut->rgv_cc04h = rnd && g.below(2);
-        dut->rgb_cc04h = 1 + g.below(7);
+        dut->rgb_cc04h = (kBank + 1 + g.below(7)) % 8;   // another bank
       }
     }
     if (l2.valid && c >= 2) {
@@ -845,7 +850,7 @@ struct Bench {
     for (const FSlot &f : FS)
       if (f.gone > c) ++pend, busyBuf |= 1u << f.buf;
     dut->flv_cc03h = 0;
-    dut->fbk_cc03h = rnd ? g.below(256) & ~1u : 0;
+    dut->fbk_cc03h = rnd ? g.below(256) & ~(1u << kBank) : 0;   // other banks
     const bool nsdAim = g_nsdAim && Q.empty() && c >= 2 && l2.valid && !l2.won && l2.hit && !l2.drop && l2.op != 2;
     if ((flead || nsdAim) && pend < kNfw) {
       fNew.set = g.below(g_nset);

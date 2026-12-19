@@ -30,6 +30,12 @@
       "by": "MA (DCU tab, port NGD budgets, slice 2 part 3: dcu_bstd rdata out to dcu_bstm and dcu_fill, the RF's launch; live rev 263)",
       "date": "2026-12-11",
       "why": "The RFs' rdata straight to the port, no logic after it: check-ngd's macro launch at 16 x 256, 15.7. dcu_bstm and dcu_fill take it at that arrival (their rows: the merge select and its flop, the 8:1 route and fanout)."
+    },
+    "bank_cr00h": {
+      "strap": true,
+      "by": "DI (DI-285; MA 645 (c), IN-138)",
+      "date": "2026-12-19",
+      "why": "The bank strap: ccv_dcu ties it to this instance's bank index by a wire (gen-interim-top.py), so one unit measures every bank. A tied constant, no start point (IN-138)."
     }
   }
 }

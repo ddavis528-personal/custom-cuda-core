@@ -324,6 +324,12 @@
       "by": "DI, MA, DI-232",
       "date": "2026-12-15",
       "why": "Straight from a flop (the DCU tab's rev 104 rule: every output launches from a flop, budget 0)."
+    },
+    "bank_cr00h": {
+      "strap": true,
+      "by": "DI (DI-285; MA 645 (c), IN-138)",
+      "date": "2026-12-19",
+      "why": "The bank strap: ccv_dcu ties it to this instance's bank index by a wire (gen-interim-top.py), so one unit measures every bank. A tied constant, no start point (IN-138)."
     }
   }
 }

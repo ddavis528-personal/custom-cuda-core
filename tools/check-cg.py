@@ -2192,11 +2192,17 @@ endmodule
         self.harness_bin = os.path.join(hd, "cg_tb")
 
     def traces(self, vcds):
-        """Port snapshots per scenario, from the bench's VCDs."""
+        """Port snapshots per scenario, from the bench's VCDs. A strap
+        (Daniel, 2026-12-19) holds one value from the first reset on, as its
+        tie does: a trace that moves it measures no instance."""
         out = {}
         ports = sorted(set(self.nl.inputs()) | set(self.nl.outputs()))
+        held = straps(self.module, STRAPS_GIVEN) & set(self.nl.inputs())
         for sc, vcd in vcds.items():
             out[sc] = read_vcd(vcd, self.spec["bench"]["scope"], ports, self.spec["clock"])
+            for p, n in strap_moves(out[sc], held, self.spec.get("reset")):
+                self.errors.append("strap %s changes in scenario %s's trace (%d values): "
+                                   "a strap is tied, one value a run" % (p, sc, n))
         return out
 
     def replay(self, traces):
@@ -2618,11 +2624,12 @@ def source_findings(u, resets=None):
     that module cannot know it. RST-1: the reset port reaches nothing but the
     D pins of plain flops that capture it; every use of reset is from those."""
     nl, out = u.nl, []
+    tied = DFT_PINS | straps(u.module, STRAPS_GIVEN)     # straps: Daniel, 2026-12-19
     for key, g in sorted(nl.groups.items(), key=lambda kv: kv[1].name):
         if not g.gated:
             continue
         ins = nl.cone_inputs(g.e) | (nl.cone_inputs(g.r) if g.kind == "ER" else set())
-        ins -= DFT_PINS     # scan_en, test_en: tied off, by name alone (Daniel, 2026-11-28)
+        ins -= tied     # scan_en, test_en: tied off, by name alone (Daniel, 2026-11-28)
         if ins:
             f = Finding("CG-5", u.module, g.best,
                         "enable of %s comes from input %s, not only from the module's "
@@ -2631,7 +2638,7 @@ def source_findings(u, resets=None):
             f.inputs, f.cone = set(ins), getattr(g, "depth", None)
             out.append(f)
     for c, en in sorted(nl.icgs):
-        ins = nl.cone_inputs(en) - DFT_PINS
+        ins = nl.cone_inputs(en) - tied
         if ins:
             f = Finding("CG-5", u.module, {c}, "ICG %s's enable comes from input %s, not "
                         "only from the module's own flops" % (c, ", ".join(sorted(ins))), u.name)
@@ -3671,6 +3678,45 @@ def arrival(module, port, arrivals=None):
                              for vs in [v if isinstance(v, list) else [v]]
                              if any("arrival" in x for x in vs)}
     return _ARRIVALS[module].get(port, NGD_DEFAULT_ARRIVAL)
+
+
+_STRAPS = {}
+
+
+def straps(module, given=None):
+    """The module's straps (Daniel, 2026-12-19): inputs its <module>.ngd.json
+    declares {"strap": true}, each tied to a constant by every parent
+    (check-ngd's strap_ties). A tied constant is no other module's logic, so
+    it may reach an enable (CG-5), as scan_en and test_en do. `given`
+    ({module: set}) overrides the files (the selftest's)."""
+    if given is not None and module in given:
+        return set(given[module])
+    if module not in _STRAPS:
+        out = set()
+        for f in glob.glob(os.path.join(ROOT, "rtl", "**", module + ".ngd.json"), recursive=True):
+            for n, v in json.load(open(f)).get("ports", {}).items():
+                if isinstance(v, dict) and v.get("strap") is True:
+                    out.add(n)
+        _STRAPS[module] = out
+    return _STRAPS[module]
+
+
+STRAPS_GIVEN = None     # the selftest's {module: straps}
+
+
+def strap_moves(snaps, held, reset=None):
+    """[(strap, values)] for each strap in `held` that takes more than one
+    value in a trace's snapshots from the first reset on (all of them with
+    no reset): a tied port holds one."""
+    rname, neg = (reset.lstrip("!"), reset.startswith("!")) if reset else (None, False)
+    first = next((k for k, x in enumerate(snaps)
+                  if not rname or bool(x.get(rname, 0)) != neg), len(snaps))
+    out = []
+    for p in sorted(held):
+        vals = {x.get(p, 0) for x in snaps[first:]}
+        if len(vals) > 1:
+            out.append((p, len(vals)))
+    return out
 
 
 def cg5_waiver_refusal(w, f, arrivals=None):
@@ -5164,6 +5210,27 @@ def selftest():
            "CG-5 missed the reset port in an enable")
     expect(has("CG-5", "cg_fx_src", "u_icg", sf), "CG-5 missed an ICG enabled from an input")
     expect(not has("CG-5", "cg_fx_src", "b_q", sf), "CG-5 flagged a gate on a flop")
+    #     A strap (Daniel, 2026-12-19) is a tied constant, no other module's
+    #     logic: in_v declared one, a_q's gate passes; the reset still reaches
+    #     d_q's. Undeclared (above) it is CG-5's. A trace that moves a strap
+    #     after the first reset is refused; before it, or held, it is not.
+    global STRAPS_GIVEN
+    keep_s, STRAPS_GIVEN = STRAPS_GIVEN, {"cg_fx_src": {"in_v"}}
+    try:
+        ss = source_findings(u)
+    finally:
+        STRAPS_GIVEN = keep_s
+    expect(not has("CG-5", "cg_fx_src", "a_q", ss) and has("CG-5", "cg_fx_src", "d_q", ss),
+           "a declared strap into an enable was CG-5's, or it excused the reset: %s"
+           % [str(f) for f in ss if f.rule == "CG-5"])
+    tr = [{"rst": 0, "k": 2}, {"rst": 1, "k": 5}, {"rst": 0, "k": 5}, {"rst": 0, "k": 5}]
+    expect(strap_moves(tr, {"k"}, "rst") == [], "a strap set before the first reset, then "
+           "held, was refused: %s" % strap_moves(tr, {"k"}, "rst"))
+    tr[3]["k"] = 6
+    expect(strap_moves(tr, {"k"}, "rst") == [("k", 2)],
+           "strap control: a strap that moved after the reset passed")
+    expect(strap_moves(tr, {"k"}, "!rst") == [("k", 3)] and strap_moves(tr, {"k"}) == [("k", 3)],
+           "strap control: an active-low reset or none read the trace wrong")
     r1 = has("RST-1", "cg_fx_src", None, sf)
     expect(r1 and "reset pin of c_q" in r1[0].msg and "output port rst_o" in r1[0].msg
            and "logic into d_en" in r1[0].msg,

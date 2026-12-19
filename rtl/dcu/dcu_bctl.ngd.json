@@ -456,6 +456,12 @@
       "by": "DI, confirmed by MA (MA rev 601, DI-257 (3))",
       "date": "2026-12-17",
       "why": "dcu_wb's offer: its bank flop (oh_q_cc05h, taken at the offer) ANDed with its valid flop (ov_q_cc05h), 2.4 measured at dcu_wb's port; here the grant's cone (ch) to the hit-way and queue flops, 21.8 measured. MA rev 227 gave DI the writing of DCU budget files."
+    },
+    "bank_cr00h": {
+      "strap": true,
+      "by": "DI (MA 649; IN-138)",
+      "date": "2026-12-19",
+      "why": "The bank strap: ccv_dcu ties it to this instance's bank index (gen-interim-top.py), so one netlist serves every bank with nothing folded (Daniel, MA 649). A tied constant, no start point (IN-138)."
     }
   }
 }
