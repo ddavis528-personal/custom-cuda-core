@@ -300,6 +300,8 @@ void Core::step(uint64_t now, const In &in, Out &out) {
     if (x.pick_at <= now && pickGroup(x)) {
       x.pick_at = UINT64_MAX;
       x.a_go = now + 1;
+    } else if (x.pick_at <= now) {
+      latHold(x);   // P found no group: the first instruction waits on the tree
     }
   }
 
@@ -479,6 +481,7 @@ void Core::launch(const LaunchIn &l) {
   x.pick_at = now_ + 1;
   x.pick_all = true;
   x.start_cause = Stall::Redirect;   // counted with the redirect's bubble
+  latArm(x, LatK::Launch, now_);
   bin("launch");
 }
 
@@ -530,6 +533,7 @@ void Core::applyRedirect(unsigned s) {
   x.miss = Miss::None;
   x.prio = true;   // the redirected slot's first request: priority (2)
   x.start_cause = Stall::Redirect;
+  latArm(x, LatK::Redirect, x.redirect_at);
   // The redirect pick at t+1, without the tree (F6): the lower of the target
   // and the fall-through (or the stay PC), of the sides that have lanes;
   // the fairness override at its limit beats it (F14 (6)). P is now, A at
@@ -550,6 +554,7 @@ void Core::applyRedirect(unsigned s) {
   }
   if (!picked) {
     x.pick_at = now_ + 1;   // nothing to pick now: P re-evaluates from the tree
+    latHold(x);
   } else {
     x.a_go = brk("redirect-early") ? now_ : now_ + 1;
   }
@@ -707,6 +712,7 @@ void Core::decode(unsigned s, Out &) {
   // brk kill-issue: D issues at t+1 anyway.
   if ((kill_dblock_ && !brk("kill-issue")) || x.demoting || x.killed) {
     why = Stall::KillMig;
+    latHold(x);
     return done();
   }
   if (!x.stream) {
@@ -717,11 +723,13 @@ void Core::decode(unsigned s, Out &) {
     x.merge_bubble = false;
     bin("merge_bubble");
     why = Stall::Switch;
+    latHold(x);
     return done();
   }
   if (x.hold_ck >= 0) {
     bin("hold_branch_cycles");
     why = Stall::BranchHold;
+    latHold(x);
     return done();
   }
   // The min-PC trigger (F1, F14 (4)), from the registered tree: its lane is
@@ -737,9 +745,10 @@ void Core::decode(unsigned s, Out &) {
   // and the stream ends: the group fetches nothing after its fault.
   auto issueFault = [&](unsigned i, uint64_t va, const char *kind) {
     const bool ok = x.held ? x.ahead + 1 <= cfg_.held_ahead && x.credits >= 1 : x.credits >= 1;
-    if (!ok) { why = x.held ? Stall::HeldAhead : Stall::DecqCredits; return; }
+    if (!ok) { why = x.held ? Stall::HeldAhead : Stall::DecqCredits; latHold(x); return; }
     const unsigned chan = s * cfg_.per_warp + i;
-    if (pending_link_.size() > chan && !pending_link_[chan]) { why = Stall::LinkCredits; return; }
+    if (pending_link_.size() > chan && !pending_link_[chan]) { why = Stall::LinkCredits; latHold(x); return; }
+    latCheck(x, 0, true);
     InstrOut o;
     o.chan = chan;
     o.warp = x.warp;
@@ -770,7 +779,7 @@ void Core::decode(unsigned s, Out &) {
   };
   for (unsigned i = 0; i != cfg_.per_warp; ++i) {
     // The fairness override at its limit, r outside the group: D stops.
-    if (fairDue(x)) { why = Stall::Switch; break; }
+    if (fairDue(x)) { why = Stall::Switch; latHold(x); break; }
     // F7: an address out of the image block, reached (a jump's or the fall
     // through's carry out of the lane-PC add, or a redirect's target).
     if (x.fault_now && x.dpc == x.fault_at) { issueFault(i, x.dpc, "f_fetch_window"); break; }
@@ -791,12 +800,14 @@ void Core::decode(unsigned s, Out &) {
     if (!vis(2)) {
       if (faultReached()) { issueFault(i, x.dpc, x.fault_nx ? "f_fetch_noexec" : "f_fetch_window"); break; }
       why = x.start_cause != Stall::Idle ? x.start_cause : missStall(x);
+      if (x.miss != Miss::None && x.miss != Miss::Read) latHold(x);
       break;
     }
     const unsigned len = lengthOf(uint16_t(x.q[0].b | x.q[1].b << 8));
     if (!vis(len)) {
       if (faultReached()) { issueFault(i, x.dpc, x.fault_nx ? "f_fetch_noexec" : "f_fetch_window"); break; }
       why = x.start_cause != Stall::Idle ? x.start_cause : missStall(x);
+      if (x.miss != Miss::None && x.miss != Miss::Read) latHold(x);
       break;
     }
     // A merge (FI-6 (3)): D ends issue before the instruction at the
@@ -805,6 +816,7 @@ void Core::decode(unsigned s, Out &) {
       x.merge_wait = true;
       x.merge_pc = x.dpc;
       why = Stall::Switch;
+      latHold(x);
       break;
     }
     uint64_t w = 0;
@@ -820,7 +832,7 @@ void Core::decode(unsigned s, Out &) {
     // the rows the stubs carry issue; any other holds. brk wp-row-skip: no
     // hold (the assertion below must catch it).
     const bool row_held = cfg_.row_ok && branchLive(x) && !cfg_.row_ok(w, len);
-    if (row_held && !brk("wp-row-skip")) { bin("wp_row_hold"); why = Stall::RowHold; break; }
+    if (row_held && !brk("wp-row-skip")) { bin("wp_row_hold"); why = Stall::RowHold; latHold(x); break; }
     // The issue gate (F1), every term registered.
     // (1) Credits cover the slots (TI-46 (b)); an oversize instruction
     // borrows only from full credits; a held warp goes at most r past its
@@ -830,14 +842,14 @@ void Core::decode(unsigned s, Out &) {
     bool ok = x.held ? x.ahead + unsigned(n) <= cfg_.held_ahead && n <= x.credits
                      : n <= cfg_.decq_max ? n <= x.credits : full;
     if (brk("credit-over")) ok = true;
-    if (!ok) { why = x.held ? Stall::HeldAhead : Stall::DecqCredits; break; }
+    if (!ok) { why = x.held ? Stall::HeldAhead : Stall::DecqCredits; latHold(x); break; }
     // (2) A link credit for this slot of the binding group.
     const unsigned chan = s * cfg_.per_warp + i;
-    if (pending_link_.size() > chan && !pending_link_[chan]) { why = Stall::LinkCredits; break; }
+    if (pending_link_.size() > chan && !pending_link_[chan]) { why = Stall::LinkCredits; latHold(x); break; }
     // (3) A free checkpoint, if this is a branch, jump or ret.
     const bool takes = p.kind == Kind::Branch || p.kind == Kind::Jump || p.kind == Kind::Ret;
     int c = -1;
-    if (takes && (c = allocCkpt(x)) < 0) { why = Stall::CkptFull; bin("ckpt_full"); break; }
+    if (takes && (c = allocCkpt(x)) < 0) { why = Stall::CkptFull; bin("ckpt_full"); latHold(x); break; }
     // F15 (13)'s assertion: in the interim mode nothing issues past an
     // unresolved guarded branch of the stream.
     if (cfg_.hold_at_branch)
@@ -857,7 +869,8 @@ void Core::decode(unsigned s, Out &) {
       fail("fet: warp %u issues %llx for lanes %08x, of which %08x are not eligible (live %08x, waiting "
            "%08x, stopped %08x)", x.warp, (unsigned long long)x.dpc, x.group, x.group & ~eligible(x),
            x.live, x.waiting, x.stopped);
-    // Issue.
+    // Issue. F13 (2)'s live check times the first instruction after a cause.
+    latCheck(x, len, false);
     InstrOut o;
     o.chan = chan;
     o.warp = x.warp;
@@ -908,7 +921,21 @@ void Core::decode(unsigned s, Out &) {
       o.pred_taken = true;
       bin("jump");
       break;
-    case Kind::Branch: bin("branch"); break;
+    case Kind::Branch:
+      // F17 (3)'s knob, CCV_FET_PRED=btfn (FA-37): a guarded direct branch
+      // with a negative offset is predicted taken at D, on the jump's adder
+      // with the jump's bubble, its checkpoint kept with pred_taken 1. A
+      // forward branch stays not taken. If not every lane takes, OOE
+      // redirects with taken_mask and the target, and the redirect sends the
+      // rest to the checkpoint's fall-through (F6; OA 726).
+      // brk btfn-fwd: a forward branch predicted taken too.
+      if (cfg_.pred_btfn && (p.off < 0 || brk("btfn-fwd"))) {
+        target = next + uint64_t(2 * p.off);
+        o.pred_taken = true;
+        bin("btfn_taken");
+      }
+      bin("branch");
+      break;
     case Kind::Ret:
       // F5: out of the pick until its redirect; other groups go on.
       if (!brk("ret-nostop")) x.stopped |= x.group;
@@ -976,7 +1003,9 @@ void Core::decode(unsigned s, Out &) {
     ++issued;
     ++x.stream_len;
     x.start_cause = Stall::Idle;
-    if (p.kind == Kind::Jump) {
+    if (p.kind == Kind::Jump || o.pred_taken) {
+      // F15 (13)'s interim hold applies to a branch predicted taken too.
+      if (p.kind == Kind::Branch && cfg_.hold_at_branch && !brk("hold-skip")) x.hold_ck = c;
       // Nothing after a jump issues in its cycle; the bytes after it and A's
       // chunks in flight are discarded, and A starts at the target's chunk
       // next cycle with a head offset of target[3:0] (F14 (9)).
@@ -1000,6 +1029,7 @@ void Core::decode(unsigned s, Out &) {
       x.head_skip = unsigned(target % cfg_.chunk);
       x.a_go = brk("jump-free") ? now_ : now_ + 1;
       x.start_cause = Stall::Jump;
+      latArm(x, LatK::Jump, now_);
       x.fault_at = x.fault_vis = 0;
       x.fault_now = x.fault_nx = false;
       if (outWin(x, target)) faultAt(x, target, true, false, now_);
@@ -1044,6 +1074,7 @@ void Core::decode(unsigned s, Out &) {
       endStream(x);
       bin("switch");
       x.start_cause = Stall::Switch;
+      latArm(x, LatK::Switch, now_);
       if (brk("switch-early") && pickGroup(x)) x.a_go = now_ + 1;
       else x.pick_at = now_ + 1;
     }
@@ -1260,6 +1291,7 @@ void Core::restore(const MigState &m) {
   x.cnt = m.cnt;
   x.pick_at = now_ + (brk("restore-early") ? 1 : 2);
   x.start_cause = Stall::Redirect;
+  latArm(x, LatK::Restore, now_);
   bin("restore");
 }
 
@@ -1401,6 +1433,62 @@ void Core::invalidate() {
   bin("inval");
 }
 
+// ---- F13 (2)'s live checks --------------------------------------------------
+
+/// A cause lands: its slot's next first instruction is timed from t0.
+void Core::latArm(Slot &x, LatK k, uint64_t t0) {
+  x.lw = LatW();
+  x.lw.k = k;
+  x.lw.t0 = t0;
+}
+
+/// D issues the first instruction since the cause: exact against lat:: when
+/// nothing held it and its bytes came in one chunk by one path, else binned
+/// lat_<cause>_held. A launch or restore through the line buffer has no
+/// stated figure (binned held). Every run in both hosts checks these, so
+/// the kernels in the SV-hosted top run M0's microtests too (FI-24).
+void Core::latCheck(Slot &x, unsigned len, bool fault) {
+  const LatW w = x.lw;
+  if (w.k == LatK::None) return;
+  x.lw = LatW();
+  static const char *const kName[] = {"", "redirect", "launch", "restore", "jump", "switch"};
+  static const char *const kHeld[] = {"", "lat_redirect_held", "lat_launch_held", "lat_restore_held",
+                                      "lat_jump_held", "lat_switch_held"};
+  static const char *const kHit[][2] = {{"", ""},
+                                        {"lat_redirect_lb", "lat_redirect_ic"},
+                                        {"", "lat_launch_ic"},
+                                        {"", "lat_restore_ic"},
+                                        {"lat_jump_lb", "lat_jump_ic"},
+                                        {"lat_switch_lb", "lat_switch_ic"}};
+  const unsigned k = unsigned(w.k);
+  const bool straddle = x.dpc % cfg_.chunk + len > cfg_.chunk;
+  const bool lb = w.path == 1;
+  if (fault || w.held || straddle || !w.path || (lb && (w.k == LatK::Launch || w.k == LatK::Restore))) {
+    bin(kHeld[k]);
+    return;
+  }
+  const unsigned ic = lb ? 0 : lat::kLbMissExtra;
+  unsigned want = 0;
+  uint64_t got = now_ + 1 - w.t0;   // leaves at the end of U, d+1
+  switch (w.k) {
+  case LatK::Redirect: want = lb ? lat::kRedirectLb : lat::kRedirectIc; break;
+  case LatK::Launch: want = lat::kLaunchIc; break;
+  case LatK::Restore: want = lat::kRestoreIc; break;
+  case LatK::Jump: want = 1 + lat::kJumpBubble + ic; got = now_ - w.t0; break;
+  case LatK::Switch: want = 1 + lat::kSwitchEmpty + ic; got = now_ - w.t0; break;
+  case LatK::None: break;
+  }
+  // brk lat-skew: the check expects a cycle more (its own control).
+  if (brk("lat-skew")) ++want;
+  if (got != want)
+    fail("fet: warp %u's first instruction at %llx after its %s at %llu took %llu cycles through the %s, "
+         "expected %u (F13 (2), nothing held it)",
+         x.warp, (unsigned long long)x.dpc, kName[k], (unsigned long long)w.t0, (unsigned long long)got,
+         lb ? "line buffer" : "I-cache", want);
+  else
+    bin(kHit[k][lb ? 0 : 1]);
+}
+
 Stall Core::missStall(const Slot &x) const {
   switch (x.miss) {
   case Miss::Fill: return Stall::IcMiss;
@@ -1448,11 +1536,13 @@ void Core::access(unsigned s, size_t occ) {
   if (x.lb_valid && x.lb_line == line) {
     if (x.lb_at > now_) {   // the line is still loading (to c6 at two accesses a line)
       bin("lb_load_wait");
+      latHold(x);
       return;
     }
     // F14 (9): a chunk from the line buffer while the registered occupancy
     // leaves room for it.
-    if (occ + cfg_.chunk > cfg_.byteq) return;
+    if (occ + cfg_.chunk > cfg_.byteq) { latHold(x); return; }
+    if (!x.lw.path) x.lw.path = 1;
     pushChunk(x, va, &x.lb[va % cfg_.line], now_ + 1);
     x.a_next += cfg_.chunk;
     bin("lb_hit");
@@ -1462,8 +1552,25 @@ void Core::access(unsigned s, size_t occ) {
   // FI-20 (4)): queue room gates only the chunk's entry at c4. brk
   // early-off: it waits for room, as before F16.
   if (brk("early-off") && occ + cfg_.chunk > cfg_.byteq) return;
+  if (cfg_.perfect_line) {
+    std::vector<uint8_t> data;
+    if (cfg_.perfect_line(line, data)) {
+      // CCV_FET_PERFECT: a hit granted at once, no ITLB and no banks.
+      x.miss = Miss::Read;
+      x.miss_line = line;
+      x.lead.on = true;
+      x.lead.at = now_ + 4;
+      x.lead.lb_at = now_ + (accesses() == 1 ? 5 : 7);
+      x.lead.va = va;
+      x.lead.data = std::move(data);
+      if (!x.lw.path) x.lw.path = 2;
+      bin("perfect_hit");
+      return;
+    }
+  }
   x.miss = Miss::Port;
   x.miss_line = line;
+  if (!x.lw.path) x.lw.path = 2;
   bin("lb_miss");
 }
 

@@ -14,6 +14,7 @@
 //        fet-test --count    the number of tests and controls
 //===----------------------------------------------------------------------===//
 #include "fet_core.h"
+#include "ccv_params.h"
 
 #include <algorithm>
 #include <cstdarg>
@@ -32,20 +33,22 @@ using namespace ccv::fet;
 namespace {
 
 // ---- The spec's numbers (FET tab), at FET's ports --------------------------
-constexpr uint64_t kRedirectLbHit = 4;   // F6, F12: first instruction at the end of t+4
-constexpr uint64_t kRedirectIcHit = 8;   // F6, F16 (3): t+8 on an I-cache hit
-constexpr uint64_t kLaunchIcHit = 8;     // F12, F16 (3): launch to first fetch, I-cache hit
-constexpr uint64_t kJumpBubble = 1;      // F1, F14 (4): D at d, the target's D at d+2
-constexpr uint64_t kLbMissExtra = 4;     // F2, F16 (3): a line-buffer miss that hits the I-cache
+// F13 (2)'s stated latencies are lat:: (fet_core.h), which the live checks
+// read too; the kill ack's bound is the param (FI-24).
+constexpr uint64_t kRedirectLbHit = lat::kRedirectLb;   // F6, F12: first instruction at the end of t+4
+constexpr uint64_t kRedirectIcHit = lat::kRedirectIc;   // F6, F16 (3): t+8 on an I-cache hit
+constexpr uint64_t kLaunchIcHit = lat::kLaunchIc;       // F12, F16 (3): launch to first fetch, I-cache hit
+constexpr uint64_t kJumpBubble = lat::kJumpBubble;      // F1, F14 (4): D at d, the target's D at d+2
+constexpr uint64_t kLbMissExtra = lat::kLbMissExtra;    // F2, F16 (3): a line-buffer miss that hits the I-cache
 constexpr uint64_t kFillToUse = 1;       // F16 (4): fill lands at t, D at t+1
-constexpr uint64_t kSwitchEmpty = 2;     // F14 (4): a min-PC switch, D at d then d+3
+constexpr uint64_t kSwitchEmpty = lat::kSwitchEmpty;   // F14 (4): a min-PC switch, D at d then d+3
 constexpr uint64_t kFairEmpty = 1;       // F14 (4): the override's switch, P overlapped
 constexpr uint64_t kMergeBubble = 1;     // FI-6 (3): D at d, the merge PC's at d+2
 constexpr uint64_t kReleaseToP = 2;      // F14 (5): a release at t, P at t+2
 constexpr uint64_t kPToD = 2;            // F14 (4): P at d+1, its D at d+3 (line-buffer hit)
 constexpr uint64_t kStaleToP = 2;        // FI-16 (b): a stop at d, P at d+2 past the stale tree
-constexpr uint64_t kRestoreIcHit = 9;    // F13, F16 (3): ccv_pca_fet_mig to first fetch, I-cache hit
-constexpr unsigned kKillAckBound = 8;    // CCV_FET_KILL_ACK_BOUND (prov., FA-19; Cfg's default)
+constexpr uint64_t kRestoreIcHit = lat::kRestoreIc;   // F13, F16 (3): ccv_pca_fet_mig to first fetch, I-cache hit
+constexpr unsigned kKillAckBound = ccv::prov::kFetKillAckBound;   // CCV_FET_KILL_ACK_BOUND (prov., FA-23 (1))
 
 // ---- Encodings (ISA v1.9, section 3) ----------------------------------------
 struct Asm {
@@ -303,7 +306,7 @@ struct Ctx {
     va_end(ap);
     why = b;
   }
-  Cfg cfg() const { Cfg c; c.brk = brk; return c; }
+  Cfg cfg() const { Cfg c; c.brk = brk; c.kill_ack_bound = kKillAckBound; return c; }
   void clean(const Harness &h) {
     expect(h.fails.empty(), "core: %s", h.fails.empty() ? "" : h.fails.front().c_str());
     std::string w;
@@ -690,6 +693,51 @@ void tJump(Ctx &c) {
   c.expect(h.core.ckptLive(1) == 0x3, "jumps' checkpoints live %x, expected 3", h.core.ckptLive(1));
 }
 
+/// F13 (2) live (FI-24): FET times every stated latency in every run, both
+/// hosts, so the kernels in the SV-hosted top run the microtests too. On
+/// tJump's program: the launch, the jump in the line and the jump out of it
+/// are each checked once, and none fails. The same program with the jump
+/// let through a cycle early (jump-free) or a line-buffer miss with no
+/// I-cache read (lb-miss-free) must fail the live check itself; lat-skew is
+/// its own control.
+void tLive(Ctx &c) {
+  auto run = [&](const std::string &brk, Harness *&out) {
+    Cfg cfg = c.cfg();
+    if (!brk.empty()) cfg.brk = brk;
+    out = new Harness(cfg);
+    Harness &h = *out;
+    Asm a(0x40000);
+    for (unsigned k = 0; k != 8; ++k) a.alu(1 + k);
+    a.bra(a.pc() + 4 + 8);   // over two ops, same line
+    a.alu(2); a.alu(3);
+    a.alu(4);
+    a.bra(0x40100);          // to another line, warm
+    a.padTo(0x40100);
+    a.alu(5);
+    a.alu(6);
+    a.exit();
+    h.load(a);
+    const uint64_t t0 = warm(h, a.base, a.pc());
+    h.bins.clear();
+    h.launch(t0, 1, 1, a.base);
+    h.runTo(t0 + 80);
+  };
+  Harness *h = nullptr;
+  run("", h);
+  c.clean(*h);
+  for (const char *b : {"lat_launch_ic", "lat_jump_lb", "lat_jump_ic"})
+    c.expect(h->bins[b] == 1, "%s: %llu, expected 1", b, (unsigned long long)h->bins[b]);
+  delete h;
+  if (!c.brk.empty()) return;   // a control runs the program once, above
+  for (const char *k : {"jump-free", "lb-miss-free"}) {
+    run(k, h);
+    bool live = false;
+    for (const std::string &f : h->fails) live = live || f.find("F13 (2)") != std::string::npos;
+    c.expect(live, "with %s the live check did not fire", k);
+    delete h;
+  }
+}
+
 /// Short, call and call.short jumps: targets by their own offset fields.
 void tJumpForms(Ctx &c) {
   Harness h(c.cfg());
@@ -716,6 +764,65 @@ void tJumpForms(Ctx &c) {
 
 /// A redirect: the first corrected instruction at t+4 from the line buffer,
 /// t+8 from the I-cache (F16 (3)); the epoch stamped from the flop (F6, F14 (3)).
+/// F17 (3)'s knob, CCV_FET_PRED=btfn (FA-37): a backward guarded branch is
+/// predicted taken at D, pred_taken 1 with its checkpoint, the target's D
+/// a jump's bubble on; a forward one stays not taken; without the knob the
+/// backward one is not taken (F5). A redirect with no lane taken sends the
+/// group to the checkpoint's fall-through (F6, OA 726).
+void tBtfn(Ctx &c) {
+  for (int on = 0; on != 2 && c.ok; ++on) {
+    Cfg cfg = c.cfg();
+    cfg.pred_btfn = on;
+    Harness h(cfg);
+    Asm a(0x70000);
+    a.alu(1);
+    const uint64_t top = a.alu(2);
+    a.alu(3);
+    const uint64_t bwd = a.braPred(top);
+    const uint64_t fwd = a.braPred(0x70040);
+    for (unsigned k = 0; k != 6; ++k) a.alu(10 + k);
+    a.exit();
+    a.padTo(0x70040);
+    a.alu(99);
+    a.exit();
+    h.load(a);
+    const uint64_t t0 = warm(h, a.base, a.pc());
+    h.sent.clear();
+    h.free_jumps = -1;
+    h.launch(t0, 1, 2, a.base);
+    h.runTo(t0 + kLaunchIcHit + 6);
+    const Sent *sb = h.firstAt(bwd, t0);
+    c.expect(sb && sb->i.kind == Kind::Branch && sb->i.pred_taken == bool(on),
+             "the backward branch was fetched %s, expected %s", sb && sb->i.pred_taken ? "taken" : "not taken",
+             on ? "taken" : "not taken");
+    if (!c.ok) return;
+    if (!on) {
+      const Sent *sf = h.firstAt(fwd, t0);
+      c.expect(sf && sf->i.d_cycle == sb->i.d_cycle + 1 && !sf->i.pred_taken,
+               "without the knob the forward branch does not follow at D d+1, not taken");
+      continue;
+    }
+    const Sent *st = h.firstAt(top, sb->at);
+    c.expect(st && st->i.d_cycle - sb->i.d_cycle == 1 + kJumpBubble, "the target's D %llu after, expected %llu",
+             (unsigned long long)(st ? st->i.d_cycle - sb->i.d_cycle : 0), (unsigned long long)(1 + kJumpBubble));
+    c.expect(!h.firstAt(fwd, t0), "the fall-through was fetched past a branch predicted taken");
+    // OOE finds no lane taken: the group goes to the fall-through.
+    const uint64_t t = h.now;
+    h.redirect(t, 1, 2, sb->i.ckpt, top, 5, 0u);
+    h.runTo(t + 20);
+    c.clean(h);
+    const Sent *sf = nullptr;
+    for (const Sent &s : h.sent)
+      if (!sf && s.i.epoch == 5 && s.at > t) sf = &s;
+    c.expect(sf && sf->i.pc == fwd && sf->at == t + kRedirectLbHit,
+             "after the redirect: %llx at %llu, expected the fall-through %llx at %llu",
+             (unsigned long long)(sf ? sf->i.pc : 0), (unsigned long long)(sf ? sf->at : 0),
+             (unsigned long long)fwd, (unsigned long long)(t + kRedirectLbHit));
+    c.expect(sf && sf->i.kind == Kind::Branch && !sf->i.pred_taken, "the forward branch was predicted taken");
+    c.expect(h.bins["btfn_taken"] >= 1, "btfn_taken: %llu", (unsigned long long)h.bins["btfn_taken"]);
+  }
+}
+
 void tRedirect(Ctx &c) {
   for (int far = 0; far != 2 && c.ok; ++far) {
     Harness h(c.cfg());
@@ -1977,8 +2084,8 @@ void tFaultWrongPath(Ctx &c) {
 struct Test { const char *name; void (*fn)(Ctx &); };
 const Test kTests[] = {
     {"predecode", tPredecode},       {"cold_launch", tColdLaunch}, {"launch_warm", tLaunchWarm},
-    {"port_rate", tPortRate},       {"jump_wait", tJumpWait},       {"fill_drop", tFillDrop},       {"straight", tStraight},         {"jump", tJump},              {"jump_forms", tJumpForms},
-    {"redirect", tRedirect},         {"credits", tCredits},        {"ckpt_full", tCkptFull},
+    {"port_rate", tPortRate},       {"jump_wait", tJumpWait},       {"fill_drop", tFillDrop},       {"straight", tStraight},         {"jump", tJump},              {"live", tLive},              {"jump_forms", tJumpForms},
+    {"redirect", tRedirect},         {"btfn", tBtfn},         {"credits", tCredits},        {"ckpt_full", tCkptFull},
     {"age_matrix", tAgeMatrix},      {"hold_at_branch", tHoldAtBranch}, {"row_hold", tRowHold},
     {"stale_gen", tStaleGen},        {"shared_fill", tSharedFill}, {"one_walk", tOneWalk},
     {"gen_wrap", tGenWrap},          {"kill_late", tKillLate},
@@ -1995,7 +2102,7 @@ const Test kTests[] = {
 
 /// The negative controls (Cfg::brk), each with the test that must catch it.
 const char *const kControls[] = {
-    "predecode-len", "predecode-format", "redirect-early", "jump-free", "lb-miss-free", "credit-over",
+    "predecode-len", "predecode-format", "lat-skew", "btfn-fwd", "redirect-early", "jump-free", "lb-miss-free", "credit-over",
     "ckpt-over",     "stale-gen-load", "fill-dup", "early-off",   "epoch-early",   "hold-skip",     "wp-row-skip",
     // Slice 2.
     "switch-early",  "merge-free",     "fair-late", "fair-off",     "ret-nostop",    "stale-pick",
@@ -2035,11 +2142,13 @@ int main(int argc, char **argv) {
     std::printf("%zu\n", sizeof kTests / sizeof kTests[0] + sizeof kControls / sizeof kControls[0]);
     return 0;
   }
-  if (argc > 1 && std::strcmp(argv[1], "--pairs") == 0) {
-    // F13's same-cycle pairings the tests reach, with every bin by name.
+  if (argc > 1 && (std::strcmp(argv[1], "--pairs") == 0 || std::strcmp(argv[1], "--lat") == 0)) {
+    // F13's same-cycle pairings (--pairs) or F13 (2)'s live latency checks
+    // (--lat) the tests reach, every bin by name.
+    const char *pre = argv[1][2] == 'p' ? "pair_" : "lat_";
     runAll("", true, nullptr);
     for (const auto &b : Harness::allBins())
-      if (b.first.rfind("pair_", 0) == 0) std::printf("%s %llu\n", b.first.c_str(), (unsigned long long)b.second);
+      if (b.first.rfind(pre, 0) == 0) std::printf("%s %llu\n", b.first.c_str(), (unsigned long long)b.second);
     return 0;
   }
   const bool controls = argc > 1 && std::strcmp(argv[1], "--controls") == 0;
