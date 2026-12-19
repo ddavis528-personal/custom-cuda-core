@@ -421,7 +421,7 @@ OUT = {
     "dcu_mlc_probe_ack_payload": ("cat:[prb.arid_cc06h, prb.aack_cc06h, prb.adata_cc06h]", "prb: the payload a cycle on"),
     "dcu_cru_err_valid":   ("0", "tied: no dcu_err yet"),
     "dcu_cru_err_payload": ("0", "tied: no dcu_err yet"),
-    "cru_dcu_cfg_credit":  ("0", "tied 0, interim: pfcfg has no credit output"),
+    "cru_dcu_cfg_credit":  ("pfcfg.crd_cc03h", "pfcfg: the access's credit in 03, a flop of its landing valid"),
     "cru_dcu_cfg_stall":   ("0", "no stall source"),
     "dcu_cru_cfg_rsp_valid":   ("pfcfg.rv_cc04h", "pfcfg: the response valid in 04"),
     "dcu_cru_cfg_rsp_payload": ("pfcfg.rdata_cc05h", "pfcfg: cfg_rdata in 05"),

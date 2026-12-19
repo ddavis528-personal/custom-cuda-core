@@ -1298,6 +1298,7 @@ module ccv_dcu (
   logic [0:0] cred_cv_cc05h;
   logic [7:0] cred_ent_cc06h;
   logic [7:0] cred_std_cc06h;
+  logic [0:0] pfcfg_crd_cc03h;
   logic [0:0] pfcfg_rv_cc04h;
   logic [31:0] pfcfg_rdata_cc05h;
   logic [0:0] pfcfg_nl_cc04h;
@@ -4406,6 +4407,7 @@ module ccv_dcu (
     .cop_cc02h(cru_dcu_cfg_payload.cfg_op),
     .caddr_cc02h(cru_dcu_cfg_payload.cfg_addr),
     .cwdata_cc02h(cru_dcu_cfg_payload.cfg_wdata),
+    .crd_cc03h(pfcfg_crd_cc03h),
     .rv_cc04h(pfcfg_rv_cc04h),
     .rdata_cc05h(pfcfg_rdata_cc05h),
     .kv_cc02h(tp_pfcfg_kv_cc02h),
@@ -4528,7 +4530,7 @@ module ccv_dcu (
   assign dcu_cru_err_valid = '0;
   assign dcu_cru_err_payload = '0;
   assign dcu_cru_err_wake = wake_ow_cc06h[5];
-  assign cru_dcu_cfg_credit = '0;
+  assign cru_dcu_cfg_credit = pfcfg_crd_cc03h;
   assign cru_dcu_cfg_stall = '0;
   assign dcu_cru_cfg_rsp_valid = pfcfg_rv_cc04h;
   assign dcu_cru_cfg_rsp_payload = pfcfg_rdata_cc05h;

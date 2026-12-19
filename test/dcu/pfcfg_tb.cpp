@@ -10,8 +10,9 @@
 // fields, their clamps, CLEAR, FREEZE holding the counters, the read-only
 // counters and unmapped addresses (MA rev 520, rev 528, MA-72 (3) resets).
 // --cg <idle|medium|high> <vcd> runs one clock-gating scenario
-// (tools/check-cg.py). --control noclamp models the fields unclamped; it
-// must fail.
+// (tools/check-cg.py). The access's credit is checked the cycle after it
+// lands (crd_cc03h). --control noclamp models the fields unclamped, and
+// --control credlate the credit a cycle late; each must fail.
 //===----------------------------------------------------------------------===//
 #include "Vdcu_pfcfg.h"
 #include "verilated.h"
@@ -27,6 +28,8 @@
 #include <string>
 
 namespace {
+
+bool g_credlate = false;   // --control credlate
 
 constexpr unsigned kNk = 6, kWk = 4, kNst = 32, kNms = 16, kNq = 4;
 
@@ -187,6 +190,7 @@ struct Bench {
       if (got != want) fail(what);
     };
     chk(dut->rv_cc04h, rvq, "rv_cc04h differs");
+    chk(dut->crd_cc03h, g_credlate ? rvq : avq, "crd_cc03h differs");
     if (rdv) chk(dut->rdata_cc05h, rdata, "rdata_cc05h differs");
     chk(dut->clr_cc04h, clr, "clr_cc04h differs");
     chk(dut->en_cc04h, r.en, "en differs");
@@ -286,6 +290,7 @@ int main(int argc, char **argv) {
   for (int i = 1; i + 1 < argc; ++i) {
     if (!std::strcmp(argv[i], "--control")) {
       if (!std::strcmp(argv[i + 1], "noclamp")) ctl = true;
+      else if (!std::strcmp(argv[i + 1], "credlate")) g_credlate = true;
       else {
         std::fprintf(stderr, "pfcfg: unknown control %s\n", argv[i + 1]);
         return 2;
