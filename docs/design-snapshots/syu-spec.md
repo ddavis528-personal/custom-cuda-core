@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=SYU rev=120 exported=2026-12-19 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *SYU*, at revision 120 on 2026-12-19 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=SYU rev=123 exported=2026-12-19 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *SYU*, at revision 123 on 2026-12-19 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # SYU — barrier synchronisation unit
 
@@ -422,9 +422,9 @@ One instance, about 1,300 flops. It holds what the model keeps in `barq_`, `opq_
 
 **Outputs** (flops, each with a keep copy; one-hot at the source, R1, a keep copy per 4 slices where the slices read them):
 
-- **fx**, the D/X register (the model’s `x_.r` and its D fields): valid, warp, slot, id, kind, issue, guard, aux, held, and entry = base\[slot\] + id. bar’s X reads it, and bar also reads `rv_at_d` from its own row-valid. The slices’ X lead (S14’s event table, S15’s ‘bar’s X flops’) is fx’s valid, its one-hot context and its kind classes. Only the parent wiring changes; syu\_ctx’s ports stay.
+- **fx**, the D/X register (the model’s `x_.r` and its D fields): valid, warp, slot, id, kind, issue, guard, aux, held, and entry = base\[slot\] + id. bar’s X reads it, and bar also reads `rv_at_d` from its own row-valid. The slices’ X lead (S14’s event table, S15’s ‘bar’s X flops’) is fx’s valid, its one-hot context and its kind classes. Only the parent wiring changes; syu\_ctx’s ports stay. bar’s X-to-M gate opens on bar’s own flop: front’s vb, queue-non-empty and fx-valid flops, flopped a cycle (a superset), with M’s valid loaded as data from fx’s valid. front’s take is logic and never leaves front (NGD-5) (SI-16 (1)).
 - **For bar’s array read:** queue-non-empty, the landing flop `vb`, and the queue-head warp.
-- **O1** (the lead): valid and the op’s contexts one-hot (op 1 its warp\_mask, ops 2 and 3 the warp, op 0 none). **O2** (the op): valid, the op decoded, slot, last\_lanes, the warp one-hot, op 1’s warp\_mask, and op 0’s contexts from the slot table (re:SI-9 (2nd)). bar reads O2 for its own slot copy and live.
+- **O1** (the lead): valid and the op’s contexts one-hot (op 1 its warp\_mask, ops 2 and 3 the warp, op 0 none). **O2** (the op): valid, the op decoded, slot, last\_lanes, the warp one-hot, op 1’s warp\_mask, and op 0’s contexts. Those are read from the slot table at O1 into O2’s flops, ORed with a same-slot op 1 then in O2 (re:SI-9 (2nd); SI-16 (6)). bar reads O2 for its own slot copy and live.
 - **Kill:** the boundary flops `kmask` and `kep`, and the valid’s flop.
 - `frsv`: D reserved a cru credit last cycle.
 - `fhold`: front holds a masked context, in a queue or fx (killCheck’s front part).
@@ -461,7 +461,7 @@ A blocked report blocks the ops behind it, as in the model.
 
 - **Writes** come from O2 at M: op 1 sets the slot, op 0 clears it. Each slot is one gate enabled by O2’s valid, its op and its slot, all front’s flops.
 - **D reads** by the report’s slot: base for the entry, count and valid for the assertions.
-- **O2 reads** op 0’s warp\_mask for its contexts.
+- **O**1 reads op 0’s warp\_mask for its contexts, into O2.
 - **bar** writes its own copy from the same O2 at the same M (S14), so no field crosses at D.
 
 **The op pipe.** O1 and O2 move as X and M do: they hold under `xhold`, as a data select. O1 is decoded at the source for the slices’ leads (R1). O2 applies at M after the cycle’s report record (P1).

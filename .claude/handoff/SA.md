@@ -147,6 +147,8 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   superset lead flop); receiving ends flopped at the RTL top (wrapper boundary flop = R). New model
   changes P6 (D takes at landing: arrived+1-bnd_rx<=now) and P7 (check hold from check set at cycle
   start + fx/M look-ahead). front's gates open only on its own flops; foreign reads are data selects.
+  SI-16 (SI's crossed draft) ANSWERED (SA tab rev 54, SYU rev 123): bar's X->M gate = own superset
+  flop; kill_valid leads mask per schema (no waiver); op 0 ctxs read at O1 into O2.
   Open Q to SI: is fx what syu_ctx's X lead input takes. Next from SA: syu_bar split ruling, then the
   top (ccv_syu: clock, CSR responder).
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
@@ -159,7 +161,7 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
 - Bookmarks: AR 589, OA 705, IS 250, TI 861, OI 611, CP 191, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 50,
-  FA 51, SA 53, SI 30, DA 155, WA 209. 
+  FA 51, SA 54, SI 31, DA 155, WA 209. 
 - Newest SWEEP source merged: 7821568 (2026-12-18).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
