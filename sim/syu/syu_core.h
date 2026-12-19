@@ -138,6 +138,15 @@ struct Knobs {
   /// clocked: no lead, no wake bit, no deferred clear. CCV_SYU_P5=0 drops
   /// it, for the cycle comparison only.
   bool p5 = true;
+  /// S17 (P7): D's check hold reads the check set as the cycle starts, with
+  /// the look-ahead over fx and bar's M. CCV_SYU_P7=0 drops it, for the
+  /// cycle comparison only.
+  bool p7 = true;
+  /// S17 (P6): bnd_rx of ccv_ooe_syu_bar's and ccv_rau_syu_alloc's
+  /// receiving ends (params/links.json), 1 where the wrapper's boundary flop
+  /// is R. D takes a message at arrived + 1 - bnd_rx: at landing behind a
+  /// flopped end, a cycle after it otherwise, as the model always has.
+  unsigned bnd_bar = 0, bnd_op = 0;
 };
 
 /// The hooks the block gives the core: the kernel's check bookkeeping and
@@ -221,6 +230,9 @@ public:
   /// One cycle. Returns the messages A launches this cycle.
   std::vector<Send> cycle(uint64_t now, const Inputs &in);
   /// What this cycle took from each queue (the credits to release).
+  /// S17 (P6): the receiving ends' bnd_rx, as the host reads them from the
+  /// link table (Knobs::bnd_bar, bnd_op); a test sets them here.
+  void setBndRx(unsigned bar, unsigned op) { kn_.bnd_bar = bar; kn_.bnd_op = op; }
   unsigned barTaken() const { return bar_taken_; }
   unsigned opTaken() const { return op_taken_; }
 
@@ -363,6 +375,12 @@ private:
   uint64_t hold_run_ = 0;           ///< cycles the current D hold has lasted
   uint64_t check_run_ = 0;          ///< cycles the current check hold has lasted
   bool held_ = false;               ///< X held this cycle behind a counted report
+  /// S17 (P7): what D's check hold reads, as the cycle starts: each slot's
+  /// any-check flop (bar's chk_any), and fx's and bar's M report as
+  /// (valid, slot, exit or n = 0 init), the look-ahead.
+  uint8_t chk0_ = 0;
+  struct Ahead { bool v = false; unsigned slot = 0; };
+  Ahead fx0_, m0_;
 
   // Kill (S9).
   bool kill_pending_ = false, kill_acked_ = false;
@@ -453,6 +471,8 @@ private:
   void cruSend(unsigned c, uint32_t count);
   /// A control by S12's name, or by the skeleton stub's name for the same
   /// rule, so one CCV_BREAK means one thing in either block.
+  unsigned bndBar() const { return brk("syu-take-late") ? 0 : kn_.bnd_bar; }
+  unsigned bndOp() const { return brk("syu-take-late") ? 0 : kn_.bnd_op; }
   bool brk(const char *n) const {
     return kn_.brk == n || (kn_.brk == "syu-wait-ignores-guard" && std::string(n) == "guard-false-waits");
   }

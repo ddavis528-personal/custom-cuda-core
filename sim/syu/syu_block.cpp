@@ -111,11 +111,20 @@ public:
   const char *kind() const override { return "syu"; }
 
 private:
+  /// S17 (P6): whether a receiving end holds the boundary flop (bnd_rx).
+  static unsigned bndRx(unsigned chan) {
+    for (const ChanInst &ci : kChanInsts)
+      if (ci.chan == chan) return ci.bnd_rx;
+    return 0;
+  }
   static S::Knobs knobs(const Kernel &k) {
     S::Knobs n;
     n.brk = k.brk;
     n.cru = envu("CCV_SYU_CRU", 1) != 0;
     n.p5 = envu("CCV_SYU_P5", 1) != 0;
+    n.p7 = envu("CCV_SYU_P7", 1) != 0;
+    n.bnd_bar = bndRx(chanId("ccv_ooe_syu_bar"));
+    n.bnd_op = bndRx(chanId("ccv_rau_syu_alloc"));
     return n;
   }
 

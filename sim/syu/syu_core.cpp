@@ -83,6 +83,19 @@ std::vector<Send> Core::cycle(uint64_t now, const Inputs &in_raw) {
   kvoid_now_ = 0;
   held_ = false;
   ++st_.cycles;
+  // S17 (P7): D's check hold reads bar's flops as the cycle starts, before
+  // the kill voids fx or M and before M sets or the drain clears a bit.
+  chk0_ = 0;
+  for (unsigned s = 0; s != kSlots; ++s)
+    if (check_[s]) chk0_ |= uint8_t(1u << s);
+  const auto ahead = [&](const Stage &g) {
+    Ahead a;
+    a.v = g.valid && (g.r.kind == kExit || (g.r.kind == kInit && (g.r.aux & kCountMax) == 0));
+    a.slot = g.r.slot % kSlots;
+    return a;
+  };
+  fx0_ = ahead(x_);
+  m0_ = ahead(m_);
   wr_ = Wr();
   std::vector<Send> out;
   // S14 (P4): the kill acts the cycle after its mask lands in front's
@@ -1109,16 +1122,28 @@ bool Core::checkHold(const Report &r) const {
   if (brk("syu-no-check-hold")) return false;
   if (brk("syu-check-hold-exits-only") && r.kind != kExit) return false;
   const unsigned sl = r.slot % kSlots;
-  if (check_[sl]) return true;
-  return m_.valid && m_.r.slot % kSlots == sl && (m_.r.kind == kExit || (m_.r.kind == kInit && (m_.r.aux & kCountMax) == 0));
+  // S17 (P7): the check set as the cycle starts, so the drain's clear is
+  // seen a cycle later, and the look-ahead over fx and bar's M (an exit or
+  // n = 0 init in either may set a bit before this report reaches X).
+  // syu-check-hold-no-lookahead drops the look-ahead.
+  if (!kn_.p7) {   // CCV_SYU_P7=0: the rule before P7, for the cycle comparison only
+    if (check_[sl]) return true;
+    return m_.valid && m_.r.slot % kSlots == sl &&
+           (m_.r.kind == kExit || (m_.r.kind == kInit && (m_.r.aux & kCountMax) == 0));
+  }
+  if (chk0_ >> sl & 1u) return true;
+  if (brk("syu-check-hold-no-lookahead")) return false;
+  return (fx0_.v && fx0_.slot == sl) || (m0_.v && m0_.slot == sl);
 }
 
 void Core::stageD(const Inputs &) {
   if (x_.valid) return;   // X holds (counted in stageX): D holds, and the queues wait (S7)
   bool took_op = false, took_rpt = false, cru_block = false, check_block = false;
   for (;;) {
-    const bool bo = !opq_.empty() && opq_.front().arrived < now_;
-    const bool bb = !barq_.empty() && barq_.front().arrived < now_;
+    // S17 (P6): a message is taken from arrived + 1 - bnd_rx, at landing
+    // behind a flopped receiving end. syu-take-late is P6 off.
+    const bool bo = !opq_.empty() && opq_.front().arrived + 1 <= now_ + bndOp();
+    const bool bb = !barq_.empty() && barq_.front().arrived + 1 <= now_ + bndBar();
     if (!bo && !bb) break;
     // One ordered stream: arrival order, a report first at a tie (S7).
     const bool rpt_next = bb && (!bo || barq_.front().arrived <= opq_.front().arrived);
@@ -1154,7 +1179,7 @@ void Core::stageD(const Inputs &) {
       if (!took_rpt) break;
     }
   }
-  const bool waiting = !barq_.empty() && barq_.front().arrived < now_;
+  const bool waiting = !barq_.empty() && barq_.front().arrived + 1 <= now_ + bndBar();
   if (waiting && !took_rpt) {
     if (cru_block) { ++st_.d_hold_cru; hit("syu_d_hold_cru"); }
     else if (check_block) { ++st_.d_hold_check; hit("syu_d_hold_check"); }

@@ -359,6 +359,22 @@ void tCheckDrain(Rig &t, Result &res) {
   EXPECT(t.bin("syu_check_cta_dead") == 0);
 }
 
+// S17 (P6): behind a flopped receiving end (bnd_rx 1, the wrapper's
+// boundary flop as R), D takes each message in its landing cycle.
+void tTakeAtLanding(Rig &t, Result &res) {
+  t.core.setBndRx(1, 1);
+  t.op(kAlloc, 0, 1, 0x3u, 0, 4); t.step();
+  EXPECT(t.core.opTaken() == 1);
+  t.step(2);                                   // O1, O2: it applies at M
+  t.report(0, kArrive, 0, ~0u); t.step();
+  EXPECT(t.core.barTaken() == 1);
+  t.report(1, kArrive, 0, ~0u); t.step();
+  EXPECT(t.core.barTaken() == 1);
+  t.report(0, kWait, 0, ~0u); t.step(8);
+  EXPECT(t.core.completionsAt(0, 0) == 1);
+  EXPECT(t.on(kFetRel, 0).size() == 1);
+}
+
 // S5a (j): a same-id re-arrive inside the drain is the next phase's: D
 // holds it (every report of the slot, not only exits) until the drain ends.
 void tCheckDrainRearrive(Rig &t, Result &res) {
@@ -901,7 +917,7 @@ const std::vector<std::pair<const char *, Test>> kTests = {
     {"guard-false", tGuardFalse}, {"guard-false-arrived", tGuardFalseArrived},
     {"last-lanes", tLastLanes}, {"kill-pending", tKillPending}, {"kill-timing", tKillTiming}, {"slot-reuse", tSlotReuse}, {"part-exit", tPartExit}, {"final-exit", tFinalExit},
     {"cta-final-exit", tCtaFinalExit}, {"check-drain", tCheckDrain},
-    {"check-drain-rearrive", tCheckDrainRearrive}, {"init-all", tInitAll}, {"init-all-multi", tInitAllMulti},
+    {"take-at-landing", tTakeAtLanding}, {"check-drain-rearrive", tCheckDrainRearrive}, {"init-all", tInitAll}, {"init-all-multi", tInitAllMulti},
     {"initover", tInitOver},
     {"stale-twake", tStaleTwake}, {"split", tSplit}, {"credit-all", tCreditAll}, {"d-holds", tDHolds},
     {"injected", tInjected}, {"injected-exit", tInjectedExit}, {"injected-alloc", tInjectedAlloc},
@@ -1022,6 +1038,7 @@ const char *const kControls[] = {
     "syu-bar-no-parity", "syu-op-at-d", "syu-drain-no-yield",   // S14 (P1 to P3)
     "syu-no-p5",                                                  // S14 (P5)
     "syu-no-void-lag",                                            // SI-14 (2)
+    "syu-take-late", "syu-check-hold-no-lookahead",               // S17 (P6, P7)
 };
 
 /// Runs the suite; returns the failures.
