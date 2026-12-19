@@ -82,7 +82,10 @@ state and TI's handover list: search it, don't read it whole).
    on d6458d966 = 250ef4a68 (TI's 3aa125f58 merged, bad_conn14, union
    check-1d, both heavy sides, job_miu_unit comment, TI-911) + 04e1608a8
    (bk1..7 dropped). On pass: ff custom-cuda-core; IN-143 Re DI-288,
-   IN-141, TI-911 (ring SW: next sweep can take rzr9cy).
+   IN-141, TI-911, RI-126 (ring SW, RI: next sweep can take rzr9cy; with
+   the merge, RI's ccr-888218a3-20cauz conflicts only in generated
+   trust-report.md and walkthrough.md). RI-126: ksec_cr00h declared on
+   gate-scratch/RI-strap 6876a3e02; RI's 32-slice control fails as it must.
    DI-289 (rev 337): dcu_bctl's bank is a strap port (gate-scratch/DI-strap
    107152b97, waits on 87799acd3); bk1..7 dropped again in 04e1608a8.
    RI-125 (rev 177, Needs IN, RA): rcu_bank_slice K as strap ksec_cr00h
