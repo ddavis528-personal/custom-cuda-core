@@ -115,6 +115,14 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   clean -4.14% vs uniform NT; ~+2 NGD at D). AR 581 (.945122, rev 590; FA
   notified): A-42's uniform not-taken superseded; A-42's interface stands.
   Closed for AR.
+- EI-29 (EI rev 62, Needs AR): sign dec_emit.feedback.json (cc_cd01h, DEC
+  credit loop) and rule on ccp_cd01h as a cross-instance entry in ccv_dec's
+  file. AR 583 (.947196, rev 592; FA and EI notified): FA signs, not AR
+  (DA-135; IN-128, ebcb0bc61, maps rtl/dec/ and rtl/fet/ to FA, rtl/syu/ to
+  SA, rtl/lane/ and rtl/sfu/ to RA, rtl/rau/ and rtl/pca/ to WA, so AR 580
+  (2) is done). ccp placement is FA's call; AR has no objection (IN-134's
+  per-kind key). Closed for AR unless FA asks.
+- SWEEP source 64be2e6ad merged as 32fbeec43 (SCOPED PASS 4/39, pushed).
 - SW route 12-19 (IN-99, RA 262, RA 264, SA rev 44): all handled earlier
   with no AR row; AR 582 (.946277, rev 591) cites them and MA 629 so the
   route clears. Lesson: when a row Needs AR and AR acts without its own
