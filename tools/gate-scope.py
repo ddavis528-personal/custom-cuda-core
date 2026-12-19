@@ -27,7 +27,7 @@ ALL = "ALL"
 ALWAYS = ["s1a", "s1d", "iface", "vlint"]
 # Every section that reads RTL, its benches or its synthesis flow.
 RTL = ["s1b", "xprop", "ctech", "cg", "ngd", "clockgate", "ooe_rtl", "rcu_rtl", "miu_rtl", "dcu_rtl", "rau_rtl", "pca_rtl",
-       "dec_rtl", "dec_formal",
+       "syu_rtl", "dec_rtl", "dec_formal",
        "rcu_ls", "top", "formal", "phys", "svh", "links"]
 # The sections that read RI's RCU RTL and its benches (RI-10; rcu_rtl, RI's
 # re:TI-371: test/rcu/run-rtl.sh), and, since RI's assembled ccv_rcu (RI-33)
@@ -191,6 +191,7 @@ MAP = [
     ("tools/check-clockgate.sh", ["clockgate"]),
     ("tools/check-rau-rtl.sh", ["rau_rtl"]),
     ("tools/check-pca-rtl.sh", ["pca_rtl"]),
+    ("tools/check-syu-rtl.sh", ["syu_rtl"]),
     ("tools/check-dec-rtl.sh", ["dec_rtl"]),
     ("tools/check-dec-formal.sh", ["dec_formal"]),
     # Map gaps the scope report found (2026-12-12), each on the catch-all:
@@ -276,8 +277,10 @@ MAP = [
     ("sim/pca/", ["skel", "kernel", "pca_unit", "svh", "links", "top", "pca_stats", "pca_rtl",
                   "rcu_ls"]),
     # SI's SYU model (SI-4, IN-81): its unit tests, and the skeleton, kernels
-    # and SV-hosted run once syu_block.cpp joins blocks.list (TI-872).
-    ("sim/syu/", ["skel", "kernel", "svh", "syu_unit"]),
+    # and SV-hosted run once syu_block.cpp joins blocks.list (TI-872); and
+    # syu_rtl, whose bench replays the model's own traces (syu-test --trace)
+    # and builds sim/syu/rtl-wip/ (SI-10; as sim/rau/rtl-wip/ reaches rau_rtl).
+    ("sim/syu/", ["skel", "kernel", "svh", "syu_unit", "syu_rtl"]),
     # FET's model (FA-25, FI-14): its unit tests now, and the skeleton,
     # kernels and SV-hosted run once fet_block.cpp joins blocks.list
     # (TI's makeFet hook, 376a36f14).
@@ -343,6 +346,9 @@ MAP = [
     ("test/dec/cg-units.json", ["cg", "ngd", "dec_rtl"]),
     ("test/dec/", ["dec_unit", "dec_rtl", "dec_formal"]),
     ("test/rau/", ["rau_rtl", "rau_unit", "cg", "ngd"]),
+    # SI's SYU RTL bench (SI-10, syu_rtl), its units, which check-cg and
+    # check-ngd measure, and the model's harness if it keeps fixtures there.
+    ("test/syu/", ["syu_rtl", "syu_unit", "cg", "ngd"]),
     # PI's PCA proofs and plan, and its units once its RTL comes.
     ("test/pca/", ["pca_unit", "pca_formal", "pca_stats", "pca_rtl", "cg", "ngd"]),
     ("test/cg/", ["cg"]),
@@ -583,6 +589,22 @@ def selftest():
     s, _ = scope(["rtl/dec/dec_slot.sv"])
     expect(s == ALL or {"s1d", "cg", "ngd", "dec_rtl", "dec_formal"} <= set(s),
            "DEC RTL skips lint, check-cg, check-ngd or its benches and proofs: %s" % s)
+    # SYU's RTL (SI-10): its bench section from rtl/syu/, test/syu/ and
+    # the model it replays, and every file its bench build names.
+    for p, need in (("rtl/syu/syu_ctx.sv", {"s1d", "cg", "ngd", "syu_rtl"}),
+                    ("test/syu/run-rtl.sh", {"syu_rtl", "syu_unit", "cg", "ngd"}),
+                    ("test/syu/cg-units.json", {"syu_rtl", "cg", "ngd"}),
+                    ("test/syu/ctx_tb.cpp", {"syu_rtl"}),
+                    ("sim/syu/syu_core.cpp", {"syu_unit", "syu_rtl"}),
+                    ("sim/syu/rtl-wip/syu_ctx.sv", {"syu_rtl"}),
+                    ("tools/check-syu-rtl.sh", {"syu_rtl"})):
+        s, _ = scope([p])
+        expect(s != ALL and need <= set(s), "%s skips one of %s: %s" % (p, sorted(need), s))
+    cgb = os.path.join(ROOT, "test", "syu", "cg-build.sh")
+    if os.path.exists(cgb):
+        for f in re.findall(r"\$PWD/((?:sim|rtl|test)/[^\s\"]+\.(?:sv|cpp))", open(cgb).read()):
+            s, _ = scope([f])
+            expect(s == ALL or "syu_rtl" in s, "%s, which the SYU bench builds, skips syu_rtl: %s" % (f, s))
     s, _ = scope(["tools/check-dec-unit.sh"])
     expect(s != ALL and "dec_unit" in s and not {"cg", "ngd", "kernel"} & set(s),
            "check-dec-unit.sh does not reach dec_unit alone: %s" % s)
