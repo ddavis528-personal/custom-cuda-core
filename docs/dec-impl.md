@@ -23,7 +23,10 @@ warp_id is a lead field, and the heads are budgeted out 7 / in 12.
 **D14 (FA, on EI-23, rev 71) wins over D7, D10 (2) and D13 items 6 and 7:**
 two heads a tier-1 slot, the picks decoded in E, then (c2) if it closes
 at 25 flop to flop, else (c1)'s maps a cycle early under its bypass,
-remainder and conservative-credit rules.
+remainder and conservative-credit rules. **D15 (FA, on EI-24, rev 72) wins
+over D14 (2):** the 8 offered heads flopped in dec_emit at X2, the picked
+entries at E, the sorted index list made across X1/X2, and a killed flop per
+head in dec_emit for the kill at E.
 
 ---
 

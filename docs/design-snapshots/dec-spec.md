@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=71 exported=2026-12-19 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 71 on 2026-12-19 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=72 exported=2026-12-19 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 72 on 2026-12-19 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # DEC — decode
 
@@ -463,6 +463,32 @@ D14 wins over D7’s estimate, D10 (2) and D13 items 6 and 7 where they differ. 
    - New bins, each with its negative control: a bypass instruction offered (or deferred) in the cycle it is written; a crack remainder deferred a cycle; a lane withheld by the conservative credit.
    - The checker’s copy comparison (D13 item 6) covers the selected map, not the candidates.
 5. **The cost limits.** (a) and (b) cost nothing measured. (c1)’s two deferrals together go through Daniel’s S1 bar, as stated in item 3. EI builds (a) and (b) now, measures (c2), and then builds (c1) only if (c2) fails.
+
+### D15. E’s paths: heads flopped in dec\_emit, the index list, the kill (EI-24; FA, 2026-12-19)
+
+D15 wins over D13 items 1, 4, 6, 7 and 9, and over D14 item 2. EI’s data: check-ngd --unit dec\_emit at ei-dec-emit f65081066, with the bench passing and every control caught.
+
+0. **D14 (2) corrected.** ccv\_common\_cr\_src wants `want` within 7.25 NGD of the block’s own flops and lead\_d within 10. Picks made at E from the walk’s flops reach want at 11 to 20. So the picks’ (slot, head) one-hot is flopped at X2, and only the sibling index j moves to E. As built, want is 3.6 to 3.8 past its sources and lead\_d is 3.3.
+1. **The heads are flopped in dec\_emit at X2 (EI-24 (a); approved).** At X2 each dec\_slot sends the entries of its two offered heads, queue heads or x\_new, as kept copies. dec\_emit flops all eight at the end of X2 (8 × 265 bits). At E, dec\_emit muxes lead\_d by the flopped one-hot (about 4 NGD) and flops the six picked entries (6 × 265). At t+4 it forms each uop from those flops into pay\_d. dec\_slot’s rdo and rdp read rotates go away. The three NGD-5 paths of EI-24 (2) become dec\_emit’s own flop-to-flop paths. The change adds about 3.7k flops, so DEC rises to about 15k, and dec\_slot loses its two read rotates. Daniel set no flop budget. FA takes the cost, because the alternatives either break NGD-5 or add a cycle. The conditions:
+   - **Port timing unchanged.** Take-to-send stays 3, and valid, the lead and the payload leave on the same cycles as now. EI’s landing-to-send microtest proves it on both hosts.
+   - **x\_new’s path.** An x\_new entry formed by X2’s dec\_x must reach dec\_emit’s head flop within 25 NGD flop to flop. The out-side budget it needs goes in dec\_slot.ngd.json with that sum. If it misses, EI reports the number before changing the bypass, and D14 (3)’s bypass rule then decides it.
+   - **Clock gating.** Each head register and each picked-entry register is enabled from dec\_emit’s own flops (CG-5): the flopped pops and the captured arrival valids. EI runs check-cg on both groups in the idle, medium and high scenarios. A group under 75% DCGE comes back to FA with its number; it does not go to a waiver.
+2. **The sorted index list (EI-24 (b); approved, made across X1 and X2).** A MASK\_POP entry carries the sorted indices of its mask’s set bits, 16 × 4 bits. E’s k-th-register search becomes a 16:1 mux: 6.6 NGD, and the whole formation 14.1 with the immediate’s add split. The list is not made in one X stage: the nth-set-bit search is 26.5 NGD, and neither X1 (23.5) nor X2 (20.0) has that room. It is split. X1 registers the mask’s nibble popcounts beside its decode, from the receiver’s raw mask field. That is a few NGD in parallel with ccv\_op\_dec, and X1 must keep its 1.4 NGD margin for FA-34. X2 finishes the list (choose the nibble, then the bit within it) in parallel with dec\_x, within 25. The list overlays entry fields a MASK\_POP row leaves zero (its immediates, for example) if that does not lengthen the formation’s mux. Otherwise it adds 64 bits to an entry, about 2k flops over the 32 entries. EI says which it built. ld.pred and st.pred use the same list over their predicate mask, at most 4 entries.
+3. **The kill at E (EI-24 (d)): none of the three options; dec\_emit keeps a killed bit per head.** Each of the 8 flopped heads carries a killed flop, set on its D side from dec\_emit’s own kill capture (D13 (9)) and the head’s warp\_id:
+   - At t+1 (kill\_warp\_mask on its wire, with the kill\_valid capture set), a head that will stand in the next cycle is marked if the mask names its warp\_id. That covers a head already held, from dec\_emit’s own flop, and a head arriving from a dec\_slot, from the input on the D side only.
+   - From t+2 until the ack, a head loaded from a dec\_slot is marked if dec\_emit’s held mask names its warp.
+   - At E, want and lead\_d AND in the one-hot-selected head’s not-killed bit, which is dec\_emit’s own flop, so nothing crosses from dec\_slot. The kill keeps D10 (5)’s timing exactly: no send of a killed warp from t+2.
+
+   Why not EI’s options:
+   - Sending a cycle late and having OOE drop by fetch\_epoch would change a contract with OOE.
+   - Moving the kill a cycle later into DEC would lengthen CCV\_DEC\_KILL\_ACK\_BOUND.
+   - A named NGD-5 exception is Daniel’s, and a local fix exists.
+
+   New, each with its negative control:
+   - a bin for a kill that marks a head arriving in the cycle the mask lands;
+   - an assertion that no lane sends a warp in dec\_emit’s held mask from t+2 to the ack.
+4. **pay\_d’s arrival budget (EI-24 (c)) is TI’s.** It is ccv\_common\_cr\_src’s port budget. FA supports 16, which covers item 2’s 14.1, because inside cr\_src pay\_d feeds only the payload register’s enable mux. TI answers EI-24 (c) directly.
+5. **What D13 keeps.** The duplicated selection (D13 item 6) is unchanged. The X2 selection is still D14’s: EI measures (c2) and falls back to (c1) if needed. The checker compares each dec\_slot’s pop and step with dec\_emit’s, as before.
 
 **Contracts set before the block's session (AR, 2026-10-23).**
 

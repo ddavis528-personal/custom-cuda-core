@@ -7,9 +7,9 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
 - FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 147) and
-  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 71) of
+  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 72) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
-  **FET F15 then F14, and DEC D14, D13, D12, D11 then D10, win over older text in their tabs.** Pinned copies:
+  **FET F15 then F14, and DEC D15, D14, D13, D12, D11 then D10, win over older text in their tabs.** Pinned copies:
   `docs/design-snapshots/fet-spec.md`, `dec-spec.md`; refresh both together
   with `tools/snapshot-doc.py` whenever either tab changes.
 - FA writes only its register tab (node f114ad24-72d4), minting FA-n.
@@ -39,7 +39,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 574, OA 727, TI 916, IS 240, CP 187, WA 212, SA 8, FA 134, FI 58, EI 55, OI 613, IN 74. Others as
+AR 574, OA 727, TI 916, IS 240, CP 187, WA 212, SA 8, FA 135, FI 58, EI 56, OI 613, IN 74. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -52,6 +52,9 @@ source a1c70b703 (merged 83e12b252).
   picks to E, (c2) first else (c1); (c3) rejected. Watch for EI's (c2)
   number, the bypass path (X1's flopped count into the map), and S1 cost of
   any take-to-send 4 (FA takes <=0.2%, 0.2-0.5% to Daniel).
+- EI-24 ruled as DEC D15 (rev 72, FA rev 135): heads flopped in dec_emit
+  (+3.7k flops; watch CG DCGE and x_new's path), index list across X1/X2,
+  per-head killed flop for the kill. TI owns (c) pay_d budget (FA backs 16).
 0. FI and EI are running (FI session_01QPk2jy4whnqUopUEDf9P7d, EI
    session_01QPk2jxdcwgxmjTki7d4e5s; they fill their roster lines). Their
    first rows FI-1..6, EI-1..6 answered as FET F15 and DEC D11 (FA rev 51).
