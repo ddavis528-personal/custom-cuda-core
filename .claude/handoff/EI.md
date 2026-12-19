@@ -257,10 +257,18 @@ History and older register notes: .claude/handoff/EI/history.md.
    own shadow), hw in 12.0, kill mask 10.0; CG clean, 106 of 108.6 flops
    outside rules (TIGHT: cr_src's lo/count/ok/spend are 84 of them).
    Lint: only cv/cvp feedback (needs dec_emit.feedback.json signed by AR).
-   NEXT: D15 (2) index list (X1 nibble popcounts from the raw mask, X2
-   finishes the list; overlay unused entry fields or +64 bits, say which;
-   ld.pred/st.pred), formation within pay_d 16 (TI-933, lands after TI's
-   FA-8 push, TI rings). Then D14 (3) (c2) with the fanout term and port
+   bf332a678 D15 (2): dec_entry_t.lst, +64 bits an entry (no field both
+   CHWM and PX leave zero holds 64; per-kind placement would mux before
+   E's). X1 regs raw mask fields + CHWM nibble popcounts (probe 6.2; prefix
+   sums at X1 were 13.5, too deep), X2 dec_lst 14.5 (15.6 through the hd
+   mux), formation 12.3 (PX imm add split: imm[3:0]+4p, carry picks
+   imm[31:4] or +1) -- under pay_d's 13, no TI-933 needed. dec_slot_lst,
+   bench dec_emit_lst + control lstx (ports catch it too). Bench 3 seeds
+   PASS, 18 control lines OK. CG: dec_slot 26 of 75.6 outside; dec_emit
+   106 of 126.5. Unit NGD still skewed by f-f 44 (hd out 36, pay_d 27-34,
+   NGD-7 on xlc/xlm/x1f): judge after D14 (3). Probe files:
+   scratchpad/probe/pl.sv, pl2.sv, pf.sv.
+   NEXT: D14 (3) (c2) with the fanout term and port
    budgets; (c1) only if it fails; D14 (4) assertion and bins; a
    landing-to-send microtest on both hosts (D15 (1)); report to FA. Then
    dec_ctl (step 4), ccv_dec (step 5), REG_LATE vs the skeleton's view.
