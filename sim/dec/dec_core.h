@@ -144,6 +144,14 @@ struct Config {
   /// CCV_DEC_HEADS is an experiment knob (six offers every one the output
   /// slots could take).
   unsigned heads = 2;
+  /// The selection's form (D14 (3)): 0, X2's walk on this cycle's view
+  /// (D13); 1, (c1): each slot's maps made a cycle early, so a bypass
+  /// instruction is offered the cycle after its write (take to send 4), a
+  /// crack's remainder waits a cycle after a part placement, and a lane
+  /// counts as credited only if its counter covers a send this cycle too;
+  /// 2, (c1) with the remainder's relief (offered when its slot holds the
+  /// pointer). CCV_DEC_C1 = 1 or relief.
+  unsigned c1 = 0;
 };
 
 /// Coverage bins and the counts the tests read.
@@ -164,6 +172,9 @@ struct Stats {
   unsigned max_warp_uops = 0;     ///< the largest per-warp held uop count seen
   uint64_t warp_borrow = 0;       ///< cycles a warp held past the share on a borrow
   unsigned max_ack = 0;           ///< the longest kill_valid to ack
+  uint64_t c1_bypass_defer = 0;   ///< (c1): an instruction a head would have offered at its write
+  uint64_t c1_rem_defer = 0;      ///< (c1): a crack's remainder deferred a cycle
+  uint64_t c1_cred_held = 0;      ///< (c1): a lane the view credits that the conservative form withholds
 };
 
 class Core {
@@ -192,6 +203,7 @@ private:
     unsigned sent = 0;    ///< uops gone out of E
     uint64_t landed = 0;
     uint64_t decoded = 0;
+    uint64_t part = ~uint64_t(0);  ///< (c1): the cycle of its last part placement
   };
 
   void fail(const char *fmt, ...);
@@ -211,6 +223,7 @@ private:
   std::array<unsigned, kIn> occ_{};             ///< each fet_dec slot's credits out
   std::array<unsigned, kTier1> warp_{};           ///< each tier-1 slot's warp
   unsigned ptr_ = 0;
+  std::array<unsigned, kOut> cv1_{};   ///< (c1): last cycle's view, its counters less its sends
   /// The pair-wait flag on each tier-1 slot (D12 (5)): its pair, and since when.
   struct Flag { bool on = false; uint64_t tag = 0, since = 0; };
   std::array<Flag, kTier1> flag_{};

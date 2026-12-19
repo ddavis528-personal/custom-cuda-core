@@ -144,6 +144,15 @@ void Core::select(uint64_t t, const In &in, const std::array<unsigned, kOut> &se
   for (unsigned s = 0; s != kOut; ++s) {
     const unsigned spent = brk == "no-credit-view" ? 0 : sent_now[s];
     cred[s] = in.cred[s] > spent;
+    if (cfg_.c1) {
+      // (c1): the maps were made a cycle ago, from that cycle's view, and
+      // a lane counts only if its counter also covers a send this cycle; a
+      // credit is never assumed to return (D14 (3)).
+      const bool c = cv1_[s] >= 2;
+      st_.c1_cred_held += cred[s] && !c;
+      cred[s] = c;
+    }
+    cv1_[s] = in.cred[s] > spent ? in.cred[s] - spent : 0;
     ncred += cred[s];
   }
   const unsigned ncred0 = ncred;
@@ -167,8 +176,18 @@ void Core::select(uint64_t t, const In &in, const std::array<unsigned, kOut> &se
       return ha->landed < hb->landed;
     });
 
-  std::array<bool, kTier1> head{}, sent{};
-  for (unsigned k = 0; k != kTier1; ++k) head[k] = headOf(k) != nullptr;
+  std::array<bool, kTier1> head{}, sent{}, rem{};
+  for (unsigned k = 0; k != kTier1; ++k) {
+    const Entry *h = headOf(k);
+    head[k] = h != nullptr;
+    // (c1): a crack's remainder waits the cycle after a part placement,
+    // unless (the relief) its slot holds the pointer.
+    if (h && cfg_.c1 && h->sel > 0 && h->part + 1 == t && !(cfg_.c1 == 2 && k == ptr_)) {
+      rem[k] = true;
+      head[k] = false;
+      ++st_.c1_rem_defer;
+    }
+  }
   unsigned pos = 0;
   auto nextCred = [&](unsigned from) -> int {
     for (unsigned s = from; s < kOut; ++s)
@@ -237,6 +256,7 @@ void Core::select(uint64_t t, const In &in, const std::array<unsigned, kOut> &se
 
   for (unsigned k : order) {
     if (hold) break;
+    if (rem[k]) continue;
     unsigned offered = 0;           // the slot's heads at the cycle's start, so far
     for (Entry &e : buf_[k]) {
       if (e.sel == e.sh.n && &e != fpair[k]) continue;
@@ -264,6 +284,7 @@ void Core::select(uint64_t t, const In &in, const std::array<unsigned, kOut> &se
         sent[k] = true;
       }
       if (e.sel < e.sh.n) {
+        if (e.sel > before) e.part = t;
         if (e.sel > before && before == 0) ++st_.crack_split;
         break;
       }
@@ -361,7 +382,7 @@ Out Core::cycle(uint64_t t, const In &in) {
   std::array<unsigned, kOut> sent_now{};
   emit(t, out, sent_now);
   decode(t);
-  if (brk == "no-bypass") {
+  if (brk == "no-bypass" || cfg_.c1) {
     // X selects only from what the buffer held at the cycle's start: the
     // new entries wait a cycle.
     std::array<std::deque<Entry>, kTier1> fresh;
@@ -370,6 +391,12 @@ Out Core::cycle(uint64_t t, const In &in) {
         fresh[k].push_front(buf_[k].back());
         buf_[k].pop_back();
       }
+    for (unsigned k = 0; k != kTier1; ++k) {
+      // An instruction its slot's heads would have offered at its write.
+      unsigned left = 0;
+      for (const Entry &e : buf_[k]) left += e.sel < e.sh.n;
+      for (std::size_t i = 0; i < fresh[k].size() && left + i < cfg_.heads; ++i) ++st_.c1_bypass_defer;
+    }
     select(t, in, sent_now);
     for (unsigned k = 0; k != kTier1; ++k)
       for (Entry &e : fresh[k]) buf_[k].push_back(e);

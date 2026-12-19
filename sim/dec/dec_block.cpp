@@ -69,7 +69,9 @@ public:
                  (unsigned long long)st.held_drops, (unsigned long long)st.kill_drops);
     for (unsigned s = 0; s != D::kOut; ++s)
       std::fprintf(stderr, "%s%llu", s ? "," : "", (unsigned long long)zero_cred_[s]);
-    std::fprintf(stderr, "\n");
+    std::fprintf(stderr, " c1_bypass_defer=%llu c1_rem_defer=%llu c1_cred_held=%llu\n",
+                 (unsigned long long)st.c1_bypass_defer, (unsigned long long)st.c1_rem_defer,
+                 (unsigned long long)st.c1_cred_held);
   }
 
 private:
@@ -86,6 +88,8 @@ private:
       c.sel = std::string(v) == "oldest" ? D::Sel::Oldest : D::Sel::RR;
     if (const char *v = std::getenv("CCV_DEC_HEADS"))
       c.heads = unsigned(std::strtoul(v, nullptr, 10));
+    if (const char *v = std::getenv("CCV_DEC_C1"))
+      c.c1 = std::string(v) == "relief" ? 2u : std::string(v) == "1" ? 1u : 0u;
     return c;
   }
 
