@@ -95,7 +95,7 @@ Full detail of every item, word for word: `MA/open-work.md`.
   CCV-L23 cross-module loop keys (358 per instance). MA 631 (rung DI, IN):
   option 3, per-kind feedback entries, if IN agrees, else 1 generated
   from them; 2 out. DI first checks phla/phv (10) and fix ce/row (7) for
-  frame misnumbering; then drafts, MA signs. IN-132 (IN 122): takes
+  frame misnumbering; then drafts, MA signs. IN-132 (IN 123): takes
   option 3 (per-kind key dcu_bctl[*].bh verified per instance, stale if any
   instance lacks the edge, {i} for differing fields) and interim-sums.json
   for (a). MA 632 (rung IN, DI): confirmed. DI-273 (DI 320): misnumbering
