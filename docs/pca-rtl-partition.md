@@ -362,6 +362,8 @@ Merged (WA's ruling A on PI-28), the landing is a section of pca_eng:
   flop. The RFs' we, waddr and wdata from flops.
 - **(4)** The capture and the open bits gate with their leads; the RFs sit
   behind one array gate, enabled by the capture's valid or a read.
+  div_in's warp loads at beat 0 alone (a kept copy of the count's bit 0,
+  div_b0h), since the later beats carry the same warp (CG-3, TI-926).
 - **(5)** The capture's data is not reset; its valid, the open bits and
   div_in are.
 - **(6)** The write's open term (the warp's table entry, a kill not yet

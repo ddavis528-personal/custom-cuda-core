@@ -585,7 +585,7 @@ module fv_eng #(
   // next to land is beat 0, and no state goes out, its next beat beat 0.
   localparam int NRF = ccv_prov_pkg::CCV_FET_MIG_BEATS;
   `CCV_ASSERT(h_beats, !dut.div_fl_cp01h && !dut.div_cs_cp02h && dut.div_bnh_cp02h == NRF'(1) &&
-                       !dut.fp_cp02h && dut.fbh_cp02h == NRF'(1))
+                       !dut.fp_cp02h && dut.fbh_cp02h == NRF'(1) && dut.div_b0h_cp02h)
   // With no div_in, no kill and no restore, a demotion never closes, so RCU
   // commands a warp once (one open demotion a warp: eng_div_cmd_on_open).
   always @(posedge clk) if (c0) assume (!seen[cw]);               // a warp commanded once
@@ -680,7 +680,8 @@ module fv_eng #(
                             // the read port's copies (3b-2: rdxo, its own enable term)
                             dut.qvo_cp02h == dut.qv_cp02h[0] && dut.ueso_cp02h == dut.ue_stop_cp02h &&
                             dut.b1oko_cp02h == dut.b1ok_cp02h &&
-                            dut.rzf_cp02h == (!dut.rz_cp02h || (!dut.fp_cp02h && !dut.fvq_cp02h && dut.fnz_cp02h)))
+                            dut.rzf_cp02h == (!dut.rz_cp02h || (!dut.fp_cp02h && !dut.fvq_cp02h && dut.fnz_cp02h)) &&
+                            dut.rok_cp02h == dut.rzf_cp02h)
   // No kill (kv held low): its lead, capture and the read's bubble idle.
   `CCV_ASSERT(h_nokill_dec, !dut.kl_cp01h && !dut.kmv_cp02h && !dut.kbb_cp02h && !dut.kbbo_cp02h)
   `CCV_ASSERT(h_bank_dec, (!rv1 || dut.t1b_cp02h == rb1) && (!rv2 || dut.t2b_cp02h == rb2) &&

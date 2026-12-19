@@ -583,6 +583,14 @@ module pca_eng #(
     else if (div_bn_en_cp02h) div_bnh_cp02h <= (div_kwr_cp02h | div_last_cp02h) ? NRF'(1) :
                                                {div_bnh_cp02h[NRF-2:0], 1'b0};
   end
+  // div_in's warp is the state's, so it loads at beat 0 alone (CG-3: the
+  // other beats would load the same warp). b0h: div_bnh[0]'s copy for that
+  // enable, with div_bnh's reset and enable.
+  (* keep *) logic div_b0h_cp02h;
+  always_ff @(posedge pca_core_clk) begin
+    if (rst_r01h)             div_b0h_cp02h <= 1'b1;
+    else if (div_bn_en_cp02h) div_b0h_cp02h <= div_kwr_cp02h | div_last_cp02h;
+  end
 
   // div_tv, eight warps a group, each enabled only when one of its bits
   // changes (CG-5: own flops). set: a direction-0 command, unless its state
@@ -646,7 +654,7 @@ module pca_eng #(
     else          div_dinv_cp02h <= div_we_cp02h & div_last_cp02h & !div_kwr_cp02h;
   end
   logic div_din_en_cp02h;
-  assign div_din_en_cp02h = div_csh_cp02h;
+  assign div_din_en_cp02h = div_csh_cp02h & div_b0h_cp02h;
   always_ff @(posedge pca_core_clk) begin
     if (div_din_en_cp02h) begin
       div_dinw_cp02h <= div_cw_cp02h;
@@ -811,8 +819,9 @@ module pca_eng #(
   assign rbk_cp02h = rbank(q0p_cp02h, rn_cp02h);
   (* keep *) logic rz_cp02h;                    // reading row 0 (a flop, kept with rn)
   (* keep *) logic fnz_cp02h;                   // a ccv_pca_fet_mig credit held (a flop)
-  logic rok_cp02h;
-  assign rok_cp02h = !rz_cp02h | (!fp_cp02h & !fvq_cp02h & fnz_cp02h);
+  // rok: !rz | (!fp & !fvq & fnz), folded in one flop as rzf is, so hp's
+  // enable (go, through rdx) reads no fanout tree of fp (CG-2, 8 NGD).
+  (* keep *) logic rok_cp02h;
   (* keep *) logic wc5_cp02h;        // R9: the head has waited 5 (a flop)
   (* keep *) logic wc5o_cp02h;       // its copy for the SRAM ports (NGD-7)
   logic rdx_cp02h;                   // the read may go, its bank aside
@@ -1916,19 +1925,23 @@ module pca_eng #(
     else if (fb_en_cp02h) fbh_cp02h <= f_dn_cp02h ? NRF'(1) : {fbh_cp02h[NRF-2:0], 1'b0};
   end
   (* keep *) logic fov_q_cp03h;
+  logic rok_d_cp02h;                 // rok's (and rzf's) next value
+  assign rok_d_cp02h = !(rn_en_cp02h ? (rnz_cp02h | (rz_cp02h & !rd_cp02h)) : rz_cp02h) |
+                       (!((fp_cp02h & !f_dn_cp02h & !f_kd0_cp02h) | (rd_cp02h & rz_cp02h)) & !f_go_cp02h &
+                        (fcd_cp02h[MCW-1:0] != '0));
   always_ff @(posedge pca_core_clk) begin
     if (rst_r01h) begin
       fp_cp02h    <= 1'b0;
       rzf_cp02h   <= 1'b1;
+      rok_cp02h   <= 1'b1;
       fvq_cp02h   <= 1'b0;
       fov_q_cp03h <= 1'b0;
     end else begin
       fp_cp02h    <= (fp_cp02h & !f_dn_cp02h & !f_kd0_cp02h) | (rd_cp02h & rz_cp02h);
       // rzf: the copy of !rz | (!fp & !fvq & fnz), folded in one flop so
       // rdxo is one AND of flops (NGD-8 at the SRAMs' addr).
-      rzf_cp02h   <= !(rn_en_cp02h ? (rnz_cp02h | (rz_cp02h & !rd_cp02h)) : rz_cp02h) |
-                     (!((fp_cp02h & !f_dn_cp02h & !f_kd0_cp02h) | (rd_cp02h & rz_cp02h)) & !f_go_cp02h &
-                      (fcd_cp02h[MCW-1:0] != '0));
+      rzf_cp02h   <= rok_d_cp02h;
+      rok_cp02h   <= rok_d_cp02h;
       fvq_cp02h   <= f_go_cp02h;
       fov_q_cp03h <= f_go_cp02h;
     end
@@ -2766,6 +2779,7 @@ module pca_eng #(
   // The beats (TI-917): each carries the index PCA counts, and a beat after
   // beat 0 the warp of the beats open (div_dinw, the last landing's warp).
   `CCV_ASSERT(eng_div_beat, !(div_cs_cp02h && (NRF'(1) << div_cb_cp02h) != div_bnh_cp02h))
+  `CCV_ASSERT(eng_div_b0h, div_b0h_cp02h == div_bnh_cp02h[0])
   `CCV_ASSERT(eng_div_beat_warp, !(div_cs_cp02h && !div_bnh_cp02h[0] && div_cw_cp02h != div_dinw_cp02h))
   // E14 at beats (FA-8): no command for the warp whose beats are landing, so
   // a state is written whole or dropped whole, as the model's gather decides.
@@ -2805,7 +2819,8 @@ module pca_eng #(
                           (rno_cp02h == rn_cp02h))
   `CCV_ASSERT(eng_copies_rd, (qvo_cp02h == qv_cp02h[0]) && (ueso_cp02h == ue_stop_cp02h) &&
                              (b1oko_cp02h == b1ok_cp02h) && 
-                             (rzf_cp02h == (!rz_cp02h | (!fp_cp02h & !fvq_cp02h & fnz_cp02h))))
+                             (rzf_cp02h == (!rz_cp02h | (!fp_cp02h & !fvq_cp02h & fnz_cp02h))) &&
+                             (rok_cp02h == rzf_cp02h))
   // Q2 marks only a slot not placed (ml: !rph; ms: !sk), so a mark and skr
   // are never both set (the SRAM ports' bank match leans on it).
   `CCV_ASSERT(eng_pm_skr, (pm_cp02h & skr_cp02h) == '0)
