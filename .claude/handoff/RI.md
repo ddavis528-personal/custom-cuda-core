@@ -1,6 +1,6 @@
 # RI handoff (RCU implementation)
 
-Updated 2026-12-18. Front page (tier 1, `.claude/handoff/README.md`); detail in `.claude/handoff/RI/`.
+Updated 2026-12-19. Front page (tier 1, `.claude/handoff/README.md`); detail in `.claude/handoff/RI/`.
 Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/design-snapshots/rcu-arch-*.md
 (live doc https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB wins).
 
@@ -26,11 +26,13 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
 - (update when a gate is running: job log and background wait id)
 
 ## Open work, most urgent first
-- Local, unpushed (all on gate-scratch/RI-main): SWEEP 782156840 merge, 573f8fa2c (V-63 on memops, RA-266; control
+- Local, unpushed (all on gate-scratch/RI-main, tip 4d9a15573): SWEEP 782156840 merge, OI merge 5b373aa0b, 4d9a15573, 573f8fa2c (V-63 on memops, RA-266; control
   mem-operand-owned; kernels clean). Gate b9cda522d red only on PI's pca_stats (SW-14/RI-116): push when PI's fix lands.
-- Next, once OI's widened footprint (OA 722) is pushed: RA-268/RA-270 (RI-118): rcu_miu_addr slot = ctz(secmask(chwidth,
-  dst_pos)) for every memop, derived in A (control only; payload by position), assert it is in the footprint; RTL
-  (rcu_mem, rcu_pred active_a follows) and model, control: byte load at pos 2 with a 32-bit base goes out on P2.
+- Done: RA-268/RA-270/OA 728 (i): 4d9a15573 (on gate-scratch/RI-main; above it 5b373aa0b merges OI's 82ce7d17f, the
+  widened footprint 08b9b9d50). Address slot = gdst ? dst_pos : store data src_pos : issue slot; RTL assert mem_addr_slot,
+  model check in checkIssues; controls addr-lead (mem bench), addr-union-lead (unit). Model: an op off its footprint's
+  lowest pipe keeps its issue slot (no-resource-cap needs 16). CG: g_a1[3] group 73% (29 flops, in allowance).
+  RI-119 (RI rev 171) answered; OA, RA, MA, MI notified (MIU has no addr-slot check; suggested addr slot == ctz(pipes)).
 - Done: re:RA-265 RI-117 (RI rev 169), RA notified: the model's SW port already steers right-aligned sfu_result by dst_pos
   (ri-sfu 20a9a0db7, control sfu-no-steer); lands with TI's SFU batch (TI-862).
 - Waiting on PI (SW-14 -> RI-116, RI rev 168; PI and SW notified): SWEEP-13 skipped RI's branch because pca_stats failed
@@ -84,7 +86,7 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
 - Done: re:TI-810 (rcu_dec_pkg for ops 147..153, 31abfd07e on gate-scratch/RI-partb), RI rev 149; release merge pushed ea922b759 (SCOPED PASS).
 
 ## Register
-Bookmarks (12-15): Conventions 24, AR 513, OA 663, IS 217, TI 828, OI 593, CP 169, DA 144, RA 218, RI 161, MA 550, MI 221, DI 277, WA 188, WI 126 (a6f35a42-72ad), PI 65 (a7a89d54-1290), SW 26 (8e904ad0-1626), IN 37 (a6dde2ca-33a6; session_01QPk2jw3NtEVZmPabxMgFrF). Newest merged: SWEEP-12 (source a1c70b703, release 8d9bce971; merged bf7211843). Bookmarks since 12-15 read: RA 236, TI 874, OI 617, SW 40; RI tab rev 170, next row RI-119. Merged SWEEP source 782156840 (52227ac1a).
+Bookmarks (12-15): Conventions 24, AR 513, OA 663, IS 217, TI 828, OI 593, CP 169, DA 144, RA 218, RI 161, MA 550, MI 221, DI 277, WA 188, WI 126 (a6f35a42-72ad), PI 65 (a7a89d54-1290), SW 26 (8e904ad0-1626), IN 37 (a6dde2ca-33a6; session_01QPk2jw3NtEVZmPabxMgFrF). Newest merged: SWEEP-12 (source a1c70b703, release 8d9bce971; merged bf7211843). Bookmarks since 12-15 read: RA 236, TI 874, OI 617, SW 40; RI tab rev 171, next row RI-120. Merged SWEEP source 782156840 (52227ac1a).
 
 ## Index
 - RI/rules.md: working rules beyond CLAUDE.md, rulings, DA's zero-cycle bar, dates, who to ask. Read before a split gate, a waiver, or a zero-cycle end.
