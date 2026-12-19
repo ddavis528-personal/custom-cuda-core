@@ -31,14 +31,12 @@ approved). Wake only on notices or Daniel.
   TI's MIU-model flip 024b0215a (run-lockstep atomkill_at1554 kpick-drop
   control dead). When TI/RI land the fix, merge it; our ececd059d gate may go
   red on the same control.
-- Register: WI tab rev 161, last minted WI-99, next WI-100 (bookmarks WA 225,
-  TI 923, IN 125, RAU 189, PI 65, SW 46, SI 15, OA 733). a71e24d97 pushed.
-  WI-99 (WA notified): step 172 (2b953d365, w2, unpushed) measured: rau_ctx
-  25.6 (fbr_q 25.6 via the res&hpkd clear; dcq 25.5, untouched by 172); fbgs
-  in fb_en gate ok; (ii)'s control unreachable, asked A/B/C; proposed P1
-  (registered fbr clear) and P2 (dcf from a registered decision). Acked
-  IN-127, OA 719, WA 222, TI-924/935/936; SI-6 not found. Wait for WA, then
-  the rau_ctx move (pay_o required 0 merged on w2, 2ec4a3ec3).
+- Register: WI tab rev 162, last minted WI-100, next WI-101 (bookmarks WA 226,
+  TI 923, IN 125, RAU 189, PI 65, SW 46, SI 15, OA 733). WA rev 226 ruled
+  re:WI-99: (B) drop mask + fb_gap_occ (formal #25 by induction, control
+  CCV_MUT_FB_KILLING must fail there), P2, P1. Step 173 (884fb64a2) done:
+  NGD-1 24.6, 0 cycles; WI-100 posted (WA notified). Gate-pushing steps
+  172+173. Then the rau_ctx move ($S/waivers_ctx.py why for dcq names dcfq).
 - WA re:WI-93 (WA tab rev 220): GRANTED (a) count_q CG-4 waiver "credit": true
   (miu_out cn_cm14h precedent), max_flops 33 (24 + three thr_q groups of 3);
   pay_o dm 5 + rm 6 the same, credit, 11 flops; both charged to RAU's 2%.
