@@ -78,11 +78,11 @@ state and TI's handover list: search it, don't read it whole).
 0. STRAPS (Daniel 2026-12-19: "tied constants should be excluded as
    starting points"; "build the tie-off start point exclusion"; poke RCU;
    document the decision tree; "validate [the tie] once top level
-   construction is done"). Committed in in-handoff 87799acd3 + 878191a38
+   construction is done"). Committed in in-handoff 87799acd3 + 878191a38 + 5e6b5d34e (ties follow $buf wires)
    (strap_cover: a strap no assembled block ties fails; pending until
    its block is assembled), NOT yet selftested: run
    `tools/check-ngd.py --selftest` and check-cg's selftest once the gate
-   in in-formal is done (one heavy job), then the 7 mutants
+   in in-formal is done (one heavy job), then the 8 mutants
    (scratchpad strapmut/run.py, in in-handoff, clean tree), then merge +
    gate-push. After the push: a short IN row naming the commits, ring RI
    and DI (IN-137, DI-285 wait on it). IN-137 (rev 121) asked
@@ -153,7 +153,7 @@ state and TI's handover list: search it, don't read it whole).
 
 ## State
 
-- IN tab: last row IN-138 (rev 122, node m8yvbw8rqgz.120364; Re DI-285: strap fold not built, Daniel asked). IN-133
+- IN tab: last row IN-139 (rev 123, node m8yvbw8rqgz.122325; Re DI-286: eight dcu_bctl units ~25 min serial on a miss, no objection; DI and MA rung). IN-138 (node .120364) Re DI-285. IN-133
   pushed SI-10. IN-131
   Daniel's OOE-control ruling (OI rung); IN-132 answered DI-271/272 (MA
   rung; MA 631/632 then chose option 3 in IN's form and (a)). IN-129
