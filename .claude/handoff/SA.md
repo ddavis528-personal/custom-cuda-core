@@ -150,7 +150,11 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   SI-16 (SI's crossed draft) ANSWERED (SA tab rev 54, SYU rev 123): bar's X->M gate = own superset
   flop; kill_valid leads mask per schema (no waiver); op 0 ctxs read at O1 into O2.
   SI (rev 33): fx = syu_ctx's X lead (wiring only); P6+P7 in model, S1 +0.000%, d_hold_check 2->5;
-  SI-16 closed; syu_front RTL begun. Next from SA: syu_bar split ruling, then the
+  SI-16 closed; syu_front RTL begun.
+  SI-17 AGREED (SA tab rev 55, SYU rev 124): syu_front built exact; credits a cycle after take (S1
+  +0.000%, cm32/cm128 pending, >0.2% -> back), credit_o required 20, arrivals 0/3.0 (bar/ans drive
+  front within 3.0), CG-3 waiver 13 queue valid bits approved, op-1 drop term dropped + RTL assertion,
+  fhold kept w/ never-rises assertion. Next from SI: syu_bar sub-split proposal -> SA rules. Next from SA: syu_bar split ruling, then the
   top (ccv_syu: clock, CSR responder).
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
@@ -162,7 +166,7 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
 - Bookmarks: AR 589, OA 705, IS 250, TI 861, OI 611, CP 191, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 50,
-  FA 51, SA 54, SI 33, DA 155, WA 209. 
+  FA 51, SA 55, SI 34, DA 155, WA 209. 
 - Newest SWEEP source merged: 7821568 (2026-12-18).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
