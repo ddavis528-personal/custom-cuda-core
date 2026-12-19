@@ -375,7 +375,7 @@ private:
     p.prb_can = can(prb_ack_, 0);
     p.mon_clr = uint32_t(fabIn("rau_dcu_clr"));
     const D::Out o = core_.cycle(now_, in, fill, p, prb);
-    tpCycle(in, fill, prb, o);
+    tpCycle();
     // dcu_mwake (PF-64, TI-808): one wake a cycle, DCU's flop, no credit.
     fabOut("dcu_mwake_valid", o.mwake >= 0);
     fabOut("dcu_mwake_id", o.mwake >= 0 ? unsigned(o.mwake) : 0u);
@@ -503,36 +503,13 @@ private:
   // test-port classes (D::TpClass) whose shadow events fire this cycle, from
   // what lands, what leaves, the core's counters and its queues. The RTL has
   // those ports tied 0, so any bit means the run left the L1-hit path.
-  void tpCycle(const std::vector<D::Req> &in, const std::optional<D::Fill> &fill,
-               const std::optional<D::Probe> &prb, const D::Out &o) {
-    unsigned m = core_.tpQueues();
-    const D::Core::Stats &s = core_.stats();
-    for (const D::Req &r : in)
-      if (r.op != D::Op::Read) m |= D::kTpStore;
-    if (s.misses != tp_s_.misses || s.merged != tp_s_.merged || o.mlc) m |= D::kTpMiss;
-    if (fill || s.fills != tp_s_.fills || s.notices != tp_s_.notices || s.held_cycles != tp_s_.held_cycles ||
-        o.fill_release || !o.notices.empty())
-      m |= D::kTpFill;
-    if (s.store_def != tp_s_.store_def || s.at_stdata != tp_s_.at_stdata) m |= D::kTpStore;
-    if (s.evicts != tp_s_.evicts) m |= D::kTpWb;
-    if (prb || o.prb_ack) m |= D::kTpPrb;
-    if (o.mwake >= 0 || core_.lastMonArm() != tp_marm_ || core_.lastMonTouch() != tp_mtouch_) m |= D::kTpMon;
-    const D::Pf::Counters pc = core_.tpPfCounts();
-    if (pc.issued != tp_pf_.issued || pc.useful != tp_pf_.useful || pc.late != tp_pf_.late ||
-        pc.dropped != tp_pf_.dropped || pc.evicted_unused != tp_pf_.evicted_unused || pc.replaced != tp_pf_.replaced)
-      m |= D::kTpPf;
-    if (s.ce != tp_s_.ce || o.ue_raise || ue_owed_) m |= D::kTpErr;
-    tp_s_ = s;
-    tp_pf_ = pc;
-    tp_marm_ = core_.lastMonArm();
-    tp_mtouch_ = core_.lastMonTouch();
-    tp_mask_ = m;
+  // The tp-idle check (MA 637): the core's classes this cycle, and a UE
+  // this block still owes (dcu_core.cpp, Core::tpEvents; MA 638's unit case).
+  void tpCycle() {
+    tp_mask_ = core_.tpMask() | (ue_owed_ ? unsigned(D::kTpErr) : 0u);
     g_tp_model = this;
   }
   unsigned tp_mask_ = 0;
-  D::Core::Stats tp_s_;
-  D::Pf::Counters tp_pf_;
-  uint64_t tp_marm_ = 0, tp_mtouch_ = 0;
 
 public:
   static DcuModel *g_tp_model;

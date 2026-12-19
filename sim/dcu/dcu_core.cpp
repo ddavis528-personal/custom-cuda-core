@@ -3437,6 +3437,7 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
   pfClrEdge();
   o.mwake = monCycle();
   nfNext();
+  tp_mask_ = tpEvents(in, fill, prb, o) & ~tp_kill_;
   return o;
 }
 
@@ -3772,6 +3773,34 @@ bool Core::busy() const {
     if (!q.empty()) return true;
   if (!std_at_.empty() || !prb_.empty()) return true;
   return false;
+}
+
+/// MA 637, MA 638: this cycle's test-port classes, the queues holding work
+/// and the events of the cycle, each against its counter's last value.
+unsigned Core::tpEvents(const std::vector<Req> &in, const std::optional<Fill> &fill,
+                        const std::optional<Probe> &prb, const Out &o) {
+  unsigned m = tpQueues();
+  const Stats &s = st_;
+  for (const Req &r : in)
+    if (r.op != Op::Read) m |= kTpStore;
+  if (s.misses != tp_s_.misses || s.merged != tp_s_.merged || o.mlc) m |= kTpMiss;
+  if (fill || s.fills != tp_s_.fills || s.notices != tp_s_.notices || s.held_cycles != tp_s_.held_cycles ||
+      o.fill_release || !o.notices.empty())
+    m |= kTpFill;
+  if (s.store_def != tp_s_.store_def || s.at_stdata != tp_s_.at_stdata) m |= kTpStore;
+  if (s.evicts != tp_s_.evicts) m |= kTpWb;
+  if (prb || o.prb_ack) m |= kTpPrb;
+  if (o.mwake >= 0 || mon_t_arm_ != tp_marm_ || mon_t_touch_ != tp_mtouch_) m |= kTpMon;
+  const Pf::Counters pc = pfCounts();
+  if (pc.issued != tp_pf_.issued || pc.useful != tp_pf_.useful || pc.late != tp_pf_.late ||
+      pc.dropped != tp_pf_.dropped || pc.evicted_unused != tp_pf_.evicted_unused || pc.replaced != tp_pf_.replaced)
+    m |= kTpPf;
+  if (s.ce != tp_s_.ce || o.ue_raise) m |= kTpErr;
+  tp_s_ = s;
+  tp_pf_ = pc;
+  tp_marm_ = mon_t_arm_;
+  tp_mtouch_ = mon_t_touch_;
+  return m;
 }
 
 unsigned Core::tpQueues() const {

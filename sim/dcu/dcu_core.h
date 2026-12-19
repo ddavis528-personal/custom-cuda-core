@@ -426,8 +426,14 @@ public:
   /// The SV-hosted lockstep's tp-idle check (MA 637): a bit per test-port
   /// class (TpClass) whose queues hold work now. The L1-hit path holds none.
   unsigned tpQueues() const;
-  /// The prefetcher's counters now, whose change is a tp_pf_* event.
-  Pf::Counters tpPfCounts() const { return pfCounts(); }
+  /// This cycle's test-port classes (MA 637, MA 638): tpQueues() and the
+  /// events cycle() saw (a request other than a read, a miss, a fill, a
+  /// notice, an eviction, a probe, a monitor arm, write or wake, a prefetch
+  /// counter's change, a CE or a UE). The block ORs in a UE it still owes.
+  unsigned tpMask() const { return tp_mask_; }
+  /// For the unit tests (MA 638): the classes cleared from tpMask(), each
+  /// class's control that a dead class is caught.
+  void testTpKill(unsigned m) { tp_kill_ = m; }
   /// CRU's config access (ccv_cru_dcu_cfg; MA-72, PF-62's register map in
   /// MA's tab, AR 510): returns cfg_rdata (0 for a write). 0x00-0x03 are the
   /// prefetcher's PF_CTRL, PF_SHAPE, PF_LIMITS and PF_THROTTLE, read back as
@@ -489,6 +495,13 @@ private:
   uint64_t fill_at_ = ~0ull;
   unsigned sg_force_n_ = 0;   ///< the last fill's F (fill_hold)
   Stats st_;
+  // The tp-idle classes (MA 637, MA 638): Core::tpEvents.
+  unsigned tp_mask_ = 0, tp_kill_ = 0;
+  Stats tp_s_{};
+  Pf::Counters tp_pf_{};
+  uint64_t tp_marm_ = 0, tp_mtouch_ = 0;
+  unsigned tpEvents(const std::vector<Req> &in, const std::optional<Fill> &fill,
+                    const std::optional<Probe> &prb, const Out &o);
 
   // ---- the arrays: tags, state, LRU, data -----------------------------------
   struct Way {
