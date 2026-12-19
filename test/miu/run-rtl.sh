@@ -136,12 +136,21 @@ control() {   # unit, control: the bench must fail with mismatches
     say "$u control $c" "NOT CAUGHT ($B/$u.$c.log)"; fail=1
   fi
 }
+assert_control() {   # unit, control, assertion label: the module's assertion must fire
+  local u=$1 c=$2 a=$3
+  if [ -x "$B/$u/tb" ] && ! "$B/$u/tb" --control "$c" >"$B/$u.$c.log" 2>&1 &&
+     grep -q "Assertion failed in TOP.$u.$a" "$B/$u.$c.log"; then
+    say "$u control $c" "caught"
+  else
+    say "$u control $c" "NOT CAUGHT ($B/$u.$c.log)"; fail=1
+  fi
+}
 bench miu_cap test/miu/cg-build.sh miu_cap "$B/miu_cap" -- "$B/miu_cap/tb"
 control miu_cap early
 bench miu_pair test/miu/cg-build.sh miu_pair "$B/miu_pair" -- "$B/miu_pair/tb"
 control miu_pair arrival
 control miu_pair lag
-control miu_pair addr-lead
+assert_control miu_pair addr-lead addr_lead
 bench miu_mq test/miu/cg-build.sh miu_mq "$B/miu_mq" -- "$B/miu_mq/tb"
 control miu_mq slot
 control miu_mq discard
