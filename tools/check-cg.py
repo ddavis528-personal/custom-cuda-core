@@ -3,7 +3,8 @@
 
     tools/check-cg.py              every unit, the waivers, the ratchet
     tools/check-cg.py --selftest   the negative controls (test/cg/fixtures/)
-    tools/check-cg.py --unit NAME  one unit, every group listed
+    tools/check-cg.py --unit NAME  one unit, every group listed, with its module
+                                   budget and the block read (EI, re TI-913)
 
 The rules are docs/rtl-coding-style.md, "Local clock gating":
 
@@ -3339,11 +3340,75 @@ def reset_global(units, blocks):
     return lines
 
 
-def partitions(modules):
+INTERIM_SUMS = os.path.join(ROOT, "tools", "interim-sums.json")
+
+
+def interim_sums(path=None):
+    """(entries, fails) from tools/interim-sums.json (MA 630, DI-272): the
+    interim tops whose block sums an architect has ruled on, {"<block>":
+    {"by": "<the ruling>", ...}}. A listed interim top joins the block sums
+    and the block read; an unlisted one stays out (OA 522)."""
+    path = path or INTERIM_SUMS
+    if not os.path.exists(path):
+        return {}, []
+    try:
+        d = json.load(open(path))
+    except ValueError as e:
+        return {}, ["%s: not JSON: %s" % (os.path.relpath(path, ROOT), e)]
+    d = {k: v for k, v in d.items() if not k.startswith("_")}
+    fails = ["%s: %s cites no ruling (\"by\": the architect's row that ruled its sums)"
+             % (os.path.relpath(path, ROOT), b) for b, v in sorted(d.items())
+             if not isinstance(v, dict) or not str(v.get("by", "")).strip()]
+    return {b: v for b, v in d.items() if isinstance(v, dict) and str(v.get("by", "")).strip()}, fails
+
+
+def summed(interim, listed):
+    """Whether a block top joins the block sums: an assembled top always, an
+    interim one only when tools/interim-sums.json lists it."""
+    return not interim or listed
+
+
+def interim_sums_check(sums, state):
+    """(fails, lines) for the listed interim tops. state maps a block to True
+    (its top is interim), False (its top is assembled: the entry is spent,
+    and refused until removed) or None (no ccv_<block> in rtl/ yet)."""
+    fails, lines = [], []
+    for b in sorted(sums):
+        st = state.get(b)
+        if st is None:
+            lines.append("interim sums: %s listed (%s), but rtl/ holds no ccv_%s yet"
+                         % (b, sums[b]["by"], b))
+        elif st:
+            lines.append("interim sums: ccv_%s, an interim top, summed per module over its "
+                         "children (%s)" % (b, sums[b]["by"]))
+        else:
+            fails.append("tools/interim-sums.json lists %s, but ccv_%s lists no test port: it "
+                         "is an assembled block, summed anyway, so drop the entry" % (b, b))
+    return fails, lines
+
+
+def interim_state(modules=None):
+    """{block: True, False or None} for every block that tools/interim-sums.json
+    lists: whether its top in rtl/ is interim (see interim_sums_check)."""
+    sums, _ = interim_sums()
+    defined = {}
+    for path in sorted(glob.glob(os.path.join(ROOT, "rtl", "**", "*.sv"), recursive=True)):
+        rel = os.path.relpath(path, ROOT)
+        if rel.startswith(DESIGN_SKIP):
+            continue
+        for _, _, n, _ in lint.module_spans(lint.strip_comments(open(path).read())):
+            defined[n] = rel
+    return {b: (links.interim_top(os.path.join(ROOT, os.path.dirname(defined["ccv_%s" % b])), b)
+                if "ccv_%s" % b in defined else None) for b in sums}
+
+
+def partitions(modules, sums=None):
     """The blocks with RTL, each as (name, top, files, blackboxes): a block
     whose top, ccv_<block>, is written by hand rather than generated as a
     stub. The partition is its hardening wrapper, the block and its
-    repeaters, where one is generated. Today every block top is a stub."""
+    repeaters, where one is generated. An interim top joins only when
+    tools/interim-sums.json lists it (MA 630)."""
+    sums = interim_sums()[0] if sums is None else sums
     blocks = json.load(open(os.path.join(ROOT, "params", "blocks.json")))
     names = [b["name"] for b in (blocks["blocks"] if isinstance(blocks, dict) else blocks)]
     files, defined = [], {}
@@ -3359,8 +3424,11 @@ def partitions(modules):
         if "ccv_%s" % b not in defined:
             continue
         # An interim top (its ccv_<b>.tp.txt lists a test port) is no
-        # assembled block yet: OA 522 keeps it out of the block sums.
-        if links.interim_top(os.path.join(ROOT, os.path.dirname(defined["ccv_%s" % b])), b):
+        # assembled block yet: OA 522 keeps it out of the block sums, unless
+        # an architect has ruled its sums per module over its children and
+        # tools/interim-sums.json lists it (MA 630, DI-272).
+        if not summed(links.interim_top(os.path.join(ROOT, os.path.dirname(defined["ccv_%s" % b])), b),
+                      b in sums):
             continue
         wrap = os.path.join("rtl", "top", "wrap", "ccv_%s_w.sv" % b)
         top = "ccv_%s_w" % b if os.path.exists(os.path.join(ROOT, wrap)) else "ccv_%s" % b
@@ -3872,6 +3940,50 @@ def report(u, verbose):
             u.icg_depth.get(c, 0.0), " ".join(cells), c, ", ".join(fan[c]) or "nothing"))
 
 
+def unit_policy(findings, modules, units, waivers, ratchet, fratchet):
+    """policy() over a --unit run (EI, re TI-913): the unit's module budget,
+    then the waivers and ratchet entries of its module. A finding left open
+    fails, as it would in the full run. What only the other units of the
+    module can settle (a waiver or a ratchet entry this unit does not use)
+    is a note, not a failure: the full run decides it. Returns the
+    failures, the budget's lines and the notes."""
+    um = {u.module for u in units}
+    fails, lines = policy(findings, {m: v for m, v in modules.items() if m in um}, units,
+                          [w for w in waivers if w.get("module") in um],
+                          {m: v for m, v in ratchet.items() if m in um},
+                          fratchet={m: v for m, v in fratchet.items() if m in um})
+    hard, notes = [], []
+    for f in fails:
+        if f.startswith("ratchet:") or "excuses nothing" in f:
+            notes.append("note (the full run decides, over every unit of the module): " + f)
+        else:
+            hard.append(f)
+    return hard, lines, notes
+
+
+def block_reads(modules, parts=None):
+    """The gate's block read (partitions, Structure), as the full run makes
+    it for the block budget and RST-2: every design file under rtl/, less
+    DESIGN_SKIP, read together for each assembled block. A file a unit reads
+    with its own list can still break it (EI, re TI-913: dec_slot imported
+    ccv_ops_pkg, which lives in rtl/generated/, with no include), so a --unit
+    run makes it too. Returns its lines and its failures."""
+    parts = partitions(modules) if parts is None else parts
+    if not parts:
+        return ["block read: no block assembled yet, so none is read"], []
+    lines, fails = [], []
+    for name, top, files, bbs in parts:
+        try:
+            structure("blk_" + name, top, files, bbs)
+            lines.append("block read: %s (%s, %d files) elaborates" % (name, top, len(files)))
+        except SystemExit as e:
+            err = [l for l in str(e).splitlines() if "ERROR" in l][:3] or str(e).splitlines()[:3]
+            fails.append("block read: %s (%s) fails, as the full run's would: %s; a design file "
+                         "that imports a package under rtl/generated/ includes it first "
+                         "(gen-ops.py's guard)" % (name, top, " | ".join(err)))
+    return lines, fails
+
+
 def unmeasured(units):
     """A unit its bench could not run fails rather than being skipped: every
     scenario is checked traffic (DA, 2026-10-21), so a bench that fails one
@@ -3918,19 +4030,36 @@ def main_check(only=None, verbose=False):
                 u.name, rlat[u.name], "its deepest endpoints" if off else "every endpoint"))
     aratchet = load(ARRAY_RATCHET, "instances")
     if only:
+        # What the full run holds this unit to beyond its own measures (EI,
+        # re TI-913): its module's budget, waivers and ratchet entries, and
+        # the block read. Both had reached the gate first on dec_slot.
+        # The source findings cover every design module (form_check); a unit
+        # run answers for its own.
+        findings = [f for f in findings if f.module in {u.module for u in units}]
+        pfails, plines, notes = unit_policy(findings, modules, units, waivers, ratchet,
+                                            fratchet)
         for f in findings:
-            print("    " + str(f))
+            print("    %s%s" % (str(f), "" if f.status == "open" else "  [%s]" % f.status))
         afails, alines = array_ratchet(units, {m: v for m, v in aratchet.items()
                                                if m in {u.module for u in units}})
         _, mlines, _ = array_metrics(array_parts(units))
-        for l in alines + mlines:
+        blines, bfails = block_reads(modules)
+        for l in alines + mlines + [l.strip() for l in plines] + notes + blines:
             print("  " + l)
-        for f in afails:
+        shown = {str(f) for f in findings}
+        for f in afails + [x for x in pfails if x not in shown] + bfails:
             print("    " + f)
-        return 1 if unmeasured(units) or afails else 0
+        print("  unit %s: %s" % (only, "FAIL" if unmeasured(units) or afails or pfails or bfails
+                                  else "passes what the full run holds it to, its block "
+                                       "budget and the other units aside"))
+        return 1 if unmeasured(units) or afails or pfails or bfails else 0
     parts = partitions(modules)
     fails, lines = policy(findings, modules, units, waivers, ratchet, parts=parts,
                           fratchet=fratchet)
+    sums, ifails = interim_sums()
+    more, ilines = interim_sums_check(sums, interim_state())
+    fails += ifails + more
+    lines += ilines
     afails, alines = array_ratchet(units, aratchet)
     _, mlines, mfails = array_metrics(array_parts(units, parts))
     fails += afails + mfails
@@ -4844,6 +4973,68 @@ def selftest():
     fails, _ = run_policy(("cg_fx_small",), [w_small])
     expect(any("excuses nothing" in x for x in fails),
            "a waiver for what a module budget takes was accepted")
+    # 13b. A --unit run (EI, re TI-913) holds the unit to its module's
+    #     budget as the full run does: within it passes, past it fails;
+    #     a waiver of the module the unit does not use is a note there, for
+    #     the full run to decide over every unit of the module.
+    def run_unit(mods_in, waivers=()):
+        fs = [f for f in findings() if f.module in mods_in]
+        return unit_policy(fs, mods, [x for x in allu if x.module in mods_in],
+                           [dict(w) for w in waivers], {}, {})
+    hard, _, notes = run_unit(("cg_fx_small",))
+    expect(not hard, "a --unit run failed a unit within its module budget: %s" % hard)
+    hard, _, _ = run_unit(("cg_fx_form",))
+    expect(any("CG-1 cg_fx_form" in x and "d_q" in x for x in hard),
+           "a --unit run passed a unit past its module budget")
+    hard, _, notes = run_unit(("cg_fx_good",), [w_stale])
+    expect(not hard and any("excuses nothing" in x for x in notes),
+           "a --unit run failed, or dropped, a waiver only the full run can judge: %s, %s"
+           % (hard, notes))
+    #     And to the block read: every design file read together, so a file
+    #     that imports a package the read does not list fails it, though
+    #     the module is in no block; with the package listed it elaborates.
+    imp = ["test/cg/fixtures/cg_fx_small.sv", "test/cg/fixtures/cg_fx_pkgimp.sv"]
+    _, rfail = block_reads({}, [("fx_imp", "cg_fx_small", imp, [])])
+    expect(any("fx_imp" in x and "cg_fx_pkg" in x for x in rfail),
+           "the block read passed a file whose package it does not read: %s" % rfail)
+    ok_l, rfail = block_reads({}, [("fx_imp_ok", "cg_fx_small",
+                                  ["test/cg/fixtures/cg_fx_pkg.sv"] + imp, [])])
+    expect(not rfail and ok_l, "the block read failed with the package listed: %s" % rfail)
+    # 13c. Interim sums (MA 630, DI-272): an interim top joins the block sums
+    #     only when tools/interim-sums.json lists it, with its ruling; an
+    #     assembled top always does. A listed top that is no longer interim
+    #     is a spent entry and fails; one not yet in rtl/ is a line.
+    expect(summed(False, False) and summed(True, True) and not summed(True, False),
+           "summed(): an unlisted interim top joins the sums, or a listed or assembled one "
+           "does not")
+    tmp = os.path.join(BUILD, "fx-interim-sums.json")
+    os.makedirs(BUILD, exist_ok=True)
+    with open(tmp, "w") as fh:
+        json.dump({"_note": "x", "ok": {"by": "MA 630"}, "noby": {"why": "x"}}, fh)
+    ent, ifl = interim_sums(tmp)
+    expect(set(ent) == {"ok"} and any("noby cites no ruling" in x for x in ifl),
+           "interim_sums: an entry with no ruling was taken: %s %s" % (ent, ifl))
+    more, il = interim_sums_check({"a": {"by": "r"}, "b": {"by": "r"}, "c": {"by": "r"}},
+                                  {"a": True, "b": False, "c": None})
+    expect(len(more) == 1 and "lists b" in more[0] and len(il) == 2,
+           "interim_sums_check: a spent entry passed, or a live or pending one failed: %s %s"
+           % (more, il))
+    #     And partitions() takes it: with every block listed, exactly the
+    #     tree's interim tops (ccv_<b>.tp.txt listing a port) join the blocks
+    #     an empty list gives; listed or not, an assembled top is there.
+    interim = set()
+    for tp in glob.glob(os.path.join(ROOT, "rtl", "**", "ccv_*.tp.txt"), recursive=True):
+        b = os.path.basename(tp)[len("ccv_"):-len(".tp.txt")]
+        if links.interim_top(os.path.dirname(tp), b):
+            interim.add(b)
+    blocks_now = json.load(open(os.path.join(ROOT, "params", "blocks.json")))
+    all_listed = {b["name"]: {"by": "fx"} for b in (blocks_now["blocks"] if isinstance(blocks_now, dict)
+                                               else blocks_now)}
+    p0 = {x[0] for x in partitions(None, {})}
+    p1 = {x[0] for x in partitions(None, all_listed)}
+    expect(p1 - p0 == interim and not (p0 & interim),
+           "partitions(): listing every block added %s, not the interim tops %s"
+           % (sorted(p1 - p0), sorted(interim)))
     # 14. The block budget: what the modules took counts against 2% of the
     #     block's flops, per instance. 8 of 520 holds; 13 of 269 does not.
     fx = ["test/cg/fixtures/%s.sv" % m for m in ("cg_fx_wide", "cg_fx_small")]

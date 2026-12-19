@@ -53,6 +53,8 @@ python3 tools/lint-rtl.py rtl/lint/bad_tport3.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_conn9.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_conn10.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_conn11.sv >>"$TMP/bad.log" 2>&1
+python3 tools/lint-rtl.py rtl/lint/bad_conn12.sv >>"$TMP/bad.log" 2>&1
+python3 tools/lint-rtl.py rtl/lint/bad_conn13.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_tport4.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_declare.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_v95.sv >>"$TMP/bad.log" 2>&1
@@ -185,7 +187,9 @@ for g in rtl/lint/reference_common_xprop.sv rtl/lint/ccv_reference.sv \
          rtl/lint/reference_bkp.sv rtl/lint/reference_bkh.sv rtl/lint/reference_bkr.sv \
          rtl/lint/reference_bnp.sv rtl/lint/reference_bnr.sv \
          rtl/lint/reference_gtp.sv rtl/lint/reference_gtr.sv \
-         rtl/lint/reference_mtop.sv rtl/lint/reference_mrd.sv; do
+         rtl/lint/reference_mtop.sv rtl/lint/reference_mrd.sv \
+         rtl/lint/reference_ktop.sv rtl/lint/reference_ptop.sv \
+         rtl/lint/reference_pm.sv rtl/lint/reference_pw.sv; do
   if ! python3 tools/lint-rtl.py "$g" >"$TMP/good.log" 2>&1; then
     bad "compliant code is silent ($g)" "$(grep -m1 'CCV-L' "$TMP/good.log")"
     gfail=1
@@ -386,6 +390,15 @@ WANT
 # "from" listing them most significant first (OA-630, OI-344), passes;
 # bad_conn11.sv's declarations dropping a writer, swapping two, and with one
 # writer a stage off the entry's lag are refused.
+# reference_ktop.sv: one per-kind key, "reference_rd[*].l0_cy02h", covering
+# two instances with {i} in its fields (MA 631, MA 632; DI-271), passes;
+# bad_conn12.sv's are refused: a covered instance that is no loop, a key for
+# no instance, a per-instance key a per-kind key also covers, and {i} with
+# an instance name ending in no number.
+# reference_ptop.sv: three writers, each through its own middle instance,
+# the loop written once with {i} as each writer's number (DI-274, MA 633),
+# passes; bad_conn13.sv's are refused: one writer's own loop not closing, a
+# loop short of each writer, and {i} with writers ending in no number.
 while IFS='|' read -r what want; do
   if grep -qF "$want" "$TMP/bad.log"; then
     say "CCV-L23 connection refused: $what" "PASS"
@@ -427,6 +440,13 @@ a parent assertion naming no table net|reference_xqr.feedback.json: table rd_cy0
 ...and its connection's back edge kept|reference_xqp's u_r (reference_xqr): output o_cy03h (its stage none, the parent's 03) depends on input rd_cy04h (its stage none, fed at 04) combinationally
 several writers, one dropped|reference_mdtop.feedback.json: cross-module loop u_rd.l0_cy02h is refused: the writers' nets are not u_rd.l0_cy02h's concatenation bit for bit
 several writers, two swapped|reference_mstop.feedback.json: cross-module loop u_rd.l0_cy02h is refused: the writers are listed out of order
+a per-kind key, one covered instance no loop|reference_kmtop.feedback.json: cross-module loop reference_rd[*].l0_cy02h (as u_rd1.l0_cy02h) is refused: u_rd1.l0_cy02h is not fed by u_wr1.l0_cy06h's net
+a per-kind key for no instance|reference_kntop.feedback.json: cross-module loop reference_zz[*].l0_cy02h is refused: no instance of reference_zz in this module
+a per-kind key and a per-instance key both|reference_kdtop.feedback.json: cross-module loop reference_rd[*].l0_cy02h is refused: u_rd1.l0_cy02h is declared both per instance and per kind
+a per-kind {i} with no instance number|reference_kitop.feedback.json: cross-module loop reference_rd[*].l0_cy02h is refused: a field reads {i}, but instance u_rda's name ends in no number
+a per-writer loop that does not close for one writer|reference_pbtop.feedback.json: cross-module loop u_rd.l0_cy02h is refused: the loop does not close: no output of u_m1 reaches an input of u_w1
+a per-writer loop short of each writer|reference_petop.feedback.json: cross-module loop u_rd.l0_cy02h is refused: "loop" must list its instances from the reader (u_rd) to each writer: for u_w2 it reads u_rd -> u_m2
+a per-writer {i} with no writer number|reference_pntop.feedback.json: cross-module loop u_rd.l0_cy02h is refused: "loop" reads {i}, but writer u_wc's name ends in no number
 several writers, one a stage off the lag|reference_mltop.feedback.json: cross-module loop u_rd.l0_cy02h is refused: ahead is 4, but writer u_w0.l0_cy05h's net w0_l0_cy05h lies 3 stage(s) past the input's tag
 WANT
 python3 tools/lint-rtl.py --conn-ratchet=rtl/lint/bad_conn_ratchet.json \
@@ -544,6 +564,22 @@ if [ "$ar_common" = 0 ] && [ "$ra_rcu" = 0 ] &&
   say "CCV-L23: only the block's architect signs" "PASS (AR in its block, RA in RCU; AR in OOE refused)"
 else
   bad "CCV-L23: only the block's architect signs" "ar/common exit $ar_common, ra/rcu exit $ra_rcu: $(grep -m1 'CCV-L23' "$TMP/ar-ooe.log")"
+fi
+# The blocks given their own architects since (AR 580): each one's architect
+# signs there, and AR, the default it would otherwise fall back to, is refused.
+ba_bad=""
+for pair in syu:SA lane:RA sfu:RA rau:WA pca:WA fet:FA dec:FA; do
+  d=${pair%%:*}; who=${pair#*:}
+  sed "s/\"by\": \"OA\"/\"by\": \"$who\"/" rtl/lint/reference_table.feedback.json >"$TMP/ma/reference_table.feedback.json"
+  python3 tools/lint-rtl.py --signer-path=rtl/$d "$TMP/ma/reference_table.sv" >"$TMP/own-$d.log" 2>&1 || ba_bad="$ba_bad $d:$who-refused"
+  sed 's/"by": "OA"/"by": "AR"/' rtl/lint/reference_table.feedback.json >"$TMP/ma/reference_table.feedback.json"
+  python3 tools/lint-rtl.py --signer-path=rtl/$d "$TMP/ma/reference_table.sv" >"$TMP/ar-$d.log" 2>&1
+  grep -q "table park_cy04h is refused: not an architect's (by 'AR'; it needs $who)" "$TMP/ar-$d.log" || ba_bad="$ba_bad $d:AR-passed"
+done
+if [ -z "$ba_bad" ]; then
+  say "CCV-L23: SA, RA, WA and FA sign their blocks (AR 580)" "PASS (7 directories: owner passes, AR refused)"
+else
+  bad "CCV-L23: SA, RA, WA and FA sign their blocks (AR 580)" "$ba_bad"
 fi
 for v in one both extra; do
   mkdir -p "$TMP/xb-$v"
