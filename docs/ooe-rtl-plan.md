@@ -918,6 +918,38 @@ Built (`rtl/ooe/`):
      2). NGD-7's copies of the Rename 1 registers feeding the name are
      (* keep *). ooe_rename's default and its check-ngd and check-cg
      units are NS 4.
+     *The parked restore (built; OI-427, OA 705; OI-432, OA 709).* RAU's
+     restore-allocate sets the slot's rsa_cq02h. ooe_ratmap reads the
+     parked layout itself, lowest slot first, one a cycle, and sends it
+     as pk_* from flops behind a one-hot lead (pk_l, pk_led). Rename
+     queues restores in arrival order. A release drops its entry, and
+     the front restore takes GPR k on port k within gprAllowed and its
+     predicates on their own ports. ooe_ren1n names a restore's lanes
+     itself, at their parked positions. Those lanes carry no RS entry and
+     no ROB fill, are ready, and send their section masks to the free list
+     (restore_name, restore_no_rt). rstl goes to ooe_rat in the go cycle,
+     pw_rst rides on the lanes, and the map request rq follows two edges
+     after the last lanes. V-64 holds a restore to ceil(16/R)+1 cycles
+     from its first lane (restore_bound). The lag is structural, 3 cycles
+     from the restore-allocate to the first bind (the model's
+     `restore_lag`, default 0 until RH's pricing). In it, rename serves
+     the other warps, and a slot released inside the lag leaves no lane,
+     no rq and no V-64 start. Each read across modules that lint's CCV-L23
+     names is bound to an assertion and a control that fires it, each
+     pair checked by test/ooe/run-rtl.sh: u_go.rbusy_l to rbusy_no_take
+     (rbusy-late); pks to pks_not_read_written (no-pk-byp); the restore
+     lanes to restore_name (restore-cand: ooe_ren1n is not told the lane
+     is a restore's) and restore_no_rt (restore-rt); ratmap's pk reader to
+     read_not_written (read-at-write); rstl to rstl_exact (rstl-drop);
+     pk_* to pk_led (no-pk-lead); rsl to rsl_led (no-rsl-lead); rq to the
+     bench's exact check of the map request (rq-late); and pw_rst to
+     rat_restore_after_retire (ret-late). no-tqa and restore-kept are
+     caught too, by the bench's comparison: the restore's rows, and its
+     lead and lanes after a release. rename_tb compares the restore's rows
+     with the model's; restore-slow (restore_bound), restore-late
+     (rename_after_restore), drop-restore and park-lost are caught. Two pre-existing faults stop a bench
+     core until they are fixed: a demote's walk flush (OI-433) and the
+     predicate counter after a demote squash (OI-434).
   7. **ooe_rename's top**: ooe_go, the reads and Rename 1, the free lists,
      ooe_rendep and ooe_prodmap, rename's counters (ooe_rencred) and its
      pool and floor registers, assembled and benched against the model.

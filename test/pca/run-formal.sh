@@ -9,25 +9,32 @@
 # pca_eng's divergence landing (C), merged from pca_div (WA's ruling A on
 # PI-28; test/pca/fv_div.sv; docs/pca-rtl-partition.md), at full
 # parameters, against a shadow of the landing in the model's terms, on the
-# whole pca_eng with its rows, restores and senders held idle, under two
-# assumptions (RAU's one open demotion a warp, and E14):
+# whole pca_eng with its rows, restores and senders held idle, in FA-8's
+# beats (NRF beats of a state, 212 bits each, FET's order), under three
+# assumptions (RAU's one open demotion a warp, E14, and E14's beat form):
 #   proved (a proof a target)                 control that must fail
 #   credit_bound: the credit at L+1 for       CCV_MUT_ENG_DIV_DROP_KEEPS_CREDIT
-#     every state, never else (R10, progress
+#     every beat, never else (R10, progress
 #     bound 1)
-#   write_exact, write_place: the RF write    -
-#     at L+1 for an open warp, at its place;
-#     a dead warp's state dropped
-#   div_in_exact, div_in_hot (R7)             -
+#   write_exact, write_place: each beat's RF  -
+#     write at L+1 for an open warp, at its
+#     place; a dead warp's beats dropped
+#   write_beat: PCA's beat count is FET's     -
+#   div_in_exact, div_in_hot (R7), after a    -
+#     state's last beat
 #   eng_div_cmd_on_open: the open set holds   CCV_MUT_ENG_DIV_NO_CLEAR (a
 #     no warp a direction-0 command opens       write leaves its warp open:
 #     (Q8's agreement, now one table)           unseen at the ports, as E14
 #                                               sends no second state)
 #   eng_div_e14: a drop only for a dead warp  FV_NO_E14 (the assumption off)
+#   eng_div_e14_beat: no command for a warp   FV_NO_E14B (the beat form off)
+#     after its state's beat 0
 #   eng_div_place, eng_div_credit_at_release, -
-#     eng_div_write_live
+#     eng_div_write_live, eng_div_beat,
+#     eng_div_beat_warp
 #   non-vacuity (FV_REACH; each must fail): a write, a drop, a write in its
-#     command's cycle, div_in taken by a kill, a dead warp reopened.
+#     command's cycle, div_in taken by a kill, a dead warp reopened, a
+#     last beat's write, a kill in the middle of a state.
 #
 # The plan for the rest of the block, the job's work as its modules land:
 #
@@ -231,13 +238,17 @@ control() {   # name, defines, target: must fail with a counterexample
   esac
 }
 for t in credit_bound write_exact write_place div_in_exact div_in_hot eng_div_e14 \
-         eng_div_cmd_on_open eng_div_credit_at_release eng_div_write_live eng_div_place; do
+         eng_div_cmd_on_open eng_div_credit_at_release eng_div_write_live eng_div_place \
+         eng_div_beat eng_div_beat_warp eng_div_e14_beat; do
   proof "$t" "$t"
 done
+proof write_beat fvh_beat
 control drop_keeps_credit CCV_MUT_ENG_DIV_DROP_KEEPS_CREDIT credit_bound
 control no_clear CCV_MUT_ENG_DIV_NO_CLEAR eng_div_cmd_on_open
 control no_e14 FV_NO_E14 eng_div_e14
-for t in reach_write reach_drop reach_write_with_cmd reach_div_in_killed reach_dead_reopened; do
+control no_e14_beat FV_NO_E14B eng_div_e14_beat
+for t in reach_write reach_drop reach_write_with_cmd reach_div_in_killed reach_dead_reopened \
+         reach_last_write reach_kill_mid_state; do
   control "$t" FV_REACH "$t"
 done
 
@@ -373,8 +384,8 @@ for t in reach_rcu_wake reach_fet_wake reach_rau_wake reach_csr_wake reach_alert
 done
 
 if [ "$fail" = 0 ]; then
-  echo "check-pca-formal: pca_eng's landing proved (10 properties, a proof each with 8 helpers, PDR or k-induction, full parameters); 3 controls and 5 witnesses fail as they must;" \
-       "pca_eng step 1 proved (4 properties with pca_eng's own assertions, its credit registers' included, and 11 helpers, together, k-induction, 4 warps); 4 controls and 6 witnesses fail as they must;" \
+  echo "check-pca-formal: pca_eng's landing proved (13 properties and its beat helper, a proof each with 10 helpers, PDR or k-induction, full parameters); 4 controls and 7 witnesses fail as they must;" \
+       "pca_eng step 1 proved (4 properties with pca_eng's own assertions, its credit registers' included, and 12 helpers, together, k-induction, 4 warps); 4 controls and 6 witnesses fail as they must;" \
        "pca_eng's decode proved (4 properties and 6 helpers, together, restores and credits free, no kill, k-induction 7 frames), its double-error stop by the code check (every word of a slice); 3 controls and 2 witnesses fail as they must;" \
        "pca_eng's kill on the write side proved (every assertion with the kill's helpers, kills free with their epochs, k-induction); 2 controls and 4 witnesses fail as they must;" \
        "pca_csr proved (3 properties, together, k-induction, 16 instances); 4 controls and 3 witnesses fail as they must;" \

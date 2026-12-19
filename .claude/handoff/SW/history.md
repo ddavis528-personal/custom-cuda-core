@@ -76,3 +76,33 @@
   notices to all 18 agents with a session (IN told IN-86 done; RH by hand,
   notice.py has no RH prefix). c1d077994 restored compact-windows `_doc` so
   RA's note merges.
+- **SWEEP-13 (12-18, regular, the daily task).** Pre-check: pca_stats
+  failed on RI's eb0359971 (RCU pick by lowest entry); RI skipped with
+  `--skip`, SW-14 raised (SW rev 41, Needs RI, PI), notices to RI and PI.
+  RI-116 answered: the model is right, pca_stats.py's killed_between is off
+  by one (`a<=t`); PI lands it, SWEEP-14 takes RI. Release e2c2d62f0 from
+  782156840, PASS; gate-wait needed a second wait (rc=3 at 110 min).
+  Merged RA 11, TI 74, IS 14, IN 72, WA 10, MI 9, DI 112, WI 19, FA 60,
+  AR 72, OA 25, RH 13, PI 32, FI 38 (new), MA 21. Left out on conflicts:
+  SA 24 (roster.json), SI 40 (new; design-snapshots/README.md, roster.json),
+  EI 98 (new; roster.json, sim/skel/blocks.list). Moved after the fetch:
+  none. Row at SW rev 42, no notices. CI run 50297000817 started 12:38 UTC.
+
+CI: run 50297000817 green, 12:38 to 16:46 UTC (4h07m); synth-cache-e2c2d62f0cba2f54aca651b02a7b5bb00b5ee946.tgz published 16:45 UTC. Row annotated at SW rev 45: SWEEP-13 complete. SW-14 closed at SW rev 44 on PI's f507fda11 (pushed at 6207ac242).
+- **SWEEP-14 (12-19, the daily task): no release, two red gates.**
+  Attempt 1 (c63afd351, all branches) was red on SW-15 (MI's b90b2298a:
+  gather hit_under_miss pin, 3 vs 4) and SW-16 (TI's MIU-default flip
+  024b0215a leaves run-lockstep's atomkill_at1554 kpick-drop control
+  uncaught). SW-15/16 were raised at SW rev 46. TI-927 and RI-120 both
+  claimed SW-16; SW asked them for one owner (rev 47); RI-121 took TI's
+  07f555c36, and TI-928 reported it SCOPED PASS (rev 48). Attempt 2
+  (4768c6dc8) used --skip MI, TI, DI, WI. Merged RA 7, SA 32, IN 35, WA 10,
+  FA 15, AR 10, RI 51, OA 16, RH 1, PI 12, FI 17, IN-infra 34, MA 25.
+  Left out on conflicts: SI and EI (roster.json), OI (rtl/lint/bad_conn12.sv,
+  tools/check-1d.sh). It was red again on SW-16: the flip 024b0215a reached
+  the sweep through IN's claude/custom-cuda-core-infra-6msg93, and the fix
+  sits on the skipped TI branch. Lesson: before skipping a branch for a
+  red, check with `git merge-base --is-ancestor` whether another branch
+  carries the cause. Nothing pushed; the branch was reset to e7654d714.
+  Row at SW rev 49; Daniel told. SWEEP-15 takes TI's branch (07f555c36),
+  and MI once it re-pins.

@@ -168,6 +168,12 @@
       "by": "OA",
       "date": "2026-11-07",
       "why": "OA's response re:OI-121 (OA tab rev 374): 1 NGD of prv_code's split moved from ooe_rendep to ooe_rs; ooe_rendep sends it from a flop (0.0 measured)"
+    },
+    "grp_dep_cq02h": {
+      "required": 8.0,
+      "by": "OA (OA-661, on OI-378)",
+      "date": "2026-12-13",
+      "why": "Required 8.0, pairing with ooe_rs's grp_dep_cq01h arrival 8.0 (OA-661 (a)): straight from ooe_rendep's stage register (0 NGD measured)."
     }
   }
 }

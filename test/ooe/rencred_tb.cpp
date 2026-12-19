@@ -71,7 +71,9 @@ void hook(const Core &c) {
   }
   const Core::RenEvents v = c.renEvents();
   // The model's credits at the next edge.
-  const unsigned want_r = v.rs_free[0] - v.rs_late[0], want_m = v.rs_free[1] - v.rs_late[1];
+  // rs_late_lag (OA-645 L1): last cycle's late frees are not counted yet either.
+  const unsigned want_r = v.rs_free[0] - v.rs_late[0] - v.rs_late_mid[0],
+                 want_m = v.rs_free[1] - v.rs_late[1] - v.rs_late_mid[1];
   const unsigned want_g = v.names[0], want_p = v.names[1];
   if (c.serial() != current) {
     current = c.serial();

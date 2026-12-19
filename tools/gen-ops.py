@@ -283,7 +283,10 @@ def record_enc(db, rec, where, opnds=True):
 
 # An operand's kind, by its TableGen operand type (EI-10 (1)): the C++ names
 # kOpnd*, in this order. Signed: simm*, brtarget* and calltarget*.
-OPND_KINDS = ["Gpr", "Pred", "Pqual", "Psrc", "Pmask4", "Imm", "BrTarget", "CallTarget", "SrdSel"]
+# Pidx: a bare predicate index, pidx2 (bar.wait.phase's ps, O-27): a predicate
+# read as data, no negate; appended so the earlier kinds keep their codes.
+OPND_KINDS = ["Gpr", "Pred", "Pqual", "Psrc", "Pmask4", "Imm", "BrTarget", "CallTarget", "SrdSel",
+              "Pidx"]
 
 
 def opnd_kind(t):
@@ -291,7 +294,8 @@ def opnd_kind(t):
                          (r"pqual$", "Pqual", False), (r"psrc$", "Psrc", False),
                          (r"pmask4$", "Pmask4", False), (r"simm\d+$", "Imm", True),
                          (r"uimm\d+$", "Imm", False), (r"brtarget\d+$", "BrTarget", True),
-                         (r"calltarget\d+$", "CallTarget", True), (r"srdsel$", "SrdSel", False)):
+                         (r"calltarget\d+$", "CallTarget", True), (r"srdsel$", "SrdSel", False),
+                         (r"pidx\d+$", "Pidx", False)):
         if re.match(pat, t):
             return k, sign
     return None, None
@@ -355,14 +359,14 @@ DEC_CONTROLS = {
     "range": (r"^(    rok\[\d+\] = )\((?!1'b1).*;$", r"\g<1>1'b1;"),
     "empty": (r"^    if \(pc0 == '0\) pc0 = W_NSLOTS'\(1\);$", ""),
     # info: every OpInfo constant's top digit flipped to 0 (EI-19).
-    "info": (r"^(    d\.info = d\.info \| \(\{W_INFO\{h\[\d+\]\}\} & \d+'h)[0-9a-f]", r"\g<1>0"),
+    "info": (r"^(    t_info\[\d+\] = \(\{W_INFO\{h\[\d+\]\}\} & \d+'h)[0-9a-f]", r"\g<1>0"),
     # opfacts: every info constant's low digit zeroed: xfer[0], xfer_signed,
     # cas and pmov (EI-20).
-    "opfacts": (r"^(    d\.info = d\.info \| \(\{W_INFO\{h\[\d+\]\}\} & \d+'h[0-9a-f]*)[0-9a-f]\);", r"\g<1>0);"),
+    "opfacts": (r"^(    t_info\[\d+\] = \(\{W_INFO\{h\[\d+\]\}\} & \d+'h[0-9a-f]*)[0-9a-f]\);", r"\g<1>0);"),
     # role: every record's count of GPRs read zeroed (EI-19 (e)).
-    "role": (r"^(    d\.gin_n = d\.gin_n \| \(\{3\{h\[\d+\]\}\} & 3'd)[1-9]", r"\g<1>0"),
+    "role": (r"^(    t_gin_n\[\d+\] = \(\{3\{h\[\d+\]\}\} & 3'd)[1-9]", r"\g<1>0"),
     # sext: every signed immediate zero-extended (decodeWord's dec-no-sext).
-    "sext": (r"^(    d\.imm\[\d\] = .*?)\{(\d+)\{w\[\d+\]\}\}", r"\g<1>\g<2>'b0"),
+    "sext": (r"^(    t_imm\d\[\d+\] = .*?)\{(\d+)\{w\[\d+\]\}\}", r"\g<1>\g<2>'b0"),
 }
 # ccv_op_dec's OpInfo part (EI-19 (d), EI-20; D13 (3) rev 66): what buildUops reads
 # that ccv_op_attr_t lacks, (SV name, OpInfo member, width). The int8 indices are 4-bit two's
@@ -401,7 +405,7 @@ def info_bits(x):
                  for n, m, w in INFO])
 
 
-QUAL_KINDS = ("Pqual", "Psrc", "Pmask4")
+QUAL_KINDS = ("Pqual", "Psrc", "Pmask4", "Pidx")
 IMM_KINDS = ("Imm", "BrTarget", "CallTarget", "SrdSel")
 
 
@@ -596,10 +600,11 @@ def sched_attr(x, E):
     mem = c in ("kLoad", "kStore", "kFence", "kAtomic") or rel
     memk = (E["kMemKStore"] if c == "kStore" else E["kMemKFence"] if c == "kFence" or rel
             else E["kMemKAtomic"] if c == "kAtomic" else E["kMemKLoad"])
-    ctl = c in ("kExit", "kBarArrive", "kBarWait") and not rel
+    ctl = c in ("kExit", "kBarArrive", "kBarWait", "kBarInit") and not rel
     ser = (E["kSerExit"] if c == "kExit" else E["kSerBarrier"] if c == "kBarWait"
            else E["kSerArrive"] if c == "kBarArrive" else E["kSerNop"] if c == "kNop"
            else E["kSerTimedWait"] if c == "kTimedWait" else E["kSerMonWait"] if c == "kMonWait"
+           else E["kSerBarInit"] if c == "kBarInit"
            else E["kSerChwidth"] if x["chw"] else E["kSerNone"])
     lat = (E["kLatRcu"] if c == "kNop" else E["kLatL1"] if c == "kLoad"
            else E["kLatCompletion"] if c in ("kStore", "kFence", "kAtomic") or rel
@@ -916,6 +921,60 @@ def slot_groups(rows, encs, E):
     return out
 
 
+def or_tree(xs):
+    """A balanced OR of the terms xs, as one SV expression (EI-22 (1)): a
+    chain of ORs over the rows stays a chain in ABC's netlist."""
+    if len(xs) == 1:
+        return xs[0]
+    m = len(xs) // 2
+    return "(%s | %s)" % (or_tree(xs[:m]), or_tree(xs[m:]))
+
+
+def add_tree(xs):
+    """A balanced sum of the terms xs (a popcount), as one SV expression."""
+    if len(xs) == 1:
+        return xs[0]
+    m = len(xs) // 2
+    return "(%s + %s)" % (add_tree(xs[:m]), add_tree(xs[m:]))
+
+
+PLANE_LINE = re.compile(r"^    ([ds])\.(\S+) = \1\.\2 \| (.*);$")
+
+
+def balance_plane(lines):
+    """The plane's per-row lines (x.f = x.f | term;) as a per-target array of
+    terms, one line each, ORed by a balanced tree (EI-22 (1)): the term lines
+    stay for the controls to mutate. Returns (declarations, term lines,
+    reductions)."""
+    order, terms, width, out = [], {}, {}, []
+    for ln in lines:
+        m = PLANE_LINE.match(ln)
+        if not m:
+            out.append(ln)
+            continue
+        obj, tgt, term = m.groups()
+        key = (obj, tgt)
+        if key not in terms:
+            order.append(key)
+            terms[key] = 0
+            wm = re.match(r"^\(\{(\w+)\{[gh]\[\d+\]\}\}", term)
+            width[key] = wm.group(1) if wm else "1"
+        arr = "t_" + re.sub(r"\[(\d+)\]", r"\1", tgt)
+        out.append("    %s[%d] = %s;" % (arr, terms[key], term))
+        terms[key] += 1
+    decls, reds = [], []
+    for obj, tgt in order:
+        arr = "t_" + re.sub(r"\[(\d+)\]", r"\1", tgt)
+        n, w = terms[(obj, tgt)], width[(obj, tgt)]
+        if w == "1":
+            decls.append("    logic [%d:0] %s;" % (n - 1, arr))
+            reds.append("    %s.%s = |%s;" % (obj, tgt, arr))
+        else:
+            decls.append("    logic [%d:0][%s-1:0] %s;" % (n - 1, w, arr))
+            reds.append("    %s.%s = %s;" % (obj, tgt, or_tree(["%s[%d]" % (arr, k) for k in range(n)])))
+    return decls, out, reds
+
+
 def gen_sv_dec(rows, classes, E, P, encs):
     """ccv_op_dec and ccv_op_slots (FA-32, DEC D13 (3)): DEC's and FET's
     decoders as logic, held to encOfWord/opRangeBad and slotsOfWord by
@@ -1011,6 +1070,7 @@ def gen_sv_dec(rows, classes, E, P, encs):
         L.append("    rok[%d] = %s;" % (j, " && ".join(terms) if terms else "1'b1"))
     L += ["    d.hit = |h;", "    d.hit_multi = (h & (h - 1'b1)) != '0;",
           "    d.range_ok = &(rok | ~h);", "    d.legal = d.hit && d.range_ok;"]
+    L0, L = L, []
     for j, e in enumerate(encs):
         x = rows[e["opcode"] - 1]
         a = attrs(x, classes, E)
@@ -1048,7 +1108,9 @@ def gen_sv_dec(rows, classes, E, P, encs):
             wv = dict(flds)[v]
             L.append("    d.f_%s = d.f_%s | ({W_F_%s{h[%d]}} & %s);"
                      % (v, v, v.upper(), j, sv_pext(m, wv)))
-    L += ["    ccv_op_dec = d;", "  endfunction"]
+    decls, body, reds = balance_plane(L)
+    k = L0.index("    logic [N_ENC-1:0] rok;") + 1
+    L = L0[:k] + decls + L0[k:] + body + reds + ["    ccv_op_dec = d;", "  endfunction"]
     # ---- slots ---------------------------------------------------------------
     G = slot_groups(rows, encs, E)
     pops = sorted({r[1] for _, _, r, _, _ in G if r[0] == "pop"})
@@ -1075,15 +1137,19 @@ def gen_sv_dec(rows, classes, E, P, encs):
     for i, pm in enumerate(pops):
         b = bits_of(pm)
         L.append("    pc%d = %s;  // popcount of %d'h%012x"
-                 % (i, " + ".join("W_NSLOTS'(w[%d])" % p for p in b), W_INSN, pm))
+                 % (i, add_tree(["W_NSLOTS'(w[%d])" % p for p in b]), W_INSN, pm))
         L.append("    if (pc%d == '0) pc%d = W_NSLOTS'(1);" % (i, i))
     for k, (m, v, rule, fk, e) in enumerate(G):
         L.append("    g[%d] = (w[10:0] & 11'h%03x) == 11'h%03x;  // %s" % (k, m, v, e["rec"]))
+    L0, L = L, []
     for k, (m, v, rule, fk, e) in enumerate(G):
         sl = ("pc%d" % pops.index(rule[1])) if rule[0] == "pop" else "W_NSLOTS'(%d)" % rule[1]
         L.append("    s.slots = s.slots | ({W_NSLOTS{g[%d]}} & %s);" % (k, sl))
         if fk:
             L.append("    s.fet_kind = s.fet_kind | ({3{g[%d]}} & 3'd%d);" % (k, fk))
+    decls, body, reds = balance_plane(L)
+    k = L0.index("    logic [%d:0] g;" % (len(G) - 1)) + 1
+    L = L0[:k] + decls + L0[k:] + body + reds
     L += ["    s.hit = |g;", "    if (!s.hit) s.slots = W_NSLOTS'(1);",
           "    ccv_op_slots = s;", "  endfunction", "  /* verilator lint_on UNUSEDSIGNAL */"]
     return L
@@ -1462,7 +1528,7 @@ def dec_crosscheck(rows, encs, F, b, sv_pkg, tag):
               "      switch (o.kind) {",
               "      case kOpndGpr: if (o.out) gdst = long(v); else gin.push_back(v); break;",
               "      case kOpndPred: if (o.out) pdst = long(v); else qual.push_back(v); break;",
-              "      case kOpndPqual: case kOpndPsrc: case kOpndPmask4: qual.push_back(v); break;",
+              "      case kOpndPqual: case kOpndPsrc: case kOpndPmask4: case kOpndPidx: qual.push_back(v); break;",
               "      default: {",
               "        int64_t x = int64_t(v);",
               "        if (o.sign && width && width < 64) { const uint64_t m = 1ull << (width - 1); x = int64_t((v ^ m) - m); }",
