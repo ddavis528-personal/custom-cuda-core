@@ -3976,6 +3976,26 @@ if [ "$n" -gt 0 ]; then
 else
   bad "--break early-restore-done" "a restored warp read before its rows were written"
 fi
+# FET's divergence state migrates in beats (FA-8, TI-917): PCA's stub sends a
+# restore's beats 0 and 1 swapped, and FET's gather must refuse the order.
+CCV_PCA_IMPL=stub CCV_RAU_DEMOTE=mlc "$SKEL" --kernel build/oracle/swap/oracle.jsonl --break mig-beat-order \
+  >"$B/kernel_swap_mig-beat-order.log" 2>&1
+n=$(grep -c "^CHECK fet: PCA's restore beats: warp [0-9]*'s beat 1 where beat 0 was due" "$B/kernel_swap_mig-beat-order.log")
+if [ "$n" -gt 0 ]; then
+  say "--break mig-beat-order: FET refuses a restore's beats out of order" "PASS ($n restores)"
+else
+  bad "--break mig-beat-order" "FET took a restore's beats out of order"
+fi
+# The end-of-run hook (FI-25): a block's atEnd runs once, before the KERNEL
+# line, and what it raises counts there. --break at-end fails in the first
+# block's hook; check-sv-hosted holds the SV host to the same KERNEL line.
+"$SKEL" --kernel build/oracle/vadd/oracle.jsonl --break at-end >"$B/kernel_vadd_at-end.log" 2>&1
+n=$(grep -c "^CHECK [a-z]*: --break at-end: the end-of-run hook ran (finished=1)" "$B/kernel_vadd_at-end.log")
+if [ "$n" = 1 ] && grep -q "^KERNEL .* check_failures=1 " "$B/kernel_vadd_at-end.log"; then
+  say "--break at-end: a block's end-of-run check counts in its kernel" "PASS (once, check_failures=1)"
+else
+  bad "--break at-end" "the end-of-run hook ran $n time(s), or its failure did not count: $(grep -oE 'check_failures=[0-9]+' "$B/kernel_vadd_at-end.log")"
+fi
 
 # Parked state, held without restore (CCV_RAU_RESTORE=0, so a parked warp
 # ends its run parked): the controls break the map OOE sends RCU, the order

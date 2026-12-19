@@ -208,7 +208,12 @@ private:
     // Under MI's MIU model, MIU's A2 drops every other slot on a bank
     // (MA-27), so two lookups due in one bank in one cycle never happen
     // (DI-25 (4), MA rev 156). The stub sends them; the loser path stays.
-    if (const char *v = std::getenv("CCV_MIU_IMPL")) c.no_cycle_conflict = std::string(v) == "model";
+    // The MIU model is the skeleton's default (TI-911, MA-75): only
+    // CCV_MIU_IMPL=stub leaves the CHECK off, as makeMiu reads it.
+    {
+      const char *v = std::getenv("CCV_MIU_IMPL");
+      c.no_cycle_conflict = !(v && std::string(v) == "stub");
+    }
     c.brk = k.brk;
     return c;
   }

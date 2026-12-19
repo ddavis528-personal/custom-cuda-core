@@ -14,6 +14,7 @@
 //        fet-test --count    the number of tests and controls
 //===----------------------------------------------------------------------===//
 #include "fet_core.h"
+#include "ccv_params.h"
 
 #include <algorithm>
 #include <cstdarg>
@@ -22,6 +23,7 @@
 #include <cstring>
 #include <functional>
 #include <map>
+#include <deque>
 #include <set>
 #include <string>
 #include <vector>
@@ -31,20 +33,22 @@ using namespace ccv::fet;
 namespace {
 
 // ---- The spec's numbers (FET tab), at FET's ports --------------------------
-constexpr uint64_t kRedirectLbHit = 4;   // F6, F12: first instruction at the end of t+4
-constexpr uint64_t kRedirectIcHit = 6;   // F6: t+6 on an I-cache hit
-constexpr uint64_t kLaunchIcHit = 6;     // F12: launch to first fetch, I-cache hit
-constexpr uint64_t kJumpBubble = 1;      // F1, F14 (4): D at d, the target's D at d+2
-constexpr uint64_t kLbMissExtra = 2;     // F2: a line-buffer miss that hits the I-cache
-constexpr uint64_t kFillToUse = 2;       // F2: fill lands at t, D at t+2
-constexpr uint64_t kSwitchEmpty = 2;     // F14 (4): a min-PC switch, D at d then d+3
+// F13 (2)'s stated latencies are lat:: (fet_core.h), which the live checks
+// read too; the kill ack's bound is the param (FI-24).
+constexpr uint64_t kRedirectLbHit = lat::kRedirectLb;   // F6, F12: first instruction at the end of t+4
+constexpr uint64_t kRedirectIcHit = lat::kRedirectIc;   // F6, F16 (3): t+8 on an I-cache hit
+constexpr uint64_t kLaunchIcHit = lat::kLaunchIc;       // F12, F16 (3): launch to first fetch, I-cache hit
+constexpr uint64_t kJumpBubble = lat::kJumpBubble;      // F1, F14 (4): D at d, the target's D at d+2
+constexpr uint64_t kLbMissExtra = lat::kLbMissExtra;    // F2, F16 (3): a line-buffer miss that hits the I-cache
+constexpr uint64_t kFillToUse = 1;       // F16 (4): fill lands at t, D at t+1
+constexpr uint64_t kSwitchEmpty = lat::kSwitchEmpty;   // F14 (4): a min-PC switch, D at d then d+3
 constexpr uint64_t kFairEmpty = 1;       // F14 (4): the override's switch, P overlapped
 constexpr uint64_t kMergeBubble = 1;     // FI-6 (3): D at d, the merge PC's at d+2
 constexpr uint64_t kReleaseToP = 2;      // F14 (5): a release at t, P at t+2
 constexpr uint64_t kPToD = 2;            // F14 (4): P at d+1, its D at d+3 (line-buffer hit)
 constexpr uint64_t kStaleToP = 2;        // FI-16 (b): a stop at d, P at d+2 past the stale tree
-constexpr uint64_t kRestoreIcHit = 7;    // F13: ccv_pca_fet_mig to first fetch, I-cache hit
-constexpr unsigned kKillAckBound = 8;    // CCV_FET_KILL_ACK_BOUND (prov., FA-19; Cfg's default)
+constexpr uint64_t kRestoreIcHit = lat::kRestoreIc;   // F13, F16 (3): ccv_pca_fet_mig to first fetch, I-cache hit
+constexpr unsigned kKillAckBound = ccv::prov::kFetKillAckBound;   // CCV_FET_KILL_ACK_BOUND (prov., FA-23 (1))
 
 // ---- Encodings (ISA v1.9, section 3) ----------------------------------------
 struct Asm {
@@ -111,9 +115,13 @@ struct Harness {
   bool ack_up = false;
   std::vector<uint64_t> inval_done;
   uint64_t fill_free_at = 0;   // the toy MLC spaces fills two cycles apart
+  std::deque<uint64_t> fill_land;   // when set, the next fills land at these cycles instead
   uint64_t bounds = 0xffffffff00000000ull;   // code_bounds: first VPN [31:0], last [63:32] (all code)
   std::set<uint64_t> noexec;                 // virtual pages the toy MIU refills without execute
 
+  /// Every harness's bins, summed for --pairs (M0 item 4's report).
+  static std::map<std::string, uint64_t> &allBins() { static std::map<std::string, uint64_t> m; return m; }
+  ~Harness() { for (const auto &b : bins) allBins()[b.first] += b.second; }
   explicit Harness(const Cfg &c) : cfg(c), core(c) {
     core.on_fail = [this](const std::string &m) { fails.push_back(m); };
     core.on_bin = [this](const char *n, uint64_t v) { bins[n] += v; };
@@ -229,6 +237,7 @@ struct Harness {
       const IfillOut f = *out.ifill;
       uint64_t t = std::max(now + fill_lat, fill_free_at);
       fill_free_at = t + 2;
+      if (!fill_land.empty()) { t = fill_land.front(); fill_land.pop_front(); }
       const uint64_t va = f.pa - (kPpnOff << cfg.page_shift);
       at(t, [this, f, va](In &in) {
         FillIn fi;
@@ -247,6 +256,9 @@ struct Harness {
   }
   void run(uint64_t n) { for (uint64_t k = 0; k != n; ++k) step(); }
   void runTo(uint64_t t) { while (now < t) step(); }
+  /// Until the first I-cache fill has left (a cold launch's walk, then its
+  /// miss), at most `bound` cycles.
+  void runToFill(uint64_t bound = 60) { for (uint64_t k = 0; k != bound && ifills.empty(); ++k) step(); }
   /// The first instruction sent at or after cycle t with this pc, or null.
   const Sent *firstAt(uint64_t pc, uint64_t t = 0) const {
     for (const Sent &s : sent)
@@ -294,7 +306,7 @@ struct Ctx {
     va_end(ap);
     why = b;
   }
-  Cfg cfg() const { Cfg c; c.brk = brk; return c; }
+  Cfg cfg() const { Cfg c; c.brk = brk; c.kill_ack_bound = kKillAckBound; return c; }
   void clean(const Harness &h) {
     expect(h.fails.empty(), "core: %s", h.fails.empty() ? "" : h.fails.front().c_str());
     std::string w;
@@ -339,12 +351,14 @@ void tPredecode(Ctx &c) {
       {Asm::eBraPred(131071, 5), 4, Kind::Branch, 1, 131071},
       {Asm::eCall(-65536), 4, Kind::Jump, 1, -65536},
       {(uint64_t(0x80) << 8) | (49u << 2) | 2u, 2, Kind::Jump, 1, -128},   // bra.short
-      {(uint64_t(0x05) << 8) | (50u << 2) | 2u, 2, Kind::Jump, 1, 5},      // call.short
+      // call.short: an ISA instruction no row claims (kOpUnclaimed), so the
+      // table's none and one slot, as DEC's F-ILLEGAL is one (FI-19).
+      {(uint64_t(0x05) << 8) | (50u << 2) | 2u, 2, Kind::None, 1, 0},
       {(53u << 2) | 2u, 2, Kind::Ret, 1, 0},
       {(54u << 2) | 2u, 2, Kind::Exit, 1, 0},
       {(52u << 2) | 2u, 2, Kind::BarWait, 1, 0},
       {(48u << 2) | 2u, 2, Kind::Chwidth, 1, 0},
-      {(4u << 6) | (0xAu << 2), 4, Kind::BarWait, 1, 0},           // bar.wait.phase
+      {(4u << 6) | (0xAu << 2), 4, Kind::BarWait, 1, 0},           // bar.wait.phase: its row's fet_kind (TI-872)
       {(5u << 6) | (0xAu << 2), 4, Kind::TimedWait, 1, 0},         // nanowait
       {(7u << 6) | (0xAu << 2), 4, Kind::TimedWait, 1, 0},         // mwait
       {(3u << 6) | (0xAu << 2), 4, Kind::None, 1, 0},              // bar.init
@@ -354,8 +368,11 @@ void tPredecode(Ctx &c) {
       {(0xBu << 11) | (8u << 6) | (0x8u << 2), 4, Kind::None, 3, 0},   // ld.pred {P0,P1,P3}
       {(0xFu << 11) | (19u << 6) | (0x8u << 2), 4, Kind::None, 4, 0},  // st.pred.local
       {(0xFu << 11) | (1u << 6) | (0x8u << 2), 4, Kind::None, 1, 0},   // st.global
+      {(8u << 6) | (0x8u << 2), 4, Kind::None, 1, 0},              // ld.pred, empty mask: 1 (slotsOfWord)
+      {0x7e7u, 6, Kind::None, 1, 0},                               // Format M's tag, no row's opcode: 1
+      {0x3a4u, 4, Kind::None, 1, 0},                               // a word no row claims
       {(2u << 6) | (0x9u << 2), 4, Kind::None, 2, 0},              // an atomic
-      {uint64_t(1) << 32 | (2u << 6) | (0x9u << 2) | 3u, 6, Kind::None, 2, 0},   // CAS
+      {uint64_t(1) << 32 | (16u << 6) | (0x9u << 2) | 3u, 6, Kind::None, 2, 0},  // CAS_G
   };
   for (const Row &r : rows) {
     const Pre p = predecode(r.w, c.brk.c_str());
@@ -387,7 +404,7 @@ void tColdLaunch(Ctx &c) {
   }
   c.expect(pc == a.pc(), "stopped at %llx of %llx", (unsigned long long)pc, (unsigned long long)a.pc());
   c.expect(!h.sent.empty() && h.sent.back().i.final_exit, "the last exit is not marked final");
-  // The first instruction: the fill lands at t, D at t+2, U at t+3.
+  // The first instruction: the fill lands at t, D at t+1, U at t+2 (F16 (4)).
   const uint64_t landed = h.ifills[0].first + h.fill_lat;   // the toy MLC's turnaround
   c.expect(!h.sent.empty() && h.sent[0].at == landed + kFillToUse + 1,
            "first instruction at %llu; fill landed %llu, expected %llu",
@@ -395,7 +412,7 @@ void tColdLaunch(Ctx &c) {
            (unsigned long long)(landed + kFillToUse + 1));
 }
 
-/// Launch to first fetch on an I-cache hit: t+6 (F12).
+/// Launch to first fetch on an I-cache hit: t+8 (F12, F16 (3)).
 void tLaunchWarm(Ctx &c) {
   Harness h(c.cfg());
   Asm a(0x20000);
@@ -412,8 +429,49 @@ void tLaunchWarm(Ctx &c) {
            (unsigned long long)t0, (unsigned long long)(s ? s->at : 0), (unsigned long long)kLaunchIcHit);
 }
 
+/// Two warps launched a cycle apart on warm lines: the banks take ce at most
+/// every other cycle (MACRO-1's sram_ce_every_other), so at one access a
+/// line (64 sets and up: F16 (13)'s 64 KiB, and 128 KiB) the second warp's
+/// first instruction is 2 cycles behind the first's; at 32 sets (two
+/// accesses a line, F16 (11)'s path), 4.
+void tPortRate(Ctx &c) {
+  for (unsigned sets : {256u, 128u, 64u, 32u}) {
+    Cfg cfg = c.cfg();
+    cfg.icache_sets = sets;
+    Harness h(cfg);
+    Asm a(0x38000);
+    const uint64_t p1 = a.pc();
+    for (unsigned k = 0; k != 4; ++k) a.alu(k);
+    a.exit();
+    a.padTo(0x38000 + cfg.line);
+    const uint64_t p2 = a.pc();
+    for (unsigned k = 0; k != 4; ++k) a.alu(10 + k);
+    a.exit();
+    h.load(a);
+    const uint64_t t0 = warm(h, a.base, a.pc());
+    h.sent.clear();
+    // Launches come one a cycle, so the second warp's c0 would be a cycle
+    // after the first's; the port moves it to 2 cycles after (4 at 32 sets,
+    // where each warp's line takes two ce's).
+    h.launch(t0, 1, 1, p1);
+    h.launch(t0 + 1, 2, 2, p2);
+    h.runTo(t0 + 40);
+    c.clean(h);
+    const Sent *s1 = h.firstAt(p1, t0), *s2 = h.firstAt(p2, t0);
+    c.expect(s1 && s2, "%u sets: a warp sent nothing", sets);
+    if (!c.ok) return;
+    const uint64_t lo = std::min(s1->at, s2->at), hi = std::max(s1->at, s2->at);
+    const uint64_t gap = cfg.icache_sets * cfg.icache_ways * cfg.chunk >= cfg.sram_min ? 2 : 4;
+    c.expect(lo == t0 + kLaunchIcHit && hi == lo + gap,
+             "%u sets: first instructions at t+%llu and t+%llu, expected t+%llu and %llu later", sets,
+             (unsigned long long)(lo - t0), (unsigned long long)(hi - t0), (unsigned long long)kLaunchIcHit,
+             (unsigned long long)gap);
+  }
+}
+
 /// A straight line through a warm line: two instructions a cycle once the
-/// queue fills, and each half of the line buffer at its own time (F15 (8)).
+/// queue fills, the whole line in the line buffer, and the next line asked
+/// for as soon as A has taken the last chunk (F16 (2), (5)).
 void tStraight(Ctx &c) {
   Harness h(c.cfg());
   Asm a(0x30000);
@@ -426,30 +484,185 @@ void tStraight(Ctx &c) {
   h.launch(t0, 1, 1, a.base);
   h.runTo(t0 + 120);
   c.clean(h);
-  // A1 at t+2: chunk 0 in the queue at t+5 (half 0), the other half from
-  // t+6. Chunks 0..3 are half 0; A asks one a cycle while there is room.
-  // D at t+5 takes two of chunk 0's four; at t+6 the other two, and chunk
-  // 1 came from the line buffer at t+5 (visible t+6)...
+  // c0 at t+2: chunk 0 enters the queue at c4 = t+6 (visible t+7), the
+  // line buffer loads at c5 and A reads it from t+7 (F16 (2)). D at t+7
+  // takes two of chunk 0's four; A delivers 16 bytes a cycle after.
   // The schedule, D cycle by instruction, from F1, F2 and F14 (9):
   std::vector<uint64_t> d;
   for (const Sent &s : h.sent) d.push_back(s.at - 1 - t0);
-  // The first two issue together at t+5; from then on the stream is never
-  // short, because A delivers 16 bytes a cycle against D's 8.
+  // The first two issue together at t+7; at one access a line the stream
+  // is then never short, because A delivers 16 bytes a cycle against D's 8.
+  // At two accesses a line (32 sets, F16 (11) (4)) the line buffer is read
+  // from c7 while the chunk entered the queue at c4: one empty D cycle after
+  // each line's first chunk, the second line's too, early request and all.
+  const bool two = h.cfg.icache_sets * h.cfg.icache_ways * h.cfg.chunk < h.cfg.sram_min;
+  const size_t per_line = h.cfg.line / 4, per_chunk = h.cfg.chunk / 4;
   c.expect(d.size() == 65, "%zu instructions", d.size());
-  for (size_t k = 0; c.ok && k + 1 < d.size() && k < 64; ++k)
-    c.expect(d[k] == 5 + k / 2, "instruction %zu at D t+%llu, expected t+%llu", k, (unsigned long long)d[k],
-             (unsigned long long)(5 + k / 2));
-  // One port read a line (the exit is in the third): the second half waits
-  // for A4, never a second read.
+  for (size_t k = 0; c.ok && k + 1 < d.size() && k < 64; ++k) {
+    const uint64_t want = 7 + k / 2 + (two ? (k >= per_chunk) + (k >= per_line + per_chunk) : 0);
+    c.expect(d[k] == want, "instruction %zu at D t+%llu, expected t+%llu", k, (unsigned long long)d[k],
+             (unsigned long long)want);
+  }
+  // One port read a line (the exit is in the third): the whole line is in
+  // the line buffer, never a second read.
   c.expect(h.bins["ic_hit"] - hits0 == 3, "%llu I-cache reads for three lines",
            (unsigned long long)(h.bins["ic_hit"] - hits0));
+}
+
+/// F16 (10) (7), F16 (12): a slot waits on a line. A jump to a target in
+/// that line keeps the wait, and the fill loads the queue at the target's
+/// offset. A jump to another line clears it: the old line's fill installs
+/// but loads nothing into the slot, which looks its new line up at once, its
+/// own fill still out. A hit loads at c4; a miss takes the retry and asks
+/// at the first c0 after its own fill lands.
+void tJumpWait(Ctx &c) {
+  static const char *const kCase[] = {"same line", "other line, a hit", "other line, a miss"};
+  for (int cs = 0; cs != 3 && c.ok; ++cs) {
+    const char *const name = kCase[cs];
+    Harness h(c.cfg());
+    const uint64_t base = 0x3c000, L1 = base + h.cfg.line, L2 = base + 2 * h.cfg.line;
+    const uint64_t tgt = (cs ? L2 : L1) + 0x40;
+    Asm a(base);
+    a.bra(base + 0x78);   // the warm-up's path: straight to the exit below
+    while (a.pc() < base + 0x70) a.alu(a.pc() & 0xff);
+    const uint64_t j = a.bra(tgt);
+    a.alu(0x77);
+    a.exit();             // base + 0x78
+    a.padTo(L1);
+    while (a.pc() < L2 + h.cfg.line - 4) a.alu(a.pc() & 0xff);
+    a.exit();
+    h.load(a);
+    warm(h, base, base + 1);   // the first line and its page only
+    if (cs == 1) warm(h, L2, L2 + 1);
+    const uint64_t t0 = h.now + 1;
+    h.sent.clear();
+    h.ifills.clear();
+    std::map<std::string, uint64_t> b0 = h.bins;
+    auto d = [&](const char *n) { return h.bins[n] - b0[n]; };
+    h.launch(t0, 1, 1, base + 4);
+    h.runToFill();
+    const uint64_t land = h.ifills.empty() ? 0 : h.ifills[0].first + h.fill_lat;
+    h.runTo(land);
+    const uint64_t l0 = h.bins["fill_load"];
+    h.runTo(land + 1);
+    const uint64_t loads1 = h.bins["fill_load"] - l0;   // the slot loads at the landing, or not
+    h.runTo(t0 + 150);
+    c.clean(h);
+    const Sent *sj = h.firstAt(j, t0), *st = h.firstAt(tgt, t0);
+    c.expect(sj && st, "%s: the jump or its target was not sent", name);
+    if (!c.ok) return;
+    // Fills by line (the page offset: PA = VA + kPpnOff pages).
+    const uint64_t pg = uint64_t(1) << h.cfg.page_shift;
+    auto fillsOf = [&](uint64_t va) {
+      std::vector<uint64_t> at;
+      for (const auto &f : h.ifills)
+        if (f.second.pa % pg == va % pg) at.push_back(f.first);
+      return at;
+    };
+    const std::vector<uint64_t> f1 = fillsOf(L1), f2 = fillsOf(L2);
+    c.expect(!h.ifills.empty() && h.ifills[0].second.pa % pg == L1 % pg,
+             "%s: the first fill is not the next line's (the early request)", name);
+    if (!c.ok) return;
+    const uint64_t land1 = h.ifills[0].first + h.fill_lat;
+    c.expect(sj->i.d_cycle < land1, "%s: the jump issued at %llu, after the next line's fill landed at %llu: the case went unchecked",
+             name, (unsigned long long)sj->i.d_cycle, (unsigned long long)land1);
+    c.expect(f1.size() == 1, "%s: %zu fills of the next line", name, f1.size());
+    if (cs == 0) {
+      c.expect(d("fill_shared") == 0 && d("jump_wait_kept") == 1,
+               "%s: %llu shared, %llu waits kept; expected the wait kept on the one fill", name,
+               (unsigned long long)d("fill_shared"), (unsigned long long)d("jump_wait_kept"));
+      c.expect(st->at == land1 + kFillToUse + 1, "%s: the target at %llu, the fill landed %llu, expected %llu", name,
+               (unsigned long long)st->at, (unsigned long long)land1, (unsigned long long)(land1 + kFillToUse + 1));
+      continue;
+    }
+    c.expect(loads1 == 0, "%s: the old line's fill loaded the slot (%llu loads at its landing)", name,
+             (unsigned long long)loads1);
+    if (cs == 1) {
+      // The hit loads at c4 while the fill is out: a jump into another line
+      // that hits, as in jump (F1, F16 (3)).
+      c.expect(f2.empty() && d("lookup_during_fill_hit") >= 1 && st->at < land1 &&
+                   st->at - sj->at == 1 + kJumpBubble + kLbMissExtra,
+               "%s: %zu fills of it, %llu lookups hit under the fill; the target %llu after the jump, at %llu with the fill landing at %llu",
+               name, f2.size(), (unsigned long long)d("lookup_during_fill_hit"), (unsigned long long)(st->at - sj->at),
+               (unsigned long long)st->at, (unsigned long long)land1);
+      continue;
+    }
+    // The miss asks again at the first c0 after its own fill lands at t:
+    // none next to the fill's writes (t+1, and t+3 at two accesses a line),
+    // so c0 at t+2 a write, and the ifill at c2.
+    const uint64_t n = h.cfg.icache_sets * h.cfg.icache_ways * h.cfg.chunk >= h.cfg.sram_min ? 1 : 2;
+    const uint64_t ask = land1 + 2 * n + 2;
+    c.expect(d("lookup_during_fill_miss") == 1 && d("lookup_retry") == 1 && f2.size() == 1 && f2[0] == ask,
+             "%s: %llu lookups missed under the fill, %llu retried, %zu fills of it, asked at %llu; expected one each, asked at %llu",
+             name, (unsigned long long)d("lookup_during_fill_miss"), (unsigned long long)d("lookup_retry"), f2.size(),
+             (unsigned long long)(f2.empty() ? 0 : f2[0]), (unsigned long long)ask);
+    if (!c.ok) return;
+    const uint64_t land2 = std::max(f2[0] + h.fill_lat, land1 + 2);   // the toy MLC's spacing
+    c.expect(st->at == land2 + kFillToUse + 1, "%s: the target at %llu, its fill landed %llu, expected %llu", name,
+             (unsigned long long)st->at, (unsigned long long)land2, (unsigned long long)(land2 + kFillToUse + 1));
+  }
+}
+
+/// F16 (10) (2), F16 (11) (5): fet_ic's one fill flop holds the newest
+/// fill. A fill that lands before the previous one's last write drops the
+/// rest of that install: the older line is not installed (its slot loaded
+/// at its landing all the same), and the newer is. At one access a line the
+/// write is at t+1, so only a slipped write leaves room for this; at two,
+/// the toy MLC's fills 2 cycles apart meet it.
+void tFillDrop(Ctx &c) {
+  Harness h(c.cfg());
+  const uint64_t base = 0x3e000, L1 = base + h.cfg.line, L2 = base + 2 * h.cfg.line;
+  const bool two = h.cfg.icache_sets * h.cfg.icache_ways * h.cfg.chunk < h.cfg.sram_min;
+  Asm a(base);
+  for (unsigned k = 0; k != 4; ++k) a.alu(k);
+  a.exit();
+  a.padTo(L1);
+  for (unsigned k = 0; k != 4; ++k) a.alu(10 + k);
+  a.exit();
+  a.padTo(L2);
+  for (unsigned k = 0; k != 4; ++k) a.alu(20 + k);
+  a.exit();
+  h.load(a);
+  const uint64_t t0 = warm(h, base, base + 1);
+  const uint64_t T = t0 + 40;
+  h.fill_land = {T, T + (two ? 2 : 1)};
+  h.sent.clear();
+  h.ifills.clear();
+  std::map<std::string, uint64_t> b0 = h.bins;
+  auto d = [&](const char *n) { return h.bins[n] - b0[n]; };
+  h.launch(t0, 1, 1, L1);
+  h.launch(t0 + 1, 2, 2, L2);
+  if (!two) h.launch(T - 3, 3, 0, base);   // its c0 at T-1, its ce at T: L1's write slips to T+2
+  h.runTo(T + 60);
+  c.clean(h);
+  c.expect(h.ifills.size() == 2, "%zu fills", h.ifills.size());
+  c.expect(d("fill_install_dropped") == 1 && d("fill_write_slip") == (two ? 0u : 1u),
+           "%llu installs dropped, %llu writes slipped; expected one dropped",
+           (unsigned long long)d("fill_install_dropped"), (unsigned long long)d("fill_write_slip"));
+  const Sent *s1 = h.firstAt(L1, t0), *s2 = h.firstAt(L2, t0);
+  const uint64_t T2 = h.fill_land.empty() ? T + (two ? 2 : 1) : 0;
+  c.expect(s1 && s1->at == T + kFillToUse + 1 && s2 && s2->at == T2 + kFillToUse + 1,
+           "the slots did not load at their fills' landing (%llu, %llu)", (unsigned long long)(s1 ? s1->at : 0),
+           (unsigned long long)(s2 ? s2->at : 0));
+  if (!c.ok) return;
+  // Again on both lines: the newer hits, the older misses and is filled again.
+  h.ifills.clear();
+  h.launch(T + 60, 4, 3, L2);
+  h.runTo(T + 120);
+  c.expect(h.ifills.empty(), "the newer fill's line was not installed");
+  h.launch(T + 120, 5, 3, L1);
+  h.runTo(T + 200);
+  c.clean(h);
+  c.expect(h.ifills.size() == 1, "the older fill's line: %zu fills, expected it missed (not installed)", h.ifills.size());
 }
 
 /// A taken jump costs one cycle; into another line, two more (F1, F2).
 void tJump(Ctx &c) {
   Harness h(c.cfg());
   Asm a(0x40000);
-  a.alu(1);
+  // Past the first chunk, so the line is in the line buffer when D meets the
+  // jump (at two accesses a line it is there from c7, F16 (11) (4)).
+  for (unsigned k = 0; k != 8; ++k) a.alu(1 + k);
   const uint64_t j1 = a.bra(a.pc() + 4 + 8);   // over two ops, same line
   a.alu(2); a.alu(3);
   const uint64_t t1 = a.alu(4);
@@ -480,6 +693,51 @@ void tJump(Ctx &c) {
   c.expect(h.core.ckptLive(1) == 0x3, "jumps' checkpoints live %x, expected 3", h.core.ckptLive(1));
 }
 
+/// F13 (2) live (FI-24): FET times every stated latency in every run, both
+/// hosts, so the kernels in the SV-hosted top run the microtests too. On
+/// tJump's program: the launch, the jump in the line and the jump out of it
+/// are each checked once, and none fails. The same program with the jump
+/// let through a cycle early (jump-free) or a line-buffer miss with no
+/// I-cache read (lb-miss-free) must fail the live check itself; lat-skew is
+/// its own control.
+void tLive(Ctx &c) {
+  auto run = [&](const std::string &brk, Harness *&out) {
+    Cfg cfg = c.cfg();
+    if (!brk.empty()) cfg.brk = brk;
+    out = new Harness(cfg);
+    Harness &h = *out;
+    Asm a(0x40000);
+    for (unsigned k = 0; k != 8; ++k) a.alu(1 + k);
+    a.bra(a.pc() + 4 + 8);   // over two ops, same line
+    a.alu(2); a.alu(3);
+    a.alu(4);
+    a.bra(0x40100);          // to another line, warm
+    a.padTo(0x40100);
+    a.alu(5);
+    a.alu(6);
+    a.exit();
+    h.load(a);
+    const uint64_t t0 = warm(h, a.base, a.pc());
+    h.bins.clear();
+    h.launch(t0, 1, 1, a.base);
+    h.runTo(t0 + 80);
+  };
+  Harness *h = nullptr;
+  run("", h);
+  c.clean(*h);
+  for (const char *b : {"lat_launch_ic", "lat_jump_lb", "lat_jump_ic"})
+    c.expect(h->bins[b] == 1, "%s: %llu, expected 1", b, (unsigned long long)h->bins[b]);
+  delete h;
+  if (!c.brk.empty()) return;   // a control runs the program once, above
+  for (const char *k : {"jump-free", "lb-miss-free"}) {
+    run(k, h);
+    bool live = false;
+    for (const std::string &f : h->fails) live = live || f.find("F13 (2)") != std::string::npos;
+    c.expect(live, "with %s the live check did not fire", k);
+    delete h;
+  }
+}
+
 /// Short, call and call.short jumps: targets by their own offset fields.
 void tJumpForms(Ctx &c) {
   Harness h(c.cfg());
@@ -505,7 +763,66 @@ void tJumpForms(Ctx &c) {
 }
 
 /// A redirect: the first corrected instruction at t+4 from the line buffer,
-/// t+6 from the I-cache; the epoch stamped from the flop (F6, F14 (3)).
+/// t+8 from the I-cache (F16 (3)); the epoch stamped from the flop (F6, F14 (3)).
+/// F17 (3)'s knob, CCV_FET_PRED=btfn (FA-37): a backward guarded branch is
+/// predicted taken at D, pred_taken 1 with its checkpoint, the target's D
+/// a jump's bubble on; a forward one stays not taken; without the knob the
+/// backward one is not taken (F5). A redirect with no lane taken sends the
+/// group to the checkpoint's fall-through (F6, OA 726).
+void tBtfn(Ctx &c) {
+  for (int on = 0; on != 2 && c.ok; ++on) {
+    Cfg cfg = c.cfg();
+    cfg.pred_btfn = on;
+    Harness h(cfg);
+    Asm a(0x70000);
+    a.alu(1);
+    const uint64_t top = a.alu(2);
+    a.alu(3);
+    const uint64_t bwd = a.braPred(top);
+    const uint64_t fwd = a.braPred(0x70040);
+    for (unsigned k = 0; k != 6; ++k) a.alu(10 + k);
+    a.exit();
+    a.padTo(0x70040);
+    a.alu(99);
+    a.exit();
+    h.load(a);
+    const uint64_t t0 = warm(h, a.base, a.pc());
+    h.sent.clear();
+    h.free_jumps = -1;
+    h.launch(t0, 1, 2, a.base);
+    h.runTo(t0 + kLaunchIcHit + 6);
+    const Sent *sb = h.firstAt(bwd, t0);
+    c.expect(sb && sb->i.kind == Kind::Branch && sb->i.pred_taken == bool(on),
+             "the backward branch was fetched %s, expected %s", sb && sb->i.pred_taken ? "taken" : "not taken",
+             on ? "taken" : "not taken");
+    if (!c.ok) return;
+    if (!on) {
+      const Sent *sf = h.firstAt(fwd, t0);
+      c.expect(sf && sf->i.d_cycle == sb->i.d_cycle + 1 && !sf->i.pred_taken,
+               "without the knob the forward branch does not follow at D d+1, not taken");
+      continue;
+    }
+    const Sent *st = h.firstAt(top, sb->at);
+    c.expect(st && st->i.d_cycle - sb->i.d_cycle == 1 + kJumpBubble, "the target's D %llu after, expected %llu",
+             (unsigned long long)(st ? st->i.d_cycle - sb->i.d_cycle : 0), (unsigned long long)(1 + kJumpBubble));
+    c.expect(!h.firstAt(fwd, t0), "the fall-through was fetched past a branch predicted taken");
+    // OOE finds no lane taken: the group goes to the fall-through.
+    const uint64_t t = h.now;
+    h.redirect(t, 1, 2, sb->i.ckpt, top, 5, 0u);
+    h.runTo(t + 20);
+    c.clean(h);
+    const Sent *sf = nullptr;
+    for (const Sent &s : h.sent)
+      if (!sf && s.i.epoch == 5 && s.at > t) sf = &s;
+    c.expect(sf && sf->i.pc == fwd && sf->at == t + kRedirectLbHit,
+             "after the redirect: %llx at %llu, expected the fall-through %llx at %llu",
+             (unsigned long long)(sf ? sf->i.pc : 0), (unsigned long long)(sf ? sf->at : 0),
+             (unsigned long long)fwd, (unsigned long long)(t + kRedirectLbHit));
+    c.expect(sf && sf->i.kind == Kind::Branch && !sf->i.pred_taken, "the forward branch was predicted taken");
+    c.expect(h.bins["btfn_taken"] >= 1, "btfn_taken: %llu", (unsigned long long)h.bins["btfn_taken"]);
+  }
+}
+
 void tRedirect(Ctx &c) {
   for (int far = 0; far != 2 && c.ok; ++far) {
     Harness h(c.cfg());
@@ -521,7 +838,7 @@ void tRedirect(Ctx &c) {
     const uint64_t t0 = warm(h, a.base, a.pc());
     h.sent.clear();
     h.launch(t0, 1, 2, a.base);
-    h.runTo(t0 + 8);
+    h.runTo(t0 + kLaunchIcHit + 2);
     const Sent *sb = h.firstAt(br, t0);
     c.expect(sb && sb->i.kind == Kind::Branch && !sb->i.pred_taken, "the branch was not fetched not-taken");
     if (!c.ok) return;
@@ -530,7 +847,9 @@ void tRedirect(Ctx &c) {
     h.redirect(t, 1, 2, sb->i.ckpt, tgt, 5);
     h.runTo(t + 20);
     c.clean(h);
-    const Sent *st = h.firstAt(tgt, t + 1);
+    const Sent *st = nullptr;   // the corrected path's first, by its epoch
+    for (const Sent &s : h.sent)
+      if (!st && s.i.pc == tgt && s.i.epoch == 5 && s.at > t) st = &s;
     const uint64_t want = t + (far ? kRedirectIcHit : kRedirectLbHit);
     c.expect(st && st->at == want, "redirect at %llu (%s): target at %llu, expected %llu",
              (unsigned long long)t, far ? "I-cache" : "line buffer", (unsigned long long)(st ? st->at : 0),
@@ -700,7 +1019,7 @@ void tStaleGen(Ctx &c) {
   a.exit();
   h.load(a);
   h.launch(0, 0, 0, a.base);
-  h.runTo(20);   // walk and fill out
+  h.runToFill();   // walk and fill out
   c.expect(h.ifills.size() == 1, "%zu fills out", h.ifills.size());
   // Kill warp 0 and relaunch slot 0 at the same line: the new warp waits on
   // the fill already out, which its generation refuses (the relaunch
@@ -727,7 +1046,7 @@ void tGenWrap(Ctx &c) {
   a.exit();
   h.load(a);
   h.launch(0, 0, 0, a.base);
-  h.runTo(20);
+  h.runToFill();
   c.expect(h.ifills.size() == 1, "%zu fills out", h.ifills.size());
   h.kill(h.now, 1u);
   h.launch(h.now + 4, 1, 0, a.base);
@@ -1139,10 +1458,244 @@ void tKill(Ctx &c) {
     c.expect(h.ack_at == tn + 1, "kill at %llu, notice at %llu: the ack at %llu, expected %llu",
              (unsigned long long)tk, (unsigned long long)tn, (unsigned long long)h.ack_at,
              (unsigned long long)(tn + 1));
-    // Nothing after the kill's notice until relaunch (F13).
+    // Nothing at all after the kill's notice until relaunch (F13, OA 692):
+    // a credit return, a redirect and a rewind beat, each refused.
     h.credit(h.now, 1, 1);
     h.run(2);
     c.expect(!h.fails.empty(), "a credit return after the kill's notice was taken");
+    h.fails.clear();
+    h.redirect(h.now, 1, 1, 0, a.base, 6, 0x1u);
+    h.run(2);
+    c.expect(!h.fails.empty(), "a redirect after the kill's notice was taken");
+    h.fails.clear();
+    h.beat(h.now, 1, 0x1u, a.base);
+    h.run(2);
+    c.expect(!h.fails.empty(), "a rewind beat after the kill's notice was taken");
+  }
+}
+
+/// F13's same-cycle pairings (M0 item 4): each pairing of the priority list
+/// that can share a cycle, run twice, with the pairing and with only its
+/// second event, so the outcome of the first event's priority is exact:
+///  kill_redirect: a redirect for the warp killed that cycle is dropped
+///                 (a killed slot issues nothing: control kill-issue);
+///  kill_notice:   another warp's demotion notice goes on, and migrates once;
+///  kill_relaunch: a launch into another slot starts at its own latency;
+///  kill_fill:     another warp's fill loads at its own latency;
+///  redirect_relaunch: both at their own latencies;
+///  fill_relaunch: a fill landing as its slot is relaunched loads nothing
+///                 (the generation bit), and the new warp fetches anew.
+/// A kill with an issue cannot share a cycle: D issues in no slot on
+/// kill_valid's flop (control kill-issue).
+void tPairs(Ctx &c) {
+  // The first instruction of `warp` at pc sent after t, or 0.
+  auto firstOf = [](const Harness &h, unsigned warp, uint64_t pc, uint64_t t) -> uint64_t {
+    for (const Sent &s : h.sent)
+      if (s.i.warp == warp && s.i.pc == pc && s.at > t) return s.at;
+    return 0;
+  };
+  // kill with a redirect, a demotion notice, a launch: warps 1 and 2 run
+  // warm loops; warp 1 is killed (its mask lands at T) unless `base`.
+  for (unsigned kind = 0; kind != 3; ++kind)
+    for (unsigned base = 0; base != 2; ++base) {
+      Harness h(c.cfg());
+      Asm a(0x240000);
+      loop(a, 12, 0x10);
+      Asm b(0x241000);
+      loop(b, 12, 0x40);
+      Asm d(0x242000);
+      for (unsigned k = 0; k != 6; ++k) d.alu(k);
+      d.exit();
+      h.load(a);
+      h.load(b);
+      h.load(d);
+      warm(h, a.base, a.pc());
+      warm(h, b.base, b.pc());
+      const uint64_t t0 = warm(h, d.base, d.pc());
+      h.free_jumps = 40;
+      h.launch(t0, 1, 1, a.base);
+      h.launch(t0 + 1, 2, 2, b.base);
+      h.runTo(t0 + 40);
+      const uint64_t T = h.now + 1;
+      if (!base) {
+        h.kill(T - 1, 1u << 1);
+        h.at(T + 3, [&h](In &) { h.quiet |= 1u << 1; });
+        h.notice(T + 3, 1, 5);
+      }
+      unsigned ck = 0;
+      for (const Sent &s : h.sent)
+        if (s.i.warp == 1 && s.i.kind == Kind::Jump) ck = s.i.ckpt;
+      if (kind == 0) {
+        h.redirect(T, 1, 1, ck, a.base, 6);
+      } else if (kind == 1) {
+        h.at(T, [&h](In &) { h.quiet |= 1u << 2; });
+        h.notice(T, 2, 3);
+        h.mig(T + 6, 2, 2, false);
+      } else {
+        h.launch(T, 3, 3, d.base);
+      }
+      h.runTo(T + 40);
+      c.clean(h);
+      if (!c.ok) return;
+      static const char *const kBin[] = {"pair_kill_redirect", "pair_kill_notice", "pair_kill_relaunch"};
+      c.expect(h.bins[kBin[kind]] == (base ? 0u : 1u), "%s: %llu", kBin[kind], (unsigned long long)h.bins[kBin[kind]]);
+      if (kind == 0) {
+        bool w1 = false;
+        for (const Sent &s : h.sent) w1 = w1 || (s.i.warp == 1 && s.i.d_cycle >= T && s.i.epoch == 6 && !base);
+        c.expect(!w1, "the redirect for the killed warp was taken");
+        if (base) c.expect(firstOf(h, 1, a.base, T) == T + kRedirectLbHit, "the redirect alone: target at %llu, expected %llu",
+                           (unsigned long long)firstOf(h, 1, a.base, T), (unsigned long long)(T + kRedirectLbHit));
+      } else if (kind == 1) {
+        bool w2 = false;
+        for (const Sent &s : h.sent) w2 = w2 || (s.i.warp == 2 && s.i.d_cycle >= T);
+        c.expect(!w2, "the demoting warp issued at or after its notice");
+        c.expect(h.pca.size() == 1, "%zu ccv_fet_pca_mig sent", h.pca.size());
+      } else {
+        c.expect(firstOf(h, 3, d.base, T - 1) == T + kLaunchIcHit, "launch at %llu%s: first at %llu, expected %llu",
+                 (unsigned long long)T, base ? "" : " with a kill", (unsigned long long)firstOf(h, 3, d.base, T - 1),
+                 (unsigned long long)(T + kLaunchIcHit));
+      }
+      if (!base) c.expect(h.ack_at == T + 4, "the ack at %llu, expected %llu", (unsigned long long)h.ack_at,
+                          (unsigned long long)(T + 4));
+    }
+
+  // kill with a fill: warp 2's cold fill lands at L, as warp 1's kill mask
+  // does; warp 2's first instruction leaves as it does with no kill.
+  uint64_t first[2] = {0, 0};
+  for (unsigned base = 0; base != 2; ++base) {
+    Harness h(c.cfg());
+    Asm a(0x250000);
+    loop(a, 12, 0x10);
+    Asm b(0x258000);
+    for (unsigned k = 0; k != 6; ++k) b.alu(k);
+    b.exit();
+    h.load(a);
+    h.load(b);
+    const uint64_t t0 = warm(h, a.base, a.pc());
+    h.ifills.clear();   // the warming's own fills
+    h.free_jumps = 40;
+    h.launch(t0, 1, 1, a.base);
+    h.launch(t0 + 1, 2, 2, b.base);
+    h.runToFill(200);
+    c.expect(h.ifills.size() == 1, "%zu fills out", h.ifills.size());
+    if (!c.ok) return;
+    const uint64_t L = h.ifills.back().first + h.fill_lat;
+    if (!base) {
+      h.kill(L - 1, 1u << 1);
+      h.at(L + 3, [&h](In &) { h.quiet |= 1u << 1; });
+      h.notice(L + 3, 1, 5);
+    }
+    h.runTo(L + 40);
+    c.clean(h);
+    c.expect(h.bins["pair_kill_fill"] == (base ? 0u : 1u), "pair_kill_fill: %llu", (unsigned long long)h.bins["pair_kill_fill"]);
+    first[base] = firstOf(h, 2, b.base, 0);
+  }
+  c.expect(first[0] && first[0] == first[1], "a fill with a kill: warp 2 first at %llu, %llu with no kill",
+           (unsigned long long)first[0], (unsigned long long)first[1]);
+
+  // redirect with a launch: each at its own latency.
+  for (unsigned both = 0; both != 2; ++both) {
+    Harness h(c.cfg());
+    Asm a(0x260000);
+    loop(a, 12, 0x10);
+    Asm d(0x262000);
+    for (unsigned k = 0; k != 6; ++k) d.alu(k);
+    d.exit();
+    h.load(a);
+    h.load(d);
+    warm(h, a.base, a.pc());
+    const uint64_t t0 = warm(h, d.base, d.pc());
+    h.free_jumps = 40;
+    h.launch(t0, 1, 1, a.base);
+    h.runTo(t0 + 40);
+    const uint64_t T = h.now + 1;
+    unsigned ck = 0;
+    for (const Sent &s : h.sent)
+      if (s.i.warp == 1 && s.i.kind == Kind::Jump) ck = s.i.ckpt;
+    h.redirect(T, 1, 1, ck, a.base, 6);
+    if (both) h.launch(T, 3, 3, d.base);
+    h.runTo(T + 40);
+    c.clean(h);
+    c.expect(h.bins["pair_redirect_relaunch"] == both, "pair_redirect_relaunch: %llu",
+             (unsigned long long)h.bins["pair_redirect_relaunch"]);
+    uint64_t tr = 0;
+    for (const Sent &s : h.sent)
+      if (!tr && s.i.warp == 1 && s.i.pc == a.base && s.i.epoch == 6) tr = s.at;
+    c.expect(tr == T + kRedirectLbHit, "redirect at %llu%s: target at %llu, expected %llu", (unsigned long long)T,
+             both ? " with a launch" : "", (unsigned long long)tr, (unsigned long long)(T + kRedirectLbHit));
+    if (both)
+      c.expect(firstOf(h, 3, d.base, T - 1) == T + kLaunchIcHit, "launch with a redirect: first at %llu, expected %llu",
+               (unsigned long long)firstOf(h, 3, d.base, T - 1), (unsigned long long)(T + kLaunchIcHit));
+  }
+
+  // A fill landing as its slot is relaunched: stale under the generation
+  // bit, so it loads nothing; the new warp fetches the line itself.
+  {
+    Harness h(c.cfg());
+    Asm a(0x270000);
+    for (unsigned k = 0; k != 4; ++k) a.alu(k);
+    a.exit();
+    h.load(a);
+    h.launch(0, 0, 0, a.base);
+    h.runToFill();
+    c.expect(h.ifills.size() == 1, "%zu fills out", h.ifills.size());
+    if (!c.ok) return;
+    const uint64_t L = h.ifills.back().first + h.fill_lat;
+    h.kill(h.now, 1u);
+    h.launch(L, 1, 0, a.base);
+    h.runTo(L + 60);
+    c.clean(h);
+    c.expect(h.bins["pair_fill_relaunch"] == 1, "pair_fill_relaunch: %llu", (unsigned long long)h.bins["pair_fill_relaunch"]);
+    c.expect(h.bins["fill_stale_gen"] == 1, "the fill landing with the relaunch was not refused (%llu)",
+             (unsigned long long)h.bins["fill_stale_gen"]);
+    const Sent *s = h.firstAt(a.base);
+    c.expect(s && s->i.warp == 1 && s->at > L + kFillToUse + 1, "the relaunched warp's first at %llu (fill at %llu)",
+             (unsigned long long)(s ? s->at : 0), (unsigned long long)L);
+  }
+}
+
+/// Credit conservation (F13): a warp that exits leaves its slot with every
+/// credit back, checked when the slot is reused. OOE returns all; then it
+/// holds one back, and the next launch into the slot fails.
+void tConserve(Ctx &c) {
+  for (unsigned hold = 0; hold != 2; ++hold) {
+    Harness h(c.cfg());
+    Asm a(0x230000);
+    for (unsigned k = 0; k != 6; ++k) a.alu(k);
+    a.exit();
+    Asm b(0x231000);
+    b.alu(1);
+    b.exit();
+    h.load(a);
+    h.load(b);
+    const uint64_t t0 = warm(h, a.base, a.pc());
+    h.launch(t0, 1, 2, a.base);
+    if (hold) {
+      // OOE keeps one credit of the first instruction it gets.
+      bool kept = false;
+      h.auto_credits = false;
+      for (unsigned k = 0; k != 60; ++k) {
+        const size_t n0 = h.sent.size();
+        h.step();
+        for (size_t i = n0; i != h.sent.size(); ++i) {
+          unsigned n = h.sent[i].i.slots;
+          if (!kept && n) { --n; kept = true; }
+          if (n) h.credit(h.now + 1, 2, n);
+        }
+      }
+    } else {
+      h.run(60);
+    }
+    h.launch(h.now + 1, 2, 2, b.base);
+    h.run(40);
+    if (hold) {
+      c.expect(!h.fails.empty() && h.fails.front().find("conservation") != std::string::npos,
+               "a launch over a slot one credit short: %s", h.fails.empty() ? "no failure" : h.fails.front().c_str());
+      continue;
+    }
+    c.clean(h);
+    c.expect(h.bins["credits_conserved"] == 1, "%llu launches found the credits full",
+             (unsigned long long)h.bins["credits_conserved"]);
   }
 }
 
@@ -1531,8 +2084,8 @@ void tFaultWrongPath(Ctx &c) {
 struct Test { const char *name; void (*fn)(Ctx &); };
 const Test kTests[] = {
     {"predecode", tPredecode},       {"cold_launch", tColdLaunch}, {"launch_warm", tLaunchWarm},
-    {"straight", tStraight},         {"jump", tJump},              {"jump_forms", tJumpForms},
-    {"redirect", tRedirect},         {"credits", tCredits},        {"ckpt_full", tCkptFull},
+    {"port_rate", tPortRate},       {"jump_wait", tJumpWait},       {"fill_drop", tFillDrop},       {"straight", tStraight},         {"jump", tJump},              {"live", tLive},              {"jump_forms", tJumpForms},
+    {"redirect", tRedirect},         {"btfn", tBtfn},         {"credits", tCredits},        {"ckpt_full", tCkptFull},
     {"age_matrix", tAgeMatrix},      {"hold_at_branch", tHoldAtBranch}, {"row_hold", tRowHold},
     {"stale_gen", tStaleGen},        {"shared_fill", tSharedFill}, {"one_walk", tOneWalk},
     {"gen_wrap", tGenWrap},          {"kill_late", tKillLate},
@@ -1540,7 +2093,7 @@ const Test kTests[] = {
     {"switch", tSwitch},             {"merge", tMerge},            {"fair", tFair},
     {"ret_stop", tRetStop},          {"bar_park", tBarPark},       {"timed_wait", tTimedWait},
     // Slice 3.
-    {"kill", tKill},                 {"demote", tDemote},          {"beats", tBeats},
+    {"kill", tKill},                 {"conserve", tConserve},      {"pairs", tPairs},      {"demote", tDemote},          {"beats", tBeats},
     {"demote_timed", tDemoteTimed},  {"restore", tRestore},        {"kill_demoting", tKillDemoting},
     {"inval", tInval},
     {"fault_noexec", tFaultNoexec},  {"fault_bounds", tFaultBounds}, {"fault_window", tFaultWindow},
@@ -1549,8 +2102,8 @@ const Test kTests[] = {
 
 /// The negative controls (Cfg::brk), each with the test that must catch it.
 const char *const kControls[] = {
-    "predecode-len", "redirect-early", "jump-free", "lb-miss-free", "credit-over",
-    "ckpt-over",     "stale-gen-load", "fill-dup", "half-early",   "epoch-early",   "hold-skip",     "wp-row-skip",
+    "predecode-len", "predecode-format", "lat-skew", "btfn-fwd", "redirect-early", "jump-free", "lb-miss-free", "credit-over",
+    "ckpt-over",     "stale-gen-load", "fill-dup", "early-off",   "epoch-early",   "hold-skip",     "wp-row-skip",
     // Slice 2.
     "switch-early",  "merge-free",     "fair-late", "fair-off",     "ret-nostop",    "stale-pick",
     "release-ckpt-skip", "idle-unmarked", "release-early", "redirect-target",
@@ -1559,6 +2112,12 @@ const char *const kControls[] = {
     "timed-no-back", "restore-early",  "inval-early",   "inval-no-poison",    "free-after-notice",
     // F7.
     "noexec-skip",   "bounds-skip",    "window-skip",   "fault-nostop",
+    // F16.
+    "ce-adjacent",   "fill-d-late",    "jump-wait-drop", "jump-wait-keep", "fill-drop-newest",
+    "lookup-hold",
+    // M0's assertions (F13).
+    "credit-leak",   "credit-after-kill", "redirect-after-kill", "beat-after-kill", "mig-twice",
+    "kill-eats-notice", "kill-eats-fill",
 };
 
 bool runAll(const std::string &brk, bool quiet, std::string *caught) {
@@ -1581,6 +2140,15 @@ bool runAll(const std::string &brk, bool quiet, std::string *caught) {
 int main(int argc, char **argv) {
   if (argc > 1 && std::strcmp(argv[1], "--count") == 0) {
     std::printf("%zu\n", sizeof kTests / sizeof kTests[0] + sizeof kControls / sizeof kControls[0]);
+    return 0;
+  }
+  if (argc > 1 && (std::strcmp(argv[1], "--pairs") == 0 || std::strcmp(argv[1], "--lat") == 0)) {
+    // F13's same-cycle pairings (--pairs) or F13 (2)'s live latency checks
+    // (--lat) the tests reach, every bin by name.
+    const char *pre = argv[1][2] == 'p' ? "pair_" : "lat_";
+    runAll("", true, nullptr);
+    for (const auto &b : Harness::allBins())
+      if (b.first.rfind(pre, 0) == 0) std::printf("%s %llu\n", b.first.c_str(), (unsigned long long)b.second);
     return 0;
   }
   const bool controls = argc > 1 && std::strcmp(argv[1], "--controls") == 0;
