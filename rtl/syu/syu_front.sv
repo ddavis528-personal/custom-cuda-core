@@ -414,12 +414,13 @@ module syu_front #(
   // Each report's tests: cruNeeds, the check hold (P7), the drop, the
   // look-ahead an exit or n = 0 init sets, the kinds that change a context,
   // and its entry.
-  // The drop reads each mask at the report's warp first (depth): killed,
-  // and an op 1 in O1 or O2 for it.
+  // The drop is the report's context killed. S17 had it also wait for an
+  // op 1 in O1 or O2 to the context, which P1 makes unreachable (SA, re:SI-17,
+  // SA tab rev 55): w1 is that window, the assertion's alone.
   logic o1p1_cb01h, o2p1_cb01h;
   assign o1p1_cb01h = o1v_q_cb01h && o1oh_q_cb01h[1];
   assign o2p1_cb01h = o2v_i_cb01h && o2oh_i_cb01h[1];
-  logic [NB-1:0]    cru_cb01h, chk_cb01h, blk_cb01h, drop_cb01h, la_cb01h, chg_cb01h;
+  logic [NB-1:0]    cru_cb01h, chk_cb01h, blk_cb01h, drop_cb01h, la_cb01h, chg_cb01h, w1_cb01h;
   logic [NB*EW-1:0] ent_cb01h;
   always_comb
     for (int i = 0; i < NB; i++) begin
@@ -428,9 +429,9 @@ module syu_front #(
                      (!M_NOLA && fla_q_cb01h && fxsl_i_cb01h == bs_cb01h[SW*i +: SW]) ||
                      (!M_NOLA && mla_cb00h && mlsl_cb00h == bs_cb01h[SW*i +: SW]);
       blk_cb01h[i]  = (cru_cb01h[i] && !cfok_cb01h) || chk_cb01h[i];
-      drop_cb01h[i] = !M_NODROP && killed_cb00h[bw_cb01h[WW*i +: WW]] &&
-                      !(o1p1_cb01h && o1mk_q_cb01h[bw_cb01h[WW*i +: WW]]) &&
-                      !(o2p1_cb01h && o2mk_i_cb01h[bw_cb01h[WW*i +: WW]]);
+      drop_cb01h[i] = !M_NODROP && killed_cb00h[bw_cb01h[WW*i +: WW]];
+      w1_cb01h[i]   = (o1p1_cb01h && o1mk_q_cb01h[bw_cb01h[WW*i +: WW]]) ||
+                      (o2p1_cb01h && o2mk_i_cb01h[bw_cb01h[WW*i +: WW]]);
       la_cb01h[i]   = bk_cb01h[3*i +: 3] == 3'd3 ||
                       (bk_cb01h[3*i +: 3] == 3'd7 && bx_cb01h[LM*i +: ICW] == '0);
       chg_cb01h[i]  = bk_cb01h[3*i +: 3] == 3'd1 || bk_cb01h[3*i +: 3] == 3'd2 || bk_cb01h[3*i +: 3] == 3'd4 ||
@@ -858,6 +859,9 @@ module syu_front #(
               !(sb_cb01h[B_KD +: 3] <= 3'd2 || sb_cb01h[B_KD +: 3] == 3'd7) ||
               BCW'(sb_cb01h[B_ID +: IW]) < sc_q_cb01h[BCW*sb_cb01h[B_SL +: SW] +: BCW])
   `CCV_ASSERT(syu_front_take_onehot, $onehot0(tr_cb01h) && $onehot0(to_cb01h))
+  // P1's op-1 window: no report reaches D within two cycles of an op 1 for
+  // its context (O1, O2), so the drop needs no op-1 term (re:SI-17).
+  `CCV_ASSERT(syu_front_op1_window, !tkr_cb01h || !(|(sd_cb01h & w1_cb01h)))
 endmodule
 
 `undef CCV_CLK

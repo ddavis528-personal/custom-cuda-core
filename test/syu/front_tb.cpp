@@ -51,8 +51,10 @@ int g_argc;
 char **g_argv;
 
 // Coverage. fhold is reported, not required: under P1 and the kill (S14)
-// no report of a masked context reaches fx while its kill is pending
-// (SI's row to SA).
+// no report of a masked context reaches fx while its kill is pending, so
+// fhold never rises while one is (checked below; SA keeps fhold until
+// formal settles it, re:SI-17). It does rise after a kill, for an fx of a
+// masked warp, where ans does not read it.
 struct Cov {
   const char *name;
   uint64_t n;
@@ -253,6 +255,7 @@ void replay(Bench &b, const std::vector<FrontRec> &recs, const std::string &name
     b.eq<uint32_t>(cyc, "xhit", b.m->xhit_o_cb01h, R.x_v && changes(R.x_kind) ? 1u << R.x_warp : 0u);
     b.eq<unsigned>(cyc, "frsv", b.m->frsv_o_cb01h, R.rsv_inc);
     if (R.kill_pend) b.eq<unsigned>(cyc, "fhold", b.m->fhold_o_cb01h, R.fhold);
+    if (R.kill_pend && R.fhold) b.fail(cyc, "fhold rose while a kill is pending (re:SI-17: never)");
     // The bar queue (bar's array read).
     b.eq<unsigned>(cyc, "queue non-empty", b.m->qne_o_cb01h, R.bq_n != 0);
     if (R.bq_n) b.eq<unsigned>(cyc, "queue head warp", b.m->qhw_o_cb01h, R.bq_head);
