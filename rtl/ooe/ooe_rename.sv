@@ -65,6 +65,7 @@ module ooe_rename #(
   parameter int FS = 1,                  // free sources the free lists OR: the four per-warp ROBs in the stage (OA-24)
   parameter int AG = 16,                 // architectural GPRs a slot (CCV_GPRS)
   parameter int AP = 4,                  // and predicates (CCV_PREDS)
+  parameter int MQ = 4,                  // restores queued at most: RAU's outstanding (CCV_RAU_MIG_MAX)
   parameter int FLG = 16,                // a slot's GPR rename floor (CCV_P_REN_FLOOR)
   parameter int CLG = 64,                // and ceiling (CCV_P_REN_CEIL)
   parameter int FLP = 4,                 // predicates' (CCV_P_PRED_REN_FLOOR)
@@ -325,7 +326,8 @@ module ooe_rename #(
   input  logic              ctl_rstd,       // rstl dropped (rstl-drop, rstl_exact, OA 709 (B)(v))
   input  logic              ctl_rsrt,       // a restore lane returns a row unused (restore-rt, restore_no_rt, OA 709 (B)(iii))
   input  logic              ctl_rqlt,       // the map request a cycle late (rq-late, the bench's restore map request check, OA 709 (B)(v))
-  input  logic              ctl_fo2         // the front written two-hot (front-two-hot, front_one_hot: the one-hot select's control, OA 717 (c))
+  input  logic              ctl_fo2,        // the front written two-hot (front-two-hot, front_one_hot: the one-hot select's control, OA 717 (c))
+  input  logic              ctl_rlst        // a ready front starts a cycle late (restore-late-start, restore_starts and the bench's queue wait, OA 720)
 `endif
 );
 
@@ -484,7 +486,33 @@ module ooe_rename #(
     for (int i = S - 1; i >= 0; i--)
       if (fo_cq02h[i]) fs_cq02h = LS'(i);
   end
+`ifdef CCV_CHECK_RENAME
+  // restore-late-start: the front starts only once it was ready the cycle
+  // before, a cycle late (OA 720's control).
+  // Held to the CG and RST rules (OA 721 (b)): enabled only when it changes.
+  logic [S-1:0] frd_cq02h;
+  logic         frd_en_cq02h;
+  assign frd_en_cq02h = (fo_cq02h & rdy_cq02h) != frd_cq02h;
+  always_ff @(posedge ooe_core_clk)
+    if (rst_r01h) frd_cq02h <= '0;
+    else if (frd_en_cq02h) frd_cq02h <= fo_cq02h & rdy_cq02h;
+  assign act_cq02h = (fo_cq02h & rdy_cq02h & (ctl_rlst ? frd_cq02h : '1)) != '0;
+`else
   assign act_cq02h = (fo_cq02h & rdy_cq02h) != '0;
+`endif
+  // OA 720 (OA 605 (4)): the queue holds at most MQ restores, RAU's
+  // outstanding, and is work-conserving: a ready front starts that cycle,
+  // so V-64's count (vt, from the front's first lane) is the restore's
+  // whole time from its start, and the bench holds its wait in the queue
+  // to (MQ - 1) x BND.
+  // The bench's alone (no formal flow reads ooe_rename), as the grant
+  // checks below: chformal drops them before synthesis, but the count's
+  // cone still left ABC mapping po_dst_cq02h 0.3 NGD deeper, past its
+  // stage; under the define the netlist is the one before (OA 721 (a)).
+`ifdef CCV_CHECK_RENAME
+  `CCV_ASSERT(restore_q_depth, 32'($countones(rq_s_cq02h)) <= MQ)
+  `CCV_ASSERT(restore_starts, (fo_cq02h & rdy_cq02h) == '0 || act_cq02h)
+`endif
   logic nopb_cq02h;
 `ifdef CCV_CHECK_RENAME
   assign nopb_cq02h = ctl_nopb;

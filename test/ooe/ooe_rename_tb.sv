@@ -100,6 +100,7 @@ module ooe_rename_tb #(
   input  logic              ctl_rsrt,
   input  logic              ctl_rqlt,
   input  logic              ctl_fo2,
+  input  logic              ctl_rlst,
   input  logic              ctl_pwl,           // the bench's wire to ooe_rat loses lane 0 every 8th group (pw-lost, pw_conserve)
   input  logic              ctl_pkeep,         // ooe_rat's control pend-over-event (CCV_CHECK_RAT)
   input  logic              gfree_l_cq00h,
@@ -259,5 +260,5 @@ module ooe_rename_tb #(
     .prv_code_cq04h, .tg_cq04h, .swarp_cq03h, .sctaid_cq03h, .swic_cq03h, .pay_cq05h,
     .home_cq04h, .rsl_cq02h, .rsl_l_cq01h, .rel_cq02h, .pk_l_cq01h, .pk_v_cq02h, .pk_s_cq02h, .pk_pos_cq02h, .pk_w_cq02h,
     .rstl_cq02h, .q_rst_cq03h, .rq_cq02h, .q_g_cq03h, .q_p_cq03h, .chk_cred_cq04h, .chk_unmet_g_cq04h,
-    .chk_unmet_p_cq04h, .chk_room_g_cq04h, .chk_room_p_cq04h, .ctl_notq, .ctl_notq2, .ctl_unow, .ctl_nolt, .ctl_norq, .ctl_pels, .ctl_noprv, .ctl_pwd, .ctl_pnl, .ctl_posk, .ctl_pst, .ctl_rslw, .ctl_rpkl, .ctl_notqa, .ctl_rkep, .ctl_rbl, .ctl_nopb, .ctl_rscd, .ctl_rstd, .ctl_rsrt, .ctl_rqlt, .ctl_fo2);
+    .chk_unmet_p_cq04h, .chk_room_g_cq04h, .chk_room_p_cq04h, .ctl_notq, .ctl_notq2, .ctl_unow, .ctl_nolt, .ctl_norq, .ctl_pels, .ctl_noprv, .ctl_pwd, .ctl_pnl, .ctl_posk, .ctl_pst, .ctl_rslw, .ctl_rpkl, .ctl_notqa, .ctl_rkep, .ctl_rbl, .ctl_nopb, .ctl_rscd, .ctl_rstd, .ctl_rsrt, .ctl_rqlt, .ctl_fo2, .ctl_rlst);
 endmodule
