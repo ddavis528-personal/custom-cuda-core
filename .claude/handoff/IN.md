@@ -75,22 +75,14 @@ state and TI's handover list: search it, don't read it whole).
 
 ## Open work, most urgent first
 
-0. STRAPS (Daniel 2026-12-19: "tied constants should be excluded as
-   starting points"; "build the tie-off start point exclusion"; poke RCU;
-   document the decision tree; "validate [the tie] once top level
-   construction is done"). Committed in in-handoff 87799acd3 + 878191a38 + 5e6b5d34e (ties follow $buf wires)
-   (strap_cover: a strap no assembled block ties fails; pending until
-   its block is assembled) + 924d56c50 (selftest shadow fix). Selftests
-   pass (ngd 274, cg 353 controls); all 8 mutants KILLED. Now: merge +
-   gate-push, with 200f095ab (heavy-units dcu_bctl_bk1-7, DI-287). After
-   the push: a short IN row naming the commits, Re DI-287 too, ring RI
-   and DI (IN-137, DI-285/286/287 wait on it). IN-137 (rev 121) asked
-   RA and RI why rcu_bank_slice's K is a parameter; both rung. MA 649
-   (rev 646): Daniel ruled IN-138's fold question: no folding through
-   ports, only parameters; a port means netlist-equivalent instances.
-   Nothing to build. SW (rev 54): SWEEP-15 leaves rzr9cy out; the next
-   sweep takes it once the bad_conn14 resolution (IN-141) is pushed, so
-   the TI merge push follows right after the strap push.
+0. STRAPS PUSHED 932c0d507 (SCOPED PASS, cg+ngd over all units); IN-142
+   (rev 125) told DI and RI (both rung) that {"strap": true} is accepted.
+   Detail of the design: docs/rtl-coding-style.md, Per-instance constants.
+   TI MERGE gating: job-gate-push-20261219-193822-11974 (wait bd30v49if)
+   on d6458d966 = 250ef4a68 (TI's 3aa125f58 merged, bad_conn14, union
+   check-1d, both heavy sides, job_miu_unit comment, TI-911) + 04e1608a8
+   (bk1..7 dropped). On pass: ff custom-cuda-core; IN-143 Re DI-288,
+   IN-141, TI-911 (ring SW: next sweep can take rzr9cy).
    DI-289 (rev 337): dcu_bctl's bank is a strap port (gate-scratch/DI-strap
    107152b97, waits on 87799acd3); bk1..7 dropped again in 04e1608a8.
    RI-125 (rev 177, Needs IN, RA): rcu_bank_slice K as strap ksec_cr00h
