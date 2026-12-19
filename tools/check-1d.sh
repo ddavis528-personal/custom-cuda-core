@@ -54,6 +54,7 @@ python3 tools/lint-rtl.py rtl/lint/bad_conn9.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_conn10.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_conn11.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_conn12.sv >>"$TMP/bad.log" 2>&1
+python3 tools/lint-rtl.py rtl/lint/bad_conn13.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_tport4.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_declare.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_v95.sv >>"$TMP/bad.log" 2>&1
@@ -187,7 +188,8 @@ for g in rtl/lint/reference_common_xprop.sv rtl/lint/ccv_reference.sv \
          rtl/lint/reference_bnp.sv rtl/lint/reference_bnr.sv \
          rtl/lint/reference_gtp.sv rtl/lint/reference_gtr.sv \
          rtl/lint/reference_mtop.sv rtl/lint/reference_mrd.sv \
-         rtl/lint/reference_ktop.sv; do
+         rtl/lint/reference_ktop.sv rtl/lint/reference_ptop.sv \
+         rtl/lint/reference_pm.sv rtl/lint/reference_pw.sv; do
   if ! python3 tools/lint-rtl.py "$g" >"$TMP/good.log" 2>&1; then
     bad "compliant code is silent ($g)" "$(grep -m1 'CCV-L' "$TMP/good.log")"
     gfail=1
@@ -393,6 +395,10 @@ WANT
 # bad_conn12.sv's are refused: a covered instance that is no loop, a key for
 # no instance, a per-instance key a per-kind key also covers, and {i} with
 # an instance name ending in no number.
+# reference_ptop.sv: three writers, each through its own middle instance,
+# the loop written once with {i} as each writer's number (DI-274, MA 633),
+# passes; bad_conn13.sv's are refused: one writer's own loop not closing, a
+# loop short of each writer, and {i} with writers ending in no number.
 while IFS='|' read -r what want; do
   if grep -qF "$want" "$TMP/bad.log"; then
     say "CCV-L23 connection refused: $what" "PASS"
@@ -438,6 +444,9 @@ a per-kind key, one covered instance no loop|reference_kmtop.feedback.json: cros
 a per-kind key for no instance|reference_kntop.feedback.json: cross-module loop reference_zz[*].l0_cy02h is refused: no instance of reference_zz in this module
 a per-kind key and a per-instance key both|reference_kdtop.feedback.json: cross-module loop reference_rd[*].l0_cy02h is refused: u_rd1.l0_cy02h is declared both per instance and per kind
 a per-kind {i} with no instance number|reference_kitop.feedback.json: cross-module loop reference_rd[*].l0_cy02h is refused: a field reads {i}, but instance u_rda's name ends in no number
+a per-writer loop that does not close for one writer|reference_pbtop.feedback.json: cross-module loop u_rd.l0_cy02h is refused: the loop does not close: no output of u_m1 reaches an input of u_w1
+a per-writer loop short of each writer|reference_petop.feedback.json: cross-module loop u_rd.l0_cy02h is refused: "loop" must list its instances from the reader (u_rd) to each writer: for u_w2 it reads u_rd -> u_m2
+a per-writer {i} with no writer number|reference_pntop.feedback.json: cross-module loop u_rd.l0_cy02h is refused: "loop" reads {i}, but writer u_wc's name ends in no number
 several writers, one a stage off the lag|reference_mltop.feedback.json: cross-module loop u_rd.l0_cy02h is refused: ahead is 4, but writer u_w0.l0_cy05h's net w0_l0_cy05h lies 3 stage(s) past the input's tag
 WANT
 python3 tools/lint-rtl.py --conn-ratchet=rtl/lint/bad_conn_ratchet.json \

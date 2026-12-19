@@ -3198,7 +3198,22 @@ def verify_xloop(key, d, pbody, local, idx, signers, src, fbdir=None):
                 d.get("ahead"), (sn[2] - sp[2]) if sn and sp else "?")
         writers = [wi]
     loop = d.get("loop") or []
-    if not loop or loop[0] != ri or loop[-1] not in writers:
+    # Several writers whose loops differ by writer (DI-274, MA 633): {i} in
+    # "loop" is each writer's own index (its instance name's trailing
+    # number), and the loop is verified once per writer, every hop.
+    per_writer = len(writers) > 1 and any("{i}" in str(x) for x in loop)
+    if per_writer:
+        lws = []
+        for w in writers:
+            n = re.search(r"(\d+)$", w)
+            if not n:
+                return ("\"loop\" reads {i}, but writer %s's name ends in no number" % w)
+            lw = [str(x).replace("{i}", n.group(1)) for x in loop]
+            if lw[0] != ri or lw[-1] != w:
+                return ("\"loop\" must list its instances from the reader (%s) to each writer: "
+                        "for %s it reads %s" % (ri, w, " -> ".join(lw)))
+            lws.append(lw)
+    elif not loop or loop[0] != ri or loop[-1] not in writers:
         return "\"loop\" must list its instances from the reader (%s) to the writer (%s)" % (
             ri, " or ".join(writers))
     deps, _ = dep_graph(pbody)
@@ -3223,9 +3238,9 @@ def verify_xloop(key, d, pbody, local, idx, signers, src, fbdir=None):
                 todo.extend(deps.get(n, ()))
         return False
     # With several writers (OA-630), the loop closes through each: its last
-    # hop reaches every writer, not only the one it names.
-    for w in writers:
-        lw = loop[:-1] + [w]
+    # hop reaches every writer, not only the one it names; with {i}, every
+    # hop of each writer's own loop.
+    for lw in (lws if per_writer else [loop[:-1] + [w] for w in writers]):
         for a, b in zip(lw, lw[1:]):
             if a not in insts or b not in insts or not feeds(a, b):
                 return "the loop does not close: no output of %s reaches an input of %s" % (a, b)
