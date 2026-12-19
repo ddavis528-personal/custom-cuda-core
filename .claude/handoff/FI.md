@@ -52,7 +52,7 @@ FET tab's F14 wins over older text). Pinned spec: `docs/design-snapshots/fet-spe
 - OI-447: OI's 9aa704b74 checked in scratch: rokill, rokilllane, atomkill
   clean; 65/74; the rest are FI-15's nine (FI rev 59).
 - fet_test: 44 tests, 55 controls, `fet-test: all passed (99 tests)`.
-- Scratch worktrees fi-try, fi-try2, fi-try3, fi-f16, fi-lead, fi-m0:
+- Scratch worktrees fi-try, fi-try2, fi-try3, fi-f16, fi-lead, fi-m0, fi-mig:
   never commit or push. Scratchpad runk.sh, svh-m0.sh; result dirs lat/,
   pred/, oi/. Older state: .claude/handoff/FI/history.md.
 
@@ -64,9 +64,12 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 
 ## Open work, most urgent first
 
-0. TI-919: name 8dcade8c3 to TI (done with this commit's rows); when TI
-   names its FET adapter commit (38c41a730 rebased), run the suite and
-   the 74 kernels in both hosts with CCV_FET_IMPL=model, and report.
+0. TI-919/921 done (FI rev 61): TI's FA-8 adapter at gate-scratch/TI-mig
+   63eb2a68a is clean for FET and cycle-neutral (74 kernels equal 8dcade8c3
+   with MIU stub, 32 sets); merged with 2eb6bddca, restore checks exact at
+   t+9 from the last beat. Pushed since: 2eb6bddca (regen 70349742f).
+   Results: scratchpad mig/ (k, ks, k32, km, svh). fi-mig holds the
+   uncommitted scratch merge.
 1. With the SWEEP that carries TI's 63c12cc39 and 7980b1d23: merge it,
    switch fet_block to CCV_FET_ICACHE_LINE_ACCESSES and the 128-set param,
    drop the SRAM_MIN derivation; the RTL send register zeroes warp_id in
@@ -85,5 +88,5 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 branch is a note (IN-123, IN's a5c2a69ce, FI-22 closed). Until that
 reaches a SWEEP, read an exit 1 from the sender's branch alone as the note.
 
-FI 60, FA 131, FET spec tab 147, Conventions 24, TI 907, OI 635, OA 717, IN 107, EI 1, SA 8. Other tabs not
+FI 61, FA 131, FET spec tab 147, Conventions 24, TI 908, OI 635, OA 717, IN 107, EI 1, SA 8. Other tabs not
 yet read since a bookmark. Older state: .claude/handoff/FI/history.md.
