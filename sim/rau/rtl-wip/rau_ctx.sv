@@ -1455,7 +1455,7 @@ module rau_ctx #(
   logic [NT-1:0] fbbad_k1_ca02h, fbbad_k0_ca02h;   // step 168: fbbad with ekev tied
   always_comb
     for (int u = 0; u < NT; u++) begin
-      fbbad_k1_ca02h[u] = (|(t1h_q_ca02h[u] & ifk_q_ca02h)) |
+      fbbad_k1_ca02h[u] = (|(t1h_q_ca02h[u] & km_q_ca02h)) |
                        (((|(t1h_q_ca02h[u] & (cfp_q_ca02h | (hts_ca02h & ~htd_ca02h)))) |   // D:now
                          (etdr_q_ca02h & (|(t1h_q_ca02h[u] & hts_ca02h))) |   // D:now
                          (!etmd_q_ca02h & (|(t1h_q_ca02h[u] & htm_ca02h)))) &   // D:now
@@ -1463,7 +1463,7 @@ module rau_ctx #(
                           (1'b1 & (|(t1h_q_ca02h[u] & km_q_ca02h & ~qsf_ca02h))) |   // D:now
                           (aev_q_ca02h & (|(t1h_q_ca02h[u] & am_q_ca02h))))) |
                        ((|t1h_q_ca02h[u]) & ifhas(ifv_ca02h, ifi_q_ca02h, cid_ca02h[u]));
-      fbbad_k0_ca02h[u] = (|(t1h_q_ca02h[u] & ifk_q_ca02h)) |
+      fbbad_k0_ca02h[u] = (|(t1h_q_ca02h[u] & {NW{1'b0}})) |
                        (((|(t1h_q_ca02h[u] & (cfp_q_ca02h | (hts_ca02h & ~htd_ca02h)))) |   // D:now
                          (etdr_q_ca02h & (|(t1h_q_ca02h[u] & hts_ca02h))) |   // D:now
                          (!etmd_q_ca02h & (|(t1h_q_ca02h[u] & htm_ca02h)))) &   // D:now

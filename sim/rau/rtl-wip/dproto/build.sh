@@ -861,13 +861,15 @@ for u, tail in (("dm", ".NTHR(2), .THRESH(TH21)) u_dm (\n"),
 # step 168 (NGD-1): the kill event (ekev_q) meets the victim check (fbvok)
 # at its end. fbbad's ekev term sits under three levels and two wide ORs,
 # so fbvok reached ~21.8 from ekev's flop. fbbad_k1/k0 are fbbad with ekev
-# tied to 1 and 0 (assertion fbbad_k), and fbvok is ekev ? (k1's) : (k0's).
+# tied to 1 and 0, ifk_q (ekev & km) with it (assertion fbbad_k), and fbvok
+# is ekev ? (k1's) : (k0's).
 i0 = s.index("      fbbad_ca02h[u] = ")
 i1 = s.index("      ctu_ca02h[u] = '0;", i0)
 fbx = s[i0:i1]
-assert fbx.count("ekev_q_ca02h") == 1
-k1 = fbx.replace("fbbad_ca02h[u]", "fbbad_k1_ca02h[u]").replace("ekev_q_ca02h", "1'b1")
-k0 = fbx.replace("fbbad_ca02h[u]", "fbbad_k0_ca02h[u]").replace("ekev_q_ca02h", "1'b0")
+assert fbx.count("ekev_q_ca02h") == 1 and fbx.count("ifk_q_ca02h") == 1
+# ifk_q is {NW{ekev_q}} & km_q: tied with it
+k1 = fbx.replace("fbbad_ca02h[u]", "fbbad_k1_ca02h[u]").replace("ekev_q_ca02h", "1'b1").replace("ifk_q_ca02h", "km_q_ca02h")
+k0 = fbx.replace("fbbad_ca02h[u]", "fbbad_k0_ca02h[u]").replace("ekev_q_ca02h", "1'b0").replace("ifk_q_ca02h", "{NW{1'b0}}")
 a = "`ifdef CCV_MUT_FB_EXIT_FOREVER   // run-rtl.sh's mutant"
 assert s.count(a) == 1
 s = s.replace(a,
