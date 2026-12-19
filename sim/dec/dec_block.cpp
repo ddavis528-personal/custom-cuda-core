@@ -84,6 +84,8 @@ private:
     D::Config c;
     if (const char *v = std::getenv("CCV_DEC_SEL"))
       c.sel = std::string(v) == "oldest" ? D::Sel::Oldest : D::Sel::RR;
+    if (const char *v = std::getenv("CCV_DEC_HEADS"))
+      c.heads = unsigned(std::strtoul(v, nullptr, 10));
     return c;
   }
 

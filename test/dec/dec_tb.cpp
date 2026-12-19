@@ -168,6 +168,7 @@ struct Bench {
   explicit Bench(uint64_t seed) : rng(seed) {
     for (auto &l : last) l = msgOf(c.fet_dec);
     D::Config cfg;
+    cfg.heads = 2;   // the RTL's DEC_NHS (dec_sel.svh)
     core.reset(new D::Core(cfg, [this](const D::Arrival &a) { return recs[a.tag].sh; }));
     if (kModelBreaks.count(g_ctl)) core->brk = g_ctl;
     for (unsigned k = 0; k < kNT; ++k) warp[k] = 3 + 5 * k;

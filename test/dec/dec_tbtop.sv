@@ -10,7 +10,7 @@
 // Its negative control, ctl[0], perturbs slot 2's copy of the credit
 // view (bit 0), which the checker must catch. ctl[1] hides the clear (kx)
 // from dec_emit, which then sends a killed slot's picks and selects from
-// it: the bench must catch it at the ports.
+// it: the bench must catch it at the ports (the checker is off for it).
 //===----------------------------------------------------------------------===//
 `include "ccv_assert.svh"
 `include "ccv_interfaces.svh"
@@ -80,11 +80,11 @@ module dec_tbtop
   // The copies' checker (D13 (6), (10)).
   logic [NT-1:0] same;
   for (genvar k = 0; k < NT; k++) begin : g_cmp
-    assign same[k] = g_s[k].u_slot.ps_cd02h == u_emit.sel_cd02h.pop[k*3 +: 3] &&
+    assign same[k] = g_s[k].u_slot.po_cd02h == u_emit.sel_cd02h.pop[k*3 +: 3] &&
                      g_s[k].u_slot.cs_cd02h == u_emit.sel_cd02h.cur[k*4 +: 4];
   end
   always @(posedge dec_core_clk) begin
-    if (u_emit.rstd_cr02h_n)
+    if (u_emit.rstd_cr02h_n && !ctl[1])   // killx is the ports' to catch
       assert (same == '1) else $error("dec_sel_copy: a dec_slot's pop or cursor differs from dec_emit's (%b)", same);
   end
 endmodule

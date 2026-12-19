@@ -182,7 +182,7 @@ module dec_emit
   assign sl_flag_cd02h  = flp_cd02h;
   assign sl_older_cd02h = olp_cd02h;
   dec_sel_t sel_cd02h;
-  assign sel_cd02h = dec_sel(ptr_cd02h, cv_cd02h, fl_cd02h, old_cd02h, kx_cd02h, qs_cd02h, xn_cd02h);
+  assign sel_cd02h = dec_sel(ptr_cd02h, dec_ct(cv_cd02h), fl_cd02h, old_cd02h, kx_cd02h, qs_cd02h, xn_cd02h);
 
   // bz: the next selection may offer something (a slot's queue holds
   // unselected entries, or X1 or a receiver an instruction).
@@ -195,7 +195,7 @@ module dec_emit
       dec_xn_t x;
       q = qs_cd02h[k*DEC_W_QS +: DEC_W_QS];
       x = xn_cd02h[k*DEC_W_XN +: DEC_W_XN];
-      bzn_cd02h = bzn_cd02h | (q.cnt != '0) | (x.v != '0) | x.r;
+      bzn_cd02h = bzn_cd02h | q.c[0] | (x.v != '0) | x.r;
     end
   end
   always_ff @(posedge dec_core_clk) begin
@@ -227,7 +227,7 @@ module dec_emit
       ld_cd03h[s*WL +: WL] = '0;
       for (int k = 0; k < NT; k++)
         for (int i = 0; i < NH; i++)
-          if (pk_cd03h[s].k == 2'(k) && pk_cd03h[s].i == 3'(i))
+          if (pk_cd03h[s].k == 2'(k) && pk_cd03h[s].i == 1'(i))
             ld_cd03h[s*WL +: WL] = ld_cd03h[s*WL +: WL] | lead_cd03h[(k*NH+i)*WL +: WL];
     end
   end
@@ -246,7 +246,7 @@ module dec_emit
     logic [NT*NH-1:0] oh_cd04h;              // the pick's (slot, head), one-hot
     logic [WE-1:0] e_cd04h;
     for (genvar h = 0; h < NT*NH; h++) begin : g_oh
-      assign oh_cd04h[h] = {pq_cd04h[s].k, pq_cd04h[s].i} == {2'(h / NH), 3'(h % NH)};
+      assign oh_cd04h[h] = {pq_cd04h[s].k, pq_cd04h[s].i} == {2'(h / NH), 1'(h % NH)};
     end
     always_comb begin
       e_cd04h = '0;

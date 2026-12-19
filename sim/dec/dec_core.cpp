@@ -218,6 +218,7 @@ void Core::select(uint64_t t, const In &in, const std::array<unsigned, kOut> &se
   std::stable_sort(flagged.begin(), flagged.end(),
                    [&](unsigned a, unsigned b) { return flag_[a].since < flag_[b].since; });
   bool hold = false;
+  std::array<const Entry *, kTier1> fpair{};   // the flagged pair that went
   for (unsigned k : flagged) {
     const int a = nextPair(pos);
     if (a < 0) { hold = true; break; }
@@ -225,6 +226,7 @@ void Core::select(uint64_t t, const In &in, const std::array<unsigned, kOut> &se
     place(*e, unsigned(a));
     place(*e, unsigned(a) + 1);
     sent[k] = true;
+    fpair[k] = e;
     flag_[k].on = false;
   }
   if (hold) {
@@ -235,7 +237,10 @@ void Core::select(uint64_t t, const In &in, const std::array<unsigned, kOut> &se
 
   for (unsigned k : order) {
     if (hold) break;
+    unsigned offered = 0;           // the slot's heads at the cycle's start, so far
     for (Entry &e : buf_[k]) {
+      if (e.sel == e.sh.n && &e != fpair[k]) continue;
+      if (offered++ == cfg_.heads) break;
       if (e.sel == e.sh.n) continue;
       if (e.sh.pair && e.sel == 0 && brk != "split-pair") {
         // A pair that is not offered first waits for its turn without a flag.

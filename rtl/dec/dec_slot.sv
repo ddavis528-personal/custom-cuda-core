@@ -69,7 +69,7 @@ module dec_slot
   parameter int D = ccv_params_pkg::CCV_CREDIT_DEPTH,       // each channel slot's credit depth
   localparam int NQ = 2 * D,                                // entries (D11 (7))
   localparam int QW = $clog2(NQ),                           // pointer bits
-  localparam int NH = ccv_prov_pkg::CCV_DECODE_WIDTH,     // heads to dec_emit
+  localparam int NH = DEC_NHS,                              // heads offered, and to dec_emit
   localparam int NW = 32,                                   // kill_warp_mask's warps
   localparam int WW = ccv_params_pkg::CCV_W_WARP_ID,
   localparam int LAT = ccv_params_pkg::CCV_LAT_HOP,         // lat(ccv_fet_dec_instr)
@@ -117,15 +117,6 @@ module dec_slot
 );
 
   `include "dec_fn.svh"
-
-  // A count of seven bits: three levels of full adders.
-  function automatic logic [2:0] dec_pop7(input logic [6:0] t);
-    logic s1, c1, s2, c2, s3, c3;
-    s1 = t[0] ^ t[1] ^ t[2];  c1 = (t[0] & t[1]) | (t[2] & (t[0] ^ t[1]));
-    s2 = t[3] ^ t[4] ^ t[5];  c2 = (t[3] & t[4]) | (t[5] & (t[3] ^ t[4]));
-    s3 = s1 ^ s2 ^ t[6];      c3 = (s1 & s2) | (t[6] & (s1 ^ s2));
-    return {(c1 & c2) | (c3 & (c1 ^ c2)), c1 ^ c2 ^ c3, s3};
-  endfunction
 
   // ---- Reset (RST-1: two stages) ----------------------------------------
   logic rst_cr01h_n;
@@ -392,9 +383,9 @@ module dec_slot
     assign xpn_cd01h[6*j + 5]  = !g_x[j].x1f_cd01h.fetch_fault && lg_cd01h &&
                                  g_x[j].x1d_cd01h.attr.chw != 2'd2 &&
                                  g_x[j].x1d_cd01h.attr.cls == CLS_ATOMIC;
-    assign xn_cd01h.n[5*j +: 5] = xpn_cd01h[6*j +: 5];
-    assign xn_cd01h.pr[j]       = xpn_cd01h[6*j + 5];
   end
+  assign xn_cd01h.x0 = dec_hd_of(xpn_cd01h[5], xpn_cd01h[4:0]);
+  assign xn_cd01h.x1 = dec_hd_of(xpn_cd01h[11], xpn_cd01h[10:6]);
   assign xn_cd01h.v = xw_cd01h;
   assign xn_cd01h.r = rv_cd00h != '0;
   assign xn_cd02h = xn_cd01h;
@@ -422,12 +413,16 @@ module dec_slot
   /* verilator lint_off UNUSEDSIGNAL */
   dec_sel_t sel_cd02h;
   /* verilator lint_on UNUSEDSIGNAL */
-  assign sel_cd02h = dec_sel(sl_ptr_cd02h, sl_cred_cd02h, sl_flag_cd02h, sl_older_cd02h,
+  assign sel_cd02h = dec_sel(sl_ptr_cd02h, dec_ct(sl_cred_cd02h), sl_flag_cd02h, sl_older_cd02h,
                              kxv_cd02h, qsv_cd02h, xnv_cd02h);
-  logic [2:0] ps_cd02h;              // the instructions this slot finishes
+  logic [2:0] po_cd02h;              // the instructions this slot finishes, one-hot (0, 1, 2)
+  logic [1:0] ps_cd02h;              // the same, a count
   logic [3:0] cs_cd02h;              // and head 0's cursor after
-  assign ps_cd02h = sel_cd02h.pop[S*3 +: 3];
+  dec_hd_t nh_cd02h;                 // and the head that stays, its uops left
+  assign po_cd02h = sel_cd02h.pop[S*3 +: 3];
+  assign ps_cd02h = {po_cd02h[2], po_cd02h[1]};
   assign cs_cd02h = sel_cd02h.cur[S*4 +: 4];
+  assign nh_cd02h = sel_cd02h.nh[S*DEC_W_HD +: DEC_W_HD];
 
   // rdi and the head state move at the selection: past the pop, or at the
   // clear to the write pointer (nothing of X1 is written then: the slot's
@@ -437,7 +432,7 @@ module dec_slot
   always_comb begin
     rdin_cd02h = rdi_cd02h;
     for (int p = 1; p < NH + 1; p++)
-      if (ps_cd02h == 3'(p))
+      if (po_cd02h[p])
         for (int k = 0; k < NQ; k++) rdin_cd02h[k] = rdi_cd02h[(k + NQ - p) % NQ];
     if (kall_cd02h) rdin_cd02h = wpe_cd02h;
   end
@@ -445,24 +440,30 @@ module dec_slot
   assign scntn_cd02h = kall_cd02h ? '0 : scnt_cd02h + (QW + 1)'(nw_cd01h) - (QW + 1)'(ps_cd02h);
   // The entries from rdi, r = 0 .. NQ-1, after this cycle's writes; head i
   // after the pop p is the entry at rdi + p + i.
-  logic [NQ*6-1:0] pr_cd02h;         // the entry at rdi + r, at [6*r +: 6]
-  for (genvar r = 0; r < NQ; r++) begin : g_pr
+  localparam int NR = 2 * NH;        // the rows the head state reads: pop + head
+  logic [NR*6-1:0] pr_cd02h;         // the entry at rdi + r, at [6*r +: 6]
+  for (genvar r = 0; r < NR; r++) begin : g_pr
     always_comb begin
       pr_cd02h[6*r +: 6] = '0;
       for (int k = 0; k < NQ; k++)
         pr_cd02h[6*r +: 6] = pr_cd02h[6*r +: 6] | ({6{rdi_cd02h[k]}} & pn_cd02h[6*((k + r) % NQ) +: 6]);
     end
   end
+  dec_hd_t rh_cd02h [NR];            // each row as a head, its uops whole
+  for (genvar r = 0; r < NR; r++) begin : g_rh
+    assign rh_cd02h[r] = dec_hd_of(pr_cd02h[6*r + 5], pr_cd02h[6*r +: 5]);
+  end
+  // After the pop p: head 0 is row p, with the selection's uops left unless
+  // it is whole (p = 2: a head not offered); head 1 is row p + 1.
   dec_qs_t qsn_cd02h;                // the head state after this cycle
   always_comb begin
     qsn_cd02h = '0;
-    for (int i = 0; i < NH; i++)
-      for (int p = 0; p < NH + 1; p++)
-        if (ps_cd02h == 3'(p)) begin
-          qsn_cd02h.pr[i]       = pr_cd02h[6*((p + i) % NQ) + 5];
-          qsn_cd02h.n[5*i +: 5] = pr_cd02h[6*((p + i) % NQ) +: 5];
-        end
-    qsn_cd02h.cnt = (scntn_cd02h > (QW + 1)'(NH)) ? 3'(NH) : 3'(scntn_cd02h);
+    for (int p = 0; p < NH + 1; p++)
+      if (po_cd02h[p]) begin
+        qsn_cd02h.h0 = (p == NH) ? rh_cd02h[p] : {rh_cd02h[p].pr, nh_cd02h.lb, nh_cd02h.l};
+        qsn_cd02h.h1 = rh_cd02h[p + 1];
+      end
+    qsn_cd02h.c = kall_cd02h ? '0 : {scntn_cd02h >= (QW + 1)'(2), scntn_cd02h != '0};
     qsn_cd02h.cur = kall_cd02h ? '0 : cs_cd02h;
   end
   logic sl_en_cd02h;
@@ -516,8 +517,8 @@ module dec_slot
       pop_cd02h <= '0;
       popt_cd02h <= '0;
     end else begin
-      pop_cd02h <= ps_cd02h;
-      for (int i = 0; i < NH; i++) popt_cd02h[i] <= 3'(i) < ps_cd02h;
+      pop_cd02h <= {1'b0, ps_cd02h};
+      for (int i = 0; i < NH; i++) popt_cd02h[i] <= 2'(i) < ps_cd02h;
     end
   end
   // The queue's warp: an arrival's, taken as it is written (a cleared
@@ -562,8 +563,7 @@ module dec_slot
     logic crn_cd02h;
     /* verilator lint_on UNUSEDSIGNAL */
     logic [OW-1:0] occ_cd02h;        // entries of channel slot j held in the queue
-    // E's frees of channel slot j, and with them the cleared receiver's
-    // instruction, a balanced sum of seven bits; the clear's count, occ
+    // E's frees of channel slot j (at most NH); the clear's count, occ
     // or occ plus one, beside it.
     logic [NH-1:0] pt_cd02h;         // head i is freed, and of slot j
     assign pt_cd02h = popt_cd02h & ((j == 1) ? hq_cd02h : ~hq_cd02h);
@@ -572,7 +572,10 @@ module dec_slot
     logic [OW-1:0] ox_cd02h;         // slot j's credits held in X1 and the queue
     assign ox_cd02h = occ_cd02h + OW'(x1v_cd01h[j]);
     logic [2:0] pf_cd02h;            // E's frees
-    assign pf_cd02h = dec_pop7({1'b0, pt_cd02h});
+    always_comb begin
+      pf_cd02h = '0;
+      for (int i = 0; i < NH; i++) pf_cd02h = pf_cd02h + 3'(pt_cd02h[i]);
+    end
     // The clear's release: slot j's credits in X1 and the queue, if it
     // takes the slot's warp, and its receiver's. ox sums X1's (D13 (12))
     // from flops beside the clear's test, so its sum stays two terms. The

@@ -138,6 +138,11 @@ struct Config {
   unsigned arrive_lat = ccv::kLatHop;
   unsigned ack_bound = ccv::prov::kDecKillAckBound;  ///< provisional: CCV_DEC_KILL_ACK_BOUND, from kill_valid
   unsigned warp_max = ccv::prov::kDecqWarpMax;  ///< provisional: D11 (6), when FET has not borrowed
+  /// The instructions each tier-1 slot offers a cycle: its first `heads`
+  /// unselected at the cycle's start, the bypass's counted (a flagged pair
+  /// that goes is one). Six offers every one the output slots could take;
+  /// fewer is EI's proposal for the RTL's depth (CCV_DEC_HEADS).
+  unsigned heads = kOut;
 };
 
 /// Coverage bins and the counts the tests read.
