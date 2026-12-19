@@ -25,7 +25,7 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
 - RTL in CCV-L31 style: no wire/reg; `logic` then `assign`.
   tools/split-decl-init.py only from the tree's own tools/.
 - Register: write only the PI tab; ring only for an ask; read via
-  register-reader. Next new open PI-37.
+  register-reader. Next new open PI-38.
 
 ## Runs in flight
 - None. Last push: 1e7ef91b9 (handoff), SCOPED PASS.
@@ -52,9 +52,15 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
    with check-sv-hosted's CCV_PCA_RTL section (552ffd581) put the run in
    the gate; run-svh.sh stays as PI's local loop, every kernel on the
    stub. PI-35 closed at PI rev 90 (WA reworded it, PCA tab
-   rev 99). Next: FA-8 RTL once TI's
-   params/schema land on gate-scratch/TI-mig (TI-917); pca-fa8 holds
-   the five-beat model core (uncommitted, the FA-8 measurement);
+   rev 99). FA-8 RTL DONE: rtl/pca on beats pushed to
+   gate-scratch/PI-pca at 4a268f585 (one commit on TI-mig 63eb2a68a,
+   PI files only; built in scratch worktree pca-mig). Run-rtl, formal
+   (21 proved, 47 caught; new fv_eng helper h_beats), check-ngd 23.5,
+   check-cg clean, lint 0, run-svh 80 runs 0 divergences. PI-37 (P1,
+   Needs TI) and re:TI-921 at PI rev 95, TI rung. Waiting on TI to merge
+   it into TI-mig and land FA-8 in one gate-push. Next after that: move
+   the beats into sim/pca's core (pca-fa8 holds the five-beat model core,
+   uncommitted) and retire TI's adapter in pca_block.cpp.
    pca-top's uncommitted copy is superseded.
 2. PI-28 (WA ruling A): pca_div merged into pca_eng (13,075 flops; NGD
    24.3 after the t4wc kept copy). Closed at PI rev 78 with those
@@ -87,6 +93,7 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   approved in conversation; IN-38).
 - SWEEP-13 (release e2c2d62f0, source 782156840) merged as db5587638.
   PI tab rev 92; bookmarks IN 105, RI 168, SW 44, PI 92, TI 904, WA 220, FA 122.
+  Now PI tab rev 95 (PI-37, re:TI-921); TI bookmark 908 (TI-921 read).
 - PI-36 (P1, Needs TI, rung at rev 90 on Daniel's ask): FA-8's beat
   params and schema ahead of TI-840. Correction at rev 91: TI-840 waits on
   no one (IS's ISA text is written, CP-115 done); nothing asked of IS or CP.
