@@ -90,9 +90,10 @@ state and TI's handover list: search it, don't read it whole).
    RA and RI why rcu_bank_slice's K is a parameter; both rung. Daniel's
    open question (hardened tile vs flat fold) is unanswered; the style
    doc's tree notes it.
-   Gate records (task 69): job ...155528-20811 (wait bz0pwuywj) carries
-   c5ad14dd2 + a121b074b + d12754114. On pass: ff custom-cuda-core, short
-   IN row (Daniel's yes, no ring), handoff.
+   Gate records PUSHED d12754114 (SCOPED PASS 40/40), IN-140 written.
+   NEXT after the strap push: merge TI's branch (IN-141 recipe; trial
+   verified check-1d controls; tree lint clean needs TI's OOE fixes, which
+   TI's branch has), gate-push, name both commits in an IN row.
 
 1. Pushed 45e3fff0c: SWEEP-13 merge, a5c2a69ce (FI-22, IN-123), fet
    floor 76 (IN-124). Daily 2026-12-19: stale-release first seen on OI (ccr-57eff422) and RH (ccr-c22116ce); IS (2026-12-18) did not move. Row if any repeats.
@@ -154,7 +155,7 @@ state and TI's handover list: search it, don't read it whole).
 
 ## State
 
-- IN tab: last row IN-139 (rev 123, node m8yvbw8rqgz.122325; Re DI-286: eight dcu_bctl units ~25 min serial on a miss, no objection; DI and MA rung). IN-138 (node .120364) Re DI-285. IN-133
+- IN tab: last row IN-141 (rev 124, node m8yvbw8rqgz.124246; Re DI-288/287: IN merges TI's branch ccr-183cc441-doowtf 3aa125f58 after the strap push, e2e3c5e06's bad_conn12 -> bad_conn14 + feedback comment, check-1d union, heavy-units both, regen walkthrough; SW and DI rung). IN-140 (.123718) gate records pushed d12754114 (no ring). IN-139 (rev 123, node m8yvbw8rqgz.122325; Re DI-286: eight dcu_bctl units ~25 min serial on a miss, no objection; DI and MA rung). IN-138 (node .120364) Re DI-285. IN-133
   pushed SI-10. IN-131
   Daniel's OOE-control ruling (OI rung); IN-132 answered DI-271/272 (MA
   rung; MA 631/632 then chose option 3 in IN's form and (a)). IN-129
