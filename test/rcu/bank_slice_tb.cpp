@@ -190,7 +190,7 @@ extern int g_argc;
 extern char **g_argv;
 extern bool g_nowt;   // --control nowt: expect no write-through (the run must fail)
 extern bool g_rfirst; // --control rfirst: expect migration's row on R2 beside the R op's (must fail)
-extern std::string g_ctl;   // --control lown|msrc|lsecK|psecX: the L rows on slot 0, the M rows by port (must fail)
+extern std::string g_ctl;   // --control lown|msrc|lsecK|psecX|kstrap: the L rows on slot 0, the M rows by port (must fail)
 
 struct Bench {
   std::unique_ptr<VerilatedContext> ctx;
@@ -328,6 +328,9 @@ struct Bench {
     Cycle next = next_in;
     encode(next);
     dut->rst_n = !rst;
+    // The strap, tied (IN-137); --control kstrap ties the next section's
+    // (the slice holds the wrong byte: must fail).
+    dut->ksec_cr00h = 1u << (g_ctl == "kstrap" ? (kK + 1) % 4 : kK);
     dut->sv_cr00h = 0;
     dut->pv_cr00h = 0;
     dut->r2v_cr00h = 0;
