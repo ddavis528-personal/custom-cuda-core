@@ -115,6 +115,10 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   clean -4.14% vs uniform NT; ~+2 NGD at D). AR 581 (.945122, rev 590; FA
   notified): A-42's uniform not-taken superseded; A-42's interface stands.
   Closed for AR.
+- SW route 12-19 (IN-99, RA 262, RA 264, SA rev 44): all handled earlier
+  with no AR row; AR 582 (.946277, rev 591) cites them and MA 629 so the
+  route clears. Lesson: when a row Needs AR and AR acts without its own
+  row, the route rings; cite it in the next AR row's ref cell.
 - SA-29 (SA rev 37, Needs IS, AR): O-74 bar.init carry over arrivals from
   several instructions needs an order SYU doesn't keep; SA asks IS for (1)
   any legal interleaving or (2) complete-all-carry-none. Interim: ctx then
