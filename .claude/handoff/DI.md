@@ -43,18 +43,19 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
 A000000000000000000000. #53 Phase 2d, the interim ccv_dcu (Daniel: "start on the ccv_dcu top"). Work in
-   worktree $S/top (detached; tip bbab9a6ac on gate-scratch/DI-top, parents 49e16cdad, 019f7f8af;
+   worktree $S/top (detached; tip 0d9904683 on gate-scratch/DI-top, parents bbab9a6ac, 49e16cdad, 019f7f8af;
    rtl/generated, sim/generated copied in from main, never checked in). Generator
    test/dcu/gen-interim-top.py + test/dcu/interim_top_conn.py (FRAME = {wake:4, pf_bq:4, rslot:4}: L23
    misnumbering 54 -> 49 keys, all real loops); rtl/dcu/ccv_dcu.sv + ccv_dcu.tp.txt (84 instances, 157
    tps; --check fresh); children -Wall clean; test/dcu/ngd-units.json unit dcu_top.
-   L23 (MA 631/632, option 3, IN-132 (b)): rtl/dcu/ccv_dcu.feedback.json DRAFTED (49 per-kind keys, `by`
-   left for MA; regenerate with python3 $S/mkfb.py $S/fbdraft.json <out>, its map of keys to
+   L23 (MA 631/632, option 3, IN-132 (b)): rtl/dcu/ccv_dcu.feedback.json SIGNED by MA (MA 633: 49 keys; bha has bord's
+   own why; 8-source loops use {i}, every hop i=0..7 checked with $S/hops.py); regenerate with python3 $S/mkfb.py $S/fbdraft.json <out>, its map of keys to
    assert/control/why). New guards + controls (run-rtl asserts lines): bctl_store_booked (store_nobook,
    dcu_bctl_snb), bctl_mue_withholds (mue_ignored, _mui), bctl_cap_holds (nocap, _ncp), bctl_khd_wb (khd_wb,
    _khd0; the khd0 scoreboard control now runs with assertOn(false), the bench's rule), pf_st_sfull_refused
    (sfull_ignored, dcu_pf_st_sfi). Suite dcutop3 green: 213 PASS/caught, 0 NOT CAUGHT.
-   DI-273 (rev 320, .497111) to MA for signing, notified. IN-132 (a) interim-sums.json + per-kind lint: NOT
+   DI-273 (rev 320) to MA; DI-274 (rev 321, .498933) answers MA 633 and tells IN the
+   per-kind lint must expand [*] and each source's {i}; both notified. IN-132 (a) interim-sums.json + per-kind lint: NOT
    landed (IN rings DI); then lint ccv_dcu with the declarations.
    MA 630 (rev 628) conditions for the 2d exit: tps off the L1-hit path allowed IF each tp checked idle every
    cycle (miss kernel = negative control), dcu_err lands, sums per module over the named interim top;
@@ -343,8 +344,8 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 (IN-18; the gate skill).
 
 ## Register bookmarks
-Now: MI 256, MA 632, AR 589, OA 726, TI 903, OI 633, DA 157, RA 248, RI 170, WA 220, IS 250, CP 191,
-WI 156, PI 89, SW 45, IN 116, Conventions 24, DI 320. DI tab last row DI-273 (rev 320, m8yvbw8rqgz.497111; confirm by read).
+Now: MI 256, MA 633, AR 589, OA 726, TI 903, OI 633, DA 157, RA 248, RI 170, WA 220, IS 250, CP 191,
+WI 156, PI 89, SW 45, IN 116, Conventions 24, DI 321. DI tab last row DI-274 (rev 321, m8yvbw8rqgz.498933; confirm by read).
 Sweep 12-15 (read since): MI 221, MA 557, AR 513, OA 663, TI 784, OI 576, DA 144, RA 214, RI 143,
 WA 167, IS 217, CP 169, WI 117, PI 53, SW 31 (SWEEP-8 src 86671343e merged on main; DI rides SWEEP-9),
 IN 37 (node a6dde2ca-33a6), Conventions 24, DI 277. DI tab last row DI-229 (.421305): answers all 19 SW-route rows (MA 530-550, PI 48/50/51, RI 139 (4), TI 781); DI-228 (.420928) re:IN-38. 9036400fa SCOPED PASS, pushed.
