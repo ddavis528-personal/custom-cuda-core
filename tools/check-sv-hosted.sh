@@ -390,10 +390,7 @@ rm -f "$RV"/*.vcd "$RV"/*.obs "$RV"/*.ev
 # swap: the compare's own (msg), the shadow a cycle late, and the flip
 # (+ccv_pca_svh_flip: a restored row's bit 0 wrong on the top's net; the
 # KERNEL lines must differ).
-if [ ! -f test/pca/ccv_pca_svh.sv ] || [ ! -f rtl/pca/ccv_pca.sv ]; then
-  say "PCA RTL in the SV top" "SKIP (no PCA block top or test/pca/ccv_pca_svh.sv)"
-  exit $fail
-fi
+pca_section() {
 PG="$B/svh_pca_gen"; PV="$B/svh_pca"
 if ! PSRC=$(python3 test/pca/svh.py prep --out "$PG" 2>"$B/svh_pca_prep.log"); then
   bad "PCA RTL in the SV top: builds" "svh.py prep: $(head -1 "$B/svh_pca_prep.log")"
@@ -462,5 +459,101 @@ else
   bad "PCA RTL in the SV top: controls" "not caught:$missed"
 fi
 rm -f "$PV"/*.vcd "$PV"/*.obs
+}
+if [ ! -f test/pca/ccv_pca_svh.sv ] || [ ! -f rtl/pca/ccv_pca.sv ]; then
+  say "PCA RTL in the SV top" "SKIP (no PCA block top or test/pca/ccv_pca_svh.sv)"
+else
+  pca_section
+fi
+
+# -- DCU's RTL in the top (CCV_DCU_RTL; DI-276, DI-279, MA 630, MA 635) -------
+# As PCA's: test/dcu/ccv_dcu_svh.sv takes the name ccv_dcu and drives the top
+# from the interim rtl/dcu/ccv_dcu.sv (svh.py prep renames it ccv_dcu_rtl,
+# its test ports tied 0), with the model beside it as a shadow
+# (rtl/top/dpi-shadow/dcu_dpi.sv, gen-top). Phase 2d is the L1-hit path
+# only (MA 630), so one kernel, hit, with both its lines resident at reset
+# (CCV_DCU_WARM, the bench knob of MA 635 (a), the same lines preloaded in
+# the model and, by svh.py warm, in the RTL's arrays): the same
+# KERNEL/UNUSED/COVER lines as the C++ run, no violation, RTL == shadow
+# every cycle ("dcu=rtl divergences=0"), and the shadow's own statistics
+# (CCV_DCU_STATS, written at the SV host's teardown, DI-279 (c)) show no
+# miss and no fill: nothing reached the tied-off test ports' paths.
+# Controls, each must fail: the compare's own (msg), cold (no line warm: the
+# first load misses, which the interim cannot fill), one-warm (0x30000
+# only: hit's last load, at 0x30080, misses; MA 635 (b)), the shadow a
+# cycle late, and the flip (+ccv_dcu_svh_flip, bit 0 of slot 0's responses
+# on the top's net, after the record: the KERNEL lines must differ).
+dcu_section() {
+DG="$B/svh_dcu_gen"; DV="$B/svh_dcu"
+if ! DSRC=$(python3 test/dcu/svh.py prep --out "$DG" 2>"$B/svh_dcu_prep.log"); then
+  bad "DCU RTL in the SV top: builds" "svh.py prep: $(head -1 "$B/svh_dcu_prep.log")"
+  return
+fi
+SVD=$(echo "$SV" | sed 's| rtl/top/dpi/\*\.sv | |')
+SVD="$SVD $(ls rtl/top/dpi/*.sv | grep -v '/ccv_dcu\.sv$' | tr '\n' ' ') rtl/top/dpi-shadow/dcu_dpi.sv $(echo "$DSRC" | tr '\n' ' ')"
+if ! verilator --binary -j 0 --assert --timing -Wno-fatal -Wno-TIMESCALEMOD \
+     -DCCV_CHECK -DCCV_TRACE -DCCV_DCU_RTL $INC --top-module tb --Mdir "$B/svh_dcu_vo" -o ccv-svh \
+     -CFLAGS "-std=c++17 -O1 -I$R/sim/include -I$R/sim/generated -I$R/sim/skel" \
+     $SVD "$R/sim/skel/dpi_host.cpp" $BLOCKS \
+     "$R/sim/skel/oracle.cpp" "$R/sim/skel/machine.cpp" "$R/sim/skel/portdump.cpp" \
+     "$R/sim/skel/exerciser.cpp" "$R/sim/src/event.cpp" \
+     "$R/sim/dpi/ccv_event_dpi.cpp" >"$B/svh_dcu_build.log" 2>&1; then
+  bad "DCU RTL in the SV top: builds" "$(grep -m1 -iE '%Error|error:' "$B/svh_dcu_build.log")"
+  return
+fi
+SVHD="$B/svh_dcu_vo/ccv-svh"
+rm -rf "$DV"; mkdir -p "$DV"
+dlines() { grep -E '^(KERNEL|UNUSED|COVER) ' "$1"; }
+# One run of hit: $1 tag, $2 CCV_DCU_WARM's lines (empty: none), then the
+# RTL top's extra plusargs. Both hosts run DCU's model, warmed alike.
+drun() { local t=$1 w=$2 o="$B/oracle/hit/oracle.jsonl"; shift 2
+  [ -z "$w" ] || python3 test/dcu/svh.py warm "$o" "$w" "$DV/$t.warm" >/dev/null 2>&1
+  CCV_DCU_IMPL=model CCV_DCU_WARM=$w CCV_DCU_STATS="$DV/$t.cpp.stats" cpp hit >"$DV/$t.cpp.log"
+  CCV_DCU_IMPL=model CCV_DCU_WARM=$w CCV_DCU_STATS="$DV/$t.stats" "$SVHD" "+ccv_oracle=$o" \
+    "+ccv_dcu_svh=$DV/$t" ${w:++ccv_dcu_svh_warm=$DV/$t.warm} "$@" >"$DV/$t.log" 2>/dev/null
+  python3 test/dcu/svh.py compare "$DV/$t" >"$DV/$t.cmpfull" 2>&1
+  tail -1 "$DV/$t.cmpfull" >"$DV/$t.cmp"; }
+# A statistics file's counter, or "none" when the file or counter is missing.
+dstat() { python3 -c 'import json, sys
+try: print(json.load(open(sys.argv[1]))["counters"][sys.argv[2]])
+except Exception: print("none")' "$1" "$2"; }
+WARM=0x30000,0x30080
+drun warm "$WARM"
+why=""
+grep -q "^SVHOST shims=46/46 skewed=none" "$DV/warm.log" || why="$why hosted"
+grep -q " violations=0$" "$DV/warm.log" || why="$why violations"
+[ "$(dlines "$DV/warm.cpp.log")" = "$(dlines "$DV/warm.log")" ] || why="$why KERNEL"
+grep -qx "dcu=rtl divergences=0" "$DV/warm.cmp" || why="$why $(cat "$DV/warm.cmp")"
+dm=$(dstat "$DV/warm.stats" misses); df=$(dstat "$DV/warm.stats" fills)
+[ "$dm" = 0 ] && [ "$df" = 0 ] || why="$why stats(misses=$dm fills=$df)"
+if [ -z "$why" ]; then
+  say "DCU RTL in the SV top: hit warm, == C++, == model" "PASS ($(grep -oE '[0-9]+ messages' "$DV/warm.cmpfull" | head -1 || echo 'compare'), divergences=0, misses=0 fills=0)"
+else
+  bad "DCU RTL in the SV top: hit warm" "${why# }"
+fi
+missed=""
+python3 test/dcu/svh.py compare "$DV/warm" --control msg 2>/dev/null | tail -1 |
+  grep -qx "dcu=rtl divergences=[1-9][0-9]*" || missed="$missed msg"
+drun cold ""
+grep -qx "dcu=rtl divergences=[1-9][0-9]*" "$DV/cold.cmp" || missed="$missed cold"
+drun onewarm 0x30000
+grep -qx "dcu=rtl divergences=[1-9][0-9]*" "$DV/onewarm.cmp" || missed="$missed one-warm"
+drun skew "$WARM" +ccv_shim_delay=u_dcu
+grep -q "^SVHOST .* skewed=u_dcu$" "$DV/skew.log" && grep -qx "dcu=rtl divergences=[1-9][0-9]*" "$DV/skew.cmp" ||
+  missed="$missed shadow-late"
+drun flip "$WARM" +ccv_dcu_svh_flip
+[ "$(dlines "$DV/flip.cpp.log")" != "$(dlines "$DV/flip.log")" ] || missed="$missed flip"
+if [ -z "$missed" ]; then
+  say "  ...controls: msg, cold, one-warm, shadow late, flip" "PASS (each caught)"
+else
+  bad "DCU RTL in the SV top: controls" "not caught:$missed"
+fi
+rm -f "$DV"/*.vcd "$DV"/*.obs
+}
+if [ ! -f test/dcu/ccv_dcu_svh.sv ] || [ ! -f rtl/dcu/ccv_dcu.sv ]; then
+  say "DCU RTL in the SV top" "SKIP (no DCU interim top or test/dcu/ccv_dcu_svh.sv)"
+else
+  dcu_section
+fi
 
 exit $fail
