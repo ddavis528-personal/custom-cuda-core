@@ -858,6 +858,27 @@ for u, tail in (("dm", ".NTHR(2), .THRESH(TH21)) u_dm (\n"),
                 ("fm", ".NTHR(3), .THRESH(TH321)) u_fm (\n"),
                 ("pm", ".NTHR(3), .THRESH(TH321)) u_pm (\n")):
     rp(tail, tail.replace(")) u_", "), .THR_OUT(1'b1)) u_"))
+# step 168 (NGD-1): the kill event (ekev_q) meets the victim check (fbvok)
+# at its end. fbbad's ekev term sits under three levels and two wide ORs,
+# so fbvok reached ~21.8 from ekev's flop. fbbad_k1/k0 are fbbad with ekev
+# tied to 1 and 0 (assertion fbbad_k), and fbvok is ekev ? (k1's) : (k0's).
+i0 = s.index("      fbbad_ca02h[u] = ")
+i1 = s.index("      ctu_ca02h[u] = '0;", i0)
+fbx = s[i0:i1]
+assert fbx.count("ekev_q_ca02h") == 1
+k1 = fbx.replace("fbbad_ca02h[u]", "fbbad_k1_ca02h[u]").replace("ekev_q_ca02h", "1'b1")
+k0 = fbx.replace("fbbad_ca02h[u]", "fbbad_k0_ca02h[u]").replace("ekev_q_ca02h", "1'b0")
+a = "`ifdef CCV_MUT_FB_EXIT_FOREVER   // run-rtl.sh's mutant"
+assert s.count(a) == 1
+s = s.replace(a,
+   "  logic [NT-1:0] fbbad_k1_ca02h, fbbad_k0_ca02h;   // step 168: fbbad with ekev tied\n"
+   "  always_comb\n"
+   "    for (int u = 0; u < NT; u++) begin\n" + k1 + k0 +
+   "    end\n"
+   "  `CCV_ASSERT(fbbad_k, fbbad_ca02h == (ekev_q_ca02h ? fbbad_k1_ca02h : fbbad_k0_ca02h))\n" + a)
+rp("  assign fbvok_ca02h = (|fbe_ca02h) & !(|(fbv1_ca02h & fbbad_ca02h));\n",
+   "  assign fbvok_ca02h = ekev_q_ca02h ? ((|fbe_ca02h) & !(|(fbv1_ca02h & fbbad_k1_ca02h))) :   // step 168\n"
+   "                                      ((|fbe_ca02h) & !(|(fbv1_ca02h & fbbad_k0_ca02h)));\n")
 open(p, "w").write(s)
 PY
 rm -rf "$t"
