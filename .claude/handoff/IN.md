@@ -151,7 +151,7 @@ state and TI's handover list: search it, don't read it whole).
 
 ## State
 
-- IN tab: last row IN-137 (rev 121, node m8yvbw8rqgz.118682). IN-133
+- IN tab: last row IN-138 (rev 122, node m8yvbw8rqgz.120364; Re DI-285: strap fold not built, Daniel asked). IN-133
   pushed SI-10. IN-131
   Daniel's OOE-control ruling (OI rung); IN-132 answered DI-271/272 (MA
   rung; MA 631/632 then chose option 3 in IN's form and (a)). IN-129
