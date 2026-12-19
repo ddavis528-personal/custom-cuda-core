@@ -21,6 +21,6 @@ case "$unit" in
     # The bench's stimulus: the model's unit-test traces, beside it.
     g++ -std=c++17 -O2 -Isim/generated -Isim/syu sim/syu/syu_core.cpp sim/syu/syu_test.cpp -o "$dir/syu-test"
     rm -rf "$dir/trace" && mkdir -p "$dir/trace" && "$dir/syu-test" --trace "$dir/trace" >/dev/null
-    vl syu_ctx_tb "" "" "$PWD/sim/syu/rtl-wip/syu_ctx.sv" "$PWD/test/syu/syu_ctx_tb.sv" "$PWD/test/syu/ctx_tb.cpp" ;;
+    vl syu_ctx_tb "" "" "$PWD/rtl/syu/syu_ctx.sv" "$PWD/test/syu/syu_ctx_tb.sv" "$PWD/test/syu/ctx_tb.cpp" ;;
   *) echo "cg-build: no SYU unit $unit" >&2; exit 2 ;;
 esac

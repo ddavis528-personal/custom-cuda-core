@@ -6,7 +6,7 @@
       "module": "syu_ctx",
       "files": [
         "rtl/generated/ccv_params_pkg.sv",
-        "sim/syu/rtl-wip/syu_ctx.sv"
+        "rtl/syu/syu_ctx.sv"
       ],
       "params": {
         "C": 0
@@ -24,7 +24,7 @@
       "module": "syu_ctx",
       "files": [
         "rtl/generated/ccv_params_pkg.sv",
-        "sim/syu/rtl-wip/syu_ctx.sv"
+        "rtl/syu/syu_ctx.sv"
       ],
       "params": {
         "C": 31

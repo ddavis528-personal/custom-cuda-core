@@ -18,8 +18,11 @@ the live doc wins). Started by Daniel 2026-12-17. Session home installed and
 - Never edit a tree a gate uses; draft in the scratchpad.
 
 ## Register
-- SI tab node 9785b528-4b5f, rev 19. Last minted SI-9 (agreed,
-  implemented; re:SI-9 (2nd) at rev 19, SA not yet rung for it).
+- SI tab node 9785b528-4b5f, rev 20. Last minted SI-10 (IN: syu_rtl gate
+  section + rtl/syu/, test/syu/ scopes; IN rung; asked IN to push it alone
+  on ccr-3b6f25a5-rzr9cy so SI merges its tip at once). SI-9 agreed and
+  implemented; SA rung for rev 19, answered SA tab rev 48 (signature
+  stands; "date" added).
   SI-1, SI-3 agreed and in the model. SI-2 closed by TI-877.
   Open: SI-4 (IN-93's syu_unit, 808cc0adb, not yet pushed). re:SI-4 rev 9
   told IN 38 tests / 26 controls + census; now 27 controls, 20 checks (the
@@ -30,7 +33,7 @@ the live doc wins). Started by Daniel 2026-12-17. Session home installed and
   across a demotion; TI landed the fix (2eebfbd68). TI-899 asked: merge,
   CCV_SYU_CRU default 1, twake-no-restore in SI's check-kernel section.
   All three done in 37ad57769 + the section fix; answer TI-899 after push.
-- Bookmarks: AR 589, OA 709, IS 248, TI 887, SA 47, IN 79,
+- Bookmarks: AR 589, OA 709, IS 248, TI 887, SA 48, IN 79,
   OI 620, CP 191, RA 240, RI 166, MA 595, MI 236, DA 155, WA 210, WI 146,
   PI 83, SW 39, FA 79, SI 19, SYU 112, Conventions 24. Merged SWEEP source 782156840 (461402749) and SA's branch.
 - IN's gate contract (IN tab rev 67): sim/syu/run-tests.sh prints a PASS
@@ -38,23 +41,16 @@ the live doc wins). Started by Daniel 2026-12-17. Session home installed and
 
 ## Open work, most urgent first
 -1. SA's Phase 2 (SYU tab rev 107/111/112; node 1f8b4472-68c1). P1-P4 in
-   the model (P4: the kill acts the cycle after its mask lands, kq_;
-   45 tests, 30 controls, census 54/54 + 21/21; S1 74/74 +0.675%,
-   kill_ack peak 2). syu_ctx (S15) at R1-R4 (SA rev 111), merged d41b798a0:
-   sim/syu/rtl-wip/syu_ctx.{sv,ngd.json,feedback.json} (feedback cl<-bpl,
-   kl<-valid, signed "by": "SA", SA tab rev 47), test/syu/{syu_ctx_tb.sv,
-   ctx_tb.cpp (front's slot table, op 0 decode, SYU rev 112), cg-build.sh,
-   run-rtl.sh (bench control stale-slot), cg-units.wip.json}. Bench 54
-   traces, 0 mismatches; 4 mutants + stale-slot caught. check-ngd flop-flop
-   21.4 (C31) / 21.1 (C0), inputs 21.8 worst (mkm), 0 findings with the
-   budgets (local runs: untracked copies p2/rtl/syu/syu_ctx.ngd.json and
-   test/syu/cg-units.json; never push them). check-cg 317/324, DCGE
-   100%/99%. lint-rtl: 4 L23 findings until IN's BLOCK_ARCH maps rtl/syu/
-   to SA (AR-580, AR rev 589). Next: ring SA for rev 19 (it checks the
-   feedback file now that si-p2 landed); when BLOCK_ARCH lands, move to
-   rtl/syu/ (cg-units.wip.json -> cg-units.json) with an IN row for the
-   test/syu/ section (tell IN 45 tests / bench control). Then SA's next
-   module spec.
+   the model (45 tests, 30 controls, census 54/54 + 21/21; S1 74/74
+   +0.675%, kill_ack peak 2). syu_ctx (S15, R1-R4) is in rtl/syu/
+   (syu_ctx.{sv,ngd.json,feedback.json}; feedback signed by SA, dated);
+   units test/syu/cg-units.json (c0, c31); bench test/syu/run-rtl.sh
+   (54 traces with the 9 S1 traces in build/syu/s1trace, 0 mismatches,
+   4 mutants + stale-slot control). IN's ebcb0bc61 (BLOCK_ARCH rtl/syu/ ->
+   SA) merged from IN's branch tip: lint 0 findings. check-ngd 21.4/21.1
+   flop-flop, inputs <= 21.8 with the budgets; check-cg 317/324, DCGE
+   100/99%. Waits on SI-10 (IN): until then test/syu/ runs ALL and the gate
+   runs no SYU RTL bench. Next: SA's next module spec.
 0. SI-8 (rev 15; TI, OI, OA, SA, WI FYI; all rung 2026-12-18 on Daniel's
    ask to make dependencies prioritise): (1) TI/OI mutual wait on sched_attr
    bit 21 (TI-862 (9) waits on OI's decode; OI-424/425 wait on TI's batch):
