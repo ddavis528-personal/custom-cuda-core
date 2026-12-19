@@ -96,7 +96,8 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   fair_cnt, live_mask), with a beat adapter in pca_block.cpp. re:TI-917 at
   PI rev 92 (rung): yes to the adapter, core unchanged; PI ports rtl/pca
   on a fetch of TI-mig once it has params and schema. PI may not push to
-  gate-scratch/TI-mig (asked Daniel which scratch branch to use).
+  gate-scratch/TI-mig; Daniel allowed the FA-8 RTL on gate-scratch/PI-pca
+  (PI/rules.md): push it there and raise a row for TI to merge it.
 - Fridays: no pings (IN-38; IN runs notice.py reach; answer a stray ping
   with one pong).
 
