@@ -223,12 +223,12 @@ behavioural C++ blocks, one per block type, that move real values over the
 real channels. It then compares the final state with the oracle's.
 
 ```
-KERNEL name=vadd finished=1 cycles=1351 from_fetch=279 retired=17 issue_groups=17 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=40/70 violations=0
-XFER events=685 launched=685 match=yes channels_seen=40
+KERNEL name=vadd finished=1 cycles=1361 from_fetch=289 retired=17 issue_groups=17 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=40/70 violations=0
+XFER events=708 launched=708 match=yes channels_seen=40
 ```
 
 Retired in order, every register, predicate and memory word equal to
-`ccv-sim`'s, and every one of the 685 messages
+`ccv-sim`'s, and every one of the 708 messages
 launched was seen by the checker bank, which reported nothing. The run
 touches 40/70 channel types. The rest are waiting for
 kernels that need them:
@@ -250,40 +250,40 @@ instruction can be followed across every block it touches. Seq 12,
    1084  ccv_dec_ooe_uop                dec  -> ooe       
    1088  EV_DISPATCH                    ooe          
    1105  EV_WAKEUP                      ooe          
-   1143  EV_OOE_MEMOP_HOLD_CYCLES       ooe          
-   1143  EV_ISSUE                       ooe          
-   1144  ccv_ooe_miu_memop              ooe  -> miu       
-   1144  ccv_ooe_rcu_issue              ooe  -> rcu     x4
-   1146  ccv_rcu_miu_addr               rcu  -> miu       
-   1148  ccv_miu_dcu_req                miu  -> dcu       
-   1150  ccv_dcu_mlc_req                dcu  -> mlc       
-   1152  ccv_mlc_exb_req                mlc  -> exb       
-   1154  ccv_exb_ext_out                exb  -> ext       
-   1175  ccv_ext_exb_in                 ext  -> exb       
-   1176  ccv_ext_exb_in                 ext  -> exb       
-   1178  ccv_exb_mlc_rsp                exb  -> mlc       
-   1180  ccv_mlc_dcu_rsp                mlc  -> dcu       
-   1182  ccv_dcu_miu_fill_ntc           dcu  -> miu       
-   1186  ccv_miu_ooe_cmpl_hint          miu  -> ooe       
-   1187  ccv_dcu_miu_rsp                dcu  -> miu       
-   1189  ccv_miu_ooe_cmpl               miu  -> ooe       
-   1189  ccv_miu_rcu_data               miu  -> rcu       
-   1192  EV_RETIRE                      ooe          
+   1144  EV_OOE_MEMOP_HOLD_CYCLES       ooe          
+   1144  EV_ISSUE                       ooe          
+   1145  ccv_ooe_miu_memop              ooe  -> miu       
+   1145  ccv_ooe_rcu_issue              ooe  -> rcu     x4
+   1147  ccv_rcu_miu_addr               rcu  -> miu       
+   1150  ccv_miu_dcu_req                miu  -> dcu     x4
+   1152  ccv_dcu_mlc_req                dcu  -> mlc       
+   1154  ccv_mlc_exb_req                mlc  -> exb       
+   1156  ccv_exb_ext_out                exb  -> ext       
+   1177  ccv_ext_exb_in                 ext  -> exb       
+   1178  ccv_ext_exb_in                 ext  -> exb       
+   1180  ccv_exb_mlc_rsp                exb  -> mlc       
+   1182  ccv_mlc_dcu_rsp                mlc  -> dcu       
+   1184  ccv_dcu_miu_fill_ntc           dcu  -> miu       
+   1188  ccv_miu_ooe_cmpl_hint          miu  -> ooe       
+   1189  ccv_dcu_miu_rsp                dcu  -> miu       
+   1191  ccv_miu_ooe_cmpl               miu  -> ooe       
+   1191  ccv_miu_rcu_data               miu  -> rcu       
+   1194  EV_RETIRE                      ooe          
 ```
 
 - **Fetch to dispatch in 6 cycles:** FET to DEC to OOE, one
   channel hop each.
-- **Dispatched at 1088, issued at 1143.** The S1 OOE issues in order
+- **Dispatched at 1088, issued at 1144.** The S1 OOE issues in order
   and lets one memory operation be in flight at a time. The loads ahead of
   this one (seq 4, 6, 9, 10, 11) each make the whole
   trip first.
 - **Issue:** OOE sends the operation to RCU, which reads the index register,
   and to MIU, which gets the address from RCU.
 - **Memory:** MIU to DCU to MLC to EXB, and out to the testbench's memory at
-  1154. The data comes back at 1175, in 2 beats, and returns the
+  1156. The data comes back at 1177, in 2 beats, and returns the
   same way.
 - **Completion:** MIU delivers the data to RCU and completion to OOE, and
-  the instruction retires at 1192, 110 cycles after fetch.
+  the instruction retires at 1194, 112 cycles after fetch.
 
 Seq 14, `C_ADD`, the add, is the other shape of
 traffic: the lanes. RCU sends 32 lane operations, one per lane instance,
@@ -295,20 +295,20 @@ in the same cycle, and gets 32 results back 4 cycles later:
    1088  ccv_fet_dec_instr              fet  -> dec       
    1090  ccv_dec_ooe_uop                dec  -> ooe       
    1094  EV_DISPATCH                    ooe          
-   1157  EV_WAKEUP                      ooe          
    1158  EV_WAKEUP                      ooe          
-   1158  EV_ISSUE                       ooe          
-   1159  ccv_ooe_rcu_issue              ooe  -> rcu     x4
-   1161  EV_OOE_CANCEL_REPLAY           ooe          
-   1161  ccv_rcu_lane_ops               rcu  -> lane   x32
-   1165  ccv_lane_rcu_res               lane -> rcu    x32
-   1166  ccv_rcu_ooe_done               rcu  -> ooe       
-   1199  EV_ISSUE                       ooe          
-   1200  ccv_ooe_rcu_issue              ooe  -> rcu     x4
-   1202  ccv_rcu_lane_ops               rcu  -> lane   x32
-   1206  ccv_lane_rcu_res               lane -> rcu    x32
-   1207  ccv_rcu_ooe_done               rcu  -> ooe       
-   1209  EV_RETIRE                      ooe          
+   1159  EV_WAKEUP                      ooe          
+   1159  EV_ISSUE                       ooe          
+   1160  ccv_ooe_rcu_issue              ooe  -> rcu     x4
+   1162  EV_OOE_CANCEL_REPLAY           ooe          
+   1162  ccv_rcu_lane_ops               rcu  -> lane   x32
+   1166  ccv_lane_rcu_res               lane -> rcu    x32
+   1167  ccv_rcu_ooe_done               rcu  -> ooe       
+   1201  EV_ISSUE                       ooe          
+   1202  ccv_ooe_rcu_issue              ooe  -> rcu     x4
+   1204  ccv_rcu_lane_ops               rcu  -> lane   x32
+   1208  ccv_lane_rcu_res               lane -> rcu    x32
+   1209  ccv_rcu_ooe_done               rcu  -> ooe       
+   1211  EV_RETIRE                      ooe          
 ```
 
 The trace converts to Perfetto (`tools/trace2perfetto.py`), with a track per
@@ -394,8 +394,8 @@ skeleton's:
 
 ```
 SVHOST shims=46/46 skewed=none
-KERNEL name=vadd finished=1 cycles=1351 from_fetch=279 retired=17 issue_groups=17 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=40/70 violations=0
-TRACES records=793/793 equal=yes byte_identical=no differing_cycles=0
+KERNEL name=vadd finished=1 cycles=1361 from_fetch=289 retired=17 issue_groups=17 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=40/70 violations=0
+TRACES records=816/816 equal=yes byte_identical=no differing_cycles=0
 ```
 
 The same KERNEL line, and the same event trace, record for record. Swapping a
@@ -515,7 +515,6 @@ a script is one. Its sections:
 - FET model unit tests (sim/fet/; FA-25, IN-88, FI-14)
 - DEC model unit tests (sim/dec/; FA-25, IN-88, EI-14)
 - DEC RTL benches (EI's test/dec/run-rtl.sh; FA-33)
-- SYU RTL benches (SI's test/syu/run-rtl.sh; SI-10)
 - DEC formal (EI's test/dec/run-formal.sh; FA-33)
 - PCA statistics (test/pca/run-stats.sh; WA rev 81 L7, IN-22)
 - PCA formal (test/pca/run-formal.sh; TI-711 (4))
@@ -552,4 +551,4 @@ ID:
 Stage 4 replaces the stubs, block by block, with RTL written against the
 ports, the checkers and the clock gate already in place.
 
-<!-- walkthrough inputs: 6672952fffac3b3a (tools/gen-walkthrough.py --check-inputs; tools/regen.sh rewrites it) -->
+<!-- walkthrough inputs: 82cb180108bbb9cb (tools/gen-walkthrough.py --check-inputs; tools/regen.sh rewrites it) -->

@@ -489,10 +489,12 @@ endmodule
                  if f.endswith(".sv") and f != "rcu_dec_pkg.sv")
     # TI's credit modules that rcu_mig and rcu_kill instantiate (RI-74).
     rtl += [os.path.join(ROOT, "rtl/common", "ccv_common_cr_%s.sv" % m) for m in ("nxt", "go", "cnt", "src", "dst")]
+    # TI's CSR header, ccv_rcu's CSR slot (TI-826).
+    rtl += [os.path.join(ROOT, "rtl/common/ccv_common_csr_hdr.sv")]
     # The binary is reused only for the same testbench and the same RTL.
     h = hashlib.sha256()
     for f in rtl + [os.path.join(ROOT, f) for f in ("rtl/rcu/rcu_dec_pkg.sv", "rtl/clk/ccv_common_clk.sv",
-                                                     "rtl/generated/ccv_params_pkg.sv") + Q53]:
+                                                     "rtl/generated/ccv_params_pkg.sv", "rtl/generated/ccv_csr_pkg.sv") + Q53]:
         h.update(open(f, "rb").read())
     tb += "// trace %d, rtl %s\n" % (trace, h.hexdigest()[:16])
     if old == tb and os.path.exists(exe):

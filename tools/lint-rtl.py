@@ -112,6 +112,19 @@ def idents(expr):
     return out
 
 
+PP_DIRECTIVE_RE = re.compile(r"`(?:ifdef|ifndef|elsif)\s+\w+|`(?:else|endif)\b")
+
+
+def port_list_text(plist):
+    """An ANSI port list on one line, a conditional-compilation directive
+    read as a separator. The last port before an `ifdef block,
+    "output logic home_cq04h `ifdef CCV_CHECK_RENAME , output ...", is
+    followed by no comma, so it was read as no port, or the directive's
+    ports as part of its declaration (OI-439 (3): ooe_rename's home_cq04h,
+    ooe_ratmap's rsl_l_cq01h). The ports of every branch are read, as before."""
+    return PP_DIRECTIVE_RE.sub(" , ", plist).replace("\n", " ")
+
+
 def input_ports(text):
     """Input port names from an ANSI-style port list."""
     m = re.search(r"\bmodule\s+\w+\s*(?:#\s*\([^)]*\)\s*)?\(", text)
@@ -119,7 +132,7 @@ def input_ports(text):
         return set()
     inner, _ = balanced(text, m.end() - 1)
     ports = set()
-    for decl in inner.split(","):
+    for decl in port_list_text(inner).split(","):
         d = decl.strip()
         if not re.match(r"^(input|inout)\b", d):
             continue
@@ -781,10 +794,52 @@ def dep_graph(src):
             deps.setdefault(lhs, set()).update(reads(rhs, fn), c)
             if kind == "ff":
                 flops.add(lhs)
+        for lhs, rhs in concat_assignments(body):
+            for n in lhs:
+                deps.setdefault(n, set()).update(reads(rhs, fn), c)
+                if kind == "ff":
+                    flops.add(n)
     for m in re.finditer(r"\bassign\s+[^;]+;", src):
         for _, lhs, _, rhs in assignments(m.group(0)[len("assign"):]):
             deps.setdefault(lhs, set()).update(reads(rhs, fn))
+        for lhs, rhs in concat_assignments(m.group(0)[len("assign"):]):
+            for n in lhs:
+                deps.setdefault(n, set()).update(reads(rhs, fn))
     return deps, flops
+
+
+CONCAT_ASSIGN_RE = re.compile(r"\{([^{}]*)\}\s*(<=|=)(?!=)\s*([^;]+);")
+
+
+def concat_assignments(text):
+    """(names, rhs) for each assignment to a concatenation, "{a, b[3:0]} =
+    f(x);": every name in the braces takes all of the right-hand side's
+    reads. assignments() reads only a plain name on the left, so an output
+    driven this way had no dependencies, and verify_regloop's hop check
+    crashed on it, then found no path (OI-439 (2), ooe_freelist's
+    "{alloc_v, alloc_idx} = grants(...)"). Kept out of assignments() so the
+    rules that read it (CCV-L20, L23, L24) are unchanged. As there, a brace
+    inside parentheses is no left-hand side (an operand of a comparison or an
+    argument), and a "{...} <= " after another assignment's "=" is the rest
+    of that right-hand side, never its own assignment."""
+    d, depth = 0, []
+    for ch in text:
+        depth.append(d)
+        if ch == "(":
+            d += 1
+        elif ch == ")" and d:
+            d -= 1
+    for m in CONCAT_ASSIGN_RE.finditer(text):
+        if depth[m.start()]:
+            continue
+        before = text[:m.start()].rstrip()
+        if before and before[-1] not in ";)" and not re.search(
+                r"\b(?:begin|end|else|always_comb|always_latch|default)$|:$", before):
+            continue
+        names = [re.match(r"\s*([a-z]\w*)", x).group(1) for x in m.group(1).split(",")
+                 if re.match(r"\s*([a-z]\w*)", x)]
+        if names:
+            yield names, m.group(3)
 
 
 def cone(deps, flops, roots):
@@ -2483,7 +2538,7 @@ def module_headers(src):
         e = src.find("endmodule", j)
         ports, d = {}, None
         for tok in re.finditer(r"\b(input|output|inout)\b|\[[^\]]*\]|([a-z]\w*)\s*(?=,|$)",
-                               plist.replace("\n", " ")):
+                               port_list_text(plist)):
             if tok.group(1):
                 d = tok.group(1)
             elif tok.group(2) and d:
@@ -3645,7 +3700,13 @@ def verify_regloop(ri, rp, fr, d, pbody, insts):
             if cin not in dn:
                 return ("hop %s: %s's input %s does not reach %s's next value or enable "
                         "combinationally" % (h, insts[ci][0], cin, creg))
-            on, orr = cone(cdeps, cflops, cdeps.get(cout, ()) | ({cout} if cout in cflops else set()))
+            if cout not in cdeps and cout not in cflops:
+                # No assignment drives it that the lint reads (an instance's
+                # port, say). It crashed here before (OI-439 (2)).
+                return ("hop %s: %s's output %s has no assignment the lint reads (an "
+                        "instance's port drives it, or a form the lint does not parse), "
+                        "so no path to it can be traced" % (h, insts[ci][0], cout))
+            on, orr = cone(cdeps, cflops, set(cdeps.get(cout, ())) | ({cout} if cout in cflops else set()))
             if creg not in orr and cout != creg:
                 return ("hop %s: %s's register %s does not reach its output %s "
                         "combinationally" % (h, insts[ci][0], creg, cout))

@@ -65,17 +65,26 @@ class FetModel : public Stub {
 public:
   FetModel(int inst, Kernel &k) : Stub(inst, k), core_(cfg(k)) {
     core_.on_fail = [this](const std::string &m) { k_.fail("%s", m.c_str()); };
-    core_.on_bin = [this](const char *n, uint64_t v) { k_.hit(n, v); };
+    core_.on_bin = [this](const char *n, uint64_t v) { k_.hit(n, v); bins_[n] += v; };
   }
   const char *kind() const override { return "fet"; }
   ~FetModel() override {
     std::fprintf(stderr, "FETMODE %s\n", mode_ == "rows" ? "rows (F15 (15) interim)"
                                           : mode_ == "0" ? "f6 (wp-fault, F15 (17))"
                                                          : "hold (F15 (13) interim)");
+    // CCV_FET_BINS=1 (as RAU's CCV_RAU_BINS): every bin the model reached,
+    // by name, on stderr at the end, kCoverBins or not (F16 (9)'s report).
+    if (envs("CCV_FET_BINS", "0") == "0") return;
+    std::fprintf(stderr, "FETBINS");
+    for (const auto &b : bins_) std::fprintf(stderr, " %s=%llu", b.first.c_str(), (unsigned long long)b.second);
+    std::fprintf(stderr, "\n");
   }
 
 private:
   std::string mode_;   ///< CCV_FET_HOLD: 1 (F15 (13)), rows (F15 (15)) or 0 (F6)
+  std::map<std::string, uint64_t> bins_;   ///< the model's bins, for CCV_FET_BINS
+  /// CCV_FET_PERFECT: the code image by VA (filled by cfg(), before core_).
+  std::map<uint64_t, uint8_t> img_;
   F::Core core_;
   /// A warp's oracle cursor (check side): the record FET's next fetch for
   /// it must match, in the oracle the host bound to its context at launch.
@@ -91,6 +100,76 @@ private:
   /// its beats named (trace-only, for the identity and the kernel's checks).
   std::map<unsigned, uint64_t> boundary_;
   std::map<unsigned, uint32_t> rewound_;
+  // ---- FA-8 beat adapter (TI, TI-917; FI's terms, FI tab rev 54) ------------
+  // The divergence state crosses ccv_fet_pca_mig and ccv_pca_fet_mig in beats
+  // (migbeats.h). The core is unchanged: it sends one MigState per demotion
+  // and takes one per restore. Out: the core may send while a whole state
+  // fits (no beats of an earlier demotion left, a credit for the next beat);
+  // the beats go one a cycle in order, and a kill cancels a killed warp's
+  // queued beats. In: beats gather in order (checked), and the core sees the
+  // state in the cycle the last lands (FET F16 (14), rev 141: a restore
+  // counts from its last beat); a killed warp's open beats drop whole.
+  struct MigBeats { Bits packed; uint64_t at; unsigned w; unsigned beat; };
+  std::deque<MigBeats> mig_out_;
+  ccv::mig::Gather mig_in_;
+  bool migFree() { return mig_out_.empty() && can(ch().fet_pca, 0); }
+  bool migBusy() const { return !mig_out_.empty(); }
+  void migKill(uint32_t mask) {
+    for (unsigned b = 0; b != 32; ++b)
+      if (mask >> b & 1u) mig_in_.drop(b);
+    for (auto it = mig_out_.begin(); it != mig_out_.end();)
+      it = mask >> (it->w & 31) & 1u ? mig_out_.erase(it) : std::next(it);
+  }
+  /// Takes a beat if one is in; the whole state once its last has landed.
+  std::optional<F::MigState> migReceive(uint64_t &tid) {
+    const Ch &c = ch();
+    if (!has(c.pca_fet, 0)) return std::nullopt;
+    const Receiver::Msg mm = take(c.pca_fet, 0);
+    const unsigned w = unsigned(get(mm.payload, c.pca_fet, "warp_id"));
+    Bits packed;
+    std::string err;
+    const bool whole = mig_in_.take(w, unsigned(get(mm.payload, c.pca_fet, "mig_beat_idx")),
+                                    migBeatData(mm.payload, c.pca_fet), packed, err);
+    if (!err.empty()) k_.fail("fet model: PCA's restore beats: %s", err.c_str());
+    if (!whole) return std::nullopt;
+    const ccv::mig::State ms = ccv::mig::unpack(packed);
+    F::MigState st;
+    st.warp = w;
+    for (unsigned l = 0; l != kLanes; ++l) st.pc[l] = ms.pc_upper << ccv::kWPcWindow | ms.lane_pc[l] << 1;
+    st.live = ms.live;
+    st.ptr = ms.fair_ptr;
+    st.cnt = ms.fair_cnt;
+    tid = mm.tid;
+    return st;
+  }
+  /// A demotion's state: each lane's PC within the window, the upper bits
+  /// every live lane shares (IS-17), queued as beats.
+  void migQueue(const F::MigState &st, uint64_t at) {
+    ccv::mig::State g;
+    const uint64_t win = (uint64_t(1) << ccv::kWPcWindow) - 1;
+    uint64_t upper = ~uint64_t(0);
+    for (unsigned l = 0; l != kLanes; ++l) {
+      g.lane_pc[l] = (st.pc[l] & win) >> 1;
+      if (!(st.live >> l & 1u)) continue;
+      if (upper != ~uint64_t(0) && upper != st.pc[l] >> ccv::kWPcWindow)
+        k_.fail("fet model: warp %u's live lanes span two PC windows", st.warp);
+      upper = st.pc[l] >> ccv::kWPcWindow;
+    }
+    g.pc_upper = upper == ~uint64_t(0) ? 0 : upper;
+    g.live = st.live;
+    g.fair_ptr = st.ptr;
+    g.fair_cnt = st.cnt;
+    mig_out_.push_back({ccv::mig::pack(g), at, st.warp, 0});
+  }
+  /// The beats, one a cycle in order, a credit each (WA rev 199).
+  void migSend() {
+    const Ch &c = ch();
+    if (mig_out_.empty() || !can(c.fet_pca, 0)) return;
+    MigBeats &o = mig_out_.front();
+    send(c.fet_pca, 0, migBeatMsg(c.fet_pca, o.w, o.beat, o.packed), o.at);
+    if (++o.beat == ccv::mig::kBeats) mig_out_.pop_front();
+  }
+  // ---- end of the FA-8 beat adapter ------------------------------------------
   std::optional<F::KillIn> kill_;   ///< the mask landed now (onKill runs before work)
   std::deque<Q> itlbs_, fills_;
 
@@ -104,6 +183,7 @@ private:
     g.ckpts = ccv::prov::kBrCkpts;
     g.decq_max = int(ccv::prov::kDecqWarpMax);
     g.held_ahead = ccv::prov::kHeldAhead;
+    g.kill_ack_bound = ccv::prov::kFetKillAckBound;   // FA-23 (1); FI-24 (2)
     g.fair_n = getenv("CCV_FAIR_N") ? unsigned(std::strtoul(getenv("CCV_FAIR_N"), nullptr, 0))
                                     : ccv::prov::kFairN;
     g.epoch_bits = ccv::prov::kWFetchEpoch;
@@ -112,6 +192,26 @@ private:
     g.fill_ids = 1u << field(c.fet_mlc, "req_id").width;
     g.warps = 32;
     g.vpn_bits = ccv::kAddrBits - ccv::kLPageShift;   // code_bounds' halves (FA-31 (2))
+    // The I-cache, ITLB and queue sizes are the params (F15 (12)); a line
+    // takes one access of the banks or two, by CCV_MACRO_SRAM_MIN_BYTES
+    // (F16 (11) (7)). CCV_FET_ICACHE_SETS is the sets knob, 32 to 256
+    // against the param (F16 (13) (4): 128 sets, 64 KiB, until TI lands
+    // it); a reported figure names the setting it ran under. A way stays
+    // inside the page offset (no alias, FA-36 (3)).
+    g.icache_sets = ccv::prov::kFetIcacheSets;
+    g.icache_ways = ccv::prov::kFetIcacheWays;
+    g.itlb_entries = ccv::prov::kFetItlbEntries;
+    g.chunk = ccv::prov::kFetChunkBytes;
+    g.byteq = ccv::prov::kFetByteqBytes;
+    g.sram_min = ccv::kMacroSramMinBytes;
+    if (const char *v = getenv("CCV_FET_ICACHE_SETS")) {
+      const unsigned n = unsigned(std::strtoul(v, nullptr, 0));
+      if (n != 32 && n != 64 && n != 128 && n != 256)
+        k.fail("fet model: CCV_FET_ICACHE_SETS=%s: 32, 64, 128 or 256", v);
+      else if (uint64_t(n) * g.line > (uint64_t(1) << g.page_shift))
+        k.fail("fet model: CCV_FET_ICACHE_SETS=%s: a way past the page offset aliases", v);
+      else if (n != g.icache_sets) { g.icache_sets = n; k.hit("fet_icache_sets_knob"); }
+    }
     mode_ = envs("CCV_FET_HOLD", "0");
     if (mode_ != "1" && mode_ != "rows" && mode_ != "0")
       k.fail("fet model: CCV_FET_HOLD=%s: 1 (F15 (13)), rows (F15 (15)) or 0", mode_.c_str());
@@ -123,12 +223,37 @@ private:
       };
     k.hit(mode_ == "rows" ? "fet_mode_rows" : mode_ == "0" ? "fet_mode_f6" : "fet_mode_hold");
     g.brk = k.brk;
-    if (envs("CCV_FET_PERFECT", "0") != "0" || envs("CCV_FET_ICACHE_BANKS", "1") != "1")
-      k.fail("fet model: CCV_FET_PERFECT and CCV_FET_ICACHE_BANKS are not in the model yet");
+    if (envs("CCV_FET_ICACHE_BANKS", "1") != "1")
+      k.fail("fet model: CCV_FET_ICACHE_BANKS is not in the model yet");
+    // Model-only knobs (fet-impl.md section 4), out of every reported run
+    // but their own experiment: CCV_FET_PERFECT (F17 (2)) and
+    // CCV_FET_PRED=btfn (F17 (3), FA-37).
+    if (envs("CCV_FET_PERFECT", "0") != "0") {
+      for (const auto &o : k.orcs)
+        for (size_t i = 0; i != o.code.size(); ++i) img_.emplace(o.code_base + i, o.code[i]);
+      const unsigned line = g.line;
+      g.perfect_line = [this, line](uint64_t va, std::vector<uint8_t> &d) {
+        if (!img_.count(va) && !img_.count(va + line - 1)) return false;
+        d.assign(line, 0);
+        for (unsigned b = 0; b != line; ++b) {
+          auto it = img_.find(va + b);
+          if (it != img_.end()) d[b] = it->second;
+        }
+        return true;
+      };
+      k.hit("fet_perfect_knob");
+    }
+    const std::string pred = envs("CCV_FET_PRED", "nt");
+    if (pred != "nt" && pred != "btfn") k.fail("fet model: CCV_FET_PRED=%s: nt (F5) or btfn (F17 (3))", pred.c_str());
+    g.pred_btfn = pred == "btfn";
+    if (g.pred_btfn) k.hit("fet_pred_btfn_knob");
     return g;
   }
 
-  void onKill(uint32_t mask, unsigned epoch) override { kill_ = F::KillIn{mask, epoch}; }
+  void onKill(uint32_t mask, unsigned epoch) override {
+    kill_ = F::KillIn{mask, epoch};
+    migKill(mask);   // FA-8 beat adapter
+  }
   /// The ack leaves from the core's flop (F14 (1)).
   bool killQuiet(uint32_t) const override { return core_.killAcked(); }
 
@@ -167,7 +292,7 @@ private:
     return btid;
   }
 
-  bool busy() const override { return core_.busy() || !itlbs_.empty() || !fills_.empty(); }
+  bool busy() const override { return core_.busy() || !itlbs_.empty() || !fills_.empty() || migBusy(); }
 
   /// The record FET's instruction must be, and its uid. Fails, naming the
   /// difference, when FET fetched something ccv-sim never issued there.
@@ -274,7 +399,9 @@ private:
       if (!r.epoch_only && cur_[r.warp].wrong) cur_[r.warp].redir_epoch = int(r.epoch);   // the wrong path ends
       if (!r.epoch_only)
         if (const Record *x = rec(m.tid, "fet"))
-          if (r.target != x->target || r.taken != x->taken)
+          // With no lane taken the target is not FET's: every lane goes to
+          // its checkpoint's fall-through (F6; F17 (3), OA 726).
+          if ((r.taken != 0 && r.target != x->target) || r.taken != x->taken)
             k_.fail("fet model: seq %llu redirect to %llx for lanes %08x; ccv-sim %llx for %08x",
                     (unsigned long long)x->seq, (unsigned long long)r.target, r.taken,
                     (unsigned long long)x->target, x->taken);
@@ -302,33 +429,24 @@ private:
                                unsigned(get(m, c.rau_fet_mig, "asid")),
                                get(m, c.rau_fet_mig, "code_bounds")};
     }
-    if (has(c.pca_fet, 0)) {
-      const Receiver::Msg mm = take(c.pca_fet, 0);
-      F::MigState st;
-      st.warp = unsigned(get(mm.payload, c.pca_fet, "warp_id"));
-      const FieldDesc &lp = field(c.pca_fet, "lane_pcs");
-      const unsigned lw = lp.width / kLanes;
-      const uint64_t up = get(mm.payload, c.pca_fet, "pc_upper");
-      for (unsigned l = 0; l != kLanes; ++l)
-        st.pc[l] = up << ccv::kWPcWindow | mm.payload.get(lp.lsb + l * lw, lw) << 1;
-      st.live = uint32_t(get(mm.payload, c.pca_fet, "live_mask"));
-      st.ptr = unsigned(get(mm.payload, c.pca_fet, "fair_ptr"));
-      st.cnt = unsigned(get(mm.payload, c.pca_fet, "fair_cnt"));
+    uint64_t mig_tid = 0;
+    if (std::optional<F::MigState> mst = migReceive(mig_tid)) {   // FA-8 beat adapter
+      const F::MigState &st = *mst;
       // Check side: the cursor resumes at the record the identity names,
       // in the oracle the restore bound (WI-26 (1)).
       Cursor &w = cur_[st.warp];
       w.orc = k_.orcIdx(st.warp);
       w.wrong = false;
       w.redir_epoch = -1;
-      if (uidClass(mm.tid) == IdClass::kInstr && w.orc < k_.orcs.size()) {
+      if (uidClass(mig_tid) == IdClass::kInstr && w.orc < k_.orcs.size()) {
         const auto &recs = k_.orcs[w.orc].recs;
         for (size_t i = 0; i != recs.size(); ++i)
-          if (warpSeq(w.orc, recs[i].seq) == uidSeq(mm.tid)) { w.next = i; break; }
+          if (warpSeq(w.orc, recs[i].seq) == uidSeq(mig_tid)) { w.next = i; break; }
       }
       in.mig = st;
     }
     if (kill_) { in.kill = kill_; kill_.reset(); }
-    in.pca_free = can(c.fet_pca, 0);
+    in.pca_free = migFree();   // FA-8 beat adapter: a whole state fits
     if (has(c.ooe_free, 0)) in.ckpt_free = get(take(c.ooe_free, 0).payload, c.ooe_free, "free_mask");
     if (has(c.miu_fet, 0)) in.itlb_refill = get(take(c.miu_fet, 0).payload, c.miu_fet, "itlb_refill");
     if (has(c.mlc_fet, 0)) {
@@ -382,26 +500,8 @@ private:
       fills_.push_back({0, r, makeUid(IdClass::kTxn, g_unowned_txn++)});
     }
     if (out.pca_mig) {
-      // A demotion's state to PCA: each lane's PC within the window, the
-      // upper bits every live lane shares (IS-17).
+      // A demotion's state to PCA (IS-17), as beats (the FA-8 adapter).
       const F::MigState &st = *out.pca_mig;
-      Bits g = msgOf(c.fet_pca);
-      put(g, c.fet_pca, "warp_id", st.warp);
-      const FieldDesc &lp = field(c.fet_pca, "lane_pcs");
-      const unsigned lw = lp.width / kLanes;
-      const uint64_t win = (uint64_t(1) << ccv::kWPcWindow) - 1;
-      uint64_t upper = ~uint64_t(0);
-      for (unsigned l = 0; l != kLanes; ++l) {
-        g.set(lp.lsb + l * lw, lw, (st.pc[l] & win) >> 1);
-        if (!(st.live >> l & 1u)) continue;
-        if (upper != ~uint64_t(0) && upper != st.pc[l] >> ccv::kWPcWindow)
-          k_.fail("fet model: warp %u's live lanes span two PC windows", st.warp);
-        upper = st.pc[l] >> ccv::kWPcWindow;
-      }
-      put(g, c.fet_pca, "pc_upper", upper == ~uint64_t(0) ? 0 : upper);
-      put(g, c.fet_pca, "live_mask", st.live);
-      put(g, c.fet_pca, "fair_ptr", st.ptr);
-      put(g, c.fet_pca, "fair_cnt", st.cnt);
       Cursor &w = cur_[st.warp];
       if (w.orc < k_.orcs.size()) {
         k_.parked[w.orc].rewound = rewound_[st.warp] == ~0u;
@@ -409,10 +509,11 @@ private:
       }
       auto b = boundary_.find(st.warp);
       const uint64_t at = b != boundary_.end() ? b->second : cursorUid(st.warp);
-      send(c.fet_pca, 0, g, at);
+      migQueue(st, at);   // FA-8 beat adapter
       boundary_.erase(st.warp);
       rewound_.erase(st.warp);
     }
+    migSend();   // FA-8 beat adapter
     if (!itlbs_.empty() && can(c.fet_miu, 0)) {
       send(c.fet_miu, 0, itlbs_.front().msg, itlbs_.front().tid);
       itlbs_.pop_front();

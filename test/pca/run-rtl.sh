@@ -11,13 +11,17 @@
 #     in its command's cycle (with_cmd), a row and a state sent, a ce and
 #     a ue, summed over the traces.
 #     The divergence landing (C), inside pca_eng since PI-28 (WA's ruling
-#     A): each state the model lands, its payload on fdp_cp01h a cycle
-#     after its lead, is written to the five RFs at G+1 (its place and its
-#     1,056 bits) or dropped if its warp is dead, with the fet_pca_mig
-#     credit at that release (R10), div_in at G+2 (R7) unless a kill took
-#     the warp first, and the open set clear after it. Bins: rf_writes,
-#     div_drops and div_ins. Control ahead (--control ahead: a state before
-#     its command, E14 broken) must trip eng_div_e14.
+#     A), in FA-8's beats: each beat the model lands (its 220-bit payload
+#     on fdp_cp01h a cycle after its lead: warp, beat index, a 212-bit
+#     word) is written at G+1 to the RF its index names (its place and
+#     its word) or dropped if its warp is dead, with the fet_pca_mig
+#     credit at that release (R10); after a write state's last beat,
+#     div_in at G+2 (R7) unless a kill took the warp first, and the open
+#     set clear after it. A state FET cut at a kill's mask (no last beat)
+#     writes its beats and sends no div_in. Bins: rf_writes and div_drops
+#     (states), div_cuts and div_ins. Control ahead (--control ahead: a
+#     state before its command, E14 broken) must trip eng_div_e14; E14's
+#     beat form (no command after beat 0) is fv_div's.
 #     - mutants CCV_MUT_ENG_NO_BUSY (a bank written the cycle after an
 #       access), CCV_MUT_ENG_Q2_LATE (a row placed by Q2 written a cycle
 #       late), CCV_MUT_ENG_Q2_EARLY (a row landing with its command written
@@ -60,7 +64,8 @@
 #     again, a kill_valid on a closed edge taken a cycle late through the
 #     epoch (the model's ack moved with it), and no other input on a
 #     closed edge; then again with the bench's credits back 6 cycles late
-#     (--cr-lag 6). Mutants CCV_MUT_ENG_QSC_STUCK (ungated),
+#     (--cr-lag 6), FET's at most 1 (its beats go a cycle apart only
+#     with the credit back within a cycle; the model takes that). Mutants CCV_MUT_ENG_QSC_STUCK (ungated),
 #     CCV_MUT_ENG_KILL_NO_EPOCH (gated) and CCV_MUT_ENG_QSC_NO_CREDIT
 #     (gated, credits late) must each fail on some trace.
 #     The kill (PI-26; its entry flops kvi, kei and kmi, WA's ruling on
@@ -126,7 +131,7 @@ u=pca_eng
 if ! test/pca/cg-build.sh $u "$B/$u" >"$B/$u.build.log" 2>&1; then
   say "$u" "FAIL (build; $B/$u.build.log)"; exit 1
 fi
-n=0 bad=0 checks=0 wc=0 ns=0 nf=0 nce=0 nue=0 nwk=0 nlp=0 ndn=0 ndr=0 ner=0 neu=0 nk=0 nak=0 ndp=0 nka=0 nkh=0 nkp=0 nrw=0 ndd=0 ndi=0
+n=0 bad=0 checks=0 wc=0 ns=0 nf=0 nce=0 nue=0 nwk=0 nlp=0 ndn=0 ndr=0 ner=0 neu=0 nk=0 nak=0 ndp=0 nka=0 nkh=0 nkp=0 nrw=0 ndd=0 ndc=0 ndi=0
 cnt() { grep -oE "(^| )$1 [0-9]+" "$2" | head -1 | awk '{print $NF}'; }
 for f in "$R"/*.trace "$RK"/*.trace; do
   [ -e "$f" ] || continue
@@ -139,19 +144,19 @@ for f in "$R"/*.trace "$RK"/*.trace; do
     ner=$((ner + $(cnt errs "$l"))); neu=$((neu + $(cnt ue_errs "$l")))
     nk=$((nk + $(cnt kills "$l"))); nak=$((nak + $(cnt acks "$l"))); ndp=$((ndp + $(cnt dropped "$l")))
     nka=$((nka + $(cnt kill_acks_checked "$l"))); nkh=$((nkh + $(cnt killed_rows_home "$l"))); nkp=$((nkp + $(cnt kill_preempts "$l")))
-    nrw=$((nrw + $(cnt rf_writes "$l"))); ndd=$((ndd + $(cnt div_drops "$l"))); ndi=$((ndi + $(cnt div_ins "$l")))
+    nrw=$((nrw + $(cnt rf_writes "$l"))); ndd=$((ndd + $(cnt div_drops "$l"))); ndc=$((ndc + $(cnt div_cuts "$l"))); ndi=$((ndi + $(cnt div_ins "$l")))
   else
     bad=$((bad + 1)); say "$u trace $(basename "$f")" "FAIL ($l)"; fail=1
   fi
 done
 # The bins, each at least once over the traces.
 nec=$((ner - neu))
-bins="with_cmd $wc, sends $ns, states $nf, ce $nce, ue $nue, wakes $nwk, lapses $nlp, dones $ndn, restore_dones $ndr, ue_errs $neu, alert_errs $nec, kills $nk, acks $nak, dropped $ndp, kill_acks_checked $nka, killed_rows_home $nkh, kill_preempts $nkp, rf_writes $nrw, div_drops $ndd, div_ins $ndi"
+bins="with_cmd $wc, sends $ns, states $nf, ce $nce, ue $nue, wakes $nwk, lapses $nlp, dones $ndn, restore_dones $ndr, ue_errs $neu, alert_errs $nec, kills $nk, acks $nak, dropped $ndp, kill_acks_checked $nka, killed_rows_home $nkh, kill_preempts $nkp, rf_writes $nrw, div_drops $ndd, div_cuts $ndc, div_ins $ndi"
 if [ "$n" -ge 100 ] && [ "$bad" = 0 ] && [ "$wc" -ge 1 ] && [ "$ns" -ge 1 ] && [ "$nf" -ge 1 ] &&
    [ "$nce" -ge 1 ] && [ "$nue" -ge 1 ] && [ "$nwk" -ge 1 ] && [ "$nlp" -ge 1 ] &&
    [ "$ndn" -ge 1 ] && [ "$ndr" -ge 1 ] && [ "$neu" -ge 1 ] && [ "$nec" -ge 1 ] &&
    [ "$nk" -ge 1 ] && [ "$nak" -ge 1 ] && [ "$ndp" -ge 1 ] && [ "$nka" -ge 1 ] && [ "$nkh" -ge 1 ] && [ "$nkp" -ge 1 ] &&
-   [ "$nrw" -ge 1 ] && [ "$ndd" -ge 1 ] && [ "$ndi" -ge 1 ]; then
+   [ "$nrw" -ge 1 ] && [ "$ndd" -ge 1 ] && [ "$ndc" -ge 1 ] && [ "$ndi" -ge 1 ]; then
   say "$u traces" "PASS ($n traces, $checks checks; $bins)"
 else
   say "$u traces" "FAIL ($bad of $n failed; at least 100 wanted; $bins)"; fail=1

@@ -372,8 +372,8 @@ job_rcu_unit() {
 
 job_miu_unit() {
   section "MIU model unit tests (sim/miu/; MI-1)"
-  # MI's own harness; CCV_MIU_IMPL=model selects the model in both hosts,
-  # the stub staying the kernels' default until MI's M0.
+  # MI's own harness; the model is the kernels' default in both hosts since
+  # MI's M0 (the makeMiu flip, TI-911), and CCV_MIU_IMPL=stub selects the stub.
   run "MIU unit tests" ./tools/check-miu-unit.sh
 }
 

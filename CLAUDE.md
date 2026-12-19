@@ -31,8 +31,9 @@ DCU stay the stubs until MA's Phase 1 resource model lands (miu-arch.md section 
 both hosts until each model passes M0. FA, the FET and DEC architect, starts
 at `docs/frontend-arch.md` and `.claude/handoff/FA.md`.
 **An MIU model session (MI) starts at `docs/miu-impl.md`, a DCU model session
-(DI) at `docs/dcu-impl.md`** (MA, 2026-11-19; DA rev 128); the stubs stay the
-default in both hosts until each model passes M0.
+(DI) at `docs/dcu-impl.md`** (MA, 2026-11-19; DA rev 128). MIU's model is the
+default in both hosts since its M0 (DA via MA-75, the makeMiu flip), and
+`CCV_MIU_IMPL=stub` selects the stub; DCU's stub stays the default until DI's M0.
 
 ## Sources of truth: edit these, never what is generated from them
 
