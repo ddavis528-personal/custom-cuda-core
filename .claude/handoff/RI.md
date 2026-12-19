@@ -1,6 +1,6 @@
 # RI handoff (RCU implementation)
 
-Updated 2026-12-18. Front page (tier 1, `.claude/handoff/README.md`); detail in `.claude/handoff/RI/`.
+Updated 2026-12-19 (after push 3fb4f07a2). Front page (tier 1, `.claude/handoff/README.md`); detail in `.claude/handoff/RI/`.
 Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/design-snapshots/rcu-arch-*.md
 (live doc https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB wins).
 
@@ -26,6 +26,26 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
 - (update when a gate is running: job log and background wait id)
 
 ## Open work, most urgent first
+- Pushed 3fb4f07a2 (SCOPED PASS 39/39): lock-step twin atomkill_at1482 (kpick-drop under MIU's model, SW-16/RI-121),
+  TI's ccr-183cc441-doowtf 48463ec75 (makeMiu flip) and gate-scratch/TI-rcuctl 467d93d5b (TI-925); earlier 0bf3358fc carried
+  4d9a15573 (address slot), PI's pca_stats fix, OI merge, V-63. RI-122 (re:TI-874, TI notified): KILL_DRAIN 18 checked at TI's
+  c2c3185ad (rcu tests pass; rcu_kill passes at 18, drain-1 control fails). RI-123 (SW, TI notified): branch ready for SWEEP-15.
+- Straps (IN-137, Daniel; RI-124, IN and RA notified): rcu_bank_slice's K is not structural (fold only). When IN names its strap
+  support commit (<module>.ngd.json "strap": true): make K a strap port, ccv_rcu wires each mask's bit K (no mux), measure one
+  unit vs the four (_k0/_k2/_k3) against NGD and CG; pass: drop the three units (heavy-units entries are IN's); fail: record
+  numbers, keep the parameter.
+- Next: merge TI's 07f555c36 (at1554 stub pin, TI-927) when it reaches a branch; after TI merges the SFU batch (TI-862, k = 4),
+  rerun lock-step and run-rtl at k = 4. RI tab rev 176, next row RI-125. Worktrees: ri-nrc, ri-sw14 removed; ri-oi395 is
+  detached at c2c3185ad (disposable); ri-sfu build/ ~7 GB.
+- Local, unpushed (all on gate-scratch/RI-main, tip 4d9a15573): SWEEP 782156840 merge, OI merge 5b373aa0b, 4d9a15573, 573f8fa2c (V-63 on memops, RA-266; control
+  mem-operand-owned; kernels clean). Gate b9cda522d red only on PI's pca_stats (SW-14/RI-116): push when PI's fix lands.
+- Done: RA-268/RA-270/OA 728 (i): 4d9a15573 (on gate-scratch/RI-main; above it 5b373aa0b merges OI's 82ce7d17f, the
+  widened footprint 08b9b9d50). Address slot = gdst ? dst_pos : store data src_pos : issue slot; RTL assert mem_addr_slot,
+  model check in checkIssues; controls addr-lead (mem bench), addr-union-lead (unit). Model: an op off its footprint's
+  lowest pipe keeps its issue slot (no-resource-cap needs 16). CG: g_a1[3] group 73% (29 flops, in allowance).
+  RI-119 (RI rev 171) answered; OA, RA, MA, MI notified (MIU has no addr-slot check; suggested addr slot == ctz(pipes)).
+- Done: re:RA-265 RI-117 (RI rev 169), RA notified: the model's SW port already steers right-aligned sfu_result by dst_pos
+  (ri-sfu 20a9a0db7, control sfu-no-steer); lands with TI's SFU batch (TI-862).
 - Waiting on PI (SW-14 -> RI-116, RI rev 168; PI and SW notified): SWEEP-13 skipped RI's branch because pca_stats failed
   (kill1969, transp4) with RI's eb0359971 merged with PI's e2b5a8179. The model is right: pca_stats.py's killed_between
   uses a < t, missing a kill in the first send's cycle (warp 2, t 1996, 1 of 17 rows). Fix a <= t (PI's file) passes
@@ -77,7 +97,7 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
 - Done: re:TI-810 (rcu_dec_pkg for ops 147..153, 31abfd07e on gate-scratch/RI-partb), RI rev 149; release merge pushed ea922b759 (SCOPED PASS).
 
 ## Register
-Bookmarks (12-15): Conventions 24, AR 513, OA 663, IS 217, TI 828, OI 593, CP 169, DA 144, RA 218, RI 161, MA 550, MI 221, DI 277, WA 188, WI 126 (a6f35a42-72ad), PI 65 (a7a89d54-1290), SW 26 (8e904ad0-1626), IN 37 (a6dde2ca-33a6; session_01QPk2jw3NtEVZmPabxMgFrF). Newest merged: SWEEP-12 (source a1c70b703, release 8d9bce971; merged bf7211843). Bookmarks since 12-15 read: RA 236, TI 874, OI 617, SW 40; RI tab rev 168, next row RI-117.
+Bookmarks (12-15): Conventions 24, AR 513, OA 663, IS 217, TI 828, OI 593, CP 169, DA 144, RA 218, RI 161, MA 550, MI 221, DI 277, WA 188, WI 126 (a6f35a42-72ad), PI 65 (a7a89d54-1290), SW 26 (8e904ad0-1626), IN 37 (a6dde2ca-33a6; session_01QPk2jw3NtEVZmPabxMgFrF). Newest merged: SWEEP-12 (source a1c70b703, release 8d9bce971; merged bf7211843). Bookmarks since 12-15 read: RA 236, TI 874, OI 617, SW 40; RI tab rev 171, next row RI-120. Merged SWEEP source 782156840 (52227ac1a).
 
 ## Index
 - RI/rules.md: working rules beyond CLAUDE.md, rulings, DA's zero-cycle bar, dates, who to ask. Read before a split gate, a waiver, or a zero-cycle end.
