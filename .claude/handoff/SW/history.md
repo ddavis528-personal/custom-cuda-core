@@ -89,3 +89,20 @@
   none. Row at SW rev 42, no notices. CI run 50297000817 started 12:38 UTC.
 
 CI: run 50297000817 green, 12:38 to 16:46 UTC (4h07m); synth-cache-e2c2d62f0cba2f54aca651b02a7b5bb00b5ee946.tgz published 16:45 UTC. Row annotated at SW rev 45: SWEEP-13 complete. SW-14 closed at SW rev 44 on PI's f507fda11 (pushed at 6207ac242).
+- **SWEEP-14 (12-19, the daily task): no release, two red gates.**
+  Attempt 1 (c63afd351, all branches) was red on SW-15 (MI's b90b2298a:
+  gather hit_under_miss pin, 3 vs 4) and SW-16 (TI's MIU-default flip
+  024b0215a leaves run-lockstep's atomkill_at1554 kpick-drop control
+  uncaught). SW-15/16 were raised at SW rev 46. TI-927 and RI-120 both
+  claimed SW-16; SW asked them for one owner (rev 47); RI-121 took TI's
+  07f555c36, and TI-928 reported it SCOPED PASS (rev 48). Attempt 2
+  (4768c6dc8) used --skip MI, TI, DI, WI. Merged RA 7, SA 32, IN 35, WA 10,
+  FA 15, AR 10, RI 51, OA 16, RH 1, PI 12, FI 17, IN-infra 34, MA 25.
+  Left out on conflicts: SI and EI (roster.json), OI (rtl/lint/bad_conn12.sv,
+  tools/check-1d.sh). It was red again on SW-16: the flip 024b0215a reached
+  the sweep through IN's claude/custom-cuda-core-infra-6msg93, and the fix
+  sits on the skipped TI branch. Lesson: before skipping a branch for a
+  red, check with `git merge-base --is-ancestor` whether another branch
+  carries the cause. Nothing pushed; the branch was reset to e7654d714.
+  Row at SW rev 49; Daniel told. SWEEP-15 takes TI's branch (07f555c36),
+  and MI once it re-pins.

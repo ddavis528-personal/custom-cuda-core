@@ -22,20 +22,23 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 
 ## Runs in flight
 
-- None. SWEEP-13's CI (run 50297000817) went green in 4h07m (16:46 UTC
-  12-18) and its synth-cache asset is published; SWEEP-13 is complete.
+- None. release is still e2c2d62f0 (SWEEP-13, CI green, cache valid).
 
 ## Open work
 
 - Open SW rows: SW-13 (IN: notice.py route rings tab-less RH; drop RH
-  from needs by hand until it lands). Closed: SW-3 to SW-14 (SW-14 closed
+  from needs by hand until it lands). SW-15 (MI: gather hit_under_miss
+  pin, 3 vs 4; SWEEP-15 takes MI once it re-pins). SW-16 (TI's 07f555c36
+  fixes the kpick-drop control under the MIU flip; settled by RI-121 and
+  TI-928; closes when a sweep with TI's branch is green). Closed: SW-3 to SW-14 (SW-14 closed
   at SW rev 44 on PI rev 88: PI's f507fda11 fixed pca_stats.py's
   killed_between, with RI's eb0359971 merged, pushed at 6207ac242; PI was
   notified. SWEEP-14 takes RI and PI).
 - Routes: 1 to 3 ran 12-15, route 4 on 12-16, route 5 on 12-17, route 6
-  on 12-18 after SWEEP-13 (rang AR, CP, DI, OA, OI, PI, RA, TI, WA, WI;
-  10 pairs dropped on the ring check; 119 rows waiting; state
-  /home/user/sw-route.json; bookmarks as of route 6, FI, EI, LI added).
+  on 12-18 after SWEEP-13, route 7 on 12-19 after SWEEP-14's two reds
+  (rang AR, CP, FA, FI, MI, OI, PI, RA, RI, TI, WA; 5 pairs dropped on the
+  ring check; 103 rows waiting; state /home/user/sw-route.json; bookmarks
+  as of route 7).
   EI and SI have no roster session, so rows needing them are not rung. The route-read digest repeats ids for id-less rows
   (FA rev 79 x51): suffix b..z, then zN, before --digest. Ring-check lines
   use "answered_by" (null or where), not "answered".
@@ -44,7 +47,11 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 - Daily task `trig_01Bvs9snaTufH7eTeS1PJdEu`, 01:13 Pacific. Bookmarks in
   `/home/user/sw-register-bookmarks.json` (under `revs`); route state in
   `/home/user/sw-route.json`.
-- **Last: SWEEP-13** (regular, 12-18): release e2c2d62f0 from 782156840;
+- **Last: SWEEP-14** (12-19): no release, two reds (SW-15, then SW-16
+  twice; the flip came in through IN's infra branch while TI's fix was
+  skipped). Row at SW rev 49; branch reset to e7654d714. SWEEP-15 must take
+  TI's branch. Detail in SW/history.md.
+- SWEEP-13 (regular, 12-18): release e2c2d62f0 from 782156840;
   RI skipped (SW-14); SA, SI, EI left out on conflicts (roster.json; SI
   also design-snapshots/README.md, EI also sim/skel/blocks.list). Detail in
   SW/history.md.
