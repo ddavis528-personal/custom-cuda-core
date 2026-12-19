@@ -187,6 +187,21 @@ unsigned Core::plruVictim(size_t set) const {
 /// way, else the tree-PLRU victim (MA-30); if a pending write or store holds
 /// that one, the lowest way none holds (slice 2 sets the held case).
 /// A dirty victim is read from its bank (EvictR) and written back whole.
+void Core::preload(uint64_t pa, const Line &l) {
+  pa &= ~uint64_t(kLineBytes - 1);
+  Way *s = setOf(pa), *w = find(pa);
+  for (unsigned i = 0; i != c_.ways && !w; ++i)
+    if (!s[i].valid) w = &s[i];
+  if (!w) {
+    h_.fail(fmt("dcu: CCV_DCU_WARM: line %llx's set has no free way", pa));
+    return;
+  }
+  w->valid = w->fvalid = true;
+  w->line = pa;
+  w->data = l;
+  w->owned = w->dirty = false;
+}
+
 Core::Way *Core::install(uint64_t pa, const Line &l, bool owned, bool dirty) {
   Way *w = find(pa);
   if (!w) {

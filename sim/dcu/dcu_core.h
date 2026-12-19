@@ -458,6 +458,11 @@ public:
              rsp_credit_wait = 0, at_qdepth = 0, at_stdata = 0, idle = 0, ce = 0, ce_full = 0;
   };
   const Stats &stats() const { return st_; }
+  /// CCV_DCU_WARM (MA 635), a bench knob: line pa starts resident, clean and
+  /// shared, in its set's first free way, with its fold valid. Only the tag
+  /// and the data are written: PLRU, park, mon and pf stay at reset. Called
+  /// before the first cycle; the RTL bench preloads the same lines.
+  void preload(uint64_t pa, const Line &l);
 
 private:
   Config c_;

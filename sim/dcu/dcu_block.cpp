@@ -290,6 +290,26 @@ private:
     return r;
   }
 
+  /// CCV_DCU_WARM=<line>[,<line>...] (MA 635): a bench knob, no port. Each
+  /// line starts resident with the kernel's own initial memory image, before
+  /// the first cycle (Core::preload); the RTL bench loads the same lines.
+  void warm() {
+    const char *v = std::getenv("CCV_DCU_WARM");
+    if (!v || !*v) return;
+    for (std::string t(v); !t.empty();) {
+      const size_t c = t.find(',');
+      const uint64_t pa = std::strtoull(t.substr(0, c).c_str(), nullptr, 0) & ~uint64_t(D::kLineBytes - 1);
+      D::Line l{};
+      for (unsigned b = 0; b != D::kLineBytes; ++b) {
+        const auto it = k_.mem.find(pa + b);
+        l[b] = it == k_.mem.end() ? 0 : it->second;
+      }
+      core_.preload(pa, l);
+      hit("dcu_warm_line", 1);
+      t = c == std::string::npos ? "" : t.substr(c + 1);
+    }
+  }
+
   void work() override {
     const Ch &c = ch();
     // Slice 2, part 1: a fill's ccv_mlc_dcu_rsp credit is its fill buffer,
@@ -297,6 +317,7 @@ private:
     // acknowledgement's at once).
     if (!armed_) {
       armed_ = true;
+      warm();
       creditAtRelease(c.mlc_dcu);
     }
     std::vector<D::Req> in;

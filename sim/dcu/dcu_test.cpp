@@ -2901,6 +2901,23 @@ int main(int argc, char **argv) {
     EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
   });
 
+  // CCV_DCU_WARM (MA 635): a preloaded line is resident before the first
+  // cycle; its first read hits with the preloaded data, sends nothing to MLC,
+  // and the preload leaves PLRU at reset.
+  test("warm-preload", [&] {
+    Bench b(cfg(7));
+    const unsigned v0 = b.core.victimWay(0x1000);
+    Line l{};
+    for (unsigned i = 0; i != kLineBytes; ++i) l[i] = uint8_t(0x5a ^ i);
+    b.core.preload(0x1010, l);   // any address in the line
+    EXPECT(b.core.victimWay(0x1000) == v0, "preload touched PLRU: victim %u, was %u", b.core.victimWay(0x1000), v0);
+    b.reqs[2].push_back(rd(0, 1, 0x1000));
+    b.run(40);
+    EXPECT(b.rsp(1) && b.rsp(1)->hit && b.rsp(1)->data && b.rsp(1)->line == l, "a hit with the preloaded data");
+    EXPECT(b.mlc.empty(), "a preloaded line sent %zu request(s) to MLC", b.mlc.size());
+    EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+  });
+
   if (g_fail) std::fprintf(stderr, "dcu-test: %d failure(s)\n", g_fail);
   else std::printf("dcu-test: all passed\n");
   return g_fail ? 1 : 0;
