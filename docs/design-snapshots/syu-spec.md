@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=SYU rev=124 exported=2026-12-19 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *SYU*, at revision 124 on 2026-12-19 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=SYU rev=125 exported=2026-12-19 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *SYU*, at revision 125 on 2026-12-19 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # SYU — barrier synchronisation unit
 
@@ -511,7 +511,7 @@ The ungated flops are `vb`, `vo`, `kv`, the reset, and the copies NGD-7 needs: w
 - **Budgets.** Outputs `bar_credit_o` and `op_credit_o` are at required 20, cr\_dst’s own at FLOPPED 1. Inputs: the two channels’ valid and payload arrive at 0 (the wrapper’s boundary flop, by wire); kill, `chk_any`, bar’s M look-ahead, `xhold`, `cfree` and killed arrive at 3.0. syu\_bar and syu\_ans drive their outputs to front within 3.0.
 - **Clock gating.** The 13 queue valid bits take a CG-3 waiver at floors 2 under the measurement. They change on D’s take, which turns on other modules’ flops that CG-5 keeps out of an enable. A removal a cycle late was tried and costs more, and ungating them overruns the allowance.
 - **The drop’s op-1 term goes.** It is unreachable under P1, because no report of a context reaches D within 2 cycles after an op 1 for it. front gets an RTL assertion of that window, since the RTL now relies on it.
-- **fhold.** It covers fx only and is never set in the traces. It stays, with an assertion that it never rises, until formal settles whether it can be removed.
+- **fhold.** It covers fx only. It does rise, for an fx of a masked warp after its kill has completed, while the mask stays in its boundary flop; ans reads it only while a kill is pending. It never rises while a kill is pending, and front\_tb checks that (front cannot see pending). It stays until formal settles whether it can be removed (re:SI-17, SI rev 35).
 
 **Not in front:** the CSR responder and the block clock (`ccv_common_clk` with the two inbound channel wakes) belong to `ccv_syu`. SA specs them with the top, after syu\_bar.
 
