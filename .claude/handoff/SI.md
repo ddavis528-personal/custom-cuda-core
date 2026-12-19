@@ -18,11 +18,11 @@ the live doc wins). Started by Daniel 2026-12-17. Session home installed and
 - Never edit a tree a gate uses; draft in the scratchpad.
 
 ## Register
-- SI tab node 9785b528-4b5f, rev 20. Last minted SI-10 (IN: syu_rtl gate
-  section + rtl/syu/, test/syu/ scopes; IN rung; asked IN to push it alone
-  on ccr-3b6f25a5-rzr9cy so SI merges its tip at once). SI-9 agreed and
-  implemented; SA rung for rev 19, answered SA tab rev 48 (signature
-  stands; "date" added).
+- SI tab node 9785b528-4b5f, rev 21. Last minted SI-10 (IN: syu_rtl
+  gate section; done by IN-133 at 533219fe5 and merged; agreed and
+  implemented). SI-9 agreed and implemented; SA's rev 48 (signature
+  stands; "date" added). Nit for IN some time: gate-scope's sim/syu/
+  comment says the bench builds sim/syu/rtl-wip/ (now rtl/syu/).
   SI-1, SI-3 agreed and in the model. SI-2 closed by TI-877.
   Open: SI-4 (IN-93's syu_unit, 808cc0adb, not yet pushed). re:SI-4 rev 9
   told IN 38 tests / 26 controls + census; now 27 controls, 20 checks (the
@@ -33,7 +33,7 @@ the live doc wins). Started by Daniel 2026-12-17. Session home installed and
   across a demotion; TI landed the fix (2eebfbd68). TI-899 asked: merge,
   CCV_SYU_CRU default 1, twake-no-restore in SI's check-kernel section.
   All three done in 37ad57769 + the section fix; answer TI-899 after push.
-- Bookmarks: AR 589, OA 709, IS 248, TI 887, SA 48, IN 79,
+- Bookmarks: AR 589, OA 709, IS 248, TI 887, SA 48, IN 117,
   OI 620, CP 191, RA 240, RI 166, MA 595, MI 236, DA 155, WA 210, WI 146,
   PI 83, SW 39, FA 79, SI 19, SYU 112, Conventions 24. Merged SWEEP source 782156840 (461402749) and SA's branch.
 - IN's gate contract (IN tab rev 67): sim/syu/run-tests.sh prints a PASS
@@ -49,8 +49,9 @@ the live doc wins). Started by Daniel 2026-12-17. Session home installed and
    4 mutants + stale-slot control). IN's ebcb0bc61 (BLOCK_ARCH rtl/syu/ ->
    SA) merged from IN's branch tip: lint 0 findings. check-ngd 21.4/21.1
    flop-flop, inputs <= 21.8 with the budgets; check-cg 317/324, DCGE
-   100/99%. Waits on SI-10 (IN): until then test/syu/ runs ALL and the gate
-   runs no SYU RTL bench. Next: SA's next module spec.
+   100/99%. Pushed with IN's syu_rtl section (gate 40 of 40 at ec87d61a0): the
+   gate now runs test/syu/run-rtl.sh, and rtl/, test/ and sim/syu/
+   changes are scoped. Next: SA's next module spec.
 0. SI-8 (rev 15; TI, OI, OA, SA, WI FYI; all rung 2026-12-18 on Daniel's
    ask to make dependencies prioritise): (1) TI/OI mutual wait on sched_attr
    bit 21 (TI-862 (9) waits on OI's decode; OI-424/425 wait on TI's batch):
