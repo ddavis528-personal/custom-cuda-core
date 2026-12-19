@@ -20,8 +20,12 @@ approved). Wake only on notices or Daniel.
   sending ends (parent's REG vs REG_LATE). WI-96 GRANTED (WA rev 222):
   cclr_v budgets 0.0 applied (c6471ed34); waivers_ctx.py writes cco's CG-5.
   The re:WI-95 grill answer is the next row, WI-98.
-- Register: WI tab rev 158 (bookmarks WA 222, TI 903, IN 119, RAU 189, PI 65,
-  SW 40, SI 15, OA 720); last minted WI-96 (WA: cclr_v_ca01h arrival <= 8 for
+- SW-16 (SW rev 46, Needs TI+RI, not WI): SWEEP-14 skipped our branch for
+  TI's MIU-model flip 024b0215a (run-lockstep atomkill_at1554 kpick-drop
+  control dead). When TI/RI land the fix, merge it; our ececd059d gate may go
+  red on the same control.
+- Register: WI tab rev 159 (bookmarks WA 222, TI 903, IN 119, RAU 189, PI 65,
+  SW 46, SI 15, OA 720); last minted WI-96 (WA: cclr_v_ca01h arrival <= 8 for
   the cco CG-5 waiver; IN-135 rev 119: a sibling's flop is not own, WI-96's
   route stands); next WI-98. WA rev 221 grills re:WI-95 (1)-(5), verbatim in
   WI/open-work.md: answer as WI-98 once (1) and (a) are measured side by side.
