@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 726, IS 217, CP 169, OI 620, RA 247, RI 143, MA 634, FA 86, SA 32,
-DA 156, MI 256, WA 180, DI 321, TI 890, AR 585, SW 40, IN 55. MA 556
+Conventions 24, OA 726, IS 217, CP 169, OI 620, RA 247, RI 143, MA 635, FA 86, SA 32,
+DA 156, MI 256, WA 180, DI 322, TI 890, AR 585, SW 40, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -98,6 +98,11 @@ Full detail of every item, word for word: `MA/open-work.md`.
   its own and multi-source keys' loop covers all 8. DI-274 (DI 321): both
   fixes on 0d9904683, {i} in every hop; MA 634 (no ring): final, closed
   for MA; IN's lint must substitute {i} in every hop. Wait: IN builds (a).
+  DI-275 (DI 322): no kernel is miss-free cold; DI proposes CCV_DCU_WARM
+  bench preload for the 2d tp-idle check. MA 635 (rung DI): accepted if
+  bench-only, same lines model/RTL, data = kernel image with fill's ECC,
+  only tags/data preloaded; controls: cold run plus only-0x30000-warm (one
+  late miss). DI raises the TI/IN rows.
 - MI-218 / MA-75: DA (2026-12-18) flips makeMiu to the model now, MA-75
   dropped (MA 611, row .665847). Wait: TI applies the flip; MI then drives
   the six unreached bins by directed stimulus (MI-223), ahead of 1a.
