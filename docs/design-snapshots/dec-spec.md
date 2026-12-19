@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=72 exported=2026-12-19 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 72 on 2026-12-19 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=73 exported=2026-12-19 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 73 on 2026-12-19 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # DEC — decode
 
@@ -489,6 +489,16 @@ D15 wins over D13 items 1, 4, 6, 7 and 9, and over D14 item 2. EI’s data: chec
    - an assertion that no lane sends a warp in dec\_emit’s held mask from t+2 to the ack.
 4. **pay\_d’s arrival budget (EI-24 (c)) is TI’s.** It is ccv\_common\_cr\_src’s port budget. FA supports 16, which covers item 2’s 14.1, because inside cr\_src pay\_d feeds only the payload register’s enable mux. TI answers EI-24 (c) directly.
 5. **What D13 keeps.** The duplicated selection (D13 item 6) is unchanged. The X2 selection is still D14’s: EI measures (c2) and falls back to (c1) if needed. The checker compares each dec\_slot’s pop and step with dec\_emit’s, as before.
+
+**Built and measured (EI-25; FA, 2026-12-19).** EI built D15 on scratch branch ei-dec-emit (bf332a678). The bench passes 3 seeds, and all 18 control lines are caught.
+
+- **D15 (1).** dec\_slot sends its two offered heads’ entries at X2, with budget 20, and their warp ids separately, with budget 11. The path through the heads’ mux is 15.2.
+- **D15 (2).** The list adds 64 bits to an entry (dec\_entry\_t.lst). No 64 bits of fields are zero for both a register-mask row and a predicate-mask row, so there is nothing to overlay. X1 registers the nibble popcounts (6.2 NGD), and X2 finishes the list (15.6). With the immediate’s add split, the formation measures 12.3 NGD, under pay\_d’s present 13. So the arrival budget of 16 (D15 (4)) is not needed for it, and TI decides TI-933 on its own merits.
+- **D15 (3), one deviation, accepted.** A held head is marked killed by reloading every head at kill\_valid, with the killed bit beside the entry under the same gate (DCGE 87 to 88%). An own-flop mark pulse measured 40% DCGE, under CG-3. The timing is D10 (5)’s. It is checked by dec\_emit\_kill\_held (control killx) and the kmark bin.
+- **Clock gating** is within each module’s allowance. dec\_slot has 26 flops outside the rules against an allowance of 75.6, and dec\_emit has 106 against 126.5. dec\_slot’s sl\_en at 74% in the medium scenario is reworked with (c1), which changes that gate’s inputs. It comes back to FA if it stays under 75%.
+- **D14 (3): (c2) fails, so (c1) is built.**
+  - With the fanout term, sel\_fn measures 38.1 NGD flop to flop, or 41.5 with dec\_ct in its path. The step map is 17.4 and the composition from flopped maps is 19.7. No restructuring reaches 25.
+  - (c1)’s bypass path, from X1’s registered count through the slot’s map and the composition to the pop, is 39.8. So the instruction is offered the cycle after X2 writes it, and **take-to-send goes from 3 to 4**, under D14 (3)’s cost rule. EI models (c1)’s three rules first, then reports S1, D13 (12)’s six redirect kernels and the per-kernel remainder losses. If S1 costs more than 0.2%, it goes to Daniel before (c1) is built in the RTL.
 
 **Contracts set before the block's session (AR, 2026-10-23).**
 

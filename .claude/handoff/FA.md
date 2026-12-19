@@ -7,7 +7,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
 - FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 147) and
-  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 72) of
+  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 73) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D15, D14, D13, D12, D11 then D10, win over older text in their tabs.** Pinned copies:
   `docs/design-snapshots/fet-spec.md`, `dec-spec.md`; refresh both together
@@ -39,7 +39,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 574, OA 727, TI 922, IS 240, CP 187, WA 212, SA 8, FA 139, FI 58, EI 57, OI 613, IN 74. Others as
+AR 574, OA 727, TI 922, IS 240, CP 187, WA 212, SA 8, FA 140, FI 58, EI 58, OI 613, IN 74. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -55,6 +55,11 @@ source a1c70b703 (merged 83e12b252).
 - EI-24 ruled as DEC D15 (rev 72, FA rev 135): heads flopped in dec_emit
   (+3.7k flops; watch CG DCGE and x_new's path), index list across X1/X2,
   per-head killed flop for the kill. TI owns (c) pay_d budget (FA backs 16).
+- EI-25 (FA rev 140, DEC rev 73): D15 built (kill by reload at kill_valid,
+  list +64b, formation 12.3 so pay_d 16 not needed; TI told). (c2) failed
+  at 38.1 -> (c1); bypass 39.8 -> take-to-send 4. WAIT for EI's S1 and six
+  redirect kernels + remainder losses: S1 <=0.2% FA takes; 0.2-0.5% ->
+  Daniel before (c1) RTL. dec_slot sl_en 74% medium returns if still <75%.
 0. FI and EI are running (FI session_01QPk2jy4whnqUopUEDf9P7d, EI
    session_01QPk2jxdcwgxmjTki7d4e5s; they fill their roster lines). Their
    first rows FI-1..6, EI-1..6 answered as FET F15 and DEC D11 (FA rev 51).
