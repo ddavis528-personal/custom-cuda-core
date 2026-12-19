@@ -104,7 +104,7 @@ module dcu_mshr #(
 ) (
   input  logic                   dcu_core_clk,
   input  logic                   rst_n,
-  input  logic [WB-1:0]          bank_cr00h,    // the strap: this bank, tied in the parent (MA 645, IN-136)
+  input  logic [WB-1:0]          bank_cr00h,    // the strap: this bank, tied in the parent (MA 645, IN-138)
   // H+2: each slot's lead (valid, set index: its low bits the bank), and
   // D1: each slot's payload, from dcu_cap.
   input  logic [SLOTS-1:0]       v_cc02h,
@@ -158,7 +158,7 @@ module dcu_mshr #(
   output logic [WTS-1:0]         hstp_cc05h,
   output logic                   hpf_cc05h,     // the head is a prefetch's (demand first)
   input  logic                   snv_cc05h,     // dcu_mpick sent last cycle's offer of
-  input  logic [WB-1:0]          sbk_cc05h,     // this bank (sbk == BK)
+  input  logic [WB-1:0]          sbk_cc05h,     // this bank (sbk == bank_cr00h)
   output logic [WEB-1:0]         pid_cc05h,
   output logic [WL-1:0]          ppa_cc05h,
   output logic [WC-1:0]          pcoh_cc05h,
@@ -193,14 +193,8 @@ module dcu_mshr #(
   logic rst_r01h;
   assign rst_r01h = !rst_cr01h_n;
 
-  // The bank strap (MA 645 (c), IN-136): captured while reset is held, so
-  // every compare reads this module's own flops, never the input.
-  logic bk_en_cr01h;
-  assign bk_en_cr01h = rst_r01h;
-  logic [WB-1:0] bk_q_cr02h;
-  always_ff @(posedge dcu_core_clk) begin
-    if (bk_en_cr01h) bk_q_cr02h <= bank_cr00h;
-  end
+  // The bank strap (MA 645 (c), IN-138): a tied constant, declared in this
+  // module's .ngd.json, read straight from the port.
 
   localparam logic [1:0] ST_UNSENT = 2'd0, ST_SENT = 2'd1, ST_FILLED = 2'd2;
 
@@ -216,7 +210,7 @@ module dcu_mshr #(
   logic [SLOTS-1:0] lb_q_cc03h;
   always_ff @(posedge dcu_core_clk) begin
     for (int s = 0; s < SLOTS; s++)
-      lb_q_cc03h[s] <= !rst_r01h && v_cc02h[s] && lsi_cc02h[s*WS +: WB] == bk_q_cr02h;
+      lb_q_cc03h[s] <= !rst_r01h && v_cc02h[s] && lsi_cc02h[s*WS +: WB] == bank_cr00h;
   end
   logic sl_q_cc04h;
   always_ff @(posedge dcu_core_clk) begin
@@ -275,7 +269,7 @@ module dcu_mshr #(
 
   // The retry's lead: dcu_mpick's grant of this bank, a cycle before its D2.
   logic rlc_cc03h;
-  assign rlc_cc03h = rgv_cc03h && rgb_cc03h == bk_q_cr02h;
+  assign rlc_cc03h = rgv_cc03h && rgb_cc03h == bank_cr00h;
   logic rl_q_cc04h;
   always_ff @(posedge dcu_core_clk) begin
     rl_q_cc04h <= !rst_r01h && rlc_cc03h;
@@ -411,7 +405,7 @@ module dcu_mshr #(
       xv_q_cc05h <= 1'b0;
       fv_q_cc04h <= 1'b0;
     end else begin
-      xv_q_cc05h <= xv_cc04h && xid_cc04h[WE-1:WEB] == bk_q_cr02h;
+      xv_q_cc05h <= xv_cc04h && xid_cc04h[WE-1:WEB] == bank_cr00h;
       fv_q_cc04h <= fv_cc03h;
     end
   end
@@ -423,7 +417,7 @@ module dcu_mshr #(
   // The fill's entry, when its id is this bank's.
   logic          fmine_cc04h;
   logic [WEB-1:0] fe_cc04h;
-  assign fmine_cc04h = frid_cc04h[WE-1:WEB] == bk_q_cr02h;
+  assign fmine_cc04h = frid_cc04h[WE-1:WEB] == bank_cr00h;
   assign fe_cc04h    = frid_cc04h[WEB-1:0];
 
   // ---- D3 of last cycle's D2, from the record: per entry ------------------
@@ -434,7 +428,7 @@ module dcu_mshr #(
   // joins the demand entries, the youngest (the model's to_mlc_ push_back).
   logic [NE-1:0] pd_cc05h, pdm_cc05h, xhit_cc05h, fhit_cc04h, shit_cc05h, pr_cc05h;
   logic          snt_cc05h;
-  assign snt_cc05h = snv_cc05h && sbk_cc05h == bk_q_cr02h;
+  assign snt_cc05h = snv_cc05h && sbk_cc05h == bank_cr00h;
   always_comb begin
     for (int e = 0; e < NE; e++) begin
       pd_cc05h[e]   = rcal_q_cc05h && rcio_q_cc05h[e];
@@ -913,7 +907,7 @@ module dcu_mshr #(
     flv_q_cc05h <= !rst_r01h && fv_q_cc04h && fmine_cc04h;
   end
   always_ff @(posedge dcu_core_clk) begin
-    if (fr_en_cc04h) fbk_q_cc05h <= fmine_cc04h ? NBK'(1) << bk_q_cr02h : '0;
+    if (fr_en_cc04h) fbk_q_cc05h <= fmine_cc04h ? NBK'(1) << bank_cr00h : '0;
   end
   logic fw_en_cc05h;
   assign fw_en_cc05h = flv_q_cc05h;
@@ -953,11 +947,11 @@ module dcu_mshr #(
   end
   `CCV_ASSERT(mshr_one_line, !dup_cc05h)
   `CCV_ASSERT(mshr_one_lookup, $onehot0(lbs_cc03h))
-  `CCV_ASSERT(mshr_own_bank, !mv_cc04h || sp_pa_q_cc04h[WB-1:0] == bk_q_cr02h)
+  `CCV_ASSERT(mshr_own_bank, !mv_cc04h || sp_pa_q_cc04h[WB-1:0] == bank_cr00h)
   `CCV_ASSERT(mshr_own_slot, !mv_cc04h || mslot_cc04h == sp_slot_q_cc04h)
   `CCV_ASSERT(mshr_mv_lead, !mv_cc04h || sl_q_cc04h)
   `CCV_ASSERT(mshr_one_request, !(rl_q_cc04h && mv_cc04h))
-  `CCV_ASSERT(mshr_retry_bank, !rl_q_cc04h || rpa_cc04h[WB-1:0] == bk_q_cr02h)
+  `CCV_ASSERT(mshr_retry_bank, !rl_q_cc04h || rpa_cc04h[WB-1:0] == bank_cr00h)
   `CCV_ASSERT(mshr_fill_in_flight, !(fv_q_cc04h && fmine_cc04h) ||
               (ev_q_cc05h[fe_cc04h] && !pd_cc05h[fe_cc04h] &&
                est_q_cc05h[fe_cc04h] == ST_SENT))

@@ -80,7 +80,7 @@ module dcu_bord #(
 ) (
   input  logic                   dcu_core_clk,
   input  logic                   rst_n,
-  input  logic [NB-1:0]          bank_cr00h,    // the strap: this bank, tied in the parent (MA 645, IN-136)
+  input  logic [NB-1:0]          bank_cr00h,    // the strap: this bank, tied in the parent (MA 645, IN-138)
   // This bank's dcu_bctl: a store read's access (G), and a cycle on its
   // {set, way} and store-data entry.
   input  logic                   sg_cc04h,
@@ -138,14 +138,8 @@ module dcu_bord #(
   logic rst_r01h;
   assign rst_r01h = !rst_cr01h_n;
 
-  // The bank strap (MA 645 (c), IN-136): captured while reset is held, so
-  // every compare reads this module's own flops, never the input.
-  logic bk_en_cr01h;
-  assign bk_en_cr01h = rst_r01h;
-  logic [NB-1:0] bk_q_cr02h;
-  always_ff @(posedge dcu_core_clk) begin
-    if (bk_en_cr01h) bk_q_cr02h <= bank_cr00h;
-  end
+  // The bank strap (MA 645 (c), IN-138): a tied constant, declared in this
+  // module's .ngd.json, read straight from the port.
 
   // ---- The store read's lead, piped (G + 1, G + 2) ----------------------------
   logic sg_q_cc05h;
@@ -357,7 +351,7 @@ module dcu_bord #(
   // to the 512 bits' select), then the rows are read by an AND-OR select.
   logic rv_q_cc05h, rd_v_q_cc06h;
   always_ff @(posedge dcu_core_clk) begin
-    rv_q_cc05h   <= !rst_r01h && (rv_cc04h || (flv_cc04h && fbk_cc04h[bk_q_cr02h]));
+    rv_q_cc05h   <= !rst_r01h && (rv_cc04h || (flv_cc04h && fbk_cc04h[bank_cr00h]));
     rd_v_q_cc06h <= !rst_r01h && rv_q_cc05h;
   end
   logic rs_en_cc05h;

@@ -161,6 +161,7 @@
 `define CCV_CLK dcu_core_clk
 `define CCV_RST rst_r01h
 module dcu_bctl #(
+  parameter  int BANK  = 0,                                          // this bank
   parameter  int SLOTS = 4,                                          // ccv_miu_dcu_req slots
   parameter  int NB    = $clog2(ccv_params_pkg::CCV_DCU_BANKS),      // bank bits, 3
   parameter  int WS    = ccv_prov_pkg::CCV_W_DCU_SET,                // set index, 9
@@ -206,7 +207,6 @@ module dcu_bctl #(
 ) (
   input  logic                   dcu_core_clk,
   input  logic                   rst_n,
-  input  logic [NB-1:0]          bank_cr00h,    // the strap: this bank, tied in the parent (MA 645, IN-136)
   // H+1: the channel's leads, each slot's valid and its set's bank bits.
   input  logic [SLOTS-1:0]       rv_cc01h,
   input  logic [SLOTS*NB-1:0]    lsb_cc01h,
@@ -564,19 +564,6 @@ module dcu_bctl #(
   logic rst_r01h;
   assign rst_r01h = !rst_cr01h_n;
 
-  // The bank strap (MA 645 (c), IN-136): captured while reset is held, so
-  // every compare reads this module's own flops, never the input.
-  logic bk_en_cr01h;
-  assign bk_en_cr01h = rst_r01h;
-  logic [NB-1:0] bk_q_cr02h;
-  always_ff @(posedge dcu_core_clk) begin
-    if (bk_en_cr01h) bk_q_cr02h <= bank_cr00h;
-  end
-  (* keep *) logic [NB-1:0] bko_q_cr02h;   // the output's copy
-  always_ff @(posedge dcu_core_clk) begin
-    if (bk_en_cr01h) bko_q_cr02h <= bank_cr00h;
-  end
-
   // A set in the bank, predecoded: one-hot halves, {upper, lower} (DI-43's
   // snapshot selects its row by them: an AND of two 8-wide selects, not a
   // 6-bit compare fanned out to 64 rows).
@@ -600,7 +587,7 @@ module dcu_bctl #(
   logic [SLOTS-1:0] nm_cc01h, pk_cc01h;
   always_comb begin
     for (int s = 0; s < SLOTS; s++)
-      nm_cc01h[s] = rv_cc01h[s] && lsb_cc01h[s*NB +: NB] == bk_q_cr02h;
+      nm_cc01h[s] = rv_cc01h[s] && lsb_cc01h[s*NB +: NB] == NB'(BANK);
     for (int s = 0; s < SLOTS; s++) begin
       pk_cc01h[s] = nm_cc01h[s];
       for (int j = 0; j < s; j++) pk_cc01h[s] = pk_cc01h[s] && !nm_cc01h[j];
@@ -2115,7 +2102,7 @@ module dcu_bctl #(
   logic [WQ-1:0] d3e_q_cc04h;
   // The retry: granted (R+1), its D2 (R+2), its outcome (R+3).
   logic gnt_cc04h;
-  assign gnt_cc04h = rgv_cc04h && rgb_cc04h == bk_q_cr02h;
+  assign gnt_cc04h = rgv_cc04h && rgb_cc04h == WB'(BANK);
   logic rg1_q_cc04h, rg2_q_cc04h;
   // The miss-wait FIFO: entry indices, oldest first.
   logic [WQ*QD-1:0] mq_q_cc04h;
@@ -2488,7 +2475,7 @@ module dcu_bctl #(
   // tag-stale marking, the next increment's.
   logic fl_q_cc04h;
   always_ff @(posedge dcu_core_clk) begin
-    fl_q_cc04h <= !rst_r01h && flv_cc03h && fbk_cc03h[bk_q_cr02h];
+    fl_q_cc04h <= !rst_r01h && flv_cc03h && fbk_cc03h[BANK];
   end
   logic [WR-1:0] fs_cc03h;
   assign fs_cc03h = fwset_cc03h;
@@ -2689,7 +2676,7 @@ module dcu_bctl #(
   logic           nmg_cc04h;           // the payload's set in the margin
   logic [WR-1:0]   vck_nx_cc04h;
   logic            fln_cc03h;
-  assign fln_cc03h  = flv_cc03h && fbk_cc03h[bk_q_cr02h];
+  assign fln_cc03h  = flv_cc03h && fbk_cc03h[BANK];
   assign tsn_cc04h  = (pa_cc04h ? ps_cc04h : phd_cc04h ? hof_cc04h : fsel_q_cc04h) & {NFW{tk_cc04h}};
   assign sntn_cc04h = fsel_q_cc04h & {NFW{fl_q_cc04h && (pa_cc04h || nm_cc04h)}};
   // A slot whose set was pinned out ranks after every other candidate, so a
@@ -3203,7 +3190,7 @@ module dcu_bctl #(
   assign ewt_cc04h  = ewt_q_cc04h;
   assign vr_cc04h   = gevo_q_cc04h;
   assign evr_cc04h  = gevr_q_cc04h;
-  assign vent_cc04h = {bko_q_cr02h, vent_q_cc04h};
+  assign vent_cc04h = {WB'(BANK), vent_q_cc04h};
   `CCV_ASSERT(bctl_ev_dirty_valid, !(|(dpd_q_cc04h & ~hw0_q_cc04h)))
   `CCV_ASSERT(bctl_ev_head, !te_cc04h || $onehot(che_cc04h))
   // The dirty-row read (dcu_bord's rv, rs): rvp the check's lead (|vs, from

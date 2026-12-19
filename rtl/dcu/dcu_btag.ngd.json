@@ -84,6 +84,12 @@
       "by": "MA, rev 563 (re:DI-235)",
       "date": "2026-12-15",
       "why": "The tag write port's set, from dcu_bctl's store-path flops (DI-188, not hooked yet; the DCU tab's rev 104 rule: a flop arrives at 0). Besides the RFs' write address it feeds the prefetch-bit RF's newer-write corrections (DI-231: pwa, ml1, dtw, the pending clear's free), five loads, counted here as an inverter tree past 4, not in bctl. Proposed by DI in DI-235, confirmed by MA in rev 563 for now: when DI-188 hooks the store path, bctl drives it from a keep-copied flop, not a mux after one, or this is re-signed with the real arrival."
+    },
+    "bank_cr00h": {
+      "strap": true,
+      "by": "DI (DI-285; MA 645 (c), IN-138)",
+      "date": "2026-12-19",
+      "why": "The bank strap: ccv_dcu ties it to this instance's bank index by a wire (gen-interim-top.py), so one unit measures every bank. A tied constant, no start point (IN-138)."
     }
   }
 }

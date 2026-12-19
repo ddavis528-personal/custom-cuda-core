@@ -32,11 +32,13 @@ import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
-# name: (module, count, the bank strap port: tied to the instance index, MA 645 (c))
+# name: (module, count, the bank: a strap port tied to the instance index (MA 645 (c),
+# IN-138), or an index parameter (upper case) where the strap fails only because
+# the constant no longer folds (rtl-coding-style.md, Per-instance constants, step 4))
 INST = [
     ("cap", "dcu_cap", 4, None),
     ("btag", "dcu_btag", 8, "bank_cr00h"),
-    ("bctl", "dcu_bctl", 8, "bank_cr00h"),
+    ("bctl", "dcu_bctl", 8, "BANK"),
     ("bdat", "dcu_bdat", 8, None),
     ("bord", "dcu_bord", 8, "bank_cr00h"),
     ("bstd", "dcu_bstd", 8, "bank_cr00h"),
@@ -368,7 +370,8 @@ def generate(ports, conn_mod, off=None):
     body = []
     for n, mod, c, par in INST:
         for i in range(c):
-            body.append("  %s u_%s%s (" % (mod, n, "" if c == 1 else i))
+            pp = "#(.%s(%d)) " % (par, i) if par and par.isupper() else ""
+            body.append("  %s %su_%s%s (" % (mod, pp, n, "" if c == 1 else i))
             lines = []
             for p, d, w in ports[mod]:
                 if p == CLK:
