@@ -426,6 +426,21 @@ module rau_ctx #(
   logic [NW-1:0]   fbwh_q_ca02h;   // the batch waiter, one-hot
   logic [WW-1:0]   fbrw_q_ca02h;
   logic [WT1-1:0]  fbrt_q_ca02h;
+  logic [NT-1:0]   fbgs_q_ca02h;   // step 172: the reservation's gap cycle, the victim's slot one-hot
+  logic [NT-1:0]   fbgm_ca02h;     // its mask on the allocating pickers
+`ifdef CCV_MUT_FB_GAP_OPEN   // run-rtl.sh's mutant: the gap cycle leaves the victim's slot open
+  assign fbgm_ca02h = '0;
+`else
+  assign fbgm_ca02h = fbgs_q_ca02h;
+`endif
+  logic            fbg_ca02h;
+  assign fbg_ca02h = |fbgs_q_ca02h;
+  logic [WT1-1:0]  fbgu_ca02h;     // fbgs_q encoded
+  always_comb begin
+    fbgu_ca02h = '0;
+    for (int u = 0; u < NT; u++) if (fbgs_q_ca02h[u]) fbgu_ca02h = fbgu_ca02h | WT1'(u);
+  end
+  `CCV_ASSERT(fbgs_oh, (fbgs_q_ca02h & (fbgs_q_ca02h - NT'(1))) == '0)
   logic            apq_q_ca02h;
   logic [1:0]      dcq_q_ca02h  [6];       // occmo3, P, credit, place, cap, kill
   logic [3:0]      evq_q_ca02h;            // launch, demotion, restore, fallback
@@ -1024,7 +1039,7 @@ module rau_ctx #(
   logic          anyq_ca02h;
   assign anyq_ca02h = |isq_ca02h;
   logic [NT-1:0]  tfr_ca02h;
-  assign tfr_ca02h = ~t1v_v_ca02h & ~({NT{fbr_q_ca02h}} & (NT'(1) << fbrt_q_ca02h));
+  assign tfr_ca02h = ~t1v_v_ca02h & ~({NT{fbr_q_ca02h}} & (NT'(1) << fbrt_q_ca02h)) & ~fbgm_ca02h;   // step 172
   logic [NT-1:0]  tsl1_ca02h;
   assign tsl1_ca02h = NT'(low32(32'(tfr_ca02h)));
   logic           tfnd_ca02h;
@@ -1923,7 +1938,8 @@ module rau_ctx #(
   `CCV_ASSERT(pbq_one_min, pbq_ca02h == pbq2_ca02h)
 `endif
   logic [NT-1:0]  f1_ca02h;
-  assign f1_ca02h = ~t1occ_ca02h & ~({NT{fbr_q_ca02h}} & fbts_ca02h) & ~c1hs_ca02h;
+  assign f1_ca02h = ~t1occ_ca02h & ~({NT{fbr_q_ca02h}} & fbts_ca02h) & ~c1hs_ca02h & ~fbgm_ca02h;   // step 172
+  `CCV_ASSERT(fb_gap_held, rst_r02h || (!(|(fbgs_q_ca02h & f1_ca02h)) && !(|(fbgs_q_ca02h & tfr_ca02h))))
   logic           r1_ca02h;
   assign r1_ca02h = fbr_q_ca02h & fbrd_q_ca02h & !(|(fbts_ca02h & (t1occ_ca02h | c1hs_ca02h))) &
                              !(|(fbrs_ca02h & c1h_ca02h)) & (|(fbrs_ca02h & (sq_ca02h | sp_ca02h)));
@@ -2720,15 +2736,15 @@ module rau_ctx #(
   assign fcnt_ca02h = fq_ca02h & !killing_ca01h & !dead_ca01h & (&t1v_v_ca02h) & !(&fbc_q_ca02h);
   logic fbfn_ca02h, fbrn_ca02h;   // step 158
   assign fbfn_ca02h = !fchg_ca02h & (dmdf_ca02h | fbf_q_ca02h);
-  assign fbrn_ca02h = !fchg_ca02h & (dmdf_ca02h | (fbr_q_ca02h & !(res_ca02h & hpkd_ca02h)));   // the reserved waiter took its slot
+  assign fbrn_ca02h = !fchg_ca02h & (fbg_ca02h | (fbr_q_ca02h & !(res_ca02h & hpkd_ca02h)));   // step 172   // the reserved waiter took its slot
   `CCV_ASSERT(fbl_form, rst_r02h || (fbfn_ca02h == (fchg_ca02h ? 1'b0 : (dmdf_ca02h ? 1'b1 : fbf_q_ca02h)) &&
-    fbrn_ca02h == (fchg_ca02h ? 1'b0 : (dmdf_ca02h ? 1'b1 : ((res_ca02h & hpkd_ca02h) ? 1'b0 : fbr_q_ca02h)))))
+    fbrn_ca02h == (fchg_ca02h ? 1'b0 : (fbg_ca02h ? 1'b1 : ((res_ca02h & hpkd_ca02h) ? 1'b0 : fbr_q_ca02h)))))
   assign fb_en_ca02h = (|rdy_q_ca02h) | aev_q_ca02h | etyv_q_ca02h | etrv_q_ca02h | eaov_s_ca02h |
-                              fbwv_q_ca02h | fbr_q_ca02h;
+                              fbwv_q_ca02h | fbr_q_ca02h | fbg_ca02h;   // step 172
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) begin
       fbc_q_ca02h <= '0; fbf_q_ca02h <= 1'b0; fbwv_q_ca02h <= 1'b0; fbr_q_ca02h <= 1'b0;
-      fbwh_q_ca02h <= '0; fbrw_q_ca02h <= '0; fbrt_q_ca02h <= '0;
+      fbwh_q_ca02h <= '0; fbrw_q_ca02h <= '0; fbrt_q_ca02h <= '0; fbgs_q_ca02h <= '0;
     end else if (fb_en_ca02h) begin
       fbwv_q_ca02h <= fq_ca02h;   // step 141
       fbwh_q_ca02h <= fbwh_q_ca02h ^ ({NW{fchg_ca02h}} & (fwh_ca02h ^ fbwh_q_ca02h));
@@ -2739,8 +2755,9 @@ module rau_ctx #(
       end
       fbf_q_ca02h  <= fbfn_ca02h;   // step 158: and-or terms, so they stay under fb_en
       fbr_q_ca02h  <= fbrn_ca02h;
-      fbrt_q_ca02h <= ({2{dmdf_ca02h}} & fbvu_ca02h) | ({2{!dmdf_ca02h}} & fbrt_q_ca02h);
-      fbrw_q_ca02h <= ({5{dmdf_ca02h}} & enc32(fbwh_q_ca02h)) | ({5{!dmdf_ca02h}} & fbrw_q_ca02h);
+      fbgs_q_ca02h <= {NT{dmdf_ca02h & !fchg_ca02h}} & fbv1_ca02h;   // step 172
+      fbrt_q_ca02h <= ({2{fbg_ca02h}} & fbgu_ca02h) | ({2{!fbg_ca02h}} & fbrt_q_ca02h);
+      fbrw_q_ca02h <= ({5{fbg_ca02h}} & enc32(fbwh_q_ca02h)) | ({5{!fbg_ca02h}} & fbrw_q_ca02h);   // fbwh holds: no fchg at the decision
     end
   end
   // the trigger: the last stalled status, registered

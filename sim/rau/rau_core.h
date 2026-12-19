@@ -241,7 +241,7 @@ struct Knobs {
   /// reservation is seen this many cycles later than the demote's, as when
   /// fbr/fbrt/fbrw load from a registered decision. Its slot is masked from
   /// the other pickers at once (the registered victim's mask in the gap).
-  unsigned fb_resv_lat = 0;        ///< CCV_RAU_FB_RESV_LAT
+  unsigned fb_resv_lat = 1;        ///< CCV_RAU_FB_RESV_LAT (WA re:WI-98: 1, the RTL's registered reservation)
   /// WA rev 143 (WI-65 (8) (ii)): each alloc kind's grant is its want and
   /// no higher kind's want on a shared channel, one level (not the chain of
   /// taken flags with a second credit). Off: the model as ruled before D.

@@ -881,6 +881,47 @@ s = s.replace(a,
 rp("  assign fbvok_ca02h = (|fbe_ca02h) & !(|(fbv1_ca02h & fbbad_ca02h));\n",
    "  assign fbvok_ca02h = ekev_q_ca02h ? ((|fbe_ca02h) & !(|(fbv1_ca02h & fbbad_k1_ca02h))) :   // step 168\n"
    "                                      ((|fbe_ca02h) & !(|(fbv1_ca02h & fbbad_k0_ca02h)));\n")
+# step 172 (WA re:WI-98, (a) at N=1): the reservation one cycle late. The
+# decision (dmdf, less fchg) is registered with its victim's slot, one-hot,
+# as fbgs_q; fbr_q, fbrt_q and fbrw_q load from it a cycle later, off
+# dmdf's path. In the gap cycle fbgs_q itself masks the slot from the
+# allocating pickers (tfr, f1): flops only, so the slot is held at once as
+# before. fb_gap_held checks it; CCV_MUT_FB_GAP_OPEN drops the mask.
+rp("  logic [WT1-1:0]  fbrt_q_ca02h;\n",
+   "  logic [WT1-1:0]  fbrt_q_ca02h;\n"
+   "  logic [NT-1:0]   fbgs_q_ca02h;   // step 172: the reservation's gap cycle, the victim's slot one-hot\n"
+   "  logic [NT-1:0]   fbgm_ca02h;     // its mask on the allocating pickers\n"
+   "`ifdef CCV_MUT_FB_GAP_OPEN   // run-rtl.sh's mutant: the gap cycle leaves the victim's slot open\n"
+   "  assign fbgm_ca02h = '0;\n"
+   "`else\n"
+   "  assign fbgm_ca02h = fbgs_q_ca02h;\n"
+   "`endif\n"
+   "  logic            fbg_ca02h;\n"
+   "  assign fbg_ca02h = |fbgs_q_ca02h;\n"
+   "  logic [WT1-1:0]  fbgu_ca02h;     // fbgs_q encoded\n"
+   "  always_comb begin\n"
+   "    fbgu_ca02h = '0;\n"
+   "    for (int u = 0; u < NT; u++) if (fbgs_q_ca02h[u]) fbgu_ca02h = fbgu_ca02h | WT1'(u);\n"
+   "  end\n"
+   "  `CCV_ASSERT(fbgs_oh, (fbgs_q_ca02h & (fbgs_q_ca02h - NT'(1))) == '0)\n")
+rp("  assign tfr_ca02h = ~t1v_v_ca02h & ~({NT{fbr_q_ca02h}} & (NT'(1) << fbrt_q_ca02h));\n",
+   "  assign tfr_ca02h = ~t1v_v_ca02h & ~({NT{fbr_q_ca02h}} & (NT'(1) << fbrt_q_ca02h)) & ~fbgm_ca02h;   // step 172\n")
+rp("  assign f1_ca02h = ~t1occ_ca02h & ~({NT{fbr_q_ca02h}} & fbts_ca02h) & ~c1hs_ca02h;\n",
+   "  assign f1_ca02h = ~t1occ_ca02h & ~({NT{fbr_q_ca02h}} & fbts_ca02h) & ~c1hs_ca02h & ~fbgm_ca02h;   // step 172\n"
+   "  `CCV_ASSERT(fb_gap_held, rst_r02h || (!(|(fbgs_q_ca02h & f1_ca02h)) && !(|(fbgs_q_ca02h & tfr_ca02h))))\n")
+rp("  assign fbrn_ca02h = !fchg_ca02h & (dmdf_ca02h | (fbr_q_ca02h & !(res_ca02h & hpkd_ca02h)));",
+   "  assign fbrn_ca02h = !fchg_ca02h & (fbg_ca02h | (fbr_q_ca02h & !(res_ca02h & hpkd_ca02h)));   // step 172")
+rp("    fbrn_ca02h == (fchg_ca02h ? 1'b0 : (dmdf_ca02h ? 1'b1 :",
+   "    fbrn_ca02h == (fchg_ca02h ? 1'b0 : (fbg_ca02h ? 1'b1 :")
+rp("                              fbwv_q_ca02h | fbr_q_ca02h;\n",
+   "                              fbwv_q_ca02h | fbr_q_ca02h | fbg_ca02h;   // step 172\n")
+rp("      fbwh_q_ca02h <= '0; fbrw_q_ca02h <= '0; fbrt_q_ca02h <= '0;\n",
+   "      fbwh_q_ca02h <= '0; fbrw_q_ca02h <= '0; fbrt_q_ca02h <= '0; fbgs_q_ca02h <= '0;\n")
+rp("      fbrt_q_ca02h <= ({2{dmdf_ca02h}} & fbvu_ca02h) | ({2{!dmdf_ca02h}} & fbrt_q_ca02h);\n"
+   "      fbrw_q_ca02h <= ({5{dmdf_ca02h}} & enc32(fbwh_q_ca02h)) | ({5{!dmdf_ca02h}} & fbrw_q_ca02h);\n",
+   "      fbgs_q_ca02h <= {NT{dmdf_ca02h & !fchg_ca02h}} & fbv1_ca02h;   // step 172\n"
+   "      fbrt_q_ca02h <= ({2{fbg_ca02h}} & fbgu_ca02h) | ({2{!fbg_ca02h}} & fbrt_q_ca02h);\n"
+   "      fbrw_q_ca02h <= ({5{fbg_ca02h}} & enc32(fbwh_q_ca02h)) | ({5{!fbg_ca02h}} & fbrw_q_ca02h);   // fbwh holds: no fchg at the decision\n")
 open(p, "w").write(s)
 PY
 rm -rf "$t"
