@@ -3933,6 +3933,16 @@ if [ "$n" -gt 0 ]; then
 else
   bad "--break early-restore-done" "a restored warp read before its rows were written"
 fi
+# FET's divergence state migrates in beats (FA-8, TI-917): PCA's stub sends a
+# restore's beats 0 and 1 swapped, and FET's gather must refuse the order.
+CCV_PCA_IMPL=stub CCV_RAU_DEMOTE=mlc "$SKEL" --kernel build/oracle/swap/oracle.jsonl --break mig-beat-order \
+  >"$B/kernel_swap_mig-beat-order.log" 2>&1
+n=$(grep -c "^CHECK fet: PCA's restore beats: warp [0-9]*'s beat 1 where beat 0 was due" "$B/kernel_swap_mig-beat-order.log")
+if [ "$n" -gt 0 ]; then
+  say "--break mig-beat-order: FET refuses a restore's beats out of order" "PASS ($n restores)"
+else
+  bad "--break mig-beat-order" "FET took a restore's beats out of order"
+fi
 
 # Parked state, held without restore (CCV_RAU_RESTORE=0, so a parked warp
 # ends its run parked): the controls break the map OOE sends RCU, the order

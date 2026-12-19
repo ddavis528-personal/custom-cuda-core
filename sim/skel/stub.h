@@ -11,6 +11,7 @@
 #define CCV_SKEL_STUB_H
 
 #include "kernel.h"
+#include "migbeats.h"
 #include "secded.h"
 #include "wayfold.h"
 
@@ -119,6 +120,24 @@ inline void putLane(Bits &b, unsigned chan, const char *f, unsigned l, uint32_t 
   b.set(field(chan, f).lsb + 32 * l, 32, v);
 }
 inline Bits msgOf(unsigned chan) { return Bits(kChans[chan].bits); }
+/// FET's divergence-state migration beats (FA-8, TI-917; migbeats.h): beat
+/// i of a packed state as a ccv_fet_pca_mig or ccv_pca_fet_mig message, and
+/// a received message's beat back as warp, index and data.
+inline Bits migBeatMsg(unsigned chan, unsigned warp, unsigned i, const Bits &packed) {
+  Bits m = msgOf(chan);
+  put(m, chan, "warp_id", warp);
+  put(m, chan, "mig_beat_idx", i);
+  const FieldDesc &fd = field(chan, "mig_beat");
+  const Bits d = ccv::mig::beat(packed, i);
+  for (unsigned k = 0; k != fd.width; ++k) m.setBit(fd.lsb + k, d.bit(k));
+  return m;
+}
+inline Bits migBeatData(const Bits &m, unsigned chan) {
+  const FieldDesc &fd = field(chan, "mig_beat");
+  Bits d(fd.width);
+  for (unsigned k = 0; k != fd.width; ++k) d.setBit(k, m.bit(fd.lsb + k));
+  return d;
+}
 
 constexpr unsigned kLine = 128;            // bytes: CCV_W_DATA / 8
 using Line = std::array<uint8_t, kLine>;

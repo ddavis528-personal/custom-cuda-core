@@ -5808,6 +5808,9 @@ private:
   /// demoted before the kill (below). Control fet-kill-waits-exited: it
   /// waits on both again.
   void onKill(uint32_t mask, unsigned) override {
+    // A killed warp's open restore beats drop, as PCA drops its rows (PI-31).
+    for (unsigned b = 0; b != 32; ++b)
+      if (mask >> b & 1u) pca_in_.drop(b);
     for (auto &w : warps_)
       if (mask >> (w.first & 31) & 1u) {
         // Demoted before the kill: its epoch notice came at the demotion and
@@ -5919,7 +5922,11 @@ private:
   unsigned epoch_[32] = {};
   static constexpr unsigned kEpochs = 1u << ccv::prov::kWFetchEpoch;
   bool stale_next_ = false, stale_done_ = false;   ///< stale-epoch control
-  std::deque<std::pair<Bits, uint64_t>> pca_q_;     ///< PCs out to PCA, with where it resumes
+  /// PCs out to PCA, in beats (FA-8): the packed state, where it resumes,
+  /// the warp and the next beat.
+  struct MigOut { Bits packed; uint64_t at; unsigned w; unsigned beat; };
+  std::deque<MigOut> pca_q_;
+  ccv::mig::Gather pca_in_;                         ///< a restore's beats from PCA
   std::vector<unsigned> mig_wait_;                  ///< demotions waiting on full credits (AR 395)
 
   void work() override {
@@ -6118,10 +6125,7 @@ private:
       // op 2): unparked here, they re-run the wait after the restore.
       x.syu_parked &= ~x.timed_parked;
       x.timed_parked = 0;
-      Bits g = msgOf(c.fet_pca);
-      put(g, c.fet_pca, "warp_id", w);
-      const FieldDesc &lp = field(c.fet_pca, "lane_pcs");
-      const unsigned lw = lp.width / kLanes;
+      ccv::mig::State g;
       uint64_t upper = 0;
       for (unsigned l = 0; l != kLanes; ++l) {
         uint64_t pc = recs.empty() ? 0 : recs.back().pc;
@@ -6131,10 +6135,10 @@ private:
           for (size_t i = x.next; i < recs.size(); ++i)
             if (recs[i].mask >> l & 1u) { pc = recs[i].pc; break; }
         }
-        g.set(lp.lsb + l * lw, lw, pc >> 1);
+        g.lane_pc[l] = (pc >> 1) & ((uint64_t(1) << ccv::kWLanePc) - 1);
         upper = pc >> ccv::kWPcWindow;
       }
-      put(g, c.fet_pca, "pc_upper", upper);
+      g.pc_upper = upper;
       // The live lanes after the beats (AR's response TI-27 (b)): every lane
       // a beat names is live again, which undoes an exit the squash took
       // back. Exact by then, so held to the boundary's mask.
@@ -6149,32 +6153,46 @@ private:
       if (bi < x.lanes_at.size() && live != x.lanes_at[bi])
         k_.fail("fet: warp %u's live mask after the beats is %08x; at its boundary, %08x", w, live,
                 x.lanes_at[bi]);
-      put(g, c.fet_pca, "live_mask", live);
+      g.live = live;
       // The fairness state (TI-27 (c)): FET cannot know the boundary's, so it
       // keeps its pointer, moved on to a live lane, and saturates the
       // counter, so lane r's group takes the first pick after the restore.
       unsigned ptr = x.fair_ptr;
       for (unsigned i = 0; live && !(live >> ptr & 1u) && i != kLanes; ++i) ptr = (ptr + 1) % kLanes;
-      put(g, c.fet_pca, "fair_ptr", ptr);
-      put(g, c.fet_pca, "fair_cnt", fair_n_);
+      g.fair_ptr = ptr;
+      g.fair_cnt = fair_n_;
       k_.parked[x.orc].rewound = x.rewound == ~0u;
       if (k_.parked[x.orc].rewound) k_.hit("rewound");
       // The trace identity of where it resumes rides with the PCs to PCA,
       // and back on a restore (trace-only).
       const uint64_t at = x.boundary_tid ? x.boundary_tid
                           : x.next < recs.size() ? instrUid(warpSeq(x.orc, recs[x.next].seq)) : 0;
-      pca_q_.push_back({g, at});
+      pca_q_.push_back({ccv::mig::pack(g), at, w, 0});
       }
     }
+    // One beat a cycle, in order, a credit each (FA-8, WA rev 199).
     if (!pca_q_.empty() && can(c.fet_pca, 0)) {
-      send(c.fet_pca, 0, pca_q_.front().first, pca_q_.front().second);
-      pca_q_.pop_front();
+      MigOut &o = pca_q_.front();
+      send(c.fet_pca, 0, migBeatMsg(c.fet_pca, o.w, o.beat, o.packed), o.at);
+      if (++o.beat == ccv::mig::kBeats) pca_q_.pop_front();
     }
     // A restored warp's PCs (IS-17): FET resumes it. This stub fetches in
     // the oracle's order, so it resumes at the record the trace identity
     // names, and holds each lane's PC to that record's.
+    // Its beats first (FA-8): gathered in order, checked, never steering.
+    Bits pca_packed;
+    Receiver::Msg mm{};
+    bool pca_whole = false;
     if (has(c.pca_fet, 0)) {
-      const Receiver::Msg mm = take(c.pca_fet, 0);
+      mm = take(c.pca_fet, 0);
+      std::string err;
+      pca_whole = pca_in_.take(unsigned(get(mm.payload, c.pca_fet, "warp_id")),
+                               unsigned(get(mm.payload, c.pca_fet, "mig_beat_idx")),
+                               migBeatData(mm.payload, c.pca_fet), pca_packed, err);
+      if (!err.empty()) k_.fail("fet: PCA's restore beats: %s", err.c_str());
+    }
+    if (pca_whole) {
+      const ccv::mig::State st = ccv::mig::unpack(pca_packed);
       const unsigned w = unsigned(get(mm.payload, c.pca_fet, "warp_id"));
       Warp &x = warps_[w];
       x.orc = k_.orcIdx(w);   // its restore-allocate bound the context again
@@ -6192,21 +6210,18 @@ private:
       if (!x.restoring || at == recs.size()) {
         k_.fail("fet: PCs for warp %u, which is not being restored to a known place", w);
       } else {
-        const FieldDesc &lp = field(c.pca_fet, "lane_pcs");
-        const unsigned lw = lp.width / kLanes;
-        const uint64_t up = get(mm.payload, c.pca_fet, "pc_upper");
         for (unsigned l = 0; l != kLanes; ++l) {
-          const uint64_t pc = up << ccv::kWPcWindow | mm.payload.get(lp.lsb + l * lw, lw) << 1;
+          const uint64_t pc = st.pc_upper << ccv::kWPcWindow | st.lane_pc[l] << 1;
           if ((recs[at].mask >> l & 1u) && pc != recs[at].pc)
             k_.fail("fet: restored warp %u lane %u at %llx, but it resumes at %llx", w, l,
                     (unsigned long long)pc, (unsigned long long)recs[at].pc);
           x.pc[l] = pc;
         }
         // The live lanes and the fairness state come back with the PCs.
-        x.lanes = uint32_t(get(mm.payload, c.pca_fet, "live_mask"));
+        x.lanes = st.live;
         x.restored = true;
-        x.fair_ptr = unsigned(get(mm.payload, c.pca_fet, "fair_ptr"));
-        x.fair_cnt = unsigned(get(mm.payload, c.pca_fet, "fair_cnt"));
+        x.fair_ptr = st.fair_ptr;
+        x.fair_cnt = st.fair_cnt;
         x.br_mask = 0;
         // No reseed (OA 455 A, OA 462): every credit it held in flight at
         // demotion came home on its last slot before the migration (AR 395
@@ -7854,7 +7869,18 @@ private:
   /// A restore in progress (TI-24 (1)): its rows to RCU in their saved
   /// order, the predicate row last, its PCs to FET, then the ack once every
   /// row's credit is home, which is when RCU has written it (TI-13).
-  struct Out { unsigned w; std::deque<Bits> rows; bool pcs_sent = false; Bits pcs; uint64_t tid; };
+  struct Out { unsigned w; std::deque<Bits> rows; bool pcs_sent = false; Bits pcs; uint64_t tid; unsigned beat = 0; };
+  /// A demotion's beats from FET (FA-8): gathered in order, checked.
+  ccv::mig::Gather fet_in_;
+  /// The next restore beat to send: beats in order, one a cycle, a credit
+  /// each. Control mig-beat-order: beats 0 and 1 go swapped, which FET's
+  /// gather must refuse. Returns true once the last has gone.
+  bool sendPcBeat(Out &o) {
+    unsigned i = o.beat;
+    if (k_.brk == "mig-beat-order" && i < 2) i ^= 1u;
+    send(c.pca_fet, 0, migBeatMsg(c.pca_fet, o.w, i, o.pcs), o.tid);
+    return ++o.beat == ccv::mig::kBeats;
+  }
   std::deque<Out> out_;
   uint64_t hold_until_ = 0;            ///< early-restore-done's delay
 
@@ -7876,6 +7902,8 @@ private:
   }
   void onKill(uint32_t mask, unsigned) override {
     dead_ |= mask;
+    for (unsigned b = 0; b != 32; ++b)
+      if (mask >> b & 1u) fet_in_.drop(b);
     for (auto it = ctx_.begin(); it != ctx_.end();)
       it = mask >> (it->first & 31) & 1u ? ctx_.erase(it) : std::next(it);
     for (auto it = array_.begin(); it != array_.end();)
@@ -7948,15 +7976,23 @@ private:
     }
     if (has(c.fet_pca, 0)) {
       const Receiver::Msg mm = take(c.fet_pca, 0);
-      const Bits &m = mm.payload;
-      const unsigned w = unsigned(get(m, c.fet_pca, "warp_id"));
-      if (!dropDead(w)) {
+      const Bits &mb = mm.payload;
+      const unsigned w = unsigned(get(mb, c.fet_pca, "warp_id"));
+      Bits m;
+      std::string err;
+      bool whole = false;
+      if (dropDead(w)) {
+        fet_in_.drop(w);   // a killed warp's beats drop with its rows (PI-31)
+      } else {
+        whole = fet_in_.take(w, unsigned(get(mb, c.fet_pca, "mig_beat_idx")), migBeatData(mb, c.fet_pca), m,
+                             err);
+        if (!err.empty()) k_.fail("pca: FET's demotion beats: %s", err.c_str());
+      }
+      if (whole) {
       // The PCs, as FET sent them (IS-17): recorded per lane for the check.
-      const FieldDesc &lp = field(c.fet_pca, "lane_pcs");
-      const uint64_t up = get(m, c.fet_pca, "pc_upper");
-      const unsigned lw = lp.width / kLanes;
+      const ccv::mig::State st = ccv::mig::unpack(m);
       for (unsigned l = 0; l != kLanes; ++l)
-        k_.parked[k_.orcIdx(w)].lane_pc[l] = up << ccv::kWPcWindow | m.get(lp.lsb + l * lw, lw) << 1;
+        k_.parked[k_.orcIdx(w)].lane_pc[l] = st.pc_upper << ccv::kWPcWindow | st.lane_pc[l] << 1;
       Ctx &x = ctx_[w];
       x.pcs = true;
       x.pc_msg = m;
@@ -7969,10 +8005,7 @@ private:
     // later, so the restored warp reads registers RCU has not written.
     if (!out_.empty() && k_.brk == "early-restore-done" && !out_.front().pcs_sent) {
       Out &o = out_.front();
-      if (can(c.pca_fet, 0)) {
-        Bits b = msgOf(c.pca_fet);
-        for (unsigned k = 0; k != kChans[c.fet_pca].bits; ++k) b.setBit(k, o.pcs.bit(k));
-        send(c.pca_fet, 0, b, o.tid);
+      if (can(c.pca_fet, 0) && sendPcBeat(o)) {
         o.pcs_sent = true;
         done_.push_back({o.w, 1});
         hold_until_ = now_ + 40;
@@ -7987,13 +8020,7 @@ private:
           o.rows.pop_front();
         }
       } else if (!o.pcs_sent) {
-        if (can(c.pca_fet, 0)) {
-          Bits b = msgOf(c.pca_fet);
-          const unsigned n = kChans[c.fet_pca].bits;
-          for (unsigned k = 0; k != n; ++k) b.setBit(k, o.pcs.bit(k));   // the same layout
-          send(c.pca_fet, 0, b, o.tid);
-          o.pcs_sent = true;
-        }
+        if (can(c.pca_fet, 0) && sendPcBeat(o)) o.pcs_sent = true;
       } else if (k_.brk == "early-restore-done") {
         out_.pop_front();                   // acked already, with the PCs
       } else if (allHome(c.pca_rcu, 0)) {
