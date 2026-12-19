@@ -93,7 +93,7 @@ struct Ch {
 inline const Ch &ch() { static const Ch c; return c; }
 /// ccv_ooe_syu_bar's bar_kind and ccv_rau_syu_alloc's syu_alloc_op (TI-40).
 enum : unsigned { kBarArriveK = 0, kBarWaitK = 1, kBarWaitPhaseK = 2, kBarExitK = 3,
-                  kTimedWaitK = 4, kMonWaitK = 5 };
+                  kTimedWaitK = 4, kMonWaitK = 5, kMonArmK = 6, kBarInitK = 7 };
 enum : unsigned { kSyuFree = 0, kSyuAlloc = 1, kSyuDemote = 2, kSyuRestore = 3 };
 
 inline const FieldDesc &field(unsigned chan, const char *n) {
@@ -251,9 +251,14 @@ enum : unsigned { kSizeLine = 7 };                      // size: 2^7 bytes
 // lowest executing lane's rs in aux, as a ret's, and issue mask AND guard in
 // branch_mask, as a barrier's (OI-387); OOE reports them at retire
 // as ccv_ooe_syu_bar kind 4 (wait_count) and 5 (mwait_bound).
+// kBarInit: bar.init #id, n (O-74, IS-22; TI-862 (9), TI-872), serial 9. A
+// control-class op as a barrier is: OOE completes it, and reports it at
+// retire as ccv_ooe_syu_bar kind 7, its count in the init_count overlay
+// (OI-425). DEC packs its imm as the encoding does, id in [5:0] and the
+// count in [15:6].
 enum UopClass : uint8_t { kAlu, kLoad, kStore, kBranch, kExit, kPredLogic, kImm,
                           kFence, kBarArrive, kBarWait, kAtomic, kNop,
-                          kTimedWait, kMonWait };
+                          kTimedWait, kMonWait, kBarInit };
 // slots: the decode slots an instruction takes, which FET counts against
 // its decode-queue credit and DEC's crack must equal (FA-5, TI-836; FA's
 // answer). One; two for a pair (every Format M atomic, ATOM_* and CAS_*);
@@ -399,7 +404,9 @@ inline unsigned bypGroupOf(const OpInfo *op) {
 /// A barrier uop (TI-40): reported to SYU at retire. A wait, and an arrive
 /// under CCV_BAR_RELEASE=0, complete in OOE without issue, as exit does; an
 /// arrive that carries its release fence (releaseFence) completes on MIU's.
-inline bool isBarrier(const OpInfo *op) { return op->cls == kBarArrive || op->cls == kBarWait; }
+inline bool isBarrier(const OpInfo *op) {
+  return op->cls == kBarArrive || op->cls == kBarWait || op->cls == kBarInit;
+}
 /// CCV_BAR_RELEASE (MA-68): 1, the default, makes bar.arrive a CTA-scope
 /// release fence (AR-505); 0 restores the arrive with no fence, in the
 /// control class, for comparison runs. Read once, as every host reads it.
@@ -425,6 +432,7 @@ inline uint32_t schedAttrOf(const OpInfo *op) {
   const unsigned ser = op->cls == kExit ? kSerExit : op->cls == kBarWait ? kSerBarrier
                      : op->cls == kBarArrive ? kSerArrive : op->cls == kNop ? kSerNop
                      : op->cls == kTimedWait ? kSerTimedWait : op->cls == kMonWait ? kSerMonWait
+                     : op->cls == kBarInit ? kSerBarInit
                      : op->chw ? kSerChwidth : kSerNone;
   // A cross-lane op (shfl) is RCU's but warp-collective: lat_class 5 at
   // CCV_LAT_COLLECTIVE (Daniel's responses OA-4; AR's rev 259, TI's rev
@@ -772,6 +780,31 @@ inline unsigned slotsOf(const OpInfo *op, const Record &r) {
   case kSlotsTwoIfGuarded: return op->guard && barRelease() ? 2u : 1u;
   default: return 1;
   }
+}
+/// The decode slots a word takes by its encoding alone (FI-18 (a); FET F15
+/// (23), DEC D11 (9), D12 (20); EI-15 (2)): one count for FET's charge of a
+/// wrong-path word, the DEC stub's fault uops for a word it refuses, and
+/// the DEC model's host-wrapper pad. The row is the one FET's predecode
+/// finds by the opcode alone (predecodeOfWord, EI-16, FA rev 96), its other
+/// fixed bits unread, so a known opcode with a broken upper field (DEC's
+/// F-ILLEGAL) still counts its row's slots. slotsOf's rule, the mask read from the
+/// encoding's own field (CHWIDTH_MULTI's regmask, a predicate transfer's
+/// pmask4); an unknown opcode counts 1. len, if given, is the word's bytes.
+inline unsigned slotsOfWord(uint64_t word, unsigned len = 0) {
+  if (len && len < 8) word &= (uint64_t(1) << (8 * len)) - 1;
+  const OpEnc *e = predecodeOfWord(word);
+  if (!e) return 1;
+  const OpInfo *op = &kOps[e->opcode - 1];
+  if (op->slots != kSlotsMaskPop) return slotsOf(op, Record{});
+  const uint64_t w = word & (e->bytes >= 8 ? ~0ull : (1ull << (8 * e->bytes)) - 1);
+  uint32_t m = 0;
+  if (op->chw == 2) {
+    m = uint32_t(encField(*e, "regmask", w)) & 0xffffu;
+  } else {
+    for (unsigned i = 0; i != e->nopnds; ++i)
+      if (e->opnds[i].kind == kOpndPmask4) m = uint32_t(encField(*e, e->opnds[i].field, w)) & 15u;
+  }
+  return m ? unsigned(__builtin_popcount(m)) : 1u;
 }
 
 /// req_id allocation on one hop: the lowest free id below 2^width, where the

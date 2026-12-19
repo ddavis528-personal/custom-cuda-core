@@ -70,6 +70,9 @@ module rec_top #(
   output logic [NR-1:0]      dn_cm02h,
   output logic [NR*EW-1:0]   re_cm02h,
   input  logic [NR-1:0]      fr_cm01h,
+  // MA-54's early free: each entry's done (ed), miu_mq's free back (fq).
+  output logic [NE-1:0]      ed_cm02h,
+  input  logic [NE-1:0]      fq_cm01h,
   // The bench's view of each entry's sent bits (a test top's hierarchical
   // read, not a port of miu_snd): a failure's clear is otherwise seen at the
   // ports only where it changes a later pick.
@@ -138,7 +141,7 @@ module rec_top #(
       .pk_cm01h, .pe_cm01h,
       .mv_cm02h(mv[e]), .mt_cm02h(mt[e*TW +: TW]), .ml_cm02h(ml[e*NL +: NL]),
       .fe_cm01h(fe[e]), .fl_cm02h(flo),
-      .fr_cm01h
+      .fr_cm01h, .dn_cm02h(ed_cm02h[e]), .fq_cm01h(fq_cm01h[e])
     );
     assign snt_dbg[e*NL +: NL] = u_snd.snt_q_cm02h;
   end

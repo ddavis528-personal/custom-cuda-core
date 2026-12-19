@@ -14,14 +14,16 @@
 // lowest bank, last cycle's grant passed over) and its payload at D2; the
 // MLC send (the oldest head, ties to the lowest bank, the bank sent from
 // last cycle passed over, a credit
-// left counting last cycle's send), the bank told of its send, and the
+// left counting last cycle's send; a prefetch's head only when no bank
+// offers a demand's, MA-70), the bank told of its send, and the
 // payload a cycle on (req_id {bank, entry}).
 // --cg <idle|medium|high> <vcd> runs one clock-gating scenario
 // (tools/check-cg.py). --control retry grants the lowest offering bank, not
 // the oldest (DI-35); --control age sends the lowest bank's head, not the
 // oldest (DI-64); --control pass sends from the bank sent from last cycle
 // (DI-65); --control credit gates on a count that ignores last cycle's send
-// (DI-34 update 2); each must fail.
+// (DI-34 update 2); --control pfirst orders a prefetch's head (hpf) with
+// the demands' by stamp, not after them (MA-70); each must fail.
 //===----------------------------------------------------------------------===//
 #include "Vdcu_fill.h"
 #include "verilated.h"
@@ -104,6 +106,7 @@ struct Bench {
   void quiet() {
     dut->rov_cc02h = 0;
     dut->hv_cc05h = 0;
+    dut->hpf_cc05h = 0;
     dut->fv_cc03h = 0;     // the fill buffers stay idle
     dut->wdv_cc05h = 0;
     dut->mcr_cc04h = 0;
@@ -154,7 +157,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
   bool sentLast = false, creditPrev = false;
   std::vector<uint64_t> credBack;
   unsigned cov_rgrant = 0, cov_rpass = 0, cov_rtie = 0, cov_head = 0, cov_mpass = 0,
-           cov_crstall = 0, cov_htie = 0, cov_wrap = 0;
+           cov_crstall = 0, cov_htie = 0, cov_wrap = 0, cov_pfsent = 0, cov_pfwait = 0;
   uint64_t maxAge = 0;
 
   for (uint64_t c = 0; c < n; ++c) {
@@ -210,22 +213,30 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     }
 
     // ---- The MLC request: each bank's offer, then the pick.
-    std::array<bool, kBanks> hv{};
+    std::array<bool, kBanks> hv{}, hpf{};
     for (unsigned bk = 0; bk < kBanks; ++bk) {
       if (on && below(3) == 0) {
         hv[bk] = true;
         if (below(3) == 0) hstamp[bk] = c - 1 - (below(10) == 0 ? below(511) : below(20));
         if (hstamp[bk] >= c || c - hstamp[bk] > 511) hstamp[bk] = c - 1;
         d.hv_cc05h |= 1u << bk;
+        hpf[bk] = below(3) == 0;   // a prefetch's head (the bank holds no demand's)
+        if (hpf[bk]) d.hpf_cc05h |= 1u << bk;
         maxAge = std::max(maxAge, c - hstamp[bk]);
       }
       setInt(d.hstp_cc05h, bk * kWts, kWts, hv[bk] || rnd ? hstamp[bk] & kStampMask : 0);
     }
+    // MA-70: a prefetch's head only when no bank offers a demand's
+    // (--control pfirst: by stamp alone).
+    bool anyDm = false;
+    for (unsigned bk = 0; bk < kBanks; ++bk)
+      if (hv[bk] && !hpf[bk] && !(sentPrev && *sentPrev == bk && ctl != "pass")) anyDm = true;
     std::optional<unsigned> hpick;
     for (unsigned bk = 0; bk < kBanks; ++bk) {
       const bool passed = sentPrev && *sentPrev == bk && ctl != "pass";
       if (passed && hv[bk]) ++cov_mpass;
       if (passed) continue;
+      if (hv[bk] && hpf[bk] && anyDm && ctl != "pfirst") continue;
       if (hv[bk]) {
         if (!hpick) {
           hpick = bk;
@@ -241,6 +252,10 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     const bool send = mpick && crg > 0;
     if (mpick && crg <= 0) ++cov_crstall;
     if (send) ++cov_head;
+    if (send && hpf[*mpick]) ++cov_pfsent;
+    if (send && !hpf[*mpick])
+      for (unsigned bk = 0; bk < kBanks; ++bk)
+        if (hv[bk] && hpf[bk] && hstamp[bk] < hstamp[*mpick] && !(sentPrev && *sentPrev == bk)) ++cov_pfwait;
     if (send && c - hstamp[*mpick] > 0 && (hstamp[*mpick] & kStampMask) > (c & kStampMask)) ++cov_wrap;
     // Each bank's payload of what it offered last cycle (the sent one's is
     // captured now).
@@ -298,12 +313,12 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     (void)mpayPrev;
   }
   if (rnd && (!cov_rgrant || !cov_rpass || !cov_rtie || !cov_head || !cov_mpass ||
-              !cov_crstall || !cov_htie || !cov_wrap || maxAge < 500)) {
+              !cov_crstall || !cov_htie || !cov_wrap || !cov_pfsent || !cov_pfwait || maxAge < 500)) {
     std::fprintf(stderr,
                  "mpick: coverage: retries %u passed %u ties %u; sends %u passed %u "
-                 "credit stalls %u head ties %u wrapped %u oldest %llu\n",
+                 "credit stalls %u head ties %u wrapped %u prefetches sent %u waited %u oldest %llu\n",
                  cov_rgrant, cov_rpass, cov_rtie, cov_head, cov_mpass, cov_crstall, cov_htie,
-                 cov_wrap, (unsigned long long)maxAge);
+                 cov_wrap, cov_pfsent, cov_pfwait, (unsigned long long)maxAge);
     if (ctl.empty()) ++b.fails;
   }
   (void)grant2;
@@ -325,7 +340,7 @@ int main(int argc, char **argv) {
   for (int i = 1; i + 1 < argc; ++i) {
     if (!std::strcmp(argv[i], "--control")) {
       ctl = argv[i + 1];
-      if (ctl != "retry" && ctl != "age" && ctl != "pass" && ctl != "credit") {
+      if (ctl != "retry" && ctl != "age" && ctl != "pass" && ctl != "credit" && ctl != "pfirst") {
         std::fprintf(stderr, "mpick: unknown control %s\n", ctl.c_str());
         return 2;
       }

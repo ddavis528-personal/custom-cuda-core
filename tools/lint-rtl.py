@@ -497,11 +497,19 @@ def loop_vars(body):
     return out
 
 
-def row_index(expr, ctx, loopv):
+# A one-hot row select (OA 717 (c)): a clause that is only one bit of a
+# tagged vector, indexed by the row's number, "v[i]" or "v[i] == 1'b1".
+ONEHOT_SEL_RE = re.compile(r"\(*\s*([a-z]\w*)\s*\[\s*([a-z]\w*)\s*\]\s*(?:==\s*1'b1\s*)?\)*")
+
+
+def row_index(expr, ctx, loopv, onehot=None):
     """The index a read of a row-register table goes through (DI-51): expr
     itself when it reads anything but loop variables; else the tagged side of
     each compare, in the read's conditions or right-hand side, of a tagged
-    index with the row's number."""
+    index with the row's number. A one-hot select, a clause that is only
+    "v[i]" or "v[i] == 1'b1" (OA 717 (c)), reads v as the index, and v is
+    added to onehot: the table holds it only where its declaration proves v
+    one-hot0 (onehot_proof). Any other use of v is no select."""
     ws = re.findall(r"[a-z]\w*", expr)
     rv = [w for w in ws if w in loopv]
     if not rv or any(w not in loopv for w in ws):
@@ -509,6 +517,13 @@ def row_index(expr, ctx, loopv):
     sides = []
     for c in ctx:
         for clause in re.split(r"&&|\|\||\?|:", c):
+            m = ONEHOT_SEL_RE.fullmatch(clause.strip())
+            if m and m.group(2) in rv and stage_of(m.group(1)) and \
+                    clause.count("(") == clause.count(")"):
+                sides.append(m.group(1))
+                if onehot is not None:
+                    onehot.add(m.group(1))
+                continue
             if "==" not in clause or not any(re.search(r"\b%s\b" % v, clause) for v in rv):
                 continue
             tagged = [w for w in re.findall(r"[a-z]\w*", clause) if stage_of(w)]
@@ -519,6 +534,36 @@ def row_index(expr, ctx, loopv):
 
 ASSERT_RE = re.compile(r"(?:`CCV_ASSERT\w*|\bassert\s+property|\bassert)\s*\(")
 _amacros = {}
+
+
+def onehot_proof(d, v, body, fbdir):
+    """Why a table's one-hot row select on v is not held, or None (OA 717
+    (c)): the declaration names, under "onehot", v's assertion and that
+    assertion's bench control; the assertion is in the module and calls
+    $onehot0(v); and the control (a break that sets two bits of v) is named
+    in the block's bench, as every other declared control is."""
+    e = (d.get("onehot") or {}).get(v)
+    if not isinstance(e, dict) or not e.get("assert") or not e.get("control"):
+        return ("its row is selected by %s[i], a one-hot select, and the declaration names "
+                "no \"onehot\": {\"%s\": {\"assert\": ..., \"control\": ...}}, so the whole "
+                "of %s stays the index: a one-hot select needs an assertion that %s is "
+                "$onehot0 and that assertion's control (OA 717 (c))" % (v, v, v, v))
+    lab, ctl = str(e["assert"]), str(e["control"])
+    args = assertion_args(lab, body)
+    if not args:
+        return "its one-hot select's assertion %r is not in the module (OA 717 (c))" % lab
+    if not any(re.search(r"\$onehot0\s*\(\s*%s\s*\)" % re.escape(v),
+                         a if isinstance(a, str) else " ".join(a)) for a in args):
+        return ("its one-hot select's assertion %r does not call $onehot0(%s) (OA 717 (c))"
+                % (lab, v))
+    blk = os.path.relpath(fbdir, ROOT).replace(os.sep, "/").split("/")
+    homes = ([os.path.join(ROOT, "test", blk[1]), os.path.join(ROOT, "sim", blk[1])]
+             if len(blk) > 1 and blk[0] == "rtl" and blk[1] != "lint" else [fbdir])
+    if not any(control_named(h, ctl) for h in homes):
+        return ("its one-hot select's control %r is named nowhere in %s: name the bench "
+                "break that sets two bits of %s (OA 717 (c))"
+                % (ctl, " or ".join(os.path.relpath(h, ROOT) for h in homes), v))
+    return None
 
 
 def assert_macros():
@@ -1986,18 +2031,18 @@ def check_file(path, rel):
                         continue
                     seqr = reader in graph[1]
                     at = sr[2] - 1 if seqr else sr[2]
-                    exprs = []
+                    exprs, oh = [], set()
                     for kind, clk, b, bl, bpos in always_blocks(body):
                         regions = cond_regions(b)
                         for apos, lhs, op, rhs in assignments(b):
                             if lhs == reader:
                                 ctx = [c for a0, a1, c in regions if a0 <= apos < a1] + [rhs]
-                                exprs += [row_index(e, ctx, loopv)
+                                exprs += [row_index(e, ctx, loopv, oh)
                                           for e in index_reads(rhs, arr)[0]]
                     for m in re.finditer(r"\bassign\s+[^;]+;", body):
                         for _, lhs, _, rhs in assignments(m.group(0)[len("assign"):]):
                             if lhs == reader:
-                                exprs += [row_index(e, [rhs], loopv)
+                                exprs += [row_index(e, [rhs], loopv, oh)
                                           for e in index_reads(rhs, arr)[0]]
                     # A row's own read-modify-write (DI-53): the row's value is
                     # read through its loop variable and written back to the
@@ -2012,11 +2057,15 @@ def check_file(path, rel):
                                                          % re.escape(nm), body):
                                         wctx.append(m.group(1))
                     if wctx:
-                        exprs = [row_index(e, wctx, loopv) for e in exprs]
+                        exprs = [row_index(e, wctx, loopv, oh) for e in exprs]
                     bad_ix = None
+                    for v in sorted(oh):
+                        bad_ix = onehot_proof(d, v, body, os.path.dirname(path))
+                        if bad_ix:
+                            break
                     for e in exprs:
                         ridx.update(re.findall(r"[a-z]\w*", e))
-                    for e in exprs or [""]:
+                    for e in ([] if bad_ix else exprs or [""]):
                         ws = [w for w in re.findall(r"[a-z]\w*", e)]
                         tags = [stage_of(w) for w in ws]
                         if not ws or any(t is None for t in tags):

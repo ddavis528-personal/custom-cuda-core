@@ -521,7 +521,7 @@ fi
 # and last page, and every ITLB refill carries execute [32]. FET checks both
 # against what ccv-sim ran. refill-no-exec has MIU's stub clear execute;
 # mig-bad-bounds has RAU's stub restore swap's warp with its last page one on.
-run refill-no-exec
+CCV_MIU_IMPL=stub run refill-no-exec   # the break is in MIU's stub (kernel.cpp)
 if grep -q "^CHECK fet: ITLB refill of page [0-9a-f]* without execute" "$B/kernel_refill-no-exec.log"; then
   say "--break refill-no-exec: FET asserts execute" "PASS"
 else
@@ -620,7 +620,7 @@ dcu=model,miu=model fet-reset-on-kill scen=rope:4
 dcu=model,miu=model held-wait demote=905
 dcu=model vadd-cold-ue ue_recover=3
 dcu=model pca-kill-keeps-late env=CCV_DCU_UE_FATAL_AT=1600
-miu=model pca-kill-keeps-late env=CCV_DCU_UE_INJECT=12
+miu=model pca-kill-keeps-late env=CCV_DCU_UE_INJECT=2
 dcu=model,miu=model pca-kill-keeps-late env=CCV_DCU_UE_FATAL_AT=1600
 dcu=model,miu=model movi-in-lane total=283
 dcu=model,miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=3
@@ -633,7 +633,7 @@ impl_pins() {   # kernel key, its expectations: those under this run's models
     for i in ${impl//,/ }; do
       case "$i" in
         dcu=*) [ "${CCV_DCU_IMPL:-stub}" = "${i#dcu=}" ] || ok=0 ;;
-        miu=*) [ "${CCV_MIU_IMPL:-stub}" = "${i#miu=}" ] || ok=0 ;;
+        miu=*) [ "${CCV_MIU_IMPL:-model}" = "${i#miu=}" ] || ok=0 ;;
         *) ok=0 ;;
       esac
     done
@@ -747,6 +747,28 @@ if [ "$(field "$log" check_failures)" = 0 ] && [ "$(wpcover "$log" wrong_path_fe
   say "wrong path fetched, decoded by encoding, squashed (TI-860)" "PASS (fetched=$(wpcover "$log" wrong_path_fetched), checked=$(wpcover "$log" wrong_path_decode_checked), free past rokill's fault decoded=$(wpcover "$B/kernel_wp-past-fault.log" wrong_path_decoded) refused rows=$(wpcover "$B/kernel_wp-past-fault.log" wrong_path_refused); wp-decode-swap and wrong-path-retire refused)"
 else
   bad "wrong path fetched, decoded by encoding, squashed (TI-860)" "clean: $(grep '^KERNEL' "$log" | cut -c1-160); swap: $(grep -c 'TI-860' "$B/kernel_wp-decode-swap.log"); retire: $(grep -c 'TI-860' "$B/kernel_wrong-path-retire.log")"
+fi
+# A refused wrong-path word keeps its slots (FI-18 (a); FET F15 (23), DEC
+# D11 (9), D12 (20)): FET charges a word slotsOfWord, its predecode slot
+# count, and DEC sends that many identical F-ILLEGAL fault uops, so each
+# entry returns the credit FET charged. atomkill under wp-past-fault fetches
+# a 2-slot atomic on a wrong path and finishes with it padded
+# (wrong_path_fault_padded). wp-unpadded, the control, sends one uop: the
+# warp's slot never comes back to full and its demotion waits for the
+# credits to the cycle cap (mig_credit_wait); both run under the default
+# demotion rule (occmo3), which this script otherwise turns off, since the
+# leak shows only at a demotion. Under CCV_DEC_IMPL=model the
+# model's hook reads the same break (EI-15 (3)).
+log="$B/kernel_wp-padded.log"
+CCV_RAU_DEMOTE=occmo3 "$SKEL" --kernel build/oracle/atomkill/oracle.jsonl --break wp-past-fault >"$log" 2>&1
+CCV_RAU_DEMOTE=occmo3 "$SKEL" --kernel build/oracle/atomkill/oracle.jsonl --break wp-unpadded >"$B/kernel_wp-unpadded.log" 2>&1
+if [ "$(field "$log" finished)" = 1 ] && [ "$(field "$log" check_failures)" = 0 ] &&
+   [ "$(wpcover "$log" wrong_path_fault_padded)" -gt 0 ] 2>/dev/null &&
+   [ "$(field "$B/kernel_wp-unpadded.log" finished)" != 1 ] &&
+   [ "$(wpcover "$B/kernel_wp-unpadded.log" mig_credit_wait)" -gt 0 ] 2>/dev/null; then
+  say "a refused wrong-path word keeps its slots (FI-18 (a))" "PASS (atomkill: padded=$(wpcover "$log" wrong_path_fault_padded), refused=$(wpcover "$log" wrong_path_refused); wp-unpadded leaks to the cycle cap)"
+else
+  bad "a refused wrong-path word keeps its slots (FI-18 (a))" "padded: $(grep '^KERNEL' "$log" | cut -c1-120) padded=$(wpcover "$log" wrong_path_fault_padded); unpadded finished=$(field "$B/kernel_wp-unpadded.log" finished) mig_credit_wait=$(wpcover "$B/kernel_wp-unpadded.log" mig_credit_wait)"
 fi
 # barriers_end (CP-108/109, TI-862): every finished kernel's SYU completions,
 # by (ctaid, id), equal ccv-sim's final epochs, which gen-oracle writes beside
@@ -1036,7 +1058,8 @@ while read -r k want; do
   # k@VAR=N: the run under that environment, for a bin only a narrower
   # resource reaches (gather@CCV_MIU_DCU_IDS=16: MIU waits for a DCU id,
   # which MA-6's 64 ids leave unreached by any kernel).
-  env=""; case "$k" in *@*) env=${k#*@}; k=${k%%@*} ;; esac
+  # Two variables join with + (transp4@A=1+B=1).
+  env=""; case "$k" in *@*) env=${k#*@}; env=${env//+/ }; k=${k%%@*} ;; esac
   log="$B/kernel_$k${env:+_${env##*=}}.log"
   # The DCU model sends no refill notice by default (CCV_DCU_NOTICE=0, MA
   # rev 129, DI-4): the kernels pinned on notices run with them on (DI-3).
@@ -1073,6 +1096,7 @@ pgcross l1_inelig=1
 hit@CCV_DCU_ECC_INJECT=1 ce_second_answer=4 l1_hit=0
 transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=68 l1_hit=0
 spinwait@CCV_DCU_ECC_INJECT=1 ce_second_answer>0 l1_hit=0
+transp4@CCV_DCU_ECC_INJECT=3+CCV_DCU_CE_SECOND_UE=1 ue_on_ce_second>0 ce_second_answer=0
 vadd@CCV_DCU_UE_INJECT=1 ue_recover=0 ue_fatal=0 machine_check=0 kill=0
 ldpar@CCV_DCU_UE_INJECT=1 ue_recover=1 ue_fatal=0 machine_check=0
 hit@CCV_DCU_UE_INJECT=1 ue_recover=1 ue_fatal=1 machine_check=1 kill=1
@@ -1444,39 +1468,34 @@ fi
 #   a1-credit-at-cmpl  MIU returns A1's at A1's completion, then again at
 #                      its A3's (iii): the receiver refuses the second
 # The checker's own (credit-free at DEPTH legal only if exempt, a credit for
-# an exempt message a phantom) are tools/check-if.sh's exempt_* cases. MI's
-# MIU model does not keep A1's entry yet: skipped under it.
-if [ "${CCV_MIU_IMPL:-stub}" = model ]; then
-  say "AR 436: A3 credit-free into A1's kept entry" "SKIP -- MIU's model does not take the exemption yet"
-else
-  why=""; got=""
-  for k in atom atomf cas; do
-    for x in 0 1; do
-      l="$B/kernel_a3free_${k}_$x.log"
-      CCV_CREDIT_EXEMPT=$x "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" >"$l" 2>&1
-      aw=$(cover "$l" atomic_write)
-      want=$([ "$x" = 1 ] && echo "$aw" || echo 0)
-      if [ "$(field "$l" finished)" != 1 ] || [ "$(field "$l" check_failures)" != 0 ] ||
-         [ "$(field "$l" violations)" != 0 ] || [ "${aw:-0}" = 0 ] ||
-         [ "$(cover "$l" a3_credit_free)" != "$want" ] || [ "$(cover "$l" a1_entry_held)" != "$want" ]; then
-        why="$why $k(exempt=$x: $(grep '^KERNEL' "$l" | grep -o 'check_failures=[0-9]*'), a3_credit_free=$(cover "$l" a3_credit_free)/$want)"
-      fi
-    done
-    got="$got $k=$aw"
+# an exempt message a phantom) are tools/check-if.sh's exempt_* cases.
+why=""; got=""
+for k in atom atomf cas; do
+  for x in 0 1; do
+    l="$B/kernel_a3free_${k}_$x.log"
+    CCV_CREDIT_EXEMPT=$x "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" >"$l" 2>&1
+    aw=$(cover "$l" atomic_write)
+    want=$([ "$x" = 1 ] && echo "$aw" || echo 0)
+    if [ "$(field "$l" finished)" != 1 ] || [ "$(field "$l" check_failures)" != 0 ] ||
+       [ "$(field "$l" violations)" != 0 ] || [ "${aw:-0}" = 0 ] ||
+       [ "$(cover "$l" a3_credit_free)" != "$want" ] || [ "$(cover "$l" a1_entry_held)" != "$want" ]; then
+      why="$why $k(exempt=$x: $(grep '^KERNEL' "$l" | grep -o 'check_failures=[0-9]*'), a3_credit_free=$(cover "$l" a3_credit_free)/$want)"
+    fi
   done
-  [ -z "$why" ] && say "AR 436: A3 credit-free into A1's kept entry" "PASS (both ways; A3s$got)" ||
-    bad "AR 436: A3 credit-free into A1's kept entry" "$why"
-  why=""
-  for c in "exempt-any:^CHECK ccv_ooe_miu_memop: slot [0-9]*: [0-9]* credit-free send(s) of a payload its exemption does not cover" \
-           "a3-credit-return:CCV no_phantom_credit failed" \
-           "a1-credit-at-cmpl:^CHECK ccv_ooe_miu_memop: slot [0-9]*: [0-9]* release(s) past the messages taken"; do
-    nm=${c%%:*}; pat=${c#*:}
-    CCV_CREDIT_EXEMPT=1 "$SKEL" --kernel build/oracle/atom/oracle.jsonl --break "$nm" >"$B/kernel_$nm.log" 2>&1
-    grep -q "$pat" "$B/kernel_$nm.log" || why="$why $nm"
-  done
-  [ -z "$why" ] && say "--break exempt-any, a3-credit-return, a1-credit-at-cmpl" "PASS (3 controls caught)" ||
-    bad "AR 436's controls" "went unnoticed:$why"
-fi
+  got="$got $k=$aw"
+done
+[ -z "$why" ] && say "AR 436: A3 credit-free into A1's kept entry" "PASS (both ways; A3s$got)" ||
+  bad "AR 436: A3 credit-free into A1's kept entry" "$why"
+why=""
+for c in "exempt-any:^CHECK ccv_ooe_miu_memop: slot [0-9]*: [0-9]* credit-free send(s) of a payload its exemption does not cover" \
+         "a3-credit-return:CCV no_phantom_credit failed" \
+         "a1-credit-at-cmpl:^CHECK ccv_ooe_miu_memop: slot [0-9]*: [0-9]* release(s) past the messages taken"; do
+  nm=${c%%:*}; pat=${c#*:}
+  CCV_CREDIT_EXEMPT=1 "$SKEL" --kernel build/oracle/atom/oracle.jsonl --break "$nm" >"$B/kernel_$nm.log" 2>&1
+  grep -q "$pat" "$B/kernel_$nm.log" || why="$why $nm"
+done
+[ -z "$why" ] && say "--break exempt-any, a3-credit-return, a1-credit-at-cmpl" "PASS (3 controls caught)" ||
+  bad "AR 436's controls" "went unnoticed:$why"
 # OOE's own knob (OI's model change 424fe21b): a3_credit_free=1 sends an A3
 # credit-free from OOE itself, and puts the exemptions in force for the run.
 # Skipped while this tree's OOE model has no such knob; OI flips it.
@@ -1485,8 +1504,6 @@ l="$B/kernel_a3free_knob.log"
 ( CCV_OOE_CONFIG=a3_credit_free=1 "$SKEL" --kernel build/oracle/atom/oracle.jsonl >"$l" 2>&1 ) 2>/dev/null
 if grep -q "^ooe config: no knob 'a3_credit_free'" "$l"; then
   say "OOE's a3_credit_free: A3 credit-free" "SKIP -- this OOE model has no a3_credit_free knob yet (OI)"
-elif [ "${CCV_MIU_IMPL:-stub}" = model ]; then
-  say "OOE's a3_credit_free: A3 credit-free" "SKIP -- MIU's model does not take the exemption yet"
 elif [ "$(field "$l" check_failures)" = 0 ] && [ "$(field "$l" violations)" = 0 ] &&
      [ "$(field "$l" finished)" = 1 ] && [ "$(cover "$l" a3_credit_free)" = "$(cover "$l" atomic_write)" ]; then
   say "OOE's a3_credit_free: A3 credit-free" "PASS (atom, $(cover "$l" a3_credit_free) A3s)"
@@ -3528,16 +3545,13 @@ if grep -q 'CCV quiesced_at_end failed' "$log" && [ "$(field "$log" violations)"
 else
   bad "--break mce-no-exempt" "quiesced_at_end did not fire: $(grep '^KERNEL' "$log")"
 fi
-if [ "${CCV_MIU_IMPL:-stub}" = stub ]; then   # the stub MIU's control
-  log="$B/kernel_miu-keep-credit.log"
-  "$SKEL" --kernel build/oracle/vadd/oracle.jsonl --break miu-keep-credit >"$log" 2>&1
-  if grep -q 'CCV quiesced_at_end failed' "$log" && [ "$(field "$log" violations)" = 1 ]; then
-    say "--break miu-keep-credit: a run with no machine check is still asked" "PASS (vadd)"
-  else
-    bad "--break miu-keep-credit" "a kept credit went unnoticed: $(grep '^KERNEL' "$log")"
-  fi
+# The stub MIU's control, on the stub in every gate (the model is the default).
+log="$B/kernel_miu-keep-credit.log"
+CCV_MIU_IMPL=stub "$SKEL" --kernel build/oracle/vadd/oracle.jsonl --break miu-keep-credit >"$log" 2>&1
+if grep -q 'CCV quiesced_at_end failed' "$log" && [ "$(field "$log" violations)" = 1 ]; then
+  say "--break miu-keep-credit: a run with no machine check is still asked" "PASS (vadd, the stub MIU)"
 else
-  say "--break miu-keep-credit" "SKIP (the stub MIU's control)"
+  bad "--break miu-keep-credit" "a kept credit went unnoticed: $(grep '^KERNEL' "$log")"
 fi
 # MI-7: the MIU model's cold TLB (CCV_MIU_TLB=cold; warm stays the default
 # through M0), run in every gate whichever MIU the rest of it runs. vadd walks
