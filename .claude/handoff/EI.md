@@ -174,7 +174,7 @@ History and older register notes: .claude/handoff/EI/history.md.
   without the lead (5988fbd1f) check-ngd fails (land_rel/land_hold, NGD-5,
   NGD-3). Land ei-dec-rtl-lead (has ei-dec-rtl) when TI's FA-35 push
   ("gating now") carries 5988fbd1f; then close EI-19, EI-20 with it.
-- Bookmarks: EI 54 (re TI-913/IN-118 row), TI 900, FA 110, IN 102, FI 36, DEC 70.
+- Bookmarks: EI 55 (EI-23), TI 900, FA 110, IN 102, FI 36, DEC 70.
 - ei-dec-rtl-lead merged up to 45084cc27 in /home/user/ei-rtl.
 
 ## DEC RTL (D13, DEC rev 62)
@@ -231,23 +231,27 @@ History and older register notes: .claude/handoff/EI/history.md.
   ei-dec-rtl-lead instead (it holds ei-dec-rtl). Then D13 steps 2-5.
 
 ## Open work, most urgent first
-1. DEC RTL steps 2-3 IN PROGRESS (user: "continue with dec_emit"):
-   worktree /home/user/ei-rtl, branch ei-dec-emit, 611763fa0 (scratch, not
-   pushed; on b6e96ee91, does not carry main's handoff commits). Functional:
-   rtl/include/dec_sel.svh (sel_fn = select()'s RR rule; inputs ptr, cred,
-   flag, older, kx, qs (dec_qs_t flops), xn (X1's x_new)); dec_slot takes
-   its pop/cursor from its copy (rdi at selection, rdo +1, rdp +2, qs flops
-   two keep copies); rtl/dec/dec_emit.sv (6 cr_src REG_LATE, cv = ok_q
-   shadow view, pk/pq picks, sibling formation). Bench test/dec/dec_tb.cpp
-   + dec_tbtop.sv: 4 dec_slot + dec_emit vs model Core cycle by cycle, 3
-   seeds x 100k PASS (~303k uops each), 15 controls caught (run-rtl.sh).
-   BLOCKER: sel_fn's loop form is ~600 NGD (check-ngd --unit dec_slot);
-   dec_emit's ABC segfaults on it. Next: a parallel form (flag phase
-   collapses: set_now implies !adj, so hold; a non-pair failure ends all;
-   a pair failure ends all later pairs; credit tables precomputable in
-   dec_emit from cvn) and/or an EI row to FA on the 16-in budget. Also
-   open: dec_emit asserts no stall on dec_ooe_uop (the selection cannot
-   see it); REG_LATE vs the skeleton's credits view (step 5).
+1. DEC RTL steps 2-3 IN PROGRESS (user: "continue with dec_emit", then
+   "Please continue"): worktree /home/user/ei-rtl, branch ei-dec-emit
+   (scratch, not pushed): 611763fa0 functional loop form; aa2c22e75 the
+   PARALLEL form at 2 heads a tier-1 slot (dec_sel.svh rewritten: one-hot
+   positions 0..6, dec_ct(cred) tables, per-head step maps, slot starts for
+   all 4 ptrs, pop one-hot per slot; model Config::heads / CCV_DEC_HEADS,
+   default 6, bench sets 2). Bench 3 seeds PASS (~303k uops), controls caught
+   (killx at the ports; checker off under ctl[1]). Model tests pass at 6.
+   NGD dec_slot: loop form 617 (6 heads) / 313 (2) / 331 (1); parallel 46.2
+   flop-flop (35.0 no fanout), 46,127 cells. sel alone by stage: p0 10.8,
+   t0 7.7, em 13.3, st 22.0, pops 26.7, picks 43.7; maps-a-cycle-early bound
+   15.7. Kernels: 6 heads 165,656 cycles, 2 heads -0.1%, 1 head +0.3%.
+   EI-23 (rev 55) to FA, notice sent: proposes (a) 2 heads, (b) picks to E,
+   (c1) maps a cycle early (needs FA's rule: bypass xn heads and a crack's
+   remainder not offered the cycle after), else (c2) port budgets or (c3) a
+   stage. Probe: scratchpad/probe/probe.py <top> <file.sv> (no fanout term).
+   NEXT while FA rules: (b) picks to E in dec_emit; NGD-7 copies (x1d, x1s,
+   kc, kq, kx_cd01h, x1v, xe, rv; q_cd02h -> head_cd04h); CG; lint;
+   dec_slot header comment; remove scratch worktrees nhs1, nhs2. Also open:
+   dec_emit asserts no stall on dec_ooe_uop; REG_LATE vs the skeleton's
+   credits view (step 5).
 2. (was 1) DEC RTL step 1 LANDED: pushed eeb95869e (SCOPED PASS 39/39). TI-913
    merged (263ee9315), ei-dec-rtl-lead merged (b31f63b7f, then f21e537ef
    include ccv_ops_pkg.sv, b6e96ee91 qa_en gate). Register EI rev 54: row
