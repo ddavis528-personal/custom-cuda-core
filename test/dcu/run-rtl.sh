@@ -2,6 +2,11 @@
 # DI's DCU RTL benches under Verilator, assertions on (docs/dcu-impl.md; MA's
 # Phase 2 slice 1, DCU tab rev 82): each module against its value model, at
 # the sizes its units use. One PASS line each; any failure fails the run.
+#   ccv_dcu: the interim block top (DI-270, OA 522 form): its generator
+#            (test/dcu/gen-interim-top.py) writes rtl/dcu/ccv_dcu.sv and
+#            ccv_dcu.tp.txt unchanged from test/dcu/interim_top_conn.py, it
+#            lints whole under Verilator -Wall with every child, and its
+#            control wide (one connection a bit too wide) is refused
 #   dcu_wake: test/dcu/wake_tb.cpp, DCU's outbound wakes against the OR
 #            of last cycle's terms and every valid woken CCV_WAKE_LAT ahead,
 #            and its control nowb (the writeback buffer's term dropped, MA
@@ -622,4 +627,33 @@ done
 # A bank sends a done for a buffer it never took (the bench's bank breaks
 # the contract): the assertion catches it.
 asserts untaken dcu_prb prb_done_in_bank --control untaken --seed 1
+# The interim top: generated from its table, lint-clean with every child,
+# and a connection of the wrong width refused by the generator.
+if python3 test/dcu/gen-interim-top.py --check >"$B/ccv_dcu.gen.log" 2>&1; then
+  say "ccv_dcu generated from its table" "PASS"
+else
+  say "ccv_dcu generated from its table" "FAIL ($B/ccv_dcu.gen.log)"; fail=1
+fi
+if verilator --lint-only -Wall -Wno-UNUSEDSIGNAL -Wno-DECLFILENAME -Wno-PINCONNECTEMPTY \
+     --top-module ccv_dcu -Irtl/include -Irtl/generated -Irtl/top/ports \
+     -y rtl/common -y rtl/macro -y rtl/ctech/sim -y rtl/clk -y rtl/dcu \
+     rtl/generated/ccv_params_pkg.sv rtl/ccv_assert_pkg.sv rtl/dcu/ccv_dcu.sv \
+     >"$B/ccv_dcu.lint.log" 2>&1 && ! grep -q "ccv_dcu.sv" "$B/ccv_dcu.lint.log"; then
+  say "ccv_dcu lint" "PASS"
+else
+  say "ccv_dcu lint" "FAIL ($B/ccv_dcu.lint.log)"; fail=1
+fi
+# Control wide: bctl's req_id from a slice a bit too wide.
+python3 - "$B/ccv_dcu.wide.py" <<'PY'
+import sys
+s = open("test/dcu/interim_top_conn.py").read()
+s += '\nCONN["bctl.rid_cc02h"] = ("rarb.srid_cc06h[0 +: 33]", "")\n'
+open(sys.argv[1], "w").write(s)
+PY
+if ! python3 test/dcu/gen-interim-top.py --conn "$B/ccv_dcu.wide.py" --check >"$B/ccv_dcu.wide.log" 2>&1 &&
+   grep -q "width" "$B/ccv_dcu.wide.log"; then
+  say "ccv_dcu control wide" "caught"
+else
+  say "ccv_dcu control wide" "NOT CAUGHT ($B/ccv_dcu.wide.log)"; fail=1
+fi
 exit $fail
