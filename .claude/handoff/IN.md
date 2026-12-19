@@ -76,7 +76,7 @@ state and TI's handover list: search it, don't read it whole).
 ## Open work, most urgent first
 
 1. Pushed 45e3fff0c: SWEEP-13 merge, a5c2a69ce (FI-22, IN-123), fet
-   floor 76 (IN-124). Daily 2026-12-18: IS stale-release first seen (row if it repeats).
+   floor 76 (IN-124). Daily 2026-12-19: stale-release first seen on OI (ccr-57eff422) and RH (ccr-c22116ce); IS (2026-12-18) did not move. Row if any repeats.
    OI-441 (6) asks OA, then IN, whether `fo[i] == 1'b1` one-hot selects
    become a general CCV-L23 rule: wait for OA's ruling.
 2. Compound lint (IN-121, Re MI-227): MI merged e1c04f77f and reverted
