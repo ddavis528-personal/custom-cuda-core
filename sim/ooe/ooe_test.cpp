@@ -6465,6 +6465,7 @@ void testControls() {
       {"bypass-faster-than-contract", [](Config &c) { c = groupConfig(); c.l1_spec = true; c.lat_l1_cmpl = c.lat_l1_wake + c.lat_lane; c.fast[4] = 3; }},
       {"complete-before-rs-free", [](Config &c) { c.inject_complete_early = true; }},
       {"narrow-footprint", [](Config &c) { c.sectioned = true; c.inject_narrow_footprint = true; }},
+      {"memop-data-foot", [](Config &c) { c.sectioned = true; c.inject_memop_data_foot = true; }},   // V-63 on memops (RA 266, OA 722)
       {"no-alloc-lead", [](Config &c) { c.inject_no_alloc_lead = true; }},   // V-73
   };
   for (const C &x : cs) {
@@ -6490,7 +6491,7 @@ void testControls() {
       if (std::string(x.name) == "complete-before-rs-free") e.rcu_fast = true;
       // A footprint narrower than the operands: four warps of narrow
       // registers, so two lane ops land in one cycle on a shared section.
-      if (c.inject_narrow_footprint)
+      if (c.inject_narrow_footprint || c.inject_memop_data_foot)
         for (unsigned i = 0; i != 4; ++i) e.launch(i * 5, i, randomProgram(rng, 150, true, false, true));
       else
         e.launch(0, 0, randomProgram(rng, 150, true, groups));

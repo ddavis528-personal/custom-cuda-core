@@ -812,23 +812,7 @@
    "date": "2026-12-16",
    "why": "The free-record count (7 at 80, 4 at 8), up a free and down a spend each cycle. The rest of miu_rec after the record split (MA revs 572-574): this register's D is the same cycle's spend requests or frees (rq, fr inputs), so no flop of miu_rec's own leads it and any enable would be an input (CG-5); a count straight from fr without the quarter flops was 34.1 NGD at 80. MA ruled the rest's overage onto MIU's block 2% (MA rev 574, ruling MI-207: 269 flops over at 80, 63 at 8; block sums 874 of 1039 at 80, 124 of 125 at 8, so MIU growth outside the rules goes to MA first). Registers are whole, so the set that fits both units waives 295 flops at 80 and 64 at 8; the module allowance takes the rest (cp, tgxb, rrc, spn, frs, rge, the reset: 123 of 145 at 80, 15 of 16.3 at 8)."
   },
-  {
-   "module": "ooe_rename",
-   "rule": "CG-3",
-   "target": "ur_g_cq05h",
-   "enable": "ur_en_cq04h[1]",
-   "floor_pct": {
-    "medium": 95,
-    "high": 72
-   },
-   "measured_pct": {
-    "medium": 97,
-    "high": 74.9
-   },
-   "why": "Daniel's approval (OI, in session, the oa655 merge): slot 1's unmet register (ur_g, ur_p, ur_oc[1], 11 flops) under ur_en_cq04h[1] changes on 74.9% of its enabled cycles in high, 97% in medium; slots 0, 2 and 3 measure 77% to 100%. Its enable terms are the occupancy change (ur_o) and frees reaching the slot's remainder under a standing unmet (ur_fg, ur_fp); clocking frees only under a nonzero unmet failed rename_scarce (the unmet floor differs from the model's), so the enable stays. The module's allowance (46.6 of 2330 flops) is held by its ungated enables (35) and the rs_free_lag count register fq (9, 72% in high), so the gate does not fit it. Floors 2 under the measure.",
-   "by": "OI",
-   "date": "2026-12-15"
-  },
+  
   {
    "module": "ooe_rs",
    "rule": "CG-1",
