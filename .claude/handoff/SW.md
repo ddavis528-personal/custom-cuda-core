@@ -40,9 +40,11 @@ Tiered per `.claude/handoff/README.md` (IN-35).
   notified. SWEEP-14 takes RI and PI).
 - Routes: 1 to 3 ran 12-15, route 4 on 12-16, route 5 on 12-17, route 6
   on 12-18 after SWEEP-13, route 7 on 12-19 after SWEEP-14's two reds
-  (rang AR, CP, FA, FI, MI, OI, PI, RA, RI, TI, WA; 5 pairs dropped on the
-  ring check; 103 rows waiting; state /home/user/sw-route.json; bookmarks
-  as of route 7).
+  (rang AR, CP, FA, FI, MI, OI, PI, RA, RI, TI, WA), route 8 on 12-19
+  after SWEEP-15 (rang MI, TI, WI; 8 pairs dropped on the ring check; 76
+  rows waiting; state /home/user/sw-route.json; bookmarks as of route 8).
+  RI-123, RI-126, DI-288 and IN-141 answered in SW's Responses at rev 59
+  and their askers notified.
   EI and SI have no roster session, so rows needing them are not rung. The route-read digest repeats ids for id-less rows
   (FA rev 79 x51): suffix b..z, then zN, before --digest. Ring-check lines
   use "answered_by" (null or where), not "answered".
