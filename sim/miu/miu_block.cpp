@@ -2601,6 +2601,18 @@ private:
     j.xsigned = get(mo.msg, c.ooe_miu, "xfer_signed") != 0;
     j.addr_slot = a->second.slot;
     j.tid = a->second.tid;
+    // MA 642 (RI-119, OA 730): a load's, an atomic's or a GPR store's address
+    // rides rcu_miu_addr on its data's lowest pipe, ctz(pipes). RTL miu_pair
+    // pairs by that slot, so a wrong one mispairs there, while this model,
+    // pairing by rob tag, would stay silent. A predicate transfer's and a
+    // fence's ride the issue slot, which MIU does not see: left unchecked.
+    if (mop == kMemLoad || mop == kMemStore || mop == kMemAtomicRead || mop == kMemAtomicWrite) {
+      const unsigned pp = unsigned(get(mo.msg, c.ooe_miu, "pipes"));
+      if (pp != 0 && j.addr_slot != unsigned(__builtin_ctz(pp)))
+        k_.fail("miu: rob tag %u (mem_op %u) has its address on slot %u, but its pipes %x put it on slot %u "
+                "(MA 642)",
+                robOf(tag), mop, j.addr_slot, pp, unsigned(__builtin_ctz(pp)));
+    }
     // The L1 contract (A-46, A-61): a hit's completion reaches OOE at its
     // issue + CCV_LAT_L1_CMPL. The memop's arrival says when OOE issued it,
     // since it left on that cycle and the link is fixed, so the completion
