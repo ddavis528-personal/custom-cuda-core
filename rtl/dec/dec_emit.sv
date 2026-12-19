@@ -250,23 +250,27 @@ module dec_emit
   // ---- The heads' entries (D15 (1)) -------------------------------------
   // Each dec_slot's offered heads, flopped at X2's edge: the entries E's
   // picks name. Slot k's pair loads when its heads may have changed: the
-  // selection popped of it (pf), or X1 may hold an arrival it offers (ar:
-  // a receiver held one and the slot's heads were not both the queue's, or
+  // selection picked of it (pf, from the picks' one-hot flopped at X2: a
+  // superset of its pops), or X1 may hold an arrival it offers (ar: a
+  // receiver held one and the slot's heads were not both the queue's, or
   // the clear took them). Else the heads are the ones held, or none is
   // offered (dec_tbtop's dec_emit_hd checks it).
-  logic [NT-1:0] pf_cd03h;           // the selection popped of slot k
+  logic [NT-1:0] pf_cd03h;           // the selection picked of slot k
   logic [NT-1:0] ar_cd03h;           // slot k's X1 may hold an offered arrival
-  logic [NT-1:0] pfn_cd02h, arn_cd02h;
+  logic [NT-1:0] arn_cd02h;
   for (genvar k = 0; k < NT; k++) begin : g_pf
     dec_qs_t q_cd02h;
     dec_xn_t x_cd01h;
     assign q_cd02h = qs_cd02h[k*DEC_W_QS +: DEC_W_QS];
     assign x_cd01h = xn_cd01h[k*DEC_W_XN +: DEC_W_XN];
-    assign pfn_cd02h[k] = sel_cd02h.pop[k*3 + 1] || sel_cd02h.pop[k*3 + 2];
     assign arn_cd02h[k] = x_cd01h.r && (!q_cd02h.c[1] || kx_cd02h[k]);
+    always_comb begin
+      pf_cd03h[k] = 1'b0;
+      for (int s = 0; s < NO; s++)
+        pf_cd03h[k] = pf_cd03h[k] | (oh_cd03h[s][k*NH +: NH] != '0);
+    end
   end
   always_ff @(posedge dec_core_clk) begin
-    pf_cd03h <= rst_r02h ? '0 : pfn_cd02h;
     ar_cd03h <= rst_r02h ? '0 : arn_cd02h;
   end
   // ---- The kill (D15 (3)): this module's capture, the held mask --------
