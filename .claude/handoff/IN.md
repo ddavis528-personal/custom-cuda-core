@@ -78,7 +78,7 @@ state and TI's handover list: search it, don't read it whole).
 0. STRAPS PUSHED 932c0d507 (SCOPED PASS, cg+ngd over all units); IN-142
    (rev 125) told DI and RI (both rung) that {"strap": true} is accepted.
    Detail of the design: docs/rtl-coding-style.md, Per-instance constants.
-   TI MERGE gating: job-gate-push-20261219-193822-11974 (wait bd30v49if)
+   TI MERGE gating: job-gate-push-20261219-193822-11974 (wait b7toesj24). SWEEP-15 source 64be2e6ad merged clean in in-handoff (43051f1f5, check-1d rc=0): SW (rev 59) says SWEEP-16 takes rzr9cy once that is pushed, so gate it right after this push; IN-143 then (ring RI only).
    on d6458d966 = 250ef4a68 (TI's 3aa125f58 merged, bad_conn14, union
    check-1d, both heavy sides, job_miu_unit comment, TI-911) + 04e1608a8
    (bk1..7 dropped). On pass: ff custom-cuda-core; IN-143 Re DI-288,
