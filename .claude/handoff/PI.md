@@ -28,8 +28,7 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   register-reader. Next new open PI-37.
 
 ## Runs in flight
-- None. The PI-34 close-out (529fa25d9) pushed at a3e85037e (SCOPED PASS);
-  PI-34 closed at PI rev 89, no ring.
+- None. Last push: 1e7ef91b9 (handoff), SCOPED PASS.
 
 ## Open work, most urgent first (full state: PI/open-work.md)
 0. Block top done: ccv_pca (5 children, kill entry flops, rinj) is RTL on
@@ -54,7 +53,9 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
    the gate; run-svh.sh stays as PI's local loop, every kernel on the
    stub. PI-35 closed at PI rev 90 (WA reworded it, PCA tab
    rev 99). Next: FA-8 RTL once TI's
-   params/schema land; pca-top's uncommitted copy is superseded.
+   params/schema land on gate-scratch/TI-mig (TI-917); pca-fa8 holds
+   the five-beat model core (uncommitted, the FA-8 measurement);
+   pca-top's uncommitted copy is superseded.
 2. PI-28 (WA ruling A): pca_div merged into pca_eng (13,075 flops; NGD
    24.3 after the t4wc kept copy). Closed at PI rev 78 with those
    figures (95b5e7be0's gate).
@@ -85,10 +86,17 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
 - PI's daily sweep task trig_01MmZit7vdodk53aSzPFTW9G deleted (Daniel
   approved in conversation; IN-38).
 - SWEEP-13 (release e2c2d62f0, source 782156840) merged as db5587638.
-  PI tab rev 90; bookmarks IN 105, RI 168, SW 44, PI 90, TI 903, WA 220, FA 122.
-- PI-36 (P1, Needs TI, rung at rev 90 on Daniel's ask): move FA-8's
-  beat-count param and schema ahead of TI-840's batch (which waits on IS's
-  ISA text and CP-115), or name what it waits on so PI can ask that agent.
+  PI tab rev 92; bookmarks IN 105, RI 168, SW 44, PI 92, TI 904, WA 220, FA 122.
+- PI-36 (P1, Needs TI, rung at rev 90 on Daniel's ask): FA-8's beat
+  params and schema ahead of TI-840. Correction at rev 91: TI-840 waits on
+  no one (IS's ISA text is written, CP-115 done); nothing asked of IS or CP.
+  TI answered with TI-917 (TI rev 904): TI takes FA-8 first on
+  gate-scratch/TI-mig (CCV_W_MIG_BEAT 212, CCV_FET_MIG_BEATS derived, 5
+  today, 3-bit beat index; state packed lane_pcs, pc_upper, fair_ptr,
+  fair_cnt, live_mask), with a beat adapter in pca_block.cpp. re:TI-917 at
+  PI rev 92 (rung): yes to the adapter, core unchanged; PI ports rtl/pca
+  on a fetch of TI-mig once it has params and schema. PI may not push to
+  gate-scratch/TI-mig (asked Daniel which scratch branch to use).
 - Fridays: no pings (IN-38; IN runs notice.py reach; answer a stray ping
   with one pong).
 
