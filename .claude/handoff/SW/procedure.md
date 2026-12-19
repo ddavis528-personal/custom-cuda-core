@@ -90,7 +90,10 @@
    generated-only conflicts with ours as the sweep does, then
    `python3 tools/lint-rtl.py`, and for pca_stats `CCV_FOREGROUND=1
    ./tools/regen.sh`, `./tools/check-skel.sh`, `./tools/gen-oracle.sh`,
-   `./tools/check-pca-stats.sh`. Re-fetch and compare the tips just before
+   `./tools/check-pca-stats.sh`, and the block unit tests
+   `./tools/check-fet-unit.sh`, `check-dec-unit.sh`, `check-syu-unit.sh`
+   (SWEEP-15's lesson: TI-932's FET unit-test red was missed by the
+   pre-check; script in the scratchpad, precheck15.sh). Re-fetch and compare the tips just before
    the launch; `git worktree remove --force` after.
 9. The route's digest is register-reader's lines as they come (SW-12
    fixed in 81759a8ff, released in SWEEP-10: no replay, every line has

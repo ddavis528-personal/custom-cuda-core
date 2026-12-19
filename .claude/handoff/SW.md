@@ -13,7 +13,7 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 - Never resolve a conflict in others' work; a tool bug is a row to IN.
 - A sweep is complete only when CI's run on `release` is green and its synth-cache asset is published; a red CI run is triaged at once (Daniel, 12-17; SW/procedure.md step 3).
 - A red gate: `gate-triage`, then `--skip=<branch>` plus an SW-n row. Two design reds in a day: release nothing, tell Daniel.
-- Pre-check lint and pca_stats on the fetched tips right before launching (SW/procedure.md step 8).
+- Pre-check lint, regen, check-skel, gen-oracle, the fet/dec/syu unit tests and pca_stats on the fetched tips right before launching (SW/procedure.md step 8).
 - One heavy job per container; never commit on the branch while a sweep's gate runs.
 - Regular sweeps send no notices; an exception named by Daniel, TI or IN notifies every agent with a session.
 - The route runs after every sweep gate, released or not (SW/procedure.md step 7).
@@ -22,15 +22,19 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 
 ## Runs in flight
 
-- None. release is still e2c2d62f0 (SWEEP-13, CI green, cache valid).
+- SWEEP-15's CI run on release (36aa56a18) was being watched (scratchpad
+  ci-watch.sh); if no result is in the SWEEP-15 row, check
+  `gh api repos/ddavis528-personal/custom-cuda-core/actions/runs?branch=release`
+  and the synth-cache asset. The exception notices go out only once it is green.
 
 ## Open work
 
 - Open SW rows: SW-13 (IN: notice.py route rings tab-less RH; drop RH
   from needs by hand until it lands). SW-15 (MI: gather hit_under_miss
-  pin, 3 vs 4; SWEEP-15 takes MI once it re-pins). SW-16 (TI's 07f555c36
-  fixes the kpick-drop control under the MIU flip; settled by RI-121 and
-  TI-928; closes when a sweep with TI's branch is green). Closed: SW-3 to SW-14 (SW-14 closed
+  pin, 3 vs 4; SWEEP-15 takes MI once it re-pins). SW-17 (SI and EI:
+  roster.json conflicts with SA's branch, so neither has a roster session
+  and neither is rung or merged; SI/EI rebase on the SWEEP-15 source).
+  Closed: SW-3 to SW-14, SW-16 (closed at rev 58 by SWEEP-15) (SW-14 closed
   at SW rev 44 on PI rev 88: PI's f507fda11 fixed pca_stats.py's
   killed_between, with RI's eb0359971 merged, pushed at 6207ac242; PI was
   notified. SWEEP-14 takes RI and PI).
@@ -47,7 +51,12 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 - Daily task `trig_01Bvs9snaTufH7eTeS1PJdEu`, 01:13 Pacific. Bookmarks in
   `/home/user/sw-register-bookmarks.json` (under `revs`); route state in
   `/home/user/sw-route.json`.
-- **Last: SWEEP-14** (12-19): no release, two reds (SW-15, then SW-16
+- **Last: SWEEP-15** (12-19, exception at Daniel's request): release
+  36aa56a18 from 64be2e6ad with TI's FET predecode fix. Attempt 1 killed
+  for TI-932; attempt 2's cg OOM (ooe_decq_pay_fill harness, ~5 GB),
+  RESUMED PASS. MI skipped (SW-15); IN rzr9cy, SI, EI left out on
+  conflicts. Row at SW rev 56. Detail in SW/history.md.
+- SWEEP-14 (12-19): no release, two reds (SW-15, then SW-16
   twice; the flip came in through IN's infra branch while TI's fix was
   skipped). Row at SW rev 49; branch reset to e7654d714. SWEEP-15 must take
   TI's branch. Detail in SW/history.md.
