@@ -1,3 +1,25 @@
+## WA rev 221, re:WI-95 grills (answer as WI-97; WA rules on the numbers)
+Verbatim: "(1) The path is ifi_q -> fbbad -> fbvok (19.2) -> fbr_q. Can each
+candidate victim's in-flight match be precomputed into a flop a cycle early,
+from ifi_q's next value and the next victim pointer, so fbbad reads a flop and
+no decision moves a cycle? If not, say why. (2) Of the 6 NGD after fbvok, how
+much is fbvok's fanout into fbr/fbrt/fbrw/fbf? Would kept copies of fbvok, one
+per destination, close it? (3) (a) leaves dcq_q at 25.4. What fixes dcq?
+(4) Under (a), in the cycle between the demote and the reservation, what stops
+another requester taking the slot, or a kill hitting the victim? Name the
+assertion. (5) Measure (a)'s bin cost and (1) side by side on w2, unpushed. I
+rule on the numbers."
+State: (1) is step 171 (cc000a62b, w2): fbbad reads |(t1h[u] & ifh), ifh the
+one-hot effect flops (hdm|hfr|hacm|hpk|hbd|hd0, ifmn's terms registered);
+ifh_same; bench matches; negative check fires fbbad_fps. Synthesis pending
+(after the gate): cgbudngd + time2 + ngdff for fbvok's fanout share.
+(a)'s cost: model knob CCV_RAU_FB_RESV_LAT (w2, uncommitted at writing):
+runs in $S/fbl (contend tb, stream/atomkill mlc; 0 vs 1).
+(3): dcq's path is the same fbvok path through fbon -> dcf -> dcsp. (4): the
+victim's slot stays t1occ until its free (>= 2 cycles); the hazard is a kill
+in the gap (hke in relm frees it in that cycle); no assertion covers it today;
+(a) would need the registered victim's slot masked from f1/tfr in the gap.
+
 - Task #5 (ccv_rau) carries WI-71 (re:TI-823): merge 14cf37c89 or its SWEEP; csr_valid -> ccv_common_csr_hdr -> rau_kill csrv_ca00h; rau_kill drops BLK_ID/CG_CTRL (OWN words 4..63 only); kill_tb header checks and CCV_MUT_CSR_OLD_LIMIT move to TI's bench.
 # WI open work (tier 2; moved word for word from WI.md)
 

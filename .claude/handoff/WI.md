@@ -16,8 +16,12 @@ approved). Wake only on notices or Daniel.
 - Merge only a SWEEP-n source commit, or a peer's pushed branch that bears
   on WI's work, with a merge commit. Newest: SWEEP-12 a1c70b703; TI's
   430a88182 (ccr-183cc441-doowtf, TI-880/883/884/887 with WI-87's patch).
-- Register: WI tab rev 157 (bookmarks WA 220, TI 903); last minted WI row WI-95
-  (WA: fallback flops' NGD-1, registered decision?; next WI-96); WI-94
+- Register: WI tab rev 158 (bookmarks WA 222, TI 903, IN 119, RAU 189, PI 65,
+  SW 40, SI 15, OA 720); last minted WI-96 (WA: cclr_v_ca01h arrival <= 8 for
+  the cco CG-5 waiver; IN-135 rev 119: a sibling's flop is not own, WI-96's
+  route stands); next WI-97. WA rev 221 grills re:WI-95 (1)-(5), verbatim in
+  WI/open-work.md: answer as WI-97 once (1) and (a) are measured side by side.
+  WI-95 (WA: fallback flops' NGD-1, registered decision?); WI-94
   (TI: cr_src pay_o required 0, u_pm.pay_o non-converging vs pmw/pmd/pmp 6;
   blocks the move). WI-93 (WA, TI): re:WI-92 (a)/(b), rtfp_hold hits, regroup
   61->36; TI-916 kv 13.8 via exh_nd. Next WI-95.
@@ -78,7 +82,6 @@ approved). Wake only on notices or Daniel.
   23, high 54 (of 4006), seed 1 559.
 - TI-916 (TI rev 903): THR_OUT landed (48463ec75); WI-82's kv margin is in
   435f0aed4, already on our branch; report kv_ca01h on our tip.
-- Bookmarks: WA 219, TI 903.
 - w2 steps 155-159 (unpushed, benched, controls): 155 crst_v_dv gone, 156
   crst and-or under row_en, 157 tsoh/tslq/prov under hpk_en, 158 fallback
   read (fbf/fbr/fbrt/fbrw) and-or under fb_en, 159 cco one-hot clear index
