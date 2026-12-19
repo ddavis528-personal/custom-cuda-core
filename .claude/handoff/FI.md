@@ -52,8 +52,9 @@ FET tab's F14 wins over older text). Pinned spec: `docs/design-snapshots/fet-spe
   SWEEP-12). On it: sim/fet/*.cpp in blocks.list (the model builds in both
   hosts; the stub stays the default until M0), F7, FA-30, the wrapper's
   F6 default.
-- `sim/fet/`: fet_test + run-tests.sh: 40 tests, 46 controls,
-  `fet-test: all passed (86 tests)`. IN told 86 (FI-14, FI rev 45).
+- `sim/fet/`: fet_test + run-tests.sh: 43 tests, 52 controls,
+  `fet-test: all passed (95 tests)`; `fet-test --pairs` prints F13's
+  pairing bins the tests reach. IN told 86 (FI-14, FI rev 45).
   Predecode: kind = the row's fet_kind (predecodeOfWord; none for no row),
   slots = slotsOfWord; the format decode only for a jump's offset (FI-19).
 - F7 as built: x.win = PC >> W at launch/restore; A fetches nothing out of
@@ -92,7 +93,19 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 
 ## Open work, most urgent first
 
-0. F16 (13) pushed (c5e43b2cd, SCOPED PASS 9/39) and reported to FA (FI
+0. M0 (fet-impl.md section 5), in the commit after d9dc38694: assertions
+   credit conservation (at slot reuse: launch/restore over an exited warp;
+   bin credits_conserved; control credit-leak), one ccv_fet_pca_mig per
+   direction 0 (control mig-twice), nothing after a kill's notice (credit,
+   redirect, beat; controls credit-after-kill, redirect-after-kill,
+   beat-after-kill); F13 pairing bins pair_<a>_<b> and pair_fill_relaunch,
+   test pairs (kill with notice, redirect, relaunch, fill; redirect with
+   relaunch; fill with relaunch), controls kill-eats-notice, kill-eats-fill.
+   Kernels unchanged (74: 64 clean, 68 finish); they reach only
+   redirect/fill/relaunch with issue and redirect_relaunch. Left for M0:
+   an end-of-run conservation check needs a block end hook (TI, not raised
+   yet); microtests in the SV host; IN's fet_unit; FI-15, FI-18 (b).
+0b. F16 (13) pushed (c5e43b2cd, SCOPED PASS 9/39) and reported to FA (FI
    rev 51, re:FA-36; kernels at 128/256 equal 64, S1 16074). FA-36 landed
    in TI's 7980b1d23 (TI rev 902; FI answered rev 53). With the SWEEP that
    carries it: switch fet_block to the derived

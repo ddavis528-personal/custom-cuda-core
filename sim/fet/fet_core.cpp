@@ -124,10 +124,24 @@ void Core::step(uint64_t now, const In &in, Out &out) {
   if (inval_done_next_) { out.inval_done = true; inval_done_next_ = false; bin("inval_done"); }
   if (!pca_q_.empty() && pca_q_.front().at <= now && in.pca_free) {
     out.pca_mig = pca_q_.front().m;
+    // F13: one ccv_fet_pca_mig per direction-0 command.
+    const unsigned mw = out.pca_mig->warp % 32;
+    if (!(mig_owed_w_ >> mw & 1u))
+      fail("fet: a second ccv_fet_pca_mig for warp %u's direction 0 (F13)", out.pca_mig->warp);
+    mig_owed_w_ &= ~(1u << mw);
     pca_q_.pop_front();
     --migs_owed_;
     bin("pca_mig");
   }
+
+  // F13's same-cycle pairings (M0 item 4): what lands now, for the bins
+  // after D. The fill's slot and a restore's are read before they apply.
+  const int fill_slot = in.fill && in.fill->req_id < fill_.size() && fill_[in.fill->req_id].busy
+                            ? int(fill_[in.fill->req_id].slot) : -1;
+  int restore_slot = -1;
+  if (in.mig)
+    for (unsigned k = 0; k != cfg_.slots; ++k)
+      if (slot_[k].restoring && slot_[k].warp == in.mig->warp) restore_slot = int(k);
 
   // The kill: t+2 clears on the mask's flop (F13: a kill first of all).
   if (kill_flop_) { killClear(); kill_flop_.reset(); }
@@ -187,10 +201,12 @@ void Core::step(uint64_t now, const In &in, Out &out) {
       beat(r);
     else if (r.epoch_only)
       notice_now = r;   // after the t+1 redirects: OOE sent it after them
-    else if (r.tier1 >= cfg_.slots || !slot_[r.tier1].active || slot_[r.tier1].warp != r.warp)
-      fail("fet: a redirect for warp %u on tier-1 slot %u, which does not hold it%s", r.warp, r.tier1,
-           kill_held_ >> (r.warp % 32) & 1u ? " (after its kill's notice)" : "");
-    else if (slot_[r.tier1].killed) {
+    else if (r.tier1 >= cfg_.slots || !slot_[r.tier1].active || slot_[r.tier1].warp != r.warp) {
+      // brk redirect-after-kill: one after the kill's notice dropped silently.
+      if (!((kill_held_ >> (r.warp % 32) & 1u) && brk("redirect-after-kill")))
+        fail("fet: a redirect for warp %u on tier-1 slot %u, which does not hold it%s", r.warp, r.tier1,
+             kill_held_ >> (r.warp % 32) & 1u ? " (after its kill's notice)" : "");
+    } else if (slot_[r.tier1].killed) {
       bin("redirect_dropped_kill");   // the kill bumps the epoch (F13)
     } else if (slot_[r.tier1].demoting) {
       fail("fet: a redirect for warp %u after its demotion's epoch notice (F13)", r.warp);
@@ -209,7 +225,8 @@ void Core::step(uint64_t now, const In &in, Out &out) {
   if (in.mig_cmd) migCmd(*in.mig_cmd);
   if (in.mig) restore(*in.mig);
   landed_now_pa_ = UINT64_MAX;
-  if (in.fill) fillLanded(*in.fill, occ0);
+  // brk kill-eats-fill: a fill in a kill's cycle lost (F13 orders it after the kill).
+  if (in.fill && !(in.kill && brk("kill-eats-fill"))) fillLanded(*in.fill, occ0);
   if (in.itlb_refill) {
     if (!walk_.busy) {
       fail("fet: an ITLB refill with no walk outstanding");
@@ -242,12 +259,15 @@ void Core::step(uint64_t now, const In &in, Out &out) {
     if (!x.active) {
       // A demoted warp left with its credits full, and a kill's notice set
       // them full: OOE returns nothing for the warp after either (F13,
-      // OA 694).
+      // OA 694). brk credit-after-kill: one after the kill's notice taken
+      // silently.
+      if (x.kill_noticed && brk("credit-after-kill")) continue;
       fail("fet: a credit return for tier-1 slot %u, which holds no warp%s", c.tier1,
            x.kill_noticed ? " (after its warp's kill notice)" : "");
       continue;
     }
     x.credits += int(c.count);
+    if (brk("credit-leak") && !leaked_ && c.count) { --x.credits; leaked_ = true; }
     if (x.credits > cfg_.decq_max)
       fail("fet: tier-1 slot %u's credits return to %d, over its share %d", c.tier1, x.credits,
            cfg_.decq_max);
@@ -271,7 +291,8 @@ void Core::step(uint64_t now, const In &in, Out &out) {
 
   // An epoch notice: a kill's, or a demotion's, whose stream stops before
   // D (F13's order: demotion before issue).
-  if (notice_now) notice(*notice_now);
+  // brk kill-eats-notice: a notice in a kill's cycle lost (F13 orders it after the kill).
+  if (notice_now && !(in.kill && brk("kill-eats-notice"))) notice(*notice_now);
 
   // P: a stream due to start, or a slot with none that may pick again.
   for (Slot &x : slot_) {
@@ -286,6 +307,39 @@ void Core::step(uint64_t now, const In &in, Out &out) {
   std::vector<size_t> occ(cfg_.slots);
   for (unsigned s = 0; s != cfg_.slots; ++s) occ[s] = slot_[s].q.size();
   for (unsigned s = 0; s != cfg_.slots; ++s) decode(s, out);
+  {
+    // F13's priority list, kill, demotion, redirect, launch or restore,
+    // fill return, issue: every two that share this cycle are binned
+    // pair_<a>_<b>, and a fill landing for the slot a launch or a restore
+    // takes now is pair_fill_relaunch (the generation bit decides it).
+    bool issued = false;
+    for (const Slot &x : slot_) issued = issued || !x.u.empty();
+    const RedirectIn *r = in.redirect ? &*in.redirect : nullptr;
+    const bool ev[] = {
+        bool(in.kill),
+        r && r->epoch_only && !r->rewind,
+        r && !r->epoch_only,
+        bool(in.launch) || (in.mig_cmd && in.mig_cmd->restore) || bool(in.mig),
+        fill_slot >= 0,
+        issued,
+    };
+    // The names stay static: a bin's name may be kept by pointer.
+    static const char *const kPair[6][6] = {
+        {"", "pair_kill_notice", "pair_kill_redirect", "pair_kill_relaunch", "pair_kill_fill", "pair_kill_issue"},
+        {"", "", "pair_notice_redirect", "pair_notice_relaunch", "pair_notice_fill", "pair_notice_issue"},
+        {"", "", "", "pair_redirect_relaunch", "pair_redirect_fill", "pair_redirect_issue"},
+        {"", "", "", "", "pair_relaunch_fill", "pair_relaunch_issue"},
+        {"", "", "", "", "", "pair_fill_issue"},
+        {"", "", "", "", "", ""},
+    };
+    for (unsigned i = 0; i != 6; ++i)
+      for (unsigned j = i + 1; j != 6; ++j)
+        if (ev[i] && ev[j]) bin(kPair[i][j]);
+    if (fill_slot >= 0 && ((in.launch && int(in.launch->tier1) == fill_slot) ||
+                           (in.mig_cmd && in.mig_cmd->restore && int(in.mig_cmd->tier1) == fill_slot) ||
+                           restore_slot == fill_slot))
+      bin("pair_fill_relaunch");
+  }
   for (unsigned s = 0; s != cfg_.slots; ++s) access(s, occ[s]);
   arbitrate();
 
@@ -379,6 +433,22 @@ void Core::release(const ReleaseIn &r) {
 
 // ---- Launch and redirect ------------------------------------------------------
 
+/// F13's credit conservation: a warp's counters are full whenever it is idle
+/// with nothing in flight. A slot is reused only then (CCV_LAT_FET_SLOT_SLACK:
+/// the old warp's last free and credit landed first), so a warp that exited
+/// in it must have every credit back. A demotion sends only at full (F4),
+/// and a kill's notice sets it full; neither is checked here. brk
+/// credit-leak drops one credit of the first return, which this catches.
+void Core::conserved(const Slot &x, unsigned warp, const char *what) {
+  if (!x.active || x.killed || x.live || x.demoting) return;
+  if (x.credits != int(cfg_.decq_max))
+    fail("fet: warp %u %s into slot %u, whose warp %u left with credits %d of %d (conservation, F13)", warp,
+         what, unsigned(&x - slot_.data()), x.warp, x.credits, cfg_.decq_max);
+  else
+    bin("credits_conserved");
+}
+
+
 void Core::launch(const LaunchIn &l) {
   if (l.tier1 >= cfg_.slots) { fail("fet: a launch into tier-1 slot %u", l.tier1); return; }
   Slot &x = slot_[l.tier1];
@@ -388,6 +458,7 @@ void Core::launch(const LaunchIn &l) {
          l.tier1, ckptLive(l.tier1), x.warp);
   if ((x.active && !x.killed && (x.demoting || x.live)) || x.restoring)
     fail("fet: warp %u launches into slot %u, which still holds warp %u", l.warp, l.tier1, x.warp);
+  conserved(x, l.warp, "launches");
   // F15 (22) (f): a quiet kill's notice may still be due. Name its slot, so
   // a notice that lands for it after this launch fails.
   if (kill_held_ >> (l.warp % 32) & 1u)
@@ -1090,7 +1161,7 @@ void Core::notice(const RedirectIn &r) {
 void Core::beat(const RedirectIn &r) {
   const int s = slotOf(r.warp, kill_held_ >> (r.warp % 32) & 1u);
   if (kill_held_ >> (r.warp % 32) & 1u) {
-    if (s < 0) fail("fet: a rewind beat for warp %u after its kill's notice (F13)", r.warp);
+    if (s < 0 && !brk("beat-after-kill")) fail("fet: a rewind beat for warp %u after its kill's notice (F13)", r.warp);
     else bin("beat_dropped_kill");
     return;
   }
@@ -1146,6 +1217,7 @@ void Core::migCmd(const MigCmdIn &m) {
     x.mig0_at = now_;
     parked_[w] = 1;
     ++migs_owed_;
+    mig_owed_w_ |= 1u << (m.warp % 32);
     bin("mig_demote");
     return;
   }
@@ -1156,6 +1228,7 @@ void Core::migCmd(const MigCmdIn &m) {
   Slot &x = slot_[m.tier1];
   if (ckptLive(m.tier1) || x.restoring || (x.active && !x.killed && (x.live || x.demoting)))
     fail("fet: warp %u restores into slot %u, which still holds warp %u", m.warp, m.tier1, x.warp);
+  conserved(x, m.warp, "restores");
   parked_[w] = 0;
   resetSlot(x);
   x.restoring = true;
@@ -1218,6 +1291,7 @@ void Core::demote(unsigned s) {
   m.ptr = ptr;
   m.cnt = cfg_.fair_n;
   pca_q_.push_back({m, now_ + 1});
+  if (brk("mig-twice")) pca_q_.push_back({m, now_ + 2});   // the control: a second one sent
   if (now_ - x.mig0_at > cfg_.mig_wait_watch) bin("mig_wait_cycles_over", now_ - x.mig0_at);
   // 7. The slot is free for a launch or a restore.
   x.active = false;
@@ -1236,6 +1310,7 @@ void Core::killClear() {
     if (mask >> w & 1u) kill_late_[w] = 0;
   for (unsigned w = 0; w != cfg_.warps && w != 32; ++w)
     if (mask >> w & 1u) parked_[w] = 0;
+  mig_owed_w_ &= ~mask;
   for (auto it = pca_q_.begin(); it != pca_q_.end();)
     if (mask >> (it->m.warp % 32) & 1u) {
       it = pca_q_.erase(it);

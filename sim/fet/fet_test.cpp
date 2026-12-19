@@ -116,6 +116,9 @@ struct Harness {
   uint64_t bounds = 0xffffffff00000000ull;   // code_bounds: first VPN [31:0], last [63:32] (all code)
   std::set<uint64_t> noexec;                 // virtual pages the toy MIU refills without execute
 
+  /// Every harness's bins, summed for --pairs (M0 item 4's report).
+  static std::map<std::string, uint64_t> &allBins() { static std::map<std::string, uint64_t> m; return m; }
+  ~Harness() { for (const auto &b : bins) allBins()[b.first] += b.second; }
   explicit Harness(const Cfg &c) : cfg(c), core(c) {
     core.on_fail = [this](const std::string &m) { fails.push_back(m); };
     core.on_bin = [this](const char *n, uint64_t v) { bins[n] += v; };
@@ -1348,10 +1351,244 @@ void tKill(Ctx &c) {
     c.expect(h.ack_at == tn + 1, "kill at %llu, notice at %llu: the ack at %llu, expected %llu",
              (unsigned long long)tk, (unsigned long long)tn, (unsigned long long)h.ack_at,
              (unsigned long long)(tn + 1));
-    // Nothing after the kill's notice until relaunch (F13).
+    // Nothing at all after the kill's notice until relaunch (F13, OA 692):
+    // a credit return, a redirect and a rewind beat, each refused.
     h.credit(h.now, 1, 1);
     h.run(2);
     c.expect(!h.fails.empty(), "a credit return after the kill's notice was taken");
+    h.fails.clear();
+    h.redirect(h.now, 1, 1, 0, a.base, 6, 0x1u);
+    h.run(2);
+    c.expect(!h.fails.empty(), "a redirect after the kill's notice was taken");
+    h.fails.clear();
+    h.beat(h.now, 1, 0x1u, a.base);
+    h.run(2);
+    c.expect(!h.fails.empty(), "a rewind beat after the kill's notice was taken");
+  }
+}
+
+/// F13's same-cycle pairings (M0 item 4): each pairing of the priority list
+/// that can share a cycle, run twice, with the pairing and with only its
+/// second event, so the outcome of the first event's priority is exact:
+///  kill_redirect: a redirect for the warp killed that cycle is dropped
+///                 (a killed slot issues nothing: control kill-issue);
+///  kill_notice:   another warp's demotion notice goes on, and migrates once;
+///  kill_relaunch: a launch into another slot starts at its own latency;
+///  kill_fill:     another warp's fill loads at its own latency;
+///  redirect_relaunch: both at their own latencies;
+///  fill_relaunch: a fill landing as its slot is relaunched loads nothing
+///                 (the generation bit), and the new warp fetches anew.
+/// A kill with an issue cannot share a cycle: D issues in no slot on
+/// kill_valid's flop (control kill-issue).
+void tPairs(Ctx &c) {
+  // The first instruction of `warp` at pc sent after t, or 0.
+  auto firstOf = [](const Harness &h, unsigned warp, uint64_t pc, uint64_t t) -> uint64_t {
+    for (const Sent &s : h.sent)
+      if (s.i.warp == warp && s.i.pc == pc && s.at > t) return s.at;
+    return 0;
+  };
+  // kill with a redirect, a demotion notice, a launch: warps 1 and 2 run
+  // warm loops; warp 1 is killed (its mask lands at T) unless `base`.
+  for (unsigned kind = 0; kind != 3; ++kind)
+    for (unsigned base = 0; base != 2; ++base) {
+      Harness h(c.cfg());
+      Asm a(0x240000);
+      loop(a, 12, 0x10);
+      Asm b(0x241000);
+      loop(b, 12, 0x40);
+      Asm d(0x242000);
+      for (unsigned k = 0; k != 6; ++k) d.alu(k);
+      d.exit();
+      h.load(a);
+      h.load(b);
+      h.load(d);
+      warm(h, a.base, a.pc());
+      warm(h, b.base, b.pc());
+      const uint64_t t0 = warm(h, d.base, d.pc());
+      h.free_jumps = 40;
+      h.launch(t0, 1, 1, a.base);
+      h.launch(t0 + 1, 2, 2, b.base);
+      h.runTo(t0 + 40);
+      const uint64_t T = h.now + 1;
+      if (!base) {
+        h.kill(T - 1, 1u << 1);
+        h.at(T + 3, [&h](In &) { h.quiet |= 1u << 1; });
+        h.notice(T + 3, 1, 5);
+      }
+      unsigned ck = 0;
+      for (const Sent &s : h.sent)
+        if (s.i.warp == 1 && s.i.kind == Kind::Jump) ck = s.i.ckpt;
+      if (kind == 0) {
+        h.redirect(T, 1, 1, ck, a.base, 6);
+      } else if (kind == 1) {
+        h.at(T, [&h](In &) { h.quiet |= 1u << 2; });
+        h.notice(T, 2, 3);
+        h.mig(T + 6, 2, 2, false);
+      } else {
+        h.launch(T, 3, 3, d.base);
+      }
+      h.runTo(T + 40);
+      c.clean(h);
+      if (!c.ok) return;
+      static const char *const kBin[] = {"pair_kill_redirect", "pair_kill_notice", "pair_kill_relaunch"};
+      c.expect(h.bins[kBin[kind]] == (base ? 0u : 1u), "%s: %llu", kBin[kind], (unsigned long long)h.bins[kBin[kind]]);
+      if (kind == 0) {
+        bool w1 = false;
+        for (const Sent &s : h.sent) w1 = w1 || (s.i.warp == 1 && s.i.d_cycle >= T && s.i.epoch == 6 && !base);
+        c.expect(!w1, "the redirect for the killed warp was taken");
+        if (base) c.expect(firstOf(h, 1, a.base, T) == T + kRedirectLbHit, "the redirect alone: target at %llu, expected %llu",
+                           (unsigned long long)firstOf(h, 1, a.base, T), (unsigned long long)(T + kRedirectLbHit));
+      } else if (kind == 1) {
+        bool w2 = false;
+        for (const Sent &s : h.sent) w2 = w2 || (s.i.warp == 2 && s.i.d_cycle >= T);
+        c.expect(!w2, "the demoting warp issued at or after its notice");
+        c.expect(h.pca.size() == 1, "%zu ccv_fet_pca_mig sent", h.pca.size());
+      } else {
+        c.expect(firstOf(h, 3, d.base, T - 1) == T + kLaunchIcHit, "launch at %llu%s: first at %llu, expected %llu",
+                 (unsigned long long)T, base ? "" : " with a kill", (unsigned long long)firstOf(h, 3, d.base, T - 1),
+                 (unsigned long long)(T + kLaunchIcHit));
+      }
+      if (!base) c.expect(h.ack_at == T + 4, "the ack at %llu, expected %llu", (unsigned long long)h.ack_at,
+                          (unsigned long long)(T + 4));
+    }
+
+  // kill with a fill: warp 2's cold fill lands at L, as warp 1's kill mask
+  // does; warp 2's first instruction leaves as it does with no kill.
+  uint64_t first[2] = {0, 0};
+  for (unsigned base = 0; base != 2; ++base) {
+    Harness h(c.cfg());
+    Asm a(0x250000);
+    loop(a, 12, 0x10);
+    Asm b(0x258000);
+    for (unsigned k = 0; k != 6; ++k) b.alu(k);
+    b.exit();
+    h.load(a);
+    h.load(b);
+    const uint64_t t0 = warm(h, a.base, a.pc());
+    h.ifills.clear();   // the warming's own fills
+    h.free_jumps = 40;
+    h.launch(t0, 1, 1, a.base);
+    h.launch(t0 + 1, 2, 2, b.base);
+    h.runToFill(200);
+    c.expect(h.ifills.size() == 1, "%zu fills out", h.ifills.size());
+    if (!c.ok) return;
+    const uint64_t L = h.ifills.back().first + h.fill_lat;
+    if (!base) {
+      h.kill(L - 1, 1u << 1);
+      h.at(L + 3, [&h](In &) { h.quiet |= 1u << 1; });
+      h.notice(L + 3, 1, 5);
+    }
+    h.runTo(L + 40);
+    c.clean(h);
+    c.expect(h.bins["pair_kill_fill"] == (base ? 0u : 1u), "pair_kill_fill: %llu", (unsigned long long)h.bins["pair_kill_fill"]);
+    first[base] = firstOf(h, 2, b.base, 0);
+  }
+  c.expect(first[0] && first[0] == first[1], "a fill with a kill: warp 2 first at %llu, %llu with no kill",
+           (unsigned long long)first[0], (unsigned long long)first[1]);
+
+  // redirect with a launch: each at its own latency.
+  for (unsigned both = 0; both != 2; ++both) {
+    Harness h(c.cfg());
+    Asm a(0x260000);
+    loop(a, 12, 0x10);
+    Asm d(0x262000);
+    for (unsigned k = 0; k != 6; ++k) d.alu(k);
+    d.exit();
+    h.load(a);
+    h.load(d);
+    warm(h, a.base, a.pc());
+    const uint64_t t0 = warm(h, d.base, d.pc());
+    h.free_jumps = 40;
+    h.launch(t0, 1, 1, a.base);
+    h.runTo(t0 + 40);
+    const uint64_t T = h.now + 1;
+    unsigned ck = 0;
+    for (const Sent &s : h.sent)
+      if (s.i.warp == 1 && s.i.kind == Kind::Jump) ck = s.i.ckpt;
+    h.redirect(T, 1, 1, ck, a.base, 6);
+    if (both) h.launch(T, 3, 3, d.base);
+    h.runTo(T + 40);
+    c.clean(h);
+    c.expect(h.bins["pair_redirect_relaunch"] == both, "pair_redirect_relaunch: %llu",
+             (unsigned long long)h.bins["pair_redirect_relaunch"]);
+    uint64_t tr = 0;
+    for (const Sent &s : h.sent)
+      if (!tr && s.i.warp == 1 && s.i.pc == a.base && s.i.epoch == 6) tr = s.at;
+    c.expect(tr == T + kRedirectLbHit, "redirect at %llu%s: target at %llu, expected %llu", (unsigned long long)T,
+             both ? " with a launch" : "", (unsigned long long)tr, (unsigned long long)(T + kRedirectLbHit));
+    if (both)
+      c.expect(firstOf(h, 3, d.base, T - 1) == T + kLaunchIcHit, "launch with a redirect: first at %llu, expected %llu",
+               (unsigned long long)firstOf(h, 3, d.base, T - 1), (unsigned long long)(T + kLaunchIcHit));
+  }
+
+  // A fill landing as its slot is relaunched: stale under the generation
+  // bit, so it loads nothing; the new warp fetches the line itself.
+  {
+    Harness h(c.cfg());
+    Asm a(0x270000);
+    for (unsigned k = 0; k != 4; ++k) a.alu(k);
+    a.exit();
+    h.load(a);
+    h.launch(0, 0, 0, a.base);
+    h.runToFill();
+    c.expect(h.ifills.size() == 1, "%zu fills out", h.ifills.size());
+    if (!c.ok) return;
+    const uint64_t L = h.ifills.back().first + h.fill_lat;
+    h.kill(h.now, 1u);
+    h.launch(L, 1, 0, a.base);
+    h.runTo(L + 60);
+    c.clean(h);
+    c.expect(h.bins["pair_fill_relaunch"] == 1, "pair_fill_relaunch: %llu", (unsigned long long)h.bins["pair_fill_relaunch"]);
+    c.expect(h.bins["fill_stale_gen"] == 1, "the fill landing with the relaunch was not refused (%llu)",
+             (unsigned long long)h.bins["fill_stale_gen"]);
+    const Sent *s = h.firstAt(a.base);
+    c.expect(s && s->i.warp == 1 && s->at > L + kFillToUse + 1, "the relaunched warp's first at %llu (fill at %llu)",
+             (unsigned long long)(s ? s->at : 0), (unsigned long long)L);
+  }
+}
+
+/// Credit conservation (F13): a warp that exits leaves its slot with every
+/// credit back, checked when the slot is reused. OOE returns all; then it
+/// holds one back, and the next launch into the slot fails.
+void tConserve(Ctx &c) {
+  for (unsigned hold = 0; hold != 2; ++hold) {
+    Harness h(c.cfg());
+    Asm a(0x230000);
+    for (unsigned k = 0; k != 6; ++k) a.alu(k);
+    a.exit();
+    Asm b(0x231000);
+    b.alu(1);
+    b.exit();
+    h.load(a);
+    h.load(b);
+    const uint64_t t0 = warm(h, a.base, a.pc());
+    h.launch(t0, 1, 2, a.base);
+    if (hold) {
+      // OOE keeps one credit of the first instruction it gets.
+      bool kept = false;
+      h.auto_credits = false;
+      for (unsigned k = 0; k != 60; ++k) {
+        const size_t n0 = h.sent.size();
+        h.step();
+        for (size_t i = n0; i != h.sent.size(); ++i) {
+          unsigned n = h.sent[i].i.slots;
+          if (!kept && n) { --n; kept = true; }
+          if (n) h.credit(h.now + 1, 2, n);
+        }
+      }
+    } else {
+      h.run(60);
+    }
+    h.launch(h.now + 1, 2, 2, b.base);
+    h.run(40);
+    if (hold) {
+      c.expect(!h.fails.empty() && h.fails.front().find("conservation") != std::string::npos,
+               "a launch over a slot one credit short: %s", h.fails.empty() ? "no failure" : h.fails.front().c_str());
+      continue;
+    }
+    c.clean(h);
+    c.expect(h.bins["credits_conserved"] == 1, "%llu launches found the credits full",
+             (unsigned long long)h.bins["credits_conserved"]);
   }
 }
 
@@ -1749,7 +1986,7 @@ const Test kTests[] = {
     {"switch", tSwitch},             {"merge", tMerge},            {"fair", tFair},
     {"ret_stop", tRetStop},          {"bar_park", tBarPark},       {"timed_wait", tTimedWait},
     // Slice 3.
-    {"kill", tKill},                 {"demote", tDemote},          {"beats", tBeats},
+    {"kill", tKill},                 {"conserve", tConserve},      {"pairs", tPairs},      {"demote", tDemote},          {"beats", tBeats},
     {"demote_timed", tDemoteTimed},  {"restore", tRestore},        {"kill_demoting", tKillDemoting},
     {"inval", tInval},
     {"fault_noexec", tFaultNoexec},  {"fault_bounds", tFaultBounds}, {"fault_window", tFaultWindow},
@@ -1771,6 +2008,9 @@ const char *const kControls[] = {
     // F16.
     "ce-adjacent",   "fill-d-late",    "jump-wait-drop", "jump-wait-keep", "fill-drop-newest",
     "lookup-hold",
+    // M0's assertions (F13).
+    "credit-leak",   "credit-after-kill", "redirect-after-kill", "beat-after-kill", "mig-twice",
+    "kill-eats-notice", "kill-eats-fill",
 };
 
 bool runAll(const std::string &brk, bool quiet, std::string *caught) {
@@ -1793,6 +2033,13 @@ bool runAll(const std::string &brk, bool quiet, std::string *caught) {
 int main(int argc, char **argv) {
   if (argc > 1 && std::strcmp(argv[1], "--count") == 0) {
     std::printf("%zu\n", sizeof kTests / sizeof kTests[0] + sizeof kControls / sizeof kControls[0]);
+    return 0;
+  }
+  if (argc > 1 && std::strcmp(argv[1], "--pairs") == 0) {
+    // F13's same-cycle pairings the tests reach, with every bin by name.
+    runAll("", true, nullptr);
+    for (const auto &b : Harness::allBins())
+      if (b.first.rfind("pair_", 0) == 0) std::printf("%s %llu\n", b.first.c_str(), (unsigned long long)b.second);
     return 0;
   }
   const bool controls = argc > 1 && std::strcmp(argv[1], "--controls") == 0;

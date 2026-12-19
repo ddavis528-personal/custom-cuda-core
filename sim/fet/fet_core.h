@@ -356,6 +356,10 @@ private:
   struct MigOut { MigState m; uint64_t at = 0; };
   std::deque<MigOut> pca_q_;
   unsigned migs_owed_ = 0;             ///< direction-0 commands taken, less sent or cancelled
+  /// Per warp: a direction-0 command taken whose ccv_fet_pca_mig has not
+  /// left yet (F13: one ccv_fet_pca_mig per direction-0 command).
+  uint32_t mig_owed_w_ = 0;
+  bool leaked_ = false;                ///< brk credit-leak: the one credit dropped
   // The invalidate (F9).
   bool inval_wait_ = false;            ///< answered once no poisoned fill or walk is out
   bool inval_done_next_ = false;
@@ -409,6 +413,7 @@ private:
   void demote(unsigned s);             ///< F4 steps 3 to 6, once direction 0 and full credits
   void killClear();                    ///< t+2 of a kill
   void killAck();                      ///< the ack's conditions, each cycle
+  void conserved(const Slot &x, unsigned warp, const char *what);   ///< F13's credit conservation at slot reuse
   void invalidate();
   void resetSlot(Slot &x);             ///< a new occupant: the generation flips
   void genWrap(unsigned slot, uint64_t occ, const char *what);   ///< F15 (22) (b)
