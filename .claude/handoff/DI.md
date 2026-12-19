@@ -51,6 +51,40 @@ NOW: bundle gate on 073e4db7e (log /root/ccv-logs/verify-073e4db7e-20261219-1219
    bctl/bord/bstd/btag/mshr: DI-283 (rev 331, .512382) asks IN+MA (a) 35 units (b) straps in check-cg
    (DI prefers) (c) BANK port. Push waits on that ruling (block budget otherwise red). dcu_hdr fails CG-3 (rdata_q 47-52% at OWN 0):
    DI-284 (rev 332) to TI (header fix/waiver) and MA (OWN 1?). Committed 80c5d7c7f, on gate-scratch/DI-top.
+   TI-934 (rev 921): TI takes (a) for DI-284 (rdata_q loads only on non-err); merge it when it lands.
+   DI-285 (rev 333) to MA, IN: strap option (c) measured in worktree $S/strap, commit c7a470d49 on
+   gate-scratch/DI-strap (own-flop capture). bctl misses NGD (fls 25.6, fbk/lsb 25.1, NGD-7 on vent);
+   btag/bstd miss the CG module allowance (+3 strap flops). DI recommends IN-136's fallback (straps as
+   constants in the checks).
+   IN-138 (IN rev 122): strap = .ngd.json {strap:true}; folding stays Daniel's question; interim
+   step 4 keeps a parameter whose strap fails only on folding. DONE in $S/strap d0d840b38
+   (gate-scratch/DI-strap): bord/bstd/btag/mshr read bank_cr00h directly (CG passes, benches 92/127,
+   lint clean); bctl keeps BANK. DI-286 (rev 334) asks MA: 8 bctl units or bctl out of the block sum;
+   asks IN the cost. NEXT: when IN's 87799acd3 lands, merge it, rerun check-ngd on the 4 units, then
+   bring d0d840b38 into main (after TI-934's header fix), gate-push.
+   MA 647: eight dcu_bctl units (not bctl out). DONE 669c059d3 on gate-scratch/DI-strap: units
+   dcu_bctl_bk1..7 (params BANK k, cg-build -GBANK=k -DBCTL_BK=k); bctl_tb's other-bank noise avoids
+   kBank (bank-0 stream unchanged); run-rtl.sh bank 5 seeds 3, 7; check-cg dcu_bctl_bk5 rc 0. Seeds
+   outside the suite (2, flood 5, park flood 4) fail only bin pf_head_left, at bank 0 too: not a bug.
+   DI-287 (rev 335, .519196) asks IN to add bk1..7 to heavy-units.json BEFORE the next gate-push
+   (else check-cg fails them as unlisted over 2048 MiB), and re-asks for 87799acd3.
+   IN-139 (IN 123): 8 units ~25 min serial on a cache miss, no objection; 87799acd3 lands with
+   878191a38 (strap_cover proves ccv_dcu's 3'd<i> ties) and 5e6b5d34e, not pushed yet: wait for IN's row.
+   TI-935 (TI 922): DI-276 (1) + DI-279 (b)(c) at 3aa125f58 (ccr-183cc441-doowtf). Direct merge FAILS:
+   sweep-merge can't settle rtl/lint/bad_conn12.sv (IN 9c73d66b6 vs OI e2e3c5e06, different fixtures,
+   same name) and tools/check-1d.sh. DI-288 (rev 336, .520546) to IN, SW. Take TI-935 via SWEEP-15.
+   IN rev 124: IN merges TI's branch with bad_conn12 resolved (e2e's fixture -> bad_conn14) after the
+   strap push; bk1..7 heavy entries in 200f095ab.
+   MA 649 (Daniel): no folding through ports; bctl goes to the strap port, the bk units go. DONE 107152b97
+   on gate-scratch/DI-strap: binary bank_cr00h (one-hot measured: lsb 26.8, ff 27.5, did not fit;
+   kept in $S/bctl-onehot.sv); binary gives ff 26.3, inputs under 25; strap finding (arrival 13) left
+   for IN-138's code. CG 108/111.1, run-rtl 221/221. bk1..7 units removed from cg-units.json. DI-289
+   (rev 337, .521712) to MA, IN (drop bk1..7 heavy entries; DI-287 withdrawn).
+   IN-142 (rev 125): straps live on IN's branch 932c0d507. DONE a9084cf37 on gate-scratch/DI-strap
+   (merge of 932c0d507 onto 107152b97): check-ngd bctl/bord/bstd/btag/mshr/dcu_top all rc 0, strap
+   finding gone (bctl ff 26.3 <= 26.81, bstd fi 25.9 <= 25.95), lint clean. DI-290 (rev 338, .523293) to IN.
+   NEXT: when TI-934 lands: merge it + IN's branch into main, merge gate-scratch/DI-strap (a9084cf37),
+   regen, back up DI-top, notice fresh, gate-push (scoped).
 STATUS (container restarted; old $S, worktrees and logs gone): main = gate-scratch/DI-top 8a61292bd
    (fast-forward over ee9962058): dcu_cred (MA 636 (2)), interim ccv_dcu + svh lockstep (DI-276), dcu_pfcfg
    credit flop (DI-278 (3)), tp-idle per cycle (MA 637; DI-280 accepted by MA 638), tp classes in Core
@@ -371,8 +405,8 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 (IN-18; the gate skill).
 
 ## Register bookmarks
-Now: MI 256, MA 636, AR 589, OA 726, TI 910, OI 633, DA 157, RA 248, RI 170, WA 220, IS 250, CP 191,
-WI 156, PI 89, SW 45, IN 118, Conventions 24, DI 332. DI tab last row DI-284 (rev 332, m8yvbw8rqgz.514026; DI-283 .512382; DI-282 .511907;
+Now: MI 256, MA 646, AR 589, OA 726, TI 922, OI 633, DA 157, RA 248, RI 170, WA 220, IS 250, CP 191,
+WI 156, PI 89, SW 45, IN 125, Conventions 24, DI 338. DI tab last row DI-290 (rev 338, m8yvbw8rqgz.523293; DI-289 .521712; DI-288 .520546; DI-287 .519196; DI-286 .517665; DI-285 .515237; DI-284 .514026; DI-283 .512382; DI-282 .511907;
 DI-281 .510797, DI-280 .509303).
 Sweep 12-15 (read since): MI 221, MA 557, AR 513, OA 663, TI 784, OI 576, DA 144, RA 214, RI 143,
 WA 167, IS 217, CP 169, WI 117, PI 53, SW 31 (SWEEP-8 src 86671343e merged on main; DI rides SWEEP-9),
