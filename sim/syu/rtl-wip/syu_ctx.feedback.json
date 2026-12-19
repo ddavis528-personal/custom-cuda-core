@@ -6,6 +6,7 @@
         "bpl_cb03h": 2
       },
       "by": "SA",
+      "date": "2026-12-18",
       "why": "S15: the completion move's lead is C1 for the slice's slot while a barrier or phase lane waits; bar's C1 one-hot (R1) names the slot's contexts, and the lane qualifier keeps a completion from enabling every context of the slot (CG-3); capturing C1 raw instead costs ungated flops over the module's 7"
     },
     "kl_cb01h": {
@@ -13,6 +14,7 @@
         "valid_q_cb03h": 2
       },
       "by": "SA",
+      "date": "2026-12-18",
       "why": "A kill acts only on a valid context (S15, S9), and its valid arrives a cycle before the mask (P4), so no source can decode it to C's bit: its broadcast lead enables only a slice valid now or made valid by this cycle's op 1, so an empty slice's gate stays shut (CG-3: slice C = 31 read 72% with every slice enabled by each kill)"
     }
   }
