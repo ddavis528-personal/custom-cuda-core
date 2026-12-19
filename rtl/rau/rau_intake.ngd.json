@@ -162,6 +162,12 @@
       "by": "WI tab re:WI-79 (WA rev 193)",
       "date": "2026-12-17",
       "why": "progress_threshold to rau_ctx straight from the cfg image's flop (pt_q_ca02h): out 0; rau_ctx takes it at in 20.8 (re:WI-79), so out stays at most 4.2 (WI-80)."
+    },
+    "gth_ca02h": {
+      "required": 10.0,
+      "by": "WI tab re:WI-81 (b) (WA rev 196, budgets = check-ngd + 0.5)",
+      "date": "2026-12-18",
+      "why": "the group thresholds to rau_ctx straight from th_q flops (out 0); rau_ctx takes gth_ca01h with an in-side budget of 15.0, so out <= 10.0."
     }
   }
 }
