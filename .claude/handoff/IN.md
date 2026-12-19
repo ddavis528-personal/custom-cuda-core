@@ -40,7 +40,16 @@ state and TI's handover list: search it, don't read it whole).
   (`notice.py fresh`, then `git merge --no-edit -q in-handoff`) for each
   gate-push. `/home/user/custom-cuda-core`: the hook's checkout; bring it
   to origin after a push.
-- Origin tip 6e72dfa16 (--unit applies the module budget and the block
+- IN FLIGHT: gate-push of d211d8648 + 2172c2041 (interim-sums.json, MA 630,
+  DI-272 (a)) and 9c73d66b6 (per-kind CCV-L23 key "<child>[*].<input>",
+  MA 631/632, DI-271): job /root/ccv-logs/job-gate-push-20261219-034014-6789.log.
+  On pass: IN row Re MA 632 / DI-271 / DI-272, ring DI and MA. Tell DI: on
+  gate-scratch/DI-top (trial worktree /home/user/in-ditop, local commit
+  4bacf61ba, never push) lint finds 358 (instance, input) back edges = 54
+  per-kind keys; the block read takes ccv_dcu (via ccv_dcu_w) and
+  elaborates; block budgets there not yet measured (full run, heavy).
+- Origin tip 533219fe5 (SI-10 syu_rtl section, IN-133, SI rung; SCOPED
+  PASS 40/40), after 6e72dfa16 (--unit applies the module budget and the block
   read; EI re:TI-913, IN-130; RESUMED SCOPED PASS), after ebcb0bc61
   (BLOCK_ARCH per AR 580, IN-128),
   after 8e5f81def (heavy-units miu_ids, TI-913, IN-126) and 45e3fff0c
@@ -110,7 +119,9 @@ state and TI's handover list: search it, don't read it whole).
 
 ## State
 
-- IN tab: last row IN-130 (rev 114, node m8yvbw8rqgz.110816). IN-129
+- IN tab: last row IN-133 (rev 117, node m8yvbw8rqgz.113814). IN-131
+  Daniel's OOE-control ruling (OI rung); IN-132 answered DI-271/272 (MA
+  rung; MA 631/632 then chose option 3 in IN's form and (a)). IN-129
   answered WA re:WI-93: CG-5 counts no input as the module's own, so
   WA's cco waiver stays (no ring). IN-127
   answered WI-91 (no third NGD-1 map setting from IN; Daniel's call; WI rung). Bookmarks
