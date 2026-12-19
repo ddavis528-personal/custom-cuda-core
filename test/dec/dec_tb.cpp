@@ -1,0 +1,519 @@
+//===-- dec_tb.cpp - DEC's datapath against the DEC model, cycle by cycle --===//
+//
+// Drives four rtl/dec/dec_slot.sv and rtl/dec/dec_emit.sv (through
+// test/dec/dec_tbtop.sv) and holds their ports, every cycle, to the DEC
+// model's core (sim/dec/dec_core.cpp, RR selection) and its decode
+// (dec_block.cpp's decode(): faultUops, decodeWord, buildUops):
+//   - every uop on ccv_dec_ooe_uop: its slot and cycle (the model's E sends
+//     at t, the valid at t+1), its lead fields beside the valid and the
+//     rest a cycle later, field for field;
+//   - each ccv_fet_dec_instr slot's credit, cycle by cycle
+//     (ccv_common_cr_dst's owed form, a flop of the model's releases);
+//   - the pointer, cycle by cycle; the model's own assertions.
+// The credit view: the model's in.cred is the RTL's (dec_emit's cv), so
+// the two select against the same credits (dec_emit.sv, THE CREDIT VIEW).
+// OOE returns each uop's credit after a random delay, short or long by
+// phase, so the pair-wait flag and partial cracks are exercised.
+// The words: kOpEnc rows with random fields (atomic pairs favoured), rows
+// at the wrong length, random words and fetch faults, each zero past FET's
+// length.
+//
+// Usage: tb [--seed N] [--cycles N] [--control <name>]
+//        tb --cg <idle|medium|high> <vcd>   one clock-gating scenario
+// Controls, each of which must fail (test/dec/run-rtl.sh):
+//   the model's own breaks (dec_core.cpp's brk): skip-pointer, no-pair-wait,
+//     split-pair, no-cursor, no-bypass, kill-spares-buffer, no-held,
+//     late-release;
+//   the bench's: sext (signed immediates read unsigned), crack (one uop an
+//     instruction), credit (the fet_dec credit a cycle late), lead (warp_id
+//     with the payload, not the valid: FA-35 (1)), copy (slot 2's copy of
+//     the credit view perturbed: the copies' checker fires), killx (the
+//     clear hidden from dec_emit: it sends a killed slot's picks), upper (FET's
+//     bytes past the length random: dec_slot_instr_len fires).
+//===----------------------------------------------------------------------===//
+#include "Vdec_tbtop.h"
+#include "verilated.h"
+#include "verilated_vcd_c.h"
+
+#include "dec_core.h"
+#include "dec_decode.h"
+
+#include <array>
+#include <cstdarg>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <deque>
+#include <map>
+#include <memory>
+#include <random>
+#include <set>
+#include <string>
+#include <vector>
+
+using namespace ccv;
+using namespace ccv::skel;
+namespace D = ccv::dec;
+
+namespace {
+
+constexpr unsigned kD = ccv::kCreditDepth;
+constexpr unsigned kNT = D::kTier1;
+constexpr unsigned kNI = D::kIn;
+constexpr unsigned kNO = D::kOut;
+
+const std::set<std::string> kModelBreaks = {"skip-pointer", "no-pair-wait", "split-pair",
+                                            "no-cursor", "no-bypass",
+                                            "kill-spares-buffer", "no-held", "late-release"};
+
+std::string g_ctl;
+bool g_cg = false;
+unsigned g_fail = 0;     // the ports against the model
+unsigned g_mfail = 0;    // the model's own assertions
+void fail(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+void fail(const char *fmt, ...) {
+  if (++g_fail > 20) return;
+  va_list ap;
+  va_start(ap, fmt);
+  std::fprintf(stdout, "dec_tb: FAIL ");
+  std::vfprintf(stdout, fmt, ap);
+  std::fprintf(stdout, "\n");
+  va_end(ap);
+}
+
+template <typename W> void toWide(const Bits &b, W &w, unsigned lsb) {
+  for (unsigned i = 0; i < b.size(); ++i) {
+    uint32_t &x = w[(lsb + i) / 32];
+    const unsigned s = (lsb + i) % 32;
+    x = (x & ~(1u << s)) | (uint32_t(b.get(i, 1)) << s);
+  }
+}
+template <typename W> Bits fromWide(const W &w, unsigned lsb, unsigned n) {
+  Bits b(n);
+  for (unsigned i = 0; i < n; ++i) b.set(i, 1, (w[(lsb + i) / 32] >> ((lsb + i) % 32)) & 1u);
+  return b;
+}
+
+/// An instruction's decode, as the model's block makes it.
+struct Rec {
+  std::vector<Bits> uops;
+  D::Shape sh;
+  uint64_t instr = 0;
+};
+
+Rec modelDecode(const Bits &f) {
+  const Ch &c = ch();
+  Rec r;
+  r.instr = get(f, c.fet_dec, "instr");
+  auto fault = [&](unsigned cause, unsigned n) {
+    Bits u = msgOf(c.dec_ooe);
+    put(u, c.dec_ooe, "warp_id", get(f, c.fet_dec, "warp_id"));
+    put(u, c.dec_ooe, "fetch_epoch", get(f, c.fet_dec, "fetch_epoch"));
+    put(u, c.dec_ooe, "pc", get(f, c.fet_dec, "pc"));
+    put(u, c.dec_ooe, "group_mask", get(f, c.fet_dec, "group_mask"));
+    put(u, c.dec_ooe, "ilen", get(f, c.fet_dec, "length"));
+    put(u, c.dec_ooe, "cause", cause);
+    if (cause == kFaultFetch) put(u, c.dec_ooe, "imm", get(f, c.fet_dec, "instr") & 0xffffu);
+    r.uops.assign(n ? n : 1, u);
+    r.sh = D::Shape{unsigned(r.uops.size()), false, true};
+  };
+  if (get(f, c.fet_dec, "fetch_fault")) { fault(kFaultFetch, 1); return r; }
+  const unsigned len = 2 * (unsigned(get(f, c.fet_dec, "length")) + 1);
+  const decw::Decoded d =
+      decw::decodeWord(get(f, c.fet_dec, "instr"), len, g_ctl == "sext" ? "dec-no-sext" : "");
+  if (!d.op) { fault(kFaultIllegal, d.slots); return r; }
+  decw::Built b = decw::buildUops(d, f, c);
+  for (const decw::Uop &x : b.uops) r.uops.push_back(x.bits);
+  if (g_ctl == "crack" && r.uops.size() > 1) r.uops.resize(1);
+  r.sh = D::Shape{unsigned(r.uops.size()), b.pair, false};
+  return r;
+}
+
+struct Bench {
+  std::unique_ptr<VerilatedContext> ctx{new VerilatedContext};
+  std::unique_ptr<Vdec_tbtop> m{new Vdec_tbtop(ctx.get())};
+  std::unique_ptr<VerilatedVcdC> vcd;
+  uint64_t t = 0;      // the RTL's cycles
+  uint64_t mt = 0;     // the model's
+  std::mt19937_64 rng;
+  const Ch &c = ch();
+  const unsigned fbits = kChans[c.fet_dec].bits;
+  const unsigned ubits = kChans[c.dec_ooe].bits;
+
+  std::map<uint64_t, Rec> recs;
+  std::unique_ptr<D::Core> core;
+  uint64_t next_tag = 1;
+
+  // FET's side.
+  std::array<unsigned, kNT> warp{};
+  std::array<unsigned, kNI> out{};          // credits FET holds out
+  std::array<unsigned, kNT> live{};         // instructions of the slot not yet freed or dropped
+  std::array<unsigned, kNT> livu{};         // and their uops (FET's share, D11 (6), D12 (15))
+  std::map<uint64_t, unsigned> tier_of;     // tag -> tier-1 slot
+  std::vector<D::Arrival> land;             // landing this cycle (payload on the wire)
+  std::array<Bits, kNI> last;               // the payloads last driven
+  std::array<unsigned, kNI> owed{};
+  std::array<bool, kNI> cred_now{}, cred_late{};
+  std::optional<D::Kill> kill_next;         // the mask next cycle
+  uint64_t kill_block = 0;                  // no new kill before this
+  // OOE's side.
+  std::array<std::deque<uint64_t>, kNO> ret;   // each outstanding uop's credit return cycle
+  // The uops expected on the ports: valid now (lead fields), the rest next.
+  std::array<std::optional<D::Send>, kNO> exp_v, exp_p;
+  std::vector<D::Send> sends_next;          // the model's sends last cycle: their valids now
+
+  uint64_t landed = 0, sends = 0, credits = 0, illegal = 0, cracks = 0, pairs = 0, kills = 0;
+
+  explicit Bench(uint64_t seed) : rng(seed) {
+    for (auto &l : last) l = msgOf(c.fet_dec);
+    D::Config cfg;
+    core.reset(new D::Core(cfg, [this](const D::Arrival &a) { return recs[a.tag].sh; }));
+    if (kModelBreaks.count(g_ctl)) core->brk = g_ctl;
+    for (unsigned k = 0; k < kNT; ++k) warp[k] = 3 + 5 * k;
+  }
+
+  uint64_t r(uint64_t n) { return rng() % n; }
+
+  Bits word(unsigned k) {
+    Bits f = msgOf(c.fet_dec);
+    put(f, c.fet_dec, "warp_id", warp[k]);
+    put(f, c.fet_dec, "tier1_id", k);
+    put(f, c.fet_dec, "pc", rng() & 0xfffffffffffeull);
+    put(f, c.fet_dec, "group_mask", uint32_t(rng()));
+    put(f, c.fet_dec, "fetch_epoch", r(4));
+    put(f, c.fet_dec, "checkpoint_id", rng());
+    put(f, c.fet_dec, "pred_taken", r(2));
+    put(f, c.fet_dec, "final_exit", r(8) == 0);
+    put(f, c.fet_dec, "all_waiting", r(8) == 0);
+    const unsigned pick = unsigned(r(100));
+    uint64_t w = rng() & 0xffffffffffffull;
+    unsigned len = 2 * (1 + unsigned(r(3)));
+    static std::vector<const OpEnc *> atom;
+    if (atom.empty())
+      for (const OpEnc &e : kOpEnc)
+        if (std::strcmp(e.format, "FormatM") == 0) atom.push_back(&e);
+    if (pick < 88) {
+      const OpEnc &e = (pick < 20 && !atom.empty()) ? *atom[r(atom.size())]
+                                                    : kOpEnc[r(sizeof kOpEnc / sizeof kOpEnc[0])];
+      const uint64_t own = e.bytes >= 8 ? ~0ull : (1ull << (8 * e.bytes)) - 1;
+      w = (e.value & e.mask) | (w & ~(e.mask & own));
+      len = pick < 84 ? e.bytes : 2 * (1 + unsigned(r(3)));
+    }
+    if (len < 8 && g_ctl != "upper") w &= (1ull << (8 * len)) - 1;
+    put(f, c.fet_dec, "instr", w);
+    put(f, c.fet_dec, "length", len / 2 - 1);
+    put(f, c.fet_dec, "fetch_fault", pick >= 96);
+    return f;
+  }
+
+  void tick() {
+    m->dec_core_clk = 0;
+    m->eval();
+    if (vcd) vcd->dump(2 * t);
+    m->dec_core_clk = 1;
+    m->eval();
+    if (vcd) vcd->dump(2 * t + 1);
+    ++t;
+  }
+
+  void reset() {
+    m->rst_n = 0;
+    m->fv = 0;
+    m->kill_valid = 0;
+    m->uop_credit = 0;
+    m->ctl = 0;
+    for (int i = 0; i < 6; ++i) tick();
+    m->rst_n = 1;
+    for (int i = 0; i < 3; ++i) tick();
+    // The model's pointer starts at 0: so does its first cycle here.
+    for (int i = 0; i < 4; ++i) {
+      m->dec_core_clk = 0;
+      m->eval();
+      if (m->ptr == 0) break;
+      tick();
+    }
+    m->ctl = (g_ctl == "copy" ? 1 : 0) | (g_ctl == "killx" ? 2 : 0);
+  }
+
+  /// One cycle. rate: the chance (in 100) of an arrival on each fet_dec
+  /// slot; kill: of a kill; slow: OOE's credit delay; quiet: no arrivals
+  /// and no kills.
+  void cycle(unsigned rate, unsigned kill, unsigned slow, bool quiet) {
+    // ---- this cycle's inputs ----------------------------------------------
+    // Landing payloads (last cycle's valids), the next ones' valids, warps
+    // leading (FA-35 (1)).
+    std::array<Bits, kNI> fs;
+    std::array<bool, kNI> drive{};
+    for (unsigned j = 0; j < kNI; ++j) {
+      fs[j] = g_cg ? last[j] : word(j / 2);
+      drive[j] = !g_cg;
+      if (g_ctl == "lead") put(fs[j], c.fet_dec, "warp_id", r(32));
+    }
+    for (const D::Arrival &a : land) {
+      fs[a.slot] = msg_[a.tag];
+      drive[a.slot] = true;
+    }
+    // kill_valid now, its mask next cycle.
+    D::In in;
+    m->kill_valid = 0;
+    if (!g_cg) m->kill_warp_mask = uint32_t(rng());
+    if (kill_next) {
+      m->kill_warp_mask = kill_next->mask;
+      in.kill = kill_next;
+      kill_next.reset();
+    }
+    if (!quiet && r(1000) < kill && mt >= kill_block) {
+      m->kill_valid = 1;
+      in.kill_valid = true;
+      const unsigned k = unsigned(r(kNT));
+      uint32_t mask = uint32_t(rng() & rng());
+      for (unsigned q = 0; q < kNT; ++q) mask &= ~(1u << warp[q]);
+      mask |= 1u << warp[k];
+      if (r(3) == 0) mask |= 1u << warp[(k + 1) % kNT];
+      kill_next = D::Kill{mask, unsigned(r(4))};
+      kill_block = mt + 8;
+      ++kills;
+    }
+    // A tier-1 slot takes a new warp only when empty (D10).
+    for (unsigned k = 0; k < kNT; ++k)
+      if (live[k] == 0 && out[2 * k] == 0 && out[2 * k + 1] == 0 && r(8) == 0) {
+        unsigned w;
+        do {
+          w = unsigned(r(32));
+        } while ([&] {
+          for (unsigned q = 0; q < kNT; ++q) if (warp[q] == w) return true;
+          return false;
+        }());
+        warp[k] = w;
+      }
+    // The next arrivals: their valids now, within each slot's credits.
+    std::vector<D::Arrival> next;
+    m->fv = 0;
+    for (unsigned j = 0; j < kNI && !quiet; ++j)
+      if (out[j] < kD && r(100) < rate) {
+        D::Arrival a;
+        a.slot = j;
+        a.tier1 = j / 2;
+        a.warp = warp[j / 2];
+        a.tag = next_tag++;
+        Bits f = word(j / 2);
+        Rec rc = modelDecode(f);
+        // FET's share: a warp holds at most kDecqWarpMax uops, or one
+        // larger instruction alone, from empty (the borrow).
+        if (livu[a.tier1] != 0 && livu[a.tier1] + rc.sh.n > ccv::prov::kDecqWarpMax) {
+          --next_tag;
+          continue;
+        }
+        a.epoch = unsigned(get(f, c.fet_dec, "fetch_epoch"));
+        msg_[a.tag] = f;
+        recs[a.tag] = rc;
+        tier_of[a.tag] = a.tier1;
+        ++live[a.tier1];
+        livu[a.tier1] += rc.sh.n;
+        m->fv |= 1u << j;
+        ++out[j];
+        next.push_back(a);
+      }
+    for (unsigned j = 0; j < kNI; ++j) {
+      bool lead = false;
+      unsigned lw = 0;
+      for (const D::Arrival &a : next)
+        if (a.slot == j) { lead = true; lw = a.warp; }
+      if (g_ctl != "lead") {
+        put(fs[j], c.fet_dec, "warp_id", lw);
+        if (lead) drive[j] = true;
+      }
+      if (!drive[j]) continue;
+      last[j] = fs[j];
+      toWide(fs[j], m->fp, j * fbits);
+    }
+    // OOE's credit returns: one a cycle each slot.
+    m->uop_credit = 0;
+    for (unsigned s = 0; s < kNO; ++s)
+      if (!ret[s].empty() && ret[s].front() <= t) {
+        ret[s].pop_front();
+        m->uop_credit |= 1u << s;
+      }
+
+    // ---- what the RTL shows: the state before its edge ------------------
+    m->dec_core_clk = 0;
+    m->eval();
+    if (m->ptr != core->pointer())
+      fail("t=%llu: the pointer is %u, the model's %u", (unsigned long long)mt, unsigned(m->ptr),
+           core->pointer());
+    for (unsigned j = 0; j < kNI; ++j) {
+      const bool got = (m->fcr >> j) & 1u;
+      const bool want = g_ctl == "credit" ? cred_late[j] : cred_now[j];
+      if (got != want)
+        fail("t=%llu: fet_dec slot %u's credit is %u, the model's %u", (unsigned long long)mt, j,
+             got, want);
+      if (got) {
+        if (out[j] == 0) fail("t=%llu: a credit on fet_dec slot %u with none out", (unsigned long long)mt, j);
+        else --out[j];
+        ++credits;
+      }
+    }
+    checkPorts();
+
+    // ---- the model's cycle ---------------------------------------------
+    in.arrivals = land;
+    for (unsigned s = 0; s < kNO; ++s) in.cred[s] = ((m->cv >> s) & 1u) ? 2 : 0;
+    const D::Out o = core->cycle(mt, in);
+    for (size_t i = g_mfail; i < core->failures().size(); ++i)
+      if (i < 10) std::printf("dec_tb: model: %s\n", core->failures()[i].c_str());
+    g_mfail = unsigned(core->failures().size());
+    landed += land.size();
+    for (const auto *v : {&o.dropped, &o.freed})
+      for (uint64_t tag : *v) {
+        --live[tier_of[tag]];
+        livu[tier_of[tag]] -= recs[tag].sh.n;
+      }
+    for (unsigned j = 0; j < kNI; ++j) {
+      const unsigned total = owed[j] + o.release[j];
+      cred_late[j] = cred_now[j];
+      cred_now[j] = total != 0;
+      owed[j] = total ? total - 1 : 0;
+    }
+    exp_p = exp_v;
+    exp_v = {};
+    for (const D::Send &s : o.sends) {
+      if (exp_v[s.slot]) fail("t=%llu: the model sends twice on slot %u", (unsigned long long)mt, s.slot);
+      exp_v[s.slot] = s;
+      ++sends;
+      if (s.uop == 0) {
+        if (s.pair) ++pairs;
+        if (s.n > 1 && !s.pair && !s.fault) ++cracks;
+        if (s.fault && get(recs[s.tag].uops[0], c.dec_ooe, "cause") == kFaultIllegal) ++illegal;
+      }
+    }
+    land = next;
+    ++mt;
+
+    // ---- the edge ------------------------------------------------------
+    tick();
+  }
+
+  // The ports against the model's sends: the valid and lead fields of last
+  // cycle's sends now, the rest of the cycle before's.
+  void checkPorts() {
+    for (unsigned s = 0; s < kNO; ++s) {
+      const bool v = (m->uop_valid >> s) & 1u;
+      const Bits u = fromWide(m->uop_payload, s * ubits, ubits);
+      if (v != bool(exp_v[s])) {
+        fail("t=%llu: ccv_dec_ooe_uop slot %u's valid is %u, the model's %u%s", (unsigned long long)mt,
+             s, v, bool(exp_v[s]),
+             exp_v[s] ? (" (tag " + std::to_string(exp_v[s]->tag) + " uop " +
+                         std::to_string(exp_v[s]->uop) + ")").c_str() : "");
+      }
+      if (v) {
+        if (ret[s].size() >= kD) fail("t=%llu: slot %u sends past its credits", (unsigned long long)mt, s);
+        ret[s].push_back(t + 1 + r(slow_ + 1));
+      }
+      if (v && exp_v[s]) cmp(s, u, *exp_v[s], true);
+      if (exp_p[s]) cmp(s, u, *exp_p[s], false);
+    }
+  }
+
+  void cmp(unsigned s, const Bits &u, const D::Send &e, bool lead) {
+    const Rec &rc = recs[e.tag];
+    if (e.uop >= rc.uops.size()) return;
+    const Bits &x = rc.uops[e.uop];
+    const ChanDesc &cd = kChans[c.dec_ooe];
+    std::string diff;
+    for (unsigned fi = 0; fi < cd.nfields; ++fi) {
+      const FieldDesc &fd = cd.fields[fi];
+      const bool is_lead = !std::strcmp(fd.name, "warp_id") || !std::strcmp(fd.name, "fetch_epoch");
+      if (is_lead != lead) continue;
+      const unsigned w = fd.width < 64 ? fd.width : 64;
+      const uint64_t a = u.get(fd.lsb, w), b = x.get(fd.lsb, w);
+      if (a != b) {
+        char t2[128];
+        std::snprintf(t2, sizeof t2, " %s=%llx(model %llx)", fd.name, (unsigned long long)a,
+                      (unsigned long long)b);
+        diff += t2;
+      }
+    }
+    if (!diff.empty())
+      fail("t=%llu: slot %u, tag %llu (word %012llx) uop %u of %u%s:%s", (unsigned long long)mt, s,
+           (unsigned long long)e.tag, (unsigned long long)rc.instr, e.uop, e.n,
+           lead ? " lead" : "", diff.c_str());
+  }
+
+  std::map<uint64_t, Bits> msg_;
+  unsigned slow_ = 0;
+};
+
+}  // namespace
+
+int main(int argc, char **argv) {
+  uint64_t seed = 1, cycles = 100000;
+  std::string cg, vcdf;
+  for (int i = 1; i < argc; ++i) {
+    std::string a = argv[i];
+    if (a == "--seed" && i + 1 < argc) seed = std::strtoull(argv[++i], nullptr, 0);
+    else if (a == "--cycles" && i + 1 < argc) cycles = std::strtoull(argv[++i], nullptr, 0);
+    else if (a == "--control" && i + 1 < argc) g_ctl = argv[++i];
+    else if (a == "--cg" && i + 2 < argc) { cg = argv[++i]; vcdf = argv[++i]; }
+    else { std::fprintf(stderr, "dec_tb: unknown argument %s\n", a.c_str()); return 2; }
+  }
+  Bench b(seed);
+  b.ctx->commandArgs(argc, argv);
+  if (!cg.empty()) {
+    g_cg = true;
+    b.ctx->traceEverOn(true);
+    b.vcd.reset(new VerilatedVcdC);
+    b.m->trace(b.vcd.get(), 99);
+    b.vcd->open(vcdf.c_str());
+  }
+  b.reset();
+  if (!cg.empty()) {
+    const unsigned rate = cg == "idle" ? 0 : cg == "medium" ? 33 : 100;
+    b.slow_ = cg == "high" ? 2 : 6;
+    for (unsigned i = 0; i < 4000; ++i) b.cycle(rate, cg == "idle" ? 0 : 2, 0, cg == "idle");
+  } else {
+    // Phases: light, full rate with fast credits, full rate with slow
+    // credits (pairs wait, cracks split), and kills often.
+    for (uint64_t i = 0; i < cycles; ++i) {
+      const unsigned ph = unsigned((i / 2000) % 4);
+      b.slow_ = ph == 2 ? 12 : 2;
+      b.cycle(ph == 0 ? 30 : 95, ph == 3 ? 60 : 4, 0, false);
+    }
+    b.slow_ = 1;
+    for (unsigned i = 0; i < 400 && !b.core->idle(); ++i) b.cycle(0, 0, 0, true);
+    for (unsigned i = 0; i < 40; ++i) b.cycle(0, 0, 0, true);
+    for (unsigned j = 0; j < kNI; ++j)
+      if (b.out[j]) fail("after the drain FET still holds %u credits out on slot %u", b.out[j], j);
+  }
+  if (b.vcd) b.vcd->close();
+  b.m->final();
+  const D::Stats &st = b.core->stats();
+  std::printf("dec_tb: %llu cycles, %llu landed, %llu uops sent, %llu pairs, %llu cracks, "
+              "%llu illegal, %llu kills, %llu credits; model: pair_wait %llu, crack_split %llu, "
+              "bypass %llu, kill_drops %llu, held_drops %llu, kill_pair_half %llu, "
+              "kill_mid_crack %llu%s\n",
+              (unsigned long long)b.mt, (unsigned long long)b.landed, (unsigned long long)b.sends,
+              (unsigned long long)b.pairs, (unsigned long long)b.cracks,
+              (unsigned long long)b.illegal, (unsigned long long)b.kills,
+              (unsigned long long)b.credits, (unsigned long long)st.pair_wait,
+              (unsigned long long)st.crack_split, (unsigned long long)st.bypass,
+              (unsigned long long)st.kill_drops, (unsigned long long)st.held_drops,
+              (unsigned long long)st.kill_pair_half, (unsigned long long)st.kill_mid_crack,
+              g_ctl.empty() ? "" : (" (control " + g_ctl + ")").c_str());
+  if (g_mfail) std::printf("dec_tb: the model's assertions failed %u times\n", g_mfail);
+  if (g_fail) {
+    std::printf("dec_tb: FAIL (%u)\n", g_fail);
+    return 1;
+  }
+  if (g_mfail) {
+    std::printf("dec_tb: FAIL (model)\n");
+    return 3;
+  }
+  if (cg.empty() && (st.pair_wait == 0 || st.crack_split == 0 || st.bypass == 0 ||
+                     st.kill_drops == 0 || st.held_drops == 0 || b.pairs == 0 || b.illegal == 0)) {
+    std::printf("dec_tb: FAIL coverage: a bin is empty\n");
+    return 1;
+  }
+  std::printf("dec_tb: PASS\n");
+  return 0;
+}

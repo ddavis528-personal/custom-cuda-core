@@ -1,44 +1,50 @@
 #!/usr/bin/env bash
-# EI's DEC RTL benches under Verilator, assertions on (DEC tab D13, item
-# 11): each module against the DEC model. One PASS line each; any failure
-# fails the run.
-#   dec_slot: test/dec/dec_slot_tb.cpp, three seeds, every head's uops held
-#             to the model's decode (decodeWord, buildUops) and the queue,
-#             kill and credit timing to dec_core's; and its controls held
-#             (the held mask ignored), killq (the clear spares the queue),
-#             crack (one uop an instruction), sext (decodeWord's
-#             dec-no-sext), credit (credits a cycle late), each of which
-#             must fail, lead (warp_id with the payload, not the valid;
-#             FA-35 (1)), which must fail too, and upper (FET's bytes past the length nonzero),
-#             which dec_slot_instr_len must stop.
+# EI's DEC RTL bench under Verilator, assertions on (DEC tab D13, item 11):
+# four dec_slots and dec_emit (test/dec/dec_tbtop.sv) against the DEC model,
+# test/dec/dec_tb.cpp: every uop on ccv_dec_ooe_uop, its slot, cycle and
+# fields, every fet_dec credit and the pointer, cycle by cycle, three seeds.
+# One PASS line each; any failure fails the run. Then its controls, each of
+# which must fail: the model's breaks (skip-pointer, no-pair-wait,
+# split-pair, no-cursor, no-bypass, kill-spares-buffer, no-held,
+# late-release) and the bench's (sext, crack, credit, lead, killx) at the
+# ports; copy, which the selection copies' checker (dec_sel_copy) must
+# stop; and upper (FET's bytes past the length nonzero), which
+# dec_slot_instr_len must stop.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 B=build/dec-rtl; mkdir -p "$B"
 fail=0
 say() { printf '  %-52s %s\n' "$1" "$2"; }
-if ! test/dec/cg-build.sh dec_slot "$B/dec_slot" >"$B/dec_slot.build.log" 2>&1; then
-  say dec_slot "FAIL (build; $B/dec_slot.build.log)"; exit 1
+if ! test/dec/cg-build.sh dec "$B/dec" >"$B/dec.build.log" 2>&1; then
+  say dec "FAIL (build; $B/dec.build.log)"; exit 1
 fi
-tb=$B/dec_slot/tb
+tb=$B/dec/tb
 for seed in 1 2 3; do
-  if "$tb" --seed "$seed" --cycles 100000 >"$B/dec_slot.$seed.log" 2>&1 &&
-     grep -q ": PASS$" "$B/dec_slot.$seed.log"; then
-    say "dec_slot seed $seed" "PASS ($(grep -o '[0-9]* uops checked' "$B/dec_slot.$seed.log"))"
+  if "$tb" --seed "$seed" --cycles 100000 >"$B/dec.$seed.log" 2>&1 &&
+     grep -q ": PASS$" "$B/dec.$seed.log"; then
+    say "dec seed $seed" "PASS ($(grep -o '[0-9]* uops sent' "$B/dec.$seed.log"))"
   else
-    say "dec_slot seed $seed" "FAIL ($B/dec_slot.$seed.log)"; tail -5 "$B/dec_slot.$seed.log" | sed 's/^/    /'; fail=1
+    say "dec seed $seed" "FAIL ($B/dec.$seed.log)"; tail -5 "$B/dec.$seed.log" | sed 's/^/    /'; fail=1
   fi
 done
-for c in held killq crack sext credit lead; do
-  if ! "$tb" --cycles 20000 --control "$c" >"$B/dec_slot.$c.log" 2>&1; then
-    say "dec_slot control $c" "caught"
+# The port controls: caught only by a mismatch at the ports (exit 1), not
+# by the model's own assertions alone (exit 3).
+for c in skip-pointer no-pair-wait split-pair no-cursor no-bypass kill-spares-buffer no-held \
+         late-release sext crack credit killx; do
+  "$tb" --cycles 20000 --control "$c" >"$B/dec.$c.log" 2>&1
+  if grep -q "^dec_tb: FAIL t=" "$B/dec.$c.log"; then
+    say "dec control $c" "caught"
   else
-    say "dec_slot control $c" "NOT CAUGHT ($B/dec_slot.$c.log)"; fail=1
+    say "dec control $c" "NOT CAUGHT ($B/dec.$c.log)"; fail=1
   fi
 done
-if ! "$tb" --cycles 20000 --control upper >"$B/dec_slot.upper.log" 2>&1 &&
-   grep -q "Assertion failed in .*dec_slot_instr_len" "$B/dec_slot.upper.log"; then
-  say "dec_slot control upper" "caught"
-else
-  say "dec_slot control upper" "NOT CAUGHT ($B/dec_slot.upper.log)"; fail=1
-fi
+for c in lead:dec_slot_rx_one_warp copy:dec_sel_copy upper:dec_slot_instr_len; do
+  n=${c%%:*} a=${c#*:}
+  if ! "$tb" --cycles 20000 --control "$n" >"$B/dec.$n.log" 2>&1 &&
+     grep -q "$a" "$B/dec.$n.log"; then
+    say "dec control $n" "caught ($a)"
+  else
+    say "dec control $n" "NOT CAUGHT ($B/dec.$n.log)"; fail=1
+  fi
+done
 exit $fail

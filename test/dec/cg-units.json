@@ -1,5 +1,5 @@
 {
- "_comment": "Clock-gating and logic-depth units for EI's DEC RTL (tools/check-cg.py, tools/check-ngd.py; docs/rtl-coding-style.md; DEC tab D13). dec_slot is one tier-1 slot's receivers, decoders and queue (D13 (1), step 1: pop_i stands for the selection copy). Its bench is test/dec/dec_slot_tb.cpp in its --cg mode, built by test/dec/cg-build.sh: idle is reset and then no work, medium arrivals and pops on about a third of the cycles, high every cycle.",
+ "_comment": "Clock-gating and logic-depth units for EI's DEC RTL (tools/check-cg.py, tools/check-ngd.py; docs/rtl-coding-style.md; DEC tab D13). dec_slot is one tier-1 slot's receivers, decoders, queue and its selection copy (D13 (1), (6)); dec_emit the selection, its flops and the six uop senders. Their bench is test/dec/dec_tb.cpp in its --cg mode (four dec_slots and dec_emit, test/dec/dec_tbtop.sv), built by test/dec/cg-build.sh: idle is reset and then no work, medium arrivals on about a third of the cycles, high every cycle.",
  "units": [
   {
    "name": "dec_slot",
@@ -14,9 +14,29 @@
    "clock": "dec_core_clk",
    "reset": "!rst_n",
    "bench": {
-    "build": "test/dec/cg-build.sh dec_slot {dir}",
+    "build": "test/dec/cg-build.sh dec {dir}",
     "run": "{dir}/tb --cg {scenario} {vcd}",
-    "scope": "dec_slot_tbtop.u_slot"
+    "scope": "dec_tbtop.g_s[1].u_slot"
+   }
+  },
+  {
+   "name": "dec_emit",
+   "module": "dec_emit",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/generated/ccv_ops_pkg.sv",
+    "rtl/common/ccv_common_cr_nxt.sv",
+    "rtl/common/ccv_common_cr_go.sv",
+    "rtl/common/ccv_common_cr_src.sv",
+    "rtl/dec/dec_emit.sv"
+   ],
+   "params": {},
+   "clock": "dec_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/dec/cg-build.sh dec {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "dec_tbtop.u_emit"
    }
   }
  ]
