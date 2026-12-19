@@ -101,10 +101,26 @@ module syu_ans_tb (
   end
   assign qv = a.qv_q_cb03h;
   assign qa = a.ao_q_cb03h;
-  assign rsv = a.rsv_q_cb03h;
+  // The reservation, the bench's own count (no flop of ans's holds it: ans
+  // reads only its changes, into cfree): D's take a cycle on, less M's
+  // record D reserved for and a killed X's.
+  logic [4:0] rsv_n;
+  logic [2:0] rsv_r;
+  assign rsv_n = 5'(rsv_r) + 5'(frsv) - 5'(a.mres_cb02h) - 5'(a.xdec_cb02h);
+  always_ff @(posedge syu_core_clk)
+    if (!rst_n) rsv_r <= '0;
+    else begin
+      if (rsv_n[4] || rsv_n > 5'(ccv_params_pkg::CCV_CREDIT_DEPTH))
+        $fatal(1, "syu_ans_tb: the reservation %0d is out of range", $signed(rsv_n));
+      rsv_r <= rsv_n[2:0];
+    end
+  assign rsv = rsv_r;
   assign push = a.push_cb03h;
   assign push0 = a.push0_cb03h;
   assign pop = a.gpop_cb03h;
   assign px = a.px_q_cb03h;
-  assign pi = a.pi_q_cb03h;
+  always_comb begin
+    pi = '0;
+    for (int i = 0; i < 9; i++) if (a.ph_q_cb03h[i]) pi = 4'(i);
+  end
 endmodule

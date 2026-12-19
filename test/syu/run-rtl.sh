@@ -45,7 +45,7 @@ if CCV_TB_CONTROL=hold "$out/ans/tb" "${atraces[@]}" >"$out/ans-hold.log" 2>&1; 
 else
   echo "syu-rtl: bench control hold caught: $(grep -m1 'kill_ack' "$out/ans-hold.log" || tail -1 "$out/ans-hold.log")"
 fi
-for m in ANS_SELSWAP ANS_FETSLICE ANS_CX0LATE ANS_KILLKEEP ANS_KILLPOP ANS_ACKSTAYS; do
+for m in ANS_SELSWAP ANS_FETSLICE ANS_CX0LATE ANS_KILLKEEP ANS_KILLPOP ANS_ACKSTAYS ANS_NOLAG; do
   test/syu/cg-build.sh syu_ans "$out/ans-$m" "CCV_MUT_$m" >"$out/ans-$m-build.log" 2>&1 ||
     { echo "syu-rtl: mutant $m does not build"; tail -20 "$out/ans-$m-build.log"; exit 1; }
   if "$out/ans-$m/tb" "${atraces[@]}" >"$out/ans-$m.log" 2>&1; then
