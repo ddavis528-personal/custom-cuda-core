@@ -881,18 +881,6 @@ s = s.replace(a,
 rp("  assign fbvok_ca02h = (|fbe_ca02h) & !(|(fbv1_ca02h & fbbad_ca02h));\n",
    "  assign fbvok_ca02h = ekev_q_ca02h ? ((|fbe_ca02h) & !(|(fbv1_ca02h & fbbad_k1_ca02h))) :   // step 168\n"
    "                                      ((|fbe_ca02h) & !(|(fbv1_ca02h & fbbad_k0_ca02h)));\n")
-# step 170 (NGD-1): fbbad's in-flight term compared each in-flight id with
-# cid = enc32(t1h[u]), an encoder then six 5-bit compares. t1h[u] is one-hot
-# (t1h_oh), so the same test is |(t1h[u] & ifo), ifo the in-flight ids
-# decoded from flops alone. fbbo (the check copy, fbbad_fps) keeps ifhas.
-rp("  assign ifm_q_ca02h = ifdec(ifv_ca02h, ifi_q_ca02h, ifk_q_ca02h);\n",
-   "  assign ifm_q_ca02h = ifdec(ifv_ca02h, ifi_q_ca02h, ifk_q_ca02h);\n"
-   "  logic [NW-1:0] ifo_ca02h;   // step 170: the in-flight ids, decoded (no kill)\n"
-   "  assign ifo_ca02h = ifdec(ifv_ca02h, ifi_q_ca02h, '0);\n")
-_o = "((|t1h_q_ca02h[u]) & ifhas(ifv_ca02h, ifi_q_ca02h, cid_ca02h[u]));"
-_i = s.index("      fbbad_ca02h[u] = ")
-assert s[:_i].count(_o) == 1 and s[_i:].count(_o) == 3
-s = s[:_i] + s[_i:].replace(_o, "(|(t1h_q_ca02h[u] & ifo_ca02h));   // step 170")
 open(p, "w").write(s)
 PY
 rm -rf "$t"
