@@ -31,14 +31,14 @@ approved). Wake only on notices or Daniel.
   TI's MIU-model flip 024b0215a (run-lockstep atomkill_at1554 kpick-drop
   control dead). When TI/RI land the fix, merge it; our ececd059d gate may go
   red on the same control.
-- Register: WI tab rev 160, last minted WI-98, next WI-99 (bookmarks WA 225,
-  TI 923, IN 125, RAU 189, PI 65, SW 46, SI 15, OA 733). SW route rev 8 lists IN-127, OA 719, SI-6, WA 222 as unanswered:
-  ack them in WI-99 (no action; WA 222 = cclr_v budgets already held), with TI-936 (TI 923: DEPTH stays 4, count_q waiver is WA's/IN's). WA re:WI-98 ruled (a)
-  N=1: step 172 (2b953d365, w2, unpushed, untimed) implements it. Next: time
-  it (iii), then WI-99 to WA: (ii)'s control can't fail in sim (no fallback
-  during a kill; victim slot occupied in the gap). TI-935 (TI 922): TI-924
-  answers WI-94, cr_src pay_o required 0 at 3aa125f58 (ccr-183cc441-doowtf);
-  merge it (or SWEEP-15) before the rau_ctx move, then pmw/pmd/pmp out <= 6.
+- Register: WI tab rev 161, last minted WI-99, next WI-100 (bookmarks WA 225,
+  TI 923, IN 125, RAU 189, PI 65, SW 46, SI 15, OA 733). a71e24d97 pushed.
+  WI-99 (WA notified): step 172 (2b953d365, w2, unpushed) measured: rau_ctx
+  25.6 (fbr_q 25.6 via the res&hpkd clear; dcq 25.5, untouched by 172); fbgs
+  in fb_en gate ok; (ii)'s control unreachable, asked A/B/C; proposed P1
+  (registered fbr clear) and P2 (dcf from a registered decision). Acked
+  IN-127, OA 719, WA 222, TI-924/935/936; SI-6 not found. Wait for WA, then
+  the rau_ctx move (pay_o required 0 merged on w2, 2ec4a3ec3).
 - WA re:WI-93 (WA tab rev 220): GRANTED (a) count_q CG-4 waiver "credit": true
   (miu_out cn_cm14h precedent), max_flops 33 (24 + three thr_q groups of 3);
   pay_o dm 5 + rm 6 the same, credit, 11 flops; both charged to RAU's 2%.
