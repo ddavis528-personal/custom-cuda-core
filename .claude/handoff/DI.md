@@ -42,6 +42,14 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
+STATUS (container restarted; old $S, worktrees and logs gone): main = gate-scratch/DI-top 8a61292bd
+   (fast-forward over ee9962058): dcu_cred (MA 636 (2)), interim ccv_dcu + svh lockstep (DI-276), dcu_pfcfg
+   credit flop (DI-278 (3)), tp-idle per cycle (MA 637; DI-280 accepted by MA 638), tp classes in Core
+   (Core::tpEvents/tpMask, testTpKill) with dcu_test tp-<class>-fires / -dead-control (DI-281, rev 329,
+   answers MA 638), IN-134 merged (42935280c: interim sums, CCV-L23 kind keys, DCU svh scope; lint 0 over 329
+   files; DI-282 rev 330 .511907 answers IN). Being gated as ONE bundle (first measure of ccv_dcu's block sums,
+   NGD/CG on dcu_pfcfg). On green: push gate-scratch/DI-main; then the MA 630 exit items left: dcu_err (DI-75).
+   SVH set (hit): warm 0 div; cold/one-warm fail first "tp-idle: miss" at 1097/1191; flip, skew, msg caught.
 A000000000000000000000. #53 Phase 2d, the interim ccv_dcu (Daniel: "start on the ccv_dcu top"). Work in
    worktree $S/top (detached; tip 0d9904683 on gate-scratch/DI-top, parents bbab9a6ac, 49e16cdad, 019f7f8af;
    rtl/generated, sim/generated copied in from main, never checked in). Generator
@@ -354,8 +362,9 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 (IN-18; the gate skill).
 
 ## Register bookmarks
-Now: MI 256, MA 635, AR 589, OA 726, TI 903, OI 633, DA 157, RA 248, RI 170, WA 220, IS 250, CP 191,
-WI 156, PI 89, SW 45, IN 116, Conventions 24, DI 326. DI tab last row DI-278 (rev 326, m8yvbw8rqgz.505021, after DI-277 .504149; confirm by read).
+Now: MI 256, MA 636, AR 589, OA 726, TI 910, OI 633, DA 157, RA 248, RI 170, WA 220, IS 250, CP 191,
+WI 156, PI 89, SW 45, IN 118, Conventions 24, DI 330. DI tab last row DI-282 (rev 330, m8yvbw8rqgz.511907;
+DI-281 .510797, DI-280 .509303).
 Sweep 12-15 (read since): MI 221, MA 557, AR 513, OA 663, TI 784, OI 576, DA 144, RA 214, RI 143,
 WA 167, IS 217, CP 169, WI 117, PI 53, SW 31 (SWEEP-8 src 86671343e merged on main; DI rides SWEEP-9),
 IN 37 (node a6dde2ca-33a6), Conventions 24, DI 277. DI tab last row DI-229 (.421305): answers all 19 SW-route rows (MA 530-550, PI 48/50/51, RI 139 (4), TI 781); DI-228 (.420928) re:IN-38. 9036400fa SCOPED PASS, pushed.
