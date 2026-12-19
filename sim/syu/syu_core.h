@@ -134,6 +134,10 @@ struct Knobs {
   /// armed mwait is answered at once, as an early return the ISA allows
   /// (S0, SA-27), and nothing is sent to CRU. Binned syu_timed_no_cru.
   bool cru = true;
+  /// S14 (P5, SI-13): a context wins A only in a cycle its slice is not
+  /// clocked: no lead, no wake bit, no deferred clear. CCV_SYU_P5=0 drops
+  /// it, for the cycle comparison only.
+  bool p5 = true;
 };
 
 /// The hooks the block gives the core: the kernel's check bookkeeping and
@@ -198,6 +202,7 @@ struct Stats {
   uint64_t check_wait_peak = 0;        ///< the longest a check bit waited for its drain
   uint64_t d_hold_check_peak = 0;      ///< the longest one check hold (S5a (j))
   std::array<uint64_t, kChans> sent{}, credit_stall{};
+  std::array<uint64_t, kChans> p5_wait{};   ///< cycles P5 kept the lowest candidate from winning
   uint64_t idle_cycles = 0, cycles = 0;
 };
 
@@ -336,6 +341,10 @@ private:
   /// while it is above 0.
   int cru_free_ = int(kCreditDepth);
   unsigned rsv_kdec_ = 0;           ///< reserving reports the kill squashed (X, M): released after A
+  /// S14 (P5): the slices clocked this cycle (ctx_en), the leads for the
+  /// next (ev), and this cycle's winners (the won-deferred flops next).
+  uint32_t p5_busy_ = 0, p5_lead_ = 0, p5_won_ = 0;
+  void p5Leads(const Inputs &in);
   bool q_pre_empty_ = true;         ///< the cru FIFO was empty as the cycle started, before the kill
   /// D reserved this cycle (d_rsv_now_) and last cycle (d_rsv_last_): ans's
   /// counter takes D's reservation from front's take flop a cycle later, so

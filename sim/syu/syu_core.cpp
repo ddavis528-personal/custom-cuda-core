@@ -90,6 +90,11 @@ std::vector<Send> Core::cycle(uint64_t now, const Inputs &in_raw) {
   const KillQ kq = kq_;
   kq_ = KillQ{in.kill, in.kill_mask, in.kill_epoch};
   if (trace_) traceStart(in, kq);
+  // S14 (P5): the slices clocked this cycle are last cycle's leads and
+  // winners and the wake bits as the cycle starts; then this cycle's leads.
+  p5_busy_ = p5_lead_ | p5_won_ | twake_mask_ | mwake_mask_;
+  p5_won_ = 0;
+  p5Leads(in);
   // S16: kill_ack is ans's flop, from the state as the cycle starts.
   killCheck();
   // ans's FIFO-empty flop: the cancel reads it as the cycle starts; the
@@ -170,9 +175,58 @@ bool Core::holdsCtx(uint32_t mask) const {
   return (x_.valid && (mask >> x_.r.warp & 1u)) || (m_.valid && (mask >> m_.r.warp & 1u));
 }
 
+// S14 (P5): the slices this cycle's leads clock next cycle (syu_ctx's
+// ev): bar's X with a report that changes its context, front's O1 (op 1
+// its warp mask, op 0 its slot's valid contexts with an op 1 to the slot
+// in O2, ops 2 and 3 the warp), bar's C1 for the slot's contexts with a
+// barrier or phase lane waiting, and the kill's valid for every context
+// valid now or made valid by O2's op 1. All from the state as the cycle
+// starts, as the slices' flops hold it.
+void Core::p5Leads(const Inputs &in) {
+  auto changesCtx = [](unsigned k) { return k == kWait || k == kWaitPhase || k == kNanowait || k == kMwait || k == kArm; };
+  auto inSlot = [&](unsigned s) {
+    uint32_t m = 0;
+    for (unsigned c = 0; c != kCtx; ++c)
+      if (ctx_[c].valid && ctx_[c].slot % kSlots == s % kSlots) m |= 1u << c;
+    return m;
+  };
+  uint32_t l = 0;
+  if (x_.valid && changesCtx(x_.r.kind)) l |= 1u << (x_.r.warp % kCtx);
+  const uint32_t o2_alloc = o2_.valid && o2_.o.op == kAlloc ? o2_.o.warp_mask : 0u;
+  if (o1_.valid) {
+    const AllocOp &o = o1_.o;
+    if (o.op == kAlloc) l |= o.warp_mask;
+    else if (o.op == kFree) l |= inSlot(o.slot) | (o2_.valid && o2_.o.op == kAlloc && o2_.o.slot % kSlots == o.slot % kSlots ? o2_alloc : 0u);
+    else l |= 1u << (o.warp % kCtx);
+  }
+  if (c1_.valid) {
+    uint32_t m = inSlot(c1_.slot);
+    for (unsigned c = 0; c != kCtx; ++c)
+      if (m >> c & 1u) {
+        bool bp = false;
+        for (unsigned j = 0; j != kLanes; ++j) bp = bp || lw_[c][j].kind == kWBarrier || lw_[c][j].kind == kWPhase;
+        if (!bp) m &= ~(1u << c);
+      }
+    l |= m;
+  }
+  if (in.kill) {
+    uint32_t v = o2_alloc;
+    for (unsigned c = 0; c != kCtx; ++c) v |= uint32_t(ctx_[c].valid) << c;
+    l |= v;
+  }
+  p5_lead_ = l;
+}
+
 // -------------------------------------------------------------------- A --
 
 void Core::stageA(const Inputs &in, std::vector<Send> &out) {
+  // S14 (P5): a slice clocked this cycle is no candidate; it waits a cycle.
+  bool p5_seen[kChans] = {};
+  auto quiet = [&](unsigned c, unsigned k) {
+    if (!kn_.p5 || !(p5_busy_ >> c & 1u) || brk("syu-no-p5")) return false;
+    if (!p5_seen[k]) { p5_seen[k] = true; ++st_.p5_wait[k]; hit("syu_p5_wait"); }
+    return true;
+  };
   auto barPhaseWaiting = [&](unsigned c) {
     for (unsigned l = 0; l != kLanes; ++l)
       if (lw_[c][l].kind == kWBarrier || lw_[c][l].kind == kWPhase) return true;
@@ -207,9 +261,11 @@ void Core::stageA(const Inputs &in, std::vector<Send> &out) {
     if (!x.valid || x.resident) continue;
     const bool due = x.ready_pending || (x.pending && !barPhaseWaiting(c));
     if (!due) continue;
+    if (quiet(c, kRauReady)) continue;
     rau_want = true;
     if (!in.can[kRauReady]) break;
     answered(c, x.pending, "ccv_syu_rau_ready");
+    p5_won_ |= 1u << c;
     out.push_back({kRauReady, c, 0});
     tr_.snd_v[2] = 1, tr_.snd_warp[2] = uint8_t(c);
     x.pending = 0;
@@ -222,9 +278,11 @@ void Core::stageA(const Inputs &in, std::vector<Send> &out) {
   for (unsigned c = 0; c != kCtx; ++c) {
     Ctx &x = ctx_[c];
     if (!x.valid || !x.resident || !x.held || !x.pending || barPhaseWaiting(c)) continue;
+    if (quiet(c, kOoeRel)) continue;
     ooe_want = true;
     if (!in.can[kOoeRel]) break;
     answered(c, x.pending, "ccv_syu_ooe_rel");
+    p5_won_ |= 1u << c;
     out.push_back({kOoeRel, c, 0});
     tr_.snd_v[0] = 1, tr_.snd_warp[0] = uint8_t(c);
     x.pending = 0;
@@ -237,9 +295,11 @@ void Core::stageA(const Inputs &in, std::vector<Send> &out) {
   for (unsigned c = 0; c != kCtx; ++c) {
     Ctx &x = ctx_[c];
     if (!x.valid || !x.resident || x.held || !x.pending) continue;
+    if (quiet(c, kFetRel)) continue;
     fet_want = true;
     if (!in.can[kFetRel]) break;
     answered(c, x.pending, "ccv_syu_fet_rel");
+    p5_won_ |= 1u << c;
     out.push_back({kFetRel, c, x.pending});
     tr_.snd_v[1] = 1, tr_.snd_warp[1] = uint8_t(c);
     x.pending = 0;
@@ -268,7 +328,9 @@ void Core::stageA(const Inputs &in, std::vector<Send> &out) {
     for (unsigned c = 0; c != kCtx; ++c) {
       Ctx &x = ctx_[c];
       if (!x.cancel_pending) continue;
+      if (quiet(c, kCruWait)) continue;
       if (brk("syu-no-op1-cancel")) { x.cancel_pending = false; break; }
+      p5_won_ |= 1u << c;
       out.push_back({kCruWait, c, 0});
       tr_.snd_v[3] = 1, tr_.snd_warp[3] = uint8_t(c);
       x.cancel_pending = false;

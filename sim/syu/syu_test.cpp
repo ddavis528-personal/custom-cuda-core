@@ -157,6 +157,26 @@ void tNeverArrived(Rig &t, Result &res) {
   EXPECT(t.bin("syu_wait_never_arrived") == 1);
 }
 
+// S14 (P5): a context wins A only in a cycle its slice is not clocked.
+// Warp 1's met wait would be sent at R + 4 (tBasic); a twake for it lands
+// in the wake mask that cycle, so it waits a cycle, and warp 0's answer
+// (due at R + 5, the lower context) goes first.
+void tP5(Rig &t, Result &res) {
+  t.cta(2);
+  t.report(0, kArrive, 0, ~0u); t.step();
+  t.report(0, kWait, 0, ~0u); t.step();
+  t.step(3);
+  const uint64_t r = t.now;
+  t.report(1, kArrive, 0, ~0u); t.step();
+  t.report(1, kWait, 0, ~0u); t.step();
+  t.step(2);
+  t.in.twake = true; t.in.twake_id = 1; t.step(6);
+  const auto a0 = t.on(kFetRel, 0), a1 = t.on(kFetRel, 1);
+  EXPECT(a0.size() == 1 && a0[0].at == r + 6);
+  EXPECT(a1.size() == 1 && a1[0].at == r + 7);
+  EXPECT(t.bin("syu_p5_wait") >= 1);
+}
+
 // FA-12 (2): guard-false lanes are answered at once, the rest park.
 void tGuardFalse(Rig &t, Result &res) {
   t.cta(2);
@@ -848,7 +868,7 @@ const std::vector<std::pair<const char *, Test>> kTests = {
     {"demote", tDemote}, {"kill", tKill}, {"late-report", tLateReport}, {"order", tOrder},
     {"credit", tCredit}, {"finish", tFinish}, {"area", tArea},
     {"re-wait", tReWait}, {"op-behind", tOpBehind}, {"drain-yield", tDrainYield},
-    {"injected-op1", tInjectedOp1}, {"high-contexts", tHighCtx},
+    {"injected-op1", tInjectedOp1}, {"high-contexts", tHighCtx}, {"p5", tP5},
 };
 
 // --trace-ends only: syu_ans's bench's corners (S16), which need the ends'
@@ -957,6 +977,7 @@ const char *const kControls[] = {
     "syu-inject-id-16", "syu-inject-id-count", "syu-no-check-hold",
     "syu-check-hold-exits-only", "syu-inject-early-release",
     "syu-bar-no-parity", "syu-op-at-d", "syu-drain-no-yield",   // S14 (P1 to P3)
+    "syu-no-p5",                                                  // S14 (P5)
 };
 
 /// Runs the suite; returns the failures.
@@ -1007,7 +1028,7 @@ const char *const kBins[] = {
     "syu_credit_stall_ooe", "syu_credit_stall_fet", "syu_credit_stall_rau",
     "syu_cru_wait_sent", "syu_cru_cancel", "syu_twake_release", "syu_mwake_release",
     "syu_wake_pending_hit", "syu_mwait_unarmed", "syu_cancel_at_mwake", "syu_cancel_at_op1",
-    "syu_stale_twake", "syu_ready_on_op2", "syu_ready_deferred", "syu_ready_none_timed",
+    "syu_stale_twake", "syu_p5_wait", "syu_ready_on_op2", "syu_ready_deferred", "syu_ready_none_timed",
     "syu_kill_ack", "syu_kill_with_waiters", "syu_kill_timer_live",
     "syu_op1_after_kill", "syu_op2_after_kill", "syu_op3_after_kill", "syu_op_restore",
     "syu_completion_bypass", "syu_fwd_m", "syu_fwd_w",
