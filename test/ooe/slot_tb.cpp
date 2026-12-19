@@ -26,10 +26,12 @@
 // ret-late (two cycles behind) and xr-late (one; the model's xr is already
 // a cycle behind its ret) past ooe_rob_w's one edge, OA 639: ooe_slot's
 // ret_held_one_edge and xr_rises_with_ret refuse them. OA
-// 604's hold (mpw, mpa) has no control here: no test reaches it (a drained
-// never goes in its own map's cycle, and a map waiting past the pick at the
-// next needs three maps in two cycles), so its assertion free_map_wait and
-// ooe_ratmap's release-early control stand for it.
+// 604's hold (mpw, mpa): no model test reaches it (a drained never goes in
+// its own map's cycle, and a map waiting past the pick at the next needs
+// three maps in two cycles), so a directed case after the random ones
+// (OA 715 (2)) drives one slot to DRAINING and holds its map waiting (mpw)
+// for three cycles: its drained must wait for them and go the cycle mpw
+// falls. The control mpw-drop never drives mpw, and the drained goes early.
 //
 // With --cg <scenario> <vcd> it runs that scenario (test/ooe/cg_trace.h)
 // and dumps the VCD its clock-gating unit measures, checking as ever.
@@ -199,6 +201,13 @@ void drive(const Core::SlotLog &e, const Core::SlotLog *nx) {
   if (dut->ntc_cq02h != e.ntc) fail("squash and notice differ", 0, dut->ntc_cq02h, e.ntc);
   if (dut->map_cq02h != e.map) fail("maps differ", 0, dut->map_cq02h, e.map);
   if (dut->rel_cq02h != e.release) fail("releases differ", 0, dut->rel_cq02h, e.release);
+  // OI-427: rsl, each slot a restore-allocate loaded at this edge.
+  {
+    uint32_t rsl = 0;
+    for (const auto &a : e.alloc)
+      if (a.op == 2) rsl |= 1u << a.slot;
+    if (dut->rsl_cq02h != rsl) fail("restore-allocate loads differ", 0, dut->rsl_cq02h, rsl);
+  }
   if (dut->dmh_cq02h != e.dmh) fail("held demotes differ", 0, dut->dmh_cq02h, e.dmh);
   uint32_t drn = 0, ref = 0, kept = 0;
   for (const auto &d : e.drained) {
@@ -293,6 +302,38 @@ void post(const Core &c) {
   if (!l.ran) return;
   push(l);
 }
+// OA 715 (2): the map-wait hold, directed (see the header).
+unsigned long long mw_held = 0;
+void testMapWait() {
+  resetDut();
+  const auto at = [&](bool ev_l) { dut->ev_l_cq00h = ev_l; tick(); dut->al_v_cq01h = 0; dut->dm_v_cq01h = 0; };
+  dut->ev_l_cq00h = 1;
+  tick();   // the launch's lead
+  dut->al_v_cq01h = 1;
+  setField(dut->al_slot_cq01h, 0, LS, 0);
+  setField(dut->al_op_cq01h, 0, 2, 1);
+  setField(dut->al_warp_cq01h, 0, LW, 5);
+  at(true);   // the launch, with the demote's lead
+  if (getField(dut->st_cq02h, 0, 3) == 0) { fail("map-wait case: the launch did not load slot 0", 0, 0, 1); return; }
+  dut->dm_v_cq01h = 1;
+  setField(dut->dm_warp_cq01h, 0, LW, 5);
+  at(false);   // the demote: a notice
+  if (!(dut->ntc_cq02h & 1u)) { fail("map-wait case: the demote gave no notice", 0, dut->ntc_cq02h, 1); return; }
+  at(false);   // the notice in flight: it lands a cycle later at the earliest (lnd_after_ntc)
+  dut->lnd_cq01h = 1;
+  at(false);   // landed, the ROB empty: the map
+  if (!(dut->map_cq02h & 1u)) { fail("map-wait case: no map", 0, dut->map_cq02h, 1); return; }
+  for (unsigned k = 0; k != 3; ++k) {
+    dut->mpw_cq01h = control == "mpw-drop" ? 0 : 1;   // the map waits past ooe_ratmap's pick
+    at(false);
+    if (dut->drn_cq02h & 1u) { fail("drained while its map waits in ooe_ratmap (OA 604)", 0, dut->drn_cq02h, 0); return; }
+    ++mw_held;
+  }
+  dut->mpw_cq01h = 0;
+  at(false);
+  if (!(dut->drn_cq02h & 1u)) fail("map-wait case: no drained once the map was picked", 0, dut->drn_cq02h, 1);
+  dut->lnd_cq01h = 0;
+}
 } // namespace
 
 int main(int argc, char **argv) {
@@ -306,15 +347,16 @@ int main(int argc, char **argv) {
   if (cg.on()) cg.open(*dut, vcd);
   const int model_fails = cg.on() ? cg.run(seeds, pre, post) : ooeTestScenario("slot", seeds, 0, pre, post, nullptr);
   flushPend(nullptr);
+  if (!cg.on()) testMapWait();
   cg.close();
   dut->final();
   std::printf("slot_tb control=%s seeds=%u cores=%llu (skipped: other slots or a model control=%llu) cycles=%llu allocs=%llu/%llu/%llu/%llu "
               "(free/launch/ralloc/ract, max %llu a cycle) demotes=%llu (max %llu) refused=%llu held-at-atomic=%llu "
               "kills=%llu acks=%llu (naming none=%llu) notices=%llu maps=%llu drained=%llu releases=%llu "
-              "pc_kept=%llu map-waits=%llu protocol-error cores left=%llu mismatches=%llu model_failures=%d\n",
+              "pc_kept=%llu map-waits=%llu (directed held %llu) protocol-error cores left=%llu mismatches=%llu model_failures=%d\n",
               control.empty() ? "none" : control.c_str(), seeds, cores, skipped, cycles, allocs[0], allocs[1], allocs[2],
               allocs[3], max_al, demotes, max_dm, refused, held_dm, kills, acks, acks_now, ntcs, maps, drains, rels,
-              kept_drains, map_waits, proto_skipped, mismatches, model_fails);
+              kept_drains, map_waits, mw_held, proto_skipped, mismatches, model_fails);
   const int rc = mismatches || model_fails ? 1 : 0;
   dut.reset();
   ctx.reset();

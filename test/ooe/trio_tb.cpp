@@ -47,7 +47,8 @@
 // (select's mask of last cycle's grants removed, CCV_CHECK_SCHED's
 // ctl_regrant: ooe_sched's no_regrant assertion must name it; OA 509),
 // no-hold (select's ret hold removed, ctl_nohold: ooe_sched's ret_holds
-// assertion must name it; OA 510).
+// assertion must name it; OA 510), copy-drift (select's request copy 1
+// cleared after each edge: ooe_sched's select_copies must name it; OA-655).
 //
 // ooe_sched's idle-R force (RA-17): the runs above have no migration
 // under idle_r_k, so testIdleR's (three warps keeping R busy beside warp
@@ -275,11 +276,22 @@ void tick() {
     dut->eval();
   }
   // no-force: ooe_sched's idle-R force register and select's per-entry
-  // copies of it (fcp) cleared after every edge, the migration lead kept,
-  // so its idle_r assertion must fire.
+  // copies of it (fcpk, one register per 8 RCU entries, OA 646) cleared
+  // after every edge, the migration lead kept, so its idle_r assertion must
+  // fire.
   if (control == 8) {
+    static_assert((TR_NR + 7) / 8 == 4, "no-force clears g_fcp[0..3]: one per 8 RCU entries");
     r->ooe_trio__DOT__u_sched__DOT__force_cq04h = 0;
-    r->ooe_trio__DOT__u_sched__DOT__fcp_cq04h = 0;
+#define TR_FCPK(k) r->ooe_trio__DOT__u_sched__DOT__g_idle_r__DOT__g_fcp__BRA__##k##__KET____DOT__fcpk_cq04h = 0
+    TR_FCPK(0); TR_FCPK(1); TR_FCPK(2); TR_FCPK(3);
+#undef TR_FCPK
+    dut->eval();
+  }
+  // copy-drift: select's request copy 1 (g_rqc, OA-655) cleared after every
+  // edge, so section 1's picks see no requests; ooe_sched's select_copies
+  // assertion must name it.
+  if (control == 15) {
+    r->ooe_trio__DOT__u_sched__DOT__g_rqc__BRA__1__KET____DOT__rqk_cq03h = 0;
     dut->eval();
   }
   cg.dump();
@@ -458,7 +470,7 @@ void hook(const Core &c) {
     const bool v = e < sw.sel_valid.size() && sw.sel_valid[e];
     setBit(dut->vel_cq03h, e, v && sw.sel_elig[e]);
     setBit(dut->siss_cq03h, e, v && sw.sel_iss[e]);
-    for (unsigned j = 0; j != N; ++j) setBit(dut->sdep_cq03h, e * N + j, v && !sw.sel_conf[e] && j == e);
+    setBit(dut->semp_cq03h, e, !v || sw.sel_conf[e]);
     setField(dut->sslot_cq03h, e * LS, LS, v ? sw.sel_slot[e] : 0);
     // An MIU-class row keeps its footprint until rewritten (ooe_rs frees a
     // row a cycle after its grant; RS free lag 1): ooe_sched reads a
@@ -726,7 +738,7 @@ int main(int argc, char **argv) {
     control = n == "no-msd" ? 1 : n == "no-miss-lead" ? 2 : n == "late-leads" ? 3 : n == "no-alloc-lead" ? 4
             : n == "no-ret-hold" ? 5 : n == "no-rep-lead" ? 6 : n == "no-idle-r" ? 7 : n == "no-force" ? 8
             : n == "pay-port" ? 9 : n == "no-home" ? 10 : n == "pay-with-valid" ? 11
-            : n == "no-c9h" ? 12 : n == "regrant" ? 13 : n == "no-hold" ? 14 : 0;
+            : n == "no-c9h" ? 12 : n == "regrant" ? 13 : n == "no-hold" ? 14 : n == "copy-drift" ? 15 : 0;
     if (!control) { std::fprintf(stderr, "trio_tb: unknown control %s\n", c); return 2; }
   }
   const unsigned seeds = argc > 1 ? unsigned(std::atoi(argv[1])) : 25;

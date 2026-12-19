@@ -264,7 +264,8 @@ void hook(const Core &c) {
     setField(dut->ren_pname_cq01h, k * PW, PW, r.pname);
     for (unsigned i = 0; i != 2; ++i) setField(dut->ren_pq_cq01h, (k * 2 + i) * 2, 2, r.pq[i]);
     if (r.rst) {
-      setBit(dut->rstl_cq00h, r.slot, control != "no-lead");
+      // rstl-drop (piece (f)): the restore lead alone dropped, rst_led must fire.
+      setBit(dut->rstl_cq00h, r.slot, control != "no-lead" && control != "rstl-drop");
       ++rst_writes;
     } else {
       const unsigned j = taken[r.slot]++;

@@ -3,12 +3,15 @@
 // Drives rtl/rcu/rcu_mem.sv and holds it, cycle by cycle, to a value model
 // of the memop operand assembly (Lane and memory paths tab, Memop operands;
 // the RCU model's issueMem, sim/rcu/rcu_core.cpp): the address valid in
-// A+1 on each memop's lead pipe's slot and its payload in A+2
-// (rcu_mem.sv, "Port timing"), and the wake a cycle ahead of the valid.
+// A+1 on each memop's address slot and its payload in A+2 (rcu_mem.sv,
+// "Port timing"), and the wake a cycle ahead of the valid. The address
+// slot is the data register's lowest pipe (a load's dst_pos, a store's
+// data src_pos), else the issue slot (RA-268, RA-270).
 //
 // Each cycle a group of P-slot memops: disjoint footprints, each one's
 // lowest pipe its slot, at times non-contiguous; the footprint's other
-// pipes' slots are continuations (valid, no memop). Loads, stores,
+// pipes' slots are continuations (valid, no memop). The data at times
+// above the base, so the address moves up from the issue slot. Loads, stores,
 // predicate loads and stores, fences; slot-form memops with no base,
 // memops with no index; operands at every width and position inside the
 // footprint, sources shared at times. Leads at times a superset of what
@@ -19,8 +22,9 @@
 // checked); a missing base or index must be 0.
 //
 // Runs: random traffic. --cg <idle|medium|high> <vcd> runs one clock-gating
-// scenario (tools/check-cg.py). --control <align|pstlane> expects a wrong
-// rule (operands not right-aligned; a predicate store's word in lane 1):
+// scenario (tools/check-cg.py). --control <align|pstlane|addr-lead>
+// expects a wrong rule (operands not right-aligned; a predicate store's
+// word in lane 1; the address on the issue slot, the footprint's lowest):
 // the run must fail (test/rcu/run-rtl.sh). Exit 0 only with no mismatch.
 //===----------------------------------------------------------------------===//
 #include "Vrcu_mem.h"
@@ -85,6 +89,7 @@ struct Op {
   unsigned opc = 0, drow = 0;   // the payload the module decodes (test/rcu/dec_tb.h)
   unsigned sl[kM] = {3, 3, 3};   // base, index, data: source, 3 none
   unsigned spos[3]{}, swid[3]{};
+  unsigned dpos = 0, dwid = 0, os = 0;   // dst position and width; the address slot
   uint32_t act = 0, pst = 0;
 };
 struct Group {
@@ -165,6 +170,8 @@ struct Bench {
           put(dut->spos_cr02h, 6 * j + 2 * i, 2, o.spos[i]);
           put(dut->swid_cr02h, 6 * j + 2 * i, 2, o.swid[i]);
         }
+        put(dut->dpos_cr02h, 2 * j, 2, o.dpos);
+        put(dut->dwid_cr02h, 2 * j, 2, o.dwid);
         put(dut->tag_cr02h, kWT * j, kWT, o.tag);
       }
     else
@@ -190,6 +197,9 @@ struct Bench {
     return w;
   }
 
+  // The slot slot j's memop's address goes out on.
+  unsigned oslot(const Op &o, unsigned j) const { return control == "addr-lead" ? j : o.os; }
+
   void check() {
     const uint64_t c = cyc;
     // The wake, a cycle after the issue wake.
@@ -200,7 +210,7 @@ struct Bench {
       unsigned v = 0;
       if (x)
         for (unsigned j = 0; j < kK; ++j)
-          if (x->v[j] && x->op[j].mem) v |= 1u << j;
+          if (x->v[j] && x->op[j].mem) v |= 1u << oslot(x->op[j], j);
       eq("valid", dut->mv_cr03h, v);
     }
     // A+2: each memop's payload.
@@ -208,16 +218,17 @@ struct Bench {
       for (unsigned j = 0; j < kK; ++j) {
         if (!x->v[j] || !x->op[j].mem) continue;
         const Op &o = x->op[j];
-        eq("rob_tag", get(dut->mtag_cr04h, kWT * j, kWT), o.tag, j);
-        eq("active_mask", get(dut->mam_cr04h, kN * j, kN), o.act, j);
+        const unsigned s = oslot(o, j);   // the address slot; act and pst are the issue slot's
+        eq("rob_tag", get(dut->mtag_cr04h, kWT * s, kWT), o.tag, s);
+        eq("active_mask", get(dut->mam_cr04h, kN * s, kN), o.act, s);
         if (o.kind == Fence) continue;
         for (unsigned l = 0; l < kN; ++l) {
-          eq("base", dut->mbase_cr04h[j * kN + l], opnd(*x, j, 0, l), j, l);
-          eq("index", dut->midx_cr04h[j * kN + l], opnd(*x, j, 1, l), j, l);
-          if (o.kind == Store) eq("store_data", dut->msd_cr04h[j * kN + l], opnd(*x, j, 2, l), j, l);
+          eq("base", dut->mbase_cr04h[s * kN + l], opnd(*x, j, 0, l), s, l);
+          eq("index", dut->midx_cr04h[s * kN + l], opnd(*x, j, 1, l), s, l);
+          if (o.kind == Store) eq("store_data", dut->msd_cr04h[s * kN + l], opnd(*x, j, 2, l), s, l);
           if (o.kind == PStore) {
             const unsigned l0 = control == "pstlane" ? 1 : 0;
-            eq("store_data", dut->msd_cr04h[j * kN + l], l == l0 ? o.pst : 0, j, l);
+            eq("store_data", dut->msd_cr04h[s * kN + l], l == l0 ? o.pst : 0, s, l);
           }
         }
       }
@@ -241,7 +252,7 @@ struct Gen {
   unsigned tag = 0;
   // Coverage.
   unsigned cov_kind[5]{}, cov_noidx = 0, cov_slot = 0, cov_w16 = 0, cov_w8 = 0, cov_split = 0,
-           cov_cont = 0, cov_multi = 0, cov_super = 0, cov_shared = 0, cov_atom = 0;
+           cov_cont = 0, cov_multi = 0, cov_super = 0, cov_shared = 0, cov_atom = 0, cov_moved = 0;
   explicit Gen(uint64_t seed) : r(seed) {}
   bool p(double q) { return std::uniform_real_distribution<double>(0, 1)(r) < q; }
   unsigned u(unsigned n) { return unsigned(r() % n); }
@@ -324,6 +335,13 @@ struct Gen {
         if (o.swid[s] == 1) ++cov_w16;
         if (o.swid[s] == 2) ++cov_w8;
       }
+      // The destination (don't-care unless the op writes a GPR) and the
+      // address slot: the data's lowest pipe, else the issue slot.
+      o.dpos = u(4);
+      o.dwid = u(3);
+      if (oc.gdst) place(f, o.dwid, o.dpos);
+      o.os = oc.gdst ? o.dpos : o.kind != Fence && o.sl[2] != 3 ? o.spos[o.sl[2]] : j;
+      if (o.os != j) ++cov_moved;
       if (o.kind != Fence && o.sl[1] == 3) ++cov_noidx;
       if (o.kind == Load && o.sl[0] == 3) ++cov_slot;
       if (p(0.2)) {
@@ -374,16 +392,16 @@ int run(const std::string &scenario, const char *vcd, const std::string &control
   for (unsigned i = 0; i < 6; ++i) b.step();
   if (scenario != "idle") {
     bool cov = gen.cov_noidx && gen.cov_slot && gen.cov_w16 && gen.cov_w8 && gen.cov_split && gen.cov_cont &&
-               gen.cov_multi && gen.cov_super && gen.cov_atom;
+               gen.cov_multi && gen.cov_super && gen.cov_atom && gen.cov_moved;
     // shared (two operands of one source) is counted, not required: no
     // opcode's operand map reads a source twice (rcu_dec_pkg).
     for (unsigned k = 0; k < 5; ++k) cov = cov && gen.cov_kind[k];
     if (!cov) {
       std::fprintf(stderr, "rcu_mem: coverage: load %u store %u pload %u pstore %u fence %u noidx %u slot %u "
-                           "w16 %u w8 %u split %u cont %u multi %u super %u shared %u atom %u\n",
+                           "w16 %u w8 %u split %u cont %u multi %u super %u shared %u atom %u moved %u\n",
                    gen.cov_kind[0], gen.cov_kind[1], gen.cov_kind[2], gen.cov_kind[3], gen.cov_kind[4],
                    gen.cov_noidx, gen.cov_slot, gen.cov_w16, gen.cov_w8, gen.cov_split, gen.cov_cont,
-                   gen.cov_multi, gen.cov_super, gen.cov_shared, gen.cov_atom);
+                   gen.cov_multi, gen.cov_super, gen.cov_shared, gen.cov_atom, gen.cov_moved);
       ++b.fails;
     }
   }

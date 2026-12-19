@@ -331,6 +331,8 @@ package rcu_dec_pkg;
       151: c = 27'h7e12000;   // SRD
       152: c = 27'h7e12000;   // SRD
       153: c = 27'h7e12000;   // SRD
+      154: c = 27'h7e0c000;   // BAR_INIT
+      155: c = 27'h7e0d800;   // BAR_WAIT_PHASE
       511: c = pcopy ? 27'h7e0c806 : 27'h7e0c805;   // copy-only (A-38)
       default: c = 27'h0000007;
     endcase
@@ -555,8 +557,8 @@ package rcu_dec_pkg;
       7: t = 27'h7e4e801;
       8: t = 27'h7e12000;
       9: t = 27'h7e12000;
-      10: t = 27'h0000007;
-      11: t = 27'h0000007;
+      10: t = 27'h7e0c000;
+      11: t = 27'h7e0d800;
       12: t = 27'h0000007;
       13: t = 27'h0000007;
       14: t = 27'h0000007;
