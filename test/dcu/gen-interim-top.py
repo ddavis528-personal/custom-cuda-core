@@ -33,12 +33,13 @@ import tempfile
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
 # name: (module, count, the bank: a strap port tied to the instance index (MA 645 (c),
-# IN-138), or an index parameter (upper case) where the strap fails only because
-# the constant no longer folds (rtl-coding-style.md, Per-instance constants, step 4))
+# IN-138), or an index parameter (upper case; rtl-coding-style.md, Per-instance
+# constants, step 4; none since MA 649: nothing folds through a port, and every
+# bank's module meets its stage unfolded))
 INST = [
     ("cap", "dcu_cap", 4, None),
     ("btag", "dcu_btag", 8, "bank_cr00h"),
-    ("bctl", "dcu_bctl", 8, "BANK"),
+    ("bctl", "dcu_bctl", 8, "bank_cr00h"),
     ("bdat", "dcu_bdat", 8, None),
     ("bord", "dcu_bord", 8, "bank_cr00h"),
     ("bstd", "dcu_bstd", 8, "bank_cr00h"),

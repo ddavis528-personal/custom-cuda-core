@@ -79,7 +79,7 @@
 #include <vector>
 
 #ifndef BCTL_BK
-#define BCTL_BK 0   // the bank this build drives (its BANK; cg-build.sh dcu_bctl_bk<k>, MA 647)
+#define BCTL_BK 0   // the bank this build drives (its strap bank_cr00h; cg-build.sh dcu_bctl_bk<k>, MA 647/649)
 #endif
 
 namespace {
@@ -510,6 +510,7 @@ struct Bench {
     dut->rgv_cc04h = 0;
   }
   void reset() {
+    dut->bank_cr00h = kBank;   // the strap, as ccv_dcu ties it (MA 649)
     dut->rst_n = 0;
     quiet();
     for (unsigned i = 0; i < 4; ++i) edge();

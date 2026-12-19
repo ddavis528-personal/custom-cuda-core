@@ -1668,9 +1668,10 @@ module ccv_dcu (
     .vtl_cc04h(btag7_vtl_cc04h),
     .vtp_cc04h(btag7_vtp_cc04h)
   );
-  dcu_bctl #(.BANK(0)) u_bctl0 (
+  dcu_bctl u_bctl0 (
     .dcu_core_clk(gclk),
     .rst_n(rst_n),
+    .bank_cr00h(3'd0),
     .rv_cc01h({miu_dcu_req_s3_valid, miu_dcu_req_s2_valid, miu_dcu_req_s1_valid, miu_dcu_req_s0_valid}),
     .lsb_cc01h({miu_dcu_req_s3_payload.lead_set_index[2:0], miu_dcu_req_s2_payload.lead_set_index[2:0], miu_dcu_req_s1_payload.lead_set_index[2:0], miu_dcu_req_s0_payload.lead_set_index[2:0]}),
     .lsi_cc02h({cap3_lsi_cc02h, cap2_lsi_cc02h, cap1_lsi_cc02h, cap0_lsi_cc02h}),
@@ -1803,9 +1804,10 @@ module ccv_dcu (
     .rvp_cc04h(bctl0_rvp_cc04h),
     .rvs_cc04h(bctl0_rvs_cc04h)
   );
-  dcu_bctl #(.BANK(1)) u_bctl1 (
+  dcu_bctl u_bctl1 (
     .dcu_core_clk(gclk),
     .rst_n(rst_n),
+    .bank_cr00h(3'd1),
     .rv_cc01h({miu_dcu_req_s3_valid, miu_dcu_req_s2_valid, miu_dcu_req_s1_valid, miu_dcu_req_s0_valid}),
     .lsb_cc01h({miu_dcu_req_s3_payload.lead_set_index[2:0], miu_dcu_req_s2_payload.lead_set_index[2:0], miu_dcu_req_s1_payload.lead_set_index[2:0], miu_dcu_req_s0_payload.lead_set_index[2:0]}),
     .lsi_cc02h({cap3_lsi_cc02h, cap2_lsi_cc02h, cap1_lsi_cc02h, cap0_lsi_cc02h}),
@@ -1938,9 +1940,10 @@ module ccv_dcu (
     .rvp_cc04h(bctl1_rvp_cc04h),
     .rvs_cc04h(bctl1_rvs_cc04h)
   );
-  dcu_bctl #(.BANK(2)) u_bctl2 (
+  dcu_bctl u_bctl2 (
     .dcu_core_clk(gclk),
     .rst_n(rst_n),
+    .bank_cr00h(3'd2),
     .rv_cc01h({miu_dcu_req_s3_valid, miu_dcu_req_s2_valid, miu_dcu_req_s1_valid, miu_dcu_req_s0_valid}),
     .lsb_cc01h({miu_dcu_req_s3_payload.lead_set_index[2:0], miu_dcu_req_s2_payload.lead_set_index[2:0], miu_dcu_req_s1_payload.lead_set_index[2:0], miu_dcu_req_s0_payload.lead_set_index[2:0]}),
     .lsi_cc02h({cap3_lsi_cc02h, cap2_lsi_cc02h, cap1_lsi_cc02h, cap0_lsi_cc02h}),
@@ -2073,9 +2076,10 @@ module ccv_dcu (
     .rvp_cc04h(bctl2_rvp_cc04h),
     .rvs_cc04h(bctl2_rvs_cc04h)
   );
-  dcu_bctl #(.BANK(3)) u_bctl3 (
+  dcu_bctl u_bctl3 (
     .dcu_core_clk(gclk),
     .rst_n(rst_n),
+    .bank_cr00h(3'd3),
     .rv_cc01h({miu_dcu_req_s3_valid, miu_dcu_req_s2_valid, miu_dcu_req_s1_valid, miu_dcu_req_s0_valid}),
     .lsb_cc01h({miu_dcu_req_s3_payload.lead_set_index[2:0], miu_dcu_req_s2_payload.lead_set_index[2:0], miu_dcu_req_s1_payload.lead_set_index[2:0], miu_dcu_req_s0_payload.lead_set_index[2:0]}),
     .lsi_cc02h({cap3_lsi_cc02h, cap2_lsi_cc02h, cap1_lsi_cc02h, cap0_lsi_cc02h}),
@@ -2208,9 +2212,10 @@ module ccv_dcu (
     .rvp_cc04h(bctl3_rvp_cc04h),
     .rvs_cc04h(bctl3_rvs_cc04h)
   );
-  dcu_bctl #(.BANK(4)) u_bctl4 (
+  dcu_bctl u_bctl4 (
     .dcu_core_clk(gclk),
     .rst_n(rst_n),
+    .bank_cr00h(3'd4),
     .rv_cc01h({miu_dcu_req_s3_valid, miu_dcu_req_s2_valid, miu_dcu_req_s1_valid, miu_dcu_req_s0_valid}),
     .lsb_cc01h({miu_dcu_req_s3_payload.lead_set_index[2:0], miu_dcu_req_s2_payload.lead_set_index[2:0], miu_dcu_req_s1_payload.lead_set_index[2:0], miu_dcu_req_s0_payload.lead_set_index[2:0]}),
     .lsi_cc02h({cap3_lsi_cc02h, cap2_lsi_cc02h, cap1_lsi_cc02h, cap0_lsi_cc02h}),
@@ -2343,9 +2348,10 @@ module ccv_dcu (
     .rvp_cc04h(bctl4_rvp_cc04h),
     .rvs_cc04h(bctl4_rvs_cc04h)
   );
-  dcu_bctl #(.BANK(5)) u_bctl5 (
+  dcu_bctl u_bctl5 (
     .dcu_core_clk(gclk),
     .rst_n(rst_n),
+    .bank_cr00h(3'd5),
     .rv_cc01h({miu_dcu_req_s3_valid, miu_dcu_req_s2_valid, miu_dcu_req_s1_valid, miu_dcu_req_s0_valid}),
     .lsb_cc01h({miu_dcu_req_s3_payload.lead_set_index[2:0], miu_dcu_req_s2_payload.lead_set_index[2:0], miu_dcu_req_s1_payload.lead_set_index[2:0], miu_dcu_req_s0_payload.lead_set_index[2:0]}),
     .lsi_cc02h({cap3_lsi_cc02h, cap2_lsi_cc02h, cap1_lsi_cc02h, cap0_lsi_cc02h}),
@@ -2478,9 +2484,10 @@ module ccv_dcu (
     .rvp_cc04h(bctl5_rvp_cc04h),
     .rvs_cc04h(bctl5_rvs_cc04h)
   );
-  dcu_bctl #(.BANK(6)) u_bctl6 (
+  dcu_bctl u_bctl6 (
     .dcu_core_clk(gclk),
     .rst_n(rst_n),
+    .bank_cr00h(3'd6),
     .rv_cc01h({miu_dcu_req_s3_valid, miu_dcu_req_s2_valid, miu_dcu_req_s1_valid, miu_dcu_req_s0_valid}),
     .lsb_cc01h({miu_dcu_req_s3_payload.lead_set_index[2:0], miu_dcu_req_s2_payload.lead_set_index[2:0], miu_dcu_req_s1_payload.lead_set_index[2:0], miu_dcu_req_s0_payload.lead_set_index[2:0]}),
     .lsi_cc02h({cap3_lsi_cc02h, cap2_lsi_cc02h, cap1_lsi_cc02h, cap0_lsi_cc02h}),
@@ -2613,9 +2620,10 @@ module ccv_dcu (
     .rvp_cc04h(bctl6_rvp_cc04h),
     .rvs_cc04h(bctl6_rvs_cc04h)
   );
-  dcu_bctl #(.BANK(7)) u_bctl7 (
+  dcu_bctl u_bctl7 (
     .dcu_core_clk(gclk),
     .rst_n(rst_n),
+    .bank_cr00h(3'd7),
     .rv_cc01h({miu_dcu_req_s3_valid, miu_dcu_req_s2_valid, miu_dcu_req_s1_valid, miu_dcu_req_s0_valid}),
     .lsb_cc01h({miu_dcu_req_s3_payload.lead_set_index[2:0], miu_dcu_req_s2_payload.lead_set_index[2:0], miu_dcu_req_s1_payload.lead_set_index[2:0], miu_dcu_req_s0_payload.lead_set_index[2:0]}),
     .lsi_cc02h({cap3_lsi_cc02h, cap2_lsi_cc02h, cap1_lsi_cc02h, cap0_lsi_cc02h}),

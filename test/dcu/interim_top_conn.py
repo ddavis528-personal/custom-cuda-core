@@ -82,7 +82,7 @@ CONN = {
 
     # ---- dcu_bctl x8 (i = bank) -------------------------------------------
     "bctl.rv_cc01h":   ("cats:top:miu_dcu_req_s{s}_valid", "bctl: every slot's valid, raw (bank match on lsb)"),
-    "bctl.lsb_cc01h":  ("cats:" + P + ".lead_set_index[2:0]", "bctl: lsb_cc01h[s*NB +: NB] == BANK, the lsi's bank bits"),
+    "bctl.lsb_cc01h":  ("cats:" + P + ".lead_set_index[2:0]", "bctl: lsb_cc01h[s*NB +: NB] == bank_cr00h, the lsi's bank bits"),
     "bctl.lsi_cc02h":  ("cap.lsi_cc02h", "bctl: every slot's lsi from dcu_cap"),
     "bctl.rid_cc02h":  ("cats:" + P + ".req_id", "bctl: payload wires at arrival 0 (DI-26)"),
     "bctl.fold_cc02h": ("cats:" + P + ".pa_fold", "bctl: payload pa_fold at arrival 0"),

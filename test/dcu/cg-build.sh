@@ -101,9 +101,9 @@ case "$unit" in
     vl dcu_park "${PARK_G:-} +define+CCV_CTL_PARK_REREAD_CE_RETIRES" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
   dcu_bctl)
     vl dcu_bctl "" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
-  dcu_bctl_bk[1-7])   # bank k's instance (MA 647: a unit per BANK, the block sum's parts): BANK and the bench's bank at k
+  dcu_bctl_bk[1-7])   # the bench at bank k (MA 649: the strap bank_cr00h tied at k; one netlist for every bank)
     k=${unit#dcu_bctl_bk}
-    vl dcu_bctl "-GBANK=$k" "-DBCTL_BK=$k" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
+    vl dcu_bctl "" "-DBCTL_BK=$k" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bctl_vhp)   # the control build: a read on a fill's victim answers in the no-park window (victim-hit-parks)
     vl dcu_bctl "+define+CCV_CTL_BCTL_VICTIM_HIT_PARKS" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" \
       "$PWD/test/dcu/bctl_tb.cpp" ;;
