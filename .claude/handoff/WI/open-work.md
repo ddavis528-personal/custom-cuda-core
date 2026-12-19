@@ -156,3 +156,13 @@
    Plus C7/C13 depths with k=1 and O1's per-structure depths (Phase 2:
    estimates until RTL).
 4. Phase 0 leftovers: none beyond item 0.
+
+## WA re:WI-89 (WA tab rev 215), most urgent first
+- Granted (why cites re:WI-89 and the floor): (1) dvr rows, (2) row 29, (3) cnt3/cnt4/t1h, (14) scp/scs (row copies, too few cycles); (10) hdm, (11) hpk, (12) hts, (15) sen (exact enable reads inputs or > CG-2).
+- Not granted (<10% is not last resort): (5) cnz, (7) dcq/edmf, (8) eqb_dv, (13) sag/sag_v_dv, (16) sfc_dv, (17) srt/ssf(+v_dv). Try a pipelined enable (change condition a cycle early from own flops, flopped) or split so only the moving field is gated; return measure or failing case.
+- Answer first: (4) cnt[8] on the flopped counted decision? (6) dclr, (9) sync: does splitting by source (kill mask, hfr; dm_en, ssf, cap) lift any part over 75%?
+- stw: no budget (stays 16.0, rev 159). Flop the kin[stw] select or take the hts slot decode after it; if it costs a kill-path cycle, name the case to WA.
+- Reply with RAU's 2% sum: waived flops of rau_kill + rau_admit + rau_ctx over RAU's flops.
+- Done in w2 (bench-clean, lint 0, negative checks): step 143 stw cut (tsb = dec(stw) & ~kin; 25b70...: see git log), step 144 cnt[8] en eaov & (haca&!hacd | hpka) + c8_cover, step 145 cnz exact en + cz_cover. NOT yet measured (cg/ngd): run $S/unitchk.sh on w2 after the gate (ba1dghssy) ends, then answer WA.
+- Analysis so far for the rest: srt/ssf/sag/sfc change only on rtf (a slot's last live member freed: hd0s & !hd1s, from hfrf), rtk (kill), sfr/mcd (esy), adms (aev). rtf comes from this cycle's free (hfrf, deep), so a pipelined enable needs a per-slot "all live members pending free" from flops (ccta_q, liveq, hfr_q): ~8 NGD, or a cycle early. dcq: counts nonzero only on a decision (dcsp reads dead, dmd): same shape. (6)/(9): measure split parts by a unitchk variant.
+- WI-90 posted (WI tab rev 152): measures at step 146 ($S/cg146.log, $S/ngd146.log, $S/cgkill.log, $S/cgadmit.log); scratch source-split instrumentation $S/instr/gen.py. Waiting on WA for (a) the remaining grants and (c) the 2% ruling. Then write rau_ctx waivers (granted ones: dvr rows target acs_ca02h floors 44/56; row 29 cap_q en row_en[29] 60 med; cnt3/4 0 med 48 high; t1h 71 med; scp 33 high; hdm 19/22; hpk 7/9; hts 23/30; sen idle 0, 15/15) at the move.

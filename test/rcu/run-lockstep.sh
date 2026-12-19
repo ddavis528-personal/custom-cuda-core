@@ -69,6 +69,9 @@
 # cycle early, as it did) must diverge. atomkill_at1554 has the pair picked
 # before the kill, so it launches in K (dlp) and returns its credits as a
 # launch; control kpick-drop (the kill drops the pick in K) must diverge.
+# It runs under MIU's stub, where at:1554 was tuned: the MIU model (the
+# default since the makeMiu flip, MA-75) moves the UE and the kill, so the
+# pair is no longer picked at K and the control went uncaught there.
 # (CCV_RCU_BREAK: a break of the RCU model alone.)
 # The model's idle-R check (CCV_RCU_IDLE_R_K, q53_dmgap and q53_rcr's model
 # half): swap with every warp demoted at cycle 40 (CCV_RAU_DEMOTE=at:40),
@@ -128,7 +131,7 @@ raum_ctl=(stall_raum:stall::CCV_RAU_IMPL=model stream_raum:stream::CCV_RAU_IMPL=
   atomkill_at1482:atomkill:kpick-drop:CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1,CCV_RAU_DEMOTE=at:1482
   atomkill_at1528:atomkill:kd-early:CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1,CCV_RAU_DEMOTE=at:1528
   atomkill_at1530:atomkill:kd-early:CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1,CCV_RAU_DEMOTE=at:1530
-  atomkill_at1554:atomkill:kpick-drop:CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1,CCV_RAU_DEMOTE=at:1554
+  atomkill_at1554:atomkill:kpick-drop:CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1,CCV_MIU_IMPL=stub,CCV_RAU_DEMOTE=at:1554
 
   wait_aux:wait:wait-aux-zero: wait_bm:wait:wait-bm-zero:)
 if [ $# -eq 0 ]; then

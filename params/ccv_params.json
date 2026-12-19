@@ -732,6 +732,18 @@
       "doc": "The bound SYU sends on ccv_syu_cru_wait for an mwait whose own bound is 0 (none): ISA section 1's forward progress for a monitored wait no store ever wakes. A placeholder; an early wake is legal."
     },
     {
+      "name": "CCV_W_BAR_INIT_COUNT",
+      "value": 10,
+      "status": "isa",
+      "source": "ISA v1.9 section 3, Format E bar.init (O-74, IS-22); TI-862 (9)",
+      "doc": "bar.init's expected arrival count, 1 to 1023 (0, every live lane): ccv_ooe_syu_bar's init_count overlay on a kind-7 report.",
+      "isa": {
+        "doc": "isa-v1.9-operation-map-and-encoding.md",
+        "quote": "| `[26:17]` | 10 | expected arrival count |",
+        "value": "q[2]"
+      }
+    },
+    {
       "name": "CCV_W_WAIT_COUNT",
       "value": 32,
       "status": "arch",
@@ -753,6 +765,39 @@
       "source": "arch opens A-1, A-22 (2026-09-27)",
       "derive": "clog2(CCV_MIGRATION_CYCLES)",
       "doc": "Migration row index on ccv_rcu_pca_mig / ccv_pca_rcu_mig: rows 0-15 GPRs, row 16 the predicate state alone (CCV_W_PRED_STATE, 128 bits; PCA spec rev 17, AR-25): divergence state migrates through FET. Sized by the row count, so it widens when CCV_MIGRATION_CYCLES does."
+    },
+    {
+      "name": "CCV_W_MIG_BEAT",
+      "value": 212,
+      "status": "arch",
+      "source": "AR 529 (2); FA-8, WA rev 199",
+      "doc": "One beat of FET's divergence-state migration, ccv_fet_pca_mig and ccv_pca_fet_mig's mig_beat: the width of a row of PCA's divergence rf (five rf of 28 x 212), so a beat is one rf write or read. It saves about 850 wires each way at FET's PCA edge against the whole state in one transfer (FA-8)."
+    },
+    {
+      "name": "CCV_W_FET_MIG_STATE",
+      "value": 1051,
+      "status": "provisional",
+      "source": "FA-8, WA rev 199; TI-917",
+      "derive": "CCV_WARP_LANES * CCV_W_LANE_PC + CCV_W_PC_UPPER + CCV_W_FAIR_PTR + CCV_W_FAIR_CNT + CCV_W_LANE_MASK",
+      "doc": "A warp's divergence state as it migrates between FET and PCA, packed from bit 0: lane_pcs (lane 0 at the LSBs), pc_upper, fair_ptr, fair_cnt, live_mask. Derived, so the PC narrowing (TI-840: CCV_W_LANE_PC 23, CCV_W_PC_UPPER 24) and any new per-warp bit move it, and CCV_FET_MIG_BEATS with it. Provisional as CCV_W_FAIR_CNT is.",
+      "decided_at": "with CCV_FAIR_N"
+    },
+    {
+      "name": "CCV_FET_MIG_BEATS",
+      "value": 5,
+      "status": "provisional",
+      "source": "FA-8 (FA rev 30 (3): derived, not written), WA rev 199; TI-917",
+      "derive": "cdiv(CCV_W_FET_MIG_STATE, CCV_W_MIG_BEAT)",
+      "require": "(CCV_FET_MIG_BEATS <= 2 ** CCV_W_FET_MIG_BEAT_IDX) * (CCV_FET_MIG_BEATS <= CCV_MIGRATION_CYCLES) == 1",
+      "doc": "Beats of one migration of FET's divergence state, each way: the state zero-padded to CCV_FET_MIG_BEATS x CCV_W_MIG_BEAT, beat b carrying bits 212b+211:212b, sent in order 0 up, one credit each (WA rev 199). Five today (1,051 bits); four once TI-840's narrowing lands. The beats fit inside the GPR transfer's CCV_MIGRATION_CYCLES, which is required, so the divergence state never lengthens a swap.",
+      "decided_at": "with CCV_FAIR_N"
+    },
+    {
+      "name": "CCV_W_FET_MIG_BEAT_IDX",
+      "value": 3,
+      "status": "arch",
+      "source": "WA rev 199 (a 3-bit beat index); TI-917",
+      "doc": "ccv_fet_pca_mig and ccv_pca_fet_mig's mig_beat_idx: the beat's position, 0 to CCV_FET_MIG_BEATS - 1, checked by the receiver, never used to steer (WA rev 199). Fixed at WA's 3 bits rather than derived, so a beat count of 5 or 4 keeps one layout; CCV_FET_MIG_BEATS requires it holds the count."
     },
     {
       "name": "CCV_W_PRED_STATE",
@@ -1957,6 +2002,15 @@
       "decided_at": "FET and DEC architecture session",
       "require": "(2 ** clog2(CCV_FET_ICACHE_SETS) == CCV_FET_ICACHE_SETS) * (CCV_FET_ICACHE_SETS * CCV_P_LINE_BYTES <= 2 ** CCV_L_PAGE_SHIFT) == 1",
       "doc": "I-cache sets, a power of two (FET F15 (12)): with CCV_FET_ICACHE_WAYS 4 and CCV_P_LINE_BYTES 128, 64 KiB (FET F16 (13); fet_ic's timing and clock gating are held at 256 sets, 128 KiB, too), a derived size and no param of its own. A way fits inside the page offset, so the cache does not alias (the require's second term). Named as CCV_DCU_SETS is. A line is filled by ccv_mlc_fet_ifill_rsp, whose line_data is 8 * CCV_P_LINE_BYTES bits by its width rule, so the line and the fill are one figure."
+    },
+    {
+      "name": "CCV_FET_PRED_BTFN",
+      "value": 1,
+      "status": "provisional",
+      "source": "FA-37 (FA rev 128, amended rev 131); FET F17 (4), rev 147; AR 581, OA 726",
+      "decided_at": "FA-37: S1 -15.3% against uniform not-taken, past FA's 0.5% bar with D's NGD holding",
+      "require": "CCV_FET_PRED_BTFN <= 1",
+      "doc": "FET's v1 predictor, a flag (FET F17 (4)): 1, backward-taken forward-not-taken: a backward guarded branch is predicted taken at D, on the jump's adder and bubble, its checkpoint with pred_taken 1; a forward one not taken. 0 is uniform not-taken, for comparison runs only. FET's model reads it in place of its CCV_FET_PRED knob; the FET stub, the default host block until FI's M0, does not read it, so no gated run changes until then."
     },
     {
       "name": "CCV_FET_ICACHE_WAYS",

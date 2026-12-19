@@ -29,6 +29,12 @@
         "date": "2026-12-18",
         "why": "TI-914: at THR_OUT 0, the default, thr_q is the count register's own bits, which also reach go's flops (NGD-7 holds the register whole), so it leaves at the default required, CCV_NGD_PORT."
       }
-    ]
+    ],
+    "pay_o": {
+      "required": 0.0,
+      "by": "TI",
+      "date": "2026-12-18",
+      "why": "TI-924 (re:WI-94): pay_o is the payload register pay_q itself at FLOPPED 0 (a no_flop end: loaded from pay_d under the valid flop's enable, no logic after it) and the constant 0 at FLOPPED 1, so it leaves at 0 in every form, and a parent takes it at 0, as RAU's rau_ctx u_pm.pay_o into ccv_rau_pca_mig's out-side budget (out <= 6), where the default 12 started it over. The same holds for valid_o and lead_o at FLOPPED 0 only (at FLOPPED 1 they are go's ANDs), so they keep the default."
+    }
   }
 }
