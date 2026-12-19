@@ -52,12 +52,36 @@ SEED_GB=0
 python3 tools/disk-preflight.py check --mode "$DISKMODE" --extra-gb "${SEED_GB:-0}" || exit 1
 # A long run never runs under its caller (tools/detach.sh; DA, 2026-11-13):
 # it detaches and returns; tools/gate-wait.sh waits for it.
+# Gate records (Daniel, 2026-12-19): each gate this script runs leaves its
+# record (tools/gate-times.py record) in the git common dir; the next push
+# appends them to the agent's own docs/gate-times/<PREFIX>.jsonl and commits
+# that before regen, so the record is gated and pushed like any change, a
+# push behind its gate. Never fails the push: a refused commit leaves the
+# records pending for the next one.
+gate_times_flush() {
+  local files n
+  files=$(python3 tools/gate-times.py flush 2>/dev/null) || return 0
+  [ -n "$files" ] || { python3 tools/gate-times.py clear; return 0; }
+  n=$(printf '%s\n' "$files" | wc -l | tr -d ' ')
+  printf '%s\n' "$files" | xargs -r git add -- || return 0
+  if git commit -q -F - <<MSG; then
+gate-times: gate records ($n file(s))
+
+$(trailers)
+MSG
+    python3 tools/gate-times.py clear
+    say "committed gate records: $(printf '%s ' $files)"
+  else
+    git reset -q -- $files; git checkout -q -- $files 2>/dev/null || true
+  fi
+}
 . "$(dirname "$0")/detach.sh"; ccv_detach "$0" "$@"
 ccache_size
 
 clean_tree
 [ "$PUSH" = 1 ] && ancestry           # fail before the gate, not after it
 [ "$PUSH" = 1 ] && release_check      # pulled work came through the integrator (DA, 2026-12-02)
+[ "$PUSH" = 1 ] && gate_times_flush   # the last gates' records, gated with this push
 regen_commit
 PUSH_SHA=$(git rev-parse HEAD)
 SHA7=$(git rev-parse --short HEAD)
@@ -109,7 +133,11 @@ for f in $IMPORTS; do
 done
 [ -n "$IMP_SKIP" ] && GATE_ARGS+=(--skip "$IMP_SKIP")
 say "gate on $SHA7 (log: $VLOG)"
+T0=$SECONDS
 ./tools/verify.sh "${GATE_ARGS[@]}" >"$VLOG" 2>&1
+# Every gate's record, green or red (Daniel, 2026-12-19): never fails the push.
+python3 tools/gate-times.py record "$VLOG" --wall $((SECONDS - T0)) \
+  ${CCV_PUSH_BRANCHES:+--branch "${CCV_PUSH_BRANCHES%%,*}"} >/dev/null 2>&1 || true
 gate_ok() {
   if [ ${#IMP_DIRS[@]} -gt 0 ]; then
     # Here a PARTIAL PASS, half of the gate; the join decides.

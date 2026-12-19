@@ -224,6 +224,9 @@ MAP = [
     ("tools/gate-push.sh", ["iface"]),       # check-sweep runs its push-lib there
     ("tools/gate-summary.py", []),
     ("tools/gate-times.py", ["iface"]),        # its selftest runs there
+    # Every agent's gate records (Daniel, 2026-12-19): data, read by
+    # gate-times.py check, which iface (ALWAYS) runs.
+    ("docs/gate-times/", []),
     ("tools/bg-run.sh", []),
     ("tools/daily-sweep.sh", ["iface"]),     # and its --integrator (check-sweep)
     ("tools/sweep-merge.sh", ["iface"]),      # its selftest runs there

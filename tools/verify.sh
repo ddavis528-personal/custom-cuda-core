@@ -273,8 +273,11 @@ job_iface() {
   run "resumed gate carries only what passed on this tree" python3 tools/gate-resume.py --selftest
   run "heavy sections never side by side; overlap caught" python3 tools/gate-apart.py --selftest
   # Where the gate's time goes (Daniel, 2026-12-19): a report, never a
-  # verdict; its parser and charges hold on a fixture with three controls.
+  # verdict; its parser, charges, records and flush hold on a fixture with
+  # five controls. Every agent's gate-push records its gates in
+  # docs/gate-times/<PREFIX>.jsonl: each line a record, in its own file.
   run "gate time report reads sections, scope and charges" python3 tools/gate-times.py --selftest
+  run "gate time records each in its own agent's file" python3 tools/gate-times.py check
   run "register notices carry SWEEP-n and SW-n" python3 .claude/skills/register/notice.py selftest
 }
 
