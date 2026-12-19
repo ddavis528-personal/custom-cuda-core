@@ -84,8 +84,9 @@ state and TI's handover list: search it, don't read it whole).
    `tools/check-ngd.py --selftest` and check-cg's selftest once the gate
    in in-formal is done (one heavy job), then the 8 mutants
    (scratchpad strapmut/run.py, in in-handoff, clean tree), then merge +
-   gate-push. After the push: a short IN row naming the commits, ring RI
-   and DI (IN-137, DI-285 wait on it). IN-137 (rev 121) asked
+   gate-push, with 200f095ab (heavy-units dcu_bctl_bk1-7, DI-287). After
+   the push: a short IN row naming the commits, Re DI-287 too, ring RI
+   and DI (IN-137, DI-285/286/287 wait on it). IN-137 (rev 121) asked
    RA and RI why rcu_bank_slice's K is a parameter; both rung. Daniel's
    open question (hardened tile vs flat fold) is unanswered; the style
    doc's tree notes it.
