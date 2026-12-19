@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 726, IS 217, CP 169, OI 620, RA 247, RI 143, MA 626, FA 86, SA 32,
-DA 145, MI 255, WA 180, DI 310, TI 890, AR 585, SW 40, IN 55. MA 556
+Conventions 24, OA 726, IS 217, CP 169, OI 620, RA 247, RI 143, MA 627, FA 86, SA 32,
+DA 145, MI 256, WA 180, DI 310, TI 890, AR 585, SW 40, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -71,7 +71,12 @@ Full detail of every item, word for word: `MA/open-work.md`.
   buffered 1/cycle S1 recovers nothing. MA 626 (rung MI): cap 2 two-stage
   provisional, K4 out, hash-order ways ok; MI prices miu_pass 2 req/entry,
   the extra first-request cycle, mark/req_id widening, S1b <=25 NGD after
-  fanout fix, unit cells vs 300k. Then MA finalises; tell DA the cost.
+  fanout fix, unit cells vs 300k. MI-232 (MI 256): S1b K2 23.2 NGD (no
+  recheck), miu_pass same-page pair 24.6, marks 22.5, units <=220k, cm32
+  cap 2 + one pick + extra cycle -23.6%. MA 627 (rung MI): cap 2 final as
+  MA's shape (~290k cells, ~9k flops); model builds it with XPICK/XS1LAT
+  as real behaviour, knob default cap 1 until DA approves; MI reports
+  cm128, S1, merged-write price first. Asked DA in chat.
 - MI-218 / MA-75: DA (2026-12-18) flips makeMiu to the model now, MA-75
   dropped (MA 611, row .665847). Wait: TI applies the flip; MI then drives
   the six unreached bins by directed stimulus (MI-223), ahead of 1a.
