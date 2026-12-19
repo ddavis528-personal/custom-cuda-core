@@ -90,6 +90,8 @@ private:
       c.heads = unsigned(std::strtoul(v, nullptr, 10));
     if (const char *v = std::getenv("CCV_DEC_C1"))
       c.c1 = std::string(v) == "relief" ? 2u : std::string(v) == "1" ? 1u : 0u;
+    if (const char *v = std::getenv("CCV_DEC_C1_PARTS"))
+      c.c1_parts = unsigned(std::strtoul(v, nullptr, 10));
     return c;
   }
 

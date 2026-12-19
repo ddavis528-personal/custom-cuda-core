@@ -144,7 +144,7 @@ void Core::select(uint64_t t, const In &in, const std::array<unsigned, kOut> &se
   for (unsigned s = 0; s != kOut; ++s) {
     const unsigned spent = brk == "no-credit-view" ? 0 : sent_now[s];
     cred[s] = in.cred[s] > spent;
-    if (cfg_.c1) {
+    if (cfg_.c1 && (cfg_.c1_parts & 1)) {
       // (c1): the maps were made a cycle ago, from that cycle's view, and
       // a lane counts only if its counter also covers a send this cycle; a
       // credit is never assumed to return (D14 (3)).
@@ -182,7 +182,7 @@ void Core::select(uint64_t t, const In &in, const std::array<unsigned, kOut> &se
     head[k] = h != nullptr;
     // (c1): a crack's remainder waits the cycle after a part placement,
     // unless (the relief) its slot holds the pointer.
-    if (h && cfg_.c1 && h->sel > 0 && h->part + 1 == t && !(cfg_.c1 == 2 && k == ptr_)) {
+    if (h && cfg_.c1 && (cfg_.c1_parts & 2) && h->sel > 0 && h->part + 1 == t && !(cfg_.c1 == 2 && k == ptr_)) {
       rem[k] = true;
       head[k] = false;
       ++st_.c1_rem_defer;
@@ -382,7 +382,7 @@ Out Core::cycle(uint64_t t, const In &in) {
   std::array<unsigned, kOut> sent_now{};
   emit(t, out, sent_now);
   decode(t);
-  if (brk == "no-bypass" || cfg_.c1) {
+  if (brk == "no-bypass" || (cfg_.c1 && (cfg_.c1_parts & 4))) {
     // X selects only from what the buffer held at the cycle's start: the
     // new entries wait a cycle.
     std::array<std::deque<Entry>, kTier1> fresh;

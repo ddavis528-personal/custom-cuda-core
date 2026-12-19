@@ -152,6 +152,9 @@ struct Config {
   /// 2, (c1) with the remainder's relief (offered when its slot holds the
   /// pointer). CCV_DEC_C1 = 1 or relief.
   unsigned c1 = 0;
+  /// (c1)'s rules apart, for measurement: 1 the conservative credit, 2 the
+  /// remainder's wait, 4 the bypass's; all three by default.
+  unsigned c1_parts = 7;
 };
 
 /// Coverage bins and the counts the tests read.
