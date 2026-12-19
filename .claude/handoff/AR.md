@@ -101,6 +101,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   zero); C1 out, B not taken; overlapping-mask merge must fail (control).
   Within AR 576; no row. Flagged to Daniel. Also MA/RA: banklose8 R0
   outside a narrow load's footprint, model accepts, rcu_mem V-63 rejects.
+  DA ADOPTED A (DA .156640, rev 156, 12-19; Daniel: "Yes the new results
+  are very compelling - let's adopt"; MA, MI notified). MA-75 drop
+  reversed. Watch MI's miu_pass NGD (vs 24.7), flops, overlap control.
 - SA-29 (SA rev 37, Needs IS, AR): O-74 bar.init carry over arrivals from
   several instructions needs an order SYU doesn't keep; SA asks IS for (1)
   any legal interleaving or (2) complete-all-carry-none. Interim: ctx then
