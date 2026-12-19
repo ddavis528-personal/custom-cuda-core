@@ -106,7 +106,13 @@ state and TI's handover list: search it, don't read it whole).
      be a significant share of total runtime (escape risk). Instead build
      a way to track runtime contributions: per section, per push, and how
      much of a push's gate re-gates work already gated elsewhere (folds
-     in IN-15 gate times). This is the next own-initiative task.
+     in IN-15 gate times). Phase 1 pushed 57a293b58 (report/regated from
+     logs). Phase 2, Daniel's yes (2026-12-19, in chat): c5ad14dd2, every
+     agent's gate-push records each gate and commits it at its next push to
+     docs/gate-times/<PREFIX>.jsonl (mechanics.md "Gate records"). Push it
+     after the lane/sfu gate (job ...20261219-140908-505); then an IN row
+     recording Daniel's yes (FYI, no ring). Later: SW's sweep gate and
+     make-release record too; a monthly report to Daniel.
    - OOE controls: OI may change the OOE control list (list + count) with
      permission from OA, AR or Daniel; IN's own grant (IN-85) no longer
      suffices. Recorded in IN-131, OI rung.
@@ -114,7 +120,7 @@ state and TI's handover list: search it, don't read it whole).
      with no agent waiting on an IN change.
 8. Backlog: lane_unit for LI (same pattern as fet/dec/syu, on LI's first
    test commit; RA-259, IN-90); CXXRTL; RI-75 block-charged waivers;
-   DI-86 DFT pin exemption; AR 486 T6/T7 RAU formal; IN-15 gate times;
+   DI-86 DFT pin exemption; AR 486 T6/T7 RAU formal;
    sweep as a CI job (needs Daniel); old worktrees (in-dilegacy, in-meas,
    in-prof, in-slang, in-xloop, scratchpad conv and fa-sim) to clear when
    disk is needed; roster lines for EI, FI, SI, FA (missing from IN's
