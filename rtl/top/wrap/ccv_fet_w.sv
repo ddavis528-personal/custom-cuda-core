@@ -339,7 +339,7 @@ module ccv_fet_w #(
 
   // ccv_fet_dec_instr, source end, no-flop (params/links.json no_flop)
   if (RPT_FET_DEC_INSTR > 0) begin : g_rpt_fet_dec_instr
-    ccv_common_rpt #(.STAGES(RPT_FET_DEC_INSTR), .BOUNDARY(0), .SLOTS(8), .PAYLOAD_W(162)) u_rpt_fet_dec_instr (
+    ccv_common_rpt #(.STAGES(RPT_FET_DEC_INSTR), .BOUNDARY(0), .SLOTS(8), .PAYLOAD_W(162), .LEAD_MASK(162'h3e000000000000000000000000000000000000000)) u_rpt_fet_dec_instr (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({b_fet_dec_instr_s7_valid, b_fet_dec_instr_s6_valid, b_fet_dec_instr_s5_valid, b_fet_dec_instr_s4_valid, b_fet_dec_instr_s3_valid, b_fet_dec_instr_s2_valid, b_fet_dec_instr_s1_valid, b_fet_dec_instr_s0_valid}), .src_payload({b_fet_dec_instr_s7_payload, b_fet_dec_instr_s6_payload, b_fet_dec_instr_s5_payload, b_fet_dec_instr_s4_payload, b_fet_dec_instr_s3_payload, b_fet_dec_instr_s2_payload, b_fet_dec_instr_s1_payload, b_fet_dec_instr_s0_payload}),
       .src_wake(b_fet_dec_instr_wake), .src_credit({b_fet_dec_instr_s7_credit, b_fet_dec_instr_s6_credit, b_fet_dec_instr_s5_credit, b_fet_dec_instr_s4_credit, b_fet_dec_instr_s3_credit, b_fet_dec_instr_s2_credit, b_fet_dec_instr_s1_credit, b_fet_dec_instr_s0_credit}), .src_stall({b_fet_dec_instr_s7_stall, b_fet_dec_instr_s6_stall, b_fet_dec_instr_s5_stall, b_fet_dec_instr_s4_stall, b_fet_dec_instr_s3_stall, b_fet_dec_instr_s2_stall, b_fet_dec_instr_s1_stall, b_fet_dec_instr_s0_stall}),

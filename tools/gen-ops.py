@@ -13,7 +13,14 @@
                                    table (through sim/skel/stub.h) and a
                                    Verilator probe against ccv_op_attr, and
                                    compare every opcode's attributes field by
-                                   field, so the two languages cannot drift
+                                   field, so the two languages cannot drift;
+                                   and ccv_op_dec / ccv_op_slots against
+                                   encOfWord, encField, opRangeBad, slotsOfWord,
+                                   kOps and kOpEnc's operands on probe words,
+                                   with mutant packages that must be caught
+    tools/gen-ops.py --complete    also refuse an ISA record no row claims
+                                   (D12 (3)): the default once the table
+                                   covers the ISA (TI-858 (4), D12 (10))
 
 The skeleton's kOps[] was a hand table in sim/skel/stub.h, and an RTL decode
 would have been a second hand copy of it. Both are generated here from one
@@ -340,6 +347,102 @@ def pdep(val, mask):
 # Rows whose predecode patterns can match one word must agree on slots, or
 # the count is not FET's alone, and are refused.
 PREDECODE_BITS = 0x7ff
+# --crosscheck's controls on ccv_op_dec and ccv_op_slots (FA-32): each a
+# mutant of the generated package, which the decode probe must catch.
+#   range: every operand_ranges check dropped (reserved values legal);
+#   empty: an empty mask's count of 1 dropped (FI-19's case: 0 slots).
+DEC_CONTROLS = {
+    "range": (r"^(    rok\[\d+\] = )\((?!1'b1).*;$", r"\g<1>1'b1;"),
+    "empty": (r"^    if \(pc0 == '0\) pc0 = W_NSLOTS'\(1\);$", ""),
+    # info: every OpInfo constant's top digit flipped to 0 (EI-19).
+    "info": (r"^(    t_info\[\d+\] = \(\{W_INFO\{h\[\d+\]\}\} & \d+'h)[0-9a-f]", r"\g<1>0"),
+    # opfacts: every info constant's low digit zeroed: xfer[0], xfer_signed,
+    # cas and pmov (EI-20).
+    "opfacts": (r"^(    t_info\[\d+\] = \(\{W_INFO\{h\[\d+\]\}\} & \d+'h[0-9a-f]*)[0-9a-f]\);", r"\g<1>0);"),
+    # role: every record's count of GPRs read zeroed (EI-19 (e)).
+    "role": (r"^(    t_gin_n\[\d+\] = \(\{3\{h\[\d+\]\}\} & 3'd)[1-9]", r"\g<1>0"),
+    # sext: every signed immediate zero-extended (decodeWord's dec-no-sext).
+    "sext": (r"^(    t_imm\d\[\d+\] = .*?)\{(\d+)\{w\[\d+\]\}\}", r"\g<1>\g<2>'b0"),
+}
+# ccv_op_dec's OpInfo part (EI-19 (d), EI-20; D13 (3) rev 66): what buildUops reads
+# that ccv_op_attr_t lacks, (SV name, OpInfo member, width). The int8 indices are 4-bit two's
+# complement (-1 is 4'hf); local and release are SV keywords.
+INFO = [("base_src", "base_src", 4), ("index_src", "index_src", 4),
+        ("data_src", "data_src", 4), ("disp_imm", "disp_imm", 4),
+        ("scale_imm", "scale_imm", 4), ("alu_imm", "alu_imm", 4),
+        ("imm_slot", "imm_slot", 4), ("srd_sel", "srd_sel", 4),
+        ("slot_imm", "slot_imm", 4), ("or_lane", "or_lane", 1),
+        ("local_frame", "local", 1), ("old_dst_use", "old_dst_use", 1),
+        ("unread_fields", "unread_fields", 1), ("release_fence", "release", 1),
+        ("xfer", "@xfer", 2), ("xfer_signed", "@xfer_signed", 1), ("cas", "@cas", 1),
+        ("pmov", "@pmov", 1)]
+# The members marked @ are facts buildUops reads by opcode name (EI-20):
+# formed here from the row's name, and in the crosscheck by stub.h's own
+# xferOf, xferSigned and isCas, and PMOV by name.
+DERIVED = {
+    "@xfer": lambda n: (2 if "16" in n else 1) if n.startswith("SZ_") else 0,
+    "@xfer_signed": lambda n: n.startswith("SZ_") and "_LD_S" in n,
+    "@cas": lambda n: n.startswith("CAS_"),
+    "@pmov": lambda n: n == "PMOV"}
+DERIVED_CPP = {"@xfer": "xferOf(oi)", "@xfer_signed": "xferSigned(oi)", "@cas": "isCas(oi)",
+               "@pmov": '!std::strcmp(oi->name, "PMOV")'}
+
+
+def pack(parts):
+    """An integer from [(value, width)], the first part most significant."""
+    v = 0
+    for x, w in parts:
+        v = (v << w) | (int(x) & ((1 << w) - 1))
+    return v
+
+
+def info_bits(x):
+    return pack([(DERIVED[m](x["name"]) if m in DERIVED else x.get(m, DEFAULT.get(m)), w)
+                 for n, m, w in INFO])
+
+
+QUAL_KINDS = ("Pqual", "Psrc", "Pmask4")
+IMM_KINDS = ("Imm", "BrTarget", "CallTarget", "SrdSel")
+
+
+def opnd_roles(e):
+    """A record's operands in decodeWord's role order (EI's sim/dec,
+    D13 (3) rev 63), outs then ins, a tied input as its field: [(slot, k,
+    field mask, signed)], slot one of gin, gdst, pdst, qual, imm."""
+    fm = dict(e["fields"])
+    out, n = [], {"gin": 0, "qual": 0, "imm": 0}
+    for o in e["opnds"]:
+        k = o["kind"]
+        if k == "Gpr":
+            sl = "gdst" if o["out"] else "gin"
+        elif k == "Pred":
+            sl = "pdst" if o["out"] else "qual"
+        elif k in QUAL_KINDS:
+            sl = "qual"
+        elif k in IMM_KINDS:
+            sl = "imm"
+        else:
+            raise Refused("%s: operand %s's kind %s has no role" % (e["rec"], o["name"], k))
+        i = n.get(sl, 0)
+        if sl in n:
+            n[sl] += 1
+        out.append((sl, i, fm[o["field"]], o["sign"] and sl == "imm"))
+    return out
+
+
+def opnd_layout(encs):
+    """The role slots' counts and widths: the maxima over the table."""
+    L = {"gin": [0, 1], "gdst": [1, 1], "pdst": [1, 1], "qual": [0, 1], "imm": [0, 1]}
+    for e in encs:
+        c = {}
+        for sl, i, m, sg in opnd_roles(e):
+            c[sl] = c.get(sl, 0) + 1
+            L[sl][1] = max(L[sl][1], bin(m).count("1"))
+        for sl in ("gin", "qual", "imm"):
+            L[sl][0] = max(L[sl][0], c.get(sl, 0))
+    return L
+
+
 
 
 def encodings(rows, db):
@@ -764,6 +867,289 @@ def gen_sv_enc(encs, wop):
     return L
 
 
+def bits_of(m):
+    return [p for p in range(W_INSN) if m >> p & 1]
+
+
+def sv_pext(m, width):
+    """The SV expression for word w's bits under constant mask m, packed from
+    bit 0 and zero-extended to width: wires, no logic."""
+    b = bits_of(m)
+    parts = ["w[%d]" % p for p in reversed(b)]
+    if width > len(b):
+        parts.insert(0, "%d'b0" % (width - len(b)))
+    return "{%s}" % ", ".join(parts) if len(parts) > 1 else parts[0]
+
+
+def pop_mask(e):
+    """The bits slotsOfWord counts for a kSlotsMaskPop entry: the low 16 of its
+    regmask (chwidth), else the low 4 of its pmask4 field (stub.h)."""
+    b = bits_of(e["pop"])
+    return sum(1 << p for p in b[:16 if e.get("chw") == 2 else 4])
+
+
+def dec_fields(encs):
+    """Every field a record names, with its widest width over the records."""
+    w = {}
+    for e in encs:
+        for v, m in e["fields"]:
+            w[v] = max(w.get(v, 0), bin(m).count("1"))
+    return sorted(w.items())
+
+
+def slot_groups(rows, encs, E):
+    """FET's predecode entries: (mask, value) within PREDECODE_BITS with the
+    slots rule, fet_kind and popcount bits (encodings() refuses two that
+    overlap with different ones), first appearance kept."""
+    out, seen = [], set()
+    for e in encs:
+        x = rows[e["opcode"] - 1]
+        k = (e["mask"] & PREDECODE_BITS, e["value"] & PREDECODE_BITS)
+        if k in seen:
+            continue
+        seen.add(k)
+        sl = e["slots"]
+        rule = (("pop", pop_mask(dict(e, chw=x.get("chw"))))
+                if sl == "kSlotsMaskPop" else
+                ("const", 2 if sl == "kSlotsTwo" or (sl == "kSlotsTwoIfGuarded" and x["guard"]) else 1))
+        out.append((k[0], k[1], rule, E[e["fet_kind"]], e))
+    return out
+
+
+def or_tree(xs):
+    """A balanced OR of the terms xs, as one SV expression (EI-22 (1)): a
+    chain of ORs over the rows stays a chain in ABC's netlist."""
+    if len(xs) == 1:
+        return xs[0]
+    m = len(xs) // 2
+    return "(%s | %s)" % (or_tree(xs[:m]), or_tree(xs[m:]))
+
+
+def add_tree(xs):
+    """A balanced sum of the terms xs (a popcount), as one SV expression."""
+    if len(xs) == 1:
+        return xs[0]
+    m = len(xs) // 2
+    return "(%s + %s)" % (add_tree(xs[:m]), add_tree(xs[m:]))
+
+
+PLANE_LINE = re.compile(r"^    ([ds])\.(\S+) = \1\.\2 \| (.*);$")
+
+
+def balance_plane(lines):
+    """The plane's per-row lines (x.f = x.f | term;) as a per-target array of
+    terms, one line each, ORed by a balanced tree (EI-22 (1)): the term lines
+    stay for the controls to mutate. Returns (declarations, term lines,
+    reductions)."""
+    order, terms, width, out = [], {}, {}, []
+    for ln in lines:
+        m = PLANE_LINE.match(ln)
+        if not m:
+            out.append(ln)
+            continue
+        obj, tgt, term = m.groups()
+        key = (obj, tgt)
+        if key not in terms:
+            order.append(key)
+            terms[key] = 0
+            wm = re.match(r"^\(\{(\w+)\{[gh]\[\d+\]\}\}", term)
+            width[key] = wm.group(1) if wm else "1"
+        arr = "t_" + re.sub(r"\[(\d+)\]", r"\1", tgt)
+        out.append("    %s[%d] = %s;" % (arr, terms[key], term))
+        terms[key] += 1
+    decls, reds = [], []
+    for obj, tgt in order:
+        arr = "t_" + re.sub(r"\[(\d+)\]", r"\1", tgt)
+        n, w = terms[(obj, tgt)], width[(obj, tgt)]
+        if w == "1":
+            decls.append("    logic [%d:0] %s;" % (n - 1, arr))
+            reds.append("    %s.%s = |%s;" % (obj, tgt, arr))
+        else:
+            decls.append("    logic [%d:0][%s-1:0] %s;" % (n - 1, w, arr))
+            reds.append("    %s.%s = %s;" % (obj, tgt, or_tree(["%s[%d]" % (arr, k) for k in range(n)])))
+    return decls, out, reds
+
+
+def gen_sv_dec(rows, classes, E, P, encs):
+    """ccv_op_dec and ccv_op_slots (FA-32, DEC D13 (3)): DEC's and FET's
+    decoders as logic, held to encOfWord/opRangeBad and slotsOfWord by
+    --crosscheck."""
+    W = widths(classes, P)
+    F = formats(encs)
+    flds = dec_fields(encs)
+    n = len(encs)
+    L = ["", "  // ---- DEC's decode (FA-32; DEC D13 (3), D12 (3), (14)) ----------------",
+         "  // ccv_op_dec(instr): each record's fixed-mask match (hit), the opcode,",
+         "  // format, bytes and attributes formed from the hits in one AND-OR plane",
+         "  // (no opcode encode, then ccv_op_attr's case), each field at its record's",
+         "  // positions (zero-extended, raw: a signed one's extension is the reader's,",
+         "  // by its operand), and each operand_ranges check. legal = one hit and",
+         "  // every range of its row holds; otherwise the word is F-ILLEGAL. gen-ops",
+         "  // refuses two records one word could match, so 'a hit' is 'exactly one'",
+         "  // (onehot is checked, as hit_multi, which must stay 0). The unclaimed-record",
+         "  // guard (D12 (10)) is the model's alone: such a word has no hit here. Held",
+         "  // to C++'s encOfWord, encField and opRangeBad by gen-ops --crosscheck.",
+         "  localparam int N_ENC = %d;" % n,
+         "  localparam int W_ATTR = %d;  // $bits(ccv_op_attr_t), a number for Yosys"
+         % sum(W[w] if isinstance(w, str) else w for f, w in ATTR)]
+    for v, w in flds:
+        L.append("  localparam int W_F_%s = %d;" % (v.upper(), w))
+    wi = sum(w for n, m, w in INFO)
+    OL = opnd_layout(encs)
+    L += ["  localparam int W_INFO = %d;" % wi]
+    for sl, (nn, ww) in sorted(OL.items()):
+        if sl in ("gin", "qual", "imm"):
+            L.append("  localparam int N_%s = %d;" % (sl.upper(), nn))
+        L.append("  localparam int W_%s = %d;" % ("DIMM" if sl == "imm" else sl.upper(), ww))
+    L += ["",
+          "  // OpInfo that ccv_op_attr_t lacks (EI-19 (d), D13 (3) rev 66), with the facts",
+          "  // buildUops reads by name (EI-20: xfer as xfer_size codes it, xfer_signed,",
+          "  // cas, pmov). The int8",
+          "  // indices as 4-bit two's complement, -1 being 4'hf; local_frame and",
+          "  // release_fence are OpInfo's local and release (SV keywords).",
+          "  typedef struct packed {"]
+    for n, m, w in INFO:
+        L.append("    logic %s%s;" % ("[%d:0] " % (w - 1) if w > 1 else "", n))
+    L += ["  } ccv_op_info_t;", ""]
+    L += ["  typedef struct packed {",
+          "    logic legal;      // hit && range_ok",
+          "    logic hit;        // a record's fixed bits match",
+          "    logic hit_multi;  // more than one: never, by gen-ops",
+          "    logic range_ok;   // every operand_ranges check of the hit row holds",
+          "    logic [W_OPCODE-1:0] opcode;", "    logic [W_FMT-1:0] format;",
+          "    logic [2:0] bytes;", "    ccv_op_attr_t attr;",
+          "    ccv_op_info_t info;",
+          "    // The operands in decodeWord's role order (EI-19 (e), D13 (3) rev 63),",
+          "    // outs then ins, a tied input as its field; past a count, 0.",
+          "    logic [2:0] gin_n;", "    logic [N_GIN-1:0][W_GIN-1:0] gin;      // GPRs read",
+          "    logic gdst_v;", "    logic [W_GDST-1:0] gdst;               // GPR written",
+          "    logic pdst_v;", "    logic [W_PDST-1:0] pdst;               // predicate written",
+          "    logic [1:0] qual_n;", "    logic [N_QUAL-1:0][W_QUAL-1:0] qual;   // predicates read, qualifiers, masks",
+          "    logic [1:0] imm_n;",
+          "    logic [N_IMM-1:0][W_DIMM-1:0] imm;     // sign-extended where signed"]
+    for v, w in flds:
+        L.append("    logic [W_F_%s-1:0] f_%s;" % (v.upper(), v))
+    L += ["  } ccv_op_dec_t;", "",
+          "  function automatic ccv_op_dec_t ccv_op_dec(input logic [W_INSN-1:0] w);",
+          "    ccv_op_dec_t d;", "    logic [N_ENC-1:0] h;", "    logic [N_ENC-1:0] rok;",
+          "    d = '0;"]
+    for j, e in enumerate(encs):
+        nm = enc_name(e, encs)
+        L.append("    h[%d] = (w & %s_MASK) == %s_VALUE;  // %s" % (j, nm, nm, e["rec"]))
+    # operand_ranges: per record, every key's value in one of its intervals.
+    for j, e in enumerate(encs):
+        terms = []
+        keys = {}
+        for f, hi, lo, al in e["ranges"]:
+            keys.setdefault((f, hi, lo), []).extend(al)
+        for (f, hi, lo), al in sorted(keys.items()):
+            m = [mm for v, mm in e["fields"] if v == f][0]
+            b = bits_of(m)[lo:hi + 1]
+            sm = sum(1 << p for p in b)
+            if not sm & ~e["mask"]:
+                # Every bit fixed by the record (an srd row's sel): a constant.
+                cv = sum((e["value"] >> p & 1) << k for k, p in enumerate(b))
+                if not any(a <= cv <= bb for a, bb in al):
+                    terms.append("1'b0")
+                continue
+            val = sv_pext(sm, len(b))
+            ivs = []
+            for a, bb in sorted(set(map(tuple, al))):
+                c = []
+                if a > 0:
+                    c.append("%s >= %d'd%d" % (val, len(b), a))
+                if bb < (1 << len(b)) - 1:
+                    c.append("%s <= %d'd%d" % (val, len(b), bb))
+                ivs.append("(%s)" % " && ".join(c) if c else "1'b1")
+            terms.append("(%s)" % " || ".join(ivs))
+        L.append("    rok[%d] = %s;" % (j, " && ".join(terms) if terms else "1'b1"))
+    L += ["    d.hit = |h;", "    d.hit_multi = (h & (h - 1'b1)) != '0;",
+          "    d.range_ok = &(rok | ~h);", "    d.legal = d.hit && d.range_ok;"]
+    L0, L = L, []
+    for j, e in enumerate(encs):
+        x = rows[e["opcode"] - 1]
+        a = attrs(x, classes, E)
+        parts = []
+        for f, w in ATTR:
+            w = W[w] if isinstance(w, str) else w
+            parts.append("%d'h%x" % (w, a[f]))
+        L.append("    // %s" % e["rec"])
+        L.append("    d.opcode = d.opcode | ({W_OPCODE{h[%d]}} & OP_%s);" % (j, e["key"]))
+        L.append("    d.format = d.format | ({W_FMT{h[%d]}} & FMT_%s);"
+                 % (j, e["format"][len("Format"):].upper()))
+        L.append("    d.bytes = d.bytes | ({3{h[%d]}} & 3'd%d);" % (j, e["bytes"]))
+        L.append("    d.attr = d.attr | ({W_ATTR{h[%d]}} & {%s});" % (j, ", ".join(parts)))
+        L.append("    d.info = d.info | ({W_INFO{h[%d]}} & %d'h%x);" % (j, wi, info_bits(x)))
+        cnt = {"gin": 0, "qual": 0, "imm": 0}
+        for sl, i, m, sg in opnd_roles(e):
+            ww = OL[sl][1]
+            nb = bin(m).count("1")
+            if sl == "imm" and sg and nb < ww:
+                top = bits_of(m)[-1]
+                ex = "{{%d{w[%d]}}, %s}" % (ww - nb, top, sv_pext(m, nb))
+            else:
+                ex = sv_pext(m, ww)
+            if sl in cnt:
+                cnt[sl] += 1
+                tgt, wn = "%s[%d]" % (sl, i), {"gin": "W_GIN", "qual": "W_QUAL", "imm": "W_DIMM"}[sl]
+            else:
+                tgt, wn = sl, "W_" + sl.upper()
+                L.append("    d.%s_v = d.%s_v | h[%d];" % (sl, sl, j))
+            L.append("    d.%s = d.%s | ({%s{h[%d]}} & %s);" % (tgt, tgt, wn, j, ex))
+        for sl, wc in (("gin", 3), ("qual", 2), ("imm", 2)):
+            if cnt[sl]:
+                L.append("    d.%s_n = d.%s_n | ({%d{h[%d]}} & %d'd%d);" % (sl, sl, wc, j, wc, cnt[sl]))
+        for v, m in e["fields"]:
+            wv = dict(flds)[v]
+            L.append("    d.f_%s = d.f_%s | ({W_F_%s{h[%d]}} & %s);"
+                     % (v, v, v.upper(), j, sv_pext(m, wv)))
+    decls, body, reds = balance_plane(L)
+    k = L0.index("    logic [N_ENC-1:0] rok;") + 1
+    L = L0[:k] + decls + L0[k:] + body + reds + ["    ccv_op_dec = d;", "  endfunction"]
+    # ---- slots ---------------------------------------------------------------
+    G = slot_groups(rows, encs, E)
+    pops = sorted({r[1] for _, _, r, _, _ in G if r[0] == "pop"})
+    L += ["", "  // ---- FET's predecode and dec_slot's x_new (FA-32; FET F15 (24), D12 (21)) --",
+          "  // ccv_op_slots(instr): slotsOfWord as logic. Each predecode entry is a",
+          "  // record's fixed bits within [10:0] (the opcode); its slots are its row's",
+          "  // rule, a kSlotsMaskPop row's the popcount of its mask field (1 when",
+          "  // empty), and fet_kind its row's. No entry: 1 slot, FETK_NONE. gen-ops",
+          "  // refuses two entries one word could match with different rules, so the",
+          "  // hits OR. Held to stub.h's slotsOfWord by gen-ops --crosscheck.",
+          "  localparam int W_NSLOTS = 5;", "",
+          "  typedef struct packed {",
+          "    logic hit;                     // a predecode entry matches",
+          "    logic [W_NSLOTS-1:0] slots;    // 1 to 16",
+          "    logic [2:0] fet_kind;",
+          "  } ccv_op_slots_t;", "",
+          "  // It reads the opcode and the mask fields alone: the rest of w goes unused.",
+          "  /* verilator lint_off UNUSEDSIGNAL */",
+          "  function automatic ccv_op_slots_t ccv_op_slots(input logic [W_INSN-1:0] w);",
+          "    ccv_op_slots_t s;", "    logic [%d:0] g;" % (len(G) - 1)]
+    for i, pm in enumerate(pops):
+        L.append("    logic [W_NSLOTS-1:0] pc%d;" % i)
+    L.append("    s = '0;")
+    for i, pm in enumerate(pops):
+        b = bits_of(pm)
+        L.append("    pc%d = %s;  // popcount of %d'h%012x"
+                 % (i, add_tree(["W_NSLOTS'(w[%d])" % p for p in b]), W_INSN, pm))
+        L.append("    if (pc%d == '0) pc%d = W_NSLOTS'(1);" % (i, i))
+    for k, (m, v, rule, fk, e) in enumerate(G):
+        L.append("    g[%d] = (w[10:0] & 11'h%03x) == 11'h%03x;  // %s" % (k, m, v, e["rec"]))
+    L0, L = L, []
+    for k, (m, v, rule, fk, e) in enumerate(G):
+        sl = ("pc%d" % pops.index(rule[1])) if rule[0] == "pop" else "W_NSLOTS'(%d)" % rule[1]
+        L.append("    s.slots = s.slots | ({W_NSLOTS{g[%d]}} & %s);" % (k, sl))
+        if fk:
+            L.append("    s.fet_kind = s.fet_kind | ({3{g[%d]}} & 3'd%d);" % (k, fk))
+    decls, body, reds = balance_plane(L)
+    k = L0.index("    logic [%d:0] g;" % (len(G) - 1)) + 1
+    L = L0[:k] + decls + L0[k:] + body + reds
+    L += ["    s.hit = |g;", "    if (!s.hit) s.slots = W_NSLOTS'(1);",
+          "    ccv_op_slots = s;", "  endfunction", "  /* verilator lint_on UNUSEDSIGNAL */"]
+    return L
+
+
 def gen_sv(rows, classes, E, P, encs):
     W = widths(classes, P)
     wop = P["CCV_L_W_OPCODE"]
@@ -825,6 +1211,7 @@ def gen_sv(rows, classes, E, P, encs):
         L.append("      OP_%s: a = {%s};" % (key(x), ", ".join(parts)))
     L += ["      default: a = '0;", "    endcase", "    ccv_op_attr = a;", "  endfunction"]
     L += gen_sv_enc(encs, wop)
+    L += gen_sv_dec(rows, classes, E, P, encs)
     L += ["",
           "endpackage", "/* verilator lint_on UNUSEDPARAM */", "", "`endif  // CCV_OPS_PKG_SV", ""]
     return "\n".join(L)
@@ -1069,6 +1456,151 @@ CPP_FIELDS = ["cls", "nsrc", "gdst", "pread", "pwrite", "guard", "pdata", "cross
               "pxfer", "ret", "chw", "shared", "slots", "fet_kind", "sched_attr", "imm_kind"]
 
 
+def dec_words(rows, encs):
+    """Probe words for ccv_op_dec and ccv_op_slots: each record's fixed bits
+    with no other bit and with each other bit, a field pattern, a few seeded
+    random fills, each operand_ranges key's edge values, a kSlotsMaskPop
+    record's empty mask, and seeded random words."""
+    import random
+    rnd = random.Random(32)
+    full = (1 << W_INSN) - 1
+    ws = []
+    for e in encs:
+        free = full & ~e["mask"]
+        ws += [e["value"], e["value"] | free, e["value"] | (0x5a5a5a5a5a5a & free)]
+        ws += [e["value"] | (rnd.getrandbits(W_INSN) & free) for _ in range(4)]
+        if e["pop"]:
+            ws.append(e["value"] | (rnd.getrandbits(W_INSN) & free & ~e["pop"]))
+        for f, hi, lo, al in e["ranges"]:
+            m = [mm for v, mm in e["fields"] if v == f][0]
+            b = bits_of(m)[lo:hi + 1]
+            sm = sum(1 << q for q in b)
+            top = (1 << len(b)) - 1
+            for a, bb in al:
+                for v in (a - 1, a, bb, bb + 1):
+                    if 0 <= v <= top:
+                        ws.append((e["value"] & ~sm) | pdep(v, sm))
+    # Each unclaimed record's fixed bits (D12 (10), FA-32 (3)): no hit in RTL.
+    for u in UNCLAIMED[0]:
+        ws += [u["value"], u["value"] | (rnd.getrandbits(W_INSN) & full & ~u["mask"])]
+    ws += [rnd.getrandbits(W_INSN) for _ in range(3000)]
+    return ws
+
+
+def dec_crosscheck(rows, encs, F, b, sv_pkg, tag):
+    """ccv_op_dec and ccv_op_slots against C++'s encOfWord, encField,
+    opRangeBad and slotsOfWord on dec_words(); the problems found."""
+    flds = dec_fields(encs)
+    ws = dec_words(rows, encs)
+    d = os.path.join(b, "dec-" + tag)
+    os.makedirs(d, exist_ok=True)
+    out_cpp = os.path.join(b, "dec-cpp.txt")
+    if not os.path.exists(out_cpp):
+        c = ['#include "stub.h"', "#include <cstdio>", "#include <cstring>", "#include <cstdint>", "#include <vector>",
+             "using namespace ccv::skel;",
+             "static const uint64_t kW[] = {%s};" % ", ".join("0x%xull" % w for w in ws),
+             "int main() {", "  for (uint64_t w : kW) {",
+             "    const OpEnc *e = encOfWord(w);",
+             "    const OpEnc *p = predecodeOfWord(w);",
+             "    const unsigned legal = e && !opRangeBad(*e, w);",
+             '    std::printf("D %u %u %u %s %u", e ? 1u : 0u, legal, e ? e->opcode : 0u, '
+             'e ? e->format : "-", e ? e->bytes : 0u);']
+        for v, wv in flds:
+            c.append('    std::printf(" %%llu", (unsigned long long)(e ? encField(*e, "%s", w) : 0));' % v)
+        c.append("    const OpInfo *oi = e ? &kOps[e->opcode - 1] : nullptr;")
+        for n, m, w in INFO:
+            c.append('    std::printf(" %%u", oi ? unsigned(%s) & %du : 0u);'
+                     % (DERIVED_CPP.get(m, "oi->" + m), (1 << w) - 1))
+        OL = opnd_layout(encs)
+        c += ["    // decodeWord's operand loop (EI's sim/dec/dec_decode.cpp), transcribed.",
+              "    std::vector<uint64_t> gin, qual, imm; long gdst = -1, pdst = -1;",
+              "    for (unsigned i = 0; e && i != e->nopnds; ++i) {",
+              "      const OpEncOpnd &o = e->opnds[i];",
+              "      unsigned width = 0;",
+              "      for (unsigned f = 0; f != e->nfields; ++f)",
+              "        if (std::string_view(e->fields[f].var) == o.field) width = unsigned(__builtin_popcountll(e->fields[f].mask));",
+              "      const uint64_t v = encField(*e, o.field, w);",
+              "      switch (o.kind) {",
+              "      case kOpndGpr: if (o.out) gdst = long(v); else gin.push_back(v); break;",
+              "      case kOpndPred: if (o.out) pdst = long(v); else qual.push_back(v); break;",
+              "      case kOpndPqual: case kOpndPsrc: case kOpndPmask4: qual.push_back(v); break;",
+              "      default: {",
+              "        int64_t x = int64_t(v);",
+              "        if (o.sign && width && width < 64) { const uint64_t m = 1ull << (width - 1); x = int64_t((v ^ m) - m); }",
+              "        imm.push_back(uint64_t(x) & 0x%xull);" % ((1 << OL["imm"][1]) - 1),
+              "      }", "      }", "    }",
+              '    std::printf(" %zu", gin.size());',
+              "    for (unsigned k = 0; k != %d; ++k) std::printf(\" %%llu\", (unsigned long long)(k < gin.size() ? gin[k] : 0));" % OL["gin"][0],
+              '    std::printf(" %u %ld %u %ld", gdst >= 0 ? 1u : 0u, gdst >= 0 ? gdst : 0L, pdst >= 0 ? 1u : 0u, pdst >= 0 ? pdst : 0L);',
+              '    std::printf(" %zu", qual.size());',
+              "    for (unsigned k = 0; k != %d; ++k) std::printf(\" %%llu\", (unsigned long long)(k < qual.size() ? qual[k] : 0));" % OL["qual"][0],
+              '    std::printf(" %zu", imm.size());',
+              "    for (unsigned k = 0; k != %d; ++k) std::printf(\" %%llu\", (unsigned long long)(k < imm.size() ? imm[k] : 0));" % OL["imm"][0]]
+        c += ['    std::printf(" %u %u\\n", slotsOfWord(w), p ? unsigned(kOps[p->opcode - 1].fet_kind) : 0u);',
+              "  }", "}", ""]
+        open(os.path.join(b, "dec.cpp"), "w").write("\n".join(c))
+        inc = ["-I" + os.path.join(ROOT, q) for q in ("sim/include", "sim/generated", "sim/skel")]
+        r = subprocess.run(["g++", "-std=c++17", "-O0", "-w"] + inc +
+                           [os.path.join(b, "dec.cpp"), "-o", os.path.join(b, "dec")],
+                           capture_output=True, text=True)
+        if r.returncode:
+            return ["the C++ decode probe did not build: %s" % r.stderr[-2000:]]
+        open(out_cpp, "w").write(subprocess.run([os.path.join(b, "dec")], capture_output=True,
+                                                text=True, check=True).stdout)
+    cpp = [l.split() for l in open(out_cpp).read().split("\n") if l]
+    fmt = " ".join(["%0d"] * (6 + len(flds) + 3))
+    tb = ["module decprobe;",
+          "  localparam logic [47:0] W [%d] = '{%s};" % (len(ws), ", ".join("48'h%x" % w for w in ws)),
+          "  initial begin",
+          "    for (int i = 0; i < %d; i++) begin" % len(ws),
+          "      ccv_ops_pkg::ccv_op_dec_t d;", "      ccv_ops_pkg::ccv_op_slots_t s;",
+          "      d = ccv_ops_pkg::ccv_op_dec(W[i]);", "      s = ccv_ops_pkg::ccv_op_slots(W[i]);",
+          '      $display("D %s", d.hit, d.legal, d.opcode, d.format, d.bytes, '
+          "d.hit_multi || (d.attr != ccv_ops_pkg::ccv_op_attr(d.opcode)), %s, s.slots, s.fet_kind, "
+          "s.hit);" % (fmt, ", ".join("d.f_" + v for v, wv in flds)),
+          '      $display("I %s", %s, d.gin_n%s, d.gdst_v, d.gdst, d.pdst_v, d.pdst, d.qual_n%s, '
+          'd.imm_n%s);' % (
+              " ".join(["%0d"] * (len(INFO) + 7 + sum(opnd_layout(encs)[x][0] for x in ("gin", "qual", "imm")))),
+              ", ".join("d.info.%s" % n for n, m, w in INFO),
+              "".join(", d.gin[%d]" % k for k in range(opnd_layout(encs)["gin"][0])),
+              "".join(", d.qual[%d]" % k for k in range(opnd_layout(encs)["qual"][0])),
+              "".join(", d.imm[%d]" % k for k in range(opnd_layout(encs)["imm"][0]))),
+          "    end", "    $finish;", "  end", "endmodule", ""]
+    open(os.path.join(d, "decprobe.sv"), "w").write("\n".join(tb))
+    r = subprocess.run(["verilator", "--binary", "-Wno-fatal", "-Wno-WIDTHTRUNC",
+                        "-I" + os.path.join(ROOT, "rtl", "generated"),
+                        "--Mdir", os.path.join(d, "obj"), "--top-module", "decprobe",
+                        sv_pkg, os.path.join(d, "decprobe.sv")], capture_output=True, text=True)
+    if r.returncode:
+        return ["the SV decode probe did not build: %s" % r.stderr[-2000:]]
+    svout = subprocess.run([os.path.join(d, "obj", "Vdecprobe")], capture_output=True, text=True,
+                           check=True).stdout.split("\n")
+    sv = [l.split() for l in svout if l.startswith("D ")]
+    svi = [l.split() for l in svout if l.startswith("I ")]
+    bad = []
+    if len(sv) != len(ws) or len(cpp) != len(ws):
+        return ["%d probe words: C++ answered %d, SV %d" % (len(ws), len(cpp), len(sv))]
+    OL = opnd_layout(encs)
+    names = ["hit", "legal", "opcode", "format", "bytes"] + ["f_" + v for v, wv in flds] + \
+        ["slots", "fet_kind"] + ["info." + n for n, m, w in INFO] + ["gin_n"] + \
+        ["gin[%d]" % k for k in range(OL["gin"][0])] + ["gdst_v", "gdst", "pdst_v", "pdst", "qual_n"] + \
+        ["qual[%d]" % k for k in range(OL["qual"][0])] + ["imm_n"] + ["imm[%d]" % k for k in range(OL["imm"][0])]
+    if len(svi) != len(ws):
+        return ["%d probe words: SV answered %d info lines" % (len(ws), len(svi))]
+    for w, c, v, vi in zip(ws, cpp, sv, svi):
+        # C++: D, hit, legal, opcode, format, bytes, fields, info, operands,
+        # then slots and fet_kind last.
+        nf = len(flds)
+        cv = c[1:4] + [str(F.index(c[4])) if c[4] != "-" else "0"] + c[5:6 + nf] + c[-2:] + c[6 + nf:-2]
+        sv_v = v[1:6] + v[7:7 + len(flds)] + v[7 + len(flds):9 + len(flds)] + vi[1:]
+        if v[6] != "0":
+            bad.append("%012x: hit_multi, or attr not ccv_op_attr(opcode)" % w)
+        for nm, a, g in zip(names, cv, sv_v):
+            if a != g:
+                bad.append("%012x: %s is %s in C++, %s in SV" % (w, nm, a, g))
+    return bad
+
+
 def crosscheck(d):
     rows, classes, E, P, encs = build(d)
     for path in (OUT_H, OUT_SV):
@@ -1230,9 +1762,30 @@ def crosscheck(d):
             bad.append("SV code %d is outside the table but its attributes are not zero" % c)
     if len(attr) != 1 << P["CCV_L_W_OPCODE"]:
         bad.append("the SV probe ran %d codes, not %d" % (len(attr), 1 << P["CCV_L_W_OPCODE"]))
+    # DEC's and FET's decoders (FA-32): ccv_op_dec and ccv_op_slots against
+    # C++, then each control (a mutant of the package) must be caught.
+    dbad = dec_crosscheck(rows, encs, F, b, OUT_SV, "pkg")
+    bad += ["decode: " + x for x in dbad]
+    sv_text = open(OUT_SV).read()
+    ctl_found = []
+    for tag, (pat, rep) in DEC_CONTROLS.items():
+        m = re.search(pat, sv_text, re.M)
+        if not m:
+            bad.append("decode control %s: its pattern is not in the package" % tag)
+            continue
+        mp = os.path.join(b, "ccv_ops_pkg_%s.sv" % tag)
+        open(mp, "w").write(re.sub(pat, rep, sv_text, flags=re.M))
+        got = dec_crosscheck(rows, encs, F, b, mp, tag)
+        if not got or any("did not build" in x for x in got):
+            bad.append("decode control %s: not caught (%s)" % (tag, got[:1]))
+        else:
+            ctl_found.append("%s %d" % (tag, len(got)))
     if bad:
         sys.stderr.write("".join("gen-ops crosscheck: %s\n" % s for s in bad[:40]))
         return 1
+    print("  decoders: SV ccv_op_dec and ccv_op_slots agree with C++'s encOfWord, "
+          "encField, opRangeBad and slotsOfWord on %d probe words; controls caught (%s)"
+          % (len(dec_words(rows, encs)), ", ".join(ctl_found)))
     print("  opcode table: C++ (stub.h's schedAttrOf, immKindOf) and SV (ccv_op_attr) "
           "agree on %d opcodes, %d fields each; the other %d codes are zero"
           % (len(rows), len(CPP_FIELDS), len(attr) - len(rows)))
@@ -1253,6 +1806,14 @@ def main():
         if "--crosscheck" in sys.argv:
             return crosscheck(d)
         rows, classes, E, P, encs = build(d)
+        # --complete (TI-858 (4), D12 (3), (10)): refuse an ISA record no row
+        # claims. The default once the table covers the ISA; until then a word
+        # no row matches is F-ILLEGAL, and DEC's model asserts it matches no
+        # unclaimed record.
+        if "--complete" in sys.argv and UNCLAIMED[0]:
+            raise Refused("gen-ops --complete: %d of the pinned compiler's records have no row "
+                          "(D12 (3)): %s ..." % (len(UNCLAIMED[0]),
+                                                 ", ".join(u["rec"] for u in UNCLAIMED[0][:8])))
     except Refused as e:
         sys.stderr.write("%s\n" % e)
         return 1
