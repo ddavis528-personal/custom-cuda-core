@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 726, IS 217, CP 169, OI 620, RA 247, RI 143, MA 638, FA 86, SA 32,
-DA 156, MI 256, WA 180, DI 328, TI 890, AR 585, SW 40, IN 55. MA 556
+Conventions 24, OA 726, IS 217, CP 169, OI 620, RA 247, RI 143, MA 639, FA 86, SA 32,
+DA 156, MI 256, WA 180, DI 329, TI 890, AR 585, SW 40, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -114,7 +114,9 @@ Full detail of every item, word for word: `MA/open-work.md`.
   for 2d. Off the branch until IN-132 (a).
   DI-280 (DI 328): per-cycle tp-idle done (56741abbe), cold/one-warm fail
   on 'tp-idle: miss'. MA 638 (rung DI): accepted; plus a dcu_test case
-  that each of 8 TpClass bits fires, with a cleared-bit control.
+  that each of 8 TpClass bits fires, with a cleared-bit control. DI-281
+  (DI 329): done (5e17f6438). MA 639 (no ring): closed; UE unit case due
+  when dcu_err leaves the tp list. 2d then waits only on IN-132 (a).
 - MI-218 / MA-75: DA (2026-12-18) flips makeMiu to the model now, MA-75
   dropped (MA 611, row .665847). Wait: TI applies the flip; MI then drives
   the six unreached bins by directed stimulus (MI-223), ahead of 1a.
