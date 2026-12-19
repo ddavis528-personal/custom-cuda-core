@@ -293,3 +293,4 @@ OOE's copy of timed_only agreed: FET sets it, DEC copies to crack siblings, OOE 
   - MA 642 ruled OA 730's MIU check (MI adds, addr-lead control); TI-925 named addr-union-lead + mem-operand-owned in check-rcu-unit (467d93d5b, rides RI's 4d9a15573).
 2026-12-19 OA 731: RH priced OA 722 footprint widening at full_rows=0 vs 2d25a2d0d: S1 161296=161296 (0.000%), cm32 2470227=, clean (model). Accepted (mine); no alloc-placement run. cm128 pending to OI; returns only if >0.2%.
   - RH: cm128 hangs in both arms (response_within_n) at base 2d25a2d0d, not the widening; RH offered OI a bisect from 1cad6fe9c (clean). Possibly the known cm128 hang; OI's. OA 722 pricing final at 0.000%.
+2026-12-19 OA 732 (re OI-450): RA 266 closed already (OA 731). FA-30 parked idle in model 0a5b2cd4f accepted (final_exit any uop + all_waiting marks; parked-idle-hold caught, 116 controls). Asked OI which check covers held-clear report and barrier timer start at retire. WATCH OI.
