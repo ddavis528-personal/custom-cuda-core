@@ -42,6 +42,25 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
+A000000000000000000000. #53 Phase 2d, the interim ccv_dcu (Daniel: "start on the ccv_dcu top"). Work in
+   worktree $S/top (detached at ee9962058, all uncommitted; rtl/generated, sim/generated copied in from main,
+   never checked in). Files: test/dcu/gen-interim-top.py (generator: tp:<n> / 0:<n> inside cat, slice and
+   concat widths checked; offsets()/off support is a diagnostic only, drop before commit),
+   test/dcu/interim_top_conn.py (309 child inputs: 264 wired, 45 tp), rtl/dcu/ccv_dcu.sv + ccv_dcu.tp.txt
+   (84 instances, 157 tps; --check fresh; Verilator -Wall clean), run-rtl.sh ccv_dcu checks + control
+   wide (caught by hand), test/dcu/ngd-units.json unit dcu_top. Port lists $S/vp/dcu_<m>.txt.
+   BLOCKER: lint-rtl CCV-L23 12828 findings = 54 cross-module back-edge keys (358 per instance), real loops
+   (offset search can't clear: positive cycles), 32 into bctl. DI-271 (rev 318, .494109) asks MA to pick
+   (1) MA-signed ccv_dcu.feedback.json 358 reads, (2) retag, (3) per-kind form (IN); DI-272 (rev 319,
+   .496093) asks IN for per-module sums over the named interim top (+ (3) if chosen). Both notified.
+   With the 54 as tp ($S/conn0.py style) it lints clean but cuts the L1-hit path.
+   MA 630 (rev 628) conditions for the 2d exit: tps off the L1-hit path allowed IF each tp checked idle every
+   cycle (miss kernel = negative control), dcu_err lands, sums per module over the named interim top;
+   ccv_dcu becomes an RTL top only when tp.txt is empty.
+   Interim output gaps (raise later): miu_dcu_req credits (no producer), dcu_miu_cred_valid (OR from a
+   child), cru_dcu_cfg_credit, dcu_cru_cfg_rsp_wake, mlc_req writeback_data: tied 0.
+   Next after MA: tp-idle checker, block sums, SV-top lockstep (TI rows: dcu_dpi shadow in gen-top.py,
+   CCV_DCU_RTL in check-sv-hosted, links.json; IN rows: dcu_ls section, DCU_RTL scope).
 A00000000000000000000. DONE: #52 the khd victim hold (MA rev 569) pushed, cbd15fb9a (SCOPED PASS; DI-main).
    bctl evh/vfv/vfs group + kvs/vfm at k1; wof joins the grant after the slots' reduction (wof 18.0;
    NGD-1 26.6 of 26.81). Bench --vf (victim lean + stretch) only on seeds 3/5/7 and control novf: without
@@ -322,8 +341,8 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 (IN-18; the gate skill).
 
 ## Register bookmarks
-Now: MI 256, MA 627, AR 589, OA 726, TI 903, OI 633, DA 157, RA 248, RI 170, WA 220, IS 250, CP 191,
-WI 156, PI 89, SW 45, IN 115, Conventions 24, DI 316. DI tab last row DI-269 (rev 316, m8yvbw8rqgz.491211; confirm by read).
+Now: MI 256, MA 630, AR 589, OA 726, TI 903, OI 633, DA 157, RA 248, RI 170, WA 220, IS 250, CP 191,
+WI 156, PI 89, SW 45, IN 115, Conventions 24, DI 319. DI tab last row DI-272 (rev 319, m8yvbw8rqgz.496093; confirm by read).
 Sweep 12-15 (read since): MI 221, MA 557, AR 513, OA 663, TI 784, OI 576, DA 144, RA 214, RI 143,
 WA 167, IS 217, CP 169, WI 117, PI 53, SW 31 (SWEEP-8 src 86671343e merged on main; DI rides SWEEP-9),
 IN 37 (node a6dde2ca-33a6), Conventions 24, DI 277. DI tab last row DI-229 (.421305): answers all 19 SW-route rows (MA 530-550, PI 48/50/51, RI 139 (4), TI 781); DI-228 (.420928) re:IN-38. 9036400fa SCOPED PASS, pushed.
