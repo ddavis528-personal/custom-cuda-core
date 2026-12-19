@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=SYU rev=112 exported=2026-12-18 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *SYU*, at revision 112 on 2026-12-18 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=SYU rev=113 exported=2026-12-19 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *SYU*, at revision 113 on 2026-12-19 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # SYU — barrier synchronisation unit
 
@@ -337,6 +337,40 @@ So a slice waiting for credit, or losing the find-first, is not clocked. The ung
 - An op 3 or op 2 never acts on a killed context (it is a no-op).
 
 **Bench** (`syu-impl.md` section 6): lock-step against the model’s `ctx_[C]` and `lw_[C]` every cycle, all 32 slices, inputs driven from the model’s own stage state through an adapter. The tests are every M0 kernel and SI’s directed tests. Controls: drop the parity match (P2), drop the deferred-clear mask, invert the find-first order, and let killed fail to block op 2. Each must fail the lock-step.
+
+**Build order (re:SI-11).** syu\_ctx is gated (SI 0296d7736). Next is syu\_ans (S16): its side of the slice interface is fixed by syu\_ctx’s ports, and the model’s slice trace already records A’s sends. Then syu\_front, then syu\_bar. For syu\_bar, the largest (X, M, the completion and check-set side of C), SI proposes a split into sub-modules and SA rules: S11’s count split may need a second X stage, and its M is the deepest stage.
+
+### S16. syu\_ans, stage A (SI’s next module)
+
+One instance. It holds what the model’s `stageA` and `killCheck` decide and what `cru_q_` holds: four credited sending ends, the cru FIFO and its reservation, and kill\_ack. It holds no per-context state: the slices hold that, and ans repeats their choices from the same flops.
+
+**Ports to the outside** (`schema/interfaces.json`, the generated SYU port list). ccv\_syu\_ooe\_rel, ccv\_syu\_fet\_rel, ccv\_syu\_rau\_ready and ccv\_syu\_cru\_wait each go through `ccv_common_cr_src`, with the FLOPPED and AVAIL forms that `params/links.json` gives each channel. The valid leads the payload by a cycle as the end requires, so a payload register is enabled by the end’s go flop. ccv\_syu\_kill\_ack is a flop. The credit returns come in on the ends’ boundary flops.
+
+**From the slices** (S15’s outputs, all flops): cfet, cooe and crdy (32 each); ccx (cancel-pending); wdr and wdx (won-deferred); pend (32 x 32, for fet\_rel’s lane mask); and wake-pending, armed and t0, for the cru decision below.
+
+**To the slices** (flops; S15’s inputs): can\[2:0\], each channel’s credit-ok, from the end’s ok\_q, and cxok. cxok = the cru FIFO is empty, a credit is free and credits > reserved, as `t.cancel_ok` in the model; its next value comes from the counters’ next state.
+
+**The choice.** For each of rau\_ready, ooe\_rel and fet\_rel, the win is the find-first over the slices’ candidate flops. It is computed with the same terms as each slice’s: candidate, not won-deferred, credit-ok, not killed by this cycle’s kill. The model checks rau\_ready first, then ooe\_rel, then fet\_rel. All three can send in one cycle, because a context is a candidate on at most one of them. The payload is the winner’s warp id, from the win’s one-hot. fet\_rel’s lane mask is the winner’s pend, a one-hot AND-OR over the 32 pend buses. The cancel takes the find-first over ccx when cxok and no queued entry goes. A bench assertion checks every cycle that ans’s win per channel is the one slice that clears.
+
+**The cru FIFO.** Its depth is the cru credit, so it never overflows. M pushes one or two entries for a context’s timed wait. A 0 goes first if the context’s cancel-pending is set and its cancel did not win this cycle. Then the count goes: for nanowait, aux non-zero and wake-pending clear; for mwait, armed set and wake-pending clear (cruSend, mTimed; SI-9 (1c): all-guard-false still sends). That repeats the slice’s M decision from bar’s M flops (one-hot context and kind classes, as R1 gives the slices) and the slice’s flags. A bench assertion checks every push against the slice’s timer-live set. The pop sends the head when credit is free and leaves the slices alone (SI-9 (1b)). The kill removes a masked context’s entries from the FIFO: it compacts, or marks them void and skips them at the pop. SI chooses, with the same order out. Reservation: D reserves a credit for each report that may push (front’s take flop, a cycle later). M’s push releases it. front reads `credits - queued - reserved` as an ans flop and subtracts its own take of the cycle before. The counter lives in ans; its updates come from front’s and bar’s flops.
+
+**kill\_ack** (`killCheck`). It rises the cycle after quiet: no stage holds a masked context, no answer to one is still in its link (`last_land_`: ans keeps a short record of each send’s warp for the link latency), and no masked slice has pending or ready-pending. front and bar each export one flop: they hold a masked context. The mask is front’s boundary flop (P4). The bound is 8 from the mask; S9’s assertion stands.
+
+**Cycle and depth plan.** Every input is a flop, as in syu\_ctx. The cones (SI measures):
+
+- The win: a prefix OR over 31 inputs plus the mask terms, about 6.
+- The one-hot to warp encode: about 3.
+- The pend AND-OR: about 5.
+- About 14 to the payload register.
+- The cru push decision: a one-hot select of the context’s flags from M’s one-hot (about 5) plus the decision (about 3).
+- The FIFO write, about 12.
+- The counters: about 8.
+
+Input budgets as syu\_ctx’s, if any input passes 12.
+
+**Clock gating.** The payload registers follow the ends’ convention. The FIFO entries are written under a push lead taken from bar’s X flops a cycle ahead (S14’s pattern). The counters sit behind one enable, from the leads of their events. Ungated flops stay within the module’s allowance.
+
+**Bench.** Lock-step against the model’s slice trace, which already records each cycle’s sends, extended by the FIFO contents, the reservation and kill\_ack. ans’s inputs are driven from the trace’s slice outputs. Every send, its payload, credit-ok, cxok, the FIFO and kill\_ack are compared each cycle. Controls: an inverted find-first in ans alone (caught by the win-agreement assertion); fet\_rel’s lane mask taken from the wrong slice; a cancel 0 queued behind its count; a kill that leaves a masked entry in the FIFO; kill\_ack without the link wait. Units: one, `syu_ans`. Area: about 900 flops (S14); SI reports it.
 
 ### Contract history
 

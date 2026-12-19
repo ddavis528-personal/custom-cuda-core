@@ -122,6 +122,10 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   syu_ctx.feedback.json: CHECKED at SI's 575e7a91a, exactly the two reads; signature stands (SA tab
   rev 48, re:SI-9 (3rd); nit: add "date"). Next: SI moves syu_ctx to rtl/syu/ after IN's BLOCK_ARCH;
   SA then specs the next module (syu_bar / syu_front / syu_ans) as SI asks.
+  syu_ctx GATED in rtl/syu/ (SI 0296d7736; IN's syu_rtl section, SI-10). SI-11 answered (SA tab
+  rev 49): next is syu_ans, S16 in SYU tab rev 113 (cr_src ends, replicated find-first + win-agreement
+  assertion, cru FIFO/reservation, kill_ack, depth ~14, bench + 5 controls). Order: ans -> front ->
+  bar; SI proposes syu_bar's sub-split for SA to rule. SA's next: S17 syu_front when SI nears it.
   Op 0 decode confirmed (front slot table warp_mask at M + same-slot op 1 in O2; SYU tab rev 112).
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
@@ -133,7 +137,7 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
 - Bookmarks: AR 589, OA 705, IS 250, TI 861, OI 611, CP 191, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 40,
-  FA 51, SA 48, SI 19, DA 155, WA 209. 
+  FA 51, SA 49, SI 22, DA 155, WA 209. 
 - Newest SWEEP source merged: 7821568 (2026-12-18).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
