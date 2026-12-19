@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=SYU rev=126 exported=2026-12-19 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *SYU*, at revision 126 on 2026-12-19 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=SYU rev=127 exported=2026-12-19 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *SYU*, at revision 127 on 2026-12-19 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # SYU — barrier synchronisation unit
 
@@ -554,6 +554,8 @@ pipe, cnt and row each recompute it and apply their own clears by data select, s
   - cnt’s need: 64:1, 10-bit subtract, compare: about 17.
   - row’s `cov_pre`: about 12.
   - The final phase’s prefix-rank select into `wdata`: SI measures it against the macro’s setup, and flops the threshold at the previous step if it does not fit.
+
+**As built: syu\_bar\_row (SI-19).** 2,632 flops, 512 of them rv\_o’s keep copy for pipe (NGD-7). Its gating leads add three inputs: front’s `o1k` (O1 holds an op 0 or 1), fx’s issue and guard (an exit that may be final), and pipe’s `mnxf` (the counted arrive’s final phase is next). Every unit-to-unit output of syu\_bar leaves from a flop or keep copy, so its consumers’ 3.0 arrivals hold with the default output budget. **For pipe:** X may read row-valid as the model’s `rv_at_d` does. row flops the 16 bits of the context D reads, by the same 2:1 select as `raddr`, and pipe applies the clears since D from its M and the drain’s flops, as the completion bypass already does. That would replace rv\_o’s 512 flops with 16. It is SI’s choice when pipe is built, if the bench stays exact.
 
 **Build order:** row, then cnt, then pipe. Each unit is benched against the bar trace on its own state, then the three together.
 
