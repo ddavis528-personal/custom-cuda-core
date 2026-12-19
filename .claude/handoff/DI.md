@@ -60,12 +60,20 @@ A000000000000000000000. #53 Phase 2d, the interim ccv_dcu (Daniel: "start on the
    MA 630 (rev 628) conditions for the 2d exit: tps off the L1-hit path allowed IF each tp checked idle every
    cycle (miss kernel = negative control), dcu_err lands, sums per module over the named interim top;
    ccv_dcu becomes an RTL top only when tp.txt is empty.
-   Interim output gaps (raise later): miu_dcu_req credits (no producer), dcu_miu_cred_valid (OR from a
-   child), cru_dcu_cfg_credit, dcu_cru_cfg_rsp_wake, mlc_req writeback_data: tied 0.
-   DI-275 (rev 322, .500552) to MA: no kernel is miss-free cold (hit misses first and last); proposed
-   CCV_DCU_WARM warm start (cfg lines resident, model + wrapper backdoor), positive hit-warm, negative hit-cold.
-   Next after MA: tp-idle checker, block sums, SV-top lockstep (TI rows: dcu_dpi shadow in gen-top.py,
-   CCV_DCU_RTL in check-sv-hosted, links.json; IN rows: dcu_ls section, DCU_RTL scope).
+   DI-275 (rev 322) to MA: warm start. MA 634 closed DI-274 (feedback final; (a)'s expansion as DI read it).
+   MA 635 accepted CCV_DCU_WARM: a bench knob only (no port, no schema); model and RTL preload the same lines;
+   data = the kernel's initial memory, check bits from the fill's ECC function; only tag + data (PLRU, park,
+   mon, pf at reset). Controls: cold, and one-warm (0x30000 only: hit's last load at 0x30080 misses).
+   MODEL DONE, main 177ca75de (gate-scratch/DI-wip, NOT gated): Core::preload, DcuModel::warm(), unit test
+   warm-preload. hit: cold 2 misses/1416 cyc, one-warm 1/1383, warm 0 misses 0 fills/1344; mismatches 0.
+   DI-276 (rev 323, .502263) TI: dcu_dpi shadow in gen-top, CCV_DCU_RTL section in check-sv-hosted (hit warm
+   +, cold/one-warm/shadow-late controls). DI-277 (rev 324, .504149) IN: gate scope. DI-278 (rev 325,
+   .505021, moved below DI-277 at rev 326) MA: interim outputs on the hit path: (1) req credits from dcu_cap
+   (a flop of the landing valid), (2) dcu_miu_cred_valid = OR of 16 bits: a dcu_cred child or a parent OR,
+   MA's call, (3) cru_dcu_cfg_credit from dcu_pfcfg, (4) cfg_rsp_wake later. All notified.
+   NEXT: test/dcu/ccv_dcu_svh.sv + test/dcu/svh.py (prep --shim, compare) in $S/top, RCU's pattern
+   (test/rcu/ccv_rcu_svh.sv, svh.py; check-sv-hosted.sh 297-376); backdoor preload of btag/bdat/bctl fold;
+   tp-idle = the shadow's miss/fill/store/probe/mon/pf counts 0. Then (1)/(3) in RTL unless MA objects.
 A00000000000000000000. DONE: #52 the khd victim hold (MA rev 569) pushed, cbd15fb9a (SCOPED PASS; DI-main).
    bctl evh/vfv/vfs group + kvs/vfm at k1; wof joins the grant after the slots' reduction (wof 18.0;
    NGD-1 26.6 of 26.81). Bench --vf (victim lean + stretch) only on seeds 3/5/7 and control novf: without
@@ -346,8 +354,8 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 (IN-18; the gate skill).
 
 ## Register bookmarks
-Now: MI 256, MA 633, AR 589, OA 726, TI 903, OI 633, DA 157, RA 248, RI 170, WA 220, IS 250, CP 191,
-WI 156, PI 89, SW 45, IN 116, Conventions 24, DI 322. DI tab last row DI-275 (rev 322, m8yvbw8rqgz.500552; confirm by read).
+Now: MI 256, MA 635, AR 589, OA 726, TI 903, OI 633, DA 157, RA 248, RI 170, WA 220, IS 250, CP 191,
+WI 156, PI 89, SW 45, IN 116, Conventions 24, DI 326. DI tab last row DI-278 (rev 326, m8yvbw8rqgz.505021, after DI-277 .504149; confirm by read).
 Sweep 12-15 (read since): MI 221, MA 557, AR 513, OA 663, TI 784, OI 576, DA 144, RA 214, RI 143,
 WA 167, IS 217, CP 169, WI 117, PI 53, SW 31 (SWEEP-8 src 86671343e merged on main; DI rides SWEEP-9),
 IN 37 (node a6dde2ca-33a6), Conventions 24, DI 277. DI tab last row DI-229 (.421305): answers all 19 SW-route rows (MA 530-550, PI 48/50/51, RI 139 (4), TI 781); DI-228 (.420928) re:IN-38. 9036400fa SCOPED PASS, pushed.
