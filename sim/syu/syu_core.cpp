@@ -1619,6 +1619,7 @@ void Core::frontEnd() {
   t.op_rel = uint8_t(op_taken_ - fr_op0_);
   t.kill_pend = kill_pending_;
   t.fhold = (x_.valid && (kill_mask_ >> x_.r.warp & 1u)) || (r_.valid && (kill_mask_ >> r_.r.warp & 1u));
+  t.xa_v = x_.valid && !(kq_.v && (kq_.mask >> x_.r.warp & 1u));
   for (unsigned s = 0; s != kSlots; ++s) {
     t.s_valid[s] = slot_[s].valid; t.s_base[s] = uint8_t(slot_[s].base); t.s_count[s] = uint8_t(slot_[s].count);
   }

@@ -248,7 +248,9 @@ struct FrontRec {
   uint8_t o1_v, o1_op, o1_slot, o1_warp, o2_v, o2_op, o2_slot, o2_warp;
   uint32_t o1_mask, o2_mask;
   uint8_t o2_base, o2_count, o2_last, bq_n, bq_head, oq_n, bar_rel, op_rel;
-  uint8_t kill_pend, fhold, pad[6];
+  // xa_v: X after the kill that acts next cycle (kq_), as cnt, row and
+  // pipe read fx (the bar trace's fx_v, after the kill).
+  uint8_t kill_pend, fhold, xa_v, pad[5];
   // P10's R (front's fr) as the cycle ends.
   uint8_t r_v, r_warp, r_slot, r_id, r_kind, r_held, r_ent, pad1;
   uint32_t r_issue, r_guard, r_aux;
@@ -259,7 +261,7 @@ struct FrontRec {
   uint32_t s_ctx[8];               ///< the slot's valid contexts
 };
 constexpr uint32_t kFrontMagic = 0x53594654u;   ///< "SYFT"
-constexpr uint32_t kFrontVersion = 2;
+constexpr uint32_t kFrontVersion = 3;
 
 /// syu_bar's trace (S18), a record a cycle: what syu_bar_row reads as the
 /// cycle starts (front's fx and op pipe, pipe's M register after the kill,

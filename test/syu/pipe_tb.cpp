@@ -55,7 +55,7 @@ struct Cov {
 enum { kW2, kWr, kFwdM, kFwdW, kRHold, kXmcw, kFinal, kPendDrop, kPend, kKillX, kWrite, kNCov };
 Cov g_cov[kNCov] = {{"r_w2", 0},     {"r_w", 0},        {"x_fwd_m", 0},   {"x_fwd_w", 0},
                     {"r_hold", 0},   {"x_hold_mcw", 0}, {"final_rank", 0}, {"pend_drop", 0},
-                    {"pend", 0},     {"kill_x", 0, false}, {"write", 0}};
+                    {"pend", 0},     {"kill_x", 0},        {"write", 0}};
 
 // A field of a wide (or narrow) Verilator signal.
 template <class W> uint32_t bits(const W &w, unsigned lo, unsigned n) {
@@ -116,6 +116,7 @@ struct Bench {
     m->cpo_cb00h = 0; m->rvo_cb00h = 0;
     for (int s = 0; s != 8; ++s) m->smk_cb00h[s] = 0;
   }
+  uint32_t kmf = 0;   // front's kmask flop, loaded the cycle a kill lands (kin)
   void zeroRow() {
     for (int i = 0; i != 16; ++i) m->rv_cb00h[i] = 0;
     for (int i = 0; i != 32; ++i) m->live_cb00h[i] = 0;
@@ -124,6 +125,7 @@ struct Bench {
   }
   void reset() {
     std::memset(seen, 0, sizeof seen);
+    kmf = 0;
     zero();
     zeroRow();
     m->rst_n = 0;
@@ -185,7 +187,7 @@ void drive(Bench &b, const BarRec &R, const BarRec *P) {
   m->fxax_cb00h = R.fx_aux32; m->fxhd_cb00h = R.fx_held; m->fxent_cb00h = entOf(R, R.fx_slot, R.fx_id);
   m->fxoh_cb00h = uint64_t(1) << m->fxent_cb00h;
   m->kin_cb00h = R.kin_v; m->kinm_cb00h = R.kin_mask;
-  if (R.kin_v) m->kmask_cb00h = R.kin_mask;   // front's kmask: the last kill's mask
+  m->kmask_cb00h = b.kmf;   // front's kmask flop: the mask of the last kill before this cycle's
   m->xhold_cb00h = R.e_xhold; m->mcwa_cb00h = R.m_cw;
   m->mdf_cb00h = R.m_dflt; m->mclr_cb00h = R.m_clr; m->mrem_cb00h = R.m_rem;
   m->cpo_cb00h = R.m_cpo; m->rvo_cb00h = R.m_rvo;
@@ -204,6 +206,8 @@ void checkStart(Bench &b, const BarRec &R) {
   auto *m = b.m.get();
   const uint64_t cyc = R.cycle;
   b.eq<unsigned>(cyc, "M valid", m->mv_o_cb01h, R.m_v);
+  // bhold: M holds a context of the kill's mask (ans's held, with fhold).
+  b.eq<unsigned>(cyc, "M holds a context of the kill's mask", m->bhold_o_cb01h, R.m_v && (b.kmf >> R.m_warp & 1u));
   b.eq<unsigned>(cyc, "pending count valid", m->pv_o_cb01h, R.p_v);
   if (R.p_v) {
     b.eq<unsigned>(cyc, "pending count entry", m->pe_o_cb01h, R.p_e);
@@ -280,6 +284,7 @@ void replay(Bench &b, const std::vector<BarRec> &recs, const std::string &name, 
     b.half(1);
     ++b.cycles;
     checkEnd(b, R);
+    if (R.kin_v) b.kmf = R.kin_mask;
     for (unsigned k = 0; k != 8; ++k)
       if (cov >> k & 1u) ++g_cov[kW2 + k].n;
     if (R.p_v) ++g_cov[kPend].n;

@@ -111,6 +111,7 @@ module syu_front #(
   input  logic [NW-1:0]         killed_cb00h,        // each context's killed flop
   // fx, the D/X register (bar's X, the slices' lead).
   output logic                  fxv_o_cb01h,
+  output logic                  fxa_o_cb01h,         //   fx valid after the kill that acts this cycle (cnt's, row's)
   output logic [WW-1:0]         fxw_o_cb01h,
   output logic [SW-1:0]         fxsl_o_cb01h,
   output logic [IW-1:0]         fxid_o_cb01h,
@@ -206,6 +207,11 @@ module syu_front #(
   localparam bit M_OPFIRST = 1'b1;    // an op overtakes an older report
 `else
   localparam bit M_OPFIRST = 1'b0;
+`endif
+`ifdef CCV_MUT_FRONT_FXARAW
+  localparam bit M_FXARAW = 1'b1;     // fxa without the kill that acts next cycle
+`else
+  localparam bit M_FXARAW = 1'b0;
 `endif
 
   // The pair (a, b), a < b, in the age matrix: set when a is the older.
@@ -719,6 +725,13 @@ module syu_front #(
   end
 
   (* keep *) logic fxv_k_cb01h, frsv_k_cb01h, frv_k_cb01h;   // fxv_o's, frsv_o's and frv_o's copies (NGD-7)
+  // fxa: fx valid with the kill that acts next cycle applied (kv now, kfx's
+  // next value), so it reads as the model's X after the kill: cnt's and
+  // row's fx valid. fxv stays front's own (the kill acts on it from kact).
+  // Built from the data side's copies (hold_d, frv_h, kact_h, kfr_h) and
+  // the kill's mask input, so the control hold's fanout stays as it was.
+  (* keep *) logic fxa_k_cb01h;
+  logic          kfxn_cb01h, fxa_n_cb01h, kxx_cb01h, kxr_cb01h;
   logic [NW-1:0] xhit_q_cb01h, xdec_cb01h, frhit_q_cb01h;
   // xr: X holds a reserving report (nanowait aux != 0, mwait), its context
   // one-hot, for ans's reservation (S16). Front drives it, since X's
@@ -734,6 +747,12 @@ module syu_front #(
     xrd_cb01h = '0;
     xrd_cb01h[sb_cb01h[B_WP +: WW]] = scru_cb01h;
   end
+  assign kfxn_cb01h   = hold_cb01h ? kmn_cb01h[fxw_i_cb01h] : kmn_cb01h[frw_i_cb01h];
+  // fxa's next: hold or frmv (fr moves), less the kill that lands now.
+  assign kxx_cb01h   = kv_q_cb01h && kill_warp_mask_cb00h[fxw_i_cb01h] && !M_FXARAW;
+  assign kxr_cb01h   = kv_q_cb01h && kill_warp_mask_cb00h[frw_i_cb01h] && !M_FXARAW;
+  assign fxa_n_cb01h = (hold_d_cb01h && !kxx_cb01h) ||
+                       (!hold_d_cb01h && frv_h_cb01h && !(kact_h_cb01h && kfr_h_cb01h) && !kxr_cb01h);
   assign fxc_en_cb01h = vb_q_cb01h || (|bv_q_cb01h) || fxv_q_cb01h || frv_q_cb01h;
   always_ff @(posedge syu_core_clk) begin
     if (rst_r01h) begin
@@ -747,6 +766,7 @@ module syu_front #(
       kfr_h_cb01h   <= 1'b0;
       fxv_q_cb01h   <= 1'b0;
       fxv_k_cb01h   <= 1'b0;
+      fxa_k_cb01h   <= 1'b0;
       xhit_q_cb01h  <= '0;
       xr_q_cb01h    <= '0;
       fla_q_cb01h   <= 1'b0;
@@ -768,6 +788,7 @@ module syu_front #(
       kfr_h_cb01h   <= rhold_cb01h ? kmn_cb01h[frw_i_cb01h] : (|(sd_cb01h & kmc_cb01h));
       fxv_q_cb01h   <= frmv_cb01h || hold_cb01h;
       fxv_k_cb01h   <= frmv_cb01h || hold_cb01h;
+      fxa_k_cb01h   <= fxa_n_cb01h;
       fxv_h_cb01h   <= frmv_cb01h || hold_cb01h;
       xhit_q_cb01h  <= (frhit_q_cb01h & {NW{frmv_cb01h}}) | (xhit_q_cb01h & {NW{hold_d_cb01h}});
       xr_q_cb01h    <= (frr_q_cb01h & {NW{frmv_cb01h}}) | (xr_q_cb01h & {NW{hold_d_cb01h}});
@@ -777,8 +798,8 @@ module syu_front #(
       // fr or fx holds a context of the kill's mask after the cycle.
       fhold_q_cb01h <= (iss_cb01h && skm_cb01h) || (hold_cb01h && kfx_q_cb01h) ||
                        (frv_q_cb01h && kfr_q_cb01h && !kact_q_cb01h);
-      kfx_q_cb01h   <= hold_cb01h ? kmn_cb01h[fxw_i_cb01h] : kmn_cb01h[frw_i_cb01h];
-      kfx_h_cb01h   <= hold_cb01h ? kmn_cb01h[fxw_i_cb01h] : kmn_cb01h[frw_i_cb01h];
+      kfx_q_cb01h   <= kfxn_cb01h;
+      kfx_h_cb01h   <= kfxn_cb01h;
       qhw_q_cb01h   <= qhw_n_cb01h;
     end
   end
@@ -996,6 +1017,7 @@ module syu_front #(
 
   // ---- The outputs ----
   assign fxv_o_cb01h   = fxv_k_cb01h;
+  assign fxa_o_cb01h   = fxa_k_cb01h;
   assign fxw_o_cb01h   = fxw_q_cb01h;
   assign fxsl_o_cb01h  = fxsl_q_cb01h;
   assign fxid_o_cb01h  = fxid_q_cb01h;

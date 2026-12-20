@@ -33,9 +33,13 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
   line; test/syu/run-rtl.sh is the syu_rtl section (IN-133).
 
 ## Open work, most urgent first
--1. Main tree: 2df983f34 (merge of si-p6 at 605bf6569: P11, P12, front's
-   p split, cnt at 23.2 NGD) under gate-push (job-gate-push-20261220-071235;
-   verify-2df983f34). On a pass it is pushed; record the tip here.
+-1. Main tree: 2df983f34 pushed (P11, P12, the p split; full gate pass).
+   0c7317591 (merge of si-p6 at 1f1ee28e2: syu_bar_pipe) was under
+   gate-push, which I stopped: lint-rtl -q (s1d) fails on 6 CCV-L23 tags in
+   pipe (mph, rvf, rvr, lvf, lvr) and cnt (pnm), combinational over cb00h
+   but tagged cb01h. Rename them _cb00h in si-p6, rerun run-rtl and lint,
+   merge si-p6 into main, gate-push again. Run lint-rtl.py -q before every
+   merge to main from now on.
 0. M0 with P7-P12: scratchpad/m0/run.sh, in p3 (detached 605bf6569). Run
    it alone, after the gate (cm128 ~7 GB). It gives S1 stub/model/nop12
    (cmp.py: s1-cmp.txt, s1-p12.txt), cm32 and cm128 stub/model; status in
@@ -51,15 +55,24 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
      SA-30 is withdrawn; front drives fxp_o_cb01h. SA rung.
 2. TI-940 / OI-454: run scratchpad/dk3/run.sh (syu_initover on dk2 under
    the model; heavy, alone), then answer in the SI tab and ring TI and OI.
-3. syu_bar_pipe: experimental, untracked in p2 (SI/bar-pipe.md); rebuild
-   on P10, P9 and P12 (R data flop with W forwarded; raddr from qhw, the
-   landed warp or frw; pv/pe/pn; M's flags). Its cg-units entry is
-   scratchpad/pipe-cgunits.patch, in `git stash` (stash@{0}) in p2: pop it
-   to measure pipe, stash it to commit or measure cnt.
-4. cnt's C1 CG-3 waiver citing re:SI-20 (approved); wndp/wnd2p (wn_en) CG-3
-   at 30% in high is over the module budget; OA 733's assertion.
-5. Then the syu_bar parent (front.fxp_o -> cnt.fxp_cb00h) and a bench
-   asserting complete's copies agree.
+3. Done: syu_bar_pipe (1f1ee28e2; SI/bar-pipe.md): bench, 5 mutants, its
+   units; pipe 21.7 NGD, cnt 23.2 (pending count as two halves), front
+   23.8 (fxc); check-cg clean on all three (cnt's C1 under its waiver).
+4. Done in p2 (si-p6, not yet merged to main): the kill at X
+   (SI/bar-pipe.md, "Kill at X"). Front's fxa_o (fx valid after the kill
+   landing now; FrontRec v3 xa_v; mutant FRONT_FXARAW) is cnt's, row's and
+   pipe's fx valid in the parent; pipe's bhold leaves out a kill landing
+   now (kmask is front's lagging flop), and its bench checks bhold and
+   requires kill_x; tests kill-at-x-0..2. Front 23.9 NGD, pipe 21.7, both
+   CG-clean; run-rtl all passed (38 mutants); run-tests all passed.
+5. Done in p2: the syu_bar parent (rtl/syu/syu_bar.sv, wiring only) and
+   its bench (test/syu/syu_bar_tb.sv, bartop_tb.cpp; cg-build.sh syu_bar):
+   only front and the kill from the trace, every net between the units
+   their own; complete's and default's three copies agree. 59 traces,
+   689047 checks, 0 mismatches; controls BAR_OWNSWAP (parent wiring),
+   ROW_NOTHERM, CNT_NOMORE, PIPE_NOW2 all caught. Not a check-cg unit
+   (nothing instantiates it yet). Next: the SYU top (ccv_syu with front,
+   bar, ctx, ans) when SA's S-n says so.
 6. Scratch (never merged or pushed): worktrees p2 (si-p6), p3 (605bf6569,
    M0), dk2 (eb3baab51 + 6b8e27c6b + si-p6 at d81d127d7), ti-main, ti-cru,
    ti-twake under /tmp/claude-0/s/112701974709/scratchpad. Remove p3 and

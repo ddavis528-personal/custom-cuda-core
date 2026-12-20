@@ -278,9 +278,9 @@ module syu_bar_pipe #(
   // ---- M this cycle, as row and cnt find it ----
   // M writes its row: an arrive, but not a count-rule phase before the
   // final (cnt keeps M for another: xhold).
-  logic we_cb01h, mph_cb01h;
+  logic we_cb01h, mph_cb00h;
   assign we_cb01h  = mva_q_cb01h && mar_q_cb01h && !(mclr_cb00h && xhold_cb00h);
-  assign mph_cb01h = mclr_cb00h;   // with an arrive: a count-rule phase (an init writes nothing)
+  assign mph_cb00h = mclr_cb00h;   // with an arrive: a count-rule phase (an init writes nothing)
   // The default completion (S18): the same as row's and cnt's.
   logic dflt_cb01h, mcomp_cb01h, mset_cb01h;
   assign dflt_cb01h  = mva_q_cb01h && mar_q_cb01h && mdf_cb00h && cpo_cb00h && mown_q_cb01h &&
@@ -288,7 +288,7 @@ module syu_bar_pipe #(
   assign mcomp_cb01h = dflt_cb01h || (mva_q_cb01h && mclr_cb00h);
   // M's row-valid bit after its write: set unless it completes; for the
   // final phase, if lanes are left over.
-  assign mset_cb01h  = we_cb01h && !dflt_cb01h && (mph_cb01h ? (|mrem_cb00h) : msnz_q_cb01h);
+  assign mset_cb01h  = we_cb01h && !dflt_cb01h && (mph_cb00h ? (|mrem_cb00h) : msnz_q_cb01h);
 
   // ---- M's write data ----
   // The count rule's final: the top mrem lanes, a lane's rank above its
@@ -307,7 +307,7 @@ module syu_bar_pipe #(
         rs_cb01h[4*g + j] = mln_q_cb01h[4*g + j] && (M_RANKLO ? (mlp_cb01h - PW'(1) - r) < mrem_cb00h
                                                               : r < mrem_cb00h);
       end
-  assign mseg_cb01h = dflt_cb01h ? '0 : mph_cb01h ? rs_cb01h : mrow_q_cb01h[LM*mid_q_cb01h[IW-2:0] +: LM];
+  assign mseg_cb01h = dflt_cb01h ? '0 : mph_cb00h ? rs_cb01h : mrow_q_cb01h[LM*mid_q_cb01h[IW-2:0] +: LM];
   always_comb
     for (int s = 0; s < SA; s++)
       wd_cb01h[LM*s +: LM] = (mid_q_cb01h[IW-2:0] == (IW-1)'(s)) ? mseg_cb01h : mrow_q_cb01h[LM*s +: LM];
@@ -345,14 +345,14 @@ module syu_bar_pipe #(
   logic          nxm_cb01h, nxs_cb01h;
   // (Each select is made for fx's warp and for fr's, and xh picks last:
   // xh fans out to every bit, fxw's and frw's decodes only to their own.)
-  logic [NI-1:0] rvf_cb01h, rvr_cb01h, rvs_cb01h;
-  logic [LM-1:0] lvf_cb01h, lvr_cb01h, lvs_cb01h;
-  assign rvf_cb01h = rv_cb00h[NI*fxw_cb00h +: NI];
-  assign rvr_cb01h = rv_cb00h[NI*frw_cb00h +: NI];
-  assign lvf_cb01h = live_cb00h[LM*fxw_cb00h +: LM];
-  assign lvr_cb01h = live_cb00h[LM*frw_cb00h +: LM];
-  assign rvs_cb01h = (rvf_cb01h & {NI{xh_cb01h}}) | (rvr_cb01h & {NI{!xh_cb01h}});
-  assign lvs_cb01h = (lvf_cb01h & {LM{xh_cb01h}}) | (lvr_cb01h & {LM{!xh_cb01h}});
+  logic [NI-1:0] rvf_cb00h, rvr_cb00h, rvs_cb01h;
+  logic [LM-1:0] lvf_cb00h, lvr_cb00h, lvs_cb01h;
+  assign rvf_cb00h = rv_cb00h[NI*fxw_cb00h +: NI];
+  assign rvr_cb00h = rv_cb00h[NI*frw_cb00h +: NI];
+  assign lvf_cb00h = live_cb00h[LM*fxw_cb00h +: LM];
+  assign lvr_cb00h = live_cb00h[LM*frw_cb00h +: LM];
+  assign rvs_cb01h = (rvf_cb00h & {NI{xh_cb01h}}) | (rvr_cb00h & {NI{!xh_cb01h}});
+  assign lvs_cb01h = (lvf_cb00h & {LM{xh_cb01h}}) | (lvr_cb00h & {LM{!xh_cb01h}});
   assign nxm_cb01h = (xh_cb01h ? mw_q_cb01h == fxw_cb00h : mw_q_cb01h == frw_cb00h) && !M_NORVF;
   assign nxs_cb01h = (xh_cb01h ? msl_q_cb01h == fxsl_cb00h : msl_q_cb01h == frsl_cb00h) && !M_NORVF;
   always_comb
@@ -480,7 +480,10 @@ module syu_bar_pipe #(
   logic [SW-1:0] nsl_cb01h;
   assign nsl_cb01h = (msl_q_cb01h & {SW{kp_cb00h}}) | (fxsl_cb00h & {SW{!kp_cb00h}});
   assign nla_cb01h = nvb_cb01h && (nkd_cb01h == K_EXIT || (nkd_cb01h == K_INIT && nax_cb01h == '0));
-  assign nbh_cb01h = nvb_cb01h && kmask_cb00h[nw_cb01h];
+  // bhold: M next holds a context of the kill's mask as it then stands.
+  // kmask is front's flop, a cycle behind kin; a kill landing now voids
+  // M next if it is in its mask (nva), and leaves it out of bhold if not.
+  assign nbh_cb01h = nvb_cb01h && !kin_cb00h && kmask_cb00h[nw_cb01h];
   // The one-hot context and its class (the slices' and ans's).
   logic [NW-1:0] nhit_cb01h, nt_cb01h;
   logic          nchg_cb01h, ntm_cb01h;

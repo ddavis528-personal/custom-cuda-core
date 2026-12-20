@@ -62,14 +62,15 @@ struct Cov {
   bool need;
 };
 enum {
-  kLandTake, kBarQueued, kOpQueued, kRptOp, kVoids, kDrop, kHeld, kRHeld, kRowWr, kFhold, kLookM, kChk, kOp0, kOp1, kOp23, kKill,
+  kLandTake, kBarQueued, kOpQueued, kRptOp, kVoids, kDrop, kHeld, kRHeld, kRowWr, kFhold, kLookM, kChk, kOp0, kOp1, kOp23, kKill, kKillX,
   kNCov
 };
 Cov g_cov[kNCov] = {{"land_take", 0, true},   {"bar_queued", 0, true}, {"op_queued", 0, true},
                     {"op_behind_report", 0, true}, {"voids", 0, true},    {"drop", 0, true},
                     {"fx_held", 0, true},     {"fr_held", 0, true},     {"x_hold_row_write", 0, true},     {"fhold", 0, false},     {"m_lookahead", 0, true},
                     {"check_set", 0, true},   {"op0", 0, true},        {"op1", 0, true},
-                    {"op2_3", 0, true},       {"kill", 0, true}};
+                    {"op2_3", 0, true},       {"kill", 0, true},
+                    {"kill_x", 0, true}};
 
 struct Bench {
   std::unique_ptr<VerilatedContext> ctx{new VerilatedContext};
@@ -247,6 +248,7 @@ void replay(Bench &b, const std::vector<FrontRec> &recs, const std::string &name
     ++b.cycles;
     // fx, the D/X register, and the slices' lead.
     b.eq<unsigned>(cyc, "fx valid", b.m->fxv_o_cb01h, R.x_v);
+    b.eq<unsigned>(cyc, "fx valid after the kill", b.m->fxa_o_cb01h, R.xa_v);
     if (R.x_v) {
       b.eq<unsigned>(cyc, "fx warp", b.m->fxw_o_cb01h, R.x_warp);
       b.eq<unsigned>(cyc, "fx slot", b.m->fxsl_o_cb01h, R.x_slot);
@@ -332,6 +334,7 @@ void replay(Bench &b, const std::vector<FrontRec> &recs, const std::string &name
     if (R.chk0) ++g_cov[kChk].n;
     if (R.o2_v) ++g_cov[R.o2_op == 0 ? kOp0 : R.o2_op == 1 ? kOp1 : kOp23].n;
     if (R.kill) ++g_cov[kKill].n;
+    if (R.x_v && !R.xa_v) ++g_cov[kKillX].n;
   }
   b.zero();
   for (uint64_t k = 0; k != idle_x * (n + 5); ++k) b.tick();

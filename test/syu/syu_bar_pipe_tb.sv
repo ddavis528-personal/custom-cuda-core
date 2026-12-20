@@ -115,7 +115,7 @@ module syu_bar_pipe_tb #(
   // M's count-rule write (P10), [6] the count rule's final writes its rank
   // select, [7] the pending count is dropped by a default completion.
   assign cov_tb  = {u.mva_q_cb01h && u.mar_q_cb01h && u.mdf_cb00h && u.dflt_cb01h,
-                    u.we_cb01h && u.mph_cb01h && (|u.rs_cb01h),
+                    u.we_cb01h && u.mph_cb00h && (|u.rs_cb01h),
                     u.fxa_cb01h && u.xmcw_cb01h && !u.xhold_cb00h,
                     u.rh_cb01h,
                     u.fxa_cb01h && (|u.fwq_q_cb01h) && (u.fxkd_cb00h == 3'd0 || u.fxkd_cb00h == 3'd1 || u.fxkd_cb00h == 3'd3),

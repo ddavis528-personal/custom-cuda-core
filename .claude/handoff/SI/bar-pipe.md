@@ -111,8 +111,15 @@ CCV_SYU_RSTAGE). Run it with rst/run.sh on the clean p2 skeleton.
   fit, with no model change.
 
 ## Integration notes (any ruling)
-- Front's fxv_o is not kill-applied; the bar units assume a kill-applied fx
-  valid. Front should give bar one.
+- Kill at X (done in p2): the model's kill voids x_ before barStart, so
+  the bar trace's fx_v is after the kill, while front's fxv_o (and the
+  front trace's x_v) is before it. Front now gives fxa_o: (hold or frmv)
+  less a kill landing now on fx's (or fr's) warp, from the data-side
+  copies. Pipe still applies kfx itself, which agrees. kin is front's kv
+  (the kill landing, acting next cycle); kinm is SYU's mask input that
+  cycle (the mask lands with kv's flop, not a cycle later); kmask is
+  front's kmask flop, a cycle behind, which is why pipe's bhold leaves out
+  M when kin (a masked M is voided by nva, an unmasked one is not held).
 - cnt: mrem_o and par_o are done (5aae0ebcc). Pipe's rank select counts
   from above: rs[l] = mln[l] && (the lanes above l) < mrem. Its xgc counts
   above each group, and pipe's mset for a phase is !xhold && |mrem.

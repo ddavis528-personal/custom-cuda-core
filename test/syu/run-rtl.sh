@@ -10,7 +10,8 @@
 # syu_front's: `syu-test --trace-front` (S17: each message taken at landing,
 # and the front-only tests), likewise; syu_bar_row's: `syu-test --trace-bar`
 # (S18: row's inputs from front, pipe's M and cnt, and its state after),
-# syu_bar_cnt's and syu_bar_pipe's, the same trace (their inputs and state).
+# syu_bar_cnt's and syu_bar_pipe's, the same trace (their inputs and state),
+# and syu_bar's, the three wired, the same trace (front's and the kill's).
 # The last line, 'syu-rtl: all passed', comes only when every bench passes
 # and every mutant fails.
 # Usage: test/syu/run-rtl.sh [extra trace files...]   (CCV_BUILD, default build)
@@ -63,7 +64,7 @@ done
 test/syu/cg-build.sh syu_front "$out/front" >"$out/front-build.log" 2>&1 || { tail -20 "$out/front-build.log"; exit 1; }
 ftraces=("$out"/front/trace/*.syft)
 "$out/front/tb" "${ftraces[@]}" | tail -1
-for m in FRONT_OPFIRST FRONT_NOAGE FRONT_PGRP FRONT_NOLA FRONT_NOFRSV FRONT_KILLKEEP FRONT_LATE FRONT_NODROP; do
+for m in FRONT_OPFIRST FRONT_NOAGE FRONT_PGRP FRONT_NOLA FRONT_NOFRSV FRONT_KILLKEEP FRONT_LATE FRONT_NODROP FRONT_FXARAW; do
   test/syu/cg-build.sh syu_front "$out/front-$m" "CCV_MUT_$m" >"$out/front-$m-build.log" 2>&1 ||
     { echo "syu-rtl: mutant $m does not build"; tail -20 "$out/front-$m-build.log"; exit 1; }
   if "$out/front-$m/tb" "${ftraces[@]}" >"$out/front-$m.log" 2>&1; then
@@ -114,6 +115,22 @@ for m in PIPE_NOW2 PIPE_NOMFWD PIPE_NORVF PIPE_PENDKEEP PIPE_RANKLO; do
     echo "syu-rtl: mutant CCV_MUT_$m NOT caught"; fail=1
   else
     echo "syu-rtl: mutant CCV_MUT_$m caught: $(grep -m1 'Assert\|%Error\|mismatches' "$out/pipe-$m.log" || tail -1 "$out/pipe-$m.log")"
+  fi
+done
+# syu_bar (S18): the parent, row, cnt and pipe wired with only front and
+# the kill from the trace, in lock-step with the same trace; complete's
+# three copies agree. Its controls: a wiring mutant of the parent, and one
+# mutant of each unit, which the parent's bench must catch as well.
+test/syu/cg-build.sh syu_bar "$out/bar" >"$out/bar-build.log" 2>&1 || { tail -20 "$out/bar-build.log"; exit 1; }
+btraces=("$out"/bar/trace/*.sybr)
+"$out/bar/tb" "${btraces[@]}" | tail -1
+for m in BAR_OWNSWAP ROW_NOTHERM CNT_NOMORE PIPE_NOW2; do
+  test/syu/cg-build.sh syu_bar "$out/bar-$m" "CCV_MUT_$m" >"$out/bar-$m-build.log" 2>&1 ||
+    { echo "syu-rtl: mutant $m does not build"; tail -20 "$out/bar-$m-build.log"; exit 1; }
+  if "$out/bar-$m/tb" "${btraces[@]}" >"$out/bar-$m.log" 2>&1; then
+    echo "syu-rtl: mutant CCV_MUT_$m (syu_bar) NOT caught"; fail=1
+  else
+    echo "syu-rtl: mutant CCV_MUT_$m (syu_bar) caught: $(grep -m1 'Assert\|%Error\|mismatches' "$out/bar-$m.log" || tail -1 "$out/bar-$m.log")"
   fi
 done
 [ $fail = 0 ] && echo 'syu-rtl: all passed'
