@@ -145,6 +145,12 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   revisit after top level block construction" -> DA row .158192 (DA rev
   158; FA, EI, IN notified). Waiver at worst of EI's runs; none if (c)
   fits. Revisit after top-level block construction (v0v split first).
+  EI-40 (EI rev 73): (c) doesn't fit (64-128 flops over vs 24 left); spread
+  4 variants, worst 25.4. AR 588 (.954809, rev 598; EI notified; cites
+  TI-945, AR 586 landed a455a74b8): conditions met; EI enters the path in
+  ngd-ratchet at 25.4 citing DA .158192 + AR 588 when DEC lands; IN
+  confirms form; drop it if x1dm/bz fixes bring it within 25. Closed for AR.
+- SWEEP source 352776bde merged as 455e54c90 (SCOPED PASS 4/40, pushed).
 - TI-937 (TI rev 924, AR FYI): pin moved to f7c1a456 at af608e8da, citing
   AR 534, but CCV_W_CODE_IMAGE (TI-910) is not in params there. The pinned
   ISA has the quote (line 1787, value 24). AR 584 (.948344, rev 593; TI
