@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=SYU rev=131 exported=2026-12-20 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *SYU*, at revision 131 on 2026-12-20 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=SYU rev=134 exported=2026-12-20 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *SYU*, at revision 134 on 2026-12-20 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # SYU — barrier synchronisation unit
 
@@ -288,6 +288,7 @@ The RTL is a transcription of SI’s model, `sim/syu/syu_core.cpp`, cut into mod
 
    P3 holds at the apply: the drain yields to M’s completion, and the head and test wait. The apply requires the head’s check bit to be still set (an op 0 or op 1 may have cleared it). The stale test is safe because nothing writes the head slot’s row-valid, covered or live between the test and the apply: D’s check hold keeps that slot’s reports out, and an op that would write them clears the bit. SI asserts that invariant. SI adds the step to the model, with a test and a control that applies a stale test after an op 0 and must fail, and measures it in M0 with P7: the d\_hold\_check peak and the S1 sum. If S1 without the wait kernels moves past 0.2%, SI comes back.
 9. **P9 (SI-21): the default rule’s new-lane count lands a cycle after M, and a counted init takes two cycles in M.** Under S5a (h), a default-rule arrive adds pop(lanes & \~seg\_old) to its entry’s counter. pipe counts it at M from its own flops, into a pending-count flop with the entry it belongs to, and cnt adds that flop into the counter the next cycle. An init with n ≠ 0 spends two cycles in M, and X holds behind it for one, as behind a two-phase arrive. In the first cycle, cnt tests counter + pending count (if the pending count is this entry’s) ≥ n from flops. In the second, it applies n and any completion. A default completion drops its own pending count. Every init with n ≠ 0 pays the cycle, whether or not a count is pending. That keeps the rule exact and the hold off cnt’s X path at 24.8. The bin is `init_m2`, with a control that applies in one cycle and must miss a same-cycle count. Measured in M0 with P7 and P8. If the cost is more than noise, SA refines it so that only an init whose entry has a count in M or pending holds.
+10. **P10 (SI-22): an R stage between D and X.** The array read data launches at 15.7 NGD (the 32-word, 256-bit read mux, RF\_READ\_GUARD and the scan mux), so X cannot use it in the cycle it arrives. D reads at t. R flops rdata at t+1, with W forwarded in, and X runs at t+2 from that flop. R also flops X’s forward compares (M’s and W’s row against X’s warp) and X’s row selects (rv\[w\], live\[w\]), with that cycle’s M forwarded. D’s take holds while R holds, and R holds while X holds. raddr comes only from front’s flops (the queue head, the landed warp, and R’s warp while R holds), never from the port. X also holds a cycle when M’s count-rule phase writes X’s warp’s row, and then reads that write from W. Ownership: R’s payload register is front’s (`fr`; fx stays front’s X register and syu\_ctx’s X lead). R’s data flops (rdata, the compares and the row selects) are pipe’s, beside the array, whose re is pipe’s own flop. P7’s look-ahead and the kill’s ‘holds a masked context’ cover fr as well as fx. Cost under CCV\_SYU\_RSTAGE=1 with the X hold: S1 74/74, +0.004% (lnorm1 +0.05%, transp4 +0.08%, wait +0.08%). cm32 and cm128 are rerun in M0, and the kill\_ack peak must stay within 8.
 
 **Confirmed with P1 to P3 (SI-9 (1)):** (a) An op that D takes ends that cycle’s take, so it applies at M ahead of the report behind it, which is younger. (b) A queued 0 popped for CRU leaves timer\_live. Only a twake, or op 1’s reset, clears it. A 0 queued ahead of a count (cruSend) went out while the count’s deadline was live, so clearing on that pop was wrong. A spare 0 later costs one CRU intake slot and does nothing (AR 560). (c) A timed wait whose lanes are all guard-false passes at once, but still sends CRU its count, which D reserved, and sets timer\_live. A 0 there could clear a live deadline of the warp’s other lanes. Its twake may set wake\_pending: a legal early return (SA-27). M0 after P1 to P3: S1 without wait +0.019%, as before; cm32 and cm128 0.000%.
 
@@ -523,7 +524,7 @@ The ungated flops are `vb`, `vo`, `kv`, the reset, and the copies NGD-7 needs: w
 
 ### S18. syu\_bar, stages X, M and C (SI-18)
 
-syu\_bar is split by the state each part owns. It is three units, each its own check-cg and check-ngd unit, under a parent of wires only, with one lock-step bench against a per-cycle bar trace (front’s FrontRec style). Every signal between parts is a flop (NGD-5). A same-cycle decision that crosses parts is either recomputed by each owner from M and C flops it reads at arrival 3.0, or precomputed a stage early into a flop. Each delay is a model change: P8 and P9 (SI-21).
+syu\_bar is split by the state each part owns. It is three units, each its own check-cg and check-ngd unit, under a parent of wires only, with one lock-step bench against a per-cycle bar trace (front’s FrontRec style). Every signal between parts is a flop (NGD-5). A same-cycle decision that crosses parts is either recomputed by each owner from M and C flops it reads at arrival 3.0, or precomputed a stage early into a flop. Each delay is a model change: P8, P9 (SI-21) and P10 (SI-22).
 
 | Unit | Holds | Flops (about) |
 | --- | --- | --- |
@@ -575,6 +576,13 @@ There is one CG-3 waiver, on C1’s 43 flops (floors 64). cnt takes `fxoh`, fx�
 - At M, the rank select then fits write-data setup (about 15 + 6).
 
 On a count-rule phase, row’s `msnz` comes from cnt (a nonzero remainder), and `mown` is 0. pipe asserts that issue & guard lie within live. While X holds, pipe re-reads fx’s own row each cycle: raddr is fx’s warp, and re is pipe’s own flop. X’s forwards from M and W stay as the model has them.
+
+**The R stage and its consequences (SI-22).** P10 adds R between D and X. Two counts that did not fit may now fit, because each can start from a flop:
+
+- **The arrive count p.** front can count pop(issue & guard) during R from `fr`, its own flop, into `fxp` at X. That is about 22 NGD flop to flop. If SI’s check-ngd confirms it within 25, the count stays inside SYU, SA-30’s overlay is withdrawn, and the model counts p itself again. SA-30 is on hold until then.
+- **The default rule’s new-lane count.** X can count pop(lanes & \~seg\_old) from R’s flopped row. If that fits with M’s and W’s forwards, P9 is withdrawn. Until then P9 stands.
+
+The RTL-only items stand as SI gave them. The bypass’s slot test is fxsl == msl, with an assertion that the two forms are equivalent. The arrays write from W, so wdata is a flop, and X forwards from M, W and W’s last write.
 
 **Build order:** row, then cnt, then pipe. Each unit is benched against the bar trace on its own state, then the three together.
 

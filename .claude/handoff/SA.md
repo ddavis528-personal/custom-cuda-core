@@ -175,6 +175,11 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   lands a cycle after M; every init n!=0 takes 2 cycles in M (X holds 1); bin init_m2 + control; M0 with
   P7/P8; refine to same-entry hold if cost > noise. FYIs (prefix counts at X, msnz/mown, re-read) ok.
   re:SI-21 at SA rev 61; SYU tab rev 131 (S18 intro names P8 and P9).
+  SI-22 (rev 42): RF rdata launches at 15.7 NGD, X can't use it same cycle. Ruled P10 (S14): R stage
+  D->R->X (+0.004% S1); fr (payload) is front's, R's data flops (rdata, fwd compares, rv/live selects) pipe's;
+  X holds behind a count-rule write to its row. Consequences SI measures: p counted in R from fr (fits ->
+  SA-30 withdrawn; SA-30 ON HOLD, TI/OI/OA told) and new-lane count at X from R's row (fits -> P9 withdrawn).
+  Also kill_ack peak <= 8, cm32/cm128 in M0. re:SI-22 at SA rev 62-63; SYU tab rev 134.
   Next from SA: ccv_syu top (clock, CSR responder, inbound wakes) when SI nears it.
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
@@ -186,7 +191,7 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
 - Bookmarks: AR 589, OA 705, IS 250, TI 861, OI 611, CP 191, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 50,
-  FA 51, SA 61, SI 41, DA 155, WA 209. 
+  FA 51, SA 63, SI 42, DA 155, WA 209. 
 - Newest SWEEP source merged: 64be2e6ad (2026-12-19).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
