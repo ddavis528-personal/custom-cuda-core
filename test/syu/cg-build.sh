@@ -47,5 +47,13 @@ case "$unit" in
     g++ -std=c++17 -O2 -Isim/generated -Isim/syu sim/syu/syu_core.cpp sim/syu/syu_test.cpp -o "$dir/syu-test"
     rm -rf "$dir/trace" && mkdir -p "$dir/trace" && "$dir/syu-test" --trace-bar "$dir/trace" >/dev/null
     vl syu_bar_cnt_tb "" "" "$PWD/rtl/syu/syu_bar_cnt.sv" "$PWD/test/syu/syu_bar_cnt_tb.sv" "$PWD/test/syu/cnt_tb.cpp" ;;
+  syu_bar_pipe)
+    # The same bar trace (S18), beside it; the arrays are the macro's
+    # behavioural view and the array gate's.
+    g++ -std=c++17 -O2 -Isim/generated -Isim/syu sim/syu/syu_core.cpp sim/syu/syu_test.cpp -o "$dir/syu-test"
+    rm -rf "$dir/trace" && mkdir -p "$dir/trace" && "$dir/syu-test" --trace-bar "$dir/trace" >/dev/null
+    vl syu_bar_pipe_tb "" "" "$PWD/rtl/ctech/sim/ccv_common_ctech_icg.sv" "$PWD/rtl/clk/ccv_common_array_cg.sv" "$PWD/rtl/common/ccv_common_array_scan.sv" \
+      "$PWD/rtl/macro/ccv_common_rf_1r1w.sv" "$PWD/rtl/syu/syu_bar_pipe.sv" \
+      "$PWD/test/syu/syu_bar_pipe_tb.sv" "$PWD/test/syu/pipe_tb.cpp" ;;
   *) echo "cg-build: no SYU unit $unit" >&2; exit 2 ;;
 esac

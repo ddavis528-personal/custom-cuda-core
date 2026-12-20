@@ -119,6 +119,7 @@ module syu_front #(
   output logic [LM-1:0]         fxgu_o_cb01h,
   output logic [LM-1:0]         fxax_o_cb01h,
   output logic [5:0]            fxp_o_cb01h,         // fx's p, pop(issue & guard): cnt's (re:SI-22, SA-30 withdrawn)
+  output logic [15:0]           fxc_o_cb01h,         // fx's four 8-lane counts: pipe's count-rule rank
   output logic                  fxhd_o_cb01h,
   output logic [EW-1:0]         fxent_o_cb01h,       // base[slot] + id
   output logic [NBE-1:0]    fxoh_o_cb01h,        // the entry, one-hot (cnt's select)
@@ -673,6 +674,7 @@ module syu_front #(
   logic [2:0]     fxkd_q_cb01h;
   logic [LM-1:0]  fxis_q_cb01h, fxgu_q_cb01h, fxax_q_cb01h;
   (* keep *) logic [5:0] fxp_q_cb01h;
+  (* keep *) logic [15:0] fxc_q_cb01h;
   logic [5:0]     frps_cb01h;
   assign frps_cb01h = 6'(frp_q_cb01h[3:0]) + 6'(frp_q_cb01h[7:4]) + 6'(frp_q_cb01h[11:8]) + 6'(frp_q_cb01h[15:12]);
   logic           fxhd_q_cb01h;
@@ -693,6 +695,7 @@ module syu_front #(
       fxgu_q_cb01h  <= '0;
       fxax_q_cb01h  <= '0;
       fxp_q_cb01h   <= '0;
+      fxc_q_cb01h   <= '0;
       fxhd_q_cb01h  <= 1'b0;
       fxent_q_cb01h <= '0;
       fxoh_q_cb01h  <= NBE'(1);
@@ -708,6 +711,7 @@ module syu_front #(
       fxgu_q_cb01h  <= (fxgu_q_cb01h & {LM{hold_d_cb01h}})  | (frgu_q_cb01h & {LM{!hold_d_cb01h}});
       fxax_q_cb01h  <= (fxax_q_cb01h & {LM{hold_d_cb01h}})  | (frax_q_cb01h & {LM{!hold_d_cb01h}});
       fxp_q_cb01h   <= (fxp_q_cb01h & {6{hold_d_cb01h}})    | (frps_cb01h & {6{!hold_d_cb01h}});
+      fxc_q_cb01h   <= (fxc_q_cb01h & {16{hold_d_cb01h}})   | (frp_q_cb01h & {16{!hold_d_cb01h}});
       fxhd_q_cb01h  <= (fxhd_q_cb01h && hold_d_cb01h)        || (frhd_q_cb01h && !hold_d_cb01h);
       fxent_q_cb01h <= (fxent_q_cb01h & {EW{hold_d_cb01h}}) | (frent_q_cb01h & {EW{!hold_d_cb01h}});
       fxoh_q_cb01h  <= (fxoh_q_cb01h & {NBE{hold_d_cb01h}}) | (froh_cb01h & {NBE{!hold_d_cb01h}});
@@ -1056,6 +1060,7 @@ module syu_front #(
   // its context (O1, O2), so the drop needs no op-1 term (re:SI-17).
   `CCV_ASSERT(syu_front_op1_window, !tkr_cb01h || !(|(sd_cb01h & w1_cb01h)))
   assign fxp_o_cb01h = fxp_q_cb01h;
+  assign fxc_o_cb01h = fxc_q_cb01h;
 endmodule
 
 `undef CCV_CLK

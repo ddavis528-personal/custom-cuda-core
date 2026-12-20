@@ -1,4 +1,56 @@
-# syu_bar_pipe (S18): first cut, measurements, open rulings
+# syu_bar_pipe (S18): the P10/P9/P12 design, bench, open checks
+
+## Current (P10, P9, P12; uncommitted in p2 until check-ngd/cg)
+- rtl/syu/syu_bar_pipe.sv rewritten on SA's rulings (old cut:
+  scratchpad/pipe.v8old.sv). Bench test/syu/syu_bar_pipe_tb.sv +
+  pipe_tb.cpp (BarRec v9: r_warp/r_slot, q_ne/q_hw, fx_aux32/fx_held, M's
+  held/aux/issue/guard/met/parity, W's row/array/data). run-rtl.sh's pipe
+  section: mutants PIPE_NOW2, NOMFWD, NORVF, PENDKEEP, RANKLO.
+- R: raddr = R holds ? frw : qhw (front's flops only). R flops rdata a
+  cycle on, with W and W2 forwarded in: the macro's same-word read and
+  write returns the OLD word, so a read at t misses W(t) and W(t+1).
+  rv/live for X's warp are selected at R with M's completion applied;
+  fm/fw (X reads M's write or W) are flopped at R. kfx/kfr: the kill
+  applied to fx and fr at R.
+- X holds behind M's count-rule phase on its warp (mcwa, P10 (4)); inm
+  (fxsl == msl) is asserted, not modelled.
+- M: only the final phase writes; its segment is the top mrem lanes,
+  rs[l] = mln[l] && (lanes above l) < mrem (xga per group of 4 at X).
+  A default completion writes 0 at the segment.
+- P9: pv/pe/pn = M's pending count pop(mln & ~seg_old), dropped when M's
+  own default arrive completes (dflt from cnt's and row's flops).
+- Bench: the macros hold no reset, so a segment no write of this trace
+  set holds the last trace's data (don't-care, rv clear); the bench
+  compares only segments the trace set (seen[][]) and M's own.
+  56 traces, 14329 checks, 0 mismatches, every coverage point hit.
+- ngd.json: mrz/thr dropped; frv/frw/frsl (front's fr), mcwa/mrem
+  (cnt's) and fxc (front's) added, all at 3.0.
+- Depth work (first measure 28.8 flop-flop, inputs to 28.5; now 21.7
+  flop-flop, inputs <= 21.2 + 3.0; check-cg clean):
+  - P9's count: a 32-lane popcount from a flop is 25.7, so pipe flops
+    X's new lanes (mnw = lanes & ~old segment) and gives cnt two halves,
+    pnl/pnh (lanes 0-15, 16-31). cnt: padd = cadd2 (a CSA layer, then
+    cadd's chain); the init test is ksadd4x(pnml, pnmh, minn, csel), so
+    csel (cnt's critical, 23.2 at mclr) keeps one CSA layer + KS; csum
+    adds pnml + pnmh first. cnt's bench drives any split.
+  - The rank: front flops its four 8-lane counts (frp) into fx and
+    outputs fxc; pipe sums the bytes above each group (+ a byte's high
+    nibble), not a 28-lane popcount at X. front's bench checks fxc.
+  - xmw/xms: R flops "X's warp/slot next cycle is M's" (xmcw, xm, inm),
+    asserted equal to the direct compares (syu_bar_pipe_xmw).
+  - rv/live/kinm are selected for fx's and fr's warps, and xh picks last.
+  - X applies M's completion/set to the selected rv bit only (idm = mid
+    == fxid); own and nz are per id (beside xcv) and fxid picks one bit.
+  - raddr: xhold picks last between two pre-made addresses (NGD-8).
+  - CG: W's data enable is mva && mar (own flops; was we, from cnt's
+    inputs); xd's hold is AND-OR (Yosys had made it an enable from fx's
+    inputs); M's flags gate on fl (fr or fx last cycle) || mvb; the
+    pending group on mva && mar || pv; pe/pn have no reset.
+- W2 control: `forwards` now has arrives 4 and 5 cycles apart, so
+  PIPE_NOW2 fails by mismatch, not only by coverage; r_w2 counts only a
+  W2 that differs from the read.
+
+# History: first cut, measurements, open rulings
 
 The first cut is rtl/syu/syu_bar_pipe.sv on si-p6, uncommitted, with its
 ngd.json and cg-units entry. It is lint-clean but has no bench yet.

@@ -1675,11 +1675,16 @@ void Core::barStart() {
   t.cycle = now_;
   t.r_v = r_.valid;
   t.r_kind = r_.valid ? uint8_t(r_.r.kind) : 0;
+  if (r_.valid) { t.r_warp = uint8_t(r_.r.warp); t.r_slot = uint8_t(r_.r.slot % kSlots); }
+  if (!barq_.empty() && barq_.front().arrived + 1 <= now_ + bndBar()) {
+    t.q_ne = 1; t.q_hw = uint8_t(barq_.front().warp);
+  }
   t.p_v = pend_.v; t.p_e = uint8_t(pend_.e); t.p_n = uint8_t(pend_.n);
   if (x_.valid) {
     t.fx_v = 1; t.fx_warp = uint8_t(x_.r.warp); t.fx_slot = uint8_t(x_.r.slot % kSlots);
     t.fx_id = uint8_t(x_.r.id % kIds); t.fx_kind = uint8_t(x_.r.kind);
     t.fx_issue = x_.r.issue; t.fx_guard = x_.r.guard; t.fx_aux = uint16_t(x_.r.aux & 0xffffu);
+    t.fx_aux32 = x_.r.aux; t.fx_held = x_.r.held;
   }
   t.kin_v = kq_.v; t.kin_mask = kq_.v ? kq_.mask : 0u;
   // front's decode (R1): op 1 its mask, op 0 its slot's contexts (and, for
@@ -1724,6 +1729,9 @@ void Core::barStart() {
     t.m_nxf = m_.r.kind == kArrive && m_.phases > 1 &&
               (m_.phases_done == 0 || m_.phases == m_.phases_done + 2);
     t.m_kind = uint8_t(m_.r.kind);
+    t.m_held = m_.r.held; t.m_aux = m_.r.aux; t.m_issue = m_.r.issue; t.m_guard = m_.r.guard;
+    t.m_met = m_.met;
+    t.m_par = m_.r.kind == kWait ? uint8_t(ent_[entryOf(m_.r.slot % kSlots, m_.r.id)].parity) : 0;
     if (m_.r.kind == kArrive) {
       t.m_new = uint8_t(pop(m_.r.issue & m_.r.guard & ~m_.seg_old));
       const unsigned sl = m_.r.slot % kSlots, id = m_.r.id % kIds;
@@ -1778,6 +1786,10 @@ void Core::barEnd() {
   }
   for (unsigned sl = 0; sl != kSlots; ++sl) t.check[sl] = check_[sl];
   t.e_bqn = uint8_t(barq_.size());
+  if (wr_.valid) {
+    t.w_v = 1; t.w_row = uint8_t(wr_.row); t.w_arr = uint8_t(wr_.arr);
+    for (unsigned i = 0; i != kIdsPerArray; ++i) t.w_data[i] = wr_.data[i];
+  }
   std::fwrite(&t, sizeof t, 1, btrace_);
 }
 

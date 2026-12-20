@@ -56,7 +56,8 @@ module syu_bar_cnt_tb #(
   input  logic [EW-1:0]        ment_cb00h,
   input  logic                 pv_cb00h,        // pipe's pending count (P9)
   input  logic [EW-1:0]        pe_cb00h,
-  input  logic [PW-1:0]        pn_cb00h,
+  input  logic [PW-2:0]        pnl_cb00h,
+  input  logic [PW-2:0]        pnh_cb00h,
   input  logic                 mown_cb00h,      // the arrive's segment covers its context's live lanes
   input  logic                 msnz_cb00h,      //   and is not 0
   input  logic [LM-1:0]        mln_cb00h,       // an exit's lanes
