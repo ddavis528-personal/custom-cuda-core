@@ -155,14 +155,16 @@ if [ -x "$B/skel/ccv-skel" ] && "$B/skel/ccv-skel" --dump-wiring "$B/wiring.txt"
   fi
   # Refused means a FAIL verdict: a missing mutation site exits 3 and is no
   # refusal.
-  if ! python3 tools/check-top-wiring.py --wiring="$B/wiring.txt" --mutate 2>&1 |
-      grep -q "^TOPWIRING mutated top: FAIL"; then
+  # Captured, not piped to grep -q: under pipefail a grep that quits at its
+  # first match would fail the pipeline through the writer's SIGPIPE.
+  mut=$(python3 tools/check-top-wiring.py --wiring="$B/wiring.txt" --mutate 2>&1)
+  if ! grep -q "^TOPWIRING mutated top: FAIL" <<<"$mut"; then
     bad "wiring check rejects a miswired top" "the mutated top was not refused"
   else
     say "  ...and rejects a lane swapped in a copy" "PASS"
   fi
-  if ! python3 tools/check-top-wiring.py --wiring="$B/wiring.txt" --mutate-nostall 2>&1 |
-      grep -q "is not tied to 0"; then
+  mut=$(python3 tools/check-top-wiring.py --wiring="$B/wiring.txt" --mutate-nostall 2>&1)
+  if ! grep -q "is not tied to 0" <<<"$mut"; then
     bad "wiring check rejects an untied no_stall sender" "the untied top was not refused"
   else
     say "  ...and rejects an untied no_stall sender stall (AR 586)" "PASS"

@@ -1087,7 +1087,9 @@ module ccv_top (
   logic rau_fet_launch_valid;
   ccv_rau_fet_launch_t rau_fet_launch_payload;
   logic rau_fet_launch_credit;
+  /* verilator lint_off UNUSEDSIGNAL */
   logic rau_fet_launch_stall;
+  /* verilator lint_on UNUSEDSIGNAL */
   logic rau_fet_launch_wake;
 `ifdef CCV_TRACE
   logic [63:0] rau_fet_launch_tid;
@@ -1096,7 +1098,9 @@ module ccv_top (
   logic rau_ooe_alloc_valid;
   ccv_rau_ooe_alloc_t rau_ooe_alloc_payload;
   logic rau_ooe_alloc_credit;
+  /* verilator lint_off UNUSEDSIGNAL */
   logic rau_ooe_alloc_stall;
+  /* verilator lint_on UNUSEDSIGNAL */
   logic rau_ooe_alloc_wake;
 `ifdef CCV_TRACE
   logic [63:0] rau_ooe_alloc_tid;
@@ -1114,7 +1118,9 @@ module ccv_top (
   logic rau_ooe_demote_valid;
   ccv_rau_ooe_demote_t rau_ooe_demote_payload;
   logic rau_ooe_demote_credit;
+  /* verilator lint_off UNUSEDSIGNAL */
   logic rau_ooe_demote_stall;
+  /* verilator lint_on UNUSEDSIGNAL */
   logic rau_ooe_demote_wake;
 `ifdef CCV_TRACE
   logic [63:0] rau_ooe_demote_tid;
@@ -1132,7 +1138,9 @@ module ccv_top (
   logic rau_rcu_mig_valid;
   ccv_rau_rcu_mig_t rau_rcu_mig_payload;
   logic rau_rcu_mig_credit;
+  /* verilator lint_off UNUSEDSIGNAL */
   logic rau_rcu_mig_stall;
+  /* verilator lint_on UNUSEDSIGNAL */
   logic rau_rcu_mig_wake;
 `ifdef CCV_TRACE
   logic [63:0] rau_rcu_mig_tid;
@@ -1186,7 +1194,9 @@ module ccv_top (
   logic rau_fet_mig_valid;
   ccv_rau_fet_mig_t rau_fet_mig_payload;
   logic rau_fet_mig_credit;
+  /* verilator lint_off UNUSEDSIGNAL */
   logic rau_fet_mig_stall;
+  /* verilator lint_on UNUSEDSIGNAL */
   logic rau_fet_mig_wake;
 `ifdef CCV_TRACE
   logic [63:0] rau_fet_mig_tid;
@@ -1204,7 +1214,9 @@ module ccv_top (
   logic rau_pca_mig_valid;
   ccv_rau_pca_mig_t rau_pca_mig_payload;
   logic rau_pca_mig_credit;
+  /* verilator lint_off UNUSEDSIGNAL */
   logic rau_pca_mig_stall;
+  /* verilator lint_on UNUSEDSIGNAL */
   logic rau_pca_mig_wake;
 `ifdef CCV_TRACE
   logic [63:0] rau_pca_mig_tid;
@@ -1222,7 +1234,9 @@ module ccv_top (
   logic rau_miu_cta_valid;
   ccv_rau_miu_cta_t rau_miu_cta_payload;
   logic rau_miu_cta_credit;
+  /* verilator lint_off UNUSEDSIGNAL */
   logic rau_miu_cta_stall;
+  /* verilator lint_on UNUSEDSIGNAL */
   logic rau_miu_cta_wake;
 `ifdef CCV_TRACE
   logic [63:0] rau_miu_cta_tid;
@@ -1276,7 +1290,9 @@ module ccv_top (
   logic rau_syu_alloc_valid;
   ccv_rau_syu_alloc_t rau_syu_alloc_payload;
   logic rau_syu_alloc_credit;
+  /* verilator lint_off UNUSEDSIGNAL */
   logic rau_syu_alloc_stall;
+  /* verilator lint_on UNUSEDSIGNAL */
   logic rau_syu_alloc_wake;
 `ifdef CCV_TRACE
   logic [63:0] rau_syu_alloc_tid;
@@ -1348,7 +1364,9 @@ module ccv_top (
   logic rau_cru_grid_evt_valid;
   ccv_rau_cru_grid_evt_t rau_cru_grid_evt_payload;
   logic rau_cru_grid_evt_credit;
+  /* verilator lint_off UNUSEDSIGNAL */
   logic rau_cru_grid_evt_stall;
+  /* verilator lint_on UNUSEDSIGNAL */
   logic rau_cru_grid_evt_wake;
 `ifdef CCV_TRACE
   logic [63:0] rau_cru_grid_evt_tid;
@@ -1357,7 +1375,9 @@ module ccv_top (
   logic rau_spm_zero_valid;
   ccv_rau_spm_zero_t rau_spm_zero_payload;
   logic rau_spm_zero_credit;
+  /* verilator lint_off UNUSEDSIGNAL */
   logic rau_spm_zero_stall;
+  /* verilator lint_on UNUSEDSIGNAL */
   logic rau_spm_zero_wake;
 `ifdef CCV_TRACE
   logic [63:0] rau_spm_zero_tid;

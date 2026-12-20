@@ -948,7 +948,13 @@ def gen_top(d, binst, chans, cinst, ninst, common, ports, reuse=()):
                 for sig in ("valid", "payload", "credit", "stall"):
                     w = c["bits"] if sig == "payload" else 1
                     typ = "ccv_%s_t" % c["name"][4:] if sig == "payload" else None
-                    L.append("  %s%s;" % (decl(w, typ), seg_net(ci, sl, sig, j)))
+                    d = "  %s%s;" % (decl(w, typ), seg_net(ci, sl, sig, j))
+                    if sig == "stall" and c.get("no_stall"):
+                        # No sender reads a no-stall channel's stall (AR 586):
+                        # only the checker bank, under CCV_CHECK.
+                        d = ("  /* verilator lint_off UNUSEDSIGNAL */\n" + d +
+                             "\n  /* verilator lint_on UNUSEDSIGNAL */")
+                    L.append(d)
             L.append("  logic %s;" % seg_net(ci, None, "wake", j))
             tr += [("CCV_TRACE", "logic [63:0] %s;" % seg_net(ci, sl, "tid", j))
                    for sl in range(c["rate"])]
