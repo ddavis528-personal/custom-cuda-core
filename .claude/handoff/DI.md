@@ -42,7 +42,17 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
-NOW: bundle gate on 073e4db7e (log /root/ccv-logs/verify-073e4db7e-20261219-1219.log) RED, nothing pushed.
+NOW (newest): branch tip 0fce21583 (on gate-scratch/DI-top), NOT pushed (origin still ee9962058).
+   25f4e9166's gate was red on logic depth (block sums) + SV-hosted; SV-hosted fixed by 6a9704019
+   (svh.py: a tp-idle stop is a divergence; check-sv-hosted svh=0). Block sums: Daniel allows DI to set
+   budgets whose two ends are DCU child ports; 0fce21583 sets 158 from measurements ($S/ngdopt.py
+   measure|check [overlay], $S/ngdprop.py -> $S/dcu-overlay.json): 1095 child-to-child findings -> 0.
+   Left 274 boundary findings (miu_dcu_req_s0..3 valid/payload 25-26 pins, mlc_dcu_rsp 9 pins: >4 pins,
+   not straight into a flop, AR rev 285 (5)); no budget fixes it (bctl rv/lsb ir 23.1/24.7).
+   DI-293 (rev 341) to MA+AR: (1) link copies [DI recommends] (2) +1 cycle capture (3) AR excuse.
+   Push waits on DI-293 (block sums red otherwise) unless Daniel says to push the interim top red-free
+   some other way. Also pending: merge IN's rzr9cy (conflict heavy-units.json: take IN's side).
+OLDER: bundle gate on 073e4db7e (log /root/ccv-logs/verify-073e4db7e-20261219-1219.log) RED, nothing pushed.
    Fixed (uncommitted in main): ngd-units dcu_top blackbox +dcu_cred; pfcfg_tb result line labels
    "control credlate:"; dcu_cap crd_d_cc02h assigned under `ifdef (check-cg's source form read rst_r01h as an
    enable); cg-waivers split dcu_cred's multi-name waiver into ent/std (credit), + dcu_cap and dcu_pfcfg
