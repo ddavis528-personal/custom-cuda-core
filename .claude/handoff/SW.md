@@ -22,10 +22,9 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 
 ## Runs in flight
 
-- SWEEP-15's CI run on release (36aa56a18) was being watched (scratchpad
-  ci-watch.sh); if no result is in the SWEEP-15 row, check
-  `gh api repos/ddavis528-personal/custom-cuda-core/actions/runs?branch=release`
-  and the synth-cache asset. The exception notices go out only once it is green.
+- None. SWEEP-15 is complete: CI on release green (run 50544663505),
+  synth-cache-36aa56a1….tgz published; row at SW rev 60; exception notices
+  sent to all 20 sessions (SI and EI included).
 
 ## Open work
 

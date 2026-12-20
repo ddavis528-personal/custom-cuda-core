@@ -121,4 +121,6 @@ CI: run 50297000817 green, 12:38 to 16:46 UTC (4h07m); synth-cache-e2c2d62f0cba2
   renames to bad_conn14, IN rev 124), SI 72 and EI 142 (roster.json; SW-17,
   and why their sessions are not rung: no roster entry until it merges).
   Skipped: MI (SW-15). Moved after the fetch, for SWEEP-16: RA, SA, IN, OI,
-  FA, MA, SI, EI. Row at SW rev 56; SW-16 closed at rev 58.
+  FA, MA, SI, EI. Row at SW rev 56; SW-16 closed at rev 58. CI on release
+  green (run 50544663505, 21:55Z to 01:30Z), synth-cache published; row
+  updated at SW rev 60 and every agent with a session notified (exception).
