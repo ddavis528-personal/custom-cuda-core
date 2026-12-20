@@ -22,39 +22,25 @@ History and older register notes: .claude/handoff/EI/history.md.
 
 
 ## Now (DEC RTL, worktree /home/user/ei-rtl, branch ei-dec-emit, scratch, not pushed)
-- Tip c4cf0d15c (merge of d27aebebf: SWEEP-15's source 64be2e6ad and the
-  Pidx/BAR_INIT fix) + uncommitted DEC rev 77 (i) (EI-33). Since 69a789f58:
-  1c1d6492c, 94437b416, f93f60838, b4c5bb696, 8c86787fc (dec_slot depth);
-  81296c10d (port budgets); ce7c78683 (dec_emit.feedback.json signed by
-  FA, EI-29); 8023c0782 (merge TI's af608e8da, TI-937); ab91376e2 (model
-  CCV_DEC_WALK=b2|b1 arms, walk-reach test); 6fc375691 (dec_emit PX imm,
-  pay_d within 16; ptp from ptr, NGD-7); 80f235e9f (bench: EI-28 directed
-  run, L = 1..5, controls no-hold, c1-rem1).
-- DEC rev 77 (i), in build (FA rev 148; EI-33): each dec_slot sends its
-  four candidate maps (cmp flops, sm_cd02h 4x126), smn (none: ptp|kal4) and
-  bz (its busy term with its leads lvp). Each receiver (dec_slot g_rs,
-  dec_emit g_rx) selects with its own one-hot copies {pop2, pop1, pop0&flag,
-  pop0&!flag}, NRG=8 groups, from its own selection. dec_slot gates the
-  copies per sender (bzr | copy not at none); dec_emit under its sl_en.
-  dec_slot's tables (ctq) now load under cm_en | ebz (any slot's bz a cycle
-  before): an idle receiver's stale tables made its copies wrong (found by
-  dec_rx_copy on the first run). Bench top: dec_rx_copy (each copy ==
-  {pso, dec_emit fl}, each selected map == the sender's smi), bins rxc[0..3]
-  (required), control copyx (build CCV_CTL_DEC_COPYX; cg-build.sh takes
-  DEC_VL_DEFINES). Port budgets: sm/sl_sm 0, smn/sl_smn 2.
-  Seed 1 PASS, bins 93462/18942/43258/36740. Next: the full run-rtl,
-  check-ngd both units (not beside the main gate), check-cg (gates and
-  ungated: bzr x3, ebz, lvp x2), then commit, row FA with the numbers.
-- b2 (EI-30) withdrawn by FA (rev 148); the full walk stays. ei-b2-rtl
-  176f44291 kept for reference only.
-- Main checkout: d27aebebf pushed (SCOPED PASS; carries SWEEP-15's source
-  64be2e6ad and TI-862 (9)'s Pidx and BAR_INIT imm in DEC).
-- Bookmarks: EI 66, FA 149, AR 593, SW 60, TI 924, IN 124, FI 66, DEC 79.
+- Tip f8bcbe706: 2210ae4f7 (DEC rev 80 (3) fanout fixes: smn as 16 flop
+  copies, none per sixteenth, pop/flag apart, 4-bit groups, fv from
+  flops; the model's beta arm CCV_DEC_WALK=beta) + the dec_slot CG fix
+  (smn copies ungated from the allowance; one gate ct_en =
+  sl_en|sle|ebz|copy not at none for tables, maps, flag copies and
+  receivers' copies; bzr gone). dec_slot CG passes (84%/91%, 78 outside
+  of 120); full run-rtl PASS, every control caught.
+- Loop: dec_emit 27.2 (23.5), dec_slot 27.2 (23.6): not 25. alpha 0 NGD
+  as defined; beta S1 0.0%, 74 +0.591%, single +0.354%, multi +2.978%,
+  RTL 24.4/24.6. EI-35 to FA (rev 69): FA takes it to AR (FA-38). Until
+  AR rules no budget, waiver or moved cycle goes in the RTL.
+- Landing blockers: AR's signature on dec_emit.feedback.json (lint L23,
+  3 findings); IN's check-cg replay fix (EI-36: cycle-0 compare leaves
+  dec_slot unmeasured; measure locally with a t > 0 copy, deleted after).
+- Bookmarks: EI 69, FA 151, DEC 80, SW 60, AR 593, TI 924, IN 124, FI 66.
 
 ## Open work, most urgent first
-0. Finish (i): bench, NGD, CG, commit; EI row to FA with the loop's depth.
-   If (i) misses 25, add (ii) (adjacent pairs precomposed a cycle early),
-   no b2; if both miss, bring FA the number. Cycles must not move.
+0. Commit the CG work after run-rtl; wait for AR's ruling via FA (EI-35)
+   and IN's EI-36; then land ei-dec-emit (merge) and gate-push.
 1. dec_ctl (step 4), ccv_dec (step 5) with ccp_cd01h's feedback entry by
    FA (ccv_dec.feedback.json; move dec_sel_copy and dec_rx_copy into
    ccv_dec), remTwo as a skeleton microtest for check-sv-hosted (EI-28/
