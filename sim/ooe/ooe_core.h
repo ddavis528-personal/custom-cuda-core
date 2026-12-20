@@ -431,8 +431,9 @@ struct Config {
   /// KNOB (OA's responses OI-63): rename takes a prefix from each of up to
   /// this many warps a cycle, in the rotating order, each warp's before the
   /// next's. 0: uop by uop, warps interleaved round robin. 1 and 2 are
-  /// model-only (OA 710, OI-435): ooe_go builds 0 alone, and the RTL
-  /// benches skip any core configured otherwise.
+  /// model-only (OA 710, OI-435): ooe_go builds 0 alone, and the benches
+  /// that compare it (go_tb, ren1_tb, rename_tb) refuse any core configured
+  /// otherwise and print how many they refused.
   unsigned rename_one_warp = 0;
   /// CCV_FOOT_MIN[bypass_group] in sections, from the generated
   /// CCV_P_FOOT_MIN_* (TI's response IS-7), so a change to a parameter
@@ -826,6 +827,7 @@ struct Config {
   bool inject_complete_early = false;  ///< complete before RS entries free (V-58)
   bool inject_narrow_footprint = false; ///< a lane op claims only its lowest section (OI-30)
   bool inject_memop_data_foot = false; ///< a memop's footprint is its data's sections alone, base and index outside (V-63; RA 266, OA 722)
+  bool inject_pxfer_narrow = false;    ///< a predicate transfer reserves its base's pipes alone, not all four (MA 653, OA 736)
   bool inject_memop_pipes_wide = false; ///< a memop's pipes field is its reservation, not its data's sections (OA 723: MIU refuses it)
   bool inject_ignore_nohit = false;     ///< l1_nohit's control: a no-hit hint clears nothing (OA 410)
   bool inject_safe_cancels = false;     ///< OI-311's control safe-beat-cancels: the safe beat taken as a plain no-hit
@@ -1089,10 +1091,14 @@ enum : unsigned { kSerNone = 0, kSerChwidth = 1, kSerBarrier = 2, kSerExit = 3, 
                   kSerNop = 5, kSerTWait = 6, kSerMWait = 7, kSerMonitor = 8, kSerBarInit = 9 };
 // kSerMonitor (MONITOR's arm, reported at retire as bar_kind 6) and
 // kSerBarInit (BAR_INIT, bar_kind 7, init_count in phase_mask[9:0]): SA's SYU
-// batch (TI-862 (9)). Decoded; their reports and senders follow TI's rows
-// (OI-424, OI-425). Until then each is a serial-free uop. 10-15 spare.
+// batch (TI-862 (9)). kSerBarInit (OI-424, SI-12): OOE completes it without
+// issue, as an unguarded barrier (barNop), and reports it at retire as kind
+// 7, its id DEC's imm[5:0] and init_count imm[15:6]. kSerMonitor's report
+// and sender follow OI-425; until then it is a serial-free uop. 10-15 spare.
 inline bool isBarrierSer(unsigned s) { return s == kSerBarrier || s == kSerArrive; }
 inline bool isWaitSer(unsigned s) { return s == kSerTWait || s == kSerMWait; }
+/// A barrier init (OI-424): id in imm[5:0], init_count in imm[15:6].
+enum : unsigned { kBarInitIdBits = 6, kBarInitCountBits = 10 };
 
 /// What A-75 has yet to put on ccv_dec_ooe_uop. Until it does, the adapter
 /// derives these from the skeleton's opcode table -- the one place OOE still
@@ -1187,6 +1193,8 @@ inline bool parkedIdle(const Uop &u) { return isParkSer(u.attr.serial) && u.all_
 /// completion, reporting the arrive to SYU at retire. `ignore_miu` is the
 /// bar-nop-release control (inject_bar_nop_release).
 inline bool barNop(const Uop &u, bool ignore_miu = false) {
+  // A barrier init (OI-424, SI-12) reads nothing and has no lanes: always so.
+  if (u.attr.serial == kSerBarInit) return true;
   return isBarrierSer(u.attr.serial) && !u.shape.guard && !u.shape.pdata && (ignore_miu || !u.attr.rs_miu);
 }
 /// serial 5 (RA-16 (f), OA's rev 393): C_RECONV, which DEC sends with
@@ -1384,7 +1392,7 @@ struct Bar {            ///< ccv_ooe_syu_bar (TI-40): a report at retire
   bool held = false;             ///< a converged wait OOE holds rename behind
   uint64_t tid = 0;
 };
-enum : unsigned { kBarArrive = 0, kBarWait = 1, kBarWaitPhase = 2, kBarExit = 3, kBarTWait = 4, kBarMWait = 5 };
+enum : unsigned { kBarArrive = 0, kBarWait = 1, kBarWaitPhase = 2, kBarExit = 3, kBarTWait = 4, kBarMWait = 5, kBarInit = 7 };
 
 /// Everything the core sends in one cycle. The adapter drains it.
 struct Outputs {
@@ -2172,6 +2180,7 @@ private:
   unsigned dataName(const RobEntry &r) const;
   unsigned dataWidth(const RobEntry &r) const;
   unsigned memopFoot(const RobEntry &r) const;
+  bool isPxfer(const RobEntry &r) const;
   /// An RS entry's resources: resOf for its ROB entry, or an atomic step's.
   unsigned resEntry(unsigned e, bool widen = true) const;
   void selectSectioned();

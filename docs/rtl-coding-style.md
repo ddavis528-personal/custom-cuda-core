@@ -1136,7 +1136,10 @@ end
   2026-11-28): `scan_en`, a macro wrapper's scan flops' enable, and
   `test_en`, an array gate's override, both tied off at the block's top
   wrapper (`params/bist.json`), as narrow as the BIST class (an input of any
-  other name in an enable cone is CG-5's; `--selftest-macro` holds it).
+  other name in an enable cone is CG-5's; `--selftest-macro` holds it). A
+  strap its module declares, tied to a constant at every instance, is
+  exempt the same way (Daniel, 2026-12-19; *Per-instance constants*, under
+  Logic depth).
 - **RST-1, the reset is flopped before use** (Daniel, 2026-10-18). A
   module's reset input reaches nothing but the D pins of plain flops that
   capture it, `rst_n_q <= rst_n;`, and every use of reset, a clock enable's
@@ -1695,6 +1698,61 @@ by an output and the module's own paths (NGD-7, 2026-10-19, keyed by
 register), each awaiting a copy. The list only shrinks: an entry that now meets the rule, or one
 that was not there when its rule was made, is refused. A design module no
 unit measures is refused.
+
+#### Per-instance constants: a strap or a parameter (Daniel, 2026-12-19)
+
+A value that differs between instances of one module and never changes in a
+run (an ID, a bank, a byte section) can reach the module as a parameter or
+as a **strap**: an input port its parent ties to a constant. A parameter
+needs a unit at every value an instance takes (*Coverage*, above), each
+synthesised and simulated on its own; a strap needs one unit for every
+instance. Daniel prefers straps when the design still meets every check
+(2026-12-19), for the compute a single unit saves. Decide in this order:
+
+1. **Does the value change the structure?** A width, a count, a `generate`
+   that adds or drops logic or state: keep a **parameter**, with a unit at
+   each value an instance takes. A strap cannot change what is built.
+2. **Otherwise, make it a strap.** Declare the input in the module's
+   `<module>.ngd.json`: `"<port>": {"strap": true, "by": ..., "date": ...,
+   "why": ...}`. Every parent ties it, by a wire, to a constant or to a
+   strap of the parent's own; logic, a flop or any other port on it is
+   refused (`check-ngd`'s `strap_ties`, at every level of a unit and a
+   block). A block's own port cannot be a strap: rtl/top ties none.
+   **The declaration is a claim until the block is assembled** (Daniel,
+   2026-12-19: from inside the module it isn't obvious that an input will
+   be tied, so it is validated once top-level construction is done). The
+   module's unit sees only its own side of the port. Every strap must
+   then be proved at an instance, by the read of an assembled block: a
+   strap that no assembled block ties fails (`check-ngd`'s
+   `strap_cover`). Until the module's block is assembled (a common
+   module's, until every block is), check-ngd lists it as pending.
+   A tied constant launches nothing, so a strap is **no start point**: no
+   NGD-3 from it, no NGD-5 or NGD-8 through it, no convergence into or
+   out of it at a parent; and it is no other module's logic, so it may
+   reach a clock gate's enable (CG-5), as `scan_en` and `test_en` do. The
+   logic it feeds is still timed from the module's other start points,
+   flops and live inputs, exactly as before. The unit's bench holds it at
+   one value from the first reset on (`check-cg` refuses a trace that
+   moves it). The unit is then measured at a free strap, which no
+   synthesis can fold.
+3. **Measure the strap form.** If every check passes (NGD-1 to NGD-8, the
+   port budgets, CG-1 to CG-5, the block sums), the strap stands, and the
+   per-value units go.
+4. **If it fails because a constant no longer folds**, keep the
+   **parameter**, with a unit at each value, and record the numbers in the
+   owner's row: the strap form's worst depth against the cap. This is the
+   OOE case: `ooe_rob_w`'s WID strap, already at arrival 0, lost the
+   constant compare that a parameter folds to one gate; its one-hot pick
+   cost about 5 NGD at fanout 42 (fl_slot 32.2 against a 28.6 cap; OI-151,
+   OA 417-418), and Daniel kept WID a parameter, units at WID 1 to 3
+   (2026-11-15).
+5. **Any other failure** is the design's to fix, as for any input.
+
+What the strap form measures is a hardened tile, one netlist for every
+instance, with no constant folded. Whether the flow will instead
+synthesise each instance flat, folding its tie (and so time each value as
+a parameter does), is Daniel's open question (2026-12-19); until it is
+settled, step 4 stays the way out.
 
 ### Credit ends: `ccv_common_cr_*` (TI-537)
 

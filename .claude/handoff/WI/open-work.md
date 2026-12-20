@@ -1,3 +1,25 @@
+## WA rev 221, re:WI-95 grills (answer as WI-97; WA rules on the numbers)
+Verbatim: "(1) The path is ifi_q -> fbbad -> fbvok (19.2) -> fbr_q. Can each
+candidate victim's in-flight match be precomputed into a flop a cycle early,
+from ifi_q's next value and the next victim pointer, so fbbad reads a flop and
+no decision moves a cycle? If not, say why. (2) Of the 6 NGD after fbvok, how
+much is fbvok's fanout into fbr/fbrt/fbrw/fbf? Would kept copies of fbvok, one
+per destination, close it? (3) (a) leaves dcq_q at 25.4. What fixes dcq?
+(4) Under (a), in the cycle between the demote and the reservation, what stops
+another requester taking the slot, or a kill hitting the victim? Name the
+assertion. (5) Measure (a)'s bin cost and (1) side by side on w2, unpushed. I
+rule on the numbers."
+State: (1) is step 171 (cc000a62b, w2): fbbad reads |(t1h[u] & ifh), ifh the
+one-hot effect flops (hdm|hfr|hacm|hpk|hbd|hd0, ifmn's terms registered);
+ifh_same; bench matches; negative check fires fbbad_fps. Synthesis pending
+(after the gate): cgbudngd + time2 + ngdff for fbvok's fanout share.
+(a)'s cost: model knob CCV_RAU_FB_RESV_LAT (w2, uncommitted at writing):
+runs in $S/fbl (contend tb, stream/atomkill mlc; 0 vs 1).
+(3): dcq's path is the same fbvok path through fbon -> dcf -> dcsp. (4): the
+victim's slot stays t1occ until its free (>= 2 cycles); the hazard is a kill
+in the gap (hke in relm frees it in that cycle); no assertion covers it today;
+(a) would need the registered victim's slot masked from f1/tfr in the gap.
+
 - Task #5 (ccv_rau) carries WI-71 (re:TI-823): merge 14cf37c89 or its SWEEP; csr_valid -> ccv_common_csr_hdr -> rau_kill csrv_ca00h; rau_kill drops BLK_ID/CG_CTRL (OWN words 4..63 only); kill_tb header checks and CCV_MUT_CSR_OLD_LIMIT move to TI's bench.
 # WI open work (tier 2; moved word for word from WI.md)
 
@@ -166,3 +188,11 @@
 - Done in w2 (bench-clean, lint 0, negative checks): step 143 stw cut (tsb = dec(stw) & ~kin; 25b70...: see git log), step 144 cnt[8] en eaov & (haca&!hacd | hpka) + c8_cover, step 145 cnz exact en + cz_cover. NOT yet measured (cg/ngd): run $S/unitchk.sh on w2 after the gate (ba1dghssy) ends, then answer WA.
 - Analysis so far for the rest: srt/ssf/sag/sfc change only on rtf (a slot's last live member freed: hd0s & !hd1s, from hfrf), rtk (kill), sfr/mcd (esy), adms (aev). rtf comes from this cycle's free (hfrf, deep), so a pipelined enable needs a per-slot "all live members pending free" from flops (ccta_q, liveq, hfr_q): ~8 NGD, or a cycle early. dcq: counts nonzero only on a decision (dcsp reads dead, dmd): same shape. (6)/(9): measure split parts by a unitchk variant.
 - WI-90 posted (WI tab rev 152): measures at step 146 ($S/cg146.log, $S/ngd146.log, $S/cgkill.log, $S/cgadmit.log); scratch source-split instrumentation $S/instr/gen.py. Waiting on WA for (a) the remaining grants and (c) the 2% ruling. Then write rau_ctx waivers (granted ones: dvr rows target acs_ca02h floors 44/56; row 29 cap_q en row_en[29] 60 med; cnt3/4 0 med 48 high; t1h 71 med; scp 33 high; hdm 19/22; hpk 7/9; hts 23/30; sen idle 0, 15/15) at the move.
+
+## Task #5 parent ccv_rau: what the specs say (register read, WA rev 222, RAU spec tab rev 189)
+- Partition (specs doc DJeg9Hh8rkPDecq4hrAz35, RAU tab "RTL partition (Phase 2)", rev 158; WA-33 revs 99-101): parent only wires, fan-out as wire.
+- Receivers: intake cfg+grid; ctx status, drained, mig_done, syu_ready, miu_ready; admit zero_done + drain level (no credit); kill acks (levels) + kill_req/kill_grid/fault_taken/ue by wire. Each module flops its lead valid (1 ungated flop) which enables payload capture. Common module per receiver and ca00h/ca01h split: not specified.
+- Owners: ctx owns ooe_alloc, ooe_demote, syu_alloc, miu_cta, fet_launch, rcu_mig, fet_mig, pca_mig (cr_src inside ctx: u_sy u_dm u_ao u_fl u_fm u_pm u_rm u_mc); intake grid_evt; admit spm_zero; kill the kill broadcast. rau_dcu_clr registered from ctx (dclr), one beat per FREE (WI rev 139, WA rev 129).
+- Clock gate: 8 inbound wakes ORed into the gate's registered wake; quiesced = no grid entry, every context FREE, no kill pending, nothing outstanding; STATUS.idle (qsc_ca02h to rau_kill) its registered form (WA rev 186). stalled: not specified. WA rev 98: no block gate rule beyond per-register enables.
+- CSR: csr_valid -> ccv_common_csr_hdr -> rau_kill csrv_ca00h; rau_kill drops its header decode; OWN=1 for words 4..63.
+- AVAIL: rau_ctx ends use REG, rtl/top/ports/ccv_rau_cr.svh names REG_LATE; no WA ruling (WI rev 155). Ask WA/TI.
