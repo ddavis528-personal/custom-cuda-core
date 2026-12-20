@@ -226,3 +226,4 @@ of id vs valid in the schema); kack/kaep = kill_acks/kill_ack_epochs.
 - PARENT LIVES IN sim/rau/rtl-wip/ccv_rau.sv (+ feedback.json): in rtl/rau/ check-cg's partitions() would take it as the block top beside rtl/top/stubs/ccv_rau.sv. Moves when TI (stub/dpi/sv-hosted/top) and IN (partition, gate scope) rows land. Gate lint skips sim/ (targets rtl test spike).
 - dproto generator RETIRED (b-commit after ee22e9744): rau_ctx.sv hand-edited since 197327bbf; build.sh refuses unless CCV_DPROTO_FORCE=1.
 - NEXT: gate b3ymzhk1l (5fc1248e6) -> then gate-push w2 tip; WI-113 to WA (see summary list: kmask_a, counters, fet_mig, wake ids, findings + fixes, X2 3rd cfree cycle deviation, finding 3, masked-warp mig cmds after kv, QSC survivors, rtfp fix, 2% row, wake gate of 8 tab fix); then TI/IN rows for the parent; #25 formal.
+- WI-113 POSTED (rev 175, WA notified): rulings (2) X2 3rd cycle, (3) F3, (4) mig cmds after kv, (5) rtfp, (6) 5 survivors, (8) tab.
