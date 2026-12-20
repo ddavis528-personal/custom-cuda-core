@@ -35,10 +35,11 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
   (run-rtl.sh), skeleton-allowed break addr-nodata-base (base's lowest pipe, the pre-widening issue slot) for MI's addr_lead
   control. RI-131 (rev 183), MA, MI, OA notified. The CHECK fires until OI widens no-data footprints to all four pipes; no
   current kernel trips it. Worktree /home/user/ri-oi395 on ri-p0 (merged; disposable).
-- RA-275 (RA rev 253): RA adopts an age-ordered mig_dpick if pick-oldest loses nothing beyond noise on *_demote, stream_*
-  and contend at a second latency (300 or 2000). Measure with run-tabulate (never beside a gate); then model (pick-lowest
-  control) + rcu_mig (4-entry age matrix), docs, tests, gate; new baseline to TI and WA.
-- Next row RI-132; RI tab rev 183.
+- RA-275 MEASURED (RI-132, rev 184; RA, TI, WA notified; table RI/ra275.md): contend's delta is seed noise both ways
+  (l2000 a 2.7% mean gain), stream_at140/at300 a small consistent loss (~0.5%). Waiting on RA's ruling. If adopt: model
+  (pick-lowest control) + rcu_mig (4-entry age matrix), docs, tests, gate; new baseline to TI and WA.
+- Next: re-measure docs/rcu-block-report.md figures with the strap form.
+- Next row RI-133; RI tab rev 184.
 - Pushed 3fb4f07a2 (SCOPED PASS 39/39): lock-step twin atomkill_at1482 (kpick-drop under MIU's model, SW-16/RI-121),
   TI's ccr-183cc441-doowtf 48463ec75 (makeMiu flip) and gate-scratch/TI-rcuctl 467d93d5b (TI-925); earlier 0bf3358fc carried
   4d9a15573 (address slot), PI's pca_stats fix, OI merge, V-63. RI-122 (re:TI-874, TI notified): KILL_DRAIN 18 checked at TI's
