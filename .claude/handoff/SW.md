@@ -29,11 +29,14 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 ## Open work
 
 - Open SW rows: SW-13 (IN: notice.py route rings tab-less RH; drop RH
-  from needs by hand until it lands). SW-15 (MI: gather hit_under_miss
-  pin, 3 vs 4; SWEEP-15 takes MI once it re-pins). SW-17 (SI and EI:
+  from needs by hand until it lands). SW-17 (SI and EI:
   roster.json conflicts with SA's branch, so neither has a roster session
   and neither is rung or merged; SI/EI rebase on the SWEEP-15 source).
-  Closed: SW-3 to SW-14, SW-16 (closed at rev 58 by SWEEP-15) (SW-14 closed
+  Closed: SW-3 to SW-16 (SW-16 at rev 58 by SWEEP-15; SW-15 at rev 62 on
+  MI-233: MI re-pinned the gather row to 3 and pushed 9d13a0ebe, so SWEEP-16
+  takes MI. MI's FYI: the dcu=model,miu=model gather row gave 2, not 3,
+  pre-merge, and has never been gated; if DCU's model becomes the default
+  and that row goes red, it is that, not a new break) (SW-14 closed
   at SW rev 44 on PI rev 88: PI's f507fda11 fixed pca_stats.py's
   killed_between, with RI's eb0359971 merged, pushed at 6207ac242; PI was
   notified. SWEEP-14 takes RI and PI).
