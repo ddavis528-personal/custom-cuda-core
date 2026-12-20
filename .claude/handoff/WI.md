@@ -31,15 +31,20 @@ approved). Wake only on notices or Daniel.
   TI's MIU-model flip 024b0215a (run-lockstep atomkill_at1554 kpick-drop
   control dead). When TI/RI land the fix, merge it; our ececd059d gate may go
   red on the same control.
-- Register: WI tab rev 163, last minted WI-101, next WI-102 (bookmarks WA 229,
-  TI 923, IN 125, RAU 189, PI 65, SW 46, SI 15, OA 733). WA rev 226 ruled
-  re:WI-99: (B) drop mask + fb_gap_occ (formal #25 by induction, control
-  CCV_MUT_FB_KILLING must fail there), P2, P1. Step 173 (884fb64a2) done:
-  NGD-1 24.6, 0 cycles; WI-100 posted, accepted (WA 227). WI-101 (re:WA-39):
-  contend TB 200 13269->13435, TB 1000 30672->37149, delta from other
-  blocks in 3aa125f58 (bisect offered); quote every bench with its TB;
-  occmo3 latency sensitivity is an RAU perf item after #25. Gate-pushing steps
-  172+173. Then the rau_ctx move ($S/waivers_ctx.py why for dcq names dcfq).
+- Register: WI tab rev 164, last minted WI-102, next WI-103 (bookmarks WA 231,
+  FA 147, TI 923, IN 125, RAU 189, PI 65, SW 46, SI 15, OA 733). Step 173
+  (884fb64a2) accepted (WA 227); fb_gap_occ induction + CCV_MUT_FB_KILLING
+  formal failure owed with #25. Gate-push of 758ce7db0 (steps 172+173, SWEEP
+  64be2e6ad merge) running: job log job-gate-push-20261219-233116-14234.log.
+  Then the rau_ctx move ($S/waivers_ctx.py why for dcq names dcfq).
+- WI-102 (rev 164, WA notified) answers WA rev 231 (a) on WA-39: no-P slower
+  (81dfc317d 30672->40360, fe99963d0 37149->42231); declines are 0-retired
+  warps waiting on memory, the fallback demotes instead at a median 426
+  cycles; P sweep (4/8/16) over 74 kernels moves only contend and stream, in
+  opposite directions; proposed keep P=8 from the restore. Bisect retired
+  (unsound: first-bad commits equal their parents). Scratch: $S/bsc worktree
+  (clean), $S/bsc-instr.patch (decline/demote-kind notes + CCV_RAU_P_FORCE),
+  $S/psweep.txt, $S/nop*.log. Await WA's grill.
 - WA re:WI-93 (WA tab rev 220): GRANTED (a) count_q CG-4 waiver "credit": true
   (miu_out cn_cm14h precedent), max_flops 33 (24 + three thr_q groups of 3);
   pay_o dm 5 + rm 6 the same, credit, 11 flops; both charged to RAU's 2%.
