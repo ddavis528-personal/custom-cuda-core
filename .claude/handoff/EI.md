@@ -37,13 +37,20 @@ History and older register notes: .claude/handoff/EI/history.md.
   23.1 f2f / 23.7 inputs on run18 and run20 (same source; em copies not
   needed). dec_slot 25.0-25.5 f2f (run18-20), inputs 24.9: worst is the
   candidate map, pop copy -> row select -> row bit -> dec_map.
-- EI-38 to FA (EI rev 71, notified): dec_emit meets 24.5 (23.1 on run18,
-  20, 21); dec_slot 25.0-25.5, inputs 24.9: the candidate-map next state
-  (pop -> row select -> row bit -> dec_map_g) is ~25 deep in structure.
-  Per-pop maps (run21, scratchpad/perpop_run21.patch) made it worse
-  (26.2, sl_cc input 28.9, +12.4k cells): reverted. Only ~0.7 left in the
-  rules (row bit fo17). Waiting on FA: (beta) or AR. run-rtl on 44600a50b
-  PASS (3 seeds, directed, all controls). CG and lint not rerun.
+- DEC rev 84 (FA rev 162, re:EI-38): dec_emit closed, area accepted, no
+  beta for dec_slot. Bar = the rule: <=25.0 flop to flop AND inputs, three
+  consecutive check-ngd runs of the same source. Miss -> FA takes the
+  residual to AR, recommending an exception over beta.
+- eb3662a1a on ei-dec-emit (on 44600a50b, scratch): rev 84 (a). crw rows
+  from their own copy set (psw, qsw, x1y; crq gone); cwp0..3 pair-bit
+  copies for X2's o (dec_cso1). dec_slot 24.8 f2f (was 25.5), inputs 25.4
+  (sl_sm/sl_flag -> selection -> receivers' pop copies cp, fo11 + enable;
+  the same cone was 24.0 in run20). dec_emit 23.1/23.7. +59 flops, -942
+  generic cells. run-rtl PASS, CG passes both (dec_slot via the t>0
+  copy), lint the 3 known L23. (b) not built: the pop's D lands at 23.9.
+- EI-39 to FA (EI rev 72, notified): the above; residual to AR per FA.
+  Waiting on FA/AR. Then land (i)+gamma+step 1+(a) once a SWEEP carries
+  IN's EI-36 fix (332ab4021).
 - Area (in EI-38): f8bcbe706 remeasured 59,485; non-flop generic
   52,525 -> 80,722, mapped gates 30,244 -> 45,295 (+50%); 26.5k of it is
   gamma's per-pointer-case compositions (apk, ap7, ap3, pkt). Baseline
@@ -51,7 +58,7 @@ History and older register notes: .claude/handoff/EI/history.md.
 - IN-147 (IN rev 130): EI-36 fixed in 332ab4021 (branch rzr9cy); EI
   waits for a SWEEP to carry it (merge rule); measure dec_slot CG with
   `git show 332ab4021:tools/check-cg.py` as a temp copy meanwhile.
-- Bookmarks: FA 160, AR 594, EI 71, IN 130, DEC 83.
+- Bookmarks: FA 162, AR 594, EI 72, IN 130, DEC 84.
 - gamma COMMITTED ba43dc7b3 on ei-dec-emit (scratch, not pushed; on
   f8bcbe706). EI-37 to FA (EI rev 70, notified): misses 25. dec_slot
   26.0 (loop and pt under 25; worst = candidate-map next state psc ->
