@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=88 exported=2026-12-20 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 88 on 2026-12-20 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=90 exported=2026-12-20 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 90 on 2026-12-20 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # DEC — decode
 
@@ -594,7 +594,7 @@ The fixes stay inside the rules, so nothing goes to AR or Daniel yet:
 | v2 | 25.3, 25.1 | 24.9, 24.9 |
 | v3 | 24.9, 25.4 | 25.1, 25.0 |
 
-Each miss is a single endpoint, and the paths differ from variant to variant: X1 decode (x1dm), the pop copies, and xhl (the uop’s one-hot length, through ccv\_op\_slots’ popcount). The rule is held on the source that lands, not on margin over variants. Before landing, EI makes xhl one-hot per slot kind, because its cone is generated from params/ops.json, so an ops append would otherwise be a fresh roll on dec\_slot. The X1 decode copies (about 200 flops) are not built. Daniel’s ruling stays ready for the named pop path. If a later change to dec\_slot puts that path alone over 25.0, it goes on the ratchet capped at 25.4, with the v0v split as its deferred fix. Any other path a change puts over 25.0 is fixed inside the rules by whoever made the change. Every change to dec\_slot is held to the three-run bar.
+Each miss is a single endpoint, and the paths differ from variant to variant: X1 decode (x1dm), the pop copies, and xhl (the uop’s one-hot length, through ccv\_op\_slots’ popcount). The rule is held on the source that lands, not on margin over variants. Before landing, EI makes xhl one-hot per slot kind, because its cone is generated from params/ops.json, so an ops append would otherwise be a fresh roll on dec\_slot. The X1 decode copies (about 200 flops) are not built. Daniel’s ruling stays ready for the named pop path. If a later change to dec\_slot puts that path alone over 25.0, it goes on the ratchet capped at 25.1 (AR 589: the worst variant on 9e8d4a169, never raised), with the v0v split as its deferred fix. Any other path a change puts over 25.0 is fixed inside the rules by whoever made the change. Every change to dec\_slot is held to the three-run bar. That bar (rev 84) is 25.0 or less on three consecutive check-ngd runs of the source that lands, not on every variant (FA rev 173, on AR 589). The variants measure the margin; they are not a pass condition.
 
 **Contracts set before the block's session (AR, 2026-10-23).**
 
