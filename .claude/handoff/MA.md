@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 737, IS 217, CP 169, OI 646, RA 249, RI 183, MA 659, FA 86, SA 32,
-DA 156, MI 259, WA 180, DI 341, TI 922, AR 585, SW 40, IN 55. MA 556
+Conventions 24, OA 737, IS 217, CP 169, OI 646, RA 249, RI 183, MA 664, FA 86, SA 32,
+DA 156, MI 259, WA 180, DI 343, TI 934, AR 601, SW 40, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -136,7 +136,16 @@ Full detail of every item, word for word: `MA/open-work.md`.
   changed, accepted). Boundary fanout >4 on miu_dcu_req and mlc_dcu_rsp:
   MA 659 (rung DI, TI, MI, AR) chose option (1), sender copies of >4-pin
   fields, ceil(pins/4) by bank group, kept flops, stub-checked, arrival 0.
-  Wait: TI schema, MI miu_snd, DI banks + wire count, AR consent.
+  MA 660 (DI-294): 8 bank copies for valid/lead_set_index. MA 661 (TI-947,
+  fanout_copies form): k 9 / k 3, range 2-9, lead fields too.
+  AR-590: option (3) declined; option (2), a DCU wrapper flop (+1 cycle L1
+  hit/fill), is the default; zero-cycle only via DA-114 (<=0.2% S1 stays
+  flopped; 0.2-0.5% Daniel; >0.5% MA approves). AR-591 consents to sender
+  copies (432 flops) if zero-cycle wins. MA 662/663/664: MA 659-661
+  suspended; TI holds TI-947; DI runs DA-114 (S1, cm32, cm128) and the block
+  rerun. If flopped: wrapper register copied per bank (lsb_cc01h 24.7+1.4
+  >25) or bctl trims 1.1. Wait: DI-295's next row; then MA decides (or
+  Daniel, in the 0.2-0.5% band).
   MI-234 (MI 257): address-slot check pushed (9d13a0ebe). MA 652 (rung MI;
   MA 651 unused): a fence is slot 0 in RCU (footprint 0xF), MIU (ctz of
   pipes 0xF) and the schema alike; MI extends the check to fences and
