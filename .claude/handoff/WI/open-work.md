@@ -196,3 +196,22 @@ in the gap (hke in relm frees it in that cycle); no assertion covers it today;
 - Clock gate: 8 inbound wakes ORed into the gate's registered wake; quiesced = no grid entry, every context FREE, no kill pending, nothing outstanding; STATUS.idle (qsc_ca02h to rau_kill) its registered form (WA rev 186). stalled: not specified. WA rev 98: no block gate rule beyond per-register enables.
 - CSR: csr_valid -> ccv_common_csr_hdr -> rau_kill csrv_ca00h; rau_kill drops its header decode; OWN=1 for words 4..63.
 - AVAIL: rau_ctx ends use REG, rtl/top/ports/ccv_rau_cr.svh names REG_LATE; no WA ruling (WI rev 155). Ask WA/TI.
+
+## #5 ccv_rau parent: child-side gaps found while drafting (before any wiring)
+Ports map 1:1 (valid ca00h / payload ca01h in, valid ca02h / payload ca03h out),
+but four inputs have no child source yet; each is an RTL change with its bench:
+1. rau_ctx adm_wk_ca01h (each admitted context's warp_in_cta): ctx_tb computes it
+   as the prefix count of adm_m (option D); rau_admit has no such output. Add
+   adm_wk_ca02h to rau_admit (prefix count of adm_m, registered) or derive in ctx.
+2. rau_admit kmay_ca01h (a kill may start at this cycle's end, WI-50): no output
+   in rau_kill. Add kmay_ca02h to rau_kill.
+3. rau_kill qsc_ca02h (the block's quiesced flop, STATUS.idle): no producer; the
+   parent's u_cg quiesced needs the same flop (PCA's pattern: a child owns it).
+4. WI-71 (re:TI-823): rau_kill still answers the whole CSR slot (cgo/cghq/cghs,
+   csr_rsp, csr_credit). Move to ccv_common_csr_hdr (OWN words 4..63 to rau_kill
+   via own_v/own_req), and kill_tb's header checks plus CCV_MUT_CSR_OLD_LIMIT to TI.
+Sideband: twv/tww = cru_twake_valid/id, mwv/mww = dcu_mwake_valid/id (check stage
+of id vs valid in the schema); kack/kaep = kill_acks/kill_ack_epochs.
+- TI-943 (TI rev 930, re:WA-40): no_stall landed on RAU's 10 outbound channels (c06dc86f8/e570bff31, ccr-183cc441-doowtf). Nothing for WI until WA answers P4 (tie the sender stall to 0 in the generated top). Then the parent drops the outbound *_stall reads. Bookmarks: TI 930, IN 130.
+- WA re:TI-943 (WA rev 242; RAU tab rev 195): RAU builds no stall logic on the 10 no_stall outbound channels; the sender stall port stays declared and unread. The children already read none, so the parent leaves them unread. TELL WA with the block 2% report: the RAU tab says "rau_ctx drives 8 wakes from two gated groups of 4", but the RTL has ONE gate of 8 (two gates of 4 would break CG-4's minimum of 8 flops a gate). Ask WA to correct the tab. Bookmarks: WA 242, RAU 195.
+- TI-945 (TI rev 932): RAU's no_stall sender stall inputs tied 0 in the top (a455a74b8); nothing for WI. Bookmark TI 932.

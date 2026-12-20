@@ -1343,18 +1343,14 @@ module rau_admit #(
   // A, own flops: the reset zero pending, a zero sending or awaiting its
   // zero_done, a slot zeroing. (The model's A also holds a grid accepted or
   // launching and the intake's staging: both are inside the I | staging the
-  // wake ORs in.) The copy loads A's next value, so it holds A in its cycle.
-  logic [NS-1:0] szc_ca02h, szn_ca02h;
-  always_comb
-    for (int i = 0; i < NS; i++) begin
-      szc_ca02h[i] = st_q_ca02h[i] == ST_ZERO;
-      szn_ca02h[i] = (st_en_ca02h ? st_d_ca02h[i] : st_q_ca02h[i]) == ST_ZERO;
-    end
+  // wake ORs in.) Read from flops only, so the copy holds A a cycle late.
+  // A slot is ZEROING exactly while its zero pends (zpd), sends (zgq) or
+  // waits its done in the FIFO (zt): no decode of st_q, whose compare sits
+  // on the kill inputs' paths (NGD-3).
   logic alc_ca02h;
-  assign alc_ca02h = rzp_q_ca02h | zgq_q_ca02h | zt_q_ca02h[0] | (|szc_ca02h);
-  logic aln_ca02h;
-  assign aln_ca02h = rzp_q_ca02h | zgq_q_ca02h | zgo_ca02h | zt_q_ca02h[1] |
-                     (zt_q_ca02h[0] & !zpop_ca02h) | (|szn_ca02h);
+  assign alc_ca02h = rzp_q_ca02h | zgq_q_ca02h | zt_q_ca02h[0] | (|zpd_q_ca02h);
+  logic aln_ca02h;   // from flops only (NGD-3: the slots' next state sits behind the kill inputs)
+  assign aln_ca02h = alc_ca02h | zt_q_ca02h[1];
 `ifdef CCV_MUT_WAKE_RST0   // control c1: the wake reset to 0
   localparam logic WKR = 1'b0;
 `else
