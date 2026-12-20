@@ -268,21 +268,30 @@ module rau_admit #(
   (* keep *) logic [NS-1:0] abs_q_ca02h;         // the same, a flop: the bypasses' select (so
                                                  // synthesis keeps the rows' clock gate apart)
   assign admo_ca02h = abs_q_ca02h;               // succ ? sp : 0, at admv (adm_en)
-  // the staged slot 1 and 2 cycles on: rau_ctx's crd falls at adm_v + 3
-  // (admc, aev, srt), so the slot is not readable through adm_v + 2 (rau_tb)
-  logic [NS-1:0]  admo1_q_ca02h, admo2_q_ca02h;
+  // The admission's masks span CFL cycles (WA re:WI-113 (2)): rau_ctx takes
+  // adm_v into admc (1), writes its table at the edge after (aev, isf; 2),
+  // and crd and cfree are those rows' _dv copies (3), so an admitted slot or
+  // context reads as free or drainable until adm_v + CFL.
+  localparam int CFL = 1 + 1 + 1;
+  // the staged slot 1 .. CFL-1 cycles on: not readable for drain until then
+  logic [NS-1:0]  admo_h_q_ca02h [1:CFL-1];
   logic           admh_en_ca02h;
-  assign admh_en_ca02h = rst_r02h | (|abs_q_ca02h) | (|admo1_q_ca02h) | (|admo2_q_ca02h);
+  always_comb begin
+    admh_en_ca02h = rst_r02h | (|abs_q_ca02h);
+    for (int k = 1; k < CFL; k++) admh_en_ca02h |= |admo_h_q_ca02h[k];
+  end
   always_ff @(posedge rau_core_clk)
-    if (admh_en_ca02h) begin
-      admo1_q_ca02h <= rst_r02h ? '0 : abs_q_ca02h;
-      admo2_q_ca02h <= rst_r02h ? '0 : admo1_q_ca02h;
-    end
-  logic [NS-1:0]  admx_ca02h;                    // not readable: admitted now or in the 2 cycles before
+    if (admh_en_ca02h)
+      for (int k = 1; k < CFL; k++)
+        admo_h_q_ca02h[k] <= rst_r02h ? '0 : (k == 1 ? abs_q_ca02h : admo_h_q_ca02h[k-1]);
+  logic [NS-1:0]  admx_ca02h;                    // not readable: admitted now or in the CFL-1 cycles before
 `ifdef CCV_MUT_DRAIN_ADM_ONE   // run-rtl.sh's mutant: only the admission's own cycle masked
   assign admx_ca02h = admo_ca02h;
 `else
-  assign admx_ca02h = admo_ca02h | admo1_q_ca02h | admo2_q_ca02h;
+  always_comb begin
+    admx_ca02h = admo_ca02h;
+    for (int k = 1; k < CFL; k++) admx_ca02h |= admo_h_q_ca02h[k];
+  end
 `endif
 
   // ---- Search state ----------------------------------------------------------
@@ -409,40 +418,34 @@ module rau_admit #(
   end
 
   // ---- C13: the context pick (stage 1 at j = 1, stage 2 at j = 2) -------------
-  // The admitted contexts are masked three cycles (WA re:WI-62, X2; a third
-  // since rau_tb): rau_ctx captures adm_v (admc), writes its table at the
-  // edge after (aev, isf), and cfree is isf's _dv copy, so it drops them at
-  // t + 3. admm2 and admm3 are the mask's second and third cycles, each
-  // cleared when the one before is (its own flops' OR enables it: 32 flops,
-  // one gate each).
-  (* keep *) logic [NW-1:0] admm2_q_ca02h;
-  logic am2_en_ca02h;
-  assign am2_en_ca02h = admv_q_ca02h | (|admm2_q_ca02h);
-  always_ff @(posedge rau_core_clk) begin
-    if (o_rst_r02h) admm2_q_ca02h <= '0;
-    else if (am2_en_ca02h) admm2_q_ca02h <= admv_q_ca02h ? admm_q_ca02h : NW'(0);
-  end
-  logic [NW-1:0] admm3_q_ca02h;
-  logic am3_en_ca02h;
-  assign am3_en_ca02h = (|admm2_q_ca02h) | (|admm3_q_ca02h);
-  always_ff @(posedge rau_core_clk) begin
-    if (o_rst_r02h) admm3_q_ca02h <= '0;
-    else if (am3_en_ca02h) admm3_q_ca02h <= admm2_q_ca02h;
-  end
+  // The admitted contexts are masked CFL cycles (WA re:WI-62, X2; WA
+  // re:WI-113 (2), the third from rau_tb): cfree drops them at adm_v + CFL.
+  // admm_h[k] is the mask's (k+1)th cycle, cleared when the one before is
+  // (its own flops' OR enables it: 32 flops, one gate each).
+  (* keep *) logic [NW-1:0] admm_h_q_ca02h [1:CFL-1];
+  logic [CFL-1:1] amh_en_ca02h;
+  always_comb
+    for (int k = 1; k < CFL; k++)
+      amh_en_ca02h[k] = (k == 1 ? admv_q_ca02h : |admm_h_q_ca02h[k-1]) | (|admm_h_q_ca02h[k]);
+  always_ff @(posedge rau_core_clk)
+    for (int k = 1; k < CFL; k++)
+      if (o_rst_r02h) admm_h_q_ca02h[k] <= '0;
+      else if (amh_en_ca02h[k])
+        admm_h_q_ca02h[k] <= k == 1 ? (admv_q_ca02h ? admm_q_ca02h : NW'(0)) : admm_h_q_ca02h[k-1];
   // Mutation control CCV_MUT_COPY1 (never defined by a unit, an ngd run or
-  // the SV-hosted build): the copy's second and third cycles dropped;
-  // CCV_MUT_COPY2 (run-rtl.sh's mutant): the third alone.
-`ifdef CCV_MUT_COPY1
+  // the SV-hosted build): every cycle after adm_v's dropped;
+  // CCV_MUT_COPY2 (run-rtl.sh's mutant): the last alone.
   logic  [NW-1:0]  cf_ca02h;
-  assign cf_ca02h = cfree_ca01h & ~(admv_q_ca02h ? admm_q_ca02h : NW'(0));
-`else
-  logic  [NW-1:0]  cf_ca02h;
-  assign cf_ca02h = cfree_ca01h & ~(admv_q_ca02h ? admm_q_ca02h : NW'(0)) & ~admm2_q_ca02h
-`ifndef CCV_MUT_COPY2
-                    & ~admm3_q_ca02h
+  always_comb begin
+    cf_ca02h = cfree_ca01h & ~(admv_q_ca02h ? admm_q_ca02h : NW'(0));
+`ifndef CCV_MUT_COPY1
+    for (int k = 1; k < CFL; k++)
+`ifdef CCV_MUT_COPY2
+      if (k != CFL - 1)
 `endif
-                    ;
+        cf_ca02h &= ~admm_h_q_ca02h[k];
 `endif
+  end
   logic [NW-1:0]  cf1_q_ca02h;
   // A population count of 8 as a tree (a loop of adds is a chain).
   function automatic logic [3:0] pc8(input logic [7:0] v);

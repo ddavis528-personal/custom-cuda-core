@@ -150,7 +150,7 @@ struct Model {
   bool admv = false;
   unsigned adms = 0, admg = 0, admsb = 0, admsl = 0, admbb = 0, admbc = 0, admw = 0;
   uint32_t admm = 0, admct = 0;
-  uint32_t admm2 = 0, admm3 = 0;   // the mask's second and third cycles (WA re:WI-62, X2; rau_tb)
+  uint32_t admm2 = 0, admm3 = 0;   // the mask's second and third cycles: rau_admit's CFL, 3 (WA re:WI-62, X2; WA re:WI-113 (2))
   std::array<uint32_t, kNCN> cnt{};
   unsigned dlq = 0xff;
   std::map<std::string, unsigned> hits;
