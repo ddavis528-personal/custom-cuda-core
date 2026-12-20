@@ -84,7 +84,21 @@ History and older register notes: .claude/handoff/EI/history.md.
   popcount -> OR -> compare). Asked FA: (A) accept 9e8d4a169 as passing
   (recommended) or (B) margin over variants: xhl one-hot per slot kind, X1
   word copies (~200 flops), v0v split or exception 0.1. Waiting.
-- Bookmarks: FA 165, AR 597, EI 74, IN 130, DEC 85.
+- RULED (FA rev 171/173 = DEC rev 88/89, AR 589): (A) taken. 9e8d4a169
+  passes (bar = landed source, 3 runs, not every variant); no ratchet
+  entry now. Waiver (DA rev 158) held for sl_sm/sl_smn/sl_flag only, cap
+  25.1, entered only if a later change puts that path alone over 25.0
+  (form: IN-149, interim + INTERIM_BASELINE, cap+0.05). Any other path
+  over 25 is fixed inside the rules. X1 word copies: not built.
+- EI-42 (EI rev 75; FA, AR, IN notified): xhl one-hot per slot kind built
+  as 4a81c82e9 on branch ei-xhl-oh (dec_ohc in dec_sel.svh, kind =
+  ccv_op_slots on {13'h1fff, rq[10:0]}, dec_slot_xhk). run-rtl PASS
+  identical, CG 101/123, but dec_slot 25.2 (crw3 -> slp) / 25.5 (sl_sm) x3:
+  PARKED; 9e8d4a169 lands without it (rev 171 (1)).
+- NEXT: land ei-dec-emit at 9e8d4a169 (merge) once a SWEEP carries
+  332ab4021; rerun CG (real check-cg), lint, run-rtl there first. Then
+  dec_ctl.
+- Bookmarks: FA 174, AR 599, EI 75, IN 131, DEC 89.
 - gamma COMMITTED ba43dc7b3 on ei-dec-emit (scratch, not pushed; on
   f8bcbe706). EI-37 to FA (EI rev 70, notified): misses 25. dec_slot
   26.0 (loop and pt under 25; worst = candidate-map next state psc ->
