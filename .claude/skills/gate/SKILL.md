@@ -78,6 +78,12 @@ background task, timeout 7200000:
 
 Never read a gate log whole, and never wait on the gate in the foreground.
 
+Each gate leaves its record, and the next push commits it to
+`docs/gate-times/<PREFIX>.jsonl` as its own `gate-times: gate records`
+commit (Daniel, 2026-12-19; `ref/mechanics.md`, "Gate records"). Leave that
+commit in; where the gate's time goes is
+`python3 tools/gate-times.py report --records docs/gate-times`.
+
 ## What not to do
 
 - **`tools/regen.sh` then `tools/verify.sh` to push.** A bare verify.sh is the

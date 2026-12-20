@@ -115,6 +115,30 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   clean -4.14% vs uniform NT; ~+2 NGD at D). AR 581 (.945122, rev 590; FA
   notified): A-42's uniform not-taken superseded; A-42's interface stands.
   Closed for AR.
+- FA-38 (FA rev 151, Needs AR, high): DEC pop loop 28.5 (dec_slot) / 29.2
+  (dec_emit) NGD after (i) receiver-side select (22.4/24.7 without fanout);
+  in-scope fanout fixes may leave 2-3 over; EI prices (alpha) m2 from a flop
+  and (beta) walk capped at two slots (b2 was +0.44% on the 74 kernels, +4.5%
+  multi-warp). AR 585 (.949215, rev 594; FA, EI notified): try Shannon
+  expansion of the loop's back end first (precompute each candidate's
+  pop/pointer/nf outcome off the loop; per-start-slot copies selected by p
+  last), and fanout <=4 per copy. alpha/beta go by the S1 bar; a 25 NGD
+  exception is Daniel's, via AR. Preference (1), alpha, beta, exception.
+  Waits on EI's prices; then AR may need to put a residual to Daniel.
+- TI-937 (TI rev 924, AR FYI): pin moved to f7c1a456 at af608e8da, citing
+  AR 534, but CCV_W_CODE_IMAGE (TI-910) is not in params there. The pinned
+  ISA has the quote (line 1787, value 24). AR 584 (.948344, rev 593; TI
+  notified) asks TI to land it or say why it waits. TI-938 (TI rev 925):
+  landed at eb3baab51 (24, status isa, require CCV_W_PC_WINDOW >= it);
+  AR checked it. Closed; AR 585's ref cell cites TI-938.
+- EI-29 (EI rev 62, Needs AR): sign dec_emit.feedback.json (cc_cd01h, DEC
+  credit loop) and rule on ccp_cd01h as a cross-instance entry in ccv_dec's
+  file. AR 583 (.947196, rev 592; FA and EI notified): FA signs, not AR
+  (DA-135; IN-128, ebcb0bc61, maps rtl/dec/ and rtl/fet/ to FA, rtl/syu/ to
+  SA, rtl/lane/ and rtl/sfu/ to RA, rtl/rau/ and rtl/pca/ to WA, so AR 580
+  (2) is done). ccp placement is FA's call; AR has no objection (IN-134's
+  per-kind key). Closed for AR unless FA asks.
+- SWEEP source 64be2e6ad merged as 32fbeec43 (SCOPED PASS 4/39, pushed).
 - SW route 12-19 (IN-99, RA 262, RA 264, SA rev 44): all handled earlier
   with no AR row; AR 582 (.946277, rev 591) cites them and MA 629 so the
   route clears. Lesson: when a row Needs AR and AR acts without its own

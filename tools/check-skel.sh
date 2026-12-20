@@ -217,14 +217,17 @@ if [ -n "$hdr_fail" ]; then
   bad "ccv_common_csr_hdr == its model" "$hdr_fail"
 else
   missed=""
-  for c in RO_WRITE NOERR OWN_EARLY; do
-    if ! hdrb "$B/vl-hdr-$c" "-DCCV_CTL_HDR_$c" ""; then missed="$missed $c(build)"; continue; fi
+  # Each control as built (OWN 1), and RO_WRITE and NOERR again at OWN 0,
+  # whose answer has its own form (DI-284, TI-934).
+  for v in "RO_WRITE||" "NOERR||" "OWN_EARLY||" "RO_WRITE-own0|-GOWN=0|-DHDR_OWN=0" "NOERR-own0|-GOWN=0|-DHDR_OWN=0"; do
+    IFS='|' read -r c g d <<<"$v"
+    if ! hdrb "$B/vl-hdr-$c" "-DCCV_CTL_HDR_${c%-own0} $g" "$d"; then missed="$missed $c(build)"; continue; fi
     "$B/vl-hdr-$c/vl_hdr" 50000 >/dev/null 2>&1 && missed="$missed $c"
   done
   if [ -n "$missed" ]; then
     bad "ccv_common_csr_hdr == its model" "control(s) not caught:$missed"
   else
-    say "ccv_common_csr_hdr == its model" "PASS ($hdr_out; OWN 0 and CG_LIVE 0 agree; RO_WRITE, NOERR, OWN_EARLY caught)"
+    say "ccv_common_csr_hdr == its model" "PASS ($hdr_out; OWN 0 and CG_LIVE 0 agree; RO_WRITE, NOERR, OWN_EARLY caught, RO_WRITE and NOERR at OWN 0)"
   fi
 fi
 

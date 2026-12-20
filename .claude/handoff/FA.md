@@ -7,7 +7,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
 - FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 147) and
-  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 72) of
+  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 82) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D15, D14, D13, D12, D11 then D10, win over older text in their tabs.** Pinned copies:
   `docs/design-snapshots/fet-spec.md`, `dec-spec.md`; refresh both together
@@ -21,6 +21,9 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   Handoffs `docs/fet-impl.md`, `docs/dec-impl.md`; FA answers their rows.
 
 ## Working rules beyond CLAUDE.md
+- FA signs rtl/dec/ and rtl/fet/ CCV-L23 feedback declarations ("by": "FA";
+  DA-135, IN-128, AR 583), not AR. Signed: dec_emit cc_cd01h (FA rev 144,
+  EI-29); ccp_cd01h goes in ccv_dec.feedback.json at step 5.
 - No block flop or area budget; don't be wasteful; meet every timing and
   power rule (Daniel, DA tab 2026-12-17, re: FA-7).
 - Decisions are Daniel's; his S1 bar (DA rows at revs 114-115): a gain of
@@ -39,7 +42,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 574, OA 727, TI 922, IS 240, CP 187, WA 212, SA 8, FA 139, FI 58, EI 57, OI 613, IN 74. Others as
+AR 594, OA 727, TI 922, IS 240, CP 187, WA 230, SA 8, FA 158, FI 69, EI 69, OI 613, IN 128. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -55,6 +58,55 @@ source a1c70b703 (merged 83e12b252).
 - EI-24 ruled as DEC D15 (rev 72, FA rev 135): heads flopped in dec_emit
   (+3.7k flops; watch CG DCGE and x_new's path), index list across X1/X2,
   per-head killed flop for the kill. TI owns (c) pay_d budget (FA backs 16).
+- EI-25 (FA rev 140, DEC rev 73): D15 built (kill by reload at kill_valid,
+  list +64b, formation 12.3 so pay_d 16 not needed; TI told). (c2) failed
+  at 38.1 -> (c1); bypass 39.8 -> take-to-send 4. EI-26: S1 +0.07%, 74
+  +0.68%, redirect +1.4-3.5% ACCEPTED (FA rev 141, DEC rev 74); no
+  remainder relief; EI builds (c1) RTL. EI-27 (FA rev 142, DEC rev 75):
+  RTL at 41.8; fix (1) EI's; fix (2) approved (head state a cycle late,
+  crack remainder waits 2 cycles; chwidth.multi n: 3ceil(n/6)-2 vs
+  2ceil(n/6)-1) on a directed microtest. pay_d: use D15 (1)'s E flops.
+  sm port ~27: EI tries first. EI-28 (FA rev 143): fix (2) built and
+  cycle-exact; 'both hosts' = directed RTL run now + skeleton/SV-hosted
+  microtest at ccv_dec (open at DEC M0 until then). dec_slot NGD still
+  25.8-27.3, cross-slot 28.4: EI brings options; no waiver meanwhile.
+  EI-30 (FA rev 145, DEC rev 76): pop loop 26-27 after in-scope fixes.
+  Direction b2: p+3 offered only when other 3 offer nothing (lane 0);
+  no budget, no latency. WAIT for EI's b2/b1 model cost (S1, 74,
+  single-warp) + b2 check-ngd; FA takes b2 if <=25 and S1 <=0.2%.
+  EI-31 (FA rev 148, DEC rev 77): b2 WITHDRAWN (74 +0.44%, contend +9.5%,
+  loop still ~32: select 9.3 + compose 12 + pop 11). Direction (i)
+  receiver selects from 4 candidate maps by own pop-flop copies (+equiv
+  assertion, neg control), then (ii) pair precompose only if (i) >25.
+  Cycles must be identical. Still no budget/waiver/latency; >25 -> AR.
+  EI-32 (FA rev 149, DEC rev 79): directed RTL run accepted (3ceil(n/L)-2,
+  L=1..5; worst 46 vs 31 at L=1 stated). Asked EI to confirm the
+  remainder-wait bin. Skeleton/SV microtest still open at DEC M0.  EI-33: bin c1_rem2 confirmed.
+  EI-34 (FA rev 151, DEC rev 80): (i) built, cycle-exact, loop 28.5
+  (dec_slot) / 29.2 (dec_emit), 22.4/24.7 without fanout; (ii) unbuildable,
+  withdrawn. EI: in-scope fanout fixes, then price (alpha) m2 from a flop,
+  (beta) walk capped at 2 slots, in the model. FA-38 (open, AR): raised
+  early; when numbers land, add them to FA-38 and get AR's choice: a cut
+  at <=0.2% S1, else a declared exception. No budget/waiver/moved cycle in
+  RTL until AR rules.
+  AR 585 (AR rev 594; DEC rev 81; FA rev 153): (gamma) Shannon-expand the
+  loop's back end (per-candidate pop/pointer/nf/bz outcomes; per start slot
+  for p, select last) + fanout <=4 per leaf, FIRST; then alpha, beta.
+  alpha/beta by Daniel's S1 bar (74 + multi-warp reported); a 25 NGD
+  exception is Daniel's only, via AR.
+  EI-35 (FA rev 157-158, DEC rev 82): fanout work -> 27.2 both units (2.2
+  over; logic 23.5/23.6); alpha WITHDRAWN (no level); beta priced S1 0.0%,
+  74 +0.591%, multi-warp +2.978%, contend +6.23%, RTL 24.4/24.6 = fallback
+  only (black eye). Waiting on EI's gamma (residual ptr->pon/nfo/hold->pop
+  is its target). L23: IN-128 done at ebcb0bc61 (IN's branch), reaches EI
+  with next SWEEP; FA's signature then stands. dec_slot sl_en 74% medium returns if still <75%.
+- WA-39/WI-101 (FA rev 147 corrects rev 146): with WI's knobs (RAU model,
+  RAU_STATS, FB_RESV_LAT=1, TB 1000, --cycles 100000) contend 30672 at
+  81dfc317d -> 34022 after FA-8's ti-mig merges (+10.9%: decline_P 203->302,
+  mig_overlap up; beats' ~4 cyc/migration amplified) -> 37149 with ti-syu
+  merge 15c1f0c45 (other ~11%). Rev 146 used the stub RAU. Asked WA: RAU's
+  decline_P to fix, or cheaper beats? If beats: FA takes it, width -> TI +
+  Daniel. Scripts: scratchpad meas.sh (not durable).
 0. FI and EI are running (FI session_01QPk2jy4whnqUopUEDf9P7d, EI
    session_01QPk2jxdcwgxmjTki7d4e5s; they fill their roster lines). Their
    first rows FI-1..6, EI-1..6 answered as FET F15 and DEC D11 (FA rev 51).
@@ -278,9 +330,9 @@ source a1c70b703 (merged 83e12b252).
    RTL pushed (eeb95869e, 24.2 NGD, 3051 flops); dec_emit waits Daniel.
    F17 (rev 142-144; FI-23, FA rev 124-126): M0 S1 model 16074 vs stub
    15570 (+3.24%) ACCEPTED (cold path + F6 t+4 vs placeholder stub); no
-   ccv-sim cycles exist, report vs stub + one PERFECT run. FA-37 OPEN (TI landed
-   CCV_FET_PRED_BTFN with FA-8 at 3aa125f58, TI-935; FA-8 CLOSED, FA rev
-   138; FI closes FA-37 once SWEEP-15 carries it):
+   ccv-sim cycles exist, report vs stub + one PERFECT run. FA-37 CLOSED (FA rev 155; FI-18 at
+   72486d6ae: FET model defaults to CCV_FET_PRED_BTFN, S1 13794 vs 16257
+   nt = -15.1%, 65 clean same as nt, SV 65/65; FA-8 CLOSED, FA rev 138):
    FI measured CCV_FET_PRED=btfn (backward guarded branch taken at D,
    jump adder, ckpt pred_taken 1); >0.5% S1 + NGD holds -> FA approves,
    TI makes param, AR records A-42 superseded. OA 726: no OOE change;

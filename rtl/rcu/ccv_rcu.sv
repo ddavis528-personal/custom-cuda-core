@@ -824,9 +824,10 @@ module ccv_rcu (
         end
       end
       assign wlm_cr02h = {4'hf, 4'hf, l_lwlm_cr08h[K*N + 4*J +: 4]};
-      rcu_bank_slice #(.K(K), .FULL_ROW(FULL_ROW)) u_slice (
+      rcu_bank_slice #(.FULL_ROW(FULL_ROW)) u_slice (
         .rcu_core_clk(rcu_core_clk),
         .rst_n       (rst_n),
+        .ksec_cr00h  (4'(1 << K)),   // the strap: byte section K, one-hot
         .sv_cr00h    (i_iv_cr00h[0 +: NK]),
         .scont_cr01h (i_cont_cr01h[0 +: NK]),
         .sfoot_cr01h (i_foot_cr01h[0 +: NK*NK]),
