@@ -62,12 +62,12 @@ struct Cov {
   bool need;
 };
 enum {
-  kLandTake, kBarQueued, kOpQueued, kRptOp, kVoids, kDrop, kHeld, kFhold, kLookM, kChk, kOp0, kOp1, kOp23, kKill,
+  kLandTake, kBarQueued, kOpQueued, kRptOp, kVoids, kDrop, kHeld, kRHeld, kRowWr, kFhold, kLookM, kChk, kOp0, kOp1, kOp23, kKill,
   kNCov
 };
 Cov g_cov[kNCov] = {{"land_take", 0, true},   {"bar_queued", 0, true}, {"op_queued", 0, true},
-                    {"report_and_op", 0, true}, {"voids", 0, true},    {"drop", 0, true},
-                    {"fx_held", 0, true},     {"fhold", 0, false},     {"m_lookahead", 0, true},
+                    {"op_behind_report", 0, true}, {"voids", 0, true},    {"drop", 0, true},
+                    {"fx_held", 0, true},     {"fr_held", 0, true},     {"x_hold_row_write", 0, true},     {"fhold", 0, false},     {"m_lookahead", 0, true},
                     {"check_set", 0, true},   {"op0", 0, true},        {"op1", 0, true},
                     {"op2_3", 0, true},       {"kill", 0, true}};
 
@@ -115,6 +115,8 @@ struct Bench {
     m->mla_cb00h = 0;
     m->mlsl_cb00h = 0;
     m->xhold_cb00h = 0;
+    m->mcwa_cb00h = 0;
+    m->mw_cb00h = 0;
     m->cfree_cb00h = 4;
     m->killed_cb00h = 0;
   }
@@ -203,6 +205,7 @@ void replay(Bench &b, const std::vector<FrontRec> &recs, const std::string &name
   b.tick();
   unsigned owed_b = 0, owed_o = 0, prel_b = 0, prel_o = 0;
   bool frsv = false;
+  bool prev_bar = false;   // a report taken (or voided) with an op left queued
   size_t n = 0;
   for (; n != recs.size(); ++n) {
     const FrontRec &R = recs[n];
@@ -226,6 +229,8 @@ void replay(Bench &b, const std::vector<FrontRec> &recs, const std::string &name
     d.m->mla_cb00h = R.m0_v;
     d.m->mlsl_cb00h = R.m0_slot;
     d.m->xhold_cb00h = R.xhold;
+    d.m->mcwa_cb00h = R.mcw_v;
+    d.m->mw_cb00h = R.mcw_w;
     d.m->cfree_cb00h = uint8_t(R.cru_free0 + (frsv ? 1 : 0)) & 63u;
     d.m->killed_cb00h = R.killed0;
     // The credits leave as logic (FLOPPED 1) the cycle after the takes and
@@ -250,11 +255,20 @@ void replay(Bench &b, const std::vector<FrontRec> &recs, const std::string &name
       b.eq<uint32_t>(cyc, "fx issue", b.m->fxis_o_cb01h, R.x_issue);
       b.eq<uint32_t>(cyc, "fx guard", b.m->fxgu_o_cb01h, R.x_guard);
       b.eq<uint32_t>(cyc, "fx aux", b.m->fxax_o_cb01h, R.x_aux);
+      b.eq<unsigned>(cyc, "fx p", b.m->fxp_o_cb01h, unsigned(__builtin_popcount(R.x_issue & R.x_guard)));
       b.eq<unsigned>(cyc, "fx held", b.m->fxhd_o_cb01h, R.x_held);
       b.eq<unsigned>(cyc, "fx entry", b.m->fxent_o_cb01h, R.x_ent);
       b.eq<uint64_t>(cyc, "fx entry one-hot", b.m->fxoh_o_cb01h, uint64_t(1) << R.x_ent);
     }
     b.eq<uint32_t>(cyc, "xhit", b.m->xhit_o_cb01h, R.x_v && changes(R.x_kind) ? 1u << R.x_warp : 0u);
+    // fr, R's register (P10).
+    b.eq<unsigned>(cyc, "fr valid", b.m->frv_o_cb01h, R.r_v);
+    if (R.r_v) {
+      b.eq<unsigned>(cyc, "fr warp", b.m->frw_o_cb01h, R.r_warp);
+      b.eq<unsigned>(cyc, "fr slot", b.m->frsl_o_cb01h, R.r_slot);
+      b.eq<unsigned>(cyc, "fr counted", b.m->frc_o_cb01h,
+                     R.r_kind == 0 || R.r_kind == 3 || R.r_kind == 7);
+    }
     // xr: the model's x_rsv (X valid and cruNeeds), its context.
     b.eq<uint32_t>(cyc, "xr", b.m->xr_o_cb01h,
                    R.x_v && ((R.x_kind == 4 && R.x_aux) || R.x_kind == 5) ? 1u << R.x_warp : 0u);
@@ -296,13 +310,17 @@ void replay(Bench &b, const std::vector<FrontRec> &recs, const std::string &name
     }
     frsv = R.rsv_inc;
     // Coverage.
-    if (R.bl_v && R.x_v && R.x_warp == R.bl_warp && !R.bq_n) ++g_cov[kLandTake].n;
+    if (R.bl_v && R.r_v && R.r_warp == R.bl_warp && !R.bq_n) ++g_cov[kLandTake].n;
     if (R.bq_n) ++g_cov[kBarQueued].n;
     if (R.oq_n) ++g_cov[kOpQueued].n;
-    if (R.bar_rel && R.op_rel) ++g_cov[kRptOp].n;
+    // P10: an op left queued behind a report D took goes in a later take.
+    if (prev_bar && R.op_rel) ++g_cov[kRptOp].n;
+    prev_bar = R.bar_rel && R.oq_n;
     if (R.bar_rel > 1) ++g_cov[kVoids].n;
-    if (R.bl_v && (R.killed0 >> R.bl_warp & 1u) && !R.bq_n && !R.x_v) ++g_cov[kDrop].n;
+    if (R.bl_v && (R.killed0 >> R.bl_warp & 1u) && !R.bq_n && !R.r_v) ++g_cov[kDrop].n;
     if (R.x_v && R.xhold) ++g_cov[kHeld].n;
+    if (R.r_v && R.x_v && R.xhold) ++g_cov[kRHeld].n;
+    if (R.x_v && R.mcw_v && R.mcw_w == R.x_warp && !R.xhold) ++g_cov[kRowWr].n;
     if (R.kill_pend && R.fhold) ++g_cov[kFhold].n;
     if (R.m0_v) ++g_cov[kLookM].n;
     if (R.chk0) ++g_cov[kChk].n;

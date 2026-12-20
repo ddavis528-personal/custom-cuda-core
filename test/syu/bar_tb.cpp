@@ -91,11 +91,11 @@ struct Bench {
     ++cycles;
   }
   void zero() {
-    m->fxv_cb00h = 0; m->fxw_cb00h = 0; m->fxsl_cb00h = 0; m->fxid_cb00h = 0; m->fxkd_cb00h = 0; m->fxis_cb00h = 0; m->fxgu_cb00h = 0; m->o1k_cb00h = 0;
+    m->fxv_cb00h = 0; m->fxw_cb00h = 0; m->fxsl_cb00h = 0; m->fxid_cb00h = 0; m->fxkd_cb00h = 0; m->fxax_cb00h = 0; m->fxis_cb00h = 0; m->fxgu_cb00h = 0; m->o1k_cb00h = 0;
     m->o1hit_cb00h = 0; m->o2v_cb00h = 0; m->o2op_cb00h = 0; m->o2hit_cb00h = 0; m->o2w_cb00h = 0;
     m->o2ll_cb00h = 0;
     m->mv_cb00h = 0; m->mar_cb00h = 0; m->mex_cb00h = 0; m->mw_cb00h = 0; m->msl_cb00h = 0; m->mid_cb00h = 0;
-    m->xhold_cb00h = 0; m->mrem_cb00h = 0; m->mnxf_cb00h = 0; m->msnzi_cb00h = 0; m->mowni_cb00h = 0; m->mln_cb00h = 0; m->mcv_cb00h = 0;
+    m->xhold_cb00h = 0; m->mrem_cb00h = 0; m->mnxf_cb00h = 0; m->mi1_cb00h = 0; m->msnzi_cb00h = 0; m->mowni_cb00h = 0; m->mln_cb00h = 0; m->mcv_cb00h = 0;
     m->mdf_cb00h = 0; m->mclr_cb00h = 0; m->sv_cb00h = 0;
     for (int i = 0; i != 8; ++i) m->smk_cb00h[i] = 0;
     m->dhv_cb00h = 0; m->dhsl_cb00h = 0; m->dhid_cb00h = 0; m->dhn0_cb00h = 0; m->dtok_cb00h = 0;
@@ -147,6 +147,7 @@ void drive(Bench &b, const BarRec &R) {
   auto *m = b.m.get();
   m->fxv_cb00h = R.fx_v; m->fxw_cb00h = R.fx_warp; m->fxsl_cb00h = R.fx_slot; m->fxid_cb00h = R.fx_id;
   m->fxkd_cb00h = R.fx_kind;
+  m->fxax_cb00h = R.fx_aux & 0x3ffu;
   m->fxis_cb00h = R.fx_issue;
   m->fxgu_cb00h = R.fx_guard;
   m->o1k_cb00h = R.o1_k;
@@ -154,7 +155,7 @@ void drive(Bench &b, const BarRec &R) {
   m->o2v_cb00h = R.o2_v; m->o2op_cb00h = R.o2_v ? 1u << (R.o2_op & 3u) : 0; m->o2hit_cb00h = R.o2_hit;
   m->o2w_cb00h = R.o2_warp; m->o2ll_cb00h = R.o2_last;
   m->mv_cb00h = R.m_v; m->mar_cb00h = R.m_arr; m->mex_cb00h = R.m_ext; m->mw_cb00h = R.m_warp;
-  m->msl_cb00h = R.m_slot; m->mid_cb00h = R.m_id; m->xhold_cb00h = R.e_xhold; m->mrem_cb00h = R.m_rem; m->mnxf_cb00h = R.m_nxf; m->msnzi_cb00h = R.m_snz;
+  m->msl_cb00h = R.m_slot; m->mid_cb00h = R.m_id; m->xhold_cb00h = R.e_xhold; m->mrem_cb00h = R.m_rem; m->mnxf_cb00h = R.m_nxf; m->mi1_cb00h = R.m_i1; m->msnzi_cb00h = R.m_snz;
   m->mowni_cb00h = R.m_own; m->mln_cb00h = R.m_lanes; m->mcv_cb00h = R.m_cov16;
   m->mdf_cb00h = R.m_dflt; m->mclr_cb00h = R.m_clr;
   unsigned sv = 0;

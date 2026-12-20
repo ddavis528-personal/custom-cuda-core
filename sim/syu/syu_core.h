@@ -149,6 +149,24 @@ struct Knobs {
   /// S14 (P8): the drain's head, test and apply, two cycles after the bit
   /// is set. CCV_SYU_P8=0 drains as before, for the cycle comparison only.
   bool p8 = true;
+  /// SI-22 (P10): R between D and X. D reads the rows at t, R flops the
+  /// data at t+1 with W's write forwarded in, and X runs at t+2. D holds
+  /// while R holds, R while X holds, and X holds a cycle when M's
+  /// count-rule phase writes X's warp's row. CCV_SYU_P10=0 runs without R,
+  /// for the cycle comparison only.
+  bool p10 = true;
+  /// SI-21 (P9): a default arrive's newly arrived lanes are counted at M
+  /// into a pending-count flop with their entry, and cnt adds it into the
+  /// counter the next cycle; an init with n != 0 spends two cycles in M,
+  /// the first testing counter + the pending count (if its entry's) >= n,
+  /// the second applying n and any completion. CCV_SYU_P9=0 counts in
+  /// place, for the cycle comparison only.
+  bool p9 = true;
+  /// SI-24 (P12): a check bit M sets enters the check set at once (D's
+  /// P7 hold sees it), but becomes a drain candidate a cycle later, as an
+  /// ordinary bit. CCV_SYU_P12=0 lets it win the drain's head at once, for
+  /// the cycle comparison only.
+  bool p12 = true;
   /// S17 (P6): bnd_rx of ccv_ooe_syu_bar's and ccv_rau_syu_alloc's
   /// receiving ends (params/links.json), 1 where the wrapper's boundary flop
   /// is R. D takes a message at arrived + 1 - bnd_rx: at landing behind a
@@ -231,11 +249,17 @@ struct FrontRec {
   uint32_t o1_mask, o2_mask;
   uint8_t o2_base, o2_count, o2_last, bq_n, bq_head, oq_n, bar_rel, op_rel;
   uint8_t kill_pend, fhold, pad[6];
+  // P10's R (front's fr) as the cycle ends.
+  uint8_t r_v, r_warp, r_slot, r_id, r_kind, r_held, r_ent, pad1;
+  uint32_t r_issue, r_guard, r_aux;
+  // P10's X hold, as the cycle runs: M holds a count-rule arrive phase
+  // (cnt's mcwa), and its warp.
+  uint8_t mcw_v, mcw_w, pad2[2];
   uint8_t s_valid[8], s_base[8], s_count[8];
   uint32_t s_ctx[8];               ///< the slot's valid contexts
 };
 constexpr uint32_t kFrontMagic = 0x53594654u;   ///< "SYFT"
-constexpr uint32_t kFrontVersion = 1;
+constexpr uint32_t kFrontVersion = 2;
 
 /// syu_bar's trace (S18), a record a cycle: what syu_bar_row reads as the
 /// cycle starts (front's fx and op pipe, pipe's M register after the kill,
@@ -285,9 +309,16 @@ struct BarRec {
   // the next cycle's), the bar queue's size as the cycle ends (front's
   // qne), and O1's slot, base and count as the cycle starts.
   uint8_t b_land, e_bqn, o1_slot, o1_base, o1_count, pad7[3];
+  // v6 (P10): fr valid as the cycle starts (cnt's fx lead), and M holds a
+  // count-rule arrive phase this cycle (cnt's mcwa; X holds behind it
+  // when X's warp is M's).
+  uint8_t r_v, m_cw, r_kind, pad8;   ///< r_kind (v8): fr's kind (cnt's counted-kind lead)
+  // v7 (P9): the pending-count flop as the cycle starts (valid, entry,
+  // count), and M holds an init's first cycle (it tests, applying next).
+  uint8_t p_v, p_e, p_n, m_i1;
 };
 constexpr uint32_t kBarMagic = 0x53594252u;   ///< "SYBR"
-constexpr uint32_t kBarVersion = 5;
+constexpr uint32_t kBarVersion = 8;
 
 struct Stats {
   uint64_t reports = 0, ops = 0, completions = 0;
@@ -299,8 +330,10 @@ struct Stats {
   uint64_t tail_max = 0, tail_sum = 0, tail_n = 0;   ///< completion's report to its last answer
   uint64_t kill_ack_max = 0;
   uint64_t drain_yield = 0;            ///< cycles a check-set drain yielded C1 to M (S14 P3)
+  uint64_t x_hold_mcw = 0;             ///< cycles X held behind M's count-rule write to its row (P10)
   uint64_t check_wait_peak = 0;        ///< the longest a check bit waited for its drain
   uint64_t d_hold_check_peak = 0;      ///< the longest one check hold (S5a (j))
+  uint64_t op_wait_peak = 0;           ///< P11: the most takes an op waited at D behind reports
   std::array<uint64_t, kChans> sent{}, credit_stall{};
   std::array<uint64_t, kChans> p5_wait{};   ///< cycles P5 kept the lowest candidate from winning
   uint64_t p5_wait_max = 0;                 ///< the longest run of cycles P5 kept one context from winning
@@ -413,8 +446,15 @@ private:
     uint32_t new_live = 0;
     std::array<Row, 2> exit_rows{};
     bool fwd_m = false, fwd_w = false;
+    bool meets = false;            ///< P9: an init's first cycle's test, flopped for its second
   };
-  Stage x_, m_;   ///< the report doing X, and the one doing M, this cycle
+  Stage r_, x_, m_;   ///< the report in R (P10), doing X, and doing M, this cycle
+  int mcw_ = -1;      ///< P10: the warp whose row M's count-rule phase writes this cycle
+  /// P9 (SI-21): the pending-count flop, a default arrive's newly arrived
+  /// lanes and their entry; pend_ as the cycle starts, pend_n_ what M
+  /// writes into it this cycle.
+  struct Pend { bool v = false; unsigned e = 0, n = 0; };
+  Pend pend_, pend_n_;
   /// C's input: a completion M applied last cycle.
   struct Completion {
     bool valid = false;
@@ -434,6 +474,7 @@ private:
   OpStage o1_, o2_;
   std::array<uint64_t, kCtx> op1_take_{};   ///< D's last op 1 take for a context, + 1 (0: none)
   std::array<std::array<uint64_t, kIds>, kSlots> check_since_{};   ///< when a check bit was set
+  std::array<uint16_t, kSlots> check_new_{};   ///< P12: the check bits M set this cycle (not yet drain candidates)
   /// S14 (P8): the drain's head (syu_bar_cnt's flop) and its test (row's
   /// flop): dead, the CTA's last warp gone (S5a (c)); comp, the default
   /// rule completes, with w the slot's first context.
@@ -454,6 +495,10 @@ private:
   std::deque<Report> barq_;
   std::deque<AllocOp> opq_;
   unsigned bar_taken_ = 0, op_taken_ = 0;
+  /// P11 (SI-23): an op D passed over for a report goes first at the next
+  /// take; op_wait_ counts the takes the front op has waited.
+  bool op_defer_ = false;
+  uint64_t op_wait_ = 0;
   std::deque<Send> cru_q_;          ///< A's cru slot: counts and 0s, in order
   unsigned cru_reserved_ = 0;       ///< cru messages D has promised a credit
   /// S16: what D reads, ans's flop: the cru credits less the queued
@@ -486,7 +531,7 @@ private:
   /// (valid, slot, exit or n = 0 init), the look-ahead.
   uint8_t chk0_ = 0;
   struct Ahead { bool v = false; unsigned slot = 0; };
-  Ahead fx0_, m0_;
+  Ahead fx0_, m0_, r0_;
 
   // Kill (S9).
   bool kill_pending_ = false, kill_acked_ = false;

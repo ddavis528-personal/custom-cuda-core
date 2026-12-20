@@ -63,7 +63,7 @@ done
 test/syu/cg-build.sh syu_front "$out/front" >"$out/front-build.log" 2>&1 || { tail -20 "$out/front-build.log"; exit 1; }
 ftraces=("$out"/front/trace/*.syft)
 "$out/front/tb" "${ftraces[@]}" | tail -1
-for m in FRONT_OPFIRST FRONT_NOLA FRONT_NOFRSV FRONT_KILLKEEP FRONT_LATE FRONT_NODROP; do
+for m in FRONT_OPFIRST FRONT_NOAGE FRONT_PGRP FRONT_NOLA FRONT_NOFRSV FRONT_KILLKEEP FRONT_LATE FRONT_NODROP; do
   test/syu/cg-build.sh syu_front "$out/front-$m" "CCV_MUT_$m" >"$out/front-$m-build.log" 2>&1 ||
     { echo "syu-rtl: mutant $m does not build"; tail -20 "$out/front-$m-build.log"; exit 1; }
   if "$out/front-$m/tb" "${ftraces[@]}" >"$out/front-$m.log" 2>&1; then
@@ -92,7 +92,7 @@ done
 test/syu/cg-build.sh syu_bar_cnt "$out/cnt" >"$out/cnt-build.log" 2>&1 || { tail -20 "$out/cnt-build.log"; exit 1; }
 ctraces=("$out"/cnt/trace/*.sybr)
 "$out/cnt/tb" "${ctraces[@]}" | tail -1
-for m in CNT_NOFWD CNT_NOMORE CNT_HEADSELF CNT_EXITLIVE CNT_LEADHOLD; do
+for m in CNT_NOFWD CNT_NOMORE CNT_HEADSELF CNT_EXITLIVE CNT_LEADHOLD CNT_NOPEND; do
   test/syu/cg-build.sh syu_bar_cnt "$out/cnt-$m" "CCV_MUT_$m" >"$out/cnt-$m-build.log" 2>&1 ||
     { echo "syu-rtl: mutant $m does not build"; tail -20 "$out/cnt-$m-build.log"; exit 1; }
   if "$out/cnt-$m/tb" "${ctraces[@]}" >"$out/cnt-$m.log" 2>&1; then

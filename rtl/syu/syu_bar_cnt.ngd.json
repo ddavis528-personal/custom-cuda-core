@@ -13,17 +13,17 @@
    "date": "2026-12-19",
    "why": "The kill's input is front's boundary flop (S17's kv/kmask, each with its keep copy), arriving at 3.0, so the input side may take up to 22."
   },
-  "vb_cb00h": {
+  "frv_cb00h": {
    "arrival": 3.0,
    "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
-   "date": "2026-12-19",
-   "why": "front's D lead, fx (its D/X register) and the op pipe's O1 and O2 (S17): sibling flops, each with its keep copy, arriving at 3.0 (S17's convention for bar's inputs from front), so the input side may take up to 22."
+   "date": "2026-12-20",
+   "why": "front's fr (R's register, P10: fx's lead), fx (its D/X register) and the op pipe's O1 and O2 (S17): sibling flops, each with its keep copy, arriving at 3.0 (S17's convention for bar's inputs from front), so the input side may take up to 22."
   },
-  "qne_cb00h": {
+  "frc_cb00h": {
    "arrival": 3.0,
    "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
-   "date": "2026-12-19",
-   "why": "front's D lead, fx (its D/X register) and the op pipe's O1 and O2 (S17): sibling flops, each with its keep copy, arriving at 3.0 (S17's convention for bar's inputs from front), so the input side may take up to 22."
+   "date": "2026-12-20",
+   "why": "front's fr kind counted flag (P9's M counting group gate: fr's kind is an arrive, init or exit), a keep copy in front's fr register, arriving at 3.0 (S17's convention for bar's inputs from front), so the input side may take up to 22."
   },
   "fxv_cb00h": {
    "arrival": 3.0,
@@ -199,11 +199,23 @@
    "date": "2026-12-19",
    "why": "pipe's M register (S18): a sibling's flops, each with its keep copy, arriving at 3.0, so the input side may take up to 22."
   },
-  "mnew_cb00h": {
+  "pv_cb00h": {
    "arrival": 3.0,
    "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
-   "date": "2026-12-19",
-   "why": "pipe's M register (S18): a sibling's flops, each with its keep copy, arriving at 3.0, so the input side may take up to 22."
+   "date": "2026-12-20",
+   "why": "pipe's pending-count flop (P9, SI-21: valid, entry, count): a sibling's flops, each with its keep copy, arriving at 3.0, so the input side may take up to 22."
+  },
+  "pe_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "pipe's pending-count flop (P9, SI-21: valid, entry, count): a sibling's flops, each with its keep copy, arriving at 3.0, so the input side may take up to 22."
+  },
+  "pn_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "pipe's pending-count flop (P9, SI-21: valid, entry, count): a sibling's flops, each with its keep copy, arriving at 3.0, so the input side may take up to 22."
   },
   "mown_cb00h": {
    "arrival": 3.0,

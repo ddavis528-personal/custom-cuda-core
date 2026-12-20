@@ -64,7 +64,8 @@ module syu_bar_row #(
   localparam int LM = ccv_params_pkg::CCV_W_LANE_MASK,     // 32
   localparam int LIW = ccv_params_pkg::CCV_W_LANE_IDX,     // 5
   localparam int NB = NW / 8,                              // 4 blocks of 8 contexts
-  localparam int PW = 6                                    // a count of 32 lanes
+  localparam int PW = 6,                                   // a count of 32 lanes
+  localparam int CW = 10                                   // a count (S3 kind 7)
 ) (
   input  logic                 syu_core_clk,
   input  logic                 rst_n,
@@ -74,6 +75,7 @@ module syu_bar_row #(
   input  logic [SW-1:0]        fxsl_cb00h,
   input  logic [IW-1:0]        fxid_cb00h,
   input  logic [2:0]           fxkd_cb00h,
+  input  logic [CW-1:0]        fxax_cb00h,      // an init's n (aux's low bits; P9: n != 0 takes two cycles in M)
   input  logic [LM-1:0]        fxis_cb00h,      // its issue
   input  logic [LM-1:0]        fxgu_cb00h,      //   and guard (an exit's lanes; the lead)
   input  logic [NW-1:0]        o1hit_cb00h,     // O1's contexts (the lead)
@@ -91,6 +93,7 @@ module syu_bar_row #(
   input  logic [SW-1:0]        msl_cb00h,
   input  logic [IW-1:0]        mid_cb00h,
   input  logic                 mnxf_cb00h,      //   which M holds for its final phase next (S18's split)
+  input  logic                 mi1_cb00h,       // M holds an init's first cycle (cnt's; P9: it writes next cycle)
   input  logic                 msnzi_cb00h,     // the arrive's segment is not 0 (pipe's; a default or no-phase arrive)
   input  logic                 mowni_cb00h,     //   and covers its context's live lanes
   input  logic [LM-1:0]        mln_cb00h,       // the exit's lanes (issue & guard)
@@ -203,8 +206,11 @@ module syu_bar_row #(
   // ---- M's completion (S4, S18) and the drain's apply (P8) ----
   logic dflt_cb01h, mcomp_cb01h, ap_cb01h;
   logic wre_cb01h, exv_cb00h;
-  assign dflt_cb01h  = mv_cb00h && mar_cb00h && mdf_cb00h && cpo_q_cb01h && mown_cb00h &&
-                       (rvo_q_cb01h || msnz_cb00h);
+  // (A default-rule arrive never clears (mclr is a count-rule phase's or
+  // an init's: syu_bar_row_dfclr), so its test reads pipe's flags direct,
+  // and mclr reaches the clears through mcomp alone.)
+  assign dflt_cb01h  = mv_cb00h && mar_cb00h && mdf_cb00h && cpo_q_cb01h && mowni_cb00h &&
+                       (rvo_q_cb01h || msnzi_cb00h);
   assign mcomp_cb01h = dflt_cb01h || mclr_cb00h;
   assign ap_cb01h    = dtv_q_cb01h && !mcomp_cb01h && dtok_cb00h && dtc_q_cb01h;
   // The own write: a default completion clears it again (write, then clear).
@@ -344,7 +350,7 @@ module syu_bar_row #(
   //    contexts, at the ids with a bit
   //    set, now or written this cycle (a bit can only be set next cycle if
   //    it is now, or if its gate is open now).
-  logic          xev_cb00h, xex_cb00h, xar_cb00h, xin_cb00h, mev_cb00h, xmx_cb00h, xfin_cb01h, hld_cb01h, tld_cb01h;
+  logic          xevl_cb00h, xex_cb00h, xar_cb00h, xin_cb00h, mev_cb00h, xmx_cb00h, xfin_cb01h, hld_cb01h, tld_cb01h;
   logic [NW-1:0] ctxs_cb01h, lvs_cb01h, ohit_cb00h, o1h_cb00h, o0h_cb00h, opctx_cb01h, rcz_cb01h;
   logic [NI-1:0] ids_cb01h, opid_cb01h, xrvl_cb01h, exid_cb01h;
   logic [NB-1:0] blk_n_cb01h, lvb_n_cb01h, opb_cb00h;
@@ -354,7 +360,9 @@ module syu_bar_row #(
     xar_cb00h   = fxv_cb00h && fxkd_cb00h == K_ARRIVE;
     xex_cb00h   = fxv_cb00h && fxkd_cb00h == K_EXIT;
     xin_cb00h   = fxv_cb00h && fxkd_cb00h == K_INIT;
-    xev_cb00h   = xar_cb00h || xin_cb00h;
+    // (P9: an init with n != 0 writes in M's second cycle, so X's lead
+    // skips it, and M's first cycle (mi1) leads its write instead.)
+    xevl_cb00h  = xar_cb00h || (xin_cb00h && fxax_cb00h == '0);
     mev_cb00h   = mv_cb00h && mar_cb00h && mnxf_cb00h;   // a counted arrive M holds for its final phase
     hld_cb01h   = dtld_cb01h && hcomp_cb01h;
     tld_cb01h   = dtv_q_cb01h && mcomp_cb01h && dtc_q_cb01h;
@@ -387,10 +395,10 @@ module syu_bar_row #(
     xfin_cb01h  = xmx_cb00h || !(|(xlive_cb01h & ~xln_cb00h));
     exid_cb01h  = (xrvl_cb01h | (mio_cb00h & {NI{mv_cb00h && mwr_cb00h && mw_cb00h == fxw_cb00h}}) |
                    {NI{xfin_cb01h && !M_NOEXFIN}}) & {NI{xex_cb00h}};
-    ctxs_cb01h  = (xoh_cb00h & {NW{xar_cb00h || xex_cb00h}}) | (xmk_cb00h & {NW{xev_cb00h}}) |
+    ctxs_cb01h  = (xoh_cb00h & {NW{xar_cb00h || xex_cb00h}}) | (xmk_cb00h & {NW{xevl_cb00h}}) | (mmk_cb00h & {NW{mi1_cb00h}}) |
                   (moh_cb00h & {NW{mev_cb00h}}) |
                   (tmk_cb01h & {NW{tld_cb01h}}) | (hmk_cb00h & {NW{hld_cb01h}}) | opctx_cb01h;
-    ids_cb01h   = (xio_cb00h & {NI{xev_cb00h}}) | exid_cb01h | opid_cb01h |
+    ids_cb01h   = (xio_cb00h & {NI{xevl_cb00h}}) | exid_cb01h | opid_cb01h | (mio_cb00h & {NI{mi1_cb00h}}) |
                   (mio_cb00h & {NI{mev_cb00h}}) | (tio_cb01h & {NI{tld_cb01h}}) |
                   (hio_cb00h & {NI{hld_cb01h}});
     // live: X's exit, if it takes a live lane (or M's may); an op 1; an
@@ -479,10 +487,12 @@ module syu_bar_row #(
   assign dtc_o_cb01h  = dtc_k_cb01h;
 
   // ---- Assertions ----
-  // The drain never applies to M's slot (P7: D's check hold), and no op
-  // touches M's context (P1's two-cycle rule).
+  // The drain never applies to M's slot (P7: D's check hold), and no op 1
+  // touches M's context (P1's two-cycle rule). An op 0 may (a report D
+  // took before it, P10's op-behind-report): it applies after M's record,
+  // its clear winning over M's write above.
   `CCV_ASSERT(syu_bar_row_apply_m, !(ap_cb01h && mv_cb00h && msl_cb00h == dtsl_q_cb01h))
-  `CCV_ASSERT(syu_bar_row_op_m, !(mv_cb00h && (mar_cb00h || mex_cb00h) && opc_cb00h[mw_cb00h]))
+  `CCV_ASSERT(syu_bar_row_op_m, !(mv_cb00h && (mar_cb00h || mex_cb00h) && op1_cb00h[mw_cb00h]))
   // live-non-zero is live's OR (the drain's dead test reads it).
   logic [NW-1:0] lnzc_cb01h;
   always_comb
@@ -508,6 +518,7 @@ module syu_bar_row #(
       lvx_cb01h[b] = !lvb_q_cb01h[b] && ((live_n_cb01h[LM*8*b +: LM*8] != live_q_cb01h[LM*8*b +: LM*8]) ||
                                          (lnz_n_cb01h[8*b +: 8] != lnz_q_cb01h[8*b +: 8]));
   end
+  `CCV_ASSERT(syu_bar_row_dfclr, !(mv_cb00h && mar_cb00h && mdf_cb00h && mclr_cb00h))
   `CCV_ASSERT(syu_bar_row_lead, rcx_cb01h == '0 && lvx_cb01h == '0)
 
 endmodule
