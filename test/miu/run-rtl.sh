@@ -241,6 +241,10 @@ control miu_pass xorder
 control miu_pass xmask
 control miu_pass overpass
 control miu_pass overfirst
+control miu_pass pairgate
+control miu_pass pairroom
+control miu_pass pairmiss
+control miu_pass pairdrop
 # pass-over-pass (MA rev 497): the RTL built with the A1 gate among the
 # candidates off (CCV_CTL_PASS_OVER_PASS), the bench modelling the same; the
 # module's a1_fp assertion must fire.
