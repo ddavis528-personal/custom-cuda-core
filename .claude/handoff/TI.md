@@ -18,25 +18,27 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   SWEEP-n source before pushing.
 
 ## Runs in flight (2026-12-20)
-- Tip of ccr-183cc441-doowtf (and infra-6msg93): eb3baab51 (TI-938, rev 925;
-  rung OI, AR): OI-431 (a) CCV_SFU_ISSUE_INTERVAL 1 (no derive until the SFU
-  batch), AR-584 CCV_W_CODE_IMAGE 24 isa, SWEEP-15 source 64be2e6ad merged.
-  Before it af608e8da (TI-937): pin f7c1a456, cr_src pay_d 16, csr_hdr OWN 0
-  change-gated rdata_q (DI-284; csr_hdr_rcu at 7 outside, allowance 7).
-  ti-mig = /home/user/ti-mig on branch ti-sfuint at that tip.
-- HOLD: ti-syu branch ti-codeimg 7b28538ca = SA-30's arrive_count overlay +
-  CCV_W_BAR_ARRIVE_COUNT. SA put SA-30 ON HOLD (SA rev 63): never gate it
-  until SA releases or withdraws; it is not landed (say so if asked).
-- WA re:WI-101 (b): ANSWERED TI-939 (rev 926; rung WA OI RI). contend's
-  +3127 is OI's 4570baf19 line: OOE RS lags 9ea60ed10 + 2fbae874e (+2341,
-  OI/OA) and RCU restore pick eb0359971/08d244127 (+786, +33 demotions, RI).
-  Script: scratchpad bis/run.sh (kernel dir test/kernels/contend).
-- Queued: MI-228 (MIU stub cm128 wedge, memop credit never returned from
-  cycle 306,508 under CCV_MIU_IMPL=stub CCV_DCU_IMPL=stub; answer re:MI-228);
-  TI-884 controls; DI-276 (2); FA-34; ti-ops SFU batch (TI-845, then
+- Tip of ccr-183cc441-doowtf (and infra-6msg93): a455a74b8 (TI-945, rev
+  932; rung AR, WA, WI): AR 586 (a) landed: gen-top ties u_rau's stall in
+  to 0 on the 10 no_stall channels (lint_off UNUSEDSIGNAL on those nets);
+  check-top-pure R2/R4 exception owned by schema no_stall + mutants
+  nstieother/nstieone/nsfree (17); check-top-wiring --mutate-nostall; the
+  hollow lane-swap --mutate fixed (site c03->c07); check-top.sh reads
+  wiring controls without the pipefail/grep -q SIGPIPE trap.
+- ti-mon = /home/user/ti-mon, branch ti-mon (backup gate-scratch/TI-mon):
+  merged OI 45ef5ac6f; MONITOR flip 016786e49 REVERTED (cf3963f10): it
+  fails wait (35 checks; serial 8 + rs_rcu issues to RCU, no R kind).
+  TI-946 (rev 933, rung OI): OI picks (a) barNop for kSerMonitor
+  (recommended) or (b) RCU no-op kind (RI). Re-apply 016786e49 after.
+  TI-884 controls (OI-450) in check-kernel: wait under CCV_RAU_DEMOTE=occmo3
+  + CCV_OOE_CONFIG=demote_barrier=5 demotes 2; park-idle-unmarked demote 0;
+  park-idle-hold FA-30 CHECK. Gating; then answer OI-450 (ring OI).
+- SW route FYI (no reply): RA 272, RI-122 (waits on SFU batch merge),
+  RI-123.
+- Queued: DI-276 (2); FA-34; ti-ops SFU batch (TI-845, then
   CCV_SFU_LANES 4 after OI's merge, OI-431 (c)); ti-rs (PI-32); TI-840,
   TI-885, TI-881, TI-844, FA-10; AR 572.
-- Register: TI tab's last row TI-939 at rev 926. Next TI-940.
+- Register: TI tab's last row TI-946 at rev 933. Next TI-947.
 
 ## Next, in order (session task list mirrors this)
 1. CLAUDE.md start lines: LANE (RA, docs/lane-arch.md) and SYU (SA,

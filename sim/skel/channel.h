@@ -305,6 +305,9 @@ public:
   void forceValid(const Bits &msg) { promised_ = msg; s_.src().nxt.valid = true; }
 
   uint64_t sent() const { return sent_; }
+  /// The stall this end sees this cycle (WA-40: a no_stall channel's
+  /// kernel check counts it, KernelEnd).
+  bool stalled() const { return s_.src().cur.stall; }
   unsigned credits() const { return credits_; }
   unsigned depth() const { return depth_; }
   /// Credit-free launches, under the declared exemption.
