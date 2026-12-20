@@ -40,7 +40,7 @@ import json
 import os
 import re
 import sys
-from ccv_schema import field_width
+from ccv_schema import field_width, copy_base
 import ccv_links
 import genout
 
@@ -158,6 +158,10 @@ def build(d, pv, blocks):
                           watchdog=pv[c["timeout_param"]] if c.get("timeout_param") else pv["CCV_P_TIMEOUT_BP"],
                           latency_match=c.get("latency_match"),
                           lead=lead, lead_mask=lead_mask,
+                          # fanout copies (MA 659, AR-591, TI-948): per copy,
+                          # its field's name, or 'valid'.
+                          copy_of={f: copy_base(c, f) for f in c["payload_fields"]
+                                   if copy_base(c, f) is not None},
                           # A declared credit exemption (credit_exempt; AR
                           # 436, TI-619): (lsb, width, value) of the field
                           # whose value sends a message credit-free, or None.
@@ -330,8 +334,12 @@ def gen_h(binst, chans, cinst, nslots, pbits, blocks, fabs=([], 0), H=()):
     L.append("/// payload, in the same register (schema lead_fields).")
     L.append("/// `slots`: bit s set when the field is defined on slot s (schema")
     L.append("/// slot_fields); on any other slot it is zero.")
+    L.append("/// `copy_of`: a fanout copy (schema fanout_copies; MA 659, AR-591,")
+    L.append("/// TI-948): the fields[] index of the field it repeats, kCopyOfValid")
+    L.append("/// for a copy of the slot's valid (1 on every message), or -1.")
+    L.append("enum : int16_t { kCopyNone = -1, kCopyOfValid = -2 };")
     L.append("struct FieldDesc { const char *name; uint32_t lsb; uint32_t width; bool lead;")
-    L.append("                   uint32_t slots = ~0u; };")
+    L.append("                   uint32_t slots = ~0u; int16_t copy_of = kCopyNone; };")
     L.append("")
     L.append("/// Ordering is a KEY: none; one order per binding group; or one")
     L.append("/// order per value of a payload field (e.g. warp_id).")
@@ -374,9 +382,14 @@ def gen_h(binst, chans, cinst, nslots, pbits, blocks, fabs=([], 0), H=()):
         L.append("inline constexpr FieldDesc kF_%s[] = {" % c["name"])
         for f, lsb, w in c["fields"]:
             sm = c["slot_masks"].get(f)
-            L.append('  {"%s", %d, %d, %s%s},' % (f, lsb, w,
+            cb = c["copy_of"].get(f)
+            co = ("" if cb is None else ", kCopyOfValid" if cb == "valid"
+                  else ", %d" % [x for x, _, _ in c["fields"]].index(cb))
+            if co and sm is None:
+                sm = 0xffffffff
+            L.append('  {"%s", %d, %d, %s%s%s},' % (f, lsb, w,
                      "true" if f in c["lead"] else "false",
-                     ", 0x%xu" % sm if sm is not None else ""))
+                     ", 0x%xu" % sm if sm is not None else "", co))
         L.append("};")
     L.append("")
     L.append("inline constexpr ChanDesc kChans[] = {")
