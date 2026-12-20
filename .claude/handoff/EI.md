@@ -22,6 +22,17 @@ History and older register notes: .claude/handoff/EI/history.md.
 
 
 ## Now (DEC RTL, worktree /home/user/ei-rtl, branch ei-dec-emit, scratch, not pushed)
+- gamma COMMITTED ba43dc7b3 on ei-dec-emit (scratch, not pushed; on
+  f8bcbe706). EI-37 to FA (EI rev 70, notified): misses 25. dec_slot
+  26.0 (loop and pt under 25; worst = candidate-map next state psc ->
+  rows -> dec_map -> cmi, ABC-sensitive, 24.9 earlier), inputs 25.4;
+  dec_emit 25.4 (picks' k1/k2 composition after the select, em fo60;
+  <=16 needs ~800 flops of em select copies), inputs 26.0. Flops
+  dec_slot 6060 (+19), dec_emit 7088 (+128). CG passes both (dec_slot
+  via t>0 copy, 97 outside of ~121). run-rtl PASS, all controls. Lint:
+  the 3 known L23. Waiting on FA: residual to AR, or a next step.
+  Measure with scratchpad/run1N.sh, one heavy job at a time.
+  Bookmarks FA 158, AR 594, EI 70.
 - Tip f8bcbe706: 2210ae4f7 (DEC rev 80 (3) fanout fixes: smn as 16 flop
   copies, none per sixteenth, pop/flag apart, 4-bit groups, fv from
   flops; the model's beta arm CCV_DEC_WALK=beta) + the dec_slot CG fix
