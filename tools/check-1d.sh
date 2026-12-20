@@ -39,6 +39,7 @@ python3 tools/lint-rtl.py rtl/lint/bad_table.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_table2.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_table3.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_table4.sv >>"$TMP/bad.log" 2>&1
+python3 tools/lint-rtl.py rtl/lint/bad_compound.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_conn.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_conn2.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_tport.sv >>"$TMP/bad.log" 2>&1
@@ -54,6 +55,8 @@ python3 tools/lint-rtl.py rtl/lint/bad_conn9.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_conn10.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_conn11.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_conn12.sv >>"$TMP/bad.log" 2>&1
+python3 tools/lint-rtl.py rtl/lint/bad_conn13.sv >>"$TMP/bad.log" 2>&1
+python3 tools/lint-rtl.py rtl/lint/bad_conn14.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_tport4.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_declare.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_v95.sv >>"$TMP/bad.log" 2>&1
@@ -172,6 +175,7 @@ for g in rtl/lint/reference_common_xprop.sv rtl/lint/ccv_reference.sv \
          rtl/lint/reference_table.sv rtl/lint/reference_table2.sv \
          rtl/lint/reference_table3.sv rtl/lint/reference_top.sv \
          rtl/lint/reference_table4.sv rtl/lint/reference_table4e.sv \
+         rtl/lint/reference_cmpdd.sv \
          rtl/lint/reference_rd.sv rtl/lint/reference_wr.sv \
          rtl/lint/reference_pp.sv rtl/lint/reference_pc.sv rtl/lint/reference_ph.sv \
          rtl/lint/reference_tpp.sv rtl/lint/reference_tpr.sv rtl/lint/reference_tpw.sv \
@@ -187,6 +191,8 @@ for g in rtl/lint/reference_common_xprop.sv rtl/lint/ccv_reference.sv \
          rtl/lint/reference_bnp.sv rtl/lint/reference_bnr.sv \
          rtl/lint/reference_gtp.sv rtl/lint/reference_gtr.sv \
          rtl/lint/reference_mtop.sv rtl/lint/reference_mrd.sv \
+         rtl/lint/reference_ktop.sv rtl/lint/reference_ptop.sv \
+         rtl/lint/reference_pm.sv rtl/lint/reference_pw.sv \
          rtl/lint/reference_crhp.sv rtl/lint/reference_cdc.sv; do
   if ! python3 tools/lint-rtl.py "$g" >"$TMP/good.log" 2>&1; then
     bad "compliant code is silent ($g)" "$(grep -m1 'CCV-L' "$TMP/good.log")"
@@ -201,7 +207,7 @@ for g in rtl/lint/reference_lkp.sv rtl/lint/reference_lh.sv; do
     gfail=1
   fi
 done
-[ "$gfail" = "0" ] && say "compliant code is silent (57 fixtures)" "PASS"
+[ "$gfail" = "0" ] && say "compliant code is silent (58 fixtures)" "PASS"
 
 # CCV-L23's feedback (OI-65): a register reading state of its own stage, and
 # a D-side net reading the state it feeds, pass (reference_feedback.sv, above);
@@ -317,6 +323,18 @@ a control named nowhere|reference_ohc.feedback.json: table park_cy04h's read by 
 a select that is no single bit|reference_ohx.feedback.json: table park_cy04h's read by rd_cy01h is refused: its index 'r' is not a tagged register
 WANT
 
+# Compound assignments: "x |= y" reads x and y. bad_compound.sv ORs a
+# stage-04 register into a stage-01 net through "|=", and is refused; the
+# read in reference_table4e.sv (above) is a compound one, and passes. And
+# reference_cmpdd.sv builds a D-side net with "|=" (MI-225): the target of
+# a compound assignment is no read of it, so the net stays D-side and its
+# next-stage input is allowed; it is in the compliant list above.
+if grep -qF "acc_cy01h is at stage 01 but combinational logic over stage(s) 01,04 gives 04" "$TMP/bad.log"; then
+  say "CCV-L23 reads a compound assignment's inputs" "PASS"
+else
+  bad "CCV-L23 reads a compound assignment's inputs" "no finding for bad_compound.sv's acc_cy01h"
+fi
+
 # reference_cnp.sv: a "from" cone over two listed parent registers (OA-495
 # (a)), and reference_rhp.sv: a hop through a child's register named
 # "u_d.a_cy02h>r_cy03h>y_cy03h" (OA-495 (c)), pass; bad_conn4.sv's cone
@@ -388,10 +406,19 @@ WANT
 # "from" listing them most significant first (OA-630, OI-344), passes;
 # reference_crhp.sv: a registered hop through reference_cdc, whose output
 # comes from a concatenation, "{y, z} = ...", and is the last port before an
-# `ifdef block, passes (OI-439 (2), (3)); bad_conn12.sv's hop to an output
+# `ifdef block, passes (OI-439 (2), (3)); bad_conn14.sv's hop to an output
 # no assignment drives is refused by name, not by a crash (OI-439 (2)).
 # bad_conn11.sv's declarations dropping a writer, swapping two, and with one
 # writer a stage off the entry's lag are refused.
+# reference_ktop.sv: one per-kind key, "reference_rd[*].l0_cy02h", covering
+# two instances with {i} in its fields (MA 631, MA 632; DI-271), passes;
+# bad_conn12.sv's are refused: a covered instance that is no loop, a key for
+# no instance, a per-instance key a per-kind key also covers, and {i} with
+# an instance name ending in no number.
+# reference_ptop.sv: three writers, each through its own middle instance,
+# the loop written once with {i} as each writer's number (DI-274, MA 633),
+# passes; bad_conn13.sv's are refused: one writer's own loop not closing, a
+# loop short of each writer, and {i} with writers ending in no number.
 while IFS='|' read -r what want; do
   if grep -qF "$want" "$TMP/bad.log"; then
     say "CCV-L23 connection refused: $what" "PASS"
@@ -433,6 +460,13 @@ a parent assertion naming no table net|reference_xqr.feedback.json: table rd_cy0
 ...and its connection's back edge kept|reference_xqp's u_r (reference_xqr): output o_cy03h (its stage none, the parent's 03) depends on input rd_cy04h (its stage none, fed at 04) combinationally
 several writers, one dropped|reference_mdtop.feedback.json: cross-module loop u_rd.l0_cy02h is refused: the writers' nets are not u_rd.l0_cy02h's concatenation bit for bit
 several writers, two swapped|reference_mstop.feedback.json: cross-module loop u_rd.l0_cy02h is refused: the writers are listed out of order
+a per-kind key, one covered instance no loop|reference_kmtop.feedback.json: cross-module loop reference_rd[*].l0_cy02h (as u_rd1.l0_cy02h) is refused: u_rd1.l0_cy02h is not fed by u_wr1.l0_cy06h's net
+a per-kind key for no instance|reference_kntop.feedback.json: cross-module loop reference_zz[*].l0_cy02h is refused: no instance of reference_zz in this module
+a per-kind key and a per-instance key both|reference_kdtop.feedback.json: cross-module loop reference_rd[*].l0_cy02h is refused: u_rd1.l0_cy02h is declared both per instance and per kind
+a per-kind {i} with no instance number|reference_kitop.feedback.json: cross-module loop reference_rd[*].l0_cy02h is refused: a field reads {i}, but instance u_rda's name ends in no number
+a per-writer loop that does not close for one writer|reference_pbtop.feedback.json: cross-module loop u_rd.l0_cy02h is refused: the loop does not close: no output of u_m1 reaches an input of u_w1
+a per-writer loop short of each writer|reference_petop.feedback.json: cross-module loop u_rd.l0_cy02h is refused: "loop" must list its instances from the reader (u_rd) to each writer: for u_w2 it reads u_rd -> u_m2
+a per-writer {i} with no writer number|reference_pntop.feedback.json: cross-module loop u_rd.l0_cy02h is refused: "loop" reads {i}, but writer u_wc's name ends in no number
 several writers, one a stage off the lag|reference_mltop.feedback.json: cross-module loop u_rd.l0_cy02h is refused: ahead is 4, but writer u_w0.l0_cy05h's net w0_l0_cy05h lies 3 stage(s) past the input's tag
 a hop's output no assignment drives|reference_urhp.feedback.json: cross-module loop u_c.v_cy01h is refused: hop u_d.a_cy02h>r_cy03h>y_cy03h: reference_udc's output y_cy03h has no assignment the lint reads
 WANT

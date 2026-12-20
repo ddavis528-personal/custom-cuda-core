@@ -1,6 +1,6 @@
 # RI handoff (RCU implementation)
 
-Updated 2026-12-19 (after push 3fb4f07a2). Front page (tier 1, `.claude/handoff/README.md`); detail in `.claude/handoff/RI/`.
+Updated 2026-12-20 (after push 0e752ff4f). Front page (tier 1, `.claude/handoff/README.md`); detail in `.claude/handoff/RI/`.
 Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/design-snapshots/rcu-arch-*.md
 (live doc https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB wins).
 
@@ -30,6 +30,22 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
   TI's ccr-183cc441-doowtf 48463ec75 (makeMiu flip) and gate-scratch/TI-rcuctl 467d93d5b (TI-925); earlier 0bf3358fc carried
   4d9a15573 (address slot), PI's pca_stats fix, OI merge, V-63. RI-122 (re:TI-874, TI notified): KILL_DRAIN 18 checked at TI's
   c2c3185ad (rcu tests pass; rcu_kill passes at 18, drain-1 control fails). RI-123 (SW, TI notified): branch ready for SWEEP-15.
+- RI-128 (TI-939 (2), WI-101 (b); TI, WA, RA notified): contend's +786/+33 is the demote pick by lowest entry (spec mig_dpick):
+  37149/215 vs pick-oldest 36363/182 at 0e752ff4f. Model stays; RA to rule on an age-ordered mig_dpick (4-entry age matrix);
+  if so, change model and rcu_mig together.
+- Strap ADOPTED at 0e752ff4f (RI-127, IN and RA notified; Daniel's go): ksec_cr00h port, _k0/_k2/_k3 units gone. The ngd.json
+  strap declaration is HELD: this branch's check-ngd block pass refuses it (NGD-4). Restore 6876a3e02's entry once IN-137's tools
+  (IN 932c0d507) reach this branch with a sweep; then re-measure the block report's figures (docs/rcu-block-report.md row note).
+- Strap READY TO ADOPT (RA-274 confirmed; IN-142 support on IN's branch 932c0d507; RI-126 to IN, SW): gate-scratch/RI-strap
+  6876a3e02 adds the "strap": true declaration. IN's tools pass it; RCU block pass catches a logic tie at 32 slices (harness
+  scratchpad/rcu_block.py); current tools also accept it. Awaiting Daniel's go to merge ri-strap and gate-push. 932c0d507 does not
+  merge into the work branch (bad_conn12.sv add/add etc.): SW's to resolve; RI waits for SWEEP-15 for IN's tools.
+- Strap MEASURED (RI-125, IN and RA notified; Daniel asked to measure now): gate-scratch/RI-strap 46766b518, ungated; worktree
+  /home/user/ri-oi395 on local branch ri-strap. K -> one-hot strap ksec_cr00h (ccv_rcu ties 4'(1 << K)); bench kstrap control;
+  _k0/_k2/_k3 dropped from test/rcu/cg-units.json. check-ngd PASS 16.4/14.7/11.0 (ports +2-3 NGD: mw_pos, mw_wid, scont, wr_sec,
+  plcont, all <12); check-cg PASS, 208781 cells (+648). Adopt on the work branch (merge ri-strap, gate-push) when IN's strap support
+  lands (add "strap": true to rcu_bank_slice.ngd.json) or RA and IN prefer earlier; IN removes heavy-units _k entries; then update
+  docs/rcu-block-report.md:28 and run-rtl.sh's k3 bench note.
 - Straps (IN-137, Daniel; RI-124, IN and RA notified): rcu_bank_slice's K is not structural (fold only). When IN names its strap
   support commit (<module>.ngd.json "strap": true): make K a strap port, ccv_rcu wires each mask's bit K (no mux), measure one
   unit vs the four (_k0/_k2/_k3) against NGD and CG; pass: drop the three units (heavy-units entries are IN's); fail: record
@@ -97,7 +113,7 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
 - Done: re:TI-810 (rcu_dec_pkg for ops 147..153, 31abfd07e on gate-scratch/RI-partb), RI rev 149; release merge pushed ea922b759 (SCOPED PASS).
 
 ## Register
-Bookmarks (12-15): Conventions 24, AR 513, OA 663, IS 217, TI 828, OI 593, CP 169, DA 144, RA 218, RI 161, MA 550, MI 221, DI 277, WA 188, WI 126 (a6f35a42-72ad), PI 65 (a7a89d54-1290), SW 26 (8e904ad0-1626), IN 37 (a6dde2ca-33a6; session_01QPk2jw3NtEVZmPabxMgFrF). Newest merged: SWEEP-12 (source a1c70b703, release 8d9bce971; merged bf7211843). Bookmarks since 12-15 read: RA 236, TI 874, OI 617, SW 40; RI tab rev 171, next row RI-120. Merged SWEEP source 782156840 (52227ac1a).
+Bookmarks (12-15): Conventions 24, AR 513, OA 663, IS 217, TI 828, OI 593, CP 169, DA 144, RA 218, RI 161, MA 550, MI 221, DI 277, WA 188, WI 126 (a6f35a42-72ad), PI 65 (a7a89d54-1290), SW 26 (8e904ad0-1626), IN 37 (a6dde2ca-33a6; session_01QPk2jw3NtEVZmPabxMgFrF). Newest merged: SWEEP-12 (source a1c70b703, release 8d9bce971; merged bf7211843). Bookmarks since 12-15 read: RA 236, TI 874, OI 617, SW 40; RI tab rev 180, next row RI-129. Merged SWEEP-15 source 64be2e6ad.
 
 ## Index
 - RI/rules.md: working rules beyond CLAUDE.md, rulings, DA's zero-cycle bar, dates, who to ask. Read before a split gate, a waiver, or a zero-cycle end.

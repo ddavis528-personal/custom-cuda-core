@@ -40,7 +40,21 @@ state and TI's handover list: search it, don't read it whole).
   (`notice.py fresh`, then `git merge --no-edit -q in-handoff`) for each
   gate-push. `/home/user/custom-cuda-core`: the hook's checkout; bring it
   to origin after a push.
-- Origin tip 6e72dfa16 (--unit applies the module budget and the block
+- Origin tip 57a293b58: tools/gate-times.py (report / regated; Daniel's
+  runtime tracking, phase 1 on IN's own logs: cg 25%, ngd 17%, ooe_rtl 16%
+  of section time; 37 of 66 gates ALL-scoped, gate-scope.py 14%, verify.sh
+  7%; re-gated 17% of scoped section time, all in 6 peer-merge gates).
+  ASKED DANIEL: every agent's gate-push writes docs/gate-times/<PREFIX>.jsonl
+  so sweeps gather all agents' records? Build phase 2 only on his answer.
+  regated: --repo DIR --session <own id> --own <branch>.
+  Before it, 42935280c (DI-277 DCU svh scope; 74e7f8d9e per-writer {i}
+  loops, DI-274), after 2172c2041 (interim-sums.json MA 630 / DI-272 (a);
+  9c73d66b6 per-kind CCV-L23 key "<child>[*].<input>", MA 632); both SCOPED
+  PASS 40/40; IN-134 answered all, DI and MA rung. DI's interim ccv_dcu
+  (gate-scratch/DI-top ab2487d31) lints 0 on it; DI merges and gates it.
+  Its block budgets get measured by that gate. Old trial worktree
+  /home/user/in-ditop (local 4bacf61ba, never push) can go. Before:
+  533219fe5 (SI-10 syu_rtl section, IN-133, SI rung), after 6e72dfa16 (--unit applies the module budget and the block
   read; EI re:TI-913, IN-130; RESUMED SCOPED PASS), after ebcb0bc61
   (BLOCK_ARCH per AR 580, IN-128),
   after 8e5f81def (heavy-units miu_ids, TI-913, IN-126) and 45e3fff0c
@@ -61,8 +75,32 @@ state and TI's handover list: search it, don't read it whole).
 
 ## Open work, most urgent first
 
+0. STRAPS PUSHED 932c0d507 (SCOPED PASS, cg+ngd over all units); IN-142
+   (rev 125) told DI and RI (both rung) that {"strap": true} is accepted.
+   Detail of the design: docs/rtl-coding-style.md, Per-instance constants.
+   GATE 3 PASSED, pushed ce08b6e00; IN-143 written (rev 126, node m8yvbw8rqgz.127134; Re SW 59/60, DI-288/291/292, TI-911; DI rung). RI push PASSED, pushed 61c9bd524 (RI merge + _k drop); IN-144 written (rev 127, node m8yvbw8rqgz.128089; Re RI-126/127; RI rung). Pushed 77d873bb1: 5e09843ba make-release records the release gate's times (task 69; split sweep gate and a periodic report to Daniel still open). Compound-lint gate on 56c942b27 FAILED: kernel gather@CCV_MIU_DCU_IDS=16 hit_under_miss=3 want 4 (check-kernel.sh:597 IMPL_PINS), from MI's b90b2298a (merged pass write, MA 620); MI's own tip carries the same pin. Rebuilt in-handoff on 77d873bb1 with MI merged at 67a3d0d5d (before b90; e5a9a2fc4); old tree kept as branch in-handoff-mi-b90. MI asked to repin (IN row). REGATING compound lint + WI-104 together. Earlier: MI's ccr-58815650-0ch1hh merged (fece4e38a, clean; brings a48cea914) + de412b223/e1c04f77f CHERRY-PICKED (not a revert of a48cea914: that would restore stale IN files); check-1d rc=0, 101 PASS. On pass: IN row Re MI-227/IN-121 (no ring), close item 2. THEN push WI-104 fix (gate-scope selftest accepts rtl/rau/ RAU RTL; committed in in-handoff), IN row Re WI-104 naming the pushed commit, ring WI (WI holds its rau_ctx move for it). Next: task 69 (runtime tracking), 57 (compound-assign lint); 62/65 wait on FI/SI.    Was: NEXT PUSH (after gate 3): in-handoff has RI's ccr-888218a3-20cauz merged (ef0f56e4f, clean; strap adopted 0e752ff4f, _k units retired) + c4499486e drops heavy _k0/_k2/_k3 (RI-127). Gate it right after gate 3; IN-143/144 Re RI-127 too, ring RI (RI may now declare ksec_cr00h: IN tools reach it via rzr9cy).    GATE 2 (6575c2b7e, TI+SWEEP-15) FAILED the same way: ooe_decq_pay_fill g++ OOM at -j4 (alone too: g++ -j1 peaks 4952 MiB, clang++ 735 MiB). Fixed in f2b9578e2 (check-cg cxx_job_mem: g++ job = 1000x largest .cpp; 355 controls, 3 mutants killed; unit passes alone at -j1). GATE 3 job-gate-push-20261220-010016-1207 on 1cb9ceca1. IN-143 to add: the OOM fix; suggest OI replay_cxx clang++ for ooe_decq_pay_fill (its file, optional). Earlier:    TI MERGE gating: job-gate-push-20261219-193822-11974 FAILED: OOM killed g++ in ooe_decq_pay_fill harness build (cg, 20:02Z; not a finding; nothing pushed). Regating with SWEEP-15 as job-gate-push-20261219-221907-19674 on 6575c2b7e (wait: see task list). If cg OOMs again on a heavy unit, investigate what runs beside a heavy cg unit (light sections like ooe_rtl?) and cap its make -j. SWEEP-15 source 64be2e6ad merged clean in in-handoff (43051f1f5, check-1d rc=0): SW (rev 59) says SWEEP-16 takes rzr9cy once that is pushed, so gate it right after this push; IN-143 then, Re DI-291 too (DI merges rzr9cy then 64be2e6ad; its push still waits on TI-934): ring RI and DI. DI-292: DI merged SWEEP-15 itself (647bedb34, same bad_conn12/14 resolution, gating); once pushed, git merge-tree DI tip vs ours on rtl/lint, tools/check-1d.sh, heavy-units.json should be a no-op; IN-143 Re DI-292 too (bk1..7 already dropped in 04e1608a8).
+   on d6458d966 = 250ef4a68 (TI's 3aa125f58 merged, bad_conn14, union
+   check-1d, both heavy sides, job_miu_unit comment, TI-911) + 04e1608a8
+   (bk1..7 dropped). On pass: ff custom-cuda-core; IN-143 Re DI-288,
+   IN-141, TI-911, RI-126 (ring SW, RI: next sweep can take rzr9cy; with
+   the merge, RI's ccr-888218a3-20cauz conflicts only in generated
+   trust-report.md and walkthrough.md). RI-126: ksec_cr00h declared on
+   gate-scratch/RI-strap 6876a3e02; RI's 32-slice control fails as it must.
+   DI-289 (rev 337): dcu_bctl's bank is a strap port (gate-scratch/DI-strap
+   107152b97, waits on 87799acd3); bk1..7 dropped again in 04e1608a8.
+   RI-125 (rev 177, Needs IN, RA): rcu_bank_slice K as strap ksec_cr00h
+   passes (gate-scratch/RI-strap 46766b518). Asks: say when "strap": true
+   is accepted (answer in the strap-push row, naming the commit); ON RI's
+   ADOPTION reaching IN's tree, drop rcu_bank_slice_k0/_k2/_k3 from
+   heavy-units.json and reword check-cg.py's "rcu_bank_slice_k2's 650 s"
+   comment (not before: the units still run until then).
+   Gate records PUSHED d12754114 (SCOPED PASS 40/40), IN-140 written.
+   NEXT after the strap push: merge TI's branch (IN-141 recipe; trial
+   verified check-1d controls; tree lint clean needs TI's OOE fixes, which
+   TI's branch has), gate-push, name both commits in an IN row.
+
 1. Pushed 45e3fff0c: SWEEP-13 merge, a5c2a69ce (FI-22, IN-123), fet
-   floor 76 (IN-124). Daily 2026-12-18: IS stale-release first seen (row if it repeats).
+   floor 76 (IN-124). Daily 2026-12-19: stale-release first seen on OI (ccr-57eff422) and RH (ccr-c22116ce); IS (2026-12-18) did not move. Row if any repeats.
    OI-441 (6) asks OA, then IN, whether `fo[i] == 1'b1` one-hot selects
    become a general CCV-L23 rule: wait for OA's ruling.
 2. Compound lint (IN-121, Re MI-227): MI merged e1c04f77f and reverted
@@ -81,9 +119,14 @@ state and TI's handover list: search it, don't read it whole).
    F16 (10)-(12) AND it is in a released SWEEP source (IN-124: 77 on
    SWEEP-13's 76 failed IN's gate; floors follow the newest SWEEP source,
    never an owner's branch). Same for dec/syu when their harness is swept:
-   SI-4 / IN-125 asks syu floors 43 tests/30 controls/54 bins/21 checks
+   SI-4 / IN-125 asks syu floors 43 tests/30 controls/54 bins/21 checks, now 51/36/58/22 at SI 65dc9c76b (SI rev 47, info only; was 48/32/57/21 at be47da292): set them once a released SWEEP source carries 65dc9c76b
    once SI's commit is in a released SWEEP source.
 5. Watch OI landing IN-lint439 / IN-ooectl.
+   DI-283 (DCU bank instances): Daniel prefers straps as ports tied at the
+   top if every check passes; MA 645 ruled (c), IN builds nothing. IN-136
+   (rev 120, DI rung) gave the NGD (live input, port budget) and CG-5
+   (strap into an enable) caveats. If (c) fails only on those, a declared
+   strap port read as a tied constant is an IN change needing Daniel's yes.
 6. FA-33 follow-up: EI lands test/dec/cg-units.json, run-rtl.sh and
    run-formal.sh with dec_slot's first push (EI rev 48). Nothing for IN
    unless a section misbehaves on it.
@@ -92,7 +135,13 @@ state and TI's handover list: search it, don't read it whole).
      be a significant share of total runtime (escape risk). Instead build
      a way to track runtime contributions: per section, per push, and how
      much of a push's gate re-gates work already gated elsewhere (folds
-     in IN-15 gate times). This is the next own-initiative task.
+     in IN-15 gate times). Phase 1 pushed 57a293b58 (report/regated from
+     logs). Phase 2, Daniel's yes (2026-12-19, in chat): c5ad14dd2, every
+     agent's gate-push records each gate and commits it at its next push to
+     docs/gate-times/<PREFIX>.jsonl (mechanics.md "Gate records"). Push it
+     after the lane/sfu gate (job ...20261219-140908-505); then an IN row
+     recording Daniel's yes (FYI, no ring). Later: SW's sweep gate and
+     make-release record too; a monthly report to Daniel.
    - OOE controls: OI may change the OOE control list (list + count) with
      permission from OA, AR or Daniel; IN's own grant (IN-85) no longer
      suffices. Recorded in IN-131, OI rung.
@@ -100,7 +149,7 @@ state and TI's handover list: search it, don't read it whole).
      with no agent waiting on an IN change.
 8. Backlog: lane_unit for LI (same pattern as fet/dec/syu, on LI's first
    test commit; RA-259, IN-90); CXXRTL; RI-75 block-charged waivers;
-   DI-86 DFT pin exemption; AR 486 T6/T7 RAU formal; IN-15 gate times;
+   DI-86 DFT pin exemption; AR 486 T6/T7 RAU formal;
    sweep as a CI job (needs Daniel); old worktrees (in-dilegacy, in-meas,
    in-prof, in-slang, in-xloop, scratchpad conv and fa-sim) to clear when
    disk is needed; roster lines for EI, FI, SI, FA (missing from IN's
@@ -110,7 +159,10 @@ state and TI's handover list: search it, don't read it whole).
 
 ## State
 
-- IN tab: last row IN-130 (rev 114, node m8yvbw8rqgz.110816). IN-129
+- IN tab: last row IN-144 (rev 127, node m8yvbw8rqgz.128089). IN-143 (rev 126, node .127134). Before: IN-141 (rev 124, node m8yvbw8rqgz.124246; Re DI-288/287: IN merges TI's branch ccr-183cc441-doowtf 3aa125f58 after the strap push, e2e3c5e06's bad_conn12 -> bad_conn14 + feedback comment, check-1d union, heavy-units both, regen walkthrough; SW and DI rung). IN-140 (.123718) gate records pushed d12754114 (no ring). IN-139 (rev 123, node m8yvbw8rqgz.122325; Re DI-286: eight dcu_bctl units ~25 min serial on a miss, no objection; DI and MA rung). IN-138 (node .120364) Re DI-285. IN-133
+  pushed SI-10. IN-131
+  Daniel's OOE-control ruling (OI rung); IN-132 answered DI-271/272 (MA
+  rung; MA 631/632 then chose option 3 in IN's form and (a)). IN-129
   answered WA re:WI-93: CG-5 counts no input as the module's own, so
   WA's cco waiver stays (no ring). IN-127
   answered WI-91 (no third NGD-1 map setting from IN; Daniel's call; WI rung). Bookmarks

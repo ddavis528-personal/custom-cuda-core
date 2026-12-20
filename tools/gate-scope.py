@@ -192,6 +192,9 @@ MAP = [
     ("tools/check-rau-rtl.sh", ["rau_rtl"]),
     ("tools/check-pca-rtl.sh", ["pca_rtl"]),
     ("tools/check-syu-rtl.sh", ["syu_rtl"]),
+    # The interim tops whose block sums are ruled (MA 630, DI-272): read by
+    # check-cg's and check-ngd's block sums and block read alone.
+    ("tools/interim-sums.json", ["cg", "ngd"]),
     ("tools/check-dec-rtl.sh", ["dec_rtl"]),
     ("tools/check-dec-formal.sh", ["dec_formal"]),
     # Map gaps the scope report found (2026-12-12), each on the catch-all:
@@ -220,6 +223,10 @@ MAP = [
     ("tools/gate-scratch.sh", []),
     ("tools/gate-push.sh", ["iface"]),       # check-sweep runs its push-lib there
     ("tools/gate-summary.py", []),
+    ("tools/gate-times.py", ["iface"]),        # its selftest runs there
+    # Every agent's gate records (Daniel, 2026-12-19): data, read by
+    # gate-times.py check, which iface (ALWAYS) runs.
+    ("docs/gate-times/", []),
     ("tools/bg-run.sh", []),
     ("tools/daily-sweep.sh", ["iface"]),     # and its --integrator (check-sweep)
     ("tools/sweep-merge.sh", ["iface"]),      # its selftest runs there
@@ -293,6 +300,11 @@ MAP = [
     # lint, cg, ngd, stage and formal with FA's RTL partition.
     # dec_rtl too: EI's RTL benches check the RTL against the model (FA-33).
     ("sim/dec/", ["skel", "kernel", "svh", "links", "top", "dec_unit", "dec_rtl"]),
+    # LANE's and SFU's models (lane-impl.md sections 4 and 7; IN-90, RA 272):
+    # the skeleton, kernels and SV-hosted run once makeLane/makeSfu take them
+    # (TI-870); lane_unit joins with LI's first test commit.
+    ("sim/lane/", ["skel", "kernel", "svh"]),
+    ("sim/sfu/", ["skel", "kernel", "svh"]),
     # The skeleton writes rcu_ls's port dumps (sim/skel/portdump.cpp).
     # The skeleton and every model run PCA's L7 statistics runs (pca_stats,
     # PI re:IN-21): the kernels, the RAU, DCU and MIU models, a kill sweep.
@@ -339,6 +351,12 @@ MAP = [
     # MI's and DI's RTL benches (MI-16; DI-24 (4)) and the units check-cg and
     # check-ngd measure from the same directories.
     ("test/miu/", ["miu_rtl", "cg", "ngd"]),
+    # DCU's RTL in the SV top (DI-276, DI-277; MA 630, MA 635): the
+    # interim ccv_dcu driving the top beside the model as its shadow, in
+    # check-sv-hosted's CCV_DCU_RTL flow (svh), which links also runs whole.
+    # rtl/dcu/ (RTL) and sim/dcu/ reach both already.
+    ("test/dcu/ccv_dcu_svh.sv", ["svh", "links", "dcu_rtl"]),
+    ("test/dcu/svh.py", ["svh", "links", "dcu_rtl"]),
     ("test/dcu/", ["dcu_rtl", "cg", "ngd"]),
     # WI's RAU RTL benches (WI-45, rau_rtl) and units, and the model's
     # harness if it keeps fixtures there.
@@ -543,10 +561,15 @@ def selftest():
     expect(s != ALL and "rcu_rtl" in s, "an RCU bench change skips the benches: %s" % s)
     # Every RTL file a RAU bench build names reaches rau_rtl (WI-77: a
     # rau_ctx change in sim/rau/rtl-wip/ skipped its benches and controls).
+    # The RAU RTL lives in rtl/rau/ once moved (WI-104), sim/rau/rtl-wip/
+    # while in progress: either, so long as the bench builds some of it.
     built = re.findall(r"\$PWD/((?:sim|rtl)/[^\s\"]+\.sv)",
                        open(os.path.join(ROOT, "test", "rau", "cg-build.sh")).read())
-    expect(any(f.startswith("sim/rau/") for f in built),
-           "test/rau/cg-build.sh names no RTL under sim/rau/: the rau_rtl claim tests nothing: %s" % built)
+    expect(any(f.startswith(("rtl/rau/", "sim/rau/")) for f in built),
+           "test/rau/cg-build.sh names no RAU RTL (rtl/rau/ or sim/rau/): the rau_rtl claim tests nothing: %s" % built)
+    for f in ("rtl/rau/rau_ctx.sv", "sim/rau/rtl-wip/rau_x.sv"):
+        s, _ = scope([f])
+        expect(s != ALL and "rau_rtl" in s, "RAU RTL at %s skips rau_rtl: %s" % (f, s))
     for f in built:
         s, _ = scope([f])
         expect(s == ALL or "rau_rtl" in s, "%s, which a RAU bench builds, skips rau_rtl: %s" % (f, s))
@@ -602,6 +625,18 @@ def selftest():
                     ("tools/check-syu-rtl.sh", {"syu_rtl"})):
         s, _ = scope([p])
         expect(s != ALL and need <= set(s), "%s skips one of %s: %s" % (p, sorted(need), s))
+    # LANE's and SFU's models (IN-90): never ALL; the skeleton, kernels, svh.
+    for p in ("sim/lane/lane_core.cpp", "sim/sfu/sfu_core.cpp"):
+        s, _ = scope([p])
+        expect(s != ALL and {"skel", "kernel", "svh"} <= set(s), "%s: %s" % (p, s))
+    # DCU's RTL in the SV top (DI-277): its shadow wrapper and compare, the
+    # RTL and the model each reach the sv-hosted section and links.
+    for p in ("test/dcu/ccv_dcu_svh.sv", "test/dcu/svh.py", "rtl/dcu/ccv_dcu.sv",
+              "sim/dcu/dcu_core.cpp"):
+        s, _ = scope([p])
+        expect(s != ALL and {"svh", "links"} <= set(s), "%s skips svh or links: %s" % (p, s))
+    s, _ = scope(["tools/interim-sums.json"])
+    expect(s != ALL and {"cg", "ngd"} <= set(s), "interim-sums.json skips check-cg or check-ngd: %s" % s)
     cgb = os.path.join(ROOT, "test", "syu", "cg-build.sh")
     if os.path.exists(cgb):
         for f in re.findall(r"\$PWD/((?:sim|rtl|test)/[^\s\"]+\.(?:sv|cpp))", open(cgb).read()):

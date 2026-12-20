@@ -3,8 +3,10 @@
 // Spec: docs/rtl-coding-style.md, CCV-L23 (declared table; OA 717 (c))
 //
 // reference_table.sv's parked table, read by a loop over its rows, row r
-// selected by one bit of a one-hot register, written "rh_cy01h[r] == 1'b1"
-// (reference_table4.sv writes "if (rh_cy01h[r])"). The declaration names, under "onehot", the
+// selected by one bit of a one-hot register, written "rh_cy01h[r] == 1'b1",
+// the read a compound "rd_cy01h |= park_cy04h[r]" (reference_table4.sv
+// writes "if (rh_cy01h[r])" and "rd = rd | ..."). The declaration names,
+// under "onehot", the
 // assertion that rh_cy01h is $onehot0 and its control, rh-two-hot (a break
 // setting two bits). tools/check-1d.sh fails if ANY finding is reported here.
 //===----------------------------------------------------------------------===//
@@ -47,7 +49,7 @@ module reference_table4e (
   always_comb begin
     rd_cy01h = 6'd0;
     for (int r = 0; r < 32; r++) begin
-      if (rh_cy01h[r] == 1'b1) rd_cy01h = rd_cy01h | park_cy04h[r];
+      if (rh_cy01h[r] == 1'b1) rd_cy01h |= park_cy04h[r];
     end
   end
   always_ff @(posedge reference_core_clk) rd_out_cy02h <= rd_cy01h;

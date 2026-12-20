@@ -272,6 +272,12 @@ job_iface() {
   run "sweep integrator drops a conflict; pushes carry a release" ./tools/check-sweep.sh
   run "resumed gate carries only what passed on this tree" python3 tools/gate-resume.py --selftest
   run "heavy sections never side by side; overlap caught" python3 tools/gate-apart.py --selftest
+  # Where the gate's time goes (Daniel, 2026-12-19): a report, never a
+  # verdict; its parser, charges, records and flush hold on a fixture with
+  # five controls. Every agent's gate-push records its gates in
+  # docs/gate-times/<PREFIX>.jsonl: each line a record, in its own file.
+  run "gate time report reads sections, scope and charges" python3 tools/gate-times.py --selftest
+  run "gate time records each in its own agent's file" python3 tools/gate-times.py check
   run "register notices carry SWEEP-n and SW-n" python3 .claude/skills/register/notice.py selftest
 }
 
@@ -366,8 +372,8 @@ job_rcu_unit() {
 
 job_miu_unit() {
   section "MIU model unit tests (sim/miu/; MI-1)"
-  # MI's own harness; CCV_MIU_IMPL=model selects the model in both hosts,
-  # the stub staying the kernels' default until MI's M0.
+  # MI's own harness; the model is the kernels' default in both hosts since
+  # MI's M0 (the makeMiu flip, TI-911), and CCV_MIU_IMPL=stub selects the stub.
   run "MIU unit tests" ./tools/check-miu-unit.sh
 }
 
