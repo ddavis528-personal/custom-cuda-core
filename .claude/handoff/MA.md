@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 737, IS 217, CP 169, OI 646, RA 249, RI 183, MA 664, FA 86, SA 32,
-DA 156, MI 259, WA 180, DI 343, TI 934, AR 601, SW 40, IN 55. MA 556
+Conventions 24, OA 737, IS 217, CP 169, OI 646, RA 249, RI 183, MA 665, FA 86, SA 32,
+DA 156, MI 260, WA 180, DI 343, TI 934, AR 601, SW 40, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -128,7 +128,10 @@ Full detail of every item, word for word: `MA/open-work.md`.
   16195bf3a (no-data address on P0, mem_nodata_p0, break addr-nodata-base
   for MI's control); MA 655 accepted, sets agree with ops.json. MI-238:
   fence check done (fa73753a4); MA 658 (rung MI) unblocks the pred-transfer
-  check and directed ld.pred case. Wait: MI.
+  check and directed ld.pred case. MI-240: check done (a658b6234,
+  pxfer-pipes control); MA 665 accepted. Directed pxferpos2 kernel waits on
+  CP (LD_PRED_G/ST_PRED_G width-aware in ccv-sim), then TI's pin bump.
+  Wait: CP, TI.
   MI-237: cap 2 is the model default (fa73753a4; cm128 -29.0%, S1 +0.147%).
   MA 657 accepted (rung MI); MI names TI on check-kernel re-pins. Wait: MI
   cap-2 RTL and its block sum.
