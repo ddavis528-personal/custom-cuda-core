@@ -55,5 +55,13 @@ case "$unit" in
     vl syu_bar_pipe_tb "" "" "$PWD/rtl/ctech/sim/ccv_common_ctech_icg.sv" "$PWD/rtl/clk/ccv_common_array_cg.sv" "$PWD/rtl/common/ccv_common_array_scan.sv" \
       "$PWD/rtl/macro/ccv_common_rf_1r1w.sv" "$PWD/rtl/syu/syu_bar_pipe.sv" \
       "$PWD/test/syu/syu_bar_pipe_tb.sv" "$PWD/test/syu/pipe_tb.cpp" ;;
+  syu_bar)
+    # Not a unit (no cg-units entry): the wiring-only parent of row, cnt and
+    # pipe, with its bench (bartop_tb.cpp), run by test/syu/run-rtl.sh.
+    g++ -std=c++17 -O2 -Isim/generated -Isim/syu sim/syu/syu_core.cpp sim/syu/syu_test.cpp -o "$dir/syu-test"
+    rm -rf "$dir/trace" && mkdir -p "$dir/trace" && "$dir/syu-test" --trace-bar "$dir/trace" >/dev/null
+    vl syu_bar_tb "" "" "$PWD/rtl/ctech/sim/ccv_common_ctech_icg.sv" "$PWD/rtl/clk/ccv_common_array_cg.sv" "$PWD/rtl/common/ccv_common_array_scan.sv" \
+      "$PWD/rtl/macro/ccv_common_rf_1r1w.sv" "$PWD"/rtl/syu/syu_bar_{row,cnt,pipe}.sv "$PWD/rtl/syu/syu_bar.sv" \
+      "$PWD/test/syu/syu_bar_tb.sv" "$PWD/test/syu/bartop_tb.cpp" ;;
   *) echo "cg-build: no SYU unit $unit" >&2; exit 2 ;;
 esac

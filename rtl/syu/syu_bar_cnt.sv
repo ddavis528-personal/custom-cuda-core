@@ -492,7 +492,7 @@ module syu_bar_cnt #(
   // the 64 entries (depth).
   logic [NE-1:0] meoh_q_cb01h;
   logic          pgt_cb01h;
-  logic [PW-1:0] pnm_cb01h;
+  logic [PW-1:0] pnm_cb00h;
   logic          tst_cb01h;
   always_comb begin
     csel_cb01h = '0;
@@ -502,8 +502,8 @@ module syu_bar_cnt #(
     // from pipe's pv, picks last; csel, the late one, is in the second
     // carry-save layer only.)
     pgt_cb01h  = pv_cb00h && pl_q_cb01h && pli_q_cb01h == mei_q_cb01h && !M_NOPEND;
-    pnm_cb01h  = PW'(pnl_cb00h) + PW'(pnh_cb00h);
-    csum_cb01h = pgt_cb01h ? cadd(csel_cb01h, pnm_cb01h) : csel_cb01h;
+    pnm_cb00h  = PW'(pnl_cb00h) + PW'(pnh_cb00h);
+    csum_cb01h = pgt_cb01h ? cadd(csel_cb01h, pnm_cb00h) : csel_cb01h;
     tst_cb01h  = pgt_cb01h ? ksadd4x(AW'(pnl_cb00h), AW'(pnh_cb00h), AW'(minn_q_cb01h), AW'(csel_cb01h))[AW]
                            : ksadd3(AW'(csel_cb01h), AW'(0), AW'(minn_q_cb01h))[AW];
   end

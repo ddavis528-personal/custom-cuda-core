@@ -131,6 +131,6 @@ module syu_bar_cnt_tb #(
   assign c2v_tb   = u.c2v_q_cb01h;
   assign mmore_tb = u.mcph_cb01h && u.more_cb01h;
   assign minz_tb  = u.mnw_cb01h && u.minn_q_cb01h == '0;   // an init writes n = 0
-  assign pend_tb  = u.mi1_q_cb01h && u.mv_cb00h && u.pnm_cb01h != '0;
+  assign pend_tb  = u.mi1_q_cb01h && u.mv_cb00h && u.pnm_cb00h != '0;
   assign fwdk_tb  = {u.mnw_cb01h, u.mfin_cb01h, u.mcn0_cb01h, u.mda_cb01h} & {4{u.fwd_cb01h}};
 endmodule
