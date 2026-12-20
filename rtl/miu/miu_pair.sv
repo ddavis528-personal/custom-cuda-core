@@ -15,7 +15,7 @@
 // and lead pipe, never by rob_tag. A bulk discard (mem_op 0xF) has pipes 0
 // and sends no address (A-41), so it pairs with nothing. An address on a
 // slot where no memop leads is an assertion (addr_lead, MA 642). A fence's
-// pipes are its data register's, like any memop's, and it pairs the same way.
+// pipes are 0xF (MA 652), so it pairs on slot 0 the same way.
 //
 // Stages (tags _cmNNh), the memop's arrival M = 00:
 //   00 M      the memop's valid on slot j (mv), a cycle ahead of its payload

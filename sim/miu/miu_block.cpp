@@ -2565,6 +2565,20 @@ private:
     // also holds any load while a store to its line is in flight.
     if (get(mo.msg, c.ooe_miu, "mem_op") == kMemFence) {
       const unsigned w = unsigned(get(mo.msg, c.ooe_miu, "warp_id"));
+      // MA 652 (MI-234): a fence's pipes are 0xF, so its address rides slot
+      // 0, its issue slot and ctz(pipes) alike. Checked on its first visit
+      // only (a waiting fence comes back here each cycle); control
+      // addr-slot fails it as it fails every other checked memop.
+      if (!fence_waited_.count(tag)) {
+        // Control fence-pipes drops pipe 3 from what the check reads.
+        const unsigned pp = unsigned(get(mo.msg, c.ooe_miu, "pipes")) & (ctl("fence-pipes") ? 0x7u : 0xFu);
+        const unsigned lead = ctl("addr-slot") ? 1u : 0u;
+        if (pp != 0xFu)
+          k_.fail("miu: rob tag %u, a fence, has pipes %x, not f (MA 652)", robOf(tag), pp);
+        else if (a->second.slot != lead)
+          k_.fail("miu: rob tag %u, a fence, has its address on slot %u, not slot %u (MA 652)",
+                  robOf(tag), a->second.slot, lead);
+      }
       bool pending = false;
       for (const auto &st : stores_) pending = pending || st.second.warp == w;
       for (const Job &cj : committed_) pending = pending || cj.warp == w;
@@ -2606,8 +2620,9 @@ private:
     // MA 642 (RI-119, OA 730): a load's, an atomic's or a GPR store's address
     // rides rcu_miu_addr on its data's lowest pipe, ctz(pipes). RTL miu_pair
     // pairs by that slot, so a wrong one mispairs there, while this model,
-    // pairing by rob tag, would stay silent. A predicate transfer's and a
-    // fence's ride the issue slot, which MIU does not see: left unchecked.
+    // pairing by rob tag, would stay silent. A predicate transfer's rides
+    // the issue slot, which MIU does not see: left unchecked. A fence's is
+    // checked where it is handled, above (MA 652).
     if (mop == kMemLoad || mop == kMemStore || mop == kMemAtomicRead || mop == kMemAtomicWrite) {
       // Control addr-slot takes the lead a pipe up (mod 4), which every
       // checked memop must then fail.
@@ -3377,8 +3392,9 @@ private:
   /// misses a two-page load) and first-late (first passes a cycle past
   /// H + 1), the never-happens controls of MA rev 606, merge-overlap (a
   /// merged pass write's masks overlap; MA 620), addr-slot (the lead
-  /// pipe the address check expects taken one up; MA 642) and pick-many
-  /// (later passes of a second MQ entry in a cycle; MA 627).
+  /// pipe the address check expects taken one up; MA 642), fence-pipes
+  /// (a fence's pipes read without pipe 3; MA 652) and pick-many (later
+  /// passes of a second MQ entry in a cycle; MA 627).
   bool ctl(const char *n) const {
     if (k_.brk == n) return true;
     const char *v = std::getenv("CCV_MIU_BREAK");
