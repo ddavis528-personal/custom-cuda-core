@@ -12,6 +12,30 @@
       "by": "EI (FA's D15 (3), DEC tab rev 72)",
       "date": "2026-12-19",
       "why": "D15 (3): dec_slot's heads' warps arrive by 11 (dec_slot.ngd.json; 9.7 measured), and the mask's lookup by each into its head's killed bit takes 12.0, 23 in all."
+    },
+    "sl_cc_cd01h": {
+      "required": 0.0,
+      "by": "EI",
+      "date": "2026-12-20",
+      "why": "D13 (6): straight from its flops (kept copies), so each dec_slot may spend the 25 from the port (dec_slot.ngd.json)."
+    },
+    "sl_ptr_cd02h": {
+      "required": 0.0,
+      "by": "EI",
+      "date": "2026-12-20",
+      "why": "D13 (6): straight from its flops (kept copies), so each dec_slot may spend the 25 from the port (dec_slot.ngd.json)."
+    },
+    "sl_flag_cd02h": {
+      "required": 0.0,
+      "by": "EI",
+      "date": "2026-12-20",
+      "why": "D13 (6): straight from its flops (kept copies), so each dec_slot may spend the 25 from the port (dec_slot.ngd.json)."
+    },
+    "sl_older_cd02h": {
+      "required": 0.0,
+      "by": "EI",
+      "date": "2026-12-20",
+      "why": "D13 (6): straight from its flops (kept copies), so each dec_slot may spend the 25 from the port (dec_slot.ngd.json)."
     }
   }
 }

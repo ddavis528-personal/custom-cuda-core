@@ -12,6 +12,30 @@
       "by": "EI (FA's D15 (3), DEC tab rev 72)",
       "date": "2026-12-19",
       "why": "D15 (3): each offered head's warp_id alone, for dec_emit's kill marking, apart from hd's 20: the queue's entry at rdi or X1's warp through the heads' mux, 9.7 NGD in the unit, so it leaves by 11; dec_emit looks the mask up by it into the killed bit (12.0), 23 in all."
+    },
+    "sl_cc_cd01h": {
+      "arrival": 0.0,
+      "by": "EI",
+      "date": "2026-12-20",
+      "why": "D13 (6): the credit view (D11 (7), (c1)): dec_emit's flops (cc_cd01h, 0.0 out; dec_emit.ngd.json), and each dec_slot's candidates and composition read it (24.6 NGD measured), 24.6 in all, so the connection is within the 25 from dec_emit's flop."
+    },
+    "sl_ptr_cd02h": {
+      "arrival": 0.0,
+      "by": "EI",
+      "date": "2026-12-20",
+      "why": "D13 (6): the selection's pointer: dec_emit's flop (0.0 out), into each dec_slot's copy of the selection (19.0 measured), so the connection is within the 25 from dec_emit's flop."
+    },
+    "sl_flag_cd02h": {
+      "arrival": 0.0,
+      "by": "EI",
+      "date": "2026-12-20",
+      "why": "D13 (6): the flags: dec_emit's flops (0.0 out), into each dec_slot's copy of the selection (16.9 measured), so the connection is within the 25 from dec_emit's flop."
+    },
+    "sl_older_cd02h": {
+      "arrival": 0.0,
+      "by": "EI",
+      "date": "2026-12-20",
+      "why": "D13 (6): the flags' ages: dec_emit's flops (0.0 out), into each dec_slot's copy of the selection (16.3 measured), so the connection is within the 25 from dec_emit's flop."
     }
   }
 }
