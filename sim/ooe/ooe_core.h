@@ -827,6 +827,7 @@ struct Config {
   bool inject_complete_early = false;  ///< complete before RS entries free (V-58)
   bool inject_narrow_footprint = false; ///< a lane op claims only its lowest section (OI-30)
   bool inject_memop_data_foot = false; ///< a memop's footprint is its data's sections alone, base and index outside (V-63; RA 266, OA 722)
+  bool inject_pxfer_narrow = false;    ///< a predicate transfer reserves its base's pipes alone, not all four (MA 653, OA 736)
   bool inject_memop_pipes_wide = false; ///< a memop's pipes field is its reservation, not its data's sections (OA 723: MIU refuses it)
   bool inject_ignore_nohit = false;     ///< l1_nohit's control: a no-hit hint clears nothing (OA 410)
   bool inject_safe_cancels = false;     ///< OI-311's control safe-beat-cancels: the safe beat taken as a plain no-hit
@@ -2179,6 +2180,7 @@ private:
   unsigned dataName(const RobEntry &r) const;
   unsigned dataWidth(const RobEntry &r) const;
   unsigned memopFoot(const RobEntry &r) const;
+  bool isPxfer(const RobEntry &r) const;
   /// An RS entry's resources: resOf for its ROB entry, or an atomic step's.
   unsigned resEntry(unsigned e, bool widen = true) const;
   void selectSectioned();

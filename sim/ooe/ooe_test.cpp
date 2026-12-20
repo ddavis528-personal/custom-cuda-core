@@ -142,6 +142,7 @@ struct Op {
   int srd = -1;                  ///< kLane: an srd identity OOE substitutes (A-25, O-64)
   bool pred_only = false;        ///< kLoad: ld.pred, its only destination predicate pdst (TI-36)
   bool local = false;            ///< a memop: an interleaved local form, no base (IS-19, O-69)
+  bool pred_data = false;        ///< kStore: st.pred (TI-36), its predicate pguard read as data, src[0] the base
   /// A load that misses to DRAM (TI-21's stall_hole): its fill this many
   /// cycles after its issue, or 0 for the environment's DRAM draw.
   bool dram = false;
@@ -192,6 +193,7 @@ Uop makeUop(const Op &o, unsigned warp, uint64_t tid, unsigned epoch, unsigned c
   u.shape.guard = o.guard;
   u.pred_guard = o.pguard;
   u.local_form = o.local ? 1u : 0u;
+  if (o.pred_data) u.shape.pdata = true;
   switch (o.k) {
   case kLane: u.attr_raw = attr(0, 0, o.cross, 1, 0, 0, 0, 0, 1); break;
   case kFp: u.attr_raw = attr(0, 0, 0, 1, 0, 0, 0, 0, 1); break;     // a lane FP op
@@ -3433,6 +3435,45 @@ void testLdPredCopy() {
   std::printf("  %-24s %s\n", "control pred-copy-lost", held ? "MISSED" : "caught");
   g_test = "ld.pred's copy (control)";
   EXPECT(!held, "a partial-mask ld.pred without its copy should fail the check");
+}
+
+/// MA 653 (OA 736): MIU pairs every memop's address on its lowest pipe, so a
+/// predicate transfer (ld.pred, st.pred: no GPR data) holds all four pipes,
+/// whatever its base's sections: here an 8-bit base, one section. The core's own
+/// check names a narrower reservation; the control (inject_pxfer_narrow)
+/// reserves the base's section alone. Returns true when nothing named it.
+bool pxferWide(bool control) {
+  Config c = baseConfig();
+  c.sectioned = true;
+  c.place = 0;
+  c.inject_pxfer_narrow = control;
+  Env e(c);
+  std::vector<Op> p;
+  Op a; a.k = kLane; a.dst = 4; a.w = 2; p.push_back(a);                        // 8-bit: one section
+  Op ld; ld.k = kLoad; ld.nsrc = 1; ld.src[0] = 4; ld.pred_only = true; ld.pdst = 1; p.push_back(ld);
+  Op st; st.k = kStore; st.nsrc = 1; st.src[0] = 4; st.pred_data = true; st.pguard = 1; p.push_back(st);   // st.pred
+  Op ex; ex.k = kExit; p.push_back(ex);
+  e.launch(5, 1, p);
+  for (unsigned k = 0; k != 400 && !e.warpOf(5)->exited; ++k) e.step();
+  bool named = false;
+  for (const std::string &x : e.errors) named = named || x.rfind("MA 653:", 0) == 0;
+  if (!control) {
+    g_test = "predicate transfer holds all pipes (MA 653)";
+    EXPECT(e.warpOf(5)->exited, "the warp never finished");
+    for (const std::string &x : e.errors) EXPECT(false, "%s", x.c_str());
+  }
+  // The control is caught only by V-63's own "MA 653:" check (OA 737).
+  return control ? !named : e.warpOf(5)->exited && !named;
+}
+
+void testPxferWide() {
+  pxferWide(false);
+  // Control pxfer-narrow (OA 737, IN-131): a predicate transfer reserves its
+  // base's pipes alone; the model's V-63 memop check must name it.
+  const bool held = pxferWide(true);
+  std::printf("  %-24s %s\n", "control pxfer-narrow", held ? "MISSED" : "caught");
+  g_test = "predicate transfer holds all pipes (control)";
+  EXPECT(!held, "a predicate transfer on its base's pipes alone must fail V-63's MA 653 check");
 }
 
 /// TI-37 (OA's rev 182): no GPR destination is the zero register's name on
@@ -8972,6 +9013,19 @@ int ooeTestParkedIdleHookedWith(void (*hook)(const Core &), void (*cfg)(Config &
   g_cycle_hook = nullptr;
   return g_fail;
 }
+/// MA 653 (OA 736): the predicate transfer's test with both hooks, every
+/// core configured first by cfg: the sectioned rename bench holds ren2's
+/// footprint for it to the model's.
+int ooeTestPxferPrePostWith(void (*pre)(const Core &), void (*post)(const Core &), void (*cfg)(Config &)) {
+  g_pre_cycle_hook = pre;
+  g_cycle_hook = post;
+  g_config_hook = cfg;
+  pxferWide(false);
+  g_config_hook = nullptr;
+  g_cycle_hook = nullptr;
+  g_pre_cycle_hook = nullptr;
+  return g_fail;
+}
 /// The parked layout (TI-25: narrow registers parked off position 0, then
 /// restore-allocated) with both hooks, every core configured first by cfg:
 /// the sectioned rename bench's park-lost control needs it (piece (f)).
@@ -9352,6 +9406,7 @@ int main(int argc, char **argv) {
   testAtomic();
   testLdPredCopy();
   testNoneIsZero();
+  testPxferWide();
   testLdLocal();
   testAtomicFault();
   testAtomicKill();
