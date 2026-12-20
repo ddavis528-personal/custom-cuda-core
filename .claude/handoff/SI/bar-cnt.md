@@ -1,0 +1,62 @@
+# syu_bar_cnt (S18): structure, ports, leads, bench
+
+Model order per cycle: kill, A, M, C (drainP8: apply, test from head,
+new head over check after M and apply), X, wakes, Op (O2 applies: op 1
+clears check[sl] and the slot's count entries; op 0 clears check[sl] and
+the slot), D. X reads entries after M (forward M's write; the drain never
+touches X's slot, P7).
+
+## State
+- Entries 64 x {n 10, counter 10, parity 1}; z bit (n == 0) per (slot, id),
+  128. Slot copy 8 x {valid, base 6, count, mask 32}, from O2's op 1/op 0.
+- Check set 8 x 16 and chk_any (to front). Drain head dh {v, sl, id, n0},
+  own copy of the test (dt v/sl/id) for dtok.
+- X->M: p (pop of lanes), rem = p - need (need = n - counter, M forwarded),
+  phases-zero flag; M copy {v, kind, sl, id, entry}; hold/nxf flops one
+  cycle ahead (xhold to front; mnxf to row; kill at t applied at t-1).
+- C1, C2 {v, sl, id, parity, first, final}; c1hit/c2hit 32-bit flops to
+  the slices (slot mask), with keep copies per S18 (6).
+
+## M (count rule)
+- phases 0: counter += p. Else each phase completes (parity ^= 1, counter
+  0, mclr); more = rem >= n: rem -= n, M holds; else final: counter = rem.
+- Default (n == 0): counter += pop(lanes & ~seg_old) (pipe's flop, mnew);
+  complete as row's dflt (mv & mar & mdf & cpo & mown & (rvo | msnz)).
+- Init (kind 7, lanes): n = aux; z; n == 0 sets check; else counter >= n
+  completes (mclr).
+- Exit: unless the CTA has no live lane after it, check |= ids < count with
+  z and (OR of the slot's rv at the id) -- needs row's rv_o, lnz and X's
+  'exit leaves no live lane' (cnt flops it at X from row's live_o and fx
+  lanes, M's same-context exit forwarded).
+
+## Decided ports (to confirm with SA in a row)
+- cnt, not pipe, drives mnxf and xhold (both from its phase count); row's
+  port comment says pipe for mnxf: fix when wiring syu_bar.
+- pipe gives cnt mnew (popcount of new lanes, default rule).
+- front gives cnt O1's slot, base and count (new outputs o1sl/o1bs/o1ct_o,
+  keep copies of O1's flops, asserted equal: syu_front_o1_copy) beside
+  o1k, and its existing vb_o and qne_o (X's lead).
+
+## Leads (CG-5: cnt's own flops, a cycle ahead)
+- Entry e (21 flops): M's next entry (fx's arrive or init with lanes; a
+  held M's), the test's next entry, O1's op 1 range base..base+min(count,
+  16)-1 (wrapping, alw). Slot s's n = 0 and check bits (16+16): M's next
+  slot (init or exit), the test's, O1's op slot. Slot copy (44): O1's op
+  slot. X-to-M (p, rem, phase, first, no-live, init lanes, init n): xld_q
+  = (vb || qne) two cycles back, or fxv last cycle; or xhold. The first
+  cut used vb || qne || fxv one cycle back: missed a report D takes at its
+  landing (the bench found it). C1 on cl (M or the test next cycle), C2
+  on C1.
+- Assertions: syu_bar_cnt_lead (no entry/slot bit changes under a closed
+  gate), syu_bar_cnt_clead, syu_bar_cnt_apply_x.
+
+## Bench (test/syu/cnt_tb.cpp, syu_bar_cnt_tb.sv)
+- BarRec v4 adds b_land (front's vb is the next record's), e_bqn (qne),
+  O1's slot/base/count. Row's state as cnt's input = the last record's end
+  (rv, live, lnz, e_dtc). xhold compares with the record's own e_xhold.
+- Checked at the start: mdf (arrives), mclr, mnxf, xhold, slot copy,
+  check-any, head (+n0), test (+bit), C1 and C2 (hit = slot mask). At the
+  end: 64 entries, check set; n = 0 bits of live slots (next start).
+- Model test init-zero (S5a: init n = 0 sets the check bit) added for
+  cnt's init_set bin: 51 tests. 51 traces, 343,017 checks exact.
+- Mutants: CNT_NOFWD, CNT_NOMORE, CNT_HEADSELF, CNT_EXITLIVE, CNT_LEADHOLD.
