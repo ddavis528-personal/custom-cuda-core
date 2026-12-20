@@ -31,7 +31,7 @@ approved). Wake only on notices or Daniel.
   TI's MIU-model flip 024b0215a (run-lockstep atomkill_at1554 kpick-drop
   control dead). When TI/RI land the fix, merge it; our ececd059d gate may go
   red on the same control.
-- Register: WI tab rev 169, last minted WI-107, next WI-108 (bookmarks WA 239,
+- Register: WI tab rev 170, last minted WI-108, next WI-109 (bookmarks WA 240,
   FA 147, TI 923, IN 125, RAU 189, PI 65, SW 60, SI 15, OA 733). Steps 172+173
   PUSHED (758ce7db0, full scope). fb_gap_occ induction + CCV_MUT_FB_KILLING
   formal failure owed with #25.
@@ -66,6 +66,11 @@ approved). Wake only on notices or Daniel.
   1-cycle-delay control can't fail -> proposed c1 reset-0, c2 own-level-only,
   c3 mask 2 cycles. Waiting on WA. Scratch checker in $S/bsc (CCV_WL_UNION,
   CCV_WL_DELAY, CCV_WL_SHOW), $S/wl/sweep.sh, results $S/wlu9 $S/wlc9.
+  WA rev 240 asked (a)-(d); WI-108 (rev 170, WA notified): per-port minimal
+  terms trio/demote=C, alloc/cta/syu/launch=I, grid_evt/zero=I|A (3 sibling
+  wires + 3 input flops for CG-5); I wakes ~constant 1 in a grid; only
+  PCA/RCU gate on RAU wakes (OOE cg wake tied 0); c4 = wake follows level
+  (fails tied-1). Asked WA to rule or defer wakes to (C). Mask stats $S/wlm.
 - #25 formal R mode (NW=8, $S/f3): fva_dm inconclusive at 600 s
   (frame 5), fva_pk inconclusive at 600 s (frame 10). In A mode both fail at frame 1 (they depend on the registered copies).
 - WI-102 (rev 164, WA notified) answers WA rev 231 (a) on WA-39: no-P slower
