@@ -3375,6 +3375,9 @@ module rau_ctx #(
     for (int k = 0; k < 8; k++) cqr_ca02h = cqr_ca02h | (crq_ca02h[k] != CRW'(CR_DEPTH));
   end
 `endif
+  // CR in the quiesced flop assumes REG ends: the count falls at go's edge,
+  // with the valid flop (WA rev 245, re:WI-112 (3)).
+  `CCV_ASSERT(ctx_cr_reg, 64'(CR_AVAIL) == 64'("REG"))
   (* keep *) logic cqb_q_ca02h;
   always_ff @(posedge rau_core_clk) begin
     if (o_rst_r02h) cqb_q_ca02h <= 1'b1;

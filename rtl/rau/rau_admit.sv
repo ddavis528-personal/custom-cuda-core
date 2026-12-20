@@ -944,6 +944,9 @@ module rau_admit #(
   // lands on the counter, which runs on the gated clock. REG: the count
   // falls at go's edge, with the valid flop, so A holds across the send.
   logic [$clog2(CR_DEPTH + 1)-1:0] zcq_ca02h;
+  // CR in the quiesced flop assumes REG ends: the count falls at go's edge,
+  // with the valid flop (WA rev 245, re:WI-112 (3)).
+  `CCV_ASSERT(admit_cr_reg, 64'(CR_AVAIL) == 64'("REG"))
   logic zcrn_ca02h;
 `ifdef CCV_MUT_QSC_NO_CR
   assign zcrn_ca02h = 1'b0;

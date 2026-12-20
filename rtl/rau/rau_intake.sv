@@ -775,6 +775,9 @@ module rau_intake #(
 `else
   assign gcrn_ca02h = gcq_ca02h != ($clog2(CR_DEPTH + 1))'(CR_DEPTH);
 `endif
+  // CR in the quiesced flop assumes REG ends: the count falls at go's edge,
+  // with the valid flop (WA rev 245, re:WI-112 (3)).
+  `CCV_ASSERT(intake_cr_reg, 64'(CR_AVAIL) == 64'("REG"))
   logic [WEV-1:0] gevp_ca03h;
   ccv_common_cr_src #(
     .FLOPPED (1'b0),

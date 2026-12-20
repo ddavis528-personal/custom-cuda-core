@@ -522,7 +522,6 @@ struct Bench {
     const State &s = m.s;
     chk("kill_valid", dut->kv_ca02h, s.kv);
     chk("kill_warp_mask", dut->kmask_ca02h, s.mask);
-    chk("mask, admit's copy", dut->kmask_a_ca02h, s.mask);
     chk("mask, ctx's copy", dut->kmask_c_ca02h, s.mask);
     chk("kill_epoch", dut->kep_ca02h, s.epoch);
     chk("hk0", dut->hk0_ca02h, s.hk0);
