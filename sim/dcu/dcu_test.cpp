@@ -1823,8 +1823,10 @@ int main(int argc, char **argv) {
     EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
   });
   test("mon-clr-takes-the-pick", [&] {
-    // Find W from a first run, then clear at W+1 in a second, same traffic;
-    // a clear at W+2, the send's cycle, is too late: the wake's flop is set.
+    // Find W from a first run, then clear at W in a second, same traffic:
+    // dcu_mon's entry flop (cq) holds it to W+1, the pick's cycle. A clear
+    // at the port at W+1 is too late: cq has it at W+2, the send's cycle,
+    // when the wake's flop is set.
     uint64_t W = 0;
     for (int pass = 0; pass != 3; ++pass) {
       Bench b(cfg(9));
@@ -1833,15 +1835,15 @@ int main(int argc, char **argv) {
       b.run(b.t + 40);
       const uint64_t P = b.t;
       b.probes[P] = Probe{0, 0x2000, true};
-      if (pass) b.clrs[W + pass] = 1u << 6;
+      if (pass) b.clrs[W + pass - 1] = 1u << 6;
       b.run(P + 30);
       if (!pass) {
         W = b.core.lastMonTouch();
         EXPECT(b.wakes.size() == 1, "the first pass wakes");
       } else if (pass == 1) {
-        EXPECT(b.wakes.empty(), "a clear in the pick's cycle sends no wake (%zu)", b.wakes.size());
+        EXPECT(b.wakes.empty(), "a clear a cycle before the pick's sends no wake (%zu)", b.wakes.size());
       } else {
-        EXPECT(b.wakes.size() == 1 && b.wakes[0].first == W + 2, "a clear at W+2 is too late (%zu)", b.wakes.size());
+        EXPECT(b.wakes.size() == 1 && b.wakes[0].first == W + 2, "a clear at W+1 is too late (%zu)", b.wakes.size());
       }
       EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
     }

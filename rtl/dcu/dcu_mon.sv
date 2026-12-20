@@ -26,15 +26,22 @@
 //         trig is set (not one being armed this cycle) is sent from flops a
 //         cycle on, and its valid and trig clear (the wake frees the
 //         entry). A write at W is woken at W+2 at the earliest.
-//   Clear. ccv_rau_dcu_clr's mask clears valid and trig in the cycle it
-//         comes; a clear wins over a same-cycle trig, an arm or a pick (no
-//         wake goes out), and a clear at A drops the arm in flight.
+//   Clear. ccv_rau_dcu_clr is RAU's broadcast, outside links.json, so it
+//         goes straight into its entry flop (cq; AR's rev 285 (5)), as
+//         pca_eng's kill: from here on "a clear" is cq, the port's mask a
+//         cycle late (the spec allows a late clear: a legal spurious wake).
+//         cq is written under any-armed, an arm's lead or pending, or cq
+//         itself (CG-5), so it holds zero while it is off; a mask that
+//         comes then has nothing to clear. A clear clears valid and trig;
+//         it wins over a same-cycle trig, an arm or a pick (no wake goes
+//         out), and a clear at A drops the arm in flight.
 //
 // Gating: an entry's set and way (12 flops) under its own arm to another
 // line; valid and trig (64) under any-armed or an arm pending, waived
 // and charged to the DCU block's 2% (CG-3 on trig in medium and high, CG-4
 // on valid; MA rev 564, re:DI-236, rule (b)); the arm's flops
-// under its lead; the reset, the lead and the wake's 6 flops are outside
+// under its lead; the clear's entry flops (32) under any-armed, an arm or
+// cq itself; the reset, the lead and the wake's 6 flops are outside
 // (8).
 //
 // Stage tags: the arm's lead at 01, its result and the write ports at 02,
@@ -96,6 +103,18 @@ module dcu_mon #(
     am_q_cc02h <= !rst_r01h && al_cc01h;
   end
 
+  // The clear's entry flop (see Clear above): the port goes straight in.
+  logic           ap_q_cc03h, ahit_q_cc03h, r0_q_cc03h, ak_q_cc03h;
+  logic [NE-1:0]  v_q_cc03h, t_q_cc03h;
+  logic [NE-1:0] cq_q_cc03h;
+  logic          cq_en_cc02h;
+  assign cq_en_cc02h = rst_r01h || am_q_cc02h || ap_q_cc03h || (|v_q_cc03h) || (|cq_q_cc03h);
+  always_ff @(posedge dcu_core_clk) begin
+    if (cq_en_cc02h) begin
+      cq_q_cc03h <= rst_r01h ? '0 : clr_cc02h;
+    end
+  end
+
   // A write at A to the arm's own line, and a clear at A of its warp.
   logic [NC-1:0] r0p_cc02h;
   always_comb begin
@@ -105,11 +124,10 @@ module dcu_mon #(
   end
   logic r0_cc02h, ak_cc02h;
   assign r0_cc02h = |r0p_cc02h;
-  assign ak_cc02h = clr_cc02h[awarp_cc02h];
+  assign ak_cc02h = cq_q_cc03h[awarp_cc02h];
 
   // The arm's flops: written under its lead, and once more as it leaves
   // (ap clears).
-  logic           ap_q_cc03h, ahit_q_cc03h, r0_q_cc03h, ak_q_cc03h;
   logic [WS-1:0]  aset_q_cc03h;
   logic [WW-1:0]  away_q_cc03h;
   logic [WI-1:0]  awarp_q_cc03h;
@@ -138,7 +156,6 @@ module dcu_mon #(
   assign at_cc03h = !ahit_q_cc03h || r0_q_cc03h || (|r1p_cc03h);
 
   // The table.
-  logic [NE-1:0]  v_q_cc03h, t_q_cc03h;
   logic [WS-1:0]  eset_q_cc03h [NE];
   logic [WW-1:0]  eway_q_cc03h [NE];
 
@@ -172,7 +189,7 @@ module dcu_mon #(
       if (pk_cc03h[i]) pid_cc03h |= WI'(i);
   end
   logic fire_cc03h;   // a pick no clear takes
-  assign fire_cc03h = |(pk_cc03h & ~clr_cc02h);
+  assign fire_cc03h = |(pk_cc03h & ~cq_q_cc03h);
 
   // Valid and trig, under any-armed or an arm pending.
   logic vt_en_cc03h;
@@ -180,7 +197,7 @@ module dcu_mon #(
   logic [NE-1:0] vd_cc03h, td_cc03h;
   always_comb begin
     for (int i = 0; i < NE; i++) begin
-      if (clr_cc02h[i] || pk_cc03h[i]) begin
+      if (cq_q_cc03h[i] || pk_cc03h[i]) begin
         vd_cc03h[i] = 1'b0;
         td_cc03h[i] = 1'b0;
       end else if (arm_cc03h[i]) begin

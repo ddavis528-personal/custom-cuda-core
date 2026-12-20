@@ -3702,14 +3702,18 @@ void Core::monArm(const Req &r, const Way *hit) {
 /// trig set, not one being armed, from the table as it stood this cycle; it
 /// goes out next cycle (mwake_q_) unless a clear takes it now, and either
 /// way its entry clears (the wake frees it: the warp re-arms if it waits
-/// again). rau_dcu_clr wins over a trig, an arm and a pick. Then the arms
+/// again). A clear (mon_clr_q_, rau_dcu_clr a cycle late through dcu_mon's
+/// entry flop) wins over a trig, an arm and a pick. Then the arms
 /// at A+1 write their entries and this cycle's writes land their trig.
 /// CHECK: an armed way, not triggered, holds what it held at its arm (a
 /// write that set no trig is a lost wake). Returns the wake sent now.
 int Core::monCycle() {
   const int out = mwake_q_;
   if (out >= 0) h_.hit("dcu_mwake");
-  const uint32_t clr = ports_ ? ports_->mon_clr : 0;
+  const uint32_t clr = mon_clr_q_;
+  bool cq_en = mon_clr_q_ || !marm_now_.empty() || !marm_q_.empty();
+  for (const Mon &m : mon_) cq_en |= m.valid;
+  if (cq_en) mon_clr_q_ = ports_ ? ports_->mon_clr : 0;
   uint32_t arming = 0;
   for (const MonArm &a : marm_q_) arming |= 1u << a.warp;
   int pk = -1;
@@ -3760,7 +3764,7 @@ int Core::monCycle() {
 }
 
 bool Core::busy() const {
-  if (mon_pend_ || mwake_q_ >= 0 || !marm_q_.empty() || !marm_now_.empty()) return true;
+  if (mon_pend_ || mon_clr_q_ || mwake_q_ >= 0 || !marm_q_.empty() || !marm_now_.empty()) return true;
   for (const Mon &m : mon_)
     if (m.trig) return true;
   if (!vpend_.empty() || !wbsend_.empty() || !ontime_.empty() || !miss_.empty() || !to_mlc_.empty() ||
@@ -3810,7 +3814,7 @@ unsigned Core::tpQueues() const {
   if (!std_at_.empty()) m |= kTpStore;
   if (!wbsend_.empty() || !wb_ack_due_.empty()) m |= kTpWb;
   if (!prb_.empty()) m |= kTpPrb;
-  if (mon_pend_ || mwake_q_ >= 0 || !marm_q_.empty() || !marm_now_.empty()) m |= kTpMon;
+  if (mon_pend_ || mon_clr_q_ || mwake_q_ >= 0 || !marm_q_.empty() || !marm_now_.empty()) m |= kTpMon;
   for (const Mon &x : mon_)
     if (x.trig) m |= kTpMon;
   if (!pf_mlc_.empty()) m |= kTpPf;
