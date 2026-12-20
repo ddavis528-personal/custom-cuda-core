@@ -764,9 +764,9 @@ void tJumpForms(Ctx &c) {
 
 /// A redirect: the first corrected instruction at t+4 from the line buffer,
 /// t+8 from the I-cache (F16 (3)); the epoch stamped from the flop (F6, F14 (3)).
-/// F17 (3)'s knob, CCV_FET_PRED=btfn (FA-37): a backward guarded branch is
+/// F17 (4)'s predictor, CCV_FET_PRED_BTFN (FA-37): a backward guarded branch is
 /// predicted taken at D, pred_taken 1 with its checkpoint, the target's D
-/// a jump's bubble on; a forward one stays not taken; without the knob the
+/// a jump's bubble on; a forward one stays not taken; with it off the
 /// backward one is not taken (F5). A redirect with no lane taken sends the
 /// group to the checkpoint's fall-through (F6, OA 726).
 void tBtfn(Ctx &c) {
@@ -1699,6 +1699,45 @@ void tConserve(Ctx &c) {
   }
 }
 
+/// Conservation at the end of a run (FI-25): a warp that exits with every
+/// credit back leaves the block clean; one that leaves a credit with OOE
+/// fails the end-of-run check, and a run stopped at the cap checks nothing.
+void tEndConserve(Ctx &c) {
+  for (unsigned hold = 0; hold != 2; ++hold) {
+    Harness h(c.cfg());
+    Asm a(0x232000);
+    for (unsigned k = 0; k != 4; ++k) a.alu(k);
+    a.exit();
+    h.load(a);
+    h.launch(warm(h, a.base, a.pc()), 1, 2, a.base);
+    if (hold) {
+      bool kept = false;
+      h.auto_credits = false;
+      for (unsigned k = 0; k != 60; ++k) {
+        const size_t n0 = h.sent.size();
+        h.step();
+        for (size_t i = n0; i != h.sent.size(); ++i) {
+          unsigned n = h.sent[i].i.slots;
+          if (!kept && n) { --n; kept = true; }
+          if (n) h.credit(h.now + 1, 2, n);
+        }
+      }
+    } else {
+      h.run(60);
+    }
+    h.core.endCheck(false);
+    c.expect(h.fails.empty(), "a run stopped at the cap checked: %s", h.fails.empty() ? "" : h.fails.front().c_str());
+    h.core.endCheck(true);
+    if (hold) {
+      c.expect(!h.fails.empty() && h.fails.front().find("end of the run") != std::string::npos,
+               "a run that ends one credit short: %s", h.fails.empty() ? "no failure" : h.fails.front().c_str());
+      continue;
+    }
+    c.clean(h);
+    c.expect(h.bins["end_conserved"] == 1, "end_conserved %llu", (unsigned long long)h.bins["end_conserved"]);
+  }
+}
+
 /// A demotion (F4): the notice stops the stream before D; the beats set
 /// their lanes' PCs; direction 0 waits for the credits to be full, then
 /// ccv_fet_pca_mig leaves from its flop with the beats' PCs, every lane
@@ -2093,7 +2132,7 @@ const Test kTests[] = {
     {"switch", tSwitch},             {"merge", tMerge},            {"fair", tFair},
     {"ret_stop", tRetStop},          {"bar_park", tBarPark},       {"timed_wait", tTimedWait},
     // Slice 3.
-    {"kill", tKill},                 {"conserve", tConserve},      {"pairs", tPairs},      {"demote", tDemote},          {"beats", tBeats},
+    {"kill", tKill},                 {"conserve", tConserve},      {"end_conserve", tEndConserve},      {"pairs", tPairs},      {"demote", tDemote},          {"beats", tBeats},
     {"demote_timed", tDemoteTimed},  {"restore", tRestore},        {"kill_demoting", tKillDemoting},
     {"inval", tInval},
     {"fault_noexec", tFaultNoexec},  {"fault_bounds", tFaultBounds}, {"fault_window", tFaultWindow},
@@ -2117,7 +2156,7 @@ const char *const kControls[] = {
     "lookup-hold",
     // M0's assertions (F13).
     "credit-leak",   "credit-after-kill", "redirect-after-kill", "beat-after-kill", "mig-twice",
-    "kill-eats-notice", "kill-eats-fill",
+    "kill-eats-notice", "kill-eats-fill",  "end-skip",
 };
 
 bool runAll(const std::string &brk, bool quiet, std::string *caught) {

@@ -83,6 +83,7 @@ std::string control;
 std::mt19937 split_rng(7);   // the pool registers' split (drive)
 uint64_t current = 0;
 bool live = false;
+unsigned long long model_only = 0;   // cores refused at a model-only go form (OA 710)
 unsigned long long cycles = 0, cores = 0, skipped = 0, takes = 0, writers = 0, restores = 0, mismatches = 0, pairs = 0;
 unsigned long long stepbacks = 0;   // the model's rotation step-backs over the cores (OA 652)
 
@@ -303,7 +304,10 @@ void hook(const Core &c) {
     if (pending) ++skipped;          // the last core's last cycle: no next log for its leads
     pending = false;
     current = c.serial();
-    live = g.adm.size() == S;
+    // rename_one_warp 1 and 2 are model-only (OA 710, OI-435): ooe_go builds 0.
+    const bool form0 = c.config().rename_one_warp == Config().rename_one_warp;
+    model_only += !form0;
+    live = g.adm.size() == S && form0;
     if (live) ++cores;
     resetRtl();
   }
@@ -364,6 +368,9 @@ int main(int argc, char **argv) {
               "stepbacks=%llu pair-heads=%llu skipped=%llu mismatches=%llu model_failures=%d\n",
               control.empty() ? "none" : control.c_str(), seeds, cores, cycles, takes, writers, restores, stepbacks, pairs, skipped,
               mismatches, model_fails);
+  // OA 710 (1): a model-only go form is refused, and said so, never skipped silently.
+  if (model_only)
+    std::printf("%s: refused %llu core(s) configured rename_one_warp != 0: model-only, ooe_go builds form 0 (OA 710)\n", "go_tb", model_only);
   const int rc = mismatches || model_fails ? 1 : 0;
   dut.reset();
   ctx.reset();

@@ -1,0 +1,2 @@
+# barinitf: a CTA of 2 barriers (ids 0 and 1), so bar.init 2 faults (O-59).
+barriers 2
