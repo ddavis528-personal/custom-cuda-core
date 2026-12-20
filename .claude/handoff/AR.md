@@ -200,6 +200,17 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   met, MA's band; option (1) confirmed; TI lands fanout_copies; DCU no_flop
   entry cites DI-296 + MA + AR 592. MA 666 (MA rev 661; crossed AR 592,
   cite in next AR ref): MA approved zero-cycle under DA-114. Closed for AR.
+  DI-297 (DI rev 346; TI, MA, AR): DCU rewired to fanout_copies, fanout
+  findings 274 -> 0; 12 zero-cycle ends 0.7-2.6 NGD before first flop,
+  asks TI for 4 no_flop_port_budget entries; rau_dcu_clr 12.6 to MA.
+  AR 593 (.962490, rev 603; DI, TI, MA notified; cites MA 666): second
+  kind, not first (corrects AR 591 (d)); senders all at 0 (MIU kept
+  copies + lead keep copy; MLC rsp/probe and probe_ack credit from MLC's
+  flops, AR's MLC spec); lead_set_index 22.8 NGD into bctl lsb_cc01h
+  takes the lead-field budget (arrival 2.2 DCU, required 0 MIU) as DA
+  rev 121's Strawman B path, not a new over-12 ruling (cf. AR 572);
+  told Daniel in chat (his 12-17 floorplan remark, abutted case).
+  rau_dcu_clr: MA's (rev 564 (b) or interface row). Closed for AR.
 - SWEEP source 352776bde merged as 455e54c90 (SCOPED PASS 4/40, pushed).
 - TI-937 (TI rev 924, AR FYI): pin moved to f7c1a456 at af608e8da, citing
   AR 534, but CCV_W_CODE_IMAGE (TI-910) is not in params there. The pinned
