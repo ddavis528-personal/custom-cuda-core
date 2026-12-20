@@ -187,6 +187,7 @@ bool skip = false;      // a core this RTL is not built for
 bool fp_held = true;    // its footprint minimums are the RTL's (CCV_FOOT_MIN): the payload's fp is compared
 bool imm_held = true;   // its core index is the RTL's (CCV_P_CORE_ID) and its call links real: imm is
 bool stopped = false;   // a core past a cycle this slice does not cover: no longer driven
+unsigned long long model_only = 0;   // cores refused at a model-only go form (OA 710)
 unsigned long long cycles = 0, cores = 0, skipped = 0, stops = 0, takes = 0, lanes = 0, nops = 0, names = 0, pnames = 0,
                    frees = 0, counted = 0, rows = 0, tags = 0, cells = 0, grp_cells = 0, prv_cells = 0, extra = 0, mismatches = 0,
                    wlanes = 0;   // lanes with a narrow width code (AR-24 (d))
@@ -1363,6 +1364,7 @@ void newCore(const Core &c) {
   // comes: the reset is raised first (its retirements unneeded).
   const bool was_stopped = stopped;
   skipped += skip;
+  model_only += cfg.rename_one_warp != Config().rename_one_warp;
   fp_held = cfg.foot_min == Config().foot_min;
   imm_held = cfg.core_id == ccv::prov::kCoreId && !cfg.inject_no_call_link;
   if (g_debug && !skip)
@@ -1530,6 +1532,9 @@ int main(int argc, char **argv) {
   std::printf("rename_tb restores: rows=%llu done=%llu parked=%llu lag-cycles=%llu lag-served=%llu cancelled=%llu "
               "queue-starts=%llu queue-wait-max=%llu\n", rst_rows,
               rst_done, rst_parked, rst_lag_cycles, rst_lag_served, rst_cancel, rq_starts, rq_wait_max);
+  // OA 710 (1): a model-only go form is refused, and said so, never skipped silently.
+  if (model_only)
+    std::printf("%s: refused %llu core(s) configured rename_one_warp != 0: model-only, ooe_go builds form 0 (OA 710)\n", "rename_tb", model_only);
   std::printf("rename_tb stops:");
   for (unsigned k = 0; k != kWhys; ++k) std::printf(" %s=%llu", kWhyName[k], why[k]);
   std::printf("\n");
