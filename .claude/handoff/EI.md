@@ -98,7 +98,11 @@ History and older register notes: .claude/handoff/EI/history.md.
 - NEXT: land ei-dec-emit at 9e8d4a169 (merge) once a SWEEP carries
   332ab4021; rerun CG (real check-cg), lint, run-rtl there first. Then
   dec_ctl.
-- Bookmarks: FA 174, AR 599, EI 75, IN 131, DEC 89.
+- FA rev 176 (DEC rev 91), re:EI-42: agreed. A dec_slot re-roll caused
+  elsewhere (e.g. an ops.json append) comes to EI, not its maker; start
+  from ei-xhl-oh. The named path over 25.1 with no in-rules fix goes to FA
+  then AR; the cap is not raised in advance.
+- Bookmarks: FA 176, AR 599, EI 75, IN 131, DEC 91.
 - gamma COMMITTED ba43dc7b3 on ei-dec-emit (scratch, not pushed; on
   f8bcbe706). EI-37 to FA (EI rev 70, notified): misses 25. dec_slot
   26.0 (loop and pt under 25; worst = candidate-map next state psc ->
