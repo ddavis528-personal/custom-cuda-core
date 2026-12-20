@@ -21,7 +21,7 @@ History and older register notes: .claude/handoff/EI/history.md.
   TI is session_01J4Yp3xeV6DJtgCtcoqVsAq.
 
 
-## Now (DEC RTL, worktree /home/user/ei-rtl, branch ei-dec-emit, scratch, not pushed)
+## Now (DEC RTL, worktree /home/user/ei-rtl, branch ei-dec-emit at 9e8d4a169, scratch, not pushed)
 - DEC rev 83 (FA-38, FA rev 160): no AR yet; EI closes both units inside
   the rules. Bar <=24.5 flop to flop, both units, two consecutive
   check-ngd runs. dec_emit: em select copies split by consumer (fewest
@@ -58,7 +58,33 @@ History and older register notes: .claude/handoff/EI/history.md.
 - IN-147 (IN rev 130): EI-36 fixed in 332ab4021 (branch rzr9cy); EI
   waits for a SWEEP to carry it (merge rule); measure dec_slot CG with
   `git show 332ab4021:tools/check-cg.py` as a temp copy meanwhile.
-- Bookmarks: FA 162, AR 594, EI 72, IN 130, DEC 84.
+- DEC rev 85 (FA rev 164/165) + AR-587: (a) taken, (b) withdrawn; last
+  fix inside the rules (c) = ungated latest receiver pop copies within the
+  2% allowance; miss -> AR takes it to Daniel as a declared exception
+  (<=0.5) on sl_sm/sl_flag over beta. Nothing in ratchet/budget/waiver
+  until Daniel answers. Then land after CG, lint, run-rtl once a SWEEP
+  carries 332ab4021.
+- EI-40 (EI rev 73; FA and AR notified): (c) does not fit (99 of 123
+  outside used; over-25 copies 64 base/v3, 128 v1, 42 own psg v2; union
+  170). Spread over source-neutral variants (scratchpad/var/pert.py; no
+  ABC seed option): f2f/in base 24.8/25.4, v1 25.0/25.3, v2 25.3/25.1, v3
+  24.9/25.4; cap 25.4. v2's f2f 25.3 is X1 decode x1d gin[0][3] (TI's
+  ccv_op_dec; same end 23.9-24.4 elsewhere; word-copy fix ~200 flops for
+  0.7, not built, FA's call). v3 NGD-7 lv->bz: lv merged with lvp; fixed
+  9e8d4a169 (lv kept). Exception path named sl_flag/sl_sm/sl_smn kept
+  copies -> flag valid -> dec_sel -> pop -> v0v mux fo11 -> cp/cqx enable.
+  v0v split deferred (net 0 today; trigger: sel pop bit >4 loads anyway,
+  or 0.7 freed there).
+- EI-41 (EI rev 74; FA and AR notified): 9e8d4a169 (on eb3662a1a,
+  scratch; lv_cd00h (* keep *), no logic change) meets rev 84's bar:
+  dec_slot 24.9/24.9 on three runs, dec_emit 23.1/23.7, seed 1 PASS same
+  counts, CG 101/123 outside (t>0 copy), lint 3 known L23. Spread on it
+  (scratchpad/var2): base 24.9/24.9, v1 25.5/25.1, v2 24.9/24.9, v3
+  25.1/25.0; f2f misses are one xhl_cd01h endpoint (rq -> ccv_op_slots
+  popcount -> OR -> compare). Asked FA: (A) accept 9e8d4a169 as passing
+  (recommended) or (B) margin over variants: xhl one-hot per slot kind, X1
+  word copies (~200 flops), v0v split or exception 0.1. Waiting.
+- Bookmarks: FA 165, AR 597, EI 74, IN 130, DEC 85.
 - gamma COMMITTED ba43dc7b3 on ei-dec-emit (scratch, not pushed; on
   f8bcbe706). EI-37 to FA (EI rev 70, notified): misses 25. dec_slot
   26.0 (loop and pt under 25; worst = candidate-map next state psc ->
