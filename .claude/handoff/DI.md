@@ -50,6 +50,10 @@ NOW (newest): branch tip 0fce21583 (on gate-scratch/DI-top), NOT pushed (origin 
    Left 274 boundary findings (miu_dcu_req_s0..3 valid/payload 25-26 pins, mlc_dcu_rsp 9 pins: >4 pins,
    not straight into a flop, AR rev 285 (5)); no budget fixes it (bctl rv/lsb ir 23.1/24.7).
    DI-293 (rev 341) to MA+AR: (1) link copies [DI recommends] (2) +1 cycle capture (3) AR excuse.
+   MA 659 (MA tab rev 654) RULED (1): sender copies, kept flops, bit-equal, arrival 0; Needs TI (schema +
+   mlc stub), MI (miu_snd), DI (each bank reads its copy, recount, block check), AR (consent).
+   DI-294 (rev 342, row .528301) gives the pin counts + grouping (8 per-bank copies for valid/lsi,
+   2 for rid/fold/drop and mlc valid/rid); waits on MA's confirmation and TI's copy names.
    Push waits on DI-293 (block sums red otherwise) unless Daniel says to push the interim top red-free
    some other way. Also pending: merge IN's rzr9cy (conflict heavy-units.json: take IN's side).
 OLDER: bundle gate on 073e4db7e (log /root/ccv-logs/verify-073e4db7e-20261219-1219.log) RED, nothing pushed.
