@@ -480,7 +480,10 @@ module syu_bar_pipe #(
   logic [SW-1:0] nsl_cb01h;
   assign nsl_cb01h = (msl_q_cb01h & {SW{kp_cb00h}}) | (fxsl_cb00h & {SW{!kp_cb00h}});
   assign nla_cb01h = nvb_cb01h && (nkd_cb01h == K_EXIT || (nkd_cb01h == K_INIT && nax_cb01h == '0));
-  assign nbh_cb01h = nvb_cb01h && kmask_cb00h[nw_cb01h];
+  // bhold: M next holds a context of the kill's mask as it then stands.
+  // kmask is front's flop, a cycle behind kin; a kill landing now voids
+  // M next if it is in its mask (nva), and leaves it out of bhold if not.
+  assign nbh_cb01h = nvb_cb01h && !kin_cb00h && kmask_cb00h[nw_cb01h];
   // The one-hot context and its class (the slices' and ans's).
   logic [NW-1:0] nhit_cb01h, nt_cb01h;
   logic          nchg_cb01h, ntm_cb01h;

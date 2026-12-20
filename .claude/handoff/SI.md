@@ -54,10 +54,17 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
 3. Done: syu_bar_pipe (1f1ee28e2; SI/bar-pipe.md): bench, 5 mutants, its
    units; pipe 21.7 NGD, cnt 23.2 (pending count as two halves), front
    23.8 (fxc); check-cg clean on all three (cnt's C1 under its waiver).
+4. Done in p2 (si-p6, not yet merged to main): the kill at X
+   (SI/bar-pipe.md, "Kill at X"). Front's fxa_o (fx valid after the kill
+   landing now; FrontRec v3 xa_v; mutant FRONT_FXARAW) is cnt's, row's and
+   pipe's fx valid in the parent; pipe's bhold leaves out a kill landing
+   now (kmask is front's lagging flop), and its bench checks bhold and
+   requires kill_x; tests kill-at-x-0..2. Front 23.9 NGD, pipe 21.7, both
+   CG-clean; run-rtl all passed (38 mutants); run-tests all passed.
 5. Then the syu_bar parent (front.fxp_o -> cnt.fxp_cb00h, front.fxc_o ->
-   pipe.fxc, pipe.pnl/pnh -> cnt) and a bench asserting complete's copies
-   agree. Front's fx valid is not kill-applied: pipe applies the kill itself
-   (kfx/kfr); check that cnt and row do too, or give them a kill-applied fx.
+   pipe.fxc, pipe.pnl/pnh -> cnt, front.fxa_o -> fxv of row, cnt and pipe,
+   front.kv_o -> kin, SYU's kill mask input -> kinm, front.kmask_o ->
+   kmask) and a bench asserting complete's copies agree.
 6. Scratch (never merged or pushed): worktrees p2 (si-p6), p3 (605bf6569,
    M0), dk2 (eb3baab51 + 6b8e27c6b + si-p6 at d81d127d7), ti-main, ti-cru,
    ti-twake under /tmp/claude-0/s/112701974709/scratchpad. Remove p3 and

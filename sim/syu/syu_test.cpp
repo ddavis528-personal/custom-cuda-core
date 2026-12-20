@@ -293,6 +293,21 @@ void tKillTiming(Rig &t, Result &res) {
   EXPECT(ack && ack <= kKillAckBound && t.core.killAckEpoch() == 3);
 }
 
+// The kill lands while a report is at X or R (S14 P4): it voids them as
+// it acts, and fx's valid as cnt, row and pipe read it (front's fxa, the
+// bar trace's fx_v) is the one after the kill. d places the kill among two
+// arrives a cycle apart and a third behind M.
+void tKillAtX(Rig &t, Result &res, unsigned d) {
+  t.cta(4);
+  t.report(0, kArrive, 0, ~0u); t.step();
+  t.report(1, kArrive, 0, ~0u); t.step();
+  t.report(2, kArrive, 1, ~0u); t.step(d);
+  t.in.kill = true; t.in.kill_mask = 0xf; t.in.kill_epoch = 1; t.step();
+  t.step(10);
+  EXPECT(t.core.killAcked());
+  for (unsigned c = 0; c != 4; ++c) EXPECT(t.core.pending(c) == 0);
+}
+
 // S8, R1 (SYU tab rev 112): a slot freed and allocated again to other
 // contexts. Op 0 frees by slot, and front's slot table (the bench's) must
 // hold only the new CTA's contexts when the slot is freed again.
@@ -1038,7 +1053,10 @@ void tHighCtx(Rig &t, Result &res) {
 const std::vector<std::pair<const char *, Test>> kTests = {
     {"basic", tBasic}, {"held", tHeld}, {"never-arrived", tNeverArrived},
     {"guard-false", tGuardFalse}, {"guard-false-arrived", tGuardFalseArrived},
-    {"last-lanes", tLastLanes}, {"kill-pending", tKillPending}, {"kill-timing", tKillTiming}, {"slot-reuse", tSlotReuse}, {"part-exit", tPartExit}, {"final-exit", tFinalExit},
+    {"last-lanes", tLastLanes}, {"kill-pending", tKillPending}, {"kill-timing", tKillTiming},
+    {"kill-at-x-0", [](Rig &t, Result &r) { tKillAtX(t, r, 0); }},
+    {"kill-at-x-1", [](Rig &t, Result &r) { tKillAtX(t, r, 1); }},
+    {"kill-at-x-2", [](Rig &t, Result &r) { tKillAtX(t, r, 2); }}, {"slot-reuse", tSlotReuse}, {"part-exit", tPartExit}, {"final-exit", tFinalExit},
     {"cta-final-exit", tCtaFinalExit}, {"check-drain", tCheckDrain}, {"drain-late", tDrainLate},
     {"take-at-landing", tTakeAtLanding}, {"check-drain-rearrive", tCheckDrainRearrive}, {"init-all", tInitAll}, {"init-all-multi", tInitAllMulti},
     {"init-m2-pend", tInitM2Pend},

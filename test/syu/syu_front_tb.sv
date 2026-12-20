@@ -47,6 +47,7 @@ module syu_front_tb #(
   input  logic [NW-1:0]         killed_cb00h,        // each context's killed flop
   // fx, the D/X register (bar's X, the slices' lead).
   output logic                  fxv_o_cb01h,
+  output logic                  fxa_o_cb01h,
   output logic [WW-1:0]         fxw_o_cb01h,
   output logic [SW-1:0]         fxsl_o_cb01h,
   output logic [IW-1:0]         fxid_o_cb01h,
