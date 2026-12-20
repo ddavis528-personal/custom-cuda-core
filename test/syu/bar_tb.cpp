@@ -95,7 +95,7 @@ struct Bench {
     m->o1hit_cb00h = 0; m->o2v_cb00h = 0; m->o2op_cb00h = 0; m->o2hit_cb00h = 0; m->o2w_cb00h = 0;
     m->o2ll_cb00h = 0;
     m->mv_cb00h = 0; m->mar_cb00h = 0; m->mex_cb00h = 0; m->mw_cb00h = 0; m->msl_cb00h = 0; m->mid_cb00h = 0;
-    m->mwr_cb00h = 0; m->mnxf_cb00h = 0; m->msnz_cb00h = 0; m->mown_cb00h = 0; m->mln_cb00h = 0; m->mcv_cb00h = 0;
+    m->xhold_cb00h = 0; m->mrem_cb00h = 0; m->mnxf_cb00h = 0; m->msnzi_cb00h = 0; m->mowni_cb00h = 0; m->mln_cb00h = 0; m->mcv_cb00h = 0;
     m->mdf_cb00h = 0; m->mclr_cb00h = 0; m->sv_cb00h = 0;
     for (int i = 0; i != 8; ++i) m->smk_cb00h[i] = 0;
     m->dhv_cb00h = 0; m->dhsl_cb00h = 0; m->dhid_cb00h = 0; m->dhn0_cb00h = 0; m->dtok_cb00h = 0;
@@ -154,8 +154,8 @@ void drive(Bench &b, const BarRec &R) {
   m->o2v_cb00h = R.o2_v; m->o2op_cb00h = R.o2_v ? 1u << (R.o2_op & 3u) : 0; m->o2hit_cb00h = R.o2_hit;
   m->o2w_cb00h = R.o2_warp; m->o2ll_cb00h = R.o2_last;
   m->mv_cb00h = R.m_v; m->mar_cb00h = R.m_arr; m->mex_cb00h = R.m_ext; m->mw_cb00h = R.m_warp;
-  m->msl_cb00h = R.m_slot; m->mid_cb00h = R.m_id; m->mwr_cb00h = R.m_wr; m->mnxf_cb00h = R.m_nxf; m->msnz_cb00h = R.m_snz;
-  m->mown_cb00h = R.m_own; m->mln_cb00h = R.m_lanes; m->mcv_cb00h = R.m_cov16;
+  m->msl_cb00h = R.m_slot; m->mid_cb00h = R.m_id; m->xhold_cb00h = R.e_xhold; m->mrem_cb00h = R.m_rem; m->mnxf_cb00h = R.m_nxf; m->msnzi_cb00h = R.m_snz;
+  m->mowni_cb00h = R.m_own; m->mln_cb00h = R.m_lanes; m->mcv_cb00h = R.m_cov16;
   m->mdf_cb00h = R.m_dflt; m->mclr_cb00h = R.m_clr;
   unsigned sv = 0;
   for (int s = 0; s != 8; ++s) { sv |= unsigned(R.s_valid[s] != 0) << s; m->smk_cb00h[s] = R.s_mask[s]; }

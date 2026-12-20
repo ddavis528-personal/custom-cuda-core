@@ -427,6 +427,25 @@ void tInitAllMulti(Rig &t, Result &res) {
   EXPECT(t.bin("syu_init_over") == 0);
 }
 
+// S5a: an init with n = 0 puts its id back under the default rule and sets
+// its check bit; the drain's test finds the CTA not yet covered, and the
+// next arrive completes by the default rule.
+void tInitZero(Rig &t, Result &res) {
+  t.cta(2);
+  t.report(0, kInit, 4, ~0u, ~0u, 48); t.step(6);   // the count rule, n 48
+  t.report(0, kArrive, 4, ~0u); t.step();
+  t.report(0, kWait, 4, ~0u); t.step(6);
+  EXPECT(t.core.counter(4) == 32);
+  EXPECT(t.core.completionsAt(0, 4) == 0);
+  t.report(1, kInit, 4, ~0u, ~0u, 0); t.step(8);    // n 0: the check bit, warp 1 not covered
+  EXPECT(t.core.completionsAt(0, 4) == 0);
+  EXPECT(t.on(kFetRel, 0).empty());
+  t.report(1, kArrive, 4, ~0u); t.step(8);          // the default rule: every context covered
+  EXPECT(t.core.completionsAt(0, 4) == 1);
+  const auto a = t.on(kFetRel, 0);
+  EXPECT(a.size() == 1 && a[0].s.value == ~0u);
+}
+
 // syu_initover (CP's compiler 7596190, O-74 with O-102), its two warps'
 // barrier reports in a legal order: barriers_end #0 0, #1 0, #2 3, #3 1,
 // #4 1, and every lane of warp 1 released by the first init.
@@ -438,7 +457,7 @@ void tInitOver(Rig &t, Result &res) {
   t.report(1, kArrive, 3, ~0u); t.step();      // #3 completes: warp 0 goes on
   t.report(1, kWait, 2, ~0u); t.step(8);       // parked: warp 0 never arrives in phase 0
   EXPECT(t.core.waitingLanes(1) == ~0u);
-  t.report(0, kInit, 2, ~0u, ~0u, 24); t.step(8);   // 32 meet 24: phase 0, all 32
+  t.report(0, kInit, 2, 0u, 0u, 24); t.step(8);     // 32 meet 24: phase 0, all 32 (masks don't-care: 0, as OOE sends)
   const auto r1 = t.on(kFetRel, 1);
   EXPECT(r1.size() == 1 && r1[0].s.value == ~0u);
   t.report(0, kArrive, 4, ~0u); t.step();
@@ -447,7 +466,7 @@ void tInitOver(Rig &t, Result &res) {
   t.report(1, kExit, 0, ~0u); t.step(8);
   t.report(0, kArrive, 2, ~0u); t.step(4);     // count 24: phase 1 with 0-23, 24-31 carry
   EXPECT(t.core.counter(2) == 8);
-  t.report(0, kInit, 2, ~0u, ~0u, 4); t.step(4);    // 8 meet 4: phase 2, all 8
+  t.report(0, kInit, 2, 0x5u, 0xau, 4); t.step(4);  // 8 meet 4: phase 2, all 8 (issue & guard empty)
   t.report(0, kExit, 0, ~0u); t.step(12);
   const unsigned want[5] = {0, 0, 3, 1, 1};
   for (unsigned id = 0; id != 5; ++id) EXPECT(t.core.completionsAt(0, id) == want[id]);
@@ -935,7 +954,7 @@ const std::vector<std::pair<const char *, Test>> kTests = {
     {"last-lanes", tLastLanes}, {"kill-pending", tKillPending}, {"kill-timing", tKillTiming}, {"slot-reuse", tSlotReuse}, {"part-exit", tPartExit}, {"final-exit", tFinalExit},
     {"cta-final-exit", tCtaFinalExit}, {"check-drain", tCheckDrain},
     {"take-at-landing", tTakeAtLanding}, {"check-drain-rearrive", tCheckDrainRearrive}, {"init-all", tInitAll}, {"init-all-multi", tInitAllMulti},
-    {"initover", tInitOver},
+    {"initover", tInitOver}, {"init-zero", tInitZero},
     {"stale-twake", tStaleTwake}, {"split", tSplit}, {"credit-all", tCreditAll}, {"d-holds", tDHolds},
     {"injected", tInjected}, {"injected-exit", tInjectedExit}, {"injected-alloc", tInjectedAlloc},
     {"injected-free", tInjectedFree}, {"injected-kill", tInjectedKill},
@@ -1117,6 +1136,7 @@ const char *const kControls[] = {
     "syu-no-void-lag",                                            // SI-14 (2)
     "syu-take-late", "syu-check-hold-no-lookahead",               // S17 (P6, P7)
     "syu-drain-stale",                                            // S14 (P8)
+    "syu-init-needs-lanes",                                       // kind 7's masks (SI-12)
 };
 
 /// Runs the suite; returns the failures.

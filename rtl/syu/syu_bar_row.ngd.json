@@ -127,19 +127,13 @@
    "date": "2026-12-19",
    "why": "pipe's M register (S18: every signal between syu_bar's parts is a flop), arriving at 3.0 through its keep copy, so the input side may take up to 22."
   },
-  "mwr_cb00h": {
+  "msnzi_cb00h": {
    "arrival": 3.0,
    "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
    "date": "2026-12-19",
    "why": "pipe's M register (S18: every signal between syu_bar's parts is a flop), arriving at 3.0 through its keep copy, so the input side may take up to 22."
   },
-  "msnz_cb00h": {
-   "arrival": 3.0,
-   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
-   "date": "2026-12-19",
-   "why": "pipe's M register (S18: every signal between syu_bar's parts is a flop), arriving at 3.0 through its keep copy, so the input side may take up to 22."
-  },
-  "mown_cb00h": {
+  "mowni_cb00h": {
    "arrival": 3.0,
    "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
    "date": "2026-12-19",
@@ -167,6 +161,18 @@
    "arrival": 3.0,
    "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
    "date": "2026-12-19",
+   "why": "cnt's flops (S18: the entry rule and completions at M, the slot copy, the drain's head and test, P8), arriving at 3.0 through their keep copies, so the input side may take up to 22."
+  },
+  "xhold_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "cnt's flops (S18: the entry rule and completions at M, the slot copy, the drain's head and test, P8), arriving at 3.0 through their keep copies, so the input side may take up to 22."
+  },
+  "mrem_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
    "why": "cnt's flops (S18: the entry rule and completions at M, the slot copy, the drain's head and test, P8), arriving at 3.0 through their keep copies, so the input side may take up to 22."
   },
   "sv_cb00h": {

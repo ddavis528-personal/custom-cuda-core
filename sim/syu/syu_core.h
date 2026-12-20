@@ -254,7 +254,8 @@ struct BarRec {
   uint8_t m_own, m_dflt, m_clr, e_dtd;   ///< e_dtd: as the cycle ends, the test finds the CTA dead
   uint32_t m_lanes;
   uint16_t m_cov16;
-  uint8_t m_nxf, pad2;   ///< m_nxf: M holds its counted arrive for the final phase next
+  uint8_t m_nxf;   ///< M holds its counted arrive for the final phase next
+  uint8_t m_rem;   ///< v5: a count-rule phase's remainder after it (the final's: its lanes left over)
   // cnt.
   uint8_t s_valid[8];
   uint32_t s_mask[8];
@@ -263,9 +264,30 @@ struct BarRec {
   uint8_t e_dflt, e_mcomp, e_dtv, e_dtc;
   uint16_t rv[32], cov[32];
   uint32_t live[32];
+  // syu_bar_cnt (v3). As the cycle starts: the kill's input (it acts next
+  // cycle), X's aux, O2's op, M's kind and new lanes (default rule), the
+  // others' cov_pre and rv for M's arrive (row's cpo, rvo), the slot copy's
+  // base and count, the test, C1 and C2.
+  uint8_t kin_v, m_kind, m_new, m_cpo, m_rvo, o2_slot, o2_base, o2_count;
+  uint32_t kin_mask, o2_mask;
+  uint16_t fx_aux, pad4;
+  uint8_t s_base[8], s_count[8];
+  uint8_t dt_v, dt_slot, dt_id, pad5;
+  uint8_t c1_v, c1_slot, c1_id, c1_par, c1_first, c1_final;
+  uint8_t c2_v, c2_slot, c2_id, c2_par, c2_first, c2_final;
+  // As the cycle ends: xhold (M holds as X would move), the entries, the
+  // check set.
+  uint8_t e_xhold, pad6[3];
+  uint16_t n[64], counter[64];
+  uint8_t parity[64];
+  uint16_t check[8];
+  // v4, for syu_bar_cnt's leads: a report lands this cycle (front's vb is
+  // the next cycle's), the bar queue's size as the cycle ends (front's
+  // qne), and O1's slot, base and count as the cycle starts.
+  uint8_t b_land, e_bqn, o1_slot, o1_base, o1_count, pad7[3];
 };
 constexpr uint32_t kBarMagic = 0x53594252u;   ///< "SYBR"
-constexpr uint32_t kBarVersion = 2;
+constexpr uint32_t kBarVersion = 5;
 
 struct Stats {
   uint64_t reports = 0, ops = 0, completions = 0;

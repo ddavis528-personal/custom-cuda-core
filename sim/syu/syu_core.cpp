@@ -655,7 +655,11 @@ void Core::mInit(Stage &s) {
   const unsigned sl = s.r.slot, id = s.r.id, e = entryOf(sl, id);
   Entry &en = ent_[e];
   s.phases = s.phases_done = 1;
-  if (!(s.r.issue & s.r.guard)) return;
+  // issue_mask and guard_mask are don't-care on kind 7 (the ccv_ooe_syu_bar
+  // contract; OOE's sender, OI-424, sends them as it likes): an init always
+  // applies. The control ignores one whose masks are empty, as the model did
+  // before syu_initover ran on OOE's sender (SI-12).
+  if (brk("syu-init-needs-lanes") && !(s.r.issue & s.r.guard)) return;
   en.n = s.r.aux & kCountMax;
   hit("syu_init");
   if (en.n != 0) counted_[sl] |= uint16_t(1u << id);
@@ -1564,8 +1568,9 @@ void Core::barStart() {
   if (x_.valid) {
     t.fx_v = 1; t.fx_warp = uint8_t(x_.r.warp); t.fx_slot = uint8_t(x_.r.slot % kSlots);
     t.fx_id = uint8_t(x_.r.id % kIds); t.fx_kind = uint8_t(x_.r.kind);
-    t.fx_issue = x_.r.issue; t.fx_guard = x_.r.guard;
+    t.fx_issue = x_.r.issue; t.fx_guard = x_.r.guard; t.fx_aux = uint16_t(x_.r.aux & 0xffffu);
   }
+  t.kin_v = kq_.v; t.kin_mask = kq_.v ? kq_.mask : 0u;
   // front's decode (R1): op 1 its mask, op 0 its slot's contexts (and, for
   // O1, an op 1 to the slot in O2), ops 2 and 3 the warp.
   auto ctxs = [&](unsigned sl) {
@@ -1584,22 +1589,60 @@ void Core::barStart() {
   };
   t.o1_hit = hitOf(o1_);
   if (o1_.valid && (o1_.o.op == kFree || o1_.o.op == kAlloc)) t.o1_k = uint8_t(o1_.o.op == kFree ? 1 : 2);
+  if (o1_.valid) {
+    t.o1_slot = uint8_t(o1_.o.slot % kSlots); t.o1_base = uint8_t(o1_.o.base % kEntries);
+    t.o1_count = uint8_t(o1_.o.count);
+  }
+  for (const Report &r : barq_)
+    if (r.arrived == now_) t.b_land = 1;
   if (o1_.valid && o1_.o.op == kFree && o2_.valid && o2_.o.op == kAlloc && o2_.o.slot % kSlots == o1_.o.slot % kSlots)
     t.o1_hit |= o2_.o.warp_mask;
   if (o2_.valid) {
     t.o2_v = 1; t.o2_op = uint8_t(o2_.o.op); t.o2_warp = uint8_t(o2_.o.warp % kCtx);
     t.o2_last = uint8_t(o2_.o.last_lanes); t.o2_hit = hitOf(o2_);
+    t.o2_slot = uint8_t(o2_.o.slot % kSlots); t.o2_base = uint8_t(o2_.o.base % kEntries);
+    t.o2_count = uint8_t(o2_.o.count); t.o2_mask = o2_.o.warp_mask;
   }
   if (m_.valid) {
     t.m_v = 1; t.m_arr = m_.r.kind == kArrive; t.m_ext = m_.r.kind == kExit;
     t.m_warp = uint8_t(m_.r.warp); t.m_slot = uint8_t(m_.r.slot % kSlots); t.m_id = uint8_t(m_.r.id % kIds);
     if (m_.r.kind == kExit) t.m_lanes = m_.r.issue & m_.r.guard;
-    t.m_nxf = m_.r.kind == kArrive && m_.phases > 1 && m_.phases == m_.phases_done + 2;
+    // The final phase may be next: exact while M holds, and at M's first
+    // cycle any arrive of two phases or more (cnt flops it from X's p and
+    // need alone, S18's split; a lead, so wide is safe).
+    t.m_nxf = m_.r.kind == kArrive && m_.phases > 1 &&
+              (m_.phases_done == 0 || m_.phases == m_.phases_done + 2);
+    t.m_kind = uint8_t(m_.r.kind);
+    if (m_.r.kind == kArrive) {
+      t.m_new = uint8_t(pop(m_.r.issue & m_.r.guard & ~m_.seg_old));
+      const unsigned sl = m_.r.slot % kSlots, id = m_.r.id % kIds;
+      bool cpo = true, rvo = false;
+      for (unsigned v = 0; v != kCtx; ++v) {
+        if (v == m_.r.warp || !(slot_[sl].warp_mask >> v & 1u) || !ctx_[v].valid || ctx_[v].slot != sl) continue;
+        cpo = cpo && (covered_[v] >> id & 1u);
+        rvo = rvo || (row_valid_[v] >> id & 1u);
+      }
+      t.m_cpo = cpo; t.m_rvo = rvo;
+      // cnt's remainder after this cycle's phase (S18's split): the
+      // final's lanes left over, plus n for each phase after this one.
+      const unsigned n = ent_[entryOf(sl, id)].n;
+      if (n && m_.phases)
+        t.m_rem = uint8_t(pop(m_.seg_new) + (m_.phases - m_.phases_done - 1) * n);
+    }
   }
   for (unsigned sl = 0; sl != kSlots; ++sl) {
     t.s_valid[sl] = slot_[sl].valid;
     t.s_mask[sl] = slot_[sl].valid ? slot_[sl].warp_mask : 0u;
+    t.s_base[sl] = uint8_t(slot_[sl].base);
+    t.s_count[sl] = uint8_t(slot_[sl].count);
   }
+  if (dt_.v) { t.dt_v = 1; t.dt_slot = uint8_t(dt_.slot); t.dt_id = uint8_t(dt_.id); }
+  auto crec = [](const Completion &c, uint8_t &v, uint8_t &sl, uint8_t &id, uint8_t &par, uint8_t &fi, uint8_t &fn) {
+    if (!c.valid) return;
+    v = 1; sl = uint8_t(c.slot); id = uint8_t(c.id); par = uint8_t(c.parity); fi = c.first; fn = c.final;
+  };
+  crec(c1_, t.c1_v, t.c1_slot, t.c1_id, t.c1_par, t.c1_first, t.c1_final);
+  crec(c2_, t.c2_v, t.c2_slot, t.c2_id, t.c2_par, t.c2_first, t.c2_final);
   if (dh_.v) {
     t.dh_v = 1; t.dh_slot = uint8_t(dh_.slot); t.dh_id = uint8_t(dh_.id);
     t.dh_n0 = ent_[entryOf(dh_.slot, dh_.id)].n == 0;
@@ -1617,6 +1660,12 @@ void Core::barEnd() {
     t.cov[c] = covered_[c];
     t.live[c] = ctx_[c].live;
   }
+  t.e_xhold = fr_.xhold;
+  for (unsigned e = 0; e != kEntries; ++e) {
+    t.n[e] = uint16_t(ent_[e].n); t.counter[e] = uint16_t(ent_[e].counter); t.parity[e] = uint8_t(ent_[e].parity);
+  }
+  for (unsigned sl = 0; sl != kSlots; ++sl) t.check[sl] = check_[sl];
+  t.e_bqn = uint8_t(barq_.size());
   std::fwrite(&t, sizeof t, 1, btrace_);
 }
 

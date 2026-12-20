@@ -38,14 +38,15 @@ module syu_bar_row_tb #(
   input  logic [SW-1:0]        msl_cb00h,
   input  logic [IW-1:0]        mid_cb00h,
   input  logic                 mnxf_cb00h,
-  input  logic                 mwr_cb00h,       // the arrive writes its segment this cycle
-  input  logic                 msnz_cb00h,      //   which is not 0
-  input  logic                 mown_cb00h,      //   and covers its context's live lanes
+  input  logic                 msnzi_cb00h,     // the arrive's segment is not 0 (pipe's)
+  input  logic                 mowni_cb00h,     //   and covers its context's live lanes
   input  logic [LM-1:0]        mln_cb00h,       // the exit's lanes (issue & guard)
   input  logic [NI-1:0]        mcv_cb00h,       // the exit's covered bits (X's)
   // cnt's flops.
   input  logic                 mdf_cb00h,       // M's entry is under the default rule (n = 0)
   input  logic                 mclr_cb00h,      // M completes a count-rule phase or an init
+  input  logic                 xhold_cb00h,     // M keeps its report for another phase
+  input  logic [5:0]           mrem_cb00h,      //   a phase's remainder after it
   input  logic [NS-1:0]        sv_cb00h,        // the slot copy: valid
   input  logic [NS*NW-1:0]     smk_cb00h,       //   and contexts
   input  logic                 dhv_cb00h,       // the drain's head (P8)

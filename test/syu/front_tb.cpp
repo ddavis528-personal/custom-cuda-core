@@ -252,6 +252,7 @@ void replay(Bench &b, const std::vector<FrontRec> &recs, const std::string &name
       b.eq<uint32_t>(cyc, "fx aux", b.m->fxax_o_cb01h, R.x_aux);
       b.eq<unsigned>(cyc, "fx held", b.m->fxhd_o_cb01h, R.x_held);
       b.eq<unsigned>(cyc, "fx entry", b.m->fxent_o_cb01h, R.x_ent);
+      b.eq<uint64_t>(cyc, "fx entry one-hot", b.m->fxoh_o_cb01h, uint64_t(1) << R.x_ent);
     }
     b.eq<uint32_t>(cyc, "xhit", b.m->xhit_o_cb01h, R.x_v && changes(R.x_kind) ? 1u << R.x_warp : 0u);
     // xr: the model's x_rsv (X valid and cruNeeds), its context.
@@ -273,6 +274,7 @@ void replay(Bench &b, const std::vector<FrontRec> &recs, const std::string &name
            1u << R.o1_warp;
     b.eq<uint32_t>(cyc, "o1hit", b.m->o1hit_o_cb01h, o1);
     b.eq<unsigned>(cyc, "o1k", b.m->o1k_o_cb01h, R.o1_v && R.o1_op <= 1 ? 1u << R.o1_op : 0u);
+    if (R.o1_v) b.eq<unsigned>(cyc, "o1 slot", b.m->o1sl_o_cb01h, R.o1_slot);
     b.eq<unsigned>(cyc, "o2 valid", b.m->o2v_o_cb01h, R.o2_v);
     uint32_t o2 = 0;
     if (R.o2_v) {

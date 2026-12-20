@@ -9,7 +9,8 @@
 # model, and the ends-only tests), which cg-build.sh writes beside its bench;
 # syu_front's: `syu-test --trace-front` (S17: each message taken at landing,
 # and the front-only tests), likewise; syu_bar_row's: `syu-test --trace-bar`
-# (S18: row's inputs from front, pipe's M and cnt, and its state after).
+# (S18: row's inputs from front, pipe's M and cnt, and its state after),
+# and syu_bar_cnt's, the same trace (cnt's inputs and its state after).
 # The last line, 'syu-rtl: all passed', comes only when every bench passes
 # and every mutant fails.
 # Usage: test/syu/run-rtl.sh [extra trace files...]   (CCV_BUILD, default build)
@@ -83,6 +84,21 @@ for m in ROW_NOFWD ROW_OWNKEEP ROW_NOEXFIN ROW_NOTHERM ROW_OPCOV; do
     echo "syu-rtl: mutant CCV_MUT_$m NOT caught"; fail=1
   else
     echo "syu-rtl: mutant CCV_MUT_$m caught: $(grep -m1 'Assert\|%Error\|mismatches' "$out/row-$m.log" || tail -1 "$out/row-$m.log")"
+  fi
+done
+# syu_bar_cnt (S18): the entries, the check set, the slot copy, the
+# count split's X-to-M state, the drain's head and C, in lock-step with
+# the same trace.
+test/syu/cg-build.sh syu_bar_cnt "$out/cnt" >"$out/cnt-build.log" 2>&1 || { tail -20 "$out/cnt-build.log"; exit 1; }
+ctraces=("$out"/cnt/trace/*.sybr)
+"$out/cnt/tb" "${ctraces[@]}" | tail -1
+for m in CNT_NOFWD CNT_NOMORE CNT_HEADSELF CNT_EXITLIVE CNT_LEADHOLD; do
+  test/syu/cg-build.sh syu_bar_cnt "$out/cnt-$m" "CCV_MUT_$m" >"$out/cnt-$m-build.log" 2>&1 ||
+    { echo "syu-rtl: mutant $m does not build"; tail -20 "$out/cnt-$m-build.log"; exit 1; }
+  if "$out/cnt-$m/tb" "${ctraces[@]}" >"$out/cnt-$m.log" 2>&1; then
+    echo "syu-rtl: mutant CCV_MUT_$m NOT caught"; fail=1
+  else
+    echo "syu-rtl: mutant CCV_MUT_$m caught: $(grep -m1 'Assert\|%Error\|mismatches' "$out/cnt-$m.log" || tail -1 "$out/cnt-$m.log")"
   fi
 done
 [ $fail = 0 ] && echo 'syu-rtl: all passed'
