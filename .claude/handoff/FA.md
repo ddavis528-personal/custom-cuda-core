@@ -6,10 +6,10 @@ session_01QPk2jxMKvAaEL9GZtTCYRW, in the roster. Branch
 name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
-- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 135) and
-  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 67) of
+- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 147) and
+  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 72) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
-  **FET F15 then F14, and DEC D12 then D11 then D10, win over older text in their tabs.** Pinned copies:
+  **FET F15 then F14, and DEC D15, D14, D13, D12, D11 then D10, win over older text in their tabs.** Pinned copies:
   `docs/design-snapshots/fet-spec.md`, `dec-spec.md`; refresh both together
   with `tools/snapshot-doc.py` whenever either tab changes.
 - FA writes only its register tab (node f114ad24-72d4), minting FA-n.
@@ -39,7 +39,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 574, OA 712, TI 895, IS 240, CP 187, WA 212, SA 8, FA 106, FI 37, EI 44, OI 613, IN 74. Others as
+AR 574, OA 727, TI 922, IS 240, CP 187, WA 212, SA 8, FA 139, FI 58, EI 57, OI 613, IN 74. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -48,6 +48,13 @@ source a1c70b703 (merged 83e12b252).
 - none at writing.
 
 ## Open work, most urgent first
+- EI-23 (sel_fn 46.2 NGD) ruled as DEC D14 (rev 71, FA rev 134): 2 heads,
+  picks to E, (c2) first else (c1); (c3) rejected. Watch for EI's (c2)
+  number, the bypass path (X1's flopped count into the map), and S1 cost of
+  any take-to-send 4 (FA takes <=0.2%, 0.2-0.5% to Daniel).
+- EI-24 ruled as DEC D15 (rev 72, FA rev 135): heads flopped in dec_emit
+  (+3.7k flops; watch CG DCGE and x_new's path), index list across X1/X2,
+  per-head killed flop for the kill. TI owns (c) pay_d budget (FA backs 16).
 0. FI and EI are running (FI session_01QPk2jy4whnqUopUEDf9P7d, EI
    session_01QPk2jxdcwgxmjTki7d4e5s; they fill their roster lines). Their
    first rows FI-1..6, EI-1..6 answered as FET F15 and DEC D11 (FA rev 51).
@@ -210,11 +217,86 @@ source a1c70b703 (merged 83e12b252).
    unchanged (X1 reserves entry); kill squashes X1/X2; ack bound check.
    Drop: warp_id lead field (FA-35 to TI, FI confirms). Heads out 7/in
    12. Bytes past length zero (F15 (25)). Balanced reductions (TI).
-1. FA-24 (TI): landed in 849abef67 (TI-876, on ccr-183cc441-doowtf,
-   34/34); FI and EI merge it. ti-fa24 (ce9338167: FET/DEC model hooks,
-   wrong-path F15 (17)/(18) and D12 (18), serial 4 bits, operand_ranges,
-   pin 40b24d4) is gating; when it lands FA's S1 measurements start
-   (item 3). Then IN rows for the fet_unit/dec_unit sections and
+   EI rev 46 (FA rev 108; D13 (12) rev 68): model take-to-send 3
+   (822f86cd3): S1 +0.07% (taken), 74 kernels +0.99%, contend +8.81%
+   (asked EI why ~2.5 cyc/redirect, not 1). Ack bound is 5 (kv+5 meets).
+   X1 23.5 (unbalanced), X2 23.5: e.n = X1's registered ccv_op_slots,
+   no popcount in X2. FI: warp_id zero when valid clear, in the flop.
+   EI rev 49 (FA rev 109; D13 (12) rev 69): lead warp_id closes the drop;
+   X2 20.3; X1 22.5-23.6 (balanced trees no help). 1.4 NGD margin taken;
+   trigger at FA-34's rows: X1 >25 -> hit vector registered, attr/info
+   planes to X2. EI rev 50 (FA rev 110, D13 rev 70): n = fetch_fault ?
+   1 : slots; X2 20.0; contend's extra = L1 timing, taken; closed.
+   EI rev 51: model's third cycle pushed (de3f2247a); nothing open on
+   D13 (12). FI-19 closed by FI (rev 41, 004828371). TI-911: FA-32
+   landed at 98b99aee3 (e413951dd, f1e5f95e2); closed (FA rev 111).
+   FA-35 (1)-(3) gating on TI's ti-bal; then FI drives warp_id as lead.
+   FET F16 (rev 136, FA-36, FA rev 112): FET's RTL partition. fet_slot
+   x4 (one unit), fet_ic, fet_ctl. F2 broke MACRO-1 (2-cycle SRAM read,
+   every other cycle): I-cache 32 KiB / 8 banks / 64 sets (TI: SETS 64 +
+   require), LB-miss I$ hit +4 not +2 (redirect/launch t+8, restore t+9),
+   fill D at t+1. FI: model first (F16 (9) step 1), then S1 and 74
+   kernels; past 0.2% S1 -> Daniel with prefetch / 2nd LB priced. Shared
+   rate-1 channels: each module flops valid, routes on D side. Slot sends
+   a request lead (D side of its request flop) so fet_ic's re is own-flop.
+   FI-20 ruled (F16 (10), rev 137; FA rev 113): FI's readings stand but
+   (2) older fill's install dropped, no 2nd fill flop (bin
+   fill_install_dropped) and (7) leaving the line clears the wait.
+   F16 (11) (rev 138; FA rev 115, re:FA-36 FI rev 43): step 1 cost S1
+   +10 (+0.06%) accepted, no prefetch/2nd LB. I-cache STAYS 16 KiB (32
+   sets, 4 banks, 2 accesses, line every 4 cyc): S1 16074 at both sizes,
+   kernels within OOE noise. FA-36 (1) withdrawn; (2) -> derived
+   CCV_FET_ICACHE_LINE_ACCESSES + require (TI). Fill writes two halves
+   (t+1,t+3; valid clears on 1st, tag+valid on 2nd). FI fixes FI-20 (2)
+   (drop+bin, not assert) and (7). Reopen 32 KiB if any kernel >0.2% in
+   port_wait or capacity misses (F13 stress kernel included) -> Daniel.
+   F16 (12) (rev 139; FA rev 116, FI-21): slot leaving its line while its
+   own fill is out looks up at once; hit loads at c4, miss takes the
+   existing retry and re-asks after its fill lands. Bins
+   lookup_during_fill, lookup_retry. a6ff8a88f pushed (F16 (11)).
+   DANIEL (2026-12-18, FA's session): I-cache "too small ... no black
+   eyes from programs that don't fit ... kernels don't represent the full
+   space. 64kB at least; converge timing at 128k for headroom." -> F16
+   (13) (rev 140; FA rev 118-119): 64 KiB, 128 sets, 8 banks 512x137, one
+   access/line, line every 2 cyc; fet_ic NGD/CG must hold at 256 sets
+   too (IN row when fet_ic has RTL). FA-36 amended: SETS 32->128 +
+   derived LINE_ACCESSES + min/max + no-alias requires. F16 (11)'s size
+   and its port_wait bar withdrawn; stale_gen retry confirmed (FI rev 45).
+   General rule: sizes are set for general-purpose code, not the kernels.
+   FI rev 51: F16 (13) built (c5e43b2cd), default 128 sets, knob 32-256;
+   kernels equal at 64/128/256 sets (S1 16074); FI-20/21
+   closed (d78acd4d3). TI-913 (TI rev 900): FA-35 (1)-(3) landed
+   63c12cc39 (warp_id lead, instr zero past length, balanced op trees;
+   EI-22 closed). FA-35 CLOSED (FA rev 121; FI rev 52: model already
+   sends warp_id with valid). FA-36 CLOSED (FA rev 122): TI landed SETS
+   128 + derived LINE_ACCESSES + requires at 7980b1d23 (TI rev 902); FI
+   switches fet_core.h to the params on its next merge. OWED: IN row for
+   fet_ic NGD/CG at 256 sets once fet_ic has RTL.
+   F16 (14) (rev 141; FA rev 123): TI-917 migration beats (212-bit,
+   5 beats today): a restore's t = last beat landing; FI's adapter terms
+   confirmed; TI writes the adapter in fet_block.cpp. EI rev 54: dec_slot
+   RTL pushed (eeb95869e, 24.2 NGD, 3051 flops); dec_emit waits Daniel.
+   F17 (rev 142-144; FI-23, FA rev 124-126): M0 S1 model 16074 vs stub
+   15570 (+3.24%) ACCEPTED (cold path + F6 t+4 vs placeholder stub); no
+   ccv-sim cycles exist, report vs stub + one PERFECT run. FA-37 OPEN (TI landed
+   CCV_FET_PRED_BTFN with FA-8 at 3aa125f58, TI-935; FA-8 CLOSED, FA rev
+   138; FI closes FA-37 once SWEEP-15 carries it):
+   FI measured CCV_FET_PRED=btfn (backward guarded branch taken at D,
+   jump adder, ckpt pred_taken 1); >0.5% S1 + NGD holds -> FA approves,
+   TI makes param, AR records A-42 superseded. OA 726: no OOE change;
+   OOE redirects with taken_mask+target, FET forms fall-through.
+   FI-24 (FA rev 127; F13 (2) rewritten rev 145-146): latency list
+   corrected; stage counts are FET constants in one fet_core.h table
+   (not params), checked live in both hosts (lat_* bins), RTL checker.
+   F17 (4)-(6) (rev 147; FA rev 128-129): BTFN APPROVED (S1 16074->13611,
+   -15.3%; mispredicts 1455->217; a mispredict ~25 cyc incl. OOE resolve,
+   not t+4). Default flips when OI's FI-18 (b) fix makes rokill clean
+   under btfn; then TI adds CCV_FET_PRED_BTFN=1. AR to record A-42
+   superseded. D NGD re-checked on RTL. PERFECT S1 15649 (+0.51% vs
+   stub) closes cold-path question. Switch via I$ d+7 confirmed. Later
+   PF row: history predictor when mispredicts are mostly forward.
+1. FA-24 (TI): 849abef67 (TI-876) and ti-fa24 (ce9338167) are both in
+   FA's branch; FA answered SW's route on TI-876 as done (FA rev 133). Then IN rows for the fet_unit/dec_unit sections and
    gate-scope once FI/EI have code. SA-8 answered (FA rev 50, FET F8 rev
    106); SA has no session, so it waits for SA's sweep.
 2. Waiting on others: SA on FA-12 (2)(3) and FA-18 (SA has no session);

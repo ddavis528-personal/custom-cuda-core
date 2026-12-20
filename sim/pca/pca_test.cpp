@@ -71,6 +71,24 @@ struct Bench : Hooks {
   struct FetItem { uint64_t first; DivMsg second; unsigned life = 0; };   ///< life as Land's
   std::deque<FetItem> fet_q;
   std::deque<uint64_t> fet_cred_back;
+  // FA-8's beats (Bench::beats; the row traces run with it, as the block's
+  // adapter in pca_block.cpp): FET sends a state as ccv::prov::kFetMigBeats beats, one
+  // a cycle on its credits from the state's cycle, each beat's credit back 2
+  // cycles after it lands but the last's, which PCA's take returns. The
+  // state reaches the core with its last beat. From the design's mask (K+2)
+  // no further beat of a masked warp's state in flight goes: FET drops the
+  // rest, and the state never lands (pca_eng's beat counter restarts on the
+  // mask, so every beat from it on is a fresh state's beat 0). PCA's send:
+  // a state's beats from out.div's cycle, one a cycle (beat 0 then), FET's
+  // credit always free; fet_can is low while beats remain (the adapter's
+  // div_out_.empty()).
+  bool beats = false;
+  bool fb_open = false;
+  unsigned fb_next = 0;
+  FetItem fb_item;
+  std::optional<std::pair<unsigned, unsigned>> gb_now;   ///< this cycle's beat landing: warp, beat
+  unsigned fet_cut = 0;                                  ///< states FET cut at a mask
+  unsigned fo_left = 0, fo_warp = 0;
   uint64_t fet_wait_max = 0;                     ///< longest a state waited at FET for a credit
   // ccv_pca_rcu_mig: PCA's credits and when each lands back.
   unsigned pca_cred = kDepth;
@@ -186,11 +204,38 @@ struct Bench : Hooks {
     }
     for (auto &[at, r] : rx_row)
       if (at == t) in.row_land = RowLand{r.warp, r.row};
-    while (!fet_cred_back.empty() && fet_cred_back.front() <= t) {
-      fet_cred_back.pop_front();
-      ++fet_cred;
-    }
-    if (!fet_q.empty() && fet_q.front().first <= t && fet_cred) {
+    for (auto it = fet_cred_back.begin(); it != fet_cred_back.end();)
+      if (*it <= t) {
+        it = fet_cred_back.erase(it);
+        ++fet_cred;
+      } else {
+        ++it;
+      }
+    gb_now.reset();
+    if (beats) {
+      if (fb_open && t >= 2 && kills.count(t - 2) && (kills[t - 2].mask >> fb_item.second.warp & 1u)) {
+        fb_open = false;
+        ++fet_cut;
+      }
+      if (!fb_open && !fet_q.empty() && fet_q.front().first <= t && fet_cred) {
+        fet_wait_max = std::max(fet_wait_max, t - fet_q.front().first);
+        fb_item = fet_q.front();
+        fet_q.pop_front();
+        fb_open = true;
+        fb_next = 0;
+      }
+      if (fb_open && fet_cred) {
+        gb_now = std::make_pair(fb_item.second.warp, fb_next);
+        --fet_cred;
+        if (++fb_next == ccv::prov::kFetMigBeats) {
+          fb_open = false;
+          rx_div.push_back({t, fb_item.second});
+          if (fb_item.life) land_q.push_back({t, fb_item.second.warp, fb_item.life, false});
+        } else {
+          fet_cred_back.push_back(t + 2);
+        }
+      }
+    } else if (!fet_q.empty() && fet_q.front().first <= t && fet_cred) {
       fet_wait_max = std::max(fet_wait_max, t - fet_q.front().first);
       rx_div.push_back({t, fet_q.front().second});
       if (fet_q.front().life) land_q.push_back({t, fet_q.front().second.warp, fet_q.front().life, false});
@@ -215,7 +260,7 @@ struct Bench : Hooks {
     }
     in.rcu_cred = pca_cred;
     in.rcu_cred_landing = landing;
-    in.fet_can = fet_can;
+    in.fet_can = fet_can && fo_left == 0;
     in.done_can = done_can;
     in.err_can = err_can;
 
@@ -226,8 +271,13 @@ struct Bench : Hooks {
     std::optional<Kill> kin;
     if (t >= 2 && kills.count(t - 2)) kin = kills[t - 2];
 
+    if (beats && out.div) {
+      fo_left = ccv::prov::kFetMigBeats;
+      fo_warp = out.div->warp;
+    }
     if (trace) traceCycle(in, out);
     if (rtrace) rowTraceCycle(in, out);
+    if (fo_left) --fo_left;
     if (out.take_cmd) cmds.pop_front();
     if (out.take_row) {
       rx_row.pop_front();
@@ -345,22 +395,29 @@ struct Bench : Hooks {
   // <place> at a write's ce, then X <t> <bit>... for the flips injected into
   // it; B <t> <warp> <row> <place> at a read's ce; L <t> a ccv_pca_rcu_mig
   // credit landing (the model's t: COMB counts it in t); S <t> <warp> <row>
-  // <32 words> a row sent; F <t> <warp> a divergence state sent; E <t> <warp>
+  // <32 words> a row sent; F <t> <warp> [<beat>] a divergence state sent (FA-8,
+  // Bench::beats: a beat, beat 0 at the state's send, then one a cycle); E <t> <warp>
   // <row> <slice << 1 | ue> a slice's ECC event at s+4; D <t> <warp> <place>
   // <17 words> a divergence state written to the RF; O <t> <warp> <dir> <ue>
   // a done sent (under R11, Config::r11, which the row traces run with); A
   // <t> <level> ce_alert's change; Q <t> <ue> <alert> <warp> a
   // ccv_pca_cru_err send; P <t> <warp> <row> a dead row dropped from its
   // slot, its credit back; Y <t> <epoch> kill_ack high on the wire from t,
-  // until the next kill's mask. G <t> <warp> a divergence state landing on
-  // ccv_pca_fet_div (t its payload cycle, as R's; the lead at t - 1); I <t>
+  // until the next kill's mask. G <t> <warp> [<beat>] a divergence state (a
+  // beat, under beats) landing on ccv_fet_pca_mig (t its payload cycle, as
+  // R's; the lead at t - 1; a state FET cut at a mask has no last beat, and
+  // no D); I <t>
   // <idle> the clock enable's change at the end of t (1: off from t + 1, 0:
   // on again), for the bench's clock gate.
   void rowTraceCycle(const In &in, const Out &out) {
     const auto T = (unsigned long long)t;
     if (in.kill_valid) std::fprintf(rtrace, "K %llu %08x %u\n", T, kills[t].mask, kills[t].epoch);
-    for (auto &[at, d] : rx_div)
-      if (at == t) std::fprintf(rtrace, "G %llu %u\n", T, d.warp);
+    if (beats) {
+      if (gb_now) std::fprintf(rtrace, "G %llu %u %u\n", T, gb_now->first, gb_now->second);
+    } else {
+      for (auto &[at, d] : rx_div)
+        if (at == t) std::fprintf(rtrace, "G %llu %u\n", T, d.warp);
+    }
     for (auto &[at, r] : rx_row)
       if (at == t) {
         std::fprintf(rtrace, "R %llu %u %u", T, r.warp, r.row);
@@ -398,7 +455,8 @@ struct Bench : Hooks {
       for (uint32_t x : out.row->data) std::fprintf(rtrace, " %08x", x);
       std::fprintf(rtrace, "\n");
     }
-    if (out.div) std::fprintf(rtrace, "F %llu %u\n", T, out.div->warp);
+    if (beats && fo_left) std::fprintf(rtrace, "F %llu %u %u\n", T, fo_warp, unsigned(ccv::prov::kFetMigBeats - fo_left));
+    else if (!beats && out.div) std::fprintf(rtrace, "F %llu %u\n", T, out.div->warp);
     if (out.done) std::fprintf(rtrace, "O %llu %u %u %u\n", T, out.done->warp, out.done->dir, unsigned(out.done->ue));
     // ce_alert's level, from the cycle it changes; ccv_pca_cru_err's sends.
     if (core.ceAlert() != rtr_alert) {
@@ -1656,6 +1714,7 @@ RandResult randomRun(uint32_t seed, uint64_t cycles, const char *brk = "", unsig
   b.fet_cred = fet_credits;
   b.trace = g_trace;
   b.rtrace = g_rtrace;
+  b.beats = b.rtrace != nullptr;
   std::vector<uint64_t> dem_at(kWarps, 0);
   b.loop_d = c.comb ? 8 : 9;
   b.spacing = 1 + pick(4);
@@ -1973,6 +2032,7 @@ int main(int argc, char **argv) {
         c.r11 = true;
         Bench b(c);
         b.rtrace = g_rtrace;
+        b.beats = b.rtrace != nullptr;
         b.demote(4, 1, 20, 18 - lead, 21);   // row 0 lands at rows_at + 2
         b.demote(9, 7, 22, 40, 23);
         b.run(150);
@@ -2022,6 +2082,7 @@ int main(int argc, char **argv) {
         }
         Bench b(c);
         b.rtrace = g_rtrace;
+        b.beats = b.rtrace != nullptr;
         b.spacing = j.spacing;
         b.demote(4, 8, 0, 0, 3);
         b.restore(4, 8, 40);
@@ -2036,6 +2097,7 @@ int main(int argc, char **argv) {
         c.r11 = true;
         Bench b(c);
         b.rtrace = g_rtrace;
+        b.beats = b.rtrace != nullptr;
         // One command a cycle at most, as on the wire.
         b.demote(1, 3, 0, 0, 3);
         b.demote(2, 4, 30, 30, 33);
@@ -2066,6 +2128,7 @@ int main(int argc, char **argv) {
             c.r11 = true;
             auto b = std::make_unique<Bench>(c);
             b->rtrace = rt;
+            b->beats = rt != nullptr;
             if (two) {
               // Warp wa's rows first, its state late (at); wb's state
               // early, so wb's row 16 closes it as wa's state comes.
@@ -2102,6 +2165,7 @@ int main(int argc, char **argv) {
           open(name);
           Bench b(c);
           b.rtrace = g_rtrace;
+          b.beats = b.rtrace != nullptr;
           setup(b);
           b.run(cycles);
           std::fclose(g_rtrace);
