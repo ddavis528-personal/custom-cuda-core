@@ -3462,13 +3462,18 @@ bool pxferWide(bool control) {
     EXPECT(e.warpOf(5)->exited, "the warp never finished");
     for (const std::string &x : e.errors) EXPECT(false, "%s", x.c_str());
   }
-  return e.warpOf(5)->exited && !named;
+  // The control is caught only by V-63's own "MA 653:" check (OA 737).
+  return control ? !named : e.warpOf(5)->exited && !named;
 }
 
 void testPxferWide() {
   pxferWide(false);
-  // The control (pxferWide(true)) joins the list only with OA's, AR's or
-  // Daniel's permission (IN-131).
+  // Control pxfer-narrow (OA 737, IN-131): a predicate transfer reserves its
+  // base's pipes alone; the model's V-63 memop check must name it.
+  const bool held = pxferWide(true);
+  std::printf("  %-24s %s\n", "control pxfer-narrow", held ? "MISSED" : "caught");
+  g_test = "predicate transfer holds all pipes (control)";
+  EXPECT(!held, "a predicate transfer on its base's pipes alone must fail V-63's MA 653 check");
 }
 
 /// TI-37 (OA's rev 182): no GPR destination is the zero register's name on
