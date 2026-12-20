@@ -88,3 +88,26 @@ touches X's slot, P7).
   let M's new check bits join the drain a cycle later (no winm); RTL-only
   fallback: split A/M head flops with copies of the flopped select.
 - Scratch copies: scratchpad/cnt.p9g-p9o.sv (p9o: before xlc/frc).
+
+## Depth to 24.0 (SA re:SI-22 2nd: margin), on top of P12
+Before: flop-flop 25.7 (minn0 -> mci -> forward -> mcwa 26.1; mei[5]
+fo140 -> csel -> tst -> mclr 25.3; dhio -> drain head 25.7). After: 23.2
+flop-flop, 21.4 in (map -r; map's own worst is the drain head, 24.3).
+- meoh_q: M's entry one-hot from front's fxoh (64 flops, xmc_en group),
+  the 64:1 counter select's (csel); assertion syu_bar_cnt_meoh.
+- The forward's operands: AND-OR on one-hot cases (fc0, fc1, fc3, fc4) from
+  its own copies, mclr_f, mphn_f, minzn_f, mnz_f. They are kept INVERTED
+  (except mclr_f): Yosys merged same-valued (* keep *) copies into the
+  originals. Assertion syu_bar_cnt_fcopy.
+- gi2: an init leaves a need iff n != 0, so fg's init term, g2 and s2/s22's
+  flags read !minn0 with no compare (assertion syu_bar_cnt_gi2).
+- mn_q holds an init's n (fxax) as it enters M, so fd = mn, fn = mn
+  (assertion syu_bar_cnt_mninit).
+- mcwa_n from mclr_n's terms with the forward's carry (fsc) last
+  (assertion syu_bar_cnt_mcwa).
+- The drain head's one-hot (fto) goes through the slot select beside the
+  encoding: no decode.
+- wndp/wnd2p moved under mf_en (read only the cycle after pnv): CG-3 at
+  30% was over the module budget.
+- Tried and dropped: mc_q taking csum in mi1 (mci = mc): its 3-way D lost
+  the hold gate (CG-3 34%) and put pv at 23.6.

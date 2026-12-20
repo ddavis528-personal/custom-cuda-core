@@ -325,7 +325,7 @@ module syu_bar_cnt #(
   // lnz with M's exit forwarded: S5a (c)'s test from a flop at M).
   logic [NW-1:0]    msmko_q_cb01h;
   logic [NI-1:0]    mpre_q_cb01h;
-  logic [NS-1:0]    msoh_q_cb01h, mlow_q_cb01h;  // M's slot one-hot, and the slots below it
+  logic [NS-1:0]    msoh_q_cb01h;  // M's slot one-hot
   logic [NI-1:0]    mioh_q_cb01h;                // M's id one-hot
   logic             mnxf_q_cb01h;
   // P9: M holds an init's first cycle (mi1_k: mi1_o's copy); the pending
@@ -343,6 +343,14 @@ module syu_bar_cnt #(
   // M's other uses of mdf do not slow them.
   (* keep *) logic  mdfw_q_cb01h;
   (* keep *) logic  mdf_k_cb01h, mclr_k_cb01h, xhold_k_cb01h, mcwa_k_cb01h;
+  // The forward's own copies of M's kind flops, for its operand select
+  // alone (the originals fan out to the needs' selects: depth).
+  // (mph, minz and minn0's copies are kept inverted: synthesis merges a
+  // same-valued copy into its original, keep or not.)
+  (* keep *) logic  mclr_f_cb01h;
+  (* keep *) logic  mphn_f_cb01h;
+  (* keep *) logic  minzn_f_cb01h;
+  (* keep *) logic  mnz_f_cb01h;
   // The drain (P8): the head and its check bit, the test, its entry and bit.
   logic             dhn0_q_cb01h, dhck_q_cb01h, dtv_q_cb01h;
   logic [SW-1:0]    dtsl_q_cb01h;
@@ -410,7 +418,8 @@ module syu_bar_cnt #(
   // cycle); mewn: a count-rule arrive or an init writes it (mcn).
   // P9: an init's counter: X's (mc) for n = 0; for n != 0, its first
   // cycle's sum, which pc holds in its second (no pending count is of it
-  // then: M held the init).
+  // then: M held the init). (The forward selects its own, fci, from
+  // copies of the flops: depth.)
   logic [CW-1:0] mci_cb01h;
   assign mci_cb01h = minn0_q_cb01h ? mc_q_cb01h : pc_q_cb01h;
   logic [CW-1:0] mcd_cb01h, mcn_cb01h;
@@ -450,12 +459,16 @@ module syu_bar_cnt #(
   // entry's) >= n, from flops (its entry from cnt's lead, mei), and keeps
   // the sum in mc for its second cycle.
   logic [CW-1:0] csel_cb01h, csum_cb01h;
+  // meoh: M's entry one-hot (front's fxoh, flopped as M takes X's report;
+  // held with it), the counter select's, so no decode of mei fans out to
+  // the 64 entries (depth).
+  logic [NE-1:0] meoh_q_cb01h;
   logic [PW-1:0] pnm_cb01h;
   logic          tst_cb01h;
   always_comb begin
     csel_cb01h = '0;
     for (int e = 0; e < NE; e++)
-      csel_cb01h = csel_cb01h | (cnt_q_cb01h[CW*e +: CW] & {CW{mei_q_cb01h == EW'(e)}});
+      csel_cb01h = csel_cb01h | (cnt_q_cb01h[CW*e +: CW] & {CW{meoh_q_cb01h[e]}});
     pnm_cb01h  = pn_cb00h & {PW{pv_cb00h && pl_q_cb01h && pli_q_cb01h == mei_q_cb01h && !M_NOPEND}};
     csum_cb01h = cadd(csel_cb01h, pnm_cb01h);
     tst_cb01h  = ksadd3(AW'(csel_cb01h), AW'(pnm_cb01h), AW'(minn_q_cb01h))[AW];
@@ -494,12 +507,12 @@ module syu_bar_cnt #(
 
   // The test moves on when it applies or is dropped; the head moves to it
   // when it is free; a new head when the head moved or there was none:
-  // the lowest (slot, id) of the check set after M and the apply, the
-  // test's bit left out. The head and the test are kept one-hot too (slot
-  // and id), so the bits a new head never takes (the test's and the
-  // head's) need no decode. From the flops (A: per slot the lowest id,
-  // then the lowest slot with any) and M's set bits (in M's slot) apart:
-  // M's lowest wins when no bit of A lies below it.
+  // the lowest (slot, id) of the check set as the cycle starts, the head's
+  // and the test's bits left out (P12, SI-24: a bit M sets this cycle is
+  // a candidate from next cycle, from the flops). The head and the test
+  // are kept one-hot too (slot and id), so the bits a new head never takes
+  // need no decode. A: per slot the lowest id, then the lowest slot with
+  // any.
   logic          dtf_cb01h, dtld_cb01h, dtv_n_cb01h, dhnew_cb01h;
   logic [SW-1:0] dtsl_n_cb01h;
   logic [IW-1:0] dtid_n_cb01h;
@@ -538,16 +551,16 @@ module syu_bar_cnt #(
 
   logic [NS*NI-1:0] ex_cb01h, base_cb01h, pfo_cb01h;
   logic [NS-1:0]    sa_cb01h, fs_cb01h;
-  logic [NI-1:0]    ida_cb01h, msx_cb01h, ohm_cb01h, bm_cb01h, pfb_cb01h, exm_cb01h, mce_cb01h;
-  logic             anya_cb01h, anym_cb01h, winm_cb01h, bels_cb01h, wexit_cb01h, winit_cb01h;
-  logic [IW-1:0]    idae_cb01h, ohe_cb01h;
+  logic [NI-1:0]    ida_cb01h;
+  logic             anya_cb01h;
+  logic [IW-1:0]    idae_cb01h;
   logic [IW+1:0]    ftd_cb01h [NS];
   logic [SW-1:0]    fti_cb01h [NS];
+  logic [NI-1:0]    fto_cb01h [NS];
   logic [NS-1:0]    ftv_cb01h;
   logic [SW-1:0]    fsl_cb01h;
   logic             za_cb01h, fso_cb01h;
   logic [NS-1:0]    zs_cb01h, os_cb00h;
-  logic [NI-1:0]    xs_cb01h, xlo_cb01h;
   always_comb begin
     for (int s = 0; s < NS; s++) begin
       for (int i = 0; i < NI; i++)
@@ -562,30 +575,6 @@ module syu_bar_cnt #(
     end
     fs_cb01h   = sa_cb01h & ~pfx8(sa_cb01h);
     anya_cb01h = |sa_cb01h;
-    // M's bits, less the test's and the head's; the base in M's slot and
-    // the slots below it.
-    // (M's slot and id one-hot are X's, flopped: from cnt's flops alone.)
-    exm_cb01h = (dhio_q_cb01h & {NI{|(dhso_q_cb01h & msoh_q_cb01h)}}) |
-                (dtio_q_cb01h & {NI{!M_HEADSELF && (|(dtso_q_cb01h & msoh_q_cb01h))}});
-    bm_cb01h  = '0;
-    for (int s = 0; s < NS; s++) bm_cb01h = bm_cb01h | (base_cb01h[NI*s +: NI] & {NI{msoh_q_cb01h[s]}});
-    pfb_cb01h  = pfx16(bm_cb01h);
-    bels_cb01h = |(sa_cb01h & mlow_q_cb01h);
-    msx_cb01h  = mset_cb01h & ~exm_cb01h;
-    // Its lowest, when M wins (winm): an exit's from its candidates (the
-    // kind and live last), an init's its id.
-    xs_cb01h   = mpre_q_cb01h & used_cb01h & ~exm_cb01h;
-    xlo_cb01h  = xs_cb01h & ~pfx16(xs_cb01h);
-    ohm_cb01h  = mex_cb00h ? xlo_cb01h : mioh_q_cb01h;
-    ohe_cb01h  = mex_cb00h ? enc16(xlo_cb01h) : enc16(mioh_q_cb01h);
-    anym_cb01h = |msx_cb01h;
-    // M wins: one of its bits lies below every bit of A in its slot, and no
-    // slot below has any. Split by kind, the flops' part first (mset's
-    // terms, written apart so the inputs' part comes last).
-    mce_cb01h   = ~exm_cb01h & ~pfb_cb01h;
-    wexit_cb01h = mv_cb00h && mex_cb00h && live_cb01h && (|(mpre_q_cb01h & mce_cb01h & used_cb01h));
-    winit_cb01h = mnw0_cb01h && (|(mioh_q_cb01h & mce_cb01h));
-    winm_cb01h  = !bels_cb01h && (wexit_cb01h || winit_cb01h);
   end
 
   // ---- O2: the slot copy, its check bits and its count entries ----
@@ -663,7 +652,7 @@ module syu_bar_cnt #(
   end
   // The drain's next head, test bit and head bit (each check bit after M,
   // the apply and O2; a new head's is set until O2's op clears its slot).
-  logic          dhv_n_cb01h, dhn0_n_cb01h, dhck_n_cb01h, dtok_n_cb01h, dhaf_cb01h, dtaf_cb01h, nwaf_cb01h;
+  logic          dhv_n_cb01h, dhn0_n_cb01h, dhck_n_cb01h, dtok_n_cb01h, dhaf_cb01h, dtaf_cb01h;
   logic          zh_cb01h;
   logic [SW-1:0] dhsl_n_cb01h;
   logic [IW-1:0] dhid_n_cb01h;
@@ -698,19 +687,22 @@ module syu_bar_cnt #(
                       enc16(pfo_cb01h[NI*s +: NI])};
       ftv_cb01h[s] = sa_cb01h[s];
       fti_cb01h[s] = SW'(s);
+      fto_cb01h[s] = pfo_cb01h[NI*s +: NI];
     end
     for (int w = 1; w < NS; w = w * 2)
       for (int k = 0; k < NS; k = k + 2 * w) begin
         if (!ftv_cb01h[k]) begin
           ftd_cb01h[k] = ftd_cb01h[k + w];
           fti_cb01h[k] = fti_cb01h[k + w];
+          fto_cb01h[k] = fto_cb01h[k + w];
         end
         ftv_cb01h[k] = ftv_cb01h[k] || ftv_cb01h[k + w];
       end
-    // (Only the encoding goes through the selects; the one-hot is its
-    // decode, 0 when A has none.)
+    // (The one-hot goes through the selects beside the encoding, so the
+    // head's one-hot needs no decode (depth); 0 when A has none, as every
+    // slot's lowest is then 0.)
     idae_cb01h = ftd_cb01h[0][IW-1:0];
-    ida_cb01h  = (NI'(1) << idae_cb01h) & {NI{anya_cb01h}};
+    ida_cb01h  = fto_cb01h[0];
     za_cb01h   = ftd_cb01h[0][IW];
     fso_cb01h  = ftd_cb01h[0][IW + 1];
     fsl_cb01h  = fti_cb01h[0] & {SW{anya_cb01h}};
@@ -719,19 +711,13 @@ module syu_bar_cnt #(
                         !(|(os_cb00h & dhso_q_cb01h));
   assign dtaf_cb01h   = (dtok_q_cb01h || ((|(msoh_q_cb01h & dtso_q_cb01h)) && (|(mset_cb01h & dtio_q_cb01h)))) &&
                         !(|(os_cb00h & dtso_q_cb01h));
-  assign nwaf_cb01h   = winm_cb01h ? !(|(msoh_q_cb01h & os_cb00h)) : !fso_cb01h;
-  // (M's win, wm, selects last: A's next head and the hold first.)
-  logic wm_cb01h;
-  assign wm_cb01h     = dhnew_cb01h && winm_cb01h;
-  assign dhv_n_cb01h  = dhnew_cb01h ? (anya_cb01h || anym_cb01h) : 1'b1;
-  assign dhso_n_cb01h = (dhso_q_cb01h & {NS{!dhnew_cb01h}}) | (msoh_q_cb01h & {NS{wm_cb01h}}) |
-                        (fs_cb01h & {NS{dhnew_cb01h && !winm_cb01h}});
-  assign dhio_n_cb01h = (dhio_q_cb01h & {NI{!dhnew_cb01h}}) | (ohm_cb01h & {NI{wm_cb01h}}) |
-                        (ida_cb01h & {NI{dhnew_cb01h && !winm_cb01h}});
-  assign dhsl_n_cb01h = wm_cb01h ? msl_cb00h : dhnew_cb01h ? fsl_cb01h : dhsl_q_cb01h;
-  assign dhid_n_cb01h = wm_cb01h ? ohe_cb01h : dhnew_cb01h ? idae_cb01h : dhid_q_cb01h;
-  assign dhn0_n_cb01h = wm_cb01h || (dhnew_cb01h ? za_cb01h : zh_cb01h);
-  assign dhck_n_cb01h = wm_cb01h ? !(|(msoh_q_cb01h & os_cb00h)) : dhnew_cb01h ? !fso_cb01h : dhaf_cb01h;
+  assign dhv_n_cb01h  = dhnew_cb01h ? anya_cb01h : 1'b1;
+  assign dhso_n_cb01h = (dhso_q_cb01h & {NS{!dhnew_cb01h}}) | (fs_cb01h & {NS{dhnew_cb01h}});
+  assign dhio_n_cb01h = (dhio_q_cb01h & {NI{!dhnew_cb01h}}) | (ida_cb01h & {NI{dhnew_cb01h}});
+  assign dhsl_n_cb01h = dhnew_cb01h ? fsl_cb01h : dhsl_q_cb01h;
+  assign dhid_n_cb01h = dhnew_cb01h ? idae_cb01h : dhid_q_cb01h;
+  assign dhn0_n_cb01h = dhnew_cb01h ? za_cb01h : zh_cb01h;
+  assign dhck_n_cb01h = dhnew_cb01h ? !fso_cb01h : dhaf_cb01h;
   assign dtok_n_cb01h = dtld_cb01h ? dhaf_cb01h : dtaf_cb01h;
   assign dtso_n_cb01h = dtld_cb01h ? dhso_q_cb01h : dtso_q_cb01h & {NS{mcomp_cb01h}};
   assign dtio_n_cb01h = dtld_cb01h ? dhio_q_cb01h : dtio_q_cb01h & {NI{mcomp_cb01h}};
@@ -773,7 +759,7 @@ module syu_bar_cnt #(
   // M's write as X sees it: a default arrive (counter only: X's n = 0), a
   // count arrive with no phase (counter += p), its final phase (counter =
   // the remainder), an init (n, and counter 0 if it completes).
-  logic          fwd_cb01h, fz_cb01h, fph_cb01h, fmo_cb01h;
+  logic          fwd_cb01h, fz_cb01h, fph_cb01h, fmo_cb01h, fsc_cb01h, fgw_cb01h;
   logic [PW-1:0] fr_cb01h;    // the forward's remainder: the phase sum's low bits, whichever branch (p + a + b - n)
   logic [CW-1:0] fn_cb01h, fc_cb01h, fic_cb01h;
   always_comb begin
@@ -781,13 +767,14 @@ module syu_bar_cnt #(
     logic [CW:0]   k02, k12, k22;
     logic          g0, g2, fg;
     logic [AW-1:0] fa, fb, fd1, fd2;
+    logic          fc0, fc1, fc3, fc4;
     logic [AW:0]   fs1, fs2;
     logic [PW-1:0] s0, s1, s2, s3, s02, s12, s22, s32;
     fwd_cb01h = mv_cb00h && ment_cb00h == fxent_cb00h && !M_NOFWD &&
                 (mda_cb01h || mcn0_cb01h || mfin_cb01h || mnw_cb01h);
     fic_cb01h = mci_cb01h & {CW{!mclr_q_cb01h}};   // an init's counter after it
     fz_cb01h  = mda_cb01h || (mnw_cb01h && minn0_q_cb01h);
-    fn_cb01h  = (minn_q_cb01h & {CW{mnw_cb01h}}) | (mn_q_cb01h & {CW{!mnw_cb01h}});
+    fn_cb01h  = mn_q_cb01h;   // (an init's n, as mn holds it)
     fc_cb01h  = (mcd_cb01h & {CW{mda_cb01h}}) | ((mc_q_cb01h + CW'(mp_q_cb01h)) & {CW{mcn0_cb01h}}) |
                 (CW'(rema_cb01h) & {CW{mfin_cb01h}}) |
                 (fic_cb01h & {CW{!mda_cb01h && !mcn0_cb01h && !mfin_cb01h}});
@@ -804,15 +791,13 @@ module syu_bar_cnt #(
     // selects last.)
     k2  = mclr_q_cb01h ? minn_q_cb01h : CW'(ksadd(AW'(minn_q_cb01h), ~AW'(mci_cb01h), 1'b1));
     k22 = mclr_q_cb01h ? {minn_q_cb01h, 1'b0} : (CW+1)'(ksadd(AW'({minn_q_cb01h, 1'b0}), ~AW'(mci_cb01h), 1'b1));
-    g2  = mclr_q_cb01h ? minn_q_cb01h != '0 : !kge(AW'(mci_cb01h), AW'(minn_q_cb01h));
+    g2  = !minn0_q_cb01h;   // (gi2, as fg's)
     s0  = sat6((CW+1)'(k0), g0);  s02 = sat6(k02, g0);
     s1  = sat6((CW+1)'(k1), 1'b1); s12 = sat6(k12, 1'b1);
-    s2  = mclr_q_cb01h ? sat6((CW+1)'(minw_q_cb01h), minw_q_cb01h != '0) :
-                         sat6((CW+1)'(CW'(ksadd(AW'(minw_q_cb01h), ~AW'(mci_cb01h), 1'b1))),
-                              !kge(AW'(mci_cb01h), AW'(minw_q_cb01h)));
-    s22 = mclr_q_cb01h ? sat6({minw_q_cb01h, 1'b0}, minw_q_cb01h != '0) :
-                         sat6((CW+1)'(ksadd(AW'({minw_q_cb01h, 1'b0}), ~AW'(mci_cb01h), 1'b1)),
-                              !kge(AW'(mci_cb01h), AW'(minw_q_cb01h)));
+    s2  = mclr_q_cb01h ? sat6((CW+1)'(minw_q_cb01h), !minn0_q_cb01h) :
+                         sat6((CW+1)'(CW'(ksadd(AW'(minw_q_cb01h), ~AW'(mci_cb01h), 1'b1))), !minn0_q_cb01h);
+    s22 = mclr_q_cb01h ? sat6({minw_q_cb01h, 1'b0}, !minn0_q_cb01h) :
+                         sat6((CW+1)'(ksadd(AW'({minw_q_cb01h, 1'b0}), ~AW'(mci_cb01h), 1'b1)), !minn0_q_cb01h);
     s3  = sat6((CW+1)'(mn_q_cb01h), mn_q_cb01h != '0); s32 = sat6({mn_q_cb01h, 1'b0}, mn_q_cb01h != '0);
     // A phase: 0 < need <= p, as counter < n and counter + p >= n; another:
     // counter + p >= 2n (one carry chain each).
@@ -820,20 +805,26 @@ module syu_bar_cnt #(
     // operands (an init, a count-rule arrive's final phase, else its
     // count), and the guard, fg, which reads M's kind and never fxp, ANDs
     // in at the end. Where no guard holds, the remainder is unread.)
-    if (!minz_q_cb01h && !mph_q_cb01h) begin
-      fa = AW'(mc_q_cb01h);  fb = AW'(mp_q_cb01h); fd1 = AW'(mn_q_cb01h);   fd2 = AW'({mn_q_cb01h, 1'b0});
-    end else if (!minz_q_cb01h) begin
-      fa = AW'(rema_cb01h);  fb = '0;              fd1 = AW'(mn_q_cb01h);   fd2 = AW'({mn_q_cb01h, 1'b0});
-    end else if (mclr_q_cb01h) begin
-      fa = '0;               fb = '0;              fd1 = AW'(minn_q_cb01h); fd2 = AW'({minn_q_cb01h, 1'b0});
-    end else begin
-      fa = AW'(mci_cb01h);   fb = '0;              fd1 = AW'(minn_q_cb01h); fd2 = AW'({minn_q_cb01h, 1'b0});
-    end
-    fg = (mcn0_cb01h && g0) || mfin_cb01h ||
-         (mnw_cb01h && (mclr_q_cb01h ? minn_q_cb01h != '0 : !kge(AW'(mci_cb01h), AW'(minn_q_cb01h))));
+    // The cases, one-hot from the copies: a count-rule arrive's count
+    // (fc0), its phase (fc1), an n = 0 init (fc3), an init's second cycle
+    // (fc4); an init that completes (minz, mclr) adds nothing.
+    fc0 = minzn_f_cb01h && mphn_f_cb01h;
+    fc1 = minzn_f_cb01h && !mphn_f_cb01h;
+    fc3 = !minzn_f_cb01h && !mclr_f_cb01h && !mnz_f_cb01h;
+    fc4 = !minzn_f_cb01h && !mclr_f_cb01h && mnz_f_cb01h;
+    fa  = (AW'(mc_q_cb01h) & {AW{fc0 || fc3}}) | (AW'(rema_cb01h) & {AW{fc1}}) | (AW'(pc_q_cb01h) & {AW{fc4}});
+    fb  = AW'(mp_q_cb01h) & {AW{fc0}};
+    fd1 = AW'(mn_q_cb01h);   // n, an init's included
+    fd2 = AW'({mn_q_cb01h, 1'b0});
+    // An init leaves a need iff n != 0 (gi2): an n = 0 init never clears,
+    // and counter >= 0; an n != 0 init's second cycle clears iff its first
+    // found counter >= n (tst), so uncleared, its counter (pc) is below n.
+    fg = (mcn0_cb01h && g0) || mfin_cb01h || (mnw_cb01h && mnz_f_cb01h);
     fs1 = ksadd4x(fa, fb, fd1, AW'(fxp_cb00h));
     fs2 = ksadd4x(fa, fb, fd2, AW'(fxp_cb00h));
     fph_cb01h = fg && fs1[AW];
+    fsc_cb01h = fs1[AW];
+    fgw_cb01h = fg;
     fr_cb01h  = fs1[PW-1:0];
     fmo_cb01h = fg && fs2[AW];
     // M's write's need and need2 as kept (63 for a default arrive's, n = 0;
@@ -884,7 +875,7 @@ module syu_bar_cnt #(
   logic [NW-1:0] xsmk_cb01h;
   logic [NI-1:0] xpre_cb01h;
   logic [NW-1:0] xwoh_cb00h;
-  logic [NS-1:0] xsoh_cb00h, xslw_cb00h;
+  logic [NS-1:0] xsoh_cb00h;
   logic [NW-1:0] xsmq_cb01h;
   logic [NI-1:0] xioh_cb00h;
   always_comb begin
@@ -904,7 +895,6 @@ module syu_bar_cnt #(
     for (int v = 0; v < NW; v++) xwoh_cb00h[v] = fxw_cb00h == WW'(v);
     for (int s = 0; s < NS; s++) begin
       xsoh_cb00h[s] = fxsl_cb00h == SW'(s);
-      xslw_cb00h[s] = SW'(s) < fxsl_cb00h;
     end
     for (int i = 0; i < NI; i++) xioh_cb00h[i] = fxid_cb00h == IW'(i);
   end
@@ -949,7 +939,10 @@ module syu_bar_cnt #(
   assign mph_n_cb01h  = hold_cb01h || (!fwd_cb01h && xphs_cb01h) || (fwd_cb01h && fph_cb01h);
   // mcwa: M's next is a count-rule arrive phase (a held report is one).
   logic mcwa_n_cb01h;
-  assign mcwa_n_cb01h = mclr_n_cb01h && !mi1_q_cb01h && (hold_cb01h || xar_cb00h);
+  // (mclr_n's terms with mi1's dropped, which mcwa never is; the
+  // forward's carry, the latest, ANDs in last: depth.)
+  assign mcwa_n_cb01h = gh_cb01h || (gxa_cb01h && !mi1_q_cb01h && !fwd_cb01h && xphs_cb01h) ||
+                        ((gxa_cb01h && !mi1_q_cb01h && fwd_cb01h && fgw_cb01h) && fsc_cb01h);
   logic mclr_r_cb01h;   // the same, as the rule reads (the assertion's)
   assign mclr_r_cb01h = nv_cb01h && !nkill_cb01h &&
                         ((hold_cb01h && !mi1_q_cb01h) || (mi1_q_cb01h && tst_cb01h) ||
@@ -1033,17 +1026,6 @@ module syu_bar_cnt #(
       pnv_q_cb01h   <= pnv_n_cb01h;
     end
   end
-  // M's kept needs, on a count-rule entry's or an init's lead (read only
-  // while pnv).
-  always_ff @(posedge syu_core_clk) begin
-    if (rst_r01h) begin
-      wndp_q_cb01h  <= '1;
-      wnd2p_q_cb01h <= '1;
-    end else if (wn_en_cb01h) begin
-      wndp_q_cb01h  <= wndp_cb01h;
-      wnd2p_q_cb01h <= wnd2p_cb01h;
-    end
-  end
 
   // P9: M's entry's counter after this cycle (its pending add in), on the
   // pending count's lead (M holds a default-rule arrive or init).
@@ -1068,6 +1050,7 @@ module syu_bar_cnt #(
       mdf_q_cb01h   <= 1'b0;
       mdfw_q_cb01h  <= 1'b0;
       mclr_q_cb01h  <= 1'b0;
+      mclr_f_cb01h  <= 1'b0;
       mnxf_q_cb01h  <= 1'b0;
       xhold_q_cb01h <= 1'b0;
       mcwa_q_cb01h  <= 1'b0;
@@ -1085,6 +1068,7 @@ module syu_bar_cnt #(
       mdf_q_cb01h   <= mdf_n_cb01h;
       mdfw_q_cb01h  <= mdf_n_cb01h;
       mclr_q_cb01h  <= mclr_n_cb01h;
+      mclr_f_cb01h  <= mclr_n_cb01h;
       mnxf_q_cb01h  <= nnxf_cb01h;
       xhold_q_cb01h <= nmore_cb01h;
       mcwa_q_cb01h  <= mcwa_n_cb01h;
@@ -1094,6 +1078,18 @@ module syu_bar_cnt #(
       mclr_k_cb01h  <= mclr_n_cb01h;
       xhold_k_cb01h <= nmore_cb01h;
       mcwa_k_cb01h  <= mcwa_n_cb01h;
+    end
+  end
+  // M's kept needs, read only the cycle after pnv (pne), which wn_en
+  // qualifies: under M's control gate (mf_en covers wn_en), whose group
+  // changes often enough; under wn_en alone they changed on 30% (CG-3).
+  always_ff @(posedge syu_core_clk) begin
+    if (rst_r01h) begin
+      wndp_q_cb01h  <= '1;
+      wnd2p_q_cb01h <= '1;
+    end else if (mf_en_cb01h) begin
+      wndp_q_cb01h  <= wndp_cb01h;
+      wnd2p_q_cb01h <= wnd2p_cb01h;
     end
   end
 
@@ -1151,11 +1147,13 @@ module syu_bar_cnt #(
       mrem_q_cb01h  <= '0;
       mrem_k_cb01h  <= '0;
       mph_q_cb01h   <= 1'b0;
+      mphn_f_cb01h  <= 1'b1;
       mfst_q_cb01h  <= 1'b0;
     end else if (xm_en_cb01h) begin
       mrem_q_cb01h  <= hold_cb01h ? remb_cb01h : xrem_cb01h;
       mrem_k_cb01h  <= hold_cb01h ? remb_cb01h : xrem_cb01h;
       mph_q_cb01h   <= mph_n_cb01h;
+      mphn_f_cb01h  <= !mph_n_cb01h;
       mfst_q_cb01h  <= !hold_cb01h;
     end
   end
@@ -1168,8 +1166,11 @@ module syu_bar_cnt #(
       mp_q_cb01h    <= '0;
       mn_q_cb01h    <= '0;
       mc_q_cb01h    <= '0;
+      meoh_q_cb01h  <= '0;
       mnl_q_cb01h   <= 1'b0;
       minz_q_cb01h  <= 1'b0;
+      minzn_f_cb01h <= 1'b1;
+      mnz_f_cb01h   <= 1'b1;
       minn_q_cb01h  <= '0;
       minw_q_cb01h  <= '0;
       minn0_q_cb01h <= 1'b0;
@@ -1177,14 +1178,17 @@ module syu_bar_cnt #(
       msmko_q_cb01h <= '0;
       mpre_q_cb01h  <= '0;
       msoh_q_cb01h  <= '0;
-      mlow_q_cb01h  <= '0;
       mioh_q_cb01h  <= '0;
     end else if (xmc_en_cb01h) begin
       mp_q_cb01h    <= hold_cb01h ? mp_q_cb01h : fxp_cb00h;
-      mn_q_cb01h    <= hold_cb01h ? mn_q_cb01h : xn_cb01h;
+      // (An init's n, so the forward's need is mn whatever M holds.)
+      mn_q_cb01h    <= hold_cb01h ? mn_q_cb01h : xinz_cb00h ? fxax_cb00h : xn_cb01h;
       mc_q_cb01h    <= hold_cb01h ? mc_q_cb01h : xc_cb01h;
+      meoh_q_cb01h  <= hold_cb01h ? meoh_q_cb01h : fxoh_cb00h;
       mnl_q_cb01h   <= hold_cb01h ? mnl_q_cb01h : xnl_cb00h;
       minz_q_cb01h  <= hold_cb01h ? minz_q_cb01h : xinz_cb00h;
+      minzn_f_cb01h <= hold_cb01h ? minzn_f_cb01h : !xinz_cb00h;
+      mnz_f_cb01h   <= hold_cb01h ? mnz_f_cb01h : fxax_cb00h != '0;
       minn_q_cb01h  <= hold_cb01h ? minn_q_cb01h : fxax_cb00h;
       minw_q_cb01h  <= hold_cb01h ? minw_q_cb01h : fxax_cb00h;
       minn0_q_cb01h <= hold_cb01h ? minn0_q_cb01h : fxax_cb00h == '0;
@@ -1192,7 +1196,6 @@ module syu_bar_cnt #(
       msmko_q_cb01h <= hold_cb01h ? msmko_q_cb01h : xsmk_cb01h & ~xwoh_cb00h;
       mpre_q_cb01h  <= hold_cb01h ? mpre_q_cb01h : xpre_cb01h;
       msoh_q_cb01h  <= hold_cb01h ? msoh_q_cb01h : xsoh_cb00h;
-      mlow_q_cb01h  <= hold_cb01h ? mlow_q_cb01h : xslw_cb00h;
       mioh_q_cb01h  <= hold_cb01h ? mioh_q_cb01h : xioh_cb00h;
     end
   end
@@ -1357,6 +1360,9 @@ module syu_bar_cnt #(
                                   dtio_q_cb01h == (dtv_q_cb01h ? NI'(1) << dtid_q_cb01h : '0))
   // mclr's AND-OR is the rule's.
   `CCV_ASSERT(syu_bar_cnt_mclr, mclr_n_cb01h == mclr_r_cb01h)
+  `CCV_ASSERT(syu_bar_cnt_mcwa, mcwa_n_cb01h == (mclr_n_cb01h && !mi1_q_cb01h && (hold_cb01h || xar_cb00h)))
+  // An init in M has its n in mn (the forward's need).
+  `CCV_ASSERT(syu_bar_cnt_mninit, !(mv_cb00h && min_cb00h) || mn_q_cb01h == minn_q_cb01h)
   // The kept needs are the entries'.
   logic ndok_cb01h;
   always_comb begin
@@ -1406,6 +1412,14 @@ module syu_bar_cnt #(
   `CCV_ASSERT(syu_bar_cnt_mflead, mf_en_cb01h || !(mel_n_cb01h || msl_l_n_cb01h || mclr_n_cb01h ||
                                                   nnxf_cb01h || nmore_cb01h || gxi_cb01h))
   // M's entry as cnt's lead flop holds it is pipe's, whenever M writes one.
+  // gi2: an init's second cycle (or an n = 0 init) leaves a need iff
+  // n != 0 (fg, g2 and s2 read it so, without the compare).
+  `CCV_ASSERT(syu_bar_cnt_gi2, !mnw_cb01h || ((mclr_q_cb01h ? minn_q_cb01h != '0 : !kge(AW'(mci_cb01h), AW'(minn_q_cb01h))) == !minn0_q_cb01h))
+  // The forward's copies match their originals.
+  `CCV_ASSERT(syu_bar_cnt_fcopy, mclr_f_cb01h == mclr_q_cb01h && mphn_f_cb01h == !mph_q_cb01h &&
+              minzn_f_cb01h == !minz_q_cb01h && mnz_f_cb01h == !minn0_q_cb01h)
+  // meoh is mei, one-hot, whenever M holds an entry's report.
+  `CCV_ASSERT(syu_bar_cnt_meoh, !(mv_cb00h && (mar_cb00h || min_cb00h)) || meoh_q_cb01h == NE'(1) << mei_q_cb01h)
   `CCV_ASSERT(syu_bar_cnt_mei, !(mv_cb00h && (mar_cb00h || min_cb00h)) || (mel_q_cb01h && mei_q_cb01h == ment_cb00h))
   // P9: pipe's pending count is of the entry cnt's lead names, an entry
   // under the default rule; an init's first cycle is M's init.

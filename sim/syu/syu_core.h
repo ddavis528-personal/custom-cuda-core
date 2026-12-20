@@ -162,6 +162,11 @@ struct Knobs {
   /// the second applying n and any completion. CCV_SYU_P9=0 counts in
   /// place, for the cycle comparison only.
   bool p9 = true;
+  /// SI-24 (P12): a check bit M sets enters the check set at once (D's
+  /// P7 hold sees it), but becomes a drain candidate a cycle later, as an
+  /// ordinary bit. CCV_SYU_P12=0 lets it win the drain's head at once, for
+  /// the cycle comparison only.
+  bool p12 = true;
   /// S17 (P6): bnd_rx of ccv_ooe_syu_bar's and ccv_rau_syu_alloc's
   /// receiving ends (params/links.json), 1 where the wrapper's boundary flop
   /// is R. D takes a message at arrived + 1 - bnd_rx: at landing behind a
@@ -328,6 +333,7 @@ struct Stats {
   uint64_t x_hold_mcw = 0;             ///< cycles X held behind M's count-rule write to its row (P10)
   uint64_t check_wait_peak = 0;        ///< the longest a check bit waited for its drain
   uint64_t d_hold_check_peak = 0;      ///< the longest one check hold (S5a (j))
+  uint64_t op_wait_peak = 0;           ///< P11: the most takes an op waited at D behind reports
   std::array<uint64_t, kChans> sent{}, credit_stall{};
   std::array<uint64_t, kChans> p5_wait{};   ///< cycles P5 kept the lowest candidate from winning
   uint64_t p5_wait_max = 0;                 ///< the longest run of cycles P5 kept one context from winning
@@ -468,6 +474,7 @@ private:
   OpStage o1_, o2_;
   std::array<uint64_t, kCtx> op1_take_{};   ///< D's last op 1 take for a context, + 1 (0: none)
   std::array<std::array<uint64_t, kIds>, kSlots> check_since_{};   ///< when a check bit was set
+  std::array<uint16_t, kSlots> check_new_{};   ///< P12: the check bits M set this cycle (not yet drain candidates)
   /// S14 (P8): the drain's head (syu_bar_cnt's flop) and its test (row's
   /// flop): dead, the CTA's last warp gone (S5a (c)); comp, the default
   /// rule completes, with w the slot's first context.
@@ -488,6 +495,10 @@ private:
   std::deque<Report> barq_;
   std::deque<AllocOp> opq_;
   unsigned bar_taken_ = 0, op_taken_ = 0;
+  /// P11 (SI-23): an op D passed over for a report goes first at the next
+  /// take; op_wait_ counts the takes the front op has waited.
+  bool op_defer_ = false;
+  uint64_t op_wait_ = 0;
   std::deque<Send> cru_q_;          ///< A's cru slot: counts and 0s, in order
   unsigned cru_reserved_ = 0;       ///< cru messages D has promised a credit
   /// S16: what D reads, ans's flop: the cru credits less the queued

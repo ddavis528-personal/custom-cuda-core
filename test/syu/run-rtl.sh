@@ -63,7 +63,7 @@ done
 test/syu/cg-build.sh syu_front "$out/front" >"$out/front-build.log" 2>&1 || { tail -20 "$out/front-build.log"; exit 1; }
 ftraces=("$out"/front/trace/*.syft)
 "$out/front/tb" "${ftraces[@]}" | tail -1
-for m in FRONT_OPFIRST FRONT_NOLA FRONT_NOFRSV FRONT_KILLKEEP FRONT_LATE FRONT_NODROP; do
+for m in FRONT_OPFIRST FRONT_NOAGE FRONT_PGRP FRONT_NOLA FRONT_NOFRSV FRONT_KILLKEEP FRONT_LATE FRONT_NODROP; do
   test/syu/cg-build.sh syu_front "$out/front-$m" "CCV_MUT_$m" >"$out/front-$m-build.log" 2>&1 ||
     { echo "syu-rtl: mutant $m does not build"; tail -20 "$out/front-$m-build.log"; exit 1; }
   if "$out/front-$m/tb" "${ftraces[@]}" >"$out/front-$m.log" 2>&1; then

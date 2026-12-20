@@ -118,6 +118,7 @@ module syu_front #(
   output logic [LM-1:0]         fxis_o_cb01h,
   output logic [LM-1:0]         fxgu_o_cb01h,
   output logic [LM-1:0]         fxax_o_cb01h,
+  output logic [5:0]            fxp_o_cb01h,         // fx's p, pop(issue & guard): cnt's (re:SI-22, SA-30 withdrawn)
   output logic                  fxhd_o_cb01h,
   output logic [EW-1:0]         fxent_o_cb01h,       // base[slot] + id
   output logic [NBE-1:0]    fxoh_o_cb01h,        // the entry, one-hot (cnt's select)
@@ -190,6 +191,16 @@ module syu_front #(
 `else
   localparam bit M_NODROP = 1'b0;
 `endif
+`ifdef CCV_MUT_FRONT_PGRP
+  localparam bit M_PGRP = 1'b1;       // p's top 8-lane group not counted
+`else
+  localparam bit M_PGRP = 1'b0;
+`endif
+`ifdef CCV_MUT_FRONT_NOAGE
+  localparam bit M_NOAGE = 1'b1;      // P11 off: a passed-over op keeps landing order
+`else
+  localparam bit M_NOAGE = 1'b0;
+`endif
 `ifdef CCV_MUT_FRONT_OPFIRST
   localparam bit M_OPFIRST = 1'b1;    // an op overtakes an older report
 `else
@@ -253,10 +264,22 @@ module syu_front #(
   // ---- The queues ----
   // Flat vectors (CCV-L26): entry e's payload at [BPW*e +: BPW].
   logic [CD*BPW-1:0] bq_q_cb01h;     // the bar queue's entries
+  // p, the popcount of issue & guard, split across landing and R (SA,
+  // re:SI-22, SYU tab rev 135; a whole count at R had no margin): a
+  // report's four 8-lane counts as it lands, into its entry (pq), D's take
+  // moves them to fr (frp) with its fields, and R adds the four into fx
+  // (fxp). The mutant PGRP drops the top group.
+  logic [CD*16-1:0]  pq_q_cb01h;     // each entry's four 8-lane counts
+  logic [15:0]       pl_cb00h;       // the landing report's
+  always_comb
+    for (int g = 0; g < 4; g++)
+      pl_cb00h[4*g +: 4] = (M_PGRP && g == 3) ? 4'd0 :
+                           4'($countones(bar_payload_cb00h[B_IS + 8*g +: 8] & bar_payload_cb00h[B_GU + 8*g +: 8]));
   logic [CD*OPW-1:0] oq_q_cb01h;     // the op queue's
   logic [CD-1:0]     bv_q_cb01h, ov_q_cb01h;   // their valid bits
   logic [CD-1:0]     kq_q_cb01h;               // each entry's bit of the kill's mask
   (* keep *) logic   qne_k_cb01h;              // qne_o: a queued report (NGD-7)
+  logic              opd_q_cb01h;              // P11: the oldest op was passed over for a report
   logic [NP-1:0]     ag_q_cb01h;     // the age matrix
 
   // The lowest free entry, written by the message landing this cycle
@@ -270,6 +293,7 @@ module syu_front #(
   for (genvar e = 0; e < CD; e++) begin : g_q
     logic           bq_en_cb01h, oq_en_cb01h;
     logic [BPW-1:0] bq_cb01h;
+    logic [15:0]    pq_cb01h;
     logic [OPW-1:0] oq_cb01h;
     assign bq_en_cb01h = wb_cb01h[e];
     assign oq_en_cb01h = wo_cb01h[e];
@@ -277,6 +301,11 @@ module syu_front #(
       if (rst_r01h)         bq_cb01h <= '0;
       else if (bq_en_cb01h) bq_cb01h <= bar_payload_cb00h;
     end
+    always_ff @(posedge syu_core_clk) begin
+      if (rst_r01h)         pq_cb01h <= '0;
+      else if (bq_en_cb01h) pq_cb01h <= pl_cb00h;
+    end
+    assign pq_q_cb01h[16*e +: 16] = pq_cb01h;
     always_ff @(posedge syu_core_clk) begin
       if (rst_r01h)         oq_cb01h <= '0;
       else if (oq_en_cb01h) oq_cb01h <= op_payload_cb00h;
@@ -406,7 +435,9 @@ module syu_front #(
 
   // rb: the oldest report; ob: the oldest op. nb (op j at [NB*j +: NB]):
   // the reports older than op j. The oldest op goes only with no report
-  // older (opf; P10: never behind a report D takes).
+  // older (opf; P10: never behind a report D takes), or (P11, re:SI-23)
+  // when D passed it over for a report at the last take (opd), unless X
+  // holds: then a report may still go, and the op waits for X.
   logic [NB-1:0]    rb_cb01h, ob_cb01h, z_cb01h;
   logic [NB*NB-1:0] nb_cb01h;
   always_comb
@@ -423,7 +454,6 @@ module syu_front #(
     end
   logic opf_cb01h, rf_cb01h;
   assign opf_cb01h = |(ob_cb01h & z_cb01h);
-  assign rf_cb01h  = (|bc_cb01h) && !opf_cb01h;
 
   // The cru test: cfree less D's reservation last cycle (frsv), >= 1.
   logic cfok_cb01h;
@@ -479,6 +509,10 @@ module syu_front #(
   assign rhold_cb01h   = frv_q_cb01h && hold_cb01h && !(kact_q_cb01h && kfr_q_cb01h);
   assign rhold_d_cb01h = frv_h_cb01h && hold_d_cb01h && !(kact_h_cb01h && kfr_h_cb01h);
   assign frmv_cb01h    = frv_q_cb01h && !hold_cb01h && !(kact_q_cb01h && kfr_q_cb01h);
+  // rf: a report goes next. opd implies a valid op (ops are never voided),
+  // so opd alone stands for ob's; the deferred op goes ahead of any report
+  // unless X holds (P11).
+  assign rf_cb01h      = (|bc_cb01h) && !opf_cb01h && !(opd_q_cb01h && !M_NOAGE && !hold_cb01h);
   // tko: the oldest op goes first (opf), never behind a report (P10), and
   // not while X holds (O1 holds with it). The mutant OPFIRST lets any op
   // overtake.
@@ -490,23 +524,28 @@ module syu_front #(
   logic rbk_cb01h;   // the oldest report is blocked
   assign rbk_cb01h  = |(sd_cb01h & blk_cb01h);
   assign tkr_cb01h  = !rhold_cb01h && rf_cb01h && !rbk_cb01h;
-  assign tko_cb01h  = !hold_cb01h && (M_OPFIRST ? (|oc_cb01h) : opf_cb01h);
+  assign tko_cb01h  = !hold_cb01h && (M_OPFIRST ? (|oc_cb01h) : (opf_cb01h || (opd_q_cb01h && !M_NOAGE)));
   assign tr_cb01h   = rb_cb01h & {NB{tkr_cb01h}};
   assign to_cb01h   = ob_cb01h & {NB{tko_cb01h}};
   assign iss_cb01h  = tkr_cb01h && !(|(sd_cb01h & drop_cb01h));
 
   // The oldest report's fields (AND-OR on sd).
   logic [BPW-1:0] sb_cb01h;
+  logic [15:0]    sp_cb01h;
+  logic [NB*16-1:0] pp_cb01h;
+  assign pp_cb01h = {pl_cb00h, pq_q_cb01h};
   logic [EW-1:0]  se_cb01h;
   logic [NBE-1:0] seoh_cb01h;   // se one-hot: each candidate's decoded, then sd
   logic           scru_cb01h, sla_cb01h, schg_cb01h, skm_cb01h;
   always_comb begin
     sb_cb01h = '0;
+    sp_cb01h = '0;
     se_cb01h = '0;
     seoh_cb01h = {{(NBE-1){1'b0}}, !(|sd_cb01h)};   // none: se's 0
     for (int i = 0; i < NB; i++) begin
       seoh_cb01h |= (NBE'(1) << ent_cb01h[EW*i +: EW]) & {NBE{sd_cb01h[i]}};
       sb_cb01h |= bp_cb01h[BPW*i +: BPW] & {BPW{sd_cb01h[i]}};
+      sp_cb01h |= pp_cb01h[16*i +: 16] & {16{sd_cb01h[i]}};
       se_cb01h |= ent_cb01h[EW*i +: EW] & {EW{sd_cb01h[i]}};
     end
   end
@@ -535,17 +574,23 @@ module syu_front #(
                       (wb_cb01h & {CD{!(tr_cb01h[CD] || kvd_cb01h[CD])}});
   assign ov_n_cb01h = (ov_q_cb01h & ~to_cb01h[CD-1:0]) | (wo_cb01h & {CD{!to_cb01h[CD]}});
   assign qv_en_cb01h = vb_q_cb01h || vo_q_cb01h || (|bv_q_cb01h) || (|ov_q_cb01h);
+  // P11: set when D takes a report with an eligible op waiting (P10 takes
+  // one message a cycle); cleared when the op goes.
+  logic opd_n_cb01h;
+  assign opd_n_cb01h = (tkr_cb01h && (|oc_cb01h)) || (opd_q_cb01h && !tko_cb01h);
   always_ff @(posedge syu_core_clk) begin
     if (rst_r01h) begin
       bv_q_cb01h <= '0;
       ov_q_cb01h <= '0;
       kq_q_cb01h <= '0;
       qne_k_cb01h <= 1'b0;
+      opd_q_cb01h <= 1'b0;
     end else if (qv_en_cb01h) begin
       bv_q_cb01h <= bv_n_cb01h;
       ov_q_cb01h <= ov_n_cb01h;
       kq_q_cb01h <= kq_n_cb01h;
       qne_k_cb01h <= |bv_n_cb01h;
+      opd_q_cb01h <= opd_n_cb01h;
     end
   end
 
@@ -582,6 +627,7 @@ module syu_front #(
   logic [2:0]     frkd_q_cb01h;
   (* keep *) logic frc_k_cb01h;   // frc_o's: fr's kind is an arrive (0), exit (3) or init (7)
   logic [LM-1:0]  fris_q_cb01h, frgu_q_cb01h, frax_q_cb01h;
+  logic [15:0]    frp_q_cb01h;
   logic           frhd_q_cb01h;
   logic [EW-1:0]  frent_q_cb01h;
   logic           frd_en_cb01h;
@@ -598,6 +644,7 @@ module syu_front #(
       fris_q_cb01h  <= '0;
       frgu_q_cb01h  <= '0;
       frax_q_cb01h  <= '0;
+      frp_q_cb01h   <= '0;
       frhd_q_cb01h  <= 1'b0;
       frent_q_cb01h <= '0;
     end else if (frd_en_cb01h) begin
@@ -614,6 +661,7 @@ module syu_front #(
       fris_q_cb01h  <= (fris_q_cb01h & {LM{rhold_d_cb01h}})  | (sb_cb01h[B_IS +: LM] & {LM{!rhold_d_cb01h}});
       frgu_q_cb01h  <= (frgu_q_cb01h & {LM{rhold_d_cb01h}})  | (sb_cb01h[B_GU +: LM] & {LM{!rhold_d_cb01h}});
       frax_q_cb01h  <= (frax_q_cb01h & {LM{rhold_d_cb01h}})  | (sb_cb01h[B_PH +: LM] & {LM{!rhold_d_cb01h}});
+      frp_q_cb01h   <= (frp_q_cb01h & {16{rhold_d_cb01h}})   | (sp_cb01h & {16{!rhold_d_cb01h}});
       frhd_q_cb01h  <= (frhd_q_cb01h && rhold_d_cb01h)        || (sb_cb01h[0] && !rhold_d_cb01h);
       frent_q_cb01h <= (frent_q_cb01h & {EW{rhold_d_cb01h}}) | (se_cb01h & {EW{!rhold_d_cb01h}});
     end
@@ -624,6 +672,9 @@ module syu_front #(
   logic [IW-1:0]  fxid_q_cb01h;
   logic [2:0]     fxkd_q_cb01h;
   logic [LM-1:0]  fxis_q_cb01h, fxgu_q_cb01h, fxax_q_cb01h;
+  (* keep *) logic [5:0] fxp_q_cb01h;
+  logic [5:0]     frps_cb01h;
+  assign frps_cb01h = 6'(frp_q_cb01h[3:0]) + 6'(frp_q_cb01h[7:4]) + 6'(frp_q_cb01h[11:8]) + 6'(frp_q_cb01h[15:12]);
   logic           fxhd_q_cb01h;
   logic [EW-1:0]  fxent_q_cb01h;
   logic [NBE-1:0] fxoh_q_cb01h, froh_cb01h;
@@ -641,6 +692,7 @@ module syu_front #(
       fxis_q_cb01h  <= '0;
       fxgu_q_cb01h  <= '0;
       fxax_q_cb01h  <= '0;
+      fxp_q_cb01h   <= '0;
       fxhd_q_cb01h  <= 1'b0;
       fxent_q_cb01h <= '0;
       fxoh_q_cb01h  <= NBE'(1);
@@ -655,6 +707,7 @@ module syu_front #(
       fxis_q_cb01h  <= (fxis_q_cb01h & {LM{hold_d_cb01h}})  | (fris_q_cb01h & {LM{!hold_d_cb01h}});
       fxgu_q_cb01h  <= (fxgu_q_cb01h & {LM{hold_d_cb01h}})  | (frgu_q_cb01h & {LM{!hold_d_cb01h}});
       fxax_q_cb01h  <= (fxax_q_cb01h & {LM{hold_d_cb01h}})  | (frax_q_cb01h & {LM{!hold_d_cb01h}});
+      fxp_q_cb01h   <= (fxp_q_cb01h & {6{hold_d_cb01h}})    | (frps_cb01h & {6{!hold_d_cb01h}});
       fxhd_q_cb01h  <= (fxhd_q_cb01h && hold_d_cb01h)        || (frhd_q_cb01h && !hold_d_cb01h);
       fxent_q_cb01h <= (fxent_q_cb01h & {EW{hold_d_cb01h}}) | (frent_q_cb01h & {EW{!hold_d_cb01h}});
       fxoh_q_cb01h  <= (fxoh_q_cb01h & {NBE{hold_d_cb01h}}) | (froh_cb01h & {NBE{!hold_d_cb01h}});
@@ -994,10 +1047,15 @@ module syu_front #(
   `CCV_ASSERT(syu_front_id_count, !iss_cb01h ||
               !(sb_cb01h[B_KD +: 3] <= 3'd2 || sb_cb01h[B_KD +: 3] == 3'd7) ||
               BCW'(sb_cb01h[B_ID +: IW]) < sc_q_cb01h[BCW*sb_cb01h[B_SL +: SW] +: BCW])
+  // P11: a deferred op is never passed over again unless X holds, and
+  // stands for a valid op.
+  `CCV_ASSERT(syu_front_p11_first, !opd_q_cb01h || M_NOAGE || hold_cb01h || !tkr_cb01h)
+  `CCV_ASSERT(syu_front_p11_valid, !opd_q_cb01h || (|oc_cb01h))
   `CCV_ASSERT(syu_front_take_onehot, $onehot0(tr_cb01h) && $onehot0(to_cb01h))
   // P1's op-1 window: no report reaches D within two cycles of an op 1 for
   // its context (O1, O2), so the drop needs no op-1 term (re:SI-17).
   `CCV_ASSERT(syu_front_op1_window, !tkr_cb01h || !(|(sd_cb01h & w1_cb01h)))
+  assign fxp_o_cb01h = fxp_q_cb01h;
 endmodule
 
 `undef CCV_CLK

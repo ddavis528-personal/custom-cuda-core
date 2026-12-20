@@ -914,14 +914,25 @@ void Core::drainP8() {
     dt_ = drainTest(dh_.slot, dh_.id);
     dh_.v = false;
   }
-  if (!dh_.v)
+  // P12: a bit M set this cycle is a candidate from next cycle
+  // (syu-p12-m-wins lets it win at once, and must diverge).
+  const bool mwins = brk("syu-p12-m-wins");
+  bool late = false;
+  if (!dh_.v) {
     for (unsigned sl = 0; sl != kSlots; ++sl) {
       uint16_t b = check_[sl];
       if (dt_.v && dt_.slot == sl) b &= uint16_t(~(1u << dt_.id));
+      if (!mwins) {
+        late = late || (b & check_new_[sl]);
+        b &= uint16_t(~check_new_[sl]);
+      }
       if (!b) continue;
       dh_ = DrainHead{true, sl, unsigned(__builtin_ctz(b))};
       break;
     }
+    if (!dh_.v && late) hit("syu_drain_p12_late");   // the head waits a cycle for M's bit
+  }
+  check_new_.fill(0);
 }
 
 Core::Completion Core::completion(unsigned sl, unsigned id, bool first, bool final, uint64_t from,
@@ -941,7 +952,10 @@ Core::Completion Core::completion(unsigned sl, unsigned id, bool first, bool fin
 }
 
 void Core::setCheck(unsigned sl, unsigned id) {
-  if (!(check_[sl] >> id & 1u)) check_since_[sl][id] = now_;
+  if (!(check_[sl] >> id & 1u)) {
+    check_since_[sl][id] = now_;
+    if (kn_.p12) check_new_[sl] |= uint16_t(1u << id);
+  }
   check_[sl] |= uint16_t(1u << id);
 }
 
@@ -1292,8 +1306,13 @@ void Core::stageD(const Inputs &) {
     const bool bo = !opq_.empty() && opq_.front().arrived + 1 <= now_ + bndOp();
     const bool bb = !barq_.empty() && barq_.front().arrived + 1 <= now_ + bndBar();
     if (!bo && !bb) break;
-    // One ordered stream: arrival order, a report first at a tie (S7).
-    const bool rpt_next = bb && (!bo || barq_.front().arrived <= opq_.front().arrived);
+    // One ordered stream: arrival order, a report first at a tie (S7); an
+    // op passed over at the last take goes first (P11), unless X holds.
+    // syu-p11-no-age keeps the tie order for it; syu-p11-reports-first
+    // takes every report ahead of an op.
+    const bool op_first = bo && op_defer_ && !(kn_.p10 && held_) && !brk("syu-p11-no-age");
+    const bool rpt_next = bb && (brk("syu-p11-reports-first") ||
+                                 (!op_first && (!bo || barq_.front().arrived <= opq_.front().arrived)));
     if (rpt_next) {
       if (took_rpt) break;
       const Report &r = barq_.front();
@@ -1321,6 +1340,9 @@ void Core::stageD(const Inputs &) {
       opq_.pop_front();
       ++op_taken_;
       took_op = true;
+      st_.op_wait_peak = std::max(st_.op_wait_peak, op_wait_);
+      op_wait_ = 0;
+      op_defer_ = false;
       if (o.op == kAlloc)
         for (unsigned v = 0; v != kCtx; ++v)
           if (o.warp_mask >> v & 1u) op1_take_[v] = now_ + 1;
@@ -1330,6 +1352,12 @@ void Core::stageD(const Inputs &) {
       // it, so a report behind an op waits for the next take.
       if (!took_rpt) break;
     }
+  }
+  // P11: an eligible op D passed over for a report waits a take, and goes
+  // first at the next; it never waits more than 4.
+  if (took_rpt && !opq_.empty() && opq_.front().arrived + 1 <= now_ + bndOp()) {
+    op_defer_ = true;
+    if (++op_wait_ > 4) fail("an op waited %llu takes at D behind reports (P11)", (unsigned long long)op_wait_);
   }
   const bool waiting = !barq_.empty() && barq_.front().arrived + 1 <= now_ + bndBar();
   if (waiting && !took_rpt) {
