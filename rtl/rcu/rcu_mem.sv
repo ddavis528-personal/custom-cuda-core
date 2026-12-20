@@ -27,8 +27,8 @@
 //          base, the index and the store data (3 unless a store reads one).
 //          addr_v_a at A's edge for every memop, a fence included (RA-21),
 //          on the address's slot: its data register's lowest pipe (a
-//          load's dst_pos, a store's data src_pos), else the issue slot
-//          (RA-268, RA-270). The operands' positions and widths, the
+//          load's dst_pos, a store's data src_pos), else P0, ctz(pipes)
+//          (RA-268, RA-270; MA 653). The operands' positions and widths, the
 //          rob_tag, the predicate-store flag and the issue slot into that
 //          slot's A+1 flops.
 //   cr03h  A+1: the valid on the wire; the banks' M0-M2 reads and
@@ -176,11 +176,13 @@ module rcu_mem #(
   // memop's data register, ctz(secmask(width, pos)), which is its position:
   // a load's destination (dst_pos), a store's data source (its src_pos).
   // A memop with no GPR data (a predicate load or store, a fence, a store
-  // whose class reads none) keeps its issue slot, the footprint's lowest
-  // pipe. The footprint is the union of data, base and index (OA 722), so
-  // the slot is at or above the issue slot and inside the footprint
-  // (mem_addr_slot), and the memops of a cycle, owning disjoint pipes,
-  // never share one. dm_cr02h is the data's sections, for that check.
+  // whose class reads none) sends on P0, ctz(pipes), on which MIU pairs it
+  // (MA 653); its footprint holds P0 (OI widens it to all four;
+  // mem_nodata_p0), so it issues on P0 too. The footprint is the union of
+  // data, base and index (OA 722), so the slot is at or above the issue
+  // slot and inside the footprint (mem_addr_slot), and the memops of a
+  // cycle, owning disjoint pipes, never share one. dm_cr02h is the data's
+  // sections, for that check.
   logic [NK*2-1:0]  os_cr02h;
   logic [NK*NK-1:0] dm_cr02h;
   always_comb begin
@@ -192,7 +194,7 @@ module rcu_mem #(
         os_cr02h[2*j +: 2]   = pos_cr02h[(j*NM + 2)*2 +: 2];
         dm_cr02h[j*NK +: NK] = secmask(wid_cr02h[(j*NM + 2)*2 +: 2], pos_cr02h[(j*NM + 2)*2 +: 2]);
       end else begin
-        os_cr02h[2*j +: 2]   = 2'(j);
+        os_cr02h[2*j +: 2]   = 2'd0;
         dm_cr02h[j*NK +: NK] = '0;
       end
     end
@@ -365,8 +367,10 @@ module rcu_mem #(
   // Per slot: a source its lead did not promise;
   // a footprint whose lowest pipe is not the slot, or an operand outside
   // it; a fence that reads; a predicate store that reads GPR data; a data
-  // register (the address's slot, RA-270) outside the footprint.
-  logic [NK-1:0] prm_c_cr02h, ft_bad_cr02h, ow_bad_cr02h, fn_bad_cr02h, ps_bad_cr02h, as_bad_cr02h;
+  // register (the address's slot, RA-270) outside the footprint; a memop
+  // with no GPR data whose footprint lacks P0, its address's slot (MA 653).
+  logic [NK-1:0] prm_c_cr02h, ft_bad_cr02h, ow_bad_cr02h, fn_bad_cr02h, ps_bad_cr02h, as_bad_cr02h,
+                 nd_bad_cr02h;
   always_comb begin
     for (int j = 0; j < NK; j++) begin
       logic mm_cr02h;
@@ -384,6 +388,7 @@ module rcu_mem #(
                          dsl_cr02h[2*j +: 2] != 2'd3 || psk_cr02h[j]);
       ps_bad_cr02h[j] = mm_cr02h && psk_cr02h[j] && dsl_cr02h[2*j +: 2] != 2'd3;
       as_bad_cr02h[j] = mm_cr02h && (dm_cr02h[j*NK +: NK] & ~foot_cr02h[j*NK +: NK]) != '0;
+      nd_bad_cr02h[j] = mm_cr02h && !gd_cr02h[j] && !use_cr02h[j*NM + 2] && !foot_cr02h[j*NK];
     end
   end
   `CCV_ASSERT(mem_lead_promise, prm_c_cr02h == '0)
@@ -392,6 +397,7 @@ module rcu_mem #(
   `CCV_ASSERT(mem_fence_bare, fn_bad_cr02h == '0)
   `CCV_ASSERT(mem_pstore_data, ps_bad_cr02h == '0)
   `CCV_ASSERT(mem_addr_slot, as_bad_cr02h == '0)
+  `CCV_ASSERT(mem_nodata_p0, nd_bad_cr02h == '0)
   // The memops of one cycle own disjoint pipes.
   logic ovl_cr02h;
   always_comb begin

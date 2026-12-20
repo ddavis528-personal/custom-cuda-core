@@ -594,7 +594,7 @@ dcu=model no-resource-cap v60=16
 dcu=model privwin priv_form=27
 dcu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=1
 miu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=68
-miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=4
+miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=3
 miu=model movi-in-lane total=266
 miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=0
 miu=model ldpar@CCV_DCU_UE_INJECT=1 ue_recover=1
@@ -1163,6 +1163,7 @@ wait   split=0 redirect=0
 addrhigh addr_fault=1 fault=1 kill=1
 addrneg addr_fault=1 fault=1 kill=1
 addrlimit addr_fault=0 fault=0
+barinitf fault=1 kill=1 addr_fault=0
 ropediv local_form=30 frame_lookups=0 split=2 groups_peak=2
 narrowadd narrow_arith>0 partial_line>0 chw_converged=7 chw_diverged=0
 sized partial_line>0
@@ -2038,6 +2039,41 @@ else
     say "a machine check's kill completes under the RAU model" "PASS (9 runs; fet_kill_exited=$fx fet_kill_demoted=$fd pca_kill_drop=$pd; 2 controls hang)"
   else
     bad "a machine check's kill completes under the RAU model" "failed:$why"
+  fi
+fi
+# SI's SYU model (makeSyu; sim/syu/, SA-28, TI-872): CCV_SYU_IMPL=stub is the
+# default's stub, and =model, with no sim/syu/ file in blocks.list, stops the
+# run with its reason instead of running the stub in its place. Linked, the
+# model sends wait's NANOWAITs to CRU (CCV_SYU_CRU=1, its default; PF-63). The
+# stub RAU demotes the parked waiter and SYU drops its timed lanes (S7 op 2);
+# CRU's deadline wakes it, RAU restores it (TI-888) and FET re-runs the wait
+# (FA-13 (3), TI-892). twake-no-restore (TI-899): RAU ignores the wake, the
+# demoted waiter is never restored, and the run stops at the cycle cap.
+CCV_SYU_IMPL=stub "$SKEL" --kernel build/oracle/vadd4/oracle.jsonl >"$B/kernel_syu-impl-stub.log" 2>&1
+if ! grep -q '^sim/syu/' sim/skel/blocks.list; then
+  CCV_SYU_IMPL=model "$SKEL" --kernel build/oracle/vadd4/oracle.jsonl >"$B/kernel_syu-impl-model.log" 2>&1
+  st=$?
+  if [ "$(grep '^KERNEL' "$B/kernel_syu-impl-stub.log")" = "$(grep '^KERNEL' "$B/kernel_vadd4.log")" ] && [ $st != 0 ] &&
+     grep -q "^CCV_SYU_IMPL=model: no model is linked" "$B/kernel_syu-impl-model.log"; then
+    say "CCV_SYU_IMPL: stub the default, no model yet" "PASS (=model stops: no sim/syu/ in blocks.list)"
+  else
+    bad "CCV_SYU_IMPL" "=stub differs from the default, or =model ran without a model (exit $st)"
+  fi
+else
+  # The RAU stub's own defaults (DA rev 139): the pins above turn demotion
+  # off, and the waiter must be demoted for the wake to matter.
+  L="$B/kernel_wait-syu-model.log"
+  sw() { env -u CCV_RAU_DEMOTE -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX \
+         CCV_SYU_IMPL=model "$SKEL" --kernel build/oracle/wait/oracle.jsonl "$@"; }
+  sw >"$L" 2>&1
+  sw --break twake-no-restore >"$L.brk" 2>&1
+  if [ "$(grep '^KERNEL' "$B/kernel_syu-impl-stub.log")" = "$(grep '^KERNEL' "$B/kernel_vadd4.log")" ] &&
+     grep -q "finished=1 .*order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0" "$L" &&
+     [ "$(field "$L" demote)" -gt 0 ] 2>/dev/null && [ "$(field "$L" rau_twake_restore)" -gt 0 ] 2>/dev/null &&
+     grep -q "^kernel wait: stopped at the cycle cap" "$L.brk" && [ "$(field "$L.brk" finished)" = 0 ]; then
+    say "CCV_SYU_IMPL=model: wait's timed waits via CRU" "PASS ($(field "$L" cycles) cycles, $(field "$L" rau_twake_restore) wake restore; twake-no-restore stops at the cap)"
+  else
+    bad "CCV_SYU_IMPL=model: wait's timed waits via CRU" "model: $(grep '^KERNEL' "$L") demote=$(field "$L" demote) rau_twake_restore=$(field "$L" rau_twake_restore); twake-no-restore: $(grep '^KERNEL' "$L.brk")"
   fi
 fi
 # cfg's progress_threshold carries CCV_RAU_P (WA rev 62 (d)): transp4 under
