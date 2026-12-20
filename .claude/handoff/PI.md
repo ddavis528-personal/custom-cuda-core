@@ -28,7 +28,8 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   register-reader. Next new open PI-38.
 
 ## Runs in flight
-- None. Last push: 1e7ef91b9 (handoff), SCOPED PASS.
+- None. Last push: d92cba2e1 (beats in sim/pca's core), SCOPED PASS.
+  SWEEP-14 source 64be2e6ad merged as e73023b48 (no PCA file touched).
 
 ## Open work, most urgent first (full state: PI/open-work.md)
 0. Block top done: ccv_pca (5 children, kill entry flops, rinj) is RTL on
@@ -63,10 +64,16 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
    div_in loads at beat 0 via div_b0h; worst enable 8.0, check-ngd 23.4,
    run-rtl, formal, svh all pass); re:TI-926 at PI rev 96, TI rung.
    Run the real check-cg --unit pca_eng before any scratch push:
-   cgbudget.py misses CG-2 depth and CG-3. Waiting on TI to merge
-   it into TI-mig and land FA-8 in one gate-push. Next after that: move
-   the beats into sim/pca's core (pca-fa8 holds the five-beat model core,
-   uncommitted) and retire TI's adapter in pca_block.cpp.
+   cgbudget.py misses CG-2 depth and CG-3. FA-8 LANDED: TI merged it
+   with 6e8eba06c (TI-935, 3aa125f58); PI merged it at 4e63203aa. The
+   beats are native in sim/pca's core since d92cba2e1 (pushed): DivMsg
+   carries its beat, takeDiv works beat by beat in order, the output
+   sends beat 0 then one beat per fet_can; TI's adapter in pca_block.cpp
+   is retired, and fet_pca_mig's credit returns at the core's take (R10).
+   PI-37 closed at PI rev 98-99 (no ring). pca-fa8 and pca-beat are
+   retired scratch worktrees. Disk lesson: never run heavy checks in a
+   scratch worktree while a gate runs (the first merge gate went red,
+   "No space left on device").
    pca-top's uncommitted copy is superseded.
 2. PI-28 (WA ruling A): pca_div merged into pca_eng (13,075 flops; NGD
    24.3 after the t4wc kept copy). Closed at PI rev 78 with those
@@ -101,7 +108,9 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   PI tab rev 92; bookmarks IN 105, RI 168, SW 44, PI 92, TI 904, WA 220, FA 122.
   Now PI tab rev 97 (PI-37, re:TI-921, re:TI-926, and a close-out of
   SW route rev 7's IN-91, TI-871, TI-889, TI-899, TI-902: all merged, no
-  ring); bookmarks TI 915, IN 119.
+  ring); bookmarks TI 915, IN 119. SWEEP-14 (release 36aa56a18,
+  source 64be2e6ad) merged as e73023b48. PI tab rev 99 (PI-37 closed
+  with a close-out row, no ring); bookmark TI 922 (TI-935).
 - PI-36 (P1, Needs TI, rung at rev 90 on Daniel's ask): FA-8's beat
   params and schema ahead of TI-840. Correction at rev 91: TI-840 waits on
   no one (IS's ISA text is written, CP-115 done); nothing asked of IS or CP.
