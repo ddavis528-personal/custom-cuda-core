@@ -183,6 +183,11 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   wires; amends AR 590 (d); condition: DA-114 flopped vs zero-cycle run on
   both channels (CCV_LAT_L1_HIT counts bnd_rx('miu_dcu_req')); DCU no_flop
   entry cites it. TI may land the form now. Watch the run.
+  DI-295 (DI rev 343; FYI, crossed AR 591; cite in next AR ref): copy
+  counts and 432 flops confirmed; DA-114 run under way (local links.json
+  bnd_rx 1 in a worktree); asks TI to hold fanout_copies until the run
+  (AR 591 lets TI land the form now: TI's sequencing); flopped-case block
+  check rerun pending. Next DI row carries the S1 numbers.
 - SWEEP source 352776bde merged as 455e54c90 (SCOPED PASS 4/40, pushed).
 - TI-937 (TI rev 924, AR FYI): pin moved to f7c1a456 at af608e8da, citing
   AR 534, but CCV_W_CODE_IMAGE (TI-910) is not in params there. The pinned
