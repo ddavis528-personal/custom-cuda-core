@@ -31,7 +31,7 @@ approved). Wake only on notices or Daniel.
   TI's MIU-model flip 024b0215a (run-lockstep atomkill_at1554 kpick-drop
   control dead). When TI/RI land the fix, merge it; our ececd059d gate may go
   red on the same control.
-- Register: WI tab rev 170, last minted WI-108, next WI-109 (bookmarks WA 241,
+- Register: WI tab rev 171, last minted WI-109, next WI-110 (bookmarks WA 241,
   FA 147, TI 923, IN 125, RAU 189, PI 65, SW 60, SI 15, OA 733). Steps 172+173
   PUSHED (758ce7db0, full scope). fb_gap_occ induction + CCV_MUT_FB_KILLING
   formal failure owed with #25.
@@ -75,7 +75,7 @@ approved). Wake only on notices or Daniel.
   1, 3 sibling wires from keep copies into ungated input flops; c1-c4 as
   controls (c4 against each term as the child sees it). Before M-gate:
   rerun the 4-cycle checker on the built form, show RST-1/RST-2 and the
-  allowance in check-cg. Task #41, in progress:
+  allowance in check-cg. Task #41, DONE at w2 258d870b8, WI-109 (rev 171, WA notified). Was:
   - rau_ctx: sim/rau/rtl-wip/dproto/wake.py, the last step of build.sh
     (8 wakes in one gate of 8, sibi_ca01h input flop, 5 credit keep flops,
     5 stall ties). Lints clean.
