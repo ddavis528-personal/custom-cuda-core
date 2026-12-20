@@ -940,6 +940,16 @@ module rau_admit #(
     if (o_rst_r02h) zpay_q_ca02h <= '0;
     else if (zpay_en_ca02h) zpay_q_ca02h <= {WSA'({zl_ca02h, 7'd0} - 1), WSA'({zb_ca02h, 7'd0})};
   end
+  // CR: spm_zero's credits not home, in A (WA rev 244, re:WI-111): a credit
+  // lands on the counter, which runs on the gated clock. REG: the count
+  // falls at go's edge, with the valid flop, so A holds across the send.
+  logic [$clog2(CR_DEPTH + 1)-1:0] zcq_ca02h;
+  logic zcrn_ca02h;
+`ifdef CCV_MUT_QSC_NO_CR
+  assign zcrn_ca02h = 1'b0;
+`else
+  assign zcrn_ca02h = zcq_ca02h != ($clog2(CR_DEPTH + 1))'(CR_DEPTH);
+`endif
   ccv_common_cr_src #(
     .FLOPPED (1'b0),
     .DEPTH   (CR_DEPTH),
@@ -958,7 +968,7 @@ module rau_admit #(
     .valid_o   (zv_ca02h),
     .lead_o    (),
     .pay_o     (zp_ca03h),
-    .count_q   (),
+    .count_q   (zcq_ca02h),
     .thr_q     ()
   );
   // A shift register written only at a push (one gate; CG-4), the oldest at
@@ -1377,7 +1387,7 @@ module rau_admit #(
   logic alc_ca02h;
   assign alc_ca02h = rzp_q_ca02h | zgq_q_ca02h | zt_q_ca02h[0] | (|zpd_q_ca02h);
   logic aln_ca02h;   // from flops only (NGD-3: the slots' next state sits behind the kill inputs)
-  assign aln_ca02h = alc_ca02h | zt_q_ca02h[1];
+  assign aln_ca02h = alc_ca02h | zt_q_ca02h[1] | zcrn_ca02h;   // and CR (WA rev 244)
 `ifdef CCV_MUT_WAKE_RST0   // control c1: the wake reset to 0
   localparam logic WKR = 1'b0;
 `else

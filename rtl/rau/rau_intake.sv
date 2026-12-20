@@ -765,6 +765,16 @@ module rau_intake #(
     ptag_ca02h = sel_q_ca02h[NG] ? evt_q_ca02h : '0;
     for (int e = 0; e < NG; e++) ptag_ca02h |= sel_q_ca02h[e] ? tag_q_ca02h[e] : '0;
   end
+  // CR: grid_evt's credits not home, in I (WA rev 244, re:WI-111): a credit
+  // lands on the counter, which runs on the gated clock. REG: the count
+  // falls at go's edge, with the valid flop, so I holds across the send.
+  logic [$clog2(CR_DEPTH + 1)-1:0] gcq_ca02h;
+  logic gcrn_ca02h;
+`ifdef CCV_MUT_QSC_NO_CR
+  assign gcrn_ca02h = 1'b0;
+`else
+  assign gcrn_ca02h = gcq_ca02h != ($clog2(CR_DEPTH + 1))'(CR_DEPTH);
+`endif
   logic [WEV-1:0] gevp_ca03h;
   ccv_common_cr_src #(
     .FLOPPED (1'b0),
@@ -784,7 +794,7 @@ module rau_intake #(
     .valid_o   (gev_v_ca02h),
     .lead_o    (),
     .pay_o     (gevp_ca03h),
-    .count_q   (),
+    .count_q   (gcq_ca02h),
     .thr_q     ()
   );
   assign gev_ca03h = gevp_ca03h;
@@ -947,13 +957,14 @@ module rau_intake #(
 
   // ---- channel ends and the sibling levels (WA re:WI-108; WI-106 (i), (6)) ----
   // I: an entry live, a beat landing, a grid staging or written, the event
-  // pending or waiting a machine check's end. Read from flops only (NGD-3:
+  // pending or waiting a machine check's end, or grid_evt's credits not home
+  // (CR; WA rev 244). Read from flops only (NGD-3:
   // glive's D sits behind the kill marks), so I lags the table by a cycle;
   // a late fall only holds the wakes longer, and every rise follows a beat
   // (gvc) that is in I in its own cycle.
   logic ilvn_ca02h;
   assign ilvn_ca02h = (|live_q_ca02h) | gvc_ca01h | stg_q_ca02h | wrc_q_ca02h |
-                      evval_ca02h | wmc_q_ca02h;
+                      evval_ca02h | wmc_q_ca02h | gcrn_ca02h;
   // one ungated copy (counted in the allowance) drives both siblings
   (* keep *) logic ilq_q_ca02h;
   always_ff @(posedge rau_core_clk) begin

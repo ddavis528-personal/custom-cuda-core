@@ -254,6 +254,7 @@ module rau_ctx #(
   output logic                 wk_rm_ca02h,    // ccv_rau_rcu_mig's wake (C)
   output logic                 wk_fm_ca02h,    // ccv_rau_fet_mig's wake (C)
   output logic                 wk_pm_ca02h,    // ccv_rau_pca_mig's wake (C)
+  output logic                 cqb_ca02h,      // to rau_kill: C, or a channel's credits not home (WA rev 244)
   output logic                 cr_st_ca01h,    // ccv_ooe_rau_status's credit, at landing
   output logic                 cr_dr_ca01h,    // ccv_ooe_rau_drained's credit
   output logic                 cr_md_ca01h,    // ccv_pca_rau_mig_done's credit
@@ -2970,6 +2971,9 @@ module rau_ctx #(
     if (pdmg_en_ca02h) pdq_u_fm_ca02h <= {emgd_s_ca02h, emgt_s_ca02h, emgw_s_ca02h};
     if (pdmg_en_ca02h) pdq_u_pm_ca02h <= {emgp_s_ca02h, emgd_s_ca02h, emgw_s_ca02h};
   end
+  // each channel's credit count: CR, credits not home, for the quiesced flop (WA rev 244)
+  localparam int CRW = $clog2(CR_DEPTH + 1);
+  logic [CRW-1:0] crq_ca02h [8];   // ao, dm, sy, mc, fl, rm, fm, pm
   ccv_common_cr_src #(.FLOPPED(1'b0), .DEPTH(CR_DEPTH), .AVAIL(CR_AVAIL),
     .PAY_W(2 + WW + WT1 + WCT + 5 + WBC + WSL), .NTHR(2), .THRESH(TH21)) u_ao (
     .clk(rau_core_clk), .rst_n(rsto_cr02h_n), .want(eaov_s_ca02h), .stall(1'b0), .credit_in(aocr_ca01h),
@@ -2977,12 +2981,12 @@ module rau_ctx #(
     .pay_d(pdq_u_ao_ca02h),
     .go(), .valid_o(aov_ca02h), .lead_o(),
     .pay_o({aos_ca03h, aobc_ca03h, aowic_ca03h, aoct_ca03h, aot_ca03h, aow_ca03h, aop_ca03h}),
-    .count_q(), .thr_q(aothr_ca02h));
+    .count_q(crq_ca02h[0]), .thr_q(aothr_ca02h));
   ccv_common_cr_src #(.FLOPPED(1'b0), .DEPTH(CR_DEPTH), .AVAIL(CR_AVAIL), .PAY_W(WW),
     .NTHR(2), .THRESH(TH21), .THR_OUT(1'b1)) u_dm (
     .clk(rau_core_clk), .rst_n(rsto_cr02h_n), .want(edmv_q_ca02h), .stall(1'b0), .credit_in(dmcr_ca01h),
     .refund_n(1'b0), .lead_d(1'b0), .pay_d(pdq_u_dm_ca02h),
-    .go(), .valid_o(dmv_ca02h), .lead_o(), .pay_o(dmw_ca03h), .count_q(), .thr_q(dmthr_ca02h));
+    .go(), .valid_o(dmv_ca02h), .lead_o(), .pay_o(dmw_ca03h), .count_q(crq_ca02h[1]), .thr_q(dmthr_ca02h));
   ccv_common_cr_src #(.FLOPPED(1'b0), .DEPTH(CR_DEPTH), .AVAIL(CR_AVAIL),
     .PAY_W(2 + WSL + WBB + WBC + NW + WW + 5), .NTHR(2), .THRESH(TH21), .THR_OUT(1'b1)) u_sy (
     .clk(rau_core_clk), .rst_n(rsto_cr02h_n), .want(esyv_q_ca02h), .stall(1'b0), .credit_in(sycr_ca01h),
@@ -2990,7 +2994,7 @@ module rau_ctx #(
     .pay_d(pdq_u_sy_ca02h),
     .go(), .valid_o(syav_ca02h), .lead_o(),
     .pay_o({syll_ca03h, syw_ca03h, sym_ca03h, sybc_ca03h, sybb_ca03h, sys_ca03h, syop_ca03h}),
-    .count_q(), .thr_q(sythr_ca02h));
+    .count_q(crq_ca02h[2]), .thr_q(sythr_ca02h));
   ccv_common_cr_src #(.FLOPPED(1'b0), .DEPTH(CR_DEPTH), .AVAIL(CR_AVAIL),
     .PAY_W(WSL + 2 * WSA + 3 * 64 + 48), .NTHR(2), .THRESH(TH21)) u_mc (
     .clk(rau_core_clk), .rst_n(rsto_cr02h_n), .want(mcv_q_ca02h), .stall(1'b0), .credit_in(mccr_ca01h),
@@ -2998,7 +3002,7 @@ module rau_ctx #(
     .pay_d(pdq_u_mc_ca02h),
     .go(), .valid_o(mcv_ca02h), .lead_o(),
     .pay_o({mclo_ca03h, mccl_ca03h, mccb_ca03h, mclb_ca03h, mcsl_ca03h, mcsb_ca03h, mcs_ca03h}),
-    .count_q(), .thr_q(mcthr_ca02h));
+    .count_q(crq_ca02h[3]), .thr_q(mcthr_ca02h));
   ccv_common_cr_src #(.FLOPPED(1'b0), .DEPTH(CR_DEPTH), .AVAIL(CR_AVAIL),
     .PAY_W(WW + WT1 + 64 + 96 + WAS + WSL + NW), .NTHR(3), .THRESH(TH321), .THR_OUT(1'b1)) u_fl (
     .clk(rau_core_clk), .rst_n(rsto_cr02h_n), .want(fl_w_ca02h), .stall(1'b0), .credit_in(flcr_ca01h),
@@ -3006,25 +3010,25 @@ module rau_ctx #(
     .pay_d({pdq_u_fla_ca02h, fchi_ca01h, fclo_ca01h, fpc_ca01h, pdq_u_flb_ca02h}),
     .go(), .valid_o(flv_ca02h), .lead_o(),
     .pay_o({flm_ca03h, fls_ca03h, flas_ca03h, flcb_ca03h, flpc_ca03h, flt_ca03h, flw_ca03h}),
-    .count_q(), .thr_q(flthr_ca02h));
+    .count_q(crq_ca02h[4]), .thr_q(flthr_ca02h));
   ccv_common_cr_src #(.FLOPPED(1'b0), .DEPTH(CR_DEPTH), .AVAIL(CR_AVAIL), .PAY_W(WW + 1),
     .NTHR(3), .THRESH(TH321), .THR_OUT(1'b1)) u_rm (
     .clk(rau_core_clk), .rst_n(rsto_cr02h_n), .want(emgv_q_ca02h), .stall(1'b0), .credit_in(rmcr_ca01h),
     .refund_n(1'b0), .lead_d(1'b0), .pay_d(pdq_u_rm_ca02h),
-    .go(), .valid_o(rmv_ca02h), .lead_o(), .pay_o({rmd_ca03h, rmw_ca03h}), .count_q(), .thr_q(rmthr_ca02h));
+    .go(), .valid_o(rmv_ca02h), .lead_o(), .pay_o({rmd_ca03h, rmw_ca03h}), .count_q(crq_ca02h[5]), .thr_q(rmthr_ca02h));
   ccv_common_cr_src #(.FLOPPED(1'b0), .DEPTH(CR_DEPTH), .AVAIL(CR_AVAIL), .PAY_W(WW + WT1 + 1),
     .NTHR(3), .THRESH(TH321), .THR_OUT(1'b1)) u_fm (
     .clk(rau_core_clk), .rst_n(rsto_cr02h_n), .want(emgv_q_ca02h), .stall(1'b0), .credit_in(fmcr_ca01h),
     .refund_n(1'b0), .lead_d(1'b0), .pay_d(pdq_u_fm_ca02h),
     .go(), .valid_o(fmv_ca02h), .lead_o(), .pay_o({fmd_ca03h, fmt_ca03h, fmw_ca03h}),
-    .count_q(), .thr_q(fmthr_ca02h));
+    .count_q(crq_ca02h[6]), .thr_q(fmthr_ca02h));
   logic pmvi_ca02h;
   ccv_common_cr_src #(.FLOPPED(1'b0), .DEPTH(CR_DEPTH), .AVAIL(CR_AVAIL), .PAY_W(WW + 1 + WPL),
     .NTHR(3), .THRESH(TH321), .THR_OUT(1'b1)) u_pm (
     .clk(rau_core_clk), .rst_n(rsto_cr02h_n), .want(emgv_q_ca02h), .stall(1'b0), .credit_in(pmcr_ca01h),
     .refund_n(1'b0), .lead_d(1'b0), .pay_d(pdq_u_pm_ca02h),
     .go(), .valid_o(pmvi_ca02h), .lead_o(), .pay_o({pmp_ca03h, pmd_ca03h, pmw_ca03h}),
-    .count_q(), .thr_q(pmthr_ca02h));
+    .count_q(crq_ca02h[7]), .thr_q(pmthr_ca02h));
 `ifdef CCV_MUT_PCA_LATE   // run-rtl.sh's mutant (re:PI-14 (2)): pca_mig leaves 3 cycles after rcu_mig and fet_mig
   logic [2:0] pmlv_ca02h;
   always_ff @(posedge rau_core_clk) begin
@@ -3339,6 +3343,31 @@ module rau_ctx #(
   assign wk_mc_ca02h = wkmc_q_ca02h;
   assign wk_sy_ca02h = wksy_q_ca02h;
   assign wk_fl_ca02h = wkfl_q_ca02h;
+  // The quiesced flop's C and CR terms (WA rev 244, re:WI-111): a context
+  // not FREE or an admission pending, or any of the eight channels with a
+  // credit not home (a credit lands on a counter that runs on the gated
+  // clock). Every credit end is REG: the count falls at go's edge, with the
+  // valid flop. One ungated kept flop (counted in the allowance), reset to 1.
+  logic cqc_ca02h, cqr_ca02h;
+`ifdef CCV_MUT_QSC_NO_C
+  assign cqc_ca02h = 1'b0;
+`else
+  assign cqc_ca02h = wkc_ca02h;
+`endif
+`ifdef CCV_MUT_QSC_NO_CR
+  assign cqr_ca02h = 1'b0;
+`else
+  always_comb begin
+    cqr_ca02h = 1'b0;
+    for (int k = 0; k < 8; k++) cqr_ca02h = cqr_ca02h | (crq_ca02h[k] != CRW'(CR_DEPTH));
+  end
+`endif
+  (* keep *) logic cqb_q_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    if (o_rst_r02h) cqb_q_ca02h <= 1'b1;
+    else            cqb_q_ca02h <= cqc_ca02h | cqr_ca02h;
+  end
+  assign cqb_ca02h = cqb_q_ca02h;
   // credits at landing: one flop each from the landing valid (counted in the
   // allowance: CG-5 bars the input valid as an enable)
   (* keep *) logic ckst_q_ca01h, ckdr_q_ca01h, ckmd_q_ca01h, cksy_q_ca01h, ckmr_q_ca01h;

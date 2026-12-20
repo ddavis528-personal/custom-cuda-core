@@ -153,6 +153,11 @@ module rau_kill #(
   input  logic [WT-1:0]        sgtag_ca01h,    // rau_intake: the staging grid's tag
   input  logic                 stend_ca00h,    // rau_intake: the staged grid's last beat (internal port, pulse)
   input  logic [NOC*32-1:0]    ocnt_ca01h,     // the other 16 counters, for the snapshot
+  // the block's quiesced flop's terms (WA rev 244, re:WI-111; RAU tab rev 198)
+  input  logic [7:0]           qlead_ca00h,    // the eight credited inbound channels' valids
+  input  logic                 qi_ca01h,       // rau_intake's I (with grid_evt's CR)
+  input  logic                 qa_ca01h,       // rau_admit's A (with spm_zero's CR)
+  input  logic                 qc_ca01h,       // rau_ctx's C, or its eight channels' CR
   // The kill broadcast.
   output logic                 kv_ca02h,       // kill_valid
   output logic [NW-1:0]        kmask_ca02h,    // kill_warp_mask
@@ -175,7 +180,8 @@ module rau_kill #(
   output logic [3:0]           cclr_i_ca02h,   // which: word - CNT_LAUNCHES
   output logic                 own_done_ca02h, // the answer: a cycle's pulse
   output logic [WCD-1:0]       own_rdata_ca02h,// its read data, held to the next answer
-  output logic                 own_err_ca02h   // its err, held to the next answer
+  output logic                 own_err_ca02h,  // its err, held to the next answer
+  output logic                 qsc_ca02h       // the block is quiesced: u_cg's quiesced, u_hdr's idle
 );
 
   localparam logic [NK-1:0] NEED_ALL = {NK{1'b1}};
@@ -780,6 +786,95 @@ module rau_kill #(
 `endif
   assign cclr_v_ca02h  = ccv_q_ca02h;
   assign cclr_i_ca02h  = cci_q_ca02h;
+
+  // ---- Quiesced (WA rev 244, re:WI-111; the RAU tab rev 198) -----------
+  // busy is the OR of the terms; qsc_q needs it low two cycles running. The
+  // leads and own_v are inputs: a capture in cycle T clears qsc from T + 1,
+  // as ccv_common_clk requires. A lead is stretched over QL cycles, the
+  // largest lag from a capture to the level of the sibling that takes it,
+  // as this module sees it, plus 1 (rau_tb fails on a lag past QL - 1).
+  // qsc_q resets to 0 and holds low until this module's flopped reset has
+  // released (R1); the stretch and hold flops are written every cycle.
+  localparam int QL = 3;
+  logic qld_ca00h, qown_ca02h, qk_ca02h, qib_ca01h, qab_ca01h, qcb_ca01h, qst_ca01h, qbusy_ca02h;
+`ifdef CCV_MUT_QSC_NO_LEAD
+  assign qld_ca00h = 1'b0;
+`else
+  assign qld_ca00h = |qlead_ca00h;
+`endif
+`ifdef CCV_MUT_QSC_NO_OWN
+  assign qown_ca02h = 1'b0;
+`else
+  // own_v, its capture, the request's read stage, the answer and the clear
+  assign qown_ca02h = csrv_ca00h | csrc_ca01h | rq2_q_ca02h | rsp_q_ca02h[0] | ccv_q_ca02h;
+`endif
+`ifdef CCV_MUT_QSC_NO_K
+  assign qk_ca02h = 1'b0;
+`else
+  // a kill running, starting, pending, waiting its acks or ending
+  assign qk_ca02h = kv_q_ca02h | hk0_q_ca02h | pf_q_ca02h | fl_q_ca02h | wt_q_ca02h |
+                    kend_q_ca02h | (|ph_q_ca02h) | (|fpv_q_ca02h);
+`endif
+`ifdef CCV_MUT_QSC_NO_I
+  assign qib_ca01h = 1'b0;
+`else
+  assign qib_ca01h = qi_ca01h;
+`endif
+`ifdef CCV_MUT_QSC_NO_A
+  assign qab_ca01h = 1'b0;
+`else
+  assign qab_ca01h = qa_ca01h;
+`endif
+  assign qcb_ca01h = qc_ca01h;   // NO_C and NO_CR sit in the siblings
+  logic [QL-2:0] qst_q_ca01h;    // the lead's stretch: [k] the lead k + 1 cycles ago
+`ifdef CCV_MUT_QSC_NO_STRETCH
+  assign qst_ca01h = 1'b0;
+`else
+  assign qst_ca01h = |qst_q_ca01h;
+`endif
+  logic qbusy_q_ca02h;
+  assign qbusy_ca02h = qld_ca00h | qown_ca02h | qk_ca02h | qib_ca01h | qab_ca01h | qcb_ca01h | qst_ca01h;
+  (* keep *) logic qsc_q_ca02h;
+  logic qscd_ca02h;
+`ifdef CCV_MUT_QSC_NO_HOLD
+  assign qscd_ca02h = !qbusy_ca02h;
+`else
+  assign qscd_ca02h = !qbusy_ca02h & !qbusy_q_ca02h;
+`endif
+`ifdef CCV_MUT_QSC_ONE   // control c1: always quiesced
+  localparam logic QSC_C = 1'b1;
+`else
+  localparam logic QSC_C = 1'b0;
+`endif
+`ifdef CCV_MUT_QSC_NO_RST
+  localparam logic QSC_R = 1'b1;
+`else
+  localparam logic QSC_R = 1'b0;
+`endif
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) begin
+      qst_q_ca01h   <= '1;
+      qbusy_q_ca02h <= !QSC_R;
+      qsc_q_ca02h   <= QSC_R;
+    end else begin
+      qst_q_ca01h   <= (QL-1)'({qst_q_ca01h, qld_ca00h});
+      qbusy_q_ca02h <= qbusy_ca02h;
+`ifdef CCV_MUT_QSC_ZERO   // control c2: never quiesced (passes; costs only power)
+      qsc_q_ca02h   <= 1'b0;
+`else
+      qsc_q_ca02h   <= qscd_ca02h | QSC_C;
+`endif
+    end
+  end
+  assign qsc_ca02h = qsc_q_ca02h;
+  // quiesced only after two cycles with every term low (WA rev 244 (2a))
+`ifndef CCV_MUT_QSC_ONE
+`ifndef CCV_MUT_QSC_NO_HOLD
+`ifndef CCV_MUT_QSC_NO_RST
+  `CCV_ASSERT_T(qsc_two_idle, !(qsc_q_ca02h && (`CCV_PAST(qbusy_ca02h) || `CCV_PAST(`CCV_PAST(qbusy_ca02h)))))
+`endif
+`endif
+`endif
 
   // ---- Outputs -----------------------------------------------------------
   assign kv_ca02h    = kvo_q_ca02h;
