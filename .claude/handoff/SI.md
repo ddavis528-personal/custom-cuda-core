@@ -34,12 +34,15 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
 
 ## Open work, most urgent first
 -1. Main tree: 2df983f34 pushed (P11, P12, the p split; full gate pass).
-   0c7317591 (merge of si-p6 at 1f1ee28e2: syu_bar_pipe) was under
-   gate-push, which I stopped: lint-rtl -q (s1d) fails on 6 CCV-L23 tags in
-   pipe (mph, rvf, rvr, lvf, lvr) and cnt (pnm), combinational over cb00h
-   but tagged cb01h. Rename them _cb00h in si-p6, rerun run-rtl and lint,
-   merge si-p6 into main, gate-push again. Run lint-rtl.py -q before every
-   merge to main from now on.
+   The gate on 75cfee822 (si-p6 with the L23 renames, the kill at X, the
+   syu_bar parent) failed only check-ngd: syu_bar had no timing unit. Fixed
+   in si-p6 (SI/bar-pipe.md, "syu_bar's unit"): test/syu/ngd-units.json,
+   rtl/syu/syu_bar.ngd.json; sibling outputs required 3 (proposed, SI-25
+   for SA; live_o at 9, its receivers at 9); copies mwf (pipe), xhs (cnt),
+   smk_k (cnt, 256 flops), lnz_k (row), min_q keep (pipe); front's fxio_o
+   (id one-hot) and row's own fxwr/fxslr/fxidr copies. Flattened syu_bar
+   23.2 / in 21.3, units clean. Then merge si-p6 to main, lint -q, gate-push.
+   Run lint-rtl.py -q before every merge to main.
 0. M0 with P7-P12: scratchpad/m0/run.sh, in p3 (detached 605bf6569). Run
    it alone, after the gate (cm128 ~7 GB). It gives S1 stub/model/nop12
    (cmp.py: s1-cmp.txt, s1-p12.txt), cm32 and cm128 stub/model; status in

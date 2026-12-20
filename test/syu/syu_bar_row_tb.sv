@@ -20,6 +20,7 @@ module syu_bar_row_tb #(
   input  logic [WW-1:0]        fxw_cb00h,
   input  logic [SW-1:0]        fxsl_cb00h,
   input  logic [IW-1:0]        fxid_cb00h,
+  input  logic [NI-1:0]        fxio_cb00h,
   input  logic [2:0]           fxkd_cb00h,
   input  logic [9:0]           fxax_cb00h,
   input  logic [LM-1:0]        fxis_cb00h,

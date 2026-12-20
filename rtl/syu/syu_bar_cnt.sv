@@ -135,6 +135,7 @@ module syu_bar_cnt #(
   output logic [IW-1:0]        dhid_o_cb01h,
   output logic                 dhn0_o_cb01h,    //   its entry's n = 0
   output logic                 dtok_o_cb01h,    // the test's check bit is still set
+  output logic                 xhs_o_cb01h,     // xhold, row's and pipe's copy (NGD-7: xhold_o is front's)
   // To front.
   output logic [NS-1:0]        chk_o_cb01h,     // a slot's check bits: any set
   output logic                 xhold_o_cb01h,   // M is busy next cycle: fx and O1 hold
@@ -333,7 +334,9 @@ module syu_bar_cnt #(
   logic [NS*NI-1:0] z_q_cb01h;                 // n = 0, [NI*slot + id]
   logic [NS*NI-1:0] chk_q_cb01h;               // the check set
   logic [NS-1:0]    sv_q_cb01h;
-  logic [NS*NW-1:0] smk_q_cb01h;
+  // smk_k: the slot copy's output copy (NGD-7: row reads it 18 NGD deep, so
+  // it must arrive at 3, and smk_q's own select runs 8.7).
+  (* keep *) logic [NS*NW-1:0] smk_q_cb01h, smk_k_cb01h;
   logic [NS*EW-1:0] sbs_q_cb01h;
   logic [NS*BCW-1:0] sct_q_cb01h;
   logic [NS-1:0]    chka_q_cb01h;              // chk_o
@@ -370,7 +373,7 @@ module syu_bar_cnt #(
   // mdfw: mdf's copy for the entries' writes (their 64-way selects), so
   // M's other uses of mdf do not slow them.
   (* keep *) logic  mdfw_q_cb01h;
-  (* keep *) logic  mdf_k_cb01h, mclr_k_cb01h, xhold_k_cb01h, mcwa_k_cb01h;
+  (* keep *) logic  mdf_k_cb01h, mclr_k_cb01h, xhold_k_cb01h, mcwa_k_cb01h, xhold_s_cb01h;
   // The forward's own copies of M's kind flops, for its operand select
   // alone (the originals fan out to the needs' selects: depth).
   // (mph, minz and minn0's copies are kept inverted: synthesis merges a
@@ -1093,6 +1096,7 @@ module syu_bar_cnt #(
       mdf_k_cb01h   <= 1'b0;
       mclr_k_cb01h  <= 1'b0;
       xhold_k_cb01h <= 1'b0;
+      xhold_s_cb01h <= 1'b0;
       mcwa_k_cb01h  <= 1'b0;
     end else if (mf_en_cb01h) begin
       mel_q_cb01h   <= mel_n_cb01h;
@@ -1111,6 +1115,7 @@ module syu_bar_cnt #(
       mdf_k_cb01h   <= mdf_n_cb01h;
       mclr_k_cb01h  <= mclr_n_cb01h;
       xhold_k_cb01h <= nmore_cb01h;
+      xhold_s_cb01h <= nmore_cb01h;
       mcwa_k_cb01h  <= mcwa_n_cb01h;
     end
   end
@@ -1295,11 +1300,13 @@ module syu_bar_cnt #(
       if (rst_r01h) begin
         sv_q_cb01h[s]              <= 1'b0;
         smk_q_cb01h[NW*s +: NW]    <= '0;
+        smk_k_cb01h[NW*s +: NW]    <= '0;
         sbs_q_cb01h[EW*s +: EW]    <= '0;
         sct_q_cb01h[BCW*s +: BCW]  <= '0;
       end else if (so_en_cb01h) begin
         sv_q_cb01h[s]              <= sv_n_cb01h[s];
         smk_q_cb01h[NW*s +: NW]    <= smk_n_cb01h[NW*s +: NW];
+        smk_k_cb01h[NW*s +: NW]    <= smk_n_cb01h[NW*s +: NW];
         sbs_q_cb01h[EW*s +: EW]    <= sbs_n_cb01h[EW*s +: EW];
         sct_q_cb01h[BCW*s +: BCW]  <= sct_n_cb01h[BCW*s +: BCW];
       end
@@ -1355,7 +1362,7 @@ module syu_bar_cnt #(
   assign mrem_o_cb01h    = mrem_k_cb01h;
   assign par_o_cb01h     = par_k_cb01h;
   assign sv_o_cb01h      = sv_q_cb01h;
-  assign smk_o_cb01h     = smk_q_cb01h;
+  assign smk_o_cb01h     = smk_k_cb01h;
   assign dhv_o_cb01h     = dhv_k_cb01h;
   assign dhsl_o_cb01h    = dhsl_k_cb01h;
   assign dhid_o_cb01h    = dhid_k_cb01h;
@@ -1363,6 +1370,7 @@ module syu_bar_cnt #(
   assign dtok_o_cb01h    = dtok_k_cb01h;
   assign chk_o_cb01h     = chka_q_cb01h;
   assign xhold_o_cb01h   = xhold_k_cb01h;
+  assign xhs_o_cb01h     = xhold_s_cb01h;
   assign mcwa_o_cb01h    = mcwa_k_cb01h;
   assign c1hit_o_cb01h   = c1hit_q_cb01h;
   assign c2hit_o_cb01h   = c2hit_q_cb01h;
@@ -1416,9 +1424,9 @@ module syu_bar_cnt #(
   // The copies agree.
   `CCV_ASSERT(syu_bar_cnt_copy, mdf_k_cb01h == mdf_q_cb01h && mdfw_q_cb01h == mdf_q_cb01h &&
                                 mclr_k_cb01h == mclr_q_cb01h &&
-                                xhold_k_cb01h == xhold_q_cb01h && mcwa_k_cb01h == mcwa_q_cb01h &&
+                                xhold_k_cb01h == xhold_q_cb01h && xhold_s_cb01h == xhold_q_cb01h && mcwa_k_cb01h == mcwa_q_cb01h &&
                                 mi1_k_cb01h == mi1_q_cb01h &&
-                                dhv_k_cb01h == dhv_q_cb01h &&
+                                dhv_k_cb01h == dhv_q_cb01h && smk_k_cb01h == smk_q_cb01h &&
                                 dhsl_k_cb01h == dhsl_q_cb01h && dhid_k_cb01h == dhid_q_cb01h &&
                                 dtok_k_cb01h == dtok_q_cb01h)
   // No entry, n = 0 bit, check bit, slot or drain flop changes under a closed gate.

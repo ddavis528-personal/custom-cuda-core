@@ -1,0 +1,23 @@
+{
+  "_comment": "Timing-only units for SI's SYU RTL (tools/check-ngd.py). syu_bar (S18) is wiring only: its three units, syu_bar_row, syu_bar_cnt and syu_bar_pipe, are measured alone in test/syu/cg-units.json with their benches; this unit times the parent's level, its children black boxes at their budgets (every connection between them must converge), and flattened, every path across them. It has no flops of its own, so it is no check-cg unit; its bench (test/syu/bartop_tb.cpp, cg-build.sh syu_bar) runs in test/syu/run-rtl.sh.",
+  "units": [
+    {
+      "name": "syu_bar",
+      "module": "syu_bar",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_bar_row.sv",
+        "rtl/syu/syu_bar_cnt.sv",
+        "rtl/syu/syu_bar_pipe.sv",
+        "rtl/syu/syu_bar.sv"
+      ],
+      "blackbox": {
+        "ccv_common_rf_1r1w": "rtl/macro/ccv_common_rf_1r1w.sv",
+        "ccv_common_array_cg": "rtl/clk/ccv_common_array_cg.sv"
+      },
+      "params": {},
+      "clock": "syu_core_clk",
+      "reset": "!rst_n"
+    }
+  ]
+}

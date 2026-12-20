@@ -82,6 +82,7 @@ module syu_bar_cnt_tb #(
   output logic [IW-1:0]        dhid_o_cb01h,
   output logic                 dhn0_o_cb01h,    //   its entry's n = 0
   output logic                 dtok_o_cb01h,    // the test's check bit is still set
+  output logic                 xhs_o_cb01h,
   // To front.
   output logic [NS-1:0]        chk_o_cb01h,     // a slot's check bits: any set
   output logic                 xhold_o_cb01h,   // M is busy next cycle: fx and O1 hold

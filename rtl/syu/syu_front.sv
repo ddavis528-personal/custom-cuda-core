@@ -72,6 +72,7 @@ module syu_front #(
   localparam int SW  = ccv_prov_pkg::CCV_P_W_CTA_SLOT,       // 3
   localparam int NS  = 1 << SW,                              // 8 CTA slots
   localparam int IW  = ccv_params_pkg::CCV_W_BAR_ID,         // 4
+  localparam int NI  = 1 << IW,                              // 16 barrier ids
   localparam int LM  = ccv_params_pkg::CCV_W_LANE_MASK,      // 32
   localparam int EW  = ccv_params_pkg::CCV_W_BAR_ENTRY,      // 6
   localparam int NBE = 1 << EW,                             // 64 barrier entries
@@ -113,8 +114,12 @@ module syu_front #(
   output logic                  fxv_o_cb01h,
   output logic                  fxa_o_cb01h,         //   fx valid after the kill that acts this cycle (cnt's, row's)
   output logic [WW-1:0]         fxw_o_cb01h,
+  output logic [WW-1:0]         fxwr_o_cb01h,          //   row's copy
   output logic [SW-1:0]         fxsl_o_cb01h,
+  output logic [SW-1:0]         fxslr_o_cb01h,         //   row's copy
   output logic [IW-1:0]         fxid_o_cb01h,
+  output logic [IW-1:0]         fxidr_o_cb01h,         //   row's copy
+  output logic [NI-1:0]         fxio_o_cb01h,        //   fx's id one-hot, decoded as it moves (row's: no decode, no compare at X)
   output logic [2:0]            fxkd_o_cb01h,
   output logic [LM-1:0]         fxis_o_cb01h,
   output logic [LM-1:0]         fxgu_o_cb01h,
@@ -674,9 +679,14 @@ module syu_front #(
     end
   end
 
-  logic [WW-1:0]  fxw_q_cb01h;
-  logic [SW-1:0]  fxsl_q_cb01h;
-  logic [IW-1:0]  fxid_q_cb01h;
+  // fxw, fxsl, fxid: bar's (pipe's and cnt's); the _r copies are row's alone, so
+  // its X paths (cov_pre, rv_other) carry only its own loads (syu_bar's unit).
+  (* keep *) logic [WW-1:0] fxw_q_cb01h, fxw_r_cb01h;
+  (* keep *) logic [SW-1:0] fxsl_q_cb01h, fxsl_r_cb01h;
+  (* keep *) logic [IW-1:0] fxid_q_cb01h, fxid_r_cb01h;
+  (* keep *) logic [NI-1:0] fxio_q_cb01h;
+  logic [NI-1:0]  frio_cb01h;
+  assign frio_cb01h = NI'(1) << frid_q_cb01h;   // fr's id, decoded as it moves
   logic [2:0]     fxkd_q_cb01h;
   logic [LM-1:0]  fxis_q_cb01h, fxgu_q_cb01h, fxax_q_cb01h;
   (* keep *) logic [5:0] fxp_q_cb01h;
@@ -692,10 +702,14 @@ module syu_front #(
   always_ff @(posedge syu_core_clk) begin
     if (rst_r01h) begin
       fxw_q_cb01h   <= '0;
+      fxw_r_cb01h   <= '0;
       fxw_i_cb01h   <= '0;
       fxsl_q_cb01h  <= '0;
+      fxsl_r_cb01h  <= '0;
       fxsl_i_cb01h  <= '0;
       fxid_q_cb01h  <= '0;
+      fxid_r_cb01h  <= '0;
+      fxio_q_cb01h  <= NI'(1);
       fxkd_q_cb01h  <= '0;
       fxis_q_cb01h  <= '0;
       fxgu_q_cb01h  <= '0;
@@ -708,10 +722,14 @@ module syu_front #(
     end else if (fxd_en_cb01h) begin
       // A held fx takes its own value back (AND-OR).
       fxw_q_cb01h   <= (fxw_q_cb01h & {WW{hold_d_cb01h}})   | (frw_q_cb01h & {WW{!hold_d_cb01h}});
+      fxw_r_cb01h   <= (fxw_r_cb01h & {WW{hold_d_cb01h}})   | (frw_q_cb01h & {WW{!hold_d_cb01h}});
       fxw_i_cb01h   <= (fxw_i_cb01h & {WW{hold_d_cb01h}})   | (frw_q_cb01h & {WW{!hold_d_cb01h}});
       fxsl_q_cb01h  <= (fxsl_q_cb01h & {SW{hold_d_cb01h}})  | (frsl_q_cb01h & {SW{!hold_d_cb01h}});
+      fxsl_r_cb01h  <= (fxsl_r_cb01h & {SW{hold_d_cb01h}})  | (frsl_q_cb01h & {SW{!hold_d_cb01h}});
       fxsl_i_cb01h  <= (fxsl_i_cb01h & {SW{hold_d_cb01h}})  | (frsl_q_cb01h & {SW{!hold_d_cb01h}});
       fxid_q_cb01h  <= (fxid_q_cb01h & {IW{hold_d_cb01h}})  | (frid_q_cb01h & {IW{!hold_d_cb01h}});
+      fxid_r_cb01h  <= (fxid_r_cb01h & {IW{hold_d_cb01h}})  | (frid_q_cb01h & {IW{!hold_d_cb01h}});
+      fxio_q_cb01h  <= (fxio_q_cb01h & {NI{hold_d_cb01h}})  | (frio_cb01h & {NI{!hold_d_cb01h}});
       fxkd_q_cb01h  <= (fxkd_q_cb01h & {3{hold_d_cb01h}})   | (frkd_q_cb01h & {3{!hold_d_cb01h}});
       fxis_q_cb01h  <= (fxis_q_cb01h & {LM{hold_d_cb01h}})  | (fris_q_cb01h & {LM{!hold_d_cb01h}});
       fxgu_q_cb01h  <= (fxgu_q_cb01h & {LM{hold_d_cb01h}})  | (frgu_q_cb01h & {LM{!hold_d_cb01h}});
@@ -1019,8 +1037,12 @@ module syu_front #(
   assign fxv_o_cb01h   = fxv_k_cb01h;
   assign fxa_o_cb01h   = fxa_k_cb01h;
   assign fxw_o_cb01h   = fxw_q_cb01h;
+  assign fxwr_o_cb01h = fxw_r_cb01h;
   assign fxsl_o_cb01h  = fxsl_q_cb01h;
+  assign fxslr_o_cb01h = fxsl_r_cb01h;
   assign fxid_o_cb01h  = fxid_q_cb01h;
+  assign fxidr_o_cb01h = fxid_r_cb01h;
+  assign fxio_o_cb01h  = fxio_q_cb01h;
   assign fxkd_o_cb01h  = fxkd_q_cb01h;
   assign fxis_o_cb01h  = fxis_q_cb01h;
   assign fxgu_o_cb01h  = fxgu_q_cb01h;
@@ -1059,6 +1081,9 @@ module syu_front #(
 
   // ---- Assertions (S12's, at D) ----
   // A landing message always finds a free entry (the credits).
+  `CCV_ASSERT(syu_front_fxio, fxio_q_cb01h == NI'(1) << fxid_q_cb01h)
+  `CCV_ASSERT(syu_front_fx_rcopy, fxw_r_cb01h == fxw_q_cb01h && fxsl_r_cb01h == fxsl_q_cb01h &&
+                                  fxid_r_cb01h == fxid_q_cb01h)
   `CCV_ASSERT(syu_front_o1_copy, o1sl_k_cb01h == o1sl_q_cb01h && o1bs_k_cb01h == o1bs_q_cb01h &&
                                  o1ct_k_cb01h == o1ct_q_cb01h)
   `CCV_ASSERT(syu_front_fxoh, fxoh_q_cb01h == NBE'(1) << fxent_q_cb01h)

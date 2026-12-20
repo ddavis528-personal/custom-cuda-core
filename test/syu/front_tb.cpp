@@ -251,8 +251,12 @@ void replay(Bench &b, const std::vector<FrontRec> &recs, const std::string &name
     b.eq<unsigned>(cyc, "fx valid after the kill", b.m->fxa_o_cb01h, R.xa_v);
     if (R.x_v) {
       b.eq<unsigned>(cyc, "fx warp", b.m->fxw_o_cb01h, R.x_warp);
+      b.eq<unsigned>(cyc, "fx warp (row's copy)", b.m->fxwr_o_cb01h, R.x_warp);
       b.eq<unsigned>(cyc, "fx slot", b.m->fxsl_o_cb01h, R.x_slot);
+      b.eq<unsigned>(cyc, "fx slot (row's copy)", b.m->fxslr_o_cb01h, R.x_slot);
       b.eq<unsigned>(cyc, "fx id", b.m->fxid_o_cb01h, R.x_id);
+      b.eq<unsigned>(cyc, "fx id (row's copy)", b.m->fxidr_o_cb01h, R.x_id);
+      b.eq<unsigned>(cyc, "fx id one-hot (row's)", b.m->fxio_o_cb01h, 1u << R.x_id);
       b.eq<unsigned>(cyc, "fx kind", b.m->fxkd_o_cb01h, R.x_kind);
       b.eq<uint32_t>(cyc, "fx issue", b.m->fxis_o_cb01h, R.x_issue);
       b.eq<uint32_t>(cyc, "fx guard", b.m->fxgu_o_cb01h, R.x_guard);

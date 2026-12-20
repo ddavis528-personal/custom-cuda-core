@@ -219,6 +219,7 @@ void checkStart(Bench &b, const BarRec &R) {
   b.eq<unsigned>(cyc, "M exit", m->mex_o_cb01h, R.m_ext);
   b.eq<unsigned>(cyc, "M init", m->min_o_cb01h, k == 7);
   b.eq<unsigned>(cyc, "M warp", m->mw_o_cb01h, R.m_warp);
+  b.eq<unsigned>(cyc, "M warp (front's copy)", m->mwf_o_cb01h, R.m_warp);
   b.eq<unsigned>(cyc, "M slot", m->msl_o_cb01h, R.m_slot);
   b.eq<unsigned>(cyc, "M id", m->mid_o_cb01h, R.m_id);
   b.eq<unsigned>(cyc, "M entry", m->ment_o_cb01h, entOf(R, R.m_slot, R.m_id));

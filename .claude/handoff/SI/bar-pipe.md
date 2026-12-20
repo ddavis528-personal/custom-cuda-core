@@ -127,3 +127,25 @@ CCV_SYU_RSTAGE). Run it with rst/run.sh on the clean p2 skeleton.
 - row (5aae0ebcc): mwr = mar && !xhold. For a phase (mclr), msnz is
   |mrem and mown is 0. Its inputs are msnzi and mowni (pipe's), plus
   xhold and mrem.
+
+## syu_bar's unit (the gate on 75cfee822)
+
+check-ngd needs a timing unit for every module: syu_bar's is in
+test/syu/ngd-units.json (timing only; no flops of its own, so no cg unit).
+It is synthesised flattened, its three units inside, and its level timed
+with the children black boxes at their budgets (converge). What it found:
+- Converge: every sibling-facing output defaulted to required 12 against
+  its receiver's arrival 3. Declared required 3 (SI, proposed; SA rules on
+  SI-25), but live_o at 9 (live_q's own uses run 8.1; a copy is 1024 flops;
+  cnt's and pipe's live inputs at arrival 9: 12.8 and 10.8 to their flops).
+- NGD-7 at required 3: cnt's smk (row reads it 18.3 deep) and row's lnz
+  (cnt 18.1) got output copies, smk_k (256 flops) and lnz_k (32); pipe's
+  min_q was merged with min_k for want of keep.
+- NGD-7 across units: pipe's mw and cnt's xhold fed the parent's output and
+  a sibling: mwf_o (front's and ctx's) and xhs_o (row's and pipe's).
+- NGD-3: shared in the flattened netlist, fx's warp, slot and id fanned out
+  to every unit (up to 796 loads) and took row's cov_pre / rv_other to
+  27.6. Row now reads its own copies from front (fxwr_o, fxslr_o, fxidr_o)
+  and the id one-hot (fxio_o, decoded as it moves) for its column select.
+Flattened syu_bar: flop-flop 23.2, in-flop 21.3 (fxid). Units alone: front
+23.9, row 20.7, cnt 23.2, pipe 21.7; check-cg clean on all four.
