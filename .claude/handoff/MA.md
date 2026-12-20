@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 751, IS 217, CP 169, OI 646, RA 249, RI 183, MA 675, FA 86, SA 32,
-DA 156, MI 263, WA 180, DI 348, TI 934, AR 603, SW 40, IN 55. MA 556
+Conventions 24, OA 751, IS 217, CP 169, OI 646, RA 249, RI 183, MA 676, FA 86, SA 32,
+DA 156, MI 263, WA 180, DI 348, TI 940, AR 603, SW 40, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -172,7 +172,8 @@ Full detail of every item, word for word: `MA/open-work.md`.
   (rung MI): pending lead_cross line until MIU RTL top, 36 entries ride
   that commit; IN only if DI's gate fails the default sum. DI-299 agrees
   (MA 672 closed).
-  Wait: TI links entries, sweep 2% check.
+  TI-953: fanout_copies + 4 no_flop ends landed (9c8c43a46); MA 676
+  accepted. Wait: DI's push (rewire, bctl fix), sweep 2% check.
   MI-234 (MI 257): address-slot check pushed (9d13a0ebe). MA 652 (rung MI;
   MA 651 unused): a fence is slot 0 in RCU (footprint 0xF), MIU (ctz of
   pipes 0xF) and the schema alike; MI extends the check to fences and
