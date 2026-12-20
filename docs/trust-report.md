@@ -78,6 +78,7 @@ so this is a build artifact rather than something to remember.
 | `rtl/rcu/rcu_pred.sv` | — | `CCV_P_PRED_REGS`, `CCV_P_PRED_ZERO`, `CCV_P_W_PHYS_PRED` |
 | `rtl/rcu/rcu_r.sv` | — | `CCV_P_PHYS_ZERO`, `CCV_P_PRED_ZERO`, `CCV_P_W_ROB_TAG` |
 | `rtl/syu/syu_ans.sv` | `CCV_MWAIT_BOUND` | — |
+| `rtl/syu/syu_bar.sv` | — | `CCV_P_W_CTA_SLOT` |
 | `rtl/syu/syu_bar_cnt.sv` | — | `CCV_P_W_CTA_SLOT` |
 | `rtl/syu/syu_bar_pipe.sv` | — | `CCV_P_W_CTA_SLOT` |
 | `rtl/syu/syu_bar_row.sv` | — | `CCV_P_W_CTA_SLOT` |
@@ -200,6 +201,7 @@ so this is a build artifact rather than something to remember.
 | `test/syu/syu_bar_cnt_tb.sv` | — | `CCV_P_W_CTA_SLOT` |
 | `test/syu/syu_bar_pipe_tb.sv` | — | `CCV_P_W_CTA_SLOT` |
 | `test/syu/syu_bar_row_tb.sv` | — | `CCV_P_W_CTA_SLOT` |
+| `test/syu/syu_bar_tb.sv` | — | `CCV_P_W_CTA_SLOT` |
 | `test/syu/syu_front_tb.sv` | — | `CCV_P_W_CTA_SLOT` |
 
 ## Reach a source scan cannot see
