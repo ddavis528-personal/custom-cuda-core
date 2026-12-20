@@ -31,7 +31,7 @@ FET tab's F14 wins over older text). Pinned spec: `docs/design-snapshots/fet-spe
   then gate-wait in the background with timeout 7200000; exit 4 means
   rerun with `CCV_RESUME=1`. A sim/fet change maps to skel, kernel, svh
   and fet_unit (IN's fet_unit section is in; tools/check-fet-unit.sh).
-- Pushed: 30dfd52c5 (see open work 0); 8dcade8c3 earlier (M0 assertions).
+- Pushed: 72486d6ae (see open work 0); 8dcade8c3 earlier (M0 assertions).
   The commit after it carries FI-24 (F13 (2)'s live latency checks),
   FA-37's CCV_FET_PRED=nt|btfn knob and CCV_FET_PERFECT (a perfect
   I-cache: every line hits from the kernel images).
@@ -64,16 +64,12 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 
 ## Open work, most urgent first
 
-0. Pushed 30dfd52c5 (RESUMED SCOPED PASS 39/39): 75e63baf9 merges TI's
-   3aa125f58 (FA-8 beat adapter, the atEnd hook), 152fedc89 builds FI-25's
-   end-of-run check (Core::endCheck, bin end_conserved, test end_conserve,
-   control end-skip) and reads CCV_FET_ICACHE_LINE_ACCESSES.
-   With this handoff: 79dc03406 merges SWEEP-15 (64be2e6ad, carries OI's
-   9aa704b74), and the next commit reads ccv::prov::kFetPredBtfn as FET's
-   predictor (FI-18 (b)); CCV_FET_PRED=nt|btfn overrides it for comparison
-   runs only (bin fet_pred_knob). 74 kernels at the param: 65 clean, 68
-   finish, S1 13794 (nt: 16257, -15.1%); SV host 65/65. After the push:
-   close FI-25 and FI-18 (b) in the FI tab, tell TI and FA.
+0. Done and pushed: 30dfd52c5 (TI's 3aa125f58 merged, FI-25's end-of-run
+   check), 79dc03406 (SWEEP-15 merged) and 72486d6ae (FET reads
+   CCV_FET_PRED_BTFN as its default; CCV_FET_PRED overrides, bin
+   fet_pred_knob). FI-25 and FI-18 closed (FI tab rev 69); TI and FA told.
+   74 kernels at defaults: 65 clean, 68 finish, S1 13794 (nt 16257).
+1. (none: BTFN is the param now.)
 2. RTL send register zeroes warp_id in the send flop (FA rev 107).
 3. FI-15 (TI-881 order departures); TI-885 (c), (h) (inval handle: wire
    ccv_cru_fet_inval/inval_done then).
@@ -86,5 +82,5 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 branch is a note (IN-123, IN's a5c2a69ce, FI-22 closed). Until that
 reaches a SWEEP, read an exit 1 from the sender's branch alone as the note.
 
-FI 66, FA 131, FET spec tab 147, Conventions 24, TI 922, OI 635, OA 717, IN 107, EI 1, SA 8. Other tabs not
+FI 69, FA 131, FET spec tab 147, Conventions 24, TI 922, OI 635, OA 717, IN 107, EI 1, SA 8. Other tabs not
 yet read since a bookmark. Older state: .claude/handoff/FI/history.md.
