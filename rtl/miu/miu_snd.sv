@@ -18,16 +18,27 @@
 // live; its record (miu_rec's ar, a cycle on) names its requests' tags.
 //
 // Requesting (miu_pass's rf class, kind K_LATER; MA rev 272), as miu_rec did
-// per record before the split: three stages, S1 (the lowest unsent active
-// lane off the lines of the stages: exact against vn and rq by the flopped
-// compares eqn and eq, by a 4-bit hash against nx), nx (a lane and its
-// hash), vn (nx's line by a decode and an AND-OR, out on vn and tn) and rq
-// (out on va and rt). rf stands while rq or vn does past the picks in
-// flight, rm while one does past the pick just made. The pick (pk, pe) sets
-// pm a cycle on; every unsent lane whose line equals rq's takes sent, and
-// the mark goes to miu_rec: mv (pm, a cycle ahead), then the tag {record, L}
-// and the lanes (mt, ml, held a cycle and cleared), so the record's leaders
-// follow. A record asks once a cycle at best; lines are found in lane order.
+// per record before the split, two lines a pick at most (cap 2: MA 626, 627):
+// three stages, nx (two lanes and their hashes), vn (their lines by a decode
+// and an AND-OR, out on vn/tn and vn1/tn1) and rq (out on va/rt and va1/rt1),
+// each two ways wide and moving as one. Way 1 is a pair's second line: it
+// stands only beside way 0 and on way 0's page (VA[47:16]), compared as nx
+// moves into vn (way 1 dropped otherwise, its lane found again), so one TLB
+// lookup serves the pair (miu_pass). S1 is split (MA 627): S1a, every
+// cycle, finds each hash value's lowest unsent active lane (hash VA[10:7])
+// off the lines of rq and vn (exact, by the flopped compares eq and eqn)
+// and off nx's two hashes, and flops the found set; S1b takes the two
+// lowest hash values found, off nx's current hashes, into nx. The two lines
+// are then distinct, and no line stands twice in the stages. No recheck: a
+// lane S1a found is unsent a cycle on, since only a mark sets sent and a
+// mark is on rq's lines, which S1a skipped; A2's write and the free zero
+// the found set. Ways take lines in hash order, not lane order (MA 626).
+// rf stands while rq or vn does past the picks in flight, rm while one does
+// past the pick just made. The pick (pk, pe) sets pm a cycle on; every
+// unsent lane whose line is one of rq's takes sent, and the marks go to
+// miu_rec: mv (pm, a cycle ahead), then each way's tag {record, L} and its
+// lanes (mt/ml, mt1/ml1, held a cycle and cleared), so the record's leaders
+// follow. A record asks once a cycle at best, two lines a pick.
 //
 // Failures at A1 or A2 (a TLB miss, an A2 drop or bank loss) reach miu_rec's
 // failure ports, which find the lanes by the record's leaders and send them
@@ -68,7 +79,8 @@ module miu_snd #(
   localparam int TW = RW + LW,                                                         // a tag {record, L}
   localparam int EW = $clog2(NE),
   localparam int HB = 4,                                                               // line bits S1 matches nx's by
-  localparam int HV = 1 << HB                                                          // hash values
+  localparam int HV = 1 << HB,                                                         // hash values
+  localparam int PO = 9                                                                // line bits under the page, VA[15:7]
 ) (
   input  logic               miu_core_clk,
   input  logic               rst_n,
@@ -87,6 +99,12 @@ module miu_snd #(
   output logic               rm_cm02h,      // a further request stands (the pass may pick again)
   output logic [AW-1:0]      vn_cm02h,      // the request after va's
   output logic [TW-1:0]      tn_cm02h,      //   and its tag
+  output logic               p1_cm02h,      // rq's way 1 stands: va1 is a pair's second line (va's page)
+  output logic [AW-1:0]      va1_cm02h,
+  output logic [TW-1:0]      rt1_cm02h,
+  output logic               pn1_cm02h,     // vn's way 1 stands
+  output logic [AW-1:0]      vn1_cm02h,
+  output logic [TW-1:0]      tn1_cm02h,
   input  logic               pk_cm01h,      // the pass picked
   input  logic [EW-1:0]      pe_cm01h,      //   this entry, if it names ix
   // ---- the mark, to miu_rec: a cycle ahead (only one with lanes beyond L),
@@ -94,6 +112,8 @@ module miu_snd #(
   output logic               mv_cm02h,
   output logic [TW-1:0]      mt_cm02h,
   output logic [NL-1:0]      ml_cm02h,
+  output logic [TW-1:0]      mt1_cm02h,     // way 1's mark (zero without one)
+  output logic [NL-1:0]      ml1_cm02h,
   // ---- failures, from miu_rec: a cycle ahead, then the lanes, from each of
   //      miu_rec's record groups (zero but the failed record's; ORed here,
   //      MA rev 572 signs the NGD)
@@ -141,42 +161,53 @@ module miu_snd #(
 
   // ---- State ------------------------------------------------------------------
   logic al_q_cm02h;                     // live
-  logic rqv_q_cm02h, vnv_q_cm02h, na_q_cm02h;   // the stages hold one: rq, vn, nx
+  logic rqv_q_cm02h, vnv_q_cm02h, na_q_cm02h;   // the stages hold one: rq, vn, nx (way 0)
+  (* keep *) logic r1v_q_cm02h, v1v_q_cm02h;   //   and way 1 beside it (kept: r1o and v1o are their copies out)
+  logic n1v_q_cm02h;
   logic tr_q_cm02h;                     // an event last cycle that may free a lane for S1
+  logic tr2_q_cm02h;                    //   held a cycle more: S1b reads what S1a found
   logic pm_q_cm02h;                     // picked last cycle
   logic fr_q_cm02h;                     // freed last cycle (the record's or miu_mq's)
   logic dz_q_cm02h;                     // live with every active lane sent (un's gate)
   logic [NS-1:0] wa_q_cm02h;            // the slot whose load left last cycle
-  logic fe_q_cm02h;                     // fl stands this cycle
+  (* keep *) logic fe_q_cm02h;          // fl stands this cycle
+  (* keep *) logic feo_q_cm02h;         //   its copy for dn
   logic [NL-1:0] un_q_cm02h;            // the unsent lanes, act & ~snt, kept as flops
   logic [NL-1:0] act_q_cm02h;
   logic [NL*AW-1:0] vl_q_cm02h;
   logic [NL-1:0] snt_q_cm02h;
   (* keep *) logic [RW-1:0] rec_q_cm02h;    // the record, read inside
   (* keep *) logic [RW-1:0] reo_q_cm02h;    //   and its copy out (the tags)
-  logic [LW-1:0] nx_q_cm02h;            // nx: the next request's lane
-  logic [HB-1:0] hn_q_cm02h;            //   and its line's hash
-  (* keep *) logic [AW-1:0] vn_q_cm02h;     // vn: the one after rq, its line
-  (* keep *) logic [LW-1:0] vln_q_cm02h;    //   and lane
-  (* keep *) logic [AW-1:0] vno_q_cm02h;    // their copies out
-  (* keep *) logic [LW-1:0] vlo_q_cm02h;
-  (* keep *) logic [AW-1:0] rq_q_cm02h;     // rq: the request's line
-  (* keep *) logic [LW-1:0] rl_q_cm02h;     //   and its lane, L
-  (* keep *) logic [AW-1:0] rqo_q_cm02h;    // their copies out
-  (* keep *) logic [LW-1:0] rlo_q_cm02h;
-  logic [NL-1:0] eq_q_cm02h;            // lanes whose line is rq's (loaded with it)
-  logic [NL-1:0] eqn_q_cm02h;           //   and vn's
+  logic [HV-1:0]    fv_q_cm02h;         // S1a's found set: hash v has a lane
+  logic [HV*LW-1:0] fl_q_cm02h;         //   its lowest
+  logic [LW-1:0] nx_q_cm02h, nx1_q_cm02h;   // nx: the next pick's lanes
+  logic [HB-1:0] hn_q_cm02h, hn1_q_cm02h;   //   and their lines' hashes
+  (* keep *) logic [AW-1:0] vn_q_cm02h, vn1_q_cm02h;     // vn: the pick after rq's, its lines
+  (* keep *) logic [LW-1:0] vln_q_cm02h, vl1_q_cm02h;    //   and lanes
+  (* keep *) logic [AW-1:0] vno_q_cm02h, vn1o_q_cm02h;   // their copies out
+  (* keep *) logic [LW-1:0] vlo_q_cm02h, vl1o_q_cm02h;
+  (* keep *) logic v1o_q_cm02h;                          //   and way 1's valid out
+  (* keep *) logic [AW-1:0] rq_q_cm02h, rq1_q_cm02h;     // rq: the pick's lines
+  (* keep *) logic [LW-1:0] rl_q_cm02h, rl1_q_cm02h;     //   and lanes, L
+  (* keep *) logic [AW-1:0] rqo_q_cm02h, rq1o_q_cm02h;   // their copies out
+  (* keep *) logic [LW-1:0] rlo_q_cm02h, rl1o_q_cm02h;
+  (* keep *) logic r1o_q_cm02h;                          //   and way 1's valid out
+  logic [NL-1:0] eq_q_cm02h, eq1_q_cm02h;   // lanes whose line is rq's (loaded with it)
+  logic [NL-1:0] eqn_q_cm02h, eqn1_q_cm02h; //   and vn's
 
-  // ---- The search and the stages' moves, from flops -------------------------
-  logic [NL-1:0] cd_cm02h;              // S1's candidates
-  logic          s1v_cm02h;             // S1 found one
-  logic          mr_cm02h, mn_cm02h, mx_cm02h;   // vn to rq, nx to vn, S1 to nx
-  logic [AW-1:0] nl_cm02h;              // nx's line
-  logic [NL-1:0] nxm_cm02h;             // lanes off nx's line by its hash (a superset)
-  logic [HB-1:0] s1h_cm02h;             // S1's lane's hash
-  logic [LW-1:0] s1n_cm02h;             //   and the lane
+  // ---- S1a, the stages' moves and S1b, from flops -----------------------------
+  logic [NL-1:0] cd_cm02h;              // S1a's candidates
+  logic [HV-1:0]    fv_d_cm02h;         // S1a: hash v has a candidate
+  logic [HV*LW-1:0] fl_d_cm02h;         //   its lowest
+  logic          s1v_cm02h, s1w_cm02h;  // S1b found one, and a second
+  logic [LW-1:0] s1n_cm02h, s1n1_cm02h; //   their lanes
+  logic [HB-1:0] s1h_cm02h, s1h1_cm02h; //   and hashes
+  logic          mr_cm02h, mn_cm02h, mx_cm02h;   // vn to rq, nx to vn, S1b to nx
+  logic [AW-1:0] nl_cm02h, nl1_cm02h;   // nx's lines
+  logic          pg_cm02h;              // they share a page
   logic          rqv_d_cm02h, vnv_d_cm02h, na_d_cm02h;
-  logic [NL-1:0] mk_cm02h;              // the lanes the pick marks
+  logic          r1v_d_cm02h, v1v_d_cm02h, n1v_d_cm02h;
+  logic [NL-1:0] mk_cm02h, mk1_cm02h;   // the lanes the pick marks, by way
   logic  [NL-1:0] fk_cm02h;   // lanes failed
   logic  [NL-1:0] flo_cm02h;  //   the groups' ORed
   always_comb begin
@@ -185,62 +216,96 @@ module miu_snd #(
   end
   assign fk_cm02h = {NL{fe_q_cm02h}} & flo_cm02h;
   always_comb begin
-    // The pick pm names is rq's: its line's unsent lanes take sent.
-    mk_cm02h = pm_q_cm02h ? un_q_cm02h & eq_q_cm02h : '0;
-    for (int k = 0; k < NL; k++)
-      nxm_cm02h[k] = vl_q_cm02h[k*AW +: HB] == hn_q_cm02h;
-    // S1: the lowest unsent lane off rq's line (eq), vn's (eqn) and nx's
-    // (its hash), by a priority tree (log2 NL levels of muxes carrying the
-    // lane and its hash).
-    cd_cm02h = un_q_cm02h & ~({NL{rqv_q_cm02h}} & eq_q_cm02h)
-                          & ~({NL{vnv_q_cm02h}} & eqn_q_cm02h)
-                          & ~({NL{na_q_cm02h}} & nxm_cm02h);
-    // Whether S1 finds a lane, for rm: per hash value v from flops (a lane
-    // off rq's and vn's lines whose hash is not v), hn selecting one.
-    begin
-      logic [NL-1:0] bb;
-      logic [HV-1:0] bv;
-      bb = un_q_cm02h & ~({NL{rqv_q_cm02h}} & eq_q_cm02h) & ~({NL{vnv_q_cm02h}} & eqn_q_cm02h);
-      s1v_cm02h = 1'b0;
-      for (int v = 0; v < HV; v++) begin
-        bv[v] = 1'b0;
-        for (int l = 0; l < NL; l++) bv[v] |= bb[l] && vl_q_cm02h[l*AW +: HB] != HB'(v);
-        s1v_cm02h |= na_q_cm02h && hn_q_cm02h == HB'(v) && bv[v];
-      end
-      s1v_cm02h |= !na_q_cm02h && (|bb);
-    end
-    // S1's lane and its hash: the tree takes the lower half's when it has one.
-    begin
+    // The pick pm names is rq's: its lines' unsent lanes take sent.
+    mk_cm02h  = pm_q_cm02h ? un_q_cm02h & eq_q_cm02h : '0;
+    mk1_cm02h = pm_q_cm02h && r1v_q_cm02h ? un_q_cm02h & eq1_q_cm02h : '0;
+    // S1a: the unsent lanes off rq's and vn's lines and nx's hashes; per
+    // hash value its lowest, by a priority tree (log2 NL levels of muxes
+    // carrying the lane).
+    cd_cm02h = un_q_cm02h & ~({NL{rqv_q_cm02h}} & eq_q_cm02h)  & ~({NL{r1v_q_cm02h}} & eq1_q_cm02h)
+                          & ~({NL{vnv_q_cm02h}} & eqn_q_cm02h) & ~({NL{v1v_q_cm02h}} & eqn1_q_cm02h);
+    for (int l = 0; l < NL; l++)
+      cd_cm02h[l] = cd_cm02h[l] && !(na_q_cm02h && vl_q_cm02h[l*AW +: HB] == hn_q_cm02h)
+                                && !(n1v_q_cm02h && vl_q_cm02h[l*AW +: HB] == hn1_q_cm02h);
+    for (int v = 0; v < HV; v++) begin
       logic [NL-1:0] tv;
-      logic [NL*HB-1:0] th;
       logic [NL*LW-1:0] tn;
-      tv = cd_cm02h;
       for (int l = 0; l < NL; l++) begin
-        th[l*HB +: HB] = vl_q_cm02h[l*AW +: HB];
+        tv[l] = cd_cm02h[l] && vl_q_cm02h[l*AW +: HB] == HB'(v);
         tn[l*LW +: LW] = LW'(l);
       end
       for (int w = 1; w < NL; w = w * 2)
         for (int l = 0; l + w < NL; l = l + 2 * w) begin
-          th[l*HB +: HB] = tv[l] ? th[l*HB +: HB] : th[(l + w)*HB +: HB];
           tn[l*LW +: LW] = tv[l] ? tn[l*LW +: LW] : tn[(l + w)*LW +: LW];
           tv[l] = tv[l] || tv[l + w];
         end
-      s1h_cm02h = th[0 +: HB];
-      s1n_cm02h = tn[0 +: LW];
+      fv_d_cm02h[v] = tv[0];
+      fl_d_cm02h[v*LW +: LW] = tn[0 +: LW];
     end
-    // nx's line, by a decode and an AND-OR.
-    nl_cm02h = '0;
-    for (int l = 0; l < NL; l++)
-      nl_cm02h |= {AW{nx_q_cm02h == LW'(l)}} & vl_q_cm02h[l*AW +: AW];
+    // S1b: the two lowest hash values found, off nx's current hashes. Per
+    // value, whether one and whether two values below it are found, by a
+    // prefix tree (log2 HV levels); the first is found with none below, the
+    // second with one; each lane and hash by an AND-OR.
+    begin
+      logic [HV-1:0] av, b1, b2, s0, s1;
+      for (int v = 0; v < HV; v++)
+        av[v] = fv_q_cm02h[v] && !(na_q_cm02h && hn_q_cm02h == HB'(v)) && !(n1v_q_cm02h && hn1_q_cm02h == HB'(v));
+      // b1[v]: some value below v is found; b2[v]: two are. Kogge-Stone
+      // over the (any, two) pairs of the values below.
+      begin
+        logic [HV-1:0] o1, o2;
+        o1 = av; o2 = '0;
+        for (int w = 1; w < HV; w = w * 2) begin
+          logic [HV-1:0] n1, n2;
+          for (int v = 0; v < HV; v++)
+            if (v >= w) begin
+              n1[v] = o1[v] || o1[v - w];
+              n2[v] = o2[v] || o2[v - w] || (o1[v] && o1[v - w]);
+            end else begin
+              n1[v] = o1[v];
+              n2[v] = o2[v];
+            end
+          o1 = n1; o2 = n2;
+        end
+        // o1/o2 count v itself; below v is v-1's.
+        b1[0] = 1'b0; b2[0] = 1'b0;
+        for (int v = 1; v < HV; v++) begin
+          b1[v] = o1[v - 1];
+          b2[v] = o2[v - 1];
+        end
+        s1v_cm02h = o1[HV-1];
+        s1w_cm02h = o2[HV-1];
+      end
+      s0 = av & ~b1;
+      s1 = av & b1 & ~b2;
+      s1n_cm02h = '0; s1n1_cm02h = '0; s1h_cm02h = '0; s1h1_cm02h = '0;
+      for (int v = 0; v < HV; v++) begin
+        s1n_cm02h  |= {LW{s0[v]}} & fl_q_cm02h[v*LW +: LW];
+        s1n1_cm02h |= {LW{s1[v]}} & fl_q_cm02h[v*LW +: LW];
+        s1h_cm02h  |= {HB{s0[v]}} & HB'(v);
+        s1h1_cm02h |= {HB{s1[v]}} & HB'(v);
+      end
+    end
+    // nx's lines, by a decode and an AND-OR, and whether they share a page.
+    nl_cm02h = '0; nl1_cm02h = '0;
+    for (int l = 0; l < NL; l++) begin
+      nl_cm02h  |= {AW{nx_q_cm02h  == LW'(l)}} & vl_q_cm02h[l*AW +: AW];
+      nl1_cm02h |= {AW{nx1_q_cm02h == LW'(l)}} & vl_q_cm02h[l*AW +: AW];
+    end
+    pg_cm02h = nl1_cm02h[AW-1:PO] == nl_cm02h[AW-1:PO];
     // The moves, from flops: pm moves rq out; vn moves into an rq that is
-    // empty or leaving; nx into a vn that is; S1 into an nx that moves, or
-    // into an empty one after an event that may have freed a lane.
-    mr_cm02h   = vnv_q_cm02h && (pm_q_cm02h || !rqv_q_cm02h);
+    // empty or leaving; nx into a vn that is; S1b into an nx that moves, or
+    // into an empty one after an event that may have freed a lane (two
+    // cycles on: S1a's flop between). A stage's ways move as one.
+    mr_cm02h = vnv_q_cm02h && (pm_q_cm02h || !rqv_q_cm02h);
     mn_cm02h = na_q_cm02h && (!vnv_q_cm02h || mr_cm02h);
-    mx_cm02h   = mn_cm02h || (!na_q_cm02h && al_q_cm02h && (|un_q_cm02h) && tr_q_cm02h);
+    mx_cm02h = mn_cm02h || (!na_q_cm02h && al_q_cm02h && (|un_q_cm02h) && tr2_q_cm02h);
     rqv_d_cm02h = !fr_q_cm02h && (mr_cm02h || (rqv_q_cm02h && !pm_q_cm02h));
     vnv_d_cm02h = !fr_q_cm02h && (mn_cm02h || (vnv_q_cm02h && !mr_cm02h));
     na_d_cm02h  = !fr_q_cm02h && (mx_cm02h ? s1v_cm02h : na_q_cm02h && !mn_cm02h);
+    r1v_d_cm02h = !fr_q_cm02h && (mr_cm02h ? v1v_q_cm02h : r1v_q_cm02h && !pm_q_cm02h);
+    v1v_d_cm02h = !fr_q_cm02h && (mn_cm02h ? n1v_q_cm02h && pg_cm02h : v1v_q_cm02h && !mr_cm02h);
+    n1v_d_cm02h = !fr_q_cm02h && (mx_cm02h ? s1w_cm02h : n1v_q_cm02h && !mn_cm02h);
   end
 
   // ---- Control: live, the stages' valids, picked, freed ----------------------
@@ -254,23 +319,34 @@ module miu_snd #(
       rqv_q_cm02h <= 1'b0;
       vnv_q_cm02h <= 1'b0;
       na_q_cm02h  <= 1'b0;
+      r1v_q_cm02h <= 1'b0;
+      v1v_q_cm02h <= 1'b0;
+      n1v_q_cm02h <= 1'b0;
       pm_q_cm02h  <= 1'b0;
       fr_q_cm02h  <= 1'b0;
       tr_q_cm02h  <= 1'b0;
+      tr2_q_cm02h <= 1'b0;
       wa_q_cm02h  <= '0;
       fe_q_cm02h  <= 1'b0;
+      feo_q_cm02h <= 1'b0;
     end else begin
       al_q_cm02h  <= (al_q_cm02h && !fr_q_cm02h) || lv_cm01h;
       rqv_q_cm02h <= rqv_d_cm02h;
       vnv_q_cm02h <= vnv_d_cm02h;
       na_q_cm02h  <= na_d_cm02h;
+      r1v_q_cm02h <= r1v_d_cm02h;
+      v1v_q_cm02h <= v1v_d_cm02h;
+      n1v_q_cm02h <= n1v_d_cm02h;
       pm_q_cm02h  <= pn_cm01h;
       fr_q_cm02h  <= fq_cm01h && al_q_cm02h && !fr_q_cm02h;   // once: fq is a level, al clears a cycle on
       wa_q_cm02h  <= we_q_cm01h & av_cm01h;
       fe_q_cm02h  <= fe_cm01h;
-      // An event that may free a lane for S1: nx moving (its hash), a
-      // failure, A2's write. A mark only takes lanes.
+      feo_q_cm02h <= fe_cm01h;
+      // An event that may free a lane for S1: nx moving (its hashes, and
+      // way 1's lane when it leaves vn for its page), a failure, A2's
+      // write. A mark only takes lanes.
       tr_q_cm02h  <= mn_cm02h || fe_q_cm02h || wr_en_cm01h;
+      tr2_q_cm02h <= tr_q_cm02h;
     end
   end
 
@@ -313,7 +389,7 @@ module miu_snd #(
   logic clr_cm02h;
   assign clr_cm02h = fr_q_cm02h || rst_r01h;
   logic [NL-1:0] snt_d_cm02h;
-  assign snt_d_cm02h = clr_cm02h ? '0 : (snt_q_cm02h | mk_cm02h) & ~fk_cm02h;
+  assign snt_d_cm02h = clr_cm02h ? '0 : (snt_q_cm02h | mk_cm02h | mk1_cm02h) & ~fk_cm02h;
   logic un_en_cm02h;
   assign un_en_cm02h = wr_en_cm01h || pm_q_cm02h || fe_q_cm02h || fr_q_cm02h || rst_r01h;
   logic [NL-1:0] un_d_cm02h;
@@ -329,43 +405,95 @@ module miu_snd #(
   // free (fr, the entry clear a cycle on) ends it in its own cycle; a
   // failure a cycle ahead is a stage miu_mq holds the entry for (miu_rec's
   // fe), and so is the cycle of its own free (its rel_cm01h).
-  assign dn_cm02h = dz_q_cm02h && !fe_q_cm02h && !fr_q_cm02h;
+  assign dn_cm02h = dz_q_cm02h && !feo_q_cm02h && !fr_q_cm02h;
   logic sn_en_cm02h;
   assign sn_en_cm02h = wr_en_cm01h || pm_q_cm02h || fe_q_cm02h || fr_q_cm02h || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
     if (sn_en_cm02h) snt_q_cm02h <= wr_en_cm01h ? '0 : snt_d_cm02h;
   end
 
-  // ---- The stages: S1 into nx (a lane), nx's line into vn, vn into rq ---------
+  // ---- S1a's found set: A2's write and the free zero it -----------------------
+  logic fs_en_cm02h;
+  // It is S1a of last cycle's state, so it moves only a cycle after what S1a
+  // reads moved (ch, a flop): A2's write (it zeroes the set, and ch
+  // recomputes it from the lines a cycle on), a failure (lanes unsent), nx
+  // moving or loading (its hashes, vn's lines, way 1 dropped for its page).
+  // The free zeroes it. A pick and vn's move into rq change nothing S1a
+  // finds: the lanes a pick marks are on rq's lines, which it skips, and
+  // they are sent once rq's lines leave. In between it holds what it would
+  // load again.
+  logic ch_q_cm02h;
+  always_ff @(posedge miu_core_clk) begin
+    if (rst_r01h) ch_q_cm02h <= 1'b0;
+    else          ch_q_cm02h <= wr_en_cm01h || fe_q_cm02h || mn_cm02h || mx_cm02h;
+  end
+  logic fa_q_cm02h;   // the found set holds a lane (S1b may load nx)
+  always_ff @(posedge miu_core_clk) begin
+    if (fs_en_cm02h) fa_q_cm02h <= !(wr_en_cm01h || fr_q_cm02h || rst_r01h) && (|fv_d_cm02h);
+  end
+  assign fs_en_cm02h = ch_q_cm02h || wr_en_cm01h || fr_q_cm02h || rst_r01h;
+  always_ff @(posedge miu_core_clk) begin
+    if (fs_en_cm02h) begin
+      fv_q_cm02h <= (wr_en_cm01h || fr_q_cm02h || rst_r01h) ? '0 : fv_d_cm02h;
+      fl_q_cm02h <= fl_d_cm02h;
+    end
+  end
+
+  // ---- The stages: S1b into nx (lanes), nx's lines into vn, vn into rq --------
+  // nx's lanes load only when the found set holds one: with none S1b finds
+  // nothing, nx goes empty, and its lanes are read only while it holds one.
   logic nx_en_cm02h;
-  assign nx_en_cm02h = mx_cm02h;
+  assign nx_en_cm02h = mx_cm02h && fa_q_cm02h;
   always_ff @(posedge miu_core_clk) begin
     if (nx_en_cm02h) begin
-      nx_q_cm02h <= s1n_cm02h;
-      hn_q_cm02h <= s1h_cm02h;
+      nx_q_cm02h  <= s1n_cm02h;
+      hn_q_cm02h  <= s1h_cm02h;
+      nx1_q_cm02h <= s1n1_cm02h;
+      hn1_q_cm02h <= s1h1_cm02h;
     end
   end
   logic vn_en_cm02h;
   assign vn_en_cm02h = mn_cm02h;
   always_ff @(posedge miu_core_clk) begin
     if (vn_en_cm02h) begin
-      vn_q_cm02h  <= nl_cm02h;
-      vln_q_cm02h <= nx_q_cm02h;
-      vno_q_cm02h <= nl_cm02h;
-      vlo_q_cm02h <= nx_q_cm02h;
-      for (int l = 0; l < NL; l++)
-        eqn_q_cm02h[l] <= vl_q_cm02h[l*AW +: AW] == nl_cm02h;
+      vn_q_cm02h   <= nl_cm02h;
+      vln_q_cm02h  <= nx_q_cm02h;
+      vno_q_cm02h  <= nl_cm02h;
+      vlo_q_cm02h  <= nx_q_cm02h;
+      vn1_q_cm02h  <= nl1_cm02h;
+      vl1_q_cm02h  <= nx1_q_cm02h;
+      vn1o_q_cm02h <= nl1_cm02h;
+      vl1o_q_cm02h <= nx1_q_cm02h;
+      for (int l = 0; l < NL; l++) begin
+        eqn_q_cm02h[l]  <= vl_q_cm02h[l*AW +: AW] == nl_cm02h;
+        eqn1_q_cm02h[l] <= vl_q_cm02h[l*AW +: AW] == nl1_cm02h;
+      end
     end
   end
   logic rq_en_cm02h;
   assign rq_en_cm02h = mr_cm02h;
   always_ff @(posedge miu_core_clk) begin
     if (rq_en_cm02h) begin
-      rq_q_cm02h  <= vn_q_cm02h;
-      rl_q_cm02h  <= vln_q_cm02h;
-      rqo_q_cm02h <= vn_q_cm02h;
-      rlo_q_cm02h <= vln_q_cm02h;
-      eq_q_cm02h  <= eqn_q_cm02h;
+      rq_q_cm02h   <= vn_q_cm02h;
+      rl_q_cm02h   <= vln_q_cm02h;
+      rqo_q_cm02h  <= vn_q_cm02h;
+      rlo_q_cm02h  <= vln_q_cm02h;
+      eq_q_cm02h   <= eqn_q_cm02h;
+      rq1_q_cm02h  <= vn1_q_cm02h;
+      rl1_q_cm02h  <= vl1_q_cm02h;
+      rq1o_q_cm02h <= vn1_q_cm02h;
+      rl1o_q_cm02h <= vl1_q_cm02h;
+      eq1_q_cm02h  <= eqn1_q_cm02h;
+    end
+  end
+  // Way 1's valids out: copies of r1v and v1v, by their own D.
+  always_ff @(posedge miu_core_clk) begin
+    if (rst_r01h) begin
+      r1o_q_cm02h <= 1'b0;
+      v1o_q_cm02h <= 1'b0;
+    end else begin
+      r1o_q_cm02h <= r1v_d_cm02h;
+      v1o_q_cm02h <= v1v_d_cm02h;
     end
   end
 
@@ -381,19 +509,21 @@ module miu_snd #(
   // Each candidate request's answer apart, the select last: a mux of the
   // lanes themselves would be rq's own load (eq_q's D), and synthesis would
   // share it and lose rq's gate.
-  logic mur_cm02h, muq_cm02h;           // vn's lanes beyond its L, rq's
+  logic mur_cm02h, muq_cm02h;           // vn's lanes beyond their L, rq's (either way)
   logic mul_cm01h;                      // a lane beyond L may be marked
   always_comb begin
     mur_cm02h = 1'b0; muq_cm02h = 1'b0;
     for (int l = 0; l < NL; l++) begin
       mur_cm02h |= eqn_q_cm02h[l] && (un_q_cm02h[l] || fk_cm02h[l]) && vln_q_cm02h != LW'(l);
       muq_cm02h |= eq_q_cm02h[l]  && (un_q_cm02h[l] || fk_cm02h[l]) && rl_q_cm02h  != LW'(l);
+      mur_cm02h |= v1v_q_cm02h && eqn1_q_cm02h[l] && (un_q_cm02h[l] || fk_cm02h[l]) && vl1_q_cm02h != LW'(l);
+      muq_cm02h |= r1v_q_cm02h && eq1_q_cm02h[l]  && (un_q_cm02h[l] || fk_cm02h[l]) && rl1_q_cm02h != LW'(l);
     end
     mul_cm01h = (mr_cm02h ? mur_cm02h : muq_cm02h) || wr_en_cm01h || fr_q_cm02h;
   end
   (* keep *) logic pmo_q_cm02h;
-  logic [TW-1:0] mt_q_cm02h;
-  logic [NL-1:0] ml_q_cm02h;
+  logic [TW-1:0] mt_q_cm02h, mt1_q_cm02h;
+  logic [NL-1:0] ml_q_cm02h, ml1_q_cm02h;
   logic mo_q_cm02h;                     // the mark stands out this cycle
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) begin
@@ -408,13 +538,17 @@ module miu_snd #(
   assign mk_en_cm02h = pm_q_cm02h || mo_q_cm02h || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
     if (mk_en_cm02h) begin
-      mt_q_cm02h <= pm_q_cm02h && !rst_r01h ? {rec_q_cm02h, rl_q_cm02h} : '0;
-      ml_q_cm02h <= pm_q_cm02h && !rst_r01h ? mk_cm02h : '0;
+      mt_q_cm02h  <= pm_q_cm02h && !rst_r01h ? {rec_q_cm02h, rl_q_cm02h} : '0;
+      ml_q_cm02h  <= pm_q_cm02h && !rst_r01h ? mk_cm02h : '0;
+      mt1_q_cm02h <= pm_q_cm02h && r1v_q_cm02h && !rst_r01h ? {rec_q_cm02h, rl1_q_cm02h} : '0;
+      ml1_q_cm02h <= pm_q_cm02h && !rst_r01h ? mk1_cm02h : '0;
     end
   end
   assign mv_cm02h = pmo_q_cm02h;
   assign mt_cm02h = mt_q_cm02h;
   assign ml_cm02h = ml_q_cm02h;
+  assign mt1_cm02h = mt1_q_cm02h;
+  assign ml1_cm02h = ml1_q_cm02h;
 
   // ---- The requests out ------------------------------------------------------
   // The pass's picks of the entry reach the stages two cycles on (pk, then
@@ -450,6 +584,20 @@ module miu_snd #(
   assign rt_cm02h = {reo_q_cm02h, rlo_q_cm02h};
   assign vn_cm02h = vno_q_cm02h;
   assign tn_cm02h = {reo_q_cm02h, vlo_q_cm02h};
+  assign p1_cm02h  = r1o_q_cm02h;
+  assign va1_cm02h = rq1o_q_cm02h;
+  assign rt1_cm02h = {reo_q_cm02h, rl1o_q_cm02h};
+  assign pn1_cm02h = v1o_q_cm02h;
+  assign vn1_cm02h = vn1o_q_cm02h;
+  assign tn1_cm02h = {reo_q_cm02h, vl1o_q_cm02h};
+
+  logic [HV-1:0] fv_ok_cm02h;   // assertion only
+  always_comb
+    for (int v = 0; v < HV; v++) begin
+      logic [LW-1:0] l;
+      l = fl_q_cm02h[v*LW +: LW];
+      fv_ok_cm02h[v] = un_q_cm02h[l] && vl_q_cm02h[l*AW +: HB] == HB'(v);
+    end
 
   // ---- Checks ------------------------------------------------------------------
   `CCV_ASSERT(we_one, rst_r01h || $countones(we_q_cm01h) <= 1)
@@ -460,9 +608,18 @@ module miu_snd #(
   // the stages shares a line with an earlier one.
   `CCV_ASSERT(pm_rq, rst_r01h || !pm_q_cm02h || rqv_q_cm02h)
   `CCV_ASSERT(pm_new, rst_r01h || !pm_q_cm02h || un_q_cm02h[rl_q_cm02h])
+  `CCV_ASSERT(pm_new1, rst_r01h || !pm_q_cm02h || !r1v_q_cm02h || un_q_cm02h[rl1_q_cm02h])
+  // Way 1 stands only beside way 0, on its page, with another line.
+  `CCV_ASSERT(w1_rq, rst_r01h || !r1v_q_cm02h || (rqv_q_cm02h && rq1_q_cm02h[AW-1:PO] == rq_q_cm02h[AW-1:PO] &&
+                                                  rq1_q_cm02h != rq_q_cm02h))
+  `CCV_ASSERT(w1_vn, rst_r01h || !v1v_q_cm02h || (vnv_q_cm02h && vn1_q_cm02h[AW-1:PO] == vn_q_cm02h[AW-1:PO] &&
+                                                  vn1_q_cm02h != vn_q_cm02h))
+  `CCV_ASSERT(w1_nx, rst_r01h || !n1v_q_cm02h || (na_q_cm02h && hn1_q_cm02h != hn_q_cm02h))
+  // S1a's found lanes are unsent and carry their hash (no recheck: MA 627).
+  `CCV_ASSERT(fs_un, rst_r01h || !al_q_cm02h || (fv_q_cm02h & ~fv_ok_cm02h) == '0)
   // A failure clears only lanes sent, none the pick marks in its cycle.
   `CCV_ASSERT(fl_snt, rst_r01h || (fk_cm02h & ~snt_q_cm02h) == '0)
-  `CCV_ASSERT(fl_mk, rst_r01h || (fk_cm02h & mk_cm02h) == '0)
+  `CCV_ASSERT(fl_mk, rst_r01h || (fk_cm02h & (mk_cm02h | mk1_cm02h)) == '0)
   `CCV_ASSERT(pk_live, rst_r01h || !sel_cm01h || al_q_cm02h)
   // Done: live with nothing unsent, and no request in the stages then.
   // A record frees only after MA-54's free took its entry (MI-212, MA rev
