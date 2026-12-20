@@ -31,8 +31,8 @@ approved). Wake only on notices or Daniel.
   TI's MIU-model flip 024b0215a (run-lockstep atomkill_at1554 kpick-drop
   control dead). When TI/RI land the fix, merge it; our ececd059d gate may go
   red on the same control.
-- Register: WI tab rev 173, last minted WI-111 (WA notified; answers Q1 five questions), next WI-112 (bookmarks WA 241,
-  FA 147, TI 923, IN 125, RAU 189, PI 65, SW 60, SI 15, OA 733). Steps 172+173
+- Register: WI tab rev 173, last minted WI-111 (WA notified; answers Q1 five questions), next WI-112 (bookmarks WA 244, RAU tab 198,
+  FA 147, TI 932, IN 130, PI 65, SW 60, SI 15, OA 733). Steps 172+173
   PUSHED (758ce7db0, full scope). fb_gap_occ induction + CCV_MUT_FB_KILLING
   formal failure owed with #25.
 - rau_ctx MOVE committed in w2, UNPUSHED: 21cae6d7f (rtl/rau/rau_ctx.sv +
