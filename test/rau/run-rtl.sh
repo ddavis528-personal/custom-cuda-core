@@ -196,8 +196,11 @@ bench rau_ctx_conc0 test/rau/cg-build.sh rau_ctx_conc0 "$B/rau_ctx_conc0" -- "$B
 mutant_assert rau_ctx_conc0 CCV_MUT_CAP_NO_DEMOTE mig_cap --seed 2
 mutant_seeds rau_ctx_conc0 CCV_MUT_CAP_NO_DEMOTE cr_bound 3 4 5 6 8   # WA re:WI-121: the other seeds (3, 6 for 1, 7 at PF-63/64's stimulus, where 1 and 7 fail by mig_cap first)
 # the parent, ccv_rau (Q1 quiesced, WA rev 244): A gated against B overridden.
-# --known leaves the outputs while rst_n is low uncompared (rau_tb finding 3,
-# open with WA); QSC_ZERO, never quiesced, must still pass (control c2).
+# rau_tb never compares the outputs while rst_n is low (finding 3; permanent,
+# WA re:WI-113 (3): --known is accepted and ignored) and holds the 10 outbound
+# wakes A == B from rst_n's rise, all 1 in that cycle (wake_post_reset; control
+# c1, CCV_MUT_WAKE_RST0, must fail it); QSC_ZERO, never quiesced, must still
+# pass (control c2).
 bench rau test/rau/cg-build.sh rau "$B/rau" -- "$B/rau/tb" --known
 bench rau_zero test/rau/cg-build.sh rau "$B/rau.zero" CCV_MUT_QSC_ZERO -- "$B/rau.zero/tb" --known --skip counters --segs 0
 mutant_case rau CCV_MUT_QSC_ONE csr_asleep   # control c1: always quiesced
@@ -206,5 +209,8 @@ mutant_case rau CCV_MUT_QSC_NO_A zero_cr
 mutant_case rau CCV_MUT_QSC_NO_CR ctx_cr
 mutant_case rau CCV_MUT_QSC_NO_K mc_slow
 mutant_case rau CCV_MUT_QSC_NO_LEAD mc_slow
-# NO_C, NO_OWN, NO_STRETCH, NO_HOLD and NO_RST survive: R3, open with WA
+mutant_case rau CCV_MUT_QSC_NO_C c_live          # WA re:WI-113 (6): twake/mwake on a dropped edge, dead with a context live
+mutant_case rau CCV_MUT_WAKE_RST0 zero_cr        # control c1: the wakes reset to 0 (wake_post_reset)
+# NO_OWN, NO_STRETCH, NO_HOLD and NO_RST survive every case, their own
+# (own_b2b, lead_gap, rst_csr) too: R3, the evidence with WA (re:WI-113 (6))
 exit $fail

@@ -24,7 +24,10 @@
 // and then. A message about a context is cancelled once a kill's mask names
 // it (rau_ctx's input contracts, rau_ctx_in_chk).
 //
-// Checks: (1) every output A == B, every cycle; (2) nothing lands on a
+// Checks: (1) every output A == B, every cycle but those with rst_n low
+// (permanent, WA re:WI-113 (3)); wake_post_reset, its own check: the 10
+// outbound wakes A == B over the 8 cycles from rst_n's rise, and all 1 in
+// the first (held through reset, WI-107; control c1, CCV_MUT_WAKE_RST0); (2) nothing lands on a
 // dropped edge of A: an inbound valid or its payload a cycle on, an outbound
 // credit, a wake id, own_v (u_hdr's handover, read hierarchically), or a
 // kill ack's change, in a cycle A's clk_gated is 1; (3) the lag from a lead
@@ -38,14 +41,23 @@
 // Directed cases (each a segment from reset), one per quiesced term:
 //   csr_asleep  an own-word CSR read with the gate closed and nothing else
 //   csr_awake   an own-word CSR read inside a spurious wake's hold
-//   csr_late    own_v late in a spurious wake's hold (--csr-lead)    (NO_OWN)
-//   c_wait      a WAIT warp's timed demote, no inbound message      (NO_C)
+//   csr_late    own_v late in a spurious wake's hold (--csr-lead)
+//   c_wait      a WAIT warp's timed demote, no inbound message
 //   zero_cr     the reset zero's done early, its credit 80 cycles late (NO_CR, NO_A)
 //   gev_cr      an error grid's grid_evt credit 80 cycles late    (NO_CR, NO_I)
 //   ctx_cr      a one-warp CTA, its free's credit 80 cycles late  (NO_CR, NO_C)
 //   le_late     a grid accepted at launch_enable 0, enabled later (NO_I)
 //   mc_slow     a machine check while idle, acks 60 cycles on     (NO_K, NO_LEAD)
-//   rst_msg     a grid whose first beat lands k cycles after reset (NO_RST)
+//   rst_msg     a grid whose first beat lands k cycles after reset
+//   c_live      a WAIT warp live with all else idle, then twake and mwake;
+//               again once a machine check has left RAU dead          (NO_C)
+// WA re:WI-113 (6)'s cases for the terms no case catches (R3: the evidence
+// that no legal input makes their mutants diverge):
+//   own_b2b     own-word accesses back to back at a closed gate, behind a
+//               spurious wake 4..12 cycles ahead of own_v           (NO_OWN)
+//   lead_gap    leads from a closed gate: cfg pairs 1..8 apart, grids with
+//               beats 0..6 apart, a cfg 1..8 after a grid (NO_STRETCH, NO_HOLD)
+//   rst_csr     STATUS, an own word and CG_CTRL 1..6 cycles after reset (NO_RST)
 //   counters    the counter words against the children's counters
 //
 // Usage: tb [--seed N] [--segs N] [--only <case>] [--skip <case>]... [--ungated] [--csr-wake]
@@ -53,8 +65,9 @@
 //   --csr-wake  every own-word CSR access inside a spurious wake's hold, a
 //               workaround for own_v reaching rau_kill on the gated clock
 //               (csr_asleep fails without it); off by default
-//   --known     the outputs while rst_n is low uncompared (finding 3: a gated
-//               RAU reaches its reset values a cycle late; open with WA)
+//   --known     accepted and ignored: the outputs while rst_n is low are never
+//               compared (finding 3: a gated RAU reaches its reset values a
+//               cycle late); permanent, WA re:WI-113 (3)
 // Prints "rau_tb: ... N checks ...: PASS" or ": FAIL".
 //===----------------------------------------------------------------------===//
 #include "Vccv_rau.h"
@@ -225,6 +238,13 @@ struct Dut {
   X(cru_rau_grid_stall) X(spm_rau_zero_done_credit) X(spm_rau_zero_done_stall)               \
   X(miu_rau_drain_credit) X(miu_rau_drain_stall)
 
+// The 10 outbound channels' wakes (wake_post_reset)
+#define RAU_WAKES(X)                                                                          \
+  X(rau_fet_launch_wake) X(rau_ooe_alloc_wake) X(rau_ooe_demote_wake) X(rau_rcu_mig_wake)     \
+  X(rau_fet_mig_wake) X(rau_pca_mig_wake) X(rau_miu_cta_wake) X(rau_syu_alloc_wake)           \
+  X(rau_cru_grid_evt_wake) X(rau_spm_zero_wake)
+constexpr uint64_t kWakeWin = 8;   // wake_post_reset's window: rst_n's rise and 7 cycles on
+
 template <typename T> std::string hexOf(const T &v) {
   char b[24];
   std::snprintf(b, sizeof b, "%llx", (unsigned long long)v);
@@ -300,6 +320,7 @@ struct Bench {
   uint64_t migInKill = 0;                        // trio commands for a masked warp after kill_valid (open with WA)
   std::array<int64_t, 8> ackAt{};
   int ackLong = 0;                              // mc_slow: acks this many cycles on
+  std::map<uint64_t, unsigned> wkid;             // c_live: a wake by id at a cycle (warp | 32 for DCU's mwake)
   // CSR
   struct Csr { uint64_t rq, rqb; bool hdr; std::function<void(uint32_t, bool)> done; };
   std::vector<Csr> csrQ;
@@ -309,6 +330,7 @@ struct Bench {
   int64_t lastRst = -100, csrHold = -1;
   unsigned rstIdx = 0;
   bool csrWakeAll = false;                       // --csr-wake: every own-word access so (finding 1's workaround)
+  int csrAfterRst = 4;                           // the CSR master's first csr_valid: this many cycles after rst_n rises
   // load
   double load = 0.5;
   bool quiet = false;
@@ -343,7 +365,7 @@ struct Bench {
     cfgSent = false; le = true; dt = 20; pt = 3;
     noNew = false; dead = false; faultSeen = false; allowFault = false;
     zdLast = 0;
-    killing = false; ackAt.fill(-1); ackLong = 0;
+    killing = false; ackAt.fill(-1); ackLong = 0; wkid.clear();
     csrQ.clear(); csrSent = -1; csrBusyFrom = -1; csrHold = -1; csrWakeLead = csrWakeAll ? 3 : -1;
     quiet = false;
     in.acks = 0; in.aeps = 0;
@@ -442,6 +464,11 @@ struct Bench {
     if (killing && t > kvAt + 2 && std::all_of(ackAt.begin(), ackAt.end(), [](int64_t x) { return x < 0; })) killing = false;
 
     if (!dead && !quiet) traffic();
+    if (auto it = wkid.find(t); it != wkid.end()) {   // a directed wake by id, whatever A's levels
+      if (it->second & 32u) i.mwv = true, i.mwid = uint8_t(it->second & 31u);
+      else i.twv = true, i.twid = uint8_t(it->second);
+      wkid.erase(it);
+    }
 
     // CSR engine: one at a time
     if (csrSent >= 0 && (a.csr_rsp & 1u)) {
@@ -456,11 +483,11 @@ struct Bench {
     // own_v is csr_valid + 3: a wake csrWakeLead cycles ahead of own_v goes
     // at csr_valid + 3 - lead, the request held back for a lead past 3
     const bool woke = csrWakeLead >= 0 && !csrQ.empty() && !csrQ.front().hdr;
-    if (csrSent < 0 && woke && csrWakeLead > 3 && csrHold < 0 && int64_t(t) > lastRst + 4) {
+    if (csrSent < 0 && woke && csrWakeLead > 3 && csrHold < 0 && int64_t(t) > lastRst + csrAfterRst) {
       spur[CF].insert(t);
       csrHold = int64_t(t) + csrWakeLead - 3;
     }
-    if (csrSent < 0 && !csrQ.empty() && int64_t(t) > lastRst + 4 && (!woke || csrWakeLead <= 3 || (csrHold >= 0 && int64_t(t) >= csrHold))) {
+    if (csrSent < 0 && !csrQ.empty() && int64_t(t) > lastRst + csrAfterRst && (!woke || csrWakeLead <= 3 || (csrHold >= 0 && int64_t(t) >= csrHold))) {
       csrCur = csrQ.front();
       csrQ.erase(csrQ.begin());
       i.csrv = true;
@@ -630,7 +657,8 @@ struct Bench {
     cfgSent = true;
   }
   // a grid's 9 beats from cycle t; returns the last beat's cycle
-  uint64_t grid(uint64_t t, unsigned T, unsigned cnt, unsigned gr, unsigned br, double gap = 0.3, unsigned gapLen = 4) {
+  // (fixGap >= 0: exactly that many idle cycles between beats)
+  uint64_t grid(uint64_t t, unsigned T, unsigned cnt, unsigned gr, unsigned br, double gap = 0.3, unsigned gapLen = 4, int fixGap = -1) {
     unsigned tag;
     do tag = pick(255);
     while (tags.count(tag));
@@ -646,7 +674,7 @@ struct Bench {
       Msg m;
       m.p0 = b[k];
       m.p1 = uint64_t(k == 8) | uint64_t(k) << 1;   // last at 64, idx at 65..68
-      t = send(GR, t, m) + 1 + (p(gap) ? pick(gapLen) : 0);
+      t = send(GR, t, m) + 1 + (fixGap >= 0 ? unsigned(fixGap) : p(gap) ? pick(gapLen) : 0);
     }
     gridBusyTo = t;
     return t;
@@ -757,6 +785,7 @@ struct Bench {
       }
     }
 #endif
+    compare();
     observe(rst);
     A.m->core_clk = 1; B.m->core_clk = 1;
     A.m->eval(); B.m->eval();
@@ -770,7 +799,6 @@ struct Bench {
     }
     wasGated = gPrev;
 #endif
-    compare();
   }
   bool wasGated = false;
 
@@ -843,11 +871,13 @@ struct Bench {
     }
   }
 
-  // --known: the outputs while rst_n is low, uncompared (finding 3, open
-  // with WA). Findings 1 (own_v while gated) and 2 (tier1_id) are fixed in
-  // the RTL; eqMasked, their mask, is kept for a finding to come
-  bool known = false;
-  uint64_t knownSkips = 0;
+  // The outputs while rst_n is low are uncompared, and only those (--known,
+  // permanent: WA re:WI-113 (3); finding 3, a gated RAU reaching its reset
+  // values a cycle late). Each cycle's outputs are compared in that cycle,
+  // before its edge, against that cycle's rst_n: the cycle rst_n rises in is
+  // the first compared. Findings 1 (own_v while gated) and 2 (tier1_id) are
+  // fixed in the RTL; eqMasked, their mask, is kept for a finding to come
+  uint64_t knownSkips = 0, wakeChecks = 0;
   [[maybe_unused]] static bool eqMasked(const char *n, const void *pa, const void *pb, std::size_t sz) {
     std::vector<uint8_t> x((const uint8_t *)pa, (const uint8_t *)pa + sz), y((const uint8_t *)pb, (const uint8_t *)pb + sz);
     auto clr = [&](unsigned lsb, unsigned w) {
@@ -860,7 +890,22 @@ struct Bench {
   }
   void compare() {
     const Vccv_rau &a = *A.m, &b = *B.m;
-    if (known && !in.rst_n) { ++knownSkips; return; }
+    if (!in.rst_n) { ++knownSkips; return; }
+    // wake_post_reset (WA re:WI-113 (3)): from the cycle rst_n rises, each of
+    // the 10 outbound wakes A == B, a check of its own over the first
+    // kWakeWin cycles (the generic compare holds them after); and in that
+    // first cycle every wake is 1, held through reset (WI-107; the reset
+    // flops release two edges on, so a wake reset to 0 shows there: control
+    // c1, CCV_MUT_WAKE_RST0)
+    const uint64_t since = cyc - uint64_t(lastRst + 1);
+    if (since < kWakeWin) {
+#define WK(n)                                                                                     \
+      ++checks, ++wakeChecks;                                                                     \
+      if (a.n != b.n) fail("wake_post_reset", std::string(#n) + " A " + hexOf(a.n) + " B " + hexOf(b.n)); \
+      else if (since == 0 && !a.n) fail("wake_post_reset", std::string(#n) + " 0 in the cycle rst_n rises (not held through reset)");
+      RAU_WAKES(WK)
+#undef WK
+    }
 #define CMP(n)                                                                     \
     ++checks;                                                                      \
     if (std::memcmp(&a.n, &b.n, sizeof a.n)) \
@@ -879,6 +924,19 @@ struct Bench {
       if (c >= 20) return;
     }
   }
+  // OOE: every warp it holds exits (a directed case's clean-up)
+  void exitAll() {
+    for (unsigned w = 0; w < kNW; ++w)
+      if (active[w] && !exited[w]) {
+        Msg m; m.warp = int(w);
+        m.p0 = uint64_t(1) << 3 | uint64_t(w) << 15;
+        send(ST, cyc + kLat, m);
+      }
+  }
+  // run until the CSR master has nothing queued or in flight (a bound)
+  void csrDrain(unsigned bound = 2000) {
+    for (unsigned k = 0; k < bound && (!csrQ.empty() || csrSent >= 0); ++k) step(false);
+  }
   bool idleOK() {   // A asleep, nothing queued
     for (auto &x : q) if (!x.empty()) return false;
     return A.m->clk_gated && csrQ.empty() && csrSent < 0;
@@ -893,7 +951,7 @@ int main(int argc, char **argv) {
   uint64_t seed = 1;
   unsigned segs = 40;
   std::set<std::string> only, skip;
-  bool ungated = false, trace = false, csrWake = false, known = false;
+  bool ungated = false, trace = false, csrWake = false;
   int csrLateLead = 6;   // the latest lead whose own_v the hold still catches (7 drops it)
   for (int k = 1; k < argc; ++k) {
     const std::string a = argv[k];
@@ -905,13 +963,12 @@ int main(int argc, char **argv) {
     else if (a == "--trace") trace = true;
     else if (a == "--csr-wake") csrWake = true;
     else if (a == "--csr-lead" && k + 1 < argc) csrLateLead = int(std::strtol(argv[++k], nullptr, 0));
-    else if (a == "--known") known = true;
+    else if (a == "--known") {}   // permanent (WA re:WI-113 (3)): kept for the callers
   }
   Bench b(seed);
   b.bothOverride = ungated;
   b.trace = trace;
   b.csrWakeAll = csrWake;
-  b.known = known;
   b.csrWakeLead = csrWake ? 3 : -1;
   auto want = [&](const char *n) { return (only.empty() || only.count(n)) && !skip.count(n); };
   std::map<std::string, uint64_t> caseFails;
@@ -1021,6 +1078,124 @@ int main(int argc, char **argv) {
     }
     b.csrWakeLead = b.csrWakeAll ? 3 : -1;
     end("csr_late", f0);
+  }
+  if (want("c_live")) {
+    // NO_C (WA re:WI-113 (6)): a WAIT context live with all else idle. One
+    // CTA of one warp; it reports WAIT with no competitor (no demote, no
+    // count), its credits come home and every inbound channel is quiet.
+    // Then CRU's timed wake and DCU's monitor wake for it, broadcasts with
+    // no gate wake of their own, land whatever A's levels (the random run
+    // sends them only while A's qc is up, which the mutant drops). Its
+    // grid's entry is live while it is (I), so C is alone only once a
+    // machine check has left RAU dead with its contexts live: the same
+    // wakes once more there, which only C keeps on an open edge (dead
+    // masks their take, so no output can differ: check (2) catches them)
+    auto f0 = begin("c_live");
+    boot();
+    b.quiet = true;
+    b.grid(b.cyc + kLat, 16, 1, 0, 0, 0.0);   // one CTA of one warp
+    b.run(150);
+    int w0 = -1;
+    for (unsigned w = 0; w < kNW && w0 < 0; ++w)
+      if (b.active[w]) w0 = int(w);
+    if (w0 < 0) b.fail("c_live", "no warp launched");
+    else {
+      Msg m; m.warp = w0;
+      m.p0 = uint64_t(1) | uint64_t(w0) << 15;   // wait
+      b.send(ST, b.cyc + kLat, m);
+      b.run(150);   // its credits home, the gate free to close
+      for (unsigned k = 0; k < 4; ++k) b.wkid[b.cyc + 1 + 40 * k] = (k & 1) ? (32u | unsigned(w0)) : unsigned(w0);
+      b.run(200);
+      b.cfg(b.cyc + kLat, true, 0xff);   // the machine check
+      b.run(200);                        // its acks; dead
+      for (unsigned k = 0; k < 4; ++k) b.wkid[b.cyc + 1 + 40 * k] = (k & 1) ? (32u | unsigned(w0)) : unsigned(w0);
+      b.run(200);
+    }
+    end("c_live", f0);
+  }
+  if (want("own_b2b")) {
+    // NO_OWN (WA re:WI-113 (6)): own-word accesses at a closed gate (F1's
+    // case, which csr_valid's wake now covers), three back to back (each
+    // csr_valid the cycle its predecessor's answer is seen), reads and a
+    // counter clear, each burst behind a spurious wake L cycles ahead of
+    // own_v, L from none through 4..12: its hold ending before, at and after
+    // csr_valid
+    auto f0 = begin("own_b2b");
+    boot();
+    b.run(30);
+    for (int L : {-1, 4, 5, 6, 7, 8, 9, 10, 11, 12}) {
+      b.csrWakeLead = L;
+      unsigned got = 0;
+      for (unsigned k = 0; k < 3; ++k) {
+        b.csr(findWord("KILL_LIMIT")->offset, 0, false, [&got](uint32_t, bool) { ++got; });
+        b.csr(0x40 + 4 * ((unsigned(L) + k) % 16), 0, true, [&got](uint32_t, bool) { ++got; });
+      }
+      b.csrDrain();
+      if (got != 6) b.fail("own_b2b", "lead " + std::to_string(L) + ": " + std::to_string(got) + " of 6 accesses answered");
+      b.run(40);   // the gate closes again
+    }
+    b.csrWakeLead = b.csrWakeAll ? 3 : -1;
+    end("own_b2b", f0);
+  }
+  if (want("lead_gap")) {
+    // NO_STRETCH, NO_HOLD (WA re:WI-113 (6)): a close right after a lead
+    // valid, and back-to-back busy dips. From a closed gate each time: two
+    // cfgs d = 1..8 cycles apart (the second lead landing as the first's
+    // busy ends); an error grid (T = 0) and a one-warp grid whose beats come
+    // g = 0..6 idle cycles apart (the intake's staging between beats); a
+    // cfg d = 1..8 cycles after an error grid's last beat
+    auto f0 = begin("lead_gap");
+    boot();
+    b.quiet = true;
+    for (unsigned d = 1; d <= 8; ++d) {
+      b.cfg(b.cyc + kLat, false, 0);
+      b.cfg(b.cyc + kLat + d, false, 0);
+      b.run(30);
+      b.settle(400);
+    }
+    for (unsigned g = 0; g <= 6; ++g) {
+      b.grid(b.cyc + kLat, 0, 1, 0, 0, 0.0, 4, int(g));   // an error at the last beat
+      b.run(120);
+      b.settle(400);
+      b.grid(b.cyc + kLat, 16, 1, 0, 0, 0.0, 4, int(g));  // one CTA of one warp
+      b.run(150);
+      b.exitAll();
+      b.run(150);
+      b.settle(400);
+    }
+    for (unsigned d = 1; d <= 8; ++d) {
+      const uint64_t last = b.grid(b.cyc + kLat, 0, 1, 0, 0, 0.0, 4, 0);
+      b.cfg(last - 1 + d, false, 0);
+      b.run(120);
+      b.settle(400);
+    }
+    end("lead_gap", f0);
+  }
+  if (want("rst_csr")) {
+    // NO_RST (WA re:WI-113 (6)): CSR reads in the first cycles after reset.
+    // From a closed gate at hysteresis 1, a reset of 6 cycles, then STATUS
+    // (idle: the quiesced flop), an own word and CG_CTRL's write, the first
+    // csr_valid k = 1..6 cycles after rst_n rises
+    auto f0 = begin("rst_csr");
+    for (unsigned k = 1; k <= 6; ++k) {
+      boot();
+      b.run(20);
+      b.resetEnv();
+      for (unsigned j = 0; j < 6; ++j) b.step(true);
+      b.csrAfterRst = int(k);
+      unsigned got = 0;
+      b.csr(0x08, 0, false, [&got](uint32_t, bool) { ++got; });   // STATUS
+      b.csr(findWord("KILL_LIMIT")->offset, 0, false, [&got](uint32_t, bool) { ++got; });
+      b.csrCg();
+      b.noNew = true;
+      b.load = 0.2;
+      b.csrDrain();
+      b.csrAfterRst = 4;
+      if (got != 2) b.fail("rst_csr", "k " + std::to_string(k) + ": " + std::to_string(got) + " of 2 reads answered");
+      b.run(60);
+      b.settle(800);
+    }
+    end("rst_csr", f0);
   }
   if (want("le_late")) {
     auto f0 = begin("le_late");
@@ -1133,7 +1308,8 @@ int main(int argc, char **argv) {
               b.maxLag, (unsigned long long)b.leadsCaught, (unsigned long long)b.noTake, kLagWin);
   for (auto &[k, v] : b.lagHist) std::printf(" %u:%llu", k, (unsigned long long)v);
   std::printf("\n");
-  if (known) std::printf("rau_tb: --known: %llu reset cycles uncompared\n", (unsigned long long)b.knownSkips);
+  std::printf("rau_tb: rst_n low: %llu cycles uncompared (permanent, WA re:WI-113 (3)); wake_post_reset: %llu checks in the %llu cycles from rst_n's rise\n",
+              (unsigned long long)b.knownSkips, (unsigned long long)b.wakeChecks, (unsigned long long)kWakeWin);
   std::printf("rau_tb: seed %llu, %llu cycles, %llu checks, %llu failures, %s\n", (unsigned long long)seed,
               (unsigned long long)b.cyc, (unsigned long long)b.checks, (unsigned long long)b.fails, b.fails ? ": FAIL" : ": PASS");
   return b.fails ? 1 : 0;
