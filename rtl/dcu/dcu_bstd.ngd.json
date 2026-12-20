@@ -1,11 +1,11 @@
 {
   "module": "dcu_bstd",
   "ports": {
-    "wd_cc03h": {
-      "arrival": 0.0,
-      "by": "MA (DCU tab, port NGD budgets, slice 2 part 3: dcu_bstd write data, mask and index from ccv_miu_dcu_req, arrival 0; live rev 263)",
-      "date": "2026-12-11",
-      "why": "ccv_miu_dcu_req's write_data, the channel's wires; here the 4:1 slot select (from the pick's flop) and fanout to the RFs' wdata."
+    "bank_cr00h": {
+      "strap": true,
+      "by": "DI (DI-285; MA 645 (c), IN-138)",
+      "date": "2026-12-19",
+      "why": "The bank strap: ccv_dcu ties it to this instance's bank index by a wire (gen-interim-top.py), so one unit measures every bank. A tied constant, no start point (IN-138)."
     },
     "bm_cc03h": {
       "arrival": 0.0,
@@ -14,16 +14,16 @@
       "why": "ccv_miu_dcu_req's byte_mask, the channel's wires; here the 4:1 slot select to the staged mask's flops."
     },
     "coh_cc03h": {
-      "arrival": 0.0,
-      "by": "MA (DCU tab, port NGD budgets, slice 2 part 3: dcu_bstd write data, mask and index from ccv_miu_dcu_req, arrival 0; live rev 263)",
-      "date": "2026-12-11",
-      "why": "ccv_miu_dcu_req's coh_op, the channel's wires (the payload's store kind, as its data and mask); here the 4:1 slot select, the store decode and the free list's next entry."
+      "arrival": 1.4,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the latest required time of the DCU children driving this input, plus the parent net's fanout term (ceil(log4(loads/4)) INV); this unit's measured ir fits within 25 after it. Was arrival 0.0 (MA (DCU tab, port NGD budgets, slice 2 part 3: dcu_bstd write data, mask and index from ccv_miu_dcu_req, arrival 0; live rev 263))."
     },
     "drop_cc03h": {
-      "arrival": 0.0,
-      "by": "MA (DCU tab, port NGD budgets, slice 2 part 3: dcu_bstd write data, mask and index from ccv_miu_dcu_req, arrival 0; live rev 263)",
-      "date": "2026-12-11",
-      "why": "ccv_miu_dcu_req's drop, the channel's wires (as its data and mask); here the 4:1 slot select, the store bit and the free list's next entry."
+      "arrival": 0.7,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the latest required time of the DCU children driving this input, plus the parent net's fanout term (ceil(log4(loads/4)) INV); this unit's measured ir fits within 25 after it. Was arrival 0.0 (MA (DCU tab, port NGD budgets, slice 2 part 3: dcu_bstd write data, mask and index from ccv_miu_dcu_req, arrival 0; live rev 263))."
     },
     "rd_cc06h": {
       "required": 15.7,
@@ -31,11 +31,17 @@
       "date": "2026-12-11",
       "why": "The RFs' rdata straight to the port, no logic after it: check-ngd's macro launch at 16 x 256, 15.7. dcu_bstm and dcu_fill take it at that arrival (their rows: the merge select and its flop, the 8:1 route and fanout)."
     },
-    "bank_cr00h": {
-      "strap": true,
-      "by": "DI (DI-285; MA 645 (c), IN-138)",
-      "date": "2026-12-19",
-      "why": "The bank strap: ccv_dcu ties it to this instance's bank index by a wire (gen-interim-top.py), so one unit measures every bank. A tied constant, no start point (IN-138)."
+    "rm_cc06h": {
+      "required": 0.0,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
+    },
+    "wd_cc03h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab, port NGD budgets, slice 2 part 3: dcu_bstd write data, mask and index from ccv_miu_dcu_req, arrival 0; live rev 263)",
+      "date": "2026-12-11",
+      "why": "ccv_miu_dcu_req's write_data, the channel's wires; here the 4:1 slot select (from the pick's flop) and fanout to the RFs' wdata."
     }
   }
 }

@@ -1,0 +1,17 @@
+{
+  "module": "dcu_pf_bq",
+  "ports": {
+    "hla_cc14h": {
+      "required": 0.0,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
+    },
+    "hv_cc14h": {
+      "required": 2.4,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
+    }
+  }
+}

@@ -1,11 +1,23 @@
 {
   "module": "dcu_btag",
   "ports": {
-    "rv_cc01h": {
-      "arrival": 0.0,
-      "by": "MA (DCU tab rev 82, MA's Phase 2 slice 1, port NGD budgets)",
-      "date": "2026-11-22",
-      "why": "An input from ccv_miu_dcu_req (the slot's valid and lead_set_index's bank bits, wired from the channel beside dcu_cap's): DCU's ends at 0 NGD (the tab's row 'every input from ccv_miu_dcu_req', arrival 0). The pick it feeds is flopped here so the RFs' read enable comes from this module's own flops (CG-5)."
+    "bank_cr00h": {
+      "strap": true,
+      "by": "DI (DI-285; MA 645 (c), IN-138)",
+      "date": "2026-12-19",
+      "why": "The bank strap: ccv_dcu ties it to this instance's bank index by a wire (gen-interim-top.py), so one unit measures every bank. A tied constant, no start point (IN-138)."
+    },
+    "dty_cc04h": {
+      "required": 3.5,
+      "by": "MA (MA rev 269, on DI-77)",
+      "date": "2026-11-29",
+      "why": "TI-628: the macro's scan mux (2.2 NGD) put the read data's compare and whole way-OR past 25, so each way's dirty is flopped and the hit way's selected after the flops by the kept one-hot way (3.3 measured)."
+    },
+    "hit_cc04h": {
+      "required": 2.0,
+      "by": "MA (MA rev 269, on DI-77)",
+      "date": "2026-11-29",
+      "why": "TI-628: the macro's scan mux (2.2 NGD) put the read data's compare and whole way-OR past 25, so the hit is flopped by half of the ways and ORed after the flops (1.7 measured)."
     },
     "lsb_cc01h": {
       "arrival": 0.0,
@@ -14,28 +26,34 @@
       "why": "An input from ccv_miu_dcu_req (the slot's valid and lead_set_index's bank bits, wired from the channel beside dcu_cap's): DCU's ends at 0 NGD (the tab's row 'every input from ccv_miu_dcu_req', arrival 0). The pick it feeds is flopped here so the RFs' read enable comes from this module's own flops (CG-5)."
     },
     "lsi_cc02h": {
+      "arrival": 1.4,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the latest required time of the DCU children driving this input, plus the parent net's fanout term (ceil(log4(loads/4)) INV); this unit's measured ir fits within 25 after it. Was arrival 0.0 (MA (DCU tab rev 82, MA's Phase 2 slice 1, port NGD budgets))."
+    },
+    "mc_cc01h": {
+      "arrival": 7.6,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the latest required time of the DCU children driving this input, plus the parent net's fanout term (ceil(log4(loads/4)) INV); this unit's measured ir fits within 25 after it. Was arrival 20.0 (MA (DCU tab rev 241, on DI-74))."
+    },
+    "me_cc03h": {
       "arrival": 0.0,
-      "by": "MA (DCU tab rev 82, MA's Phase 2 slice 1, port NGD budgets)",
-      "date": "2026-11-22",
-      "why": "From dcu_cap's lead and payload flops (the tab's row 'dcu_btag, dcu_bctl inputs from dcu_cap': the RF read address 15.7 with setup, the compare 22.6 from rdata)."
+      "by": "MA, rev 563 (re:DI-235)",
+      "date": "2026-12-15",
+      "why": "The fill's entry for the tag RMW's merge, from dcu_bctl's fill flops at W (the DCU tab's rev 104 rule: a flop arrives at 0; no measured parent yet; a (* keep *) copy). It also feeds the hit compare's tag at W, where a fill's RMW read holds the read port alone (btag_rmw_free), so eu (the victim evicted unused) reuses the compare and the tag RFs' read data keeps two loads (NGD-8). Proposed by DI in DI-235, confirmed by MA in rev 563."
     },
     "pa_cc03h": {
+      "arrival": 1.4,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the latest required time of the DCU children driving this input, plus the parent net's fanout term (ceil(log4(loads/4)) INV); this unit's measured ir fits within 25 after it. Was arrival 0.0 (MA (DCU tab rev 82, MA's Phase 2 slice 1, port NGD budgets))."
+    },
+    "rv_cc01h": {
       "arrival": 0.0,
       "by": "MA (DCU tab rev 82, MA's Phase 2 slice 1, port NGD budgets)",
       "date": "2026-11-22",
-      "why": "From dcu_cap's lead and payload flops (the tab's row 'dcu_btag, dcu_bctl inputs from dcu_cap': the RF read address 15.7 with setup, the compare 22.6 from rdata)."
-    },
-    "hit_cc04h": {
-      "required": 2.0,
-      "by": "MA (MA rev 269, on DI-77)",
-      "date": "2026-11-29",
-      "why": "TI-628: the macro's scan mux (2.2 NGD) put the read data's compare and whole way-OR past 25, so the hit is flopped by half of the ways and ORed after the flops (1.7 measured)."
-    },
-    "way_cc04h": {
-      "required": 0.0,
-      "by": "MA (DCU tab rev 82, MA's Phase 2 slice 1, port NGD budgets)",
-      "date": "2026-11-22",
-      "why": "Straight from a flop (the tab's row for dcu_btag's outputs, 0)."
+      "why": "An input from ccv_miu_dcu_req (the slot's valid and lead_set_index's bank bits, wired from the channel beside dcu_cap's): DCU's ends at 0 NGD (the tab's row 'every input from ccv_miu_dcu_req', arrival 0). The pick it feeds is flopped here so the RFs' read enable comes from this module's own flops (CG-5)."
     },
     "st_cc04h": {
       "required": 3.5,
@@ -43,13 +61,19 @@
       "date": "2026-11-29",
       "why": "TI-628: the macro's scan mux (2.2 NGD) put the read data's compare and whole way-OR past 25, so each way's state is flopped and the hit way's selected after the flops by the kept one-hot way (3.3 measured)."
     },
-    "dty_cc04h": {
-      "required": 3.5,
-      "by": "MA (MA rev 269, on DI-77)",
-      "date": "2026-11-29",
-      "why": "TI-628: the macro's scan mux (2.2 NGD) put the read data's compare and whole way-OR past 25, so each way's dirty is flopped and the hit way's selected after the flops by the kept one-hot way (3.3 measured)."
+    "twa_cc03h": {
+      "arrival": 0.0,
+      "by": "MA, rev 563 (re:DI-235)",
+      "date": "2026-12-15",
+      "why": "The tag write port's set, from dcu_bctl's store-path flops (DI-188, not hooked yet; the DCU tab's rev 104 rule: a flop arrives at 0). Besides the RFs' write address it feeds the prefetch-bit RF's newer-write corrections (DI-231: pwa, ml1, dtw, the pending clear's free), five loads, counted here as an inverter tree past 4, not in bctl. Proposed by DI in DI-235, confirmed by MA in rev 563 for now: when DI-188 hooks the store path, bctl drives it from a keep-copied flop, not a mux after one, or this is re-signed with the real arrival."
     },
-    "xv_cc01h": {
+    "way_cc04h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 82, MA's Phase 2 slice 1, port NGD budgets)",
+      "date": "2026-11-22",
+      "why": "Straight from a flop (the tab's row for dcu_btag's outputs, 0)."
+    },
+    "xl_cc03h": {
       "arrival": 0.0,
       "by": "DI, pending MA's confirmation in DI-70",
       "date": "2026-11-28",
@@ -61,35 +85,11 @@
       "date": "2026-11-28",
       "why": "From dcu_bctl's flops: the relook's ask, set and line (DI-70; slice 2 part 1, increment B), held there as dcu_cap holds pa_cc03h, so arrival 0 as pa_cc03h's. Written by DI, the port's arrival proposed to MA in DI-70 (no measured parent yet, so the architect's to confirm; MA rev 227 gave DI the writing of DCU budget files)."
     },
-    "xl_cc03h": {
+    "xv_cc01h": {
       "arrival": 0.0,
       "by": "DI, pending MA's confirmation in DI-70",
       "date": "2026-11-28",
       "why": "From dcu_bctl's flops: the relook's ask, set and line (DI-70; slice 2 part 1, increment B), held there as dcu_cap holds pa_cc03h, so arrival 0 as pa_cc03h's. Written by DI, the port's arrival proposed to MA in DI-70 (no measured parent yet, so the architect's to confirm; MA rev 227 gave DI the writing of DCU budget files)."
-    },
-    "mc_cc01h": {
-      "arrival": 20.0,
-      "by": "MA (DCU tab rev 241, on DI-74)",
-      "date": "2026-11-28",
-      "why": "dcu_bctl's fill offer (its mc_cc04h, required 20: DI-25, DI-73), taken here on this module's own port test and flopped at once (mg_q_cc02h, the RFs' read enable from this module's own flops, CG-5). Set by MA on DI-74 (no measured parent yet): dcu_btag's side must fit in 5."
-    },
-    "me_cc03h": {
-      "arrival": 0.0,
-      "by": "MA, rev 563 (re:DI-235)",
-      "date": "2026-12-15",
-      "why": "The fill's entry for the tag RMW's merge, from dcu_bctl's fill flops at W (the DCU tab's rev 104 rule: a flop arrives at 0; no measured parent yet; a (* keep *) copy). It also feeds the hit compare's tag at W, where a fill's RMW read holds the read port alone (btag_rmw_free), so eu (the victim evicted unused) reuses the compare and the tag RFs' read data keeps two loads (NGD-8). Proposed by DI in DI-235, confirmed by MA in rev 563."
-    },
-    "twa_cc03h": {
-      "arrival": 0.0,
-      "by": "MA, rev 563 (re:DI-235)",
-      "date": "2026-12-15",
-      "why": "The tag write port's set, from dcu_bctl's store-path flops (DI-188, not hooked yet; the DCU tab's rev 104 rule: a flop arrives at 0). Besides the RFs' write address it feeds the prefetch-bit RF's newer-write corrections (DI-231: pwa, ml1, dtw, the pending clear's free), five loads, counted here as an inverter tree past 4, not in bctl. Proposed by DI in DI-235, confirmed by MA in rev 563 for now: when DI-188 hooks the store path, bctl drives it from a keep-copied flop, not a mux after one, or this is re-signed with the real arrival."
-    },
-    "bank_cr00h": {
-      "strap": true,
-      "by": "DI (DI-285; MA 645 (c), IN-138)",
-      "date": "2026-12-19",
-      "why": "The bank strap: ccv_dcu ties it to this instance's bank index by a wire (gen-interim-top.py), so one unit measures every bank. A tied constant, no start point (IN-138)."
     }
   }
 }

@@ -6,6 +6,30 @@
       "by": "DI (DI-285; MA 645 (c), IN-138)",
       "date": "2026-12-19",
       "why": "The bank strap: ccv_dcu ties it to this instance's bank index by a wire (gen-interim-top.py), so one unit measures every bank. A tied constant, no start point (IN-138)."
+    },
+    "bh_cc06h": {
+      "required": 0.0,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
+    },
+    "bha_cc06h": {
+      "required": 0.0,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
+    },
+    "bw_cc06h": {
+      "required": 0.0,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
+    },
+    "bwa_cc06h": {
+      "required": 0.0,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
     }
   }
 }
