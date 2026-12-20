@@ -130,9 +130,9 @@ module rau_ctx #(
   input  logic [WW-1:0]        mrw_ca01h,
   // ccv_cru_rau_twake, ccv_dcu_rau_mwake (PF-63/64)
   input  logic                 twv_ca00h,
-  input  logic [WW-1:0]        tww_ca01h,
+  input  logic [WW-1:0]        tww_ca00h,      // a broadcast: the id with its valid
   input  logic                 mwv_ca00h,
-  input  logic [WW-1:0]        mww_ca01h,
+  input  logic [WW-1:0]        mww_ca00h,
   // the owned channels' credits
   input  logic                 aocr_ca01h,     // ooe_alloc
   input  logic                 dmcr_ca01h,     // ooe_demote
@@ -360,6 +360,19 @@ module rau_ctx #(
   // stc .. mrc: the takes' leads; admc: adm_v (X2); kvq: kv; kq: a kill in
   // progress (kv or kwait), which leads kend.
   logic stc_ca01h, drc_ca01h, mdc_ca01h, syc_ca01h, mrc_ca01h, twc_ca01h, mwc_ca01h;
+  // twake's and mwake's ids: broadcasts, the id in its valid's cycle, so it
+  // lands in a flop of its own beside the valid's capture. Written every
+  // cycle (an input valid may not enable it, CG-5): counted in the allowance.
+  logic [WW-1:0] tww_ca01h, mww_ca01h;
+  always_ff @(posedge rau_core_clk) begin
+`ifdef CCV_MUT_WAKE_ID_LATE   // run-rtl.sh's mutant: the id not taken with its valid (the wire's id of another cycle)
+    if (!twv_ca00h) tww_ca01h <= tww_ca00h;
+    if (!mwv_ca00h) mww_ca01h <= mww_ca00h;
+`else
+    tww_ca01h <= tww_ca00h;
+    mww_ca01h <= mww_ca00h;
+`endif
+  end
   logic admc_q_ca02h, kvq_q_ca02h, ccc_q_ca02h;
   // each counter's index in rau_kill's snapshot, 4 bits apiece, the first lowest
   localparam logic [NCN*4-1:0] CIDX = {4'd15, 4'd14, 4'd13, 4'd12, 4'd11, 4'd10, 4'd9, 4'd8, 4'd7, 4'd0};

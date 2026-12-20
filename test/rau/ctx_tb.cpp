@@ -121,6 +121,7 @@ struct In {
   // PF-63/64: status's waiting; CRU's timed and DCU's monitored wake (lead, then the take)
   bool wt = false, twv = false, mwv = false, tw = false, mw = false;
   unsigned tww = 0, mww = 0;
+  unsigned twvw = 0, mwvw = 0;   // the id on the wire, with its valid (a broadcast: one beat)
   std::array<bool, kNCr> cr{};
   // rau_admit (the payload held from one adm_v to the next)
   bool av = false;
@@ -973,7 +974,7 @@ struct Bench {
     auto &d = *dut;
     d.stv_ca00h = in.stv; d.stw_ca01h = in.stw; d.ft_ca01h = in.ft; d.stl_ca01h = in.stl; d.mlc_ca01h = in.mlc;
     d.ret_ca01h = in.ret; d.ex_ca01h = in.ex; d.mo_ca01h = in.mo; d.wt_ca01h = in.wt;
-    d.twv_ca00h = in.twv; d.tww_ca01h = in.tww; d.mwv_ca00h = in.mwv; d.mww_ca01h = in.mww;
+    d.twv_ca00h = in.twv; d.tww_ca00h = in.twvw; d.mwv_ca00h = in.mwv; d.mww_ca00h = in.mwvw;
     d.drv_ca00h = in.drv; d.drw_ca01h = in.drw; d.dref_ca01h = in.dref;
     d.mdv_ca00h = in.mdv; d.mdw_ca01h = in.mdw; d.mdd_ca01h = in.mdd; d.ue_ca01h = in.ue;
     d.syv_ca00h = in.syv; d.syw_ca01h = in.syw; d.mrv_ca00h = in.mrv; d.mrw_ca01h = in.mrw;
@@ -1189,13 +1190,14 @@ struct World {
     if (wbusy[k].count(c + 1)) return;
     wbusy[k][c + 1] = true;
     (k == 0 ? in.twv : in.mwv) = true;
+    (k == 0 ? in.twvw : in.mwvw) = w;
     sched(c + 1, [k, w](In &i) { if (k == 0) i.tw = true, i.tww = w; else i.mw = true, i.mww = w; });
   }
   // a wake take at d or the next free cycle on its channel, its lead the cycle before (d > c + 1)
   void wakeAt(uint64_t d, unsigned w) {
     const unsigned k = p2(50) ? 0 : 1;
     d = slot_at(wbusy[k], d);
-    sched(d - 1, [k](In &i) { (k == 0 ? i.twv : i.mwv) = true; });
+    sched(d - 1, [k, w](In &i) { (k == 0 ? i.twv : i.mwv) = true; (k == 0 ? i.twvw : i.mwvw) = w; });
     sched(d, [k, w](In &i) { if (k == 0) i.tw = true, i.tww = w; else i.mw = true, i.mww = w; });
   }
   std::map<uint64_t, std::vector<std::function<void(In &)>>> at;
