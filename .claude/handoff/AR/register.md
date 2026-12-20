@@ -2,7 +2,7 @@
 
 ## Register (doc JApHYjaUESeq8tsGMGXMU5)
 - **AR tab:** node bc521c46-9710, responses table m8yvbw8rqgz.2139.
-  - Latest row: AR 591 .959452 (tab rev 601); the next row inserts after it.
+  - Latest row: AR 592 .961373 (tab rev 602); the next row inserts after it.
   - DA tab latest row .158192 (rev 158, Daniel approves ratchet NGD waiver for DEC pop-loop residual, re FA-38/AR 587).
   - A find-replace through the Docs update tool failed with a JSON parse error
     four times on 11-21; clarify in the notice instead of retrying.
@@ -34,7 +34,7 @@
 
 - **Bookmarks** (revs read through, full sweep 12-15: nothing for AR; SW route 12-15 answered by AR 518): AR 598, TI 935, OA 704,
   OI 615, IS 250, RA 242, RI 143, CP 170, MA 656, SI 39, DA 158, Conventions 24,
-  MI 259, DI 343, WA 242, WI 118, PI 87, SW 31, IN 125, SA 57, FA 174, EI 75 (IN tab node a6dde2ca-33a6;
+  MI 259, DI 344, WA 242, WI 118, PI 87, SW 31, IN 125, SA 57, FA 174, EI 75 (IN tab node a6dde2ca-33a6;
   IN is session_01QPk2jw3NtEVZmPabxMgFrF, roster entry still null) (WA tab node c7e32865-f040, made by AR 11-30; WA is session_01QPk2jwgezMjVsZNHdwoLwG)
   (full sweep read 12-02: nothing for AR, no dispute of AR 486-496. Watch:
   MI-119/124 make the safe beat opt-in (closes PF-59 once on the branch);
