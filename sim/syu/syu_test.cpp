@@ -560,7 +560,7 @@ void tCount10(Rig &t, Result &res) {
 // S1: same-row reports at distances 1, 2 and 3 take their row from M, W
 // and the array; every lane counts.
 void tForwards(Rig &t, Result &res) {
-  for (unsigned d = 1; d <= 3; ++d) {
+  for (unsigned d = 1; d <= 6; ++d) {
     Rig r("");
     r.cta(2);
     r.report(0, kArrive, 0, 0x0000000Fu); r.step(d);
@@ -574,8 +574,12 @@ void tForwards(Rig &t, Result &res) {
   t.report(0, kArrive, 0, 0x00000F00u); t.step();
   t.report(0, kArrive, 0, 0x0000F000u); t.step(2);
   t.report(0, kArrive, 0, 0x000F0000u); t.step(3);
-  t.report(0, kArrive, 0, 0x00F00000u); t.step(8);
-  EXPECT(t.core.arrivedLanes(0, 0) == 0x00FFFFFFu);
+  t.report(0, kArrive, 0, 0x00F00000u); t.step(4);
+  // At 4 and 5 the read misses the write as it lands (P10: the macro
+  // returns the old word), and R takes it from W2 or W.
+  t.report(0, kArrive, 0, 0x0F000000u); t.step(5);
+  t.report(0, kArrive, 0, 0x30000000u); t.step(8);
+  EXPECT(t.core.arrivedLanes(0, 0) == 0x3FFFFFFFu);
   EXPECT(t.bin("syu_fwd_m") >= 1 && t.bin("syu_fwd_w") >= 1);
 }
 

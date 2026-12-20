@@ -316,9 +316,19 @@ struct BarRec {
   // v7 (P9): the pending-count flop as the cycle starts (valid, entry,
   // count), and M holds an init's first cycle (it tests, applying next).
   uint8_t p_v, p_e, p_n, m_i1;
+  // v9, for syu_bar_pipe: fr's warp and slot, D's candidate (the bar
+  // queue's takeable head: front's qne and qhw, D's read), fx's aux and
+  // held, M's view for the slices and ans (held, a wait's parity, aux,
+  // issue, guard, met), and M's array write as the cycle ends (W next
+  // cycle: valid, row, array, the row's 8 segments).
+  uint8_t r_warp, r_slot, q_ne, q_hw;
+  uint8_t fx_held, m_held, m_par, w_v;
+  uint8_t w_row, w_arr, pad9[2];
+  uint32_t fx_aux32, m_aux, m_issue, m_guard, m_met;
+  uint32_t w_data[8];
 };
 constexpr uint32_t kBarMagic = 0x53594252u;   ///< "SYBR"
-constexpr uint32_t kBarVersion = 8;
+constexpr uint32_t kBarVersion = 9;
 
 struct Stats {
   uint64_t reports = 0, ops = 0, completions = 0;

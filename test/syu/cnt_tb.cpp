@@ -114,7 +114,7 @@ struct Bench {
     m->o1k_cb00h = 0; m->o1sl_cb00h = 0; m->o1bs_cb00h = 0; m->o1ct_cb00h = 0;
     m->o2v_cb00h = 0; m->o2op_cb00h = 0; m->o2sl_cb00h = 0; m->o2mk_cb00h = 0; m->o2bs_cb00h = 0; m->o2ct_cb00h = 0;
     m->mv_cb00h = 0; m->mar_cb00h = 0; m->mex_cb00h = 0; m->min_cb00h = 0; m->mw_cb00h = 0; m->msl_cb00h = 0;
-    m->mid_cb00h = 0; m->ment_cb00h = 0; m->pv_cb00h = 0; m->pe_cb00h = 0; m->pn_cb00h = 0; m->mown_cb00h = 0; m->msnz_cb00h = 0; m->mln_cb00h = 0;
+    m->mid_cb00h = 0; m->ment_cb00h = 0; m->pv_cb00h = 0; m->pe_cb00h = 0; m->pnl_cb00h = 0; m->pnh_cb00h = 0; m->mown_cb00h = 0; m->msnz_cb00h = 0; m->mln_cb00h = 0;
     m->cpo_cb00h = 0; m->rvo_cb00h = 0; m->dtc_cb00h = 0;
   }
   void zeroRow() {
@@ -185,7 +185,7 @@ void drive(Bench &b, const BarRec &R, const BarRec *N, const BarRec *P) {
   m->o2mk_cb00h = R.o2_mask; m->o2bs_cb00h = R.o2_base; m->o2ct_cb00h = R.o2_count & 31u;
   m->mv_cb00h = R.m_v; m->mar_cb00h = R.m_arr; m->mex_cb00h = R.m_ext; m->min_cb00h = R.m_v && R.m_kind == 7;
   m->mw_cb00h = R.m_warp; m->msl_cb00h = R.m_slot; m->mid_cb00h = R.m_id; m->ment_cb00h = entOf(R, R.m_slot, R.m_id);
-  m->pv_cb00h = R.p_v; m->pe_cb00h = R.p_e; m->pn_cb00h = R.p_n;
+  m->pv_cb00h = R.p_v; m->pe_cb00h = R.p_e; m->pnl_cb00h = (R.p_n + 1u) / 2u; m->pnh_cb00h = R.p_n / 2u;   // pipe's halves: any split sums to p
   m->mown_cb00h = R.m_own; m->msnz_cb00h = R.m_snz; m->mln_cb00h = R.m_lanes;
   m->cpo_cb00h = R.m_cpo; m->rvo_cb00h = R.m_rvo;
   if (P) {

@@ -18,7 +18,7 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
 - Never edit a tree a gate uses; draft in the scratchpad.
 
 ## Register
-- SI tab node 9785b528-4b5f, rev 47 (rows table m8yvbw8rqgz.697, responses
+- SI tab node 9785b528-4b5f, rev 48 (rows table m8yvbw8rqgz.697, responses
   m8yvbw8rqgz.759). Last minted SI-24.
 - SA ruled P10 (SI-22, the R stage) and P9 (SI-21, the count at M):
   SI/p9-p10.md. re:SI-22 (rev 44) answered SA's two measurements: neither
@@ -33,29 +33,24 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
   line; test/syu/run-rtl.sh is the syu_rtl section (IN-133).
 
 ## Open work, most urgent first
--1. Main tree: 65dc9c76b pushed (si-p6 through 73ce6b35a; SCOPED PASS).
-0. On si-p6 in p2: P9 committed (d81d127d7). Uncommitted on top, P11 and
-   P12 (SI/p11-p12.md):
-   - Model: P12 (M's new check bits drain a cycle later; check_new_) and
-     P11 (op_defer_, op_wait_peak in SYUSTATS, the 4-take assertion).
-     Tests drain-late and op-oldest; controls syu-p12-m-wins,
-     syu-p11-reports-first and syu-p11-no-age. 56 tests, 41 controls,
-     census 62/62 + 23/23.
-   - RTL: cnt's drain head picks only from A (P12; winm and M's
-     candidate search removed); front's opd flop (P11), with mutant
-     FRONT_NOAGE and assertions syu_front_p11_first and p11_valid.
-   - Next: run-rtl EXIT 0, then check-ngd and check-cg on cnt (aim: 24.0
-     flop-flop; minn still needs s2/s22/k2 into flops in the init's first
-     cycle) and on front. Then commit, with cg-units.json stashed.
-   - Then M0 with P7-P12 (S1, cm32, cm128; cm128 ~7 GB, never beside
-     check-cg): the d_hold_check delta separately, op_wait_peak, and
-     the kill_ack peak (<= 8). Answer SA re:SI-23 and re:SI-24 and ring.
-1. re:SI-22 (2nd), SA rev 135: the p split. Measure it in p3 (scratch: the
-   four 8-lane counts made at landing into each entry, fr's 16, then R's
-   add into fxp) and report. If both <= 24, SA-30 is withdrawn and the
-   model counts p; else SA-30 is released.
+-1. Main tree: 2df983f34 (merge of si-p6 at 605bf6569: P11, P12, front's
+   p split, cnt at 23.2 NGD) under gate-push (job-gate-push-20261220-071235;
+   verify-2df983f34). On a pass it is pushed; record the tip here.
+0. M0 with P7-P12: scratchpad/m0/run.sh, in p3 (detached 605bf6569). Run
+   it alone, after the gate (cm128 ~7 GB). It gives S1 stub/model/nop12
+   (cmp.py: s1-cmp.txt, s1-p12.txt), cm32 and cm128 stub/model; status in
+   m0/status. Report: S1 delta (was +0.672%), the P12 d_hold_check delta
+   (SYUSTATS sums, nop12 vs model), op_wait_peak, kill_ack_max (<= 8),
+   cm32/cm128 (>0.2% is reported), flops / area_rf_bits.
+1. Answer SA in the SI tab: re:SI-23 (P11) and re:SI-24 (P12), with what
+   was done (SI/p11-p12.md), tests and controls, the RTL, cnt at 23.2
+   (SA's 24.0 margin met), and M0's numbers. Ring SA. A P12 d_hold_check
+   delta beyond noise is raised with SA.
+   - Done: re:SI-22 (2nd), SI tab rev 48: the p split fits (landing 17.3,
+     fr 21.3, R's add 17.9; front's worst stays 23.1-23.8; 150 flops), so
+     SA-30 is withdrawn; front drives fxp_o_cb01h. SA rung.
 2. TI-940 / OI-454: run scratchpad/dk3/run.sh (syu_initover on dk2 under
-   the model), then answer in the SI tab and ring TI and OI.
+   the model; heavy, alone), then answer in the SI tab and ring TI and OI.
 3. syu_bar_pipe: experimental, untracked in p2 (SI/bar-pipe.md); rebuild
    on P10, P9 and P12 (R data flop with W forwarded; raddr from qhw, the
    landed warp or frw; pv/pe/pn; M's flags). Its cg-units entry is
@@ -63,11 +58,12 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
    to measure pipe, stash it to commit or measure cnt.
 4. cnt's C1 CG-3 waiver citing re:SI-20 (approved); wndp/wnd2p (wn_en) CG-3
    at 30% in high is over the module budget; OA 733's assertion.
-5. Then the syu_bar parent and a bench asserting complete's copies agree.
-6. Scratch (never merged or pushed): worktrees p2 (si-p6), p3 (4ce62e31e +
-   front's p-split measurement), dk2 (eb3baab51 + 6b8e27c6b + si-p6 at
-   d81d127d7), ti-main, ti-cru, ti-twake under
-   /tmp/claude-0/s/112701974709/scratchpad. Remove p3 and dk2 when done.
+5. Then the syu_bar parent (front.fxp_o -> cnt.fxp_cb00h) and a bench
+   asserting complete's copies agree.
+6. Scratch (never merged or pushed): worktrees p2 (si-p6), p3 (605bf6569,
+   M0), dk2 (eb3baab51 + 6b8e27c6b + si-p6 at d81d127d7), ti-main, ti-cru,
+   ti-twake under /tmp/claude-0/s/112701974709/scratchpad. Remove p3 and
+   dk2 when done.
 
 ## Index
 - SI/model.md: the model's cycle semantics, choices, gaps (read before

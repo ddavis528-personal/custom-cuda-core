@@ -256,6 +256,12 @@ void replay(Bench &b, const std::vector<FrontRec> &recs, const std::string &name
       b.eq<uint32_t>(cyc, "fx guard", b.m->fxgu_o_cb01h, R.x_guard);
       b.eq<uint32_t>(cyc, "fx aux", b.m->fxax_o_cb01h, R.x_aux);
       b.eq<unsigned>(cyc, "fx p", b.m->fxp_o_cb01h, unsigned(__builtin_popcount(R.x_issue & R.x_guard)));
+      {
+        const uint32_t l = R.x_issue & R.x_guard;
+        unsigned c = 0;
+        for (unsigned k = 0; k != 4; ++k) c |= unsigned(__builtin_popcount(l >> (8 * k) & 0xFFu)) << (4 * k);
+        b.eq<unsigned>(cyc, "fx 8-lane counts", b.m->fxc_o_cb01h, c);
+      }
       b.eq<unsigned>(cyc, "fx held", b.m->fxhd_o_cb01h, R.x_held);
       b.eq<unsigned>(cyc, "fx entry", b.m->fxent_o_cb01h, R.x_ent);
       b.eq<uint64_t>(cyc, "fx entry one-hot", b.m->fxoh_o_cb01h, uint64_t(1) << R.x_ent);

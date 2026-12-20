@@ -109,7 +109,8 @@ module syu_bar_cnt #(
   // lanes (lanes & ~seg_old), counted, and their entry.
   input  logic                 pv_cb00h,
   input  logic [EW-1:0]        pe_cb00h,
-  input  logic [PW-1:0]        pn_cb00h,
+  input  logic [PW-2:0]        pnl_cb00h,       // the count's halves (pipe's: lanes 0-15, 16-31)
+  input  logic [PW-2:0]        pnh_cb00h,
   input  logic                 mown_cb00h,      // the arrive's segment covers its context's live lanes
   input  logic                 msnz_cb00h,      //   and is not 0
   input  logic [LM-1:0]        mln_cb00h,       // an exit's lanes
@@ -281,6 +282,33 @@ module syu_bar_cnt #(
     hi = c[CW-1:PW] + (CW-PW)'(1);
     return {gg[PW-1] ? hi : c[CW-1:PW], x ^ {gg[PW-2:0], 1'b0}};
   endfunction
+  // c + a + b for a counter and the pending count's two halves: a
+  // carry-save layer over the low bits, then cadd's chain (the halves'
+  // path is short; c's is cadd's).
+  function automatic logic [CW-1:0] cadd2(input logic [CW-1:0] c, input logic [PW-2:0] a, input logic [PW-2:0] b);
+    logic [PW-1:0] sm, k, k2, pp, gg, g2, p2, x;
+    logic [CW-PW-1:0] hi;
+    logic          co;
+    sm = c[PW-1:0] ^ PW'(a) ^ PW'(b);
+    k  = (c[PW-1:0] & PW'(a)) | (c[PW-1:0] & PW'(b)) | (PW'(a) & PW'(b));
+    k2 = {k[PW-2:0], 1'b0};
+    x  = sm ^ k2;
+    gg = sm & k2;
+    pp = x;
+    for (int s = 1; s < PW; s = s * 2) begin
+      g2 = gg;
+      p2 = pp;
+      for (int i = s; i < PW; i++) begin
+        g2[i] = gg[i] | (pp[i] & gg[i-s]);
+        p2[i] = pp[i] & pp[i-s];
+      end
+      gg = g2;
+      pp = p2;
+    end
+    co = gg[PW-1] | k[PW-1];   // c + a + b < 2^(PW+1): one carry at most
+    hi = c[CW-1:PW] + (CW-PW)'(1);
+    return {co ? hi : c[CW-1:PW], x ^ {gg[PW-2:0], 1'b0}};
+  endfunction
   // A need as X compares it with p: exact while 0 < need < 63, else 63,
   // which no p reaches (p <= LM < 63).
   function automatic logic [PW-1:0] sat6(input logic [CW:0] v, input logic ok);
@@ -444,7 +472,7 @@ module syu_bar_cnt #(
   // pnv at pli, one-hot, so no decode of pli fans out to the entries.)
   logic [NE-1:0] pld_q_cb01h, pnd_q_cb01h;
   assign ple_cb01h = pld_q_cb01h;
-  assign padd_cb01h = cadd(pc_q_cb01h, pn_cb00h);
+  assign padd_cb01h = cadd2(pc_q_cb01h, pnl_cb00h, pnh_cb00h);
   // M's kept needs (ndp, nd2p) land a cycle later, from flops (wnd*_q, at
   // pli: M's entry last cycle, while pnv), so the write's fanout to the
   // entries starts at a flop; X reads each entry with its pending value
@@ -463,15 +491,21 @@ module syu_bar_cnt #(
   // held with it), the counter select's, so no decode of mei fans out to
   // the 64 entries (depth).
   logic [NE-1:0] meoh_q_cb01h;
+  logic          pgt_cb01h;
   logic [PW-1:0] pnm_cb01h;
   logic          tst_cb01h;
   always_comb begin
     csel_cb01h = '0;
     for (int e = 0; e < NE; e++)
       csel_cb01h = csel_cb01h | (cnt_q_cb01h[CW*e +: CW] & {CW{meoh_q_cb01h[e]}});
-    pnm_cb01h  = pn_cb00h & {PW{pv_cb00h && pl_q_cb01h && pli_q_cb01h == mei_q_cb01h && !M_NOPEND}};
-    csum_cb01h = cadd(csel_cb01h, pnm_cb01h);
-    tst_cb01h  = ksadd3(AW'(csel_cb01h), AW'(pnm_cb01h), AW'(minn_q_cb01h))[AW];
+    // (Each sum made with the count and without, and the pending gate,
+    // from pipe's pv, picks last; csel, the late one, is in the second
+    // carry-save layer only.)
+    pgt_cb01h  = pv_cb00h && pl_q_cb01h && pli_q_cb01h == mei_q_cb01h && !M_NOPEND;
+    pnm_cb01h  = PW'(pnl_cb00h) + PW'(pnh_cb00h);
+    csum_cb01h = pgt_cb01h ? cadd(csel_cb01h, pnm_cb01h) : csel_cb01h;
+    tst_cb01h  = pgt_cb01h ? ksadd4x(AW'(pnl_cb00h), AW'(pnh_cb00h), AW'(minn_q_cb01h), AW'(csel_cb01h))[AW]
+                           : ksadd3(AW'(csel_cb01h), AW'(0), AW'(minn_q_cb01h))[AW];
   end
   assign mpf_cb01h = mcomp_cb01h;                               // the parity flips
 

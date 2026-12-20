@@ -55,6 +55,7 @@ module syu_front_tb #(
   output logic [LM-1:0]         fxgu_o_cb01h,
   output logic [LM-1:0]         fxax_o_cb01h,
   output logic [5:0]            fxp_o_cb01h,
+  output logic [15:0]           fxc_o_cb01h,
   output logic                  fxhd_o_cb01h,
   output logic [EW-1:0]         fxent_o_cb01h,       // base[slot] + id
   output logic [NBE-1:0]    fxoh_o_cb01h,        // the entry, one-hot

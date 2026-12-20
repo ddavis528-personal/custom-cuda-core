@@ -10,7 +10,7 @@
 # syu_front's: `syu-test --trace-front` (S17: each message taken at landing,
 # and the front-only tests), likewise; syu_bar_row's: `syu-test --trace-bar`
 # (S18: row's inputs from front, pipe's M and cnt, and its state after),
-# and syu_bar_cnt's, the same trace (cnt's inputs and its state after).
+# syu_bar_cnt's and syu_bar_pipe's, the same trace (their inputs and state).
 # The last line, 'syu-rtl: all passed', comes only when every bench passes
 # and every mutant fails.
 # Usage: test/syu/run-rtl.sh [extra trace files...]   (CCV_BUILD, default build)
@@ -99,6 +99,21 @@ for m in CNT_NOFWD CNT_NOMORE CNT_HEADSELF CNT_EXITLIVE CNT_LEADHOLD CNT_NOPEND;
     echo "syu-rtl: mutant CCV_MUT_$m NOT caught"; fail=1
   else
     echo "syu-rtl: mutant CCV_MUT_$m caught: $(grep -m1 'Assert\|%Error\|mismatches' "$out/cnt-$m.log" || tail -1 "$out/cnt-$m.log")"
+  fi
+done
+# syu_bar_pipe (S18): R's row flop with W and W2 forwarded in (P10), X's
+# forwards from M and W, M's register, the count rule's rank and the
+# pending count (P9), in lock-step with the same trace.
+test/syu/cg-build.sh syu_bar_pipe "$out/pipe" >"$out/pipe-build.log" 2>&1 || { tail -20 "$out/pipe-build.log"; exit 1; }
+ptraces=("$out"/pipe/trace/*.sybr)
+"$out/pipe/tb" "${ptraces[@]}" | tail -1
+for m in PIPE_NOW2 PIPE_NOMFWD PIPE_NORVF PIPE_PENDKEEP PIPE_RANKLO; do
+  test/syu/cg-build.sh syu_bar_pipe "$out/pipe-$m" "CCV_MUT_$m" >"$out/pipe-$m-build.log" 2>&1 ||
+    { echo "syu-rtl: mutant $m does not build"; tail -20 "$out/pipe-$m-build.log"; exit 1; }
+  if "$out/pipe-$m/tb" "${ptraces[@]}" >"$out/pipe-$m.log" 2>&1; then
+    echo "syu-rtl: mutant CCV_MUT_$m NOT caught"; fail=1
+  else
+    echo "syu-rtl: mutant CCV_MUT_$m caught: $(grep -m1 'Assert\|%Error\|mismatches' "$out/pipe-$m.log" || tail -1 "$out/pipe-$m.log")"
   fi
 done
 [ $fail = 0 ] && echo 'syu-rtl: all passed'
