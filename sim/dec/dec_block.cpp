@@ -69,9 +69,10 @@ public:
                  (unsigned long long)st.held_drops, (unsigned long long)st.kill_drops);
     for (unsigned s = 0; s != D::kOut; ++s)
       std::fprintf(stderr, "%s%llu", s ? "," : "", (unsigned long long)zero_cred_[s]);
-    std::fprintf(stderr, " c1_bypass_defer=%llu c1_rem_defer=%llu c1_rem2=%llu c1_cred_held=%llu\n",
+    std::fprintf(stderr, " c1_bypass_defer=%llu c1_rem_defer=%llu c1_rem2=%llu c1_cred_held=%llu p3_lane0=%llu p3_withheld=%llu\n",
                  (unsigned long long)st.c1_bypass_defer, (unsigned long long)st.c1_rem_defer,
-                 (unsigned long long)st.c1_rem2, (unsigned long long)st.c1_cred_held);
+                 (unsigned long long)st.c1_rem2, (unsigned long long)st.c1_cred_held,
+                 (unsigned long long)st.p3_lane0, (unsigned long long)st.p3_withheld);
   }
 
 private:
@@ -92,6 +93,8 @@ private:
       c.c1 = std::string(v) == "relief" ? 2u : std::string(v) == "1" ? 1u : 0u;
     if (const char *v = std::getenv("CCV_DEC_C1_PARTS"))
       c.c1_parts = unsigned(std::strtoul(v, nullptr, 10));
+    if (const char *v = std::getenv("CCV_DEC_WALK"))
+      c.walk = std::string(v) == "b2" ? 2u : std::string(v) == "b1" ? 1u : 0u;
     return c;
   }
 

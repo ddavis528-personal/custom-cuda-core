@@ -261,9 +261,24 @@ void Core::select(uint64_t t, const In &in, const std::array<unsigned, kOut> &se
       if (head[k] && !flag_[k].on) { ++st_.singles_held; break; }
   }
 
-  for (unsigned k : order) {
+  // The walk's reach (D15 rev 76, EI-30): under b2 the slot three after
+  // the pointer is offered only when the other three offer nothing (their
+  // maps the identity), from the walk's start: lane 0, or past the flagged
+  // pairs that went; under b1 never. Breaks: b2-p3 offers it always,
+  // b2-never withholds it always (b1 under b2's name).
+  const bool reach = cfg_.walk && cfg_.sel == Sel::RR && kTier1 == 4;
+  const bool others = head[order[0]] || head[order[1]] || head[order[2]];
+  std::array<bool, kTier1> walked{};   // the walk placed a uop of order[i]
+  for (unsigned i = 0; i != kTier1; ++i) {
+    const unsigned k = order[i];
     if (hold) break;
     if (rem[k]) continue;
+    if (reach && i == 3 && head[k] && (cfg_.walk == 1 || others || brk == "b2-never") &&
+        brk != "b2-p3") {
+      if (others && ncred > 0) ++st_.p3_withheld;
+      continue;
+    }
+    const size_t walk0 = e_.size();
     unsigned offered = 0;           // the slot's heads at the cycle's start, so far
     for (Entry &e : buf_[k]) {
       if (e.sel == e.sh.n && &e != fpair[k]) continue;
@@ -296,8 +311,18 @@ void Core::select(uint64_t t, const In &in, const std::array<unsigned, kOut> &se
         break;
       }
     }
+    walked[i] = e_.size() > walk0;
   }
 
+  // b2's assertion: p+3 sends only when the other three send nothing.
+  if (reach && walked[3]) {
+    if (sent[order[0]] || sent[order[1]] || sent[order[2]])
+      fail("dec: tier-1 slot %u (three after the pointer) sends beside another slot (D15 rev 76, b%u)",
+           order[3], cfg_.walk);
+    else if (!others && pos > 0 && !fpair[order[0]] && !fpair[order[1]] && !fpair[order[2]] &&
+             !fpair[order[3]])
+      ++st_.p3_lane0;
+  }
   bool any = false;
   for (unsigned k = 0; k != kTier1; ++k) any |= sent[k];
   for (unsigned k = 0; k != kTier1; ++k) {

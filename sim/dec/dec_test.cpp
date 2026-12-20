@@ -540,6 +540,52 @@ Result remTwo(const std::string &brk) {
   return {true, ""};
 }
 
+// EI-30, DEC D15 rev 76 (b2): the slot three after the pointer is offered
+// only when the other three offer nothing, and then from lane 0. Slots land
+// instructions of one to five uops on every lane credited; under b2 p+3
+// goes alone at lane 0 (the p3_lane0 bin) and is withheld beside another
+// slot's partial fill (p3_withheld), and never sends beside another slot
+// (the model's assertion). Under b1 it never goes beside or alone from the
+// pointer's fourth place, and the full walk leaves both bins empty.
+Result walkReach(const std::string &brk) {
+  for (unsigned walk : {2u, 1u, 0u}) {
+    Config c;
+    c.walk = walk;
+    Bench b(c, brk);
+    b.ooe_lat = 2;
+    unsigned seq = 0;
+    for (unsigned cyc = 0; cyc != 400; ++cyc) {
+      // Two phases: every slot busy (partial fills beside p+3), then one
+      // slot alone (p+3 with the other three empty).
+      const bool alone = (cyc / 50) % 2;
+      for (unsigned k = 0; k != kTier1 && cyc < 360; ++k) {
+        if (alone && k != (cyc / 100) % kTier1) continue;
+        const unsigned n = 1 + (seq * 7 + k * 3) % 5;
+        if (b.fet[k * kBind] && b.owed[k] + n <= ccv::prov::kDecqWarpMax) {
+          b.land(k * kBind, k, n);
+          ++seq;
+        }
+      }
+      b.step();
+    }
+    CLEAN(b);
+    const Stats &st = b.core.stats();
+    const std::string w = "walk " + std::to_string(walk) + ": ";
+    if (walk == 2) {
+      EXPECT(st.p3_lane0 > 0, w + "p+3 never went alone from lane 0 (p3_lane0 empty)");
+      EXPECT(st.p3_withheld > 0, w + "p+3 was never withheld beside a partial fill (p3_withheld empty)");
+    } else {
+      EXPECT(st.p3_lane0 == 0, w + "the p3_lane0 bin counts " + std::to_string(st.p3_lane0));
+      if (walk == 0)
+        EXPECT(st.p3_withheld == 0, w + "the p3_withheld bin counts " + std::to_string(st.p3_withheld));
+    }
+    std::array<unsigned, kTier1> n{};
+    for (const Sent &s : b.log) ++n[s.s.tier1];
+    for (unsigned k = 0; k != kTier1; ++k) EXPECT(n[k] > 0, w + "every slot sends");
+  }
+  return {true, ""};
+}
+
 struct Test {
   const char *name;
   std::function<Result(const std::string &)> fn;
@@ -557,6 +603,7 @@ int main(int argc, char **argv) {
       {"kill-bound", killBound, {}},
       {"full-share", fullShare, {"no-credit-view"}},
       {"pointer", pointerSends, {"skip-pointer"}},
+      {"walk-reach", walkReach, {"b2-p3", "b2-never"}},
       {"warp-queue", warpQueue, {}},
       {"borrow", borrow, {"weak-borrow"}},
       {"occupancy", occupancy, {"late-release"}},
