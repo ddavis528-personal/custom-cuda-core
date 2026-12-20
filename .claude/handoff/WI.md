@@ -31,11 +31,14 @@ approved). Wake only on notices or Daniel.
   TI's MIU-model flip 024b0215a (run-lockstep atomkill_at1554 kpick-drop
   control dead). When TI/RI land the fix, merge it; our ececd059d gate may go
   red on the same control.
-- Register: WI tab rev 162, last minted WI-100, next WI-101 (bookmarks WA 226,
+- Register: WI tab rev 163, last minted WI-101, next WI-102 (bookmarks WA 229,
   TI 923, IN 125, RAU 189, PI 65, SW 46, SI 15, OA 733). WA rev 226 ruled
   re:WI-99: (B) drop mask + fb_gap_occ (formal #25 by induction, control
   CCV_MUT_FB_KILLING must fail there), P2, P1. Step 173 (884fb64a2) done:
-  NGD-1 24.6, 0 cycles; WI-100 posted (WA notified). Gate-pushing steps
+  NGD-1 24.6, 0 cycles; WI-100 posted, accepted (WA 227). WI-101 (re:WA-39):
+  contend TB 200 13269->13435, TB 1000 30672->37149, delta from other
+  blocks in 3aa125f58 (bisect offered); quote every bench with its TB;
+  occmo3 latency sensitivity is an RAU perf item after #25. Gate-pushing steps
   172+173. Then the rau_ctx move ($S/waivers_ctx.py why for dcq names dcfq).
 - WA re:WI-93 (WA tab rev 220): GRANTED (a) count_q CG-4 waiver "credit": true
   (miu_out cn_cm14h precedent), max_flops 33 (24 + three thr_q groups of 3);
