@@ -3411,11 +3411,12 @@ private:
   const bool rec_hash_ = !envIs("CCV_MIU_REC_HASH", "0");
   /// MA 627/628 (shape A, MI-229..232): a record asks up to rec_cap_ lines a
   /// cycle, through miu_pass's one pick (one MQ entry, one TLB page a cycle).
-  /// CCV_MIU_REC_CAP, default 1 (MA rev 272's one line a cycle). Above 1, S1
-  /// splits, so a record's later passes start at H + 2, not H + 1.
+  /// CCV_MIU_REC_CAP, default 2 (MA 626/628: cm128 -29.0%, S1 within 0.2%
+  /// of cap 1); 1 is MA rev 272's one line a cycle. Above 1, S1 splits, so a
+  /// record's later passes start at H + 2, not H + 1.
   const unsigned rec_cap_ = [] {
     const char *v = std::getenv("CCV_MIU_REC_CAP");
-    const long n = v && *v ? std::strtol(v, nullptr, 10) : 1;
+    const long n = v && *v ? std::strtol(v, nullptr, 10) : 2;
     return unsigned(n < 1 ? 1 : n);
   }();
   /// The record has asked its rec_cap_ lines this cycle.
