@@ -42,7 +42,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 594, OA 727, TI 922, IS 240, CP 187, WA 230, SA 8, FA 153, FI 58, EI 67, OI 613, IN 74. Others as
+AR 594, OA 727, TI 922, IS 240, CP 187, WA 230, SA 8, FA 156, FI 69, EI 67, OI 613, IN 74. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -324,9 +324,9 @@ source a1c70b703 (merged 83e12b252).
    RTL pushed (eeb95869e, 24.2 NGD, 3051 flops); dec_emit waits Daniel.
    F17 (rev 142-144; FI-23, FA rev 124-126): M0 S1 model 16074 vs stub
    15570 (+3.24%) ACCEPTED (cold path + F6 t+4 vs placeholder stub); no
-   ccv-sim cycles exist, report vs stub + one PERFECT run. FA-37 OPEN (TI landed
-   CCV_FET_PRED_BTFN with FA-8 at 3aa125f58, TI-935; FA-8 CLOSED, FA rev
-   138; FI closes FA-37 once SWEEP-15 carries it):
+   ccv-sim cycles exist, report vs stub + one PERFECT run. FA-37 CLOSED (FA rev 155; FI-18 at
+   72486d6ae: FET model defaults to CCV_FET_PRED_BTFN, S1 13794 vs 16257
+   nt = -15.1%, 65 clean same as nt, SV 65/65; FA-8 CLOSED, FA rev 138):
    FI measured CCV_FET_PRED=btfn (backward guarded branch taken at D,
    jump adder, ckpt pred_taken 1); >0.5% S1 + NGD holds -> FA approves,
    TI makes param, AR records A-42 superseded. OA 726: no OOE change;
