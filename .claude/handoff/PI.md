@@ -29,7 +29,8 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
 
 ## Runs in flight
 - None. Last push: d92cba2e1 (beats in sim/pca's core), SCOPED PASS.
-  SWEEP-14 source 64be2e6ad merged as e73023b48 (no PCA file touched).
+  SWEEP-15 source 64be2e6ad merged as e73023b48 (no PCA file touched;
+  its merge commit says SWEEP-14 in error).
 
 ## Open work, most urgent first (full state: PI/open-work.md)
 0. Block top done: ccv_pca (5 children, kill entry flops, rinj) is RTL on
@@ -108,7 +109,7 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   PI tab rev 92; bookmarks IN 105, RI 168, SW 44, PI 92, TI 904, WA 220, FA 122.
   Now PI tab rev 97 (PI-37, re:TI-921, re:TI-926, and a close-out of
   SW route rev 7's IN-91, TI-871, TI-889, TI-899, TI-902: all merged, no
-  ring); bookmarks TI 915, IN 119. SWEEP-14 (release 36aa56a18,
+  ring); bookmarks TI 915, IN 119. SWEEP-15 (release 36aa56a18,
   source 64be2e6ad) merged as e73023b48. PI tab rev 99 (PI-37 closed
   with a close-out row, no ring); bookmark TI 922 (TI-935).
 - PI-36 (P1, Needs TI, rung at rev 90 on Daniel's ask): FA-8's beat
