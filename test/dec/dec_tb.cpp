@@ -179,6 +179,15 @@ struct Bench {
 
   uint64_t landed = 0, sends = 0, credits = 0, illegal = 0, cracks = 0, pairs = 0, kills = 0;
   uint64_t kmarks = 0;                      // dec_emit's kill: picks of heads marked as they arrived (D15 (3))
+  // The directed run (--directed, EI-28): OOE's returns withheld on the
+  // lanes in hold; every instruction FET sends is wov's ({word, bytes});
+  // once >= 0 lands one instruction on that fet_dec slot only; the
+  // model's send cycles of that instruction (dtag) are dts.
+  uint32_t hold = 0;
+  std::optional<std::pair<uint64_t, unsigned>> wov;
+  int once = -1;
+  uint64_t dtag = 0;
+  std::vector<uint64_t> dts;
 
   explicit Bench(uint64_t seed) : rng(seed) {
     for (auto &l : last) l = msgOf(c.fet_dec);
@@ -218,9 +227,17 @@ struct Bench {
       len = pick < 84 ? e.bytes : 2 * (1 + unsigned(r(3)));
     }
     if (len < 8 && g_ctl != "upper") w &= (1ull << (8 * len)) - 1;
+    bool ff = pick >= 96;
+    if (wov) {
+      w = wov->first;
+      len = wov->second;
+      ff = false;
+      put(f, c.fet_dec, "final_exit", 0);
+      put(f, c.fet_dec, "all_waiting", 0);
+    }
     put(f, c.fet_dec, "instr", w);
     put(f, c.fet_dec, "length", len / 2 - 1);
-    put(f, c.fet_dec, "fetch_fault", pick >= 96);
+    put(f, c.fet_dec, "fetch_fault", ff);
     return f;
   }
 
@@ -309,7 +326,7 @@ struct Bench {
     std::vector<D::Arrival> next;
     m->fv = 0;
     for (unsigned j = 0; j < kNI && !quiet; ++j)
-      if (out[j] < kD && r(100) < rate) {
+      if (out[j] < kD && r(100) < rate && (once < 0 || int(j) == once) && once != -2) {
         D::Arrival a;
         a.slot = j;
         a.tier1 = j / 2;
@@ -332,6 +349,10 @@ struct Bench {
         m->fv |= 1u << j;
         ++out[j];
         next.push_back(a);
+        if (once >= 0) {
+          dtag = a.tag;
+          once = -2;
+        }
       }
     for (unsigned j = 0; j < kNI; ++j) {
       bool lead = false;
@@ -405,6 +426,7 @@ struct Bench {
       if (exp_v[s.slot]) fail("t=%llu: the model sends twice on slot %u", (unsigned long long)mt, s.slot);
       exp_v[s.slot] = s;
       ++sends;
+      if (dtag && s.tag == dtag) dts.push_back(mt);
       if (s.uop == 0) {
         if (s.pair) ++pairs;
         if (s.n > 1 && !s.pair && !s.fault) ++cracks;
@@ -432,7 +454,7 @@ struct Bench {
       }
       if (v) {
         if (ret[s].size() >= kD) fail("t=%llu: slot %u sends past its credits", (unsigned long long)mt, s);
-        ret[s].push_back(t + 1 + r(slow_ + 1));
+        ret[s].push_back(((hold >> s) & 1u) && g_ctl != "no-hold" ? UINT64_MAX : t + 1 + r(slow_ + 1));
       }
       if (v && exp_v[s]) cmp(s, u, *exp_v[s], true);
       if (exp_p[s]) cmp(s, u, *exp_p[s], false);
@@ -470,8 +492,76 @@ struct Bench {
 
 }  // namespace
 
+// EI-28 (FA rev 143): the remainder's two cycles' wait at the RTL's
+// ports with L < 6 lanes credited. For each L, OOE withholds its returns on
+// lanes L to 5 until DEC's view holds none there; then, with the queues
+// empty, one crack lands alone: chwidth.multi of every register (16 uops)
+// and ld.pred of four predicates (4). Its k = ceil(n/L) placements fill L
+// lanes each, over exactly 3k - 2 cycles, first send to last; the ports
+// match the model's every cycle as in the random run. Controls: no-hold
+// (the returns not withheld: six lanes) and c1-rem1 (the model's one
+// cycle's wait) must fail it.
+int directed(uint64_t seed, int argc, char **argv) {
+  auto enc = [](const char *rec, const char *field) -> std::pair<uint64_t, unsigned> {
+    for (const OpEnc &e : kOpEnc)
+      if (!std::strcmp(e.rec, rec))
+        for (unsigned f = 0; f != e.nfields; ++f)
+          if (!std::strcmp(e.fields[f].var, field)) return {e.value | e.fields[f].mask, e.bytes};
+    std::fprintf(stderr, "dec_tb: no encoding %s.%s\n", rec, field);
+    std::exit(2);
+  };
+  struct Case { const char *what; std::pair<uint64_t, unsigned> w; unsigned n; };
+  const Case cases[] = {{"chwidth.multi 16", enc("CHWIDTH_MULTI", "regmask"), 16},
+                        {"ld.pred over 4", enc("LD_PRED_G", "rdata"), 4}};
+  unsigned bad = 0;
+  for (const Case &cs : cases)
+    for (unsigned L = 1; L < kNO; ++L) {
+      Bench b(seed + L);
+      b.ctx->commandArgs(argc, argv);
+      b.reset();
+      b.slow_ = 0;
+      // A one-uop instruction to spend the held lanes' credits.
+      for (const OpEnc &e : kOpEnc) {
+        b.wov = std::make_pair(e.value, e.bytes);
+        const Rec rc = modelDecode(b.word(0));
+        if (rc.sh.n == 1 && !rc.sh.pair && !rc.sh.fault && kOps[e.opcode - 1].cls == kAlu) break;
+        b.wov.reset();
+      }
+      if (!b.wov) { std::printf("dec_tb: directed: no one-uop instruction\n"); return 1; }
+      b.hold = uint32_t(((1u << kNO) - 1) & ~((1u << L) - 1));
+      unsigned dry = 0;
+      for (unsigned i = 0; i < 4000 && dry < 20; ++i) {
+        b.cycle(60, 0, 0, false);
+        dry = (b.m->cv & b.hold) == 0 || g_ctl == "no-hold" ? dry + 1 : 0;
+      }
+      for (unsigned i = 0; i < 400 && !b.core->idle(); ++i) b.cycle(0, 0, 0, true);
+      for (unsigned i = 0; i < 8; ++i) b.cycle(0, 0, 0, true);
+      b.wov = cs.w;
+      const Rec rc = modelDecode(b.word(0));
+      b.once = 0;
+      for (unsigned i = 0; i < 16 && b.once != -2; ++i) b.cycle(100, 0, 0, false);
+      for (unsigned i = 0; i < 80; ++i) b.cycle(0, 0, 0, true);
+      const unsigned k = (cs.n + L - 1) / L;
+      const unsigned want = 3 * k - 2;
+      const uint64_t span = b.dts.empty() ? 0 : b.dts.back() - b.dts.front() + 1;
+      std::map<uint64_t, unsigned> at;
+      for (uint64_t x : b.dts) ++at[x];
+      bool fill = at.size() == k;
+      unsigned i = 0;
+      for (const auto &[x, c] : at) fill = fill && (++i == k || c == L);
+      const bool ok = g_fail == 0 && rc.sh.n == cs.n && b.dts.size() == cs.n && span == want && fill;
+      std::printf("dec_tb: directed %-16s L=%u: %zu uops in %llu cycles over %zu placements, 3k-2 = %u: %s\n",
+                  cs.what, L, b.dts.size(), (unsigned long long)span, at.size(), want, ok ? "ok" : "WRONG");
+      bad += !ok;
+    }
+  if (g_fail) std::printf("dec_tb: directed: the ports differ from the model (%u)\n", g_fail);
+  std::printf("dec_tb: directed: %s\n", bad || g_fail ? "FAIL" : "PASS");
+  return bad || g_fail ? 1 : 0;
+}
+
 int main(int argc, char **argv) {
   uint64_t seed = 1, cycles = 100000;
+  bool dir = false;
   std::string cg, vcdf;
   for (int i = 1; i < argc; ++i) {
     std::string a = argv[i];
@@ -479,8 +569,10 @@ int main(int argc, char **argv) {
     else if (a == "--cycles" && i + 1 < argc) cycles = std::strtoull(argv[++i], nullptr, 0);
     else if (a == "--control" && i + 1 < argc) g_ctl = argv[++i];
     else if (a == "--cg" && i + 2 < argc) { cg = argv[++i]; vcdf = argv[++i]; }
+    else if (a == "--directed") dir = true;
     else { std::fprintf(stderr, "dec_tb: unknown argument %s\n", a.c_str()); return 2; }
   }
+  if (dir) return directed(seed, argc, argv);
   Bench b(seed);
   b.ctx->commandArgs(argc, argv);
   if (!cg.empty()) {

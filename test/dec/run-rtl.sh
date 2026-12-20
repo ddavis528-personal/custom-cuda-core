@@ -13,6 +13,7 @@
 # dec_slot_instr_len must stop; and hdgate (a bit of each head dec_emit
 # takes flipped), which dec_emit_hd, the gated heads' check, must stop;
 # and lstx (list entry 0 of each head flipped), which dec_emit_lst must stop.
+# Then EI-28's directed run and its controls (no-hold, c1-rem1).
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 B=build/dec-rtl; mkdir -p "$B"
@@ -28,6 +29,22 @@ for seed in 1 2 3; do
     say "dec seed $seed" "PASS ($(grep -o '[0-9]* uops sent' "$B/dec.$seed.log"))"
   else
     say "dec seed $seed" "FAIL ($B/dec.$seed.log)"; tail -5 "$B/dec.$seed.log" | sed 's/^/    /'; fail=1
+  fi
+done
+# EI-28's directed run: a crack on L < 6 credited lanes (OOE's returns
+# withheld on the rest) goes over exactly 3*ceil(n/L) - 2 cycles at the
+# ports; its controls no-hold (six lanes) and c1-rem1 (a cycle's wait)
+# must fail it.
+if "$tb" --directed >"$B/dec.directed.log" 2>&1; then
+  say "dec directed (EI-28, L = 1 to 5)" "PASS"
+else
+  say "dec directed (EI-28, L = 1 to 5)" "FAIL ($B/dec.directed.log)"; fail=1
+fi
+for c in no-hold c1-rem1; do
+  if ! "$tb" --directed --control "$c" >"$B/dec.directed.$c.log" 2>&1; then
+    say "dec directed control $c" "caught"
+  else
+    say "dec directed control $c" "NOT CAUGHT ($B/dec.directed.$c.log)"; fail=1
   fi
 done
 # The port controls: caught only by a mismatch at the ports (exit 1), not
