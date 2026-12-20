@@ -4181,7 +4181,7 @@ void Core::retire() {
       // wait and exit, one a cycle (ccv_ooe_syu_bar is rate 1). Nothing
       // leaves before it retires, so no report is recalled.
       const bool bar_rep = (r.u.attr.serial == kSerBarrier || r.u.attr.serial == kSerArrive || r.u.shape.exit ||
-                            isWaitSer(r.u.attr.serial)) &&
+                            isWaitSer(r.u.attr.serial) || r.u.attr.serial == kSerBarInit) &&
                            !r.fault && !r.u.cause;
       if (cfg_.bar_pend) {
         if (bar_rep && ((((bar_pv0 >> si) & 1u) && !cfg_.inject_bar_pend_overwrite) || slot_bar)) { count("stall.bar_pend"); robStop("barrier pending"); break; }
@@ -4201,10 +4201,12 @@ void Core::retire() {
         b.warp = s.warp;
         b.cta_slot = cfg_.inject_cta_slot_zero ? 0 : s.cta_slot;
         const bool wt = isWaitSer(r.u.attr.serial);
+        const bool init = r.u.attr.serial == kSerBarInit;
         b.kind = r.u.shape.exit ? kBarExit : r.u.attr.serial == kSerArrive ? kBarArrive
                  : r.u.attr.serial == kSerTWait ? kBarTWait : r.u.attr.serial == kSerMWait ? kBarMWait
-                 : r.u.shape.pdata ? kBarWaitPhase : kBarWait;
-        b.barrier_id = r.u.shape.exit || wt ? 0 : r.u.imm;    // temporary: A-75 names the field
+                 : init ? kBarInit : r.u.shape.pdata ? kBarWaitPhase : kBarWait;
+        b.barrier_id = r.u.shape.exit || wt ? 0
+                       : init ? r.u.imm & ((1u << kBarInitIdBits) - 1u) : r.u.imm;    // temporary: A-75 names the field
         b.issue_mask = r.u.group_mask;
         b.guard_mask = !r.u.shape.exit && r.u.shape.guard ? r.bar_guard : ~0u;
         // OA 699 (a): DEC never marks an exit guarded (c_exit's guard is
@@ -4213,6 +4215,8 @@ void Core::retire() {
         if (r.u.shape.exit && r.u.shape.guard) err("OA 699 (a): warp %u retires a guarded exit", s.warp);
         // wait.phase's phases, or a wait's wait_count / mwait_bound overlay.
         b.phase_mask = b.kind == kBarWaitPhase || (wt && !cfg_.inject_wait_count_zero) ? r.bar_phase : 0;
+        // A barrier init's init_count overlay (OI-424): DEC's imm[15:6].
+        if (init) b.phase_mask = (r.u.imm >> kBarInitIdBits) & ((1u << kBarInitCountBits) - 1u);
         b.held = (b.kind == kBarWait || b.kind == kBarWaitPhase) && s.bar_hold && !s.bar_retired &&
                  (convergedWait(r.u) || (cfg_.inject_parked_idle_hold && parkedIdle(r.u)));
         ++bars_picked;
@@ -4225,6 +4229,7 @@ void Core::retire() {
         }
         count(b.kind == kBarExit ? "bar.report.exit" : b.kind == kBarArrive ? "bar.report.arrive"
               : b.kind == kBarTWait ? "bar.report.twait" : b.kind == kBarMWait ? "bar.report.mwait"
+              : b.kind == kBarInit ? "bar.report.init"
               : b.kind == kBarWaitPhase ? (b.held ? "bar.report.phase_held" : "bar.report.phase") : b.held ? "bar.report.wait_held" : "bar.report.wait");
         // The wait bit rises with the report (OA 666 (2)).
         if (wt) { s.wait_bit = true; s.wait_reported = false; s.wait_since = now_; }
@@ -5402,9 +5407,11 @@ bool Core::tryRename(unsigned si, const Uop &u) {
   }
   const SchedAttr &a = u.attr;
   // F-BARRIER (IS-16, ISA v1.9 O-59): a barrier at or above its CTA's
-  // count faults here, as a no-op, so it never reaches SYU.
-  const bool bar_fault = (a.serial == kSerBarrier || a.serial == kSerArrive) && u.imm >= s.bar_count &&
-                         !cfg_.inject_no_bar_fault;
+  // count faults here, as a no-op, so it never reaches SYU. A bar.init
+  // names its barrier in imm[5:0] (OA 733); its count is SYU's to judge.
+  const unsigned bar_id = a.serial == kSerBarInit ? u.imm & ((1u << kBarInitIdBits) - 1u) : u.imm;
+  const bool bar_fault = (a.serial == kSerBarrier || a.serial == kSerArrive || a.serial == kSerBarInit) &&
+                         bar_id >= s.bar_count && !cfg_.inject_no_bar_fault;
   // F-WIDTH (ISA v1.9 section 12.3; OA's response OI-57): a memory access
   // whose data register is at chwidth 4, from the committed table: a load's
   // destination, a store's first source (as resOf takes it).
@@ -5661,7 +5668,8 @@ bool Core::tryRename(unsigned si, const Uop &u) {
   // ROB slice 5: the barrier side buffer (bar_buf_depth). Every barrier op
   // takes a place at rename, a faulting one too (the buffer cannot know).
   auto barOp = [](const Uop &x) {
-    return x.attr.serial == kSerBarrier || x.attr.serial == kSerArrive || x.shape.exit || isWaitSer(x.attr.serial);
+    return x.attr.serial == kSerBarrier || x.attr.serial == kSerArrive || x.shape.exit || isWaitSer(x.attr.serial) ||
+           x.attr.serial == kSerBarInit;
   };
   if (cfg_.bar_buf_depth && barOp(u)) {
     unsigned held = 0;
