@@ -596,11 +596,12 @@ log="$B/kernel_nostall-stall.log"
 ns_one=$(grep -c "^CHECK ccv_[a-z_]*: no stall, slot [0-9]*: stalled 1 cycle(s)" "$log")
 ns_all=$(grep -c "^CHECK ccv_[a-z_]*: no stall, slot" "$log")
 ns_chan=$(grep -o "^CHECK ccv_[a-z_]*: no stall, slot [0-9]*" "$log" | sort -u | wc -l)
+ns_bank=$(grep -c "CCV no_stall failed" "$log")
 if [ "$ns_want" -gt 0 ] && [ "$ns_one" = "$ns_want" ] && [ "$ns_all" = "$ns_want" ] &&
-   [ "$ns_chan" = "$ns_want" ] && [ "$(field "$log" violations)" != 0 ]; then
-  say "--break nostall-stall: every no_stall slot fails once, one stall each" "PASS ($ns_want slots; bank no_stall)"
+   [ "$ns_chan" = "$ns_want" ] && [ "$ns_bank" = "$ns_want" ]; then
+  say "--break nostall-stall: every no_stall slot fails once, one stall each" "PASS ($ns_want slots; bank no_stall $ns_bank)"
 else
-  bad "--break nostall-stall" "$ns_one of $ns_want slots counted exactly one stall ($ns_all named, $ns_chan distinct); violations=$(field "$log" violations)"
+  bad "--break nostall-stall" "$ns_one of $ns_want slots counted exactly one stall ($ns_all named, $ns_chan distinct); bank no_stall fired $ns_bank times"
 fi
 
 IMPL_PINS="
