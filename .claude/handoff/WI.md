@@ -31,7 +31,7 @@ approved). Wake only on notices or Daniel.
   TI's MIU-model flip 024b0215a (run-lockstep atomkill_at1554 kpick-drop
   control dead). When TI/RI land the fix, merge it; our ececd059d gate may go
   red on the same control.
-- Register: WI tab rev 164, last minted WI-102, next WI-103 (bookmarks WA 231,
+- Register: WI tab rev 165, last minted WI-103, next WI-104 (bookmarks WA 232,
   FA 147, TI 923, IN 125, RAU 189, PI 65, SW 46, SI 15, OA 733). Step 173
   (884fb64a2) accepted (WA 227); fb_gap_occ induction + CCV_MUT_FB_KILLING
   formal failure owed with #25. Gate-push of 758ce7db0 (steps 172+173, SWEEP
@@ -44,7 +44,11 @@ approved). Wake only on notices or Daniel.
   opposite directions; proposed keep P=8 from the restore. Bisect retired
   (unsound: first-bad commits equal their parents). Scratch: $S/bsc worktree
   (clean), $S/bsc-instr.patch (decline/demote-kind notes + CCV_RAU_P_FORCE),
-  $S/psweep.txt, $S/nop*.log. Await WA's grill.
+  $S/psweep.txt, $S/nop*.log. WA rev 232 grilled it; WI-103 (rev 165, WA
+  notified) answered (1)-(7): latch cycle-identical (declines free), next-warp
+  never has a candidate, P geomean within 0.2%; still keep P=8. Scratch:
+  $S/bsc-opt.patch (CCV_RAU_OPT=latch|next|nexts), $S/g232.txt,
+  $S/psweep12.txt, $S/skel-{81,b9,fe}. Await WA's ruling.
 - WA re:WI-93 (WA tab rev 220): GRANTED (a) count_q CG-4 waiver "credit": true
   (miu_out cn_cm14h precedent), max_flops 33 (24 + three thr_q groups of 3);
   pay_o dm 5 + rm 6 the same, credit, 11 flops; both charged to RAU's 2%.
