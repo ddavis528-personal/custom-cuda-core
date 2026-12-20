@@ -167,6 +167,11 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   variant' withdrawn; cap 25.1 replaces 25.4, sl_* inputs only; FA keeps
   xhl one-hot BEFORE landing (ops.json cone; no flops). Closed for AR;
   watch EI's DEC landing (after SWEEP with EI-36 fix 332ab4021).
+  EI-42 (EI rev 75; FYI, cite in next AR ref): xhl one-hot 4a81c82e9
+  (ei-xhl-oh) re-rolls base to 25.2 f2f (slp_cd02h) / 25.5 in (sl_sm), so
+  9e8d4a169 lands without it (FA rev 171 (1)), 24.9/24.9; no ratchet entry;
+  IN-149 dormant, keys NGD-3 sl_sm/sl_smn/sl_flag_cd02h at cap 25.1 (IN's
+  +0.05 form 25.15). One-hot parked until a later change needs it.
 - DI-293 (DI rev 341): DCU internal budgets set (158, 0fce21583); 274
   boundary findings left: miu_dcu_req s0..3 / mlc_dcu_rsp nets fan out >4
   (26/25/9 pins). Options (1) copies, (2) capture flop +1 L1-hit, (3) AR
