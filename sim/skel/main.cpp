@@ -228,7 +228,16 @@ int runKernel(const std::string &path, const std::string &brk, uint64_t cap,
     drive(bank, m);
     bank.clk = 0; bank.eval(); ctx.timeInc(5);
     bank.clk = 1; bank.eval(); ctx.timeInc(5);
-    m.step(c < KernelEnd::kReset);
+    // --break nostall-stall (WA-40): every no_stall slot's receiver stalls
+    // for one cycle at cycle 2000, and the kernel check must count exactly
+    // one stall on each.
+    if (brk == "nostall-stall" && c == 2000)
+      m.step(false, [&] {
+        for (unsigned s = 0; s != kNumSlots; ++s)
+          if (kChanNoStall[m.chanInstOf(s).chan]) m.rx(s).stall(true);
+      });
+    else
+      m.step(c < KernelEnd::kReset);
     if (end.after(c, k, m)) break;
   }
   g_dump.close();
@@ -288,6 +297,7 @@ int main(int argc, char **argv) {
                         brk == "atomic-all" || brk == "lockstep-all" ||
                         brk == "fixed-all";
   const bool kbreak = brk == "corrupt-fetch" || brk == "corrupt-load" ||
+                      brk == "nostall-stall" ||
                       brk == "drop-store" || brk == "corrupt-req-id" ||
                       brk == "itlb-double" || brk == "corrupt-disp" ||
                       brk == "drop-negate" || brk == "drop-pred-data" ||

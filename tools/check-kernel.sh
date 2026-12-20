@@ -585,6 +585,24 @@ for brk in cor-late cor-drop; do
   fi
 done
 
+# No stall (WA-40, from WI-106 (5)): RAU's ten outbound channels carry the
+# schema's no_stall promise, and the kernel check fails a run on any stall
+# their senders see (Sender::stalled; the bank's no_stall contract holds the
+# SV side). --break nostall-stall stalls every such slot's receiver for one
+# cycle at cycle 2000: each slot must be named once, with exactly one stall.
+ns_want=$(python3 -c 'import json; print(sum(c["rate"] for c in json.load(open("schema/interfaces.json"))["channels"] if c.get("no_stall")))')
+log="$B/kernel_nostall-stall.log"
+"$SKEL" --kernel build/oracle/contend/oracle.jsonl --cycles 3000 --break nostall-stall >"$log" 2>&1
+ns_one=$(grep -c "^CHECK ccv_[a-z_]*: no stall, slot [0-9]*: stalled 1 cycle(s)" "$log")
+ns_all=$(grep -c "^CHECK ccv_[a-z_]*: no stall, slot" "$log")
+ns_chan=$(grep -o "^CHECK ccv_[a-z_]*: no stall, slot [0-9]*" "$log" | sort -u | wc -l)
+if [ "$ns_want" -gt 0 ] && [ "$ns_one" = "$ns_want" ] && [ "$ns_all" = "$ns_want" ] &&
+   [ "$ns_chan" = "$ns_want" ] && [ "$(field "$log" violations)" != 0 ]; then
+  say "--break nostall-stall: every no_stall slot fails once, one stall each" "PASS ($ns_want slots; bank no_stall)"
+else
+  bad "--break nostall-stall" "$ns_one of $ns_want slots counted exactly one stall ($ns_all named, $ns_chan distinct); violations=$(field "$log" violations)"
+fi
+
 IMPL_PINS="
 dcu=model ldpar l1_hit=2
 dcu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=65

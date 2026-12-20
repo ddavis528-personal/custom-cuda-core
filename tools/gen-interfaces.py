@@ -749,6 +749,18 @@ def main():
                 err("credit_on_receipt is the receiving block's promise, in words"); return 1
             if c["dst"] == "EXTERNAL":
                 err("credit_on_receipt at EXTERNAL: no wrapper returns the credit"); return 1
+        # No stall (WA-40): the receiving block's promise, in words, that it
+        # never asserts stall on this channel; its credits stay the only
+        # backpressure. The checker bank holds it (NO_STALL), and so does the
+        # skeleton's kernel check. A fixed_latency channel says it already.
+        ns = c.get("no_stall")
+        if ns is not None:
+            if not (isinstance(ns, str) and ns.strip()):
+                err("no_stall is the receiving block's promise, in words"); return 1
+            if c.get("slot_attrs", {}).get("fixed_latency"):
+                err("no_stall on a fixed_latency channel, which never stalls already"); return 1
+            if c["dst"] == "EXTERNAL":
+                err("no_stall at EXTERNAL: no block of ours makes the promise"); return 1
         # Slot fields (OA's response OI-93): a field defined on the named
         # slots alone, each a slot index or a parameter naming one, and zero
         # on every other, which the skeleton's send and the SV checker bank

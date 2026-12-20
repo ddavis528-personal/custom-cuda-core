@@ -86,6 +86,11 @@ module ccv_common_chk_credit #(
   // message is not back-pressure but a broken contract. 0 on every other
   // channel, which makes both properties vacuous.
   parameter int FIXED_LAT  = 0,
+  // NO STALL (schema no_stall; WA-40): the receiver promises never to
+  // assert stall. Its credits stay the only backpressure, so a credit it
+  // holds is no breach; a stall is. 0 on every other channel, which makes
+  // the property vacuous.
+  parameter int NO_STALL   = 0,
   // A DECLARED CREDIT EXEMPTION (schema credit_exempt; AR 436, MA-40,
   // TI-619): a message whose payload bits under EXEMPT_MASK equal
   // EXEMPT_VALUE is sent without spending a credit, and its receiver returns
@@ -310,6 +315,7 @@ module ccv_common_chk_credit #(
   `CCV_IF_CONFIG(fixed_latency_prompt_reachable,
                  FIXED_LAT == 0 || (PROMPT >= 1 && PROMPT <= TIMEOUT_N))
   `CCV_CONTRACT_M(MODE, fixed_latency_no_stall, FIXED_LAT == 0 || !ch_stall)
+  `CCV_CONTRACT_M(MODE, no_stall, NO_STALL == 0 || !ch_stall)
   `CCV_CONTRACT_M(MODE, fixed_latency_prompt,
                   FIXED_LAT == 0 || age_q[TW-1:0] <= PROMPT[TW-1:0])
 

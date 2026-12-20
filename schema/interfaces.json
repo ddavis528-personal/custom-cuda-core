@@ -1298,6 +1298,7 @@
       "dst": "fet",
       "rate": 1,
       "group": "control",
+      "no_stall": "NO STALL (WA-40, from WI-106 (5): 0 stalls on all ten of RAU's outbound channels over 74 kernels at TB 1000 and TB 200): a promise the receiving block makes at its end of this channel. The receiver never asserts stall; it takes what RAU sends against its credits, which remain the only backpressure. A credit the receiver holds is not a stall (on ccv_rau_rcu_mig, RCU's credit-held backpressure, RI-3 and CCV_P_TIMEOUT_BP, is unchanged). Both hosts' checker banks fail a run on any stall on the channel (no_stall, ccv_common_chk_credit), and the skeleton's kernel check fails it at the sending end (Sender::stalled); --break nostall-stall stalls every such slot for one cycle at cycle 2000 and must count exactly one stall on each.",
       "payload_fields": [
         "warp_id",
         "tier1_id",
@@ -1318,6 +1319,7 @@
       "dst": "ooe",
       "rate": 1,
       "group": "control",
+      "no_stall": "NO STALL (WA-40, from WI-106 (5): 0 stalls on all ten of RAU's outbound channels over 74 kernels at TB 1000 and TB 200): a promise the receiving block makes at its end of this channel. The receiver never asserts stall; it takes what RAU sends against its credits, which remain the only backpressure. A credit the receiver holds is not a stall (on ccv_rau_rcu_mig, RCU's credit-held backpressure, RI-3 and CCV_P_TIMEOUT_BP, is unchanged). Both hosts' checker banks fail a run on any stall on the channel (no_stall, ccv_common_chk_credit), and the skeleton's kernel check fails it at the sending end (Sender::stalled); --break nostall-stall stalls every such slot for one cycle at cycle 2000 and must count exactly one stall on each.",
       "payload_fields": [
         "warp_id",
         "tier1_id",
@@ -1360,6 +1362,7 @@
       "dst": "ooe",
       "rate": 1,
       "group": "control",
+      "no_stall": "NO STALL (WA-40, from WI-106 (5): 0 stalls on all ten of RAU's outbound channels over 74 kernels at TB 1000 and TB 200): a promise the receiving block makes at its end of this channel. The receiver never asserts stall; it takes what RAU sends against its credits, which remain the only backpressure. A credit the receiver holds is not a stall (on ccv_rau_rcu_mig, RCU's credit-held backpressure, RI-3 and CCV_P_TIMEOUT_BP, is unchanged). Both hosts' checker banks fail a run on any stall on the channel (no_stall, ccv_common_chk_credit), and the skeleton's kernel check fails it at the sending end (Sender::stalled); --break nostall-stall stalls every such slot for one cycle at cycle 2000 and must count exactly one stall on each.",
       "payload_fields": [
         "warp_id",
         "squash_to_retirement"
@@ -1394,6 +1397,7 @@
       "dst": "rcu",
       "rate": 1,
       "group": "control",
+      "no_stall": "NO STALL (WA-40, from WI-106 (5): 0 stalls on all ten of RAU's outbound channels over 74 kernels at TB 1000 and TB 200): a promise the receiving block makes at its end of this channel. The receiver never asserts stall; it takes what RAU sends against its credits, which remain the only backpressure. A credit the receiver holds is not a stall (on ccv_rau_rcu_mig, RCU's credit-held backpressure, RI-3 and CCV_P_TIMEOUT_BP, is unchanged). Both hosts' checker banks fail a run on any stall on the channel (no_stall, ccv_common_chk_credit), and the skeleton's kernel check fails it at the sending end (Sender::stalled); --break nostall-stall stalls every such slot for one cycle at cycle 2000 and must count exactly one stall on each.",
       "backpressure": "held: RA confirmed (RI-3, RA's rev 64) that the credit is taken at launch and is intended: RCU holds RAU's migration notice until OOE's map for the same warp and direction arrives, in either order, so a message sent against credit is outstanding for as long as the other is late, with no bound of its own. response_within_n holds it to CCV_P_TIMEOUT_BP, a watchdog; under CCV_P_TIMEOUT_N, RI's mwmiss run had 59 response_within_n failures",
       "payload_fields": [
         "warp_id",
@@ -1496,6 +1500,7 @@
       "dst": "fet",
       "rate": 1,
       "group": "control",
+      "no_stall": "NO STALL (WA-40, from WI-106 (5): 0 stalls on all ten of RAU's outbound channels over 74 kernels at TB 1000 and TB 200): a promise the receiving block makes at its end of this channel. The receiver never asserts stall; it takes what RAU sends against its credits, which remain the only backpressure. A credit the receiver holds is not a stall (on ccv_rau_rcu_mig, RCU's credit-held backpressure, RI-3 and CCV_P_TIMEOUT_BP, is unchanged). Both hosts' checker banks fail a run on any stall on the channel (no_stall, ccv_common_chk_credit), and the skeleton's kernel check fails it at the sending end (Sender::stalled); --break nostall-stall stalls every such slot for one cycle at cycle 2000 and must count exactly one stall on each.",
       "payload_fields": [
         "warp_id",
         "tier1_id",
@@ -1531,6 +1536,7 @@
       "dst": "pca",
       "rate": 1,
       "group": "control",
+      "no_stall": "NO STALL (WA-40, from WI-106 (5): 0 stalls on all ten of RAU's outbound channels over 74 kernels at TB 1000 and TB 200): a promise the receiving block makes at its end of this channel. The receiver never asserts stall; it takes what RAU sends against its credits, which remain the only backpressure. A credit the receiver holds is not a stall (on ccv_rau_rcu_mig, RCU's credit-held backpressure, RI-3 and CCV_P_TIMEOUT_BP, is unchanged). Both hosts' checker banks fail a run on any stall on the channel (no_stall, ccv_common_chk_credit), and the skeleton's kernel check fails it at the sending end (Sender::stalled); --break nostall-stall stalls every such slot for one cycle at cycle 2000 and must count exactly one stall on each.",
       "payload_fields": [
         "warp_id",
         "direction",
@@ -1562,6 +1568,7 @@
       "dst": "miu",
       "rate": 1,
       "group": "control",
+      "no_stall": "NO STALL (WA-40, from WI-106 (5): 0 stalls on all ten of RAU's outbound channels over 74 kernels at TB 1000 and TB 200): a promise the receiving block makes at its end of this channel. The receiver never asserts stall; it takes what RAU sends against its credits, which remain the only backpressure. A credit the receiver holds is not a stall (on ccv_rau_rcu_mig, RCU's credit-held backpressure, RI-3 and CCV_P_TIMEOUT_BP, is unchanged). Both hosts' checker banks fail a run on any stall on the channel (no_stall, ccv_common_chk_credit), and the skeleton's kernel check fails it at the sending end (Sender::stalled); --break nostall-stall stalls every such slot for one cycle at cycle 2000 and must count exactly one stall on each.",
       "payload_fields": [
         "cta_slot",
         "spm_base",
@@ -1689,6 +1696,7 @@
       "dst": "syu",
       "rate": 1,
       "group": "control",
+      "no_stall": "NO STALL (WA-40, from WI-106 (5): 0 stalls on all ten of RAU's outbound channels over 74 kernels at TB 1000 and TB 200): a promise the receiving block makes at its end of this channel. The receiver never asserts stall; it takes what RAU sends against its credits, which remain the only backpressure. A credit the receiver holds is not a stall (on ccv_rau_rcu_mig, RCU's credit-held backpressure, RI-3 and CCV_P_TIMEOUT_BP, is unchanged). Both hosts' checker banks fail a run on any stall on the channel (no_stall, ccv_common_chk_credit), and the skeleton's kernel check fails it at the sending end (Sender::stalled); --break nostall-stall stalls every such slot for one cycle at cycle 2000 and must count exactly one stall on each.",
       "payload_fields": [
         "cta_slot",
         "barrier_base",
@@ -1831,6 +1839,7 @@
       "dst": "cru",
       "rate": 1,
       "group": "control",
+      "no_stall": "NO STALL (WA-40, from WI-106 (5): 0 stalls on all ten of RAU's outbound channels over 74 kernels at TB 1000 and TB 200): a promise the receiving block makes at its end of this channel. The receiver never asserts stall; it takes what RAU sends against its credits, which remain the only backpressure. A credit the receiver holds is not a stall (on ccv_rau_rcu_mig, RCU's credit-held backpressure, RI-3 and CCV_P_TIMEOUT_BP, is unchanged). Both hosts' checker banks fail a run on any stall on the channel (no_stall, ccv_common_chk_credit), and the skeleton's kernel check fails it at the sending end (Sender::stalled); --break nostall-stall stalls every such slot for one cycle at cycle 2000 and must count exactly one stall on each.",
       "payload_fields": [
         "grid_evt",
         "grid_tag",
@@ -1847,6 +1856,7 @@
       "dst": "spm",
       "rate": 1,
       "group": "control",
+      "no_stall": "NO STALL (WA-40, from WI-106 (5): 0 stalls on all ten of RAU's outbound channels over 74 kernels at TB 1000 and TB 200): a promise the receiving block makes at its end of this channel. The receiver never asserts stall; it takes what RAU sends against its credits, which remain the only backpressure. A credit the receiver holds is not a stall (on ccv_rau_rcu_mig, RCU's credit-held backpressure, RI-3 and CCV_P_TIMEOUT_BP, is unchanged). Both hosts' checker banks fail a run on any stall on the channel (no_stall, ccv_common_chk_credit), and the skeleton's kernel check fails it at the sending end (Sender::stalled); --break nostall-stall stalls every such slot for one cycle at cycle 2000 and must count exactly one stall on each.",
       "payload_fields": [
         "spm_base",
         "spm_limit"
