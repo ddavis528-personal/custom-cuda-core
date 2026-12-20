@@ -1302,6 +1302,17 @@ for kb in spmbank:spm-one-pass spmbank:spm-no-wait lnorm1:spm-shared-region lnor
   k=${kb%%:*}; b=${kb#*:}
   "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" --break "$b" --cycles 300000 2>&1 | head -c 2000000 >"$B/kernel_$b.log"
 done
+# Fanout copies (schema fanout_copies; MA 659, AR-591, TI-948): send() fills
+# each copy from its field and take() refuses one that differs. copy-drift
+# flips the run's first copy, which its receiver must refuse by name, and
+# as the run's first check (vadd's loads cross miu_dcu_req and mlc_dcu_rsp).
+"$SKEL" --kernel build/oracle/vadd/oracle.jsonl --break copy-drift --cycles 300000 2>&1 | head -c 2000000 >"$B/kernel_copy-drift.log"
+re="^CHECK [a-z_]*: fanout copy [a-z_0-9]*_k[1-9][0-9]* differs from [a-z_0-9]*$"
+if grep -m1 '^CHECK' "$B/kernel_copy-drift.log" | grep -qE "$re"; then
+  say "--break copy-drift: the receiver refuses a fanout copy unlike its field" "PASS ($(field "$B/kernel_copy-drift.log" check_failures) checks)"
+else
+  bad "--break copy-drift" "first check: $(grep -m1 '^CHECK' "$B/kernel_copy-drift.log"); $(grep '^KERNEL' "$B/kernel_copy-drift.log")"
+fi
 ctl() {   # control, what must show in its log
   if grep -q "$2" "$B/kernel_$1.log"; then
     say "--break $1: refused" "PASS ($(field "$B/kernel_$1.log" check_failures) checks)"

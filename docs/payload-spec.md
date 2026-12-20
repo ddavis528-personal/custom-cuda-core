@@ -44,9 +44,9 @@ since a struct is only as settled as its least-decided field.
 | Weakest width on the channel | Channels | Fields |
 |---|---|---|
 | All decided | 29 | 67 |
-| ⚠️ Some provisional | 27 | 147 |
-| ⛔ Some preliminary | 14 | 159 |
-| **Total** | **70** | **373** |
+| ⚠️ Some provisional | 27 | 151 |
+| ⛔ Some preliminary | 14 | 181 |
+| **Total** | **70** | **399** |
 
 ## What still has to be decided
 
@@ -752,10 +752,15 @@ mlc → dcu · rate 1 · memory
 | Field | Width expression | Bits | Source |
 |---|---|---|---|
 | `req_id` | `CCV_P_W_REQ_DCU_MLC` | 7 ⚠️ | CCV_P_W_REQ_DCU_MLC (provisional) |
+| `req_id_k1` | — | — | **OPEN — see below** |
+| `req_id_k2` | — | — | **OPEN — see below** |
 | `line_data` | `8*CCV_P_LINE_BYTES` | 1024 ⚠️ | CCV_P_LINE_BYTES (provisional) |
 | `ownership` | `1` | 1 | literal |
 | `miss` | `1` | 1 | literal |
-| **total** | | **1033** | ⚠️ 1031 provisional |
+| `valid_k1` | — | — | **OPEN — see below** |
+| `valid_k2` | — | — | **OPEN — see below** |
+
+Lead fields (driven with valid, a cycle ahead of the rest): `valid_k1`, `valid_k2`.
 
 ### `ccv_mlc_dcu_probe`
 
@@ -1180,6 +1185,8 @@ miu → dcu · rate 4 · memory
 | Field | Width expression | Bits | Source |
 |---|---|---|---|
 | `req_id` | `CCV_P_W_REQ_MIU_DCU` | 8 ⚠️ | CCV_P_W_REQ_MIU_DCU (provisional) |
+| `req_id_k1` | — | — | **OPEN — see below** |
+| `req_id_k2` | — | — | **OPEN — see below** |
 | `phys_addr` | `CCV_P_W_PA` | 48 ⚠️ | CCV_P_W_PA (provisional) |
 | `size` | `CCV_W_ACCESS_SIZE` | 3 | CCV_W_ACCESS_SIZE (arch) |
 | `coh_op` | `CCV_L_W_COH_OP` | 4 ⛔ | CCV_L_W_COH_OP (preliminary, churn med) |
@@ -1187,12 +1194,31 @@ miu → dcu · rate 4 · memory
 | `write_data` | `CCV_W_DATA` | 1024 | CCV_W_DATA (isa) |
 | `byte_mask` | `CCV_W_DATA/8` | 128 | CCV_W_DATA (isa) |
 | `lead_set_index` | `CCV_W_DCU_SET` | 9 ⚠️ | CCV_W_DCU_SET (tunable) |
+| `lead_set_index_k1` | — | — | **OPEN — see below** |
+| `lead_set_index_k2` | — | — | **OPEN — see below** |
+| `lead_set_index_k3` | — | — | **OPEN — see below** |
+| `lead_set_index_k4` | — | — | **OPEN — see below** |
+| `lead_set_index_k5` | — | — | **OPEN — see below** |
+| `lead_set_index_k6` | — | — | **OPEN — see below** |
+| `lead_set_index_k7` | — | — | **OPEN — see below** |
+| `lead_set_index_k8` | — | — | **OPEN — see below** |
 | `drop` | `1` | 1 | literal |
+| `drop_k1` | — | — | **OPEN — see below** |
+| `drop_k2` | — | — | **OPEN — see below** |
 | `pa_fold` | `CCV_W_PA_FOLD` | 3 ⚠️ | CCV_W_PA_FOLD (tunable) |
+| `pa_fold_k1` | — | — | **OPEN — see below** |
+| `pa_fold_k2` | — | — | **OPEN — see below** |
 | `arm` | `1` | 1 | literal |
-| **total** | | **1230** | ⛔ 4 preliminary, ⚠️ 68 provisional |
+| `valid_k1` | — | — | **OPEN — see below** |
+| `valid_k2` | — | — | **OPEN — see below** |
+| `valid_k3` | — | — | **OPEN — see below** |
+| `valid_k4` | — | — | **OPEN — see below** |
+| `valid_k5` | — | — | **OPEN — see below** |
+| `valid_k6` | — | — | **OPEN — see below** |
+| `valid_k7` | — | — | **OPEN — see below** |
+| `valid_k8` | — | — | **OPEN — see below** |
 
-Lead fields (driven with valid, a cycle ahead of the rest): `lead_set_index`.
+Lead fields (driven with valid, a cycle ahead of the rest): `lead_set_index`, `lead_set_index_k1`, `lead_set_index_k2`, `lead_set_index_k3`, `lead_set_index_k4`, `lead_set_index_k5`, `lead_set_index_k6`, `lead_set_index_k7`, `lead_set_index_k8`, `valid_k1`, `valid_k2`, `valid_k3`, `valid_k4`, `valid_k5`, `valid_k6`, `valid_k7`, `valid_k8`.
 
 ### `ccv_dcu_mlc_req`
 

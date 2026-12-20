@@ -979,7 +979,40 @@ protected:
           break;
         }
     }
-    pend_[j] = {true, msg, tid, false};
+    pend_[j] = {true, withCopies(chan, msg), tid, false};
+  }
+  /// Fanout copies (schema fanout_copies; MA 659, AR-591, TI-948): the
+  /// sender's copies of a field, each its own flop in RTL, repeat it bit
+  /// for bit, and a copy of valid is 1 on every message. A block never
+  /// writes them; send() fills them here, and take() refuses a message
+  /// whose copy differs (--break copy-drift flips one, which take refuses).
+  Bits withCopies(unsigned chan, const Bits &msg) const {
+    const ChanDesc &cd = kChans[chan];
+    Bits out = msg;
+    bool drifted = false;
+    for (unsigned f = 0; f != cd.nfields; ++f) {
+      const FieldDesc &fd = cd.fields[f];
+      if (fd.copy_of == kCopyNone) continue;
+      uint64_t v = fd.copy_of == kCopyOfValid
+                       ? 1u : msg.get(cd.fields[fd.copy_of].lsb, fd.width);
+      if (!drifted && k_.brk == "copy-drift") { v ^= 1u; drifted = true; }
+      out.set(fd.lsb, fd.width, v);
+    }
+    return out;
+  }
+  void checkCopies(unsigned chan, const Bits &msg) {
+    const ChanDesc &cd = kChans[chan];
+    for (unsigned f = 0; f != cd.nfields; ++f) {
+      const FieldDesc &fd = cd.fields[f];
+      if (fd.copy_of == kCopyNone) continue;
+      const uint64_t want = fd.copy_of == kCopyOfValid
+                                ? 1u : msg.get(cd.fields[fd.copy_of].lsb, fd.width);
+      if (msg.get(fd.lsb, fd.width) != want) {
+        k_.fail("%s: fanout copy %s differs from %s", cd.name, fd.name,
+                fd.copy_of == kCopyOfValid ? "valid" : cd.fields[fd.copy_of].name);
+        return;
+      }
+    }
   }
   /// Whether a credit-exempt message may go on a slot this cycle: the run's
   /// exemptions are in force, the channel declares one, nothing is pending
@@ -1006,7 +1039,7 @@ protected:
     if (!outs[j].tx->exempts(msg) && k_.brk != "exempt-any")
       k_.fail("%s: a credit-free send on slot %u of a payload its exemption does not cover",
               kChans[chan].name, slot);
-    pend_[j] = {true, msg, tid, true};
+    pend_[j] = {true, withCopies(chan, msg), tid, true};
   }
   /// The credits a slot holds now: a sender that promises a message for a
   /// later cycle (a notice's partner, OA-23) keeps one back for it.
@@ -1033,6 +1066,7 @@ protected:
       k_.fail("%s carries id class %u, not in its set", cd.name,
               unsigned(uidClass(m.tid)));
     }
+    checkCopies(chan, m.payload);
     return m;
   }
   /// A fabric (kFabs) as this block reads it, the value as the cycle
