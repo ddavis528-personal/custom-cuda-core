@@ -1,5 +1,6 @@
 {
  "gen-top": [
+  "dcu_dpi.sv",
   "pca_dpi.sv",
   "rcu_dpi.sv"
  ]

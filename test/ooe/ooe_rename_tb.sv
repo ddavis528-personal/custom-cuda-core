@@ -8,6 +8,7 @@
 // retirements and whole-map events, the frees, ooe_rs's grant) comes from
 // the bench.
 //===----------------------------------------------------------------------===//
+`include "ooe_pl.svh"
 module ooe_rename_tb #(
   parameter int S  = 4,
   parameter int R  = 4,
@@ -38,7 +39,7 @@ module ooe_rename_tb #(
   localparam int LS = (S > 1) ? $clog2(S) : 1,
   localparam int LC = (C > 1) ? $clog2(C) : 1,
   localparam int MW = 16 * GW + 4 * PW,
-  localparam int FW = 117,
+  localparam int FW = 130,
   localparam int LA = $clog2(R + 1),
   localparam int LR = (R > 1) ? $clog2(R) : 1,
   localparam int XW = 21,
@@ -66,15 +67,15 @@ module ooe_rename_tb #(
   input  logic [S-1:0]      reach_cq01h,
   input  logic [S*3-1:0]    ret_cq01h,
   input  logic [S-1:0]      hold_l_cq00h,
-  input  logic              rbusy_l_cq00h,
   input  logic [S-1:0]      sq_l_cq00h,
   input  logic [S-1:0]      dq_ev_cq01h,
   input  logic [S-1:0]      rob_en_cq01h,
   input  logic [S-1:0]      occ_cq01h,
   input  logic [S-1:0]      occ_l_cq00h,
   input  logic              rsf_l_cq00h,
-  input  logic [3:0]        fpr_cq01h,
-  input  logic [3:0]        fpm_cq01h,
+  input  logic [N-1:0]      cn_cq01h,
+  input  logic [N-1:0]      cy_cq01h,
+  input  logic [N-1:0]      fin_cq01h,
   input  logic [$clog2(NR+1)-1:0] flr_cq01h,
   input  logic [$clog2(N-NR+1)-1:0] flm_cq01h,
   input  logic              ctl_notq,
@@ -87,6 +88,19 @@ module ooe_rename_tb #(
   input  logic              ctl_pwd,
   input  logic              ctl_pnl,
   input  logic              ctl_posk,
+  input  logic              ctl_pst,
+  input  logic              ctl_rslw,
+  input  logic              ctl_rpkl,
+  input  logic              ctl_notqa,
+  input  logic              ctl_rkep,
+  input  logic              ctl_rbl,
+  input  logic              ctl_nopb,
+  input  logic              ctl_rscd,
+  input  logic              ctl_rstd,
+  input  logic              ctl_rsrt,
+  input  logic              ctl_rqlt,
+  input  logic              ctl_fo2,
+  input  logic              ctl_rlst,
   input  logic              ctl_pwl,           // the bench's wire to ooe_rat loses lane 0 every 8th group (pw-lost, pw_conserve)
   input  logic              ctl_pkeep,         // ooe_rat's control pend-over-event (CCV_CHECK_RAT)
   input  logic              gfree_l_cq00h,
@@ -94,8 +108,20 @@ module ooe_rename_tb #(
   input  logic [NG*NSB-1:0] gfree_sec_cq01h,
   input  logic              pfree_l_cq00h,
   input  logic [NP-1:0]     pfree_cq01h,
+  // The restore-allocates: ooe_slot's restore load and release, ooe_ratmap's
+  // parked layout (piece (f)); rename's rst lead and lanes go to ooe_rat.
+  input  logic [S-1:0]      rsl_cq02h,
+  input  logic              rsl_l_cq01h,
+  input  logic [S-1:0]      pk_l_cq01h,
+  input  logic [S-1:0]      rel_cq02h,
+  input  logic              pk_v_cq02h,
+  input  logic [LS-1:0]     pk_s_cq02h,
+  input  logic [AG*2-1:0]   pk_pos_cq02h,
+  input  logic [AG*2-1:0]   pk_w_cq02h,
+  output logic [S-1:0]      rstl_cq02h,
+  output logic [R-1:0]      q_rst_cq03h,
+  output logic [S-1:0]      rq_cq02h,
   // ooe_rat's other ports.
-  input  logic [S-1:0]      rstl_cq00h,
   input  logic [S*RP-1:0]   rgl_cq00h,
   input  logic [S*RP-1:0]   rpl_cq00h,
   input  logic [S*RP-1:0]   ret_gwe_cq01h,
@@ -166,6 +192,13 @@ module ooe_rename_tb #(
   output logic [P*P-1:0]    prv_dep_cq04h,
   output logic [2*P*P-1:0]  prv_code_cq04h,
   output logic [P*(LS+LR)-1:0] tg_cq04h,
+  // Each slot's warp, ctaid and warp_in_cta (ooe_slot's levels), and
+  // Rename 2's RS payload and home slots per port (piece (a)).
+  input  logic [S*5-1:0]    swarp_cq03h,
+  input  logic [S*32-1:0]   sctaid_cq03h,
+  input  logic [S*5-1:0]    swic_cq03h,
+  output logic [P*OOE_PL_EW-1:0] pay_cq05h,
+  output logic [P*9-1:0]    home_cq04h,
   output logic [4*8-1:0]    chk_cred_cq04h,
   output logic [S*5-1:0]    chk_unmet_g_cq04h,
   output logic [S*5-1:0]    chk_unmet_p_cq04h,
@@ -200,8 +233,8 @@ module ooe_rename_tb #(
   assign rat_pw_v_cq03h = q_v_cq03h & ~R'(ctl_pwl && pwl_n == 3'd7);
 
   ooe_rat #(.S(S), .A(R), .R(RP), .C(C), .GW(GW), .PW(PW), .GZERO(GZERO), .PZERO(PZERO)) u_rat (
-    .ooe_core_clk, .ooe_rst_r00h, .tk_cq00h(take_cq02h), .hbr_cq00h, .hck_cq00h, .rstl_cq00h,
-    .pw_v_cq01h(rat_pw_v_cq03h), .pw_slot_cq01h(q_slot_cq03h), .pw_rst_cq01h('0), .pw_dst_cq01h(q_dst_cq03h),
+    .ooe_core_clk, .ooe_rst_r00h, .tk_cq00h(take_cq02h), .hbr_cq00h, .hck_cq00h, .rstl_cq00h(rstl_cq02h),
+    .pw_v_cq01h(rat_pw_v_cq03h), .pw_slot_cq01h(q_slot_cq03h), .pw_rst_cq01h(q_rst_cq03h), .pw_dst_cq01h(q_dst_cq03h),
     .pw_gwe_cq01h(q_gwe_cq03h), .pw_gname_cq01h(q_gname_cq03h), .pw_pdst_cq01h(q_pdst_cq03h),
     .pw_pwe_cq01h(q_pwe_cq03h), .pw_pname_cq01h(q_pname_cq03h), .pw_br_cq01h(q_br_cq03h),
     .pw_ckpt_cq01h(q_ckpt_cq03h), .rgl_cq00h, .rpl_cq00h, .ret_gwe_cq01h, .ret_dst_cq01h, .ret_gname_cq01h,
@@ -213,8 +246,8 @@ module ooe_rename_tb #(
     .ooe_core_clk, .ooe_rst_r00h, .hv_cq01h, .ha_cq01h, .c_src_cq01h, .c_dst_cq01h, .c_pguard_cq01h,
     .c_pdst_cq01h, .c_pq_cq01h, .c_br_cq01h, .c_ckpt_cq01h, .c_x_cq01h,
     .c_wset_cq01h, .c_wnew_cq01h, .c_fl_cq03h, .cwl_cq00h, .cwd_cq01h,
-    .run_cq01h, .reach_cq01h, .ret_cq01h, .hold_l_cq00h, .rbusy_l_cq00h, .sq_l_cq00h, .dq_ev_cq01h,
-    .rob_en_cq01h, .occ_cq01h, .occ_l_cq00h, .rsf_l_cq00h, .fpr_cq01h, .fpm_cq01h, .flr_cq01h,
+    .run_cq01h, .reach_cq01h, .ret_cq01h, .hold_l_cq00h, .sq_l_cq00h, .dq_ev_cq01h,
+    .rob_en_cq01h, .occ_cq01h, .occ_l_cq00h, .rsf_l_cq00h, .cn_cq01h, .cy_cq01h, .fin_cq01h, .flr_cq01h,
     .flm_cq01h, .rat_cq02h, .po_v_cq02h, .po_slot_cq02h, .po_dst_cq02h, .po_gwe_cq02h, .po_gname_cq02h,
     .po_pdst_cq02h, .po_pwe_cq02h, .po_pname_cq02h, .gfree_l_cq00h, .gfree_cq01h, .gfree_sec_cq01h, .pfree_l_cq00h, .pfree_cq01h,
     .gnt_v_cq03h, .gnt_idx_cq03h, .take_cq02h, .sel_cq02h, .al_n_cq02h, .fl_l_cq03h, .fl_brl_cq03h, .fl_v_cq04h, .fl_m_cq04h,
@@ -224,6 +257,8 @@ module ooe_rename_tb #(
     .fl_store_cq04h, .q_v_cq03h, .q_slot_cq03h, .q_dst_cq03h, .q_gwe_cq03h, .q_gname_cq03h,
     .q_pdst_cq03h, .q_pwe_cq03h, .q_pname_cq03h, .q_br_cq03h, .q_ckpt_cq03h, .q_w_cq03h, .req_l_cq03h, .req_cq04h,
     .row_prod_cq04h, .row_dep_cq04h, .row_code_cq04h, .akind_cq04h, .acls_cq04h, .grp_dep_cq04h, .grp_code_cq04h, .prv_dep_cq04h,
-    .prv_code_cq04h, .tg_cq04h, .q_g_cq03h, .q_p_cq03h, .chk_cred_cq04h, .chk_unmet_g_cq04h,
-    .chk_unmet_p_cq04h, .chk_room_g_cq04h, .chk_room_p_cq04h, .ctl_notq, .ctl_notq2, .ctl_unow, .ctl_nolt, .ctl_norq, .ctl_pels, .ctl_noprv, .ctl_pwd, .ctl_pnl, .ctl_posk);
+    .prv_code_cq04h, .tg_cq04h, .swarp_cq03h, .sctaid_cq03h, .swic_cq03h, .pay_cq05h,
+    .home_cq04h, .rsl_cq02h, .rsl_l_cq01h, .rel_cq02h, .pk_l_cq01h, .pk_v_cq02h, .pk_s_cq02h, .pk_pos_cq02h, .pk_w_cq02h,
+    .rstl_cq02h, .q_rst_cq03h, .rq_cq02h, .q_g_cq03h, .q_p_cq03h, .chk_cred_cq04h, .chk_unmet_g_cq04h,
+    .chk_unmet_p_cq04h, .chk_room_g_cq04h, .chk_room_p_cq04h, .ctl_notq, .ctl_notq2, .ctl_unow, .ctl_nolt, .ctl_norq, .ctl_pels, .ctl_noprv, .ctl_pwd, .ctl_pnl, .ctl_posk, .ctl_pst, .ctl_rslw, .ctl_rpkl, .ctl_notqa, .ctl_rkep, .ctl_rbl, .ctl_nopb, .ctl_rscd, .ctl_rstd, .ctl_rsrt, .ctl_rqlt, .ctl_fo2, .ctl_rlst);
 endmodule

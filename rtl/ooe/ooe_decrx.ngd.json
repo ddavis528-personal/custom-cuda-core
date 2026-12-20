@@ -48,6 +48,12 @@
    "by": "OA",
    "date": "2026-11-18",
    "why": "OA 433 (re:OI-169; DA rev 127, AR 380): the lead fetch_epoch of ccv_dec_ooe_uop from OOE's boundary receive flops, as enq_l, in NGD from the launching flop; the lead-cycle read and compare held to the input side's 12 (AR 380 (4))"
+  },
+  "enq_v_cq02h": {
+   "required": 1.0,
+   "by": "OI",
+   "date": "2026-12-15",
+   "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): the kept verdict's register (reset, nothing else reads it); ccv_ooe wires it to ooe_decq's enq_v_cq01h, which takes it at 1"
   }
  }
 }
