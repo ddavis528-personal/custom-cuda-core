@@ -7,7 +7,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
 - FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 147) and
-  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 85) of
+  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 86) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D15, D14, D13, D12, D11 then D10, win over older text in their tabs.** Pinned copies:
   `docs/design-snapshots/fet-spec.md`, `dec-spec.md`; refresh both together
@@ -42,7 +42,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 597, OA 727, TI 922, IS 240, CP 187, WA 230, SA 8, FA 165, FI 69, EI 72, OI 613, IN 128. Others as
+AR 597, OA 727, TI 922, IS 240, CP 187, WA 230, SA 8, FA 167, FI 69, EI 72, OI 613, IN 128. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -121,7 +121,12 @@ source a1c70b703 (merged 83e12b252).
   AR 587 (AR rev 597; FA rev 165 relayed): agreed (c) then exception over
   beta; AR takes it to Daniel same turn on: (1) spread >=3 variants, cap =
   worst; (2) one named cross-unit path, ratchet only after Daniel; (3)
-  deferred v0v-split fix named with cost + trigger. Waiting on EI's (c). dec_slot sl_en 74% medium returns if still <75%.
+  deferred v0v-split fix named with cost + trigger. Waiting on EI's (c).
+  DANIEL RULED (DA rev 158, via AR; FA rev 166-167, DEC rev 86): ratchet NGD
+  waiver OK for dec_slot sl_sm/sl_flag input path only; revisit after
+  top-level block construction; beta NOT taken. Entry only if (c) misses,
+  cap = worst of >=3 variants, cites Daniel + v0v split. FA-38 closes when
+  EI lands. dec_slot sl_en 74% medium returns if still <75%.
 - WA-39/WI-101 (FA rev 147 corrects rev 146): with WI's knobs (RAU model,
   RAU_STATS, FB_RESV_LAT=1, TB 1000, --cycles 100000) contend 30672 at
   81dfc317d -> 34022 after FA-8's ti-mig merges (+10.9%: decline_P 203->302,

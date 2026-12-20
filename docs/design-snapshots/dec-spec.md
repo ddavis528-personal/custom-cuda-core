@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=85 exported=2026-12-20 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 85 on 2026-12-20 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=86 exported=2026-12-20 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 86 on 2026-12-20 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # DEC — decode
 
@@ -580,6 +580,8 @@ The fixes stay inside the rules, so nothing goes to AR or Daniel yet:
 - **One last try, (c).** Write the latest pop copies every cycle, with no enable on D, inside dec\_slot’s allowance of flops outside the rules.
 - **If (c) misses,** FA recommends to AR, for Daniel, a declared exception of 0.5 NGD or less on that input path, over (β).
 - **Landing.** (i), (γ), step 1 and (a) land once CG, lint and run-rtl pass and IN’s EI-36 fix is in a SWEEP. No budget or waiver is added before Daniel answers.
+
+**Daniel’s ruling on the residual (DA tab rev 158, via AR 587 and FA-38; 2026-12-20).** “We can put in a ratchet NGD waiver for this case. We’ll revisit after top level block construction.” The waiver covers one path: dec\_slot’s sl\_sm/sl\_flag input, from the sender’s flag and v0 flops to the receivers’ cp pop copies. It is entered in rtl/ngd-ratchet.json only if (c) does not bring that path to 25.0 or less. Its cap is the worst of EI’s three or more variants, and it names the deferred v0v-split fix. (β) is not taken. The pop loop is otherwise closed: every other flop-to-flop path in dec\_slot and dec\_emit is 25 NGD or less, and no cycle moved.
 
 **Contracts set before the block's session (AR, 2026-10-23).**
 
