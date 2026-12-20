@@ -1677,7 +1677,9 @@ void Core::barStart() {
   t.r_v = r_.valid;
   t.r_kind = r_.valid ? uint8_t(r_.r.kind) : 0;
   if (r_.valid) { t.r_warp = uint8_t(r_.r.warp); t.r_slot = uint8_t(r_.r.slot % kSlots); }
-  if (!barq_.empty() && barq_.front().arrived + 1 <= now_ + bndBar()) {
+  // front's queue flop as the cycle starts: a report landed before this
+  // cycle (v10, S19; at bnd_rx 1, D takes the one landing from the port).
+  if (!barq_.empty() && barq_.front().arrived + 1 <= now_) {
     t.q_ne = 1; t.q_hw = uint8_t(barq_.front().warp);
   }
   t.p_v = pend_.v; t.p_e = uint8_t(pend_.e); t.p_n = uint8_t(pend_.n);
@@ -1711,7 +1713,7 @@ void Core::barStart() {
     t.o1_count = uint8_t(o1_.o.count);
   }
   for (const Report &r : barq_)
-    if (r.arrived == now_) t.b_land = 1;
+    if (r.arrived == now_) { t.b_land = 1; t.b_warp = uint8_t(r.warp); }
   if (o1_.valid && o1_.o.op == kFree && o2_.valid && o2_.o.op == kAlloc && o2_.o.slot % kSlots == o1_.o.slot % kSlots)
     t.o1_hit |= o2_.o.warp_mask;
   if (o2_.valid) {

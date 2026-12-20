@@ -98,7 +98,7 @@ struct Bench {
   }
   void zero() {
     m->kin_cb00h = 0; m->kinm_cb00h = 0; m->kmask_cb00h = 0;
-    m->vb_cb00h = 0; m->qne_cb00h = 0; m->qhw_cb00h = 0; m->frv_cb00h = 0; m->frw_cb00h = 0; m->frsl_cb00h = 0;
+    m->vb_cb00h = 0; m->qne_cb00h = 0; m->qhw_cb00h = 0; m->bvl_cb00h = 0; m->bpw_cb00h = 0; m->frv_cb00h = 0; m->frw_cb00h = 0; m->frsl_cb00h = 0;
     m->frc_cb00h = 0;
     m->fxa_cb00h = 0; m->fxw_cb00h = 0; m->fxwr_cb00h = 0; m->fxsl_cb00h = 0; m->fxslr_cb00h = 0; m->fxid_cb00h = 0; m->fxidr_cb00h = 0; m->fxio_cb00h = 1; m->fxkd_cb00h = 0;
     m->fxis_cb00h = 0; m->fxgu_cb00h = 0; m->fxax_cb00h = 0; m->fxp_cb00h = 0; m->fxc_cb00h = 0; m->fxhd_cb00h = 0;
@@ -155,11 +155,14 @@ unsigned g_stopped_fail = 0;
 unsigned entOf(const BarRec &R, unsigned sl, unsigned id) { return (R.s_base[sl & 7u] + id) & 63u; }
 
 // R's inputs from outside syu_bar: front's flops and the kill.
-void drive(Bench &b, const BarRec &R) {
+void drive(Bench &b, const BarRec &R, const BarRec *N) {
   auto *m = b.m.get();
   m->kin_cb00h = R.kin_v; m->kinm_cb00h = R.kin_mask;
   m->kmask_cb00h = b.kmf;
   m->vb_cb00h = R.b_land; m->qne_cb00h = R.q_ne; m->qhw_cb00h = R.q_hw;
+  // SYU's bar port (S17 (1)): the valid a cycle ahead of landing, the
+  // payload's warp as it lands.
+  m->bvl_cb00h = N && N->b_land; m->bpw_cb00h = R.b_land ? R.b_warp : 0;
   m->frv_cb00h = R.r_v; m->frw_cb00h = R.r_warp; m->frsl_cb00h = R.r_slot;
   m->frc_cb00h = R.r_kind == 0 || R.r_kind == 3 || R.r_kind == 7;
   m->fxa_cb00h = R.fx_v; m->fxw_cb00h = R.fx_warp; m->fxwr_cb00h = R.fx_warp; m->fxsl_cb00h = R.fx_slot; m->fxslr_cb00h = R.fx_slot; m->fxid_cb00h = R.fx_id; m->fxidr_cb00h = R.fx_id; m->fxio_cb00h = 1u << R.fx_id;
@@ -214,6 +217,7 @@ void checkStart(Bench &b, const BarRec &R, const BarRec *P) {
     b.eq<uint32_t>(cyc, "M hit", m->mhit_o_cb01h, chg ? 1u << R.m_warp : 0u);
     b.eq<uint32_t>(cyc, "M timed", m->mt_o_cb01h, (k == 4 || k == 5) ? 1u << R.m_warp : 0u);
     b.eq<unsigned>(cyc, "M held", m->mheld_o_cb01h, R.m_held);
+    b.eq<unsigned>(cyc, "M id", m->mid_o_cb01h, R.m_id);
     b.eq<uint32_t>(cyc, "M issue", m->missue_o_cb01h, R.m_issue);
     b.eq<uint32_t>(cyc, "M guard", m->mguard_o_cb01h, R.m_guard);
     b.eq<uint32_t>(cyc, "M aux", m->maux_o_cb01h, R.m_aux);
@@ -348,7 +352,7 @@ void replay(Bench &b, const std::vector<BarRec> &recs, const std::string &name, 
     const BarRec *P = n ? &recs[n - 1] : nullptr;
     checkStart(b, R, P);
     b.zero();
-    drive(b, R);
+    drive(b, R, n + 1 < recs.size() ? &recs[n + 1] : nullptr);
     b.half(0);
     checkCopies(b, R);
     b.half(1);

@@ -310,7 +310,9 @@ struct BarRec {
   // v4, for syu_bar_cnt's leads: a report lands this cycle (front's vb is
   // the next cycle's), the bar queue's size as the cycle ends (front's
   // qne), and O1's slot, base and count as the cycle starts.
-  uint8_t b_land, e_bqn, o1_slot, o1_base, o1_count, pad7[3];
+  uint8_t b_land, e_bqn, o1_slot, o1_base, o1_count;
+  uint8_t b_warp;   ///< v10 (S19): the landing report's warp (SYU's port payload; D's read when front's queue is empty)
+  uint8_t pad7[2];
   // v6 (P10): fr valid as the cycle starts (cnt's fx lead), and M holds a
   // count-rule arrive phase this cycle (cnt's mcwa; X holds behind it
   // when X's warp is M's).
@@ -318,8 +320,9 @@ struct BarRec {
   // v7 (P9): the pending-count flop as the cycle starts (valid, entry,
   // count), and M holds an init's first cycle (it tests, applying next).
   uint8_t p_v, p_e, p_n, m_i1;
-  // v9, for syu_bar_pipe: fr's warp and slot, D's candidate (the bar
-  // queue's takeable head: front's qne and qhw, D's read), fx's aux and
+  // v9, for syu_bar_pipe: fr's warp and slot, front's queue flop (qne,
+  // qhw: a report landed before this cycle, v10; D reads it, else the
+  // landing report's b_warp), fx's aux and
   // held, M's view for the slices and ans (held, a wait's parity, aux,
   // issue, guard, met), and M's array write as the cycle ends (W next
   // cycle: valid, row, array, the row's 8 segments).
@@ -330,7 +333,7 @@ struct BarRec {
   uint32_t w_data[8];
 };
 constexpr uint32_t kBarMagic = 0x53594252u;   ///< "SYBR"
-constexpr uint32_t kBarVersion = 9;
+constexpr uint32_t kBarVersion = 10;
 
 struct Stats {
   uint64_t reports = 0, ops = 0, completions = 0;

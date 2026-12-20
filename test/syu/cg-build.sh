@@ -16,6 +16,16 @@ vl() {   # top, -G params, -CFLAGS extras, RTL files..., bench
     -CFLAGS "-std=c++17 -O2 -I$PWD/sim/generated -I$PWD/sim/syu $d" \
     "$PWD/rtl/generated/ccv_params_pkg.sv" "$PWD/rtl/ccv_assert_pkg.sv" "$@"
 }
+# The bar trace (S18) twice: at the model's own timing (trace/, D takes a
+# report the cycle after it lands) and at the top's (trace1/, bnd_rx 1: D
+# takes it at landing, P6), which is the RTL's (S19).
+bartraces() {
+  rm -rf "$dir/trace" "$dir/trace1" && mkdir -p "$dir/trace" "$dir/trace1"
+  "$dir/syu-test" --trace-bar "$dir/trace" >/dev/null
+  "$dir/syu-test" --trace-top "$dir/trace1" >/dev/null
+  rm -f "$dir"/trace1/*.syct "$dir"/trace1/*.syft
+}
+
 case "$unit" in
   syu_ctx)
     # The bench's stimulus: the model's unit-test traces, beside it.
@@ -40,18 +50,18 @@ case "$unit" in
     # The bench's stimulus: the model's unit-test traces of syu_bar (S18),
     # beside it.
     g++ -std=c++17 -O2 -Isim/generated -Isim/syu sim/syu/syu_core.cpp sim/syu/syu_test.cpp -o "$dir/syu-test"
-    rm -rf "$dir/trace" && mkdir -p "$dir/trace" && "$dir/syu-test" --trace-bar "$dir/trace" >/dev/null
+    bartraces
     vl syu_bar_row_tb "" "" "$PWD/rtl/syu/syu_bar_row.sv" "$PWD/test/syu/syu_bar_row_tb.sv" "$PWD/test/syu/bar_tb.cpp" ;;
   syu_bar_cnt)
     # The same bar trace (S18), beside it.
     g++ -std=c++17 -O2 -Isim/generated -Isim/syu sim/syu/syu_core.cpp sim/syu/syu_test.cpp -o "$dir/syu-test"
-    rm -rf "$dir/trace" && mkdir -p "$dir/trace" && "$dir/syu-test" --trace-bar "$dir/trace" >/dev/null
+    bartraces
     vl syu_bar_cnt_tb "" "" "$PWD/rtl/syu/syu_bar_cnt.sv" "$PWD/test/syu/syu_bar_cnt_tb.sv" "$PWD/test/syu/cnt_tb.cpp" ;;
   syu_bar_pipe)
     # The same bar trace (S18), beside it; the arrays are the macro's
     # behavioural view and the array gate's.
     g++ -std=c++17 -O2 -Isim/generated -Isim/syu sim/syu/syu_core.cpp sim/syu/syu_test.cpp -o "$dir/syu-test"
-    rm -rf "$dir/trace" && mkdir -p "$dir/trace" && "$dir/syu-test" --trace-bar "$dir/trace" >/dev/null
+    bartraces
     vl syu_bar_pipe_tb "" "" "$PWD/rtl/ctech/sim/ccv_common_ctech_icg.sv" "$PWD/rtl/clk/ccv_common_array_cg.sv" "$PWD/rtl/common/ccv_common_array_scan.sv" \
       "$PWD/rtl/macro/ccv_common_rf_1r1w.sv" "$PWD/rtl/syu/syu_bar_pipe.sv" \
       "$PWD/test/syu/syu_bar_pipe_tb.sv" "$PWD/test/syu/pipe_tb.cpp" ;;
@@ -59,7 +69,7 @@ case "$unit" in
     # Not a unit (no cg-units entry): the wiring-only parent of row, cnt and
     # pipe, with its bench (bartop_tb.cpp), run by test/syu/run-rtl.sh.
     g++ -std=c++17 -O2 -Isim/generated -Isim/syu sim/syu/syu_core.cpp sim/syu/syu_test.cpp -o "$dir/syu-test"
-    rm -rf "$dir/trace" && mkdir -p "$dir/trace" && "$dir/syu-test" --trace-bar "$dir/trace" >/dev/null
+    bartraces
     vl syu_bar_tb "" "" "$PWD/rtl/ctech/sim/ccv_common_ctech_icg.sv" "$PWD/rtl/clk/ccv_common_array_cg.sv" "$PWD/rtl/common/ccv_common_array_scan.sv" \
       "$PWD/rtl/macro/ccv_common_rf_1r1w.sv" "$PWD"/rtl/syu/syu_bar_{row,cnt,pipe}.sv "$PWD/rtl/syu/syu_bar.sv" \
       "$PWD/test/syu/syu_bar_tb.sv" "$PWD/test/syu/bartop_tb.cpp" ;;

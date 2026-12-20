@@ -28,6 +28,8 @@ module syu_bar_tb #(
   input  logic                 vb_cb00h,        // a report landed last cycle (the queue's next)
   input  logic                 qne_cb00h,       // the bar queue holds a report D may take
   input  logic [WW-1:0]        qhw_cb00h,       //   its head's warp
+  input  logic                 bvl_cb00h,
+  input  logic [WW-1:0]        bpw_cb00h,
   input  logic                 frv_cb00h,       // fr (R) holds a report
   input  logic [WW-1:0]        frw_cb00h,
   input  logic [SW-1:0]        frsl_cb00h,
@@ -77,6 +79,7 @@ module syu_bar_tb #(
   output logic                 mkn_o_cb01h,     //   nanowait
   output logic                 mkm_o_cb01h,     //   mwait
   output logic                 mka_o_cb01h,     //   arm
+  output logic [IW-1:0]        mid_o_cb01h,
   output logic                 mheld_o_cb01h,
   output logic                 mpar_o_cb01h,    // the entry's parity as X read it (P2)
   output logic                 maxz_o_cb01h,    // aux is not 0
