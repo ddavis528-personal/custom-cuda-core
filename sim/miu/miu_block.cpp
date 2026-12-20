@@ -2620,10 +2620,19 @@ private:
     // MA 642 (RI-119, OA 730): a load's, an atomic's or a GPR store's address
     // rides rcu_miu_addr on its data's lowest pipe, ctz(pipes). RTL miu_pair
     // pairs by that slot, so a wrong one mispairs there, while this model,
-    // pairing by rob tag, would stay silent. A predicate transfer's rides
-    // the issue slot, which MIU does not see: left unchecked. A fence's is
-    // checked where it is handled, above (MA 652).
-    if (mop == kMemLoad || mop == kMemStore || mop == kMemAtomicRead || mop == kMemAtomicWrite) {
+    // pairing by rob tag, would stay silent. A fence's is checked where it
+    // is handled, above (MA 652). A predicate transfer (ld.pred, st.pred,
+    // and their LOCAL forms) holds all four pipes (MA 653, OI-458) with its
+    // address on P0 (RI-131), so its pipes must read 0xF and it is then
+    // checked as the rest are; control pxfer-pipes drops pipe 3 from what
+    // that reads.
+    if (j.pxfer) {
+      const unsigned pp = unsigned(get(mo.msg, c.ooe_miu, "pipes")) & (ctl("pxfer-pipes") ? 0x7u : 0xFu);
+      if (pp != 0xFu)
+        k_.fail("miu: rob tag %u (mem_op %u), a predicate transfer, has pipes %x, not f (MA 653)",
+                robOf(tag), mop, pp);
+    }
+    if (mop == kMemLoad || mop == kMemStore || mop == kMemAtomicRead || mop == kMemAtomicWrite || j.pxfer) {
       // Control addr-slot takes the lead a pipe up (mod 4), which every
       // checked memop must then fail.
       const unsigned pp = unsigned(get(mo.msg, c.ooe_miu, "pipes"));
@@ -3393,7 +3402,8 @@ private:
   /// H + 1), the never-happens controls of MA rev 606, merge-overlap (a
   /// merged pass write's masks overlap; MA 620), addr-slot (the lead
   /// pipe the address check expects taken one up; MA 642), fence-pipes
-  /// (a fence's pipes read without pipe 3; MA 652) and pick-many (later
+  /// (a fence's pipes read without pipe 3; MA 652), pxfer-pipes (a
+  /// predicate transfer's pipes read without pipe 3; MA 653) and pick-many (later
   /// passes of a second MQ entry in a cycle; MA 627).
   bool ctl(const char *n) const {
     if (k_.brk == n) return true;
