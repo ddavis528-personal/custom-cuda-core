@@ -305,3 +305,4 @@ OOE's copy of timed_only agreed: FET sets it, DEC copies to crack siblings, OOE 
 2026-12-20 OA 738: RH contend sweep 16 seeds x 3 orders jitter 200 (model): free0 -1.04% (1.1 SE, noise), late0 identical, both0 +0.08%; lags no measurable cost; OA 735 closed, nothing to DA, WA books nothing.
 2026-12-20 OA 739: cm128 memop hang bisects (RH, OI-428) to 9ea60ed10 OA-645 L1 (interaction after merge a9d5ce396; parent 77a67d384 clean). OI root-causes: try rs_late_lag 0; suspect held late free overtaken by kill/squash/demote; late-count==late-entries assert + dropped-free control; fix changing L1 returns for re-sign; cm128 off prices. WATCH OI (urgent).
 2026-12-20 OA 740 (re OI-460): no 64-seed/S1 rerun needed; OA 738 closed (as-built vs neither +0.08%; free-only-off not buildable; S1 priced OA 650); RH to cm128 L1 hang instead.
+  - SA rev 67: SA-30 withdrawn; SYU popcounts the arrive masks itself; OOE bar report unchanged (OI-453 per-ROB count not needed).
