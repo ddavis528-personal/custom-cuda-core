@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=SYU rev=140 exported=2026-12-20 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *SYU*, at revision 140 on 2026-12-20 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=SYU rev=141 exported=2026-12-20 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *SYU*, at revision 141 on 2026-12-20 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # SYU — barrier synchronisation unit
 
@@ -603,6 +603,54 @@ The result: flattened flop to flop 23.2, inputs at worst 21.3. The units measure
 - **The depth margin.** cnt’s two paths at 24.9 to 25.8 NGD must come to 24.0 or below, because ABC’s restructuring moves them by a whole NGD. Those paths are the init’s write of need (`minn` to 64 entries) and the drain head’s M-wins select (`winm`, about 32 loads). P9’s second M cycle splits the first path, and the second needs its select flopped or copied. A unit that passes at 25 with no margin turns red on edits that change nothing.
 
 **Build order:** row, then cnt, then pipe. Each unit is benched against the bar trace on its own state, then the three together.
+
+### S19. ccv\_syu, SYU’s RTL top (SA, after syu\_bar)
+
+`rtl/syu/ccv_syu.sv` keeps the stub’s module name and generated port list (`ccv_syu_ports.svh`), so the swap from `rtl/top/stubs/ccv_syu.sv` is a file-list change. It holds instances, wires, constants, and the two things CCV-L22 and the RCU and PCA tops allow a block top: the one `ccv_common_clk` on `core_clk`, and a wake detector on `core_clk`. The detector here is a set of capture flops. It has no logic after its flops, so NGD-5 holds.
+
+**Children.** `syu_front`, `syu_bar` (pipe, cnt and row, with the two `ccv_common_rf_1r1w` macros), `syu_ctx` × 32 (generate, `.C(c)`), `syu_ans` and `ccv_common_csr_hdr`. Every child runs on `syu_core_clk`, the gate’s gclk, and never sees `core_clk`. The channel ends stay where they are built:
+
+- The two inbound ends are front’s `cr_dst`, `FLOPPED 1`.
+- The four outbound ends are ans’s `cr_cnt`, `REG_LATE`.
+- kill\_ack and kill\_ack\_epoch are ans’s flops.
+
+**Receiving boundary (S17 (2), P6).** The two inbound channels are flopped ends. `ccv_syu_w`’s repeater holds the boundary flop (BOUNDARY 1), and that flop is stage R’s input. front keeps no flop of its own on those ports (the no-hidden-stage rule). This needs `params/links.json` to take `ccv_ooe_syu_bar` and `ccv_rau_syu_alloc` out of the DPI `no_flop` list, in the same change as ccv\_syu lands (SA-31). The outbound ends stay `no_flop`: ans’s cr\_cnt registers are their flops.
+
+**Reset.** The raw `rst_n` goes to every child, and each flops it once before any use (RST-1, the RCU convention). The detector’s flops need no reset: each is written every cycle or enabled by one that is. Every endpoint takes the reset in the same cycle (RST-2). check-cg names any missing stage.
+
+**The wake detector** sits on `core_clk`, as RCU’s kill detector does. A wake opens the gate only from the edge after next, so a one-cycle pulse that lands while SYU sleeps would never reach a gated flop. Each pulse is therefore captured on `core_clk`, and the gated flops read the capture a cycle later. The pulse is held one cycle, not delayed, so the model’s timing is unchanged. The flops:
+
+- `kill_valid` into `kd_v`, written every cycle. `kill_epoch` and `kill_warp_mask` into `kd_ep` and `kd_km`, enabled by `kd_v` and held to the next kill. These replace front’s kill boundary flops (`kill_valid_cb00h` and the rest). front, ans and bar read `kd_*` where they read those flops today, so P4’s timing is unchanged.
+- `cru_twake` and `dcu_mwake`: per context, `tw_hit[c] <= cru_twake_valid && cru_twake_id == c`, and the same for mwake. That is 64 flops written every cycle, decoded on the input side so that no logic follows them. Slice c’s `twhit_cb02h` and `mwhit_cb02h` are `tw_hit[c]` and `mw_hit[c]`, and the slice’s own wake bits hold them (S15). This replaces S10’s accumulating core\_clk masks: the slice’s bits are the accumulation, on gclk.
+- `syu_wake_o`, the outbound wake, a flop: the OR of the inbound wakes (`ooe_syu_bar_wake`, `rau_syu_alloc_wake`), the two sideband valids, `kill_valid`, `csr_valid`, and NOT ans’s quiesced flop (below). It drives all four outbound `_wake` ports. A wake held high is within the contract. Each outbound channel’s bench asserts that its wake is high in each of the `CCV_WAKE_LAT` = 4 cycles before every valid. If a path falls short (a twake’s release is the shortest), SI reports it as a row; it is not fixed by dropping the assertion.
+
+That is about 100 core\_clk flops (1 + 2 + 32 + 64 + 1), ungated and outside the gating rule. With the slices’ 128 ungated flops (wake bits and won-deferred), SI counts them against SYU’s 2% (about 286 at 14,308 flops). If they do not fit, SI reports a waiver row; the detector is not shrunk to fit.
+
+**The clock gate.** One `ccv_common_clk`, as PCA’s:
+
+- `wake` is {the two inbound `_wake`s, `cru_twake_valid`, `dcu_mwake_valid`, `kill_valid`, `csr_valid`}, so NWAKE = 6.
+- `quiesced` is syu\_ans’s flop `qsc`. It is high only when nothing is in flight: front’s queues and stages R, X, O1 and O2 empty, no credit owed back, bar’s X, M, W, C1 and C2 empty with no drain head and an empty check set, ans’s cru FIFO empty and every outbound credit home, and no slice holding a candidate, a wake bit, a deferred clear or cancel-pending. front and bar each drive one flopped busy bit to ans, and ans already sees the slices’ flops.
+- A context that waits on a barrier, or on CRU’s deadline, is idle: CRU and DCU wake SYU. Since every outbound credit is home before the gate closes, no credit can return while SYU sleeps.
+- `stalled` is 0, and `te` is the test enable.
+- `cg_override` and the two hysteresis thresholds come from the CSR header’s CG\_CTRL.
+- `clk_gated` is the gate’s `gated`, under `CCV_CHECK`.
+
+**CSR.** `ccv_common_csr_hdr` as the stub has it (BLK\_TYPE CSR\_TYPE\_SYU, slot 41), with OWN 0. SYU has no window in `params/csr_map.json` and needs none: the header’s BLK\_ID, CG\_CTRL and STATUS (idle = `qsc`) are all of it. `csr_valid` is in the wake, so a request reaches an asleep header. Its clock (gclk with CG\_LIVE 1, as the stub has it, or core\_clk, as RCU’s has it) is whichever check-top-pure accepts.
+
+**DFT.** syu\_bar’s two macros need `params/bist.json` rows, so that their bist, repair, `scan_en` and `test_en` ports reach `ccv_syu` and are tied in `ccv_syu_w` (SA-31, TI). ccv\_syu passes them through to syu\_bar.
+
+**The bench.** The bench runs ccv\_syu in lock-step at SYU’s ports against the model’s per-cycle port trace, like syu\_bar’s bench, over the same traces, in two clock modes. One forces the gate open with the override. The other sets both thresholds to 1, so SYU sleeps whenever it can. Gating must not change one cycle of the ports: both modes must match the trace exactly. Directed tests: a twake, an mwake and a kill landing on a sleeping SYU, each at every phase of the gate’s close; a CSR read while asleep; and the outbound wake lead on all four channels. Controls, each must fail:
+
+- `TOP_RAWTWAKE`: the slices take the raw twake, not the captured one. It is lost asleep.
+- `TOP_RAWKILL`: front takes the raw kill\_valid. It is lost asleep.
+- `TOP_QSC_NOWAKEBIT`: qsc ignores the slices’ wake bits. The gate closes on a pending wake.
+- `TOP_NOWAKEO`: the outbound wake is tied 0. The lead assertion fails.
+
+Then the SV-hosted run (`check-sv-hosted.sh`) with ccv\_syu in place of the stub, which TI enables (SA-31). Every kernel must pass, with cycles equal to the C++ model’s under the DPI host.
+
+**Gate units.** ccv\_syu becomes check-cg and check-ngd units, with its children as black boxes at their budgets, as `ccv_rcu` is in `test/rcu/cg-units.json`. That is a row from SI to IN if the unit lists are IN’s. The flattened syu\_bar and front are already units. Their slice-facing outputs keep the budgets of SI-25.
+
+**Order.** First the detector and the qsc inputs: front’s and bar’s busy bits, ans’s qsc, and front reading `kd_*`. Each is benched on its own unit. Then ccv\_syu and its bench in the two clock modes. Then SA-31 lands, then the SV-hosted run. Anything that does not match the model comes back as a row. The model is ungated, so a difference that shows up only in the sleep mode is an RTL fault, not a model change.
 
 ### Contract history
 

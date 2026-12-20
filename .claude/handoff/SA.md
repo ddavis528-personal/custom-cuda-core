@@ -195,7 +195,17 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   SI-25 (rev 49): syu_bar parent timing unit. Ruled as proposed (SA rev 68, SYU rev 140): sibling outputs
   required 3 (keep flops); live_o at 9 / live inputs at 9; smk 256-flop + lnz 32 output copies stand; mwf_o,
   xhs_o, front's fx copies for row. Flattened 23.2/21.3. Budgets by SA citing re:SI-25.
-  Next from SA: ccv_syu top (clock, CSR responder, inbound wakes) when SI nears it.
+  M0 with P7-P12 accepted (SA rev 69): S1 +0.641% (wait +81%, the timed-wait
+  exception Daniel agreed); cm32/cm128 0.000%; syu_bar complete (front 23.9,
+  pipe 21.7, cnt 23.2, row 20.7, parent 23.2 NGD; CG-clean; 42 mutants).
+  SI still owes the exact S1 sum without wait.
+- S19 ccv_syu top written (SYU tab rev 141): core_clk wake detector (kd_*,
+  tw_hit/mw_hit per ctx decoded at input, syu_wake_o), qsc as ans's flop
+  (front/bar busy bits), gate NWAKE 6, csr_hdr OWN 0, bench in two clock
+  modes + controls TOP_RAWTWAKE/RAWKILL/QSC_NOWAKEBIT/NOWAKEO. SA-31 (TI;
+  IN FYI): links.json flop the 2 inbound ends with the swap, bist.json
+  rows for syu_bar's 2 macros, SV-hosted enable. SI raises gate units to IN.
+  Next from SA: answer SI's S19 rows and TI's SA-31 answer.
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
   Q1 flops, Q3 ungated twake/mwake masks, Q4 SYU sends 0 per killed ctx),
@@ -206,7 +216,7 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
 - Bookmarks: AR 589, OA 705, IS 250, TI 861, OI 611, CP 191, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 50,
-  FA 51, SA 68, SI 49, DA 155, WA 209. 
+  FA 51, SA 70, SI 51, DA 155, WA 209. 
 - Newest SWEEP source merged: 352776bde (2026-12-20).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
