@@ -4854,11 +4854,9 @@ void testBarInitFault() {
         for (const Fault &f : e.log.back().faults) { ++faults; cause = f.cause; }
       }
       if (control) {
-        if (count == 3) {
-          const bool caught = faults == 0 && inits == 1;
-          std::printf("  %-24s %s\n", "control no-bar-fault init", caught ? "caught" : "MISSED");
-          EXPECT(caught, "dropping the check should send the init");
-        }
+        // The existing no-bar-fault control (OA 733): it must also fail a
+        // bar.init case, so this is not a control of its own (IN-131).
+        if (count == 3) EXPECT(faults == 0 && inits == 1, "no-bar-fault: dropping the check should send the init");
         continue;
       }
       const bool want_fault = count <= 3;
