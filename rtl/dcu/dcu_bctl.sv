@@ -3138,16 +3138,27 @@ module dcu_bctl #(
   // wof (dcu_wb's offer, an input) joins after the slots' reduction, not in
   // each slot's term: its cone to the grant flops stays within the stage
   // (NGD-3; its budget's arrival is 2.5).
-  assign chb_cc04h = hp_q_cc04h & sv_q_cc04h & fhwd_cc04h & ~dpd_q_cc04h & {NFW{tpf_cc04h}};
+  // tpf (the port free, late: the leads' bank compare, nm, at the lsb input)
+  // joins after the slots' reduction too (NGD-3: lsb's arrival under DCU's
+  // flopped ends, AR 590 (b)). ch and its parts keep it, for the checks;
+  // the slots' next state reads ch1, the grant without it, under tfw, te or
+  // yev, each of which implies tpf.
+  logic [NFW-1:0] chb1_cc04h, chw1_cc04h, cxb1_cc04h, ch1_cc04h;
+  assign chb1_cc04h = hp_q_cc04h & sv_q_cc04h & fhwd_cc04h & ~dpd_q_cc04h;
+  assign chw1_cc04h = chb1_cc04h & ~dx_cc04h;
+  assign cxb1_cc04h = chb1_cc04h & dx_cc04h;
+  assign ch1_cc04h  = chw1_cc04h | (cxb1_cc04h & {NFW{wof_cc04h}});
+  assign chb_cc04h = chb1_cc04h & {NFW{tpf_cc04h}};
   assign chw_cc04h = chb_cc04h & ~dx_cc04h;
   assign cxb_cc04h = chb_cc04h & dx_cc04h;
   assign che_cc04h = cxb_cc04h & {NFW{wof_cc04h}};
   assign ch_cc04h  = chw_cc04h | che_cc04h;
-  assign afw_cc04h = |chw_cc04h;
-  assign afe_cc04h = |cxb_cc04h && wof_cc04h;
+  assign afw_cc04h = |chw1_cc04h && tpf_cc04h;
+  assign afe_cc04h = |cxb1_cc04h && wof_cc04h && tpf_cc04h;
   assign af0_cc04h = |(hp_q_cc04h & sv_q_cc04h & fhw_cc04h);
   assign hf0_cc04h = |(sv_q_cc04h & hd_q_cc04h) && af0_cc04h;
-  assign af_cc04h = |ch_cc04h;
+  assign af_cc04h = afw_cc04h || afe_cc04h;   // |ch
+  `CCV_ASSERT(bctl_af_late, af_cc04h == |ch_cc04h)
   assign hc_cc04h = sv_q_cc04h & hd_q_cc04h;
   assign hf_cc04h = |hc_cc04h && af_cc04h;
   assign hgw_cc04h = |hc_cc04h && afw_cc04h;
@@ -3178,7 +3189,7 @@ module dcu_bctl #(
     vnt_cc04h = '0;
     for (int f = 0; f < NFW; f++) vnt_cc04h |= se_q_cc04h[f] & {WEB{hp_q_cc04h[f]}};
   end
-  assign sdn_cc04h = (sd_q_cc04h | (dpd_q_cc04h & dsl_cc04h)) & ~(che_cc04h & {NFW{te_cc04h}});
+  assign sdn_cc04h = (sd_q_cc04h | (dpd_q_cc04h & dsl_cc04h)) & ~(cxb1_cc04h & {NFW{wof_cc04h && te_cc04h}});
   `CCV_ASSERT(bctl_ev_dpd_nogrant, !(|(ch_cc04h & dpd_q_cc04h)))
   assign ev_en_cc04h = rst_r01h || vt_q_cc04h || |dpd_q_cc04h ||
                        (|(sd_q_cc04h & hp_q_cc04h & sv_q_cc04h) && !xv_q_cc04h && !acc_cc04h);
@@ -3215,7 +3226,10 @@ module dcu_bctl #(
   assign rvs_cc04h = rsq_q_cc04h;
   `CCV_ASSERT(bctl_rvp_copy, rvp_q_cc04h == |vs_q_cc04h)
   // The slots' next state: a granted one frees, a payload fills one.
-  assign gf_cc04h  = chw_cc04h & {NFW{tfw_cc04h}};
+  // (tfw implies tpf, so the grant's slots without it: tpf stays out of the
+  // slots' next state and the pick; NGD-3, lsb.)
+  assign gf_cc04h  = chw1_cc04h & {NFW{tfw_cc04h}};
+  `CCV_ASSERT(bctl_tfw_tpf, !(tfw_cc04h || te_cc04h) || tpf_cc04h)
   assign svn_cc04h = (sv_q_cc04h & ~gf_cc04h) | nw_cc04h;
   // The check's pick (above), both ways: with no fill write granted (0) and
   // with the held slots' grant tf (1). tf, late (the queue head's kind in
@@ -3229,7 +3243,7 @@ module dcu_bctl #(
   logic [NFW-1:0] vsnv_cc04h [4];      // the pick, [2*nmg + tf]
   logic [WR-1:0]  vckv_cc04h [4];
   assign svn0_cc04h = sv_q_cc04h | nw_cc04h;
-  assign svn1_cc04h = (sv_q_cc04h & ~chw_cc04h) | nw_cc04h;
+  assign svn1_cc04h = (sv_q_cc04h & ~chw1_cc04h) | nw_cc04h;
   always_comb begin
     for (int m = 0; m < 2; m++) begin
       logic tkm, nmm;
@@ -3259,7 +3273,8 @@ module dcu_bctl #(
 `ifdef CCV_CTL_BCTL_ALWAYS_YIELD
   assign ywf_cc04h = pwn_cc02h && af_cc04h;   // the control: a held fill yields every time
 `else
-  assign ywf_cc04h = pwn_cc02h && !(hf_cc04h && |(ch_cc04h & yd_q_cc04h));
+  // (ch1: ch without tpf, which hf implies.)
+  assign ywf_cc04h = pwn_cc02h && !(hf_cc04h && |(ch1_cc04h & yd_q_cc04h));
 `endif
   // A held fill that yields marks its slot (cleared by the slot's next fill).
   logic yev_cc04h;
@@ -3342,7 +3357,7 @@ module dcu_bctl #(
   always_ff @(posedge dcu_core_clk) begin
     if (fs_en_cc04h) begin
       for (int f = 0; f < NFW; f++)
-        yd_q_cc04h[f] <= !rst_r01h && !nw_cc04h[f] && (yd_q_cc04h[f] || (yev_cc04h && ch_cc04h[f]));
+        yd_q_cc04h[f] <= !rst_r01h && !nw_cc04h[f] && (yd_q_cc04h[f] || (yev_cc04h && ch1_cc04h[f]));
       fsel_q_cc04h <= rst_r01h ? NFW'(1) :
                       ({fsel_q_cc04h[NFW-2:0], fsel_q_cc04h[NFW-1]} & {NFW{fl_q_cc04h}}) |
                       (fsel_q_cc04h & {NFW{!fl_q_cc04h}});
