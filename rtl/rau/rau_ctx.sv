@@ -227,6 +227,8 @@ module rau_ctx #(
   output logic [WW-1:0]        fmw_ca03h,
   output logic [WT1-1:0]       fmt_ca03h,
   output logic                 fmd_ca03h,
+  output logic [WAS-1:0]       fmas_ca03h,     // fet_mig's asid (direction 1; 0 on direction 0)
+  output logic [63:0]          fmcb_ca03h,     // fet_mig's code_bounds VPNs {hi[47:16], lo[47:16]} (direction 1)
   output logic                 pmv_ca02h,
   output logic [WW-1:0]        pmw_ca03h,
   output logic                 pmd_ca03h,
@@ -2851,7 +2853,10 @@ module rau_ctx #(
 
   // ---- Credits and the owned channels ----------------------------------------
   // fet_launch's pick register (the others are the events'), and fsel: the
-  // launched warp's grid, held to the next launch
+  // picked warp's grid, held to the next pick. A launch's and a restore's
+  // (WA re:WI-112: fet_mig's code_bounds on direction 1) load it alike, so
+  // rau_intake's fclo/fchi show the picked warp's bounds two cycles after
+  // it, when u_fl and u_fm sample their pay_d.
   logic [WW-1:0]  flw_q_ca02h;
   logic [WT1-1:0] flt_q_ca02h;
   (* keep *) logic [NG-1:0]  fsel_q_ca02h;
@@ -2870,12 +2875,18 @@ module rau_ctx #(
   assign fsel_v_ca02h = fsel_q_ca02h;
   logic fl_en_ca02h;
   assign fl_en_ca02h = fnv_ca02h;
+  logic fs_en_ca02h;   // a launch pick or a restore pick
+`ifdef CCV_MUT_FSEL_LAUNCH_ONLY   // run-rtl.sh's mutant: fsel loads at a launch only
+  assign fs_en_ca02h = fnv_ca02h;
+`else
+  assign fs_en_ca02h = fnv_ca02h | d1v_q_ca02h;
+`endif
   always_ff @(posedge rau_core_clk) begin
     if (fl_en_ca02h) begin flw_q_ca02h <= eaow_s_ca02h; flt_q_ca02h <= eaot_s_ca02h; fct_q_ca02h <= fctn_ca02h; fwi_q_ca02h <= fwin_ca02h; end
   end
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) begin fsel_q_ca02h <= '0; fselo_q_ca02h <= '0; end
-    else if (fl_en_ca02h) begin fsel_q_ca02h <= fseln_ca02h; fselo_q_ca02h <= fseln_ca02h; end
+    else if (fs_en_ca02h) begin fsel_q_ca02h <= fseln_ca02h; fselo_q_ca02h <= fseln_ca02h; end
   end
   // syu_alloc's slot: an admission's is rau_admit's held payload
   logic [WSL-1:0] psys_ca02h;
@@ -2960,7 +2971,7 @@ module rau_ctx #(
   logic [$bits({fl_pay_m_ca02h, fct_q_ca02h, asid_ca01h})-1:0] pdq_u_fla_ca02h;
   logic [$bits({flt_q_ca02h, flw_q_ca02h})-1:0] pdq_u_flb_ca02h;
   logic [$bits({emgd_s_ca02h, emgw_s_ca02h})-1:0] pdq_u_rm_ca02h;
-  logic [$bits({emgd_s_ca02h, emgt_s_ca02h, emgw_s_ca02h})-1:0] pdq_u_fm_ca02h;
+  logic [$bits({asid_ca01h, emgd_s_ca02h, emgt_s_ca02h, emgw_s_ca02h})-1:0] pdq_u_fm_ca02h;
   logic [$bits({emgp_s_ca02h, emgd_s_ca02h, emgw_s_ca02h})-1:0] pdq_u_pm_ca02h;
   logic pdao_en_ca02h;
   assign pdao_en_ca02h = eaov_s_ca02h;
@@ -2981,7 +2992,7 @@ module rau_ctx #(
     if (pdfl_en_ca02h) pdq_u_fla_ca02h <= {fl_pay_m_ca02h, fct_q_ca02h, asid_ca01h};
     if (pdfl_en_ca02h) pdq_u_flb_ca02h <= {flt_q_ca02h, flw_q_ca02h};
     if (pdmg_en_ca02h) pdq_u_rm_ca02h <= {emgd_s_ca02h, emgw_s_ca02h};
-    if (pdmg_en_ca02h) pdq_u_fm_ca02h <= {emgd_s_ca02h, emgt_s_ca02h, emgw_s_ca02h};
+    if (pdmg_en_ca02h) pdq_u_fm_ca02h <= {{WAS{emgd_s_ca02h}} & asid_ca01h, emgd_s_ca02h, emgt_s_ca02h, emgw_s_ca02h};
     if (pdmg_en_ca02h) pdq_u_pm_ca02h <= {emgp_s_ca02h, emgd_s_ca02h, emgw_s_ca02h};
   end
   // each channel's credit count: CR, credits not home, for the quiesced flop (WA rev 244)
@@ -3029,11 +3040,17 @@ module rau_ctx #(
     .clk(rau_core_clk), .rst_n(rsto_cr02h_n), .want(emgv_q_ca02h), .stall(1'b0), .credit_in(rmcr_ca01h),
     .refund_n(1'b0), .lead_d(1'b0), .pay_d(pdq_u_rm_ca02h),
     .go(), .valid_o(rmv_ca02h), .lead_o(), .pay_o({rmd_ca03h, rmw_ca03h}), .count_q(crq_ca02h[5]), .thr_q(rmthr_ca02h));
-  ccv_common_cr_src #(.FLOPPED(1'b0), .DEPTH(CR_DEPTH), .AVAIL(CR_AVAIL), .PAY_W(WW + WT1 + 1),
+  // fet_mig's code_bounds: rau_intake's fclo/fchi at pay_d's sample, the cycle
+  // after go (as u_fl's), masked by the direction pdq_u_fm holds
+  logic fmdq_ca02h;
+  assign fmdq_ca02h = pdq_u_fm_ca02h[WW + WT1];
+  logic [63:0] fmcbd_ca02h;
+  assign fmcbd_ca02h = {64{fmdq_ca02h}} & {fchi_ca01h[47:16], fclo_ca01h[47:16]};
+  ccv_common_cr_src #(.FLOPPED(1'b0), .DEPTH(CR_DEPTH), .AVAIL(CR_AVAIL), .PAY_W(WAS + 1 + WT1 + WW + 64),
     .NTHR(3), .THRESH(TH321), .THR_OUT(1'b1)) u_fm (
     .clk(rau_core_clk), .rst_n(rsto_cr02h_n), .want(emgv_q_ca02h), .stall(1'b0), .credit_in(fmcr_ca01h),
-    .refund_n(1'b0), .lead_d(1'b0), .pay_d(pdq_u_fm_ca02h),
-    .go(), .valid_o(fmv_ca02h), .lead_o(), .pay_o({fmd_ca03h, fmt_ca03h, fmw_ca03h}),
+    .refund_n(1'b0), .lead_d(1'b0), .pay_d({pdq_u_fm_ca02h, fmcbd_ca02h}),
+    .go(), .valid_o(fmv_ca02h), .lead_o(), .pay_o({fmas_ca03h, fmd_ca03h, fmt_ca03h, fmw_ca03h, fmcb_ca03h}),
     .count_q(crq_ca02h[6]), .thr_q(fmthr_ca02h));
   logic pmvi_ca02h;
   ccv_common_cr_src #(.FLOPPED(1'b0), .DEPTH(CR_DEPTH), .AVAIL(CR_AVAIL), .PAY_W(WW + 1 + WPL),

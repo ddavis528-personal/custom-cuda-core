@@ -152,6 +152,7 @@ struct Sends {
   uint32_t fl_m = 0;
   unsigned mg_w = 0, mg_t = 0, mg_p = 0;
   bool mg_d = false;
+  unsigned mg_as = 0; uint64_t mg_clo = 0, mg_chi = 0;   // fet_mig's asid and code bounds (direction 1)
   uint32_t clr = 0;   // rau_dcu_clr (PF-63/64)
   bool dm_wait = false, dm_woken = false;   // the bench's: a WAIT trigger's demote (CRU or DCU readies it, not SYU), and woken with it
 };
@@ -361,7 +362,11 @@ struct Model {
       const int nl = int(g.T) - int(32 * x.wic);
       o.fl_m = nl >= 32 ? ~0u : nl <= 0 ? 0u : ((1u << nl) - 1);
     }
-    if (d1v) { o.mg = true; o.mg_w = d1w; o.mg_t = d1t; o.mg_d = true; o.mg_p = d1p; }
+    if (d1v) {
+      o.mg = true; o.mg_w = d1w; o.mg_t = d1t; o.mg_d = true; o.mg_p = d1p;
+      const Grid &g = (*grids)[s[c[d1w].cta].gr];
+      o.mg_as = in.asid; o.mg_clo = g.clo; o.mg_chi = g.chi;   // direction 1 only; 0 otherwise
+    }
 
     // ---- 2. demotion
     const bool fbf0 = fbf;   // the RTL's fbf_q: this cycle's fallback sets fbf after
@@ -723,6 +728,7 @@ struct Model {
         x.st = R; t1r[slot] = -1; ++mig;
         if (prov) x.prv = x.ow = true;
         d1v_n = true; d1w = w; d1t = slot; d1p = x.pl;
+        fsel_n = 1u << s[x.cta].gr;   // a restore pick loads fsel too (fet_mig's code_bounds; WA re:WI-112)
       }
     }
     if (bw >= 0) {
@@ -1074,6 +1080,9 @@ struct Bench {
       chk("fet_mig warp", d.fmw_ca03h, p.mg_w);
       chk("fet_mig tier1", d.fmt_ca03h, p.mg_t);
       chk("fet_mig dir", d.fmd_ca03h, p.mg_d);
+      chk("fet_mig asid", d.fmas_ca03h, p.mg_as);
+      chk("fet_mig code_lo vpn", uint64_t(d.fmcb_ca03h) & 0xffffffffu, (p.mg_clo >> 16) & 0xffffffffu);
+      chk("fet_mig code_hi vpn", uint64_t(d.fmcb_ca03h) >> 32, (p.mg_chi >> 16) & 0xffffffffu);
       chk("pca_mig warp", d.pmw_ca03h, p.mg_w);
       chk("pca_mig dir", d.pmd_ca03h, p.mg_d);
       chk("pca_mig place", d.pmp_ca03h, p.mg_p);
