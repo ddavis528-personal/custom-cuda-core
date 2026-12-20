@@ -42,7 +42,21 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
-NOW (newest): tip 72fff3b9d (bctl tpf-late fix) on e9c1fafe0 (IN rzr9cy merged), on gate-scratch/DI-top,
+NOW (newest): main tip aa41d38f2 (SWEEP merge on c1ff68d0a, 72fff3b9d bctl fix), on gate-scratch/DI-top,
+   NOT pushed (origin ee9962058). Option (1) zero-cycle: MA 666 approved under DA-114, AR-592 confirmed.
+   Worktree $S/fan (keep until merged; gate-scratch/DI-fan): 7f6c0b995 merges TI-fan 6bc183a00 (Unbuilt),
+   6158d4c03 rewires DCU to fanout_copies (boundary fanout 274 -> 0), aa7c4f81d flops rau_dcu_clr into
+   dcu_mon's cq (a broadcast can't be in links.json no_flop_port_budget: must go straight into a flop;
+   model mon_clr_q_, mon_tb, dcu_test move with it). cq fails CG-3 (0%/2%).
+   DI-297 (rev 346, row .536895; corrected by delete+insert) to TI, MA, AR: TI add 4 links.json ends
+   (miu_dcu_req@dcu, mlc_dcu_rsp@dcu, mlc_dcu_probe@dcu, dcu_mlc_probe_ack@dcu port credit); MA rule cq:
+   (a) CG-3 waiver under rule (b) rev 564, block 2% (96) [DI rec] or (b) rau_dcu_clr valid lead (TI, WA).
+   Measured with the 4 entries + arrivals 0 ($S/ccvdcu-ov.json) + cq: block dcu fails 0.
+   When TI lands: merge TI's branch, cherry-pick 6158d4c03 + aa7c4f81d (+ waiver per MA), add
+   rtl/dcu/ccv_dcu.ngd.json (arrivals 0; >2.2 on miu_dcu_req lead fails), one scoped gate-push.
+   Block check tool: NGDROOT=<repo> $S/ngdopt3.py check [ov] (10-15 min, bg); remeasure <unit>.
+   Worktree $S/da114: experiment only, remove when idle.
+PREVIOUS: tip 72fff3b9d (bctl tpf-late fix) on e9c1fafe0 (IN rzr9cy merged), on gate-scratch/DI-top,
    NOT pushed (origin ee9962058): the gate stays red on ccv_dcu's boundary fanout until it is settled.
    DI-295 (rev 343, .529903): per-field counts (valid/lsi k9, rid/fold/drop k3, mlc valid/rid k3, 432 flops).
    AR 590: (2) flopped ends default; zero-cycle needs DA-114's run; if approved, (1) preferred.
@@ -433,7 +447,7 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 
 ## Register bookmarks
 Now: MI 256, MA 646, AR 589, OA 726, TI 922, OI 633, DA 157, RA 248, RI 170, WA 220, IS 250, CP 191,
-WI 156, PI 89, SW 45, IN 125, Conventions 24, DI 344, SW 59. DI tab last row DI-296 (rev 344, m8yvbw8rqgz.532237; DI-295 .529903; DI-294 .528301; DI-291 (rev 339) .524141; DI-290 .523293; DI-289 .521712; DI-288 .520546; DI-287 .519196; DI-286 .517665; DI-285 .515237; DI-284 .514026; DI-283 .512382; DI-282 .511907;
+WI 156, PI 89, SW 45, IN 125, Conventions 24, DI 344, SW 59. DI tab last row DI-297 (rev 346, m8yvbw8rqgz.536895; DI-296 .532237; DI-295 .529903; DI-294 .528301; DI-291 (rev 339) .524141; DI-290 .523293; DI-289 .521712; DI-288 .520546; DI-287 .519196; DI-286 .517665; DI-285 .515237; DI-284 .514026; DI-283 .512382; DI-282 .511907;
 DI-281 .510797, DI-280 .509303).
 Sweep 12-15 (read since): MI 221, MA 557, AR 513, OA 663, TI 784, OI 576, DA 144, RA 214, RI 143,
 WA 167, IS 217, CP 169, WI 117, PI 53, SW 31 (SWEEP-8 src 86671343e merged on main; DI rides SWEEP-9),
