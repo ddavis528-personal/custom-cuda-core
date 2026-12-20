@@ -177,7 +177,8 @@ MAP = [
     ("tools/rss-run.py", ["cg", "ngd"]),     # check-cg runs every command under it
     ("tools/check-kernel.sh", ["kernel", "svh", "pca_stats"]),
     ("tools/check-sv-hosted.sh", ["svh"]),
-    ("tools/check-skel.sh", ["skel", "kernel", "svh", "top", "pca_stats"]),
+    ("tools/check-skel.sh", ["skel", "kernel", "svh", "top", "pca_stats", "links"]),   # check-links runs the S0 suite
+    ("tools/skel-expect.py", ["skel", "links"]),   # check-skel evals its counts
     ("tools/build-skel.sh", ["skel", "kernel", "svh", "top", "pca_stats"]),   # check-skel's build, check-kernel's control
     ("tools/check-if.sh", ["iface"]),
     ("tools/check-ooe-unit.sh", ["ooe_unit"]),
