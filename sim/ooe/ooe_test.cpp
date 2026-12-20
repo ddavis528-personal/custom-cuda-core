@@ -4811,7 +4811,7 @@ void testBarInit() {
   std::vector<Op> p;
   Op a; a.k = kLane; a.dst = 1; a.nsrc = 1; p.push_back(a);
   Op b; b.k = kBarInitOp; b.chw = 5u | 37u << 6; p.push_back(b);   // bar.init #5, 37
-  Op z; z.k = kBarInitOp; z.chw = 63u; p.push_back(z);             // bar.init #63, 0
+  Op z; z.k = kBarInitOp; z.chw = 1023u << 6; p.push_back(z);      // bar.init #0, 1023
   Op ex; ex.k = kExit; p.push_back(ex);
   e.launch(0, 0, p);
   for (unsigned k = 0; k != 60; ++k) e.step();
@@ -4821,13 +4821,57 @@ void testBarInit() {
     EXPECT(v[0].kind == kBarInit && v[0].barrier_id == 5 && v[0].phase_mask == 37 && !v[0].held,
            "first: kind %u id %u count %u held %d, want kind 7 id 5 count 37", v[0].kind, v[0].barrier_id, v[0].phase_mask,
            int(v[0].held));
-    EXPECT(v[1].kind == kBarInit && v[1].barrier_id == 63 && v[1].phase_mask == 0, "second: kind %u id %u count %u, want 7 63 0",
+    EXPECT(v[1].kind == kBarInit && v[1].barrier_id == 0 && v[1].phase_mask == 1023, "second: kind %u id %u count %u, want 7 0 1023",
            v[1].kind, v[1].barrier_id, v[1].phase_mask);
     EXPECT(v[2].kind == kBarExit, "third: kind %u, want the exit's", v[2].kind);
   }
   EXPECT(issueCount(e, 2) == 0 && issueCount(e, 3) == 0, "a barrier init issued (%u, %u)", issueCount(e, 2), issueCount(e, 3));
   EXPECT(e.core.counters["bar.report.init"] == 2, "bar.report.init %llu", (unsigned long long)e.core.counters["bar.report.init"]);
   EXPECT(e.core.counters["errors"] == 0, "errors");
+}
+
+/// F-BARRIER on a bar.init (OA 733, O-59): an ID at or above the CTA's
+/// barrier_count faults at dispatch as a no-op and sends no kind-7 report;
+/// one below it reports. The count (imm[15:6]) is not checked here.
+void testBarInitFault() {
+  for (const bool control : {false, true}) {
+    for (const unsigned count : {3u, 4u}) {
+      g_test = control ? "bar.init fault (control)" : "bar.init fault";
+      Config c = baseConfig();
+      c.l1_spec = false;
+      c.inject_no_bar_fault = control;
+      Env e(c);
+      e.keep_log = true;
+      std::vector<Op> p;
+      Op a; a.k = kLane; a.dst = 1; a.nsrc = 1; p.push_back(a);
+      Op b; b.k = kBarInitOp; b.chw = 3u | 1023u << 6; p.push_back(b);   // bar.init #3, 1023
+      Op ex; ex.k = kExit; p.push_back(ex);
+      e.launch(0, 0, p, count);
+      unsigned inits = 0, faults = 0, cause = 0;
+      for (unsigned k = 0; k != 40; ++k) {
+        e.step();
+        for (const Bar &x : e.log.back().bars) inits += x.kind == kBarInit;
+        for (const Fault &f : e.log.back().faults) { ++faults; cause = f.cause; }
+      }
+      if (control) {
+        if (count == 3) {
+          const bool caught = faults == 0 && inits == 1;
+          std::printf("  %-24s %s\n", "control no-bar-fault init", caught ? "caught" : "MISSED");
+          EXPECT(caught, "dropping the check should send the init");
+        }
+        continue;
+      }
+      const bool want_fault = count <= 3;
+      EXPECT((faults == 1) == want_fault, "count %u: %u faults", count, faults);
+      if (want_fault) {
+        EXPECT(cause == kCauseBarrier, "cause %u, want F-BARRIER (%u)", cause, kCauseBarrier);
+        EXPECT(inits == 0, "a faulting bar.init reached SYU");
+      } else {
+        EXPECT(inits == 1, "count %u: %u init reports", count, inits);
+      }
+      EXPECT(issueCount(e, 2) == 0, "a bar.init issued");
+    }
+  }
 }
 
 void testBarrierTimer() {
@@ -9043,6 +9087,7 @@ int ooeTestScenario(const std::string &scenario, unsigned seeds, unsigned idle_c
     testBarrierTimer();
     testParkedIdle();
     testBarInit();
+    testBarInitFault();
     testWaitReport();
     testSlotRandom(seeds * 4);
   } else if (scenario == "ratmap") {
@@ -9284,6 +9329,7 @@ int main(int argc, char **argv) {
   testBarrierTimer();
   testParkedIdle();
   testBarInit();
+  testBarInitFault();
   testWaitReport();
   testSerialDecode();
   testBarrierFault();

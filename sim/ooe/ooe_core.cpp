@@ -5407,9 +5407,11 @@ bool Core::tryRename(unsigned si, const Uop &u) {
   }
   const SchedAttr &a = u.attr;
   // F-BARRIER (IS-16, ISA v1.9 O-59): a barrier at or above its CTA's
-  // count faults here, as a no-op, so it never reaches SYU.
-  const bool bar_fault = (a.serial == kSerBarrier || a.serial == kSerArrive) && u.imm >= s.bar_count &&
-                         !cfg_.inject_no_bar_fault;
+  // count faults here, as a no-op, so it never reaches SYU. A bar.init
+  // names its barrier in imm[5:0] (OA 733); its count is SYU's to judge.
+  const unsigned bar_id = a.serial == kSerBarInit ? u.imm & ((1u << kBarInitIdBits) - 1u) : u.imm;
+  const bool bar_fault = (a.serial == kSerBarrier || a.serial == kSerArrive || a.serial == kSerBarInit) &&
+                         bar_id >= s.bar_count && !cfg_.inject_no_bar_fault;
   // F-WIDTH (ISA v1.9 section 12.3; OA's response OI-57): a memory access
   // whose data register is at chwidth 4, from the committed table: a load's
   // destination, a store's first source (as resOf takes it).
