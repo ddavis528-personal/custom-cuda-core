@@ -42,7 +42,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 592, OA 727, TI 922, IS 240, CP 187, WA 212, SA 8, FA 145, FI 58, EI 63, OI 613, IN 74. Others as
+AR 592, OA 727, TI 922, IS 240, CP 187, WA 228, SA 8, FA 146, FI 58, EI 63, OI 613, IN 74. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -74,6 +74,9 @@ source a1c70b703 (merged 83e12b252).
   Direction b2: p+3 offered only when other 3 offer nothing (lane 0);
   no budget, no latency. WAIT for EI's b2/b1 model cost (S1, 74,
   single-warp) + b2 check-ngd; FA takes b2 if <=25 and S1 <=0.2%. dec_slot sl_en 74% medium returns if still <75%.
+- WA-39 (FA rev 146): WA's contend +21% is not FA-8's beats (restore 51.5
+  cycles before and after, demotion unchanged; delta flips sign with TB
+  latency: occmo3's demotion choice). Asked WA which TB WI-100 used; wait.
 0. FI and EI are running (FI session_01QPk2jy4whnqUopUEDf9P7d, EI
    session_01QPk2jxdcwgxmjTki7d4e5s; they fill their roster lines). Their
    first rows FI-1..6, EI-1..6 answered as FET F15 and DEC D11 (FA rev 51).
