@@ -98,6 +98,7 @@
 //   cor-drop       ...and never: the block drops it
 //   lead-copy-corrupt   OOE's issue lead_phys_dst differs from its payload
 //                  (RA-43): RCU refuses the copy by name
+//   copy-drift     a fanout copy (schema fanout_copies) differs from its field
 //   lead-guard-corrupt  OOE's moved guard lead (lead_guard_pred) names the
 //                  wrong predicate (RA 109 (a)): RCU reads the wrong guard
 //   lead-src-corrupt    R's moved source lead names the wrong first row
@@ -228,7 +229,16 @@ int runKernel(const std::string &path, const std::string &brk, uint64_t cap,
     drive(bank, m);
     bank.clk = 0; bank.eval(); ctx.timeInc(5);
     bank.clk = 1; bank.eval(); ctx.timeInc(5);
-    m.step(c < KernelEnd::kReset);
+    // --break nostall-stall (WA-40): every no_stall slot's receiver stalls
+    // for one cycle at cycle 2000, and the kernel check must count exactly
+    // one stall on each.
+    if (brk == "nostall-stall" && c == 2000)
+      m.step(false, [&] {
+        for (unsigned s = 0; s != kNumSlots; ++s)
+          if (kChanNoStall[m.chanInstOf(s).chan]) m.rx(s).stall(true);
+      });
+    else
+      m.step(c < KernelEnd::kReset);
     if (end.after(c, k, m)) break;
   }
   g_dump.close();
@@ -288,6 +298,7 @@ int main(int argc, char **argv) {
                         brk == "atomic-all" || brk == "lockstep-all" ||
                         brk == "fixed-all";
   const bool kbreak = brk == "corrupt-fetch" || brk == "corrupt-load" ||
+                      brk == "nostall-stall" ||
                       brk == "drop-store" || brk == "corrupt-req-id" ||
                       brk == "itlb-double" || brk == "corrupt-disp" ||
                       brk == "drop-negate" || brk == "drop-pred-data" ||
@@ -333,7 +344,7 @@ int main(int argc, char **argv) {
                       // completion (iii).
                       brk == "exempt-any" || brk == "a3-credit-return" || brk == "a1-credit-at-cmpl" ||
                       brk == "deny-ownership" || brk == "local-no-ctx" || brk == "local-base-slot" ||
-                      brk == "priv-lane0" || brk == "priv-no-ctx" || brk == "done-row" || brk == "rcu-done-pool" || brk == "lead-corrupt" || brk == "lead-fault-replay" || brk == "lead-fault-drop" || brk == "dcu-set-lead" || brk == "dcu-lead-req-id" || brk == "miu-fold-flip" || brk == "dcu-wp-nocompare" || brk == "dcu-fill-early" || brk == "dcu-fill-nostale" || brk == "dcu-mshr-nomerge" || brk == "dcu-miss-reorder" || brk == "dcu-wb-early" || brk == "dcu-wb-refetch" || brk == "dcu-wb-drop" || brk == "dcu-wb-store" || brk == "dcu-st-shared" || brk == "dcu-st-dirty" || brk == "dcu-st-noorder" || brk == "dcu-st-mergeall" || brk == "dcu-ue-noanswer" || brk == "dcu-ue-stale" || brk == "dcu-prb-nostore" || brk == "dcu-prb-nodirty" || brk == "dcu-prb-stale" || brk == "dcu-evictr-unheld" || brk == "dcu-no-yield" || brk == "miu-ignores-level" || brk == "dcu-fill-merge-uncapped" || brk == "lead-src-clear" || brk == "lead-copy-corrupt" || brk == "lead-guard-corrupt" || brk == "lead-src-corrupt" || brk == "pmov-all-lanes" || brk == "slot-field-aux" ||
+                      brk == "priv-lane0" || brk == "priv-no-ctx" || brk == "done-row" || brk == "rcu-done-pool" || brk == "lead-corrupt" || brk == "lead-fault-replay" || brk == "lead-fault-drop" || brk == "dcu-set-lead" || brk == "dcu-lead-req-id" || brk == "miu-fold-flip" || brk == "dcu-wp-nocompare" || brk == "dcu-fill-early" || brk == "dcu-fill-nostale" || brk == "dcu-mshr-nomerge" || brk == "dcu-miss-reorder" || brk == "dcu-wb-early" || brk == "dcu-wb-refetch" || brk == "dcu-wb-drop" || brk == "dcu-wb-store" || brk == "dcu-st-shared" || brk == "dcu-st-dirty" || brk == "dcu-st-noorder" || brk == "dcu-st-mergeall" || brk == "dcu-ue-noanswer" || brk == "dcu-ue-stale" || brk == "dcu-prb-nostore" || brk == "dcu-prb-nodirty" || brk == "dcu-prb-stale" || brk == "dcu-evictr-unheld" || brk == "dcu-no-yield" || brk == "miu-ignores-level" || brk == "dcu-fill-merge-uncapped" || brk == "lead-src-clear" || brk == "lead-copy-corrupt" || brk == "copy-drift" || brk == "lead-guard-corrupt" || brk == "lead-src-corrupt" || brk == "pmov-all-lanes" || brk == "slot-field-aux" ||
                       brk == "narrow-carry" || brk == "lane-unmasked" || brk == "wide-xfer" || brk == "no-chw-mark" ||
                       brk == "xfer-unsigned" || brk == "xfer-ignored" || brk == "chw-mark-always" ||
                       brk == "ret-no-stay" || brk == "pred-taken-any" || brk == "ret-held-by-lanes" ||

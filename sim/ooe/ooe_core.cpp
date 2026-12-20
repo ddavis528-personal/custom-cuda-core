@@ -791,6 +791,15 @@ void Core::cycle(uint64_t now) {
   rlog_ = RatLog();
   roblog_ = RobLog();
   golog_ = GoLog();
+  // OI-425 (OA 704): each warp's reports on ccv_ooe_syu_bar leave in its
+  // program order (tid order), a monitor arm before a younger mwait.
+  for (const Bar &b : out.bars) {
+    uint64_t &last = bar_last_tid_[b.warp % kWarpIds];
+    if (b.tid && last && b.tid < last)
+      err("OI-425: warp %u's bar report (kind %u, tid %llu) leaves after a younger one (tid %llu)", b.warp, b.kind,
+          (unsigned long long)b.tid, (unsigned long long)last);
+    if (b.tid > last) last = b.tid;
+  }
   out.clear();
   retired.clear();
   // rob_retire_lag: the registered pick acts now, before any squash or kill
@@ -3455,6 +3464,7 @@ void Core::control() {
       s.warp_in_cta = a.warp_in_cta;
       slot_of_[a.warp % kWarpIds] = int(a.slot);
       after_notice_[a.warp % kWarpIds] = 0;   // OA 692: a relaunch or restore
+      if (a.op == kAllocLaunch) bar_last_tid_[a.warp % kWarpIds] = 0;   // OI-425: a new warp's order
       // OA 696 (2): a slot is not relaunched while its notice is queued.
       for (const Redirect &q : redirects_)
         if (q.slot == a.slot && q.epoch_only && !q.rewind)
@@ -4195,7 +4205,8 @@ void Core::retire() {
       // wait and exit, one a cycle (ccv_ooe_syu_bar is rate 1). Nothing
       // leaves before it retires, so no report is recalled.
       const bool bar_rep = (r.u.attr.serial == kSerBarrier || r.u.attr.serial == kSerArrive || r.u.shape.exit ||
-                            isWaitSer(r.u.attr.serial) || r.u.attr.serial == kSerBarInit) &&
+                            isWaitSer(r.u.attr.serial) || r.u.attr.serial == kSerBarInit ||
+                            r.u.attr.serial == kSerMonitor) &&
                            !r.fault && !r.u.cause;
       if (cfg_.bar_pend) {
         if (bar_rep && ((((bar_pv0 >> si) & 1u) && !cfg_.inject_bar_pend_overwrite) || slot_bar)) { count("stall.bar_pend"); robStop("barrier pending"); break; }
@@ -4216,10 +4227,11 @@ void Core::retire() {
         b.cta_slot = cfg_.inject_cta_slot_zero ? 0 : s.cta_slot;
         const bool wt = isWaitSer(r.u.attr.serial);
         const bool init = r.u.attr.serial == kSerBarInit;
+        const bool mon = r.u.attr.serial == kSerMonitor;   // OI-425: barrier_id, phase_mask 0
         b.kind = r.u.shape.exit ? kBarExit : r.u.attr.serial == kSerArrive ? kBarArrive
                  : r.u.attr.serial == kSerTWait ? kBarTWait : r.u.attr.serial == kSerMWait ? kBarMWait
-                 : init ? kBarInit : r.u.shape.pdata ? kBarWaitPhase : kBarWait;
-        b.barrier_id = r.u.shape.exit || wt ? 0
+                 : init ? kBarInit : mon ? kBarMonitor : r.u.shape.pdata ? kBarWaitPhase : kBarWait;
+        b.barrier_id = r.u.shape.exit || wt || mon ? 0
                        : init ? r.u.imm & ((1u << kBarInitIdBits) - 1u) : r.u.imm;    // temporary: A-75 names the field
         b.issue_mask = r.u.group_mask;
         b.guard_mask = !r.u.shape.exit && r.u.shape.guard ? r.bar_guard : ~0u;
@@ -4236,14 +4248,22 @@ void Core::retire() {
         ++bars_picked;
         if (cfg_.bar_pend) { s.bar_pv = true; s.bar_pb = b; slot_bar = true; }
         else if (!bar_credit_) { bar_unsent_.push_back(b); count("bar.unsent_injected"); }   // the control
-        else {
+        else if (cfg_.inject_bar_monitor_reorder && mon && !mon_stash_v_) {
+          mon_stash_ = b;                       // OI-425's control: held past the warp's next report
+          mon_stash_v_ = true;
+          count("bar.monitor_reorder_injected");
+        } else {
           --bar_credit_;
           if (cfg_.rob_retire_lag) bar_deferred_.push_back(b.warp);   // unsent until the registered pick acts
-          act([this, b] { out.bars.push_back(b); if (!bar_deferred_.empty()) bar_deferred_.pop_front(); });
+          act([this, b] {
+            out.bars.push_back(b);
+            if (!bar_deferred_.empty()) bar_deferred_.pop_front();
+            if (mon_stash_v_ && mon_stash_.warp == b.warp) { bar_unsent_.push_back(mon_stash_); mon_stash_v_ = false; }
+          });
         }
         count(b.kind == kBarExit ? "bar.report.exit" : b.kind == kBarArrive ? "bar.report.arrive"
               : b.kind == kBarTWait ? "bar.report.twait" : b.kind == kBarMWait ? "bar.report.mwait"
-              : b.kind == kBarInit ? "bar.report.init"
+              : b.kind == kBarInit ? "bar.report.init" : b.kind == kBarMonitor ? "bar.report.monitor"
               : b.kind == kBarWaitPhase ? (b.held ? "bar.report.phase_held" : "bar.report.phase") : b.held ? "bar.report.wait_held" : "bar.report.wait");
         // The wait bit rises with the report (OA 666 (2)).
         if (wt) { s.wait_bit = true; s.wait_reported = false; s.wait_since = now_; }
@@ -5687,7 +5707,7 @@ bool Core::tryRename(unsigned si, const Uop &u) {
   // takes a place at rename, a faulting one too (the buffer cannot know).
   auto barOp = [](const Uop &x) {
     return x.attr.serial == kSerBarrier || x.attr.serial == kSerArrive || x.shape.exit || isWaitSer(x.attr.serial) ||
-           x.attr.serial == kSerBarInit;
+           x.attr.serial == kSerBarInit || x.attr.serial == kSerMonitor;
   };
   if (cfg_.bar_buf_depth && barOp(u)) {
     unsigned held = 0;

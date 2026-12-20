@@ -44,9 +44,9 @@ since a struct is only as settled as its least-decided field.
 | Weakest width on the channel | Channels | Fields |
 |---|---|---|
 | All decided | 29 | 67 |
-| ⚠️ Some provisional | 27 | 147 |
-| ⛔ Some preliminary | 14 | 159 |
-| **Total** | **70** | **373** |
+| ⚠️ Some provisional | 27 | 151 |
+| ⛔ Some preliminary | 14 | 181 |
+| **Total** | **70** | **399** |
 
 ## What still has to be decided
 
@@ -206,6 +206,8 @@ rau → ooe · rate 1 · control
 | `squash_to_retirement` | `1` | 1 | literal |
 | **total** | | **6** | |
 
+No stall, at ooe's end: NO STALL (WA-40, from WI-106 (5): 0 stalls on all ten of RAU's outbound channels over 74 kernels at TB 1000 and TB 200): a promise the receiving block makes at its end of this channel. The receiver never asserts stall; it takes what RAU sends against its credits, which remain the only backpressure. A credit the receiver holds is not a stall (on ccv_rau_rcu_mig, RCU's credit-held backpressure, RI-3 and CCV_P_TIMEOUT_BP, is unchanged). Both hosts' checker banks fail a run on any stall on the channel (no_stall, ccv_common_chk_credit), and the skeleton's kernel check fails it at the sending end (Sender::stalled); --break nostall-stall stalls every such slot for one cycle at cycle 2000 and must count exactly one stall on each.
+
 ### `ccv_ooe_rau_drained`
 
 Confirmation that only architectural state remains, with the resume PC. Migration may begin. OOE sends it only once the epoch notice it sent for the demotion (epoch_only on ccv_ooe_fet_redirect, A-74) has landed in FET, at its send cycle plus that channel's fixed latency, the same rule as its kill_ack. The guarantee that a restored warp is never fetched under an epoch older than OOE's (V-57) is then explicit rather than resting on the migration handshake's length. Every demote gets exactly one drained. REFUSED (OA's response TI-25 (2)): a demote that lands after the warp's exit has retired is refused, with no squash, no map and no rewind beats, and drained carries refused = 1; RAU cancels the demotion (no migration commands), and exited frees the slot as for any finishing warp. A demote that lands before the exit retires is an ordinary demotion, and the squash takes the exit with it. PC_KEPT (OA 469, AR 406, AR 408): pc_kept = 1 iff no instruction of the warp has retired since its tier-1 slot was allocated (launch or restore-alloc). resume_pc is then don't-care, and RAU resumes the warp at the PC it allocated the slot with: the launch start_pc, or the resume_pc it restored, which RAU's parked record keeps valid from the restore to the warp's next drained (AR 407; RAU keeps no PC register of its own). Otherwise pc_kept = 0 and resume_pc is as before. With refused = 1, pc_kept is don't-care. The architectural PC moves only when an instruction retires, so with nothing retired since the alloc it is still the alloc PC (AR 406 (2)). The models CHECK that on pc_kept = 1 the oracle's architectural PC equals the PC RAU resumes at.
@@ -234,6 +236,8 @@ rau → rcu · rate 1 · control
 | `warp_id` | `CCV_W_WARP_ID` | 5 | CCV_W_WARP_ID (arch) |
 | `direction` | `1` | 1 | literal |
 | **total** | | **6** | |
+
+No stall, at rcu's end: NO STALL (WA-40, from WI-106 (5): 0 stalls on all ten of RAU's outbound channels over 74 kernels at TB 1000 and TB 200): a promise the receiving block makes at its end of this channel. The receiver never asserts stall; it takes what RAU sends against its credits, which remain the only backpressure. A credit the receiver holds is not a stall (on ccv_rau_rcu_mig, RCU's credit-held backpressure, RI-3 and CCV_P_TIMEOUT_BP, is unchanged). Both hosts' checker banks fail a run on any stall on the channel (no_stall, ccv_common_chk_credit), and the skeleton's kernel check fails it at the sending end (Sender::stalled); --break nostall-stall stalls every such slot for one cycle at cycle 2000 and must count exactly one stall on each.
 
 ### `ccv_rcu_pca_mig`
 
@@ -302,6 +306,8 @@ rau → fet · rate 1 · control
 | `code_bounds` | `2*(CCV_ADDR_BITS-CCV_L_PAGE_SHIFT)` | 64 | CCV_ADDR_BITS (isa); CCV_L_PAGE_SHIFT (arch) |
 | **total** | | **80** | |
 
+No stall, at fet's end: NO STALL (WA-40, from WI-106 (5): 0 stalls on all ten of RAU's outbound channels over 74 kernels at TB 1000 and TB 200): a promise the receiving block makes at its end of this channel. The receiver never asserts stall; it takes what RAU sends against its credits, which remain the only backpressure. A credit the receiver holds is not a stall (on ccv_rau_rcu_mig, RCU's credit-held backpressure, RI-3 and CCV_P_TIMEOUT_BP, is unchanged). Both hosts' checker banks fail a run on any stall on the channel (no_stall, ccv_common_chk_credit), and the skeleton's kernel check fails it at the sending end (Sender::stalled); --break nostall-stall stalls every such slot for one cycle at cycle 2000 and must count exactly one stall on each.
+
 ### `ccv_pca_rau_mig_done`
 
 A migration has landed, either way. direction 0: a demotion, PCA holds the warp's 17 rows (one place) from RCU and its PCs from FET for warp_id, and RAU may reallocate the warp's slot. direction 1: a restore, every row PCA sent to RCU on ccv_pca_rcu_mig has had its credit back, so RCU has written it, and PCA has sent the PC groups to FET; RAU may activate the warp. PCA sends it only once the last row's credit is back: a row sent but still in RCU's receiver, waiting for the warp's map, is not written, and a warp activated on it could read the row before it lands. Done means written (TI-13). One ack from the block that sees both halves, rather than one from each sender (arch open A-3; the restore COMMAND is Q-39). UE (WA-17 (2), WA-27 (1)): set only on a restore's done (direction 1). On an uncorrectable error PCA stops the restore's rows at the bad row and sends this done with ue 1; RAU never sends the warp's activate and starts the machine-check kill (kill mask all ones, the seven acks but MIU's), then launches nothing until reset. CRU latches MACHINE_CHECK from ccv_pca_cru_err.
@@ -329,6 +335,8 @@ rau → pca · rate 1 · control
 | `direction` | `1` | 1 | literal |
 | `pca_place` | `CCV_W_PCA_PLACE` | 5 | CCV_W_PCA_PLACE (arch) |
 | **total** | | **11** | |
+
+No stall, at pca's end: NO STALL (WA-40, from WI-106 (5): 0 stalls on all ten of RAU's outbound channels over 74 kernels at TB 1000 and TB 200): a promise the receiving block makes at its end of this channel. The receiver never asserts stall; it takes what RAU sends against its credits, which remain the only backpressure. A credit the receiver holds is not a stall (on ccv_rau_rcu_mig, RCU's credit-held backpressure, RI-3 and CCV_P_TIMEOUT_BP, is unchanged). Both hosts' checker banks fail a run on any stall on the channel (no_stall, ccv_common_chk_credit), and the skeleton's kernel check fails it at the sending end (Sender::stalled); --break nostall-stall stalls every such slot for one cycle at cycle 2000 and must count exactly one stall on each.
 
 ### `ccv_miu_rau_ready`
 
@@ -466,6 +474,8 @@ rau → spm · rate 1 · control
 | `spm_base` | `CCV_W_SPM_ADDR` | 17 | CCV_W_SPM_ADDR (arch) |
 | `spm_limit` | `CCV_W_SPM_ADDR` | 17 | CCV_W_SPM_ADDR (arch) |
 | **total** | | **34** | |
+
+No stall, at spm's end: NO STALL (WA-40, from WI-106 (5): 0 stalls on all ten of RAU's outbound channels over 74 kernels at TB 1000 and TB 200): a promise the receiving block makes at its end of this channel. The receiver never asserts stall; it takes what RAU sends against its credits, which remain the only backpressure. A credit the receiver holds is not a stall (on ccv_rau_rcu_mig, RCU's credit-held backpressure, RI-3 and CCV_P_TIMEOUT_BP, is unchanged). Both hosts' checker banks fail a run on any stall on the channel (no_stall, ccv_common_chk_credit), and the skeleton's kernel check fails it at the sending end (Sender::stalled); --break nostall-stall stalls every such slot for one cycle at cycle 2000 and must count exactly one stall on each.
 
 ### `ccv_spm_rau_zero_done`
 
@@ -742,10 +752,15 @@ mlc → dcu · rate 1 · memory
 | Field | Width expression | Bits | Source |
 |---|---|---|---|
 | `req_id` | `CCV_P_W_REQ_DCU_MLC` | 7 ⚠️ | CCV_P_W_REQ_DCU_MLC (provisional) |
+| `req_id_k1` | — | — | **OPEN — see below** |
+| `req_id_k2` | — | — | **OPEN — see below** |
 | `line_data` | `8*CCV_P_LINE_BYTES` | 1024 ⚠️ | CCV_P_LINE_BYTES (provisional) |
 | `ownership` | `1` | 1 | literal |
 | `miss` | `1` | 1 | literal |
-| **total** | | **1033** | ⚠️ 1031 provisional |
+| `valid_k1` | — | — | **OPEN — see below** |
+| `valid_k2` | — | — | **OPEN — see below** |
+
+Lead fields (driven with valid, a cycle ahead of the rest): `valid_k1`, `valid_k2`.
 
 ### `ccv_mlc_dcu_probe`
 
@@ -814,6 +829,8 @@ rau → fet · rate 1 · control
 | `live_mask` | `CCV_W_LANE_MASK` | 32 | CCV_W_LANE_MASK (isa) |
 | **total** | | **178** | ⚠️ 3 provisional |
 
+No stall, at fet's end: NO STALL (WA-40, from WI-106 (5): 0 stalls on all ten of RAU's outbound channels over 74 kernels at TB 1000 and TB 200): a promise the receiving block makes at its end of this channel. The receiver never asserts stall; it takes what RAU sends against its credits, which remain the only backpressure. A credit the receiver holds is not a stall (on ccv_rau_rcu_mig, RCU's credit-held backpressure, RI-3 and CCV_P_TIMEOUT_BP, is unchanged). Both hosts' checker banks fail a run on any stall on the channel (no_stall, ccv_common_chk_credit), and the skeleton's kernel check fails it at the sending end (Sender::stalled); --break nostall-stall stalls every such slot for one cycle at cycle 2000 and must count exactly one stall on each.
+
 ### `ccv_rau_ooe_alloc`
 
 What RAU tells OOE about a warp's residency (A-64, A-65). alloc_op: 0 free, 1 launch, 2 restore-allocate, 3 restore-activate. Launch: OOE maps the warp's 16 architectural GPRs and 4 predicates to the hardwired zero registers (CCV_P_PHYS_ZERO, CCV_P_PRED_ZERO), so no zeroing traffic is sent and the warp may issue at once. Restore-allocate, before the PCA transfer: OOE allocates 16 GPRs and 4 predicates from the slot's reservation, so it never waits, and sends ccv_ooe_rcu_map with direction 1. Restore-activate, after ccv_pca_rau_mig_done: only now may the warp rename and issue. A single activation message would deadlock, since PCA's rows need the map and the map would need the activation. Free: the warp's state is released. tier1_id is the tier-1 slot RAU placed the warp in; OOE keeps its warp-to-slot table from it, which indexes the ROB, rob_tag's slot field, the per-slot reservations and the checkpoint-free bitmap, so ccv_dec_ooe_uop needs no slot field. Identity: ctaid and warp_in_cta, which OOE shadows so it can put srd's value in the immediate at issue (Q-38, A-25). RAU allocates no physical registers: OOE's global free lists do, from a reservation held per tier-1 slot whether occupied or not, so activation never waits and no credit is withheld (A-30, A-49). RAU's table is indexed by warp slot, which does not change while a warp parks, so identity stays out of the parked context by design. BARRIERS (IS-16, ISA v1.9 O-59): on a launch and on a restore-allocate, barrier_count is the warp's CTA's allocated barrier count, 0 to 16. OOE holds it in the tier-1 slot's state and raises F-BARRIER at dispatch for a barrier instruction whose ID is at or above it, so a faulting reference never reaches SYU. It rides restore-allocate too because a restored warp can land in a different slot, and RAU, which owns the CTA's allocation, is the one holder that survives demotion (OA's response IS-16). CTA SLOT (TI-34, AR's and OA's responses): on a launch and on a restore-allocate, cta_slot is the CTA slot RAU gave the warp's CTA. OOE holds it per tier-1 slot, beside barrier_count, and stamps it onto ccv_ooe_miu_memop, ccv_ooe_syu_bar and ccv_ooe_cru_fault, whose per-CTA state (F-SHARED's and F-RO's bounds, the launch-slot windows, SYU's barrier counts) is indexed by it. A parked warp keeps its CTA slot at RAU, so a restore-allocate carries it again and nothing migrates. Don't-care on free and restore-activate.
@@ -830,6 +847,8 @@ rau → ooe · rate 1 · control
 | `barrier_count` | `CCV_L_W_BAR_COUNT` | 5 | CCV_L_W_BAR_COUNT (isa) |
 | `cta_slot` | `CCV_P_W_CTA_SLOT` | 3 ⚠️ | CCV_P_W_CTA_SLOT (provisional) |
 | **total** | | **54** | ⚠️ 3 provisional |
+
+No stall, at ooe's end: NO STALL (WA-40, from WI-106 (5): 0 stalls on all ten of RAU's outbound channels over 74 kernels at TB 1000 and TB 200): a promise the receiving block makes at its end of this channel. The receiver never asserts stall; it takes what RAU sends against its credits, which remain the only backpressure. A credit the receiver holds is not a stall (on ccv_rau_rcu_mig, RCU's credit-held backpressure, RI-3 and CCV_P_TIMEOUT_BP, is unchanged). Both hosts' checker banks fail a run on any stall on the channel (no_stall, ccv_common_chk_credit), and the skeleton's kernel check fails it at the sending end (Sender::stalled); --break nostall-stall stalls every such slot for one cycle at cycle 2000 and must count exactly one stall on each.
 
 ### `ccv_ooe_rau_status`
 
@@ -884,6 +903,8 @@ rau → miu · rate 1 · control
 | `local_base` | `CCV_W_VA - 16` | 48 | CCV_W_VA (arch) |
 | **total** | | **277** | ⚠️ 3 provisional |
 
+No stall, at miu's end: NO STALL (WA-40, from WI-106 (5): 0 stalls on all ten of RAU's outbound channels over 74 kernels at TB 1000 and TB 200): a promise the receiving block makes at its end of this channel. The receiver never asserts stall; it takes what RAU sends against its credits, which remain the only backpressure. A credit the receiver holds is not a stall (on ccv_rau_rcu_mig, RCU's credit-held backpressure, RI-3 and CCV_P_TIMEOUT_BP, is unchanged). Both hosts' checker banks fail a run on any stall on the channel (no_stall, ccv_common_chk_credit), and the skeleton's kernel check fails it at the sending end (Sender::stalled); --break nostall-stall stalls every such slot for one cycle at cycle 2000 and must count exactly one stall on each.
+
 ### `ccv_ooe_syu_bar`
 
 Barrier reports at retire (TI-40: AR's revs 161-164, OA's revs 200-204, DA 2026-10-23). OOE sends one for every retired bar.arrive, bar.wait and bar.wait.phase, and for every retired exit, partial or final; nothing leaves OOE before it retires, so no report is recalled. bar_kind: 0 arrive, 1 wait, 2 wait.phase, 3 exit, 4 a timed wait (nanowait), 5 a monitored wait (mwait) (PF-63/64, OA 665, TI-802; O-97), 6 a monitor arm (monitor, serial 8) and 7 a barrier init (bar.init, serial 9; TI-862 (9), OI-424, OI-425): the waiting lanes are issue_mask & guard_mask, which park at FET as a diverged barrier wait's do, and SYU releases them per lane on ccv_syu_fet_rel, at a wake or at once (mwait with no armed monitor, or with its wake-pending bit set). Each wait's operand, the lowest executing lane's, is an overlay on phase_mask: wait_count, nanowait's count (kind 4), and mwait_bound, mwait's bound (kind 5; 0, none). issue_mask is the uop's issue group; guard_mask its guard's lanes (all ones for an unguarded uop): an arrive's arriving lanes are issue_mask & guard_mask, an exit's exiting lanes issue_mask. A wait's lanes ask SYU for its answer; wait.phase's phase_mask is each lane's expected phase, its predicate source read at issue (O-27). A barrier init sets barrier_id's count at once (O-74): its phase completes on the init_count-th arrival, arrivals past it the next phase's, and 0 restores the every-live-lane rule; issue_mask and guard_mask are don't-care on it, as on a monitor arm, which tells SYU the warp has a monitor armed. held (DA's PF-44 variant, AR's rev 163/164): the wait carried FET's all_waiting mark, so its warp is converged and OOE holds rename behind it; SYU answers a held wait on ccv_syu_ooe_rel and every other wait per lane on ccv_syu_fet_rel. barrier_id is don't-care on an exit. SYU keeps the arrived lanes per (warp context, barrier id) and the live lanes per context, from the launch and the exits (SYU spec rev 7). A warp may be demoted while waiting, so the table tracks non-resident warps.
@@ -918,6 +939,8 @@ rau → syu · rate 1 · control
 | `warp_id` | `CCV_W_WARP_ID` | 5 | CCV_W_WARP_ID (arch) |
 | `last_lanes` | `CCV_W_LANE_IDX` | 5 | CCV_W_LANE_IDX (arch) |
 | **total** | | **58** | ⚠️ 3 provisional |
+
+No stall, at syu's end: NO STALL (WA-40, from WI-106 (5): 0 stalls on all ten of RAU's outbound channels over 74 kernels at TB 1000 and TB 200): a promise the receiving block makes at its end of this channel. The receiver never asserts stall; it takes what RAU sends against its credits, which remain the only backpressure. A credit the receiver holds is not a stall (on ccv_rau_rcu_mig, RCU's credit-held backpressure, RI-3 and CCV_P_TIMEOUT_BP, is unchanged). Both hosts' checker banks fail a run on any stall on the channel (no_stall, ccv_common_chk_credit), and the skeleton's kernel check fails it at the sending end (Sender::stalled); --break nostall-stall stalls every such slot for one cycle at cycle 2000 and must count exactly one stall on each.
 
 ### `ccv_ooe_cru_fault`
 
@@ -1162,6 +1185,8 @@ miu → dcu · rate 4 · memory
 | Field | Width expression | Bits | Source |
 |---|---|---|---|
 | `req_id` | `CCV_P_W_REQ_MIU_DCU` | 8 ⚠️ | CCV_P_W_REQ_MIU_DCU (provisional) |
+| `req_id_k1` | — | — | **OPEN — see below** |
+| `req_id_k2` | — | — | **OPEN — see below** |
 | `phys_addr` | `CCV_P_W_PA` | 48 ⚠️ | CCV_P_W_PA (provisional) |
 | `size` | `CCV_W_ACCESS_SIZE` | 3 | CCV_W_ACCESS_SIZE (arch) |
 | `coh_op` | `CCV_L_W_COH_OP` | 4 ⛔ | CCV_L_W_COH_OP (preliminary, churn med) |
@@ -1169,12 +1194,31 @@ miu → dcu · rate 4 · memory
 | `write_data` | `CCV_W_DATA` | 1024 | CCV_W_DATA (isa) |
 | `byte_mask` | `CCV_W_DATA/8` | 128 | CCV_W_DATA (isa) |
 | `lead_set_index` | `CCV_W_DCU_SET` | 9 ⚠️ | CCV_W_DCU_SET (tunable) |
+| `lead_set_index_k1` | — | — | **OPEN — see below** |
+| `lead_set_index_k2` | — | — | **OPEN — see below** |
+| `lead_set_index_k3` | — | — | **OPEN — see below** |
+| `lead_set_index_k4` | — | — | **OPEN — see below** |
+| `lead_set_index_k5` | — | — | **OPEN — see below** |
+| `lead_set_index_k6` | — | — | **OPEN — see below** |
+| `lead_set_index_k7` | — | — | **OPEN — see below** |
+| `lead_set_index_k8` | — | — | **OPEN — see below** |
 | `drop` | `1` | 1 | literal |
+| `drop_k1` | — | — | **OPEN — see below** |
+| `drop_k2` | — | — | **OPEN — see below** |
 | `pa_fold` | `CCV_W_PA_FOLD` | 3 ⚠️ | CCV_W_PA_FOLD (tunable) |
+| `pa_fold_k1` | — | — | **OPEN — see below** |
+| `pa_fold_k2` | — | — | **OPEN — see below** |
 | `arm` | `1` | 1 | literal |
-| **total** | | **1230** | ⛔ 4 preliminary, ⚠️ 68 provisional |
+| `valid_k1` | — | — | **OPEN — see below** |
+| `valid_k2` | — | — | **OPEN — see below** |
+| `valid_k3` | — | — | **OPEN — see below** |
+| `valid_k4` | — | — | **OPEN — see below** |
+| `valid_k5` | — | — | **OPEN — see below** |
+| `valid_k6` | — | — | **OPEN — see below** |
+| `valid_k7` | — | — | **OPEN — see below** |
+| `valid_k8` | — | — | **OPEN — see below** |
 
-Lead fields (driven with valid, a cycle ahead of the rest): `lead_set_index`.
+Lead fields (driven with valid, a cycle ahead of the rest): `lead_set_index`, `lead_set_index_k1`, `lead_set_index_k2`, `lead_set_index_k3`, `lead_set_index_k4`, `lead_set_index_k5`, `lead_set_index_k6`, `lead_set_index_k7`, `lead_set_index_k8`, `valid_k1`, `valid_k2`, `valid_k3`, `valid_k4`, `valid_k5`, `valid_k6`, `valid_k7`, `valid_k8`.
 
 ### `ccv_dcu_mlc_req`
 
@@ -1276,6 +1320,8 @@ rau → cru · rate 1 · control
 | `grid_tag` | `CCV_L_W_GRID_SEL` | 8 ⛔ | CCV_L_W_GRID_SEL (preliminary, churn med) |
 | `grid_cause` | `3` | 3 | literal |
 | **total** | | **13** | ⛔ 8 preliminary |
+
+No stall, at cru's end: NO STALL (WA-40, from WI-106 (5): 0 stalls on all ten of RAU's outbound channels over 74 kernels at TB 1000 and TB 200): a promise the receiving block makes at its end of this channel. The receiver never asserts stall; it takes what RAU sends against its credits, which remain the only backpressure. A credit the receiver holds is not a stall (on ccv_rau_rcu_mig, RCU's credit-held backpressure, RI-3 and CCV_P_TIMEOUT_BP, is unchanged). Both hosts' checker banks fail a run on any stall on the channel (no_stall, ccv_common_chk_credit), and the skeleton's kernel check fails it at the sending end (Sender::stalled); --break nostall-stall stalls every such slot for one cycle at cycle 2000 and must count exactly one stall on each.
 
 ### `ccv_ext_exb_in`
 
