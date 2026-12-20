@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=80 exported=2026-12-20 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 80 on 2026-12-20 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=81 exported=2026-12-20 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 81 on 2026-12-20 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # DEC — decode
 
@@ -539,6 +539,13 @@ D15 wins over D13 items 1, 4, 6, 7 and 9, and over D14 item 2. EI’s data: chec
 - **The in-scope fixes, measured next:** smn’s fanout (about 200 through one inverter), the copies storing pop and flag apart, and per-group copies of the slot’s own none. EI estimates 1–2 NGD each. The fanout split (28.5 against 22.4) says to look hard at fanout first: replicate any high-fanout point whose cone is narrow.
 - **Priced in the model, not built:** two cuts that move cycles, each of which removes a composition level. (α) m2 from a flop: p+2 and p+3 send against the previous cycle’s composition of p+1 and p+2, and hold a cycle when it is stale. (β) The walk capped at two slots a cycle. For each, EI reports S1, the 74 kernels, single-warp and multi-warp, and the loop’s NGD from the RTL estimate.
 - **To AR now, as FA-38.** Rev 76 and 77 rule out a budget, a waiver and added latency at FA’s level, and both (α) and (β) add cycles. If the in-scope fixes do not reach 25, AR chooses among: (α) or (β) at their measured cost, under Daniel’s S1 bar; a declared exception for the residual over 25; or a structural option AR names. FA recommends the cheapest that holds the rules: a cut that costs S1 0.2% or less, otherwise the exception.
+
+**AR’s structure first (AR 585, FA-38; FA, 2026-12-20).** These steps update rev 80’s order and who decides what.
+
+- **(γ) first: Shannon-expand the back of the loop.** Every term after the composition that depends only on the composed result and on flopped state is computed per candidate, off the loop, from the sm flops and the slot’s own flops. That covers the flags’ count, the pointer and nf selects, and bz/none. Each candidate map arrives with its pop/pointer/nf outcome for each case of the composition, so the walk composes outcomes, not maps, and ends in an and-or select of precomputed one-hots (about 2–3 NGD where 5 stood). If the walk is rotated by the pointer p inside the loop, compute it per absolute start slot (4 copies) and select by p’s one-hot last. It is structural, so no cycle may move.
+- **Fanout to 4 or less per leaf** for every copy, with copies per 4-bit group where CG allows (DCGE at least 75% holds; more flops are fine).
+- **Order:** (γ) with the fanout fixes, then (α), then (β). EI builds (γ) and the fanout fixes. EI prices (α) and (β) in the model, reporting S1, the 74 kernels, single-warp and multi-warp, the loop’s NGD and the flop count.
+- **Who decides:** (α) or (β) goes by Daniel’s bar on S1: up to 0.2% is FA’s, 0.2–0.5% is Daniel’s, with the 74 kernels and multi-warp reported beside it. An exception to 25 NGD on a flop-to-flop loop is Daniel’s alone, put to him by AR on FA’s numbers. This corrects rev 80’s last bullet.
 
 **Contracts set before the block's session (AR, 2026-10-23).**
 
