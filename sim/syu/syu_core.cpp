@@ -1603,7 +1603,11 @@ void Core::barStart() {
     t.m_v = 1; t.m_arr = m_.r.kind == kArrive; t.m_ext = m_.r.kind == kExit;
     t.m_warp = uint8_t(m_.r.warp); t.m_slot = uint8_t(m_.r.slot % kSlots); t.m_id = uint8_t(m_.r.id % kIds);
     if (m_.r.kind == kExit) t.m_lanes = m_.r.issue & m_.r.guard;
-    t.m_nxf = m_.r.kind == kArrive && m_.phases > 1 && m_.phases == m_.phases_done + 2;
+    // The final phase may be next: exact while M holds, and at M's first
+    // cycle any arrive of two phases or more (cnt flops it from X's p and
+    // need alone, S18's split; a lead, so wide is safe).
+    t.m_nxf = m_.r.kind == kArrive && m_.phases > 1 &&
+              (m_.phases_done == 0 || m_.phases == m_.phases_done + 2);
     t.m_kind = uint8_t(m_.r.kind);
     if (m_.r.kind == kArrive) {
       t.m_new = uint8_t(pop(m_.r.issue & m_.r.guard & ~m_.seg_old));

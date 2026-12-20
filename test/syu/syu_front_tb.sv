@@ -10,6 +10,7 @@ module syu_front_tb #(
   localparam int IW  = ccv_params_pkg::CCV_W_BAR_ID,         // 4
   localparam int LM  = ccv_params_pkg::CCV_W_LANE_MASK,      // 32
   localparam int EW  = ccv_params_pkg::CCV_W_BAR_ENTRY,      // 6
+  localparam int NBE = 1 << EW,                             // 64 barrier entries
   localparam int BCW = ccv_params_pkg::CCV_L_W_BAR_COUNT,    // 5
   localparam int LIW = ccv_params_pkg::CCV_W_LANE_IDX,       // 5
   localparam int ICW = ccv_params_pkg::CCV_W_BAR_INIT_COUNT, // 10
@@ -53,6 +54,7 @@ module syu_front_tb #(
   output logic [LM-1:0]         fxax_o_cb01h,
   output logic                  fxhd_o_cb01h,
   output logic [EW-1:0]         fxent_o_cb01h,       // base[slot] + id
+  output logic [NBE-1:0]    fxoh_o_cb01h,        // the entry, one-hot
   output logic [NW-1:0]         xhit_o_cb01h,        // fx's context, when its kind changes one
   output logic [NW-1:0]         xr_o_cb01h,          // fx's context, when it reserves (ans)
   // bar's array read: the queue's head and the landing flop.

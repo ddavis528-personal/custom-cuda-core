@@ -33,6 +33,8 @@ module syu_bar_cnt_tb #(
   input  logic [LM-1:0]        fxgu_cb00h,
   input  logic [CW-1:0]        fxax_cb00h,      // an init's n (aux's low bits)
   input  logic [EW-1:0]        fxent_cb00h,     // base[slot] + id
+  input  logic [PW-1:0]        fxp_cb00h,       // popcount(issue & guard)
+  input  logic [NE-1:0]        fxoh_cb00h,      // the entry, one-hot (front's)
   input  logic [1:0]           o1k_cb00h,       // O1 holds an op 0 [0] or an op 1 [1]
   input  logic [SW-1:0]        o1sl_cb00h,
   input  logic [EW-1:0]        o1bs_cb00h,
@@ -100,7 +102,8 @@ module syu_bar_cnt_tb #(
   output logic                 c1fin_tb,
   output logic                 c2v_tb,
   output logic                 mmore_tb,
-  output logic                 minz_tb
+  output logic                 minz_tb,
+  output logic [3:0]           fwdk_tb          // M's forward to X: default, count, final phase, init
 );
   syu_bar_cnt u (.*);
   assign n_tb     = u.n_q_cb01h;
@@ -118,6 +121,7 @@ module syu_bar_cnt_tb #(
   assign c1fst_tb = u.c1fst_q_cb01h;
   assign c1fin_tb = u.c1fin_q_cb01h;
   assign c2v_tb   = u.c2v_q_cb01h;
-  assign mmore_tb = u.mmore_cb01h;
+  assign mmore_tb = u.mcph_cb01h && u.more_cb01h;
   assign minz_tb  = u.mnw_cb01h && u.minn_q_cb01h == '0;   // an init writes n = 0
+  assign fwdk_tb  = {u.mnw_cb01h, u.mfin_cb01h, u.mcn0_cb01h, u.mda_cb01h} & {4{u.fwd_cb01h}};
 endmodule

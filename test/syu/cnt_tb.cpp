@@ -53,12 +53,13 @@ struct Cov {
 };
 enum {
   kDflt, kCounted, kPhaseMore, kPhaseFinal, kInitZero, kInitClr, kInitSet, kExitChk, kApply, kYield,
-  kHead, kOp0, kOp1, kFwdM, kKillM, kNCov
+  kHead, kOp0, kOp1, kFwdM, kFwdDflt, kFwdCnt, kFwdFin, kFwdInit, kKillM, kNCov
 };
 Cov g_cov[kNCov] = {{"default_complete", 0}, {"counted", 0},       {"phase_more", 0},  {"phase_final", 0},
                     {"init_n0", 0},          {"init_complete", 0}, {"init_set", 0},    {"exit_check", 0},
                     {"drain_apply", 0},      {"drain_yield", 0},   {"drain_head", 0},  {"op0", 0},
-                    {"op1", 0},              {"x_fwd_m", 0},       {"kill_m", 0, false}};
+                    {"op1", 0},              {"x_fwd_m", 0},       {"fwd_default", 0}, {"fwd_count", 0},
+                    {"fwd_final", 0},        {"fwd_init", 0},      {"kill_m", 0, false}};
 
 // A field of a wide (or narrow) Verilator signal.
 template <class W> uint32_t bits(const W &w, unsigned lo, unsigned n) {
@@ -107,7 +108,8 @@ struct Bench {
   void zero() {
     m->kin_cb00h = 0; m->kinm_cb00h = 0; m->vb_cb00h = 0; m->qne_cb00h = 0;
     m->fxv_cb00h = 0; m->fxw_cb00h = 0; m->fxsl_cb00h = 0; m->fxid_cb00h = 0; m->fxkd_cb00h = 0;
-    m->fxis_cb00h = 0; m->fxgu_cb00h = 0; m->fxax_cb00h = 0; m->fxent_cb00h = 0;
+    m->fxis_cb00h = 0; m->fxgu_cb00h = 0; m->fxax_cb00h = 0; m->fxent_cb00h = 0; m->fxp_cb00h = 0;
+    m->fxoh_cb00h = 1;
     m->o1k_cb00h = 0; m->o1sl_cb00h = 0; m->o1bs_cb00h = 0; m->o1ct_cb00h = 0;
     m->o2v_cb00h = 0; m->o2op_cb00h = 0; m->o2sl_cb00h = 0; m->o2mk_cb00h = 0; m->o2bs_cb00h = 0; m->o2ct_cb00h = 0;
     m->mv_cb00h = 0; m->mar_cb00h = 0; m->mex_cb00h = 0; m->min_cb00h = 0; m->mw_cb00h = 0; m->msl_cb00h = 0;
@@ -174,6 +176,8 @@ void drive(Bench &b, const BarRec &R, const BarRec *N, const BarRec *P) {
   m->fxv_cb00h = R.fx_v; m->fxw_cb00h = R.fx_warp; m->fxsl_cb00h = R.fx_slot; m->fxid_cb00h = R.fx_id;
   m->fxkd_cb00h = R.fx_kind; m->fxis_cb00h = R.fx_issue; m->fxgu_cb00h = R.fx_guard;
   m->fxax_cb00h = R.fx_aux & 0x3ffu; m->fxent_cb00h = entOf(R, R.fx_slot, R.fx_id);
+  m->fxp_cb00h = __builtin_popcount(R.fx_issue & R.fx_guard);
+  m->fxoh_cb00h = uint64_t(1) << m->fxent_cb00h;
   m->o1k_cb00h = R.o1_k; m->o1sl_cb00h = R.o1_slot; m->o1bs_cb00h = R.o1_base; m->o1ct_cb00h = R.o1_count & 31u;
   m->o2v_cb00h = R.o2_v; m->o2op_cb00h = R.o2_v ? 1u << (R.o2_op & 3u) : 0; m->o2sl_cb00h = R.o2_slot;
   m->o2mk_cb00h = R.o2_mask; m->o2bs_cb00h = R.o2_base; m->o2ct_cb00h = R.o2_count & 31u;
@@ -289,6 +293,7 @@ void replay(Bench &b, const std::vector<BarRec> &recs, const std::string &name, 
     drive(b, R, N, P);
     b.half(0);
     const bool more = b.m->mmore_tb, initz = b.m->minz_tb;
+    const unsigned fwdk = b.m->fwdk_tb;
     b.half(1);
     ++b.cycles;
     checkEnd(b, R);
@@ -307,6 +312,8 @@ void replay(Bench &b, const std::vector<BarRec> &recs, const std::string &name, 
     if (R.o2_v && R.o2_op == 0) ++g_cov[kOp0].n;
     if (R.o2_v && R.o2_op == 1) ++g_cov[kOp1].n;
     if (R.fx_v && R.m_v && R.fx_slot == R.m_slot && R.fx_id == R.m_id) ++g_cov[kFwdM].n;
+    for (unsigned k = 0; k != 4; ++k)
+      if (fwdk >> k & 1u) ++g_cov[kFwdDflt + k].n;
     if (R.kin_v && N && R.m_v && !N->m_v) ++g_cov[kKillM].n;
   }
   b.zero();

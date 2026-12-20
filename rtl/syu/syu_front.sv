@@ -69,6 +69,7 @@ module syu_front #(
   localparam int IW  = ccv_params_pkg::CCV_W_BAR_ID,         // 4
   localparam int LM  = ccv_params_pkg::CCV_W_LANE_MASK,      // 32
   localparam int EW  = ccv_params_pkg::CCV_W_BAR_ENTRY,      // 6
+  localparam int NBE = 1 << EW,                             // 64 barrier entries
   localparam int BCW = ccv_params_pkg::CCV_L_W_BAR_COUNT,    // 5
   localparam int LIW = ccv_params_pkg::CCV_W_LANE_IDX,       // 5
   localparam int ICW = ccv_params_pkg::CCV_W_BAR_INIT_COUNT, // 10
@@ -112,6 +113,7 @@ module syu_front #(
   output logic [LM-1:0]         fxax_o_cb01h,
   output logic                  fxhd_o_cb01h,
   output logic [EW-1:0]         fxent_o_cb01h,       // base[slot] + id
+  output logic [NBE-1:0]    fxoh_o_cb01h,        // the entry, one-hot (cnt's select)
   output logic [NW-1:0]         xhit_o_cb01h,        // fx's context, when its kind changes one
   output logic [NW-1:0]         xr_o_cb01h,          // fx's context, when it reserves a cru credit (ans; S18)
   // bar's array read: the queue's head and the landing flop.
@@ -305,7 +307,7 @@ module syu_front #(
   always_ff @(posedge syu_core_clk) begin
     if (rst_r01h) begin
       ag_q_cb01h <= '0;
-      yq_q_cb01h <= NE'(1);
+      yq_q_cb01h <= NBE'(1);
     end else if (ag_en_cb01h) begin
       ag_q_cb01h <= ag_n_cb01h;
       yq_q_cb01h <= yq_n_cb01h;
@@ -472,11 +474,14 @@ module syu_front #(
   // The oldest report's fields (AND-OR on sd).
   logic [BPW-1:0] sb_cb01h;
   logic [EW-1:0]  se_cb01h;
+  logic [NBE-1:0] seoh_cb01h;   // se one-hot: each candidate's decoded, then sd
   logic           scru_cb01h, sla_cb01h, schg_cb01h, skm_cb01h;
   always_comb begin
     sb_cb01h = '0;
     se_cb01h = '0;
+    seoh_cb01h = {{(NBE-1){1'b0}}, !(|sd_cb01h)};   // none: se's 0
     for (int i = 0; i < NB; i++) begin
+      seoh_cb01h |= (NBE'(1) << ent_cb01h[EW*i +: EW]) & {NBE{sd_cb01h[i]}};
       sb_cb01h |= bp_cb01h[BPW*i +: BPW] & {BPW{sd_cb01h[i]}};
       se_cb01h |= ent_cb01h[EW*i +: EW] & {EW{sd_cb01h[i]}};
     end
@@ -553,6 +558,7 @@ module syu_front #(
   logic [LM-1:0]  fxis_q_cb01h, fxgu_q_cb01h, fxax_q_cb01h;
   logic           fxhd_q_cb01h;
   logic [EW-1:0]  fxent_q_cb01h;
+  logic [NBE-1:0] fxoh_q_cb01h;
   logic           fxd_en_cb01h;
   assign fxd_en_cb01h = vb_q_cb01h || (|bv_q_cb01h);
   always_ff @(posedge syu_core_clk) begin
@@ -568,6 +574,7 @@ module syu_front #(
       fxax_q_cb01h  <= '0;
       fxhd_q_cb01h  <= 1'b0;
       fxent_q_cb01h <= '0;
+      fxoh_q_cb01h  <= NBE'(1);
     end else if (fxd_en_cb01h) begin
       // A held fx takes its own value back (AND-OR).
       fxw_q_cb01h   <= (fxw_q_cb01h & {WW{hold_d_cb01h}})   | (sb_cb01h[B_WP +: WW] & {WW{!hold_d_cb01h}});
@@ -581,6 +588,7 @@ module syu_front #(
       fxax_q_cb01h  <= (fxax_q_cb01h & {LM{hold_d_cb01h}})  | (sb_cb01h[B_PH +: LM] & {LM{!hold_d_cb01h}});
       fxhd_q_cb01h  <= (fxhd_q_cb01h && hold_d_cb01h)        || (sb_cb01h[0] && !hold_d_cb01h);
       fxent_q_cb01h <= (fxent_q_cb01h & {EW{hold_d_cb01h}}) | (se_cb01h & {EW{!hold_d_cb01h}});
+      fxoh_q_cb01h  <= (fxoh_q_cb01h & {NBE{hold_d_cb01h}}) | (seoh_cb01h & {NBE{!hold_d_cb01h}});
     end
   end
 
@@ -852,6 +860,7 @@ module syu_front #(
   assign fxax_o_cb01h  = fxax_q_cb01h;
   assign fxhd_o_cb01h  = fxhd_q_cb01h;
   assign fxent_o_cb01h = fxent_q_cb01h;
+  assign fxoh_o_cb01h  = fxoh_q_cb01h;
   assign xhit_o_cb01h  = xhit_q_cb01h;
   assign xr_o_cb01h    = xr_q_cb01h;
   assign qne_o_cb01h   = qne_k_cb01h;
@@ -881,6 +890,7 @@ module syu_front #(
   // A landing message always finds a free entry (the credits).
   `CCV_ASSERT(syu_front_o1_copy, o1sl_k_cb01h == o1sl_q_cb01h && o1bs_k_cb01h == o1bs_q_cb01h &&
                                  o1ct_k_cb01h == o1ct_q_cb01h)
+  `CCV_ASSERT(syu_front_fxoh, fxoh_q_cb01h == NBE'(1) << fxent_q_cb01h)
   `CCV_ASSERT(syu_front_bar_room, !vb_q_cb01h || !(&bv_q_cb01h))
   `CCV_ASSERT(syu_front_youngest, yq_q_cb01h == yg_cb01h)
   `CCV_ASSERT(syu_front_op_room, !vo_q_cb01h || !(&ov_q_cb01h))
