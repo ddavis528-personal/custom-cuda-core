@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=81 exported=2026-12-20 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 81 on 2026-12-20 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=82 exported=2026-12-20 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 82 on 2026-12-20 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # DEC — decode
 
@@ -546,6 +546,12 @@ D15 wins over D13 items 1, 4, 6, 7 and 9, and over D14 item 2. EI’s data: chec
 - **Fanout to 4 or less per leaf** for every copy, with copies per 4-bit group where CG allows (DCGE at least 75% holds; more flops are fine).
 - **Order:** (γ) with the fanout fixes, then (α), then (β). EI builds (γ) and the fanout fixes. EI prices (α) and (β) in the model, reporting S1, the 74 kernels, single-warp and multi-warp, the loop’s NGD and the flop count.
 - **Who decides:** (α) or (β) goes by Daniel’s bar on S1: up to 0.2% is FA’s, 0.2–0.5% is Daniel’s, with the 74 kernels and multi-warp reported beside it. An exception to 25 NGD on a flop-to-flop loop is Daniel’s alone, put to him by AR on FA’s numbers. This corrects rev 80’s last bullet.
+
+**Fanout done, (β) priced (EI-35; FA, 2026-12-20).** The fanout work takes the loop to 27.2 NGD in both units, with the logic alone at 23.5 and 23.6. That work is: smn in 16 copies, pop and flag stored apart, 4-bit select groups, and fv from flops. The residual path is cf, then the select, then w1 and the second composition, then ptr, then pon/nfo/hold, then pop and its copies: about 2.2 over. dec\_slot passes CG, with its lowest DCGE 84% medium, under one shared ct\_en.
+
+- **(α) withdrawn:** m2 is already composed beside w1, so a flopped m2 removes no level.
+- **(β) recorded:** S1 0.0%, the 74 kernels +0.591%, single-warp +0.354%, multi-warp +2.978%, contend +6.23%, RTL 24.4/24.6. It is the fallback, not the choice, because +3% on multi-warp is a black eye that S1 does not show.
+- **(γ) next:** the residual’s back half (ptr, pon/nfo/hold, pop) is what rev 81’s Shannon expansion removes. EI builds it on the fanout work. If it reaches 25, it lands with no cycle moved. If not, (γ)’s residual and (β)’s price go to AR for Daniel.
 
 **Contracts set before the block's session (AR, 2026-10-23).**
 
