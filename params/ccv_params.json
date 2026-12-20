@@ -650,6 +650,15 @@
       "doc": "Every PC of a warp lies in one aligned window of 2^CCV_W_PC_WINDOW bytes, so a warp's lanes share the PC's bits above it and FET holds only the bits below per lane (IS-17's per-lane PCs)."
     },
     {
+      "name": "CCV_W_CODE_IMAGE",
+      "value": 24,
+      "status": "isa",
+      "isa": {"doc": "isa-v1.9-operation-map-and-encoding.md", "quote": "The block's width, 2^24\nhere, is an implementation parameter, which may grow to the window's 2^32", "value": "q[1]"},
+      "require": "CCV_W_PC_WINDOW >= CCV_W_CODE_IMAGE",
+      "source": "IS-29 (Daniel: \"Approve both, make the cap width a parameter\"; DA .154302), AR 534, AR 584; ISA v1.9 section 12.3 (O-98)",
+      "doc": "A kernel's code image is at most 2^CCV_W_CODE_IMAGE bytes and lies in one aligned block of that size, so every PC of its warps shares the bits above it, and a ret, indirect or relative target outside the block raises F-FETCH at the target PC (ISA section 12.3). FET's per-lane PC and the parked-PC and migration widths derive from it as FA names them (AR 534); RAU's launch check reads it (WA). It may grow to CCV_W_PC_WINDOW."
+    },
+    {
       "name": "CCV_W_LANE_PC",
       "value": 31,
       "status": "arch",
