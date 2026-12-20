@@ -906,12 +906,26 @@ module dec_slot
   assign spt_cd02h = smx_cd02h[DEC_W_SM +: DEC_NP];
   assign smp_cd02h = (nnp_cd02h ? dec_sm_none('0) : '0) | smy_cd02h;
   assign sm_cd02h = smp_cd02h;
-  logic [NT*DEC_W_SM-1:0] smv_cd02h;
+  // The selection twice, this module's map offering head 0 (v0) and not,
+  // its v0 choosing last: v0 is the late input (the candidates' select),
+  // and the selection reads it first, through the flags' count, then the
+  // hold, then the pop; past it, the pop reads this map only for pp.
+  dec_sm_t smi1_cd02h, smi0_cd02h;
+  logic [NT*DEC_W_SM-1:0] smv1_cd02h, smv0_cd02h;
   always_comb begin
-    smv_cd02h = sl_sm_cd02h;
-    smv_cd02h[S*DEC_W_SM +: DEC_W_SM] = smi_cd02h;
+    smi1_cd02h = smi_cd02h;
+    smi1_cd02h.v0 = 1'b1;
+    smi0_cd02h = smi_cd02h;
+    smi0_cd02h.v0 = 1'b0;
+    smv1_cd02h = sl_sm_cd02h;
+    smv1_cd02h[S*DEC_W_SM +: DEC_W_SM] = smi1_cd02h;
+    smv0_cd02h = sl_sm_cd02h;
+    smv0_cd02h[S*DEC_W_SM +: DEC_W_SM] = smi0_cd02h;
   end
-  assign sel_cd02h = dec_sel(sl_ptr_cd02h, ctq_cd02h, sl_flag_cd02h, sl_older_cd02h, smv_cd02h);
+  dec_sel_t sel1_cd02h, sel0_cd02h;
+  assign sel1_cd02h = dec_sel(sl_ptr_cd02h, ctq_cd02h, sl_flag_cd02h, sl_older_cd02h, smv1_cd02h);
+  assign sel0_cd02h = dec_sel(sl_ptr_cd02h, ctq_cd02h, sl_flag_cd02h, sl_older_cd02h, smv0_cd02h);
+  assign sel_cd02h = smi_cd02h.v0 ? sel1_cd02h : sel0_cd02h;
   logic [1:0] ps_cd02h;              // the same, a count
   logic [DEC_NP-1:0] st_cd02h;       // its start
   logic pt_cd02h;                    // it placed a crack in part (not under a hold)

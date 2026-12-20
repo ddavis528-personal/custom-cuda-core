@@ -425,8 +425,9 @@ function automatic dec_sel_t dec_sel(input logic [1:0] ptr, input dec_ct_t ct,
   logic [DEC_NT-1:0] fl0;
   logic [3:0] ptro;
   logic setn, hold;
-  logic [2:0] nf;
-  logic [4:0] nfo;                   // nf one-hot
+  logic [2:0] fa, fb;                // flags 0-1, 2-3: {both, one, none}
+  logic [4:0] nfc;                   // the count of standing flags, one-hot
+  logic [4:0] nfo;                   // nfc, 4 as 0
   logic [DEC_NT-1:0] fpl;
   logic [1:0] rk [DEC_NT];
   logic [NP*NP-1:0] m2 [DEC_NT];
@@ -455,10 +456,19 @@ function automatic dec_sel_t dec_sel(input logic [1:0] ptr, input dec_ct_t ct,
     end
     r.flag[ptr] = 1'b1;
   end
-  nf = 3'(fl0[0]) + 3'(fl0[1]) + 3'(fl0[2]) + 3'(fl0[3]);
-  // nf one-hot; 4 walks from ge[0], as nf[1:0] would (a hold: no pop).
-  for (int n = 0; n < 5; n++) nfo[n] = (nf == 3'(n)) || (n == 0 && nf == 3'd4);
-  hold = setn || !ct.gn[nf];
+  // The count one-hot from the two pairs' own (none, one, both), not an
+  // adder then a compare; 4 walks from ge[0], as the count's low bits
+  // would (a hold: no pop). gn is a thermometer, so gn[count] is the
+  // one-hot's AND-OR with it.
+  fa = {fl0[0] && fl0[1], fl0[0] != fl0[1], !(fl0[0] || fl0[1])};
+  fb = {fl0[2] && fl0[3], fl0[2] != fl0[3], !(fl0[2] || fl0[3])};
+  nfc[0] = fa[0] && fb[0];
+  nfc[1] = (fa[0] && fb[1]) || (fa[1] && fb[0]);
+  nfc[2] = (fa[0] && fb[2]) || (fa[1] && fb[1]) || (fa[2] && fb[0]);
+  nfc[3] = (fa[1] && fb[2]) || (fa[2] && fb[1]);
+  nfc[4] = fa[2] && fb[2];
+  nfo = {nfc[4:1], nfc[0] || nfc[4]};
+  hold = setn || (nfc & ct.gn) == '0;
   for (int t = 0; t < DEC_NT; t++) begin
     rk[t] = '0;
     for (int u = 0; u < DEC_NT; u++) rk[t] = rk[t] + 2'(fl0[u] && older[u*DEC_NT + t]);
