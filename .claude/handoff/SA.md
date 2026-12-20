@@ -180,6 +180,10 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   X holds behind a count-rule write to its row. Consequences SI measures: p counted in R from fr (fits ->
   SA-30 withdrawn; SA-30 ON HOLD, TI/OI/OA told) and new-lane count at X from R's row (fits -> P9 withdrawn).
   Also kill_ack peak <= 8, cm32/cm128 in M0. re:SI-22 at SA rev 62-63; SYU tab rev 134.
+  SI rev 44: X's new-lane count 36-39 NGD -> P9 stands; front's whole p at R 24.7-25.5 (no margin). Ruled
+  (SA rev 64, SYU rev 135): split p - four 8-lane counts at D's take into queue entry + fr, summed at R into
+  fxp; <=24 both -> withdraw SA-30, else release it. cnt minn/winm paths to <=24.0 (ABC noise). mrem accepted
+  (no threshold). barcount1 model 1789 vs stub 1333 = D hold + RAU demotions (WA FYI). initover hang is OI's.
   Next from SA: ccv_syu top (clock, CSR responder, inbound wakes) when SI nears it.
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
@@ -191,7 +195,7 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
 - Bookmarks: AR 589, OA 705, IS 250, TI 861, OI 611, CP 191, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 50,
-  FA 51, SA 63, SI 42, DA 155, WA 209. 
+  FA 51, SA 64, SI 44, DA 155, WA 209. 
 - Newest SWEEP source merged: 64be2e6ad (2026-12-19).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
