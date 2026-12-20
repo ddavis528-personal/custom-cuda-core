@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=SYU rev=127 exported=2026-12-19 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *SYU*, at revision 127 on 2026-12-19 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=SYU rev=128 exported=2026-12-20 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *SYU*, at revision 128 on 2026-12-20 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # SYU — barrier synchronisation unit
 
@@ -556,6 +556,17 @@ pipe, cnt and row each recompute it and apply their own clears by data select, s
   - The final phase’s prefix-rank select into `wdata`: SI measures it against the macro’s setup, and flops the threshold at the previous step if it does not fit.
 
 **As built: syu\_bar\_row (SI-19).** 2,632 flops, 512 of them rv\_o’s keep copy for pipe (NGD-7). Its gating leads add three inputs: front’s `o1k` (O1 holds an op 0 or 1), fx’s issue and guard (an exit that may be final), and pipe’s `mnxf` (the counted arrive’s final phase is next). Every unit-to-unit output of syu\_bar leaves from a flop or keep copy, so its consumers’ 3.0 arrivals hold with the default output budget. **For pipe:** X may read row-valid as the model’s `rv_at_d` does. row flops the 16 bits of the context D reads, by the same 2:1 select as `raddr`, and pipe applies the clears since D from its M and the drain’s flops, as the completion bypass already does. That would replace rv\_o’s 512 flops with 16. It is SI’s choice when pipe is built, if the bench stays exact.
+
+**As built: syu\_bar\_cnt (SI-20, SA-30).** 3,156 flops, accepted. The extra flops over S18’s figure are:
+
+- per-entry saturating need and 2×need counts (`ndp`, `nd2p`), which replace a subtract at X;
+- a dirty bit per entry, so O2’s range clear skips clean entries;
+- the one-hot head, test, and M slot and id copies;
+- NGD-7’s output copies.
+
+There is one CG-3 waiver, on C1’s 43 flops (floors 64). cnt takes `fxoh`, fx’s entry one-hot, from front. cnt drives `mnxf` (conservative at M’s first cycle, as the model’s `m_nxf`) and `xhold`.
+
+**The lane count p comes in the channel.** A 32-lane popcount is 22 NGD. It fits neither cnt’s X (inputs at 3.0) nor front’s take at landing (26.1). So OOE sends it: `arrive_count` = popcount(issue\_mask & guard\_mask), an overlay on `phase_mask` bits \[5:0\] when bar\_kind = 0. phase\_mask is dead on an arrive, so the payload’s width does not change. The overlay follows `wait_count`, `mwait_bound` and `init_count`. front flops it into `fxp` beside fx with no logic, and cnt reads p from `fxp` at X as S18 has it. The model takes p from the field. Both the model and the RTL assert that the field equals popcount(issue & guard) on every arrive, and a sender mutant that is off by one must fail that check. This needs TI (schema overlay and width) and OI (OOE’s model and RTL fill it, with no cycle added), under SA-30. If OOE cannot fill it with no cycle added, the fallback is a model change: every bar report waits a cycle in front’s queue, which counts in carry-save at landing, and D adds the count. SI measures that fallback now. A 26-NGD grant is not open: 25 is Daniel’s rule.
 
 **Build order:** row, then cnt, then pipe. Each unit is benched against the bar trace on its own state, then the three together.
 
