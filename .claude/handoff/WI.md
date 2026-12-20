@@ -31,7 +31,7 @@ approved). Wake only on notices or Daniel.
   TI's MIU-model flip 024b0215a (run-lockstep atomkill_at1554 kpick-drop
   control dead). When TI/RI land the fix, merge it; our ececd059d gate may go
   red on the same control.
-- Register: WI tab rev 168, last minted WI-106, next WI-107 (bookmarks WA 237,
+- Register: WI tab rev 169, last minted WI-107, next WI-108 (bookmarks WA 239,
   FA 147, TI 923, IN 125, RAU 189, PI 65, SW 60, SI 15, OA 733). Steps 172+173
   PUSHED (758ce7db0, full scope). fb_gap_occ induction + CCV_MUT_FB_KILLING
   formal failure owed with #25.
@@ -58,8 +58,16 @@ approved). Wake only on notices or Daniel.
   checker: 0 stalls over 74 kernels, and the one-cycle control catches all 10
   channels. Ties go into the children. Waiting on WA's ruling. Scratch: the $S/bsc
   patch (wakestat, stalledOut, CCV_WS_STALLCTL), logs in $S/ws, ws2, ws3.
-- #25 formal R mode (NW=8, $S/f3): fva_dm reached frame 5 with no result at 600 s;
-  fva_pk was still running. In A mode both fail at frame 1 (they depend on the registered copies).
+- WA rev 239 ruled WI-106: (A) adopted given per-port wake-lead checker;
+  (B) dropped, (C) deferred, credits (i) (rau stays no_flop, 8 keep flops in
+  allowances), stall -> WA-40 for TI, ties in children accepted. WI-107
+  (rev 169, WA notified): per-child levels FAIL (6 ports, lead 0-3); union of
+  the 3 child levels with wake flop reset=1 PASSES all 10 ports, lead 64+;
+  1-cycle-delay control can't fail -> proposed c1 reset-0, c2 own-level-only,
+  c3 mask 2 cycles. Waiting on WA. Scratch checker in $S/bsc (CCV_WL_UNION,
+  CCV_WL_DELAY, CCV_WL_SHOW), $S/wl/sweep.sh, results $S/wlu9 $S/wlc9.
+- #25 formal R mode (NW=8, $S/f3): fva_dm inconclusive at 600 s
+  (frame 5), fva_pk inconclusive at 600 s (frame 10). In A mode both fail at frame 1 (they depend on the registered copies).
 - WI-102 (rev 164, WA notified) answers WA rev 231 (a) on WA-39: no-P slower
   (81dfc317d 30672->40360, fe99963d0 37149->42231); declines are 0-retired
   warps waiting on memory, the fallback demotes instead at a median 426
