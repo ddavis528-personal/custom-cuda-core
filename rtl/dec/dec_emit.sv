@@ -132,7 +132,7 @@ module dec_emit
   (* keep *) logic [1:0] ptp_cd02h;    // the ports'
   always_ff @(posedge dec_core_clk) begin
     ptr_cd02h <= rst_r02h ? '0 : ptr_cd02h + 2'd1;
-    ptp_cd02h <= rst_r02h ? '0 : ptp_cd02h + 2'd1;
+    ptp_cd02h <= rst_r02h ? '0 : ptr_cd02h + 2'd1;   // from ptr: two self-counting copies merge
   end
   assign sl_ptr_cd02h = ptp_cd02h;
 
@@ -358,6 +358,11 @@ module dec_emit
   // output slot's a gate, enabled by its pick (the one-hot, X2's flops).
   logic [NO*WE-1:0] pe_cd04h;
   logic [NO*4-1:0] pj_cd04h;
+  // A predicate transfer's immediate for each of its uops (k < 4): imm[3:0]
+  // + 4p, p the k-th predicate of the list, as {carry, nibble}, made at E
+  // from the entry alone, so the payload's add is a pick by k (pay_d's
+  // arrival 16, TI-937; dec_emit_pxl holds it to dec_uop_of).
+  logic [NO*20-1:0] pxl_cd04h;
   for (genvar s = 0; s < NO; s++) begin : g_e
     // The one-hot from X2's flops less the killed heads (D15 (3)), the
     // sibling from E's (dec_pick again).
@@ -375,19 +380,39 @@ module dec_emit
     dec_entry_t el_cd03h;
     assign el_cd03h = e_cd03h;
     assign ld_cd03h[s*WL +: WL] = {el_cd03h.u.warp_id, el_cd03h.u.fetch_epoch};
+    logic [19:0] pxl_cd03h;
+    always_comb
+      for (int k = 0; k < 4; k++)
+        pxl_cd03h[k*5 +: 5] = {1'b0, el_cd03h.u.imm[3:0]} + {1'b0, el_cd03h.lst[4*k +: 2], 2'b00};
     logic pe_en_cd03h;
     assign pe_en_cd03h = oh_cd03h[s] != '0;
     always_ff @(posedge dec_core_clk) begin
       if (pe_en_cd03h) begin
         pe_cd04h[s*WE +: WE] <= e_cd03h;
         pj_cd04h[s*4 +: 4]   <= j_cd03h;
+        pxl_cd04h[s*20 +: 20] <= pxl_cd03h;
       end
     end
   end
 
   // ---- The payload (t+4): the pick's entry, its sibling's uop ----------
   for (genvar s = 0; s < NO; s++) begin : g_p
-    assign pd_cd04h[s*WP +: WP] = dec_lead_off(dec_uop_of(pe_cd04h[s*WE +: WE], pj_cd04h[s*4 +: 4]));
+    dec_entry_t pn_cd04h;
+    ccv_dec_ooe_uop_t pu_cd04h, pr_cd04h;
+    logic [4:0] pl_cd04h;
+    assign pn_cd04h = pe_cd04h[s*WE +: WE];
+    assign pl_cd04h = pxl_cd04h[s*20 + 5*32'(pj_cd04h[s*4 +: 2]) +: 5];
+    assign pr_cd04h = dec_uop_of(pn_cd04h, pj_cd04h[s*4 +: 4]);
+    always_comb begin
+      pu_cd04h = pr_cd04h;
+      pu_cd04h.imm = pn_cd04h.kind == DEC_DK_PX ?
+          {pl_cd04h[4] ? pn_cd04h.u.imm[31:4] + 28'd1 : pn_cd04h.u.imm[31:4], pl_cd04h[3:0]} :
+          pn_cd04h.u.imm;
+    end
+    assign pd_cd04h[s*WP +: WP] = dec_lead_off(pu_cd04h);
+    // The picked immediate is dec_uop_of's (a transfer's k is below 4).
+    `CCV_ASSERT(dec_emit_pxl, (pn_cd04h.kind == DEC_DK_PX && pj_cd04h[s*4 + 2 +: 2] != '0) ||
+                              pu_cd04h.imm == pr_cd04h.imm)
   end
 
 endmodule
