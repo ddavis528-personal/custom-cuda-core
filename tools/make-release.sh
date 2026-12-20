@@ -93,7 +93,14 @@ echo "make-release: running the gate on $SRCBRANCH@$SHA7"
 # then shipped no verify.log and an empty Gate line (7a22ed3).
 LOGDIR=$(mktemp -d) && [ -d "$LOGDIR" ] || die "mktemp failed"
 VLOG="$LOGDIR/release-verify.log"
-if ! ./tools/verify.sh >"$VLOG" 2>&1; then
+T0=$SECONDS
+VRC=0; ./tools/verify.sh >"$VLOG" 2>&1 || VRC=$?
+# The sweep's gate is this one: its record too, green or red (Daniel,
+# 2026-12-19, gate records). It waits in the git common dir, as a push's
+# does, and the sweeper's next gate-push commits it. Never fails the release.
+python3 tools/gate-times.py record "$VLOG" --wall $((SECONDS - T0)) \
+  --branch "$SRCBRANCH" >/dev/null 2>&1 || true
+if [ "$VRC" != 0 ]; then
   tail -5 "$VLOG" >&2
   cp "$VLOG" build/release-verify.log 2>/dev/null || true
   die "tools/verify.sh failed; no snapshot of a red tree (log: build/release-verify.log)"

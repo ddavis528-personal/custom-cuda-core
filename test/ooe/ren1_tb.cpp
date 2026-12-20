@@ -62,6 +62,7 @@ std::mt19937 rng(7);
 uint64_t current = 0;
 bool skip = false;      // a core this RTL is not built for
 bool stopped = false;   // a core past a cycle this slice does not cover: driven, not compared
+unsigned long long model_only = 0;   // cores refused at a model-only go form (OA 710)
 unsigned long long cycles = 0, cores = 0, skipped = 0, stops = 0, lanes = 0, in_group = 0, names = 0,
                    pnames = 0, mismatches = 0;
 
@@ -160,7 +161,10 @@ void hook(const Core &c) {
     ++cores;
     const auto &cfg = c.config();
     skip = c.slots() != S || cfg.ckpts != C || cfg.rename_width > R || cfg.retire_per_rob > RP ||
-           cfg.pred_zero != (1u << PW) - 1 || cfg.sectioned;
+           cfg.pred_zero != (1u << PW) - 1 || cfg.sectioned ||
+           // rename_one_warp 1 and 2 are model-only (OA 710, OI-435): ooe_go builds 0.
+           cfg.rename_one_warp != ccv::ooe::Config().rename_one_warp;
+    model_only += cfg.rename_one_warp != ccv::ooe::Config().rename_one_warp;
     stopped = false;
     clearInputs();
     driveRetire();
@@ -299,6 +303,9 @@ int main(int argc, char **argv) {
               "in-group=%llu gpr-names=%llu pred-names=%llu mismatches=%llu model_failures=%d\n",
               control.empty() ? "none" : control.c_str(), seeds, cores, cycles, skipped, stops, lanes, in_group,
               names, pnames, mismatches, model_fails);
+  // OA 710 (1): a model-only go form is refused, and said so, never skipped silently.
+  if (model_only)
+    std::printf("%s: refused %llu core(s) configured rename_one_warp != 0: model-only, ooe_go builds form 0 (OA 710)\n", "ren1_tb", model_only);
   const int rc = mismatches || model_fails || !lanes ? 1 : 0;
   dut.reset();
   ctx.reset();

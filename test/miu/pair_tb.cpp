@@ -16,8 +16,10 @@
 // (tools/check-cg.py): idle is reset and no memop, the wires still; medium
 // memops on about a third of the cycles; high nearly every cycle; the
 // payload's wires change only with a memop. --control arrival models the
-// pairing on the memop's arrival slot instead of its lead pipe, and
-// --control lag one cycle late; each must fail.
+// pairing on the memop's arrival slot instead of its lead pipe, --control
+// lag one cycle late, and --control addr-lead lands each address on its
+// memop's arrival slot, not its lead pipe (MA 642: miu_pair's addr_lead
+// assertion); each must fail.
 //===----------------------------------------------------------------------===//
 #include "Vmiu_pair.h"
 #include "verilated.h"
@@ -143,6 +145,15 @@ struct Bench {
     dut->mv_cm00h = mv;
     dut->mp_cm01h = mp;
     dut->me_cm01h = me;
+    // V = M + LAG: the addresses of the memops whose valid was LAG cycles
+    // ago land on their lead pipes (a bulk discard sends none). --control
+    // addr-lead keeps each on its arrival slot instead, as RCU's addr-lead
+    // mutation does, which miu_pair's addr_lead assertion must catch.
+    uint32_t av = 0;
+    if (hist.size() >= kLAG)
+      for (const Memop &m : hist[hist.size() - kLAG])
+        if (m.pipes) av |= 1u << (control == "addr-lead" ? m.slot : unsigned(__builtin_ctz(m.pipes)));
+    dut->av_cm03h = av;
     edge();
     hist.push_back(now);
     if (hist.size() > 8) hist.pop_front();
@@ -298,7 +309,7 @@ int main(int argc, char **argv) {
   for (int i = 1; i + 1 < argc; ++i)
     if (!std::strcmp(argv[i], "--control")) {
       ctl = argv[i + 1];
-      if (ctl != "arrival" && ctl != "lag") {
+      if (ctl != "arrival" && ctl != "lag" && ctl != "addr-lead") {
         std::fprintf(stderr, "pair: unknown control %s\n", ctl.c_str());
         return 2;
       }

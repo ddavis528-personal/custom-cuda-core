@@ -62,6 +62,9 @@
   near 7 GB). A section red with 'Killed' in its log, or an empty "yosys
   failed:", plus a memcg OOM in dmesg, is not a design red: let the other
   section finish, then `CCV_RESUME=1 CCV_JOBS=1` with the same --skip list.
+  SWEEP-15 (12-19): the cg section alone OOMed building the Verilator
+  harness for ooe_decq_pay_fill (cc1plus ~5 GB, "Killed signal terminated
+  program cc1plus"); the resume took 38 of 39 sections over and passed.
 - To redo a sweep after a design red: kill the job's session (`kill -TERM
   -- -<pid>`), `git reset --hard` to the pre-sweep commit (your own, unpushed
   merges only), then `--skip=<branch>` plus any branch carrying the same
