@@ -55,9 +55,11 @@ NOW (newest): main tip aa41d38f2 (SWEEP merge on c1ff68d0a, 72fff3b9d bctl fix),
    When TI lands: merge TI's branch, cherry-pick 6158d4c03 + aa7c4f81d (+ waiver per MA), add
    rtl/dcu/ccv_dcu.ngd.json (arrivals 0; >2.2 on miu_dcu_req lead fails), one scoped gate-push.
    MA 668 ruled cq (a); AR-593/MA 669: lead_set_index (+k1..k8, s0..3) arrival 2.2 in ccv_dcu.ngd.json,
-   MIU required 0 (MI). Done: 75037ee6c on DI-fan (waiver + 36 lead entries; dcu_mon CG passes; lead_cross
-   fails 36 until MI's required 0 lands). DI-298 (rev 347, row .540659) to MI, TI. Push needs TI's 4 ends
-   AND MI's entries on working branches; cherry-pick 6158d4c03 aa7c4f81d 0f8c7738a 75037ee6c.
+   MIU required 0 (MI). 75037ee6c split: f3627bdd8 (cq waiver, push set, gate-scratch/DI-fan) and
+   50f13071c (36 lead arrivals 2.2, gate-scratch/DI-lead), held until MIU's RTL top lands: MI-243, MIU
+   can't declare on a stub, and lead_cross's field sum fails at the default (34.8). DI-299 (rev 348,
+   row .542280) asks MI to cherry-pick 50f13071c with its top. Push needs only TI's 4 ends + fanout_copies
+   on a working branch; then cherry-pick 6158d4c03 aa7c4f81d 0f8c7738a f3627bdd8.
    Bookmarks: MA tab rev 664, AR tab rev 603.
    Block check tool: NGDROOT=<repo> $S/ngdopt3.py check [ov] (10-15 min, bg); remeasure <unit>.
    Worktree $S/da114: experiment only, remove when idle.
@@ -452,7 +454,7 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 
 ## Register bookmarks
 Now: MI 256, MA 664, AR 603, OA 726, TI 922, OI 633, DA 157, RA 248, RI 170, WA 220, IS 250, CP 191,
-WI 156, PI 89, SW 45, IN 125, Conventions 24, DI 344, SW 59. DI tab last row DI-298 (rev 347, m8yvbw8rqgz.540659; DI-297 .536895; DI-296 .532237; DI-295 .529903; DI-294 .528301; DI-291 (rev 339) .524141; DI-290 .523293; DI-289 .521712; DI-288 .520546; DI-287 .519196; DI-286 .517665; DI-285 .515237; DI-284 .514026; DI-283 .512382; DI-282 .511907;
+WI 156, PI 89, SW 45, IN 125, Conventions 24, DI 344, SW 59. DI tab last row DI-299 (rev 348, m8yvbw8rqgz.542280; DI-298 .540659; DI-297 .536895; DI-296 .532237; DI-295 .529903; DI-294 .528301; DI-291 (rev 339) .524141; DI-290 .523293; DI-289 .521712; DI-288 .520546; DI-287 .519196; DI-286 .517665; DI-285 .515237; DI-284 .514026; DI-283 .512382; DI-282 .511907;
 DI-281 .510797, DI-280 .509303).
 Sweep 12-15 (read since): MI 221, MA 557, AR 513, OA 663, TI 784, OI 576, DA 144, RA 214, RI 143,
 WA 167, IS 217, CP 169, WI 117, PI 53, SW 31 (SWEEP-8 src 86671343e merged on main; DI rides SWEEP-9),
