@@ -158,7 +158,7 @@ module dec_slot
   logic [2*WW-1:0] lw_cd00h;       // the leads' warps, flopped: the landing payloads'
 
   // ---- Leads: each slot's valid and kill_valid (ungated) -----------------
-  logic [1:0] lv_cd00h;
+  (* keep *) logic [1:0] lv_cd00h;   // kept, so it is not merged with its port copy (NGD-7)
   (* keep *) logic [1:0] lvp_cd00h;  // its copy for the ports (bz)
   (* keep *) logic kl_cd00h;
   (* keep *) logic kc_cd00h;      // the clear: kill_valid two cycles ago
