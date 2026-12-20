@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=76 exported=2026-12-19 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 76 on 2026-12-19 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=77 exported=2026-12-20 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 77 on 2026-12-20 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # DEC — decode
 
@@ -524,6 +524,14 @@ D15 wins over D13 items 1, 4, 6, 7 and 9, and over D14 item 2. EI’s data: chec
   - a bin for p+3 offered at lane 0, with the other three empty;
   - a bin for p+3 withheld while another slot has a partial fill;
   - an assertion that p+3 sends only when the other three send nothing.
+
+**The pop loop, measured (EI-31; FA, 2026-12-20).** b2 is withdrawn. It fails both of rev 76’s tests. On cost, the 74 kernels rise +0.44% and contend +9.5%, where b2 is worse than b1. On depth, the loop is still about 32 NGD, because p+3’s start was already two composition levels deep, the same as p+2’s. The loop is the sender’s map select (9.3), then composition (12), then pop and its copies (11). The RTL keeps the full walk, and these steps replace rev 76’s direction:
+
+- **(i) first: the receiver selects.** Each dec\_slot sends its four candidate maps, not the selected one. Each receiver selects with its own copy of the sender’s pop flops, so the port arrives straight from flops and the select falls to about 3 NGD at the receiver. Each copy is the receiver’s own flop, which satisfies CG-5. An assertion checks every copy against its source each cycle, as the sel\_fn checker does. sl\_sm becomes 4× wider, which is accepted: there is no area budget, and these are wires plus a few flops.
+- **(ii) only if (i) misses 25: precompose a cycle early.** Adjacent slots’ candidate pairs are composed a cycle early (16 a pair) and selected by the two slots’ pop flops. It goes on top of (i), without b2, and leaves one composition level in the loop. Its cost is 16 maps a pair, so take it only if needed.
+- **No change to the schedule.** Both cuts are structural, so cycles must not move. A change in any cycle count, in S1, the 74 kernels or the single-warp set, is a bug in the cut, not a cost to rule on.
+- **Still no budget, waiver or added latency** (rev 76 (a) and (c) stand). If (i) and (ii) together do not reach 25, EI brings the number and FA takes it to AR before any of those.
+- **Bins:** rev 76’s p+3 bins go with b2. Add a bin for a receiver selecting each of the four candidates, and the copy-equivalence assertion’s negative control (one copy forced wrong must fail).
 
 **Contracts set before the block's session (AR, 2026-10-23).**
 
