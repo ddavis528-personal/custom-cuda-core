@@ -157,6 +157,7 @@ struct Model {
   uint32_t vq = 0;
   unsigned ni = 0;
   unsigned nr = 0;                // registers the picks at the TLB reserve
+  bool rel = false;               // last cycle's read took a spare register for no pair
   bool pgq = false;
   std::deque<Q> q;
   bool tx = false;
@@ -378,7 +379,7 @@ struct Bench {
       const bool y = (bb ? in.pn1 : in.p1) >> o.pk & 1;
       e.y = y && spare;
       e.d = y && !spare;
-      py = e.y;
+      py = y;
       cov_pairroom += e.d;
       if (y) rd_pair = int(o.pe);
       e.off1 = bb ? in.vn1[o.pk] : in.va1[o.pk];
@@ -391,7 +392,11 @@ struct Bench {
     const Q head = o.q.empty() ? Q{} : o.q.front();
     if (o.pgq && !n.q.empty()) n.q.pop_front();
     n.ni = o.ni + o.pv - o.pgq;
-    n.nr = o.nr + (o.pv ? 1 + py : 0) - (o.pgq ? 1 + head.y : 0);
+    // A read takes the spare register for any pick, given back a cycle on
+    // if it read no pair.
+    const bool spr = o.pv && spare && ctl != "pairroom";
+    n.nr = o.nr + (o.pv ? 1 + spr : 0) - o.rel - (o.pgq ? 1 + head.y : 0);
+    if (o.pv || o.pgq || o.rel) n.rel = spr && !py;
     cov_q += o.ni == kNS;
     ++cov_occ[o.ni < kNS ? o.ni : kNS];   // the pick queue's occupancy (MI-55: slice 3 prices a second loop from it)
     if (o.pgq || o.tx || o.tx1) {
@@ -609,9 +614,13 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     else if (scenario == "high") { pa = 25; pask = 15; pgr = 70; pw = 3; pown = 60; ppair = 50; }
     else if (rnd) {
       ppair = 50;
-      const bool busy = (i / 256) % 2;
+      // Quiet, busy, and a drain in which A1 takes every candidate (the
+      // registers free: a walker's read beside a pair's hit).
+      const unsigned ph3 = (i / 256) % 3;
+      const bool busy = ph3 == 1;
       pa = busy ? 30 : 8; pask = busy ? 20 : 5; pgr = busy ? 45 : 80; pw = busy ? 4 : 1;
       pown = busy ? 70 : 25; pgate = busy ? 80 : 97; phit = busy ? 80 : 95;
+      if (ph3 == 2) { pask = 25; pgr = 95; pw = 8; pown = 0; pgate = 100; phit = 97; }
     }
     In in{};
     // miu_mq: entries a cycle after their lead (chosen with it, in nme).

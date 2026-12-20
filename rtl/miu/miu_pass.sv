@@ -118,7 +118,9 @@
 // nx). There way 1 reserves a second only if one is spare past a pick or
 // the walker's load beside it; else way 1 is dropped, and its tag returns
 // on tx1 with the result, hit or miss, as an A2 drop's would (miu_snd asks
-// it again). nr keeps the registers reserved until the result. The two
+// it again). nr keeps the registers reserved until the result: a spare
+// one taken at the read for any pick (the pair flag is too deep to count
+// there), given back a cycle on (rel) if the pick read no pair. The two
 // registers of a pair know each other (pw, py), and the
 // A1 gate among candidates exempts the pair, whose writes shape A merges
 // (MA 620): one footprint, taken in one cycle.
@@ -341,8 +343,9 @@ module miu_pass #(
   logic [SB-1:0]  qw_q_cm02h, qr_q_cm02h;    // the queue of picks at the TLB, in order
   (* keep *) logic [SB-1:0] qrh_q_cm02h;     // qr's copy for the head's reads (qr goes out)
   logic [CW-1:0]  nr_q_cm02h;                // the registers its picks reserve (one, or two a pair)
-  logic [NS-1:0]    qy_q_cm02h;              // a pair, way 1 with a register: its line in page and tag
-  logic [NS-1:0]    qd_q_cm02h;              // a pair, way 1 dropped for room: its tag returns
+  logic [NS-1:0]    qa_q_cm02h;              // a pair asked: way 1's line in page and tag
+  logic [NS-1:0]    qs_q_cm02h;              // a register was spare for way 1 (else it drops, its tag returns)
+  logic             rel_q_cm02h;             // last cycle's read took a spare register for no pair
   logic [NS*OW-1:0] qo1_q_cm02h;
   logic [NS*TW-1:0] qt1_q_cm02h;
   logic [NS*EW-1:0] qe_q_cm02h;
@@ -546,8 +549,8 @@ module miu_pass #(
         qx_q_cm02h[q]          <= |px_q_cm02h;
         qi_q_cm02h[q*IW +: IW] <= pid_cm02h;
         qp_q_cm02h[q*NS +: NS] <= pfp_cm02h;
-        qy_q_cm02h[q]          <= py_cm02h && spare_cm02h;
-        qd_q_cm02h[q]          <= py_cm02h && !spare_cm02h;
+        qa_q_cm02h[q]          <= py_cm02h;
+        qs_q_cm02h[q]          <= spare_cm02h;
         qo1_q_cm02h[q*OW +: OW] <= po1_cm02h;
         qt1_q_cm02h[q*TW +: TW] <= pt1_cm02h;
       end
@@ -576,8 +579,8 @@ module miu_pass #(
       hx_cm02h |= (qrh_q_cm02h == SB'(q)) && qx_q_cm02h[q];
       hi_cm02h |= {IW{qrh_q_cm02h == SB'(q)}} & qi_q_cm02h[q*IW +: IW];
       hp_cm02h |= {NS{qrh_q_cm02h == SB'(q)}} & qp_q_cm02h[q*NS +: NS];
-      hy_cm02h |= (qrh_q_cm02h == SB'(q)) && qy_q_cm02h[q];
-      hd_cm02h |= (qrh_q_cm02h == SB'(q)) && qd_q_cm02h[q];
+      hy_cm02h |= (qrh_q_cm02h == SB'(q)) && qa_q_cm02h[q] && qs_q_cm02h[q];
+      hd_cm02h |= (qrh_q_cm02h == SB'(q)) && qa_q_cm02h[q] && !qs_q_cm02h[q];
       ho1_cm02h |= {OW{qrh_q_cm02h == SB'(q)}} & qo1_q_cm02h[q*OW +: OW];
       ht1_cm02h |= {TW{qrh_q_cm02h == SB'(q)}} & qt1_q_cm02h[q*TW +: TW];
     end
@@ -602,14 +605,16 @@ module miu_pass #(
   end
   (* keep *) logic [CW-1:0] nio_q_cm02h;     // ni's copy out (miu_mq's hold, MA-54)
   logic qp_en_cm02h;
-  assign qp_en_cm02h = pv_q_cm02h || pg_q_cm02h || rst_r01h;
+  assign qp_en_cm02h = pv_q_cm02h || pg_q_cm02h || rel_q_cm02h || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
     if (qp_en_cm02h) begin
       qw_q_cm02h <= rst_r01h ? '0 : SB'(qw_q_cm02h + SB'(pv_q_cm02h));
       qr_q_cm02h <= rst_r01h ? '0 : SB'(qr_q_cm02h + SB'(pg_q_cm02h));
       qrh_q_cm02h <= rst_r01h ? '0 : SB'(qrh_q_cm02h + SB'(pg_q_cm02h));
-      nr_q_cm02h <= rst_r01h ? '0 : CW'(nr_q_cm02h + (pv_q_cm02h ? CW'(1) + CW'(py_cm02h && spare_cm02h) : CW'(0))
+      nr_q_cm02h <= rst_r01h ? '0 : CW'(nr_q_cm02h + (pv_q_cm02h ? CW'(1) + CW'(spare_cm02h) : CW'(0))
+                                                   - CW'(rel_q_cm02h)
                                                    - (pg_q_cm02h ? CW'(1) + CW'(hy_cm02h) : CW'(0)));
+      rel_q_cm02h <= !rst_r01h && pv_q_cm02h && spare_cm02h && !py_cm02h;
       ni_q_cm02h <= rst_r01h ? '0 : CW'(ni_q_cm02h + CW'(pv_q_cm02h) - CW'(pg_q_cm02h));
       nio_q_cm02h <= rst_r01h ? '0 : CW'(ni_q_cm02h + CW'(pv_q_cm02h) - CW'(pg_q_cm02h));
     end
