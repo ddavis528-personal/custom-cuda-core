@@ -205,7 +205,13 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   modes + controls TOP_RAWTWAKE/RAWKILL/QSC_NOWAKEBIT/NOWAKEO. SA-31 (TI;
   IN FYI): links.json flop the 2 inbound ends with the swap, bist.json
   rows for syu_bar's 2 macros, SV-hosted enable. SI raises gate units to IN.
-  Next from SA: answer SI's S19 rows and TI's SA-31 answer.
+- SI-26 ruled (a), P13 (SYU tab rev 147; SA rev 71): one-phase-a-cycle hold
+  broke ccv_ooe_syu_bar's CCV_P_TIMEOUT_N under syu_barcount1 (121 viol.);
+  now k-phase apply in a fixed h-cycle hold (q, r closed form; h least at
+  24.0 NGD, cap 4); SI measures first, states worst send-to-credit as a
+  require for TI; control SYU_KPHASE_SERIAL. M0 swap waits on P13. AR FYI.
+  S1 without wait +0.0224% (78 kernels) recorded. SI-27 is TI's (harness).
+  Next from SA: P13's measurement, SI's S19 rows, TI's SA-31 answer.
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
   Q1 flops, Q3 ungated twake/mwake masks, Q4 SYU sends 0 per killed ctx),
@@ -216,7 +222,7 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
 - Bookmarks: AR 589, OA 705, IS 250, TI 861, OI 611, CP 191, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 50,
-  FA 51, SA 70, SI 51, DA 155, WA 209. 
+  FA 51, SA 71, SI 53, DA 155, WA 209. 
 - Newest SWEEP source merged: 352776bde (2026-12-20).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
