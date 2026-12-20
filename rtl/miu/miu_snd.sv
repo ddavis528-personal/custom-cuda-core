@@ -514,12 +514,15 @@ module miu_snd #(
   logic mur_cm02h, muq_cm02h;           // vn's lanes beyond their L, rq's (either way)
   logic mul_cm01h;                      // a lane beyond L may be marked
   always_comb begin
+    // A failure in hand counts every lane as one it may unsend (fe_q, not
+    // its lanes: the failed lanes arrive late, MA rev 572), so mv may rise
+    // for a mark of L alone, which writes nothing.
     mur_cm02h = 1'b0; muq_cm02h = 1'b0;
     for (int l = 0; l < NL; l++) begin
-      mur_cm02h |= eqn_q_cm02h[l] && (un_q_cm02h[l] || fk_cm02h[l]) && vln_q_cm02h != LW'(l);
-      muq_cm02h |= eq_q_cm02h[l]  && (un_q_cm02h[l] || fk_cm02h[l]) && rl_q_cm02h  != LW'(l);
-      mur_cm02h |= v1v_q_cm02h && eqn1_q_cm02h[l] && (un_q_cm02h[l] || fk_cm02h[l]) && vl1_q_cm02h != LW'(l);
-      muq_cm02h |= r1v_q_cm02h && eq1_q_cm02h[l]  && (un_q_cm02h[l] || fk_cm02h[l]) && rl1_q_cm02h != LW'(l);
+      mur_cm02h |= eqn_q_cm02h[l] && (un_q_cm02h[l] || fe_q_cm02h) && vln_q_cm02h != LW'(l);
+      muq_cm02h |= eq_q_cm02h[l]  && (un_q_cm02h[l] || fe_q_cm02h) && rl_q_cm02h  != LW'(l);
+      mur_cm02h |= v1v_q_cm02h && eqn1_q_cm02h[l] && (un_q_cm02h[l] || fe_q_cm02h) && vl1_q_cm02h != LW'(l);
+      muq_cm02h |= r1v_q_cm02h && eq1_q_cm02h[l]  && (un_q_cm02h[l] || fe_q_cm02h) && rl1_q_cm02h != LW'(l);
     end
     mul_cm01h = (mr_cm02h ? mur_cm02h : muq_cm02h) || wr_en_cm01h || fr_q_cm02h;
   end

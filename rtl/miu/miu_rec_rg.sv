@@ -273,8 +273,8 @@ module miu_rec_rg #(
   always_comb
     for (int i = 0; i < NRG; i++) mq_cm02h[i] = mqv_q_cm02h && mqr_q_cm02h == RW'(i);
   // A pick marks up to two lines (cap 2, MA 627), each its own L and lanes;
-  // the lines differ, so no lane is in both (mark_disjoint), and the first
-  // takes a lane that were.
+  // the lines differ, so no lane is in both (mark_disjoint), and neither
+  // mark's select defers to the other.
   logic [LW-1:0]  mll_cm02h, mll1_cm02h;   // the marks' L
   logic [NL-1:0]  mm_cm02h, mm1_cm02h;     //   and their lanes
   always_comb begin
@@ -392,7 +392,7 @@ module miu_rec_rg #(
           ld_q_cm02h[(i*NL + l)*LW +: LW] <=
               ({LW{lc_cm02h}} & LW'(l)) |
               ({LW{!lc_cm02h && mm_cm02h[l]}} & mll_cm02h) |
-              ({LW{!lc_cm02h && !mm_cm02h[l] && mm1_cm02h[l]}} & mll1_cm02h) |
+              ({LW{!lc_cm02h && mm1_cm02h[l]}} & mll1_cm02h) |   // disjoint (mark_disjoint)
               ({LW{!lc_cm02h && !mm_cm02h[l] && !mm1_cm02h[l]}} & ld_q_cm02h[(i*NL + l)*LW +: LW]);
     end
     // Back and complete, under the record's one gate.
