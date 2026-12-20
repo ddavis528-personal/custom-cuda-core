@@ -561,10 +561,15 @@ def selftest():
     expect(s != ALL and "rcu_rtl" in s, "an RCU bench change skips the benches: %s" % s)
     # Every RTL file a RAU bench build names reaches rau_rtl (WI-77: a
     # rau_ctx change in sim/rau/rtl-wip/ skipped its benches and controls).
+    # The RAU RTL lives in rtl/rau/ once moved (WI-104), sim/rau/rtl-wip/
+    # while in progress: either, so long as the bench builds some of it.
     built = re.findall(r"\$PWD/((?:sim|rtl)/[^\s\"]+\.sv)",
                        open(os.path.join(ROOT, "test", "rau", "cg-build.sh")).read())
-    expect(any(f.startswith("sim/rau/") for f in built),
-           "test/rau/cg-build.sh names no RTL under sim/rau/: the rau_rtl claim tests nothing: %s" % built)
+    expect(any(f.startswith(("rtl/rau/", "sim/rau/")) for f in built),
+           "test/rau/cg-build.sh names no RAU RTL (rtl/rau/ or sim/rau/): the rau_rtl claim tests nothing: %s" % built)
+    for f in ("rtl/rau/rau_ctx.sv", "sim/rau/rtl-wip/rau_x.sv"):
+        s, _ = scope([f])
+        expect(s != ALL and "rau_rtl" in s, "RAU RTL at %s skips rau_rtl: %s" % (f, s))
     for f in built:
         s, _ = scope([f])
         expect(s == ALL or "rau_rtl" in s, "%s, which a RAU bench builds, skips rau_rtl: %s" % (f, s))
