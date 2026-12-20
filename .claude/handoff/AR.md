@@ -211,6 +211,12 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   rev 121's Strawman B path, not a new over-12 ruling (cf. AR 572);
   told Daniel in chat (his 12-17 floorplan remark, abutted case).
   rau_dcu_clr: MA's (rev 564 (b) or interface row). Closed for AR.
+- SA re:SI-26 (SA rev 71; FYI, no AR need): S4's one-phase-a-cycle apply
+  (AR 564, SA-20 (b)) broke ccv_ooe_syu_bar's CCV_P_TIMEOUT_N under
+  syu_barcount1; SA's P13 (k-phase apply, fixed hold h<=4 in SYU) keeps
+  the bound; no schema/params change; planned PF row dropped (none was in
+  perf-register). SI measures h, NGD, flops, S1, then requires vs TIMEOUT_N
+  to TI. SA-31 (needs TI) asks SYU's DPI no_flop exit. No reply.
 - SWEEP source 352776bde merged as 455e54c90 (SCOPED PASS 4/40, pushed).
 - TI-937 (TI rev 924, AR FYI): pin moved to f7c1a456 at af608e8da, citing
   AR 534, but CCV_W_CODE_IMAGE (TI-910) is not in params there. The pinned
