@@ -18,26 +18,27 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   SWEEP-n source before pushing.
 
 ## Runs in flight (2026-12-20)
-- Tip of ccr-183cc441-doowtf (and infra-6msg93): e570bff31 (regen for
-  c06dc86f8, TI-943, rev 930; rung WA, WI): WA-40 no_stall contract on
-  RAU's 10 outbound channels (schema key, bank NO_STALL, KernelEnd per-slot
-  CHECK, exerciser skips them, control --break nostall-stall in
-  check-kernel). Before it 0a0f813b1 (TI-942, MI-228 done: MIU stub
-  per-warp st->ld bypass, control stld-blocks-all).
-  ti-mig = /home/user/ti-mig on branch ti-wa40 at that tip.
-- no_stall tie: WA agreed (RAU rev 242). Built on gate-scratch/TI-nstie
-  9512a4f45 (branch ti-nstie in ti-mig; gen-top tie, check-top-wiring
-  accepts/refuses + --mutate-nostall, not yet run: needs ccv-skel
-  --dump-wiring, and check-top.sh needs the mutate line). check-top-pure
-  R2 (tied u_rau stall) and R4 (receivers' stall unread, synthesis view)
-  refuse it. Asked AR in TI-944 (rev 931): (a) exception owned by schema
-  no_stall + 2 mutants, or (b) no tie. Land per AR's answer.
-- SA-30 withdrawn; ti-codeimg branch deleted.
-- WA re:WI-101 (b): ANSWERED TI-939 (rev 926).
-- Queued: TI-884 controls; DI-276 (2); FA-34; ti-ops SFU batch (TI-845,
-  then CCV_SFU_LANES 4 after OI's merge, OI-431 (c)); ti-rs (PI-32);
-  TI-840, TI-885, TI-881, TI-844, FA-10; AR 572.
-- Register: TI tab's last row TI-944 at rev 931. Next TI-945.
+- Tip of ccr-183cc441-doowtf (and infra-6msg93): a455a74b8 (TI-945, rev
+  932; rung AR, WA, WI): AR 586 (a) landed: gen-top ties u_rau's stall in
+  to 0 on the 10 no_stall channels (lint_off UNUSEDSIGNAL on those nets);
+  check-top-pure R2/R4 exception owned by schema no_stall + mutants
+  nstieother/nstieone/nsfree (17); check-top-wiring --mutate-nostall; the
+  hollow lane-swap --mutate fixed (site c03->c07); check-top.sh reads
+  wiring controls without the pipefail/grep -q SIGPIPE trap.
+- ti-mon = /home/user/ti-mon, branch ti-mon (backup gate-scratch/TI-mon):
+  016786e49 MONITOR flip (OI-465): new UopClass kMonitor (16th, cls 15),
+  control class, serial 8, like bar.init; nsrc stays 0 (operands + mem_op
+  6 arm follow MIU). Merged OI 45ef5ac6f (carries 0a5b2cd4f). No kernel
+  issues MONITOR (only gen-ops crosscheck covers it). Then on the same
+  branch: TI-884 controls (OI-450): assert --break park-idle-unmarked and
+  park-idle-hold in check-kernel (bin fet_park_idle; find the kernel).
+  Gate both, answer OI-465 + OI-450 (ring OI; SI for kind 6).
+- SW route FYI (no reply): RA 272, RI-122 (waits on SFU batch merge),
+  RI-123.
+- Queued: DI-276 (2); FA-34; ti-ops SFU batch (TI-845, then
+  CCV_SFU_LANES 4 after OI's merge, OI-431 (c)); ti-rs (PI-32); TI-840,
+  TI-885, TI-881, TI-844, FA-10; AR 572.
+- Register: TI tab's last row TI-945 at rev 932. Next TI-946.
 
 ## Next, in order (session task list mirrors this)
 1. CLAUDE.md start lines: LANE (RA, docs/lane-arch.md) and SYU (SA,
