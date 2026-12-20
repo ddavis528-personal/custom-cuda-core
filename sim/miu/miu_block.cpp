@@ -3434,7 +3434,6 @@ private:
   /// CCV_MIU_PASS_ROOM=0 turns the room off (as before); CCV_MIU_PASS_HOLD
   /// is a line's cycles from pick to take, CCV_MIU_PASS_DROP a dropped way
   /// 1's cycles until it is asked again.
-  static constexpr unsigned kPassRegs = 4;
   static unsigned envU(const char *n, unsigned d) {
     const char *v = std::getenv(n);
     return v && *v ? unsigned(std::strtoul(v, nullptr, 10)) : d;
@@ -3442,6 +3441,7 @@ private:
   const bool pass_room_ = !envIs("CCV_MIU_PASS_ROOM", "0");
   const unsigned pass_hold_ = envU("CCV_MIU_PASS_HOLD", 4);
   const unsigned pass_drop_ = envU("CCV_MIU_PASS_DROP", 3);
+  const unsigned kPassRegs = envU("CCV_MIU_PASS_REGS", 4);  ///< miu_pass candidate registers
   std::multiset<uint64_t> pass_regs_;   ///< each held register's release cycle
   /// The record has asked its rec_cap_ lines this cycle.
   bool recCapped(const Job &j) const { return j.rec && j.rq_at == now_ && j.rq_n >= rec_cap_; }
