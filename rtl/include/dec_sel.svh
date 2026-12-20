@@ -338,9 +338,16 @@ endfunction
 // walk (head 1 alone walks). Each head's step from each position q: a
 // single's from the tables by its uops left, a pair's the pair's; then
 // the slot's (head 0 then head 1) from each start p.
-function automatic dec_smo_t dec_map(input dec_ct_t ct, input dec_hd_t h0, input dec_hd_t h1,
-                                     input logic v0, input logic v1, input logic [3:0] cu,
-                                     input logic f);
+// dec_map_g is the same map with each head's pair bit given per lane q
+// (p0v[q], p1v[q]: the steps from q read it) and the offer of head 0 per
+// start p (v0v[p]), each equal to h0.pr, h1.pr and v0 (dec_map): so a
+// caller can feed each group of lanes, or of starts, from its own copy
+// (DEC rev 83: each pair bit drives 16 or fewer). The map's own pr0,
+// pr1 and v0 stay h0.pr, h1.pr and v0.
+function automatic dec_smo_t dec_map_g(input dec_ct_t ct, input dec_hd_t h0, input dec_hd_t h1,
+                                       input logic [DEC_NP-1:0] p0v, input logic [DEC_NP-1:0] p1v,
+                                       input logic v0, input logic [DEC_NP-1:0] v0v,
+                                       input logic v1, input logic [3:0] cu, input logic f);
   localparam int NP = DEC_NP;
   localparam int NL = DEC_NL;
   dec_smo_t r;
@@ -352,6 +359,7 @@ function automatic dec_smo_t dec_map(input dec_ct_t ct, input dec_hd_t h0, input
   logic [4:0] lbm;
   logic d0, d1;
   logic [NP-1:0] a, e;
+  logic [NP-1:0] u1;                 // head 1 is placed in part from q (and does not go whole)
   r = '0;
   for (int q = 0; q < NP; q++) begin
     t0[q*NP +: NP] = '0;
@@ -379,29 +387,30 @@ function automatic dec_smo_t dec_map(input dec_ct_t ct, input dec_hd_t h0, input
     end
     g0[q] = !ct.cn[q*NP];
     g1[q] = !ct.cn[q*NP];
-    if (h0.pr) begin
+    if (p0v[q]) begin
       t0[q*NP +: NP] = ct.px[q*NP +: NP];
       k0[q] = ct.pok[q];
-      n0[q*6 +: 6] = {h0.pr, h0.lb};
+      n0[q*6 +: 6] = {1'b1, h0.lb};
       c0[q*4 +: 4] = '0;
       g0[q] = 1'b0;
     end
-    if (h1.pr) begin
+    if (p1v[q]) begin
       t1[q*NP +: NP] = ct.px[q*NP +: NP];
       k1[q] = ct.pok[q];
-      n1[q*6 +: 6] = {h1.pr, h1.lb};
+      n1[q*6 +: 6] = {1'b1, h1.lb};
       c1[q*4 +: 4] = '0;
       g1[q] = 1'b0;
     end
   end
+  u1 = g1 & ~k1;
   for (int p = 0; p < NP; p++) begin
     if (f) begin
       // Head 0 is the flag's pair, gone before the walk: head 1 alone.
       a = NP'(1) << p;
       d0 = 1'b1;
     end else begin
-      a = v0 ? t0[p*NP +: NP] : NP'(1) << p;
-      d0 = v0 && k0[p];
+      a = v0v[p] ? t0[p*NP +: NP] : NP'(1) << p;
+      d0 = v0v[p] && k0[p];
     end
     d1 = d0 && v1 && ((a & k1) != '0);
     e = (d0 && v1) ? dec_ap7(a, t1) : a;
@@ -409,32 +418,38 @@ function automatic dec_smo_t dec_map(input dec_ct_t ct, input dec_hd_t h0, input
     r.m.em[p*NP +: NP] = e;
     r.m.pp[p*3 +: 3] = {d1, d0 && !d1, !d0};
     if (!d0) begin
-      r.o.cp[p*4 +: 4] = v0 ? c0[p*4 +: 4] : cu;
+      r.o.cp[p*4 +: 4] = v0v[p] ? c0[p*4 +: 4] : cu;
       r.o.lp[p*6 +: 6] = n0[p*6 +: 6];
-      r.o.pt[p] = v0 && g0[p];
+      r.o.pt[p] = v0v[p] && g0[p];
     end else begin
       // Head 1 stays from a's lane: a is one-hot (a head's end, or the
       // start; dec_slot_am1), so an and-or, not a chain of ifs.
       r.o.cp[p*4 +: 4] = '0;
       r.o.lp[p*6 +: 6] = '0;
-      r.o.pt[p] = 1'b0;
       for (int q = 0; q < NP; q++) begin
         r.o.cp[p*4 +: 4] = r.o.cp[p*4 +: 4] | ({4{a[q]}} & c1[q*4 +: 4]);
         r.o.lp[p*6 +: 6] = r.o.lp[p*6 +: 6] | ({6{a[q]}} & n1[q*6 +: 6]);
-        r.o.pt[p] = r.o.pt[p] | (a[q] & g1[q]);
       end
       if (!v1 || d1 || a == '0) begin
         r.o.cp[p*4 +: 4] = '0;
-        r.o.lp[p*6 +: 6] = {h1.pr, h1.lb};
-        r.o.pt[p] = 1'b0;
+        r.o.lp[p*6 +: 6] = {p1v[p], h1.lb};
       end
+      // Its part bit from a's lane alone (a one-hot): placed in part from
+      // q and not whole there (d1 is a's k1), so neither d1 nor a's zero
+      // test follows the and-or.
+      r.o.pt[p] = v1 && ((a & u1) != '0);
     end
   end
   r.m.pr0 = h0.pr;
   r.m.pr1 = h1.pr;
   r.m.v0 = v0;
   r.m.cu = cu;
-  dec_map = r;
+  dec_map_g = r;
+endfunction
+function automatic dec_smo_t dec_map(input dec_ct_t ct, input dec_hd_t h0, input dec_hd_t h1,
+                                     input logic v0, input logic v1, input logic [3:0] cu,
+                                     input logic f);
+  dec_map = dec_map_g(ct, h0, h1, {DEC_NP{h0.pr}}, {DEC_NP{h1.pr}}, v0, {DEC_NP{v0}}, v1, cu, f);
 endfunction
 
 // The map of a slot that offers nothing (a remainder waiting, the clear).
@@ -628,6 +643,8 @@ function automatic dec_sel_t dec_sel(input logic [1:0] ptr, input dec_ct_t ct,
   logic [3:0] nfk [DEC_NT];          // nfc, 4 as 0, from slot k's copy of fv (fvw)
   logic [3:0] nfp [DEC_NT];          // the same from the picks' copies (fvw's upper half)
   logic [NP-1:0] wsp [DEC_NT];       // ws, p0k from those: the picks' own
+  logic [3:0] nfx [DEC_NT];          // the same from the rank count's copies (fvw's third set)
+  logic [NP-1:0] wsx [DEC_NT];       // ws from those: the pops' lookups' own
   logic [NP-1:0] p0p [DEC_NT];
   logic [DEC_NT-1:0] fpl;
   logic [1:0] rk [DEC_NT];
@@ -642,7 +659,7 @@ function automatic dec_sel_t dec_sel(input logic [1:0] ptr, input dec_ct_t ct,
   logic [2:0] pc [4];                // slot k's pop for pointer case c
   logic [DEC_NP*DEC_W_PO-1:0] k0 [DEC_NT];  // slot k's picks from each start (dec_pkt)
   logic [DEC_NP*DEC_W_PO-1:0] k1 [DEC_NT];  // em[k-1] o k0[k]
-  logic [DEC_NP*DEC_W_PO-1:0] k2 [DEC_NT];  // em[k-2] o k1[k]
+  logic [DEC_NP*DEC_W_PO-1:0] k2 [DEC_NT];  // m2[k-1] o k0[k] (em[k-2] o k1[k])
   logic [DEC_W_PO-1:0] kc [4];       // slot k's picks for pointer case c
   logic [DEC_W_PO-1:0] ko;
   logic [NP-1:0] st [DEC_NT];
@@ -726,6 +743,9 @@ function automatic dec_sel_t dec_sel(input logic [1:0] ptr, input dec_ct_t ct,
     nfp[k] = dec_nfo(fvw[(DEC_NT + k)*DEC_NT +: DEC_NT]);
     p0p[k] = '0;
     wsp[k] = '0;
+    nfx[k] = dec_nfo(fvw[(2*DEC_NT + k)*DEC_NT +: DEC_NT]);
+    wsx[k] = '0;
+    for (int n = 0; n < 4; n++) wsx[k] = wsx[k] | ({NP{nfx[k][n]}} & w1[n][k]);
     for (int n = 0; n < 4; n++) begin
       p0k[k] = p0k[k] | ({NP{nfk[k][n]}} & ct.ge[n*NP +: NP]);
       ws[k] = ws[k] | ({NP{nfk[k][n]}} & w1[n][k]);
@@ -738,9 +758,13 @@ function automatic dec_sel_t dec_sel(input logic [1:0] ptr, input dec_ct_t ct,
   for (int k = 0; k < DEC_NT; k++)
     q2[k] = dec_apt(sm[(k + 2) % 4].em, q1[k]);
   for (int k = 0; k < DEC_NT; k++) begin
-    k0[k] = dec_pkt(sm[k], ct, fl0[k]);
+    // Without the flag's mask (head 0 of a standing flag's slot is never
+    // picked): a mask on head 0's bits of every row, so it commutes with
+    // the compositions and goes on after the lookup (fl0 off the tables).
+    // k2 through m2[k-1] (em[k-2] then em[k-1]), beside k1, not after it.
+    k0[k] = dec_pkt(sm[k], ct, 1'b0);
     k1[k] = dec_apkt(sm[(k + 3) % 4].em, k0[k]);
-    k2[k] = dec_apkt(sm[(k + 2) % 4].em, k1[k]);
+    k2[k] = dec_apkt(m2[(k + 3) % 4], k0[k]);
   end
   for (int k = 0; k < DEC_NT; k++) begin
     st[k] = ({NP{ptro[k]}} & p0k[k]) |
@@ -763,8 +787,8 @@ function automatic dec_sel_t dec_sel(input logic [1:0] ptr, input dec_ct_t ct,
     // Case c: the pointer c slots before k (c = 0: k itself).
     pc[0] = dec_ap3(p0k[k], sm[k].pp);
     pc[1] = dec_ap3(p0k[k], q1[k]);
-    pc[2] = dec_ap3(ws[(k + 2) % 4], q1[k]);
-    pc[3] = dec_ap3(ws[(k + 1) % 4], q2[k]);
+    pc[2] = dec_ap3(wsx[(k + 2) % 4], q1[k]);
+    pc[3] = dec_ap3(wsx[(k + 1) % 4], q2[k]);
     for (int c = 0; c < 4; c++) r.pc[k*12 + c*3 +: 3] = pc[c];
     // The hold chooses last (its count is the latest of the controls): the
     // walk's pop, or the hold's.
@@ -781,6 +805,7 @@ function automatic dec_sel_t dec_sel(input logic [1:0] ptr, input dec_ct_t ct,
     ko = '0;
     for (int c = 0; c < 4; c++)
       ko = ko | ({DEC_W_PO{ptro[(k + 4 - c) % 4]}} & kc[c]);
+    for (int s2 = 0; s2 < DEC_NO; s2++) ko[s2*DEC_NHS] = ko[s2*DEC_NHS] && !fl0[k];
     for (int s2 = 0; s2 < DEC_NO; s2++)
       for (int i = 0; i < DEC_NHS; i++)
         r.poh[(s2*DEC_NT + k)*DEC_NHS + i] = ko[s2*DEC_NHS + i];

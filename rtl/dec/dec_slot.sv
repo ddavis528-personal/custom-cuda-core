@@ -343,13 +343,14 @@ module dec_slot
     ccv_op_slots_t sl_cd00h;
     assign f_cd00h  = rp_cd00h[j*WF +: WF];
     assign d_cd00h  = ccv_op_dec(f_cd00h.instr);
-    assign sl_cd00h = ccv_op_slots(f_cd00h.instr);
-    /* verilator lint_off UNUSEDSIGNAL */
-    ccv_op_slots_t slq_cd00h;        // the same from the copy (xhl's)
-    /* verilator lint_on UNUSEDSIGNAL */
+    // The slots from the receiver's copy of the word (rq; ccv_op_slots
+    // reads [23:0] alone), so the word's own flops (rl) drive the decode
+    // alone (both from rl: its predecode drove 21, and X1's slots 25.0).
+    ccv_op_slots_t slq_cd00h;
     assign slq_cd00h = ccv_op_slots($bits(f_cd00h.instr)'(rqv_cd00h[j*24 +: 24]));
+    assign sl_cd00h = slq_cd00h;
     `CCV_ASSERT(dec_slot_slq, !rv_cd00h[j] || (rqv_cd00h[j*24 +: 24] == f_cd00h.instr[23:0] &&
-                                               slq_cd00h.slots == sl_cd00h.slots))
+                                               slq_cd00h == ccv_op_slots(f_cd00h.instr)))
     assign rw_cd00h[j*WW +: WW] = f_cd00h.warp_id;
     assign xk_cd00h[j] = kc_cd00h && kr_cd00h[j];
     // FET sends an instruction's own bytes, zero past its length (the
@@ -384,6 +385,9 @@ module dec_slot
     (* keep *) logic xhp_cd01h;          // the pair bit (xpn's): its length's match,
     (* keep *) logic xhg_cd01h;          // and the rest with legal (the decode's latest
                                          // fields, each its own flop: X1 ANDs them)
+    (* keep *) logic xpa_cd01h;          // xhp's copies, one per group of the maps'
+    (* keep *) logic xpb_cd01h;          // lanes past the first (NPG, below)
+    (* keep *) logic xpc_cd01h;
     logic [4:0] xhn_cd00h;
     assign xhn_cd00h = f_cd00h.fetch_fault ? 5'd1 : 5'(slq_cd00h.slots);
     logic xhpn_cd00h, xhgn_cd00h;
@@ -453,6 +457,9 @@ module dec_slot
         for (int m = 0; m < DEC_NL - 1; m++) xhl_cd01h[m] <= xhn_cd00h == 5'(m + 1);
         xhl_cd01h[DEC_NL-1] <= xhn_cd00h >= 5'(DEC_NL);
         xhp_cd01h <= xhpn_cd00h;
+        xpa_cd01h <= xhpn_cd00h;
+        xpb_cd01h <= xhpn_cd00h;
+        xpc_cd01h <= xhpn_cd00h;
         xhg_cd01h <= xhgn_cd00h;
         xdg_cd01h <= d_cd00h.legal;
         xdb_cd01h <= d_cd00h.bytes;
@@ -590,6 +597,17 @@ module dec_slot
   dec_xn_t xni_cd01h;
   assign xni_cd01h.x0 = '{pr: g_x[0].xhp_cd01h && g_x[0].xhg_cd01h, lb: xpn_cd01h[4:0], l: g_x[0].xhl_cd01h};
   assign xni_cd01h.x1 = '{pr: g_x[1].xhp_cd01h && g_x[1].xhg_cd01h, lb: xpn_cd01h[10:6], l: g_x[1].xhl_cd01h};
+  localparam int NPG = 4;          // groups of the maps' lanes (their pair bits' copies)
+  // X1's pair bits per group of the maps' lanes (dec_crpr's xp): group 0's
+  // xni's, the rest from xhp's copies.
+  logic [2*NPG-1:0] xpv_cd01h;
+  assign xpv_cd01h = {g_x[1].xpc_cd01h && g_x[1].xhg_cd01h, g_x[0].xpc_cd01h && g_x[0].xhg_cd01h,
+                      g_x[1].xpb_cd01h && g_x[1].xhg_cd01h, g_x[0].xpb_cd01h && g_x[0].xhg_cd01h,
+                      g_x[1].xpa_cd01h && g_x[1].xhg_cd01h, g_x[0].xpa_cd01h && g_x[0].xhg_cd01h,
+                      xni_cd01h.x1.pr, xni_cd01h.x0.pr};
+  `CCV_ASSERT(dec_slot_xpv, g_x[0].xpa_cd01h == g_x[0].xhp_cd01h && g_x[0].xpb_cd01h == g_x[0].xhp_cd01h &&
+                            g_x[0].xpc_cd01h == g_x[0].xhp_cd01h && g_x[1].xpa_cd01h == g_x[1].xhp_cd01h &&
+                            g_x[1].xpb_cd01h == g_x[1].xhp_cd01h && g_x[1].xpc_cd01h == g_x[1].xhp_cd01h)
   `CCV_ASSERT(dec_slot_xhl, (!x1v_cd01h[0] || xni_cd01h.x0 == dec_hd_of(xpn_cd01h[5], xpn_cd01h[4:0])) &&
                             (!x1v_cd01h[1] || xni_cd01h.x1 == dec_hd_of(xpn_cd01h[11], xpn_cd01h[10:6])))
   assign xni_cd01h.v = xw_cd01h;
@@ -623,6 +641,13 @@ module dec_slot
   (* keep *) logic [5:0] qsd_cd02h;   // (candidate 1's: qsc for 0)
   (* keep *) logic [5:0] qse_cd02h;   // (candidate 2's)
   (* keep *) logic [5:0] qsf_cd02h;   // (candidate 3's)
+  // The rows' pair bits again, a copy per group of the maps' lanes past the
+  // first (qsi's own): each group's row pair bits, made from its own flops
+  // (these, and X1's xpa to xpc), drive its lanes' steps alone (DEC rev 83:
+  // each pair bit drives 16 or fewer; the one bit drove 56).
+  (* keep *) logic [5:0] hpa_cd02h;
+  (* keep *) logic [5:0] hpb_cd02h;
+  (* keep *) logic [5:0] hpc_cd02h;
   // The selection's outcome for this slot, flopped at its edge (each
   // select's copies, this module's and the ports'): its pop (pso,
   // one-hot; psc, the maps' copy; pss, the cursors'), whether it placed a
@@ -685,6 +710,9 @@ module dec_slot
     {v.h3, v.h2, v.h1, v.h0} = vh;
     return v;
   endfunction
+  function automatic logic [5:0] dec_qpr(input dec_qh_t q);
+    return {q.h5.pr, q.h4.pr, q.h3.pr, q.h2.pr, q.h1.pr, q.h0.pr};
+  endfunction
   // The candidates' rows: rows 0 to 3 (the head state's, then x_new's:
   // decoder 0's first, of those written), each offered or not, and row
   // 0's cursor. The four candidates read them: 0 (pop 0), 1 (pop 0, its
@@ -732,6 +760,34 @@ module dec_slot
     end
     return {{4{ps[0] && qc[0]}} & q.cur, {4{!kall}} & rvs, rw[3], rw[2], rw[1], rw[0]};
   endfunction
+  // The rows' pair bits per group of the maps' lanes: row r's for group g
+  // at [g*4 + r], from the rows as dec_crows makes them with group g's
+  // pair bits (qp: the six rows', xp: X1's two, each group's at [g*6],
+  // [g*2]). The selects are the rows' own; only the pair bits differ.
+  function automatic logic [4*NPG-1:0] dec_crpr(input dec_qh_t q, input logic [6*NPG-1:0] qp,
+                                               input logic [2*NPG-1:0] xp, input logic [2:0] ps,
+                                               input logic [3:0] rvs, input logic [5:0] qc,
+                                               input logic [1:0] xw, input dec_hd_t x0,
+                                               input dec_hd_t x1);
+    logic [4*NPG-1:0] r;
+    logic [W_CR-1:0] cr;
+    dec_qh_t qg;
+    dec_hd_t x0g, x1g, hr;
+    for (int g = 0; g < NPG; g++) begin
+      qg = q;
+      {qg.h5.pr, qg.h4.pr, qg.h3.pr, qg.h2.pr, qg.h1.pr, qg.h0.pr} = qp[g*6 +: 6];
+      x0g = x0;
+      x0g.pr = xp[g*2];
+      x1g = x1;
+      x1g.pr = xp[g*2 + 1];
+      cr = dec_crows(qg, ps, 1'b0, rvs, qc, xw, x0g, x1g);
+      for (int rr = 0; rr < 4; rr++) begin
+        hr = cr[rr*DEC_W_HD +: DEC_W_HD];
+        r[g*4 + rr] = hr.pr;
+      end
+    end
+    return r;
+  endfunction
   // Candidate c's map inputs from the rows.
   typedef struct packed {
     dec_hd_t    h0;
@@ -756,13 +812,21 @@ module dec_slot
   // A candidate's step map and its part bits (the map's pt; the rest of
   // its o, the cycle after, from the rows' flops).
   localparam int W_CM = DEC_W_SM + DEC_NP;
-  function automatic logic [4*W_CM-1:0] dec_cands(input dec_ct_t ct, input logic [W_CR-1:0] cr);
+  // Each lane q's steps read its group's pair bits (rp: row r's for
+  // group g at [g*4 + r], dec_crpr).
+  function automatic logic [4*W_CM-1:0] dec_cands(input dec_ct_t ct, input logic [W_CR-1:0] cr,
+                                                  input logic [4*NPG-1:0] rp);
     logic [4*W_CM-1:0] r;
     dec_cin_t ci;
     dec_smo_t mo;
+    logic [DEC_NP-1:0] p0v, p1v;
     for (int c = 0; c < 4; c++) begin
       ci = dec_cin(cr, c);
-      mo = dec_map(ct, ci.h0, ci.h1, ci.v0, ci.v1, ci.cu, ci.f);
+      for (int q = 0; q < DEC_NP; q++) begin
+        p0v[q] = rp[(q*NPG/DEC_NP)*4 + (c < 2 ? 0 : c - 1)];
+        p1v[q] = rp[(q*NPG/DEC_NP)*4 + (c < 2 ? 1 : c)];
+      end
+      mo = dec_map_g(ct, ci.h0, ci.h1, p0v, p1v, ci.v0, {DEC_NP{ci.v0}}, ci.v1, ci.cu, ci.f);
       r[c*W_CM +: W_CM] = {mo.o.pt, mo.m};
     end
     return r;
@@ -771,12 +835,14 @@ module dec_slot
   // copies' flops: candidate c from the c-th (each set's fan its map's).
   function automatic logic [4*W_CM-1:0] dec_cands4(input dec_ct_t ct, input logic [W_CR-1:0] a,
                                                    input logic [W_CR-1:0] b, input logic [W_CR-1:0] c,
-                                                   input logic [W_CR-1:0] d);
+                                                   input logic [W_CR-1:0] d,
+                                                   input logic [4*NPG-1:0] ra, input logic [4*NPG-1:0] rb,
+                                                   input logic [4*NPG-1:0] rc, input logic [4*NPG-1:0] rd);
     logic [4*W_CM-1:0] ca, cb, cc, cd;
-    ca = dec_cands(ct, a);
-    cb = dec_cands(ct, b);
-    cc = dec_cands(ct, c);
-    cd = dec_cands(ct, d);
+    ca = dec_cands(ct, a, ra);
+    cb = dec_cands(ct, b, rb);
+    cc = dec_cands(ct, c, rc);
+    cd = dec_cands(ct, d, rd);
     return {cd[4*W_CM-1:3*W_CM], cc[3*W_CM-1:2*W_CM], cb[2*W_CM-1:W_CM], ca[W_CM-1:0]};
   endfunction
   // The clear selects the cleared rows and maps at the end, off the maps'
@@ -828,18 +894,30 @@ module dec_slot
     crq_cd01h[3] = kal_cd02h[0] ? dec_crows(qsi_cd02h, psf_cd02h, 1'b1, rvw_cd02h, qsf_cd02h, x1u_cd01h, xni_cd01h.x0, xni_cd01h.x1)
                                 : dec_crows(qsi_cd02h, psf_cd02h, 1'b0, rvw_cd02h, qsf_cd02h, x1u_cd01h, xni_cd01h.x0, xni_cd01h.x1);
   end
+  // The head state's pair bits per group (dec_crpr's qp): group 0's qsi's.
+  logic [6*NPG-1:0] hpv_cd02h;
+  assign hpv_cd02h = {hpc_cd02h, hpb_cd02h, hpa_cd02h, dec_qpr(qsi_cd02h)};
+  `CCV_ASSERT(dec_slot_hpv, hpv_cd02h == {NPG{dec_qpr(qsi_cd02h)}})
   always_comb begin
     cmn_cd01h = kal_cd02h[0] ?
         dec_cands4(ctn_cd01h,
                    dec_crows(qsi_cd02h, psc_cd02h, 1'b1, rvs_cd02h, qsc_cd02h, x1r_cd01h, xni_cd01h.x0, xni_cd01h.x1),
                    dec_crows(qsi_cd02h, psd_cd02h, 1'b1, rvt_cd02h, qsd_cd02h, x1q_cd01h, xni_cd01h.x0, xni_cd01h.x1),
                    dec_crows(qsi_cd02h, pse_cd02h, 1'b1, rvu_cd02h, qse_cd02h, x1t_cd01h, xni_cd01h.x0, xni_cd01h.x1),
-                   dec_crows(qsi_cd02h, psf_cd02h, 1'b1, rvw_cd02h, qsf_cd02h, x1u_cd01h, xni_cd01h.x0, xni_cd01h.x1)) :
+                   dec_crows(qsi_cd02h, psf_cd02h, 1'b1, rvw_cd02h, qsf_cd02h, x1u_cd01h, xni_cd01h.x0, xni_cd01h.x1),
+                   dec_crpr(qsi_cd02h, hpv_cd02h, xpv_cd01h, psc_cd02h, rvs_cd02h, qsc_cd02h, x1r_cd01h, xni_cd01h.x0, xni_cd01h.x1),
+                   dec_crpr(qsi_cd02h, hpv_cd02h, xpv_cd01h, psd_cd02h, rvt_cd02h, qsd_cd02h, x1q_cd01h, xni_cd01h.x0, xni_cd01h.x1),
+                   dec_crpr(qsi_cd02h, hpv_cd02h, xpv_cd01h, pse_cd02h, rvu_cd02h, qse_cd02h, x1t_cd01h, xni_cd01h.x0, xni_cd01h.x1),
+                   dec_crpr(qsi_cd02h, hpv_cd02h, xpv_cd01h, psf_cd02h, rvw_cd02h, qsf_cd02h, x1u_cd01h, xni_cd01h.x0, xni_cd01h.x1)) :
         dec_cands4(ctn_cd01h,
                    dec_crows(qsi_cd02h, psc_cd02h, 1'b0, rvs_cd02h, qsc_cd02h, x1r_cd01h, xni_cd01h.x0, xni_cd01h.x1),
                    dec_crows(qsi_cd02h, psd_cd02h, 1'b0, rvt_cd02h, qsd_cd02h, x1q_cd01h, xni_cd01h.x0, xni_cd01h.x1),
                    dec_crows(qsi_cd02h, pse_cd02h, 1'b0, rvu_cd02h, qse_cd02h, x1t_cd01h, xni_cd01h.x0, xni_cd01h.x1),
-                   dec_crows(qsi_cd02h, psf_cd02h, 1'b0, rvw_cd02h, qsf_cd02h, x1u_cd01h, xni_cd01h.x0, xni_cd01h.x1));
+                   dec_crows(qsi_cd02h, psf_cd02h, 1'b0, rvw_cd02h, qsf_cd02h, x1u_cd01h, xni_cd01h.x0, xni_cd01h.x1),
+                   dec_crpr(qsi_cd02h, hpv_cd02h, xpv_cd01h, psc_cd02h, rvs_cd02h, qsc_cd02h, x1r_cd01h, xni_cd01h.x0, xni_cd01h.x1),
+                   dec_crpr(qsi_cd02h, hpv_cd02h, xpv_cd01h, psd_cd02h, rvt_cd02h, qsd_cd02h, x1q_cd01h, xni_cd01h.x0, xni_cd01h.x1),
+                   dec_crpr(qsi_cd02h, hpv_cd02h, xpv_cd01h, pse_cd02h, rvu_cd02h, qse_cd02h, x1t_cd01h, xni_cd01h.x0, xni_cd01h.x1),
+                   dec_crpr(qsi_cd02h, hpv_cd02h, xpv_cd01h, psf_cd02h, rvw_cd02h, qsf_cd02h, x1u_cd01h, xni_cd01h.x0, xni_cd01h.x1));
   end
   // Their flops, two copies of the maps: this module's (the map and its
   // part bits) and the ports' (the map); and the rows, for the chosen
@@ -854,6 +932,11 @@ module dec_slot
   (* keep *) logic [W_CR-1:0] crw1_cd02h;
   (* keep *) logic [W_CR-1:0] crw2_cd02h;
   (* keep *) logic [W_CR-1:0] crw3_cd02h;
+  // Each candidate's offer of head 0 (its rows' v0) again, for X2's o: the
+  // rows' bit for starts 0 to 2, cva's for 3 and 4, cvb's for 5 and 6 (the
+  // one bit drove 33).
+  (* keep *) logic [3:0] cva_cd02h;
+  (* keep *) logic [3:0] cvb_cd02h;
   dec_ct_t ctq_cd02h;                // the composition's tables
   // sl_en: the head state's gate (below); sle, it a cycle late, but not
   // the reset's (the reset loads the maps none: an idle slot's gate stays
@@ -883,9 +966,16 @@ module dec_slot
       crw1_cd02h <= crq_cd01h[1];
       crw2_cd02h <= crq_cd01h[2];
       crw3_cd02h <= crq_cd01h[3];
+      cva_cd02h  <= {crq_cd01h[3][4*DEC_W_HD + 2], crq_cd01h[2][4*DEC_W_HD + 1],
+                     crq_cd01h[1][4*DEC_W_HD], crn_cd01h[4*DEC_W_HD]};
+      cvb_cd02h  <= {crq_cd01h[3][4*DEC_W_HD + 2], crq_cd01h[2][4*DEC_W_HD + 1],
+                     crq_cd01h[1][4*DEC_W_HD], crn_cd01h[4*DEC_W_HD]};
     end
   end
   `CCV_ASSERT(dec_slot_crq, crw1_cd02h == crw0_cd02h && crw2_cd02h == crw0_cd02h && crw3_cd02h == crw0_cd02h)
+  `CCV_ASSERT(dec_slot_cva, cva_cd02h == {crw0_cd02h[4*DEC_W_HD + 2], crw0_cd02h[4*DEC_W_HD + 1],
+                                          crw0_cd02h[4*DEC_W_HD], crw0_cd02h[4*DEC_W_HD]} &&
+                            cvb_cd02h == cva_cd02h)
   // The tables load with the maps, under one gate (ct_en): a slot idle
   // two cycles holds empty maps (nothing offered: pop 0, no part
   // placement, whatever the tables). Each receiver's copies of the other
@@ -1002,7 +1092,7 @@ module dec_slot
       assign cqz_cd02h[k] = 1'b1;
     end else begin : g_oth
       logic cq0_cd02h;                 // group 0's copy is pop 0 without a flag
-      (* keep *) dec_sm_t sms_cd02h;   // the candidate selected, before the none
+      (* keep *) dec_sm_t sms_cd02h;   // the candidate selected, the none in it
       for (genvar g = 0; g < NRG; g++) begin : g_gr
         localparam int LR = g*GR;
         localparam int HR = (g + 1)*GR > DEC_W_SM ? DEC_W_SM : (g + 1)*GR;
@@ -1030,13 +1120,30 @@ module dec_slot
         logic [3:0] cqx_cd02h;
         assign cqx_cd02h = cq_cd02h;
 `endif
+        // The none (the group's sixteenth's smn copy) in the select: each
+        // candidate's term off under it, the none map's ones on. The copy
+        // drives the group's four terms, not every reader of its bits (into
+        // which it went after the select: fo50).
+        logic nz_cd02h;
+        assign nz_cd02h = sl_smn_cd02h[k*DEC_NSN + LR/DEC_W_SN];
         logic [3:0] cn_cd02h;
-        assign cn_cd02h = cqx_cd02h;
+        assign cn_cd02h = cqx_cd02h & {4{!nz_cd02h}};
+        logic [DEC_W_SM-1:0] smz_cd02h;
+        assign smz_cd02h = dec_sm_none('0);
         assign sms_cd02h[HR-1:LR] =
           ({(HR-LR){cn_cd02h[0]}} & sl_sm_cd02h[(k*4 + 0)*DEC_W_SM + LR +: HR - LR]) |
           ({(HR-LR){cn_cd02h[1]}} & sl_sm_cd02h[(k*4 + 1)*DEC_W_SM + LR +: HR - LR]) |
           ({(HR-LR){cn_cd02h[2]}} & sl_sm_cd02h[(k*4 + 2)*DEC_W_SM + LR +: HR - LR]) |
-          ({(HR-LR){cn_cd02h[3]}} & sl_sm_cd02h[(k*4 + 3)*DEC_W_SM + LR +: HR - LR]);
+          ({(HR-LR){cn_cd02h[3]}} & sl_sm_cd02h[(k*4 + 3)*DEC_W_SM + LR +: HR - LR]) |
+          ({(HR-LR){nz_cd02h}} & smz_cd02h[HR-1:LR]);
+        // The same as the select then the none.
+        logic [HR-LR-1:0] smq_cd02h;
+        assign smq_cd02h =
+          ({(HR-LR){cqx_cd02h[0]}} & sl_sm_cd02h[(k*4 + 0)*DEC_W_SM + LR +: HR - LR]) |
+          ({(HR-LR){cqx_cd02h[1]}} & sl_sm_cd02h[(k*4 + 1)*DEC_W_SM + LR +: HR - LR]) |
+          ({(HR-LR){cqx_cd02h[2]}} & sl_sm_cd02h[(k*4 + 2)*DEC_W_SM + LR +: HR - LR]) |
+          ({(HR-LR){cqx_cd02h[3]}} & sl_sm_cd02h[(k*4 + 3)*DEC_W_SM + LR +: HR - LR]);
+        `CCV_ASSERT(dec_slot_nz, sms_cd02h[HR-1:LR] == (nz_cd02h ? smz_cd02h[HR-1:LR] : smq_cd02h))
       end
       // The copies load under the tables' gate (ct_en): it covers this
       // sender's busy term a cycle before (ebz) and a copy not yet back at
@@ -1044,16 +1151,8 @@ module dec_slot
       // changed on 39% of their enabled cycles in medium: a steady stream
       // pops the same each cycle.
       assign cqz_cd02h[k] = cq0_cd02h;
-      // The none, each copy of it over its own share of the bits.
-      logic [DEC_W_SM-1:0] smz_cd02h, smb_cd02h, smo_cd02h;
-      assign smz_cd02h = dec_sm_none('0);
-      assign smb_cd02h = sms_cd02h;
-      for (genvar q = 0; q < DEC_NSN; q++) begin : g_nn
-        localparam int LQ = q*DEC_W_SN;
-        localparam int HQ = (q + 1)*DEC_W_SN > DEC_W_SM ? DEC_W_SM : (q + 1)*DEC_W_SN;
-        assign smo_cd02h[HQ-1:LQ] = sl_smn_cd02h[k*DEC_NSN + q] ? smz_cd02h[HQ-1:LQ] : smb_cd02h[HQ-1:LQ];
-      end
-      assign smr_cd02h[k] = smo_cd02h;
+      // The none is in the select (each group's from its sixteenth's copy).
+      assign smr_cd02h[k] = sms_cd02h;
     end
   end
   // The selection twice, this module's map offering head 0 (v0) and not,
@@ -1150,16 +1249,18 @@ module dec_slot
   // no-offer).
   logic [3:0] cs_cd02h;
   assign cs_cd02h = {pss_cd02h[2], pss_cd02h[1], pss_cd02h[0] && fss_cd02h, pss_cd02h[0] && !fss_cd02h};
-  function automatic dec_so_t dec_cso1(input dec_ct_t ct, input logic [W_CR-1:0] cr, input int c);
+  function automatic dec_so_t dec_cso1(input dec_ct_t ct, input logic [W_CR-1:0] cr, input int c,
+                                       input logic va, input logic vb);
     dec_cin_t ci;
     ci = dec_cin(cr, c);
-    return dec_map(ct, ci.h0, ci.h1, ci.v0, ci.v1, ci.cu, ci.f).o;
+    return dec_map_g(ct, ci.h0, ci.h1, {DEC_NP{ci.h0.pr}}, {DEC_NP{ci.h1.pr}}, ci.v0,
+                     {vb, vb, va, va, ci.v0, ci.v0, ci.v0}, ci.v1, ci.cu, ci.f).o;
   endfunction
   dec_so_t sos_cd02h;
-  assign sos_cd02h = ({$bits(dec_so_t){cs_cd02h[0]}} & dec_cso1(ctq_cd02h, crw0_cd02h, 0)) |
-                     ({$bits(dec_so_t){cs_cd02h[1]}} & dec_cso1(ctq_cd02h, crw1_cd02h, 1)) |
-                     ({$bits(dec_so_t){cs_cd02h[2]}} & dec_cso1(ctq_cd02h, crw2_cd02h, 2)) |
-                     ({$bits(dec_so_t){cs_cd02h[3]}} & dec_cso1(ctq_cd02h, crw3_cd02h, 3));
+  assign sos_cd02h = ({$bits(dec_so_t){cs_cd02h[0]}} & dec_cso1(ctq_cd02h, crw0_cd02h, 0, cva_cd02h[0], cvb_cd02h[0])) |
+                     ({$bits(dec_so_t){cs_cd02h[1]}} & dec_cso1(ctq_cd02h, crw1_cd02h, 1, cva_cd02h[1], cvb_cd02h[1])) |
+                     ({$bits(dec_so_t){cs_cd02h[2]}} & dec_cso1(ctq_cd02h, crw2_cd02h, 2, cva_cd02h[2], cvb_cd02h[2])) |
+                     ({$bits(dec_so_t){cs_cd02h[3]}} & dec_cso1(ctq_cd02h, crw3_cd02h, 3, cva_cd02h[3], cvb_cd02h[3]));
   always_ff @(posedge dec_core_clk) begin
     if (sl_en_cd02h) begin
       pso_cd02h  <= rst_r02h ? 3'b001 : pov_cd02h[0][S*3 +: 3];
@@ -1348,6 +1449,9 @@ module dec_slot
       qsd_cd02h  <= rst_r02h ? '0 : qsn_cd02h.c;
       qse_cd02h  <= rst_r02h ? '0 : qsn_cd02h.c;
       qsf_cd02h  <= rst_r02h ? '0 : qsn_cd02h.c;
+      hpa_cd02h  <= rst_r02h ? '0 : dec_qpr(qsn_cd02h);
+      hpb_cd02h  <= rst_r02h ? '0 : dec_qpr(qsn_cd02h);
+      hpc_cd02h  <= rst_r02h ? '0 : dec_qpr(qsn_cd02h);
     end
   end
   always_ff @(posedge dec_core_clk) begin
