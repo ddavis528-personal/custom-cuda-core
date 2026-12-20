@@ -136,6 +136,20 @@ module dec_emit
     ptr_cd02h <= rst_r02h ? '0 : ptr_cd02h + 2'd1;
     ptp_cd02h <= rst_r02h ? '0 : ptr_cd02h + 2'd1;   // from ptr: two self-counting copies merge
   end
+  // The pops' copies, each set of the receivers' groups from its own copy
+  // of the pointer (dec_pov: each its own last gates, so a pop's fanout to
+  // its copies splits three ways; DEC rev 81 (gamma)).
+  // A fourth copy for the picks' holds (dec_hold, a slot a copy).
+  localparam int NV = 3;
+  logic [1:0] ptv_cd02h [NV + 1];
+  for (genvar v = 0; v <= NV; v++) begin : g_ptv
+    (* keep *) logic [1:0] pq_cd02h;
+    always_ff @(posedge dec_core_clk) begin
+      pq_cd02h <= rst_r02h ? '0 : ptr_cd02h + 2'd1;
+    end
+    assign ptv_cd02h[v] = pq_cd02h;
+    `CCV_ASSERT(dec_emit_ptv, pq_cd02h == ptr_cd02h)
+  end
   assign sl_ptr_cd02h = ptp_cd02h;
 
   // ---- The senders and the credit view ----------------------------------
@@ -215,6 +229,8 @@ module dec_emit
   (* keep *) logic [NT-1:0] fl_cd02h;        // the pair-wait flags
   (* keep *) logic [NT*NT-1:0] old_cd02h;    // older[a*NT+b]: flag a set before b
   (* keep *) logic [NT-1:0] flp_cd02h;       // the ports'
+  (* keep *) logic [NT-1:0] flb_cd02h;       // fvw's second set's (separate registers: each
+  (* keep *) logic [NT-1:0] flc_cd02h;       // its own fl & v0, the sets' fanout apart), third's
   (* keep *) logic [NT*NT-1:0] olp_cd02h;
   assign sl_flag_cd02h  = flp_cd02h;
   assign sl_older_cd02h = olp_cd02h;
@@ -232,15 +248,36 @@ module dec_emit
   // fv: a standing flag with its head 0 still there, from the flag and
   // candidate 1's v0 (a standing flag pops nothing, so its slot's copies
   // select candidate 1; dec_sel), not through the select.
+  // fvw: a copy of fv for each slot's start terms (dec_sel), each from
+  // another of the none's flop copies (1 to NT), so each is its own logic.
   logic [NT-1:0] fv_cd02h;
+  logic [3*NT*NT-1:0] fvw_cd02h;       // the pops' copies (none copies 1-4), the picks' (5-8), the flags' ranks (9-12)
   for (genvar k = 0; k < NT; k++) begin : g_fv
     dec_sm_t c1_cd02h, sv_cd02h;
     assign c1_cd02h = sm_cd02h[(k*4 + 1)*DEC_W_SM +: DEC_W_SM];
     assign sv_cd02h = smv_cd02h[k*DEC_W_SM +: DEC_W_SM];
     assign fv_cd02h[k] = fl_cd02h[k] && !smn_cd02h[k*DEC_NSN] && c1_cd02h.v0;
+    for (genvar w = 0; w < 3*NT; w++) begin : g_fvw
+      assign fvw_cd02h[w*NT + k] = (w < NT ? fl_cd02h[k] : w < 2*NT ? flb_cd02h[k] : flc_cd02h[k]) &&
+                                   !smn_cd02h[k*DEC_NSN + 1 + w] && c1_cd02h.v0;
+    end
     `CCV_ASSERT(dec_emit_fv, fv_cd02h[k] == (fl_cd02h[k] && sv_cd02h.v0))
   end
-  assign sel_cd02h = dec_sel(ptr_cd02h, ct_cd02h, fv_cd02h, old_cd02h, smv_cd02h);
+  `CCV_ASSERT(dec_emit_fvw, fvw_cd02h == {(3*NT){fv_cd02h}} && flb_cd02h == fl_cd02h && flc_cd02h == fl_cd02h)
+  // w1v: each slot's first step from each start (dec_w1), made per
+  // candidate from the candidates' flops (sm, beside the credit tables'
+  // ct) and selected after, by its own receiver copies (g_rx's g_wg), not
+  // through the selected map (whose em bits drove 66 loads).
+  logic [4*NT*DEC_NP-1:0] w1v_cd02h;
+  assign sel_cd02h = dec_sel(ptr_cd02h, ct_cd02h, fv_cd02h, fvw_cd02h, old_cd02h, smv_cd02h, w1v_cd02h);
+  `CCV_ASSERT(dec_emit_w1v, w1v_cd02h == dec_w1(ct_cd02h, smv_cd02h))
+  logic [NT*3-1:0] pov_cd02h [NV];
+  logic [NT-1:0] flv_cd02h [NV];
+  for (genvar v = 0; v < NV; v++) begin : g_pov
+    assign pov_cd02h[v] = dec_pov(sel_cd02h, ptv_cd02h[v]);
+    assign flv_cd02h[v] = dec_flv(sel_cd02h, ptv_cd02h[v], fv_cd02h);
+    `CCV_ASSERT(dec_emit_pov, pov_cd02h[v] == sel_cd02h.pop && flv_cd02h[v] == sel_cd02h.flag)
+  end
 
   // bz: the next selection may offer something (a slot's queue holds
   // unselected entries, or X1 or a receiver an instruction).
@@ -270,8 +307,37 @@ module dec_emit
   dec_ep_t ep_cd03h;
   logic [NO-1:0] cve_cd03h;
   // The picks' (slot, head), made at X2 (cr_src's want reads a flop).
-  logic [NO*DEC_W_PICK-1:0] px_cd02h;
+  // DEC rev 81 (gamma): the heads' terms come from the selection's tables
+  // (sel.poh, per start position, off the loop); dec_pick here makes the
+  // flags' pairs' terms alone (its walk state zero), and the sum is held
+  // to dec_pick of the whole state.
+  logic [NO*DEC_W_PICK-1:0] px_cd02h, pf_cd02h;
+  dec_ep_t epf_cd02h;
+  always_comb begin
+    epf_cd02h = sel_cd02h.ep;
+    epf_cd02h.es = '0;
+  end
+  assign pf_cd02h = dec_pick(epf_cd02h, ct_cd02h);
+  // The picks' hold, each slot's rows from its own copy (the pointer copy
+  // ptv[k]: each its own gate, its fanout a slot's rows).
+  logic [NT-1:0] hv_cd02h;
+  for (genvar k = 0; k < NT; k++) begin : g_hv
+    assign hv_cd02h[k] = dec_hold(sel_cd02h, ptv_cd02h[k % (NV + 1)]);
+    `CCV_ASSERT(dec_emit_hv, hv_cd02h[k] == sel_cd02h.hold)
+  end
+  logic [NT*NH-1:0] ohn_cd02h [NO];
+  for (genvar s = 0; s < NO; s++) begin : g_ohn
+    for (genvar k = 0; k < NT; k++) begin : g_ohk
+      assign ohn_cd02h[s][k*NH +: NH] = pf_cd02h[s*DEC_W_PICK + 4 + k*NH +: NH] |
+                                        ({NH{!hv_cd02h[k]}} & sel_cd02h.poh[(s*NT + k)*NH +: NH]);
+    end
+  end
+`ifndef SYNTHESIS
   assign px_cd02h = dec_pick(sel_cd02h.ep, ct_cd02h);
+  for (genvar s = 0; s < NO; s++) begin : g_ohx
+    `CCV_ASSERT(dec_emit_poh, ohn_cd02h[s] == px_cd02h[s*DEC_W_PICK + 4 +: NT*NH])
+  end
+`endif
   logic [NT*NH-1:0] oh_cd03h [NO];
   logic sl_en_cd02h;
   assign sl_en_cd02h = rst_r02h | bz_cd02h | bzq_cd03h;
@@ -279,10 +345,12 @@ module dec_emit
     if (sl_en_cd02h) begin
       ep_cd03h  <= rst_r02h ? '0 : sel_cd02h.ep;
       for (int s = 0; s < NO; s++)
-        oh_cd03h[s] <= rst_r02h ? '0 : px_cd02h[s*DEC_W_PICK + 4 +: NT*NH];
+        oh_cd03h[s] <= rst_r02h ? '0 : ohn_cd02h[s];
       cve_cd03h <= rst_r02h ? '0 : ct_cd02h.cr;
       fl_cd02h  <= rst_r02h ? '0 : sel_cd02h.flag;
       flp_cd02h <= rst_r02h ? '0 : sel_cd02h.flag;
+      flb_cd02h <= rst_r02h ? '0 : sel_cd02h.flag;
+      flc_cd02h <= rst_r02h ? '0 : sel_cd02h.flag;
       old_cd02h <= rst_r02h ? '0 : sel_cd02h.older;
       olp_cd02h <= rst_r02h ? '0 : sel_cd02h.older;
     end
@@ -309,8 +377,8 @@ module dec_emit
       (* keep *) logic cf_cd02h;
       always_ff @(posedge dec_core_clk) begin
         if (sl_en_cd02h) begin
-          cp_cd02h <= rst_r02h ? 3'b001 : sel_cd02h.pop[k*3 +: 3];
-          cf_cd02h <= !rst_r02h && sel_cd02h.flag[k];
+          cp_cd02h <= rst_r02h ? 3'b001 : pov_cd02h[g % NV][k*3 +: 3];
+          cf_cd02h <= !rst_r02h && flv_cd02h[g % NV][k];
         end
       end
       logic [3:0] cn_cd02h;
@@ -320,6 +388,43 @@ module dec_emit
         ({(HR-LR){cn_cd02h[1]}} & sm_cd02h[(k*4 + 1)*DEC_W_SM + LR +: HR - LR]) |
         ({(HR-LR){cn_cd02h[2]}} & sm_cd02h[(k*4 + 2)*DEC_W_SM + LR +: HR - LR]) |
         ({(HR-LR){cn_cd02h[3]}} & sm_cd02h[(k*4 + 3)*DEC_W_SM + LR +: HR - LR]);
+    end
+    // w1 of each candidate, [n*NP + q] (from ge[n]), and of the none (ge
+    // itself: its map's em is the identity); selected per DEC_GR bits by
+    // its own copies of the pop and flag, the none from none copies 13-15.
+    localparam int NW1 = 4*DEC_NP;
+    localparam int NWG = (NW1 + GR - 1) / GR;
+    logic [NW1-1:0] w1c_cd02h [4];
+    logic [NW1-1:0] w1s_cd02h;
+    for (genvar c = 0; c < 4; c++) begin : g_w1c
+      dec_sm_t cs_cd02h;
+      assign cs_cd02h = sm_cd02h[(k*4 + c)*DEC_W_SM +: DEC_W_SM];
+      for (genvar n = 0; n < 4; n++) begin : g_n
+        assign w1c_cd02h[c][n*DEC_NP +: DEC_NP] = dec_ap7(ct_cd02h.ge[n*DEC_NP +: DEC_NP], cs_cd02h.em);
+      end
+    end
+    for (genvar g = 0; g < NWG; g++) begin : g_wg
+      localparam int LR = g*GR;
+      localparam int HR = (g + 1)*GR > NW1 ? NW1 : (g + 1)*GR;
+      (* keep *) logic [2:0] cp_cd02h;
+      (* keep *) logic cf_cd02h;
+      always_ff @(posedge dec_core_clk) begin
+        if (sl_en_cd02h) begin
+          cp_cd02h <= rst_r02h ? 3'b001 : pov_cd02h[g % NV][k*3 +: 3];
+          cf_cd02h <= !rst_r02h && flv_cd02h[g % NV][k];
+        end
+      end
+      logic [3:0] cn_cd02h;
+      logic [HR-LR-1:0] ws_cd02h;
+      assign cn_cd02h = {cp_cd02h[2], cp_cd02h[1], cp_cd02h[0] && cf_cd02h, cp_cd02h[0] && !cf_cd02h};
+      assign ws_cd02h = ({(HR-LR){cn_cd02h[0]}} & w1c_cd02h[0][HR-1:LR]) |
+                        ({(HR-LR){cn_cd02h[1]}} & w1c_cd02h[1][HR-1:LR]) |
+                        ({(HR-LR){cn_cd02h[2]}} & w1c_cd02h[2][HR-1:LR]) |
+                        ({(HR-LR){cn_cd02h[3]}} & w1c_cd02h[3][HR-1:LR]);
+      assign w1s_cd02h[HR-1:LR] = smn_cd02h[k*DEC_NSN + 13 + g % 3] ? ct_cd02h.ge[HR-1:LR] : ws_cd02h;
+    end
+    for (genvar n = 0; n < 4; n++) begin : g_w1v
+      assign w1v_cd02h[(n*NT + k)*DEC_NP +: DEC_NP] = w1s_cd02h[n*DEC_NP +: DEC_NP];
     end
     // The none, each copy of it over its own share of the bits.
     logic [DEC_W_SM-1:0] smz_cd02h, smb_cd02h;
