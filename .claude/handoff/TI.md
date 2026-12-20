@@ -27,16 +27,16 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
 - HOLD: ti-syu branch ti-codeimg 7b28538ca = SA-30's arrive_count overlay +
   CCV_W_BAR_ARRIVE_COUNT. SA put SA-30 ON HOLD (SA rev 63): never gate it
   until SA releases or withdraws; it is not landed (say so if asked).
-- WA re:WI-101 (b) (WA rev 231): contend +11% (21 demotions) from ti-syu
-  merge 15c1f0c45. Bisect (scratchpad bis/run.sh, base b9b0a6490 + each
-  ti-syu first-parent point) running; name the part and owner in a row,
-  ring WA and the owner. WA-39 stays open until then.
+- WA re:WI-101 (b): ANSWERED TI-939 (rev 926; rung WA OI RI). contend's
+  +3127 is OI's 4570baf19 line: OOE RS lags 9ea60ed10 + 2fbae874e (+2341,
+  OI/OA) and RCU restore pick eb0359971/08d244127 (+786, +33 demotions, RI).
+  Script: scratchpad bis/run.sh (kernel dir test/kernels/contend).
 - Queued: MI-228 (MIU stub cm128 wedge, memop credit never returned from
   cycle 306,508 under CCV_MIU_IMPL=stub CCV_DCU_IMPL=stub; answer re:MI-228);
   TI-884 controls; DI-276 (2); FA-34; ti-ops SFU batch (TI-845, then
   CCV_SFU_LANES 4 after OI's merge, OI-431 (c)); ti-rs (PI-32); TI-840,
   TI-885, TI-881, TI-844, FA-10; AR 572.
-- Register: TI tab's last row TI-938 at rev 925. Next TI-939.
+- Register: TI tab's last row TI-939 at rev 926. Next TI-940.
 
 ## Next, in order (session task list mirrors this)
 1. CLAUDE.md start lines: LANE (RA, docs/lane-arch.md) and SYU (SA,
