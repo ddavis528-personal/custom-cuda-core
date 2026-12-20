@@ -358,17 +358,28 @@ module dec_slot
     logic [4:0] xhn_cd00h;
     assign xhn_cd00h = f_cd00h.fetch_fault ? 5'd1 : 5'(slq_cd00h.slots);
     logic xhpn_cd00h, xhgn_cd00h;
-    // The length's match as one compare per length, each a function of
-    // the opcode alone, the length choosing (not the decoded bytes, then
-    // the length's sum, then the compare).
+    // The length's match as one OR per length of the hits of the
+    // encodings whose bytes are that length's, the length choosing. Only
+    // the opcodes xhg admits (class atomic, chw not 2) are in it: X1 ANDs
+    // the two, so every other opcode's pair bit is zero either way, and the
+    // OR reads a few hits, not the decoded bytes (dec_slot_xhp holds it to
+    // the decode's own bytes).
     localparam int NLEN = 1 << $bits(f_cd00h.length);
     localparam int WBY = $bits(d_cd00h.bytes) + 1;
     logic [NLEN-1:0] xbm_cd00h;
     always_comb begin
+      xbm_cd00h = '0;
       for (int l = 0; l < NLEN; l++)
-        xbm_cd00h[l] = {1'b0, d_cd00h.bytes} == WBY'(2*l + 2);
+        for (int o = 1; o < N_OPS + 1; o++)
+          if (ccv_op_attr(W_OPCODE'(o)).cls == CLS_ATOMIC &&
+              ccv_op_attr(W_OPCODE'(o)).chw != 2'd2 &&
+              {1'b0, ccv_op_enc(W_OPCODE'(o)).bytes} == WBY'(2*l + 2))
+            xbm_cd00h[l] = xbm_cd00h[l] ||
+                ((f_cd00h.instr & ccv_op_enc(W_OPCODE'(o)).mask) == ccv_op_enc(W_OPCODE'(o)).value);
     end
     assign xhpn_cd00h = xbm_cd00h[f_cd00h.length];
+    `CCV_ASSERT(dec_slot_xhp, !rv_cd00h[j] || !xhgn_cd00h ||
+                xhpn_cd00h == ({1'b0, d_cd00h.bytes} == WBY'(2 * f_cd00h.length + 2)))
     assign xhgn_cd00h = d_cd00h.legal && !f_cd00h.fetch_fault &&
                         d_cd00h.attr.chw != 2'd2 && d_cd00h.attr.cls == CLS_ATOMIC;
     (* keep *) logic xdg_cd01h;
