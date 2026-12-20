@@ -176,6 +176,13 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   zero-cycle end goes by DA-114 measurement; if approved, (1) with the
   copies as the crossing's receiving register and flops quoted (payload
   1230/slot x4, rsp 1033). Watch DI/MA's S1 run.
+  MA 659 / TI-947 (crossed AR 590): option (1) as sender copies (each from
+  own kept flop, bit-equal, --break copy-drift), schema key fanout_copies;
+  MA 660/661: valid+lead_set_index k9, req_id/pa_fold/drop k3, mlc k3.
+  AR 591 (.959452, rev 601; MA, TI, DI notified): consent; ~432 flops and
+  wires; amends AR 590 (d); condition: DA-114 flopped vs zero-cycle run on
+  both channels (CCV_LAT_L1_HIT counts bnd_rx('miu_dcu_req')); DCU no_flop
+  entry cites it. TI may land the form now. Watch the run.
 - SWEEP source 352776bde merged as 455e54c90 (SCOPED PASS 4/40, pushed).
 - TI-937 (TI rev 924, AR FYI): pin moved to f7c1a456 at af608e8da, citing
   AR 534, but CCV_W_CODE_IMAGE (TI-910) is not in params there. The pinned
