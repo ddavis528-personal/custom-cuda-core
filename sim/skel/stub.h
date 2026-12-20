@@ -275,13 +275,9 @@ enum : unsigned { kSizeLine = 7 };                      // size: 2^7 bytes
 // retire as ccv_ooe_syu_bar kind 7, its count in the init_count overlay
 // (OI-425). DEC packs its imm as the encoding does, id in [5:0] and the
 // count in [15:6].
-// kMonitor: monitor rbase, rindex (O-97; TI-862 (9), OI-425, OA 704), serial
-// 8, control class as bar.init: OOE completes it, and reports it at retire
-// as ccv_ooe_syu_bar kind 6, barrier_id and phase_mask 0. Its operands, and
-// the arm itself (mem_op 6 to MIU), follow when MIU takes mem_op 6 (TI-802).
 enum UopClass : uint8_t { kAlu, kLoad, kStore, kBranch, kExit, kPredLogic, kImm,
                           kFence, kBarArrive, kBarWait, kAtomic, kNop,
-                          kTimedWait, kMonWait, kBarInit, kMonitor };
+                          kTimedWait, kMonWait, kBarInit };
 // slots: the decode slots an instruction takes, which FET counts against
 // its decode-queue credit and DEC's crack must equal (FA-5, TI-836; FA's
 // answer). One; two for a pair (every Format M atomic, ATOM_* and CAS_*);
@@ -451,11 +447,11 @@ inline uint32_t schedAttrOf(const OpInfo *op) {
   const bool mem = op->cls == kLoad || op->cls == kStore || op->cls == kFence || op->cls == kAtomic || rel;
   const unsigned memk = op->cls == kStore ? kMemKStore : op->cls == kFence || rel ? kMemKFence
                       : op->cls == kAtomic ? kMemKAtomic : kMemKLoad;
-  const bool ctl = op->cls == kExit || op->cls == kMonitor || (isBarrier(op) && !rel);
+  const bool ctl = op->cls == kExit || (isBarrier(op) && !rel);
   const unsigned ser = op->cls == kExit ? kSerExit : op->cls == kBarWait ? kSerBarrier
                      : op->cls == kBarArrive ? kSerArrive : op->cls == kNop ? kSerNop
                      : op->cls == kTimedWait ? kSerTimedWait : op->cls == kMonWait ? kSerMonWait
-                     : op->cls == kBarInit ? kSerBarInit : op->cls == kMonitor ? kSerMonitor
+                     : op->cls == kBarInit ? kSerBarInit
                      : op->chw ? kSerChwidth : kSerNone;
   // A cross-lane op (shfl) is RCU's but warp-collective: lat_class 5 at
   // CCV_LAT_COLLECTIVE (Daniel's responses OA-4; AR's rev 259, TI's rev

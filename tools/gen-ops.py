@@ -600,11 +600,11 @@ def sched_attr(x, E):
     mem = c in ("kLoad", "kStore", "kFence", "kAtomic") or rel
     memk = (E["kMemKStore"] if c == "kStore" else E["kMemKFence"] if c == "kFence" or rel
             else E["kMemKAtomic"] if c == "kAtomic" else E["kMemKLoad"])
-    ctl = c == "kMonitor" or c in ("kExit", "kBarArrive", "kBarWait", "kBarInit") and not rel
+    ctl = c in ("kExit", "kBarArrive", "kBarWait", "kBarInit") and not rel
     ser = (E["kSerExit"] if c == "kExit" else E["kSerBarrier"] if c == "kBarWait"
            else E["kSerArrive"] if c == "kBarArrive" else E["kSerNop"] if c == "kNop"
            else E["kSerTimedWait"] if c == "kTimedWait" else E["kSerMonWait"] if c == "kMonWait"
-           else E["kSerBarInit"] if c == "kBarInit" else E["kSerMonitor"] if c == "kMonitor"
+           else E["kSerBarInit"] if c == "kBarInit"
            else E["kSerChwidth"] if x["chw"] else E["kSerNone"])
     lat = (E["kLatRcu"] if c == "kNop" else E["kLatL1"] if c == "kLoad"
            else E["kLatCompletion"] if c in ("kStore", "kFence", "kAtomic") or rel
