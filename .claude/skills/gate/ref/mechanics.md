@@ -217,6 +217,10 @@ does it; it reports and never gates.
   under the first base with the sections each pulled in (200 kept, the rest
   counted per section set). The record names its agent: `CCV_PREFIX`, else
   the roster's prefix for the session, else `s-<session tail>`.
+  `make-release.sh` records its own gate the same way, green or red (kind
+  `full`), so a sweep's or a release's gate is counted with the pushes';
+  the sweeper's next gate-push commits it. A split sweep gate (`--only` and
+  `--skip` halves joined) is not recorded yet.
 - **Committing.** A pushed commit is always the gated one, so a record
   cannot ride its own gate's push. The next push (`gate_times_flush`, before
   regen) appends the pending records to `docs/gate-times/<PREFIX>.jsonl`,
