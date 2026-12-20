@@ -535,6 +535,9 @@ private:
   };
   std::array<Mon, kMon> mon_{};
   uint32_t mon_pend_ = 0;   ///< trig bits set by this cycle's writes, landing next cycle
+  /// rau_dcu_clr's entry flop, dcu_mon.sv's cq: the port's mask a cycle late,
+  /// written under any-armed, an arm at A or A+1, or itself (else it holds 0).
+  uint32_t mon_clr_q_ = 0;
   /// An arm in flight, as dcu_mon.sv's flops carry it (MA rev 560: the
   /// model wakes in the RTL's cycle): looked up at A, held through A+1 (the
   /// writes at A and A+1 raced against its way, r0 and r1) and written to
