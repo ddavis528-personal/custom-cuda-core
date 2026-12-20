@@ -53,7 +53,7 @@ constexpr unsigned kNW = 32, kNS = 8, kNG = 8, kNK = 8, kMiu = 4, kNOC = 16;
 constexpr unsigned kLimit0 = 8250;          // CCV_RAU_KILL_LIMIT
 
 // The CSR map (TI-811): every offset and field position from ccv_csr.h,
-// never a literal. The old map's KILL_LIMIT offset, 0x00, is BLK_ID now.
+// never a literal.
 const ccv_csr::Word &csrWord(const char *n) {
   for (const auto &w : ccv_csr::kHeader)
     if (!std::strcmp(w.name, n)) return w;
@@ -69,16 +69,13 @@ unsigned csrLo(const char *n, const char *f) {
   std::fprintf(stderr, "kill_tb: no field %s.%s\n", n, f);
   std::abort();
 }
-const unsigned oBlk = csrWord("BLK_ID").offset, oCg = csrWord("CG_CTRL").offset,
-               oStat = csrWord("STATUS").offset, oLim = csrWord("KILL_LIMIT").offset,
+// The header's words (BLK_ID, CG_CTRL, STATUS, 0x0C) are ccv_common_csr_hdr's
+// (WI-71): it hands rau_kill only words 4..63, so none is sent here.
+const unsigned oLim = csrWord("KILL_LIMIT").offset,
                oKst = csrWord("KILL_STATUS").offset, oFid = csrWord("FAULT_ID").offset,
                oFcta = csrWord("FAULT_CTAID").offset, oDsl = csrWord("DEBUG_SEL").offset,
                oBu = csrWord("BRINGUP").offset, oOc0 = csrWord("CNT_LAUNCHES").offset,
                oKh = csrWord("CNT_KILLS_HOST").offset;
-const unsigned cgoL = csrLo("CG_CTRL", "cg_override"), cgqL = csrLo("CG_CTRL", "hyst_quiesce"),
-               cgsL = csrLo("CG_CTRL", "hyst_stall");
-const uint32_t kCgRst = csrWord("CG_CTRL").reset;   // the map's reset (WA re:WI-128: override 0)
-const unsigned idlL = csrLo("STATUS", "idle");
 // A write names a writable word (not RO, not reserved, not past the
 // window's end); anything else errs and changes nothing (WA re:WI-128).
 bool csrWritable(unsigned off) {
@@ -108,8 +105,6 @@ uint64_t csrReq(unsigned off, uint32_t d, bool we) {
   return (uint64_t((off >> 2) & kWMask) << 33) | (uint64_t(d) << 1) | uint64_t(we);
 }
 unsigned csrOff(uint64_t rq) { return (unsigned(rq >> 33) & kWMask) << 2; }
-const uint32_t kBlkId = (ccv_csr::kMapRevision << 16) | (ccv_csr::kInst_rau << 8) | ccv_csr::kType_rau;
-constexpr unsigned kOldLim = 0x00;   // the old map's KILL_LIMIT
 std::string g_ctl;
 int g_argc;
 char **g_argv;
@@ -145,7 +140,6 @@ struct Tables {
   std::array<unsigned, kNG> gtag{};
   bool sgv = false;
   unsigned sgtag = 0;
-  bool qsc = false;   // the parent's registered quiesced term (STATUS.idle)
 };
 
 // One cycle's requests: as lead valids, driven now; as payloads, landing
@@ -180,8 +174,7 @@ struct State {
   unsigned fpv = 0;              // pending entries gone free, captured while a kill runs (kc's group)
   bool pf = false, fl = false;   // fl: a fault registered in the cycle before
   // CSRs.
-  unsigned limit = kLimit0, sticky = 0, dbg = 0, bu = 0, cgo = (kCgRst >> cgoL) & 1u, cghq = (kCgRst >> cgqL) & 0x3fu,
-           cghs = (kCgRst >> cgsL) & 0x3fu;
+  unsigned limit = kLimit0, sticky = 0, dbg = 0, bu = 0;
   bool fv = false, f2 = false;   // f2: the identity's second stage is due
   unsigned fwarp = 0, fwic = 0, ftag = 0, fslot = 0;
   uint32_t fcta = 0;
@@ -355,10 +348,8 @@ struct Model {
       if (c.sticky & d & 0x3ffu) ++cov["sticky_clear"];
     }
     if (w(oLim)) n.limit = d & 0xffffu;
-    if (w(kOldLim) && (d & 0xffffu) != c.limit) ++cov["old_limit_write"];   // lands on BLK_ID: nothing
     if (w(oDsl)) n.dbg = d & 0x7fu;
     if (w(oBu)) n.bu = d & 3u;
-    if (w(oCg)) n.cgo = (d >> cgoL) & 1u, n.cghq = (d >> cgqL) & 0x3fu, n.cghs = (d >> cgsL) & 0x3fu;
     // latchFault(): a cycle after the fault, by the registered status warp,
     // the warp's fields; a cycle on, its CTA's.
     const bool flat = c.fl && (!c.fv || g_ctl == "fidover");
@@ -391,18 +382,15 @@ struct Model {
     // The responder.
     n.done = c.rq_v;
     n.cclr_v = false;
-    n.err = c.rq_v && ((wr && !csrWritable(off)) || off > kEnd);
-    if (n.err) {
+    if (c.rq_v) n.err = (wr && !csrWritable(off)) || off > kEnd;   // held to the next answer
+    if (c.rq_v && n.err) {
       if (off > kEnd) ++cov["err_past_end"];
       else if (csrRo(off)) ++cov["err_ro_write"];
       else ++cov["err_reserved_write"];
     }
     if (c.rq_v) {
       uint32_t r = 0;
-      if (off == oBlk) r = kBlkId, ++cov["blk_id_read"];
-      else if (off == oCg) r = (c.cgo << cgoL) | (c.cghq << cgqL) | (c.cghs << cgsL);
-      else if (off == oStat) r = uint32_t(tb.qsc) << idlL, cov["status_idle_read"] += tb.qsc;
-      else if (off == oLim) r = c.limit;
+      if (off == oLim) r = c.limit;
       else if (off == oKst) r = c.sticky;
       else if (off == oFid) r = c.fv && !c.f2 ? (1u << 18) | (c.fwarp << 13) | (c.fwic << 8) | c.ftag : 0;
       else if (off == oFcta) r = c.fv && !c.f2 ? c.fcta : 0;
@@ -526,7 +514,6 @@ struct Bench {
     dut->gtag_ca01h = gt;
     dut->sgv_ca01h = tb.sgv;
     dut->sgtag_ca01h = tb.sgtag;
-    dut->qsc_ca02h = tb.qsc;
     for (unsigned i = 0; i < kNOC; ++i) put(dut->ocnt_ca01h, i * 32, 32, ocnt[i]);
   }
 
@@ -547,12 +534,9 @@ struct Bench {
     chk("fault pends", dut->kpf_ca02h, s.pf);
     chk("kill may start", dut->kmay_ca02h, s.pf || (s.ph & ((1u << kNG) - 1)) != 0);
     chk("bring-up", dut->bu_ca02h, s.bu);
-    chk("cg_override", dut->cgo_ca02h, s.cgo);
-    chk("hyst_quiesce", dut->cghq_ca02h, s.cghq);
-    chk("hyst_stall", dut->cghs_ca02h, s.cghs);
-    chk("csr done", get(dut->csr_rsp_ca02h, 0, 1), s.done);
-    if (s.done) chk("csr data", get(dut->csr_rsp_ca02h, 1, 32), s.rdata);
-    chk("csr err", get(dut->csr_rsp_ca02h, 33, 1), s.err);
+    chk("csr done", dut->own_done_ca02h, s.done);
+    chk("csr data", dut->own_rdata_ca02h, s.rdata);   // held from done to the next (the header's contract)
+    chk("csr err", dut->own_err_ca02h, s.err);
     chk("counter clear", dut->cclr_v_ca02h, s.cclr_v);
     if (s.cclr_v) chk("counter clear index", dut->cclr_i_ca02h, s.cclr_i);
   }
@@ -572,7 +556,6 @@ struct Bench {
                    unsigned(dut->kack_ca01h), unsigned(dut->kaep_ca01h), m.s.epoch, m.s.acked);
     if (live && !reset_edge) {
       check();
-      chk("csr_credit", dut->csr_cr_ca01h, land.csr);
     }
     if (reset_edge) {
       // This edge resets: the reset values from the next cycle, and what the
@@ -697,17 +680,17 @@ struct Gen {
     return pick(255);
   }
   uint64_t csr(bool small_limit) {
-    // The map's words (the header, RAU's own, both ends of the counters),
-    // the old map's offsets (0x00 KILL_LIMIT, 0x0c, 0x28, 0x2c), reserved
-    // 0x38 and three past the end (0x8c, 0xf0, and 0xfc, the last word).
-    const unsigned offs[] = {oBlk, oCg, oStat, oLim, oKst, oFid, oFcta, oDsl, oBu, oBu + 4, oOc0,
+    // RAU's own words (both ends of the counters), the old map's offsets
+    // 0x28 and 0x2c, reserved 0x38 and three past the end (0x8c, 0xf0, and
+    // 0xfc, the last word); never the header's words 0-3 (WI-71).
+    const unsigned offs[] = {oLim, oKst, oFid, oFcta, oDsl, oBu, oBu + 4, oOc0,
                              oOc0 + 4, oOc0 + 0x1c, oOc0 + 0x3c, oKh, oKh + 4, oKh + 8, oFid, oFid,
-                             oKst, oLim, oLim, kOldLim, 0x0c, 0x28, 0x2c, 0xfc, 0xf0,
-                             oStat, 0x38, 0x8c};
+                             oKst, oLim, oLim, 0x28, 0x2c, 0xfc, 0xf0,
+                             0x38, 0x8c};
     const unsigned off = offs[pick(sizeof offs / sizeof offs[0])];
     const bool we = coin(0.35);
     uint32_t d = rng();
-    if (off == oLim || off == kOldLim) d = small_limit ? (coin(0.5) ? pick(40) : pick(4)) : 150 + pick(400);
+    if (off == oLim) d = small_limit ? (coin(0.5) ? pick(40) : pick(4)) : 150 + pick(400);
     if (off == oKst && coin(0.7)) d = 0x3ff;
     return csrReq(off, d, we);
   }
@@ -765,7 +748,6 @@ int run(const std::string &scenario, const char *vcd) {
     for (unsigned i = 0; i < n; ++i) {
       g.tables(b.tb, b.taken, cg ? load : 1.0);
       if (g.coin(0.01)) b.ocnt[g.pick(kNOC)] = g.rng();
-      if (g.coin(0.05)) b.tb.qsc = !b.tb.qsc;
       Req r = g.cycle(b.tb, load, mc_p, csr_p, wd);
       if (wd && i == 3) r = Req{}, r.csr = true, r.csrq = csrReq(oLim, seg % 10 == 0 ? 0 : g.pick(30), true);
       b.step(r, false, g.rng);
@@ -776,8 +758,8 @@ int run(const std::string &scenario, const char *vcd) {
       "host_multi_grid", "host_staged", "host_stale", "host_in_kill", "host_pending_freed", "fault_queued", "fault_in_mask",
       "fault_dead", "fault_takes_host", "ack_stale", "watchdog", "watchdog_at_kv", "mc_preempt",
       "kill_end", "kill_end_mc", "fid_latch", "fid_kept", "fid_clear", "fid_read", "sticky_clear",
-      "count_clear", "outside_clear", "csr_read", "csr_write", "kend_kv3", "old_limit_write", "blk_id_read",
-      "err_ro_write", "err_reserved_write", "err_past_end", "status_idle_read"};
+      "count_clear", "outside_clear", "csr_read", "csr_write", "kend_kv3",
+      "err_ro_write", "err_reserved_write", "err_past_end"};
   unsigned miss = 0;
   if (!cg)
     for (const char *k : need)

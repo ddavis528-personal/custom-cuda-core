@@ -59,26 +59,21 @@
 // them from t + 3 (the RAU tab says t + 2; WI tab).
 //
 // CSRs (the CSR map, params/csr_map.json, TI-811: every offset and field
-// position comes from ccv_csr_pkg; Q-59 has no fabric yet, so ccv_rau ties the
-// request valid low, as ccv_rcu does). csr_req is {word, write data,
-// write enable}, MSB first: the word is the host address's [7:2] in RAU's
-// window (CCV_L_W_CSR_WORD; TI-801 (2), TI-818), and RAU decodes it whole.
-// csrv is the request's lead valid, a cycle ahead of csr_req; the credit
-// returns the cycle the request lands, and the response, {read data,
-// done}, goes two cycles after: the request is flopped first, so every CSR
-// write is enabled by this module's flops (CG-5). An outside counter is
-// read where the request lands, its word decoded from the payload. A counter clear lands at
-// that edge, and an event in the same cycle counts after it. The other 16
-// counters' clears leave as cclr_v and cclr_i (offset 0x40 + 4 x cclr_i),
-// a cycle after; each owner clears at its capture of them. The debug data
-// words (DEBUG_DATA_0-3, 0x24-0x30) read 0 until the snapshot's table read is built.
-//
-// The header: BLK_ID reads csr_blk_id(RAU), CG_CTRL holds Q-47's override
-// and hystereses, reset to the map's CG_CTRL reset (override 0; WA re:WI-128,
-// RAU tab rev 189), and STATUS.idle reads qsc, the registered quiesced term
-// of RAU's clock gate (no grid entry, every context FREE, no kill pending,
-// no command, credit or event outstanding), which the block's parent
-// supplies from its flop.
+// position comes from ccv_csr_pkg). RAU's slot is ccv_common_csr_hdr's in
+// ccv_rau (WI-71, re:TI-823): the header answers BLK_ID, CG_CTRL and STATUS
+// (words 0-3), owns the slot's credit, and hands this module words 4..63 as
+// own_v (csrv here, a cycle ahead) and own_req (csrq, {word, write data,
+// write enable}, MSB first, held by the header). The answer goes two cycles
+// after the request lands: the request is flopped first, so every CSR write
+// is enabled by this module's flops (CG-5). own_done is a cycle's pulse;
+// own_rdata and own_err hold from it to the next answer, as the header
+// requires; the control CCV_MUT_OWN_ERR_PULSE drops err's hold. An outside
+// counter is read where the request lands, its word decoded from the
+// payload. A counter clear lands at that edge, and an event in the same
+// cycle counts after it. The other 16 counters' clears leave as cclr_v and
+// cclr_i (offset 0x40 + 4 x cclr_i), a cycle after; each owner clears at its
+// capture of them. The debug data words (DEBUG_DATA_0-3, 0x24-0x30) read 0
+// until the snapshot's table read is built.
 //
 // err (TI-809; WA re:WI-128, RAU tab rev 189): set with done when a write
 // names no writable word (an RO or reserved word, anything past 0x88),
@@ -124,8 +119,7 @@ module rau_kill #(
   localparam int NOC = 16,            // the other modules' counters
   localparam int WW = $clog2(NW),     // 5
   localparam int WSL = $clog2(NS),    // 3
-  localparam int WGE = $clog2(NG),    // 3
-  localparam int HW = ccv_prov_pkg::CCV_CG_HYST_W
+  localparam int WGE = $clog2(NG)     // 3
 ) (
   input  logic                 rau_core_clk,
   input  logic                 rst_n,
@@ -133,14 +127,14 @@ module rau_kill #(
   input  logic                 cfgv_ca00h,     // ccv_cru_rau_cfg valid
   input  logic                 stv_ca00h,      // ccv_ooe_rau_status valid
   input  logic                 mdv_ca00h,      // ccv_pca_rau_mig_done valid
-  input  logic                 csrv_ca00h,     // a CSR request's lead (Q-59: tied low in ccv_rau)
+  input  logic                 csrv_ca00h,     // own_v: the header's handover of an own word, a cycle ahead (WI-71)
   // Payload fields, in the cycle after their valid.
   input  logic                 kreq_ca01h,     // cfg kill_req
   input  logic [WT-1:0]        kgrid_ca01h,    // cfg kill_grid
   input  logic                 ft_ca01h,       // status fault_taken
   input  logic [WW-1:0]        stw_ca01h,      // status warp
   input  logic                 ue_ca01h,       // mig_done ue
-  input  logic [WCA+WCD:0]     csrq_ca01h,     // csr_req: {address, data, write enable}
+  input  logic [WCA+WCD:0]     csrq_ca01h,     // own_req: {word, data, write enable}, held by the header
   // The kill acks: levels, each with the epoch it answers (from the eight blocks' flops).
   input  logic [NK-1:0]        kack_ca01h,
   input  logic [NK*WE-1:0]     kaep_ca01h,
@@ -159,7 +153,6 @@ module rau_kill #(
   input  logic [WT-1:0]        sgtag_ca01h,    // rau_intake: the staging grid's tag
   input  logic                 stend_ca00h,    // rau_intake: the staged grid's last beat (internal port, pulse)
   input  logic [NOC*32-1:0]    ocnt_ca01h,     // the other 16 counters, for the snapshot
-  input  logic                 qsc_ca02h,      // the block's registered clock-gate quiesced term (STATUS.idle)
   // The kill broadcast.
   output logic                 kv_ca02h,       // kill_valid
   output logic [NW-1:0]        kmask_ca02h,    // kill_warp_mask
@@ -178,13 +171,11 @@ module rau_kill #(
   output logic                 kmay_ca02h,     // rau_admit: a kill may start at this cycle's end (WI-50 (b))
   // CSRs out.
   output logic [1:0]           bu_ca02h,       // BRINGUP: demote off, restore off
-  output logic                 cgo_ca02h,      // CG_CTRL: cg_override
-  output logic [HW-1:0]        cghq_ca02h,     // CG_CTRL: hyst_quiesce
-  output logic [HW-1:0]        cghs_ca02h,     // CG_CTRL: hyst_stall
   output logic                 cclr_v_ca02h,   // an outside counter (0x40-0x7C) cleared
   output logic [3:0]           cclr_i_ca02h,   // which: word - CNT_LAUNCHES
-  output logic [WCD+1:0]       csr_rsp_ca02h,  // {err, read data, done} (TI-809)
-  output logic                 csr_cr_ca01h    // csr_credit
+  output logic                 own_done_ca02h, // the answer: a cycle's pulse
+  output logic [WCD-1:0]       own_rdata_ca02h,// its read data, held to the next answer
+  output logic                 own_err_ca02h   // its err, held to the next answer
 );
 
   localparam logic [NK-1:0] NEED_ALL = {NK{1'b1}};
@@ -223,25 +214,13 @@ module rau_kill #(
       sendc_ca01h <= stend_ca00h;
     end
   end
-  // The CSR request's credit end (TI-537): no flop of its own past the
-  // capture, which is also the request's lead capture.
+  // own_v's capture: the request lands in this cycle (the header holds
+  // own_req from then on; it owns the slot's credit).
   logic csrc_ca01h;
-  ccv_common_cr_dst #(
-    .FLOPPED (0),
-    .DEPTH   (ccv_params_pkg::CCV_CREDIT_DEPTH),
-    .WIDTH   (1),
-    .PULSE   (1)
-  ) u_csr_cr (
-    .clk       (rau_core_clk),
-    .rst_n     (rstc_cr02h_n),
-    .valid_in  (csrv_ca00h),
-    .land_rel  (1'b0),
-    .land_hold (1'b0),
-    .rel_n     ('0),
-    .credit_o  (csrc_ca01h),
-    .credit_n  ()
-  );
-  assign csr_cr_ca01h = csrc_ca01h;
+  always_ff @(posedge rau_core_clk) begin
+    if (c_rst_r02h) csrc_ca01h <= 1'b0;
+    else            csrc_ca01h <= csrv_ca00h;
+  end
 
   // ---- State declarations -----------------------------------------------
   // The start's flops. Kept: each has a kept copy for its output (NGD-7).
@@ -269,8 +248,6 @@ module rau_kill #(
   logic [15:0]   lm1_q_ca02h;                  // kill_limit - 1
   logic [6:0]    dbg_q_ca02h;
   logic [1:0]    bu_q_ca02h;
-  logic          cgo_q_ca02h;
-  logic [HW-1:0] cghq_q_ca02h, cghs_q_ca02h;
   logic [NK+1:0] stk_q_ca02h;                  // sticky: [7:0] acks out, [9:8] origin
   // The request, flopped.
   logic [WCA+WCD:0] rq_q_ca02h;
@@ -286,11 +263,8 @@ module rau_kill #(
   logic           wr_ca02h;
   assign wr_ca02h = rq2_q_ca02h & rwe_ca02h;
   // Every word is the CSR map's (TI-811, params/csr_map.json through
-  // ccv_csr_pkg): the common header at words 0-2 (0x00-0x08), RAU's from
-  // word 4 (0x10). A slot sees the word alone (TI-818).
-  localparam logic [WCA-1:0] O_BLK  = ccv_csr_pkg::CSR_HDR_BLK_ID;
-  localparam logic [WCA-1:0] O_CG   = ccv_csr_pkg::CSR_HDR_CG_CTRL;
-  localparam logic [WCA-1:0] O_STAT = ccv_csr_pkg::CSR_HDR_STATUS;
+  // ccv_csr_pkg): RAU's from word 4 (0x10); the common header's words 0-3
+  // are ccv_common_csr_hdr's, which hands on only words 4..63 (WI-71).
   localparam logic [WCA-1:0] O_LIM  = ccv_csr_pkg::CSR_RAU_KILL_LIMIT;
   localparam logic [WCA-1:0] O_KST  = ccv_csr_pkg::CSR_RAU_KILL_STATUS;
   localparam logic [WCA-1:0] O_FID  = ccv_csr_pkg::CSR_RAU_FAULT_ID;
@@ -301,23 +275,9 @@ module rau_kill #(
   localparam logic [WCA-1:0] O_KH   = ccv_csr_pkg::CSR_RAU_CNT_KILLS_HOST;
   localparam logic [WCA-1:0] O_KF   = ccv_csr_pkg::CSR_RAU_CNT_KILLS_FAULT;
   localparam logic [WCA-1:0] O_KM   = ccv_csr_pkg::CSR_RAU_CNT_KILLS_MACHINE_CHECK;
-  localparam logic [31:0] BLK_ID = ccv_csr_pkg::csr_blk_id(ccv_csr_pkg::CSR_TYPE_RAU, ccv_csr_pkg::CSR_INST_RAU);
-  // CG_CTRL's fields.
-  localparam int CGO_L = ccv_csr_pkg::CSR_HDR_CG_CTRL_CG_OVERRIDE_LSB;
-  localparam int CGQ_L = ccv_csr_pkg::CSR_HDR_CG_CTRL_HYST_QUIESCE_LSB;
-  localparam int CGS_L = ccv_csr_pkg::CSR_HDR_CG_CTRL_HYST_STALL_LSB;
-  localparam logic [31:0] CG_RST = ccv_csr_pkg::CSR_HDR_CG_CTRL_RESET;
-  localparam int IDL_L = ccv_csr_pkg::CSR_HDR_STATUS_IDLE_LSB;
   localparam logic [WCA-1:0] O_END = O_KM;   // the window's last word (0x88, word 34)
-  // The mutation control CCV_MUT_CSR_OLD_LIMIT (never defined by a unit, an
-  // ngd run or the SV-hosted build) still takes the old map's 0x00 (word 0) as
-  // KILL_LIMIT; the bench's value model, where 0x00 is BLK_ID, must catch it.
   logic wlim_ca02h;
-`ifdef CCV_MUT_CSR_OLD_LIMIT
-  assign wlim_ca02h = wr_ca02h & ((roff_ca02h == O_LIM) | (roff_ca02h == '0));
-`else
   assign wlim_ca02h = wr_ca02h & (roff_ca02h == O_LIM);
-`endif
   logic wkst_ca02h;
   assign wkst_ca02h = wr_ca02h & (roff_ca02h == O_KST);
   logic wfid_ca02h;
@@ -326,8 +286,6 @@ module rau_kill #(
   assign wdsl_ca02h = wr_ca02h & (roff_ca02h == O_DSL);
   logic wbu_ca02h;
   assign wbu_ca02h = wr_ca02h & (roff_ca02h == O_BU);
-  logic wcg_ca02h;
-  assign wcg_ca02h = wr_ca02h & (roff_ca02h == O_CG);
   logic wkh_ca02h;
   assign wkh_ca02h = wr_ca02h & (roff_ca02h == O_KH);
   logic wkf_ca02h;
@@ -662,7 +620,7 @@ module rau_kill #(
     else rq2_q_ca02h <= csrc_ca01h;
   end
   logic rw_en_ca02h;
-  assign rw_en_ca02h = wlim_ca02h | wdsl_ca02h | wbu_ca02h | wcg_ca02h;
+  assign rw_en_ca02h = wlim_ca02h | wdsl_ca02h | wbu_ca02h;
   always_ff @(posedge rau_core_clk) begin
     if (c_rst_r02h) begin
       lim_q_ca02h  <= 16'(KILL_LIMIT);
@@ -671,9 +629,6 @@ module rau_kill #(
       lm1_q_ca02h  <= 16'(KILL_LIMIT - 1);
       dbg_q_ca02h  <= '0;
       bu_q_ca02h   <= '0;
-      cgo_q_ca02h  <= CG_RST[CGO_L];
-      cghq_q_ca02h <= CG_RST[CGQ_L +: HW];
-      cghs_q_ca02h <= CG_RST[CGS_L +: HW];
     end else if (rw_en_ca02h) begin
       lim_q_ca02h  <= ({16{wlim_ca02h}} & rdat_ca02h[15:0]) | ({16{!wlim_ca02h}} & lim_q_ca02h);
       lim0_q_ca02h <= (wlim_ca02h & (rdat_ca02h[15:0] == '0)) | (!wlim_ca02h & lim0_q_ca02h);
@@ -681,15 +636,9 @@ module rau_kill #(
       lm1_q_ca02h  <= ({16{wlim_ca02h}} & (rdat_ca02h[15:0] - 16'd1)) | ({16{!wlim_ca02h}} & lm1_q_ca02h);
       dbg_q_ca02h  <= ({7{wdsl_ca02h}} & rdat_ca02h[6:0]) | ({7{!wdsl_ca02h}} & dbg_q_ca02h);
       bu_q_ca02h   <= ({2{wbu_ca02h}} & rdat_ca02h[1:0]) | ({2{!wbu_ca02h}} & bu_q_ca02h);
-      cgo_q_ca02h  <= (wcg_ca02h & rdat_ca02h[CGO_L]) | (!wcg_ca02h & cgo_q_ca02h);
-      cghq_q_ca02h <= ({HW{wcg_ca02h}} & rdat_ca02h[CGQ_L +: HW]) | ({HW{!wcg_ca02h}} & cghq_q_ca02h);
-      cghs_q_ca02h <= ({HW{wcg_ca02h}} & rdat_ca02h[CGS_L +: HW]) | ({HW{!wcg_ca02h}} & cghs_q_ca02h);
     end
   end
   assign bu_ca02h   = bu_q_ca02h;
-  assign cgo_ca02h  = cgo_q_ca02h;
-  assign cghq_ca02h = cghq_q_ca02h;
-  assign cghs_ca02h = cghs_q_ca02h;
 
   // ---- Fault identity (FAULT_ID 0x18, FAULT_CTAID 0x1C) ---------------------------------------
   // Two stages. At fl (the fault registered the cycle before), while valid
@@ -779,10 +728,6 @@ module rau_kill #(
   always_comb begin
     rd_ca02h = '0;
     unique case (roff_ca02h)
-      O_BLK:  rd_ca02h = WCD'(BLK_ID);
-      O_CG:   rd_ca02h = WCD'((32'(cgo_q_ca02h) << CGO_L) | (32'(cghq_q_ca02h) << CGQ_L)
-                              | (32'(cghs_q_ca02h) << CGS_L));
-      O_STAT: rd_ca02h = WCD'(32'(qsc_ca02h) << IDL_L);
       O_LIM:  rd_ca02h = WCD'(lim_q_ca02h);
       O_KST:  rd_ca02h = WCD'(stk_q_ca02h);
       O_FID:  rd_ca02h = fvis_ca02h ? WCD'({1'b1, fwp_q_ca02h, fwic_q_ca02h, ftag_q_ca02h}) : '0;
@@ -797,7 +742,7 @@ module rau_kill #(
   end
   // err: a write to no writable word, or any access past the window's end.
   logic wok_ca02h;   // the write names a writable word
-  assign wok_ca02h = wlim_ca02h | wkst_ca02h | wdsl_ca02h | wbu_ca02h | wcg_ca02h | wcnt_ca02h
+  assign wok_ca02h = wlim_ca02h | wkst_ca02h | wdsl_ca02h | wbu_ca02h | wcnt_ca02h
                    | wkh_ca02h | wkf_ca02h | wkm_ca02h;
   logic erc_ca02h;
   assign erc_ca02h = (wr_ca02h & !wok_ca02h) | (roff_ca02h > O_END);
@@ -815,15 +760,23 @@ module rau_kill #(
       cci_q_ca02h <= '0;
     end else if (rsp_en_ca02h) begin
       rsp_q_ca02h <= {({WCD{rq2_q_ca02h}} & rd_ca02h) | ({WCD{!rq2_q_ca02h}} & rsp_q_ca02h[WCD:1]), rq2_q_ca02h};
+`ifdef CCV_MUT_OWN_ERR_PULSE   // control: err for the answer's cycle only, not held to the next
       err_q_ca02h <= rq2_q_ca02h & erc_ca02h;
+`else
+      err_q_ca02h <= (rq2_q_ca02h & erc_ca02h) | (!rq2_q_ca02h & err_q_ca02h);
+`endif
       ccv_q_ca02h <= rq2_q_ca02h & wcnt_ca02h;
       cci_q_ca02h <= ({4{rq2_q_ca02h}} & 4'(roff_ca02h - O_OC0)) | ({4{!rq2_q_ca02h}} & cci_q_ca02h);
     end
   end
+  // The answer to the header (own_done, own_rdata, own_err): done a pulse,
+  // the data and err held from it to the next (ccv_common_csr_hdr's OWN WORDS).
+  assign own_done_ca02h  = rsp_q_ca02h[0];
+  assign own_rdata_ca02h = rsp_q_ca02h[WCD:1];
 `ifdef CCV_MUT_CSR_NO_ERR
-  assign csr_rsp_ca02h = {1'b0, rsp_q_ca02h};
+  assign own_err_ca02h   = 1'b0;
 `else
-  assign csr_rsp_ca02h = {err_q_ca02h, rsp_q_ca02h};
+  assign own_err_ca02h   = err_q_ca02h;
 `endif
   assign cclr_v_ca02h  = ccv_q_ca02h;
   assign cclr_i_ca02h  = cci_q_ca02h;

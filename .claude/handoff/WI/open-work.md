@@ -207,7 +207,7 @@ but four inputs have no child source yet; each is an RTL change with its bench:
    in rau_kill. Add kmay_ca02h to rau_kill.
 3. rau_kill qsc_ca02h (the block's quiesced flop, STATUS.idle): no producer; the
    parent's u_cg quiesced needs the same flop (PCA's pattern: a child owns it).
-4. WI-71 (re:TI-823): rau_kill still answers the whole CSR slot (cgo/cghq/cghs,
+4. DONE in w2 (rau_kill takes own_v/own_req as csrv/csrq, answers own_done/own_rdata/own_err held; header words, credit, cg outputs and qsc gone; CCV_MUT_CSR_OLD_LIMIT retired (word 0 never reaches rau_kill; the header's bench has CCV_CTL_HDR_RO_WRITE), CCV_MUT_OWN_ERR_PULSE added). Tell TI and WA in the parent row. WI-71 (re:TI-823): rau_kill still answered the whole CSR slot (cgo/cghq/cghs,
    csr_rsp, csr_credit). Move to ccv_common_csr_hdr (OWN words 4..63 to rau_kill
    via own_v/own_req), and kill_tb's header checks plus CCV_MUT_CSR_OLD_LIMIT to TI.
 Sideband: twv/tww = cru_twake_valid/id, mwv/mww = dcu_mwake_valid/id (check stage

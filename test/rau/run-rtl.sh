@@ -129,7 +129,7 @@ control rau_kill merge
 control rau_kill keepph
 mutant_assert rau_kill CCV_MUT_KEND_EARLY kend_min_gap
 mutant_assert rau_kill CCV_MUT_KMAY_NOPH kmay_covers   # #5 (WI-50 (b)): kmay without the pending host kills
-mutant rau_kill CCV_MUT_CSR_OLD_LIMIT   # TI-811: a write to the old map's KILL_LIMIT (0x00, BLK_ID now) must not land
+mutant rau_kill CCV_MUT_OWN_ERR_PULSE   # WI-71: own_err held from own_done to the next answer (the header's contract)
 mutant rau_kill CCV_MUT_CSR_NO_ERR      # WA re:WI-128: err tied 0; RO, reserved and past-the-end accesses must flag it
 bench rau_intake test/rau/cg-build.sh rau_intake "$B/rau_intake" -- "$B/rau_intake/tb"
 control rau_intake prio
