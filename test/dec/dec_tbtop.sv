@@ -117,7 +117,7 @@ module dec_tbtop
   // The copies' checker (D13 (6), (10)).
   logic [NT-1:0] same;
   for (genvar k = 0; k < NT; k++) begin : g_cmp
-    // A slot's tables load under its maps' gate (cm_en): they are
+    // A slot's tables load under its maps' gate (ct_en): they are
     // dec_emit's the cycle after it.
     logic ctg;
     always_ff @(posedge dec_core_clk) ctg <= g_s[k].u_slot.ct_en_cd01h;

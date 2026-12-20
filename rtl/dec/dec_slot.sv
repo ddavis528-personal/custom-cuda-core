@@ -834,15 +834,20 @@ module dec_slot
   logic sl_en_cd02h;
   assign sl_en_cd02h = rst_r02h | kc_cd00h | (scnt_cd02h != '0) | (x1v_cd01h != '0);
   logic sle_cd02h;
-  logic cm_en_cd01h;
-  assign cm_en_cd01h = sl_en_cd02h | sle_cd02h;
+  logic ebz_cd02h;
+  always_ff @(posedge dec_core_clk) begin
+    ebz_cd02h <= !rst_r02h && (sl_bz_cd02h != '0);
+  end
+  logic [NT-1:0] cqz_cd02h;          // each receiver copy is at pop 0 without a flag (own: 1)
+  logic ct_en_cd01h;
+  assign ct_en_cd01h = sl_en_cd02h | sle_cd02h | ebz_cd02h | !(&cqz_cd02h);
   // The maps are none the cycle after a part placement (pti, its copy ptz: its
   // remainder's second cycle of waiting, EI-27 (2)). The selection offers
   // nothing at pti itself and at the clear (kal), each a flop into the
   // candidate bits alone: the clear never reaches the maps' load (the
   // kill's lookup reached every map flop that way).
   always_ff @(posedge dec_core_clk) begin
-    if (cm_en_cd01h) begin
+    if (ct_en_cd01h) begin
       for (int c = 0; c < 4; c++) begin
         cmi_cd02h[c] <= (ptz_cd02h || rst_r02h) ? {DEC_NP'(0), dec_sm_none('0)} : cmn_cd01h[c*W_CM +: W_CM];
         cmp_cd02h[c] <= (ptz_cd02h || rst_r02h) ? dec_sm_none('0) : cmn_cd01h[c*W_CM +: DEC_W_SM];
@@ -853,21 +858,16 @@ module dec_slot
       crw3_cd02h <= crn_cd01h;
     end
   end
-  // The tables load under the maps' gate: a slot idle two cycles holds
-  // empty maps (nothing offered: pop 0, no part placement, whatever the
-  // tables), so its selection reads them stale only where nothing depends
-  // on them.
-  // Each receiver's copies of the other slots' pops read this module's
-  // selection (DEC rev 77 (i)), so the tables load too while any slot's
-  // busy term was set the cycle before (ebz): the next selection may then
-  // offer of some slot. A selection that offers nothing pops none and sets
-  // no flag, whatever the tables.
-  logic ebz_cd02h;
-  always_ff @(posedge dec_core_clk) begin
-    ebz_cd02h <= !rst_r02h && (sl_bz_cd02h != '0);
-  end
-  logic ct_en_cd01h;
-  assign ct_en_cd01h = sl_en_cd02h | sle_cd02h | ebz_cd02h;
+  // The tables load with the maps, under one gate (ct_en): a slot idle
+  // two cycles holds empty maps (nothing offered: pop 0, no part
+  // placement, whatever the tables). Each receiver's copies of the other
+  // slots' pops read this module's selection (DEC rev 77 (i)), so the
+  // tables load too while any slot's busy term was set the cycle before
+  // (ebz): the next selection may then offer of some slot. The maps and
+  // the flag's copies load with them (an idle slot's maps are empty and
+  // its flag clear, so the extra loads change nothing): apart, the tables
+  // alone changed on 58% of their enabled cycles in medium, the flag's
+  // copies on 5%.
   always_ff @(posedge dec_core_clk) begin
     if (ct_en_cd01h) ctq_cd02h <= ctn_cd01h;
   end
@@ -914,7 +914,7 @@ module dec_slot
       if (sl_en_cd02h) psg_cd02h <= rst_r02h ? 3'b001 : po_cd02h;
     end
     always_ff @(posedge dec_core_clk) begin
-      if (cm_en_cd01h) fsg_cd02h <= !rst_r02h && sel_cd02h.flag[S];
+      if (ct_en_cd01h) fsg_cd02h <= !rst_r02h && sel_cd02h.flag[S];
     end
     `CCV_ASSERT(dec_slot_cng, psg_cd02h == pso_cd02h && fsg_cd02h == fss_cd02h)
     logic [3:0] cn_cd02h;
@@ -953,10 +953,8 @@ module dec_slot
   for (genvar k = 0; k < NT; k++) begin : g_rs
     if (k == S) begin : g_own
       assign smr_cd02h[k] = '0;
+      assign cqz_cd02h[k] = 1'b1;
     end else begin : g_oth
-      logic bzr_cd02h;
-      always_ff @(posedge dec_core_clk) bzr_cd02h <= !rst_r02h && sl_bz_cd02h[k];
-      logic rx_en_cd02h;
       logic cq0_cd02h;                 // group 0's copy is pop 0 without a flag
       (* keep *) dec_sm_t sms_cd02h;   // the candidate selected, before the none
       for (genvar g = 0; g < NRG; g++) begin : g_gr
@@ -967,7 +965,7 @@ module dec_slot
         (* keep *) logic [2:0] cp_cd02h;
         (* keep *) logic cf_cd02h;
         always_ff @(posedge dec_core_clk) begin
-          if (rx_en_cd02h) begin
+          if (ct_en_cd01h) begin
             cp_cd02h <= rst_r02h ? 3'b001 : sel_cd02h.pop[k*3 +: 3];
             cf_cd02h <= !rst_r02h && sel_cd02h.flag[k];
           end
@@ -994,7 +992,12 @@ module dec_slot
           ({(HR-LR){cn_cd02h[2]}} & sl_sm_cd02h[(k*4 + 2)*DEC_W_SM + LR +: HR - LR]) |
           ({(HR-LR){cn_cd02h[3]}} & sl_sm_cd02h[(k*4 + 3)*DEC_W_SM + LR +: HR - LR]);
       end
-      assign rx_en_cd02h = rst_r02h | bzr_cd02h | !cq0_cd02h;
+      // The copies load under the tables' gate (ct_en): it covers this
+      // sender's busy term a cycle before (ebz) and a copy not yet back at
+      // none (cqz), and alone (its own enable, rst | bz | !cq0) the copies
+      // changed on 39% of their enabled cycles in medium: a steady stream
+      // pops the same each cycle.
+      assign cqz_cd02h[k] = cq0_cd02h;
       // The none, each copy of it over its own share of the bits.
       logic [DEC_W_SM-1:0] smz_cd02h, smb_cd02h, smo_cd02h;
       assign smz_cd02h = dec_sm_none('0);
@@ -1087,23 +1090,22 @@ module dec_slot
   end
   // The none to the receivers, each copy its own flop (arrival 0): the
   // part bit's next value as ptp takes it (held while the selection is
-  // gated), or the clear's next (kal's D).
+  // gated), or the clear's next (kal's D). Written every cycle, from the
+  // module's allowance (16 flops): any enable shallower than pt's cone is
+  // on almost every cycle the value holds (DCGE 0% in medium, 1% in high).
   logic [DEC_NSN-1:0] smf_cd02h;
-  logic smf_en_cd02h;
-  assign smf_en_cd02h = sl_en_cd02h | kl_cd00h | kal_cd02h[4];
   for (genvar q = 0; q < DEC_NSN; q++) begin : g_smf
     (* keep *) logic smq_cd02h;      // each copy its own register (merged, they'd be one)
     always_ff @(posedge dec_core_clk) begin
-      if (smf_en_cd02h)
-        smq_cd02h <= !rst_r02h && ((sl_en_cd02h ? !kall_cd02h && pt_cd02h : ptp_cd02h) ||
-                                   (kl_cd00h && kill_warp_mask[swd_cd01h]));
+      smq_cd02h <= !rst_r02h && ((sl_en_cd02h ? !kall_cd02h && pt_cd02h : ptp_cd02h) ||
+                                 (kl_cd00h && kill_warp_mask[swd_cd01h]));
     end
     assign smf_cd02h[q] = smq_cd02h;
   end
   `CCV_ASSERT(dec_slot_smf, smf_cd02h == {DEC_NSN{nnp_cd02h}})
   assign smn_cd02h = smf_cd02h;
   always_ff @(posedge dec_core_clk) begin
-    if (cm_en_cd01h) begin
+    if (ct_en_cd01h) begin
       fss_cd02h <= !rst_r02h && sel_cd02h.flag[S];
     end
   end
