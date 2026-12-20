@@ -1,6 +1,6 @@
 # TI handoff (top-level implementation)
 
-Updated 2026-12-18. Front page (tier 1, .claude/handoff/README.md); detail
+Updated 2026-12-19. Front page (tier 1, .claude/handoff/README.md); detail
 in .claude/handoff/TI/. TI owns the interface (schema, params, rtl/top,
 common, clk, macro, stubs, generators, interface/top/skel/kernel checks).
 Main checkout /home/user/custom-cuda-core, branch ti-sw4; pushes to
@@ -18,6 +18,20 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   SWEEP-n source before pushing.
 
 ## Runs in flight
+- FA-8 (Daniel's priority via PI-36), ti-mig = /home/user/ti-mig, scratch
+  gate-scratch/TI-mig 8807cc8db. Holds: 37b60bcf7 cr_src pay_o NGD 0 (WI-94;
+  its json and message cite TI-919 by mistake: fix to the WI row at landing,
+  write that row), FA-8 params/schema/migbeats.h/stubs/adapters in
+  fet_block.cpp (FI's terms) and pca_block.cpp (PI's consent), control
+  --break mig-beat-order, FA-37 CCV_FET_PRED_BTFN, FI's 8dcade8c3+2eb6bddca
+  merged, FI-25 atEnd hook (8807cc8db, TI-922, control --break at-end).
+  All checks green but check-sv-hosted's PCA RTL section (8 demotion
+  kernels: pca_eng.sv still single-beat). FI ran term (4) clean (FI rev 61).
+  WAITS ON PI's pca_eng.sv beat port on a scratch branch: merge, rerun
+  check-sv-hosted, then one gate-push of all of it; rows TI-917..922.
+- ti-syu (SYU batch, gate-scratch/TI-syubar) parked: waits on OI landing the
+  ooe_rename one-hot decl (OA re-sign, OI-446); then regen rcu_dec_pkg.sv
+  (build/rcu-rtl/gen_dec, as 31abfd07e) and re-gate (TI-918).
 - LANDED 98b99aee3 (TI-911; rung FA EI MI IN DI): FA-32 ccv_op_dec (TI-905's
   role-ordered type, D13 (3) rev 66) + EI-20 info facts + ccv_op_slots +
   --complete (off; FA-34); the makeMiu flip (MIU model default, DA via MA-75;
