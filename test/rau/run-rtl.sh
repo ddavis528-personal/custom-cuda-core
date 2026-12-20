@@ -43,7 +43,9 @@
 #     controls kendlate (the kill's end a cycle late), kvopen (kv's cycle
 #     unmasked), norank (a release leaves the ranks), fbkill (the fallback
 #     counting through a kill), ageorder (the pick by context, not CTA
-#     age) and nobu (CSR BRINGUP (0x34) not read), each of which must fail; and a
+#     age), nobu (CSR BRINGUP (0x34) not read) and dropkeep (a send dropped
+#     at the send stage keeps its credit a cycle more; every channel's credit
+#     count is checked every cycle), each of which must fail; and a
 #     mutant CCV_MUT_CWIC_POPCNT (cwic counting every live same-CTA
 #     context, exited ones too), which must fail; a mutant CCV_MUT_PCA_LATE
 #     (pca_mig 3 cycles after rcu_mig and fet_mig), which assertion
@@ -160,7 +162,7 @@ mutant rau_admit CCV_MUT_COPY2                               # rau_tb: cfree dro
 mutant rau_admit CCV_MUT_DRAIN_ADM_ONE                       # rau_tb: crd falls at adm_v + 3: a slot drained the cycle after its admission
 mutant_first rau_admit CCV_MUT_WK_GROUP "adm warp_in_cta"   # #5: adm_wk without the groups below
 bench rau_ctx test/rau/cg-build.sh rau_ctx "$B/rau_ctx" -- "$B/rau_ctx/tb"
-for c in kendlate kvopen norank fbkill ageorder nobu; do control rau_ctx $c; done
+for c in kendlate kvopen norank fbkill ageorder nobu dropkeep; do control rau_ctx $c; done   # dropkeep: WA re:WI-114 (4b), a dropped send's credit a cycle late
 mutant rau_ctx CCV_MUT_CWIC_INDEX
 mutant rau_ctx CCV_MUT_WAKE_NOLEAD   # re:PI-24: a restore-allocate before the trio's wake is CCV_WAKE_LAT - 1 old
 mutant_assert rau_ctx CCV_MUT_PCA_LATE pca_mig_order   # re:PI-14 (2): pca_mig 3 cycles after rcu_mig
@@ -213,8 +215,9 @@ mutant_case rau CCV_MUT_QSC_NO_A zero_cr
 mutant_case rau CCV_MUT_QSC_NO_CR ctx_cr
 mutant_case rau CCV_MUT_QSC_NO_K mc_slow
 mutant_case rau CCV_MUT_QSC_NO_LEAD mc_slow
+mutant_case rau CCV_MUT_QSC_NO_HOLD mc_slow        # WA re:WI-114: caught once the stretch is gone
 mutant_case rau CCV_MUT_QSC_NO_C c_live          # WA re:WI-113 (6): twake/mwake on a dropped edge, dead with a context live
 mutant_case rau CCV_MUT_WAKE_RST0 zero_cr        # control c1: the wakes reset to 0 (wake_post_reset)
-# NO_OWN, NO_STRETCH, NO_HOLD and NO_RST survive every case, their own
-# (own_b2b, lead_gap, rst_csr) too: R3, the evidence with WA (re:WI-113 (6))
+# own, the stretch and the reset term, whose mutants survived every case,
+# are removed (WA re:WI-114); own_b2b, lead_gap and rst_csr stay as stimulus
 exit $fail

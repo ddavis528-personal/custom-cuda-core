@@ -36,13 +36,11 @@
 // channels are no_stall (TI-943, WA re:TI-943): their stall inputs are
 // declared and unread.
 //
-// WAKES: the eight credited inbound channels' wakes, the CSR star's
-// csr_valid and u_hdr's handover of an own word (own_v). rau_kill takes
-// own_v on the gated clock, and the gate opens the edge after next, so
-// own_v alone would open it a cycle after its own edge (rau_tb): csr_valid,
-// three cycles ahead of own_v (u_hdr's A to A+3), opens it in time, and
-// its hold (through A + CCV_WAKE_LAT + 2) covers rau_kill's capture at A+3
-// and its busy through A+5; own_v's own wake holds it on through own_v + 6.
+// WAKES: the eight credited inbound channels' wakes and the CSR star's
+// csr_valid. u_hdr hands an own word to rau_kill (own_v) three cycles after
+// csr_valid (A to A+3); csr_valid's hold (through A + CCV_WAKE_LAT + 2)
+// covers rau_kill's capture at A+3 and the answer, so own_v is no wake
+// (WA re:WI-114: its term and its wake removed, NWAKE 9).
 //
 // OPEN (CCV-L23): two leads close a loop through rau_kill's flops:
 // rau_intake's stend_ca03h read at rau_kill's stend_ca00h and its acc_ld_ca03h
@@ -67,7 +65,7 @@ module ccv_rau (
   `include "ccv_rau_ports.svh"
 );
   /* verilator lint_on UNUSEDSIGNAL */
-  localparam int NWAKE = 10;
+  localparam int NWAKE = 9;
   localparam int CG_HW = ccv_prov_pkg::CCV_CG_HYST_W;
   localparam int NW    = ccv_params_pkg::CCV_WARP_CONTEXTS;   // contexts, 32
   localparam int NS    = ccv_prov_pkg::CCV_P_MAX_CTA;         // CTA slots, 8
@@ -95,10 +93,10 @@ module ccv_rau (
   logic cg_gated_ca00h;   // read only with CCV_CHECK (clk_gated)
   /* verilator lint_on UNUSEDSIGNAL */
   logic [CG_HW-1:0] hyst_q_ca00h, hyst_s_ca00h;
-  logic own_v_ca00h;   // u_hdr's handover to rau_kill: a wake
+  logic own_v_ca00h;   // u_hdr's handover to rau_kill
   logic qsc_ca02h;   // rau_kill's quiesced flop
   logic [NWAKE-1:0] wake_ca00h;
-  assign wake_ca00h = {csr_valid, own_v_ca00h, spm_rau_zero_done_wake, cru_rau_grid_wake, cru_rau_cfg_wake,
+  assign wake_ca00h = {csr_valid, spm_rau_zero_done_wake, cru_rau_grid_wake, cru_rau_cfg_wake,
                        syu_rau_ready_wake, miu_rau_ready_wake, pca_rau_mig_done_wake,
                        ooe_rau_drained_wake, ooe_rau_status_wake};
   ccv_common_clk #(.NWAKE(NWAKE)) u_cg (

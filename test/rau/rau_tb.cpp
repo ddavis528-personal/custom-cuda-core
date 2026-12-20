@@ -31,12 +31,12 @@
 // dropped edge of A: an inbound valid or its payload a cycle on, an outbound
 // credit, a wake id, own_v (u_hdr's handover, read hierarchically), or a
 // kill ack's change, in a cycle A's clk_gated is 1; (3) the lag from a lead
-// capture to the first taker level as rau_kill sees it (qi, qa, qc, qk,
-// qown), FAIL past QL - 1 = 2; (4) every CSR request answered within 64
+// capture to the first taker level as rau_kill sees it (qi, qa, qc, qk),
+// FAIL past 1, which qsc's hold covers (WA re:WI-114: no stretch); (4) every CSR request answered within 64
 // cycles; (5) the directed counter case: CSR words 0x40..0x7C equal the
 // owning child's counter (rau_ctx's ocnt by CIDX, rau_admit's ocnt 1-6).
 // Bins: the closed-gate fraction and run lengths, reopens per wake path
-// (8 channels, CSR own_v, reset), credits landing while closed.
+// (8 channels, csr_valid, reset), credits landing while closed.
 //
 // Directed cases (each a segment from reset), one per quiesced term:
 //   csr_asleep  an own-word CSR read with the gate closed and nothing else
@@ -51,16 +51,26 @@
 //   rst_msg     a grid whose first beat lands k cycles after reset
 //   c_live      a WAIT warp live with all else idle, then twake and mwake;
 //               again once a machine check has left RAU dead          (NO_C)
-// WA re:WI-113 (6)'s cases for the terms no case catches (R3: the evidence
-// that no legal input makes their mutants diverge):
+// WA re:WI-113 (6)'s cases for the terms no case caught (R3); WA re:WI-114
+// removed own, the stretch and the reset term, and the cases stay as stimulus:
 //   own_b2b     own-word accesses back to back at a closed gate, behind a
-//               spurious wake 4..12 cycles ahead of own_v           (NO_OWN)
+//               spurious wake 4..12 cycles ahead of own_v   (own, removed)
 //   lead_gap    leads from a closed gate: cfg pairs 1..8 apart, grids with
-//               beats 0..6 apart, a cfg 1..8 after a grid (NO_STRETCH, NO_HOLD)
-//   rst_csr     STATUS, an own word and CG_CTRL 1..6 cycles after reset (NO_RST)
+//               beats 0..6 apart, a cfg 1..8 after a grid           (NO_HOLD)
+//   rst_csr     STATUS, an own word and CG_CTRL 1..6 cycles after reset (reset term, removed)
 //   counters    the counter words against the children's counters
 //
 // Usage: tb [--seed N] [--segs N] [--only <case>] [--skip <case>]... [--ungated] [--csr-wake]
+//        tb --cg <idle|medium|high> <vcd> [--seed N]
+//   --cg        one clock-gating scenario (tools/check-cg.py, unit ccv_rau;
+//               test/rau/cg-build.sh rau_cg, built with --trace): A's ports
+//               and flops dumped to <vcd> (scope A.ccv_rau), A gated at
+//               CG_CTRL hysteresis 1 and B overridden as ever, every check
+//               kept; no directed case. One segment from reset: idle no work
+//               after the CG_CTRL write; high grids back to back as entries
+//               free, a cfg (a host kill in three) about one cycle in 20 and
+//               a CSR access whenever the last is answered, about one cycle
+//               in 5; medium the same at a third of high's rates
 //   --ungated   A overridden too: the environment's legality alone
 //   --csr-wake  every own-word CSR access inside a spurious wake's hold, a
 //               workaround for own_v reaching rau_kill on the gated clock
@@ -74,6 +84,9 @@
 #include "Vccv_rau___024root.h"
 #include "ccv_csr.h"
 #include "verilated.h"
+#if VM_TRACE
+#include "verilated_vcd_c.h"
+#endif
 
 #include <algorithm>
 #include <array>
@@ -98,7 +111,7 @@ double sc_time_stamp() { return g_cyc; }
 
 namespace {
 
-constexpr unsigned kNW = 32, kLat = 4, kDepth = 4, kQL = 3, kLagWin = 12;
+constexpr unsigned kNW = 32, kLat = 4, kDepth = 4, kLagMax = 1, kLagWin = 12;
 constexpr uint32_t kCgA = 0x00100100u;   // hyst_stall 16, hyst_quiesce 1, override 0
 constexpr uint32_t kCgB = 0x00100801u;   // the reset thresholds, override 1
 
@@ -211,8 +224,7 @@ struct Dut {
   // taker levels as rau_kill sees them
   bool takers() const {
     return r->ccv_rau__DOT__u_kill__DOT__qi_ca01h | r->ccv_rau__DOT__u_kill__DOT__qa_ca01h |
-           r->ccv_rau__DOT__u_kill__DOT__qc_ca01h | r->ccv_rau__DOT__u_kill__DOT__qk_ca02h |
-           r->ccv_rau__DOT__u_kill__DOT__qown_ca02h;
+           r->ccv_rau__DOT__u_kill__DOT__qc_ca01h | r->ccv_rau__DOT__u_kill__DOT__qk_ca02h;
   }
   uint32_t ctxCnt(unsigned k) const { return r->ccv_rau__DOT__u_ctx__DOT__ocnt_ca02h[k]; }
   uint32_t admCnt(unsigned k) const { return r->ccv_rau__DOT__u_admit__DOT__ocnt_ca02h[k]; }
@@ -264,9 +276,11 @@ struct Msg { uint64_t p0 = 0, p1 = 0; int warp = -1; };
 
 int g_argc;
 char **g_argv;
+const char *g_vcd = nullptr;   // --cg: the VCD (A's trace)
 VerilatedContext *mkCtx() {
   auto *c = new VerilatedContext;
   c->commandArgs(g_argc, g_argv);
+  if (g_vcd) c->traceEverOn(true);
   return c;
 }
 
@@ -277,6 +291,25 @@ struct Bench {
   uint64_t cyc = 0, checks = 0, fails = 0;
   std::string seg = "boot";
   explicit Bench(uint64_t seed) : rng(seed) {}
+#if VM_TRACE
+  std::unique_ptr<VerilatedVcdC> vcd;
+  uint64_t vt = 0;
+  ~Bench() { if (vcd) vcd->close(); }
+  bool openVcd(const char *path) {
+    vcd = std::make_unique<VerilatedVcdC>();
+    A.m->trace(vcd.get(), 99);
+    vcd->open(path);
+    return vcd->isOpen();
+  }
+  void dumpVcd() { if (vcd) vcd->dump(vt), vt += 5; }
+#else
+  bool openVcd(const char *) { return false; }
+  void dumpVcd() {}
+#endif
+  // the traffic's rates (--cg raises them; the defaults are the random
+  // segments' and the directed cases', the same draws as ever)
+  double gridP = 0.02, cfgP = 0.002, csrP = 0.002;
+  uint64_t nGrid = 0, nCfg = 0, nKreq = 0, nCsr = 0, nKill = 0;
   unsigned pick(unsigned n) { return n ? unsigned(rng() % n) : 0; }
   bool p(double x) { return std::uniform_real_distribution<double>(0, 1)(rng) < x; }
 
@@ -388,6 +421,7 @@ struct Bench {
 
   // ---- CSR -------------------------------------------------------------------
   void csr(unsigned off, uint32_t d, bool we, std::function<void(uint32_t, bool)> done = nullptr) {
+    ++nCsr;
     csrQ.push_back({csrReq(off, d, we), csrReq(off, d, we), off < 0x10, done});
   }
   bool bothOverride = false;   // --ungated: A overridden too (the environment's own legality)
@@ -435,6 +469,7 @@ struct Bench {
 
     // kills: acks
     if (a.kill_valid) {
+      ++nKill;
       killing = true;
       kvAt = t;
       for (unsigned k = 0; k < 8; ++k) {
@@ -668,6 +703,7 @@ struct Bench {
            uint64_t(pt) << 18 | uint64_t(dt) << 26;
     send(CF, t, m);
     cfgSent = true;
+    ++nCfg, nKreq += kreq;
   }
   // a grid's 9 beats from cycle t; returns the last beat's cycle
   // (fixGap >= 0: exactly that many idle cycles between beats)
@@ -677,6 +713,7 @@ struct Bench {
     while (tags.count(tag));
     tags.insert(tag);
     --freeE;
+    ++nGrid;
     std::array<uint64_t, 9> b{};
     b[0] = uint64_t(tag) | uint64_t(asid) << 8 | uint64_t(T) << 16 | uint64_t(br) << 27 | uint64_t(gr) << 32;
     b[1] = uint64_t(cnt) | uint64_t(uint32_t(rng())) << 32;
@@ -697,7 +734,7 @@ struct Bench {
     // CRU's first cfg after reset
     if (!cfgSent) { cfg(t + kLat + pick(4), false, 0); return; }
     // grids
-    if (!noNew && freeE > 0 && t >= gridBusyTo && p(0.02 * load)) {
+    if (!noNew && freeE > 0 && t >= gridBusyTo && p(gridP * load)) {
       unsigned T = 1 + pick(32);
       if (p(0.4)) T = 1 + pick(96);
       if (p(0.08)) T = 1 + pick(256);
@@ -708,7 +745,7 @@ struct Bench {
       grid(t + kLat + pick(3), T, cnt, gr, br);
     }
     // cfg rewrites, host kills
-    if (!noNew && p(0.002 * load)) {
+    if (!noNew && p(cfgP * load)) {
       le = p(0.9);
       static const unsigned dts[] = {0, 20, 60, 200};
       dt = dts[pick(4)];
@@ -751,7 +788,7 @@ struct Bench {
     for (unsigned c = 0; c < kNIn; ++c)
       if (p(0.0005)) spur[c].insert(t + 1);
     // CSR: reads of RAU's words, the header's BLK_ID and STATUS; writes of DEBUG_SEL, counter clears
-    if (p(0.002) && csrQ.empty()) {
+    if (p(csrP) && csrQ.empty()) {
       const unsigned r = pick(100);
       if (r < 10) csr(pick(2) ? 0x00 : 0x08, 0, false);
       else if (r < 80) {
@@ -769,6 +806,7 @@ struct Bench {
     B.apply(in, true);
     A.m->core_clk = 0; B.m->core_clk = 0;
     A.m->eval(); B.m->eval();
+    dumpVcd();
 #ifdef RAU_TB_DIFF
     {
       auto &x = *A.r;
@@ -802,6 +840,7 @@ struct Bench {
     observe(rst);
     A.m->core_clk = 1; B.m->core_clk = 1;
     A.m->eval(); B.m->eval();
+    dumpVcd();
     ++cyc;
     g_cyc = double(cyc);
 #ifdef RAU_TB_DIFF
@@ -864,18 +903,18 @@ struct Bench {
         ++lagHist[lag];
         maxLag = std::max(maxLag, lag);
         ++leadsCaught;
-        if (lag > kQL - 1) fail("lag", "a lead captured at " + std::to_string(v) + " taken over " + std::to_string(lag) + " cycles on (> QL-1 = 2)");
+        if (lag > kLagMax) fail("lag", "a lead captured at " + std::to_string(v) + " taken over " + std::to_string(lag) + " cycles on (> 1)");
         it = leads.erase(it);
       } else if (cyc > v + 1 + kLagWin ||
-                 (cyc > v + kQL && r.ccv_rau__DOT__u_kill__DOT__qsc_q_ca02h)) {
+                 (cyc > v + 2 && r.ccv_rau__DOT__u_kill__DOT__qsc_q_ca02h)) {
         // no taker: the window ran out, or the block is quiesced again past
-        // the lead's stretch (a cfg that sets no pend; a later qown is not its)
+        // the lead's hold (a cfg that sets no pend)
         ++noTake;
         it = leads.erase(it);
       } else ++it;
     }
     if (r.ccv_rau__DOT__u_kill__DOT__qld_ca00h && !g) {
-      // a later lead restarts the stretch: an earlier one still without a
+      // a later lead restarts the window: an earlier one still without a
       // taker took none (a cfg that sets no pend), and is not charged with
       // the later lead's taker
       noTake += leads.size();
@@ -965,6 +1004,7 @@ int main(int argc, char **argv) {
   unsigned segs = 40;
   std::set<std::string> only, skip;
   bool ungated = false, trace = false, csrWake = false;
+  std::string cgScen;
   int csrLateLead = 6;   // the latest lead whose own_v the hold still catches (7 drops it)
   for (int k = 1; k < argc; ++k) {
     const std::string a = argv[k];
@@ -977,12 +1017,46 @@ int main(int argc, char **argv) {
     else if (a == "--csr-wake") csrWake = true;
     else if (a == "--csr-lead" && k + 1 < argc) csrLateLead = int(std::strtol(argv[++k], nullptr, 0));
     else if (a == "--known") {}   // permanent (WA re:WI-113 (3)): kept for the callers
+    else if (a == "--cg" && k + 2 < argc) cgScen = argv[++k], g_vcd = argv[++k];
+  }
+  if (g_vcd && cgScen != "idle" && cgScen != "medium" && cgScen != "high") {
+    std::fprintf(stderr, "rau_tb: unknown scenario %s\n", cgScen.c_str());
+    return 2;
   }
   Bench b(seed);
   b.bothOverride = ungated;
   b.trace = trace;
   b.csrWakeAll = csrWake;
   b.csrWakeLead = csrWake ? 3 : -1;
+  // --cg: one clock-gating scenario, one segment from reset, A traced
+  if (g_vcd) {
+    if (!b.openVcd(g_vcd)) {
+      std::fprintf(stderr, "rau_tb: --cg needs a build with --trace (test/rau/cg-build.sh rau_cg), and %s writable\n", g_vcd);
+      return 2;
+    }
+    b.seg = "cg " + cgScen;
+    b.doReset();
+    if (cgScen == "idle") {
+      b.quiet = true, b.noNew = true;
+      b.run(3000);
+    } else {
+      // medium: k scales the load (grids, cfgs, OOE's statuses) and the
+      // grid and CSR draws too, since high's grids wait on free entries
+      // and its CSR accesses on the last answer
+      const double k = cgScen == "high" ? 1.0 : 1.0 / 3;
+      b.gridP = 0.25 * k, b.cfgP = 0.025, b.csrP = 0.2 * k * k;
+      b.load = 2.0 * k;
+      b.run(6000);
+    }
+    std::printf("rau_tb: --cg %s: %llu grids, %llu cfgs (%llu host kills), %llu kill_valids, %llu CSR accesses; "
+                "gate closed %llu of %llu cycles\n",
+                cgScen.c_str(), (unsigned long long)b.nGrid, (unsigned long long)b.nCfg, (unsigned long long)b.nKreq,
+                (unsigned long long)b.nKill, (unsigned long long)b.nCsr, (unsigned long long)b.closed,
+                (unsigned long long)b.total);
+    std::printf("rau_tb: --cg %s, %llu cycles, %llu checks, %llu failures, %s\n", cgScen.c_str(), (unsigned long long)b.cyc,
+                (unsigned long long)b.checks, (unsigned long long)b.fails, b.fails ? ": FAIL" : ": PASS");
+    return b.fails ? 1 : 0;
+  }
   auto want = [&](const char *n) { return (only.empty() || only.count(n)) && !skip.count(n); };
   std::map<std::string, uint64_t> caseFails;
   auto begin = [&](const char *n) { b.seg = n; return b.fails; };
@@ -1077,7 +1151,7 @@ int main(int argc, char **argv) {
     end("c_wait", f0);
   }
   if (want("csr_late")) {
-    // NO_OWN's own case: own_v lands late in a spurious wake's hold, so the
+    // the own path's case: own_v lands late in a spurious wake's hold, so the
     // request's own stages (capture, read, answer) outlast the wake
     auto f0 = begin("csr_late");
     boot();
@@ -1127,7 +1201,7 @@ int main(int argc, char **argv) {
     end("c_live", f0);
   }
   if (want("own_b2b")) {
-    // NO_OWN (WA re:WI-113 (6)): own-word accesses at a closed gate (F1's
+    // own (WA re:WI-113 (6); removed, WA re:WI-114): own-word accesses at a closed gate (F1's
     // case, which csr_valid's wake now covers), three back to back (each
     // csr_valid the cycle its predecessor's answer is seen), reads and a
     // counter clear, each burst behind a spurious wake L cycles ahead of
@@ -1151,7 +1225,7 @@ int main(int argc, char **argv) {
     end("own_b2b", f0);
   }
   if (want("lead_gap")) {
-    // NO_STRETCH, NO_HOLD (WA re:WI-113 (6)): a close right after a lead
+    // NO_HOLD (WA re:WI-113 (6); the stretch removed, WA re:WI-114): a close right after a lead
     // valid, and back-to-back busy dips. From a closed gate each time: two
     // cfgs d = 1..8 cycles apart (the second lead landing as the first's
     // busy ends); an error grid (T = 0) and a one-warp grid whose beats come
@@ -1185,7 +1259,7 @@ int main(int argc, char **argv) {
     end("lead_gap", f0);
   }
   if (want("rst_csr")) {
-    // NO_RST (WA re:WI-113 (6)): CSR reads in the first cycles after reset.
+    // the reset term (WA re:WI-113 (6); removed, WA re:WI-114): CSR reads in the first cycles after reset.
     // From a closed gate at hysteresis 1, a reset of 6 cycles, then STATUS
     // (idle: the quiesced flop), an own word and CG_CTRL's write, the first
     // csr_valid k = 1..6 cycles after rst_n rises

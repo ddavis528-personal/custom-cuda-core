@@ -785,26 +785,21 @@ module rau_kill #(
   assign cclr_v_ca02h  = ccv_q_ca02h;
   assign cclr_i_ca02h  = cci_q_ca02h;
 
-  // ---- Quiesced (WA rev 244, re:WI-111; the RAU tab rev 198) -----------
-  // busy is the OR of the terms; qsc_q needs it low two cycles running. The
-  // leads and own_v are inputs: a capture in cycle T clears qsc from T + 1,
-  // as ccv_common_clk requires. A lead is stretched over QL cycles, the
-  // largest lag from a capture to the level of the sibling that takes it,
-  // as this module sees it, plus 1 (rau_tb fails on a lag past QL - 1).
-  // qsc_q resets to 0 and holds low until this module's flopped reset has
-  // released (R1); the stretch and hold flops are written every cycle.
-  localparam int QL = 3;
-  logic qld_ca00h, qown_ca02h, qk_ca02h, qib_ca01h, qab_ca01h, qcb_ca01h, qst_ca01h, qbusy_ca02h;
+  // ---- Quiesced (WA rev 244, re:WI-111; WA re:WI-114) -----------------
+  // busy is the OR of the terms; qsc_q needs it low two cycles running (the
+  // hold, busy_q). The leads are inputs: a capture in cycle T clears qsc
+  // from T + 1, as ccv_common_clk requires; the worst lag from a capture to
+  // the level of the sibling that takes it is 1 (rau_tb fails past it), so
+  // the hold covers it without a stretch. WA re:WI-114 removed three terms
+  // whose mutants survived: own (csr_valid's wake covers the own word's
+  // pipeline), the lead stretch, and the reset term (qsc_q's reset value no
+  // longer holds it low past reset: CG_CTRL's hysteresis, CCV_CG_HYST_QUIESCE
+  // > 3 by WA-41's require, keeps the gate open through those cycles).
+  logic qld_ca00h, qk_ca02h, qib_ca01h, qab_ca01h, qcb_ca01h, qbusy_ca02h;
 `ifdef CCV_MUT_QSC_NO_LEAD
   assign qld_ca00h = 1'b0;
 `else
   assign qld_ca00h = |qlead_ca00h;
-`endif
-`ifdef CCV_MUT_QSC_NO_OWN
-  assign qown_ca02h = 1'b0;
-`else
-  // own_v, its capture, the request's read stage, the answer and the clear
-  assign qown_ca02h = csrv_ca00h | csrc_ca01h | rq2_q_ca02h | rsp_q_ca02h[0] | ccv_q_ca02h;
 `endif
 `ifdef CCV_MUT_QSC_NO_K
   assign qk_ca02h = 1'b0;
@@ -824,14 +819,8 @@ module rau_kill #(
   assign qab_ca01h = qa_ca01h;
 `endif
   assign qcb_ca01h = qc_ca01h;   // NO_C and NO_CR sit in the siblings
-  logic [QL-2:0] qst_q_ca01h;    // the lead's stretch: [k] the lead k + 1 cycles ago
-`ifdef CCV_MUT_QSC_NO_STRETCH
-  assign qst_ca01h = 1'b0;
-`else
-  assign qst_ca01h = |qst_q_ca01h;
-`endif
   logic qbusy_q_ca02h;
-  assign qbusy_ca02h = qld_ca00h | qown_ca02h | qk_ca02h | qib_ca01h | qab_ca01h | qcb_ca01h | qst_ca01h;
+  assign qbusy_ca02h = qld_ca00h | qk_ca02h | qib_ca01h | qab_ca01h | qcb_ca01h;
   (* keep *) logic qsc_q_ca02h;
   logic qscd_ca02h;
 `ifdef CCV_MUT_QSC_NO_HOLD
@@ -844,18 +833,11 @@ module rau_kill #(
 `else
   localparam logic QSC_C = 1'b0;
 `endif
-`ifdef CCV_MUT_QSC_NO_RST
-  localparam logic QSC_R = 1'b1;
-`else
-  localparam logic QSC_R = 1'b0;
-`endif
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) begin
-      qst_q_ca01h   <= '1;
-      qbusy_q_ca02h <= !QSC_R;
-      qsc_q_ca02h   <= QSC_R;
+      qbusy_q_ca02h <= 1'b0;
+      qsc_q_ca02h   <= 1'b1;
     end else begin
-      qst_q_ca01h   <= (QL-1)'({qst_q_ca01h, qld_ca00h});
       qbusy_q_ca02h <= qbusy_ca02h;
 `ifdef CCV_MUT_QSC_ZERO   // control c2: never quiesced (passes; costs only power)
       qsc_q_ca02h   <= 1'b0;
@@ -865,12 +847,12 @@ module rau_kill #(
     end
   end
   assign qsc_ca02h = qsc_q_ca02h;
-  // quiesced only after two cycles with every term low (WA rev 244 (2a))
+  // quiesced only after two cycles with every term low (WA rev 244 (2a)),
+  // from the second cycle after reset (its reset value is 1)
 `ifndef CCV_MUT_QSC_ONE
 `ifndef CCV_MUT_QSC_NO_HOLD
-`ifndef CCV_MUT_QSC_NO_RST
-  `CCV_ASSERT_T(qsc_two_idle, !(qsc_q_ca02h && (`CCV_PAST(qbusy_ca02h) || `CCV_PAST(`CCV_PAST(qbusy_ca02h)))))
-`endif
+  `CCV_ASSERT_T(qsc_two_idle, !(qsc_q_ca02h && !`CCV_PAST(rst_r02h) &&
+                               (`CCV_PAST(qbusy_ca02h) || `CCV_PAST(`CCV_PAST(qbusy_ca02h)))))
 `endif
 `endif
 

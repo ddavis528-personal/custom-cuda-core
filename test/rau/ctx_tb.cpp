@@ -33,6 +33,7 @@
 // and the run must fail (test/rau/run-rtl.sh):
 //   kendlate  the kill's end applied a cycle after kend's
 //   kvopen    kv's cycle not masked by rau_ctx's own copy of the kill's mask
+//   dropkeep  a send dropped at the send stage keeps its credit a cycle more
 //   norank    a tier-1 release leaves the ranks above it
 //   fbkill    the fallback count runs during a kill
 //   ageorder  the free-slot pick takes the lowest context, not the oldest CTA
@@ -206,7 +207,7 @@ struct Model {
   // restore-allocate or trio for a warp in the kill now does not go; its
   // credit, counted spent for this cycle's decisions, comes back after them
   Sends lo{};
-  bool dao = false, dmg = false;
+  bool dao = false, dmg = false, dao1 = false, dmg1 = false;
   // outputs held in flops
   bool sfv = false, rf = false;
   unsigned sfs = 0, fsel = 0, fw = 0;
@@ -919,7 +920,10 @@ struct Model {
     if (in.st) fw = in.stw, fwv = true;
     // credits: a send spends now; a credit returned now counts next cycle
     const bool sent[kNCr] = {o.ao, o.dm, o.sy, o.mc, o.fl, o.mg, o.mg, o.mg};
-    const bool back[kNCr] = {dao, false, false, false, false, dmg, dmg, dmg};
+    // control dropkeep: the dropped send's credit given back a cycle late (two declined cycles)
+    const bool bao = g_ctl == "dropkeep" ? dao1 : dao, bmg = g_ctl == "dropkeep" ? dmg1 : dmg;
+    dao1 = dao, dmg1 = dmg;
+    const bool back[kNCr] = {bao, false, false, false, false, bmg, bmg, bmg};
     for (unsigned ch = 0; ch < kNCr; ++ch) {
       if (sent[ch] && cr[ch] == 0) std::fprintf(stderr, "ctx_tb model: channel %u sends with no credit\n", ch);
       cr[ch] = cr[ch] - sent[ch] + in.cr[ch] + back[ch];
@@ -953,6 +957,12 @@ struct Bench {
   std::unique_ptr<VerilatedVcdC> vcd;
   uint64_t t = 0, cyc = 0;
   unsigned fails = 0, checked = 0;
+  // WA re:WI-114 (4b): a send dropped at the send stage costs exactly one
+  // declined cycle. Every cycle, each channel's credit count equals the
+  // model's, which gives the dropped send's credit back after its cycle
+  // (control dropkeep: a cycle late)
+  bool dropAo = false, dropMg = false;
+  uint64_t drops = 0, dropChecks = 0;
   Model m;
   std::array<Grid, kNG> grids{};
   Sends d1{}, v1{}, p2{};   // decided last cycle (option D: the send stage), valid now, payload now
@@ -1161,9 +1171,22 @@ struct Bench {
         unsigned(r->rau_ctx__DOT__fbwh_q_ca02h), unsigned(r->rau_ctx__DOT__fbvc_ca02h), unsigned(r->rau_ctx__DOT__t1k_q_ca02h), m.lifm,
         unsigned(r->rau_ctx__DOT__fbf_q_ca02h), m.fbw, m.fbc); }
     if (!rst) {
+      // every channel's credit count against the model's: the count is the
+      // model's plus last cycle's send, still in its event flop
+      const bool lsent[kNCr] = {m.lo.ao, m.lo.dm, m.lo.sy, m.lo.mc, m.lo.fl, m.lo.mg, m.lo.mg, m.lo.mg};
+      static const char *crn[kNCr] = {"credit count ao", "credit count dm", "credit count sy", "credit count mc",
+                                      "credit count fl", "credit count rm", "credit count fm", "credit count pm"};
+      for (unsigned ch = 0; ch < kNCr; ++ch)
+        chk(crn[ch], dut->rootp->rau_ctx__DOT__crq_ca02h[ch], m.cr[ch] + lsent[ch]);
+      dropChecks += dropAo + dropMg;   // the cycle after a drop: its credit home
+    }
+    dropAo = dropMg = false;
+    if (!rst) {
       st = m.step(in);
       if (m.dao) d1.ao = false;   // the send stage's kill (WA re:WI-113 (4))
       if (m.dmg) d1.mg = false;
+      dropAo = m.dao, dropMg = m.dmg;
+      drops += m.dao + m.dmg;
     }
     static const char *tr = std::getenv("CTX_TB_TRACE");
     static const unsigned trn = std::getenv("CTX_TB_TRACE_N") ? unsigned(std::atoi(std::getenv("CTX_TB_TRACE_N"))) : 40;
@@ -1569,6 +1592,8 @@ int run(const std::string &scenario, const char *vcd) {
       }
   if (std::getenv("CTX_TB_HITS"))
     for (auto &kv : hits_all) std::fprintf(stderr, "  %-24s %u\n", kv.first.c_str(), kv.second);
+  std::printf("rau_ctx: dropped sends %llu, each checked one declined cycle: %llu\n", (unsigned long long)b.drops,
+              (unsigned long long)b.dropChecks);
   const bool ok = b.fails == 0 && miss == 0;
   // decline_cap needs CONC = 0: at MIG_MAX = 4 the migrations hold every
   // tier-1 slot, so no ACTIVE warp is left to trigger
