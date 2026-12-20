@@ -1003,6 +1003,13 @@ def gen_top(d, binst, chans, cinst, ninst, common, ports, reuse=()):
                 copy = cp if cp is not None else (i if c["ninst"] > 1 else 0)
                 ci = cinst[cinst_index(cinst, c, copy)]
                 ex = seg_net(ci, sl, sig, 0 if c["src"] == t else nsegs(ci) - 1)
+                if sig == "stall" and c["src"] == t and c.get("no_stall"):
+                    # A no-stall channel's sender sees no stall (WA-40,
+                    # re:TI-943): its stall input is tied low here. The
+                    # receiver's stall still drives the net, which the
+                    # checker bank reads (its no_stall contract); check-top
+                    # refuses an untied one.
+                    ex = "1'b0"
             if tr:
                 trconns.append((tr, ".%s(%s)" % (pname, ex)))
             else:
