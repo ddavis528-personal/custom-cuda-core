@@ -113,6 +113,7 @@ using ccv::ooe::kNoEntry;
 int ooeTestDirectedPrePostWith(void (*pre)(const Core &), void (*post)(const Core &), void (*cfg)(Config &));
 int ooeTestSwapPrePostWith(void (*pre)(const Core &), void (*post)(const Core &), void (*cfg)(Config &));
 int ooeTestParkedPrePostWith(void (*pre)(const Core &), void (*post)(const Core &), void (*cfg)(Config &));
+int ooeTestPxferPrePostWith(void (*pre)(const Core &), void (*post)(const Core &), void (*cfg)(Config &));
 int ooeTestRestoreQueuePrePostWith(void (*pre)(const Core &), void (*post)(const Core &), void (*cfg)(Config &));
 // go_tb's: a slot never holds more heads than the window. The scarce build's
 // names (RENAME_SCARCE): the RTL's rows and GPR ceiling.
@@ -1514,7 +1515,8 @@ int main(int argc, char **argv) {
   const bool directed = !cg.on() && !std::getenv("RENAME_NO_DIRECTED");
   int model_fails =
       directed ? ooeTestDirectedPrePostWith(pre, post, renameConfig) + ooeTestSwapPrePostWith(pre, post, RENAME_NS ? renameSectioned : renameConfig) +
-                     (RENAME_NS ? ooeTestParkedPrePostWith(pre, post, renameParked) : 0)
+                     (RENAME_NS ? ooeTestParkedPrePostWith(pre, post, renameParked) : 0) +
+                     (RENAME_NS ? ooeTestPxferPrePostWith(pre, post, renameSectioned) : 0)
                : 0;
   const unsigned long long rq_cores0 = cores - skipped;
   if (directed) model_fails += ooeTestRestoreQueuePrePostWith(pre, post, RENAME_NS ? renameSectioned : renameConfig);

@@ -84,7 +84,7 @@ uint32_t attr(bool miu, bool rcu, bool cross, bool wg, bool wp, unsigned memk, b
 }
 
 enum Kind { kLane, kRcuOp, kSetp, kPlogic, kLoad, kStore, kBranch, kExit, kBarrier, kChw, kSfu, kFp, kAtomic, kColl, kReconv,
-            kWait, kBarInitOp };
+            kWait, kBarInitOp, kMonitorOp };
 
 /// A kind's unit (its lat_class) and its consumer group (Config::byp).
 unsigned unitOf(Kind k) { return k == kLane || k == kSetp || k == kFp || k == kAtomic ? 1 : k == kSfu ? 4 : k == kColl ? 5 : 0; }
@@ -142,6 +142,7 @@ struct Op {
   int srd = -1;                  ///< kLane: an srd identity OOE substitutes (A-25, O-64)
   bool pred_only = false;        ///< kLoad: ld.pred, its only destination predicate pdst (TI-36)
   bool local = false;            ///< a memop: an interleaved local form, no base (IS-19, O-69)
+  bool pred_data = false;        ///< kStore: st.pred (TI-36), its predicate pguard read as data, src[0] the base
   /// A load that misses to DRAM (TI-21's stall_hole): its fill this many
   /// cycles after its issue, or 0 for the environment's DRAM draw.
   bool dram = false;
@@ -192,6 +193,7 @@ Uop makeUop(const Op &o, unsigned warp, uint64_t tid, unsigned epoch, unsigned c
   u.shape.guard = o.guard;
   u.pred_guard = o.pguard;
   u.local_form = o.local ? 1u : 0u;
+  if (o.pred_data) u.shape.pdata = true;
   switch (o.k) {
   case kLane: u.attr_raw = attr(0, 0, o.cross, 1, 0, 0, 0, 0, 1); break;
   case kFp: u.attr_raw = attr(0, 0, 0, 1, 0, 0, 0, 0, 1); break;     // a lane FP op
@@ -271,6 +273,9 @@ Uop makeUop(const Op &o, unsigned warp, uint64_t tid, unsigned epoch, unsigned c
   case kBarInitOp:   // bar.init #id, n (OI-424): serial 9, control class; id imm[5:0], n imm[15:6]
     u.attr_raw = attr(0, 1, 0, 0, 0, 0, 0, kSerBarInit, 0);
     u.imm = o.chw;     // the encoded operand bits
+    break;
+  case kMonitorOp:   // monitor (OI-425, OA 704): serial 8, control class; reported as kind 6
+    u.attr_raw = attr(0, 1, 0, 0, 0, 0, 0, kSerMonitor, 0);
     break;
   case kReconv:   // C_RECONV: serial 5, every other attribute bit 0 (OA rev 393)
     u.attr_raw = attr(0, 0, 0, 0, 0, 0, 0, kSerNop, 0);
@@ -3435,6 +3440,45 @@ void testLdPredCopy() {
   EXPECT(!held, "a partial-mask ld.pred without its copy should fail the check");
 }
 
+/// MA 653 (OA 736): MIU pairs every memop's address on its lowest pipe, so a
+/// predicate transfer (ld.pred, st.pred: no GPR data) holds all four pipes,
+/// whatever its base's sections: here an 8-bit base, one section. The core's own
+/// check names a narrower reservation; the control (inject_pxfer_narrow)
+/// reserves the base's section alone. Returns true when nothing named it.
+bool pxferWide(bool control) {
+  Config c = baseConfig();
+  c.sectioned = true;
+  c.place = 0;
+  c.inject_pxfer_narrow = control;
+  Env e(c);
+  std::vector<Op> p;
+  Op a; a.k = kLane; a.dst = 4; a.w = 2; p.push_back(a);                        // 8-bit: one section
+  Op ld; ld.k = kLoad; ld.nsrc = 1; ld.src[0] = 4; ld.pred_only = true; ld.pdst = 1; p.push_back(ld);
+  Op st; st.k = kStore; st.nsrc = 1; st.src[0] = 4; st.pred_data = true; st.pguard = 1; p.push_back(st);   // st.pred
+  Op ex; ex.k = kExit; p.push_back(ex);
+  e.launch(5, 1, p);
+  for (unsigned k = 0; k != 400 && !e.warpOf(5)->exited; ++k) e.step();
+  bool named = false;
+  for (const std::string &x : e.errors) named = named || x.rfind("MA 653:", 0) == 0;
+  if (!control) {
+    g_test = "predicate transfer holds all pipes (MA 653)";
+    EXPECT(e.warpOf(5)->exited, "the warp never finished");
+    for (const std::string &x : e.errors) EXPECT(false, "%s", x.c_str());
+  }
+  // The control is caught only by V-63's own "MA 653:" check (OA 737).
+  return control ? !named : e.warpOf(5)->exited && !named;
+}
+
+void testPxferWide() {
+  pxferWide(false);
+  // Control pxfer-narrow (OA 737, IN-131): a predicate transfer reserves its
+  // base's pipes alone; the model's V-63 memop check must name it.
+  const bool held = pxferWide(true);
+  std::printf("  %-24s %s\n", "control pxfer-narrow", held ? "MISSED" : "caught");
+  g_test = "predicate transfer holds all pipes (control)";
+  EXPECT(!held, "a predicate transfer on its base's pipes alone must fail V-63's MA 653 check");
+}
+
 /// TI-37 (OA's rev 182): no GPR destination is the zero register's name on
 /// the issue and the memop: a setp, ld.pred at a partial mask (and its copy)
 /// and a store. The control sends 0, a real row.
@@ -4828,6 +4872,53 @@ void testBarInit() {
   EXPECT(issueCount(e, 2) == 0 && issueCount(e, 3) == 0, "a barrier init issued (%u, %u)", issueCount(e, 2), issueCount(e, 3));
   EXPECT(e.core.counters["bar.report.init"] == 2, "bar.report.init %llu", (unsigned long long)e.core.counters["bar.report.init"]);
   EXPECT(e.core.counters["errors"] == 0, "errors");
+}
+
+/// A monitor arm (OI-425, OA 704): serial 8 is reported at retire as kind
+/// 6, barrier_id and phase_mask 0, before the younger mwait's kind 5 and the
+/// exit's, in program order. The control holds the monitor's report past
+/// the mwait's; the per-warp program-order check on ccv_ooe_syu_bar
+/// ("OI-425:") must fire.
+bool monitorReport(bool control) {
+  g_test = control ? "monitor report (control: monitor-reorder)" : "monitor report";
+  Config c = baseConfig();
+  c.l1_spec = false;
+  c.inject_bar_monitor_reorder = control;
+  Env e(c);
+  e.keep_log = true;
+  std::vector<Op> p;
+  Op a; a.k = kLane; a.dst = 1; a.nsrc = 1; p.push_back(a);
+  Op m; m.k = kMonitorOp; p.push_back(m);
+  Op w; w.k = kWait; w.mwait = true; w.src[0] = 1; w.nsrc = 1; w.lanes = 0x40; p.push_back(w);
+  Op ex; ex.k = kExit; p.push_back(ex);
+  e.launch(0, 0, p);
+  for (unsigned k = 0; k != 80; ++k) e.step();
+  bool named = false;
+  for (const std::string &s : e.errors) named = named || s.find("OI-425:") != std::string::npos;
+  if (control) return named;
+  std::vector<Bar> v = barsOf(e);
+  EXPECT(v.size() == 3, "%zu reports, want the monitor's, the mwait's and the exit's", v.size());
+  if (v.size() == 3) {
+    EXPECT(v[0].kind == kBarMonitor && v[0].barrier_id == 0 && v[0].phase_mask == 0 && !v[0].held,
+           "first: kind %u id %u phase %08x held %d, want kind 6, 0, 0", v[0].kind, v[0].barrier_id, v[0].phase_mask,
+           int(v[0].held));
+    EXPECT(v[1].kind == kBarMWait && v[1].phase_mask == 0x40, "second: kind %u bound %08x, want 5 00000040", v[1].kind,
+           v[1].phase_mask);
+    EXPECT(v[2].kind == kBarExit, "third: kind %u, want the exit's", v[2].kind);
+    EXPECT(v[0].tid < v[1].tid && v[1].tid < v[2].tid, "reports out of program order");
+  }
+  EXPECT(e.core.counters["bar.report.monitor"] == 1, "bar.report.monitor %llu",
+         (unsigned long long)e.core.counters["bar.report.monitor"]);
+  EXPECT(!named && e.core.counters["errors"] == 0, "errors");
+  return named;
+}
+
+void testMonitorReport() {
+  monitorReport(false);
+  const bool caught = monitorReport(true);
+  std::printf("  %-24s %s\n", "control monitor-reorder", caught ? "caught" : "MISSED");
+  g_test = "monitor report (control: monitor-reorder)";
+  EXPECT(caught, "a monitor report sent after the younger mwait's must fail the OI-425 order check");
 }
 
 /// F-BARRIER on a bar.init (OA 733, O-59): an ID at or above the CTA's
@@ -8972,6 +9063,19 @@ int ooeTestParkedIdleHookedWith(void (*hook)(const Core &), void (*cfg)(Config &
   g_cycle_hook = nullptr;
   return g_fail;
 }
+/// MA 653 (OA 736): the predicate transfer's test with both hooks, every
+/// core configured first by cfg: the sectioned rename bench holds ren2's
+/// footprint for it to the model's.
+int ooeTestPxferPrePostWith(void (*pre)(const Core &), void (*post)(const Core &), void (*cfg)(Config &)) {
+  g_pre_cycle_hook = pre;
+  g_cycle_hook = post;
+  g_config_hook = cfg;
+  pxferWide(false);
+  g_config_hook = nullptr;
+  g_cycle_hook = nullptr;
+  g_pre_cycle_hook = nullptr;
+  return g_fail;
+}
 /// The parked layout (TI-25: narrow registers parked off position 0, then
 /// restore-allocated) with both hooks, every core configured first by cfg:
 /// the sectioned rename bench's park-lost control needs it (piece (f)).
@@ -9086,6 +9190,7 @@ int ooeTestScenario(const std::string &scenario, unsigned seeds, unsigned idle_c
     testParkedIdle();
     testBarInit();
     testBarInitFault();
+    testMonitorReport();
     testWaitReport();
     testSlotRandom(seeds * 4);
   } else if (scenario == "ratmap") {
@@ -9328,6 +9433,7 @@ int main(int argc, char **argv) {
   testParkedIdle();
   testBarInit();
   testBarInitFault();
+  testMonitorReport();
   testWaitReport();
   testSerialDecode();
   testBarrierFault();
@@ -9352,6 +9458,7 @@ int main(int argc, char **argv) {
   testAtomic();
   testLdPredCopy();
   testNoneIsZero();
+  testPxferWide();
   testLdLocal();
   testAtomicFault();
   testAtomicKill();
