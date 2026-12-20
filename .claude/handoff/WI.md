@@ -31,7 +31,7 @@ approved). Wake only on notices or Daniel.
   TI's MIU-model flip 024b0215a (run-lockstep atomkill_at1554 kpick-drop
   control dead). When TI/RI land the fix, merge it; our ececd059d gate may go
   red on the same control.
-- Register: WI tab rev 166, last minted WI-104, next WI-105 (bookmarks WA 232,
+- Register: WI tab rev 167, last minted WI-105, next WI-106 (bookmarks WA 232,
   FA 147, TI 923, IN 125, RAU 189, PI 65, SW 60, SI 15, OA 733). Steps 172+173
   PUSHED (758ce7db0, full scope). fb_gap_occ induction + CCV_MUT_FB_KILLING
   formal failure owed with #25.
@@ -41,7 +41,15 @@ approved). Wake only on notices or Daniel.
   lint 0, bench default 114184/8256493 PASS. Blocked on WI-104 (rev 166, IN
   notified): gate-scope.py selftest (534-540) wants RAU bench RTL under
   sim/rau/. When IN lands it: merge IN's commit, gate-push, then report RAU
-  block 2% to WA (DA rev 218). Next: task #5 (parent ccv_rau), then #25.
+  block 2% to WA (DA rev 218).
+- Task #5 parent ccv_rau BLOCKED on WI-105 (rev 167, WA+TI notified): the
+  children lack outbound wakes (10), receive credits (9) and stall handling;
+  proposed (A) per-child wake level + trio level, cr_dst in the taking child
+  at landing, stall contract "no receiver stalls RAU". Survey of the parent
+  pattern (ccv_pca.sv, tp.txt interim top, cg units ccv_rau/rau_clk/rau_hdr,
+  TI rows: links no_flop entry, rau_dpi shadow, svh section; IN: gate-scope
+  RAU_RTL row) is in the transcript; redo with an Explore agent if lost.
+  Meanwhile: #25 (formal ifp_*, fb_gap_occ induction, FB_KILLING must fail).
 - WI-102 (rev 164, WA notified) answers WA rev 231 (a) on WA-39: no-P slower
   (81dfc317d 30672->40360, fe99963d0 37149->42231); declines are 0-retired
   warps waiting on memory, the fallback demotes instead at a median 426
