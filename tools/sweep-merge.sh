@@ -137,7 +137,7 @@ selftest() {
   ok "generated file keeps ours" '[ "$(cat rtl/top/g)" = g-x ]'
   ok "clean one-sided change taken" '[ "$(cat c)" = c-y ]'
   ok "two parents" '[ "$(git rev-list --parents -1 HEAD | wc -w)" = 3 ]'
-  ok "unsigned when commit.gpgsign is off" '! git cat-file -p HEAD | grep -q "^gpgsig "'
+  ok "unsigned when commit.gpgsign is off" '! grep -q "^gpgsig " <<<"$(git cat-file -p HEAD)"'
   # Signed when commit.gpgsign is on (AR 430), through a stand-in signer:
   # the merge carries a gpgsig header.
   printf '#!/bin/sh\ncat >/dev/null\necho "[GNUPG:] SIG_CREATED D 1 8 00 0 X" >&2\nprintf -- "-----BEGIN PGP SIGNATURE-----\\nselftest\\n-----END PGP SIGNATURE-----\\n"\n' >"$d/.signer"
@@ -146,7 +146,7 @@ selftest() {
   git config gpg.format openpgp; git config gpg.program "$d/.signer"; git config user.signingkey X
   git config commit.gpgsign true
   "$me" y "m" >/dev/null 2>&1; st=$?
-  ok "signed when commit.gpgsign is on" '[ $st = 0 ] && git cat-file -p HEAD | grep -q "^gpgsig "'
+  ok "signed when commit.gpgsign is on" '[ $st = 0 ] && grep -q "^gpgsig " <<<"$(git cat-file -p HEAD)"'
   git config commit.gpgsign false
   # A blob a merge created (its own conflict resolution) is in the merging
   # branch's history (DI-93): z resolves q by hand, and blobs_of z q holds it.
@@ -155,8 +155,8 @@ selftest() {
   git checkout -q z1; git merge -q --no-edit z2 >/dev/null 2>&1; printf 'q-merged\n' >q
   git add q; git commit -qm zm >/dev/null 2>&1
   local qb; qb=$(git rev-parse HEAD:q)
-  ok "a merge's own blob is in blobs_of" 'blobs_of z1 q | grep -qx "$qb"'
-  ok "control: without -m it is missed" '! git log --raw --no-abbrev --format= --full-history z1 -- q | awk "{print \$3; print \$4}" | grep -qx "$qb"'
+  ok "a merge's own blob is in blobs_of" 'has_blob z1 q "$qb"'
+  ok "control: without -m it is missed" '! grep -qx "$qb" <<<"$(git log --raw --no-abbrev --format= --full-history z1 -- q | awk "{print \$3; print \$4}")"'
   # A long history whose newest blob is the one sought (OA 595): 3,000
   # commits of w, so blobs_of writes far past a pipe's buffer after the match.
   git checkout -q -b long main

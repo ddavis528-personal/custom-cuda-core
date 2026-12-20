@@ -70,14 +70,16 @@ is not the record.
 1. `notice.py parse` on the text gives `from`, `tab`, `rows` and `rev`. If
    it does not parse, ignore the message, and mention it in your report.
 2. **Stand on the current repo before you answer** (Daniel, 2026-12-15):
-   `notice.py fresh --from <from>`. Exit 1 names each merge your branch
-   lacks: the newest SWEEP-n source, and the sender's working branch when
-   it has pushed commits yours lacks. Make them now (commit any work in
-   progress first), so the answer reads the repo as the sender left it,
-   not as you last saw it. A conflict in another agent's file: abort that
-   merge, answer from what you have, and say in your row which merge you
-   could not take. The merge needs no push of its own: it goes out, gated,
-   with your next push (the gate skill).
+   `notice.py fresh --from <from>`. Exit 1 names the merge your branch
+   lacks: the newest SWEEP-n source, the one freshness that counts
+   (CLAUDE.md, the gate). Make it now (commit any work in progress first).
+   The sender's unswept working branch is only a note, with a count of its
+   commits that touch more than docs/ and .claude/ (FI-22, IN-123). Merge
+   it only when the rows say its pushed work bears on your answer, as in
+   step 4. A conflict in another agent's file: abort that merge, answer
+   from what you have, and say in your row which merge you could not take.
+   The merge needs no push of its own: it goes out, gated, with your next
+   push (the gate skill).
 3. Read only those rows, and preferably not into your own context: hand the
    notice text and your prefix to the `register-reader` subagent
    (`.claude/agents/register-reader.md`) and act on its digest (TI-49 (3),
@@ -86,9 +88,9 @@ is not the record.
    ref is the tab's node id), then `view` with `parentId` on its row.
    Don't read whole tabs here.
 4. Act on the rows as the register's conventions say. Answer in your own tab
-   only, and run section 2 for what you wrote. Step 2 has merged what the
-   sender pushed; merge any other peer whose pushed work the rows say
-   bears on yours, before you build on it (`ref/daily-timer.md`).
+   only, and run section 2 for what you wrote. Merge a peer's branch, the
+   sender's included, only when the rows say its pushed work bears on
+   yours, before you build on it (`ref/daily-timer.md`).
 5. **Loop guard.** Never answer a notice with a notice, and never answer a
    response just to acknowledge it. Ring someone only for a row you wrote that
    needs them. A response to your open needs no notice back unless you now

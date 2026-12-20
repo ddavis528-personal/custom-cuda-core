@@ -2956,8 +2956,12 @@ private:
                      (unsigned long long)mo.at, why ? why : "elig");
       if (why) dropAll(why);
       // Lanes over two pages leave the hit path (MIU tab, translation).
-      // two-page-hit: such a load keeps its contract.
+      // two-page-hit: such a load keeps its contract. Never happens
+      // (MA rev 606, re MI-219): eligibility's drop_split took the load
+      // first; split-blind (CCV_MIU_BREAK) hides the page test from it, and
+      // this check firing is the signal to reopen the bin.
       if (!j.inelig && two_page && k_.brk != "two-page-hit") {
+        k_.fail("miu: tag %u spans two pages past eligibility's drop_split (MA rev 606)", tag);
         loseFirstPass(j, "tlb_two_page_lost");
         dropAll("drop_split");
       }
@@ -2993,7 +2997,7 @@ private:
       for (unsigned l = g * per; l != (g + 1) * per; ++l) {
         if (!(j.active >> l & 1u)) continue;
         const uint64_t line = keyOf(j, l);
-        if (j.addr[l] >> ccv::kLPageShift != page && !why) why = "drop_split";
+        if (j.addr[l] >> ccv::kLPageShift != page && !why && !ctl("split-blind")) why = "drop_split";
         if (!have) {
           have = true;
           lead = line;
@@ -3352,7 +3356,9 @@ private:
   /// reask-lose (a pass dropped after DCU answered is never asked again;
   /// MI-85), free-early (an option-B free a cycle before MA-54's; MA rev 315),
   /// hit-takes-late-turn (an on-time hit passes a late completion held by
-  /// the threshold on its slot; MA re:MI-175).
+  /// the threshold on its slot; MA re:MI-175), split-blind (eligibility
+  /// misses a two-page load) and first-late (first passes a cycle past
+  /// H + 1), the never-happens controls of MA rev 606.
   bool ctl(const char *n) const {
     if (k_.brk == n) return true;
     const char *v = std::getenv("CCV_MIU_BREAK");
@@ -3919,7 +3925,7 @@ private:
     };
     std::vector<std::tuple<unsigned, Job *, unsigned>> firsts;
     for (Job &j : jobs_)
-      if (j.first && j.h + 1 <= now_) {
+      if (j.first && j.h + 1 + (ctl("first-late") ? 1 : 0) <= now_) {
         for (const auto &e : j.fp) firsts.push_back({e.first, &j, e.second});
         j.first = false;
       }
@@ -3982,7 +3988,16 @@ private:
     for (auto &[s, jp, idx] : firsts) {
       if (!jp) { sendDrop(s, drops_[idx]); continue; }
       Job &j = *jp;
-      if (j.h + 1 != now_) { loseFirstPass(j, "l1_first_late"); continue; }
+      // Never happens (MA rev 606, re MI-219): start() sets h and advance()
+      // takes the first passes at h + 1, every cycle. first-late
+      // (CCV_MIU_BREAK) takes them a cycle later; this check firing is the
+      // signal to reopen the bin.
+      if (j.h + 1 != now_) {
+        k_.fail("miu: tag %u's first pass at cycle %llu, not at H + 1 (%llu; MA rev 606)", j.tag,
+                (unsigned long long)now_, (unsigned long long)(j.h + 1));
+        loseFirstPass(j, "l1_first_late");
+        continue;
+      }
       const uint64_t fl = j.lines[idx].line;
       const unsigned fb = bankOf(fl);
       // A1 (H): the gate on flops alone (a1Gate), and an older request held
