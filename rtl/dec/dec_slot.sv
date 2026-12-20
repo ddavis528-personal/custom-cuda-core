@@ -228,6 +228,7 @@ module dec_slot
   // carries the next lead's).
   logic [1:0] dl_cd00h;
   logic [2*WF-1:0] rp_cd00h;
+  logic [2*24-1:0] rqv_cd00h;      // each receiver's word [23:0], its own copy
   (* keep *) logic [1:0] rv_cd00h;
   (* keep *) logic [1:0] rvp_cd00h;  // its copy for the ports (NGD-7)
   logic [1:0] drop_cd00h;          // a held warp's arrival: dropped as it lands
@@ -247,11 +248,32 @@ module dec_slot
       fl_cd00h = fpl_cd00h[j*WF +: WF];
       fl_cd00h.warp_id = lw_cd00h[j*WW +: WW];
     end
-    logic [WF-1:0] r_cd00h;
-    always_ff @(posedge dec_core_clk) begin
-      if (rp_en_cd00h) r_cd00h <= fl_cd00h;
+    // The payload; the word's bits ccv_op_slots reads ([23:0]) in two kept
+    // registers of their own: rl, the register's, and rq, for the uops'
+    // one-hot length (xhl) alone, so the decoders' fan is not on its path
+    // (in one register with the payload, synthesis merges rq into it).
+    ccv_fet_dec_instr_t r_cd00h;     // the word's [23:0] zero (rl holds them)
+    (* keep *) logic [23:0] rl_cd00h;
+    (* keep *) logic [23:0] rq_cd00h;
+    ccv_fet_dec_instr_t fz_cd00h;
+    always_comb begin
+      fz_cd00h = fl_cd00h;
+      fz_cd00h.instr[23:0] = '0;
     end
-    assign rp_cd00h[j*WF +: WF] = r_cd00h;
+    always_ff @(posedge dec_core_clk) begin
+      if (rp_en_cd00h) begin
+        r_cd00h  <= fz_cd00h;
+        rl_cd00h <= fl_cd00h.instr[23:0];
+        rq_cd00h <= fl_cd00h.instr[23:0];
+      end
+    end
+    ccv_fet_dec_instr_t rr_cd00h;
+    always_comb begin
+      rr_cd00h = r_cd00h;
+      rr_cd00h.instr[23:0] = rl_cd00h;
+    end
+    assign rp_cd00h[j*WF +: WF] = rr_cd00h;
+    assign rqv_cd00h[j*24 +: 24] = rq_cd00h;
     assign drop_cd00h[j] = lv_cd00h[j] && dl_cd00h[j];
   end
   always_ff @(posedge dec_core_clk) begin
@@ -293,6 +315,12 @@ module dec_slot
     assign f_cd00h  = rp_cd00h[j*WF +: WF];
     assign d_cd00h  = ccv_op_dec(f_cd00h.instr);
     assign sl_cd00h = ccv_op_slots(f_cd00h.instr);
+    /* verilator lint_off UNUSEDSIGNAL */
+    ccv_op_slots_t slq_cd00h;        // the same from the copy (xhl's)
+    /* verilator lint_on UNUSEDSIGNAL */
+    assign slq_cd00h = ccv_op_slots($bits(f_cd00h.instr)'(rqv_cd00h[j*24 +: 24]));
+    `CCV_ASSERT(dec_slot_slq, !rv_cd00h[j] || (rqv_cd00h[j*24 +: 24] == f_cd00h.instr[23:0] &&
+                                               slq_cd00h.slots == sl_cd00h.slots))
     assign rw_cd00h[j*WW +: WW] = f_cd00h.warp_id;
     assign xk_cd00h[j] = kc_cd00h && kr_cd00h[j];
     // FET sends an instruction's own bytes, zero past its length (the
@@ -328,7 +356,7 @@ module dec_slot
     (* keep *) logic xhg_cd01h;          // and the rest with legal (the decode's latest
                                          // fields, each its own flop: X1 ANDs them)
     logic [4:0] xhn_cd00h;
-    assign xhn_cd00h = f_cd00h.fetch_fault ? 5'd1 : 5'(sl_cd00h.slots);
+    assign xhn_cd00h = f_cd00h.fetch_fault ? 5'd1 : 5'(slq_cd00h.slots);
     logic xhpn_cd00h, xhgn_cd00h;
     // The length's match as one compare per length, each a function of
     // the opcode alone, the length choosing (not the decoded bytes, then
@@ -746,7 +774,12 @@ module dec_slot
   // after (the maps of an empty slot).
   (* keep *) logic [W_CM-1:0] cmi_cd02h [4];
   (* keep *) dec_sm_t cmp_cd02h [4];
-  logic [W_CR-1:0] crw_cd02h;
+  // The rows, a kept copy per candidate (separate registers: a kept
+  // vector's bits with one D merge), each read by its candidate's map alone.
+  (* keep *) logic [W_CR-1:0] crw0_cd02h;
+  (* keep *) logic [W_CR-1:0] crw1_cd02h;
+  (* keep *) logic [W_CR-1:0] crw2_cd02h;
+  (* keep *) logic [W_CR-1:0] crw3_cd02h;
   dec_ct_t ctq_cd02h;                // the composition's tables
   // sl_en: the head state's gate (below); sle, it a cycle late, but not
   // the reset's (the reset loads the maps none: an idle slot's gate stays
@@ -767,7 +800,10 @@ module dec_slot
         cmi_cd02h[c] <= (ptz_cd02h || rst_r02h) ? {DEC_NP'(0), dec_sm_none('0)} : cmn_cd01h[c*W_CM +: W_CM];
         cmp_cd02h[c] <= (ptz_cd02h || rst_r02h) ? dec_sm_none('0) : cmn_cd01h[c*W_CM +: DEC_W_SM];
       end
-      crw_cd02h <= crn_cd01h;
+      crw0_cd02h <= crn_cd01h;
+      crw1_cd02h <= crn_cd01h;
+      crw2_cd02h <= crn_cd01h;
+      crw3_cd02h <= crn_cd01h;
     end
   end
   // The tables load under the maps' gate: a slot idle two cycles holds
@@ -873,20 +909,22 @@ module dec_slot
   assign st_cd02h = sel_cd02h.st[S*DEC_NP +: DEC_NP];
   assign pt_cd02h = !sel_cd02h.hold && (st_cd02h & spt_cd02h) != '0;
   // The chosen candidate's next cursor and head that stays from each start,
-  // from its rows' flops (its map's o, beside the selection): its pop and
-  // flag (pss, fss) select the candidate's row inputs first, then one map
-  // (read only after a part placement, so never under no-offer).
+  // from its rows' flops (its map's o, beside the selection): each
+  // candidate's map from its own copy of the rows, its pop and flag (pss,
+  // fss) selecting last (read only after a part placement, so never under
+  // no-offer).
   logic [3:0] cs_cd02h;
   assign cs_cd02h = {pss_cd02h[2], pss_cd02h[1], pss_cd02h[0] && fss_cd02h, pss_cd02h[0] && !fss_cd02h};
-  function automatic dec_so_t dec_cso(input dec_ct_t ct, input logic [W_CR-1:0] cr,
-                                      input logic [3:0] cs);
+  function automatic dec_so_t dec_cso1(input dec_ct_t ct, input logic [W_CR-1:0] cr, input int c);
     dec_cin_t ci;
-    ci = '0;
-    for (int c = 0; c < 4; c++) ci = ci | ({$bits(dec_cin_t){cs[c]}} & dec_cin(cr, c));
+    ci = dec_cin(cr, c);
     return dec_map(ct, ci.h0, ci.h1, ci.v0, ci.v1, ci.cu, ci.f).o;
   endfunction
   dec_so_t sos_cd02h;
-  assign sos_cd02h = dec_cso(ctq_cd02h, crw_cd02h, cs_cd02h);
+  assign sos_cd02h = ({$bits(dec_so_t){cs_cd02h[0]}} & dec_cso1(ctq_cd02h, crw0_cd02h, 0)) |
+                     ({$bits(dec_so_t){cs_cd02h[1]}} & dec_cso1(ctq_cd02h, crw1_cd02h, 1)) |
+                     ({$bits(dec_so_t){cs_cd02h[2]}} & dec_cso1(ctq_cd02h, crw2_cd02h, 2)) |
+                     ({$bits(dec_so_t){cs_cd02h[3]}} & dec_cso1(ctq_cd02h, crw3_cd02h, 3));
   always_ff @(posedge dec_core_clk) begin
     if (sl_en_cd02h) begin
       pso_cd02h  <= rst_r02h ? 3'b001 : po_cd02h;
