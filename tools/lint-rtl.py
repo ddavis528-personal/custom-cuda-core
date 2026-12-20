@@ -371,9 +371,15 @@ def late_uses(body, start):
 # Who signs (DA-135, 2026-11-24): the architect who owns the block, and no
 # one else -- MA for MIU and DCU, OA for OOE, RA for RCU, AR for the blocks AR
 # owns (every other rtl/ directory). A loop that crosses two blocks needs both
-# architects: "by" is then a list naming each, and nothing more.
+# architects: "by" is then a list naming each, and nothing more. The blocks
+# Daniel has given their own architects since (AR 580): SYU to SA and LANE
+# (with SFU, should it get a directory) to RA (DA rev 150), RAU and PCA to WA
+# (DA rev 139), FET and DEC to FA (AR 528); the ones not yet made are listed
+# now so none of them ever falls back to AR.
 BLOCK_ARCH = (("rtl/ooe/", "OA"), ("rtl/miu/", "MA"), ("rtl/dcu/", "MA"),
-              ("rtl/rcu/", "RA"),
+              ("rtl/rcu/", "RA"), ("rtl/lane/", "RA"), ("rtl/sfu/", "RA"),
+              ("rtl/syu/", "SA"), ("rtl/rau/", "WA"), ("rtl/pca/", "WA"),
+              ("rtl/fet/", "FA"), ("rtl/dec/", "FA"),
               # check-1d's fixtures read as OOE modules unless --signer-path
               # places them elsewhere.
               ("rtl/lint/", "OA"))
@@ -2675,6 +2681,19 @@ def check_connections(src, rel, add, signers, fbdir):
             continue
         fp, decl, _, _ = feedback_decls(fbdir, parent)
         xdecl = {k: v for k, v in decl.items() if "." in k}
+        # Per-kind keys (MA 631/632, DI-271): "<child>[*].<input>" stands for
+        # that input of every instance of <child> in this parent, each
+        # verified exactly as its per-instance key would be; {i} in a field
+        # is the instance's index (its name's trailing number), {inst} its
+        # name. kinds: {per-kind key: {per-instance key: its expansion}}.
+        kinds, krefuse = expand_kinds(xdecl, instances(pbody, local, idx, fbdir))
+        for kk, why in krefuse:
+            add("CCV-L23", 1, "%s: cross-module loop %s is refused: %s" % (fp, kk, why))
+            xdecl.pop(kk, None)
+        for kk, exp in kinds.items():
+            del xdecl[kk]
+            xdecl.update(exp)
+        kind_of = {k: kk for kk, exp in kinds.items() for k in exp}
         table_regs = sibling_tables(pbody, local, idx, fbdir)
         used = set()
         for m in re.finditer(r"\b([a-z]\w*)\s*(#\s*\()?", pbody):
@@ -2800,12 +2819,13 @@ def check_connections(src, rel, add, signers, fbdir):
                            pt[o][0], i, "%02d" % si[2] if cseq else "none", pt[i][1],
                            " combinationally" if comb else "", deficit, child, parent, key))
         for key, d in sorted(xdecl.items()):
+            name = key if key not in kind_of else "%s (as %s)" % (kind_of[key], key)
             why = verify_xloop(key, d, pbody, local, idx, signers, src, fbdir)
             if why:
-                add("CCV-L23", 1, "%s: cross-module loop %s is refused: %s" % (fp, key, why))
+                add("CCV-L23", 1, "%s: cross-module loop %s is refused: %s" % (fp, name, why))
             elif key not in used:
                 add("CCV-L23", 1, "%s: cross-module loop %s names no back edge the "
-                    "connections show (a stale declaration is refused)" % (fp, key))
+                    "connections show (a stale declaration is refused)" % (fp, name))
 
 
 def verify_port_table(n, port, d, body, graph, signers, path):
@@ -3095,6 +3115,50 @@ def helper_self_loop(pbody, inets, onets, inst, pports=None, ostage=None):
     return True
 
 
+KIND_KEY = re.compile(r"([a-z]\w*)\[\*\]\.([a-z]\w*)")
+
+
+def expand_kinds(xdecl, insts):
+    """({per-kind key: {"<inst>.<input>": its declaration}}, [(key, why)
+    refused]) for xdecl's "<child>[*].<input>" keys (MA 632): one
+    per-instance key for every instance of <child>, its fields with {i} (the
+    instance name's trailing number) and {inst} (its name) filled in. A
+    per-kind key that covers no instance, an instance whose name ends in no
+    number while a field reads {i}, or a per-instance key that a per-kind
+    key also covers, is refused."""
+    out, bad = {}, []
+    for kk, d in sorted(xdecl.items()):
+        m = KIND_KEY.fullmatch(kk)
+        if not m:
+            if "[" in kk:
+                bad.append((kk, "a per-kind key is \"<child module>[*].<input>\""))
+            continue
+        child, port = m.groups()
+        cover = sorted(i for i, v in insts.items() if v[0] == child)
+        if not cover:
+            bad.append((kk, "no instance of %s in this module" % child))
+            continue
+        exp = {}
+        for inst in cover:
+            n = re.search(r"(\d+)$", inst)
+            text = json.dumps(d)
+            if "{i}" in text and not n:
+                bad.append((kk, "a field reads {i}, but instance %s's name ends in no number"
+                            % inst))
+                exp = None
+                break
+            text = text.replace("{inst}", inst).replace("{i}", n.group(1) if n else "")
+            k = "%s.%s" % (inst, port)
+            if k in xdecl:
+                bad.append((kk, "%s is declared both per instance and per kind" % k))
+                exp = None
+                break
+            exp[k] = json.loads(text)
+        if exp:
+            out[kk] = exp
+    return out, bad
+
+
 def instances(pbody, local, idx, fbdir=None):
     """{instance: (child, ports, body, {port: expr})} of a parent body."""
     out = {}
@@ -3189,7 +3253,22 @@ def verify_xloop(key, d, pbody, local, idx, signers, src, fbdir=None):
                 d.get("ahead"), (sn[2] - sp[2]) if sn and sp else "?")
         writers = [wi]
     loop = d.get("loop") or []
-    if not loop or loop[0] != ri or loop[-1] not in writers:
+    # Several writers whose loops differ by writer (DI-274, MA 633): {i} in
+    # "loop" is each writer's own index (its instance name's trailing
+    # number), and the loop is verified once per writer, every hop.
+    per_writer = len(writers) > 1 and any("{i}" in str(x) for x in loop)
+    if per_writer:
+        lws = []
+        for w in writers:
+            n = re.search(r"(\d+)$", w)
+            if not n:
+                return ("\"loop\" reads {i}, but writer %s's name ends in no number" % w)
+            lw = [str(x).replace("{i}", n.group(1)) for x in loop]
+            if lw[0] != ri or lw[-1] != w:
+                return ("\"loop\" must list its instances from the reader (%s) to each writer: "
+                        "for %s it reads %s" % (ri, w, " -> ".join(lw)))
+            lws.append(lw)
+    elif not loop or loop[0] != ri or loop[-1] not in writers:
         return "\"loop\" must list its instances from the reader (%s) to the writer (%s)" % (
             ri, " or ".join(writers))
     deps, _ = dep_graph(pbody)
@@ -3214,9 +3293,9 @@ def verify_xloop(key, d, pbody, local, idx, signers, src, fbdir=None):
                 todo.extend(deps.get(n, ()))
         return False
     # With several writers (OA-630), the loop closes through each: its last
-    # hop reaches every writer, not only the one it names.
-    for w in writers:
-        lw = loop[:-1] + [w]
+    # hop reaches every writer, not only the one it names; with {i}, every
+    # hop of each writer's own loop.
+    for lw in (lws if per_writer else [loop[:-1] + [w] for w in writers]):
         for a, b in zip(lw, lw[1:]):
             if a not in insts or b not in insts or not feeds(a, b):
                 return "the loop does not close: no output of %s reaches an input of %s" % (a, b)
