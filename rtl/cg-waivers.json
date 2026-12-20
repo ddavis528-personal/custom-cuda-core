@@ -725,6 +725,18 @@
    "date": "2026-12-15"
   },
   {
+   "module": "dcu_mon",
+   "rule": "CG-3",
+   "target": "cq_q_cc03h",
+   "floor_pct": {"medium": 0, "high": 0},
+   "measured_pct": {"medium": 0, "high": 2},
+   "why": "The clear's entry flops, one an entry (32): rau_dcu_clr is a broadcast, which no_flop_port_budget cannot name, so it goes straight into these flops (AR rev 285 (5)) and every clear reads them a cycle late, which the schema allows (a late clear is a legal spurious wake). They sit under cq_en (any entry valid, an arm's lead or pending, or cq itself), the only enable from this module's own flops (CG-5: the clear mask has no valid of its own); clears are rare, so cq changes on 0% and 2% of its enabled cycles in medium and high. MA 668 (re:DI-297) rule (a): waived under MA rev 564 rule (b) and charged, with valid's and trig's 64, to the DCU block's 2% (96 flops).",
+   "by": "DI (dcu_mon's owner; MA 668, re:DI-297, rule (a), under MA rev 564 rule (b): cq waived and charged to the DCU block's 2%)",
+   "block": true,
+   "ruling": "MA 668 (re:DI-297), rule (a) under MA rev 564 rule (b): dcu_mon's clear entry flops charged, with valid and trig, to the DCU block's 2% (96 flops)",
+   "date": "2026-12-20"
+  },
+  {
    "module": "miu_rec",
    "rule": "CG-1",
    "target": "fr_q_cm02h",
