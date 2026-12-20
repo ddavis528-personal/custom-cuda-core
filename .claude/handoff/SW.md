@@ -22,19 +22,24 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 
 ## Runs in flight
 
-- None. SWEEP-12's CI (run 50072823250) went green in 4h42m with its cache
-  published; notices sent (SW rev 40). Next: SWEEP-13 from the daily task.
-  CI release runs now take 3h10m to 4h45m; the default job limit is 6h (no
-  timeout-minutes in ci.yml), so a run past ~5h30m is worth a row to IN.
+- None. release is still e2c2d62f0 (SWEEP-13, CI green, cache valid).
 
 ## Open work
 
 - Open SW rows: SW-13 (IN: notice.py route rings tab-less RH; drop RH
-  from needs by hand until it lands). Closed: SW-3 to SW-12.
-- Routes: 1 to 3 ran 12-15, route 4 on 12-16, route 5 on 12-17 after
-  SWEEP-12 (rang AR, WA for IN-68; OI for IN-63; RA for DA rev 154;
-  77 rows waiting; state /home/user/sw-route.json; bookmarks as of route 5,
-  SA and FA included). The route-read digest repeats ids for id-less rows
+  from needs by hand until it lands). SW-15 (MI: gather hit_under_miss
+  pin, 3 vs 4; SWEEP-15 takes MI once it re-pins). SW-16 (TI's 07f555c36
+  fixes the kpick-drop control under the MIU flip; settled by RI-121 and
+  TI-928; closes when a sweep with TI's branch is green). Closed: SW-3 to SW-14 (SW-14 closed
+  at SW rev 44 on PI rev 88: PI's f507fda11 fixed pca_stats.py's
+  killed_between, with RI's eb0359971 merged, pushed at 6207ac242; PI was
+  notified. SWEEP-14 takes RI and PI).
+- Routes: 1 to 3 ran 12-15, route 4 on 12-16, route 5 on 12-17, route 6
+  on 12-18 after SWEEP-13, route 7 on 12-19 after SWEEP-14's two reds
+  (rang AR, CP, FA, FI, MI, OI, PI, RA, RI, TI, WA; 5 pairs dropped on the
+  ring check; 103 rows waiting; state /home/user/sw-route.json; bookmarks
+  as of route 7).
+  EI and SI have no roster session, so rows needing them are not rung. The route-read digest repeats ids for id-less rows
   (FA rev 79 x51): suffix b..z, then zN, before --digest. Ring-check lines
   use "answered_by" (null or where), not "answered".
   The ring check (IN-56) is in use from route 4: register-reader "ring
@@ -42,7 +47,15 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 - Daily task `trig_01Bvs9snaTufH7eTeS1PJdEu`, 01:13 Pacific. Bookmarks in
   `/home/user/sw-register-bookmarks.json` (under `revs`); route state in
   `/home/user/sw-route.json`.
-- **Last: SWEEP-12** (exception for IN-86, 12-17): release 8d9bce971 from
+- **Last: SWEEP-14** (12-19): no release, two reds (SW-15, then SW-16
+  twice; the flip came in through IN's infra branch while TI's fix was
+  skipped). Row at SW rev 49; branch reset to e7654d714. SWEEP-15 must take
+  TI's branch. Detail in SW/history.md.
+- SWEEP-13 (regular, 12-18): release e2c2d62f0 from 782156840;
+  RI skipped (SW-14); SA, SI, EI left out on conflicts (roster.json; SI
+  also design-snapshots/README.md, EI also sim/skel/blocks.list). Detail in
+  SW/history.md.
+- SWEEP-12 (exception for IN-86, 12-17): release 8d9bce971 from
   a1c70b703, carrying IN's d1986ffac (CI's ccache_size fix). The first
   attempt was killed at Daniel's request and restarted with the fix. Left
   out on conflicts: DI, RI. Skipped to SWEEP-13: RA, SA, DI, FA, RI, PI
