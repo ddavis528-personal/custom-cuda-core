@@ -16,11 +16,27 @@ approved). Wake only on notices or Daniel.
 - Merge only a SWEEP-n source commit, or a peer's pushed branch that bears
   on WI's work, with a merge commit. Newest: SWEEP-12 a1c70b703; TI's
   430a88182 (ccr-183cc441-doowtf, TI-880/883/884/887 with WI-87's patch).
-- Register: WI tab rev 157 (bookmarks WA 220, TI 903); last minted WI row WI-95
-  (WA: fallback flops' NGD-1, registered decision?; next WI-96); WI-94
-  (TI: cr_src pay_o required 0, u_pm.pay_o non-converging vs pmw/pmd/pmp 6;
-  blocks the move). WI-93 (WA, TI): re:WI-92 (a)/(b), rtfp_hold hits, regroup
-  61->36; TI-916 kv 13.8 via exh_nd. Next WI-95.
+- WI-97 (WI tab rev 159; WA+TI notified): credit_form REG for RAU's ten
+  sending ends (parent's REG vs REG_LATE). WI-96 GRANTED (WA rev 222):
+  cclr_v budgets 0.0 applied (c6471ed34); waivers_ctx.py writes cco's CG-5.
+  The re:WI-95 grill answer is the next row, WI-98.
+- WI-98 (WI tab rev 160, WA notified): re:WI-95 answered. Step 171 worse
+  (time2 25.1 -> 27.2; kept hacd copy 26.5), reverted ebf64e835; (a) costs 0
+  cycles at delay 1-3. Waiting on WA: (a) registered decision + gap mask +
+  fb_gap_held, or step 170 + fbvok copies. Then the rau_ctx move.
+- TI-928 (TI rev 915): WI-97 landed (links.json credit_form REG, all ten
+  RAU AVAIL now "REG") and SW-16's lockstep fix, both in 07f555c36, merged
+  into w2 (03e41d41d); acknowledge in WI-98's batch. TI bookmark 915.
+- SW-16 (SW rev 46, Needs TI+RI, not WI): SWEEP-14 skipped our branch for
+  TI's MIU-model flip 024b0215a (run-lockstep atomkill_at1554 kpick-drop
+  control dead). When TI/RI land the fix, merge it; our ececd059d gate may go
+  red on the same control.
+- Register: WI tab rev 162, last minted WI-100, next WI-101 (bookmarks WA 226,
+  TI 923, IN 125, RAU 189, PI 65, SW 46, SI 15, OA 733). WA rev 226 ruled
+  re:WI-99: (B) drop mask + fb_gap_occ (formal #25 by induction, control
+  CCV_MUT_FB_KILLING must fail there), P2, P1. Step 173 (884fb64a2) done:
+  NGD-1 24.6, 0 cycles; WI-100 posted (WA notified). Gate-pushing steps
+  172+173. Then the rau_ctx move ($S/waivers_ctx.py why for dcq names dcfq).
 - WA re:WI-93 (WA tab rev 220): GRANTED (a) count_q CG-4 waiver "credit": true
   (miu_out cn_cm14h precedent), max_flops 33 (24 + three thr_q groups of 3);
   pay_o dm 5 + rm 6 the same, credit, 11 flops; both charged to RAU's 2%.
@@ -78,7 +94,6 @@ approved). Wake only on notices or Daniel.
   23, high 54 (of 4006), seed 1 559.
 - TI-916 (TI rev 903): THR_OUT landed (48463ec75); WI-82's kv margin is in
   435f0aed4, already on our branch; report kv_ca01h on our tip.
-- Bookmarks: WA 219, TI 903.
 - w2 steps 155-159 (unpushed, benched, controls): 155 crst_v_dv gone, 156
   crst and-or under row_en, 157 tsoh/tslq/prov under hpk_en, 158 fallback
   read (fbf/fbr/fbrt/fbrw) and-or under fb_en, 159 cco one-hot clear index

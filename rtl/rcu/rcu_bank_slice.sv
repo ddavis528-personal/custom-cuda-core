@@ -80,7 +80,6 @@
 `define CCV_RST rst_r01h
 module rcu_bank_slice #(
   parameter int ROWS = ccv_prov_pkg::CCV_P_PHYS_REGS,   // rows of the bank (32 for loops)
-  parameter int K = 0,          // the byte section this slice holds
   parameter int FULL_ROW = 1,   // AR-24's interim: SW, MW, RW write the whole row
   parameter int NR = 8,         // read ports whose valid leads: L0-L3, M0-M2, R2
   parameter int NW = 3,         // generic write ports: LW, SW, RW
@@ -93,6 +92,7 @@ module rcu_bank_slice #(
 ) (
   input  logic              rcu_core_clk,
   input  logic              rst_n,
+  input  logic [3:0]        ksec_cr00h,     // strap (IN-137): one-hot, the byte section K this slice holds
   // Read ports L0-L3 and M0-M2: the issue channel's S and P slots, their
   // valid leads, then their payload (from RCU's interface flop), the owner
   // of section (pipe) K and its rows decoded here (P2).
@@ -164,18 +164,22 @@ module rcu_bank_slice #(
     for (int i = 0; i < 16; i++) dec_lo[i] = r[3:0] == i[3:0];
   endfunction
   /* verilator lint_on UNUSEDSIGNAL */
-  // Does a register of width code w at position pos cover section K, and
-  // which of its bytes sits there.
-  // K is a parameter: a bound is constant in some slices, by design.
-  /* verilator lint_off WIDTHEXPAND */
-  /* verilator lint_off CMPCONST */
-  function automatic logic covers(input logic [1:0] w, input logic [1:0] pos);
-    int span;
-    span = (w == 2'd0) ? 4 : (w == 2'd1) ? 2 : 1;
-    covers = (K >= pos) && (K < pos + span);
+  // The strap's forms: K binary, and K >= j per slot. A strap is never
+  // folded (Daniel, MA 649): this logic stands in every slice.
+  logic [1:0] k_cr00h;
+  assign k_cr00h = {ksec_cr00h[3] | ksec_cr00h[2], ksec_cr00h[3] | ksec_cr00h[1]};
+  logic [3:0] kge_cr00h;   // K >= j
+  assign kge_cr00h = {ksec_cr00h[3], |ksec_cr00h[3:2], |ksec_cr00h[3:1], 1'b1};
+  // Does a register of width code w at position pos cover section K.
+  function automatic logic covers(input logic [1:0] k, input logic [1:0] w, input logic [1:0] pos);
+    logic [2:0] e;
+    e = {1'b0, pos} + ((w == 2'd0) ? 3'd4 : (w == 2'd1) ? 3'd2 : 3'd1);
+    covers = (k >= pos) && ({1'b0, k} < e);
   endfunction
-  /* verilator lint_on WIDTHEXPAND */
-  /* verilator lint_on CMPCONST */
+  // Bit K of a 4-bit section mask.
+  function automatic logic ksel(input logic [3:0] k1h, input logic [3:0] m);
+    ksel = |(k1h & m);
+  endfunction
 
   // ---- Valids: each port's lead, flopped every cycle -------------------
   logic [NK-1:0] sv_cr01h, pv_cr01h;
@@ -197,10 +201,10 @@ module rcu_bank_slice #(
     end else begin
       sv_cr01h   <= sv_cr00h;
       for (int j = 0; j < NK; j++)
-        sk_cr01h[j] <= (K >= j) && sv_cr00h[j] && !slcont_cr00h[j] && slsec_cr00h[j*NK + K];
+        sk_cr01h[j] <= kge_cr00h[j] && sv_cr00h[j] && !slcont_cr00h[j] && ksel(ksec_cr00h, slsec_cr00h[j*NK +: NK]);
       pv_cr01h   <= pv_cr00h;
       for (int j = 0; j < NK; j++)
-        pk_cr01h[j] <= (K >= j) && pv_cr00h[j] && !plcont_cr00h[j] && plsec_cr00h[j*NK + K];
+        pk_cr01h[j] <= kge_cr00h[j] && pv_cr00h[j] && !plcont_cr00h[j] && ksel(ksec_cr00h, plsec_cr00h[j*NK +: NK]);
       r2v_cr01h  <= r2v_cr00h;
       wr_v_cr01h <= wr_v_cr00h;
       g2_v_cr01h <= g2_v_cr00h;
@@ -256,12 +260,12 @@ module rcu_bank_slice #(
       logic [rcu_dec_pkg::CLS_W-1:0] c_cr01h;
       /* verilator lint_on UNUSEDSIGNAL */
       logic [3*2-1:0]                sl_cr01h;
-      sown_cr01h[j] = (K >= j) && sv_cr01h[j] && !scont_cr01h[j] && sfoot_cr01h[j*NK + K];
+      sown_cr01h[j] = kge_cr00h[j] && sv_cr01h[j] && !scont_cr01h[j] && ksel(ksec_cr00h, sfoot_cr01h[j*NK +: NK]);
       // P's owner from its leads, a cycle ahead (RA 133): lead_sec_mask is
       // the footprint exactly on a lead slot, asserted below against the
       // payload's, so the rows' select starts at a flop.
       pown_cr01h[j] = pk_cr01h[j];
-      pfo_cr01h[j]  = (K >= j) && pv_cr01h[j] && !pcont_cr01h[j] && pfoot_cr01h[j*NK + K];
+      pfo_cr01h[j]  = kge_cr00h[j] && pv_cr01h[j] && !pcont_cr01h[j] && ksel(ksec_cr00h, pfoot_cr01h[j*NK +: NK]);
       lsrc_cr01h  = lsrc_cr01h  | ({3*WR{sown_cr01h[j]}} & ssrc_cr01h[j*3*WR +: 3*WR]);
       lodst_cr01h = lodst_cr01h | ({WR{sown_cr01h[j]}} & sodst_cr01h[j*WR +: WR]);
       c_cr01h = pcls_cr01h[j*rcu_dec_pkg::CLS_W +: rcu_dec_pkg::CLS_W];
@@ -339,7 +343,7 @@ module rcu_bank_slice #(
       if (wr_en_cr01h[p]) begin
         wr_hi_cr02h[p*NH +: NH] <= dec_hi(wrr_cr01h[p*WR +: WR]);
         wr_lo_cr02h[p*16 +: 16] <= dec_lo(wrr_cr01h[p*WR +: WR]);
-        wr_keep_cr02h[p]        <= wrs_cr01h[p*4 + K];
+        wr_keep_cr02h[p]        <= ksel(ksec_cr00h, wrs_cr01h[p*4 +: 4]);
       end
     end
   end
@@ -352,9 +356,9 @@ module rcu_bank_slice #(
       gws_cr02h    <= 1'b0;
     end else begin
       for (int p = 0; p < NW - 1; p++)
-        wr_act_cr02h[p] <= wr_v_cr01h[p] & (wr_sec_cr01h[p*4 + K] | (FULL_ROW != 0 && p != 0));
+        wr_act_cr02h[p] <= wr_v_cr01h[p] & (ksel(ksec_cr00h, wr_sec_cr01h[p*4 +: 4]) | (FULL_ROW != 0 && p != 0));
       wr_act_cr02h[NW-1] <= gws_cr01h |
-                            (wr_v_cr01h[NW-1] & ~gws_cr01h & (wr_sec_cr01h[(NW-1)*4 + K] | (FULL_ROW != 0)));
+                            (wr_v_cr01h[NW-1] & ~gws_cr01h & (ksel(ksec_cr00h, wr_sec_cr01h[(NW-1)*4 +: 4]) | (FULL_ROW != 0)));
       gws_cr02h <= gws_cr01h;
     end
   end
@@ -381,11 +385,11 @@ module rcu_bank_slice #(
       logic       c_cr01h;
       w_cr01h = mw_wid_cr01h[j*2 +: 2];
       pos_cr01h = mw_pos_cr01h[j*2 +: 2];
-      c_cr01h = covers(w_cr01h, pos_cr01h);
+      c_cr01h = covers(k_cr00h, w_cr01h, pos_cr01h);
       mw_cov_cr01h[j] = mw_v_cr01h[j] & (c_cr01h | (FULL_ROW != 0));
       mw_row_d_cr01h  = mw_row_d_cr01h | ({WR{mw_cov_cr01h[j]}} & mw_row_cr01h[j*WR +: WR]);
       mw_slot_d_cr01h = mw_slot_d_cr01h | ({2{mw_cov_cr01h[j]}} & 2'(j));
-      mw_b_d_cr01h    = mw_b_d_cr01h | ({2{mw_cov_cr01h[j]}} & 2'(K - 32'(pos_cr01h)));
+      mw_b_d_cr01h    = mw_b_d_cr01h | ({2{mw_cov_cr01h[j]}} & (k_cr00h - pos_cr01h));
       mw_lm_d_cr01h   = mw_lm_d_cr01h | ({L{mw_cov_cr01h[j]}} & mw_lm_cr01h[j*L +: L]);
       mw_kp_d_cr01h   = mw_kp_d_cr01h | (mw_cov_cr01h[j] & c_cr01h);
       mw_nib_d_cr01h  = mw_nib_d_cr01h | (mw_cov_cr01h[j] & (w_cr01h == 2'd3));

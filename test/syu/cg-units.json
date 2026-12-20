@@ -1,0 +1,108 @@
+{
+  "_comment": "Clock-gating and logic-depth units for SI's SYU RTL (tools/check-cg.py, tools/check-ngd.py; SYU tab rev 111, S15), one per module and parameterization. syu_ctx is one context's slice; its bench (test/syu/ctx_tb.cpp) replays the model's traces (syu-test --trace, written by cg-build.sh beside the bench) into 32 slices: idle is reset and then no event, high every trace back to back, medium the same with each trace followed by twice its length idle. C=0 and C=31 are the find-first's two ends. syu_ans (S16) is stage A's four channels, the cru FIFO and kill_ack; its bench (test/syu/ans_tb.cpp) replays syu-test --trace-ends (the ends in the model, and the ends-only tests) into 32 slices and ans, with the same scenarios. syu_front (S17) is the receiving ends' queues, D's take, fx, the op pipe (O1, O2), the slot table, the kill's boundary flops and the two credit returns; its bench (test/syu/front_tb.cpp) replays syu-test --trace-front (each message taken at landing, and the front-only tests) into syu_front alone, with the same scenarios. syu_front flattens its two credit ends (TI's ccv_common_cr_dst), so its unit counts their flops. syu_bar_row (S18) is syu_bar's row-valid, covered and live; its bench (test/syu/bar_tb.cpp) replays syu-test --trace-bar into syu_bar_row alone, with the same scenarios. syu_bar_cnt (S18) is syu_bar's entries, n = 0 bits, check set, slot copy, the count split's X-to-M state, the drain's head and test, C1 and C2; its bench (test/syu/cnt_tb.cpp) replays the same bar trace into syu_bar_cnt alone, with the same scenarios.",
+  "units": [
+    {
+      "name": "syu_ctx_c0",
+      "module": "syu_ctx",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_ctx.sv"
+      ],
+      "params": {
+        "C": 0
+      },
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_ctx {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "g[0].u"
+      }
+    },
+    {
+      "name": "syu_ctx_c31",
+      "module": "syu_ctx",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_ctx.sv"
+      ],
+      "params": {
+        "C": 31
+      },
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_ctx {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "g[31].u"
+      }
+    },
+    {
+      "name": "syu_ans",
+      "module": "syu_ans",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/common/ccv_common_cr_nxt.sv",
+        "rtl/common/ccv_common_cr_cnt.sv",
+        "rtl/syu/syu_ans.sv"
+      ],
+      "params": {},
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_ans {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "a"
+      }
+    },
+    {
+      "name": "syu_front",
+      "module": "syu_front",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/common/ccv_common_cr_dst.sv",
+        "rtl/syu/syu_front.sv"
+      ],
+      "params": {},
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_front {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "f"
+      }
+    },
+    {
+      "name": "syu_bar_row",
+      "module": "syu_bar_row",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_bar_row.sv"
+      ],
+      "params": {},
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_bar_row {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "u"
+      }
+    },
+    {
+      "name": "syu_bar_cnt",
+      "module": "syu_bar_cnt",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_bar_cnt.sv"
+      ],
+      "params": {},
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_bar_cnt {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "u"
+      }
+    }
+  ]
+}

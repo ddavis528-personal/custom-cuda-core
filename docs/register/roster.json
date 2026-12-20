@@ -24,7 +24,7 @@
     "FI": {"session": "session_01QPk2jy4whnqUopUEDf9P7d", "title": "FET block implementation",       "tab": "71a5a4de-1ecf", "updated": "2026-12-17"},
     "EI": {"session": "session_01QPk2jxdcwgxmjTki7d4e5s", "title": "DEC block implementation",       "tab": "91c71b6a-6a49", "updated": "2026-12-17"},
     "SA": {"session": "session_01QPk2jvevmidPpWNa6941w1", "title": "SYU block architecture",         "tab": "ea4f0c49-fdb1", "updated": "2026-12-17"},
-    "SI": {"session": null,                               "title": "SYU block implementation",       "tab": "9785b528-4b5f", "updated": "2026-12-17"},
+    "SI": {"session": "session_01QPk2jzUf11xe4Q52fzmYta", "title": "SYU block implementation",       "tab": "9785b528-4b5f", "updated": "2026-12-17"},
     "LI": {"session": null,                               "title": "LANE and sfu block implementation", "tab": "947515ff-b564", "updated": "2026-12-17"},
     "DA": {"session": null,                               "title": "Daniel (a person, not a session)", "tab": "d5076b00-ef1b", "updated": "2026-10-19"}
   },
