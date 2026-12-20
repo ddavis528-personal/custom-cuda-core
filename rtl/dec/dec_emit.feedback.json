@@ -1,0 +1,18 @@
+{
+  "_comment": "CCV-L23's declared feedback for dec_emit's credit loop (DEC D14 (3), (c1)); signed by FA, DEC's architect (FA rev 144, EI-29; AR 583: FA signs DEC's declarations). ccp_cd01h, the ports' copy, closes its loop through dec_slot and is declared in ccv_dec's file at step 5, by FA.",
+  "reads": {
+    "cc_cd01h": {
+      "from": {
+        "n2_cd03h": 2
+      },
+      "loop": [
+        "cc_cd01h",
+        "ct_cd02h",
+        "oh_cd03h"
+      ],
+      "by": "FA",
+      "date": "2026-12-20",
+      "why": "DEC's conservative credit view (DEC D14 (3), (c1)). cc holds E's count two cycles on (count + credit - valid - send). The selection reads it through the view's tables and X2's picks, whose send is that count's next spend, so the read is two stages ahead by design."
+    }
+  }
+}
