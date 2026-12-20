@@ -256,6 +256,24 @@ module dec_emit
   logic [NO*DEC_W_PICK-1:0] px_cd02h;
   assign px_cd02h = dec_pick(sel_cd02h.ep, ct_cd02h);
   logic [NT*NH-1:0] oh_cd03h [NO];
+  // b2 (EI-30, DEC D15 rev 76): the slot three after the pointer sends from
+  // its walk (not its standing flag's pair) only when the other three send
+  // nothing.
+  logic [NT*NH-1:0] pxo_cd02h;       // the heads X2 picks, any output
+  logic [1:0] p3_cd02h;
+  logic p3w_cd02h, p3o_cd02h;
+  dec_es_t p3e_cd02h;
+  always_comb begin
+    pxo_cd02h = '0;
+    for (int s = 0; s < NO; s++) pxo_cd02h = pxo_cd02h | px_cd02h[s*DEC_W_PICK + 4 +: NT*NH];
+    p3_cd02h = ptr_cd02h + 2'd3;
+    p3e_cd02h = sel_cd02h.ep.es[32'(p3_cd02h)*DEC_W_ES +: DEC_W_ES];
+    p3w_cd02h = pxo_cd02h[32'(p3_cd02h)*NH + 1] || (pxo_cd02h[32'(p3_cd02h)*NH] && !p3e_cd02h.f);
+    p3o_cd02h = 1'b0;
+    for (int k = 0; k < NT; k++)
+      if (2'(k) != p3_cd02h) p3o_cd02h = p3o_cd02h || pxo_cd02h[k*NH +: NH] != '0;
+  end
+  `CCV_ASSERT(dec_emit_p3, !(p3w_cd02h && p3o_cd02h))
   logic sl_en_cd02h;
   assign sl_en_cd02h = rst_r02h | bz_cd02h | bzq_cd03h;
   always_ff @(posedge dec_core_clk) begin

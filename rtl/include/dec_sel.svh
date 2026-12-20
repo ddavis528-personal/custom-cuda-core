@@ -77,6 +77,16 @@ localparam int DEC_NO  = ccv_prov_pkg::CCV_DECODE_WIDTH;    // output slots (6)
 localparam int DEC_NHS = 2;                                 // heads a tier-1 slot offers
 localparam int DEC_NP  = DEC_NO + 1;                        // positions, 0 to 6
 localparam int DEC_NL  = 7;                                 // uops left, one-hot: 1 to 6, 7 or more
+// b2 (EI-30, DEC D15 rev 76): the slot three after the pointer is offered
+// only when the other three offer nothing, from the walk's start; the walk
+// composes at most p, p+1 and p+2. 0: the full walk (p to p+3).
+// The bench's control build (DEC_CTL_FULL_WALK) walks in full, so
+// dec_emit_p3 must fire.
+`ifdef DEC_CTL_FULL_WALK
+localparam bit DEC_B2  = 1'b0;
+`else
+localparam bit DEC_B2  = 1'b1;
+`endif
 /* verilator lint_on UNUSEDPARAM */
 
 // A head as the selection reads it: its uops left twice, a count for what
@@ -431,6 +441,8 @@ function automatic dec_sel_t dec_sel(input logic [1:0] ptr, input dec_ct_t ct,
   logic [DEC_NT-1:0] fpl;
   logic [1:0] rk [DEC_NT];
   logic [NP*NP-1:0] m2 [DEC_NT];
+  logic [DEC_NT-1:0] ot;             // b2: ot[p], slot p, p+1 or p+2 offers (a v0 of each)
+  logic [NP-1:0] s3 [4][DEC_NT];     // the start of the slot three after the pointer
   logic [NP-1:0] w1 [4][DEC_NT];
   logic [NP-1:0] stn [4][DEC_NT];
   logic [2:0] pon [4][DEC_NT];
@@ -475,17 +487,26 @@ function automatic dec_sel_t dec_sel(input logic [1:0] ptr, input dec_ct_t ct,
     fpl[t] = fl0[t] && ct.gn[3'(rk[t]) + 3'd1];
   end
   r.flag = r.flag & ~fpl;
+  // b2: slot k three after the pointer p = k+1 starts at the walk's start
+  // when p, p+1 and p+2 offer nothing (each map the identity), else at 6
+  // (it places nothing and pops nothing): three v0 bits, an OR beside the
+  // walk, in place of the third composition (m2).
+  for (int p = 0; p < DEC_NT; p++)
+    ot[p] = sm[p].v0 || sm[(p + 1) % DEC_NT].v0 || sm[(p + 2) % DEC_NT].v0;
   for (int k = 0; k < DEC_NT; k++)
     for (int p = 0; p < NP; p++)
-      m2[k][p*NP +: NP] = dec_ap7(sm[(k + DEC_NT - 1) % DEC_NT].em[p*NP +: NP], sm[k].em);
+      m2[k][p*NP +: NP] = DEC_B2 ? '0 :
+          dec_ap7(sm[(k + DEC_NT - 1) % DEC_NT].em[p*NP +: NP], sm[k].em);
   for (int n = 0; n < 4; n++) begin
     p0 = ct.ge[n*NP +: NP];
     for (int k = 0; k < DEC_NT; k++) w1[n][k] = dec_ap7(p0, sm[k].em);
     for (int k = 0; k < DEC_NT; k++) begin
+      s3[n][k] = DEC_B2 ? (ot[(k + 1) % 4] ? NP'(1) << (NP - 1) : p0) :
+                          dec_ap7(w1[n][(k + 1) % 4], m2[(k + 3) % 4]);
       stn[n][k] = ({NP{ptro[k]}} & p0) |
                   ({NP{ptro[(k + 3) % 4]}} & w1[n][(k + 3) % 4]) |
                   ({NP{ptro[(k + 2) % 4]}} & dec_ap7(w1[n][(k + 2) % 4], sm[(k + 3) % 4].em)) |
-                  ({NP{ptro[(k + 1) % 4]}} & dec_ap7(w1[n][(k + 1) % 4], m2[(k + 3) % 4]));
+                  ({NP{ptro[(k + 1) % 4]}} & s3[n][k]);
       pon[n][k] = '0;
       for (int p = 0; p < NP; p++) pon[n][k] = pon[n][k] | ({3{stn[n][k][p]}} & sm[k].pp[p*3 +: 3]);
     end

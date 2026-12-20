@@ -160,6 +160,12 @@ struct Config {
   /// remainder's wait, 4 the bypass's; all three by default. 8: the
   /// remainder waits two cycles (the head state a cycle late), with 2.
   unsigned c1_parts = 7;
+  /// The walk's reach (D15 rev 76, EI-30): 0, the full walk (p to p+3);
+  /// 2 (b2), the slot three after the pointer is offered only when the
+  /// other three offer nothing, from the walk's start; 1 (b1), it is never
+  /// offered (measured only, to price b2). Round-robin only. CCV_DEC_WALK
+  /// = b1 or b2.
+  unsigned walk = 0;
 };
 
 /// Coverage bins and the counts the tests read.
@@ -182,6 +188,8 @@ struct Stats {
   unsigned max_ack = 0;           ///< the longest kill_valid to ack
   uint64_t c1_bypass_defer = 0;   ///< (c1): an instruction a head would have offered at its write
   uint64_t c1_rem_defer = 0;      ///< (c1): a crack's remainder deferred a cycle
+  uint64_t p3_lane0 = 0;          ///< b2: p+3 sends, the other three empty, from lane 0
+  uint64_t p3_withheld = 0;       ///< b2: p+3 withheld while another slot offers and lanes stay credited
   uint64_t c1_rem2 = 0;           ///< (c1) bit 8: a remainder offered at its first cycle, three after its part placement (EI-27 (2))
   uint64_t c1_cred_held = 0;      ///< (c1): a lane the view credits that the conservative form withholds
 };
