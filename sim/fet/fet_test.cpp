@@ -764,9 +764,9 @@ void tJumpForms(Ctx &c) {
 
 /// A redirect: the first corrected instruction at t+4 from the line buffer,
 /// t+8 from the I-cache (F16 (3)); the epoch stamped from the flop (F6, F14 (3)).
-/// F17 (3)'s knob, CCV_FET_PRED=btfn (FA-37): a backward guarded branch is
+/// F17 (4)'s predictor, CCV_FET_PRED_BTFN (FA-37): a backward guarded branch is
 /// predicted taken at D, pred_taken 1 with its checkpoint, the target's D
-/// a jump's bubble on; a forward one stays not taken; without the knob the
+/// a jump's bubble on; a forward one stays not taken; with it off the
 /// backward one is not taken (F5). A redirect with no lane taken sends the
 /// group to the checkpoint's fall-through (F6, OA 726).
 void tBtfn(Ctx &c) {

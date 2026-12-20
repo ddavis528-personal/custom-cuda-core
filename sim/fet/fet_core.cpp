@@ -949,7 +949,7 @@ void Core::decode(unsigned s, Out &) {
       bin("jump");
       break;
     case Kind::Branch:
-      // F17 (3)'s knob, CCV_FET_PRED=btfn (FA-37): a guarded direct branch
+      // F17 (4)'s predictor, CCV_FET_PRED_BTFN (FA-37): a guarded direct branch
       // with a negative offset is predicted taken at D, on the jump's adder
       // with the jump's bubble, its checkpoint kept with pred_taken 1. A
       // forward branch stays not taken. If not every lane takes, OOE

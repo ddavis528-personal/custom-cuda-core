@@ -228,7 +228,7 @@ private:
       k.fail("fet model: CCV_FET_ICACHE_BANKS is not in the model yet");
     // Model-only knobs (fet-impl.md section 4), out of every reported run
     // but their own experiment: CCV_FET_PERFECT (F17 (2)) and
-    // CCV_FET_PRED=btfn (F17 (3), FA-37).
+    // CCV_FET_PRED=nt|btfn (F17 (4), FA-37), over the predictor's param.
     if (envs("CCV_FET_PERFECT", "0") != "0") {
       for (const auto &o : k.orcs)
         for (size_t i = 0; i != o.code.size(); ++i) img_.emplace(o.code_base + i, o.code[i]);
@@ -244,10 +244,17 @@ private:
       };
       k.hit("fet_perfect_knob");
     }
-    const std::string pred = envs("CCV_FET_PRED", "nt");
-    if (pred != "nt" && pred != "btfn") k.fail("fet model: CCV_FET_PRED=%s: nt (F5) or btfn (F17 (3))", pred.c_str());
-    g.pred_btfn = pred == "btfn";
-    if (g.pred_btfn) k.hit("fet_pred_btfn_knob");
+    // FET's v1 predictor is the param CCV_FET_PRED_BTFN (F17 (4), FA-37,
+    // TI-920): 1, backward taken, forward not taken. CCV_FET_PRED=nt|btfn
+    // overrides it for a comparison run only, and says so in a bin.
+    g.pred_btfn = ccv::prov::kFetPredBtfn != 0;
+    const std::string pred = envs("CCV_FET_PRED", "");
+    if (!pred.empty()) {
+      if (pred != "nt" && pred != "btfn") k.fail("fet model: CCV_FET_PRED=%s: nt (F5) or btfn (F17 (4))", pred.c_str());
+      if ((pred == "btfn") != g.pred_btfn) k.hit("fet_pred_knob");
+      g.pred_btfn = pred == "btfn";
+    }
+    if (g.pred_btfn) k.hit("fet_pred_btfn");
     return g;
   }
 

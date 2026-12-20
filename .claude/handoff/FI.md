@@ -31,7 +31,7 @@ FET tab's F14 wins over older text). Pinned spec: `docs/design-snapshots/fet-spe
   then gate-wait in the background with timeout 7200000; exit 4 means
   rerun with `CCV_RESUME=1`. A sim/fet change maps to skel, kernel, svh
   and fet_unit (IN's fet_unit section is in; tools/check-fet-unit.sh).
-- Pushed: 8dcade8c3 (M0 assertions and F13 pairings; SCOPED PASS 9/39).
+- Pushed: 30dfd52c5 (see open work 0); 8dcade8c3 earlier (M0 assertions).
   The commit after it carries FI-24 (F13 (2)'s live latency checks),
   FA-37's CCV_FET_PRED=nt|btfn knob and CCV_FET_PERFECT (a perfect
   I-cache: every line hits from the kernel images).
@@ -46,9 +46,8 @@ FET tab's F14 wins over older text). Pinned spec: `docs/design-snapshots/fet-spe
   taken at D on the jump path; a redirect with taken=0 brings the
   fall-through; fet_block compares the target only when taken != 0 (OOE
   puts the fall-through PC there; told FA/OA). S1 16074 -> 13611, all
-  loop's. TI's 7763534b4 (gate-scratch/TI-mig) adds CCV_FET_PRED_BTFN = 1
-  (TI-920): read ccv::kFetPredBtfn in place of the knob once it and OI's
-  9aa704b74 (FI-18 (b)) are in a SWEEP (FA rev 131).
+  loop's. FET reads TI's CCV_FET_PRED_BTFN = 1 (ccv::prov::kFetPredBtfn)
+  as its default since SWEEP-15 carried OI's 9aa704b74 (FI-18 (b)).
 - PERFECT: S1 15649 (+0.51% vs the stub 15570); FI-23 closed (FA rev 125).
 - OI-447: OI's 9aa704b74 checked in scratch: rokill, rokilllane, atomkill
   clean; 65/74; the rest are FI-15's nine (FI rev 59).
@@ -65,15 +64,16 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 
 ## Open work, most urgent first
 
-0. Pushed with this handoff: 75e63baf9 merges TI's 3aa125f58 (FA-8 beat
-   adapter, the atEnd hook, TI's 63c12cc39/7980b1d23/7763534b4), and
-   152fedc89 builds FI-25's end-of-run check (Core::endCheck, bin
-   end_conserved, test end_conserve, control end-skip; 101 tests) and
-   reads CCV_FET_ICACHE_LINE_ACCESSES (the sets knob derives its own).
-   Defaults now: 128 sets, MIU model. Kernel arms: scratchpad mig/.
-1. BTFN: TI's CCV_FET_PRED_BTFN = 1 is in; read it in place of the
-   CCV_FET_PRED knob once OI's 9aa704b74 (FI-18 (b)) is in a SWEEP (FA-37,
-   FA rev 131); then close FI-18 (b).
+0. Pushed 30dfd52c5 (RESUMED SCOPED PASS 39/39): 75e63baf9 merges TI's
+   3aa125f58 (FA-8 beat adapter, the atEnd hook), 152fedc89 builds FI-25's
+   end-of-run check (Core::endCheck, bin end_conserved, test end_conserve,
+   control end-skip) and reads CCV_FET_ICACHE_LINE_ACCESSES.
+   With this handoff: 79dc03406 merges SWEEP-15 (64be2e6ad, carries OI's
+   9aa704b74), and the next commit reads ccv::prov::kFetPredBtfn as FET's
+   predictor (FI-18 (b)); CCV_FET_PRED=nt|btfn overrides it for comparison
+   runs only (bin fet_pred_knob). 74 kernels at the param: 65 clean, 68
+   finish, S1 13794 (nt: 16257, -15.1%); SV host 65/65. After the push:
+   close FI-25 and FI-18 (b) in the FI tab, tell TI and FA.
 2. RTL send register zeroes warp_id in the send flop (FA rev 107).
 3. FI-15 (TI-881 order departures); TI-885 (c), (h) (inval handle: wire
    ccv_cru_fet_inval/inval_done then).

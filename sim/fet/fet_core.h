@@ -111,8 +111,9 @@ struct Cfg {
   /// VA, as CCV_MLC_WARM loads it) at an uncontended hit's timeline, c0 at
   /// once and the chunk at c4; false (outside the image) takes the built path.
   std::function<bool(uint64_t va_line, std::vector<uint8_t> &line)> perfect_line;
-  /// CCV_FET_PRED=btfn (F17 (3), FA-37): a backward guarded branch predicted
-  /// taken; off, every guarded branch not taken (F5, A-42).
+  /// CCV_FET_PRED_BTFN (F17 (4), FA-37): a backward guarded branch predicted
+  /// taken; off, every guarded branch not taken (F5, A-42). The block sets
+  /// it from the param (CCV_FET_PRED overrides); the unit tests choose it.
   bool pred_btfn = false;
   unsigned banks = 1;            ///< CCV_FET_ICACHE_BANKS (1 or 2)
   // CCV_FET_ICACHE_SETS in the environment is the sets knob: 32, 64, 128
