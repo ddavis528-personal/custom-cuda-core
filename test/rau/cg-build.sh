@@ -18,7 +18,7 @@ vl() {   # top, -G params, -CFLAGS extras, RTL files..., bench
 }
 case "$unit" in
   rau_kill)
-    vl rau_kill "" "" "$PWD/rtl/common/ccv_common_cr_dst.sv" "$PWD/rtl/rau/rau_kill.sv" \
+    vl rau_kill "" "${mut:+-D$mut}" "$PWD/rtl/common/ccv_common_cr_dst.sv" "$PWD/rtl/rau/rau_kill.sv" \
       "$PWD/test/rau/kill_tb.cpp" ;;
   rau_intake)
     vl rau_intake "" "" "$PWD/rtl/common/ccv_common_cr_nxt.sv" "$PWD/rtl/common/ccv_common_cr_go.sv" \

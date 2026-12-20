@@ -899,6 +899,10 @@ module rau_kill #(
   // kend no earlier than kv + 3 (WA rev 144, re:WI-65 (9)): no kv in either
   // of the two cycles before kend's.
   `CCV_ASSERT_T(kend_min_gap, !(kend_q_ca02h && (`CCV_PAST(kv_q_ca02h) || `CCV_PAST(`CCV_PAST(kv_q_ca02h)))))
+  // The staged grid's last beat comes a cycle after rau_intake last showed
+  // the staging (its sgv falls at the edge stend rises): the hazard of the
+  // parent's back edge u_kill.stend_ca00h (ccv_rau.feedback.json; WA rev 245).
+  `CCV_ASSERT_T(kill_stend_staged, !(stend_ca00h && !`CCV_PAST(sgv_ca01h)))
   // Nothing starts once dead (bound m).
   `CCV_ASSERT(kill_dead_quiet, !(dead_q_ca02h && (kvd_ca02h || hk0d_ca02h)))
   // The fault identity is written at most once while valid (bound l).

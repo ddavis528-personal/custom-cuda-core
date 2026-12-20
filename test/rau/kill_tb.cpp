@@ -139,6 +139,7 @@ struct Tables {
   std::array<bool, kNG> glive{};
   std::array<unsigned, kNG> gtag{};
   bool sgv = false;
+  bool sgv_was = false;   // sgv as driven in the cycle before
   unsigned sgtag = 0;
 };
 
@@ -706,7 +707,12 @@ struct Gen {
     if (!r.host && coin(0.5 * load)) r.cfgo = true;
     if (!r.fault && coin(0.6 * load)) r.sto = true, r.warp = pick(kNW);
     if (!r.ue && coin(0.05 * load)) r.mdo = true;
-    if (tb.sgv && coin(0.02 * load)) r.stend = true;
+    // stend: the staged grid's last beat, a cycle after rau_intake last
+    // showed sgv (sgv falls at the edge stend rises; the loop clears it)
+#ifdef CCV_MUT_TB_STENDIDLE   // control stendidle (kill_stend_staged): a stend with no grid staging
+    if (!tb.sgv_was && coin(0.02 * load)) r.stend = true;
+#endif
+    if (tb.sgv && tb.sgv_was && coin(0.02 * load)) r.stend = true;
     return r;
   }
 };
@@ -746,9 +752,11 @@ int run(const std::string &scenario, const char *vcd) {
     b.never_pct = wd ? 15 : 0;
     const unsigned n = cg ? (scenario == "idle" ? 3000 : 6000) : 4000;
     for (unsigned i = 0; i < n; ++i) {
+      b.tb.sgv_was = b.tb.sgv;
       g.tables(b.tb, b.taken, cg ? load : 1.0);
       if (g.coin(0.01)) b.ocnt[g.pick(kNOC)] = g.rng();
       Req r = g.cycle(b.tb, load, mc_p, csr_p, wd);
+      if (r.stend) b.tb.sgv = false;   // rau_intake's staging closes with the last beat
       if (wd && i == 3) r = Req{}, r.csr = true, r.csrq = csrReq(oLim, seg % 10 == 0 ? 0 : g.pick(30), true);
       b.step(r, false, g.rng);
     }
