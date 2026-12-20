@@ -115,6 +115,14 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   clean -4.14% vs uniform NT; ~+2 NGD at D). AR 581 (.945122, rev 590; FA
   notified): A-42's uniform not-taken superseded; A-42's interface stands.
   Closed for AR.
+- TI-944 (TI rev 931; WA-40 no_stall on 10 RAU outbound channels, WA
+  adopted TI-943's tie of the sender stall to 0 in the top): check-top-pure
+  R2 (no constant on a cell port) and R4 (every driven bit read) refused it.
+  AR 586 (.951468, rev 595; TI notified) picks (a): an exception owned by
+  schema no_stall, like credit on receipt (AR rev 322). R2 accepts 0 only on
+  a no_stall sender stall; R4 accepts the receiver's stall read only by the
+  bank. Controls: the two mutants plus a tie to 1. TI lands TI-nstie. Closed
+  for AR.
 - FA-38 (FA rev 151, Needs AR, high): DEC pop loop 28.5 (dec_slot) / 29.2
   (dec_emit) NGD after (i) receiver-side select (22.4/24.7 without fanout);
   in-scope fanout fixes may leave 2-3 over; EI prices (alpha) m2 from a flop
