@@ -677,6 +677,10 @@ struct Config {
   /// credit, queueing it in OOE, and the drained/exit/kill hold ignores that
   /// queue, so a credit-starved SYU lets drained pass the warp's report.
   bool inject_bar_credit_skip = false;
+  /// OI-425's control (OA 704): a monitor arm's report waits until the same
+  /// warp's next report has gone, so a younger mwait's leaves first; the
+  /// per-warp program-order check on ccv_ooe_syu_bar must fire.
+  bool inject_bar_monitor_reorder = false;
   /// ckpt_free_lag's control: a redirect or a due squash leaves a younger
   /// branch's held free in place, so it lands after the checkpoint died (V-46).
   bool inject_free_held_kept = false;
@@ -1095,8 +1099,10 @@ enum : unsigned { kSerNone = 0, kSerChwidth = 1, kSerBarrier = 2, kSerExit = 3, 
 // kSerBarInit (BAR_INIT, bar_kind 7, init_count in phase_mask[9:0]): SA's SYU
 // batch (TI-862 (9)). kSerBarInit (OI-424, SI-12): OOE completes it without
 // issue, as an unguarded barrier (barNop), and reports it at retire as kind
-// 7, its id DEC's imm[5:0] and init_count imm[15:6]. kSerMonitor's report
-// and sender follow OI-425; until then it is a serial-free uop. 10-15 spare.
+// 7, its id DEC's imm[5:0] and init_count imm[15:6]. kSerMonitor (OI-425,
+// OA 704) executes as the uop its other attributes make it and is reported
+// at retire as kind 6, barrier_id and phase_mask 0, in the warp's program
+// order with its other reports. 10-15 spare.
 inline bool isBarrierSer(unsigned s) { return s == kSerBarrier || s == kSerArrive; }
 inline bool isWaitSer(unsigned s) { return s == kSerTWait || s == kSerMWait; }
 /// A barrier init (OI-424): id in imm[5:0], init_count in imm[15:6].
@@ -1387,14 +1393,16 @@ struct RatMap {         ///< ccv_ooe_rcu_map
 };
 struct Bar {            ///< ccv_ooe_syu_bar (TI-40): a report at retire
   unsigned warp = 0, cta_slot = 0, barrier_id = 0;
-  unsigned kind = 1;             ///< bar_kind: 0 arrive, 1 wait, 2 wait.phase, 3 exit, 4 nanowait, 5 mwait
+  unsigned kind = 1;             ///< bar_kind: 0 arrive, 1 wait, 2 wait.phase, 3 exit, 4 nanowait, 5 mwait,
+                                 ///< 6 monitor arm, 7 bar.init
   /// phase_mask carries wait_count (kind 4) and mwait_bound (kind 5), its
   /// overlays (TI-802): the wait's operand, the lowest executing lane's rs.
   uint32_t issue_mask = 0, guard_mask = ~0u, phase_mask = 0;
   bool held = false;             ///< a converged wait OOE holds rename behind
   uint64_t tid = 0;
 };
-enum : unsigned { kBarArrive = 0, kBarWait = 1, kBarWaitPhase = 2, kBarExit = 3, kBarTWait = 4, kBarMWait = 5, kBarInit = 7 };
+enum : unsigned { kBarArrive = 0, kBarWait = 1, kBarWaitPhase = 2, kBarExit = 3, kBarTWait = 4, kBarMWait = 5, kBarMonitor = 6,
+                 kBarInit = 7 };
 
 /// Everything the core sends in one cycle. The adapter drains it.
 struct Outputs {
@@ -2753,6 +2761,11 @@ private:
   unsigned rr_rename_ = 0, rr_select_ = 0, rr_bar_ = 0;
   unsigned bar_credit_in_ = ~0u, bar_credit_ = ~0u;   ///< OA 700: the channel's credits, and this cycle's left
   std::deque<unsigned> bar_deferred_;   ///< rob_retire_lag: reports picked, out next cycle
+  /// OI-425 (OA 704): the tid of each warp context's last report on
+  /// ccv_ooe_syu_bar, for the per-warp program-order check; 0 at a launch.
+  std::array<uint64_t, kWarpIds> bar_last_tid_{};
+  Bar mon_stash_;                ///< inject_bar_monitor_reorder only: the held monitor report
+  bool mon_stash_v_ = false;
   std::deque<Bar> bar_unsent_;   ///< inject_bar_credit_skip only: reports retired with no credit
   /// OA 700/701: warp w has a barrier report retired and not yet on ccv_ooe_syu_bar.
   bool barUnsent(unsigned w) const;

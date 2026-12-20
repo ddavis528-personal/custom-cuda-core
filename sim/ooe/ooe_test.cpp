@@ -84,7 +84,7 @@ uint32_t attr(bool miu, bool rcu, bool cross, bool wg, bool wp, unsigned memk, b
 }
 
 enum Kind { kLane, kRcuOp, kSetp, kPlogic, kLoad, kStore, kBranch, kExit, kBarrier, kChw, kSfu, kFp, kAtomic, kColl, kReconv,
-            kWait, kBarInitOp };
+            kWait, kBarInitOp, kMonitorOp };
 
 /// A kind's unit (its lat_class) and its consumer group (Config::byp).
 unsigned unitOf(Kind k) { return k == kLane || k == kSetp || k == kFp || k == kAtomic ? 1 : k == kSfu ? 4 : k == kColl ? 5 : 0; }
@@ -273,6 +273,9 @@ Uop makeUop(const Op &o, unsigned warp, uint64_t tid, unsigned epoch, unsigned c
   case kBarInitOp:   // bar.init #id, n (OI-424): serial 9, control class; id imm[5:0], n imm[15:6]
     u.attr_raw = attr(0, 1, 0, 0, 0, 0, 0, kSerBarInit, 0);
     u.imm = o.chw;     // the encoded operand bits
+    break;
+  case kMonitorOp:   // monitor (OI-425, OA 704): serial 8, control class; reported as kind 6
+    u.attr_raw = attr(0, 1, 0, 0, 0, 0, 0, kSerMonitor, 0);
     break;
   case kReconv:   // C_RECONV: serial 5, every other attribute bit 0 (OA rev 393)
     u.attr_raw = attr(0, 0, 0, 0, 0, 0, 0, kSerNop, 0);
@@ -4871,6 +4874,53 @@ void testBarInit() {
   EXPECT(e.core.counters["errors"] == 0, "errors");
 }
 
+/// A monitor arm (OI-425, OA 704): serial 8 is reported at retire as kind
+/// 6, barrier_id and phase_mask 0, before the younger mwait's kind 5 and the
+/// exit's, in program order. The control holds the monitor's report past
+/// the mwait's; the per-warp program-order check on ccv_ooe_syu_bar
+/// ("OI-425:") must fire.
+bool monitorReport(bool control) {
+  g_test = control ? "monitor report (control: monitor-reorder)" : "monitor report";
+  Config c = baseConfig();
+  c.l1_spec = false;
+  c.inject_bar_monitor_reorder = control;
+  Env e(c);
+  e.keep_log = true;
+  std::vector<Op> p;
+  Op a; a.k = kLane; a.dst = 1; a.nsrc = 1; p.push_back(a);
+  Op m; m.k = kMonitorOp; p.push_back(m);
+  Op w; w.k = kWait; w.mwait = true; w.src[0] = 1; w.nsrc = 1; w.lanes = 0x40; p.push_back(w);
+  Op ex; ex.k = kExit; p.push_back(ex);
+  e.launch(0, 0, p);
+  for (unsigned k = 0; k != 80; ++k) e.step();
+  bool named = false;
+  for (const std::string &s : e.errors) named = named || s.find("OI-425:") != std::string::npos;
+  if (control) return named;
+  std::vector<Bar> v = barsOf(e);
+  EXPECT(v.size() == 3, "%zu reports, want the monitor's, the mwait's and the exit's", v.size());
+  if (v.size() == 3) {
+    EXPECT(v[0].kind == kBarMonitor && v[0].barrier_id == 0 && v[0].phase_mask == 0 && !v[0].held,
+           "first: kind %u id %u phase %08x held %d, want kind 6, 0, 0", v[0].kind, v[0].barrier_id, v[0].phase_mask,
+           int(v[0].held));
+    EXPECT(v[1].kind == kBarMWait && v[1].phase_mask == 0x40, "second: kind %u bound %08x, want 5 00000040", v[1].kind,
+           v[1].phase_mask);
+    EXPECT(v[2].kind == kBarExit, "third: kind %u, want the exit's", v[2].kind);
+    EXPECT(v[0].tid < v[1].tid && v[1].tid < v[2].tid, "reports out of program order");
+  }
+  EXPECT(e.core.counters["bar.report.monitor"] == 1, "bar.report.monitor %llu",
+         (unsigned long long)e.core.counters["bar.report.monitor"]);
+  EXPECT(!named && e.core.counters["errors"] == 0, "errors");
+  return named;
+}
+
+void testMonitorReport() {
+  monitorReport(false);
+  const bool caught = monitorReport(true);
+  std::printf("  %-24s %s\n", "control monitor-reorder", caught ? "caught" : "MISSED");
+  g_test = "monitor report (control: monitor-reorder)";
+  EXPECT(caught, "a monitor report sent after the younger mwait's must fail the OI-425 order check");
+}
+
 /// F-BARRIER on a bar.init (OA 733, O-59): an ID at or above the CTA's
 /// barrier_count faults at dispatch as a no-op and sends no kind-7 report;
 /// one below it reports. The count (imm[15:6]) is not checked here.
@@ -9140,6 +9190,7 @@ int ooeTestScenario(const std::string &scenario, unsigned seeds, unsigned idle_c
     testParkedIdle();
     testBarInit();
     testBarInitFault();
+    testMonitorReport();
     testWaitReport();
     testSlotRandom(seeds * 4);
   } else if (scenario == "ratmap") {
@@ -9382,6 +9433,7 @@ int main(int argc, char **argv) {
   testParkedIdle();
   testBarInit();
   testBarInitFault();
+  testMonitorReport();
   testWaitReport();
   testSerialDecode();
   testBarrierFault();
