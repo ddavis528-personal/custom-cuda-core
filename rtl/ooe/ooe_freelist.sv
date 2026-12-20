@@ -487,7 +487,12 @@ module ooe_freelist #(
     rq_cq02h = '0;
     for (int q = 1; q < A + 1; q++) rq_cq02h = rq_cq02h | (LA'(q) & {LA{rqh_cq02h[q]}});
   end
-  always_comb {alloc_v_cq02h, alloc_idx_cq02h} = grants(out_cq02h, rqh_cq02h);
+  // grants' result through one net and its slices (no concatenated left side:
+  // the lint's dependency graph reads each output's sources; same logic).
+  logic [A+A*W-1:0] gnt_cq02h;
+  assign gnt_cq02h       = grants(out_cq02h, rqh_cq02h);
+  assign alloc_v_cq02h   = gnt_cq02h[A*W +: A];
+  assign alloc_idx_cq02h = gnt_cq02h[0 +: A*W];
   assign avail_cq02h = out_cq02h[B * W +: LB] - LB'(rq_cq02h);
 `ifdef CCV_CHECK
   assign buf_cq02h     = st_cq02h[OBUF +: B * W];
@@ -778,18 +783,32 @@ module ooe_freelist #(
     function automatic logic [NS-1:0] kmask(input int sl, input int k);
       kmask = (k == 0) ? NS'(1) << (sl % NS) : NS'(3) << (2 * (sl % 2));
     endfunction
+    // In two levels (NGD-3, free_sec's path to the candidates): each group
+    // of LG rows its lowest, then the lowest group with any; the same row.
+    localparam int LG = 8;
+    localparam int NGR = (N + LG - 1) / LG;
     function automatic logic [W:0] lowest(input logic [N-1:0] v);
-      logic [N-1:0] below, t, oh;
+      logic [NGR-1:0] gv, gb, gh;
+      logic [NGR*W-1:0] gi;
       logic [W-1:0] x;
-      below = v << 1;
-      for (int d = 1; d < N; d = d * 2) begin
-        t     = below << d;
-        below = below | t;
+      for (int g = 0; g < NGR; g++) begin
+        logic [LG-1:0] lv, lb, lo;
+        logic [W-1:0]  li;
+        for (int j = 0; j < LG; j++) lv[j] = (g * LG + j < N) ? v[g * LG + j] : 1'b0;
+        lb = lv << 1;
+        for (int d = 1; d < LG; d = d * 2) lb = lb | (lb << d);
+        lo = lv & ~lb;
+        li = '0;
+        for (int j = 0; j < LG; j++) if (lo[j]) li = li | W'(g * LG + j);
+        gi[g * W +: W] = li;
+        gv[g] = |lv;
       end
-      oh = v & ~below;
+      gb = gv << 1;
+      for (int d = 1; d < NGR; d = d * 2) gb = gb | (gb << d);
+      gh = gv & ~gb;
       x  = '0;
-      for (int r = 0; r < N; r++) if (oh[r]) x = x | W'(r);
-      lowest = {|v, x};
+      for (int g = 0; g < NGR; g++) x = x | (gi[g * W +: W] & {W{gh[g]}});
+      lowest = {|gv, x};
     endfunction
     logic [S*NK-1:0]   cv_nx_cq01h, cv_cq02h;
     logic [S*NK*W-1:0] cr_nx_cq01h, cr_cq02h;

@@ -135,14 +135,17 @@ module ooe_wake #(
   // Per latency class (8 classes, 8 bits each, class 0 lowest): the full
   // latency (CCV_LAT_RCU, CCV_LAT_LANE, -, -, CCV_LAT_SFU,
   // CCV_LAT_COLLECTIVE; 0 for a class no grant names), and the fastest bypass point
-  // (CCV_LAT_LANE_BYP for the lane; 0 for none).
-  parameter logic [63:0] LAT  = 64'h0000_050c_0000_0703,
-  parameter logic [63:0] FAST = 64'h0000_0000_0000_0400,
+  // (CCV_LAT_LANE_BYP for the lane; 0 for none). From the parameters, so a
+  // latency change reaches the RTL through regen (OA 693 (1)).
+  parameter logic [63:0] LAT  = {16'd0, 8'(ccv_prov_pkg::CCV_LAT_COLLECTIVE), 8'(ccv_prov_pkg::CCV_LAT_SFU),
+                                 16'd0, 8'(ccv_prov_pkg::CCV_LAT_LANE), 8'(ccv_prov_pkg::CCV_LAT_RCU)},
+  parameter logic [63:0] FAST = {48'd0, 8'(ccv_prov_pkg::CCV_LAT_LANE_BYP), 8'd0},
   // The distinct bypass penalties, ascending, and how many there are
-  // (CCV_LAT_BYP_PEN_SAME, _INT_FP, _SFU).
-  parameter logic [23:0] PEN  = 24'h03_02_00,
+  // (CCV_LAT_BYP_PEN_SAME, _INT_FP, _SFU; g_pen_chk holds the order).
+  parameter logic [23:0] PEN  = {8'(ccv_prov_pkg::CCV_LAT_BYP_PEN_SFU), 8'(ccv_prov_pkg::CCV_LAT_BYP_PEN_INT_FP),
+                                 8'(ccv_prov_pkg::CCV_LAT_BYP_PEN_SAME)},
   parameter int NPEN     = 3,
-  parameter int LAT_COPY = 7,          // CCV_LAT_LANE
+  parameter int LAT_COPY = ccv_prov_pkg::CCV_LAT_LANE,
   // From the parameters, so the way predictor's setting (DA 128) reaches
   // them through regen (OA 444): LAT_MISS is OOE's one payload stage (the
   // model's payload_stages) plus CCV_LAT_L1_CMPL.
@@ -176,6 +179,12 @@ module ooe_wake #(
                                         // confirmation lead: it is the result's, not the lead line's)
   output logic           wml_cq02h      // a miss or a completion changes lines at the next edge
 );
+
+  // OA 693 (1): the penalties as the defaults pack them must be distinct and
+  // ascending; parameters that reorder or merge them need the list rebuilt.
+  if (NPEN == 3 && !(PEN[7:0] < PEN[15:8] && PEN[15:8] < PEN[23:16])) begin : g_pen_chk
+    $error("ooe_wake: PEN %h is not three distinct ascending penalties (NPEN %0d)", PEN, NPEN);
+  end
 
   localparam logic [1:0] KTIMED = 2'd0, KCOPY = 2'd1, KSPEC = 2'd2, KMEM = 2'd3;
 

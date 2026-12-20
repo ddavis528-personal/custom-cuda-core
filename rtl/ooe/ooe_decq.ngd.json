@@ -2,10 +2,10 @@
  "module": "ooe_decq",
  "ports": {
   "enq_v_cq01h": {
-   "arrival": 5.0,
-   "by": "OA",
-   "date": "2026-10-18",
-   "why": "OA's port budgets, OOE microarchitecture doc rev 197, 'Stage boundaries and module ports' (OA tab, response to TI-16/TI-17), in NGD from the launching flop"
+   "arrival": 1.0,
+   "by": "OI",
+   "date": "2026-12-15",
+   "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): was OA's 5.0 (OA rev 197, a stage-boundary default); ooe_decrx's enq_v_cq02h, a register, required 1 there; decq's path from it 20.0, 21.0 in all"
   },
   "enq_slot_cq01h": {
    "arrival": 5.0,
@@ -37,11 +37,17 @@
    "date": "2026-12-06",
    "why": "OA's response OI-65 (rev 155): rename's take at the go's 14; one-hot since OI-335 (was deq_t, a thermometer, whose select trees put two fanout trees in series at P = 220, OA 622), for OA to sign"
   },
-  "fill_cq02h": {
+  "fo_nx_cq02h": {
    "required": 16.0,
    "by": "OI",
-   "date": "2026-12-07",
-   "why": "OA 625 (ii) (OA tab): decq's fill, read from the store in the cycle after the take, its budgets OI's to set; decq measures the fill 12.1 NGD after its flops and the store's other paths 15.6, so the fill is required at 16 and each reader takes it at 16 (P = 220)"
+   "date": "2026-12-16",
+   "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): the fill's slice registers its own copy of decq's owners, positions and busy bits from their next state (OI-397, re OA 673: ren2 alone can't clear the fill's NGD-5, the four ROBs read it too); decq's fo_nx_cq02h is ready 8.5 after its flops, set at 16.0 so that gk_cq02h, rq_cq02h and st_cq02h, which also reach decq's flops 15.6 away, need no copies (NGD-7); the slice's path from it to its flops 0.0, 16.0 in all"
+  },
+  "fpb_nx_cq02h": {
+   "required": 23.1,
+   "by": "OI",
+   "date": "2026-12-16",
+   "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): the fill's slice registers its own copy of decq's owners, positions and busy bits from their next state (OI-397, re OA 673: ren2 alone can't clear the fill's NGD-5, the four ROBs read it too); decq's fpb_nx_cq02h is ready 23.1 after its flops; the slice's path from it to its flops 1.9, 25.0 in all"
   }
  }
 }
