@@ -63,7 +63,8 @@ module syu_bar_row #(
   localparam int NI = 1 << IW,                             // 16 barrier ids
   localparam int LM = ccv_params_pkg::CCV_W_LANE_MASK,     // 32
   localparam int LIW = ccv_params_pkg::CCV_W_LANE_IDX,     // 5
-  localparam int NB = NW / 8                               // 4 blocks of 8 contexts
+  localparam int NB = NW / 8,                              // 4 blocks of 8 contexts
+  localparam int PW = 6                                    // a count of 32 lanes
 ) (
   input  logic                 syu_core_clk,
   input  logic                 rst_n,
@@ -90,14 +91,15 @@ module syu_bar_row #(
   input  logic [SW-1:0]        msl_cb00h,
   input  logic [IW-1:0]        mid_cb00h,
   input  logic                 mnxf_cb00h,      //   which M holds for its final phase next (S18's split)
-  input  logic                 mwr_cb00h,       // the arrive writes its segment this cycle
-  input  logic                 msnz_cb00h,      //   which is not 0
-  input  logic                 mown_cb00h,      //   and covers its context's live lanes
+  input  logic                 msnzi_cb00h,     // the arrive's segment is not 0 (pipe's; a default or no-phase arrive)
+  input  logic                 mowni_cb00h,     //   and covers its context's live lanes
   input  logic [LM-1:0]        mln_cb00h,       // the exit's lanes (issue & guard)
   input  logic [NI-1:0]        mcv_cb00h,       // the exit's covered bits (X's)
   // cnt's flops.
   input  logic                 mdf_cb00h,       // M's entry is under the default rule (n = 0)
   input  logic                 mclr_cb00h,      // M completes a count-rule phase or an init
+  input  logic                 xhold_cb00h,     // M keeps its report for another phase
+  input  logic [PW-1:0]        mrem_cb00h,      //   a phase's remainder after it (the final's lanes left over)
   input  logic [NS-1:0]        sv_cb00h,        // the slot copy: valid
   input  logic [NS*NW-1:0]     smk_cb00h,       //   and contexts
   input  logic                 dhv_cb00h,       // the drain's head (P8)
@@ -187,6 +189,16 @@ module syu_bar_row #(
     hio_cb00h = '0;
     hio_cb00h[dhid_cb00h] = 1'b1;
   end
+
+  // ---- M's write (S18's split) ----
+  // An arrive writes its segment unless M keeps it for another phase. A
+  // count-rule phase's segment is the lanes left over, which pipe ranks at
+  // M: not 0 when cnt's remainder is not, and never all of the context's
+  // live lanes (the phase took some of them).
+  logic mwr_cb00h, msnz_cb00h, mown_cb00h;
+  assign mwr_cb00h  = mar_cb00h && !xhold_cb00h;
+  assign msnz_cb00h = mclr_cb00h ? |mrem_cb00h : msnzi_cb00h;
+  assign mown_cb00h = mowni_cb00h && !mclr_cb00h;
 
   // ---- M's completion (S4, S18) and the drain's apply (P8) ----
   logic dflt_cb01h, mcomp_cb01h, ap_cb01h;

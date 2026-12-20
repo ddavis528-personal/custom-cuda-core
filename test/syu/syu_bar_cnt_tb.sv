@@ -69,6 +69,8 @@ module syu_bar_cnt_tb #(
   output logic                 mdf_o_cb01h,     // M's entry is under the default rule (n = 0)
   output logic                 mclr_o_cb01h,    // M completes a count-rule phase or an init
   output logic                 mnxf_o_cb01h,    // M holds its counted arrive for the final phase next
+  output logic [PW-1:0]        mrem_o_cb01h,    // a count-rule phase's remainder after it
+  output logic [NE-1:0]        par_o_cb01h,     // each entry's parity
   output logic [NS-1:0]        sv_o_cb01h,      // the slot copy: valid
   output logic [NS*NW-1:0]     smk_o_cb01h,     //   contexts
   output logic                 dhv_o_cb01h,     // the drain's head (P8)

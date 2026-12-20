@@ -254,7 +254,8 @@ struct BarRec {
   uint8_t m_own, m_dflt, m_clr, e_dtd;   ///< e_dtd: as the cycle ends, the test finds the CTA dead
   uint32_t m_lanes;
   uint16_t m_cov16;
-  uint8_t m_nxf, pad2;   ///< m_nxf: M holds its counted arrive for the final phase next
+  uint8_t m_nxf;   ///< M holds its counted arrive for the final phase next
+  uint8_t m_rem;   ///< v5: a count-rule phase's remainder after it (the final's: its lanes left over)
   // cnt.
   uint8_t s_valid[8];
   uint32_t s_mask[8];
@@ -286,7 +287,7 @@ struct BarRec {
   uint8_t b_land, e_bqn, o1_slot, o1_base, o1_count, pad7[3];
 };
 constexpr uint32_t kBarMagic = 0x53594252u;   ///< "SYBR"
-constexpr uint32_t kBarVersion = 4;
+constexpr uint32_t kBarVersion = 5;
 
 struct Stats {
   uint64_t reports = 0, ops = 0, completions = 0;

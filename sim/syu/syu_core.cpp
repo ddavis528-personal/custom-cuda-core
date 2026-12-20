@@ -1619,6 +1619,11 @@ void Core::barStart() {
         rvo = rvo || (row_valid_[v] >> id & 1u);
       }
       t.m_cpo = cpo; t.m_rvo = rvo;
+      // cnt's remainder after this cycle's phase (S18's split): the
+      // final's lanes left over, plus n for each phase after this one.
+      const unsigned n = ent_[entryOf(sl, id)].n;
+      if (n && m_.phases)
+        t.m_rem = uint8_t(pop(m_.seg_new) + (m_.phases - m_.phases_done - 1) * n);
     }
   }
   for (unsigned sl = 0; sl != kSlots; ++sl) {

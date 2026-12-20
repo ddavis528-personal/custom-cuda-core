@@ -201,6 +201,15 @@ void checkStart(Bench &b, const BarRec &R, const BarRec *P) {
   if (R.m_v && R.m_arr) b.eq<unsigned>(cyc, "M default rule", m->mdf_o_cb01h, R.m_dflt);
   if (R.m_v) b.eq<unsigned>(cyc, "M clears", m->mclr_o_cb01h, R.m_clr);
   b.eq<unsigned>(cyc, "M final phase next", m->mnxf_o_cb01h, R.m_nxf);
+  // A count-rule phase's remainder (pipe's rank select); the parities as
+  // the last cycle left them (X's wait.phase).
+  if (R.m_v && R.m_arr && R.m_clr) b.eq<unsigned>(cyc, "M phase remainder", m->mrem_o_cb01h, R.m_rem);
+  if (P)
+    for (unsigned e = 0; e != 64; ++e) {
+      char w[40];
+      std::snprintf(w, sizeof w, "entry %u parity out", e);
+      b.eq<uint32_t>(cyc, w, bits(uint64_t(m->par_o_cb01h), e, 1), P->parity[e]);
+    }
   b.eq<unsigned>(cyc, "xhold", m->xhold_o_cb01h, R.e_xhold);
   unsigned sv = 0, chka = 0;
   for (unsigned s = 0; s != 8; ++s) {

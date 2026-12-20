@@ -116,6 +116,8 @@ module syu_bar_cnt #(
   output logic                 mdf_o_cb01h,     // M's entry is under the default rule (n = 0)
   output logic                 mclr_o_cb01h,    // M completes a count-rule phase or an init
   output logic                 mnxf_o_cb01h,    // M holds its counted arrive for the final phase next
+  output logic [PW-1:0]        mrem_o_cb01h,    // a count-rule phase's remainder after it (the final's: lanes left over)
+  output logic [NE-1:0]        par_o_cb01h,     // each entry's parity (X's wait.phase reads its own)
   output logic [NS-1:0]        sv_o_cb01h,      // the slot copy: valid
   output logic [NS*NW-1:0]     smk_o_cb01h,     //   contexts
   output logic                 dhv_o_cb01h,     // the drain's head (P8)
@@ -239,7 +241,7 @@ module syu_bar_cnt #(
 
   // ---- The state ----
   logic [NE*CW-1:0] n_q_cb01h, cnt_q_cb01h;    // [CW*e +: CW]
-  logic [NE-1:0]    par_q_cb01h;
+  (* keep *) logic [NE-1:0] par_q_cb01h, par_k_cb01h;   // par_k: par_o's copy (NGD-7)
   // Each entry's need and need2 (n - counter, 2n - counter) as X compares
   // them with p (sat6), kept beside the entry so X's compares start at
   // flops (each write's from M's flops, the apply's from n).
@@ -257,7 +259,8 @@ module syu_bar_cnt #(
   // phase: p, need = n - counter, need2 = 2n - counter, n, counter, the
   // remainder after the next phase; an init's n; an exit's slot contexts
   // (and without its own) and its candidate ids (below the count, n = 0).
-  logic [PW-1:0]    mp_q_cb01h, mrem_q_cb01h;
+  logic [PW-1:0]    mp_q_cb01h;
+  (* keep *) logic [PW-1:0] mrem_q_cb01h, mrem_k_cb01h;   // mrem_k: mrem_o's copy (NGD-7)
   logic [CW-1:0]    mn_q_cb01h, mc_q_cb01h, minn_q_cb01h;
   logic             mph_q_cb01h, mfst_q_cb01h, mnl_q_cb01h, minz_q_cb01h, minn0_q_cb01h;
   logic [NW-1:0]    msmk_q_cb01h, msmko_q_cb01h;
@@ -929,6 +932,7 @@ module syu_bar_cnt #(
     if (rst_r01h) begin
       mp_q_cb01h    <= '0;
       mrem_q_cb01h  <= '0;
+      mrem_k_cb01h  <= '0;
       mn_q_cb01h    <= '0;
       mc_q_cb01h    <= '0;
       mph_q_cb01h   <= 1'b0;
@@ -946,6 +950,7 @@ module syu_bar_cnt #(
     end else if (xm_en_cb01h) begin
       mp_q_cb01h    <= hold_cb01h ? mp_q_cb01h : fxp_cb00h;
       mrem_q_cb01h  <= hold_cb01h ? remb_cb01h : xrem_cb01h;
+      mrem_k_cb01h  <= hold_cb01h ? remb_cb01h : xrem_cb01h;
       mn_q_cb01h    <= hold_cb01h ? mn_q_cb01h : xn_cb01h;
       mc_q_cb01h    <= hold_cb01h ? mc_q_cb01h : xc_cb01h;
       mph_q_cb01h   <= mph_n_cb01h;
@@ -979,6 +984,7 @@ module syu_bar_cnt #(
         n_q_cb01h[CW*e +: CW]   <= '0;
         cnt_q_cb01h[CW*e +: CW] <= '0;
         par_q_cb01h[e]          <= 1'b0;
+        par_k_cb01h[e]          <= 1'b0;
         dty_q_cb01h[e]          <= 1'b0;
         ndp_q_cb01h[PW*e +: PW]  <= '1;
         nd2p_q_cb01h[PW*e +: PW] <= '1;
@@ -986,6 +992,7 @@ module syu_bar_cnt #(
         n_q_cb01h[CW*e +: CW]   <= n_n_cb01h[CW*e +: CW];
         cnt_q_cb01h[CW*e +: CW] <= cnt_n_cb01h[CW*e +: CW];
         par_q_cb01h[e]          <= par_n_cb01h[e];
+        par_k_cb01h[e]          <= par_n_cb01h[e];
         dty_q_cb01h[e]          <= dty_n_cb01h[e];
         ndp_q_cb01h[PW*e +: PW]  <= ndp_n_cb01h[PW*e +: PW];
         nd2p_q_cb01h[PW*e +: PW] <= nd2p_n_cb01h[PW*e +: PW];
@@ -1074,6 +1081,8 @@ module syu_bar_cnt #(
   assign mdf_o_cb01h     = mdf_k_cb01h;
   assign mclr_o_cb01h    = mclr_k_cb01h;
   assign mnxf_o_cb01h    = mnxf_q_cb01h;
+  assign mrem_o_cb01h    = mrem_k_cb01h;
+  assign par_o_cb01h     = par_k_cb01h;
   assign sv_o_cb01h      = sv_q_cb01h;
   assign smk_o_cb01h     = smk_q_cb01h;
   assign dhv_o_cb01h     = dhv_k_cb01h;
@@ -1091,6 +1100,8 @@ module syu_bar_cnt #(
   assign c2final_o_cb01h = c2fin_q_cb01h;
 
   // ---- Assertions ----
+  // The outputs' copies agree with cnt's own.
+  `CCV_ASSERT(syu_bar_cnt_copies, mrem_k_cb01h == mrem_q_cb01h && par_k_cb01h == par_q_cb01h)
   // The drain never applies to X's slot, nor to M's entry (P7: D's check hold).
   `CCV_ASSERT(syu_bar_cnt_apply_x, !(dac_cb01h && fxv_cb00h && fxsl_cb00h == dtsl_q_cb01h))
   `CCV_ASSERT(syu_bar_cnt_apply_m, !(dac_cb01h && mew_cb01h && ment_cb00h == dei_q_cb01h))
