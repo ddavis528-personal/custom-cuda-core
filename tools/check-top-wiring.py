@@ -148,17 +148,19 @@ def main():
         top_path = top_src
         if mutate:
             src = open(top_src).read()
-            want = ".rcu_lane_ops_s0_valid(rcu_lane_ops_c03_s0_valid)"
+            want = ".rcu_lane_ops_valid(rcu_lane_ops_c03_valid)"
             if want not in src:
-                sys.exit("mutation site not found")
+                print("mutation site not found")
+                sys.exit(3)
             top_path = os.path.join(t, "ccv_top.sv")
             open(top_path, "w").write(
-                src.replace(want, ".rcu_lane_ops_s0_valid(rcu_lane_ops_c07_s0_valid)", 1))
+                src.replace(want, ".rcu_lane_ops_valid(rcu_lane_ops_c07_valid)", 1))
         elif mutate_ns:
             src = open(top_src).read()
             want = ".rau_fet_launch_stall(1'b0)"
             if want not in src:
-                sys.exit("no-stall mutation site not found")
+                print("no-stall mutation site not found")
+                sys.exit(3)
             top_path = os.path.join(t, "ccv_top.sv")
             open(top_path, "w").write(
                 src.replace(want, ".rau_fet_launch_stall(rau_fet_launch_stall)", 1))
