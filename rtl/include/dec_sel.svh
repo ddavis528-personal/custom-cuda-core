@@ -203,6 +203,14 @@ typedef struct packed {
 localparam int DEC_W_SM  = $bits(dec_sm_t);
 localparam int DEC_W_SO  = $bits(dec_so_t);
 localparam int DEC_W_SMO = $bits(dec_smo_t);
+// A receiver's copies of a sender's pop and flag (DEC rev 77 (i), rev 80
+// (3)): one set per DEC_GR bits of the map, so each copy drives four gates.
+localparam int DEC_GR    = 4;
+localparam int DEC_NRG   = (DEC_W_SM + DEC_GR - 1) / DEC_GR;
+// A slot's none (smn) to each receiver: DEC_NSN kept copies, each its own
+// flop, each applied to DEC_W_SN bits of the selected map (rev 80 (3)).
+localparam int DEC_NSN   = 16;
+localparam int DEC_W_SN  = (DEC_W_SM + DEC_NSN - 1) / DEC_NSN;
 
 typedef struct packed {
   dec_ep_t                      ep;     // E's state (dec_pick makes the picks from it)
@@ -415,8 +423,13 @@ endfunction
 // the first n greedy pairs' end, from the credit tables), the count of
 // standing flags (nf, late: it reads the selected maps) choosing at the
 // end (EI-27 (1): 18.4 NGD to the pop, 26.8 through nf first).
+// fv: each slot's flag standing with its head 0 still there (flag && v0),
+// made by the caller. A standing flag pops nothing (it goes, cleared, or it
+// holds), so a receiver's copy then selects candidate 1 (pop 0 with the
+// flag) and fv is the flag and candidate 1's v0, from the flops, not the
+// select's (DEC rev 80 (3); the caller asserts fv == flag && v0).
 function automatic dec_sel_t dec_sel(input logic [1:0] ptr, input dec_ct_t ct,
-                                     input logic [DEC_NT-1:0] flag,
+                                     input logic [DEC_NT-1:0] fv,
                                      input logic [DEC_NT*DEC_NT-1:0] older,
                                      input logic [DEC_NT*DEC_W_SM-1:0] smv);
   localparam int NP = DEC_NP;
@@ -442,7 +455,7 @@ function automatic dec_sel_t dec_sel(input logic [1:0] ptr, input dec_ct_t ct,
   ptro = 4'b0001 << ptr;
   for (int k = 0; k < DEC_NT; k++) begin
     sm[k] = smv[k*DEC_W_SM +: DEC_W_SM];
-    fl0[k] = flag[k] && sm[k].v0;
+    fl0[k] = fv[k];
   end
   setn = 1'b0;
   for (int k = 0; k < DEC_NT; k++)

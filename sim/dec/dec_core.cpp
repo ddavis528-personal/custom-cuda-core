@@ -273,6 +273,10 @@ void Core::select(uint64_t t, const In &in, const std::array<unsigned, kOut> &se
     const unsigned k = order[i];
     if (hold) break;
     if (rem[k]) continue;
+    if (reach && cfg_.walk == 3 && i >= 2 && brk != "beta-p2") {
+      if (head[k] && ncred > 0) ++st_.beta_withheld;
+      continue;
+    }
     if (reach && i == 3 && head[k] && (cfg_.walk == 1 || others || brk == "b2-never") &&
         brk != "b2-p3") {
       if (others && ncred > 0) ++st_.p3_withheld;
@@ -314,8 +318,12 @@ void Core::select(uint64_t t, const In &in, const std::array<unsigned, kOut> &se
     walked[i] = e_.size() > walk0;
   }
 
+  // beta's assertion: the walk places nothing from p+2 or p+3.
+  if (reach && cfg_.walk == 3 && (walked[2] || walked[3]))
+    fail("dec: tier-1 slot %u (two or three after the pointer) walked under beta (DEC rev 80 (4))",
+         walked[2] ? order[2] : order[3]);
   // b2's assertion: p+3 sends only when the other three send nothing.
-  if (reach && walked[3]) {
+  if (reach && cfg_.walk != 3 && walked[3]) {
     if (sent[order[0]] || sent[order[1]] || sent[order[2]])
       fail("dec: tier-1 slot %u (three after the pointer) sends beside another slot (D15 rev 76, b%u)",
            order[3], cfg_.walk);

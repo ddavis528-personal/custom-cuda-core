@@ -163,8 +163,10 @@ struct Config {
   /// The walk's reach (D15 rev 76, EI-30): 0, the full walk (p to p+3);
   /// 2 (b2), the slot three after the pointer is offered only when the
   /// other three offer nothing, from the walk's start; 1 (b1), it is never
-  /// offered (measured only, to price b2). Round-robin only. CCV_DEC_WALK
-  /// = b1 or b2.
+  /// offered (measured only, to price b2); 3 (beta, DEC rev 80 (4)), the
+  /// walk is capped at two slots a cycle: the slots two and three after the
+  /// pointer are never walked (a flagged pair still goes before the walk).
+  /// Round-robin only. CCV_DEC_WALK = b1, b2 or beta.
   unsigned walk = 0;
 };
 
@@ -190,6 +192,7 @@ struct Stats {
   uint64_t c1_rem_defer = 0;      ///< (c1): a crack's remainder deferred a cycle
   uint64_t p3_lane0 = 0;          ///< b2: p+3 sends, the other three empty, from lane 0
   uint64_t p3_withheld = 0;       ///< b2: p+3 withheld while another slot offers and lanes stay credited
+  uint64_t beta_withheld = 0;     ///< beta: p+2 or p+3 had a head, unwalked, with lanes credited
   uint64_t c1_rem2 = 0;           ///< (c1) bit 8: a remainder offered at its first cycle, three after its part placement (EI-27 (2))
   uint64_t c1_cred_held = 0;      ///< (c1): a lane the view credits that the conservative form withholds
 };

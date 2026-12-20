@@ -546,9 +546,12 @@ Result remTwo(const std::string &brk) {
 // goes alone at lane 0 (the p3_lane0 bin) and is withheld beside another
 // slot's partial fill (p3_withheld), and never sends beside another slot
 // (the model's assertion). Under b1 it never goes beside or alone from the
-// pointer's fourth place, and the full walk leaves both bins empty.
+// pointer's fourth place, and the full walk leaves both bins empty. Under
+// beta (DEC rev 80 (4)) p+2 and p+3 are never walked: the beta_withheld bin
+// counts a head left there with lanes credited (the model's assertion holds
+// the walk to it), and every other arm leaves that bin empty.
 Result walkReach(const std::string &brk) {
-  for (unsigned walk : {2u, 1u, 0u}) {
+  for (unsigned walk : {2u, 1u, 0u, 3u}) {
     Config c;
     c.walk = walk;
     Bench b(c, brk);
@@ -571,7 +574,13 @@ Result walkReach(const std::string &brk) {
     CLEAN(b);
     const Stats &st = b.core.stats();
     const std::string w = "walk " + std::to_string(walk) + ": ";
-    if (walk == 2) {
+    if (walk == 3)
+      EXPECT(st.beta_withheld > 0, w + "p+2 or p+3 was never withheld (beta_withheld empty)");
+    else
+      EXPECT(st.beta_withheld == 0, w + "the beta_withheld bin counts " + std::to_string(st.beta_withheld));
+    if (walk == 3) {
+      EXPECT(st.p3_lane0 == 0, w + "the p3_lane0 bin counts " + std::to_string(st.p3_lane0));
+    } else if (walk == 2) {
       EXPECT(st.p3_lane0 > 0, w + "p+3 never went alone from lane 0 (p3_lane0 empty)");
       EXPECT(st.p3_withheld > 0, w + "p+3 was never withheld beside a partial fill (p3_withheld empty)");
     } else {
@@ -603,7 +612,7 @@ int main(int argc, char **argv) {
       {"kill-bound", killBound, {}},
       {"full-share", fullShare, {"no-credit-view"}},
       {"pointer", pointerSends, {"skip-pointer"}},
-      {"walk-reach", walkReach, {"b2-p3", "b2-never"}},
+      {"walk-reach", walkReach, {"b2-p3", "b2-never", "beta-p2"}},
       {"warp-queue", warpQueue, {}},
       {"borrow", borrow, {"weak-borrow"}},
       {"occupancy", occupancy, {"late-release"}},

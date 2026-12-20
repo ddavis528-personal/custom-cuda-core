@@ -73,7 +73,8 @@ module dec_tbtop
   logic [NT*DEC_W_QS-1:0] qs;
   logic [NT*DEC_W_XN-1:0] xn;
   logic [NT*4*DEC_W_SM-1:0] sm;
-  logic [NT-1:0] smn, bzs;
+  logic [NT*DEC_NSN-1:0] smn;
+  logic [NT-1:0] bzs;
   logic [NT*NH*WE-1:0] hd;
   // The controls' flips of the heads dec_emit takes: hdgate's bit 0, and
   // lstx's list entry 0 (bit 0 of lst).
@@ -93,9 +94,9 @@ module dec_tbtop
       .dec_core_clk, .rst_n, .kill_valid, .kill_warp_mask,
       .fv(fv[2*k +: 2]), .fp0(fp[2*k]), .fp1(fp[2*k + 1]),
       .sl_ptr_cd02h(sl_ptr), .sl_cc_cd01h(cr), .sl_flag_cd02h(sl_flag),
-      .sl_older_cd02h(sl_older), .sl_sm_cd02h(sm), .sl_smn_cd02h(smn), .sl_bz_cd01h(bzs),
+      .sl_older_cd02h(sl_older), .sl_sm_cd02h(sm), .sl_smn_cd02h(smn), .sl_bz_cd02h(bzs),
       .fcr(fcr[2*k +: 2]),
-      .sm_cd02h(sm[k*4*DEC_W_SM +: 4*DEC_W_SM]), .smn_cd02h(smn[k]), .bz_cd01h(bzs[k]), .kx_cd02h(kx[k]), .qs_cd02h(qs[k*DEC_W_QS +: DEC_W_QS]), .xn_cd01h(xn[k*DEC_W_XN +: DEC_W_XN]),
+      .sm_cd02h(sm[k*4*DEC_W_SM +: 4*DEC_W_SM]), .smn_cd02h(smn[k*DEC_NSN +: DEC_NSN]), .bz_cd02h(bzs[k]), .kx_cd02h(kx[k]), .qs_cd02h(qs[k*DEC_W_QS +: DEC_W_QS]), .xn_cd01h(xn[k*DEC_W_XN +: DEC_W_XN]),
       .hd_cd02h(hd[k*NH*WE +: NH*WE]),
       .hw_cd02h(hw[k*NH*ccv_params_pkg::CCV_W_WARP_ID +: NH*ccv_params_pkg::CCV_W_WARP_ID]),
       .hcnt_cd02h(hcnt[4*k +: 4]), .ne_cd02h(ne[k])
@@ -136,7 +137,7 @@ module dec_tbtop
   // (pso) and dec_emit's flag, and the map it selects equals the one slot
   // k selects for itself. Its control, CCV_CTL_DEC_COPYX (a build), swaps
   // candidates 0 and 1 in slot 2's copy of slot 1's (group 0).
-  localparam int NRG = 8;
+  localparam int NRG = DEC_NRG;
   logic [3:0] cqe [NT];
   for (genvar k = 0; k < NT; k++) begin : g_cqe
     assign cqe[k] = {g_s[k].u_slot.pso_cd02h[2], g_s[k].u_slot.pso_cd02h[1],
@@ -159,7 +160,7 @@ module dec_tbtop
     end
     logic [NRG-1:0] eqe;
     for (genvar g = 0; g < NRG; g++) begin : g_ge
-      assign eqe[g] = u_emit.g_rx[k].g_gr[g].cq_cd02h == cqe[k];
+      assign eqe[g] = u_emit.g_rx[k].g_gr[g].cn_cd02h == cqe[k];
     end
     assign rxs[NT][k] = eqe == '1 && u_emit.smv_cd02h[k*DEC_W_SM +: DEC_W_SM] == g_s[k].u_slot.smi_cd02h;
     // The bin: dec_emit's selection of slot k's candidate, the slot offering head 0.

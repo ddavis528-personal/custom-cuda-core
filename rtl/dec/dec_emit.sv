@@ -98,7 +98,7 @@ module dec_emit
   // clear, head state and x_new (the busy and arrival terms), and its
   // offered heads' entries, flopped here at X2's edge.
   input  logic [NT*4*DEC_W_SM-1:0] sm_cd02h,     // slot k's candidate c at [(k*4+c)*DEC_W_SM +: DEC_W_SM]
-  input  logic [NT-1:0]            smn_cd02h,    // and whether it offers none
+  input  logic [NT*DEC_NSN-1:0]    smn_cd02h,    // and whether it offers none (DEC_NSN copies)
   input  logic [NT-1:0]            kx_cd02h,
   input  logic [NT*DEC_W_QS-1:0]   qs_cd02h,
   input  logic [NT*DEC_W_XN-1:0]   xn_cd01h,
@@ -229,7 +229,18 @@ module dec_emit
   // under the selection's gate).
   logic [NT*DEC_W_SM-1:0] smv_cd02h;
   dec_sel_t sel_cd02h;
-  assign sel_cd02h = dec_sel(ptr_cd02h, ct_cd02h, fl_cd02h, old_cd02h, smv_cd02h);
+  // fv: a standing flag with its head 0 still there, from the flag and
+  // candidate 1's v0 (a standing flag pops nothing, so its slot's copies
+  // select candidate 1; dec_sel), not through the select.
+  logic [NT-1:0] fv_cd02h;
+  for (genvar k = 0; k < NT; k++) begin : g_fv
+    dec_sm_t c1_cd02h, sv_cd02h;
+    assign c1_cd02h = sm_cd02h[(k*4 + 1)*DEC_W_SM +: DEC_W_SM];
+    assign sv_cd02h = smv_cd02h[k*DEC_W_SM +: DEC_W_SM];
+    assign fv_cd02h[k] = fl_cd02h[k] && !smn_cd02h[k*DEC_NSN] && c1_cd02h.v0;
+    `CCV_ASSERT(dec_emit_fv, fv_cd02h[k] == (fl_cd02h[k] && sv_cd02h.v0))
+  end
+  assign sel_cd02h = dec_sel(ptr_cd02h, ct_cd02h, fv_cd02h, old_cd02h, smv_cd02h);
 
   // bz: the next selection may offer something (a slot's queue holds
   // unselected entries, or X1 or a receiver an instruction).
@@ -285,29 +296,41 @@ module dec_emit
   // loaded from this module's selection under its gate (sl_en: as fl, so
   // each copy equals fl and the slot's pso; the copies' checker in ccv_dec
   // holds them to it). The slot's none (smn) zeroes the candidate.
-  localparam int NRG = 8;
-  localparam int GR = (DEC_W_SM + NRG - 1) / NRG;
+  localparam int NRG = DEC_NRG;
+  localparam int GR = DEC_GR;
   for (genvar k = 0; k < NT; k++) begin : g_rx
-    logic [3:0] cqn_cd02h;
-    assign cqn_cd02h = {sel_cd02h.pop[k*3 + 2], sel_cd02h.pop[k*3 + 1],
-                        sel_cd02h.pop[k*3] && sel_cd02h.flag[k], sel_cd02h.pop[k*3] && !sel_cd02h.flag[k]};
-    dec_sm_t sms_cd02h;
+    (* keep *) dec_sm_t sms_cd02h;     // the candidate selected, before the none
     for (genvar g = 0; g < NRG; g++) begin : g_gr
       localparam int LR = g*GR;
       localparam int HR = (g + 1)*GR > DEC_W_SM ? DEC_W_SM : (g + 1)*GR;
-      (* keep *) logic [3:0] cq_cd02h;
+      // The copy: the pop and the flag apart (their AND here, not on the
+      // selection's path into the flops).
+      (* keep *) logic [2:0] cp_cd02h;
+      (* keep *) logic cf_cd02h;
       always_ff @(posedge dec_core_clk) begin
-        if (sl_en_cd02h) cq_cd02h <= rst_r02h ? 4'b0001 : cqn_cd02h;
+        if (sl_en_cd02h) begin
+          cp_cd02h <= rst_r02h ? 3'b001 : sel_cd02h.pop[k*3 +: 3];
+          cf_cd02h <= !rst_r02h && sel_cd02h.flag[k];
+        end
       end
       logic [3:0] cn_cd02h;
-      assign cn_cd02h = {4{!smn_cd02h[k]}} & cq_cd02h;
+      assign cn_cd02h = {cp_cd02h[2], cp_cd02h[1], cp_cd02h[0] && cf_cd02h, cp_cd02h[0] && !cf_cd02h};
       assign sms_cd02h[HR-1:LR] =
         ({(HR-LR){cn_cd02h[0]}} & sm_cd02h[(k*4 + 0)*DEC_W_SM + LR +: HR - LR]) |
         ({(HR-LR){cn_cd02h[1]}} & sm_cd02h[(k*4 + 1)*DEC_W_SM + LR +: HR - LR]) |
         ({(HR-LR){cn_cd02h[2]}} & sm_cd02h[(k*4 + 2)*DEC_W_SM + LR +: HR - LR]) |
         ({(HR-LR){cn_cd02h[3]}} & sm_cd02h[(k*4 + 3)*DEC_W_SM + LR +: HR - LR]);
     end
-    assign smv_cd02h[k*DEC_W_SM +: DEC_W_SM] = (smn_cd02h[k] ? dec_sm_none('0) : '0) | sms_cd02h;
+    // The none, each copy of it over its own share of the bits.
+    logic [DEC_W_SM-1:0] smz_cd02h, smb_cd02h;
+    assign smz_cd02h = dec_sm_none('0);
+    assign smb_cd02h = sms_cd02h;
+    for (genvar q = 0; q < DEC_NSN; q++) begin : g_nn
+      localparam int LQ = q*DEC_W_SN;
+      localparam int HQ = (q + 1)*DEC_W_SN > DEC_W_SM ? DEC_W_SM : (q + 1)*DEC_W_SN;
+      assign smv_cd02h[k*DEC_W_SM + LQ +: HQ - LQ] =
+        smn_cd02h[k*DEC_NSN + q] ? smz_cd02h[HQ-1:LQ] : smb_cd02h[HQ-1:LQ];
+    end
   end
 
   // ---- The heads' entries (D15 (1)) -------------------------------------

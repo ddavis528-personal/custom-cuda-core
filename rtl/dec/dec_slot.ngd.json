@@ -44,10 +44,10 @@
       "why": "DEC rev 77 (i): the four candidate maps leave straight from their flops (cmp), so each receiver (the other dec_slots, dec_emit) may spend the 25 from the port selecting one with its own copies of this slot's pop and flag."
     },
     "smn_cd02h": {
-      "required": 2.0,
-      "by": "EI (FA's DEC rev 77 (i), EI-33)",
+      "required": 0.0,
+      "by": "EI (FA's DEC rev 80 (3), EI-35)",
       "date": "2026-12-20",
-      "why": "DEC rev 77 (i): whether this slot offers none, the OR of two flops (ptp, the clear's kal4); each receiver gates its candidate select with it, so it leaves by 2 for the receiver's 23."
+      "why": "DEC rev 80 (3): whether this slot offers none, DEC_NSN kept copies, each its own flop (smf, loaded with ptp's and the clear's next value), straight out; each receiver applies one copy to a quarter of the map it selects, so it may spend the 25 from the port."
     },
     "sl_sm_cd02h": {
       "arrival": 0.0,
@@ -56,10 +56,10 @@
       "why": "DEC rev 77 (i): each other slot's four candidate maps, straight from that dec_slot's flops (0.0 out), selected here by this module's own copies of its pop and flag, then this module's selection copy, so the connection is within the 25 from the sender's flops."
     },
     "sl_smn_cd02h": {
-      "arrival": 2.0,
-      "by": "EI (FA's DEC rev 77 (i), EI-33)",
+      "arrival": 0.0,
+      "by": "EI (FA's DEC rev 80 (3), EI-35)",
       "date": "2026-12-20",
-      "why": "DEC rev 77 (i): each other slot's none, out by 2 (the OR of two of its flops), into the candidate select here, so the connection is within the 25."
+      "why": "DEC rev 80 (3): each other slot's none, its DEC_NSN copies straight from that dec_slot's flops (0.0 out), each over a quarter of the map selected here, so the connection is within the 25 from the sender's flops."
     }
   }
 }
