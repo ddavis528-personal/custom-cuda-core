@@ -26,19 +26,19 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   hollow lane-swap --mutate fixed (site c03->c07); check-top.sh reads
   wiring controls without the pipefail/grep -q SIGPIPE trap.
 - ti-mon = /home/user/ti-mon, branch ti-mon (backup gate-scratch/TI-mon):
-  016786e49 MONITOR flip (OI-465): new UopClass kMonitor (16th, cls 15),
-  control class, serial 8, like bar.init; nsrc stays 0 (operands + mem_op
-  6 arm follow MIU). Merged OI 45ef5ac6f (carries 0a5b2cd4f). No kernel
-  issues MONITOR (only gen-ops crosscheck covers it). Then on the same
-  branch: TI-884 controls (OI-450): assert --break park-idle-unmarked and
-  park-idle-hold in check-kernel (bin fet_park_idle; find the kernel).
-  Gate both, answer OI-465 + OI-450 (ring OI; SI for kind 6).
+  merged OI 45ef5ac6f; MONITOR flip 016786e49 REVERTED (cf3963f10): it
+  fails wait (35 checks; serial 8 + rs_rcu issues to RCU, no R kind).
+  TI-946 (rev 933, rung OI): OI picks (a) barNop for kSerMonitor
+  (recommended) or (b) RCU no-op kind (RI). Re-apply 016786e49 after.
+  TI-884 controls (OI-450) in check-kernel: wait under CCV_RAU_DEMOTE=occmo3
+  + CCV_OOE_CONFIG=demote_barrier=5 demotes 2; park-idle-unmarked demote 0;
+  park-idle-hold FA-30 CHECK. Gating; then answer OI-450 (ring OI).
 - SW route FYI (no reply): RA 272, RI-122 (waits on SFU batch merge),
   RI-123.
 - Queued: DI-276 (2); FA-34; ti-ops SFU batch (TI-845, then
   CCV_SFU_LANES 4 after OI's merge, OI-431 (c)); ti-rs (PI-32); TI-840,
   TI-885, TI-881, TI-844, FA-10; AR 572.
-- Register: TI tab's last row TI-945 at rev 932. Next TI-946.
+- Register: TI tab's last row TI-946 at rev 933. Next TI-947.
 
 ## Next, in order (session task list mirrors this)
 1. CLAUDE.md start lines: LANE (RA, docs/lane-arch.md) and SYU (SA,

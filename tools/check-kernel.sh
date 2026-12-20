@@ -254,6 +254,10 @@
 #   a warp demoted while held at its wait    fet-ignore-held (transp4,
 #     steps back to the wait and asks again     CCV_RAU_CONCURRENT=1): it
 #     (MI-4 (B); TI-40)                         reads unmade stores
+#   a wait parking every live lane carries   park-idle-unmarked (wait,
+#     the parked idle mark, and OOE starts      demote_barrier=5): no
+#     the demotion timer at its retire          demotion; park-idle-hold
+#     (FA-30, OA 711; TI-884)                   (wait): OOE refuses it
 #   a parked warp is restored, resumes at     pca-row-order (swap): it ends
 #     its boundary and ends as ccv-sim         wrong; early-restore-done
 #     does (TI-24)                             (swap): RCU refuses the read
@@ -1324,6 +1328,35 @@ ctl held-over-r "^CHECK ooe: warp [0-9]* holds [0-9][0-9]* slots past its held w
 ctl borrow-partial "^CHECK ooe: warp 0 holds 8 decode-queue slots, over its share outside a borrow (TI-46 (b))"
 ctl warp-cap "^CHECK ooe: warp [0-9]*'s uop refused for a per-warp reason"
 ctl slots-one "^CHECK fet: ATOM_[A-Z_]*'s slots 1, the crack's 2 (ops.json slots, TI-836)"
+# The parked idle mark (FA-30, OA 711; TI-884, OI-450): wait's two timed
+# waits park every live lane, so FET marks each all_waiting and final_exit,
+# and OOE starts the barrier demotion timer at its retire. demote_barrier=5
+# lets the timer fire inside the park, and CCV_RAU_DEMOTE=occmo3 (the
+# default, off in this script) lets RAU act on it: the clean run demotes
+# both, restores them and ends == ccv-sim.
+#   park-idle-unmarked: no mark, no timer, no demotion
+#   park-idle-hold: all_waiting alone, the converged hold, which OOE refuses
+#     on a timed wait
+for b in "" park-idle-unmarked park-idle-hold; do
+  CCV_RAU_DEMOTE=occmo3 CCV_OOE_CONFIG=demote_barrier=5 "$SKEL" --kernel build/oracle/wait/oracle.jsonl ${b:+--break $b} \
+    --cycles 20000 >"$B/kernel_${b:-park-idle}.log" 2>&1
+done
+# A restored warp parks again, so fet_park_idle counts 3 here (2 without
+# the demotions); the claim is the two demotions.
+w=$(ok "$B/kernel_park-idle.log"); d=$(field "$B/kernel_park-idle.log" demote)
+n=$(cover "$B/kernel_park-idle.log" fet_park_idle)
+if [ -z "$w" ] && [ "$d" = 2 ] && [ "${n:-0}" -ge 2 ]; then
+  say "wait, demote_barrier=5: the parked idle mark starts the timer" "PASS (demote=2, fet_park_idle=$n)"
+else
+  bad "wait, demote_barrier=5: the parked idle mark starts the timer" "${w:-demote=$d, want 2; fet_park_idle=${n:-0}}"
+fi
+d=$(field "$B/kernel_park-idle-unmarked.log" demote)
+if [ "$d" = 0 ]; then
+  say "--break park-idle-unmarked: no timer, no demotion" "PASS (demote=0)"
+else
+  bad "--break park-idle-unmarked" "went unnoticed: demote=$d, want 0"
+fi
+ctl park-idle-hold "^CHECK ooe: FA-30: warp [0-9]*'s timed wait (serial [67]) carries all_waiting without final_exit"
 # A demotion's rewind beat clears held-ahead (OA's revs 265, 270): every
 # warp of transp4 demoted at cycle 760, three of them held at the converged
 # wait, then restored. held-no-clear keeps it set, and the restored warps,
