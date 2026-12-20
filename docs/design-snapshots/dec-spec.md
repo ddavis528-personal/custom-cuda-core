@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=79 exported=2026-12-20 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 79 on 2026-12-20 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=80 exported=2026-12-20 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 80 on 2026-12-20 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # DEC — decode
 
@@ -532,6 +532,13 @@ D15 wins over D13 items 1, 4, 6, 7 and 9, and over D14 item 2. EI’s data: chec
 - **No change to the schedule.** Both cuts are structural, so cycles must not move. A change in any cycle count, in S1, the 74 kernels or the single-warp set, is a bug in the cut, not a cost to rule on.
 - **Still no budget, waiver or added latency** (rev 76 (a) and (c) stand). If (i) and (ii) together do not reach 25, EI brings the number and FA takes it to AR before any of those.
 - **Bins:** rev 76’s p+3 bins go with b2. Add a bin for a receiver selecting each of the four candidates, and the copy-equivalence assertion’s negative control (one copy forced wrong must fail).
+
+**(i) measured; the loop goes to AR (EI-34; FA-38; FA, 2026-12-20).** (i) is built and correct: no cycle moved, and the copy checks and the four candidate bins pass. It takes the loop from about 32 NGD to 28.5 (dec\_slot) and 29.2 (dec\_emit) flop to flop. Without the fanout term those are 22.4 and 24.7, so what remains is mostly fanout. The loop is now the receiver’s select (5), two composition levels (8–9), the pop by the flags’ count (about 5), and the copies’ fanout. (ii) cannot be built as written. A pair’s candidates exist only at X1’s end, in two modules, and composing them at X2 is as deep as what it replaces. It is withdrawn.
+
+- **Keep (i).** It lands on EI’s branch as the base for what follows.
+- **The in-scope fixes, measured next:** smn’s fanout (about 200 through one inverter), the copies storing pop and flag apart, and per-group copies of the slot’s own none. EI estimates 1–2 NGD each. The fanout split (28.5 against 22.4) says to look hard at fanout first: replicate any high-fanout point whose cone is narrow.
+- **Priced in the model, not built:** two cuts that move cycles, each of which removes a composition level. (α) m2 from a flop: p+2 and p+3 send against the previous cycle’s composition of p+1 and p+2, and hold a cycle when it is stale. (β) The walk capped at two slots a cycle. For each, EI reports S1, the 74 kernels, single-warp and multi-warp, and the loop’s NGD from the RTL estimate.
+- **To AR now, as FA-38.** Rev 76 and 77 rule out a budget, a waiver and added latency at FA’s level, and both (α) and (β) add cycles. If the in-scope fixes do not reach 25, AR chooses among: (α) or (β) at their measured cost, under Daniel’s S1 bar; a declared exception for the residual over 25; or a structural option AR names. FA recommends the cheapest that holds the rules: a cut that costs S1 0.2% or less, otherwise the exception.
 
 **Contracts set before the block's session (AR, 2026-10-23).**
 
