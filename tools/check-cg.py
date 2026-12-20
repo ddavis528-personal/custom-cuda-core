@@ -3,7 +3,8 @@
 
     tools/check-cg.py              every unit, the waivers, the ratchet
     tools/check-cg.py --selftest   the negative controls (test/cg/fixtures/)
-    tools/check-cg.py --unit NAME  one unit, every group listed
+    tools/check-cg.py --unit NAME  one unit, every group listed, with its module
+                                   budget and the block read (EI, re TI-913)
 
 The rules are docs/rtl-coding-style.md, "Local clock gating":
 
@@ -110,6 +111,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -611,23 +613,49 @@ def as_unit(name, heavy=None, lock=None):
         _TLS.unit = prev
 
 
-def build_jobs(avail=None):
+# g++'s memory per byte of the largest generated C++ file it compiles, with
+# margin (IN, 2026-12-20): ooe_decq_pay_fill's harness, its largest file
+# 9.75 MB, peaked at 4952 MiB at -j1 (about 510x); RI-10's 19 MB rcu file took
+# g++ past 13.6 GB at -O0 (over 715x). At -j4 on 15 GB free, four of
+# ooe_decq_pay_fill's 9 MB files were killed for memory, alone and in the gate,
+# twice. clang++ built the same harness in 735 MiB, and RI-10's in 610 MiB, so
+# a clang++ build stays at light_rss_max_mib a job.
+GXX_BYTES_PER_SRC_BYTE = 1000
+
+
+def cxx_job_mem(hd, cxx="g++"):
+    """The memory one parallel C++ job of the harness in `hd` may take: the
+    light limit, or for g++ GXX_BYTES_PER_SRC_BYTE times its largest .cpp,
+    whichever is more."""
+    if cxx != "g++":
+        return LIGHT_RSS_MAX
+    try:
+        big = max((os.path.getsize(os.path.join(hd, f)) for f in os.listdir(hd)
+                   if f.endswith(".cpp")), default=0)
+    except OSError:
+        big = 0
+    return max(LIGHT_RSS_MAX, GXX_BYTES_PER_SRC_BYTE * big)
+
+
+def build_jobs(avail=None, per_job=None):
     """Parallel C++ jobs for a replay harness's build: jobs() while this
     thread's unit holds the heavy lock exclusive, so nothing runs beside it,
     else 1, as every other unit shares the cores with jobs() - 1 more. Capped
-    at one job per light_rss_max_mib of MemAvailable, the most one light
-    unit's command may take (IN, task 29: ooe_rs's harness, 74 files, took
-    227 s of g++ at -j1 and 73 s at -j4, its tree peaking at 3242 MiB; the
-    heavy units ran one core of four for most of check-cg's wall time)."""
+    at one job per `per_job` of MemAvailable (cxx_job_mem: the light limit,
+    the most one light unit's command may take, or more for g++ on a large
+    file; IN, task 29: ooe_rs's harness, 74 files, took 227 s of g++ at -j1
+    and 73 s at -j4, its tree peaking at 3242 MiB; the heavy units ran one
+    core of four for most of check-cg's wall time)."""
     if not getattr(_TLS, "alone", False):
         return 1
+    per_job = max(LIGHT_RSS_MAX, per_job or 0)
     if avail is None:
         try:
             avail = next(int(l.split()[1]) << 10 for l in open("/proc/meminfo")
                          if l.startswith("MemAvailable:"))
         except (OSError, StopIteration, ValueError):
             return 1
-    return max(1, min(jobs(), avail // LIGHT_RSS_MAX))
+    return max(1, min(jobs(), avail // per_job))
 
 
 def time_lines(top=6):
@@ -2058,7 +2086,8 @@ class Unit:
         # clang++ takes --timing's coroutines from C++20, with no flag.
         # All -O0 (RI-70): the precompiled header carries __OPTIMIZE__, so
         # the three levels must agree, and at -O1 the two 16 MB files took
-        # 385 s of rcu_bank_slice_k2's 650 s for a replay -O0 runs in 2-4 s;
+        # 385 s of rcu_bank_slice_k2's 650 s (a unit since retired: K is the
+        # strap ksec_cr00h, RI-125) for a replay -O0 runs in 2-4 s;
         # every scenario's .obs matched -O1's byte for byte.
         return ["CXX=clang++", "CFG_CXXFLAGS_STD=-std=c++20", "CFG_CXXFLAGS_COROUTINES=",
                 "OPT_FAST=-O0", "OPT_SLOW=-O0", "OPT_GLOBAL=-O0"]
@@ -2183,7 +2212,7 @@ endmodule
         if r.returncode:
             raise SystemExit("check-cg: unit %s: harness build failed:\n%s"
                              % (self.name, (r.stdout + r.stderr)[-2000:]))
-        bj = build_jobs()
+        bj = build_jobs(per_job=cxx_job_mem(hd, self.spec.get("replay_cxx", "g++")))
         r = run(["make", "-C", hd, "-f", "Vcg_tb.mk", "-j", str(bj)] + self.replay_make())
         if r.returncode:
             raise SystemExit("check-cg: unit %s: harness build failed:\n%s"
@@ -2191,11 +2220,17 @@ endmodule
         self.harness_bin = os.path.join(hd, "cg_tb")
 
     def traces(self, vcds):
-        """Port snapshots per scenario, from the bench's VCDs."""
+        """Port snapshots per scenario, from the bench's VCDs. A strap
+        (Daniel, 2026-12-19) holds one value from the first reset on, as its
+        tie does: a trace that moves it measures no instance."""
         out = {}
         ports = sorted(set(self.nl.inputs()) | set(self.nl.outputs()))
+        held = straps(self.module, STRAPS_GIVEN) & set(self.nl.inputs())
         for sc, vcd in vcds.items():
             out[sc] = read_vcd(vcd, self.spec["bench"]["scope"], ports, self.spec["clock"])
+            for p, n in strap_moves(out[sc], held, self.spec.get("reset")):
+                self.errors.append("strap %s changes in scenario %s's trace (%d values): "
+                                   "a strap is tied, one value a run" % (p, sc, n))
         return out
 
     def replay(self, traces):
@@ -2617,11 +2652,12 @@ def source_findings(u, resets=None):
     that module cannot know it. RST-1: the reset port reaches nothing but the
     D pins of plain flops that capture it; every use of reset is from those."""
     nl, out = u.nl, []
+    tied = DFT_PINS | straps(u.module, STRAPS_GIVEN)     # straps: Daniel, 2026-12-19
     for key, g in sorted(nl.groups.items(), key=lambda kv: kv[1].name):
         if not g.gated:
             continue
         ins = nl.cone_inputs(g.e) | (nl.cone_inputs(g.r) if g.kind == "ER" else set())
-        ins -= DFT_PINS     # scan_en, test_en: tied off, by name alone (Daniel, 2026-11-28)
+        ins -= tied     # scan_en, test_en: tied off, by name alone (Daniel, 2026-11-28)
         if ins:
             f = Finding("CG-5", u.module, g.best,
                         "enable of %s comes from input %s, not only from the module's "
@@ -2630,7 +2666,7 @@ def source_findings(u, resets=None):
             f.inputs, f.cone = set(ins), getattr(g, "depth", None)
             out.append(f)
     for c, en in sorted(nl.icgs):
-        ins = nl.cone_inputs(en) - DFT_PINS
+        ins = nl.cone_inputs(en) - tied
         if ins:
             f = Finding("CG-5", u.module, {c}, "ICG %s's enable comes from input %s, not "
                         "only from the module's own flops" % (c, ", ".join(sorted(ins))), u.name)
@@ -3339,11 +3375,75 @@ def reset_global(units, blocks):
     return lines
 
 
-def partitions(modules):
+INTERIM_SUMS = os.path.join(ROOT, "tools", "interim-sums.json")
+
+
+def interim_sums(path=None):
+    """(entries, fails) from tools/interim-sums.json (MA 630, DI-272): the
+    interim tops whose block sums an architect has ruled on, {"<block>":
+    {"by": "<the ruling>", ...}}. A listed interim top joins the block sums
+    and the block read; an unlisted one stays out (OA 522)."""
+    path = path or INTERIM_SUMS
+    if not os.path.exists(path):
+        return {}, []
+    try:
+        d = json.load(open(path))
+    except ValueError as e:
+        return {}, ["%s: not JSON: %s" % (os.path.relpath(path, ROOT), e)]
+    d = {k: v for k, v in d.items() if not k.startswith("_")}
+    fails = ["%s: %s cites no ruling (\"by\": the architect's row that ruled its sums)"
+             % (os.path.relpath(path, ROOT), b) for b, v in sorted(d.items())
+             if not isinstance(v, dict) or not str(v.get("by", "")).strip()]
+    return {b: v for b, v in d.items() if isinstance(v, dict) and str(v.get("by", "")).strip()}, fails
+
+
+def summed(interim, listed):
+    """Whether a block top joins the block sums: an assembled top always, an
+    interim one only when tools/interim-sums.json lists it."""
+    return not interim or listed
+
+
+def interim_sums_check(sums, state):
+    """(fails, lines) for the listed interim tops. state maps a block to True
+    (its top is interim), False (its top is assembled: the entry is spent,
+    and refused until removed) or None (no ccv_<block> in rtl/ yet)."""
+    fails, lines = [], []
+    for b in sorted(sums):
+        st = state.get(b)
+        if st is None:
+            lines.append("interim sums: %s listed (%s), but rtl/ holds no ccv_%s yet"
+                         % (b, sums[b]["by"], b))
+        elif st:
+            lines.append("interim sums: ccv_%s, an interim top, summed per module over its "
+                         "children (%s)" % (b, sums[b]["by"]))
+        else:
+            fails.append("tools/interim-sums.json lists %s, but ccv_%s lists no test port: it "
+                         "is an assembled block, summed anyway, so drop the entry" % (b, b))
+    return fails, lines
+
+
+def interim_state(modules=None):
+    """{block: True, False or None} for every block that tools/interim-sums.json
+    lists: whether its top in rtl/ is interim (see interim_sums_check)."""
+    sums, _ = interim_sums()
+    defined = {}
+    for path in sorted(glob.glob(os.path.join(ROOT, "rtl", "**", "*.sv"), recursive=True)):
+        rel = os.path.relpath(path, ROOT)
+        if rel.startswith(DESIGN_SKIP):
+            continue
+        for _, _, n, _ in lint.module_spans(lint.strip_comments(open(path).read())):
+            defined[n] = rel
+    return {b: (links.interim_top(os.path.join(ROOT, os.path.dirname(defined["ccv_%s" % b])), b)
+                if "ccv_%s" % b in defined else None) for b in sums}
+
+
+def partitions(modules, sums=None):
     """The blocks with RTL, each as (name, top, files, blackboxes): a block
     whose top, ccv_<block>, is written by hand rather than generated as a
     stub. The partition is its hardening wrapper, the block and its
-    repeaters, where one is generated. Today every block top is a stub."""
+    repeaters, where one is generated. An interim top joins only when
+    tools/interim-sums.json lists it (MA 630)."""
+    sums = interim_sums()[0] if sums is None else sums
     blocks = json.load(open(os.path.join(ROOT, "params", "blocks.json")))
     names = [b["name"] for b in (blocks["blocks"] if isinstance(blocks, dict) else blocks)]
     files, defined = [], {}
@@ -3359,8 +3459,11 @@ def partitions(modules):
         if "ccv_%s" % b not in defined:
             continue
         # An interim top (its ccv_<b>.tp.txt lists a test port) is no
-        # assembled block yet: OA 522 keeps it out of the block sums.
-        if links.interim_top(os.path.join(ROOT, os.path.dirname(defined["ccv_%s" % b])), b):
+        # assembled block yet: OA 522 keeps it out of the block sums, unless
+        # an architect has ruled its sums per module over its children and
+        # tools/interim-sums.json lists it (MA 630, DI-272).
+        if not summed(links.interim_top(os.path.join(ROOT, os.path.dirname(defined["ccv_%s" % b])), b),
+                      b in sums):
             continue
         wrap = os.path.join("rtl", "top", "wrap", "ccv_%s_w.sv" % b)
         top = "ccv_%s_w" % b if os.path.exists(os.path.join(ROOT, wrap)) else "ccv_%s" % b
@@ -3603,6 +3706,45 @@ def arrival(module, port, arrivals=None):
                              for vs in [v if isinstance(v, list) else [v]]
                              if any("arrival" in x for x in vs)}
     return _ARRIVALS[module].get(port, NGD_DEFAULT_ARRIVAL)
+
+
+_STRAPS = {}
+
+
+def straps(module, given=None):
+    """The module's straps (Daniel, 2026-12-19): inputs its <module>.ngd.json
+    declares {"strap": true}, each tied to a constant by every parent
+    (check-ngd's strap_ties). A tied constant is no other module's logic, so
+    it may reach an enable (CG-5), as scan_en and test_en do. `given`
+    ({module: set}) overrides the files (the selftest's)."""
+    if given is not None and module in given:
+        return set(given[module])
+    if module not in _STRAPS:
+        out = set()
+        for f in glob.glob(os.path.join(ROOT, "rtl", "**", module + ".ngd.json"), recursive=True):
+            for n, v in json.load(open(f)).get("ports", {}).items():
+                if isinstance(v, dict) and v.get("strap") is True:
+                    out.add(n)
+        _STRAPS[module] = out
+    return _STRAPS[module]
+
+
+STRAPS_GIVEN = None     # the selftest's {module: straps}
+
+
+def strap_moves(snaps, held, reset=None):
+    """[(strap, values)] for each strap in `held` that takes more than one
+    value in a trace's snapshots from the first reset on (all of them with
+    no reset): a tied port holds one."""
+    rname, neg = (reset.lstrip("!"), reset.startswith("!")) if reset else (None, False)
+    first = next((k for k, x in enumerate(snaps)
+                  if not rname or bool(x.get(rname, 0)) != neg), len(snaps))
+    out = []
+    for p in sorted(held):
+        vals = {x.get(p, 0) for x in snaps[first:]}
+        if len(vals) > 1:
+            out.append((p, len(vals)))
+    return out
 
 
 def cg5_waiver_refusal(w, f, arrivals=None):
@@ -3872,6 +4014,50 @@ def report(u, verbose):
             u.icg_depth.get(c, 0.0), " ".join(cells), c, ", ".join(fan[c]) or "nothing"))
 
 
+def unit_policy(findings, modules, units, waivers, ratchet, fratchet):
+    """policy() over a --unit run (EI, re TI-913): the unit's module budget,
+    then the waivers and ratchet entries of its module. A finding left open
+    fails, as it would in the full run. What only the other units of the
+    module can settle (a waiver or a ratchet entry this unit does not use)
+    is a note, not a failure: the full run decides it. Returns the
+    failures, the budget's lines and the notes."""
+    um = {u.module for u in units}
+    fails, lines = policy(findings, {m: v for m, v in modules.items() if m in um}, units,
+                          [w for w in waivers if w.get("module") in um],
+                          {m: v for m, v in ratchet.items() if m in um},
+                          fratchet={m: v for m, v in fratchet.items() if m in um})
+    hard, notes = [], []
+    for f in fails:
+        if f.startswith("ratchet:") or "excuses nothing" in f:
+            notes.append("note (the full run decides, over every unit of the module): " + f)
+        else:
+            hard.append(f)
+    return hard, lines, notes
+
+
+def block_reads(modules, parts=None):
+    """The gate's block read (partitions, Structure), as the full run makes
+    it for the block budget and RST-2: every design file under rtl/, less
+    DESIGN_SKIP, read together for each assembled block. A file a unit reads
+    with its own list can still break it (EI, re TI-913: dec_slot imported
+    ccv_ops_pkg, which lives in rtl/generated/, with no include), so a --unit
+    run makes it too. Returns its lines and its failures."""
+    parts = partitions(modules) if parts is None else parts
+    if not parts:
+        return ["block read: no block assembled yet, so none is read"], []
+    lines, fails = [], []
+    for name, top, files, bbs in parts:
+        try:
+            structure("blk_" + name, top, files, bbs)
+            lines.append("block read: %s (%s, %d files) elaborates" % (name, top, len(files)))
+        except SystemExit as e:
+            err = [l for l in str(e).splitlines() if "ERROR" in l][:3] or str(e).splitlines()[:3]
+            fails.append("block read: %s (%s) fails, as the full run's would: %s; a design file "
+                         "that imports a package under rtl/generated/ includes it first "
+                         "(gen-ops.py's guard)" % (name, top, " | ".join(err)))
+    return lines, fails
+
+
 def unmeasured(units):
     """A unit its bench could not run fails rather than being skipped: every
     scenario is checked traffic (DA, 2026-10-21), so a bench that fails one
@@ -3918,19 +4104,36 @@ def main_check(only=None, verbose=False):
                 u.name, rlat[u.name], "its deepest endpoints" if off else "every endpoint"))
     aratchet = load(ARRAY_RATCHET, "instances")
     if only:
+        # What the full run holds this unit to beyond its own measures (EI,
+        # re TI-913): its module's budget, waivers and ratchet entries, and
+        # the block read. Both had reached the gate first on dec_slot.
+        # The source findings cover every design module (form_check); a unit
+        # run answers for its own.
+        findings = [f for f in findings if f.module in {u.module for u in units}]
+        pfails, plines, notes = unit_policy(findings, modules, units, waivers, ratchet,
+                                            fratchet)
         for f in findings:
-            print("    " + str(f))
+            print("    %s%s" % (str(f), "" if f.status == "open" else "  [%s]" % f.status))
         afails, alines = array_ratchet(units, {m: v for m, v in aratchet.items()
                                                if m in {u.module for u in units}})
         _, mlines, _ = array_metrics(array_parts(units))
-        for l in alines + mlines:
+        blines, bfails = block_reads(modules)
+        for l in alines + mlines + [l.strip() for l in plines] + notes + blines:
             print("  " + l)
-        for f in afails:
+        shown = {str(f) for f in findings}
+        for f in afails + [x for x in pfails if x not in shown] + bfails:
             print("    " + f)
-        return 1 if unmeasured(units) or afails else 0
+        print("  unit %s: %s" % (only, "FAIL" if unmeasured(units) or afails or pfails or bfails
+                                  else "passes what the full run holds it to, its block "
+                                       "budget and the other units aside"))
+        return 1 if unmeasured(units) or afails or pfails or bfails else 0
     parts = partitions(modules)
     fails, lines = policy(findings, modules, units, waivers, ratchet, parts=parts,
                           fratchet=fratchet)
+    sums, ifails = interim_sums()
+    more, ilines = interim_sums_check(sums, interim_state())
+    fails += ifails + more
+    lines += ilines
     afails, alines = array_ratchet(units, aratchet)
     _, mlines, mfails = array_metrics(array_parts(units, parts))
     fails += afails + mfails
@@ -4401,6 +4604,10 @@ def heavy_selftest(expect):
             with as_unit("fx_h1", heavy, lock):
                 got["heavy"] = build_jobs(big)
                 got["short"] = build_jobs(2 * LIGHT_RSS_MAX + 1)
+                # A g++ job on a large file takes more than the light limit.
+                got["wide"] = build_jobs(big, per_job=32 * LIGHT_RSS_MAX)
+                got["huge"] = build_jobs(big, per_job=128 * LIGHT_RSS_MAX)
+                got["small"] = build_jobs(big, per_job=1)
             got["after"] = build_jobs(big)
             with as_unit("fx_l1", heavy, lock):
                 got["light"] = build_jobs(big)
@@ -4414,9 +4621,24 @@ def heavy_selftest(expect):
                 os.environ.pop("CCV_JOBS", None)
             else:
                 os.environ["CCV_JOBS"] = saved_jobs
-        expect(got == {"heavy": 3, "short": 2, "after": 1, "light": 1, "outside": 1, "unlocked": 1},
+        expect(got == {"heavy": 3, "short": 2, "wide": 2, "huge": 1, "small": 3,
+                       "after": 1, "light": 1, "outside": 1, "unlocked": 1},
                "harness build jobs %r: want every job for a heavy unit holding the lock "
                "alone, as memory allows, and one otherwise" % got)
+        # The per-job memory follows g++'s largest .cpp, never clang++'s
+        # (IN, 2026-12-20: ooe_decq_pay_fill's 9 MB files, four at once).
+        with tempfile.TemporaryDirectory() as td:
+            for f, n in (("a.cpp", 3 << 20), ("b.cpp", 9 << 20), ("c.h", 64 << 20)):
+                with open(os.path.join(td, f), "wb") as fh:
+                    fh.truncate(n)
+            mem = {"gxx": cxx_job_mem(td), "clang": cxx_job_mem(td, "clang++"),
+                   "none": cxx_job_mem(os.path.join(td, "missing"))}
+        expect(mem == {"gxx": max(LIGHT_RSS_MAX, GXX_BYTES_PER_SRC_BYTE * (9 << 20)),
+                       "clang": LIGHT_RSS_MAX, "none": LIGHT_RSS_MAX},
+               "harness job memory %r: want g++'s from its largest .cpp, the light "
+               "limit for clang++ and for no harness" % mem)
+        expect(GXX_BYTES_PER_SRC_BYTE * (9 << 20) > 4 * LIGHT_RSS_MAX,
+               "a 9 MB g++ file must count past four light jobs (ooe_decq_pay_fill)")
         saved_peak = dict(PEAK)
         with as_unit("fx_light", set(), lock):
             run([sys.executable, "-c", "b = bytearray(96 << 20); b[::4096] = b'x' * len(b[::4096])"])
@@ -4844,6 +5066,68 @@ def selftest():
     fails, _ = run_policy(("cg_fx_small",), [w_small])
     expect(any("excuses nothing" in x for x in fails),
            "a waiver for what a module budget takes was accepted")
+    # 13b. A --unit run (EI, re TI-913) holds the unit to its module's
+    #     budget as the full run does: within it passes, past it fails;
+    #     a waiver of the module the unit does not use is a note there, for
+    #     the full run to decide over every unit of the module.
+    def run_unit(mods_in, waivers=()):
+        fs = [f for f in findings() if f.module in mods_in]
+        return unit_policy(fs, mods, [x for x in allu if x.module in mods_in],
+                           [dict(w) for w in waivers], {}, {})
+    hard, _, notes = run_unit(("cg_fx_small",))
+    expect(not hard, "a --unit run failed a unit within its module budget: %s" % hard)
+    hard, _, _ = run_unit(("cg_fx_form",))
+    expect(any("CG-1 cg_fx_form" in x and "d_q" in x for x in hard),
+           "a --unit run passed a unit past its module budget")
+    hard, _, notes = run_unit(("cg_fx_good",), [w_stale])
+    expect(not hard and any("excuses nothing" in x for x in notes),
+           "a --unit run failed, or dropped, a waiver only the full run can judge: %s, %s"
+           % (hard, notes))
+    #     And to the block read: every design file read together, so a file
+    #     that imports a package the read does not list fails it, though
+    #     the module is in no block; with the package listed it elaborates.
+    imp = ["test/cg/fixtures/cg_fx_small.sv", "test/cg/fixtures/cg_fx_pkgimp.sv"]
+    _, rfail = block_reads({}, [("fx_imp", "cg_fx_small", imp, [])])
+    expect(any("fx_imp" in x and "cg_fx_pkg" in x for x in rfail),
+           "the block read passed a file whose package it does not read: %s" % rfail)
+    ok_l, rfail = block_reads({}, [("fx_imp_ok", "cg_fx_small",
+                                  ["test/cg/fixtures/cg_fx_pkg.sv"] + imp, [])])
+    expect(not rfail and ok_l, "the block read failed with the package listed: %s" % rfail)
+    # 13c. Interim sums (MA 630, DI-272): an interim top joins the block sums
+    #     only when tools/interim-sums.json lists it, with its ruling; an
+    #     assembled top always does. A listed top that is no longer interim
+    #     is a spent entry and fails; one not yet in rtl/ is a line.
+    expect(summed(False, False) and summed(True, True) and not summed(True, False),
+           "summed(): an unlisted interim top joins the sums, or a listed or assembled one "
+           "does not")
+    tmp = os.path.join(BUILD, "fx-interim-sums.json")
+    os.makedirs(BUILD, exist_ok=True)
+    with open(tmp, "w") as fh:
+        json.dump({"_note": "x", "ok": {"by": "MA 630"}, "noby": {"why": "x"}}, fh)
+    ent, ifl = interim_sums(tmp)
+    expect(set(ent) == {"ok"} and any("noby cites no ruling" in x for x in ifl),
+           "interim_sums: an entry with no ruling was taken: %s %s" % (ent, ifl))
+    more, il = interim_sums_check({"a": {"by": "r"}, "b": {"by": "r"}, "c": {"by": "r"}},
+                                  {"a": True, "b": False, "c": None})
+    expect(len(more) == 1 and "lists b" in more[0] and len(il) == 2,
+           "interim_sums_check: a spent entry passed, or a live or pending one failed: %s %s"
+           % (more, il))
+    #     And partitions() takes it: with every block listed, exactly the
+    #     tree's interim tops (ccv_<b>.tp.txt listing a port) join the blocks
+    #     an empty list gives; listed or not, an assembled top is there.
+    interim = set()
+    for tp in glob.glob(os.path.join(ROOT, "rtl", "**", "ccv_*.tp.txt"), recursive=True):
+        b = os.path.basename(tp)[len("ccv_"):-len(".tp.txt")]
+        if links.interim_top(os.path.dirname(tp), b):
+            interim.add(b)
+    blocks_now = json.load(open(os.path.join(ROOT, "params", "blocks.json")))
+    all_listed = {b["name"]: {"by": "fx"} for b in (blocks_now["blocks"] if isinstance(blocks_now, dict)
+                                               else blocks_now)}
+    p0 = {x[0] for x in partitions(None, {})}
+    p1 = {x[0] for x in partitions(None, all_listed)}
+    expect(p1 - p0 == interim and not (p0 & interim),
+           "partitions(): listing every block added %s, not the interim tops %s"
+           % (sorted(p1 - p0), sorted(interim)))
     # 14. The block budget: what the modules took counts against 2% of the
     #     block's flops, per instance. 8 of 520 holds; 13 of 269 does not.
     fx = ["test/cg/fixtures/%s.sv" % m for m in ("cg_fx_wide", "cg_fx_small")]
@@ -4973,6 +5257,27 @@ def selftest():
            "CG-5 missed the reset port in an enable")
     expect(has("CG-5", "cg_fx_src", "u_icg", sf), "CG-5 missed an ICG enabled from an input")
     expect(not has("CG-5", "cg_fx_src", "b_q", sf), "CG-5 flagged a gate on a flop")
+    #     A strap (Daniel, 2026-12-19) is a tied constant, no other module's
+    #     logic: in_v declared one, a_q's gate passes; the reset still reaches
+    #     d_q's. Undeclared (above) it is CG-5's. A trace that moves a strap
+    #     after the first reset is refused; before it, or held, it is not.
+    global STRAPS_GIVEN
+    keep_s, STRAPS_GIVEN = STRAPS_GIVEN, {"cg_fx_src": {"in_v"}}
+    try:
+        ss = source_findings(u)
+    finally:
+        STRAPS_GIVEN = keep_s
+    expect(not has("CG-5", "cg_fx_src", "a_q", ss) and has("CG-5", "cg_fx_src", "d_q", ss),
+           "a declared strap into an enable was CG-5's, or it excused the reset: %s"
+           % [str(f) for f in ss if f.rule == "CG-5"])
+    tr = [{"rst": 0, "k": 2}, {"rst": 1, "k": 5}, {"rst": 0, "k": 5}, {"rst": 0, "k": 5}]
+    expect(strap_moves(tr, {"k"}, "rst") == [], "a strap set before the first reset, then "
+           "held, was refused: %s" % strap_moves(tr, {"k"}, "rst"))
+    tr[3]["k"] = 6
+    expect(strap_moves(tr, {"k"}, "rst") == [("k", 2)],
+           "strap control: a strap that moved after the reset passed")
+    expect(strap_moves(tr, {"k"}, "!rst") == [("k", 3)] and strap_moves(tr, {"k"}) == [("k", 3)],
+           "strap control: an active-low reset or none read the trace wrong")
     r1 = has("RST-1", "cg_fx_src", None, sf)
     expect(r1 and "reset pin of c_q" in r1[0].msg and "output port rst_o" in r1[0].msg
            and "logic into d_en" in r1[0].msg,
