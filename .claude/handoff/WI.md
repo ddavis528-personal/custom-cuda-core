@@ -31,7 +31,7 @@ approved). Wake only on notices or Daniel.
   TI's MIU-model flip 024b0215a (run-lockstep atomkill_at1554 kpick-drop
   control dead). When TI/RI land the fix, merge it; our ececd059d gate may go
   red on the same control.
-- Register: WI tab rev 167, last minted WI-105, next WI-106 (bookmarks WA 232,
+- Register: WI tab rev 168, last minted WI-106, next WI-107 (bookmarks WA 237,
   FA 147, TI 923, IN 125, RAU 189, PI 65, SW 60, SI 15, OA 733). Steps 172+173
   PUSHED (758ce7db0, full scope). fb_gap_occ induction + CCV_MUT_FB_KILLING
   formal failure owed with #25.
@@ -50,6 +50,16 @@ approved). Wake only on notices or Daniel.
   TI rows: links no_flop entry, rau_dpi shadow, svh section; IN: gate-scope
   RAU_RTL row) is in the transcript; redo with an Explore agent if lost.
   Meanwhile: #25 (formal ifp_*, fb_gap_occ induction, FB_KILLING must fail).
+  WA grilled WI-105 (rev 237); WI-106 (rev 168, WA+TI notified) answers it:
+  (A) is held 99.65% of cycles (useless while a grid runs); (B)'s ideal is at most 1.3%
+  per channel; hybrid (C) = own-state OR registered inbound wakes. The credit
+  correction: rau is in no_flop, so credit_on_receipt can't apply. (i) a credit flop
+  per channel in the taking child (proposed), or (ii) leave no_flop. The stall
+  checker: 0 stalls over 74 kernels, and the one-cycle control catches all 10
+  channels. Ties go into the children. Waiting on WA's ruling. Scratch: the $S/bsc
+  patch (wakestat, stalledOut, CCV_WS_STALLCTL), logs in $S/ws, ws2, ws3.
+- #25 formal R mode (NW=8, $S/f3): fva_dm reached frame 5 with no result at 600 s;
+  fva_pk was still running. In A mode both fail at frame 1 (they depend on the registered copies).
 - WI-102 (rev 164, WA notified) answers WA rev 231 (a) on WA-39: no-P slower
   (81dfc317d 30672->40360, fe99963d0 37149->42231); declines are 0-retired
   warps waiting on memory, the fallback demotes instead at a median 426
