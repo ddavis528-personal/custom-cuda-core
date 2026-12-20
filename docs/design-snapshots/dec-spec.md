@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=90 exported=2026-12-20 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 90 on 2026-12-20 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=91 exported=2026-12-20 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 91 on 2026-12-20 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # DEC — decode
 
@@ -595,6 +595,8 @@ The fixes stay inside the rules, so nothing goes to AR or Daniel yet:
 | v3 | 24.9, 25.4 | 25.1, 25.0 |
 
 Each miss is a single endpoint, and the paths differ from variant to variant: X1 decode (x1dm), the pop copies, and xhl (the uop’s one-hot length, through ccv\_op\_slots’ popcount). The rule is held on the source that lands, not on margin over variants. Before landing, EI makes xhl one-hot per slot kind, because its cone is generated from params/ops.json, so an ops append would otherwise be a fresh roll on dec\_slot. The X1 decode copies (about 200 flops) are not built. Daniel’s ruling stays ready for the named pop path. If a later change to dec\_slot puts that path alone over 25.0, it goes on the ratchet capped at 25.1 (AR 589: the worst variant on 9e8d4a169, never raised), with the v0v split as its deferred fix. Any other path a change puts over 25.0 is fixed inside the rules by whoever made the change. Every change to dec\_slot is held to the three-run bar. That bar (rev 84) is 25.0 or less on three consecutive check-ngd runs of the source that lands, not on every variant (FA rev 173, on AR 589). The variants measure the margin; they are not a pass condition.
+
+**What lands, and who answers a re-roll (EI-42, FA rev 175).** This wins over the xhl sentence above. EI built the xhl one-hot (4a81c82e9, on ei-xhl-oh, run-rtl pass, no flops), and it takes xhl off the list. But as a source change it re-rolled dec\_slot to 25.2 flop to flop (slp\_cd02h, from crw3’s row bit at fanout 24) and 25.5 from its inputs (sl\_sm 25.5, sl\_flag 25.3) on three runs. So 9e8d4a169 lands without it, at 24.9 / 24.9, and the one-hot stays parked. If a later change puts the named path over 25.0, the ratchet keys are NGD-3 sl\_sm\_cd02h, NGD-3 sl\_smn\_cd02h and NGD-3 sl\_flag\_cd02h, each capped at 25.1. On 9e8d4a169’s variants their worst is 25.0, 25.0 and 25.1. EI answers a change to dec\_slot’s own RTL. A change elsewhere that re-rolls dec\_slot, above all an ops.json append through ccv\_op\_slots, also goes to EI, starting from ei-xhl-oh. A re-roll that puts the named path over 25.1, with no fix inside the rules, comes to FA and then AR. The cap is not raised in advance.
 
 **Contracts set before the block's session (AR, 2026-10-23).**
 
