@@ -161,7 +161,12 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   cap 25.1, entered only if a later change exceeds 25.0 there; xhl one-hot
   first if xhl trips; X1 copies not now; 'every variant' is FA's to rule.
   Notice slip: two stray messages and the FA notice went to EI's session;
-  EI told to ignore, FA re-sent to its own session (roster). Watch FA's ruling.
+  EI told to ignore, FA re-sent to its own session (roster).
+  FA rev 171 (cap 25.4, crossed AR 589) then FA rev 173 (re AR 589; no AR
+  row, cite in next AR ref): bar = 25.0 on landed source x3 runs, 'every
+  variant' withdrawn; cap 25.1 replaces 25.4, sl_* inputs only; FA keeps
+  xhl one-hot BEFORE landing (ops.json cone; no flops). Closed for AR;
+  watch EI's DEC landing (after SWEEP with EI-36 fix 332ab4021).
 - SWEEP source 352776bde merged as 455e54c90 (SCOPED PASS 4/40, pushed).
 - TI-937 (TI rev 924, AR FYI): pin moved to f7c1a456 at af608e8da, citing
   AR 534, but CCV_W_CODE_IMAGE (TI-910) is not in params there. The pinned
